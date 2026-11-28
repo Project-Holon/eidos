@@ -612,6 +612,10 @@ typedef struct G2dObjEntry {
     s32 x, y;
     u32 priority;      /* attr2 bits 10-11 */
     int semi;          /* attr0 bits 10-11 == 1: a semi-transparent OBJ   */
+    /* NULL, or the pose's colours themselves (bitmap OBJs, attr0 bits
+     * 10-11 == 3: direct colour from OBJ VRAM): width*height RGB8, read
+     * where the pose's index is not 0; `pal` is then unused. */
+    const u8 *rgb;
 } G2dObjEntry;
 
 #define G2D_SCREEN_WIDTH  256u

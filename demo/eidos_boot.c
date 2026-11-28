@@ -1586,6 +1586,27 @@ static void boot_flash_watch(BootRun *run, u64 frame)
                     (unsigned)run->hi_n, (unsigned long long)frame);
         }
     }
+    {
+        /* EIDOS_G2D_LOG=N: the 2D state (as eidos_flash.log has it, and the
+         * two MASTER_BRIGHT registers) to stderr every N frames */
+        static long every = -2;
+
+        if (every == -2) {
+            const char *e = getenv("EIDOS_G2D_LOG");
+
+            every = e != NULL ? atol(e) : 0;
+        }
+        if (every > 0 && frame % (u64)every == 0u) {
+            char line[1024];
+            static u8 scr[2][256 * 192 * 4];
+            u32 uns[2] = { 0, 0 };
+
+            flash_info(line, sizeof line, frame);
+            (void)g2d_hw_render_dsmem(NULL, scr[0], scr[1], uns);
+            fprintf(stderr, "eidos: g2d: unsupported %X/%X bright %04X/%04X %s", (unsigned)uns[0], (unsigned)uns[1],
+                    bw_io_read16(0x0400006Cu), bw_io_read16(0x0400106Cu), line);
+        }
+    }
     if (g_flash.state != 1 || run->hi_sn[0] != 1u || run->hi_top == NULL) {
         g_flash.have = 0;
         return;

@@ -66,6 +66,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Mod Sound Names**: Fixed sound effects from mods with spaces in their names so they play by name (`Fairy Type:zap`), and stopped two mods with the same name from sharing sound keys.
 - **Effect Backgrounds**: Fixed battle effect backgrounds (such as Psychic's) showing as black in the one-screen layout.
 - **Hall of Fame**: Fixed the champion scene in the one-screen layout showing a green box.
+- **Two-Screen 3D Scenes**: Fixed the Hall of Fame's type effects and the 3D demos flickering to black on one screen every other frame.
 
 ## 0.2.7
 

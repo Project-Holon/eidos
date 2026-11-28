@@ -420,12 +420,42 @@ static void test_objs(void)
     BW_CHECK_EQ("2x: cx 8 -> texel 4", rgb_of(g_top, 108, 100), C_YELLOW);
     BW_CHECK_EQ("2x: cx 15 -> texel 7", rgb_of(g_top, 115, 115), C_YELLOW);
 
-    /* Bitmap OBJ is reported, not drawn. */
-    oam_set(0, 3, (u16)(0x0C00u | 30u), 30u, 0);
+    /* Bitmap OBJs (mode 3): direct colour from OBJ VRAM, bit 15 shows the
+     * pixel.  2D mapping 256 dots wide (DISPCNT bit 5): tile 0 is the
+     * bitmap's corner, a row 512 bytes on, as arm9 double3Ddisp.c sets
+     * up the double 3D display. */
+    oam_set(0, 3, 0x0200, 0, 0);
+    io32(0x04000000u, 0x10000u | 0x0100u | 0x1000u | 0x20u);
+    vram_fill(0x06400000u, 0, 0x2000u);
+    vram16(0x06400000u, (u16)(0x8000u | GREEN));
+    vram16(0x06400000u + 512u * 2u + 2u * 2u, (u16)(0x8000u | BLUE));
+    oam_set(0, 4, (u16)(0x0C00u | 30u), 30u, (u16)(15u << 12));
     render(NULL);
-    BW_CHECK_EQ("bitmap OBJ flagged", g_flags[0] & G2D_HW_UNSUP_BITMAP_OBJ,
+    BW_CHECK_EQ("bitmap OBJ not flagged", g_flags[0] & G2D_HW_UNSUP_BITMAP_OBJ, 0u);
+    BW_CHECK_EQ("bitmap OBJ 2D: its corner", rgb_of(g_top, 30, 30), C_GREEN);
+    BW_CHECK_EQ("bitmap OBJ 2D: row 2 col 2", rgb_of(g_top, 32, 32), rgb5(0, 0, 31));
+    BW_CHECK_EQ("bitmap OBJ: bit 15 clear shows the BG", rgb_of(g_top, 31, 30), C_RED);
+    /* tile 33 is 8 dots across and 8 down */
+    vram16(0x06400000u + 8u * 512u + 8u * 2u, (u16)(0x8000u | YELLOW));
+    oam_set(0, 4, (u16)(0x0C00u | 30u), 30u, (u16)((15u << 12) | 33u));
+    render(NULL);
+    BW_CHECK_EQ("bitmap OBJ 2D: tile 33", rgb_of(g_top, 30, 30), C_YELLOW);
+    /* 1D (DISPCNT bit 6), 128-byte boundary: tile 1 starts at byte 128 */
+    io32(0x04000000u, 0x10000u | 0x0100u | 0x1000u | 0x40u);
+    vram16(0x06400000u + 128u, (u16)(0x8000u | WHITE));
+    vram16(0x06400000u + 128u + (8u + 1u) * 2u, (u16)(0x8000u | GREEN));
+    oam_set(0, 4, (u16)(0x0C00u | 30u), 30u, (u16)((15u << 12) | 1u));
+    render(NULL);
+    BW_CHECK_EQ("bitmap OBJ 1D: its first pixel", rgb_of(g_top, 30, 30), C_WHITE);
+    BW_CHECK_EQ("bitmap OBJ 1D: row 1 col 1", rgb_of(g_top, 31, 31), C_GREEN);
+    /* alpha 0 hides it; alpha 7 (a blend, not drawn as one) is flagged */
+    oam_set(0, 4, (u16)(0x0C00u | 30u), 30u, (u16)1u);
+    render(NULL);
+    BW_CHECK_EQ("bitmap OBJ alpha 0 hidden", rgb_of(g_top, 30, 30), C_RED);
+    oam_set(0, 4, (u16)(0x0C00u | 30u), 30u, (u16)((7u << 12) | 1u));
+    render(NULL);
+    BW_CHECK_EQ("bitmap OBJ alpha 7 flagged", g_flags[0] & G2D_HW_UNSUP_BITMAP_OBJ,
                 G2D_HW_UNSUP_BITMAP_OBJ);
-    BW_CHECK_EQ("bitmap OBJ not drawn", rgb_of(g_top, 30, 30), C_RED);
 }
 
 /* BG0 red everywhere at priority 0, BG1 green everywhere at priority 1. */
