@@ -1598,11 +1598,14 @@ static void boot_flash_watch(BootRun *run, u64 frame)
         }
         if (every > 0 && frame % (u64)every == 0u) {
             char line[1024];
-            static u8 scr[2][256 * 192 * 4];
+            u8 *scr = (u8 *)malloc((size_t)2 * 256 * 192 * 4);     /* (not static: the 32-bit image's room) */
             u32 uns[2] = { 0, 0 };
 
             flash_info(line, sizeof line, frame);
-            (void)g2d_hw_render_dsmem(NULL, scr[0], scr[1], uns);
+            if (scr != NULL) {
+                (void)g2d_hw_render_dsmem(NULL, scr, scr + 256 * 192 * 4, uns);
+                free(scr);
+            }
             fprintf(stderr, "eidos: g2d: unsupported %X/%X bright %04X/%04X %s", (unsigned)uns[0], (unsigned)uns[1],
                     bw_io_read16(0x0400006Cu), bw_io_read16(0x0400106Cu), line);
         }
