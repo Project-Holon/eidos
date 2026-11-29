@@ -691,15 +691,9 @@ static void publish(void)
     for (i = 0; i < BW_SNDHW_CAPTURES; i++)
         if (bw_sndhw_capture_busy((int)i))
             captures |= 1u << i;
-    for (i = 0; i < PLAYERS; i++) {
-        BwSndSeqPlayerInfo pi;
-        bw_sndseq_player_info((int)i, &pi);
-        ticks[i] = (u32)pi.tick;
-        for (v = 0; v < 16; v++)
-            vars[i][v] = bw_sndseq_var((int)i, (int)v);
-    }
-    for (v = 0; v < 16; v++)
-        globals[v] = bw_sndseq_var(0, 16 + (int)v);
+    for (i = 0; i < PLAYERS; i++)
+        ticks[i] = (u32)bw_sndseq_player_tick((int)i);
+    bw_sndseq_vars(vars, globals);
     n_fired = g.n_fired;
     memcpy(fired, g.fired, n_fired * sizeof(u32));
     g.n_fired = 0;

@@ -1015,6 +1015,9 @@ void rm_building(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex,
         unsigned e, pass;
         double tw0 = 1e30, tw1 = -1e30;
         char twb[48];
+        /* (the options the edges below test, read once: they do not change) */
+        const int steep_ok = rm_optf(opt, "flush", 0) != 0.0 || rm_optf(opt, "rim", 0) != 0.0;
+        const int no_sides = rm_optf(opt, "sides", 1) == 0.0;
 
         /* (`twin`'s band, a ledge round the building: its edges are its own, no roof's edge with a wall under it) */
         if (rm_opt(opt, "twin", twb, sizeof twb) != NULL) {
@@ -1037,7 +1040,7 @@ void rm_building(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex,
                 len = sqrt(ex * ex + ez * ez);
                 /* (`flush=1` or `rim=1`: a steep roof's edge too: a gable's steep side is no less a gable) */
                 if (len < 0.5
-                    || fabs(bb2[1] - a[1]) > (rm_optf(opt, "flush", 0) != 0.0 || rm_optf(opt, "rim", 0) != 0.0 ? 4.0 : 1.2) * len
+                    || fabs(bb2[1] - a[1]) > (steep_ok ? 4.0 : 1.2) * len
                     || mid[1] - y0 < 4.0 || (mid[1] > tw0 - 0.1 && mid[1] < tw1 + 0.1)) {
                     continue;           /* (short, steep, at the ground, or the ledge's) */
                 }
@@ -1058,7 +1061,7 @@ void rm_building(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex,
                     continue;           /* (the front has its wall) */
                 }
                 side = oz > -0.35;      /* looks east or west: a side wall */
-                if (side && rm_optf(opt, "sides", 1) == 0.0) {
+                if (side && no_sides) {
                     continue;           /* (`sides=0`: the model's own side walls stand set in under the eaves) */
                 }
                 /* an edge over the roof (a chimney's foot) is no place for a wall: is a roof under the air beside it? */
@@ -1356,6 +1359,7 @@ void rm_building(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex,
         double sp0 = xa, sp1 = xb, qx0 = 1e30, qx1 = -1e30, lean = rm_optf(opt, "lean", 0.0), flare = rm_optf(opt, "flare", 0.0);
         unsigned char *px, *ok, white[3], dark[3] = { 0, 0, 0 };
         unsigned q, first = out->ntri, ner = 0, src = tr[0].id;
+        unsigned *wallc = NULL, nwallc = 0;    /* (the wall's triangles, below) */
         int Wm = (int)ceil((xb - xa) * ppu), Hm = (int)ceil((yb - y0) * ppu), x, y, tx = -1;
 
         if (rm_opt(opt, "erase", eb, sizeof eb) != NULL) {
@@ -1377,6 +1381,8 @@ void rm_building(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex,
         /* (`nodark=1`: a face the model paints near black, the shade behind a window or inside a recess, is no
          * wall's material: it is passed over, when the wall is chosen and when its picture is read) */
         const int nodark = rm_optf(opt, "nodark", 0) != 0.0;
+        /* (`near`, `far`: read once here, not for each texel and triangle below; the options do not change) */
+        const double o_near = rm_optf(opt, "near", 1.5), o_far = rm_optf(opt, "far", 8.0);
 #define DARK(i_) (nodark && tr[i_].rgb[0] < 80 && tr[i_].rgb[1] < 80 && tr[i_].rgb[2] < 80)
 
         /* the front wall's plane: where the biggest upright triangle that looks south stands */
@@ -1409,30 +1415,46 @@ void rm_building(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex,
             out->fail = 1;
             goto done;
         }
+        /* The triangles that can give a texel its colour: which they are does not depend on the texel, so they
+         * are chosen once here, in their own order, and each texel tries only them (it tried every triangle). */
+        wallc = (unsigned *)malloc((n0 ? n0 : 1u) * sizeof *wallc);
+        if (wallc == NULL) {
+            free(px);
+            free(ok);
+            out->fail = 1;
+            goto done;
+        }
+        for (i = 0; i < n0; i++) {
+            double cz3;
+
+            if (tr[i].n[dp] < 0.2 || tr[i].n[1] > 0.25 || DARK(i)) {
+                continue;                   /* (not a wall that looks that way) */
+            }
+            cz3 = (tr[i].p[0][dp] + tr[i].p[1][dp] + tr[i].p[2][dp]) / 3.0;
+            if (cz3 > wz + o_near || cz3 < wz - o_far) {
+                continue;                   /* (the eave's board in front of the wall, a chimney far behind it) */
+            }
+            wallc[nwallc++] = i;
+        }
         for (y = 0; y < Hm; y++) {
             for (x = 0; x < Wm; x++) {
-                double o[3], d[3] = { 0.0, 0.0, 0.0 }, best = -1.0, cz3;
+                double o[3], d[3] = { 0.0, 0.0, 0.0 }, best = -1.0;
                 const Tr *bt2 = NULL;
+                unsigned wi;
 
                 o[ax] = xa + (x + 0.5) / ppu;
                 o[1] = yb - (y + 0.5) / ppu;
                 o[dp] = hi[dp] + 8.0;
                 d[dp] = -1.0;
-                for (i = 0; i < n0; i++) {
+                for (wi = 0; wi < nwallc; wi++) {
+                    const Tr *wt = &tr[wallc[wi]];
                     double hd;
 
-                    if (tr[i].n[dp] < 0.2 || tr[i].n[1] > 0.25 || DARK(i)) {
-                        continue;           /* (not a wall that looks that way) */
-                    }
-                    cz3 = (tr[i].p[0][dp] + tr[i].p[1][dp] + tr[i].p[2][dp]) / 3.0;
-                    if (cz3 > wz + rm_optf(opt, "near", 1.5) || cz3 < wz - rm_optf(opt, "far", 8.0)) {
-                        continue;           /* (the eave's board in front of the wall, a chimney far behind it) */
-                    }
-                    hd = ray_hit(&tr[i], o, d);
+                    hd = ray_hit(wt, o, d);
                     if (hd > 0.0 && (best < 0.0 || hd < best)
-                        && wall_px(&tr[i], tex, ntex, o[0] + d[0] * hd, o[1], o[2] + d[2] * hd, NULL)) {
+                        && wall_px(wt, tex, ntex, o[0] + d[0] * hd, o[1], o[2] + d[2] * hd, NULL)) {
                         best = hd;
-                        bt2 = &tr[i];
+                        bt2 = wt;
                     }
                 }
                 if (bt2 != NULL) {
@@ -1441,6 +1463,7 @@ void rm_building(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex,
                 }
             }
         }
+        free(wallc);
         /*
          * `fill=1`: the back is composed, not cut out of the front.  The whole picture is first the wall's own
          * plain material: each row the plain place's pixel of that row; a row above the plain place's top

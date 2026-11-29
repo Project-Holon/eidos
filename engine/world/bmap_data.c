@@ -4935,6 +4935,65 @@ static int cmp_tri(const void *pa, const void *pb)
     return r ? r : a < b ? -1 : a > b ? 1 : 0;
 }
 
+/* The triangles' numbers in draw order: a merge sort by key_cmp that keeps triangles of equal keys in their own
+ * order.  cmp_tri is key_cmp with the triangle's number after it, a total order, so qsort with it had exactly one
+ * answer, and it is this one.  qsort called cmp_tri through a pointer for each of its millions of comparisons,
+ * which in the 64-bit build is a checked call: a third of a grassy route's build. */
+static void sort_tris(unsigned *order, size_t n, const TriTag *tags)
+{
+    unsigned *tmp = (unsigned *)malloc((n ? n : 1u) * sizeof *tmp);
+    unsigned *src = order, *dst = tmp;
+    size_t w, i;
+
+    if (tmp == NULL) {
+        g_sort_tags = tags;
+        qsort(order, n, sizeof(unsigned), cmp_tri);
+        return;
+    }
+    /* runs of 16 by insertion (a later triangle moves only past greater keys) */
+    for (i = 0; i < n; i += 16u) {
+        const size_t e = i + 16u < n ? i + 16u : n;
+        size_t k;
+
+        for (k = i + 1u; k < e; k++) {
+            const unsigned x = order[k];
+            size_t m = k;
+
+            while (m > i && key_cmp(&tags[order[m - 1u]], &tags[x]) > 0) {
+                order[m] = order[m - 1u];
+                m--;
+            }
+            order[m] = x;
+        }
+    }
+    for (w = 16u; w < n; w *= 2u) {
+        unsigned *t;
+
+        for (i = 0; i < n; i += 2u * w) {
+            const size_t mid = i + w < n ? i + w : n, end = i + 2u * w < n ? i + 2u * w : n;
+            size_t a = i, b = mid, o = i;
+
+            while (a < mid && b < end) {
+                /* (the left run's triangle first unless the right one's key is smaller: equal keys keep their order) */
+                dst[o++] = key_cmp(&tags[src[b]], &tags[src[a]]) < 0 ? src[b++] : src[a++];
+            }
+            while (a < mid) {
+                dst[o++] = src[a++];
+            }
+            while (b < end) {
+                dst[o++] = src[b++];
+            }
+        }
+        t = src;
+        src = dst;
+        dst = t;
+    }
+    if (src != order) {
+        memcpy(order, src, n * sizeof *order);
+    }
+    free(tmp);
+}
+
 static int finish(Ctx *c, BmapScene *s)
 {
     size_t nt = c->ntag, i;
@@ -4947,8 +5006,7 @@ static int finish(Ctx *c, BmapScene *s)
     for (i = 0; i < nt; i++) {
         order[i] = (unsigned)i;
     }
-    g_sort_tags = c->tag;
-    qsort(order, nt, sizeof(unsigned), cmp_tri);
+    sort_tris(order, nt, c->tag);
     out = (BmapVertex *)malloc((nt ? nt * 3u : 1u) * sizeof *out);
     s->d = (BmapDraw *)calloc(nt ? nt : 1u, sizeof(BmapDraw));
     if (out == NULL || s->d == NULL) {

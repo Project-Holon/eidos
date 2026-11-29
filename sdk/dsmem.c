@@ -286,7 +286,20 @@ static long reg_floor(u32 addr)
 
 static const struct RegEntry *reg_find(u32 addr)
 {
-    long i = reg_floor(addr);
+    long i;
+
+    /* Below the first entry or at or past the last one's start, the search
+     * would end on no entry or on the last one, so it is not run.  The
+     * registered objects are game data in main RAM: the I/O, VRAM, palette
+     * and OAM addresses the game turns into pointers all take this way. */
+    if (g_reg_count == 0u || addr < g_reg[0].addr) {
+        return NULL;
+    }
+    i = (long)g_reg_count - 1;
+    if (addr >= g_reg[i].addr) {
+        return addr - g_reg[i].addr < g_reg[i].size ? &g_reg[i] : NULL;
+    }
+    i = reg_floor(addr);
 
     if (i >= 0 && addr - g_reg[i].addr < g_reg[i].size) {
         return &g_reg[i];

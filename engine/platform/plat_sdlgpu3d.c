@@ -66,6 +66,28 @@ static int sg_fail(int line)
 #define BD_CORE_CUT 0.99f
 #define BD_SOFT_ONLY(d) ((d)->alpha >= 31u)
 
+enum {
+    SG3D_ENV_ANIM_HOLD = 0, SG3D_ENV_EDGE = 1, SG3D_ENV_EDGE_WIDTH = 2, SG3D_ENV_HIDE_SPRITES = 3,
+    SG3D_ENV_GL_ES = 4
+};
+/* A test switch's value, read from the environment once (the 3D passes ask
+ * every frame and for every sprite polygon; the switches are set before the
+ * program starts). */
+static const char *sg3d_env(int which)
+{
+    static const char *const names[5] = {
+        "EIDOS_ANIM_HOLD", "EIDOS_EDGE", "EIDOS_EDGE_WIDTH", "EIDOS_HIDE_SPRITES", "EIDOS_GL_ES"
+    };
+    static const char *val[5];
+    static unsigned char done[5];
+
+    if (!done[which]) {
+        val[which] = getenv(names[which]);
+        done[which] = 1;
+    }
+    return val[which];
+}
+
 static u8 c5to8(u32 v)
 {
     v &= 31u;
@@ -1284,10 +1306,18 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
     float r[4][4], fwd[3];
     unsigned pass_i, i;
     /* (test switch EIDOS_ANIM_HOLD: the map's animations stand still, for captures that must be equal) */
-    const Uint64 ticks = getenv("EIDOS_ANIM_HOLD") != NULL ? 0u : SDL_GetTicks();
+    const Uint64 ticks = sg3d_env(SG3D_ENV_ANIM_HOLD) != NULL ? 0u : SDL_GetTicks();
     unsigned uv_frame = (unsigned)(ticks * 60u / 1000u);
-    BdVertexUniforms vu;
-    BdFragmentUniforms fu;
+    BdVertexUniforms vu, sent_vu;
+    BdFragmentUniforms fu, sent_fu;
+    /* What the map's draws last bound and pushed: a pipeline, texture or
+     * uniform block that stays is not sent again (a battle map has hundreds
+     * of draws a pass, most like the one before).  Pushed uniforms hold for
+     * the draws after them in the command buffer; after a pipeline bind all
+     * three are sent again.  0: not sent yet. */
+    SDL_GPUGraphicsPipeline *sent_p = NULL;
+    SDL_GPUTextureSamplerBinding sent_tb;
+    int have_tb = 0, have_vu = 0, have_fu = 0;
     SDL_GPUBufferBinding vb;
     Uint32 base = PK_BD;
     /* (research, BMAP_GRASS_LEAFRULE) front 4: the depth over the sprites' boxes laid again after the map, the
@@ -1476,7 +1506,11 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
                 continue;
             }
             n_sent++;
-            SDL_BindGPUGraphicsPipeline(pass, p);
+            if (p != sent_p) {
+                SDL_BindGPUGraphicsPipeline(pass, p);
+                sent_p = p;
+                have_tb = have_vu = have_fu = 0;
+            }
             if (d->tex >= 0 && (unsigned)d->tex < b->n_tex && b->tex[d->tex] != NULL) {
                 tb.texture = b->tex[d->tex];
                 tb.sampler = bd_sampler(s, b, b->wrap[d->tex]);
@@ -1486,7 +1520,11 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
                 tb.sampler = s->nearest;
                 fu.flags[0] = 0;
             }
-            SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+            if (!have_tb || tb.texture != sent_tb.texture || tb.sampler != sent_tb.sampler) {
+                SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+                sent_tb = tb;
+                have_tb = 1;
+            }
             if (d->uvanim != 0 && d->uvanim <= sc->nuva && sc->uva[d->uvanim - 1].frames > 0) {
                 const BmapUvAnim *ua = &sc->uva[d->uvanim - 1];
                 const float *m = ua->m + (size_t)(uv_frame % ua->frames) * 6u;
@@ -1510,8 +1548,16 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
                 fu.cut[1] = 0.02f;
                 fu.cut[2] = BD_SOFT_ONLY(d) ? BD_CORE_CUT : 2.0f;
             }
-            SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof vu);
-            SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof fu);
+            if (!have_vu || memcmp(&vu, &sent_vu, sizeof vu) != 0) {
+                SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof vu);
+                sent_vu = vu;
+                have_vu = 1;
+            }
+            if (!have_fu || memcmp(&fu, &sent_fu, sizeof fu) != 0) {
+                SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof fu);
+                sent_fu = fu;
+                have_fu = 1;
+            }
             if (sorted) {
                 unsigned end = i + run < b->n_piece ? b->at[i + run] : b->n_idx;
 
@@ -1896,7 +1942,7 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
     }
 
     edges = (snap->disp3dcnt & 0x20u) != 0 && s->p_edge != NULL && s->edge_mode != 0 &&
-            !(getenv("EIDOS_EDGE") != NULL && getenv("EIDOS_EDGE")[0] == '0');
+            !(sg3d_env(SG3D_ENV_EDGE) != NULL && sg3d_env(SG3D_ENV_EDGE)[0] == '0');
     fog = (snap->disp3dcnt & 0x80u) != 0 && s->p_fog != NULL;
 
     /* the clear plane: premultiplied colour, alpha as set */
@@ -1965,6 +2011,12 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
          * polygon after the sprites on) */
         const int leaf_on = backdrop && bd_leaf_rule(&snap->backdrop);
         int leaf_state = 0;
+        /* the attribute, texture parameters and texture slot of the polygon
+         * last added to the run (same_ok: no backdrop sprites, whose
+         * polygons take more state than these) */
+        const int same_ok = !(backdrop && snap->backdrop.n_poke > 0);
+        u32 same_attr = 0, same_ti = 0;
+        s32 same_slot = 0;
 
         memset(sz, 0, sizeof sz);
         memset(zr, 0, sizeof zr);
@@ -2009,6 +2061,15 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
                 continue;
             }
             ti = p->teximage;
+            if (same_ok && have && attr == same_attr && ti == same_ti && slot == same_slot
+                && run_first + run_verts == first) {
+                /* the state of the polygon just added to the run again: without
+                 * backdrop sprites `cur` depends on these three alone, so it
+                 * would equal the run's */
+                run_verts += verts;
+                first += verts;
+                continue;
+            }
             cur.deq = G3D_ATTR_DEPTH_EQ(attr) != 0;
             cur.mask = (a5 >= 31u) || G3D_ATTR_XLU_DEPTH(attr);
             cur.xlu_depth = G3D_ATTR_XLU_DEPTH(attr) != 0;
@@ -2036,7 +2097,7 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
                     bd_draw(s, cmd, pass, &snap->backdrop, 3 + leaf_state, w, h, cdepth);
                     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
                 }
-                if (k >= 0 && getenv("EIDOS_HIDE_SPRITES") != NULL) {   /* (research: the map alone, to compare) */
+                if (k >= 0 && sg3d_env(SG3D_ENV_HIDE_SPRITES) != NULL) {   /* (research: the map alone, to compare) */
                     first += verts;
                     continue;
                 }
@@ -2077,6 +2138,9 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
                 run_verts = verts;
                 have = 1;
             }
+            same_attr = attr;
+            same_ti = ti;
+            same_slot = slot;
             first += verts;
         }
         if (have) {
@@ -2097,7 +2161,7 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
     if (edges) {
         EdgeUniforms eu;
         int k, step = w / 256, variant = s->edge_mode == 1 ? 1 : 3;
-        const char *e = getenv("EIDOS_EDGE"), *ew = getenv("EIDOS_EDGE_WIDTH");
+        const char *e = sg3d_env(SG3D_ENV_EDGE), *ew = sg3d_env(SG3D_ENV_EDGE_WIDTH);
 
         if (e != NULL && e[0] >= '0' && e[0] <= '7') {
             variant = e[0] - '0';
@@ -2161,7 +2225,7 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const G3dSnapshot
     static int aa_fail_w, aa_fail_h;
 
     if (snap != NULL && (snap->disp3dcnt & 0x10u) != 0 && (long)w * h <= AA_MAX_PIXELS &&
-        getenv("EIDOS_GL_ES") == NULL && !(w == aa_fail_w && h == aa_fail_h)) {
+        sg3d_env(SG3D_ENV_GL_ES) == NULL && !(w == aa_fail_w && h == aa_fail_h)) {
         G3dSnapshot sample = *snap;
         SDL_GPUBlitInfo bi;
 

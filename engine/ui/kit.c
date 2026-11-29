@@ -301,6 +301,39 @@ void ui_fill(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
         }
         return;
     }
+    if ((x1 - x0) * (y1 - y0) >= 16384) {
+        /* A large fill (a dimmed screen): over an opaque pixel each
+         * channel's result depends on that channel's old value alone, so
+         * blend_run's sums for that case are worked out once for every
+         * value and looked up; other pixels go through blend_run. */
+        int sr = (int)((rgb >> 16) & 255), sg = (int)((rgb >> 8) & 255), sb = (int)(rgb & 255);
+        int ia = 255 - a, v, t;
+        u8 tr[256], tg[256], tb[256];
+
+        for (v = 0; v < 256; v++) {
+            t = sr * a + v * ia + 127;
+            tr[v] = (u8)((t + 1 + (t >> 8)) >> 8);
+            t = sg * a + v * ia + 127;
+            tg[v] = (u8)((t + 1 + (t >> 8)) >> 8);
+            t = sb * a + v * ia + 127;
+            tb[v] = (u8)((t + 1 + (t >> 8)) >> 8);
+        }
+        for (py = y0; py < y1; py++) {
+            u8 *d = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u;
+            u8 *end = d + (size_t)(x1 - x0) * 4u;
+
+            for (; d < end; d += 4) {
+                if (d[3] == 255) {
+                    d[0] = tr[d[0]];
+                    d[1] = tg[d[1]];
+                    d[2] = tb[d[2]];
+                } else {
+                    blend_run(d, 1, rgb, a);
+                }
+            }
+        }
+        return;
+    }
     for (py = y0; py < y1; py++) {
         blend_run(c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u, x1 - x0, rgb, a);
     }
@@ -478,18 +511,43 @@ void ui_blit_screen(EidosUiCtx *c, int x, int y, const u8 *screen,
             if (py < h - 1 && !mask[i + w] && sp < 256 * 192) stack[sp++] = i + w;
         }
     }
-    for (yy = 0; yy < h; yy++) {
-        for (xx = 0; xx < w; xx++) {
-            const u8 *p = screen + ((size_t)(sy + yy) * 256 + (size_t)(sx + xx)) * 4;
-            u32 rgb;
+    {
+        /* Each source pixel's k x k block written straight into the canvas
+         * row by row, clipped once: what put() writes for a = 255 (the
+         * colour, alpha 255), and every canvas pixel belongs to one block,
+         * so the order of the writes does not matter. */
+        EidosUiCanvas *cv = c->canvas;
+        int cx0 = c->clip.x > 0 ? c->clip.x : 0, cy0 = c->clip.y > 0 ? c->clip.y : 0;
+        int cx1 = c->clip.x + c->clip.w < cv->w ? c->clip.x + c->clip.w : cv->w;
+        int cy1 = c->clip.y + c->clip.h < cv->h ? c->clip.y + c->clip.h : cv->h;
+        int bx = c->ox + x, by = c->oy + y;
 
-            if (mask[yy * w + xx]) {
-                continue;
-            }
-            rgb = ((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2];
+        for (yy = 0; yy < h; yy++) {
             for (dy = 0; dy < k; dy++) {
-                for (dx = 0; dx < k; dx++) {
-                    put(c, x + xx * k + dx, y + yy * k + dy, rgb, 255);
+                int py = by + yy * k + dy;
+                u8 *row;
+
+                if (py < cy0 || py >= cy1) {
+                    continue;
+                }
+                row = cv->rgba + (size_t)py * (size_t)cv->w * 4u;
+                for (xx = 0; xx < w; xx++) {
+                    const u8 *p = screen + ((size_t)(sy + yy) * 256 + (size_t)(sx + xx)) * 4;
+                    int px0 = bx + xx * k, px1 = px0 + k;
+
+                    if (mask[yy * w + xx]) {
+                        continue;
+                    }
+                    if (px0 < cx0) px0 = cx0;
+                    if (px1 > cx1) px1 = cx1;
+                    for (dx = px0; dx < px1; dx++) {
+                        u8 *d = row + (size_t)dx * 4u;
+
+                        d[0] = p[0];
+                        d[1] = p[1];
+                        d[2] = p[2];
+                        d[3] = 255;
+                    }
                 }
             }
         }

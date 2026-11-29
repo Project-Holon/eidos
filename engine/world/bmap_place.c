@@ -29,6 +29,31 @@
 #include "bmap_place.h"
 #include "bmap_grass.h"
 
+/* fminf and fmaxf as the C library answers them (a NaN gives the other number; of a zero and a negative zero the
+ * least is the negative one), with the comparison in place: in the 64-bit build each library call is a call out of
+ * the compiled code, millions of them in one placement. */
+static float place_minf(float a, float b)
+{
+    if (a != a) {
+        return b;
+    }
+    if (b != b) {
+        return a;
+    }
+    return a < b ? a : b < a ? b : signbit(a) ? a : b;
+}
+
+static float place_maxf(float a, float b)
+{
+    if (a != a) {
+        return b;
+    }
+    if (b != b) {
+        return a;
+    }
+    return a > b ? a : b > a ? b : signbit(a) ? b : a;
+}
+
 #define PLACE_SX 0.0f
 #define PLACE_SZ 7.0f
 #define GROUND_Y 0.4f
@@ -496,10 +521,10 @@ static void grass_grow_fixed(BmapScene *s, const unsigned char *grass, unsigned 
                 m[q][0] = s->place_x + ca * bx + sa * bz;
                 m[q][1] = s->place_z - sa * bx + ca * bz;
             }
-            x0 = fminf(m[0][0], fminf(m[1][0], m[2][0]));
-            x1 = fmaxf(m[0][0], fmaxf(m[1][0], m[2][0]));
-            z0 = fminf(m[0][1], fminf(m[1][1], m[2][1]));
-            z1 = fmaxf(m[0][1], fmaxf(m[1][1], m[2][1]));
+            x0 = place_minf(m[0][0], place_minf(m[1][0], m[2][0]));
+            x1 = place_maxf(m[0][0], place_maxf(m[1][0], m[2][0]));
+            z0 = place_minf(m[0][1], place_minf(m[1][1], m[2][1]));
+            z1 = place_maxf(m[0][1], place_maxf(m[1][1], m[2][1]));
             for (cx = (int)floorf(x0 / 16.0f); (float)cx * 16.0f <= x1; cx++) {
                 for (cz = (int)floorf(z0 / 16.0f); (float)cz * 16.0f <= z1; cz++) {
                     /* (the map's own tile: its middle) */
@@ -1055,8 +1080,8 @@ static float place_score(const BmapScene *s, const unsigned char *grass, float p
                 to_battle(v[q].x, v[q].y, v[q].z, px, pz, g0, ca, sa, k, p[q]);
             }
             for (q = 0; q < 3; q++) {
-                lo[q] = fminf(p[0][q], fminf(p[1][q], p[2][q]));
-                hi[q] = fmaxf(p[0][q], fmaxf(p[1][q], p[2][q]));
+                lo[q] = place_minf(p[0][q], place_minf(p[1][q], p[2][q]));
+                hi[q] = place_maxf(p[0][q], place_maxf(p[1][q], p[2][q]));
             }
             if (hi[1] < GROUND_Y + CLEAR_H || lo[1] > GROUND_Y + CAM_TOP) {
                 continue;               /* the ground, or high above        */
@@ -1097,8 +1122,8 @@ static float place_score(const BmapScene *s, const unsigned char *grass, float p
     }
     score += lens[0] ? 30.0f : 0.0f;
     score += lens[1] ? 20.0f : 0.0f;
-    g_part[6] = fminf(tris, 40.0f);
-    return score + fminf(tris, 40.0f);
+    g_part[6] = place_minf(tris, 40.0f);
+    return score + place_minf(tris, 40.0f);
 }
 
 /* Tests (BMAP_TOPVIEW=file): the scene in map units, the player's
@@ -1791,7 +1816,7 @@ void bmap_battle_warp(float p[3], float dy, float dz)
     }
     if (p[2] < 0.0f) {
         t = -p[2] / -FOE_SZ_GAME;       /* 0 at the line between the sides, 1 at the foe */
-        p[1] += dy * fminf(t, 1.0f);
+        p[1] += dy * place_minf(t, 1.0f);
         p[2] += -d1 * t;
     }
     if (dz < NEAR_DZ && p[2] < PLACE_SZ) {
@@ -1820,7 +1845,7 @@ void bmap_battle_unwarp(float p[3], float dy, float dz)
     }
     p[2] /= k;
     t = -p[2] / -FOE_SZ_GAME;
-    p[1] -= dy * fminf(t, 1.0f);
+    p[1] -= dy * place_minf(t, 1.0f);
 }
 
 void bmap_place_view_live(BmapScene *s, const BmapIntro *cam, const float trainer_foe[3],
@@ -1923,10 +1948,10 @@ static float clear_share(const BmapScene *s, const BmapTexture *t, const unsigne
         for (j = 0; j < 3; j++) {
             const BmapVertex *q = &s->v[tri[i] + j];
 
-            u0 = fminf(u0, q->u);
-            u1 = fmaxf(u1, q->u);
-            v0 = fminf(v0, q->v);
-            v1 = fmaxf(v1, q->v);
+            u0 = place_minf(u0, q->u);
+            u1 = place_maxf(u1, q->u);
+            v0 = place_minf(v0, q->v);
+            v1 = place_maxf(v1, q->v);
         }
     }
     x0 = (int)floorf(u0 * (float)t->w);
@@ -1993,8 +2018,8 @@ static int stand_card(BmapScene *s, const BmapTexture *t, Card *c, const float n
             float p[3] = { q->x, q->y, q->z };
 
             for (k = 0; k < 3; k++) {
-                lo[k] = fminf(lo[k], p[k]);
-                hi[k] = fmaxf(hi[k], p[k]);
+                lo[k] = place_minf(lo[k], p[k]);
+                hi[k] = place_maxf(hi[k], p[k]);
                 m[k] += p[k] / (float)nv;
             }
         }
@@ -2021,7 +2046,7 @@ static int stand_card(BmapScene *s, const BmapTexture *t, Card *c, const float n
         for (j = 0; j < 3; j++) {
             const BmapVertex *q = &s->v[c->tri[i] + j];
 
-            t0 = fminf(t0, (q->x - m[0]) * up[0] + (q->y - m[1]) * up[1] + (q->z - m[2]) * up[2]);
+            t0 = place_minf(t0, (q->x - m[0]) * up[0] + (q->y - m[1]) * up[1] + (q->z - m[2]) * up[2]);
         }
     }
     for (k = 0; k < 3; k++) {
@@ -2371,6 +2396,79 @@ static int key_cmp(const void *a, const void *b)
     return *x < *y ? -1 : *x > *y;
 }
 
+/* The corners' keys in increasing order.  They are plain numbers, so every sort gives the same array; this one
+ * compares them in place, where qsort called key_cmp through a pointer for each comparison (in the 64-bit build a
+ * checked call, a tenth of a grassy route's build). */
+static void sort_keys(long long *k, size_t n)
+{
+    long long *tmp = (long long *)malloc((n ? n : 1u) * sizeof *tmp), *src = k, *dst = tmp;
+    size_t w, i;
+
+    if (tmp == NULL) {
+        qsort(k, n, sizeof *k, key_cmp);
+        return;
+    }
+    for (i = 0; i < n; i += 16u) {
+        const size_t e = i + 16u < n ? i + 16u : n;
+        size_t j;
+
+        for (j = i + 1u; j < e; j++) {
+            const long long x = k[j];
+            size_t m = j;
+
+            while (m > i && k[m - 1u] > x) {
+                k[m] = k[m - 1u];
+                m--;
+            }
+            k[m] = x;
+        }
+    }
+    for (w = 16u; w < n; w *= 2u) {
+        long long *t;
+
+        for (i = 0; i < n; i += 2u * w) {
+            const size_t mid = i + w < n ? i + w : n, end = i + 2u * w < n ? i + 2u * w : n;
+            size_t a = i, b = mid, o = i;
+
+            while (a < mid && b < end) {
+                dst[o++] = src[b] < src[a] ? src[b++] : src[a++];
+            }
+            while (a < mid) {
+                dst[o++] = src[a++];
+            }
+            while (b < end) {
+                dst[o++] = src[b++];
+            }
+        }
+        t = src;
+        src = dst;
+        dst = t;
+    }
+    if (src != k) {
+        memcpy(k, src, n * sizeof *k);
+    }
+    free(tmp);
+}
+
+/* Whether the sorted keys hold `key` (what bsearch with key_cmp answered, with the comparison in place). */
+static int keys_has(const long long *keys, unsigned nk, long long key)
+{
+    unsigned lo = 0, hi = nk;
+
+    while (lo < hi) {
+        const unsigned mid = lo + (hi - lo) / 2u;
+
+        if (keys[mid] < key) {
+            lo = mid + 1u;
+        } else if (keys[mid] > key) {
+            hi = mid;
+        } else {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static long long pos_key(const BmapVertex *v)
 {
     long long qx = (long long)lroundf(v->x * 4.0f) & 0xFFFFF, qy = (long long)lroundf(v->y * 4.0f) & 0xFFFFF;
@@ -2478,7 +2576,7 @@ static void stand_drift(BmapScene *s)
             for (j = a; j < e; j++) {
                 float y = cy - sgn * (s->v[j].z - cz);
 
-                lo = fminf(lo, y);
+                lo = place_minf(lo, y);
             }
             {
                 float x0 = 1e30f, x1 = -1e30f, y1 = -1e30f;
@@ -2488,9 +2586,9 @@ static void stand_drift(BmapScene *s)
 
                     v->y = cy + (cy - sgn * (v->z - cz)) - lo;
                     v->z = cz;
-                    x0 = fminf(x0, v->x);
-                    x1 = fmaxf(x1, v->x);
-                    y1 = fmaxf(y1, v->y);
+                    x0 = place_minf(x0, v->x);
+                    x1 = place_maxf(x1, v->x);
+                    y1 = place_maxf(y1, v->y);
                 }
                 if (nsheet == cap) {
                     unsigned ncap = cap ? cap * 2 : 16;
@@ -2619,7 +2717,7 @@ static int decal_target(const BmapScene *s, unsigned t, const unsigned char *tex
     for (k = 0; k < 3; k++) {
         const long long key = pos_key(&v[k]);
 
-        if (bsearch(&key, keys, nk, sizeof *keys, key_cmp) != NULL) {
+        if (keys_has(keys, nk, key)) {
             return 0;                   /* (a corner of a wall or a slope: part of the ground's own shape) */
         }
     }
@@ -2715,17 +2813,17 @@ static void lay_decals(BmapScene *s, const unsigned char *grass, unsigned ngrass
             }
         } else {
             for (k = 0; k < 3; k++) {
-                x0 = fminf(x0, v[k].x);
-                x1 = fmaxf(x1, v[k].x);
-                z0 = fminf(z0, v[k].z);
-                z1 = fmaxf(z1, v[k].z);
+                x0 = place_minf(x0, v[k].x);
+                x1 = place_maxf(x1, v[k].x);
+                z0 = place_minf(z0, v[k].z);
+                z1 = place_maxf(z1, v[k].z);
             }
         }
     }
     if (x1 < x0) {
         goto out;
     }
-    qsort(keys, nk, sizeof *keys, key_cmp);
+    sort_keys(keys, nk);
     /* the level triangles binned by the cells they cover */
     gw = (int)((x1 - x0) / DECAL_CELL) + 1;
     gh = (int)((z1 - z0) / DECAL_CELL) + 1;
@@ -2745,10 +2843,10 @@ static void lay_decals(BmapScene *s, const unsigned char *grass, unsigned ngrass
                 if (!level[t]) {
                     continue;
                 }
-                cx0 = (int)((fminf(v[0].x, fminf(v[1].x, v[2].x)) - x0) / DECAL_CELL);
-                cx1 = (int)((fmaxf(v[0].x, fmaxf(v[1].x, v[2].x)) - x0) / DECAL_CELL);
-                cz0 = (int)((fminf(v[0].z, fminf(v[1].z, v[2].z)) - z0) / DECAL_CELL);
-                cz1 = (int)((fmaxf(v[0].z, fmaxf(v[1].z, v[2].z)) - z0) / DECAL_CELL);
+                cx0 = (int)((place_minf(v[0].x, place_minf(v[1].x, v[2].x)) - x0) / DECAL_CELL);
+                cx1 = (int)((place_maxf(v[0].x, place_maxf(v[1].x, v[2].x)) - x0) / DECAL_CELL);
+                cz0 = (int)((place_minf(v[0].z, place_minf(v[1].z, v[2].z)) - z0) / DECAL_CELL);
+                cz1 = (int)((place_maxf(v[0].z, place_maxf(v[1].z, v[2].z)) - z0) / DECAL_CELL);
                 for (cz = cz0; cz <= cz1; cz++) {
                     for (cx = cx0; cx <= cx1; cx++) {
                         unsigned c = (unsigned)(cz * gw + cx);
@@ -2851,8 +2949,8 @@ static void lay_decals(BmapScene *s, const unsigned char *grass, unsigned ngrass
 
                     if (decal_target(s, mem[m1], textured, wsheet, keys, nk, start, idx, x0, z0, gw, &best, &w)) {
                         nok++;
-                        lo = fminf(lo, best);
-                        hi = fmaxf(hi, best);
+                        lo = place_minf(lo, best);
+                        hi = place_maxf(hi, best);
                         water |= w;
                     }
                 }
@@ -3029,12 +3127,12 @@ static void rest_bodies(BmapScene *s)
             }
             last = j;
         }
-        b[last].lo = fminf(b[last].lo, v->y);
-        b[last].hi = fmaxf(b[last].hi, v->y);
-        b[last].x0 = fminf(b[last].x0, v->x);
-        b[last].x1 = fmaxf(b[last].x1, v->x);
-        b[last].z0 = fminf(b[last].z0, v->z);
-        b[last].z1 = fmaxf(b[last].z1, v->z);
+        b[last].lo = place_minf(b[last].lo, v->y);
+        b[last].hi = place_maxf(b[last].hi, v->y);
+        b[last].x0 = place_minf(b[last].x0, v->x);
+        b[last].x1 = place_maxf(b[last].x1, v->x);
+        b[last].z0 = place_minf(b[last].z0, v->z);
+        b[last].z1 = place_maxf(b[last].z1, v->z);
     }
     if (nb == 0) {
         free(b);
@@ -3664,9 +3762,9 @@ static void find_trees(BmapScene *s)
             if (v->y <= -900.0f) {
                 continue;
             }
-            b->lo[0] = fminf(b->lo[0], v->x); b->hi[0] = fmaxf(b->hi[0], v->x);
-            b->lo[1] = fminf(b->lo[1], v->y); b->hi[1] = fmaxf(b->hi[1], v->y);
-            b->lo[2] = fminf(b->lo[2], v->z); b->hi[2] = fmaxf(b->hi[2], v->z);
+            b->lo[0] = place_minf(b->lo[0], v->x); b->hi[0] = place_maxf(b->hi[0], v->x);
+            b->lo[1] = place_minf(b->lo[1], v->y); b->hi[1] = place_maxf(b->hi[1], v->y);
+            b->lo[2] = place_minf(b->lo[2], v->z); b->hi[2] = place_maxf(b->hi[2], v->z);
             b->leaf |= (unsigned char)leaf;
             b->cut |= (unsigned char)(leaf && cut);
             b->isobj |= (unsigned char)((v->obj & 0x3FFFFFFFu) != 0u);
@@ -3691,7 +3789,7 @@ static void find_trees(BmapScene *s)
                 continue;               /* (a panel already) */
             }
             b = &pc[pi];
-            if (!b->cut || b->isobj || fmaxf(b->hi[0] - b->lo[0], b->hi[2] - b->lo[2]) <= 24.0f || npc >= pcap) {
+            if (!b->cut || b->isobj || place_maxf(b->hi[0] - b->lo[0], b->hi[2] - b->lo[2]) <= 24.0f || npc >= pcap) {
                 continue;
             }
             np = npc++;
@@ -3723,16 +3821,16 @@ static void find_trees(BmapScene *s)
             Pc *b = &pc[vpc[i]];
             const BmapVertex *v = &s->v[i];
 
-            b->lo[0] = fminf(b->lo[0], v->x); b->hi[0] = fmaxf(b->hi[0], v->x);
-            b->lo[1] = fminf(b->lo[1], v->y); b->hi[1] = fmaxf(b->hi[1], v->y);
-            b->lo[2] = fminf(b->lo[2], v->z); b->hi[2] = fmaxf(b->hi[2], v->z);
+            b->lo[0] = place_minf(b->lo[0], v->x); b->hi[0] = place_maxf(b->hi[0], v->x);
+            b->lo[1] = place_minf(b->lo[1], v->y); b->hi[1] = place_maxf(b->hi[1], v->y);
+            b->lo[2] = place_minf(b->lo[2], v->z); b->hi[2] = place_maxf(b->hi[2], v->z);
         }
     }
     /* the foliage pieces, and those that stand in one another's place joined into trees */
     for (i = 0; i < npc; i++) {
         Pc *b = &pc[i];
 
-        const float wd = fmaxf(b->hi[0] - b->lo[0], b->hi[2] - b->lo[2]);
+        const float wd = place_maxf(b->hi[0] - b->lo[0], b->hi[2] - b->lo[2]);
 
         /* (a panel of a split wall may be of any length: a wide one, over 40, is a tree of its own when it stands
          * upright, and the canopy when it lies level) */
@@ -3747,7 +3845,7 @@ static void find_trees(BmapScene *s)
         /* (a tree's shadow: a flat dark sheet cut out of a card, no green in it; it joins the tree over it and
          * makes no tree alone) */
         if (!b->cand && b->shade && !b->leaf && b->hi[0] >= b->lo[0] && b->hi[1] - b->lo[1] < 0.5f
-            && fmaxf(b->hi[0] - b->lo[0], b->hi[2] - b->lo[2]) <= 24.0f) {
+            && place_maxf(b->hi[0] - b->lo[0], b->hi[2] - b->lo[2]) <= 24.0f) {
             b->cand = 1;
         }
         if (b->cand) {
@@ -3761,10 +3859,10 @@ static void find_trees(BmapScene *s)
         for (j = i + 1u; j < nc; j++) {
             const Pc *b = &pc[cidx[j]];
             const float bx0 = b->lo[0] - 0.25f, bx1 = b->hi[0] + 0.25f, bz0 = b->lo[2] - 0.25f, bz1 = b->hi[2] + 0.25f;
-            const float ox = fminf(ax1, bx1) - fmaxf(ax0, bx0), oz = fminf(az1, bz1) - fmaxf(az0, bz0);
+            const float ox = place_minf(ax1, bx1) - place_maxf(ax0, bx0), oz = place_minf(az1, bz1) - place_maxf(az0, bz0);
 
             if (!a->wide && !b->wide && ox > 0.0f && oz > 0.0f
-                && ox * oz >= 0.25f * fminf((ax1 - ax0) * (az1 - az0), (bx1 - bx0) * (bz1 - bz0))) {
+                && ox * oz >= 0.25f * place_minf((ax1 - ax0) * (az1 - az0), (bx1 - bx0) * (bz1 - bz0))) {
                 /* (joined while the tree they make stays no wider than 44: a wall's panel, the sheets over it, the
                  * next panel and so on would chain a whole forest's edge into one; each tree's box is kept on its
                  * first piece) */
@@ -3772,13 +3870,13 @@ static void find_trees(BmapScene *s)
                 Pc *ga = &pc[ra];
                 const Pc *gb = &pc[rb];
 
-                if (ra != rb && fmaxf(ga->hi[0], gb->hi[0]) - fminf(ga->lo[0], gb->lo[0]) <= 44.0f
-                    && fmaxf(ga->hi[2], gb->hi[2]) - fminf(ga->lo[2], gb->lo[2]) <= 44.0f) {
+                if (ra != rb && place_maxf(ga->hi[0], gb->hi[0]) - place_minf(ga->lo[0], gb->lo[0]) <= 44.0f
+                    && place_maxf(ga->hi[2], gb->hi[2]) - place_minf(ga->lo[2], gb->lo[2]) <= 44.0f) {
                     int k;
 
                     for (k = 0; k < 3; k++) {
-                        ga->lo[k] = fminf(ga->lo[k], gb->lo[k]);
-                        ga->hi[k] = fmaxf(ga->hi[k], gb->hi[k]);
+                        ga->lo[k] = place_minf(ga->lo[k], gb->lo[k]);
+                        ga->hi[k] = place_maxf(ga->hi[k], gb->hi[k]);
                     }
                     ga->leaf |= gb->leaf;       /* (the tree has foliage when one of its pieces has) */
                     gpar[rb] = ra;
@@ -3792,7 +3890,7 @@ static void find_trees(BmapScene *s)
     s->trees = n > 0u ? (float (*)[8])malloc((size_t)n * sizeof *s->trees) : NULL;
     for (i = 0; i < nc && s->trees != NULL; i++) {
         Pc *g = &pc[cidx[i]];
-        const float r = 0.5f * fmaxf(g->hi[0] - g->lo[0], g->hi[2] - g->lo[2]);
+        const float r = 0.5f * place_maxf(g->hi[0] - g->lo[0], g->hi[2] - g->lo[2]);
 
         if (tree_root(gpar, cidx[i]) != cidx[i] || !g->leaf || g->hi[1] - g->lo[1] < 2.0f || (r > 40.0f && !g->wide)) {
             continue;
@@ -3894,7 +3992,7 @@ unsigned bmap_clear_trees(const struct BmapScene *sc, const float eye[3], const 
             if (mid[3] > 0.0f && len > 1e-3f) {
                 const float ux = sx / len, uz = sz / len, x0 = t[0] - t[6] - 0.3f, x1 = t[0] + t[6] + 0.3f;
                 const float z0 = t[1] - t[7] - 0.3f, z1 = t[1] + t[7] + 0.3f;
-                float ta = 0.0f, tb = fminf(len, TREE_SIGHT);
+                float ta = 0.0f, tb = place_minf(len, TREE_SIGHT);
                 int ok = 1;
 
                 if (fabsf(ux) < 1e-6f) {
@@ -3902,16 +4000,16 @@ unsigned bmap_clear_trees(const struct BmapScene *sc, const float eye[3], const 
                 } else {
                     const float a = (x0 - eye[0]) / ux, b = (x1 - eye[0]) / ux;
 
-                    ta = fmaxf(ta, fminf(a, b));
-                    tb = fminf(tb, fmaxf(a, b));
+                    ta = place_maxf(ta, place_minf(a, b));
+                    tb = place_minf(tb, place_maxf(a, b));
                 }
                 if (ok && fabsf(uz) < 1e-6f) {
                     ok = eye[2] >= z0 && eye[2] <= z1;
                 } else if (ok) {
                     const float a = (z0 - eye[2]) / uz, b = (z1 - eye[2]) / uz;
 
-                    ta = fmaxf(ta, fminf(a, b));
-                    tb = fminf(tb, fmaxf(a, b));
+                    ta = place_maxf(ta, place_minf(a, b));
+                    tb = place_minf(tb, place_maxf(a, b));
                 }
                 if (ok && ta <= tb) {
                     const float ya = eye[1] + (mid[1] - eye[1]) * (ta / len);
@@ -3926,7 +4024,7 @@ unsigned bmap_clear_trees(const struct BmapScene *sc, const float eye[3], const 
             }
         }
         for (i = 0; i < n; i++) {
-            const float dx = fmaxf(0.0f, fabsf(t[0] - clear[i][0]) - t[6]), dz = fmaxf(0.0f, fabsf(t[1] - clear[i][2]) - t[7]);
+            const float dx = place_maxf(0.0f, fabsf(t[0] - clear[i][0]) - t[6]), dz = place_maxf(0.0f, fabsf(t[1] - clear[i][2]) - t[7]);
             const float dd = sqrtf(dx * dx + dz * dz);
 
             if (clear[i][3] > 0.0f && clear[i][1] > t[3] - 1.0f && clear[i][1] < t[4] + 1.0f && dd < TREE_NEAR) {
@@ -3936,7 +4034,7 @@ unsigned bmap_clear_trees(const struct BmapScene *sc, const float eye[3], const 
                     cutz = clear[i][2];
                 }
                 hit = 1;
-                de = fminf(de, dd);
+                de = place_minf(de, dd);
             }
         }
         if (!hit) {
@@ -3950,8 +4048,8 @@ unsigned bmap_clear_trees(const struct BmapScene *sc, const float eye[3], const 
             if (t[2] > TREE_WIDE) {
                 /* (a wide piece, a forest wall's panel with several trees painted on it, a wide leaf sheet: only
                  * its stretch round the camera goes, TREE_WIDE to either side of the point of it nearest the eye) */
-                tr[k][0] = fminf(fmaxf(cutx, t[0] - t[6]), t[0] + t[6]);
-                tr[k][2] = fminf(fmaxf(cutz, t[1] - t[7]), t[1] + t[7]);
+                tr[k][0] = place_minf(place_maxf(cutx, t[0] - t[6]), t[0] + t[6]);
+                tr[k][2] = place_minf(place_maxf(cutz, t[1] - t[7]), t[1] + t[7]);
                 tr[k][3] = -TREE_WIDE;
             }
             nt = nt < CLEAR_TREES ? nt + 1u : nt;
@@ -4019,8 +4117,8 @@ static unsigned trees_inside(const BmapScene *s, const float eye[3], float out[]
         out[n][2] = t[1];
         out[n][3] = -(t[2] + 0.5f);
         if (t[2] > TREE_WIDE) {         /* (a wide one: its stretch round the eye) */
-            out[n][0] = fminf(fmaxf(eye[0], t[0] - t[6]), t[0] + t[6]);
-            out[n][2] = fminf(fmaxf(eye[2], t[1] - t[7]), t[1] + t[7]);
+            out[n][0] = place_minf(place_maxf(eye[0], t[0] - t[6]), t[0] + t[6]);
+            out[n][2] = place_minf(place_maxf(eye[2], t[1] - t[7]), t[1] + t[7]);
             out[n][3] = -TREE_WIDE;
         }
         n++;
@@ -4157,8 +4255,8 @@ void bmap_place_spec(BmapScene *s, const BmapPlaceSpec *sp0)
     grass = s->prep;                    /* NULL when its memory ran out */
     g_tmask = s->prep != NULL ? s->prep + s->prep_nd0 : NULL;
     if (sp->has_rect) {                 /* the start inside the rectangle */
-        px = fminf(fmaxf(px, sp->x0), sp->x1);
-        pz = fminf(fmaxf(pz, sp->z0), sp->z1);
+        px = place_minf(place_maxf(px, sp->x0), sp->x1);
+        pz = place_minf(place_maxf(pz, sp->z0), sp->z1);
     }
     if (no_back && reach >= 0 && cos(a) < BACK_COS) {
         /* the battle would look toward the field camera: the same line from
@@ -4528,7 +4626,7 @@ void bmap_place_spec(BmapScene *s, const BmapPlaceSpec *sp0)
             if (v->y <= -900.0f) {
                 continue;
             }
-            x0 = fminf(x0, v->x); x1 = fmaxf(x1, v->x); z0 = fminf(z0, v->z); z1 = fmaxf(z1, v->z);
+            x0 = place_minf(x0, v->x); x1 = place_maxf(x1, v->x); z0 = place_minf(z0, v->z); z1 = place_maxf(z1, v->z);
         }
         fprintf(stderr, "bmap: edges left %.0f right %.0f far %.0f near %.0f (battle units from the own slot)\n",
                 -x0, x1, PLACE_SZ - z0, z1 - PLACE_SZ);

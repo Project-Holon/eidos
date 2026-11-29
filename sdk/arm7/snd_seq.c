@@ -1464,6 +1464,12 @@ s16 bw_sndseq_var(int player, int var)
     return v ? *v : -1;
 }
 
+void bw_sndseq_vars(s16 local[BW_SNDSEQ_PLAYERS][16], s16 global[16])
+{
+    memcpy(local, g.local_var, sizeof(g.local_var));
+    memcpy(global, g.global_var, sizeof(g.global_var));
+}
+
 void bw_sndseq_lock(u32 channels)
 {
     int c;
@@ -1560,6 +1566,14 @@ int bw_sndseq_player_info(int player, BwSndSeqPlayerInfo *out)
     out->seq = p->seq.data;
     out->bank = p->bank;
     return 0;
+}
+
+/* bw_sndseq_player_info's tick without the rest: the driver publishes the
+ * ticks at every ARM7 step, and a step runs at every interrupt restore. */
+u64 bw_sndseq_player_tick(int player)
+{
+    Player *p = player_of(player);
+    return p != NULL ? p->tick : 0;
 }
 
 u32 bw_sndseq_status(void)
