@@ -49,6 +49,9 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Mod Words per Language**: Added per-language mod strings so mods can ship their own words in `strings.<lang>.txt` and a translated name in `name.<lang>`. Rules use them with `@key`, and code mods use `string_get`. See `docs/mod-strings.md`.
 - **Mod Messages and Questions**: Updated mod messages to show in the field and in battle in the window's own font with accented letters and word wrap. Mods can ask the player a yes/no question (`ask <text> [<tag>]` in rules, `confirm_ask` for code mods) and get the answer in `confirm.done`.
 
+### One-Screen Mode & UI
+- **Hall of Fame**: Rebuilt the one-screen Hall of Fame across all three interface styles (Kosmos, Plasma, and Harmonia) with full-window type effects, Pokémon at up to 3× DS scale, a persistent heading for the entire party, and a champion scene where the rotating Poké Ball fills the window with the trainer on the right and the party gliding in on the left. The champion parade starts 2 seconds after the congratulations text (9 on the DS) and displays each Pokémon for 4 seconds (about 7.5 on the DS), while the two-screen layout retains the original timing.
+
 ### Saves
 - **Unlimited Save Slots**: Removed the 8-slot limit on single-player and Multiplayer-screen games as well as the 32-session limit on hosted co-op games. Starting a `New Game` always allocates a fresh slot without prompting to overwrite an existing save.
 - **Dedicated Multiplayer Save Directory**: Randomizer, multiworld, and Archipelago runs started from the Multiplayer screen are now stored in a dedicated `games/` subdirectory rather than occupying single-player save slots.

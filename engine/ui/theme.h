@@ -201,6 +201,42 @@ typedef struct UiMoveInfo {
     int pp, maxpp;
 } UiMoveInfo;
 
+/*
+ * The Hall of Fame (engine/ui/recipe_menus.c, the scene "ending"; the DS's
+ * screens: overlay 180).
+ *
+ * A Pokemon's turn: the type's effect is the window's world; the style
+ * draws the Pokemon and the game's two plates over it (the heading, "The
+ * Hall of Fame!", and the name with the level), each coming and going at
+ * the game's steps (p_*: 0 away, 256 in its place) and shaking as the
+ * game shakes it when it lands (jx, jy; canvas pixels).
+ *
+ * The champion: the stage (the game's ball, the trainer, the sparkles, the
+ * party's Pokemon) fills the window; the style draws the game's two bands
+ * over it and says how many canvas rows they take (top, foot: the stage
+ * keeps the trainer clear of them).
+ */
+typedef struct UiHofMon {
+    const char *title, *name, *level;
+    int type1, type2;
+    int species, form, shiny;
+    u32 frame;                  /* the picture's animation clock (0: it stands still) */
+    int p_title, p_name, p_mon;
+    int jx[3], jy[3];           /* the heading's, the name's, the Pokemon's */
+    int part;                   /* 0: the Pokemon and its name; 1: the heading
+                                   (a call for each every frame: the game's
+                                   fade to black between two Pokemon is drawn
+                                   between the two, the heading stays lit) */
+} UiHofMon;
+
+typedef struct UiHofChampion {
+    const char *title;          /* "League Champion!  Congratulations!" */
+    const char *name, *id, *time;
+    int p_bands;                /* 0 .. 256: the bands opening */
+    int show_title, show_info;  /* each band's text is on */
+    int top, foot;              /* the rows the bands take (the style fills them) */
+} UiHofChampion;
+
 typedef struct UiThemeOps {
     const char *id;         /* settings.ini's value, lower case, no spaces */
     const char *name;       /* shown in Settings                            */
@@ -372,6 +408,10 @@ typedef struct UiThemeOps {
     int (*item_row)(EidosUiCtx *c, int x, int y, int w, const UiImage *icon, const char *name, int count, int selected);
     void (*dex_row)(EidosUiCtx *c, int x, int y, int w, int number, const char *name, int state, int selected);
     void (*info_row)(EidosUiCtx *c, int x, int y, int w, const char *label, const char *value);
+    /* The Hall of Fame.  NULL: eidos's own (recipe_menus.c).  hof_champion
+     * with `measure` only fills m->top and m->foot. */
+    void (*hof_mon)(EidosUiCtx *c, const UiHofMon *m);
+    void (*hof_champion)(EidosUiCtx *c, UiHofChampion *m, int measure);
 } UiThemeOps;
 
 /* The default pieces (eidos's look); a theme may call them. */

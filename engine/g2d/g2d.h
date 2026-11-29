@@ -1057,6 +1057,22 @@ int g2d_hw_render(const G2dHwState *hw, const u8 *rgba3d,
 void g2d_hw_state_from_dsmem(G2dHwState *hw);
 
 /* g2d_hw_render over g2d_hw_state_from_dsmem. */
+/*
+ * A region of the main engine's screen past its own 256 x 192, for a scene
+ * the one-screen interface lays out on a wider stage (the Hall of Fame's
+ * champion, engine/ui/recipe_menus.c):
+ *   g2d_hw_main_bgs_dsmem  the BG layers alone (no OBJ, no 3D), as the
+ *     screen would show them `sx` pixels further right and `sy` further
+ *     down: text BGs scrolled, affine and bitmap BGs through their
+ *     matrices, so a map larger than the screen shows what lies past the
+ *     screen's edges.  256 x 192 RGBA, every pixel opaque.
+ *   g2d_hw_objs_at_dsmem   g2d_hw_objs_dsmem with every OBJ moved by
+ *     (dx, dy): dx -256 shows OAM x 256 to 511, where a game whose sprite
+ *     surface is wider than the screen keeps the sprites past column 255.
+ */
+int g2d_hw_main_bgs_dsmem(int sx, int sy, u8 *out);
+int g2d_hw_objs_at_dsmem(int screen, int dx, int dy, u8 *out);
+
 int g2d_hw_render_dsmem(const u8 *rgba3d, u8 *top, u8 *bottom,
                         u32 unsupported[2]);
 

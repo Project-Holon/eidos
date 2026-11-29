@@ -509,8 +509,9 @@ static const char *bank_text(int arc, int member, u32 idx, const char *name,
 }
 
 /* The same, and with `slots` a word tag (a control code of the kinds
- * 0x01xx, whose first argument is the word set's slot, as the game's
- * WORDSET_CopyTaggedText fills them) is replaced by slots[that slot]. */
+ * 0x01xx, a word, and 0x02xx, a number, whose first argument is the word
+ * set's slot, as the game's WORDSET_CopyTaggedText fills them) is replaced
+ * by slots[that slot]. */
 static const char *bank_text_slots(int arc, int member, u32 idx, const char *name, const char *const *slots,
                                    int nslots, char *out, int max)
 {
@@ -558,7 +559,7 @@ static const char *bank_text_slots(int arc, int member, u32 idx, const char *nam
                 key = rotl16(key, 3);
                 pos += 2;
             }
-            if (slots != NULL && (kind & 0xFF00u) == 0x0100u && argc >= 1u && a0 < (u32)nslots && slots[a0] != NULL) {
+            if (slots != NULL && ((kind & 0xFF00u) == 0x0100u || (kind & 0xFF00u) == 0x0200u) && argc >= 1u && a0 < (u32)nslots && slots[a0] != NULL) {
                 const char *s;
 
                 for (s = slots[a0]; *s != '\0' && (int)n < max - 4; s++) {
@@ -4971,10 +4972,15 @@ static const EidosUiRecipe recipe_tvt = {
  * 180), the staff roll (181), the save screen (205) and The End (182);
  * mock-ups "hall_of_fame" and "credits".
  *
- *   Hall of Fame  the game's own presentation (its two screens, each
- *                 Pokemon as the game shows it) as one picture in the
- *                 middle, and a card at the right lists the party that
- *                 enters: icon, name, level.
+ *   Hall of Fame  each Pokemon: the game's type effect as one field the
+ *                 window's height (the two screens' cameras made one,
+ *                 sdk/ui_hof.c and the ov180 patch), the Pokemon at its
+ *                 left, the style's plates for the game's two ("The Hall
+ *                 of Fame!" top left, the name and level bottom right)
+ *                 coming and going at the game's steps with its shake.
+ *                 The champion: the game's lower screen as the world
+ *                 (the Poke Ball, the trainer, the walking party), its two
+ *                 bands the style's across the whole window.
  *   staff roll,   the game's two screens are text and pictures on black:
  *   The End       they are drawn as one column in the middle of the
  *                 window, the black left out, so the roll runs down the
@@ -5027,6 +5033,427 @@ static void ending_screen(EidosUiCtx *c, const u8 *px, int x, int y, int num, in
     }
 }
 
+extern void bw_ui_hof_mark(void) MN_WEAK;
+extern void bw_ui_hof_view_set(s32 top, s32 bottom, s32 left, s32 right) MN_WEAK;
+extern void bw_ui_hof_stage_set(s32 x0, s32 y0, s32 w, s32 h) MN_WEAK;
+extern u16 bw_io_read16(u32 addr) MN_WEAK;
+extern int g2d_hw_main_bgs_dsmem(int sx, int sy, u8 *out) MN_WEAK;
+extern int g2d_hw_objs_at_dsmem(int screen, int dx, int dy, u8 *out) MN_WEAK;
+
+/* HallOfFameWork (ov180 hall_of_fame_types.h): what the scene follows */
+#define HOF_ARGS        0x0000u     /* HallOfFameArgs: party, myStatus, playTime */
+#define HOF_RENDER      0x0008u     /* 1 a Pokemon, 2 the champion */
+#define HOF_PARTY       0x9140u     /* the members that are not Eggs */
+#define HOF_INDEX       0x915Du
+#define HOF_COUNT       0x915Eu
+#define HOF_JIT_INDEX   0x915Fu
+#define HOF_JIT_X       0x9164u     /* s16[8], -4..3 */
+#define HOF_JIT_Y       0x9174u
+#define HOF_COUNTER     0x9188u
+#define HOF_STATE       0x918Cu     /* 5 a Pokemon's sequence, 8 the champion */
+#define HOF_STEP        0x9190u
+
+/* The Hall of Fame's own lines (a/0/0/2 member 32): 0 "The Hall of Fame!", 1
+ * the nickname, 2 "Lv.", 3 the level, 4 "League Champion!  Congratulations!",
+ * 5 the trainer's name, 6 "ID No. <n>", 7 the time played. */
+#define HOF_BANK 32
+
+/* A party Pokemon's nickname, as the game's plate prints it. */
+static void mn_nick(void *mon, char *out, int cap)
+{
+    u16 buf[32];
+
+    memset(buf, 0xFF, sizeof buf);
+    (void)POKE_TOOL_GetPartyValue(mon, 0x74, (u32)(uintptr_t)buf);
+    units_utf8(buf, 12, out, cap);
+}
+
+static int mon_shiny_box(void *mon)
+{
+    return POKE_TOOL_IsBoxShiny != NULL && POKE_TOOL_IsBoxShiny(mon) != 0;
+}
+
+/* The frames since the work's (member, state, step) last changed. */
+static u32 hof_since(const u8 *hw, u32 frame)
+{
+    static u32 key = 0xFFFFFFFFu, t0;
+    u32 now = rd8(hw, HOF_INDEX) << 8 | rd32(hw, HOF_STEP) << 16 | rd32(hw, HOF_STATE);
+
+    if (now != key) {
+        key = now;
+        t0 = frame;
+    }
+    return frame - t0;
+}
+
+/* 0..256 over `dur` frames, easing out (a plate slides as the game's do,
+ * fast then settling). */
+static int hof_ease(u32 t, u32 dur)
+{
+    int p = t >= dur ? 256 : (int)(t * 256u / dur), q = 256 - p;
+
+    return 256 - q * q / 256;
+}
+
+/* The game's shake after a piece lands (HALL_OF_FAME_ApplyJitterStep): its
+ * own offsets, -4..3 DS pixels, one a frame for eight frames, at twice the
+ * DS's size as the pieces are. */
+static void hof_jitter(const u8 *hw, int *dx, int *dy)
+{
+    u32 i = rd8(hw, HOF_JIT_INDEX);
+
+    *dx = *dy = 0;
+    if (i >= 1u && i <= 8u) {
+        *dx = (s16)rd16(hw, HOF_JIT_X + (i - 1u) * 2u) * 2;
+        *dy = (s16)rd16(hw, HOF_JIT_Y + (i - 1u) * 2u) * 2;
+    }
+}
+
+/* How far the game has faded its screens to black (MASTER_BRIGHT), 0..16. */
+static int hof_fade(void)
+{
+    u32 mb = bw_io_read16 != NULL ? bw_io_read16(0x0400006Cu) : 0u, mode = mb >> 14 & 3u, f = mb & 0x1Fu;
+
+    return (mode == 1u || mode == 2u) ? (int)(f > 16u ? 16u : f) : 0;
+}
+
+/* The Pokemon's box: the largest whole size of its picture (96 DS pixels)
+ * within 82 hundredths of the window's height and 45 of its width (the
+ * name's plate needs the rest). */
+static int hof_box(int cw, int ch)
+{
+    int k = ch * 82 / 100 / 96, kw = cw * 45 / 100 / 96;
+
+    k = k > kw ? kw : k;
+    return 96 * (k < 1 ? 1 : k);
+}
+
+/* ---- eidos's own pieces (Kosmos): cards with cut corners ---- */
+
+/* A type's tag at the size of the card's words. */
+static int hof_type_tag(EidosUiCtx *c, int x, int y, int type)
+{
+    const char *name = ui_type_name(type);
+    u32 col = ui_type_color(type);
+    u32 dark = ((col >> 17) & 0x7F) << 16 | ((col >> 9) & 0x7F) << 8 | ((col >> 1) & 0x7F);
+    int w = ui_text_w(name, UI_FONT_LARGE) + 24;
+
+    ui_panel(c, x, y, w, 22, UI_CUT_TL | UI_CUT_BR, 5, UI_RAW(col), UI_RAW(col), 255);
+    ui_text(c, x + 12, y + 3, name, UI_WHITE, (s32)UI_RAW(dark), UI_FONT_LARGE, 1);
+    return x + w;
+}
+
+/*
+ * A Pokemon's turn.  The heading is the screen's title in its tab, top
+ * left; the Pokemon stands left of the middle; its card sits at the
+ * window's foot on the right, clear of it: the name, the level at the
+ * card's right end, a rule, the types under it.
+ */
+static void hof_mon_kosmos(EidosUiCtx *c, const UiHofMon *m)
+{
+    int cw = c->canvas->w, ch = c->canvas->h, sz = hof_box(cw, ch);
+    int nw = ui_text_w(m->name, UI_FONT_LARGE) * 2, lw = ui_text_w(m->level, UI_FONT_LARGE) * 2;
+    int card_w = nw + lw + 76 < 280 ? 280 : nw + lw + 76, card_x = cw - card_w - 24;
+
+    if (m->part == 0 && m->p_mon > 0) {
+        /* (a narrow window: the box no more than a sixth of it over the card) */
+        int x0 = cw * 32 / 100 - sz / 2, lim = card_x - sz + sz / 6, y = ch - sz - 12 + m->jy[2];
+        int x;
+
+        x0 = x0 > lim ? lim : x0;
+        x0 = x0 < -sz / 12 ? -sz / 12 : x0;
+        x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
+
+        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, sz / 96);
+    }
+    if (m->part == 1 && m->p_title > 0) {
+        int w = ui_text_w(m->title, UI_FONT_LARGE) * 2 + 44, h = 42, x0 = 20, y = 18 + m->jy[0];
+        int x = -w + (x0 + w) * m->p_title / 256 + m->jx[0];
+
+        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 10, IN_MBODY, IN_MEDGE, 240);
+        ui_text(c, x + 22, y + (h - 30) / 2, m->title, IN_TITLE, IN_SHADOW, UI_FONT_LARGE, 2);
+    }
+    if (m->part == 0 && m->p_name > 0) {
+        int w = card_w, h = 98, x0 = card_x, y = ch - h - 28 + m->jy[1];
+        int x = x0 + (cw - x0) * (256 - m->p_name) / 256 + m->jx[1], tx;
+
+        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 12, IN_MBODY, IN_MEDGE, 240);
+        ui_text(c, x + 22, y + 12, m->name, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 2);
+        ui_text(c, x + w - 22 - lw, y + 12, m->level, IN_TITLE, IN_SHADOW, UI_FONT_LARGE, 2);
+        ui_fill(c, x + 16, y + 52, w - 32, 1, IN_MEDGE, 255);
+        tx = hof_type_tag(c, x + 22, y + 63, m->type1);
+        if (m->type2 != m->type1) {
+            (void)hof_type_tag(c, tx + 8, y + 63, m->type2);
+        }
+    }
+}
+
+/*
+ * The champion.  The words in a card in the middle of the window's top;
+ * the three facts in one card at its foot, a cell each.  The cards open
+ * from their middle as the game's bands do.
+ */
+static void hof_champion_kosmos(EidosUiCtx *c, UiHofChampion *m, int measure)
+{
+    int cw = c->canvas->w, ch = c->canvas->h, th = 46, bh = 50;
+
+    m->top = 14 + th + 6;
+    m->foot = bh + 16 + 6;
+    if (measure || m->p_bands <= 0) {
+        return;
+    }
+    {
+        int tw = ui_text_w(m->title, UI_FONT_LARGE) * 2, wf = tw + 80, w = 24 + (wf - 24) * m->p_bands / 256;
+
+        ui_panel(c, (cw - w) / 2, 14, w, th, UI_CUT_TL | UI_CUT_BR, 12, IN_MBODY, IN_MEDGE, 245);
+        if (m->show_title && m->p_bands >= 256) {
+            ui_text(c, (cw - tw) / 2, 14 + (th - 30) / 2, m->title, IN_TITLE, IN_SHADOW, UI_FONT_LARGE, 2);
+        }
+    }
+    {
+        int wf = cw - 64 > 560 ? 560 : cw - 64, w = 24 + (wf - 24) * m->p_bands / 256, x = (cw - w) / 2, y = ch - 16 - bh;
+        int ty = y + (bh - 30) / 2;
+
+        ui_panel(c, x, y, w, bh, UI_CUT_TL | UI_CUT_BR, 12, IN_MBODY, IN_MEDGE, 245);
+        if (m->show_info && m->p_bands >= 256) {
+            /* a cell as wide as its words and a third of the room left */
+            int w1 = ui_text_w(m->name, UI_FONT_LARGE) * 2, w2 = ui_text_w(m->id, UI_FONT_LARGE) * 2;
+            int w3 = ui_text_w(m->time, UI_FONT_LARGE) * 2, pad = (wf - w1 - w2 - w3) / 3;
+            int x1 = x + w1 + pad, x2 = x1 + w2 + pad;
+
+            ui_fill(c, x1, y + 10, 1, bh - 20, IN_MEDGE, 255);
+            ui_fill(c, x2, y + 10, 1, bh - 20, IN_MEDGE, 255);
+            ui_text(c, x + pad / 2, ty, m->name, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 2);
+            ui_text(c, x1 + pad / 2, ty, m->id, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 2);
+            ui_text(c, x2 + pad / 2, ty, m->time, IN_TITLE, IN_SHADOW, UI_FONT_LARGE, 2);
+        }
+    }
+}
+
+/* ---- the scene ---- */
+
+/*
+ * The champion's stage: the window at a whole number of canvas pixels a DS
+ * pixel (twice, at the canvas's 360 rows).  The trainer (the game's: x 88,
+ * feet 141 down the lower screen) stands 64 hundredths across, its feet a
+ * little above the style's lower band.  Told to the game every frame of
+ * the Hall of Fame (the ov180 patch gives its sprites that surface when it
+ * makes them, before the scene shows).
+ */
+static void hof_stage(EidosUiCtx *c, UiHofChampion *m, int *s, int *x0, int *y0, int *cols, int *rows)
+{
+    const UiThemeOps *th = ui_theme_active();
+    int cw = c->canvas->w, ch = c->canvas->h;
+
+    memset(m, 0, sizeof *m);
+    if (th != NULL && th->hof_champion != NULL) {
+        th->hof_champion(c, m, 1);
+    } else {
+        hof_champion_kosmos(c, m, 1);
+    }
+    *s = ch / 180 < 1 ? 1 : ch / 180;
+    *cols = (cw + *s - 1) / *s;
+    *rows = (ch + *s - 1) / *s;
+    *cols = *cols > 448 ? 448 : *cols;
+    *rows = *rows > 192 ? 192 : *rows;
+    *x0 = 88 - *cols * 64 / 100;
+    *y0 = 141 - (*rows - m->foot / *s - 5);
+    if (bw_ui_hof_stage_set != NULL) {
+        bw_ui_hof_stage_set(*x0, *y0, *cols, *rows);
+    }
+}
+
+/*
+ * A Pokemon's turn (the work's render mode 1).  The world is the type's
+ * effect; the pieces are the style's, at the game's steps
+ * (HALL_OF_FAME_StateMonSequence):
+ *   4      the Pokemon comes in on black (the game's first sprite, 22
+ *          frames), and stays;
+ *   5, 6   the effect starts;
+ *   7      the heading comes in, 9 the name (the game shakes each when it
+ *          has landed: the heading during 9, the name during 10);
+ *   11     the cry: the Pokemon shakes, its picture plays;
+ *   13     the Pokemon leaves, 14 the name, 15 the heading.
+ * The heading is the ceremony's: it comes with the first Pokemon and
+ * leaves with the last (the game slides it out and in between two), and
+ * the game's fade to black between two Pokemon (`fade`, 0..16) goes under
+ * it: the style draws the Pokemon and the name, then the fade, then the
+ * heading.
+ */
+static void hof_mon(EidosUiCtx *c, const EidosUiFrame *in, const u8 *hw, int fade)
+{
+    static char title[48], name[32], level[24];
+    static u32 cry_t0;
+    u32 step = rd32(hw, HOF_STEP), t = hof_since(hw, in->frame), idx = rd8(hw, HOF_INDEX);
+    void *mon = idx < 6u ? rdp(hw, HOF_PARTY + idx * 4u) : NULL;
+    int first = idx == 0u, last = idx + 1u >= rd8(hw, HOF_COUNT), jx, jy;
+    const UiThemeOps *th = ui_theme_active();
+    UiHofMon m;
+
+    if (mon == NULL || POKE_TOOL_GetPartyValue == NULL) {
+        return;
+    }
+    memset(&m, 0, sizeof m);
+    m.species = (int)POKE_TOOL_GetPartyValue(mon, 5, 0);
+    m.form = (int)POKE_TOOL_GetPartyValue(mon, 0x6F, 0);
+    m.shiny = mon_shiny_box(mon);
+    m.type1 = (int)POKE_TOOL_GetPartyValue(mon, 0xAE, 0);       /* the type the effect is of */
+    m.type2 = (int)POKE_TOOL_GetPartyValue(mon, 0xAF, 0);
+    snprintf(title, sizeof title, "%s", ui_game_text(2, HOF_BANK, 0));
+    name[0] = '\0';
+    mn_nick(mon, name, (int)sizeof name);
+    if (name[0] == '\0') {
+        ui_species_name(m.species, name, (int)sizeof name);
+    }
+    snprintf(level, sizeof level, "%s%d", ui_game_text(2, HOF_BANK, 2), (int)POKE_TOOL_GetPartyValue(mon, 0x9E, 0));
+    m.title = title;
+    m.name = name;
+    m.level = level;
+    m.p_title = first && step < 7u ? 0
+                : first && step == 7u ? hof_ease(t, 12u)
+                : last && step == 15u ? 256 - hof_ease(t, 10u)
+                : last && step > 15u ? 0 : 256;
+    m.p_name = step < 9u ? 0 : step == 9u ? hof_ease(t, 12u) : step <= 13u ? 256 : step == 14u ? 256 - hof_ease(t, 10u) : 0;
+    m.p_mon = step < 4u ? 0
+              : step == 4u ? hof_ease(rd32(hw, HOF_COUNTER) > 22u ? 22u : rd32(hw, HOF_COUNTER), 22u)
+              : step <= 12u ? 256 : step == 13u ? 256 - hof_ease(t, 12u) : 0;
+    hof_jitter(hw, &jx, &jy);
+    if (step == 9u && first) {
+        m.jx[0] = jx;
+        m.jy[0] = jy;
+    } else if (step == 10u) {
+        m.jx[1] = jx;
+        m.jy[1] = jy;
+    } else if (step == 11u) {
+        m.jx[2] = jx;
+        m.jy[2] = jy;
+    }
+    if (step == 11u || step == 12u) {
+        if (step == 11u && t == 0u) {
+            cry_t0 = in->frame;
+        }
+        m.frame = in->frame - cry_t0 + 1u;
+    }
+    for (m.part = 0; m.part < 2; m.part++) {
+        if (th != NULL && th->hof_mon != NULL) {
+            th->hof_mon(c, &m);
+        } else {
+            hof_mon_kosmos(c, &m);
+        }
+        if (m.part == 0 && fade > 0) {
+            ui_fill(c, 0, 0, c->canvas->w, c->canvas->h, 0x000000u, fade >= 16 ? 255 : fade * 16);
+        }
+    }
+}
+
+/*
+ * The champion (render mode 2), drawn for the window from the game's own
+ * screen.  The DS's lower screen shows a part of a turning Poke Ball (BG3,
+ * an affine picture of 512 x 512, larger than the screen), the trainer on
+ * it, sparkles, and each Pokemon of the party gliding in from the right to
+ * the screen's left edge, where half of it shows.  The stage here is the
+ * window at twice the DS's size (a whole number, so the game's pixels stay
+ * square and even): the ball where the game turns it, read through its
+ * matrix past the DS screen's edges (g2d_hw_main_bgs_dsmem); the trainer
+ * 64 hundredths across, so the ball's middle and the Pokemon's place, both
+ * left of the trainer on the DS, are in the window; the sprites from the
+ * game's OAM, where the ov180 patch keeps them at their places on the
+ * stage (stubs/ov/patch_ov180_hall_of_fame_sprites.c: a surface as large
+ * as the stage, the trainer moved onto it, the sparkles all over it).
+ * The Pokemon is its picture at the game's own place and speed
+ * (HALL_OF_FAME_AddMonSprite: from 176 right of the screen's middle, 16 a
+ * frame, to 144 left of it; its feet 48 under the middle).
+ */
+static void hof_champion(EidosUiCtx *c, const EidosUiFrame *in, const u8 *hw)
+{
+    static u8 *buf;
+    static char title[64], name[24], id[32], tm[24];
+    static u32 anim_t0;
+    int cw = c->canvas->w, ch = c->canvas->h, s, cols, rows, x0, y0, tile, x, y;
+    u32 step = rd32(hw, HOF_STEP), idx = rd8(hw, HOF_INDEX), t = hof_since(hw, in->frame), counter = rd32(hw, HOF_COUNTER);
+    void *args = rdp(hw, HOF_ARGS), *st = args != NULL ? rdp(args, 0x04) : NULL, *pt = args != NULL ? rdp(args, 0x08) : NULL;
+    const UiThemeOps *th = ui_theme_active();
+    UiHofChampion m;
+
+    hof_stage(c, &m, &s, &x0, &y0, &cols, &rows);
+    ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
+    if (buf == NULL && (buf = (u8 *)malloc((size_t)256 * 192 * 4)) == NULL) {
+        return;
+    }
+    /* the ball: the BG layers of the stage, a screen's width at a time */
+    for (tile = 0; tile * 256 < cols && g2d_hw_main_bgs_dsmem != NULL; tile++) {
+        int w = cols - tile * 256 > 256 ? 256 : cols - tile * 256;
+
+        if (g2d_hw_main_bgs_dsmem(x0 + tile * 256, y0, buf) == 0) {
+            ui_blit_screen(c, tile * 256 * s, 0, buf, 0, 0, w, rows, s, 0);
+        }
+    }
+    /* the party's Pokemon, one at a time */
+    if (step >= 9u && step <= 11u && idx < 6u && POKE_TOOL_GetPartyValue != NULL && rdp(hw, HOF_PARTY + idx * 4u) != NULL) {
+        void *mon = rdp(hw, HOF_PARTY + idx * 4u);
+        int px = step == 9u ? 304 - 16 * (int)(counter > 20u ? 20u : counter) : step == 10u ? -16 : -16 - 16 * (int)counter;
+        int moving = step == 9u;    /* (it glides in standing still, and leaves as it is: the ov180 patch) */
+
+        if (step == 10u && t == 0u) {
+            anim_t0 = in->frame;
+        }
+        ui_mon_front_form_draw_at(c, (u16)POKE_TOOL_GetPartyValue(mon, 5, 0), (u8)POKE_TOOL_GetPartyValue(mon, 0x6F, 0),
+                                  mon_shiny_box(mon), moving ? 0u : in->frame - anim_t0 + 1u, (px - 48 - x0) * s,
+                                  (144 - 96 - y0) * s, 96 * s, 96 * s, s);
+    }
+    /* the game's sprites on the stage: OAM x 0 to 255, then 256 on */
+    for (tile = 0; tile * 256 < cols && g2d_hw_objs_at_dsmem != NULL; tile++) {
+        if (g2d_hw_objs_at_dsmem(1, -tile * 256, 0, buf) != 0) {
+            continue;
+        }
+        for (y = 0; y < rows; y++) {
+            for (x = 0; x < 256 && tile * 256 + x < cols; x++) {
+                const u8 *p = buf + ((size_t)y * 256 + (size_t)x) * 4;
+
+                if (p[3] != 0) {
+                    ui_fill(c, (tile * 256 + x) * s, y * s, s, s, UI_RAW((u32)p[0] << 16 | (u32)p[1] << 8 | p[2]), 255);
+                }
+            }
+        }
+    }
+    /* the bands (the game plays them open when step 3 runs, after its
+     * wait, and is at step 4 while they do; step 5 turns the lower one's
+     * words on and step 6 the upper one's, each after its wait, so the
+     * words are on from 6 and from 7) */
+    snprintf(title, sizeof title, "%s", ui_game_text(2, HOF_BANK, 4));
+    name[0] = id[0] = tm[0] = '\0';
+    if (st != NULL) {
+        char nb[12], hb[8], mb[8];
+        const char *sl[2];
+
+        if (MYSTATUS_GetName != NULL) {
+            units_utf8(MYSTATUS_GetName(st), 8, name, (int)sizeof name);
+        }
+        snprintf(nb, sizeof nb, "%05u", MYSTATUS_GetIdLow16 != NULL ? (unsigned)MYSTATUS_GetIdLow16(st) : 0u);
+        sl[0] = nb;
+        ui_game_text_fill(2, HOF_BANK, 6, sl, 1, id, (int)sizeof id);
+        if (pt != NULL && PLAYTIME_GetHours != NULL && PLAYTIME_GetMinutes != NULL) {
+            snprintf(hb, sizeof hb, "%u", (unsigned)PLAYTIME_GetHours(pt));
+            snprintf(mb, sizeof mb, "%02u", (unsigned)PLAYTIME_GetMinutes(pt));
+            sl[0] = hb;
+            sl[1] = mb;
+            ui_game_text_fill(2, HOF_BANK, 7, sl, 2, tm, (int)sizeof tm);
+        }
+    }
+    m.title = title;
+    m.name = name;
+    m.id = id;
+    m.time = tm;
+    m.p_bands = step < 4u ? 0 : step == 4u ? hof_ease(t, 16u) : 256;
+    m.show_info = step >= 6u;
+    m.show_title = step >= 7u;
+    if (th != NULL && th->hof_champion != NULL) {
+        th->hof_champion(c, &m, 0);
+    } else {
+        hof_champion_kosmos(c, &m, 0);
+    }
+}
+
 static void ending_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     int cw = c->canvas->w, ch = c->canvas->h, ov = ending_overlay();
@@ -5034,67 +5461,49 @@ static void ending_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
     view->mode = EIDOS_VIEW_WORLD;
     if (ov == 180) {
-        /* the game's presentation on its two screens, one column in the
-         * middle of the window.  The Pokemon scenes draw their 3D on both
-         * screens through the display capture, so the copied screens hold
-         * it.  The champion scene (the work's render mode 2) draws its 3D
-         * (the walking party) on the main screen with no capture: that
-         * screen is the live world in its box, the other one is copied. */
-        int num = ch * 256 / 384, den = 256, sh = 192 * num / den, sw = 256 * num / den;
-        int sx = (cw - sw) / 2, sy = (ch - 2 * sh) / 2;
+        /* The Hall of Fame.  A Pokemon's turn (render mode 1): the type's
+         * effect is the window's world, through one camera as wide as the
+         * effect (the DS's: 10.67 units across; its lower screen's 8 units
+         * of height from the foot up, cut to the window's shape), the
+         * game's 2D left out and the pieces the style's.  The game swaps
+         * its two screens every frame there (the double 3D display), so
+         * the world follows the 3D (follow_3d).  The champion
+         * (2): drawn here whole.  Between them (0, the fades' black)
+         * nothing.  The game's fade to black is drawn over the pieces
+         * here (own_fade; the world has the game's own), under the heading
+         * during the Pokemon's turns. */
         const u8 *hw = (const u8 *)app_work(180);
-        int live = hw != NULL && rd32(hw, 0x08) == 2u, w3 = view->world_screen & 1, y3 = sy + w3 * sh;
-        int k = c->canvas->k;
-        void *gd = game_data(), *party = gd != NULL && GAME_DATA_GetMyParty != NULL ? GAME_DATA_GetMyParty(gd) : NULL;
-        int n = party != NULL && POKEPARTY_GetCount != NULL ? (int)POKEPARTY_GetCount(party) : 0, i;
-        int pw = 150, rowh = 34, px2, py2;
+        u32 mode = hw != NULL ? rd32(hw, HOF_RENDER) : 0u;
+        int fade = hof_fade();
 
-        if (live) {
-            view->ds_only = 1;
-            view->box_x = sx * k;
-            view->box_y = y3 * k;
-            view->box_w = sw * k;
-            view->box_h = sh * k;
-            ui_fill(c, 0, 0, cw, y3, 0x000000u, 255);
-            ui_fill(c, 0, y3, sx, sh, 0x000000u, 255);
-            ui_fill(c, sx + sw, y3, cw - sx - sw, sh, 0x000000u, 255);
-            ui_fill(c, 0, y3 + sh, cw, ch - y3 - sh, 0x000000u, 255);
-            ending_screen(c, in->screen_rgba[w3 ^ 1], sx, sy + (w3 ^ 1) * sh, num, den, 0);
+        if (bw_ui_hof_mark != NULL) {
+            bw_ui_hof_mark();
+        }
+        if (bw_ui_hof_view_set != NULL && cw > 0) {
+            s32 hgt = (s32)(43691LL * ch / cw);     /* 10.667 units across, the window's shape */
+
+            hgt = hgt > 0x12000 ? 0x12000 : hgt;
+            bw_ui_hof_view_set(-0x4000 + hgt, -0x4000, -hgt * 2 / 3, hgt * 2 / 3);
+        }
+        view->zoom = 1.0f;
+        view->hide_2d = 1;
+        view->follow_3d = 1;
+        view->own_fade = 1;
+        if (mode != 2u) {
+            UiHofChampion m;
+            int s, x0, y0, cols, rows;
+
+            hof_stage(c, &m, &s, &x0, &y0, &cols, &rows);   /* (the stage, before the champion's sprites are made) */
+        }
+        if (mode == 1u) {
+            hof_mon(c, in, hw, fade);
+        } else if (mode == 2u) {
+            hof_champion(c, in, hw);
         } else {
-            view->hide_2d = 1;
-            view->hold_world = 1;
             ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
-            ending_screen(c, in->screen_rgba[0], sx, sy, num, den, 0);
-            ending_screen(c, in->screen_rgba[1], sx, sy + sh, num, den, 0);
         }
-        if (n > 6) n = 6;
-        px2 = cw - 8 - pw;
-        py2 = (ch - (IN_HEAD + n * (rowh + 3) + 8)) / 2;
-        ui_panel(c, px2, py2, pw, IN_HEAD + n * (rowh + 3) + 8, UI_CUT_TL | UI_CUT_BR, 9, IN_MBODY, IN_MEDGE, 225);
-        {
-            const char *t = ui_game_text(2, 154, 16);
-
-            ui_text(c, px2 + 12, py2 + 6, t[0] != '\0' ? t : ui_tr("HALL OF FAME"), IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
-        }
-        ui_fill(c, px2 + 10, py2 + IN_HEAD - 4, pw - 20, 1, IN_MEDGE, 255);
-        for (i = 0; i < n && POKEPARTY_GetMember != NULL; i++) {
-            void *pp = POKEPARTY_GetMember(party, (u32)i);
-            int sp = POKE_TOOL_GetPartyValue != NULL ? (int)POKE_TOOL_GetPartyValue(pp, 5, 0) : 0;
-            int lv = POKE_TOOL_GetPartyValue != NULL ? (int)POKE_TOOL_GetPartyValue(pp, 0x9E, 0) : 0;
-            int fm = POKE_TOOL_GetPartyValue != NULL ? (int)POKE_TOOL_GetPartyValue(pp, 0x6F, 0) : 0;
-            int y = py2 + IN_HEAD + i * (rowh + 3);
-            const UiImage *ic = ui_mon_icon((u16)sp, (u8)fm, (in->frame / 16) & 1);
-            char name[32], lvt[12];
-
-            ui_panel(c, px2 + 8, y, pw - 16, rowh, UI_CUT_TL | UI_CUT_BR, 5, UI_BODY2, UI_EDGE, 240);
-            if (ic != NULL) {
-                ui_image(c, px2 + 10, y + 1, ic, 1);
-            }
-            name[0] = '\0';
-            ui_species_name(sp, name, (int)sizeof name);
-            ui_text(c, px2 + 44, y + 3, name, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
-            snprintf(lvt, sizeof lvt, ui_trf("Lv. %d"), lv);
-            ui_text(c, px2 + 44, y + 19, lvt, UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
+        if (fade > 0 && mode != 1u) {
+            ui_fill(c, 0, 0, cw, ch, 0x000000u, fade >= 16 ? 255 : fade * 16);
         }
     } else {
         /* the roll: the two screens as one column, the black left out */

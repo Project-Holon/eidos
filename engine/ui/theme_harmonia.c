@@ -1778,6 +1778,153 @@ static void harmonia_dressup_done(EidosUiCtx *c, const EidosUiRect *r, const cha
             (s32)R(0xFFD0DCu), UI_FONT_LARGE, 1);
 }
 
+/* ---------------------------------------------------------------- */
+/* The Hall of Fame                                                  */
+/* ---------------------------------------------------------------- */
+
+/*
+ * The DS's own screen (overlay 180), at twice its size, on the window.
+ *
+ * A Pokemon's turn, the DS's lower screen: a bar from the left edge at the
+ * top ("The Hall of Fame!") and one from the right edge at the foot (the
+ * name, the level), each 19 DS rows: the type's line, a black row, the
+ * body (15 rows, black, the type's colour in five steps of 6 at the
+ * screen's edge), a black row, the line; the end away from the edge
+ * slanted (9 across for the 19 down).  The Pokemon bottom left, in front
+ * of the name bar's slanted end.  The colours are the type's (the DS loads
+ * a palette for each: Water's line 57,148,246 and first step 0,82,197).
+ */
+#define HOF_BAR 38      /* 19 DS rows */
+
+static int hm_hof_box(int cw, int ch)
+{
+    int k = ch * 82 / 100 / 96, kw = cw * 45 / 100 / 96;
+
+    k = k > kw ? kw : k;
+    return 96 * (k < 1 ? 1 : k);
+}
+
+/* One bar: from x 0 to (xr0 top, xr1 foot) when `left`, else from (xl0,
+ * xl1) to the window's right edge `xe`; `off` moves it along. */
+static void hm_hof_bar(EidosUiCtx *c, int y, int left, int a0, int a1, int xe, u32 type)
+{
+    static const int k_step[5] = { 0, 17, 46, 58, 88 };
+    u32 line = rx_mix(type, 0xFFFFFFu, 22, 100), base = rx_mix(type, 0x000000u, 18, 100);
+    const int slant = 573;      /* the line's 2 px, measured across the slanted end */
+    int k;
+
+    if (left) {
+        rx_slab(c, y, HOF_BAR, -4 * FP, -4 * FP, a0 * FP, a1 * FP, 0, HOF_BAR, 0, 0, line, line, 255);
+        rx_slab(c, y, HOF_BAR, -4 * FP, -4 * FP, a0 * FP, a1 * FP, 2, HOF_BAR - 2, 0, slant, 0x000000u, 0x000000u, 255);
+        for (k = 0; k < 5; k++) {
+            int x = xe + k * 12;        /* xe: the bar's own left end (0, or less while it slides) */
+
+            ui_fill(c, x, y + 4, 12, HOF_BAR - 8, R(rx_mix(base, 0x000000u, k_step[k], 100)), 255);
+        }
+    } else {
+        rx_slab(c, y, HOF_BAR, a0 * FP, a1 * FP, (xe + 4) * FP, (xe + 4) * FP, 0, HOF_BAR, 0, 0, line, line, 255);
+        rx_slab(c, y, HOF_BAR, a0 * FP, a1 * FP, (xe + 4) * FP, (xe + 4) * FP, 2, HOF_BAR - 2, slant, 0, 0x000000u, 0x000000u,
+                255);
+        for (k = 0; k < 5; k++) {
+            ui_fill(c, xe - (k + 1) * 12, y + 4, 12, HOF_BAR - 8, R(rx_mix(base, 0x000000u, k_step[k], 100)), 255);
+        }
+    }
+}
+
+static void harmonia_hof_mon(EidosUiCtx *c, const UiHofMon *m)
+{
+    int cw = c->canvas->w, ch = c->canvas->h, sz = hm_hof_box(cw, ch), lean = HOF_BAR / 2;
+    u32 tcol = ui_type_color(m->type1);
+
+    if (m->part == 1) {
+        if (m->p_title > 0) {
+            /* the DS's: 172 DS pixels long, the words 3 in */
+            int tw = ui_text_w(m->title, UI_FONT_LARGE) * 2, x1 = tw + 150 > 326 ? tw + 150 : 326, y = 28 + m->jy[0];
+            int off = -(x1 + lean) * (256 - m->p_title) / 256 + m->jx[0];
+
+            hm_hof_bar(c, y, 1, off + x1 + lean, off + x1, off < 0 ? off : 0, tcol);
+            ui_text(c, off + 8, y + 4, m->title, R(0xFFFFFFu), (s32)R(0xA4A4ACu), UI_FONT_LARGE, 2);
+        }
+        return;
+    }
+    if (m->p_name > 0) {
+        /* the DS's: 173 DS pixels long, 16 DS rows above the foot; the name
+         * 13 in from the bar's end, the level before the steps */
+        int w = 346, y = ch - 32 - HOF_BAR + m->jy[1];
+        int off = (w + lean) * (256 - m->p_name) / 256 + m->jx[1], xl = cw - w + off;
+
+        hm_hof_bar(c, y, 0, xl, xl + lean, cw + (off > 0 ? off : 0), tcol);
+        ui_text(c, xl + lean + 18, y + 4, m->name, R(0xFFFFFFu), (s32)R(0xA4A4ACu), UI_FONT_LARGE, 2);
+        ui_text(c, cw + off - 52 - ui_text_w(m->level, UI_FONT_LARGE) * 2, y + 4, m->level, R(0xFFFFFFu), (s32)R(0xA4A4ACu),
+                UI_FONT_LARGE, 2);
+    }
+    if (m->p_mon > 0) {
+        int x0 = 6, y = ch - sz - 4 + m->jy[2];
+        int x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
+
+        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, sz / 96);
+    }
+}
+
+/*
+ * The champion, the DS's two bands across the window: 25 DS rows each (a
+ * grey row, two white, a grey; 17 of black body; grey, two white, grey),
+ * the body's ends teal in four steps of 8 (0,90,90; 0,65,65; 0,41,41;
+ * 0,8,8).  The words in the middle of the upper one; in the lower one the
+ * name at the left, the ID in the middle, the time at the right, as the
+ * DS spreads them.  The bands open from their middle row.
+ */
+#define HOF_BAND 50
+
+static void hm_hof_band(EidosUiCtx *c, int y, int p)
+{
+    static const u32 k_teal[4] = { 0x005A5Au, 0x004141u, 0x002929u, 0x000808u };
+    int cw = c->canvas->w, h = HOF_BAND * p / 256, y0 = y + (HOF_BAND - h) / 2, k;
+
+    if (h < 8) {
+        ui_fill(c, 0, y + HOF_BAND / 2 - 1, cw, 2, R(0xF6F6F6u), 255);
+        return;
+    }
+    ui_fill(c, 0, y0, cw, h, R(0x000000u), 255);
+    for (k = 0; k < 4 && h > 16; k++) {
+        ui_fill(c, k * 16, y0 + 8, 16, h - 16, R(k_teal[k]), 255);
+        ui_fill(c, cw - (k + 1) * 16, y0 + 8, 16, h - 16, R(k_teal[k]), 255);
+    }
+    ui_fill(c, 0, y0, cw, 2, R(0x8B8B8Bu), 255);
+    ui_fill(c, 0, y0 + 2, cw, 4, R(0xF6F6F6u), 255);
+    ui_fill(c, 0, y0 + 6, cw, 2, R(0x8B8B8Bu), 255);
+    ui_fill(c, 0, y0 + h - 8, cw, 2, R(0x8B8B8Bu), 255);
+    ui_fill(c, 0, y0 + h - 6, cw, 4, R(0xF6F6F6u), 255);
+    ui_fill(c, 0, y0 + h - 2, cw, 2, R(0x8B8B8Bu), 255);
+}
+
+static void harmonia_hof_champion(EidosUiCtx *c, UiHofChampion *m, int measure)
+{
+    int cw = c->canvas->w, ch = c->canvas->h, y1 = 14, y2 = ch - 14 - HOF_BAND, ty = (HOF_BAND - 30) / 2;
+
+    m->top = y1 + HOF_BAND + 6;
+    m->foot = HOF_BAND + 14 + 6;
+    if (measure || m->p_bands <= 0) {
+        return;
+    }
+    hm_hof_band(c, y1, m->p_bands);
+    hm_hof_band(c, y2, m->p_bands);
+    if (m->p_bands < 256) {
+        return;
+    }
+    if (m->show_title) {
+        ui_text(c, (cw - ui_text_w(m->title, UI_FONT_LARGE) * 2) / 2, y1 + ty, m->title, R(0xFFFFFFu), (s32)R(0xA4A4ACu),
+                UI_FONT_LARGE, 2);
+    }
+    if (m->show_info) {
+        ui_text(c, cw * 8 / 100, y2 + ty, m->name, R(0xFFFFFFu), (s32)R(0xA4A4ACu), UI_FONT_LARGE, 2);
+        ui_text(c, (cw - ui_text_w(m->id, UI_FONT_LARGE) * 2) / 2, y2 + ty, m->id, R(0xFFFFFFu), (s32)R(0xA4A4ACu),
+                UI_FONT_LARGE, 2);
+        ui_text(c, cw * 92 / 100 - ui_text_w(m->time, UI_FONT_LARGE) * 2, y2 + ty, m->time, R(0xFFFFFFu), (s32)R(0xA4A4ACu),
+                UI_FONT_LARGE, 2);
+    }
+}
+
 const UiThemeOps ui_theme_harmonia = {
     .id = "harmonia",
     .name = "Harmonia",
@@ -1840,6 +1987,8 @@ const UiThemeOps ui_theme_harmonia = {
     .item_row = rx_item_row,
     .dex_row = rx_dex_row,
     .info_row = rx_info_row,
+    .hof_mon = harmonia_hof_mon,
+    .hof_champion = harmonia_hof_champion,
     .strip = rx_strip,
     .clock_tab = rx_clock_tab,
     .plate = rx_plate,

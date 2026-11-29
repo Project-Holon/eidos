@@ -134,6 +134,7 @@ struct EidosPlatform {
     double            rs_pos;
     s16               rs_hist[4][2];
     const struct G2dGpuFrame *gpu2d_frame[2]; /* the GPU composes the screen at the present */
+    int screen3d;               /* the screen the frame's 3D is on (EidosUiView.follow_3d) */
 };
 
 /* ------------------------------------------------------------------ */
@@ -527,6 +528,13 @@ static int rows_3d(void)
         }
     }
     return rows;
+}
+
+/* The screen the world shows: the interface's choice, or the screen the
+ * frame's 3D is on (EidosUiView.follow_3d). */
+static int world_screen(const EidosPlatform *p)
+{
+    return p->ui_view.follow_3d ? p->screen3d & 1 : p->ui_view.world_screen;
 }
 
 /* The world's part of the window: all of it, less the strip a phone's
@@ -1341,6 +1349,52 @@ static void upload_panel(EidosPlatform *p, const EidosModPanelView *view)
     SDL_UpdateTexture(p->panel_tex, NULL, view->rgba, view->w * 4);
 }
 
+/* The one-screen layout's state the backend draws with: set before every
+ * draw of a frame (the present; a screenshot's own draw, which may come
+ * after a frame whose present was skipped). */
+static void one_state(EidosPlatform *p, int ow, int oh)
+{
+    /* The one-screen layout's state for this frame: the world's
+     * rectangle for the DS screen's 2D layers, or off. */
+    if (p->layout == EIDOS_LAYOUT_ONE) {
+        EidosWorldGeometry wg;
+        SDL_Rect ds;
+
+        int wh = oh, ww = ow;
+        SDL_Rect box;
+
+        if (world_box(p, &box)) {
+            /* the world in a box of the window (EidosUiView.box_*) */
+            ww = box.w;
+            wh = box.h;
+            eidos_gpu_one_box(p->gl, &box);
+        } else {
+            if (p->ui_view.bottom > 0 && p->ui_view.bottom < oh / 2) {
+                wh = oh - p->ui_view.bottom;    /* above a phone's hint bar */
+            }
+            eidos_gpu_one_box(p->gl, NULL);
+        }
+        eidos_world_geometry(ww, wh, p->ui_view.zoom, &wg);
+        eidos_gpu_one_bottom(p->gl, ww == ow ? oh - wh : 0);
+        ds.x = wg.ds.x;
+        ds.y = wg.ds.y;
+        ds.w = wg.ds.w;
+        ds.h = wg.ds.h;
+        eidos_gpu_one_set(p->gl, 1, world_active(p), world_screen(p),
+                         &ds, p->ui_view.hide_2d, p->ui_view.blur,
+                         (p->ui_view.no_fade ? 1 : 0) | (p->ui_view.hold_world ? 2 : 0) |
+                         (p->ui_view.keep_world ? 4 : 0) |
+                         ((p->ui_view.dark & 31) << 8) |
+                         ((p->ui_view.cap_mix & 31) << 13) |
+                         (p->ui_view.ds_only ? 1 << 18 : 0) |
+                         (p->ui_view.spare_world ? 1 << 19 : 0) |
+                         (p->ui_view.held_backdrop ? (p->ui_view.held_backdrop & 3) << 20 : 0) |
+                         (p->ui_view.wide_bg ? 1 << 22 : 0));
+    } else {
+        eidos_gpu_one_set(p->gl, 0, 0, 0, NULL, 0, 0, 0);
+    }
+}
+
 /* Draw both screen textures into the current output.  Used by present and
  * by every runtime change, so a new mode shows at once. */
 static void render(EidosPlatform *p)
@@ -1361,45 +1415,7 @@ static void render(EidosPlatform *p)
         SDL_Rect rects[2];
         SDL_Rect prect;
 
-        /* The one-screen layout's state for this frame: the world's
-         * rectangle for the DS screen's 2D layers, or off. */
-        if (p->layout == EIDOS_LAYOUT_ONE) {
-            EidosWorldGeometry wg;
-            SDL_Rect ds;
-
-            int wh = oh, ww = ow;
-            SDL_Rect box;
-
-            if (world_box(p, &box)) {
-                /* the world in a box of the window (EidosUiView.box_*) */
-                ww = box.w;
-                wh = box.h;
-                eidos_gpu_one_box(p->gl, &box);
-            } else {
-                if (p->ui_view.bottom > 0 && p->ui_view.bottom < oh / 2) {
-                    wh = oh - p->ui_view.bottom;    /* above a phone's hint bar */
-                }
-                eidos_gpu_one_box(p->gl, NULL);
-            }
-            eidos_world_geometry(ww, wh, p->ui_view.zoom, &wg);
-            eidos_gpu_one_bottom(p->gl, ww == ow ? oh - wh : 0);
-            ds.x = wg.ds.x;
-            ds.y = wg.ds.y;
-            ds.w = wg.ds.w;
-            ds.h = wg.ds.h;
-            eidos_gpu_one_set(p->gl, 1, world_active(p), p->ui_view.world_screen,
-                             &ds, p->ui_view.hide_2d, p->ui_view.blur,
-                             (p->ui_view.no_fade ? 1 : 0) | (p->ui_view.hold_world ? 2 : 0) |
-                             (p->ui_view.keep_world ? 4 : 0) |
-                             ((p->ui_view.dark & 31) << 8) |
-                             ((p->ui_view.cap_mix & 31) << 13) |
-                             (p->ui_view.ds_only ? 1 << 18 : 0) |
-                             (p->ui_view.spare_world ? 1 << 19 : 0) |
-                             (p->ui_view.held_backdrop ? (p->ui_view.held_backdrop & 3) << 20 : 0) |
-                             (p->ui_view.wide_bg ? 1 << 22 : 0));
-        } else {
-            eidos_gpu_one_set(p->gl, 0, 0, 0, NULL, 0, 0, 0);
-        }
+        one_state(p, ow, oh);
 
         for (i = 0; i < 2; i++) {
             rects[i].x = vp.screen[i].x;
@@ -2399,7 +2415,8 @@ static int render_3d_for(EidosPlatform *p, int screen, const struct G3dSnapshot 
     rh = (int)SCREEN_H * n;
     /* The world view: this screen's 3D is rendered at the window's
      * shape and size, one to one with what is shown. */
-    if (world_active(p) && screen == p->ui_view.world_screen) {
+    p->screen3d = screen;
+    if (world_active(p) && screen == world_screen(p)) {
         int ow, oh;
 
         world_size(p, &ow, &oh);
@@ -2555,7 +2572,7 @@ int eidos_platform_world_active(const EidosPlatform *p)
 
 int eidos_platform_world_2d_hidden(const EidosPlatform *p, int screen)
 {
-    return world_active(p) && p->ui_view.hide_2d != 0 && screen == p->ui_view.world_screen;
+    return world_active(p) && p->ui_view.hide_2d != 0 && (p->ui_view.follow_3d || screen == p->ui_view.world_screen);
 }
 
 void eidos_platform_view_scale(const EidosPlatform *p, s32 *kx, s32 *ky)
@@ -2941,6 +2958,7 @@ static int screenshot_gl(EidosPlatform *p, const char *path)
         rects[i].w = vp.screen[i].w;
         rects[i].h = vp.screen[i].h;
     }
+    one_state(p, ow, oh);
     rgb = (u8 *)malloc((size_t)ow * (size_t)oh * 3u);
     if (rgb == NULL || eidos_gpu_grab(p->gl, ow, oh, rects, rgb) != 0) {
         free(rgb);

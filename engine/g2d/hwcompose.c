@@ -427,10 +427,17 @@ static u32 text_size_code(u32 hw_size)
     return k_code[hw_size & 3u];
 }
 
-/* Added to every text BG's horizontal scroll while g2d_hw_main_shifted_dsmem
- * composes (0 otherwise): the screen as it would be `shift` pixels further
- * right. */
-static u32 g_text_hofs_shift;
+/* The screen as it would be `g_shift_x` pixels further right and
+ * `g_shift_y` further down, while g2d_hw_main_shifted_dsmem or
+ * g2d_hw_main_bgs_dsmem composes (0 otherwise): added to every text BG's
+ * scroll; an affine or bitmap BG's reference point moves by its matrix
+ * times the shift (read_affine), so a map larger than the screen shows the
+ * part of it that lies past the screen's edges.  g_bg_only: no OBJs (the
+ * BG layers of a region, g2d_hw_main_bgs_dsmem).  g_obj_dx, g_obj_dy:
+ * added to every OBJ's position while g2d_hw_objs_at_dsmem composes. */
+static s32 g_shift_x, g_shift_y;
+static int g_bg_only;
+static s32 g_obj_dx, g_obj_dy;
 
 static int build_text(Engine *e, u32 n, u16 cnt)
 {
@@ -463,8 +470,8 @@ static int build_text(Engine *e, u32 n, u16 cnt)
     layer->screen_size = code;
     layer->screen_order = G2D_BG_ORDER_VRAM;
     layer->priority = cnt & 3u;
-    layer->hofs = (s32)((reg16(e, REG_BG0HOFS + n * 4u) + g_text_hofs_shift) & 0x1FFu);
-    layer->vofs = (s32)(reg16(e, REG_BG0HOFS + n * 4u + 2u) & 0x1FFu);
+    layer->hofs = (s32)((reg16(e, REG_BG0HOFS + n * 4u) + (u32)g_shift_x) & 0x1FFu);
+    layer->vofs = (s32)((reg16(e, REG_BG0HOFS + n * 4u + 2u) + (u32)g_shift_y) & 0x1FFu);
     layer->wrap = 1;
     layer->enabled = 1;
     return 0;
@@ -478,8 +485,8 @@ static void read_affine(const Engine *e, u32 n, G2dAffine *m, s32 *rx, s32 *ry)
     m->pb = (s16)reg16(e, REG_BG2PA + r + 2u);
     m->pc = (s16)reg16(e, REG_BG2PA + r + 4u);
     m->pd = (s16)reg16(e, REG_BG2PA + r + 6u);
-    *rx = sign_extend_28(reg32(e, REG_BG2X + r));
-    *ry = sign_extend_28(reg32(e, REG_BG2X + r + 4u));
+    *rx = sign_extend_28(reg32(e, REG_BG2X + r)) + (s32)m->pa * g_shift_x + (s32)m->pb * g_shift_y;
+    *ry = sign_extend_28(reg32(e, REG_BG2X + r + 4u)) + (s32)m->pc * g_shift_x + (s32)m->pd * g_shift_y;
 }
 
 static void build_affine(Engine *e, u32 n, u16 cnt)
@@ -911,13 +918,13 @@ static void paint_bitmap_obj(Engine *e, u16 a0, u16 a1, u16 a2, u32 w, u32 h)
         return;
     }
     for (py = 0; py < h; py++) {
-        u32 sy = (y0 + py) & 0xFFu, ry = vf ? h - 1u - py : py;
+        u32 sy = (y0 + py + (u32)g_obj_dy) & 0xFFu, ry = vf ? h - 1u - py : py;
 
         if (sy >= SCREEN_H) {
             continue;
         }
         for (px = 0; px < w; px++) {
-            u32 sx = (x0 + px) & 0x1FFu, rx = hf ? w - 1u - px : px, addr;
+            u32 sx = (x0 + px + (u32)g_obj_dx) & 0x1FFu, rx = hf ? w - 1u - px : px, addr;
             size_t at;
             u16 c;
             G2dColor col;
@@ -985,14 +992,14 @@ static void paint_obj(Engine *e, const u8 *canvas, u32 cw, u32 ch,
     u32 cy, cx;
 
     for (cy = 0; cy < ch; cy++) {
-        u32 sy = (y0 + cy) & 0xFFu;
+        u32 sy = (y0 + cy + (u32)g_obj_dy) & 0xFFu;
         u32 my = cy < sy % mv ? 0u : cy - sy % mv;
 
         if (sy >= SCREEN_H) {
             continue;
         }
         for (cx = 0; cx < cw; cx++) {
-            u32 sx = (x0 + cx) & 0x1FFu;
+            u32 sx = (x0 + cx + (u32)g_obj_dx) & 0x1FFu;
             u32 mx = cx < sx % mh ? 0u : cx - sx % mh;
             u8 v = canvas[(size_t)my * cw + mx];
             size_t at;
@@ -1593,7 +1600,7 @@ static int compose_graphics(Engine *e, const u8 *rgba3d, u8 *rgba, u8 *out6)
         || apply_mosaic(e) != 0) {
         return -1;
     }
-    if (e->dispcnt & 0x1000u) {
+    if ((e->dispcnt & 0x1000u) && !g_bg_only) {
         if (build_objs(e) != 0) {
             return -1;
         }
@@ -1635,7 +1642,7 @@ static int compose_graphics(Engine *e, const u8 *rgba3d, u8 *rgba, u8 *out6)
     /* The CPU composes: the OBJ planes as its poses (the GPU's shader reads
      * the planes themselves, gpu_fill, so a screen handed to it above never
      * pays for these two passes over the screen). */
-    if ((e->dispcnt & 0x1000u) && emit_obj_poses(e) != 0) {
+    if ((e->dispcnt & 0x1000u) && !g_bg_only && emit_obj_poses(e) != 0) {
         return -1;
     }
     desc.objs = e->objs;
@@ -2203,9 +2210,33 @@ int g2d_hw_main_shifted_dsmem(u32 shift, u8 *out)
 {
     int rc;
 
-    g_text_hofs_shift = shift;
+    g_shift_x = (s32)shift;
     rc = g2d_hw_main_graphics_dsmem(NULL, out);
-    g_text_hofs_shift = 0;
+    g_shift_x = 0;
+    return rc;
+}
+
+int g2d_hw_main_bgs_dsmem(int sx, int sy, u8 *out)
+{
+    int rc;
+
+    g_shift_x = sx;
+    g_shift_y = sy;
+    g_bg_only = 1;
+    rc = g2d_hw_main_graphics_dsmem(NULL, out);
+    g_shift_x = g_shift_y = 0;
+    g_bg_only = 0;
+    return rc;
+}
+
+int g2d_hw_objs_at_dsmem(int screen, int dx, int dy, u8 *out)
+{
+    int rc;
+
+    g_obj_dx = dx;
+    g_obj_dy = dy;
+    rc = g2d_hw_objs_dsmem(screen, out);
+    g_obj_dx = g_obj_dy = 0;
     return rc;
 }
 

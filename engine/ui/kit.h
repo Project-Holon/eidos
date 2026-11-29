@@ -261,6 +261,10 @@ void ui_mon_front_draw(EidosUiCtx *c, u16 species, int shiny, u32 t, int x, int 
 /* The same two for a form of the species (form 0: the two above). */
 const UiImage *ui_mon_front_form_anim(u16 species, u8 form, int shiny, u32 t, int *ox, int *oy);
 void ui_mon_front_form_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h);
+/* The same at `k` canvas pixels a pixel of the picture, whatever the box
+ * (the box places it: the picture stands on its bottom, centred).  For a
+ * scene that shows the Pokemon large (the Hall of Fame). */
+void ui_mon_front_form_draw_at(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h, int k);
 
 /* ------------------------------------------------------------------ */
 /* Pieces (docs/ui-kit.md, "Pieces")                                   */

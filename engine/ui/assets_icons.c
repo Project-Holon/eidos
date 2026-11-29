@@ -652,7 +652,8 @@ const UiImage *ui_mon_front_anim(u16 species, int shiny, u32 t, int *ox, int *oy
  * scale at which the loop's first frame fits, that frame's drawn pixels
  * centred and standing on the box's bottom, the later frames placed by
  * the rig's origin so the loop moves about a fixed point. */
-void ui_mon_front_form_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h)
+/* scale 0: the largest whole one that fits, 2 at most */
+static void mon_front_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h, int scale)
 {
     static int f_species = -1, f_form, f_shiny, f_x0, f_y0, f_w, f_h, f_ox, f_oy;
     const UiImage *im;
@@ -689,7 +690,9 @@ void ui_mon_front_form_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 
         f_h = y1 - y0 + 1;
     }
     k = w / f_w < h / f_h ? w / f_w : h / f_h;
-    if (k < 1) {
+    if (scale > 0) {
+        k = scale;
+    } else if (k < 1) {
         k = 1;
     } else if (k > 2) {
         k = 2;              /* a large window's bigger box: no giant sprites */
@@ -703,6 +706,16 @@ void ui_mon_front_form_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 
 
         ui_image(c, gx - ox * k, gy - oy * k, im, k);
     }
+}
+
+void ui_mon_front_form_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h)
+{
+    mon_front_draw(c, species, form, shiny, t, x, y, w, h, 0);
+}
+
+void ui_mon_front_form_draw_at(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h, int k)
+{
+    mon_front_draw(c, species, form, shiny, t, x, y, w, h, k < 1 ? 1 : k);
 }
 
 void ui_mon_front_draw(EidosUiCtx *c, u16 species, int shiny, u32 t, int x, int y, int w, int h)

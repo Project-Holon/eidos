@@ -870,7 +870,7 @@ static void leave_check(EidosUiView *view)
                 fade_start();
             }
         }
-    } else if (!view->no_fade) {
+    } else if (!view->no_fade && !view->own_fade) {
         /* The interface fades with the game: a screen that leaves with a
          * fade to black (the title, a menu, a battle) takes the interface
          * down with it instead of dropping it at the end.  Over the world

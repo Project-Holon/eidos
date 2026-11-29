@@ -79,6 +79,12 @@ int eidos_ui_scale(int win_w, int win_h);
 typedef struct EidosUiView {
     int mode;               /* EIDOS_VIEW_*                                */
     int world_screen;       /* WORLD: 0 top, 1 bottom: the screen shown    */
+    int follow_3d;          /* non-zero: the world is the screen the 3D is
+                               on, frame by frame, whatever world_screen
+                               says: a scene that swaps its two screens
+                               every frame (the double 3D display, the Hall
+                               of Fame's type effects) has its 3D on the
+                               other screen by the time the frame is shown */
     /* WORLD: the 3D is widened to the window's shape (the DS's vertical
      * view kept, more shown to the sides); zoom < 1.0 shows more in both
      * directions (a slight zoom-out for scenes that need room).  The
@@ -101,6 +107,11 @@ typedef struct EidosUiView {
                                applied to the world (a modal app opening or
                                closing over it); while the world is not
                                drawn, the last picture of it stands         */
+    int own_fade;           /* non-zero: the interface is not darkened
+                               with the world's fade to black: the recipe
+                               draws the fade itself, under a part that
+                               stays lit through it (the Hall of Fame's
+                               heading between two Pokemon)                 */
     int hold_world;         /* non-zero: the world is the last picture of
                                the field, not the live 3D (an app that
                                replaced the field, with or without its
