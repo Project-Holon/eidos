@@ -61,6 +61,12 @@ int  eidos_sui_has_back(void);
 /* The tabs: the name of tab i (in screen order); eidos_sui_tab() is the
  * one shown. */
 const char *eidos_sui_tab_name(int i);
+/* The name of the mod that added tab i (a `tab` line), NULL for the
+ * port's own tabs. */
+const char *eidos_sui_tab_owner(int i);
+/* 1 when the row is a mod's `heading`: a title over the rows below it,
+ * which the cursor passes over. */
+int  eidos_sui_row_heading(int row);
 /* The list's scroll: the first row shown, how many are shown, how many
  * there are (for the scrollbar). */
 int  eidos_sui_scroll(int *first, int *shown, int *total);

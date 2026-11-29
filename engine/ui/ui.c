@@ -40,6 +40,43 @@ int eidos_ui_battle_right_free_y(void);     /* recipe_battle.c */
 #include "overlay.h"
 #include "move_anims.h"
 
+/* The test switches (docs/test-switches.md), each read from the
+ * environment once: the environment does not change while the game runs
+ * (host/main.c sets its few before the start), and getenv walks all of it
+ * at every call, about a hundred calls a frame here.  Keyed by the name's
+ * address: every call site passes a string literal. */
+static const char *ui_getenv(const char *name)
+{
+    static struct {
+        const char *name;
+        const char *value;
+    } seen[160];
+    static int n_seen;
+    static volatile int lock;
+    const char *value = NULL;
+    int i, found = 0;
+
+    while (__sync_lock_test_and_set(&lock, 1)) {
+    }
+    for (i = 0; i < n_seen; i++) {
+        if (seen[i].name == name) {
+            value = seen[i].value;
+            found = 1;
+            break;
+        }
+    }
+    if (!found) {
+        value = getenv(name);
+        if (n_seen < (int)(sizeof seen / sizeof seen[0])) {
+            seen[n_seen].name = name;
+            seen[n_seen].value = value;
+            n_seen++;
+        }
+    }
+    __sync_lock_release(&lock);
+    return value;
+}
+
 /* ------------------------------------------------------------------ */
 /* State                                                               */
 /* ------------------------------------------------------------------ */
@@ -777,7 +814,7 @@ static void leave_check(EidosUiView *view)
         }
         view->dark = (int)(f > 16u ? 16u : f);
     }
-    if (getenv("EIDOS_UI_DARK_LOG") != NULL) {
+    if (ui_getenv("EIDOS_UI_DARK_LOG") != NULL) {
         u32 ov, sq, cov, csq;
 
         app_state(&ov, &sq, &cov, &csq);
@@ -830,7 +867,7 @@ static void leave_check(EidosUiView *view)
     }
     int fading_out = dark > g_dark_prev || dark >= 16u || g_fade_rising;
 
-    if (getenv("EIDOS_UI_FADE_LOG") != NULL && (dark != 0u || g_dark_prev != 0u || g_holding || g_leaving || g_fade_left > 0)) {
+    if (ui_getenv("EIDOS_UI_FADE_LOG") != NULL && (dark != 0u || g_dark_prev != 0u || g_holding || g_leaving || g_fade_left > 0)) {
         fprintf(stderr, "eidos: ui fade: frame %u scene %s dark %u (before %u) holding %d leaving %d ending %d fade left %d\n",
                 (unsigned)bw_input_frame_number(), g_scene != NULL ? g_scene : "-", (unsigned)dark, (unsigned)g_dark_prev, g_holding,
                 g_leaving, app_ending(), g_fade_left);
@@ -878,13 +915,21 @@ static void leave_check(EidosUiView *view)
         u32 d = view->mode == EIDOS_VIEW_WORLD ? (u32)view->dark : (dark > 16u ? 16u : dark);
 
         if (d > 0u) {
-            size_t i, n = (size_t)g_canvas.w * (size_t)g_canvas.h * 4;
+            u8 *p = g_canvas.rgba, *end = p + (size_t)g_canvas.w * (size_t)g_canvas.h * 4;
             u32 k = 16u - d;
 
-            for (i = 0; i < n; i += 4) {
-                g_canvas.rgba[i + 0] = (u8)(g_canvas.rgba[i + 0] * k / 16u);
-                g_canvas.rgba[i + 1] = (u8)(g_canvas.rgba[i + 1] * k / 16u);
-                g_canvas.rgba[i + 2] = (u8)(g_canvas.rgba[i + 2] * k / 16u);
+            for (; p < end; p += 4) {
+                u32 v;
+
+                /* (most of the canvas is empty, 0 in all four bytes, and
+                 * stays 0: those pixels are passed over) */
+                memcpy(&v, p, 4);
+                if (v == 0u) {
+                    continue;
+                }
+                p[0] = (u8)(p[0] * k / 16u);
+                p[1] = (u8)(p[1] * k / 16u);
+                p[2] = (u8)(p[2] * k / 16u);
             }
         }
     }
@@ -1006,7 +1051,7 @@ extern void *GAMESYSTEM_GetEvent(const void *gsys) __attribute__((weak));
 static int debug_when(const char *env)
 {
     static u32 whiteout_frame, field_frame, busy_frame;
-    const char *w = getenv(env);
+    const char *w = ui_getenv(env);    /* (each caller names a literal) */
     unsigned n = 0;
     u32 now = bw_input_frame_number();
     int field = debug_party_count() >= 0;
@@ -1038,6 +1083,26 @@ static int debug_when(const char *env)
         (void)sscanf(w, "whiteout:%u", &n);
         return whiteout_frame != 0u && now >= whiteout_frame + n;
     }
+    {
+        /* "zone:Z:N": N frames after the player first stood in zone Z with
+         * no event running (the Colosseum of a link battle: zone:150:30) */
+        static u32 zone_frame;
+        unsigned z = 0;
+
+        if (sscanf(w, "zone:%u:%u", &z, &n) == 2) {
+            if (zone_frame == 0u && field && now > busy_frame && &bw_dsref__GameSystemGlobal != NULL) {
+                const u8 *gs = *(const u8 *const *)bw_dsref__GameSystemGlobal;
+                const u8 *gd = gs != NULL ? *(const u8 *const *)(gs + 0x1C) : NULL;
+                /* GameData's player work 0 (arm9/game_data.c): the zone id first */
+                const u8 *pw = gd != NULL ? gd + 4 + 4 * 0x44 : NULL;
+
+                if (pw != NULL && (unsigned)(pw[0] | (pw[1] << 8)) == z) {
+                    zone_frame = now;
+                }
+            }
+            return zone_frame != 0u && now >= zone_frame + n;
+        }
+    }
     return 0;
 }
 
@@ -1046,9 +1111,9 @@ static int debug_when(const char *env)
  * condition opens, through the battles and the texts of a scripted run. */
 static void debug_a_until(u32 frame)
 {
-    const char *from = getenv("EIDOS_DEBUG_A_FROM");
+    const char *from = ui_getenv("EIDOS_DEBUG_A_FROM");
 
-    if (getenv("EIDOS_DEBUG_A_UNTIL") == NULL || (from != NULL && frame < (u32)strtoul(from, NULL, 10))) {
+    if (ui_getenv("EIDOS_DEBUG_A_UNTIL") == NULL || (from != NULL && frame < (u32)strtoul(from, NULL, 10))) {
         return;
     }
     if (!debug_when("EIDOS_DEBUG_A_UNTIL") && frame % 20u == 0u) {
@@ -1063,7 +1128,7 @@ static void debug_a_until(u32 frame)
 static void debug_held(void)
 {
     static int done;
-    const char *list = getenv("EIDOS_DEBUG_HELD");
+    const char *list = ui_getenv("EIDOS_DEBUG_HELD");
     u8 *gs, *gd;
     void *party;
     u32 n, i;
@@ -1115,15 +1180,15 @@ static void debug_held(void)
 static void debug_party(void)
 {
     static int done;
-    const char *list = getenv("EIDOS_DEBUG_PARTY");
+    const char *list = ui_getenv("EIDOS_DEBUG_PARTY");
     u8 *gs, *gd;
     void *party;
     u32 n, i, id;
     u16 lv;
 
-    if (list == NULL && (getenv("EIDOS_DEBUG_ITEMS") != NULL || getenv("EIDOS_DEBUG_PARTY_COUNT") != NULL
-                         || getenv("EIDOS_DEBUG_PROPS") != NULL || getenv("EIDOS_DEBUG_DEX_NATIONAL") != NULL
-                         || getenv("EIDOS_DEBUG_DEX_AT") != NULL || getenv("EIDOS_DEBUG_PARTY_FORM") != NULL)) {
+    if (list == NULL && (ui_getenv("EIDOS_DEBUG_ITEMS") != NULL || ui_getenv("EIDOS_DEBUG_PARTY_COUNT") != NULL
+                         || ui_getenv("EIDOS_DEBUG_PROPS") != NULL || ui_getenv("EIDOS_DEBUG_DEX_NATIONAL") != NULL
+                         || ui_getenv("EIDOS_DEBUG_DEX_AT") != NULL || ui_getenv("EIDOS_DEBUG_PARTY_FORM") != NULL)) {
         list = "";                      /* items or the count alone */
     }
     if (done || list == NULL || &bw_dsref__GameSystemGlobal == NULL || GAME_DATA_GetMyParty == NULL
@@ -1141,7 +1206,7 @@ static void debug_party(void)
     }
     done = 1;
     id = GAME_DATA_GetMyStatus != NULL && MYSTATUS_GetId != NULL ? MYSTATUS_GetId(GAME_DATA_GetMyStatus(gd)) : 0;
-    lv = (u16)(getenv("EIDOS_DEBUG_LEVEL") ? atoi(getenv("EIDOS_DEBUG_LEVEL")) : 50);
+    lv = (u16)(ui_getenv("EIDOS_DEBUG_LEVEL") ? atoi(ui_getenv("EIDOS_DEBUG_LEVEL")) : 50);
     n = POKEPARTY_GetCount(party);
     for (i = 0; i < 6 && *list != '\0'; i++) {
         u16 sp = (u16)strtoul(list, (char **)&list, 10), mlv = lv;
@@ -1193,8 +1258,8 @@ static void debug_party(void)
     }
     /* EIDOS_DEBUG_PARTY_FORM="slot.form,...": the party member in that slot
      * (the same Pokemon) changes to that form, as a form change does */
-    if (getenv("EIDOS_DEBUG_PARTY_FORM") != NULL && POKE_TOOL_SetPartyValue != NULL && POKE_TOOL_CalcParam != NULL) {
-        const char *m = getenv("EIDOS_DEBUG_PARTY_FORM");
+    if (ui_getenv("EIDOS_DEBUG_PARTY_FORM") != NULL && POKE_TOOL_SetPartyValue != NULL && POKE_TOOL_CalcParam != NULL) {
+        const char *m = ui_getenv("EIDOS_DEBUG_PARTY_FORM");
 
         while (*m >= '0' && *m <= '9') {
             u32 slot = (u32)strtoul(m, (char **)&m, 10), form = 0;
@@ -1217,8 +1282,8 @@ static void debug_party(void)
     /* EIDOS_DEBUG_PARTY_COUNT=N: the party keeps its first N members (a
      * one-Pokemon party for the whiteout tests: A alone cannot pick the
      * next Pokemon after a faint) */
-    if (getenv("EIDOS_DEBUG_PARTY_COUNT") != NULL && POKEPARTY_RemoveMember != NULL && POKEPARTY_GetCount != NULL) {
-        u32 keep = (u32)strtoul(getenv("EIDOS_DEBUG_PARTY_COUNT"), NULL, 10);
+    if (ui_getenv("EIDOS_DEBUG_PARTY_COUNT") != NULL && POKEPARTY_RemoveMember != NULL && POKEPARTY_GetCount != NULL) {
+        u32 keep = (u32)strtoul(ui_getenv("EIDOS_DEBUG_PARTY_COUNT"), NULL, 10);
 
         while (keep >= 1u && POKEPARTY_GetCount(party) > keep) {
             (void)POKEPARTY_RemoveMember(party, (s32)POKEPARTY_GetCount(party) - 1);
@@ -1228,9 +1293,9 @@ static void debug_party(void)
     /* EIDOS_DEBUG_MOVES="move,move,move,move": the first member's moves,
      * slot by slot (0 keeps a slot's move), each with its full PP.  (The
      * "member:move:slot,..." form is read below.) */
-    if (getenv("EIDOS_DEBUG_MOVES") != NULL && strchr(getenv("EIDOS_DEBUG_MOVES"), ':') == NULL &&
+    if (ui_getenv("EIDOS_DEBUG_MOVES") != NULL && strchr(ui_getenv("EIDOS_DEBUG_MOVES"), ':') == NULL &&
         POKE_TOOL_SetMoveSlot != NULL && POKEPARTY_GetCount(party) > 0) {
-        const char *m = getenv("EIDOS_DEBUG_MOVES");
+        const char *m = ui_getenv("EIDOS_DEBUG_MOVES");
         u32 slot;
 
         for (slot = 0; slot < 4 && *m != '\0'; slot++) {
@@ -1246,8 +1311,8 @@ static void debug_party(void)
         }
     }
     /* EIDOS_DEBUG_ITEMS="item:count,...": into the bag */
-    if (getenv("EIDOS_DEBUG_ITEMS") != NULL && GAME_DATA_GetMyItem != NULL && MYITEM_SAVEDATA_AddItem != NULL) {
-        const char *m = getenv("EIDOS_DEBUG_ITEMS");
+    if (ui_getenv("EIDOS_DEBUG_ITEMS") != NULL && GAME_DATA_GetMyItem != NULL && MYITEM_SAVEDATA_AddItem != NULL) {
+        const char *m = ui_getenv("EIDOS_DEBUG_ITEMS");
         unsigned item, count;
         int used;
 
@@ -1261,14 +1326,14 @@ static void debug_party(void)
         }
     }
     /* EIDOS_DEBUG_PROPS=N: the first N Musical props owned (of 100) */
-    if (getenv("EIDOS_DEBUG_PROPS") != NULL) {
+    if (ui_getenv("EIDOS_DEBUG_PROPS") != NULL) {
         extern void *GAME_DATA_GetSaveControl(void *gd) __attribute__((weak));
         extern void *MUSICAL_SAVE_GetFromSave(void *save) __attribute__((weak));
         extern void MUSICAL_SAVE_AddProp(void *musical, u32 prop) __attribute__((weak));
 
         if (GAME_DATA_GetSaveControl != NULL && MUSICAL_SAVE_GetFromSave != NULL && MUSICAL_SAVE_AddProp != NULL) {
             void *ms = MUSICAL_SAVE_GetFromSave(GAME_DATA_GetSaveControl(gd));
-            int nprops = atoi(getenv("EIDOS_DEBUG_PROPS")), k;
+            int nprops = atoi(ui_getenv("EIDOS_DEBUG_PROPS")), k;
 
             for (k = 0; ms != NULL && k < nprops && k < 100; k++) {
                 MUSICAL_SAVE_AddProp(ms, (u32)k);
@@ -1277,7 +1342,7 @@ static void debug_party(void)
         }
     }
     /* EIDOS_DEBUG_DEX_NATIONAL=1: the National Pokedex obtained and shown */
-    if (getenv("EIDOS_DEBUG_DEX_NATIONAL") != NULL && atoi(getenv("EIDOS_DEBUG_DEX_NATIONAL")) != 0) {
+    if (ui_getenv("EIDOS_DEBUG_DEX_NATIONAL") != NULL && atoi(ui_getenv("EIDOS_DEBUG_DEX_NATIONAL")) != 0) {
         extern void *ZUKAN_SAVE_GetFromGameData(void *gameData) __attribute__((weak));
         extern void *ZUKAN_SAVE_EnableNationalDex(void *pZukan) __attribute__((weak));
         extern void ZUKAN_SAVE_SetViewMode(void *pZukan, u32 value) __attribute__((weak));
@@ -1292,23 +1357,23 @@ static void debug_party(void)
     }
     /* EIDOS_DEBUG_DEX_AT=N: the Pokedex opens on species N (the save's last
      * species shown) */
-    if (getenv("EIDOS_DEBUG_DEX_AT") != NULL && atoi(getenv("EIDOS_DEBUG_DEX_AT")) > 0) {
+    if (ui_getenv("EIDOS_DEBUG_DEX_AT") != NULL && atoi(ui_getenv("EIDOS_DEBUG_DEX_AT")) > 0) {
         extern void *ZUKAN_SAVE_GetFromGameData(void *gameData) __attribute__((weak));
         extern void ZUKAN_SAVE_SetLastViewedSpecies(void *pZukan, u32 value) __attribute__((weak));
 
         if (ZUKAN_SAVE_GetFromGameData != NULL && ZUKAN_SAVE_SetLastViewedSpecies != NULL) {
-            ZUKAN_SAVE_SetLastViewedSpecies(ZUKAN_SAVE_GetFromGameData(gd), (u32)atoi(getenv("EIDOS_DEBUG_DEX_AT")));
-            fprintf(stderr, "eidos: debug dex: at species %d\n", atoi(getenv("EIDOS_DEBUG_DEX_AT")));
+            ZUKAN_SAVE_SetLastViewedSpecies(ZUKAN_SAVE_GetFromGameData(gd), (u32)atoi(ui_getenv("EIDOS_DEBUG_DEX_AT")));
+            fprintf(stderr, "eidos: debug dex: at species %d\n", atoi(ui_getenv("EIDOS_DEBUG_DEX_AT")));
         }
     }
     /* EIDOS_DEBUG_DEX_SEEN="species.form[-last][s],...": those forms seen
      * (shiny with an "s"), as a sighting marks them (sdk/dex_save.c) */
-    if (getenv("EIDOS_DEBUG_DEX_SEEN") != NULL) {
+    if (ui_getenv("EIDOS_DEBUG_DEX_SEEN") != NULL) {
         extern void *ZUKAN_SAVE_GetFromGameData(void *gameData) __attribute__((weak));
         extern void ZUKAN_SAVE_SetSeenGenderFlag(void *pZukan, u32 species, int sel, int half) __attribute__((weak));
         extern void ZUKAN_SAVE_SetSeenFormFlag(void *pZukan, u32 species, u32 sel, u32 shiny, u32 form)
             __attribute__((weak));
-        const char *m = getenv("EIDOS_DEBUG_DEX_SEEN");
+        const char *m = ui_getenv("EIDOS_DEBUG_DEX_SEEN");
 
         while (ZUKAN_SAVE_GetFromGameData != NULL && ZUKAN_SAVE_SetSeenGenderFlag != NULL
                && ZUKAN_SAVE_SetSeenFormFlag != NULL && *m != '\0') {
@@ -1343,8 +1408,8 @@ static void debug_party(void)
     }
     /* EIDOS_DEBUG_FLAGS="hex,hex": event flags set (0x961 and 0x962 give
      * the field menu its POKEMON and POKEDEX buttons) */
-    if (getenv("EIDOS_DEBUG_FLAGS") != NULL && ZONEDATA_SetEventFlag != NULL && GAME_DATA_GetEventWork != NULL) {
-        const char *m = getenv("EIDOS_DEBUG_FLAGS");
+    if (ui_getenv("EIDOS_DEBUG_FLAGS") != NULL && ZONEDATA_SetEventFlag != NULL && GAME_DATA_GetEventWork != NULL) {
+        const char *m = ui_getenv("EIDOS_DEBUG_FLAGS");
         unsigned flag;
         int used;
 
@@ -1358,15 +1423,15 @@ static void debug_party(void)
     }
     /* EIDOS_DEBUG_CGEAR: the C-Gear obtained and on the bottom screen of
      * the next field (a warp after it shows it) */
-    if (getenv("EIDOS_DEBUG_CGEAR") != NULL && GAME_DATA_SetSubscreenType != NULL
+    if (ui_getenv("EIDOS_DEBUG_CGEAR") != NULL && GAME_DATA_SetSubscreenType != NULL
         && CGEAR_SAVE_SetObtained != NULL && BLOCK20_SAVEDATA_GetBlockFromSys != NULL) {
         CGEAR_SAVE_SetObtained(BLOCK20_SAVEDATA_GetBlockFromSys(gd), 1);
         GAME_DATA_SetSubscreenType(gd, 0);
         fprintf(stderr, "eidos: debug C-Gear\n");
     }
     /* EIDOS_DEBUG_MOVES="member:move:slot,...": teach moves */
-    if (getenv("EIDOS_DEBUG_MOVES") != NULL && POKE_TOOL_SetMoveSlot != NULL) {
-        const char *m = getenv("EIDOS_DEBUG_MOVES");
+    if (ui_getenv("EIDOS_DEBUG_MOVES") != NULL && POKE_TOOL_SetMoveSlot != NULL) {
+        const char *m = ui_getenv("EIDOS_DEBUG_MOVES");
         unsigned mem, mv, sl;
         int used;
 
@@ -1383,7 +1448,7 @@ static void debug_party(void)
     /* EIDOS_DEBUG_UNLOCK: the eight badges and every fly destination (the
      * arrival flags of ov010's warp table d_02170FEC, 17 entries of 0x14
      * bytes: u16 flag, u16 bits (bit 0: a fly destination)) */
-    if (getenv("EIDOS_DEBUG_UNLOCK") != NULL && MISC_SetBadge != NULL && GAME_DATA_GetMiscSave != NULL
+    if (ui_getenv("EIDOS_DEBUG_UNLOCK") != NULL && MISC_SetBadge != NULL && GAME_DATA_GetMiscSave != NULL
         && ZONEDATA_SetEventFlag != NULL && GAME_DATA_GetEventWork != NULL) {
         const u8 *tab = (const u8 *)(uintptr_t)0x02170FECu;
 
@@ -1529,7 +1594,7 @@ int eidos_ui_try_state(void)
 
 void eidos_ui_try_clear(void)
 {
-    if (g_try == 3 && getenv("EIDOS_UI_TRY_LOG") != NULL) {
+    if (g_try == 3 && ui_getenv("EIDOS_UI_TRY_LOG") != NULL) {
         fprintf(stderr, "eidos: ui: preview left after %ld ms (%u of the game's frames)\n",
                 (long)((clock() - g_try_t0) * 1000 / CLOCKS_PER_SEC), (unsigned)(g_try_game_frames - g_try_gf0));
     }
@@ -1699,7 +1764,7 @@ static void try_overlay(EidosUiCtx *c)
 /* EIDOS_UI_TRY_LOG: a step of the way, with its time and the game's frame. */
 static void try_log(const char *what)
 {
-    if (getenv("EIDOS_UI_TRY_LOG") != NULL) {
+    if (ui_getenv("EIDOS_UI_TRY_LOG") != NULL) {
         fprintf(stderr, "eidos: ui: preview way: %s at %ld ms, game frame %u\n", what,
                 (long)((clock() - g_try_t0) * 1000 / CLOCKS_PER_SEC), (unsigned)(g_try_game_frames - g_try_gf0));
     }
@@ -1754,7 +1819,7 @@ static void try_frame(EidosUiCtx *c)
         {
             static const char *seen;
 
-            if (seen != s && getenv("EIDOS_UI_TRY_LOG") != NULL) {
+            if (seen != s && ui_getenv("EIDOS_UI_TRY_LOG") != NULL) {
                 fprintf(stderr, "eidos: ui: preview way: %s at %ld ms, game frame %u%s\n", s,
                         (long)((clock() - g_try_t0) * 1000 / CLOCKS_PER_SEC),
                         (unsigned)(g_try_game_frames - g_try_gf0), try_covered() ? "" : " (shown)");
@@ -1764,7 +1829,7 @@ static void try_frame(EidosUiCtx *c)
         if (at || g_try_since > 4000u) {
             if (!at) {
                 fprintf(stderr, "eidos: ui: the preview did not reach screen %d (scene %s)\n", g_try_goal, s);
-            } else if (getenv("EIDOS_UI_TRY_LOG") != NULL) {
+            } else if (ui_getenv("EIDOS_UI_TRY_LOG") != NULL) {
                 fprintf(stderr, "eidos: ui: preview screen %d after %ld ms (%u frames shown, %u of the game's)\n",
                         g_try_goal, (long)((clock() - g_try_t0) * 1000 / CLOCKS_PER_SEC), (unsigned)g_try_since,
                         (unsigned)(g_try_game_frames - g_try_gf0));
@@ -1895,7 +1960,7 @@ extern void COMM_PLAYER_SUPPORT_SetSeason(void *gameData, s32 season) __attribut
 static void debug_warp(void)
 {
     static int done, wait, after;
-    const char *at = getenv("EIDOS_DEBUG_WARP");
+    const char *at = ui_getenv("EIDOS_DEBUG_WARP");
     unsigned z, d;
     float x, y, zz;
     s32 pos[3];
@@ -1931,7 +1996,7 @@ static void debug_warp(void)
     pos[0] = (s32)(x * 4096.0f);
     pos[1] = (s32)(y * 4096.0f);
     pos[2] = (s32)(zz * 4096.0f);
-    if (getenv("EIDOS_DEBUG_WARP_SEASON") != NULL && COMM_PLAYER_SUPPORT_SetSeason != NULL
+    if (ui_getenv("EIDOS_DEBUG_WARP_SEASON") != NULL && COMM_PLAYER_SUPPORT_SetSeason != NULL
         && COMM_PLAYER_SUPPORT_GetSeasonFromClock != NULL) {
         /* The plain warp has no season check (the game's own map changes have one,
          * EVENT_MAPCHANGE_CheckSeasonChange): EIDOS_DEBUG_WARP_SEASON=1 takes the season from the clock here, as
@@ -1968,7 +2033,7 @@ extern void *bw_dsref_ov021_gFld3dCiKeyTable __attribute__((weak));
 static void debug_cutin(void)
 {
     static int done, wait;
-    const char *at = getenv("EIDOS_DEBUG_CUTIN");
+    const char *at = ui_getenv("EIDOS_DEBUG_CUTIN");
     char kind[8];
     unsigned n, quiet = 90;
     u8 *gs;
@@ -1987,7 +2052,7 @@ static void debug_cutin(void)
     if (sscanf(at, "%7s %u %u", kind, &n, &quiet) < 2 || ++wait < (int)quiet) {
         return;
     }
-    if (getenv("EIDOS_DEBUG_WARP") != NULL && wait < 200) {
+    if (ui_getenv("EIDOS_DEBUG_WARP") != NULL && wait < 200) {
         return;                         /* the warp first, then a settled field */
     }
     done = 1;
@@ -2032,7 +2097,7 @@ static void debug_where(void)
     const u8 *pw;
     const s32 *p;
 
-    if (done || getenv("EIDOS_DEBUG_WHERE") == NULL || &bw_dsref__GameSystemGlobal == NULL
+    if (done || ui_getenv("EIDOS_DEBUG_WHERE") == NULL || &bw_dsref__GameSystemGlobal == NULL
         || GAMESYSTEM_GetEvent == NULL) {
         return;
     }
@@ -2063,7 +2128,7 @@ static void event_log(void)
     const u8 *gs, *ev;
     int i;
 
-    if (getenv("EIDOS_EVENT_LOG") == NULL || &bw_dsref__GameSystemGlobal == NULL
+    if (ui_getenv("EIDOS_EVENT_LOG") == NULL || &bw_dsref__GameSystemGlobal == NULL
         || GAMESYSTEM_GetEvent == NULL) {
         return;
     }
@@ -2098,7 +2163,7 @@ extern int ov010_SCRIPT_WORK_SetWorkValue(void *work, u32 id, int value) __attri
 static void debug_script(void)
 {
     static int done, wait;
-    const char *what = getenv("EIDOS_DEBUG_SCRIPT");
+    const char *what = ui_getenv("EIDOS_DEBUG_SCRIPT");
     u8 *gs;
     void *ev;
 
@@ -2111,7 +2176,7 @@ static void debug_script(void)
         wait = 0;
         return;
     }
-    if (++wait < (getenv("EIDOS_DEBUG_WARP") != NULL ? 330 : 90)) {
+    if (++wait < (ui_getenv("EIDOS_DEBUG_WARP") != NULL ? 330 : 90)) {
         return;
     }
     done = 1;
@@ -2153,6 +2218,7 @@ static void debug_script(void)
  *   "union"       into the Union Room, as its receptionist's script does
  *                 (EVENT_MAPCHANGE_CreateFixedZoneEvent: the room and its
  *                 link; the C-Gear's wireless must be on)
+ *   "card"        the Trainer Card, as the field menu opens it (Black)
  *   "ltrade"      the Union Room's link trade with no partner (its own
  *                 offline path: the game takes the first offer as the
  *                 partner's), for the trade screen's tests
@@ -2186,11 +2252,20 @@ extern u32 ZUKAN_SAVE_IsNationalDexEnabled(void *zukan) __attribute__((weak));
 extern void *bw_dsref_ov010_gLocalTvtSysProcData __attribute__((weak));
 extern void *POKEPARTY_Create(u32 heap) __attribute__((weak));
 extern void *ov020_EVENT_MAPCHANGE_CreateFixedZoneEvent(void *gsys, void *fieldMap) __attribute__((weak));
+extern void *ov010_TRCARD_SYS_CreateViewWork(void *gameData, u32 heapId, void *canFly) __attribute__((weak));
 
 static void debug_open_done(void *arg)
 {
     (void)arg;
 }
+
+extern int bw_link_wireless_on(void) __attribute__((weak));        /* sdk/link.h */
+extern void *GAME_DATA_GetMyPlayerWork(void *gameData) __attribute__((weak));
+extern void *GAME_DATA_GetPlayerPosition(void *playerWork) __attribute__((weak));
+extern u16 GAME_DATA_GetPlayerZoneId(const void *playerWork) __attribute__((weak));
+extern u32 GAME_DATA_GetPlayerDirectionType(const void *playerWork) __attribute__((weak));
+extern void ZONEDATA_SetDirectLocation(void *loc, s32 zoneId, s16 dir, u32 x, u32 y, u32 z) __attribute__((weak));
+extern void GAME_DATA_SetSpecialLocation(void *gameData, const void *location) __attribute__((weak));
 
 static void debug_open(void)
 {
@@ -2206,7 +2281,7 @@ static void debug_open(void)
         u16 result;
         u8 box, slot;
     } *boxp;                            /* BoxParam (ov170/box2_param_types.h) */
-    const char *what = getenv("EIDOS_DEBUG_OPEN");
+    const char *what = ui_getenv("EIDOS_DEBUG_OPEN");
     unsigned a = 0, b2 = 0;
     u8 *gs, *fm, *gd;
     void *ev = NULL;
@@ -2221,7 +2296,16 @@ static void debug_open(void)
         wait = 0;
         return;
     }
-    if (++wait < (getenv("EIDOS_DEBUG_WARP") != NULL ? 330 : 90)) {
+    if (++wait < (ui_getenv("EIDOS_DEBUG_WARP") != NULL ? 330 : 90)) {
+        return;
+    }
+    if (strcmp(what, "union") == 0 && (bw_link_wireless_on == NULL || !bw_link_wireless_on())) {
+        /* the receptionist's script asks first whether the console has
+         * wireless (APP_ENV_IsWirelessAvailable, which puts the radio on
+         * its air); without that the radio's WM_Init fails and the room's
+         * pipe (NET_WHPIPE_Create) is left without its beacon work */
+        fprintf(stderr, "eidos: debug open union: no wireless (no relay, or EIDOS_NO_LINK)\n");
+        done = 1;
         return;
     }
     done = 1;
@@ -2291,6 +2375,15 @@ static void debug_open(void)
         boxp->mode = (int)a;
         ev = FIELD_STATUS_CreateSubProcNoFadeCallbackEvent(gs, fm, 170, bw_dsref_ov021_d_021EF78C, boxp,
                                                            debug_open_done, NULL);
+    } else if (strcmp(what, "card") == 0 && ov010_TRCARD_SYS_CreateViewWork != NULL
+               && FIELD_STATUS_CreateSubProcCallbackEvent != NULL) {
+        /* the Trainer Card, as the field menu's entry opens it (the menu's
+         * table in ov010 at 0x021712E0: overlay 111, the card's ProcData at
+         * 0x02172614 in Black, EVENT_FIELD_PROCLINK_CreateTrainerCardView's
+         * view work: TRCARD_SYS_CreateViewWork(gameData, 4, can fly)) */
+        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 111, (void *)(uintptr_t)0x02172614u,
+                                                     ov010_TRCARD_SYS_CreateViewWork(gd, 4, (void *)1),
+                                                     debug_open_done, NULL);
     } else if (strcmp(what, "namein") == 0 && ov021_EVENT_NAMEIN_Create != NULL) {
         /* the game's free-text name entry (the beacon message, mode 7) */
         static u16 result;
@@ -2305,6 +2398,25 @@ static void debug_open(void)
         fprintf(stderr, "eidos: debug open %s\n", what);
         return;
     } else if (strcmp(what, "union") == 0 && ov020_EVENT_MAPCHANGE_CreateFixedZoneEvent != NULL) {
+        /* as the receptionist's script does: the place to come back to
+         * (SCRCMD_WORK_CmdSetSpecialLocationHere) and flag 0x966, which a
+         * continued game reads to start there and not in the room
+         * (EVENT_MAPCHANGE_CreateContinueEvent): a save made in the room (a
+         * trade's) then loads in the field */
+        if (GAME_DATA_GetMyPlayerWork != NULL && GAME_DATA_GetPlayerPosition != NULL
+            && GAME_DATA_GetPlayerZoneId != NULL && GAME_DATA_GetPlayerDirectionType != NULL
+            && ZONEDATA_SetDirectLocation != NULL && GAME_DATA_SetSpecialLocation != NULL
+            && ZONEDATA_SetEventFlag != NULL && GAME_DATA_GetEventWork != NULL) {
+            u32 here[16];               /* Location (arm9/zonedata_types.h), 0x1C bytes */
+            void *pw = GAME_DATA_GetMyPlayerWork(gd);
+            const s32 *pos = (const s32 *)GAME_DATA_GetPlayerPosition(pw);
+
+            memset(here, 0, sizeof here);
+            ZONEDATA_SetDirectLocation(here, GAME_DATA_GetPlayerZoneId(pw), (s16)GAME_DATA_GetPlayerDirectionType(pw),
+                                       pos[0], pos[1], pos[2]);
+            GAME_DATA_SetSpecialLocation(gd, here);
+            ZONEDATA_SetEventFlag(GAME_DATA_GetEventWork(gd), 0x966);
+        }
         ev = ov020_EVENT_MAPCHANGE_CreateFixedZoneEvent(gs, fm);
     } else if (strcmp(what, "ltrade") == 0 && FIELD_STATUS_CreateSubProcCallbackEvent != NULL
                && GFL_HEAP_Alloc != NULL
@@ -2359,7 +2471,7 @@ extern void ov119_POKETRADE_NEGO_StoreRemoteOffer(void *p, int i, void *src) __a
 
 static void debug_ltrade(void)
 {
-    const char *what = getenv("EIDOS_DEBUG_OPEN");
+    const char *what = ui_getenv("EIDOS_DEBUG_OPEN");
     u8 *gs, *ps, *cur, *w;
     int b;
 
@@ -2441,7 +2553,7 @@ static void live_objects_log(void)
     void *sys, *o;
     u32 iter = 0;
 
-    if (getenv("EIDOS_LIVE_LOG") == NULL || ov021_FIELDMAP_GetMmdlSys == NULL || ov010_FLDMMDL_SysSearchUseMmdl == NULL
+    if (ui_getenv("EIDOS_LIVE_LOG") == NULL || ov021_FIELDMAP_GetMmdlSys == NULL || ov010_FLDMMDL_SysSearchUseMmdl == NULL
         || ov010_FLDMMDL_GetObjId == NULL || ov010_FLDMMDL_GetObjCode == NULL || ov010_FLDMMDL_GetPos == NULL
         || &bw_dsref__GameSystemGlobal == NULL) {
         return;
@@ -2476,7 +2588,7 @@ static void debug_seek(u32 frame)
 {
     static u32 next;
     static int done;
-    const char *at = getenv("EIDOS_DEBUG_SEEK");
+    const char *at = ui_getenv("EIDOS_DEBUG_SEEK");
     u8 *gs, *fm;
     void *sys, *me, *o, *best = NULL;
     u32 iter = 0;
@@ -2581,7 +2693,7 @@ static void debug_move(u32 frame)
     static s16 last[3];
     static const u32 keys[4] = { BW_KEY_UP, BW_KEY_DOWN, BW_KEY_LEFT, BW_KEY_RIGHT };
     static const int ddx[4] = { 0, 0, -1, 1 }, ddz[4] = { -1, 1, 0, 0 };
-    const char *s = getenv("EIDOS_DEBUG_MOVE");
+    const char *s = ui_getenv("EIDOS_DEBUG_MOVE");
     u8 *gs, *fm;
     void *sys, *me;
     s16 p[3];
@@ -2640,12 +2752,12 @@ static void debug_move(u32 frame)
             }
         }
     }
-    if (getenv("EIDOS_DEBUG_MOVE_TRACE") != NULL && frame % 500u == 0u) {
+    if (ui_getenv("EIDOS_DEBUG_MOVE_TRACE") != NULL && frame % 500u == 0u) {
         fprintf(stderr, "eidos: debug move trace: input frame %u, step %d of %d (at %u)\n", (unsigned)frame, cur,
                 nsteps, cur < nsteps ? (unsigned)steps[cur].frame : 0u);
     }
     /* EIDOS_DEBUG_MOVE_WHEN: the steps' frames count from when it opens */
-    if (getenv("EIDOS_DEBUG_MOVE_WHEN") != NULL) {
+    if (ui_getenv("EIDOS_DEBUG_MOVE_WHEN") != NULL) {
         static int open;
         static u32 base;
 
@@ -2655,7 +2767,7 @@ static void debug_move(u32 frame)
             }
             open = 1;
             base = frame;
-            fprintf(stderr, "eidos: debug move: %s at frame %u\n", getenv("EIDOS_DEBUG_MOVE_WHEN"), (unsigned)frame);
+            fprintf(stderr, "eidos: debug move: %s at frame %u\n", ui_getenv("EIDOS_DEBUG_MOVE_WHEN"), (unsigned)frame);
         }
         frame -= base;
     }
@@ -2810,7 +2922,7 @@ static void debug_preview(void)
 static void debug_battle(void)
 {
     static int done, wait, fade_back;
-    const char *what = getenv("EIDOS_DEBUG_BATTLE");
+    const char *what = ui_getenv("EIDOS_DEBUG_BATTLE");
     unsigned a1 = 0, a2 = 5;
     u8 *gs;
     void *fm, *enc, *ev = NULL;
@@ -2854,7 +2966,7 @@ static void debug_battle(void)
         static int again = -1;
 
         if (again < 0) {
-            const char *e = getenv("EIDOS_DEBUG_BATTLE_AGAIN");
+            const char *e = ui_getenv("EIDOS_DEBUG_BATTLE_AGAIN");
 
             again = e != NULL ? atoi(e) : 0;
         }
@@ -2875,7 +2987,7 @@ static void debug_battle(void)
         /* EIDOS_DEBUG_BATTLE_SCENE=N: the game's own Battle Scene option
          * (the save's; with it off a battle shows no move animations) */
         static int scene_done;
-        const char *sc = getenv("EIDOS_DEBUG_BATTLE_SCENE");
+        const char *sc = ui_getenv("EIDOS_DEBUG_BATTLE_SCENE");
 
         if (!scene_done && sc != NULL && gs != NULL && *(u8 **)(gs + 0x1C) != NULL
             && GAME_DATA_GetSaveControl != NULL && SYSTEM_DATA_GetConfig != NULL
@@ -2891,7 +3003,7 @@ static void debug_battle(void)
         wait = 0;
         return;
     }
-    if (++wait < (getenv("EIDOS_DEBUG_WARP") != NULL ? 330 : 90)) {
+    if (++wait < (ui_getenv("EIDOS_DEBUG_WARP") != NULL ? 330 : 90)) {
         return;
     }
     done = 1;
@@ -2937,7 +3049,7 @@ static void debug_battle(void)
                 POKE_TOOL_CalcParam(mon);
             }
         }
-    } else if (sscanf(what, "trainer %u", &a1) == 1 && getenv("EIDOS_DEBUG_FOES") == NULL &&
+    } else if (sscanf(what, "trainer %u", &a1) == 1 && ui_getenv("EIDOS_DEBUG_FOES") == NULL &&
                ov010_EVENT_BATTLE_CreateEncounterTask != NULL) {
         /* as a trainer's own battle: the trainer's encounter effect and
          * music (EVENT_BATTLE_CreateEncounterTask), with its own rule:
@@ -2960,11 +3072,11 @@ static void debug_battle(void)
         /* EIDOS_DEBUG_FOES="species,species,...": the trainer's team becomes
          * fresh Pokemon of those species (BattleSetupParam.party[1], +0x28);
          * "species.form" gives a form */
-        if (getenv("EIDOS_DEBUG_FOES") != NULL && POKE_TOOL_SetupPartyParam != NULL &&
+        if (ui_getenv("EIDOS_DEBUG_FOES") != NULL && POKE_TOOL_SetupPartyParam != NULL &&
             POKEPARTY_GetMember != NULL && POKEPARTY_GetCount != NULL) {
-            const char *list = getenv("EIDOS_DEBUG_FOES");
+            const char *list = ui_getenv("EIDOS_DEBUG_FOES");
             void *party = *(void **)((u8 *)bs + 0x28);
-            u16 lv = (u16)(getenv("EIDOS_DEBUG_LEVEL") ? atoi(getenv("EIDOS_DEBUG_LEVEL")) : 50);
+            u16 lv = (u16)(ui_getenv("EIDOS_DEBUG_LEVEL") ? atoi(ui_getenv("EIDOS_DEBUG_LEVEL")) : 50);
             u32 i, n = party != NULL ? POKEPARTY_GetCount(party) : 0;
 
             for (i = 0; i < n && *list != '\0'; i++) {
@@ -3074,16 +3186,16 @@ static void battle_only_watch(void)
 
 int eidos_ui_battle_only(void)
 {
-    const char *v = getenv("EIDOS_BATTLE_ONLY");
+    const char *v = ui_getenv("EIDOS_BATTLE_ONLY");
 
     return v != NULL && *v != '\0' && strcmp(v, "0") != 0;
 }
 
 static void battle_only(void)
 {
-    const char *what = getenv("EIDOS_DEBUG_BATTLE"), *list = getenv("EIDOS_DEBUG_PARTY");
-    const char *at = getenv("EIDOS_DEBUG_BMAP_AT");
-    u16 lv = (u16)(getenv("EIDOS_DEBUG_LEVEL") ? atoi(getenv("EIDOS_DEBUG_LEVEL")) : 50);
+    const char *what = ui_getenv("EIDOS_DEBUG_BATTLE"), *list = ui_getenv("EIDOS_DEBUG_PARTY");
+    const char *at = ui_getenv("EIDOS_DEBUG_BMAP_AT");
+    u16 lv = (u16)(ui_getenv("EIDOS_DEBUG_LEVEL") ? atoi(ui_getenv("EIDOS_DEBUG_LEVEL")) : 50);
     struct BoSituation sit;
     unsigned a1 = 0, a2 = 5, zone, season, hour;
     float x, z;
@@ -3137,7 +3249,7 @@ static void battle_only(void)
     /* EIDOS_DEBUG_UNLOCK (the spot editor's Preview sets it): the eight badges, so a Pokemon of any level obeys
      * and the trainer card's rules are a finished game's (debug_party gives them when the field runs, and a
      * battle-only start has no field) */
-    if (getenv("EIDOS_DEBUG_UNLOCK") != NULL && MISC_SetBadge != NULL && GAME_DATA_GetMiscSave != NULL) {
+    if (ui_getenv("EIDOS_DEBUG_UNLOCK") != NULL && MISC_SetBadge != NULL && GAME_DATA_GetMiscSave != NULL) {
         unsigned bi;
 
         for (bi = 0; bi < 8u; bi++) {
@@ -3304,7 +3416,7 @@ static void us_fail(const char *why)
 static void ui_script_step(void)
 {
     if (!g_us.loaded) {
-        const char *path = getenv("EIDOS_UI_SCRIPT");
+        const char *path = ui_getenv("EIDOS_UI_SCRIPT");
         FILE *f;
         long size;
 
@@ -3346,7 +3458,7 @@ static void ui_script_step(void)
             if (g_us.have < g_us.need) {
                 if (g_us.waiting == 4 && g_us.have == 0u && g_us.spent % g_us.mash_every == 0u) {
                     (void)bw_input_script_press(bw_input_frame_number() + 1u, g_us.mash_keys, 2);
-                    if (getenv("EIDOS_UI_KEY_LOG") != NULL) {
+                    if (ui_getenv("EIDOS_UI_KEY_LOG") != NULL) {
                         fprintf(stderr, "eidos: ui key: %s down at input frame %u\n",
                                 g_us.mash_keys == BW_KEY_A ? "A" : g_us.mash_keys == BW_KEY_B ? "B" : "keys",
                                 (unsigned)(bw_input_frame_number() + 1u));
@@ -3424,7 +3536,7 @@ static void ui_script_step(void)
                 return;
             }
             (void)bw_input_script_press(bw_input_frame_number() + 1u, mask, a2[0] != '\0' ? (u32)atoi(a2) : 2u);
-            if (getenv("EIDOS_UI_KEY_LOG") != NULL) {
+            if (ui_getenv("EIDOS_UI_KEY_LOG") != NULL) {
                 /* (research: when a script's key goes down, for a recording's overlay) */
                 fprintf(stderr, "eidos: ui key: %s down at input frame %u\n", a1, (unsigned)(bw_input_frame_number() + 1u));
             }
@@ -3574,7 +3686,7 @@ void eidos_ui_game_frame(void)
         if (GFL_USE_PlaySeDefaultVolume != NULL) {
             GFL_USE_PlaySeDefaultVolume(g_sound[i]);
         }
-        if (getenv("EIDOS_UI_SOUND_LOG") != NULL) {
+        if (ui_getenv("EIDOS_UI_SOUND_LOG") != NULL) {
             fprintf(stderr, "eidos: ui sound 0x%X (%s)\n", (unsigned)g_sound[i],
                     GFL_USE_PlaySeDefaultVolume != NULL ? "played" : "no sound system");
         }
@@ -3694,6 +3806,20 @@ static void fade_apply(EidosUiCanvas *cv)
                 o = g_fade_from + ((size_t)y * g_fade_w + x) * 4;
                 oa = o[3] * (256 - t) / 256;
             }
+            /* One side alone (most pixels): the weighted mean below is
+             * that side's own colour exactly, with its weight as alpha,
+             * so the three divisions are left out. */
+            if (oa == 0) {
+                n[3] = (u8)na;
+                continue;
+            }
+            if (na == 0) {
+                n[0] = o[0];
+                n[1] = o[1];
+                n[2] = o[2];
+                n[3] = (u8)oa;
+                continue;
+            }
             a = na + oa;
             if (a <= 0) {
                 n[3] = 0;
@@ -3755,11 +3881,25 @@ static void keep_prev(EidosUiCanvas *cv)
     if (g_prev == NULL) {
         return;
     }
-    if (shown_ok && memcmp(g_prev, cv->rgba, n) == 0) {
-        cv->generation = shown_gen;
-        return;
+    if (shown_ok) {
+        /* The first and the last rows that differ: the rows around them
+         * are the same in both, so only the band between is copied (most
+         * frames change a small part of the interface). */
+        size_t row = (size_t)cv->w * 4, first, last, h = (size_t)cv->h;
+
+        for (first = 0; first < h && memcmp(g_prev + first * row, cv->rgba + first * row, row) == 0; first++) {
+        }
+        if (first == h) {
+            cv->generation = shown_gen;
+            return;
+        }
+        for (last = h; last > first + 1 && memcmp(g_prev + (last - 1) * row, cv->rgba + (last - 1) * row, row) == 0;
+             last--) {
+        }
+        memcpy(g_prev + first * row, cv->rgba + first * row, (last - first) * row);
+    } else {
+        memcpy(g_prev, cv->rgba, n);
     }
-    memcpy(g_prev, cv->rgba, n);
     shown_gen = cv->generation;
     shown_ok = 1;
 }
@@ -3818,7 +3958,7 @@ static int g_held;              /* down by a "d" event, until its "u" */
 
 static void script_load(void)
 {
-    const char *s = getenv("EIDOS_UI_MOUSE");
+    const char *s = ui_getenv("EIDOS_UI_MOUSE");
 
     g_script_n = 0;
     while (s != NULL && *s != '\0' && g_script_n < 256) {
@@ -4036,11 +4176,11 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             (void)ui_theme_add(&ui_theme_plasma);
             (void)ui_theme_add(&ui_theme_harmonia);
             (void)ui_theme_add(&ui_theme_debug_outline);
-            if (getenv("EIDOS_UI_THEME") != NULL) {
-                ui_theme_select(getenv("EIDOS_UI_THEME"));
+            if (ui_getenv("EIDOS_UI_THEME") != NULL) {
+                ui_theme_select(ui_getenv("EIDOS_UI_THEME"));
             }
         }
-        if (getenv("EIDOS_UI_THEME") == NULL) {
+        if (ui_getenv("EIDOS_UI_THEME") == NULL) {
             /* the player's choice (settings.h's EIDOS_OPT_UI_THEME) */
             static const char *const ids[3] = { "kosmos", "plasma", "harmonia" };
             static int shown = -1;
@@ -4117,7 +4257,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
 
         for (j = 0; j < *g->count; j++) {
             /* For checks only: EIDOS_UI_SKIP="name,name" leaves recipes out. */
-            const char *skip = getenv("EIDOS_UI_SKIP");
+            const char *skip = ui_getenv("EIDOS_UI_SKIP");
 
             if (skip != NULL && strstr(skip, g->recipes[j]->name) != NULL) {
                 continue;
@@ -4207,7 +4347,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     if (r != NULL) {
         g_scene = r->name;
         EidosUiFrame f = *in;
-        const char *typed = getenv("EIDOS_UI_TEXT");
+        const char *typed = ui_getenv("EIDOS_UI_TEXT");
 
         /* For checks only: EIDOS_UI_TEXT="frame:text" types text at that
          * frame, as if from the PC keyboard ("\" before n or b gives Return
@@ -4237,7 +4377,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             memset(g_us_type, 0, sizeof g_us_type);
             f.text = tbuf;
         }
-        if (getenv("EIDOS_UI_TRACE") != NULL) {
+        if (ui_getenv("EIDOS_UI_TRACE") != NULL) {
             fprintf(stderr, "eidos: ui trace %u run %s\n", (unsigned)in->frame, r->name);
             fflush(stderr);
         }
@@ -4262,14 +4402,14 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             }
             eidos_ui_popup_draw(&g_ctx, in->frame, top, 0);
         }
-        if (getenv("EIDOS_UI_TRACE") != NULL) {
+        if (ui_getenv("EIDOS_UI_TRACE") != NULL) {
             fprintf(stderr, "eidos: ui trace %u done\n", (unsigned)in->frame);
             fflush(stderr);
         }
         leave_check(view);
         g_own_reveal = 0;
         g_no_hold = 0;
-        if (getenv("EIDOS_UI_BARE") != NULL) {
+        if (ui_getenv("EIDOS_UI_BARE") != NULL) {
             /* For mock-ups only: the world alone, no interface and none of
              * the game's 2D, as a background to draw designs over. */
             memset(g_canvas.rgba, 0, (size_t)g_canvas.w * (size_t)g_canvas.h * 4);
@@ -4329,7 +4469,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             g_last_view_ok = 0;
             fallback_note();
         }
-        if (getenv("EIDOS_UI_FORCE_WORLD") != NULL) {
+        if (ui_getenv("EIDOS_UI_FORCE_WORLD") != NULL) {
             view->mode = EIDOS_VIEW_WORLD;
         }
     }

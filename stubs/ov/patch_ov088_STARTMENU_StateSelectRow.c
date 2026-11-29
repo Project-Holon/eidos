@@ -55,6 +55,7 @@ extern void bw_mod_title_open_multiplayer(void);
 extern int bw_mod_title_join_pending(void);
 extern int bw_slots_flip(int d);
 extern int bw_slots_new_game(void);
+extern int bw_slots_take_changed(void);
 extern int bw_mp_take_started(void);
 extern int bw_mp_take_started_peek(void);
 extern void eidos_sui_enter(void);
@@ -164,6 +165,10 @@ int STARTMENU_StateSelectRow(char *p)
         *(u8 *)(p + 0x129) = BW_TITLE_SEL_SETTINGS;
         return STARTMENU_BeginFadeIn(p, 1);
     }
+    /* the saves changed outside the menu (a save imported): its rows again,
+     * so a first save gets its Continue card */
+    if (bw_mod_title_settings_on() && bw_slots_take_changed())
+        return rebuild(p);
     BLINK_PALANM_Update(*(void **)(p + 0x11c));
     if (KEY_GetTrg() & 1) {
         GFL_USE_PlaySeDefaultVolume(0x54c);

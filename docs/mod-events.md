@@ -329,6 +329,27 @@ goes to the other players of a multiplayer game.
   knows its own answer by the ticket; a rule sees only its own mod's answers
   and tells its questions apart by the tag it gave.
 
+Trades and battles with another player (the Union Room over the relay, or
+inside a multiplayer game, where the game's own session is the radio's air:
+`docs/link-play.md`). Each game asks its own mods about its own side.
+
+| Event | Game function | Region | Refuse | Modify |
+|---|---|---|---|---|
+| `trade.link` | `POKETRADE_NEGO_StepSendReply` 0x021DDCF0 (the port's copy, `stubs/ov/patch_ov119_pokemontrade_nego.c`): the player's yes to "Is it OK to trade X for your Y?" | ov119 | the answer sent is the game's own "a Pokemon of this side cannot be traded": both players see the game's line and choose again | - |
+| `battle.link` | `UNION_ONESELF_CheckEntryParties` 0x0217BAA8 (the port's copy, `stubs/ov/patch_ov019_union_oneself.c`): the party check where the player chooses a battle, accepts one, or accepts a multi battle | ov019 | the check answers that the party cannot enter: the game's own line, and no battle | - |
+
+- `trade.link` fires once per answer: the step runs every frame until the
+  network takes the answer, and the mods are asked on its first frame. It
+  fires only when the game's own checks let the trade go on (the last
+  Pokemon, an Egg that cannot go, Mail come first).
+- `battle.link` fires only when the game's own rules let the party in. On
+  the side that chooses, it fires before the partner is asked; on the side
+  that is asked, after the yes.
+- `partner` is the partner's player number inside a multiplayer game: the
+  port keeps which player each console's radio frames came from
+  (`sdk/link.c`). A Soul Link or Nuzlocke mod refuses a trade or a battle
+  it does not allow, or allows only a pair it keeps in the shared table.
+
 ### What the builders fill, and what they cannot
 
 A builder fills the payload from what the bound call carries, plus the game's

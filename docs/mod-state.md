@@ -53,6 +53,16 @@ name of the game save file the port is running (`pokeblack` for
 `sdk/save.h`). A player who keeps several game saves gets one state file per
 save, and switching saves switches the mod's data with it.
 
+A save's state files go with the save: the tidy step moves them when it
+renumbers the save (`sdk/save_tidy.c`), and the SAVES window's export puts
+them in the save's `.zip` and its import writes them under the new slot's
+name (`sdk/save_move.h`, docs/distribution.md "Saves in and out"). Import
+checks each one (its namespace by this section's rule, the header's magic,
+the payload cap) before anything is written, and moves a file a gone save
+left at the new name aside first (`aside-<save>.bin`, as the tidy step
+does). A file is copied byte for byte, so its `save_check` still names the
+save.
+
 ### The namespace value
 
 The namespace is the manifest's `state` key, an identifier whose default is

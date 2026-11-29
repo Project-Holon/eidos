@@ -1011,7 +1011,8 @@ int main(void)
                                            "e.lives = Lives\ne.cap = Caps\ne.cap.off = Off\n"
                                            "e.cap.gym = Gym\ne.group = Rules\ne.tab = Words\n"
                                            "e.help = How many.\ne.mode = Solo\n"
-                                           "e.mode.line = On your own.\n") == 0);
+                                           "e.mode.line = On your own.\n"
+                                           "e.a.key.longer.than.a.title.may.be = Long key\n") == 0);
         BW_REQUIRE("its English words", write_file(T_ROOT "/e/strings.en.txt",
                                                    "e.lives = Lives left\ne.cap.gym = Gym leader\n"
                                                    "e.cap.off =\n") == 0);
@@ -1025,7 +1026,10 @@ int main(void)
                                                  "option e.lob choice \"Lobby\" @e.cap.off|@e.cap.gym @lobby\n"
                                                  "option e.cond bool \"Shown\" on ?e.cap=@e.cap.gym\n"
                                                  "tab @e.tab\n"
-                                                 "option e.miss bool @e.missing off\n") == 0);
+                                                 "option e.miss bool @e.missing off\n"
+                                                 "tab \"A tab title longer than it may be\"\n"
+                                                 "option e.long bool \"On the long tab\" on\n"
+                                                 "tab @e.a.key.longer.than.a.title.may.be\n") == 0);
         bw_clear_mods();
         BW_REQUIRE("the fifth mod is added", bw_add_mod_root(T_ROOT "/e") == 0);
         bw_mod_menu_open();
@@ -1062,6 +1066,16 @@ int main(void)
         BW_CHECK_EQ("the choice is set", (long)bw_mod_menu_option_set(e, cap, 1), 0);
         BW_CHECK_EQ("a condition on a @key choice: now", (long)bw_mod_menu_option_shown(e, cond), 1);
         BW_CHECK_EQ("the tab's title", strcmp(bw_mod_menu_tab_title(e, 0), "Words"), 0);
+        BW_CHECK_EQ("a long title keeps its tab", (long)bw_mod_menu_tab_count(e), 3);
+        BW_CHECK_EQ("cut to 31 bytes", (long)strlen(bw_mod_menu_tab_title(e, 1)), 31);
+        BW_CHECK_EQ("from its start", strncmp(bw_mod_menu_tab_title(e, 1), "A tab title longer than it may", 30), 0);
+        for (o = 0; o < bw_mod_menu_option_count(e); o++) {
+            if (strcmp(bw_mod_menu_option_key(e, o), "e.long") == 0) {
+                BW_CHECK_EQ("its option is on it", (long)bw_mod_menu_option_tab(e, o), 1);
+            }
+        }
+        BW_CHECK_EQ("a key longer than a title is kept whole",
+                    strcmp(bw_mod_menu_tab_title(e, 2), "Long key"), 0);
         BW_CHECK_EQ("the mode's title", strcmp(bw_mod_menu_mode_title(e, 0), "Solo"), 0);
         BW_CHECK_EQ("the mode's line", strcmp(bw_mod_menu_mode_line(e, 0), "On your own."), 0);
         BW_CHECK_EQ("a key no file has shows as the key", strcmp(bw_mod_menu_option_label(e, miss), "e.missing"), 0);

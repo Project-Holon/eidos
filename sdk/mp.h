@@ -42,6 +42,12 @@ typedef enum BwMpState {
 #ifndef BW_MP_GRACE_MS
 #define BW_MP_GRACE_MS (15u * 1000u)
 #endif
+/* How long a joiner's link trade waits for the host to keep its save
+ * (bw_mp_link_save_settled; the measure behind it: docs/multiplayer.md,
+ * "Saving"). */
+#ifndef BW_MP_LINK_SAVE_WAIT_MS
+#define BW_MP_LINK_SAVE_WAIT_MS (10u * 1000u)
+#endif
 #ifndef BW_MP_HOST_WAIT_MS
 #define BW_MP_HOST_WAIT_MS (10u * 60u * 1000u)
 #endif
@@ -138,6 +144,12 @@ int  bw_mp_saves_pending(void);
 /* The host's game saved: every player's game is asked to save (the frame
  * calls it when the host's save file changes). */
 void bw_mp_host_saved(void);
+
+/* A link trade's save is done (ov119 POKETRADE_SAVE_StepWaitSaveDone,
+ * stubs/ov/patch_ov119_pokemontrade_save.c): 1 when the trade may go on.
+ * A joiner answers 0 until the host has kept its save, for at most
+ * BW_MP_LINK_SAVE_WAIT_MS; anywhere else 1 at once. */
+int  bw_mp_link_save_settled(void);
 
 /* The shared table (SPEC section 17): numbers every player's mods see,
  * the host's copy the real one.  `ns` is the mod's namespace.  get: 0 set,

@@ -20,7 +20,7 @@ game. The code is in `engine/ui/ui.c` unless noted.
 | `EIDOS_DEBUG_DRESSUP_DEMO=1` | The dress-up starts the game's first-visit demo once, on a save that has seen it (`sdk/ui_dressup.c`). |
 | `EIDOS_DEBUG_HELD="item,item,..."` | What the party's members hold, in the party's order (0 leaves a member as it is). Set once the field runs, after `EIDOS_DEBUG_PARTY`'s party. Item 137 to 148 are the Mail items. Arceus takes the form of its plate and Genesect of its drive, as giving the item from the party menu does. |
 | `EIDOS_DEBUG_BATTLE="trainer ID"` | Starts that trainer's battle once the field is quiet, with the trainer's own rule (single, double, triple or rotation: trainer 18 is a double, 615 a rotation). A loss whites the player out, as after a wild battle. |
-| `EIDOS_DEBUG_OPEN="KIND ..."` | Opens a screen once the field is quiet: `relearn P` (the move relearner for party member P), `namein` (the game's free-text name entry, the beacon message's), `demo K` (3D demo K, 1 to 18: 1 the Royal Unova, 3 the Nimbasa Ferris wheel), `trade N M`, `clear N`, `hof N` (the Hall of Fame viewer: 0 the first entry, 1 the later ones), `box N`, `tvt N`, `union`, `ltrade`, `makeegg P`, `egg P`, `dowsing` (the Dowsing Machine on the lower screen, as using the item does). |
+| `EIDOS_DEBUG_OPEN="KIND ..."` | Opens a screen once the field is quiet: `relearn P` (the move relearner for party member P), `namein` (the game's free-text name entry, the beacon message's), `demo K` (3D demo K, 1 to 18: 1 the Royal Unova, 3 the Nimbasa Ferris wheel), `trade N M`, `clear N`, `hof N` (the Hall of Fame viewer: 0 the first entry, 1 the later ones), `box N`, `tvt N`, `union` (the Union Room; it asks for wireless first, as the receptionist does, so it needs a relay or a multiplayer game), `card` (the Trainer Card, as the field menu opens it; Black), `ltrade`, `makeegg P`, `egg P`, `dowsing` (the Dowsing Machine on the lower screen, as using the item does). |
 | `EIDOS_DEBUG_BATTLE="wild SPECIES LEVEL"` | Starts a scripted wild battle. `SPECIES.FORM` gives the wild Pokemon a form (`wild 493.40 50`), and an `s` after the species or form makes it shiny (`wild 493.40s 50`). A loss has no script to end it and the game goes back to the title: use a trainer battle to test a whiteout. |
 | `EIDOS_DEBUG_FOES="species,..."` | With `EIDOS_DEBUG_BATTLE="trainer ID"`: the trainer's Pokemon become fresh Pokemon of those species, at `EIDOS_DEBUG_LEVEL`. `species.form` gives a form, and an `s` after it makes the Pokemon shiny (`493.17s`). |
 | `EIDOS_DEBUG_BATTLE_AGAIN=N` | With `EIDOS_DEBUG_BATTLE`: the battle starts N more times, each once the field is quiet again after the one before (a second battle in one session, in the same place). |
@@ -42,6 +42,9 @@ game. The code is in `engine/ui/ui.c` unless noted.
 | Variable | What it does |
 |---|---|
 | `EIDOS_DEBUG_MOVE="F:walk:down:N,F:face:up,F:tile:X:Z,F:a"` | Steps for the player. A direction is a word (up, down, left, right) or its letter (U, D, L, R). F is the input frame the step waits for; 0 starts it at once. The log gives each step's tile and facing, and "blocked" when the player did not get there. |
+| `EIDOS_DEBUG_TRADE=N` | Plays one Union Room trade with the game's own keys: offers the party's first Pokemon, says it is done, answers every question yes, takes the partner's offer N (1 to 3) and presses A on each message. It stops once the trade is over. Code: `engine/ui/recipe_menus.c`. |
+| `EIDOS_MP_TEST_NO_UPLOAD=1` | A joiner's saves never go to the host (they stay in its `session.sav` with the `session.unsent` note): a game closed after a trade's save and before its upload. Code: `sdk/mp.c`. |
+| `EIDOS_MP_TEST_HOST_DROPS=1` | The host takes no joiner's save and never says `savekept`: a host cut off before a joiner's save arrives. A joiner's link trade then waits its full limit after the save. Code: `sdk/mp.c`. |
 | `EIDOS_DEBUG_BATTLE_SCENE=N` | Sets the game's own Battle Scene option before a debug battle (0: the move animations play; 1: off), whatever the save has. The value before is logged. |
 | `EIDOS_DEBUG_DEX_STATE=0\|1\|2` | The Pokedex screens draw every species as not seen (0), seen (1: its facts as question marks) or caught (2), whatever the save has. Display only (`engine/ui/recipe_dex.c`). |
 | `EIDOS_DEBUG_DEX_NATIONAL=1` | Once the field runs, the save has the National Pokedex and shows it (its view mode set to National). Changes the save. |
@@ -65,6 +68,7 @@ holds the move steps (their frames then count from when it opens), and
 | Condition | Opens when |
 |---|---|
 | `field:N` | N frames after the field first runs. `field:200` is past the fade-in, when the player can move. |
+| `zone:Z:N` | N frames after the player first stands in zone Z with no event running (`zone:150:30`: the link battle's Colosseum). |
 | `party:N` | The party has N members or more. `party:1`: the starter came. |
 | `whiteout` or `whiteout:N` | A whiteout has happened, or N frames after it. |
 | `whiteout-done` | The whiteout's own script (the blackout, the heal) has ended and the field runs with no event. Pressing A after this would talk to the nurse again. |
@@ -80,6 +84,9 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_DEBUG_LAUNCHER=ITEM` | A test of the Wonder Launcher's items, which only a link battle has: any battle uses items with the launcher's rules, and every item picked in the battle Bag becomes item ITEM (pick a Potion for the Pokemon in battle: `611` uses an Ability Urge on it). The Bag still shows its own pockets and items. |
 | `EIDOS_VFS_MEM_DUMP=DIR` | Each archive member a mod sets in memory (`vfs_member_set`) is also written to `DIR/<archive>/<index>`, a mod folder's member layout, so the same bytes can be run as plain member files without the mod's code (`sdk/mod_vfs.c`). |
 | `EIDOS_SAVE_TEST_AT=FRAME` | The game saves at its first quiet moment after that frame (`demo/eidos_boot.c`). |
+| `EIDOS_SAVE_IMPORT_FILE=<file>` | The SAVES window's IMPORT takes this file with no dialog (`-`: the player closed the dialog) (`sdk/save_move.c`). |
+| `EIDOS_SAVE_EXPORT_FILE=<file>` | The SAVES window's EXPORT writes this file with no dialog (`-`: closed). It is written only when nothing is there. |
+| `EIDOS_SAVE_FOLDERS=<folder>` | The run is a system with no file dialog (a console's way): IMPORT takes every file of `<folder>/import` and moves each one added to `<folder>/import/imported`, EXPORT writes into `<folder>/export`. A hidden run (`EIDOS_WINDOW_HIDDEN`) without one of these three never opens a dialog: the window says there is none. |
 | `EIDOS_TIDY_STOP_AFTER=N` | The saves folder's tidy step (`sdk/save_tidy.h`) stops after N moves as a crash would, leaving its plan (`tidy.txt`) for the next start. For the test that the next start goes on and loses nothing (`tests/test_save_tidy.c`). |
 | `EIDOS_GL_DUMP=FILE.bmp:N` (or `:N-M`) | Writes the OpenGL presenter's window at the Nth present (or every present from N to M as FILE.N.bmp) (`engine/platform/plat_gl.c`). |
 | `EIDOS_GL_STATE=N` | At the Nth present, logs the presenter's GL state (viewport, scissor, framebuffer, the screens' rectangles), how far a full-window clear reaches and which columns the frame lights (`engine/platform/plat_gl.c`). |

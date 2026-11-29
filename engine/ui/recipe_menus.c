@@ -1383,8 +1383,19 @@ static void event_message(const SaveInfo *s, char *out, int max)
 /* The trainer's picture (the Trainer Card's, below). */
 static int g_pic_ok, g_pic_sex;
 static u32 g_pic_gen;           /* the game data the picture was read from (eidos_ui_data_generation) */
+static u32 g_pic_look;          /* and the avatar's look (avatar_version) */
 static UiImage g_pic_im;
 static void pic_load(int sex);
+/* engine/avatar/avatar.h: the trainer in the avatar's look */
+extern int avatar_recolor_tile8(const u16 pal[16], const u8 px[64], u8 rgb[64 * 3]) __attribute__((weak));
+extern u32 avatar_version(void) __attribute__((weak));
+/* whose card the picture is (the save screen's is the player's own) */
+extern void avatar_card_owner(int own, const u8 look_bytes[5]) __attribute__((weak));
+extern u32 avatar_card_generation(void) __attribute__((weak));
+#define PIC_LOOK() ((avatar_version != NULL ? avatar_version() : 0u) \
+                    + 0x10000u * (avatar_card_generation != NULL ? avatar_card_generation() : 0u))
+#define PIC_STALE(sex) (g_pic_ok < 0 || g_pic_sex != (sex) || g_pic_gen != eidos_ui_data_generation() \
+                        || g_pic_look != PIC_LOOK())
 extern u32 MYSTATUS_GetSex(const void *mystatus) __attribute__((weak));
 
 static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -1432,7 +1443,10 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             void *me = gd != NULL && GAME_DATA_GetMyStatus != NULL ? GAME_DATA_GetMyStatus(gd) : NULL;
             int sex = me != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(me) == 1;
 
-            if (g_pic_ok < 0 || g_pic_sex != sex || g_pic_gen != eidos_ui_data_generation()) {
+            if (avatar_card_owner != NULL) {
+                avatar_card_owner(1, NULL);     /* the save screen shows the player's own */
+            }
+            if (PIC_STALE(sex)) {
                 pic_load(sex);
             }
             if (g_pic_ok == 1) {
@@ -2048,6 +2062,7 @@ static const u8 *nitro_block(const u8 *d, u32 size, const char *magic, u32 *bsiz
 
 static void pic_load(int sex)
 {
+    static u8 vidx[PIC_W * PIC_H];
     u32 cs = 0, ss = 0, ps = 0, cb, sb, pb;
     u8 *cf = ui_arc_member(UI_ARC_CARD, PIC_CHARS, &cs);
     u8 *sf = ui_arc_member(UI_ARC_CARD, PIC_SCREEN + (sex == 1), &ss);
@@ -2059,6 +2074,7 @@ static void pic_load(int sex)
     g_pic_ok = 0;
     g_pic_sex = sex;
     g_pic_gen = eidos_ui_data_generation();
+    g_pic_look = PIC_LOOK();
     if (chr != NULL && scr != NULL && pal != NULL && cb > 0x18 && sb > 0x0C && pb > 0x10) {
         u32 csize = rd32(chr, 0x10), ntiles, sw, x, y;
         const u8 *tiles = chr + 0x18;
@@ -2092,6 +2108,42 @@ static void pic_load(int sex)
                     d[3] = 255;
                 } else {
                     d[0] = d[1] = d[2] = d[3] = 0;
+                }
+                vidx[y * PIC_W + x] = (u8)(v < ncols ? v : 0);
+            }
+        }
+        /* the player in the avatar's look (engine/avatar, avatar_recolor_tile8):
+         * tile by tile, each in its one palette row */
+        for (y = 0; avatar_recolor_tile8 != NULL && y < PIC_H; y += 8) {
+            for (x = 0; x < PIC_W; x += 8) {
+                u8 px[64], rgb[64 * 3];
+                u16 row[16];
+                u32 k, r = 16;
+
+                for (k = 0; k < 64; k++) {
+                    u32 v = vidx[(y + k / 8) * PIC_W + x + k % 8];
+
+                    px[k] = (u8)(v & 15);
+                    if (v != 0) {
+                        r = r == 16 || r == v >> 4 ? v >> 4 : 17;
+                    }
+                }
+                if (r >= 16 || r * 16 + 15 >= ncols) {
+                    continue;           /* empty, or two rows */
+                }
+                for (k = 0; k < 16; k++) {
+                    row[k] = (u16)rd16(cols, (r * 16 + k) * 2);
+                }
+                if (avatar_recolor_tile8(row, px, rgb)) {
+                    for (k = 0; k < 64; k++) {
+                        u8 *d = g_pic + ((size_t)(y + k / 8) * PIC_W + x + k % 8) * 4;
+
+                        if (px[k] != 0) {
+                            d[0] = rgb[k * 3];
+                            d[1] = rgb[k * 3 + 1];
+                            d[2] = rgb[k * 3 + 2];
+                        }
+                    }
                 }
             }
         }
@@ -2678,7 +2730,13 @@ static void card_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                                                                   : NULL;
             int sex = me != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(me) == 1;
 
-            if (g_pic_ok < 0 || g_pic_sex != sex || g_pic_gen != eidos_ui_data_generation()) {
+            /* the card's own trainer (another player's card in a Union Room
+             * greeting): TrainerCardProfile byte 4 bit 1, the sex the card's
+             * screen picks (ov111 VIEWER_MAIN_LoadBgResources) */
+            if (ci.prof != NULL) {
+                sex = (((const u8 *)ci.prof)[4] >> 1) & 1;
+            }
+            if (PIC_STALE(sex)) {
                 pic_load(sex);
             }
             if (g_pic_ok == 1) {
@@ -6963,6 +7021,55 @@ static void ut_scene(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, c
     ui_hints(c, ch - ui_bar_h(c), cw, hints, 1, keys);
 }
 
+/*
+ * Test switch EIDOS_DEBUG_TRADE=PEER (docs/test-switches.md): plays the
+ * Union Room trade's screens with the game's own keys, so two scripted games
+ * can trade without timed presses.  It offers the first Pokemon of the party
+ * (A on it, A on SHOW), says it is done (START), answers every question yes
+ * (A on the first row), takes the partner's offer number PEER (1 to 3) and
+ * presses A on every message that waits for it.  One press at a time, 20
+ * frames apart.
+ */
+static void ut_debug_drive(const u8 *w)
+{
+    static u32 wait;
+    static int replied, done;
+    const char *want = getenv("EIDOS_DEBUG_TRADE");
+    int i, own = 0;
+
+    if (want == NULL || want[0] == '\0' || done) {
+        return;
+    }
+    /* one trade: once the answer went out and the grid is back, it stops */
+    if (ut_step_is(w, ov119_POKETRADE_NEGO_StepSendReply)) {
+        replied = 1;
+    } else if (replied && ut_step_is(w, ov119_POKETRADE_PROC_StepBrowseGrid)) {
+        done = 1;
+        fprintf(stderr, "eidos: debug trade: done\n");
+        return;
+    }
+    if (wait > 0) {
+        wait--;
+        return;
+    }
+    wait = 20;
+    for (i = 0; i < 3; i++) {
+        own += rdp(w, UT_OFFER_MON + 4u * (u32)i) != NULL;
+    }
+    if (rdp(w, UT_TASKMENU) != NULL) {
+        eidos_ui_press(BW_KEY_A, 2);            /* SHOW, yes, trade: the first row */
+    } else if (ut_step_is(w, ov119_POKETRADE_PROC_StepBrowseGrid)) {
+        eidos_ui_press(own == 0 ? BW_KEY_A : BW_KEY_START, 2);
+    } else if (ut_step_is(w, ov119_POKETRADE_NEGO_StepBrowseOffersMain)) {
+        /* the cursor's 0 to 2 are the partner's offers (POKETRADE_NEGO_TrySelectOffer
+         * reads offerMon[1 - index / 3]) */
+        *(int *)(void *)(w + UT_CUR_INDEX) = atoi(want) - 1;
+        eidos_ui_press(BW_KEY_A, 2);
+    } else if (rdp(w, UT_MSGWIN) != NULL) {
+        eidos_ui_press(BW_KEY_A, 2);            /* a message that waits for A */
+    }
+}
+
 static void ut_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const browse_hints[] = { "A", "Choose", "B", "Back", "L R", "Box", "START", "Done" };
@@ -6978,6 +7085,7 @@ static void ut_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (w == NULL) {
         return;
     }
+    ut_debug_drive(w);
     phase = ut_phase(w);
     if (phase == UT_SCENE) {
         ut_scene(c, view, in, w);

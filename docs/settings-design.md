@@ -280,3 +280,21 @@ help text) stays in `engine/platform/settings_ui.c`; this file only draws.
 The exact sprite and cursor art positions are taken from the tables and
 checked only against the game's data, not against a running original. The
 stylus is not read.
+
+## The mods' own tabs and the tab row
+
+Mods add tabs after the port's seven (`tab` lines, docs/mod-services.md, "A
+mod's own Settings tabs"). The model keeps them in a list with no fixed
+size (`modtabs_build`): the tabs of each mod that runs and whose switch is
+on, built again whenever the Mods section's list changes. A mod's `heading`
+is a row of its own the cursor passes over (`ROW_MOD_HEADING`).
+
+In the one-screen interface the tabs are one row (`strip_draw` in
+`engine/ui/recipe_settings.c`). When they do not fit, the panel first
+widens to the window's margins and the tabs' padding narrows. What still
+does not fit scrolls: an arrow at each end, the wheel over the row and a
+drag move it by a tab, and the tab shown is brought into the row whenever
+it changes. The row never wraps, so the option rows under it keep their
+place and the six rows the model shows are always drawn. The header names
+the mod while one of its tabs is shown. The classic layout's header shows a
+mark per tab, or the tab's place and the count when the marks do not fit.

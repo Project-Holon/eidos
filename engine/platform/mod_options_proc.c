@@ -314,6 +314,7 @@ extern int eidos_sui_has_back(void);
 extern int eidos_sui_tab(void);
 extern int eidos_sui_tab_count(void);
 extern const char *eidos_sui_tab_name(int i);
+extern int eidos_sui_row_heading(int row);
 extern int eidos_sui_scroll(int *first, int *shown, int *total);
 extern int eidos_sui_row_choices(int row, int *active, char names[3][20]);
 extern int eidos_sui_row_adjustable(int row);
@@ -611,8 +612,8 @@ static void draw_rows(void)
     eidos_sui_row_text(0, label, sizeof label, value, sizeof value);
     upper(label);
     win_clear_and_commit_begin(g_w->win_head);
-    put_text(g_w->win_head, label, BAR_L * 8 + 4, -1, 16 * 8 - 8, 0, TC_HEAD, TC_SHADOW);
     {
+        int head_w = put_text(g_w->win_head, label, BAR_L * 8 + 4, -1, 16 * 8 - 8, 0, TC_HEAD, TC_SHADOW);
         /* the tabs, as the bag shows its pockets: one box each, the one
          * shown lit, with L and R on either side */
         int tabs = eidos_sui_tab_count(), cur = eidos_sui_tab(), t;
@@ -621,6 +622,18 @@ static void draw_rows(void)
 
         if (tabs == 0) {
             goto no_tabs;               /* the Multiplayer screen */
+        }
+        if (x < BAR_L * 8 + 4 + head_w + 8) {
+            /* more tabs than boxes fit beside the title (the mods' own):
+             * the place of the one shown and the count, between L and R */
+            char at[24];
+
+            snprintf(at, sizeof at, "%d/%d", cur + 1, tabs);
+            x = (BAR_R + 1) * 8 - 12 - 48 - 24;
+            put_text(g_w->win_head, "L", x, -1, 12, 0, TC_TEXT, TC_SHADOW);
+            t = put_text(g_w->win_head, at, x + 14, -1, 46, 0, TC_LIVE, TC_SHADOW);
+            put_text(g_w->win_head, "R", x + 14 + t + 4, -1, 12, 0, TC_TEXT, TC_SHADOW);
+            goto no_tabs;
         }
         put_text(g_w->win_head, "L", x, -1, 12, 0, TC_TEXT, TC_SHADOW);
         x += 12;
@@ -674,7 +687,7 @@ no_tabs:
             eidos_sui_row_text(mrow, label, sizeof label, value, sizeof value);
             upper(label);
             put_text(win, label, 8, -1, value[0] != 0 ? 100 : ROW_PX - 12, 4,
-                     TC_TEXT, TC_SHADOW);
+                     !grey && eidos_sui_row_heading(mrow) ? TC_HEAD : TC_TEXT, TC_SHADOW);
             if (!grey) {
                 nch = eidos_sui_row_choices(mrow, &active, names);
             }

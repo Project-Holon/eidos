@@ -794,6 +794,71 @@ void bw_slots_dropped(void)
     }
 }
 
+int bw_slots_free(void)
+{
+    return first_free();
+}
+
+extern void *SYSTEM_DATA_GetMyStatus(void *save) BW_SLOTS_WEAK;
+extern u8 MYSTATUS_GetRomCode(const void *status) BW_SLOTS_WEAK;
+
+int bw_slots_judge_bytes(const unsigned char *data, u32 size, int *rom_code)
+{
+    unsigned char *sc;
+    int ok;
+
+    if (rom_code != NULL) {
+        *rom_code = -1;
+    }
+    if (g_pending != 0 || g_try != 0 || bw_arm7_backup_set_memory == NULL || SAVE_CONTROL_Get == NULL
+        || SAVE_CONTROL_Reload == NULL || (sc = (unsigned char *)SAVE_CONTROL_Get()) == NULL) {
+        return -1;
+    }
+    bw_arm7_backup_set_memory(data, size, 1);   /* (reads only: nothing reaches a file) */
+    ok = reload(1);
+    if (ok && rom_code != NULL && SYSTEM_DATA_GetMyStatus != NULL && MYSTATUS_GetRomCode != NULL) {
+        void *st = SYSTEM_DATA_GetMyStatus(sc);
+
+        *rom_code = st != NULL ? (int)MYSTATUS_GetRomCode(st) : -1;
+    }
+    apply(1);                       /* the slot in force's file again: a path ends the memory */
+    (void)reload(bw_slots_used(bw_slots_current()));
+    fprintf(stderr, "eidos: save: a file to import was read by the game: %s\n", ok ? "it loads" : "it does not load");
+    return ok;
+}
+
+static int g_changed;
+
+int bw_slots_added(int n)
+{
+    int ok;
+
+    if (n == 0 || g_pending != 0 || g_try != 0 || !bw_slots_used(n)) {
+        return 0;
+    }
+    set_current(n);
+    apply(1);                       /* the chip reads the new file (it may have read the slot before it was there) */
+    ok = reload(1);
+    if (!ok) {
+        mark_bad(n);
+    }
+    g_changed = 1;
+    return ok;
+}
+
+void bw_slots_set_changed(void)
+{
+    g_changed = 1;
+}
+
+int bw_slots_take_changed(void)
+{
+    int c = g_changed;
+
+    g_changed = 0;
+    return c;
+}
+
 int bw_slots_count(void)
 {
     int used = 0, n, last = last_slot();

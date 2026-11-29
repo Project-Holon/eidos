@@ -240,7 +240,9 @@ enum {
     BW_EVENT_MOVE_KNOWN         = 126,
     BW_EVENT_WEB                = 127,
     BW_EVENT_SETTING_BUTTON     = 128,
-    BW_EVENT_CONFIRM_DONE       = 129
+    BW_EVENT_CONFIRM_DONE       = 129,
+    BW_EVENT_TRADE_LINK         = 130,     /* version 7 */
+    BW_EVENT_BATTLE_LINK        = 131      /* version 7 */
 };
 
 /* Version 6: where the game asks whether a Pokemon knows a move
@@ -1532,6 +1534,42 @@ typedef struct BwConfirmDone {
     u8  answer;     /* 1 yes, 0 no */
     u8  pad[3];
 } BwConfirmDone;
+
+/*
+ * trade.link (version 7): the player said yes to a trade with another
+ * player (the Union Room's trade, or any link trade), and the game is about
+ * to tell the partner.  Refused, the trade does not happen: both players
+ * see the game's own line for a Pokemon that cannot be traded and choose
+ * again.  Each game asks its own mods about its own side.
+ */
+typedef struct BwTradeLink {
+    BwEvent h;
+    BwMonRef given;             /* the player's Pokemon, in the party or a box */
+    u16 given_species;
+    u16 received_species;       /* the partner's Pokemon */
+    u8  received_level;
+    u8  received_form;
+    u8  partner;                /* the partner's player number in a
+                                   multiplayer game (1 the host), 0 outside one */
+    u8  pad;
+    u32 received_personality;
+    u32 received_trainer_id;    /* the partner Pokemon's original trainer */
+} BwTradeLink;
+
+/*
+ * battle.link (version 7): the player chose or accepted a battle with
+ * another player (the Union Room's battles), and the game checks the party
+ * against the battle's rules.  Refused, the game answers as for a party
+ * that does not meet them (its own line), and there is no battle.
+ */
+typedef struct BwBattleLink {
+    BwEvent h;
+    u8  kind;                   /* the Union Room's battle choice (the game's
+                                   own number: single, double, triple, rotation,
+                                   multi and their rules) */
+    u8  partner;                /* as trade.link's */
+    u8  pad[2];
+} BwBattleLink;
 
 /* game_hash (version 7): the hashes the port gives of the game in force. */
 enum {

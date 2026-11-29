@@ -49,6 +49,7 @@ extern void bw_mod_title_open_multiplayer(void);
 extern int bw_mod_title_join_pending(void);
 extern int bw_slots_flip(int d);
 extern int bw_slots_new_game(void);
+extern int bw_slots_take_changed(void);
 extern int bw_mp_take_started(void);
 extern int bw_mp_take_started_peek(void);
 extern void eidos_sui_enter(void);
@@ -158,6 +159,10 @@ int func_021BA338(char *p)
         *(u8 *)(p + 0x129) = BW_TITLE_SEL_SETTINGS;
         return func_021BC080(p, 1);
     }
+    /* the saves changed outside the menu (a save imported): its rows again,
+     * so a first save gets its Continue card */
+    if (bw_mod_title_settings_on() && bw_slots_take_changed())
+        return rebuild(p);
     func_0202EA40(*(void **)(p + 0x11c));
     if (func_020362DC() & 1) {
         func_020061E4(0x54c);

@@ -4,8 +4,13 @@ Status (2026-11-02): the radio works at the WM level. `sdk/arm7/wm.c`
 answers the game's own WM library as the ARM7 firmware does, and
 `sdk/link.c` carries its frames over metaxy while a Link session is open.
 With two eidos in one session, the C-Gear turns on, scans, and shows the
-other player ("C-Gear Detected: YES" in its Wireless app). A full trade or
-battle between two players is not checked yet.
+other player ("C-Gear Detected: YES" in its Wireless app).
+
+Status (2026-11-29): two players of one multiplayer game meet in the Union
+Room, trade a Pokemon (the game's link save on both sides) and fight a
+Single Battle in the Colosseum to its end, in scripted runs of two games.
+Not run yet: more than two players in the room, Double, Triple, Rotation
+and Multi Battles, the Japanese game.
 
 The DS's local wireless features (trades and battles in the Union Room, the
 Entralink with friends, Battle Subway with a friend, the Musical with
@@ -114,6 +119,28 @@ leaves. `EIDOS_NO_LINK=1` keeps the radio off.
 
 A session with a code (`bw_link_host`, `bw_link_join`) still exists for
 tests (`EIDOS_LINK_TEST`) and private play.
+
+## Inside a multiplayer game
+
+Inside a multiplayer game (`docs/multiplayer.md`) the air is that game's own
+session: when the game turns its radio on, the radio's messages go to the
+game's players under the link's key, and no public room is joined. The
+players of one game find each other in the Union Room and nobody else.
+Turning the radio off stops hearing them and never leaves the session; a
+player whose radio is off does not hear the others' frames.
+
+- `sdk/link.c` keeps which player each console's radio frames came from
+  (the MAC in the frame's header), so `bw_link_partner_peer` names the
+  player a trade or a battle is with (the `partner` of `trade.link` and
+  `battle.link`, `docs/mod-events.md`).
+- In the Union Room and the Colosseum the game draws the other players
+  itself, so the multiplayer layer shows no field avatars there.
+- The relay's limit of 60 messages a second per player is shared with the
+  game's positions, events and save pieces; the radio sends 15 a second.
+- What a trade saves: each game runs the game's own link save, which commits
+  both at once. The host's game writes its own save; a joiner's save goes to
+  the host as any save does, and the joiner keeps a note until the host
+  says it has kept it (`docs/multiplayer.md`, "The saves").
 
 Next: the activity in the key (the Union Room, the Entralink, the field),
 so a player meets others doing the same thing; IR paired the same way.

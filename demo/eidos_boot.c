@@ -272,6 +272,7 @@ static int parse_shots(const char *list)
 /* sdk/save_games.h (its BwGame is not install/setup.h's): the records read again */
 extern void bw_games_forget(void);
 #include "save_tidy.h"
+#include "save_move.h"
 #include "firmware.h"
 
 #ifndef EIDOS_OVERLAYS
@@ -1564,6 +1565,33 @@ static void flash_info(char *out, size_t size, u64 frame)
     }
 }
 
+/* A test switch the frame loop checks on every frame, read once: getenv
+ * walks the whole environment on each call, and nothing sets these switches
+ * while the game runs (boot_setenv sets start-up names only).  The value is
+ * kept as a copy, so a later change to the environment cannot move it. */
+typedef struct {
+    int read;
+    const char *value;
+} BootSwitch;
+
+static const char *boot_switch(BootSwitch *s, const char *name)
+{
+    if (!s->read) {
+        const char *v = getenv(name);
+        char *copy = v != NULL ? (char *)malloc(strlen(v) + 1u) : NULL;
+
+        if (v != NULL && copy == NULL) {
+            return v;               /* (no memory: ask again next time) */
+        }
+        if (copy != NULL) {
+            strcpy(copy, v);
+        }
+        s->value = copy;
+        s->read = 1;
+    }
+    return s->value;
+}
+
 static void boot_flash_watch(BootRun *run, u64 frame)
 {
     u8 *t;
@@ -1577,9 +1605,10 @@ static void boot_flash_watch(BootRun *run, u64 frame)
     }
     {
         static int told;
+        static BootSwitch flash_test;
+        const char *ft = told < 2 ? boot_switch(&flash_test, "EIDOS_FLASH_TEST") : NULL;
 
-        if (told < 2 && getenv("EIDOS_FLASH_TEST") != NULL
-            && (told == 0 || frame >= (u64)atol(getenv("EIDOS_FLASH_TEST")))) {
+        if (ft != NULL && (told == 0 || frame >= (u64)atol(ft))) {
             told++;
             fprintf(stderr, "eidos: flash watch: upper screen at %ux\n", (unsigned)run->hi_sn[0]);
             fprintf(stderr, "eidos: flash watch: state %d, screens at %ux, frame %llu\n", g_flash.state,
@@ -1728,6 +1757,8 @@ static void boot_slow_log(const char *what, unsigned long long *t)
     *t = now;
 }
 
+static BootSwitch g_gpu_check;     /* EIDOS_G2D_GPU_CHECK */
+
 static void boot_render(void *user, u8 *top, u8 *bottom)
 {
     u32 unsupported[2];
@@ -1736,6 +1767,7 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
     const u8 *rgba3d;
     u32 n;
     int top_fresh;              /* run->hi_top holds a new picture (the flash watch) */
+    int gpu_check;              /* EIDOS_G2D_GPU_CHECK: the GPU 2D check mode */
 
     (void)top;
     (void)bottom;
@@ -1845,10 +1877,11 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
     run->gpu2d = run->plat != NULL && boot_gpu2d_on() && eidos_platform_gpu2d_ready(run->plat);
     /* phase 2 asks the composes for their frames; phase 4 leaves the
      * screens the GPU composes to it (not while the check compares) */
-    g2d_gpu_export(run->gpu2d || getenv("EIDOS_G2D_GPU_CHECK") != NULL);
-    g2d_gpu_skip_cpu(run->gpu2d && getenv("EIDOS_G2D_GPU_CHECK") == NULL);
+    gpu_check = boot_switch(&g_gpu_check, "EIDOS_G2D_GPU_CHECK") != NULL;
+    g2d_gpu_export(run->gpu2d || gpu_check);
+    g2d_gpu_skip_cpu(run->gpu2d && !gpu_check);
     run->gpu2d3d = run->gpu2d && run->frame1x_valid && !run->gpu_real
-                   && getenv("EIDOS_G2D_GPU_CHECK") == NULL;
+                   && !gpu_check;
     g2d_gpu_main_3d(run->gpu2d3d);
     if (run->behind == NULL && run->plat != NULL && eidos_platform_gpu3d(run->plat)) {
         run->behind = (u8 *)calloc(1, (size_t)256 * 192 * 4);
@@ -1888,7 +1921,7 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
             eidos_prof_end(EIDOS_PROF_BOOT3D, t3);
         }
     }
-    if (run->plat != NULL && getenv("EIDOS_G2D_GPU_CHECK") != NULL) {
+    if (run->plat != NULL && gpu_check) {
         boot_gpu2d_check(run);
     }
     top_fresh = 1;
@@ -2605,10 +2638,11 @@ static void boot_frame(void *user)
      * joins with the code in the file. */
     {
         static int mp_test_done, mp_test_started;
-        const char *t = getenv("EIDOS_MP_TEST");
+        static BootSwitch mp_test, mp_test_at;
+        const char *t = boot_switch(&mp_test, "EIDOS_MP_TEST");
         u64 n = eidos_frame_count(&run->loop);
 
-        const char *at = getenv("EIDOS_MP_TEST_AT");
+        const char *at = boot_switch(&mp_test_at, "EIDOS_MP_TEST_AT");
 
         if (t != NULL && !mp_test_done &&
             n >= (at != NULL ? (u64)strtoul(at, NULL, 10) : 300u)) {
@@ -2648,8 +2682,9 @@ static void boot_frame(void *user)
     {
         static int link_test_done;
         static u64 link_log_at;
-        const char *t = getenv("EIDOS_LINK_TEST");
-        const char *at = getenv("EIDOS_LINK_TEST_AT");
+        static BootSwitch link_test, link_test_at, link_log;
+        const char *t = boot_switch(&link_test, "EIDOS_LINK_TEST");
+        const char *at = boot_switch(&link_test_at, "EIDOS_LINK_TEST_AT");
         u64 n = eidos_frame_count(&run->loop);
 
         if (t != NULL && !link_test_done &&
@@ -2678,7 +2713,7 @@ static void boot_frame(void *user)
             }
             fflush(stdout);
         }
-        if (getenv("EIDOS_LINK_LOG") != NULL && bw_link_state() == BW_LINK_OPEN &&
+        if (boot_switch(&link_log, "EIDOS_LINK_LOG") != NULL && bw_link_state() == BW_LINK_OPEN &&
             n >= link_log_at) {
             BwWmInfo wi;
 
@@ -2701,8 +2736,9 @@ static void boot_frame(void *user)
     {
         static int step;                /* 0 wait, 1 reading, 2 installing, 3 done */
         static unsigned long long began, last, longest;
-        const char *t = getenv("EIDOS_MODCAT_TEST");
-        const char *at = getenv("EIDOS_MODCAT_TEST_AT");
+        static BootSwitch modcat_test, modcat_test_at;
+        const char *t = boot_switch(&modcat_test, "EIDOS_MODCAT_TEST");
+        const char *at = boot_switch(&modcat_test_at, "EIDOS_MODCAT_TEST_AT");
         u64 n = eidos_frame_count(&run->loop);
 
         if (t != NULL && step != 3) {
@@ -2808,7 +2844,8 @@ static void boot_frame(void *user)
     {
         /* EIDOS_SAVE_TEST_AT=<frame>: the next step after that frame saves
          * the way a joiner's game saves when the host saved (sdk/mp.h). */
-        const char *st = getenv("EIDOS_SAVE_TEST_AT");
+        static BootSwitch save_test_at;
+        const char *st = boot_switch(&save_test_at, "EIDOS_SAVE_TEST_AT");
         static int save_test_done;
 
         if (st != NULL && !save_test_done &&
@@ -4457,6 +4494,7 @@ int main(int argc, char **argv)
     }
     g_standalone = g_standalone_flag || !g_profile_given;
     bw_mod_menu_set_manager(g_standalone);  /* the title menu offers the game's own mod manager */
+    bw_saves_set_offered(g_standalone);     /* and its SAVES window (import, export) */
     if (g_tidy_only != NULL) {
         char note[1200];
         int r = bw_saves_tidy(g_tidy_only, note, sizeof note);

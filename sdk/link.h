@@ -46,8 +46,17 @@ u32  bw_link_players(void);
  * game's APP_ENV_IsWirelessAvailable answers it.                          */
 int  bw_link_wireless_on(void);
 
-/* 1 while the console is in one of metaxy's public rooms (the air).      */
+/* 1 while the console is on an air: one of metaxy's public rooms, or a
+ * multiplayer game's own session.                                         */
 int  bw_link_on_air(void);
+
+/* Inside a multiplayer game: the session's peer number of the console with
+ * that MAC address (heard on the game's air), 0 when none was heard.      */
+u32  bw_link_peer_of_mac(const u8 mac[6]);
+
+/* Inside a multiplayer game: the peer number of the console this one is
+ * linked with now (a trade's or a battle's partner), 0 when none.          */
+u32  bw_link_partner_peer(void);
 
 /* Each frame, on the game's thread: notices the end of the session.      */
 void bw_link_frame(void);

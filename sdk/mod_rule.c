@@ -140,7 +140,7 @@ extern const char *bw_mod_savedata_namespace(void);
 /* How many rules the port holds at once, over every event together. */
 #define BW_RULE_MAX             64u
 
-/* The event ids of sdk/mod_api.h go up to BW_EVENT_CONFIRM_DONE (129); the
+/* The event ids of sdk/mod_api.h go up to BW_EVENT_BATTLE_LINK (131); the
  * room is the event layer's (sdk/mod_event.c, 160).  At 128 the rules of
  * setting.button (128) were never bound. */
 #define BW_RULE_KINDS_MAX       160u
@@ -893,6 +893,22 @@ static const BwRuleField g_f_confirm_done[] = {
     BW_RULE_FIELD(BwConfirmDone, answer, BW_RULE_FK_INT, 0)
 };
 
+static const BwRuleField g_f_trade_link[] = {
+    BW_RULE_FIELD(BwTradeLink, given, BW_RULE_FK_MON, 0),
+    BW_RULE_FIELD(BwTradeLink, given_species, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwTradeLink, received_species, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwTradeLink, received_level, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwTradeLink, received_form, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwTradeLink, partner, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwTradeLink, received_personality, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwTradeLink, received_trainer_id, BW_RULE_FK_INT, 0)
+};
+
+static const BwRuleField g_f_battle_link[] = {
+    BW_RULE_FIELD(BwBattleLink, kind, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwBattleLink, partner, BW_RULE_FK_INT, 0)
+};
+
 static const BwRuleField g_f_move_known[] = {
     BW_RULE_FIELD(BwMoveKnown, slot, BW_RULE_FK_INT, 0),
     BW_RULE_FIELD(BwMoveKnown, site, BW_RULE_FK_INT, 0),
@@ -1085,7 +1101,11 @@ static const BwRuleEvent g_events[] = {
       .fields = g_f_game_new, .field_count = 0 },
     /* (a rule sees only its own mod's answers: run_rule) */
     { .kind = BW_EVENT_CONFIRM_DONE, .name = "confirm.done", .refusable = 0,
-      .fields = g_f_confirm_done, .field_count = 3 }
+      .fields = g_f_confirm_done, .field_count = 3 },
+    { .kind = BW_EVENT_TRADE_LINK, .name = "trade.link", .refusable = 1,
+      .fields = g_f_trade_link, .field_count = 8 },
+    { .kind = BW_EVENT_BATTLE_LINK, .name = "battle.link", .refusable = 1,
+      .fields = g_f_battle_link, .field_count = 2 }
 };
 
 #define BW_RULE_EVENT_COUNT \
@@ -5527,6 +5547,37 @@ void bw_mod_rule_reset(void)
     }
     memset(g_owners, 0, sizeof g_owners);
     g_owner_count = 0;
+}
+
+/*
+ * The game save in force changed: another save picked on the title, a New
+ * Game, a multiplayer game (bw_mod_savedata_set_save).  A mod's cells are
+ * the save's own (docs/mod-state.md: "switching saves switches the mod's
+ * data with it"), so the ones in memory are forgotten, and each mod's are
+ * read again from the new save's file by the next rule of it that runs
+ * (bw_mod_rule_run's backstop).  Without this the cells read when the
+ * rules were bound, at start-up, stayed in force for every save of the
+ * session and were written over the other saves' files: a Nuzlocke's used
+ * areas of one save let through, or blocked, the catches of another.
+ */
+void bw_mod_rule_save_changed(void)
+{
+    u32 i;
+    u32 j;
+
+    for (i = 0; i < g_owner_count; i++) {
+        BwRuleOwner *o = &g_owners[i];
+
+        for (j = 0; j < o->cell_count; j++) {
+            free(o->cells[j].keys);
+            free(o->cells[j].values);
+        }
+        memset(o->cells, 0, sizeof o->cells);
+        o->cell_count = 0;
+        o->loaded = 0;
+        o->own_file = 0;
+        o->reported = 0;
+    }
 }
 
 void bw_mod_rule_set_send(int (*send)(const char *value))

@@ -70,4 +70,10 @@ void avatar_mask(int set, const u8 *idx, int w, int h, int frames, u8 *mask);
  * darkest shade (Hilbert's cap red at the sides of his head). */
 #define AVATAR_MASK_HAIR_DARK (AVATAR_PARTS + 1)
 
+/* The masks of the front's other 2D pictures (set: a front set): the
+ * intro's (80 x 80, beside the front's own picture) and the trainer card's
+ * (w x h, the picture cut to the figure). */
+void avatar_mask_intro(int set, const u8 *intro, const u8 *front, u8 *mask);
+void avatar_mask_card(int set, const u8 *card, int w, int h, u8 *mask);
+
 #endif /* EIDOS_AVATAR_INT_H */

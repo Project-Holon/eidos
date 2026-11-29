@@ -113,6 +113,8 @@ enum {
     EIDOS_EVENT_WEB = 127,
     EIDOS_EVENT_SETTING_BUTTON = 128,
     EIDOS_EVENT_CONFIRM_DONE = 129,
+    EIDOS_EVENT_TRADE_LINK = 130,
+    EIDOS_EVENT_BATTLE_LINK = 131,
     EIDOS_MOVE_SITE_FRONT_TILE = 0,
     EIDOS_MOVE_SITE_SCRIPT = 1,
     EIDOS_MOVE_SITE_PARTY_MENU = 2,
@@ -957,6 +959,26 @@ typedef struct EidosConfirmDone {
     uint8_t answer;  /* 1 yes, 0 no */
     uint8_t pad[3];
 } EidosConfirmDone;  /* 20 bytes */
+
+typedef struct EidosTradeLink {
+    EidosEvent h;
+    EidosMonRef given;  /* the player's Pokemon, in the party or a box */
+    uint16_t given_species;
+    uint16_t received_species;  /* the partner's Pokemon */
+    uint8_t received_level;
+    uint8_t received_form;
+    uint8_t partner;  /* the partner's player number in a */
+    uint8_t pad;
+    uint32_t received_personality;
+    uint32_t received_trainer_id;  /* the partner Pokemon's original trainer */
+} EidosTradeLink;  /* 32 bytes */
+
+typedef struct EidosBattleLink {
+    EidosEvent h;
+    uint8_t kind;  /* the Union Room's battle choice (the game's */
+    uint8_t partner;  /* as trade.link's */
+    uint8_t pad[2];
+} EidosBattleLink;  /* 12 bytes */
 
 /* A handler: return EIDOS_EVENT_CONTINUE or EIDOS_EVENT_REFUSE. */
 typedef int32_t (*EidosHandler)(EidosEvent *event);

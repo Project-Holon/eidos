@@ -626,6 +626,8 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_net.c          # the peer sessions and the external control
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mp.c               # multiplayer: the lobby, the start and the pause
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/link.c             # Link sessions: the radio over the relay
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mp_trainer.c       # a multiplayer game's intro: the player's own name and body
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_event_link.c   # v7: trade.link and battle.link
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/tls_roots.c        # the roots a TLS relay is checked against
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/tls_mozilla_roots.c # Mozilla's roots, for downloads (tools/ca_roots.py)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/net_https.c        # a file from an https address (the mods index, packages)
@@ -635,6 +637,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_slots.c       # several single-player saves
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_games.c       # the saves the Multiplayer screen made
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_tidy.c        # a saves folder put in order
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_move.c        # a save imported from a file, exported to one
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_species.c     # the species a save holds
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/preview_save.c     # the style chooser's preview save, packed (tools/preview_save.py)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_frame.c        # the mod layer's frame tick

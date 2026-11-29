@@ -175,6 +175,7 @@ extern u32  bw_mod_savedata_save_check(void);
 #define BW_MOD_MENU_MODES_MAX 8         /* the modes one mod may offer      */
 #define BW_MOD_MENU_TABS_MAX 8         /* a mod's own Settings tabs (`tab` lines) */
 #define BW_MOD_MENU_TAB_LEN 32          /* a tab's title + 1 */
+#define BW_MOD_MENU_TAB_KEEP 64         /* what a tab line keeps: a title, or an `@key` of up to 63 */
 #define BW_MOD_MENU_SHOW_MAX 63         /* a `show` row's longest text */
 #define BW_MOD_MENU_LOBBY_BIT (1u << 31) /* an option's `@lobby` (modes are bits 0-7) */
 
@@ -287,7 +288,7 @@ typedef struct BwModMenuMod {
     BwModMenuMode *modes;               /* BW_MOD_MENU_MODES_MAX, on the heap
                                          * (the 32-bit image has little room) */
     char heading_next[BW_MOD_MENU_LABEL_MAX];  /* a `heading` waiting for its option */
-    char (*tabs)[BW_MOD_MENU_TAB_LEN];  /* its `tab` titles, on the heap; NULL for none */
+    char (*tabs)[BW_MOD_MENU_TAB_KEEP]; /* its `tab` titles, on the heap; NULL for none */
     u32  tab_count;
     int  tab_cur;                       /* the tab the next lines go on, -1 none */
 } BwModMenuMod;
@@ -1128,12 +1129,25 @@ static int parse_tab(BwModMenuMod *m, char *p)
     char *title = next_token(&p);
     char *more = next_token(&p);
 
-    if (title == NULL || title[0] == '\0' || more != NULL || strlen(title) >= BW_MOD_MENU_TAB_LEN) {
-        report(m->name, "a tab line needs one quoted title of at most %d characters; it is ignored",
-               BW_MOD_MENU_TAB_LEN - 1);
+    if (title == NULL || title[0] == '\0' || more != NULL) {
+        report(m->name, "a tab line needs one quoted title; it is ignored");
         free(title);
         free(more);
         return -1;
+    }
+    {
+        /* a title holds 31 bytes and an `@key` 63 (a strings key's
+         * longest); a longer one is cut between two UTF-8 characters, so
+         * the tab and its lines are kept */
+        size_t max = (title[0] == '@' ? BW_MOD_MENU_TAB_KEEP : BW_MOD_MENU_TAB_LEN) - 1, n = max;
+
+        if (strlen(title) > max) {
+            while (n > 0 && ((unsigned char)title[n] & 0xC0u) == 0x80u) {
+                n--;
+            }
+            report(m->name, "the tab title '%s' is longer than %d bytes; it is cut", title, (int)max);
+            title[n] = '\0';
+        }
     }
     if (m->tab_count >= BW_MOD_MENU_TABS_MAX) {
         report(m->name, "more than %d tabs; '%s' and what follows go on the last one",
@@ -1142,13 +1156,13 @@ static int parse_tab(BwModMenuMod *m, char *p)
         return -1;
     }
     if (m->tabs == NULL) {
-        m->tabs = (char (*)[BW_MOD_MENU_TAB_LEN])calloc(BW_MOD_MENU_TABS_MAX, BW_MOD_MENU_TAB_LEN);
+        m->tabs = (char (*)[BW_MOD_MENU_TAB_KEEP])calloc(BW_MOD_MENU_TABS_MAX, BW_MOD_MENU_TAB_KEEP);
         if (m->tabs == NULL) {
             free(title);
             return -1;
         }
     }
-    copy_str(m->tabs[m->tab_count], BW_MOD_MENU_TAB_LEN, title);
+    copy_str(m->tabs[m->tab_count], BW_MOD_MENU_TAB_KEEP, title);
     m->tab_cur = (int)m->tab_count++;
     m->heading_next[0] = '\0';
     free(title);

@@ -114,6 +114,31 @@ int  bw_slots_try_reload(void);     /* the game reads the session's save again: 
 void bw_slots_try_leave(void);
 void bw_slots_try_end(void);
 
+/* The slot a new save of the player's own takes: the first with no file
+ * (sdk/save_move.h's import, as New Game). */
+int  bw_slots_free(void);
+
+/*
+ * The game's own loader on a save in memory (sdk/save_move.h's import
+ * checks a file before it writes anything): the chip takes the bytes, the
+ * game reads them, and the slot in force is the game's again afterwards.
+ * 1 the game loads it (`rom_code` gets its MyStatus rom code: 21 Black,
+ * 20 White, aletheia src/game/version.h), 0 it does not, -1 when the game
+ * cannot be asked now (no save control yet, a new game not saved, the
+ * preview's session).  On the game's thread.
+ */
+int  bw_slots_judge_bytes(const unsigned char *data, u32 size, int *rom_code);
+
+/* The saves changed outside the menu (an import): the title menu builds its
+ * rows again (stubs/ov/patch_ov088_STARTMENU_StateSelectRow.c), so a first
+ * save gets its CONTINUE row.  take: 1 once after each change. */
+void bw_slots_set_changed(void);
+int  bw_slots_take_changed(void);
+/* A save just written to slot n (an import): the slot in force, its file
+ * read again by the chip and loaded by the game, the menu's rows again.  1
+ * when it loads.  On the game's thread. */
+int  bw_slots_added(int n);
+
 #ifdef __cplusplus
 }
 #endif

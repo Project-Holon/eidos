@@ -151,6 +151,8 @@ typedef union BwEventPayload {
     BwWeb         web;
     BwSettingButton setting_button;
     BwConfirmDone confirm_done;
+    BwTradeLink   trade_link;
+    BwBattleLink  battle_link;
 
     u8 bytes[BW_EVENT_PAYLOAD_MAX];
 } BwEventPayload;

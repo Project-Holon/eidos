@@ -266,6 +266,8 @@ static u32 payload_size(u32 kind)
     case BW_EVENT_WEB:          return (u32)sizeof(BwWeb);
     case BW_EVENT_SETTING_BUTTON: return (u32)sizeof(BwSettingButton);
     case BW_EVENT_CONFIRM_DONE: return (u32)sizeof(BwConfirmDone);
+    case BW_EVENT_TRADE_LINK:   return (u32)sizeof(BwTradeLink);
+    case BW_EVENT_BATTLE_LINK:  return (u32)sizeof(BwBattleLink);
     case BW_EVENT_MOVE_KNOWN:   return (u32)sizeof(BwMoveKnown);
 
     default:                     return (u32)sizeof(BwEvent);

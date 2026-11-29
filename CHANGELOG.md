@@ -66,6 +66,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Illusion**: Fixed the one-screen battle HP box and command prompt to show the disguise instead of the real Pokémon.
 - **Stance Change and Protean**: Fixed Stance Change and Protean so they change form or type before the "used" line, as in later games.
 - **Small Font**: Fixed accented capitals (such as È) in the small font to draw the right letter.
+- **Rule Mod State Across Saves**: Fixed rule mods (such as Nuzlocke) retaining the saved state from the save active at launch after selecting another save, a New Game, or a multiplayer game on the title screen, which allowed repeat Nuzlocke catches in already-used areas and overwrote one save file's state with another's.
 - **Mod Sound Names**: Fixed sound effects from mods with spaces in their names so they play by name (`Fairy Type:zap`), and stopped two mods with the same name from sharing sound keys.
 - **Effect Backgrounds**: Fixed battle effect backgrounds (such as Psychic's) showing as black in the one-screen layout.
 - **Hall of Fame**: Fixed the champion scene in the one-screen layout showing a green box.

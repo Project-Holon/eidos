@@ -1027,6 +1027,28 @@ The payloads of the version 6 events (`docs/mod-events.md`, section 1,
 | `tag` | u32 | the asker's own number for the question (`confirm_ask`'s `tag`, a rule's `ask` tag; 0 when none) |
 | `answer` | u8 | 1 yes, 0 no (B is no) |
 
+**`trade.link`** (version 7)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `given` | BwMonRef | the player's Pokemon: place `BW_MON_PARTY` with its slot, or `BW_MON_BOX` with its box and slot |
+| `given_species` | u16 | its species |
+| `received_species` | u16 | the partner's Pokemon's species |
+| `received_level` | u8 | its level |
+| `received_form` | u8 | its form |
+| `partner` | u8 | the partner's player number in a multiplayer game (1 the host); 0 outside one, or when the partner was not heard on the game's air |
+| `pad` | u8 | 0 |
+| `received_personality` | u32 | the partner's Pokemon's personality value |
+| `received_trainer_id` | u32 | its original trainer's id |
+
+**`battle.link`** (version 7)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | u8 | the Union Room's battle choice, the game's own number (the battle format and its rules) |
+| `partner` | u8 | as `trade.link`'s |
+| `pad` | u8[2] | 0 |
+
 ## Still to build
 
 1. **The applier the nickname's row still needs.** `mon.nickname`'s `force`

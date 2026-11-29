@@ -1208,9 +1208,9 @@ help ra.user "Your RetroAchievements user name."
 
 - `tab "<title>"`: the lines after it, up to the next `tab` line, are a
   tab of their own on the Settings screen, after the port's own tabs, in
-  the mods' order. The title holds at most 31 characters; a mod has at
-  most 8 tabs. Lines before any `tab` stay under the mod's row in the
-  Mods section, as before. A tab shows while its mod is running.
+  the mods' order. Lines before any `tab` stay under the mod's row in the
+  Mods section, as before. The whole grammar and the screen's rules are
+  in "A mod's own Settings tabs" below.
 - `option <key> secret "<label>" <longest>`: a password. The row shows a
   dot for each letter. It is kept in memory only: never written to a
   file, and forgotten when the Settings screen closes. It may hold any
@@ -1264,6 +1264,105 @@ Code: `sdk/mod_menu.c` (the lines, the calls), `engine/platform/settings_ui.c`
 (the tabs and rows), `engine/platform/port_keyboard.c` and
 `engine/ui/recipe_keyboard.c` (the keyboard), `engine/ui/assets.c` (the
 straight quotes and the dot the game's fonts lack).
+
+### A mod's own Settings tabs
+
+A mod can add whole tabs to the Settings screen, beside the port's own
+(Display, Layout, Controls, Sound, Mods, Network, Extras). A mod may have
+several, and every mod that is on adds its own.
+
+```
+# under the mod's row in Mods
+option nuz.on      bool   "Mod effects"   on
+
+tab "Challenge"
+heading "Rules"
+option nuz.level   int    "Level cap"     1 100 50
+option nuz.dupes   bool   "Dupes clause"  on
+help nuz.dupes "Only the first Pokemon of each kind counts."
+heading "Run"
+option nuz.name    text   "Run name"      20 "Nuzlocke"
+button nuz.reset          "Reset counters"
+show   nuz.state          "Run state"
+
+tab @nuz.tab.items
+option nuz.items   bool   @nuz.items      on
+```
+
+The line:
+
+- `tab "<title>"` or `tab @<key>`, alone on its line. The title is one
+  quoted text, or one word. `#` after it starts a comment.
+- A title holds at most 31 bytes (UTF-8). A longer one is cut to 31 bytes
+  between two characters and reported, and the tab is kept.
+- `@<key>` is a text of the mod's strings files in the game's language
+  (`docs/mod-strings.md`). The key holds at most 63 characters. The text
+  shown is the strings file's line, of any length the line has. A key no
+  strings file has shows as the key without its `@`.
+- A mod has at most 8 tabs. A ninth `tab` line is reported and ignored,
+  so the lines after it go on the eighth tab.
+- A `tab` line with no title, or with more than one, is reported and
+  ignored: the lines after it go where the lines before it went.
+- Two tabs may have the same title, in one mod or in two, and a mod's tab
+  may share a title with a port's tab. The header names the mod while
+  its tab is shown.
+
+What goes on a tab:
+
+- Every line after a `tab` line, up to the next `tab` line or the end of
+  the file: `option` of every kind (`bool`, `choice`, `int`, `text`,
+  `secret`), `button`, `show`, `heading` and `help`. Their order is the
+  order of the rows.
+- A `heading` belongs to the tab it is on. A `tab` line ends the group
+  above it, so a heading never runs on into the next tab.
+- An option keeps its `?key=value` and `@` words on a tab. A `?` row shows
+  and hides on the tab at once. An `@<mode>` option is on the tab and on
+  that mode's screen. An `@lobby` option is on the tab and is a lobby rule.
+- `mode` and `yaml` lines are not rows and do not belong to a tab: write
+  them anywhere.
+- A tab with no rows, or with every row hidden by its `?` condition, is
+  still shown, empty.
+
+The screen:
+
+- The mods' tabs come after the port's, mod by mod in the mods' load
+  order (the player's order in Mods), each mod's in the order of its file.
+- A tab shows while its mod runs and its switch is on. Switching a mod
+  off in Mods takes its tabs away at once. A mod switched on starts when
+  the player leaves Settings, and its tabs show from then on.
+- L and R go to the tab before and after, through every tab, and wrap. A
+  click or a touch on a tab goes to it.
+- When the tabs do not fit in one row, the row scrolls. An arrow at an
+  end, shown while the row can move that way, moves it by a tab, as do the
+  wheel over the row and a drag of it.
+  The tab shown is always brought into the row. The row never takes a
+  second line, so the rows under it keep their place at every window size.
+- A `heading` is a title over the rows below it. The cursor passes over
+  it. In Mods, a heading of the options under a mod's row is drawn the same
+  way, under the mod's name.
+- A row's `help` line shows in the help box while the row is chosen.
+- In the classic two-screen layout the header shows a mark per tab
+  between L and R, or the tab's place and the count ("9/21") when the
+  marks do not fit.
+- The Settings screen opens on the port's tab it was last left on.
+
+The values are kept beside the mod's saved data (as every option's), and
+the mod reads them as before (`setting_get`, `setting_text`,
+`setting.<key>` in a rule): a tab changes where a row is drawn, not how it
+is read.
+
+Every eidos from 0.2.7 reads `tab` lines, so a mod with tabs needs no
+`eidos =` line for them (`sdk/features.json` lists only what came later).
+`tab @<key>` needs 0.2.8, as every `@key` of the settings file does
+(`settings @key`). From 0.2.8 an eidos cuts a title longer than 31 bytes
+(0.2.7 ignores the line), draws headings on the Settings screen and
+scrolls the tab row.
+
+Code: `sdk/mod_menu.c` (`parse_tab`), `engine/platform/settings_ui.c`
+(`modtabs_build`, `build_modtab_rows`, `add_mod_option_row`),
+`engine/ui/recipe_settings.c` (`strip_draw`, the one-screen interface in
+its three styles), `engine/platform/mod_options_proc.c` (the classic
+layout). Tests: `tests/test_mod_menu.c`.
 
 ## Version 7: a mod's own words
 

@@ -717,6 +717,8 @@
     "move.known",
     "web",
     "setting.button",
-    "confirm.done"
+    "confirm.done",
+    "trade.link",
+    "battle.link"
   ]
 }

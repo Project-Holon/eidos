@@ -523,6 +523,15 @@ static int namespace_ok(const char *ns)
     return !name_is_reserved(ns);
 }
 
+/* The same gate for a name that comes from outside (a save's zip, sdk/
+ * save_move.c). */
+int bw_mod_savedata_namespace_valid(const char *ns);
+
+int bw_mod_savedata_namespace_valid(const char *ns)
+{
+    return namespace_ok(ns);
+}
+
 /* The save name is the port's own: letters, digits, dash and underscore. */
 static int save_name_ok(const char *name)
 {
@@ -901,6 +910,7 @@ void bw_mod_savedata_set_api(u32 api)
  * state file per save.
  */
 extern void bw_dex_ext_forget(void) __attribute__((weak));     /* sdk/dex_save.c */
+extern void bw_mod_rule_save_changed(void) __attribute__((weak));  /* sdk/mod_rule.c */
 
 void bw_mod_savedata_set_save(const char *name)
 {
@@ -912,7 +922,12 @@ void bw_mod_savedata_set_save(const char *name)
                "the game save's name is not usable; the default stands");
         return;
     }
-    snprintf(g_save_name, sizeof g_save_name, "%s", name);
+    if (strcmp(g_save_name, name) != 0) {
+        snprintf(g_save_name, sizeof g_save_name, "%s", name);
+        if (bw_mod_rule_save_changed != NULL) {
+            bw_mod_rule_save_changed();     /* (another save: the rules' cells are its own) */
+        }
+    }
 }
 
 /*

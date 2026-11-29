@@ -1275,6 +1275,97 @@ out_title:
     return 0;
 }
 
+/* ================================================================== */
+/* The player's pictures in the avatar's look (direct OBJ colours)     */
+/* ================================================================== */
+
+/* engine/avatar is not in this test's library: the compositor's weak
+ * avatar_recolor_tile is this stand-in.  A tile drawn with a palette whose
+ * entry 1 is WHITE and entry 3 0x1234 (the test's "player" row) takes its colours from here:
+ * index 1 cyan, index 2 magenta, as the look of a shared entry and of an
+ * entry a part owns alone would. */
+#define C_LOOK1 0x00FFFFu
+#define C_LOOK2 0xFF00FFu
+
+/* (the compositor asks this once an OBJ, before it looks at the tiles) */
+int avatar_palette_is_player(const u16 pal[16])
+{
+    return pal[1] == WHITE && pal[3] == 0x1234u;
+}
+
+int avatar_recolor_tile(const u16 pal[16], const u8 tile[32], u8 rgb[64 * 3])
+{
+    u32 k;
+
+    if (!avatar_palette_is_player(pal)) {
+        return 0;
+    }
+    for (k = 0; k < 64u; k++) {
+        u32 v = (tile[k / 2u] >> ((k & 1u) * 4u)) & 15u, c = v == 1u ? C_LOOK1 : v == 2u ? C_LOOK2 : 0u;
+
+        rgb[k * 3u] = (u8)(c >> 16);
+        rgb[k * 3u + 1u] = (u8)(c >> 8);
+        rgb[k * 3u + 2u] = (u8)c;
+    }
+    return 1;
+}
+
+static u8 g_big[W * 2u * H * 2u * 4u], g_big_b[W * 2u * H * 2u * 4u];
+
+static u32 big_rgb(u32 x, u32 y)
+{
+    const u8 *p = g_big + ((size_t)y * W * 2u + x) * 4u;
+
+    return ((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2];
+}
+
+static void test_player_obj(void)
+{
+    u32 unsup[2];
+
+    reset();
+    /* BG0 red at priority 1 under everything */
+    tile4(0x06000000u + 32u, 1);
+    pal_set(0, 0, 1, RED);
+    map_fill(0x06004000u, 0x0001);
+    io16(0x04000008u, (u16)((8u << 8) | 1u));
+    io32(0x04000000u, 0x10000u | 0x0100u | 0x1000u | 0x10u);
+    /* an 8x8 OBJ at 40,40, left half index 1, right half index 2, row 1 */
+    vram_fill(0x06400000u + 5u * 32u, 0, 32);
+    {
+        u32 i;
+
+        for (i = 0; i < 8u; i++) {
+            vram_fill(0x06400000u + 5u * 32u + i * 4u, 0x11, 2);
+            vram_fill(0x06400000u + 5u * 32u + i * 4u + 2u, 0x22, 2);
+        }
+    }
+    pal_set(0, 1, 16u + 1u, WHITE);
+    pal_set(0, 1, 16u + 2u, YELLOW);
+    pal_set(0, 1, 16u + 3u, 0x1234u);   /* the "player" row's mark */
+    oam_set(0, 0, 40u, 40u, (u16)(5u | (1u << 12)));
+    render(NULL);
+    BW_CHECK_EQ("player OBJ: index 1 in the look", rgb_of(g_top, 41, 41), C_LOOK1);
+    BW_CHECK_EQ("player OBJ: index 2 in the look", rgb_of(g_top, 46, 41), C_LOOK2);
+    BW_CHECK_EQ("player OBJ: beside it the BG", rgb_of(g_top, 48, 41), C_RED);
+
+    /* scale 2 (an internal scale above 1) */
+    (void)g2d_hw_render_dsmem_scaled(2u, NULL, g_big, g_big_b, unsup);
+    BW_CHECK_EQ("player OBJ x2: index 1", big_rgb(83, 83), C_LOOK1);
+    BW_CHECK_EQ("player OBJ x2: index 2", big_rgb(93, 83), C_LOOK2);
+
+    /* semi-transparent (mode 1) over the BG, EVA 16 EVB 0: the OBJ alone */
+    io16(0x04000050u, (u16)(0x01u << 8));
+    io16(0x04000052u, (u16)16u);
+    oam_set(0, 0, (u16)(0x0400u | 40u), 40u, (u16)(5u | (1u << 12)));
+    render(NULL);
+    BW_CHECK_EQ("semi player OBJ: index 1", rgb_of(g_top, 41, 41), C_LOOK1);
+    BW_CHECK_EQ("semi player OBJ: index 2", rgb_of(g_top, 46, 41), C_LOOK2);
+    (void)g2d_hw_render_dsmem_scaled(2u, NULL, g_big, g_big_b, unsup);
+    BW_CHECK_EQ("semi player OBJ x2: index 1", big_rgb(83, 83), C_LOOK1);
+    BW_CHECK_EQ("semi player OBJ x2: index 2", big_rgb(93, 83), C_LOOK2);
+}
+
 int main(int argc, char **argv)
 {
     BW_TEST_SETUP(argc, argv);
@@ -1282,6 +1373,7 @@ int main(int argc, char **argv)
     test_display();
     test_text_priority();
     test_objs();
+    test_player_obj();
     test_windows();
     test_blend();
     test_affine_bg();

@@ -140,6 +140,28 @@ the other version of the game.
   written to `tidy.txt` first, so a crash in the middle loses nothing.
   `eidos --tidy-saves <saves folder>` does only this and ends, for the
   launcher.
+- **Saves in and out** (`sdk/save_move.h`, the title menu's SAVES window:
+  R, or the SAVES tab on the Continue card). IMPORT adds a save file as a
+  new save, in the next free slot: it never replaces, writes over or
+  removes a save. The file is read once and checked whole first (the
+  copies' checksums, then the game's own loader on the bytes in memory,
+  then the save's version: a Pokemon White save is refused in Black and
+  the other way round), so a file that is no save of this game is refused
+  and nothing is written. EXPORT copies the save on the card to a file. A
+  save's per-mod files (docs/mod-state.md) travel with it: a save with
+  none goes out as its plain `.sav`, which emulators and save tools read;
+  a save with some goes out as one `.zip` laid out as a saves folder with
+  that save in slot 1 (`pokeblack.sav`, `mods/<namespace>/pokeblack.bin`).
+  Import takes either form. The file comes from the system's own dialog
+  (install/picker.h, `bw_pick_save`: Windows, macOS, Linux, Android, iOS;
+  docs/installer.md has what each is and which were not run yet).
+  A console has none: the window names two folders on the memory card
+  (Switch `sdmc:/switch/eidos/import` and `export`, Vita
+  `ux0:data/eidos/import` and `export`); import takes every file of the
+  import folder and moves each one it added to `import/imported/`, export
+  writes a new file in the export folder. The window is the one-screen
+  interface's, like the mod manager: a two-screen layout has none, and a
+  desktop player there has the saves folder itself.
 - **The other version** (`demo/eidos_boot.c`, `eidos_boot_game_switch`). The
   title menu has a VERSION flag between the mod manager's and the style's.
   With the other game's data in the install, the flag (or X) goes to that

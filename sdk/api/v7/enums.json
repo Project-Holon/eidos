@@ -438,6 +438,16 @@
       "value": 129
     },
     {
+      "name": "EIDOS_EVENT_TRADE_LINK",
+      "c_name": "BW_EVENT_TRADE_LINK",
+      "value": 130
+    },
+    {
+      "name": "EIDOS_EVENT_BATTLE_LINK",
+      "c_name": "BW_EVENT_BATTLE_LINK",
+      "value": 131
+    },
+    {
       "name": "EIDOS_MOVE_SITE_FRONT_TILE",
       "c_name": "BW_MOVE_SITE_FRONT_TILE",
       "value": 0

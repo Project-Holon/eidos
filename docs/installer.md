@@ -361,6 +361,20 @@ SDL 3's `SDL_ShowOpenFileDialog` covers Windows, macOS and Linux with one
 call; when the platform layer moves to SDL 3 it can replace the three
 desktop branches.
 
+The standalone game's SAVES window (docs/distribution.md, "Saves in and
+out") asks the same layer for a save to import and a place to export to:
+`bw_pick_save` in `install/picker.c`, the host import `pick_save` in the
+wasm32 build (`sdk/wasm_host.h`, `host/main.c`).
+
+| Platform | Import | Export | State |
+|---|---|---|---|
+| Windows | `IFileOpenDialog` (`.sav`, `.dsv`, `.zip`, all files), then `GetOpenFileNameW` | `IFileSaveDialog` with the name offered and no "replace?" question (the game never writes over a file), then `GetSaveFileNameW` | built; the dialogs not opened yet (test runs use the switches) |
+| macOS | `NSOpenPanel` (`install/picker_mac.m`) | `NSSavePanel` | written, not compiled here |
+| Linux | the portal's `FileChooser.OpenFile`, then `zenity`, then `kdialog` | `FileChooser.SaveFile` with `current_name`, then `zenity --save`, then `kdialog --getsavefilename` | written, not compiled here |
+| Android | `SDL_ShowOpenFileDialog` (the document list), the descriptor held as for the ROM (`host/pick_mobile.c`) | `SDL_ShowSaveFileDialog` (`ACTION_CREATE_DOCUMENT`); the host writes the file into the new document | written, not compiled here |
+| iOS | `UIDocumentPickerViewController`, opened as a copy | the export sheet (`initForExportingURLs`, `host/pick_ios.m`) | written, not compiled here |
+| Switch, Vita | no dialog: the files of `sdmc:/switch/eidos/import` (`ux0:data/eidos/import`) | a new file in `sdmc:/switch/eidos/export` (`ux0:data/eidos/export`) | written, not compiled here; the folder code itself runs on the desktop with `EIDOS_SAVE_FOLDERS` |
+
 ### When the data is missing during play
 
 A file missing during play (deleted by hand, a failing disk) should stop

@@ -55,6 +55,40 @@ when the host comes back. The host sends the roster after every change, and
 - A value too long for its row moves along while the row is selected.
 - In a multiplayer New Game, the professor's name entry opens with the
   player's multiplayer name typed in; the player can still change it.
+  That is the two-screen layout's intro; the one-screen layout's is below.
+
+## The intro (built)
+
+In the one-screen layout, a new game of the Multiplayer screen (a co-op
+game, a mode such as the randomizer, a save under Your games: the games
+where the avatar shows the player's own look) skips the professor's two
+questions. The player's multiplayer name is the trainer's name and the
+avatar's body (Hilbert or Hilda) is the trainer, as if the player had
+answered. The professor's lines that ask or repeat the answers (from
+"Could you tell me about yourself?" to "So your name's X") are left out;
+the rest of the intro is the game's own. Without a multiplayer name the
+game asks as usual.
+
+- `stubs/ov/reimpl_ov088_func_021BC230.c` (the new-game proc; its
+  `patch_ov088` copy is written by `tools/ov088_patches.py`) decides when
+  the intro starts and skips the name entry; `stubs/ov/patch_ov204_intro_cmd.c`
+  shortens the professor's scenes from the game's own scenario rows;
+  `sdk/mp_trainer.c` holds the decision. The hook is `mp_intro`
+  (`EIDOS_HOOKS_OFF=mp_intro` keeps the game's intro).
+- The intro's picture of the player (a/1/7/0, the standing Hilbert or
+  Hilda, shown beside Cheren and Bianca) is the avatar's body in the
+  avatar's colours. The game's 2D pictures of the player take the look
+  too: the battle front's 2D picture in the Hall of Fame, the intro's and
+  the Trainer Card's. A card of another player of the multiplayer game (a
+  Union Room greeting) shows that player's look, any other trainer's card
+  the game's colours; the Wi-Fi Club's screens show friends and keep the
+  game's colours
+  (engine/avatar/avatar.c, "The player's 2D pictures"; drawn in
+  engine/g2d/hwcompose.c and, for the one-screen card, in
+  engine/ui/recipe_menus.c). The intro's and the card's pictures are
+  redrawn art: their masks are the front's where the art is the same and
+  the front's rules with the card's own hand-made cuts elsewhere
+  (engine/avatar/avatar_mask.c).
 
 ## The lobby and the start (built)
 
@@ -145,6 +179,23 @@ use multiplayer for now (SPEC section 17).
   host's copy is not the base, it answers `savefull` and the joiner sends
   the whole file. Uploads leave at most every 5 seconds.
 - The port's reset keeps the session while a multiplayer game runs.
+- The rule for a save the host has not confirmed. The joiner owns no save:
+  the host's copy is the truth, and on every join the joiner plays what the
+  host sends. There is one case only where the joiner's file wins: a save its
+  game wrote that the host never confirmed. When the host has written an
+  upload it says `savekept` with the checksum of the file it kept, and the
+  joiner takes that answer only for the upload it sent last (an answer for an
+  older upload changes nothing). Until then the joiner keeps a note
+  (`multiplayer/session.unsent`: the host's id and the checksum of
+  `session.sav`) that its `session.sav` holds a save that host does not have.
+  When it joins that host's game again, the note names that host and the file
+  still has that checksum, it plays its own `session.sav` and sends it,
+  instead of the host's older copy. Anything else clears the note and the
+  host's copy is played: another host, a changed file, a `savekept`, or any
+  save the host sends and the joiner installs. A trade between two players
+  saves both games at once (the game's own link save), so without the note a
+  game closed before its upload arrived would leave the traded Pokemon in
+  neither save.
 
 ## Saving (built)
 
@@ -155,6 +206,23 @@ use multiplayer for now (SPEC section 17).
   does) and the file goes to the host.
 - The host's own game in a multiplayer game is the game folder's
   `host.sav`, not one of the single-player slots.
+- A link trade saves both games at once (the game's own net save). On a
+  joiner the trade then keeps "Stopping communications... Please wait" up
+  until the host says `savekept`, so the player cannot close the game
+  before its save is safe. The upload leaves at once, not after the usual
+  5 seconds. The wait ends after 10 seconds at most
+  (`BW_MP_LINK_SAVE_WAIT_MS`): the trade goes on, `session.unsent` still
+  names the save, and the next join sends it. Why 10 seconds: on a local
+  test relay the trade's change (about 35 KB of the 512 KB file) was kept
+  117 to 135 ms after the save (measured in hidden test games, which ran
+  at about 84 frames a second, so a little slower at the game's 60). The
+  slowest case is the whole file, when the host asks for it: 137 pieces of
+  3840 bytes, estimated (not measured) at about 2.3 seconds at the relay's
+  60 frames a second per player. 10 seconds leaves that room about 4 times
+  over for a slow line. The host has nothing to wait for: its save is on its own
+  disk when the game's save ends. A link battle writes no save, so it has
+  no wait. Code: `stubs/ov/patch_ov119_pokemontrade_save.c`,
+  `bw_mp_link_save_settled` in `sdk/mp.c`.
 - The host counts the saves to come after it saves; a joiner that leaves
   is not waited for. Closing the host's window while saves are to come
   keeps the window, darkened ("Saving everyone's games"), until they are

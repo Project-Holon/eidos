@@ -152,6 +152,134 @@ int bw_pick_rom(void *parent, const char *title, char *out, size_t n)
     return rc;
 }
 
+/* The save dialogs (bw_pick_save): IFileOpenDialog or IFileSaveDialog, the
+ * common dialogs when COM has neither. */
+static const CLSID file_save_dialog_clsid = {   /* CLSID_FileSaveDialog */
+    0xC0B4E2F3u, 0xBA21, 0x4773, { 0x8D, 0xBA, 0x33, 0x5E, 0xC9, 0x46, 0xEB, 0x8B }
+};
+static const IID file_save_dialog_iid = {       /* IID_IFileSaveDialog */
+    0x84BCCD23u, 0x5FDE, 0x4CDB, { 0xAE, 0xA4, 0xAF, 0x64, 0xB8, 0x3D, 0x78, 0xAB }
+};
+
+static int pick_save_com(HWND parent, int save, const wchar_t *title, const wchar_t *name, int zip, char *out,
+                         size_t n)
+{
+    static const COMDLG_FILTERSPEC open_types[2] = {
+        { L"Pokemon save (*.sav, *.dsv, *.zip)", L"*.sav;*.dsv;*.zip" },
+        { L"All files (*.*)",                    L"*.*" }
+    };
+    static const COMDLG_FILTERSPEC sav_type[1] = { { L"Pokemon save (*.sav)", L"*.sav" } };
+    static const COMDLG_FILTERSPEC zip_type[1] = { { L"Pokemon save with mod data (*.zip)", L"*.zip" } };
+    IFileDialog *dlg = NULL;
+    IShellItem *item = NULL;
+    PWSTR wpath = NULL;
+    FILEOPENDIALOGOPTIONS opts = 0;
+    HRESULT init, hr;
+    int rc = BW_PICK_UNAVAILABLE;
+
+    init = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    if (FAILED(init) && init != RPC_E_CHANGED_MODE) {
+        return BW_PICK_UNAVAILABLE;
+    }
+    hr = CoCreateInstance(save ? &file_save_dialog_clsid : &file_open_dialog_clsid, NULL, CLSCTX_INPROC_SERVER,
+                          save ? &file_save_dialog_iid : &file_open_dialog_iid, (void **)&dlg);
+    if (SUCCEEDED(hr)) {
+        /* (IFileOpenDialog and IFileSaveDialog both begin with IFileDialog) */
+        if (save) {
+            (void)IFileDialog_SetFileTypes(dlg, 1, zip ? zip_type : sav_type);
+            (void)IFileDialog_SetDefaultExtension(dlg, zip ? L"zip" : L"sav");
+            (void)IFileDialog_SetFileName(dlg, name);
+        } else {
+            (void)IFileDialog_SetFileTypes(dlg, 2, open_types);
+        }
+        (void)IFileDialog_SetFileTypeIndex(dlg, 1);
+        (void)IFileDialog_SetTitle(dlg, title);
+        if (SUCCEEDED(IFileDialog_GetOptions(dlg, &opts))) {
+            opts |= FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST;
+            opts = save ? (opts & ~(FILEOPENDIALOGOPTIONS)FOS_OVERWRITEPROMPT) | FOS_NOREADONLYRETURN
+                        : opts | FOS_FILEMUSTEXIST;
+            (void)IFileDialog_SetOptions(dlg, opts);
+        }
+        hr = IFileDialog_Show(dlg, parent);
+        if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
+            rc = BW_PICK_CANCELLED;
+        } else if (SUCCEEDED(hr)
+                   && SUCCEEDED(IFileDialog_GetResult(dlg, &item))
+                   && SUCCEEDED(IShellItem_GetDisplayName(item, SIGDN_FILESYSPATH, &wpath))
+                   && narrow(wpath, out, n) == 0) {
+            rc = BW_PICK_OK;
+        }
+        if (wpath != NULL) {
+            CoTaskMemFree(wpath);
+        }
+        if (item != NULL) {
+            IShellItem_Release(item);
+        }
+        IFileDialog_Release(dlg);
+    }
+    if (SUCCEEDED(init)) {
+        CoUninitialize();
+    }
+    return rc;
+}
+
+static int pick_save_common(HWND parent, int save, const wchar_t *title, const wchar_t *name, int zip, char *out,
+                            size_t n)
+{
+    OPENFILENAMEW ofn;
+    wchar_t path[4096];
+    BOOL ok;
+
+    path[0] = 0;
+    if (save) {
+        (void)lstrcpynW(path, name, 4096);
+    }
+    memset(&ofn, 0, sizeof(ofn));
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = parent;
+    ofn.lpstrFilter = save ? (zip ? L"Pokemon save with mod data (*.zip)\0*.zip\0" : L"Pokemon save (*.sav)\0*.sav\0")
+                           : L"Pokemon save (*.sav, *.dsv, *.zip)\0*.sav;*.dsv;*.zip\0All files (*.*)\0*.*\0";
+    ofn.nFilterIndex = 1;
+    ofn.lpstrFile = path;
+    ofn.nMaxFile = 4096;
+    ofn.lpstrTitle = title;
+    ofn.lpstrDefExt = save ? (zip ? L"zip" : L"sav") : NULL;
+    ofn.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
+                | (save ? OFN_NOREADONLYRETURN : OFN_FILEMUSTEXIST);
+    ok = save ? GetSaveFileNameW(&ofn) : GetOpenFileNameW(&ofn);
+    if (!ok) {
+        return CommDlgExtendedError() == 0 ? BW_PICK_CANCELLED : BW_PICK_UNAVAILABLE;
+    }
+    return narrow(path, out, n) == 0 ? BW_PICK_OK : BW_PICK_UNAVAILABLE;
+}
+
+int bw_pick_save(void *parent, int what, const char *title, const char *src, const char *name, char *out, size_t n)
+{
+    wchar_t wtitle[256], wname[260];
+    size_t ln = name != NULL ? strlen(name) : 0;
+    int rc, save = what == BW_PICK_SAVE_EXPORT, zip = ln > 4 && strcmp(name + ln - 4, ".zip") == 0;
+
+    (void)src;
+    if (what == BW_PICK_SAVE_FOLDERS) {
+        put(out, n, "");
+        return BW_PICK_UNAVAILABLE;     /* (the dialogs are there) */
+    }
+    if (MultiByteToWideChar(CP_UTF8, 0, title, -1, wtitle, 256) == 0) {
+        wtitle[0] = 0;
+    }
+    if (MultiByteToWideChar(CP_UTF8, 0, name != NULL ? name : "", -1, wname, 260) == 0) {
+        wname[0] = 0;
+    }
+    rc = pick_save_com((HWND)parent, save, wtitle, wname, zip, out, n);
+    if (rc == BW_PICK_UNAVAILABLE) {
+        rc = pick_save_common((HWND)parent, save, wtitle, wname, zip, out, n);
+    }
+    if (rc == BW_PICK_UNAVAILABLE) {
+        put(out, n, "The Windows file dialog could not be opened.");
+    }
+    return rc;
+}
+
 #elif defined(__APPLE__) && !TARGET_OS_IPHONE
 
 /* ------------------------------------------------------------------ */
@@ -163,6 +291,20 @@ int bw_pick_rom_mac(void *parent, const char *title, char *out, size_t n);
 int bw_pick_rom(void *parent, const char *title, char *out, size_t n)
 {
     return bw_pick_rom_mac(parent, title, out, n);
+}
+
+int bw_pick_save_mac(void *parent, int what, const char *title, const char *name, char *out, size_t n);
+
+int bw_pick_save(void *parent, int what, const char *title, const char *src, const char *name, char *out, size_t n)
+{
+    (void)src;
+    if (what == BW_PICK_SAVE_FOLDERS) {
+        if (n > 0) {
+            out[0] = '\0';
+        }
+        return BW_PICK_UNAVAILABLE;     /* (the panels are there) */
+    }
+    return bw_pick_save_mac(parent, what, title, name, out, n);
 }
 
 #elif defined(__wasm__)
@@ -177,6 +319,12 @@ int bw_pick_rom(void *parent, const char *title, char *out, size_t n)
 {
     (void)parent;
     return bw_host_pick_rom(title, out, (unsigned)n);
+}
+
+int bw_pick_save(void *parent, int what, const char *title, const char *src, const char *name, char *out, size_t n)
+{
+    (void)parent;
+    return bw_host_pick_save(what, title, src != NULL ? src : "", name != NULL ? name : "", out, (unsigned)n);
 }
 
 #elif defined(__vita__)
@@ -215,6 +363,21 @@ int bw_pick_rom(void *parent, const char *title, char *out, size_t n)
     return BW_PICK_UNAVAILABLE;
 }
 
+/* The SAVES window's folders on the memory card, beside the ROM's. */
+int bw_pick_save(void *parent, int what, const char *title, const char *src, const char *name, char *out, size_t n)
+{
+    (void)parent;
+    (void)title;
+    (void)src;
+    (void)name;
+    if (what == BW_PICK_SAVE_FOLDERS) {
+        snprintf(out, n, "ux0:data/eidos/import\nux0:data/eidos/export");
+    } else {
+        snprintf(out, n, what == BW_PICK_SAVE_EXPORT ? "ux0:data/eidos/export" : "ux0:data/eidos/import");
+    }
+    return BW_PICK_FOLDER;
+}
+
 #elif defined(__ANDROID__) || defined(__APPLE__)
 
 /* ------------------------------------------------------------------ */
@@ -225,6 +388,18 @@ int bw_pick_rom(void *parent, const char *title, char *out, size_t n)
 {
     (void)parent;
     (void)title;
+    put(out, n, "Choosing a file is not built for this system yet.");
+    return BW_PICK_UNAVAILABLE;
+}
+
+/* (the phones' save dialogs are the host's: host/pick_mobile.c) */
+int bw_pick_save(void *parent, int what, const char *title, const char *src, const char *name, char *out, size_t n)
+{
+    (void)parent;
+    (void)what;
+    (void)title;
+    (void)src;
+    (void)name;
     put(out, n, "Choosing a file is not built for this system yet.");
     return BW_PICK_UNAVAILABLE;
 }
@@ -450,7 +625,9 @@ static int parse_response(DMsg *m, char *out, size_t n)
     return BW_PICK_UNAVAILABLE;
 }
 
-static int pick_portal(const char *title, char *out, size_t n)
+/* `save`: 0 the ROM, 1 a save to import, 2 a save to export (SaveFile,
+ * `name` offered). */
+static int pick_portal(const char *title, int save, const char *name, char *out, size_t n)
 {
     DError err;
     DConn *conn;
@@ -501,7 +678,7 @@ static int pick_portal(const char *title, char *out, size_t n)
 
     call = D.new_method_call("org.freedesktop.portal.Desktop",
                              "/org/freedesktop/portal/desktop",
-                             "org.freedesktop.portal.FileChooser", "OpenFile");
+                             "org.freedesktop.portal.FileChooser", save == 2 ? "SaveFile" : "OpenFile");
     if (call == NULL) {
         goto out;
     }
@@ -511,13 +688,23 @@ static int pick_portal(const char *title, char *out, size_t n)
     D.iter_open_container(&args, DT_ARRAY, "{sv}", &dict);
     dict_entry(&dict, "handle_token", DT_STRING, &tok);
     dict_entry(&dict, "modal", DT_BOOLEAN, &modal);
+    if (save == 2) {
+        dict_entry(&dict, "current_name", DT_STRING, &name);
+    }
     {
         DIter e;
         D.iter_open_container(&dict, DT_DICT, NULL, &e);
         append_str(&e, "filters");
         D.iter_open_container(&e, DT_VARIANT, "a(sa(us))", &var);
         D.iter_open_container(&var, DT_ARRAY, "(sa(us))", &arr);
-        filter(&arr, "Nintendo DS ROM", "*.nds");
+        if (save == 0) {
+            filter(&arr, "Nintendo DS ROM", "*.nds");
+        } else {
+            filter(&arr, "Pokemon save", save == 2 && strstr(name, ".zip") != NULL ? "*.zip" : "*.sav");
+            if (save == 1) {
+                filter(&arr, "Pokemon save with mod data", "*.zip");
+            }
+        }
         filter(&arr, "All files", "*");
         D.iter_close_container(&var, &arr);
         D.iter_close_container(&e, &var);
@@ -602,7 +789,7 @@ int bw_pick_rom(void *parent, const char *title, char *out, size_t n)
     int rc;
 
     (void)parent;
-    rc = pick_portal(title, out, n);
+    rc = pick_portal(title, 0, "", out, n);
     if (rc != BW_PICK_UNAVAILABLE) {
         return rc;
     }
@@ -622,6 +809,56 @@ int bw_pick_rom(void *parent, const char *title, char *out, size_t n)
         if (rc != BW_PICK_UNAVAILABLE) {
             return rc;
         }
+    }
+    put(out, n, "No file dialog is available here (no desktop portal, zenity "
+                "or kdialog).");
+    return BW_PICK_UNAVAILABLE;
+}
+
+/* The SAVES window's dialogs: the portal, then zenity, then kdialog.  The
+ * title is a fixed string of the game's and `name` keeps only letters,
+ * digits, space, dot, dash and underscore (sdk/save_move.c), so neither has
+ * a quote in it.  No "replace?" question: the caller refuses a name that is
+ * taken. */
+int bw_pick_save(void *parent, int what, const char *title, const char *src, const char *name, char *out, size_t n)
+{
+    int rc, zip = name != NULL && strstr(name, ".zip") != NULL;
+    char cmd[768];
+
+    (void)parent;
+    (void)src;
+    if (what == BW_PICK_SAVE_FOLDERS) {
+        put(out, n, "");
+        return BW_PICK_UNAVAILABLE;     /* (the dialogs are there) */
+    }
+    if (name == NULL || strchr(name, '\'') != NULL) {
+        name = "save.sav";
+    }
+    rc = pick_portal(title, what == BW_PICK_SAVE_EXPORT ? 2 : 1, name, out, n);
+    if (rc != BW_PICK_UNAVAILABLE) {
+        return rc;
+    }
+    if (what == BW_PICK_SAVE_EXPORT) {
+        snprintf(cmd, sizeof(cmd), "zenity --file-selection --save --title='%s' --filename='%s' 2>/dev/null",
+                 title, name);
+    } else {
+        snprintf(cmd, sizeof(cmd), "zenity --file-selection --title='%s' "
+                 "--file-filter='Pokemon save | *.sav *.dsv *.zip' --file-filter='All files | *' 2>/dev/null", title);
+    }
+    rc = pick_command(cmd, out, n);
+    if (rc != BW_PICK_UNAVAILABLE) {
+        return rc;
+    }
+    if (what == BW_PICK_SAVE_EXPORT) {
+        snprintf(cmd, sizeof(cmd), "kdialog --title '%s' --getsavefilename '%s' '%s' 2>/dev/null", title, name,
+                 zip ? "*.zip|Pokemon save with mod data" : "*.sav|Pokemon save");
+    } else {
+        snprintf(cmd, sizeof(cmd), "kdialog --title '%s' --getopenfilename . "
+                 "'*.sav *.dsv *.zip|Pokemon save' 2>/dev/null", title);
+    }
+    rc = pick_command(cmd, out, n);
+    if (rc != BW_PICK_UNAVAILABLE) {
+        return rc;
     }
     put(out, n, "No file dialog is available here (no desktop portal, zenity "
                 "or kdialog).");

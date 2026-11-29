@@ -4818,6 +4818,172 @@
           "c_type": "u8"
         }
       ]
+    },
+    {
+      "id": 130,
+      "name": "trade.link",
+      "category": "progress",
+      "since": 7,
+      "refusable": true,
+      "struct": "EidosTradeLink",
+      "c_struct": "BwTradeLink",
+      "size": 32,
+      "doc": "The player said yes to a trade with another player (the Union Room's trade, or any link trade), and the game is about to tell the partner.",
+      "details": "Refused, the trade does not happen: both players see the game's own line for a Pokemon that cannot be traded and choose again.  Each game asks its own mods about its own side.",
+      "where": "`POKETRADE_NEGO_StepSendReply` 0x021DDCF0 (the port's copy, `stubs/ov/patch_ov119_pokemontrade_nego.c`): the player's yes to \"Is it OK to trade X for your Y?\"",
+      "refuse": "the answer sent is the game's own \"a Pokemon of this side cannot be traded\": both players see the game's line and choose again",
+      "modify": null,
+      "fields": [
+        {
+          "name": "given",
+          "type": "EidosMonRef",
+          "offset": 8,
+          "size": 8,
+          "count": null,
+          "writable": false,
+          "rule_name": "given",
+          "doc": "the player's Pokemon: place `EIDOS_MON_PARTY` with its slot, or `EIDOS_MON_BOX` with its box and slot",
+          "c_type": "BwMonRef"
+        },
+        {
+          "name": "given_species",
+          "type": "uint16_t",
+          "offset": 16,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "given_species",
+          "doc": "its species",
+          "c_type": "u16"
+        },
+        {
+          "name": "received_species",
+          "type": "uint16_t",
+          "offset": 18,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "received_species",
+          "doc": "the partner's Pokemon's species",
+          "c_type": "u16"
+        },
+        {
+          "name": "received_level",
+          "type": "uint8_t",
+          "offset": 20,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "received_level",
+          "doc": "its level",
+          "c_type": "u8"
+        },
+        {
+          "name": "received_form",
+          "type": "uint8_t",
+          "offset": 21,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "received_form",
+          "doc": "its form",
+          "c_type": "u8"
+        },
+        {
+          "name": "partner",
+          "type": "uint8_t",
+          "offset": 22,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "partner",
+          "doc": "the partner's player number in a multiplayer game (1 the host); 0 outside one, or when the partner was not heard on the game's air",
+          "c_type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "uint8_t",
+          "offset": 23,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "pad",
+          "doc": "0",
+          "c_type": "u8"
+        },
+        {
+          "name": "received_personality",
+          "type": "uint32_t",
+          "offset": 24,
+          "size": 4,
+          "count": null,
+          "writable": false,
+          "rule_name": "received_personality",
+          "doc": "the partner's Pokemon's personality value",
+          "c_type": "u32"
+        },
+        {
+          "name": "received_trainer_id",
+          "type": "uint32_t",
+          "offset": 28,
+          "size": 4,
+          "count": null,
+          "writable": false,
+          "rule_name": "received_trainer_id",
+          "doc": "its original trainer's id",
+          "c_type": "u32"
+        }
+      ]
+    },
+    {
+      "id": 131,
+      "name": "battle.link",
+      "category": "progress",
+      "since": 7,
+      "refusable": true,
+      "struct": "EidosBattleLink",
+      "c_struct": "BwBattleLink",
+      "size": 12,
+      "doc": "The player chose or accepted a battle with another player (the Union Room's battles), and the game checks the party against the battle's rules.",
+      "details": "Refused, the game answers as for a party that does not meet them (its own line), and there is no battle.",
+      "where": "`UNION_ONESELF_CheckEntryParties` 0x0217BAA8 (the port's copy, `stubs/ov/patch_ov019_union_oneself.c`): the party check where the player chooses a battle, accepts one, or accepts a multi battle",
+      "refuse": "the check answers that the party cannot enter: the game's own line, and no battle",
+      "modify": null,
+      "fields": [
+        {
+          "name": "kind",
+          "type": "uint8_t",
+          "offset": 8,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "kind",
+          "doc": "the Union Room's battle choice, the game's own number (the battle format and its rules)",
+          "c_type": "u8"
+        },
+        {
+          "name": "partner",
+          "type": "uint8_t",
+          "offset": 9,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "partner",
+          "doc": "as `trade.link`'s",
+          "c_type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "uint8_t",
+          "offset": 10,
+          "size": 2,
+          "count": 2,
+          "writable": false,
+          "rule_name": "pad",
+          "doc": "0",
+          "c_type": "u8"
+        }
+      ]
     }
   ]
 }

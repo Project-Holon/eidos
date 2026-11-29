@@ -55,6 +55,10 @@ void avatar_set_look(const AvatarLook *look);
  * games); the game's own colours anywhere else (a plain save, the title's
  * Continue card).  The pictures of the player follow it. */
 void avatar_look_now(AvatarLook *out);
+/* 1 while the player's own look is shown (the rule avatar_look_now
+ * follows): the new game's intro takes the avatar's body there
+ * (sdk/mp_trainer.h). */
+int avatar_own_look_shown(void);
 
 /* The look as the 5 bytes a session sends (body, hair, accent, trousers,
  * skin), and back (out-of-range values: the game's own). */
@@ -81,6 +85,35 @@ u32 avatar_version(void);
  * is untouched.  look NULL: the local player's.
  */
 int avatar_recolor(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, const AvatarLook *look, u8 *rgba);
+
+/*
+ * One 8 x 8 tile (4bpp, 32 bytes, the OBJ's own pixel order) of a 2D picture
+ * of the player drawn with `pal` (the OBJ's 16 colours, BGR555).  When the
+ * palette is the battle front's and the tile is a window of one of the
+ * player's OBJ pictures in that palette (the front's own 2D picture: the
+ * Hall of Fame; the intro's picture), the tile's 64 colours in the player's
+ * own look (avatar_recolor's rule) go to `rgb` (RGB8, row by row) and 1 is
+ * answered; otherwise 0.  The Wi-Fi Club's screens draw the front picture
+ * for friends: there it answers 0.  Safe to call from several threads.
+ */
+int avatar_recolor_tile(const u16 pal[16], const u8 tile[32], u8 rgb[64 * 3]);
+
+/* The same for a 256-colour BG tile of the trainer card's picture: `px`
+ * the tile's 64 pixels within their palette row (the low four bits), `pal`
+ * that row's 16 colours. */
+int avatar_recolor_tile8(const u16 pal[16], const u8 px[64], u8 rgb[64 * 3]);
+
+/* 1 when these 16 colours are the battle front palette of Hilbert or
+ * Hilda (a palette row the two calls above may recolour). */
+int avatar_palette_is_player(const u16 pal[16]);
+
+/* Whose Trainer Card the game shows (ov111 opens a card: sdk/mp_trainer.c,
+ * bw_mp_trainer_card_shown): own 1, the player's own card, in the player's
+ * look; else another player's, in `look_bytes` (5 bytes as a session sends
+ * them), or NULL when that look is not known: the game's own colours.  The
+ * generation counts the calls (a picture drawn from it is made again). */
+void avatar_card_owner(int own, const u8 look_bytes[5]);
+u32 avatar_card_generation(void);
 
 /* Read the player's palettes from the cartridge once (the first recolour
  * does it too); 0, or -1 when the data is not there. */

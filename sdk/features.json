@@ -135,6 +135,8 @@
   "api string_language": "0.2.8",
   "api confirm_ask": "0.2.8",
   "event confirm.done": "0.2.8",
+  "event trade.link": "0.2.8",
+  "event battle.link": "0.2.8",
   "rules ask": "0.2.8",
   "a/0/1/6 forms": "0.2.8",
   "a/0/6/6": "0.2.8",

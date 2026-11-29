@@ -100,11 +100,67 @@ static const int k_tab_order[] = { 0, 1, 2, 3, 4, 5, 6 };
 
 /* The mods' own tabs (`tab` lines, version 7) come after the port's: a
  * section number from TAB_MOD_BASE up, one per tab of a mod that is
- * running, in the mods' order. */
+ * running and whose switch is on, in the mods' order.  The list has no
+ * fixed size: each mod has up to 8 tabs and any number of mods may be on
+ * (the tab row scrolls). */
 #define TAB_MOD_BASE 16
-#define MODTAB_MAX   16
-static struct { int mod, tab; } g_modtab[MODTAB_MAX];
-static int g_modtab_n;
+typedef struct ModTab { int mod, tab; } ModTab;
+static ModTab *g_modtab;
+static int g_modtab_n, g_modtab_cap;
+
+/* The mods the player switched off since the screen opened (their roots):
+ * they run until the screen closes, but their tabs go at once.  Kept by
+ * root, because the Mods section builds the list of mods again. */
+static char **g_off_roots;
+static int g_off_n, g_off_cap;
+
+static int off_find(const char *root)
+{
+    int i;
+
+    for (i = 0; root != NULL && i < g_off_n; i++) {
+        if (strcmp(g_off_roots[i], root) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void off_clear(void)
+{
+    while (g_off_n > 0) {
+        free(g_off_roots[--g_off_n]);
+    }
+}
+
+/* The player's switch of a mod changed to `on`. */
+static void off_note(const char *root, int on)
+{
+    int i = off_find(root);
+    size_t n = root != NULL ? strlen(root) + 1 : 0;
+
+    if (root == NULL) {
+        return;
+    }
+    if (on && i >= 0) {
+        free(g_off_roots[i]);
+        g_off_roots[i] = g_off_roots[--g_off_n];
+    } else if (!on && i < 0) {
+        if (g_off_n >= g_off_cap) {
+            int cap = g_off_cap != 0 ? g_off_cap * 2 : 8;
+            char **t = (char **)realloc(g_off_roots, (size_t)cap * sizeof(char *));
+
+            if (t == NULL) {
+                return;
+            }
+            g_off_roots = t;
+            g_off_cap = cap;
+        }
+        if ((g_off_roots[g_off_n] = (char *)malloc(n)) != NULL) {
+            memcpy(g_off_roots[g_off_n++], root, n);
+        }
+    }
+}
 
 static void modtabs_build(void)
 {
@@ -112,10 +168,22 @@ static void modtabs_build(void)
 
     g_modtab_n = 0;
     for (i = 0; i < bw_mod_menu_count(); i++) {
-        if (!bw_mod_menu_running_at(i)) {
+        /* a mod switched off in the Mods section keeps running until the
+         * screen closes, but its tabs go at once */
+        if (!bw_mod_menu_running_at(i) || off_find(bw_mod_menu_root_at(i)) >= 0) {
             continue;
         }
-        for (k = 0; k < bw_mod_menu_tab_count(i) && g_modtab_n < MODTAB_MAX; k++) {
+        for (k = 0; k < bw_mod_menu_tab_count(i); k++) {
+            if (g_modtab_n >= g_modtab_cap) {
+                int cap = g_modtab_cap != 0 ? g_modtab_cap * 2 : 16;
+                ModTab *t = (ModTab *)realloc(g_modtab, (size_t)cap * sizeof(ModTab));
+
+                if (t == NULL) {
+                    return;         /* the tabs that do not fit are left out */
+                }
+                g_modtab = t;
+                g_modtab_cap = cap;
+            }
             g_modtab[g_modtab_n].mod = (int)i;
             g_modtab[g_modtab_n].tab = (int)k;
             g_modtab_n++;
@@ -511,6 +579,7 @@ enum {
     ROW_PANEL,            /* the run-status panel's switch               */
     ROW_MOD_SWITCH,       /* a mod's switch: arg is the mod              */
     ROW_MOD_OPTION,       /* a mod's own setting: arg the mod, arg2 it  */
+    ROW_MOD_HEADING,      /* a `heading` above arg2, an option of mod arg: not chosen */
     ROW_MOD_CLEAR,        /* "Clear saved data": arg is the mod          */
     ROW_MOD_REVERT,       /* the switches back to the port's list        */
     ROW_MOD_RELOAD,       /* read the mods folder again, restart the mods */
@@ -595,11 +664,29 @@ static void add_row(int type, int arg, int arg2)
 }
 
 /*
+ * A mod's option row, with its `heading` row above it when the option
+ * starts a group: its heading is not empty and is not the heading of the
+ * option shown above it (`group`, kept by the caller for the list it
+ * builds), as the mode screens draw them.
+ */
+static void add_mod_option_row(u32 mod, u32 option, char *group, size_t n)
+{
+    const char *head = bw_mod_menu_option_heading(mod, option);
+
+    if (head != NULL && head[0] != '\0' && strcmp(head, group) != 0) {
+        add_row(ROW_MOD_HEADING, (int)mod, (int)option);
+    }
+    snprintf(group, n, "%s", head != NULL ? head : "");
+    add_row(ROW_MOD_OPTION, (int)mod, (int)option);
+}
+
+/*
  * The Mods section: the port's own panel switch, then the installed mods in
  * load order, each with its switch, its own settings under its name and the
  * clear action; then the folders in the save directory that no installed mod
  * claims.
  */
+
 static void build_mods_rows(void)
 {
     u32 count = bw_mod_menu_count();
@@ -609,10 +696,12 @@ static void build_mods_rows(void)
      * player hides it from here (docs/mod-services.md, "Run-status panel"). */
     add_row(ROW_PANEL, 0, 0);
     for (i = 0; i < count; i++) {
+        char group[64] = "";
+
         add_row(ROW_MOD_SWITCH, (int)i, 0);
         for (o = 0; o < bw_mod_menu_option_count(i); o++) {
             if (bw_mod_menu_option_tab(i, o) < 0) {
-                add_row(ROW_MOD_OPTION, (int)i, (int)o);
+                add_mod_option_row(i, o, group, sizeof group);
             }
         }
         if (bw_mod_menu_namespace_at(i)[0] != '\0') {
@@ -1105,6 +1194,7 @@ void eidos_sui_keyboard_done(const char *text, int ok)
 static void build_modtab_rows(int k)
 {
     u32 m, o;
+    char group[64] = "";
 
     if (k < 0 || k >= g_modtab_n) {
         return;
@@ -1112,7 +1202,7 @@ static void build_modtab_rows(int k)
     m = (u32)g_modtab[k].mod;
     for (o = 0; o < bw_mod_menu_option_count(m); o++) {
         if (bw_mod_menu_option_tab(m, o) == g_modtab[k].tab && bw_mod_menu_option_shown(m, o)) {
-            add_row(ROW_MOD_OPTION, (int)m, (int)o);
+            add_mod_option_row(m, o, group, sizeof group);
         }
     }
 }
@@ -1143,6 +1233,11 @@ static void build_rows(void)
     int i;
 
     g.nrows = 0;
+    if (g.level == 0 || g.tab == TAB_MODS) {
+        /* the mods' tabs follow their switches, their order and a reload
+         * at once (the Mods section is where those change) */
+        modtabs_build();
+    }
     if (g.level == 0) {
         for (i = 0; i < strip_count(); i++) {
             add_row(ROW_SECTION, strip_tab(i), 0);
@@ -1374,6 +1469,7 @@ static void clamp_scroll(void)
 static int g_last_tab;
 static int g_mp_only;          /* the Multiplayer screen alone (title menu) */
 static void enter_section(int t);
+static void cursor_skip_heading(int d);
 
 void eidos_sui_enter(void)
 {
@@ -1392,6 +1488,7 @@ void eidos_sui_enter(void)
     g_req_continue = -1;
     g_req_coop_new = 0;
     g_gl_n = -1;                    /* Your games read again */
+    off_clear();                    /* the switches as they stand now */
     modtabs_build();                /* the running mods' own tabs */
     g_mp_only = bw_mod_title_take_multiplayer();
     if (g_mp_only) {
@@ -1479,6 +1576,7 @@ static void enter_section(int t)
         g.mods_open = 1;
     }
     build_rows();
+    cursor_skip_heading(1);         /* a mod tab may start with a heading */
 }
 
 static void leave_section(void)
@@ -1494,6 +1592,42 @@ static void leave_section(void)
     clamp_scroll();
 }
 
+/* A row the cursor never stops on: a mod's `heading`. */
+static int row_is_heading(int i)
+{
+    return i >= 0 && i < g.nrows && g.rows[i].type == ROW_MOD_HEADING;
+}
+
+/* The cursor off a heading: on to the next row in direction d (the other
+ * way at the end of the list), and the heading of the cursor's group kept
+ * in view above it. */
+static void cursor_skip_heading(int d)
+{
+    if (row_is_heading(g.cursor)) {
+        int i = g.cursor;
+
+        while (row_is_heading(i)) {
+            i += d;
+        }
+        if (i < 0) {
+            /* up from the first option of a list that starts with a heading:
+             * round to the last place, as move_cursor does on any other list
+             * (Back, or the last row: a heading is never last) */
+            i = g.nrows - (has_back() ? 0 : 1);
+        } else if (i >= g.nrows) {
+            for (i = g.cursor; row_is_heading(i); i -= d) {
+            }
+        }
+        if (i >= 0 && i < g.nrows + (has_back() ? 1 : 0)) {
+            g.cursor = i;
+        }
+    }
+    clamp_scroll();
+    if (g.scroll > 0 && g.scroll == g.cursor && row_is_heading(g.cursor - 1)) {
+        g.scroll--;
+    }
+}
+
 static void move_cursor(int d)
 {
     g_copied = 0;
@@ -1503,7 +1637,7 @@ static void move_cursor(int d)
         return;
     }
     g.cursor = (g.cursor + d + places) % places;
-    clamp_scroll();
+    cursor_skip_heading(d);
 }
 
 /* Left or right on an option row (d = -1 or +1). */
@@ -2254,7 +2388,12 @@ static int toggle_mod(int mod)
     if (bw_mod_menu_unavailable_at((u32)mod)) {
         return 0;               /* (made for the other game: it cannot be switched on) */
     }
-    return bw_mod_menu_set_enabled((u32)mod, !on) == 0;
+    if (bw_mod_menu_set_enabled((u32)mod, !on) != 0) {
+        return 0;
+    }
+    off_note(bw_mod_menu_root_at((u32)mod), !on);
+    modtabs_build();                /* its tabs go (or come back) at once */
+    return 1;
 }
 
 /* The row of a mod's switch in the list that is built now. */
@@ -2890,6 +3029,8 @@ static int sui_input(unsigned pressed, unsigned held)
             /* The switches go back to the port's list, and the panel's own
              * switch goes back to the state the last commit left. */
             bw_mod_menu_revert();
+            off_clear();
+            modtabs_build();        /* the tabs follow the switches back */
             eidos_settings_panel_revert();
             return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_SELECT;
         case ROW_MOD_RELOAD:
@@ -2934,6 +3075,24 @@ const char *eidos_sui_tab_name(int i)
         return "";
     }
     return tab_title(strip_tab(i));
+}
+
+const char *eidos_sui_tab_owner(int i)
+{
+    int k = i - TAB_STRIP;
+
+    if (g_mp_only || i < TAB_STRIP || k >= g_modtab_n) {
+        return NULL;
+    }
+    return bw_mod_menu_name_at((u32)g_modtab[k].mod);
+}
+
+int eidos_sui_row_heading(int row)
+{
+    if (question_up() || row < 1 || (has_back() && row == eidos_sui_row_count() - 1)) {
+        return 0;
+    }
+    return row_is_heading(g.scroll + row - 1);
 }
 
 int eidos_sui_scroll(int *first, int *shown, int *total)
@@ -3080,8 +3239,8 @@ int eidos_sui_touch(int row, int zone)
         leave_section();
         return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_SELECT;
     }
-    if (row < 1 || g.scroll + row - 1 >= g.nrows) {
-        return 0;
+    if (row < 1 || g.scroll + row - 1 >= g.nrows || row_is_heading(g.scroll + row - 1)) {
+        return 0;                   /* (a heading is read, not chosen) */
     }
     was = g.cursor == g.scroll + row - 1;
     g.cursor = g.scroll + row - 1;
@@ -3198,6 +3357,8 @@ int eidos_sui_touch(int row, int zone)
     case ROW_MOD_REVERT:
         if (was) {
             bw_mod_menu_revert();
+            off_clear();
+            modtabs_build();        /* the tabs follow the switches back */
             eidos_settings_panel_revert();
             res = EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_SELECT;
         }
@@ -3492,6 +3653,13 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
             put(label, nl, bw_mod_menu_name_at((u32)r->arg));
         }
         put(value, nv, bw_mod_menu_enabled_at((u32)r->arg) ? ui_tr(STR_ON) : ui_tr(STR_OFF));
+        break;
+    case ROW_MOD_HEADING:
+        /* a group's title over its options (indented with them in Mods) */
+        snprintf(buf, sizeof buf, g.tab >= TAB_MOD_BASE ? "%s" : "  %s",
+                 bw_mod_menu_option_heading((u32)r->arg, (u32)r->arg2));
+        put(label, nl, buf);
+        put(value, nv, "");
         break;
     case ROW_MOD_OPTION:
         /* The mod's own setting, under the mod's name (in a mode's view
@@ -4078,7 +4246,7 @@ int eidos_sui_hover(int row)
     }
     if (has_back() && row == eidos_sui_row_count() - 1) {
         at = g.nrows;
-    } else if (row >= 1 && g.scroll + row - 1 < g.nrows) {
+    } else if (row >= 1 && g.scroll + row - 1 < g.nrows && !row_is_heading(g.scroll + row - 1)) {
         at = g.scroll + row - 1;
     } else {
         return 0;
@@ -4115,8 +4283,14 @@ int eidos_sui_wheel(int steps)
     if (!on_back()) {
         if (g.cursor < top) {
             g.cursor = top;
+            if (row_is_heading(g.cursor)) {
+                g.cursor++;             /* a heading heads the shown rows */
+            }
         } else if (g.cursor >= top + vis) {
             g.cursor = top + vis - 1;
+            if (row_is_heading(g.cursor)) {
+                g.cursor--;             /* (the group's first row is below) */
+            }
         }
     }
     return 1;

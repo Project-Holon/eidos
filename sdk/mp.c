@@ -164,6 +164,11 @@ static struct {
     int        up_due;              /* a joiner: its save changed; the host has not got the change */
     int        up_full;             /* a joiner: the next upload is the whole file */
     u64        up_last_ms;          /* when the last upload started */
+    u32        up_crc;              /* a joiner: the sum of the file its last upload carried */
+    int        lw_on;               /* a joiner: a link save waits for the host (bw_mp_link_save_settled) */
+    int        lw_sent;             /* its upload has left */
+    int        lw_kept;             /* the host kept it */
+    u64        lw_t0;               /* when the wait began */
 } g_mp;
 
 /*
@@ -1003,6 +1008,81 @@ static void host_install(void)
  * when the host has none for this player yet). */
 static void up_base_set(const u8 *buf, u32 size);
 
+/*
+ * A save the host does not have yet.  A joiner's game writes its save into
+ * session.sav and the host gets it later (an upload every few seconds at
+ * most, then the host's write).  A trade with another player commits both
+ * games at once (the game's own net save, GFL_NET_SAVE): if this game then
+ * closed before the host kept its save, the host would keep this player's
+ * old save next to the partner's new one, and the Pokemon that went over
+ * would be in neither.  So the joiner notes, in session.unsent, the host's
+ * id while a save it wrote is not kept by that host yet ("savekept" from
+ * the host clears it), and when it joins that host's game again it keeps
+ * its own session.sav and sends it, instead of the host's older copy.
+ */
+static int unsent_path(char *out, u32 size)
+{
+    return mp_path(out, size, "session.unsent");
+}
+
+/* The note: "<host id> <crc32 of session.sav>", written when the game
+ * wrote its save (and again when the host asks for the whole file). */
+static void unsent_mark(void)
+{
+    char path[512], text[64];
+    u8 *buf;
+    u32 n = 0;
+    int k;
+
+    if (g_mp.host_id[0] == '\0' || mp_path(path, sizeof(path), "session.sav") != 0) {
+        return;
+    }
+    buf = read_whole(path, &n);
+    if (buf == NULL) {
+        return;
+    }
+    k = snprintf(text, sizeof(text), "%s %08x", g_mp.host_id, (unsigned)crc32_of(buf, n));
+    free(buf);
+    if (unsent_path(path, sizeof(path)) == 0) {
+        (void)bw_save_write_atomic(path, text, (u32)k);
+    }
+}
+
+static void unsent_clear(void)
+{
+    char path[512];
+
+    if (unsent_path(path, sizeof(path)) == 0) {
+        (void)remove(path);
+    }
+}
+
+/* 1 when session.sav holds a save this host has not kept: the note names
+ * this host and the file is still the one the note was written for (a
+ * game of another host since would have replaced it). */
+static int unsent_for_this_host(void)
+{
+    char path[512], text[64], want[64];
+    u8 *buf;
+    u32 n = 0;
+
+    if (g_mp.host_id[0] == '\0' || unsent_path(path, sizeof(path)) != 0) {
+        return 0;
+    }
+    buf = read_whole(path, &n);
+    if (buf == NULL) {
+        return 0;
+    }
+    copy_n(text, sizeof(text), (const char *)buf, n);
+    free(buf);
+    if (mp_path(path, sizeof(path), "session.sav") != 0 || (buf = read_whole(path, &n)) == NULL) {
+        return 0;
+    }
+    snprintf(want, sizeof(want), "%s %08x", g_mp.host_id, (unsigned)crc32_of(buf, n));
+    free(buf);
+    return strcmp(text, want) == 0;
+}
+
 static void joiner_install(const u8 *buf, u32 size)
 {
     char path[512];
@@ -1010,6 +1090,28 @@ static void joiner_install(const u8 *buf, u32 size)
     if (mp_path(path, sizeof(path), "session.sav") != 0) {
         return;
     }
+    if (unsent_for_this_host()) {
+        u32 have = 0;
+        u8 *mine = read_whole(path, &have);
+
+        if (mine != NULL && have > 0) {
+            /* this game's newer save: it boots on it and the host gets it */
+            fprintf(stderr, "eidos: multiplayer: this game has a save the host does not have yet: "
+                            "it plays it and sends it to the host\n");
+            free(mine);
+            (void)bw_slots_load_file(path);
+            up_base_set(buf, size);     /* the host's copy: the changes go from it */
+            g_mp.up_due = 1;
+            g_mp.up_last_ms = 0;
+            g_mp.up_full = size == 0;
+            g_mp.in_game = 1;
+            g_mp.last_writes = bw_arm7_backup_writes != NULL ? bw_arm7_backup_writes() : 0;
+            g_mp.started = 1;
+            return;
+        }
+        free(mine);
+    }
+    unsent_clear();                     /* the file is the host's copy now */
     fprintf(stderr, "eidos: multiplayer: the host sent %s\n",
             size > 0 ? "this player's save" : "no save: a new game");
     (void)remove(path);
@@ -1187,6 +1289,7 @@ int bw_mp_delta_test(const u8 *base, const u8 *now, u32 size, u32 *dsize, int *b
 static void joiner_upload(void)
 {
     g_mp.up_due = 1;
+    unsent_mark();
 }
 
 /* The upload itself (at most every BW_MP_UPLOAD_EVERY_MS, one at a time;
@@ -1197,16 +1300,27 @@ static void joiner_upload_send(int now)
     u8 *buf;
     u32 size = 0;
 
+    /* Test switch EIDOS_MP_TEST_NO_UPLOAD=1: this joiner's saves never leave
+     * (a game closed after a trade's save, before its upload: the loss case
+     * session.unsent covers; docs/test-switches.md) */
+    if (getenv("EIDOS_MP_TEST_NO_UPLOAD") != NULL) {
+        return;
+    }
     if (!g_mp.up_due || (!now && g_mp.now_ms < g_mp.up_last_ms + BW_MP_UPLOAD_EVERY_MS) ||
         sending_to(1) || mp_path(path, sizeof(path), "session.sav") != 0) {
         return;
     }
     g_mp.up_due = 0;
     g_mp.up_last_ms = g_mp.now_ms;
+    if (g_mp.lw_on) {
+        g_mp.lw_sent = 1;               /* a link save's wait: this upload is the one to keep */
+        g_mp.lw_kept = 0;
+    }
     buf = read_whole(path, &size);
     if (buf == NULL) {
         return;
     }
+    g_mp.up_crc = crc32_of(buf, size);  /* the host's "savekept" names this sum */
     if (!g_mp.up_full && g_up_base != NULL && g_up_base_size == size) {
         u32 dsize = 0;
         u8 *d = delta_make(g_up_base, buf, size, &dsize);
@@ -1232,6 +1346,50 @@ static void joiner_upload_send(int now)
 static void joiner_upload_frame(void)
 {
     joiner_upload_send(0);
+}
+
+/*
+ * A link trade's save (the game's net save, both games at once) is done.
+ * On a joiner its save is only safe once the host has kept it: the trade
+ * holds its "Stopping communications... Please wait" until the host says
+ * "savekept", for at most BW_MP_LINK_SAVE_WAIT_MS.  The upload leaves at
+ * once (not after the usual 5 seconds).  At the limit the trade goes on;
+ * session.unsent still names the save, and the next join sends it.  The
+ * host's own save is on its disk: it never waits.  Docs: multiplayer.md,
+ * "Saving".
+ */
+int bw_mp_link_save_settled(void)
+{
+    int ok;
+
+    if (g_mp.state == BW_MP_OFF || g_mp.host || !g_mp.in_game) {
+        return 1;
+    }
+    if (!g_mp.lw_on) {
+        g_mp.lw_on = 1;
+        g_mp.lw_kept = 0;
+        g_mp.lw_sent = sending_to(1);   /* (an upload already on its way counts) */
+        /* the host has every upload already (no note): only a write not
+         * seen yet is left to wait for */
+        g_mp.lw_kept = !g_mp.up_due && !g_mp.lw_sent && !unsent_for_this_host();
+        g_mp.lw_t0 = g_mp.now_ms;
+    }
+    if (g_mp.up_due) {
+        joiner_upload_send(1);          /* every change of the save, at once */
+    }
+    /* kept: the host kept the last upload, and the save has nothing newer:
+     * no write being made, none not yet seen, none waiting to leave */
+    ok = g_mp.lw_kept && !g_mp.up_due && !sending_to(1) &&
+         (bw_arm7_backup_dirty == NULL || !bw_arm7_backup_dirty()) &&
+         (bw_arm7_backup_writes == NULL || bw_arm7_backup_writes() == g_mp.last_writes);
+    if (ok || g_mp.now_ms >= g_mp.lw_t0 + BW_MP_LINK_SAVE_WAIT_MS) {
+        fprintf(stderr, "eidos: multiplayer: the link save: %s after %u ms\n",
+                ok ? "the host kept it" : "no word from the host, going on (the save stays noted)",
+                (unsigned)(g_mp.now_ms - g_mp.lw_t0));
+        g_mp.lw_on = 0;
+        return 1;
+    }
+    return 0;
 }
 
 /* One piece of a save: "save <total> <offset> <crc>\n<bytes>".  The whole
@@ -1317,6 +1475,12 @@ static void host_got_save(u32 peer, const u8 *buf, u32 size)
     if (p == NULL || p->peer != peer) {
         return;
     }
+    /* Test switch EIDOS_MP_TEST_HOST_DROPS=1: this host takes no upload (as
+     * a host cut off before a joiner's save arrived; docs/test-switches.md) */
+    if (getenv("EIDOS_MP_TEST_HOST_DROPS") != NULL) {
+        fprintf(stderr, "eidos: multiplayer: test: %s's save dropped\n", p->name);
+        return;
+    }
     if (size >= BW_MP_DELTA_HEAD && memcmp(buf, BW_MP_DELTA_MAGIC, 4) == 0) {
         /* the changes since the save the host has */
         u32 bsize = 0;
@@ -1337,6 +1501,15 @@ static void host_got_save(u32 peer, const u8 *buf, u32 size)
     }
     if (size > 0) {
         host_store(p, buf, size);
+        /* the joiner may forget its own copy now (unsent_mark).  The sum
+         * of the file kept goes with it: a joiner that saved and sent again
+         * in between must not take this answer for its newer upload. */
+        {
+            char kept[24];
+            int k = snprintf(kept, sizeof(kept), "savekept%08x", (unsigned)crc32_of(buf, size));
+
+            (void)g_net->send(peer, kept, (u32)k);
+        }
         if (g_mp.save_pending[peer - 1]) {
             g_mp.save_pending[peer - 1] = 0;
             if (bw_mp_saves_pending() == 0) {
@@ -1825,6 +1998,21 @@ static void joiner_on_message(u32 peer, const char *msg, u32 size)
         g_mp.up_full = 1;
         g_mp.up_due = 1;
         g_mp.up_last_ms = 0;
+        unsent_mark();
+    } else if (size == 16 && memcmp(msg, "savekept", 8) == 0) {
+        /* the host wrote this player's save ("savekept" and the sum of the
+         * file it kept, 8 hex digits): nothing is left to send, unless the
+         * game saved again since or the answer is for an older upload */
+        char hex[9];
+
+        memcpy(hex, msg + 8, 8);
+        hex[8] = '\0';
+        if ((u32)strtoul(hex, NULL, 16) == g_mp.up_crc && !g_mp.up_due && !sending_to(1)) {
+            unsent_clear();
+            if (g_mp.lw_on && g_mp.lw_sent) {
+                g_mp.lw_kept = 1;
+            }
+        }
     }
 }
 
@@ -2318,6 +2506,20 @@ extern u32  bw_mod_avatar_sweep(void) BW_MP_WEAK;
 extern int  bw_mod_avatar_pos(u32 avatar, s16 *x, s16 *y, s16 *z) BW_MP_WEAK;
 extern void bw_mod_avatar_set_game_data(void *game_data) BW_MP_WEAK;
 
+/* The link rooms: the Union Room and the Colosseum pair (the game's own
+ * test, GAME_BEACON's place of a player there, src/game/arm9/game_beacon.c).
+ * There the game draws the other players itself, from the radio
+ * (sdk/link.c: the multiplayer game's session is the air), so the avatars
+ * would stand twice. */
+extern u32 ZONEDATA_IsUnionRoom(u32 id) BW_MP_WEAK;
+extern u32 ZONEDATA_IsZone96Pair(u32 id) BW_MP_WEAK;
+
+static int link_room(u16 zone)
+{
+    return (ZONEDATA_IsUnionRoom != NULL && ZONEDATA_IsUnionRoom(zone) == 1) ||
+           (ZONEDATA_IsZone96Pair != NULL && ZONEDATA_IsZone96Pair(zone) == 1);
+}
+
 static void *field_running(void);
 static void *field_present(void);
 
@@ -2473,7 +2675,7 @@ static void pos_show_others(int quiet)
                 p->avatar = 0;      /* the game emptied the pool under it */
             }
         }
-        if (!p->have || !pos_visible((u32)(i + 1u)) || p->zone != g_me.zone) {
+        if (!p->have || !pos_visible((u32)(i + 1u)) || p->zone != g_me.zone || link_room(g_me.zone)) {
             if (p->avatar != 0 && bw_mod_avatar_delete != NULL) {
                 bw_mod_avatar_delete(p->avatar);
             }
