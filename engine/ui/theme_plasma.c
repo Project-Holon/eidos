@@ -1817,19 +1817,12 @@ static void plasma_dressup_info(EidosUiCtx *c, const EidosUiRect *r, u32 *ink, s
  * on the plates' white strip, one piece with a dark tail for the level
  * (the type on the tail's end cap, leaning as the tail does) and, under
  * the strip, a chip in each of the Pokemon's types with the type's name,
- * the strip's left edge carried on down.  The Pokemon stands in front of
- * the plate, as the DS's stands over its bar.
+ * the strip's left edge carried on down.  The Pokemon is large (the
+ * recipe's size) and the plate lies over it where the two meet, so the
+ * name always reads.
  */
 #define HOF_PLATE_H 44
 #define HOF_FOOT_H  24
-
-static int hof_box(int cw, int ch)
-{
-    int k = ch * 82 / 100 / 96, kw = cw * 45 / 100 / 96;
-
-    k = k > kw ? kw : k;
-    return 96 * (k < 1 ? 1 : k);
-}
 
 /* A type's chip under the name strip: `xt` its top left corner (1/256 of a
  * pixel); returns its top right one, the next chip's start. */
@@ -1849,7 +1842,7 @@ static int hof_type_chip(EidosUiCtx *c, int xt, int y, int type)
 
 static void plasma_hof_mon(EidosUiCtx *c, const UiHofMon *m)
 {
-    int cw = c->canvas->w, ch = c->canvas->h, sz = hof_box(cw, ch);
+    int cw = c->canvas->w, ch = c->canvas->h, sz = 96 * m->k;
     u32 tcol = ui_type_color(m->type1);
     int name_w = ui_text_w(m->name, UI_FONT_LARGE) * 2 + 44, level_w = ui_text_w(m->level, UI_FONT_LARGE) * 2 + 46;
 
@@ -1862,6 +1855,15 @@ static void plasma_hof_mon(EidosUiCtx *c, const UiHofMon *m)
             ui_text(c, x + LEAN(h) / 2 + 22, y + (h - 30) / 2, m->title, R(RX_TEXT), (s32)R(0x0C0C0Cu), UI_FONT_LARGE, 2);
         }
         return;
+    }
+    if (m->p_mon > 0) {
+        /* (the picture's left end stays in the window) */
+        int x0 = cw * 27 / 100 - sz / 2, least = 4 - (sz - m->w * m->k) / 2, y = ch - sz - 8 + m->jy[2];
+        int x;
+
+        x0 = x0 < least ? least : x0;
+        x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
+        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, m->k);
     }
     if (m->p_name > 0) {
         int h = HOF_PLATE_H, lean = LEAN(h), wa = name_w, wb = level_w, cap = 9;
@@ -1890,16 +1892,6 @@ static void plasma_hof_mon(EidosUiCtx *c, const UiHofMon *m)
         if (m->type2 != m->type1) {
             (void)hof_type_chip(c, xt, y + h, m->type2);
         }
-    }
-    if (m->p_mon > 0) {
-        /* (a narrow window: the box no more than a sixth of it over the name) */
-        int x0 = cw * 27 / 100 - sz / 2, lim = cw - 36 - name_w - level_w - sz + sz / 6, y = ch - sz - 14 + m->jy[2];
-        int x;
-
-        x0 = x0 > lim ? lim : x0;
-        x0 = x0 < -sz / 12 ? -sz / 12 : x0;
-        x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
-        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, sz / 96);
     }
 }
 

@@ -221,6 +221,11 @@ typedef struct UiHofMon {
     int type1, type2;
     int species, form, shiny;
     u32 frame;                  /* the picture's animation clock (0: it stands still) */
+    int k, w;                   /* the picture's size (canvas pixels a picture
+                                   pixel: 4 at the canvas's 360 rows) and its
+                                   standing box's width (picture pixels): the
+                                   style draws a box of 96 x k, the picture
+                                   stands in its middle on its bottom */
     int p_title, p_name, p_mon;
     int jx[3], jy[3];           /* the heading's, the name's, the Pokemon's */
     int part;                   /* 0: the Pokemon and its name; 1: the heading

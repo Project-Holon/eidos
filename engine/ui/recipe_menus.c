@@ -5117,17 +5117,6 @@ static int hof_fade(void)
     return (mode == 1u || mode == 2u) ? (int)(f > 16u ? 16u : f) : 0;
 }
 
-/* The Pokemon's box: the largest whole size of its picture (96 DS pixels)
- * within 82 hundredths of the window's height and 45 of its width (the
- * name's plate needs the rest). */
-static int hof_box(int cw, int ch)
-{
-    int k = ch * 82 / 100 / 96, kw = cw * 45 / 100 / 96;
-
-    k = k > kw ? kw : k;
-    return 96 * (k < 1 ? 1 : k);
-}
-
 /* ---- eidos's own pieces (Kosmos): cards with cut corners ---- */
 
 /* A type's tag at the size of the card's words. */
@@ -5145,26 +5134,25 @@ static int hof_type_tag(EidosUiCtx *c, int x, int y, int type)
 
 /*
  * A Pokemon's turn.  The heading is the screen's title in its tab, top
- * left; the Pokemon stands left of the middle; its card sits at the
- * window's foot on the right, clear of it: the name, the level at the
- * card's right end, a rule, the types under it.
+ * left; the Pokemon stands left of the middle, large; its card sits at
+ * the window's foot on the right, over the Pokemon where the two meet:
+ * the name, the level at the card's right end, a rule, the types under
+ * it.
  */
 static void hof_mon_kosmos(EidosUiCtx *c, const UiHofMon *m)
 {
-    int cw = c->canvas->w, ch = c->canvas->h, sz = hof_box(cw, ch);
+    int cw = c->canvas->w, ch = c->canvas->h, sz = 96 * m->k;
     int nw = ui_text_w(m->name, UI_FONT_LARGE) * 2, lw = ui_text_w(m->level, UI_FONT_LARGE) * 2;
     int card_w = nw + lw + 76 < 280 ? 280 : nw + lw + 76, card_x = cw - card_w - 24;
 
     if (m->part == 0 && m->p_mon > 0) {
-        /* (a narrow window: the box no more than a sixth of it over the card) */
-        int x0 = cw * 32 / 100 - sz / 2, lim = card_x - sz + sz / 6, y = ch - sz - 12 + m->jy[2];
+        /* (the picture's left end stays in the window) */
+        int x0 = cw * 32 / 100 - sz / 2, least = 4 - (sz - m->w * m->k) / 2, y = ch - sz - 8 + m->jy[2];
         int x;
 
-        x0 = x0 > lim ? lim : x0;
-        x0 = x0 < -sz / 12 ? -sz / 12 : x0;
+        x0 = x0 < least ? least : x0;
         x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
-
-        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, sz / 96);
+        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, m->k);
     }
     if (m->part == 1 && m->p_title > 0) {
         int w = ui_text_w(m->title, UI_FONT_LARGE) * 2 + 44, h = 42, x0 = 20, y = 18 + m->jy[0];
@@ -5361,6 +5349,21 @@ static void hof_mon(EidosUiCtx *c, const EidosUiFrame *in, const u8 *hw, int fad
         ui_species_name(m.species, name, (int)sizeof name);
     }
     snprintf(level, sizeof level, "%s%d", ui_game_text(2, HOF_BANK, 2), (int)POKE_TOOL_GetPartyValue(mon, 0x9E, 0));
+    {
+        /* the Pokemon's size: the largest whole one whose box (96 picture
+         * pixels) is within 110 hundredths of the window's height (4 at the
+         * canvas's 360 rows; a picture fills less than its box), one less
+         * for a picture too tall for the window at that size */
+        int ch = c->canvas->h, bw = 96, bh = 96, k = ch * 110 / 100 / 96;
+
+        (void)ui_mon_front_form_size((u16)m.species, (u8)m.form, m.shiny, &bw, &bh);
+        k = k < 1 ? 1 : k;
+        while (k > 1 && bh * k > ch - 8) {
+            k--;
+        }
+        m.k = k;
+        m.w = bw;
+    }
     m.title = title;
     m.name = name;
     m.level = level;

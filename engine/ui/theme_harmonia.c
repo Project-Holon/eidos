@@ -1796,14 +1796,6 @@ static void harmonia_dressup_done(EidosUiCtx *c, const EidosUiRect *r, const cha
  */
 #define HOF_BAR 38      /* 19 DS rows */
 
-static int hm_hof_box(int cw, int ch)
-{
-    int k = ch * 82 / 100 / 96, kw = cw * 45 / 100 / 96;
-
-    k = k > kw ? kw : k;
-    return 96 * (k < 1 ? 1 : k);
-}
-
 /* One bar: from x 0 to (xr0 top, xr1 foot) when `left`, else from (xl0,
  * xl1) to the window's right edge `xe`; `off` moves it along. */
 static void hm_hof_bar(EidosUiCtx *c, int y, int left, int a0, int a1, int xe, u32 type)
@@ -1833,7 +1825,7 @@ static void hm_hof_bar(EidosUiCtx *c, int y, int left, int a0, int a1, int xe, u
 
 static void harmonia_hof_mon(EidosUiCtx *c, const UiHofMon *m)
 {
-    int cw = c->canvas->w, ch = c->canvas->h, sz = hm_hof_box(cw, ch), lean = HOF_BAR / 2;
+    int cw = c->canvas->w, ch = c->canvas->h, sz = 96 * m->k, lean = HOF_BAR / 2;
     u32 tcol = ui_type_color(m->type1);
 
     if (m->part == 1) {
@@ -1847,6 +1839,16 @@ static void harmonia_hof_mon(EidosUiCtx *c, const UiHofMon *m)
         }
         return;
     }
+    if (m->p_mon > 0) {
+        /* (the DS's Pokemon stands over its bar's end; this one is larger
+         * than the DS's, so the bar lies over it and the name reads) */
+        int x0 = 6, least = 4 - (sz - m->w * m->k) / 2, y = ch - sz - 4 + m->jy[2];
+        int x;
+
+        x0 = x0 < least ? least : x0;
+        x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
+        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, m->k);
+    }
     if (m->p_name > 0) {
         /* the DS's: 173 DS pixels long, 16 DS rows above the foot; the name
          * 13 in from the bar's end, the level before the steps */
@@ -1857,12 +1859,6 @@ static void harmonia_hof_mon(EidosUiCtx *c, const UiHofMon *m)
         ui_text(c, xl + lean + 18, y + 4, m->name, R(0xFFFFFFu), (s32)R(0xA4A4ACu), UI_FONT_LARGE, 2);
         ui_text(c, cw + off - 52 - ui_text_w(m->level, UI_FONT_LARGE) * 2, y + 4, m->level, R(0xFFFFFFu), (s32)R(0xA4A4ACu),
                 UI_FONT_LARGE, 2);
-    }
-    if (m->p_mon > 0) {
-        int x0 = 6, y = ch - sz - 4 + m->jy[2];
-        int x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
-
-        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, sz / 96);
     }
 }
 
