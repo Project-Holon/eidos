@@ -22,6 +22,15 @@
  *
  *     eidos_review --screens FILE --settings FILE --work DIR [--exe PATH] [--jobs N]
  *
+ * `--batch 1` computes every view of every state ahead of time with no
+ * window and ends, so the app then shows any state at once (`--batch all`:
+ * every device, not only the default ones).  States whose steps start with
+ * another state's steps share one game run: the run takes each one's
+ * picture on its way.  Progress goes to the standard output and to
+ * batch.txt in the work folder; views that gave no picture are listed in
+ * batch_failed.txt.  It stops when the work folder's disk has under 4 GB
+ * left (`--free-floor MB`: another floor).  Pictures are kept as PNG.
+ *
  * Tests: --shot PATH --after SECS [--style NAME] [--type NAME] [--state NAME]
  * draws the window hidden SECS seconds after the start (computing the state
  * meanwhile), writes it as a BMP and exits.  Windows only (the processes).
@@ -587,12 +596,37 @@ static void cache_path(int state, int device, char *out, size_t n)
     char dir[700];
 
     cache_dir(state, dir, sizeof dir);
-    snprintf(out, n, "%s/d%02d.bmp", dir, device);
+    snprintf(out, n, "%s/d%02d.png", dir, device);
+}
+
+/* A picture the game wrote (a BMP: 10 to 25 MB at a phone's or a 4K
+ * window's size) kept as a PNG.  1 when it is kept. */
+static int keep_png(const char *bmp, const char *png)
+{
+    SDL_Surface *sf = SDL_LoadBMP(bmp);
+    int ok;
+
+    if (sf == NULL) {
+        return 0;
+    }
+    ok = SDL_SavePNG(sf, png) ? 1 : 0;
+    SDL_DestroySurface(sf);
+    if (ok) {
+        remove(bmp);
+    }
+    return ok;
 }
 
 /* ------------------------------------------------------------------ */
 /* Computing a view: a hidden game at the device's size takes the picture */
 /* ------------------------------------------------------------------ */
+
+/* A chain run (the batch): after the first `steps` steps of the script, the
+ * picture of `state` (a state whose steps the run's state starts with). */
+static struct {
+    int steps, state;
+} g_marks[MAX_STATES];
+static int g_nmarks;
 
 #ifdef _WIN32
 static char **env_with(char *const *add, int nadd)
@@ -660,7 +694,14 @@ static intptr_t start_game(int s, int d, const char *dir, const char *last, cons
         return 0;
     }
     for (i = 0; i < st->nsteps; i++) {
+        int k;
+
         fprintf(f, "%s\n", st->steps[i]);
+        for (k = 0; k < g_nmarks; k++) {
+            if (g_marks[k].steps == i + 1 && g_marks[k].state != s) {
+                fprintf(f, "shot s%04d\n", g_marks[k].state);
+            }
+        }
     }
     fprintf(f, "%s\n", last);
     fclose(f);
@@ -687,6 +728,7 @@ static intptr_t start_game(int s, int d, const char *dir, const char *last, cons
         ADD("EIDOS_EMBED=");
         ADD("EIDOS_WINDOW_HIDDEN=1");
         ADD("EIDOS_WINDOW_SIZE=%dx%d", dev->w, dev->h);
+        ADD("EIDOS_FAST_FORWARD=max");      /* a hidden run for a picture: as fast as the host can (the steps count game frames) */
     }
     for (i = 0; i < st->nenv; i++) {
         if (strncmp(st->env[i], "NO_WARP=", 8) == 0) {
@@ -757,7 +799,7 @@ static void load_tile(int d)
         t->tex = NULL;
     }
     cache_path(A.state, d, path, sizeof path);
-    sf = SDL_LoadBMP(path);
+    sf = SDL_LoadPNG(path);
     if (sf != NULL) {
         t->tex = SDL_CreateTextureFromSurface(A.r, sf);
         t->pw = sf->w;
@@ -838,6 +880,13 @@ static void run_jobs(void)
             proc_end(j->proc);
             j->proc = 0;
             cache_path(j->state, j->device, path, sizeof path);
+            {
+                char bmp[800];
+
+                cache_dir(j->state, bmp, sizeof bmp);
+                snprintf(bmp + strlen(bmp), sizeof bmp - strlen(bmp), "/d%02d.bmp", j->device);
+                (void)keep_png(bmp, path);
+            }
             if (j->state == A.state) {
                 load_tile(j->device);
                 if (A.tiles[j->device].tex == NULL) {
@@ -1017,7 +1066,7 @@ static void save_comment(int whole)
         return;
     }
     if (!whole && A.pick < 0) {
-        say("Pick a view first (click it), or comment on the whole screen");
+        say("Pick a view first (click it), or comment on the screen");
         return;
     }
     strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M:%S", localtime(&now));
@@ -1434,7 +1483,7 @@ static void draw_right(void)
     }
     w += 8;
     {
-        int w2 = button(x + w, y, "On the whole screen", 0, &hit);
+        int w2 = button(x + w, y, "On this screen (all views)", 0, &hit);
 
         (void)w2;
         if (hit) {
@@ -1442,7 +1491,7 @@ static void draw_right(void)
         }
     }
     y += LINE_H + 18;
-    text(x, y, C_MUTED, "Enter: on the view.  Shift+Enter: the whole screen.");
+    text(x, y, C_MUTED, "Enter: on the view.  Shift+Enter: on the screen, all views.");
     y += LINE_H + 16;
     fill(x, y, inner, 1, C_LINE, 255);
     y += 14;
@@ -1561,6 +1610,266 @@ static void live_frame(SDL_FRect b)
 /* Main                                                                */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* The batch: every view computed ahead of time                         */
+/* ------------------------------------------------------------------ */
+
+#ifdef _WIN32
+/* State a's steps (and its environment) start state b's. */
+static int state_starts(int a, int b)
+{
+    const State *x = &g_states[a], *y = &g_states[b];
+    int i;
+
+    if (x->style != y->style || x->nenv != y->nenv || x->nsteps > y->nsteps) {
+        return 0;
+    }
+    for (i = 0; i < x->nenv; i++) {
+        if (strcmp(x->env[i], y->env[i]) != 0) {
+            return 0;
+        }
+    }
+    for (i = 0; i < x->nsteps; i++) {
+        if (strcmp(x->steps[i], y->steps[i]) != 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+typedef struct BatchJob {
+    intptr_t proc;
+    int device, n;
+    int states[MAX_STATES];     /* the states this run photographs */
+    uint32_t started;
+} BatchJob;
+
+/* A finished run's pictures, kept on a thread of their own (a 4K BMP takes
+ * most of a second to pack: on the scheduling loop it held the next game
+ * back). */
+typedef struct BatchKeep {
+    int device, n;
+    char dir[800];              /* the run's shots, in a folder of their own */
+    int states[MAX_STATES];
+} BatchKeep;
+
+static volatile LONG g_keep_done, g_keep_failed, g_keep_threads;
+static CRITICAL_SECTION g_keep_lock;
+static FILE *g_keep_log;
+
+static unsigned __stdcall batch_keep(void *arg)
+{
+    BatchKeep *b = (BatchKeep *)arg;
+    int k;
+
+    for (k = 0; k < b->n; k++) {
+        char bmp[900], dir[800], png[900];
+        const State *st = &g_states[b->states[k]];
+
+        snprintf(bmp, sizeof bmp, "%s/s%04d.bmp", b->dir, b->states[k]);
+        cache_dir(b->states[k], dir, sizeof dir);
+        make_dirs(dir);
+        cache_path(b->states[k], b->device, png, sizeof png);
+        if (keep_png(bmp, png)) {
+            InterlockedIncrement(&g_keep_done);
+        } else {
+            InterlockedIncrement(&g_keep_failed);
+            EnterCriticalSection(&g_keep_lock);
+            if (g_keep_log != NULL) {
+                fprintf(g_keep_log, "%s %s %s: %s %s\n", k_styles[st->style], st->type, st->name, k_devices[b->device].group,
+                        k_devices[b->device].name);
+                fflush(g_keep_log);
+            }
+            LeaveCriticalSection(&g_keep_lock);
+        }
+    }
+    _rmdir(b->dir);             /* (empty when every picture was kept) */
+    free(b);
+    InterlockedDecrement(&g_keep_threads);
+    return 0;
+}
+
+static unsigned long long g_free_floor_mb = 4096ull;
+
+static unsigned long long disk_free_mb(const char *dir)
+{
+    ULARGE_INTEGER avail;
+
+    return GetDiskFreeSpaceExA(dir, &avail, NULL, NULL) ? (unsigned long long)(avail.QuadPart >> 20) : ~0ull;
+}
+
+static int batch_run(int all_devices)
+{
+    static u8 pending[MAX_STATES][DEVICE_COUNT], leaf[MAX_STATES];
+    static BatchJob jobs[MAX_JOBS];
+    int keep_serial = 0;
+    int total = 0, done = 0, failed = 0, had = 0, s, d, i, k, low_disk = 0, next_s = 0, next_d = 0, more = 1;
+    uint32_t t0 = SDL_GetTicks(), said = 0;
+    char path[900];
+    FILE *flog;
+
+    InitializeCriticalSection(&g_keep_lock);
+
+    A.all_devices = all_devices;
+    for (s = 0; s < g_nstates; s++) {
+        leaf[s] = 1;
+        for (k = 0; k < g_nstates; k++) {
+            if (k != s && g_states[k].nsteps > g_states[s].nsteps && state_starts(s, k)) {
+                leaf[s] = 0;
+                break;
+            }
+        }
+        for (d = 0; d < DEVICE_COUNT; d++) {
+            if (shown_device(d)) {
+                total++;
+                had += cached(s, d);
+            }
+        }
+    }
+    done = had;
+    snprintf(path, sizeof path, "%s/batch_failed.txt", A.work);
+    flog = fopen(path, "wb");
+    g_keep_log = flog;
+    printf("eidos_review: batch: %d views, %d kept from before, %d games at a time\n", total, had, A.jobs_max);
+    fflush(stdout);
+    for (;;) {
+        int running = 0;
+
+        for (i = 0; i < A.jobs_max; i++) {
+            BatchJob *j = &jobs[i];
+
+            if (j->proc > 0 && (proc_done(j->proc) || SDL_GetTicks() - j->started > 900000u)) {
+                BatchKeep *b = (BatchKeep *)malloc(sizeof *b);
+
+                proc_end(j->proc);
+                j->proc = 0;
+                for (k = 0; k < j->n; k++) {
+                    pending[j->states[k]][j->device] = 2;     /* tried */
+                }
+                if (b != NULL) {
+                    char shots[800];
+
+                    /* (the shots leave the slot's folder: its next run writes there) */
+                    snprintf(shots, sizeof shots, "%s/jobs/b%d/shots", A.work, i);
+                    snprintf(b->dir, sizeof b->dir, "%s/jobs/keep%06d", A.work, keep_serial++);
+                    if (rename(shots, b->dir) != 0) {
+                        snprintf(b->dir, sizeof b->dir, "%s", shots);
+                    }
+                    b->device = j->device;
+                    b->n = j->n;
+                    memcpy(b->states, j->states, (size_t)j->n * sizeof j->states[0]);
+                    InterlockedIncrement(&g_keep_threads);
+                    CloseHandle((HANDLE)_beginthreadex(NULL, 0, batch_keep, b, 0, NULL));
+                } else {
+                    InterlockedExchangeAdd(&g_keep_failed, j->n);
+                }
+            }
+            if (j->proc == 0 && more && !low_disk) {
+                /* the next leaf and device with a view to compute */
+                for (; next_s < g_nstates; next_s++, next_d = 0) {
+                    if (!leaf[next_s]) {
+                        continue;
+                    }
+                    for (; next_d < DEVICE_COUNT; next_d++) {
+                        int last = -1;
+
+                        if (!shown_device(next_d)) {
+                            continue;
+                        }
+                        j->n = 0;
+                        g_nmarks = 0;
+                        for (k = 0; k < g_nstates; k++) {
+                            if (state_starts(k, next_s) && !pending[k][next_d] && !cached(k, next_d)) {
+                                j->states[j->n++] = k;
+                                if (last < 0 || g_states[k].nsteps > g_states[last].nsteps) {
+                                    last = k;
+                                }
+                            }
+                        }
+                        if (j->n > 0) {
+                            char dir[700], shots[800], tail[120];
+
+                            for (k = 0; k < j->n; k++) {
+                                pending[j->states[k]][next_d] = 1;
+                                if (j->states[k] != last) {
+                                    g_marks[g_nmarks].steps = g_states[j->states[k]].nsteps;
+                                    g_marks[g_nmarks].state = j->states[k];
+                                    g_nmarks++;
+                                }
+                            }
+                            snprintf(dir, sizeof dir, "%s/jobs/b%d", A.work, i);
+                            snprintf(shots, sizeof shots, "%s/shots", dir);
+                            make_dirs(shots);
+                            snprintf(tail, sizeof tail, "frames 10\nshot s%04d\nframes 4\nquit", last);
+                            j->device = next_d;
+                            j->proc = start_game(last, next_d, dir, tail, shots, NULL);
+                            j->started = SDL_GetTicks();
+                            g_nmarks = 0;
+                            if (j->proc == 0) {
+                                InterlockedExchangeAdd(&g_keep_failed, j->n);
+                                for (k = 0; k < j->n; k++) {
+                                    pending[j->states[k]][next_d] = 2;
+                                }
+                                j->n = 0;
+                            }
+                            next_d++;
+                            break;
+                        }
+                    }
+                    if (j->proc > 0) {
+                        break;
+                    }
+                }
+                if (next_s >= g_nstates) {
+                    more = 0;
+                }
+            }
+            running += j->proc > 0;
+        }
+        done = had + (int)g_keep_done;
+        failed = (int)g_keep_failed;
+        if (SDL_GetTicks() - said > 5000u || (running == 0 && g_keep_threads == 0 && (!more || low_disk))) {
+            uint32_t el = (SDL_GetTicks() - t0) / 1000u;
+            int made = done - had, left = total - done - failed;
+            unsigned eta = made > 0 ? (unsigned)((unsigned long long)el * (unsigned)left / (unsigned)made) : 0u;
+            FILE *f;
+
+            said = SDL_GetTicks();
+            if (disk_free_mb(A.work) < g_free_floor_mb) {
+                low_disk = 1;
+            }
+            snprintf(path, sizeof path, "%s/batch.txt", A.work);
+            f = fopen(path, "wb");
+            for (k = 0; k < 2; k++) {
+                FILE *o = k == 0 ? stdout : f;
+
+                if (o == NULL) {
+                    continue;
+                }
+                fprintf(o, "eidos_review: batch: %d of %d views, %d failed, %d games running, %u min in", done, total, failed,
+                        running, el / 60u);
+                if (made > 0 && left > 0) {
+                    fprintf(o, ", about %u min left", eta / 60u + 1u);
+                }
+                fprintf(o, "%s\n", low_disk ? " (stopping: the work folder's disk is at its floor)" : "");
+                fflush(o);
+            }
+            if (f != NULL) {
+                fclose(f);
+            }
+        }
+        if (running == 0 && g_keep_threads == 0 && (!more || low_disk)) {
+            break;
+        }
+        SDL_Delay(50);
+    }
+    if (flog != NULL) {
+        fclose(flog);
+    }
+    return low_disk ? 3 : failed > 0 ? 1 : 0;
+}
+#endif
+
 static const char *arg(int argc, char **argv, const char *name)
 {
     int i;
@@ -1625,6 +1934,16 @@ int main(int argc, char **argv)
             snprintf(to, sizeof to, "%s/bin/SDL3.dll", A.work);
             copy_file(from, to);
         }
+    }
+#endif
+#ifdef _WIN32
+    if ((s = arg(argc, argv, "--batch")) != NULL) {
+        const char *fl = arg(argc, argv, "--free-floor");
+
+        if (fl != NULL && atoi(fl) > 0) {
+            g_free_floor_mb = (unsigned long long)atoi(fl);
+        }
+        return batch_run(strcmp(s, "all") == 0);
     }
 #endif
     shot = arg(argc, argv, "--shot");
