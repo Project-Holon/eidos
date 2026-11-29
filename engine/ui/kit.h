@@ -265,6 +265,9 @@ void ui_mon_front_form_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 
  * (the box places it: the picture stands on its bottom, centred).  For a
  * scene that shows the Pokemon large (the Hall of Fame). */
 void ui_mon_front_form_draw_at(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h, int k);
+/* The standing picture's drawn box in its own pixels (what the draw calls
+ * centre in their box and stand on its bottom).  0 when there is one. */
+int ui_mon_front_form_size(u16 species, u8 form, int shiny, int *w, int *h);
 
 /* ------------------------------------------------------------------ */
 /* Pieces (docs/ui-kit.md, "Pieces")                                   */

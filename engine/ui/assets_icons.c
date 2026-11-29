@@ -433,12 +433,15 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int frame)
  * normal and shiny palettes.  The picture is a rig of body-part cells
  * (engine/g2d/rig.c loads it and plays it: g2d_rig_play_*); its multi-cell
  * animation 0 is the idle animation the game loops in battle and on the
- * starter stage.  One rig is kept at a time, and one animation of it: it
- * starts when the picture is first asked for at a time other than 0 and
- * runs with the caller's clock (a clock that goes back, or jumps on by more
- * than PLAY_GAP ticks, starts it again: the picture was away).  Time 0 is
- * the standing picture, kept apart: callers ask for it to measure while the
- * animation runs.
+ * starter stage.  A few rigs are kept (FRONT_SLOTS: a party's six and two
+ * more; the one asked for longest ago makes room for a new one), and one
+ * animation of each: it starts when the picture is first asked for at a
+ * time other than 0 and runs with the caller's clock (a clock that goes
+ * back, or jumps on by more than PLAY_GAP ticks, starts it again: the
+ * picture was away).  Time 0 is the standing picture, kept apart: callers
+ * ask for it to measure while the animation runs.  A picture handed out
+ * stays good until its rig makes room (eight other fronts asked for) or
+ * its own animation is asked for again.
  *
  * A form's pictures are where the game's POKEGRA_CalcArcIndex puts them
  * (arm9 pokegra.c, sdk/form_gfx.c): the game's forms count from the slot
@@ -458,9 +461,8 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int frame)
 
 static BwArcFile g_rig_arc;
 static int       g_rig_arc_state;           /* 0 not tried, 1 open, -1 failed */
-static G2dRig    g_rig;
-static int       g_rig_species = -1, g_rig_form, g_rig_shiny, g_rig_ok;
 #define PLAY_GAP 600u
+#define FRONT_SLOTS 8
 
 typedef struct FrontPic {
     UiImage im;
@@ -468,10 +470,22 @@ typedef struct FrontPic {
     int     ox, oy;
 } FrontPic;
 
-static FrontPic   g_front, g_rest;
-static G2dRigPlay g_play;
-static int        g_play_on;
-static u32        g_play_base;
+/* One Pokemon's front: its rig, the standing picture, the animation's
+ * picture and its player, and the standing picture's drawn box
+ * (mon_front_draw). */
+typedef struct FrontSlot {
+    G2dRig     rig;
+    int        species, form, shiny, ok;    /* species -1: free */
+    FrontPic   front, rest;
+    G2dRigPlay play;
+    int        play_on;
+    u32        play_base;
+    int        measured, m_x0, m_y0, m_w, m_h, m_ox, m_oy;
+    u32        used;                        /* g_front_clock when it was last asked for */
+} FrontSlot;
+
+static FrontSlot *g_slots;                  /* FRONT_SLOTS of them, from the heap */
+static u32        g_front_clock;
 
 static void pic_drop(FrontPic *f)
 {
@@ -479,17 +493,24 @@ static void pic_drop(FrontPic *f)
     memset(f, 0, sizeof *f);
 }
 
+static void slot_drop(FrontSlot *sl)
+{
+    if (sl->ok) {
+        g2d_rig_free(&sl->rig);
+    }
+    pic_drop(&sl->front);
+    pic_drop(&sl->rest);
+    memset(sl, 0, sizeof *sl);
+    sl->species = -1;
+}
+
 static void rig_drop(void)
 {
-    if (g_rig_ok) {
-        g2d_rig_free(&g_rig);
+    int i;
+
+    for (i = 0; g_slots != NULL && i < FRONT_SLOTS; i++) {
+        slot_drop(&g_slots[i]);
     }
-    memset(&g_rig, 0, sizeof g_rig);
-    g_rig_ok = 0;
-    g_rig_species = -1;
-    g_play_on = 0;
-    pic_drop(&g_front);
-    pic_drop(&g_rest);
 }
 
 /* The members of a form's front: its sheets' first member and its palette. */
@@ -513,54 +534,75 @@ static void rig_members(u16 species, u8 form, int shiny, u32 *block, u32 *pal)
     }
 }
 
-static int rig_use_form(u16 species, u8 form, int shiny)
+/* The slot of a form's front, loaded if it is not kept (NULL: no such
+ * picture; the slot remembers that, so a missing one is not tried again
+ * every frame). */
+static FrontSlot *rig_use_form(u16 species, u8 form, int shiny)
 {
+    static u32 gen;
+    FrontSlot *sl = NULL;
     u32 block, pal;
+    int i;
 
-    if (g_rig_species == (int)species && g_rig_form == (int)form && g_rig_shiny == shiny) {
-        return g_rig_ok;
-    }
-    rig_drop();
-    g_rig_species = species;
-    g_rig_form = form;
-    g_rig_shiny = shiny;
-    {
-        static u32 gen;
-
-        if (gen != eidos_ui_data_generation()) {
-            /* another game's data: its own archive */
-            gen = eidos_ui_data_generation();
-            if (g_rig_arc_state == 1) {
-                bw_arc_close(&g_rig_arc);
-            }
-            g_rig_arc_state = 0;
+    if (g_slots == NULL) {
+        g_slots = (FrontSlot *)calloc(FRONT_SLOTS, sizeof *g_slots);
+        if (g_slots == NULL) {
+            return NULL;
+        }
+        for (i = 0; i < FRONT_SLOTS; i++) {
+            g_slots[i].species = -1;
         }
     }
+    if (gen != eidos_ui_data_generation()) {
+        /* another game's data: its own archive, its own pictures */
+        gen = eidos_ui_data_generation();
+        rig_drop();
+        if (g_rig_arc_state == 1) {
+            bw_arc_close(&g_rig_arc);
+        }
+        g_rig_arc_state = 0;
+    }
+    g_front_clock++;
+    for (i = 0; i < FRONT_SLOTS; i++) {
+        FrontSlot *q = &g_slots[i];
+
+        if (q->species == (int)species && q->form == (int)form && q->shiny == shiny) {
+            q->used = g_front_clock;
+            return q->ok ? q : NULL;
+        }
+        if (sl == NULL || (q->species < 0 && sl->species >= 0) || ((q->species < 0) == (sl->species < 0) && q->used < sl->used)) {
+            sl = q;         /* a free one, else the one asked for longest ago */
+        }
+    }
+    slot_drop(sl);
+    sl->species = species;
+    sl->form = form;
+    sl->shiny = shiny;
+    sl->used = g_front_clock;
     if (g_rig_arc_state == 0) {
         g_rig_arc_state = bw_arc_open(&g_rig_arc, RIG_ARCHIVE) == 0 ? 1 : -1;
     }
     if (g_rig_arc_state != 1 || species == 0) {
-        return 0;
+        return NULL;
     }
     rig_members(species, form, shiny, &block, &pal);
-    if (g2d_rig_load(&g_rig, &g_rig_arc, block, RIG_FRONT) != 0) {
-        memset(&g_rig, 0, sizeof g_rig);
-        return 0;
+    if (g2d_rig_load(&sl->rig, &g_rig_arc, block, RIG_FRONT) != 0) {
+        memset(&sl->rig, 0, sizeof sl->rig);
+        return NULL;
     }
-    g_rig_ok = 1;
-    if (g2d_rig_load_palette(&g_rig, &g_rig_arc, pal) != 0 || g_rig.nmcr.num_multi_cell == 0) {
-        rig_drop();
-        g_rig_species = species;
-        g_rig_form = form;
-        g_rig_shiny = shiny;
-        return 0;
+    if (g2d_rig_load_palette(&sl->rig, &g_rig_arc, pal) != 0 || sl->rig.nmcr.num_multi_cell == 0) {
+        g2d_rig_free(&sl->rig);
+        memset(&sl->rig, 0, sizeof sl->rig);
+        return NULL;
     }
-    return 1;
+    sl->ok = 1;
+    return sl;
 }
 
 /* The player's picture now into `f` (its old picture stays on a failure). */
 static int pic_take(FrontPic *f, const G2dRigPlay *play)
 {
+    const G2dRig *rig = play->rig;
     G2dPose pose;
     u8 *px;
     u32 i, n;
@@ -578,13 +620,13 @@ static int pic_take(FrontPic *f, const G2dRigPlay *play)
         u8 v = pose.indices[i];
         u8 *d = px + (size_t)i * 4u;
 
-        if (v == 0 || v >= g_rig.palette.count) {
+        if (v == 0 || v >= rig->palette.count) {
             d[0] = d[1] = d[2] = d[3] = 0;
             continue;
         }
-        d[0] = g_rig.palette.colors[v].r;
-        d[1] = g_rig.palette.colors[v].g;
-        d[2] = g_rig.palette.colors[v].b;
+        d[0] = rig->palette.colors[v].r;
+        d[1] = rig->palette.colors[v].g;
+        d[2] = rig->palette.colors[v].b;
         d[3] = 255;
     }
     free(f->px);
@@ -598,44 +640,50 @@ static int pic_take(FrontPic *f, const G2dRigPlay *play)
     return 0;
 }
 
-const UiImage *ui_mon_front_form_anim(u16 species, u8 form, int shiny, u32 t, int *ox, int *oy)
+/* The slot's picture at time t (0: the standing one). */
+static const FrontPic *slot_pic(FrontSlot *sl, u32 t)
 {
     FrontPic *f;
 
-    if (!rig_use_form(species, form, shiny)) {
-        return NULL;
-    }
     if (t == 0) {
-        f = &g_rest;
+        f = &sl->rest;
         if (f->px == NULL) {
             G2dRigPlay *play = (G2dRigPlay *)malloc(sizeof *play);
 
             if (play != NULL) {
-                g2d_rig_play_start(play, &g_rig, 0);
+                g2d_rig_play_start(play, &sl->rig, 0);
                 (void)pic_take(f, play);
                 free(play);
             }
         }
     } else {
-        u32 at = g_play_base + g_play.t;
+        u32 at = sl->play_base + sl->play.t;
         int moved = 0;
 
-        f = &g_front;
-        if (!g_play_on || t < at || t - at > PLAY_GAP) {
-            g2d_rig_play_start(&g_play, &g_rig, 0);
-            g_play_on = 1;
-            g_play_base = t;
+        f = &sl->front;
+        if (!sl->play_on || t < at || t - at > PLAY_GAP) {
+            g2d_rig_play_start(&sl->play, &sl->rig, 0);
+            sl->play_on = 1;
+            sl->play_base = t;
             moved = 1;
         }
-        while (g_play_base + g_play.t < t) {
-            g2d_rig_play_tick(&g_play);
+        while (sl->play_base + sl->play.t < t) {
+            g2d_rig_play_tick(&sl->play);
             moved = 1;
         }
         if (moved || f->px == NULL) {
-            (void)pic_take(f, &g_play);     /* a failure keeps the last frame */
+            (void)pic_take(f, &sl->play);   /* a failure keeps the last frame */
         }
     }
-    if (f->px == NULL) {
+    return f->px != NULL ? f : NULL;
+}
+
+const UiImage *ui_mon_front_form_anim(u16 species, u8 form, int shiny, u32 t, int *ox, int *oy)
+{
+    FrontSlot *sl = rig_use_form(species, form, shiny);
+    const FrontPic *f = sl != NULL ? slot_pic(sl, t) : NULL;
+
+    if (f == NULL) {
         return NULL;
     }
     if (ox != NULL) *ox = f->ox;
@@ -652,25 +700,24 @@ const UiImage *ui_mon_front_anim(u16 species, int shiny, u32 t, int *ox, int *oy
  * scale at which the loop's first frame fits, that frame's drawn pixels
  * centred and standing on the box's bottom, the later frames placed by
  * the rig's origin so the loop moves about a fixed point. */
-/* scale 0: the largest whole one that fits, 2 at most */
-static void mon_front_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h, int scale)
+/* The standing picture's drawn box, measured once a slot.  0 when it has
+ * one. */
+static int slot_measure(FrontSlot *sl)
 {
-    static int f_species = -1, f_form, f_shiny, f_x0, f_y0, f_w, f_h, f_ox, f_oy;
-    const UiImage *im;
-    int ox, oy, k;
+    const FrontPic *f;
 
-    if (species != f_species || form != f_form || shiny != f_shiny) {
+    if (!sl->measured) {
         int xx, yy, x0, y0, x1 = -1, y1 = -1;
 
-        im = ui_mon_front_form_anim(species, form, shiny, 0, &f_ox, &f_oy);
-        if (im == NULL) {
-            return;
+        f = slot_pic(sl, 0);
+        if (f == NULL) {
+            return -1;
         }
-        x0 = im->w;
-        y0 = im->h;
-        for (yy = 0; yy < im->h; yy++) {
-            for (xx = 0; xx < im->w; xx++) {
-                if (im->rgba[((size_t)yy * (size_t)im->w + (size_t)xx) * 4 + 3] != 0) {
+        x0 = f->im.w;
+        y0 = f->im.h;
+        for (yy = 0; yy < f->im.h; yy++) {
+            for (xx = 0; xx < f->im.w; xx++) {
+                if (f->im.rgba[((size_t)yy * (size_t)f->im.w + (size_t)xx) * 4 + 3] != 0) {
                     if (xx < x0) x0 = xx;
                     if (xx > x1) x1 = xx;
                     if (yy < y0) y0 = yy;
@@ -679,17 +726,42 @@ static void mon_front_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t
             }
         }
         if (x1 < x0) {
-            return;
+            return -1;
         }
-        f_species = species;
-        f_form = form;
-        f_shiny = shiny;
-        f_x0 = x0;
-        f_y0 = y0;
-        f_w = x1 - x0 + 1;
-        f_h = y1 - y0 + 1;
+        sl->measured = 1;
+        sl->m_x0 = x0;
+        sl->m_y0 = y0;
+        sl->m_w = x1 - x0 + 1;
+        sl->m_h = y1 - y0 + 1;
+        sl->m_ox = f->ox;
+        sl->m_oy = f->oy;
     }
-    k = w / f_w < h / f_h ? w / f_w : h / f_h;
+    return 0;
+}
+
+int ui_mon_front_form_size(u16 species, u8 form, int shiny, int *w, int *h)
+{
+    FrontSlot *sl = rig_use_form(species, form, shiny);
+
+    if (sl == NULL || slot_measure(sl) != 0) {
+        return -1;
+    }
+    *w = sl->m_w;
+    *h = sl->m_h;
+    return 0;
+}
+
+/* scale 0: the largest whole one that fits, 2 at most */
+static void mon_front_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h, int scale)
+{
+    FrontSlot *sl = rig_use_form(species, form, shiny);
+    const FrontPic *f;
+    int k;
+
+    if (sl == NULL || slot_measure(sl) != 0) {
+        return;
+    }
+    k = w / sl->m_w < h / sl->m_h ? w / sl->m_w : h / sl->m_h;
     if (scale > 0) {
         k = scale;
     } else if (k < 1) {
@@ -697,14 +769,14 @@ static void mon_front_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t
     } else if (k > 2) {
         k = 2;              /* a large window's bigger box: no giant sprites */
     }
-    im = ui_mon_front_form_anim(species, form, shiny, t, &ox, &oy);
-    if (im != NULL) {
+    f = slot_pic(sl, t);
+    if (f != NULL) {
         /* the first frame's drawn box at the bottom centre, its origin
          * there; this frame placed by its own origin */
-        int gx = x + (w - f_w * k) / 2 + (f_ox - f_x0) * k;
-        int gy = y + h - f_h * k + (f_oy - f_y0) * k;
+        int gx = x + (w - sl->m_w * k) / 2 + (sl->m_ox - sl->m_x0) * k;
+        int gy = y + h - sl->m_h * k + (sl->m_oy - sl->m_y0) * k;
 
-        ui_image(c, gx - ox * k, gy - oy * k, im, k);
+        ui_image(c, gx - f->ox * k, gy - f->oy * k, &f->im, k);
     }
 }
 

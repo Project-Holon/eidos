@@ -5233,17 +5233,71 @@ static void hof_champion_kosmos(EidosUiCtx *c, UiHofChampion *m, int measure)
 /* ---- the scene ---- */
 
 /*
+ * The party as the champion scene shows it: each Pokemon's picture and its
+ * standing box, and the starter if the party has one: the first Pokemon
+ * of Snivy's, Tepig's or Oshawott's line (the species 495 to 503: the
+ * three starters and their evolutions).  With a starter the trainer and
+ * it stand together in the window's middle, so the trainer is half the
+ * pair's other part left of the middle.
+ */
+#define HOF_STARTER_FIRST 495
+#define HOF_STARTER_LAST  503
+#define HOF_TRAINER_W     36    /* the trainer's width, DS pixels */
+#define HOF_PAIR_GAP      6     /* between the trainer and the starter */
+
+typedef struct HofParty {
+    struct { u16 species; u8 form; int shiny, w, h; } mon[6];
+    int n;
+    int starter;            /* its place in mon[]; -1: none */
+    int trainer_dx;         /* the trainer's middle from the window's, DS pixels */
+} HofParty;
+
+static void hof_party(const u8 *hw, HofParty *pt)
+{
+    int i;
+
+    memset(pt, 0, sizeof *pt);
+    pt->starter = -1;
+    if (hw == NULL || POKE_TOOL_GetPartyValue == NULL) {
+        return;
+    }
+    for (i = 0; i < 6 && i < (int)rd8(hw, HOF_COUNT); i++) {
+        void *pp = rdp(hw, HOF_PARTY + (u32)i * 4u);
+        int k = pt->n;
+
+        if (pp == NULL) {
+            continue;
+        }
+        pt->mon[k].species = (u16)POKE_TOOL_GetPartyValue(pp, 5, 0);
+        pt->mon[k].form = (u8)POKE_TOOL_GetPartyValue(pp, 0x6F, 0);
+        pt->mon[k].shiny = mon_shiny_box(pp);
+        if (ui_mon_front_form_size(pt->mon[k].species, pt->mon[k].form, pt->mon[k].shiny, &pt->mon[k].w, &pt->mon[k].h) != 0) {
+            continue;
+        }
+        if (pt->starter < 0 && pt->mon[k].species >= HOF_STARTER_FIRST && pt->mon[k].species <= HOF_STARTER_LAST) {
+            pt->starter = k;
+        }
+        pt->n++;
+    }
+    if (pt->starter >= 0) {
+        pt->trainer_dx = -(HOF_PAIR_GAP + pt->mon[pt->starter].w) / 2;
+    }
+}
+
+/*
  * The champion's stage: the window at a whole number of canvas pixels a DS
  * pixel (twice, at the canvas's 360 rows).  The trainer (the game's: x 88,
- * feet 141 down the lower screen) stands 64 hundredths across, its feet a
- * little above the style's lower band.  Told to the game every frame of
- * the Hall of Fame (the ov180 patch gives its sprites that surface when it
- * makes them, before the scene shows).
+ * feet 141 down the lower screen) stands in the window's middle, or beside
+ * it with the party's starter (hof_party), its feet a little above the
+ * style's lower band.  Told to the game every frame of the Hall of Fame
+ * (the ov180 patch gives its sprites that surface when it makes them,
+ * before the scene shows; the party is the same all through it).
  */
-static void hof_stage(EidosUiCtx *c, UiHofChampion *m, int *s, int *x0, int *y0, int *cols, int *rows)
+static void hof_stage(EidosUiCtx *c, const u8 *hw, UiHofChampion *m, int *s, int *x0, int *y0, int *cols, int *rows)
 {
     const UiThemeOps *th = ui_theme_active();
     int cw = c->canvas->w, ch = c->canvas->h;
+    HofParty pt;
 
     memset(m, 0, sizeof *m);
     if (th != NULL && th->hof_champion != NULL) {
@@ -5256,7 +5310,8 @@ static void hof_stage(EidosUiCtx *c, UiHofChampion *m, int *s, int *x0, int *y0,
     *rows = (ch + *s - 1) / *s;
     *cols = *cols > 448 ? 448 : *cols;
     *rows = *rows > 192 ? 192 : *rows;
-    *x0 = 88 - *cols * 64 / 100;
+    hof_party(hw, &pt);
+    *x0 = 88 - (*cols / 2 + pt.trainer_dx);
     *y0 = 141 - (*rows - m->foot / *s - 5);
     if (bw_ui_hof_stage_set != NULL) {
         bw_ui_hof_stage_set(*x0, *y0, *cols, *rows);
@@ -5347,35 +5402,218 @@ static void hof_mon(EidosUiCtx *c, const EidosUiFrame *in, const u8 *hw, int fad
 }
 
 /*
+ * The party around the trainer, all of it at once.  A place is a
+ * Pokemon's middle from the window's and how far its feet are over the
+ * front row's (canvas pixels), its size (canvas pixels a picture pixel),
+ * the edge it comes in from, and its layer (drawn low to high).
+ *
+ * Without a starter (hof_place_row).  All at the stage's size.  The front
+ * row: up to four Pokemon, in the party's order the first at the
+ * trainer's left, the second at its right, the third and the fourth at
+ * the ends, each side packed from the trainer out by the pictures' own
+ * widths (4 DS pixels apart, or as much over each other as the window's
+ * half asks).  Behind it: the fifth and the sixth of a party that has
+ * them, and those are the two tallest pictures, so they show over the
+ * row (a short one there would be hidden); each stands behind the place
+ * where its side's two meet, raised by up to 30 DS pixels (less when its
+ * head would reach the style's upper band, never under 16).
+ *
+ * With a starter (hof_place_starter).  The trainer and the starter stand
+ * alone in front, in the window's middle.  The others stand behind them
+ * in one row over the window's width, five cells of one width, all
+ * raised alike (up to 34 DS pixels, by the tallest of them; never under
+ * 16): five fill the cells in the party's order, the tallest of them in
+ * the middle cell, behind the pair, so its head shows over them; four
+ * take the two cells at each end, three the two ends and the middle (the
+ * tallest), two the ends, one the left end.  The scene behind the pair
+ * (the ball, the row) is then darkened a little (HOF_BACK_DIM), so the
+ * pair stands out of it; the trainer, the starter and the sparkles keep
+ * their light.
+ *
+ * `s`: the stage's size; `half`: half the window, canvas pixels; `room`:
+ * the rows from the front row's feet up to the style's upper band, DS
+ * pixels.  Layers 0 and 1 are behind the darkening, 2 in front of it.
+ */
+#define HOF_BACK_DIM 96
+
+typedef struct HofPlace {
+    int x, up, k, right, layer;
+} HofPlace;
+
+static void hof_place_row(const HofParty *pt, HofPlace *pl, int s, int half, int room)
+{
+    int i, k, nf = 0, nb = 0, order[6], back[6] = { 0, 0, 0, 0, 0, 0 }, in_w[2] = { 0, 0 }, out_w[2] = { 0, 0 };
+    const int trainer = HOF_TRAINER_W / 2;
+
+    half /= s;
+    for (k = 0; k < pt->n - 4; k++) {
+        int best = -1;
+
+        for (i = 0; i < pt->n; i++) {
+            if (!back[i] && (best < 0 || pt->mon[i].h > pt->mon[best].h)) {
+                best = i;
+            }
+        }
+        back[best] = 1;
+    }
+    for (i = 0; i < pt->n; i++) {
+        if (!back[i]) {
+            pl[i].right = nf & 1;
+            if (nf < 2) {
+                in_w[nf & 1] = pt->mon[i].w;
+            } else {
+                out_w[nf & 1] = pt->mon[i].w;
+            }
+            order[i] = nf++;
+        } else {
+            pl[i].right = nb & 1;
+            order[i] = 4 + nb++;
+        }
+    }
+    for (i = 0; i < pt->n; i++) {
+        int side = pl[i].right, gap = (half - 8 - trainer - in_w[side] - out_w[side]) / 2;     /* (8: a loop's reach past its standing box) */
+        int in_cx, out_cx, cx;
+
+        gap = gap > 4 ? 4 : gap;
+        in_cx = trainer + gap + in_w[side] / 2;
+        out_cx = trainer + gap + in_w[side] + gap + out_w[side] / 2;
+        pl[i].up = 0;
+        pl[i].k = s;
+        if (order[i] < 2) {
+            cx = in_cx;
+            pl[i].layer = 2;
+        } else if (order[i] < 4) {
+            cx = out_cx;
+            pl[i].layer = 1;
+        } else {
+            int up = room - pt->mon[i].h;
+
+            cx = out_w[side] > 0 ? (in_cx + out_cx) / 2 : in_cx + in_w[side] / 2;
+            pl[i].up = (up > 30 ? 30 : up < 16 ? 16 : up) * s;
+            pl[i].layer = 0;
+        }
+        pl[i].x = (side ? cx : -cx) * s;
+    }
+}
+
+static void hof_place_starter(const HofParty *pt, HofPlace *pl, int s, int half, int room)
+{
+    static const signed char k_cells[6][5] = {
+        { -1, -1, -1, -1, -1 }, { 0, -1, -1, -1, -1 }, { 0, 4, -1, -1, -1 }, { 0, 4, -1, -1, -1 }, { 0, 1, 3, 4, -1 },
+        { 0, 1, 3, 4, -1 },
+    };
+    int st = pt->starter, others = pt->n - 1, i, mid = -1, maxh = 0, up, placed = 0;
+    int width = half * 2 / s - 16, cell = width / 5;
+
+    for (i = 0; i < pt->n; i++) {
+        if (i != st) {
+            maxh = pt->mon[i].h > maxh ? pt->mon[i].h : maxh;
+        }
+    }
+    up = room - maxh;
+    up = (up > 34 ? 34 : up < 16 ? 16 : up) * s;
+    pl[st].x = (pt->trainer_dx + HOF_TRAINER_W / 2 + HOF_PAIR_GAP + pt->mon[st].w / 2) * s;
+    pl[st].up = 0;
+    pl[st].k = s;
+    pl[st].right = 1;
+    pl[st].layer = 2;
+    if (others == 5 || others == 3) {
+        /* the middle cell: the tallest */
+        for (i = 0; i < pt->n; i++) {
+            if (i != st && (mid < 0 || pt->mon[i].h > pt->mon[mid].h)) {
+                mid = i;
+            }
+        }
+    }
+    for (i = 0; i < pt->n; i++) {
+        int j;
+
+        if (i == st) {
+            continue;
+        }
+        j = i == mid ? 2 : k_cells[others][placed++];
+        pl[i].x = (-width / 2 + cell * j + cell / 2) * s;
+        pl[i].up = up;
+        pl[i].k = s;
+        pl[i].right = j > 2 || (j == 2 && (i & 1));
+        pl[i].layer = j == 1 || j == 3 ? 1 : 0;
+    }
+}
+
+/*
+ * The party, `t` frames after it came: each side glides in from its edge
+ * of the window, all at once, 24 frames; then every picture plays its
+ * idle loop.  `feet`: the front row's feet (canvas rows); `top`: the rows
+ * the upper band takes.
+ */
+#define HOF_TEAM_IN 24u
+
+static void hof_team(EidosUiCtx *c, const u8 *hw, u32 t, int s, int feet, int top)
+{
+    HofParty pt;
+    HofPlace pl[6];
+    int cw = c->canvas->w, i, pass;
+    int p = hof_ease(t > HOF_TEAM_IN ? HOF_TEAM_IN : t, HOF_TEAM_IN);
+    u32 clock = t > HOF_TEAM_IN ? t - HOF_TEAM_IN : 0u;
+
+    hof_party(hw, &pt);
+    if (pt.n == 0) {
+        return;
+    }
+    if (pt.starter >= 0) {
+        hof_place_starter(&pt, pl, s, cw / 2, (feet - top) / s);
+    } else {
+        hof_place_row(&pt, pl, s, cw / 2, (feet - top) / s);
+    }
+    for (pass = 0; pass < 3; pass++) {
+        if (pass == 2 && pt.starter >= 0) {
+            ui_fill(c, 0, 0, cw, c->canvas->h, 0x000000u, HOF_BACK_DIM * p / 256);
+        }
+        for (i = 0; i < pt.n; i++) {
+            int cx, away, k = pl[i].k;
+
+            if (pl[i].layer != pass) {
+                continue;
+            }
+            cx = cw / 2 + pl[i].x;
+            away = (cw / 2 + 96 * s) * (256 - p) / 256;        /* from past its edge of the window */
+            cx += pl[i].right ? away : -away;
+            ui_mon_front_form_draw_at(c, pt.mon[i].species, pt.mon[i].form, pt.mon[i].shiny, p < 256 ? 0u : clock + 1u,
+                                      cx - 48 * k, feet - pl[i].up - 96 * k, 96 * k, 96 * k, k);
+        }
+    }
+}
+
+/*
  * The champion (render mode 2), drawn for the window from the game's own
  * screen.  The DS's lower screen shows a part of a turning Poke Ball (BG3,
  * an affine picture of 512 x 512, larger than the screen), the trainer on
  * it, sparkles, and each Pokemon of the party gliding in from the right to
- * the screen's left edge, where half of it shows.  The stage here is the
- * window at twice the DS's size (a whole number, so the game's pixels stay
- * square and even): the ball where the game turns it, read through its
- * matrix past the DS screen's edges (g2d_hw_main_bgs_dsmem); the trainer
- * 64 hundredths across, so the ball's middle and the Pokemon's place, both
- * left of the trainer on the DS, are in the window; the sprites from the
- * game's OAM, where the ov180 patch keeps them at their places on the
- * stage (stubs/ov/patch_ov180_hall_of_fame_sprites.c: a surface as large
- * as the stage, the trainer moved onto it, the sparkles all over it).
- * The Pokemon is its picture at the game's own place and speed
- * (HALL_OF_FAME_AddMonSprite: from 176 right of the screen's middle, 16 a
- * frame, to 144 left of it; its feet 48 under the middle).
+ * the screen's left edge, where half of it shows, one after the other.
+ * The stage here is the window at twice the DS's size (a whole number, so
+ * the game's pixels stay square and even): the ball where the game turns
+ * it, read through its matrix past the DS screen's edges
+ * (g2d_hw_main_bgs_dsmem); the trainer in the window's middle, or beside
+ * it with the party's starter; the sprites
+ * from the game's OAM, where the ov180 patch keeps them at their places on
+ * the stage (stubs/ov/patch_ov180_hall_of_fame_sprites.c: a surface as
+ * large as the stage, the trainer moved onto it, the sparkles all over
+ * it).  The party stands around the trainer, all of it at once
+ * (hof_team): the window has the room the DS screen had not.
  */
 static void hof_champion(EidosUiCtx *c, const EidosUiFrame *in, const u8 *hw)
 {
     static u8 *buf;
     static char title[64], name[24], id[32], tm[24];
-    static u32 anim_t0;
+    static u32 team_t0;
+    static int team_on;
     int cw = c->canvas->w, ch = c->canvas->h, s, cols, rows, x0, y0, tile, x, y;
-    u32 step = rd32(hw, HOF_STEP), idx = rd8(hw, HOF_INDEX), t = hof_since(hw, in->frame), counter = rd32(hw, HOF_COUNTER);
+    u32 step = rd32(hw, HOF_STEP), t = hof_since(hw, in->frame);
     void *args = rdp(hw, HOF_ARGS), *st = args != NULL ? rdp(args, 0x04) : NULL, *pt = args != NULL ? rdp(args, 0x08) : NULL;
     const UiThemeOps *th = ui_theme_active();
     UiHofChampion m;
 
-    hof_stage(c, &m, &s, &x0, &y0, &cols, &rows);
+    hof_stage(c, hw, &m, &s, &x0, &y0, &cols, &rows);
     ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
     if (buf == NULL && (buf = (u8 *)malloc((size_t)256 * 192 * 4)) == NULL) {
         return;
@@ -5388,18 +5626,15 @@ static void hof_champion(EidosUiCtx *c, const EidosUiFrame *in, const u8 *hw)
             ui_blit_screen(c, tile * 256 * s, 0, buf, 0, 0, w, rows, s, 0);
         }
     }
-    /* the party's Pokemon, one at a time */
-    if (step >= 9u && step <= 11u && idx < 6u && POKE_TOOL_GetPartyValue != NULL && rdp(hw, HOF_PARTY + idx * 4u) != NULL) {
-        void *mon = rdp(hw, HOF_PARTY + idx * 4u);
-        int px = step == 9u ? 304 - 16 * (int)(counter > 20u ? 20u : counter) : step == 10u ? -16 : -16 - 16 * (int)counter;
-        int moving = step == 9u;    /* (it glides in standing still, and leaves as it is: the ov180 patch) */
-
-        if (step == 10u && t == 0u) {
-            anim_t0 = in->frame;
-        }
-        ui_mon_front_form_draw_at(c, (u16)POKE_TOOL_GetPartyValue(mon, 5, 0), (u8)POKE_TOOL_GetPartyValue(mon, 0x6F, 0),
-                                  mon_shiny_box(mon), moving ? 0u : in->frame - anim_t0 + 1u, (px - 48 - x0) * s,
-                                  (144 - 96 - y0) * s, 96 * s, 96 * s, s);
+    /* the party, from the game's step 8 (where its parade starts) */
+    if (step < 8u) {
+        team_on = 0;
+    } else if (!team_on) {
+        team_on = 1;
+        team_t0 = in->frame;
+    }
+    if (team_on) {
+        hof_team(c, hw, in->frame - team_t0, s, (141 + 3 - y0) * s, m.top);
     }
     /* the game's sprites on the stage: OAM x 0 to 255, then 256 on */
     for (tile = 0; tile * 256 < cols && g2d_hw_objs_at_dsmem != NULL; tile++) {
@@ -5493,7 +5728,7 @@ static void ending_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             UiHofChampion m;
             int s, x0, y0, cols, rows;
 
-            hof_stage(c, &m, &s, &x0, &y0, &cols, &rows);   /* (the stage, before the champion's sprites are made) */
+            hof_stage(c, hw, &m, &s, &x0, &y0, &cols, &rows);   /* (the stage, before the champion's sprites are made) */
         }
         if (mode == 1u) {
             hof_mon(c, in, hw, fade);

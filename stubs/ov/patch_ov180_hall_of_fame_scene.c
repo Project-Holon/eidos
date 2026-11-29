@@ -17,20 +17,15 @@
  * HOF_ACTOR_RING_TOP and _BOTTOM) stay hidden: the style draws its own.
  * Their animation still runs (the scene waits for its end).
  *
- * HALL_OF_FAME_StateTrainerScene.  The champion scene's waits, in frames
- * (the game's on the DS, then the one-screen interface's):
- *   after the bands' words, before the party's parade     300   90
- *   before the first Pokemon glides in                    256   30
- *   a Pokemon standing                                    128  240
- *   between a Pokemon leaving and the next gliding in     128   48
- * After its 128 frames the game also lets the Pokemon stand until its
- * animation has ended (about 390 frames more) and stops the animation for
- * the glide out; the one-screen interface's Pokemon leaves when its 240
- * frames are over, its animation still playing (the interface draws it).
- * The rest is the game's, line for line (a wait ends when its counter has
- * reached the number, not only when it equals it: the two are the same
- * counting up from 0, and a change of layout during a wait cannot step
- * over the end).
+ * HALL_OF_FAME_StateTrainerScene.  The wait after the bands' words (the
+ * game's step 7) is 90 frames, not the game's 300: the one-screen
+ * interface shows the whole party around the trainer when that wait is
+ * over (engine/ui/recipe_menus.c, hof_team), where the game starts its
+ * parade of one Pokemon at a time.  The parade still runs, unseen (the
+ * interface draws the scene), at the game's own waits.  The rest is the
+ * game's, line for line (a wait ends when its counter has reached the
+ * number, not only when it equals it: the two are the same counting up
+ * from 0, and a change of layout during a wait cannot step over the end).
  *
  * symbols:
  *   G3D_SYSTEM_DrawStart 0x02047964 arm
@@ -260,10 +255,10 @@ int HALL_OF_FAME_StateTrainerScene(HofWork *work)
     case 8:
         ready = 0;
         if (work->monIndex == 0) {
-            if (work->counter >= (own ? 30 : 256))
+            if (work->counter >= 256)
                 ready = 1;
         } else {
-            if (work->counter >= (own ? 48 : 128))
+            if (work->counter >= 128)
                 ready = 1;
         }
         if (ready == 1) {
@@ -284,7 +279,7 @@ int HALL_OF_FAME_StateTrainerScene(HofWork *work)
         }
         break;
     case 10:
-        if (work->counter < (own ? 240 : 128))
+        if (work->counter < 128)
             ++work->counter;
         else {
             HALL_OF_FAME_StartMonAnimCallback(work);
@@ -293,7 +288,7 @@ int HALL_OF_FAME_StateTrainerScene(HofWork *work)
         }
         break;
     case 11:
-        if (work->monAnimDone != 0 || own) {
+        if (work->monAnimDone != 0) {
             if (work->counter != 24) {
                 HALL_OF_FAME_MoveMonSpriteX(work, -8);
                 ++work->counter;
