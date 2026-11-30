@@ -305,6 +305,14 @@ u32 w2c_env_SDL_CreateWindow(struct w2c_env *e, u32 title, u32 w, u32 h, u64 fla
      * the system's bars hidden rather than drawn over it. */
     flags |= SDL_WINDOW_FULLSCREEN;
 #endif
+#if defined(SDL_PLATFORM_ANDROID)
+    /* The window's own framebuffer has no depth or stencil: the 3D draws
+     * into targets of its own, and the window only gets flat quads with the
+     * depth test off.  SDL's default 16-bit depth buffer was never cleared,
+     * so a tiled GPU may load and store it at the screen's size. */
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
+#endif
     return handle_of(SDL_CreateWindow((const char *)M(title), (int)w, (int)h, (SDL_WindowFlags)flags));
 }
 
