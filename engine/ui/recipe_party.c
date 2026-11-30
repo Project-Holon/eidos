@@ -45,6 +45,7 @@ extern u32   POKE_TOOL_GetPartyValue(void *mon, u32 paramId, u32 arg) BW_WEAK;
 extern u32   POKE_TOOL_GetExpForLevel(u32 species, u32 form, u32 level) BW_WEAK;
 extern u32   POKE_TOOL_IsShiny(void *mon) BW_WEAK;
 extern void *POKEPARTY_GetMember(void *party, u32 pos) BW_WEAK;
+extern void ov131_P_STATUS_RequestRefresh(void *wk) BW_WEAK;     /* the summary shows its page again */
 extern u32   POKEPARTY_GetCount(const void *party) BW_WEAK;
 extern u16  *STRBUF_GetChars(void *strbuf) BW_WEAK;
 extern u16   STRBUF_GetLength(void *strbuf) BW_WEAK;
@@ -2387,13 +2388,27 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
                 /* INFO and SKILLS are one page: the keys go between it and
                  * the ribbons, when it has any (the game's own page buttons) */
                 if ((edge & (BW_KEY_R | BW_KEY_L)) && s.has_ribbon) {
-                    eidos_ui_tap(s.page == 2 ? 20 : 100, 180, 3);
+                    eidos_ui_tap(s.page == 2 ? 60 : 100, 180, 3);       /* (back to SKILLS: the fused page's own) */
                 }
             } else {
                 if (edge & BW_KEY_R) eidos_ui_press(BW_KEY_RIGHT, 2);
                 if (edge & BW_KEY_L) eidos_ui_press(BW_KEY_LEFT, 2);
             }
         }
+    }
+
+    /* A theme's fused page shows INFO and SKILLS as one, and the game under it stood on its INFO page, where A and a
+     * click on a move do nothing: a move is chosen and moved on the game's SKILLS page, so the moves' order could
+     * not be changed in those styles (#59).  Under the fused page the game's page is SKILLS, turned as the game's
+     * own tab turns it (P_STATUS_CheckTouch case 1: the page, then P_STATUS_RequestRefresh), without the tab's
+     * sound: nothing turns on screen.  Not while a page is still being shown (dispPage). */
+    if (one_screen && !s.egg && s.page == 0 && s.mode != 2 && s.seq == 4 && s.input_enabled
+        && rd32(s.work, SW_PAGE + 4) == 0 && ov131_P_STATUS_RequestRefresh != NULL) {
+        const u32 skills = 1;
+
+        memcpy((u8 *)(uintptr_t)s.work + SW_PAGE, &skills, 4);
+        ov131_P_STATUS_RequestRefresh((void *)(uintptr_t)s.work);
+        s.page = 1;
     }
 
     page_idx = s.page;

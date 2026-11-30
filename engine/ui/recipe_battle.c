@@ -2917,6 +2917,30 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
         }
     }
+    /* A fainted Pokemon's place stays in the game's set (the move then goes to another target), and the game's own
+     * menu shows that row empty (BTLV_SCD_ShowTargetMenu: no name where the HP is 0).  With no sprite to mark, it
+     * took the whole choice to the list, the fainted foe first (#60).  While a living target can be chosen, the
+     * fainted ones are no rows: the last foe is chosen on itself, as two are. */
+    {
+        int alive = 0, n = 0;
+
+        for (i = 0; i < rows; i++) {
+            const u8 *pk = poke_at_view(&b, vp_list[i]);
+
+            alive |= legal[i] && pk != NULL && rd16(pk, 0x10) != 0;
+        }
+        for (i = 0; alive && i < rows; i++) {
+            const u8 *pk = poke_at_view(&b, vp_list[i]);
+
+            if (pk != NULL && rd16(pk, 0x10) != 0) {
+                vp_list[n] = vp_list[i];
+                legal[n++] = legal[i];
+            }
+        }
+        if (alive) {
+            rows = n;
+        }
+    }
     /* Every legal target drawn this frame: corners on the Pokemon
      * themselves stand for the list, the arrows go by where they stand and
      * a click on one picks it.  Drawn first, under the interface. */
