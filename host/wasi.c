@@ -234,7 +234,7 @@ static void filestat_out(u32 buf, int type, u64 size, u64 mt)
 }
 
 /* (two threads open files: the game's, and the job thread with the battle map's builder, host/par.c; the lock is
- * held for the search of a free slot alone) */
+ * held while a slot is taken, given back or moved) */
 static atomic_flag g_fd_lock = ATOMIC_FLAG_INIT;
 
 static int alloc_fd(void)
@@ -563,8 +563,13 @@ u32 w2c_wasi__snapshot__preview1_fd_renumber(struct w2c_wasi__snapshot__preview1
     if (g_fd[to].used) {
         w2c_wasi__snapshot__preview1_fd_close(w, to);
     }
+    /* (under the lock: `to` is free now, and alloc_fd on the other thread
+     * must not take it before the move) */
+    while (atomic_flag_test_and_set(&g_fd_lock)) {
+    }
     g_fd[to] = g_fd[from];
     memset(&g_fd[from], 0, sizeof(g_fd[from]));
+    atomic_flag_clear(&g_fd_lock);
     return 0;
 }
 
@@ -582,7 +587,12 @@ u32 w2c_wasi__snapshot__preview1_fd_close(struct w2c_wasi__snapshot__preview1 *w
 #endif
     }
     free(g_fd[fd].path);
+    /* given back under the lock: alloc_fd on the other thread must not take
+     * the slot while it is being cleared, nor see it half cleared */
+    while (atomic_flag_test_and_set(&g_fd_lock)) {
+    }
     memset(&g_fd[fd], 0, sizeof(g_fd[fd]));
+    atomic_flag_clear(&g_fd_lock);
     return 0;
 }
 

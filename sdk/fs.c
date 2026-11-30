@@ -64,6 +64,7 @@
 #include "port.h"
 #include "dsmem.h"
 #include "fs.h"
+#include "plat_thread.h"
 #include "vfs.h"
 
 #define BW_FS_MAGIC     0x42574653u  /* 'BWFS' */
@@ -71,7 +72,7 @@
 
 typedef struct BwFsRecord {
     u32 magic;
-    u32 slot;      /* 1-based index into g_slots; 0 means closed           */
+    u32 slot;      /* 1-based index into the slot table; 0 means closed    */
     u32 pos;       /* current offset inside the window                     */
     u32 size;      /* window length in bytes                               */
     u32 base;      /* window start inside the host file or buffer          */
@@ -97,9 +98,23 @@ typedef struct BwFsSlot {
 /* The open files.  The DS has no limit (an FSFile is the caller's memory),
  * and one screen can hold many archives open at once (the Pokedex entry
  * keeps 35 message banks and more graphics archives open), so the table
- * grows as files open; a slot is reused once its file closes. */
-static BwFsSlot *g_slots;
-static u32 g_nslots;
+ * grows as files open; a slot is reused once its file closes.
+ *
+ * Two threads open files: the game's, and the job thread that builds a
+ * battle's map (sdk/battle_view.c, bw_thread_start_beside).  The table
+ * grows a block at a time and a block never moves, so a slot stays where it
+ * is while the other thread opens files: the file's own thread reads and
+ * closes it with no lock.  Taking a slot, giving it back and the walks over
+ * every slot (the mod API's open archives) hold bw_shared_lock. */
+#define SLOT_BLOCK  64u
+#define SLOT_BLOCKS 64u             /* 4096 files open at once */
+static BwFsSlot *g_block[SLOT_BLOCKS];
+static u32 g_nslots;                /* the slots the blocks hold; only grows */
+
+static BwFsSlot *slot_at(u32 i)
+{
+    return &g_block[i / SLOT_BLOCK][i % SLOT_BLOCK];
+}
 
 /* ------------------------------------------------------------------ */
 /* Module state                                                         */
@@ -554,53 +569,66 @@ static BwFsRecord *record_of(void *file)
     BwFsRecord *r = (BwFsRecord *)file;
 
     if (r == NULL || r->magic != BW_FS_MAGIC || r->slot == 0 ||
-        r->slot > g_nslots || !g_slots[r->slot - 1].used) {
+        r->slot > g_nslots || !slot_at(r->slot - 1)->used) {
         bw_panic("FS", 0, "operation on a file that is not open");
     }
     return r;
 }
 
-static int claim_slot(BwFsRecord *r, FILE *fp, const u8 *mem, u32 base, u32 size,
-                      u32 file_id)
+/* Take a free slot for an open file.  `vfs` (a bw_vfs_acquire handle) and
+ * `rel` (a whole archive's NitroFS path, kept for a swap: NULL for a window
+ * or a memory file) are set with the rest, so a walk over the slots on the
+ * other thread never sees half a file. */
+static int claim_slot(BwFsRecord *r, FILE *fp, const u8 *mem, u32 vfs, const char *rel,
+                      u32 base, u32 size, u32 file_id)
 {
+    char *copy = NULL;
+    BwFsSlot *s = NULL;
     u32 i;
 
-    for (i = 0;; i++) {
+    if (rel != NULL && (copy = (char *)malloc(strlen(rel) + 1)) != NULL) {
+        strcpy(copy, rel);  /* (none: the file still reads; it only misses a later swap) */
+    }
+    bw_shared_lock();
+    for (i = 0; s == NULL; i++) {
         if (i == g_nslots) {
-            u32 n = g_nslots != 0 ? g_nslots * 2u : 32u;
-            BwFsSlot *grown = (BwFsSlot *)realloc(g_slots, (size_t)n * sizeof(*grown));
+            BwFsSlot *block;
 
-            if (grown == NULL) {
-                return -1;
+            if (g_nslots / SLOT_BLOCK == SLOT_BLOCKS ||
+                (block = (BwFsSlot *)calloc(SLOT_BLOCK, sizeof(*block))) == NULL) {
+                break;
             }
-            memset(grown + g_nslots, 0, (size_t)(n - g_nslots) * sizeof(*grown));
-            g_slots = grown;
-            g_nslots = n;
+            g_block[g_nslots / SLOT_BLOCK] = block;
+            g_nslots += SLOT_BLOCK;
         }
-        if (!g_slots[i].used) {
-            g_slots[i].fp = fp;
-            g_slots[i].mem = mem;
-            g_slots[i].vfs = 0;
-            g_slots[i].used = 1;
-            g_slots[i].rel = NULL;
-            g_slots[i].rec = NULL;
+        if (!slot_at(i)->used) {
+            s = slot_at(i);
+            s->fp = fp;
+            s->mem = mem;
+            s->vfs = vfs;
+            s->rel = copy;
+            s->rec = copy != NULL ? r : NULL;
+            s->used = 1;
             memset(r, 0, sizeof(*r));
             r->magic = BW_FS_MAGIC;
             r->slot = i + 1;
-            r->pos = 0;
             r->size = size;
             r->base = base;
             r->file_id = file_id;
-            return 0;
         }
     }
-    return -1;
+    bw_shared_unlock();
+    if (s == NULL) {
+        free(copy);
+        return -1;
+    }
+    return 0;
 }
 
 /* Open host file `host_path` as the window [base, base + size); a size of
  * BW_FS_NO_ID means "to the end of the file". */
 static int open_window(void *file, const char *host_path, u32 base, u32 size,
-                       u32 file_id)
+                       u32 file_id, const char *rel)
 {
     BwFsRecord *r = (BwFsRecord *)file;
     FILE *fp;
@@ -625,7 +653,7 @@ static int open_window(void *file, const char *host_path, u32 base, u32 size,
         fclose(fp);
         return -1;
     }
-    if (claim_slot(r, fp, NULL, base, size, file_id) != 0) {
+    if (claim_slot(r, fp, NULL, 0, rel, base, size, file_id) != 0) {
         fclose(fp);
         return -1;
     }
@@ -634,7 +662,7 @@ static int open_window(void *file, const char *host_path, u32 base, u32 size,
 
 int bw_fs_open(void *file, const char *host_path)
 {
-    return open_window(file, host_path, 0, BW_FS_NO_ID, BW_FS_NO_ID);
+    return open_window(file, host_path, 0, BW_FS_NO_ID, BW_FS_NO_ID, NULL);
 }
 
 /*
@@ -643,20 +671,6 @@ int bw_fs_open(void *file, const char *host_path)
  * member the window is over the merged image; otherwise over the file
  * bw_data_path names (mod overlay first).
  */
-/* A whole archive by path: keep the path and the record for a swap. */
-static void remember_archive(BwFsRecord *r, const char *rel)
-{
-    BwFsSlot *s = &g_slots[r->slot - 1];
-    char *copy = (char *)malloc(strlen(rel) + 1);
-
-    if (copy == NULL) {
-        return;     /* the file still reads; it only misses a later swap */
-    }
-    strcpy(copy, rel);
-    s->rel = copy;
-    s->rec = r;
-}
-
 static int open_rel_window(void *file, const char *rel, u32 base, u32 size,
                            u32 file_id)
 {
@@ -666,7 +680,8 @@ static int open_rel_window(void *file, const char *rel, u32 base, u32 size,
     u32 total;
     u32 handle;
     int merged;
-    int whole = base == 0 && size == BW_FS_NO_ID;
+    /* a whole archive by path keeps the path and the record for a swap */
+    const char *keep = base == 0 && size == BW_FS_NO_ID ? rel : NULL;
 
     memset(r, 0, sizeof(*r));
     merged = bw_vfs_acquire(rel, &data, &total, &handle);
@@ -678,27 +693,17 @@ static int open_rel_window(void *file, const char *rel, u32 base, u32 size,
             size = base <= total ? total - base : 0;
         }
         if (base > total || size > total - base ||
-            claim_slot(r, NULL, data, base, size, file_id) != 0) {
+            claim_slot(r, NULL, data, handle, keep, base, size, file_id) != 0) {
             bw_vfs_release(handle);
             memset(r, 0, sizeof(*r));
             return -1;
-        }
-        g_slots[r->slot - 1].vfs = handle;
-        if (whole) {
-            remember_archive(r, rel);
         }
         return 0;
     }
     if (bw_data_path(host, sizeof(host), rel) != 0) {
         return -1;
     }
-    if (open_window(file, host, base, size, file_id) != 0) {
-        return -1;
-    }
-    if (whole) {
-        remember_archive(r, rel);
-    }
-    return 0;
+    return open_window(file, host, base, size, file_id, keep);
 }
 
 /* ------------------------------------------------------------------ */
@@ -713,8 +718,9 @@ int bw_fs_archive_open(const char *rel, u32 *count)
     if (count != NULL) {
         *count = 0;
     }
+    bw_shared_lock();
     for (i = 0; i < g_nslots; i++) {
-        BwFsSlot *s = &g_slots[i];
+        BwFsSlot *s = slot_at(i);
 
         if (!s->used || s->rel == NULL || strcmp(s->rel, rel) != 0) {
             continue;
@@ -732,6 +738,7 @@ int bw_fs_archive_open(const char *rel, u32 *count)
         }
         n++;
     }
+    bw_shared_unlock();
     return n;
 }
 
@@ -778,9 +785,11 @@ int bw_fs_archive_swap(const char *rel)
     }
     /* Each distinct image the open files read gets its own stable image:
      * the files that read one buffer share the new one, and the files that
-     * read the host file share one too. */
+     * read the host file share one too.  (The walk holds the lock: the job
+     * thread opens and closes its own files meanwhile.) */
+    bw_shared_lock();
     for (i = 0; i < g_nslots; i++) {
-        BwFsSlot *s = &g_slots[i];
+        BwFsSlot *s = slot_at(i);
         const u8 *old;
         u8 *owned, *img;
         u32 old_size, img_size, refs, handle;
@@ -808,7 +817,7 @@ int bw_fs_archive_swap(const char *rel)
         }
         refs = 0;
         for (j = i; j < g_nslots; j++) {
-            BwFsSlot *t = &g_slots[j];
+            BwFsSlot *t = slot_at(j);
 
             if (t->used && t->rel != NULL && strcmp(t->rel, rel) == 0 &&
                 t->rec != NULL && t->rec->size == old_size &&
@@ -823,7 +832,7 @@ int bw_fs_archive_swap(const char *rel)
             continue;
         }
         for (j = i; j < g_nslots; j++) {
-            BwFsSlot *t = &g_slots[j];
+            BwFsSlot *t = slot_at(j);
 
             if (!(t->used && t->rel != NULL && strcmp(t->rel, rel) == 0 &&
                   t->rec != NULL && t->rec->size == old_size &&
@@ -844,6 +853,7 @@ int bw_fs_archive_swap(const char *rel)
             swapped++;
         }
     }
+    bw_shared_unlock();
     free(fresh);
     return swapped;
 }
@@ -877,7 +887,7 @@ int bw_fs_open_memory(void *file, const void *data, u32 size)
     if (data == NULL && size != 0) {
         return -1;
     }
-    return claim_slot(r, NULL, (const u8 *)data, 0, size, BW_FS_NO_ID);
+    return claim_slot(r, NULL, (const u8 *)data, 0, NULL, 0, size, BW_FS_NO_ID);
 }
 
 u32 bw_fs_size(void *file)
@@ -1203,7 +1213,7 @@ BOOL FS_SeekFile(void *file, s32 offset, u32 origin)
 s32 FS_ReadFile(void *file, void *dst, s32 len)
 {
     BwFsRecord *r = record_of(file);
-    const BwFsSlot *s = &g_slots[r->slot - 1];
+    const BwFsSlot *s = slot_at(r->slot - 1);
     size_t got;
 
     if (len < 0) {
@@ -1250,27 +1260,33 @@ BOOL FS_CloseFile(void *file)
 {
     BwFsRecord *r = (BwFsRecord *)file;
     BwFsSlot *s;
+    FILE *fp;
+    u32 vfs;
+    char *rel;
 
     if (r == NULL || r->magic != BW_FS_MAGIC || r->slot == 0 ||
         r->slot > g_nslots) {
         return FALSE;
     }
-    s = &g_slots[r->slot - 1];
-    if (s->fp != NULL) {
-        fclose(s->fp);
-    }
-    if (s->vfs != 0) {
-        bw_vfs_release(s->vfs);
-    }
-    s->vfs = 0;
-    s->fp = NULL;
-    s->mem = NULL;
-    free(s->rel);
-    s->rel = NULL;
-    s->rec = NULL;
-    s->used = 0;
+    s = slot_at(r->slot - 1);
+    /* the slot is given back under the lock (a walk over the slots, or the
+     * other thread taking a free one, sees it whole); its file is closed
+     * after, by this thread alone */
+    bw_shared_lock();
+    fp = s->fp;
+    vfs = s->vfs;
+    rel = s->rel;
+    memset(s, 0, sizeof(*s));
+    bw_shared_unlock();
     r->magic = 0;
     r->slot = 0;
+    if (fp != NULL) {
+        fclose(fp);
+    }
+    if (vfs != 0) {
+        bw_vfs_release(vfs);
+    }
+    free(rel);
     return TRUE;
 }
 

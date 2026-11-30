@@ -36,6 +36,7 @@
 #include "port.h"
 #include "vfs.h"
 #include "plat_dir.h"
+#include "plat_thread.h"
 #include "vfs_msg.h"
 #include "vfs_sdat.h"
 
@@ -360,7 +361,8 @@ typedef struct Override {
     u32   mod;      /* position in the load order, times two; +1 for the
                      * mod's memory layer, which wins over its own folder */
     char *path;     /* the member file, or NULL for a memory member */
-    const u8 *mem;  /* a memory member's bytes (the layer owns them) */
+    u8   *mem;      /* a copy of a memory member's bytes (the merge's own:
+                     * the layer may change on the game's thread meanwhile) */
     u32   mem_size;
     u32   lang;     /* a line file: 1 for `<bank>.<lang>.msg` (the game's
                      * language), applied after the mod's `<bank>.msg`; 2
@@ -486,6 +488,9 @@ typedef struct MemMember {
     u32   size;
 } MemMember;
 
+/* (set and cleared on the game's thread, read on the battle map's job
+ * thread as well (sdk/battle_view.c): every use holds bw_shared_lock, and a
+ * merge takes a copy of the members it uses, collect) */
 static MemMember *g_mem;
 static u32        g_mem_count;
 static u32        g_mem_cap;
@@ -519,13 +524,14 @@ static char *dup_str(const char *s)
 static int port_layer_has(const char *rel)
 {
     u32 k;
+    int has = 0;
 
-    for (k = 0; rel != NULL && k < g_mem_count; k++) {
-        if (g_mem[k].root[0] == '\0' && strcmp(g_mem[k].rel, rel) == 0) {
-            return 1;
-        }
+    bw_shared_lock();
+    for (k = 0; rel != NULL && k < g_mem_count && !has; k++) {
+        has = g_mem[k].root[0] == '\0' && strcmp(g_mem[k].rel, rel) == 0;
     }
-    return 0;
+    bw_shared_unlock();
+    return has;
 }
 
 int bw_vfs_mem_set(const char *root, const char *rel, u32 index,
@@ -545,11 +551,13 @@ int bw_vfs_mem_set(const char *root, const char *rel, u32 index,
     if (size != 0) {
         memcpy(copy, data, size);
     }
+    bw_shared_lock();
     at = mem_find(root, rel, index);
     if (at >= 0) {
         free(g_mem[at].data);
         g_mem[at].data = copy;
         g_mem[at].size = size;
+        bw_shared_unlock();
         return 0;
     }
     if (g_mem_count == g_mem_cap) {
@@ -557,6 +565,7 @@ int bw_vfs_mem_set(const char *root, const char *rel, u32 index,
         MemMember *grown = (MemMember *)realloc(g_mem, cap * sizeof(*grown));
 
         if (grown == NULL) {
+            bw_shared_unlock();
             free(copy);
             return -1;
         }
@@ -568,6 +577,7 @@ int bw_vfs_mem_set(const char *root, const char *rel, u32 index,
     if (g_mem[g_mem_count].root == NULL || g_mem[g_mem_count].rel == NULL) {
         free(g_mem[g_mem_count].root);
         free(g_mem[g_mem_count].rel);
+        bw_shared_unlock();
         free(copy);
         return -1;
     }
@@ -575,6 +585,7 @@ int bw_vfs_mem_set(const char *root, const char *rel, u32 index,
     g_mem[g_mem_count].data = copy;
     g_mem[g_mem_count].size = size;
     g_mem_count++;
+    bw_shared_unlock();
     return 0;
 }
 
@@ -582,6 +593,7 @@ u32 bw_vfs_mem_clear(const char *root, const char *rel, u32 index)
 {
     u32 i = 0, removed = 0;
 
+    bw_shared_lock();
     while (i < g_mem_count) {
         MemMember *m = &g_mem[i];
 
@@ -598,6 +610,7 @@ u32 bw_vfs_mem_clear(const char *root, const char *rel, u32 index)
         }
         i++;
     }
+    bw_shared_unlock();
     return removed;
 }
 
@@ -606,19 +619,25 @@ u32 bw_vfs_mem_bytes(const char *root)
     u32 i;
     u64 total = 0;
 
+    bw_shared_lock();
     for (i = 0; i < g_mem_count; i++) {
         if (root == NULL || strcmp(g_mem[i].root, root) == 0) {
             total += g_mem[i].size;
         }
     }
+    bw_shared_unlock();
     return total > 0xFFFFFFFFull ? 0xFFFFFFFFu : (u32)total;
 }
 
 int bw_vfs_mem_size(const char *root, const char *rel, u32 index)
 {
-    int at = mem_find(root, rel, index);
+    int at, size;
 
-    return at < 0 ? -1 : (int)g_mem[at].size;
+    bw_shared_lock();
+    at = mem_find(root, rel, index);
+    size = at < 0 ? -1 : (int)g_mem[at].size;
+    bw_shared_unlock();
+    return size;
 }
 
 u32 bw_vfs_mem_list(u32 n, const char **rel, u32 *index)
@@ -841,6 +860,7 @@ static void free_collect(Collect *c)
 
     for (i = 0; i < c->count; i++) {
         free(c->list[i].path);
+        free(c->list[i].mem);
     }
     free(c->list);
     for (i = 0; i < c->msg_count; i++) {
@@ -848,6 +868,22 @@ static void free_collect(Collect *c)
     }
     free(c->msg);
     memset(c, 0, sizeof(*c));
+}
+
+/* The memory member k as the last entry of c's list, a copy of its bytes
+ * (with bw_shared_lock held). */
+static int collect_mem(Collect *c, u32 k, u32 mod)
+{
+    u8 *copy = (u8 *)malloc(g_mem[k].size == 0 ? 1 : g_mem[k].size);
+
+    if (copy == NULL || add_entry(&c->list, &c->count, &c->cap, g_mem[k].index, mod, NULL) != 0) {
+        free(copy);
+        return -1;
+    }
+    memcpy(copy, g_mem[k].data, g_mem[k].size);
+    c->list[c->count - 1].mem = copy;
+    c->list[c->count - 1].mem_size = g_mem[k].size;
+    return 0;
 }
 
 /*
@@ -882,18 +918,18 @@ static int collect(const char *rel, int layer, Collect *c)
             }
         }
         /* the mod's memory layer, over its folder */
+        bw_shared_lock();
         for (k = 0; k < g_mem_count; k++) {
             if (strcmp(g_mem[k].rel, rel) != 0 || strcmp(g_mem[k].root, root) != 0) {
                 continue;
             }
-            if (add_entry(&c->list, &c->count, &c->cap, g_mem[k].index,
-                          i * 2u + 1u, NULL) != 0) {
+            if (collect_mem(c, k, i * 2u + 1u) != 0) {
+                bw_shared_unlock();
                 free_collect(c);
                 return -1;
             }
-            c->list[c->count - 1].mem = g_mem[k].data;
-            c->list[c->count - 1].mem_size = g_mem[k].size;
         }
+        bw_shared_unlock();
         /* the lines the port made for the mod, after its line files */
         for (k = 0; (int)i > layer && k < g_lines_count; k++) {
             if (strcmp(g_lines[k].rel, rel) != 0 || strcmp(g_lines[k].root, root) != 0) {
@@ -912,18 +948,18 @@ static int collect(const char *rel, int layer, Collect *c)
     {
         u32 k;
 
+        bw_shared_lock();
         for (k = 0; k < g_mem_count; k++) {
             if (g_mem[k].root[0] != '\0' || strcmp(g_mem[k].rel, rel) != 0) {
                 continue;
             }
-            if (add_entry(&c->list, &c->count, &c->cap, g_mem[k].index,
-                          n * 2u + 1u, NULL) != 0) {
+            if (collect_mem(c, k, n * 2u + 1u) != 0) {
+                bw_shared_unlock();
                 free_collect(c);
                 return -1;
             }
-            c->list[c->count - 1].mem = g_mem[k].data;
-            c->list[c->count - 1].mem_size = g_mem[k].size;
         }
+        bw_shared_unlock();
         /* the port's own made lines (root ""), after every mod's: the lines
          * no mod wrote for what the mods add (sdk/text_from.c) */
         for (k = 0; k < g_lines_count; k++) {
@@ -958,6 +994,7 @@ static int collect(const char *rel, int layer, Collect *c)
                 return -1;
             }
             free(c->list[i].path);        /* a later mod has this index */
+            free(c->list[i].mem);
             continue;
         }
         c->list[kept++] = c->list[i];
@@ -1346,6 +1383,8 @@ typedef struct Merged {
     int   stale;   /* dropped by a flush, freed at the last close */
 } Merged;
 
+/* (both threads that open files use it, the game's and the battle map's job
+ * thread: every use holds bw_shared_lock; an image is built outside it) */
 static Merged *g_merged;
 static u32     g_merged_cap;
 
@@ -1356,12 +1395,15 @@ static void free_entry(Merged *m)
     memset(m, 0, sizeof(*m));
 }
 
-void bw_vfs_flush(void)
+/* Drop the entries `rel` names (NULL: every entry): freed now, or at the
+ * last close of a file that reads one. */
+static void flush_where(const char *rel)
 {
     u32 i;
 
+    bw_shared_lock();
     for (i = 0; i < g_merged_cap; i++) {
-        if (g_merged[i].rel == NULL) {
+        if (g_merged[i].rel == NULL || (rel != NULL && strcmp(g_merged[i].rel, rel) != 0)) {
             continue;
         }
         if (g_merged[i].refs == 0) {
@@ -1370,49 +1412,20 @@ void bw_vfs_flush(void)
             g_merged[i].stale = 1;
         }
     }
+    bw_shared_unlock();
+}
+
+void bw_vfs_flush(void)
+{
+    flush_where(NULL);
 }
 
 void bw_vfs_flush_path(const char *rel)
 {
-    u32 i;
-
-    for (i = 0; i < g_merged_cap; i++) {
-        if (g_merged[i].rel == NULL || strcmp(g_merged[i].rel, rel) != 0) {
-            continue;
-        }
-        if (g_merged[i].refs == 0) {
-            free_entry(&g_merged[i]);
-        } else {
-            g_merged[i].stale = 1;
-        }
-    }
+    flush_where(rel);
 }
 
-static int new_entry(u32 *index);
-
-/*
- * Take over an image built outside the cache (the layout-stable image of
- * an archive that is open, sdk/fs.c): it is held by `refs` open files and
- * freed at the last close.  It is stale from the start, so a new open
- * builds the archive again rather than share it.  Returns the handle, or 0.
- */
-u32 bw_vfs_adopt(const char *rel, u8 *img, u32 size, u32 refs)
-{
-    u32 i;
-    char *key = dup_str(rel);
-
-    if (key == NULL || refs == 0 || new_entry(&i) != 0) {
-        free(key);
-        return 0;
-    }
-    g_merged[i].rel = key;
-    g_merged[i].data = img;
-    g_merged[i].size = size;
-    g_merged[i].refs = refs;
-    g_merged[i].stale = 1;
-    return i + 1;
-}
-
+/* A free entry's index (with the lock held), or -1. */
 static int new_entry(u32 *index)
 {
     u32 i;
@@ -1437,9 +1450,66 @@ static int new_entry(u32 *index)
     return 0;
 }
 
-int bw_vfs_acquire(const char *rel, const u8 **data, u32 *size, u32 *handle)
+/* Put an image in a free entry (with the lock held): its handle, or 0.  The
+ * entry takes `key` and `img` only when it is made. */
+static u32 put_entry(char *key, u8 *img, u32 size, u32 refs, int stale)
 {
     u32 i;
+
+    if (new_entry(&i) != 0) {
+        return 0;
+    }
+    g_merged[i].rel = key;
+    g_merged[i].data = img;
+    g_merged[i].size = size;
+    g_merged[i].refs = refs;
+    g_merged[i].stale = stale;
+    return i + 1;
+}
+
+/*
+ * Take over an image built outside the cache (the layout-stable image of
+ * an archive that is open, sdk/fs.c): it is held by `refs` open files and
+ * freed at the last close.  It is stale from the start, so a new open
+ * builds the archive again rather than share it.  Returns the handle, or 0.
+ */
+u32 bw_vfs_adopt(const char *rel, u8 *img, u32 size, u32 refs)
+{
+    char *key = dup_str(rel);
+    u32 handle = 0;
+
+    if (key != NULL && refs != 0) {
+        bw_shared_lock();
+        handle = put_entry(key, img, size, refs, 1);
+        bw_shared_unlock();
+    }
+    if (handle == 0) {
+        free(key);
+    }
+    return handle;
+}
+
+/* An entry that is not stale for `rel`, one more file reading it (with the
+ * lock held): its handle, or 0. */
+static u32 take_entry(const char *rel, const u8 **data, u32 *size)
+{
+    u32 i;
+
+    for (i = 0; i < g_merged_cap; i++) {
+        Merged *m = &g_merged[i];
+
+        if (m->rel != NULL && !m->stale && strcmp(m->rel, rel) == 0) {
+            m->refs++;
+            *data = m->data;
+            *size = m->size;
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+int bw_vfs_acquire(const char *rel, const u8 **data, u32 *size, u32 *handle)
+{
     u8 *img;
     u32 img_size;
     char *key;
@@ -1451,52 +1521,44 @@ int bw_vfs_acquire(const char *rel, const u8 **data, u32 *size, u32 *handle)
     if (rel == NULL || (bw_mod_count() == 0 && !port_layer_has(rel))) {
         return 0;
     }
-    for (i = 0; i < g_merged_cap; i++) {
-        Merged *m = &g_merged[i];
-
-        if (m->rel != NULL && !m->stale && strcmp(m->rel, rel) == 0) {
-            m->refs++;
-            *data = m->data;
-            *size = m->size;
-            *handle = i + 1;
-            return 1;
-        }
+    bw_shared_lock();
+    *handle = take_entry(rel, data, size);
+    bw_shared_unlock();
+    if (*handle != 0) {
+        return 1;
     }
+    /* built outside the lock (it reads files and can take a while): the other
+     * thread may build the same archive meanwhile, and the first one put in
+     * the cache is the one both read */
     rc = bw_vfs_build_merged(rel, &img, &img_size);
     if (rc <= 0) {
         return rc;
     }
-    key = (char *)malloc(strlen(rel) + 1);
-    if (key == NULL || new_entry(&i) != 0) {
-        free(key);
-        free(img);
-        return -1;
+    key = dup_str(rel);
+    bw_shared_lock();
+    *handle = take_entry(rel, data, size);
+    if (*handle == 0 && key != NULL && (*handle = put_entry(key, img, img_size, 1, 0)) != 0) {
+        *data = img;
+        *size = img_size;
+        key = NULL;
+        img = NULL;
     }
-    strcpy(key, rel);
-    g_merged[i].rel = key;
-    g_merged[i].data = img;
-    g_merged[i].size = img_size;
-    g_merged[i].refs = 1;
-    g_merged[i].stale = 0;
-    *data = img;
-    *size = img_size;
-    *handle = i + 1;
-    return 1;
+    bw_shared_unlock();
+    free(key);
+    free(img);
+    return *handle != 0 ? 1 : -1;
 }
 
 void bw_vfs_release(u32 handle)
 {
     Merged *m;
 
-    if (handle == 0 || handle > g_merged_cap) {
-        return;
+    bw_shared_lock();
+    if (handle != 0 && handle <= g_merged_cap) {
+        m = &g_merged[handle - 1];
+        if (m->rel != NULL && m->refs != 0 && --m->refs == 0 && m->stale) {
+            free_entry(m);
+        }
     }
-    m = &g_merged[handle - 1];
-    if (m->rel == NULL || m->refs == 0) {
-        return;
-    }
-    m->refs--;
-    if (m->refs == 0 && m->stale) {
-        free_entry(m);
-    }
+    bw_shared_unlock();
 }
