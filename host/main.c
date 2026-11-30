@@ -400,8 +400,14 @@ static char **mobile_args(int *argc)
         /* The output descriptors themselves, which the game's writes go to:
          * an app started by a tool (xcrun devicectl) has them on a pipe no
          * one reads, and a full pipe stopped the game in its next message.
-         * The file, or nowhere. */
-        int fd = open(file, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+         * The file, or nowhere.  The last run's file is kept beside it as
+         * stderr.last.txt: a player whose game stopped opens the app again
+         * before anyone asks for the file, and its last lines say why. */
+        int fd;
+
+        snprintf(line, sizeof line, "%sstderr.last.txt", pref);
+        (void)rename(file, line);
+        fd = open(file, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 
         if (fd < 0) {
             fd = open("/dev/null", O_WRONLY);

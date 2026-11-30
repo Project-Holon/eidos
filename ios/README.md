@@ -26,6 +26,7 @@ in the app's data container):
 | `args.txt` | extra arguments, one per line (`--press`, `--screenshot`, ...) |
 | `env.txt` | `NAME=value` lines for the environment (the `EIDOS_*` switches) |
 | `stderr.txt` | the program's messages |
+| `stderr.last.txt` | the run before's messages (after a crash: why the game stopped) |
 
 On a device, `python3 ios/build.py --module ... --xcode --team <team id>`
 makes and opens an Xcode project: choose the eidos scheme and the iPhone,
