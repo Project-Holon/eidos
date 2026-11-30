@@ -334,6 +334,14 @@ void eidos_ui_hint_press(u32 keys)
     (void)keys;
 }
 
+/* The game data the pictures were read from (engine/ui/assets_icons.c asks,
+ * for the title's version switch): the editor runs one game's data from
+ * its start to its end, so it never changes. */
+u32 eidos_ui_data_generation(void)
+{
+    return 0;
+}
+
 static float clampf(float v, float lo, float hi)
 {
     return v < lo ? lo : v > hi ? hi : v;
