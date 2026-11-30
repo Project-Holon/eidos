@@ -123,8 +123,28 @@ enum {
     EIDOS_OPT_FAST_SPEED,           /* fast forward's speed: 0 twice (the
                                        default), 1 four times, 2 as fast as
                                        the host can                        */
+    /* The game's own five options (the Game tab of the settings opened from
+     * inside the game).  They are the save's, not settings.ini's: the model
+     * holds no value for them, eidos_settings_get and _set go to the save's
+     * Config block (sdk/game_options.c), and they are neither saved nor
+     * loaded here.  Their values are the game's (gOptionMenuChoices). */
+    EIDOS_OPT_GAME_TEXT_SPEED,      /* 0 slow, 1 mid, 2 fast               */
+    EIDOS_OPT_GAME_BATTLE_SCENE,    /* 0 on, 1 off                         */
+    EIDOS_OPT_GAME_BATTLE_STYLE,    /* 0 shift, 1 set                      */
+    EIDOS_OPT_GAME_SOUND,           /* 0 stereo, 1 mono                    */
+    EIDOS_OPT_GAME_BUTTON_MODE,     /* the game's fifth row ("Save before
+                                       IR"), in the row's order: 0 save,
+                                       1 no save                           */
     EIDOS_OPT_COUNT
 };
+
+/* 1 for one of the game's own options (EIDOS_OPT_GAME_*). */
+int eidos_settings_option_is_game(int id);
+
+/* eidos_settings_set's answer when the game itself refuses the value of one of
+ * its own options ("no save" before IR on a new game that would overwrite an
+ * older save: sdk/game_options.c). */
+#define EIDOS_SETTINGS_REFUSED (-2)
 
 #define EIDOS_OPTKIND_CHOICE 0   /* value indexes `choices`; all of them shown */
 #define EIDOS_OPTKIND_INT    1   /* value in [min, max], adjusted by `step`    */
@@ -313,6 +333,10 @@ const char *eidos_pad_control_name(int kind, int index, char *buf, size_t n);
 void eidos_settings_capture_begin(void);
 void eidos_settings_capture_cancel(void);
 int  eidos_settings_capture_poll(EidosCaptured *out);
+
+/* A test's key of the PC's keyboard by its SDL scancode name (the UI
+ * script's `pckey`: eidos_platform_test_key).  -1: no such name. */
+int  eidos_settings_test_key(const char *name);
 
 /* The buttons the platform's keyboard and pads hold now (0 without a
  * platform).  The game sees them a frame later. */

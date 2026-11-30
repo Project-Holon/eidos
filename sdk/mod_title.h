@@ -64,6 +64,16 @@ void bw_mod_title_set_return(int overlay, const void *table);
 int  bw_mod_title_return_ov(void);
 const void *bw_mod_title_return_table(void);
 
+/* The settings screen from inside the game (hook "ingame_settings", docs/hooks.md): the field menu's OPTIONS
+ * starts the port's settings process in place of the game's Options screen
+ * (stubs/ov/patch_ov010_event_shortcut_menu.c).  `on`: the hook.  begin: the process about to start is called by
+ * the game (it runs on the game system's own processes and ends there, where the title's goes back to the title
+ * menu); end: it is over.  bw_settings_in_game: between the two. */
+int  bw_ingame_settings_on(void);
+void bw_ingame_settings_begin(void);
+void bw_ingame_settings_end(void);
+int  bw_settings_in_game(void);
+
 #ifdef __cplusplus
 }
 #endif

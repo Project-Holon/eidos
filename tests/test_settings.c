@@ -593,6 +593,82 @@ static void test_file(void)
     remove(INI);
 }
 
+/* The game's own options (sdk/game_options.c in the game): a save's five values here, when g_game_on. */
+static int g_game_on;
+static int g_game_val[5] = { 2, 1, 1, 1, 0 };
+
+int bw_game_option_get(int which);
+int bw_game_option_set(int which, int value);
+
+int bw_game_option_get(int which)
+{
+    return g_game_on && which >= 0 && which < 5 ? g_game_val[which] : -1;
+}
+
+int bw_game_option_set(int which, int value)
+{
+    if (!g_game_on || which < 0 || which >= 5) {
+        return -1;
+    }
+    if (which == 4 && value == 1) {
+        return EIDOS_SETTINGS_REFUSED;      /* (the game's "no save" refusal) */
+    }
+    g_game_val[which] = value;
+    return 0;
+}
+
+static void test_game_options(void)
+{
+    char text[4096];
+    FILE *fp;
+    size_t n;
+    int dirty;
+
+    (void)eidos_settings_commit();
+    dirty = eidos_settings_dirty();
+    BW_CHECK_EQ("clean before", dirty, 0);
+    BW_CHECK_EQ("a game option", eidos_settings_option_is_game(EIDOS_OPT_GAME_TEXT_SPEED), 1);
+    BW_CHECK_EQ("the last game option", eidos_settings_option_is_game(EIDOS_OPT_GAME_BUTTON_MODE), 1);
+    BW_CHECK_EQ("not a game option", eidos_settings_option_is_game(EIDOS_OPT_FAST_SPEED), 0);
+
+    /* no game: the game's defaults, and nothing to set */
+    g_game_on = 0;
+    BW_CHECK_EQ("no game: text speed mid", eidos_settings_get(EIDOS_OPT_GAME_TEXT_SPEED), 1);
+    BW_CHECK_EQ("no game: save before IR", eidos_settings_get(EIDOS_OPT_GAME_BUTTON_MODE), 0);
+    BW_CHECK_EQ("no game: a set fails", eidos_settings_set(EIDOS_OPT_GAME_TEXT_SPEED, 2), -1);
+
+    /* a game: the save's values, read and written there and nowhere else */
+    g_game_on = 1;
+    BW_CHECK_EQ("the save's text speed", eidos_settings_get(EIDOS_OPT_GAME_TEXT_SPEED), 2);
+    BW_CHECK_EQ("the save's sound", eidos_settings_get(EIDOS_OPT_GAME_SOUND), 1);
+    BW_CHECK_EQ("a set", eidos_settings_set(EIDOS_OPT_GAME_TEXT_SPEED, 0), 0);
+    BW_CHECK_EQ("written to the save", g_game_val[0], 0);
+    BW_CHECK_EQ("read back", eidos_settings_get(EIDOS_OPT_GAME_TEXT_SPEED), 0);
+    BW_CHECK_EQ("a value past the last is the last", eidos_settings_set(EIDOS_OPT_GAME_BATTLE_SCENE, 9), 0);
+    BW_CHECK_EQ("clamped", g_game_val[1], 1);
+    BW_CHECK_EQ("the game's refusal comes back",
+                eidos_settings_set(EIDOS_OPT_GAME_BUTTON_MODE, 1), EIDOS_SETTINGS_REFUSED);
+    BW_CHECK_EQ("the refused value is not set", eidos_settings_get(EIDOS_OPT_GAME_BUTTON_MODE), 0);
+    BW_CHECK_EQ("the settings are not dirty by it", eidos_settings_dirty(), 0);
+
+    /* the settings file never holds them */
+    BW_CHECK_EQ("commit", eidos_settings_commit(), 0);
+    fp = fopen(INI, "rb");
+    BW_CHECK_EQ("the file is there", fp != NULL, 1);
+    if (fp != NULL) {
+        n = fread(text, 1, sizeof text - 1, fp);
+        text[n] = '\0';
+        fclose(fp);
+        BW_CHECK_EQ("no [game] section in the file", strstr(text, "[game]") == NULL, 1);
+        BW_CHECK_EQ("no game option in the file", strstr(text, "text_speed") == NULL, 1);
+    }
+    /* a reset of the port's settings leaves the save's alone */
+    eidos_settings_defaults();
+    BW_CHECK_EQ("defaults keep the save's value", eidos_settings_get(EIDOS_OPT_GAME_TEXT_SPEED), 0);
+    eidos_settings_revert();
+    g_game_on = 0;
+}
+
 static void test_gain(void)
 {
     BW_CHECK_EQ("gain 100", eidos_audio_gain(12345, 100), 12345);
@@ -667,6 +743,7 @@ int main(void)
     eidos_settings_detach();
     eidos_platform_quit(p);
     test_file();
+    test_game_options();
     /* The relay's port: 4141 by default, and typed as digits. */
     eidos_settings_net_defaults();
     BW_CHECK_EQ("the relay port is the relay's own",

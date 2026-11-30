@@ -26,6 +26,10 @@ void bw_mod_title_open_multiplayer(void);
 #define R 0x100u
 #define L 0x200u
 
+/* sdk/mod_title.h: the screen is opened from the field menu, and closed */
+void bw_ingame_settings_begin(void);
+void bw_ingame_settings_end(void);
+
 static char g_label[64];
 static char g_value[64];
 
@@ -338,6 +342,46 @@ int main(void)
         BW_CHECK_EQ("a web address", eidos_sui_code_from_text("https://example.org/KCUHEM", code, sizeof code), 0);
         BW_CHECK_EQ("no room for it", eidos_sui_code_from_text("KCUHEM", code, 6), 0);
     }
+
+    /* Opened from inside the game (the field menu's OPTIONS): the game's own options first, then the port's
+     * sections that hold there; no Mods and no Network. */
+    bw_ingame_settings_begin();
+    eidos_sui_enter();
+    BW_CHECK_EQ("in game: six tabs", eidos_sui_tab_count(), 6);
+    BW_CHECK_EQ("in game: the first is Game", strcmp(eidos_sui_tab_name(0), "Game"), 0);
+    BW_CHECK_EQ("in game: then Display", strcmp(eidos_sui_tab_name(1), "Display"), 0);
+    BW_CHECK_EQ("in game: the last is Extras", strcmp(eidos_sui_tab_name(5), "Extras"), 0);
+    for (i = 0; i < eidos_sui_tab_count(); i++) {
+        BW_CHECK_EQ("in game: no Mods tab", strcmp(eidos_sui_tab_name(i), "Mods") != 0, 1);
+        BW_CHECK_EQ("in game: no Network tab", strcmp(eidos_sui_tab_name(i), "Network") != 0, 1);
+    }
+    row(0);
+    BW_CHECK_EQ("in game: it opens on Game", strcmp(g_label, "Game"), 0);
+    BW_CHECK_EQ("in game: the game's five options and the reset", eidos_sui_row_count(), 1 + 6);
+    row(1);
+    BW_CHECK_EQ("in game: text speed first", strcmp(g_label, "Text speed"), 0);
+    press(R);
+    row(0);
+    BW_CHECK_EQ("in game: R goes to Display", strcmp(g_label, "Display"), 0);
+    press(L);
+    press(L);
+    row(0);
+    BW_CHECK_EQ("in game: L wraps to Extras", strcmp(g_label, "Extras"), 0);
+    r = press(B);
+    BW_CHECK_EQ("in game: B leaves", r & EIDOS_SUI_EXIT, EIDOS_SUI_EXIT);
+    eidos_sui_leave();
+    /* it opens again where it was left, and the title menu's place is its own */
+    eidos_sui_enter();
+    row(0);
+    BW_CHECK_EQ("in game: it opens where it was left", strcmp(g_label, "Extras"), 0);
+    eidos_sui_leave();
+    bw_ingame_settings_end();
+    eidos_sui_enter();
+    BW_CHECK_EQ("at the title: seven tabs again", eidos_sui_tab_count(), 7);
+    for (i = 0; i < eidos_sui_tab_count(); i++) {
+        BW_CHECK_EQ("at the title: no Game tab", strcmp(eidos_sui_tab_name(i), "Game") != 0, 1);
+    }
+    eidos_sui_leave();
 
     remove(INI);
     BW_REPORT("test_settings_ui");

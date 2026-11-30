@@ -835,6 +835,19 @@ typedef struct OptState {
 
 static OptState g_opt = { -1, 0, -1, 0, 0 };
 
+/* A message of the game's Options screen (bank 29 of a/0/0/2), for the port's settings screen: its Game tab shows
+ * the game's own five options in the game's own words (engine/platform/settings_ui.c game_option_text).  1 when
+ * the message was read. */
+int eidos_ui_option_menu_text(unsigned msg, char *out, int n)
+{
+    const char *t = game_text(2, 29, (u32)msg, NULL);
+
+    if (n > 0) {
+        snprintf(out, (size_t)n, "%s", t);
+    }
+    return t[0] != '\0';
+}
+
 /* The page the game's Options shows, and the page a tab click asks for:
  * written and taken by the overlay patch (stubs/ov/patch_ov068_option_menu.c). */
 int eidos_ui_opt_page;

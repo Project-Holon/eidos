@@ -326,7 +326,11 @@ extern int eidos_sui_keyboard(int *kind, int *max, char *text, int n);
 extern void eidos_sui_keyboard_done(const char *text, int ok);
 extern const char *eidos_sui_keyboard_prompt(void);
 
-#define OPT_HEAP 0xb
+/* The screen's heap: id 0xb from the title menu.  From inside the game it takes the id of the screen it stands in
+ * for (0x1c, the game's Options screen: OPTION_MENU_Init), which is free then by construction. */
+extern int bw_settings_in_game(void);
+extern void bw_ingame_settings_end(void);
+#define OPT_HEAP (bw_settings_in_game() ? 0x1cu : 0xbu)
 #define OPT_HEAP_SIZE 0x80000u
 #define OPT_ROWS 6              /* bars on the list screen */
 
@@ -567,6 +571,71 @@ static const char *marquee(const char *value, int room, char *out, int n)
     return out + start;
 }
 
+static void upper(char *s);
+
+/*
+ * How a row is laid out, for the drawing and for the stylus alike.
+ *
+ * A row's choices have the screen's fixed columns (k_text3, k_text2).  They
+ * are drawn there when the label ends left of the first column and each name
+ * stays inside its own; a row whose words do not (a longer label, a longer
+ * name, another language) shows its value between arrows instead, as a number
+ * does: *nch is then 0.  That is for the rows left and right step.  A value starts at VALUE_X, or right of a label that
+ * runs past it; the label has the room the value leaves (*lroom).
+ *
+ * label, value and names come back in capitals.  Returns the value's x.
+ */
+static int row_layout(int mrow, int grey, char *label, int nl, char *value, int nv, char names[3][20],
+                      int *nch, int *active, int *lroom)
+{
+    int c, lw, vneed, room;
+
+    *nch = 0;
+    *active = 0;
+    eidos_sui_row_text(mrow, label, nl, value, nv);
+    upper(label);
+    upper(value);
+    if (!grey) {
+        *nch = eidos_sui_row_choices(mrow, active, names);
+    }
+    if (*nch > 0) {
+        const int *col = *nch == 3 ? k_text3 : k_text2;
+        int fits = 8 + text_width(label) + 4 <= col[0];
+
+        for (c = 0; c < *nch; c++) {
+            upper(names[c]);
+            if (col[c] + text_width(names[c]) > (c + 1 < *nch ? col[c + 1] - 4 : ROW_PX - 4)) {
+                fits = 0;
+            }
+        }
+        if (fits || !eidos_sui_row_adjustable(mrow)) {
+            /* (a switch that left and right do not step, a mod's own, keeps its two choices: its name is cut) */
+            *lroom = col[0] - 12;
+            return col[0];
+        }
+        *nch = 0;
+    }
+    if (value[0] == '\0') {
+        *lroom = ROW_PX - 12;
+        return VALUE_X;
+    }
+    /* the value's own room first (its arrows too), up to half the row; the label has the rest */
+    vneed = text_width(value) + (eidos_sui_row_adjustable(mrow) ? 2 * ARROW_W + 12 : 4);
+    if (vneed > ROW_PX / 2) {
+        vneed = ROW_PX / 2;
+    }
+    room = ROW_PX - 8 - 8 - vneed;
+    if (room < VALUE_X - 16) {
+        room = VALUE_X - 16;
+    }
+    *lroom = room;
+    lw = text_width(label);
+    if (lw > room) {
+        lw = room;
+    }
+    return 8 + lw + 8 > VALUE_X ? 8 + lw + 8 : VALUE_X;
+}
+
 static void win_clear_and_commit_begin(u32 win)
 {
     func_02043B5C(func_02045770(win), 0);
@@ -684,29 +753,25 @@ no_tabs:
 
         win_clear_and_commit_begin(win);
         if (have) {
-            eidos_sui_row_text(mrow, label, sizeof label, value, sizeof value);
-            upper(label);
-            put_text(win, label, 8, -1, value[0] != 0 ? 100 : ROW_PX - 12, 4,
+            int lroom, vx = row_layout(mrow, grey, label, (int)sizeof label, value, (int)sizeof value, names,
+                                       &nch, &active, &lroom);
+
+            put_text(win, label, 8, -1, lroom, 4,
                      !grey && eidos_sui_row_heading(mrow) ? TC_HEAD : TC_TEXT, TC_SHADOW);
-            if (!grey) {
-                nch = eidos_sui_row_choices(mrow, &active, names);
-            }
             if (nch > 0) {
                 for (c = 0; c < nch; c++) {
                     /* the active choice in gold (it pulses on the selected
                      * row), the others grey */
-                    upper(names[c]);
                     put_text(win, names[c], nch == 3 ? k_text3[c] : k_text2[c],
                              -1, 60, 4,
                              c != active ? TC_DIM : sel ? TC_LIVE : TC_ACTIVE,
                              TC_SHADOW);
                 }
             } else if (value[0] != 0) {
-                int adj = eidos_sui_row_adjustable(mrow), x = VALUE_X, vw;
+                int adj = eidos_sui_row_adjustable(mrow), x = vx, vw;
                 int room;
                 const char *shown = value;
 
-                upper(value);
                 if (adj && sel) {
                     /* left and right change it: say so on the selected row */
                     put_text(win, "<", x, -1, 16, 4, TC_LIVE, TC_SHADOW);
@@ -1059,8 +1124,8 @@ static void screen_free(OptWork *w)
 static int touch_input(OptWork *w)
 {
     int x = 0, y = 0, down = eidos_settings_touch(&x, &y);
-    int bar, mrow, n = eidos_sui_row_count(), zone = -1, nch, active;
-    char names[3][20];
+    int bar, mrow, n = eidos_sui_row_count(), zone = -1, nch, active, vx, lroom;
+    char names[3][20], label[96], value[96];
 
     if (!down || w->touch_was) {
         w->touch_was = down;
@@ -1081,15 +1146,16 @@ static int touch_input(OptWork *w)
         if (!grey && mrow >= n - (eidos_sui_has_back() ? 1 : 0)) {
             return 0;       /* a bar with no row */
         }
-        nch = !grey ? eidos_sui_row_choices(mrow, &active, names) : 0;
+        /* (the row as it is drawn: its choices in their columns, or its value between arrows) */
+        vx = row_layout(mrow, grey, label, (int)sizeof label, value, (int)sizeof value, names, &nch, &active, &lroom);
     }
     if (nch == 3) {
         zone = x < k_text3[0] - 6 ? -1 : x < k_text3[1] - 6 ? 0 : x < k_text3[2] - 6 ? 1 : 2;
     } else if (nch == 2) {
         zone = x < k_text2[0] - 6 ? -1 : x < k_text2[1] - 6 ? 0 : 1;
-    } else if (eidos_sui_row_adjustable(mrow) && x >= VALUE_X - 8) {
-        /* "<" is at VALUE_X; everything right of the value's start is ">" */
-        zone = x < VALUE_X + ARROW_W + 4 ? -2 : -3;
+    } else if (eidos_sui_row_adjustable(mrow) && x >= vx - 8) {
+        /* "<" is at the value's start; everything right of it is ">" */
+        zone = x < vx + ARROW_W + 4 ? -2 : -3;
     }
     return eidos_sui_touch(mrow, zone);
 }
@@ -1111,6 +1177,11 @@ static int kb_open(OptWork *w)
     int kind = 4, max = 10, i;
 
     g_kb_back = 0;
+    if (bw_settings_in_game()) {
+        /* the keyboard is pushed on the global processes (PROCSYS_PushGlobal), and from inside the game this
+         * screen runs on the game system's own: no row that asks for it is shown there */
+        return 0;
+    }
     if (eidos_sui_keyboard(&kind, &max, text, (int)sizeof text) == 0) {
         return 0;
     }
@@ -1277,13 +1348,23 @@ static u32 opt_main(void *proc, u32 *seq, u32 pwork, u32 work)
 static u32 opt_end(void *proc, u32 *seq, u32 pwork, u32 work)
 {
     (void)seq;
-    (void)pwork;
     (void)work;
     eidos_sui_leave();
     func_020315D4(proc);
     func_020306F0(OPT_HEAP);
     g_w = NULL;
     eidos_ui_options_proc_up = 0;
+    if (bw_settings_in_game()) {
+        /* called by the field menu in place of the game's Options screen
+         * (stubs/ov/patch_ov010_event_shortcut_menu.c): the process just ends, and its caller reads the Options
+         * screen's answer from the block it gave (ConfigParam.result, EVENT_FIELD_PROCLINK_ReturnConfig):
+         * 0, back to the menu */
+        if (pwork != 0) {
+            *(u32 *)bw_ds_ptr(pwork) = 0;
+        }
+        bw_ingame_settings_end();
+        return 1;
+    }
     /* back to the title menu, loaded again like the game loads it */
     func_020312F8(bw_mod_title_return_ov(), bw_mod_title_return_table(), NULL);
     return 1;

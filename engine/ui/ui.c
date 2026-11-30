@@ -3550,6 +3550,16 @@ static void ui_script_step(void)
             g_us.need = 4;
             g_us.have = 0;
             g_us.waiting = 2;           /* the press is taken before the next step */
+        } else if (strcmp(cmd, "pckey") == 0) {
+            /* `pckey NAME`: a key of the PC's keyboard itself (an SDL scancode name), for what reads the
+             * keyboard and not the game's buttons: a rebind's "press a key". */
+            if (eidos_settings_test_key(a1) != 0) {
+                us_fail("pckey: an unknown key");
+                return;
+            }
+            g_us.need = 4;
+            g_us.have = 0;
+            g_us.waiting = 2;
         } else if (strcmp(cmd, "type") == 0) {
             /* `type TEXT` (one word), or `type $NAME`: the text of the
              * environment variable NAME, so a test's password is never in

@@ -90,13 +90,35 @@ extern void bw_mod_restart(u32 flags);
 #define STR_TITLE "Settings"
 static const char *const k_tab_names[] = {
     "Display", "Layout", "Controls", "Sound", "Mods", "Network", "Extras",
-    "Multiplayer"
+    "Multiplayer", "Game"
 };
 
 /* The order of the tabs.  Multiplayer is a screen of its own, opened
  * from the title menu. */
 static const int k_tab_order[] = { 0, 1, 2, 3, 4, 5, 6 };
 #define TAB_STRIP 7
+/* From inside the game (the field menu's OPTIONS, sdk/mod_title.h bw_settings_in_game): no Mods (a mod's switch
+ * restarts the run), no Network (its rows ask for the game's keyboard, which this screen cannot push from there),
+ * no tabs of the mods' own. */
+static const int k_tab_order_game[] = { 8, 0, 1, 2, 3, 6 };     /* (8: TAB_GAME, the game's own options first) */
+#define TAB_STRIP_GAME 6
+extern int bw_settings_in_game(void) __attribute__((weak));
+
+static int in_game(void)
+{
+    return bw_settings_in_game != NULL && bw_settings_in_game();
+}
+
+/* The port's own sections on the strip, and their order. */
+static int strip_fixed(void)
+{
+    return in_game() ? TAB_STRIP_GAME : TAB_STRIP;
+}
+
+static const int *strip_order(void)
+{
+    return in_game() ? k_tab_order_game : k_tab_order;
+}
 
 /* The mods' own tabs (`tab` lines, version 7) come after the port's: a
  * section number from TAB_MOD_BASE up, one per tab of a mod that is
@@ -193,13 +215,13 @@ static void modtabs_build(void)
 
 static int strip_count(void)
 {
-    return TAB_STRIP + g_modtab_n;
+    return strip_fixed() + (in_game() ? 0 : g_modtab_n);
 }
 
 /* The section at place `pos` of the strip, and the place of section `t`. */
 static int strip_tab(int pos)
 {
-    return pos < TAB_STRIP ? k_tab_order[pos] : TAB_MOD_BASE + (pos - TAB_STRIP);
+    return pos < strip_fixed() ? strip_order()[pos] : TAB_MOD_BASE + (pos - strip_fixed());
 }
 
 static int strip_pos(int t)
@@ -207,10 +229,10 @@ static int strip_pos(int t)
     int i;
 
     if (t >= TAB_MOD_BASE) {
-        return TAB_STRIP + (t - TAB_MOD_BASE);
+        return strip_fixed() + (t - TAB_MOD_BASE);
     }
-    for (i = 0; i < TAB_STRIP; i++) {
-        if (k_tab_order[i] == t) {
+    for (i = 0; i < strip_fixed(); i++) {
+        if (strip_order()[i] == t) {
             return i;
         }
     }
@@ -288,6 +310,7 @@ static const char *const k_option_help[EIDOS_OPT_COUNT][2] = {
 #define HELP_SECTION_SESSION  "Host or join a game."
 #define HELP_SECTION_MOD_TAB  "Mod settings."
 #define HELP_SECTION_EXTRAS   ""
+#define HELP_SECTION_GAME     ""
 #define HELP_KEYS_L0   "A: open"
 #define HELP_KEYS_L0B  "B: back"
 #define HELP_KEYS_L1   "L/R: tabs"
@@ -395,7 +418,40 @@ static const char *const k_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_UI_THEME]            = "Interface style",
     [EIDOS_OPT_FAST_MODE]           = "Fast-forward mode",
     [EIDOS_OPT_FAST_SPEED]          = "Fast-forward speed",
+    /* (the game's own: shown in the game's own words, game_option_text; these are for a program without them) */
+    [EIDOS_OPT_GAME_TEXT_SPEED]     = "Text speed",
+    [EIDOS_OPT_GAME_BATTLE_SCENE]   = "Battle scene",
+    [EIDOS_OPT_GAME_BATTLE_STYLE]   = "Battle style",
+    [EIDOS_OPT_GAME_SOUND]          = "Sound",
+    [EIDOS_OPT_GAME_BUTTON_MODE]    = "Save before IR",
 };
+
+/* The game's own options in the game's own words: the label, the help and the choices of the Options screen's
+ * rows (messages of bank 29 of a/0/0/2, as gOptionMenuLabels and gOptionMenuChoices name them), so they are right
+ * in every language of the game with no words of the port's.  Read by the one-screen interface's message reader
+ * (engine/ui/recipe_menus.c); with none, the English names above. */
+extern int eidos_ui_option_menu_text(unsigned msg, char *out, int n) __attribute__((weak));
+static const struct { int label, help, choice[3]; } k_game_opt[5] = {
+    { 1, 25, { 10, 11, 12 } },      /* text speed: slow, mid, fast */
+    { 2, 26, { 13, 14, 0 } },       /* battle scene: on (0), off (1) */
+    { 3, 27, { 15, 16, 0 } },       /* battle style: shift, set */
+    { 4, 28, { 17, 18, 0 } },       /* sound: stereo, mono */
+    { 7, 31, { 23, 24, 0 } },       /* the fifth row: save (0), no save (1) */
+};
+
+/* what: 0 the label, 1 the help, 2 + v the choice of value v, 5 the game's word on a refused value (its message
+ * 32, of the fifth row).  1 when the game gave it. */
+static int game_option_text(int id, int what, char *out, int n)
+{
+    int k = id - EIDOS_OPT_GAME_TEXT_SPEED, msg;
+
+    if (!eidos_settings_option_is_game(id) || eidos_ui_option_menu_text == NULL || what < 0 || what > 5) {
+        return 0;
+    }
+    msg = what == 0 ? k_game_opt[k].label : what == 1 ? k_game_opt[k].help
+        : what == 5 ? 32 : k_game_opt[k].choice[what - 2];
+    return msg != 0 && eidos_ui_option_menu_text((unsigned)msg, out, n) && out[0] != '\0';
+}
 
 /* Value names that differ from the backend's lowercase choice names:
  * {option id, choice index, text}. */
@@ -630,7 +686,8 @@ enum {
 
 typedef struct Row { int type; int arg; int arg2; } Row;
 
-#define TAB_COUNT 8
+#define TAB_COUNT 9
+#define TAB_GAME 8          /* the game's own options: only from inside the game */
 #define TAB_MODS 4
 #define TAB_NETWORK 5
 #define TAB_EXTRAS 6
@@ -1287,6 +1344,11 @@ static void build_rows(void)
     case 3:
         add_row(ROW_OPTION, EIDOS_OPT_SOUND_VOLUME, 0);
         break;
+    case TAB_GAME:
+        for (i = EIDOS_OPT_GAME_TEXT_SPEED; i <= EIDOS_OPT_GAME_BUTTON_MODE; i++) {
+            add_row(ROW_OPTION, i, 0);
+        }
+        break;
     case TAB_EXTRAS:
         add_row(ROW_OPTION, EIDOS_OPT_EXTRAS_INSTANT_TEXT, 0);
         add_row(ROW_OPTION, EIDOS_OPT_TRANSITIONS, 0);
@@ -1479,6 +1541,7 @@ static void clamp_scroll(void)
 }
 
 static int g_last_tab;
+static int g_last_tab_game = TAB_GAME;      /* the same from inside the game: its own, the game's options first */
 static int g_mp_only;          /* the Multiplayer screen alone (title menu) */
 static void enter_section(int t);
 static void cursor_skip_heading(int d);
@@ -1523,8 +1586,8 @@ void eidos_sui_enter(void)
         }
         return;
     }
-    /* the screen opens on the tab it was left on */
-    enter_section(g_last_tab);
+    /* the screen opens on the tab it was left on (the title menu's and the game's, each its own) */
+    enter_section(in_game() ? g_last_tab_game : g_last_tab);
 }
 
 void eidos_sui_leave(void)
@@ -1574,7 +1637,9 @@ static int reload_mods(void)
 static void enter_section(int t)
 {
     g.tab = t;
-    if (t < TAB_STRIP) {
+    if (in_game()) {
+        g_last_tab_game = t;
+    } else if (t < TAB_STRIP) {
         g_last_tab = t;
     }
     g.level = 1;
@@ -1652,6 +1717,28 @@ static void move_cursor(int d)
     cursor_skip_heading(d);
 }
 
+/* The row the game refused a value on (g_refused_tab, g_refused_row; -1 none): its help lines are the game's
+ * own message about it for as long as the cursor stays there. */
+static int g_refused_tab = -1, g_refused_row = -1;
+
+/* An option row takes a value.  1 when it was set. */
+static int set_option(int id, int value)
+{
+    int r = eidos_settings_set(id, value);
+
+    g_refused_tab = g_refused_row = -1;
+    if (r == EIDOS_SETTINGS_REFUSED) {
+        g_refused_tab = g.tab;
+        g_refused_row = g.cursor;
+    }
+    if (r == 0) {
+        /* a value other rows hang on (the interface style under the one-screen layout, the weather haze under the
+         * real-map backdrop): the list follows at once, the cursor on its row */
+        build_rows_keep_cursor();
+    }
+    return r == 0;
+}
+
 /* Left or right on an option row (d = -1 or +1). */
 static int change_option(int id, int d, int wrap)
 {
@@ -1670,7 +1757,7 @@ static int change_option(int id, int d, int wrap)
     if (nv == v) {
         return 0;
     }
-    return eidos_settings_set(id, nv) == 0;
+    return set_option(id, nv);
 }
 
 /*
@@ -3013,10 +3100,11 @@ static int sui_input(unsigned pressed, unsigned held)
             g.capturing = r->arg + 1;
             return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_SELECT;
         case ROW_DEFAULTS:
-            /* the tab's own settings back to their defaults */
+            /* the tab's own settings back to their defaults (Controls: the bindings, and its options too) */
             if (g.tab == 2) {
                 eidos_settings_reset_bindings();
-            } else {
+            }
+            {
                 int i;
 
                 for (i = 0; i < g.nrows; i++) {
@@ -3091,9 +3179,9 @@ const char *eidos_sui_tab_name(int i)
 
 const char *eidos_sui_tab_owner(int i)
 {
-    int k = i - TAB_STRIP;
+    int k = i - strip_fixed();
 
-    if (g_mp_only || i < TAB_STRIP || k >= g_modtab_n) {
+    if (g_mp_only || in_game() || i < strip_fixed() || k >= g_modtab_n) {
         return NULL;
     }
     return bw_mod_menu_name_at((u32)g_modtab[k].mod);
@@ -3268,8 +3356,7 @@ int eidos_sui_touch(int row, int zone)
             break;
         }
         if (zone >= 0 && o->kind == EIDOS_OPTKIND_CHOICE && o->min + zone <= o->max) {
-            if (eidos_settings_get(r->arg) != o->min + zone
-                && eidos_settings_set(r->arg, o->min + zone) == 0) {
+            if (eidos_settings_get(r->arg) != o->min + zone && set_option(r->arg, o->min + zone)) {
                 res = EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_SELECT;
             }
         } else if (was && (zone == EIDOS_SUI_ZONE_DEC || zone == EIDOS_SUI_ZONE_INC)) {
@@ -3488,6 +3575,9 @@ static void option_value_of(int id, int v, char *out, int n)
 {
     const EidosOption *o = eidos_settings_option(id);
     size_t i;
+    if (v >= 0 && v <= 2 && game_option_text(id, 2 + v, out, n)) {
+        return;
+    }
     if (o != NULL && o->kind == EIDOS_OPTKIND_CHOICE) {
         for (i = 0; i < sizeof k_value_names / sizeof k_value_names[0]; i++) {
             if (k_value_names[i].id == id && k_value_names[i].index == v) {
@@ -3610,7 +3700,9 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
         put(label, nl, tab_title(r->arg));
         break;
     case ROW_OPTION:
-        put(label, nl, k_option_labels[r->arg] != NULL ? ui_tr(k_option_labels[r->arg]) : "");
+        if (!game_option_text(r->arg, 0, label, nl)) {
+            put(label, nl, k_option_labels[r->arg] != NULL ? ui_tr(k_option_labels[r->arg]) : "");
+        }
         option_value(r->arg, value, nv);
         break;
     case ROW_BIND: {
@@ -4059,16 +4151,34 @@ void eidos_sui_help_line(int i, char *out, int n)
         static const char *const sec[] = {
             HELP_SECTION_DISPLAY, HELP_SECTION_LAYOUT, HELP_SECTION_CONTROLS,
             HELP_SECTION_SOUND, HELP_SECTION_MODS, HELP_SECTION_NETWORK,
-            HELP_SECTION_EXTRAS, HELP_SECTION_SESSION };
+            HELP_SECTION_EXTRAS, HELP_SECTION_SESSION, HELP_SECTION_GAME };
         l[0] = r->arg >= TAB_MOD_BASE ? HELP_SECTION_MOD_TAB : sec[r->arg];
         l[2] = HELP_KEYS_L0;
         l[3] = HELP_KEYS_L0B;
     } else if (r != NULL) {
         switch (r->type) {
-        case ROW_OPTION:
+        case ROW_OPTION: {
+            static char game_help[2][96];
+            char both[192];
+
             l[0] = k_option_help[r->arg][0] != NULL ? k_option_help[r->arg][0] : "";
             l[1] = k_option_help[r->arg][1] != NULL ? k_option_help[r->arg][1] : "";
+            if (game_option_text(r->arg, g.level != 0 && g.tab == g_refused_tab && g.cursor == g_refused_row ? 5 : 1,
+                                 both, (int)sizeof both)) {
+                /* the game's help message: its own two lines */
+                char *cut = strchr(both, '\n');
+
+                if (cut != NULL) {
+                    *cut = '\0';
+                }
+                put(game_help[0], (int)sizeof game_help[0], both);
+                put(game_help[1], (int)sizeof game_help[1], cut != NULL ? cut + 1 : "");
+                l[0] = game_help[0];
+                l[1] = game_help[1];
+                data |= 3;      /* (the game's words: not looked up again) */
+            }
             break;
+        }
         case ROW_BIND:
             l[0] = HELP_BIND1;
             l[1] = HELP_BIND2;

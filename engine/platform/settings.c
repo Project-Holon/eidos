@@ -54,6 +54,11 @@ static const char *const k_pad_icons[] = {
 };
 static const char *const k_fast_modes[] = { "hold", "toggle" };
 static const char *const k_fast_speeds[] = { "2x", "4x", "max" };
+static const char *const k_game_speeds[] = { "slow", "mid", "fast" };
+static const char *const k_game_onoff[] = { "on", "off" };
+static const char *const k_game_styles[] = { "shift", "set" };
+static const char *const k_game_sounds[] = { "stereo", "mono" };
+static const char *const k_game_ir[] = { "save", "no save" };
 
 static const EidosOption k_options[EIDOS_OPT_COUNT] = {
     { "Display", "mode", "Display mode", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
@@ -106,7 +111,27 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_fast_modes, "", 0, NULL },
     { "Controls", "fast_forward_speed", "Fast-forward speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       0, k_fast_speeds, "", 0, NULL },
+    /* the game's own (the save's): the defaults are CONFIG_Init's */
+    { "Game", "text_speed", "Text speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+      1, k_game_speeds, "", 0, NULL },
+    { "Game", "battle_scene", "Battle scene", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_game_onoff, "", 0, NULL },
+    { "Game", "battle_style", "Battle style", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_game_styles, "", 0, NULL },
+    { "Game", "sound", "Sound", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_game_sounds, "", 0, NULL },
+    { "Game", "save_before_ir", "Save before IR", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_game_ir, "", 0, NULL },
 };
+
+/* sdk/game_options.c: the save's own block (not linked into a program without the game) */
+extern int bw_game_option_get(int which) __attribute__((weak));
+extern int bw_game_option_set(int which, int value) __attribute__((weak));
+
+int eidos_settings_option_is_game(int id)
+{
+    return id >= EIDOS_OPT_GAME_TEXT_SPEED && id <= EIDOS_OPT_GAME_BUTTON_MODE;
+}
 
 /* sdk/field_fade.c reads this option by number */
 _Static_assert(EIDOS_OPT_TRANSITIONS == 16, "sdk/field_fade.c's OPT_TRANSITIONS");
@@ -509,6 +534,12 @@ const EidosOption *eidos_settings_option(int id)
 int eidos_settings_get(int id)
 {
     ensure_init();
+    if (eidos_settings_option_is_game(id)) {
+        /* the save's value; with no game (or no save yet) the game's default */
+        int v = bw_game_option_get != NULL ? bw_game_option_get(id - EIDOS_OPT_GAME_TEXT_SPEED) : -1;
+
+        return v >= k_options[id].min && v <= k_options[id].max ? v : k_options[id].def;
+    }
     return id >= 0 && id < EIDOS_OPT_COUNT ? g_cur.v[id] : 0;
 }
 
@@ -525,6 +556,11 @@ int eidos_settings_set(int id, int value)
     ensure_init();
     if (id < 0 || id >= EIDOS_OPT_COUNT) {
         return -1;
+    }
+    if (eidos_settings_option_is_game(id)) {
+        /* written to the save's block at once, as the game's Options screen writes it; never to the model */
+        return bw_game_option_set != NULL
+               ? bw_game_option_set(id - EIDOS_OPT_GAME_TEXT_SPEED, clamp_opt(id, value)) : -1;
     }
     old = g_cur.v[id];
     g_cur.v[id] = clamp_opt(id, value);
@@ -1824,6 +1860,11 @@ int eidos_settings_capture_poll(EidosCaptured *out)
     return eidos_platform_capture_poll(g_plat, out);
 }
 
+int eidos_settings_test_key(const char *name)
+{
+    return eidos_platform_test_key(g_plat, name);
+}
+
 u32 eidos_settings_host_buttons(void)
 {
     return eidos_platform_buttons(g_plat);
@@ -2308,6 +2349,9 @@ static void parse_file(FILE *fp, Model *m)
         for (id = 0; id < EIDOS_OPT_COUNT; id++) {
             char grp[32];
 
+            if (eidos_settings_option_is_game(id)) {
+                continue;               /* the save's, never the file's */
+            }
             lower_into(grp, sizeof(grp), k_options[id].group);
             if (strcmp(grp, section) == 0 && strcmp(k_options[id].key, key) == 0) {
                 int v;
@@ -2350,6 +2394,9 @@ static int write_file(FILE *fp, const Model *m)
 
         if (id == EIDOS_OPT_UI_THEME && !m->style_chosen) {
             continue;                   /* not chosen yet: the game asks at its title menu */
+        }
+        if (eidos_settings_option_is_game(id)) {
+            continue;                   /* the save's, never the file's */
         }
         lower_into(grp, sizeof(grp), o->group);
         if (strcmp(grp, prev) != 0) {

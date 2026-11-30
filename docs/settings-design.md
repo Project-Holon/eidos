@@ -122,6 +122,49 @@ a bar; four tabs fit in one 256 px row as 64 px bars cut from the bar tiles
 (left cap, middle, right cap). The port's own screen has seven sections, and
 the section list scrolls for the ones that do not fit.
 
+### Settings from inside the game (hook `ingame_settings`)
+
+The field menu's OPTIONS opens the port's own Settings screen, the title
+menu's, in place of overlay 68's screen: one screen for every setting, and the
+only one with a key capture, so a control is bound without leaving the game.
+
+- `stubs/ov/patch_ov010_event_shortcut_menu.c` patches the field menu's event
+  (`EVENT_SHORTCUT_MENU_ProcEventMain`, state 11). When the record to run is
+  the Options screen's (overlay 68) and the hook is on, it calls
+  `GAMESYSTEM_CallProc` with the port's process table
+  (`eidos_opt_proc_table`, no overlay) and the same work the game made for its
+  own screen (`EVENT_FIELD_PROCLINK_CreateConfigParam`). Every other record
+  runs as the game runs it.
+- `sdk/mod_title.c` holds the state (`bw_ingame_settings_begin`, `_end`,
+  `bw_settings_in_game`). In game the process takes its memory from the
+  Options screen's heap (0x1C, not the title's 0xB), and at its end writes
+  result 0 to the work, which the game's `ReturnConfig` reads as "back to the
+  field menu", and does not go to the title.
+- The screen's model (engine/platform/settings_ui.c) shows a strip of its own
+  there: Game, Display, Layout, Controls, Sound, Extras. Mods and Network are
+  not on it: a mod's switch restarts the run, and the network rows type with
+  the game's keyboard, a process pushed on the global list, which a screen
+  run by the game system cannot open. The mods' own tabs go with Mods. The
+  screen opens on the tab it was left on in game (Game the first time); the
+  title menu keeps its own.
+- The Game tab holds the game's own five options (`EIDOS_OPT_GAME_*`): text
+  speed, battle scene, battle style, sound and "Save before IR". They are the
+  save's, never the settings file's: `eidos_settings_get` and `_set` go to
+  `sdk/game_options.c`, which reads and writes the save's Config block through
+  the game's accessors and switches the sound output as the game's screen
+  does. Labels, choices and help are the game's own messages (bank 29), so
+  they are in the game's language. A change holds at once, as every other row
+  of the screen: there is no CONFIRM bar and no "discard changes?" question.
+  The game's one refusal is kept: "no save" before IR on a new game that
+  would overwrite an older save puts the row back on "save", and the help
+  lines show the game's message 32 while the cursor stays on the row.
+- In two screens the process draws the same rows in the Options screen's look
+  (below). A row's choices sit in the screen's fixed columns when the label
+  and each name fit them; a row whose words do not shows its value between
+  arrows (`row_layout`).
+
+With the hook off the game's Options screen opens, with the port's pages:
+
 ### The port's pages in the game's Options screen
 
 `stubs/ov/patch_ov068_option_menu.c` adds pages to the screen itself, in its

@@ -2960,6 +2960,28 @@ int eidos_platform_capture_poll(EidosPlatform *p, EidosCaptured *out)
     return st;
 }
 
+/* A test's key of the PC's keyboard (the UI script's `pckey`): the key's down and up events, put in SDL's own
+ * queue, so the event pump takes them as it takes a real key (a rebind's capture, F12, Alt+Enter).  The keyboard's
+ * held state is SDL's and does not change: such a key never holds a game button.  0, or -1 for an unknown name. */
+int eidos_platform_test_key(EidosPlatform *p, const char *name)
+{
+    SDL_Scancode sc = name != NULL ? SDL_GetScancodeFromName(name) : SDL_SCANCODE_UNKNOWN;
+    SDL_Event ev;
+
+    if (p == NULL || sc == SDL_SCANCODE_UNKNOWN) {
+        return -1;
+    }
+    memset(&ev, 0, sizeof ev);
+    ev.type = SDL_EVENT_KEY_DOWN;
+    ev.key.scancode = sc;
+    ev.key.down = true;
+    (void)SDL_PushEvent(&ev);
+    ev.type = SDL_EVENT_KEY_UP;
+    ev.key.down = false;
+    (void)SDL_PushEvent(&ev);
+    return 0;
+}
+
 void eidos_platform_shot_size(const EidosPlatform *p, u32 *w, u32 *h)
 {
     EidosScreenPlacement pl;

@@ -54,7 +54,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Hall of Fame**: Rebuilt the one-screen Hall of Fame across all three interface styles (Kosmos, Plasma, and Harmonia) with full-window type effects, Pokémon at up to 4× DS scale, and a persistent party-wide heading. Replacing the sequential parade, the champion scene renders the rotating Poké Ball across the window and reveals the entire party around the trainer at once 1.5 seconds after the congratulations text (the DS shows its first Pokémon after 9 seconds), with each Pokémon playing its idle animation. When the party includes a starter or one of its evolutions (Snivy, Tepig, or Oshawott line), the trainer and that Pokémon stand in front of the other five in a darkened back row. The two-screen layout retains the original scene.
 
 ### Controls & Input
-- **In-Game Options**: Added a `CONTROLS` page (`Fast-forward mode`, `Fast-forward speed`), added `Battle backdrop` to the `EXTRAS` page, and unified all setting names and help text with the title menu's `Settings`.
+- **In-Game Settings**: The field menu's `OPTIONS` now opens the full `Settings` screen so controls can be rebound without returning to the title menu. A new `Game` tab holds the base-game options (`Text speed`, `Battle scene`, `Battle style`, `Sound`, `Save before IR`), applying changes immediately without a `CONFIRM` step. `Mods` and `Network` remain on the title menu.
 - **Bag and PC Box Key Repeat**: Fixed single presses jumping two or three rows by raising the initial repeat delay from 6 frames (100 ms) to 15 frames (250 ms), keeping the scroll speed unchanged (#55, #50).
 - **Fast-Forward Toggle & Rebinding**: Added a rebindable `Fast-forward` control for keyboard and gamepad to `Settings > Controls` (defaults: `Tab` and right stick click), along with `Fast-forward mode` (`Hold` or `Toggle`) and `Fast-forward speed` (`2x`, `4x`, or `Max`) settings (#51, #58).
 
@@ -75,7 +75,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 ### Fixes
 - **Double Battle Targets**: Fixed the one-screen target picker falling back from on-sprite markers to a list menu after an opposing Pokémon faints, with the fainted Pokémon listed first (#60).
 - **Move Order in Plasma and Harmonia**: Fixed the summary screen ignoring `A` and clicks on moves in the Plasma and Harmonia styles, preventing move reordering (#59).
-- **Two-Screen Options Page**: Fixed truncated choices (`STACKED`, `ORIGINAL`, `SEAMLESS`, `HARMONIA`) by switching those settings to steppers.
+- **Two-Screen Settings Rows**: Fixed overlapping or truncated labels and choices in two-screen `Settings` (`Screen layout`, `Interface style`, `Fast-forward mode`, `Fast-forward speed`, `Map transitions`) by switching rows that overflow their columns to steppers.
 - **Plasma Fast-Forward Badge**: Fixed text overflowing the slanted edge and widened the badge.
 - **Type Tag Colors**: Fixed Electric, Ice, Ground, and Steel type tags and the PAR and FRZ status badges rendering without their colors in Plasma (white) and Harmonia (light blue).
 - **Illusion**: Fixed the one-screen battle HP box and command prompt to show the disguise instead of the real Pokémon.

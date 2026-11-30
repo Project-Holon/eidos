@@ -394,6 +394,11 @@ void eidos_platform_capture_begin(EidosPlatform *p);
 void eidos_platform_capture_cancel(EidosPlatform *p);
 int  eidos_platform_capture_poll(EidosPlatform *p, EidosCaptured *out);
 
+/* A test's key of the PC's keyboard (an SDL scancode name: "K", "Return"),
+ * as its down and up events.  It never holds a game button.  -1: no such
+ * name.                                                                   */
+int  eidos_platform_test_key(EidosPlatform *p, const char *name);
+
 /* Gamepads currently open.                                                */
 int  eidos_platform_pads(const EidosPlatform *p);
 
