@@ -4184,6 +4184,7 @@ static void boot_preview_setup(void)
  */
 static const char *g_test_saves;     /* --test-saves <folder>             */
 
+#if EIDOS_BOOT
 typedef struct TestModCopy {
     const char *from_saves, *to_saves, *name;
 } TestModCopy;
@@ -4262,6 +4263,13 @@ static void boot_test_saves_setup(void)
     eidos_settings_set_path(to);
 #endif
 }
+#else
+/* (built without the game: there is no save to set up; the paths and the saves' headers come with the game) */
+static void boot_test_saves_setup(void)
+{
+    (void)g_test_saves;
+}
+#endif
 
 static int boot_launcher_arg(int argc, char **argv, int *i, int apply)
 {
@@ -4494,6 +4502,7 @@ int main(int argc, char **argv)
     }
     g_standalone = g_standalone_flag || !g_profile_given;
     bw_mod_menu_set_manager(g_standalone);  /* the title menu offers the game's own mod manager */
+#if EIDOS_BOOT
     bw_saves_set_offered(g_standalone);     /* and its SAVES window (import, export) */
     if (g_tidy_only != NULL) {
         char note[1200];
@@ -4502,6 +4511,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "eidos: %s\n", r == 0 ? "The saves are in order already." : note);
         return r < 0 ? 1 : 0;
     }
+#else
+    (void)g_tidy_only;
+#endif
 #if EIDOS_BOOT_SDL
     boot_profile_first(argc, argv);
     boot_preview_setup();
