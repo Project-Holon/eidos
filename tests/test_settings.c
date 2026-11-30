@@ -450,7 +450,7 @@ static void snapshot(int *o, int *k, int *pk, int *pi)
 
 static void test_file(void)
 {
-    enum { N = 12 * EIDOS_BIND_SLOTS };
+    enum { NBUTTONS = 13, N = NBUTTONS * EIDOS_BIND_SLOTS };     /* (the DS's twelve and fast forward) */
     int o1[EIDOS_OPT_COUNT], o2[EIDOS_OPT_COUNT];
     int k1[N], k2[N], pk1[N], pk2[N], pi1[N], pi2[N];
     FILE *fp;
@@ -459,6 +459,7 @@ static void test_file(void)
     char *argv_bad[] = { "x", "--volume", "loud" };
     int i;
 
+    BW_CHECK_EQ("the snapshots hold every button", eidos_settings_button_count(), NBUTTONS);
     eidos_settings_set_path(INI);
     remove(INI);
     BW_CHECK_EQ("no file -> defaults", eidos_settings_load(), 1);

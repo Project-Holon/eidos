@@ -37,8 +37,9 @@ static void test_tables(void)
         for (j = i + 1; j < ng; j++)
             dup += g[i].kind == g[j].kind && g[i].index == g[j].index;
     }
-    BW_CHECK_EQ("tables: keyboard binds all twelve", keys, 0x0FFF);
-    BW_CHECK_EQ("tables: gamepad binds all twelve", pads, 0x0FFF);
+    BW_CHECK_EQ("tables: keyboard binds all twelve and fast forward", keys, 0x0FFF | EIDOS_PAD_FAST);
+    BW_CHECK_EQ("tables: gamepad binds all twelve and fast forward", pads, 0x0FFF | EIDOS_PAD_FAST);
+    BW_CHECK_EQ("tables: fast forward is no DS button", EIDOS_PAD_FAST & (0x0FFFu | EIDOS_PAD_DEBUG), 0u);
     BW_CHECK_EQ("tables: no control bound twice", dup, 0);
     BW_CHECK_EQ("tables: the DS bit order",
                 EIDOS_PAD_X == BW_KEY_X && EIDOS_PAD_L == BW_KEY_L &&
@@ -162,10 +163,52 @@ static void test_one_device(void)
     BW_CHECK_EQ("no pad: keys", eidos_platform_merge_input(UP | A, 0, 5, &owns), UP | A);
 }
 
+/* Fast forward's control (eidos_platform_fast_step): held, or toggled by each new press. */
+static void test_fast_forward(void)
+{
+    int on = 0;
+
+    /* hold: on with the control, off without */
+    BW_CHECK_EQ("hold: pressed", eidos_platform_fast_step(0, 1, 0, 0, 0), 1);
+    BW_CHECK_EQ("hold: held", eidos_platform_fast_step(1, 1, 1, 0, 0), 1);
+    BW_CHECK_EQ("hold: let go", eidos_platform_fast_step(1, 0, 1, 0, 0), 0);
+    /* toggle: a press turns it on, holding and letting go change nothing, the next press turns it off */
+    on = eidos_platform_fast_step(on, 1, 0, 1, 0);
+    BW_CHECK_EQ("toggle: the first press", on, 1);
+    on = eidos_platform_fast_step(on, 1, 1, 1, 0);
+    BW_CHECK_EQ("toggle: held", on, 1);
+    on = eidos_platform_fast_step(on, 0, 1, 1, 0);
+    BW_CHECK_EQ("toggle: let go", on, 1);
+    on = eidos_platform_fast_step(on, 0, 0, 1, 0);
+    BW_CHECK_EQ("toggle: at rest", on, 1);
+    on = eidos_platform_fast_step(on, 1, 0, 1, 0);
+    BW_CHECK_EQ("toggle: the second press", on, 0);
+    on = eidos_platform_fast_step(on, 0, 1, 1, 0);
+    BW_CHECK_EQ("toggle: let go again", on, 0);
+    /* a lock (a multiplayer session) ends it, and it stays off when the lock goes */
+    on = eidos_platform_fast_step(1, 0, 0, 1, 1);
+    BW_CHECK_EQ("locked: a toggled one ends", on, 0);
+    BW_CHECK_EQ("locked: no press starts it", eidos_platform_fast_step(0, 1, 0, 1, 1), 0);
+    BW_CHECK_EQ("locked: nor a hold", eidos_platform_fast_step(0, 1, 1, 0, 1), 0);
+    BW_CHECK_EQ("unlocked: still off", eidos_platform_fast_step(on, 0, 0, 1, 0), 0);
+    /* its key is not held back by a pad in use (the game's buttons are: one device at a time) */
+    {
+        const u32 A = 0x1u, UP = 0x40u;
+        unsigned long long owns = 0;
+
+        BW_CHECK_EQ("the pad in use", eidos_platform_merge_input(0, UP, 2000, &owns), UP);
+        BW_CHECK_EQ("a key of the game's is held back", eidos_platform_merge_input(A, UP, 2016, &owns), UP);
+        BW_CHECK_EQ("fast forward's key is not", eidos_platform_fast_held(A | EIDOS_PAD_FAST, UP), 1);
+        BW_CHECK_EQ("nor a pad's control for it", eidos_platform_fast_held(0, UP | EIDOS_PAD_FAST), 1);
+        BW_CHECK_EQ("not held", eidos_platform_fast_held(A, UP), 0);
+    }
+}
+
 int main(void)
 {
     test_tables();
     test_mapping();
     test_one_device();
+    test_fast_forward();
     BW_REPORT("test_platform_input");
 }

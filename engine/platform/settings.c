@@ -34,7 +34,7 @@
 #include "wasm_host.h"          /* the clipboard's text (bw_host_clipboard_get) */
 #endif
 
-#define NBTN 12
+#define NBTN 13
 #define PATH_MAX_LEN BW_SETUP_PATH_MAX
 
 /* ------------------------------------------------------------------ */
@@ -52,6 +52,8 @@ static const char *const k_transitions[] = { "original", "fast", "seamless" };
 static const char *const k_pad_icons[] = {
     "auto", "xbox360", "xboxone", "ps3", "ps4", "ps5", "switch", "gamecube", "steamdeck"
 };
+static const char *const k_fast_modes[] = { "hold", "toggle" };
+static const char *const k_fast_speeds[] = { "2x", "4x", "max" };
 
 static const EidosOption k_options[EIDOS_OPT_COUNT] = {
     { "Display", "mode", "Display mode", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
@@ -100,10 +102,20 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_ui_themes, "", 0, NULL },
     { "Extras", "weather_haze", "Weather haze", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_offon, "", 0, NULL },
+    { "Controls", "fast_forward_mode", "Fast-forward mode", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_fast_modes, "", 0, NULL },
+    { "Controls", "fast_forward_speed", "Fast-forward speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+      0, k_fast_speeds, "", 0, NULL },
 };
 
 /* sdk/field_fade.c reads this option by number */
 _Static_assert(EIDOS_OPT_TRANSITIONS == 16, "sdk/field_fade.c's OPT_TRANSITIONS");
+/* stubs/ov/patch_ov068_option_menu.c (the game's Options screen) names its options by number too */
+_Static_assert(EIDOS_OPT_DISPLAY_MODE == 0 && EIDOS_OPT_DISPLAY_PIXEL_SCALE == 1 && EIDOS_OPT_DISPLAY_RESOLUTION == 2
+               && EIDOS_OPT_LAYOUT_ARRANGEMENT == 6 && EIDOS_OPT_LAYOUT_SWAP == 7 && EIDOS_OPT_SOUND_VOLUME == 9
+               && EIDOS_OPT_EXTRAS_INSTANT_TEXT == 10 && EIDOS_OPT_BATTLE_BACKDROP == 11 && EIDOS_OPT_UI_THEME == 20
+               && EIDOS_OPT_FAST_MODE == 22 && EIDOS_OPT_FAST_SPEED == 23,
+               "patch_ov068_option_menu.c's OPT_ numbers");
 
 static const EidosButtonInfo k_buttons[NBTN] = {
     { EIDOS_PAD_A,      "a",      "A" },
@@ -118,6 +130,7 @@ static const EidosButtonInfo k_buttons[NBTN] = {
     { EIDOS_PAD_DOWN,   "down",   "D-Pad Down" },
     { EIDOS_PAD_LEFT,   "left",   "D-Pad Left" },
     { EIDOS_PAD_RIGHT,  "right",  "D-Pad Right" },
+    { EIDOS_PAD_FAST,   "fast_forward", "Fast-forward" },     /* the port's own (platform.h) */
 };
 
 typedef struct PadCtl {

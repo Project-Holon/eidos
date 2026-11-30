@@ -78,6 +78,7 @@ struct EidosPlatform {
     /* typing for the one-screen layout's name entry (eidos_platform_text_mode):
      * the keyboard's letters are text, not buttons; the arrows still move */
     int text_mode;
+    int fast_held, fast_on;         /* fast forward's control is held; fast forward is on (held, or toggled) */
     int pad_last;                   /* the last input came from a pad      */
     unsigned long long pad_owns_until;  /* SDL_GetTicks: a pad is in use until
                                        then, and the keyboard waits (see
@@ -163,6 +164,7 @@ static const EidosKeyBinding k_default_keymap[] = {
     { SDL_SCANCODE_RETURN,    EIDOS_PAD_START },
     { SDL_SCANCODE_RSHIFT,    EIDOS_PAD_SELECT },
     { SDL_SCANCODE_BACKSPACE, EIDOS_PAD_SELECT },
+    { SDL_SCANCODE_TAB,       EIDOS_PAD_FAST },
 };
 
 const EidosKeyBinding *eidos_default_keymap(u32 *count)
@@ -233,6 +235,7 @@ static const EidosPadBinding k_default_padmap[] = {
     { EIDOS_PADBIND_AXIS_POS, SDL_GAMEPAD_AXIS_LEFTX,         EIDOS_PAD_RIGHT },
     { EIDOS_PADBIND_AXIS_POS, SDL_GAMEPAD_AXIS_LEFT_TRIGGER,   EIDOS_PAD_L },
     { EIDOS_PADBIND_AXIS_POS, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,  EIDOS_PAD_R },
+    { EIDOS_PADBIND_BUTTON, SDL_GAMEPAD_BUTTON_RIGHT_STICK,    EIDOS_PAD_FAST },
 };
 
 /* Half an axis's travel (SDL axes run -32768..32767, triggers 0..32767). */
@@ -706,6 +709,35 @@ void eidos_platform_fast_forward_lock(int locked)
     g_fast_forward_locked = locked != 0;
 }
 
+/* Fast forward's control counts only when this window holds the keyboard and the key is not part of a desktop
+ * shortcut (Alt+Tab, Ctrl+Tab, Super+Tab with the default key). */
+static int fast_keys_free(const EidosPlatform *p)
+{
+    const bool *keys = SDL_GetKeyboardState(NULL);
+
+    if (p->window == NULL || (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS) == 0) {
+        return 0;
+    }
+    return keys == NULL || !(keys[SDL_SCANCODE_LALT] || keys[SDL_SCANCODE_RALT] || keys[SDL_SCANCODE_LCTRL]
+                             || keys[SDL_SCANCODE_RCTRL] || keys[SDL_SCANCODE_LGUI] || keys[SDL_SCANCODE_RGUI]);
+}
+
+int eidos_platform_fast_held(u32 keyboard, u32 pads)
+{
+    return ((keyboard | pads) & EIDOS_PAD_FAST) != 0;
+}
+
+int eidos_platform_fast_step(int on, int held, int was_held, int toggle, int locked)
+{
+    if (locked) {
+        return 0;       /* (a toggled one ends: it does not start again by itself when the session closes) */
+    }
+    if (!toggle) {
+        return held != 0;
+    }
+    return held && !was_held ? !on : on != 0;
+}
+
 static int g_fast_hidden;        /* the interface covers the game: as fast as the host can */
 
 void eidos_platform_fast_hidden(int hidden)
@@ -726,18 +758,22 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
     if (g_fast_hidden) {
         return EIDOS_FAST_FORWARD_MAX;
     }
-    /* Only trigger fast-forward when this window actually holds keyboard focus
-     * and Tab is not part of a desktop shortcut (Alt+Tab / Ctrl+Tab / Super+Tab). */
-    if (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS) {
+    /* On (eidos_platform_pump: its control held, or toggled): the setting's speed; on the keyboard F held is at
+     * least four times and left Shift as fast as the host can, as they were with Tab before the control could be
+     * bound. */
+    if (p->fast_on) {
+        const int speed = eidos_settings_get(EIDOS_OPT_FAST_SPEED);
+        int f = speed == 2 ? EIDOS_FAST_FORWARD_MAX : speed == 1 ? EIDOS_FAST_FORWARD_X4 : EIDOS_FAST_FORWARD;
+
         keys = SDL_GetKeyboardState(NULL);
-        if (keys != NULL && keys[SDL_SCANCODE_TAB]
-            && !(keys[SDL_SCANCODE_LALT] || keys[SDL_SCANCODE_RALT]
-                 || keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL]
-                 || keys[SDL_SCANCODE_LGUI] || keys[SDL_SCANCODE_RGUI])) {
-            return keys[SDL_SCANCODE_LSHIFT] ? EIDOS_FAST_FORWARD_MAX
-                 : keys[SDL_SCANCODE_F] ? EIDOS_FAST_FORWARD_X4
-                                        : EIDOS_FAST_FORWARD;
+        if (keys != NULL && (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS)) {
+            if (keys[SDL_SCANCODE_LSHIFT]) {
+                f = EIDOS_FAST_FORWARD_MAX;
+            } else if (keys[SDL_SCANCODE_F] && f < EIDOS_FAST_FORWARD_X4) {
+                f = EIDOS_FAST_FORWARD_X4;
+            }
         }
+        return f;
     }
     /* EIDOS_FAST_UNTIL_BATTLE (the spot editor's Preview in game): as fast
      * as possible until the first battle shows, then the normal speed; =start
@@ -2190,11 +2226,24 @@ int eidos_platform_pump(EidosPlatform *p)
     }
 
     p->buttons_prev = p->buttons;
-    if (p->cap_state != EIDOS_CAPTURE_NONE) {
-        p->buttons = 0u;
-    } else {
-        p->buttons = eidos_platform_merge_input(read_keyboard(p), read_pads(p), SDL_GetTicks(),
-                                                &p->pad_owns_until);
+    {
+        const int was_held = p->fast_held;
+
+        if (p->cap_state != EIDOS_CAPTURE_NONE) {
+            p->buttons = 0u;
+            p->fast_held = 0;
+        } else {
+            const u32 kb = read_keyboard(p), pd = read_pads(p);
+
+            /* fast forward's control is the port's own: out of the words before they are merged, so the game
+             * and the interface never read it, and a pad in use does not hold its key back (one device at a
+             * time is for the game's buttons: Tab with a stick held speeds up, as it always did) */
+            p->fast_held = eidos_platform_fast_held(kb, pd) && fast_keys_free(p);
+            p->buttons = eidos_platform_merge_input(kb & ~EIDOS_PAD_FAST, pd & ~EIDOS_PAD_FAST, SDL_GetTicks(),
+                                                    &p->pad_owns_until);
+        }
+        p->fast_on = eidos_platform_fast_step(p->fast_on, p->fast_held, was_held,
+                                              eidos_settings_get(EIDOS_OPT_FAST_MODE) == 1, g_fast_forward_locked);
     }
     p->buttons_pressed = p->buttons & ~p->buttons_prev;
     read_stylus(p);

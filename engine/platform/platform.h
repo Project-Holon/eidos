@@ -65,6 +65,9 @@ extern "C" {
 #define EIDOS_PAD_X      0x0400u
 #define EIDOS_PAD_Y      0x0800u
 #define EIDOS_PAD_DEBUG  0x2000u    /* the debug button (DS development units) */
+/* Not a DS button: the port's fast forward, bound like one (a key, a pad's control).  The game never sees it:
+ * eidos_platform_pump takes it out of the button word (eidos_platform_fast_forward). */
+#define EIDOS_PAD_FAST   0x4000u
 
 /*
  * One keyboard binding.  `scancode` is an SDL_Scancode value, a physical key
@@ -616,17 +619,26 @@ u64 eidos_frame_period_ns(void);
  */
 void eidos_platform_wait_frame(EidosPlatform *p);
 
-/* Fast forward: while Tab is held in the game window, the game runs
- * EIDOS_FAST_FORWARD frames in the time of one; while Tab and F are held,
- * EIDOS_FAST_FORWARD_X4; while left Shift and Tab are held, it runs as
- * fast as the host can (EIDOS_FAST_FORWARD_MAX, a bound no host reaches).
- * Right Shift is not used: it is SELECT.  Returns the speed factor: one
- * of the three while the keys are held, 1 otherwise
- * (and with no window).  eidos_platform_wait_frame paces by it. */
+/* Fast forward: while its control is held (EIDOS_PAD_FAST: Tab and a pad's right stick click by default, bound
+ * in Settings > Controls), or from one press of it to the next (the setting Controls > Fast-forward mode:
+ * toggle), the game runs faster.  How much is the setting Controls > Fast-forward speed: EIDOS_FAST_FORWARD
+ * frames in the time of one, EIDOS_FAST_FORWARD_X4, or as fast as the host can (EIDOS_FAST_FORWARD_MAX, a bound no
+ * host reaches).  On the keyboard F held with it is at least EIDOS_FAST_FORWARD_X4 and left Shift is
+ * EIDOS_FAST_FORWARD_MAX, whatever the setting.  Right Shift is not used: it is SELECT.  Returns the speed factor:
+ * one of the three while fast forward is on, 1 otherwise (and with no window).  eidos_platform_wait_frame paces
+ * by it. */
 #define EIDOS_FAST_FORWARD     2
 #define EIDOS_FAST_FORWARD_X4  4
 #define EIDOS_FAST_FORWARD_MAX 1000
 int  eidos_platform_fast_forward(const EidosPlatform *p);
+/* Whether fast forward is on after a pump: it was `on`, its control is `held` now and was `was_held` at the pump
+ * before.  `toggle` (the setting Controls > Fast-forward mode): a new press turns it on or off; else it is on
+ * while held.  `locked` (eidos_platform_fast_forward_lock): off.  The platform calls it each pump; tests play
+ * sequences through it. */
+int  eidos_platform_fast_step(int on, int held, int was_held, int toggle, int locked);
+/* Whether fast forward's control is held, from a pump's keyboard word and pads word as read (before
+ * eidos_platform_merge_input, which takes neither's EIDOS_PAD_FAST): either device, whichever is in use. */
+int  eidos_platform_fast_held(u32 keyboard, u32 pads);
 
 /* A lock on fast forward: while it is set (a multiplayer session: the
  * other players cannot speed up with this one), eidos_platform_fast_forward

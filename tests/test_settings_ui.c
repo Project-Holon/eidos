@@ -142,20 +142,20 @@ int main(void)
     press(LEFT);
     BW_CHECK_EQ("volume -5", eidos_settings_get(EIDOS_OPT_SOUND_VOLUME), 45);
 
-    /* Controls: the button icons, 12 buttons and the defaults, six shown,
-     * a scrollbar. */
+    /* Controls: the button icons, 12 buttons, fast forward's control and its
+     * two settings, and the defaults, six shown, a scrollbar. */
     press(L);
     BW_CHECK_EQ("controls tab", eidos_sui_tab(), 2);
     BW_CHECK_EQ("controls rows shown", eidos_sui_row_count(), 1 + 6);
     eidos_sui_scroll(&first, &shown, &total);
     BW_CHECK_EQ("the scroll starts at the top", first, 0);
     BW_CHECK_EQ("six shown", shown, 6);
-    BW_CHECK_EQ("fourteen in all", total, 14);
+    BW_CHECK_EQ("seventeen in all", total, 17);
     press(UP);                                /* wraps to the last row */
     row(eidos_sui_cursor_row());
     BW_CHECK_EQ("last row", strcmp(g_label, "Restore defaults"), 0);
     eidos_sui_scroll(&first, &shown, &total);
-    BW_CHECK_EQ("scrolled to the bottom", first, 14 - 6);
+    BW_CHECK_EQ("scrolled to the bottom", first, 17 - 6);
     press(DOWN);                              /* wraps to the first row */
     row(eidos_sui_cursor_row());
     BW_CHECK_EQ("the button icons first", strcmp(g_label, "Button icons"), 0);
@@ -166,6 +166,23 @@ int main(void)
         BW_CHECK_EQ("bind value short", (int)strlen(g_value) <= 20, 1);
         press(DOWN);
     }
+    /* fast forward: its control (bound like a button), then its two settings */
+    row(eidos_sui_cursor_row());
+    BW_CHECK_EQ("fast forward's control", strcmp(g_label, "Fast-forward"), 0);
+    BW_CHECK_EQ("its default key and pad control", strcmp(g_value, "Tab / RS Click"), 0);
+    press(DOWN);
+    row(eidos_sui_cursor_row());
+    BW_CHECK_EQ("fast forward's mode", strcmp(g_label, "Fast-forward mode"), 0);
+    BW_CHECK_EQ("held by default", eidos_settings_get(EIDOS_OPT_FAST_MODE), 0);
+    press(RIGHT);
+    BW_CHECK_EQ("toggle", eidos_settings_get(EIDOS_OPT_FAST_MODE), 1);
+    press(LEFT);
+    BW_CHECK_EQ("hold again", eidos_settings_get(EIDOS_OPT_FAST_MODE), 0);
+    press(DOWN);
+    row(eidos_sui_cursor_row());
+    BW_CHECK_EQ("fast forward's speed", strcmp(g_label, "Fast-forward speed"), 0);
+    BW_CHECK_EQ("twice by default", eidos_settings_get(EIDOS_OPT_FAST_SPEED), 0);
+    press(DOWN);                              /* the defaults */
     press(DOWN);                              /* back to the first row */
     press(DOWN);                              /* past the button icons */
     row(eidos_sui_cursor_row());

@@ -130,15 +130,28 @@ middle and a double arrow at each end (the bag's pocket arrows, in this
 screen's text colours). A touch on an arrow, or L and R, changes the page
 and lights the arrow for a moment. GAME is the game's
 own page, unchanged. DISPLAY has the window mode, the pixel scale, the 3D
-resolution, the screen layout and the screen swap; SOUND has the volume;
-EXTRAS has Instant text (engine/platform/text_instant.c: the game's text
-streams start with the wait -255, a whole page a frame; the page's own stop
-for a button is the game's). The title screen's settings have the same
-option on an Extras tab.
+resolution, the screen layout and the screen swap; CONTROLS has fast
+forward's mode and speed (its control is bound in the title menu's Settings:
+this screen has no key capture); SOUND has the volume; EXTRAS has Instant
+text (engine/platform/text_instant.c: the game's text streams start with the
+wait -255, a whole page a frame; the page's own stop for a button is the
+game's), the map transitions, the interface style and the battle backdrop.
+
+One name and one explanation a setting: a row's label is the setting's name
+in the title menu's Settings (`k_option_labels`, engine/platform/settings_ui.c)
+in capitals, and its help is that screen's (`k_option_help`). A setting the
+title has and this screen has not: the 3D outlines, GPU drawing, the renderer
+and VSync (DISPLAY holds five rows, the game's cursor value 5 is CONFIRM),
+the screen gap, the button icons and the bindings, the battle platforms, the
+move colours and the weather haze, and the Mods and Network sections.
 A port page uses the game's label column, the game's choice columns (three
 at 112/160/208 px, two at 112/184 px), the game's marker sprites and the
 game's colours (palettes 0, 3, 7 and 12). A setting with many values is a
-stepper: "<", the value, ">". The port's settings apply and are saved at
+stepper: "<", the value, ">". So is a row whose three words do not fit the
+48 pixels a choice has (STACKED, ORIGINAL, SEAMLESS, HARMONIA): a named
+stepper, one word centred between the arrows. The one-screen layout's page
+(engine/ui/recipe_menus.c) keeps those three choices side by side and sets
+the setting itself on a click; the stepper follows at its next step. The port's settings apply and are saved at
 once; the game's are saved on CONFIRM, as before, and the discard prompt is
 about the game's settings only. The windows of a page use the screen's own
 font and heap, and are deleted before the screen's heap is (OPTION_MENU_ExitList).

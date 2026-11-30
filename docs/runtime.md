@@ -357,10 +357,17 @@ QWERTZ or AZERTY keyboard. A caller may pass its own table. The defaults:
 | L | Q | R | E |
 | SELECT | Right Shift, Backspace | | |
 
-Escape quits, F12 writes a screenshot and a held Tab runs the game twice
-as fast, left Shift+Tab as fast as the computer can (the window keeps its
-frame rate, the sound keeps playing and skips ahead); those three are the platform
-layer's own and are not in the table. The button word keeps the DS keypad's bit order
+Escape quits and F12 writes a screenshot; those two are the platform
+layer's own and are not in the table. Fast forward has a row of its own in
+the table (`EIDOS_PAD_FAST`, not a DS button: the pump takes it out of the
+button word, so the game never sees it). Its defaults are Tab and a pad's
+right stick click, and it is bound in Settings > Controls like a button.
+Held, it runs the game twice as fast (the window keeps its frame rate, the
+sound keeps playing and skips ahead). `Fast-forward mode` makes it a
+toggle, on from one press to the next, and `Fast-forward speed` sets twice,
+four times, or as fast as the computer can. On the keyboard F held with it
+is at least four times and left Shift as fast as the computer can, whatever
+the setting. The button word keeps the DS keypad's bit order
 (`KEYINPUT`, the SDK's `PAD_*`) but is active high, because every caller asks
 "is A down" and the inversion belongs at the one place that reads the
 register. No key may be bound to two buttons: the word is rebuilt from the

@@ -117,6 +117,12 @@ enum {
                                        real-map battle under a weather with
                                        fog, the Pokemon and the trainers
                                        take the fog too (sdk/battle_view.c) */
+    EIDOS_OPT_FAST_MODE,            /* fast forward's control: 0 hold (the
+                                       default), 1 toggle: on from one press
+                                       to the next (platform.h)            */
+    EIDOS_OPT_FAST_SPEED,           /* fast forward's speed: 0 twice (the
+                                       default), 1 four times, 2 as fast as
+                                       the host can                        */
     EIDOS_OPT_COUNT
 };
 
@@ -275,7 +281,7 @@ typedef struct EidosButtonInfo {
     const char *label;           /* "A", "Start", "D-Pad Up"                 */
 } EidosButtonInfo;
 
-int eidos_settings_button_count(void);              /* the twelve DS buttons */
+int eidos_settings_button_count(void);              /* the twelve DS buttons, then fast forward's control */
 const EidosButtonInfo *eidos_settings_button(int index);
 
 /* Keyboard.  scancode 0 is an empty slot. */

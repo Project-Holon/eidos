@@ -508,6 +508,12 @@ Battle platforms	Socles de combat	Kampfplattformen	Piattaforme lotta	Plataformas
 Move colours	Couleur capacités	Attackenfarben	Colori mosse	Color movimientos
 Weather haze	Voile météo	Wetterschleier	Foschia meteo	Neblina del clima
 Button icons	Icônes boutons	Knopfsymbole	Icone pulsanti	Iconos de botones
+Fast-forward	Avance rapide	Vorspulen	Avanti veloce	Avance rápido
+Fast-forward mode	Mode av. rapide	Vorspul-Modus	Modo av. veloce	Modo av. rápido
+Fast-forward speed	Vitesse d'avance	Vorspul-Tempo	Velocità avanti	Velocidad avance
+Hold	Maintenir	Halten	Tenere	Mantener
+Toggle	Bascule	Umschalten	Alterna	Alternar
+Max	Max	Max	Max	Máx
 3D outlines	Contours 3D	3D-Umrisse	Contorni 3D	Contornos 3D
 Map transitions	Transitions carte	Kartenübergänge	Transizioni mappa	Transiciones mapa
 GPU drawing	Rendu GPU	GPU-Zeichnen	Disegno GPU	Dibujo por GPU
@@ -595,3 +601,17 @@ Starts your game in this world, in a free save slot. It is listed under Your gam
 Starts your game in the room, in a free save slot. It is listed under Your games and links to the room each time you play it.	Lance votre partie dans la salle, dans un emplacement de sauvegarde libre. Elle est listée dans Vos parties et se connecte à la salle à chaque fois que vous jouez.	Startet dein Spiel im Raum, in einem freien Speicherplatz. Es steht unter Deine Spiele und verbindet sich bei jedem Spielen mit dem Raum.	Avvia la tua partita nella stanza, in uno slot di salvataggio libero. È elencata in Le tue partite e si collega alla stanza ogni volta che giochi.	Inicia tu partida en la sala, en una ranura de guardado libre. Aparece en Tus partidas y se conecta a la sala cada vez que juegas.
 The slot name in the room's game, as in the options file you sent its host.	Le nom du slot dans la partie de la salle, comme dans le fichier d'options envoyé à son hôte.	Der Slot-Name im Spiel des Raums, wie in der Optionsdatei, die du seinem Host geschickt hast.	Il nome dello slot nella partita della stanza, come nel file di opzioni inviato al suo host.	El nombre del slot en la partida de la sala, como en el archivo de opciones que enviaste a su anfitrión.
 The room's password, if its host set one. Leave it empty if not.	Le mot de passe de la salle, si son hôte en a mis un. Sinon, laissez vide.	Das Passwort des Raums, falls sein Host eins gesetzt hat. Sonst leer lassen.	La password della stanza, se il suo host ne ha impostata una. Altrimenti lasciala vuota.	La contraseña de la sala, si su anfitrión puso una. Si no, déjala vacía.
+WINDOW MODE	MODE FENÊTRE	FENSTERMODUS	MODALITÀ FINESTRA	MODO VENTANA
+3D RESOLUTION	RÉSOLUTION 3D	3D-AUFLÖSUNG	RISOLUZIONE 3D	RESOLUCIÓN 3D
+SCREEN LAYOUT	AGENCEMENT	BILDSCHIRMLAYOUT	LAYOUT SCHERMI	DISTRIBUCIÓN
+MASTER VOLUME	VOLUME GÉNÉRAL	GESAMTLAUTSTÄRKE	VOLUME GENERALE	VOLUMEN GENERAL
+MAP TRANSITIONS	TRANSITIONS CARTE	KARTENÜBERGÄNGE	TRANSIZIONI MAPPA	TRANSICIONES MAPA
+INTERFACE STYLE	STYLE D'INTERFACE	OBERFLÄCHENSTIL	STILE INTERFACCIA	ESTILO INTERFAZ
+BATTLE BACKDROP	DÉCOR DE COMBAT	KAMPFHINTERGRUND	SFONDO LOTTA	FONDO DE COMBATE
+FAST-FORWARD MODE	MODE AV. RAPIDE	VORSPUL-MODUS	MODO AV. VELOCE	MODO AV. RÁPIDO
+FAST-FORWARD SPEED	VITESSE D'AVANCE	VORSPUL-TEMPO	VELOCITÀ AVANTI	VELOCIDAD AVANCE
+CONTROLS	COMMANDES	STEUERUNG	COMANDI	CONTROLES
+HOLD	MAINTENIR	HALTEN	TENERE	MANTENER
+TOGGLE	BASCULE	UMSCHALTEN	ALTERNA	ALTERNAR
+MAX	MAX	MAX	MAX	MÁX
+REAL MAP	CARTE	KARTE	MAPPA	MAPA

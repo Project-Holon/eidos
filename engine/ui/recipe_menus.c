@@ -745,7 +745,7 @@ static int outside_click(const EidosUiCtx *c, Modal m)
 #define OW_MSGBOX_PHASE   0x22Eu   /* messageBox.phase (u16): 2 = yes/no open  */
 #define OW_MSGBOX_ANSWER  0x22Cu
 
-enum { PAGE_GAME = 0, PAGE_DISPLAY, PAGE_SOUND, PAGE_EXTRAS, PAGE_COUNT };
+enum { PAGE_GAME = 0, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_SOUND, PAGE_EXTRAS, PAGE_COUNT };
 
 enum { OPT_CHOICE = 0, OPT_STEP };
 
@@ -760,39 +760,53 @@ typedef struct OptRow {
     int min, max, step;
     const char *zero;
     char unit;
+    int direct;                 /* the game's own page shows this row as a stepper (its three words do not fit
+                                 * there): a click on a choice here sets the setting itself */
 } OptRow;
 
 /* The port's pages (stubs/ov/patch_ov068_option_menu.c, in the same order
- * and with the same help). */
+ * and with the same help).  A row's label is the setting's name in the title
+ * menu's Settings (engine/platform/settings_ui.c k_option_labels), in
+ * capitals as this screen writes: one name a setting, on both screens. */
 static const OptRow k_display[] = {
-    { "WINDOW", "How the game window is shown. Full covers the whole screen.",
+    { "WINDOW MODE", "",
       EIDOS_OPT_DISPLAY_MODE, OPT_CHOICE, 3, { "WINDOW", "FULL", "BORDER" }, { 0, 1, 2 }, 0, 0, 0, 0, 0 },
-    { "PIXEL SCALE", "The size of each DS pixel. Auto fills the window.",
+    { "PIXEL SCALE", "Auto fills the window.",
       EIDOS_OPT_DISPLAY_PIXEL_SCALE, OPT_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, 10, 1, "AUTO", 'X' },
-    { "3D DETAIL", "The resolution of the 3D. Auto matches the window.",
+    { "3D RESOLUTION", "Auto matches the window.",
       EIDOS_OPT_DISPLAY_RESOLUTION, OPT_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, 6, 1, "AUTO", 'X' },
-    { "SCREENS", "Stack the screens, put them side by side, or show one screen.",
-      EIDOS_OPT_LAYOUT_ARRANGEMENT, OPT_CHOICE, 3, { "STACKED", "WIDE", "ONE" }, { 0, 1, 2 }, 0, 0, 0, 0, 0 },
-    { "SWAP SCREENS", "Show the bottom screen first.",
+    { "SCREEN LAYOUT", "",
+      EIDOS_OPT_LAYOUT_ARRANGEMENT, OPT_CHOICE, 3, { "STACKED", "WIDE", "ONE" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
+    { "SWAP SCREENS", "",
       EIDOS_OPT_LAYOUT_SWAP, OPT_CHOICE, 2, { "ON", "OFF", 0 }, { 1, 0, 0 }, 0, 0, 0, 0, 0 },
 };
 
+/* (fast forward's control itself is bound in the title menu's Settings: this screen has no key capture) */
+static const OptRow k_controls[] = {
+    { "FAST-FORWARD MODE", "",
+      EIDOS_OPT_FAST_MODE, OPT_CHOICE, 2, { "HOLD", "TOGGLE", 0 }, { 0, 1, 0 }, 0, 0, 0, 0, 0 },
+    { "FAST-FORWARD SPEED", "",
+      EIDOS_OPT_FAST_SPEED, OPT_CHOICE, 3, { "2X", "4X", "MAX" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
+};
+
 static const OptRow k_sound[] = {
-    { "VOLUME", "The volume of the music and the sound effects.",
+    { "MASTER VOLUME", "",
       EIDOS_OPT_SOUND_VOLUME, OPT_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, 100, 5, 0, '%' },
 };
 
 static const OptRow k_extras[] = {
-    { "INSTANT TEXT", "Show each page of a message at once, whatever the text speed.",
+    { "INSTANT TEXT", "",
       EIDOS_OPT_EXTRAS_INSTANT_TEXT, OPT_CHOICE, 2, { "ON", "OFF", 0 }, { 1, 0, 0 }, 0, 0, 0, 0, 0 },
-    { "TRANSITIONS", "Doors and map changes. Seamless never goes black.",
-      EIDOS_OPT_TRANSITIONS, OPT_CHOICE, 3, { "ORIGINAL", "FAST", "SEAMLESS" }, { 0, 1, 2 }, 0, 0, 0, 0, 0 },
+    { "MAP TRANSITIONS", "Seamless skips the fade to black\nat doors and map changes.",
+      EIDOS_OPT_TRANSITIONS, OPT_CHOICE, 3, { "ORIGINAL", "FAST", "SEAMLESS" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
     /* (here, not on DISPLAY: the game's pages hold five rows, #37) */
-    { "STYLE", "The look of the menus and the battles.",
-      EIDOS_OPT_UI_THEME, OPT_CHOICE, 3, { "KOSMOS", "PLASMA", "HARMONIA" }, { 0, 1, 2 }, 0, 0, 0, 0, 0 },
+    { "INTERFACE STYLE", "Applies to one-screen\nmenus and battles.",
+      EIDOS_OPT_UI_THEME, OPT_CHOICE, 3, { "KOSMOS", "PLASMA", "HARMONIA" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
+    { "BATTLE BACKDROP", "Overworld map or original\nbattle backgrounds.",
+      EIDOS_OPT_BATTLE_BACKDROP, OPT_CHOICE, 2, { "REAL MAP", "ORIGINAL", 0 }, { 0, 1, 0 }, 0, 0, 0, 0, 0, 0 },
 };
 
-static const char *const k_page_name[PAGE_COUNT] = { "GAME", "DISPLAY", "SOUND", "EXTRAS" };
+static const char *const k_page_name[PAGE_COUNT] = { "GAME", "DISPLAY", "CONTROLS", "SOUND", "EXTRAS" };
 
 /* The game's page: row -> (label message, first choice index, choice count,
  * help message), choices -> (message, value), all of bank 29 of a/0/0/2
@@ -849,12 +863,32 @@ static int options_match(void)
     return app_work(68) != NULL;
 }
 
+/* A port row's explanation: the title Settings' own two lines for the setting (engine/platform/settings_ui.c
+ * k_option_help: one text a setting, and one translation of it), each in the game's language, as one sentence.
+ * "": the name and the choices say it all. */
+static const char *opt_help(const char *two)
+{
+    static char buf[200];
+    const char *nl = strchr(two, '\n');
+    char first[100];
+
+    if (nl == NULL) {
+        return two[0] != '\0' ? ui_tr(two) : "";
+    }
+    snprintf(first, sizeof first, "%.*s", (int)(nl - two), two);
+    snprintf(buf, sizeof buf, "%s %s", ui_tr(first), ui_tr(nl + 1));
+    return buf;
+}
+
 static const OptRow *page_rows(int page, int *n)
 {
     switch (page) {
     case PAGE_DISPLAY:
         *n = (int)(sizeof k_display / sizeof k_display[0]);
         return k_display;
+    case PAGE_CONTROLS:
+        *n = (int)(sizeof k_controls / sizeof k_controls[0]);
+        return k_controls;
     case PAGE_SOUND:
         *n = (int)(sizeof k_sound / sizeof k_sound[0]);
         return k_sound;
@@ -1113,7 +1147,15 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             }
             pill(c, cx + 2, ry + 3, OPT_CELL_W - 4, 13, txt,
                  chosen ? 1 : ((st & EIDOS_UI_HOVER) ? 2 : 0), UI_CYAN, UI_CYAN2, UI_FONT_SMALL);
-            if (st & EIDOS_UI_CLICK) {
+            if ((st & EIDOS_UI_CLICK) && page != PAGE_GAME && kind == OPT_CHOICE && prow[r].direct) {
+                /* (the game's page, a stepper there, shows the new word at its next step) */
+                if (eidos_settings_get(prow[r].option) != prow[r].values[i]
+                    && eidos_settings_set(prow[r].option, prow[r].values[i]) == 0) {
+                    (void)eidos_settings_commit();
+                    eidos_ui_sound(0x548);      /* the screen's cursor sound, as the game's page plays for a change */
+                }
+                clicked_row = -1;
+            } else if (st & EIDOS_UI_CLICK) {
                 tap(page == PAGE_GAME || kind == OPT_CHOICE ? choice_tap_x(count, i)
                                                              : (i == 0 ? 136 : 232), tapy);
                 clicked_row = -1;
@@ -1148,7 +1190,7 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         ui_panel(c, hx, help_y, hw, help_h, CUT_DEF, 5, UI_BODY2, UI_EDGE, 255);
         if (hrow >= 0 && hrow < nrows) {
             help = page == PAGE_GAME ? game_text(2, 29, (u32)k_game_row[hrow].help, NULL)
-                                     : ui_tr(prow[hrow].help);
+                                     : opt_help(prow[hrow].help);
         }
         wrapped(c, hx + 8, help_y + 3, hw - 16, 12, UI_FONT_MEDIUM, help, UI_LIGHT, UI_EDGE, lines);
     }

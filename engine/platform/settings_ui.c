@@ -270,6 +270,8 @@ static const char *const k_option_help[EIDOS_OPT_COUNT][2] = {
                                         "Off uses native DS frame rate." },
     [EIDOS_OPT_UI_THEME]            = { "Applies to one-screen",
                                         "menus and battles." },
+    [EIDOS_OPT_FAST_MODE]           = { "", "" },
+    [EIDOS_OPT_FAST_SPEED]          = { "", "" },
 };
 #define HELP_BIND1     "Bind a key or gamepad button."
 #define HELP_BIND2     ""
@@ -391,6 +393,8 @@ static const char *const k_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_RENDERER]            = "Renderer",
     [EIDOS_OPT_VSYNC]               = "VSync",
     [EIDOS_OPT_UI_THEME]            = "Interface style",
+    [EIDOS_OPT_FAST_MODE]           = "Fast-forward mode",
+    [EIDOS_OPT_FAST_SPEED]          = "Fast-forward speed",
 };
 
 /* Value names that differ from the backend's lowercase choice names:
@@ -438,6 +442,11 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_TRANSITIONS,         0, "Original" },
     { EIDOS_OPT_TRANSITIONS,         1, "Fast" },
     { EIDOS_OPT_TRANSITIONS,         2, "Seamless" },
+    { EIDOS_OPT_FAST_MODE,           0, "Hold" },
+    { EIDOS_OPT_FAST_MODE,           1, "Toggle" },
+    { EIDOS_OPT_FAST_SPEED,          0, "2x" },
+    { EIDOS_OPT_FAST_SPEED,          1, "4x" },
+    { EIDOS_OPT_FAST_SPEED,          2, "Max" },
 };
 
 /* Short names for the side-by-side choices (a choice has about 48 pixels). */
@@ -1271,6 +1280,9 @@ static void build_rows(void)
         for (i = 0; i < eidos_settings_button_count(); i++) {
             add_row(ROW_BIND, i, 0);
         }
+        /* (fast forward's control is the last of them: its two settings under it) */
+        add_row(ROW_OPTION, EIDOS_OPT_FAST_MODE, 0);
+        add_row(ROW_OPTION, EIDOS_OPT_FAST_SPEED, 0);
         break;
     case 3:
         add_row(ROW_OPTION, EIDOS_OPT_SOUND_VOLUME, 0);
@@ -3609,7 +3621,7 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
         /* The four directions are the interface's words ("Haut" in
          * French); the lettered buttons, Start and Select keep the DS's own
          * names (the table's Start and Select are the action words). */
-        put(label, nl, r->arg >= BUTTON_FIRST_DIRECTION && r->arg < BUTTON_FIRST_DIRECTION + 4 ? ui_tr(name) : name);
+        put(label, nl, r->arg >= BUTTON_FIRST_DIRECTION ? ui_tr(name) : name);      /* (and fast forward, after them) */
         if (g.capturing == r->arg + 1) {
             put(value, nv, ui_tr(STR_PRESS_KEY));
         } else {
