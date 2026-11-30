@@ -23,6 +23,7 @@
     versionLabel,
     type LanguageChoice,
     type Overview,
+    type Profile,
   } from "../lib/backend";
   import Icon from "../lib/Icon.svelte";
 
@@ -62,6 +63,24 @@
   const gameChoices = $derived(games.length ? games : (["black"] as ("black" | "white")[]));
   const langChoices = $derived<LanguageChoice[]>(languages.length ? languages : [{ code: "en", name: "English" }]);
   const langLabel = (l: LanguageChoice) => (l.note ? `${l.name} (${l.note})` : l.name);
+
+  // Why a profile's Game or Language picker is greyed out ("": it is not).
+  // The text is the tooltip of the picker's wrapper.
+  function gameWhy(p: Profile): string {
+    if (ov.running.includes(p.name)) return "Close the game to change this";
+    if (p.name === "Black" || p.name === "White") return `The ${p.name} profile is locked to Pokémon ${p.name}. Use another profile.`;
+    if (gameChoices.length < 2 && gameChoices.includes((p.game || "black") as "black" | "white")) {
+      return "Add the other game's ROM in Settings to switch";
+    }
+    return "";
+  }
+  function langWhy(p: Profile): string {
+    if (ov.running.includes(p.name)) return "Close the game to change this";
+    if (langChoices.length < 2 && langChoices.some((l) => l.code === (p.language || "en"))) {
+      return "Add ROMs in other languages in Settings to switch";
+    }
+    return "";
+  }
 
   // Latest, the local build when set, then the installed versions.
   const choices = $derived([LATEST, ...(ov.localBuild ? [LOCAL] : []), ...ov.installed]);
@@ -189,31 +208,34 @@
             {/if}
             <div class="data">
               <span class="label lang-label">Game</span>
-              <select
-                class="lang-select"
-                value={p.game || "black"}
-                aria-label="{p.name} game"
-                disabled={p.name === "Black" || p.name === "White" || (gameChoices.length < 2 && gameChoices.includes((p.game || "black") as "black" | "white")) || ov.running.includes(p.name)}
-                title={gameChoices.length < 2 ? "Add the other game's ROM in Settings to switch" : undefined}
-                onchange={(e) => run(() => setProfileGame(p.name, e.currentTarget.value))}>
-                {#each gameChoices as g (g)}<option value={g}>{g === "black" ? "Pokémon Black" : "Pokémon White"}</option>{/each}
-                {#if !gameChoices.includes((p.game || "black") as "black" | "white")}
-                  <option value={p.game || "black"}>{(p.game || "black") === "black" ? "Pokémon Black" : "Pokémon White"} (no ROM)</option>
-                {/if}
-              </select>
+              <!-- A greyed-out picker shows no tooltip of its own: the reason is the wrapper's (#57). -->
+              <span class="why" title={gameWhy(p) || undefined}>
+                <select
+                  class="lang-select"
+                  value={p.game || "black"}
+                  aria-label="{p.name} game"
+                  disabled={gameWhy(p) !== ""}
+                  onchange={(e) => run(() => setProfileGame(p.name, e.currentTarget.value))}>
+                  {#each gameChoices as g (g)}<option value={g}>{g === "black" ? "Pokémon Black" : "Pokémon White"}</option>{/each}
+                  {#if !gameChoices.includes((p.game || "black") as "black" | "white")}
+                    <option value={p.game || "black"}>{(p.game || "black") === "black" ? "Pokémon Black" : "Pokémon White"} (no ROM)</option>
+                  {/if}
+                </select>
+              </span>
               <span class="label lang-label"><Icon name="translate" size={15} />Language</span>
-              <select
-                class="lang-select"
-                value={p.language || "en"}
-                aria-label="{p.name} language"
-                disabled={(langChoices.length < 2 && langChoices.some((l) => l.code === (p.language || "en"))) || ov.running.includes(p.name)}
-                title={langChoices.length < 2 ? "Add ROMs in other languages in Settings to switch" : undefined}
-                onchange={(e) => run(() => setProfileLanguage(p.name, e.currentTarget.value))}>
-                {#each langChoices as l (l.code)}<option value={l.code}>{langLabel(l)}</option>{/each}
-                {#if !langChoices.some((l) => l.code === (p.language || "en"))}
-                  <option value={p.language}>{languageName(p.language)} (no ROM)</option>
-                {/if}
-              </select>
+              <span class="why" title={langWhy(p) || undefined}>
+                <select
+                  class="lang-select"
+                  value={p.language || "en"}
+                  aria-label="{p.name} language"
+                  disabled={langWhy(p) !== ""}
+                  onchange={(e) => run(() => setProfileLanguage(p.name, e.currentTarget.value))}>
+                  {#each langChoices as l (l.code)}<option value={l.code}>{langLabel(l)}</option>{/each}
+                  {#if !langChoices.some((l) => l.code === (p.language || "en"))}
+                    <option value={p.language}>{languageName(p.language)} (no ROM)</option>
+                  {/if}
+                </select>
+              </span>
             </div>
           {/if}
         </li>
@@ -253,6 +275,19 @@
 <style>
   .lang-select:disabled {
     opacity: 0.45;
+    cursor: not-allowed;
+    /* the hover is the wrapper's: a disabled picker shows no tooltip of its own */
+    pointer-events: none;
+  }
+  /* as wide as its longest choice: "Pokémon White (no ROM)" was cut off at 9rem */
+  select.lang-select {
+    width: auto;
+    min-width: 9rem;
+  }
+  .why {
+    display: inline-flex;
+  }
+  .why:has(select:disabled) {
     cursor: not-allowed;
   }
   .lang-label {
