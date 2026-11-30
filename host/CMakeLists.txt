@@ -185,6 +185,12 @@ if(ANDROID)
     # segments for them with ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES, which
     # android/build.py passes; SDL3's library is linked the same way
     target_link_options(eidos PRIVATE -Wl,-z,max-page-size=16384)
+    # libmain.so is a shared library, so each of the game's 100,000
+    # functions is exported and could be replaced by another library: every
+    # call went through the PLT, and the loader bound 100,000 slots by name
+    # at start.  Calls to the program's own functions bind inside it; the
+    # names stay in the symbol table for crash reports.
+    target_link_options(eidos PRIVATE -Wl,-Bsymbolic-functions)
     # plain char is unsigned on Android's ARM ABIs; sdk/types.h wants the
     # DS's signed one for the port's own sources compiled here
     target_compile_options(eidos PRIVATE -fsigned-char)
