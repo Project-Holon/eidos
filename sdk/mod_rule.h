@@ -53,6 +53,7 @@ int bw_mod_rule_run(u32 kind, BwEvent *event);
 
 /* Drop every rule: the state at start-up and at a reset. */
 void bw_mod_rule_reset(void);
+void bw_mod_rule_save_changed(void);    /* the save in force changed: the cells are read again */
 
 /* How many rules are bound to an event. */
 u32 bw_mod_rule_count(u32 kind);

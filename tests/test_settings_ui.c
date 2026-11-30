@@ -26,6 +26,10 @@ void bw_mod_title_open_multiplayer(void);
 #define R 0x100u
 #define L 0x200u
 
+/* sdk/mod_title.h: the screen is opened from the field menu, and closed */
+void bw_ingame_settings_begin(void);
+void bw_ingame_settings_end(void);
+
 static char g_label[64];
 static char g_value[64];
 
@@ -142,20 +146,20 @@ int main(void)
     press(LEFT);
     BW_CHECK_EQ("volume -5", eidos_settings_get(EIDOS_OPT_SOUND_VOLUME), 45);
 
-    /* Controls: the button icons, 12 buttons and the defaults, six shown,
-     * a scrollbar. */
+    /* Controls: the button icons, 12 buttons, fast forward's control and its
+     * two settings, and the defaults, six shown, a scrollbar. */
     press(L);
     BW_CHECK_EQ("controls tab", eidos_sui_tab(), 2);
     BW_CHECK_EQ("controls rows shown", eidos_sui_row_count(), 1 + 6);
     eidos_sui_scroll(&first, &shown, &total);
     BW_CHECK_EQ("the scroll starts at the top", first, 0);
     BW_CHECK_EQ("six shown", shown, 6);
-    BW_CHECK_EQ("fourteen in all", total, 14);
+    BW_CHECK_EQ("seventeen in all", total, 17);
     press(UP);                                /* wraps to the last row */
     row(eidos_sui_cursor_row());
     BW_CHECK_EQ("last row", strcmp(g_label, "Restore defaults"), 0);
     eidos_sui_scroll(&first, &shown, &total);
-    BW_CHECK_EQ("scrolled to the bottom", first, 14 - 6);
+    BW_CHECK_EQ("scrolled to the bottom", first, 17 - 6);
     press(DOWN);                              /* wraps to the first row */
     row(eidos_sui_cursor_row());
     BW_CHECK_EQ("the button icons first", strcmp(g_label, "Button icons"), 0);
@@ -166,6 +170,23 @@ int main(void)
         BW_CHECK_EQ("bind value short", (int)strlen(g_value) <= 20, 1);
         press(DOWN);
     }
+    /* fast forward: its control (bound like a button), then its two settings */
+    row(eidos_sui_cursor_row());
+    BW_CHECK_EQ("fast forward's control", strcmp(g_label, "Fast-forward"), 0);
+    BW_CHECK_EQ("its default key and pad control", strcmp(g_value, "Tab / RS Click"), 0);
+    press(DOWN);
+    row(eidos_sui_cursor_row());
+    BW_CHECK_EQ("fast forward's mode", strcmp(g_label, "Fast-forward mode"), 0);
+    BW_CHECK_EQ("held by default", eidos_settings_get(EIDOS_OPT_FAST_MODE), 0);
+    press(RIGHT);
+    BW_CHECK_EQ("toggle", eidos_settings_get(EIDOS_OPT_FAST_MODE), 1);
+    press(LEFT);
+    BW_CHECK_EQ("hold again", eidos_settings_get(EIDOS_OPT_FAST_MODE), 0);
+    press(DOWN);
+    row(eidos_sui_cursor_row());
+    BW_CHECK_EQ("fast forward's speed", strcmp(g_label, "Fast-forward speed"), 0);
+    BW_CHECK_EQ("twice by default", eidos_settings_get(EIDOS_OPT_FAST_SPEED), 0);
+    press(DOWN);                              /* the defaults */
     press(DOWN);                              /* back to the first row */
     press(DOWN);                              /* past the button icons */
     row(eidos_sui_cursor_row());
@@ -297,6 +318,69 @@ int main(void)
     BW_CHECK_EQ("arrow lowers", eidos_settings_get(EIDOS_OPT_DISPLAY_RESOLUTION), 2);
     r = press(B);
     BW_CHECK_EQ("B leaves", r & EIDOS_SUI_EXIT, EIDOS_SUI_EXIT);
+    eidos_sui_leave();
+
+    /* the code in a pasted text (the Multiplayer hub's Paste) */
+    {
+        char code[16];
+
+        BW_CHECK_EQ("a relay code", eidos_sui_code_from_text("KCUHEM", code, sizeof code) && strcmp(code, "KCUHEM") == 0, 1);
+        BW_CHECK_EQ("small letters and spaces around",
+                    eidos_sui_code_from_text("  q8jqk9\r\n", code, sizeof code) && strcmp(code, "Q8JQK9") == 0, 1);
+        BW_CHECK_EQ("an invite link",
+                    eidos_sui_code_from_text("eidos://join/gredhe", code, sizeof code) && strcmp(code, "GREDHE") == 0, 1);
+        BW_CHECK_EQ("a room's port", eidos_sui_code_from_text("38281", code, sizeof code) && strcmp(code, "38281") == 0, 1);
+        BW_CHECK_EQ("a letter no code has", eidos_sui_code_from_text("ABCDE0", code, sizeof code), 0);
+        BW_CHECK_EQ("the letter O", eidos_sui_code_from_text("ABCDEO", code, sizeof code), 0);
+        BW_CHECK_EQ("five letters", eidos_sui_code_from_text("ABCDE", code, sizeof code), 0);
+        BW_CHECK_EQ("seven characters", eidos_sui_code_from_text("ABCDEFG", code, sizeof code), 0);
+        BW_CHECK_EQ("six digits", eidos_sui_code_from_text("123456", code, sizeof code), 0);
+        BW_CHECK_EQ("one digit", eidos_sui_code_from_text("7", code, sizeof code), 0);
+        BW_CHECK_EQ("a sentence", eidos_sui_code_from_text("join KCUHEM now", code, sizeof code), 0);
+        BW_CHECK_EQ("nothing", eidos_sui_code_from_text("", code, sizeof code), 0);
+        BW_CHECK_EQ("no text", eidos_sui_code_from_text(NULL, code, sizeof code), 0);
+        BW_CHECK_EQ("a web address", eidos_sui_code_from_text("https://example.org/KCUHEM", code, sizeof code), 0);
+        BW_CHECK_EQ("no room for it", eidos_sui_code_from_text("KCUHEM", code, 6), 0);
+    }
+
+    /* Opened from inside the game (the field menu's OPTIONS): the game's own options first, then the port's
+     * sections that hold there; no Mods and no Network. */
+    bw_ingame_settings_begin();
+    eidos_sui_enter();
+    BW_CHECK_EQ("in game: six tabs", eidos_sui_tab_count(), 6);
+    BW_CHECK_EQ("in game: the first is Game", strcmp(eidos_sui_tab_name(0), "Game"), 0);
+    BW_CHECK_EQ("in game: then Display", strcmp(eidos_sui_tab_name(1), "Display"), 0);
+    BW_CHECK_EQ("in game: the last is Extras", strcmp(eidos_sui_tab_name(5), "Extras"), 0);
+    for (i = 0; i < eidos_sui_tab_count(); i++) {
+        BW_CHECK_EQ("in game: no Mods tab", strcmp(eidos_sui_tab_name(i), "Mods") != 0, 1);
+        BW_CHECK_EQ("in game: no Network tab", strcmp(eidos_sui_tab_name(i), "Network") != 0, 1);
+    }
+    row(0);
+    BW_CHECK_EQ("in game: it opens on Game", strcmp(g_label, "Game"), 0);
+    BW_CHECK_EQ("in game: the game's five options and the reset", eidos_sui_row_count(), 1 + 6);
+    row(1);
+    BW_CHECK_EQ("in game: text speed first", strcmp(g_label, "Text speed"), 0);
+    press(R);
+    row(0);
+    BW_CHECK_EQ("in game: R goes to Display", strcmp(g_label, "Display"), 0);
+    press(L);
+    press(L);
+    row(0);
+    BW_CHECK_EQ("in game: L wraps to Extras", strcmp(g_label, "Extras"), 0);
+    r = press(B);
+    BW_CHECK_EQ("in game: B leaves", r & EIDOS_SUI_EXIT, EIDOS_SUI_EXIT);
+    eidos_sui_leave();
+    /* it opens again where it was left, and the title menu's place is its own */
+    eidos_sui_enter();
+    row(0);
+    BW_CHECK_EQ("in game: it opens where it was left", strcmp(g_label, "Extras"), 0);
+    eidos_sui_leave();
+    bw_ingame_settings_end();
+    eidos_sui_enter();
+    BW_CHECK_EQ("at the title: seven tabs again", eidos_sui_tab_count(), 7);
+    for (i = 0; i < eidos_sui_tab_count(); i++) {
+        BW_CHECK_EQ("at the title: no Game tab", strcmp(eidos_sui_tab_name(i), "Game") != 0, 1);
+    }
     eidos_sui_leave();
 
     remove(INI);

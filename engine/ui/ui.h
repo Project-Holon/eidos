@@ -79,6 +79,12 @@ int eidos_ui_scale(int win_w, int win_h);
 typedef struct EidosUiView {
     int mode;               /* EIDOS_VIEW_*                                */
     int world_screen;       /* WORLD: 0 top, 1 bottom: the screen shown    */
+    int follow_3d;          /* non-zero: the world is the screen the 3D is
+                               on, frame by frame, whatever world_screen
+                               says: a scene that swaps its two screens
+                               every frame (the double 3D display, the Hall
+                               of Fame's type effects) has its 3D on the
+                               other screen by the time the frame is shown */
     /* WORLD: the 3D is widened to the window's shape (the DS's vertical
      * view kept, more shown to the sides); zoom < 1.0 shows more in both
      * directions (a slight zoom-out for scenes that need room).  The
@@ -101,6 +107,11 @@ typedef struct EidosUiView {
                                applied to the world (a modal app opening or
                                closing over it); while the world is not
                                drawn, the last picture of it stands         */
+    int own_fade;           /* non-zero: the interface is not darkened
+                               with the world's fade to black: the recipe
+                               draws the fade itself, under a part that
+                               stays lit through it (the Hall of Fame's
+                               heading between two Pokemon)                 */
     int hold_world;         /* non-zero: the world is the last picture of
                                the field, not the live 3D (an app that
                                replaced the field, with or without its
@@ -115,7 +126,11 @@ typedef struct EidosUiView {
     int held_backdrop;      /* 1: live world with kept picture halved behind it;
                                2: kept picture at full brightness (cut-in with
                                darkenScreen == 0). Set only on cut-in overlays */
-    int dark;               /* how far the game has faded the world's
+    int wide_bg;            /* non-zero: the world screen's text BGs (a
+                               move's effect background in BG3) continue
+                               past the DS screen's left and right edges, as
+                               their maps wrap, instead of the 3D's ground */
+    int dark;              /* how far the game has faded the world's
                                screen to black, 0..16 (filled by
                                eidos_ui_frame): the kept picture fades with
                                it                                           */
@@ -129,6 +144,12 @@ typedef struct EidosUiView {
                                (filled by eidos_ui_frame on a phone, where
                                the bar is taller than the home indicator;
                                0: the world fills the window)               */
+    int box_x, box_y;       /* WORLD in a box: the world is drawn in this   */
+    int box_w, box_h;       /* rectangle of the window (window pixels), not
+                               over the whole window; the interface draws
+                               what is round it.  box_w 0: no box.  For a
+                               scene whose picture is one part of a screen
+                               the interface lays out (the Musical's stage) */
     int cap_mix;            /* 0..16: how much of the game's screen capture
                                (the old picture a door blends out over the
                                new world) covers the world; the kept wide
@@ -146,6 +167,7 @@ typedef struct EidosUiMouse {
     int released;           /* went up this frame                          */
     int right_pressed;      /* the right button went down this frame (B)   */
     int wheel;              /* wheel steps this frame, + up                */
+    int touch;              /* the pointer is a finger (no hover once it lifts) */
 } EidosUiMouse;
 
 /* ------------------------------------------------------------------ */
@@ -200,6 +222,9 @@ void eidos_ui_want_ds_scale(void);
  * the game's lower screen as a sheet beside its text needs 216): the
  * largest whole scale that leaves them. */
 void eidos_ui_want_ds_scale_rows(int rows);
+/* The same with the columns the layout needs beside the screen: the scale
+ * is the largest whole one whose canvas is `rows` high and `cols` wide. */
+void eidos_ui_want_ds_scale_size(int rows, int cols);
 
 /* The style chooser's preview: the real game on a save kept in memory
  * (sdk/save_slots.h, bw_slots_try_begin).  State: 0 none, 1 going in, 2 in
@@ -262,6 +287,19 @@ int eidos_ui_title_intro_lower(void);
  * up: the game's own screens show, the keyboard below to tap. */
 extern int eidos_ui_dual_display;
 
+/*
+ * The game data's generation.  The interface keeps what it read from the
+ * game's files (text banks, the fonts, icons, the title's logo) and the
+ * archives it opened, for the whole run.  When the game data becomes
+ * another game's while the program runs (the other version,
+ * demo/eidos_boot.c), eidos_ui_data_changed closes the shared archives,
+ * drops the shared pictures and gives the generation its next number; a
+ * recipe's own cache keeps the number it was made at and is made again
+ * when the number is another.
+ */
+u32  eidos_ui_data_generation(void);
+void eidos_ui_data_changed(void);
+
 /* ------------------------------------------------------------------ */
 /* For recipes: actions and hit regions                                */
 /* ------------------------------------------------------------------ */
@@ -275,6 +313,11 @@ void eidos_ui_drag(int x0, int y0, int x1, int y1);
 /* A button press (BW_KEY_* mask), held `frames` frames from the next game
  * frame; the player's own buttons are not disturbed. */
 void eidos_ui_press(u32 keys, u32 frames);
+/* A key hint was tapped: the player's press of that key.  A key the screen
+ * took from the game (eidos_ui_take_keys, this frame or the last) goes to
+ * the screen, in eidos_ui_keys_pressed on the next frame, and not to the
+ * game, as the key itself would; any other key is pressed for the game. */
+void eidos_ui_hint_press(u32 keys);
 /* The input frame of the last B (the player's, a hint's or a right
  * click's). */
 u32  eidos_ui_b_frame(void);
@@ -313,6 +356,11 @@ int  eidos_ui_held(void);
  * device in use (it moved or clicked since the last key), so the mouse's
  * highlight and the keys' never show two different things. */
 int  eidos_ui_keys_lit(void);
+/* The pointer lights what is under it now: not when the keys were used last,
+ * nor once a finger has lifted (until the next touch), nor after a drag until
+ * the pointer moves.  For a screen that finds what is under the pointer
+ * itself rather than by eidos_ui_hit. */
+int  eidos_ui_hover_live(void);
 
 /* Frames since the current scene began (0 on its first frame): for a
  * recipe's own small animations (a panel sliding in, a highlight
@@ -358,6 +406,14 @@ int  eidos_ui_text_wanted(void);
 void eidos_ui_want_objs(int screen);
 int  eidos_ui_objs_wanted(void);
 
+/* A recipe that composes a screen with its 3D itself (the screens it gets,
+ * EidosUiFrame.screen_rgba, hold one placeholder colour where the GPU
+ * draws the 3D) calls this every frame it wants the 3D frame at DS size:
+ * the CPU rasteriser then also draws it (g3d_hw_frame, at 1x), from the
+ * next frame on.  The request lasts one frame. */
+void eidos_ui_want_3d(void);
+int  eidos_ui_3d_wanted(void);
+
 /* ------------------------------------------------------------------ */
 /* Recipes                                                             */
 /* ------------------------------------------------------------------ */
@@ -398,6 +454,9 @@ void eidos_ui_game_frame(void);
 int  eidos_ui_script_draw(void);
 int  eidos_ui_script_shot(char *name, int cap);
 int  eidos_ui_script_quit(void);
+/* Non-zero once the script's `freeze` step ran: the game's steps stop, the
+ * interface and the window go on (the theme review app). */
+int  eidos_ui_script_frozen(void);
 /* Run fn(arg) on the game's thread at the start of its next frame, in the
  * order queued (a recipe that applies a change through the game's own
  * functions: they allocate and draw, so only the game's thread may call

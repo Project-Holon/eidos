@@ -82,3 +82,42 @@ int host_pick_rom_ios(const char *title, char *out, size_t n)
         return BW_PICK_OK;
     }
 }
+
+/*
+ * The SAVES window's export (host/pick_mobile.c): the module's file copied
+ * to tmp/<name>, then the export sheet over the game's view, which copies
+ * it where the player chooses (Files, iCloud Drive, another app).
+ */
+int host_export_ios(const char *src, const char *name, char *out, size_t n);
+
+int host_export_ios(const char *src, const char *name, char *out, size_t n)
+{
+    @autoreleasepool {
+        EidosRomPicker *delegate = [EidosRomPicker new];
+        UIDocumentPickerViewController *picker;
+        UIViewController *vc = top_controller();
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSString *from = [NSString stringWithUTF8String:src];
+        NSString *to = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                                                   [NSString stringWithUTF8String:name != NULL ? name : "save.sav"]];
+        NSURL *url = [NSURL fileURLWithPath:to];
+
+        if (vc == nil) {
+            snprintf(out, n, "%s", "There is no window to show the file list over.");
+            return BW_PICK_UNAVAILABLE;
+        }
+        [fm removeItemAtPath:to error:nil];     /* (a copy of an earlier export in tmp/, not a save) */
+        if (from == nil || ![fm copyItemAtPath:from toPath:to error:nil]) {
+            snprintf(out, n, "%s", "The file could not be written.");
+            return BW_PICK_UNAVAILABLE;
+        }
+        picker = [[UIDocumentPickerViewController alloc] initForExportingURLs:@[url] asCopy:YES];
+        picker.delegate = delegate;
+        [vc presentViewController:picker animated:YES completion:nil];
+        while (!delegate.done) {
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, true);
+        }
+        [fm removeItemAtPath:to error:nil];
+        return delegate.path == nil ? BW_PICK_CANCELLED : BW_PICK_DONE;
+    }
+}

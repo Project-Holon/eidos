@@ -32,6 +32,7 @@
 
 #include "ui.h"
 #include "kit.h"
+#include "ui_lang.h"
 #include "theme.h"
 #include "input.h"
 #include "choice_list.h"
@@ -88,8 +89,7 @@ extern u32    POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) TT_WEAK;
 extern int  bw_mod_title_settings_on(void) TT_WEAK;
 extern int  bw_mod_title_in_settings(void) TT_WEAK;
 extern void bw_slots_label(char *out, u32 size) TT_WEAK;
-extern int  bw_slots_used(int n) TT_WEAK;
-extern int  bw_slots_replacing(void) TT_WEAK;
+extern int  bw_slots_count(void) TT_WEAK;
 
 /* Proc (arm9/procsys.h): data 0x00, overlayId 0x04, seq 0x08, subSeq 0x0C,
  * procWork 0x10, work 0x14.  ProcSys: current 0x08. */
@@ -180,6 +180,8 @@ static void *rdp(const void *base, u32 off)
 /* Shared drawing                                                      */
 /* ------------------------------------------------------------------ */
 
+static int tt_white(void);      /* the game is Pokemon White (below, with the backdrop) */
+
 static int clampi(int v, int lo, int hi)
 {
     return v < lo ? lo : v > hi ? hi : v;
@@ -208,7 +210,12 @@ static void logo_load(void)
     G2dPalette colors = { NULL, 0 };
     int have_ncgr = 0, have_nscr = 0;
     u32 tx, ty;
+    static u32 gen;
 
+    if (gen != eidos_ui_data_generation()) {
+        gen = eidos_ui_data_generation();   /* the other version's logo */
+        g_logo_have = 0;
+    }
     if (g_logo_have != 0) {
         return;
     }
@@ -327,6 +334,7 @@ static int logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha)
      * it is scaled again only when its place in the source, its size or its
      * alpha changes */
     static int c_bx0 = -1, c_by0, c_sw, c_sh, c_dw, c_dh, c_alpha;
+    static u32 c_gen;       /* (or the game's data: the two versions' logos have the same box) */
     UiImage im;
     int bx0, by0, bx1, by1, sw, sh, dw, dh, ox, oy;
 
@@ -341,7 +349,8 @@ static int logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha)
         dh = 260;
     }
     if (c_bx0 != bx0 || c_by0 != by0 || c_sw != sw || c_sh != sh
-        || c_dw != dw || c_dh != dh || c_alpha != alpha) {
+        || c_dw != dw || c_dh != dh || c_alpha != alpha || c_gen != eidos_ui_data_generation()) {
+        c_gen = eidos_ui_data_generation();
         for (oy = 0; oy < dh; oy++) {
             for (ox = 0; ox < dw; ox++) {
                 int sx0 = bx0 + ox * sw / dw, sx1 = bx0 + (ox + 1) * sw / dw;
@@ -505,7 +514,7 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
 
         if (on) {
-            const char *s = "PRESS START";
+            const char *s = ui_tr("PRESS START");
             int tw = ui_text_w(s, UI_FONT_LARGE), pw = tw + 36, ph = 26;
             int px = (W - pw) / 2, themed;
 
@@ -530,9 +539,14 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                     UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
         }
     }
-    /* the credit, bottom left */
-    ui_text(c, 6, H - ui_bar_h(c) - 11, "Developed by GAME FREAK inc.", UI_LIGHT, 0x202020u,
-            UI_FONT_SMALL, 1);
+    /* the credit, bottom left (dark ink on White's light floor) */
+    if (tt_white()) {
+        ui_text(c, 6, H - ui_bar_h(c) - 11, ui_tr("Developed by GAME FREAK inc."), UI_RAW(0x303038u),
+                (s32)UI_RAW(0xF4F4F4u), UI_FONT_SMALL, 1);
+    } else {
+        ui_text(c, 6, H - ui_bar_h(c) - 11, ui_tr("Developed by GAME FREAK inc."), UI_LIGHT, 0x202020u,
+                UI_FONT_SMALL, 1);
+    }
 
     /* click anywhere is START */
     all.x = 0;
@@ -690,15 +704,7 @@ static const SaveInfo *info_get(void *work, const EidosUiFrame *in, int state)
 
 static int slot_count(void)
 {
-    int n, used = 0;
-
-    if (bw_slots_used == NULL) {
-        return 1;
-    }
-    for (n = 1; n <= 8; n++) {
-        used += bw_slots_used(n) ? 1 : 0;
-    }
-    return used;
+    return bw_slots_count != NULL ? bw_slots_count() : 1;
 }
 
 /* What a click asked of the menu, carried out one press at a time. */
@@ -707,8 +713,18 @@ static int slot_count(void)
 #define ACT_RIGHT 2
 static int g_target = -1, g_act, g_wait, g_age;
 
+static int g_mods_open, g_mods_cool;    /* (the mod manager, below) */
+static int g_ver_open, g_ver_cool;      /* (the other version's window, below) */
+static int g_sv_open, g_sv_cool;        /* (the saves window, below) */
+
 static void menu_reset(void)
 {
+    g_mods_open = 0;
+    g_mods_cool = 0;
+    g_sv_open = 0;
+    g_sv_cool = 0;
+    g_ver_open = 0;
+    g_ver_cool = 0;
     g_target = -1;
     g_wait = 0;
     g_age = 0;
@@ -749,13 +765,52 @@ static u32 rgb3(int r, int g, int b)
     return ((u32)r << 16) | ((u32)g << 8) | (u32)b;
 }
 
+extern const char *bw_lang_gamecode(void) TT_WEAK;
+
+/* Whether the game is Pokemon White (the cartridge's game code, IRA?). */
+static int tt_white(void)
+{
+    const char *code = bw_lang_gamecode != NULL ? bw_lang_gamecode() : NULL;
+
+    return code != NULL && code[0] != '\0' && code[1] != '\0' && code[2] == 'A';
+}
+
 /* A dark floor of two greys that drifts toward the viewer, a cool light
- * behind the middle and a dark rim (the title's own colours). */
+ * behind the middle and a dark rim (the title's own colours).  Pokemon
+ * White's title has the same floor in its own colours: a white sky and two
+ * light greys (C3 and 96 at the near edge on its DS screen) that fade to
+ * white at the horizon, a little darker toward the corners. */
 static void backdrop(EidosUiCtx *c, int W, int H, int frame)
 {
     int x, y, hy = H * 30 / 100;
     float scroll = (float)frame * 0.010f;
 
+    if (tt_white()) {
+        for (y = 0; y < H; y += 2) {
+            float t = y < hy ? 0.0f : (float)(y - hy + 1) / (float)(H - hy);
+            float z = 1.0f / (t + 0.07f);
+
+            for (x = 0; x < W; x += 2) {
+                float dx = ((float)x - (float)W * 0.5f) / ((float)W * 0.5f);
+                float dy = ((float)y - (float)H * 0.46f) / ((float)H * 0.5f);
+                float rr = dx * dx * 0.7f + dy * dy;
+                float rim = 1.0f - 0.22f * (rr > 1.0f ? 1.0f : rr);
+                int v = 255;
+
+                if (y >= hy) {
+                    float u = dx * (float)W * 0.5f * z / 52.0f;
+                    float w = z * 1.15f + scroll;
+                    int chk = (ifloor(u) + ifloor(w)) & 1;
+                    float fade = t < 0.45f ? t / 0.45f : 1.0f;
+
+                    v = 255 - (int)((chk ? 60.0f : 105.0f) * fade);
+                }
+                v = (int)((float)v * rim);
+                ui_fill(c, x, y, 2, 2, rgb3(v, v, v), 255);
+            }
+        }
+        return;
+    }
     for (y = 0; y < H; y += 2) {
         float t = y < hy ? 0.0f : (float)(y - hy + 1) / (float)(H - hy);
         float z = 1.0f / (t + 0.07f);
@@ -871,7 +926,7 @@ static int card_draw(EidosUiCtx *c, int x, int y, int w, int h, const SaveInfo *
     ui_panel(c, x + 2, y + 2, w - 4, tb - 4, UI_CUT_TL, 7,
              on ? 0x00718Fu : 0x061E38u, on ? 0x00718Fu : 0x061E38u, 255);
     ui_fill(c, x + 2, y + tb - 2, w - 4, 1, on ? UI_CYAN : UI_NAVY2, 255);
-    ui_text(c, x + 10, y + 2 + ui_text_y(tb - 4, UI_FONT_LARGE), "CONTINUE", UI_WHITE,
+    ui_text(c, x + 10, y + 2 + ui_text_y(tb - 4, UI_FONT_LARGE), ui_tr("CONTINUE"), UI_WHITE,
                  CARD_SHADE, UI_FONT_LARGE, 1);
     if (slots > 1 && label != NULL && label[0] != '\0') {
         /* The save slots: a strip on the card's right edge, an up arrow, the
@@ -981,14 +1036,14 @@ static int card_draw(EidosUiCtx *c, int x, int y, int w, int h, const SaveInfo *
             for (k = 0; k < n; k++) {
                 int cx = gx + (k & 1) * cw, cy = gy + (k >> 1) * 29;
 
-                ui_text(c, cx, cy, cap[k], CARD_LIGHT, CARD_SHADE, UI_FONT_SMALL, 1);
+                ui_text(c, cx, cy, ui_tr(cap[k]), CARD_LIGHT, CARD_SHADE, UI_FONT_SMALL, 1);
                 ui_text(c, cx, cy + 10, v[k], UI_WHITE, CARD_SHADE, UI_FONT_LARGE, 1);
             }
         } else {
             int cw = gw / n;
 
             for (k = 0; k < n; k++) {
-                ui_text(c, gx + k * cw, gy, cap[k], CARD_LIGHT, CARD_SHADE, UI_FONT_SMALL, 1);
+                ui_text(c, gx + k * cw, gy, ui_tr(cap[k]), CARD_LIGHT, CARD_SHADE, UI_FONT_SMALL, 1);
                 ui_text(c, gx + k * cw, gy + 10, v[k], UI_WHITE, CARD_SHADE, UI_FONT_LARGE, 1);
             }
         }
@@ -1051,7 +1106,7 @@ static void title_yes_no(EidosUiCtx *c, const EidosUiFrame *in, const u8 *menu, 
             name_utf8(STRBUF_GetChars((void *)sb), label[i], 24);
         }
         if (label[i][0] == '\0') {
-            snprintf(label[i], sizeof label[i], "%s", i == 0 ? "YES" : "NO");
+            snprintf(label[i], sizeof label[i], "%s", ui_tr(i == 0 ? "YES" : "NO"));
         }
         if (ui_text_w(label[i], UI_FONT_LARGE) + 30 > w) {
             w = ui_text_w(label[i], UI_FONT_LARGE) + 30;
@@ -1108,7 +1163,7 @@ static void title_yes_no(EidosUiCtx *c, const EidosUiFrame *in, const u8 *menu, 
  */
 static const char *const k_style_id[3] = { "kosmos", "plasma", "harmonia" };
 static const char *const k_style_name[3] = { "KOSMOS", "PLASMA", "HARMONIA" };
-static const char *const k_style_line[3] = { "Clean and dark", "Bold, leaning", "As on the DS" };
+static const char *const k_style_line[3] = { "Clean and dark", "Bold, angled", "Original DS" };
 static const u32 k_sign_tone[3][3] = {       /* light, colour, shade */
     { 0xA0EEFAu, 0x00C8E8u, 0x0084A4u },
     { 0xFFEA96u, 0xF8BC28u, 0xC4840Cu },
@@ -1685,9 +1740,9 @@ static int style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         const char *hp[8];
         u32 hk[4];
         int hn = 0;
-        const char *head = "Choose a style";
-        const char *sub = g_style_first ? "You can change it later from this menu."
-                                        : "It changes at once.";
+        const char *head = ui_tr("Choose a style");
+        const char *sub = g_style_first ? ui_tr("You can change it later from this menu.")
+                                        : ui_tr("Applies instantly.");
         int m = W >= 560 ? 14 : 8, gap = 8, cw = (W - 2 * m - 2 * gap) / 3, chh = cw * 9 / 16;
         int block = 52 + chh + 22, top = (H - bar - block) / 2 + 52, act = -1, x;
 
@@ -1744,9 +1799,9 @@ static int style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             style_sign(c, x + 5, top + chh + 4, i, lit);
             ui_text(c, x + 23, top + chh + ui_text_y(20, UI_FONT_LARGE), k_style_name[i],
                     UI_RAW(lit ? 0xFFFFFFu : 0x9AA0AEu), (s32)UI_RAW(0x000000u), UI_FONT_LARGE, 1);
-            if (ui_text_w(k_style_name[i], UI_FONT_LARGE) + ui_text_w(k_style_line[i], UI_FONT_SMALL) + 36 <= cw) {
-                ui_text(c, x + cw - 5 - ui_text_w(k_style_line[i], UI_FONT_SMALL),
-                        top + chh + ui_text_y(20, UI_FONT_SMALL), k_style_line[i], UI_RAW(lit ? 0xAAB0BEu : 0x6E7482u),
+            if (ui_text_w(k_style_name[i], UI_FONT_LARGE) + ui_text_w(ui_tr(k_style_line[i]), UI_FONT_SMALL) + 36 <= cw) {
+                ui_text(c, x + cw - 5 - ui_text_w(ui_tr(k_style_line[i]), UI_FONT_SMALL),
+                        top + chh + ui_text_y(20, UI_FONT_SMALL), ui_tr(k_style_line[i]), UI_RAW(lit ? 0xAAB0BEu : 0x6E7482u),
                         -1, UI_FONT_SMALL, 1);
             }
         }
@@ -1785,6 +1840,1681 @@ static int style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             style_close(g_style_first);     /* the first time there is no style to go back to */
         }
     }
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* The mod manager                                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The game's own mod manager, for a game no launcher starts (a phone, a
+ * console, a download run by itself): offered when the game was started with
+ * --mods (bw_mod_menu_manager).  A flag at the menu's top left, the style
+ * flag's twin, opens a window in the menu's place: at the left the mods
+ * installed that work with this game (a mod made for the other version is
+ * not listed), each with its switch; at the right the chosen mod: its name,
+ * who made it, its version and what it does.  The switches apply when the
+ * window closes (bw_mod_menu_apply, on the game's thread), before any game
+ * starts.
+ *
+ * The pad: up and down choose a mod, A turns it on or off, B closes.  The
+ * pointer: a click chooses a mod, a click on the chosen mod or on its switch
+ * turns it, the wheel or a drag moves the list, the button at the window's
+ * foot turns the chosen mod, a right click closes.  Y opens the window from
+ * the menu.
+ */
+extern int         bw_mod_menu_manager(void) TT_WEAK;
+extern void        bw_mod_menu_open(void) TT_WEAK;
+extern u32         bw_mod_menu_count(void) TT_WEAK;
+extern const char *bw_mod_menu_name_at(u32 index) TT_WEAK;
+extern const char *bw_mod_menu_about_at(u32 index, int what) TT_WEAK;
+extern int         bw_mod_menu_enabled_at(u32 index) TT_WEAK;
+extern int         bw_mod_menu_present_at(u32 index) TT_WEAK;
+extern int         bw_mod_menu_needs_game_at(u32 index) TT_WEAK;
+extern int         bw_mod_menu_set_enabled(u32 index, int on) TT_WEAK;
+extern int         bw_mod_menu_dirty(void) TT_WEAK;
+extern int         bw_mod_menu_apply(void) TT_WEAK;
+
+/* The mods index (sdk/mod_catalog.h): the mods the player can get.  The
+ * numbers are that header's states. */
+extern const char *bw_mod_menu_root_at(u32 index) TT_WEAK;
+extern void        bw_mod_catalog_read(unsigned fresh_s) TT_WEAK;
+extern int         bw_mod_catalog_poll(void) TT_WEAK;
+extern const char *bw_mod_catalog_error(void) TT_WEAK;
+extern u32         bw_mod_catalog_count(void) TT_WEAK;
+extern const char *bw_mod_catalog_id_at(u32 index) TT_WEAK;
+extern const char *bw_mod_catalog_name_at(u32 index) TT_WEAK;
+extern const char *bw_mod_catalog_author_at(u32 index) TT_WEAK;
+extern const char *bw_mod_catalog_version_at(u32 index) TT_WEAK;
+extern const char *bw_mod_catalog_about_at(u32 index) TT_WEAK;
+extern unsigned long long bw_mod_catalog_size_at(u32 index) TT_WEAK;
+extern int         bw_mod_catalog_installed_at(u32 index) TT_WEAK;
+extern const char *bw_mod_catalog_root_at(u32 index) TT_WEAK;
+extern int         bw_mod_catalog_install(u32 index) TT_WEAK;
+extern int         bw_mod_catalog_job(int *index, unsigned long long *got, unsigned long long *total) TT_WEAK;
+extern const char *bw_mod_catalog_job_error(void) TT_WEAK;
+extern int         bw_mod_catalog_finish(void) TT_WEAK;
+extern void        bw_mod_catalog_stop(void) TT_WEAK;
+extern int         bw_mod_catalog_can_remove(const char *root) TT_WEAK;
+extern int         bw_mod_catalog_remove(const char *root) TT_WEAK;
+
+enum { CAT_NONE, CAT_READING, CAT_READY, CAT_FAILED };
+enum { JOB_NONE, JOB_DOWNLOADING, JOB_UNPACKING, JOB_DONE, JOB_FAILED };
+
+#define MODS_MAX 64
+#define MODS_ROW 36
+#define MODS_GAP 4
+#define MODS_ROWS_MAX (2 * MODS_MAX + 8)
+
+/* What a line of the list is. */
+enum {
+    MROW_MOD,                   /* an installed mod: ref its place in the mod list   */
+    MROW_GET,                   /* a mod of the index: ref its place in the index    */
+    MROW_NOTE                   /* a line of text: ref 0 reading, 1 failed, 2 none there, 3 none installed */
+};
+
+typedef struct ModsLine {
+    int kind, ref;
+    int y, h;                   /* its place in the list, from the list's top */
+} ModsLine;
+
+static int g_mods_open, g_mods_cur, g_mods_first, g_mods_cool;
+static int g_mods_tab;                  /* the tab shown: 0 installed, 1 available       */
+static int g_mods_ask;                  /* the remove question is up; its choice in g_mods_ask_cur */
+static int g_mods_ask_cur;
+static char g_mods_ask_root[1024];      /* the folder the question is about              */
+static char g_mods_ask_name[64];
+static int g_mods_job_sent;             /* the job's end was handed to the game's thread */
+static int g_mods_wait;                 /* 1: an install was asked of the game's thread; 2: it runs */
+static int g_mods_stopped;              /* the player stopped the download: its end is no error */
+static char g_mods_follow[112];         /* the index id of the mod just installed: the list's choice goes to it */
+static char g_mods_note[200];           /* what went wrong last, and the index id it is about */
+static char g_mods_note_id[112];
+
+static int mods_on(void)
+{
+    return bw_mod_menu_manager != NULL && bw_mod_menu_count != NULL && bw_mod_menu_manager();
+}
+
+/* The index is in this build (the tests link the screen without it). */
+static int mods_cat(void)
+{
+    return bw_mod_catalog_read != NULL && bw_mod_catalog_poll != NULL;
+}
+
+/* The mods the window lists, as indices of the mod list: those whose files
+ * are there and that work with the game loaded.  How many. */
+static int mods_listed(u32 *idx, int *on)
+{
+    u32 n = bw_mod_menu_count(), i;
+    int k = 0;
+
+    *on = 0;
+    for (i = 0; i < n && k < MODS_MAX; i++) {
+        if (bw_mod_menu_present_at(i) && bw_mod_menu_needs_game_at(i) == 0) {
+            *on += bw_mod_menu_enabled_at(i) != 0;
+            idx[k++] = i;
+        }
+    }
+    return k;
+}
+
+/* The flag at the menu's top left: MODS over how many are on.  The style
+ * flag's own box (the same panel, or the style's own "style-flag" plate).
+ * Returns its box for the pointer. */
+static EidosUiRect mods_flag(EidosUiCtx *c, int hot, int on)
+{
+    EidosUiRect r;
+    int fx, fy, fw, fh, lean = 0, left, cwid;
+    char line[24];
+
+    r.w = STYLE_FLAG_W;
+    r.h = STYLE_FLAG_H;
+    r.x = 24 + c->safe_l;
+    r.y = 0;
+    fx = r.x;
+    fy = r.y;
+    fw = r.w;
+    fh = hot ? -r.h : r.h;
+    if (ui_app_window(c, "style-flag", &fx, &fy, &fw, &fh)) {
+        left = fx;
+        lean = fw;
+        cwid = r.w - 22;
+    } else {
+        ui_panel(c, r.x, r.y - 8, r.w, r.h + 8, UI_CUT_TL | UI_CUT_BR, 5, UI_BODY, hot ? UI_CYAN : UI_EDGE, 240);
+        left = r.x + 8;
+        cwid = r.w - 16;
+    }
+#define FLAG_X(row) (left + lean * (r.h - (row)) / r.h)
+    ui_text(c, FLAG_X(6) + (cwid - ui_text_w(ui_tr("MODS"), UI_FONT_SMALL)) / 2, r.y + 3, ui_tr("MODS"), UI_RAW(0xF8F8F8u),
+            (s32)UI_RAW(0x101014u), UI_FONT_SMALL, 1);
+    snprintf(line, sizeof line, ui_trf("%d ON"), on);
+    ui_text(c, FLAG_X(19) + (cwid - ui_text_w(line, UI_FONT_SMALL)) / 2, r.y + 15, line, UI_RAW(0xBEC4D0u),
+            (s32)UI_RAW(0x101014u), UI_FONT_SMALL, 1);
+#undef FLAG_X
+    return r;
+}
+
+static void mods_show(void)
+{
+    bw_mod_menu_open();         /* the list as it stands on disk and in the player's record */
+    g_mods_open = 1;
+    g_mods_cur = 0;
+    g_mods_first = 0;
+    g_mods_tab = mods_cat() ? 1 : 0;    /* it opens on the mods to get */
+    g_mods_ask = 0;
+    g_mods_note[0] = '\0';
+    g_mods_follow[0] = '\0';
+    g_mods_wait = 0;
+    if (mods_cat()) {
+        bw_mod_catalog_read(600);       /* the index, unless read in the last ten minutes */
+    }
+    eidos_ui_sound(0x54C);
+    eidos_ui_crossfade();
+}
+
+/* On the game's thread: the switches take effect (mods stop and load). */
+static void mods_apply(void *arg)
+{
+    (void)arg;
+    (void)bw_mod_menu_apply();
+}
+
+/* On the game's thread: the index's work that changes the mod list. */
+static void mods_install_call(void *arg)
+{
+    if (bw_mod_menu_dirty()) {
+        (void)bw_mod_menu_apply();      /* (the install's end reads the list again: the switches first) */
+    }
+    if (bw_mod_catalog_install((u32)(uintptr_t)arg) != 0) {
+        snprintf(g_mods_note, sizeof g_mods_note, "%s", ui_tr("Could not start download."));
+        g_mods_wait = 0;
+    }
+}
+
+static void mods_finish_call(void *arg)
+{
+    (void)arg;
+    (void)bw_mod_catalog_finish();
+    g_mods_job_sent = 0;
+}
+
+static void mods_remove_call(void *arg)
+{
+    (void)arg;
+    if (bw_mod_menu_dirty()) {
+        (void)bw_mod_menu_apply();
+    }
+    if (bw_mod_catalog_remove(g_mods_ask_root) != 0) {
+        snprintf(g_mods_note, sizeof g_mods_note, "%s", bw_mod_catalog_job_error());
+        g_mods_note_id[0] = '\0';
+    }
+}
+
+static void mods_close(void)
+{
+    if (bw_mod_menu_dirty()) {
+        (void)eidos_ui_game_call(mods_apply, NULL);
+    }
+    if (mods_cat()) {
+        bw_mod_catalog_stop();          /* (a list still being read) */
+    }
+    g_mods_open = 0;
+    g_mods_cool = 15;
+    eidos_ui_sound(0x551);
+    eidos_ui_crossfade();
+}
+
+static void mods_turn(u32 index)
+{
+    (void)bw_mod_menu_set_enabled(index, !bw_mod_menu_enabled_at(index));
+    eidos_ui_sound(0x54C);
+}
+
+typedef struct ModsWrap { EidosUiCtx *c; int x, y, w, max_y; u32 ink; } ModsWrap;
+
+static void mods_wrap_line(void *user, const char *start, int len)
+{
+    ModsWrap *o = (ModsWrap *)user;
+    char buf[160];
+
+    if (len >= (int)sizeof(buf) - 3) {
+        len = (int)sizeof(buf) - 4;
+    }
+    memcpy(buf, start, (size_t)len);
+    buf[len] = '\0';
+    if (o->y + 32 > o->max_y && start[len] != '\0') {
+        /* the last line there is room for, and the text goes on: it says so */
+        size_t n = (size_t)len;
+
+        for (;;) {
+            while (n > 0 && buf[n - 1] == ' ') {
+                n--;
+            }
+            memcpy(buf + n, "...", 4);
+            if (n == 0 || ui_text_w(buf, UI_FONT_LARGE) <= o->w) {
+                break;
+            }
+            do {
+                n--;
+            } while (n > 0 && ((unsigned char)buf[n] & 0xC0) == 0x80);
+        }
+    }
+    if (o->y + 16 <= o->max_y) {
+        ui_text(o->c, o->x, o->y, buf, o->ink, UI_EDGE, UI_FONT_LARGE, 1);
+    }
+    o->y += 16;
+}
+
+/* The text, or its start with "..." when it is wider than `width` (cut at
+ * a whole character, into `buf`). */
+static const char *mods_fit(const char *text, int width, int font, char *buf, size_t size)
+{
+    size_t n, most = (size_t)(width / 2 + 8);   /* (no letter is narrower than two rows) */
+
+    if (ui_text_w(text, font) <= width) {
+        return text;
+    }
+    if (most > size - 4) {
+        most = size - 4;
+    }
+    snprintf(buf, most + 1, "%s", text);
+    n = strlen(buf);
+    while (n > 0) {
+        do {
+            n--;
+        } while (n > 0 && ((unsigned char)buf[n] & 0xC0) == 0x80);
+        while (n > 0 && buf[n - 1] == ' ') {
+            n--;
+        }
+        memcpy(buf + n, "...", 4);
+        if (ui_text_w(buf, font) <= width) {
+            break;
+        }
+    }
+    return buf;
+}
+
+/* A size for a person: "827 KB", "24.0 MB". */
+static void mods_size_text(unsigned long long bytes, char *out, size_t size)
+{
+    if (bytes >= 1024ull * 1024ull) {
+        unsigned long long tenths = bytes * 10ull / (1024ull * 1024ull);
+
+        snprintf(out, size, "%llu.%llu MB", tenths / 10ull, tenths % 10ull);
+    } else {
+        snprintf(out, size, "%llu KB", (bytes + 1023ull) / 1024ull);
+    }
+}
+
+/* The index's mod that is installed in `root`, or -1. */
+static int mods_cat_of(const char *root)
+{
+    u32 i, n;
+
+    if (!mods_cat() || root[0] == '\0') {
+        return -1;
+    }
+    n = bw_mod_catalog_count();
+    for (i = 0; i < n; i++) {
+        if (bw_mod_catalog_installed_at(i) != 0 && strcmp(bw_mod_catalog_root_at(i), root) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+/*
+ * The list's lines for this frame, and how many.  `tab`: 0 the installed
+ * mods, 1 the index's.  `counts`: how many installed mods and how many of
+ * the index are listed.
+ */
+static int mods_lines(ModsLine *line, int tab, const u32 *idx, int n_inst, int cat_state, int counts[2])
+{
+    int n = 0, y = 0, i;
+    u32 total = mods_cat() ? bw_mod_catalog_count() : 0, k;
+
+#define MODS_ADD(k_, ref_, h_, gap_) do { line[n].kind = (k_); line[n].ref = (int)(ref_); line[n].y = y; \
+                                          line[n].h = (h_); n++; y += (h_) + (gap_); } while (0)
+    counts[0] = n_inst;
+    counts[1] = 0;
+    for (k = 0; k < total; k++) {
+        counts[1] += bw_mod_catalog_installed_at(k) == 0;
+    }
+    if (tab != 1) {
+        for (i = 0; i < n_inst; i++) {
+            MODS_ADD(MROW_MOD, idx[i], MODS_ROW, MODS_GAP);
+        }
+        if (n_inst == 0) {
+            MODS_ADD(MROW_NOTE, 3, 20, MODS_GAP);
+        }
+    }
+    if (tab != 0 && mods_cat()) {
+        for (k = 0; k < total && n < MODS_ROWS_MAX - 2; k++) {
+            if (bw_mod_catalog_installed_at(k) == 0) {
+                MODS_ADD(MROW_GET, k, MODS_ROW, MODS_GAP);
+            }
+        }
+        if (cat_state == CAT_READING || cat_state == CAT_NONE) {
+            MODS_ADD(MROW_NOTE, 0, 20, MODS_GAP);
+        } else if (cat_state == CAT_FAILED) {
+            MODS_ADD(MROW_NOTE, 1, MODS_ROW, MODS_GAP);
+        } else if (counts[1] == 0) {
+            MODS_ADD(MROW_NOTE, 2, 20, MODS_GAP);
+        }
+    }
+#undef MODS_ADD
+    return n;
+}
+
+/* Can the pad's choice stand on this line? */
+static int mods_can_choose(const ModsLine *l)
+{
+    return l->kind == MROW_MOD || l->kind == MROW_GET || (l->kind == MROW_NOTE && l->ref == 1);
+}
+
+/* The window in the title menu's place.  1 while it is up: the menu is not
+ * drawn and takes no key. */
+static int mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready)
+{
+    static ModsLine line[MODS_ROWS_MAX];
+    const char *hints[12];
+    u32 hint_keys[6];
+    u32 k = eidos_ui_keys_pressed(), idx[MODS_MAX];
+    int bar = ui_bar_h(c), n_inst, on, i, x0, y0, ww, wh, top, foot, lx, lw, px, pw, nl, counts[2];
+    int cat_state = CAT_NONE, job = JOB_NONE, job_cat = -1, busy, tabs = mods_cat();
+    int list_h, all_h, cur_y = 0, cur_h = 0, nh = 0, act = 0, act_line = -1, follow_now = 0;
+    /* a row is the style's own card where it has one, its text past the card's cap */
+    const int chip = ui_theme_active() != NULL && ui_theme_active()->mp_part != NULL;
+    const int tpad = chip ? 5 + (ui_theme_active()->mp_pad > 0 ? ui_theme_active()->mp_pad : 8) + 4 : 10;
+    unsigned long long job_got = 0, job_total = 0;
+    EidosUiRect list;
+    char right[48];
+
+    (void)view;
+    if (!mods_on()) {
+        return 0;
+    }
+    eidos_ui_take_keys(BW_KEY_Y);
+    if (g_mods_cool > 0) {
+        g_mods_cool--;                  /* the key that closed it is not the menu's */
+        eidos_ui_take_keys(BW_KEY_GAME);
+    }
+    if (!g_mods_open) {
+        if (ready && g_mods_cool == 0 && (k & BW_KEY_Y)) {
+            mods_show();
+        } else {
+            return 0;
+        }
+        k = 0;
+    }
+    eidos_ui_take_keys(BW_KEY_GAME);
+
+    /* the index's state, and an install's end handed to the game's thread */
+    if (mods_cat()) {
+        cat_state = bw_mod_catalog_poll();
+        job = bw_mod_catalog_job(&job_cat, &job_got, &job_total);
+        if ((job == JOB_DONE || job == JOB_FAILED) && !g_mods_job_sent) {
+            if (job == JOB_FAILED) {
+                snprintf(g_mods_note, sizeof g_mods_note, "%s", g_mods_stopped ? "" : bw_mod_catalog_job_error());
+            } else {
+                g_mods_note[0] = '\0';
+                g_mods_tab = 0;         /* the new mod is among the installed ones */
+            }
+            g_mods_job_sent = eidos_ui_game_call(mods_finish_call, NULL);
+        }
+    }
+    if (g_mods_wait == 1 && job != JOB_NONE) {
+        g_mods_wait = 2;
+    } else if (g_mods_wait == 2 && job == JOB_NONE && !g_mods_job_sent) {
+        g_mods_wait = 0;                /* it ended, and the mod list was read again */
+        follow_now = 1;
+    }
+    busy = job != JOB_NONE || g_mods_wait != 0;
+    if (tabs && !busy && !g_mods_ask && (k & (BW_KEY_L | BW_KEY_R | BW_KEY_LEFT | BW_KEY_RIGHT))) {
+        g_mods_tab = (k & (BW_KEY_R | BW_KEY_RIGHT)) ? 1 : 0;
+        g_mods_cur = 0;
+        g_mods_first = 0;
+        eidos_ui_sound(0x548);
+    }
+
+    n_inst = mods_listed(idx, &on);
+    nl = mods_lines(line, tabs ? g_mods_tab : 0, idx, n_inst, cat_state, counts);
+
+    /* the list's choice goes to the mod that was just installed */
+    if (follow_now && g_mods_follow[0] != '\0') {
+        for (i = 0; i < nl; i++) {
+            if (line[i].kind == MROW_MOD) {
+                int ci = mods_cat_of(bw_mod_menu_root_at((u32)line[i].ref));
+
+                if (ci >= 0 && strcmp(bw_mod_catalog_id_at((u32)ci), g_mods_follow) == 0) {
+                    g_mods_cur = i;
+                    g_mods_follow[0] = '\0';
+                    break;
+                }
+            }
+        }
+        g_mods_follow[0] = '\0';        /* (it failed: the choice stays) */
+    }
+    /* the choice on a line it can stand on */
+    if (g_mods_cur >= nl) {
+        g_mods_cur = nl - 1;
+    }
+    if (g_mods_cur < 0) {
+        g_mods_cur = 0;
+    }
+    for (i = g_mods_cur; i < nl && !mods_can_choose(&line[i]); i++) {
+    }
+    if (i >= nl) {
+        for (i = g_mods_cur; i >= 0 && !mods_can_choose(&line[i]); i--) {
+        }
+    }
+    g_mods_cur = i;                     /* (-1: nothing to choose) */
+
+    if (!g_mods_ask && !busy) {
+        int step = (k & BW_KEY_DOWN) ? 1 : (k & BW_KEY_UP) ? -1 : 0;
+
+        for (i = g_mods_cur + step; step != 0 && i >= 0 && i < nl; i += step) {
+            if (mods_can_choose(&line[i])) {
+                g_mods_cur = i;
+                eidos_ui_sound(0x548);
+                break;
+            }
+        }
+    }
+
+    /* on the title's own floor, dimmed, as the style chooser is */
+    backdrop(c, W, H, (int)in->frame);
+    ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), 150);
+    x0 = 10 + c->safe_l;
+    y0 = 8;
+    ww = W - 20 - c->safe_l - c->safe_r;
+    wh = H - bar - 16;
+    ui_panel(c, x0, y0, ww, wh, UI_CUT_TL | UI_CUT_BR, 9, UI_BODY, UI_EDGE, 246);
+    snprintf(right, sizeof right, ui_trf("%d ON"), on);
+    ui_header(c, x0 + 4, y0 + 4, ww - 8, ui_tr("MODS"), "", right, UI_CYAN);
+    top = y0 + 4 + 22 + 6;
+    foot = y0 + wh - 8;
+    lx = x0 + 8;
+    lw = (ww - 16) * 44 / 100;
+
+    /* the two tabs over the list */
+    if (tabs) {
+        int tx = lx, t;
+
+        for (t = 0; t < 2; t++) {
+            EidosUiRect tr;
+            char label[40];
+            int st;
+
+            if (t == 1 && cat_state != CAT_READY) {
+                /* (no count yet: the label says what the index does) */
+                snprintf(label, sizeof label, "%s %s", ui_tr("AVAILABLE"), cat_state == CAT_FAILED ? "!" : "...");
+            } else {
+                snprintf(label, sizeof label, t == 0 ? ui_trf("INSTALLED %d") : ui_trf("AVAILABLE %d"), counts[t]);
+            }
+            tr.x = tx;
+            tr.y = top;
+            tr.w = ui_text_w(label, UI_FONT_SMALL) + 16;
+            tr.h = 14;
+            st = eidos_ui_hit(tr);
+            tx += ui_tab(c, tx, top, label, t == g_mods_tab || (st & EIDOS_UI_HOVER) != 0,
+                         t == g_mods_tab ? UI_CYAN : UI_EDGE2, t == g_mods_tab ? UI_CYAN2 : UI_BODY2) + 3;
+            if ((st & EIDOS_UI_CLICK) && t != g_mods_tab && !busy && !g_mods_ask) {
+                g_mods_tab = t;
+                g_mods_cur = 0;
+                g_mods_first = 0;
+                eidos_ui_sound(0x548);
+            }
+        }
+        top += 14 + 5;
+    }
+
+    /* the list, scrolled by canvas rows */
+    list_h = foot - top;
+    all_h = nl > 0 ? line[nl - 1].y + line[nl - 1].h : 0;
+    list.x = lx;
+    list.y = top;
+    list.w = lw + 8;
+    list.h = list_h;
+    g_mods_first += eidos_ui_wheel(list) * (MODS_ROW + MODS_GAP);
+    if (g_mods_cur >= 0) {
+        cur_y = line[g_mods_cur].y;
+        cur_h = line[g_mods_cur].h;
+        if ((k & (BW_KEY_UP | BW_KEY_DOWN)) || busy) {
+            /* the pad's choice stays in view */
+            if (cur_y < g_mods_first) {
+                g_mods_first = cur_y;
+            } else if (cur_y + cur_h > g_mods_first + list_h) {
+                g_mods_first = cur_y + cur_h - list_h;
+            }
+        }
+    }
+    if (g_mods_first > all_h - list_h) {
+        g_mods_first = all_h - list_h;
+    }
+    if (g_mods_first < 0) {
+        g_mods_first = 0;
+    }
+    {
+        EidosUiRect saved;
+
+        ui_push(c, 0, 0, &saved);
+        ui_clip(c, lx, top, lw, list_h);
+        for (i = 0; i < nl; i++) {
+            const ModsLine *l = &line[i];
+            EidosUiRect r, sw;
+            EidosUiRect saved2;
+            int st, sel = i == g_mods_cur;
+
+            r.x = lx;
+            r.y = top + l->y - g_mods_first;
+            r.w = lw;
+            r.h = l->h;
+            if (r.y + r.h <= top || r.y >= foot) {
+                continue;
+            }
+            if (l->kind == MROW_NOTE && l->ref != 1) {
+                const char *text = l->ref == 0 ? ui_tr("Loading mod list...")
+                                 : l->ref == 2 ? ui_tr("All available mods are installed.")
+                                               : ui_tr("No mods installed.");
+
+                if (l->ref == 0) {
+                    ui_spinner(c, r.x + 4, r.y + 4, (int)(in->frame / 6u), UI_CYAN);
+                }
+                ui_text(c, r.x + (l->ref == 0 ? 22 : 4), r.y + 3, text, UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+                continue;
+            }
+            {
+                EidosUiRect shown = r;
+
+                if (shown.y < top) {
+                    shown.h -= top - shown.y;
+                    shown.y = top;
+                }
+                if (shown.y + shown.h > foot) {
+                    shown.h = foot - shown.y;
+                }
+                st = (g_mods_ask || busy) ? 0 : eidos_ui_hit(shown);
+            }
+            if (chip) {
+                /* the style's own card (Plasma's leaning chip, its cap leaning with it), drawn a
+                 * little inside the row so its leaning ends stay in the list */
+                ui_theme_active()->mp_part(c, 0, r.x + 5, r.y, r.w - 10, r.h, sel, (st & EIDOS_UI_HOVER) != 0, 1);
+            } else {
+                ui_row(c, r.x, r.y, r.w, r.h, sel, (st & EIDOS_UI_HOVER) != 0, &UI_THEME_MENU);
+            }
+            ui_push(c, 0, 0, &saved2);
+            {
+                /* (the row's text, inside the part of the row the list shows) */
+                int cy0 = r.y < top ? top : r.y, cy1 = r.y + r.h > foot ? foot : r.y + r.h;
+
+                ui_clip(c, r.x + 6, cy0, r.w - 50, cy1 - cy0);
+            }
+            if (l->kind == MROW_NOTE) {
+                ui_text(c, r.x + tpad, r.y + 3, ui_tr("Could not load mod list."), UI_WHITE, UI_EDGE,
+                        UI_FONT_LARGE, 1);
+                {
+                    char why[200], fit[200];
+
+                    /* (the reason is written to follow a colon: here it stands alone) */
+                    snprintf(why, sizeof why, "%s", bw_mod_catalog_error());
+                    if (why[0] >= 'a' && why[0] <= 'z') {
+                        why[0] = (char)(why[0] - 'a' + 'A');
+                    }
+                    ui_text(c, r.x + tpad, r.y + 19, mods_fit(why, r.w - 10 - tpad, UI_FONT_LARGE, fit, sizeof fit),
+                            UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+                }
+                ui_pop(c, 0, 0, &saved2);
+                if (st & EIDOS_UI_CLICK) {
+                    act = sel ? 'A' : 0;
+                    act_line = i;
+                    g_mods_cur = i;
+                }
+                continue;
+            }
+            {
+                const char *name = l->kind == MROW_MOD ? bw_mod_menu_name_at((u32)l->ref)
+                                                       : bw_mod_catalog_name_at((u32)l->ref);
+                const char *about = l->kind == MROW_MOD
+                                    ? (bw_mod_menu_about_at != NULL ? bw_mod_menu_about_at((u32)l->ref, 0) : "")
+                                    : bw_mod_catalog_about_at((u32)l->ref);
+                char fit[200];
+                int room = r.w - 48 - tpad;     /* up to the switch, or the word at the right */
+
+                /* (a mod with no description: its name alone, in the row's middle) */
+                ui_text(c, r.x + tpad, about[0] != '\0' ? r.y + 3 : r.y + ui_text_y(MODS_ROW, UI_FONT_LARGE),
+                        mods_fit(name, room - (l->kind == MROW_MOD ? 44 : 0), UI_FONT_LARGE, fit, sizeof fit),
+                        UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+                ui_text(c, r.x + tpad, r.y + 19, mods_fit(about, room, UI_FONT_LARGE, fit, sizeof fit), UI_GREY,
+                        UI_EDGE, UI_FONT_LARGE, 1);
+            }
+            ui_pop(c, 0, 0, &saved2);
+            sw.x = lx + lw - 40;
+            sw.y = r.y;
+            sw.w = 40;
+            sw.h = MODS_ROW;
+            if (l->kind == MROW_MOD) {
+                int ci = mods_cat_of(bw_mod_menu_root_at((u32)l->ref));
+
+                ui_toggle(c, sw.x + 10, r.y + (MODS_ROW - 10) / 2, bw_mod_menu_enabled_at((u32)l->ref) != 0, UI_CYAN);
+                if (ci >= 0 && bw_mod_catalog_installed_at((u32)ci) == 2) {
+                    /* a newer version is in the index */
+                    ui_text(c, sw.x - 4 - ui_text_w(ui_tr("UPDATE"), UI_FONT_SMALL), r.y + 4, ui_tr("UPDATE"),
+                            sel ? UI_WHITE : UI_CYAN, UI_EDGE, UI_FONT_SMALL, 1);
+                }
+            } else if (job_cat == l->ref && busy) {
+                char pct[12];
+
+                snprintf(pct, sizeof pct, "%d%%", job_total != 0 ? (int)(job_got * 100ull / job_total) : 0);
+                ui_text(c, lx + lw - 8 - ui_text_w(pct, UI_FONT_SMALL), r.y + (MODS_ROW - 8) / 2, pct,
+                        sel ? UI_WHITE : UI_CYAN, UI_EDGE, UI_FONT_SMALL, 1);
+            } else {
+                ui_text(c, lx + lw - 8 - ui_text_w(ui_tr("GET"), UI_FONT_SMALL), r.y + (MODS_ROW - 8) / 2,
+                        ui_tr("GET"), sel ? UI_WHITE : UI_CYAN, UI_EDGE, UI_FONT_SMALL, 1);
+            }
+            if (st & EIDOS_UI_CLICK) {
+                if (sel || (l->kind == MROW_MOD && (eidos_ui_hit(sw) & EIDOS_UI_CLICK))) {
+                    act = 'A';
+                    act_line = i;
+                } else {
+                    eidos_ui_sound(0x548);
+                }
+                g_mods_cur = i;
+            }
+        }
+        ui_pop(c, 0, 0, &saved);
+    }
+    if (all_h > list_h) {
+        ui_scrollbar(c, lx + lw + 3, top, list_h, g_mods_first, list_h, all_h, UI_CYAN);
+    }
+
+    /* the chosen mod */
+    px = lx + lw + 12;
+    pw = x0 + ww - 8 - px;
+    ui_panel(c, px, y0 + 4 + 22 + 6, pw, foot - (y0 + 4 + 22 + 6), UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_EDGE, 255);
+    if (g_mods_cur >= 0 && line[g_mods_cur].kind != MROW_NOTE) {
+        const ModsLine *l = &line[g_mods_cur];
+        int inst = l->kind == MROW_MOD;
+        u32 m = (u32)l->ref;
+        int ci = inst ? mods_cat_of(bw_mod_menu_root_at(m)) : l->ref;
+        const char *name = inst ? bw_mod_menu_name_at(m) : bw_mod_catalog_name_at(m);
+        const char *by = inst ? (bw_mod_menu_about_at != NULL ? bw_mod_menu_about_at(m, 1) : "") : bw_mod_catalog_author_at(m);
+        const char *ver = inst ? (bw_mod_menu_about_at != NULL ? bw_mod_menu_about_at(m, 2) : "") : bw_mod_catalog_version_at(m);
+        const char *text = inst ? (bw_mod_menu_about_at != NULL ? bw_mod_menu_about_at(m, 0) : "") : bw_mod_catalog_about_at(m);
+        int update = inst && ci >= 0 && bw_mod_catalog_installed_at((u32)ci) == 2;
+        int removable = inst && bw_mod_catalog_can_remove != NULL && bw_mod_catalog_can_remove(bw_mod_menu_root_at(m));
+        int mine = busy && ci >= 0 && ci == job_cat;    /* the install is this mod's */
+        int ptop = y0 + 4 + 22 + 6, tx = px + 12, ty = ptop + 10, tw = pw - 24, by_y = foot - 34;
+        char buf[160];
+        EidosUiRect saved;
+        ModsWrap o;
+
+        ui_push(c, 0, 0, &saved);
+        ui_clip(c, tx, ptop + 2, tw, foot - ptop - 4);
+        ui_text(c, tx, ty, name, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 2);
+        ty += 34;
+        if (by[0] != '\0') {
+            snprintf(buf, sizeof buf, ui_trf("by %s"), by);
+            ui_text(c, tx, ty, buf, UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+        }
+        if (ver[0] != '\0') {
+            snprintf(buf, sizeof buf, ui_trf("Version %s"), ver);
+            ui_text(c, tx + tw - ui_text_w(buf, UI_FONT_LARGE), ty, buf, UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+        }
+        ty += 20;
+        ui_fill(c, tx, ty, tw, 1, UI_EDGE, 255);
+        o.c = c;
+        o.x = tx;
+        o.y = ty + 8;
+        o.w = tw;
+        o.max_y = by_y - 40;
+        o.ink = UI_WHITE;
+        if (text[0] != '\0') {
+            (void)ui_wrap(text, tw, UI_FONT_LARGE, mods_wrap_line, &o);
+        }
+        ui_pop(c, 0, 0, &saved);
+
+        /* the line over the actions: what an install does now, what went
+         * wrong, a newer version, or the download's size */
+        if (mine) {
+            char a[24], b[24];
+
+            mods_size_text(job_got, a, sizeof a);
+            mods_size_text(job_total, b, sizeof b);
+            if (job == JOB_DOWNLOADING) {
+                snprintf(buf, sizeof buf, ui_trf("Downloading: %s of %s"), a, b);
+            } else {
+                snprintf(buf, sizeof buf, "%s", ui_tr("Installing..."));
+            }
+            ui_text(c, tx, by_y - 22, buf, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+            ui_progress(c, tx, by_y + 4, tw, job == JOB_DOWNLOADING ? (int)(job_got >> 10) : 1,
+                        job == JOB_DOWNLOADING ? (int)(job_total >> 10) : 1, UI_CYAN);
+        } else {
+            if (g_mods_note[0] != '\0' && (g_mods_note_id[0] == '\0' ||
+                                           (ci >= 0 && strcmp(g_mods_note_id, bw_mod_catalog_id_at((u32)ci)) == 0))) {
+                o.y = by_y - 38;
+                o.max_y = by_y - 2;
+                o.ink = UI_PINK;
+                (void)ui_wrap(g_mods_note, tw, UI_FONT_LARGE, mods_wrap_line, &o);
+            } else if (update) {
+                snprintf(buf, sizeof buf, ui_trf("Version %s is available."), bw_mod_catalog_version_at((u32)ci));
+                ui_text(c, tx, by_y - 22, buf, UI_CYAN, UI_EDGE, UI_FONT_LARGE, 1);
+            } else if (!inst) {
+                char a[24];
+
+                mods_size_text(bw_mod_catalog_size_at(m), a, sizeof a);
+                snprintf(buf, sizeof buf, ui_trf("Download: %s"), a);
+                ui_text(c, tx, by_y - 22, buf, UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+            }
+            /* the actions, each with the key the hint bar names for it */
+            if (!busy && !g_mods_ask) {
+                const char *label[3];
+                int key[3], nb = 0, b, bw2, gap = 8;
+
+                if (inst) {
+                    label[nb] = bw_mod_menu_enabled_at(m) ? ui_tr("TURN OFF") : ui_tr("TURN ON");
+                    key[nb++] = 'A';
+                    if (update) {
+                        label[nb] = ui_tr("UPDATE");
+                        key[nb++] = 'X';
+                    }
+                    if (removable) {
+                        label[nb] = ui_tr("REMOVE");
+                        key[nb++] = 'Y';
+                    }
+                } else {
+                    label[nb] = ui_tr("GET");
+                    key[nb++] = 'A';
+                }
+                bw2 = (tw - gap * (nb - 1)) / nb;
+                if (bw2 > 150) {
+                    bw2 = 150;
+                }
+                for (b = 0; b < nb; b++) {
+                    EidosUiRect br;
+                    int st;
+
+                    br.x = tx + b * (bw2 + gap);
+                    br.y = by_y;
+                    br.w = bw2;
+                    br.h = 24;
+                    st = eidos_ui_hit(br);
+                    ui_key(c, br.x, br.y, br.w, label[b], (st & EIDOS_UI_HOVER) != 0, UI_CYAN);
+                    if (st & EIDOS_UI_CLICK) {
+                        act = key[b];
+                        act_line = g_mods_cur;
+                    }
+                }
+                /* the pad's keys for the same */
+                if (act == 0) {
+                    if (k & BW_KEY_A) {
+                        act = 'A';
+                    } else if ((k & BW_KEY_X) && update) {
+                        act = 'X';
+                    } else if ((k & BW_KEY_Y) && removable) {
+                        act = 'Y';
+                    }
+                    act_line = act != 0 ? g_mods_cur : act_line;
+                }
+                hints[nh] = "A";
+                hints[nh + 1] = inst ? "On / Off" : "Get";
+                hint_keys[nh / 2] = BW_KEY_A;
+                nh += 2;
+                if (update) {
+                    hints[nh] = "X";
+                    hints[nh + 1] = "Update";
+                    hint_keys[nh / 2] = BW_KEY_X;
+                    nh += 2;
+                }
+                if (removable) {
+                    hints[nh] = "Y";
+                    hints[nh + 1] = "Remove";
+                    hint_keys[nh / 2] = BW_KEY_Y;
+                    nh += 2;
+                }
+            }
+        }
+    } else if (g_mods_cur >= 0 && !busy && !g_mods_ask) {
+        /* the line that says the list could not be read: A asks again */
+        if (k & BW_KEY_A) {
+            act = 'A';
+            act_line = g_mods_cur;
+        }
+        hints[nh] = "A";
+        hints[nh + 1] = "Try again";
+        hint_keys[nh / 2] = BW_KEY_A;
+        nh += 2;
+    }
+
+    /* what was asked for */
+    if (act != 0 && act_line >= 0 && !busy && !g_mods_ask) {
+        const ModsLine *l = &line[act_line];
+
+        if (l->kind == MROW_NOTE) {
+            bw_mod_catalog_read(0);
+            eidos_ui_sound(0x54C);
+        } else if (l->kind == MROW_GET || act == 'X') {
+            int ci = l->kind == MROW_GET ? l->ref : mods_cat_of(bw_mod_menu_root_at((u32)l->ref));
+
+            if (ci >= 0 && cat_state == CAT_READING) {
+                /* (the list on screen is the one before: its mods are asked for when the new one is in) */
+                snprintf(g_mods_note, sizeof g_mods_note, "%s", ui_tr("Loading mod list. Try again in a moment."));
+                snprintf(g_mods_note_id, sizeof g_mods_note_id, "%s", bw_mod_catalog_id_at((u32)ci));
+            } else if (ci >= 0) {
+                snprintf(g_mods_follow, sizeof g_mods_follow, "%s", bw_mod_catalog_id_at((u32)ci));
+                snprintf(g_mods_note_id, sizeof g_mods_note_id, "%s", g_mods_follow);
+                g_mods_note[0] = '\0';
+                g_mods_stopped = 0;
+                g_mods_wait = eidos_ui_game_call(mods_install_call, (void *)(uintptr_t)(u32)ci) ? 1 : 0;
+                eidos_ui_sound(0x54C);
+            }
+        } else if (act == 'Y') {
+            snprintf(g_mods_ask_root, sizeof g_mods_ask_root, "%s", bw_mod_menu_root_at((u32)l->ref));
+            snprintf(g_mods_ask_name, sizeof g_mods_ask_name, "%s", bw_mod_menu_name_at((u32)l->ref));
+            g_mods_ask = 1;
+            g_mods_ask_cur = 1;         /* on "keep" */
+            eidos_ui_sound(0x54C);
+            k = 0;
+        } else {
+            mods_turn((u32)l->ref);
+        }
+    }
+
+    /* the remove question, over the window */
+    if (g_mods_ask) {
+        const char *ch[2];
+        char q[160];
+        int dw = ww - 80 < 300 ? ww - 80 : 300, dh, dx, dy, ans, chosen = -1;
+
+        ch[0] = ui_tr("REMOVE");
+        ch[1] = ui_tr("KEEP");
+        snprintf(q, sizeof q, ui_trf("Remove %s? Its save data is kept."), g_mods_ask_name);
+        dh = 14 + 15 * ui_wrap(q, dw - 20, UI_FONT_LARGE, NULL, NULL) + 26;
+        dx = x0 + (ww - dw) / 2;
+        dy = y0 + (wh - dh) / 2;
+        ui_fill(c, x0, y0, ww, wh, UI_INK, 120);
+        if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
+            g_mods_ask_cur = (k & BW_KEY_LEFT) ? 0 : 1;
+            eidos_ui_sound(0x548);
+        }
+        ui_dialog(c, dx, dy, dw, q, ch, 2, g_mods_ask_cur, UI_CYAN);
+        /* the two buttons ui_dialog draws: 56 wide, right aligned */
+        for (ans = 0; ans < 2; ans++) {
+            EidosUiRect br;
+            int st;
+
+            br.x = dx + dw - 10 - 62 * (2 - ans) + 6;
+            br.y = dy + dh - 24;
+            br.w = 56;
+            br.h = 18;
+            st = eidos_ui_hit(br);
+            if (st & EIDOS_UI_HOVER) {
+                ui_fill(c, br.x, br.y, br.w, br.h, UI_CYAN2, 90);
+            }
+            if (st & EIDOS_UI_CLICK) {
+                chosen = ans;
+            }
+        }
+        if (k & BW_KEY_A) {
+            chosen = g_mods_ask_cur;
+        }
+        if ((k & BW_KEY_B) || eidos_ui_right_click()) {
+            chosen = 1;
+        }
+        if (chosen == 0) {
+            g_mods_note[0] = '\0';
+            (void)eidos_ui_game_call(mods_remove_call, NULL);
+            eidos_ui_sound(0x54C);
+        } else if (chosen == 1) {
+            eidos_ui_sound(0x551);
+        }
+        if (chosen >= 0) {
+            g_mods_ask = 0;
+        }
+        hints[0] = "A";
+        hints[1] = "Confirm";
+        hints[2] = "\xE2\x86\x90\xE2\x86\x92";
+        hints[3] = "Choose";
+        hints[4] = "B";
+        hints[5] = "Keep";
+        hint_keys[0] = BW_KEY_A;
+        hint_keys[1] = BW_KEY_RIGHT;
+        hint_keys[2] = BW_KEY_B;
+        ui_hints(c, H - bar, W, hints, 3, hint_keys);
+        return 1;
+    }
+
+    if (busy) {
+        /* an install: the download can be stopped, the unpacking not */
+        nh = 0;
+        if (job == JOB_DOWNLOADING) {
+            hints[0] = "B";
+            hints[1] = "Stop";
+            hint_keys[0] = BW_KEY_B;
+            nh = 2;
+            if ((k & BW_KEY_B) || eidos_ui_right_click()) {
+                bw_mod_catalog_stop();
+                g_mods_stopped = 1;
+                eidos_ui_sound(0x551);
+            }
+        }
+        ui_hints(c, H - bar, W, hints, nh / 2, hint_keys);
+        return 1;
+    }
+    hints[nh] = "\xE2\x86\x91\xE2\x86\x93";
+    hints[nh + 1] = "Mod";
+    hint_keys[nh / 2] = BW_KEY_DOWN;
+    nh += 2;
+    if (tabs) {
+        hints[nh] = "\xE2\x86\x90\xE2\x86\x92";
+        hints[nh + 1] = "Tabs";      /* ("Tab" is the key) */
+        hint_keys[nh / 2] = BW_KEY_RIGHT;
+        nh += 2;
+    }
+    hints[nh] = "B";
+    hints[nh + 1] = "Back";
+    hint_keys[nh / 2] = BW_KEY_B;
+    nh += 2;
+    ui_hints(c, H - bar, W, hints, nh / 2, hint_keys);
+    if ((k & BW_KEY_B) || eidos_ui_right_click()) {
+        mods_close();
+    }
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* The other version of the game                                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A standalone game that plays from the two game profiles can go to its
+ * other version without leaving the program (demo/eidos_boot.c,
+ * eidos_boot_game_switch).  A third flag, between the mod manager's and
+ * the style's, names the two versions, the one played marked as the style
+ * in use is on the style's flag.  A click, or X, goes to the other version
+ * when its data is in the install.  When it is not, a window asks for that
+ * version's ROM, shows the check and the writing of its game data, and the
+ * game goes to it when the data is made.
+ */
+extern int  eidos_boot_game(void) TT_WEAK;
+extern int  eidos_boot_other_game(void) TT_WEAK;
+extern int  eidos_boot_game_switch(void) TT_WEAK;
+extern int  eidos_boot_game_add(void) TT_WEAK;
+extern int  eidos_boot_game_add_state(int *permille, const char **text) TT_WEAK;
+extern void eidos_boot_game_add_cancel(void) TT_WEAK;
+
+#define VER_WHITE 2             /* install.h's BW_GAME_WHITE (1 is Black) */
+/* eidos_boot_game_add_state's answers */
+enum { VADD_NONE, VADD_CHOOSING, VADD_CHECKING, VADD_WRITING, VADD_FAILED, VADD_DONE };
+
+#define VER_FLAG_W 86
+
+static int g_ver_cur;           /* the window's choice: 0 the first, 1 BACK */
+
+static int ver_on(void)
+{
+    return eidos_boot_other_game != NULL && eidos_boot_game != NULL && eidos_boot_game_switch != NULL
+           && eidos_boot_game_add != NULL && eidos_boot_game_add_state != NULL
+           && eidos_boot_game_add_cancel != NULL && eidos_boot_other_game() != 0;
+}
+
+/* The flag's box: at the menu's top, in the middle, or at the window's
+ * foot on the hint bar in a style that asks for it (theme.h,
+ * title_version_flag_low). */
+static EidosUiRect ver_flag_box(EidosUiCtx *c, int W, int H)
+{
+    EidosUiRect r;
+
+    r.w = VER_FLAG_W;
+    r.h = STYLE_FLAG_H;
+    r.x = (W - r.w) / 2;
+    r.y = ui_theme_active()->title_version_flag_low ? H - ui_bar_h(c) - r.h : 0;
+    return r;
+}
+
+/* The flag: VERSION over the two games' names, the one played white over a
+ * line, the other grey (dark when its data is not in the install yet).
+ * The style flag's own box, hung from the window's top or standing on the
+ * hint bar.  Returns its box for the pointer. */
+static EidosUiRect ver_flag(EidosUiCtx *c, int W, int H, int hot)
+{
+    EidosUiRect r = ver_flag_box(c, W, H);
+    int low = r.y != 0;
+    int white = eidos_boot_game() == VER_WHITE, there = eidos_boot_other_game() == 1;
+    int fx, fy, fw, fh, lean = 0, left, cwid, i, w0, w1, x;
+    const char *name[2];
+
+    name[0] = ui_tr("BLACK");
+    name[1] = ui_tr("WHITE");
+    fx = r.x;
+    fy = r.y;
+    fw = r.w;
+    fh = hot ? -r.h : r.h;
+    if (!low && ui_app_window(c, "style-flag", &fx, &fy, &fw, &fh)) {
+        left = fx;
+        lean = fw;
+        cwid = r.w - 22;
+    } else {
+        /* (hung from the top: its head is past the window's edge; on the
+         * bar: its foot is under the bar, which is drawn after it) */
+        ui_panel(c, r.x, low ? r.y : r.y - 8, r.w, r.h + 8, UI_CUT_TL | UI_CUT_BR, 5, UI_BODY,
+                 hot ? UI_CYAN : UI_EDGE, 240);
+        left = r.x + 8;
+        cwid = r.w - 16;
+    }
+#define FLAG_X(row) (left + lean * (r.h - (row)) / r.h)
+    ui_text(c, FLAG_X(6) + (cwid - ui_text_w(ui_tr("VERSION"), UI_FONT_SMALL)) / 2, r.y + 3, ui_tr("VERSION"),
+            UI_RAW(0xF8F8F8u), (s32)UI_RAW(0x101014u), UI_FONT_SMALL, 1);
+    w0 = ui_text_w(name[0], UI_FONT_SMALL);
+    w1 = ui_text_w(name[1], UI_FONT_SMALL);
+    x = FLAG_X(19) + (cwid - (w0 + 8 + w1)) / 2;
+    for (i = 0; i < 2; i++) {
+        int now = i == white;
+        int wd = i == 0 ? w0 : w1;
+
+        ui_text(c, x, r.y + 15, name[i], UI_RAW(now ? 0xF8F8F8u : there ? 0xBEC4D0u : 0x70768Au),
+                (s32)UI_RAW(0x101014u), UI_FONT_SMALL, 1);
+        if (now) {
+            ui_fill(c, x, r.y + 12 + 14, wd, 1, UI_RAW(0xFFFFFFu), 255);
+        }
+        x += wd + 8;
+    }
+#undef FLAG_X
+    return r;
+}
+
+/* The flag was chosen: the other version at once when its data is there,
+ * else the window that asks for its ROM. */
+static void ver_press(void)
+{
+    if (eidos_boot_other_game() == 1) {
+        if (eidos_boot_game_switch() == 0) {
+            eidos_ui_sound(0x54C);
+            eidos_ui_crossfade();
+            g_ver_cool = 30;            /* the menu is the other game's from the next frames on */
+        }
+        return;
+    }
+    g_ver_open = 1;
+    g_ver_cur = 0;
+    eidos_ui_sound(0x54C);
+    eidos_ui_crossfade();
+}
+
+static void ver_close(void)
+{
+    g_ver_open = 0;
+    g_ver_cool = 15;
+    eidos_ui_sound(0x551);
+    eidos_ui_crossfade();
+}
+
+/* The window in the menu's place.  Returns whether it is up. */
+static int ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready)
+{
+    const char *hints[6];
+    u32 hint_keys[3];
+    u32 k = eidos_ui_keys_pressed();
+    const char *other, *why = "", *ch[2];
+    char msg[1200];
+    int bar = ui_bar_h(c), state, permille = 0, dw, dh, dx, dy, lines, nch = 0, chosen = -1, ans, busy;
+
+    (void)view;
+    if (!ver_on()) {
+        g_ver_open = 0;
+        return 0;
+    }
+    eidos_ui_take_keys(BW_KEY_X);
+    if (g_ver_cool > 0) {
+        g_ver_cool--;                   /* the key that closed it is not the menu's */
+        eidos_ui_take_keys(BW_KEY_GAME);
+    }
+    if (!g_ver_open) {
+        if (ready && g_ver_cool == 0 && (k & BW_KEY_X)) {
+            ver_press();
+        }
+        if (!g_ver_open) {
+            return 0;
+        }
+        k = 0;
+    }
+    eidos_ui_take_keys(BW_KEY_GAME);
+    state = eidos_boot_game_add_state(&permille, &why);
+    if (state == VADD_NONE && eidos_boot_other_game() == 1) {
+        /* the data was made and the game went to that version: the window
+         * has nothing left to ask */
+        g_ver_open = 0;
+        g_ver_cool = 15;
+        return 0;
+    }
+    busy = state == VADD_CHOOSING || state == VADD_CHECKING || state == VADD_WRITING || state == VADD_DONE;
+    /* the version's name as the game's text has it (a/0/0/2 72/13 and 72/14) */
+    other = ui_tr(eidos_boot_game() == VER_WHITE ? "Black Version" : "White Version");
+
+    backdrop(c, W, H, (int)in->frame);
+    switch (state) {
+    case VADD_CHOOSING:
+        snprintf(msg, sizeof msg, "%s", ui_tr("Select the ROM in the file dialog."));
+        break;
+    case VADD_CHECKING:
+        snprintf(msg, sizeof msg, "%s", ui_tr("Checking ROM..."));
+        break;
+    case VADD_WRITING:
+        snprintf(msg, sizeof msg, "%s", ui_tr("Writing game data..."));
+        break;
+    case VADD_DONE:
+        snprintf(msg, sizeof msg, ui_trf("Starting Pok\xC3\xA9mon %s."), other);
+        break;
+    case VADD_FAILED: {
+        /* the installer's own sentence, which is plain ASCII for a
+         * terminal: the game's name as this window spells it */
+        static const char plain[] = "Pokemon", name[] = "Pok\xC3\xA9mon";
+        size_t n = 0;
+
+        while (*why != '\0' && n + sizeof name < sizeof msg) {
+            if (strncmp(why, plain, sizeof plain - 1) == 0) {
+                memcpy(msg + n, name, sizeof name - 1);
+                n += sizeof name - 1;
+                why += sizeof plain - 1;
+            } else {
+                msg[n++] = *why++;
+            }
+        }
+        msg[n] = '\0';
+        ch[nch++] = ui_tr("CHOOSE");
+        ch[nch++] = ui_tr("BACK");
+        break;
+    }
+    default:
+        snprintf(msg, sizeof msg,
+                 ui_trf("Pok\xC3\xA9mon %s is not installed. Select your Pok\xC3\xA9mon %s ROM (.nds)."),
+                 other, other);
+        ch[nch++] = ui_tr("CHOOSE");
+        ch[nch++] = ui_tr("BACK");
+        break;
+    }
+    dw = W - 80 < 320 ? W - 80 : 320;
+    lines = ui_wrap(msg, dw - 20, UI_FONT_LARGE, NULL, NULL);
+    dh = 14 + 15 * lines + 26;
+    dx = (W - dw) / 2;
+    dy = (H - bar - dh) / 2;
+    if (nch == 2 && (k & (BW_KEY_LEFT | BW_KEY_RIGHT))) {
+        g_ver_cur = (k & BW_KEY_LEFT) ? 0 : 1;
+        eidos_ui_sound(0x548);
+    }
+    ui_dialog(c, dx, dy, dw, msg, ch, nch, g_ver_cur, UI_CYAN);
+    if (state == VADD_CHECKING || state == VADD_WRITING) {
+        /* the bar in the place of the choices, the two steps one after the other */
+        ui_progress(c, dx + 10, dy + dh - 16, dw - 20, (state == VADD_WRITING ? 1000 : 0) + permille, 2000, UI_CYAN);
+    }
+    /* the two buttons ui_dialog draws: 56 wide, right aligned */
+    for (ans = 0; ans < nch; ans++) {
+        EidosUiRect br;
+        int st;
+
+        br.x = dx + dw - 10 - 62 * (nch - ans) + 6;
+        br.y = dy + dh - 24;
+        br.w = 56;
+        br.h = 18;
+        st = eidos_ui_hit(br);
+        if (st & EIDOS_UI_HOVER) {
+            ui_fill(c, br.x, br.y, br.w, br.h, UI_CYAN2, 90);
+        }
+        if (st & EIDOS_UI_CLICK) {
+            chosen = ans;
+        }
+    }
+    if (nch == 2 && (k & BW_KEY_A)) {
+        chosen = g_ver_cur;
+    }
+    if ((k & BW_KEY_B) || eidos_ui_right_click()) {
+        chosen = busy ? 2 : 1;
+    }
+    if (chosen == 0) {
+        /* (a failure's message is put away, then the dialog is asked for) */
+        eidos_boot_game_add_cancel();
+        (void)eidos_boot_game_add();
+        eidos_ui_sound(0x54C);
+    } else if (chosen == 1) {
+        eidos_boot_game_add_cancel();
+        ver_close();
+    } else if (chosen == 2 && (state == VADD_CHECKING || state == VADD_WRITING)) {
+        eidos_boot_game_add_cancel();   /* nothing stays behind; the question comes back */
+        eidos_ui_sound(0x551);
+    }
+    if (nch == 2) {
+        hints[0] = "A";
+        hints[1] = "Confirm";
+        hints[2] = "\xE2\x86\x90\xE2\x86\x92";
+        hints[3] = "Choose";
+        hints[4] = "B";
+        hints[5] = "Back";
+        hint_keys[0] = BW_KEY_A;
+        hint_keys[1] = BW_KEY_RIGHT;
+        hint_keys[2] = BW_KEY_B;
+        ui_hints(c, H - bar, W, hints, 3, hint_keys);
+    } else if (state == VADD_CHECKING || state == VADD_WRITING) {
+        hints[0] = "B";
+        hints[1] = "Stop";
+        hint_keys[0] = BW_KEY_B;
+        ui_hints(c, H - bar, W, hints, 1, hint_keys);
+    } else {
+        ui_hints(c, H - bar, W, hints, 0, hint_keys);
+    }
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* The saves: import and export                                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A standalone game's SAVES window (sdk/save_move.h): the save on the
+ * Continue card, which left and right change as on the card, and two
+ * actions.  IMPORT adds a save file as a new save (never in the place of
+ * one); EXPORT copies the save shown to a file.  The system's own file
+ * dialog chooses the file; a system with none (a console) uses two folders
+ * on the memory card, which the window names.  R or the SAVES tab on the
+ * card opens it, B closes it.
+ *
+ * The dialog is opened here, on the interface's thread (the frame after
+ * the press, so the press is seen first); the import itself runs on the
+ * game's thread, where the game's loader judges the file first.
+ */
+extern int  bw_saves_offered(void) TT_WEAK;
+extern int  bw_saves_folders(char *import_dir, char *export_dir, size_t n) TT_WEAK;
+extern int  bw_saves_pick_import(char *out, size_t n) TT_WEAK;
+extern int  bw_saves_pick_export(const char *src, const char *name, char *out, size_t n) TT_WEAK;
+extern int  bw_saves_import_file(const char *path, int *slot, char *note, size_t note_size) TT_WEAK;
+extern int  bw_saves_import_folder(const char *dir, int *added, char *note, size_t note_size) TT_WEAK;
+extern int  bw_saves_export_prepare(int slot, const char *player, char *src, size_t src_size, char *name,
+                                    size_t name_size, int *staged) TT_WEAK;
+extern int  bw_saves_export_copy(const char *src, const char *dest) TT_WEAK;
+extern int  bw_saves_export_to_folder(const char *src, const char *dir, const char *name, char *out,
+                                      size_t out_size) TT_WEAK;
+extern void bw_saves_export_done(const char *src, int staged) TT_WEAK;
+extern int  bw_slots_current(void) TT_WEAK;
+extern int  bw_slots_used(int n) TT_WEAK;
+extern int  bw_slots_current_hidden(void) TT_WEAK;
+extern int  bw_slots_flip(int d) TT_WEAK;
+extern void bw_slots_set_changed(void) TT_WEAK;
+
+/* sdk/save_move.h's answers */
+enum { SVM_OK, SVM_NOT_SAVE, SVM_OTHER_GAME, SVM_READ, SVM_WRITE, SVM_TAKEN, SVM_BUSY, SVM_NONE };
+enum { SVP_OK, SVP_CANCELLED, SVP_UNAVAILABLE, SVP_FOLDER, SVP_DONE };
+/* what the window is doing */
+enum { SVJ_NONE, SVJ_ASK_IMPORT, SVJ_IMPORTING, SVJ_ASK_EXPORT };
+
+#define SAVES_ROW 44
+
+static int g_sv_open, g_sv_cool, g_sv_cur, g_sv_bad, g_sv_folders;
+static volatile int g_sv_job;
+static char g_sv_note[1300];
+static char g_sv_path[1200];
+static char g_sv_in[1024], g_sv_out[1024];      /* a console's two folders */
+
+static int saves_on(void)
+{
+    return bw_saves_offered != NULL && bw_saves_import_file != NULL && bw_saves_offered();
+}
+
+/* The save shown is one of the player's own. */
+static int saves_has(void)
+{
+    return bw_slots_current != NULL && bw_slots_used != NULL && bw_slots_current() > 0
+           && bw_slots_used(bw_slots_current())
+           && !(bw_slots_current_hidden != NULL && bw_slots_current_hidden());
+}
+
+static void saves_show(void)
+{
+    g_sv_open = 1;
+    g_sv_cur = 0;
+    g_sv_note[0] = '\0';
+    g_sv_bad = 0;
+    g_sv_folders = bw_saves_folders != NULL && bw_saves_folders(g_sv_in, g_sv_out, sizeof g_sv_in);
+    eidos_ui_sound(0x54C);
+    eidos_ui_crossfade();
+}
+
+static void saves_close(void)
+{
+    g_sv_open = 0;
+    g_sv_cool = 15;
+    eidos_ui_sound(0x551);
+    eidos_ui_crossfade();
+}
+
+/* On the game's thread: the file, or a console's folder, as new saves. */
+static void saves_import_call(void *arg)
+{
+    char note[sizeof g_sv_note];
+    int r;
+
+    note[0] = '\0';
+    if (arg != NULL) {
+        r = bw_saves_import_folder(g_sv_path, NULL, note, sizeof note);
+    } else {
+        r = bw_saves_import_file(g_sv_path, NULL, note, sizeof note);
+    }
+    memcpy(g_sv_note, note, sizeof g_sv_note);
+    g_sv_bad = r != SVM_OK;
+    g_sv_job = SVJ_NONE;
+}
+
+/* On the game's thread: the next save of the player's own on the card. */
+static void saves_flip_call(void *arg)
+{
+    if (bw_slots_flip((int)(intptr_t)arg) && bw_slots_set_changed != NULL) {
+        bw_slots_set_changed();         /* the menu's rows follow the card */
+    }
+}
+
+/* The dialog, on this thread. */
+static void saves_ask_import(void)
+{
+    int r = bw_saves_pick_import(g_sv_path, sizeof g_sv_path);
+
+    if (r == SVP_OK || r == SVP_FOLDER) {
+        g_sv_note[0] = '\0';
+        g_sv_job = SVJ_IMPORTING;
+        if (!eidos_ui_game_call(saves_import_call, r == SVP_FOLDER ? (void *)1 : NULL)) {
+            g_sv_job = SVJ_NONE;
+        }
+        return;
+    }
+    g_sv_job = SVJ_NONE;
+    if (r == SVP_UNAVAILABLE) {
+        snprintf(g_sv_note, sizeof g_sv_note, "%s", g_sv_path);
+        g_sv_bad = 1;
+    }
+}
+
+static void saves_ask_export(void)
+{
+    char src[1200], name[160], dest[1200];
+    int staged = 0, r, w = SVM_OK;
+
+    g_sv_job = SVJ_NONE;
+    g_sv_bad = 1;
+    if (bw_saves_export_prepare(bw_slots_current(), g_info.ok ? g_info.name : "", src, sizeof src, name,
+                                sizeof name, &staged) != SVM_OK) {
+        snprintf(g_sv_note, sizeof g_sv_note, "%s", ui_tr("The save could not be read."));
+        return;
+    }
+    r = bw_saves_pick_export(src, name, dest, sizeof dest);
+    if (r == SVP_OK) {
+        w = bw_saves_export_copy(src, dest);
+    } else if (r == SVP_FOLDER) {
+        char at[1200];
+
+        w = bw_saves_export_to_folder(src, dest, name, at, sizeof at);
+        snprintf(dest, sizeof dest, "%s", at);
+    }
+    bw_saves_export_done(src, staged);
+    if (r == SVP_CANCELLED) {
+        g_sv_note[0] = '\0';
+    } else if (r == SVP_UNAVAILABLE) {
+        snprintf(g_sv_note, sizeof g_sv_note, "%s", dest);
+    } else if (w == SVM_TAKEN) {
+        snprintf(g_sv_note, sizeof g_sv_note, "%s", ui_tr("A file with that name is already there. Choose another name."));
+    } else if (w != SVM_OK) {
+        snprintf(g_sv_note, sizeof g_sv_note, "%s", ui_tr("The file could not be written."));
+    } else if (r == SVP_DONE) {
+        snprintf(g_sv_note, sizeof g_sv_note, "%s", ui_tr("Save exported."));
+        g_sv_bad = 0;
+    } else {
+        snprintf(g_sv_note, sizeof g_sv_note, ui_trf("Saved to %s"), dest);
+        g_sv_bad = 0;
+    }
+    fprintf(stderr, "eidos: saves: export: %s\n", g_sv_note[0] != '\0' ? g_sv_note : "cancelled");
+}
+
+/* Text that may hold a path, in lines of at most `w`: a line breaks at a
+ * space, or in a long path after a '/', or anywhere when neither comes.
+ * Returns the y under the last line. */
+static int saves_lines(EidosUiCtx *c, int x, int y, int w, int max_y, const char *text, u32 ink)
+{
+    char line[256];
+    const char *p = text;
+
+    while (*p != '\0' && y + 16 <= max_y) {
+        size_t n = 0, cut = 0;
+
+        while (p[n] != '\0' && n + 1 < sizeof line) {
+            size_t m = n + 1;
+
+            while ((p[m] & 0xC0) == 0x80) {
+                m++;                    /* (a whole character) */
+            }
+            memcpy(line, p, m);
+            line[m] = '\0';
+            if (ui_text_w(line, UI_FONT_LARGE) > w) {
+                break;
+            }
+            n = m;
+            if (p[n - 1] == ' ' || p[n - 1] == '/') {
+                cut = n;
+            }
+        }
+        if (p[n] != '\0' && cut > 0) {
+            n = cut;
+        }
+        if (n == 0) {
+            n = 1;
+        }
+        memcpy(line, p, n);
+        line[n] = '\0';
+        ui_text(c, x, y, line, ink, UI_EDGE, UI_FONT_LARGE, 1);
+        y += 16;
+        p += n;
+        while (*p == ' ') {
+            p++;
+        }
+    }
+    return y;
+}
+
+/* The window in the menu's place.  1 while it is up. */
+static int saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready,
+                        const void *work, int state)
+{
+    const char *hints[8];
+    u32 hint_keys[4];
+    u32 k = eidos_ui_keys_pressed();
+    int bar = ui_bar_h(c), x0, y0, ww, wh, top, foot, lx, lw, px, pw, i, nh = 0, act = -1, has, busy, count;
+    const int chip = ui_theme_active() != NULL && ui_theme_active()->mp_part != NULL;
+    const int tpad = chip ? 5 + (ui_theme_active()->mp_pad > 0 ? ui_theme_active()->mp_pad : 8) + 4 : 10;
+    char right[40], label[24] = "";
+
+    (void)view;
+    if (!saves_on()) {
+        g_sv_open = 0;
+        return 0;
+    }
+    eidos_ui_take_keys(BW_KEY_R);
+    if (g_sv_cool > 0) {
+        g_sv_cool--;                    /* the key that closed it is not the menu's */
+        eidos_ui_take_keys(BW_KEY_GAME);
+    }
+    if (!g_sv_open) {
+        if (ready && g_sv_cool == 0 && (k & BW_KEY_R)) {
+            saves_show();
+        } else {
+            return 0;
+        }
+        k = 0;
+    }
+    eidos_ui_take_keys(BW_KEY_GAME);
+
+    /* the dialogs asked for in the frame before */
+    if (g_sv_job == SVJ_ASK_IMPORT) {
+        saves_ask_import();
+    } else if (g_sv_job == SVJ_ASK_EXPORT) {
+        saves_ask_export();
+    }
+    busy = g_sv_job != SVJ_NONE;
+    has = saves_has();
+    count = slot_count();
+    if (has && work != NULL) {
+        (void)info_get((void *)work, in, state);
+    }
+    if (bw_slots_label != NULL) {
+        bw_slots_label(label, sizeof label);
+    }
+
+    backdrop(c, W, H, (int)in->frame);
+    ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), 150);
+    x0 = 10 + c->safe_l;
+    y0 = 8;
+    ww = W - 20 - c->safe_l - c->safe_r;
+    wh = H - bar - 16;
+    ui_panel(c, x0, y0, ww, wh, UI_CUT_TL | UI_CUT_BR, 9, UI_BODY, UI_EDGE, 246);
+    if (!has || count == 0) {
+        snprintf(right, sizeof right, "%s", ui_tr("NO SAVES"));
+    } else if (count == 1) {
+        snprintf(right, sizeof right, "%s", ui_tr("1 SAVE"));
+    } else {
+        snprintf(right, sizeof right, ui_trf("%d SAVES"), count);
+    }
+    ui_header(c, x0 + 4, y0 + 4, ww - 8, ui_tr("SAVES"), "", right, UI_CYAN);
+    top = y0 + 4 + 22 + 8;
+    foot = y0 + wh - 8;
+    lx = x0 + 8;
+    lw = (ww - 16) * 52 / 100;
+
+    /* the save shown: the Continue card, its slots changed with left and right */
+    if (has && g_info.ok) {
+        int ch = clampi(foot - top, 112, 150), a;
+
+        g_card_lr = 1;
+        a = card_draw(c, lx, top, lw, ch, &g_info, 0, 0, label, count, in);
+        if (a == ACT_LEFT || a == ACT_RIGHT) {
+            act = a == ACT_LEFT ? 'L' : 'R';
+        }
+    } else {
+        int ch = clampi(foot - top, 112, 150);
+
+        ui_panel(c, lx, top, lw, ch, CUT_DEF, 8, UI_NAVY, UI_NAVY2, 245);
+        ui_text(c, lx + (lw - ui_text_w(ui_tr("No save yet."), UI_FONT_LARGE)) / 2, top + ch / 2 - 6,
+                ui_tr("No save yet."), UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+    }
+
+    /* the two actions */
+    px = lx + lw + 12;
+    pw = x0 + ww - 8 - px;
+    if (!has && g_sv_cur == 1) {
+        g_sv_cur = 0;
+    }
+    if (!busy && (k & (BW_KEY_UP | BW_KEY_DOWN)) && has) {
+        g_sv_cur = (k & BW_KEY_UP) ? 0 : 1;
+        eidos_ui_sound(0x548);
+    }
+    for (i = 0; i < 2; i++) {
+        static const char *const title[2] = { "IMPORT", "EXPORT" };
+        const char *line;
+        EidosUiRect r;
+        int st, sel = i == g_sv_cur, off = i == 1 && !has;
+        char fit[200];
+
+        if (g_sv_folders) {
+            line = i == 0 ? ui_tr("Add the saves in the import folder.") : ui_tr("Copy this save to the export folder.");
+        } else {
+            line = i == 0 ? ui_tr("Add a save file as a new save.") : ui_tr("Copy this save to a file.");
+        }
+        r.x = px;
+        r.y = top + i * (SAVES_ROW + 6);
+        r.w = pw;
+        r.h = SAVES_ROW;
+        st = busy || off ? 0 : eidos_ui_hit(r);
+        if (chip) {
+            ui_theme_active()->mp_part(c, 0, r.x + 5, r.y, r.w - 10, r.h, sel && !off, (st & EIDOS_UI_HOVER) != 0, 1);
+        } else {
+            ui_row(c, r.x, r.y, r.w, r.h, sel && !off, (st & EIDOS_UI_HOVER) != 0, &UI_THEME_MENU);
+        }
+        ui_text(c, r.x + tpad, r.y + 5, ui_tr(title[i]), off ? UI_GREY : UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+        ui_text(c, r.x + tpad, r.y + 23, mods_fit(line, r.w - 2 * tpad, UI_FONT_LARGE, fit, sizeof fit), UI_GREY,
+                UI_EDGE, UI_FONT_LARGE, 1);
+        if (st & EIDOS_UI_CLICK) {
+            g_sv_cur = i;
+            act = 'A';
+        }
+    }
+
+    /* what happened, or what is going on; a console's folders */
+    {
+        int ny = top + 2 * (SAVES_ROW + 6) + 6, tx = px + 4, tw = pw - 8;
+
+        if (busy) {
+            ui_spinner(c, px + 4, ny + 2, (int)(in->frame / 6u), UI_CYAN);
+            ui_text(c, px + 22, ny, g_sv_job == SVJ_IMPORTING ? ui_tr("Adding the save...")
+                                                               : ui_tr("Waiting for the file dialog..."),
+                    UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+            ny += 20;
+        } else if (g_sv_note[0] != '\0') {
+            ny = saves_lines(c, tx, ny, tw, foot, g_sv_note, g_sv_bad ? UI_PINK : UI_WHITE) + 6;
+        }
+        if (g_sv_folders) {
+            /* where a system with no dialog takes and puts the files */
+            ny = saves_lines(c, tx, ny, tw, foot, ui_tr("Import folder:"), UI_GREY);
+            ny = saves_lines(c, tx, ny, tw, foot, g_sv_in, UI_WHITE) + 4;
+            ny = saves_lines(c, tx, ny, tw, foot, ui_tr("Export folder:"), UI_GREY);
+            (void)saves_lines(c, tx, ny, tw, foot, g_sv_out, UI_WHITE);
+        }
+    }
+
+    /* the keys */
+    if (!busy) {
+        if (k & BW_KEY_A) {
+            act = 'A';
+        } else if (k & BW_KEY_LEFT) {
+            act = 'L';
+        } else if (k & BW_KEY_RIGHT) {
+            act = 'R';
+        }
+    }
+    if (!busy && act == 'A') {
+        if (g_sv_cur == 0) {
+            g_sv_job = SVJ_ASK_IMPORT;
+        } else if (has) {
+            g_sv_job = SVJ_ASK_EXPORT;
+        }
+        g_sv_note[0] = '\0';
+        eidos_ui_sound(0x54C);
+    } else if (!busy && (act == 'L' || act == 'R') && has && count > 1 && bw_slots_flip != NULL) {
+        g_sv_note[0] = '\0';
+        (void)eidos_ui_game_call(saves_flip_call, (void *)(intptr_t)(act == 'L' ? -1 : 1));
+        eidos_ui_sound(0x548);
+    }
+
+    if (!busy) {
+        hints[nh] = "A";
+        hints[nh + 1] = g_sv_cur == 0 ? "Import" : "Export";
+        hint_keys[nh / 2] = BW_KEY_A;
+        nh += 2;
+        if (has) {
+            hints[nh] = "\xE2\x86\x91\xE2\x86\x93";
+            hints[nh + 1] = "Choose";
+            hint_keys[nh / 2] = BW_KEY_DOWN;
+            nh += 2;
+        }
+        if (has && count > 1) {
+            hints[nh] = "\xE2\x86\x90\xE2\x86\x92";
+            hints[nh + 1] = "Save";
+            hint_keys[nh / 2] = BW_KEY_RIGHT;
+            nh += 2;
+        }
+        hints[nh] = "B";
+        hints[nh + 1] = "Back";
+        hint_keys[nh / 2] = BW_KEY_B;
+        nh += 2;
+        if ((k & BW_KEY_B) || eidos_ui_right_click()) {
+            saves_close();
+        }
+    }
+    ui_hints(c, H - bar, W, hints, nh / 2, hint_keys);
     return 1;
 }
 
@@ -1829,7 +3559,19 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     all.y = 0;
     all.w = W;
     all.h = H - ui_bar_h(c);
-    if (style_screen(c, view, in, W, H, state == SM_STATE_SELECT)) {
+    if (!g_mods_open && !g_sv_open && style_screen(c, view, in, W, H, state == SM_STATE_SELECT)) {
+        return;
+    }
+    if (!g_style_open && !g_sv_open && eidos_ui_try_state() == 0
+        && mods_screen(c, view, in, W, H, state == SM_STATE_SELECT)) {
+        return;
+    }
+    if (!g_style_open && !g_mods_open && !g_sv_open && eidos_ui_try_state() == 0
+        && ver_screen(c, view, in, W, H, state == SM_STATE_SELECT)) {
+        return;
+    }
+    if (!g_style_open && !g_mods_open && !g_ver_open && eidos_ui_try_state() == 0
+        && saves_screen(c, view, in, W, H, state == SM_STATE_SELECT, work, state)) {
         return;
     }
 
@@ -1856,16 +3598,25 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         const u8 *desc = *(const u8 *const *)((const char *)work + 0xF0);
         const u8 *yn = *(const u8 *const *)((const char *)work + 0x7C);
         int bw = H * 4 / 3 - 8, bx = (W - bw) / 2, by;
+        int lift = 0;
 
         backdrop(c, W, H, (int)in->frame);
         ui_fill(c, 0, 0, W, H, 0x000000u, 150);
-        if (desc != NULL && (*(const u16 *)desc & 0x7FFFu) == 0x7FB2u) {
-            ui_textbox_draw(c, UI_TEXTBOX_SYSTEM, bx, 8, bw, desc, -1, -1);
-        }
         by = H - ui_bar_h(c) - 4 - 42;
         if (msgw != NULL && (*(const u16 *)msgw & 0x7FFFu) == 0x7FB2u) {
             by = H - ui_bar_h(c) - 4 - (msgw[6] * 8 + 10);
             ui_textbox_draw(c, UI_TEXTBOX_SYSTEM, bx, by, bw, msgw, -1, -1);
+            if (ui_textbox_band() && ui_textbox_h(msgw) > 0) {
+                /* a band is docked on the bottom edge wherever it was asked for: the yes/no
+                 * goes by where it is, and the notice's band stands on it, not under it */
+                by = ui_textbox_place(c, UI_TEXTBOX_SYSTEM, by, ui_textbox_h(msgw));
+                lift = ui_textbox_h(msgw) + 6;
+            }
+        }
+        if (desc != NULL && (*(const u16 *)desc & 0x7FFFu) == 0x7FB2u) {
+            ui_textbox_band_lift(lift);
+            ui_textbox_draw(c, UI_TEXTBOX_SYSTEM, bx, 8, bw, desc, -1, -1);
+            ui_textbox_band_lift(0);
         }
         /* the connect prompt asks at its step 3 (STARTMENU_StateConnectPrompt) */
         if (yn != NULL && state == 7 && *((const u8 *)work + 0x12A) == 3) {
@@ -2141,10 +3892,22 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         EidosUiRect r;
         int st, act;
 
+        EidosUiRect sv;
+        int sv_st = 0;
+
         r = tl.card;
+        /* the SAVES tab beside the card's title (a standalone game): the
+         * player's figure may rise over the header's right end */
+        sv.w = ui_text_w(ui_tr("SAVES"), UI_FONT_SMALL) + 16;
+        sv.h = 14;
+        sv.x = r.x + 10 + ui_text_w(ui_tr("CONTINUE"), UI_FONT_LARGE) + 10;
+        sv.y = r.y + 4;
+        if (saves_on()) {
+            sv_st = eidos_ui_hit(sv);
+        }
         st = eidos_ui_hit(r);
-        hover_card = (st & EIDOS_UI_HOVER) != 0;
-        if (st & EIDOS_UI_CLICK) {
+        hover_card = (st & EIDOS_UI_HOVER) != 0 && !(sv_st & EIDOS_UI_HOVER);
+        if ((st & EIDOS_UI_CLICK) && !(sv_st & EIDOS_UI_CLICK)) {
             request(card, ACT_A);
         }
         g_card_lr = stacked || across || !wide;
@@ -2152,6 +3915,12 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                         label, slots, in);
         if (act >= 0) {
             request(card, act);
+        }
+        if (saves_on()) {
+            (void)ui_tab(c, sv.x, sv.y, ui_tr("SAVES"), (sv_st & EIDOS_UI_HOVER) != 0, UI_CYAN, UI_CYAN2);
+            if ((sv_st & EIDOS_UI_CLICK) && state == SM_STATE_SELECT && g_sv_cool == 0 && eidos_ui_try_state() == 0) {
+                saves_show();
+            }
         }
     }
 
@@ -2172,10 +3941,10 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 request(i, ACT_A);
             }
             if (theme->title_menu_row != NULL) {
-                theme->title_menu_row(c, r.x, r.y, r.w, r.h, kind_label(kinds[i], hook, settings_row),
+                theme->title_menu_row(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(kinds[i], hook, settings_row)),
                                       i == cursor && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
             } else {
-                row_draw(c, r.x, r.y, r.w, r.h, kind_label(kinds[i], hook, settings_row),
+                row_draw(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(kinds[i], hook, settings_row)),
                          i == cursor && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
             }
         }
@@ -2236,9 +4005,10 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                                                           : hints_one;
         const u32 *bk = slots > 1 && card >= 0 ? keys_slots : keys_one;
         int bn = slots > 1 && card >= 0 ? 3 : 2, j;
-        const char *hp[8];
-        u32 hk[4];
+        const char *hp[14];
+        u32 hk[7];
         EidosUiRect fr;
+        int hn;
 
         fr.w = STYLE_FLAG_W;
         fr.h = STYLE_FLAG_H;
@@ -2260,7 +4030,50 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         hp[2 * bn] = "SELECT";
         hp[2 * bn + 1] = "Style";
         hk[bn] = BW_KEY_SELECT;
-        ui_hints(c, H - ui_bar_h(c), W, hp, bn + 1, hk);
+        hn = bn + 1;
+        if (ver_on()) {
+            /* the other version's flag, between the two, and its key */
+            EidosUiRect vr = ver_flag_box(c, W, H);
+
+            j = eidos_ui_hit(vr);
+            (void)ver_flag(c, W, H, (j & EIDOS_UI_HOVER) != 0);
+            if ((j & EIDOS_UI_CLICK) && state == SM_STATE_SELECT && g_ver_cool == 0 && eidos_ui_try_state() == 0) {
+                ver_press();
+            }
+            hp[2 * hn] = "X";
+            hp[2 * hn + 1] = "Version";
+            hk[hn] = BW_KEY_X;
+            hn++;
+        }
+        if (mods_on()) {
+            /* the mod manager's flag, at the other corner, and its key */
+            u32 mi[MODS_MAX];
+            int on = 0;
+            EidosUiRect mr;
+
+            (void)mods_listed(mi, &on);
+            mr.w = STYLE_FLAG_W;
+            mr.h = STYLE_FLAG_H;
+            mr.x = 24 + c->safe_l;
+            mr.y = 0;
+            j = eidos_ui_hit(mr);
+            (void)mods_flag(c, (j & EIDOS_UI_HOVER) != 0, on);
+            if ((j & EIDOS_UI_CLICK) && state == SM_STATE_SELECT && g_mods_cool == 0 && eidos_ui_try_state() == 0) {
+                mods_show();
+            }
+            hp[2 * hn] = "Y";
+            hp[2 * hn + 1] = "Mods";
+            hk[hn] = BW_KEY_Y;
+            hn++;
+        }
+        if (saves_on()) {
+            /* the SAVES window's key (the tab on the card, or with no save the key alone) */
+            hp[2 * hn] = "R";
+            hp[2 * hn + 1] = "Saves";
+            hk[hn] = BW_KEY_R;
+            hn++;
+        }
+        ui_hints(c, H - ui_bar_h(c), W, hp, hn, hk);
     }
     dbg = getenv("EIDOS_TITLE_DEBUG");
     if (dbg != NULL && (in->frame % 30) == 0) {

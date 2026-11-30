@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Insets;
 import android.os.Build;
 import android.util.Log;
+import android.view.Surface;
+import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.WindowInsets;
 
@@ -23,6 +25,12 @@ import org.libsdl.app.SDLSurface;
  *
  * On a dual-screen handheld the second display shows the second DS screen
  * (DualScreen, host/dual.c).
+ *
+ * The surface also asks for 60 frames a second.  A 90 or 120 Hz screen
+ * then switches to 60 Hz where it can, and every frame of the game is shown
+ * for one refresh; at 120 Hz a frame was shown for one, two or three
+ * refreshes as its work crossed a refresh, and at 90 Hz the 59.83 fps clock
+ * cannot divide the refresh at all.
  */
 public class EidosActivity extends SDLActivity {
 
@@ -42,6 +50,14 @@ public class EidosActivity extends SDLActivity {
                 SDLActivity.onNativeInsetsChanged(in.left, in.right, in.top, in.bottom);
             }
             return out;
+        }
+
+        @Override
+        public void surfaceCreated(SurfaceHolder holder) {
+            super.surfaceCreated(holder);
+            if (Build.VERSION.SDK_INT >= 30 /* Android 11 (R) */) {
+                holder.getSurface().setFrameRate(60.0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            }
         }
     }
 

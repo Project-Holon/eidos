@@ -65,6 +65,9 @@ extern "C" {
 #define EIDOS_PAD_X      0x0400u
 #define EIDOS_PAD_Y      0x0800u
 #define EIDOS_PAD_DEBUG  0x2000u    /* the debug button (DS development units) */
+/* Not a DS button: the port's fast forward, bound like one (a key, a pad's control).  The game never sees it:
+ * eidos_platform_pump takes it out of the button word (eidos_platform_fast_forward). */
+#define EIDOS_PAD_FAST   0x4000u
 
 /*
  * One keyboard binding.  `scancode` is an SDL_Scancode value, a physical key
@@ -391,6 +394,11 @@ void eidos_platform_capture_begin(EidosPlatform *p);
 void eidos_platform_capture_cancel(EidosPlatform *p);
 int  eidos_platform_capture_poll(EidosPlatform *p, EidosCaptured *out);
 
+/* A test's key of the PC's keyboard (an SDL scancode name: "K", "Return"),
+ * as its down and up events.  It never holds a game button.  -1: no such
+ * name.                                                                   */
+int  eidos_platform_test_key(EidosPlatform *p, const char *name);
+
 /* Gamepads currently open.                                                */
 int  eidos_platform_pads(const EidosPlatform *p);
 
@@ -434,6 +442,12 @@ struct G3dSnapshot;
 int  eidos_platform_gpu3d(const EidosPlatform *p);
 /* 1 while each DS screen has a physical display of its own (plat_dual.h). */
 int  eidos_platform_dual(const EidosPlatform *p);
+/* Whether the presenter shows the one-screen interface (its canvas and the
+ * world view): the GPU presenters do; SDL's own renderer, the last resort
+ * (no OpenGL 3.3, EIDOS_RENDERER=sdl), shows the game's two screens only.
+ * The interface does not run then: its screens would take the keys and draw
+ * nothing. */
+int  eidos_platform_presents_ui(const EidosPlatform *p);
 
 /*
  * The one-screen layout (EIDOS_LAYOUT_ONE; engine/ui/ui.h).  Each frame,
@@ -542,6 +556,13 @@ int  eidos_platform_read3d_1x(EidosPlatform *p, const struct G3dSnapshot *snap,
  * the 2D layers the game blends over the 3D (plat_gl.c); NULL for none.
  * Call before eidos_platform_set_3d. */
 void eidos_platform_set_3d_zero(EidosPlatform *p, const u8 *zero);
+/* 1 when the one-screen world shows its text BGs past the DS screen's left
+ * and right edges (EidosUiView.wide_bg: a move's effect background).  Then
+ * eidos_platform_set_3d_side takes the screen's continuation past its right
+ * edge (g2d_hw_main_shifted_dsmem(256), 256x192 RGBA); NULL for none.  A
+ * world the 2D shader composes makes its own (plat_gl2d.c). */
+int  eidos_platform_world_wide_bg(EidosPlatform *p);
+void eidos_platform_set_3d_side(EidosPlatform *p, const u8 *side);
 int  eidos_platform_set_3d(EidosPlatform *p, int screen, const u8 *behind,
                            const struct G3dSnapshot *snap, int n, int bmode,
                            float bfac, int dilate);
@@ -552,6 +573,9 @@ int  eidos_platform_set_3d2d(EidosPlatform *p, int screen, const struct G3dSnaps
 /* The one-screen world's colour beyond the DS screen where no 3D is (the
  * screen's backdrop under its master brightness), 0xRRGGBB. */
 void eidos_platform_set_world_backdrop(EidosPlatform *p, u32 rgb);
+/* The grey level around DS screen `screen` (0 upper, 1 lower) when it shows
+ * as a DS rectangle in the one-screen layout (plat_gpu.h, set_screen_fill). */
+void eidos_platform_set_screen_fill(EidosPlatform *p, int screen, u32 level);
 /* The same for the one-screen world: its own composite (the 3D at the
  * window's shape), with the screen, the screen with the 3D off and the one
  * over black made by the 2D shader at the next present instead of the CPU.
@@ -602,17 +626,26 @@ u64 eidos_frame_period_ns(void);
  */
 void eidos_platform_wait_frame(EidosPlatform *p);
 
-/* Fast forward: while Tab is held in the game window, the game runs
- * EIDOS_FAST_FORWARD frames in the time of one; while Tab and F are held,
- * EIDOS_FAST_FORWARD_X4; while left Shift and Tab are held, it runs as
- * fast as the host can (EIDOS_FAST_FORWARD_MAX, a bound no host reaches).
- * Right Shift is not used: it is SELECT.  Returns the speed factor: one
- * of the three while the keys are held, 1 otherwise
- * (and with no window).  eidos_platform_wait_frame paces by it. */
+/* Fast forward: while its control is held (EIDOS_PAD_FAST: Tab and a pad's right stick click by default, bound
+ * in Settings > Controls), or from one press of it to the next (the setting Controls > Fast-forward mode:
+ * toggle), the game runs faster.  How much is the setting Controls > Fast-forward speed: EIDOS_FAST_FORWARD
+ * frames in the time of one, EIDOS_FAST_FORWARD_X4, or as fast as the host can (EIDOS_FAST_FORWARD_MAX, a bound no
+ * host reaches).  On the keyboard F held with it is at least EIDOS_FAST_FORWARD_X4 and left Shift is
+ * EIDOS_FAST_FORWARD_MAX, whatever the setting.  Right Shift is not used: it is SELECT.  Returns the speed factor:
+ * one of the three while fast forward is on, 1 otherwise (and with no window).  eidos_platform_wait_frame paces
+ * by it. */
 #define EIDOS_FAST_FORWARD     2
 #define EIDOS_FAST_FORWARD_X4  4
 #define EIDOS_FAST_FORWARD_MAX 1000
 int  eidos_platform_fast_forward(const EidosPlatform *p);
+/* Whether fast forward is on after a pump: it was `on`, its control is `held` now and was `was_held` at the pump
+ * before.  `toggle` (the setting Controls > Fast-forward mode): a new press turns it on or off; else it is on
+ * while held.  `locked` (eidos_platform_fast_forward_lock): off.  The platform calls it each pump; tests play
+ * sequences through it. */
+int  eidos_platform_fast_step(int on, int held, int was_held, int toggle, int locked);
+/* Whether fast forward's control is held, from a pump's keyboard word and pads word as read (before
+ * eidos_platform_merge_input, which takes neither's EIDOS_PAD_FAST): either device, whichever is in use. */
+int  eidos_platform_fast_held(u32 keyboard, u32 pads);
 
 /* A lock on fast forward: while it is set (a multiplayer session: the
  * other players cannot speed up with this one), eidos_platform_fast_forward

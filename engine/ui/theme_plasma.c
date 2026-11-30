@@ -544,7 +544,7 @@ static void plasma_title_menu_row(EidosUiCtx *c, int x, int y, int w, int h, con
                                   int hover)
 {
     int sel = selected || hover, font = g_title_font, cx;
-    const char *name = ui_tr(label);
+    const char *name = label;      /* (the caller's words, in the game's language) */
 
     if (h != MENU_CHIP_H) {
         /* Kosmos's places (too many entries for the band): a list's row */
@@ -702,7 +702,7 @@ static void plasma_party_plate(EidosUiCtx *c, const EidosUiRect *r, const UiPart
         ui_status_badge(c, x + w + lean / 2 - 8 - tw - 30, y + 3, m->status);
     }
     if (m->moving) {
-        rx_label(c, x + w + lean / 2 - 8 - tw - 34, y + 4, "MOVE", sel, sel ? 0x0878C0u : UI_SKY, UI_FONT_SMALL);
+        rx_label(c, x + w + lean / 2 - 8 - tw - 34, y + 4, ui_tr("MOVE"), sel, sel ? 0x0878C0u : UI_SKY, UI_FONT_SMALL);
     }
     if (m->note != NULL) {
         ui_text(c, x + 48, y + h - 12, m->note, sel ? R(rx_mix(m->note_rgb, 0x000000u, 40, 100)) : R(m->note_rgb),
@@ -736,7 +736,8 @@ static void plasma_party_detail(EidosUiCtx *c, const EidosUiRect *r, const UiPar
     rx_slab(c, py + phh * k - 10, 8, (x + w / 2 - 30 * k) * FP, (x + w / 2 - 30 * k - 4) * FP,
             (x + w / 2 + 30 * k + 4) * FP, (x + w / 2 + 30 * k) * FP, 0, 8, 0, 0, 0xFFFFFFu, 0xFFFFFFu, 40);
     if (m->front != NULL) {
-        ui_mon_front_draw(c, (u16)m->species, 0, frame, x + (w - pw * k) / 2, py, pw * k, phh * k);
+        ui_mon_front_form_draw(c, (u16)m->species, (u8)m->form, m->shiny, frame, x + (w - pw * k) / 2, py, pw * k,
+                               phh * k);
     } else if (m->icon != NULL) {
         ui_image(c, x + (w - m->icon->w * 2) / 2, py + 16, m->icon, 2);
     }
@@ -870,7 +871,7 @@ static void plasma_bag_backdrop(EidosUiCtx *c, const UiBagLayout *l, const char 
     int by = l->h - MENU_BAND_H;
 
     plasma_ground(c, l->w, by, 52, 0xC82850u);
-    ui_header(c, 0, 3, l->w, "BAG", pocket, "", UI_PINK);
+    ui_header(c, 0, 3, l->w, ui_tr("BAG"), pocket, "", UI_PINK);
     band(c, 0, by, l->w, MENU_BAND_H, 255);
 }
 
@@ -1647,9 +1648,331 @@ static int plasma_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame)
 /* [title] */
 /* (Plasma's title menu is with its X menu, above.) */
 /* [/title] */
+
+/* ---------------------------------------------------------------- */
+/* The Musical's dress-up                                            */
+/* ---------------------------------------------------------------- */
+
+/*
+ * From the DS's dress-up (a ring of props round the Pokemon, its parts
+ * tapped to sort the ring), in Plasma's own arrangement, the one its party
+ * and its Bag have: the props a column of leaning plates at the left, each
+ * with its picture, its name and the part it looks nice on; the Pokemon
+ * standing at the right in its heart, on the game's own room; the body
+ * parts the chips of the band along the bottom, as the Bag's pockets are,
+ * and DONE the band's last chip with the gold cap of a thing that ends a
+ * screen.  A worn prop's cap is the room's pink.  The game's line for a
+ * prop has no box: the plate says its name and its part.
+ */
+#define DRESS_BAND_H 40
+#define DRESS_CHIP_H 28
+#define DRESS_ROW_H  24
+#define DRESS_PINK   0xF0608Cu
+
+static void plasma_dressup_layout(UiDressupLayout *l)
+{
+    int m = AT_LEAST(SX(12), 8), by = l->h - DRESS_BAND_H, top = 26, lean = LEAN(DRESS_ROW_H);
+    int rw = l->w * 42 / 100, avail = by - top - 6, rows = (avail + 2) / (DRESS_ROW_H + 2), left, done_w = 58;
+
+    /* the plates end where the heart begins (45 columns into the stage,
+     * which cannot stand further right than the window's edge) */
+    rw = rw > l->w - 245 - m ? l->w - 245 - m : rw;
+    rw = rw < 120 ? 120 : rw > 190 ? 190 : rw;
+    rows = rows < 1 ? 1 : rows;
+    l->kind = 0;
+    l->cols = 1;
+    l->rows = rows;
+    l->tile_w = rw;
+    l->tile_h = DRESS_ROW_H;
+    l->gap = 2;
+    l->grid.x = m;
+    l->grid.y = top + (avail - (rows * (DRESS_ROW_H + 2) - 2)) / 2;
+    l->grid.w = rw;
+    l->grid.h = rows * (DRESS_ROW_H + 2) - 2;
+    left = m + rw + lean + 18;                  /* (the chosen plate stands 8 to the right, the scroll bar past it) */
+    l->bar_x = m + rw + lean + 10;              /* (past the plates' leaning ends and the chosen plate's) */
+    l->stage_x = left + (l->w - l->safe_r - left) / 2 - 128;
+    l->stage_x = l->stage_x > l->w - 256 ? l->w - 256 : l->stage_x;
+    l->stage_x = l->stage_x < 0 ? 0 : l->stage_x;
+    l->show_x0 = left - l->stage_x < 26 ? 26 : left - l->stage_x;
+    l->show_x1 = 230;
+    l->stage_y = (top + by) / 2 - 85;           /* the heart's middle between the title and the band */
+    l->stage_y = l->stage_y < 0 ? 0 : l->stage_y;
+    l->show_y0 = top - l->stage_y > 0 ? top - l->stage_y : 0;      /* (from under the title: it fades with the room) */
+    l->show_y1 = by - l->stage_y < 158 ? by - l->stage_y : 158;
+    l->part_tabs = 1;
+    l->part.x = m + LEAN(DRESS_CHIP_H) / 2;
+    l->part.y = by + 7;
+    l->part.w = l->w - l->safe_r - 2 * m - LEAN(DRESS_CHIP_H) - done_w - 12;
+    l->part.h = DRESS_CHIP_H;
+    l->done.w = done_w;
+    l->done.h = DRESS_CHIP_H;
+    l->done.x = l->w - l->safe_r - m - done_w - LEAN(DRESS_CHIP_H) / 2;
+    l->done.y = by + 7;
+    l->info.w = 0;
+    if (l->asking) {
+        /* the game's question stands on the band, where the chips were
+         * (Plasma's messages are a band along the bottom) */
+        l->info.x = m;
+        l->info.y = by;
+        l->info.w = l->w - l->safe_r - 2 * m;
+        l->info.h = DRESS_BAND_H;
+    }
+}
+
+static void plasma_dressup_backdrop(EidosUiCtx *c, const UiDressupLayout *l, const char *part, const char *note)
+{
+    (void)part;
+    ui_header(c, 0, 3, l->w, ui_tr("MUSICAL"), note != NULL ? note : ui_tr("DRESS UP"), "", UI_PINK);
+    band(c, 0, l->h - DRESS_BAND_H, l->w, DRESS_BAND_H, 255);
+}
+
+/* A word in the middle of a chip's face. */
+static void dress_chip_word(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int sel, int font)
+{
+    rx_label(c, chip_mid(x, w, h, sel) - ui_text_w(label, font) / 2, y + ui_text_y(h, font), label, sel, RX_TEXT, font);
+}
+
+static void plasma_dressup_part(EidosUiCtx *c, const EidosUiRect *r, const char *label, int sel, int hover)
+{
+    int x = r->x - LEAN(r->h) / 2, y = r->y - (sel ? CHIP_LIFT : 0);
+    /* one size for the whole row, from the chips' width (they are all the
+     * same width): the large font from 50 wide, where a five-letter part
+     * ("WAIST") has its room; under that, a Pokemon with six parts in a
+     * 1920 x 1080 window, the small one */
+    int font = r->w >= 50 ? UI_FONT_LARGE : UI_FONT_SMALL;
+
+    chip(c, x, y, r->w, r->h, sel ? DRESS_PINK : hover ? 0xC8C8C8u : 0x8A8A8Au, sel, 255);
+    dress_chip_word(c, x, y, r->w, r->h, label, sel, font);
+}
+
+static void plasma_dressup_done(EidosUiCtx *c, const EidosUiRect *r, const char *label, int lit)
+{
+    int x = r->x - LEAN(r->h) / 2, y = r->y - (lit ? CHIP_LIFT : 0);
+    int font = ui_text_w(label, UI_FONT_LARGE) <= r->w - 18 ? UI_FONT_LARGE : UI_FONT_SMALL;
+
+    chip(c, x, y, r->w, r->h, 0xF8BC28u, lit, 255);
+    dress_chip_word(c, x, y, r->w, r->h, label, lit, font);
+}
+
+static void plasma_dressup_tile(EidosUiCtx *c, const EidosUiRect *r, const char *name, const char *part, int state,
+                                EidosUiRect *pic)
+{
+    int x = r->x, y = r->y, w = r->w, h = r->h, sel = (state & UI_DRESSUP_LIT) != 0, lean = LEAN(h), pw = 0, font;
+    EidosUiRect saved;
+
+    pic->x = x;
+    pic->y = y;
+    pic->w = pic->h = 0;
+    if (state & UI_DRESSUP_EMPTY) {
+        return;                 /* (no plate where there is no prop) */
+    }
+    x += sel ? 8 : 0;
+    chip(c, x, y, w, h, (state & UI_DRESSUP_WORN) ? DRESS_PINK : 0x8A8A8Au, sel, 255);
+    pic->x = x + lean / 2 + 12;
+    pic->y = y + 1;
+    pic->w = 24;
+    pic->h = h - 2;
+    if (state & UI_DRESSUP_NEW) {
+        ui_fill(c, x + lean / 2 + 9, y + 4, 3, 3, R(0xF8BC28u), 255);
+    }
+    if (part != NULL && part[0] != '\0' && w >= 160) {
+        /* the part it looks nice on, at the plate's right end, as the
+         * party's "Lv." (a plate under 160 wide, a 1920 x 1080 window's,
+         * has the room for the name alone: the band's chips sort the
+         * props by part there) */
+        pw = ui_text_w(part, UI_FONT_SMALL);
+        rx_label(c, x + w + lean / 2 - 8 - pw, y + ui_text_y(h, UI_FONT_SMALL), part, sel,
+                 sel ? 0xC83264u : (state & UI_DRESSUP_WORN) ? 0xFF9CB8u : RX_MUTED, UI_FONT_SMALL);
+    }
+    if (name != NULL) {
+        /* (one size for the whole column on the narrow plates; on the wide
+         * ones only a name too long for the plate is smaller) */
+        font = w >= 160 && ui_text_w(name, UI_FONT_LARGE) <= w - 40 - pw - 12 ? UI_FONT_LARGE : UI_FONT_MEDIUM;
+        ui_push(c, 0, 0, &saved);
+        ui_clip(c, x + lean / 2 + 40, y, w - 40 - pw - 10, h);
+        rx_label(c, x + lean / 2 + 40, y + ui_text_y(h, font), name, sel, RX_TEXT, font);
+        ui_pop(c, 0, 0, &saved);
+    }
+}
+
+static void plasma_dressup_info(EidosUiCtx *c, const EidosUiRect *r, u32 *ink, s32 *shadow)
+{
+    (void)c;
+    (void)r;
+    *ink = R(RX_TEXT);          /* (Plasma's dress-up has no box for the line: l->info.w is 0) */
+    *shadow = (s32)R(RX_OUTLINE);
+}
+
+/* ---------------------------------------------------------------- */
+/* The Hall of Fame                                                  */
+/* ---------------------------------------------------------------- */
+
+/*
+ * The DS's screen (overlay 180): two black bars with the type's line, one
+ * from each edge, a slanted end each, the type's colour stepped at the
+ * edge; the Pokemon bottom left, over the name bar's end.  Plasma keeps
+ * the two pieces, their places and their slant, and makes them its own:
+ * the heading a glass chip of the band with the type on its cap; the name
+ * on the plates' white strip, one piece with a dark tail for the level
+ * (the type on the tail's end cap, leaning as the tail does) and, under
+ * the strip, a chip in each of the Pokemon's types with the type's name,
+ * the strip's left edge carried on down.  The Pokemon is large (the
+ * recipe's size) and the plate lies over it where the two meet, so the
+ * name always reads.
+ */
+#define HOF_PLATE_H 44
+#define HOF_FOOT_H  24
+
+/* A type's chip under the name strip: `xt` its top left corner (1/256 of a
+ * pixel); returns its top right one, the next chip's start. */
+static int hof_type_chip(EidosUiCtx *c, int xt, int y, int type)
+{
+    const char *name = ui_type_name(type);
+    u32 col = ui_type_color(type);
+    int h = HOF_FOOT_H, fl = LEAN(h) * FP, w = (ui_text_w(name, UI_FONT_LARGE) + 32) * FP;
+
+    rx_slab(c, y, h, xt, xt - fl, xt + w, xt + w - fl, 0, h, 0, 0, RX_OUTLINE, RX_OUTLINE, 255);
+    rx_slab(c, y, h, xt, xt - fl, xt + w, xt + w - fl, 0, h - 1, INSET, INSET, rx_mix(col, 0xFFFFFFu, 22, 100),
+            rx_mix(col, 0x000000u, 12, 100), 255);
+    ui_text(c, xt / FP - LEAN(h) / 2 + 16, y + (h - 1 - 15) / 2, name, R(0xFFFFFFu), (s32)R(rx_mix(col, 0x000000u, 60, 100)),
+            UI_FONT_LARGE, 1);
+    return xt + w;
+}
+
+static void plasma_hof_mon(EidosUiCtx *c, const UiHofMon *m)
+{
+    int cw = c->canvas->w, ch = c->canvas->h, sz = 96 * m->k;
+    u32 tcol = ui_type_color(m->type1);
+    int name_w = ui_text_w(m->name, UI_FONT_LARGE) * 2 + 44, level_w = ui_text_w(m->level, UI_FONT_LARGE) * 2 + 46;
+
+    if (m->part == 1) {
+        if (m->p_title > 0) {
+            int h = 42, w = ui_text_w(m->title, UI_FONT_LARGE) * 2 + 46, x0 = 22, y = 20 + m->jy[0];
+            int x = -(w + LEAN(h)) + (x0 + w + LEAN(h)) * m->p_title / 256 + m->jx[0];
+
+            chip(c, x, y, w, h, tcol, 0, 255);
+            ui_text(c, x + LEAN(h) / 2 + 22, y + (h - 30) / 2, m->title, R(RX_TEXT), (s32)R(0x0C0C0Cu), UI_FONT_LARGE, 2);
+        }
+        return;
+    }
+    if (m->p_mon > 0) {
+        /* (the picture's left end stays in the window) */
+        int x0 = cw * 27 / 100 - sz / 2, least = 4 - (sz - m->w * m->k) / 2, y = ch - sz - 8 + m->jy[2];
+        int x;
+
+        x0 = x0 < least ? least : x0;
+        x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
+        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, m->k);
+    }
+    if (m->p_name > 0) {
+        int h = HOF_PLATE_H, lean = LEAN(h), wa = name_w, wb = level_w, cap = 9;
+        int xe = cw - 36, x0 = xe - wa - wb, y = ch - 30 - HOF_FOOT_H - h + m->jy[1];
+        int x = x0 + (cw + lean - x0) * (256 - m->p_name) / 256 + m->jx[1];
+        int xl0 = (x + lean) * FP, xl1 = x * FP, xm0 = (x + wa + lean) * FP, xm1 = (x + wa) * FP;
+        int xr0 = (x + wa + wb + lean) * FP, xr1 = (x + wa + wb) * FP, xt;
+
+        /* the shadow, the outline of the whole piece */
+        rx_slab(c, y + 3, h, xl0, xl1, xr0, xr1, 0, h, 0, 0, 0x000000u, 0x000000u, 90);
+        rx_slab(c, y, h, xl0, xl1, xr0, xr1, 0, h, 0, 0, RX_OUTLINE, RX_OUTLINE, 255);
+        /* the white strip: the name */
+        rx_slab(c, y, h, xl0, xl1, xm0, xm1, 1, h - 1, INSET, 0, RX_WHITE, RX_WHITE_LO, 255);
+        /* the tail: the level; a light line along its top; the type on its end cap */
+        rx_slab(c, y, h, xm0, xm1, xr0, xr1, 1, h - 1, 0, INSET, 0x3A3A3Au, 0x1C1C1Cu, 255);
+        rx_slab(c, y, h, xm0, xm1, xr0, xr1, 1, 2, 0, INSET, 0xFFFFFFu, 0xFFFFFFu, 80);
+        rx_slab(c, y, h, xm0, xm1, xm0 + FP, xm1 + FP, 1, h - 1, 0, 0, RX_OUTLINE, RX_OUTLINE, 255);
+        rx_slab(c, y, h, xr0 - cap * FP, xr1 - cap * FP, xr0, xr1, 1, h - 1, 0, INSET, rx_mix(tcol, 0xFFFFFFu, 40, 100), tcol,
+                255);
+        rx_slab(c, y, h, xr0 - (cap + 1) * FP, xr1 - (cap + 1) * FP, xr0 - cap * FP, xr1 - cap * FP, 1, h - 1, 0, 0,
+                RX_OUTLINE, RX_OUTLINE, 255);
+        ui_text(c, x + lean / 2 + 22, y + (h - 30) / 2, m->name, R(RX_INK), (s32)R(RX_INK_SH), UI_FONT_LARGE, 2);
+        ui_text(c, x + wa + lean / 2 + 16, y + (h - 30) / 2, m->level, R(RX_TEXT), (s32)R(0x0C0C0Cu), UI_FONT_LARGE, 2);
+        /* the types: a chip each, from the strip's own left edge on down */
+        xt = hof_type_chip(c, xl1, y + h, m->type1);
+        if (m->type2 != m->type1) {
+            (void)hof_type_chip(c, xt, y + h, m->type2);
+        }
+    }
+}
+
+/*
+ * The champion.  The DS: two bands across the screen, white lines over and
+ * under a black body whose ends are teal steps; the words in the upper one,
+ * the name, the ID and the time spread over the lower.  Plasma does not
+ * keep the bands: the words are a banner of the white strip that comes in
+ * from the window's left edge, the DS's teal on its end cap; the three
+ * facts are one strip that comes in from the right edge at the window's
+ * foot, the name on the white strip behind a teal cap and the ID and the
+ * time its glass tail, which runs off the window.  The party stands
+ * between the two, around the trainer.
+ */
+#define HOF_TEAL 0x18B0B0u
+
+static void plasma_hof_champion(EidosUiCtx *c, UiHofChampion *m, int measure)
+{
+    int cw = c->canvas->w, ch = c->canvas->h, th = 44, bh = 40, cap = 9;
+
+    m->top = 16 + th + 8;
+    m->foot = bh + 18 + 8;
+    if (measure || m->p_bands <= 0) {
+        return;
+    }
+    {
+        /* the banner: from the left edge to its leaning end */
+        int tw = ui_text_w(m->title, UI_FONT_LARGE) * 2, x1 = 26 + tw + 22 + cap, l = LEAN(th), y = 16;
+        int off = -(x1 + l + 4) * (256 - m->p_bands) / 256;
+        int xl = (off - 8) * FP, xr0 = (off + x1 + l) * FP, xr1 = (off + x1) * FP;
+
+        rx_slab(c, y + 3, th, xl, xl, xr0, xr1, 0, th, 0, 0, 0x000000u, 0x000000u, 90);
+        rx_slab(c, y, th, xl, xl, xr0, xr1, 0, th, 0, 0, RX_OUTLINE, RX_OUTLINE, 255);
+        rx_slab(c, y, th, xl, xl, xr0, xr1, 1, th - 1, 0, INSET, RX_WHITE, RX_WHITE_LO, 255);
+        rx_slab(c, y, th, xr0 - cap * FP, xr1 - cap * FP, xr0, xr1, 1, th - 1, 0, INSET, rx_mix(HOF_TEAL, 0xFFFFFFu, 40, 100),
+                HOF_TEAL, 255);
+        rx_slab(c, y, th, xr0 - (cap + 1) * FP, xr1 - (cap + 1) * FP, xr0 - cap * FP, xr1 - cap * FP, 1, th - 1, 0, 0,
+                RX_OUTLINE, RX_OUTLINE, 255);
+        if (m->show_title && m->p_bands >= 256) {
+            ui_text(c, 26, y + (th - 30) / 2, m->title, R(RX_INK), (s32)R(RX_INK_SH), UI_FONT_LARGE, 2);
+        }
+    }
+    {
+        /* the strip: its right end past the window's edge */
+        int lean = LEAN(bh), y = ch - 18 - bh, ty = y + (bh - 30) / 2;
+        int w1 = cap + 16 + ui_text_w(m->name, UI_FONT_LARGE) * 2 + 18, w2 = 18 + ui_text_w(m->id, UI_FONT_LARGE) * 2 + 18;
+        int w3 = 18 + ui_text_w(m->time, UI_FONT_LARGE) * 2 + 26, xb = cw - w1 - w2 - w3;
+        int off = (cw - xb + lean + 8) * (256 - m->p_bands) / 256, x = xb + off;
+        int xl0 = (x + lean) * FP, xl1 = x * FP, xa0 = (x + w1 + lean) * FP, xa1 = (x + w1) * FP;
+        int xc0 = (x + w1 + w2 + lean) * FP, xc1 = (x + w1 + w2) * FP, xr = (cw + off + lean + 8) * FP;
+
+        rx_slab(c, y + 3, bh, xl0, xl1, xr, xr, 0, bh, 0, 0, 0x000000u, 0x000000u, 90);
+        rx_slab(c, y, bh, xl0, xl1, xr, xr, 0, bh, 0, 0, RX_OUTLINE, RX_OUTLINE, 255);
+        /* the name's part: the white strip, the cap */
+        rx_slab(c, y, bh, xl0, xl1, xa0, xa1, 1, bh - 1, INSET, 0, RX_WHITE, RX_WHITE_LO, 255);
+        rx_slab(c, y, bh, xl0, xl1, xl0 + cap * FP, xl1 + cap * FP, 1, bh - 1, INSET, 0, rx_mix(HOF_TEAL, 0xFFFFFFu, 40, 100),
+                HOF_TEAL, 255);
+        rx_slab(c, y, bh, xl0 + cap * FP, xl1 + cap * FP, xl0 + (cap + 1) * FP, xl1 + (cap + 1) * FP, 1, bh - 1, 0, 0,
+                RX_OUTLINE, RX_OUTLINE, 255);
+        /* the tail: the ID and the time, a light line along its top, a line between the two */
+        rx_slab(c, y, bh, xa0, xa1, xr, xr, 1, bh - 1, 0, 0, 0x2A2A2Au, 0x161616u, 255);
+        rx_slab(c, y, bh, xa0, xa1, xr, xr, 1, 2, 0, 0, 0xFFFFFFu, 0xFFFFFFu, 60);
+        rx_slab(c, y, bh, xa0, xa1, xa0 + FP, xa1 + FP, 1, bh - 1, 0, 0, RX_OUTLINE, RX_OUTLINE, 255);
+        rx_slab(c, y, bh, xc0, xc1, xc0 + FP, xc1 + FP, 4, bh - 4, 0, 0, 0xFFFFFFu, 0xFFFFFFu, 50);
+        if (m->show_info && m->p_bands >= 256) {
+            ui_text(c, xb + lean / 2 + cap + 16, ty, m->name, R(RX_INK), (s32)R(RX_INK_SH), UI_FONT_LARGE, 2);
+            ui_text(c, xb + w1 + lean / 2 + 18, ty, m->id, R(RX_TEXT), (s32)R(0x0C0C0Cu), UI_FONT_LARGE, 2);
+            ui_text(c, xb + w1 + w2 + lean / 2 + 18, ty, m->time, R(RX_TEXT), (s32)R(0x0C0C0Cu), UI_FONT_LARGE, 2);
+        }
+    }
+}
+
 const UiThemeOps ui_theme_plasma = {
     .id = "plasma",
     .name = "Plasma",
+    .dressup_layout = plasma_dressup_layout,
+    .dressup_backdrop = plasma_dressup_backdrop,
+    .dressup_part = plasma_dressup_part,
+    .dressup_tile = plasma_dressup_tile,
+    .dressup_info = plasma_dressup_info,
+    .dressup_done = plasma_dressup_done,
     .message_band = 1,
     .mp_part = plasma_mp_part,
     .mp_pad = 14,                       /* past the chip's gold cap */
@@ -1663,6 +1986,7 @@ const UiThemeOps ui_theme_plasma = {
     .message = rx_message,
     .tab = rx_tab,
     .move_row = rx_move_row,
+    .tag = rx_tag,
     .cmd_button = plasma_cmd_button,
     .bar = rx_bar,
     .hints = rx_hints,
@@ -1683,6 +2007,8 @@ const UiThemeOps ui_theme_plasma = {
     .choice_row = rx_choice_row,
     .scrollbar = rx_scrollbar,
     .toast = rx_toast,
+    .popup = rx_popup,
+    .popup_w = rx_popup_w,
     .cursor_corners = rx_cursor_corners,
     .keycap = rx_keycap,
     .speed_badge = rx_speed_badge,
@@ -1701,6 +2027,8 @@ const UiThemeOps ui_theme_plasma = {
     .item_row = rx_item_row,
     .dex_row = rx_dex_row,
     .info_row = rx_info_row,
+    .hof_mon = plasma_hof_mon,
+    .hof_champion = plasma_hof_champion,
     .strip = rx_strip,
     .clock_tab = rx_clock_tab,
     .plate = rx_plate,

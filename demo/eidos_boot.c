@@ -83,6 +83,15 @@
 #include "mod_hooks.h"
 #include "mod_loader.h"
 #include "bw_limits.h"
+#include "battle_handlers.h"
+#include "trainer_mons.h"
+#include "shops.h"
+#include "item_heal.h"
+#include "wild_forms.h"
+#include "balls.h"
+extern void bw_text_from_apply(void);    /* sdk/text_from.c */
+#include "move_anims.h"
+#include "mod_catalog.h"
 #include "mod_menu.h"
 #include "avatar.h"              /* the other players' figures, each in its look */
 #include "mod_net.h"
@@ -96,6 +105,7 @@
 #include "frame.h"
 #include "plat_crash.h"
 #include "port.h"
+#include "vfs.h"
 #if EIDOS_BOOT_SDL
 #include "settings.h"           /* engine/platform: the SDL3 build's */
 #endif
@@ -252,11 +262,18 @@ static int parse_shots(const char *list)
 #include "langmap.h"
 #include "kit.h"
 #include "wizard.h"
+#include "profiles.h"
+#include "picker.h"
 #endif
 #include "mp.h"
 #include "link.h"
 #include "arm7/wm.h"
 #include "save_slots.h"
+/* sdk/save_games.h (its BwGame is not install/setup.h's): the records read again */
+extern void bw_games_forget(void);
+#include "save_tidy.h"
+#include "save_move.h"
+#include "firmware.h"
 
 #ifndef EIDOS_OVERLAYS
 #define EIDOS_OVERLAYS 0
@@ -357,6 +374,8 @@ typedef struct BootRun {
     u8 *sentinel;      /* a 3D layer of one unlikely colour, alpha 255   */
     u8 *black3d;       /* a 3D layer of opaque black                      */
     u8 *zero;          /* the 3D screen composed with black3d, 256x192    */
+    u8 *side;          /* the 3D screen's continuation past its right edge
+                          (the world's wide_bg), 256x192                  */
     int gpu_real;      /* this frame's 3D layer is the real read-back frame */
     int gpu2d;         /* the GPU composes the 2D screens (boot_gpu2d_on) */
     int gpu2d3d;       /* phase 3: the 2D shader composes the main screen's
@@ -862,6 +881,34 @@ static void boot_gpu3d(BootRun *run, int behind_done)
     static const char *last_why;
     const char *why = "";
 
+    if (run->plat != NULL) {
+        /* Around a DS screen shown as a rectangle: black under that screen's
+         * own master brightness (MASTER_BRIGHT, 0x0400006C the main engine's,
+         * 0x0400106C the sub engine's; POWCNT1 bit 15 puts the main engine
+         * on the upper screen), every frame: a fade to white whitens the
+         * whole window, and black stays black whatever the last 3D frame
+         * was. */
+        int main_top = (bw_io_read16(0x04000304u) & 0x8000u) != 0, sc;
+        u32 main_level = 0;
+
+        for (sc = 0; sc < 2; sc++) {
+            u32 bright = bw_io_read16((sc == 0) == main_top ? 0x0400006Cu : 0x0400106Cu);
+            u32 f = bright & 0x1Fu, level;
+
+            f = f > 16u ? 16u : f;
+            level = ((bright >> 14) & 3u) == 1u ? 255u * f / 16u : 0u;
+            eidos_platform_set_screen_fill(run->plat, sc, level);
+            if ((sc == 0) == main_top) {
+                main_level = level;
+            }
+        }
+        /* The world beyond the DS screen the same way, until this frame's
+         * 3D sets its own backdrop (boot_world_backdrop, below): a frame
+         * with no 3D (the logos after a restart, shown for a moment in the
+         * view held from before it) has no world, and kept the colour of
+         * the last frame that had one. */
+        eidos_platform_set_world_backdrop(run->plat, main_level * 0x010101u);
+    }
     boot_gpu3d_do(run, behind_done, &why);
     if (run->plat != NULL && eidos_platform_gpu3d(run->plat) && (run->gpu3d_ok != last || (!run->gpu3d_ok && why != last_why))) {
         const G3dSnapshot *snap = g3d_hw_snapshot();
@@ -986,6 +1033,19 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
             }
         }
         eidos_platform_set_3d_zero(run->plat, zero);
+        /* a move's effect background past the DS screen's sides (the
+         * world's wide_bg): the screen with every text BG scrolled 256
+         * pixels further, the columns a 512-wide map shows past either
+         * edge (a world the 2D shader composes makes its own) */
+        if (eidos_platform_world_wide_bg(run->plat)) {
+            if (run->side == NULL) {
+                run->side = (u8 *)calloc(1, (size_t)256 * 192 * 4);
+            }
+            eidos_platform_set_3d_side(run->plat, run->side != NULL
+                                       && g2d_hw_main_shifted_dsmem(256u, run->side) == 0 ? run->side : NULL);
+        } else {
+            eidos_platform_set_3d_side(run->plat, NULL);
+        }
         if (eidos_platform_set_3d(run->plat, screen, run->behind, snap,
                                   eidos_settings_internal_scale(),
                                   bmode == 1u || bmode == 2u ? (int)bmode : 0,
@@ -1204,7 +1264,9 @@ static void boot_ui_frame(BootRun *run)
     if (run->plat == NULL) {
         return;
     }
-    one = eidos_platform_layout(run->plat) == EIDOS_LAYOUT_ONE;
+    /* (with a presenter that cannot show the interface, the one-screen
+     * layout is the game's two screens and the game's own controls) */
+    one = eidos_platform_layout(run->plat) == EIDOS_LAYOUT_ONE && eidos_platform_presents_ui(run->plat);
     if (one != was_one) {
         was_one = one;
         eidos_ui_set_enabled(one);
@@ -1503,6 +1565,33 @@ static void flash_info(char *out, size_t size, u64 frame)
     }
 }
 
+/* A test switch the frame loop checks on every frame, read once: getenv
+ * walks the whole environment on each call, and nothing sets these switches
+ * while the game runs (boot_setenv sets start-up names only).  The value is
+ * kept as a copy, so a later change to the environment cannot move it. */
+typedef struct {
+    int read;
+    const char *value;
+} BootSwitch;
+
+static const char *boot_switch(BootSwitch *s, const char *name)
+{
+    if (!s->read) {
+        const char *v = getenv(name);
+        char *copy = v != NULL ? (char *)malloc(strlen(v) + 1u) : NULL;
+
+        if (v != NULL && copy == NULL) {
+            return v;               /* (no memory: ask again next time) */
+        }
+        if (copy != NULL) {
+            strcpy(copy, v);
+        }
+        s->value = copy;
+        s->read = 1;
+    }
+    return s->value;
+}
+
 static void boot_flash_watch(BootRun *run, u64 frame)
 {
     u8 *t;
@@ -1516,13 +1605,38 @@ static void boot_flash_watch(BootRun *run, u64 frame)
     }
     {
         static int told;
+        static BootSwitch flash_test;
+        const char *ft = told < 2 ? boot_switch(&flash_test, "EIDOS_FLASH_TEST") : NULL;
 
-        if (told < 2 && getenv("EIDOS_FLASH_TEST") != NULL
-            && (told == 0 || frame >= (u64)atol(getenv("EIDOS_FLASH_TEST")))) {
+        if (ft != NULL && (told == 0 || frame >= (u64)atol(ft))) {
             told++;
             fprintf(stderr, "eidos: flash watch: upper screen at %ux\n", (unsigned)run->hi_sn[0]);
             fprintf(stderr, "eidos: flash watch: state %d, screens at %ux, frame %llu\n", g_flash.state,
                     (unsigned)run->hi_n, (unsigned long long)frame);
+        }
+    }
+    {
+        /* EIDOS_G2D_LOG=N: the 2D state (as eidos_flash.log has it, and the
+         * two MASTER_BRIGHT registers) to stderr every N frames */
+        static long every = -2;
+
+        if (every == -2) {
+            const char *e = getenv("EIDOS_G2D_LOG");
+
+            every = e != NULL ? atol(e) : 0;
+        }
+        if (every > 0 && frame % (u64)every == 0u) {
+            char line[1024];
+            u8 *scr = (u8 *)malloc((size_t)2 * 256 * 192 * 4);     /* (not static: the 32-bit image's room) */
+            u32 uns[2] = { 0, 0 };
+
+            flash_info(line, sizeof line, frame);
+            if (scr != NULL) {
+                (void)g2d_hw_render_dsmem(NULL, scr, scr + 256 * 192 * 4, uns);
+                free(scr);
+            }
+            fprintf(stderr, "eidos: g2d: unsupported %X/%X bright %04X/%04X %s", (unsigned)uns[0], (unsigned)uns[1],
+                    bw_io_read16(0x0400006Cu), bw_io_read16(0x0400106Cu), line);
         }
     }
     if (g_flash.state != 1 || run->hi_sn[0] != 1u || run->hi_top == NULL) {
@@ -1643,6 +1757,8 @@ static void boot_slow_log(const char *what, unsigned long long *t)
     *t = now;
 }
 
+static BootSwitch g_gpu_check;     /* EIDOS_G2D_GPU_CHECK */
+
 static void boot_render(void *user, u8 *top, u8 *bottom)
 {
     u32 unsupported[2];
@@ -1651,6 +1767,7 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
     const u8 *rgba3d;
     u32 n;
     int top_fresh;              /* run->hi_top holds a new picture (the flash watch) */
+    int gpu_check;              /* EIDOS_G2D_GPU_CHECK: the GPU 2D check mode */
 
     (void)top;
     (void)bottom;
@@ -1684,11 +1801,14 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
     {
         u32 want = (u32)eidos_settings_internal_scale();
         int gpu = run->plat != NULL && eidos_platform_gpu3d(run->plat);
-        int skip = gpu && run->gpu3d_ok;
+        /* (a one-screen page that composes a screen with its 3D itself asks
+         * for the frame at DS size: the CPU draws it too, at 1x) */
+        int wanted = gpu && run->gpu3d_ok && eidos_ui_3d_wanted();
+        int skip = gpu && run->gpu3d_ok && !wanted;
 
         g3d_hw_snapshot_enable(gpu);
         g3d_hw_skip_raster(skip);
-        if (skip) {
+        if (skip || wanted) {
             g3d_hw_set_scale(1u);
         } else {
             g3d_hw_set_scale(want > BOOT_CPU_3D_MAX ? BOOT_CPU_3D_MAX : want);
@@ -1757,10 +1877,11 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
     run->gpu2d = run->plat != NULL && boot_gpu2d_on() && eidos_platform_gpu2d_ready(run->plat);
     /* phase 2 asks the composes for their frames; phase 4 leaves the
      * screens the GPU composes to it (not while the check compares) */
-    g2d_gpu_export(run->gpu2d || getenv("EIDOS_G2D_GPU_CHECK") != NULL);
-    g2d_gpu_skip_cpu(run->gpu2d && getenv("EIDOS_G2D_GPU_CHECK") == NULL);
+    gpu_check = boot_switch(&g_gpu_check, "EIDOS_G2D_GPU_CHECK") != NULL;
+    g2d_gpu_export(run->gpu2d || gpu_check);
+    g2d_gpu_skip_cpu(run->gpu2d && !gpu_check);
     run->gpu2d3d = run->gpu2d && run->frame1x_valid && !run->gpu_real
-                   && getenv("EIDOS_G2D_GPU_CHECK") == NULL;
+                   && !gpu_check;
     g2d_gpu_main_3d(run->gpu2d3d);
     if (run->behind == NULL && run->plat != NULL && eidos_platform_gpu3d(run->plat)) {
         run->behind = (u8 *)calloc(1, (size_t)256 * 192 * 4);
@@ -1800,7 +1921,7 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
             eidos_prof_end(EIDOS_PROF_BOOT3D, t3);
         }
     }
-    if (run->plat != NULL && getenv("EIDOS_G2D_GPU_CHECK") != NULL) {
+    if (run->plat != NULL && gpu_check) {
         boot_gpu2d_check(run);
     }
     top_fresh = 1;
@@ -2036,6 +2157,14 @@ static int         g_restart_pending;
  * goes on with a new game or with the save that is in force. */
 static void boot_start_game(BootRunNext next);
 static void boot_run_restart(void);
+#if EIDOS_BOOT_SDL
+/* The other version of the game was asked for (eidos_boot_game_switch):
+ * carried out at the frame loop's safe point, as a restart is. */
+static int  g_game_switch_pending;
+static void boot_game_switch_now(void);
+/* ... or its ROM, to make its data first (eidos_boot_game_add). */
+static void boot_game_add_step(void);
+#endif
 
 /* ------------------------------------------------------------------ */
 /* Multiplayer: the held game                                          */
@@ -2211,7 +2340,7 @@ static void boot_mp_hold(BootRun *run)
 
                 snprintf(code_line, sizeof code_line, ui_trf("Code: %s"), bw_mp_code());
                 /* a host whose relay restarted shows its new code */
-                hold_draw(work, top, n, bw_mp_wait_text(),
+                hold_draw(work, top, n, ui_tr(bw_mp_wait_text()),
                           !bw_mp_is_host() ? ui_tr("The host starts the game.") :
                           bw_mp_relay_restarted()
                           ? ui_tr(bw_mp_end_reason()) : code_line);
@@ -2297,7 +2426,7 @@ static void boot_mp_wait_saves(BootRun *run)
             if (top != NULL && bottom != NULL) {
                 memcpy(top, run->hi_top, bytes);
                 memcpy(bottom, run->hi_bottom, bytes);
-                hold_draw(work, top, n, "Saving everyone's games", line);
+                hold_draw(work, top, n, ui_tr("Saving everyone's games"), line);
                 memcpy(run->hi_top, work, bytes);
                 hold_draw(work, bottom, n, NULL, NULL);
                 memcpy(run->hi_bottom, work, bytes);
@@ -2326,9 +2455,26 @@ static void boot_mp_wait_saves(BootRun *run)
  * other game calls). */
 #if defined(__GNUC__) || defined(__clang__)
 extern void *SAVE_CONTROL_Get(void) __attribute__((weak));
+/* Where the game keeps its save control pointer (_pSaveControl). */
+extern void *bw_dsref__pSaveControl __attribute__((weak));
 #else
 extern void *SAVE_CONTROL_Get(void);
+extern void *bw_dsref__pSaveControl;
 #endif
+
+/* Whether the game has made its save control.  The game's own getter halts
+ * the game when there is none, and after a restart the game's start-up may
+ * need more than one frame to make it (a slow disk: a game data folder
+ * that was written a moment ago), so the pointer itself is read. */
+static int boot_save_control_made(void)
+{
+#if defined(__GNUC__) || defined(__clang__)
+    if (&bw_dsref__pSaveControl == NULL) {
+        return 0;
+    }
+#endif
+    return bw_dsref__pSaveControl != NULL && *(void **)bw_dsref__pSaveControl != NULL;
+}
 
 /*
  * The interface's own restarts (the style chooser's preview, engine/ui/
@@ -2448,6 +2594,32 @@ static void boot_frame(void *user)
     {
         u32 flags = 0;
 
+#if EIDOS_BOOT_SDL
+        {
+            /* test switch EIDOS_GAME_SWITCH_AT=FRAME[,FRAME...]: the other
+             * version of the game at those frames of the run
+             * (docs/test-switches.md) */
+            static const char *at;
+            static int read;
+
+            if (!read) {
+                read = 1;
+                at = getenv("EIDOS_GAME_SWITCH_AT");
+            }
+            if (at != NULL && *at != '\0'
+                && eidos_frame_count(&run->loop) >= (u64)strtoull(at, NULL, 10)) {
+                at = strchr(at, ',');
+                at = at != NULL ? at + 1 : NULL;
+                g_game_switch_pending = 1;
+            }
+        }
+        boot_game_add_step();
+        if (g_game_switch_pending) {
+            g_game_switch_pending = 0;
+            g_restart_pending = 0;
+            boot_game_switch_now();
+        } else
+#endif
         if (g_restart_pending) {
             g_restart_pending = 0;
             boot_run_restart();
@@ -2466,10 +2638,11 @@ static void boot_frame(void *user)
      * joins with the code in the file. */
     {
         static int mp_test_done, mp_test_started;
-        const char *t = getenv("EIDOS_MP_TEST");
+        static BootSwitch mp_test, mp_test_at;
+        const char *t = boot_switch(&mp_test, "EIDOS_MP_TEST");
         u64 n = eidos_frame_count(&run->loop);
 
-        const char *at = getenv("EIDOS_MP_TEST_AT");
+        const char *at = boot_switch(&mp_test_at, "EIDOS_MP_TEST_AT");
 
         if (t != NULL && !mp_test_done &&
             n >= (at != NULL ? (u64)strtoul(at, NULL, 10) : 300u)) {
@@ -2509,8 +2682,9 @@ static void boot_frame(void *user)
     {
         static int link_test_done;
         static u64 link_log_at;
-        const char *t = getenv("EIDOS_LINK_TEST");
-        const char *at = getenv("EIDOS_LINK_TEST_AT");
+        static BootSwitch link_test, link_test_at, link_log;
+        const char *t = boot_switch(&link_test, "EIDOS_LINK_TEST");
+        const char *at = boot_switch(&link_test_at, "EIDOS_LINK_TEST_AT");
         u64 n = eidos_frame_count(&run->loop);
 
         if (t != NULL && !link_test_done &&
@@ -2539,7 +2713,7 @@ static void boot_frame(void *user)
             }
             fflush(stdout);
         }
-        if (getenv("EIDOS_LINK_LOG") != NULL && bw_link_state() == BW_LINK_OPEN &&
+        if (boot_switch(&link_log, "EIDOS_LINK_LOG") != NULL && bw_link_state() == BW_LINK_OPEN &&
             n >= link_log_at) {
             BwWmInfo wi;
 
@@ -2552,10 +2726,126 @@ static void boot_frame(void *user)
         }
     }
 
+    /* The mods index without the screen (sdk/mod_catalog.h), for the port's
+     * own checks: EIDOS_MODCAT_TEST=list reads the index at frame
+     * EIDOS_MODCAT_TEST_AT (default 300) and prints the mods that fit this
+     * game; get:<id> then installs that mod (or updates it) and prints the
+     * mod menu's rows; remove:<id> removes it.  Each step prints how long it
+     * took and the longest frame while it ran; idle:<ms> asks for nothing
+     * and prints the longest frame of that time, to compare with. */
+    {
+        static int step;                /* 0 wait, 1 reading, 2 installing, 3 done */
+        static unsigned long long began, last, longest;
+        static BootSwitch modcat_test, modcat_test_at;
+        const char *t = boot_switch(&modcat_test, "EIDOS_MODCAT_TEST");
+        const char *at = boot_switch(&modcat_test_at, "EIDOS_MODCAT_TEST_AT");
+        u64 n = eidos_frame_count(&run->loop);
+
+        if (t != NULL && step != 3) {
+            unsigned long long now = bw_clock_ns();
+
+            if (step != 0 && now - last > longest) {
+                longest = now - last;
+            }
+            last = now;
+            if (step == 0 && n >= (at != NULL ? (u64)strtoul(at, NULL, 10) : 300u)) {
+                began = now;
+                longest = 0;
+                if (strncmp(t, "idle:", 5) == 0) {
+                    step = 4;           /* (nothing asked: the frames' own lengths, to compare with) */
+                } else {
+                    bw_mod_menu_open();
+                    bw_mod_catalog_read(0);
+                    step = 1;
+                }
+            } else if (step == 4) {
+                if (now - began >= (unsigned long long)strtoul(t + 5, NULL, 10) * 1000000ull) {
+                    printf("eidos_boot: mod catalog test: idle, %llu ms, longest frame %llu ms\n",
+                           (now - began) / 1000000ull, longest / 1000000ull);
+                    fflush(stdout);
+                    step = 3;
+                }
+            } else if (step == 1 && bw_mod_catalog_poll() != BW_MOD_CATALOG_READING) {
+                const char *id = strchr(t, ':') != NULL ? strchr(t, ':') + 1 : "";
+                u32 i, count = bw_mod_catalog_count();
+                int found = -1;
+
+                printf("eidos_boot: mod catalog test: list %s, %u mods, %u unfit, %u unread, %llu ms, "
+                       "longest frame %llu ms%s%s\n",
+                       bw_mod_catalog_state() == BW_MOD_CATALOG_READY ? "ready" : "failed",
+                       (unsigned)count, (unsigned)bw_mod_catalog_unfit(), (unsigned)bw_mod_catalog_unread(),
+                       (now - began) / 1000000ull, longest / 1000000ull,
+                       bw_mod_catalog_error()[0] != '\0' ? ": " : "", bw_mod_catalog_error());
+                for (i = 0; i < count; i++) {
+                    printf("eidos_boot: mod catalog test:   %s | %s | %s | %s | %llu bytes | installed %d\n",
+                           bw_mod_catalog_id_at(i), bw_mod_catalog_name_at(i), bw_mod_catalog_version_at(i),
+                           bw_mod_catalog_author_at(i), bw_mod_catalog_size_at(i),
+                           bw_mod_catalog_installed_at(i));
+                    if (strcmp(bw_mod_catalog_id_at(i), id) == 0) {
+                        found = (int)i;
+                    }
+                }
+                step = 3;
+                if (strncmp(t, "get:", 4) == 0 && found >= 0 && bw_mod_catalog_install((u32)found) == 0) {
+                    began = now;
+                    longest = 0;
+                    step = 2;
+                } else if (strncmp(t, "remove:", 7) == 0) {
+                    u32 rows = bw_mod_menu_count(), loaded = bw_mod_loader_count();
+                    int rc = -2;
+
+                    for (i = 0; i < rows; i++) {
+                        char rid[108], rver[24];
+
+                        if (bw_mod_catalog_installed_as(bw_mod_menu_root_at(i), rid, sizeof rid, rver, sizeof rver) &&
+                            strcmp(rid, id) == 0) {
+                            rc = bw_mod_catalog_remove(bw_mod_menu_root_at(i));
+                            break;
+                        }
+                    }
+                    printf("eidos_boot: mod catalog test: remove %s: %s%s (code mods loaded: %u before, %u after)\n",
+                           id, rc == 0 ? "removed" : rc == -2 ? "not installed" : "failed: ",
+                           rc == -1 ? bw_mod_catalog_job_error() : "", (unsigned)loaded,
+                           (unsigned)bw_mod_loader_count());
+                } else if (strncmp(t, "list", 4) != 0) {
+                    printf("eidos_boot: mod catalog test: %s: not in the list, or busy\n", id);
+                }
+                fflush(stdout);
+            } else if (step == 2) {
+                unsigned long long got = 0, total = 0;
+                int job;
+
+                (void)bw_mod_catalog_poll();
+                job = bw_mod_catalog_job(NULL, &got, &total);
+                if (job == BW_MOD_CATALOG_JOB_DONE || job == BW_MOD_CATALOG_JOB_FAILED) {
+                    u32 i;
+                    int rc;
+
+                    printf("eidos_boot: mod catalog test: install %s%s, %llu of %llu bytes, %llu ms, "
+                           "longest frame %llu ms\n",
+                           job == BW_MOD_CATALOG_JOB_DONE ? "done" : "failed: ",
+                           job == BW_MOD_CATALOG_JOB_DONE ? "" : bw_mod_catalog_job_error(), got, total,
+                           (now - began) / 1000000ull, longest / 1000000ull);
+                    rc = bw_mod_catalog_finish();
+                    printf("eidos_boot: mod catalog test: finish %d (code mods loaded: %u)\n", rc,
+                           (unsigned)bw_mod_loader_count());
+                    for (i = 0; i < bw_mod_menu_count(); i++) {
+                        printf("eidos_boot: mod catalog test:   row %u | %s | on %d | runs %d | %s\n", (unsigned)i,
+                               bw_mod_menu_name_at(i), bw_mod_menu_enabled_at(i), bw_mod_menu_running_at(i),
+                               bw_mod_menu_root_at(i));
+                    }
+                    fflush(stdout);
+                    step = 3;
+                }
+            }
+        }
+    }
+
     {
         /* EIDOS_SAVE_TEST_AT=<frame>: the next step after that frame saves
          * the way a joiner's game saves when the host saved (sdk/mp.h). */
-        const char *st = getenv("EIDOS_SAVE_TEST_AT");
+        static BootSwitch save_test_at;
+        const char *st = boot_switch(&save_test_at, "EIDOS_SAVE_TEST_AT");
         static int save_test_done;
 
         if (st != NULL && !save_test_done &&
@@ -2576,7 +2866,7 @@ static void boot_frame(void *user)
      * rows do it (ov088's startmenu.c).
      */
     if (g_run_next != BOOT_RUN_TITLE && eidos_frame_count(&run->loop) > 0 &&
-        SAVE_CONTROL_Get != NULL && SAVE_CONTROL_Get() != NULL) {
+        SAVE_CONTROL_Get != NULL && boot_save_control_made()) {
         /* the game's own start-up has made its save control: the game
          * systems are up, and the title's own continue would run now */
         if (g_run_quick && boot_proc_pushing_logo()) {
@@ -2667,12 +2957,18 @@ static void boot_frame(void *user)
         run->ff_since = run->ff_skip ? run->ff_since + 1u : 0u;
     }
 #endif
-    eidos_frame_run_one(&run->loop);
+    /* (a test script's `freeze`: the game stands where it is, the screens
+     * are composed and the interface drawn from what it left) */
+    if (!eidos_ui_script_frozen()) {
+        eidos_frame_run_one(&run->loop);
+    }
     eidos_prof_end(EIDOS_PROF_STEP, t_step + g_render_ns);
     /* The mod layer's frame tick: the mods' own frame handlers and the
      * network's, once a frame, after the game's own frame work and in the
      * game's thread (the halt hook runs on the game's idle thread). */
-    bw_mod_frame_tick();
+    if (!eidos_ui_script_frozen()) {
+        bw_mod_frame_tick();
+    }
     g_frames_seen++;
     boot_capture_step(run);
     {
@@ -3088,6 +3384,26 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
             bw_mod_net_set_token_file(tokens);
         }
     }
+    /* The saves folder in order, once a run, before the game reads a save
+     * (sdk/save_tidy.h): the Multiplayer screen's games in games/, the
+     * files that hold no save set aside, the saves with no gap. */
+    {
+        static int tidied;
+
+        if (!tidied) {
+            char note[1200];
+            int r = bw_saves_tidy(bw_save_dir(), note, sizeof note);
+
+            tidied = 1;
+            if (r != 0 && note[0] != '\0') {
+                fprintf(stderr, "eidos: %s\n", note);
+            }
+            if (r > 0) {
+                bw_slots_forget();
+                bw_games_forget();
+            }
+        }
+    }
     /* The save slot in force is the backup chip's file (sdk/save_slots.h);
      * a multiplayer game holds its own file and keeps it. */
     if (bw_slots_try_boot()) {
@@ -3117,6 +3433,29 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
      * extended to match (sdk/limits.h): the mod list is final and the
      * game's data is bound, and nothing of the game has run yet. */
     (void)bw_limits_apply();
+    /* The mods' moves, abilities and items that work like a built-in one
+     * (sdk/battle_handlers.h), read with the same final mod list. */
+    bw_bh_load();
+    /* and a mod's move and item lines in the game's language (sdk/text_from.c) */
+    bw_text_from_apply();
+    /* (the move a preview plays is one there is, now the mods' limit is known) */
+    if (bw_preview_move() > bw_limit_get(BW_PORT_LIMIT_MOVE_LAST)) {
+        fprintf(stderr, "eidos: --preview-move: no move %u (the moves are 1 to %u)\n", (unsigned)bw_preview_move(),
+                (unsigned)bw_limit_get(BW_PORT_LIMIT_MOVE_LAST));
+        exit(2);
+    }
+    /* and the per-member numbers of trainers' Pokemon (sdk/trainer_mons.h) */
+    bw_trmons_load();
+    /* and the shops' lists (sdk/shops.h) */
+    bw_shops_load();
+    /* and the moves' animations (sdk/move_anims.h) */
+    bw_move_anims_load();
+    /* and how much HP items heal past the record's byte (sdk/item_heal.h) */
+    bw_item_heal_load();
+    /* and the Poke Balls mods add or tune (sdk/balls.h) */
+    bw_balls_load();
+    /* and the wild slots' forms past the slot's 5 bits (sdk/wild_forms.h) */
+    bw_wild_forms_load();
     /* The mods: the loader runs after the save is chosen and before the
      * game runs (docs/mod-implementation.md, section 3).  The declared
      * table the manifest's address check asks is registered by
@@ -3128,6 +3467,16 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
         if (loaded > 0) {
             printf("eidos_boot: %d mod(s) loaded\n", loaded);
             fflush(stdout);
+        }
+    }
+    {
+        /* the mods in force, for the log: which folders this run reads */
+        u32 i, count = bw_mod_count();
+
+        /* (on the error output, beside the "eidos: Pokemon ..." line of
+         * the start, so the two keep their order in one log) */
+        for (i = 0; i < count; i++) {
+            fprintf(stderr, "eidos_boot: mod in force: %s\n", bw_mod_root_at(i));
         }
     }
     commit_main_ram();
@@ -3229,7 +3578,7 @@ static void usage(void)
                     "[--input SCRIPT] [--fullscreen|--borderless|--windowed] "
                     "[--resolution N|auto] [--pixel-scale N|auto] "
                     "[--layout vertical|horizontal|one] [--two-screens] [--swap-screens] "
-                    "[--gap N] [--volume N] [--mod FOLDER] [--mod-log FILE]\n");
+                    "[--gap N] [--volume N] [--mod FOLDER] [--mod-log FILE] [--standalone]\n");
 #if EIDOS_BOOT_SDL
     fputs(bw_setup_usage(), stderr);
 #endif
@@ -3264,13 +3613,714 @@ static void boot_setenv(const char *name, const char *value)
 #endif
 }
 
+/*
+ * A standalone game: one no launcher manages.  It is every start that is
+ * not given a profile folder (--profile-dir, which the eidos launcher
+ * always passes), and a start with --standalone, for another front end
+ * that keeps a profile folder of its own.  A standalone game offers what
+ * the launcher otherwise does: its own mod manager on the title menu
+ * (sdk/mod_menu.h) and, when it plays from the two game profiles, the
+ * other version of the game.
+ *
+ * The two game profiles (install/profiles.h): a standalone game with no
+ * folder of its own plays Black from <user folder>/profiles/Black and
+ * White from <user folder>/profiles/White, the launcher's own two.  A run
+ * that names its places itself (--profile-dir, BW_SAVE_DIR,
+ * EIDOS_SETTINGS) keeps them.
+ */
+static int g_profile_given;         /* --profile-dir */
+static int g_standalone_flag;       /* --standalone */
+static int g_import_only;           /* --import-old-saves */
+static const char *g_tidy_only;     /* --tidy-saves <folder> */
+static unsigned g_preview_move;     /* --preview-move <id>                    */
+static unsigned g_preview_a = 25;   /* --preview-species <attacker> <defender> */
+static unsigned g_preview_b = 504;  /* (Pikachu on Patrat when not given)     */
+static int g_standalone;
+#if EIDOS_BOOT_SDL
+static int g_profiles;              /* the run plays from the two game profiles */
+static int g_profile_game;          /* BW_GAME_*: the profile in use; 0 none yet */
+static int g_old_game;              /* BW_GAME_*: what the install played before this start */
+
+/* The user folder: where a plain start kept saves/ and mods/, and where
+ * profiles/ is.  EIDOS_USER_DIR names another one (tests). */
+static int boot_user_dir(char *out, size_t n)
+{
+    const char *env = getenv("EIDOS_USER_DIR");
+    char saves[1024];
+    size_t len;
+
+    if (env != NULL && env[0] != '\0') {
+        return snprintf(out, n, "%s", env) < (int)n ? 0 : -1;
+    }
+    if (bw_plat_default_save_dir(saves, sizeof saves) != 0) {
+        return -1;
+    }
+    /* (the default save folder is <user folder>/saves) */
+    len = strlen(saves);
+    while (len > 0 && (saves[len - 1] == '/' || saves[len - 1] == '\\')) {
+        len--;
+    }
+    while (len > 0 && saves[len - 1] != '/' && saves[len - 1] != '\\') {
+        len--;
+    }
+    while (len > 1 && (saves[len - 1] == '/' || saves[len - 1] == '\\')) {
+        len--;
+    }
+    if (len == 0 || len >= n) {
+        return -1;
+    }
+    memcpy(out, saves, len);
+    out[len] = '\0';
+    return 0;
+}
+
+/* The run plays `game` from its profile: the folders are made, a plain
+ * start's old saves are copied in once, and the save folder, the mods
+ * folder and the settings file are the profile's from here on. */
+/* The reference files kenon reads, beside the program, copied to the user
+ * folder when they differ there, so kenon finds the ones of the eidos that
+ * ran last at a fixed place: handler_params.json (the battle handler keys
+ * this eidos takes, docs/battle-handlers.md) and features.json (the first
+ * eidos version that reads each table, key and archive a mod may use,
+ * docs/modding.md). */
+static void boot_share_reference(const char *name)
+{
+    enum { CAP = 256 * 1024 };
+    char exe[1024], user[1024], from[1200], to[1200];
+    char *a, *b;                    /* (on the heap: the 32-bit image has little room, cmake/check_image.cmake) */
+    long na, nb;
+    FILE *f;
+
+    if (bw_os_exe_dir(exe, sizeof exe) != 0 || boot_user_dir(user, sizeof user) != 0
+        || snprintf(from, sizeof from, "%s/%s", exe, name) >= (int)sizeof from
+        || snprintf(to, sizeof to, "%s/%s", user, name) >= (int)sizeof to) {
+        return;
+    }
+    if ((f = fopen(from, "rb")) == NULL) {
+        return;                     /* (a build tree: no reference beside it) */
+    }
+    if ((a = (char *)malloc(2 * CAP)) == NULL) {
+        fclose(f);
+        return;
+    }
+    b = a + CAP;
+    na = (long)fread(a, 1, CAP, f);
+    fclose(f);
+    nb = -1;
+    if ((f = fopen(to, "rb")) != NULL) {
+        nb = (long)fread(b, 1, CAP, f);
+        fclose(f);
+    }
+    if (na > 0 && na < (long)CAP && !(na == nb && memcmp(a, b, (size_t)na) == 0)
+        && bw_plat_mkdirs(user) == 0 && bw_save_write_atomic(to, a, (u32)na) == 0) {
+        fprintf(stderr, "eidos: this version's %s is in %s\n", name, to);
+    }
+    free(a);
+}
+
+static void boot_profile_use(int game)
+{
+    char user[1024], dir[BW_PROFILE_PATH_MAX], path[BW_PROFILE_PATH_MAX + 32];
+    char old_saves[1100], old_mods[1100], old_settings[BW_SETUP_PATH_MAX + 32], home[BW_SETUP_PATH_MAX];
+    char note[2400];
+    BwProfileOld old;
+    int rc;
+
+    if (!g_profiles || game == g_profile_game
+        || (game != BW_GAME_BLACK && game != BW_GAME_WHITE)
+        || boot_user_dir(user, sizeof user) != 0) {
+        return;
+    }
+    snprintf(old_saves, sizeof old_saves, "%s/saves", user);
+    snprintf(old_mods, sizeof old_mods, "%s/mods", user);
+    memset(&old, 0, sizeof old);
+    old.saves = old_saves;
+    old.mods = old_mods;
+    if (bw_setup_home(home, sizeof home) == 0) {
+        snprintf(old_settings, sizeof old_settings, "%s/settings.ini", home);
+        old.settings = old_settings;
+    }
+    old.game = (BwGame)g_old_game;
+    rc = bw_profile_prepare(user, (BwGame)game, &old, dir, sizeof dir, note, sizeof note);
+    if (note[0] != '\0') {
+        fprintf(stderr, "eidos: %s\n", note);
+    }
+    if (rc == BW_PROFILE_FAILED) {
+        g_profiles = 0;         /* the old places, for this run */
+        return;
+    }
+    snprintf(path, sizeof path, "%s/saves", dir);
+    boot_setenv("BW_SAVE_DIR", path);
+    snprintf(path, sizeof path, "%s/mods", dir);
+    boot_setenv("EIDOS_MODS_DIR", path);
+    snprintf(path, sizeof path, "%s/settings.ini", dir);
+    boot_setenv("EIDOS_SETTINGS", path);
+    eidos_settings_set_path(path);
+    /* One set of settings for the player, whichever version is played:
+     * each save of them also writes the other game's profile, when that
+     * profile is there (a profile made later starts with a copy of these:
+     * install/profiles.c). */
+    eidos_settings_share_with(NULL);
+    if (bw_profile_dir(user, game == BW_GAME_WHITE ? BW_GAME_BLACK : BW_GAME_WHITE, dir, sizeof dir) == 0
+        && bw_path_kind_utf8(dir) == BW_PATH_DIR) {
+        snprintf(path, sizeof path, "%s/settings.ini", dir);
+        eidos_settings_share_with(path);
+    }
+    g_profile_game = game;
+}
+
+/* The data root compiled into a development build (a release build has
+ * none), for a start that names no folder.  --game and --rom mean the
+ * install's own folders, so it stands aside for them, and
+ * EIDOS_NO_BUILT_DATA=1 leaves it out (docs/test-switches.md). */
+static const char *boot_built_data(const BwSetupRequest *s)
+{
+    if (s->game != BW_GAME_UNKNOWN || s->rom != NULL || getenv("EIDOS_NO_BUILT_DATA") != NULL) {
+        return "";
+    }
+    return EIDOS_DEFAULT_DATA_ROOT;
+}
+
+/* Before the settings are read: which game this start will play, as far
+ * as the arguments and the install say it without a window (--game, the
+ * ROM of --rom, else the folder the setup resolves), and its profile.  A
+ * first start of all knows it only after the first-run window. */
+static void boot_profile_first(int argc, char **argv)
+{
+    BwSetupRequest pre;
+    BwSetupResolved r;
+    BwSetupConfig c;
+    char code[5], note_env[BW_SETUP_PATH_MAX];
+    int game = BW_GAME_UNKNOWN;
+    int i;
+
+    g_profiles = g_standalone && !g_profile_given
+                 && (getenv("BW_SAVE_DIR") == NULL || getenv("BW_SAVE_DIR")[0] == '\0')
+                 && (getenv("EIDOS_SETTINGS") == NULL || getenv("EIDOS_SETTINGS")[0] == '\0');
+    if (!g_profiles) {
+        return;
+    }
+    /* what a plain start of an older eidos played, and so whose saves the
+     * old plain folder holds: the folder of the first config line, else
+     * the default one */
+    if (bw_setup_config_load(&c) == 0 && c.data_root[0] != '\0') {
+        g_old_game = bw_setup_game_of(c.data_root, NULL);
+    } else if (bw_setup_default_extract(note_env, sizeof note_env) == 0) {
+        g_old_game = bw_setup_game_of(note_env, NULL);
+    }
+    memset(&pre, 0, sizeof pre);
+    for (i = 1; i < argc; i++) {
+        (void)bw_setup_parse_arg(&pre, argc, argv, &i);
+    }
+    pre.follow_last = 1;            /* (a standalone game plays the game played last) */
+    if (pre.data_root == NULL && bw_os_getenv("BW_DATA_ROOT", note_env, sizeof note_env) == NULL
+        && boot_built_data(&pre)[0] != '\0') {
+        pre.data_root = boot_built_data(&pre);
+    }
+    if (pre.game != BW_GAME_UNKNOWN) {
+        game = pre.game;
+    } else if (pre.rom != NULL && bw_rom_peek_code(pre.rom, code) == 0) {
+        game = bw_setup_game_of_code(code);
+    } else if (bw_setup_resolve(&pre, &r) == 0) {
+        game = bw_setup_game_of(r.extract_dir, NULL);
+    }
+    boot_profile_use(game);
+}
+
+/* ------------------------------------------------------------------ */
+/* The other version of the game                                       */
+/* ------------------------------------------------------------------ */
+
+static int g_game_now;              /* BW_GAME_*: what the run plays */
+static int g_other_state;           /* eidos_boot_other_game's answer */
+
+/* What the run plays and whether its other version can be had, read from
+ * the install once at the start and after each change (the answer costs
+ * file reads: a screen asks it every frame). */
+static void boot_game_note(int game)
+{
+    char dir[BW_SETUP_PATH_MAX];
+
+    g_game_now = game;
+    g_other_state = 0;
+    if (g_profiles && (game == BW_GAME_BLACK || game == BW_GAME_WHITE)) {
+        g_other_state = bw_setup_find_game(game == BW_GAME_WHITE ? BW_GAME_BLACK : BW_GAME_WHITE,
+                                           dir, sizeof dir) == 0 ? 1 : 2;
+    }
+}
+
+/* The game this run plays: BW_GAME_BLACK or BW_GAME_WHITE (install.h). */
+int eidos_boot_game(void)
+{
+    return g_game_now;
+}
+
+/* The other version: 0 not offered (a run with a profile folder of its
+ * own: the launcher's, a phone's), 1 its data is in the install, 2 it is
+ * not: its ROM has to be added first. */
+int eidos_boot_other_game(void)
+{
+    return g_other_state;
+}
+
+/* Go to the other version now, without leaving the program: 0 asked (the
+ * frame loop carries it out before the next frame), -1 when its data is
+ * not there. */
+int eidos_boot_game_switch(void)
+{
+    if (g_other_state != 1) {
+        return -1;
+    }
+    g_game_switch_pending = 1;
+    return 0;
+}
+
+/*
+ * The switch, at the frame loop's safe point.  The other game's profile
+ * first (its saves, mods and settings: with no profile the switch is not
+ * made, so one game never plays on the other's save), then the save chip's
+ * last writes to the old file, the data root, and everything that was read
+ * from the old one and kept: the ARM9 image and with it the cartridge's
+ * layout (sdk/langmap.h), the overlay files, the file layer's archives
+ * (bw_set_data_root).  Then the port's own restart, to the title menu.
+ */
+static void boot_game_switch_now(void)
+{
+    char dir[BW_SETUP_PATH_MAX], ex[BW_SETUP_PATH_MAX], data[BW_SETUP_PATH_MAX];
+    int other = g_game_now == BW_GAME_WHITE ? BW_GAME_BLACK : BW_GAME_WHITE;
+
+    if (!g_profiles || bw_setup_find_game((BwGame)other, dir, sizeof dir) != 0) {
+        fprintf(stderr, "eidos: no game data of Pokemon %s: the game stays as it is\n",
+                bw_setup_game_title((BwGame)other));
+        boot_game_note(g_game_now);
+        return;
+    }
+    /* what the old profile's files still wait for: the save chip's and the
+     * firmware chip's last writes, to the old folder */
+    (void)bw_arm7_backup_flush();
+    (void)bw_arm7_nvram_flush();
+    boot_profile_use(other);
+    if (g_profile_game != other) {
+        fprintf(stderr, "eidos: no profile for Pokemon %s: the game stays as it is\n",
+                bw_setup_game_title((BwGame)other));
+        return;
+    }
+    /* what is kept of the old save folder, beside the two chips' files
+     * (which the restart reads again from the folder in force): the
+     * console's settings file and the marks on the slot files.  Your games
+     * (sdk/save_games.c) and the mod list follow the folder by themselves. */
+    bw_firmware_reload();
+    bw_slots_folder_changed();
+    (void)eidos_settings_commit();      /* the settings in force go with the player */
+    /* The mods in force are the old profile's: the list is emptied (or put
+     * back to what the environment names, the port's own list), so that the
+     * start-up of the new run reads the other profile's record and mods
+     * folder and nothing of this one's (sdk/mod_menu.c, model_build). */
+    {
+        const char *roots = getenv("BW_MOD_ROOT");
+
+        if (g_only_mod == NULL && roots != NULL && roots[0] != '\0') {
+            bw_set_mod_root(roots);
+        } else {
+            bw_clear_mods();
+        }
+    }
+    bw_setup_split(dir, ex, sizeof ex, data, sizeof data);
+    (void)bw_setup_set_current(ex);
+    bw_set_data_root(data);
+    bw_arm9_forget();
+    bw_ovl_forget_files();
+    eidos_ui_data_changed();            /* the interface's own text, fonts, icons and logo */
+    bw_arm7_backup_set_path(NULL);      /* the chip reads the other profile's save */
+    boot_game_note(other);
+    fprintf(stderr, "eidos: Pokemon %s from %s; saves in %s; standalone\n",
+            bw_setup_game_title((BwGame)other), ex, bw_save_dir());
+    g_run_next = BOOT_RUN_MENU;
+    boot_run_restart();
+}
+
+/*
+ * The other version's ROM, added while the game runs.  The player's file
+ * comes from the platform's own dialog (install/picker.h), which blocks
+ * until it closes: it is opened here, on the frame loop's thread at its
+ * safe point, as the first-run window opens it from its own loop.  The
+ * check and the extraction run on a worker (the port's own thread, a fiber
+ * in the wasm32 build), and the screen reads how far they are.  When the
+ * data is made the game goes to that version.
+ */
+enum {
+    BOOT_ADD_NONE = 0,
+    BOOT_ADD_CHOOSING,      /* the file dialog is asked for, or open */
+    BOOT_ADD_CHECKING,      /* the ROM is read and compared with the known dumps */
+    BOOT_ADD_WRITING,       /* the game data is written */
+    BOOT_ADD_FAILED,        /* g_add.msg says why */
+    BOOT_ADD_DONE           /* made: the switch follows */
+};
+
+static struct {
+    volatile int state;
+    volatile int done, total;       /* the step's progress */
+    volatile int cancel;
+    BwThread *thread;
+    char rom[BW_SETUP_PATH_MAX];
+    char msg[1024];
+} g_add;
+
+static int boot_add_progress(void *ctx, u32 done, u32 total, const char *what)
+{
+    (void)ctx;
+    g_add.state = strcmp(what, "hashing") == 0 ? BOOT_ADD_CHECKING : BOOT_ADD_WRITING;
+    g_add.total = (int)total;
+    g_add.done = (int)done;
+#if defined(__wasm__)
+    /* the fibers take turns and the install never blocks: the frame gets
+     * a turn every frame or so (engine/platform/wizard.c does the same) */
+    {
+        static unsigned long long last;
+        unsigned long long now = bw_clock_ns();
+
+        if (now - last >= 16000000ull) {
+            last = now;
+            bw_thread_sleep_ns(0);
+        }
+    }
+#endif
+    return g_add.cancel;
+}
+
+static void boot_add_main(void *arg)
+{
+    char dir[BW_SETUP_PATH_MAX];
+    int other = g_game_now == BW_GAME_WHITE ? BW_GAME_BLACK : BW_GAME_WHITE;
+    int rc;
+
+    (void)arg;
+    rc = bw_setup_install_game(g_add.rom, (BwGame)other, 0, 1, boot_add_progress, NULL, NULL,
+                               dir, sizeof dir, g_add.msg, sizeof g_add.msg);
+    if (rc == 0) {
+        fprintf(stderr, "eidos: the game data of Pokemon %s is in %s\n",
+                bw_setup_game_title((BwGame)other), dir);
+    }
+    g_add.state = rc == 0 ? BOOT_ADD_DONE : rc == BW_CANCELLED ? BOOT_ADD_NONE : BOOT_ADD_FAILED;
+}
+
+/* Ask for the other version's ROM: the file dialog opens before the next
+ * frame.  0 asked, -1 when this run does not offer it or an add is going. */
+int eidos_boot_game_add(void)
+{
+    if (g_other_state != 2 || (g_add.state != BOOT_ADD_NONE && g_add.state != BOOT_ADD_FAILED)
+        || g_add.thread != NULL) {
+        return -1;
+    }
+    g_add.msg[0] = '\0';
+    g_add.cancel = 0;
+    g_add.done = 0;
+    g_add.total = 0;
+    g_add.state = BOOT_ADD_CHOOSING;
+    return 0;
+}
+
+/* How far the add is (BOOT_ADD_*), `permille` of the step under way and,
+ * when it failed, the sentence that says why. */
+int eidos_boot_game_add_state(int *permille, const char **text)
+{
+    int total = g_add.total, done = g_add.done;
+
+    if (permille != NULL) {
+        *permille = total > 0 ? (int)((long long)done * 1000 / total) : 0;
+    }
+    if (text != NULL) {
+        *text = g_add.msg;
+    }
+    return g_add.state;
+}
+
+/* Stop the check or the extraction (nothing stays behind), or put a
+ * failure's message away. */
+void eidos_boot_game_add_cancel(void)
+{
+    if (g_add.state == BOOT_ADD_CHECKING || g_add.state == BOOT_ADD_WRITING) {
+        g_add.cancel = 1;
+    } else if (g_add.state == BOOT_ADD_FAILED) {
+        g_add.state = BOOT_ADD_NONE;
+    }
+}
+
+/* The add's steps that belong to the frame loop's thread. */
+static void boot_game_add_step(void)
+{
+    if (g_add.state == BOOT_ADD_CHOOSING && g_add.thread == NULL) {
+        const char *env = getenv("EIDOS_GAME_ADD_ROM");     /* test switch: the file, with no dialog */
+        int other = g_game_now == BW_GAME_WHITE ? BW_GAME_BLACK : BW_GAME_WHITE;
+        char title[64];
+        int rc;
+
+        snprintf(title, sizeof title, "Choose your Pokemon %s ROM", bw_setup_game_title((BwGame)other));
+        if (env != NULL && env[0] != '\0') {
+            snprintf(g_add.rom, sizeof g_add.rom, "%s", env);
+            rc = BW_PICK_OK;
+        } else {
+            rc = bw_pick_rom(NULL, title, g_add.rom, sizeof g_add.rom);
+        }
+        if (rc == BW_PICK_OK) {
+            g_add.state = BOOT_ADD_CHECKING;
+            g_add.thread = bw_thread_start(boot_add_main, NULL);
+            if (g_add.thread == NULL) {
+                snprintf(g_add.msg, sizeof g_add.msg, "The ROM could not be read: no thread could be started.");
+                g_add.state = BOOT_ADD_FAILED;
+            }
+        } else if (rc == BW_PICK_UNAVAILABLE) {
+            snprintf(g_add.msg, sizeof g_add.msg, "%s Start eidos with --rom <file> instead.", g_add.rom);
+            g_add.state = BOOT_ADD_FAILED;
+        } else {
+            g_add.state = BOOT_ADD_NONE;
+        }
+    }
+    if (g_add.thread != NULL && g_add.state != BOOT_ADD_CHECKING && g_add.state != BOOT_ADD_WRITING) {
+        bw_thread_join(g_add.thread);
+        g_add.thread = NULL;
+        if (g_add.state == BOOT_ADD_DONE) {
+            g_add.state = BOOT_ADD_NONE;
+            boot_game_note(g_game_now);     /* the other version is there now */
+            g_game_switch_pending = g_other_state == 1;
+        }
+    }
+}
+#endif
+
+/* A file copied whole; 0 when done. */
+static int boot_copy_file(const char *from, const char *to)
+{
+    FILE *in = fopen(from, "rb"), *out;
+    char buf[65536];
+    size_t n;
+    int bad = 0;
+
+    if (in == NULL) {
+        return -1;
+    }
+    if ((out = fopen(to, "wb")) == NULL) {
+        fclose(in);
+        return -1;
+    }
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) {
+        bad |= fwrite(buf, 1, n, out) != n;
+    }
+    bad |= ferror(in) != 0;
+    fclose(in);
+    bad |= fclose(out) != 0;
+    return bad ? -1 : 0;
+}
+
+/*
+ * --preview-move: the run plays from a copy of the profile's save and
+ * settings in a folder of its own (the player's saves are never written),
+ * continues it from the title, and starts a wild battle of the two species
+ * once the field runs (the debug battle, engine/ui/ui.c); the interface
+ * then plays the move's animation over and over (debug_preview).
+ */
+static void boot_preview_setup(void)
+{
+    const char *saves = getenv("BW_SAVE_DIR"), *settings = getenv("EIDOS_SETTINGS");
+    const char *tmp = getenv("TEMP") != NULL ? getenv("TEMP") : getenv("TMPDIR") != NULL ? getenv("TMPDIR") : "/tmp";
+    char dir[1024], from[1200], to[1200], arg[64];
+    int n, found = 0;
+    FILE *f;
+
+    if (g_preview_move == 0) {
+        return;
+    }
+    snprintf(dir, sizeof dir, "%s/eidos-preview", tmp);
+    snprintf(to, sizeof to, "%s/saves", dir);
+    (void)bw_plat_mkdirs(to);
+    snprintf(to, sizeof to, "%s/saves/pokeblack.sav", dir);
+    for (n = 1; saves != NULL && n <= 64 && !found; n++) {
+        if (n == 1) {
+            snprintf(from, sizeof from, "%s/pokeblack.sav", saves);
+        } else {
+            snprintf(from, sizeof from, "%s/slots/save%d.sav", saves, n);
+        }
+        found = boot_copy_file(from, to) == 0;
+    }
+    if (!found) {
+        fprintf(stderr, "eidos: --preview-move needs a save in the profile: start a game once\n");
+        exit(2);
+    }
+    snprintf(to, sizeof to, "%s/saves", dir);
+    boot_setenv("BW_SAVE_DIR", to);
+    snprintf(to, sizeof to, "%s/settings.ini", dir);
+    if (settings != NULL) {
+        (void)boot_copy_file(settings, to);
+    }
+    boot_setenv("EIDOS_SETTINGS", to);
+#if EIDOS_BOOT_SDL
+    eidos_settings_set_path(to);
+#endif
+    snprintf(to, sizeof to, "%s/preview_script.txt", dir);
+    if ((f = fopen(to, "wb")) != NULL) {
+        /* (the last step waits until the window closes: a script's end
+         * ends the run) */
+        fputs("mash title_menu START 60\nmash field A 40\nwait field 60\nframes 1000000000\n", f);
+        fclose(f);
+        boot_setenv("EIDOS_UI_SCRIPT", to);
+    }
+    snprintf(arg, sizeof arg, "wild %u 50", g_preview_b);
+    boot_setenv("EIDOS_DEBUG_BATTLE", arg);
+    snprintf(arg, sizeof arg, "%u", g_preview_a);
+    boot_setenv("EIDOS_DEBUG_PARTY", arg);
+    boot_setenv("EIDOS_DEBUG_PARTY_COUNT", "1");
+    boot_setenv("EIDOS_DEBUG_BATTLE_SCENE", "0");     /* (the Battle Scene option on) */
+    bw_preview_set(g_preview_move, g_preview_a, g_preview_b);
+}
+
+/*
+ * --test-saves <folder>: kenon's test runs of a mod.  The saves, their
+ * per-mod files and the settings live in <folder>, never in the profile.
+ * The first run (no <folder>/saves yet) copies the profile's save in, the
+ * one --preview-move would take, with its per-mod files and the profile's
+ * settings; with no save in the profile the run starts a new game.  Later
+ * runs continue the folder's own save, so one playthrough lasts across a
+ * mod's edits.  Everything else is a normal start.
+ */
+static const char *g_test_saves;     /* --test-saves <folder>             */
+
+#if EIDOS_BOOT
+typedef struct TestModCopy {
+    const char *from_saves, *to_saves, *name;
+} TestModCopy;
+
+/* One mod's per-save file of the copied save, as the folder's pokeblack. */
+static int boot_test_mod_file(void *ctx, const char *ns, int kind)
+{
+    const TestModCopy *t = (const TestModCopy *)ctx;
+    char from[1200], to[1200];
+
+    if (kind != BW_PATH_DIR || ns[0] == '.' || snprintf(from, sizeof from, "%s/mods/%s/%s.bin", t->from_saves, ns, t->name) >= (int)sizeof from
+        || snprintf(to, sizeof to, "%s/mods/%s", t->to_saves, ns) >= (int)sizeof to) {
+        return 0;
+    }
+    if (bw_path_kind_utf8(from) != BW_PATH_FILE) {
+        return 0;
+    }
+    (void)bw_mkdirs_utf8(to);
+    snprintf(to, sizeof to, "%s/mods/%s/pokeblack.bin", t->to_saves, ns);
+    (void)boot_copy_file(from, to);
+    return 0;
+}
+
+static void boot_test_saves_setup(void)
+{
+    const char *saves = getenv("BW_SAVE_DIR"), *settings = getenv("EIDOS_SETTINGS");
+    char to_saves[1024], from[1200], to[1200], name[32];
+    int n;
+
+    if (g_test_saves == NULL) {
+        return;
+    }
+    if (g_preview_move != 0) {
+        fprintf(stderr, "eidos: --test-saves and --preview-move cannot run together\n");
+        exit(2);
+    }
+    if (snprintf(to_saves, sizeof to_saves, "%s/saves", g_test_saves) >= (int)sizeof to_saves) {
+        fprintf(stderr, "eidos: --test-saves: the folder's path is too long\n");
+        exit(2);
+    }
+    if (bw_path_kind_utf8(to_saves) != BW_PATH_DIR) {
+        /* the first run: the profile's save, its per-mod files, the settings */
+        if (bw_mkdirs_utf8(to_saves) != 0) {
+            fprintf(stderr, "eidos: --test-saves: cannot make %s\n", to_saves);
+            exit(2);
+        }
+        snprintf(to, sizeof to, "%s/pokeblack.sav", to_saves);
+        for (n = 1; saves != NULL && n <= 64; n++) {
+            if (n == 1) {
+                snprintf(from, sizeof from, "%s/pokeblack.sav", saves);
+                snprintf(name, sizeof name, "pokeblack");
+            } else {
+                snprintf(from, sizeof from, "%s/slots/save%d.sav", saves, n);
+                snprintf(name, sizeof name, "slots-save%d", n);
+            }
+            if (boot_copy_file(from, to) == 0) {
+                TestModCopy t;
+
+                t.from_saves = saves;
+                t.to_saves = to_saves;
+                t.name = name;
+                snprintf(from, sizeof from, "%s/mods", saves);
+                (void)bw_list_dir_utf8(from, boot_test_mod_file, &t);
+                break;
+            }
+        }
+        snprintf(to, sizeof to, "%s/settings.ini", g_test_saves);
+        if (settings != NULL) {
+            (void)boot_copy_file(settings, to);
+        }
+    }
+    boot_setenv("BW_SAVE_DIR", to_saves);
+    snprintf(to, sizeof to, "%s/settings.ini", g_test_saves);
+    boot_setenv("EIDOS_SETTINGS", to);
+#if EIDOS_BOOT_SDL
+    eidos_settings_set_path(to);
+#endif
+}
+#else
+/* (built without the game: there is no save to set up; the paths and the saves' headers come with the game) */
+static void boot_test_saves_setup(void)
+{
+    (void)g_test_saves;
+}
+#endif
+
 static int boot_launcher_arg(int argc, char **argv, int *i, int apply)
 {
     const char *a = argv[*i];
 
+    if (strcmp(a, "--standalone") == 0) {
+        g_standalone_flag = 1;
+        return 1;
+    }
+    if (strcmp(a, "--tidy-saves") == 0 && *i + 1 < argc) {
+        /* for the launcher: that saves folder put in order (sdk/save_tidy.h),
+         * one line that says what was done, and no game */
+        g_tidy_only = argv[++*i];
+        return 1;
+    }
+    if (strcmp(a, "--test-saves") == 0 && *i + 1 < argc) {
+        /* for kenon: a mod's test runs keep their own saves and settings
+         * in this folder (boot_test_saves_setup) */
+        g_test_saves = argv[++*i];
+        return 1;
+    }
+    if (strcmp(a, "--preview-move") == 0 && *i + 1 < argc) {
+        /* for kenon: a battle that plays this move's animation over and
+         * over (sdk/move_anims.h), on a copy of the profile's save */
+        g_preview_move = (unsigned)strtoul(argv[++*i], NULL, 10);
+        if (g_preview_move == 0) {
+            fprintf(stderr, "eidos: --preview-move: '%s' is not a move id\n", argv[*i]);
+            exit(2);
+        }
+        return 1;
+    }
+    if (strcmp(a, "--preview-species") == 0 && *i + 2 < argc) {
+        g_preview_a = (unsigned)strtoul(argv[++*i], NULL, 10);
+        g_preview_b = (unsigned)strtoul(argv[++*i], NULL, 10);
+        if (g_preview_a == 0 || g_preview_b == 0) {
+            fprintf(stderr, "eidos: --preview-species: two species ids, the attacker's and the defender's\n");
+            exit(2);
+        }
+        return 1;
+    }
+    if (strcmp(a, "--import-old-saves") == 0) {
+        /* for the launcher: a plain start's old saves into their game's
+         * profile (install/profiles.h), one line that says what was done,
+         * and no game */
+        g_import_only = 1;
+        return 1;
+    }
     if (strcmp(a, "--profile-dir") == 0 && *i + 1 < argc) {
         const char *dir = argv[++*i];
 
+        g_profile_given = 1;
         if (apply) {
             char path[1024];
 
@@ -3356,6 +4406,7 @@ static char **vita_args(int *argc)
     argv[n++] = "--layout";
     argv[n++] = "one";
     argv[n++] = "--window";
+    argv[n++] = "--standalone";    /* no launcher here: the game's own mod manager */
     setenv("EIDOS_TOUCH_DEVICE", "1", 1);
     /* the first-run screen names the ROM's folder (install/picker.c) */
     setenv("EIDOS_CONSOLE", "Vita", 1);
@@ -3449,15 +4500,46 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         (void)boot_launcher_arg(argc, argv, &i, 1);
     }
+    g_standalone = g_standalone_flag || !g_profile_given;
+    bw_mod_menu_set_manager(g_standalone);  /* the title menu offers the game's own mod manager */
+#if EIDOS_BOOT
+    bw_saves_set_offered(g_standalone);     /* and its SAVES window (import, export) */
+    if (g_tidy_only != NULL) {
+        char note[1200];
+        int r = bw_saves_tidy(g_tidy_only, note, sizeof note);
+
+        fprintf(stderr, "eidos: %s\n", r == 0 ? "The saves are in order already." : note);
+        return r < 0 ? 1 : 0;
+    }
+#else
+    (void)g_tidy_only;
+#endif
 #if EIDOS_BOOT_SDL
+    boot_profile_first(argc, argv);
+    boot_preview_setup();
+    boot_test_saves_setup();
+    boot_share_reference("handler_params.json");
+    boot_share_reference("features.json");
+    if (g_import_only) {
+        if (g_profile_game == BW_GAME_UNKNOWN) {
+            fprintf(stderr, "eidos: no old saves were copied: the install names no game they are of\n");
+        }
+        return 0;
+    }
     eidos_settings_load();      /* settings.ini; the flags below override it */
+#else
+    if (g_import_only) {
+        return 0;
+    }
 #endif
     for (i = 1; i < argc; i++) {
         if (boot_launcher_arg(argc, argv, &i, 0)) {
             continue;           /* read above */
         }
-        tool_args = 1;
 #if EIDOS_BOOT_SDL
+        /* The player's own options (the display, the layout, the game and
+         * its data) do not make the run a tool's: its window still opens.
+         * --no-window is a tool's word: nothing may open. */
         int sr = eidos_settings_parse_arg(argc, argv, &i);
 
         if (sr < 0) {
@@ -3467,7 +4549,11 @@ int main(int argc, char **argv)
         if (sr > 0) {
             continue;
         }
-        /* --data-root, --rom, --move-data, --reset-data (install/setup.h) */
+        if (strcmp(argv[i], "--no-window") == 0 || strcmp(argv[i], "--reset-data") == 0
+            || strcmp(argv[i], "--move-data") == 0) {
+            tool_args = 1;
+        }
+        /* --data-root, --rom, --game, --move-data, --reset-data (install/setup.h) */
         sr = bw_setup_parse_arg(&setup, argc, argv, &i);
         if (sr < 0) {
             usage();
@@ -3477,6 +4563,7 @@ int main(int argc, char **argv)
             continue;
         }
 #endif
+        tool_args = 1;
         if (strcmp(argv[i], "--data-root") == 0 && i + 1 < argc) {
             data_root = argv[++i];
         } else if (strcmp(argv[i], "--mod") == 0 && i + 1 < argc) {
@@ -3592,7 +4679,11 @@ int main(int argc, char **argv)
         data_root = getenv("BW_DATA_ROOT");
     }
     if (data_root == NULL || data_root[0] == '\0') {
+#if EIDOS_BOOT_SDL
+        data_root = boot_built_data(&setup);
+#else
         data_root = EIDOS_DEFAULT_DATA_ROOT;
+#endif
     }
 #if EIDOS_BOOT_SDL
     /* The data the way every front end finds it (engine/platform/wizard.h):
@@ -3604,11 +4695,34 @@ int main(int argc, char **argv)
         int status = 0;
 
         setup.data_root = data_root[0] != '\0' ? data_root : NULL;
-        setup.no_window = !window;
+        /* a hidden run (EIDOS_WINDOW_HIDDEN: a test) never shows the setup
+         * window either: it says what is missing, as --no-window does */
+        setup.no_window = !window || getenv("EIDOS_WINDOW_HIDDEN") != NULL;
+        setup.follow_last = g_profiles;     /* a standalone game: the game played last */
         if (!eidos_firstrun(&setup, setup_data, sizeof setup_data, &status)) {
             return status;
         }
         data_root = setup_data;
+        if (setup.rom != NULL && !window) {
+            /* --no-window --rom: the data was asked for, not the game */
+            return 0;
+        }
+        {
+            /* the profile of the game the data holds (known only now on a
+             * first start, when the first-run window took the ROM), and
+             * one line that says what this start plays and from where */
+            char ex[BW_SETUP_PATH_MAX], dd[BW_SETUP_PATH_MAX], code[5];
+            int game;
+
+            bw_setup_split(setup_data, ex, sizeof ex, dd, sizeof dd);
+            game = bw_setup_game_of(ex, code);
+            boot_profile_use(game);
+            boot_game_note(game);
+            fprintf(stderr, "eidos: Pokemon %s (%s) from %s; saves in %s%s\n",
+                    game != BW_GAME_UNKNOWN ? bw_setup_game_title((BwGame)game) : "Black or White",
+                    code[0] != '\0' ? code : "no header", ex, bw_save_dir(),
+                    g_standalone ? "; standalone" : "");
+        }
     }
 #endif
     if (data_root[0] != '\0') {

@@ -12,6 +12,13 @@
  * game's intro.  In a multiplayer game the name entry opens with the
  * player's multiplayer name already typed (the name the player set on the
  * Multiplayer screen); the player can still change it.
+ * port hook "mp_intro" (sdk/mp_trainer.h, docs/multiplayer.md): in the
+ * one-screen layout, in a game of the Multiplayer screen, the intro asks
+ * neither the name nor the look.  The name entry never opens: the second
+ * part of the professor's scenes comes at once, with the multiplayer name
+ * and the avatar's body written as the name entry's end would write them
+ * (stubs/ov/patch_ov204_intro_cmd.c leaves the questions out of the
+ * scenes).
  *
  * Without a multiplayer game this is the matched function, unchanged.
  *
@@ -34,6 +41,13 @@
  * what the file itself does not (docs/hooks.md). */
 extern int bw_mp_state(void);
 extern const char *bw_mod_net_name(void);
+/* sdk/mp_trainer.h, spelled out the same way. */
+extern int bw_mp_trainer_intro_begin(void);
+extern int bw_mp_trainer_intro_skips(void);
+extern void bw_mp_trainer_intro_end(void);
+extern int bw_mp_trainer_sex(void);
+extern int bw_mp_trainer_name(unsigned short *out, int max);
+extern void bw_mp_trainer_scene_seen(unsigned int scenario);
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
@@ -114,6 +128,18 @@ static void prefill_name(NameArgs *a)
     func_02045994(a->name, buf, (u32)(i + 1));
 }
 
+/* The player's own trainer (sdk/mp_trainer.h): the multiplayer name in the
+ * name entry's buffer, up to the name entry's own length (7), then the
+ * name, the sex, the id and the trainer view the name entry's end writes. */
+static void take_own_trainer(IntroWork *work)
+{
+    u16 buf[8];
+    int n = bw_mp_trainer_name(buf, 7);
+
+    func_02045994(work->nameInArgs->name, buf, (u32)(n + 1));
+    func_021BC4A4(work->myStatus2, work->nameInArgs->name, (u32)bw_mp_trainer_sex());
+}
+
 int func_021BC230(void *proc, int *seq, void *procWork, IntroWork *work)
 {
     int busy;
@@ -124,12 +150,15 @@ int func_021BC230(void *proc, int *seq, void *procWork, IntroWork *work)
     busy = (int)func_02031330(work->procSys);
     switch (*seq) {
     case 0:
+        (void)bw_mp_trainer_intro_begin();
         func_02031348(work->procSys, (u32)ov204_id, d_021BFD24, &work->introParam);
         *seq = 1;
         break;
     case 1:
-        if (busy != 1)
-            *seq = 2;
+        if (busy != 1) {
+            bw_mp_trainer_scene_seen(100);      /* the pace log: the first part is over */
+            *seq = bw_mp_trainer_intro_skips() ? 4 : 2;
+        }
         break;
     case 2:
         work->nameInArgs->species = (u16)func_02008550(work->myStatus);
@@ -143,7 +172,10 @@ int func_021BC230(void *proc, int *seq, void *procWork, IntroWork *work)
             *seq = 4;
         break;
     case 4:
-        func_021BC4A4(work->myStatus2, work->nameInArgs->name, func_02008550(work->myStatus2));
+        if (bw_mp_trainer_intro_skips())
+            take_own_trainer(work);
+        else
+            func_021BC4A4(work->myStatus2, work->nameInArgs->name, func_02008550(work->myStatus2));
         work->introParam.phase = 7;
         func_02031348(work->procSys, (u32)ov204_id, d_021BFD24, &work->introParam);
         *seq = 6;
@@ -159,6 +191,7 @@ int func_021BC230(void *proc, int *seq, void *procWork, IntroWork *work)
             *seq = 2;
         break;
     case 7:
+        bw_mp_trainer_intro_end();
         return 1;
     }
     return 0;

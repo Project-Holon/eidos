@@ -464,7 +464,7 @@ static void harmonia_party_plate(EidosUiCtx *c, const EidosUiRect *r, const UiPa
         ui_status_badge(c, x + 44, y + h - 13 - (h - 36) / 8, m->status);
     }
     if (m->moving) {
-        ui_text(c, x + w - 20 - 30, y + 6, "MOVE", R(0xFFFFFFu), (s32)R(0x0A3050u), UI_FONT_SMALL, 1);
+        ui_text(c, x + w - 20 - 30, y + 6, ui_tr("MOVE"), R(0xFFFFFFu), (s32)R(0x0A3050u), UI_FONT_SMALL, 1);
     }
     if (m->note != NULL) {
         ui_text(c, x + 76, y + h - 13 - (h - 36) / 8, m->note, R(rx_mix(m->note_rgb, 0xFFFFFFu, 50, 100)), (s32)R(0x0A3050u),
@@ -474,7 +474,7 @@ static void harmonia_party_plate(EidosUiCtx *c, const EidosUiRect *r, const UiPa
     /* the green HP tag and the thin bar */
     bx = x + 44;
     bw = w - 44 - 18;
-    ui_text(c, bx, y + h / 2 - 3, "HP", R(0x60F070u), (s32)R(0x105020u), UI_FONT_SMALL, 1);
+    ui_text(c, bx, y + h / 2 - 3, ui_tr("HP"), R(0x60F070u), (s32)R(0x105020u), UI_FONT_SMALL, 1);
     ui_fill(c, bx + 15, y + h / 2, bw - 15, 5, R(0x202020u), 255);
     ui_fill(c, bx + 16, y + h / 2 + 1, bw - 17, 3, R(0x484848u), 255);
     if (m->maxhp > 0 && m->hp > 0) {
@@ -524,7 +524,8 @@ static void harmonia_party_detail(EidosUiCtx *c, const EidosUiRect *r, const UiP
 
         ui_push(c, 0, 0, &saved);
         ui_clip(c, x + 3, y + 3, w - 6, h - 6);
-        ui_mon_front_draw(c, (u16)m->species, 0, frame, x + (w - pw * k) / 2, py, pw * k, phh * k);
+        ui_mon_front_form_draw(c, (u16)m->species, (u8)m->form, m->shiny, frame, x + (w - pw * k) / 2, py, pw * k,
+                               phh * k);
         ui_pop(c, 0, 0, &saved);
     } else if (m->icon != NULL) {
         ui_image(c, x + (w - m->icon->w * 2) / 2, py + 16, m->icon, 2);
@@ -545,7 +546,7 @@ static void harmonia_party_detail(EidosUiCtx *c, const EidosUiRect *r, const UiP
     }
     snprintf(s, sizeof(s), "%d/%d", m->hp, m->maxhp);
     ui_text(c, x + w - 12 - ui_text_w(s, UI_FONT_SMALL), fy + 24, s, R(RX_WHITE), (s32)R(0x0A3050u), UI_FONT_SMALL, 1);
-    ui_text(c, x + 12, fy + 39, "HP", R(0x60F070u), (s32)R(0x105020u), UI_FONT_SMALL, 1);
+    ui_text(c, x + 12, fy + 39, ui_tr("HP"), R(0x60F070u), (s32)R(0x105020u), UI_FONT_SMALL, 1);
     ui_bar(c, x + 28, fy + 41, w - 40, 6, m->hp, m->maxhp);
 }
 
@@ -709,7 +710,7 @@ static void harmonia_bag_backdrop(EidosUiCtx *c, const UiBagLayout *l, const cha
         ui_fill(c, x + 2, 27, 4, 1, R(0x5A0820u), 255);
         ui_fill(c, x + 3, 28, 2, 1, R(0x5A0820u), 255);
     }
-    ui_header(c, 0, 3, l->w, "BAG", pocket, "", UI_PINK);
+    ui_header(c, 0, 3, l->w, ui_tr("BAG"), pocket, "", UI_PINK);
     /* the pocket bar: the DS's black bar */
     ui_fill(c, 0, l->h - bar, l->w, bar, R(0x000000u), 255);
     ui_fill(c, 0, l->h - bar, l->w, 1, R(0x5A0820u), 255);
@@ -1624,9 +1625,311 @@ static void harmonia_title_menu_backdrop(EidosUiCtx *c, const UiTitleMenuLayout 
     rx_tone(k_tone_title);
 }
 /* [/title] */
+
+/* ---------------------------------------------------------------- */
+/* The Musical's dress-up                                            */
+/* ---------------------------------------------------------------- */
+
+/*
+ * The DS's own dress-up, fitted to one screen: the Pokemon in the middle
+ * in its heart and the props on a ring round it, the one under the cursor
+ * in front and the largest, the others smaller toward the back (the DS
+ * turns the ring with the stylus; here LEFT and RIGHT turn it).  Each prop
+ * lies on a small doily, the form of the DS's "OK!" button: cream with a
+ * pink lace rim; the cursor's has the blue rim of the DS's return button,
+ * a worn prop's is pink.  Along the bottom, the DS's message window (white
+ * paper in a dark line, where the DS has it under its curtain) with the
+ * game's line for the prop; at its left the body part the ring is sorted
+ * for, at its right the "OK!" doily.
+ */
+static void doily(EidosUiCtx *c, int x, int y, int w, int h, u32 fill, u32 rim, int a)
+{
+    ui_ellipse(c, x, y, w, h, R(rim), R(rx_mix(rim, 0x000000u, 30, 100)), a);
+    ui_ellipse(c, x + 2, y + 2, w - 4, h - 4, R(0xFFFFFFu), R(0xFFFFFFu), a);
+    ui_ellipse(c, x + 3, y + 3, w - 6, h - 6, R(fill), R(fill), a);
+}
+
+static void harmonia_dressup_layout(UiDressupLayout *l)
+{
+    /* the ring's room: from under the head to over the message.  A prop's
+     * doily is 24 wide at the ring's back and 36 at its front, so the ring
+     * takes its two radii and 12 above, 18 below. */
+    int m = AT_LEAST(SX(12), 8), top = 26, mh = 30, msg_y = l->h - 6 - mh, room = msg_y - 3 - top, ry = (room - 30) / 2, slack;
+
+    ry = ry > 72 ? 72 : ry < 40 ? 40 : ry;
+    slack = room - (2 * ry + 30);
+    l->kind = 1;
+    l->ring_n = 9;
+    l->ring_rx = l->w / 2 - 30 > 150 ? 150 : l->w / 2 - 30;
+    l->ring_ry = ry;
+    l->ring_cx = l->w / 2;
+    l->stage_x = l->w / 2 - 128;
+    /* the Pokemon stands in the ring's middle (the heart's middle is 85
+     * rows into the stage), the ring in the middle of its room */
+    l->stage_y = top + 12 + ry + (slack > 0 ? slack / 2 : 0) - 85;
+    l->stage_y = l->stage_y < 0 ? 0 : l->stage_y;
+    l->ring_cy = l->stage_y + 85;
+    l->show_x0 = 26;
+    l->show_x1 = 230;
+    l->show_y0 = top - l->stage_y > 0 ? top - l->stage_y : 0;      /* (from under the head: it fades with the room) */
+    l->show_y1 = msg_y - 2 - l->stage_y < 158 ? msg_y - 2 - l->stage_y : 158;
+    l->part.x = m;
+    l->part.y = msg_y + (mh - 16) / 2;
+    l->part.w = 92;
+    l->part.h = 16;
+    l->done.w = 44;
+    l->done.h = mh;
+    l->done.x = l->w - l->safe_r - m - l->done.w;
+    l->done.y = msg_y;
+    l->info.x = m + l->part.w + 6;
+    l->info.y = msg_y;
+    l->info.w = l->done.x - 6 - l->info.x;
+    l->info.h = mh;
+    l->white = 1;
+    if (l->asking) {
+        /* the question has the message window alone, in the middle */
+        l->info.w = l->w - 2 * m - l->safe_r > 240 ? 240 : l->w - 2 * m - l->safe_r;
+        l->info.x = (l->w - l->info.w) / 2;
+    }
+}
+
+static void harmonia_dressup_backdrop(EidosUiCtx *c, const UiDressupLayout *l, const char *part, const char *note)
+{
+    char count[24];
+    int x;
+
+    (void)part;
+    /* the head: a band of the room's deeper pink, its edge a row of points
+     * (as the Bag's head on its red) */
+    ui_fill(c, 0, 0, l->w, 22, R(0xD84878u), 255);
+    for (x = 0; x < l->w; x += 8) {
+        ui_fill(c, x + 2, 22, 4, 1, R(0xD84878u), 255);
+        ui_fill(c, x + 3, 23, 2, 1, R(0xD84878u), 255);
+    }
+    /* at the head's right, which prop of the ring is in front and how many
+     * the ring holds (the ring shows nine of them at a time) */
+    count[0] = '\0';
+    if (!l->asking && l->total > 0) {
+        snprintf(count, sizeof count, "%d/%d", l->at, l->total);
+    }
+    (void)note;                 /* (the message window has it) */
+    ui_header(c, 0, 3, l->w, ui_tr("MUSICAL"), ui_tr("DRESS UP"), count, UI_PINK);
+}
+
+static void harmonia_dressup_part(EidosUiCtx *c, const EidosUiRect *r, const char *label, int sel, int hover)
+{
+    int font = ui_text_w(label, UI_FONT_LARGE) <= r->w - 30 ? UI_FONT_LARGE : UI_FONT_SMALL, yy, top = r->y + (r->h - 7) / 2;
+
+    (void)sel;
+    (void)hover;
+    /* the Bag's pocket label: white line, pink face */
+    point_box(c, r->x, r->y, r->w, r->h, 4, 0, 0xFFFFFFu, 0xFFFFFFu, 255);
+    point_box(c, r->x, r->y, r->w, r->h, 4, 1, 0xF87098u, 0xD83C68u, 255);
+    ui_text(c, r->x + (r->w - ui_text_w(label, font)) / 2, r->y + ui_text_y(r->h, font), label, R(0xFFFFFFu),
+            (s32)R(0x8B1029u), font, 1);
+    for (yy = 0; yy < 7; yy++) {
+        int span = yy < 4 ? yy + 1 : 7 - yy;
+
+        ui_fill(c, r->x + 12 - span, top + yy, span, 1, R(0xFFFFFFu), 255);
+        ui_fill(c, r->x + r->w - 12, top + yy, span, 1, R(0xFFFFFFu), 255);
+    }
+}
+
+static void harmonia_dressup_tile(EidosUiCtx *c, const EidosUiRect *r, const char *name, const char *part, int state,
+                                  EidosUiRect *pic)
+{
+    int lit = (state & UI_DRESSUP_LIT) != 0, dim = (state & UI_DRESSUP_DIM) != 0;
+    u32 fill = (state & UI_DRESSUP_WORN) ? 0xFFC4D6u : dim ? 0xD8CCC8u : 0xFFF4E4u;
+    u32 rim = lit ? 0x3090E8u : (state & UI_DRESSUP_WORN) ? 0xE83C74u : 0xF890B0u;
+
+    (void)name;
+    (void)part;
+    pic->x = r->x + 4;
+    pic->y = r->y + 4;
+    pic->w = r->w - 8;
+    pic->h = r->h - 8;
+    if (state & UI_DRESSUP_EMPTY) {
+        return;
+    }
+    if (lit) {
+        ui_ellipse(c, r->x - 2, r->y - 2, r->w + 4, r->h + 4, R(0xFFFFFFu), R(0xFFFFFFu), 200);
+    }
+    doily(c, r->x, r->y, r->w, r->h, fill, rim, 255);
+    if (state & UI_DRESSUP_NEW) {
+        ui_ellipse(c, r->x + 1, r->y + 1, 6, 6, R(0xF8BC28u), R(0x8A5C00u), 255);
+    }
+}
+
+static void harmonia_dressup_info(EidosUiCtx *c, const EidosUiRect *r, u32 *ink, s32 *shadow)
+{
+    u32 fill = 0, edge = 0, sh = 0;
+
+    rx_textbox(c, UI_TEXTBOX_NARRATION | 16, r->x, r->y, r->w, r->h, &fill, &edge, ink, &sh);
+    *shadow = (s32)sh;
+}
+
+static void harmonia_dressup_done(EidosUiCtx *c, const EidosUiRect *r, const char *label, int lit)
+{
+    static const char ok[] = "OK!";             /* the DS button's own word */
+
+    (void)label;
+    doily(c, r->x, r->y, r->w, r->h, 0xFFF4E4u, lit ? 0x3090E8u : 0xF06090u, 255);
+    ui_text(c, r->x + (r->w - ui_text_w(ok, UI_FONT_LARGE)) / 2, r->y + ui_text_y(r->h, UI_FONT_LARGE), ok, R(0xF05088u),
+            (s32)R(0xFFD0DCu), UI_FONT_LARGE, 1);
+}
+
+/* ---------------------------------------------------------------- */
+/* The Hall of Fame                                                  */
+/* ---------------------------------------------------------------- */
+
+/*
+ * The DS's own screen (overlay 180), at twice its size, on the window.
+ *
+ * A Pokemon's turn, the DS's lower screen: a bar from the left edge at the
+ * top ("The Hall of Fame!") and one from the right edge at the foot (the
+ * name, the level), each 19 DS rows: the type's line, a black row, the
+ * body (15 rows, black, the type's colour in five steps of 6 at the
+ * screen's edge), a black row, the line; the end away from the edge
+ * slanted (9 across for the 19 down).  The Pokemon bottom left, in front
+ * of the name bar's slanted end.  The colours are the type's (the DS loads
+ * a palette for each: Water's line 57,148,246 and first step 0,82,197).
+ */
+#define HOF_BAR 38      /* 19 DS rows */
+
+/* One bar: from x 0 to (xr0 top, xr1 foot) when `left`, else from (xl0,
+ * xl1) to the window's right edge `xe`; `off` moves it along. */
+static void hm_hof_bar(EidosUiCtx *c, int y, int left, int a0, int a1, int xe, u32 type)
+{
+    static const int k_step[5] = { 0, 17, 46, 58, 88 };
+    u32 line = rx_mix(type, 0xFFFFFFu, 22, 100), base = rx_mix(type, 0x000000u, 18, 100);
+    const int slant = 573;      /* the line's 2 px, measured across the slanted end */
+    int k;
+
+    if (left) {
+        rx_slab(c, y, HOF_BAR, -4 * FP, -4 * FP, a0 * FP, a1 * FP, 0, HOF_BAR, 0, 0, line, line, 255);
+        rx_slab(c, y, HOF_BAR, -4 * FP, -4 * FP, a0 * FP, a1 * FP, 2, HOF_BAR - 2, 0, slant, 0x000000u, 0x000000u, 255);
+        for (k = 0; k < 5; k++) {
+            int x = xe + k * 12;        /* xe: the bar's own left end (0, or less while it slides) */
+
+            ui_fill(c, x, y + 4, 12, HOF_BAR - 8, R(rx_mix(base, 0x000000u, k_step[k], 100)), 255);
+        }
+    } else {
+        rx_slab(c, y, HOF_BAR, a0 * FP, a1 * FP, (xe + 4) * FP, (xe + 4) * FP, 0, HOF_BAR, 0, 0, line, line, 255);
+        rx_slab(c, y, HOF_BAR, a0 * FP, a1 * FP, (xe + 4) * FP, (xe + 4) * FP, 2, HOF_BAR - 2, slant, 0, 0x000000u, 0x000000u,
+                255);
+        for (k = 0; k < 5; k++) {
+            ui_fill(c, xe - (k + 1) * 12, y + 4, 12, HOF_BAR - 8, R(rx_mix(base, 0x000000u, k_step[k], 100)), 255);
+        }
+    }
+}
+
+static void harmonia_hof_mon(EidosUiCtx *c, const UiHofMon *m)
+{
+    int cw = c->canvas->w, ch = c->canvas->h, sz = 96 * m->k, lean = HOF_BAR / 2;
+    u32 tcol = ui_type_color(m->type1);
+
+    if (m->part == 1) {
+        if (m->p_title > 0) {
+            /* the DS's: 172 DS pixels long, the words 3 in */
+            int tw = ui_text_w(m->title, UI_FONT_LARGE) * 2, x1 = tw + 150 > 326 ? tw + 150 : 326, y = 28 + m->jy[0];
+            int off = -(x1 + lean) * (256 - m->p_title) / 256 + m->jx[0];
+
+            hm_hof_bar(c, y, 1, off + x1 + lean, off + x1, off < 0 ? off : 0, tcol);
+            ui_text(c, off + 8, y + 4, m->title, R(0xFFFFFFu), (s32)R(0xA4A4ACu), UI_FONT_LARGE, 2);
+        }
+        return;
+    }
+    if (m->p_mon > 0) {
+        /* (the DS's Pokemon stands over its bar's end; this one is larger
+         * than the DS's, so the bar lies over it and the name reads) */
+        int x0 = 6, least = 4 - (sz - m->w * m->k) / 2, y = ch - sz - 4 + m->jy[2];
+        int x;
+
+        x0 = x0 < least ? least : x0;
+        x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
+        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, m->k);
+    }
+    if (m->p_name > 0) {
+        /* the DS's: 173 DS pixels long, 16 DS rows above the foot; the name
+         * 13 in from the bar's end, the level before the steps */
+        int w = 346, y = ch - 32 - HOF_BAR + m->jy[1];
+        int off = (w + lean) * (256 - m->p_name) / 256 + m->jx[1], xl = cw - w + off;
+
+        hm_hof_bar(c, y, 0, xl, xl + lean, cw + (off > 0 ? off : 0), tcol);
+        ui_text(c, xl + lean + 18, y + 4, m->name, R(0xFFFFFFu), (s32)R(0xA4A4ACu), UI_FONT_LARGE, 2);
+        ui_text(c, cw + off - 52 - ui_text_w(m->level, UI_FONT_LARGE) * 2, y + 4, m->level, R(0xFFFFFFu), (s32)R(0xA4A4ACu),
+                UI_FONT_LARGE, 2);
+    }
+}
+
+/*
+ * The champion, the DS's two bands across the window: 25 DS rows each (a
+ * grey row, two white, a grey; 17 of black body; grey, two white, grey),
+ * the body's ends teal in four steps of 8 (0,90,90; 0,65,65; 0,41,41;
+ * 0,8,8).  The words in the middle of the upper one; in the lower one the
+ * name at the left, the ID in the middle, the time at the right, as the
+ * DS spreads them.  The bands open from their middle row.
+ */
+#define HOF_BAND 50
+
+static void hm_hof_band(EidosUiCtx *c, int y, int p)
+{
+    static const u32 k_teal[4] = { 0x005A5Au, 0x004141u, 0x002929u, 0x000808u };
+    int cw = c->canvas->w, h = HOF_BAND * p / 256, y0 = y + (HOF_BAND - h) / 2, k;
+
+    if (h < 8) {
+        ui_fill(c, 0, y + HOF_BAND / 2 - 1, cw, 2, R(0xF6F6F6u), 255);
+        return;
+    }
+    ui_fill(c, 0, y0, cw, h, R(0x000000u), 255);
+    for (k = 0; k < 4 && h > 16; k++) {
+        ui_fill(c, k * 16, y0 + 8, 16, h - 16, R(k_teal[k]), 255);
+        ui_fill(c, cw - (k + 1) * 16, y0 + 8, 16, h - 16, R(k_teal[k]), 255);
+    }
+    ui_fill(c, 0, y0, cw, 2, R(0x8B8B8Bu), 255);
+    ui_fill(c, 0, y0 + 2, cw, 4, R(0xF6F6F6u), 255);
+    ui_fill(c, 0, y0 + 6, cw, 2, R(0x8B8B8Bu), 255);
+    ui_fill(c, 0, y0 + h - 8, cw, 2, R(0x8B8B8Bu), 255);
+    ui_fill(c, 0, y0 + h - 6, cw, 4, R(0xF6F6F6u), 255);
+    ui_fill(c, 0, y0 + h - 2, cw, 2, R(0x8B8B8Bu), 255);
+}
+
+static void harmonia_hof_champion(EidosUiCtx *c, UiHofChampion *m, int measure)
+{
+    int cw = c->canvas->w, ch = c->canvas->h, y1 = 14, y2 = ch - 14 - HOF_BAND, ty = (HOF_BAND - 30) / 2;
+
+    m->top = y1 + HOF_BAND + 6;
+    m->foot = HOF_BAND + 14 + 6;
+    if (measure || m->p_bands <= 0) {
+        return;
+    }
+    hm_hof_band(c, y1, m->p_bands);
+    hm_hof_band(c, y2, m->p_bands);
+    if (m->p_bands < 256) {
+        return;
+    }
+    if (m->show_title) {
+        ui_text(c, (cw - ui_text_w(m->title, UI_FONT_LARGE) * 2) / 2, y1 + ty, m->title, R(0xFFFFFFu), (s32)R(0xA4A4ACu),
+                UI_FONT_LARGE, 2);
+    }
+    if (m->show_info) {
+        ui_text(c, cw * 8 / 100, y2 + ty, m->name, R(0xFFFFFFu), (s32)R(0xA4A4ACu), UI_FONT_LARGE, 2);
+        ui_text(c, (cw - ui_text_w(m->id, UI_FONT_LARGE) * 2) / 2, y2 + ty, m->id, R(0xFFFFFFu), (s32)R(0xA4A4ACu),
+                UI_FONT_LARGE, 2);
+        ui_text(c, cw * 92 / 100 - ui_text_w(m->time, UI_FONT_LARGE) * 2, y2 + ty, m->time, R(0xFFFFFFu), (s32)R(0xA4A4ACu),
+                UI_FONT_LARGE, 2);
+    }
+}
+
 const UiThemeOps ui_theme_harmonia = {
     .id = "harmonia",
     .name = "Harmonia",
+    .dressup_layout = harmonia_dressup_layout,
+    .dressup_backdrop = harmonia_dressup_backdrop,
+    .dressup_part = harmonia_dressup_part,
+    .dressup_tile = harmonia_dressup_tile,
+    .dressup_info = harmonia_dressup_info,
+    .dressup_done = harmonia_dressup_done,
     .color = rx_color,
     .frame_begin = rx_frame_begin,
     .text = rx_text,
@@ -1637,11 +1940,13 @@ const UiThemeOps ui_theme_harmonia = {
     .message = rx_message,
     .tab = rx_tab,
     .move_row = rx_move_row,
+    .tag = rx_tag,
     .cmd_button = harmonia_button,
     .bar = rx_bar,
     .hints = rx_hints,
     .party_row = harmonia_party_row,
     .title_menu_backdrop = harmonia_title_menu_backdrop,
+    .title_version_flag_low = 1,        /* the logo is at the top's middle */
     .app_frame = harmonia_app_frame,
     .mp_part = harmonia_mp_part,
     .bag_detail_frame = harmonia_bag_detail_frame,
@@ -1659,6 +1964,8 @@ const UiThemeOps ui_theme_harmonia = {
     .choice_row = rx_choice_row,
     .scrollbar = rx_scrollbar,
     .toast = rx_toast,
+    .popup = rx_popup,
+    .popup_w = rx_popup_w,
     .cursor_corners = rx_cursor_corners,
     .keycap = rx_keycap,
     .speed_badge = rx_speed_badge,
@@ -1677,6 +1984,8 @@ const UiThemeOps ui_theme_harmonia = {
     .item_row = rx_item_row,
     .dex_row = rx_dex_row,
     .info_row = rx_info_row,
+    .hof_mon = harmonia_hof_mon,
+    .hof_champion = harmonia_hof_champion,
     .strip = rx_strip,
     .clock_tab = rx_clock_tab,
     .plate = rx_plate,

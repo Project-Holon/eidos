@@ -18,6 +18,7 @@
 
 #include "ui.h"
 #include "kit.h"
+#include "ui_lang.h"
 #include "padglyph.h"
 #include "input.h"
 #include "settings_ui.h"
@@ -123,9 +124,167 @@ static int settings_match(void)
     return bw_mod_title_in_settings() || eidos_ui_options_proc_up;
 }
 
+/* ------------------------------------------------------------------ */
+/* The tab row                                                         */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The sections as one row of tabs.  When they do not all fit (the mods'
+ * own tabs come after the port's, any number of them), the row scrolls:
+ * an arrow at each end moves it by a tab, as do the wheel over it and a
+ * drag of it (a finger), and the tab shown is brought into the row when
+ * it changes (L and R, a click).  The row never takes a second line, so
+ * the rows under it keep their place at every window size.
+ */
+static int g_strip_first;               /* the first tab the row shows    */
+static int g_strip_seen = -2;           /* the tab shown when last drawn  */
+static int g_strip_drag;                /* 1 while a press on the row is held */
+static int g_strip_drag_x, g_strip_drag_first, g_strip_dragged;
+static int g_strip_wheel;               /* the row took the wheel this frame */
+
+#define STRIP_GAP   3                   /* between two tabs               */
+#define STRIP_ARROW 16                  /* an arrow's width               */
+#define STRIP_H     14
+#define STRIP_DRAG_STEP 40              /* the drag that moves the row by a tab */
+
+static int strip_tab_w(int i, int pad)
+{
+    return ui_text_w(eidos_sui_tab_name(i), UI_FONT_SMALL) + pad;
+}
+
+/* The last tab that fits from `first` in `room` pixels (first - 1: none). */
+static int strip_last(int first, int tabs, int pad, int room)
+{
+    int i, x = 0;
+
+    for (i = first; i < tabs; i++) {
+        x += strip_tab_w(i, pad) + (i > first ? STRIP_GAP : 0);
+        if (x > room) {
+            break;
+        }
+    }
+    return i - 1;
+}
+
+/* One arrow at the row's end: dir -1 the left one.  Returns 1 when it
+ * was clicked while it can move the row. */
+static int strip_arrow(EidosUiCtx *c, int x, int y, int dir, int can)
+{
+    EidosUiRect r;
+    int st;
+    const char *glyph = dir < 0 ? "\xE2\x86\x90" : "\xE2\x86\x92";
+
+    if (!can) {
+        return 0;                       /* the row's end: no arrow, its place kept */
+    }
+    r.x = x; r.y = y; r.w = STRIP_ARROW; r.h = STRIP_H;
+    st = eidos_ui_hit(r);
+    ui_panel(c, x, y, STRIP_ARROW, STRIP_H, UI_CUT_TL | UI_CUT_BR, 4,
+             (st & EIDOS_UI_HOVER) ? 0x242424u : UI_BODY2, can ? UI_EDGE2 : UI_EDGE, 255);
+    ui_text(c, x + (STRIP_ARROW - ui_text_w(glyph, UI_FONT_SMALL)) / 2, y + ui_text_y(STRIP_H, UI_FONT_SMALL),
+            glyph, can ? ((st & EIDOS_UI_HOVER) ? UI_WHITE : UI_CYAN) : UI_EDGE, -1, UI_FONT_SMALL, 1);
+    return can && (st & EIDOS_UI_CLICK) != 0;
+}
+
+/* The row of tabs from (x, y), w wide; returns nothing, a click on a tab
+ * asks the screen for it. */
+static void strip_draw(EidosUiCtx *c, int x, int y, int w, int tabs, int tab, int pad)
+{
+    int i, total = 0, left = x, room = w, last, px, py, pressed, released, held;
+    EidosUiRect row;
+
+    for (i = 0; i < tabs; i++) {
+        total += strip_tab_w(i, pad) + (i > 0 ? STRIP_GAP : 0);
+    }
+    if (total <= w) {
+        g_strip_first = 0;
+    } else {
+        /* the arrows take the ends; the tabs the room between */
+        left = x + STRIP_ARROW + STRIP_GAP;
+        room = w - 2 * (STRIP_ARROW + STRIP_GAP);
+        row.x = left; row.y = y; row.w = room; row.h = STRIP_H;
+
+        /* a drag of the row (the finger's way): a tab a step */
+        held = eidos_ui_pointer(&px, &py, &pressed, &released);
+        if (pressed && px >= row.x && px < row.x + row.w && py >= row.y && py < row.y + row.h) {
+            g_strip_drag = 1;
+            g_strip_drag_x = px;
+            g_strip_drag_first = g_strip_first;
+            g_strip_dragged = 0;
+        }
+        if (g_strip_drag && held) {
+            int dx = px - g_strip_drag_x;
+
+            if (dx > 6 || dx < -6) {
+                g_strip_dragged = 1;
+            }
+            g_strip_first = g_strip_drag_first - dx / STRIP_DRAG_STEP;
+        } else if (!held) {
+            g_strip_drag = 0;
+        }
+        if (eidos_ui_wheel(row) != 0) {
+            g_strip_first -= eidos_ui_wheel(row);
+            g_strip_wheel = 1;          /* (and not the list under it as well) */
+        }
+        if (tab != g_strip_seen && tab >= 0) {
+            /* the tab shown changed: into the row */
+            if (tab < g_strip_first) {
+                g_strip_first = tab;
+            }
+            while (g_strip_first < tab && strip_last(g_strip_first, tabs, pad, room) < tab) {
+                g_strip_first++;
+            }
+        }
+        /* never past the end: the row stays full */
+        if (g_strip_first > tabs - 1) {
+            g_strip_first = tabs - 1;
+        }
+        while (g_strip_first > 0 && strip_last(g_strip_first - 1, tabs, pad, room) >= tabs - 1) {
+            g_strip_first--;
+        }
+        if (g_strip_first < 0) {
+            g_strip_first = 0;
+        }
+    }
+    g_strip_seen = tab;
+    last = total <= w ? tabs - 1 : strip_last(g_strip_first, tabs, pad, room);
+    if (total > w) {
+        if (strip_arrow(c, x, y, -1, g_strip_first > 0)) {
+            g_strip_first--;
+        }
+        if (strip_arrow(c, x + w - STRIP_ARROW, y, 1, last < tabs - 1)) {
+            g_strip_first++;
+        }
+    }
+    for (i = g_strip_first; i <= last; i++) {
+        const char *name = eidos_sui_tab_name(i);
+        int tw = strip_tab_w(i, pad), st, sel = i == tab;
+        EidosUiRect r;
+
+        r.x = left; r.y = y; r.w = tw; r.h = STRIP_H;
+        st = eidos_ui_hit(r);
+        ui_panel(c, left, y, tw, STRIP_H, UI_CUT_TL | UI_CUT_BR, 4,
+                 sel ? UI_CYAN2 : ((st & EIDOS_UI_HOVER) ? 0x242424u : UI_BODY2),
+                 sel ? UI_CYAN : UI_EDGE, 255);
+        ui_text(c, left + pad / 2, y + ui_text_y(STRIP_H, UI_FONT_SMALL), name,
+                sel ? UI_WHITE : UI_GREY, sel ? 0x003C50 : (s32)UI_EDGE, UI_FONT_SMALL, 1);
+        if ((st & EIDOS_UI_CLICK) && !sel && !g_strip_dragged) {
+            /* straight to the section, as a touch: one step, one sound */
+            q_clear();
+            eidos_sui_request_tab(i);
+        }
+        left += tw + STRIP_GAP;
+    }
+    if (!g_strip_drag) {
+        g_strip_dragged = 0;
+    }
+}
+
 static void settings_reset(void)
 {
     q_clear();
+    g_strip_seen = -2;                  /* the shown tab is brought into the row */
+    g_strip_drag = 0;
 }
 
 static void settings_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -153,7 +312,7 @@ static void settings_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
     if (mw < 300) mw = 300;
     /* every section's tab: on a narrow canvas (a tablet's 4:3 screen) the
      * panel widens up to the window's margins, then the tabs' own padding
-     * narrows, and what still does not fit goes on a second row (a phone) */
+     * narrows, and what still does not fit scrolls in the row (strip_draw) */
     if (level == 1 && tabs > 1) {
         int need = 0;
 
@@ -175,37 +334,21 @@ static void settings_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
     if (!ui_app_window(c, "settings", &mx, &my, &mw, &mh)) {
         ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, 0x060E1Au, 0x103C5Au, 245);
     }
-    ui_header(c, mx + 4, my + 4, mw - 8, "SETTINGS", head[0] != '\0' ? head : NULL, NULL, UI_CYAN);
+    {
+        /* a mod's tab: the mod's name at the header's right, so two tabs
+         * of one title (a mod's Display and the port's) are told apart */
+        const char *owner = level == 1 ? eidos_sui_tab_owner(tab) : NULL;
+        char who[64];
+
+        ui_header(c, mx + 4, my + 4, mw - 8, ui_tr("SETTINGS"), head[0] != '\0' ? head : NULL,
+                  owner != NULL ? fit(who, sizeof(who), owner, mw / 3, UI_FONT_LARGE) : NULL, UI_CYAN);
+    }
     top = my + 30;
 
     /* the sections as tabs, inside a section */
+    g_strip_wheel = 0;
     if (level == 1 && tabs > 1) {
-        int tx = mx + 8;
-
-        for (i = 0; i < tabs; i++) {
-            const char *name = eidos_sui_tab_name(i);
-            int tw = ui_text_w(name, UI_FONT_SMALL) + tab_pad;
-            EidosUiRect r;
-            int st, sel = i == tab;
-
-            if (tx + tw > mx + mw - 8 && tx > mx + 8) {
-                tx = mx + 8;            /* the next row of tabs */
-                top += 17;
-            }
-            r.x = tx; r.y = top; r.w = tw; r.h = 14;
-            st = eidos_ui_hit(r);
-            ui_panel(c, tx, top, tw, 14, UI_CUT_TL | UI_CUT_BR, 4,
-                     sel ? UI_CYAN2 : ((st & EIDOS_UI_HOVER) ? 0x242424u : UI_BODY2),
-                     sel ? UI_CYAN : UI_EDGE, 255);
-            ui_text(c, tx + tab_pad / 2, top + ui_text_y(14, UI_FONT_SMALL), name,
-                    sel ? UI_WHITE : UI_GREY, sel ? 0x003C50 : (s32)UI_EDGE, UI_FONT_SMALL, 1);
-            if ((st & EIDOS_UI_CLICK) && !sel) {
-                /* straight to the section, as a touch: one step, one sound */
-                q_clear();
-                eidos_sui_request_tab(i);
-            }
-            tx += tw + 3;
-        }
+        strip_draw(c, mx + 8, top, mw - 16, tabs, tab, tab_pad);
         top += 19;
     }
 
@@ -223,6 +366,18 @@ static void settings_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
             break;
         }
         eidos_sui_row_text(i, label, sizeof(label), value, sizeof(value));
+        if (eidos_sui_row_heading(i)) {
+            /* a mod's heading: its title on the panel and a rule after
+             * it, no box (the cursor passes over it) */
+            const char *h = label[0] == ' ' ? label + 2 : label;
+            int hx = mx + 8 + (label[0] == ' ' ? 12 : 4), hw = ui_text_w(h, UI_FONT_MEDIUM);
+
+            ui_text(c, hx, ry + rowh - 15, h, UI_CYAN, -1, UI_FONT_MEDIUM, 1);
+            if (hx + hw + 8 < mx + 8 + rw) {
+                ui_fill(c, hx + hw + 6, ry + rowh - 8, mx + 8 + rw - (hx + hw + 6), 1, UI_EDGE2, 255);
+            }
+            continue;
+        }
         r.x = mx + 8; r.y = ry; r.w = rw; r.h = rowh;
         st = eidos_ui_hit(r);
         if ((st & EIDOS_UI_HOVER) && i != cur && g_qn == 0 && !eidos_sui_capturing()) {
@@ -353,7 +508,7 @@ static void settings_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
             q_clear();
             q_push(BW_KEY_B, 1);
         }
-        if (eidos_ui_wheel(panel) != 0) {
+        if (eidos_ui_wheel(panel) != 0 && !g_strip_wheel) {
             int w = eidos_ui_wheel(panel);
 
             /* the rows scroll as a page does, quietly; only a question or

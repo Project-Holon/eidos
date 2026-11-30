@@ -1125,6 +1125,98 @@ static int sprite_of(const G3dBackdrop *b, const G3dPoly *p)
     return -1;
 }
 
+enum {
+    GL3D_ENV_ANIM_HOLD = 0, GL3D_ENV_FRONT_TINT = 1, GL3D_ENV_EDGE = 2, GL3D_ENV_EDGE_WIDTH = 3,
+    GL3D_ENV_HIDE_SPRITES = 4
+};
+/* A test switch's value, read from the environment once (the 3D passes ask
+ * every frame and for every sprite polygon; the switches are set before the
+ * program starts). */
+static const char *gl3d_env(int which)
+{
+    static const char *const names[5] = {
+        "EIDOS_ANIM_HOLD", "BMAP_FRONT_TINT", "EIDOS_EDGE", "EIDOS_EDGE_WIDTH", "EIDOS_HIDE_SPRITES"
+    };
+    static const char *val[5];
+    static unsigned char done[5];
+
+    if (!done[which]) {
+        val[which] = getenv(names[which]);
+        done[which] = 1;
+    }
+    return val[which];
+}
+
+/* What the draws of one backdrop_draw last sent: a value that stays is not
+ * sent again (a battle map has hundreds of draws a pass, most with the same
+ * texture, cull face and uniforms as the one before), so each draw sees the
+ * same GL state with fewer calls.  A float is compared by its bits.  `have`
+ * holds a BD_SENT_ bit for each value sent so far in this call. */
+enum {
+    BD_SENT_CULL = 1 << 0, BD_SENT_TEX = 1 << 1, BD_SENT_TEX_ON = 1 << 2, BD_SENT_BB = 1 << 3,
+    BD_SENT_GRASS = 1 << 4, BD_SENT_PIVOT = 1 << 5, BD_SENT_LIFT = 1 << 6, BD_SENT_ALPHA = 1 << 7,
+    BD_SENT_CUT = 1 << 8, BD_SENT_CUT_HI = 1 << 9
+};
+
+typedef struct BdSent {
+    unsigned have;
+    int cull;           /* 0 off, 1 back, 2 front */
+    GLuint tex;
+    GLint tex_on, bb, grass;
+    float pivot[3], lift, alpha, cut, cut_hi;
+    /* The draw held back (0 none, 1 vertices, 2 indices): the next draw with
+     * the same state whose range starts where this one ends joins it.  One
+     * call draws the triangles in the same order as two, so depth, blending
+     * and the stencil see the same sequence.  Sent before any state changes
+     * (bd_flush). */
+    int held;
+    unsigned held_first, held_count;
+} BdSent;
+
+static void bd_flush(BdSent *st)
+{
+    if (st->held == 1) {
+        glDrawArrays(GL_TRIANGLES, (GLint)st->held_first, (GLsizei)st->held_count);
+    } else if (st->held == 2) {
+        glDrawElements(GL_TRIANGLES, (GLsizei)st->held_count, GL_UNSIGNED_INT,
+                       (const void *)((size_t)st->held_first * sizeof(GLuint)));
+    }
+    st->held = 0;
+}
+
+/* A draw of `count` vertices (kind 1) or indices (kind 2) from `first`. */
+static void bd_draw_range(BdSent *st, int kind, unsigned first, unsigned count)
+{
+    if (st->held == kind && st->held_first + st->held_count == first) {
+        st->held_count += count;
+        return;
+    }
+    bd_flush(st);
+    st->held = kind;
+    st->held_first = first;
+    st->held_count = count;
+}
+
+static void bd_send_1f(EidosGl *g, BdSent *st, unsigned bit, GLint loc, float *last, float v)
+{
+    if (!(st->have & bit) || memcmp(last, &v, sizeof v) != 0) {
+        bd_flush(st);
+        g->glUniform1f(loc, v);
+        *last = v;
+        st->have |= bit;
+    }
+}
+
+static void bd_send_1i(EidosGl *g, BdSent *st, unsigned bit, GLint loc, GLint *last, GLint v)
+{
+    if (!(st->have & bit) || *last != v) {
+        bd_flush(st);
+        g->glUniform1i(loc, v);
+        *last = v;
+        st->have |= bit;
+    }
+}
+
 /* Draw the scene.  The frame's framebuffer is bound and cleared. */
 /* front: the second pass, after the game's polygons.  The game draws its
  * sprites without the map's depth, so the map would never hide a Pokemon;
@@ -1305,10 +1397,11 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
     /* (the part of the screen a draw must reach to be sent: all of it; in front 4 the rectangle cleared) */
     float view_box[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
     /* (test switch EIDOS_ANIM_HOLD: the map's animations stand still, for captures that must be equal) */
-    const Uint64 ticks = getenv("EIDOS_ANIM_HOLD") != NULL ? 0u : SDL_GetTicks();
+    const Uint64 ticks = gl3d_env(GL3D_ENV_ANIM_HOLD) != NULL ? 0u : SDL_GetTicks();
     /* the field plays its animations a frame a field frame (60 a second) */
     unsigned uv_frame = (unsigned)(ticks * 60u / 1000u);
     int uv_set = 1;
+    BdSent sent;
 
     if (g_bd.prog == 0 || sc == NULL || sc->nv == 0) {
         return;
@@ -1340,7 +1433,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
     g->glUniform4fv(g_bd.u_clr, G3D_BACKDROP_CLEAR, &b->clear[0][0]);
     g->glUniform3fv(g_bd.u_foc, 1, b->target);
     g->glUniform1i(g_bd.u_leaf, 0);
-    g->glUniform1f(g_bd.u_tint, getenv("BMAP_FRONT_TINT") != NULL ? 0.75f : 0.0f);   /* (research) */
+    g->glUniform1f(g_bd.u_tint, gl3d_env(GL3D_ENV_FRONT_TINT) != NULL ? 0.75f : 0.0f);   /* (research) */
     g->glUniform1i(g_bd.u_only, -1);
     {
         /* the zone's fog, or the weather's: by the depth along the field
@@ -1425,7 +1518,10 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
         g->glUniform4f(g_bd.u_sky, 0.0f, 0.0f, 0.0f, 0.0f);
     }
     leaf_pass = front == 1 && b->front_only && sc->n_leaf > 0u && sc->leaf != NULL && leaf_rule();
+    sent.have = 0;
+    sent.held = 0;
     for (pass = front == 3 ? 1 : 0; pass < (leaf_fix ? 1u : 2u); pass++) {
+        bd_flush(&sent);
         if (pass == 1) {
             glEnable(GL_BLEND);
             g->glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
@@ -1518,59 +1614,85 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
                 i += run - 1;
                 continue;
             }
-            if (d->cull == 0) {
-                glDisable(GL_CULL_FACE);
-            } else {
-                glEnable(GL_CULL_FACE);
-                glCullFace(d->cull == 1 ? GL_BACK : GL_FRONT);
+            {
+                const int cull = d->cull == 0 ? 0 : d->cull == 1 ? 1 : 2;
+
+                if (!(sent.have & BD_SENT_CULL) || sent.cull != cull) {
+                    bd_flush(&sent);
+                    if (cull == 0) {
+                        glDisable(GL_CULL_FACE);
+                    } else {
+                        if (!(sent.have & BD_SENT_CULL) || sent.cull == 0) {
+                            glEnable(GL_CULL_FACE);
+                        }
+                        glCullFace(cull == 1 ? GL_BACK : GL_FRONT);
+                    }
+                    sent.cull = cull;
+                    sent.have |= BD_SENT_CULL;
+                }
             }
             if (d->tex >= 0 && (unsigned)d->tex < g_bd.n_tex) {
-                glBindTexture(GL_TEXTURE_2D, g_bd.tex[d->tex]);
-                g->glUniform1i(g_bd.u_tex, 1);
+                if (!(sent.have & BD_SENT_TEX) || sent.tex != g_bd.tex[d->tex]) {
+                    bd_flush(&sent);
+                    glBindTexture(GL_TEXTURE_2D, g_bd.tex[d->tex]);
+                    sent.tex = g_bd.tex[d->tex];
+                    sent.have |= BD_SENT_TEX;
+                }
+                bd_send_1i(g, &sent, BD_SENT_TEX_ON, g_bd.u_tex, &sent.tex_on, 1);
             } else {
-                g->glUniform1i(g_bd.u_tex, 0);
+                bd_send_1i(g, &sent, BD_SENT_TEX_ON, g_bd.u_tex, &sent.tex_on, 0);
             }
             if (d->uvanim != 0 && d->uvanim <= sc->nuva && sc->uva[d->uvanim - 1].frames > 0) {
                 const BmapUvAnim *ua = &sc->uva[d->uvanim - 1];
                 const float *m = ua->m + (size_t)(uv_frame % ua->frames) * 6u;
 
+                bd_flush(&sent);
                 g->glUniform3fv(g_bd.u_uv0, 1, m);
                 g->glUniform3fv(g_bd.u_uv1, 1, m + 3);
                 uv_set = 1;
             } else if (uv_set) {
                 static const float id[6] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
 
+                bd_flush(&sent);
                 g->glUniform3fv(g_bd.u_uv0, 1, id);
                 g->glUniform3fv(g_bd.u_uv1, 1, id + 3);
                 uv_set = 0;
             }
-            g->glUniform1i(g_bd.u_bb, d->billboard == 3 ? 0 : d->billboard);   /* (3: placed as one, never turned) */
-            g->glUniform1i(g_bd.u_grass, d->grass);
-            g->glUniform3fv(g_bd.u_pivot, 1, d->pivot);
+            bd_send_1i(g, &sent, BD_SENT_BB, g_bd.u_bb, &sent.bb,
+                       d->billboard == 3 ? 0 : d->billboard);   /* (3: placed as one, never turned) */
+            bd_send_1i(g, &sent, BD_SENT_GRASS, g_bd.u_grass, &sent.grass, d->grass);
+            if (!(sent.have & BD_SENT_PIVOT) || memcmp(sent.pivot, d->pivot, sizeof sent.pivot) != 0) {
+                bd_flush(&sent);
+                g->glUniform3fv(g_bd.u_pivot, 1, d->pivot);
+                memcpy(sent.pivot, d->pivot, sizeof sent.pivot);
+                sent.have |= BD_SENT_PIVOT;
+            }
             /* a moving object rises and falls as its animation does in the field (30 frames a second) */
-            g->glUniform1f(g_bd.u_lift, d->bob && sc->bob_n > 0u
-                           ? sc->place_k * sc->bob_y[(ticks * 30u / 1000u) % sc->bob_n] : 0.0f);
-            g->glUniform1f(g_bd.u_alpha, (float)d->alpha / 31.0f);
+            bd_send_1f(g, &sent, BD_SENT_LIFT, g_bd.u_lift, &sent.lift, d->bob && sc->bob_n > 0u
+                       ? sc->place_k * sc->bob_y[(ticks * 30u / 1000u) % sc->bob_n] : 0.0f);
+            bd_send_1f(g, &sent, BD_SENT_ALPHA, g_bd.u_alpha, &sent.alpha, (float)d->alpha / 31.0f);
             if (pass == 0) {
-                g->glUniform1f(g_bd.u_cut, d->translucent ? BD_CORE_CUT : 0.5f);
-                g->glUniform1f(g_bd.u_cut_hi, 2.0f);
+                bd_send_1f(g, &sent, BD_SENT_CUT, g_bd.u_cut, &sent.cut, d->translucent ? BD_CORE_CUT : 0.5f);
+                bd_send_1f(g, &sent, BD_SENT_CUT_HI, g_bd.u_cut_hi, &sent.cut_hi, 2.0f);
             } else {
-                g->glUniform1f(g_bd.u_cut, 0.02f);
-                g->glUniform1f(g_bd.u_cut_hi, BD_SOFT_ONLY(d) ? BD_CORE_CUT : 2.0f);
+                bd_send_1f(g, &sent, BD_SENT_CUT, g_bd.u_cut, &sent.cut, 0.02f);
+                bd_send_1f(g, &sent, BD_SENT_CUT_HI, g_bd.u_cut_hi, &sent.cut_hi,
+                           BD_SOFT_ONLY(d) ? BD_CORE_CUT : 2.0f);
             }
             if (sorted) {
                 unsigned end = i + run < g_bd.n_piece ? g_bd.at[i + run] : g_bd.n_idx;
 
-                glDrawElements(GL_TRIANGLES, (GLsizei)(end - g_bd.at[i]), GL_UNSIGNED_INT,
-                               (const void *)((size_t)g_bd.at[i] * sizeof(GLuint)));
+                bd_draw_range(&sent, 2, g_bd.at[i], end - g_bd.at[i]);
                 i += run - 1;
             } else if (leaf_fix && d->leafy) {
+                bd_flush(&sent);
                 gl_leaf_draws(sc, d, first, count, leaf_it, n_leaf_it, leaf_back);
             } else {
-                glDrawArrays(GL_TRIANGLES, (GLint)first, (GLsizei)count);
+                bd_draw_range(&sent, 1, first, count);
             }
         }
     }
+    bd_flush(&sent);
     if (leaf_fix) {
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     }
@@ -1906,7 +2028,7 @@ static void edge_pass(EidosGl *g, GlFb *f, const G3dSnapshot *s, int w,
 
     {
         /* EIDOS_EDGE / EIDOS_EDGE_WIDTH: the variants side by side (above) */
-        const char *e = getenv("EIDOS_EDGE"), *ew = getenv("EIDOS_EDGE_WIDTH");
+        const char *e = gl3d_env(GL3D_ENV_EDGE), *ew = gl3d_env(GL3D_ENV_EDGE_WIDTH);
 
         if (e != NULL && e[0] >= '0' && e[0] <= '7') {
             variant = e[0] - '0';
@@ -2361,7 +2483,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     /* Edge marking needs the ID buffer, which the multisampled target does
      * not carry; at a large size the resolution smooths the edges anyway. */
     edges = (s->disp3dcnt & 0x20u) != 0 && g->pedge != 0 && g->edge_mode != 0 &&
-            !(getenv("EIDOS_EDGE") != NULL && getenv("EIDOS_EDGE")[0] == '0');
+            !(gl3d_env(GL3D_ENV_EDGE) != NULL && gl3d_env(GL3D_ENV_EDGE)[0] == '0');
     fog = (s->disp3dcnt & 0x80u) != 0 && g->pfog != 0;
     use_ms = g->integer_samples >= MSAA_SAMPLES &&
              (s->disp3dcnt & 0x10u) != 0 && msaa_target(g, fb, w, h);
@@ -2492,6 +2614,12 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
              * the first polygon after the sprites on) */
             const int leaf_on = backdrop && gl_leaf_on(&s->backdrop);
             int leaf_state = 0;
+            /* the attribute, texture parameters and texture slot of the
+             * polygon last added to the run (same_ok: no backdrop sprites,
+             * whose polygons take more state than these) */
+            const int same_ok = !(backdrop && s->backdrop.n_poke > 0);
+            u32 same_attr = 0, same_ti = 0;
+            s32 same_slot = 0;
 
             memset(sz, 0, sizeof sz);
             memset(zr, 0, sizeof zr);
@@ -2526,6 +2654,15 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                     continue;
                 }
                 ti = p->teximage;
+                if (same_ok && have && attr == same_attr && ti == same_ti && slot == same_slot
+                    && run_first + run_verts == first) {
+                    /* the state of the polygon just added to the run again:
+                     * without backdrop sprites `cur` depends on these three
+                     * alone, so it would equal the run's */
+                    run_verts += verts;
+                    first += verts;
+                    continue;
+                }
                 cur.deq = G3D_ATTR_DEPTH_EQ(attr) != 0;
                 cur.mask = (a5 >= 31u) || G3D_ATTR_XLU_DEPTH(attr);
                 cur.xlu_depth = G3D_ATTR_XLU_DEPTH(attr) != 0;
@@ -2571,7 +2708,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                         bound_tex = -2;
                         run_sent_reset(&sent);
                     }
-                    if (k >= 0 && getenv("EIDOS_HIDE_SPRITES") != NULL) {    /* (research: the map alone, to compare) */
+                    if (k >= 0 && gl3d_env(GL3D_ENV_HIDE_SPRITES) != NULL) {    /* (research: the map alone, to compare) */
                         first += verts;
                         continue;
                     }
@@ -2612,6 +2749,9 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                     run_verts = verts;
                     have = 1;
                 }
+                same_attr = attr;
+                same_ti = ti;
+                same_slot = slot;
                 first += verts;
             }
             if (have) {

@@ -67,13 +67,20 @@ typedef struct SdlGpu {
     SDL_Rect ds;                /* the DS screen's rectangle             */
     SDL_Rect crect;             /* the canvas's rectangle, w 0: none     */
     int bottom;                 /* window pixels the world leaves free   */
+    int has_box;                /* the world in `box`, not the window    */
+    SDL_Rect box;               /* (window pixels; ds is from its corner) */
     float bd[3];                /* the backdrop beyond the DS screen     */
+    float fill[2];              /* around a DS rectangle, by screen      */
     SDL_Rect prect;             /* the panel's rectangle, w 0: none      */
 
     /* the 3D layer over a screen (plat_gl.c's s3d and its pictures) */
     int s3d, bmode, dilate, has_zero;
     float bfac;
     SgPic behind, zero;
+    /* the screen's continuation past its right edge (the world's wide_bg,
+     * plat_gl.c's side_tex): wanted by one_set, filled this frame */
+    SgPic side;
+    int side_want, has_side;
     /* the 2D compositor's composites (plat_gl.c's s3d2, s3d_from2d): the
      * screen whose 3D the 2D shader composes and the size it is shown at;
      * s3d's screens made by the shader (the one-screen world) */

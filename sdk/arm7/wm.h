@@ -45,6 +45,9 @@ typedef struct BwWmAir {
  */
 void bw_arm7_wm_set_air(const BwWmAir *air);
 int  bw_arm7_wm_has_air(void);
+/* The console this one is linked with: a child's parent, or a parent's
+ * first child.  1 with its MAC in out, 0 when not linked.                  */
+int  bw_arm7_wm_partner_mac(u8 out[6]);
 
 /* The responder's life cycle (sdk/arm7/arm7.c calls these).              */
 void bw_arm7_wm_init(void);

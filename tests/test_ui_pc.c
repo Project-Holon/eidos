@@ -101,6 +101,11 @@ int eidos_ui_keys_lit(void)
     return g_keys_lit;
 }
 
+int eidos_ui_hover_live(void)
+{
+    return !g_keys_lit;
+}
+
 void eidos_ui_want_text(int on)
 {
     (void)on;
@@ -113,6 +118,17 @@ void eidos_ui_press(u32 keys, u32 frames)
         g_press_log[g_press_n] = keys;
     }
     g_press_n++;
+}
+
+void eidos_ui_hint_press(u32 keys)
+{
+    eidos_ui_press(keys, 2);
+}
+
+/* the game data is one game's for the whole test */
+u32 eidos_ui_data_generation(void)
+{
+    return 0;
 }
 
 static u32 g_sounds[64];

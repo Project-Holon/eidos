@@ -124,6 +124,7 @@ typedef struct UiPartyMon {
     const UiImage *icon;
     const UiImage *front;       /* its picture, or NULL                      */
     int species, form;          /* for ui_mon_front_draw (its idle loop)     */
+    int shiny;                  /* its shiny colours                         */
     int type1, type2;
 } UiPartyMon;
 
@@ -141,6 +142,55 @@ typedef struct UiBagLayout {
     EidosUiRect detail;         /* the item's picture, name and description  */
 } UiBagLayout;
 
+/*
+ * The Musical's dress-up (engine/ui/recipe_musical.c): the Pokemon on its
+ * stage (the game's lower screen, 256 x 192, drawn at the canvas's scale),
+ * the props the player owns, the body part they are listed for, the game's
+ * line for the prop under the cursor, and DONE.  A theme that sets
+ * dressup_layout places them all and draws them with the slots below.
+ */
+#define UI_DRESSUP_LIT   1      /* under the cursor                         */
+#define UI_DRESSUP_WORN  2
+#define UI_DRESSUP_NEW   4
+#define UI_DRESSUP_DIM   8      /* not to be taken now (this Pokemon has no
+                                   place for it; a place is being chosen)  */
+#define UI_DRESSUP_EMPTY 16     /* a place of the grid with no prop        */
+
+typedef struct UiDressupLayout {
+    int w, h;                   /* in: the canvas, the hint bar's top        */
+    int nparts;                 /* in: the body part pages, "ALL" the first  */
+    int safe_r;                 /* in: what the system covers at the right   */
+    int asking;                 /* in: the game's question shows ("Is this
+                                   look OK?") or the screen is closing: no
+                                   props, no body part, no DONE; `info` is
+                                   the question's place                      */
+    int at, total;              /* in, for the backdrop: the cursor's prop
+                                   of the page (from 1) and how many it has  */
+    int stage_x, stage_y;       /* the stage's top left corner               */
+    int show_x0, show_y0;       /* the part of the stage that shows (the     */
+    int show_x1, show_y1;       /* room's pattern covers the rest)           */
+    int kind;                   /* 0: a grid of tiles; 1: a ring of props
+                                   round the Pokemon, the cursor's in front
+                                   (a ring's tile is round: dressup_tile
+                                   draws within the ellipse of its
+                                   rectangle, which is how it fades)        */
+    EidosUiRect grid;           /* kind 0: the tiles from its corner, rows   */
+    int cols, rows;             /* that scroll                               */
+    int tile_w, tile_h, gap;
+    int bar_x;                  /* the scroll bar's column (0: 3 past the
+                                   tiles' right side)                        */
+    int ring_cx, ring_cy;       /* kind 1: the ring's middle, its radii, and */
+    int ring_rx, ring_ry;       /* how many props show on it (odd)           */
+    int ring_n;
+    EidosUiRect part;           /* the body part: one label, an arrow at
+                                   each end                                  */
+    int part_tabs;              /* non-zero: `part` holds a tab a page       */
+    EidosUiRect info;           /* the prop's line (w 0: none)               */
+    int white;                  /* `info` is white paper: the question's
+                                   answers are a white list too              */
+    EidosUiRect done;
+} UiDressupLayout;
+
 /* The chosen move, for battle_move_info. */
 typedef struct UiMoveInfo {
     const char *name;
@@ -150,6 +200,47 @@ typedef struct UiMoveInfo {
     int power, accuracy;        /* 0: none                                 */
     int pp, maxpp;
 } UiMoveInfo;
+
+/*
+ * The Hall of Fame (engine/ui/recipe_menus.c, the scene "ending"; the DS's
+ * screens: overlay 180).
+ *
+ * A Pokemon's turn: the type's effect is the window's world; the style
+ * draws the Pokemon and the game's two plates over it (the heading, "The
+ * Hall of Fame!", and the name with the level), each coming and going at
+ * the game's steps (p_*: 0 away, 256 in its place) and shaking as the
+ * game shakes it when it lands (jx, jy; canvas pixels).
+ *
+ * The champion: the stage (the game's ball, the trainer, the sparkles, the
+ * party's Pokemon) fills the window; the style draws the game's two bands
+ * over it and says how many canvas rows they take (top, foot: the stage
+ * keeps the trainer clear of them).
+ */
+typedef struct UiHofMon {
+    const char *title, *name, *level;
+    int type1, type2;
+    int species, form, shiny;
+    u32 frame;                  /* the picture's animation clock (0: it stands still) */
+    int k, w;                   /* the picture's size (canvas pixels a picture
+                                   pixel: 4 at the canvas's 360 rows) and its
+                                   standing box's width (picture pixels): the
+                                   style draws a box of 96 x k, the picture
+                                   stands in its middle on its bottom */
+    int p_title, p_name, p_mon;
+    int jx[3], jy[3];           /* the heading's, the name's, the Pokemon's */
+    int part;                   /* 0: the Pokemon and its name; 1: the heading
+                                   (a call for each every frame: the game's
+                                   fade to black between two Pokemon is drawn
+                                   between the two, the heading stays lit) */
+} UiHofMon;
+
+typedef struct UiHofChampion {
+    const char *title;          /* "League Champion!  Congratulations!" */
+    const char *name, *id, *time;
+    int p_bands;                /* 0 .. 256: the bands opening */
+    int show_title, show_info;  /* each band's text is on */
+    int top, foot;              /* the rows the bands take (the style fills them) */
+} UiHofChampion;
 
 typedef struct UiThemeOps {
     const char *id;         /* settings.ini's value, lower case, no spaces */
@@ -207,6 +298,10 @@ typedef struct UiThemeOps {
     void (*title_menu_layout)(UiTitleMenuLayout *l, int phase);
     void (*title_menu_backdrop)(EidosUiCtx *c, const UiTitleMenuLayout *l);
     void (*title_menu_row)(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int selected, int hover);
+    /* Non-zero: the title menu's version flag (the other game, a standalone
+     * game's) stands at the window's foot, on the hint bar, not at its top
+     * between the two other flags: for a style whose logo is there. */
+    int title_version_flag_low;
     /* The party screen (UiPartyLayout above): its places; what stands under
      * them (the title and the count at its right); one plate; the chosen
      * Pokemon's pane; the prompt; one entry of the menu.  NULL: Kosmos's. */
@@ -227,6 +322,20 @@ typedef struct UiThemeOps {
     void (*bag_row)(EidosUiCtx *c, int x, int y, int w, int h, const UiImage *icon, const char *name, int count,
                     int sel, int hover);
     void (*bag_detail_frame)(EidosUiCtx *c, const EidosUiRect *r, int shown);
+    /* The Musical's dress-up (UiDressupLayout above): its places; what
+     * stands under them (the page's body part; `note`: a line in place of
+     * the screen's own name, NULL for none); the body part's label or one
+     * tab (sel: the page shown); one prop's ground and words (state:
+     * UI_DRESSUP_*; `pic`: where the screen then draws the prop's picture);
+     * the box of the prop's line (and the colours of its letters); DONE.
+     * NULL: Kosmos's. */
+    void (*dressup_layout)(UiDressupLayout *l);
+    void (*dressup_backdrop)(EidosUiCtx *c, const UiDressupLayout *l, const char *part, const char *note);
+    void (*dressup_part)(EidosUiCtx *c, const EidosUiRect *r, const char *label, int sel, int hover);
+    void (*dressup_tile)(EidosUiCtx *c, const EidosUiRect *r, const char *name, const char *part, int state,
+                         EidosUiRect *pic);
+    void (*dressup_info)(EidosUiCtx *c, const EidosUiRect *r, u32 *ink, s32 *shadow);
+    void (*dressup_done)(EidosUiCtx *c, const EidosUiRect *r, const char *label, int lit);
     /* A screen's window (app: "summary"): a theme that returns 1 drew its
      * own ground and set the frame the screen lays itself out in; 0 (or
      * NULL): Kosmos's window. */
@@ -261,10 +370,18 @@ typedef struct UiThemeOps {
     void (*bar)(EidosUiCtx *c, int x, int y, int w, int h, int num, int den);
     void (*type_tag)(EidosUiCtx *c, int x, int y, int w, int type);
     void (*status_badge)(EidosUiCtx *c, int x, int y, int status);
+    /* a small tag in a colour of its own (a type's, a status's): that colour in every style */
+    void (*tag)(EidosUiCtx *c, int x, int y, int w, int h, int corner, u32 col);
     void (*scrollbar)(EidosUiCtx *c, int x, int y, int h, int first, int shown, int total, u32 accent);
     void (*row)(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hover, const UiTheme *t);
     void (*message)(EidosUiCtx *c, int x, int y, int w, const char *utf8);
     void (*toast)(EidosUiCtx *c, int x, int y, const char *utf8, const UiImage *icon);
+    /* A mod's pop-up (engine/ui/popup.c): one box `w` wide (ui_popup_w),
+     * the title over the text; either may be "".  It stands on the
+     * screen's right edge, so its right side has no corner cut.  popup_w:
+     * the box's width for these texts. */
+    void (*popup)(EidosUiCtx *c, int x, int y, int w, const char *title, const char *text);
+    int (*popup_w)(const char *title, const char *text);
     void (*cursor_corners)(EidosUiCtx *c, int x, int y, int w, int h, u32 color);
     int (*keycap)(EidosUiCtx *c, int x, int y, const char *label);
     /* Fast forward's badge: the game runs `factor` times its speed (0: as
@@ -298,6 +415,10 @@ typedef struct UiThemeOps {
     int (*item_row)(EidosUiCtx *c, int x, int y, int w, const UiImage *icon, const char *name, int count, int selected);
     void (*dex_row)(EidosUiCtx *c, int x, int y, int w, int number, const char *name, int state, int selected);
     void (*info_row)(EidosUiCtx *c, int x, int y, int w, const char *label, const char *value);
+    /* The Hall of Fame.  NULL: eidos's own (recipe_menus.c).  hof_champion
+     * with `measure` only fills m->top and m->foot. */
+    void (*hof_mon)(EidosUiCtx *c, const UiHofMon *m);
+    void (*hof_champion)(EidosUiCtx *c, UiHofChampion *m, int measure);
 } UiThemeOps;
 
 /* The default pieces (eidos's look); a theme may call them. */
@@ -307,10 +428,14 @@ int ui_def_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n, c
 void ui_def_bar(EidosUiCtx *c, int x, int y, int w, int h, int num, int den);
 void ui_def_type_tag(EidosUiCtx *c, int x, int y, int w, int type);
 void ui_def_status_badge(EidosUiCtx *c, int x, int y, int status);
+/* The ground of a type's tag or a status's badge: a small piece filled with `col`, the style's shape. */
+void ui_tag(EidosUiCtx *c, int x, int y, int w, int h, int corner, u32 col);
 void ui_def_scrollbar(EidosUiCtx *c, int x, int y, int h, int first, int shown, int total, u32 accent);
 void ui_def_row(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hover, const UiTheme *t);
 void ui_def_message(EidosUiCtx *c, int x, int y, int w, const char *utf8);
 void ui_def_toast(EidosUiCtx *c, int x, int y, const char *utf8, const UiImage *icon);
+void ui_def_popup(EidosUiCtx *c, int x, int y, int w, const char *title, const char *text);
+int ui_def_popup_w(const char *title, const char *text);
 void ui_def_cursor_corners(EidosUiCtx *c, int x, int y, int w, int h, u32 color);
 int ui_def_keycap(EidosUiCtx *c, int x, int y, const char *label);
 void ui_def_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor);

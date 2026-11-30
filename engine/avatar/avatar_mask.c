@@ -944,3 +944,183 @@ void avatar_mask(int set, const u8 *idx, int w, int h, int frames, u8 *mask)
     free(crop);
     free(cmask);
 }
+
+/* ------------------------------------------------------------------ */
+/* The front's other 2D pictures: the intro and the trainer card       */
+/* ------------------------------------------------------------------ */
+
+/* the entry splits for that part (a mask value) in the set */
+static int splits(int set, int v, int part1)
+{
+    return part1 >= 1 && part1 <= AVATAR_PARTS && avatar_split_slot(set, v, part1 - 1) >= 0;
+}
+
+static int shared_entry(int set, int v)
+{
+    int p;
+
+    for (p = 1; p <= AVATAR_PARTS; p++) {
+        if (splits(set, v, p)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * The intro's picture (ov204: a/1/7/0 member 6, 10 for Hilda) is the battle
+ * front's pose in the same 80 x 80 frame, redrawn in places.  Where the two
+ * pictures have the same entry the front's mask is the mask (the art is the
+ * same pixel).  The trousers are a band of rows (the jacket's hem to the
+ * shoe tops), and the intro draws the hem and the shoe tops a row off: there
+ * the band follows the intro's own rows, or a row would be half
+ * recoloured.  Where the intro is redrawn, the front's rules read the
+ * intro.  A redrawn pixel the rules leave out is the game's black outline
+ * drawn in a part's own dark shade: it takes the part it borders when at
+ * least 2 of its 8 neighbours are that part (and only that one) and the
+ * entry is one the part splits.  Made and checked with
+ * E:/dev/research/lanes/mp/intro_mask.py (4 looks, art/intromask_*).
+ */
+void avatar_mask_intro(int set, const u8 *intro, const u8 *front, u8 *mask)
+{
+    u8 *a = (u8 *)calloc(80 * 80, 1), *b = (u8 *)calloc(80 * 80, 1), *open = (u8 *)calloc(80 * 80, 1);
+    int i;
+
+    memset(mask, 0, 80 * 80);
+    if (a == NULL || b == NULL || open == NULL) {
+        free(a);
+        free(b);
+        free(open);
+        return;
+    }
+    avatar_mask(set, front, 80, 80, 1, a);
+    avatar_mask(set, intro, 80, 80, 1, b);
+    for (i = 0; i < 80 * 80; i++) {
+        int v = intro[i];
+
+        if (!shared_entry(set, v)) {
+            continue;
+        }
+        if (v == front[i]) {
+            int m = a[i];
+
+            if (a[i] != b[i] && (a[i] == M_PANTS || b[i] == M_PANTS) && (a[i] == 0 || b[i] == 0)) {
+                m = b[i];
+            }
+            mask[i] = (u8)m;
+        } else {
+            open[i] = 1;
+            mask[i] = b[i];
+        }
+    }
+    /* the outline vote reads the mask before any vote: a[] holds the votes */
+    memset(a, 0, 80 * 80);
+    for (i = 0; i < 80 * 80; i++) {
+        int cnt[AVATAR_PARTS + 2] = { 0 }, x = i % 80, y = i / 80, dx, dy, p, best = 0, ties = 0;
+
+        if (!open[i] || mask[i] != 0) {
+            continue;
+        }
+        for (dy = -1; dy <= 1; dy++) {
+            for (dx = -1; dx <= 1; dx++) {
+                int xx = x + dx, yy = y + dy, q;
+
+                if ((dx == 0 && dy == 0) || xx < 0 || yy < 0 || xx >= 80 || yy >= 80) {
+                    continue;
+                }
+                q = mask[yy * 80 + xx];
+                if (q >= 1 && q <= AVATAR_PARTS && splits(set, intro[i], q)) {
+                    cnt[q]++;
+                }
+            }
+        }
+        for (p = 1; p <= AVATAR_PARTS; p++) {
+            if (cnt[p] > cnt[best]) {
+                best = p;
+                ties = 0;
+            } else if (best != 0 && cnt[p] == cnt[best]) {
+                ties = 1;
+            }
+        }
+        if (best != 0 && cnt[best] >= 2 && !ties) {
+            a[i] = (u8)best;
+        }
+    }
+    for (i = 0; i < 80 * 80; i++) {
+        if (a[i] != 0) {
+            mask[i] = a[i];
+        }
+    }
+    free(a);
+    free(b);
+    free(open);
+}
+
+/*
+ * The trainer card's picture (ov111: a/0/4/0 characters 0x1F with screen
+ * 0x2B, 0x2C for Hilda, cut to the figure) is its own smaller drawing in
+ * the front's palette.  The front's rules read it (at the top left of an
+ * 80 x 80 picture, as they read the front), then the card's own hand-made
+ * cuts, in the cut picture's pixels, set by looking at every pixel
+ * (E:/dev/research/lanes/mp/card_mask.py, art/cardview_* and
+ * art/cardmask_*):
+ *   Hilbert: the hand raised to the cap (x 3 to 10, rows 7 to 16): its 7
+ *     and 8 are skin; the hair's lower tufts right of the face (x 21 to 27,
+ *     rows 13 to 18), cut off from the hair above by the outline: their 8
+ *     is hair; the shoulder bag at the right hip, right of the leg's outline
+ *     column (x 26 on for rows 40 to 43, x 27 on for rows 44 to 46): its 13
+ *     and 14 keep their colour.
+ *   Hilda: the open mouth (x 14 and 15, rows 21 and 22) keeps its colour.
+ */
+static const struct {
+    int set;
+    u8 x0, y0, x1, y1;
+    u8 part;                    /* a mask value, 0: keeps its colour */
+    u8 a, b;                    /* the entries the cut is for */
+} k_card_cuts[] = {
+    { AVATAR_SET_HERO_FRONT, 3, 7, 10, 16, M_SKIN, 7, 8 },
+    { AVATAR_SET_HERO_FRONT, 21, 13, 27, 18, M_HAIR, 8, 8 },
+    { AVATAR_SET_HERO_FRONT, 26, 40, 79, 43, 0, 13, 14 },
+    { AVATAR_SET_HERO_FRONT, 27, 44, 79, 46, 0, 13, 14 },
+    { AVATAR_SET_HEROINE_FRONT, 14, 21, 15, 22, 0, 4, 5 },
+};
+
+void avatar_mask_card(int set, const u8 *card, int w, int h, u8 *mask)
+{
+    u8 *pad = (u8 *)calloc(80 * 80, 1), *m = (u8 *)calloc(80 * 80, 1);
+    int x, y, k;
+
+    memset(mask, 0, (size_t)(w * h));
+    if (pad == NULL || m == NULL || w <= 0 || h <= 0) {
+        free(pad);
+        free(m);
+        return;
+    }
+    for (y = 0; y < h && y < 80; y++) {
+        for (x = 0; x < w && x < 80; x++) {
+            pad[y * 80 + x] = card[y * w + x];
+        }
+    }
+    avatar_mask(set, pad, 80, 80, 1, m);
+    for (k = 0; k < (int)(sizeof k_card_cuts / sizeof k_card_cuts[0]); k++) {
+        if (k_card_cuts[k].set != set) {
+            continue;
+        }
+        for (y = k_card_cuts[k].y0; y <= k_card_cuts[k].y1 && y < 80; y++) {
+            for (x = k_card_cuts[k].x0; x <= k_card_cuts[k].x1 && x < 80; x++) {
+                int v = pad[y * 80 + x];
+
+                if (v == k_card_cuts[k].a || v == k_card_cuts[k].b) {
+                    m[y * 80 + x] = k_card_cuts[k].part;
+                }
+            }
+        }
+    }
+    for (y = 0; y < h && y < 80; y++) {
+        for (x = 0; x < w && x < 80; x++) {
+            mask[y * w + x] = m[y * 80 + x];
+        }
+    }
+    free(pad);
+    free(m);
+}

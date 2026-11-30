@@ -203,6 +203,31 @@ u32 w2c_env_SDL_SetClipboardText(struct w2c_env *e, u32 text)
     return SDL_SetClipboardText((const char *)M(text));
 }
 
+/* sdk/wasm_host.h's clipboard_get. */
+u32 w2c_eidos_clipboard_get(struct w2c_eidos *e, u32 out, u32 n)
+{
+    char *text = SDL_GetClipboardText();
+    size_t len;
+
+    (void)e;
+    if (text == NULL || n == 0) {
+        SDL_free(text);
+        return (u32)-1;
+    }
+    len = strlen(text);
+    if (len == 0) {
+        SDL_free(text);
+        return (u32)-1;
+    }
+    if (len > n - 1) {
+        len = n - 1;
+    }
+    memcpy(host_ptr(out, n), text, len);
+    ((char *)host_ptr(out, n))[len] = '\0';
+    SDL_free(text);
+    return 0;
+}
+
 u32 w2c_env_SDL_GetCurrentVideoDriver(struct w2c_env *e)
 {
     (void)e;
@@ -279,6 +304,14 @@ u32 w2c_env_SDL_CreateWindow(struct w2c_env *e, u32 title, u32 w, u32 h, u64 fla
     /* A phone has one screen-sized window (the setup window's too), with
      * the system's bars hidden rather than drawn over it. */
     flags |= SDL_WINDOW_FULLSCREEN;
+#endif
+#if defined(SDL_PLATFORM_ANDROID)
+    /* The window's own framebuffer has no depth or stencil: the 3D draws
+     * into targets of its own, and the window only gets flat quads with the
+     * depth test off.  SDL's default 16-bit depth buffer was never cleared,
+     * so a tiled GPU may load and store it at the screen's size. */
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
 #endif
     return handle_of(SDL_CreateWindow((const char *)M(title), (int)w, (int)h, (SDL_WindowFlags)flags));
 }

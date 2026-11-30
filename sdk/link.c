@@ -2,12 +2,16 @@
  * sdk/link.c -- Link play: the console's radio on metaxy (sdk/link.h,
  * docs/link-play.md).
  *
- * Two ways onto the air.  The usual one is the shared air: as on a DS, the
+ * Three ways onto the air.  The usual one is the shared air: as on a DS, the
  * radio is simply there; when the game turns it on (WM initialised: the
  * C-Gear on, the Union Room, the Entralink) this file joins metaxy's public
  * rooms (`A`, bw:<version>:<activity>) in the background, and when the game
- * turns it off it leaves.  No code, no host.  The other is a session with a
- * code (bw_link_host / bw_link_join), for tests and private play.
+ * turns it off it leaves.  No code, no host.  Inside a multiplayer game
+ * (sdk/mp.h) the air is that game's own session: the radio's frames go to
+ * its players under the link's key, so they find each other and nobody
+ * else, and turning the radio off never leaves the session.  The last is a
+ * session with a code (bw_link_host / bw_link_join), for tests and private
+ * play.
  *
  * The session is the relay client's (sdk/mod_net.c); this file puts the
  * console's radio (sdk/arm7/wm.c) on it.  The radio's air messages go to
@@ -53,8 +57,63 @@ static struct {
     int air_want;               /* the game's radio is on                  */
     volatile int air_up;        /* joined a public room                    */
     volatile int air_busy;      /* a join is running on its thread         */
+    int air_game;               /* the air is the multiplayer game's session */
     u64 air_last_try;
+    /* the multiplayer game's air: the peer each console's MAC came from */
+    struct { u8 mac[6]; u32 peer; } macs[16];
 } g_link;
+
+/* A multiplayer game runs (its session is open, the lobby included). */
+static int in_game_session(void)
+{
+    BwMpState s = bw_mp_state();
+
+    return s != BW_MP_OFF && s != BW_MP_ENDED;
+}
+
+/* The air message's header (sdk/arm7/wm.c, AIR_HEADER): 'L' 'K', the
+ * version, a reserved byte, then the sender's MAC. */
+#define AIR_MAC_AT 4u
+
+static void note_mac(u32 peer, const u8 *m, u32 n)
+{
+    u32 i, free_at = 16;
+
+    if (n < AIR_MAC_AT + 6u || m[0] != 'L' || m[1] != 'K')
+        return;
+    for (i = 0; i < 16; i++) {
+        if (g_link.macs[i].peer != 0 && memcmp(g_link.macs[i].mac, m + AIR_MAC_AT, 6) == 0) {
+            g_link.macs[i].peer = peer;
+            return;
+        }
+        if (g_link.macs[i].peer == 0 && free_at == 16)
+            free_at = i;
+    }
+    if (free_at < 16) {
+        memcpy(g_link.macs[free_at].mac, m + AIR_MAC_AT, 6);
+        g_link.macs[free_at].peer = peer;
+    }
+}
+
+u32 bw_link_peer_of_mac(const u8 mac[6])
+{
+    u32 i;
+
+    for (i = 0; i < 16; i++) {
+        if (g_link.macs[i].peer != 0 && memcmp(g_link.macs[i].mac, mac, 6) == 0)
+            return g_link.macs[i].peer;
+    }
+    return 0;
+}
+
+u32 bw_link_partner_peer(void)
+{
+    u8 mac[6];
+
+    if (!g_link.air_game || !bw_arm7_wm_partner_mac(mac))
+        return 0;
+    return bw_link_peer_of_mac(mac);
+}
 
 static u64 link_ms(void)
 {
@@ -79,9 +138,39 @@ static void unlock(void)
 /* The air over the relay                                              */
 /* ------------------------------------------------------------------ */
 
+/* EIDOS_LINK_RATE_LOG=1: every 10 seconds, how many radio messages went out
+ * and came in (each one is a D frame of the relay's 60 a second per player,
+ * metaxy docs/SPEC.md section 6). */
+static u32 g_rate_out, g_rate_in;
+static u64 g_rate_since;
+
+static void rate_tick(void)
+{
+    static int on = -1;
+    u64 now = link_ms();
+
+    if (on < 0) {
+        const char *e = getenv("EIDOS_LINK_RATE_LOG");
+
+        on = e != NULL && e[0] != '\0' && e[0] != '0';
+    }
+    if (!on) {
+        return;
+    }
+    if (g_rate_since == 0) {
+        g_rate_since = now;
+    } else if (now >= g_rate_since + 10000u) {
+        fprintf(stderr, "eidos: link: radio messages in 10 s: %u out, %u in (%.1f a second out)\n",
+                (unsigned)g_rate_out, (unsigned)g_rate_in, g_rate_out / ((now - g_rate_since) / 1000.0));
+        g_rate_out = g_rate_in = 0;
+        g_rate_since = now;
+    }
+}
+
 static int air_send(void *user, const u8 *bytes, u32 n)
 {
     (void)user;
+    g_rate_out++;
     return bw_mod_net_link_send(0, bytes, n) == 0 ? 0 : -1;
 }
 
@@ -107,9 +196,16 @@ static int air_recv(void *user, u8 *bytes, u32 cap, u32 *n)
 
 static void on_link(u32 peer, int kind, const void *buf, u32 size)
 {
-    (void)peer;
     if (kind != BW_SESSION_MESSAGE || buf == NULL || size == 0 || size > BW_WM_AIR_MAX)
         return;
+    if (g_link.air_game) {
+        /* a multiplayer game's players send their radio's frames whether
+         * this console's radio is on or not: heard only while it is */
+        if (!g_link.air_want || !g_link.air_up)
+            return;
+        note_mac(peer, (const u8 *)buf, size);
+    }
+    g_rate_in++;
     lock();
     if (g_link.q != NULL && g_link.q_count < QUEUE_MAX) {
         Msg *m = &g_link.q[(g_link.q_head + g_link.q_count) % QUEUE_MAX];
@@ -216,8 +312,21 @@ static void air_try(void)
         bw_thread_join(g_air_thread);
         g_air_thread = NULL;
     }
-    if (bw_mp_state() != BW_MP_OFF && bw_mp_state() != BW_MP_ENDED)
+    if (in_game_session()) {
+        /* the multiplayer game's session is the air: nothing to join */
+        if (bw_mod_net_session_active()) {
+            lock();
+            g_link.q_head = 0;
+            g_link.q_count = 0;
+            unlock();
+            memset(g_link.macs, 0, sizeof g_link.macs);
+            g_link.air_game = 1;
+            g_link.air_up = 1;
+            snprintf(g_air_key, sizeof g_air_key, "%s", "game");
+            fprintf(stderr, "eidos: link: on the air (the multiplayer game's session)\n");
+        }
         return;
+    }
     if (bw_mod_net_session_active())
         return;                     /* a mod's session holds the relay      */
     if (g_link.air_last_try != 0 && now - g_link.air_last_try < 15000u)
@@ -239,7 +348,10 @@ static void air_power(void *user, int on)
         air_try();
     } else if (g_link.air_up && g_link.state != BW_LINK_OPEN) {
         g_link.air_up = 0;
-        bw_mod_net_session_leave();
+        if (g_link.air_game)
+            g_link.air_game = 0;        /* the game's session stays */
+        else
+            bw_mod_net_session_leave();
     }
 }
 
@@ -251,8 +363,8 @@ static int air_allowed(void)
 
     if (off != NULL && off[0] != '\0' && off[0] != '0')
         return 0;
-    if (bw_mp_state() != BW_MP_OFF && bw_mp_state() != BW_MP_ENDED)
-        return 0;
+    if (in_game_session())
+        return 1;                   /* the game's own session is the air */
     return bw_mod_net_relay()[0] != '\0';
 }
 
@@ -419,11 +531,17 @@ void bw_link_leave(void)
 
 void bw_link_frame(void)
 {
+    rate_tick();
     if (g_link.air_installed && g_link.state != BW_LINK_OPEN) {
         if (g_link.air_up && !bw_mod_net_session_active()) {
             g_link.air_up = 0;         /* the relay dropped us: try again    */
+            g_link.air_game = 0;
         }
-        if (g_link.air_up) {
+        if (g_link.air_up && g_link.air_game && !in_game_session()) {
+            g_link.air_up = 0;         /* the multiplayer game is over       */
+            g_link.air_game = 0;
+        }
+        if (g_link.air_up && !g_link.air_game) {
             /* the player went somewhere else (into the Union Room, out of
              * the Entralink): another room of the air */
             static u32 tick;

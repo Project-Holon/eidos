@@ -79,6 +79,9 @@ extern unsigned host_gl_window_fbo;
 /* The ROM dialog on phones (host/pick_mobile.c), as install/picker.h's
  * bw_pick_rom. */
 int host_pick_rom(const char *title, char *out, size_t n);
+/* The SAVES window's dialogs on phones and the Switch (host/pick_mobile.c,
+ * host/pick_switch.c), as install/picker.h's bw_pick_save. */
+int host_pick_save(int what, const char *title, const char *src, const char *name, char *out, size_t n);
 
 #if defined(__APPLE__)
 /* host/ios_view.m: the home indicator hidden, its swipe deferred (iOS). */

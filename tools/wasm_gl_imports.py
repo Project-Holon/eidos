@@ -24,7 +24,8 @@ calls need more than a pointer conversion and are written by hand here:
 On OpenGL ES 3.0 (Android, iOS; host_gl_es, set by host/sdl.c from the
 context's version string) a few of them change: the shaders' first line
 "#version 330 core" becomes "#version 300 es" with default precisions,
-glMapBuffer maps through glMapBufferRange, glClearDepth is glClearDepthf,
+glMapBuffer maps through glMapBufferRange, the calls that take a double
+(glClearDepth, glDepthRange: ES_FLOAT below) take their float forms,
 glReadPixels of RGB bytes reads RGBA and keeps three of the four,
 and glColorMaski takes an extension's entry point or, without one, sets
 draw buffer 0 alone.  On iOS the window has no framebuffer 0: SDL's view
@@ -53,8 +54,13 @@ PROTO = re.compile(
     r'GLAPI\s+([\w\s\*]+?)\s*(?:GLAPIENTRY|APIENTRY)\s*(gl\w+)\s*\(([^;]*?)\)\s*;', re.S)
 
 SPECIAL = {'glVertexAttribPointer', 'glDrawElements', 'glReadPixels', 'glShaderSource',
-           'glMapBuffer', 'glUnmapBuffer', 'glClearDepth', 'glColorMaski',
+           'glMapBuffer', 'glUnmapBuffer', 'glColorMaski',
            'glBindFramebuffer', 'glGetIntegerv'}
+
+# Desktop calls whose arguments are doubles, and the form OpenGL ES has of
+# each (ES has no double entry points: gl_proc would find none and stop the
+# game).  Each takes the same arguments as floats.
+ES_FLOAT = {'glClearDepth': 'glClearDepthf', 'glDepthRange': 'glDepthRangef'}
 
 
 def parse(headers):
@@ -101,6 +107,18 @@ def gen(name, ret, args):
         else:
             call.append('(%s)%s' % (t.replace('const', '').strip(), n))
     lines.append('    (void)env;')
+    if name in ES_FLOAT:
+        if ret != 'void' or any(t not in ('GLdouble', 'GLclampd') for t, _ in params):
+            raise SystemExit('wasm_gl_imports: %s: ES_FLOAT takes void calls of doubles only' % name)
+        floats = ', '.join('GLfloat' for _ in params)
+        lines.insert(-1, '    static void (APIENTRY *fnf)(%s);' % floats)
+        lines.append('    if (host_gl_es) {')
+        lines.append('        if (fnf == NULL) {')
+        lines.append('            fnf = (void (APIENTRY *)(%s))gl_proc("%s");' % (floats, ES_FLOAT[name]))
+        lines.append('        }')
+        lines.append('        fnf(%s);' % ', '.join('(GLfloat)%s' % n for _, n in params))
+        lines.append('        return;')
+        lines.append('    }')
     lines.append('    if (fn == NULL) {')
     lines.append('        fn = (%s (APIENTRY *)(%s))gl_proc("%s");' % (ret, ', '.join(t for t, _ in params) or 'void', name))
     lines.append('    }')
@@ -318,25 +336,6 @@ void w2c_env_glBindFramebuffer(struct w2c_env *env, u32 target, u32 fb)
         fn = (void (APIENTRY *)(GLenum, GLuint))gl_proc("glBindFramebuffer");
     }
     fn(target, fb == 0 ? host_gl_window_fbo : fb);
-}
-
-void w2c_env_glClearDepth(struct w2c_env *env, f64 depth)
-{
-    static void (APIENTRY *fn)(GLdouble);
-    static void (APIENTRY *fnf)(GLfloat);
-
-    (void)env;
-    if (host_gl_es) {
-        if (fnf == NULL) {
-            fnf = (void (APIENTRY *)(GLfloat))gl_proc("glClearDepthf");
-        }
-        fnf((GLfloat)depth);
-        return;
-    }
-    if (fn == NULL) {
-        fn = (void (APIENTRY *)(GLdouble))gl_proc("glClearDepth");
-    }
-    fn((GLdouble)depth);
 }
 
 void w2c_env_glColorMaski(struct w2c_env *env, u32 buf, u32 r, u32 g, u32 b, u32 a)

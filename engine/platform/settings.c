@@ -30,8 +30,11 @@
 #include "setup.h"
 #include "settings.h"
 #include "ui_lang.h"
+#if defined(__wasm__)
+#include "wasm_host.h"          /* the clipboard's text (bw_host_clipboard_get) */
+#endif
 
-#define NBTN 12
+#define NBTN 13
 #define PATH_MAX_LEN BW_SETUP_PATH_MAX
 
 /* ------------------------------------------------------------------ */
@@ -49,6 +52,13 @@ static const char *const k_transitions[] = { "original", "fast", "seamless" };
 static const char *const k_pad_icons[] = {
     "auto", "xbox360", "xboxone", "ps3", "ps4", "ps5", "switch", "gamecube", "steamdeck"
 };
+static const char *const k_fast_modes[] = { "hold", "toggle" };
+static const char *const k_fast_speeds[] = { "2x", "4x", "max" };
+static const char *const k_game_speeds[] = { "slow", "mid", "fast" };
+static const char *const k_game_onoff[] = { "on", "off" };
+static const char *const k_game_styles[] = { "shift", "set" };
+static const char *const k_game_sounds[] = { "stereo", "mono" };
+static const char *const k_game_ir[] = { "save", "no save" };
 
 static const EidosOption k_options[EIDOS_OPT_COUNT] = {
     { "Display", "mode", "Display mode", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
@@ -69,7 +79,7 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       EIDOS_LAYOUT_VERTICAL, k_arrangements, "", 0, NULL },
     { "Layout", "swap_screens", "Swap screens", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_offon, "", 0, NULL },
-    { "Layout", "gap", "Gap between screens", EIDOS_OPTKIND_INT, 0, 128, 1, 0,
+    { "Layout", "gap", "Screen gap", EIDOS_OPTKIND_INT, 0, 128, 1, 0,
       NULL, "px", 0, NULL },
     { "Sound", "volume", "Master volume", EIDOS_OPTKIND_INT, 0, 100, 5, 50,
       NULL, "%", 0, NULL },
@@ -97,10 +107,40 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_ui_themes, "", 0, NULL },
     { "Extras", "weather_haze", "Weather haze", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_offon, "", 0, NULL },
+    { "Controls", "fast_forward_mode", "Fast-forward mode", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_fast_modes, "", 0, NULL },
+    { "Controls", "fast_forward_speed", "Fast-forward speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+      0, k_fast_speeds, "", 0, NULL },
+    /* the game's own (the save's): the defaults are CONFIG_Init's */
+    { "Game", "text_speed", "Text speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+      1, k_game_speeds, "", 0, NULL },
+    { "Game", "battle_scene", "Battle scene", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_game_onoff, "", 0, NULL },
+    { "Game", "battle_style", "Battle style", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_game_styles, "", 0, NULL },
+    { "Game", "sound", "Sound", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_game_sounds, "", 0, NULL },
+    { "Game", "save_before_ir", "Save before IR", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_game_ir, "", 0, NULL },
 };
+
+/* sdk/game_options.c: the save's own block (not linked into a program without the game) */
+extern int bw_game_option_get(int which) __attribute__((weak));
+extern int bw_game_option_set(int which, int value) __attribute__((weak));
+
+int eidos_settings_option_is_game(int id)
+{
+    return id >= EIDOS_OPT_GAME_TEXT_SPEED && id <= EIDOS_OPT_GAME_BUTTON_MODE;
+}
 
 /* sdk/field_fade.c reads this option by number */
 _Static_assert(EIDOS_OPT_TRANSITIONS == 16, "sdk/field_fade.c's OPT_TRANSITIONS");
+/* stubs/ov/patch_ov068_option_menu.c (the game's Options screen) names its options by number too */
+_Static_assert(EIDOS_OPT_DISPLAY_MODE == 0 && EIDOS_OPT_DISPLAY_PIXEL_SCALE == 1 && EIDOS_OPT_DISPLAY_RESOLUTION == 2
+               && EIDOS_OPT_LAYOUT_ARRANGEMENT == 6 && EIDOS_OPT_LAYOUT_SWAP == 7 && EIDOS_OPT_SOUND_VOLUME == 9
+               && EIDOS_OPT_EXTRAS_INSTANT_TEXT == 10 && EIDOS_OPT_BATTLE_BACKDROP == 11 && EIDOS_OPT_UI_THEME == 20
+               && EIDOS_OPT_FAST_MODE == 22 && EIDOS_OPT_FAST_SPEED == 23,
+               "patch_ov068_option_menu.c's OPT_ numbers");
 
 static const EidosButtonInfo k_buttons[NBTN] = {
     { EIDOS_PAD_A,      "a",      "A" },
@@ -115,6 +155,7 @@ static const EidosButtonInfo k_buttons[NBTN] = {
     { EIDOS_PAD_DOWN,   "down",   "D-Pad Down" },
     { EIDOS_PAD_LEFT,   "left",   "D-Pad Left" },
     { EIDOS_PAD_RIGHT,  "right",  "D-Pad Right" },
+    { EIDOS_PAD_FAST,   "fast_forward", "Fast-forward" },     /* the port's own (platform.h) */
 };
 
 typedef struct PadCtl {
@@ -199,6 +240,7 @@ static int g_ovr[EIDOS_OPT_COUNT];       /* set from the command line         */
 static int g_ovr_val[EIDOS_OPT_COUNT];
 static EidosPlatform *g_plat;
 static char g_path[PATH_MAX_LEN + 16];
+static char g_shared[PATH_MAX_LEN + 16];    /* a second file kept the same, "" none */
 static int g_have_path;
 static int g_inited;
 static int g_size_pending;   /* a window resize not yet in the file */
@@ -492,6 +534,12 @@ const EidosOption *eidos_settings_option(int id)
 int eidos_settings_get(int id)
 {
     ensure_init();
+    if (eidos_settings_option_is_game(id)) {
+        /* the save's value; with no game (or no save yet) the game's default */
+        int v = bw_game_option_get != NULL ? bw_game_option_get(id - EIDOS_OPT_GAME_TEXT_SPEED) : -1;
+
+        return v >= k_options[id].min && v <= k_options[id].max ? v : k_options[id].def;
+    }
     return id >= 0 && id < EIDOS_OPT_COUNT ? g_cur.v[id] : 0;
 }
 
@@ -508,6 +556,11 @@ int eidos_settings_set(int id, int value)
     ensure_init();
     if (id < 0 || id >= EIDOS_OPT_COUNT) {
         return -1;
+    }
+    if (eidos_settings_option_is_game(id)) {
+        /* written to the save's block at once, as the game's Options screen writes it; never to the model */
+        return bw_game_option_set != NULL
+               ? bw_game_option_set(id - EIDOS_OPT_GAME_TEXT_SPEED, clamp_opt(id, value)) : -1;
     }
     old = g_cur.v[id];
     g_cur.v[id] = clamp_opt(id, value);
@@ -1335,6 +1388,30 @@ int eidos_settings_clipboard_set(const char *text)
     return SDL_SetClipboardText(text != NULL ? text : "") ? 0 : -1;
 }
 
+int eidos_settings_clipboard_get(char *out, int n)
+{
+    if (out == NULL || n <= 0) {
+        return -1;
+    }
+    out[0] = '\0';
+#if defined(__wasm__)
+    /* SDL's own answer is the host's memory: the host copies it over */
+    return bw_host_clipboard_get(out, (unsigned)n);
+#else
+    {
+        char *text = SDL_GetClipboardText();
+        int rc = -1;
+
+        if (text != NULL && text[0] != '\0') {
+            snprintf(out, (size_t)n, "%s", text);
+            rc = 0;
+        }
+        SDL_free(text);
+        return rc;
+    }
+#endif
+}
+
 /* The relay and the name the port's own settings hold. */
 static void session_give_relay(void)
 {
@@ -1718,7 +1795,7 @@ const char *eidos_scancode_name(int scancode, char *buf, size_t n)
     nm = scancode > 0 && scancode < SDL_SCANCODE_COUNT
          ? SDL_GetScancodeName((SDL_Scancode)scancode) : "";
     if (scancode == 0) {
-        snprintf(buf, n, "None");
+        snprintf(buf, n, "%s", ui_tr("None"));
     } else if (is_ascii_name(nm)) {
         snprintf(buf, n, "%s", nm);
     } else {
@@ -1750,7 +1827,7 @@ const char *eidos_pad_control_name(int kind, int index, char *buf, size_t n)
         return "";
     }
     if (kind < 0) {
-        snprintf(buf, n, "None");
+        snprintf(buf, n, "%s", ui_tr("None"));
     } else if (kind == EIDOS_PADBIND_BUTTON) {
         if (index >= 0 && (size_t)index < nb) {
             snprintf(buf, n, "%s", k_pad_button_names[index]);
@@ -1781,6 +1858,11 @@ void eidos_settings_capture_cancel(void)
 int eidos_settings_capture_poll(EidosCaptured *out)
 {
     return eidos_platform_capture_poll(g_plat, out);
+}
+
+int eidos_settings_test_key(const char *name)
+{
+    return eidos_platform_test_key(g_plat, name);
 }
 
 u32 eidos_settings_host_buttons(void)
@@ -1821,6 +1903,14 @@ void eidos_settings_set_path(const char *path)
     if (path != NULL) {
         snprintf(g_path, sizeof(g_path), "%s", path);
         g_have_path = 1;
+    }
+}
+
+void eidos_settings_share_with(const char *path)
+{
+    g_shared[0] = '\0';
+    if (path != NULL && snprintf(g_shared, sizeof(g_shared), "%s", path) >= (int)sizeof(g_shared)) {
+        g_shared[0] = '\0';
     }
 }
 
@@ -2259,6 +2349,9 @@ static void parse_file(FILE *fp, Model *m)
         for (id = 0; id < EIDOS_OPT_COUNT; id++) {
             char grp[32];
 
+            if (eidos_settings_option_is_game(id)) {
+                continue;               /* the save's, never the file's */
+            }
             lower_into(grp, sizeof(grp), k_options[id].group);
             if (strcmp(grp, section) == 0 && strcmp(k_options[id].key, key) == 0) {
                 int v;
@@ -2301,6 +2394,9 @@ static int write_file(FILE *fp, const Model *m)
 
         if (id == EIDOS_OPT_UI_THEME && !m->style_chosen) {
             continue;                   /* not chosen yet: the game asks at its title menu */
+        }
+        if (eidos_settings_option_is_game(id)) {
+            continue;                   /* the save's, never the file's */
         }
         lower_into(grp, sizeof(grp), o->group);
         if (strcmp(grp, prev) != 0) {
@@ -2401,6 +2497,33 @@ int eidos_settings_load(void)
     return 0;
 }
 
+/* The second file that keeps the same settings (eidos_settings_share_with),
+ * written after the settings' own.  Its folder is never made here, and a
+ * write that fails says nothing: the settings' own file is the one that
+ * counts, and the other is brought in step at the next save. */
+static void save_shared(const Model *out)
+{
+    char tmp[sizeof(g_shared) + 8];
+    FILE *fp;
+
+    if (g_shared[0] == '\0' || snprintf(tmp, sizeof(tmp), "%s.tmp", g_shared) >= (int)sizeof(tmp)) {
+        return;
+    }
+    fp = bw_fopen_utf8(tmp, "wb");
+    if (fp == NULL) {
+        return;
+    }
+    if (write_file(fp, out) != 0 || fflush(fp) != 0) {
+        fclose(fp);
+        remove(tmp);
+        return;
+    }
+    fclose(fp);
+    if (eidos_replace_file(tmp, g_shared) != 0) {
+        remove(tmp);
+    }
+}
+
 static int save_model(const Model *out)
 {
     const char *path = eidos_settings_path();
@@ -2446,6 +2569,7 @@ static int save_model(const Model *out)
         fprintf(stderr, "eidos: cannot replace %s\n", path);
         return -1;
     }
+    save_shared(out);
     return 0;
 }
 

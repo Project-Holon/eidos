@@ -234,7 +234,7 @@ static void filestat_out(u32 buf, int type, u64 size, u64 mt)
 }
 
 /* (two threads open files: the game's, and the job thread with the battle map's builder, host/par.c; the lock is
- * held for the search of a free slot alone) */
+ * held while a slot is taken, given back or moved) */
 static atomic_flag g_fd_lock = ATOMIC_FLAG_INIT;
 
 static int alloc_fd(void)
@@ -537,14 +537,39 @@ u32 w2c_wasi__snapshot__preview1_fd_fdstat_set_flags(struct w2c_wasi__snapshot__
 u32 w2c_wasi__snapshot__preview1_fd_renumber(struct w2c_wasi__snapshot__preview1 *w, u32 from, u32 to)
 {
     (void)w;
+#if !defined(__SWITCH__)    /* (a console has no command line to give the option on) */
+    if ((to == 1u || to == 2u) && from >= 4u && from < FDS_MAX && g_fd[from].used && !g_fd[from].is_dir) {
+        /* The game reopens its output or its error stream on a file (freopen: the --mod-log option).  The host
+         * writes those two streams itself (io_rw_here), so the host's own stream goes to the file, and what the
+         * host logs lands there too. */
+        FILE *s = to == 1u ? stdout : stderr;
+        int rc;
+
+        fflush(s);
+#if defined(_WIN32)
+        rc = _dup2(g_fd[from].native, _fileno(s));
+#else
+        rc = dup2(g_fd[from].native, fileno(s));
+#endif
+        if (rc < 0) {
+            return W_EIO;
+        }
+        return w2c_wasi__snapshot__preview1_fd_close(w, from);
+    }
+#endif
     if (from >= FDS_MAX || to >= FDS_MAX || !g_fd[from].used || to < 4) {
         return W_EBADF;
     }
     if (g_fd[to].used) {
         w2c_wasi__snapshot__preview1_fd_close(w, to);
     }
+    /* (under the lock: `to` is free now, and alloc_fd on the other thread
+     * must not take it before the move) */
+    while (atomic_flag_test_and_set(&g_fd_lock)) {
+    }
     g_fd[to] = g_fd[from];
     memset(&g_fd[from], 0, sizeof(g_fd[from]));
+    atomic_flag_clear(&g_fd_lock);
     return 0;
 }
 
@@ -562,7 +587,12 @@ u32 w2c_wasi__snapshot__preview1_fd_close(struct w2c_wasi__snapshot__preview1 *w
 #endif
     }
     free(g_fd[fd].path);
+    /* given back under the lock: alloc_fd on the other thread must not take
+     * the slot while it is being cleared, nor see it half cleared */
+    while (atomic_flag_test_and_set(&g_fd_lock)) {
+    }
     memset(&g_fd[fd], 0, sizeof(g_fd[fd]));
+    atomic_flag_clear(&g_fd_lock);
     return 0;
 }
 

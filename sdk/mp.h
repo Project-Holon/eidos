@@ -42,6 +42,12 @@ typedef enum BwMpState {
 #ifndef BW_MP_GRACE_MS
 #define BW_MP_GRACE_MS (15u * 1000u)
 #endif
+/* How long a joiner's link trade waits for the host to keep its save
+ * (bw_mp_link_save_settled; the measure behind it: docs/multiplayer.md,
+ * "Saving"). */
+#ifndef BW_MP_LINK_SAVE_WAIT_MS
+#define BW_MP_LINK_SAVE_WAIT_MS (10u * 1000u)
+#endif
 #ifndef BW_MP_HOST_WAIT_MS
 #define BW_MP_HOST_WAIT_MS (10u * 60u * 1000u)
 #endif
@@ -108,6 +114,22 @@ int  bw_mp_start(void);
 /* Why the host cannot start now ("" when it can). */
 const char *bw_mp_start_blocker(void);
 
+/* The same as a kind, for a screen that marks its own checks: nobody has
+ * joined; a player of the game has not come back; a player's game has not
+ * answered yet; another eidos version; a save of the other game (Black,
+ * White); other multiplayer mods. */
+enum {
+    BW_MP_BLOCK_NONE = 0,
+    BW_MP_BLOCK_NOBODY,
+    BW_MP_BLOCK_WAITING,
+    BW_MP_BLOCK_NO_ANSWER,
+    BW_MP_BLOCK_VERSION,
+    BW_MP_BLOCK_SAVE_GAME,
+    BW_MP_BLOCK_MODS,
+    BW_MP_BLOCK_NOT_HOST            /* only the host starts, from the lobby or a pause */
+};
+int bw_mp_start_blocker_kind(void);
+
 BwMpState bw_mp_state(void);
 int  bw_mp_is_host(void);
 
@@ -122,6 +144,12 @@ int  bw_mp_saves_pending(void);
 /* The host's game saved: every player's game is asked to save (the frame
  * calls it when the host's save file changes). */
 void bw_mp_host_saved(void);
+
+/* A link trade's save is done (ov119 POKETRADE_SAVE_StepWaitSaveDone,
+ * stubs/ov/patch_ov119_pokemontrade_save.c): 1 when the trade may go on.
+ * A joiner answers 0 until the host has kept its save, for at most
+ * BW_MP_LINK_SAVE_WAIT_MS; anywhere else 1 at once. */
+int  bw_mp_link_save_settled(void);
 
 /* The shared table (SPEC section 17): numbers every player's mods see,
  * the host's copy the real one.  `ns` is the mod's namespace.  get: 0 set,
@@ -210,9 +238,11 @@ int  bw_mp_dir(char *out, u32 size);
 /* The host's games: each one a folder of <save>/multiplayer/games with
  * its own saves.  The list is newest first; select chooses the game the
  * next host plays, create makes a new one from a name (made a folder name,
- * numbered when taken) and chooses it.  0 or a count on success. */
+ * numbered when taken) and chooses it.  0 or a count on success.  There
+ * is no limit on the games: count says how many there are, and list fills
+ * up to `max` names. */
 #define BW_MP_GAME_NAME_MAX 24
-#define BW_MP_GAMES_MAX     32
+int  bw_mp_game_count(void);
 int  bw_mp_game_list(char names[][BW_MP_GAME_NAME_MAX], int max);
 int  bw_mp_game_select(const char *name);
 int  bw_mp_game_create(const char *name, char *out, u32 size);

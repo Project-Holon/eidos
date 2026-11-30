@@ -44,3 +44,18 @@ int host_pick_rom(const char *title, char *out, size_t n)
     snprintf(out, n, "No .nds file in %s on the SD card.", HOST_SWITCH_DIR);
     return BW_PICK_UNAVAILABLE;
 }
+
+/* The SAVES window: no file list here either, so two folders beside the
+ * ROM's, which the window names (sdk/save_move.h). */
+int host_pick_save(int what, const char *title, const char *src, const char *name, char *out, size_t n)
+{
+    (void)title;
+    (void)src;
+    (void)name;
+    if (what == BW_PICK_SAVE_FOLDERS) {
+        snprintf(out, n, "%simport\n%sexport", HOST_SWITCH_DIR, HOST_SWITCH_DIR);
+    } else {
+        snprintf(out, n, "%s%s", HOST_SWITCH_DIR, what == BW_PICK_SAVE_EXPORT ? "export" : "import");
+    }
+    return BW_PICK_FOLDER;
+}

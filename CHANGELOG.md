@@ -3,6 +3,145 @@
 Each release's notes on GitHub start with its section here
 (tools/release_notes.py). Newest first.
 
+## 0.2.8
+
+Custom Pokémon species, types, TMs, and battle effects, expanded data-table modding, unlimited save slots, and launcher improvements.
+
+### Launcher
+- **RecompLauncher Support**: Added `recomplauncher.json` to the root of the Windows and macOS standalone archives so RecompLauncher can automatically detect and launch eidos (thanks @elripalda, #49).
+- **Official Mod Badges**: Synchronized `Official` mod badges in both the launcher and the in-game Mod Manager with the mod index (`katalogos` entries default to official unless marked otherwise, while third-party repository mods display the badge only when explicitly flagged as official).
+- **Disabled Profile Pickers**: Fixed disabled `Game` and `Language` pickers on the `Profiles` page not displaying their tooltips, which hid why they cannot be changed (add a ROM for the other game or another language in `Settings`), and fixed the `Game` picker truncating `(no ROM)` (#57).
+- **Multiplayer Save Filtering**: Fixed the Home tab listing randomizer and multiworld saves created on the Multiplayer screen as single-player saves. They now appear only under **Your Games**, matching the title menu's Continue screen.
+- **Post-Install Save Maintenance**: Legacy save import and save-slot cleanup now run immediately after a new engine version finishes installing rather than waiting for the next launcher restart, and the save list header now displays the total save count instead of `"of 8"`.
+- **Window Scaling**: Scaled the launcher UI proportionally with the window so text, cards, sprites, and spacing keep their 1280×720 proportions at 1080p, 1440p, and 4K.
+- **Layout & Scrolling**: Fixed short lists scrolling alongside long ones, kept the Settings `Save` button in view, slimmed scrollbars to fit cards, made the sidebar appear immediately during page loads, and eliminated the white startup flash.
+- **Translated Mod Listings**: The `Mods` page shows each index mod's name and description in the selected profile's language (French, German, Italian, or Spanish) when the mod provides `name.<lang>` and `description.<lang>` lines, and falls back to its own name and description otherwise.
+
+### Modding
+- **Custom Species, Forms & Cries**:
+  - Mods can add new Pokémon species past `#649` (IDs `715`–`2047`) by raising `limit.species` in the manifest, complete with National and Unova Pokédex support (`eidos/tables/regional_dex.txt`), name/height/weight sorting and search, Pokédex entry pages, and search shape/letter grouping (`eidos/tables/pokedex.txt`; see `docs/game-tables.md`).
+  - Custom species support alternate forms with dedicated stats, sprites, icons, and palettes, plus custom species and form cries via `eidos/tables/cries.txt` (`715 = 25`). Fixed a crash when sending a custom species into battle.
+- **Custom Types & Type Chart**:
+  - Mods can add new types past the base 17 (up to 30) by raising `limit.types`, defining type names in text bank 199, matchups in `eidos/tables/type_chart.txt`, and icons, Pokédex labels, move buttons, Hall of Fame effects, and UI colors in `eidos/tables/types.txt`.
+  - Custom types render across battles, the Bag, the Summary screen, the PC Box, the Pokédex, and the Move Reminder. Battle handler tables and type-boosting held items (plates, incenses) accept `type=` by name (`type=fairy`) or ID, while `plate` and `drive` entries in `types.txt` configure Arceus/Judgment and Genesect/Techno Blast forms and types.
+  - Fixed type chart overrides set by code mods via `type_chart_set` not applying at battle start.
+- **Custom TMs & Machine Moves**:
+  - Mods can add `TM96`–`TM122` via `eidos/tables/machine_items.txt`, assign TM/HM moves in `eidos/tables/machine_moves.txt` (`TM35 = 53`), and configure learnsets in each species record.
+  - The Bag holds all 27 additional TMs, sorts them after base TMs with full numbering, and supports buying them in shops and teaching them from the party screen. Custom TM ownership is stored in a per-mod companion file alongside each save so base save files remain valid when the mod is disabled.
+- **Parameterized & Combined Handlers**:
+  - Mods can assign existing battle effect handlers to custom or built-in moves, abilities, and held items via `eidos/tables/ability_handlers.txt`, `move_handlers.txt`, and `item_handlers.txt`, while overriding handler parameters such as target stat and stage delta, inflicted status condition, trigger chance, damage/stat multiplier, tested type, HP fraction, and weather effect (e.g., `165 = 22 stat=spatk stages=-2`).
+  - Up to four non-conflicting built-in handlers can be combined on a single move, ability, or item using `+`, each with its own parameters (e.g., Intimidate on Sp. Atk plus Drizzle: `22 = 22 stat=spatk stages=-2 + 2`). Supported parameter keys and state slots (`work`) are documented in `handler_params.json`.
+- **New Battle Effects**: Added five Gen 6 battle effects assignable by name in `eidos/tables/move_handlers.txt`: `misty_terrain`, `flower_shield`, `crafty_shield`, `fairy_lock`, and `geomancy` (e.g., `571 = misty_terrain`), complete with localized battle messages in text banks 14 and 15.
+- **Move Animations, Scripts & Sounds**: Mods can remap move animations via `eidos/tables/move_anims.txt` (`53 = 85`; custom moves default to their handler's animation), supply custom battle animation scripts at `a/0/6/6/<move id>` (including moves past `560`), play custom sound effects on their sequence's player, and preview any move animation in a loop with `eidos --preview-move <id>`.
+- **Trainer, Shop, Healing & Icon Tables**:
+  - **Trainer Overrides**: Configure IVs, EVs, nature, shininess, friendship, and ability for individual trainer Pokémon via `eidos/tables/trainer_mons.txt` (e.g., `164.0 = ivs=31,31,31,31,31,31 nature=jolly shiny=1`), and fixed mods receiving the wrong second opponent in tag and multi battles.
+  - **Shops**: Override Poké Mart inventories and Battle Subway BP prize lists via `eidos/tables/shops.txt` (`mart.5 = 1 2 3 50`).
+  - **Item Healing**: Configure item and held-berry healing past the 252 HP record limit via `eidos/tables/item_heal.txt`, supporting fixed values up to `65535`, max-HP fractions (`1/2` to `1/16`), `full` restoration/revives (`600 = hp=500`), and held-item heal amounts (`155 = held_hp=300`), capped at missing HP.
+  - **Icon Palettes**: Assign party and box icon palettes via `eidos/tables/icon_palette.txt` (`<icon index> = <palette> [<female palette>]`), and updated the one-screen party and Bag screens to read modded icon tables and items past ID `627` (`limit.items`).
+- **Localized Mod Text & Fallbacks**: Mods can ship per-language text banks at `a/0/0/2/<bank>.<lang>.msg` (`en`, `fr`, `de`, `it`, `es`) that override `<bank>.msg` line by line, and declare their default text language with `lang` in the manifest. When running on a cartridge of another language without a dedicated translation, grammar-inflected battle and item lines automatically fall back to a matching base-game template (via the move's handler, `TM95`, `Flame Plate`, `Douse Drive`, or `eidos/tables/text_from.txt`) with the modded name substituted.
+- **Minimum Version Enforcement & Test Saves**: Mods can require a minimum engine version with `eidos = X.Y.Z` in `eidos_mod.txt` (with supported tables and keys cataloged in `features.json`), and `eidos --test-saves <folder>` runs against an isolated copy of the profile's save and settings without modifying player saves.
+- **Custom Poké Balls**: Added `eidos/tables/balls.txt` (`<item> = <base ball item> [ball=26..255] [key=value ...]`) so mods can add new balls or tune existing ones with keys `ratio`, `per_turn`, `type`, `type.2`, `level`, `turns`, `heal`, `friendship`, `friendship_bonus`, `particles`, `sprite`, and `icon`. Added balls store their ID in the Pokémon's own ball byte so they travel with the Pokémon with no extra save file, and unknown balls show as a Poké Ball with the mod off. Added items in the Poké Ball pocket appear in the battle Bag.
+- **More Battle Effects**: Added named effects from later games for `move_handlers.txt` and `ability_handlers.txt`, along with new handler keys `accuracy`, `power`, `damage`, `turns`, and `form`. New move effects cover contact-punishing protection (`spiky_shield`, `kings_shield`, `baneful_bunker`), type effects (`freeze_dry`, `flying_press`, `trick_or_treat`, `forests_curse`), terrains (`grassy_terrain`, `electric_terrain`, `psychic_terrain`, alongside `misty_terrain`), and `sticky_web`, `electrify`, `ion_deluge`, `powder`, `throat_chop`, `laser_focus`, `stomping_tantrum`, `spectral_thief`, `parting_shot`, `topsy_turvy`, `strength_sap`, `belch`, `burn_up`, `shore_up`, `pollen_puff`, `fell_stinger`, `rototiller`, and `magnetic_flux`. New ability effects add `parental_bond`, `stance_change`, `protean`, `grass_pelt`, `pixilate`, `aerilate`, `refrigerate`, `galvanize`, `gale_wings`, `tough_claws`, `strong_jaw`, `mega_launcher`, `bulletproof`, `fur_coat`, `magician`, `cheek_pouch`, `symbiosis`, `sweet_veil`, `flower_veil`, and `aroma_veil`. Each effect shows its own battle lines, building them from the game's lines of the same shape in the game's language. See `docs/battle-handlers.md`.
+- **Move Kinds**: Added `eidos/tables/move_kinds.txt` to mark moves as bite, pulse, ball, punch, sound, powder, or one-hit moves so abilities such as Strong Jaw, Mega Launcher, and Bulletproof also act on a mod's moves.
+- **Forms Past 31**: Added support for Pokémon forms 32 to 255. The per-mod file beside each save stores the real form while the save's own record holds form 0, so the Pokémon is in form 0 with the mod off. Battles, the party, the PC, the Summary screen, and the Pokédex show the real form, while traded Pokémon and battle videos keep form 0, and Hall of Fame entries and Musical photos do not hold these forms yet.
+- **Wild Forms**: Added `eidos/tables/wild_forms.txt` to set the form of a wild encounter slot (`77.grass.3 = 40`, `77.surf.* = 33`, `12.fishing.0 = 2 season=winter`).
+- **Particle Limits**: Added `eidos/tables/particles.txt` to raise a particle file's emitter and particle counts (`735 = emitters 48 particles 8000`), and raised the number of particle files move scripts can hold at once. Judgment and Techno Blast pick their animation variant by the move's type so an added type's plate or drive can have its own look, and `color` in `types.txt` tints it.
+- **Mod Sound Memory**: The sound heap grows to fit a mod's sound effects, so each sound player gets the memory it needs.
+- **Mod Words per Language**: Added per-language mod strings so mods can ship their own words in `strings.<lang>.txt` and a translated name in `name.<lang>`. Rules use them with `@key`, and code mods use `string_get`. See `docs/mod-strings.md`.
+- **Mod Messages and Questions**: Updated mod messages to show in the field and in battle in the window's own font with accented letters and word wrap. Mods can ask the player a yes/no question (`ask <text> [<tag>]` in rules, `confirm_ask` for code mods) and get the answer in `confirm.done`.
+
+### One-Screen Mode & UI
+- **Hall of Fame**: Rebuilt the one-screen Hall of Fame across all three interface styles (Kosmos, Plasma, and Harmonia) with full-window type effects, Pokémon at up to 4× DS scale, and a persistent party-wide heading. Replacing the sequential parade, the champion scene renders the rotating Poké Ball across the window and reveals the entire party around the trainer at once 1.5 seconds after the congratulations text (the DS shows its first Pokémon after 9 seconds), with each Pokémon playing its idle animation. When the party includes a starter or one of its evolutions (Snivy, Tepig, or Oshawott line), the trainer and that Pokémon stand in front of the other five in a darkened back row. The two-screen layout retains the original scene.
+
+### Controls & Input
+- **In-Game Settings**: The field menu's `OPTIONS` now opens the full `Settings` screen so controls can be rebound without returning to the title menu. A new `Game` tab holds the base-game options (`Text speed`, `Battle scene`, `Battle style`, `Sound`, `Save before IR`), applying changes immediately without a `CONFIRM` step. `Mods` and `Network` remain on the title menu.
+- **Bag and PC Box Key Repeat**: Fixed single presses jumping two or three rows by raising the initial repeat delay from 6 frames (100 ms) to 15 frames (250 ms), keeping the scroll speed unchanged (#55, #50).
+- **Fast-Forward Toggle & Rebinding**: Added a rebindable `Fast-forward` control for keyboard and gamepad to `Settings > Controls` (defaults: `Tab` and right stick click), along with `Fast-forward mode` (`Hold` or `Toggle`) and `Fast-forward speed` (`2x`, `4x`, or `Max`) settings (#51, #58).
+
+### Saves
+- **Unlimited Save Slots**: Removed the 8-slot limit on single-player and Multiplayer-screen games as well as the 32-session limit on hosted co-op games. Starting a `New Game` always allocates a fresh slot without prompting to overwrite an existing save.
+- **Dedicated Multiplayer Save Directory**: Randomizer, multiworld, and Archipelago runs started from the Multiplayer screen are now stored in a dedicated `games/` subdirectory rather than occupying single-player save slots.
+- **Automatic Save Folder Compaction**: On startup, the engine organizes the `saves` directory by moving incomplete files from unsaved New Games into `unreadable/` (preserving them without deletion) and renumbering valid save slots sequentially without gaps or overwrites. Interrupted compactions resume cleanly on the next launch.
+- **Per-Save Mod Data & Extended Pokédex Flags**: Mod data files and seen/caught Pokédex flags for custom species past `#672` (`saves/mods/<mod folder>.dex/`) are now stored per save slot and move alongside their save during compaction, keeping base `.sav` files compatible with vanilla tools and migrating legacy mod data automatically.
+
+### Interface Text
+- **Concise UI Copy**: Tightened descriptions and prompts across Settings, Multiplayer, first-run setup, the in-game Mod Manager, and the desktop launcher, removing help lines that merely restated their label.
+- **Settings Translations**: Translated the Settings screen and the Multiplayer screen's help into French, German, Italian, and Spanish.
+
+### Real-Map Battles
+- **Colosseum**: Completed the Union Room Colosseum for one-screen link battles, adding the missing south wall with slanted corners and a recessed entrance passage over the entry mat to close the open void.
+- **Generated Wall Shading**: Fixed diagonal shading seams on generated back faces mirrored from vertex-colored geometry (previously flattened to one averaged color per triangle instead of preserving the source's per-vertex gradient), affecting the Driftveil Gym lifts and arrow signs, Opelucid Gym statues, Village Bridge street lamps, Abundant Shrine house roof, and a round-ended building in Undella Town.
+
+### Fixes
+- **Double Battle Targets**: Fixed the one-screen target picker falling back from on-sprite markers to a list menu after an opposing Pokémon faints, with the fainted Pokémon listed first (#60).
+- **Move Order in Plasma and Harmonia**: Fixed the summary screen ignoring `A` and clicks on moves in the Plasma and Harmonia styles, preventing move reordering (#59).
+- **Two-Screen Settings Rows**: Fixed overlapping or truncated labels and choices in two-screen `Settings` (`Screen layout`, `Interface style`, `Fast-forward mode`, `Fast-forward speed`, `Map transitions`) by switching rows that overflow their columns to steppers.
+- **Plasma Fast-Forward Badge**: Fixed text overflowing the slanted edge and widened the badge.
+- **Type Tag Colors**: Fixed Electric, Ice, Ground, and Steel type tags and the PAR and FRZ status badges rendering without their colors in Plasma (white) and Harmonia (light blue).
+- **Illusion**: Fixed the one-screen battle HP box and command prompt to show the disguise instead of the real Pokémon.
+- **Stance Change and Protean**: Fixed Stance Change and Protean so they change form or type before the "used" line, as in later games.
+- **Small Font**: Fixed accented capitals (such as È) in the small font to draw the right letter.
+- **Rule Mod State Across Saves**: Fixed rule mods (such as Nuzlocke) retaining the saved state from the save active at launch after selecting another save, a New Game, or a multiplayer game on the title screen, which allowed repeat Nuzlocke catches in already-used areas and overwrote one save file's state with another's.
+- **Mod Sound Names**: Fixed sound effects from mods with spaces in their names so they play by name (`Fairy Type:zap`), and stopped two mods with the same name from sharing sound keys.
+- **Effect Backgrounds**: Fixed battle effect backgrounds (such as Psychic's) showing as black in the one-screen layout.
+- **Hall of Fame**: Fixed the champion scene in the one-screen layout showing a green box.
+- **Two-Screen 3D Scenes**: Fixed the Hall of Fame's type effects and the 3D demos flickering to black on one screen every other frame.
+
+## 0.2.7
+
+Hotfixes, in-game Mod Manager, standalone version switching, and RetroAchievements integration.
+
+### One-Screen Mode & UI
+- **Redesigned On-Screen Keyboard**: Text prompts across Settings and Multiplayer (names, room codes, mod options, and passwords) now open a themed on-screen keyboard supporting up to 64 characters, uppercase/lowercase, symbol and QWERTY layouts, a movable cursor, and masked password input with a `SHOW` toggle.
+- **Consistent UI Scaling**: Normalized one-screen UI scaling across all window resolutions to match the proportions at 1280×720 (using 3× scale at 1920×1080 and 4× at 2560×1440 instead of overscaling by 25–33%).
+- **In-Game Mod Manager**: Added a standalone Mod Manager accessible via the top-left `MODS` button on the title menu (enabled by default on mobile, consoles, and standalone desktop runs). Styled to match the active UI theme, it lets you toggle installed compatible mods and browse, install, update, or uninstall mods from the official index with full download verification.
+- **In-Game Version Switcher**: Added a `VERSION` button to the title menu (between `MODS` and the style chooser) to switch between Pokémon Black and Pokémon White without restarting; if the other version's data is not yet installed, you are prompted to select its ROM and extract it in place.
+- **Pokédex Registration Screen**: Catching a new species for the first time now opens the active UI style's native Pokédex view, animating the reveal of its category, type, height, weight, and Pokédex entry while incrementing the `OWN` counter in sync with the game. Previously caught species proceed directly to the nickname prompt.
+- **Pokémon Musical Dress-Up**: Added full keyboard/controller and pointer navigation across all three UI styles for the Nimbasa City Musical dress-up screen (#44).
+- **Dowsing Machine Auto-Hide**: The Dowsing Machine HUD card now slides out of view during dialogue and cutscenes and positions itself below the fast-forward badge (#50).
+- **Screen Pillarboxing**: Viewport borders beside 4:3 2D screens and after soft resets now render pure black rather than retaining the grey tint of the last screen fade.
+- **Pokémon White Title Backdrop**: The one-screen title menu now uses Pokémon White's light checkered background when playing White instead of defaulting to Black's dark backdrop.
+
+### Standalone & Launch Options
+- **Standalone Mode by Default**: Launching `eidos` directly without the desktop launcher now enables standalone mode automatically, exposing the in-game Mod Manager and version switcher (`--standalone`, replacing `--mods`, forces this mode for third-party frontends).
+- **CLI Version Selection**: Added `--game black` and `--game white` flags to boot directly into a specific version, defaulting to whichever version was played last.
+- **Side-by-Side Game Data**: Pokémon Black and Pokémon White now store their extracted game data separately, so adding a second ROM (via `--rom` or the in-game `VERSION` button) no longer overwrites the first version's data.
+- **Unified Launcher & Standalone Profiles**: Standalone runs now share the launcher's `Black` and `White` profiles—settings are shared across both versions, while each version maintains its own save slots and mod loadouts, staying in sync whether you launch directly or through the launcher. Existing saves from older standalone installs are imported automatically into available save slots (#29).
+- **Display Flags Without `--window`**: Fixed display and layout flags (such as `--fullscreen` or `--layout one`) failing to create a window unless `--window` was also passed.
+- **Standardized Release Asset Names**: Renamed launcher installers to `eidos-setup-windows.exe`, `eidos-macos.dmg`, and `eidos-linux-x86_64.AppImage`; standalone archives to `eidos-standalone-<version>-<platform>`; and console packages to `eidos-nintendo-switch.zip` and `eidos-psvita.vpk`.
+
+### Multiplayer
+- **Lobby Start Button**: Fixed the host's `Start` button remaining disabled in the one-screen lobby even after all players readied up.
+- **Clipboard Code Paste**: Added a `Paste` button to the Join box on the Play Together screen that immediately joins using a room code, server `host:port`, or invite link from your clipboard.
+
+### Modding
+- **Mod API v7**:
+  - **Custom Settings Tabs**: Mods can register dedicated tabs in the Settings menu featuring non-persisted password fields, action buttons, and dynamically updated status rows (used by the RetroAchievements mod for account sign-in).
+  - **Network, Clock, Hash & Toast Services**: Mods can perform HTTPS requests, query the system clock and active ROM's RetroAchievements hash, and display theme-styled toast notifications.
+  - **National Pokédex & Wonder Cards**: Added APIs to unlock the National Pokédex and inject one-time Wonder Cards into the player's save.
+- **DS Extended Heap Mapping**: Mapped the DS extended heap to its exact hardware memory addresses so memory-inspection mods and RetroAchievements runtime checks resolve pointers at expected offsets.
+- **TLS Root Store**: Expanded HTTPS certificate verification for mod downloads and web requests to trust the full Mozilla CA bundle rather than only GitHub endpoints.
+- **64-Bit Mod Return Values & Logging**: Fixed native engine calls from WAMR code mods always returning `0` on 64-bit builds (restoring randomizer and Archipelago mods), and fixed `--mod-log` producing empty log files on 64-bit targets.
+- **Version-Specific Mods**: Mods declaring `game = black` or `game = white` in their manifest are now prevented from loading in the opposite version and appear as `Unavailable` (with the required version noted) in both the in-game Settings and the launcher.
+- **Launcher Mod Updates**: Fixed the launcher caching initial metadata indefinitely for index mods published without an explicit version number, allowing new releases to be detected.
+
+### Real-Map Battles & Spot Editor
+- **Gym Statue Pedestals**: Grounded statue pedestals in Striaton and Nacrene Gyms so their top surfaces no longer float detached from their bases.
+- **Nuvema Bedroom Battles**: Removed the rival's floating `!` emote icon above the player's bedroom and resolved z-fighting on the ruined bedroom rug during the opening battles.
+- **Props on Rebuilt Furniture**: Props placed atop reconstructed indoor furniture now rest properly on the rebuilt surface; restored Striaton Gym's counter geometry with the cash register seated on top.
+
+### Fixes
+- **Post-Catch Nickname Transition**: Eliminated screen flickering and ghosted Pokémon afterimages following a catch, preserved button presses during fade-in, removed a two-second black-screen delay before the nickname prompt, and prevented the dialogue box from disappearing for a single frame after selecting `NO`.
+- **Kosmos Pokédex Transitions**: Fixed multi-step fade transitions repeatedly capturing and releasing frame snapshots when flipping pages in the Kosmos Pokédex.
+- **Relay Connection Errors**: Fixed failed hosting attempts from **Your Games** (when the relay is unreachable) dropping into a duplicate games list without explanation; the menu now stays on the Play Together screen and displays an error message.
+- **Plasma C-Gear Notice**: Fixed the C-Gear warning text before the Continue screen being truncated and overlapping below its confirmation prompt in the Plasma style.
+- **HM Move Deletion Warning**: Restored the `"HM moves can't be forgotten now."` prompt on the one-screen move-forget screen so attempting to overwrite an HM no longer appears unresponsive (#54).
+- **C-Gear First Boot Cutscene**: In one-screen mode, receiving and activating the C-Gear at Fennel's lab now expands the top-bar C-Gear drawer to play its channel-activation sequence and resumes dialogue immediately once it closes, replacing the previous silent pause while the animation ran on the hidden bottom screen (#13).
+- **Mod Settings Controls**: Styled boolean mod settings with standard `Off`/`On` toggle buttons, removed step arrows from text input rows, and preserved cursor focus on the edited option after closing a prompt instead of jumping back to the first row.
+- **ROM Replacement Cleanup (64-Bit)**: Fixed ROM re-extraction leaving behind a partially deleted `extract.old` directory that caused subsequent extractions to fail.
+- **ROM Verification Errors**: Fixed ROM validation error messages referencing Pokémon Black when rejecting an invalid Pokémon White ROM.
+- **Bottom-Bar Key Hints**: Fixed clicks and taps on bottom-bar key hints passing through to the underlying screen (such as clicking `Back` in the style chooser inadvertently returning the title menu to the title screen).
+
 ## 0.2.6
 
 Overhauled 3D battle scenes, expanded multiplayer and randomizer/Archipelago support, Mod API v6, and bug fixes.
@@ -111,6 +250,8 @@ Overhauled 3D battle scenes, expanded multiplayer and randomizer/Archipelago sup
 
 ## 0.2.5
 
+Three interface styles, ~50% faster frame times, launcher gamepad support, and bug fixes.
+
 ### One-Screen Mode & UI
 - **Interface Styles**: Added selectable UI themes for one-screen menus and battles under `Settings > Layout > Interface style` (`STYLE` in the in-game Options menu): **Kosmos** (the previous default), **Plasma** (a modern take on Black and White), and **Harmonia** (closest to the original DS interface), each with dedicated screen layouts.
 - **Style Chooser & Live Preview**: Prompt to select a UI style on first launch (reopenable anytime from the title menu with `SELECT`). Includes an interactive preview mode that lets you test the X menu, party, Bag, and battles across styles using a built-in in-memory save without touching your actual save file.
@@ -194,6 +335,8 @@ eidos now runs on the Switch and Vita, draws with each platform's native rendere
 
 ## 0.2.3
 
+Interface translations, mod icons, expanded mod APIs, and Pokédex/runtime fixes.
+
 ### Mods & Launcher
 - **Mod Icons**: The Mods page shows each mod's icon.
 - **Whiteout for Mods**: A code mod can white the player out as after a lost battle (`whiteout`): the blackout screen, the last Pokémon Center and the nurse.
@@ -215,6 +358,8 @@ eidos now runs on the Switch and Vita, draws with each platform's native rendere
 
 ## 0.2.2
 
+Launcher mod catalog, Black and White profiles, Mod API v5, and crash fixes.
+
 ### Mods & Launcher
 - **Get Mods**: The Mods page lists the mods of katalogos, our mod index, with Install and Update; a download is checked before it is unpacked. The official mods are Nuzlocke, Soul Link (multiplayer) and Exp. Share.
 - **Mod Icons**: A mod can show an item's or a Pokémon's picture from your own ROM, or its own image.
@@ -234,6 +379,8 @@ eidos now runs on the Switch and Vita, draws with each platform's native rendere
 
 ## 0.2.1
 
+Launcher hotfixes, giving items from the one-screen Bag, and N's Accumula Town battle camera fix.
+
 ### One-Screen Mode & UI
 - **Giving Items**: Giving an item from the Bag uses the one-screen party list ("Give to which Pokémon?", swapping held items) instead of the DS screen.
 
@@ -247,6 +394,8 @@ eidos now runs on the Switch and Vita, draws with each platform's native rendere
 PS: Honestly I'm only pushing this because the launcher is broken LOL.
 
 ## 0.2.0
+
+Android/iOS builds, online Union Room, Mystery Gift, GPU rendering, and localized one-screen UI.
 
 ### One-Screen Mode & UI
 - **Text Boxes**: Speech, narration and system messages are redrawn as one-screen boxes in the game's font; lists, YES / NO and the field's menus (Union Room talk, Battle Subway) are our own lists.
@@ -305,12 +454,16 @@ PS: Honestly I'm only pushing this because the launcher is broken LOL.
 
 ## 0.1.9
 
+Fixes for the title screen save list, naming keyboard softlock, and one-screen keyboard navigation.
+
 ### Bug Fixes
 - **Saves**: Fixed title screen failing to display existing saves after quitting an unsaved New Game; the menu now properly selects the last-played save (#10).
 - **One-Screen UI**: Fixed naming keyboard rendering behind the Multiplayer screen and softlocking input (#9).
 - **Keyboard Navigation**: Fixed one-screen keyboard D-pad/arrow controls using original DS key coordinates instead of matching the visible layout (#7).
 
 ## 0.1.8
+
+Touch controls, reworked PC storage, ROM library, controller glyphs, performance gains, and fixes.
 
 ### One-Screen Mode & UI
 - **Touch & Mouse Movement**: Added an on-screen virtual stick: drag to walk, push past the outer ring to run, and tap NPCs to interact.
@@ -352,6 +505,8 @@ PS: Honestly I'm only pushing this because the launcher is broken LOL.
 
 ## 0.1.7
 
+Smooth menu fades, animated Pokédex sprites, ~150 hand-placed battle cameras, and macOS fixes.
+
 ### One-Screen Mode & UI
 - **Menus & Apps**: Smooth fades when menus and apps open and close, with no flashes or black frames, and a quick return to the menu. Menu icons use the game's own sprites, and the interface has more room in small windows such as 1280x720.
 - **Pokédex**: Animated Pokémon sprites and a short opening animation.
@@ -372,6 +527,8 @@ PS: Honestly I'm only pushing this because the launcher is broken LOL.
 - macOS: Fixed a crash when choosing your ROM.
 
 ## 0.1.6
+
+64-bit builds, SDL3, one-screen Remaster layout, self-updating launcher, and multiplayer fixes.
 
 ### Platforms
 - **64-bit Builds**: Windows, Linux (AppImage) and macOS (Apple silicon), with multiplayer and code mods. The game keeps the DS's own memory layout and plays the same. No more 32-bit packages.
@@ -395,10 +552,14 @@ PS: Honestly I'm only pushing this because the launcher is broken LOL.
 
 ## 0.1.5
 
+DS-accurate high-resolution 3D outlines without floor gaps or edge flicker.
+
 ### Visuals & Extras
 - **3D Outlines**: At high resolution they now match the DS: no gap or thin line under objects on the floor, and no comb or flicker along edges.
 
 ## 0.1.4
+
+Instant Text option, launcher version fix, and button/hover styling.
 
 ### Visuals & Extras
 - **Instant Text**: Each page of a message appears at once, whatever the text speed (`Settings > Extras`, or `Options > EXTRAS` in the game).
@@ -407,6 +568,8 @@ PS: Honestly I'm only pushing this because the launcher is broken LOL.
 - Shows its real version, outlines the folder, copy and remove buttons, and highlights text boxes and lists on hover.
 
 ## 0.1.3
+
+In-game Display and Sound settings, hidden console window, and GitHub rate-limit handling.
 
 ### Settings
 - **In-Game Settings**: DISPLAY and SOUND pages in the game's Options screen, changed with the arrows in the bottom bar or with L and R.
@@ -419,16 +582,22 @@ PS: Honestly I'm only pushing this because the launcher is broken LOL.
 
 ## 0.1.2
 
+Pixel scale and 3D resolution settings, sharp default 3D, and auto-sized startup window.
+
 ### Visuals & Extras
 - **Display Settings**: Pixel scale (how big each DS pixel is) and 3D resolution (how detailed the 3D is), each Auto or a fixed size. The 3D is now sharp by default.
 - The window opens at a size that fits the screen.
 
 ## 0.1.1
 
+Hotfix preventing Escape from closing the game.
+
 ### Bug Fixes
 - Escape no longer closes the game. Use the window's close button.
 
 ## 0.1.0
+
+Initial release with relay multiplayer and launcher for profiles, versions, and mods.
 
 - First release. The game asks for your own ROM on the first start.
 - **Multiplayer**: Host a game through the public relay and share the code.

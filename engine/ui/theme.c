@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "theme.h"
+#include "ui_lang.h"
 
 /* ui.c's (touch scrolling); the tests that link the styles without the interface have none */
 #pragma weak eidos_ui_note_scrollbar
@@ -112,8 +113,20 @@ int ui_hints_top(void)
 
 int ui_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n, const u32 *keys)
 {
+    /* a hint's action is always the interface's word: the bar asks for it
+     * in the game's language (the key names: ui_key_label) */
+    const char *words[2 * 16];
+    int i;
+
+    if (n > 16) {
+        n = 16;
+    }
+    for (i = 0; i < n; i++) {
+        words[2 * i] = pairs[2 * i];
+        words[2 * i + 1] = ui_tr(pairs[2 * i + 1]);
+    }
     g_hints_now = c->oy + y;
-    return (g_active->hints != NULL ? g_active->hints : ui_def_hints)(c, y, w, pairs, n, keys);
+    return (g_active->hints != NULL ? g_active->hints : ui_def_hints)(c, y, w, words, n, keys);
 }
 
 void ui_bar(EidosUiCtx *c, int x, int y, int w, int h, int num, int den)
@@ -129,6 +142,15 @@ void ui_type_tag(EidosUiCtx *c, int x, int y, int w, int type)
 void ui_status_badge(EidosUiCtx *c, int x, int y, int status)
 {
     (g_active->status_badge != NULL ? g_active->status_badge : ui_def_status_badge)(c, x, y, status);
+}
+
+void ui_tag(EidosUiCtx *c, int x, int y, int w, int h, int corner, u32 col)
+{
+    if (g_active->tag != NULL) {
+        g_active->tag(c, x, y, w, h, corner, col);
+    } else {
+        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, corner, col, col, 255);
+    }
 }
 
 void ui_scrollbar(EidosUiCtx *c, int x, int y, int h, int first, int shown, int total, u32 accent)
@@ -152,6 +174,16 @@ void ui_message(EidosUiCtx *c, int x, int y, int w, const char *utf8)
 void ui_toast(EidosUiCtx *c, int x, int y, const char *utf8, const UiImage *icon)
 {
     (g_active->toast != NULL ? g_active->toast : ui_def_toast)(c, x, y, utf8, icon);
+}
+
+void ui_popup(EidosUiCtx *c, int x, int y, int w, const char *title, const char *text)
+{
+    (g_active->popup != NULL ? g_active->popup : ui_def_popup)(c, x, y, w, title, text);
+}
+
+int ui_popup_w(const char *title, const char *text)
+{
+    return (g_active->popup_w != NULL ? g_active->popup_w : ui_def_popup_w)(title, text);
 }
 
 void ui_cursor_corners(EidosUiCtx *c, int x, int y, int w, int h, u32 color)

@@ -414,6 +414,24 @@ static void test_bindings(EidosPlatform *p)
     BW_CHECK_EQ("escape does not quit", eidos_platform_pump(p), 1);
 }
 
+/* Whether two small files hold the same bytes (both there). */
+static int same_file(const char *a, const char *b)
+{
+    static char ta[16384], tb[16384];
+    FILE *fa = fopen(a, "rb"), *fb = fopen(b, "rb");
+    size_t na = 0, nb = 0;
+
+    if (fa != NULL) {
+        na = fread(ta, 1, sizeof ta, fa);
+        fclose(fa);
+    }
+    if (fb != NULL) {
+        nb = fread(tb, 1, sizeof tb, fb);
+        fclose(fb);
+    }
+    return fa != NULL && fb != NULL && na == nb && na < sizeof ta && memcmp(ta, tb, na) == 0;
+}
+
 static void snapshot(int *o, int *k, int *pk, int *pi)
 {
     int i, b, s, n = 0;
@@ -432,7 +450,7 @@ static void snapshot(int *o, int *k, int *pk, int *pi)
 
 static void test_file(void)
 {
-    enum { N = 12 * EIDOS_BIND_SLOTS };
+    enum { NBUTTONS = 13, N = NBUTTONS * EIDOS_BIND_SLOTS };     /* (the DS's twelve and fast forward) */
     int o1[EIDOS_OPT_COUNT], o2[EIDOS_OPT_COUNT];
     int k1[N], k2[N], pk1[N], pk2[N], pi1[N], pi2[N];
     FILE *fp;
@@ -441,6 +459,7 @@ static void test_file(void)
     char *argv_bad[] = { "x", "--volume", "loud" };
     int i;
 
+    BW_CHECK_EQ("the snapshots hold every button", eidos_settings_button_count(), NBUTTONS);
     eidos_settings_set_path(INI);
     remove(INI);
     BW_CHECK_EQ("no file -> defaults", eidos_settings_load(), 1);
@@ -489,6 +508,25 @@ static void test_file(void)
     BW_CHECK_EQ("reset bindings clears pad custom", eidos_settings_pad_custom(), 0);
     BW_CHECK_EQ("reload", eidos_settings_load(), 0);
     BW_CHECK_EQ("pad custom back from the file", eidos_settings_pad_custom(), 1);
+
+    /* A second file kept the same (a standalone game's other game profile):
+     * every save writes it too; a place that is gone neither fails the save
+     * nor is made; with none named, only the settings' own file changes. */
+    remove(INI ".other");
+    eidos_settings_share_with(INI ".other");
+    eidos_settings_set(EIDOS_OPT_SOUND_VOLUME, 20);
+    BW_CHECK_EQ("commit with a shared file", eidos_settings_commit(), 0);
+    BW_CHECK_EQ("the shared file holds the same", same_file(INI, INI ".other"), 1);
+    BW_CHECK_EQ("no tmp left beside it", bw_path_kind_utf8(INI ".other.tmp"), BW_PATH_NONE);
+    eidos_settings_share_with("test_settings_no_such_folder/settings.ini");
+    eidos_settings_set(EIDOS_OPT_SOUND_VOLUME, 21);
+    BW_CHECK_EQ("a shared place that is gone does not fail the save", eidos_settings_commit(), 0);
+    BW_CHECK_EQ("and its folder is not made", bw_path_kind_utf8("test_settings_no_such_folder"), BW_PATH_NONE);
+    eidos_settings_share_with(NULL);
+    eidos_settings_set(EIDOS_OPT_SOUND_VOLUME, 22);
+    BW_CHECK_EQ("commit with none", eidos_settings_commit(), 0);
+    BW_CHECK_EQ("the other file stays as it was", same_file(INI, INI ".other"), 0);
+    remove(INI ".other");
 
     /* Hand edits: unknown keys and bad values are ignored with a warning. */
     fp = fopen(INI, "wb");
@@ -553,6 +591,82 @@ static void test_file(void)
                                 eidos_settings_get(EIDOS_OPT_SOUND_VOLUME)), 100);
     }
     remove(INI);
+}
+
+/* The game's own options (sdk/game_options.c in the game): a save's five values here, when g_game_on. */
+static int g_game_on;
+static int g_game_val[5] = { 2, 1, 1, 1, 0 };
+
+int bw_game_option_get(int which);
+int bw_game_option_set(int which, int value);
+
+int bw_game_option_get(int which)
+{
+    return g_game_on && which >= 0 && which < 5 ? g_game_val[which] : -1;
+}
+
+int bw_game_option_set(int which, int value)
+{
+    if (!g_game_on || which < 0 || which >= 5) {
+        return -1;
+    }
+    if (which == 4 && value == 1) {
+        return EIDOS_SETTINGS_REFUSED;      /* (the game's "no save" refusal) */
+    }
+    g_game_val[which] = value;
+    return 0;
+}
+
+static void test_game_options(void)
+{
+    char text[4096];
+    FILE *fp;
+    size_t n;
+    int dirty;
+
+    (void)eidos_settings_commit();
+    dirty = eidos_settings_dirty();
+    BW_CHECK_EQ("clean before", dirty, 0);
+    BW_CHECK_EQ("a game option", eidos_settings_option_is_game(EIDOS_OPT_GAME_TEXT_SPEED), 1);
+    BW_CHECK_EQ("the last game option", eidos_settings_option_is_game(EIDOS_OPT_GAME_BUTTON_MODE), 1);
+    BW_CHECK_EQ("not a game option", eidos_settings_option_is_game(EIDOS_OPT_FAST_SPEED), 0);
+
+    /* no game: the game's defaults, and nothing to set */
+    g_game_on = 0;
+    BW_CHECK_EQ("no game: text speed mid", eidos_settings_get(EIDOS_OPT_GAME_TEXT_SPEED), 1);
+    BW_CHECK_EQ("no game: save before IR", eidos_settings_get(EIDOS_OPT_GAME_BUTTON_MODE), 0);
+    BW_CHECK_EQ("no game: a set fails", eidos_settings_set(EIDOS_OPT_GAME_TEXT_SPEED, 2), -1);
+
+    /* a game: the save's values, read and written there and nowhere else */
+    g_game_on = 1;
+    BW_CHECK_EQ("the save's text speed", eidos_settings_get(EIDOS_OPT_GAME_TEXT_SPEED), 2);
+    BW_CHECK_EQ("the save's sound", eidos_settings_get(EIDOS_OPT_GAME_SOUND), 1);
+    BW_CHECK_EQ("a set", eidos_settings_set(EIDOS_OPT_GAME_TEXT_SPEED, 0), 0);
+    BW_CHECK_EQ("written to the save", g_game_val[0], 0);
+    BW_CHECK_EQ("read back", eidos_settings_get(EIDOS_OPT_GAME_TEXT_SPEED), 0);
+    BW_CHECK_EQ("a value past the last is the last", eidos_settings_set(EIDOS_OPT_GAME_BATTLE_SCENE, 9), 0);
+    BW_CHECK_EQ("clamped", g_game_val[1], 1);
+    BW_CHECK_EQ("the game's refusal comes back",
+                eidos_settings_set(EIDOS_OPT_GAME_BUTTON_MODE, 1), EIDOS_SETTINGS_REFUSED);
+    BW_CHECK_EQ("the refused value is not set", eidos_settings_get(EIDOS_OPT_GAME_BUTTON_MODE), 0);
+    BW_CHECK_EQ("the settings are not dirty by it", eidos_settings_dirty(), 0);
+
+    /* the settings file never holds them */
+    BW_CHECK_EQ("commit", eidos_settings_commit(), 0);
+    fp = fopen(INI, "rb");
+    BW_CHECK_EQ("the file is there", fp != NULL, 1);
+    if (fp != NULL) {
+        n = fread(text, 1, sizeof text - 1, fp);
+        text[n] = '\0';
+        fclose(fp);
+        BW_CHECK_EQ("no [game] section in the file", strstr(text, "[game]") == NULL, 1);
+        BW_CHECK_EQ("no game option in the file", strstr(text, "text_speed") == NULL, 1);
+    }
+    /* a reset of the port's settings leaves the save's alone */
+    eidos_settings_defaults();
+    BW_CHECK_EQ("defaults keep the save's value", eidos_settings_get(EIDOS_OPT_GAME_TEXT_SPEED), 0);
+    eidos_settings_revert();
+    g_game_on = 0;
 }
 
 static void test_gain(void)
@@ -629,6 +743,7 @@ int main(void)
     eidos_settings_detach();
     eidos_platform_quit(p);
     test_file();
+    test_game_options();
     /* The relay's port: 4141 by default, and typed as digits. */
     eidos_settings_net_defaults();
     BW_CHECK_EQ("the relay port is the relay's own",

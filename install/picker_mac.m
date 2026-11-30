@@ -51,3 +51,61 @@ int bw_pick_rom_mac(void *parent, const char *title, char *out, size_t n)
     }
     return rc;
 }
+
+/*
+ * The SAVES window's panels (install/picker.h, bw_pick_save): NSOpenPanel
+ * for a save to import, NSSavePanel for an export with `name` offered.  The
+ * export's path is written by the caller as a new file, so the panel's own
+ * "replace?" question is left to it: the caller refuses a name that is
+ * taken.  A sandboxed app needs the user-selected read-write entitlement
+ * for the export.
+ */
+int bw_pick_save_mac(void *parent, int what, const char *title, const char *name, char *out, size_t n);
+
+int bw_pick_save_mac(void *parent, int what, const char *title, const char *name, char *out, size_t n)
+{
+    int rc = BW_PICK_CANCELLED;
+
+    @autoreleasepool {
+        NSURL *url = nil;
+        NSModalResponse r;
+
+        if (what == BW_PICK_SAVE_EXPORT) {
+            NSSavePanel *panel = [NSSavePanel savePanel];
+
+            [panel setMessage:[NSString stringWithUTF8String:title]];
+            [panel setNameFieldStringValue:[NSString stringWithUTF8String:name != NULL ? name : "save.sav"]];
+            [panel setCanCreateDirectories:YES];
+            r = [panel runModal];
+            if (r == NSModalResponseOK) {
+                url = [panel URL];
+            }
+        } else {
+            NSOpenPanel *panel = [NSOpenPanel openPanel];
+
+            [panel setCanChooseFiles:YES];
+            [panel setCanChooseDirectories:NO];
+            [panel setAllowsMultipleSelection:NO];
+            [panel setMessage:[NSString stringWithUTF8String:title]];
+            r = [panel runModal];
+            if (r == NSModalResponseOK && [[panel URLs] count] > 0) {
+                url = [[panel URLs] objectAtIndex:0];
+            }
+        }
+        if (url != nil) {
+            const char *p = [url fileSystemRepresentation];
+            size_t len = p != NULL ? strlen(p) : 0;
+
+            if (len > 0 && len < n) {
+                memcpy(out, p, len + 1);
+                rc = BW_PICK_OK;
+            } else {
+                rc = BW_PICK_UNAVAILABLE;
+            }
+        }
+        if (parent != NULL) {
+            [(NSWindow *)parent makeKeyAndOrderFront:nil];
+        }
+    }
+    return rc;
+}

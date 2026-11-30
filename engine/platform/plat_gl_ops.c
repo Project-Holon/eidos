@@ -29,6 +29,7 @@ static void op_one_set(EidosGpu *g, int on, int world, int screen, const SDL_Rec
 static void op_one_canvas(EidosGpu *g, const unsigned char *rgba, int w, int h, const SDL_Rect *rect)
 { eidos_gl_one_canvas(gl(g), rgba, w, h, rect); }
 static void op_one_bottom(EidosGpu *g, int px) { eidos_gl_one_bottom(gl(g), px); }
+static void op_one_box(EidosGpu *g, const SDL_Rect *box) { eidos_gl_one_box(gl(g), box); }
 static int op_matches_3d(const EidosGpu *g, int screen, int out_w, int out_h)
 { return eidos_gl_3d_matches(glc(g), screen, out_w, out_h); }
 static int op_compose_2d(EidosGpu *g, const struct G2dGpuFrame *f, unsigned char *readback,
@@ -74,6 +75,8 @@ static void op_set_world_backdrop(EidosGpu *g, unsigned rgb)
 { eidos_gl_set_world_backdrop(gl(g), rgb); }
 static void op_set_3d_zero(EidosGpu *g, const unsigned char *zero, int w, int h)
 { eidos_gl_set_3d_zero(gl(g), zero, w, h); }
+static void op_set_3d_side(EidosGpu *g, const unsigned char *side, int w, int h)
+{ eidos_gl_set_3d_side(gl(g), side, w, h); }
 static int op_read3d(EidosGpu *g, unsigned char *out, int w, int h)
 { return eidos_gl_read3d(gl(g), out, w, h); }
 static int op_read3d_1x(EidosGpu *g, const struct G3dSnapshot *snap, unsigned char *out, int async)
@@ -89,20 +92,23 @@ static void op_present_dual(EidosGpu *g, int out_w, int out_h, const SDL_Rect ds
                             int out2_w, int out2_h, const SDL_Rect dst2[2],
                             const SDL_Rect *cover)
 { eidos_gl_present_dual(gl(g), out_w, out_h, dst, out2_w, out2_h, dst2, cover); }
+static void op_set_screen_fill(EidosGpu *g, int screen, unsigned level)
+{ eidos_gl_set_screen_fill(gl(g), screen, level); }
 
 static const EidosGpuOps g_gl_ops = {
     "OpenGL",
     op_destroy,
     op_upload, op_present, op_grab, op_upload_panel, op_present_panel,
-    op_one_set, op_one_canvas, op_one_bottom, op_matches_3d,
+    op_one_set, op_one_canvas, op_one_bottom, op_one_box, op_matches_3d,
     op_compose_2d, op_ready_2d, op_pixels_2d,
     op_view_keep3d, op_view_upload, op_view_free, op_view_begin, op_view_draw, op_view_draw_fx,
     op_view_read, op_view_end,
     op_has3d, op_capture, op_show_capture, op_render3d, op_set_edges, op_set_3d, op_set_3d2d,
-    op_set_3d_from2d, op_set_3d2d_shown, op_set_world_backdrop, op_set_3d_zero, op_read3d,
-    op_read3d_1x,
+    op_set_3d_from2d, op_set_3d2d_shown, op_set_world_backdrop, op_set_3d_zero, op_set_3d_side,
+    op_read3d, op_read3d_1x,
     op_set_vsync,
     op_present_dual,
+    op_set_screen_fill,
 };
 
 EidosGpu *eidos_gpu_create_gl(SDL_Window *window)

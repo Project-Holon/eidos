@@ -119,8 +119,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
     @Override public void onDisplayRemoved(int id) { update(); }
     @Override public void onDisplayChanged(int id) {
         /* a new size or rotation: the SurfaceView was sized for the old one */
-        if (shown != null && shown.getDisplay().getDisplayId() == id && shown.resized()) {
-            hide();
+        if (shown != null && shown.getDisplay().getDisplayId() == id) {
+            shown.relayout();       /* in place: the window is never closed */
         }
         update();
     }
@@ -129,6 +129,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
     private static final class Screen extends Presentation implements SurfaceHolder.Callback {
 
         private final android.graphics.Point laidOut = new android.graphics.Point();
+        private SurfaceView view;
         /* the finger that is the stylus (MotionEvent pointer id), or -1 */
         private int stylus = -1;
 
@@ -136,26 +137,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
             super(context, display);
         }
 
-        /* the display's size is no longer the one the view was laid out for */
-        boolean resized() {
-            android.graphics.Point now = new android.graphics.Point();
-
-            getDisplay().getRealSize(now);
-            return !now.equals(laidOut);
-        }
-
-        @Override
-        protected void onCreate(Bundle state) {
-            super.onCreate(state);
-            FrameLayout root = new FrameLayout(getContext());
-            SurfaceView view = new SurfaceView(getContext());
-            android.graphics.Point size = new android.graphics.Point();
+        /* the DS screen's shape (256 x 192), as large as fits the display */
+        private static FrameLayout.LayoutParams fit(android.graphics.Point size) {
             int w, h;
 
-            /* the DS screen's shape (256 x 192), as large as fits, centred
-             * on black: the game copies its picture in at this size */
-            getDisplay().getRealSize(size);
-            laidOut.set(size.x, size.y);
             if ((long) size.x * 192 <= (long) size.y * 256) {
                 w = size.x;
                 h = size.x * 192 / 256;
@@ -163,11 +148,45 @@ final class DualScreen implements DisplayManager.DisplayListener {
                 h = size.y;
                 w = size.y * 256 / 192;
             }
+            return new FrameLayout.LayoutParams(Math.max(1, w), Math.max(1, h), Gravity.CENTER);
+        }
+
+        /* The display changed (Android says so for its brightness, refresh
+         * rate or power too): only a new size lays the view out again, in
+         * place, and its surface then reports the new size (surfaceChanged).
+         * The window stays: closing it would blank the display and take
+         * the game out of two-display mode for a moment. */
+        void relayout() {
+            android.graphics.Point now = new android.graphics.Point();
+
+            if (view == null) {
+                return;
+            }
+            getDisplay().getRealSize(now);
+            if (now.equals(laidOut)) {
+                return;
+            }
+            Log.i(TAG, "dual screen: display " + getDisplay().getDisplayId() + " now "
+                    + now.x + "x" + now.y + " (was " + laidOut.x + "x" + laidOut.y + ")");
+            laidOut.set(now.x, now.y);
+            view.setLayoutParams(fit(now));
+        }
+
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            FrameLayout root = new FrameLayout(getContext());
+            android.graphics.Point size = new android.graphics.Point();
+
+            view = new SurfaceView(getContext());
+            /* centred on black: the game copies its picture in at this size */
+            getDisplay().getRealSize(size);
+            laidOut.set(size.x, size.y);
             root.setBackgroundColor(Color.BLACK);
             view.getHolder().setFormat(PixelFormat.RGBA_8888);
             view.getHolder().addCallback(this);
             view.setOnTouchListener(this::touch);
-            root.addView(view, new FrameLayout.LayoutParams(w, h, Gravity.CENTER));
+            root.addView(view, fit(size));
             setContentView(root);
             /* touches only: the buttons and sticks stay with the game's
              * window, which a focused window here would take them from */
@@ -238,7 +257,17 @@ final class DualScreen implements DisplayManager.DisplayListener {
             return true;
         }
 
-        @Override public void surfaceCreated(SurfaceHolder holder) { }
+        @Override
+        public void surfaceCreated(SurfaceHolder holder) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                /* as the game's own surface (EidosActivity): 60 a second */
+                try {
+                    holder.getSurface().setFrameRate(60.0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+                } catch (IllegalArgumentException | IllegalStateException e) {
+                    Log.w(TAG, "dual screen: no frame rate", e);
+                }
+            }
+        }
 
         @Override
         public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {

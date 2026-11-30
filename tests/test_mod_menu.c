@@ -256,6 +256,28 @@ static int build_tree(void)
         != 0) {
         return -1;
     }
+    /* The third mod's declaration: version 7's lines (a tab of its own, a
+     * one-word text, a password, buttons and the mod's own rows). */
+    n = snprintf(path, sizeof path, "%s/gamma.ini", T_MOD_C);
+    if (n < 0 || (size_t)n >= sizeof path) {
+        return -1;
+    }
+    if (write_file(path,
+                   "option g.under bool \"Under the mod\" on\n"
+                   "tab \"Gamma Online\"\n"
+                   "heading \"Sign in\"\n"
+                   "option g.user text \"User name\" 20 \"\" word ?g.who=\n"
+                   "option g.pass secret \"Password\" 64 ?g.who= @lobby\n"
+                   "button g.signin \"Sign in\" ?g.who=\n"
+                   "show g.who \"Signed in as\"\n"
+                   "button g.signout \"Sign out\" ?g.who!=\n"
+                   "help g.user \"Your user name.\"\n"
+                   "tab \"Gamma Two\"\n"
+                   "option g.two bool \"Second tab\" off\n"
+                   "option g.bad secret \"Bad\" 8 \"default\"\n")
+        != 0) {
+        return -1;
+    }
     /* A file in the mods folder is not a folder, so it is no orphan. */
     n = snprintf(path, sizeof path, "%s/loose.txt", T_MODS);
     if (n < 0 || (size_t)n >= sizeof path) {
@@ -890,6 +912,180 @@ int main(void)
         }
         remove(T_ROOT "/mods/notamod.txt");
         (void)BW_RMDIR(T_ROOT "/mods");
+    }
+
+    printf("version 7: a mod's own tabs, passwords, buttons and rows\n");
+    {
+        u32 g, o, user = 99, pass = 99, signin = 99, who = 99, out = 99, two = 99;
+        char buf[160];
+
+        bw_clear_mods();
+        BW_REQUIRE("the third mod is added again", bw_add_mod_root(T_MOD_C) == 0);
+        bw_mod_menu_open();
+        g = (u32)index_of_ns("gamma");
+        BW_REQUIRE("the third mod is listed", g < bw_mod_menu_count());
+        BW_CHECK_EQ("it has two tabs", (long)bw_mod_menu_tab_count(g), 2);
+        BW_CHECK_EQ("the first tab's title", strcmp(bw_mod_menu_tab_title(g, 0), "Gamma Online"), 0);
+        BW_CHECK_EQ("the second tab's title", strcmp(bw_mod_menu_tab_title(g, 1), "Gamma Two"), 0);
+        BW_CHECK_EQ("the bad password (a default) is refused", (long)bw_mod_menu_option_count(g), 7);
+        for (o = 0; o < bw_mod_menu_option_count(g); o++) {
+            const char *k = bw_mod_menu_option_key(g, o);
+
+            if (strcmp(k, "g.user") == 0) user = o;
+            if (strcmp(k, "g.pass") == 0) pass = o;
+            if (strcmp(k, "g.signin") == 0) signin = o;
+            if (strcmp(k, "g.who") == 0) who = o;
+            if (strcmp(k, "g.signout") == 0) out = o;
+            if (strcmp(k, "g.two") == 0) two = o;
+        }
+        BW_REQUIRE("every row is declared", user < 99 && pass < 99 && signin < 99 && who < 99 && out < 99 && two < 99);
+        BW_CHECK_EQ("a line before any tab stays under the mod", (long)bw_mod_menu_option_tab(g, 0), -1);
+        BW_CHECK_EQ("the user name is on the first tab", (long)bw_mod_menu_option_tab(g, user), 0);
+        BW_CHECK_EQ("the second tab's option is on it", (long)bw_mod_menu_option_tab(g, two), 1);
+        BW_CHECK_EQ("the password is a secret", (long)bw_mod_menu_option_kind(g, pass), BW_MOD_SETTING_SECRET);
+        BW_CHECK_EQ("and never a lobby rule", (long)bw_mod_menu_option_in_lobby(g, pass), 0);
+        BW_CHECK_EQ("the button's kind", (long)bw_mod_menu_option_kind(g, signin), BW_MOD_SETTING_BUTTON);
+        BW_CHECK_EQ("the mod's row's kind", (long)bw_mod_menu_option_kind(g, who), BW_MOD_SETTING_SHOW);
+        BW_CHECK_EQ("the user name is one word", (long)bw_mod_menu_option_word(g, user), 1);
+        BW_CHECK_EQ("the heading is its own", strcmp(bw_mod_menu_option_heading(g, user), "Sign in"), 0);
+        BW_CHECK_EQ("signed out: the user name shows", (long)bw_mod_menu_option_shown(g, user), 1);
+        BW_CHECK_EQ("and Sign in", (long)bw_mod_menu_option_shown(g, signin), 1);
+        BW_CHECK_EQ("the empty row is hidden", (long)bw_mod_menu_option_shown(g, who), 0);
+        BW_CHECK_EQ("and Sign out", (long)bw_mod_menu_option_shown(g, out), 0);
+
+        BW_CHECK_EQ("a password may hold a quote",
+                    (long)bw_mod_menu_option_set_text(g, pass, "p\"ss word!"), 0);
+        BW_CHECK_EQ("a text may not", (long)bw_mod_menu_option_set_text(g, user, "a\"b"), -1);
+        BW_CHECK_EQ("the user name is set", (long)bw_mod_menu_option_set_text(g, user, "Player"), 0);
+        bw_mod_menu_set_namespace("gamma");
+        BW_CHECK_EQ("the mod reads its password", (long)bw_mod_menu_setting_text("g.pass", buf, sizeof buf), 10);
+        BW_CHECK_EQ("as typed", strcmp(buf, "p\"ss word!"), 0);
+        BW_CHECK_EQ("the mod clears it", (long)bw_mod_menu_setting_set_text("g.pass", ""), 0);
+        BW_CHECK_EQ("it reads empty", (long)bw_mod_menu_setting_text("g.pass", buf, sizeof buf), 0);
+        BW_CHECK_EQ("the mod sets its row", (long)bw_mod_menu_setting_show("g.who", "Player"), 0);
+        BW_CHECK_EQ("a row it does not declare", (long)bw_mod_menu_setting_show("g.nope", "x"), -1);
+        BW_CHECK_EQ("a line end is refused", (long)bw_mod_menu_setting_show("g.who", "a\nb"), -1);
+        bw_mod_menu_set_namespace("alpha");
+        BW_CHECK_EQ("another mod cannot set it", (long)bw_mod_menu_setting_show("g.who", "x"), -1);
+        bw_mod_menu_set_namespace(NULL);
+        BW_CHECK_EQ("signed in: the row shows", (long)bw_mod_menu_option_shown(g, who), 1);
+        BW_CHECK_EQ("Sign out shows (!=)", (long)bw_mod_menu_option_shown(g, out), 1);
+        BW_CHECK_EQ("the user name hides", (long)bw_mod_menu_option_shown(g, user), 0);
+        BW_CHECK_EQ("the row's text", strcmp(bw_mod_menu_option_text(g, who, buf, sizeof buf), "Player"), 0);
+        BW_CHECK_EQ("a button can be pressed", (long)bw_mod_menu_press(g, signin), 0);
+        BW_CHECK_EQ("a row that is no button cannot", (long)bw_mod_menu_press(g, who), -1);
+
+        BW_CHECK_EQ("the password is set once more",
+                    (long)bw_mod_menu_option_set_text(g, pass, "secret1"), 0);
+        BW_REQUIRE("the choices' path", choices_path(path, sizeof path, "gamma") == 0);
+        BW_REQUIRE("the choices are written", read_file(path, text, sizeof text) != NULL);
+        BW_CHECK_EQ("they keep the user name", strstr(text, "g.user = \"Player\"") != NULL, 1);
+        BW_CHECK_EQ("never the password", strstr(text, "secret1") == NULL && strstr(text, "g.pass") == NULL, 1);
+        BW_CHECK_EQ("nor a button or a mod's row",
+                    strstr(text, "g.signin") == NULL && strstr(text, "g.who") == NULL, 1);
+        bw_mod_menu_clear_secrets();
+        BW_CHECK_EQ("the settings close: the password is forgotten",
+                    bw_mod_menu_option_text(g, pass, buf, sizeof buf)[0], 0);
+    }
+
+    /* The game here is English (no cartridge), so strings.en.txt and the
+     * manifest's `.en` lines are the game's language's (docs/mod-strings.md). */
+    printf("a mod's own words: name.<lang>, description.<lang> and @key texts\n");
+    {
+        static const char *const e_files[] = {
+            T_ROOT "/e/eidos_mod.txt", T_ROOT "/e/e.ini", T_ROOT "/e/strings.txt",
+            T_ROOT "/e/strings.en.txt", T_MODS "/epsilon/settings.ini",
+            T_MODS "/epsilon/settings.ini.tmp"
+        };
+        u32 e, o, lives = 99, cap = 99, tag = 99, lob = 99, cond = 99, miss = 99;
+        char buf[160];
+        size_t i;
+
+        BW_REQUIRE("the fifth mod's folder", make_dirs(T_ROOT "/e") == 0);
+        BW_REQUIRE("its manifest",
+                   make_mod(T_ROOT "/e", "name = Epsilon\nname.en = Epsilon Words\nname.fr = Mots\n"
+                                         "description = Plain.\ndescription.en = In English.\n"
+                                         "settings = e.ini\n") == 0);
+        BW_REQUIRE("its words", write_file(T_ROOT "/e/strings.txt",
+                                           "# the plain words\n"
+                                           "e.lives = Lives\ne.cap = Caps\ne.cap.off = Off\n"
+                                           "e.cap.gym = Gym\ne.group = Rules\ne.tab = Words\n"
+                                           "e.help = How many.\ne.mode = Solo\n"
+                                           "e.mode.line = On your own.\n"
+                                           "e.a.key.longer.than.a.title.may.be = Long key\n") == 0);
+        BW_REQUIRE("its English words", write_file(T_ROOT "/e/strings.en.txt",
+                                                   "e.lives = Lives left\ne.cap.gym = Gym leader\n"
+                                                   "e.cap.off =\n") == 0);
+        BW_REQUIRE("its declaration", write_file(T_ROOT "/e/e.ini",
+                                                 "mode solo @e.mode @e.mode.line\n"
+                                                 "heading @e.group\n"
+                                                 "option e.lives int @e.lives 0 10 3\n"
+                                                 "help e.lives @e.help\n"
+                                                 "option e.cap choice @e.cap @e.cap.off|@e.cap.gym\n"
+                                                 "option e.tag choice \"Tagged\" @e.cap.off|@e.cap.gym @solo\n"
+                                                 "option e.lob choice \"Lobby\" @e.cap.off|@e.cap.gym @lobby\n"
+                                                 "option e.cond bool \"Shown\" on ?e.cap=@e.cap.gym\n"
+                                                 "tab @e.tab\n"
+                                                 "option e.miss bool @e.missing off\n"
+                                                 "tab \"A tab title longer than it may be\"\n"
+                                                 "option e.long bool \"On the long tab\" on\n"
+                                                 "tab @e.a.key.longer.than.a.title.may.be\n") == 0);
+        bw_clear_mods();
+        BW_REQUIRE("the fifth mod is added", bw_add_mod_root(T_ROOT "/e") == 0);
+        bw_mod_menu_open();
+        e = (u32)index_of_ns("epsilon");
+        BW_REQUIRE("the namespace comes from the plain name", e < bw_mod_menu_count());
+        BW_CHECK_EQ("the name in the game's language", strcmp(bw_mod_menu_name_at(e), "Epsilon Words"), 0);
+        BW_CHECK_EQ("the description in the game's language",
+                    strcmp(bw_mod_menu_about_at(e, 0), "In English."), 0);
+        for (o = 0; o < bw_mod_menu_option_count(e); o++) {
+            const char *k = bw_mod_menu_option_key(e, o);
+
+            if (strcmp(k, "e.lives") == 0) lives = o;
+            if (strcmp(k, "e.cap") == 0) cap = o;
+            if (strcmp(k, "e.tag") == 0) tag = o;
+            if (strcmp(k, "e.lob") == 0) lob = o;
+            if (strcmp(k, "e.cond") == 0) cond = o;
+            if (strcmp(k, "e.miss") == 0) miss = o;
+        }
+        BW_REQUIRE("every option is declared",
+                   lives < 99 && cap < 99 && tag < 99 && lob < 99 && cond < 99 && miss < 99);
+        BW_CHECK_EQ("a label from the language's file",
+                    strcmp(bw_mod_menu_option_label(e, lives), "Lives left"), 0);
+        BW_CHECK_EQ("a help line from the plain file", strcmp(bw_mod_menu_option_help(e, lives), "How many."), 0);
+        BW_CHECK_EQ("the heading", strcmp(bw_mod_menu_option_heading(e, lives), "Rules"), 0);
+        BW_CHECK_EQ("an empty line is as none: the plain choice",
+                    strcmp(bw_mod_menu_option_choice(e, cap, 0), "Off"), 0);
+        BW_CHECK_EQ("a choice from the language's file", strcmp(bw_mod_menu_option_choice(e, cap, 1), "Gym leader"), 0);
+        BW_CHECK_EQ("the value shown", strcmp(bw_mod_menu_option_text(e, cap, buf, sizeof buf), "Off"), 0);
+        BW_CHECK_EQ("@key names are not the mode word", (long)bw_mod_menu_option_choice_count(e, tag), 2);
+        BW_CHECK_EQ("the mode word after them still is", (long)bw_mod_menu_option_in_mode(e, tag, 0), 1);
+        BW_CHECK_EQ("@lobby after them", (long)bw_mod_menu_option_in_lobby(e, lob), 1);
+        BW_CHECK_EQ("and the names stay two", (long)bw_mod_menu_option_choice_count(e, lob), 2);
+        BW_CHECK_EQ("a condition on a @key choice: not yet", (long)bw_mod_menu_option_shown(e, cond), 0);
+        BW_CHECK_EQ("the choice is set", (long)bw_mod_menu_option_set(e, cap, 1), 0);
+        BW_CHECK_EQ("a condition on a @key choice: now", (long)bw_mod_menu_option_shown(e, cond), 1);
+        BW_CHECK_EQ("the tab's title", strcmp(bw_mod_menu_tab_title(e, 0), "Words"), 0);
+        BW_CHECK_EQ("a long title keeps its tab", (long)bw_mod_menu_tab_count(e), 3);
+        BW_CHECK_EQ("cut to 31 bytes", (long)strlen(bw_mod_menu_tab_title(e, 1)), 31);
+        BW_CHECK_EQ("from its start", strncmp(bw_mod_menu_tab_title(e, 1), "A tab title longer than it may", 30), 0);
+        for (o = 0; o < bw_mod_menu_option_count(e); o++) {
+            if (strcmp(bw_mod_menu_option_key(e, o), "e.long") == 0) {
+                BW_CHECK_EQ("its option is on it", (long)bw_mod_menu_option_tab(e, o), 1);
+            }
+        }
+        BW_CHECK_EQ("a key longer than a title is kept whole",
+                    strcmp(bw_mod_menu_tab_title(e, 2), "Long key"), 0);
+        BW_CHECK_EQ("the mode's title", strcmp(bw_mod_menu_mode_title(e, 0), "Solo"), 0);
+        BW_CHECK_EQ("the mode's line", strcmp(bw_mod_menu_mode_line(e, 0), "On your own."), 0);
+        BW_CHECK_EQ("a key no file has shows as the key", strcmp(bw_mod_menu_option_label(e, miss), "e.missing"), 0);
+
+        bw_mod_menu_reset();
+        for (i = 0; i < sizeof e_files / sizeof e_files[0]; i++) {
+            remove(e_files[i]);
+        }
+        (void)BW_RMDIR(T_MODS "/epsilon");
+        (void)BW_RMDIR(T_ROOT "/e");
     }
 
     bw_mod_menu_reset();

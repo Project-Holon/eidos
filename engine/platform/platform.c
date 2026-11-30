@@ -80,6 +80,7 @@ struct EidosPlatform {
     /* typing for the one-screen layout's name entry (eidos_platform_text_mode):
      * the keyboard's letters are text, not buttons; the arrows still move */
     int text_mode;
+    int fast_held, fast_on;         /* fast forward's control is held; fast forward is on (held, or toggled) */
     int pad_last;                   /* the last input came from a pad      */
     unsigned long long pad_owns_until;  /* SDL_GetTicks: a pad is in use until
                                        then, and the keyboard waits (see
@@ -138,6 +139,7 @@ struct EidosPlatform {
     double            rs_pos;
     s16               rs_hist[4][2];
     const struct G2dGpuFrame *gpu2d_frame[2]; /* the GPU composes the screen at the present */
+    int screen3d;               /* the screen the frame's 3D is on (EidosUiView.follow_3d) */
 };
 
 /* ------------------------------------------------------------------ */
@@ -166,6 +168,7 @@ static const EidosKeyBinding k_default_keymap[] = {
     { SDL_SCANCODE_RETURN,    EIDOS_PAD_START },
     { SDL_SCANCODE_RSHIFT,    EIDOS_PAD_SELECT },
     { SDL_SCANCODE_BACKSPACE, EIDOS_PAD_SELECT },
+    { SDL_SCANCODE_TAB,       EIDOS_PAD_FAST },
 };
 
 const EidosKeyBinding *eidos_default_keymap(u32 *count)
@@ -236,6 +239,7 @@ static const EidosPadBinding k_default_padmap[] = {
     { EIDOS_PADBIND_AXIS_POS, SDL_GAMEPAD_AXIS_LEFTX,         EIDOS_PAD_RIGHT },
     { EIDOS_PADBIND_AXIS_POS, SDL_GAMEPAD_AXIS_LEFT_TRIGGER,   EIDOS_PAD_L },
     { EIDOS_PADBIND_AXIS_POS, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,  EIDOS_PAD_R },
+    { EIDOS_PADBIND_BUTTON, SDL_GAMEPAD_BUTTON_RIGHT_STICK,    EIDOS_PAD_FAST },
 };
 
 /* Half an axis's travel (SDL axes run -32768..32767, triggers 0..32767). */
@@ -417,8 +421,15 @@ static EidosPadBinding pad_binding_for(const EidosPlatform *p, const EidosPadBin
  * builds without the interface) */
 extern int eidos_ui_debug_battle_started(void) __attribute__((weak));
 
+static int forced_pad_family(void);
+
 int eidos_platform_face_swap(const EidosPlatform *p)
 {
+    int f = forced_pad_family();
+
+    if (f >= 0) {
+        return p != NULL && p->face_default && f != 5 && f != 6;   /* (Switch and GameCube confirm on the right) */
+    }
     return p != NULL && p->face_default && pad_bottom_confirms(p->pad_type);
 }
 
@@ -526,12 +537,44 @@ static int rows_3d(void)
     return rows;
 }
 
+/* The screen the world shows: the interface's choice, or the screen the
+ * frame's 3D is on (EidosUiView.follow_3d). */
+static int world_screen(const EidosPlatform *p)
+{
+    return p->ui_view.follow_3d ? p->screen3d & 1 : p->ui_view.world_screen;
+}
+
 /* The world's part of the window: all of it, less the strip a phone's
  * hint bar keeps at the bottom (EidosUiView.bottom). */
+/* The box the interface asked the world to be drawn in
+ * (EidosUiView.box_*), when it is a real rectangle inside the window. */
+static int world_box(const EidosPlatform *p, SDL_Rect *box)
+{
+    const EidosUiView *v = &p->ui_view;
+    int ow, oh;
+
+    out_size(p, &ow, &oh);
+    if (p->layout != EIDOS_LAYOUT_ONE || v->box_w <= 0 || v->box_h <= 0 || v->box_x < 0 || v->box_y < 0
+        || v->box_x + v->box_w > ow || v->box_y + v->box_h > oh) {
+        return 0;
+    }
+    box->x = v->box_x;
+    box->y = v->box_y;
+    box->w = v->box_w;
+    box->h = v->box_h;
+    return 1;
+}
+
 static void world_size(const EidosPlatform *p, int *w, int *h)
 {
     int b = p->ui_view.bottom;
+    SDL_Rect box;
 
+    if (world_box(p, &box)) {
+        *w = box.w;
+        *h = box.h;
+        return;
+    }
     out_size(p, w, h);
     if (p->layout == EIDOS_LAYOUT_ONE && b > 0 && b < *h / 2) {
         *h -= b;
@@ -908,6 +951,35 @@ void eidos_platform_fast_forward_lock(int locked)
     g_fast_forward_locked = locked != 0;
 }
 
+/* Fast forward's control counts only when this window holds the keyboard and the key is not part of a desktop
+ * shortcut (Alt+Tab, Ctrl+Tab, Super+Tab with the default key). */
+static int fast_keys_free(const EidosPlatform *p)
+{
+    const bool *keys = SDL_GetKeyboardState(NULL);
+
+    if (p->window == NULL || (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS) == 0) {
+        return 0;
+    }
+    return keys == NULL || !(keys[SDL_SCANCODE_LALT] || keys[SDL_SCANCODE_RALT] || keys[SDL_SCANCODE_LCTRL]
+                             || keys[SDL_SCANCODE_RCTRL] || keys[SDL_SCANCODE_LGUI] || keys[SDL_SCANCODE_RGUI]);
+}
+
+int eidos_platform_fast_held(u32 keyboard, u32 pads)
+{
+    return ((keyboard | pads) & EIDOS_PAD_FAST) != 0;
+}
+
+int eidos_platform_fast_step(int on, int held, int was_held, int toggle, int locked)
+{
+    if (locked) {
+        return 0;       /* (a toggled one ends: it does not start again by itself when the session closes) */
+    }
+    if (!toggle) {
+        return held != 0;
+    }
+    return held && !was_held ? !on : on != 0;
+}
+
 static int g_fast_hidden;        /* the interface covers the game: as fast as the host can */
 
 void eidos_platform_fast_hidden(int hidden)
@@ -928,18 +1000,22 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
     if (g_fast_hidden) {
         return EIDOS_FAST_FORWARD_MAX;
     }
-    /* Only trigger fast-forward when this window actually holds keyboard focus
-     * and Tab is not part of a desktop shortcut (Alt+Tab / Ctrl+Tab / Super+Tab). */
-    if (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS) {
+    /* On (eidos_platform_pump: its control held, or toggled): the setting's speed; on the keyboard F held is at
+     * least four times and left Shift as fast as the host can, as they were with Tab before the control could be
+     * bound. */
+    if (p->fast_on) {
+        const int speed = eidos_settings_get(EIDOS_OPT_FAST_SPEED);
+        int f = speed == 2 ? EIDOS_FAST_FORWARD_MAX : speed == 1 ? EIDOS_FAST_FORWARD_X4 : EIDOS_FAST_FORWARD;
+
         keys = SDL_GetKeyboardState(NULL);
-        if (keys != NULL && keys[SDL_SCANCODE_TAB]
-            && !(keys[SDL_SCANCODE_LALT] || keys[SDL_SCANCODE_RALT]
-                 || keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL]
-                 || keys[SDL_SCANCODE_LGUI] || keys[SDL_SCANCODE_RGUI])) {
-            return keys[SDL_SCANCODE_LSHIFT] ? EIDOS_FAST_FORWARD_MAX
-                 : keys[SDL_SCANCODE_F] ? EIDOS_FAST_FORWARD_X4
-                                        : EIDOS_FAST_FORWARD;
+        if (keys != NULL && (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS)) {
+            if (keys[SDL_SCANCODE_LSHIFT]) {
+                f = EIDOS_FAST_FORWARD_MAX;
+            } else if (keys[SDL_SCANCODE_F] && f < EIDOS_FAST_FORWARD_X4) {
+                f = EIDOS_FAST_FORWARD_X4;
+            }
         }
+        return f;
     }
     /* EIDOS_FAST_UNTIL_BATTLE (the spot editor's Preview in game): as fast
      * as possible until the first battle shows, then the normal speed; =start
@@ -1552,6 +1628,52 @@ static void upload_panel(EidosPlatform *p, const EidosModPanelView *view)
     SDL_UpdateTexture(p->panel_tex, NULL, view->rgba, view->w * 4);
 }
 
+/* The one-screen layout's state the backend draws with: set before every
+ * draw of a frame (the present; a screenshot's own draw, which may come
+ * after a frame whose present was skipped). */
+static void one_state(EidosPlatform *p, int ow, int oh)
+{
+    /* The one-screen layout's state for this frame: the world's
+     * rectangle for the DS screen's 2D layers, or off. */
+    if (p->layout == EIDOS_LAYOUT_ONE) {
+        EidosWorldGeometry wg;
+        SDL_Rect ds;
+
+        int wh = oh, ww = ow;
+        SDL_Rect box;
+
+        if (world_box(p, &box)) {
+            /* the world in a box of the window (EidosUiView.box_*) */
+            ww = box.w;
+            wh = box.h;
+            eidos_gpu_one_box(p->gl, &box);
+        } else {
+            if (p->ui_view.bottom > 0 && p->ui_view.bottom < oh / 2) {
+                wh = oh - p->ui_view.bottom;    /* above a phone's hint bar */
+            }
+            eidos_gpu_one_box(p->gl, NULL);
+        }
+        eidos_world_geometry(ww, wh, p->ui_view.zoom, &wg);
+        eidos_gpu_one_bottom(p->gl, ww == ow ? oh - wh : 0);
+        ds.x = wg.ds.x;
+        ds.y = wg.ds.y;
+        ds.w = wg.ds.w;
+        ds.h = wg.ds.h;
+        eidos_gpu_one_set(p->gl, 1, world_active(p), world_screen(p),
+                         &ds, p->ui_view.hide_2d, p->ui_view.blur,
+                         (p->ui_view.no_fade ? 1 : 0) | (p->ui_view.hold_world ? 2 : 0) |
+                         (p->ui_view.keep_world ? 4 : 0) |
+                         ((p->ui_view.dark & 31) << 8) |
+                         ((p->ui_view.cap_mix & 31) << 13) |
+                         (p->ui_view.ds_only ? 1 << 18 : 0) |
+                         (p->ui_view.spare_world ? 1 << 19 : 0) |
+                         (p->ui_view.held_backdrop ? (p->ui_view.held_backdrop & 3) << 20 : 0) |
+                         (p->ui_view.wide_bg ? 1 << 22 : 0));
+    } else {
+        eidos_gpu_one_set(p->gl, 0, 0, 0, NULL, 0, 0, 0);
+    }
+}
+
 /* Draw both screen textures into the current output.  Used by present and
  * by every runtime change, so a new mode shows at once. */
 static void render(EidosPlatform *p)
@@ -1594,35 +1716,7 @@ static void render(EidosPlatform *p)
             return;
         }
 
-        /* The one-screen layout's state for this frame: the world's
-         * rectangle for the DS screen's 2D layers, or off. */
-        if (p->layout == EIDOS_LAYOUT_ONE) {
-            EidosWorldGeometry wg;
-            SDL_Rect ds;
-
-            int wh = oh;
-
-            if (p->ui_view.bottom > 0 && p->ui_view.bottom < oh / 2) {
-                wh = oh - p->ui_view.bottom;    /* above a phone's hint bar */
-            }
-            eidos_world_geometry(ow, wh, p->ui_view.zoom, &wg);
-            eidos_gpu_one_bottom(p->gl, oh - wh);
-            ds.x = wg.ds.x;
-            ds.y = wg.ds.y;
-            ds.w = wg.ds.w;
-            ds.h = wg.ds.h;
-            eidos_gpu_one_set(p->gl, 1, world_active(p), p->ui_view.world_screen,
-                             &ds, p->ui_view.hide_2d, p->ui_view.blur,
-                             (p->ui_view.no_fade ? 1 : 0) | (p->ui_view.hold_world ? 2 : 0) |
-                             (p->ui_view.keep_world ? 4 : 0) |
-                             ((p->ui_view.dark & 31) << 8) |
-                             ((p->ui_view.cap_mix & 31) << 13) |
-                             (p->ui_view.ds_only ? 1 << 18 : 0) |
-                             (p->ui_view.spare_world ? 1 << 19 : 0) |
-                             (p->ui_view.held_backdrop ? (p->ui_view.held_backdrop & 3) << 20 : 0));
-        } else {
-            eidos_gpu_one_set(p->gl, 0, 0, 0, NULL, 0, 0, 0);
-        }
+        one_state(p, ow, oh);
 
         for (i = 0; i < 2; i++) {
             rects[i].x = vp.screen[i].x;
@@ -2424,11 +2518,24 @@ int eidos_platform_pump(EidosPlatform *p)
     }
 
     p->buttons_prev = p->buttons;
-    if (p->cap_state != EIDOS_CAPTURE_NONE) {
-        p->buttons = 0u;
-    } else {
-        p->buttons = eidos_platform_merge_input(read_keyboard(p), read_pads(p), SDL_GetTicks(),
-                                                &p->pad_owns_until);
+    {
+        const int was_held = p->fast_held;
+
+        if (p->cap_state != EIDOS_CAPTURE_NONE) {
+            p->buttons = 0u;
+            p->fast_held = 0;
+        } else {
+            const u32 kb = read_keyboard(p), pd = read_pads(p);
+
+            /* fast forward's control is the port's own: out of the words before they are merged, so the game
+             * and the interface never read it, and a pad in use does not hold its key back (one device at a
+             * time is for the game's buttons: Tab with a stick held speeds up, as it always did) */
+            p->fast_held = eidos_platform_fast_held(kb, pd) && fast_keys_free(p);
+            p->buttons = eidos_platform_merge_input(kb & ~EIDOS_PAD_FAST, pd & ~EIDOS_PAD_FAST, SDL_GetTicks(),
+                                                    &p->pad_owns_until);
+        }
+        p->fast_on = eidos_platform_fast_step(p->fast_on, p->fast_held, was_held,
+                                              eidos_settings_get(EIDOS_OPT_FAST_MODE) == 1, g_fast_forward_locked);
     }
     p->buttons_pressed = p->buttons & ~p->buttons_prev;
     read_stylus(p);
@@ -2580,6 +2687,11 @@ int eidos_platform_gpu3d(const EidosPlatform *p)
     return p != NULL && p->gl != NULL && eidos_gpu_has3d(p->gl);
 }
 
+int eidos_platform_presents_ui(const EidosPlatform *p)
+{
+    return p != NULL && p->gl != NULL;
+}
+
 int eidos_platform_read3d_1x(EidosPlatform *p, const struct G3dSnapshot *snap,
                              u8 *out, int async)
 {
@@ -2593,6 +2705,18 @@ void eidos_platform_set_3d_zero(EidosPlatform *p, const u8 *zero)
 {
     if (eidos_platform_gpu3d(p)) {
         eidos_gpu_set_3d_zero(p->gl, zero, (int)SCREEN_W, (int)SCREEN_H);
+    }
+}
+
+int eidos_platform_world_wide_bg(EidosPlatform *p)
+{
+    return p != NULL && world_active(p) && p->ui_view.wide_bg != 0;
+}
+
+void eidos_platform_set_3d_side(EidosPlatform *p, const u8 *side)
+{
+    if (eidos_platform_gpu3d(p)) {
+        eidos_gpu_set_3d_side(p->gl, side, (int)SCREEN_W, (int)SCREEN_H);
     }
 }
 
@@ -2639,7 +2763,8 @@ static int render_3d_for(EidosPlatform *p, int screen, const struct G3dSnapshot 
     rh = (int)SCREEN_H * n;
     /* The world view: this screen's 3D is rendered at the window's
      * shape and size, one to one with what is shown. */
-    if (world_active(p) && screen == p->ui_view.world_screen) {
+    p->screen3d = screen;
+    if (world_active(p) && screen == world_screen(p)) {
         int ow, oh;
 
         world_size(p, &ow, &oh);
@@ -2704,6 +2829,13 @@ void eidos_platform_set_world_backdrop(EidosPlatform *p, u32 rgb)
 {
     if (p != NULL && p->gl != NULL) {
         eidos_gpu_set_world_backdrop(p->gl, rgb);
+    }
+}
+
+void eidos_platform_set_screen_fill(EidosPlatform *p, int screen, u32 level)
+{
+    if (p != NULL && p->gl != NULL) {
+        eidos_gpu_set_screen_fill(p->gl, screen, level);
     }
 }
 
@@ -2788,7 +2920,7 @@ int eidos_platform_world_active(const EidosPlatform *p)
 
 int eidos_platform_world_2d_hidden(const EidosPlatform *p, int screen)
 {
-    return world_active(p) && p->ui_view.hide_2d != 0 && screen == p->ui_view.world_screen;
+    return world_active(p) && p->ui_view.hide_2d != 0 && (p->ui_view.follow_3d || screen == p->ui_view.world_screen);
 }
 
 void eidos_platform_view_scale(const EidosPlatform *p, s32 *kx, s32 *ky)
@@ -2827,6 +2959,7 @@ int eidos_platform_mouse(const EidosPlatform *p, struct EidosUiMouse *m)
     m->released = p->m_released;
     m->right_pressed = p->m_rpressed;
     m->wheel = p->m_wheel;
+    m->touch = p->touch_last && !p->pad_last;
     buttons = eidos_embed_on() ? (SDL_MouseButtonFlags)eidos_embed_mouse(&fx, &fy) : SDL_GetMouseState(&fx, &fy);
     mx = (int)fx;
     my = (int)fy;
@@ -2848,8 +2981,21 @@ int eidos_platform_mouse(const EidosPlatform *p, struct EidosUiMouse *m)
     return 1;
 }
 
+/* For checks only: EIDOS_PAD_FAMILY=N (padglyph.h UI_PAD_*) plays a pad of
+ * that family in use, whatever is plugged in (the theme review app's
+ * console views: the Switch's, the Steam Deck's, the Vita's buttons). */
+static int forced_pad_family(void)
+{
+    const char *s = getenv("EIDOS_PAD_FAMILY");
+
+    return s != NULL && s[0] >= '0' && s[0] <= '7' && s[1] == '\0' ? s[0] - '0' : -1;
+}
+
 int eidos_platform_pad_last(const EidosPlatform *p)
 {
+    if (forced_pad_family() >= 0) {
+        return 1;
+    }
     return p != NULL && p->pad_last;
 }
 
@@ -2932,6 +3078,9 @@ void eidos_platform_key_names(const EidosPlatform *p, const char *names[12])
  * from the type SDL reports; Xbox One for a pad SDL cannot place. */
 int eidos_platform_pad_family(const EidosPlatform *p)
 {
+    if (forced_pad_family() >= 0) {
+        return forced_pad_family();
+    }
     switch (p != NULL ? p->pad_type : SDL_GAMEPAD_TYPE_UNKNOWN) {
     case SDL_GAMEPAD_TYPE_XBOX360:                    return 0;
     case SDL_GAMEPAD_TYPE_PS3:                        return 2;
@@ -3024,6 +3173,21 @@ void eidos_platform_safe_area(const EidosPlatform *p, int *x, int *y, int *w, in
         *w = r.w * ow / ww;
         *h = r.h * oh / wh;
     }
+    {
+        /* For checks only: EIDOS_SAFE_AREA="L T R B" (window pixels the
+         * system covers on each side), a phone's notch and corners on a
+         * desktop window (the theme review app's phone views). */
+        const char *sa = getenv("EIDOS_SAFE_AREA");
+        int l, t, rr, b;
+
+        if (sa != NULL && sscanf(sa, "%d %d %d %d", &l, &t, &rr, &b) == 4 && l >= 0 && t >= 0 && rr >= 0 && b >= 0
+            && l + rr < ow && t + b < oh) {
+            *x = l;
+            *y = t;
+            *w = ow - l - rr;
+            *h = oh - t - b;
+        }
+    }
     if (edge != NULL) {
         m = ow * atoi(edge) / 100;
         if (m > 0 && *w > 4 * m) {
@@ -3095,6 +3259,28 @@ int eidos_platform_capture_poll(EidosPlatform *p, EidosCaptured *out)
     return st;
 }
 
+/* A test's key of the PC's keyboard (the UI script's `pckey`): the key's down and up events, put in SDL's own
+ * queue, so the event pump takes them as it takes a real key (a rebind's capture, F12, Alt+Enter).  The keyboard's
+ * held state is SDL's and does not change: such a key never holds a game button.  0, or -1 for an unknown name. */
+int eidos_platform_test_key(EidosPlatform *p, const char *name)
+{
+    SDL_Scancode sc = name != NULL ? SDL_GetScancodeFromName(name) : SDL_SCANCODE_UNKNOWN;
+    SDL_Event ev;
+
+    if (p == NULL || sc == SDL_SCANCODE_UNKNOWN) {
+        return -1;
+    }
+    memset(&ev, 0, sizeof ev);
+    ev.type = SDL_EVENT_KEY_DOWN;
+    ev.key.scancode = sc;
+    ev.key.down = true;
+    (void)SDL_PushEvent(&ev);
+    ev.type = SDL_EVENT_KEY_UP;
+    ev.key.down = false;
+    (void)SDL_PushEvent(&ev);
+    return 0;
+}
+
 void eidos_platform_shot_size(const EidosPlatform *p, u32 *w, u32 *h)
 {
     EidosScreenPlacement pl;
@@ -3143,6 +3329,7 @@ static int screenshot_gl(EidosPlatform *p, const char *path)
         rects[i].w = vp.screen[i].w;
         rects[i].h = vp.screen[i].h;
     }
+    one_state(p, ow, oh);
     rgb = (u8 *)malloc((size_t)ow * (size_t)oh * 3u);
     if (rgb == NULL || eidos_gpu_grab(p->gl, ow, oh, rects, rgb) != 0) {
         free(rgb);

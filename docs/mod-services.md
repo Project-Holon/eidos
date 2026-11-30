@@ -23,15 +23,26 @@ Show text to the player in the game's own windows.
 
 ```c
 void (*message)(const char *text);                    /* one window, A to close */
-int  (*confirm)(const char *text);                    /* yes/no; 1 for yes */
+int  (*confirm)(const char *text);                    /* yes/no, waits: no in the game */
+int  (*confirm_ask)(const char *text, u32 tag, u32 *ticket);   /* version 7: yes/no, answered later */
 ```
 
-The text appears in the field's talk window, or in the battle message box
-during a battle, in the game's font. It is queued: the port shows it at the
-next point where the game would accept a message (after the current script
-command, or at the next battle message), so a handler never draws over the
-game. `confirm` is only allowed in the field; in battle it returns 0 at once.
-Text is UTF-8; characters the game font lacks show as `?`. A message from a
+Each text gets a turn of its own, in the game's font, and never shares a
+window with the game's own text:
+
+- In the field it waits until the field is quiet and the player stands still
+  for a few frames (a player who keeps walking is not stopped mid-step). Then
+  the field's plain window opens at the bottom, the text prints at the game's
+  speed, and A or B closes it. The next waiting text follows in the same
+  window.
+- In a battle it is the battle box's next message: the battle's own message
+  waits until it is done, and the text waits as the battle's messages wait
+  (a key or 80 frames).
+
+The text is laid out for the window: it breaks between words by the font's
+own widths, a `\n` in the text starts a new line, and from the third line on
+the game's own page tag waits for A and scrolls, as the game's long lines do.
+A question is asked with `confirm_ask` (below). Text is UTF-8; characters the game font lacks show as `?`. A message from a
 refusal handler appears after the action is refused.
 
 The service is `sdk/mod_message.c`, the queue and the encoding, and
@@ -42,17 +53,42 @@ character, with 0xFFFF ending a string and 0xFFFE a line break, and the
 service encodes the UTF-8 into those units. The answer to "does the game font
 have this character" is the font's own glyph table, which the port reads
 through the game's own accessor, with the font the text path makes (arc 0x17,
-member 0). With no game under the port there is no font, and the answer is
-the built-in one the message service keeps: the printable ASCII range. The
-showing is the port's text path: it builds the game's string object out of
-the code units and prints it with the game's own print queue in the window
-the game has open, the field's talk window or the battle's message box.
+member 0). The queue keeps the text as written and encodes it when its turn
+comes, with the font of the window that shows it, so the French, German,
+Italian and Spanish letters of the game's own font show. With no game under
+the port there is no font, and the answer is the built-in one the message
+service keeps: the printable ASCII range. The field's turn is an event of the
+port's own (`stubs/ov/patch_ov021_scrcmd_msgwin.c`), the battle's is the scene
+unit's message procedure (`stubs/ov/patch_ov093_btlv_scu_message.c`).
 
-A confirm waits for the answer. The question goes into the queue with the
-other texts, the wait advances the game to the next message point, the port's
-text path asks the question in the field's yes/no window, and the answer
-comes back to the caller. The wait gives up after 3600 ticks and answers no.
-With no text path that can ask, a confirm answers no at once.
+**Questions.** A handler runs inside the game's frame, so it cannot wait for
+the player. `confirm_ask` (version 7) does not wait: it queues the question
+with the texts, in the order the mod wrote them, and answers 0 with
+`*ticket` set, or -1 when the text is empty or eight texts already wait. The
+question gets its own turn like a text:
+
+- In the field the plain window shows it, and 8 frames after the text the
+  field's own yes/no menu opens beside it (YES first), as a script's
+  question does. B answers no.
+- In a battle it is the box's next message, printed with no key wait at its
+  end, and then the battle's yes/no choice opens with the battle's own YES
+  and NO. The question waits while the touch screen holds a menu (the
+  commands, the moves, the targets) or before it is made (the battle's
+  entry), and during a link or recorded battle; the battle's own messages
+  go first then, and the texts behind the question wait with it.
+
+The answer comes on the frame after the menu closed as the event
+`confirm.done` (`BwConfirmDone`: `ticket`, `tag`, `answer` 1 yes or 0 no).
+Every code mod with a handler sees it and knows its own by the ticket; `tag`
+is the mod's own number for the question, given back unchanged. A rule asks
+with `ask <text> [<tag>]` and sees only its own mod's answers
+(`docs/mod-rules-language.md`). Every ticket gets one answer; a reset drops
+the questions that wait, with the mods that asked them.
+
+The old `confirm` waits for its answer. It keeps its seam (a draw side with
+the yes/no window and the game's advance, `sdk/mod_text.h`), but the game
+registers none: no handler can wait. In the game it answers no at once and
+queues nothing; use `confirm_ask`.
 
 ## Peer sessions
 
@@ -461,9 +497,12 @@ own messages keep their own key.
 confirmation is asked for, and the save is installed: the game save written,
 and the mod's own data written beside it with the checksum of the save that
 was installed, so the mod's file is in step with the save it belongs to. The
-port's confirmation is the port's own: it asks the player in the game's own
-yes/no window, and a save the player does not take is reported and dropped,
-and nothing is installed. A port that installs no confirmation reports every
+port's confirmation is the port's own: it asks the player with the game's own
+yes/no menu in a turn of its own, as a mod's question is asked (`confirm_ask`
+above), and the handoff keeps the save until the answer comes. A save the
+player does not take is reported and dropped, and nothing is installed. One
+save waits for its answer at a time; another that arrives meanwhile is
+dropped. A port that installs no confirmation reports every
 save that arrives and drops it. The reload behind it is the port's own: the
 boot's handler starts the run again, and it loads the save that is now in
 force.
@@ -563,6 +602,9 @@ The file's rules:
 - A key declared twice is reported, and the second line is ignored.
 - A mod may declare any number of options, and a choice may have any
   number of names (each name up to 31 characters).
+- `@key` stands for a text of the mod's strings files in the game's
+  language, wherever a quoted text goes and for each name of a choice:
+  `option nuz.lives int @nuz.lives 0 10 3` (version 7, `docs/mod-strings.md`).
 
 The port lists them on its settings screen under the mod's name, stores the
 player's choices beside the mod's saved data, and the mod reads them:
@@ -598,8 +640,9 @@ yaml arkh.dex dexsanity 0|25|50
 option nuz.lives    int    "Lives"   0 10 3                        @lobby
 ```
 
-- `text`: a short text, `<longest> "<default>"` (the game's keyboard takes
-  at most 10 characters). It holds no `"`. The mod reads it with
+- `text`: a short text, `<longest> "<default>"` (the one-screen
+  interface's keyboard takes up to 64 characters, the classic layout's,
+  the game's own, at most 10). It holds no `"`. The mod reads it with
   `setting_text(key, out, size)` (its length, or -1).
 - `mode <id> "<title>" "<line>" [off] [joins] [in=<mode>] [export "<game>"]`:
   a way to play the mod offers. The Multiplayer screen shows it as a card
@@ -868,7 +911,7 @@ int (*game_code)(char *out, u32 size);
   loaded. The script's own works (0x8000 to 0x80FF) only while a field
   script runs a command, so from a `flag.set` handler (the flag is set by a
   command of the script) or a script command handler; else -1. Rules read
-  and write them as `state.work[id]`.
+  and write them as `work[id]`.
 - `badge_set` gives a badge (0 to 7) through the game's own call, so
   `badge.get` fires as for a badge won in a gym.
 - `game_code` copies the cartridge's 4-letter game code (`IRBO` English
@@ -1013,6 +1056,333 @@ int (*townmap_marker_clear)(u32 id);
   sides to read (`bw_mod_townmap_marker_at`). Drawing them on the game's
   Town Map (ov072) and on the one-screen Town Map is still to be built.
 
+## Version 7: the National Pokedex and Wonder Cards
+
+Three calls at the end of the state table. Nothing moved, so version 3 to
+6 mods load as before. Both are for content mods that give the player
+something the cartridge gave by an event or late in the story.
+
+```c
+s32 (*national_dex)(void);
+int (*national_dex_set)(void);
+s32 (*mystery_card_add)(const void *pgf, u32 size);
+```
+
+- `national_dex` answers 1 when the Pokedex has its National mode, 0 when
+  not, and a negative number with no game loaded.
+- `national_dex_set` turns the mode on through the game's own call
+  (`ZUKAN_SAVE_EnableNationalDex`, all that the game's script command
+  does). The game has no call that turns it off, so the port has none. 0,
+  or -1 with no game loaded. Rules read and write `national_dex`; a rule
+  can write 1 only.
+- `mystery_card_add` puts a Wonder Card in the Mystery Gift album. `pgf` is
+  the card as the game stores it, the 204 bytes of a `.pgf` file. The port
+  does what the game's Mystery Gift screen does when it receives a card:
+  it dates the card today, puts it in the first free album slot
+  (`MYSTERY_DATA_AddCard`) and sets the save's flag of the card's id
+  (`MYSTERY_DATA_SetEventFlag`). The delivery man in a Pokemon Centre then
+  hands the gift over, as for any card. The card's "gift handed over" bit
+  is cleared first, so a card file taken out of a save works.
+- The call is once per save, so a mod can make it each time a game loads
+  (`save.load`, `game.new`). It answers:
+
+  | Answer | Meaning |
+  |---|---|
+  | 0 to 11 | the album slot the card went to |
+  | -1 | not a card (the size is not 204, the gift type is not 1 to 3, the card id is past 2047), or no game is loaded |
+  | -2 | the save received a card of this id before (its flag is set), or the album holds one; nothing changes |
+  | -3 | the album is full (12 cards) |
+
+- The game itself refuses a second card only when the card says "once".
+  The port's call is stricter on purpose: a card the player deleted from
+  the album after its gift does not come back at the next load.
+- The save is not written by the call. The card is in the save the next
+  time the player saves.
+- Rule mods use the `gift` action (`docs/mod-rules-language.md`): it names
+  a card file of the mod.
+
+Code: `sdk/mod_v7.c`.
+
+## Version 7: the web, the clock, the game's hash and the pop-up
+
+Six calls at the end of the services table and one event, for online mods
+(the RetroAchievements mod is the first). Nothing moved, so version 3 to 6
+mods load as before.
+
+```c
+int  (*web_request)(const char *url, const void *body, u32 body_size,
+                    const char *content_type, u32 *ticket);
+int  (*web_read)(void *out, u32 size);
+s64  (*time_utc)(void);
+u64  (*ticks_ms)(void);
+int  (*game_hash)(u32 kind, char *out, u32 size);
+int  (*popup)(const char *title, const char *text, u32 icon);
+```
+
+### Web requests
+
+- `web_request` takes an `https://` address only, with no space or line
+  break, up to 2048 characters. It is a POST when there is a body or a
+  type: `body_size` bytes of `body` with that `Content-Type` (none given:
+  `application/x-www-form-urlencoded`), up to 64 KiB. With `body_size` 0
+  and the type `""` or NULL it is a GET. A wasm mod's null pointer reaches
+  the port as the start of its memory, so the size and the type decide,
+  not the pointer.
+- It answers 0 and sets `*ticket`, or -1 when it refuses: a bad address,
+  a type with a line break, a body too large, or four requests already
+  waiting (all mods together).
+- The request runs beside the game on the HTTPS client the mod manager
+  uses (`sdk/net_https.c`): TLS 1.2 or newer, the server's certificate
+  checked against Mozilla's root list (the roots a browser trusts,
+  `sdk/tls_mozilla_roots.c`) and the port's own, redirects followed (a 301, 302 or 303
+  goes on as a GET, a 307 or 308 sends the body again). The answer is
+  kept up to 4 MiB.
+- The answer comes on a later frame as the event `web` (`BwWeb`):
+  `ticket`, `status` (the HTTP status, or `BW_WEB_FAILED` (-1) when no
+  answer came) and `size`. A server's error answers come with their body
+  like any other.
+- `web_read` works inside the `web` handler of the mod that made the
+  request: it copies up to `size` bytes (the body, or for a failed request
+  a short reason) and answers the whole size. Every other mod's handler
+  sees the event but `web_read` answers -1 there, so an answer (a sign-in
+  token) stays with the mod that asked. After the handlers the bytes are
+  freed.
+
+### The clock
+
+`time_utc` is the seconds since 1970 in UTC; `ticks_ms` a millisecond
+count that only goes up, for timing (it is not a date).
+
+### The game's hash
+
+`game_hash(BW_GAME_HASH_RA, out, size)` writes the RetroAchievements hash
+of the game in force, 32 lower-case hex characters and a 0 (`size` at
+least 33), and answers 32; -1 for an unknown kind or when the game's files
+do not read. It is rcheevos' `rc_hash_nintendo_ds`: an MD5 of the
+header's first 0x160 bytes, the ARM9 and ARM7 code at the sizes the header
+gives and 0xA00 bytes of icon and titles. The port keeps no ROM, but the
+extraction folder keeps those files (`header.bin`, `arm9.bin`, `arm7.bin`,
+`banner.bin`), which give the same hash as the ROM. The hash is made again
+when the run goes to the other version of the game.
+
+### The pop-up
+
+`popup` puts a pop-up in a queue of eight (-1 when eight wait, or when
+both texts are empty). The interface shows the first at the top right
+over every one-screen scene, the title and the text as the style's own
+toast on two lines; it slides in, stays four seconds and slides out, then
+the next comes. Texts are UTF-8, cut at 63 and 159 bytes on a whole
+character. `icon` is `BW_POPUP_NONE`, `_TROPHY`, `_INFO` or `_WARNING`
+(kept for the pictures; none is drawn yet). The two-screen layout shows
+no pop-ups.
+
+### Reading the game's memory
+
+`eidos_read` and the rd/wr calls of the wasm core reach the DS's main RAM
+from 0x02000000. Its first 16 KiB are the DS's extra heap: the game makes
+GFL heap 9 there (and heap 5 inside it while the game system runs), and the
+port now puts that heap where a DS has it (`sdk/os_alloc.c`), so 0x02000034
+(heap 9's child count) reads as on a DS. The data TCM is at 0x02FE0000.
+
+Code: `sdk/mod_web.c`, `sdk/mod_popup.c`, `engine/ui/popup.c`,
+`sdk/mod_v7.c` (the clock and the hash), `sdk/md5.c`. Tests:
+`tests/test_mod_v7_host.c`, `tests/test_https.c`.
+
+## Version 7: a mod's own Settings tabs, passwords and buttons
+
+A mod's settings file (section "Mod settings") takes four more lines, so a
+mod can have whole tabs of its own on the Settings screen, ask for a
+password and offer buttons:
+
+```
+tab "RetroAchievements"
+heading "Sign in"
+option ra.user     text   "User name" 20 "" word   ?ra.who=
+option ra.pass     secret "Password"  64           ?ra.who=
+button ra.signin          "Sign in"                ?ra.who=
+show   ra.who             "Signed in as"
+button ra.signout         "Sign out"               ?ra.who!=
+option ra.hardcore bool   "Hardcore mode" on
+help ra.user "Your RetroAchievements user name."
+```
+
+- `tab "<title>"`: the lines after it, up to the next `tab` line, are a
+  tab of their own on the Settings screen, after the port's own tabs, in
+  the mods' order. Lines before any `tab` stay under the mod's row in the
+  Mods section, as before. The whole grammar and the screen's rules are
+  in "A mod's own Settings tabs" below.
+- `option <key> secret "<label>" <longest>`: a password. The row shows a
+  dot for each letter. It is kept in memory only: never written to a
+  file, and forgotten when the Settings screen closes. It may hold any
+  printable character, `"` too. It cannot be `@lobby`. The mod reads it
+  with `setting_text`.
+- `button <key> "<label>"`: a row with no value. Choosing it sends the
+  event `setting.button` (`BwSettingButton`: `key`, the button's key).
+  Every mod with a handler sees it, so a mod acts on its own keys only.
+  Rules see the event fire but cannot read the key.
+- `show <key> "<label>"`: a row whose value the mod sets with
+  `setting_show`. It is hidden while its text is "".
+- `text` takes a last word `word`: one word, and the keyboard has no
+  SPACE key.
+- `?key!=value`: a condition that holds while the named option, or show
+  row, does not have that value. `?key=` (nothing after `=`) holds while
+  it is empty, `?key!=` while it is not. `button` and `show` lines take
+  `?` and `@` words as option lines do.
+
+On a mod's tab, the help box shows the option's `help` line. A text or a
+password opens the port's own keyboard in the one-screen interface: the
+game keyboard's look, with up to 64 letters, the UPPER, lower, Symbols and
+qwerty pages, a caret that L and R move, the password as dots until SHOW
+(or Y), and BACK. The header names the option's `heading` (or the tab)
+and the label; the question over the field is its `help` line. In the
+classic two-screen layout the game's own keyboard stays, and it takes at
+most 10 letters.
+
+Three calls at the end of the services table:
+
+```c
+int  (*setting_show)(const char *key, const char *text);
+int  (*setting_set_text)(const char *key, const char *text);
+int  (*hardcore_allowed)(char *why, u32 size);
+```
+
+- `setting_show` sets a `show` row's text: at most 63 bytes, no line
+  break; "" hides the row. 0, or -1 when the calling mod declares no such
+  row.
+- `setting_set_text` sets one of the calling mod's text or secret options.
+  A mod clears a password as soon as it has read it:
+  `setting_set_text("ra.pass", "")`.
+- `hardcore_allowed` answers 1 when nothing in force changes the game but
+  the calling mod. It answers 0, with the reason in `why` (cut to `size`),
+  while another mod is running or a test switch that changes the game is
+  set (`sdk/mod_v7.c` lists them: debug battles, warps, the party, items,
+  moves, the clock, scripted keys, a mod named on the command line). The
+  RetroAchievements mod asks when the game loads; hardcore takes effect
+  at the next game start.
+
+Code: `sdk/mod_menu.c` (the lines, the calls), `engine/platform/settings_ui.c`
+(the tabs and rows), `engine/platform/port_keyboard.c` and
+`engine/ui/recipe_keyboard.c` (the keyboard), `engine/ui/assets.c` (the
+straight quotes and the dot the game's fonts lack).
+
+### A mod's own Settings tabs
+
+A mod can add whole tabs to the Settings screen, beside the port's own
+(Display, Layout, Controls, Sound, Mods, Network, Extras). A mod may have
+several, and every mod that is on adds its own.
+
+```
+# under the mod's row in Mods
+option nuz.on      bool   "Mod effects"   on
+
+tab "Challenge"
+heading "Rules"
+option nuz.level   int    "Level cap"     1 100 50
+option nuz.dupes   bool   "Dupes clause"  on
+help nuz.dupes "Only the first Pokemon of each kind counts."
+heading "Run"
+option nuz.name    text   "Run name"      20 "Nuzlocke"
+button nuz.reset          "Reset counters"
+show   nuz.state          "Run state"
+
+tab @nuz.tab.items
+option nuz.items   bool   @nuz.items      on
+```
+
+The line:
+
+- `tab "<title>"` or `tab @<key>`, alone on its line. The title is one
+  quoted text, or one word. `#` after it starts a comment.
+- A title holds at most 31 bytes (UTF-8). A longer one is cut to 31 bytes
+  between two characters and reported, and the tab is kept.
+- `@<key>` is a text of the mod's strings files in the game's language
+  (`docs/mod-strings.md`). The key holds at most 63 characters. The text
+  shown is the strings file's line, of any length the line has. A key no
+  strings file has shows as the key without its `@`.
+- A mod has at most 8 tabs. A ninth `tab` line is reported and ignored,
+  so the lines after it go on the eighth tab.
+- A `tab` line with no title, or with more than one, is reported and
+  ignored: the lines after it go where the lines before it went.
+- Two tabs may have the same title, in one mod or in two, and a mod's tab
+  may share a title with a port's tab. The header names the mod while
+  its tab is shown.
+
+What goes on a tab:
+
+- Every line after a `tab` line, up to the next `tab` line or the end of
+  the file: `option` of every kind (`bool`, `choice`, `int`, `text`,
+  `secret`), `button`, `show`, `heading` and `help`. Their order is the
+  order of the rows.
+- A `heading` belongs to the tab it is on. A `tab` line ends the group
+  above it, so a heading never runs on into the next tab.
+- An option keeps its `?key=value` and `@` words on a tab. A `?` row shows
+  and hides on the tab at once. An `@<mode>` option is on the tab and on
+  that mode's screen. An `@lobby` option is on the tab and is a lobby rule.
+- `mode` and `yaml` lines are not rows and do not belong to a tab: write
+  them anywhere.
+- A tab with no rows, or with every row hidden by its `?` condition, is
+  still shown, empty.
+
+The screen:
+
+- The mods' tabs come after the port's, mod by mod in the mods' load
+  order (the player's order in Mods), each mod's in the order of its file.
+- A tab shows while its mod runs and its switch is on. Switching a mod
+  off in Mods takes its tabs away at once. A mod switched on starts when
+  the player leaves Settings, and its tabs show from then on.
+- L and R go to the tab before and after, through every tab, and wrap. A
+  click or a touch on a tab goes to it.
+- When the tabs do not fit in one row, the row scrolls. An arrow at an
+  end, shown while the row can move that way, moves it by a tab, as do the
+  wheel over the row and a drag of it.
+  The tab shown is always brought into the row. The row never takes a
+  second line, so the rows under it keep their place at every window size.
+- A `heading` is a title over the rows below it. The cursor passes over
+  it. In Mods, a heading of the options under a mod's row is drawn the same
+  way, under the mod's name.
+- A row's `help` line shows in the help box while the row is chosen.
+- In the classic two-screen layout the header shows a mark per tab
+  between L and R, or the tab's place and the count ("9/21") when the
+  marks do not fit.
+- The Settings screen opens on the port's tab it was last left on.
+
+The values are kept beside the mod's saved data (as every option's), and
+the mod reads them as before (`setting_get`, `setting_text`,
+`setting.<key>` in a rule): a tab changes where a row is drawn, not how it
+is read.
+
+Every eidos from 0.2.7 reads `tab` lines, so a mod with tabs needs no
+`eidos =` line for them (`sdk/features.json` lists only what came later).
+`tab @<key>` needs 0.2.8, as every `@key` of the settings file does
+(`settings @key`). From 0.2.8 an eidos cuts a title longer than 31 bytes
+(0.2.7 ignores the line), draws headings on the Settings screen and
+scrolls the tab row.
+
+Code: `sdk/mod_menu.c` (`parse_tab`), `engine/platform/settings_ui.c`
+(`modtabs_build`, `build_modtab_rows`, `add_mod_option_row`),
+`engine/ui/recipe_settings.c` (`strip_draw`, the one-screen interface in
+its three styles), `engine/platform/mod_options_proc.c` (the classic
+layout). Tests: `tests/test_mod_menu.c`.
+
+## Version 7: a mod's own words
+
+Two calls at the end of the services table read the calling mod's strings
+files (`strings.<lang>.txt` for the game's language, else `strings.txt`,
+`docs/mod-strings.md`):
+
+```c
+int  (*string_get)(const char *key, char *out, u32 size);
+int  (*string_language)(char *out, u32 size);
+```
+
+- `string_get` copies the text of `key`, cut to `size` and never in the
+  middle of a character, and answers its whole length; -1 when no file has
+  the key. The text's `{1}` to `{9}` are places for the mod's own values.
+- `string_language` writes the game's language code (`en`, `fr`, `de`,
+  `it` or `es`) and answers 2; -1 when `size` is under 3.
+
+Code: `sdk/mod_strings.c`.
+
 ## Related documents
 
 - `docs/mod-modes.md`: which runs use which service.
@@ -1020,4 +1390,5 @@ int (*townmap_marker_clear)(u32 id);
 - `docs/mod-coop.md`: co-op and the field avatars.
 - `docs/mod-state.md`: the mod's saved data.
 - `docs/mod-rules-language.md`: the `message` and `send` actions.
+- `docs/mod-strings.md`: a mod's words in the game's language.
 - `docs/mod-events.md`: the events, and the script command hooks.

@@ -96,8 +96,16 @@ def main():
 
     libs = os.path.join(build, "jniLibs", ABI)
     os.makedirs(libs, exist_ok=True)
-    shutil.copy2(os.path.join(build, "libmain.so"), libs)
-    shutil.copy2(os.path.join(build, "sdl3", "libSDL3.so"), libs)
+    # The NDK compiles with -g, and the debug sections were 260 MB of
+    # libmain.so's 327 MB, all of it unpacked onto the phone at install.
+    # The APK gets the libraries without them (the symbol table stays, so a
+    # crash report names its functions); the build folder keeps the full ones.
+    strip = (glob.glob(os.path.join(nd, "toolchains", "llvm", "prebuilt", "*", "bin", "llvm-strip")) +
+             glob.glob(os.path.join(nd, "toolchains", "llvm", "prebuilt", "*", "bin", "llvm-strip.exe")))
+    if not strip:
+        sys.exit("android/build.py: no llvm-strip in %s" % nd)
+    for lib in (os.path.join(build, "libmain.so"), os.path.join(build, "sdl3", "libSDL3.so")):
+        run([strip[0], "--strip-debug", "-o", os.path.join(libs, os.path.basename(lib)), lib])
 
     genv = dict(os.environ, ANDROID_HOME=sdk, JAVA_HOME=java_home())
     here = os.path.dirname(os.path.abspath(__file__))

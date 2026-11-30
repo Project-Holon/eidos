@@ -1119,7 +1119,14 @@ typedef struct { int ent; u8 flags; } TexRef;
 
 /* water: a see-through sheet; placed: a placed model's (a building, a gym's
  * platform), floor only where the player's height is known (bmap_set_ref) */
-typedef struct { float p[3][3]; u8 water, placed; } GTri;
+/* (made: a face a builder made in place of the map's own, a repaired counter's top: a placed model is set down
+ * onto it as onto the map's own (drop_to_floor, stack_down); it is not ground for the battle (build_ground)) */
+typedef struct { float p[3][3]; u8 water, placed, made; } GTri;
+
+#define GROUND_MESH        1    /* add_tri's `ground`: a triangle of the map's own mesh ... */
+#define GROUND_PLACED      2    /* ... of a placed model ...                             */
+#define GROUND_MESH_MADE   3    /* ... a builder's, in the map's mesh ...                */
+#define GROUND_PLACED_MADE 4    /* ... a builder's, in a placed model                    */
 
 /* One chunk's walk grid (bmap_tile): a class per tile, BMAP_TILE_*; and the height the game gives each tile's
  * middle in each of its (one or two) plane sections (bmap_tile_height), TILE_NO_Y where it has none. */
@@ -2226,7 +2233,8 @@ static int add_tri_raw(Ctx *c, const BmapVertex t[3], const TriTag *tag, const f
         c->gt = g;
         memcpy(g[c->ngt].p, pos, sizeof g[0].p);
         g[c->ngt].water = tag->translucent;
-        g[c->ngt].placed = (u8)(ground == 2);
+        g[c->ngt].placed = (u8)(ground == GROUND_PLACED || ground == GROUND_PLACED_MADE);
+        g[c->ngt].made = (u8)(ground == GROUND_MESH_MADE || ground == GROUND_PLACED_MADE);
         c->ngt++;
     }
     return 0;
@@ -2374,11 +2382,34 @@ static const Done *done_get_key(const void *owner, const char *key, Model *md, c
 /* The same, for a model in a pose of its own (`pose`: its animations' frames, hashed): made and kept for that pose. */
 static const Done *done_get_posed(const void *owner, const char *key, u32 pose, Model *md, const char *setkey, Buf set)
 {
+    static u32 seen;
     unsigned i;
     Done *d = NULL;
 
     if (getenv("EIDOS_NO_REMADE") != NULL) {
         return NULL;
+    }
+    if (seen != bw_data_generation()) {
+        /* The run went to the other version of the game (sdk/port.h,
+         * bw_data_generation).  A record is found by its model's name, and
+         * the other game's model of that name need not be the same model,
+         * so none is kept: each is made again, or read from the store,
+         * which does compare the model (store_sum). */
+        seen = bw_data_generation();
+        for (i = 0; i < g_ndones; i++) {
+            int t;
+
+            for (t = 0; t < g_dones[i].ntex; t++) {
+                free(g_dones[i].tex[t].rgba);
+            }
+            free(g_dones[i].two);
+            free(g_dones[i].drop);
+            free(g_dones[i].turn);
+            free(g_dones[i].tri);
+        }
+        memset(g_dones, 0, sizeof g_dones);
+        g_ndones = 0;
+        g_done = NULL;
     }
     for (i = 0; i < g_ndones && d == NULL; i++) {
         if (strcmp(g_dones[i].key, key) == 0 && g_dones[i].pose == pose) {
@@ -2844,7 +2875,7 @@ static int add_model(Ctx *c, Model *md, const char *setkey, Buf set, const Aff *
                 BmapVertex bv[3];
                 float wp[3][3], n[3], col[3];
                 TriTag xt = tag;
-                int k, q;
+                int k, q, by_light;
 
                 if ((x->src >> 16) != di + 1u) {
                     continue;
@@ -2878,7 +2909,8 @@ static int add_model(Ctx *c, Model *md, const char *setkey, Buf set, const Aff *
                 }
                 vnorm(n);
                 col[0] = x->rgb[0] / 255.0f; col[1] = x->rgb[1] / 255.0f; col[2] = x->rgb[2] / 255.0f;
-                if (x->lit && mt->light_mask != 0u && draw_shaded) {
+                by_light = x->lit && mt->light_mask != 0u && draw_shaded;
+                if (by_light) {
                     /* (lit as its source is: by the light when the draw's own faces are, else its source's
                      * vertex colour, as the builder gave it) */
                     shade(&c->lights, mt, n, col);
@@ -2894,7 +2926,10 @@ static int add_model(Ctx *c, Model *md, const char *setkey, Buf set, const Aff *
                     bv[k].u = x->uv[k][0];
                     bv[k].v = x->uv[k][1];
                     for (q = 0; q < 3; q++) {
-                        (&bv[k].r)[q] = (u8)(col[q] * 255.0f + 0.5f);
+                        /* (a copy that carries its source's colour corner by corner: a wall's shade runs on across
+                         * its two triangles, as on the map's own face; one colour a triangle shows the diagonal.
+                         * Not a copy the light shades: that one has its own side's light, one colour a face) */
+                        (&bv[k].r)[q] = x->corners && !by_light ? x->crgb[k][q] : (u8)(col[q] * 255.0f + 0.5f);
                     }
                     bv[k].a = x->alpha != 0 ? (u8)(x->alpha * 255u / 31u) : 255;
                     /* (the top bit: a completion's own triangles, which the battle's search for flat
@@ -2906,8 +2941,29 @@ static int add_model(Ctx *c, Model *md, const char *setkey, Buf set, const Aff *
                         bv[k].obj |= 0x40000000u;   /* a body that rests on the floor under it (rest_bodies) */
                     }
                 }
-                if (add_tri(c, bv, &xt, (const float (*)[3])wp, 0, 0) != 0) {
-                    return -1;
+                {
+                    /* A level face a builder made that looks up is a surface for the placed models over it, as the
+                     * map's own face it stands for was (a counter's top set down with its base: the cash register
+                     * placed on it found nothing under it and stayed in the air).  Looks up: by its corners' order,
+                     * or either way when it is drawn from both sides.  Not a piece that turns with the battle (kind
+                     * 1), a picture that faces the camera, or a cut-out picture, as for the map's own faces. */
+                    float e1[3], e2[3], ny, len;
+                    int surf;
+
+                    for (q = 0; q < 3; q++) {
+                        e1[q] = wp[1][q] - wp[0][q];
+                        e2[q] = wp[2][q] - wp[0][q];
+                    }
+                    ny = e1[2] * e2[0] - e1[0] * e2[2];
+                    len = sqrtf((e1[1] * e2[2] - e1[2] * e2[1]) * (e1[1] * e2[2] - e1[2] * e2[1]) + ny * ny +
+                                (e1[0] * e2[1] - e1[1] * e2[0]) * (e1[0] * e2[1] - e1[1] * e2[0]));
+                    surf = (ground == GROUND_MESH || ground == GROUND_PLACED) && x->kind != 1 && x->alpha == 0 && dc->bb == 0 && len > 0.0f &&
+                           (x->cull == 0 ? fabsf(ny) : ny) >= 0.5f * len &&
+                           !(ent >= 0 && c->ents[ent].cutout && !walked_grating(c->ents[ent].key));
+                    if (add_tri(c, bv, &xt, (const float (*)[3])wp,
+                                ground == GROUND_MESH ? GROUND_MESH_MADE : ground == GROUND_PLACED ? GROUND_PLACED_MADE : 0, surf) != 0) {
+                        return -1;
+                    }
                 }
             }
         }
@@ -2936,7 +2992,15 @@ static const u8 *tile_tables(size_t *len)
     static u8 *ov;
     static size_t n;
     static int tried;
+    static u32 seen;
 
+    if (seen != bw_data_generation()) {
+        seen = bw_data_generation();    /* the other version's data: its own overlay file */
+        free(ov);
+        ov = NULL;
+        n = 0;
+        tried = 0;
+    }
     if (!tried) {
         static const char *const dirs[] = { "overlays_dec", "overlays" };
         int i;
@@ -3093,7 +3157,9 @@ static int add_sub_model(Ctx *c, const Area *ar, unsigned mi, const char *bkey, 
  * mesh often lays the room's floor 2 to 4 units lower (a plant, a stool, an office chair): the field's steep camera
  * hides the gap, a battle's low one shows the thing hovering over its shadow.  The model added from vertex v0 and
  * ground triangle g0 on is lowered onto the highest floor of the chunk's own mesh (ground triangles gm0..gm1) under
- * its middle, when that floor lies at most DROP_MAX under its foot.  Only placed models move; the room stays. */
+ * its middle, when that floor lies at most DROP_MAX under its foot.  Only placed models move; the room stays.
+ * The mesh's faces are the map's own and the ones a builder made in their place (a repaired counter's top, where
+ * the builder set it down). */
 #define DROP_MAX 6.0f
 
 static float drop_to_floor(Ctx *c, size_t v0, size_t g0, size_t gm0, size_t gm1)
@@ -3101,6 +3167,7 @@ static float drop_to_floor(Ctx *c, size_t v0, size_t g0, size_t gm0, size_t gm1)
     float foot = 1e30f, lx = 1e30f, hx = -1e30f, lz = 1e30f, hz = -1e30f, x, z, floor_y = -1e30f, gap;
     const char *e = getenv("BMAP_DROP");
     size_t i;
+    int on_made = 0;
 
     if ((e != NULL && e[0] == '0') || c->nv <= v0) {
         return 0.0f;
@@ -3133,6 +3200,7 @@ static float drop_to_floor(Ctx *c, size_t v0, size_t g0, size_t gm0, size_t gm1)
         h = w0 * a[1] + w1 * b[1] + w2 * cc[1];
         if (h <= foot + 0.05f && h > floor_y) {
             floor_y = h;
+            on_made = t->made;
         }
     }
     gap = foot - floor_y;
@@ -3148,7 +3216,8 @@ static float drop_to_floor(Ctx *c, size_t v0, size_t g0, size_t gm0, size_t gm1)
         c->gt[i].p[2][1] -= gap;
     }
     if (getenv("BMAP_MODEL_LOG") != NULL) {
-        fprintf(stderr, "bmap: dropped %.1f onto the floor at %.0f %.0f\n", (double)gap, (double)x, (double)z);
+        fprintf(stderr, "bmap: dropped %.1f onto the floor at %.0f %.0f%s\n", (double)gap, (double)x, (double)z,
+                on_made ? " (a builder's face)" : "");
     }
     return gap;
 }
@@ -3178,6 +3247,7 @@ static void stack_down(Ctx *c, Placed *pl, unsigned n)
     for (j = 0; j < n; j++) {
         float best = -1e30f, bdrop = 0.0f, shift;
         const float foot0 = pl[j].foot;     /* (as placed: drop_to_floor's drop is already in pl[j].drop) */
+        int on_made = 0;
 
         for (k = 0; k < j; k++) {
             for (i = pl[k].g0; i < pl[k].g1 && i < c->ngt; i++) {
@@ -3199,6 +3269,7 @@ static void stack_down(Ctx *c, Placed *pl, unsigned n)
                 if (h <= foot0 + 0.05f && h > best) {
                     best = h;
                     bdrop = pl[k].drop;
+                    on_made = t->made;
                 }
             }
         }
@@ -3219,8 +3290,8 @@ static void stack_down(Ctx *c, Placed *pl, unsigned n)
         }
         pl[j].drop += shift;
         if (getenv("BMAP_MODEL_LOG") != NULL) {
-            fprintf(stderr, "bmap: stacked %.1f down onto the model under it at %.0f %.0f\n", (double)shift, (double)pl[j].x,
-                    (double)pl[j].z);
+            fprintf(stderr, "bmap: stacked %.1f down onto the model under it at %.0f %.0f%s\n", (double)shift, (double)pl[j].x,
+                    (double)pl[j].z, on_made ? " (a builder's face)" : "");
         }
     }
 }
@@ -4109,6 +4180,21 @@ static int live_field_camera_model(const char *name)
     return strcmp(name, "d6_ishi_big01") == 0;
 }
 
+/* The marks the field draws over a character's head (aletheia ov021 fldeff_gyoe.c: the effect takes the character
+ * and follows it), by name: the four models of that effect in the field effect archive (a/0/7/5, members 50 to 53).
+ * The battle's map shows no characters, so it does not show a mark drawn for one: the "!" of the cutscene before a
+ * battle (the rival in the player's bedroom, a trainer who has seen the player) hung in the room's air, as large as
+ * a window.
+ *   sisen_ef    "!"
+ *   mark_hate   "?"
+ *   mark_onpu   the note
+ *   mark_ten    "..." */
+static int live_character_mark(const char *name)
+{
+    return strcmp(name, "sisen_ef") == 0 || strcmp(name, "mark_hate") == 0 || strcmp(name, "mark_onpu") == 0 ||
+           strcmp(name, "mark_ten") == 0;
+}
+
 /* They stand in the battle's map where the field drew them. */
 static int add_live(Ctx *c, unsigned zone, float px, float pz)
 {
@@ -4130,6 +4216,12 @@ static int add_live(Ctx *c, unsigned zone, float px, float pz)
             continue;
         }
         live_model_name(mb, name);
+        if (live_character_mark(name)) {
+            if (getenv("BMAP_PLACE_LOG") != NULL) {
+                fprintf(stderr, "bmap: live %s is a character's mark: not shown\n", name);
+            }
+            continue;
+        }
         fieldcam = live_field_camera_model(name) && live[i].field_tan > 0.0f;
         if (fieldcam && c->bob_n == 0u && live[i].nanim > 0u && live[i].anim[0].n >= 4u && memcmp(live[i].anim[0].p, "BCA0", 4) == 0) {
             /* its first animation's rise, a value a frame: the model is posed at each frame and built aside;
@@ -4546,6 +4638,18 @@ static void build_ground(Ctx *c, BmapScene *s, float px, float pz)
         return;
     }
     s->priv = g;
+    {
+        /* (a builder's faces were surfaces for the placed models only: the battle's ground is the map's own, as it
+         * was before they were kept) */
+        size_t w = 0, r;
+
+        for (r = 0; r < c->ngt; r++) {
+            if (!c->gt[r].made) {
+                c->gt[w++] = c->gt[r];
+            }
+        }
+        c->ngt = w;
+    }
     g->tri = c->gt;                      /* ownership moves to the scene */
     g->ntri = (unsigned)c->ngt;
     c->gt = NULL;
@@ -4835,6 +4939,65 @@ static int cmp_tri(const void *pa, const void *pb)
     return r ? r : a < b ? -1 : a > b ? 1 : 0;
 }
 
+/* The triangles' numbers in draw order: a merge sort by key_cmp that keeps triangles of equal keys in their own
+ * order.  cmp_tri is key_cmp with the triangle's number after it, a total order, so qsort with it had exactly one
+ * answer, and it is this one.  qsort called cmp_tri through a pointer for each of its millions of comparisons,
+ * which in the 64-bit build is a checked call: a third of a grassy route's build. */
+static void sort_tris(unsigned *order, size_t n, const TriTag *tags)
+{
+    unsigned *tmp = (unsigned *)malloc((n ? n : 1u) * sizeof *tmp);
+    unsigned *src = order, *dst = tmp;
+    size_t w, i;
+
+    if (tmp == NULL) {
+        g_sort_tags = tags;
+        qsort(order, n, sizeof(unsigned), cmp_tri);
+        return;
+    }
+    /* runs of 16 by insertion (a later triangle moves only past greater keys) */
+    for (i = 0; i < n; i += 16u) {
+        const size_t e = i + 16u < n ? i + 16u : n;
+        size_t k;
+
+        for (k = i + 1u; k < e; k++) {
+            const unsigned x = order[k];
+            size_t m = k;
+
+            while (m > i && key_cmp(&tags[order[m - 1u]], &tags[x]) > 0) {
+                order[m] = order[m - 1u];
+                m--;
+            }
+            order[m] = x;
+        }
+    }
+    for (w = 16u; w < n; w *= 2u) {
+        unsigned *t;
+
+        for (i = 0; i < n; i += 2u * w) {
+            const size_t mid = i + w < n ? i + w : n, end = i + 2u * w < n ? i + 2u * w : n;
+            size_t a = i, b = mid, o = i;
+
+            while (a < mid && b < end) {
+                /* (the left run's triangle first unless the right one's key is smaller: equal keys keep their order) */
+                dst[o++] = key_cmp(&tags[src[b]], &tags[src[a]]) < 0 ? src[b++] : src[a++];
+            }
+            while (a < mid) {
+                dst[o++] = src[a++];
+            }
+            while (b < end) {
+                dst[o++] = src[b++];
+            }
+        }
+        t = src;
+        src = dst;
+        dst = t;
+    }
+    if (src != order) {
+        memcpy(order, src, n * sizeof *order);
+    }
+    free(tmp);
+}
+
 static int finish(Ctx *c, BmapScene *s)
 {
     size_t nt = c->ntag, i;
@@ -4847,8 +5010,7 @@ static int finish(Ctx *c, BmapScene *s)
     for (i = 0; i < nt; i++) {
         order[i] = (unsigned)i;
     }
-    g_sort_tags = c->tag;
-    qsort(order, nt, sizeof(unsigned), cmp_tri);
+    sort_tris(order, nt, c->tag);
     out = (BmapVertex *)malloc((nt ? nt * 3u : 1u) * sizeof *out);
     s->d = (BmapDraw *)calloc(nt ? nt : 1u, sizeof(BmapDraw));
     if (out == NULL || s->d == NULL) {
@@ -4966,6 +5128,7 @@ static int remade_make(Done *d, const BmapRemade *e, Model *md, const char *setk
 
             q->p[k][0] = v->x; q->p[k][1] = v->y; q->p[k][2] = v->z;
             q->uv[k][0] = v->u; q->uv[k][1] = v->v;
+            q->crgb[k][0] = v->r; q->crgb[k][1] = v->g; q->crgb[k][2] = v->b;
             if (k == 0) {
                 q->id = v->obj;
             }

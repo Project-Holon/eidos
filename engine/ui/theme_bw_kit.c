@@ -529,6 +529,14 @@ void rx_panel(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u3
     surface_as(c, x, y, w, h, cut, corner, role_of(fill, edge, h), fill, line, a);
 }
 
+/* A type's tag, a status's badge: its own colour, never the panel's reading of it.  (Read as a panel, a bright
+ * colour was a light text box, so Electric, Ice, Ground and Steel tags and the PAR and FRZ badges came out as the
+ * white surface while Psychic or Flying kept their colour.) */
+void rx_tag(EidosUiCtx *c, int x, int y, int w, int h, int corner, u32 col)
+{
+    surface_as(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, corner, ROLE_COLOUR, col, col, 255);
+}
+
 /* A slab whose left side is upright at xl, its top left corner cut `t` rows
  * deep at 45 degrees (so a tab keeps inside a frame's cut corner); `more`
  * moves the cut's edge further in (a fill inside an outline). */
@@ -879,7 +887,7 @@ int rx_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n, const
             ui_fill(c, x - 2, top + 3, r.w, bh - 4, R(0x3A3A3Au), 255);
         }
         if ((state & EIDOS_UI_CLICK) && keys != NULL && keys[i] != 0) {
-            eidos_ui_press(keys[i], 2);
+            eidos_ui_hint_press(keys[i]);
         }
         ui_keycap(c, x, y + 2, key);
         x += kw + 4;
@@ -963,6 +971,46 @@ void rx_toast(EidosUiCtx *c, int x, int y, const char *utf8, const UiImage *icon
     rx_label(c, x + tx, y + ui_text_y(h, UI_FONT_LARGE), utf8, 0, RX_TEXT, UI_FONT_LARGE);
 }
 
+/* A mod's pop-up's width: Plasma's box leans, so it is wider by its lean
+ * and the text keeps its margin from the straight right side. */
+int rx_popup_w(const char *title, const char *text)
+{
+    return ui_def_popup_w(title, text) + (style() ? 0 : LEAN(ui_popup_h(title, text)));
+}
+
+/* A mod's pop-up: the toast's surface and accent cap, the title in the
+ * accent over the text. */
+void rx_popup(EidosUiCtx *c, int x, int y, int w, const char *title, const char *text)
+{
+    int h = ui_popup_h(title, text), ty = y + 4, tx = x + 14;
+
+    if (style()) {
+        /* Harmonia: the toast's square tile and its straight cap */
+        surface_as(c, x, y, w, h, UI_CUT_TL, 5, ROLE_DARK, 0, plain_line(), 240);
+        cap(c, x, y, h, RX_ACCENT, 255);
+    } else {
+        /* Plasma: the card title bar's shape, its left leaning like "/"
+         * and its right side straight; the stripe leans with the left
+         * side, so it never stands outside the box */
+        const int lean = LEAN(h);
+
+        rx_slab(c, y, h, (x + lean) * FP, x * FP, (x + w) * FP, (x + w) * FP, 0, h, 0, 0, RX_OUTLINE,
+                RX_OUTLINE, 240);
+        rx_slab(c, y, h, (x + lean) * FP, x * FP, (x + w) * FP, (x + w) * FP, 1, h - 1, FP, FP, 0x363636u,
+                0x1C1C1Cu, 240);
+        rx_slab(c, y, h, (x + 2 + lean) * FP, (x + 2) * FP, (x + 9 + lean) * FP, (x + 9) * FP, 1, h - 1, 0, 0,
+                rx_mix(RX_ACCENT, 0xFFFFFFu, 40, 100), RX_ACCENT, 255);
+        tx = x + 9 + lean + 5;
+    }
+    if (title != NULL && title[0] != '\0') {
+        rx_label(c, tx, ty, title, 0, RX_ACCENT, UI_FONT_LARGE);
+        ty += 15;
+    }
+    if (text != NULL && text[0] != '\0') {
+        rx_label(c, tx, ty, text, 0, RX_TEXT, UI_FONT_LARGE);
+    }
+}
+
 /* The cursor's four corners: Plasma's in the plates' gold, Harmonia's in
  * the DS's own cursor colour, a light line inside each. */
 void rx_cursor_corners(EidosUiCtx *c, int x, int y, int w, int h, u32 color)
@@ -1040,10 +1088,18 @@ void rx_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor)
         ui_text(c, x + 8 + 10 + 4, y + ui_text_y(h, UI_FONT_LARGE) + 1, label, R(RX_TEXT), (s32)R(0x202028u),
                 UI_FONT_LARGE, 1);
     } else {
-        lean_box(c, x, y, w, h, RX_WHITE, RX_WHITE_LO, 245);
-        gx = x + 6 + LEAN(h) / 2;
-        ui_ff_glyph(c, gx, y + (h - 9) / 2, 9, R(RX_INK), 255);
-        ui_text(c, gx + 10 + 4, y + ui_text_y(h, UI_FONT_LARGE), label, R(RX_INK), -1, UI_FONT_LARGE, 1);
+        /* Plasma's chip leans: its sides take LEAN(h) each, and the sign and the factor stand in the middle of
+         * what is left, 9 clear of each slanted side.  (Its width was a straight box's, so the factor ran into
+         * the right side's slant, and the chip was 17 high around 12-high letters.) */
+        const int ph = 20, pad = 9, gap = 6, cwid = 10 + gap + tw;
+
+        x += centred ? w / 2 : w;           /* (back to the place asked for: this chip has its own width) */
+        w = cwid + 2 * pad + 2 * LEAN(ph);
+        x -= centred ? w / 2 : w;
+        lean_box(c, x, y, w, ph, RX_WHITE, RX_WHITE_LO, 245);
+        gx = x + (w - cwid) / 2;
+        ui_ff_glyph(c, gx, y + (ph - 9) / 2, 9, R(RX_INK), 255);
+        ui_text(c, gx + 10 + gap, y + ui_text_y(ph, UI_FONT_LARGE), label, R(RX_INK), -1, UI_FONT_LARGE, 1);
     }
 }
 
@@ -1294,7 +1350,7 @@ void rx_party_row(EidosUiCtx *c, int x, int y, int w, int slot, const char *name
     if (name == NULL) {
         surface_tint(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 5, 0, 0x06182Cu, 150);
         rx_label(c, x + 6, y + ui_text_y(h, UI_FONT_LARGE), num, 0, 0x6A6A6Au, UI_FONT_LARGE);
-        rx_label(c, x + 40, y + ui_text_y(h, UI_FONT_LARGE), "Empty", 0, 0x6A6A6Au, UI_FONT_LARGE);
+        rx_label(c, x + 40, y + ui_text_y(h, UI_FONT_LARGE), ui_tr("Empty"), 0, 0x6A6A6Au, UI_FONT_LARGE);
         return;
     }
     surface_tint(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 5, selected, UI_NAVY, 240);

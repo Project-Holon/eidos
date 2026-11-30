@@ -42,12 +42,20 @@ BW_WASM_IMPORT(cpu_count) unsigned bw_host_cpu_count(void);
 /* The platform's "open file" dialog for the ROM (install/picker.h): the
  * same answer as bw_pick_rom, `out` holding the path or the reason. */
 BW_WASM_IMPORT(pick_rom) int bw_host_pick_rom(const char *title, char *out, unsigned n);
+/* The SAVES window's dialogs (install/picker.h, bw_pick_save): the same
+ * answers, `out` holding a path, a folder or the reason. */
+BW_WASM_IMPORT(pick_save) int bw_host_pick_save(int what, const char *title, const char *src, const char *name,
+                                                char *out, unsigned n);
 /* The platform's folders, by the host's own rules (install/location.c,
  * sdk/plat_save.c compiled for the platform): 0 when `out` holds one. */
 #define BW_HOST_PATH_APP_HOME 0         /* bw_os_app_home              */
 #define BW_HOST_PATH_EXE_DIR  1         /* bw_os_exe_dir               */
 #define BW_HOST_PATH_SAVE_DIR 2         /* bw_plat_default_save_dir    */
 BW_WASM_IMPORT(os_path) int bw_host_os_path(int kind, char *out, unsigned n);
+/* The system clipboard's text, cut to fit `out`: 0, or -1 when it holds
+ * no text (SDL hands the text back in memory of its own, which the module
+ * cannot read). */
+BW_WASM_IMPORT(clipboard_get) int bw_host_clipboard_get(char *out, unsigned n);
 /* The player's time zone: local time minus UTC at time `t`, in seconds
  * (daylight saving time included). */
 BW_WASM_IMPORT(tz_offset) long long bw_host_tz_offset(long long t);

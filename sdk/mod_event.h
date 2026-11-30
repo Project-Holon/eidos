@@ -148,6 +148,11 @@ typedef union BwEventPayload {
     BwWorld       world;
     BwAp          ap;
     BwMoveKnown   move_known;
+    BwWeb         web;
+    BwSettingButton setting_button;
+    BwConfirmDone confirm_done;
+    BwTradeLink   trade_link;
+    BwBattleLink  battle_link;
 
     u8 bytes[BW_EVENT_PAYLOAD_MAX];
 } BwEventPayload;

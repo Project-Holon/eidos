@@ -25,6 +25,7 @@
  * the highlighted row.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -313,6 +314,7 @@ extern int eidos_sui_has_back(void);
 extern int eidos_sui_tab(void);
 extern int eidos_sui_tab_count(void);
 extern const char *eidos_sui_tab_name(int i);
+extern int eidos_sui_row_heading(int row);
 extern int eidos_sui_scroll(int *first, int *shown, int *total);
 extern int eidos_sui_row_choices(int row, int *active, char names[3][20]);
 extern int eidos_sui_row_adjustable(int row);
@@ -324,7 +326,11 @@ extern int eidos_sui_keyboard(int *kind, int *max, char *text, int n);
 extern void eidos_sui_keyboard_done(const char *text, int ok);
 extern const char *eidos_sui_keyboard_prompt(void);
 
-#define OPT_HEAP 0xb
+/* The screen's heap: id 0xb from the title menu.  From inside the game it takes the id of the screen it stands in
+ * for (0x1c, the game's Options screen: OPTION_MENU_Init), which is free then by construction. */
+extern int bw_settings_in_game(void);
+extern void bw_ingame_settings_end(void);
+#define OPT_HEAP (bw_settings_in_game() ? 0x1cu : 0xbu)
 #define OPT_HEAP_SIZE 0x80000u
 #define OPT_ROWS 6              /* bars on the list screen */
 
@@ -440,14 +446,59 @@ static OptWork *g_w;
 
 /* ---- text ---- */
 
+/* The game's glyph lookup (the address sdk/mod_text.c gives it): the index
+ * of a character in a font, the same index as '?' for one it lacks. */
+struct GfFont;
+extern u32 GF_FONT_GetGlyphIndex(struct GfFont *font, u16 ch) __attribute__((weak));
+
+/* The next character of UTF-8 text in [*s, end): its code point, or '?'
+ * for a byte that starts none. */
+static u32 utf8_next(const u8 **s, const u8 *end)
+{
+    u32 c = **s;
+    int k, more = c >= 0xF0u ? 3 : c >= 0xE0u ? 2 : c >= 0xC0u ? 1 : 0;
+
+    (*s)++;
+    if (c < 0x80u) {
+        return c;
+    }
+    if (more == 0) {
+        return '?';
+    }
+    c &= 0x3Fu >> more;
+    for (k = 0; k < more; k++) {
+        if (*s >= end || (**s & 0xC0u) != 0x80u) {
+            return '?';
+        }
+        c = (c << 6) | (**s & 0x3Fu);
+        (*s)++;
+    }
+    return c;
+}
+
+/* The text in the game's code units, the screen font's own characters: a
+ * mod's label or help line in its own language ("Pokémon") is UTF-8, and a
+ * byte taken as a code unit sent the font's read past its archive.  A
+ * character the font lacks shows as '?'. */
 static void *ascii_obj(const char *t, int n)
 {
     u16 buf[96];
+    const u8 *s = (const u8 *)t, *end = (const u8 *)t + n;
     void *o;
-    int i;
+    int i = 0;
 
-    for (i = 0; i < n && i < 94; i++) {
-        buf[i] = (u8)t[i];
+    while (s < end && i < 94) {
+        u32 c = utf8_next(&s, end);
+
+        if (c >= 0x80u) {
+            struct GfFont *font = g_w != NULL ? (struct GfFont *)(uintptr_t)g_w->font : NULL;
+
+            if (c > 0xFFFFu || font == NULL || GF_FONT_GetGlyphIndex == NULL ||
+                GF_FONT_GetGlyphIndex(font, (u16)c) == GF_FONT_GetGlyphIndex(font, (u16)'?')) {
+                c = '?';
+            }
+        }
+        buf[i++] = (u16)c;
     }
     buf[i] = 0xFFFF;
     o = func_020457B0((u32)(i + 1), OPT_HEAP);
@@ -474,6 +525,9 @@ static int put_text(u32 win, const char *t, int x, int right, int room, int y,
     while (w > room && n > 1) {
         func_02045808(o);
         n--;
+        while (n > 1 && ((u8)t[n] & 0xC0u) == 0x80u) {
+            n--;                /* a whole character at a time */
+        }
         o = ascii_obj(t, n);
         w = (int)func_0201D304(o, g_w->font, 0);
     }
@@ -517,6 +571,71 @@ static const char *marquee(const char *value, int room, char *out, int n)
     return out + start;
 }
 
+static void upper(char *s);
+
+/*
+ * How a row is laid out, for the drawing and for the stylus alike.
+ *
+ * A row's choices have the screen's fixed columns (k_text3, k_text2).  They
+ * are drawn there when the label ends left of the first column and each name
+ * stays inside its own; a row whose words do not (a longer label, a longer
+ * name, another language) shows its value between arrows instead, as a number
+ * does: *nch is then 0.  That is for the rows left and right step.  A value starts at VALUE_X, or right of a label that
+ * runs past it; the label has the room the value leaves (*lroom).
+ *
+ * label, value and names come back in capitals.  Returns the value's x.
+ */
+static int row_layout(int mrow, int grey, char *label, int nl, char *value, int nv, char names[3][20],
+                      int *nch, int *active, int *lroom)
+{
+    int c, lw, vneed, room;
+
+    *nch = 0;
+    *active = 0;
+    eidos_sui_row_text(mrow, label, nl, value, nv);
+    upper(label);
+    upper(value);
+    if (!grey) {
+        *nch = eidos_sui_row_choices(mrow, active, names);
+    }
+    if (*nch > 0) {
+        const int *col = *nch == 3 ? k_text3 : k_text2;
+        int fits = 8 + text_width(label) + 4 <= col[0];
+
+        for (c = 0; c < *nch; c++) {
+            upper(names[c]);
+            if (col[c] + text_width(names[c]) > (c + 1 < *nch ? col[c + 1] - 4 : ROW_PX - 4)) {
+                fits = 0;
+            }
+        }
+        if (fits || !eidos_sui_row_adjustable(mrow)) {
+            /* (a switch that left and right do not step, a mod's own, keeps its two choices: its name is cut) */
+            *lroom = col[0] - 12;
+            return col[0];
+        }
+        *nch = 0;
+    }
+    if (value[0] == '\0') {
+        *lroom = ROW_PX - 12;
+        return VALUE_X;
+    }
+    /* the value's own room first (its arrows too), up to half the row; the label has the rest */
+    vneed = text_width(value) + (eidos_sui_row_adjustable(mrow) ? 2 * ARROW_W + 12 : 4);
+    if (vneed > ROW_PX / 2) {
+        vneed = ROW_PX / 2;
+    }
+    room = ROW_PX - 8 - 8 - vneed;
+    if (room < VALUE_X - 16) {
+        room = VALUE_X - 16;
+    }
+    *lroom = room;
+    lw = text_width(label);
+    if (lw > room) {
+        lw = room;
+    }
+    return 8 + lw + 8 > VALUE_X ? 8 + lw + 8 : VALUE_X;
+}
+
 static void win_clear_and_commit_begin(u32 win)
 {
     func_02043B5C(func_02045770(win), 0);
@@ -529,12 +648,18 @@ static void win_commit(u32 win)
     func_02041B6C(func_02045730(win));
 }
 
-/* The rows are in capitals, as the title menu's are. */
+/* The rows are in capitals, as the title menu's are.  The translated rows
+ * (engine/ui/ui_lang.tsv) are UTF-8: a small accented Latin-1 letter
+ * (U+00E0..U+00FE, but U+00F7, the division sign) is C3 A0..C3 BE, and its
+ * capital 0x20 below it, as the game writes "RÉGLAGES". */
 static void upper(char *t)
 {
     for (; *t; t++) {
         if (*t >= 'a' && *t <= 'z') {
             *t = (char)(*t - 'a' + 'A');
+        } else if ((u8)t[0] == 0xC3u && (u8)t[1] >= 0xA0u && (u8)t[1] <= 0xBEu && (u8)t[1] != 0xB7u) {
+            t[1] = (char)((u8)t[1] - 0x20u);
+            t++;
         }
     }
 }
@@ -556,8 +681,8 @@ static void draw_rows(void)
     eidos_sui_row_text(0, label, sizeof label, value, sizeof value);
     upper(label);
     win_clear_and_commit_begin(g_w->win_head);
-    put_text(g_w->win_head, label, BAR_L * 8 + 4, -1, 16 * 8 - 8, 0, TC_HEAD, TC_SHADOW);
     {
+        int head_w = put_text(g_w->win_head, label, BAR_L * 8 + 4, -1, 16 * 8 - 8, 0, TC_HEAD, TC_SHADOW);
         /* the tabs, as the bag shows its pockets: one box each, the one
          * shown lit, with L and R on either side */
         int tabs = eidos_sui_tab_count(), cur = eidos_sui_tab(), t;
@@ -566,6 +691,18 @@ static void draw_rows(void)
 
         if (tabs == 0) {
             goto no_tabs;               /* the Multiplayer screen */
+        }
+        if (x < BAR_L * 8 + 4 + head_w + 8) {
+            /* more tabs than boxes fit beside the title (the mods' own):
+             * the place of the one shown and the count, between L and R */
+            char at[24];
+
+            snprintf(at, sizeof at, "%d/%d", cur + 1, tabs);
+            x = (BAR_R + 1) * 8 - 12 - 48 - 24;
+            put_text(g_w->win_head, "L", x, -1, 12, 0, TC_TEXT, TC_SHADOW);
+            t = put_text(g_w->win_head, at, x + 14, -1, 46, 0, TC_LIVE, TC_SHADOW);
+            put_text(g_w->win_head, "R", x + 14 + t + 4, -1, 12, 0, TC_TEXT, TC_SHADOW);
+            goto no_tabs;
         }
         put_text(g_w->win_head, "L", x, -1, 12, 0, TC_TEXT, TC_SHADOW);
         x += 12;
@@ -616,29 +753,25 @@ no_tabs:
 
         win_clear_and_commit_begin(win);
         if (have) {
-            eidos_sui_row_text(mrow, label, sizeof label, value, sizeof value);
-            upper(label);
-            put_text(win, label, 8, -1, value[0] != 0 ? 100 : ROW_PX - 12, 4,
-                     TC_TEXT, TC_SHADOW);
-            if (!grey) {
-                nch = eidos_sui_row_choices(mrow, &active, names);
-            }
+            int lroom, vx = row_layout(mrow, grey, label, (int)sizeof label, value, (int)sizeof value, names,
+                                       &nch, &active, &lroom);
+
+            put_text(win, label, 8, -1, lroom, 4,
+                     !grey && eidos_sui_row_heading(mrow) ? TC_HEAD : TC_TEXT, TC_SHADOW);
             if (nch > 0) {
                 for (c = 0; c < nch; c++) {
                     /* the active choice in gold (it pulses on the selected
                      * row), the others grey */
-                    upper(names[c]);
                     put_text(win, names[c], nch == 3 ? k_text3[c] : k_text2[c],
                              -1, 60, 4,
                              c != active ? TC_DIM : sel ? TC_LIVE : TC_ACTIVE,
                              TC_SHADOW);
                 }
             } else if (value[0] != 0) {
-                int adj = eidos_sui_row_adjustable(mrow), x = VALUE_X, vw;
+                int adj = eidos_sui_row_adjustable(mrow), x = vx, vw;
                 int room;
                 const char *shown = value;
 
-                upper(value);
                 if (adj && sel) {
                     /* left and right change it: say so on the selected row */
                     put_text(win, "<", x, -1, 16, 4, TC_LIVE, TC_SHADOW);
@@ -991,8 +1124,8 @@ static void screen_free(OptWork *w)
 static int touch_input(OptWork *w)
 {
     int x = 0, y = 0, down = eidos_settings_touch(&x, &y);
-    int bar, mrow, n = eidos_sui_row_count(), zone = -1, nch, active;
-    char names[3][20];
+    int bar, mrow, n = eidos_sui_row_count(), zone = -1, nch, active, vx, lroom;
+    char names[3][20], label[96], value[96];
 
     if (!down || w->touch_was) {
         w->touch_was = down;
@@ -1013,15 +1146,16 @@ static int touch_input(OptWork *w)
         if (!grey && mrow >= n - (eidos_sui_has_back() ? 1 : 0)) {
             return 0;       /* a bar with no row */
         }
-        nch = !grey ? eidos_sui_row_choices(mrow, &active, names) : 0;
+        /* (the row as it is drawn: its choices in their columns, or its value between arrows) */
+        vx = row_layout(mrow, grey, label, (int)sizeof label, value, (int)sizeof value, names, &nch, &active, &lroom);
     }
     if (nch == 3) {
         zone = x < k_text3[0] - 6 ? -1 : x < k_text3[1] - 6 ? 0 : x < k_text3[2] - 6 ? 1 : 2;
     } else if (nch == 2) {
         zone = x < k_text2[0] - 6 ? -1 : x < k_text2[1] - 6 ? 0 : 1;
-    } else if (eidos_sui_row_adjustable(mrow) && x >= VALUE_X - 8) {
-        /* "<" is at VALUE_X; everything right of the value's start is ">" */
-        zone = x < VALUE_X + ARROW_W + 4 ? -2 : -3;
+    } else if (eidos_sui_row_adjustable(mrow) && x >= vx - 8) {
+        /* "<" is at the value's start; everything right of it is ">" */
+        zone = x < vx + ARROW_W + 4 ? -2 : -3;
     }
     return eidos_sui_touch(mrow, zone);
 }
@@ -1043,6 +1177,11 @@ static int kb_open(OptWork *w)
     int kind = 4, max = 10, i;
 
     g_kb_back = 0;
+    if (bw_settings_in_game()) {
+        /* the keyboard is pushed on the global processes (PROCSYS_PushGlobal), and from inside the game this
+         * screen runs on the game system's own: no row that asks for it is shown there */
+        return 0;
+    }
     if (eidos_sui_keyboard(&kind, &max, text, (int)sizeof text) == 0) {
         return 0;
     }
@@ -1209,13 +1348,23 @@ static u32 opt_main(void *proc, u32 *seq, u32 pwork, u32 work)
 static u32 opt_end(void *proc, u32 *seq, u32 pwork, u32 work)
 {
     (void)seq;
-    (void)pwork;
     (void)work;
     eidos_sui_leave();
     func_020315D4(proc);
     func_020306F0(OPT_HEAP);
     g_w = NULL;
     eidos_ui_options_proc_up = 0;
+    if (bw_settings_in_game()) {
+        /* called by the field menu in place of the game's Options screen
+         * (stubs/ov/patch_ov010_event_shortcut_menu.c): the process just ends, and its caller reads the Options
+         * screen's answer from the block it gave (ConfigParam.result, EVENT_FIELD_PROCLINK_ReturnConfig):
+         * 0, back to the menu */
+        if (pwork != 0) {
+            *(u32 *)bw_ds_ptr(pwork) = 0;
+        }
+        bw_ingame_settings_end();
+        return 1;
+    }
     /* back to the title menu, loaded again like the game loads it */
     func_020312F8(bw_mod_title_return_ov(), bw_mod_title_return_table(), NULL);
     return 1;
@@ -1252,10 +1401,25 @@ const void *eidos_opt_proc_table(void)
  * typedefs, and this file has its own (a second typedef of the same name
  * in one translation unit is a constraint violation in C99).
  */
-extern int  bw_mod_message_confirm(const char *text);
+extern int  bw_mod_message_ask(const char *text, u32 tag,
+                                void (*fn)(void *user, u32 ticket, u32 tag, int yes),
+                                void *user, u32 *ticket);
 extern void bw_mod_handoff_set_confirm(int (*fn)(u32 peer, const void *buf,
                                                   u32 size, void *user),
                                         void *user);
+extern void bw_mod_handoff_answer(u32 peer, int yes);
+
+/* The handoff's "answer later" (sdk/mod_handoff.h, BW_HANDOFF_CONFIRM_LATER). */
+#define HANDOFF_CONFIRM_LATER (-1)
+
+/* The player's answer, on the frame after the menu closed: the tag is the
+ * peer the save came from. */
+static void handoff_answer(void *user, u32 ticket, u32 tag, int yes)
+{
+    (void)user;
+    (void)ticket;
+    bw_mod_handoff_answer(tag, yes);
+}
 
 static int handoff_confirm(u32 peer, const void *buf, u32 size, void *user)
 {
@@ -1266,7 +1430,12 @@ static int handoff_confirm(u32 peer, const void *buf, u32 size, void *user)
     (void)user;
     snprintf(text, sizeof text, TRF("Peer %u sent a save. Take it?"),
              (unsigned int)peer);
-    return bw_mod_message_confirm(text);
+    /* The question gets a turn of its own with the game's yes/no menu; a
+     * question that cannot be queued is a no. */
+    if (bw_mod_message_ask(text, peer, handoff_answer, NULL, NULL) != 0) {
+        return 0;
+    }
+    return HANDOFF_CONFIRM_LATER;
 }
 
 /*

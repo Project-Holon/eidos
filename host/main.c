@@ -86,6 +86,34 @@ u32 w2c_eidos_pick_rom(struct w2c_eidos *e, u32 title, u32 out, u32 n)
     return (u32)rc;
 }
 
+/* The SAVES window's dialogs (install/picker.h, bw_pick_save), the
+ * platform's own: the phones' and the Switch's are the host's. */
+u32 w2c_eidos_pick_save(struct w2c_eidos *e, u32 what, u32 title, u32 src, u32 name, u32 out, u32 n)
+{
+    char buf[2048];
+    int rc;
+
+    (void)e;
+    buf[0] = 0;
+#if defined(HOST_MOBILE)
+    rc = host_pick_save((int)what, (const char *)host_ptr(title, 0), (const char *)host_ptr(src, 0),
+                        (const char *)host_ptr(name, 0), buf, sizeof buf);
+#else
+    rc = bw_pick_save(NULL, (int)what, (const char *)host_ptr(title, 0), (const char *)host_ptr(src, 0),
+                      (const char *)host_ptr(name, 0), buf, sizeof buf);
+#endif
+    if (n > 0) {
+        size_t len = strlen(buf);
+
+        if (len >= n) {
+            len = n - 1;
+        }
+        memcpy(host_ptr(out, n), buf, len);
+        ((char *)host_ptr(out, n))[len] = 0;
+    }
+    return (u32)rc;
+}
+
 /* A console for the program's messages (sdk/plat_crash.h,
  * bw_plat_console_open): a release build on Windows is a windowed program
  * and has none until `eidos --console` asks. */
@@ -372,8 +400,14 @@ static char **mobile_args(int *argc)
         /* The output descriptors themselves, which the game's writes go to:
          * an app started by a tool (xcrun devicectl) has them on a pipe no
          * one reads, and a full pipe stopped the game in its next message.
-         * The file, or nowhere. */
-        int fd = open(file, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+         * The file, or nowhere.  The last run's file is kept beside it as
+         * stderr.last.txt: a player whose game stopped opens the app again
+         * before anyone asks for the file, and its last lines say why. */
+        int fd;
+
+        snprintf(line, sizeof line, "%sstderr.last.txt", pref);
+        (void)rename(file, line);
+        fd = open(file, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 
         if (fd < 0) {
             fd = open("/dev/null", O_WRONLY);
@@ -401,6 +435,7 @@ static char **mobile_args(int *argc)
     argv[n++] = "--layout";
     argv[n++] = "one";
     argv[n++] = "--window";
+    argv[n++] = "--standalone";    /* no launcher here: the game's own mod manager */
     /* A phone draws with OpenGL ES and is played by touch: the hints show the DS's own button
      * letters (a connected pad still shows its own).  Android's curved
      * screens also get a margin of 2% a side inside the safe area. */

@@ -111,9 +111,12 @@
  * Not drawn, and reported through the G2D_HW_UNSUP_* flags, deliberately:
  * BG mode 6's large-screen bitmap, BG mode 7, display mode 3 (main memory
  * display) and capture source B from main memory (no DMA feeds the display
- * FIFO in the port), bitmap OBJs.  The game's matched code sets none of
- * them as a constant (no GX_SetOBJVRamModeBmp, no BG mode 6 or display
- * mode 3 in any GX_SetGraphicsMode call, no write to DISP_MMEM_FIFO).
+ * FIFO in the port), affine bitmap OBJs and a bitmap OBJ's blend (alpha 1
+ * to 14).  The game's matched code sets none of them as a constant (no BG
+ * mode 6 or display mode 3 in any GX_SetGraphicsMode call, no write to
+ * DISP_MMEM_FIFO).  Plain bitmap OBJs are drawn (paint_bitmap_obj): the
+ * double 3D display sets them up by a raw DISPCNT write and OAM entries
+ * of its own, not through GX_SetOBJVRamModeBmp.
  *
  * The register layouts are public NDS hardware documentation.  Nothing
  * here is derived from any other decompilation, port or emulator.
@@ -271,9 +274,16 @@ typedef struct Engine {
     /* The OBJ line buffer. */
     u8  *obj_index;        /* palette index, 0 = no OBJ pixel           */
     u8  *obj_prio;
-    u8  *obj_src;          /* 0 = OBJ palette, 1 + n = extended slot n  */
+    u8  *obj_src;          /* 0 = OBJ palette, 1 + n = extended slot n,
+                              OBJ_SRC_DIRECT = a bitmap OBJ (obj_rgb)   */
     u8  *obj_semi;
     u8  *objwin;
+    u8  *obj_rgb;          /* bitmap OBJs' colours, RGB8, SCREEN_PX * 3: made at the first one, else NULL */
+    const u8 *obj_pal_raw; /* the engine's OBJ palette RAM (BGR555): the player's pictures */
+    const u8 *bg_pal_raw;  /* and its BG palette RAM                    */
+    u8  *obj_dmap;         /* obj_rgb's colours as indices of dpal (gpu_direct) */
+    G2dColor dpal[256];
+    u32  n_dpal;           /* 0: the GPU cannot take obj_rgb's colours  */
     G2dPose     *poses;    /* one per used key                          */
     G2dObjEntry *objs;
     u32          n_objs;
@@ -361,6 +371,8 @@ static void engine_free(Engine *e)
         free(e->objwin);
     }
     free(e->obj_ext_colors);
+    free(e->obj_rgb);
+    free(e->obj_dmap);
     for (i = 0; i < 4u; i++) {
         free(e->nscr[i].entries);
         free(e->raster_px[i]);
@@ -385,7 +397,7 @@ static u32 char_base(const Engine *e, u16 cnt)
     if (e->main) {
         base += ((e->dispcnt >> 24) & 7u) * 0x10000u;
     }
-    return base % e->bg_size;
+    return base & (e->bg_size - 1u);   /* (as screen_base) */
 }
 
 static u32 screen_base(const Engine *e, u16 cnt)
@@ -395,7 +407,9 @@ static u32 screen_base(const Engine *e, u16 cnt)
     if (e->main) {
         base += ((e->dispcnt >> 27) & 7u) * 0x10000u;
     }
-    return base % e->bg_size;
+    /* (bg_size is a power of two, alloc_engine: the mask is the modulo;
+     * ras_pixel asks this for every pixel of an affine raster) */
+    return base & (e->bg_size - 1u);
 }
 
 /* A view of the BG window from `ofs` on, as a G2dNcgr g2d_bg_tile reads. */
@@ -420,6 +434,18 @@ static u32 text_size_code(u32 hw_size)
     };
     return k_code[hw_size & 3u];
 }
+
+/* The screen as it would be `g_shift_x` pixels further right and
+ * `g_shift_y` further down, while g2d_hw_main_shifted_dsmem or
+ * g2d_hw_main_bgs_dsmem composes (0 otherwise): added to every text BG's
+ * scroll; an affine or bitmap BG's reference point moves by its matrix
+ * times the shift (read_affine), so a map larger than the screen shows the
+ * part of it that lies past the screen's edges.  g_bg_only: no OBJs (the
+ * BG layers of a region, g2d_hw_main_bgs_dsmem).  g_obj_dx, g_obj_dy:
+ * added to every OBJ's position while g2d_hw_objs_at_dsmem composes. */
+static s32 g_shift_x, g_shift_y;
+static int g_bg_only;
+static s32 g_obj_dx, g_obj_dy;
 
 static int build_text(Engine *e, u32 n, u16 cnt)
 {
@@ -452,8 +478,8 @@ static int build_text(Engine *e, u32 n, u16 cnt)
     layer->screen_size = code;
     layer->screen_order = G2D_BG_ORDER_VRAM;
     layer->priority = cnt & 3u;
-    layer->hofs = (s32)(reg16(e, REG_BG0HOFS + n * 4u) & 0x1FFu);
-    layer->vofs = (s32)(reg16(e, REG_BG0HOFS + n * 4u + 2u) & 0x1FFu);
+    layer->hofs = (s32)((reg16(e, REG_BG0HOFS + n * 4u) + (u32)g_shift_x) & 0x1FFu);
+    layer->vofs = (s32)((reg16(e, REG_BG0HOFS + n * 4u + 2u) + (u32)g_shift_y) & 0x1FFu);
     layer->wrap = 1;
     layer->enabled = 1;
     return 0;
@@ -467,8 +493,8 @@ static void read_affine(const Engine *e, u32 n, G2dAffine *m, s32 *rx, s32 *ry)
     m->pb = (s16)reg16(e, REG_BG2PA + r + 2u);
     m->pc = (s16)reg16(e, REG_BG2PA + r + 4u);
     m->pd = (s16)reg16(e, REG_BG2PA + r + 6u);
-    *rx = sign_extend_28(reg32(e, REG_BG2X + r));
-    *ry = sign_extend_28(reg32(e, REG_BG2X + r + 4u));
+    *rx = sign_extend_28(reg32(e, REG_BG2X + r)) + (s32)m->pa * g_shift_x + (s32)m->pb * g_shift_y;
+    *ry = sign_extend_28(reg32(e, REG_BG2X + r + 4u)) + (s32)m->pc * g_shift_x + (s32)m->pd * g_shift_y;
 }
 
 static void build_affine(Engine *e, u32 n, u16 cnt)
@@ -517,7 +543,91 @@ typedef struct RasMemo {
     int have_affine;
     G2dAffine m;
     s32 rx, ry;
+    int rgb_ok;             /* `tile` takes the avatar's look (player_tile) */
+    u8 rgb[64 * 3];
+    /* player_tile's answers for the palettes this raster met: which of
+     * each one's 16 rows are the player's (avatar_palette_is_player) */
+    u32 n_rows_known;
+    const u8 *rows_base[17];
+    u16 rows_player[17];
 } RasMemo;
+
+/*
+ * The player's 256-colour BG pictures (engine/avatar, avatar_recolor_tile8):
+ * the Trainer Card's picture, which ov111 draws on an affine extended BG
+ * (BG 7).  A decoded tile whose pixels all lie in one palette row that is
+ * the player's, and that the avatar knows, takes the look's colours.
+ */
+extern int avatar_recolor_tile8(const u16 pal[16], const u8 px[64], u8 rgb[64 * 3]) __attribute__((weak));
+extern int avatar_palette_is_player(const u16 pal[16]) __attribute__((weak));
+
+/* A decoded 256-colour tile (pbase: the 256 colours it is drawn with). */
+static void player_tile(const u8 *pbase, RasMemo *mm)
+{
+    u32 row = 16u, k;
+    u16 pal[16];
+    u8 px[64];
+
+    u16 player_rows = 0xFFFFu;
+
+    mm->rgb_ok = 0;
+    if (avatar_palette_is_player == NULL || avatar_recolor_tile8 == NULL || pbase == NULL) {
+        return;
+    }
+    /* Which rows of this palette are the player's, asked once a raster for
+     * each palette (a raster decodes a tile every few pixels, and no row of
+     * most palettes is the player's: those tiles end here, as they would
+     * below, without the scan). */
+    for (k = 0; k < mm->n_rows_known; k++) {
+        if (mm->rows_base[k] == pbase) {
+            player_rows = mm->rows_player[k];
+            break;
+        }
+    }
+    if (k == mm->n_rows_known && k < 17u) {
+        u32 r, c;
+
+        player_rows = 0;
+        for (r = 0; r < 16u; r++) {
+            for (c = 0; c < 16u; c++) {
+                pal[c] = bw_rd16(pbase + (r * 16u + c) * 2u);
+            }
+            if (avatar_palette_is_player(pal)) {
+                player_rows |= (u16)(1u << r);
+            }
+        }
+        mm->rows_base[k] = pbase;
+        mm->rows_player[k] = player_rows;
+        mm->n_rows_known = k + 1u;
+    }
+    if (player_rows == 0) {
+        return;
+    }
+    for (k = 0; k < 64u; k++) {
+        u32 v = mm->tile[k];
+
+        if (v == 0) {
+            px[k] = 0;
+            continue;
+        }
+        if (row == 16u) {
+            row = v >> 4;
+        } else if (row != v >> 4) {
+            return;                     /* two rows: not one of the pictures */
+        }
+        px[k] = (u8)(v & 15u);
+    }
+    if (row == 16u || (player_rows & (1u << row)) == 0) {
+        return;
+    }
+    for (k = 0; k < 16u; k++) {
+        pal[k] = bw_rd16(pbase + (row * 16u + k) * 2u);
+    }
+    /* (0xFFFF: the answers did not fit, so the row is asked here) */
+    if ((player_rows != 0xFFFFu || avatar_palette_is_player(pal)) && avatar_recolor_tile8(pal, px, mm->rgb)) {
+        mm->rgb_ok = 1;
+    }
+}
 
 static int ras_pixel(const Engine *e, int kind, u32 n, u16 cnt,
                      const u8 *ext, s32 x, s32 y, G2dColor *out, RasMemo *mm)
@@ -585,10 +695,21 @@ static int ras_pixel(const Engine *e, int kind, u32 n, u16 cnt,
                 g2d_bg_tile(&e->ncgr[n], G2D_SCR_TILE(entry), G2D_SCR_HFLIP(entry),
                             G2D_SCR_VFLIP(entry), mm->tile);
                 mm->entry = entry;
+                /* a tile of the player's picture in the avatar's look (the
+                 * Trainer Card's picture, ov111's BG 7) */
+                player_tile(ext != NULL ? ext + (u32)G2D_SCR_PAL(entry) * 512u : e->bg_pal_raw, mm);
             }
             v = tile[((u32)ty % 8u) * 8u + ((u32)tx % 8u)];
             if (v == 0) {
                 return 0;
+            }
+            if (mm->rgb_ok) {
+                u32 at = ((u32)ty % 8u) * 8u + ((u32)tx % 8u);
+
+                out->r = mm->rgb[at * 3u];
+                out->g = mm->rgb[at * 3u + 1u];
+                out->b = mm->rgb[at * 3u + 2u];
+                return 1;
             }
             *out = (ext != NULL)
                 ? bgr555(bw_rd16(ext + ((u32)G2D_SCR_PAL(entry) * 256u + v) * 2u))
@@ -599,7 +720,9 @@ static int ras_pixel(const Engine *e, int kind, u32 n, u16 cnt,
             u32 at = (u32)ty * w + (u32)tx;
 
             if (kind == RAS_BITMAP256) {
-                u8 v = e->bgv[(base + at) % e->bg_size];
+                /* (bg_size is 512 or 128 KB, a power of two: the mask is
+                 * the modulo without a division a pixel) */
+                u8 v = e->bgv[(base + at) & (e->bg_size - 1u)];
 
                 if (v == 0) {
                     return 0;
@@ -607,7 +730,7 @@ static int ras_pixel(const Engine *e, int kind, u32 n, u16 cnt,
                 *out = e->bg_colors[v];
                 return 1;
             } else {
-                u32 a = (base + at * 2u) % e->bg_size;
+                u32 a = (base + at * 2u) & (e->bg_size - 1u);
                 u16 c = bw_rd16(e->bgv + a);
 
                 if ((c & 0x8000u) == 0) {
@@ -633,6 +756,8 @@ static int build_raster(Engine *e, int kind, u32 n, u16 cnt, const u8 *ext)
     }
     mm.entry = 0xFFFFFFFFu;             /* a map entry is 16 bits: never this */
     mm.have_affine = 0;
+    mm.rgb_ok = 0;
+    mm.n_rows_known = 0;
     e->raster_px[slot] = px;
     for (y = 0; y < (s32)SCREEN_H; y++) {
         for (x = 0; x < (s32)SCREEN_W; x++) {
@@ -866,6 +991,83 @@ static int apply_mosaic(Engine *e)
 /* OBJs                                                                */
 /* ------------------------------------------------------------------ */
 
+/* The obj_src value of a bitmap OBJ's pixel: its colour is in obj_rgb. */
+#define OBJ_SRC_DIRECT 17u
+
+/*
+ * A bitmap OBJ (attr0 bits 10-11 == 3): direct-colour pixels read from OBJ
+ * VRAM, BGR555 with bit 15 set where the pixel shows.  DISPCNT bit 6
+ * chooses the mapping: 2D, a bitmap 128 (bit 5 clear) or 256 dots wide
+ * that the tile number places in (tile & (dots/8 - 1)) * 8 across and
+ * (tile / (dots/8)) * 8 down; or 1D, tile * 128 bytes (256 with bit 22
+ * set) and then the OBJ's own rows.  The OBJ's alpha (attr2 bits 12-15):
+ * 0 hides it; 15 is opaque; the values between blend it with what is
+ * under it, which is not drawn: such an OBJ is drawn opaque and
+ * G2D_HW_UNSUP_BITMAP_OBJ is set.  An affine bitmap OBJ is not drawn
+ * either (the same flag).  The double 3D display (arm9 double3Ddisp.c:
+ * DOUBLE3DDISP_InitOam, twelve 64 x 64 OBJs over the screen, alpha 15,
+ * 2D 256 dots) shows the other screen's 3D on the sub engine this way
+ * every second frame.
+ */
+static void paint_bitmap_obj(Engine *e, u16 a0, u16 a1, u16 a2, u32 w, u32 h)
+{
+    u32 tile = a2 & 0x3FFu, prio = ((u32)a2 >> 10) & 3u, alpha = (u32)a2 >> 12;
+    u32 x0 = a1 & 0x1FFu, y0 = a0 & 0xFFu, px, py;
+    int hf = (a1 & 0x1000u) != 0, vf = (a1 & 0x2000u) != 0;
+
+    if (alpha == 0u) {
+        return;
+    }
+    if (alpha != 15u) {
+        e->unsup |= G2D_HW_UNSUP_BITMAP_OBJ;
+    }
+    if (e->obj_rgb == NULL && (e->obj_rgb = (u8 *)calloc(SCREEN_PX, 3)) == NULL) {
+        return;
+    }
+    for (py = 0; py < h; py++) {
+        u32 sy = (y0 + py + (u32)g_obj_dy) & 0xFFu, ry = vf ? h - 1u - py : py;
+
+        if (sy >= SCREEN_H) {
+            continue;
+        }
+        for (px = 0; px < w; px++) {
+            u32 sx = (x0 + px + (u32)g_obj_dx) & 0x1FFu, rx = hf ? w - 1u - px : px, addr;
+            size_t at;
+            u16 c;
+            G2dColor col;
+
+            if (sx >= SCREEN_W) {
+                continue;
+            }
+            if (e->dispcnt & 0x40u) {
+                addr = tile * ((e->dispcnt & 0x400000u) ? 256u : 128u) + (ry * w + rx) * 2u;
+            } else if (e->dispcnt & 0x20u) {
+                addr = (tile & 0x1Fu) * 0x10u + (tile & ~0x1Fu) * 0x80u + (ry * 256u + rx) * 2u;
+            } else {
+                addr = (tile & 0x0Fu) * 0x10u + (tile & ~0x0Fu) * 0x80u + (ry * 128u + rx) * 2u;
+            }
+            c = bw_rd16(e->objv + addr % e->obj_size);
+            if ((c & 0x8000u) == 0) {
+                continue;
+            }
+            at = (size_t)sy * SCREEN_W + sx;
+            /* as paint_obj: the lower priority value wins, a tie keeps the
+             * lower OAM index (painted first) */
+            if (e->obj_index[at] != 0 && e->obj_prio[at] <= prio) {
+                continue;
+            }
+            col = bgr555(c);
+            e->obj_index[at] = 1;
+            e->obj_src[at] = (u8)OBJ_SRC_DIRECT;
+            e->obj_prio[at] = (u8)prio;
+            e->obj_semi[at] = 0;
+            e->obj_rgb[at * 3u] = col.r;
+            e->obj_rgb[at * 3u + 1u] = col.g;
+            e->obj_rgb[at * 3u + 2u] = col.b;
+        }
+    }
+}
+
 /* One texel of an OBJ's block, raw (0 is transparent). */
 static u8 obj_texel(const Engine *e, u32 tile, u32 w, int bpp8, u32 tx, u32 ty)
 {
@@ -889,7 +1091,7 @@ static u8 obj_texel(const Engine *e, u32 tile, u32 w, int bpp8, u32 tx, u32 ty)
 }
 
 /* `mh`, `mv`: the OBJ mosaic grid, 1 and 1 for an OBJ without mosaic. */
-static void paint_obj(Engine *e, const u8 *canvas, u32 cw, u32 ch,
+static void paint_obj(Engine *e, const u8 *canvas, const u8 *canvas_rgb, u32 cw, u32 ch,
                       u32 x0, u32 y0, u32 prio, u32 mode, int bpp8,
                       u32 palrow, u32 mh, u32 mv)
 {
@@ -897,14 +1099,14 @@ static void paint_obj(Engine *e, const u8 *canvas, u32 cw, u32 ch,
     u32 cy, cx;
 
     for (cy = 0; cy < ch; cy++) {
-        u32 sy = (y0 + cy) & 0xFFu;
+        u32 sy = (y0 + cy + (u32)g_obj_dy) & 0xFFu;
         u32 my = cy < sy % mv ? 0u : cy - sy % mv;
 
         if (sy >= SCREEN_H) {
             continue;
         }
         for (cx = 0; cx < cw; cx++) {
-            u32 sx = (x0 + cx) & 0x1FFu;
+            u32 sx = (x0 + cx + (u32)g_obj_dx) & 0x1FFu;
             u32 mx = cx < sx % mh ? 0u : cx - sx % mh;
             u8 v = canvas[(size_t)my * cw + mx];
             size_t at;
@@ -926,8 +1128,93 @@ static void paint_obj(Engine *e, const u8 *canvas, u32 cw, u32 ch,
             e->obj_src[at] = (u8)(ext ? palrow + 1u : 0u);
             e->obj_prio[at] = (u8)prio;
             e->obj_semi[at] = (u8)(mode == 1u);
+            if (canvas_rgb != NULL && e->obj_rgb != NULL) {
+                /* a player's picture in the avatar's look (build_objs) */
+                const u8 *c = canvas_rgb + ((size_t)my * cw + mx) * 3u;
+
+                e->obj_src[at] = (u8)OBJ_SRC_DIRECT;
+                e->obj_rgb[at * 3u] = c[0];
+                e->obj_rgb[at * 3u + 1u] = c[1];
+                e->obj_rgb[at * 3u + 2u] = c[2];
+            }
         }
     }
+}
+
+/*
+ * The player's 2D pictures in the avatar's look (engine/avatar/avatar.h,
+ * avatar_recolor_tile): a 4bpp OBJ whose palette row is one of the player's
+ * and whose tiles are windows of the picture the avatar's masks are made
+ * for takes its colours from the look.  `out` gets the OBJ's colours in the
+ * canvas's order (the flips done): the look's for the tiles the avatar
+ * knows, the palette's own for the others.  1 when a tile took the look's
+ * (the OBJ is then drawn with direct colours, as a bitmap OBJ is), else 0
+ * and the OBJ is drawn as it always is.
+ */
+extern int avatar_recolor_tile(const u16 pal[16], const u8 tile[32], u8 rgb[64 * 3]) __attribute__((weak));
+
+static int obj_player_colors(Engine *e, u32 tile, u32 w, u32 h, u32 palrow, int hf, int vf, u8 *out)
+{
+    u16 pal[16];
+    u8 rgb[64 * 64 * 3], bytes[32], trgb[64 * 3];
+    u32 tw = w / 8u, th = h / 8u, col, row, k, tx, ty;
+    int any = 0;
+
+    if (avatar_recolor_tile == NULL || avatar_palette_is_player == NULL || e->obj_pal_raw == NULL) {
+        return 0;
+    }
+    for (k = 0; k < 16u; k++) {
+        pal[k] = bw_rd16(e->obj_pal_raw + (palrow * 16u + k) * 2u);
+    }
+    if (!avatar_palette_is_player(pal)) {
+        return 0;                       /* (asked once an OBJ, not once a tile: every OBJ of every frame comes here) */
+    }
+    for (row = 0; row < th; row++) {
+        for (col = 0; col < tw; col++) {
+            u32 addr;
+
+            if (e->dispcnt & 0x10u) {
+                addr = tile * (32u << ((e->dispcnt >> 20) & 3u)) + (row * tw + col) * 32u;
+            } else {
+                addr = tile * 32u + row * 1024u + col * 32u;
+            }
+            for (k = 0; k < 32u; k++) {
+                bytes[k] = e->objv[(addr + k) % e->obj_size];
+            }
+            if (avatar_recolor_tile(pal, bytes, trgb)) {
+                any = 1;
+            } else {
+                for (k = 0; k < 64u; k++) {
+                    G2dColor c = e->obj_colors[palrow * 16u + ((bytes[k / 2u] >> ((k & 1u) * 4u)) & 15u)];
+
+                    trgb[k * 3u] = c.r;
+                    trgb[k * 3u + 1u] = c.g;
+                    trgb[k * 3u + 2u] = c.b;
+                }
+            }
+            for (k = 0; k < 64u; k++) {
+                u8 *d = rgb + (((row * 8u + k / 8u) * w) + col * 8u + k % 8u) * 3u;
+
+                d[0] = trgb[k * 3u];
+                d[1] = trgb[k * 3u + 1u];
+                d[2] = trgb[k * 3u + 2u];
+            }
+        }
+    }
+    if (!any) {
+        return 0;
+    }
+    if (e->obj_rgb == NULL && (e->obj_rgb = (u8 *)calloc(SCREEN_PX, 3)) == NULL) {
+        return 0;
+    }
+    for (ty = 0; ty < h; ty++) {
+        for (tx = 0; tx < w; tx++) {
+            u32 sx = hf ? w - 1u - tx : tx, sy = vf ? h - 1u - ty : ty;
+
+            memcpy(out + (ty * w + tx) * 3u, rgb + (sy * w + sx) * 3u, 3);
+        }
+    }
+    return 1;
 }
 
 static int build_objs(Engine *e)
@@ -935,11 +1222,13 @@ static int build_objs(Engine *e)
     const u8 *oam = e->hw->oam + (e->main ? 0u : 0x400u);
     u8 src[64 * 64];
     u8 canvas[128 * 128];
+    u8 canvas_rgb[64 * 64 * 3];
     u32 i;
 
     for (i = 0; i < 128u; i++) {
         const u8 *ent = oam + i * 8u;
         u16 a0 = bw_rd16(ent), a1 = bw_rd16(ent + 2), a2 = bw_rd16(ent + 4);
+        int rgb_ok = 0;
         int affine = (a0 & 0x100u) != 0;
         u32 mode = ((u32)a0 >> 10) & 3u;
         u32 shape = (u32)a0 >> 14;
@@ -953,12 +1242,16 @@ static int build_objs(Engine *e)
         if (shape == 3u) {
             continue;   /* prohibited shape */
         }
-        if (mode == 3u) {
-            e->unsup |= G2D_HW_UNSUP_BITMAP_OBJ;
-            continue;
-        }
         w = g2d_obj_width(shape, (u32)a1 >> 14);
         h = g2d_obj_height(shape, (u32)a1 >> 14);
+        if (mode == 3u) {
+            if (affine) {
+                e->unsup |= G2D_HW_UNSUP_BITMAP_OBJ;
+            } else {
+                paint_bitmap_obj(e, a0, a1, a2, w, h);
+            }
+            continue;
+        }
         for (ty = 0; ty < h; ty++) {
             for (tx = 0; tx < w; tx++) {
                 src[ty * w + tx] = obj_texel(e, tile, w, bpp8, tx, ty);
@@ -989,8 +1282,11 @@ static int build_objs(Engine *e)
                     canvas[ty * w + tx] = src[sy * w + sx];
                 }
             }
+            if (!bpp8 && mode != 2u && obj_player_colors(e, tile, w, h, ((u32)a2 >> 12) & 0xFu, hf, vf, canvas_rgb)) {
+                rgb_ok = 1;
+            }
         }
-        paint_obj(e, canvas, cw, ch, a1 & 0x1FFu, a0 & 0xFFu,
+        paint_obj(e, canvas, rgb_ok ? canvas_rgb : NULL, cw, ch, a1 & 0x1FFu, a0 & 0xFFu,
                   ((u32)a2 >> 10) & 3u, mode, bpp8, ((u32)a2 >> 12) & 0xFu,
                   (a0 & 0x1000u) ? (e->io[REG_MOSAIC + 1u] & 0xFu) + 1u : 1u,
                   (a0 & 0x1000u) ? ((u32)e->io[REG_MOSAIC + 1u] >> 4) + 1u : 1u);
@@ -1003,7 +1299,8 @@ static int build_objs(Engine *e)
  * palette source, semi-transparency) key that occurs.  The poses partition
  * the OBJ pixels, so at most one of them is opaque at any pixel.
  */
-#define OBJ_KEYS (4u * 17u * 2u)
+#define OBJ_SRCS 18u       /* the OBJ palette, 16 extended slots, OBJ_SRC_DIRECT */
+#define OBJ_KEYS (4u * OBJ_SRCS * 2u)
 
 static int emit_obj_poses(Engine *e)
 {
@@ -1015,7 +1312,7 @@ static int emit_obj_poses(Engine *e)
     }
     for (i = 0; i < SCREEN_PX; i++) {
         if (e->obj_index[i] != 0) {
-            k = ((u32)e->obj_prio[i] * 17u + e->obj_src[i]) * 2u
+            k = ((u32)e->obj_prio[i] * OBJ_SRCS + e->obj_src[i]) * 2u
               + e->obj_semi[i];
             key_slot[k] = 0;
         }
@@ -1048,18 +1345,19 @@ static int emit_obj_poses(Engine *e)
         if (e->poses[i].indices == NULL) {
             return -1;
         }
-        src = (k / 2u) % 17u;
+        src = (k / 2u) % OBJ_SRCS;
         e->objs[i].pose = &e->poses[i];
-        e->objs[i].pal = (src == 0) ? &e->obj_pal : &e->obj_ext_pal[src - 1u];
+        e->objs[i].pal = (src == 0 || src == OBJ_SRC_DIRECT) ? &e->obj_pal : &e->obj_ext_pal[src - 1u];
+        e->objs[i].rgb = src == OBJ_SRC_DIRECT ? e->obj_rgb : NULL;
         e->objs[i].x = 0;
         e->objs[i].y = 0;
-        e->objs[i].priority = k / 34u;
+        e->objs[i].priority = k / (OBJ_SRCS * 2u);
         e->objs[i].semi = (int)(k & 1u);
         i++;
     }
     for (i = 0; i < SCREEN_PX; i++) {
         if (e->obj_index[i] != 0) {
-            k = ((u32)e->obj_prio[i] * 17u + e->obj_src[i]) * 2u
+            k = ((u32)e->obj_prio[i] * OBJ_SRCS + e->obj_src[i]) * 2u
               + e->obj_semi[i];
             e->poses[key_slot[k]].indices[i] = e->obj_index[i];
         }
@@ -1152,6 +1450,8 @@ static int alloc_engine(Engine *e)
     e->bg_pal.count = 256;
     e->obj_pal.colors = e->obj_colors;
     e->obj_pal.count = 256;
+    e->obj_pal_raw = pal + 0x200u;
+    e->bg_pal_raw = pal;
 
     if ((e->dispcnt & 0x80000000u) != 0) {
         const u8 *ext = hw->obj_extpal[en];
@@ -1299,6 +1599,56 @@ static void gpu_pal(G2dGpuFrame *f, u32 row, const G2dPalette *pal)
     }
 }
 
+/*
+ * The GPU's shader reads an OBJ pixel's colour through a palette only
+ * (an index and its palette source).  The direct colours of the player's
+ * pictures in the avatar's look (and of bitmap OBJs) go to it as a palette
+ * of their own: every colour obj_rgb holds gets an index in the last
+ * extended OBJ palette slot, which is free while the OBJs' extended
+ * palettes are off.  More than 255 colours, or extended palettes on: the
+ * CPU composes the screen (n_dpal stays 0).
+ */
+#define DPAL_SLOT 15u
+
+static void gpu_direct(Engine *e)
+{
+    u32 i, k;
+
+    e->n_dpal = 0;
+    if (e->obj_rgb == NULL || e->obj_ext_colors != NULL || (e->dispcnt & 0x80000000u) != 0
+        || (e->obj_dmap == NULL && (e->obj_dmap = (u8 *)malloc(SCREEN_PX)) == NULL)) {
+        return;
+    }
+    for (i = 0; i < SCREEN_PX; i++) {
+        const u8 *c;
+
+        if (e->obj_index[i] == 0 || e->obj_src[i] != OBJ_SRC_DIRECT) {
+            continue;
+        }
+        c = e->obj_rgb + i * 3u;
+        for (k = 1; k < e->n_dpal; k++) {
+            if (e->dpal[k].r == c[0] && e->dpal[k].g == c[1] && e->dpal[k].b == c[2]) {
+                break;
+            }
+        }
+        if (k == e->n_dpal || e->n_dpal == 0) {
+            if (e->n_dpal == 0) {
+                e->n_dpal = 1;          /* index 0: no OBJ pixel */
+                k = 1;
+            }
+            if (e->n_dpal == 256u) {
+                e->n_dpal = 0;
+                return;
+            }
+            e->dpal[k].r = c[0];
+            e->dpal[k].g = c[1];
+            e->dpal[k].b = c[2];
+            e->n_dpal = k + 1u;
+        }
+        e->obj_dmap[i] = (u8)k;
+    }
+}
+
 /* What compose_px reads, copied out of the engine (the pooled buffers go
  * back after the compose). */
 static void gpu_fill(Engine *e, const G2dWindows *windows, const G2dBlend *blend)
@@ -1308,8 +1658,8 @@ static void gpu_fill(Engine *e, const G2dWindows *windows, const G2dBlend *blend
     int main_on_top = (bw_rd16(e->hw->io + REG_POWCNT1) & 0x8000u) != 0;
 
     f->valid = 0;
-    if (e->scale != 1u) {
-        return;
+    if (e->scale != 1u || (e->obj_rgb != NULL && e->n_dpal == 0)) {
+        return;     /* (direct colours it cannot take: the CPU composes the screen) */
     }
     if (f->bgv_cap < need) {
         free(f->bgv);
@@ -1331,6 +1681,13 @@ static void gpu_fill(Engine *e, const G2dWindows *windows, const G2dBlend *blend
     gpu_pal(f, 1, &e->obj_pal);
     for (i = 0; i < 16u; i++) {
         gpu_pal(f, 2u + i, e->obj_ext_colors != NULL ? &e->obj_ext_pal[i] : NULL);
+    }
+    if (e->obj_rgb != NULL) {
+        G2dPalette dp;
+
+        dp.colors = e->dpal;
+        dp.count = e->n_dpal;
+        gpu_pal(f, 2u + DPAL_SLOT, &dp);
     }
     for (i = 0; i < 4u; i++) {
         const G2dBgLayer *l = &e->bgs[i];
@@ -1392,30 +1749,46 @@ static void gpu_fill(Engine *e, const G2dWindows *windows, const G2dBlend *blend
         /* the four planes side by side, a pixel in four bytes: index,
          * priority, palette source, then semi-transparent (1) and OBJ
          * window (2).  One loop for each case of what is on. */
+        /* (each pixel's four bytes made in a word and stored at once, in
+         * memory order: index first; the planes read through locals) */
         u8 *o = f->obj;
         const u8 *win = e->objwin;
+        const u8 *idx = e->obj_index, *prio = e->obj_prio, *src = e->obj_src, *semi = e->obj_semi;
+        u8 b[4];
 
         if (f->obj_on && win != NULL) {
             for (i = 0; i < SCREEN_PX; i++, o += 4) {
-                o[0] = e->obj_index[i];
-                o[1] = e->obj_prio[i];
-                o[2] = e->obj_src[i];
-                o[3] = (u8)((e->obj_semi[i] ? 1u : 0u) | (win[i] ? 2u : 0u));
+                b[0] = idx[i];
+                b[1] = prio[i];
+                b[2] = src[i];
+                b[3] = (u8)((semi[i] ? 1u : 0u) | (win[i] ? 2u : 0u));
+                memcpy(o, b, 4);
             }
         } else if (f->obj_on) {
             for (i = 0; i < SCREEN_PX; i++, o += 4) {
-                o[0] = e->obj_index[i];
-                o[1] = e->obj_prio[i];
-                o[2] = e->obj_src[i];
-                o[3] = (u8)(e->obj_semi[i] ? 1u : 0u);
+                b[0] = idx[i];
+                b[1] = prio[i];
+                b[2] = src[i];
+                b[3] = (u8)(semi[i] ? 1u : 0u);
+                memcpy(o, b, 4);
             }
         } else if (win != NULL) {
             for (i = 0; i < SCREEN_PX; i++, o += 4) {
-                o[0] = o[1] = o[2] = 0;
-                o[3] = (u8)(win[i] ? 2u : 0u);
+                b[0] = b[1] = b[2] = 0;
+                b[3] = (u8)(win[i] ? 2u : 0u);
+                memcpy(o, b, 4);
             }
         } else {
             memset(o, 0, SCREEN_PX * 4u);
+        }
+        if (f->obj_on && e->obj_rgb != NULL) {
+            /* the direct colours through their own palette (gpu_direct) */
+            for (i = 0, o = f->obj; i < SCREEN_PX; i++, o += 4) {
+                if (e->obj_index[i] != 0 && e->obj_src[i] == OBJ_SRC_DIRECT) {
+                    o[0] = e->obj_dmap[i];
+                    o[2] = (u8)(1u + DPAL_SLOT);
+                }
+            }
         }
     }
     f->l3_on = e->layer3d.enabled && e->layer3d.rgba != NULL
@@ -1499,7 +1872,7 @@ static int compose_graphics(Engine *e, const u8 *rgba3d, u8 *rgba, u8 *out6)
         || apply_mosaic(e) != 0) {
         return -1;
     }
-    if (e->dispcnt & 0x1000u) {
+    if ((e->dispcnt & 0x1000u) && !g_bg_only) {
         if (build_objs(e) != 0) {
             return -1;
         }
@@ -1523,7 +1896,13 @@ static int compose_graphics(Engine *e, const u8 *rgba3d, u8 *rgba, u8 *out6)
     if (e->exp_slot >= 0) {
         /* a screen the CPU composes anyway (the 3D layer, the capture) is
          * not also composed on the GPU while phase 4 is on */
-        int cpu_too = g_gpu_hold || e->need6
+        /* (direct OBJ colours too, unless they fit a palette of their
+         * own: the shader reads OBJ colours through palettes only,
+         * gpu_direct) */
+        int cpu_too;
+
+        gpu_direct(e);
+        cpu_too = g_gpu_hold || e->need6 || (e->obj_rgb != NULL && e->n_dpal == 0)
                       || (e->main && rgba3d != NULL
                           && ((e->layer3d.enabled && !g_gpu_main3d) || g_zero_out != NULL));
 
@@ -1539,7 +1918,7 @@ static int compose_graphics(Engine *e, const u8 *rgba3d, u8 *rgba, u8 *out6)
     /* The CPU composes: the OBJ planes as its poses (the GPU's shader reads
      * the planes themselves, gpu_fill, so a screen handed to it above never
      * pays for these two passes over the screen). */
-    if ((e->dispcnt & 0x1000u) && emit_obj_poses(e) != 0) {
+    if ((e->dispcnt & 0x1000u) && !g_bg_only && emit_obj_poses(e) != 0) {
         return -1;
     }
     desc.objs = e->objs;
@@ -2092,14 +2471,59 @@ int g2d_hw_main_graphics_dsmem(const u8 *rgba3d, u8 *out)
     }
     g2d_tables_init();
     rc = render_engine(&hw, G2D_HW_MAIN, 1u, rgba3d, tmp, &flags, g6, -1);
-    for (i = 0; rc == 0 && i < SCREEN_PX; i++) {
-        out[i * 4u + 0] = (u8)(g6[i * 3u + 0] * 255u / 63u);
-        out[i * 4u + 1] = (u8)(g6[i * 3u + 1] * 255u / 63u);
-        out[i * 4u + 2] = (u8)(g6[i * 3u + 2] * 255u / 63u);
-        out[i * 4u + 3] = 255;
+    if (rc == 0) {
+        /* v * 255 / 63 from a table of every byte value, each pixel's four
+         * bytes stored at once (the ending's stage asks for several
+         * screens a frame) */
+        u8 to8[256], b[4];
+
+        for (i = 0; i < 256u; i++) {
+            to8[i] = (u8)(i * 255u / 63u);
+        }
+        b[3] = 255;
+        for (i = 0; i < SCREEN_PX; i++) {
+            b[0] = to8[g6[i * 3u + 0]];
+            b[1] = to8[g6[i * 3u + 1]];
+            b[2] = to8[g6[i * 3u + 2]];
+            memcpy(out + i * 4u, b, 4);
+        }
     }
     free(tmp);
     free(g6);
+    return rc;
+}
+
+int g2d_hw_main_shifted_dsmem(u32 shift, u8 *out)
+{
+    int rc;
+
+    g_shift_x = (s32)shift;
+    rc = g2d_hw_main_graphics_dsmem(NULL, out);
+    g_shift_x = 0;
+    return rc;
+}
+
+int g2d_hw_main_bgs_dsmem(int sx, int sy, u8 *out)
+{
+    int rc;
+
+    g_shift_x = sx;
+    g_shift_y = sy;
+    g_bg_only = 1;
+    rc = g2d_hw_main_graphics_dsmem(NULL, out);
+    g_shift_x = g_shift_y = 0;
+    g_bg_only = 0;
+    return rc;
+}
+
+int g2d_hw_objs_at_dsmem(int screen, int dx, int dy, u8 *out)
+{
+    int rc;
+
+    g_obj_dx = dx;
+    g_obj_dy = dy;
+    rc = g2d_hw_objs_dsmem(screen, out);
+    g_obj_dx = g_obj_dy = 0;
     return rc;
 }
 
@@ -2160,6 +2584,15 @@ int g2d_hw_objs_dsmem(int screen, u8 *out)
                             continue;
                         }
                         o = out + ((size_t)y * SCREEN_W + (size_t)x) * 4u;
+                        if (obj->rgb != NULL) {
+                            const u8 *c = obj->rgb + ((size_t)py * pose->width + (size_t)px) * 3u;
+
+                            o[0] = c[0];
+                            o[1] = c[1];
+                            o[2] = c[2];
+                            o[3] = 255;
+                            continue;
+                        }
                         if (obj->pal == NULL || index >= obj->pal->count) {
                             memset(o, 0, 4);
                             continue;

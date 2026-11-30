@@ -94,6 +94,15 @@ typedef struct BwModManifest {
     int            multiplayer;    /* `multiplayer = <n>`: the mod's multiplayer
                                     * compatibility number, 0 when it states
                                     * none (docs/multiplayer.md) */
+    char          *description;    /* `description = <a line>`: what the mod
+                                    * does, for a mod list; or NULL */
+    char          *author;         /* `author = <who made it>`, or NULL */
+    char          *version;        /* `version = <the mod's own version>`, or
+                                    * NULL */
+    char          *name_local;     /* `name.<lang>` for the game's language
+                                    * (docs/mod-strings.md), or NULL; `name`
+                                    * stays the one the namespace comes from */
+    char          *description_local;  /* `description.<lang>`, or NULL */
 } BwModManifest;
 
 #ifdef __cplusplus

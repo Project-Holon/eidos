@@ -1362,6 +1362,25 @@ int bw_arm7_wm_has_air(void)
     return g_wm.has_air;
 }
 
+int bw_arm7_wm_partner_mac(u8 out[6])
+{
+    int a;
+
+    if (is_child()) {
+        memcpy(out, g_wm.parent_mac, 6);
+        return 1;
+    }
+    if (is_parent()) {
+        for (a = 1; a < 16; a++) {
+            if (g_wm.children[a].used) {
+                memcpy(out, g_wm.children[a].mac, 6);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 void bw_arm7_wm_init(void)
 {
     g_wm.registered = 0;

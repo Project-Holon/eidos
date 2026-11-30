@@ -38,6 +38,7 @@
 
 #include "port.h"
 #include "langmap.h"
+#include "plat_thread.h"
 
 /* The SDK file calls this file uses (sdk/fs.c), declared at file scope:
  * MSVC flags a block-scope extern function declaration (C4210). */
@@ -68,7 +69,6 @@ static void load_arm9(void)
     FILE *fp;
     long end;
 
-    g_arm9_tried = 1;
 
     /*
      * arm9_dec.bin is the sibling of the data root: extract/data/.. is
@@ -125,6 +125,14 @@ static void load_arm9(void)
     }
 }
 
+void bw_arm9_forget(void)
+{
+    free(g_arm9);
+    g_arm9 = NULL;
+    g_arm9_size = 0;
+    g_arm9_tried = 0;
+}
+
 void bw_arm9_set_image(const void *image, u32 size)
 {
     free(g_arm9);
@@ -147,7 +155,14 @@ const void *bw_arm9_rodata(u32 address, u32 size)
     u32 off;
 
     if (!g_arm9_tried) {
-        load_arm9();
+        /* (the first reader loads it: the game's thread or the battle map's
+         * job thread, whichever asks first; the other waits for it) */
+        bw_shared_lock();
+        if (!g_arm9_tried) {
+            load_arm9();
+            g_arm9_tried = 1;   /* (once the image is in place, found or not) */
+        }
+        bw_shared_unlock();
     }
     if (g_arm9 == NULL || address < BW_ARM9_LOAD_ADDRESS) {
         return NULL;

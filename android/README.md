@@ -31,6 +31,7 @@ app's own folder (`SDL_GetPrefPath`, `/data/user/0/org.projectholon.eidos/files/
 | `args.txt` | extra arguments, one per line (`--press`, `--screenshot`, ...) |
 | `env.txt` | `NAME=value` lines for the environment (the `EIDOS_*` switches) |
 | `stderr.txt` | the program's messages |
+| `stderr.last.txt` | the run before's messages (after a crash: why the game stopped) |
 
 A debug build can also be filled with adb, skipping the first start:
 

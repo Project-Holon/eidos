@@ -151,6 +151,7 @@ void rx_menu_row(EidosUiCtx *c, int x, int y, int w, const char *label, const Ui
 void rx_message(EidosUiCtx *c, int x, int y, int w, const char *utf8);
 int  rx_tab(EidosUiCtx *c, int x, int y, const char *label, int selected, u32 accent, u32 accent2);
 void rx_move_row(EidosUiCtx *c, int x, int y, int w, int type, const char *name, int pp, int maxpp, int selected);
+void rx_tag(EidosUiCtx *c, int x, int y, int w, int h, int corner, u32 col);
 void rx_cmd_button(EidosUiCtx *c, int x, int y, int w, int h, const char *label, u32 color, int selected);
 void rx_bar(EidosUiCtx *c, int x, int y, int w, int h, int num, int den);
 void rx_strip(EidosUiCtx *c, int y, int w, int h, int where, int hot);
@@ -165,6 +166,8 @@ extern int rx_clock_x0, rx_clock_x1;
 extern int rx_bar_alpha, rx_bar_gap_x0, rx_bar_gap_x1, rx_bar_gap_ttl;
 void rx_scrollbar(EidosUiCtx *c, int x, int y, int h, int first, int shown, int total, u32 accent);
 void rx_toast(EidosUiCtx *c, int x, int y, const char *utf8, const UiImage *icon);
+void rx_popup(EidosUiCtx *c, int x, int y, int w, const char *title, const char *text);
+int rx_popup_w(const char *title, const char *text);
 void rx_cursor_corners(EidosUiCtx *c, int x, int y, int w, int h, u32 color);
 int rx_keycap(EidosUiCtx *c, int x, int y, const char *label);
 void rx_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor);

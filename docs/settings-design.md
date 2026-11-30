@@ -122,6 +122,49 @@ a bar; four tabs fit in one 256 px row as 64 px bars cut from the bar tiles
 (left cap, middle, right cap). The port's own screen has seven sections, and
 the section list scrolls for the ones that do not fit.
 
+### Settings from inside the game (hook `ingame_settings`)
+
+The field menu's OPTIONS opens the port's own Settings screen, the title
+menu's, in place of overlay 68's screen: one screen for every setting, and the
+only one with a key capture, so a control is bound without leaving the game.
+
+- `stubs/ov/patch_ov010_event_shortcut_menu.c` patches the field menu's event
+  (`EVENT_SHORTCUT_MENU_ProcEventMain`, state 11). When the record to run is
+  the Options screen's (overlay 68) and the hook is on, it calls
+  `GAMESYSTEM_CallProc` with the port's process table
+  (`eidos_opt_proc_table`, no overlay) and the same work the game made for its
+  own screen (`EVENT_FIELD_PROCLINK_CreateConfigParam`). Every other record
+  runs as the game runs it.
+- `sdk/mod_title.c` holds the state (`bw_ingame_settings_begin`, `_end`,
+  `bw_settings_in_game`). In game the process takes its memory from the
+  Options screen's heap (0x1C, not the title's 0xB), and at its end writes
+  result 0 to the work, which the game's `ReturnConfig` reads as "back to the
+  field menu", and does not go to the title.
+- The screen's model (engine/platform/settings_ui.c) shows a strip of its own
+  there: Game, Display, Layout, Controls, Sound, Extras. Mods and Network are
+  not on it: a mod's switch restarts the run, and the network rows type with
+  the game's keyboard, a process pushed on the global list, which a screen
+  run by the game system cannot open. The mods' own tabs go with Mods. The
+  screen opens on the tab it was left on in game (Game the first time); the
+  title menu keeps its own.
+- The Game tab holds the game's own five options (`EIDOS_OPT_GAME_*`): text
+  speed, battle scene, battle style, sound and "Save before IR". They are the
+  save's, never the settings file's: `eidos_settings_get` and `_set` go to
+  `sdk/game_options.c`, which reads and writes the save's Config block through
+  the game's accessors and switches the sound output as the game's screen
+  does. Labels, choices and help are the game's own messages (bank 29), so
+  they are in the game's language. A change holds at once, as every other row
+  of the screen: there is no CONFIRM bar and no "discard changes?" question.
+  The game's one refusal is kept: "no save" before IR on a new game that
+  would overwrite an older save puts the row back on "save", and the help
+  lines show the game's message 32 while the cursor stays on the row.
+- In two screens the process draws the same rows in the Options screen's look
+  (below). A row's choices sit in the screen's fixed columns when the label
+  and each name fit them; a row whose words do not shows its value between
+  arrows (`row_layout`).
+
+With the hook off the game's Options screen opens, with the port's pages:
+
 ### The port's pages in the game's Options screen
 
 `stubs/ov/patch_ov068_option_menu.c` adds pages to the screen itself, in its
@@ -130,15 +173,28 @@ middle and a double arrow at each end (the bag's pocket arrows, in this
 screen's text colours). A touch on an arrow, or L and R, changes the page
 and lights the arrow for a moment. GAME is the game's
 own page, unchanged. DISPLAY has the window mode, the pixel scale, the 3D
-resolution, the screen layout and the screen swap; SOUND has the volume;
-EXTRAS has Instant text (engine/platform/text_instant.c: the game's text
-streams start with the wait -255, a whole page a frame; the page's own stop
-for a button is the game's). The title screen's settings have the same
-option on an Extras tab.
+resolution, the screen layout and the screen swap; CONTROLS has fast
+forward's mode and speed (its control is bound in the title menu's Settings:
+this screen has no key capture); SOUND has the volume; EXTRAS has Instant
+text (engine/platform/text_instant.c: the game's text streams start with the
+wait -255, a whole page a frame; the page's own stop for a button is the
+game's), the map transitions, the interface style and the battle backdrop.
+
+One name and one explanation a setting: a row's label is the setting's name
+in the title menu's Settings (`k_option_labels`, engine/platform/settings_ui.c)
+in capitals, and its help is that screen's (`k_option_help`). A setting the
+title has and this screen has not: the 3D outlines, GPU drawing, the renderer
+and VSync (DISPLAY holds five rows, the game's cursor value 5 is CONFIRM),
+the screen gap, the button icons and the bindings, the battle platforms, the
+move colours and the weather haze, and the Mods and Network sections.
 A port page uses the game's label column, the game's choice columns (three
 at 112/160/208 px, two at 112/184 px), the game's marker sprites and the
 game's colours (palettes 0, 3, 7 and 12). A setting with many values is a
-stepper: "<", the value, ">". The port's settings apply and are saved at
+stepper: "<", the value, ">". So is a row whose three words do not fit the
+48 pixels a choice has (STACKED, ORIGINAL, SEAMLESS, HARMONIA): a named
+stepper, one word centred between the arrows. The one-screen layout's page
+(engine/ui/recipe_menus.c) keeps those three choices side by side and sets
+the setting itself on a click; the stepper follows at its next step. The port's settings apply and are saved at
 once; the game's are saved on CONFIRM, as before, and the discard prompt is
 about the game's settings only. The windows of a page use the screen's own
 font and heap, and are deleted before the screen's heap is (OPTION_MENU_ExitList).
@@ -280,3 +336,21 @@ help text) stays in `engine/platform/settings_ui.c`; this file only draws.
 The exact sprite and cursor art positions are taken from the tables and
 checked only against the game's data, not against a running original. The
 stylus is not read.
+
+## The mods' own tabs and the tab row
+
+Mods add tabs after the port's seven (`tab` lines, docs/mod-services.md, "A
+mod's own Settings tabs"). The model keeps them in a list with no fixed
+size (`modtabs_build`): the tabs of each mod that runs and whose switch is
+on, built again whenever the Mods section's list changes. A mod's `heading`
+is a row of its own the cursor passes over (`ROW_MOD_HEADING`).
+
+In the one-screen interface the tabs are one row (`strip_draw` in
+`engine/ui/recipe_settings.c`). When they do not fit, the panel first
+widens to the window's margins and the tabs' padding narrows. What still
+does not fit scrolls: an arrow at each end, the wheel over the row and a
+drag move it by a tab, and the tab shown is brought into the row whenever
+it changes. The row never wraps, so the option rows under it keep their
+place and the six rows the model shows are always drawn. The header names
+the mod while one of its tabs is shown. The classic layout's header shows a
+mark per tab, or the tab's place and the count when the marks do not fit.

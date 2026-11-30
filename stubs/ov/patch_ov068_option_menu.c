@@ -10,7 +10,7 @@
  * bottom screen: a row label, then two or three choices, each with a
  * marker sprite, the chosen one bright and the others dim.  The port adds
  * pages to it.  The sixth bar under the list, empty in the game, is the
- * page bar: the page's name in the middle (GAME, DISPLAY, SOUND, EXTRAS) and a
+ * page bar: the page's name in the middle (GAME, DISPLAY, CONTROLS, SOUND, EXTRAS) and a
  * double arrow at each end, the bag's pocket arrows drawn in this screen's
  * colours.  A touch on an arrow, or L and R, changes the page (it wraps),
  * and the arrow lights up for a moment as the bag's does.  GAME is the
@@ -276,8 +276,11 @@ extern int eidos_settings_commit(void);
 #define OPT_LAYOUT_SWAP         7
 #define OPT_SOUND_VOLUME        9
 #define OPT_EXTRAS_INSTANT_TEXT 10
+#define OPT_BATTLE_BACKDROP     11
 #define OPT_TRANSITIONS         16
 #define OPT_UI_THEME            20
+#define OPT_FAST_MODE           22
+#define OPT_FAST_SPEED          23
 
 /* ------------------------------------------------------------------ */
 /* The pages                                                           */
@@ -289,7 +292,7 @@ extern int eidos_settings_commit(void);
 #define HEAP_ID   0x1c        /* the screen's heap (OPTION_MENU_Init) */
 #define TEXT_MAX  96
 
-enum { PAGE_GAME = 0, PAGE_DISPLAY, PAGE_SOUND, PAGE_EXTRAS, PAGE_COUNT };
+enum { PAGE_GAME = 0, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_SOUND, PAGE_EXTRAS, PAGE_COUNT };
 
 enum { ROW_CHOICE = 0, ROW_STEP };
 
@@ -298,7 +301,10 @@ typedef struct PortRow {
     const char *help;           /* two lines, '\n' between them */
     int option;                 /* the settings.h option id */
     int kind;                   /* ROW_CHOICE or ROW_STEP */
-    int count;                  /* ROW_CHOICE: 2 or 3 choices */
+    int count;                  /* ROW_CHOICE: 2 or 3 choices.  ROW_STEP: 0 a number, else that many names: a
+                                 * named stepper, the setting's value the name's place (min 0, max count - 1).
+                                 * Three words side by side have 48 pixels each here, and STACKED, ORIGINAL,
+                                 * SEAMLESS and HARMONIA are wider: such a row shows one word between the arrows */
     const char *names[3];
     int values[3];
     int min, max, step;         /* ROW_STEP */
@@ -306,44 +312,60 @@ typedef struct PortRow {
     const char *unit;           /* ROW_STEP: "X" or "%" */
 } PortRow;
 
+/* A row's label is the setting's name in the title menu's Settings (engine/platform/settings_ui.c
+ * k_option_labels), in capitals as this screen writes: one name a setting, on both screens. */
 static const PortRow k_display_rows[] = {
-    { "WINDOW", "How the game window is shown.\nFull covers the whole screen.",
+    { "WINDOW MODE", "",
       OPT_DISPLAY_MODE, ROW_CHOICE, 3, { "WINDOW", "FULL", "BORDER" }, { 0, 1, 2 },
       0, 0, 0, 0, 0 },
-    { "PIXEL SCALE", "The size of each DS pixel.\nAuto fills the window.",
+    { "PIXEL SCALE", "Auto fills the window.",
       OPT_DISPLAY_PIXEL_SCALE, ROW_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 },
       0, 10, 1, "AUTO", "X" },
-    { "3D DETAIL", "The resolution of the 3D.\nAuto matches the window.",
+    { "3D RESOLUTION", "Auto matches the window.",
       OPT_DISPLAY_RESOLUTION, ROW_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 },
       0, 6, 1, "AUTO", "X" },
-    { "SCREENS", "Stack the screens, put them side\nby side, or show one screen.",
-      OPT_LAYOUT_ARRANGEMENT, ROW_CHOICE, 3, { "STACKED", "WIDE", "ONE" }, { 0, 1, 2 },
-      0, 0, 0, 0, 0 },
-    { "SWAP SCREENS", "Show the bottom screen first.", OPT_LAYOUT_SWAP,
+    { "SCREEN LAYOUT", "",
+      OPT_LAYOUT_ARRANGEMENT, ROW_STEP, 3, { "STACKED", "WIDE", "ONE" }, { 0, 1, 2 },
+      0, 2, 1, 0, 0 },
+    { "SWAP SCREENS", "", OPT_LAYOUT_SWAP,
       ROW_CHOICE, 2, { "ON", "OFF", 0 }, { 1, 0, 0 }, 0, 0, 0, 0, 0 },
 };
 
+/* (fast forward's control itself is bound in the title menu's Settings: this screen has no key capture) */
+static const PortRow k_controls_rows[] = {
+    { "FAST-FORWARD MODE", "",
+      OPT_FAST_MODE, ROW_CHOICE, 2, { "HOLD", "TOGGLE", 0 }, { 0, 1, 0 },
+      0, 0, 0, 0, 0 },
+    { "FAST-FORWARD SPEED", "",
+      /* (a stepper: this label reaches the first choice's marker, and a stepper's arrow starts 6 pixels on) */
+      OPT_FAST_SPEED, ROW_STEP, 3, { "2X", "4X", "MAX" }, { 0, 1, 2 },
+      0, 2, 1, 0, 0 },
+};
+
 static const PortRow k_sound_rows[] = {
-    { "VOLUME", "The volume of the music and\nthe sound effects.",
+    { "MASTER VOLUME", "",
       OPT_SOUND_VOLUME, ROW_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 },
       0, 100, 5, 0, "%" },
 };
 
 static const PortRow k_extras_rows[] = {
-    { "INSTANT TEXT", "Show each page of a message at\nonce, whatever the text speed.",
+    { "INSTANT TEXT", "",
       OPT_EXTRAS_INSTANT_TEXT, ROW_CHOICE, 2, { "ON", "OFF", 0 }, { 1, 0, 0 },
       0, 0, 0, 0, 0 },
-    { "TRANSITIONS", "Doors and map changes.\nSeamless never goes black.",
-      OPT_TRANSITIONS, ROW_CHOICE, 3, { "ORIGINAL", "FAST", "SEAMLESS" }, { 0, 1, 2 },
-      0, 0, 0, 0, 0 },
+    { "MAP TRANSITIONS", "Seamless skips the fade to black\nat doors and map changes.",
+      OPT_TRANSITIONS, ROW_STEP, 3, { "ORIGINAL", "FAST", "SEAMLESS" }, { 0, 1, 2 },
+      0, 2, 1, 0, 0 },
     /* (here, not on DISPLAY: a page holds five rows, the game's cursor value 5 is CONFIRM, #37) */
-    { "STYLE", "The look of the menus and\nthe battles.",
-      OPT_UI_THEME, ROW_CHOICE, 3, { "KOSMOS", "PLASMA", "HARMONIA" }, { 0, 1, 2 },
+    { "INTERFACE STYLE", "Applies to one-screen\nmenus and battles.",
+      OPT_UI_THEME, ROW_STEP, 3, { "KOSMOS", "PLASMA", "HARMONIA" }, { 0, 1, 2 },
+      0, 2, 1, 0, 0 },
+    { "BATTLE BACKDROP", "Overworld map or original\nbattle backgrounds.",
+      OPT_BATTLE_BACKDROP, ROW_CHOICE, 2, { "REAL MAP", "ORIGINAL", 0 }, { 0, 1, 0 },
       0, 0, 0, 0, 0 },
 };
 
 static const char *const k_page_names[PAGE_COUNT] = {
-    "GAME", "DISPLAY", "SOUND", "EXTRAS"
+    "GAME", "DISPLAY", "CONTROLS", "SOUND", "EXTRAS"
 };
 
 /* The game's columns, in tiles and pixels (gOptionMenuLabels and
@@ -358,7 +380,10 @@ static const int k_col2_rect[2]  = { 112, 184 };
 
 #define ROW_TILE_Y(r)   (5 + 3 * (r))   /* a row's label and choices */
 #define LABEL_TILE_X    1
-#define LABEL_TILE_W    12
+#define LABEL_TILE_W    13              /* (to the choices' first column: FAST-FORWARD MODE needs 100 pixels) */
+#define NAMED_TILE_X    17              /* a named stepper's word: between the arrows, centred */
+#define NAMED_TILE_W    9
+#define NAMED_ARROW_W   3
 #define CHOICE3_TILE_W  6
 #define CHOICE2_TILE_W  8
 #define TAB_ROW         5               /* the sixth bar: the page bar */
@@ -406,6 +431,7 @@ static struct {
     PortWin bar[BAR_COUNT];     /* the page bar: arrow, name, arrow */
     int flash[2];               /* frames an arrow stays lit */
     int built;                  /* the page's windows exist */
+    int shown[OPTION_COUNT];    /* a stepper's value as its window shows it */
     struct GfFont *font;        /* the screen's own font (OPTION_MENU_Init's) */
 } g;
 
@@ -415,6 +441,9 @@ static const PortRow *page_rows(int page, int *n)
     case PAGE_DISPLAY:
         *n = (int)(sizeof k_display_rows / sizeof k_display_rows[0]);
         return k_display_rows;
+    case PAGE_CONTROLS:
+        *n = (int)(sizeof k_controls_rows / sizeof k_controls_rows[0]);
+        return k_controls_rows;
     case PAGE_SOUND:
         *n = (int)(sizeof k_sound_rows / sizeof k_sound_rows[0]);
         return k_sound_rows;
@@ -448,9 +477,24 @@ static struct Strbuf *make_text(const char *s)
     return str;
 }
 
+static int named(const PortRow *row)
+{
+    return row->kind == ROW_STEP && row->count > 0;
+}
+
 static void step_text(const PortRow *row, int v, char *out)
 {
     int i = 0, d = 1000;
+
+    if (named(row)) {
+        const char *z = row->names[v < 0 ? 0 : (v >= row->count ? row->count - 1 : v)];
+
+        while (*z != '\0' && i < 15) {
+            out[i++] = *z++;
+        }
+        out[i] = '\0';
+        return;
+    }
 
     if (v == 0 && row->zero != 0) {
         const char *z = row->zero;
@@ -576,8 +620,17 @@ static void build_value(int r, const PortRow *row, struct GfFont *font)
 {
     char text[16];
 
-    step_text(row, eidos_settings_get(row->option), text);
+    g.shown[r] = eidos_settings_get(row->option);
+    step_text(row, g.shown[r], text);
     drop_win(&g.choice[r][1]);
+    if (named(row)) {
+        struct Strbuf *str = make_text(text);
+        int pad = (NAMED_TILE_W * 8 - (int)PRINTSYS_MeasureWidestLine(str, font, 0)) / 2;
+
+        STRBUF_Delete(str);
+        make_win(&g.choice[r][1], NAMED_TILE_X, ROW_TILE_Y(r), NAMED_TILE_W, 2, text, pad < 0 ? 0 : pad, font);
+        return;
+    }
     make_win(&g.choice[r][1], k_col3_tile[1], ROW_TILE_Y(r), CHOICE3_TILE_W, 2,
              text, k_col3_pad[1], font);
 }
@@ -595,7 +648,7 @@ static void build_page(int page)
         make_win(&g.label[r], LABEL_TILE_X, ROW_TILE_Y(r), LABEL_TILE_W, 2,
                  row->label, 0, font);
         if (row->kind == ROW_STEP) {
-            make_win(&g.choice[r][0], k_col3_tile[0], ROW_TILE_Y(r), CHOICE3_TILE_W, 2,
+            make_win(&g.choice[r][0], k_col3_tile[0], ROW_TILE_Y(r), named(row) ? NAMED_ARROW_W : CHOICE3_TILE_W, 2,
                      "<", k_col3_pad[0], font);
             build_value(r, row, font);
             make_win(&g.choice[r][2], k_col3_tile[2], ROW_TILE_Y(r), CHOICE3_TILE_W, 2,
@@ -726,8 +779,8 @@ static void port_draw(OptionMenuList *list, int highlight)
             color_win(list, &g.choice[r][c], on ? (sel ? 7 : 0xC) : (sel ? 0 : 3));
             /* a marker before each choice, as the game's rows have; a
              * stepper's arrows have none */
-            if (row->kind == ROW_STEP && c != 1) {
-                continue;
+            if (row->kind == ROW_STEP && (c != 1 || named(row))) {
+                continue;       /* (a named stepper's word stands in the middle of its arrows: no marker) */
             }
             if (a < OPTION_ACTOR_CHOICE_COUNT) {
                 int x = cols == 3 ? k_col3_actor[c] : k_col2_actor[c];
@@ -854,6 +907,18 @@ static void port_update(OptionMenuList *list, const OptionMenuInput *input,
     int moved = 0;
 
     rows = page_rows(g.page, &n);
+    /* a stepper's value set from outside this screen (the one-screen layout's own page sets a named stepper's
+     * word by a click on it): its window follows */
+    col = 0;
+    for (r = 0; g.built && r < n; r++) {
+        if (rows[r].kind == ROW_STEP && g.shown[r] != eidos_settings_get(rows[r].option)) {
+            build_value(r, &rows[r], g.font);
+            col = 1;
+        }
+    }
+    if (col) {
+        port_draw(list, list->highlight);       /* (the new window in its row's colours) */
+    }
     switch (OPTION_MENU_GetInputCommand(input)) {
     case OPTION_INPUT_KEY_ACTIVATE:
         list->cursor = list->cursor > OPTION_CURSOR_CANCEL ? OPTION_CURSOR_CANCEL

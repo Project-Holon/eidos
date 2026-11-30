@@ -21,6 +21,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "ui.h"
@@ -234,23 +235,63 @@ static void units_to_utf8(const u16 *u, char *out, int max)
     out[n] = '\0';
 }
 
-/* Per work area caches: the names, descriptions and the bank texts. */
-static char g_name[ITEM_ID_MAX][40];
-static u8   g_name_ok[ITEM_ID_MAX];
-static char g_full[ITEM_ID_MAX][64];     /* row_name: a TM with its move */
-static u8   g_full_ok[ITEM_ID_MAX];
-static char g_desc[ITEM_ID_MAX][320];
-static u8   g_desc_ok[ITEM_ID_MAX];
+/* Per work area caches: the names, descriptions and the bank texts.  The
+ * item caches grow to the highest item asked for (mods add items past
+ * the game's 627, limit.items). */
+static char (*g_name)[40];
+static u8   *g_name_ok;
+static char (*g_full)[64];     /* row_name: a TM with its move */
+static u8   *g_full_ok;
+static char (*g_desc)[320];
+static u8   *g_desc_ok;
+static u32  g_item_cap;
 static char g_msg[160][64];
 static u8   g_msg_ok[160];
 static char g_pocket[POCKETS][40];
 static u8   g_pocket_ok[POCKETS];
 
+/* Room in the item caches for `id`: 1, or 0 (no memory, or no item). */
+static int item_room(u32 id)
+{
+    u32 cap;
+    void *a, *b, *c, *d, *e, *f;
+
+    if (id == 0 || id > 0xFFFEu) {
+        return 0;
+    }
+    if (id < g_item_cap) {
+        return 1;
+    }
+    cap = id < ITEM_ID_MAX ? ITEM_ID_MAX : id + 64u;
+    a = realloc(g_name, cap * sizeof *g_name);
+    if (a != NULL) g_name = (char (*)[40])a;
+    b = realloc(g_name_ok, cap);
+    if (b != NULL) g_name_ok = (u8 *)b;
+    c = realloc(g_full, cap * sizeof *g_full);
+    if (c != NULL) g_full = (char (*)[64])c;
+    d = realloc(g_full_ok, cap);
+    if (d != NULL) g_full_ok = (u8 *)d;
+    e = realloc(g_desc, cap * sizeof *g_desc);
+    if (e != NULL) g_desc = (char (*)[320])e;
+    f = realloc(g_desc_ok, cap);
+    if (f != NULL) g_desc_ok = (u8 *)f;
+    if (a == NULL || b == NULL || c == NULL || d == NULL || e == NULL || f == NULL) {
+        return 0;
+    }
+    memset(g_name_ok + g_item_cap, 0, cap - g_item_cap);
+    memset(g_full_ok + g_item_cap, 0, cap - g_item_cap);
+    memset(g_desc_ok + g_item_cap, 0, cap - g_item_cap);
+    g_item_cap = cap;
+    return 1;
+}
+
 static void caches_clear(void)
 {
-    memset(g_name_ok, 0, sizeof g_name_ok);
-    memset(g_full_ok, 0, sizeof g_full_ok);
-    memset(g_desc_ok, 0, sizeof g_desc_ok);
+    if (g_item_cap != 0) {
+        memset(g_name_ok, 0, g_item_cap);
+        memset(g_full_ok, 0, g_item_cap);
+        memset(g_desc_ok, 0, g_item_cap);
+    }
     memset(g_msg_ok, 0, sizeof g_msg_ok);
     memset(g_pocket_ok, 0, sizeof g_pocket_ok);
 }
@@ -259,7 +300,7 @@ static const char *item_name(const void *work, u32 id)
 {
     BagStr s;
 
-    if (id == 0 || id >= ITEM_ID_MAX) {
+    if (!item_room(id)) {
         return "";
     }
     if (!g_name_ok[id]) {
@@ -281,7 +322,7 @@ extern u32 WAZA_TOOL_GetParam(u32 move, u32 param) __attribute__((weak));
 
 static int tm_move(u32 id)
 {
-    return FILE_UTIL_GetMachineMove != NULL && id != 0 && id < ITEM_ID_MAX
+    return FILE_UTIL_GetMachineMove != NULL && item_room(id)
            ? (int)FILE_UTIL_GetMachineMove((u16)id) : 0;
 }
 
@@ -310,7 +351,7 @@ static const char *item_desc(const void *work, u32 id)
 {
     BagStr s;
 
-    if (id == 0 || id >= ITEM_ID_MAX) {
+    if (!item_room(id)) {
         return "";
     }
     if (!g_desc_ok[id]) {
@@ -521,7 +562,7 @@ static const char *pocket_name(const BagView *v, int p)
                 units_to_utf8(s.chars, g_pocket[i], (int)sizeof g_pocket[i]);
             }
             if (g_pocket[i][0] == '\0') {
-                snprintf(g_pocket[i], sizeof g_pocket[i], "%s", k_pocket_fallback[i]);
+                snprintf(g_pocket[i], sizeof g_pocket[i], "%s", ui_tr(k_pocket_fallback[i]));
             }
             g_pocket_ok[i] = 1;
         }
@@ -593,7 +634,7 @@ static void hints_bar(EidosUiCtx *c, int y, int w, const Hint *h, int n)
     }
     for (i = 0; i < n; i++) {
         int kw = ui_keycap_w(h[i].key);
-        int aw = ui_text_w(h[i].what, UI_FONT_SMALL);
+        int aw = ui_text_w(ui_tr(h[i].what), UI_FONT_SMALL);
         int rw = kw + 4 + aw + 4;
         int st = eidos_ui_hit(rect(x - 2, y, rw, 17));
 
@@ -609,7 +650,7 @@ static void hints_bar(EidosUiCtx *c, int y, int w, const Hint *h, int n)
         }
         ui_keycap(c, x, y + 2, h[i].key);
         x += kw + 4;
-        x = ui_text(c, x, y + 2 + ui_text_y(13, UI_FONT_SMALL), h[i].what, UI_LIGHT,
+        x = ui_text(c, x, y + 2 + ui_text_y(13, UI_FONT_SMALL), ui_tr(h[i].what), UI_LIGHT,
                     UI_EDGE, UI_FONT_SMALL, 1) + 10;
     }
 }
@@ -974,13 +1015,37 @@ static void draw_dialog(EidosUiCtx *c, const BagView *v, int mx, int my, int mw,
 
         labels[0] = bag_msg(v->work, 132);
         labels[1] = bag_msg(v->work, 133);
-        if (labels[0][0] == '\0') labels[0] = "YES";
-        if (labels[1][0] == '\0') labels[1] = "NO";
-        /* the game's rectangles are stacked; each button taps its own */
+        if (labels[0][0] == '\0') labels[0] = ui_tr("YES");
+        if (labels[1][0] == '\0') labels[1] = ui_tr("NO");
+        int cur = menu != NULL ? (int)(rd32(menu, TM_CURSOR) & 0xFFu) : -1, hover = -1;
+        int keys = UI_GetInputMode != NULL && UI_GetInputMode() == 0;
+
+        /* the game's list is stacked (UP and DOWN move its cursor); the two
+         * buttons stand side by side here, so LEFT and RIGHT move it too */
+        if (menu != NULL) {
+            u32 k = eidos_ui_keys_pressed();
+
+            eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
+            if ((k & BW_KEY_LEFT) && cur == 1) {
+                press_key(BW_KEY_UP);
+            } else if ((k & BW_KEY_RIGHT) && cur == 0) {
+                press_key(BW_KEY_DOWN);
+            }
+        }
+        for (i = 0; i < 2; i++) {
+            int bx = dx + dw - 12 - (2 - i) * bw - (1 - i) * 6;
+
+            if (eidos_ui_hit(rect(bx, by, bw, row_h)) & EIDOS_UI_HOVER) {
+                hover = i;
+            }
+        }
+        /* each button taps its own rectangle of the game's.  Lit: the
+         * pointer's, else the game's cursor (#50: only the pointer lit one,
+         * so with the keys neither answer showed as chosen) */
         for (i = 0; i < 2; i++) {
             int bx = dx + dw - 12 - (2 - i) * bw - (1 - i) * 6;
             int st = eidos_ui_hit(rect(bx, by, bw, row_h));
-            int lit = (st & EIDOS_UI_HOVER) != 0;
+            int lit = hover >= 0 ? hover == i : (keys && cur == i);
 
             ui_panel(c, bx, by, bw, row_h, UI_CUT_TL | UI_CUT_BR, 4, lit ? UI_PINK2 : ROW_FILL,
                      lit ? UI_WHITE : UI_RED, 255);
@@ -1006,7 +1071,7 @@ static void draw_dialog(EidosUiCtx *c, const BagView *v, int mx, int my, int mw,
         if (small_button(c, bx + 28 + nw + 4, by, 24, row_h, "+")) {
             press_key(BW_KEY_UP);
         }
-        if (small_button(c, dx + dw - 12 - 56 * 2 - 6, by, 56, row_h, "OK")) {
+        if (small_button(c, dx + dw - 12 - 56 * 2 - 6, by, 56, row_h, ui_tr("OK"))) {
             press_key(BW_KEY_A);
         }
         if (small_button(c, dx + dw - 12 - 56, by, 56, row_h, bag_msg(v->work, 8))) {
@@ -1120,7 +1185,7 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         for (i = 0; i < 5; i++) {
             ui_fill(c, mx + 10 + i, my + 10 + i, 1, 11 - 2 * i, UI_PINK, 255);
         }
-        tx = ui_text(c, mx + 20, my + 6 + ui_text_y(hdr - 3, UI_FONT_LARGE), "BAG", UI_WHITE,
+        tx = ui_text(c, mx + 20, my + 6 + ui_text_y(hdr - 3, UI_FONT_LARGE), ui_tr("BAG"), UI_WHITE,
                      UI_EDGE, UI_FONT_LARGE, 1);
         ui_line(c, tx + 6, my + 6 + 15, tx + 11, my + 6 + 4, UI_EDGE2, 255);
         ui_text(c, tx + 15, my + 6 + ui_text_y(hdr - 3, UI_FONT_LARGE), title, UI_GREY, UI_EDGE,
@@ -1426,7 +1491,8 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 h[n].key = "UP DOWN"; h[n].what = "Amount";
                 h[n].keymask = BW_KEY_UP; h[n].tap_x = -1; h[n].tap_y = 0; n++;
             } else if (v.yesno) {
-                h[n].key = "A"; h[n].what = "Yes"; h[n].keymask = BW_KEY_A;
+                /* (A takes the answer under the cursor, which may be NO) */
+                h[n].key = "A"; h[n].what = "Choose"; h[n].keymask = BW_KEY_A;
                 h[n].tap_x = -1; h[n].tap_y = 0; n++;
                 h[n].key = "B"; h[n].what = "No"; h[n].keymask = BW_KEY_B;
                 h[n].tap_x = -1; h[n].tap_y = 0; n++;

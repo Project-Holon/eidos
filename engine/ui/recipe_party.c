@@ -43,7 +43,9 @@
 extern void *bw_dsref__GameSystemGlobal BW_WEAK;
 extern u32   POKE_TOOL_GetPartyValue(void *mon, u32 paramId, u32 arg) BW_WEAK;
 extern u32   POKE_TOOL_GetExpForLevel(u32 species, u32 form, u32 level) BW_WEAK;
+extern u32   POKE_TOOL_IsShiny(void *mon) BW_WEAK;
 extern void *POKEPARTY_GetMember(void *party, u32 pos) BW_WEAK;
+extern void ov131_P_STATUS_RequestRefresh(void *wk) BW_WEAK;     /* the summary shows its page again */
 extern u32   POKEPARTY_GetCount(const void *party) BW_WEAK;
 extern u16  *STRBUF_GetChars(void *strbuf) BW_WEAK;
 extern u16   STRBUF_GetLength(void *strbuf) BW_WEAK;
@@ -263,10 +265,23 @@ static int g_msg_n;
 
 static const MsgCache *msg_bank(int bank)
 {
+    static u32 gen;
     int i;
     long n;
     u8 *buf;
 
+    if (gen != eidos_ui_data_generation()) {
+        /* another game's data: its own text, from its own archive */
+        gen = eidos_ui_data_generation();
+        for (i = 0; i < g_msg_n; i++) {
+            free(g_msg[i].data);
+        }
+        g_msg_n = 0;
+        if (g_msg_arc_state == 1) {
+            bw_arc_close(&g_msg_arc);
+        }
+        g_msg_arc_state = 0;
+    }
     for (i = 0; i < g_msg_n; i++) {
         if (g_msg[i].bank == bank) {
             return g_msg[i].data != NULL ? &g_msg[i] : NULL;
@@ -376,6 +391,12 @@ enum {
 static u32 pv(void *mon, u32 id)
 {
     return POKE_TOOL_GetPartyValue(mon, id, 0);
+}
+
+/* Shiny: the game's own test (its trainer id against its personality). */
+static int mon_shiny(void *mon)
+{
+    return POKE_TOOL_IsShiny != NULL && POKE_TOOL_IsShiny(mon) != 0;
 }
 
 static void mon_nick(void *mon, char *out, int cap)
@@ -640,18 +661,33 @@ static int party_match(void)
     /* The plain list, the use-an-item list and the give-an-item list; the
      * list that teaches a move, the battle order list and the like keep
      * the DS screens. */
-    if (v.mode != 0 && v.mode != 1 && v.mode != 5 && v.mode != 6 && v.mode != 8 && v.mode != 9 && v.mode != 16
-        && v.mode != 21 && v.mode != 22 && v.mode != 23 && rds32(v.work, PL_RESTORE18) == 0) {
+    if (v.mode != 0 && v.mode != 1 && v.mode != 5 && v.mode != 6 && v.mode != 7 && v.mode != 8 && v.mode != 9
+        && v.mode != 16
+        && v.mode != 21 && v.mode != 22 && v.mode != 23 && v.mode != 25 && rds32(v.work, PL_RESTORE18) == 0) {
+        /* a mode with no screen here (POKELIST_StartMode has 3, 10 to 12,
+         * 14 and 18 besides; giving an item from the party's menu and
+         * from the Bag was tried and showed none of them): named in the log
+         * once, the two screens show */
+        static u32 told;
+
+        if (v.mode >= 0 && v.mode < 32 && (told & (1u << v.mode)) == 0) {
+            told |= 1u << v.mode;
+            fprintf(stderr, "eidos: one screen: the party list's mode %d has no screen: the two screens show\n", v.mode);
+        }
         return 0;
     }
-    /* mode 8: the list back from the summary's "forget a move" after an
-     * item taught one (a Rare Candy's level), with the game's message
+    /* modes 7 and 8: the list back from the summary's "forget a move"
+     * after a TM (7; #50: it was not taken, so the list's messages after
+     * the move screen showed on the two screens) or another item (8: a
+     * Rare Candy's level) taught one, with the game's message
      * ("... did not learn ...", "... forgot ..."); PL_RESTORE18 the same
      * on the way through mode 3; modes 22 and 23: the Pokemon a battle
      * facility enters (the Battle Subway), with CONFIRM and CANCEL;
      * mode 1: the Pokemon a link battle enters (the Union Room's
      * Colosseum), with CONFIRM alone;
      * mode 21: the Egg the Spin Trade takes (no back button);
+     * mode 25: the Pokemon a script takes with CONFIRM, SUMMARY and QUIT
+     * (the Musical's dress-up; #50's log line named it);
      * mode 9: the Pokemon the Bag gives an item to (pokelist.c: the
      * prompt is message 0xC, "Give to which Pokemon?");
      * mode 6: the Pokemon a TM or a tutor teaches (message 0xE), each with
@@ -709,7 +745,7 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
         if (v->mode == 21) {
             idx = 0xA2;                 /* What will you do with the Egg? */
         } else if (first == 0 || first == 3 || first == 6 || (first >= 16 && first <= 19)
-            || v->mode == 1 || v->mode == 22 || v->mode == 23) {
+            || v->mode == 1 || v->mode == 22 || v->mode == 23 || v->mode == 25) {
             idx = 18;
         } else {
             idx = 19;
@@ -820,7 +856,8 @@ static void party_mon_fill(const PartyView *v, int i, const EidosUiFrame *in, in
         m->maxhp = (int)pv(mon, P_MAXHP);
         m->status = mon_status(mon, hp);
         m->item = ui_held_kind(pv(mon, P_ITEM));
-        m->front = ui_mon_front(species, (u8)pv(mon, P_FORM), 0);
+        m->shiny = mon_shiny(mon);
+        m->front = ui_mon_front(species, (u8)pv(mon, P_FORM), m->shiny);
         m->species = species;
         m->form = (int)pv(mon, P_FORM);
         m->type1 = kit_type((int)pv(mon, P_TYPE1));
@@ -936,10 +973,10 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     mh = pl.frame.h;
     if (pl.header) {
         draw_modal(c, mx, my, mw, mh);
-        ui_header(c, mx + 4, my + 4, mw - 8, "POK\xC3\x89MON", entry ? "ENTRY" : "PARTY", right, UI_SKY);
+        ui_header(c, mx + 4, my + 4, mw - 8, ui_tr("POK\xC3\x89MON"), entry ? ui_tr("ENTRY") : ui_tr("PARTY"), right, UI_SKY);
     }
     if (theme->party_backdrop != NULL) {
-        theme->party_backdrop(c, &pl, "POK\xC3\x89MON", entry ? "ENTRY" : "PARTY", right);
+        theme->party_backdrop(c, &pl, ui_tr("POK\xC3\x89MON"), entry ? ui_tr("ENTRY") : ui_tr("PARTY"), right);
     }
 
     if (pl.column && phase_pick && !entry) {
@@ -1092,7 +1129,7 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 }
             }
             if (v.phase == 3 && i == v.swap_src) {
-                ui_text(c, x + colw - 78, y + 3, "MOVE", UI_CYAN, UI_NAVY, UI_FONT_SMALL, 1);
+                ui_text(c, x + colw - 78, y + 3, ui_tr("MOVE"), UI_CYAN, UI_NAVY, UI_FONT_SMALL, 1);
             }
             {
                 /* the teach and evolution lists: the game's label in place
@@ -1183,10 +1220,18 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 eidos_ui_press(BW_KEY_A, 3);
             }
         }
-        if (stream_msg && bh >= 40) {
+        if (stream_msg && bh >= 30) {
+            /* the game's two lines need the 40 rows up from the place's
+             * foot.  A style's own message place may be lower (Plasma's
+             * band 38, Harmonia's box 32): the message's box then rises
+             * over its top, into the band's own margin and the gap under
+             * the plates (#50: at 40 rows and up only, so those two styles
+             * showed no message at all: an item's effect, a move's question
+             * had no words) */
+            int mh3 = 40;
             EidosUiRect rr;
 
-            rr.x = msx; rr.y = msb - 40; rr.w = msgw; rr.h = 40;
+            rr.x = msx; rr.y = msb - mh3; rr.w = msgw; rr.h = mh3;
             if (game_message(c, 0xFFFFFFFFu, rr.x, rr.y, rr.w, rr.h) && msg_open
                 && (eidos_ui_hit(rr) & EIDOS_UI_CLICK)) {
                 eidos_ui_press(BW_KEY_A, 3);
@@ -1345,8 +1390,8 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 ui_panel(c, rr.x, rr.y, rr.w, rr.h, UI_CUT_TL | UI_CUT_BR, 4,
                          (hit & EIDOS_UI_HOVER) ? UI_NAVY2 : UI_BODY,
                          (hit & EIDOS_UI_HOVER) ? UI_SKY : UI_EDGE, 255);
-                ui_text(c, rr.x + (sw - ui_text_w("EXIT", UI_FONT_SMALL)) / 2,
-                        rr.y + ui_text_y(16, UI_FONT_SMALL), "EXIT", UI_WHITE, UI_EDGE,
+                ui_text(c, rr.x + (sw - ui_text_w(ui_tr("EXIT"), UI_FONT_SMALL)) / 2,
+                        rr.y + ui_text_y(16, UI_FONT_SMALL), ui_tr("EXIT"), UI_WHITE, UI_EDGE,
                         UI_FONT_SMALL, 1);
                 if (hit & EIDOS_UI_CLICK) {
                     eidos_ui_tap(212, 180, 3);
@@ -1575,8 +1620,8 @@ static void draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
     /* the picture: the game's 3D model cannot be copied, so the party icon
      * grows by a whole number */
     img = ui_mon_icon((u16)species, (u8)form, (int)((in->frame / 24) & 1));
-    if (w > 130 && !s->egg && ui_mon_front((u16)species, (u8)form, 0) != NULL) {
-        img = ui_mon_front((u16)species, (u8)form, 0);      /* a wide card: its picture */
+    if (w > 130 && !s->egg && ui_mon_front((u16)species, (u8)form, mon_shiny(s->mon)) != NULL) {
+        img = ui_mon_front((u16)species, (u8)form, mon_shiny(s->mon));     /* a wide card: its picture */
     }
     picw = w - 12;
     k = fit_scale(img != NULL ? img->w : 32, picw);
@@ -1695,7 +1740,7 @@ static void draw_info_page(EidosUiCtx *c, const SummaryView *s, int x, int y, in
     ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_EDGE, 255);
     if (s->egg) {
         draw_wrapped(c, x + 8, y + 8, w - 16, 16, 4,
-                     "What will hatch from this Egg? It will take some time.",
+                     ui_tr("What will hatch from this Egg? It will take some time."),
                      UI_FONT_LARGE, UI_WHITE, UI_EDGE);
         return;
     }
@@ -1721,7 +1766,7 @@ static void draw_info_page(EidosUiCtx *c, const SummaryView *s, int x, int y, in
     ui_info_row(c, x + 6, yy, w - 12, lab, val);
     yy += 17;
     if (next > cur && level < 100) {
-        ui_text(c, x + 8, yy + ui_text_y(10, UI_FONT_SMALL), "EXP", UI_SKY, UI_NAVY,
+        ui_text(c, x + 8, yy + ui_text_y(10, UI_FONT_SMALL), ui_tr("EXP"), UI_SKY, UI_NAVY,
                 UI_FONT_SMALL, 1);
         ui_bar(c, x + 34, yy + 3, w - 46, 5, (int)(exp > cur ? exp - cur : 0),
                (int)(next - cur));
@@ -1801,7 +1846,7 @@ static void draw_moves(EidosUiCtx *c, const SummaryView *s, int x, int y, int w,
                         i < 4 ? (int)pv(s->mon, P_PP1 + (u32)i) : 0,
                         i < 4 ? (int)pv(s->mon, P_MAXPP1 + (u32)i) : 0, sel || hov == i);
             if (i == 4) {
-                ui_text(c, x + w - 44, yy + ui_text_y(rowh, UI_FONT_SMALL), "NEW", UI_CYAN,
+                ui_text(c, x + w - 44, yy + ui_text_y(rowh, UI_FONT_SMALL), ui_tr("NEW"), UI_CYAN,
                         UI_NAVY, UI_FONT_SMALL, 1);
             }
         } else {
@@ -1871,7 +1916,7 @@ static int draw_stats(EidosUiCtx *c, const SummaryView *s, int x, int y, int col
     int i, yy = y, maxstat = 1;
 
     ui_panel(c, x, yy, colw, 17, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY2, UI_EDGE, 255);
-    ui_text(c, x + 6, yy + ui_text_y(17, UI_FONT_LARGE), "HP", UI_LIME, UI_DEX3, UI_FONT_LARGE, 1);
+    ui_text(c, x + 6, yy + ui_text_y(17, UI_FONT_LARGE), ui_tr("HP"), UI_LIME, UI_DEX3, UI_FONT_LARGE, 1);
     snprintf(val, sizeof val, "%u/%u", (unsigned)hp, (unsigned)maxhp);
     ui_bar(c, x + 26, yy + 6, colw - 32 - ui_text_w(val, UI_FONT_SMALL) - 4, 5, (int)hp, (int)maxhp);
     ui_text(c, x + colw - 6 - ui_text_w(val, UI_FONT_SMALL), yy + ui_text_y(17, UI_FONT_SMALL),
@@ -1989,7 +2034,7 @@ static void draw_ribbon_page(EidosUiCtx *c, const SummaryView *s, int x, int y, 
 
     ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_EDGE, 255);
     if (n <= 0 || tab == NULL) {
-        ui_text(c, x + 8, y + 8, "No ribbons.", UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+        ui_text(c, x + 8, y + 8, ui_tr("No ribbons."), UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
         return;
     }
     if (n > 81) n = 81;
@@ -2053,8 +2098,20 @@ static void draw_ribbon_page(EidosUiCtx *c, const SummaryView *s, int x, int y, 
  * move is picked, B gives the new move up, as on the DS. */
 #define SK_PICKING     0x18
 #define SK_CONFIRMED   0x20
+/* The game would not let a move go (P_STA_SKILL_ShowCantForgetMsg: the move
+ * under the cursor is an HM move) and put its text 156 of the summary's
+ * bank, "HM moves can't be forgotten now.", in the place of the move's
+ * description; it prints the description again when the cursor moves.  The
+ * game's function tells the port each time it runs
+ * (stubs/ov/patch_ov131_p_sta_skill.c, sdk/ui_text.c): its own sign,
+ * PStaSkillWork.msgPrintPending, is gone a frame or two later, before this
+ * page is sure to have drawn. */
+#define MSG_CANT_FORGET 156
+extern u32 bw_ui_forget_refusal(u32 *serial) BW_WEAK;
 
 static int g_forget_next = -1;  /* a move to pick once the picked one is put back */
+static int g_forget_refused = -1;   /* the slot whose refusal shows in the description's place; -1 none */
+static u32 g_forget_refusal_seen;   /* the refusals counted so far */
 static int g_forget_steps;      /* cursor steps still to press: + down, - up */
 static u32 g_forget_step_frame;
 
@@ -2091,6 +2148,21 @@ static void forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int
 
     if (held > 3) {
         picking = 0;
+    }
+    /* the game refused the move under its cursor: its sentence shows where
+     * the description is, until another move is looked at */
+    if (bw_ui_forget_refusal != NULL) {
+        u32 serial = 0;
+        u32 result = bw_ui_forget_refusal(&serial);
+
+        if (serial != g_forget_refusal_seen) {
+            g_forget_refusal_seen = serial;
+            /* (the game prints its text for result 1 only) */
+            g_forget_refused = result == 1 && s->cursor < 4 ? s->cursor : -1;
+        }
+    }
+    if (picking || busy) {
+        g_forget_refused = -1;
     }
     if (!picking && !busy) {
         u32 keys;
@@ -2180,13 +2252,16 @@ static void forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int
                     i < 4 ? (int)pv(s->mon, P_PP1 + (u32)i) : move_pp_max(mv),
                     i < 4 ? (int)pv(s->mon, P_MAXPP1 + (u32)i) : move_pp_max(mv), sel);
         if (i == 4) {
-            ui_text(c, x2 + mw2 + 8, y2 + ui_text_y(22, UI_FONT_SMALL), "NEW", UI_CYAN, UI_NAVY,
+            ui_text(c, x2 + mw2 + 8, y2 + ui_text_y(22, UI_FONT_SMALL), ui_tr("NEW"), UI_CYAN, UI_NAVY,
                     UI_FONT_SMALL, 1);
         }
     }
     /* the details: the move under the pointer, else the picked one, else
      * the one under the game's cursor */
     shown = hov >= 0 ? hov : picking ? held : (s->cursor < 5 ? s->cursor : 4);
+    if (shown != g_forget_refused) {
+        g_forget_refused = -1;
+    }
     {
         u32 mv = shown < 4 ? pv(s->mon, P_MOVE1 + (u32)shown) : newmove;
         int dy = iy + 34 + 3 * 26, dh = nav_y - 4 - 4 - dy;
@@ -2213,9 +2288,15 @@ static void forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int
             }
             ui_text(c, ix + iw - 14 - ui_text_w(info, UI_FONT_SMALL), dy + 3 + ui_text_y(11, UI_FONT_SMALL),
                     info, UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
-            (void)msg_text(BANK_MOVE_DESC, mv, d, (int)sizeof d, 0);
-            draw_wrapped(c, ix + 13, dy + 16, iw - 26, 10, (dh - 17) / 10, d, UI_FONT_SMALL, UI_LIGHT,
-                         UI_EDGE);
+            if (g_forget_refused == shown && msg_text(BANK_SUMMARY, MSG_CANT_FORGET, d, (int)sizeof d, 0) != NULL
+                && d[0] != '\0') {
+                draw_wrapped(c, ix + 13, dy + 16, iw - 26, 10, (dh - 17) / 10, d, UI_FONT_SMALL, UI_WHITE,
+                             UI_EDGE);
+            } else {
+                (void)msg_text(BANK_MOVE_DESC, mv, d, (int)sizeof d, 0);
+                draw_wrapped(c, ix + 13, dy + 16, iw - 26, 10, (dh - 17) / 10, d, UI_FONT_SMALL, UI_LIGHT,
+                             UI_EDGE);
+            }
         }
     }
     /* FORGET while a move is picked; BACK puts it back, or GIVE UP gives
@@ -2224,7 +2305,7 @@ static void forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int
         EidosUiRect r = { ix, nav_y, 140, 18 };
 
         st = busy ? 0 : eidos_ui_hit(r);
-        ui_cmd_button(c, r.x, r.y, r.w, r.h, "FORGET", UI_PINK, (st & EIDOS_UI_HOVER) != 0);
+        ui_cmd_button(c, r.x, r.y, r.w, r.h, ui_tr("FORGET"), UI_PINK, (st & EIDOS_UI_HOVER) != 0);
         if (st & EIDOS_UI_CLICK) {
             eidos_ui_press(BW_KEY_A, 3);
         }
@@ -2234,7 +2315,7 @@ static void forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int
         EidosUiRect r = { ix + iw - bw, nav_y, bw, 18 };
 
         st = busy ? 0 : eidos_ui_hit(r);
-        ui_cmd_button(c, r.x, r.y, r.w, r.h, picking ? "BACK" : "GIVE UP", UI_GREY,
+        ui_cmd_button(c, r.x, r.y, r.w, r.h, picking ? ui_tr("BACK") : ui_tr("GIVE UP"), UI_GREY,
                       (st & EIDOS_UI_HOVER) != 0);
         if (((st & EIDOS_UI_CLICK) || eidos_ui_right_click()) && !busy) {
             eidos_ui_press(BW_KEY_B, 3);
@@ -2307,7 +2388,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
                 /* INFO and SKILLS are one page: the keys go between it and
                  * the ribbons, when it has any (the game's own page buttons) */
                 if ((edge & (BW_KEY_R | BW_KEY_L)) && s.has_ribbon) {
-                    eidos_ui_tap(s.page == 2 ? 20 : 100, 180, 3);
+                    eidos_ui_tap(s.page == 2 ? 60 : 100, 180, 3);       /* (back to SKILLS: the fused page's own) */
                 }
             } else {
                 if (edge & BW_KEY_R) eidos_ui_press(BW_KEY_RIGHT, 2);
@@ -2316,16 +2397,30 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         }
     }
 
+    /* A theme's fused page shows INFO and SKILLS as one, and the game under it stood on its INFO page, where A and a
+     * click on a move do nothing: a move is chosen and moved on the game's SKILLS page, so the moves' order could
+     * not be changed in those styles (#59).  Under the fused page the game's page is SKILLS, turned as the game's
+     * own tab turns it (P_STATUS_CheckTouch case 1: the page, then P_STATUS_RequestRefresh), without the tab's
+     * sound: nothing turns on screen.  Not while a page is still being shown (dispPage). */
+    if (one_screen && !s.egg && s.page == 0 && s.mode != 2 && s.seq == 4 && s.input_enabled
+        && rd32(s.work, SW_PAGE + 4) == 0 && ov131_P_STATUS_RequestRefresh != NULL) {
+        const u32 skills = 1;
+
+        memcpy((u8 *)(uintptr_t)s.work + SW_PAGE, &skills, 4);
+        ov131_P_STATUS_RequestRefresh((void *)(uintptr_t)s.work);
+        s.page = 1;
+    }
+
     page_idx = s.page;
     snprintf(sub, sizeof sub, "%s",
-             s.mode == 2 ? "FORGET A MOVE" : one_screen && page_idx <= 1 && !s.egg ? "" :
+             ui_tr(s.mode == 2 ? "FORGET A MOVE" : one_screen && page_idx <= 1 && !s.egg ? "" :
              page_idx == 0 ? "INFO" : page_idx == 1 ? "SKILLS" :
-             page_idx == 2 ? "RIBBONS" : "MOVES");
+             page_idx == 2 ? "RIBBONS" : "MOVES"));
     right[0] = '\0';
     if (s.max > 1) {
         snprintf(right, sizeof right, "%d/%d", s.pos + 1, s.max);
     }
-    ui_header(c, mx + 4, my + 4, mw - 8, "SUMMARY", sub, "", UI_SKY);
+    ui_header(c, mx + 4, my + 4, mw - 8, ui_tr("SUMMARY"), sub, "", UI_SKY);
     if (s.mode == 2) {
         forget_view(c, &s, mx, my, mw, mh, in->frame);
         return;
@@ -2372,7 +2467,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         int t;
 
         for (t = 0; t < 3; t++) {
-            int tw = ui_text_w(names[t], UI_FONT_SMALL) + 16;
+            int tw = ui_text_w(ui_tr(names[t]), UI_FONT_SMALL) + 16;
             EidosUiRect r;
             int hit, avail = 1;
 
@@ -2384,7 +2479,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             }
             r.x = tabx; r.y = taby; r.w = tw; r.h = 14;
             hit = eidos_ui_hit(r);
-            ui_tab(c, tabx, taby, names[t], t == s.page || (one_screen && t == 0 && s.page == 1) || (hit & EIDOS_UI_HOVER),
+            ui_tab(c, tabx, taby, ui_tr(names[t]), t == s.page || (one_screen && t == 0 && s.page == 1) || (hit & EIDOS_UI_HOVER),
                    t == s.page ? UI_SKY : UI_EDGE2, t == s.page ? UI_NAVY2 : UI_NAVY);
             if ((hit & EIDOS_UI_CLICK) && s.seq == 4 && s.input_enabled && t != s.page) {
                 eidos_ui_tap(tap_x[t], 180, 3);
@@ -2449,6 +2544,10 @@ static void summary_reset(void)
     g_move_hover = -1;
     g_forget_next = -1;
     g_forget_steps = 0;
+    g_forget_refused = -1;
+    if (bw_ui_forget_refusal != NULL) {
+        (void)bw_ui_forget_refusal(&g_forget_refusal_seen);     /* a refusal of an earlier visit is not this one's */
+    }
 }
 
 static const EidosUiRecipe recipe_summary = {

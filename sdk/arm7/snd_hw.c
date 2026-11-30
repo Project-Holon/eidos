@@ -83,6 +83,31 @@ static const s16 k_adpcm_step[89] = {
 };
 static const s8 k_adpcm_index[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
 
+/* The decoder's difference and next index for each index and the nibble's
+ * three magnitude bits, worked out once with the same shifts and sums
+ * adpcm_at used per sample, so every sample decodes to the same value.  The
+ * mixer decodes one ADPCM sample per tick of every busy channel. */
+static s32 g_adpcm_diff[89][8];
+static u8 g_adpcm_next[89][8];
+static int g_adpcm_ready;
+
+static void adpcm_tables(void)
+{
+    int i, m;
+    for (i = 0; i < 89; i++)
+        for (m = 0; m < 8; m++) {
+            s32 step = k_adpcm_step[i];
+            s32 diff = step >> 3;
+            int next = i + k_adpcm_index[m];
+            if (m & 1) diff += step >> 2;
+            if (m & 2) diff += step >> 1;
+            if (m & 4) diff += step;
+            g_adpcm_diff[i][m] = diff;
+            g_adpcm_next[i][m] = (u8)(next < 0 ? 0 : (next > 88 ? 88 : next));
+        }
+    g_adpcm_ready = 1;
+}
+
 /* ------------------------------------------------------------------ */
 /* Channels                                                            */
 /* ------------------------------------------------------------------ */
@@ -165,10 +190,12 @@ static void reset_state(Chan *c)
 /* Decode ADPCM samples up to and including `pos`. */
 static s32 adpcm_at(Chan *c, u32 pos)
 {
+    if (!g_adpcm_ready)
+        adpcm_tables();
     while (c->dec_pos <= pos) {
         u32 k = c->dec_pos;
         u8 b, nib;
-        s32 step, diff;
+        s32 diff;
         if (k == c->loop_start && !c->loop_saved) {
             c->loop_pcm = c->dec_pcm;
             c->loop_index = c->dec_index;
@@ -176,11 +203,7 @@ static s32 adpcm_at(Chan *c, u32 pos)
         }
         b = c->src[4 + (k >> 1)];
         nib = (k & 1) ? (u8)(b >> 4) : (u8)(b & 0x0F);
-        step = k_adpcm_step[c->dec_index];
-        diff = step >> 3;
-        if (nib & 1) diff += step >> 2;
-        if (nib & 2) diff += step >> 1;
-        if (nib & 4) diff += step;
+        diff = g_adpcm_diff[c->dec_index][nib & 7];
         if (nib & 8) {
             c->dec_pcm -= diff;
             if (c->dec_pcm < -0x7FFF) c->dec_pcm = -0x7FFF;
@@ -188,7 +211,7 @@ static s32 adpcm_at(Chan *c, u32 pos)
             c->dec_pcm += diff;
             if (c->dec_pcm > 0x7FFF) c->dec_pcm = 0x7FFF;
         }
-        c->dec_index = clampi(c->dec_index + k_adpcm_index[nib & 7], 0, 88);
+        c->dec_index = g_adpcm_next[c->dec_index][nib & 7];
         c->dec_pos++;
     }
     return c->dec_pcm;

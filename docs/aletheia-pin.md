@@ -8,11 +8,50 @@ This file records that revision.
 
 ## The pin
 
-- Revision: `50731dd699fb0fb3f881cd028a67d8f6aa649a88`
-- Date: 2026-11-17
-- Subject: Host guard for the diamond dust divide by 0 (Icirrus City, 31 December); CLACT_GetActorAnimIndex (was GetActorAnimSeqCount)
+- Revision: `9402dda5747b169c96ef06f0f7c489861d198a44`
+- Date: 2026-11-27
+- Subject: Move stat-change var and party list type fields
 
-The step from `ce8fb59a0e`: one host guard and names; the ROM is byte-identical.
+The step from `d0e437a095`: battle var 0x1F is named
+`WAZAVAR_RANK_EFFECT_STAT` (the stat a move's stat change raises, 10 for
+all five; the chance is var 0x26), so Ancient Power, Silver Wind and Ominous
+Wind's handler sets the stat, not a chance (sdk/handler_params.json follows
+it).  The battle party list's two bytes read from party values 0xAE and
+0xAF are named `type1` and `type2`.  The ROM is byte-identical.
+
+The step before, from `ea39ea3ad6`: 725 symbol lines in 167 files that name a
+function of another overlay (or of twl) now carry its region, as the ARM9
+stub list showed was missing: ovlink took each such call for an ARM9
+function and linked a panicking stub, so the call panicked (any Mold
+Breaker attack and Entrainment, ov093 calling ov095's BTL_ID_* sets; ov095
+calling ov093; ov010 and ov021 calling each other; ov009's Wi-Fi functions;
+the twl functions).  The ROM is byte-identical.
+
+The step before, from `d4dfca3956`: the day care's TM scan (ov021 sodateya.c)
+runs to `ITEM_LAST` in place of a literal 626, so on the PC build it
+reaches a TM a mod adds under `limit.items` (sdk/machines.c,
+machine_items.txt); the ROM is byte-identical.  `674d551a0b` on the way is
+names: BTL_SERVER_FLOW_IsPokeFloating (was IsPokeGrounded, its result
+inverted in name only), the sick add and end messages, WAZA_RANGE_ALL_OTHERS
+4 and ALL_ENEMIES 5, BTL_STRTYPE_STD and BTL_STRTYPE_SET; the port names
+none of them.
+
+The step before, from `50731dd699`: types past the game's 17 for mods, and names; the
+ROM is byte-identical.  port_limits.h names BW_LIMIT_TYPE_LAST, and
+arm9/poke_type.h gives POKETYPE_LAST, POKETYPE_COUNT and POKETYPE_NONE.  The
+PC build reads the type chart as [attacker * POKETYPE_COUNT + defender] and
+takes 31 as "no type" at every place the DS writes or tests 17 (Roost, a
+typeless move, Conversion 2, Color Change, the last move type, the Pokedex
+info page), so the port can give the game a larger chart (sdk/type_chart.c,
+limit.types).  CMakeLists.txt turns limit.types on only for a tree that has
+BW_LIMIT_TYPE_LAST.  Renames the port meets in comments only:
+BtlPokeParam.lastTargetPos is lastMoveType, and the battle effect values
+that were called type codes are ball ids (BTLV_EFFVM_CmdSetBallSource,
+params.ballItem, BTLV_EFFECT_StartBallThrowEffect).  The six commits on the
+way (`cbe3894287` to `543c40a139`) are names from the game's data and its
+battle handler tables; the port's patches name none of them.
+
+The step before, from `ce8fb59a0e`: one host guard and names; the ROM is byte-identical.
 WEATHER_DIAMOND_DUST_UpdateParticle (ov025) takes a sparkle's age modulo two
 intervals that its spawn function can make 0 (remainders of a negative random
 number plus a constant).  The DS runtime divide gives 0 for a divisor of 0;

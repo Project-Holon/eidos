@@ -228,6 +228,7 @@ typedef struct Hw3d {
     /* the access protocol */
     u32 pending;              /* DS address, 0 = none */
     u32 stat_published;
+    int in_list;              /* g3d_hw_fifo_send: status published at the list's end */
 
     /* status the interpreter does not keep */
     u32 pj_level;
@@ -252,6 +253,24 @@ typedef struct Hw3d {
     TexCacheEntry *cache;
     u32 n_cache, cap_cache;
 } Hw3d;
+
+enum { HW3D_ENV_DEBUG_G3D_HASH = 0, HW3D_ENV_G3D_MTX_ALL = 1, HW3D_ENV_G3D_MTX = 2, HW3D_ENV_G3D_OPS = 3 };
+/* A test switch's value, read from the environment once (the swap asks
+ * every frame; the switches are set before the program starts). */
+static const char *hw3d_env(int which)
+{
+    static const char *const names[4] = {
+        "EIDOS_DEBUG_G3D_HASH", "EIDOS_G3D_MTX_ALL", "EIDOS_G3D_MTX", "EIDOS_G3D_OPS"
+    };
+    static const char *val[4];
+    static unsigned char done[4];
+
+    if (!done[which]) {
+        val[which] = getenv(names[which]);
+        done[which] = 1;
+    }
+    return val[which];
+}
 
 static Hw3d g_hw;
 /* EIDOS_G3D_BADMTX, read once */
@@ -1243,14 +1262,14 @@ static void render_frame(void)
     }
 
     g3d_geom_sort(&g_hw.geom, (int)(g_hw.swap_param & 1u));
-    if (getenv("EIDOS_DEBUG_G3D_HASH") != NULL) {
+    if (hw3d_env(HW3D_ENV_DEBUG_G3D_HASH) != NULL) {
         /* Checking two machines against each other: every 60 frames, FNV-1a
          * hashes of the frame's transformed vertices and polygons, and the
          * registers the picture depends on.  Equal hashes on both: the 3D
          * input is the same, and a difference comes later. */
         /* "all": every frame, not every 60th */
         static u32 frames;
-        int every = getenv("EIDOS_DEBUG_G3D_HASH")[0] == 'a';
+        int every = hw3d_env(HW3D_ENV_DEBUG_G3D_HASH)[0] == 'a';
 
         if ((++frames % 60u) == 0 || every) {
             u32 hv = 2166136261u, hp = 2166136261u, k;
@@ -1288,14 +1307,14 @@ static void render_frame(void)
     {
         static u32 swaps;
 
-        if ((++swaps % 60u) == 0 || getenv("EIDOS_G3D_MTX_ALL") != NULL) {
-            if (getenv("EIDOS_G3D_MTX") != NULL) {
+        if ((++swaps % 60u) == 0 || hw3d_env(HW3D_ENV_G3D_MTX_ALL) != NULL) {
+            if (hw3d_env(HW3D_ENV_G3D_MTX) != NULL) {
                 fprintf(stderr, "mtx swap %u\n", swaps);
             }
             g_mtx_log = 0;     /* arm the matrix log for the next frame */
         }
     }
-    if (getenv("EIDOS_G3D_OPS") != NULL) {
+    if (hw3d_env(HW3D_ENV_G3D_OPS) != NULL) {
         static u32 n;
 
         if ((++n % 60u) == 0) {
@@ -1379,10 +1398,10 @@ static void render_frame(void)
     }
     cache_clear();
     rear_passes(t, d3, cc, cd);
-    if (getenv("EIDOS_DEBUG_G3D_HASH") != NULL) {
+    if (hw3d_env(HW3D_ENV_DEBUG_G3D_HASH) != NULL) {
         /* the rasteriser's output: its hash and how much of it is drawn */
         static u32 frames;
-        int every = getenv("EIDOS_DEBUG_G3D_HASH")[0] == 'a';
+        int every = hw3d_env(HW3D_ENV_DEBUG_G3D_HASH)[0] == 'a';
 
         if ((++frames % 60u) == 0 || every) {
             u32 h = 2166136261u, k, drawn = 0, n = t->width * t->height;
@@ -1600,7 +1619,7 @@ static void exec(u32 op, const u32 *par)
         static int init, lim;
 
         if (!init) {
-            const char *e = getenv("EIDOS_G3D_MTX");
+            const char *e = hw3d_env(HW3D_ENV_G3D_MTX);
 
             init = 1;
             lim = e != NULL ? atoi(e) : 0;
@@ -1715,8 +1734,10 @@ static void exec_cmd(u32 op, const u32 *par)
         break;
     }
     adjust_viewport();
-    publish_stat();
-    publish_ram_count();
+    if (!g_hw.in_list) {
+        publish_stat();
+        publish_ram_count();
+    }
 }
 
 /* The packed FIFO: a command word of four opcodes, then each non-NOP
@@ -1940,9 +1961,20 @@ void g3d_hw_fifo_send(const void *src, u32 bytes)
         /* the profiler's geometry phase: a whole list (a clock read around
          * each command cost as much as the command) */
         unsigned long long t0 = eidos_prof_begin();
+        /* GXSTAT and RAM_COUNT once for the whole list, not after each
+         * command: the game does not run between the list's commands, and
+         * a read of either through the access hook publishes them first
+         * anyway (refresh_for), so every read sees the same values */
+        const int outer = g_hw.in_list;
 
+        g_hw.in_list = 1;
         for (i = 0; i + 4u <= bytes; i += 4u) {
             fifo_word(bw_rd32(p + i));
+        }
+        g_hw.in_list = outer;
+        if (!outer) {
+            publish_stat();
+            publish_ram_count();
         }
         eidos_prof_end(EIDOS_PROF_GEOM, t0);
     }

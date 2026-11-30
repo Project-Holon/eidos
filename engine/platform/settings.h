@@ -117,8 +117,34 @@ enum {
                                        real-map battle under a weather with
                                        fog, the Pokemon and the trainers
                                        take the fog too (sdk/battle_view.c) */
+    EIDOS_OPT_FAST_MODE,            /* fast forward's control: 0 hold (the
+                                       default), 1 toggle: on from one press
+                                       to the next (platform.h)            */
+    EIDOS_OPT_FAST_SPEED,           /* fast forward's speed: 0 twice (the
+                                       default), 1 four times, 2 as fast as
+                                       the host can                        */
+    /* The game's own five options (the Game tab of the settings opened from
+     * inside the game).  They are the save's, not settings.ini's: the model
+     * holds no value for them, eidos_settings_get and _set go to the save's
+     * Config block (sdk/game_options.c), and they are neither saved nor
+     * loaded here.  Their values are the game's (gOptionMenuChoices). */
+    EIDOS_OPT_GAME_TEXT_SPEED,      /* 0 slow, 1 mid, 2 fast               */
+    EIDOS_OPT_GAME_BATTLE_SCENE,    /* 0 on, 1 off                         */
+    EIDOS_OPT_GAME_BATTLE_STYLE,    /* 0 shift, 1 set                      */
+    EIDOS_OPT_GAME_SOUND,           /* 0 stereo, 1 mono                    */
+    EIDOS_OPT_GAME_BUTTON_MODE,     /* the game's fifth row ("Save before
+                                       IR"), in the row's order: 0 save,
+                                       1 no save                           */
     EIDOS_OPT_COUNT
 };
+
+/* 1 for one of the game's own options (EIDOS_OPT_GAME_*). */
+int eidos_settings_option_is_game(int id);
+
+/* eidos_settings_set's answer when the game itself refuses the value of one of
+ * its own options ("no save" before IR on a new game that would overwrite an
+ * older save: sdk/game_options.c). */
+#define EIDOS_SETTINGS_REFUSED (-2)
 
 #define EIDOS_OPTKIND_CHOICE 0   /* value indexes `choices`; all of them shown */
 #define EIDOS_OPTKIND_INT    1   /* value in [min, max], adjusted by `step`    */
@@ -187,6 +213,9 @@ void        eidos_settings_avatar_set(const int v[5]);
 const char *eidos_settings_net_relay_in_use(void);
 /* Text onto the system clipboard (the lobby's code).  0, or -1. */
 int         eidos_settings_clipboard_set(const char *text);
+/* The system clipboard's text into `out`, cut to fit.  0, or -1 when it
+ * holds no text. */
+int         eidos_settings_clipboard_get(char *out, int n);
 
 /* The two text settings are edited a character at a time: the screen calls
  * the begin, then a key for every stroke, and either keeps the value
@@ -272,7 +301,7 @@ typedef struct EidosButtonInfo {
     const char *label;           /* "A", "Start", "D-Pad Up"                 */
 } EidosButtonInfo;
 
-int eidos_settings_button_count(void);              /* the twelve DS buttons */
+int eidos_settings_button_count(void);              /* the twelve DS buttons, then fast forward's control */
 const EidosButtonInfo *eidos_settings_button(int index);
 
 /* Keyboard.  scancode 0 is an empty slot. */
@@ -305,6 +334,10 @@ void eidos_settings_capture_begin(void);
 void eidos_settings_capture_cancel(void);
 int  eidos_settings_capture_poll(EidosCaptured *out);
 
+/* A test's key of the PC's keyboard by its SDL scancode name (the UI
+ * script's `pckey`: eidos_platform_test_key).  -1: no such name. */
+int  eidos_settings_test_key(const char *name);
+
 /* The buttons the platform's keyboard and pads hold now (0 without a
  * platform).  The game sees them a frame later. */
 u32  eidos_settings_host_buttons(void);
@@ -317,6 +350,12 @@ u32  eidos_settings_host_buttons(void);
  * different file, for tests and for a launcher; NULL restores the default. */
 const char *eidos_settings_path(void);
 void eidos_settings_set_path(const char *path);
+/* A second file that every save of the settings also writes, so two places
+ * keep the same settings: a standalone game's two game profiles (Pokemon
+ * Black's and Pokemon White's, demo/eidos_boot.c), whose player has one set
+ * of settings whichever version is played.  Its folder is not made here.
+ * NULL: none. */
+void eidos_settings_share_with(const char *path);
 
 /* Defaults, then the file.  0 loaded, 1 no file (defaults), -1 unreadable
  * (defaults; the file is left alone).  Resets the committed state too. */

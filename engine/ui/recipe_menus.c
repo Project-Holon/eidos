@@ -337,7 +337,7 @@ static int hint_bar(EidosUiCtx *c, const EidosUiFrame *in, const char *const *pa
     ui_hints(c, y, c->canvas->w, pairs, n, NULL);
     for (i = 0; i < n; i++) {
         int kw = ui_text_w(pairs[2 * i], UI_FONT_SMALL) + 8;
-        int aw = ui_text_w(pairs[2 * i + 1], UI_FONT_SMALL);
+        int aw = ui_text_w(ui_tr(pairs[2 * i + 1]), UI_FONT_SMALL);
         EidosUiRect r;
 
         if (kw < 13) {
@@ -426,12 +426,21 @@ static int g_nbank;
 
 static const Bank *bank_get(int arc, int member)
 {
+    static u32 gen;
     int i;
     char path[16];
     BwArcFile f;
     long n;
     Bank *b;
 
+    if (gen != eidos_ui_data_generation()) {
+        /* another game's data: its own text */
+        gen = eidos_ui_data_generation();
+        for (i = 0; i < g_nbank; i++) {
+            free(g_bank[i].data);
+        }
+        g_nbank = 0;
+    }
     for (i = 0; i < g_nbank; i++) {
         if (g_bank[i].arc == arc && g_bank[i].member == member) {
             return g_bank[i].data != NULL ? &g_bank[i] : NULL;
@@ -490,8 +499,21 @@ static int put_utf8(char *out, int n, int max, u32 c)
 /* One string of a bank as UTF-8.  Line breaks stay '\n'; the control codes
  * are dropped, except the player's name tag (kind 0x0100), which `name`
  * replaces.  Returns out. */
+static const char *bank_text_slots(int arc, int member, u32 idx, const char *name, const char *const *slots,
+                                   int nslots, char *out, int max);
+
 static const char *bank_text(int arc, int member, u32 idx, const char *name,
                              char *out, int max)
+{
+    return bank_text_slots(arc, member, idx, name, NULL, 0, out, max);
+}
+
+/* The same, and with `slots` a word tag (a control code of the kinds
+ * 0x01xx, a word, and 0x02xx, a number, whose first argument is the word
+ * set's slot, as the game's WORDSET_CopyTaggedText fills them) is replaced
+ * by slots[that slot]. */
+static const char *bank_text_slots(int arc, int member, u32 idx, const char *name, const char *const *slots,
+                                   int nslots, char *out, int max)
 {
     const Bank *b = bank_get(arc, member);
     u32 count, off, key, pos, n = 0;
@@ -537,8 +559,13 @@ static const char *bank_text(int arc, int member, u32 idx, const char *name,
                 key = rotl16(key, 3);
                 pos += 2;
             }
-            (void)a0;
-            if (kind == 0x0100u && name != NULL) {
+            if (slots != NULL && ((kind & 0xFF00u) == 0x0100u || (kind & 0xFF00u) == 0x0200u) && argc >= 1u && a0 < (u32)nslots && slots[a0] != NULL) {
+                const char *s;
+
+                for (s = slots[a0]; *s != '\0' && (int)n < max - 4; s++) {
+                    out[n++] = *s;
+                }
+            } else if (kind == 0x0100u && name != NULL) {
                 const char *s;
 
                 for (s = name; *s != '\0' && (int)n < max - 4; s++) {
@@ -619,6 +646,12 @@ static const char *game_text(int arc, int member, u32 idx, const char *name)
 const char *ui_game_text(int arc, int member, u32 idx)
 {
     return game_text(arc, member, idx, NULL);
+}
+
+/* A text of the game's banks with its word tags filled (kit.h). */
+void ui_game_text_fill(int arc, int member, u32 idx, const char *const *slots, int nslots, char *out, int max)
+{
+    (void)bank_text_slots(arc, member, idx, NULL, slots, nslots, out, max);
 }
 
 /* Replace the line breaks of a text by spaces (the kit wraps by itself). */
@@ -712,7 +745,7 @@ static int outside_click(const EidosUiCtx *c, Modal m)
 #define OW_MSGBOX_PHASE   0x22Eu   /* messageBox.phase (u16): 2 = yes/no open  */
 #define OW_MSGBOX_ANSWER  0x22Cu
 
-enum { PAGE_GAME = 0, PAGE_DISPLAY, PAGE_SOUND, PAGE_EXTRAS, PAGE_COUNT };
+enum { PAGE_GAME = 0, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_SOUND, PAGE_EXTRAS, PAGE_COUNT };
 
 enum { OPT_CHOICE = 0, OPT_STEP };
 
@@ -727,39 +760,53 @@ typedef struct OptRow {
     int min, max, step;
     const char *zero;
     char unit;
+    int direct;                 /* the game's own page shows this row as a stepper (its three words do not fit
+                                 * there): a click on a choice here sets the setting itself */
 } OptRow;
 
 /* The port's pages (stubs/ov/patch_ov068_option_menu.c, in the same order
- * and with the same help). */
+ * and with the same help).  A row's label is the setting's name in the title
+ * menu's Settings (engine/platform/settings_ui.c k_option_labels), in
+ * capitals as this screen writes: one name a setting, on both screens. */
 static const OptRow k_display[] = {
-    { "WINDOW", "How the game window is shown. Full covers the whole screen.",
+    { "WINDOW MODE", "",
       EIDOS_OPT_DISPLAY_MODE, OPT_CHOICE, 3, { "WINDOW", "FULL", "BORDER" }, { 0, 1, 2 }, 0, 0, 0, 0, 0 },
-    { "PIXEL SCALE", "The size of each DS pixel. Auto fills the window.",
+    { "PIXEL SCALE", "Auto fills the window.",
       EIDOS_OPT_DISPLAY_PIXEL_SCALE, OPT_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, 10, 1, "AUTO", 'X' },
-    { "3D DETAIL", "The resolution of the 3D. Auto matches the window.",
+    { "3D RESOLUTION", "Auto matches the window.",
       EIDOS_OPT_DISPLAY_RESOLUTION, OPT_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, 6, 1, "AUTO", 'X' },
-    { "SCREENS", "Stack the screens, put them side by side, or show one screen.",
-      EIDOS_OPT_LAYOUT_ARRANGEMENT, OPT_CHOICE, 3, { "STACKED", "WIDE", "ONE" }, { 0, 1, 2 }, 0, 0, 0, 0, 0 },
-    { "SWAP SCREENS", "Show the bottom screen first.",
+    { "SCREEN LAYOUT", "",
+      EIDOS_OPT_LAYOUT_ARRANGEMENT, OPT_CHOICE, 3, { "STACKED", "WIDE", "ONE" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
+    { "SWAP SCREENS", "",
       EIDOS_OPT_LAYOUT_SWAP, OPT_CHOICE, 2, { "ON", "OFF", 0 }, { 1, 0, 0 }, 0, 0, 0, 0, 0 },
 };
 
+/* (fast forward's control itself is bound in the title menu's Settings: this screen has no key capture) */
+static const OptRow k_controls[] = {
+    { "FAST-FORWARD MODE", "",
+      EIDOS_OPT_FAST_MODE, OPT_CHOICE, 2, { "HOLD", "TOGGLE", 0 }, { 0, 1, 0 }, 0, 0, 0, 0, 0 },
+    { "FAST-FORWARD SPEED", "",
+      EIDOS_OPT_FAST_SPEED, OPT_CHOICE, 3, { "2X", "4X", "MAX" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
+};
+
 static const OptRow k_sound[] = {
-    { "VOLUME", "The volume of the music and the sound effects.",
+    { "MASTER VOLUME", "",
       EIDOS_OPT_SOUND_VOLUME, OPT_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, 100, 5, 0, '%' },
 };
 
 static const OptRow k_extras[] = {
-    { "INSTANT TEXT", "Show each page of a message at once, whatever the text speed.",
+    { "INSTANT TEXT", "",
       EIDOS_OPT_EXTRAS_INSTANT_TEXT, OPT_CHOICE, 2, { "ON", "OFF", 0 }, { 1, 0, 0 }, 0, 0, 0, 0, 0 },
-    { "TRANSITIONS", "Doors and map changes. Seamless never goes black.",
-      EIDOS_OPT_TRANSITIONS, OPT_CHOICE, 3, { "ORIGINAL", "FAST", "SEAMLESS" }, { 0, 1, 2 }, 0, 0, 0, 0, 0 },
+    { "MAP TRANSITIONS", "Seamless skips the fade to black\nat doors and map changes.",
+      EIDOS_OPT_TRANSITIONS, OPT_CHOICE, 3, { "ORIGINAL", "FAST", "SEAMLESS" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
     /* (here, not on DISPLAY: the game's pages hold five rows, #37) */
-    { "STYLE", "The look of the menus and the battles.",
-      EIDOS_OPT_UI_THEME, OPT_CHOICE, 3, { "KOSMOS", "PLASMA", "HARMONIA" }, { 0, 1, 2 }, 0, 0, 0, 0, 0 },
+    { "INTERFACE STYLE", "Applies to one-screen\nmenus and battles.",
+      EIDOS_OPT_UI_THEME, OPT_CHOICE, 3, { "KOSMOS", "PLASMA", "HARMONIA" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
+    { "BATTLE BACKDROP", "Overworld map or original\nbattle backgrounds.",
+      EIDOS_OPT_BATTLE_BACKDROP, OPT_CHOICE, 2, { "REAL MAP", "ORIGINAL", 0 }, { 0, 1, 0 }, 0, 0, 0, 0, 0, 0 },
 };
 
-static const char *const k_page_name[PAGE_COUNT] = { "GAME", "DISPLAY", "SOUND", "EXTRAS" };
+static const char *const k_page_name[PAGE_COUNT] = { "GAME", "DISPLAY", "CONTROLS", "SOUND", "EXTRAS" };
 
 /* The game's page: row -> (label message, first choice index, choice count,
  * help message), choices -> (message, value), all of bank 29 of a/0/0/2
@@ -787,6 +834,19 @@ typedef struct OptState {
 } OptState;
 
 static OptState g_opt = { -1, 0, -1, 0, 0 };
+
+/* A message of the game's Options screen (bank 29 of a/0/0/2), for the port's settings screen: its Game tab shows
+ * the game's own five options in the game's own words (engine/platform/settings_ui.c game_option_text).  1 when
+ * the message was read. */
+int eidos_ui_option_menu_text(unsigned msg, char *out, int n)
+{
+    const char *t = game_text(2, 29, (u32)msg, NULL);
+
+    if (n > 0) {
+        snprintf(out, (size_t)n, "%s", t);
+    }
+    return t[0] != '\0';
+}
 
 /* The page the game's Options shows, and the page a tab click asks for:
  * written and taken by the overlay patch (stubs/ov/patch_ov068_option_menu.c). */
@@ -816,12 +876,32 @@ static int options_match(void)
     return app_work(68) != NULL;
 }
 
+/* A port row's explanation: the title Settings' own two lines for the setting (engine/platform/settings_ui.c
+ * k_option_help: one text a setting, and one translation of it), each in the game's language, as one sentence.
+ * "": the name and the choices say it all. */
+static const char *opt_help(const char *two)
+{
+    static char buf[200];
+    const char *nl = strchr(two, '\n');
+    char first[100];
+
+    if (nl == NULL) {
+        return two[0] != '\0' ? ui_tr(two) : "";
+    }
+    snprintf(first, sizeof first, "%.*s", (int)(nl - two), two);
+    snprintf(buf, sizeof buf, "%s %s", ui_tr(first), ui_tr(nl + 1));
+    return buf;
+}
+
 static const OptRow *page_rows(int page, int *n)
 {
     switch (page) {
     case PAGE_DISPLAY:
         *n = (int)(sizeof k_display / sizeof k_display[0]);
         return k_display;
+    case PAGE_CONTROLS:
+        *n = (int)(sizeof k_controls / sizeof k_controls[0]);
+        return k_controls;
     case PAGE_SOUND:
         *n = (int)(sizeof k_sound / sizeof k_sound[0]);
         return k_sound;
@@ -836,7 +916,7 @@ static const OptRow *page_rows(int page, int *n)
 static void step_text(const OptRow *row, int v, char *out, int max)
 {
     if (v == 0 && row->zero != NULL) {
-        snprintf(out, (size_t)max, "%s", row->zero);
+        snprintf(out, (size_t)max, "%s", ui_tr(row->zero));
     } else {
         snprintf(out, (size_t)max, "%d%c", v, row->unit);
     }
@@ -942,13 +1022,13 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     if (!ui_app_window(c, "options", &m.x, &m.y, &m.w, &m.h)) {
         ui_panel(c, m.x, m.y, m.w, m.h, CUT_DEF, 10, 0x060E1Au, 0x103C5Au, 245);
     }
-    snprintf(title, sizeof title, "%s", game_text(2, 29, 0, NULL)[0] != '\0' ? game_text(2, 29, 0, NULL) : "OPTIONS");
-    ui_header(c, m.x + 4, m.y + 4, m.w - 8, title, k_page_name[page], NULL, UI_CYAN);
+    snprintf(title, sizeof title, "%s", game_text(2, 29, 0, NULL)[0] != '\0' ? game_text(2, 29, 0, NULL) : ui_tr("OPTIONS"));
+    ui_header(c, m.x + 4, m.y + 4, m.w - 8, title, ui_tr(k_page_name[page]), NULL, UI_CYAN);
 
     /* tabs on the left, CONFIRM and QUIT on the right */
     tabs_y = arr == 1 ? m.y + m.h - 22 : m.y + 29;
     for (i = 0; i < PAGE_COUNT; i++) {
-        name_tab[i] = k_page_name[i];
+        name_tab[i] = ui_tr(k_page_name[i]);
     }
     {
         int x = m.x + 8;
@@ -974,8 +1054,8 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             int w_ok, w_no, xq;
             int st;
 
-            if (l_ok[0] == '\0') l_ok = "CONFIRM";
-            if (l_no[0] == '\0') l_no = "QUIT";
+            if (l_ok[0] == '\0') l_ok = ui_tr("CONFIRM");
+            if (l_no[0] == '\0') l_no = ui_tr("QUIT");
             w_ok = ui_text_w(l_ok, UI_FONT_SMALL) + 16;
             w_no = ui_text_w(l_no, UI_FONT_SMALL) + 16;
             xq = m.x + m.w - 8 - w_no;
@@ -1032,7 +1112,7 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             label = game_text(2, 29, (u32)k_game_row[r].label, NULL);
             count = k_game_row[r].count;
         } else {
-            label = prow[r].label;
+            label = ui_tr(prow[r].label);
             count = prow[r].kind == OPT_STEP ? 3 : prow[r].count;
             kind = prow[r].kind;
         }
@@ -1070,7 +1150,7 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
                 }
                 chosen = i == 1;
             } else {
-                txt = prow[r].names[i];
+                txt = ui_tr(prow[r].names[i]);
                 chosen = eidos_settings_get(prow[r].option) == prow[r].values[i];
             }
             hr.x = cx; hr.y = ry; hr.w = OPT_CELL_W; hr.h = OPT_ROW_H;
@@ -1080,7 +1160,15 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             }
             pill(c, cx + 2, ry + 3, OPT_CELL_W - 4, 13, txt,
                  chosen ? 1 : ((st & EIDOS_UI_HOVER) ? 2 : 0), UI_CYAN, UI_CYAN2, UI_FONT_SMALL);
-            if (st & EIDOS_UI_CLICK) {
+            if ((st & EIDOS_UI_CLICK) && page != PAGE_GAME && kind == OPT_CHOICE && prow[r].direct) {
+                /* (the game's page, a stepper there, shows the new word at its next step) */
+                if (eidos_settings_get(prow[r].option) != prow[r].values[i]
+                    && eidos_settings_set(prow[r].option, prow[r].values[i]) == 0) {
+                    (void)eidos_settings_commit();
+                    eidos_ui_sound(0x548);      /* the screen's cursor sound, as the game's page plays for a change */
+                }
+                clicked_row = -1;
+            } else if (st & EIDOS_UI_CLICK) {
                 tap(page == PAGE_GAME || kind == OPT_CHOICE ? choice_tap_x(count, i)
                                                              : (i == 0 ? 136 : 232), tapy);
                 clicked_row = -1;
@@ -1115,7 +1203,7 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         ui_panel(c, hx, help_y, hw, help_h, CUT_DEF, 5, UI_BODY2, UI_EDGE, 255);
         if (hrow >= 0 && hrow < nrows) {
             help = page == PAGE_GAME ? game_text(2, 29, (u32)k_game_row[hrow].help, NULL)
-                                     : prow[hrow].help;
+                                     : opt_help(prow[hrow].help);
         }
         wrapped(c, hx + 8, help_y + 3, hw - 16, 12, UI_FONT_MEDIUM, help, UI_LIGHT, UI_EDGE, lines);
     }
@@ -1129,9 +1217,9 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
 
         ch[0] = game_text(2, 29, 34, NULL);
         ch[1] = game_text(2, 29, 35, NULL);
-        if (q[0] == '\0') q = "Would you like to make these changes?";
-        if (ch[0][0] == '\0') ch[0] = "YES";
-        if (ch[1][0] == '\0') ch[1] = "NO";
+        if (q[0] == '\0') q = ui_tr("Would you like to make these changes?");
+        if (ch[0][0] == '\0') ch[0] = ui_tr("YES");
+        if (ch[1][0] == '\0') ch[1] = ui_tr("NO");
         {
             void *menu = rdp(work, 0x210);
 
@@ -1187,7 +1275,7 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     /* the footer: a click is the key */
     pairs[0] = "A";  pairs[1] = "Confirm";
     pairs[2] = "B";  pairs[3] = prompt ? "Back" : "Quit";   /* B is the game's QUIT */
-    pairs[4] = "L R"; pairs[5] = "Tab";
+    pairs[4] = "L R"; pairs[5] = "Tabs";
     pairs[6] = "\xE2\x86\x90\xE2\x86\x92"; pairs[7] = "Change";
     i = hint_bar(c, in, pairs, 4);
     if (i == 0) {
@@ -1349,8 +1437,20 @@ static void event_message(const SaveInfo *s, char *out, int max)
 
 /* The trainer's picture (the Trainer Card's, below). */
 static int g_pic_ok, g_pic_sex;
+static u32 g_pic_gen;           /* the game data the picture was read from (eidos_ui_data_generation) */
+static u32 g_pic_look;          /* and the avatar's look (avatar_version) */
 static UiImage g_pic_im;
 static void pic_load(int sex);
+/* engine/avatar/avatar.h: the trainer in the avatar's look */
+extern int avatar_recolor_tile8(const u16 pal[16], const u8 px[64], u8 rgb[64 * 3]) __attribute__((weak));
+extern u32 avatar_version(void) __attribute__((weak));
+/* whose card the picture is (the save screen's is the player's own) */
+extern void avatar_card_owner(int own, const u8 look_bytes[5]) __attribute__((weak));
+extern u32 avatar_card_generation(void) __attribute__((weak));
+#define PIC_LOOK() ((avatar_version != NULL ? avatar_version() : 0u) \
+                    + 0x10000u * (avatar_card_generation != NULL ? avatar_card_generation() : 0u))
+#define PIC_STALE(sex) (g_pic_ok < 0 || g_pic_sex != (sex) || g_pic_gen != eidos_ui_data_generation() \
+                        || g_pic_look != PIC_LOOK())
 extern u32 MYSTATUS_GetSex(const void *mystatus) __attribute__((weak));
 
 static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -1383,7 +1483,7 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (!ui_app_window(c, "save", &m.x, &m.y, &m.w, &m.h)) {
         ui_panel(c, m.x, m.y, m.w, m.h, CUT_DEF, 10, 0x060E1Au, 0x103C5Au, 245);
     }
-    ui_header(c, m.x + 4, m.y + 4, m.w - 8, "SAVE", NULL, NULL, UI_SKY);
+    ui_header(c, m.x + 4, m.y + 4, m.w - 8, ui_tr("SAVE"), NULL, NULL, UI_SKY);
 
     x = m.x + 10;
     w = m.w - 20;
@@ -1398,7 +1498,10 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             void *me = gd != NULL && GAME_DATA_GetMyStatus != NULL ? GAME_DATA_GetMyStatus(gd) : NULL;
             int sex = me != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(me) == 1;
 
-            if (g_pic_ok < 0 || g_pic_sex != sex) {
+            if (avatar_card_owner != NULL) {
+                avatar_card_owner(1, NULL);     /* the save screen shows the player's own */
+            }
+            if (PIC_STALE(sex)) {
                 pic_load(sex);
             }
             if (g_pic_ok == 1) {
@@ -1450,18 +1553,18 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         void *pt = (gd != NULL && GAME_DATA_GetPlayTime != NULL) ? GAME_DATA_GetPlayTime(gd) : NULL;
 
         snprintf(buf, sizeof buf, "%u", badges);
-        info_line(c, x, y, w, "GYM BADGES", buf);
+        info_line(c, x, y, w, ui_tr("GYM BADGES"), buf);
         y += 17;
         if (dex_shown && ZUKAN_SAVE_CountSeen != NULL && ZUKAN_SAVE_GetFromGameData != NULL) {
             snprintf(buf, sizeof buf, "%u", ZUKAN_SAVE_CountSeen(ZUKAN_SAVE_GetFromGameData(gd),
                                                                rd16(s.rew, 0x10)));
-            info_line(c, x, y, w, "POK\xC3\x89" "DEX", buf);
+            info_line(c, x, y, w, ui_tr("POK\xC3\x89" "DEX"), buf);
             y += 17;
         }
         if (pt != NULL && PLAYTIME_GetHours != NULL) {
             snprintf(buf, sizeof buf, "%u:%02u", (unsigned)PLAYTIME_GetHours(pt),
                      (unsigned)PLAYTIME_GetMinutes(pt));
-            info_line(c, x, y, w, "TIME", buf);
+            info_line(c, x, y, w, ui_tr("TIME"), buf);
             y += 17;
         }
     }
@@ -1483,7 +1586,7 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         /* the game's own words for the save in progress */
         const char *q = game_text(3, 0x9E, 4, NULL);
 
-        snprintf(msg, sizeof msg, "%s", q[0] != '\0' ? q : "Saving... Don't turn off the power.");
+        snprintf(msg, sizeof msg, "%s", q[0] != '\0' ? q : ui_tr("Saving... Don't turn off the power."));
     } else if (msgmode && msg[0] == '\0' && s_save_text[0] != '\0') {
         /* the game clears its message for a frame or two between the
          * saving line and "saved": keep the last line, not the question */
@@ -1491,7 +1594,7 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     } else if (!msgmode || msg[0] == '\0') {
         const char *q = game_text(3, 0x9E, 2, NULL);
 
-        snprintf(msg, sizeof msg, "%s", q[0] != '\0' ? q : "Would you like to save the game?");
+        snprintf(msg, sizeof msg, "%s", q[0] != '\0' ? q : ui_tr("Would you like to save the game?"));
     }
     if (msgmode) {
         snprintf(s_save_text, sizeof s_save_text, "%s", msg);
@@ -1513,8 +1616,8 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
         ch[0] = game_text(2, 168, 8, NULL);
         ch[1] = game_text(2, 168, 9, NULL);
-        if (ch[0][0] == '\0') ch[0] = "YES";
-        if (ch[1][0] == '\0') ch[1] = "NO";
+        if (ch[0][0] == '\0') ch[0] = ui_tr("YES");
+        if (ch[1][0] == '\0') ch[1] = ui_tr("NO");
         if (st_yes_no && menu != NULL && APP_TASKMENU_GetCursorPos != NULL) {
             cur = APP_TASKMENU_GetCursorPos(menu);
         }
@@ -2014,6 +2117,7 @@ static const u8 *nitro_block(const u8 *d, u32 size, const char *magic, u32 *bsiz
 
 static void pic_load(int sex)
 {
+    static u8 vidx[PIC_W * PIC_H];
     u32 cs = 0, ss = 0, ps = 0, cb, sb, pb;
     u8 *cf = ui_arc_member(UI_ARC_CARD, PIC_CHARS, &cs);
     u8 *sf = ui_arc_member(UI_ARC_CARD, PIC_SCREEN + (sex == 1), &ss);
@@ -2024,6 +2128,8 @@ static void pic_load(int sex)
 
     g_pic_ok = 0;
     g_pic_sex = sex;
+    g_pic_gen = eidos_ui_data_generation();
+    g_pic_look = PIC_LOOK();
     if (chr != NULL && scr != NULL && pal != NULL && cb > 0x18 && sb > 0x0C && pb > 0x10) {
         u32 csize = rd32(chr, 0x10), ntiles, sw, x, y;
         const u8 *tiles = chr + 0x18;
@@ -2057,6 +2163,42 @@ static void pic_load(int sex)
                     d[3] = 255;
                 } else {
                     d[0] = d[1] = d[2] = d[3] = 0;
+                }
+                vidx[y * PIC_W + x] = (u8)(v < ncols ? v : 0);
+            }
+        }
+        /* the player in the avatar's look (engine/avatar, avatar_recolor_tile8):
+         * tile by tile, each in its one palette row */
+        for (y = 0; avatar_recolor_tile8 != NULL && y < PIC_H; y += 8) {
+            for (x = 0; x < PIC_W; x += 8) {
+                u8 px[64], rgb[64 * 3];
+                u16 row[16];
+                u32 k, r = 16;
+
+                for (k = 0; k < 64; k++) {
+                    u32 v = vidx[(y + k / 8) * PIC_W + x + k % 8];
+
+                    px[k] = (u8)(v & 15);
+                    if (v != 0) {
+                        r = r == 16 || r == v >> 4 ? v >> 4 : 17;
+                    }
+                }
+                if (r >= 16 || r * 16 + 15 >= ncols) {
+                    continue;           /* empty, or two rows */
+                }
+                for (k = 0; k < 16; k++) {
+                    row[k] = (u16)rd16(cols, (r * 16 + k) * 2);
+                }
+                if (avatar_recolor_tile8(row, px, rgb)) {
+                    for (k = 0; k < 64; k++) {
+                        u8 *d = g_pic + ((size_t)(y + k / 8) * PIC_W + x + k % 8) * 4;
+
+                        if (px[k] != 0) {
+                            d[0] = rgb[k * 3];
+                            d[1] = rgb[k * 3 + 1];
+                            d[2] = rgb[k * 3 + 2];
+                        }
+                    }
                 }
             }
         }
@@ -2189,7 +2331,7 @@ static const char *bank_label(u32 idx, const char *fallback)
 {
     const char *t = game_text(2, 0xBB, idx, NULL);
 
-    return t[0] != '\0' ? t : fallback;
+    return t[0] != '\0' ? t : ui_tr(fallback);
 }
 
 /* A row of the card: label left, value right (with the pokedollar glyph
@@ -2475,6 +2617,21 @@ static void card_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         card_reset();
         g_card_work = ci.work;
     }
+    {
+        static u32 gen;
+
+        if (gen != eidos_ui_data_generation()) {
+            /* another game's data: the case's picture is read again */
+            int q;
+
+            gen = eidos_ui_data_generation();
+            for (q = 0; q < 8; q++) {
+                free(g_sil[q].mask);
+                g_sil[q].mask = NULL;
+            }
+            g_sil_n = -1;
+        }
+    }
     if (g_sil_n < 0) {
         sil_load();
     }
@@ -2504,6 +2661,14 @@ static void card_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
     compact = c->canvas->h - ui_bar_h(c) - 6 < 190;
     m = modal_rect(c, 72, 300, 380, 80, compact ? 146 : 190, 220, compact ? 146 : 190);
+    {
+        static u32 gen;
+
+        if (gen != eidos_ui_data_generation()) {
+            gen = eidos_ui_data_generation();   /* the other version's data: its own badges */
+            g_badge_ok = -1;
+        }
+    }
     if (g_badge_ok < 0) {
         badge_load();
     }
@@ -2542,13 +2707,13 @@ static void card_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (!ui_app_window(c, card_app, &m.x, &m.y, &m.w, &m.h)) {
         ui_panel(c, m.x, m.y, m.w, m.h, CUT_DEF, 12, 0x06281Fu, UI_CARD, 248);
     }
-    ui_header(c, m.x + 4, m.y + 4, m.w - 8, "TRAINER CARD", back_face ? "RECORDS" : NULL, NULL, UI_CARD);
+    ui_header(c, m.x + 4, m.y + 4, m.w - 8, ui_tr("TRAINER CARD"), back_face ? ui_tr("RECORDS") : NULL, NULL, UI_CARD);
 
     x = m.x + 8;
     w = m.w - 16;
     /* the flip button in the title bar */
     {
-        const char *fl = "FLIP";
+        const char *fl = ui_tr("FLIP");
         int fw = ui_text_w(fl, UI_FONT_SMALL) + 16, st;
 
         hr.x = m.x + m.w - 12 - fw; hr.y = m.y + 6; hr.w = fw; hr.h = 14;
@@ -2620,7 +2785,13 @@ static void card_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                                                                   : NULL;
             int sex = me != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(me) == 1;
 
-            if (g_pic_ok < 0 || g_pic_sex != sex) {
+            /* the card's own trainer (another player's card in a Union Room
+             * greeting): TrainerCardProfile byte 4 bit 1, the sex the card's
+             * screen picks (ov111 VIEWER_MAIN_LoadBgResources) */
+            if (ci.prof != NULL) {
+                sex = (((const u8 *)ci.prof)[4] >> 1) & 1;
+            }
+            if (PIC_STALE(sex)) {
                 pic_load(sex);
             }
             if (g_pic_ok == 1) {
@@ -2753,7 +2924,7 @@ static const char *wl_text(u32 idx, const char *fallback)
 {
     const char *t = game_text(2, 23, idx, NULL);
 
-    return t[0] != '\0' ? t : fallback;
+    return t[0] != '\0' ? t : ui_tr(fallback);
 }
 
 static void wireless_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -2794,7 +2965,7 @@ static void wireless_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
     if (!ui_app_window(c, "wireless", &m.x, &m.y, &m.w, &m.h)) {
         ui_panel(c, m.x, m.y, m.w, m.h, CUT_DEF, 10, 0x060E1Au, 0x103C5Au, 245);
     }
-    ui_header(c, m.x + 4, m.y + 4, m.w - 8, "WIRELESS", NULL, NULL, UI_CYAN);
+    ui_header(c, m.x + 4, m.y + 4, m.w - 8, ui_tr("WIRELESS"), NULL, NULL, UI_CYAN);
 
     /* the two tiles */
     x = m.x + 10;
@@ -2807,13 +2978,13 @@ static void wireless_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
          * not have: its tile is greyed out and does nothing */
         int off = i == 1;
         int st = off ? 0 : eidos_ui_hit(rr), on = !off && ((g_wl_sel == i) || (st & EIDOS_UI_HOVER));
-        const char *sub = off ? "Not available." : tiles[i].what;
+        const char *sub = off ? ui_tr("Not available.") : ui_tr(tiles[i].what);
 
         if (i == 0 && mode == 2 && INTRUDE_COMM_CountEventPeers != NULL) {
             snprintf(buf, sizeof buf, ui_trf("%d in the Entralink."), INTRUDE_COMM_CountEventPeers(comm));
             sub = buf;
         } else if (i == 0 && mode == 3) {
-            sub = "Someone invites you.";
+            sub = ui_tr("Someone invites you.");
         }
         ui_panel(c, rr.x, rr.y, rr.w, rr.h, CUT_DEF, 8, on ? tiles[i].accent2 : UI_BODY2,
                  on ? tiles[i].accent : UI_EDGE, 250);
@@ -2986,14 +3157,14 @@ static void geonet_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     {
         /* View (X) and Quit (B) */
-        int tw = ui_text_w("Quit", UI_FONT_LARGE) + 44, vw = ui_text_w("View", UI_FONT_LARGE) + 44;
+        int tw = ui_text_w(ui_tr("Quit"), UI_FONT_LARGE) + 44, vw = ui_text_w(ui_tr("View"), UI_FONT_LARGE) + 44;
         int x = (cw + bw) / 2 - tw, y = bottom_top - 24;
 
-        if (geo_tile(c, x, y, tw, "Quit", "B", 0) & EIDOS_UI_CLICK) {
+        if (geo_tile(c, x, y, tw, ui_tr("Quit"), "B", 0) & EIDOS_UI_CLICK) {
             eidos_ui_press(BW_KEY_B, 2);
         }
         x -= vw + 4;
-        if (geo_tile(c, x, y, vw, "View", "X", 1) & EIDOS_UI_CLICK) {
+        if (geo_tile(c, x, y, vw, ui_tr("View"), "X", 1) & EIDOS_UI_CLICK) {
             eidos_ui_press(BW_KEY_X, 2);
         }
     }
@@ -3111,7 +3282,7 @@ static void entree_title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFram
     if (!ui_app_window(c, "entree", &mx, &my, &mw, &mh)) {
         ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, 0x060E1Au, 0x103C5Au, 245);
     }
-    ui_text(c, mx + 12, my + 6, title[0] != '\0' ? title : "ENTREE", 0x62BEFFu, 0x313131u, UI_FONT_SMALL, 1);
+    ui_text(c, mx + 12, my + 6, title[0] != '\0' ? title : ui_tr("ENTREE"), 0x62BEFFu, 0x313131u, UI_FONT_SMALL, 1);
     ui_fill(c, mx + 10, my + 19, mw - 20, 1, 0x103C5Au, 255);
     {
         /* the keys move the window's own cursor (the game's is on its
@@ -3123,7 +3294,7 @@ static void entree_title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFram
 
         labels[0] = game_text(2, 69, 2, NULL);
         labels[1] = game_text(2, 69, 3, NULL);
-        labels[2] = "Back";
+        labels[2] = ui_tr("Back");
         eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_A);
         if (k & BW_KEY_UP) focus = (focus + 2) % 3;
         if (k & BW_KEY_DOWN) focus = (focus + 1) % 3;
@@ -3454,7 +3625,7 @@ static void pass_power_run(EidosUiCtx *c, const u8 *w)
             ui_letters(c, h2, rx + 10, y + 7, UI_WHITE, IN_SHADOW, NULL, NULL);
         }
     }
-    if (in_tile_words(c, rx, my + IN_HEAD + body - 26, rw, 26, NULL, "Back", 0, 0)
+    if (in_tile_words(c, rx, my + IN_HEAD + body - 26, rw, 26, NULL, ui_tr("Back"), 0, 0)
         & EIDOS_UI_CLICK) {
         eidos_ui_press(BW_KEY_B, 2);
     }
@@ -3480,7 +3651,7 @@ static void pass_power_run(EidosUiCtx *c, const u8 *w)
             for (j = 0; j < 2; j++) {
                 const char *lab = game_text(2, 69, 30u + (u32)j, NULL);
                 int st = in_tile_words(c, mx + mw - 92, by + 22 * j, 92, 20, NULL,
-                                       lab[0] != '\0' ? lab : (j == 0 ? "YES" : "NO"),
+                                       lab[0] != '\0' ? lab : (j == 0 ? ui_tr("YES") : ui_tr("NO")),
                                        eidos_ui_keys_lit() && tcur == j, 0);
 
                 if (st & EIDOS_UI_CLICK) {
@@ -3536,7 +3707,7 @@ static void entree_status_run(EidosUiCtx *c, const u8 *w)
     ui_letters(c, b[4], mx + 22, y + 8 + hh[3] + 5, UI_WHITE, IN_SHADOW, NULL, NULL);
     ui_letters(c, b[5], mx + 22, y + 8 + hh[3] + 5 + hh[4] + 5, UI_WHITE, IN_SHADOW, NULL, NULL);
     y += pb + 6;
-    if (in_tile_words(c, mx + 12, y, mw - 24, 26, NULL, "Back", eidos_ui_keys_lit(), 0)
+    if (in_tile_words(c, mx + 12, y, mw - 24, 26, NULL, ui_tr("Back"), eidos_ui_keys_lit(), 0)
         & EIDOS_UI_CLICK) {
         eidos_ui_press(BW_KEY_B, 2);
     }
@@ -3640,15 +3811,15 @@ static void survey_top_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame 
     view->blur = 1;
     view->hold_world = 1;
     view->hide_2d = 1;
-    labels[0] = "Select a Survey";
-    labels[1] = "Check Survey Results";
+    labels[0] = ui_tr("Select a Survey");
+    labels[1] = ui_tr("Check Survey Results");
     mw = cw - 40 < 300 ? cw - 40 : 300;
     mx = (cw - mw) / 2;
     my = (ch - 17 - mh) / 2;
     if (!ui_app_window(c, "survey", &mx, &my, &mw, &mh)) {
         ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, 0x060E1Au, 0x103C5Au, 245);
     }
-    ui_text(c, mx + 12, my + 6, "SURVEY RADAR", 0x62BEFFu, 0x313131u, UI_FONT_SMALL, 1);
+    ui_text(c, mx + 12, my + 6, ui_tr("SURVEY RADAR"), 0x62BEFFu, 0x313131u, UI_FONT_SMALL, 1);
     ui_fill(c, mx + 10, my + 19, mw - 20, 1, 0x103C5Au, 255);
     eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_A);
     if (k & BW_KEY_UP) focus = (focus + 1) % 2;
@@ -3743,7 +3914,7 @@ static void survey_list_run(EidosUiCtx *c, const u8 *l)
         for (i = 0; i < 2; i++) {
             const char *lab = game_text(2, 169, 7u + (u32)i, NULL);
             int st = in_tile_words(c, mx + mw - 108, y + 23 * i, 108, 21, NULL,
-                                   lab[0] != '\0' ? lab : (i == 0 ? "CONFIRM" : "CANCEL"),
+                                   lab[0] != '\0' ? lab : (i == 0 ? ui_tr("CONFIRM") : ui_tr("CANCEL")),
                                    state == 10 && (int)rd32(l, 0x2C) == i, 0);
 
             if ((st & EIDOS_UI_CLICK) && (state == 8 || state == 10)) {
@@ -3782,7 +3953,7 @@ static void survey_list_run(EidosUiCtx *c, const u8 *l)
             }
         }
         y = my + IN_HEAD + rows * 32 + 4;
-        if (in_tile_words(c, mx + 12, y, mw - 24, 26, NULL, "Back", 0, 0) & EIDOS_UI_CLICK) {
+        if (in_tile_words(c, mx + 12, y, mw - 24, 26, NULL, ui_tr("Back"), 0, 0) & EIDOS_UI_CLICK) {
             eidos_ui_press(BW_KEY_B, 2);
         }
         if (state == 12 || state == 13) {
@@ -3975,13 +4146,13 @@ static void survey_report_run(EidosUiCtx *c, const u8 *g, const EidosUiFrame *in
     {
         const char *lab = game_text(2, 169, 20, NULL);
 
-        if (in_tile_words(c, mx + 12, y, lw - 12, 26, NULL, lab[0] != '\0' ? lab : "Check the survey results",
+        if (in_tile_words(c, mx + 12, y, lw - 12, 26, NULL, lab[0] != '\0' ? lab : ui_tr("Check the survey results"),
                           cur == 4, 0) & EIDOS_UI_CLICK) {
             tap_rect(g + 0x2FE, 7);
         }
         y += 30;
     }
-    if (in_tile_words(c, mx + 12, y, lw - 12, 24, NULL, "Back", 0, 0) & EIDOS_UI_CLICK) {
+    if (in_tile_words(c, mx + 12, y, lw - 12, 24, NULL, ui_tr("Back"), 0, 0) & EIDOS_UI_CLICK) {
         eidos_ui_press(BW_KEY_B, 2);
     }
 
@@ -4141,16 +4312,16 @@ static void townmap_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         int n = pick ? 3 : 2, tw = (mapw + 4 - 4 * (n - 1)) / n, x = mx + 10;
 
         if (pick) {
-            if (in_tile_words(c, x, y, tw, 24, NULL, "Fly", rdp(w, 0x134) != NULL && eidos_ui_keys_lit(), 0)
+            if (in_tile_words(c, x, y, tw, 24, NULL, ui_tr("Fly"), rdp(w, 0x134) != NULL && eidos_ui_keys_lit(), 0)
                 & EIDOS_UI_CLICK) {
                 eidos_ui_press(BW_KEY_A, 2);
             }
             x += tw + 4;
         }
-        if (in_tile_words(c, x, y, tw, 24, NULL, "Zoom", 0, 0) & EIDOS_UI_CLICK) {
+        if (in_tile_words(c, x, y, tw, 24, NULL, ui_tr("Zoom"), 0, 0) & EIDOS_UI_CLICK) {
             eidos_ui_tap(177, 179, 3);
         }
-        if (in_tile_words(c, x + tw + 4, y, tw, 24, NULL, "Back", 0, 0) & EIDOS_UI_CLICK) {
+        if (in_tile_words(c, x + tw + 4, y, tw, 24, NULL, ui_tr("Back"), 0, 0) & EIDOS_UI_CLICK) {
             eidos_ui_tap(243, 179, 3);
         }
     }
@@ -4204,6 +4375,11 @@ static const EidosUiRecipe recipe_townmap = {
  * 0x54 (the yes/no).
  */
 extern u32 POKE_TOOL_GetPartyValue(void *pp, u32 paramId, u32 arg) MN_WEAK;
+/* (a party Pokemon starts with its box record: the box's test reads both) */
+extern u32 POKE_TOOL_IsBoxShiny(void *boxMon) MN_WEAK;
+/* sdk/ui_catch.c: the card draws, so the registration does not fade between its two DS screens
+ * (stubs/ov/patch_ov207_zukan_toroku_graphic.c) */
+extern void bw_ui_catch_mark(void) MN_WEAK;
 
 static const u8 *catch_work(const u8 **ret)
 {
@@ -4229,6 +4405,16 @@ static int catch_match(void)
     return tw != NULL && rdp(tw, 0x24) != NULL;
 }
 
+/* Whether the game is asking: ZukanNicknameWork.pauseFlag (+0x4C, ZUKAN_NICKNAME_UpdateInfoWindow) is 2
+ * from the frame it shows its YES / NO to the frame it takes an answer, and 3 after (it then puts the
+ * buttons away, BTLV_INPUT_ChangeScreen 0).  #50: the answers were drawn for as long as the input
+ * existed, so once NO was taken they stayed over the next message with YES lit, because the game's
+ * cursor goes back to the first entry when a choice is taken. */
+static int catch_asking(const u8 *nk)
+{
+    return rd32(nk, 0x4C) == 2u && rdp(nk, 0x54) != NULL;
+}
+
 /* The question's cursor, the battle input's (BtlvInput +0x68, bits 5..8: 0 YES, 1 NO), or -1 while the game
  * hides it (BtlvInput.cursorVisible, +0x274, ZukanNicknameWork's soundEnabled: after a touch).  #45: the
  * answers showed no cursor at all. */
@@ -4246,6 +4432,129 @@ static int catch_cursor(const u8 *nk)
     return ((rd32(bi, 0x68) >> 5) & 15u) == 1u ? 1 : 0;
 }
 
+/* The answer to show lit.  The game takes A (the entry under its cursor), B (NO) or a touch, then puts
+ * its cursor back on the first entry and runs the button's own animation for about ten frames before it
+ * says it has the answer (BTLV_INPUT_ProcessTouchInput): through those frames the answer taken stays
+ * lit, not the cursor (#50: NO, taken, showed YES lit).  -1: no cursor to show. */
+static int g_catch_taken = -1;
+
+/* Whether a press does something now: the registration reads the keys in its step 1 (state 0), and under this
+ * card a press in its step 0 (the fade in) is kept for that step (stubs/ov/patch_ov207_zukan_toroku_graphic.c);
+ * the question's side (state 1) takes them as the game's message and its answers do.  In the registration's
+ * later steps (the Pokedex page that opens and goes) the game reads no key: the hint bar names none there (it
+ * said "Next" all through, and each press looked lost). */
+static int catch_takes_key(const u8 *tw)
+{
+    return rd32(tw, 0x10) != 0u || rd32(tw, 0x14) <= 1u;
+}
+
+/* The question's side (ZukanTorokuWork.state 1) shows one message after another in the game's window: the
+ * question, then, after NO, "... was transferred to BOX 1".  Between two of them the game has no window for a
+ * frame.  The box stays through that frame, empty, at its last height: it went for the frame, and the ground
+ * under it showed down to the hint bar (a blink of the whole lower part).  Returns 1 when *bh is such a kept
+ * height. */
+static int g_catch_box_h;
+
+static int catch_box_gap(const u8 *tw, int *bh)
+{
+    if (rd32(tw, 0x10) == 0u) {
+        g_catch_box_h = 0;
+        return 0;
+    }
+    if (*bh > 0) {
+        g_catch_box_h = *bh;
+        return 0;
+    }
+    if (g_catch_box_h > 0) {
+        *bh = g_catch_box_h;
+        return 1;
+    }
+    return 0;
+}
+
+static int catch_lit(const u8 *nk)
+{
+    int cur = catch_cursor(nk);
+
+    if (!catch_asking(nk)) {
+        g_catch_taken = -1;
+        return -1;
+    }
+    if (g_catch_taken < 0) {
+        u32 k = eidos_ui_keys_pressed();
+
+        if (k & BW_KEY_B) {
+            g_catch_taken = 1;
+        } else if ((k & BW_KEY_A) && cur >= 0) {
+            g_catch_taken = cur;
+        }
+    }
+    return g_catch_taken >= 0 ? g_catch_taken : cur;
+}
+
+/*
+ * The registration (ZukanTorokuWork.state 0): the style's own Pokedex screen (recipe_dex.c, ui_dex_registration).
+ * On the DS it is the Pokedex page of the caught Pokemon (ov206 zukan_info.c, the widget at ZukanTorokuWork +0x20);
+ * here the Pokedex opens as it opens from the menu, on the caught species with its facts still unknown (the
+ * screen's "seen" look), and the facts become known one after the other.  It follows the game's own steps:
+ *   - the Pokedex opens while the game fades its screen in and starts its page (ZukanTorokuWork.step 0, 23
+ *     frames, then ZukanInfo.animState 1, 15 frames): 26 frames to slide open, 10 for its screens to come on,
+ *     the Pokedex's own opening times;
+ *   - the facts appear with the game's page window (ZukanInfo.animState 2: windowBottom, +0x68, from 0x88 to 16,
+ *     120 frames): category, type, height, weight, entry, and a moment before its end the species counts as
+ *     owned on the Pokedex's counter (before the end, so a player who pressed early still sees it count);
+ *   - the Pokedex closes when the game moves the Pokemon to the question's ground (animState 4, 77 frames): its
+ *     screens go off (10 frames), it slides shut (26), and the question's ground stands for the rest.
+ * The game runs this state only for a species caught for the first time; a second one of a species goes straight
+ * to the question (state 1), so the Pokedex shows once a species.
+ */
+static u32 g_reg_from;          /* the frame the registration began (0: not begun) */
+static u32 g_reg_close;         /* the frame the Pokedex began to close (0: it has not) */
+static int g_reg_gone;          /* it has closed: the question's ground shows */
+
+/* 1 when the Pokedex drew this frame (the registration's own screen); 0: the question's ground is to be drawn. */
+static int catch_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const u8 *tw, int species,
+                              int form, int shiny)
+{
+    const u8 *zi = (const u8 *)rdp(tw, 0x20);
+    u32 as, e;
+    int open, reveal, facts = 0;
+
+    if (rd32(tw, 0x10) != 0u || zi == NULL || species <= 0) {
+        return 0;
+    }
+    as = rd32(zi, 0x54);
+    if (g_reg_from == 0u) {
+        g_reg_from = in->frame != 0u ? in->frame : 1u;
+    }
+    e = in->frame - g_reg_from;
+    open = e < 26u ? (int)e * 200 / 26 : e < 36u ? 200 + (int)(e - 26u) * 56 / 10 : 256;
+    reveal = as <= 1u ? 0 : as == 2u ? (0x88 - (int)rd32(zi, 0x68)) * 256 / (0x88 - 16) : 256;
+    facts |= reveal >= 96 ? 1 : 0;      /* the category */
+    facts |= reveal >= 128 ? 2 : 0;     /* the type */
+    facts |= reveal >= 160 ? 4 : 0;     /* the height */
+    facts |= reveal >= 192 ? 8 : 0;     /* the weight */
+    facts |= reveal >= 224 ? 16 : 0;    /* the entry */
+    if (as >= 4u) {
+        u32 d;
+
+        if (g_reg_close == 0u) {
+            g_reg_close = in->frame != 0u ? in->frame : 1u;
+        }
+        d = in->frame - g_reg_close;
+        if (d >= 36u || as != 4u) {
+            if (!g_reg_gone) {
+                g_reg_gone = 1;
+                eidos_ui_crossfade();
+            }
+            return 0;
+        }
+        open = d < 10u ? 256 - (int)d * 56 / 10 : 200 - (int)(d - 10u) * 200 / 26;
+    }
+    ui_dex_registration(c, view, in, species, form, shiny, open, facts, reveal >= 240, catch_takes_key(tw));
+    return 1;
+}
+
 static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints[] = { "A", "Choose", "B", "No" };
@@ -4253,8 +4562,8 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     static const char *const hints_next[] = { "A", "Next" };
     static const u32 keys_next[] = { BW_KEY_A };
     const u8 *rw, *tw = catch_work(&rw), *nk;
-    int cw = c->canvas->w, ch = c->canvas->h, species = 0, t1 = -1, t2 = -1;
-    int px, py, pw = 280, ph = 136, bx, by, bw, bh, i;
+    int cw = c->canvas->w, ch = c->canvas->h, species = 0, form = 0, shiny = 0, t1 = -1, t2 = -1;
+    int px, py, pw = 280, ph = 136, bx, by, bw, bh, i, gap;
     char name[32] = "", num[16];
     void *mon;
 
@@ -4266,9 +4575,39 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (tw == NULL || (nk = (const u8 *)rdp(tw, 0x24)) == NULL) {
         return;
     }
+    /* The registration (ZukanTorokuWork.state 0, +0x10) is two screens on the DS, the Pokedex page and the
+     * question's ground, and the game goes from one to the other in the dark (ZUKAN_TOROKU_GRAPHIC_Main,
+     * steps 3 and 4; under this scene they take a frame each, stubs/ov/patch_ov207_zukan_toroku_graphic.c).
+     * The interface draws through all of the state's fades: it is not held.  Held, the picture stood still
+     * while the game waited, and during a stepped fade it was held on each step and let go the frame after,
+     * each time with a crossfade from its own held picture: the Pokemon showed as pale copies of itself.
+     * The question's own end (state 1: a fade to black, then the name screen or the field) is held as
+     * every app's is. */
+    if (rd32(tw, 0x10) == 0u) {
+        eidos_ui_no_hold();
+    }
+    if (bw_ui_catch_mark != NULL) {
+        bw_ui_catch_mark();
+    }
+    if (getenv("EIDOS_CATCH_LOG") != NULL) {
+        /* (research: the registration's state, step and fade level as they change, and each A or B pressed) */
+        static u32 last = 0xFFFFFFFFu;
+        const u32 now = (rd32(tw, 0x10) << 16) | (rd32(tw, 0x14) << 8) | (rd32(tw, 0x18) & 0xFFu), k = eidos_ui_keys_pressed();
+
+        if (now != last || (k & (BW_KEY_A | BW_KEY_B)) != 0u) {
+            fprintf(stderr, "eidos: catch: frame %u state %u step %u fade %u asking %d%s\n", (unsigned)in->frame, (unsigned)rd32(tw, 0x10),
+                    (unsigned)rd32(tw, 0x14), (unsigned)rd32(tw, 0x18), catch_asking(nk), (k & BW_KEY_A) ? " A" : (k & BW_KEY_B) ? " B" : "");
+            last = now;
+        }
+    }
     mon = rdp(rw, 0x08);
     if (mon != NULL && POKE_TOOL_GetPartyValue != NULL) {
         species = (int)POKE_TOOL_GetPartyValue(mon, 5, 0);
+        form = (int)POKE_TOOL_GetPartyValue(mon, 0x6F, 0);      /* (arm9 poke_tool_param.h POKE_TOOL_PARAM_FORM) */
+        shiny = POKE_TOOL_IsBoxShiny != NULL && POKE_TOOL_IsBoxShiny(mon) != 0;
+    }
+    if (catch_registration(c, view, in, tw, species, form, shiny)) {
+        return;
     }
     {
         /* a theme's own screen (the DS's: the Pokemon in a light on the
@@ -4280,9 +4619,9 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             int ny = sy + sz + 6, tw2;
 
             if (species > 0 && species < 700) {
-                ui_mon_front_draw(c, (u16)species, 0, in->frame, sx, sy, sz, sz);
+                ui_mon_front_form_draw(c, (u16)species, (u8)form, shiny, in->frame, sx, sy, sz, sz);
                 ui_species_name(species, name, (int)sizeof name);
-                ui_species_types(species, &t1, &t2);
+                ui_species_form_types(species, form, &t1, &t2);
                 snprintf(num, sizeof num, ui_trf("No. %03d"), species);
                 tw2 = ui_text_w(name, UI_FONT_LARGE) * 2;
                 ui_text(c, (cw - tw2) / 2, ny, name, UI_RAW(0xFFFFFFu), (s32)UI_RAW(0x101820u), UI_FONT_LARGE, 2);
@@ -4297,20 +4636,23 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
             bw = cw - 40 < 420 ? cw - 40 : 420;
             bh = ui_textbox_h(rdp(nk, 0x24));
+            gap = catch_box_gap(tw, &bh);
             bx = (cw - bw) / 2;
             by = ch - 17 - 8 - (bh > 0 ? bh : 42);
             if (bh > 0) {
                 u32 fill = 0, edge = 0, ink = UI_RAW(0x202020u), shd = UI_RAW(0xC4C4C4u);
 
                 ui_theme_active()->textbox(c, UI_TEXTBOX_NARRATION | 16, bx, by, bw, bh, &fill, &edge, &ink, &shd);
-                ui_letters(c, ui_bmpwin_bmp(rdp(nk, 0x24)), bx + 12, by + 7, ink, shd, NULL, NULL);
+                if (!gap) {
+                    ui_letters(c, ui_bmpwin_bmp(rdp(nk, 0x24)), bx + 12, by + 7, ink, shd, NULL, NULL);
+                }
             }
             /* the answers come with the question, not before it (the game makes its yes/no
              * input when the screen starts) */
-            if (bh > 0 && rdp(nk, 0x54) != NULL && ui_theme_active()->choice_row != NULL) {
+            if (bh > 0 && catch_asking(nk) && ui_theme_active()->choice_row != NULL) {
                 static const char *const yn2[2] = { "YES", "NO" };
                 static const int tap_y2[2] = { 56, 104 };
-                int lw = 84, lx = bx + bw - lw, ly = by - 6 - (2 * 18 + 8), hov = -1;
+                int lw = 84, lx = bx + bw - lw, ly = by - 6 - (2 * 18 + 8), hov = -1, lit = catch_lit(nk);
 
                 ui_textbox_frame(c, UI_TEXTBOX_NARRATION, lx, ly, lw, 2 * 18 + 8);
                 for (i = 0; i < 2; i++) {
@@ -4323,18 +4665,19 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 for (i = 0; i < 2; i++) {
                     EidosUiRect r = { lx + 3, ly + 4 + i * 18, lw - 6, 18 };
 
-                    /* lit: the pointer's, else the game's cursor */
+                    /* lit: the answer taken, else the pointer's, else the game's cursor */
                     ui_theme_active()->choice_row(c, UI_CHOICE_WHITE, r.x, r.y, r.w, r.h, ui_tr(yn2[i]),
-                                                  hov >= 0 ? hov == i : catch_cursor(nk) == i);
+                                                  g_catch_taken >= 0 ? g_catch_taken == i : hov >= 0 ? hov == i : lit == i);
                     if (eidos_ui_hit(r) & EIDOS_UI_CLICK) {
+                        g_catch_taken = i;
                         eidos_ui_tap(127, tap_y2[i], 3);
                     }
                 }
             }
-            if (bh > 0) {
+            if (bh > 0 && catch_asking(nk)) {
                 ui_hints(c, ch - ui_bar_h(c), cw, hints, 2, keys);
             } else {
-                ui_hints(c, ch - ui_bar_h(c), cw, hints_next, 1, keys_next);
+                ui_hints(c, ch - ui_bar_h(c), cw, hints_next, catch_takes_key(tw) ? 1 : 0, keys_next);
             }
             return;
         }
@@ -4347,13 +4690,13 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         ui_panel(c, px, py, pw, ph, UI_CUT_TL | UI_CUT_BR, 9, IN_MBODY, IN_MEDGE, 240);
     }
     if (rd32(rw, 0x0C) == 0) {
-        ui_text(c, px + 10, py + 4, "REGISTERED", IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
+        ui_text(c, px + 10, py + 4, ui_tr("REGISTERED"), IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
     }
     ui_fill(c, px + 8, py + 17, pw - 16, 1, IN_MEDGE, 255);
     if (species > 0 && species < 700) {
-        ui_mon_front_draw(c, (u16)species, 0, in->frame, px + 8, py + 20, 110, 110);
+        ui_mon_front_form_draw(c, (u16)species, (u8)form, shiny, in->frame, px + 8, py + 20, 110, 110);
         ui_species_name(species, name, (int)sizeof name);
-        ui_species_types(species, &t1, &t2);
+        ui_species_form_types(species, form, &t1, &t2);
         snprintf(num, sizeof num, ui_trf("No. %03d"), species);
         ui_text(c, px + 128, py + 36, num, UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
         ui_text(c, px + 128, py + 50, name, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 2);
@@ -4363,32 +4706,56 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     /* the question in the battle's box, YES and NO */
     bw = cw - 16 < 300 ? cw - 16 : 300;
     bh = ui_textbox_h(rdp(nk, 0x24));
+    gap = catch_box_gap(tw, &bh);
     bx = (cw - bw) / 2;
     by = ch - 17 - 6 - (bh > 0 ? bh : 42);
     if (bh > 0) {
         ui_panel(c, bx, by, bw, bh, UI_CUT_TL | UI_CUT_BR, 7, UI_BODY, UI_EDGE, 235);
-        ui_letters(c, ui_bmpwin_bmp(rdp(nk, 0x24)), bx + 12, by + 7, UI_WHITE, UI_EDGE, NULL, NULL);
+        if (!gap) {
+            ui_letters(c, ui_bmpwin_bmp(rdp(nk, 0x24)), bx + 12, by + 7, UI_WHITE, UI_EDGE, NULL, NULL);
+        }
     }
-    if (bh > 0 && rdp(nk, 0x54) != NULL) {
+    if (bh > 0 && catch_asking(nk)) {
         static const char *const yn[2] = { "YES", "NO" };
         static const int tap_y[2] = { 56, 104 };
 
+        int lit = catch_lit(nk), hov = -1;
+
+        /* one answer lit at a time: the one taken, else the pointer's, else
+         * the game's cursor (the pointer on one and the cursor on the other
+         * lit both) */
         for (i = 0; i < 2; i++) {
-            if (sheet_tile_hit(c, bx + bw - 90, by - 4 - 2 * 26 + i * 26, 90, 23, yn[i], catch_cursor(nk) == i)
+            EidosUiRect r = { bx + bw - 90, by - 4 - 2 * 26 + i * 26, 90, 23 };
+
+            if (eidos_ui_hit(r) & EIDOS_UI_HOVER) {
+                hov = i;
+            }
+        }
+        if (g_catch_taken < 0 && hov >= 0) {
+            lit = -1;                   /* the tile lights itself under the pointer */
+        }
+        for (i = 0; i < 2; i++) {
+            if (sheet_tile_hit(c, bx + bw - 90, by - 4 - 2 * 26 + i * 26, 90, 23, ui_tr(yn[i]), lit == i)
                 & EIDOS_UI_CLICK) {
+                g_catch_taken = i;
                 eidos_ui_tap(127, tap_y[i], 3);
             }
         }
     }
-    if (bh > 0) {
+    if (bh > 0 && catch_asking(nk)) {
         ui_hints(c, ch - ui_bar_h(c), cw, hints, 2, keys);
     } else {
-        ui_hints(c, ch - ui_bar_h(c), cw, hints_next, 1, keys_next);
+        ui_hints(c, ch - ui_bar_h(c), cw, hints_next, catch_takes_key(tw) ? 1 : 0, keys_next);
     }
 }
 
 static void catch_reset(void)
 {
+    g_catch_taken = -1;
+    g_reg_from = 0;
+    g_reg_close = 0;
+    g_reg_gone = 0;
+    g_catch_box_h = 0;
 }
 
 static const EidosUiRecipe recipe_catch = {
@@ -4461,7 +4828,7 @@ static void relearn_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     if (ui_theme_active_has_frame()) {
         ui_header(c, mx + 3, my + 3, mw - 6, ui_tr("REMEMBER A MOVE"), "", "", UI_SKY);     /* the theme's own head */
     } else {
-        ui_text(c, mx + 12, my + 6, "REMEMBER A MOVE", IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
+        ui_text(c, mx + 12, my + 6, ui_tr("REMEMBER A MOVE"), IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
     }
     lw = mw * 11 / 20;
     if (sel < first) first = sel;
@@ -4510,26 +4877,26 @@ static void relearn_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
 
             for (j = 0; j < 3; j++) {
                 px[j] = 8 + j * (rw - 12) / 3;
-                vx[j] = px[j] + ui_text_w(labs[j], UI_FONT_SMALL) + 3;
+                vx[j] = px[j] + ui_text_w(ui_tr(labs[j]), UI_FONT_SMALL) + 3;
             }
         }
         in_panel(c, rx, y, rw, RL_ROWS * 30 - 34);
-        ui_text(c, rx + px[0], y + 6, "POWER", UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
+        ui_text(c, rx + px[0], y + 6, ui_tr("POWER"), UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
         snprintf(line, sizeof line, "%s", pw > 1 ? "" : "---");
         if (pw > 1) snprintf(line, sizeof line, "%d", pw);
         ui_text(c, rx + vx[0], y + 3, line, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
-        ui_text(c, rx + px[1], y + 6, "ACC", UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
+        ui_text(c, rx + px[1], y + 6, ui_tr("ACC"), UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
         snprintf(line, sizeof line, "%s", "---");
         if (ac > 0 && ac <= 100) snprintf(line, sizeof line, "%d", ac);
         ui_text(c, rx + vx[1], y + 3, line, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
-        ui_text(c, rx + px[2], y + 6, "PP", UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
+        ui_text(c, rx + px[2], y + 6, ui_tr("PP"), UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
         snprintf(line, sizeof line, "%d", pp);
         ui_text(c, rx + vx[2], y + 3, line, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
         ui_fill(c, rx + 8, y + 20, rw - 16, 1, UI_EDGE, 255);
         flatten(ui_game_text(2, 202, (u32)mv), desc, (int)sizeof desc);
         wrapped(c, rx + 10, y + 26, rw - 20, 13, UI_FONT_SMALL, desc, UI_LIGHT, IN_SHADOW, 6);
     }
-    if (in_tile_words(c, rx, my + IN_HEAD + RL_ROWS * 30 - 30, rw, 26, NULL, "Back", 0, 0) & EIDOS_UI_CLICK) {
+    if (in_tile_words(c, rx, my + IN_HEAD + RL_ROWS * 30 - 30, rw, 26, NULL, ui_tr("Back"), 0, 0) & EIDOS_UI_CLICK) {
         eidos_ui_tap(232, 180, 3);
     }
     /* the game's question and its YES / NO: the game prints its messages
@@ -4718,10 +5085,15 @@ static const EidosUiRecipe recipe_tvt = {
  * 180), the staff roll (181), the save screen (205) and The End (182);
  * mock-ups "hall_of_fame" and "credits".
  *
- *   Hall of Fame  the game's own presentation (its two screens, each
- *                 Pokemon as the game shows it) as one picture in the
- *                 middle, and a card at the right lists the party that
- *                 enters: icon, name, level.
+ *   Hall of Fame  each Pokemon: the game's type effect as one field the
+ *                 window's height (the two screens' cameras made one,
+ *                 sdk/ui_hof.c and the ov180 patch), the Pokemon at its
+ *                 left, the style's plates for the game's two ("The Hall
+ *                 of Fame!" top left, the name and level bottom right)
+ *                 coming and going at the game's steps with its shake.
+ *                 The champion: the game's lower screen as the world
+ *                 (the Poke Ball, the trainer, the walking party), its two
+ *                 bands the style's across the whole window.
  *   staff roll,   the game's two screens are text and pictures on black:
  *   The End       they are drawn as one column in the middle of the
  *                 window, the black left out, so the roll runs down the
@@ -4774,58 +5146,723 @@ static void ending_screen(EidosUiCtx *c, const u8 *px, int x, int y, int num, in
     }
 }
 
+extern void bw_ui_hof_mark(void) MN_WEAK;
+extern void bw_ui_hof_view_set(s32 top, s32 bottom, s32 left, s32 right) MN_WEAK;
+extern void bw_ui_hof_stage_set(s32 x0, s32 y0, s32 w, s32 h) MN_WEAK;
+extern u16 bw_io_read16(u32 addr) MN_WEAK;
+extern int g2d_hw_main_bgs_dsmem(int sx, int sy, u8 *out) MN_WEAK;
+extern int g2d_hw_objs_at_dsmem(int screen, int dx, int dy, u8 *out) MN_WEAK;
+
+/* HallOfFameWork (ov180 hall_of_fame_types.h): what the scene follows */
+#define HOF_ARGS        0x0000u     /* HallOfFameArgs: party, myStatus, playTime */
+#define HOF_RENDER      0x0008u     /* 1 a Pokemon, 2 the champion */
+#define HOF_PARTY       0x9140u     /* the members that are not Eggs */
+#define HOF_INDEX       0x915Du
+#define HOF_COUNT       0x915Eu
+#define HOF_JIT_INDEX   0x915Fu
+#define HOF_JIT_X       0x9164u     /* s16[8], -4..3 */
+#define HOF_JIT_Y       0x9174u
+#define HOF_COUNTER     0x9188u
+#define HOF_STATE       0x918Cu     /* 5 a Pokemon's sequence, 8 the champion */
+#define HOF_STEP        0x9190u
+
+/* The Hall of Fame's own lines (a/0/0/2 member 32): 0 "The Hall of Fame!", 1
+ * the nickname, 2 "Lv.", 3 the level, 4 "League Champion!  Congratulations!",
+ * 5 the trainer's name, 6 "ID No. <n>", 7 the time played. */
+#define HOF_BANK 32
+
+/* A party Pokemon's nickname, as the game's plate prints it. */
+static void mn_nick(void *mon, char *out, int cap)
+{
+    u16 buf[32];
+
+    memset(buf, 0xFF, sizeof buf);
+    (void)POKE_TOOL_GetPartyValue(mon, 0x74, (u32)(uintptr_t)buf);
+    units_utf8(buf, 12, out, cap);
+}
+
+static int mon_shiny_box(void *mon)
+{
+    return POKE_TOOL_IsBoxShiny != NULL && POKE_TOOL_IsBoxShiny(mon) != 0;
+}
+
+/* The frames since the work's (member, state, step) last changed. */
+static u32 hof_since(const u8 *hw, u32 frame)
+{
+    static u32 key = 0xFFFFFFFFu, t0;
+    u32 now = rd8(hw, HOF_INDEX) << 8 | rd32(hw, HOF_STEP) << 16 | rd32(hw, HOF_STATE);
+
+    if (now != key) {
+        key = now;
+        t0 = frame;
+    }
+    return frame - t0;
+}
+
+/* 0..256 over `dur` frames, easing out (a plate slides as the game's do,
+ * fast then settling). */
+static int hof_ease(u32 t, u32 dur)
+{
+    int p = t >= dur ? 256 : (int)(t * 256u / dur), q = 256 - p;
+
+    return 256 - q * q / 256;
+}
+
+/* The game's shake after a piece lands (HALL_OF_FAME_ApplyJitterStep): its
+ * own offsets, -4..3 DS pixels, one a frame for eight frames, at twice the
+ * DS's size as the pieces are. */
+static void hof_jitter(const u8 *hw, int *dx, int *dy)
+{
+    u32 i = rd8(hw, HOF_JIT_INDEX);
+
+    *dx = *dy = 0;
+    if (i >= 1u && i <= 8u) {
+        *dx = (s16)rd16(hw, HOF_JIT_X + (i - 1u) * 2u) * 2;
+        *dy = (s16)rd16(hw, HOF_JIT_Y + (i - 1u) * 2u) * 2;
+    }
+}
+
+/* How far the game has faded its screens to black (MASTER_BRIGHT), 0..16. */
+static int hof_fade(void)
+{
+    u32 mb = bw_io_read16 != NULL ? bw_io_read16(0x0400006Cu) : 0u, mode = mb >> 14 & 3u, f = mb & 0x1Fu;
+
+    return (mode == 1u || mode == 2u) ? (int)(f > 16u ? 16u : f) : 0;
+}
+
+/* ---- eidos's own pieces (Kosmos): cards with cut corners ---- */
+
+/* A type's tag at the size of the card's words. */
+static int hof_type_tag(EidosUiCtx *c, int x, int y, int type)
+{
+    const char *name = ui_type_name(type);
+    u32 col = ui_type_color(type);
+    u32 dark = ((col >> 17) & 0x7F) << 16 | ((col >> 9) & 0x7F) << 8 | ((col >> 1) & 0x7F);
+    int w = ui_text_w(name, UI_FONT_LARGE) + 24;
+
+    ui_panel(c, x, y, w, 22, UI_CUT_TL | UI_CUT_BR, 5, UI_RAW(col), UI_RAW(col), 255);
+    ui_text(c, x + 12, y + 3, name, UI_WHITE, (s32)UI_RAW(dark), UI_FONT_LARGE, 1);
+    return x + w;
+}
+
+/*
+ * A Pokemon's turn.  The heading is the screen's title in its tab, top
+ * left; the Pokemon stands left of the middle, large; its card sits at
+ * the window's foot on the right, over the Pokemon where the two meet:
+ * the name, the level at the card's right end, a rule, the types under
+ * it.
+ */
+static void hof_mon_kosmos(EidosUiCtx *c, const UiHofMon *m)
+{
+    int cw = c->canvas->w, ch = c->canvas->h, sz = 96 * m->k;
+    int nw = ui_text_w(m->name, UI_FONT_LARGE) * 2, lw = ui_text_w(m->level, UI_FONT_LARGE) * 2;
+    int card_w = nw + lw + 76 < 280 ? 280 : nw + lw + 76, card_x = cw - card_w - 24;
+
+    if (m->part == 0 && m->p_mon > 0) {
+        /* (the picture's left end stays in the window) */
+        int x0 = cw * 32 / 100 - sz / 2, least = 4 - (sz - m->w * m->k) / 2, y = ch - sz - 8 + m->jy[2];
+        int x;
+
+        x0 = x0 < least ? least : x0;
+        x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
+        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, m->k);
+    }
+    if (m->part == 1 && m->p_title > 0) {
+        int w = ui_text_w(m->title, UI_FONT_LARGE) * 2 + 44, h = 42, x0 = 20, y = 18 + m->jy[0];
+        int x = -w + (x0 + w) * m->p_title / 256 + m->jx[0];
+
+        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 10, IN_MBODY, IN_MEDGE, 240);
+        ui_text(c, x + 22, y + (h - 30) / 2, m->title, IN_TITLE, IN_SHADOW, UI_FONT_LARGE, 2);
+    }
+    if (m->part == 0 && m->p_name > 0) {
+        int w = card_w, h = 98, x0 = card_x, y = ch - h - 28 + m->jy[1];
+        int x = x0 + (cw - x0) * (256 - m->p_name) / 256 + m->jx[1], tx;
+
+        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 12, IN_MBODY, IN_MEDGE, 240);
+        ui_text(c, x + 22, y + 12, m->name, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 2);
+        ui_text(c, x + w - 22 - lw, y + 12, m->level, IN_TITLE, IN_SHADOW, UI_FONT_LARGE, 2);
+        ui_fill(c, x + 16, y + 52, w - 32, 1, IN_MEDGE, 255);
+        tx = hof_type_tag(c, x + 22, y + 63, m->type1);
+        if (m->type2 != m->type1) {
+            (void)hof_type_tag(c, tx + 8, y + 63, m->type2);
+        }
+    }
+}
+
+/*
+ * The champion.  The words in a card in the middle of the window's top;
+ * the three facts in one card at its foot, a cell each.  The cards open
+ * from their middle as the game's bands do.
+ */
+static void hof_champion_kosmos(EidosUiCtx *c, UiHofChampion *m, int measure)
+{
+    int cw = c->canvas->w, ch = c->canvas->h, th = 46, bh = 50;
+
+    m->top = 14 + th + 6;
+    m->foot = bh + 16 + 6;
+    if (measure || m->p_bands <= 0) {
+        return;
+    }
+    {
+        int tw = ui_text_w(m->title, UI_FONT_LARGE) * 2, wf = tw + 80, w = 24 + (wf - 24) * m->p_bands / 256;
+
+        ui_panel(c, (cw - w) / 2, 14, w, th, UI_CUT_TL | UI_CUT_BR, 12, IN_MBODY, IN_MEDGE, 245);
+        if (m->show_title && m->p_bands >= 256) {
+            ui_text(c, (cw - tw) / 2, 14 + (th - 30) / 2, m->title, IN_TITLE, IN_SHADOW, UI_FONT_LARGE, 2);
+        }
+    }
+    {
+        int wf = cw - 64 > 560 ? 560 : cw - 64, w = 24 + (wf - 24) * m->p_bands / 256, x = (cw - w) / 2, y = ch - 16 - bh;
+        int ty = y + (bh - 30) / 2;
+
+        ui_panel(c, x, y, w, bh, UI_CUT_TL | UI_CUT_BR, 12, IN_MBODY, IN_MEDGE, 245);
+        if (m->show_info && m->p_bands >= 256) {
+            /* a cell as wide as its words and a third of the room left */
+            int w1 = ui_text_w(m->name, UI_FONT_LARGE) * 2, w2 = ui_text_w(m->id, UI_FONT_LARGE) * 2;
+            int w3 = ui_text_w(m->time, UI_FONT_LARGE) * 2, pad = (wf - w1 - w2 - w3) / 3;
+            int x1 = x + w1 + pad, x2 = x1 + w2 + pad;
+
+            ui_fill(c, x1, y + 10, 1, bh - 20, IN_MEDGE, 255);
+            ui_fill(c, x2, y + 10, 1, bh - 20, IN_MEDGE, 255);
+            ui_text(c, x + pad / 2, ty, m->name, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 2);
+            ui_text(c, x1 + pad / 2, ty, m->id, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 2);
+            ui_text(c, x2 + pad / 2, ty, m->time, IN_TITLE, IN_SHADOW, UI_FONT_LARGE, 2);
+        }
+    }
+}
+
+/* ---- the scene ---- */
+
+/*
+ * The party as the champion scene shows it: each Pokemon's picture and its
+ * standing box, and the starter if the party has one: the first Pokemon
+ * of Snivy's, Tepig's or Oshawott's line (the species 495 to 503: the
+ * three starters and their evolutions).  With a starter the trainer and
+ * it stand together in the window's middle, so the trainer is half the
+ * pair's other part left of the middle.
+ */
+#define HOF_STARTER_FIRST 495
+#define HOF_STARTER_LAST  503
+#define HOF_TRAINER_W     36    /* the trainer's width, DS pixels */
+#define HOF_PAIR_GAP      6     /* between the trainer and the starter */
+
+typedef struct HofParty {
+    struct { u16 species; u8 form; int shiny, w, h; } mon[6];
+    int n;
+    int starter;            /* its place in mon[]; -1: none */
+    int trainer_dx;         /* the trainer's middle from the window's, DS pixels */
+} HofParty;
+
+static void hof_party(const u8 *hw, HofParty *pt)
+{
+    int i;
+
+    memset(pt, 0, sizeof *pt);
+    pt->starter = -1;
+    if (hw == NULL || POKE_TOOL_GetPartyValue == NULL) {
+        return;
+    }
+    for (i = 0; i < 6 && i < (int)rd8(hw, HOF_COUNT); i++) {
+        void *pp = rdp(hw, HOF_PARTY + (u32)i * 4u);
+        int k = pt->n;
+
+        if (pp == NULL) {
+            continue;
+        }
+        pt->mon[k].species = (u16)POKE_TOOL_GetPartyValue(pp, 5, 0);
+        pt->mon[k].form = (u8)POKE_TOOL_GetPartyValue(pp, 0x6F, 0);
+        pt->mon[k].shiny = mon_shiny_box(pp);
+        if (ui_mon_front_form_size(pt->mon[k].species, pt->mon[k].form, pt->mon[k].shiny, &pt->mon[k].w, &pt->mon[k].h) != 0) {
+            continue;
+        }
+        if (pt->starter < 0 && pt->mon[k].species >= HOF_STARTER_FIRST && pt->mon[k].species <= HOF_STARTER_LAST) {
+            pt->starter = k;
+        }
+        pt->n++;
+    }
+    if (pt->starter >= 0) {
+        pt->trainer_dx = -(HOF_PAIR_GAP + pt->mon[pt->starter].w) / 2;
+    }
+}
+
+/*
+ * The champion's stage: the window at a whole number of canvas pixels a DS
+ * pixel (twice, at the canvas's 360 rows).  The trainer (the game's: x 88,
+ * feet 141 down the lower screen) stands in the window's middle, or beside
+ * it with the party's starter (hof_party), its feet a little above the
+ * style's lower band.  Told to the game every frame of the Hall of Fame
+ * (the ov180 patch gives its sprites that surface when it makes them,
+ * before the scene shows; the party is the same all through it).
+ */
+static void hof_stage(EidosUiCtx *c, const u8 *hw, UiHofChampion *m, int *s, int *x0, int *y0, int *cols, int *rows)
+{
+    const UiThemeOps *th = ui_theme_active();
+    int cw = c->canvas->w, ch = c->canvas->h;
+    HofParty pt;
+
+    memset(m, 0, sizeof *m);
+    if (th != NULL && th->hof_champion != NULL) {
+        th->hof_champion(c, m, 1);
+    } else {
+        hof_champion_kosmos(c, m, 1);
+    }
+    *s = ch / 180 < 1 ? 1 : ch / 180;
+    *cols = (cw + *s - 1) / *s;
+    *rows = (ch + *s - 1) / *s;
+    *cols = *cols > 448 ? 448 : *cols;
+    *rows = *rows > 192 ? 192 : *rows;
+    hof_party(hw, &pt);
+    *x0 = 88 - (*cols / 2 + pt.trainer_dx);
+    *y0 = 141 - (*rows - m->foot / *s - 5);
+    if (bw_ui_hof_stage_set != NULL) {
+        bw_ui_hof_stage_set(*x0, *y0, *cols, *rows);
+    }
+}
+
+/*
+ * A Pokemon's turn (the work's render mode 1).  The world is the type's
+ * effect; the pieces are the style's, at the game's steps
+ * (HALL_OF_FAME_StateMonSequence):
+ *   4      the Pokemon comes in on black (the game's first sprite, 22
+ *          frames), and stays;
+ *   5, 6   the effect starts;
+ *   7      the heading comes in, 9 the name (the game shakes each when it
+ *          has landed: the heading during 9, the name during 10);
+ *   11     the cry: the Pokemon shakes, its picture plays;
+ *   13     the Pokemon leaves, 14 the name, 15 the heading.
+ * The heading is the ceremony's: it comes with the first Pokemon and
+ * leaves with the last (the game slides it out and in between two), and
+ * the game's fade to black between two Pokemon (`fade`, 0..16) goes under
+ * it: the style draws the Pokemon and the name, then the fade, then the
+ * heading.
+ */
+static void hof_mon(EidosUiCtx *c, const EidosUiFrame *in, const u8 *hw, int fade)
+{
+    static char title[48], name[32], level[24];
+    static u32 cry_t0;
+    u32 step = rd32(hw, HOF_STEP), t = hof_since(hw, in->frame), idx = rd8(hw, HOF_INDEX);
+    void *mon = idx < 6u ? rdp(hw, HOF_PARTY + idx * 4u) : NULL;
+    int first = idx == 0u, last = idx + 1u >= rd8(hw, HOF_COUNT), jx, jy;
+    const UiThemeOps *th = ui_theme_active();
+    UiHofMon m;
+
+    if (mon == NULL || POKE_TOOL_GetPartyValue == NULL) {
+        return;
+    }
+    memset(&m, 0, sizeof m);
+    m.species = (int)POKE_TOOL_GetPartyValue(mon, 5, 0);
+    m.form = (int)POKE_TOOL_GetPartyValue(mon, 0x6F, 0);
+    m.shiny = mon_shiny_box(mon);
+    m.type1 = (int)POKE_TOOL_GetPartyValue(mon, 0xAE, 0);       /* the type the effect is of */
+    m.type2 = (int)POKE_TOOL_GetPartyValue(mon, 0xAF, 0);
+    snprintf(title, sizeof title, "%s", ui_game_text(2, HOF_BANK, 0));
+    name[0] = '\0';
+    mn_nick(mon, name, (int)sizeof name);
+    if (name[0] == '\0') {
+        ui_species_name(m.species, name, (int)sizeof name);
+    }
+    snprintf(level, sizeof level, "%s%d", ui_game_text(2, HOF_BANK, 2), (int)POKE_TOOL_GetPartyValue(mon, 0x9E, 0));
+    {
+        /* the Pokemon's size: the largest whole one whose box (96 picture
+         * pixels) is within 110 hundredths of the window's height (4 at the
+         * canvas's 360 rows; a picture fills less than its box), one less
+         * for a picture too tall for the window at that size */
+        int ch = c->canvas->h, bw = 96, bh = 96, k = ch * 110 / 100 / 96;
+
+        (void)ui_mon_front_form_size((u16)m.species, (u8)m.form, m.shiny, &bw, &bh);
+        k = k < 1 ? 1 : k;
+        while (k > 1 && bh * k > ch - 8) {
+            k--;
+        }
+        m.k = k;
+        m.w = bw;
+    }
+    m.title = title;
+    m.name = name;
+    m.level = level;
+    m.p_title = first && step < 7u ? 0
+                : first && step == 7u ? hof_ease(t, 12u)
+                : last && step == 15u ? 256 - hof_ease(t, 10u)
+                : last && step > 15u ? 0 : 256;
+    m.p_name = step < 9u ? 0 : step == 9u ? hof_ease(t, 12u) : step <= 13u ? 256 : step == 14u ? 256 - hof_ease(t, 10u) : 0;
+    m.p_mon = step < 4u ? 0
+              : step == 4u ? hof_ease(rd32(hw, HOF_COUNTER) > 22u ? 22u : rd32(hw, HOF_COUNTER), 22u)
+              : step <= 12u ? 256 : step == 13u ? 256 - hof_ease(t, 12u) : 0;
+    hof_jitter(hw, &jx, &jy);
+    if (step == 9u && first) {
+        m.jx[0] = jx;
+        m.jy[0] = jy;
+    } else if (step == 10u) {
+        m.jx[1] = jx;
+        m.jy[1] = jy;
+    } else if (step == 11u) {
+        m.jx[2] = jx;
+        m.jy[2] = jy;
+    }
+    if (step == 11u || step == 12u) {
+        if (step == 11u && t == 0u) {
+            cry_t0 = in->frame;
+        }
+        m.frame = in->frame - cry_t0 + 1u;
+    }
+    for (m.part = 0; m.part < 2; m.part++) {
+        if (th != NULL && th->hof_mon != NULL) {
+            th->hof_mon(c, &m);
+        } else {
+            hof_mon_kosmos(c, &m);
+        }
+        if (m.part == 0 && fade > 0) {
+            ui_fill(c, 0, 0, c->canvas->w, c->canvas->h, 0x000000u, fade >= 16 ? 255 : fade * 16);
+        }
+    }
+}
+
+/*
+ * The party around the trainer, all of it at once.  A place is a
+ * Pokemon's middle from the window's and how far its feet are over the
+ * front row's (canvas pixels), its size (canvas pixels a picture pixel),
+ * the edge it comes in from, and its layer (drawn low to high).
+ *
+ * Without a starter (hof_place_row).  All at the stage's size.  The front
+ * row: up to four Pokemon, in the party's order the first at the
+ * trainer's left, the second at its right, the third and the fourth at
+ * the ends, each side packed from the trainer out by the pictures' own
+ * widths (4 DS pixels apart, or as much over each other as the window's
+ * half asks).  Behind it: the fifth and the sixth of a party that has
+ * them, and those are the two tallest pictures, so they show over the
+ * row (a short one there would be hidden); each stands behind the place
+ * where its side's two meet, raised by up to 30 DS pixels (less when its
+ * head would reach the style's upper band, never under 16).
+ *
+ * With a starter (hof_place_starter).  The trainer and the starter stand
+ * alone in front, in the window's middle.  The others stand behind them
+ * in one row over the window's width, five cells of one width, all
+ * raised alike (up to 34 DS pixels, by the tallest of them; never under
+ * 16): five fill the cells in the party's order, the tallest of them in
+ * the middle cell, behind the pair, so its head shows over them; four
+ * take the two cells at each end, three the two ends and the middle (the
+ * tallest), two the ends, one the left end.  The scene behind the pair
+ * (the ball, the row) is then darkened a little (HOF_BACK_DIM), so the
+ * pair stands out of it; the trainer, the starter and the sparkles keep
+ * their light.
+ *
+ * `s`: the stage's size; `half`: half the window, canvas pixels; `room`:
+ * the rows from the front row's feet up to the style's upper band, DS
+ * pixels.  Layers 0 and 1 are behind the darkening, 2 in front of it.
+ */
+#define HOF_BACK_DIM 96
+
+typedef struct HofPlace {
+    int x, up, k, right, layer;
+} HofPlace;
+
+static void hof_place_row(const HofParty *pt, HofPlace *pl, int s, int half, int room)
+{
+    int i, k, nf = 0, nb = 0, order[6], back[6] = { 0, 0, 0, 0, 0, 0 }, in_w[2] = { 0, 0 }, out_w[2] = { 0, 0 };
+    const int trainer = HOF_TRAINER_W / 2;
+
+    half /= s;
+    for (k = 0; k < pt->n - 4; k++) {
+        int best = -1;
+
+        for (i = 0; i < pt->n; i++) {
+            if (!back[i] && (best < 0 || pt->mon[i].h > pt->mon[best].h)) {
+                best = i;
+            }
+        }
+        back[best] = 1;
+    }
+    for (i = 0; i < pt->n; i++) {
+        if (!back[i]) {
+            pl[i].right = nf & 1;
+            if (nf < 2) {
+                in_w[nf & 1] = pt->mon[i].w;
+            } else {
+                out_w[nf & 1] = pt->mon[i].w;
+            }
+            order[i] = nf++;
+        } else {
+            pl[i].right = nb & 1;
+            order[i] = 4 + nb++;
+        }
+    }
+    for (i = 0; i < pt->n; i++) {
+        int side = pl[i].right, gap = (half - 8 - trainer - in_w[side] - out_w[side]) / 2;     /* (8: a loop's reach past its standing box) */
+        int in_cx, out_cx, cx;
+
+        gap = gap > 4 ? 4 : gap;
+        in_cx = trainer + gap + in_w[side] / 2;
+        out_cx = trainer + gap + in_w[side] + gap + out_w[side] / 2;
+        pl[i].up = 0;
+        pl[i].k = s;
+        if (order[i] < 2) {
+            cx = in_cx;
+            pl[i].layer = 2;
+        } else if (order[i] < 4) {
+            cx = out_cx;
+            pl[i].layer = 1;
+        } else {
+            int up = room - pt->mon[i].h;
+
+            cx = out_w[side] > 0 ? (in_cx + out_cx) / 2 : in_cx + in_w[side] / 2;
+            pl[i].up = (up > 30 ? 30 : up < 16 ? 16 : up) * s;
+            pl[i].layer = 0;
+        }
+        pl[i].x = (side ? cx : -cx) * s;
+    }
+}
+
+static void hof_place_starter(const HofParty *pt, HofPlace *pl, int s, int half, int room)
+{
+    static const signed char k_cells[6][5] = {
+        { -1, -1, -1, -1, -1 }, { 0, -1, -1, -1, -1 }, { 0, 4, -1, -1, -1 }, { 0, 4, -1, -1, -1 }, { 0, 1, 3, 4, -1 },
+        { 0, 1, 3, 4, -1 },
+    };
+    int st = pt->starter, others = pt->n - 1, i, mid = -1, maxh = 0, up, placed = 0;
+    int width = half * 2 / s - 16, cell = width / 5;
+
+    for (i = 0; i < pt->n; i++) {
+        if (i != st) {
+            maxh = pt->mon[i].h > maxh ? pt->mon[i].h : maxh;
+        }
+    }
+    up = room - maxh;
+    up = (up > 34 ? 34 : up < 16 ? 16 : up) * s;
+    pl[st].x = (pt->trainer_dx + HOF_TRAINER_W / 2 + HOF_PAIR_GAP + pt->mon[st].w / 2) * s;
+    pl[st].up = 0;
+    pl[st].k = s;
+    pl[st].right = 1;
+    pl[st].layer = 2;
+    if (others == 5 || others == 3) {
+        /* the middle cell: the tallest */
+        for (i = 0; i < pt->n; i++) {
+            if (i != st && (mid < 0 || pt->mon[i].h > pt->mon[mid].h)) {
+                mid = i;
+            }
+        }
+    }
+    for (i = 0; i < pt->n; i++) {
+        int j;
+
+        if (i == st) {
+            continue;
+        }
+        j = i == mid ? 2 : k_cells[others][placed++];
+        pl[i].x = (-width / 2 + cell * j + cell / 2) * s;
+        pl[i].up = up;
+        pl[i].k = s;
+        pl[i].right = j > 2 || (j == 2 && (i & 1));
+        pl[i].layer = j == 1 || j == 3 ? 1 : 0;
+    }
+}
+
+/*
+ * The party, `t` frames after it came: each side glides in from its edge
+ * of the window, all at once, 24 frames; then every picture plays its
+ * idle loop.  `feet`: the front row's feet (canvas rows); `top`: the rows
+ * the upper band takes.
+ */
+#define HOF_TEAM_IN 24u
+
+static void hof_team(EidosUiCtx *c, const u8 *hw, u32 t, int s, int feet, int top)
+{
+    HofParty pt;
+    HofPlace pl[6];
+    int cw = c->canvas->w, i, pass;
+    int p = hof_ease(t > HOF_TEAM_IN ? HOF_TEAM_IN : t, HOF_TEAM_IN);
+    u32 clock = t > HOF_TEAM_IN ? t - HOF_TEAM_IN : 0u;
+
+    hof_party(hw, &pt);
+    if (pt.n == 0) {
+        return;
+    }
+    if (pt.starter >= 0) {
+        hof_place_starter(&pt, pl, s, cw / 2, (feet - top) / s);
+    } else {
+        hof_place_row(&pt, pl, s, cw / 2, (feet - top) / s);
+    }
+    for (pass = 0; pass < 3; pass++) {
+        if (pass == 2 && pt.starter >= 0) {
+            ui_fill(c, 0, 0, cw, c->canvas->h, 0x000000u, HOF_BACK_DIM * p / 256);
+        }
+        for (i = 0; i < pt.n; i++) {
+            int cx, away, k = pl[i].k;
+
+            if (pl[i].layer != pass) {
+                continue;
+            }
+            cx = cw / 2 + pl[i].x;
+            away = (cw / 2 + 96 * s) * (256 - p) / 256;        /* from past its edge of the window */
+            cx += pl[i].right ? away : -away;
+            ui_mon_front_form_draw_at(c, pt.mon[i].species, pt.mon[i].form, pt.mon[i].shiny, p < 256 ? 0u : clock + 1u,
+                                      cx - 48 * k, feet - pl[i].up - 96 * k, 96 * k, 96 * k, k);
+        }
+    }
+}
+
+/*
+ * The champion (render mode 2), drawn for the window from the game's own
+ * screen.  The DS's lower screen shows a part of a turning Poke Ball (BG3,
+ * an affine picture of 512 x 512, larger than the screen), the trainer on
+ * it, sparkles, and each Pokemon of the party gliding in from the right to
+ * the screen's left edge, where half of it shows, one after the other.
+ * The stage here is the window at twice the DS's size (a whole number, so
+ * the game's pixels stay square and even): the ball where the game turns
+ * it, read through its matrix past the DS screen's edges
+ * (g2d_hw_main_bgs_dsmem); the trainer in the window's middle, or beside
+ * it with the party's starter; the sprites
+ * from the game's OAM, where the ov180 patch keeps them at their places on
+ * the stage (stubs/ov/patch_ov180_hall_of_fame_sprites.c: a surface as
+ * large as the stage, the trainer moved onto it, the sparkles all over
+ * it).  The party stands around the trainer, all of it at once
+ * (hof_team): the window has the room the DS screen had not.
+ */
+static void hof_champion(EidosUiCtx *c, const EidosUiFrame *in, const u8 *hw)
+{
+    static u8 *buf;
+    static char title[64], name[24], id[32], tm[24];
+    static u32 team_t0;
+    static int team_on;
+    int cw = c->canvas->w, ch = c->canvas->h, s, cols, rows, x0, y0, tile, x, y;
+    u32 step = rd32(hw, HOF_STEP), t = hof_since(hw, in->frame);
+    void *args = rdp(hw, HOF_ARGS), *st = args != NULL ? rdp(args, 0x04) : NULL, *pt = args != NULL ? rdp(args, 0x08) : NULL;
+    const UiThemeOps *th = ui_theme_active();
+    UiHofChampion m;
+
+    hof_stage(c, hw, &m, &s, &x0, &y0, &cols, &rows);
+    ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
+    if (buf == NULL && (buf = (u8 *)malloc((size_t)256 * 192 * 4)) == NULL) {
+        return;
+    }
+    /* the ball: the BG layers of the stage, a screen's width at a time */
+    for (tile = 0; tile * 256 < cols && g2d_hw_main_bgs_dsmem != NULL; tile++) {
+        int w = cols - tile * 256 > 256 ? 256 : cols - tile * 256;
+
+        if (g2d_hw_main_bgs_dsmem(x0 + tile * 256, y0, buf) == 0) {
+            ui_blit_screen(c, tile * 256 * s, 0, buf, 0, 0, w, rows, s, 0);
+        }
+    }
+    /* the party, from the game's step 8 (where its parade starts) */
+    if (step < 8u) {
+        team_on = 0;
+    } else if (!team_on) {
+        team_on = 1;
+        team_t0 = in->frame;
+    }
+    if (team_on) {
+        hof_team(c, hw, in->frame - team_t0, s, (141 + 3 - y0) * s, m.top);
+    }
+    /* the game's sprites on the stage: OAM x 0 to 255, then 256 on */
+    for (tile = 0; tile * 256 < cols && g2d_hw_objs_at_dsmem != NULL; tile++) {
+        if (g2d_hw_objs_at_dsmem(1, -tile * 256, 0, buf) != 0) {
+            continue;
+        }
+        for (y = 0; y < rows; y++) {
+            for (x = 0; x < 256 && tile * 256 + x < cols; x++) {
+                const u8 *p = buf + ((size_t)y * 256 + (size_t)x) * 4;
+
+                if (p[3] != 0) {
+                    ui_fill(c, (tile * 256 + x) * s, y * s, s, s, UI_RAW((u32)p[0] << 16 | (u32)p[1] << 8 | p[2]), 255);
+                }
+            }
+        }
+    }
+    /* the bands (the game plays them open when step 3 runs, after its
+     * wait, and is at step 4 while they do; step 5 turns the lower one's
+     * words on and step 6 the upper one's, each after its wait, so the
+     * words are on from 6 and from 7) */
+    snprintf(title, sizeof title, "%s", ui_game_text(2, HOF_BANK, 4));
+    name[0] = id[0] = tm[0] = '\0';
+    if (st != NULL) {
+        char nb[12], hb[8], mb[8];
+        const char *sl[2];
+
+        if (MYSTATUS_GetName != NULL) {
+            units_utf8(MYSTATUS_GetName(st), 8, name, (int)sizeof name);
+        }
+        snprintf(nb, sizeof nb, "%05u", MYSTATUS_GetIdLow16 != NULL ? (unsigned)MYSTATUS_GetIdLow16(st) : 0u);
+        sl[0] = nb;
+        ui_game_text_fill(2, HOF_BANK, 6, sl, 1, id, (int)sizeof id);
+        if (pt != NULL && PLAYTIME_GetHours != NULL && PLAYTIME_GetMinutes != NULL) {
+            snprintf(hb, sizeof hb, "%u", (unsigned)PLAYTIME_GetHours(pt));
+            snprintf(mb, sizeof mb, "%02u", (unsigned)PLAYTIME_GetMinutes(pt));
+            sl[0] = hb;
+            sl[1] = mb;
+            ui_game_text_fill(2, HOF_BANK, 7, sl, 2, tm, (int)sizeof tm);
+        }
+    }
+    m.title = title;
+    m.name = name;
+    m.id = id;
+    m.time = tm;
+    m.p_bands = step < 4u ? 0 : step == 4u ? hof_ease(t, 16u) : 256;
+    m.show_info = step >= 6u;
+    m.show_title = step >= 7u;
+    if (th != NULL && th->hof_champion != NULL) {
+        th->hof_champion(c, &m, 0);
+    } else {
+        hof_champion_kosmos(c, &m, 0);
+    }
+}
+
 static void ending_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     int cw = c->canvas->w, ch = c->canvas->h, ov = ending_overlay();
     EidosUiRect all;
 
     view->mode = EIDOS_VIEW_WORLD;
-    view->hide_2d = 1;
-    view->hold_world = 1;
-    ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
     if (ov == 180) {
-        /* the game's presentation on its two screens, one column in the
-         * middle of the window */
-        int num = ch * 256 / 384, den = 256, sh = 192 * num / den;
-        void *gd = game_data(), *party = gd != NULL && GAME_DATA_GetMyParty != NULL ? GAME_DATA_GetMyParty(gd) : NULL;
-        int n = party != NULL && POKEPARTY_GetCount != NULL ? (int)POKEPARTY_GetCount(party) : 0, i;
-        int pw = 150, rowh = 34, px2, py2;
+        /* The Hall of Fame.  A Pokemon's turn (render mode 1): the type's
+         * effect is the window's world, through one camera as wide as the
+         * effect (the DS's: 10.67 units across; its lower screen's 8 units
+         * of height from the foot up, cut to the window's shape), the
+         * game's 2D left out and the pieces the style's.  The game swaps
+         * its two screens every frame there (the double 3D display), so
+         * the world follows the 3D (follow_3d).  The champion
+         * (2): drawn here whole.  Between them (0, the fades' black)
+         * nothing.  The game's fade to black is drawn over the pieces
+         * here (own_fade; the world has the game's own), under the heading
+         * during the Pokemon's turns. */
+        const u8 *hw = (const u8 *)app_work(180);
+        u32 mode = hw != NULL ? rd32(hw, HOF_RENDER) : 0u;
+        int fade = hof_fade();
 
-        ending_screen(c, in->screen_rgba[0], (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2, num, den, 0);
-        ending_screen(c, in->screen_rgba[1], (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2 + sh, num, den, 0);
-        if (n > 6) n = 6;
-        px2 = cw - 8 - pw;
-        py2 = (ch - (IN_HEAD + n * (rowh + 3) + 8)) / 2;
-        ui_panel(c, px2, py2, pw, IN_HEAD + n * (rowh + 3) + 8, UI_CUT_TL | UI_CUT_BR, 9, IN_MBODY, IN_MEDGE, 225);
-        {
-            const char *t = ui_game_text(2, 154, 16);
-
-            ui_text(c, px2 + 12, py2 + 6, t[0] != '\0' ? t : "HALL OF FAME", IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
+        if (bw_ui_hof_mark != NULL) {
+            bw_ui_hof_mark();
         }
-        ui_fill(c, px2 + 10, py2 + IN_HEAD - 4, pw - 20, 1, IN_MEDGE, 255);
-        for (i = 0; i < n && POKEPARTY_GetMember != NULL; i++) {
-            void *pp = POKEPARTY_GetMember(party, (u32)i);
-            int sp = POKE_TOOL_GetPartyValue != NULL ? (int)POKE_TOOL_GetPartyValue(pp, 5, 0) : 0;
-            int lv = POKE_TOOL_GetPartyValue != NULL ? (int)POKE_TOOL_GetPartyValue(pp, 0x9E, 0) : 0;
-            int fm = POKE_TOOL_GetPartyValue != NULL ? (int)POKE_TOOL_GetPartyValue(pp, 0x6F, 0) : 0;
-            int y = py2 + IN_HEAD + i * (rowh + 3);
-            const UiImage *ic = ui_mon_icon((u16)sp, (u8)fm, (in->frame / 16) & 1);
-            char name[32], lvt[12];
+        if (bw_ui_hof_view_set != NULL && cw > 0) {
+            s32 hgt = (s32)(43691LL * ch / cw);     /* 10.667 units across, the window's shape */
 
-            ui_panel(c, px2 + 8, y, pw - 16, rowh, UI_CUT_TL | UI_CUT_BR, 5, UI_BODY2, UI_EDGE, 240);
-            if (ic != NULL) {
-                ui_image(c, px2 + 10, y + 1, ic, 1);
-            }
-            name[0] = '\0';
-            ui_species_name(sp, name, (int)sizeof name);
-            ui_text(c, px2 + 44, y + 3, name, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
-            snprintf(lvt, sizeof lvt, ui_trf("Lv. %d"), lv);
-            ui_text(c, px2 + 44, y + 19, lvt, UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
+            hgt = hgt > 0x12000 ? 0x12000 : hgt;
+            bw_ui_hof_view_set(-0x4000 + hgt, -0x4000, -hgt * 2 / 3, hgt * 2 / 3);
+        }
+        view->zoom = 1.0f;
+        view->hide_2d = 1;
+        view->follow_3d = 1;
+        view->own_fade = 1;
+        if (mode != 2u) {
+            UiHofChampion m;
+            int s, x0, y0, cols, rows;
+
+            hof_stage(c, hw, &m, &s, &x0, &y0, &cols, &rows);   /* (the stage, before the champion's sprites are made) */
+        }
+        if (mode == 1u) {
+            hof_mon(c, in, hw, fade);
+        } else if (mode == 2u) {
+            hof_champion(c, in, hw);
+        } else {
+            ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
+        }
+        if (fade > 0 && mode != 1u) {
+            ui_fill(c, 0, 0, cw, ch, 0x000000u, fade >= 16 ? 255 : fade * 16);
         }
     } else {
         /* the roll: the two screens as one column, the black left out */
         int num = ch * 1000 / 384 * 256 / 1000, den = 256, sh;
 
+        view->hide_2d = 1;
+        view->hold_world = 1;
+        ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
         if (num < den / 2) num = den / 2;
         sh = 192 * num / den;
         ending_screen(c, in->screen_rgba[0], (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2, num, den, 1);
@@ -4945,7 +5982,7 @@ static void egg_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                     ui_fill(c, r.x + 3, r.y + 2, 3, 12, IN_HL, 255);
                 }
                 ui_text(c, r.x + 10, r.y - (lit ? 1 : 0) + ui_text_y(18, UI_FONT_LARGE),
-                        lab[0] != '\0' ? lab : (i == 0 ? "YES" : "NO"), 0x42424Au, 0xADADB5u, UI_FONT_LARGE, 1);
+                        lab[0] != '\0' ? lab : (i == 0 ? ui_tr("YES") : ui_tr("NO")), 0x42424Au, 0xADADB5u, UI_FONT_LARGE, 1);
                 if (st & EIDOS_UI_CLICK) {
                     clicked = 1;
                     if (i == cur) {
@@ -5157,7 +6194,7 @@ static void oekaki_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (!ui_app_window(c, "union-draw", &mx, &my, &mw, &mh)) {
         ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, IN_MBODY, IN_MEDGE, 245);
     }
-    ui_text(c, mx + 12, my + 6, "DRAWING", IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
+    ui_text(c, mx + 12, my + 6, ui_tr("DRAWING"), IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
     ui_text(c, mx + mw - 12 - ui_text_w(count, UI_FONT_SMALL), my + 6, count, UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
     ui_fill(c, mx + 10, my + IN_HEAD - 4, mw - 20, 1, IN_MEDGE, 255);
 
@@ -5207,7 +6244,7 @@ static void oekaki_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             eidos_ui_tap(20 + 16 * i, 7, 3);
         }
     }
-    if (in_tile_words(c, mx + mw - 12 - 108, y, 108, 24, NULL, "Done", 0, 0) & EIDOS_UI_CLICK) {
+    if (in_tile_words(c, mx + mw - 12 - 108, y, 108, 24, NULL, ui_tr("Done"), 0, 0) & EIDOS_UI_CLICK) {
         eidos_ui_tap(224, 170, 3);
     }
 
@@ -5324,7 +6361,7 @@ static void guru2_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         g2d_hw_hide_main_bgs(1u << win[2]);
     }
     {
-        const char *t = "SPIN TRADE";
+        const char *t = ui_tr("SPIN TRADE");
         int tw = ui_text_w(t, UI_FONT_SMALL) + 28;
 
         ui_panel(c, 6, 6, tw, 18, UI_CUT_TL | UI_CUT_BR, 5, IN_MBODY, IN_MEDGE, 235);
@@ -5448,7 +6485,7 @@ static void lobby_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                     ui_fill(c, r.x + 3, r.y + 2, 3, 12, IN_HL, 255);
                 }
                 ui_text(c, r.x + 10, r.y - (lit ? 1 : 0) + ui_text_y(18, UI_FONT_LARGE),
-                        lab[0] != '\0' ? lab : (i == 0 ? "YES" : "NO"), 0x42424Au, 0xADADB5u, UI_FONT_LARGE, 1);
+                        lab[0] != '\0' ? lab : (i == 0 ? ui_tr("YES") : ui_tr("NO")), 0x42424Au, 0xADADB5u, UI_FONT_LARGE, 1);
                 if (st & EIDOS_UI_CLICK) {
                     if (i == cur) {
                         eidos_ui_press(BW_KEY_A, 2);
@@ -5623,7 +6660,7 @@ static int ut_step_is(const u8 *w, void (*fn)(void *))
 
 /* A Pokemon as the window shows it. */
 typedef struct UtMon {
-    int exists, egg, species, form, gender, level, item, ability;
+    int exists, egg, species, form, gender, level, item, ability, shiny;
     int moves[4];
     char nick[40];
 } UtMon;
@@ -5643,6 +6680,7 @@ static int ut_mon(void *mon, int party, UtMon *m)
     m->species = (int)get(mon, PARAM_SPECIES, 0);
     m->egg = get(mon, PARAM_IS_EGG, 0) != 0;
     m->form = (int)get(mon, PARAM_FORM, 0);
+    m->shiny = POKE_TOOL_IsBoxShiny != NULL && POKE_TOOL_IsBoxShiny(mon) != 0;
     m->gender = (int)get(mon, 0x6E, 0);
     m->level = (int)get(mon, PARAM_LEVEL, 0);
     m->item = (int)get(mon, 0x06, 0);
@@ -5736,6 +6774,14 @@ static void ut_grab_feelings(const EidosUiFrame *in)
     const u8 *o = in->objs_rgba[1];
     int i, x, y, n;
 
+    {
+        static u32 gen;
+
+        if (gen != eidos_ui_data_generation()) {
+            gen = eidos_ui_data_generation();   /* the other version's data: taken from its screen again */
+            memset(g_ut_feel, 0, sizeof g_ut_feel);
+        }
+    }
     eidos_ui_want_objs(1);
     if (o == NULL) {
         return;
@@ -5806,7 +6852,7 @@ static void ut_card(EidosUiCtx *c, int x, int y, int w, int h, const UtMon *m, i
         return;
     }
     {
-        int nx = ui_text(c, ix, iy, m->egg ? "Egg" : m->nick, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
+        int nx = ui_text(c, ix, iy, m->egg ? ui_tr("Egg") : m->nick, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
 
         if (!m->egg) {
             ui_gender(c, nx + 3, iy, m->gender, UI_FONT_LARGE);
@@ -5829,13 +6875,13 @@ static void ut_card(EidosUiCtx *c, int x, int y, int w, int h, const UtMon *m, i
 
         ui_push(c, 0, 0, &saved);
         ui_clip(c, ix + 1, iy + 1, 62, 62);
-        ui_mon_front_draw(c, (u16)m->species, 0, frame, ix + 1, iy + 1, 62, 62);
+        ui_mon_front_form_draw(c, (u16)m->species, (u8)m->form, m->shiny, frame, ix + 1, iy + 1, 62, 62);
         ui_pop(c, 0, 0, &saved);
     }
     {
         int tx = ix + 70, tw = x + w - 6 - tx;
 
-        ui_species_types(m->species, &t1, &t2);
+        ui_species_form_types(m->species, m->form, &t1, &t2);
         ui_type_tag(c, tx, iy, 46, t1);
         if (t2 != t1) {
             ui_type_tag(c, tx + 50, iy, 46, t2);
@@ -6030,6 +7076,55 @@ static void ut_scene(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, c
     ui_hints(c, ch - ui_bar_h(c), cw, hints, 1, keys);
 }
 
+/*
+ * Test switch EIDOS_DEBUG_TRADE=PEER (docs/test-switches.md): plays the
+ * Union Room trade's screens with the game's own keys, so two scripted games
+ * can trade without timed presses.  It offers the first Pokemon of the party
+ * (A on it, A on SHOW), says it is done (START), answers every question yes
+ * (A on the first row), takes the partner's offer number PEER (1 to 3) and
+ * presses A on every message that waits for it.  One press at a time, 20
+ * frames apart.
+ */
+static void ut_debug_drive(const u8 *w)
+{
+    static u32 wait;
+    static int replied, done;
+    const char *want = getenv("EIDOS_DEBUG_TRADE");
+    int i, own = 0;
+
+    if (want == NULL || want[0] == '\0' || done) {
+        return;
+    }
+    /* one trade: once the answer went out and the grid is back, it stops */
+    if (ut_step_is(w, ov119_POKETRADE_NEGO_StepSendReply)) {
+        replied = 1;
+    } else if (replied && ut_step_is(w, ov119_POKETRADE_PROC_StepBrowseGrid)) {
+        done = 1;
+        fprintf(stderr, "eidos: debug trade: done\n");
+        return;
+    }
+    if (wait > 0) {
+        wait--;
+        return;
+    }
+    wait = 20;
+    for (i = 0; i < 3; i++) {
+        own += rdp(w, UT_OFFER_MON + 4u * (u32)i) != NULL;
+    }
+    if (rdp(w, UT_TASKMENU) != NULL) {
+        eidos_ui_press(BW_KEY_A, 2);            /* SHOW, yes, trade: the first row */
+    } else if (ut_step_is(w, ov119_POKETRADE_PROC_StepBrowseGrid)) {
+        eidos_ui_press(own == 0 ? BW_KEY_A : BW_KEY_START, 2);
+    } else if (ut_step_is(w, ov119_POKETRADE_NEGO_StepBrowseOffersMain)) {
+        /* the cursor's 0 to 2 are the partner's offers (POKETRADE_NEGO_TrySelectOffer
+         * reads offerMon[1 - index / 3]) */
+        *(int *)(void *)(w + UT_CUR_INDEX) = atoi(want) - 1;
+        eidos_ui_press(BW_KEY_A, 2);
+    } else if (rdp(w, UT_MSGWIN) != NULL) {
+        eidos_ui_press(BW_KEY_A, 2);            /* a message that waits for A */
+    }
+}
+
 static void ut_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const browse_hints[] = { "A", "Choose", "B", "Back", "L R", "Box", "START", "Done" };
@@ -6045,6 +7140,7 @@ static void ut_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (w == NULL) {
         return;
     }
+    ut_debug_drive(w);
     phase = ut_phase(w);
     if (phase == UT_SCENE) {
         ut_scene(c, view, in, w);

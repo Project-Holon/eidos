@@ -32,7 +32,9 @@
 enum {
     BW_PICK_OK = 0,         /* `out` holds the chosen file's UTF-8 path */
     BW_PICK_CANCELLED,      /* the player closed the dialog */
-    BW_PICK_UNAVAILABLE     /* no dialog on this system; `out` says why */
+    BW_PICK_UNAVAILABLE,    /* no dialog on this system; `out` says why */
+    BW_PICK_FOLDER,         /* (bw_pick_save) no dialog here: `out` names the folder to use */
+    BW_PICK_DONE            /* (bw_pick_save) the system took the file itself */
 };
 
 /*
@@ -41,5 +43,32 @@ enum {
  * `title` is UTF-8.
  */
 int bw_pick_rom(void *parent, const char *title, char *out, size_t n);
+
+/*
+ * The dialogs of the standalone game's SAVES window (sdk/save_move.h, whose
+ * BW_SAVEPICK_* numbers are these).  `what`:
+ *
+ *   BW_PICK_SAVE_IMPORT   the "open" dialog for a save file (.sav, .dsv,
+ *                         .zip, all files): BW_PICK_OK with a path the game
+ *                         can read.
+ *   BW_PICK_SAVE_EXPORT   the "save as" dialog, `name` offered: BW_PICK_OK
+ *                         with the path the player chose, which the caller
+ *                         writes as a new file (no "replace?" question: the
+ *                         caller never writes over a file); or BW_PICK_DONE
+ *                         when the system copied `src` itself (a phone's
+ *                         document sheet).
+ *   BW_PICK_SAVE_FOLDERS  BW_PICK_FOLDER on a system with no file dialog
+ *                         (the consoles), `out` "<import folder>\n<export
+ *                         folder>" on the memory card; else
+ *                         BW_PICK_UNAVAILABLE.
+ *
+ * A system with no dialog answers BW_PICK_FOLDER to the first two as well,
+ * with the one folder.
+ */
+#define BW_PICK_SAVE_IMPORT  0
+#define BW_PICK_SAVE_EXPORT  1
+#define BW_PICK_SAVE_FOLDERS 2
+int bw_pick_save(void *parent, int what, const char *title, const char *src, const char *name, char *out,
+                 size_t n);
 
 #endif /* EIDOS_PICKER_H */

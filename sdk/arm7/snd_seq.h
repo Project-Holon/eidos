@@ -135,6 +135,9 @@ void bw_sndseq_allocatable(int player, u32 tracks, u32 channels);
 /* Variables 0-15 are the player's own, 16-31 the global ones (SSEQ). */
 void bw_sndseq_set_var(int player, int var, s16 value);
 s16  bw_sndseq_var(int player, int var);
+/* Every player's variables 0-15 and the global ones, as bw_sndseq_var
+ * gives them one at a time.                                               */
+void bw_sndseq_vars(s16 local[BW_SNDSEQ_PLAYERS][16], s16 global[16]);
 
 /* Channels the ARM9 locked are never allocated; locking drops the notes
  * playing on them.  STOP_UNLOCKED_CHANNEL drops the unlocked ones.        */
@@ -159,6 +162,7 @@ typedef struct {
     BwSndSeqBank bank;
 } BwSndSeqPlayerInfo;
 int  bw_sndseq_player_info(int player, BwSndSeqPlayerInfo *out);
+u64  bw_sndseq_player_tick(int player);  /* the info's tick alone, 0 if none */
 u32  bw_sndseq_status(void);            /* bit n: player n active         */
 u32  bw_sndseq_channel_status(void);    /* bit n: channel n held by a note */
 u32  bw_sndseq_dropped_notes(void);     /* note-ons that found no channel  */

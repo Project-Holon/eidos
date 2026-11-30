@@ -132,3 +132,27 @@ const void *bw_mod_title_return_table(void)
 {
     return g_return_table;
 }
+
+/* ---- the settings screen from inside the game (hook "ingame_settings") ---- */
+
+static int g_in_game;
+
+int bw_ingame_settings_on(void)
+{
+    return bw_hook_enabled("ingame_settings");
+}
+
+void bw_ingame_settings_begin(void)
+{
+    g_in_game = 1;
+}
+
+void bw_ingame_settings_end(void)
+{
+    g_in_game = 0;
+}
+
+int bw_settings_in_game(void)
+{
+    return g_in_game;
+}

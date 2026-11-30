@@ -58,6 +58,8 @@ rule <name> on <event>
 | `give <item> <count>` | put `count` of `item` in the bag, all or nothing (version 4) |
 | `box <mon> <n>` | move a party Pokemon (or party position) to box `n` (0 first); applied at the next field step (version 4) |
 | `withdraw <box> <slot>` | move the Pokemon at (`box`, `slot`) to the party; applied at the next field step (version 4) |
+| `gift "<file>"` | put the Wonder Card of `<file>` in the Mystery Gift album, once per save (version 7, below) |
+| `ask <expr> [<tag>]` | ask the player a yes/no question with the game's own menu (version 7). The answer is the event `confirm.done` (`event.answer` 1 yes, 0 no; `event.tag` the tag, 0 when none); a rule on it sees only its own mod's answers, so `when event.tag == 2 and event.answer == 1` picks the yes to `ask @q.trade 2` |
 
 ### Targets
 
@@ -88,11 +90,13 @@ A target is a modifiable payload field, a game state field or a mod cell:
 <sum>     = <product> { ( "+" | "-" ) <product> }
 <product> = <unary> { ( "*" | "/" | "%" ) <unary> }
 <unary>   = [ "-" ] <atom>
-<atom>    = <number> | "true" | "false" | <text> | <name> | "(" <expr> ")"
+<atom>    = <number> | "true" | "false" | <text> | <name> | <string>
+          | "(" <expr> ")"
 <name>    = "event" "." <field> | <state-field> [ "[" <expr> "]" ]
           | "state" "." <ident> [ "[" <expr> "]" ]
           | "setting" "." <ident>
           | "table" "." <ident> "[" <expr> "]"
+<string>  = "@" <key> [ "(" <expr> { "," <expr> } ")" ]
 ```
 
 The two-character operators are `==`, `!=`, `<=`, `>=`, `&&` and `||`. Any
@@ -104,6 +108,11 @@ mean what they look like. `=`, `&` and `|` alone are errors.
 - `table.<name>[key]` reads the mod's own data table (`docs/mod-tables.md`);
   a key the table does not list reads the table's default. A rule that names
   a table its mod does not declare is refused at load.
+- `@<key>` is a text of the mod's strings files in the game's language
+  (`strings.<lang>.txt`, else `strings.txt`, `docs/mod-strings.md`), and
+  `@<key>(<value>, ...)` puts the values, texts or numbers, in its `{1}` to
+  `{9}` places: `do message @nuz.dead(state.lost, 3 - state.lost)`. A key
+  neither file has is refused at load (version 7).
 
 ### Types
 
@@ -111,7 +120,7 @@ mean what they look like. `=`, `&` and `|` alone are errors.
 |---|---|
 | `int` | a 32-bit signed value; every numeric payload and state field |
 | `bool` | true or false; comparisons and flag fields |
-| `text` | a string literal or a nickname |
+| `text` | a string literal, a nickname or a `@<key>` text |
 | `mon` | a Pokemon reference, a `BwMonRef` payload field |
 
 A comparison needs the same type on both sides; arithmetic needs `int`. A
@@ -233,6 +242,7 @@ names:
 | `play_seconds` | the play time in seconds (version 4) | read |
 | `battle_style` | the battle style option: shift or set | read |
 | `in_battle` | whether a battle is in progress | read |
+| `national_dex` | whether the Pokedex has its National mode; a rule can write 1 only (version 7) | read, write |
 
 `m` is a Pokemon reference, usually `event.mon`, or a party position (0 to
 5); `s` a species; `i` an item; `v` a move; `t` a type; `z` a zone. A name not
@@ -240,6 +250,35 @@ in the table is a load error.
 
 `battle_style` is read-only: the battle reads it once when it starts, so a
 write would not reach the battle in progress.
+
+`national_dex` takes the value 1 only: the game has a call that turns the
+National mode on and none that turns it off. A write of another value
+fails, as a write the port cannot make does.
+
+### The `gift` action (version 7)
+
+```
+language 1
+rule liberty_pass on save.load
+    when setting.liberty_pass == 1
+    do gift "cards/liberty_pass.pgf"
+```
+
+- The file is a Wonder Card as the game stores it: a `.pgf` file of 204
+  bytes. Its name is in quotes and is relative to the mod's folder (to the
+  rule file's folder for a rule bound with no mod folder). It cannot leave
+  that folder.
+- The port reads the file when the rule loads. A file that is missing, or
+  that is not a card (the size, the gift type, a card id past 2047), is a
+  load error.
+- The action does what `mystery_card_add` does (`docs/mod-services.md`,
+  "Version 7"): the card goes in the album dated today, and the delivery man
+  in a Pokemon Centre hands its gift over. It is once per save: when the
+  save received a card of that id before, or the album holds one, nothing
+  changes and the action does not fail. So a rule can run it at every
+  `save.load` and `game.new`.
+- The action fails (a report, once) when the album is full or no game is
+  loaded.
 
 ## 4. Execution
 

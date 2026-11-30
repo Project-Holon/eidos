@@ -450,6 +450,22 @@ static int obj_sample(const G2dObjEntry *obj, s32 x, s32 y, u8 *out_index)
     return 1;
 }
 
+/* A bitmap OBJ's sample (G2dObjEntry.rgb): its own colour, carried as a
+ * raster sample's is, still on the OBJ layer bit. */
+static void obj_direct(const G2dObjEntry *obj, s32 x, s32 y, G2dFrameSample *o)
+{
+    const u8 *p;
+
+    if (obj->rgb == NULL) {
+        return;
+    }
+    p = obj->rgb + ((size_t)(y - obj->y) * obj->pose->width + (size_t)(x - obj->x)) * 3u;
+    o->is_raster = 1;
+    o->rgb[0] = p[0];
+    o->rgb[1] = p[1];
+    o->rgb[2] = p[2];
+}
+
 /*
  * Every opaque contributor at one pixel, front to back, at most `max` of
  * them.  Returns how many were written.  Entry 0 is the topmost pixel and
@@ -536,6 +552,7 @@ u32 g2d_frame_stack(const G2dFrameDesc *desc, s32 x, s32 y,
             out[count].is_3d = 0;
             out[count].is_raster = 0;
             out[count].layer = i;
+            obj_direct(obj, x, y, &out[count]);
             count++;
         }
         for (bgi = 0; bgi < G2D_MAX_BG_INDEX && count < max; bgi++) {
@@ -888,6 +905,7 @@ static u32 plan_stack(const G2dFrameDesc *desc, const PlanStep *plan, u32 np,
             obj = &desc->objs[st->idx];
             if (obj_sample(obj, x, y, &index)) {
                 put_sample(&out[count], obj->pal, index, st->idx, 1);
+                obj_direct(obj, x, y, &out[count]);
                 count++;
             }
             continue;

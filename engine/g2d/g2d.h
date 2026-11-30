@@ -612,6 +612,10 @@ typedef struct G2dObjEntry {
     s32 x, y;
     u32 priority;      /* attr2 bits 10-11 */
     int semi;          /* attr0 bits 10-11 == 1: a semi-transparent OBJ   */
+    /* NULL, or the pose's colours themselves (bitmap OBJs, attr0 bits
+     * 10-11 == 3: direct colour from OBJ VRAM): width*height RGB8, read
+     * where the pose's index is not 0; `pal` is then unused. */
+    const u8 *rgb;
 } G2dObjEntry;
 
 #define G2D_SCREEN_WIDTH  256u
@@ -1053,6 +1057,22 @@ int g2d_hw_render(const G2dHwState *hw, const u8 *rgba3d,
 void g2d_hw_state_from_dsmem(G2dHwState *hw);
 
 /* g2d_hw_render over g2d_hw_state_from_dsmem. */
+/*
+ * A region of the main engine's screen past its own 256 x 192, for a scene
+ * the one-screen interface lays out on a wider stage (the Hall of Fame's
+ * champion, engine/ui/recipe_menus.c):
+ *   g2d_hw_main_bgs_dsmem  the BG layers alone (no OBJ, no 3D), as the
+ *     screen would show them `sx` pixels further right and `sy` further
+ *     down: text BGs scrolled, affine and bitmap BGs through their
+ *     matrices, so a map larger than the screen shows what lies past the
+ *     screen's edges.  256 x 192 RGBA, every pixel opaque.
+ *   g2d_hw_objs_at_dsmem   g2d_hw_objs_dsmem with every OBJ moved by
+ *     (dx, dy): dx -256 shows OAM x 256 to 511, where a game whose sprite
+ *     surface is wider than the screen keeps the sprites past column 255.
+ */
+int g2d_hw_main_bgs_dsmem(int sx, int sy, u8 *out);
+int g2d_hw_objs_at_dsmem(int screen, int dx, int dy, u8 *out);
+
 int g2d_hw_render_dsmem(const u8 *rgba3d, u8 *top, u8 *bottom,
                         u32 unsupported[2]);
 
@@ -1094,6 +1114,11 @@ int g2d_hw_render_dsmem_adaptive_ex(u32 scale, const u8 *rgba3d, u8 *top,
 /* The main engine's graphics screen (the capture's source A) at DS size,
  * RGBA8, whatever the display mode; rgba3d NULL turns the 3D layer off. */
 int g2d_hw_main_graphics_dsmem(const u8 *rgba3d, u8 *out);
+/* The same with the 3D layer off and every text BG scrolled `shift` pixels
+ * further right: with 256, the screen's continuation past its right edge,
+ * which a 512-wide map wraps to its left edge too (the one-screen world's
+ * sides, EidosUiView.wide_bg). */
+int g2d_hw_main_shifted_dsmem(u32 shift, u8 *out);
 
 /* Whether the main engine's last compose alpha blended a 2D pixel over
  * the 3D layer (G2dFrameDesc.blend_over_3d): when it did not, a compose of
