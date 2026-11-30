@@ -48,7 +48,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
         this.displays = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
     }
 
+    /* Throws UnsatisfiedLinkError when the native side is not in this
+     * build, so the caller can leave the second display alone (a native
+     * method binds only at its first call; without this the error would
+     * come later, from a touch or a Surface, on the UI thread). */
     void start() {
+        nativeDualTouch(0, 0, 0);
         if (displays == null) {
             return;
         }
@@ -112,13 +117,31 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
     @Override public void onDisplayAdded(int id) { update(); }
     @Override public void onDisplayRemoved(int id) { update(); }
-    @Override public void onDisplayChanged(int id) { update(); }
+    @Override public void onDisplayChanged(int id) {
+        /* a new size or rotation: the SurfaceView was sized for the old one */
+        if (shown != null && shown.getDisplay().getDisplayId() == id && shown.resized()) {
+            hide();
+        }
+        update();
+    }
 
     /* The Presentation: one SurfaceView, all of the display. */
     private static final class Screen extends Presentation implements SurfaceHolder.Callback {
 
+        private final android.graphics.Point laidOut = new android.graphics.Point();
+        /* the finger that is the stylus (MotionEvent pointer id), or -1 */
+        private int stylus = -1;
+
         Screen(Context context, Display display) {
             super(context, display);
+        }
+
+        /* the display's size is no longer the one the view was laid out for */
+        boolean resized() {
+            android.graphics.Point now = new android.graphics.Point();
+
+            getDisplay().getRealSize(now);
+            return !now.equals(laidOut);
         }
 
         @Override
@@ -132,6 +155,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
             /* the DS screen's shape (256 x 192), as large as fits, centred
              * on black: the game copies its picture in at this size */
             getDisplay().getRealSize(size);
+            laidOut.set(size.x, size.y);
             if ((long) size.x * 192 <= (long) size.y * 256) {
                 w = size.x;
                 h = size.x * 192 / 256;
@@ -142,7 +166,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
             root.setBackgroundColor(Color.BLACK);
             view.getHolder().setFormat(PixelFormat.RGBA_8888);
             view.getHolder().addCallback(this);
-            view.setOnTouchListener(Screen::touch);
+            view.setOnTouchListener(this::touch);
             root.addView(view, new FrameLayout.LayoutParams(w, h, Gravity.CENTER));
             setContentView(root);
             /* touches only: the buttons and sticks stay with the game's
@@ -172,27 +196,41 @@ final class DualScreen implements DisplayManager.DisplayListener {
             }
         }
 
-        private static boolean touch(View v, MotionEvent e) {
+        /* One finger is the stylus: the first down, until it lifts.  Other
+         * fingers are ignored, and a second finger never takes over (its
+         * index can become 0 once the first lifts). */
+        private boolean touch(View v, MotionEvent e) {
             int w = Math.max(1, v.getWidth()), h = Math.max(1, v.getHeight());
-            int x = (int) (e.getX(0) * 65535f / w), y = (int) (e.getY(0) * 65535f / h);
+            int action = e.getActionMasked();
+            int at;
 
-            switch (e.getActionMasked()) {
+            if (action == MotionEvent.ACTION_DOWN) {
+                stylus = e.getPointerId(0);
+            }
+            at = stylus >= 0 ? e.findPointerIndex(stylus) : -1;
+            if (at < 0) {
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    stylus = -1;
+                }
+                return true;
+            }
+            int x = (int) (e.getX(at) * 65535f / w), y = (int) (e.getY(at) * 65535f / h);
+
+            switch (action) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_MOVE:
-            case MotionEvent.ACTION_POINTER_DOWN:
                 nativeDualTouch(1, x, y);
                 break;
             case MotionEvent.ACTION_POINTER_UP:
-                if (e.getActionIndex() != 0) {
-                    nativeDualTouch(1, x, y);
-                    break;
+                if (e.getActionIndex() == at) {
+                    nativeDualTouch(0, x, y);   /* the stylus finger lifted */
+                    stylus = -1;
                 }
-                /* the first finger lifted: the stylus goes up */
-                nativeDualTouch(0, x, y);
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 nativeDualTouch(0, x, y);
+                stylus = -1;
                 break;
             default:
                 break;

@@ -134,13 +134,10 @@ static int edges_lit(const u8 *px)
         return 0;
     }
     for (y = 0; y < 192; y++) {
-        for (x = 0; x < 256; x++) {
-            const u8 *q;
+        /* the top rows whole; below them only the side columns */
+        for (x = 0; x < 256; x = (y >= 32 && x == 23) ? 232 : x + 1) {
+            const u8 *q = px + ((size_t)y * 256u + (size_t)x) * 4u;
 
-            if (!(y < 32 || x < 24 || x >= 232)) {
-                continue;
-            }
-            q = px + ((size_t)y * 256u + (size_t)x) * 4u;
             sum += (u32)q[0] + q[1] + q[2];
             n++;
         }
@@ -3801,7 +3798,9 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     }
     g_lower_sheet_last = ui_lower_sheet_drawn;
     ui_lower_sheet_drawn = 0;
-    g_title_intro = r != NULL && strcmp(r->name, "title") == 0 && edges_lit(in->screen_rgba[1]);
+    /* (only a second display asks: no scan on every title frame elsewhere) */
+    g_title_intro = eidos_ui_dual_display && r != NULL && strcmp(r->name, "title") == 0 &&
+                    edges_lit(in->screen_rgba[1]);
     if (r != NULL) {
         g_scene = r->name;
         EidosUiFrame f = *in;

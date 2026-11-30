@@ -145,6 +145,12 @@ void w2c_eidos_dual_post(struct w2c_eidos *e, u32 fbo, u32 uw, u32 uh)
         g_geom_w = w;
         g_geom_h = h;
     }
+    if (g_pbo[0] != 0 && !glIsBuffer(g_pbo[0])) {
+        /* the game's GL context was made anew: the old names are gone */
+        g_pbo[0] = g_pbo[1] = 0;
+        g_pbo_w = g_pbo_h = 0;
+        g_pbo_full = 0;
+    }
     if (g_pbo_w != w || g_pbo_h != h) {
         if (g_pbo[0] == 0) {
             glGenBuffers(2, g_pbo);

@@ -464,6 +464,14 @@ static struct {
     int bottom;
 } g_one;
 
+/* The second display's picture (eidos_gl_present_dual): a framebuffer of
+ * the presenter's own, the size of the second display. */
+static struct {
+    GLuint fbo, tex;
+    int w, h;
+    int bad_w, bad_h;               /* a size whose framebuffer failed     */
+} g_dual;
+
 /* The world's viewport in the window: g_vp_y up from the bottom while the
  * world is drawn (0 into an off-screen target). */
 static int g_vp_y;
@@ -974,6 +982,13 @@ void eidos_gl_destroy(EidosGl *g)
             }
         }
         memset(&g_one, 0, sizeof(g_one));
+        if (g_dual.tex != 0) {
+            glDeleteTextures(1, &g_dual.tex);
+        }
+        if (g_dual.fbo != 0 && g->glDeleteFramebuffers != NULL) {
+            g->glDeleteFramebuffers(1, &g_dual.fbo);
+        }
+        memset(&g_dual, 0, sizeof(g_dual));
         g_panel.w = 0;
         g_panel.h = 0;
         if (g->have3d || g->p3d != 0) {
@@ -1948,15 +1963,13 @@ void eidos_gl_swap(EidosGl *g)
  * surface: switching one context between two surfaces each frame let the
  * GPU's readbacks of the screens be cut off on an AYN Thor (static).
  */
-static struct {
-    GLuint fbo, tex;
-    int w, h;
-} g_dual;
-
 static int dual_target(EidosGl *g, int w, int h)
 {
     if (g_dual.fbo != 0 && g_dual.w == w && g_dual.h == h) {
         return 0;
+    }
+    if (g_dual.bad_w == w && g_dual.bad_h == h) {
+        return -1;                      /* failed before: not every frame */
     }
     if (g_dual.fbo == 0) {
         glGenTextures(1, &g_dual.tex);
@@ -1969,6 +1982,15 @@ static int dual_target(EidosGl *g, int w, int h)
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     g->glBindFramebuffer(GL_FRAMEBUFFER, g_dual.fbo);
     g->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_dual.tex, 0);
+    if (g->glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        fprintf(stderr, "eidos: the second display's framebuffer is incomplete (0x%x, %dx%d)\n",
+                (unsigned)g->glCheckFramebufferStatus(GL_FRAMEBUFFER), w, h);
+        g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        g_dual.w = g_dual.h = 0;
+        g_dual.bad_w = w;               /* tried again at another size   */
+        g_dual.bad_h = h;
+        return -1;
+    }
     g_dual.w = w;
     g_dual.h = h;
     return 0;
