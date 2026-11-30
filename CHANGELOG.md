@@ -55,6 +55,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 
 ### Controls & Input
 - **In-Game Options**: Added a `CONTROLS` page (`Fast-forward mode`, `Fast-forward speed`), added `Battle backdrop` to the `EXTRAS` page, and unified all setting names and help text with the title menu's `Settings`.
+- **Bag and PC Box Key Repeat**: Fixed single presses jumping two or three rows by raising the initial repeat delay from 6 frames (100 ms) to 15 frames (250 ms), keeping the scroll speed unchanged (#55, #50).
 - **Fast-Forward Toggle & Rebinding**: Added a rebindable `Fast-forward` control for keyboard and gamepad to `Settings > Controls` (defaults: `Tab` and right stick click), along with `Fast-forward mode` (`Hold` or `Toggle`) and `Fast-forward speed` (`2x`, `4x`, or `Max`) settings (#51, #58).
 
 ### Saves

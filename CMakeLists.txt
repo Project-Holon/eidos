@@ -3354,6 +3354,9 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
         "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
         "-Wl,--wrap=G3D_CAMERA_Reset"
         "-Wl,--wrap=MCSS_Draw")
+    # A list's first key repeat, never sooner than the game's default (sdk/key_repeat.c, #55).
+    target_sources(eidos_boot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/key_repeat.c)
+    target_link_options(eidos_boot PRIVATE "-Wl,--wrap=KEY_SetRepeatSpeed")
 endif()
 
 # A fixed image base on Windows.  The DS address space sits at its own
