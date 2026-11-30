@@ -151,6 +151,7 @@ void rx_menu_row(EidosUiCtx *c, int x, int y, int w, const char *label, const Ui
 void rx_message(EidosUiCtx *c, int x, int y, int w, const char *utf8);
 int  rx_tab(EidosUiCtx *c, int x, int y, const char *label, int selected, u32 accent, u32 accent2);
 void rx_move_row(EidosUiCtx *c, int x, int y, int w, int type, const char *name, int pp, int maxpp, int selected);
+void rx_tag(EidosUiCtx *c, int x, int y, int w, int h, int corner, u32 col);
 void rx_cmd_button(EidosUiCtx *c, int x, int y, int w, int h, const char *label, u32 color, int selected);
 void rx_bar(EidosUiCtx *c, int x, int y, int w, int h, int num, int den);
 void rx_strip(EidosUiCtx *c, int y, int w, int h, int where, int hot);

@@ -1986,6 +1986,7 @@ const UiThemeOps ui_theme_plasma = {
     .message = rx_message,
     .tab = rx_tab,
     .move_row = rx_move_row,
+    .tag = rx_tag,
     .cmd_button = plasma_cmd_button,
     .bar = rx_bar,
     .hints = rx_hints,

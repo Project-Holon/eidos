@@ -1294,7 +1294,7 @@ void ui_def_type_tag(EidosUiCtx *c, int x, int y, int w, int type)
     u32 dark = ((col >> 17) & 0x7F) << 16 | ((col >> 9) & 0x7F) << 8 | ((col >> 1) & 0x7F);
     const char *name = ui_type_name(type);
 
-    ui_panel(c, x, y, w, 13, CUT_DEF, 3, col, col, 255);
+    ui_tag(c, x, y, w, 13, 3, col);
     ui_text(c, x + (w - ui_text_w(name, UI_FONT_SMALL)) / 2,
             y + ui_text_y(13, UI_FONT_SMALL), name, UI_WHITE, (s32)dark,
             UI_FONT_SMALL, 1);
@@ -1319,7 +1319,7 @@ void ui_def_status_badge(EidosUiCtx *c, int x, int y, int status)
     name = ui_tr(k_status_name[status]);
     tw = ui_text_w(name, UI_FONT_SMALL);
     w = tw + 8 > 24 ? tw + 8 : 24;
-    ui_panel(c, x, y, w, 11, CUT_DEF, 2, col, col, 255);
+    ui_tag(c, x, y, w, 11, 2, col);
     ui_text(c, x + (w - tw) / 2, y + ui_text_y(11, UI_FONT_SMALL), name, UI_WHITE,
             (s32)dark, UI_FONT_SMALL, 1);
 }

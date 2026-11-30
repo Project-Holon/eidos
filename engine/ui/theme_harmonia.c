@@ -1940,6 +1940,7 @@ const UiThemeOps ui_theme_harmonia = {
     .message = rx_message,
     .tab = rx_tab,
     .move_row = rx_move_row,
+    .tag = rx_tag,
     .cmd_button = harmonia_button,
     .bar = rx_bar,
     .hints = rx_hints,

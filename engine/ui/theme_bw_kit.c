@@ -529,6 +529,14 @@ void rx_panel(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u3
     surface_as(c, x, y, w, h, cut, corner, role_of(fill, edge, h), fill, line, a);
 }
 
+/* A type's tag, a status's badge: its own colour, never the panel's reading of it.  (Read as a panel, a bright
+ * colour was a light text box, so Electric, Ice, Ground and Steel tags and the PAR and FRZ badges came out as the
+ * white surface while Psychic or Flying kept their colour.) */
+void rx_tag(EidosUiCtx *c, int x, int y, int w, int h, int corner, u32 col)
+{
+    surface_as(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, corner, ROLE_COLOUR, col, col, 255);
+}
+
 /* A slab whose left side is upright at xl, its top left corner cut `t` rows
  * deep at 45 degrees (so a tab keeps inside a frame's cut corner); `more`
  * moves the cut's edge further in (a fill inside an outline). */
@@ -1080,10 +1088,18 @@ void rx_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor)
         ui_text(c, x + 8 + 10 + 4, y + ui_text_y(h, UI_FONT_LARGE) + 1, label, R(RX_TEXT), (s32)R(0x202028u),
                 UI_FONT_LARGE, 1);
     } else {
-        lean_box(c, x, y, w, h, RX_WHITE, RX_WHITE_LO, 245);
-        gx = x + 6 + LEAN(h) / 2;
-        ui_ff_glyph(c, gx, y + (h - 9) / 2, 9, R(RX_INK), 255);
-        ui_text(c, gx + 10 + 4, y + ui_text_y(h, UI_FONT_LARGE), label, R(RX_INK), -1, UI_FONT_LARGE, 1);
+        /* Plasma's chip leans: its sides take LEAN(h) each, and the sign and the factor stand in the middle of
+         * what is left, 9 clear of each slanted side.  (Its width was a straight box's, so the factor ran into
+         * the right side's slant, and the chip was 17 high around 12-high letters.) */
+        const int ph = 20, pad = 9, gap = 6, cwid = 10 + gap + tw;
+
+        x += centred ? w / 2 : w;           /* (back to the place asked for: this chip has its own width) */
+        w = cwid + 2 * pad + 2 * LEAN(ph);
+        x -= centred ? w / 2 : w;
+        lean_box(c, x, y, w, ph, RX_WHITE, RX_WHITE_LO, 245);
+        gx = x + (w - cwid) / 2;
+        ui_ff_glyph(c, gx, y + (ph - 9) / 2, 9, R(RX_INK), 255);
+        ui_text(c, gx + 10 + gap, y + ui_text_y(ph, UI_FONT_LARGE), label, R(RX_INK), -1, UI_FONT_LARGE, 1);
     }
 }
 

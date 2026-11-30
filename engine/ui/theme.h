@@ -370,6 +370,8 @@ typedef struct UiThemeOps {
     void (*bar)(EidosUiCtx *c, int x, int y, int w, int h, int num, int den);
     void (*type_tag)(EidosUiCtx *c, int x, int y, int w, int type);
     void (*status_badge)(EidosUiCtx *c, int x, int y, int status);
+    /* a small tag in a colour of its own (a type's, a status's): that colour in every style */
+    void (*tag)(EidosUiCtx *c, int x, int y, int w, int h, int corner, u32 col);
     void (*scrollbar)(EidosUiCtx *c, int x, int y, int h, int first, int shown, int total, u32 accent);
     void (*row)(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hover, const UiTheme *t);
     void (*message)(EidosUiCtx *c, int x, int y, int w, const char *utf8);
@@ -426,6 +428,8 @@ int ui_def_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n, c
 void ui_def_bar(EidosUiCtx *c, int x, int y, int w, int h, int num, int den);
 void ui_def_type_tag(EidosUiCtx *c, int x, int y, int w, int type);
 void ui_def_status_badge(EidosUiCtx *c, int x, int y, int status);
+/* The ground of a type's tag or a status's badge: a small piece filled with `col`, the style's shape. */
+void ui_tag(EidosUiCtx *c, int x, int y, int w, int h, int corner, u32 col);
 void ui_def_scrollbar(EidosUiCtx *c, int x, int y, int h, int first, int shown, int total, u32 accent);
 void ui_def_row(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hover, const UiTheme *t);
 void ui_def_message(EidosUiCtx *c, int x, int y, int w, const char *utf8);

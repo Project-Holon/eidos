@@ -144,6 +144,15 @@ void ui_status_badge(EidosUiCtx *c, int x, int y, int status)
     (g_active->status_badge != NULL ? g_active->status_badge : ui_def_status_badge)(c, x, y, status);
 }
 
+void ui_tag(EidosUiCtx *c, int x, int y, int w, int h, int corner, u32 col)
+{
+    if (g_active->tag != NULL) {
+        g_active->tag(c, x, y, w, h, corner, col);
+    } else {
+        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, corner, col, col, 255);
+    }
+}
+
 void ui_scrollbar(EidosUiCtx *c, int x, int y, int h, int first, int shown, int total, u32 accent)
 {
     (g_active->scrollbar != NULL ? g_active->scrollbar : ui_def_scrollbar)(c, x, y, h, first, shown, total, accent);
