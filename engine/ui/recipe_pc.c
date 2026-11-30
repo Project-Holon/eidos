@@ -2332,8 +2332,8 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     popup = w->list_shown || w->yesno || w->msg;
     mouse_in = mouse.x >= 0 && mouse.y >= 0;
     /* the keys used last: the pointer resting over the screen selects
-     * nothing until it moves or clicks again */
-    mouse_live = mouse_in && !eidos_ui_keys_lit();
+     * nothing until it moves or clicks again (nor a finger that has lifted) */
+    mouse_live = mouse_in && eidos_ui_hover_live();
 
     /* the keys: the recipe's own while nothing of the game's is open */
     vk = g_vkey;

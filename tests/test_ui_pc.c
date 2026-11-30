@@ -101,6 +101,11 @@ int eidos_ui_keys_lit(void)
     return g_keys_lit;
 }
 
+int eidos_ui_hover_live(void)
+{
+    return !g_keys_lit;
+}
+
 void eidos_ui_want_text(int on)
 {
     (void)on;

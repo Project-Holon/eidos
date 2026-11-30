@@ -309,6 +309,8 @@ static int g_drag_y, g_drag_acc, g_dragged, g_drag_steps;
 static int g_hover_off, g_hover_mx = -1, g_hover_my = -1;   /* no hover while a drag runs, nor after it lifts
                                                                 until the pointer moves (a list whose rows take
                                                                 the cursor on hover would follow the finger) */
+static int g_touch;                 /* the pointer is a finger: after any lift too (a finger that is up points at
+                                       nothing; SDL keeps its last place, which would stay lit) */
 
 void eidos_ui_note_scrollbar(int x, int y, int w, int h, int first, int shown, int total)
 {
@@ -357,7 +359,7 @@ static void touch_scroll_update(void)
     g_sb_n[1] = g_sb_n[0];
     g_sb_n[0] = 0;
     g_drag_steps = 0;
-    if (g_released && (g_dragged || g_sb_press >= 0)) {
+    if (g_released && (g_dragged || g_sb_press >= 0 || g_touch)) {
         g_hover_off = 1;
         g_hover_mx = g_mx;
         g_hover_my = g_my;
@@ -456,6 +458,11 @@ int eidos_ui_3d_wanted(void)
 int eidos_ui_keys_lit(void)
 {
     return !g_mouse_live;
+}
+
+int eidos_ui_hover_live(void)
+{
+    return g_mouse_live && !g_hover_off;
 }
 
 int eidos_ui_right_click(void)
@@ -4092,6 +4099,7 @@ static void read_mouse(const EidosUiFrame *in)
     g_down = m->down;
     g_pressed = m->pressed;
     g_released = m->released;
+    g_touch = m->touch;
     g_wheel = m->wheel;
     g_right = m->right_pressed;
     /* Where the button went down is kept in window pixels and given in this

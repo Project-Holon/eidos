@@ -722,6 +722,9 @@ static void handle(Wiz *z, const SDL_Event *e)
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (e->button.button == SDL_BUTTON_LEFT) {
             int b = button_at(z, (int)e->button.x, (int)e->button.y);
+            if (e->button.which == SDL_TOUCH_MOUSEID) {
+                z->hover = -1;      /* a lifted finger points at nothing */
+            }
             if (b >= 0) {
                 z->focus = b;
                 act(z, z->button[b].action);

@@ -167,6 +167,7 @@ typedef struct EidosUiMouse {
     int released;           /* went up this frame                          */
     int right_pressed;      /* the right button went down this frame (B)   */
     int wheel;              /* wheel steps this frame, + up                */
+    int touch;              /* the pointer is a finger (no hover once it lifts) */
 } EidosUiMouse;
 
 /* ------------------------------------------------------------------ */
@@ -333,6 +334,11 @@ int  eidos_ui_held(void);
  * device in use (it moved or clicked since the last key), so the mouse's
  * highlight and the keys' never show two different things. */
 int  eidos_ui_keys_lit(void);
+/* The pointer lights what is under it now: not when the keys were used last,
+ * nor once a finger has lifted (until the next touch), nor after a drag until
+ * the pointer moves.  For a screen that finds what is under the pointer
+ * itself rather than by eidos_ui_hit. */
+int  eidos_ui_hover_live(void);
 
 /* Frames since the current scene began (0 on its first frame): for a
  * recipe's own small animations (a panel sliding in, a highlight

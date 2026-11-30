@@ -2660,6 +2660,7 @@ int eidos_platform_mouse(const EidosPlatform *p, struct EidosUiMouse *m)
     m->released = p->m_released;
     m->right_pressed = p->m_rpressed;
     m->wheel = p->m_wheel;
+    m->touch = p->touch_last && !p->pad_last;
     buttons = eidos_embed_on() ? (SDL_MouseButtonFlags)eidos_embed_mouse(&fx, &fy) : SDL_GetMouseState(&fx, &fy);
     mx = (int)fx;
     my = (int)fy;
