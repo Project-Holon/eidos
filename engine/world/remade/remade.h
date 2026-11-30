@@ -32,6 +32,7 @@ typedef struct RmTri {
     float uv[3][2];             /* texture coordinates, 0..1 a repeat           */
     unsigned id;
     unsigned char rgb[3];       /* the mean of its corners' lit colours         */
+    unsigned char crgb[3][3];   /* each corner's lit colour (a wall's shade runs from corner to corner) */
 } RmTri;
 
 /* The triangles of one draw of the model. */
@@ -57,6 +58,8 @@ typedef struct RmNew {
     unsigned src;
     int tex;                    /* -1: the texture of `src`'s material, else one of the output's own */
     unsigned char cull, lit, rgb[3], kind, alpha;
+    unsigned char corners;      /* 1: crgb holds a colour a corner, drawn as they are (not lit again) */
+    unsigned char crgb[3][3];
     float p[3][3], uv[3][2], n[3];
 } RmNew;
 

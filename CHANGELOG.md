@@ -62,6 +62,10 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Concise UI Copy**: Tightened descriptions and prompts across Settings, Multiplayer, first-run setup, the in-game Mod Manager, and the desktop launcher, removing help lines that merely restated their label.
 - **Settings Translations**: Translated the Settings screen and the Multiplayer screen's help into French, German, Italian, and Spanish.
 
+### Real-Map Battles
+- **Colosseum**: Completed the Union Room Colosseum for one-screen link battles, adding the missing south wall with slanted corners and a recessed entrance passage over the entry mat to close the open void.
+- **Generated Wall Shading**: Fixed diagonal shading seams on generated back faces mirrored from vertex-colored geometry (previously flattened to one averaged color per triangle instead of preserving the source's per-vertex gradient), affecting the Driftveil Gym lifts and arrow signs, Opelucid Gym statues, Village Bridge street lamps, Abundant Shrine house roof, and a round-ended building in Undella Town.
+
 ### Fixes
 - **Illusion**: Fixed the one-screen battle HP box and command prompt to show the disguise instead of the real Pokémon.
 - **Stance Change and Protean**: Fixed Stance Change and Protean so they change form or type before the "used" line, as in later games.

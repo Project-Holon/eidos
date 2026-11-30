@@ -2875,7 +2875,7 @@ static int add_model(Ctx *c, Model *md, const char *setkey, Buf set, const Aff *
                 BmapVertex bv[3];
                 float wp[3][3], n[3], col[3];
                 TriTag xt = tag;
-                int k, q;
+                int k, q, by_light;
 
                 if ((x->src >> 16) != di + 1u) {
                     continue;
@@ -2909,7 +2909,8 @@ static int add_model(Ctx *c, Model *md, const char *setkey, Buf set, const Aff *
                 }
                 vnorm(n);
                 col[0] = x->rgb[0] / 255.0f; col[1] = x->rgb[1] / 255.0f; col[2] = x->rgb[2] / 255.0f;
-                if (x->lit && mt->light_mask != 0u && draw_shaded) {
+                by_light = x->lit && mt->light_mask != 0u && draw_shaded;
+                if (by_light) {
                     /* (lit as its source is: by the light when the draw's own faces are, else its source's
                      * vertex colour, as the builder gave it) */
                     shade(&c->lights, mt, n, col);
@@ -2925,7 +2926,10 @@ static int add_model(Ctx *c, Model *md, const char *setkey, Buf set, const Aff *
                     bv[k].u = x->uv[k][0];
                     bv[k].v = x->uv[k][1];
                     for (q = 0; q < 3; q++) {
-                        (&bv[k].r)[q] = (u8)(col[q] * 255.0f + 0.5f);
+                        /* (a copy that carries its source's colour corner by corner: a wall's shade runs on across
+                         * its two triangles, as on the map's own face; one colour a triangle shows the diagonal.
+                         * Not a copy the light shades: that one has its own side's light, one colour a face) */
+                        (&bv[k].r)[q] = x->corners && !by_light ? x->crgb[k][q] : (u8)(col[q] * 255.0f + 0.5f);
                     }
                     bv[k].a = x->alpha != 0 ? (u8)(x->alpha * 255u / 31u) : 255;
                     /* (the top bit: a completion's own triangles, which the battle's search for flat
@@ -5124,6 +5128,7 @@ static int remade_make(Done *d, const BmapRemade *e, Model *md, const char *setk
 
             q->p[k][0] = v->x; q->p[k][1] = v->y; q->p[k][2] = v->z;
             q->uv[k][0] = v->u; q->uv[k][1] = v->v;
+            q->crgb[k][0] = v->r; q->crgb[k][1] = v->g; q->crgb[k][2] = v->b;
             if (k == 0) {
                 q->id = v->obj;
             }

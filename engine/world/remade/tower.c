@@ -45,6 +45,9 @@
  *   band=SX:SY:SZ:X0:X1:Z:YB0:YT0:YB1:YT1[:DY]+..  a band of a wall at z = Z looking north, its foot
  *       and top rising along x, in the picture of the upright face at z = SZ holding (SX, SY)
  *       (DY: the picture read DY lower on that face: a window row stacked up a wall).
+ *   darkz=X0:X1:Y0:Y1:Z+..  a doorway in a new south wall at z = Z closed by a black panel looking north (the way
+ *       out the field shows as a mat fading to black).
+ *   darky=X0:X1:Z0:Z1:Y+..  the black ceiling of that doorway's passage at height Y, looking down.
  *   decal=SZ:SX:SY:X0:X1:Y0:Y1:TX:TY:Z+..  a rectangle of a south face's picture laid on
  *       the back at z = Z, its middle at (TX, TY), looking north.
  *   backz=X0:X1:Y0:Y1:Z+..  a flat undrawn back at z = Z: the outline of the corners there in the box, closed,
@@ -377,6 +380,53 @@ static double g_mirror_lean[5];
 /* `walllit=1`: wall= in the source face's own colour */
 static int g_wall_lit;
 
+/* The triangles from `first` on are pieces of one copy of the model's face `src`, whose three corners the copy has at
+ * `p` in the order (0, 2, 1) of the source's (mirrored: the other way round).  Each of their corners takes the
+ * source's colour at its own place on the copy, between the source's three corner colours: the wall's shade runs
+ * from corner to corner on the map's own face, and the copy's two triangles with one mean colour each showed the
+ * quad's diagonal. */
+static void corners_as(RmOut *out, unsigned first, const RmTri *src, const double p[3][3])
+{
+    const int from[3] = { 0, 2, 1 };        /* (the copy's corner j is the source's corner from[j]) */
+    double v0[3], v1[3], d00, d01, d11, den;
+    unsigned ti;
+    int j, k;
+
+    for (k = 0; k < 3; k++) {
+        v0[k] = p[1][k] - p[0][k];
+        v1[k] = p[2][k] - p[0][k];
+    }
+    d00 = rm_dot(v0, v0);
+    d01 = rm_dot(v0, v1);
+    d11 = rm_dot(v1, v1);
+    den = d00 * d11 - d01 * d01;
+    if (fabs(den) < 1e-12) {
+        return;
+    }
+    for (ti = first; ti < out->ntri; ti++) {
+        RmNew *t = &out->tri[ti];
+
+        for (j = 0; j < 3; j++) {
+            double v2[3], d20, d21, w[3];
+
+            for (k = 0; k < 3; k++) {
+                v2[k] = (double)t->p[j][k] - p[0][k];
+            }
+            d20 = rm_dot(v2, v0);
+            d21 = rm_dot(v2, v1);
+            w[1] = (d11 * d20 - d01 * d21) / den;
+            w[2] = (d00 * d21 - d01 * d20) / den;
+            w[0] = 1.0 - w[1] - w[2];
+            for (k = 0; k < 3; k++) {
+                double c = w[0] * src->crgb[from[0]][k] + w[1] * src->crgb[from[1]][k] + w[2] * src->crgb[from[2]][k];
+
+                t->crgb[j][k] = (unsigned char)(c < 0.0 ? 0.0 : c > 255.0 ? 255.0 : c + 0.5);
+            }
+        }
+        t->corners = 1;
+    }
+}
+
 static void do_mirror(const Ft *f, unsigned nf, RmOut *out, const double bx[10])
 {
     unsigned i;
@@ -476,6 +526,8 @@ static void do_mirror(const Ft *f, unsigned nf, RmOut *out, const double bx[10])
                 emit_clipx(out, t->id, cull, t->rgb, (const double (*)[3])p, (const double (*)[2])uv, bx[8], bx[9]);
                 if (g_mirror_lit) {
                     lit_as(out, first, t);
+                } else {
+                    corners_as(out, first, t, (const double (*)[3])p);
                 }
             }
         }
@@ -1403,7 +1455,10 @@ static void do_lid(const Ft *f, unsigned nf, RmOut *out, const double d[7])
  * and y Y0 to Y1, in the picture of the model's own upright face at x = SX that holds (SZ, SY) carried on by (z, y): an
  * east or west wall the field never needed, in its opposite wall's bands.  `:XTOP` after: its top edge at x = XTOP
  * (a molding's slanted face).  `:YEND` after that: the top's height at Z1 (Y1 is its height at Z0): the side of a ramp,
- * a triangle when YEND is Y0. */
+ * a triangle when YEND is Y0.  `:SHADE` after that (0 to 1): the band's colour times SHADE, for a passage's side wall
+ * that runs into the dark in steps, as the mat under it fades. */
+static double g_bandx_shade = 1.0;
+
 static void do_bandx(const Ft *f, unsigned nf, RmOut *out, const double d[11])
 {
     const Ft *src = NULL;
@@ -1483,6 +1538,16 @@ static void do_bandx(const Ft *f, unsigned nf, RmOut *out, const double d[11])
             rm_tri(out, src->t->id, -1, 1, src->t->rgb, q[0], q[3], q[2], uv[0], uv[3], uv[2], 0, 0);
         }
         lit_as(out, first, src->t);     /* (the source wall's own light) */
+        if (g_bandx_shade < 1.0) {
+            /* (`:SHADE` after YEND: the band that much darker, a passage's wall running into the dark) */
+            unsigned ti;
+
+            for (ti = first; ti < out->ntri; ti++) {
+                for (k = 0; k < 3; k++) {
+                    out->tri[ti].rgb[k] = (unsigned char)(out->tri[ti].rgb[k] * g_bandx_shade + 0.5);
+                }
+            }
+        }
     }
 }
 
@@ -1796,6 +1861,82 @@ static void do_thick(const Ft *f, unsigned nf, RmOut *out, double tmin, double t
     }
 }
 
+
+/* A black face of four corners looking along `outn`, in a small black picture of the output's own (a model's own
+ * picture cannot be trusted for it: a pixel of it may be see-through, and the face would not draw).  Black whatever
+ * the light (not lit), and one-sided, as the walls beside it.  Nothing is made when the output has no room for one more picture or no face to take its
+ * material from. */
+static void dark_quad(const Ft *f, unsigned nf, RmOut *out, const double q[4][3], const double outn[3])
+{
+    static const unsigned char white[3] = { 255, 255, 255 };
+    static const double uv[2] = { 0.5, 0.5 };
+    const unsigned first = out->ntri;
+    double e1[3], e2[3], n[3];
+    unsigned char *px;
+    unsigned i;
+    int k, tex;
+
+    if (nf == 0 || out->ntex >= 8 || (px = (unsigned char *)malloc(4u * 4u * 4u)) == NULL) {
+        return;
+    }
+    for (k = 0; k < 16; k++) {
+        px[k * 4] = px[k * 4 + 1] = px[k * 4 + 2] = 0;
+        px[k * 4 + 3] = 255;
+    }
+    tex = out->ntex;
+    out->tex[tex].w = 4;
+    out->tex[tex].h = 4;
+    out->tex[tex].rgba = px;
+    out->ntex++;
+    for (k = 0; k < 3; k++) {
+        e1[k] = q[1][k] - q[0][k];
+        e2[k] = q[2][k] - q[0][k];
+    }
+    rm_cross(e1, e2, n);
+    if (rm_dot(n, outn) >= 0.0) {
+        rm_tri(out, f[0].t->id, tex, 1, white, q[0], q[1], q[2], uv, uv, uv, 0, 0);
+        rm_tri(out, f[0].t->id, tex, 1, white, q[0], q[2], q[3], uv, uv, uv, 0, 0);
+    } else {
+        rm_tri(out, f[0].t->id, tex, 1, white, q[0], q[2], q[1], uv, uv, uv, 0, 0);
+        rm_tri(out, f[0].t->id, tex, 1, white, q[0], q[3], q[2], uv, uv, uv, 0, 0);
+    }
+    for (i = first; i < out->ntri; i++) {
+        out->tri[i].lit = 0;
+    }
+}
+
+/* `darkz=X0:X1:Y0:Y1:Z+..`: a doorway in a room's new south wall, at z = Z from X0 to X1 and Y0 to Y1, closed by a
+ * black panel looking north: the way out the field shows as a mat fading to black under no wall at all.  One-sided
+ * as the walls beside it. */
+static void do_darkz(const Ft *f, unsigned nf, RmOut *out, const double d[5])
+{
+    const double outn[3] = { 0, 0, -1 };
+    double q[4][3];
+    int j;
+
+    for (j = 0; j < 4; j++) {
+        q[j][0] = j == 0 || j == 3 ? d[0] : d[1];
+        q[j][1] = j < 2 ? d[2] : d[3];
+        q[j][2] = d[4];
+    }
+    dark_quad(f, nf, out, (const double (*)[3])q, outn);
+}
+
+/* `darky=X0:X1:Z0:Z1:Y+..`: the ceiling of a doorway's passage, a black level face at height Y looking down, from X0
+ * to X1 and Z0 to Z1 (with darkz at the passage's far end: the way out runs into the dark). */
+static void do_darky(const Ft *f, unsigned nf, RmOut *out, const double d[5])
+{
+    const double outn[3] = { 0, -1, 0 };
+    double q[4][3];
+    int j;
+
+    for (j = 0; j < 4; j++) {
+        q[j][0] = j == 0 || j == 3 ? d[0] : d[1];
+        q[j][1] = d[4];
+        q[j][2] = j < 2 ? d[2] : d[3];
+    }
+    dark_quad(f, nf, out, (const double (*)[3])q, outn);
+}
 
 /* `band=SX:SY:SZ:X0:X1:Z:YB0:YT0:YB1:YT1[:DY]+..`: a band of a wall at z = Z looking north (a room's inner side of its
  * south wall), from x = X0 to X1, its foot rising from YB0 to YB1 and its top from YT0 to YT1 along x (a band under a
@@ -3802,7 +3943,12 @@ void rm_tower(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, co
                 if (sscanf(ep, "%*f:%*f:%*f:%*f:%*f:%*f:%*f:%*f:%*f:%*f:%lf", &bd[10]) != 1) {
                     bd[10] = bd[7];
                 }
+                if (sscanf(ep, "%*f:%*f:%*f:%*f:%*f:%*f:%*f:%*f:%*f:%*f:%*f:%lf", &g_bandx_shade) != 1
+                    || g_bandx_shade < 0.0 || g_bandx_shade > 1.0) {
+                    g_bandx_shade = 1.0;
+                }
                 do_bandx(f, nf, out, bd);
+                g_bandx_shade = 1.0;
             }
             ep = strchr(ep, '+');
             ep = ep != NULL ? ep + 1 : NULL;
@@ -3814,6 +3960,28 @@ void rm_tower(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, co
 
             if (sscanf(ep, "%lf:%lf:%lf:%lf:%lf:%lf:%lf:%lf:%lf:%lf:%lf", &bd[0], &bd[1], &bd[2], &bd[3], &bd[4], &bd[5], &bd[6], &bd[7], &bd[8], &bd[9], &bd[10]) >= 10) {
                 do_band(f, nf, out, bd, 2);
+            }
+            ep = strchr(ep, '+');
+            ep = ep != NULL ? ep + 1 : NULL;
+        }
+    }
+    if (rm_opt(opt, "darkz", buf, sizeof buf) != NULL) {
+        for (ep = buf; ep != NULL && *ep != '\0'; ) {
+            double dz[5];
+
+            if (sscanf(ep, "%lf:%lf:%lf:%lf:%lf", &dz[0], &dz[1], &dz[2], &dz[3], &dz[4]) == 5) {
+                do_darkz(f, nf, out, dz);
+            }
+            ep = strchr(ep, '+');
+            ep = ep != NULL ? ep + 1 : NULL;
+        }
+    }
+    if (rm_opt(opt, "darky", buf, sizeof buf) != NULL) {
+        for (ep = buf; ep != NULL && *ep != '\0'; ) {
+            double dy[5];
+
+            if (sscanf(ep, "%lf:%lf:%lf:%lf:%lf", &dy[0], &dy[1], &dy[2], &dy[3], &dy[4]) == 5) {
+                do_darky(f, nf, out, dy);
             }
             ep = strchr(ep, '+');
             ep = ep != NULL ? ep + 1 : NULL;
