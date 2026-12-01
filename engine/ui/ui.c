@@ -2018,6 +2018,105 @@ static void debug_warp(void)
 }
 
 /*
+ * Tests: EIDOS_DEBUG_BEACONS=N puts N passers-by (up to 30, the log's size) in the C-Gear's Tag Log, once the field
+ * has run 60 frames with no event.  Each is the player's own beacon (GAME_BEACON_BuildMyInfo) with another trainer
+ * number, name, look, game version and news, handed to the game's own receiver (GAME_BEACON_ReceiveInfo) as one
+ * heard over the wireless is.  A test run hears none, so its Tag Log is empty without this.
+ *
+ * The beacon's block is src/game/arm9/game_beacon_types.h's GameBeaconInfo (0x5C bytes): the sex is the top bit
+ * of +0x03; the word at +0x0C holds the game version (6 bits), the trainer's look (3), the research rank (3), the
+ * favourite colour (4), the play hours (10) and minutes (6); the trainer number is at +0x10, the name at +0x12
+ * (7 characters), the news' number at +0x30, its Pokemon at +0x32 and its value or nickname at +0x34.
+ */
+extern void GAME_BEACON_BuildMyInfo(void *info, void *gameData) __attribute__((weak));
+extern int GAME_BEACON_ReceiveInfo(const void *info) __attribute__((weak));
+
+static void debug_beacons(void)
+{
+    static const struct {
+        const char *name;
+        u8 sex, look, version, rank, colour;
+        u16 hours, action, mon, value;
+        const char *nick;
+    } k_who[8] = {
+        { "LENA",    1, 0, 20, 0,  2,  12, 0x01,   0,   0, NULL },      /* (passing by) */
+        { "MARCO",   0, 1, 21, 1,  5,  48, 0x0E, 504,   0, NULL },      /* caught a Patrat */
+        { "YUI",     1, 2, 21, 2,  9, 120, 0x10,   0,   0, "Momo" },    /* a Pokemon grew a level */
+        { "ANTOINE", 0, 3, 20, 3, 12, 301, 0x11, 496,   0, "Leaf" },    /* a Pokemon evolved (into Servine) */
+        { "SOFIA",   1, 4, 20, 0,  7,  75, 0x14,   0,  75, NULL },      /* play time */
+        { "KENJI",   0, 5, 21, 4,  1, 512, 0x23,   0,  17, NULL },      /* used an item (a Potion) */
+        { "NOOR",    1, 6, 21, 5, 14,   3, 0x0E, 519,   0, NULL },      /* caught a Pidove */
+        { "OLE",     0, 7, 20, 1,  3, 999, 0x01,   0,   0, NULL }
+    };
+    static int done, wait;
+    const char *n = ui_getenv("EIDOS_DEBUG_BEACONS");
+    u8 *gs;
+    int count, i;
+
+    if (done || n == NULL || &bw_dsref__GameSystemGlobal == NULL || GAME_BEACON_BuildMyInfo == NULL
+        || GAME_BEACON_ReceiveInfo == NULL || GAMESYSTEM_GetEvent == NULL) {
+        return;
+    }
+    gs = *(u8 **)bw_dsref__GameSystemGlobal;
+    if (gs == NULL || *(void **)(gs + 0x20) == NULL || GAMESYSTEM_GetEvent(gs) != NULL) {
+        wait = 0;
+        return;
+    }
+    if (++wait < (ui_getenv("EIDOS_DEBUG_WARP") != NULL ? 300 : 60)) {
+        return;
+    }
+    done = 1;
+    count = atoi(n);
+    count = count < 0 ? 0 : count > 30 ? 30 : count;
+    for (i = 0; i < count; i++) {
+        const unsigned w = (unsigned)i % 8u;
+        u8 b[0x5C];
+        u32 word;
+        unsigned k;
+
+        memset(b, 0, sizeof b);
+        GAME_BEACON_BuildMyInfo(b, *(void **)(gs + 0x1C));
+        b[0x03] = (u8)((b[0x03] & 0x7Fu) | (k_who[w].sex << 7));
+        word = (u32)k_who[w].version | ((u32)k_who[w].look << 6) | ((u32)k_who[w].rank << 9)
+               | ((u32)k_who[w].colour << 12) | ((u32)((k_who[w].hours + (unsigned)i / 8u) & 0x3FFu) << 16)
+               | ((u32)((unsigned)i * 7u % 60u) << 26);
+        memcpy(b + 0x0C, &word, 4);
+        b[0x10] = (u8)(1000 + i);
+        b[0x11] = (u8)((1000 + i) >> 8);
+        for (k = 0; k < 7u; k++) {
+            /* (the game's text is UTF-16 with 0xFFFF at its end; a second round of the eight gets a number) */
+            const char *s = k_who[w].name;
+            const unsigned len = (unsigned)strlen(s);
+            u16 ch = k < len ? (u16)(u8)s[k] : (k == len && i >= 8 && len < 6u) ? (u16)('1' + i / 8) : 0xFFFFu;
+
+            memcpy(b + 0x12 + k * 2u, &ch, 2);
+            if (ch == 0xFFFFu) {
+                break;
+            }
+        }
+        memcpy(b + 0x30, &k_who[w].action, 2);
+        memcpy(b + 0x32, &k_who[w].mon, 2);
+        memset(b + 0x34, 0, 20);
+        if (k_who[w].nick != NULL) {
+            const char *s = k_who[w].nick;
+
+            for (k = 0; k < 10u; k++) {
+                u16 ch = s[k] != '\0' ? (u16)(u8)s[k] : 0xFFFFu;
+
+                memcpy(b + 0x34 + k * 2u, &ch, 2);
+                if (ch == 0xFFFFu) {
+                    break;
+                }
+            }
+        } else {
+            memcpy(b + 0x34, &k_who[w].value, 2);
+        }
+        (void)GAME_BEACON_ReceiveInfo(b);
+    }
+    fprintf(stderr, "eidos: debug beacons: %d passers-by handed to the Tag Log\n", count);
+}
+
+/*
  * Tests: EIDOS_DEBUG_CUTIN starts one of the game's field cut-ins (ov021
  * FLD3D_CI) the way its script commands do, once the field has run 90
  * frames with no event (after EIDOS_DEBUG_WARP's map change), or the frames
@@ -3684,6 +3783,7 @@ void eidos_ui_game_frame(void)
         debug_party();
         debug_held();
         debug_warp();
+        debug_beacons();
         debug_cutin();
         debug_where();
         live_objects_log();
