@@ -711,6 +711,14 @@ typedef struct G3dRasterStats {
 } G3dRasterStats;
 extern G3dRasterStats g3d_raster_stats;
 
+/* Tests' switches (engine/g3d/raster.c): the self-check computes every pixel's
+ * interpolated values the plain way too and counts the pixels that differ;
+ * div_double turns on, on any host, the division by estimate that 32-bit ARM
+ * uses (tests/test_raster_exact.c). */
+extern int g3d_raster_selfcheck;
+extern unsigned long g3d_raster_mismatches;
+extern int g3d_raster_div_double;
+
 void g3d_raster_polygon(G3dTarget *t, const G3dVertex *v, u32 n,
                         u32 attr, u32 teximage, const G3dTexture *tex);
 

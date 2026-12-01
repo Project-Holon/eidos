@@ -591,6 +591,19 @@ int g2d_bg_sample(const G2dBgLayer *layer, s32 sx, s32 sy,
                   u8 *out_index, u32 *out_color_index);
 
 /*
+ * One row of a layer for the frame compositor: out[x], x in [0, width), is
+ * the colour-table index plus one where g2d_bg_sample(layer, x, y) answers
+ * with a palette index that is not 0, and 0 elsewhere.  Returns non-zero
+ * when any pixel of the row is set.
+ */
+int g2d_bg_row(const G2dBgLayer *layer, s32 y, u32 width, u16 *out);
+
+/* A test's switch (tests/test_bg_row.c): non-zero makes the frame compositor
+ * sample every layer pixel by pixel and keep every layer in every row's
+ * walk.  The picture is the same either way. */
+extern int g2d_compose_plain;
+
+/*
  * Render one layer on its own into a width*height RGBA buffer
  * (caller-allocated, width*height*4 bytes), every pixel opaque.  A pixel
  * the layer does not cover is black; a colour index past the end of the

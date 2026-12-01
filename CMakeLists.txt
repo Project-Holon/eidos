@@ -1847,6 +1847,24 @@ add_test(NAME test_g3d COMMAND test_g3d ${BW_DATA_ROOT_ABS} ${BW_G3D_ORACLE_DIR}
                                ${CMAKE_CURRENT_BINARY_DIR}/g3d_house.bmp)
 eidos_data_test(test_g3d bw_g3d_oracle)
 
+# The rasteriser's shortcuts (values stepped along a span, the division by
+# estimate of CPUs with no 64-bit divide) give the plain division's pixels:
+# thousands of random polygons, no game data.
+add_executable(test_raster_exact ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_raster_exact.c)
+target_include_directories(test_raster_exact PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d)
+target_link_libraries(test_raster_exact PRIVATE eidos)
+add_test(NAME test_raster_exact COMMAND test_raster_exact)
+
+# The frame compositor's row shortcuts (a text layer decoded a row at a time,
+# layers and OBJs with no pixel on a row left out of its walk) give the plain
+# walk's pixels: random layers and frames, no game data.
+add_executable(test_bg_row ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_bg_row.c)
+target_include_directories(test_bg_row PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d)
+target_link_libraries(test_bg_row PRIVATE eidos)
+add_test(NAME test_bg_row COMMAND test_bg_row)
+
 # The map mesh: builds Route 1 and Accumula Town and renders them to PPM
 # files (second argument) for a look; needs only the data root.
 add_executable(test_bmap ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_bmap.c)
@@ -3173,6 +3191,13 @@ if(VITA)
     # overlaps").  __sce_headroom is VitaSDK's supported way to keep room
     # there (vitasdk/vita-toolchain issue 303).
     target_link_options(eidos_boot PRIVATE "-Wl,--defsym=__sce_headroom=0x10000")
+    # the clocks and the free memory (demo/eidos_boot.c, vita_system_setup)
+    target_link_libraries(eidos_boot PRIVATE ScePower_stub SceSysmem_stub)
+    # The extended memory budget: an application has 256 MiB unless its
+    # param.sfo asks for more; ATTRIBUTE2 12 is the largest (about 365 MiB),
+    # which the 160 MiB C heap beside the GPU's memory and vitaGL's pools was
+    # sized for (demo/eidos_boot.c, _newlib_heap_size_user).
+    set(VITA_MKSFOEX_FLAGS "${VITA_MKSFOEX_FLAGS} -d ATTRIBUTE2=12")
     vita_create_self(eidos_boot.self eidos_boot UNSAFE)
     vita_create_vpk(eidos.vpk EIDS00001 eidos_boot.self VERSION 01.00 NAME "eidos")
 endif()

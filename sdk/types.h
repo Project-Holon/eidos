@@ -150,4 +150,22 @@ static inline void bw_wr32(u8 *p, u32 v)
     p[3] = (u8)((v >> 24) & 0xFF);
 }
 
+/*
+ * A local of a hot loop that is written whole before it is read: not filled
+ * with zeros first.  The build fills every local with zeros (CMakeLists.txt,
+ * -ftrivial-auto-var-init=zero), which the game's own code needs: a function
+ * of the game that reads a local it never set must read the same value on
+ * every system.  The port's own inner loops do not, and a structure's fill is
+ * a memset call for every pixel.  Use it only where every member that is read
+ * is set first, and say so beside the local.
+ */
+#if defined(__has_attribute)
+#if __has_attribute(uninitialized)
+#define BW_NOFILL __attribute__((uninitialized))
+#endif
+#endif
+#ifndef BW_NOFILL
+#define BW_NOFILL
+#endif
+
 #endif /* BW_PORT_TYPES_H */

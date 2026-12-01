@@ -400,9 +400,157 @@ typedef struct ScreenV {
 
 #define Q_ONE ((s64)1 << 32)
 
-static s64 lerp64(s64 a, s64 b, s64 num, s64 den)
+/*
+ * Tests' switches (tests/test_g3d.c; EIDOS_RASTER_CHECK=1 in the game, engine/g3d/hw3d.c):
+ * g3d_raster_selfcheck makes every pixel's interpolated values be computed the plain way as well (one division a
+ * value, lerp64_plain and the `/` operator) and compared with what the pixel uses; g3d_raster_mismatches counts
+ * the pixels that differ (none, ever).  g3d_raster_div_double turns div64's estimate path on where the build
+ * leaves it off, so a PC's test run covers the path 32-bit ARM takes.
+ */
+int g3d_raster_selfcheck;
+unsigned long g3d_raster_mismatches;
+int g3d_raster_div_double;
+
+/*
+ * A 64-bit division on a CPU that has none.  32-bit ARM divides 64-bit numbers in a library routine of a few
+ * hundred instructions, and the rasteriser divides for every pixel.  Where both numbers are below 2^53 (every
+ * value here is, far below) a double holds them exactly: the quotient of the two doubles is the true quotient
+ * within less than one, and the remainder says which way to step to the exact, truncated one.  Any other
+ * numbers take the plain division.
+ */
+#if !defined(G3D_DIV_DOUBLE)
+#if defined(__arm__) && !defined(__aarch64__)
+#define G3D_DIV_DOUBLE 1
+#else
+#define G3D_DIV_DOUBLE 0
+#endif
+#endif
+
+/* (sdk/types.h: a local written whole before it is read, not zero-filled first) */
+#define G3D_NOFILL BW_NOFILL
+
+/* A number below 2^53 as a double, through its two 32-bit halves: each half converts in one instruction where a
+ * 64-bit number takes a library call (32-bit ARM), and the sum is exact. */
+static inline double u53_to_double(u64 v)
+{
+    return (double)(u32)(v >> 32) * 4294967296.0 + (double)(u32)v;
+}
+
+/* The estimate back as a whole number (it is never negative). */
+static inline u64 double_to_u64(double v)
+{
+    return v < 4294967296.0 ? (u64)(u32)v : (u64)v;
+}
+
+/* The exact n / d (rounded down) from an estimate of it that is off by a little. */
+static inline u64 udiv64_fix(u64 n, u64 d, u64 q)
+{
+    s64 rem = (s64)(n - q * d);
+
+    while (rem < 0) {
+        q--;
+        rem += (s64)d;
+    }
+    while (rem >= (s64)d) {
+        q++;
+        rem -= (s64)d;
+    }
+    return q;
+}
+
+static u64 udiv64_est(u64 n, u64 d)
+{
+    return udiv64_fix(n, d, double_to_u64(u53_to_double(n) / u53_to_double(d)));
+}
+
+/* n / d (C's division: towards zero) for a d > 0 whose reciprocal `inv` the caller made once, for several n. */
+static inline s64 div64_by(s64 n, s64 d, double inv)
+{
+    u64 un = n < 0 ? (u64)0 - (u64)n : (u64)n;
+    u64 q;
+
+    if (un >= ((u64)1 << 52)) {
+        return n / d;
+    }
+    q = udiv64_fix(un, (u64)d, double_to_u64(u53_to_double(un) * inv));
+    return n < 0 ? -(s64)q : (s64)q;
+}
+
+static inline s64 div64(s64 n, s64 d)
+{
+    if (G3D_DIV_DOUBLE || g3d_raster_div_double) {
+        u64 un = n < 0 ? (u64)0 - (u64)n : (u64)n;
+        u64 ud = d < 0 ? (u64)0 - (u64)d : (u64)d;
+
+        if (ud != 0u && un < ((u64)1 << 53) && ud < ((u64)1 << 53)) {
+            u64 q = udiv64_est(un, ud);
+
+            return (n < 0) != (d < 0) ? -(s64)q : (s64)q;
+        }
+    }
+    return n / d;
+}
+
+/* (the plain form, for g3d_raster_selfcheck) */
+static s64 lerp64_plain(s64 a, s64 b, s64 num, s64 den)
 {
     return a + ((b - a) * num) / den;
+}
+
+static s64 lerp64(s64 a, s64 b, s64 num, s64 den)
+{
+    return a + div64((b - a) * num, den);
+}
+
+/*
+ * One value along a span, pixel by pixel, with no division per pixel.
+ *
+ * The pixel k of a span reads lerp64(a, b, num0 + k * SUB_ONE, den): a + ((b - a) * num) / den, C's division,
+ * which truncates towards zero.  den (the span) is positive and num is never negative (the first pixel's centre
+ * is at or right of the span's left end), so (b - a) * num has (b - a)'s sign at every pixel, and the truncated
+ * quotient is that sign times floor(|b - a| * num / den).  The floor is kept as a quotient q and a remainder r
+ * (q * den + r = |b - a| * num, 0 <= r < den); one pixel on adds |b - a| * SUB_ONE, that is its own quotient
+ * and remainder (qs, rs), with one carry.  Whole numbers throughout: the value is lerp64's at every pixel.
+ */
+typedef struct SpanStep {
+    s64 a;
+    u64 q, r, qs, rs;
+    int neg;
+} SpanStep;
+
+/* `inv`: 1 / den, made once for the span's seven values (used where the build divides by estimate).  `more`: the
+ * span has a second pixel, so the step is wanted. */
+static void span_step_init(SpanStep *s, s64 a, s64 b, u64 num0, u64 den, double inv, int more)
+{
+    u64 mag = b >= a ? (u64)b - (u64)a : (u64)a - (u64)b;
+    u64 first = mag * num0, step = mag * (u64)SUB_ONE;
+
+    s->a = a;
+    s->neg = b < a;
+    if (G3D_DIV_DOUBLE || g3d_raster_div_double) {
+        s->q = (u64)div64_by((s64)first, (s64)den, inv);
+        s->qs = more ? (u64)div64_by((s64)step, (s64)den, inv) : 0u;
+    } else {
+        s->q = first / den;
+        s->qs = more ? step / den : 0u;
+    }
+    s->r = first - s->q * den;
+    s->rs = more ? step - s->qs * den : 0u;
+}
+
+static inline s64 span_step_value(const SpanStep *s)
+{
+    return s->neg ? s->a - (s64)s->q : s->a + (s64)s->q;
+}
+
+static inline void span_step_next(SpanStep *s, u64 den)
+{
+    s->q += s->qs;
+    s->r += s->rs;
+    if (s->r >= den) {
+        s->q++;
+        s->r -= den;
+    }
 }
 
 static void interp(ScreenV *o, const ScreenV *a, const ScreenV *b,
@@ -434,8 +582,10 @@ static void raster_band(G3dTarget *t, const G3dVertex *v, u32 n,
                         u32 attr, u32 teximage, const G3dTexture *tex,
                         s32 ylo, s32 yhi, int stats)
 {
-    ClipV in[CLIP_MAX], tmp[CLIP_MAX];
-    ScreenV sv[CLIP_MAX];
+    /* (in: its first n set from v; tmp and in: clip_plane writes each vertex it keeps or makes whole; sv: its
+     * first m set whole below.  Nothing past those is read.) */
+    ClipV in[CLIP_MAX] G3D_NOFILL, tmp[CLIP_MAX] G3D_NOFILL;
+    ScreenV sv[CLIP_MAX] G3D_NOFILL;
     u32 i, m;
     u32 mode, alpha5;
     s64 area;
@@ -495,9 +645,9 @@ static void raster_band(G3dTarget *t, const G3dVertex *v, u32 n,
         if (w < WMIN) {
             w = WMIN;
         }
-        sv[i].x = (s32)(((s64)in[i].x * hx) / w + hx);
-        sv[i].y = (s32)(hy - ((s64)in[i].y * hy) / w);
-        dz = (((s64)in[i].z + w) * DEPTH_MAX) / (2 * w);
+        sv[i].x = (s32)(div64((s64)in[i].x * hx, w) + hx);
+        sv[i].y = (s32)(hy - div64((s64)in[i].y * hy, w));
+        dz = div64(((s64)in[i].z + w) * DEPTH_MAX, 2 * w);
         if (t->wbuffer) {
             /* [HW] SWAP_BUFFERS bit 1: the depth is w itself; [AP]
              * interpolated affinely across the face like z/w is. */
@@ -513,7 +663,7 @@ static void raster_band(G3dTarget *t, const G3dVertex *v, u32 n,
             dz = DEPTH_MAX;
         }
         sv[i].depth = (s32)dz;
-        sv[i].q = Q_ONE / w;
+        sv[i].q = div64(Q_ONE, w);
         sv[i].s = (s64)in[i].s * sv[i].q;
         sv[i].t = (s64)in[i].t * sv[i].q;
         sv[i].r = (s64)in[i].r * sv[i].q;
@@ -560,11 +710,12 @@ static void raster_band(G3dTarget *t, const G3dVertex *v, u32 n,
 
         for (y = y0; y <= y1; y++) {
             s32 yc = (y << SUBPIX) + SUB_HALF;   /* the pixel centre */
-            ScreenV cross[2];
+            ScreenV cross[2] G3D_NOFILL;    /* (each one written whole by interp before it is read) */
             u32 ncross = 0;
             ScreenV *L, *R;
             s32 x0, x1, x;
             s32 span;
+            SpanStep st[7] G3D_NOFILL;      /* (each set by span_step_init before the span's first pixel) */
 
             for (i = 0; i < m && ncross < 2u; i++) {
                 const ScreenV *a = &sv[i];
@@ -608,10 +759,28 @@ static void raster_band(G3dTarget *t, const G3dVertex *v, u32 n,
             if (x0 < 0) { x0 = 0; }
             if (x1 >= (s32)t->width) { x1 = (s32)t->width - 1; }
 
+            if (x0 > x1) {
+                continue;
+            }
+            {
+                /* the seven values a pixel reads, stepped from the first pixel's (span_step_init) */
+                u64 num0 = (u64)(((s64)x0 << SUBPIX) + SUB_HALF - L->x);
+                double inv = 1.0 / (double)span;
+                int more = x1 > x0;
+
+                span_step_init(&st[0], L->depth, R->depth, num0, (u64)span, inv, more);
+                span_step_init(&st[1], L->q, R->q, num0, (u64)span, inv, more);
+                span_step_init(&st[2], L->s, R->s, num0, (u64)span, inv, more);
+                span_step_init(&st[3], L->t, R->t, num0, (u64)span, inv, more);
+                span_step_init(&st[4], L->r, R->r, num0, (u64)span, inv, more);
+                span_step_init(&st[5], L->g, R->g, num0, (u64)span, inv, more);
+                span_step_init(&st[6], L->b, R->b, num0, (u64)span, inv, more);
+            }
             for (x = x0; x <= x1; x++) {
                 s32 xc = (x << SUBPIX) + SUB_HALF;
-                ScreenV p;
-                struct { s32 r, g, b, s, t, depth; } c;
+                /* (p.x and p.y are not used here; every other value of p and of c is set below) */
+                ScreenV p G3D_NOFILL;
+                struct { s32 r, g, b, s, t, depth; } c G3D_NOFILL;
                 u8 col[3];
                 u8 hl[3] = { 0, 0, 0 };
                 u32 a5 = alpha5;
@@ -621,20 +790,69 @@ static void raster_band(G3dTarget *t, const G3dVertex *v, u32 n,
                  * attributes were divided by w at the vertices, so the
                  * span carries attribute/w and 1/w, and one division
                  * per pixel puts the attribute back. */
-                interp(&p, L, R, xc - L->x, span);
+                p.depth = (s32)span_step_value(&st[0]);
+                p.q = span_step_value(&st[1]);
+                p.s = span_step_value(&st[2]);
+                p.t = span_step_value(&st[3]);
+                p.r = span_step_value(&st[4]);
+                p.g = span_step_value(&st[5]);
+                p.b = span_step_value(&st[6]);
+                {
+                    int k;
+
+                    for (k = 0; k < 7; k++) {
+                        span_step_next(&st[k], (u64)span);
+                    }
+                }
+                if (g3d_raster_selfcheck) {
+                    /* the plain way: one division a value */
+                    ScreenV ref G3D_NOFILL;
+                    s32 num = xc - L->x;
+
+                    ref.depth = (s32)lerp64_plain(L->depth, R->depth, num, span);
+                    ref.q = lerp64_plain(L->q, R->q, num, span);
+                    ref.s = lerp64_plain(L->s, R->s, num, span);
+                    ref.t = lerp64_plain(L->t, R->t, num, span);
+                    ref.r = lerp64_plain(L->r, R->r, num, span);
+                    ref.g = lerp64_plain(L->g, R->g, num, span);
+                    ref.b = lerp64_plain(L->b, R->b, num, span);
+                    if (ref.depth != p.depth || ref.q != p.q || ref.s != p.s || ref.t != p.t || ref.r != p.r
+                        || ref.g != p.g || ref.b != p.b) {
+                        g3d_raster_mismatches++;
+                    }
+                }
                 if (p.q <= 0) {
                     p.q = 1;
                 }
-                c.r = (s32)(p.r / p.q);
-                c.g = (s32)(p.g / p.q);
-                c.b = (s32)(p.b / p.q);
-                c.s = (s32)(p.s / p.q);
-                c.t = (s32)(p.t / p.q);
+                if ((G3D_DIV_DOUBLE || g3d_raster_div_double) && p.q < ((s64)1 << 52)) {
+                    /* one reciprocal for the pixel's five divisions by q */
+                    double inv = 1.0 / u53_to_double((u64)p.q);
+
+                    c.r = (s32)div64_by(p.r, p.q, inv);
+                    c.g = (s32)div64_by(p.g, p.q, inv);
+                    c.b = (s32)div64_by(p.b, p.q, inv);
+                    c.s = (s32)div64_by(p.s, p.q, inv);
+                    c.t = (s32)div64_by(p.t, p.q, inv);
+                } else {
+                    c.r = (s32)(p.r / p.q);
+                    c.g = (s32)(p.g / p.q);
+                    c.b = (s32)(p.b / p.q);
+                    c.s = (s32)(p.s / p.q);
+                    c.t = (s32)(p.t / p.q);
+                }
                 c.depth = p.depth;
                 if (t->wbuffer) {
-                    s64 wv = Q_ONE / p.q;
+                    s64 wv = div64(Q_ONE, p.q);
                     c.depth = (s32)(wv > (s64)G3D_DEPTH_FAR - 1 ?
                                     (s64)G3D_DEPTH_FAR - 1 : wv);
+                    if (g3d_raster_selfcheck && wv != Q_ONE / p.q) {
+                        g3d_raster_mismatches++;
+                    }
+                }
+                if (g3d_raster_selfcheck
+                    && (c.r != (s32)(p.r / p.q) || c.g != (s32)(p.g / p.q) || c.b != (s32)(p.b / p.q)
+                        || c.s != (s32)(p.s / p.q) || c.t != (s32)(p.t / p.q))) {
+                    g3d_raster_mismatches++;
                 }
 
                 if (c.r < 0) { c.r = 0; } if (c.r > 255) { c.r = 255; }

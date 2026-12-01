@@ -353,6 +353,125 @@ int g2d_bg_sample(const G2dBgLayer *layer, s32 sx, s32 sy,
     return 1;
 }
 
+/*
+ * One row of a text layer, a tile at a time: out[x] is the colour index plus
+ * one where g2d_bg_sample(layer, x, y) answers with a tile index that is not
+ * 0, and 0 elsewhere, for x in [0, width).  Returns non-zero when any pixel
+ * of the row is set.  The same values as `width` calls of g2d_bg_sample
+ * (tests/test_bg_row.c), with the map entry and the tile's row found once a
+ * tile.
+ */
+int g2d_bg_row(const G2dBgLayer *layer, s32 y, u32 width, u16 *out)
+{
+    u32 tw = 0, th = 0, x = 0;
+    u32 ty, ly, bpt;
+    s32 py, mw, mh;
+    const G2dNcgr *nc;
+    int row_major, any = 0;
+
+    memset(out, 0, (size_t)width * sizeof(*out));
+    if (layer == NULL || layer->nscr == NULL || layer->ncgr == NULL) {
+        return 0;
+    }
+    layer_map_tiles(layer, &tw, &th);
+    if (tw == 0 || th == 0) {
+        return 0;
+    }
+    mw = (s32)(tw * 8u);
+    mh = (s32)(th * 8u);
+    py = y + layer->vofs;
+    if (layer->wrap) {
+        if ((mh & (mh - 1)) == 0) {
+            py &= mh - 1;
+        } else {
+            py %= mh;
+            if (py < 0) {
+                py += mh;
+            }
+        }
+    } else if (py < 0 || py >= mh) {
+        return 0;
+    }
+    nc = layer->ncgr;
+    bpt = nc->bytes_per_tile;
+    if (nc->tile_data == NULL || bpt == 0) {
+        return 0;   /* every tile index reads as 0 */
+    }
+    ty = (u32)py / 8u;
+    ly = (u32)py % 8u;
+    row_major = layer->screen_size == G2D_BG_SIZE_FLAT
+             || layer->screen_order == G2D_BG_ORDER_ROW_MAJOR;
+
+    while (x < width) {
+        s32 px = (s32)x + layer->hofs;
+        u32 tx, lx, run, entry_idx, k;
+
+        if (layer->wrap) {
+            if ((mw & (mw - 1)) == 0) {
+                px &= mw - 1;
+            } else {
+                px %= mw;
+                if (px < 0) {
+                    px += mw;
+                }
+            }
+        } else if (px < 0) {
+            x++;
+            continue;
+        } else if (px >= mw) {
+            break;
+        }
+        tx = (u32)px / 8u;
+        lx = (u32)px % 8u;
+        run = 8u - lx;
+        if (run > width - x) {
+            run = width - x;
+        }
+        entry_idx = row_major ? ty * tw + tx
+                              : g2d_bg_screen_index((int)tx, (int)ty, layer->screen_size);
+        if (entry_idx < layer->nscr->count) {
+            u16 entry = layer->nscr->entries[entry_idx];
+            u32 off = G2D_SCR_TILE(entry) * bpt;
+
+            if (off <= nc->tile_data_size && bpt <= nc->tile_data_size - off) {
+                u32 fy = G2D_SCR_VFLIP(entry) ? 7u - ly : ly;
+                int hflip = G2D_SCR_HFLIP(entry);
+
+                if (bpt == 32u) {
+                    const u8 *src = nc->tile_data + off + fy * 4u;
+                    u32 base = (u32)G2D_SCR_PAL(entry) * 16u + 1u;
+
+                    if ((src[0] | src[1] | src[2] | src[3]) != 0) {
+                        for (k = 0; k < run; k++) {
+                            u32 fx = hflip ? 7u - (lx + k) : lx + k;
+                            u32 b = src[fx >> 1];
+                            u32 index = (fx & 1u) ? (b >> 4) : (b & 0x0Fu);
+
+                            if (index != 0) {
+                                out[x + k] = (u16)(base + index);
+                                any = 1;
+                            }
+                        }
+                    }
+                } else {
+                    const u8 *src = nc->tile_data + off + fy * 8u;
+
+                    for (k = 0; k < run; k++) {
+                        u32 index = src[hflip ? 7u - (lx + k) : lx + k];
+
+                        if (index != 0) {
+                            out[x + k] = (u16)(index + 1u);
+                            any = 1;
+                        }
+                    }
+                }
+            }
+        }
+        x += run;
+    }
+    return any;
+}
+
 void g2d_bg_render(const G2dBgLayer *layer, u32 width, u32 height, u8 *rgba)
 {
     u32 x, y;
@@ -817,7 +936,15 @@ typedef struct {
     u8 bgi;
     u8 pad;
     u32 idx;       /* the object, raster, BG or affine layer index   */
+    /* a row's plan (row_plan), PLAN_BG: the layer's row as g2d_bg_row
+     * gives it, NULL when the step samples pixel by pixel */
+    const u16 *line;
 } PlanStep;
+
+/* A test's switch (tests/test_bg_row.c): non-zero composes with the plain
+ * walk, every text layer sampled pixel by pixel and no step left out of a
+ * row.  The picture is the same either way. */
+int g2d_compose_plain;
 
 static void plan_add(PlanStep *plan, u32 *n, u8 kind, u32 key, u32 bgi,
                      u32 idx)
@@ -827,6 +954,7 @@ static void plan_add(PlanStep *plan, u32 *n, u8 kind, u32 key, u32 bgi,
     plan[*n].bgi = (u8)bgi;
     plan[*n].pad = 0;
     plan[*n].idx = idx;
+    plan[*n].line = NULL;
     (*n)++;
 }
 
@@ -879,6 +1007,9 @@ static void put_sample(G2dFrameSample *o, const G2dPalette *pal, u32 ci,
     o->is_obj = is_obj;
     o->is_3d = 0;
     o->is_raster = 0;
+    /* (every member is set: the caller's samples are not zero-filled first, compose_px) */
+    o->rgb[0] = o->rgb[1] = o->rgb[2] = 0;
+    o->alpha5 = 0;
     o->layer = layer;
 }
 
@@ -953,6 +1084,16 @@ static u32 plan_stack(const G2dFrameDesc *desc, const PlanStep *plan, u32 np,
         case PLAN_BG: {
             const G2dBgLayer *layer = &desc->bgs[st->idx];
 
+            if (st->line != NULL) {
+                u32 v = st->line[x];
+
+                if (v != 0) {
+                    put_sample(&out[count], layer->pal, v - 1u, st->bgi, 0);
+                    count++;
+                    done_key = st->key;
+                }
+                break;
+            }
             if (g2d_bg_sample(layer, x, y, &index, &ci) && index != 0) {
                 put_sample(&out[count], layer->pal, ci, st->bgi, 0);
                 count++;
@@ -998,12 +1139,30 @@ static const u8 *l3_src(const G2dLayer3d *l3, u32 x, u32 y, u32 sx, u32 sy,
     return src[3] != 0 ? src : NULL;
 }
 
+/*
+ * Whether a 3D pixel on top needs the pixel beneath it (compose_px).  An
+ * opaque one (alpha 31) leaves its own blend unchanged, so what lies beneath
+ * only decides whether the ordinary rules run after it, and of those only a
+ * brightness effect on the 3D pixel's layer changes it (blend_pixel): with
+ * any other effect the pixel is the 3D colour whatever is beneath.
+ */
+static int top3d_reads_below(const G2dFrameDesc *desc, const G2dFrameSample *top)
+{
+    if (g2d_compose_plain || top->alpha5 < 31u) {
+        return 1;
+    }
+    return desc->blend->effect != G2D_BLEND_NONE
+        && desc->blend->effect != G2D_BLEND_ALPHA
+        && (g2d_frame_sample_bit(top) & desc->blend->first) != 0;
+}
+
 /* One DS pixel's colour (and 6-bit stage) given its 3D sample. */
 static void compose_px(const G2dFrameDesc *desc, const PlanStep *plan,
                        u32 np, u32 x, u32 y, const u8 *src3, u8 *out,
                        u8 *out6, u8 *zero6)
 {
-    G2dFrameSample stack[2];
+    /* (plan_stack writes each sample it returns whole, put_sample; only those are read) */
+    G2dFrameSample stack[2] BW_NOFILL;
     u8 top[3];
     u32 top_bit, n;
     int is3d;
@@ -1016,7 +1175,7 @@ static void compose_px(const G2dFrameDesc *desc, const PlanStep *plan,
      */
     n = plan_stack(desc, plan, np, (s32)x, (s32)y, src3, stack, 1);
     if (n == 1 && desc->blend != NULL
-        && (stack[0].is_3d
+        && ((stack[0].is_3d && top3d_reads_below(desc, &stack[0]))
             || (stack[0].is_obj && stack[0].layer < desc->n_objs
                 && desc->objs[stack[0].layer].semi)
             || (desc->blend->effect == G2D_BLEND_ALPHA
@@ -1083,10 +1242,37 @@ typedef struct ComposeCtx {
  * dropped (they cannot hit any pixel of it), the rest is kept in order, so
  * the walk is the same with only the OBJs that can answer.  A frame has up
  * to 128 OBJs and a row crosses a handful. */
-static u32 row_plan(const G2dFrameDesc *desc, const PlanStep *plan, u32 np,
-                    s32 y, PlanStep *out)
+/* Whether an OBJ has a pixel on row y of a screen `width` wide (obj_sample
+ * answers for some x there); the row crosses it. */
+static int obj_row_any(const G2dObjEntry *obj, s32 y, u32 width)
 {
-    u32 k, n = 0;
+    s64 x0 = obj->x < 0 ? -(s64)obj->x : 0;
+    s64 x1 = (s64)width - (s64)obj->x;
+    const u8 *p = obj->pose->indices
+                + (size_t)(y - obj->y) * obj->pose->width;
+
+    if (x1 > (s64)obj->pose->width) {
+        x1 = (s64)obj->pose->width;
+    }
+    for (; x0 < x1; x0++) {
+        if (p[x0] != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * (Unless g2d_compose_plain:) a step that cannot answer at any pixel of the
+ * row is dropped too, which leaves the walk's answers as they were: an OBJ
+ * with no pixel on the row, and a text layer whose row is all tile index 0.
+ * A text layer that stays has its row decoded once into `lines` (`width`
+ * values a PLAN_BG step of the plan), where the walk reads it.
+ */
+static u32 row_plan(const G2dFrameDesc *desc, const PlanStep *plan, u32 np,
+                    s32 y, u32 width, PlanStep *out, u16 *lines)
+{
+    u32 k, n = 0, nb = 0;
 
     for (k = 0; k < np; k++) {
         if (plan[k].kind == PLAN_OBJ) {
@@ -1096,8 +1282,21 @@ static u32 row_plan(const G2dFrameDesc *desc, const PlanStep *plan, u32 np,
                 || y < obj->y || y - obj->y >= (s32)obj->pose->height) {
                 continue;
             }
+            if (!g2d_compose_plain && !obj_row_any(obj, y, width)) {
+                continue;
+            }
         }
-        out[n++] = plan[k];
+        out[n] = plan[k];
+        if (plan[k].kind == PLAN_BG && lines != NULL && !g2d_compose_plain) {
+            u16 *line = lines + (size_t)nb * width;
+
+            nb++;
+            if (!g2d_bg_row(&desc->bgs[plan[k].idx], y, width, line)) {
+                continue;
+            }
+            out[n].line = line;
+        }
+        n++;
     }
     return n;
 }
@@ -1111,18 +1310,69 @@ static void compose_rows(const ComposeCtx *c, u32 y0, u32 y1)
     u32 np = c->np;
     PlanStep *rp = (PlanStep *)malloc((np ? np : 1u) * sizeof(*rp));
     ComposeCtx row = *c;
+    u16 *lines = NULL;
+    u32 n_text = 0;
 
     if (rp == NULL) {
         return;
     }
+    for (x = 0; x < np; x++) {
+        n_text += plan[x].kind == PLAN_BG;
+    }
+    if (n_text != 0) {
+        /* (NULL: the text layers are sampled pixel by pixel, row_plan) */
+        lines = (u16 *)malloc((size_t)n_text * c->width * sizeof(*lines));
+    }
     c = &row;
     row.plan = rp;
     for (y = y0; y < y1; y++) {
-        row.np = row_plan(desc, plan, np, (s32)y, rp);
+        int front3d;
+
+        row.np = row_plan(desc, plan, np, (s32)y, c->width, rp, lines);
+        /*
+         * A row whose walk starts at the 3D layer, with no window: where the
+         * 3D pixel is there, it is on top, and unless the pixel beneath it is
+         * read (top3d_reads_below) the result is that pixel itself, as
+         * compose_px makes it: its colour, its fold to 6 bits, and black with
+         * the 3D layer black.
+         */
+        front3d = n3 == 1u && !g2d_compose_plain && row.np != 0u
+               && rp[0].kind == PLAN_3D
+               && (desc->windows == NULL
+                   || (!desc->windows->win0.enabled && !desc->windows->win1.enabled
+                       && !desc->windows->obj_enabled));
         for (x = 0; x < c->width; x++) {
             u8 base[4], base6[3];
             int have_base = 0;
 
+            if (front3d) {
+                const u8 *p3 = l3_src(c->l3, x, y, 0, 0, 1u);
+
+                if (p3 != NULL) {
+                    G2dFrameSample top3 BW_NOFILL;
+
+                    top3.is_obj = 0;
+                    top3.layer = rp[0].bgi;
+                    top3.alpha5 = (u8)(((u32)p3[3] * 31u + 127u) / 255u);
+                    if (desc->blend == NULL || !top3d_reads_below(desc, &top3)) {
+                        u8 *out = c->rgba + ((size_t)y * w_out + x) * 4u;
+
+                        out[0] = p3[0];
+                        out[1] = p3[1];
+                        out[2] = p3[2];
+                        out[3] = 255;
+                        if (desc->out6 != NULL) {
+                            six_of(out, 1, desc->out6 + ((size_t)y * w_out + x) * 3u);
+                        }
+                        if (desc->zero6 != NULL) {
+                            static const u8 black[3] = { 0, 0, 0 };
+
+                            six_of(black, 1, desc->zero6 + ((size_t)y * w_out + x) * 3u);
+                        }
+                        continue;
+                    }
+                }
+            }
             if (n3 == 1u) {
                 compose_px(desc, c->plan, c->np, x, y,
                            l3_src(c->l3, x, y, 0, 0, 1u),
@@ -1161,6 +1411,7 @@ static void compose_rows(const ComposeCtx *c, u32 y0, u32 y1)
             }
         }
     }
+    free(lines);
     free(rp);
 }
 
