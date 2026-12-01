@@ -262,10 +262,16 @@ static int log_on(void)
 extern uint8_t GAME_DATA_GetSeason(const void *gameData) __attribute__((weak));
 extern uint8_t GAME_DATA_GetWeatherId(const void *gameData) __attribute__((weak));
 
+/* The battle stands on the real map: the one-screen interface is up, the
+ * setting asks for it, and the renderer draws such a scene behind the
+ * game's polygons.  Where it does not (the Vita's GPU 3D has no backdrop
+ * program), the game's own battle background stays, as with the setting on
+ * Original: before this check that renderer showed the battle on black. */
 static int real_map(void)
 {
     return eidos_ui_active()
-           && eidos_settings_get(EIDOS_OPT_BATTLE_BACKDROP) == 0;
+           && eidos_settings_get(EIDOS_OPT_BATTLE_BACKDROP) == 0
+           && g3d_hw_gpu_draws(G3D_SNAP_BACKDROP);
 }
 
 /* A battle is on now: one of its draws in the last 8 frames.  (g_in_battle alone stays set from the first battle on:

@@ -27,10 +27,12 @@
  *     vertex, is the Z buffer's.  A depth it writes lands as the nearest one
  *     whatever its value (Vita3K with the console's compiler, 2026-12-01:
  *     written from gl_FragCoord.z, or from the clip z and w handed down as a
- *     varying, only the first polygon drawn passed the test afterwards).  So
- *     a frame with the W buffer, whose depth only the fragment shader can
- *     give, is not drawn here (G3D_SNAP_WBUF: the CPU rasteriser draws it),
- *     and a backdrop sprite's depth (u_zover) has no form here yet.
+ *     varying, only the first polygon drawn passed the test afterwards).  A
+ *     frame with the W buffer therefore gets its depth from the vertex as
+ *     well: plat_gl3d.c clips its polygons to the game's z planes and gives
+ *     each vertex the clip z that makes the GPU's depth 1 - c / w
+ *     (wbuf_by_vertex), with no word of it in these shaders.  A backdrop
+ *     sprite's depth (u_zover) has no form here yet.
  *
  * The rules are k_fs3's, line for line: see plat_gl3d.c's file comment.
  */

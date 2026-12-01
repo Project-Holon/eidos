@@ -242,10 +242,20 @@ typedef struct G3dSnapshot {
                                  * draws it only if its fragment shader
                                  * can write the depth (the Vita's cannot) */
 
+#define G3D_SNAP_BACKDROP 0x20u /* a scene behind the polygons (G3dBackdrop,
+                                 * the one-screen battle's real map).  No
+                                 * frame is marked with it: the battle asks
+                                 * for such a scene only where the renderer
+                                 * names it (g3d_hw_gpu_draws), and keeps
+                                 * the game's own battle background where it
+                                 * does not (the Vita)                    */
+
 /* The G3D_SNAP_* features the GPU renderer draws itself (its platform
  * layer says so once its shaders are up).  A frame that uses a feature
  * outside this set is marked unsupported and drawn by the CPU rasteriser. */
 void g3d_hw_gpu_features(u32 snap_mask);
+/* Non-zero when the GPU renderer draws every feature of `snap_mask`. */
+int g3d_hw_gpu_draws(u32 snap_mask);
 
 /* With the snapshot on, skip the CPU rasteriser for the following frames: a
  * GPU renderer draws them from the snapshot and g3d_hw_frame() goes stale.

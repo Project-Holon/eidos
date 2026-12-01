@@ -938,14 +938,14 @@ EidosGl *eidos_gl_create(SDL_Window *window)
 
     /* The 3D path is optional: a failure here leaves a working presenter. */
     /* (the Vita: its GPU 3D is plat_gl3d.c's OpenGL ES 2.0 form, with the
-     * two programs of plat_gl_es2.h to show its frames.  Off unless
-     * EIDOS_VITA_GPU3D=1 while it is being proven: the CPU draws the 3D
-     * otherwise, as before) */
+     * two programs of plat_gl_es2.h to show its frames.  On unless
+     * EIDOS_VITA_GPU3D=0 (a line of ux0:data/eidos/env.txt): the CPU then
+     * draws the 3D, and the one-screen layout shows the two DS screens) */
 #if defined(__vita__)
     (void)k_fs3;
     (void)k_fsw;
     g->prog3 = 0;
-    if (getenv("EIDOS_VITA_GPU3D") != NULL && getenv("EIDOS_VITA_GPU3D")[0] == '1') {
+    if (getenv("EIDOS_VITA_GPU3D") == NULL || getenv("EIDOS_VITA_GPU3D")[0] != '0') {
         static const char *const k_corner[1] = { "vgl_corner" };
 
         g->prog3 = eidos_gl_compile_es2(g, k_vs_es2, k_fs3s_es2, k_corner, 1u);

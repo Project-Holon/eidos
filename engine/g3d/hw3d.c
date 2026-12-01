@@ -940,6 +940,11 @@ void g3d_hw_gpu_features(u32 snap_mask)
     g_gpu_features = snap_mask;
 }
 
+int g3d_hw_gpu_draws(u32 snap_mask)
+{
+    return (g_gpu_features & snap_mask) == snap_mask;
+}
+
 void g3d_hw_skip_raster(int on)
 {
     g_skip_raster = on != 0;

@@ -329,7 +329,10 @@ static int logo_bounds(int *x0, int *y0, int *x1, int *y1)
  * left at (x, y).  Returns the height drawn. */
 static int logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha)
 {
-    static u8 out[400 * 260 * 4];
+    /* (400 x 260 pixels from the heap: as a static array its 406 KB counted
+     * against the 32-bit program's room below the DS memory,
+     * cmake/check_image.cmake) */
+    static u8 *out;
     /* what `out` holds: the logo is the same picture frame after frame, so
      * it is scaled again only when its place in the source, its size or its
      * alpha changes */
@@ -340,6 +343,12 @@ static int logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha)
 
     if (!logo_bounds(&bx0, &by0, &bx1, &by1)) {
         return 0;
+    }
+    if (out == NULL) {
+        out = (u8 *)calloc((size_t)400 * 260, 4);
+        if (out == NULL) {
+            return 0;
+        }
     }
     sw = bx1 - bx0;
     sh = by1 - by0;

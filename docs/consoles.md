@@ -167,18 +167,30 @@ another library with the same file names).
   value vglInit* returns says the resolution fell back, not that it
   failed.  It runs in Vita3K (2026-11-08): every program compiles with
   the console's own compiler and the one-screen layout shows.
-- **GPU 3D on the Vita** (2026-12-01, `EIDOS_VITA_GPU3D=1` in env.txt, off
-  by default until it has run on a console).  The DS's 3D engine drawn by
+- **GPU 3D on the Vita** (2026-12-01, on by default; the line
+  `EIDOS_VITA_GPU3D=0` in `ux0:data/eidos/env.txt` turns it off, and the
+  CPU rasteriser then draws the 3D as before).  The DS's 3D engine drawn by
   the GPU, with shaders written for OpenGL ES 2.0 as it is:
   `plat_gl3d_es2.h` (the polygons) and `plat_gl_es2.h` (the screen with
   its 3D, and the one-screen world).  With it the one-screen layout shows
   its full-window world on the Vita, where the CPU path shows the DS
-  rectangle.  What it draws: Z-buffer frames, textures, translucency, the
-  toon table, the two-pass rule for textures with partial alpha.  What it
-  does not: edge marking is not drawn (the other systems draw none at
-  their default setting either), and a frame with fog or with the W buffer
-  (the opening and the title) stays on the CPU rasteriser
-  (`G3D_SNAP_WBUF`), as does the battle backdrop.  Measured in Vita3K on
+  rectangle.  What it draws: Z-buffer and W-buffer frames (the title and
+  the main menu are W-buffer frames), textures, translucency, the toon
+  table, the two-pass rule for textures with partial alpha.  What it does
+  not: edge marking is not drawn (the other systems draw none at their
+  default setting either), and a frame with fog stays on the CPU
+  rasteriser, as does the battle backdrop.  A W-buffer frame's depth comes
+  from the vertex, since this fragment shader cannot write it:
+  `plat_gl3d.c` clips each polygon to the game's z planes and gives every
+  vertex the clip z that makes the GPU's own depth 1 - c / w
+  (`wbuf_by_vertex`).  That depth is exact per pixel (1 / w is linear on
+  the screen) and keeps w's order.  Its 24 bits lie differently from
+  w / 2^24: two surfaces closer together than (far w)^2 / (c * 2^24) test
+  as equal.  Checked on a desktop GPU against the shader's own depth
+  (`EIDOS_GL_WBUF_VERTEX=1`, OpenGL on Windows, the title and the main
+  menu in both layouts): the main menu's pictures are identical, the
+  title's differ in 1 to 11 single pixels on the dragon's edges, of 0.9 to
+  3.7 million.  Measured in Vita3K on
   the field walk in Nimbasa City: 100% game speed and 60 pictures a second,
   against 60 to 70% and 16 to 20 with the CPU rasteriser.  Vita3K draws
   with the PC's graphics card, so this number shows the CPU time saved and
@@ -194,7 +206,8 @@ another library with the same file names).
     sign of a negative value, as Cg's `fmod` does, would explain it.  That
     was not looked at further.
   - the fragment shader writes no depth: a depth it wrote landed as the
-    nearest one.  This is why a W-buffer frame is not drawn there.
+    nearest one.  This is why a W-buffer frame's depth comes from the
+    vertex there.
   - one `discard` in the shader, taken on a single condition: three
     separate ones together left no pixel.
   - a pixel's place comes from the quad's own coordinate, not from
@@ -238,6 +251,21 @@ another library with the same file names).
   left on its way.  The test: open the screen from the field menu with
   scripted keys, take pictures of it, and count the `invalid_access` lines
   in the emulator's log (run with `LOG_INVALID_ACCESS=1`), which must be 0.
+  Battles (2026-12-01): the battle stands on the game's own background on
+  the Vita.  The real-map scene behind a one-screen battle needs a program
+  this renderer has not, and the battle asks for it only where the
+  renderer names it (`G3D_SNAP_BACKDROP`, sdk/battle_view.c `real_map`).
+  Before that rule a Vita battle was drawn on black, with either 3D path.
+  In Vita3K a battle does not get past its first lines at aletheia
+  `1bbe027609`: the battle overlay's data holds function addresses that the
+  data registry types as numbers (its proc data, then a table of about a
+  hundred handlers), and the first call through one stops the game.  With
+  the proc data typed as pointers in a test copy of the game tree, the GPU
+  path draws the battle's scene, the wild Pokémon, its plate, the opening
+  line and the send-out.  A scan of every overlay for such words
+  (a word of the data range that is a function's address and has no row in
+  the overlay's relocation table) counts 240 in 32 overlays.  Aletheia has
+  the list.
 - **First runs (Vita3K, 2026-11-07).** With SDL's renderer the opening and
   the title play, as the two DS screens (that renderer has no one-screen
   picture) at about 8 fps.  With vitaGL, numbers below.  Vita3K reads

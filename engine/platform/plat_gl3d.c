@@ -1863,7 +1863,8 @@ int eidos_gl3d_init(EidosGl *g)
     g->have3d = 1;
     while (glGetError() != GL_NO_ERROR) {
     }
-    g3d_hw_gpu_features(G3D_SNAP_EDGE);
+    /* (a W-buffer frame is drawn with its depth from the vertex: wbuf_by_vertex) */
+    g3d_hw_gpu_features(G3D_SNAP_EDGE | G3D_SNAP_WBUF);
     /* One pass into a target now, before the first frame.  Found by test
      * (Vita3K, 2026-12-01): when the first target pass of the run comes in
      * the middle of a frame, after the window has been drawn to, every
@@ -1946,7 +1947,8 @@ int eidos_gl3d_init(EidosGl *g)
         return -1;
     }
     g3d_hw_gpu_features((g->pedge != 0 ? G3D_SNAP_EDGE : 0u)
-                        | (g->pfog != 0 ? G3D_SNAP_FOG : 0u) | G3D_SNAP_WBUF);
+                        | (g->pfog != 0 ? G3D_SNAP_FOG : 0u) | G3D_SNAP_WBUF
+                        | (g_bd.prog != 0 ? G3D_SNAP_BACKDROP : 0u));
     return 0;
 #endif
 }
@@ -2557,9 +2559,85 @@ static void vita_dump_target(const G3dSnapshot *s, int w, int h)
 }
 #endif
 
+/*
+ * A W-buffer frame's depth from the vertex.
+ *
+ * The 3.30 fragment shader writes a W frame's depth itself (w / 2^24).  A GPU
+ * whose fragment shader cannot write the depth (the Vita, plat_gl3d_es2.h)
+ * takes it from the vertex instead, and a depth of the form 1 - c / w is one
+ * a vertex can give exactly: 1 / w is linear on the screen, which is how the
+ * GPU carries a depth across a triangle, so with clip z = w - 2c every pixel
+ * gets 1 - c / w of its own w.  That is not w, but it rises with w, and the
+ * tests are LESS and LEQUAL: the order of any two depths is w's order.  What
+ * it changes is where the 24 bits lie: finest near c, and at the far end a
+ * step of (far w)^2 / (c * 2^24) in w, where w / 2^24 has a step of 1.  Two
+ * surfaces closer together than that step test as equal here.
+ *
+ * c is 0.99 of the smallest w drawn, so nothing drawn falls below depth 0.
+ * The clear depth goes through the same function.
+ *
+ * The game's own clip is on its z (-w <= z <= w), which the replaced z no
+ * longer says, so each polygon is clipped to those two planes here first
+ * (the GPU clips the rest, x and y, as before).  A clipped polygon has up to
+ * six corners: wv_count holds each polygon's vertex count for the draws.
+ *
+ * On the Vita always.  Elsewhere with EIDOS_GL_WBUF_VERTEX=1, a test of this
+ * path against the shader's own depth on a desktop GPU (u_wbuf is then sent
+ * as 0, so the shader hands the GPU's depth on).
+ */
+#define WV_FLOATS 9u            /* FLOATS_PER_VERTEX */
+
+static u8 *g_wv_count;
+static size_t g_wv_cap;
+
+static int wbuf_by_vertex(void)
+{
+#if defined(__vita__)
+    return 1;
+#else
+    static int on = -1;
+
+    if (on < 0) {
+        on = getenv("EIDOS_GL_WBUF_VERTEX") != NULL;
+    }
+    return on;
+#endif
+}
+
+/* v's n corners clipped to z >= -w (far 0) or z <= w (far 1), in place: a
+ * corner inside is kept, an edge that crosses the plane gives the point on
+ * it, every value carried along the edge (as the GPU's own clip does). */
+static unsigned wv_clip(float (*v)[WV_FLOATS], unsigned n, int far)
+{
+    float out[8][WV_FLOATS];
+    unsigned m = 0, i, k;
+
+    for (i = 0; i < n; i++) {
+        const float *a = v[i], *b = v[(i + 1u) % n];
+        const float da = far ? a[3] - a[2] : a[3] + a[2];
+        const float db = far ? b[3] - b[2] : b[3] + b[2];
+
+        if (da >= 0.0f) {
+            memcpy(out[m++], a, sizeof out[0]);
+        }
+        if ((da >= 0.0f) != (db >= 0.0f)) {
+            const float t = da / (da - db);
+
+            for (k = 0; k < WV_FLOATS; k++) {
+                out[m][k] = a[k] + (b[k] - a[k]) * t;
+            }
+            m++;
+        }
+    }
+    memcpy(v, out, (size_t)m * sizeof out[0]);
+    return m;
+}
+
 static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
 {
     unsigned i, nv = 0;
+    const int wvert = s->wbuffer && wbuf_by_vertex();
+    float wv_c = 1.0f;
     size_t need;
     u32 cc, alpha;
     u8 cr, cg, cb;
@@ -2651,7 +2729,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     eidos_prof_end(EIDOS_PROF_GLUP, t_up);
     t_dr = eidos_prof_begin();
     /* vertices: each polygon as a fan of triangles */
-    need = (size_t)s->n_polys * 6u * FLOATS_PER_VERTEX;
+    need = (size_t)s->n_polys * (wvert ? 12u : 6u) * FLOATS_PER_VERTEX;
     if (need > g->cap_vtx) {
         float *n = (float *)realloc(g->vtx, need * sizeof(float));
 
@@ -2661,7 +2739,64 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         g->vtx = n;
         g->cap_vtx = need;
     }
-    for (i = 0; i < s->n_polys; i++) {
+    if (wvert && s->n_polys > g_wv_cap) {
+        u8 *n = (u8 *)realloc(g_wv_count, s->n_polys);
+
+        if (n == NULL) {
+            return -1;
+        }
+        g_wv_count = n;
+        g_wv_cap = s->n_polys;
+    }
+    if (wvert) {
+        /* (see wbuf_by_vertex) each polygon clipped to the game's z planes,
+         * as a fan of its corners; then every vertex's z from its w */
+        float wmin = 0.0f;
+        unsigned j;
+
+        for (i = 0; i < s->n_polys; i++) {
+            const G3dPoly *p = &s->polys[i];
+            float cv[8][WV_FLOATS];
+            unsigned n, k;
+
+            g_wv_count[i] = 0;
+            if (p->count < 3u || p->count > 4u) {
+                continue;
+            }
+            for (k = 0; k < p->count; k++) {
+                const G3dVertex *v = &s->verts[s->idx[p->first + k]];
+
+                cv[k][0] = (float)v->x; cv[k][1] = (float)v->y;
+                cv[k][2] = (float)v->z; cv[k][3] = (float)v->w;
+                cv[k][4] = (float)v->s; cv[k][5] = (float)v->t;
+                cv[k][6] = (float)v->r; cv[k][7] = (float)v->g; cv[k][8] = (float)v->b;
+            }
+            n = wv_clip(cv, p->count, 0);
+            n = n >= 3u ? wv_clip(cv, n, 1) : 0u;
+            if (n < 3u) {
+                continue;               /* wholly outside: no vertex, no draw */
+            }
+            for (k = 0; k < n; k++) {
+                if (cv[k][3] > 0.0f && (wmin == 0.0f || cv[k][3] < wmin)) {
+                    wmin = cv[k][3];
+                }
+            }
+            for (k = 1; k + 1u < n; k++) {
+                memcpy(g->vtx + (size_t)nv * FLOATS_PER_VERTEX, cv[0], sizeof cv[0]);
+                memcpy(g->vtx + (size_t)(nv + 1u) * FLOATS_PER_VERTEX, cv[k], sizeof cv[0]);
+                memcpy(g->vtx + (size_t)(nv + 2u) * FLOATS_PER_VERTEX, cv[k + 1u], sizeof cv[0]);
+                nv += 3u;
+            }
+            g_wv_count[i] = (u8)((n - 2u) * 3u);
+        }
+        wv_c = wmin > 0.0f ? wmin * 0.99f : 1.0f;
+        for (j = 0; j < nv; j++) {
+            float *o = g->vtx + (size_t)j * FLOATS_PER_VERTEX;
+
+            o[2] = o[3] - 2.0f * wv_c;
+        }
+    }
+    for (i = 0; !wvert && i < s->n_polys; i++) {
         const G3dPoly *p = &s->polys[i];
         static const unsigned fan[6] = { 0, 1, 2, 0, 2, 3 };
         unsigned tri, k, ntri;
@@ -2723,6 +2858,14 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                         : ((s->clear_depth & 0x7FFFu) == 0x7FFFu
                            ? 1.0
                            : (double)(s->clear_depth & 0x7FFFu) / 32767.0);
+    if (wvert) {
+        /* the clear plane's w (hw3d.c clear_depth_of: the 15 bits widened to
+         * 24) through the same function as the polygons' */
+        const u32 cd = s->clear_depth & 0x7FFFu;
+        const double cw = (double)cd * 512.0 + (cd == 0x7FFFu ? 511.0 : 0.0);
+
+        cdepth = cw > (double)wv_c ? 1.0 - (double)wv_c / cw : 0.0;
+    }
     glClearDepth(cdepth);
     glStencilMask(0xFFu);
     glClearStencil(0);
@@ -2801,7 +2944,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         g->glActiveTexture(GL_TEXTURE0);
         GL_SWITCH(g, g->u_alpharef, s->alpha_ref);
         GL_SWITCH(g, g->u_highlight, s->highlight);
-        GL_SWITCH(g, g->u_wbuf, s->wbuffer);
+        GL_SWITCH(g, g->u_wbuf, wvert ? 0 : s->wbuffer);
         /* (said, not left to its start value: 0 in OpenGL, but whatever the
          * uniform buffer held on the Vita, where every pixel was discarded) */
         GL_SWITCH(g, g->u_pass, 0);
@@ -2853,7 +2996,10 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                 if (p->count < 3u || p->count > 4u) {
                     continue;
                 }
-                verts = (p->count - 2u) * 3u;
+                verts = wvert ? g_wv_count[i] : (p->count - 2u) * 3u;
+                if (verts == 0u) {
+                    continue;           /* (wvert: clipped away) */
+                }
                 if (attr == 0) {
                     attr = ATTR_DEFAULT;
                 }
