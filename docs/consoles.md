@@ -226,7 +226,11 @@ another library with the same file names).
     screen stop in Vita3K with either 3D path: PROCSYS_StepProc reads the
     proc's data at its DS address in the overlay it has just loaded
     (0x021BB96C for the Bag in overlay 70, 0x021BED00 for the party in
-    overlay 91), the case the run-time layer below covers on a console and
+    overlay 91).  The addresses come from the field menu's proc table in
+    overlay 10 (`d_021712CC`, 12 records of overlay id and proc data),
+    whose proc data words the data registry types as numbers, so they are
+    never turned into host pointers.  Aletheia has the report
+    (2026-12-01).  On a console the run-time layer below covers the read,
     Vita3K does not.
 - **First runs (Vita3K, 2026-11-07).** With SDL's renderer the opening and
   the title play, as the two DS screens (that renderer has no one-screen
