@@ -24,7 +24,7 @@
 # included; the guard below makes a second include a no-op.
 #
 
-set(EIDOS_ALETHEIA_PIN "47a6f2793f623d0ee27a646a9f88ac803ace7aec")
+set(EIDOS_ALETHEIA_PIN "1bbe02760985e48a59394942ab04f903c786d3a1")
 
 if(EIDOS_ALETHEIA_PIN_CHECKED)
     return()

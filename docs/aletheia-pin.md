@@ -8,11 +8,39 @@ This file records that revision.
 
 ## The pin
 
-- Revision: `47a6f2793f623d0ee27a646a9f88ac803ace7aec`
-- Date: 2026-11-30
-- Subject: Weather table pointers into the weather overlays
+- Revision: `1bbe02760985e48a59394942ab04f903c786d3a1`
+- Date: 2026-12-01
+- Subject: Pokédex list and Hall of Fame: symbol rows for the DTCM start symbol
 
-The step from `53e9fec1f9`: the field's weather table (ov021 `gWeatherTable`,
+The step from `47a6f2793f`, five commits, all for a build whose DS memory is
+not at the DS's own addresses (the Vita, `BW_DS_IDENTITY=0`), where a word
+the registry calls a number stays a DS address:
+
+- `layout/data_objects.json` types the tables that pair an overlay id with a
+  pointer into that overlay.  `6a3454f34f`: the proc tables, each row's proc
+  data a pointer into the row's overlay: the field menu's (ov010
+  `d_021712CC`, 12 rows, the party screen's and the Bag's among them), the
+  IR compatibility steps
+  (ov101), the Battle Recorder's scenes and proc operations (ov187, ov186)
+  and the Wi-Fi battle match steps (ov199).  Before, PROCSYS_StepProc read a
+  screen's proc data through a DS address: the Bag and the party screen
+  stopped the game in Vita3K.  `9ff5662559`: the field gimmicks' init, exit
+  and update tables and the encounter effects' table (ov021), and the SDK's
+  three-word jump functions as functions.  An extern's `region` there is a
+  name or a sorted list of names (a target in overlays that load at the same
+  address); the port's tools read an extern's `kind` only.
+- `74541617c3`, `1bbe027609`: the Pokédex list's and the Hall of Fame's
+  VBlank tasks (ov209 ZUKAN_LIST_VBlankTask, ov171 DENDOU_VIEW_VBlankTask)
+  reach the IRQ check word as `SDK_AUTOLOAD_MAIN_TWL_START + 0x3ff8`, with
+  the symbol's row in each file's header, like the 47 other sites.  Before,
+  an enum-typed base (0x02FE0000) that tools/dsaddr.py did not rewrite: an
+  invalid read and write at 0x02FE3FF8 every frame of the Pokédex list.
+- `5d38d7ba70`: the Battle Subway gimmick's exit and update functions have
+  their names back the right way round (ov052).
+
+Every ROM is byte-identical.
+
+The step before, from `53e9fec1f9`: the field's weather table (ov021 `gWeatherTable`,
 0x021D8868) has its 15 task parameters marked as pointers into the weather
 overlays ov024 to ov028 (each entry's own overlay id says which).  The port
 relocates them like any data pointer: the target's bytes in main RAM are the

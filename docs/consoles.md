@@ -210,7 +210,9 @@ another library with the same file names).
   `disable-surface-sync: false`, which a picture test needs
   (`EIDOS_GL_DUMP`, `EIDOS_VITA_G3D_DUMP`) and a measurement must not use.
   Checked in Vita3K: the field and the field menu in the one-screen
-  layout, the field in the two-screen layout.  Open points:
+  layout, the field in the two-screen layout, and the party screen, the
+  Pokédex list and the Bag over the blurred field (the blur's own program
+  runs as it is).  Open points:
   - In Vita3K a picture drawn into a target sits one row low.  A quad over
     a whole target of 256x192, 339x192 or 960x544 leaves the target's top
     row unwritten (the clear does not reach it either) and loses its own
@@ -222,16 +224,20 @@ another library with the same file names).
   - vitaGL halves a viewport's width as an integer, so a target with an
     odd width loses its last column.  The window's size and the DS sizes
     are even.  `EIDOS_3D_ROWS` can give an odd width.
-  - The blur behind an app screen is not checked.  The Bag and the party
-    screen stop in Vita3K with either 3D path: PROCSYS_StepProc reads the
-    proc's data at its DS address in the overlay it has just loaded
-    (0x021BB96C for the Bag in overlay 70, 0x021BED00 for the party in
-    overlay 91).  The addresses come from the field menu's proc table in
-    overlay 10 (`d_021712CC`, 12 records of overlay id and proc data),
-    whose proc data words the data registry types as numbers, so they are
-    never turned into host pointers.  Aletheia has the report
-    (2026-12-01).  On a console the run-time layer below covers the read,
-    Vita3K does not.
+  Until aletheia `1bbe027609` (docs/aletheia-pin.md) the Bag and the party
+  screen stopped in Vita3K with either 3D path: PROCSYS_StepProc read the
+  proc's data at its DS address in the overlay it had just loaded
+  (0x021BB96C for the Bag in overlay 70, 0x021BED00 for the party in
+  overlay 91), from the field menu's proc table in overlay 10
+  (`d_021712CC`, 12 records of overlay id and proc data), whose proc data
+  words the data registry typed as numbers.  The Pokédex list made an
+  invalid read and write at 0x02FE3FF8 every frame (its VBlank task reached
+  the IRQ check word through an enum-typed base that tools/dsaddr.py did not
+  rewrite).  On a console the run-time layer below covers such an access,
+  Vita3K does not: a screen that opens in Vita3K has no access of that kind
+  left on its way.  The test: open the screen from the field menu with
+  scripted keys, take pictures of it, and count the `invalid_access` lines
+  in the emulator's log (run with `LOG_INVALID_ACCESS=1`), which must be 0.
 - **First runs (Vita3K, 2026-11-07).** With SDL's renderer the opening and
   the title play, as the two DS screens (that renderer has no one-screen
   picture) at about 8 fps.  With vitaGL, numbers below.  Vita3K reads
