@@ -326,16 +326,18 @@ another library with the same file names).
     (`demo/eidos_boot.c`), of which the game holds about 46 before a
     battle.  The map's builder was written for a PC.  Nimbasa City
     (391,653 vertices) fits.  Route 3 (618,459 vertices without its grass)
-    is built, but its tall grass is left out: the room the grass asks for
-    ahead, 288 vertices a grass triangle, is not there (`bmap_place.c`
-    says so in stderr), and on a PC the same scene with its grass has
-    2,984,523 vertices, 80 MiB for one copy.  Pinwheel Forest (1,353,495
-    vertices without its grass) is not built at all: at 115 MiB in use the
-    vertex list asks for 57 MiB more.  With a heap of 300 MiB, a test, it is built, with 189
-    MiB in use, still without grass.  A battle whose map is not built
-    keeps the game's own background (`sdk/battle_view.c`, `no_map`: it
-    stood on black before, on every system).  Large outdoor zones need a
-    builder that takes less memory, or a smaller scene there.
+    is built, but the room its tall grass asks for is not there
+    (`bmap_place.c` says so in stderr), and on a PC the same scene with
+    its grass has 2,984,523 vertices, 80 MiB for one copy.  Pinwheel Forest
+    (1,353,495 vertices without its grass) is not built at all: at 115 MiB
+    in use the vertex list asks for 57 MiB more.  With a heap of 300 MiB, a
+    test, it is built, with 189 MiB in use, still without grass.  A battle
+    whose map is not built keeps the game's own background
+    (`sdk/battle_view.c`, `no_map`: it stood on black before, on every
+    system).  So does one whose map is built without its tall grass
+    (`BmapScene.grass_lost`): bare ground with the grass tiles' marks is
+    not the place.  Large outdoor zones need a builder that takes less
+    memory, or a smaller scene there.
   - **Speed.**  Not measured on a console.  Vita3K draws with the PC's
     graphics card.  A scene is some 130,000 triangles a frame and more,
     and the clearance program is long.

@@ -215,6 +215,8 @@ typedef struct BmapScene {
     unsigned n_trees;
     BmapLeaf *leaf;         /* the hand-made grass leaves (bmap_place, research); owned */
     unsigned n_leaf;
+    int grass_lost;         /* the placement had tall grass to grow and no memory for it (bmap_place.c
+                               grass_grow_fixed): the scene has none, and is not the place as it is */
     float (*bound)[4];      /* a sphere a draw (bmap_draw_bounds), or NULL: the renderer makes them; owned.
                                The battle's job makes them on its own thread (0.09 s of the frame the map
                                first showed, on a grassy route) */

@@ -765,9 +765,10 @@ static void job_main(void *arg)
         /* The weather's own light and fog on the map (BMAP_WEATHER_FOG=0, a test switch: the map as in clear
          * weather).  The battle's sprites take the fog with the setting Extras > Weather haze. */
         bmap_set_weather(getenv("BMAP_WEATHER_FOG") != NULL && atoi(getenv("BMAP_WEATHER_FOG")) == 0 ? -1 : j->weather);
-        /* (test switch EIDOS_BMAP_FAIL=1: no map is built, as when a console has no memory for it) */
-        j->rc = getenv("EIDOS_BMAP_FAIL") != NULL ? -1
-                                                  : bmap_build(&b->s, j->zone, j->px, j->pz, j->season, j->hour, j->minute);
+        /* (test switch EIDOS_BMAP_FAIL=1: no map is built, as when a console has no memory for it; =grass: the
+         * map is built and its tall grass is not, bmap_place.c) */
+        j->rc = getenv("EIDOS_BMAP_FAIL") != NULL && strcmp(getenv("EIDOS_BMAP_FAIL"), "grass") != 0
+                    ? -1 : bmap_build(&b->s, j->zone, j->px, j->pz, j->season, j->hour, j->minute);
         if (j->rc == 0 && b->s.weather >= 0 && eidos_settings_get(EIDOS_OPT_WEATHER_HAZE) != 0) {
             b->s.fog_sprites = 1;
         }
@@ -816,6 +817,18 @@ static void job_main(void *arg)
     }
     p->base = b;
     bmap_place_spec(&p->s, &j->spec);
+    if (p->s.grass_lost) {
+        /* The place has tall grass and the memory for it was not there (a console): the map without it is bare
+         * ground with the grass tiles' marks, not the place.  No map then, and the battle keeps the game's own
+         * backdrop (no_map), as when the map itself is not built. */
+        fprintf(stderr, "bmap: zone %u at %.0f %.0f: the map is given up, its tall grass could not be made\n", j->zone,
+                (double)j->px, (double)j->pz);
+        bmap_free(&p->s);
+        free(p);
+        j->rc = -1;
+        j->done = 1;
+        return;
+    }
     /* the draws' bounds here, not in the frame the map first shows (the renderer made them then) */
     free(p->s.bound);
     p->s.n_bound = 0;

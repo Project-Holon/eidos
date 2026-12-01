@@ -443,6 +443,7 @@ static void grass_grow_fixed(BmapScene *s, const unsigned char *grass, unsigned 
     free(s->leaf);                  /* (the leaves of an earlier placement) */
     s->leaf = NULL;
     s->n_leaf = 0u;
+    s->grass_lost = 0;
 
     for (i = 0; i < nd0; i++) {
         if (grass[i]) {
@@ -450,7 +451,10 @@ static void grass_grow_fixed(BmapScene *s, const unsigned char *grass, unsigned 
         }
     }
     if (need > 0) {
-        v = (BmapVertex *)realloc(s->v, (s->nv + need) * sizeof *v);
+        /* (test switch EIDOS_BMAP_FAIL=grass: the room is not given, as on a console with no memory for it) */
+        const char *fail = getenv("EIDOS_BMAP_FAIL");
+
+        v = fail != NULL && strcmp(fail, "grass") == 0 ? NULL : (BmapVertex *)realloc(s->v, (s->nv + need) * sizeof *v);
         d = v != NULL ? (BmapDraw *)realloc(s->d, (s->nd + nd0) * sizeof *d) : NULL;
         used = d != NULL ? (unsigned char *)calloc((size_t)TUFT_SPAN * TUFT_SPAN, 1) : NULL;
         if (v != NULL) s->v = v;
@@ -458,9 +462,11 @@ static void grass_grow_fixed(BmapScene *s, const unsigned char *grass, unsigned 
         if (used == NULL) {
             /* (always said: the map then has no tall grass at all, and nothing else tells why.  The room asked
              * for is the most the grass can take, 288 vertices a grass triangle: a console's memory does not
-             * have it for a route) */
+             * have it for a route.  The scene is marked: a route with bare ground where its grass stands is not
+             * the place, and the battle's job gives it up for the game's own backdrop) */
             fprintf(stderr, "bmap: the tall grass is left out: no memory for its room (%u vertices, %u MiB)\n", need,
                     (unsigned)((size_t)need * sizeof *v >> 20));
+            s->grass_lost = 1;
         }
     } else {
         used = NULL;
