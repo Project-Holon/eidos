@@ -67,6 +67,7 @@
  * so no edge-marking or fog pass, no multisampling, no battle backdrop yet.
  * The blocks marked __vita__ below are where the calls differ. */
 #include "plat_gl3d_es2.h"
+#include "plat_gl3d_bd_es2.h"
 
 static int fbo_resize(EidosGl *g, GlFb *f, int w, int h);
 #endif
@@ -356,6 +357,15 @@ static const char *k_fsf =
  * depth buffer, so the game's sprites, shadows and particles depth test
  * against the map.  The scene's textures and vertices go to the GPU once per
  * scene, when the snapshot names a new one. */
+/* Which of the backdrop's passes have a program: all of them in GLSL 3.30 (k_fsb is the three in one); on the
+ * Vita the map alone so far (plat_gl3d_bd_es2.h), so the cloud dome and the passes over a Pokemon are left out. */
+#if defined(__vita__)
+#define BD_HAS_SKY 0
+#define BD_HAS_FRONT 0
+#else
+#define BD_HAS_SKY 1
+#define BD_HAS_FRONT 1
+#endif
 #ifndef GL_TEXTURE_MAX_LEVEL
 #define GL_TEXTURE_MAX_LEVEL 0x813D
 #endif
@@ -586,6 +596,25 @@ static const char *k_fsb =
     "    o = vec4(c.rgb * a, a);\n"
     "}\n";
 
+/* An array of triangles, drawn.  vitaGL draws arrays through one shared list of 16-bit indices, 0xC000 long (its
+ * MAX_IDX_NUMBER): a longer draw reads past the list's end, and the battle's map, whose draws have up to hundreds
+ * of thousands of vertices, came out as random triangles (Vita3K, 2026-12-01).  There a draw goes in parts of that
+ * length, which is a whole number of triangles: the same triangles in the same order. */
+static void draw_tris(GLint first, GLsizei count)
+{
+#if defined(__vita__)
+    while (count > 0) {
+        const GLsizei n = count > 0xC000 ? 0xC000 : count;
+
+        glDrawArrays(GL_TRIANGLES, first, n);
+        first += n;
+        count -= n;
+    }
+#else
+    glDrawArrays(GL_TRIANGLES, first, count);
+#endif
+}
+
 /* A see-through triangle of the map, with its draw and its middle: these
  * are drawn far to near, each blended over what lies behind it (one object,
  * a gym's stage with the glow behind it, can lie both before and behind
@@ -636,6 +665,9 @@ typedef struct Gl3dBackdrop {
     float idx_eye[3];           /* the camera the ibo was sorted for       */
     int idx_ok;
     BdBound *bound;             /* one sphere per draw (sc->nd), or NULL   */
+    BmapVertex *pv;             /* the Vita: the see-through parts' vertices in the order, */
+    size_t pv_cap;              /* ... how many it holds, */
+    GLuint pvbo;                /* ... and their vertex buffer (backdrop_draw) */
     const void *up_scene;       /* a scene on its way up (backdrop_upload), or NULL */
     unsigned up_gen, up_tex;    /* ... its generation; its pictures done   */
     int up_verts;               /* ... its vertices are up                 */
@@ -769,7 +801,19 @@ static int backdrop_init(EidosGl *g)
 {
     int i;
 
+#if defined(__vita__)
+    {
+        /* (the map's own program, plat_gl3d_bd_es2.h; the cloud dome and
+         * the pass over a Pokemon have none there yet) */
+        static const char *const k_attribs[3] = { "a_pos", "a_st", "a_rgb" };
+
+        (void)k_vsb;
+        (void)k_fsb;
+        g_bd.prog = eidos_gl_compile_es2(g, k_vsb_es2, k_fsb_es2, k_attribs, 3u);
+    }
+#else
     g_bd.prog = eidos_gl_compile_program(g, k_vsb, k_fsb);
+#endif
     if (g_bd.prog == 0) {
         return -1;
     }
@@ -819,8 +863,21 @@ static void backdrop_mips(const BmapTexture *t)
 {
     int w = t->w, h = t->h, lvl = 0, cut = 0;
     float cov = 0.0f;
-    unsigned char *cur = (unsigned char *)malloc((size_t)w * h * 4);
+    unsigned char *cur;
 
+#if defined(__vita__)
+    /* (the picture alone, no smaller copies yet: backdrop_upload gives it a
+     * plain nearest filter there) */
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, t->w, t->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, t->rgba);
+    (void)lvl;
+    (void)cut;
+    (void)cov;
+    (void)cur;
+    (void)w;
+    (void)h;
+    return;
+#endif
+    cur = (unsigned char *)malloc((size_t)w * h * 4);
     if (cur == NULL) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, t->w, t->h, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, t->rgba);
@@ -987,14 +1044,20 @@ static int backdrop_upload(EidosGl *g, const BmapScene *sc, unsigned gen, unsign
     if (g_bd.up_tex < sc->nt) {
         const unsigned first = g_bd.up_tex;
 
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+#if !defined(__vita__)
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);      /* (vitaGL knows no such parameter: an error there) */
+#endif
         while (g_bd.up_tex < sc->nt && (budget_ns == 0 || g_bd.up_tex == first || bw_clock_ns() - t0 < budget_ns)) {
             const BmapTexture *t = &sc->t[g_bd.up_tex];
 
             glBindTexture(GL_TEXTURE_2D, g_bd.tex[g_bd.up_tex]);
             backdrop_mips(t);
+#if defined(__vita__)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+#else
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
                             GL_NEAREST_MIPMAP_LINEAR);
+#endif
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S,
                             !t->repeat_s ? GL_CLAMP_TO_EDGE
@@ -1185,10 +1248,15 @@ typedef struct BdSent {
 static void bd_flush(BdSent *st)
 {
     if (st->held == 1) {
-        glDrawArrays(GL_TRIANGLES, (GLint)st->held_first, (GLsizei)st->held_count);
+        draw_tris((GLint)st->held_first, (GLsizei)st->held_count);
     } else if (st->held == 2) {
+#if defined(__vita__)
+        /* (the ordered copy of the see-through parts is the bound vertex buffer: backdrop_draw) */
+        draw_tris((GLint)st->held_first, (GLsizei)st->held_count);
+#else
         glDrawElements(GL_TRIANGLES, (GLsizei)st->held_count, GL_UNSIGNED_INT,
                        (const void *)((size_t)st->held_first * sizeof(GLuint)));
+#endif
     }
     st->held = 0;
 }
@@ -1220,7 +1288,7 @@ static void bd_send_1i(EidosGl *g, BdSent *st, unsigned bit, GLint loc, GLint *l
 {
     if (!(st->have & bit) || *last != v) {
         bd_flush(st);
-        g->glUniform1i(loc, v);
+        GL_SWITCH(g, loc, v);
         *last = v;
         st->have |= bit;
     }
@@ -1372,22 +1440,22 @@ static void gl_leaf_draws(const BmapScene *sc, const BmapDraw *d, unsigned first
         }
         if (it[k].under) {
             if (back) {
-                glDrawArrays(GL_TRIANGLES, (GLint)lf->first, (GLsizei)lf->count);
+                draw_tris((GLint)lf->first, (GLsizei)lf->count);
                 continue;
             }
             if (lf->first > run0) {
-                glDrawArrays(GL_TRIANGLES, (GLint)run0, (GLsizei)(lf->first - run0));
+                draw_tris((GLint)run0, (GLsizei)(lf->first - run0));
             }
             run0 = lf->first + lf->count;
         } else if (back) {
             continue;
         }
         glDepthRange((double)it[k].at, (double)it[k].at);
-        glDrawArrays(GL_TRIANGLES, (GLint)lf->first, (GLsizei)lf->count);
+        draw_tris((GLint)lf->first, (GLsizei)lf->count);
         glDepthRange(0.0, 1.0);
     }
     if (!back && first + count > run0) {
-        glDrawArrays(GL_TRIANGLES, (GLint)run0, (GLsizei)(first + count - run0));
+        draw_tris((GLint)run0, (GLsizei)(first + count - run0));
     }
 }
 
@@ -1412,7 +1480,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
     int uv_set = 1;
     BdSent sent;
 
-    if (g_bd.prog == 0 || sc == NULL || sc->nv == 0) {
+    if (g_bd.prog == 0 || sc == NULL || sc->nv == 0 || (front && !BD_HAS_FRONT)) {
         return;
     }
     if (leaf_fix) {
@@ -1431,19 +1499,29 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
     g->glUseProgram(g_bd.prog);
     g->glBindVertexArray(g_bd.vao);
     g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.vbo);
+#if defined(__vita__)
+    /* (the layout again at every draw: with it set once at the upload, as the vertex array object keeps it
+     * elsewhere, the scene was right for its first frames and random triangles after: Vita3K, 2026-12-01) */
+    g->glEnableVertexAttribArray(0);
+    g->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, x));
+    g->glEnableVertexAttribArray(1);
+    g->glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, u));
+    g->glEnableVertexAttribArray(2);
+    g->glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, r));
+#endif
     for (i = 0; i < 4; i++) {
         g->glUniform4f(g_bd.u_r[i], r[i][0], r[i][1], r[i][2], r[i][3]);
     }
     g->glUniform3fv(g_bd.u_eye, 1, b->eye);
-    g->glUniform1i(g_bd.u_front, front);
-    g->glUniform1i(g_bd.u_npoke, (GLint)(b->n_poke > G3D_BACKDROP_SPRITES ? G3D_BACKDROP_SPRITES : b->n_poke));
+    GL_SWITCH(g, g_bd.u_front, front);
+    GL_SWITCH(g, g_bd.u_npoke, (GLint)(b->n_poke > G3D_BACKDROP_SPRITES ? G3D_BACKDROP_SPRITES : b->n_poke));
     g->glUniform4fv(g_bd.u_poke, G3D_BACKDROP_SPRITES, &b->poke[0][0]);
-    g->glUniform1i(g_bd.u_nclr, (GLint)(b->n_clear > G3D_BACKDROP_CLEAR ? G3D_BACKDROP_CLEAR : b->n_clear));
+    GL_SWITCH(g, g_bd.u_nclr, (GLint)(b->n_clear > G3D_BACKDROP_CLEAR ? G3D_BACKDROP_CLEAR : b->n_clear));
     g->glUniform4fv(g_bd.u_clr, G3D_BACKDROP_CLEAR, &b->clear[0][0]);
     g->glUniform3fv(g_bd.u_foc, 1, b->target);
-    g->glUniform1i(g_bd.u_leaf, 0);
+    GL_SWITCH(g, g_bd.u_leaf, 0);
     g->glUniform1f(g_bd.u_tint, gl3d_env(GL3D_ENV_FRONT_TINT) != NULL ? 0.75f : 0.0f);   /* (research) */
-    g->glUniform1i(g_bd.u_only, -1);
+    GL_SWITCH(g, g_bd.u_only, -1);
     {
         /* the zone's fog, or the weather's: by the depth along the field
          * camera's line of sight past the battle's place (BmapScene.fog_k,
@@ -1472,7 +1550,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
          * hid it in the ordinary test; this pass lays the see-through map again where it is nearer than what
          * the game drew, over the game's pixels only */
         front = 3;
-        g->glUniform1i(g_bd.u_front, front);
+        GL_SWITCH(g, g_bd.u_front, front);
         glEnable(GL_STENCIL_TEST);
         glStencilFunc(GL_EQUAL, STENCIL_GAME, STENCIL_GAME);
         glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
@@ -1498,8 +1576,10 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
     glDepthFunc(GL_LESS);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(0.0f, 1.0f); /* no slope term: it pushed far, grazing triangles over the near map */
+#if !defined(__vita__)
     g->glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-    if (!front && !leaf_fix && sc->sky_count > 0u && sc->sky_first + sc->sky_count <= sc->nv && sc->sky_tex >= 0
+#endif
+    if (BD_HAS_SKY && !front && !leaf_fix && sc->sky_count > 0u && sc->sky_first + sc->sky_count <= sc->nv && sc->sky_tex >= 0
         && (unsigned)sc->sky_tex < g_bd.n_tex) {
         /* the sky pass: the cloud dome first, blended over the clear colour, writing no depth (all the map
          * draws over it) */
@@ -1513,17 +1593,17 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
         g->glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
         glBindTexture(GL_TEXTURE_2D, g_bd.tex[sc->sky_tex]);
-        g->glUniform1i(g_bd.u_tex, 1);
+        GL_SWITCH(g, g_bd.u_tex, 1);
         g->glUniform3fv(g_bd.u_uv0, 1, m);
         g->glUniform3fv(g_bd.u_uv1, 1, m + 3);
-        g->glUniform1i(g_bd.u_bb, 0);
-        g->glUniform1i(g_bd.u_grass, 0);
+        GL_SWITCH(g, g_bd.u_bb, 0);
+        GL_SWITCH(g, g_bd.u_grass, 0);
         g->glUniform1f(g_bd.u_lift, 0.0f);
         g->glUniform1f(g_bd.u_alpha, 26.0f / 31.0f);
         g->glUniform4f(g_bd.u_sky, 1.0f, sc->sky_h * k, 0.0f, sc->sky_tilt);
         g->glUniform3fv(g_bd.u_skyu, 1, su);
         g->glUniform3fv(g_bd.u_skyv, 1, sv);
-        glDrawArrays(GL_TRIANGLES, (GLint)sc->sky_first, (GLsizei)sc->sky_count);
+        draw_tris((GLint)sc->sky_first, (GLsizei)sc->sky_count);
         g->glUniform4f(g_bd.u_sky, 0.0f, 0.0f, 0.0f, 0.0f);
     }
     leaf_pass = front == 1 && b->front_only && sc->n_leaf > 0u && sc->leaf != NULL && leaf_rule();
@@ -1565,13 +1645,54 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
                     g_bd.idx[g_bd.n_idx++] = pc->first + k;
                 }
             }
+#if defined(__vita__)
+            /* The Vita draws no indexed triangles here: with the order as a list of 32-bit indices (in a buffer
+             * or handed over directly) the see-through parts came out as random triangles, frame by frame
+             * (Vita3K, 2026-12-01), and the map was right in every frame without them.  There the parts'
+             * vertices themselves go up in the order, as a second vertex buffer, and bd_flush draws arrays from
+             * it at the same places the indices have. */
+            if (g_bd.n_idx > g_bd.pv_cap) {
+                BmapVertex *nv_ = (BmapVertex *)realloc(g_bd.pv, (size_t)g_bd.n_idx * sizeof *nv_);
+
+                if (nv_ != NULL) {
+                    g_bd.pv = nv_;
+                    g_bd.pv_cap = g_bd.n_idx;
+                }
+            }
+            if (g_bd.pv != NULL && g_bd.n_idx <= g_bd.pv_cap) {
+                unsigned q;
+
+                for (q = 0; q < g_bd.n_idx; q++) {
+                    g_bd.pv[q] = sc->v[g_bd.idx[q]];
+                }
+                if (g_bd.pvbo == 0) {
+                    g->glGenBuffers(1, &g_bd.pvbo);
+                }
+                g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.pvbo);
+                g->glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)g_bd.n_idx * sizeof *g_bd.pv), g_bd.pv,
+                                GL_STREAM_DRAW);
+            }
+#else
             g->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_bd.ibo);
             g->glBufferData(GL_ELEMENT_ARRAY_BUFFER,
                             (GLsizeiptr)((size_t)g_bd.n_idx * sizeof *g_bd.idx),
                             g_bd.idx, GL_STREAM_DRAW);
+#endif
             memcpy(g_bd.idx_eye, b->eye, sizeof g_bd.idx_eye);
             g_bd.idx_ok = 1;
         }
+#if defined(__vita__)
+        if (sorted) {
+            /* (the pass's draws read the ordered copy) */
+            if (g_bd.pvbo == 0) {
+                break;
+            }
+            g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.pvbo);
+            g->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, x));
+            g->glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, u));
+            g->glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, r));
+        }
+#endif
         for (i = 0; i < n; i++) {
             const BmapDraw *d;
             unsigned first, count, run = 1, di;
@@ -1723,8 +1844,8 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
         glDisable(GL_BLEND);
         glDepthMask(GL_TRUE);
         glDisable(GL_CULL_FACE);
-        g->glUniform1i(g_bd.u_leaf, 1);
-        g->glUniform1i(g_bd.u_bb, 0);
+        GL_SWITCH(g, g_bd.u_leaf, 1);
+        GL_SWITCH(g, g_bd.u_bb, 0);
         g->glUniform1f(g_bd.u_lift, 0.0f);
         g->glUniform1f(g_bd.u_cut, 0.5f);
         g->glUniform1f(g_bd.u_cut_hi, 2.0f);
@@ -1741,7 +1862,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
             }
             cx /= cl;
             cz /= cl;
-            g->glUniform1i(g_bd.u_only, (GLint)pi);
+            GL_SWITCH(g, g_bd.u_only, (GLint)pi);
             for (li = 0; li < sc->n_leaf;) {
                 const unsigned di = sc->leaf[li].draw;
                 const BmapDraw *d = di < sc->nd ? &sc->d[di] : NULL;
@@ -1779,25 +1900,27 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
                 }
                 if (d->tex >= 0 && (unsigned)d->tex < g_bd.n_tex) {
                     glBindTexture(GL_TEXTURE_2D, g_bd.tex[d->tex]);
-                    g->glUniform1i(g_bd.u_tex, 1);
+                    GL_SWITCH(g, g_bd.u_tex, 1);
                 } else {
-                    g->glUniform1i(g_bd.u_tex, 0);
+                    GL_SWITCH(g, g_bd.u_tex, 0);
                 }
-                g->glUniform1i(g_bd.u_grass, d->grass);
+                GL_SWITCH(g, g_bd.u_grass, d->grass);
                 g->glUniform1f(g_bd.u_alpha, (float)d->alpha / 31.0f);
                 g->glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)((size_t)n * sizeof *lidx), lidx, GL_STREAM_DRAW);
                 glDrawElements(GL_TRIANGLES, (GLsizei)n, GL_UNSIGNED_INT, (const void *)0);
             }
         }
-        g->glUniform1i(g_bd.u_leaf, 0);
-        g->glUniform1i(g_bd.u_only, -1);
+        GL_SWITCH(g, g_bd.u_leaf, 0);
+        GL_SWITCH(g, g_bd.u_only, -1);
         g->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_bd.ibo);
     }
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
     glDisable(GL_POLYGON_OFFSET_FILL);
+#if !defined(__vita__)
     g->glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+#endif
 }
 
 static u8 c5to8(u32 v)
@@ -1850,7 +1973,13 @@ int eidos_gl3d_init(EidosGl *g)
     (void)k_vse;
     (void)k_fse;
     (void)k_fsf;
-    (void)backdrop_init;
+    /* The battle backdrop: only with EIDOS_VITA_REALMAP=1 while the Vita has the map's own program alone (no
+     * cloud dome, no pass over a Pokemon, no clearance for the camera: plat_gl3d_bd_es2.h).  Without its
+     * program the battle keeps the game's own background (G3D_SNAP_BACKDROP is not named, sdk/battle_view.c
+     * real_map). */
+    if (getenv("EIDOS_VITA_REALMAP") != NULL) {
+        (void)backdrop_init(g);
+    }
     g->pedge = 0;
     g->pfog = 0;
     g->glGenFramebuffers(1, &g->fb[0].fbo);
@@ -1864,7 +1993,7 @@ int eidos_gl3d_init(EidosGl *g)
     while (glGetError() != GL_NO_ERROR) {
     }
     /* (a W-buffer frame is drawn with its depth from the vertex: wbuf_by_vertex) */
-    g3d_hw_gpu_features(G3D_SNAP_EDGE | G3D_SNAP_WBUF);
+    g3d_hw_gpu_features(G3D_SNAP_EDGE | G3D_SNAP_WBUF | (g_bd.prog != 0 ? G3D_SNAP_BACKDROP : 0u));
     /* One pass into a target now, before the first frame.  Found by test
      * (Vita3K, 2026-12-01): when the first target pass of the run comes in
      * the middle of a frame, after the window has been drawn to, every
@@ -2473,19 +2602,19 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const Gl3dRun *d,
         run_stencil(st, 0);
         GL_SWITCH(g, g->u_pass, 1);
         run_cmask(g, st, 1);
-        glDrawArrays(GL_TRIANGLES, (GLint)first, (GLsizei)verts);
+        draw_tris((GLint)first, (GLsizei)verts);
         glDepthMask(d->xlu_depth ? GL_TRUE : GL_FALSE);
         run_stencil(st, xid | STENCIL_GAME);
         GL_SWITCH(g, g->u_pass, 2);
         /* a translucent pixel keeps the ID beneath it */
         run_cmask(g, st, 0);
-        glDrawArrays(GL_TRIANGLES, (GLint)first, (GLsizei)verts);
+        draw_tris((GLint)first, (GLsizei)verts);
         GL_SWITCH(g, g->u_pass, 0);
         *prev_mask = d->xlu_depth;
     } else {
         run_stencil(st, d->a5 >= 31 ? 0 : (xid | STENCIL_GAME));
         run_cmask(g, st, d->a5 >= 31);
-        glDrawArrays(GL_TRIANGLES, (GLint)first, (GLsizei)verts);
+        draw_tris((GLint)first, (GLsizei)verts);
     }
 }
 
@@ -2965,7 +3094,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
             /* (research, BMAP_GRASS_LEAFRULE) 0: the map's own depth; 1: the leaf depth pass is laid (from the
              * game's first sprite polygon on); 2: the leaves under a sprite are back at their own depth (from
              * the first polygon after the sprites on) */
-            const int leaf_on = backdrop && gl_leaf_on(&s->backdrop);
+            const int leaf_on = BD_HAS_FRONT && backdrop && gl_leaf_on(&s->backdrop);
             int leaf_state = 0;
             /* the attribute, texture parameters and texture slot of the
              * polygon last added to the run (same_ok: no backdrop sprites,

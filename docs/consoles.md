@@ -202,9 +202,11 @@ another library with the same file names).
     drawn alone left no pixel.
   - no GLSL `mod`: with it the field's tree leaves and the plaza's tile
     lines (textures that repeat) were not drawn.  The wrap is
-    `v - m * floor(v / m)`, with which they are.  A result that takes the
-    sign of a negative value, as Cg's `fmod` does, would explain it.  That
-    was not looked at further.
+    `v - m * floor(v / m)`, with which they are.  The cause: vitaGL's
+    GLSL header has `#define mod(x,y) fmod(x,y)`, and `fmod`'s result takes
+    the sign of a negative x, where GLSL's `mod` is never negative.  The
+    same header gives `dFdx` (as `ddx`) and `texture2DLod` (as `tex2Dlod`),
+    and no `dFdy`.
   - the fragment shader writes no depth: a depth it wrote landed as the
     nearest one.  This is why a W-buffer frame's depth comes from the
     vertex there.
@@ -266,6 +268,38 @@ another library with the same file names).
   (a word of the data range that is a function's address and has no row in
   the overlay's relocation table) counts 240 in 32 overlays.  Aletheia has
   the list.
+- **Real-map battles on the Vita** (2026-12-01, first stage, behind
+  `EIDOS_VITA_REALMAP=1`).  The battle backdrop's renderer (the placed map
+  behind a one-screen battle, `plat_gl3d.c` `backdrop_draw`) has one GLSL
+  3.30 fragment shader for the map, the cloud dome and the pass drawn again
+  over a Pokemon, with seven discards.  The Vita's compiler takes one
+  discard on one condition, so each of the three is a program of its own
+  there.  `plat_gl3d_bd_es2.h` has the first: the map, its texture, its
+  alpha window and its fog.  The other two, and the clearance rules for the
+  camera, are not written yet, which is why the switch is off by default:
+  without them a wall between the camera and the battle is not cut away.
+  The scene is built on the Vita as on a PC (Nimbasa City: 391,653
+  vertices, 360 draws, 240 textures of 2 MB together).  What vitaGL needed,
+  each found by test in Vita3K:
+  - an array draw of at most 0xC000 vertices.  vitaGL draws arrays through
+    one shared list of 16-bit indices that long (`MAX_IDX_NUMBER`), and a
+    longer draw reads past its end: the map came out as random triangles.
+    `draw_tris` draws in parts of that length there.  The game's own
+    polygons go through it too.
+  - the vertex layout set again at every draw of the scene.  Set once at
+    the upload, as the vertex array object keeps it elsewhere, the scene
+    was right for its first frames and random triangles after.
+  - no indexed draws for the see-through parts.  Their far-to-near order as
+    a list of 32-bit indices, in a buffer or handed over directly, gave
+    random triangles frame by frame.  The parts' vertices themselves go up
+    in the order, as a second vertex buffer, each time the camera moves.
+  - the whole scene not sent in one frame: with no upload ahead (the
+    vertices in one call, the pictures in the next, over the blank frames
+    before the battle shows) the first frame was garbage and the run died.
+  The pictures have no smaller copies there yet (a plain nearest filter),
+  and a sprite's depth of its place (`u_zover`) has no vertex form yet.
+  Speed on a console is not known: Vita3K draws with the PC's graphics
+  card, and the scene is some 130,000 triangles a frame.
 - **First runs (Vita3K, 2026-11-07).** With SDL's renderer the opening and
   the title play, as the two DS screens (that renderer has no one-screen
   picture) at about 8 fps.  With vitaGL, numbers below.  Vita3K reads

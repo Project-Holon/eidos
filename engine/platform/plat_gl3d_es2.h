@@ -77,8 +77,8 @@ static const char *k_fs3_es2 =
      * exact, and a negative v wraps as the mask wraps it.  Not GLSL's mod:
      * with mod(v, m) here the field's tree leaves and the plaza's tile lines
      * were not drawn, and with this form they are (Vita3K with the
-     * console's compiler, 2026-12-01; a result of v's sign for a negative v,
-     * Cg's fmod, would explain it, which was not looked at further) */
+     * console's compiler, 2026-12-01).  vitaGL's GLSL header defines
+     * mod(x,y) as fmod(x,y), whose result takes a negative x's sign. */
     "float wrapc(float v, float size, float rep, float flip) {\n"
     "    if (size <= 0.0) { return 0.0; }\n"
     "    if (rep < 0.5) { return min(max(v, 0.0), size - 1.0); }\n"
