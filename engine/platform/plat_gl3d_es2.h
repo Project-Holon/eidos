@@ -32,7 +32,8 @@
  *     well: plat_gl3d.c clips its polygons to the game's z planes and gives
  *     each vertex the clip z that makes the GPU's depth 1 - c / w
  *     (wbuf_by_vertex), with no word of it in these shaders.  A backdrop
- *     sprite's depth (u_zover) has no form here yet.
+ *     sprite's depth (u_zover) comes from the vertex the same way
+ *     (plat_gl3d.c sprite_z_vertices).
  *
  * The rules are k_fs3's, line for line: see plat_gl3d.c's file comment.
  */

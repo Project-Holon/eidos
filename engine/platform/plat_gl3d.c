@@ -64,13 +64,14 @@
 #if defined(__vita__)
 /* The Vita's GPU (OpenGL ES 2.0's class through vitaGL): the draw's two
  * shaders in a form it compiles, one colour target, no polygon ID target and
- * so no edge-marking or fog pass, no multisampling, no battle backdrop yet.
- * The blocks marked __vita__ below are where the calls differ. */
+ * so no edge-marking or fog pass, no multisampling.  The blocks marked
+ * __vita__ below are where the calls differ. */
 #include "plat_gl3d_es2.h"
-#include "plat_gl3d_bd_es2.h"
 
+void glGenerateMipmap(GLenum target);   /* (vitaGL's, called directly: backdrop_mips) */
 static int fbo_resize(EidosGl *g, GlFb *f, int w, int h);
 #endif
+#include "plat_gl3d_bd_es2.h"   /* (the battle backdrop's programs for that class: the Vita's, and a test switch's) */
 
 #define FLOATS_PER_VERTEX 9u
 
@@ -357,15 +358,15 @@ static const char *k_fsf =
  * depth buffer, so the game's sprites, shadows and particles depth test
  * against the map.  The scene's textures and vertices go to the GPU once per
  * scene, when the snapshot names a new one. */
-/* Which of the backdrop's passes have a program: all of them in GLSL 3.30 (k_fsb is the three in one); on the
- * Vita the map alone so far (plat_gl3d_bd_es2.h), so the cloud dome and the passes over a Pokemon are left out. */
-#if defined(__vita__)
-#define BD_HAS_SKY 0
-#define BD_HAS_FRONT 0
-#else
-#define BD_HAS_SKY 1
-#define BD_HAS_FRONT 1
-#endif
+/* The backdrop's programs.  In GLSL 3.30 k_fsb is one program for the map, the cloud dome and the pass drawn
+ * again over a Pokemon (the spot editor's views, G3dBackdrop.front_only).  A GPU of OpenGL ES 2.0's class (the
+ * Vita) has a program for each of what the game's own frames draw (plat_gl3d_bd_es2.h): the map, the map in a
+ * frame with clearance entries, the cloud dome.  It has none for the spot editor's pass, which the game never
+ * draws.  g_bd.es2 says the programs are those: always on the Vita, elsewhere with the test switch
+ * EIDOS_GL_BD_ES2=1, which runs the same fragment sources under a GLSL 3.30 prelude (bd_es2_program), to compare
+ * their pictures with k_fsb's on a desktop GPU. */
+#define BD_CLR_PROGS 4u
+static const unsigned k_bd_nclr[BD_CLR_PROGS] = { 4u, 8u, 16u, 32u };  /* the clearance programs' loop lengths */
 #ifndef GL_TEXTURE_MAX_LEVEL
 #define GL_TEXTURE_MAX_LEVEL 0x813D
 #endif
@@ -650,6 +651,18 @@ typedef struct Gl3dBackdrop {
     GLint u_r[4], u_pivot, u_bb, u_eye, u_foc, u_fog, u_fogc, u_tex, u_texture, u_alpha, u_cut, u_cut_hi;
     GLint u_leaf, u_only, u_tint;
     GLint u_front, u_poke, u_npoke, u_grass, u_uv0, u_uv1, u_clr, u_nclr, u_sky, u_skyu, u_skyv;
+    /* es2 (see k_bd_nclr): `prog` and the locations above are those of the program in use (backdrop_use) */
+    int es2;
+    GLint u_mid;                /* the clearance programs' u_mid */
+    GLuint prog_map;            /* the map's program, */
+    GLuint prog_clr[BD_CLR_PROGS];  /* ... the map's with clearance entries, one a loop length, */
+    unsigned n_clr;             /* ... the loop length of the program in use (0: the map's), */
+    struct {
+        GLuint prog;            /* ... and the cloud dome's, with its locations */
+        GLint u_r[4], u_eye, u_pivot, u_lift, u_bb, u_uv0, u_uv1, u_texture, u_alpha, u_sky, u_skyu, u_skyv;
+        GLint u_texsize;
+    } sky;
+    int view_w, view_h;         /* the frame's size (render_into) */
     const void *scene;          /* the scene on the GPU                    */
     unsigned gen;
     GLuint *tex;
@@ -791,32 +804,92 @@ static void backdrop_destroy(EidosGl *g)
     if (g_bd.vao != 0) {
         g->glDeleteVertexArrays(1, &g_bd.vao);
     }
+    if (g_bd.pvbo != 0) {
+        g->glDeleteBuffers(1, &g_bd.pvbo);
+    }
+    if (g_bd.es2) {
+        unsigned i;
+
+        g_bd.prog = 0;              /* (one of the programs below) */
+        if (g_bd.prog_map != 0) {
+            g->glDeleteProgram(g_bd.prog_map);
+        }
+        for (i = 0; i < BD_CLR_PROGS; i++) {
+            if (g_bd.prog_clr[i] != 0) {
+                g->glDeleteProgram(g_bd.prog_clr[i]);
+            }
+        }
+        if (g_bd.sky.prog != 0) {
+            g->glDeleteProgram(g_bd.sky.prog);
+        }
+    }
     if (g_bd.prog != 0) {
         g->glDeleteProgram(g_bd.prog);
     }
+    free(g_bd.pv);
     memset(&g_bd, 0, sizeof(g_bd));
 }
 
-static int backdrop_init(EidosGl *g)
+/* One of the backdrop's switches (not a sampler).  The ES 2 programs' fragment shaders hold them as floats
+ * (GL_SWITCH, the Vita's rule).  With the test switch EIDOS_GL_BD_ES2 the vertex shader is still k_vsb, whose one
+ * switch, u_bb, is an int. */
+#if defined(__vita__)
+#define BD_SWITCH(g, loc, v) GL_SWITCH(g, loc, v)
+#else
+#define BD_SWITCH(g, loc, v) \
+    do { \
+        if (g_bd.es2 && (loc) != g_bd.u_bb) { \
+            (g)->glUniform1f((loc), (GLfloat)(v)); \
+        } else { \
+            (g)->glUniform1i((loc), (GLint)(v)); \
+        } \
+    } while (0)
+#endif
+
+/* An ES 2 program of the backdrop: the fragment source `fs` of plat_gl3d_bd_es2.h, its BD_NCLR defined as `nclr`
+ * (0: the source has none).  On the Vita with k_vsb_es2, as written.  Elsewhere (EIDOS_GL_BD_ES2) with k_vsb, the
+ * fragment source as GLSL 3.30: the words that differ are defined. */
+static GLuint bd_es2_program(EidosGl *g, const char *fs, unsigned nclr)
+{
+#if defined(__vita__)
+    static const char *const k_attribs[3] = { "a_pos", "a_st", "a_rgb" };
+    static const char k_pre[] = "";
+#else
+    static const char k_pre[] =
+        "#version 330 core\n"
+        "#define varying in\n"
+        "#define texture2D texture\n"
+        "#define texture2DLod textureLod\n"
+        "layout(location = 0) out vec4 bd_o;\n"
+        "#define gl_FragColor bd_o\n";
+#endif
+    const size_t n = sizeof k_pre + strlen(fs) + 40u;
+    char *src = (char *)malloc(n);
+    GLuint p;
+
+    if (src == NULL) {
+        return 0;
+    }
+    if (nclr > 0u) {
+        snprintf(src, n, "%s#define BD_NCLR %u\n%s", k_pre, nclr, fs);
+    } else {
+        snprintf(src, n, "%s%s", k_pre, fs);
+    }
+#if defined(__vita__)
+    p = eidos_gl_compile_es2(g, k_vsb_es2, src, k_attribs, 3u);
+#else
+    (void)k_vsb_es2;
+    p = eidos_gl_compile_program(g, k_vsb, src);
+#endif
+    free(src);
+    return p;
+}
+
+/* The locations of g_bd.prog's uniforms. */
+static void backdrop_locs(EidosGl *g)
 {
     int i;
 
-#if defined(__vita__)
-    {
-        /* (the map's own program, plat_gl3d_bd_es2.h; the cloud dome and
-         * the pass over a Pokemon have none there yet) */
-        static const char *const k_attribs[3] = { "a_pos", "a_st", "a_rgb" };
-
-        (void)k_vsb;
-        (void)k_fsb;
-        g_bd.prog = eidos_gl_compile_es2(g, k_vsb_es2, k_fsb_es2, k_attribs, 3u);
-    }
-#else
-    g_bd.prog = eidos_gl_compile_program(g, k_vsb, k_fsb);
-#endif
-    if (g_bd.prog == 0) {
-        return -1;
-    }
     for (i = 0; i < 4; i++) {
         char nm[8];
 
@@ -850,6 +923,82 @@ static int backdrop_init(EidosGl *g)
     g_bd.u_sky = g->glGetUniformLocation(g_bd.prog, "u_sky");
     g_bd.u_skyu = g->glGetUniformLocation(g_bd.prog, "u_skyu");
     g_bd.u_skyv = g->glGetUniformLocation(g_bd.prog, "u_skyv");
+    g_bd.u_mid = g->glGetUniformLocation(g_bd.prog, "u_mid");
+}
+
+/* es2: the program for a frame with `n` clearance entries, in use, its locations in g_bd.  With none it is the
+ * map's own, else the clearance program with the shortest loop that holds them: the same pixels as the longest
+ * (an entry past the count does nothing), in fewer steps a pixel. */
+static void backdrop_use(EidosGl *g, unsigned n)
+{
+    GLuint want = g_bd.prog_map;
+    unsigned len = 0, i;
+
+    for (i = 0; n > 0u && i < BD_CLR_PROGS; i++) {
+        if (k_bd_nclr[i] >= n || i + 1u == BD_CLR_PROGS) {
+            want = g_bd.prog_clr[i];
+            len = k_bd_nclr[i];
+            break;
+        }
+    }
+    if (want != g_bd.prog) {
+        g_bd.prog = want;
+        g_bd.n_clr = len;
+        backdrop_locs(g);
+    }
+}
+
+static int backdrop_init(EidosGl *g)
+{
+#if defined(__vita__)
+    (void)k_vsb;
+    (void)k_fsb;
+    g_bd.es2 = 1;
+#else
+    g_bd.es2 = getenv("EIDOS_GL_BD_ES2") != NULL;
+#endif
+    if (g_bd.es2) {
+        unsigned i;
+        int ok;
+
+        g_bd.prog_map = bd_es2_program(g, k_fsb_es2, 0u);
+        g_bd.sky.prog = bd_es2_program(g, k_fsb_sky_es2, 0u);
+        ok = g_bd.prog_map != 0 && g_bd.sky.prog != 0;
+        for (i = 0; ok && i < BD_CLR_PROGS; i++) {
+            g_bd.prog_clr[i] = bd_es2_program(g, k_fsb_clr_es2, k_bd_nclr[i]);
+            ok = g_bd.prog_clr[i] != 0;
+        }
+        if (!ok) {
+            /* (all of them or none: a frame is not drawn with a part of the rules) */
+            backdrop_destroy(g);
+            return -1;
+        }
+        for (i = 0; i < 4u; i++) {
+            char nm[8];
+
+            snprintf(nm, sizeof(nm), "u_r%u", i);
+            g_bd.sky.u_r[i] = g->glGetUniformLocation(g_bd.sky.prog, nm);
+        }
+        g_bd.sky.u_eye = g->glGetUniformLocation(g_bd.sky.prog, "u_eye");
+        g_bd.sky.u_pivot = g->glGetUniformLocation(g_bd.sky.prog, "u_pivot");
+        g_bd.sky.u_lift = g->glGetUniformLocation(g_bd.sky.prog, "u_lift");
+        g_bd.sky.u_bb = g->glGetUniformLocation(g_bd.sky.prog, "u_bb");
+        g_bd.sky.u_uv0 = g->glGetUniformLocation(g_bd.sky.prog, "u_uv0");
+        g_bd.sky.u_uv1 = g->glGetUniformLocation(g_bd.sky.prog, "u_uv1");
+        g_bd.sky.u_texture = g->glGetUniformLocation(g_bd.sky.prog, "u_texture");
+        g_bd.sky.u_alpha = g->glGetUniformLocation(g_bd.sky.prog, "u_alpha");
+        g_bd.sky.u_sky = g->glGetUniformLocation(g_bd.sky.prog, "u_sky");
+        g_bd.sky.u_skyu = g->glGetUniformLocation(g_bd.sky.prog, "u_skyu");
+        g_bd.sky.u_skyv = g->glGetUniformLocation(g_bd.sky.prog, "u_skyv");
+        g_bd.sky.u_texsize = g->glGetUniformLocation(g_bd.sky.prog, "u_texsize");
+        backdrop_use(g, 0u);
+    } else {
+        g_bd.prog = eidos_gl_compile_program(g, k_vsb, k_fsb);
+        if (g_bd.prog == 0) {
+            return -1;
+        }
+        backdrop_locs(g);
+    }
     g->glGenVertexArrays(1, &g_bd.vao);
     g->glGenBuffers(1, &g_bd.vbo);
     g->glGenBuffers(1, &g_bd.ibo);
@@ -859,30 +1008,30 @@ static int backdrop_init(EidosGl *g)
 /* Upload a texture with a box-filtered mip chain (alpha-weighted colour, so
  * cut-out edges do not darken): the far map does not shimmer, the near map
  * keeps its crisp texels (nearest magnification). */
-static void backdrop_mips(const BmapTexture *t)
+/* Returns whether the picture has its smaller copies (the caller's filter).
+ *
+ * The Vita (vitaGL) takes no level's pixels through glTexImage2D but the
+ * picture's own: glGenerateMipmap makes the chain (and fills it with its own
+ * plain average), and each level's pixels from here are then written over
+ * it.  Its chain ends at the level whose shorter side is 2, and a picture
+ * whose sides are not powers of two has none (vitaGL lays the chain out on
+ * the next powers of two): that one keeps its own pixels alone. */
+static int backdrop_mips(const BmapTexture *t)
 {
     int w = t->w, h = t->h, lvl = 0, cut = 0;
     float cov = 0.0f;
     unsigned char *cur;
 
-#if defined(__vita__)
-    /* (the picture alone, no smaller copies yet: backdrop_upload gives it a
-     * plain nearest filter there) */
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, t->w, t->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, t->rgba);
-    (void)lvl;
-    (void)cut;
-    (void)cov;
-    (void)cur;
-    (void)w;
-    (void)h;
-    return;
-#endif
     cur = (unsigned char *)malloc((size_t)w * h * 4);
     if (cur == NULL) {
+#if defined(__vita__)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, t->w, t->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, t->rgba);
+#else
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, t->w, t->h, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, t->rgba);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-        return;
+#endif
+        return 0;
     }
     memcpy(cur, t->rgba, (size_t)w * h * 4);
     {
@@ -901,11 +1050,26 @@ static void backdrop_mips(const BmapTexture *t)
         int nw, nh, x, y;
         unsigned char *nx;
 
+#if defined(__vita__)
+        if (lvl == 0) {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, cur);
+            if ((w & (w - 1)) != 0 || (h & (h - 1)) != 0 || w < 4 || h < 4) {
+                break;
+            }
+            glGenerateMipmap(GL_TEXTURE_2D);
+        } else {
+            glTexSubImage2D(GL_TEXTURE_2D, lvl, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, cur);
+        }
+        if (w <= 2 || h <= 2) {
+            break;
+        }
+#else
         glTexImage2D(GL_TEXTURE_2D, lvl, GL_RGBA8, w, h, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, cur);
         if (w == 1 && h == 1) {
             break;
         }
+#endif
         nw = w > 1 ? w / 2 : 1;
         nh = h > 1 ? h / 2 : 1;
         nx = (unsigned char *)malloc((size_t)nw * nh * 4);
@@ -972,7 +1136,10 @@ static void backdrop_mips(const BmapTexture *t)
         lvl++;
     }
     free(cur);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, lvl);
+#if !defined(__vita__)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, lvl);      /* (vitaGL knows no such parameter) */
+#endif
+    return lvl > 0;
 }
 
 /*
@@ -1051,13 +1218,8 @@ static int backdrop_upload(EidosGl *g, const BmapScene *sc, unsigned gen, unsign
             const BmapTexture *t = &sc->t[g_bd.up_tex];
 
             glBindTexture(GL_TEXTURE_2D, g_bd.tex[g_bd.up_tex]);
-            backdrop_mips(t);
-#if defined(__vita__)
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-#else
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                            GL_NEAREST_MIPMAP_LINEAR);
-#endif
+                            backdrop_mips(t) ? GL_NEAREST_MIPMAP_LINEAR : GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S,
                             !t->repeat_s ? GL_CLAMP_TO_EDGE
@@ -1288,7 +1450,7 @@ static void bd_send_1i(EidosGl *g, BdSent *st, unsigned bit, GLint loc, GLint *l
 {
     if (!(st->have & bit) || *last != v) {
         bd_flush(st);
-        GL_SWITCH(g, loc, v);
+        BD_SWITCH(g, loc, v);
         *last = v;
         st->have |= bit;
     }
@@ -1303,7 +1465,8 @@ static void bd_send_1i(EidosGl *g, BdSent *st, unsigned bit, GLint loc, GLint *l
  * the right order (a hedge before the ground behind it). */
 static void front_depth_clear(const G3dBackdrop *b, const float r[4][4], float *box)
 {
-    GLint vp[4];
+    /* (the frame's viewport, which render_into set: kept, not asked of the GL) */
+    const GLint vp[4] = { 0, 0, g_bd.view_w, g_bd.view_h };
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
     unsigned i, c;
 
@@ -1311,7 +1474,6 @@ static void front_depth_clear(const G3dBackdrop *b, const float r[4][4], float *
         box[0] = box[1] = 2.0f;
         box[2] = box[3] = -2.0f;
     }
-    glGetIntegerv(GL_VIEWPORT, vp);
     for (i = 0; i < b->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
         float d[3], L, n[3], side[3];
 
@@ -1480,7 +1642,8 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
     int uv_set = 1;
     BdSent sent;
 
-    if (g_bd.prog == 0 || sc == NULL || sc->nv == 0 || (front && !BD_HAS_FRONT)) {
+    /* (es2: no program for the spot editor's pass) */
+    if (g_bd.prog == 0 || sc == NULL || sc->nv == 0 || (g_bd.es2 && b->front_only)) {
         return;
     }
     if (leaf_fix) {
@@ -1496,6 +1659,9 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
         fwd[i] = b->target[i] - b->eye[i];
     }
     vnorm(fwd);
+    if (g_bd.es2) {
+        backdrop_use(g, b->n_clear > G3D_BACKDROP_CLEAR ? G3D_BACKDROP_CLEAR : b->n_clear);
+    }
     g->glUseProgram(g_bd.prog);
     g->glBindVertexArray(g_bd.vao);
     g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.vbo);
@@ -1513,15 +1679,41 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
         g->glUniform4f(g_bd.u_r[i], r[i][0], r[i][1], r[i][2], r[i][3]);
     }
     g->glUniform3fv(g_bd.u_eye, 1, b->eye);
-    GL_SWITCH(g, g_bd.u_front, front);
-    GL_SWITCH(g, g_bd.u_npoke, (GLint)(b->n_poke > G3D_BACKDROP_SPRITES ? G3D_BACKDROP_SPRITES : b->n_poke));
-    g->glUniform4fv(g_bd.u_poke, G3D_BACKDROP_SPRITES, &b->poke[0][0]);
-    GL_SWITCH(g, g_bd.u_nclr, (GLint)(b->n_clear > G3D_BACKDROP_CLEAR ? G3D_BACKDROP_CLEAR : b->n_clear));
-    g->glUniform4fv(g_bd.u_clr, G3D_BACKDROP_CLEAR, &b->clear[0][0]);
-    g->glUniform3fv(g_bd.u_foc, 1, b->target);
-    GL_SWITCH(g, g_bd.u_leaf, 0);
-    g->glUniform1f(g_bd.u_tint, gl3d_env(GL3D_ENV_FRONT_TINT) != NULL ? 0.75f : 0.0f);   /* (research) */
-    GL_SWITCH(g, g_bd.u_only, -1);
+    BD_SWITCH(g, g_bd.u_nclr, (GLint)(b->n_clear > G3D_BACKDROP_CLEAR ? G3D_BACKDROP_CLEAR : b->n_clear));
+    if (g_bd.es2) {
+        if (g_bd.n_clr > 0u) {
+            /* k_fsb's `mid`, summed in its order: the middle of the Pokemon (not the shields, whose height is
+             * negative), or the camera's target with none */
+            float mid[3] = { 0.0f, 0.0f, 0.0f }, nm = 0.0f;
+
+            for (i = 0; i < b->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
+                if (b->poke[i][3] > 0.0f) {
+                    mid[0] += b->poke[i][0];
+                    mid[1] += b->poke[i][1];
+                    mid[2] += b->poke[i][2];
+                    nm += 1.0f;
+                }
+            }
+            if (nm > 0.0f) {
+                mid[0] /= nm;
+                mid[1] /= nm;
+                mid[2] /= nm;
+            } else {
+                memcpy(mid, b->target, sizeof mid);
+            }
+            g->glUniform3fv(g_bd.u_mid, 1, mid);
+            g->glUniform4fv(g_bd.u_clr, (GLsizei)g_bd.n_clr, &b->clear[0][0]);
+        }
+    } else {
+        BD_SWITCH(g, g_bd.u_front, front);
+        BD_SWITCH(g, g_bd.u_npoke, (GLint)(b->n_poke > G3D_BACKDROP_SPRITES ? G3D_BACKDROP_SPRITES : b->n_poke));
+        g->glUniform4fv(g_bd.u_poke, G3D_BACKDROP_SPRITES, &b->poke[0][0]);
+        g->glUniform4fv(g_bd.u_clr, G3D_BACKDROP_CLEAR, &b->clear[0][0]);
+        g->glUniform3fv(g_bd.u_foc, 1, b->target);
+        BD_SWITCH(g, g_bd.u_leaf, 0);
+        g->glUniform1f(g_bd.u_tint, gl3d_env(GL3D_ENV_FRONT_TINT) != NULL ? 0.75f : 0.0f);   /* (research) */
+        BD_SWITCH(g, g_bd.u_only, -1);
+    }
     {
         /* the zone's fog, or the weather's: by the depth along the field
          * camera's line of sight past the battle's place (BmapScene.fog_k,
@@ -1550,7 +1742,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
          * hid it in the ordinary test; this pass lays the see-through map again where it is nearer than what
          * the game drew, over the game's pixels only */
         front = 3;
-        GL_SWITCH(g, g_bd.u_front, front);
+        BD_SWITCH(g, g_bd.u_front, front);
         glEnable(GL_STENCIL_TEST);
         glStencilFunc(GL_EQUAL, STENCIL_GAME, STENCIL_GAME);
         glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
@@ -1579,7 +1771,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
 #if !defined(__vita__)
     g->glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
 #endif
-    if (BD_HAS_SKY && !front && !leaf_fix && sc->sky_count > 0u && sc->sky_first + sc->sky_count <= sc->nv && sc->sky_tex >= 0
+    if (!front && !leaf_fix && sc->sky_count > 0u && sc->sky_first + sc->sky_count <= sc->nv && sc->sky_tex >= 0
         && (unsigned)sc->sky_tex < g_bd.n_tex) {
         /* the sky pass: the cloud dome first, blended over the clear colour, writing no depth (all the map
          * draws over it) */
@@ -1588,23 +1780,48 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
         float su[3], sv[3];
 
         bmap_sky_uv(sc, su, sv);
+        if (gl3d_env(GL3D_ENV_ANIM_HOLD) != NULL) {     /* (the clouds' drift by the clock stands still too) */
+            su[2] = sc->sky_u[2] - floorf(sc->sky_u[2]);
+        }
         glDisable(GL_CULL_FACE);
         glEnable(GL_BLEND);
         g->glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
         glBindTexture(GL_TEXTURE_2D, g_bd.tex[sc->sky_tex]);
-        GL_SWITCH(g, g_bd.u_tex, 1);
-        g->glUniform3fv(g_bd.u_uv0, 1, m);
-        g->glUniform3fv(g_bd.u_uv1, 1, m + 3);
-        GL_SWITCH(g, g_bd.u_bb, 0);
-        GL_SWITCH(g, g_bd.u_grass, 0);
-        g->glUniform1f(g_bd.u_lift, 0.0f);
-        g->glUniform1f(g_bd.u_alpha, 26.0f / 31.0f);
-        g->glUniform4f(g_bd.u_sky, 1.0f, sc->sky_h * k, 0.0f, sc->sky_tilt);
-        g->glUniform3fv(g_bd.u_skyu, 1, su);
-        g->glUniform3fv(g_bd.u_skyv, 1, sv);
-        draw_tris((GLint)sc->sky_first, (GLsizei)sc->sky_count);
-        g->glUniform4f(g_bd.u_sky, 0.0f, 0.0f, 0.0f, 0.0f);
+        if (g_bd.es2) {
+            /* (the dome's own program: everything it reads is sent to it) */
+            g->glUseProgram(g_bd.sky.prog);
+            for (i = 0; i < 4; i++) {
+                g->glUniform4f(g_bd.sky.u_r[i], r[i][0], r[i][1], r[i][2], r[i][3]);
+            }
+            g->glUniform3fv(g_bd.sky.u_eye, 1, b->eye);
+            g->glUniform3fv(g_bd.sky.u_pivot, 1, m + 1);    /* (0, 0, 0) */
+            g->glUniform1i(g_bd.sky.u_texture, 0);
+            g->glUniform3fv(g_bd.sky.u_uv0, 1, m);
+            g->glUniform3fv(g_bd.sky.u_uv1, 1, m + 3);
+            GL_SWITCH(g, g_bd.sky.u_bb, 0);
+            g->glUniform1f(g_bd.sky.u_lift, 0.0f);
+            g->glUniform1f(g_bd.sky.u_alpha, 26.0f / 31.0f);
+            g->glUniform4f(g_bd.sky.u_sky, 1.0f, sc->sky_h * k, 0.0f, sc->sky_tilt);
+            g->glUniform3fv(g_bd.sky.u_skyu, 1, su);
+            g->glUniform3fv(g_bd.sky.u_skyv, 1, sv);
+            g->glUniform2f(g_bd.sky.u_texsize, (float)sc->t[sc->sky_tex].w, (float)sc->t[sc->sky_tex].h);
+            draw_tris((GLint)sc->sky_first, (GLsizei)sc->sky_count);
+            g->glUseProgram(g_bd.prog);
+        } else {
+            BD_SWITCH(g, g_bd.u_tex, 1);
+            g->glUniform3fv(g_bd.u_uv0, 1, m);
+            g->glUniform3fv(g_bd.u_uv1, 1, m + 3);
+            BD_SWITCH(g, g_bd.u_bb, 0);
+            BD_SWITCH(g, g_bd.u_grass, 0);
+            g->glUniform1f(g_bd.u_lift, 0.0f);
+            g->glUniform1f(g_bd.u_alpha, 26.0f / 31.0f);
+            g->glUniform4f(g_bd.u_sky, 1.0f, sc->sky_h * k, 0.0f, sc->sky_tilt);
+            g->glUniform3fv(g_bd.u_skyu, 1, su);
+            g->glUniform3fv(g_bd.u_skyv, 1, sv);
+            draw_tris((GLint)sc->sky_first, (GLsizei)sc->sky_count);
+            g->glUniform4f(g_bd.u_sky, 0.0f, 0.0f, 0.0f, 0.0f);
+        }
     }
     leaf_pass = front == 1 && b->front_only && sc->n_leaf > 0u && sc->leaf != NULL && leaf_rule();
     sent.have = 0;
@@ -1844,8 +2061,8 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
         glDisable(GL_BLEND);
         glDepthMask(GL_TRUE);
         glDisable(GL_CULL_FACE);
-        GL_SWITCH(g, g_bd.u_leaf, 1);
-        GL_SWITCH(g, g_bd.u_bb, 0);
+        BD_SWITCH(g, g_bd.u_leaf, 1);
+        BD_SWITCH(g, g_bd.u_bb, 0);
         g->glUniform1f(g_bd.u_lift, 0.0f);
         g->glUniform1f(g_bd.u_cut, 0.5f);
         g->glUniform1f(g_bd.u_cut_hi, 2.0f);
@@ -1862,7 +2079,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
             }
             cx /= cl;
             cz /= cl;
-            GL_SWITCH(g, g_bd.u_only, (GLint)pi);
+            BD_SWITCH(g, g_bd.u_only, (GLint)pi);
             for (li = 0; li < sc->n_leaf;) {
                 const unsigned di = sc->leaf[li].draw;
                 const BmapDraw *d = di < sc->nd ? &sc->d[di] : NULL;
@@ -1900,18 +2117,18 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
                 }
                 if (d->tex >= 0 && (unsigned)d->tex < g_bd.n_tex) {
                     glBindTexture(GL_TEXTURE_2D, g_bd.tex[d->tex]);
-                    GL_SWITCH(g, g_bd.u_tex, 1);
+                    BD_SWITCH(g, g_bd.u_tex, 1);
                 } else {
-                    GL_SWITCH(g, g_bd.u_tex, 0);
+                    BD_SWITCH(g, g_bd.u_tex, 0);
                 }
-                GL_SWITCH(g, g_bd.u_grass, d->grass);
+                BD_SWITCH(g, g_bd.u_grass, d->grass);
                 g->glUniform1f(g_bd.u_alpha, (float)d->alpha / 31.0f);
                 g->glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)((size_t)n * sizeof *lidx), lidx, GL_STREAM_DRAW);
                 glDrawElements(GL_TRIANGLES, (GLsizei)n, GL_UNSIGNED_INT, (const void *)0);
             }
         }
-        GL_SWITCH(g, g_bd.u_leaf, 0);
-        GL_SWITCH(g, g_bd.u_only, -1);
+        BD_SWITCH(g, g_bd.u_leaf, 0);
+        BD_SWITCH(g, g_bd.u_only, -1);
         g->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_bd.ibo);
     }
     glDepthMask(GL_TRUE);
@@ -1973,10 +2190,9 @@ int eidos_gl3d_init(EidosGl *g)
     (void)k_vse;
     (void)k_fse;
     (void)k_fsf;
-    /* The battle backdrop: only with EIDOS_VITA_REALMAP=1 while the Vita has the map's own program alone (no
-     * cloud dome, no pass over a Pokemon, no clearance for the camera: plat_gl3d_bd_es2.h).  Without its
-     * program the battle keeps the game's own background (G3D_SNAP_BACKDROP is not named, sdk/battle_view.c
-     * real_map). */
+    /* The battle backdrop (plat_gl3d_bd_es2.h): only with EIDOS_VITA_REALMAP=1 so far.  Its speed on a console
+     * is not measured, and a frame with fog, which the CPU draws there, has no real map.  Without its programs
+     * the battle keeps the game's own background (G3D_SNAP_BACKDROP is not named, sdk/battle_view.c real_map). */
     if (getenv("EIDOS_VITA_REALMAP") != NULL) {
         (void)backdrop_init(g);
     }
@@ -2762,10 +2978,89 @@ static unsigned wv_clip(float (*v)[WV_FLOATS], unsigned n, int far)
     return m;
 }
 
+/*
+ * A backdrop sprite's depth from the vertex.
+ *
+ * The 3.30 fragment shader writes a backdrop sprite's depth itself: the depth of the sprite's place (u_zover,
+ * sprite_depths) plus a twentieth of the cell's own depth against the sprite's first cell's (u_zref), held
+ * between 0 and 1.  Where the fragment shader cannot write the depth (the Vita, plat_gl3d_es2.h) the vertex
+ * gives it.  That depth is linear in the cell's own, so with clip z = K w + 0.05 z, where K = 2 zo - 0.95 -
+ * 0.1 zref, every pixel of the cell gets zo + 0.05 (its own depth - zref).  The limits 0 and 1 are the planes
+ * z = -w and z = w, at which the GPU cuts a polygon, so each corner's z is held between them here.  For a cell
+ * that lies whole on one side of a limit that is the shader's result.  A cell that crosses one gets the values
+ * of its corners carried across it, where the shader has the flat limit.
+ *
+ * On the Vita always; elsewhere with the ES 2 programs' test switch (g_bd.es2), the shader's u_zover then sent
+ * as 0.  A backdrop frame is a Z-buffer frame (render_into), so the z is the polygon's own.  g->vtx holds the
+ * frame's vertices polygon by polygon, in the draws' order, with the draws' rules for a polygon that is not
+ * drawn and for a sprite's first cell.
+ */
+static int sprite_z_by_vertex(void)
+{
+#if defined(__vita__)
+    return 1;
+#else
+    return g_bd.es2;
+#endif
+}
+
+static void sprite_z_vertices(EidosGl *g, const G3dSnapshot *s)
+{
+    const G3dBackdrop *b = &s->backdrop;
+    float br[4][4], sz[G3D_BACKDROP_SPRITES], zr[G3D_BACKDROP_SPRITES];
+    unsigned char zr_set[G3D_BACKDROP_SPRITES];
+    unsigned i, first = 0;
+
+    backdrop_matrix(b, br);
+    sprite_depths(b, (const float (*)[4])br, sz);
+    memset(zr, 0, sizeof zr);
+    memset(zr_set, 0, sizeof zr_set);
+    for (i = 0; i < s->n_polys; i++) {
+        const G3dPoly *p = &s->polys[i];
+        u32 attr = p->attr;
+        unsigned verts, j;
+        int k;
+
+        if (p->count < 3u || p->count > 4u) {
+            continue;
+        }
+        verts = (p->count - 2u) * 3u;
+        if (attr == 0) {
+            attr = ATTR_DEFAULT;
+        }
+        if (G3D_ATTR_ALPHA(attr) == 0 || G3D_ATTR_MODE(attr) == G3D_POLY_MODE_SHADOW) {
+            first += verts;
+            continue;
+        }
+        k = sprite_of(b, p);
+        if (k >= 0) {
+            if (!zr_set[k]) {
+                const G3dVertex *v0 = &s->verts[s->idx[p->first]];
+
+                zr[k] = v0->w != 0 ? 0.5f * ((float)v0->z / (float)v0->w) + 0.5f : 0.0f;
+                zr_set[k] = 1;
+            }
+            if (sz[k] > 0.0f) {
+                const float kk = 2.0f * sz[k] - 0.95f - 0.1f * zr[k];
+
+                for (j = first; j < first + verts; j++) {
+                    float *o = g->vtx + (size_t)j * FLOATS_PER_VERTEX;
+                    const float z = kk * o[3] + 0.05f * o[2];
+
+                    /* (a corner behind the camera has no depth to hold: the GPU cuts it off) */
+                    o[2] = o[3] <= 0.0f ? z : z < -o[3] ? -o[3] : z > o[3] ? o[3] : z;
+                }
+            }
+        }
+        first += verts;
+    }
+}
+
 static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
 {
     unsigned i, nv = 0;
     const int wvert = s->wbuffer && wbuf_by_vertex();
+    int zvert = 0;      /* the backdrop sprites' depth is in the vertices (sprite_z_vertices) */
     float wv_c = 1.0f;
     size_t need;
     u32 cc, alpha;
@@ -2946,6 +3241,12 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
             (void)k;
         }
     }
+    if (backdrop && s->backdrop.n_poke > 0 && sprite_z_by_vertex()) {
+        sprite_z_vertices(g, s);
+        zvert = 1;
+    }
+    g_bd.view_w = w;
+    g_bd.view_h = h;
 
     /* Edge marking needs the ID buffer, which the multisampled target does
      * not carry; at a large size the resolution smooths the edges anyway. */
@@ -3094,7 +3395,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
             /* (research, BMAP_GRASS_LEAFRULE) 0: the map's own depth; 1: the leaf depth pass is laid (from the
              * game's first sprite polygon on); 2: the leaves under a sprite are back at their own depth (from
              * the first polygon after the sprites on) */
-            const int leaf_on = BD_HAS_FRONT && backdrop && gl_leaf_on(&s->backdrop);
+            const int leaf_on = backdrop && gl_leaf_on(&s->backdrop);
             int leaf_state = 0;
             /* the attribute, texture parameters and texture slot of the
              * polygon last added to the run (same_ok: no backdrop sprites,
@@ -3197,7 +3498,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                         first += verts;
                         continue;
                     }
-                    cur.zo = k >= 0 ? sz[k] : 0.0f;
+                    cur.zo = k >= 0 && !zvert ? sz[k] : 0.0f;
                     cur.zref = 0.0f;
                     cur.sfog = 0.0f;
                     if (k >= 0 && s->backdrop.scene != NULL && ((const BmapScene *)s->backdrop.scene)->fog_sprites) {
@@ -3210,7 +3511,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                         vnorm(fw);
                         cur.sfog = bmap_fog_at((const BmapScene *)s->backdrop.scene, s->backdrop.eye, fw, s->backdrop.poke[k]);
                     }
-                    if (k >= 0) {
+                    if (k >= 0 && !zvert) {
                         if (!zr_set[k]) {       /* (the sprite's first cell this frame: its own depth) */
                             const G3dVertex *v0 = &s->verts[s->idx[p->first]];
 

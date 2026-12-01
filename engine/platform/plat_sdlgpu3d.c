@@ -1427,6 +1427,9 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
             vu.uv0[0] = 1.0f; vu.uv0[1] = 0.0f; vu.uv0[2] = 0.0f;
             vu.uv1[0] = 0.0f; vu.uv1[1] = 1.0f; vu.uv1[2] = 0.0f;
             bmap_sky_uv(sc, fu.skyu, fu.skyv);
+            if (sg3d_env(SG3D_ENV_ANIM_HOLD) != NULL) {     /* (the clouds' drift by the clock stands still too) */
+                fu.skyu[2] = sc->sky_u[2] - floorf(sc->sky_u[2]);
+            }
             vu.bb[0] = 0;
             fu.flags[0] = 1;
             fu.cut[0] = 26.0f / 31.0f;

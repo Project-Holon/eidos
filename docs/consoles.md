@@ -268,19 +268,85 @@ another library with the same file names).
   (a word of the data range that is a function's address and has no row in
   the overlay's relocation table) counts 240 in 32 overlays.  Aletheia has
   the list.
-- **Real-map battles on the Vita** (2026-12-01, first stage, behind
+- **Real-map battles on the Vita** (2026-12-01, behind
   `EIDOS_VITA_REALMAP=1`).  The battle backdrop's renderer (the placed map
   behind a one-screen battle, `plat_gl3d.c` `backdrop_draw`) has one GLSL
   3.30 fragment shader for the map, the cloud dome and the pass drawn again
   over a Pokemon, with seven discards.  The Vita's compiler takes one
-  discard on one condition, so each of the three is a program of its own
-  there.  `plat_gl3d_bd_es2.h` has the first: the map, its texture, its
-  alpha window and its fog.  The other two, and the clearance rules for the
-  camera, are not written yet, which is why the switch is off by default:
-  without them a wall between the camera and the battle is not cut away.
-  The scene is built on the Vita as on a PC (Nimbasa City: 391,653
-  vertices, 360 draws, 240 textures of 2 MB together).  What vitaGL needed,
-  each found by test in Vita3K:
+  discard on one condition, so `plat_gl3d_bd_es2.h` has a program for each
+  thing the game's own frames draw: the map (its texture, its alpha window,
+  its fog), the map in a frame with clearance entries (the trees and the
+  surfaces the camera's clearance takes out), and the cloud dome.  The 3.30
+  shader's pass over a Pokemon is the spot editor's alone, so it has no
+  program there; the game's pass after its sprites and its depth passes for
+  the grass leaves are the map's program again.
+  - A frame takes the clearance program only when it has entries, and of
+    four programs (loops of 4, 8, 16 and 32 entries) the shortest that
+    holds them: the compiler unrolls a loop, so a pixel pays for the loop's
+    length.  The entries rise through a battle's opening camera move to 20
+    and more, so the longest is in use often.
+  - In that loop an entry is taken whole through a select (the entry
+    inside the count, zeros past it) and the body has no branch: each
+    entry gives one truth value made of comparisons joined with `&&` and
+    `||`.  That form was found by test.  Written as the 3.30 shader has it
+    (an `if` for the count around an `if` for a tree entry around the `if`
+    of the tag), the tag test never held on the Vita build: a tree the
+    camera's clearance had taken out stayed drawn, in front of the camera
+    (Route 3: the tree of tag 35, on 44,969 pixels).  The entry's four
+    values and the tree's own tag were right in the shader, read back as
+    colours.  The body as one expression with the entry read straight from
+    the list still drew the tree, and drew it no more once a statement
+    that only copied the entry stood in the loop.  With the select the
+    tree is gone.  The cause is not known (the compiler, or Vita3K's
+    reading of its output), so a console may behave another way.  The map
+    program's fog block still has its nested `if`s, and no scene with fog
+    was run on the Vita build.
+  - A sprite's depth of its place comes from the vertex
+    (`sprite_z_vertices`): the fragment shader cannot write a depth there.
+    The depth is linear in the cell's own, so clip z = K w + 0.05 z gives
+    every pixel the 3.30 shader's value.  Each corner is held between the
+    near and the far plane, where that shader holds each pixel.
+  - The pictures' smaller copies are made by the same rule as on a PC
+    (alpha-weighted, with a cut-out picture's covered share kept) and
+    written over the chain vitaGL's `glGenerateMipmap` lays out, level by
+    level.  That chain ends at the level whose shorter side is 2, and a
+    picture whose sides are not powers of two has none.
+  - The same fragment sources run on a desktop GPU with
+    `EIDOS_GL_BD_ES2=1`, under a GLSL 3.30 prelude, with the sprites' depth
+    from the vertex.  Against the 3.30 shader, 16 wild battles (forest,
+    tall grass, routes, a city, a cave: 64 pictures at 960x540, the clock
+    fixed and the animations held) are the same pixel for pixel but for 59
+    pixels of one walkway's edge in two pictures, 6 steps of 255 apart.
+    Those are a different mip level: the 3.30 shader reads its texture
+    after its discards, where a pixel's neighbours may be gone and the
+    level is not defined, and with both reading level 0 the 64 are all the
+    same.
+  The switch stays off by default, for these reasons:
+  - **Memory.**  The Vita build's C heap is 160 MiB
+    (`demo/eidos_boot.c`), of which the game holds about 46 before a
+    battle.  The map's builder was written for a PC.  Nimbasa City
+    (391,653 vertices) fits.  Route 3 (618,459 vertices without its grass)
+    is built, but its tall grass is left out: the room the grass asks for
+    ahead, 288 vertices a grass triangle, is not there (`bmap_place.c`
+    says so in stderr), and on a PC the same scene with its grass has
+    2,984,523 vertices, 80 MiB for one copy.  Pinwheel Forest (1,353,495
+    vertices without its grass) is not built at all: at 115 MiB in use the
+    vertex list asks for 57 MiB more.  With a heap of 300 MiB, a test, it is built, with 189
+    MiB in use, still without grass.  A battle whose map is not built
+    keeps the game's own background (`sdk/battle_view.c`, `no_map`: it
+    stood on black before, on every system).  Large outdoor zones need a
+    builder that takes less memory, or a smaller scene there.
+  - **Speed.**  Not measured on a console.  Vita3K draws with the PC's
+    graphics card.  A scene is some 130,000 triangles a frame and more,
+    and the clearance program is long.
+  - **Fog frames.**  A frame with fog, about 13 at the flash that opens a
+    battle, is drawn by the CPU there, with no real map.
+  - **Not seen on the Vita build yet:** a Pokemon standing in tall grass
+    (the leaves' depth passes: no route's grass was built there), and the
+    camera's clearance cutting a wall, as against a tree.
+  The scene is built on the Vita as on a PC where it fits (Nimbasa City:
+  391,653 vertices, 360 draws, 240 textures of 2 MB together).  What
+  vitaGL needed, each found by test in Vita3K:
   - an array draw of at most 0xC000 vertices.  vitaGL draws arrays through
     one shared list of 16-bit indices that long (`MAX_IDX_NUMBER`), and a
     longer draw reads past its end: the map came out as random triangles.
@@ -296,10 +362,6 @@ another library with the same file names).
   - the whole scene not sent in one frame: with no upload ahead (the
     vertices in one call, the pictures in the next, over the blank frames
     before the battle shows) the first frame was garbage and the run died.
-  The pictures have no smaller copies there yet (a plain nearest filter),
-  and a sprite's depth of its place (`u_zover`) has no vertex form yet.
-  Speed on a console is not known: Vita3K draws with the PC's graphics
-  card, and the scene is some 130,000 triangles a frame.
 - **First runs (Vita3K, 2026-11-07).** With SDL's renderer the opening and
   the title play, as the two DS screens (that renderer has no one-screen
   picture) at about 8 fps.  With vitaGL, numbers below.  Vita3K reads
