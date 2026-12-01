@@ -26,8 +26,10 @@ What a console changes:
   It builds and runs on a desktop, so its cost is measured here first.
 - **Graphics.** The Switch has OpenGL 4.3 through devkitPro's Mesa
   (nouveau): the OpenGL backend as it is. The Vita has a GLES2-class GPU
-  (vitaGL): the presenter runs there (below); the GPU 2D and 3D paths
-  need integer textures, so the CPU draws the screens on the Vita.
+  (vitaGL): the presenter runs there (below). The GPU 2D path needs
+  integer textures, so the CPU composes the 2D screens on the Vita. The
+  GPU 3D path has a form of its own for that class of GPU ("GPU 3D on the
+  Vita", below), off by default.
 - **The host layer.** Files, threads (fibers: host/fiber.c's AArch64 stack
   switch), sockets, audio and input go through libnx or VitaSDK.  SDL2 is
   the packaged SDL on both (devkitPro `switch-sdl2`, VitaSDK); SDL3's own
@@ -157,7 +159,7 @@ another library with the same file names).
   is a vertex attribute instead of gl_VertexID, and `clamp` gets integer
   forms.  The shaders compare vectors with `all(equal())` and
   `any(notEqual())` on every system, since Cg compares a component at a
-  time.  Only the programs that show CPU-drawn screens are compiled there:
+  time.  The programs that show CPU-drawn screens are compiled this way:
   the screens, the panel, the blur and the interface canvas.  The
   scene-change blend needs `glBlendColor`, which vitaGL lacks, so the
   Vita cuts instead.  vitaGL's pools are fixed (32 MiB RAM, 64 MiB video
@@ -165,6 +167,67 @@ another library with the same file names).
   value vglInit* returns says the resolution fell back, not that it
   failed.  It runs in Vita3K (2026-11-08): every program compiles with
   the console's own compiler and the one-screen layout shows.
+- **GPU 3D on the Vita** (2026-12-01, `EIDOS_VITA_GPU3D=1` in env.txt, off
+  by default until it has run on a console).  The DS's 3D engine drawn by
+  the GPU, with shaders written for OpenGL ES 2.0 as it is:
+  `plat_gl3d_es2.h` (the polygons) and `plat_gl_es2.h` (the screen with
+  its 3D, and the one-screen world).  With it the one-screen layout shows
+  its full-window world on the Vita, where the CPU path shows the DS
+  rectangle.  What it draws: Z-buffer frames, textures, translucency, the
+  toon table, the two-pass rule for textures with partial alpha.  What it
+  does not: edge marking is not drawn (the other systems draw none at
+  their default setting either), and a frame with fog or with the W buffer
+  (the opening and the title) stays on the CPU rasteriser
+  (`G3D_SNAP_WBUF`), as does the battle backdrop.  Measured in Vita3K on
+  the field walk in Nimbasa City: 100% game speed and 60 pictures a second,
+  against 60 to 70% and 16 to 20 with the CPU rasteriser.  Vita3K draws
+  with the PC's graphics card, so this number shows the CPU time saved and
+  not a Vita GPU's fill speed.  What vitaGL and the console's compiler
+  needed, each found by test in Vita3K:
+  - no integer arithmetic in a shader, and no integer uniforms: a value is
+    a float that holds a whole number, and a switch is set with
+    `glUniform1f` (`GL_SWITCH`).  With integer uniforms a run of polygons
+    drawn alone left no pixel.
+  - no GLSL `mod`: with it the field's tree leaves and the plaza's tile
+    lines (textures that repeat) were not drawn.  The wrap is
+    `v - m * floor(v / m)`, with which they are.  A result that takes the
+    sign of a negative value, as Cg's `fmod` does, would explain it.  That
+    was not looked at further.
+  - the fragment shader writes no depth: a depth it wrote landed as the
+    nearest one.  This is why a W-buffer frame is not drawn there.
+  - one `discard` in the shader, taken on a single condition: three
+    separate ones together left no pixel.
+  - a pixel's place comes from the quad's own coordinate, not from
+    `gl_FragCoord`, whose y depends on the target the library last drew to.
+  - one pass into a target at start-up, before the first frame: without
+    it every target stays empty and the window's next pass is lost.
+  - `glPixelStorei` knows `GL_UNPACK_ROW_LENGTH` alone and raises
+    `GL_INVALID_ENUM` for the rest, so the 3D frame does not set the
+    alignment there and clears older errors before it starts.
+  - no pixel-pack buffer: a frame read back for the DS-size picture is
+    read at once.
+  Vita3K copies a target back to the program only with
+  `disable-surface-sync: false`, which a picture test needs
+  (`EIDOS_GL_DUMP`, `EIDOS_VITA_G3D_DUMP`) and a measurement must not use.
+  Checked in Vita3K: the field and the field menu in the one-screen
+  layout, the field in the two-screen layout.  Open points:
+  - In Vita3K a picture drawn into a target sits one row low.  A quad over
+    a whole target of 256x192, 339x192 or 960x544 leaves the target's top
+    row unwritten (the clear does not reach it either) and loses its own
+    bottom row.  The 3D picture is therefore one of its rows low: one
+    window row in the one-screen world, one empty row at the top of the DS
+    screen in the two-screen layout.  The window's own pass has no such
+    shift.  Whether a console does the same is not known, so nothing
+    corrects it.
+  - vitaGL halves a viewport's width as an integer, so a target with an
+    odd width loses its last column.  The window's size and the DS sizes
+    are even.  `EIDOS_3D_ROWS` can give an odd width.
+  - The blur behind an app screen is not checked.  The Bag and the party
+    screen stop in Vita3K with either 3D path: PROCSYS_StepProc reads the
+    proc's data at its DS address in the overlay it has just loaded
+    (0x021BB96C for the Bag in overlay 70, 0x021BED00 for the party in
+    overlay 91), the case the run-time layer below covers on a console and
+    Vita3K does not.
 - **First runs (Vita3K, 2026-11-07).** With SDL's renderer the opening and
   the title play, as the two DS screens (that renderer has no one-screen
   picture) at about 8 fps.  With vitaGL, numbers below.  Vita3K reads

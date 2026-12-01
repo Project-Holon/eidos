@@ -1194,6 +1194,9 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
     if (unsup & G3D_HW_UNSUP_SHADOW) {
         s->unsupported |= G3D_SNAP_SHADOW;
     }
+    if (t->wbuffer) {
+        s->unsupported |= G3D_SNAP_WBUF;
+    }
     s->unsupported &= ~g_gpu_features;
     memset(&s->backdrop, 0, sizeof(s->backdrop));
     if (g_backdrop_hook != NULL) {

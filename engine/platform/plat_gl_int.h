@@ -84,7 +84,8 @@
     X(PFNGLUNIFORM1UIPROC, glUniform1ui)
 
 typedef struct GlFb {
-    GLuint fbo, color, depth;     /* depth: a DEPTH24_STENCIL8 texture       */
+    GLuint fbo, color, depth;     /* depth: a DEPTH24_STENCIL8 texture (the
+                                     Vita: a renderbuffer, and no pid)      */
     GLuint pid;                   /* R8UI: 0x80 | polygon ID of an opaque pixel,
                                      else the clear plane's ID (edge marking) */
     GLuint post_fbo, color2;      /* the edge-marking pass writes here      */
@@ -177,6 +178,21 @@ struct EidosGl {
 int eidos_gl3d_init(EidosGl *g);
 void eidos_gl3d_destroy(EidosGl *g);
 GLuint eidos_gl_compile_program(EidosGl *g, const char *vs, const char *fs);
+#if defined(__vita__)
+/* The same for two sources that are OpenGL ES 2.0's GLSL as written
+ * (plat_gl_es2.h, plat_gl3d_es2.h), the attributes bound to locations 0, 1,
+ * ... in order. */
+GLuint eidos_gl_compile_es2(EidosGl *g, const char *vsrc, const char *fsrc, const char *const *attribs,
+                            unsigned n_attribs);
+#endif
+/* One of a program's integer switches (not a sampler).  The Vita's shaders
+ * hold them as floats (plat_gl_es2.h, plat_gl3d_es2.h): integer uniforms
+ * were stored wrong there once several were set. */
+#if defined(__vita__)
+#define GL_SWITCH(g, loc, v) (g)->glUniform1f((loc), (GLfloat)(v))
+#else
+#define GL_SWITCH(g, loc, v) (g)->glUniform1i((loc), (GLint)(v))
+#endif
 /* A vertex array for the full-quad shaders (4 vertices, a triangle strip). */
 void eidos_gl_quad_vao(EidosGl *g, GLuint *vao);
 /* SDL_GL_MakeCurrent, or nothing where the presenter owns no SDL context. */

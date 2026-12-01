@@ -2488,7 +2488,7 @@ int sg3d_init(SdlGpu *s)
     }
     s->have3d = 1;
     g3d_hw_gpu_features((s->p_edge != NULL ? G3D_SNAP_EDGE : 0u) |
-                        (s->p_fog != NULL ? G3D_SNAP_FOG : 0u));
+                        (s->p_fog != NULL ? G3D_SNAP_FOG : 0u) | G3D_SNAP_WBUF);
     return 0;
 }
 

@@ -238,6 +238,9 @@ typedef struct G3dSnapshot {
 #define G3D_SNAP_FOG     0x2u   /* fog                                 */
 #define G3D_SNAP_REARBMP 0x4u   /* rear-plane bitmap                   */
 #define G3D_SNAP_SHADOW  0x8u   /* shadow polygons                     */
+#define G3D_SNAP_WBUF    0x10u  /* the depth buffer holds w: a renderer
+                                 * draws it only if its fragment shader
+                                 * can write the depth (the Vita's cannot) */
 
 /* The G3D_SNAP_* features the GPU renderer draws itself (its platform
  * layer says so once its shaders are up).  A frame that uses a feature

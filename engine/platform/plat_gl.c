@@ -14,6 +14,7 @@
 
 #if defined(__vita__)
 #include <stdint.h>
+#include "plat_gl_es2.h"
 /* vitaGL (VitaSDK): its own header would declare the GL calls a second
  * time beside SDL_opengl.h, so the few calls used here are declared. */
 GLboolean vglInitWithCustomSizes(int pool_size, int width, int height, int ram_pool_size,
@@ -669,6 +670,54 @@ GLuint eidos_gl_compile_program(EidosGl *g, const char *vsrc, const char *fsrc)
     return prog;
 }
 
+#if defined(__vita__)
+/* A program whose two sources are OpenGL ES 2.0's GLSL as written (the 3D
+ * renderer's, plat_gl3d_es2.h): compiled as they are, the vertex attributes
+ * bound to locations 0, 1, ... in the order of `attribs`. */
+GLuint eidos_gl_compile_es2(EidosGl *g, const char *vsrc, const char *fsrc, const char *const *attribs,
+                            unsigned n_attribs)
+{
+    const char *srcs[2];
+    GLuint sh[2], prog;
+    GLint ok = 0;
+    char log[512];
+    unsigned i;
+
+    srcs[0] = vsrc;
+    srcs[1] = fsrc;
+    for (i = 0; i < 2u; i++) {
+        sh[i] = g->glCreateShader(i == 0 ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER);
+        g->glShaderSource(sh[i], 1, &srcs[i], NULL);
+        g->glCompileShader(sh[i]);
+        g->glGetShaderiv(sh[i], GL_COMPILE_STATUS, &ok);
+        if (!ok) {
+            log[0] = 0;
+            g->glGetShaderInfoLog(sh[i], sizeof(log), NULL, log);
+            fprintf(stderr, "eidos: GL shader (ES 2, %s): %s\n", i == 0 ? "vertex" : "fragment", log);
+            return 0;
+        }
+    }
+    prog = g->glCreateProgram();
+    g->glAttachShader(prog, sh[0]);
+    g->glAttachShader(prog, sh[1]);
+    for (i = 0; i < n_attribs; i++) {
+        glBindAttribLocation(prog, i, attribs[i]);
+    }
+    g->glLinkProgram(prog);
+    g->glDeleteShader(sh[0]);
+    g->glDeleteShader(sh[1]);
+    g->glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        log[0] = 0;
+        g->glGetProgramInfoLog(prog, sizeof(log), NULL, log);
+        fprintf(stderr, "eidos: GL link (ES 2): %s\n", log);
+        g->glDeleteProgram(prog);
+        return 0;
+    }
+    return prog;
+}
+#endif
+
 /*
  * Debugging aid: EIDOS_GL_DUMP=path.bmp:N writes (path:N-M: each one from N to M, as path.N.bmp; path:N,M,...: each
  * of those, in rising order, as path.N.bmp) the window's pixels (what the GPU actually drew, before the swap) at the
@@ -888,12 +937,19 @@ EidosGl *eidos_gl_create(SDL_Window *window)
     }
 
     /* The 3D path is optional: a failure here leaves a working presenter. */
+    /* (the Vita: its GPU 3D is plat_gl3d.c's OpenGL ES 2.0 form, with the
+     * two programs of plat_gl_es2.h to show its frames.  Off unless
+     * EIDOS_VITA_GPU3D=1 while it is being proven: the CPU draws the 3D
+     * otherwise, as before) */
 #if defined(__vita__)
-    /* The Vita has no GPU 3D (it needs integer textures), and these
-     * programs only show its frames: not compiled there. */
-    g->prog3 = 0;
     (void)k_fs3;
     (void)k_fsw;
+    g->prog3 = 0;
+    if (getenv("EIDOS_VITA_GPU3D") != NULL && getenv("EIDOS_VITA_GPU3D")[0] == '1') {
+        static const char *const k_corner[1] = { "vgl_corner" };
+
+        g->prog3 = eidos_gl_compile_es2(g, k_vs_es2, k_fs3s_es2, k_corner, 1u);
+    }
 #else
     g->prog3 = eidos_gl_compile_program(g, k_vs, k_fs3);
 #endif
@@ -952,7 +1008,19 @@ EidosGl *eidos_gl_create(SDL_Window *window)
 
     /* The one-screen layout's programs: optional like the panel's. */
 #if defined(__vita__)
-    g_one.progw = 0;                 /* the window-size world needs the GPU 3D */
+    g_one.progw = 0;
+    if (g->have3d) {
+        static const char *const k_corner[1] = { "vgl_corner" };
+
+        g_one.progw = eidos_gl_compile_es2(g, k_vs_es2, k_fsw_es2, k_corner, 1u);
+    }
+    if (g->have3d && g_one.progw == 0) {
+        /* (the 3D renderer alone would leave the one-screen world with
+         * nothing to draw it with: the CPU draws the 3D as before) */
+        g->have3d = 0;
+        fprintf(stderr, "eidos: OpenGL world program failed: the 3D renderer is off, "
+                "the one-screen world falls back to the DS screens\n");
+    }
 #else
     g_one.progw = eidos_gl_compile_program(g, k_vs, k_fsw);
 #endif
@@ -1358,10 +1426,10 @@ int eidos_gl_capture(EidosGl *g, const unsigned char *a2d,
     g->glUniform4f(g->u3_rect, -1.f, -1.f, 1.f, 1.f);
     g->glUniform2f(g->u3_texsize, 256.f, 192.f);
     g->glUniform2f(g->u3_dstsize, (float)w, (float)h);
-    g->glUniform1i(g->u3_bmode, 0);
+    GL_SWITCH(g, g->u3_bmode, 0);
     g->glUniform1f(g->u3_bfac, 0.f);
-    g->glUniform1i(g->u3_dil, 1);
-    g->glUniform1i(g->u3_hasz, 0);
+    GL_SWITCH(g, g->u3_dil, 1);
+    GL_SWITCH(g, g->u3_hasz, 0);
     g->glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, g->cap_src[1]);
     g->glActiveTexture(GL_TEXTURE2);
@@ -1458,14 +1526,14 @@ static void draw_frame(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
             g->glUniform4f(g->u3_rect, x0, y0, x1, y1);
             g->glUniform2f(g->u3_texsize, (float)g->tw[i], (float)g->th[i]);
             g->glUniform2f(g->u3_dstsize, (float)dst[i].w, (float)dst[i].h);
-            g->glUniform1i(g->u3_bmode, g->bmode);
+            GL_SWITCH(g, g->u3_bmode, g->bmode);
             g->glUniform1f(g->u3_bfac, g->bfac);
-            g->glUniform1i(g->u3_dil, g->dilate);
+            GL_SWITCH(g, g->u3_dil, g->dilate);
             {
                 static const GLfloat sent[3] = { 84.f / 255.f, 168.f / 255.f, 52.f / 255.f };
 
                 g->glUniform1i(g->u3_zero, 3);
-                g->glUniform1i(g->u3_hasz, g->has_zero);
+                GL_SWITCH(g, g->u3_hasz, g->has_zero);
                 g->glUniform3fv(g->u3_sent, 1, sent);
             }
             g->glActiveTexture(GL_TEXTURE3);
@@ -1765,12 +1833,12 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g->glUniform4f(g_one.w_dsr, (float)g_one.ds.x, (float)g_one.ds.y,
                        (float)g_one.ds.w, (float)g_one.ds.h);
         g->glUniform2f(g_one.w_win, (float)out_w, (float)out_h);
-        g->glUniform1i(g_one.w_bmode, g_one.no_fade ? 0 : g->bmode);
+        GL_SWITCH(g, g_one.w_bmode, g_one.no_fade ? 0 : g->bmode);
         g->glUniform1f(g_one.w_bfac, g->bfac);
-        g->glUniform1i(g_one.w_dil, g->dilate);
-        g->glUniform1i(g_one.w_hasz, g->has_zero);
-        g->glUniform1i(g_one.w_hide2d, g_one.hide2d);
-        g->glUniform1i(g_one.w_crop, g_one.crop);
+        GL_SWITCH(g, g_one.w_dil, g->dilate);
+        GL_SWITCH(g, g_one.w_hasz, g->has_zero);
+        GL_SWITCH(g, g_one.w_hide2d, g_one.hide2d);
+        GL_SWITCH(g, g_one.w_crop, g_one.crop);
         {
             static const GLfloat none[3] = { 0.f, 0.f, 0.f };
 
@@ -1778,11 +1846,11 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         }
         g->glUniform3fv(g_one.w_sent, 1, sent);
         g->glUniform1i(g_one.w_held, 4);
-        g->glUniform1i(g_one.w_under, (g_one.under && frozen && g_one.frozen != 0) ? g_one.under : 0);
+        GL_SWITCH(g, g_one.w_under, (g_one.under && frozen && g_one.frozen != 0) ? g_one.under : 0);
         g->glUniform1f(g_one.w_vpy, (float)(blur ? 0 : g_vp_y));
         g->glUniform1f(g_one.w_vpx, (float)(blur ? 0 : g_vp_x));
         g->glUniform1i(g_one.w_side, 5);
-        g->glUniform1i(g_one.w_wide, g->side_want && g->has_side);
+        GL_SWITCH(g, g_one.w_wide, g->side_want && g->has_side);
         g->glActiveTexture(GL_TEXTURE5);
         glBindTexture(GL_TEXTURE_2D, g->side_tex);
         g->glActiveTexture(GL_TEXTURE4);

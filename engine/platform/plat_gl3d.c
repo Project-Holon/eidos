@@ -61,6 +61,15 @@
 #include "g3d.h"
 #include "hw3d.h"
 #include "prof.h"
+#if defined(__vita__)
+/* The Vita's GPU (OpenGL ES 2.0's class through vitaGL): the draw's two
+ * shaders in a form it compiles, one colour target, no polygon ID target and
+ * so no edge-marking or fog pass, no multisampling, no battle backdrop yet.
+ * The blocks marked __vita__ below are where the calls differ. */
+#include "plat_gl3d_es2.h"
+
+static int fbo_resize(EidosGl *g, GlFb *f, int w, int h);
+#endif
 
 #define FLOATS_PER_VERTEX 9u
 
@@ -1799,7 +1808,15 @@ static u8 c5to8(u32 v)
 
 int eidos_gl3d_init(EidosGl *g)
 {
+#if defined(__vita__)
+    static const char *const k_attribs[3] = { "a_pos", "a_st", "a_rgb" };
+
+    (void)k_vs3;
+    (void)k_fs3;
+    g->p3d = eidos_gl_compile_es2(g, k_vs3_es2, k_fs3_es2, k_attribs, 3u);
+#else
     g->p3d = eidos_gl_compile_program(g, k_vs3, k_fs3);
+#endif
     if (g->p3d == 0) {
         return -1;
     }
@@ -1823,6 +1840,48 @@ int eidos_gl3d_init(EidosGl *g)
     LOC(u_pass, "u_pass");
     LOC(u_id, "u_id");
 #undef LOC
+#if defined(__vita__)
+    /* No polygon ID target, so neither pass that reads it; no backdrop
+     * program yet.  A frame with the DS's edge marking on is still drawn
+     * here, without its outlines, which is what every other system draws
+     * with the outline setting at its default (none): the field keeps edge
+     * marking on, and left to the CPU rasteriser for it the GPU would draw
+     * nothing of the game.  A frame with fog stays on the CPU rasteriser. */
+    (void)k_vse;
+    (void)k_fse;
+    (void)k_fsf;
+    (void)backdrop_init;
+    g->pedge = 0;
+    g->pfog = 0;
+    g->glGenFramebuffers(1, &g->fb[0].fbo);
+    g->glGenFramebuffers(1, &g->fb[1].fbo);
+    g->glGenFramebuffers(1, &g->fb[2].fbo);
+    g->integer_samples = 0;
+    g->es = 1;
+    g->glGenVertexArrays(1, &g->vao3);
+    g->glGenBuffers(1, &g->vbo3);
+    g->have3d = 1;
+    while (glGetError() != GL_NO_ERROR) {
+    }
+    g3d_hw_gpu_features(G3D_SNAP_EDGE);
+    /* One pass into a target now, before the first frame.  Found by test
+     * (Vita3K, 2026-12-01): when the first target pass of the run comes in
+     * the middle of a frame, after the window has been drawn to, every
+     * target stays empty from then on and the window's own next pass is lost
+     * with it; with one pass at start-up, targets made later work too. */
+    if (fbo_resize(g, &g->fb[2], 256, 192) == 0) {
+        g->glBindFramebuffer(GL_FRAMEBUFFER, g->fb[2].fbo);
+        glViewport(0, 0, 256, 192);
+        glDisable(GL_SCISSOR_TEST);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glClearColor(0.f, 0.f, 0.f, 0.f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+    while (glGetError() != GL_NO_ERROR) {
+    }
+    return 0;
+#else
     /* Edge marking is optional: without it, frames that use it stay on the
      * CPU rasteriser (g3d_hw_gpu_features). */
     g->pedge = eidos_gl_compile_program(g, k_vse, k_fse);
@@ -1887,8 +1946,9 @@ int eidos_gl3d_init(EidosGl *g)
         return -1;
     }
     g3d_hw_gpu_features((g->pedge != 0 ? G3D_SNAP_EDGE : 0u)
-                        | (g->pfog != 0 ? G3D_SNAP_FOG : 0u));
+                        | (g->pfog != 0 ? G3D_SNAP_FOG : 0u) | G3D_SNAP_WBUF);
     return 0;
+#endif
 }
 
 void eidos_gl3d_destroy(EidosGl *g)
@@ -1902,7 +1962,11 @@ void eidos_gl3d_destroy(EidosGl *g)
             g->glDeleteFramebuffers(1, &f->fbo);
         }
         if (f->depth != 0) {
+#if defined(__vita__)
+            g->glDeleteRenderbuffers(1, &f->depth);
+#else
             glDeleteTextures(1, &f->depth);
+#endif
         }
         if (f->color != 0) {
             glDeleteTextures(1, &f->color);
@@ -1957,6 +2021,17 @@ static void tex_params(GLint filter)
  * edge pass, so this runs again then. */
 static int fbo_attach(EidosGl *g, GlFb *f)
 {
+#if defined(__vita__)
+    /* one colour texture, and the depth and stencil in a renderbuffer */
+    g->glBindFramebuffer(GL_FRAMEBUFFER, f->fbo);
+    g->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, f->color, 0);
+    g->glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, f->depth);
+    if (g->glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return -1;
+    }
+    return 0;
+#else
     static const GLenum bufs[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
 
     g->glBindFramebuffer(GL_FRAMEBUFFER, f->fbo);
@@ -1979,6 +2054,7 @@ static int fbo_attach(EidosGl *g, GlFb *f)
         return -1;
     }
     return 0;
+#endif
 }
 
 static int fbo_resize(EidosGl *g, GlFb *f, int w, int h)
@@ -1986,6 +2062,23 @@ static int fbo_resize(EidosGl *g, GlFb *f, int w, int h)
     if (f->w == w && f->h == h && f->color != 0) {
         return 0;
     }
+#if defined(__vita__)
+    if (f->color == 0) {
+        glGenTextures(1, &f->color);
+        g->glGenRenderbuffers(1, &f->depth);
+    }
+    glBindTexture(GL_TEXTURE_2D, f->color);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    tex_params(GL_LINEAR);
+    g->glBindRenderbuffer(GL_RENDERBUFFER, f->depth);
+    g->glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
+    if (fbo_attach(g, f) != 0) {
+        return -1;
+    }
+    f->w = w;
+    f->h = h;
+    return 0;
+#else
     if (f->color == 0) {
         glGenTextures(1, &f->color);
         glGenTextures(1, &f->color2);
@@ -2015,6 +2108,7 @@ static int fbo_resize(EidosGl *g, GlFb *f, int w, int h)
     f->w = w;
     f->h = h;
     return 0;
+#endif
 }
 
 /* The edge-marking pass: the frame's colour, ID and depth in, the marked
@@ -2270,18 +2364,23 @@ static void run_stencil(RunSent *st, GLint ref)
 
 static void run_cmask(EidosGl *g, RunSent *st, GLint on)
 {
+#if defined(__vita__)
+    (void)g;                /* no polygon ID target */
+    st->cmask = on;
+#else
     if (st->cmask != on) {
         g->glColorMaski(1, on ? GL_TRUE : GL_FALSE, on ? GL_TRUE : GL_FALSE, on ? GL_TRUE : GL_FALSE,
                         on ? GL_TRUE : GL_FALSE);
         st->cmask = on;
     }
+#endif
 }
 
 #define RUN_UNIFORM(field, loc, value) \
     do { \
         GLint v_ = (GLint)(value); \
         if (st->field != v_) { \
-            g->glUniform1i(loc, v_); \
+            GL_SWITCH(g, loc, v_); \
             st->field = v_; \
         } \
     } while (0)
@@ -2334,20 +2433,34 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const Gl3dRun *d,
             *bound_tex = d->slot;
         }
         RUN_UNIFORM(tex3, g->u_tex3, 1);
+        /* (the Vita's shader takes the two as floats, plat_gl3d_es2.h) */
         if (st->tw != tw || st->th != th) {
+#if defined(__vita__)
+            g->glUniform2f(g->u_texsize3, (GLfloat)tw, (GLfloat)th);
+#else
             g->glUniform2i(g->u_texsize3, tw, th);
+#endif
             st->tw = tw;
             st->th = th;
         }
         if (st->wrap != (GLint)d->wrap) {
+#if defined(__vita__)
+            g->glUniform4f(g->u_wrap, (GLfloat)(d->wrap & 1), (GLfloat)((d->wrap >> 1) & 1),
+                           (GLfloat)((d->wrap >> 2) & 1), (GLfloat)((d->wrap >> 3) & 1));
+#else
             g->glUniform4i(g->u_wrap, (GLint)(d->wrap & 1), (GLint)((d->wrap >> 1) & 1),
                            (GLint)((d->wrap >> 2) & 1), (GLint)((d->wrap >> 3) & 1));
+#endif
             st->wrap = (GLint)d->wrap;
         }
     } else {
         RUN_UNIFORM(tex3, g->u_tex3, 0);
     }
+#if defined(__vita__)
+    (void)uid;              /* no polygon ID target */
+#else
     RUN_UNIFORM(id, g->u_id, uid);
+#endif
     if (d->two_pass) {
         /* An opaque polygon whose texture has partly transparent
          * texels: the hardware decides per pixel from the final alpha,
@@ -2356,16 +2469,16 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const Gl3dRun *d,
          * two passes can. */
         glDepthMask(GL_TRUE);
         run_stencil(st, 0);
-        g->glUniform1i(g->u_pass, 1);
+        GL_SWITCH(g, g->u_pass, 1);
         run_cmask(g, st, 1);
         glDrawArrays(GL_TRIANGLES, (GLint)first, (GLsizei)verts);
         glDepthMask(d->xlu_depth ? GL_TRUE : GL_FALSE);
         run_stencil(st, xid | STENCIL_GAME);
-        g->glUniform1i(g->u_pass, 2);
+        GL_SWITCH(g, g->u_pass, 2);
         /* a translucent pixel keeps the ID beneath it */
         run_cmask(g, st, 0);
         glDrawArrays(GL_TRIANGLES, (GLint)first, (GLsizei)verts);
-        g->glUniform1i(g->u_pass, 0);
+        GL_SWITCH(g, g->u_pass, 0);
         *prev_mask = d->xlu_depth;
     } else {
         run_stencil(st, d->a5 >= 31 ? 0 : (xid | STENCIL_GAME));
@@ -2373,6 +2486,76 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const Gl3dRun *d,
         glDrawArrays(GL_TRIANGLES, (GLint)first, (GLsizei)verts);
     }
 }
+
+#if defined(__vita__)
+/* EIDOS_VITA_G3D_DUMP=FILE:N,M,... (a test's, docs/test-switches.md): the
+ * bound target of w x h, read back straight after the 3D frames N, M, ... are
+ * drawn, as FILE.N.bmp: what the 3D pass made, whatever the window shows of
+ * it.  The rows are the target's own (row 0 at the bottom, as a BMP has
+ * them); the colour is the target's premultiplied one.  An emulator has to
+ * copy surfaces back for the read (Vita3K: disable-surface-sync off). */
+static void vita_dump_target(const G3dSnapshot *s, int w, int h)
+{
+    static const char *spec, *colon;
+    static int init;
+    static unsigned long frame;
+    const char *p;
+    int listed = 0;
+
+    if (!init) {
+        init = 1;
+        spec = getenv("EIDOS_VITA_G3D_DUMP");
+        colon = spec != NULL ? strrchr(spec, ':') : NULL;
+    }
+    frame++;
+    if (colon == NULL) {
+        return;
+    }
+    for (p = colon + 1; *p != '\0'; p++) {
+        listed |= (p == colon + 1 || p[-1] == ',') && strtoul(p, NULL, 10) == frame;
+    }
+    if (listed) {
+        size_t row = ((size_t)w * 3u + 3u) & ~(size_t)3u;
+        unsigned char *raw = (unsigned char *)malloc((size_t)w * (size_t)h * 4u);
+        unsigned char *px = (unsigned char *)calloc(row, (size_t)h);
+        char name[400];
+        FILE *f;
+        int x, y;
+
+        snprintf(name, sizeof name, "%.*s.%lu.bmp", (int)(colon - spec), spec, frame);
+        if (raw != NULL && px != NULL && (f = fopen(name, "wb")) != NULL) {
+            unsigned char hd[54] = { 'B', 'M' };
+            unsigned long sz = 54ul + (unsigned long)(row * (size_t)h);
+
+            glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, raw);
+            for (y = 0; y < h; y++) {
+                for (x = 0; x < w; x++) {
+                    const unsigned char *s4 = raw + ((size_t)y * (size_t)w + (size_t)x) * 4u;
+
+                    px[(size_t)y * row + (size_t)x * 3u + 0] = s4[2];
+                    px[(size_t)y * row + (size_t)x * 3u + 1] = s4[1];
+                    px[(size_t)y * row + (size_t)x * 3u + 2] = s4[0];
+                }
+            }
+            hd[2] = (unsigned char)sz; hd[3] = (unsigned char)(sz >> 8);
+            hd[4] = (unsigned char)(sz >> 16); hd[5] = (unsigned char)(sz >> 24);
+            hd[10] = 54; hd[14] = 40;
+            hd[18] = (unsigned char)w; hd[19] = (unsigned char)(w >> 8);
+            hd[22] = (unsigned char)h; hd[23] = (unsigned char)(h >> 8);
+            hd[26] = 1; hd[28] = 24;
+            fwrite(hd, 1, 54, f);
+            fwrite(px, 1, row * (size_t)h, f);
+            fclose(f);
+            fprintf(stderr, "eidos: vita 3D: frame %lu (%dx%d, %u polygons, w buffer %u, clear depth %04X, "
+                    "disp3dcnt %04X, alpha ref %u) written to %s\n", frame, w, h, (unsigned)s->n_polys,
+                    (unsigned)s->wbuffer, (unsigned)s->clear_depth, (unsigned)s->disp3dcnt,
+                    (unsigned)s->alpha_ref, name);
+        }
+        free(raw);
+        free(px);
+    }
+}
+#endif
 
 static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
 {
@@ -2391,6 +2574,14 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         return -1;
     }
     backdrop = s->backdrop.valid && g_bd.prog != 0 && !s->wbuffer;
+#if defined(__vita__)
+    /* An error an earlier call left is not this frame's (the check at the
+     * end): vitaGL raises GL_INVALID_ENUM for each glPixelStorei parameter
+     * it does not know, which the presenter's uploads and its pictures
+     * set. */
+    while (glGetError() != GL_NO_ERROR) {
+    }
+#endif
     if (fbo_resize(g, fb, w, h) != 0) {
         return -1;
     }
@@ -2422,7 +2613,12 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         g->n_gtex++;
     }
+#if !defined(__vita__)
+    /* (vitaGL has no such parameter: the call raises GL_INVALID_ENUM there,
+     * which the check at the end would take for a frame not drawn.  Its rows
+     * are read as they come, and a row of RGBA texels is whole words) */
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+#endif
     t_up = eidos_prof_begin();
     /* Upload only what changed: the same snapshot is drawn twice in a frame
      * (the window's size and the DS size), and most textures stay from one
@@ -2437,9 +2633,16 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
             }
             g->gtex_key[i] = key;
             glBindTexture(GL_TEXTURE_2D, g->gtex[i]);
+            /* (OpenGL ES 2.0 names the internal format as the data's) */
+#if defined(__vita__)
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)s->tex[i].w,
+                         (GLsizei)s->tex[i].h, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                         s->tex[i].rgba);
+#else
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)s->tex[i].w,
                          (GLsizei)s->tex[i].h, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                          s->tex[i].rgba);
+#endif
         }
         g->tex_serial = s->serial;
         g->tex_serial_valid = 1;
@@ -2523,6 +2726,9 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     glClearDepth(cdepth);
     glStencilMask(0xFFu);
     glClearStencil(0);
+#if defined(__vita__)
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+#else
     {
         /* the ID buffer is an integer target: cleared on its own, to the
          * clear plane's polygon ID (multisampled or not) */
@@ -2539,6 +2745,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         g->glClearBufferuiv(GL_COLOR, 1, id4);
         glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     }
+#endif
 
     if (backdrop) {
         if (s->backdrop.front_only) {
@@ -2592,9 +2799,12 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         g->glUniform3fv(g->u_toontab, 32, toon);
         g->glUniform1i(g->u_texture, 0);
         g->glActiveTexture(GL_TEXTURE0);
-        g->glUniform1i(g->u_alpharef, (GLint)s->alpha_ref);
-        g->glUniform1i(g->u_highlight, (GLint)s->highlight);
-        g->glUniform1i(g->u_wbuf, (GLint)s->wbuffer);
+        GL_SWITCH(g, g->u_alpharef, s->alpha_ref);
+        GL_SWITCH(g, g->u_highlight, s->highlight);
+        GL_SWITCH(g, g->u_wbuf, s->wbuffer);
+        /* (said, not left to its start value: 0 in OpenGL, but whatever the
+         * uniform buffer held on the Vita, where every pixel was discarded) */
+        GL_SWITCH(g, g->u_pass, 0);
 
         {
             /* Consecutive polygons with the same state are one draw: the
@@ -2769,7 +2979,9 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_BLEND);
+#if !defined(__vita__)
     g->glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+#endif
     if (use_ms) {
         /* resolve the samples into the frame's targets: the colour averaged,
          * the ID buffer and the depth from one sample (integer and depth
@@ -2799,6 +3011,9 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     if (fog) {
         fog_pass(g, fb, s);
     }
+#if defined(__vita__)
+    vita_dump_target(s, w, h);          /* (EIDOS_VITA_G3D_DUMP: a test's picture) */
+#endif
     g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
     eidos_prof_end(EIDOS_PROF_GLDRAW, t_dr);
     return glGetError() == GL_NO_ERROR ? 0 : -1;
@@ -2995,6 +3210,13 @@ int eidos_gl_read3d_1x(EidosGl *g, const G3dSnapshot *s, unsigned char *out,
         g->read_valid = 0;
         return -1;
     }
+#if defined(__vita__)
+    /* no pixel pack buffer there: the frame is read at once.  On the console
+     * the target's memory is the program's own to read; an emulator has to
+     * copy the surface back for it (Vita3K: disable-surface-sync off), and
+     * hands back black when it does not. */
+    async = 0;
+#endif
     if (async) {
         got = read_fb_finish(g, out, 256, 192);
         read_fb_start(g, &g->fb[1], 256, 192);
