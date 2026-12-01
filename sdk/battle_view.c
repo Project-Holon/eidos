@@ -281,9 +281,17 @@ static int battle_on(void)
     return g_in_battle && bw_input_frame_number() - g_last_frame <= 8u;
 }
 
+/* This battle has no map: no build runs and none came.  Its place could not be read, or the map was not built
+ * (bmap_build's line in stderr says so; on a console a large zone's map does not fit in the memory).  Such a battle
+ * keeps the game's own backdrop, as with the setting on Original: it stood on the clear colour, black, before. */
+static int no_map(void)
+{
+    return g_job == NULL && g_cur == NULL;
+}
+
 int bw_battle_view_active(void)
 {
-    return battle_on() && real_map();
+    return battle_on() && real_map() && !no_map();
 }
 
 /* For scripted captures (EIDOS_UI_SCRIPT `wait battle_map`): 1 once this battle's map is built, placed and taken over
@@ -757,7 +765,9 @@ static void job_main(void *arg)
         /* The weather's own light and fog on the map (BMAP_WEATHER_FOG=0, a test switch: the map as in clear
          * weather).  The battle's sprites take the fog with the setting Extras > Weather haze. */
         bmap_set_weather(getenv("BMAP_WEATHER_FOG") != NULL && atoi(getenv("BMAP_WEATHER_FOG")) == 0 ? -1 : j->weather);
-        j->rc = bmap_build(&b->s, j->zone, j->px, j->pz, j->season, j->hour, j->minute);
+        /* (test switch EIDOS_BMAP_FAIL=1: no map is built, as when a console has no memory for it) */
+        j->rc = getenv("EIDOS_BMAP_FAIL") != NULL ? -1
+                                                  : bmap_build(&b->s, j->zone, j->px, j->pz, j->season, j->hour, j->minute);
         if (j->rc == 0 && b->s.weather >= 0 && eidos_settings_get(EIDOS_OPT_WEATHER_HAZE) != 0) {
             b->s.fog_sprites = 1;
         }
@@ -2574,6 +2584,16 @@ void __wrap_G3D_SYSTEM_DrawObject(void *obj, void *status)
         mount_frame();
         if (g_job != NULL && g_job->done) {
             job_finish();
+        }
+        if (no_map()) {
+            /* (the game's own backdrop and its other models drawn, the frame's camera kept for the effects'
+             * sprites: the branch below for the setting on Original) */
+            if (kind == OBJ_FIELD) {
+                g_sprites_only = 1;
+                capture(eff, 0);
+            }
+            __real_G3D_SYSTEM_DrawObject(obj, status);
+            return;
         }
         if (kind == OBJ_FIELD) {
             g_sprites_only = 0;

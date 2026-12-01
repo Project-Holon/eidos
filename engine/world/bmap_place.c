@@ -455,6 +455,13 @@ static void grass_grow_fixed(BmapScene *s, const unsigned char *grass, unsigned 
         used = d != NULL ? (unsigned char *)calloc((size_t)TUFT_SPAN * TUFT_SPAN, 1) : NULL;
         if (v != NULL) s->v = v;
         if (d != NULL) s->d = d;
+        if (used == NULL) {
+            /* (always said: the map then has no tall grass at all, and nothing else tells why.  The room asked
+             * for is the most the grass can take, 288 vertices a grass triangle: a console's memory does not
+             * have it for a route) */
+            fprintf(stderr, "bmap: the tall grass is left out: no memory for its room (%u vertices, %u MiB)\n", need,
+                    (unsigned)((size_t)need * sizeof *v >> 20));
+        }
     } else {
         used = NULL;
     }
