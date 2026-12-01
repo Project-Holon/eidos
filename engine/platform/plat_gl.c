@@ -670,8 +670,9 @@ GLuint eidos_gl_compile_program(EidosGl *g, const char *vsrc, const char *fsrc)
 }
 
 /*
- * Debugging aid: EIDOS_GL_DUMP=path.bmp:N writes (path:N-M: each one from N to M, as path.N.bmp) the window's pixels (what
- * the GPU actually drew, before the swap) at the Nth presented frame.
+ * Debugging aid: EIDOS_GL_DUMP=path.bmp:N writes (path:N-M: each one from N to M, as path.N.bmp; path:N,M,...: each
+ * of those, in rising order, as path.N.bmp) the window's pixels (what the GPU actually drew, before the swap) at the
+ * Nth presented frame.
  */
 static void gl_debug_dump(int w, int h)
 {
@@ -681,6 +682,7 @@ static void gl_debug_dump(int w, int h)
     static char path[512];
     static int at, last;
     static int done;
+    static const char *list;    /* "path:N,M,...": the numbers */
     char name[600];
 
     if (!init) {
@@ -698,6 +700,17 @@ static void gl_debug_dump(int w, int h)
             /* "path:N-M": every presented frame from N to M, as path.N.bmp */
             dash = strchr(colon + 1, '-');
             last = dash != NULL ? atoi(dash + 1) : 0;
+            /* "path:N,M,...": each of those presented frames, as path.N.bmp */
+            if (strchr(colon + 1, ',') != NULL) {
+                const char *p = colon + 1;
+
+                list = colon + 1;
+                for (last = 0; *p != '\0'; p++) {
+                    if ((p == list || p[-1] == ',') && atoi(p) > last) {
+                        last = atoi(p);
+                    }
+                }
+            }
         } else {
             spec = NULL;
         }
@@ -707,6 +720,17 @@ static void gl_debug_dump(int w, int h)
     }
     if (last == 0 || frame >= last) {
         done = 1;
+    }
+    if (list != NULL) {
+        const char *p = list;
+        int listed = 0;
+
+        for (; *p != '\0'; p++) {
+            listed |= (p == list || p[-1] == ',') && atoi(p) == frame;
+        }
+        if (!listed) {
+            return;
+        }
     }
     if (last != 0) {
         snprintf(name, sizeof name, "%s.%d.bmp", path, frame);
@@ -754,6 +778,12 @@ static void gl_debug_dump(int w, int h)
         free(px);
         free(rgb);
     }
+}
+
+/* (the one-screen interface's own presenter, plat_gl_view.c, presents too: its frames count and dump alike) */
+void eidos_gl_dump_frame(int w, int h)
+{
+    gl_debug_dump(w, h);
 }
 
 EidosGl *eidos_gl_create(SDL_Window *window)

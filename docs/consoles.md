@@ -119,7 +119,12 @@ The Vita takes the native 32-bit route, not wasm2c: its Cortex-A9 at 444 MHz
 has no room for the bounds checks, and the native build is ILP32 already.
 VitaSDK's Docker image (`vitasdk/vitasdk`) has SDL3, vitaGL and kubridge;
 the build is this project's CMake with `vita.toolchain.cmake`, packaged by
-`vita_create_vpk` (title id `EIDS00001`).
+`vita_create_vpk` (title id `EIDS00001`).  A VitaSDK toolchain unpacked by
+hand (the Windows one of `vitasdk/autobuilds` builds it too) needs these
+packages of `vitasdk/packages` in its `arm-vita-eabi` folder: zlib, taihen,
+kubridge, libmathneon, SceShaccCgExt, vitaShaRK, vitaGL, sdl3 and
+vita-rss-libdl (the libdl that calls SceSblSsMgr's hash; vita-libdl is
+another library with the same file names).
 
 - **The DS's layout.** ARM EABI aligns a 64-bit member to 8 and sizes an
   enum to its values; the DS does neither.  The game's sources get
@@ -128,7 +133,20 @@ the build is this project's CMake with `vita.toolchain.cmake`, packaged by
   the system's own layout and enum size.
 - **The program's folder** is `ux0:data/eidos/` (extract/, profile/,
   args.txt, env.txt, stderr.txt), the ROM the first `.nds` file there; the
-  C heap is 160 MiB (with 256 MiB the GPU's memory did not fit).
+  C heap is 160 MiB.  The package asks for the extended memory budget
+  (`ATTRIBUTE2=12` in param.sfo: about 365 MiB in place of an application's
+  256), which the heap beside the GPU's memory and vitaGL's pools needs.
+- **Clocks and cores.** At start the program sets the CPU to 444 MHz (an
+  application starts at 333), the bus and the GPU to 222 and the GPU's
+  crossbar to 166, and says the clocks and the free memory once in
+  stderr.txt (`eidos: vita: clocks ...; free memory ...`).  The C library
+  counts one core, so `bw_cpu_count` says 3 (the cores an application has):
+  the screens' compositor then has two workers.  The game's thread is kept on
+  core 0 and the threads it starts take cores 1 and 2 in turn.  For a
+  comparison on a console, in env.txt: `EIDOS_VITA_CLOCKS=0` (the system's
+  clocks), `EIDOS_VITA_PIN=0` (threads on any core), `EIDOS_VITA_CORES=1` or
+  `2` (fewer cores counted).  None of the three is measured on a console
+  yet; Vita3K shows the memory and the core count's effect, not the clocks.
 - **The presenter.** OpenGL through vitaGL when the player has extracted
   the console's shader compiler (`ur0:data/libshacccg.suprx`, or
   `ur0:data/external/`); it comes from the player's own firmware and is
@@ -237,8 +255,16 @@ the hardware.
 | Switch (Ryubing 1.3.3) | field, walking (bench-field.sav), 600 frames | desktop OpenGL 4.3 (Mesa) | 124.7 ms (8 fps) | step 13.6, 3D geometry 29.5, 2D 28.5, present 11 ms |
 | Vita (Vita3K) | opening, frames 800-1700 | vitaGL | 32.9 ms (30 fps) | present 0.4 ms; SDL's renderer on GXM ran the same opening at about 8 fps |
 
-The Vita's field is not measured: Vita3K does not raise the prefetch abort
-a call through a DS code address needs (above).
+| Vita (Vita3K) | field, walking (Nimbasa City), 649 frames, 2026-12-01 | vitaGL, 3D by the CPU at DS resolution | 23 to 26 ms a step: the game at 60 to 67% of its speed, 16 to 19 pictures shown a second | the 3D rasteriser 27 to 31 ms on each frame with 3D (every second one), the 2D compose 5 to 6 ms on each frame drawn, the game's own code 2.4 ms |
+
+The field needs every code pointer of the game's data relocated: Vita3K does
+not raise the prefetch abort a call through a DS code address needs (above),
+and neither hands a bad read to the port.  hyle's `bench-field.sav` stands on
+a gimmick map, whose tables the pin does not list yet, so the Vita's row is a
+save in Nimbasa City.  The frame time counts the game's steps: behind by two
+frames or more, the port shows one frame in up to four (`boot_frame`,
+`demo/eidos_boot.c`), so the pictures shown a second are the run's frames
+with a present.
 
 ### The Switch without the bounds checks (2026-11-09)
 

@@ -72,6 +72,16 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Colosseum**: Completed the Union Room Colosseum for one-screen link battles, adding the missing south wall with slanted corners and a recessed entrance passage over the entry mat to close the open void.
 - **Generated Wall Shading**: Fixed diagonal shading seams on generated back faces mirrored from vertex-colored geometry (previously flattened to one averaged color per triangle instead of preserving the source's per-vertex gradient), affecting the Driftveil Gym lifts and arrow signs, Opelucid Gym statues, Village Bridge street lamps, Abundant Shrine house roof, and a round-ended building in Undella Town.
 
+### Engine & Performance
+- **Frame Skipping Under Load**: Skips rendering frames dropped from display (up to three in a row) when the game falls two or more frames behind, improving performance on slow hardware. Game logic still runs every frame.
+- **Software 2D Compositor**: Optimized the software 2D compositor with pixel-identical output: it decodes text layers one scanline at a time, skips layers and sprites with no pixels on a scanline, and copies unoccluded opaque 3D pixels directly. Overworld frame composition on the PS Vita build takes about a quarter of the previous time (22 ms to 6 ms in Vita3K).
+- **Software 3D Rasteriser**: Optimized the software 3D rasteriser with pixel-identical output: it steps depth, colour, and texture coordinates exactly along each span instead of dividing per pixel, and 32-bit ARM performs division via a floating-point estimate with exact correction. Title screen 3D rendering on the PS Vita build takes about a fifth of the previous time (103 ms to 21 ms in Vita3K).
+
+### Consoles
+- **PS Vita Overworld**: Fixed the PS Vita build stopping after the main menu: builds made without a ROM image treated 28 function pointers in the game's graphics loader table as data, causing the Vita to execute the original DS code behind them. The overworld now loads and runs.
+- **PS Vita Memory, Clocks & Cores**: The PS Vita build requests the extended memory budget (about 365 MiB instead of 256 MiB), runs the CPU at 444 MHz with maximum bus and GPU clocks, and uses all three application cores for rendering (previously one). Fixed a post-title-screen crash caused by undersized thread stacks.
+- **Console Network Calls**: Fixed native console builds linking the port's network code to the game's own `connect`, `recv`, `send`, `shutdown`, and `socket` functions instead of the system socket functions, which broke multiplayer and all other network features on the PS Vita.
+
 ### Fixes
 - **Double Battle Targets**: Fixed the one-screen target picker falling back from on-sprite markers to a list menu after an opposing Pokémon faints, with the fainted Pokémon listed first (#60).
 - **Move Order in Plasma and Harmonia**: Fixed the summary screen ignoring `A` and clicks on moves in the Plasma and Harmonia styles, preventing move reordering (#59).

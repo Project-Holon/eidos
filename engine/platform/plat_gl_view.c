@@ -289,6 +289,7 @@ int eidos_gl_view_read(EidosGl *g, unsigned char *rgba)
 void eidos_gl_view_end(EidosGl *g)
 {
     if (g != NULL) {
+        eidos_gl_dump_frame(g_view.win_w, g_view.win_h);    /* (EIDOS_GL_DUMP: a test's picture) */
         eidos_gl_swap(g);
     }
 }

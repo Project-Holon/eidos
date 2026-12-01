@@ -519,9 +519,112 @@ unsigned long long bw_clock_ns(void)
 #include <unistd.h>
 #include <time.h>
 
+#if defined(__vita__)
+#include <psp2/kernel/threadmgr.h>
+/* The Vita's own mutex and condition, not the C library's pthread ones.  VitaSDK's pthread waits by polling (a
+ * semaphore wait with a 500 us time-out, again and again, so that a wait can be cancelled): every waiting thread
+ * wakes two thousand times a second, and in Vita3K a wake-up that came as a poll ended was lost (the game's
+ * threads all waited for the token, the idle thread among them while it held it).  The system's condition waits
+ * in the kernel.  It is bound to one mutex when it is made, so it is made at its first wait, with the mutex that
+ * wait holds; every wait on it must hold that same mutex, as every use in the port does. */
+struct BwMutex  { SceUID id; };
+struct BwCond   { SceUID id; SceUID mutex; };
+#else
 struct BwMutex  { pthread_mutex_t mx; };
 struct BwCond   { pthread_cond_t cv; };
-struct BwThread { pthread_t th; void (*fn)(void *); void *arg; };
+#endif
+struct BwThread { pthread_t th; void (*fn)(void *); void *arg; int core; };   /* (core: the Vita's, below) */
+
+/* every started thread's stack (bw_thread_start) */
+#define BW_THREAD_STACK (1024u * 1024u)
+
+#if defined(__vita__)
+
+BwMutex *bw_mutex_create(void)
+{
+    BwMutex *m = (BwMutex *)malloc(sizeof(*m));
+
+    if (m == NULL || (m->id = sceKernelCreateMutex("eidos", 0, 0, NULL)) < 0) {
+        bw_panic("bw_mutex_create", 0, "sceKernelCreateMutex failed");
+    }
+    return m;
+}
+
+void bw_mutex_destroy(BwMutex *m)
+{
+    if (m != NULL) {
+        (void)sceKernelDeleteMutex(m->id);
+        free(m);
+    }
+}
+
+void bw_mutex_lock(BwMutex *m)   { (void)sceKernelLockMutex(m->id, 1, NULL); }
+void bw_mutex_unlock(BwMutex *m) { (void)sceKernelUnlockMutex(m->id, 1); }
+
+BwCond *bw_cond_create(void)
+{
+    BwCond *c = (BwCond *)malloc(sizeof(*c));
+
+    if (c == NULL) {
+        bw_panic("bw_cond_create", 0, "out of memory");
+    }
+    c->id = -1;                 /* made at the first wait, with that wait's mutex */
+    c->mutex = -1;
+    return c;
+}
+
+void bw_cond_destroy(BwCond *c)
+{
+    if (c != NULL) {
+        if (c->id >= 0) {
+            (void)sceKernelDeleteCond(c->id);
+        }
+        free(c);
+    }
+}
+
+void bw_cond_wait(BwCond *c, BwMutex *m)
+{
+    if (c->id < 0) {
+        /* (the caller holds m, so two first waits cannot meet here) */
+        c->id = sceKernelCreateCond("eidos", 0, m->id, NULL);
+        c->mutex = m->id;
+        if (c->id < 0) {
+            bw_panic("bw_cond_wait", 0, "sceKernelCreateCond failed");
+        }
+    }
+    if (c->mutex != m->id) {
+        bw_panic("bw_cond_wait", 0, "a condition waited on with two mutexes");
+    }
+    {
+        /* EIDOS_VITA_COND_POLL=<microseconds> (a test's): the wait also ends after that long, so its caller
+         * looks at what it waits for again without a wake-up (every caller waits in a loop).  It tells a lost
+         * wake-up from a wait for something that never comes. */
+        static int poll = -1;
+
+        if (poll < 0) {
+            const char *v = getenv("EIDOS_VITA_COND_POLL");
+
+            poll = v != NULL ? atoi(v) : 0;
+        }
+        if (poll > 0) {
+            unsigned int us = (unsigned int)poll;
+
+            (void)sceKernelWaitCond(c->id, &us);
+        } else {
+            (void)sceKernelWaitCond(c->id, NULL);
+        }
+    }
+}
+
+void bw_cond_broadcast(BwCond *c)
+{
+    if (c->id >= 0) {           /* (never waited on: nobody to wake) */
+        (void)sceKernelSignalCondAll(c->id);
+    }
+}
+
+#else
 
 BwMutex *bw_mutex_create(void)
 {
@@ -570,9 +673,41 @@ void bw_cond_broadcast(BwCond *c)
     pthread_cond_broadcast(&c->cv);
 }
 
+#endif
+
+#if defined(__vita__)
+#include <stdio.h>
+/* The Vita's three cores an application has (SCE_KERNEL_CPU_MASK_USER_0..2).
+ * A thread is made with affinity 0 (any core), so the game's thread and the
+ * compositor's workers could share one core while another idles: the thread
+ * that starts the first worker (the game's) keeps core 0, the workers and
+ * the battle map's builder take cores 1 and 2 in turn.  EIDOS_VITA_PIN=0 in
+ * env.txt leaves every thread on any core, for a comparison on a console:
+ * nobody has measured which is faster for this program. */
+static int vita_pin_on(void)
+{
+    const char *v = getenv("EIDOS_VITA_PIN");
+
+    return v == NULL || v[0] != '0';
+}
+
+/* the calling thread on core `core` (0 to 2) */
+static void vita_pin(int core)
+{
+    static const int mask[3] = { 0x10000, 0x20000, 0x40000 };
+
+    if (vita_pin_on()) {
+        (void)sceKernelChangeThreadCpuAffinityMask(0, mask[core]);
+    }
+}
+#endif
+
 static void *bw_thread_entry(void *p)
 {
     BwThread *t = (BwThread *)p;
+#if defined(__vita__)
+    vita_pin(t->core);
+#endif
     t->fn(t->arg);
     return NULL;
 }
@@ -585,8 +720,38 @@ BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
     }
     t->fn = fn;
     t->arg = arg;
-    if (pthread_create(&t->th, NULL, bw_thread_entry, t) != 0) {
-        bw_panic("bw_thread_start", 0, "pthread_create failed");
+    t->core = 0;
+#if defined(__vita__)
+    {
+        /* (threads are started by the game's thread and, for the battle map's builder, one at a time) */
+        static unsigned started;
+
+        if (started == 0u) {
+            vita_pin(0);
+            /* (sysconf's count, which the compositor's workers came from before bw_cpu_count said 3) */
+            fprintf(stderr, "eidos: vita threads: %s (sysconf counts %ld)\n",
+                    vita_pin_on() ? "the starting thread on core 0, the others on cores 1 and 2" : "on any core",
+                    sysconf(_SC_NPROCESSORS_ONLN));
+        }
+        t->core = 1 + (int)(started++ % 2u);
+    }
+#endif
+    {
+        /* A stack of its own size, the same on every system: the default is each system's own (1 MiB on
+         * Windows, 8 MiB on Linux, 512 KiB on macOS, far less on the Vita), and what runs on these threads (the
+         * battle map's builder) was written against Windows's. */
+        pthread_attr_t attr;
+        int made = pthread_attr_init(&attr) == 0;
+
+        if (made) {
+            (void)pthread_attr_setstacksize(&attr, BW_THREAD_STACK);
+        }
+        if (pthread_create(&t->th, made ? &attr : NULL, bw_thread_entry, t) != 0) {
+            bw_panic("bw_thread_start", 0, "pthread_create failed");
+        }
+        if (made) {
+            (void)pthread_attr_destroy(&attr);
+        }
     }
     return t;
 }
@@ -641,9 +806,17 @@ unsigned long long bw_thread_self_id(void)
 
 unsigned bw_cpu_count(void)
 {
+#if defined(__vita__)
+    /* the three cores an application has (the fourth is the system's); EIDOS_VITA_CORES=1 or 2 in env.txt
+     * counts fewer, for a comparison (1: the screens are drawn by the game's thread alone) */
+    const char *v = getenv("EIDOS_VITA_CORES");
+
+    return v != NULL && (v[0] == '1' || v[0] == '2') ? (unsigned)(v[0] - '0') : 3u;
+#else
     long n = sysconf(_SC_NPROCESSORS_ONLN);
 
     return n > 0 ? (unsigned)n : 1u;
+#endif
 }
 
 unsigned long long bw_clock_ns(void)

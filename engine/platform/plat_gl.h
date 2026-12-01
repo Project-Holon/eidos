@@ -28,6 +28,9 @@ void eidos_gl_present_panel(EidosGl *gl, int out_w, int out_h, const SDL_Rect ds
                             const SDL_Rect *panel);
 /* SDL_GL_SwapWindow, its vblank wait counted as the pacing's (prof.h). */
 void eidos_gl_swap(EidosGl *gl);
+/* A test's picture of the window before a swap (EIDOS_GL_DUMP, docs/
+ * test-switches.md): called once a presented frame by each presenter. */
+void eidos_gl_dump_frame(int w, int h);
 /* VSync on or off: the swap waits for the vblank or not. */
 void eidos_gl_set_vsync(EidosGl *gl, int on);
 

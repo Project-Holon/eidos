@@ -181,6 +181,39 @@ static HostRec   *g_cur;     /* the record running code now (the token's) */
 
 static void thread_over(HostRec *r);
 
+/* A test's trace of the hand-off (docs/test-switches.md, EIDOS_OS_TRACE): one line an event, the file opened,
+ * appended to and closed for each, so the lines are on the disk whatever happens to the program after. */
+#include <stdarg.h>
+#include <stdio.h>
+
+static void os_trace(const char *fmt, ...)
+{
+    static int on = -1;
+    static unsigned long count, from;
+    static char path[260];
+    va_list ap;
+    FILE *f;
+
+    if (on < 0) {
+        const char *p = getenv("EIDOS_OS_TRACE"), *n = getenv("EIDOS_OS_TRACE_FROM");
+
+        on = p != NULL && p[0] != '\0' && strlen(p) < sizeof path;
+        if (on) {
+            strcpy(path, p);
+            from = n != NULL ? strtoul(n, NULL, 10) : 0ul;
+        }
+    }
+    if (!on || count++ < from || (f = fopen(path, "a")) == NULL) {
+        return;
+    }
+    fprintf(f, "%lu host %llx: ", count, bw_thread_self_id());
+    va_start(ap, fmt);
+    vfprintf(f, fmt, ap);
+    va_end(ap);
+    fputc('\n', f);
+    fclose(f);
+}
+
 /* Lock not held.  The thread is over: back to its trampoline, which
  * returns (thread_over); in the wasm32 build its fiber ends here. */
 #if defined(__wasm__)
@@ -390,6 +423,7 @@ static void thread_over(HostRec *r)
 {
     bw_mutex_lock(g_mx);
     r->finished = 1;
+    os_trace("over: rec %p (thread %p), token %p", (void *)r, (void *)r->thread, (void *)g_token);
     /* The token of a thread that dies is handed over: the thread that
      * held it is gone, and a wait for a token that will never come must
      * not hang.  The thread that takes it over is the one the reset
@@ -418,6 +452,8 @@ static void host_switch(OSThread *from, OSThread *to)
 
     bw_mutex_lock(g_mx);
     g_token = to;
+    os_trace("switch from %p (rec %p, state %d) to %p (rec %p, started %d)", (void *)from, (void *)fr,
+             (int)from->state, (void *)to, (void *)tr, tr->started);
     if (!tr->started) {
         tr->started = 1;
         tr->host = bw_thread_start(trampoline, tr);
@@ -434,6 +470,7 @@ static void host_switch(OSThread *from, OSThread *to)
         }
     }
     wait_token(fr);
+    os_trace("back on %p (rec %p)", (void *)from, (void *)fr);
     bw_mutex_unlock(g_mx);
     resume(fr);
 }
@@ -451,6 +488,8 @@ int bw_os_frame_delegate(BwOsHaltHook hook, void *user)
         g_frame_rec = me;          /* the first thread to run a frame */
         g_frame_host = bw_thread_self_id();
     }
+    os_trace("frame asked by rec %p (thread %p); frame rec %p, its host %llx; token %p", (void *)me,
+             (void *)me->thread, (void *)g_frame_rec, g_frame_host, (void *)g_token);
     /* The frame thread runs its own frames.  It is told by its host thread
      * as well as by the token: after a restart it is back in the old idle
      * loop while the next run's launcher holds the token, and asking

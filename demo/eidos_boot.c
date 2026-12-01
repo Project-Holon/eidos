@@ -357,6 +357,7 @@ typedef struct BootRun {
     u32 skipped;       /* presents skipped in a row (badly behind)       */
     u64 ff_shown_ns;   /* fast forward: when a frame was last shown      */
     int ff_skip;       /* fast forward: this frame is neither drawn nor shown */
+    int lag_skip;      /* badly behind: this frame is neither drawn nor shown */
     u32 ff_since;      /* fast forward: frames since one was shown        */
     u64 audio_rem;     /* the output-frame remainder, in clock units     */
     u8 *top;
@@ -1779,8 +1780,8 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
         return;
     }
     boot_ui_frame(run);
-    if (run->ff_skip) {
-        return;     /* fast forward: this frame is not shown (boot_frame) */
+    if (run->ff_skip || run->lag_skip) {
+        return;     /* fast forward, or badly behind: this frame is not shown (boot_frame) */
     }
     if (eidos_ui_quiet() && (bw_io_read32(0x04000064u) & 0x80000000u) == 0u) {
         /* the preview's cut covers the whole window: the game's screens and
@@ -2956,6 +2957,23 @@ static void boot_frame(void *user)
             && !eidos_ui_script_draw();     /* a test's picture is about to be taken */
         run->ff_since = run->ff_skip ? run->ff_since + 1u : 0u;
     }
+    /* Badly behind (two frames or more): this frame will not be shown (the
+     * present below, at most three in a row), so it is not composed either,
+     * as a fast-forward frame is not.  Composing costs more than the game's
+     * step on a slow host, so drawing the frames that are dropped kept the
+     * host behind.  Not for a frame something reads: the display capture, a
+     * test's picture, a --screenshot or EIDOS_SHOT_EVERY run. */
+    {
+        static int shots = -1;
+
+        if (shots < 0) {
+            shots = g_shot_count != 0 || getenv("EIDOS_SHOT_EVERY") != NULL;
+        }
+        run->lag_skip = !run->ff_skip && !shots && run->plat != NULL
+            && eidos_platform_lag_frames(run->plat) >= 2u && run->skipped < 3u
+            && (bw_io_read32(0x04000064u) & 0x80000000u) == 0u
+            && !eidos_ui_script_draw();
+    }
 #endif
     /* (a test script's `freeze`: the game stands where it is, the screens
      * are composed and the interface drawn from what it left) */
@@ -3014,7 +3032,8 @@ static void boot_frame(void *user)
          * speed the host reaches. */
         if (run->ff_skip) {
             run->skipped = 0;
-        } else if (eidos_platform_lag_frames(run->plat) >= 2u && run->skipped < 3u) {
+        } else if (run->lag_skip
+                   || (eidos_platform_lag_frames(run->plat) >= 2u && run->skipped < 3u)) {
             run->skipped++;
         } else {
             run->skipped = 0;
@@ -4360,6 +4379,8 @@ static int boot_launcher_arg(int argc, char **argv, int *i, int apply)
 
 #if defined(__vita__)
 #include <sys/stat.h>
+#include <psp2/kernel/sysmem.h>
+#include <psp2/power.h>
 
 /* VitaSDK's C library takes these from the program: the heap the game's
  * malloc may use (the DS memory, the decoded assets, SDL) and the main
@@ -4369,6 +4390,81 @@ static int boot_launcher_arg(int argc, char **argv, int *i, int apply)
  * too little for it) */
 unsigned int _newlib_heap_size_user = 160u * 1024u * 1024u;
 unsigned int sceUserMainThreadStackSize = 4u * 1024u * 1024u;
+
+/* The console's clocks, and what the program was given, said once in
+ * stderr.txt.
+ *
+ * A Vita application starts with its CPU at 333 MHz: 444 is the highest an
+ * application may ask for, with the bus and the GPU at 222 and the GPU's
+ * crossbar at 166 (the system rounds each to a step it has, and the line
+ * says what it took).  EIDOS_VITA_CLOCKS=0 in env.txt leaves the system's
+ * own, for a comparison on a console.
+ *
+ * The memory: the package asks for the extended budget (CMakeLists.txt,
+ * ATTRIBUTE2: about 365 MiB in place of 256), and the line says what is free
+ * after the C heap above was taken: the user pool (the game's own blocks
+ * outside the heap, vitaGL's RAM pool), the GPU's (CDRAM) and the physically
+ * contiguous pool. */
+static void vita_system_setup(void)
+{
+    SceKernelFreeMemorySizeInfo mem;
+    const char *clocks = getenv("EIDOS_VITA_CLOCKS");
+
+    if (clocks == NULL || strcmp(clocks, "0") != 0) {
+        (void)scePowerSetArmClockFrequency(444);
+        (void)scePowerSetBusClockFrequency(222);
+        (void)scePowerSetGpuClockFrequency(222);
+        (void)scePowerSetGpuXbarClockFrequency(166);
+    }
+    memset(&mem, 0, sizeof mem);
+    mem.size = (int)sizeof mem;
+    (void)sceKernelGetFreeMemorySize(&mem);
+    fprintf(stderr, "eidos: vita: clocks cpu %d bus %d gpu %d xbar %d MHz; free memory user %d cdram %d phycont %d KiB; "
+            "C heap %u KiB\n", scePowerGetArmClockFrequency(), scePowerGetBusClockFrequency(),
+            scePowerGetGpuClockFrequency(), scePowerGetGpuXbarClockFrequency(), mem.size_user / 1024,
+            mem.size_cdram / 1024, mem.size_phycont / 1024, _newlib_heap_size_user / 1024u);
+}
+
+/* EIDOS_VITA_HEARTBEAT=1 (a test's): a thread that calls vita_heartbeat twice a
+ * second and does nothing else.  Vita3K's GDB stub cannot interrupt a running
+ * game, so a debugger breaks on that function to stop a game that hangs and
+ * read every thread's stack (docs/test-switches.md). */
+#include <pthread.h>
+#include <psp2/kernel/threadmgr.h>
+
+__attribute__((noinline)) void vita_heartbeat(void);
+void vita_heartbeat(void)
+{
+    static volatile unsigned beats;
+
+    beats++;
+}
+
+static unsigned g_vita_beat_us = 500000u;
+
+static void *vita_heartbeat_main(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        (void)sceKernelDelayThread(g_vita_beat_us);
+        vita_heartbeat();
+    }
+    return NULL;
+}
+
+static void vita_heartbeat_start(void)
+{
+    pthread_t t;
+    const char *e = getenv("EIDOS_VITA_HEARTBEAT");
+
+    if (e != NULL) {
+        /* (a number above 1 is the beat's period in milliseconds: a sampling profile wants more of them) */
+        if (atoi(e) > 1) {
+            g_vita_beat_us = (unsigned)atoi(e) * 1000u;
+        }
+        (void)pthread_create(&t, NULL, vita_heartbeat_main, NULL);
+    }
+}
 
 /* A Vita app has no command line: its arguments are made as the phones'
  * are (host/main.c, mobile_args), from its folder ux0:data/eidos/:
@@ -4441,6 +4537,8 @@ static char **vita_args(int *argc)
         }
         fclose(f);
     }
+    vita_system_setup();        /* (after env.txt: EIDOS_VITA_CLOCKS) */
+    vita_heartbeat_start();
     snprintf(file, sizeof file, "%sargs.txt", dir);
     if ((f = fopen(file, "r")) != NULL) {
         while (n < 63 && fgets(line, sizeof line, f) != NULL) {
