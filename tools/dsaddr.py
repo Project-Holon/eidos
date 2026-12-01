@@ -409,7 +409,7 @@ def _pp_line_bounds(m: str, off: int):
 class Site:
     __slots__ = ("kind", "line", "value", "region", "start", "end", "text",
                  "type", "form", "via", "call", "prev_op", "next_op", "asm",
-                 "uses", "note")
+                 "uses", "note", "inner")
 
     def __init__(self, kind, line, value, start, end, text, type_=None,
                  form=None, via=None):
@@ -429,6 +429,8 @@ class Site:
         self.asm = False
         self.uses = None          # 'define': where the constant is used
         self.note = None
+        self.inner = None         # 'rewrite' of an expression operand: its
+                                  # text's (start, end) in the source
 
 
 # ---------------------------------------------------------------------------
@@ -572,6 +574,35 @@ def _postfix_after(m: str, i: int) -> bool:
     return q < len(m) and (m[q] in "([." or m.startswith("->", q))
 
 
+def _shift_group(m: str, a: int, b: int) -> bool:
+    """Whether m[a:b], the text before a sum's last `+`, is one parenthesised
+    group whose own top level is a shift (`((x & 0x3c) >> 2) << 14`).  A
+    shift's result is a number, never a pointer, so `m[a:b] + address` is an
+    address; `base + address` proves nothing (base may be a host pointer)."""
+    a = _skip_ws_fwd(m, a)
+    e = _skip_ws_back(m, b - 1)
+    if a >= e or m[a] != "(" or m[e] != ")" or _match_fwd(m, a) != e:
+        return False
+    depth, shift = 0, False
+    i = a + 1
+    while i < e:
+        c = m[i]
+        if c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif depth == 0:
+            if m.startswith("<<", i) or m.startswith(">>", i):
+                if m.startswith("=", i + 2):
+                    return False            # a shift assignment
+                shift = True
+                i += 1
+            elif c in "?:,<>=&|^!{};+-":
+                return False                # something else at the top level
+        i += 1
+    return shift
+
+
 def _cast_at(m: str, ls: int, lend: int, ptr_typedefs, ident: bool):
     """Whether the operand starting at the token m[ls:lend] is the operand
     of a cast.  Returns (cast_kind, open_, close, a, b, form): the cast's
@@ -601,6 +632,18 @@ def _cast_at(m: str, ls: int, lend: int, ptr_typedefs, ident: bool):
             close = _match_fwd(m, p)
             if close > 0:
                 a, b = p, close + 1
+                form = "expr"
+                p = pp
+    else:
+        # `(T *)((x << 14) + 0x06200000)`: the token closes a parenthesised
+        # sum that is the cast's operand, and the sum's other term is a
+        # shift's result, a number.
+        q = _skip_ws_fwd(m, b)
+        if p >= 0 and m[p] == "+" and (p == 0 or m[p - 1] != "+") and q < len(m) and m[q] == ")":
+            open2 = _match_back(m, q)
+            pp = _skip_ws_back(m, open2 - 1) if open2 > 0 else -1
+            if pp >= 0 and m[pp] == ")" and _shift_group(m, open2 + 1, p):
+                a, b = open2, q + 1
                 form = "expr"
                 p = pp
     if ident and form == "paren" and _postfix_after(m, b):
@@ -771,6 +814,8 @@ def analyse(src: str):
         cands.append(Site("rewrite", line_of(ls), value, open_, b,
                           "((%s)bw_ds_ptr(%s))" % (type_text, inner),
                           type_text, form, via))
+        if form.startswith("expr"):
+            cands[-1].inner = (a + 1, b - 1)
 
     # 1. Literals.
     pending = []
@@ -883,11 +928,39 @@ def analyse(src: str):
                     if cast[0] == "ptr":
                         cast_site(s, cast, None, prm, "callee %s(%s)" % (name, prm))
 
-    # Keep the outermost of overlapping candidates.
+    # Keep the outermost of overlapping candidates; a candidate that lies
+    # whole inside the operand of the one kept is rewritten there, in the
+    # operand's text (`(T *)(*(u16 *)0x04001008 + 0x06200000)`: both casts).
     cands.sort(key=lambda s: (s.start, -s.end))
+
+    def outermost(group, lo, hi):
+        out, last = [], lo
+        for s in group:
+            if s.start >= last and s.end <= hi:
+                out.append(s)
+                last = s.end
+        return out
+
+    def with_nested(s):
+        if s.inner is None:
+            return
+        lo, hi = s.inner
+        nested = outermost([c for c in cands if c is not s and lo <= c.start and c.end <= hi], lo, hi)
+        if not nested:
+            return
+        parts, pos = [], lo
+        for c in nested:
+            with_nested(c)
+            parts.append(src[pos:c.start])
+            parts.append(c.text)
+            pos = c.end
+        parts.append(src[pos:hi])
+        s.text = "((%s)bw_ds_ptr(%s))" % (s.type, "".join(parts).strip())
+
     rewrites, last_end = [], -1
     for s in cands:
         if s.start >= last_end:
+            with_nested(s)
             rewrites.append(s)
             last_end = s.end
     taken = sorted([(s.start, s.end) for s in rewrites] +

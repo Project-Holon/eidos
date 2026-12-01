@@ -1227,6 +1227,19 @@ static void identity_choose(void)
 
     g_identity = 0;
     if (!identity_wanted()) {
+        /* Movable blocks by request (BW_DS_IDENTITY=0, the Vita's mode run on
+         * this host): the DS's own ranges are reserved with no access where
+         * the host lets them be, so a DS address used as a pointer faults
+         * every time, as on the Vita (every DS address lies in its kernel's
+         * half), and is not a read or a write of whatever the host happened
+         * to put there. */
+        if (sizeof(void *) == 4u) {
+            int i;
+
+            for (i = 0; i < IDENTITY_WINDOWS; i++) {
+                (void)bw_vm_reserve_at((size_t)k_identity_base[i], IDENTITY_WINDOW);
+            }
+        }
         return;
     }
     g_main = (u8 *)bw_vm_reserve_at((size_t)BW_DS_MAIN_BASE, BW_DS_MAIN_SIZE);

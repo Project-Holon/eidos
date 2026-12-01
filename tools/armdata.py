@@ -1196,11 +1196,18 @@ class Model:
             return True                         # a linker veneer is code
         if self._image_island(tgt):
             return True                         # the same, read from the image
+        # A function a source defines at this address, by name.  Before the
+        # metadata's own word on the address: data_objects.json lists the
+        # SDK's three-word functions that only jump on (NNS_GfdFuncLoadBGPltt
+        # and the 27 beside it in gNNSiGfdVramLoadFuncTable) as data, and a
+        # build with no ARM9 image to look at (every release build, the
+        # consoles') then made the table's words data pointers: a call
+        # through one faulted on a PC and ran the copied ARM bytes on a Vita.
+        if (tgt & ~1) in self.func_names:
+            return True
         kind = self.extern_kinds.get(tgt)
         if kind is not None:
             return kind == "func"
-        if (tgt & ~1) in self.func_names:
-            return True
         if self.data_range and self.data_range[0] <= tgt < self.data_range[1]:
             return False
         sec = self.layout.section(tgt)

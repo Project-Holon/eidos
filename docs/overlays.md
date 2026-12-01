@@ -92,6 +92,18 @@ has another normalised prototype panics in the trampoline instead of being
 called through the wrong type; a prototype that cannot be normalised (a
 struct by value, a float, `...`) makes a trampoline that only panics.
 
+Five trampolines have a C library function's name: the game's own socket
+layer (GameSpy's `gsplatformsocket.c`, overlay 9) defines `connect`, `recv`,
+`send`, `shutdown` and `socket`, and overlay 114 calls them. A global
+function of such a name collides with the C library's in a native build: the
+linker refuses the two definitions, or, where the library has one function a
+file, gives the port's own network code (`sdk/mod_net.c`) the game's function
+without a word (the PS Vita build did, until 2026-12-01). ovlink therefore
+emits the trampoline of a `<sys/socket.h>` name as `bw_game_<name>`, and the
+header of each overlay that calls it defines the plain name to that
+(`HOST_NAMES`, `tools/ovlink.py`). A source outside the overlays that called
+one would get the C library's function, so ovlink stops with an error there.
+
 ## Code addresses written as literals
 
 `(void *)0x021B6279` in an ov179 source is a Thumb function's address passed

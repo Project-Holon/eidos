@@ -223,7 +223,10 @@ function(eidos_overlays name)
         ${_eidos_ovl_tools}/overlay_table.py
         ${_eidos_ovl_tools}/ovlink_exclusions.txt
         ${_eidos_ovl_tools}/../sdk/asm/ov
-        ${A_ROOT}/layout/layout.json)
+        ${A_ROOT}/layout/layout.json
+        # (the overlays' pointer words: a word newly marked as a pointer is a
+        # relocation the plan must write)
+        ${A_ROOT}/layout/data_objects.json)
     # Port C for single overlay functions (tools/ovlink.py, --port-ov-dir):
     # the directory exists only while there is some.
     # Each file too, not only the directory: a patch's symbols block and

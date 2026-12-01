@@ -8,11 +8,32 @@ This file records that revision.
 
 ## The pin
 
-- Revision: `9402dda5747b169c96ef06f0f7c489861d198a44`
-- Date: 2026-11-27
-- Subject: Move stat-change var and party list type fields
+- Revision: `47a6f2793f623d0ee27a646a9f88ac803ace7aec`
+- Date: 2026-11-30
+- Subject: Weather table pointers into the weather overlays
 
-The step from `d0e437a095`: battle var 0x1F is named
+The step from `53e9fec1f9`: the field's weather table (ov021 `gWeatherTable`,
+0x021D8868) has its 15 task parameters marked as pointers into the weather
+overlays ov024 to ov028 (each entry's own overlay id says which).  The port
+relocates them like any data pointer: the target's bytes in main RAM are the
+same whichever weather overlay is loaded.  Before, each was a number, and
+with the DS memory in movable blocks (the Vita, `BW_DS_IDENTITY=0`) the
+field's weather set-up read through a DS address
+(WEATHER_TASK_LoadArchive).  With this and the step below the field loads
+and runs in that mode on Windows.  The ROM is byte-identical.
+
+The step before, from `9402dda574`: `layout/data_objects.json` marks a data word
+that holds the entry of a function in another overlay loaded with its own as
+a pointer (463 words in 71 objects of ov010, ov021 and ov054), each target
+with its overlay in the object's externs.  Before, such a word was a number:
+the port did not relocate it, and every call through it was a call to a DS
+code address (the field models' move procedures and attribute checks, each
+frame for each walking character), caught by the fault handler on Windows and
+on a Vita and not at all in Vita3K.  The port's overlay plan now rereads the
+file when it changes (cmake/overlays.cmake).  Also in the step: three ov198
+cursor callbacks recorded as matched.  The ROM is byte-identical.
+
+The step before, from `d0e437a095`: battle var 0x1F is named
 `WAZAVAR_RANK_EFFECT_STAT` (the stat a move's stat change raises, 10 for
 all five; the chance is var 0x26), so Ancient Power, Silver Wind and Ominous
 Wind's handler sets the stat, not a chance (sdk/handler_params.json follows

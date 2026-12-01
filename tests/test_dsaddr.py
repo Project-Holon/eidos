@@ -141,6 +141,21 @@ class Forms(unittest.TestCase):
         self.check("r = (vu32 *)(0x040000B0 + dmaNo * 12);",
                    "r = ((vu32 *)bw_ds_ptr(0x040000B0 + dmaNo * 12));")
 
+    def test_address_ends_a_sum_after_a_shift(self):
+        # the SDK's G2S_GetBG1CharPtr: the address is the sum's last term,
+        # and the other term is a shift's result, a number
+        self.check("p = (void *)(((n & 0x3c) << 14) + 0x06200000);",
+                   "p = ((void *)bw_ds_ptr(((n & 0x3c) << 14) + 0x06200000));")
+        self.check("p = (void *)((((n & 0x1f00) >> 8) << 11) + 0x06200000);",
+                   "p = ((void *)bw_ds_ptr((((n & 0x1f00) >> 8) << 11) + 0x06200000));")
+
+    def test_cast_inside_a_rewritten_cast(self):
+        # both casts are rewritten: the inner one in the outer one's operand
+        self.check("p = (void *)((((*(vu16 *)0x04001008 & 0x3c) >> 2) << 14) + 0x06200000);",
+                   "p = ((void *)bw_ds_ptr((((*((vu16 *)bw_ds_ptr(0x04001008u)) & 0x3c) >> 2) << 14) + 0x06200000));")
+        self.check("p = (u8 *)(0x06000000 + *(vu16 *)0x04000008);",
+                   "p = ((u8 *)bw_ds_ptr(0x06000000 + *((vu16 *)bw_ds_ptr(0x04000008u))));")
+
     def test_pointer_typedef_without_star(self):
         self.check("typedef volatile u16 *REGP;\nv = *(REGP)0x04000004;",
                    "typedef volatile u16 *REGP;\nv = *((REGP)bw_ds_ptr(0x04000004u));")
@@ -197,6 +212,12 @@ class LeftAlone(unittest.TestCase):
         self.same("y = (a) + 0x04000000;\n")
         self.same("y = sizeof(u8 *) + 0x04000000;\n")
         self.same("y = (u8 *)(base + 0x06000000);\n")
+        # the sum's other term is not a shift's result: nothing is proven
+        self.same("y = (u8 *)((base) + 0x06000000);\n")
+        self.same("y = (u8 *)((a + b) + 0x06000000);\n")
+        self.same("y = (u8 *)((n << 2) - 0x06000000);\n")
+        self.same("y = (u8 *)((n << 2) ? p : q + 0x06000000);\n")
+        self.same("y = (u8 *)((n <<= 2) + 0x06000000);\n")
 
     def test_outside_the_ds_regions(self):
         self.same("p = (u8 *)0x01FF8000;\n")
