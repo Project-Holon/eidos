@@ -34,7 +34,7 @@ The P1 entries that are not covered (**none**, **sheet**, **lower-only** or **pi
 5. The Bag in its "give item" and "pick a berry/item for a script" modes, if `bag` does not match them (check `recipe_bag.c` matching against `ItemMenuArgs` mode).
 6. Egg hatching (ov215), Hall of Fame (ov180), staff roll (ov181), The End (ov182), the save screen after the credits (ov205).
 7. Mail (ov136), Easy Chat (ov110), Trainer card signature (ov111 back side, `card` covers the front rows).
-8. C-Gear itself (mode 0/8 is drawn as the eidos bar plus a `lower_sheet`), C-Gear help (ov124), C-Gear power on/off (mode 9), dowsing (mode 6).
+8. C-Gear itself (mode 0/8 is drawn as the eidos bar plus its own sheet of tiles, `cgear_drop`), C-Gear help (ov124), C-Gear power on/off (mode 9), dowsing (mode 6).
 9. Musical: dress-up (ov133), the show (ov132), photo (ov112).
 10. Union Room lower screen (mode 2), Entralink lower screen (mode 3), the Entralink missions (ov071).
 11. In-game trade (ov119), the Pokemon Center PC's other boxes modes (ov170 is covered; check the deposit/withdraw modes the PC menu opens).
@@ -101,7 +101,7 @@ The "Reached from" column gives the code that starts the proc.
 
 | Screen | Where | Reached from | Covered | P |
 |---|---|---|---|---|
-| C-Gear panel | `ov029/c_gear.c:2345` (modes 0 and 8) | the field lower screen once obtained | **part** (`field`: own bar; the panel itself as `lower_sheet` behind the C-GEAR button) | P1 |
+| C-Gear panel | `ov029/c_gear.c:2345` (modes 0 and 8) | the field lower screen once obtained | **part** (`field`: own bar; the C-GEAR button's sheet has a tile for the three channels, the power and the Survey Radar. No tile yet for the Tag Log and the help, whose screens this view has not. The panel's layout editor and its skin button have none: they change the DS panel's own look only) | P1 |
 | No-gear panel | `ov030/no_gear.c:159` (mode 5) | before the C-Gear | **yes** (`field`) | P1 |
 | C-Gear power on/off prompt | `ov035/c_gear_power_onoff.c:195` (mode 9) | power button on the C-Gear | **sheet** | P2 |
 | C-Gear help | `ov124/cg_help.c:631` | C-Gear "?" | **none** | P2 |
@@ -111,7 +111,7 @@ The "Reached from" column gives the code that starts the proc.
 | IR: Feeling Check (compatibility) | `ov101/compatible_irc_sys.c:143`, menu `ov102`, touch test `ov103`, rhythm `ov104`, result `ov105`, ranking `ov106` | IR menu, `event_ircbattle.c:506` | **none** | P3 |
 | IR / Wireless trade | `ov119/pokemontrade_proc.c` + IR demo `ov117` | IR menu, Union Room | **none** | P3 |
 | Xtransceiver (live calls) | `ov172/comm_tvt_sys.c` and `ctvt_*.c` | C-Gear Wireless / IR, `event_wifi_proc.c:251` | **part** (`xtransceiver`: the call list; the talk/camera screens are **lower-only** or **none**) | P3 |
-| Survey Radar | `ov217/research_top.c`, `research_list.c`, `research_graph.c` | C-Gear, `ov010/event_research_radar.c:234` | **none** | P2 |
+| Survey Radar | `ov217/research_top.c`, `research_list.c`, `research_graph.c` | C-Gear, `ov010/event_research_radar.c:234` | **yes** (`recipe_menus.c`: the first screen, the survey list and the report as windows over the blurred field; reached by the C-Gear sheet's `SURVEY RADAR` tile) | P2 |
 | Entralink lower screen (Intrude) | `ov018/intrude_subdisp.c` (mode 3) | Entralink / visiting another world | **sheet** | P2 |
 | Union Room lower screen (chat) | `ov031/union_subdisp.c:303` (mode 2) | Union Room | **sheet** | P3 |
 | Union Room apps: card exchange, drawing, spinner | card `ov111` via `ov012/union_subproc.c:384`; drawing `ov023/oekaki.c:670`; spinner `ov137/guru2.c:130` | Union Room menu | **none** (card: check if `card` matches the comm mode) | P3 |
@@ -218,7 +218,7 @@ The mode table is `d_021D872C` in `ov021/field_subscreen.c`: 0x1C-byte rows of i
 | 1 Menu | `:629` `InitMenu` → `ov021/field_menu.c` | the X menu buttons | **yes** (`field-menu`) | P1 |
 | 2 Union Room | `:727` `InitUnion` → `ov031/union_subdisp.c:303` | the chat log, the scroll knob, the app buttons | **sheet** | P3 |
 | 3 Entralink (Intrude) | `:759` `InitIntrude` → `ov018/intrude_subdisp.c` | the Entralink town map, the connected players, missions | **sheet** | P2 |
-| 4 Beacon view | `:796` `InitBeaconView` → `ov032/beacon_view.c:2082` | pass-by trainer list, details (ov216) | **sheet** (reach in BW not confirmed) | P3 |
+| 4 Beacon view | `:796` `InitBeaconView` → `ov032/beacon_view.c:2082` | pass-by trainer list, details (ov216) | **sheet** (the C-Gear's Tag Log button, `ov029/c_gear.c` command 7, opens it. The one-screen C-Gear sheet has no tile for it until it has a screen of its own: as a sheet only its own touch button leaves it) | P3 |
 | 5 No C-Gear | `:597` `InitNoGear` → `ov030/no_gear.c:159` | the plain panel before the C-Gear | **yes** (`field`) | P1 |
 | 6 Dowsing | `:819` `InitDowsing` → `ov033/dowsing.c:306` | the Dowsing MCHN radar | **sheet** | P1 |
 | 7 Report | `:839` `InitReport` → `ov034/report.c:252` | the save report (party, badges, time) | **yes** (`save` for the X menu save; a script save in mode 7 falls to `field`) | P1 |

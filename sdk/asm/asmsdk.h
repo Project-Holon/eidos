@@ -165,6 +165,7 @@ struct PMiGenCallbackInfo;
 /* Cache maintenance (os_cache.o): no-ops on a coherent host            */
 /* ------------------------------------------------------------------ */
 
+void DC_FlushAll(void);                                           /* 0x02086284 */
 void DC_InvalidateRange(void *startAddr, u32 nBytes);             /* 0x020862B8 */
 void func_020862B8(void *startAddr, u32 nBytes);
 void DC_StoreRange(const void *startAddr, u32 nBytes);            /* 0x020862D4 */

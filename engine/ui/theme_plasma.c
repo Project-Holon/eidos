@@ -1504,13 +1504,17 @@ static int plasma_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame)
          * small square in the channel's colour; the row under the pointer
          * is the white chip. */
         static int lf, rt, sy;         /* the two sides at the sheet's top, in 1/256 of a pixel */
-        const int rh = 22, neck = 3;
-        int d = neck + frame->x * rh;
+        /* a row of two lines (a name and its state: the first `two` rows, recipe_field.c CG_STATE) and a
+         * row of one, which is shorter so the leaning sheet does not reach far over the world */
+        const int rh2 = 22, rh1 = 15, two = 4, neck = 3;
+        int rh = frame->x < two ? rh2 : rh1;
+        int d = neck + (frame->x < two ? frame->x * rh2 : two * rh2 + (frame->x - two) * rh1);
 #define CG_L(dd) (lf + (dd) * FP / 2)
 #define CG_R(dd) (rt + (dd) * FP / 2)
 
         if (strcmp(app, "cgear-sheet") == 0) {
-            int hh = neck + frame->w * rh + 2, yy, a = rx_bar_alpha > 0 ? rx_bar_alpha : 205;
+            int hh = neck + (frame->w < two ? frame->w * rh2 : two * rh2 + (frame->w - two) * rh1) + 2, yy;
+            int a = rx_bar_alpha > 0 ? rx_bar_alpha : 205;
             /* the C-GEAR button's two rules at the bar's foot, as "bar-button" drew them: the noted
              * button whose left rule is nearest the place the screen gives */
             int sep_l = frame->x, sep_r = frame->x + frame->h, best = 1 << 20, i;
@@ -1564,7 +1568,7 @@ static int plasma_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame)
             } else if (row > 0) {
                 ui_fill(c, CG_L(d) / FP + 6, sy + d, (CG_R(d) - CG_L(d)) / FP - 12, 1, R(0xFFFFFFu), 46);
             }
-            if (row < 3) {
+            if (col != 0) {             /* a tile with a mark (a channel, the power) */
                 ui_fill(c, tx - 9, sy + d + rh / 2 - 2, 4, 4, R(col), state == 0 ? 120 : state == 2 ? 255 : 210);
             }
             frame->x = tx;

@@ -3518,6 +3518,35 @@ static int saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     return 1;
 }
 
+/* The logo over a column `tot` tall, in a room `avail` tall that starts at
+ * y 6.  The logo keeps to the top and the column stands in the middle of the
+ * room under it, so the free room is under the logo and under the menu, not
+ * over the logo with the menu right against it.  The logo stands there only
+ * with LOGO_REST rows to spare, which leaves at least 12 between it and the
+ * column.  A logo too tall for that is made narrower, down to `min_w`,
+ * before it is left out.  Returns the column's top; *lh 0: no logo here. */
+#define LOGO_REST 28
+
+static int logo_over(int avail, int tot, int *lw, int *lh, int *ly, int min_w)
+{
+    int w0 = *lw, h0 = *lh, w = w0, h = h0, rest, under;
+
+    while (h > 0 && w - 4 >= min_w && avail - tot - h < LOGO_REST) {
+        w -= 4;
+        h = h0 * w / w0;
+    }
+    rest = avail - tot - h;
+    if (h <= 0 || rest < LOGO_REST) {
+        *lh = 0;
+        return 6 + (avail - tot) / 2;
+    }
+    *lw = w;
+    *lh = h;
+    *ly = 6 + rest / 8;
+    under = 6 + avail - (*ly + h);
+    return *ly + h + (under - tot) / 2;
+}
+
 static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     TtProc *p = NULL;
@@ -3800,13 +3829,14 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             right_x = (W - right_w) / 2;
             left_x = right_x;
             left_w = right_w;
-            logo_h = logo_h > 0 && avail - logo_h - gap >= tot ? logo_h : 0;
+            logo_h = tl.logo_h;         /* (the card's case above left it out) */
             card_h = tot;
-            block_h = logo_h > 0 ? logo_h + gap + card_h : card_h;
+            top = y = logo_over(avail, tot, &logo_w, &logo_h, &logo_y, 90);
+        } else {
+            top = 6 + (avail - block_h) / 2;
+            logo_y = top;
+            y = top + (logo_h > 0 ? logo_h + gap : 0);        /* the card's top */
         }
-        top = 6 + (avail - block_h) / 2;
-        logo_y = top;
-        y = top + (logo_h > 0 ? logo_h + gap : 0);        /* the card's top */
         rows_h = card_h;
         row_h = nrows > 0 ? clampi((rows_h - (nrows - 1) * 5) / nrows, 20, 34) : 26;
         logo_x = left_x + (left_w - logo_w) / 2;
@@ -3829,12 +3859,47 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 card_h -= 4;
             }
         }
-        top = 6 + (avail - tot) / 2;
-        if (logo_h > 0 && top - 4 >= logo_h) {
-            logo_x = (W - logo_w) / 2;
-            logo_y = top - logo_h - 4;
-        } else {
-            logo_h = 0;
+        {
+            /* Where the logo goes, in this order: over the column at its
+             * full size; beside the column's head, in the room at the left
+             * (a save's card and its rows fill the height), when that room
+             * is 100 wide; over the column made narrower, down to 90;
+             * beside it down to 70; nowhere. */
+            int lw = logo_w, lh = logo_h, sl = ui_safe_left(c);
+            int side = left_x - sl - 16 < logo_w ? left_x - sl - 16 : logo_w;
+            int beside = 0;
+
+            top = logo_over(avail, tot, &lw, &lh, &logo_y, logo_w);
+            if (lh == 0 && logo_h > 0) {
+                if (side >= 100) {
+                    beside = 1;
+                } else {
+                    lw = logo_w;
+                    lh = logo_h;
+                    top = logo_over(avail, tot, &lw, &lh, &logo_y, 90);
+                    beside = lh == 0 && side >= 70;
+                }
+            }
+            if (lh > 0) {
+                logo_w = lw;
+                logo_h = lh;
+                logo_x = (W - logo_w) / 2;
+            } else if (beside) {
+                int head = card >= 0 ? card_h : tot;
+
+                logo_h = logo_h * side / logo_w;
+                logo_w = side;
+                /* in the middle of that room, but no farther than 24 from
+                 * the column (a very wide window has room for five logos) */
+                logo_x = sl + (left_x - sl - logo_w) / 2;
+                if (logo_x < left_x - 24 - logo_w) {
+                    logo_x = left_x - 24 - logo_w;
+                }
+                logo_y = top + (head - logo_h) / 2;
+                logo_y = logo_y < 6 ? 6 : logo_y;
+            } else {
+                logo_h = 0;
+            }
         }
         y = top;
         rows_y = y + (card >= 0 ? card_h + gap : 0);

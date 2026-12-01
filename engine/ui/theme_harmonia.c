@@ -975,8 +975,9 @@ static int harmonia_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame
     }
     if (strncmp(app, "cgear-", 6) == 0) {
         /* The C-Gear's sheet: a list under the C-GEAR button, the three
-         * channels one under the other and the C-Gear itself last, in the
-         * bar's own look (its sheet and its buttons). */
+         * channels one under the other, then the C-Gear's power and the
+         * other buttons of its foot, in the bar's own look (its sheet and
+         * its buttons). */
         static int sx, sy;
         const int rw = 74, rh = 25, pitch = 28;
         EidosUiRect r;

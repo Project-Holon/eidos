@@ -20,9 +20,9 @@
  *                world fills the window, and a thin C-Gear bar runs along
  *                the top: the place name, the time on a slanted tab, the
  *                radio state and the battery.  A click on the bar opens the
- *                menu (the X press); the C-GEAR button shows the game's own
- *                C-Gear as a sheet over the world (lower_sheet), the
- *                pointer as the stylus, until Close, a right click or B.
+ *                menu (the X press); the C-GEAR button opens a sheet with
+ *                a tile for each button of the game's own C-Gear
+ *                (cgear_drop), until a tile is chosen, a right click or B.
  *
  *   field-lower  the field's other lower screens (the Union Room, the
  *                Entralink's map): the world, and the game's lower
@@ -1259,7 +1259,7 @@ static const EidosUiRecipe recipe_menu = {
 /* The field: the C-Gear bar                                           */
 /* ------------------------------------------------------------------ */
 
-static int g_show_cgear;            /* the game's own C-Gear is shown      */
+static int g_show_cgear;            /* the C-Gear's sheet is open          */
 static int g_show_tracker;          /* the Tracker panel is up (engine/ui/tracker.c) */
 /* pixels the bar is slid up; it starts out of sight, so a field that opens
  * with an event (the season card after loading a save) never shows it */
@@ -2212,37 +2212,27 @@ static int cgear_mark_button(EidosUiCtx *c, int *x, int h)
 
 /*
  * The game's own lower screen as a sheet over the world, in the one-screen
- * view: the C-Gear (its wireless and IR panels, the survey radar), and the
- * field's other lower screens (the Union Room's, the Entralink's map).  It
- * stands at 1x on the right, below the bar, in a frame; the pointer held
- * on it is the stylus.  With `closable`, a Close tab (or B, or a right
- * click, which the caller handles) puts it away.  Returns 1 when the tab
- * was clicked, -1 when the canvas is too small for it (the caller falls
- * back to the two screens).
+ * view: the field's lower screens that have no screen of their own here
+ * (the Union Room's, the Entralink's map, the Tag Log).  It stands at 1x on
+ * the right, below the bar, in a frame; the pointer held on it is the
+ * stylus.  Returns -1 when the canvas is too small for it (the caller falls
+ * back to the two screens), else 0.
  */
-static int lower_sheet(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch,
-                       int top, int closable)
+static int lower_sheet(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, int top)
 {
     const int w = 256, h = 192;
-    int px, py, mx, my, closed = 0;
+    int px, py, mx, my;
     EidosUiRect r;
 
-    if (in->screen_rgba[1] == NULL || cw < w + 12 || ch < top + h + (closable ? 24 : 8)) {
+    if (in->screen_rgba[1] == NULL || cw < w + 12 || ch < top + h + 8) {
         return -1;
     }
     px = cw - w - 6;
-    py = top + (ch - top - h) / 2 + (closable ? 8 : 0);
+    py = top + (ch - top - h) / 2;
     ui_fill(c, px - 3, py - 3, w + 6, h + 6, UI_EDGE, 255);
     ui_fill(c, px - 2, py - 2, w + 4, h + 4, UI_CYAN, 255);
     ui_fill(c, px - 1, py - 1, w + 2, h + 2, UI_INK, 255);
     ui_blit_screen(c, px, py, in->screen_rgba[1], 0, 0, w, h, 1, 0);
-    if (closable) {
-        int x = px + w + 3;
-
-        if (small_button(c, &x, py - 3 - 16, "Close", 16, "B") & EIDOS_UI_CLICK) {
-            closed = 1;
-        }
-    }
     r.x = px;
     r.y = py;
     r.w = w;
@@ -2252,56 +2242,87 @@ static int lower_sheet(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch,
         && mx < px + w && my < py + h) {
         eidos_ui_tap(mx - px, my - py, 2);
     }
-    return closed;
+    return 0;
 }
 
 /*
- * The C-Gear's drop-down: a short sheet under the bar while the C-Gear is
- * on, the one-screen stand-in for its lower screen's home.  Three channel
- * buttons in the C-Gear's own colours (IR red, Online blue, Wireless
- * orange), each lit while that channel has someone, and a C-Gear button
- * for the game's whole lower screen (the survey, the settings).  A channel
- * button taps that channel's hexagon on the game's C-Gear, so the game
- * opens the app it opens for a stylus (the Wireless app then takes the
- * window, lower-only).  IR is greyed out and takes no click: eidos has no
- * infrared link yet.  `on` has a bit per channel (IR, ONLINE, WIRELESS)
- * that says On rather than Off.  Returns 1 to close, 2 for the whole C-Gear.
+ * The C-Gear's drop-down: a short sheet under the bar, the one-screen
+ * stand-in for the C-Gear's lower screen.  A tile for each button of the
+ * game's own screen that leads to a screen this view has: the three channels
+ * in the C-Gear's own colours (IR red, Online blue, Wireless orange), each
+ * lit while that channel has someone; the C-Gear's power; and the Survey
+ * Radar.  A tile taps its button on the game's C-Gear, so the game does what
+ * it does for a stylus: it opens the channel's app (the Wireless app then
+ * takes the window, lower-only), asks to switch the C-Gear off or on
+ * (power_card), opens the Survey Radar (its screens are recipe_menus.c's).
+ *
+ * No tile yet for two buttons of the C-Gear's foot, whose screens this view
+ * has not: the Tag Log (the button in columns 64 to 144 of rows 162 to 178;
+ * it would show as the DS screen in a frame, lower_sheet, which only its own
+ * touch button leaves) and the help (columns 190 to 206; the DS screen
+ * scaled up, which only its touch QUIT leaves).  The panel's layout editor
+ * and its skin button change the lower screen's own look only: no tile.
+ * (Until 2026-12-01 a C-GEAR tile showed the whole lower screen in a window
+ * for all of these.)
+ *
+ * IR is greyed out and takes no click: eidos has no infrared link yet.
+ * While the C-Gear is off the game takes its power button alone
+ * (C_GEAR_HandleButton), so the Survey Radar is greyed out as well.  `on`
+ * has a bit per tile with a state (IR, ONLINE, WIRELESS, the power) that
+ * says On rather than Off.  Returns 1 to close.
  */
+#define CG_TILES 5
+#define CG_STATE 4                  /* the first four have a state (On, Off) */
+
 static int g_cgear_btn_x = -1;     /* the top bar's C-GEAR button's left edge, as last drawn */
 static int g_cgear_drop_bottom;    /* the row under the drop, as last drawn (each style's own height) */
+
+static const struct {
+    const char *name;
+    u32 colour;                     /* its mark's; 0: no mark */
+    int tx, ty;                     /* its button on the game's C-Gear */
+} k_cg[CG_TILES] = {
+    /* the channels' hexagons */
+    { "IR", 0xE0384Au, 63, 62 },
+    { "ONLINE", 0x2F7FE8u, 96, 110 },
+    { "WIRELESS", 0xF08A24u, 190, 118 },
+    /* two buttons of the C-Gear's foot, each the middle of its row in the
+     * game's touch table (ov029 d_021F3272, rows 162 to 178: the power in
+     * columns 214 to 230, the Survey Radar in 26 to 42) */
+    { "C-GEAR", 0x38C878u, 222, 170 },
+    { "SURVEY RADAR", 0, 34, 170 },
+};
 
 static int cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
                       int wireless_lit, int online_lit, int on)
 {
-    static const struct {
-        const char *name;
-        u32 colour;
-        int tx, ty;                 /* the hexagon on the game's C-Gear      */
-    } ch[3] = {
-        { "IR", 0xE0384Au, 63, 62 },
-        { "ONLINE", 0x2F7FE8u, 96, 110 },
-        { "WIRELESS", 0xF08A24u, 190, 118 },
-    };
     const int bw = 76, bhh = 28, gap = 4, pad = 5;
-    int fullw = ui_text_w(ui_tr("C-GEAR"), UI_FONT_SMALL) + 14;
-    int w = pad * 2 + 3 * bw + 2 * gap + gap + fullw, h = bhh + pad * 2;
+    int w = pad * 2 + CG_TILES * bw + (CG_TILES - 1) * gap, h = pad * 2 + bhh;
     int x0 = cw - w - 4, y0 = top + 2, i, res = 0, themed = 0;
-    int lit[3];
+    int power = (on >> 3) & 1;
+    int lit[CG_TILES], off[CG_TILES];
 
     (void)in;
-    lit[0] = 0;
+    for (i = 0; i < CG_TILES; i++) {
+        lit[i] = 0;
+        off[i] = i >= CG_STATE && !power;   /* the Survey Radar while the C-Gear is off */
+    }
+    off[0] = 1;                             /* IR: eidos has no infrared link yet */
     lit[1] = online_lit;
     lit[2] = wireless_lit;
+    lit[3] = power;
     g_cgear_drop_bottom = 0;
     if (ui_theme_active_has_frame() && g_cgear_btn_x >= 0) {
-        /* a theme's own sheet: a list of four rows from the C-GEAR button */
-        int fx = g_cgear_btn_x, fy = top, fw = 4, fh = small_button_w("C-GEAR", NULL);
+        /* a theme's own sheet: a list of rows from the C-GEAR button */
+        int fx = g_cgear_btn_x, fy = top, fw = CG_TILES, fh = small_button_w("C-GEAR", NULL);
 
         if (ui_app_window(c, "cgear-sheet", &fx, &fy, &fw, &fh)) {
             g_cgear_plain = fh == 1;
-            for (i = 0; i < 4; i++) {
+            for (i = 0; i < CG_TILES; i++) {
                 EidosUiRect r;
-                int rx = i, ry = 0, rw = 0, rh = 0, tx = i, ty, slant = 0, dark = 0, ir = i == 0, st, k;
+                int rx = i, ry = 0, rw = 0, rh = 0, tx = i, ty, slant, dark, st, k, own_mark;
+                u32 col = k_cg[i].colour;
+                u32 ink;
 
                 if (!ui_app_window(c, "cgear-row-rect", &rx, &ry, &rw, &rh)) {
                     break;
@@ -2313,47 +2334,36 @@ static int cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
                 if (ry + rh + 2 > g_cgear_drop_bottom) {
                     g_cgear_drop_bottom = ry + rh + 2;
                 }
-                int own_mark;
-
-                st = ir ? 0 : eidos_ui_hit(r);
+                st = off[i] ? 0 : eidos_ui_hit(r);
                 ty = (st & EIDOS_UI_HOVER) != 0;
-                /* (in: w the channel's colour, h its state: 0 not there, 1 off, 2 on.  A theme that draws
-                 * the channel's mark itself answers a slant of -1: upright words, no strip.) */
-                slant = i < 3 ? (int)ch[i].colour : 0;
-                dark = i < 3 ? (ir ? 0 : lit[i] ? 2 : 1) : 0;
+                /* (in: w the tile's colour (0: it has no mark), h its state: 0 not there, 1 off, 2 on.
+                 * A theme that draws the mark itself answers a slant of -1: upright words, no strip.) */
+                slant = (int)col;
+                dark = off[i] ? 0 : lit[i] ? 2 : 1;
                 (void)ui_app_window(c, "cgear-row", &tx, &ty, &slant, &dark);
                 own_mark = slant < 0;
                 if (own_mark) {
                     slant = 0;
                 }
-                if (i < 3) {
-                    u32 col = ch[i].colour;
-                    const char *status = ir ? "Not available" : ((on >> i) & 1) ? "On" : "Off";
+                for (k = 2; col != 0 && !own_mark && k < rh - 6; k++) {     /* the tile's colour, along the row's slant */
+                    ui_fill(c, tx - 7 + k * slant / 16, ty + k, 3, 1, UI_RAW(col), off[i] ? 90 : lit[i] ? 255 : 150);
+                }
+                ink = dark ? 0x181818u : off[i] ? 0x8A8A8Au : 0xF8F8F8u;
+                if (i < CG_STATE) {
+                    const char *status = i == 0 ? "Not available" : ((on >> i) & 1) ? "On" : "Off";
 
-                    for (k = 2; !own_mark && k < rh - 6; k++) {      /* the channel's colour, along the row's slant */
-                        ui_fill(c, tx - 7 + k * slant / 16, ty + k, 3, 1, UI_RAW(col), ir ? 90 : lit[i] ? 255 : 150);
-                    }
-                    if (dark) {
-                        ui_text(c, tx, ty, ui_tr(ch[i].name), UI_RAW(0x181818u), -1, UI_FONT_SMALL, 1);
-                        ui_text(c, tx, ty + 11, ui_tr(status), UI_RAW(0x505058u), -1, UI_FONT_SMALL, 1);
-                    } else {
-                    ui_text(c, tx, ty, ui_tr(ch[i].name), UI_RAW(ir ? 0x8A8A8Au : 0xF8F8F8u), (s32)UI_RAW(0x0C0C0Cu),
-                            UI_FONT_SMALL, 1);
+                    ui_text(c, tx, ty, ui_tr(k_cg[i].name), UI_RAW(ink), dark ? -1 : (s32)UI_RAW(0x0C0C0Cu), UI_FONT_SMALL,
+                            1);
                     ui_text(c, tx + 11 * slant / 16, ty + 11, ui_tr(status),
-                            UI_RAW(ir ? 0x6A6A6Au : lit[i] ? col : 0xB0B0B0u), -1, UI_FONT_SMALL, 1);
-                    }
-                    if (st & EIDOS_UI_CLICK) {
-                        eidos_ui_tap(ch[i].tx, ch[i].ty, 3);
-                        res = 1;
-                    }
+                            UI_RAW(dark ? 0x505058u : off[i] ? 0x6A6A6Au : lit[i] ? col : 0xB0B0B0u), -1, UI_FONT_SMALL, 1);
                 } else {
-                    int tw = ui_text_w(ui_tr("C-GEAR"), UI_FONT_SMALL);
-
-                    ui_text(c, rx + (rw - tw) / 2 + (rh / 2) * slant / 16, ry + ui_text_y(rh, UI_FONT_SMALL), ui_tr("C-GEAR"),
-                            UI_RAW(dark ? 0x181818u : 0xF8F8F8u), dark ? -1 : (s32)UI_RAW(0x0C0C0Cu), UI_FONT_SMALL, 1);
-                    if (st & EIDOS_UI_CLICK) {
-                        res = 2;
-                    }
+                    /* one line, in the middle of its row (a theme may make these rows shorter) */
+                    ui_text(c, tx, ry + ui_text_y(rh, UI_FONT_SMALL), ui_tr(k_cg[i].name), UI_RAW(ink),
+                            dark ? -1 : (s32)UI_RAW(0x0C0C0Cu), UI_FONT_SMALL, 1);
+                }
+                if (st & EIDOS_UI_CLICK) {
+                    eidos_ui_tap(k_cg[i].tx, k_cg[i].ty, 3);
+                    res = 1;
                 }
             }
             return res;
@@ -2377,6 +2387,16 @@ static int cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
             g_cgear_drop_bottom = fy + fh + 2;
         }
     }
+    if (!ui_theme_active_has_frame() && g_cgear_btn_x >= 0) {
+        /* Kosmos: the drop hangs from the C-GEAR button as well, and keeps
+         * left of the fast-forward badge's place (ui.c speed_badge: the
+         * top right corner under the bar, some 50 wide), which hid its last
+         * tile from the corner it used to stand in */
+        x0 = g_cgear_btn_x;
+        if (x0 + w > cw - 4 - 54) {
+            x0 = cw - 4 - 54 - w;
+        }
+    }
     if (y0 + h + 2 > g_cgear_drop_bottom) {
         g_cgear_drop_bottom = y0 + h + 2;
     }
@@ -2387,57 +2407,44 @@ static int cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
         ui_panel(c, x0, y0, w, h, UI_CUT_BL | UI_CUT_BR, 5, UI_BODY, UI_EDGE, 235);
         ui_fill(c, x0 + 5, y0 + h - 1, w - 10, 1, UI_CYAN, 255);
     }
-    for (i = 0; i < 3; i++) {
-        int bx = x0 + pad + i * (bw + gap), by = y0 + pad;
-        EidosUiRect r = { bx, by, bw, bhh };
-        /* IR is greyed out: eidos has no infrared link yet */
-        int ir = i == 0, st = ir ? 0 : eidos_ui_hit(r);
-        u32 col = ch[i].colour;
-        const char *status = ir ? "Not available" : ((on >> i) & 1) ? "On" : "Off";
+    /* the tiles in a row: two lines for one with a state, its name alone in the middle for the others */
+    for (i = 0; i < CG_TILES; i++) {
+        int foot = i >= CG_STATE;
+        int tw = bw, th = bhh;
+        int bx = x0 + pad + i * (tw + gap), by = y0 + pad;
+        EidosUiRect r = { bx, by, tw, th };
+        int st = off[i] ? 0 : eidos_ui_hit(r);
+        u32 col = k_cg[i].colour;
+        const char *name = ui_tr(k_cg[i].name);
+        const char *status = i == 0 ? "Not available" : ((on >> i) & 1) ? "On" : "Off";
+        int nx = foot ? bx + (tw - ui_text_w(name, UI_FONT_SMALL)) / 2 : bx + 11;
+        int ny = foot ? by + ui_text_y(th, UI_FONT_SMALL) : by + 3;
 
         if (themed) {
-            /* the theme's tile; the channel's own colour as a strip at its
-             * left (dim while the channel is off or not there) */
-            int fx = bx, fy = by, fw = bw, fh = (st & EIDOS_UI_HOVER) ? -bhh : bhh;
+            /* the theme's tile; a tile's own colour as a strip at its left
+             * (dim while it is off or not there) */
+            int fx = bx, fy = by, fw = tw, fh = (st & EIDOS_UI_HOVER) ? -th : th;
 
             (void)ui_app_window(c, "sheet-tile", &fx, &fy, &fw, &fh);
-            ui_fill(c, bx + 4, by + 5, 3, bhh - 10, UI_RAW(col), ir ? 90 : lit[i] ? 255 : 150);
-            ui_text(c, bx + 11, by + 3, ui_tr(ch[i].name), UI_RAW(ir ? 0x8A8A8Au : 0xF8F8F8u), (s32)UI_RAW(0x0C0C0Cu),
-                    UI_FONT_SMALL, 1);
-            ui_text(c, bx + 11, by + 15, ui_tr(status), UI_RAW(ir ? 0x6A6A6Au : lit[i] ? col : 0xB0B0B0u), -1,
-                    UI_FONT_SMALL, 1);
+            if (!foot) {
+                ui_fill(c, bx + 4, by + 5, 3, th - 10, UI_RAW(col), off[i] ? 90 : lit[i] ? 255 : 150);
+                ui_text(c, bx + 11, by + 15, ui_tr(status), UI_RAW(off[i] ? 0x6A6A6Au : lit[i] ? col : 0xB0B0B0u), -1,
+                        UI_FONT_SMALL, 1);
+            }
+            ui_text(c, nx, ny, name, UI_RAW(off[i] ? 0x8A8A8Au : 0xF8F8F8u), (s32)UI_RAW(0x0C0C0Cu), UI_FONT_SMALL, 1);
         } else {
-        ui_panel(c, bx, by, bw, bhh, UI_CUT_TL | UI_CUT_BR, 4,
-                 (st & EIDOS_UI_HOVER) ? UI_EDGE : UI_BODY2, lit[i] ? col : UI_EDGE2, ir ? 150 : 245);
-        ui_fill(c, bx + 4, by + 4, 3, bhh - 8, lit[i] ? col : UI_EDGE2, 255);
-        ui_text(c, bx + 11, by + 3, ui_tr(ch[i].name), ir ? UI_GREY : lit[i] ? UI_WHITE : UI_LIGHT, UI_EDGE,
-                UI_FONT_SMALL, 1);
-        ui_text(c, bx + 11, by + 15, ui_tr(status), ir ? UI_EDGE2 : lit[i] ? col : UI_GREY, -1, UI_FONT_SMALL, 1);
+            ui_panel(c, bx, by, tw, th, UI_CUT_TL | UI_CUT_BR, 4, (st & EIDOS_UI_HOVER) ? UI_EDGE : UI_BODY2,
+                     lit[i] ? col : UI_EDGE2, off[i] ? 150 : 245);
+            if (!foot) {
+                ui_fill(c, bx + 4, by + 4, 3, th - 8, lit[i] ? col : UI_EDGE2, 255);
+                ui_text(c, bx + 11, by + 15, ui_tr(status), off[i] ? UI_EDGE2 : lit[i] ? col : UI_GREY, -1, UI_FONT_SMALL,
+                        1);
+            }
+            ui_text(c, nx, ny, name, off[i] ? UI_GREY : lit[i] || foot ? UI_WHITE : UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
         }
         if (st & EIDOS_UI_CLICK) {
-            eidos_ui_tap(ch[i].tx, ch[i].ty, 3);
+            eidos_ui_tap(k_cg[i].tx, k_cg[i].ty, 3);
             res = 1;
-        }
-    }
-    {
-        int bx = x0 + w - pad - fullw, by = y0 + pad;
-        EidosUiRect r = { bx, by, fullw, bhh };
-        int st = eidos_ui_hit(r);
-
-        if (themed) {
-            int fx = bx, fy = by, fw = fullw, fh = (st & EIDOS_UI_HOVER) ? -bhh : bhh;
-
-            (void)ui_app_window(c, "sheet-tile", &fx, &fy, &fw, &fh);
-            ui_text(c, bx + 7, by + ui_text_y(bhh, UI_FONT_SMALL), ui_tr("C-GEAR"), UI_RAW(0xF8F8F8u), (s32)UI_RAW(0x0C0C0Cu),
-                    UI_FONT_SMALL, 1);
-        } else {
-        ui_panel(c, bx, by, fullw, bhh, UI_CUT_TL | UI_CUT_BR, 4,
-                 (st & EIDOS_UI_HOVER) ? UI_EDGE : UI_BODY2, UI_CYAN2, 245);
-        ui_text(c, bx + 7, by + ui_text_y(bhh, UI_FONT_SMALL), ui_tr("C-GEAR"), UI_WHITE, UI_EDGE,
-                UI_FONT_SMALL, 1);
-        }
-        if (st & EIDOS_UI_CLICK) {
-            res = 2;
         }
     }
     return res;
@@ -2492,7 +2499,7 @@ static void cgear_intro_sheet(EidosUiCtx *c, const EidosUiFrame *in, int cw, int
     }
     ui_push(c, 0, 0, &saved);
     ui_clip(c, 0, bh, cw, open);
-    (void)cgear_drop(c, in, cw, bh, wireless, online, (online << 1) | (wireless << 2));
+    (void)cgear_drop(c, in, cw, bh, wireless, online, (online << 1) | (wireless << 2) | 8);
     ui_pop(c, 0, 0, &saved);
     /* the glow along the bar's edge: a flash as each channel lights, then a
      * slow breath (about two seconds) while the C-Gear starts */
@@ -2709,10 +2716,6 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (e != NULL && in->frame == (u32)atoi(e) && (f.mode == 0 || f.mode == 8)) {
             g_show_cgear = 1;
         }
-        e = getenv("EIDOS_UI_FIELD_CGEAR_FULL");
-        if (e != NULL && in->frame == (u32)atoi(e) && (f.mode == 0 || f.mode == 8)) {
-            g_show_cgear = 2;
-        }
     }
     if (getenv("EIDOS_UI_EVENT_LOG") != NULL && GAMESYSTEM_IsEventActive != NULL) {
         static int last = -1;
@@ -2771,30 +2774,6 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     if (g_show_tracker && !ui_tracker_available()) {
         g_show_tracker = 0;                 /* the mod's data went away     */
-    }
-
-    if (g_show_cgear == 2) {
-        /* The game's own C-Gear as a sheet over the world (lower_sheet);
-         * the two screens side by side only when the canvas is too small. */
-        static const char *const hints[] = { "B", "Back" };
-        static u32 prev_b;
-        int b = (in->buttons & BW_KEY_B) != 0;
-        int shut;
-
-        view->mode = EIDOS_VIEW_WORLD;
-        view->keep_world = 1;
-        view->hide_2d = capture_bg_shown();
-        view->cap_mix = capture_mix();
-        shut = lower_sheet(c, in, cw, ch, bh, 1);
-        if (shut < 0) {
-            view->mode = EIDOS_VIEW_FALLBACK;
-            shut = hint_bar(c, ch - ui_bar_h(c), cw, hints, 1) == 0;
-        }
-        if (shut || right_click(in) || (b && !prev_b)) {
-            g_show_cgear = 0;
-        }
-        prev_b = (u32)b;
-        return;
     }
 
     view->mode = EIDOS_VIEW_WORLD;
@@ -3095,12 +3074,10 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (g_show_cgear == 1) {
         static u32 prev_b;
         int b = (in->buttons & BW_KEY_B) != 0;
-        int what = cgear_drop(c, in, cw, bh, comm, comm && last_cmd == 5, comm ? 7 : 0);
+        int what = cgear_drop(c, in, cw, bh, comm, comm && last_cmd == 5, comm ? 15 : 0);
 
         if (what == 1 || right_click(in) || (b && !prev_b)) {
             g_show_cgear = 0;
-        } else if (what == 2) {
-            g_show_cgear = 2;
         }
         prev_b = (u32)b;
         return;                             /* the bar's clicks wait        */
@@ -3217,7 +3194,7 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             (void)field_text(c, &f);
         }
     }
-    if (!own && lower_sheet(c, in, c->canvas->w, c->canvas->h, 16, 0) < 0) {
+    if (!own && lower_sheet(c, in, c->canvas->w, c->canvas->h, 16) < 0) {
         view->mode = EIDOS_VIEW_FALLBACK;
     }
 }

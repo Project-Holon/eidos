@@ -52,6 +52,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 
 ### One-Screen Mode & UI
 - **Hall of Fame**: Rebuilt the one-screen Hall of Fame across all three interface styles (Kosmos, Plasma, and Harmonia) with full-window type effects, Pokémon at up to 4× DS scale, and a persistent party-wide heading. Replacing the sequential parade, the champion scene renders the rotating Poké Ball across the window and reveals the entire party around the trainer at once 1.5 seconds after the congratulations text (the DS shows its first Pokémon after 9 seconds), with each Pokémon playing its idle animation. When the party includes a starter or one of its evolutions (Snivy, Tepig, or Oshawott line), the trainer and that Pokémon stand in front of the other five in a darkened back row. The two-screen layout retains the original scene.
+- **C-Gear Sheet**: Replaced the second `C-GEAR` tile (which opened a floating DS touch screen over the field) with a power tile (`C-GEAR`, `On`/`Off`) and a `SURVEY RADAR` tile. Tag Log and C-Gear help, previously accessible only from that floating screen, are unavailable in the one-screen layout. In Kosmos, the sheet now opens below the `C-GEAR` button to match Plasma and Harmonia, preventing the fast-forward badge from overlapping its last tile.
 
 ### Controls & Input
 - **In-Game Settings**: The field menu's `OPTIONS` now opens the full `Settings` screen so controls can be rebound without returning to the title menu. A new `Game` tab holds the base-game options (`Text speed`, `Battle scene`, `Battle style`, `Sound`, `Save before IR`), applying changes immediately without a `CONFIRM` step. `Mods` and `Network` remain on the title menu.
@@ -97,6 +98,8 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Effect Backgrounds**: Fixed battle effect backgrounds (such as Psychic's) showing as black in the one-screen layout.
 - **Hall of Fame**: Fixed the champion scene in the one-screen layout showing a green box.
 - **Two-Screen 3D Scenes**: Fixed the Hall of Fame's type effects and the 3D demos flickering to black on one screen every other frame.
+- **Title Menu Logo**: Fixed the missing game logo on the one-screen title menu in Kosmos without a save, and in Harmonia with a save or on short screens (PS Vita, iPhone 15 Pro Max). The logo now stays at the top with the menu centered in the remaining space below (rather than directly under the logo), and moves beside the `CONTINUE` card when a save's rows leave no room above it.
+- **Tag Log**: Fixed a crash when opening the C-Gear Tag Log (the port lacked the DS cache function `DC_FlushAll`, which it calls after loading its graphics).
 
 ## 0.2.7
 
