@@ -111,6 +111,8 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Badge Card**: Fixed the badge picture on the card shown after receiving a badge extending outside the card's icon box and over the message (#65). Pictures larger than an item icon are cropped to the badge and fitted in the box, in all three styles.
 - **Badge Cut-In**: Receiving a badge in the one-screen layout now plays the game's own cut-in (the League mark, the badge case opening, the badge placed in its slot) at the DS screen's size instead of a static showcase, followed by the badge card over the message (#65).
 - **Lines Above Sprites**: Fixed thin stray lines above characters and on some surfaces with the OpenGL renderer, where edge smoothing picked up texture pixels from outside the polygon (#62).
+- **Pinwheel Forest Rails**: Fixed a blue strip at the end of the rails and a trainer standing with their feet under the grass in real-map battles (#62).
+- **Pond Reflections**: Fixed ponds showing two colors with a straight edge in real-map battles (#62).
 
 ## 0.2.7
 

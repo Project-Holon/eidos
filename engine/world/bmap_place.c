@@ -2520,9 +2520,13 @@ static const BmapVertex *g_sort_v;
 
 static int tri_y_cmp(const void *a, const void *b)
 {
-    float ya = g_sort_v[*(const unsigned *)a * 3].y, yb = g_sort_v[*(const unsigned *)b * 3].y;
+    const unsigned ta = *(const unsigned *)a, tb = *(const unsigned *)b;
+    float ya = g_sort_v[ta * 3].y, yb = g_sort_v[tb * 3].y;
 
-    return ya < yb ? -1 : ya > yb;
+    if (ya != yb) {
+        return ya < yb ? -1 : 1;
+    }
+    return ta < tb ? -1 : ta > tb;      /* (one height: the scene's own order, not the sort's) */
 }
 
 /*

@@ -117,6 +117,8 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_BD_LOG=1` | Native renderer: every 120th frame, what the battle map's first pass sent (`backdrop log: ...`): the draws sent and left out, the camera, the fog; or why the map is not drawn. A map that cannot be sent to the GPU (no memory) always says so (`eidos: backdrop: ...`). |
 | `BMAP_PLANTS_ONE_SIDE=1` | Real-map battles draw Route 1's seasonal plant (`r01_sp_01`, `r01_su_01`, `r01_au_01`, `r01_wi_01`) from its south side only, as the field does (`plants_both_sides`, `engine/world/bmap_place.c`). |
 | `BMAP_NO_COAST=1` | Real-map battles leave the far coast as the map has it: no sea in the grid cells that hold nothing, no cliffs under far ground whose edge hangs open (`close_coast`, `engine/world/bmap_data.c`). |
+| `BMAP_NO_SUNK=1` | Real-map battles leave ground that lies a little under the height people walk at, under a see-through sheet, as the map has it (`raise_sunk_ground`, `engine/world/bmap_data.c`). For comparing. |
+| `BMAP_NO_WATERSKY=1` | Real-map battles leave the picture under a pond as large as the map has it (`spread_water_pictures`, `engine/world/bmap_data.c`). For comparing. |
 | `BMAP_CAM_YAW=DEG`, `BMAP_FORCE_FACING`, `BMAP_FREE_ANGLE` | Research: turn the battle cameras or fix the placement's facing. |
 | `BMAP_FIX_BACKS=1`, `BMAP_JOIN=...`, `BMAP_JOIN_MODE=...` | Research, not for use: tries that were shelved (`docs/research/battle-real-map-2026-11.md`). |
 | `EIDOS_DEBUG_WHERE=1` | Logs the player's zone and position once the field runs, as an `EIDOS_DEBUG_WARP` value: a test can then start from that spot with any save. |
