@@ -8,11 +8,37 @@ This file records that revision.
 
 ## The pin
 
-- Revision: `1bbe02760985e48a59394942ab04f903c786d3a1`
-- Date: 2026-12-01
-- Subject: Pokédex list and Hall of Fame: symbol rows for the DTCM start symbol
+- Revision: `1b81d55f7b20b11f2c59896b0d7b11c9785e64e6`
+- Date: 2026-12-02
+- Subject: Battle touch screen and trade box icons: the sub OBJ VRAM base is a byte pointer on the host
 
-The step from `47a6f2793f`, five commits, all for a build whose DS memory is
+The step from `1bbe027609`, three commits, for the same kind of build (the
+Vita, `BW_DS_IDENTITY=0`), which stopped in every battle in Vita3K:
+
+- `329f89c88e`: `layout/data_objects.json` types 244 data words as code
+  pointers: each holds the entry of a function of its own overlay or of the
+  ARM9 that no source line names, so the word is the function's only
+  reference (240 in 32 overlays, the three words of ov093's battle proc
+  data at 0x021EFDAC, and ov213's jump literal to G3D_SYSTEM_DrawEnd).
+  Before, each was a number, and a call through it was a jump to a DS code
+  address: a battle jumped to 0x021B6100 through its proc data.  Six objects
+  that began at a half-word are cut at their first and last whole word.  The
+  port's scan (a word of an overlay's data range that is a function's
+  address and has no row in the overlay's relocation table) now counts none
+  in an overlay's own functions.  Three words it still lists as ARM9
+  functions are table bytes that happen to equal an address (ov034
+  0x021F0A84, ov093 0x021F048C, ov137 0x021E1F68).
+- `f81b271dd7`: the battle gauges' OBJ VRAM base is a byte pointer on the
+  host (btlv_gauge_types.h), which tools/dsaddr.py rewrites.  Before,
+  BTLV_GAUGE_DrawBar wrote to the DS address 0x06401B60.
+- `1b81d55f7b`: the same for the sub screen's OBJ VRAM base, an enum
+  constant at four sites (ov094 btlv_input.c: the move buttons and the
+  back button's actor; ov119 pokemontrade_2d.c: the box icons' copy).
+  Before, the move buttons wrote to 0x06602xxx in every battle.
+
+Every ROM is byte-identical.
+
+The step before, from `47a6f2793f`, five commits, all for a build whose DS memory is
 not at the DS's own addresses (the Vita, `BW_DS_IDENTITY=0`), where a word
 the registry calls a number stays a DS address:
 

@@ -258,16 +258,20 @@ another library with the same file names).
   this renderer has not, and the battle asks for it only where the
   renderer names it (`G3D_SNAP_BACKDROP`, sdk/battle_view.c `real_map`).
   Before that rule a Vita battle was drawn on black, with either 3D path.
-  In Vita3K a battle does not get past its first lines at aletheia
-  `1bbe027609`: the battle overlay's data holds function addresses that the
-  data registry types as numbers (its proc data, then a table of about a
-  hundred handlers), and the first call through one stops the game.  With
-  the proc data typed as pointers in a test copy of the game tree, the GPU
-  path draws the battle's scene, the wild Pokémon, its plate, the opening
-  line and the send-out.  A scan of every overlay for such words
-  (a word of the data range that is a function's address and has no row in
-  the overlay's relocation table) counts 240 in 32 overlays.  Aletheia has
-  the list.
+  In Vita3K a battle did not get past its first lines at aletheia
+  `1bbe027609`: the battle overlay's data held function addresses that the
+  data registry typed as numbers (its proc data, then a table of about a
+  hundred handlers), and the first call through one stopped the game.  A
+  scan of every overlay for such words (a word of the data range that is a
+  function's address and has no row in the overlay's relocation table)
+  counted 240 in 32 overlays.  Aletheia typed them (`329f89c88e`), and at
+  the pin `1b81d55f7b` the scan counts none in an overlay's own functions
+  and a whole wild battle runs in Vita3K, from the encounter to the field
+  again, with no invalid access in the emulator's log.  Two more faults of
+  that battle went on the way: the gauges' OBJ VRAM base and the lower
+  screen's move buttons' (33,312 and 1,024 invalid writes a battle), each
+  an enum constant the port's rewrite could not see, each a byte pointer
+  on the host now (`f81b271dd7`, `1b81d55f7b`).
 - **Real-map battles on the Vita** (2026-12-01, behind
   `EIDOS_VITA_REALMAP=1`).  The battle backdrop's renderer (the placed map
   behind a one-screen battle, `plat_gl3d.c` `backdrop_draw`) has one GLSL

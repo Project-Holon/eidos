@@ -1799,7 +1799,8 @@ def main(argv=None) -> int:
             source = gamecut.add_returns(source, gamecut.returns_table())
             # mwcc's hand-written va_start/va_arg (gamecut.fix_va_macros)
             source = gamecut.fix_va_macros(source)
-            _rewrite_local_headers(src_path, a.output, set())
+            header_copies = []
+            _rewrite_local_headers(src_path, a.output, set(), header_copies)
             # Make a newly introduced host header a visible source change.
             # Otherwise Ninja's old depfile still names the original header,
             # and an unchanged .c can keep an object built with its old ABI.
@@ -1815,6 +1816,19 @@ def main(argv=None) -> int:
             source = _LOCAL_INCLUDE_RE.sub(_host_include, source)
             text = _rewrite_with_defines(source, name, src_path)
             _write(a.output, text)
+            # A header copy newer than the unit's copy (this run wrote it, or
+            # another unit's run did): the unit's copy is made newer too.  The
+            # header copies are not outputs the build knows, and _write keeps
+            # a copy whose text is the same, so the unit's object stayed as it
+            # was until a second build (aletheia f81b271dd7 changed
+            # btlv_gauge_types.h alone, and the first build after it still
+            # linked the old btlv_gauge.o).
+            try:
+                mine = os.path.getmtime(a.output)
+                if any(os.path.getmtime(h) > mine for h in header_copies if os.path.isfile(h)):
+                    os.utime(a.output, None)
+            except OSError:
+                pass
             return 0
     text, _, _ = rewrite(source, name)
     _write(a.output, text)
@@ -1911,7 +1925,7 @@ def _needs_copy(hp, stack=None):
     return need
 
 
-def _rewrite_local_headers(src_path, out_path, seen):
+def _rewrite_local_headers(src_path, out_path, seen, copies=None):
     """Rewrite the quoted headers of a src/game unit that hold fixed DS
     addresses (nns_g3d_sbc_types.h's GXFIFO, `*(volatile u32 *)0x04000400`)
     to the copy's tree, at the path the include names relative to the copy.
@@ -1933,8 +1947,10 @@ def _rewrite_local_headers(src_path, out_path, seen):
         if hp in seen:
             continue
         seen.add(hp)
-        _rewrite_local_headers(hp, oh, seen)    # its own copies first
+        _rewrite_local_headers(hp, oh, seen, copies)    # its own copies first
         if need:
+            if copies is not None:
+                copies.append(oh)       # (the caller compares their dates with its own copy's)
             # The copy's own quoted includes: one the copy tree holds now
             # resolves next to it; any other names the original by its full
             # path, which the copy's directory would not find
