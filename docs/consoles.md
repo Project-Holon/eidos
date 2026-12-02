@@ -319,8 +319,9 @@ another library with the same file names).
     pixels of one walkway's edge in two pictures, 6 steps of 255 apart.
     Those are a different mip level: the 3.30 shader reads its texture
     after its discards, where a pixel's neighbours may be gone and the
-    level is not defined, and with both reading level 0 the 64 are all the
-    same.
+    level is not defined.  With both shaders reading level 0, a test of
+    that one battle (4 pictures, on the first form of the Vita text), the
+    pictures were the same.
   The switch stays off by default, for these reasons:
   - **Memory.**  The Vita build's C heap is 160 MiB
     (`demo/eidos_boot.c`), of which the game holds about 46 before a
@@ -335,8 +336,8 @@ another library with the same file names).
     whose map is not built keeps the game's own background
     (`sdk/battle_view.c`, `no_map`: it stood on black before, on every
     system).  So does one whose map is built without its tall grass
-    (`BmapScene.grass_lost`): bare ground with the grass tiles' marks is
-    not the place.  Large outdoor zones need a builder that takes less
+    (`BmapScene.grass_lost`, set wherever the grass's memory is refused):
+    bare ground with the grass tiles' marks is not the place.  Large outdoor zones need a builder that takes less
     memory, or a smaller scene there.
   - **Speed.**  Not measured on a console.  Vita3K draws with the PC's
     graphics card.  A scene is some 130,000 triangles a frame and more,
@@ -344,8 +345,12 @@ another library with the same file names).
   - **Fog frames.**  A frame with fog, about 13 at the flash that opens a
     battle, is drawn by the CPU there, with no real map.
   - **Not seen on the Vita build yet:** a Pokemon standing in tall grass
-    (the leaves' depth passes: no route's grass was built there), and the
-    camera's clearance cutting a wall, as against a tree.
+    (the leaves' depth passes with their depth clear over the sprites'
+    boxes: no route's grass was built there), the map laid again over a
+    sprite it stands before (the pass after the sprites, by the stencil),
+    and the camera's clearance cutting a wall, as against a tree.  Each of
+    those ran in the Nimbasa City battle without a fault to see, but no
+    picture there shows its effect.
   The scene is built on the Vita as on a PC where it fits (Nimbasa City:
   391,653 vertices, 360 draws, 240 textures of 2 MB together).  What
   vitaGL needed, each found by test in Vita3K:

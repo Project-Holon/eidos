@@ -500,6 +500,8 @@ static void grass_grow_fixed(BmapScene *s, const unsigned char *grass, unsigned 
                 free(gdraw_m);
                 gbuf = NULL;
                 gdraw_m = NULL;
+                fprintf(stderr, "bmap: the hand-made grass is left out: no memory for its lists\n");
+                s->grass_lost = 1;
             }
         }
     }
@@ -650,6 +652,14 @@ old_tufts:
             gm_blocks(&gbuf[i]);
             extra += gbuf[i].blk != NULL ? gbuf[i].n : 0u;
             nblocks += gbuf[i].nblk;
+            if (gbuf[i].fail || (gbuf[i].n > 0u && gbuf[i].blk == NULL)) {
+                /* (a sheet's triangles or its blocks had no memory: that sheet's grass is not in the scene) */
+                if (!s->grass_lost) {
+                    fprintf(stderr, "bmap: the hand-made grass is left out: no memory while it was made (%u vertices so far)\n",
+                            gbuf[i].n);
+                }
+                s->grass_lost = 1;
+            }
         }
         if (extra > 0) {
             BmapVertex *v2 = (BmapVertex *)realloc(s->v, (nv + extra) * sizeof *v2);
@@ -657,6 +667,12 @@ old_tufts:
 
             if (v2 != NULL) s->v = v2;
             if (d2 != NULL) s->d = d2;
+            if (v2 == NULL || d2 == NULL) {
+                /* (the scene's own list could not take the grass: none of it is in the scene) */
+                fprintf(stderr, "bmap: the hand-made grass is left out: no memory for its place in the scene (%u vertices, %u MiB)\n",
+                        extra, (unsigned)((size_t)extra * sizeof *v2 >> 20));
+                s->grass_lost = 1;
+            }
             for (i = 0; v2 != NULL && d2 != NULL && i < nd0; i++) {
                 BmapDraw n2;
                 unsigned lf0, bk, q;
