@@ -620,6 +620,16 @@ void bw_setup_split(const char *path, char *extract_dir, size_t ne,
     }
 }
 
+/* An extraction of a cartridge the port plays (Black or White of a region
+ * played, read from its header.bin): the install made it from a known dump
+ * or a whole modified one (bw_rom_verdict_playable). */
+static int played_cartridge(const char *extract_dir)
+{
+    char code[5];
+
+    return bw_setup_game_of(extract_dir, code) != BW_GAME_UNKNOWN && strchr("OFDIS", code[3]) != NULL;
+}
+
 BwRootState bw_setup_check(const char *path, int trusted,
                            char *why, size_t why_len)
 {
@@ -656,7 +666,7 @@ BwRootState bw_setup_check(const char *path, int trusted,
             "eidos and has to be made again from your ROM.", ex);
         return BW_ROOT_OLD;
     }
-    if (!trusted && !bw_rom_known_sha1(sha)) {
+    if (!trusted && !bw_rom_known_sha1(sha) && !played_cartridge(ex)) {
         say(why, why_len, "The game data in %s was made from a ROM that is not "
             "a supported dump of Pokemon Black or White (SHA-1 %s).", ex, sha);
         return BW_ROOT_OTHER_IMAGE;
@@ -868,7 +878,7 @@ int bw_setup_install(const char *rom, const char *extract_dir,
     }
     outcome->stage = BW_STAGE_VERDICT;
     outcome->verdict = bw_rom_verdict(info, err, sizeof(err));
-    if (outcome->verdict != BW_VERDICT_OK && !allow_unverified) {
+    if (!bw_rom_verdict_playable(outcome->verdict) && !allow_unverified) {
         say(msg, msg_len, "%s", err);
         return -1;
     }
@@ -887,9 +897,9 @@ int bw_setup_install(const char *rom, const char *extract_dir,
         return -1;
     }
     memset(&opt, 0, sizeof(opt));
-    /* a known good dump of any cartridge the port plays, else English
-     * Black only (or anything, when the player allows it) */
-    opt.require_gamecode = allow_unverified || info->verified ? NULL : "IRBO";
+    /* (the verdict has checked the cartridge: Black or White of a region
+     * the port plays, or anything when the caller allows it) */
+    opt.require_gamecode = NULL;
     opt.rom_sha1_hex = bw_setup_identity(info);
     opt.replace = 1;        /* the player chose this ROM for this folder */
     outcome->stage = BW_STAGE_EXTRACT;

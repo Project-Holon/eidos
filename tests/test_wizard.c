@@ -11,11 +11,12 @@
  *   1. an archive dropped: refused, "Cannot use this file", and the
  *      message says to unpack it; a mouse click on "Choose another
  *      file..." opens the (scripted) dialog, which returns the synthetic
- *      cartridge; with the test-only override it is checked and written;
- *      "Ready to play"; Enter.  The extraction is there and the window
- *      drew text on every screen (and wrote a BMP of each);
- *   2. the synthetic cartridge dropped without the override: refused as
- *      "Modified ROM", nothing written; Escape quits;
+ *      cartridge (a modified one): it is checked and written; "Ready to
+ *      play", which says the ROM is modified; Enter.  The extraction is
+ *      there and the window drew text on every screen (and wrote a BMP of
+ *      each);
+ *   2. a damaged copy of the synthetic cartridge dropped: refused as
+ *      "Corrupted ROM dump", nothing written; Escape quits;
  *   3. a ROM given up front, Escape at once: cancelled or, if the worker
  *      was quicker, finished; either way the folder is never half written;
  *      then the window is closed;
@@ -58,6 +59,25 @@ typedef struct Script {
 
 static char g_work[512];
 static char g_synth[600];
+
+/* A copy of `src` at `dst` with its first byte (the title's) changed, so
+ * the header checksum no longer matches (a damaged dump).  0 on success. */
+static int damaged_copy(const char *src, const char *dst)
+{
+    FILE *in = bw_fopen_utf8(src, "rb"), *fp = bw_fopen_utf8(dst, "wb");
+    int c, at = 0, rc = in != NULL && fp != NULL ? 0 : -1;
+
+    while (rc == 0 && (c = fgetc(in)) != EOF) {
+        fputc(at++ == 0 ? c ^ 0x20 : c, fp);
+    }
+    if (in != NULL) {
+        fclose(in);
+    }
+    if (fp != NULL && fclose(fp) != 0) {
+        rc = -1;
+    }
+    return rc;
+}
 
 static void push_drop(const char *path)
 {
@@ -298,7 +318,6 @@ int main(int argc, char **argv)
     /* 1 */
     snprintf(dir, sizeof(dir), "%s/extract \xc3\xa9", g_work);
     setup_cfg(&cfg, &s, dir, 1);
-    cfg.allow_unverified = 1;
     s.drop1 = zip;
     s.pick_path = g_synth;
     s.pick_rc = BW_PICK_OK;
@@ -314,6 +333,7 @@ int main(int argc, char **argv)
                 && s.seen[EIDOS_WIZARD_DONE], 1);
     BW_CHECK_EQ("run 1: every frame had text on it", s.min_ink > 1500, 1);
     BW_CHECK_EQ("run 1: last heading", strcmp(s.heading, "Ready to play"), 0);
+    BW_CHECK_EQ("run 1: it says the ROM is modified", strstr(s.body, "Modified ROM") != NULL, 1);
     snprintf(shot, sizeof(shot), "%s/shot1-welcome.bmp", g_work);
     BW_CHECK_EQ("run 1: welcome screenshot", bw_path_kind_utf8(shot), BW_PATH_FILE);
     snprintf(shot, sizeof(shot), "%s/shot1-done.bmp", g_work);
@@ -321,13 +341,15 @@ int main(int argc, char **argv)
 
     /* 2 */
     snprintf(dir, sizeof(dir), "%s/extract2", g_work);
+    snprintf(shot, sizeof(shot), "%s/damaged.nds", g_work);
+    BW_REQUIRE("run 2: a damaged copy", damaged_copy(g_synth, shot) == 0);
     setup_cfg(&cfg, &s, dir, 2);
-    s.drop1 = g_synth;
+    s.drop1 = shot;
     rc = eidos_wizard_run(&cfg, rom_out, sizeof(rom_out));
     BW_CHECK_EQ("run 2: quit", rc, EIDOS_WIZARD_QUIT);
-    BW_CHECK_EQ("run 2: refused as modified", strcmp(s.heading, "Modified ROM"), 0);
-    BW_CHECK_EQ("run 2: the message names the known dump",
-                strstr(s.body, "known good dump") != NULL, 1);
+    BW_CHECK_EQ("run 2: refused as damaged", strcmp(s.heading, "Corrupted ROM dump"), 0);
+    BW_CHECK_EQ("run 2: the message says to dump it again",
+                strstr(s.body, "Dump the cartridge again") != NULL, 1);
     BW_CHECK_EQ("run 2: nothing written", bw_path_kind_utf8(dir), BW_PATH_NONE);
 
     /* 3 */

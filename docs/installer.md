@@ -84,15 +84,17 @@ Everything else is identified and `bw_rom_verdict` decides:
 | `OK` | the known good dump, or it trimmed of padding only | proceed |
 | `NOT_DS` | unknown game code and a wrong header checksum | not a DS cartridge image |
 | `OTHER_GAME` | a valid DS header, another game | the title and game code found, and what is needed |
-| `UNSUPPORTED` | Pokemon White, or Black of another region | which release it is, and that only IRBO is supported |
-| `DAMAGED` | Black with a wrong header checksum, or cut short by more than padding | dump the cartridge again (without trimming) |
-| `MODIFIED` | Black, whole, another SHA-1 | damaged, patched (a hack or a translation) or another revision; both hashes shown |
+| `UNSUPPORTED` | Black or White of a region eidos does not play (Japan, Korea) | which release it is, and the releases eidos plays |
+| `DAMAGED` | Black or White with a wrong header checksum, or cut short by more than padding | dump the cartridge again (without trimming) |
+| `MODIFIED` | Black or White of a region eidos plays, whole, another SHA-1 | taken: patched (a hack or a translation), another revision or damaged past the header, both hashes shown, and some parts may not work |
 
 A trimmed dump is accepted when padding it back with 0xFF to the capacity
 the header declares (byte 0x14) gives the known hash: trimmers cut only the
-0xFF tail, and on this cartridge everything past 0x0C45D400 is 0xFF. Only
-`OK` is extracted; `eidos_extract --any` overrides the verdict for testing
-(the extraction's own structural checks still apply).
+0xFF tail, and on this cartridge everything past 0x0C45D400 is 0xFF. `OK`
+and `MODIFIED` are extracted (`bw_rom_verdict_playable`, the same rule in
+every front end and in the launcher's ROM list); `eidos_extract --any`
+overrides the verdict for testing (the extraction's own structural checks
+still apply).
 
 ### An existing output folder
 
@@ -174,7 +176,8 @@ so it now starts the way the game will.
    `eidos_manifest.json` and `data/`) or its `data/` folder (what
    `BW_DATA_ROOT` has always named).
 2. **Check** (`bw_setup_check`): playable when the manifest names this
-   installer version and the known good dump, and `data/a` and
+   installer version and a known good dump (or the extraction's
+   `header.bin` is a cartridge eidos plays: a modified dump), and `data/a` and
    `arm9_dec.bin` are there. A folder named explicitly (`--data-root`,
    `BW_DATA_ROOT`) is trusted: the NitroFS tree being there is enough, so
    aletheia's own `extract/` (no eidos manifest) and an `--any` extraction
@@ -202,10 +205,10 @@ so it now starts the way the game will.
      "Cannot use this file" (an archive, too small, too large),
      "Not a DS ROM", "Wrong DS game", "Wrong game version" (the other
      game), "Unsupported ROM" (another region), "Corrupted ROM dump",
-     "Modified ROM" (modified, patched or another revision, both hashes
-     shown), "Not enough free space", "Failed to write game data",
+     "Not enough free space", "Failed to write game data",
      "Cancelled". One button: "Choose another file...".
-   - *Ready to play*: where the data is, which ROM it came from; Start.
+   - *Ready to play*: where the data is, which ROM it came from (a
+     modified ROM is said to be one); Start.
    Every button has a key: Enter (the focused button), Escape (quit or
    cancel), Tab or the arrows (move focus), O (choose a file). The mouse
    highlights and clicks. There is no override for an unsupported image in
@@ -391,16 +394,16 @@ a move.
   locations, the config round trip with a non-ASCII path, both spellings
   of a data root, every check state trusted and not, the option parser,
   the resolution order, the headless install of the synthetic cartridge
-  (refused as modified with nothing written, an archive refused, cancelled
-  half way with nothing left, installed with the test override and
-  remembered, a second run "already"), free space, move and reset (and
+  (a damaged copy refused with nothing written, an archive refused,
+  cancelled half way with nothing left, installed as modified, playable
+  and remembered, a second run "already"), free space, move and reset (and
   their refusals), `bw_setup_prepare` without a window.
 - `test_wizard` (SDL, `SDL_VIDEODRIVER=dummy`): the window driven by
   scripted events through its `script` hook, the native dialog replaced by
   its `pick` hook. An archive dropped and refused; a mouse click on
   "Choose another file..."; the synthetic cartridge checked and written
-  (test override) to a folder named outside ASCII; Start; the same image
-  refused without the override; Escape during a check; closing the window;
+  as modified to a folder named outside ASCII; Start; a damaged copy of it
+  refused; Escape during a check; closing the window;
   a system with no dialog. It checks the headline and message of each
   screen, that every frame has text on it, and writes a BMP of each screen
   (`EIDOS_TEST_KEEP=1` keeps them). With `BW_ROM` set it also drops the

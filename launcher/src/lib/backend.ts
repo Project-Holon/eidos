@@ -81,7 +81,7 @@ export type RomView = {
   path: string;
   game: "black" | "white" | null;
   language: string;
-  status: "verified" | "modified" | "missing";
+  status: "verified" | "modified" | "damaged" | "unsupported" | "missing";
   name: string | null;
   inUse: boolean;
 };
@@ -278,9 +278,12 @@ export const setProfileLanguage = (name: string, language: string) =>
   invoke<void>("set_profile_language", { name, language });
 export const setProfileGame = (name: string, game: string) => invoke<void>("set_profile_game", { name, game });
 
-/** The games the player's verified ROMs cover, Black first. */
+/** A ROM the game plays: a verified dump, or a whole modified one. */
+const plays = (r: RomView) => r.status === "verified" || r.status === "modified";
+
+/** The games the player's ROMs the game plays cover, Black first. */
 export function gamesOf(roms: RomView[]): ("black" | "white")[] {
-  const have = new Set(roms.filter((r) => r.status === "verified").map((r) => r.game));
+  const have = new Set(roms.filter(plays).map((r) => r.game));
   return (["black", "white"] as const).filter((g) => have.has(g));
 }
 
@@ -308,9 +311,9 @@ export function languageName(code: string): string {
   return code;
 }
 
-/** The languages the player's verified ROMs cover, English first. */
+/** The languages the player's ROMs the game plays cover, English first. */
 export function languagesOf(roms: RomView[]): LanguageChoice[] {
-  const have = new Set(roms.filter((r) => r.status === "verified").map((r) => r.language));
+  const have = new Set(roms.filter(plays).map((r) => r.language));
   return Object.keys(LANGUAGE_OF)
     .filter((l) => have.has(l))
     .flatMap((l) => LANGUAGE_OF[l]);

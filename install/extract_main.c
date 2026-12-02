@@ -132,9 +132,9 @@ int main(int argc, char **argv)
     fflush(stdout);
 
     if (argc - a == 1) {
-        return verdict == BW_VERDICT_OK ? 0 : 1;
+        return bw_rom_verdict_playable(verdict) ? 0 : 1;
     }
-    if (verdict != BW_VERDICT_OK) {
+    if (!bw_rom_verdict_playable(verdict)) {
         if (!any) {
             fprintf(stderr, "eidos_extract: refused (pass --any to extract it "
                             "anyway, for testing only)\n");
@@ -145,7 +145,8 @@ int main(int argc, char **argv)
     }
 
     memset(&opt, 0, sizeof(opt));
-    opt.require_gamecode = any ? NULL : "IRBO";
+    /* (the verdict has checked the cartridge, as the install's does) */
+    opt.require_gamecode = NULL;
     /* A dump trimmed of its padding records the hash of the whole dump,
      * as the wizard does (bw_setup_identity), so either front end's
      * extraction is recognised as the known dump's. */

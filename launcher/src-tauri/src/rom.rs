@@ -94,13 +94,11 @@ pub struct View {
     pub path: String,
     pub game: Option<Game>,
     pub language: &'static str,
-    /// "verified": a known good dump; "modified": Black or White, but not a
-    /// dump the source builds (edited, damaged or another revision);
-    /// "missing": the file is gone from where it was.
+    /// "verified", "modified", "damaged", "unsupported" or "missing" (`status`).
     pub status: &'static str,
     /// The No-Intro name of a verified dump.
     pub name: Option<&'static str>,
-    /// The ROM the game is given (the first verified English Black).
+    /// The ROM the game is given (`for_game`).
     pub in_use: bool,
 }
 
@@ -189,9 +187,72 @@ fn known(e: &Entry) -> Option<&'static Known> {
     KNOWN.iter().find(|k| k.sha1 == e.sha1 && k.code == e.code.as_bytes())
 }
 
-/// The ROM the game plays: the first good English Black dump present.
+/// The DS header's checksum: CRC-16 (0xA001, from 0xFFFF) of its first 0x15E
+/// bytes, kept at 0x15E.
+fn header_crc(h: &[u8]) -> u16 {
+    let mut crc: u32 = 0xFFFF;
+    for &b in &h[..0x15E] {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xA001 } else { crc >> 1 };
+        }
+    }
+    crc as u16
+}
+
+/// Whether a dump that is not a known one is whole: its header checksum
+/// matches and it is not shorter than the cartridge its header declares
+/// (byte 0x14).  The game's own check (install/ndsrom.c, bw_rom_verdict)
+/// refuses the others as damaged.
+fn whole(path: &Path) -> bool {
+    let mut h = [0u8; 0x160];
+    let Ok(mut f) = fs::File::open(path) else { return false };
+    if f.read_exact(&mut h).is_err() {
+        return false;
+    }
+    if header_crc(&h) != u16::from_le_bytes([h[0x15E], h[0x15F]]) {
+        return false;
+    }
+    let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let cap = h[0x14];
+    cap > 13 || size >= 0x20000u64 << cap
+}
+
+/// "verified": a known good dump; "modified": a whole dump of a cartridge
+/// eidos plays that is no known dump (a hack, a translation, another
+/// revision), which the game plays too; "damaged": a broken header or cut
+/// short; "unsupported": a language eidos does not play; "missing": the
+/// file is gone.
+fn status(e: &Entry) -> &'static str {
+    if !e.path.is_file() {
+        "missing"
+    } else if known(e).is_some() {
+        "verified"
+    } else if choice_of(&e.code).is_none() {
+        "unsupported"
+    } else if whole(&e.path) {
+        "modified"
+    } else {
+        "damaged"
+    }
+}
+
+/// A dump the game plays: a known one, else a whole modified one.
+fn usable(e: &Entry) -> bool {
+    matches!(status(e), "verified" | "modified")
+}
+
+/// The first entry `pick` takes, a verified one before a modified one.
+fn best<'a>(lib: &'a [Entry], pick: impl Fn(&Entry) -> bool) -> Option<&'a Entry> {
+    lib.iter()
+        .find(|e| pick(e) && known(e).is_some() && e.path.is_file())
+        .or_else(|| lib.iter().find(|e| pick(e) && usable(e)))
+}
+
+/// The ROM the game plays: the first good English Black dump present, else
+/// the first modified one.
 pub fn for_game(lib: &[Entry]) -> Option<&Entry> {
-    lib.iter().find(|e| e.code == "IRBO" && known(e).is_some() && e.path.is_file())
+    best(lib, |e| e.code == "IRBO")
 }
 
 /// The game code a profile plays: its game ("black" or "white", empty
@@ -233,11 +294,10 @@ pub fn choice_of(code: &str) -> Option<(&'static str, &'static str)> {
     Some((game, language))
 }
 
-/// The good dumps of the library that eidos plays, in the library's order.
+/// The dumps of the library that eidos plays (known or modified), in the
+/// library's order.
 pub fn playable(lib: &[Entry]) -> Vec<&Entry> {
-    lib.iter()
-        .filter(|e| known(e).is_some() && e.path.is_file() && choice_of(&e.code).is_some())
-        .collect()
+    lib.iter().filter(|e| usable(e) && choice_of(&e.code).is_some()).collect()
 }
 
 /// The game and language a profile should play when the library has no ROM
@@ -282,9 +342,10 @@ pub fn describe(code: &str) -> String {
     format!("{game}, {}", language(b[3]))
 }
 
-/// A good dump of the cartridge `code` in the library.
+/// A dump of the cartridge `code` in the library the game plays, a known one
+/// first.
 pub fn with_code<'a>(lib: &'a [Entry], code: &str) -> Option<&'a Entry> {
-    lib.iter().find(|e| e.code == code && known(e).is_some() && e.path.is_file())
+    best(lib, |e| e.code == code)
 }
 
 /// The page's view of the library, in its order.
@@ -298,13 +359,7 @@ pub fn views(lib: &[Entry]) -> Vec<View> {
                 path: e.path.to_string_lossy().into_owned(),
                 game: if code.len() == 4 { Game::from_code(code) } else { None },
                 language: if code.len() == 4 { language(code[3]) } else { "Unknown" },
-                status: if !e.path.is_file() {
-                    "missing"
-                } else if k.is_some() {
-                    "verified"
-                } else {
-                    "modified"
-                },
+                status: status(e),
                 name: k.map(|k| k.name),
                 in_use: playing.as_ref() == Some(&e.path),
             }
@@ -382,11 +437,50 @@ mod tests {
         let v = views(&[e.clone()]);
         assert_eq!(v[0].game, Some(Game::Black));
         assert_eq!(v[0].language, "French");
-        assert_eq!(v[0].status, "modified");    // a header alone is no good dump
+        assert_eq!(v[0].status, "damaged");     // no header checksum: not a whole dump
         assert!(!v[0].in_use);
         fs::remove_file(&b).unwrap();
         assert_eq!(views(&[e.clone()])[0].status, "missing");
         assert!(refresh(&e).is_none());
+    }
+
+    /// A whole cartridge of 128 KiB (capacity byte 0) with a good header
+    /// checksum, `cut` bytes short of it.
+    fn whole_rom(dir: &Path, name: &str, code: &[u8; 4], cut: usize) -> PathBuf {
+        let mut img = vec![0xFFu8; 0x20000 - cut];
+        img[..0x200].fill(0);
+        img[12..16].copy_from_slice(code);
+        let crc = header_crc(&img);
+        img[0x15E..0x160].copy_from_slice(&crc.to_le_bytes());
+        let p = dir.join(name);
+        fs::write(&p, img).unwrap();
+        p
+    }
+
+    #[test]
+    fn a_whole_modified_dump_plays() {
+        let t = tempfile::tempdir().unwrap();
+        let it = read(&whole_rom(t.path(), "it.nds", b"IRBI", 0)).unwrap();
+        let short = read(&whole_rom(t.path(), "short.nds", b"IRBI", 0x100)).unwrap();
+        let jp = read(&whole_rom(t.path(), "jp.nds", b"IRBJ", 0)).unwrap();
+        let en = read(&whole_rom(t.path(), "en.nds", b"IRBO", 0)).unwrap();
+        let st: Vec<&str> = views(&[it.clone(), short.clone(), jp.clone()]).iter().map(|v| v.status).collect();
+        assert_eq!(st, ["modified", "damaged", "unsupported"]);
+        // a modified Italian Black is played, and fits a profile
+        assert_eq!(with_code(&[short.clone(), it.clone()], "IRBI").map(|e| &e.path), Some(&it.path));
+        assert_eq!(playable(&[it.clone(), short.clone(), jp.clone()]).len(), 1);
+        assert_eq!(fit(&[it.clone()], "black", "en"), Some(("black", "it")));
+        // a modified English Black is given to the game, a known one first
+        assert_eq!(for_game(&[en.clone()]).map(|e| &e.path), Some(&en.path));
+        let good = Entry {
+            path: std::env::current_exe().unwrap(),
+            size: 0,
+            modified: 0,
+            sha1: "26ad0b9967aa279c4a266ee69f52b9b2332399a5".into(),
+            code: "IRBO".into(),
+        };
+        assert_eq!(for_game(&[en.clone(), good.clone()]).map(|e| &e.path), Some(&good.path));
+        assert_eq!(with_code(&[en, good.clone()], "IRBO").map(|e| &e.path), Some(&good.path));
     }
 
     #[test]

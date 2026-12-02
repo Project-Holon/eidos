@@ -18,13 +18,14 @@
  *   4. bw_setup_check in every state, trusted and not;
  *   5. the option parser;
  *   6. the resolution order: --data-root, BW_DATA_ROOT, config, default;
- *   7. the headless install: the synthetic cartridge refused as not the
- *      known dump with nothing written, installed with allow_unverified,
- *      cancelled from the progress callback with nothing left behind;
+ *   7. the headless install: a damaged copy of the synthetic cartridge
+ *      refused with nothing written, the synthetic cartridge (modified)
+ *      cancelled from the progress callback with nothing left behind, then
+ *      installed and playable;
  *   8. free space;
  *   9. reset (and its refusal of a folder eidos did not write) and move;
  *  10. bw_setup_prepare with --no-window on missing data, and --rom with
- *      an unsupported image.
+ *      a damaged image.
  */
 
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
@@ -71,6 +72,34 @@ static void path_of(char *out, size_t n, const char *a, const char *b)
     if (snprintf(out, n, "%s/%s", a, b) >= (int)n && n > 0) {
         out[0] = '\0';
     }
+}
+
+/* A damaged copy of the synthetic cartridge in the work folder (its title's
+ * first byte changed, so the header checksum no longer matches:
+ * BW_VERDICT_DAMAGED), its path in `out`.  0 on success. */
+static int damaged_rom(char *out, size_t n)
+{
+    char src[1024];
+    FILE *in, *fp;
+    int c, at = 0, rc = 0;
+
+    path_of(src, sizeof(src), g_synth, "synth.nds");
+    path_of(out, n, g_work, "damaged.nds");
+    in = bw_fopen_utf8(src, "rb");
+    fp = bw_fopen_utf8(out, "wb");
+    if (in == NULL || fp == NULL) {
+        rc = -1;
+    }
+    while (rc == 0 && (c = fgetc(in)) != EOF) {
+        fputc(at++ == 0 ? c ^ 0x20 : c, fp);
+    }
+    if (in != NULL) {
+        fclose(in);
+    }
+    if (fp != NULL && fclose(fp) != 0) {
+        rc = -1;
+    }
+    return rc;
 }
 
 /* A fake extraction: a manifest of `version` and `sha`, and, if asked,
@@ -309,7 +338,7 @@ static int count_calls(void *ctx, u32 done, u32 total, const char *what)
 
 static int test_install(void)
 {
-    char rom[600], out[600], p[1100], msg[1024];
+    char rom[600], bad[1024], out[600], p[1100], msg[1024];
     BwSetupOutcome oc;
     BwSetupResolved res;
     int calls = 0;
@@ -319,11 +348,12 @@ static int test_install(void)
     path_of(out, sizeof(out), g_work, "inst \xc3\xa9");
     bw_remove_tree_utf8(out);
 
-    /* Not the known dump: refused, nothing written. */
-    rc = bw_setup_install(rom, out, 0, 0, NULL, NULL, &oc, msg, sizeof(msg));
-    BW_CHECK_EQ("the synthetic image is refused", rc, -1);
+    /* A damaged dump: refused, nothing written. */
+    BW_REQUIRE("a damaged copy", damaged_rom(bad, sizeof(bad)) == 0);
+    rc = bw_setup_install(bad, out, 0, 0, NULL, NULL, &oc, msg, sizeof(msg));
+    BW_CHECK_EQ("a damaged image is refused", rc, -1);
     BW_CHECK_EQ("at the verdict", oc.stage, BW_STAGE_VERDICT);
-    BW_CHECK_EQ("as modified", oc.verdict, BW_VERDICT_MODIFIED);
+    BW_CHECK_EQ("as damaged", oc.verdict, BW_VERDICT_DAMAGED);
     BW_CHECK_EQ("nothing written", bw_path_kind_utf8(out), BW_PATH_NONE);
 
     /* A file that is not a ROM. */
@@ -339,20 +369,21 @@ static int test_install(void)
     BW_CHECK_EQ("the message says to unpack it", strstr(msg, "unpack") != NULL, 1);
 
     /* Cancelled half way through writing: nothing left. */
-    rc = bw_setup_install(rom, out, 1, 0, cancel_at_half, &calls, &oc, msg, sizeof(msg));
+    rc = bw_setup_install(rom, out, 0, 0, cancel_at_half, &calls, &oc, msg, sizeof(msg));
     BW_CHECK_EQ("cancelled", rc, BW_CANCELLED);
     BW_CHECK_EQ("while extracting", oc.stage, BW_STAGE_EXTRACT);
     BW_CHECK_EQ("no extraction", bw_path_kind_utf8(out), BW_PATH_NONE);
     snprintf(p, sizeof(p), "%s.partial", out);
     BW_CHECK_EQ("no staging folder", bw_path_kind_utf8(p), BW_PATH_NONE);
 
-    /* Installed (the test override), and remembered. */
+    /* Not the known dump, but whole: modified, installed, and remembered. */
     calls = 0;
-    rc = bw_setup_install(rom, out, 1, 1, count_calls, &calls, &oc, msg, sizeof(msg));
+    rc = bw_setup_install(rom, out, 0, 1, count_calls, &calls, &oc, msg, sizeof(msg));
     if (rc != 0) {
         printf("    install: %s\n", msg);
     }
     BW_CHECK_EQ("installed", rc, 0);
+    BW_CHECK_EQ("as modified", oc.verdict, BW_VERDICT_MODIFIED);
     BW_CHECK_EQ("done", oc.stage, BW_STAGE_DONE);
     BW_CHECK_EQ("progress was reported", calls > 2, 1);
     path_of(p, sizeof(p), out, "eidos_manifest.json");
@@ -360,9 +391,8 @@ static int test_install(void)
     bw_setup_resolve(NULL, &res);
     BW_CHECK_EQ("the config names it", res.source, BW_SOURCE_CONFIG);
     BW_CHECK_EQ("the remembered ROM", ends_with(res.rom, "synth.nds"), 1);
-    BW_CHECK_EQ("but an unverified image is not playable unless named",
-                res.state, BW_ROOT_OTHER_IMAGE);
-    BW_CHECK_EQ("named, it is", bw_setup_check(out, 1, msg, sizeof(msg)), BW_ROOT_OK);
+    BW_CHECK_EQ("a modified cartridge's data is playable", res.state, BW_ROOT_OK);
+    BW_CHECK_EQ("named too", bw_setup_check(out, 1, msg, sizeof(msg)), BW_ROOT_OK);
 
     /* Again: already there. */
     rc = bw_setup_install(rom, out, 1, 0, NULL, NULL, &oc, msg, sizeof(msg));
@@ -422,15 +452,15 @@ static int test_prepare(void)
     BwSetupResolved out;
     char rom[1024];
 
+    BW_REQUIRE("a damaged copy", damaged_rom(rom, sizeof(rom)) == 0);
     memset(&r, 0, sizeof(r));
     r.no_window = 1;
     printf("  (the next lines are bw_setup_prepare's own messages)\n");
     BW_CHECK_EQ("no data, no window: failed", bw_setup_prepare(&r, &out), BW_PREPARE_FAILED);
     r.no_window = 0;
     BW_CHECK_EQ("no data, window: the wizard", bw_setup_prepare(&r, &out), BW_PREPARE_WIZARD);
-    path_of(rom, sizeof(rom), g_synth, "synth.nds");
     r.rom = rom;
-    BW_CHECK_EQ("--rom with an unsupported image: failed",
+    BW_CHECK_EQ("--rom with a damaged image: failed",
                 bw_setup_prepare(&r, &out), BW_PREPARE_FAILED);
     BW_CHECK_EQ("nothing written", bw_path_kind_utf8(out.extract_dir), BW_PATH_NONE);
     r.rom = NULL;

@@ -536,15 +536,20 @@ static const char *refusal_heading(const Job *j)
 static void finish_job(Wiz *z)
 {
     Job *j = z->job;
+    const char *mod;
 
     if (z->thread != NULL) {
         bw_thread_join(z->thread);
         z->thread = NULL;
     }
+    /* (a modified ROM plays: said once it is ready) */
+    mod = j->rc == 0 && j->outcome.verdict == BW_VERDICT_MODIFIED
+              ? "Modified ROM: it plays, but some parts may not work.\n\n" : "";
+
     if (j->rc == 0 && on_phone()) {
         z->screen = EIDOS_WIZARD_DONE;
         snprintf(z->heading, sizeof(z->heading), "Ready to play");
-        snprintf(z->body, sizeof(z->body), "%s",
+        snprintf(z->body, sizeof(z->body), "%s%s", mod,
                  j->outcome.already ? "Game data already extracted."
                                     : "The ROM is no longer needed.");
         z->foot[0] = '\0';
@@ -553,9 +558,9 @@ static void finish_job(Wiz *z)
         z->screen = EIDOS_WIZARD_DONE;
         snprintf(z->heading, sizeof(z->heading), "Ready to play");
         snprintf(z->body, sizeof(z->body),
-                 "%s\n>%s\n\nExtracted from:\n>%s\n\n"
+                 "%s%s\n>%s\n\nExtracted from:\n>%s\n\n"
                  "The ROM is only needed again if a newer eidos version requires it.",
-                 j->outcome.already ? "Game data already in:"
+                 mod, j->outcome.already ? "Game data already in:"
                                     : "Game data saved to:",
                  z->dest, z->rom);
         snprintf(z->foot, sizeof(z->foot), "Enter: start");

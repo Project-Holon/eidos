@@ -186,7 +186,11 @@
               {#if r.status === "verified"}
                 <span class="badge ok" title={r.name ?? ""}>Verified</span>
               {:else if r.status === "modified"}
-                <span class="badge bad" title="Unknown dump: modified, corrupt, or unsupported revision">Modified</span>
+                <span class="badge bad" title="Not a known dump (a hack, a translation or another revision). It plays, but some things may not work.">Modified</span>
+              {:else if r.status === "damaged"}
+                <span class="badge bad" title="Damaged or trimmed dump. Dump the cartridge again.">Damaged</span>
+              {:else if r.status === "unsupported"}
+                <span class="badge bad" title="eidos does not play this language yet.">Unsupported</span>
               {:else}
                 <span class="badge bad">Missing</span>
                 <button onclick={() => locate(r)}><Icon name="folder" size={15} />Locate</button>

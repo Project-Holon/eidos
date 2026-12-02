@@ -174,8 +174,9 @@ int bw_rom_identify(const char *rom_path, BwRomInfo *info,
 
 /*
  * What to tell the player about an identified image.  Every front end
- * shows the same message and makes the same decision: only BW_VERDICT_OK
- * is extracted without an explicit override.
+ * shows the same message and makes the same decision: BW_VERDICT_OK and
+ * BW_VERDICT_MODIFIED are extracted (bw_rom_verdict_playable), the others
+ * only with an explicit override.
  */
 typedef enum BwRomVerdict {
     BW_VERDICT_OK = 0,      /* the known good dump of Pokemon Black, or it
@@ -185,11 +186,18 @@ typedef enum BwRomVerdict {
     BW_VERDICT_UNSUPPORTED, /* Black or White of a region not played (Japan, Korea) */
     BW_VERDICT_DAMAGED,     /* Black, but the header checksum is wrong or
                                the image is cut short */
-    BW_VERDICT_MODIFIED     /* Black, whole, but not the known dump:
-                               damaged, patched or another revision */
+    BW_VERDICT_MODIFIED     /* Black or White of a region played, whole
+                               (header checksum right, not cut short),
+                               but not a known dump: patched (a ROM hack, a
+                               translation), another revision, or damaged
+                               past the header */
 } BwRomVerdict;
 
 BwRomVerdict bw_rom_verdict(const BwRomInfo *info, char *msg, size_t msg_len);
+
+/* Whether the install takes an image of this verdict: a known good dump, or
+ * a whole modified one (it plays, but nothing promises every part works). */
+int bw_rom_verdict_playable(BwRomVerdict verdict);
 
 /* ------------------------------------------------------------------ */
 /* Extracting                                                          */

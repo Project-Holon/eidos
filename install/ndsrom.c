@@ -507,12 +507,17 @@ BwRomVerdict bw_rom_verdict(const BwRomInfo *info, char *msg, size_t msg_len)
         return BW_VERDICT_DAMAGED;
     }
     say(msg, msg_len, "This is Pokemon %s, but not the known good dump "
-        "(SHA-1 %s, expected %s%s). It is damaged, patched (a ROM hack or a "
-        "translation) or a different revision. eidos needs an unmodified "
-        "dump.", title, info->sha1_hex, known,
-        info->rom_size > info->capacity ? "; it is also larger than the "
+        "(SHA-1 %s, expected %s%s). It is patched (a ROM hack or a "
+        "translation), another revision or damaged. eidos plays it, but "
+        "some parts may not work.", title, info->sha1_hex, known,
+        info->rom_size > info->capacity ? ", and larger than the "
         "cartridge" : "");
     return BW_VERDICT_MODIFIED;
+}
+
+int bw_rom_verdict_playable(BwRomVerdict verdict)
+{
+    return verdict == BW_VERDICT_OK || verdict == BW_VERDICT_MODIFIED;
 }
 
 /* ------------------------------------------------------------------ */
