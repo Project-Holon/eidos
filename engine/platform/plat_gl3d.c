@@ -73,18 +73,37 @@ static int fbo_resize(EidosGl *g, GlFb *f, int w, int h);
 #endif
 #include "plat_gl3d_bd_es2.h"   /* (the battle backdrop's programs for that class: the Vita's, and a test switch's) */
 
+/* Position (4), texture coordinates (2), colour (3), then the range of
+ * texture coordinates the vertex's polygon covers (4: least s, t, most s, t).
+ * With several samples a pixel (msaa_target) an edge pixel whose centre is
+ * outside the polygon is shaded too, with coordinates carried on past the
+ * polygon's own: a character showed a row of the frame above it in its
+ * texture (its feet) as a thin line over its head.  The fragment shader
+ * keeps the lookup inside the range.  A frame that does not multisample has
+ * no such pixels, and its vertices have no range (g_vf, vao3n, u_range).
+ * The Vita's programs never have one. */
+#if defined(__vita__)
 #define FLOATS_PER_VERTEX 9u
+#else
+#define FLOATS_PER_VERTEX 13u
+#endif
+#define FLOATS_NO_RANGE 9u
+
+static unsigned g_vf = FLOATS_PER_VERTEX;   /* the floats a vertex has in this frame */
 
 static const char *k_vs3 =
     "#version 330 core\n"
     "layout(location = 0) in vec4 a_pos;\n"
     "layout(location = 1) in vec2 a_st;\n"
     "layout(location = 2) in vec3 a_rgb;\n"
+    "layout(location = 3) in vec4 a_rng;\n"
     "out vec2 v_st;\n"
     "out vec3 v_rgb;\n"
+    "flat out vec4 v_rng;\n"
     "void main() {\n"
     "    v_st = a_st;\n"
     "    v_rgb = a_rgb;\n"
+    "    v_rng = a_rng;\n"
     "    gl_Position = a_pos;\n"
     "}\n";
 
@@ -92,6 +111,8 @@ static const char *k_fs3 =
     "#version 330 core\n"
     "in vec2 v_st;\n"
     "in vec3 v_rgb;\n"
+    "flat in vec4 v_rng;\n"
+    "uniform int u_range;\n"
     "layout(location = 0) out vec4 o;\n"
     "layout(location = 1) out uint o_id;\n"
     "uniform int u_id;\n"
@@ -146,8 +167,10 @@ static const char *k_fs3 =
     "    int a5 = u_alpha5;\n"
     "    ivec3 col = c;\n"
     "    if (u_tex == 1) {\n"
-    "        int x = wrapc(int(floor(v_st.x / 16.0)), u_texsize.x, u_wrap.x, u_wrap.z);\n"
-    "        int y = wrapc(int(floor(v_st.y / 16.0)), u_texsize.y, u_wrap.y, u_wrap.w);\n"
+    "        /* (the polygon's own range: its most s and t are its far edge, where the next texel starts) */\n"
+    "        vec2 st = u_range == 1 ? clamp(v_st, v_rng.xy, max(v_rng.xy, v_rng.zw - 0.01)) : v_st;\n"
+    "        int x = wrapc(int(floor(st.x / 16.0)), u_texsize.x, u_wrap.x, u_wrap.z);\n"
+    "        int y = wrapc(int(floor(st.y / 16.0)), u_texsize.y, u_wrap.y, u_wrap.w);\n"
     "        ivec4 tc = ivec4(texelFetch(u_texture, ivec2(x, y), 0) * 255.0 + 0.5);\n"
     "        if (u_mode == 1) {\n"
     "            int ta = tc.a >> 3;\n"
@@ -2167,6 +2190,7 @@ int eidos_gl3d_init(EidosGl *g)
     LOC(u_texture, "u_texture");
     LOC(u_texsize3, "u_texsize");
     LOC(u_wrap, "u_wrap");
+    LOC(u_range, "u_range");
     LOC(u_alpharef, "u_alpharef");
     LOC(u_toon, "u_toon");
     LOC(u_highlight, "u_highlight");
@@ -2204,6 +2228,7 @@ int eidos_gl3d_init(EidosGl *g)
     g->integer_samples = 0;
     g->es = 1;
     g->glGenVertexArrays(1, &g->vao3);
+    g->glGenVertexArrays(1, &g->vao3n);
     g->glGenBuffers(1, &g->vbo3);
     g->have3d = 1;
     while (glGetError() != GL_NO_ERROR) {
@@ -2286,6 +2311,7 @@ int eidos_gl3d_init(EidosGl *g)
         g->es = getenv("EIDOS_GL_ES") != NULL || mask_err || mask == 0;
     }
     g->glGenVertexArrays(1, &g->vao3);
+    g->glGenVertexArrays(1, &g->vao3n);
     g->glGenBuffers(1, &g->vbo3);
     g->have3d = 1;
     if (glGetError() != GL_NO_ERROR) {
@@ -2335,6 +2361,7 @@ void eidos_gl3d_destroy(EidosGl *g)
     }
     if (g->vao3 != 0) {
         g->glDeleteVertexArrays(1, &g->vao3);
+        g->glDeleteVertexArrays(1, &g->vao3n);
     }
     if (g->p3d != 0) {
         g->glDeleteProgram(g->p3d);
@@ -2930,7 +2957,7 @@ static void vita_dump_target(const G3dSnapshot *s, int w, int h)
  * path against the shader's own depth on a desktop GPU (u_wbuf is then sent
  * as 0, so the shader hands the GPU's depth on).
  */
-#define WV_FLOATS 9u            /* FLOATS_PER_VERTEX */
+#define WV_FLOATS FLOATS_PER_VERTEX
 
 static u8 *g_wv_count;
 static size_t g_wv_cap;
@@ -3044,7 +3071,7 @@ static void sprite_z_vertices(EidosGl *g, const G3dSnapshot *s)
                 const float kk = 2.0f * sz[k] - 0.95f - 0.1f * zr[k];
 
                 for (j = first; j < first + verts; j++) {
-                    float *o = g->vtx + (size_t)j * FLOATS_PER_VERTEX;
+                    float *o = g->vtx + (size_t)j * g_vf;
                     const float z = kk * o[3] + 0.05f * o[2];
 
                     /* (a corner behind the camera has no depth to hold: the GPU cuts it off) */
@@ -3055,6 +3082,24 @@ static void sprite_z_vertices(EidosGl *g, const G3dSnapshot *s)
         first += verts;
     }
 }
+
+#if !defined(__vita__)
+/* The least and the most texture coordinates of a polygon's corners, at o. */
+static void poly_range(const G3dSnapshot *s, const G3dPoly *p, float *o)
+{
+    unsigned k;
+
+    for (k = 0; k < p->count; k++) {
+        const G3dVertex *v = &s->verts[s->idx[p->first + k]];
+        const float vs = (float)v->s, vt = (float)v->t;
+
+        o[0] = k == 0 || vs < o[0] ? vs : o[0];
+        o[1] = k == 0 || vt < o[1] ? vt : o[1];
+        o[2] = k == 0 || vs > o[2] ? vs : o[2];
+        o[3] = k == 0 || vt > o[3] ? vt : o[3];
+    }
+}
+#endif
 
 static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
 {
@@ -3069,7 +3114,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     int prev_depth_eq = -1, prev_mask = -1;
     GLfloat toon[96];
     unsigned long long t_up, t_dr;
-    int use_ms, edges, fog, backdrop;
+    int use_ms, edges, fog, backdrop, range;
     double cdepth;
 
     if (g == NULL || !g->have3d || s == NULL || w < 1 || h < 1) {
@@ -3152,6 +3197,11 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
 
     eidos_prof_end(EIDOS_PROF_GLUP, t_up);
     t_dr = eidos_prof_begin();
+    /* (the test of use_ms below without its target: where that one fails,
+     * the range is sent and changes nothing) */
+    range = FLOATS_PER_VERTEX > FLOATS_NO_RANGE && g->integer_samples >= MSAA_SAMPLES &&
+            (s->disp3dcnt & 0x10u) != 0 && (long)w * (long)h <= MSAA_MAX_PIXELS;
+    g_vf = range ? FLOATS_PER_VERTEX : FLOATS_NO_RANGE;
     /* vertices: each polygon as a fan of triangles */
     need = (size_t)s->n_polys * (wvert ? 12u : 6u) * FLOATS_PER_VERTEX;
     if (need > g->cap_vtx) {
@@ -3194,6 +3244,9 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                 cv[k][2] = (float)v->z; cv[k][3] = (float)v->w;
                 cv[k][4] = (float)v->s; cv[k][5] = (float)v->t;
                 cv[k][6] = (float)v->r; cv[k][7] = (float)v->g; cv[k][8] = (float)v->b;
+#if !defined(__vita__)
+                poly_range(s, p, &cv[k][9]);
+#endif
             }
             n = wv_clip(cv, p->count, 0);
             n = n >= 3u ? wv_clip(cv, n, 1) : 0u;
@@ -3206,16 +3259,16 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                 }
             }
             for (k = 1; k + 1u < n; k++) {
-                memcpy(g->vtx + (size_t)nv * FLOATS_PER_VERTEX, cv[0], sizeof cv[0]);
-                memcpy(g->vtx + (size_t)(nv + 1u) * FLOATS_PER_VERTEX, cv[k], sizeof cv[0]);
-                memcpy(g->vtx + (size_t)(nv + 2u) * FLOATS_PER_VERTEX, cv[k + 1u], sizeof cv[0]);
+                memcpy(g->vtx + (size_t)nv * g_vf, cv[0], g_vf * sizeof(float));
+                memcpy(g->vtx + (size_t)(nv + 1u) * g_vf, cv[k], g_vf * sizeof(float));
+                memcpy(g->vtx + (size_t)(nv + 2u) * g_vf, cv[k + 1u], g_vf * sizeof(float));
                 nv += 3u;
             }
             g_wv_count[i] = (u8)((n - 2u) * 3u);
         }
         wv_c = wmin > 0.0f ? wmin * 0.99f : 1.0f;
         for (j = 0; j < nv; j++) {
-            float *o = g->vtx + (size_t)j * FLOATS_PER_VERTEX;
+            float *o = g->vtx + (size_t)j * g_vf;
 
             o[2] = o[3] - 2.0f * wv_c;
         }
@@ -3224,19 +3277,32 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         const G3dPoly *p = &s->polys[i];
         static const unsigned fan[6] = { 0, 1, 2, 0, 2, 3 };
         unsigned tri, k, ntri;
+#if !defined(__vita__)
+        float rng[4];
+#endif
 
         if (p->count < 3u || p->count > 4u) {
             continue;
         }
+#if !defined(__vita__)
+        if (range) {
+            poly_range(s, p, rng);
+        }
+#endif
         ntri = p->count - 2u;
         for (tri = 0; tri < ntri * 3u; tri++) {
             const G3dVertex *v = &s->verts[s->idx[p->first + fan[tri]]];
-            float *o = g->vtx + (size_t)nv * FLOATS_PER_VERTEX;
+            float *o = g->vtx + (size_t)nv * g_vf;
 
             o[0] = (float)v->x; o[1] = (float)v->y;
             o[2] = (float)v->z; o[3] = (float)v->w;
             o[4] = (float)v->s; o[5] = (float)v->t;
             o[6] = (float)v->r; o[7] = (float)v->g; o[8] = (float)v->b;
+#if !defined(__vita__)
+            if (range) {
+                memcpy(o + FLOATS_NO_RANGE, rng, sizeof rng);
+            }
+#endif
             nv++;
             (void)k;
         }
@@ -3339,24 +3405,35 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     if (nv > 0) {
         unsigned drawn = 0, first = 0;
 
-        g->glBindVertexArray(g->vao3);
+        g->glBindVertexArray(range ? g->vao3 : g->vao3n);
         g->glBindBuffer(GL_ARRAY_BUFFER, g->vbo3);
         g->glBufferData(GL_ARRAY_BUFFER,
-                        (GLsizeiptr)((size_t)nv * FLOATS_PER_VERTEX * sizeof(float)),
+                        (GLsizeiptr)((size_t)nv * g_vf * sizeof(float)),
                         g->vtx, GL_STREAM_DRAW);
         g->glEnableVertexAttribArray(0);
         g->glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE,
-                                 FLOATS_PER_VERTEX * sizeof(float), (void *)0);
+                                 g_vf * sizeof(float), (void *)0);
         g->glEnableVertexAttribArray(1);
         g->glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE,
-                                 FLOATS_PER_VERTEX * sizeof(float),
+                                 g_vf * sizeof(float),
                                  (void *)(4 * sizeof(float)));
         g->glEnableVertexAttribArray(2);
         g->glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE,
-                                 FLOATS_PER_VERTEX * sizeof(float),
+                                 g_vf * sizeof(float),
                                  (void *)(6 * sizeof(float)));
+#if !defined(__vita__)
+        if (range) {
+            g->glEnableVertexAttribArray(3);
+            g->glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE,
+                                     g_vf * sizeof(float),
+                                     (void *)(FLOATS_NO_RANGE * sizeof(float)));
+        }
+#endif
 
         g->glUseProgram(g->p3d);
+#if !defined(__vita__)
+        g->glUniform1i(g->u_range, range);
+#endif
         glEnable(GL_DEPTH_TEST);
         /* The stencil holds 0x40 | the polygon ID of the translucent pixel
          * last drawn (0: none, or an opaque pixel since): the hardware does
@@ -3479,7 +3556,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                         backdrop_draw(g, &s->backdrop, 3 + leaf_state);
                         /* (the game's polygons again: their buffer, program and state as before the loop,
                          * and nothing of a run taken as sent) */
-                        g->glBindVertexArray(g->vao3);
+                        g->glBindVertexArray(range ? g->vao3 : g->vao3n);
                         g->glBindBuffer(GL_ARRAY_BUFFER, g->vbo3);
                         g->glUseProgram(g->p3d);
                         glEnable(GL_DEPTH_TEST);

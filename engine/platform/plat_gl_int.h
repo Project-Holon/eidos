@@ -163,6 +163,8 @@ struct EidosGl {
     int pbo_pending;               /* a readback is in flight in the pbo     */
     int read_valid;
     GLuint vbo3, vao3;
+    GLuint vao3n;           /* vao3 without the polygons' ranges (plat_gl3d.c) */
+    GLint u_range;
     GLuint *gtex;
     unsigned n_gtex, cap_gtex;
     unsigned *gtex_key;            /* per GL texture: what it holds (w, h and

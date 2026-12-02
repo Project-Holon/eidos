@@ -110,6 +110,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Pokédex Search**: Fixed the one-screen Pokédex search page (#64). The row under the cursor is highlighted, lists show one scrolling column as on the DS (`LEFT` and `RIGHT` turn pages), the `FORM` list shows the game's shape pictures instead of an empty list, `START` runs the search, and the search message and progress bar appear while it runs.
 - **Badge Card**: Fixed the badge picture on the card shown after receiving a badge extending outside the card's icon box and over the message (#65). Pictures larger than an item icon are cropped to the badge and fitted in the box, in all three styles.
 - **Badge Cut-In**: Receiving a badge in the one-screen layout now plays the game's own cut-in (the League mark, the badge case opening, the badge placed in its slot) at the DS screen's size instead of a static showcase, followed by the badge card over the message (#65).
+- **Lines Above Sprites**: Fixed thin stray lines above characters and on some surfaces with the OpenGL renderer, where edge smoothing picked up texture pixels from outside the polygon (#62).
 
 ## 0.2.7
 
