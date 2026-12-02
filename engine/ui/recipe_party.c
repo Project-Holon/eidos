@@ -2113,6 +2113,7 @@ static int g_forget_next = -1;  /* a move to pick once the picked one is put bac
 static int g_forget_refused = -1;   /* the slot whose refusal shows in the description's place; -1 none */
 static u32 g_forget_refusal_seen;   /* the refusals counted so far */
 static int g_forget_steps;      /* cursor steps still to press: + down, - up */
+static int g_forget_to = -1;    /* the slot those steps lead to: lit from the press on (-1: none) */
 static u32 g_forget_step_frame;
 
 /* The slot an arrow leads to on the page: 0 1 / 2 3 / the new move, 4. */
@@ -2176,6 +2177,7 @@ static void forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int
             if (d > 2) d -= 5;
             if (d < -2) d += 5;
             g_forget_steps = d;
+            g_forget_to = d != 0 ? to : -1;
         }
         /* one press every other frame, so the game sees each as new */
         if (g_forget_steps != 0 && in_frame - g_forget_step_frame >= 2) {
@@ -2185,6 +2187,9 @@ static void forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int
         }
     } else {
         g_forget_steps = 0;
+    }
+    if (g_forget_to == s->cursor || (g_forget_steps == 0 && in_frame - g_forget_step_frame > 8)) {
+        g_forget_to = -1;           /* the game's cursor is there (or the steps were dropped) */
     }
     /* a move clicked while another was picked: once that one is back */
     if (g_forget_next >= 0 && !picking && !busy) {
@@ -2247,7 +2252,7 @@ static void forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int
             snprintf(name, sizeof name, "%s", ui_move_name_modern((int)mv, name));
         }
         sel = (picking && i == held) || hov == i ||
-              (!picking && s->cursor == i && eidos_ui_keys_lit());
+              (!picking && (g_forget_to >= 0 ? g_forget_to : s->cursor) == i && eidos_ui_keys_lit());
         ui_move_row(c, x2, y2, mw2, m.type, name,
                     i < 4 ? (int)pv(s->mon, P_PP1 + (u32)i) : move_pp_max(mv),
                     i < 4 ? (int)pv(s->mon, P_MAXPP1 + (u32)i) : move_pp_max(mv), sel);
@@ -2258,7 +2263,7 @@ static void forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int
     }
     /* the details: the move under the pointer, else the picked one, else
      * the one under the game's cursor */
-    shown = hov >= 0 ? hov : picking ? held : (s->cursor < 5 ? s->cursor : 4);
+    shown = hov >= 0 ? hov : picking ? held : g_forget_to >= 0 ? g_forget_to : (s->cursor < 5 ? s->cursor : 4);
     if (shown != g_forget_refused) {
         g_forget_refused = -1;
     }
@@ -2544,6 +2549,7 @@ static void summary_reset(void)
     g_move_hover = -1;
     g_forget_next = -1;
     g_forget_steps = 0;
+    g_forget_to = -1;
     g_forget_refused = -1;
     if (bw_ui_forget_refusal != NULL) {
         (void)bw_ui_forget_refusal(&g_forget_refusal_seen);     /* a refusal of an earlier visit is not this one's */

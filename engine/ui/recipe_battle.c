@@ -3232,14 +3232,20 @@ static void modal_frame(EidosUiCtx *c, const Modal *m, const char *title, const 
 }
 
 /* A small push button with a hit region; returns the state. */
-static int push_button(EidosUiCtx *c, int x, int y, int w, int h, const char *text, u32 color,
-                       int enabled)
+static int push_button_lit(EidosUiCtx *c, int x, int y, int w, int h, const char *text, u32 color,
+                           int enabled, int lit)
 {
     int st = hit(c, x, y, w, h);
-    int sel = enabled && (st & EIDOS_UI_HOVER) != 0;
+    int sel = enabled && ((st & EIDOS_UI_HOVER) != 0 || lit);
 
     ui_cmd_button(c, x, y, w, h, text, enabled ? color : UI_EDGE2, sel);
     return enabled ? st : 0;
+}
+
+static int push_button(EidosUiCtx *c, int x, int y, int w, int h, const char *text, u32 color,
+                       int enabled)
+{
+    return push_button_lit(c, x, y, w, h, text, color, enabled, 0);
 }
 
 /* A BACK button's width: 54, or what its word needs in a theme's large type
@@ -4143,7 +4149,7 @@ static void pl_summary(EidosUiCtx *c, const PlV *v, int ix, int iy, int iw, int 
     char buf[48], q[40];
     u8 *s = pl_row(v, v->row);
     int i, nav_y = iy + ih - 18;
-    int st;
+    int st, foot_lit[5];
 
     if (s != NULL) {
         MonView mon;
@@ -4222,7 +4228,8 @@ static void pl_summary(EidosUiCtx *c, const PlV *v, int ix, int iy, int iw, int 
                     snprintf(name, sizeof(name), ui_trf("MOVE %d"), m.id);
                 }
                 mst = can_tap ? hit(c, mx2, my2, mw2, 22) : 0;
-                sel = (mst & EIDOS_UI_HOVER) || i == shown || (v->cursor == i && eidos_ui_keys_lit());
+                /* (on a move's page, mode 7, the cursor is on FORGET or BACK: no row is its) */
+                sel = (mst & EIDOS_UI_HOVER) || i == shown || (mode != 7 && v->cursor == i && eidos_ui_keys_lit());
                 ui_move_row(c, mx2, my2, mw2, m.type, name, m.pp, m.maxpp, sel);
                 if (i == 4) {
                     /* beside the row: inside it the name runs under it */
@@ -4270,19 +4277,35 @@ static void pl_summary(EidosUiCtx *c, const PlV *v, int ix, int iy, int iw, int 
     /* the footer: previous, next and the other page on the summary and the
      * move list; FORGET (or GIVE UP, for the new move) on a forget page;
      * BACK */
+    /* the footer's buttons light while the game's cursor is on them (ov198 d_022122D4: in mode 2 entries 0 to 3
+     * are <, >, CHECK MOVES and BACK; in mode 3 entries 4 to 7 the same with SUMMARY; BACK is entry 4 in modes
+     * 4 and 5 and entry 5 in mode 6; in mode 7 entry 0 is FORGET and 1 BACK) */
+    {
+        int lit = eidos_ui_keys_lit(), k = v->cursor;
+
+        if (v->mode == 3) {
+            k -= 4;
+        }
+        foot_lit[0] = lit && (v->mode == 2 || v->mode == 3) && k == 0;
+        foot_lit[1] = lit && (v->mode == 2 || v->mode == 3) && k == 1;
+        foot_lit[2] = lit && (v->mode == 2 || v->mode == 3) && k == 2;
+        foot_lit[3] = lit && v->mode == 7 && v->cursor == 0;
+        foot_lit[4] = lit && (((v->mode == 2 || v->mode == 3) && k == 3) || ((v->mode == 4 || v->mode == 5) && v->cursor == 4)
+                              || (v->mode == 6 && v->cursor == 5) || (v->mode == 7 && v->cursor == 1));
+    }
     if (v->mode == 2 || v->mode == 3) {
         const char *t = v->mode == 2 ? label(MSG_PLIST_UI, 25, "CHECK MOVES", buf, sizeof(buf))
                                      : label(MSG_PLIST_UI, 24, "SUMMARY", buf, sizeof(buf));
 
-        st = push_button(c, ix, nav_y, 22, 18, "<", UI_SKY, 1);
+        st = push_button_lit(c, ix, nav_y, 22, 18, "<", UI_SKY, 1, foot_lit[0]);
         if (st & EIDOS_UI_CLICK) {
             tap_request(19, 171, sig, in->frame);
         }
-        st = push_button(c, ix + 26, nav_y, 22, 18, ">", UI_SKY, 1);
+        st = push_button_lit(c, ix + 26, nav_y, 22, 18, ">", UI_SKY, 1, foot_lit[1]);
         if (st & EIDOS_UI_CLICK) {
             tap_request(59, 171, sig, in->frame);
         }
-        st = push_button(c, ix + 56, nav_y, 100, 18, t, UI_SKY, 1);
+        st = push_button_lit(c, ix + 56, nav_y, 100, 18, t, UI_SKY, 1, foot_lit[2]);
         if (st & EIDOS_UI_CLICK) {
             tap_request(147, 171, sig, in->frame);
         }
@@ -4291,12 +4314,12 @@ static void pl_summary(EidosUiCtx *c, const PlV *v, int ix, int iy, int iw, int 
         const char *t = give_up ? label(MSG_PLIST_UI, 0x45, "GIVE UP", buf, sizeof(buf))
                                 : label(MSG_PLIST_UI, 0x44, "FORGET", buf, sizeof(buf));
 
-        st = push_button(c, ix, nav_y, 140, 18, t, UI_PINK, 1);
+        st = push_button_lit(c, ix, nav_y, 140, 18, t, UI_PINK, 1, foot_lit[3]);
         if (st & EIDOS_UI_CLICK) {
             tap_request(103, 171, sig, in->frame);
         }
     }
-    st = push_button(c, ix + iw - back_w(), nav_y, back_w(), 18, ui_tr("BACK"), UI_GREY, 1);
+    st = push_button_lit(c, ix + iw - back_w(), nav_y, back_w(), 18, ui_tr("BACK"), UI_GREY, 1, foot_lit[4]);
     if (st & EIDOS_UI_CLICK) {
         tap_request(235, 171, sig, in->frame);
     }
@@ -4353,6 +4376,17 @@ static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8
     cursor_wake(rdp(plist, 0x2184));
     pl_read(plist, &v);
     sig = pl_sig(&v);
+    if (debug_on()) {
+        static u32 last;
+        u32 now = (u32)v.mode | ((u32)v.cursor << 8) | ((u32)(gptr_ok(v.host) ? v.host[0x4B] : 0xFFu) << 16)
+                  | ((u32)(eidos_ui_keys_lit() != 0) << 24);
+
+        if (now != last) {
+            fprintf(stderr, "ui: battle party page: mode %d cursor %d shown %u keys lit %d at %u\n", v.mode, v.cursor,
+                    (unsigned)(gptr_ok(v.host) ? v.host[0x4B] : 0xFFu), eidos_ui_keys_lit() != 0, (unsigned)in->frame);
+            last = now;
+        }
+    }
     view->mode = EIDOS_VIEW_WORLD;
     view->blur = 1;
     m = modal_rect(c, 84, 320, 460, 84, 190, 260);

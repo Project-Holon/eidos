@@ -105,6 +105,9 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Two-Screen 3D Scenes**: Fixed the Hall of Fame's type effects and the 3D demos flickering to black on one screen every other frame.
 - **Title Menu Logo**: Fixed the missing game logo on the one-screen title menu in Kosmos without a save, and in Harmonia with a save or on short screens (PS Vita, iPhone 15 Pro Max). The logo now stays at the top with the menu centered in the remaining space below (rather than directly under the logo), and moves beside the `CONTINUE` card when a save's rows leave no room above it.
 - **Tag Log**: Fixed a crash when opening the C-Gear Tag Log (the port lacked the DS cache function `DC_FlushAll`, which it calls after loading its graphics).
+- **Forgetting a Move**: Fixed the one-screen move-forget screens (#63). On the summary page, `UP` from the new move or a right-hand move now goes directly to the move above instead of briefly highlighting another move. In battle, the new move, `FORGET`, and `BACK` now highlight under the cursor, and after a move is chosen to forget, the other moves no longer highlight as if they were the yes/no choice.
+- **Pokédex Search**: Fixed the one-screen Pokédex search page (#64). The row under the cursor is highlighted, lists show one scrolling column as on the DS (`LEFT` and `RIGHT` turn pages), the `FORM` list shows the game's shape pictures instead of an empty list, `START` runs the search, and the search message and progress bar appear while it runs.
+- **Badge Card**: Fixed the badge picture on the card shown after receiving a badge extending outside the card's icon box and over the message (#65). Pictures larger than an item icon are cropped to the badge and fitted in the box, in all three styles.
 
 ## 0.2.7
 

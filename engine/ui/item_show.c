@@ -242,14 +242,149 @@ static void card_pocket(EidosUiCtx *c, int x, int y, const char *pocket)
     }
 }
 
+/*
+ * The card's well holds a 24 x 24 picture: an item's icon is that size.  A
+ * larger picture (a badge's is 64 x 64, the badge in its middle) is fitted:
+ * its drawn part (the box round its pixels that are not see-through), and
+ * that part made smaller to fit 24 x 24 with its shape kept, each pixel the
+ * colour of the drawn pixels it covers and drawn where they cover half of it
+ * or more (no half-see-through edge on pixel art).  The show grows and spins
+ * the drawn part at the size of its fitted copy, so the picture that lands
+ * in the well is the one that stands there.  A few pictures are kept.
+ */
+#define FIT_MAX  24
+#define FIT_KEPT 4
+
+typedef struct Fitted {
+    const UiImage *src;         /* the picture it is of                      */
+    const u8 *src_px;
+    UiImage crop, fit;          /* its drawn part; that part fitted to 24    */
+    u8 *crop_px, *fit_px;
+} Fitted;
+
+static Fitted g_fit[FIT_KEPT];
+static int g_fit_next;
+
+static const Fitted *fitted(const UiImage *im)
+{
+    Fitted *f;
+    int i, x, y, x0, y0, x1 = -1, y1 = -1, cw, chh, fw, fh;
+
+    if (im == NULL || im->rgba == NULL || (im->w <= FIT_MAX && im->h <= FIT_MAX)) {
+        return NULL;
+    }
+    for (i = 0; i < FIT_KEPT; i++) {
+        if (g_fit[i].src == im && g_fit[i].src_px == im->rgba) {
+            return &g_fit[i];
+        }
+    }
+    x0 = im->w;
+    y0 = im->h;
+    for (y = 0; y < im->h; y++) {
+        for (x = 0; x < im->w; x++) {
+            if (im->rgba[((size_t)y * (size_t)im->w + (size_t)x) * 4u + 3u] != 0) {
+                x0 = x < x0 ? x : x0;
+                y0 = y < y0 ? y : y0;
+                x1 = x > x1 ? x : x1;
+                y1 = y > y1 ? y : y1;
+            }
+        }
+    }
+    if (x1 < 0) {
+        return NULL;
+    }
+    cw = x1 - x0 + 1;
+    chh = y1 - y0 + 1;
+    if (cw >= chh) {
+        fw = cw < FIT_MAX ? cw : FIT_MAX;
+        fh = (chh * fw + cw / 2) / cw;
+    } else {
+        fh = chh < FIT_MAX ? chh : FIT_MAX;
+        fw = (cw * fh + chh / 2) / chh;
+    }
+    fw = fw < 1 ? 1 : fw;
+    fh = fh < 1 ? 1 : fh;
+    f = &g_fit[g_fit_next];
+    g_fit_next = (g_fit_next + 1) % FIT_KEPT;
+    free(f->crop_px);
+    free(f->fit_px);
+    memset(f, 0, sizeof *f);
+    f->crop_px = (u8 *)malloc((size_t)cw * (size_t)chh * 4u);
+    f->fit_px = (u8 *)calloc((size_t)fw * (size_t)fh, 4u);
+    if (f->crop_px == NULL || f->fit_px == NULL) {
+        free(f->crop_px);
+        free(f->fit_px);
+        memset(f, 0, sizeof *f);
+        return NULL;
+    }
+    for (y = 0; y < chh; y++) {
+        memcpy(f->crop_px + (size_t)y * (size_t)cw * 4u, im->rgba + ((size_t)(y0 + y) * (size_t)im->w + (size_t)x0) * 4u,
+               (size_t)cw * 4u);
+    }
+    for (y = 0; y < fh; y++) {
+        for (x = 0; x < fw; x++) {
+            /* the source rectangle this pixel covers, in 1/256 of a source pixel */
+            int sx0 = x * cw * 256 / fw, sx1 = (x + 1) * cw * 256 / fw, sy0 = y * chh * 256 / fh, sy1 = (y + 1) * chh * 256 / fh;
+            u32 sum[3] = { 0, 0, 0 }, cover = 0, area = 0;
+            int sx, sy;
+
+            for (sy = sy0 >> 8; sy <= (sy1 - 1) >> 8 && sy < chh; sy++) {
+                int wy = (sy + 1 < (sy1 >> 8) + 1 ? ((sy + 1) << 8) : sy1) - (sy0 > (sy << 8) ? sy0 : (sy << 8));
+
+                for (sx = sx0 >> 8; sx <= (sx1 - 1) >> 8 && sx < cw; sx++) {
+                    int wx = (sx + 1 < (sx1 >> 8) + 1 ? ((sx + 1) << 8) : sx1) - (sx0 > (sx << 8) ? sx0 : (sx << 8));
+                    const u8 *p = f->crop_px + ((size_t)sy * (size_t)cw + (size_t)sx) * 4u;
+                    u32 wgt = (u32)(wx > 0 ? wx : 0) * (u32)(wy > 0 ? wy : 0) >> 8;
+
+                    area += wgt;
+                    if (p[3] != 0) {
+                        cover += wgt;
+                        sum[0] += p[0] * wgt;
+                        sum[1] += p[1] * wgt;
+                        sum[2] += p[2] * wgt;
+                    }
+                }
+            }
+            if (cover > 0 && cover * 2u >= area) {
+                u8 *d = f->fit_px + ((size_t)y * (size_t)fw + (size_t)x) * 4u;
+
+                d[0] = (u8)(sum[0] / cover);
+                d[1] = (u8)(sum[1] / cover);
+                d[2] = (u8)(sum[2] / cover);
+                d[3] = 255;
+            }
+        }
+    }
+    f->src = im;
+    f->src_px = im->rgba;
+    f->crop.w = cw;
+    f->crop.h = chh;
+    f->crop.rgba = f->crop_px;
+    f->fit.w = fw;
+    f->fit.h = fh;
+    f->fit.rgba = f->fit_px;
+    return f;
+}
+
+/* The picture at rest in the well whose top left is (wx, wy): an icon at its own place, a larger picture fitted
+ * and in the well's middle. */
+static void well_icon(EidosUiCtx *c, int wx, int wy, const UiImage *icon)
+{
+    const Fitted *f = fitted(icon);
+
+    if (f != NULL) {
+        ui_image(c, wx + 14 - f->fit.w / 2, wy + 14 - f->fit.h / 2, &f->fit, 1);
+    } else if (icon != NULL) {
+        ui_image(c, wx + 2, wy + 2, icon, 1);
+    }
+}
+
 void item_card_draw(EidosUiCtx *c, int x, int y, int w, const UiImage *icon, const char *name,
                     const char *pocket)
 {
     card_body(c, x, y, w, 240);
     card_well(c, x + 4, y + 3, 28, 255);
-    if (icon != NULL) {
-        ui_image(c, x + 6, y + 5, icon, 1);
-    }
+    well_icon(c, x + 4, y + 3, icon);
     card_name(c, x + 38, y + 2, name);
     card_pocket(c, x + 38, y + 20, pocket);
 }
@@ -370,10 +505,15 @@ void item_show_draw(EidosUiCtx *c, float f, float live, int cx, int cy, int card
     scale = lerpf(3.f * s_in, 1.f, m);
     if (scale > .05f && icon != NULL) {
         float lit = (fabsf(sx) < .5f && spin < 1.f) ? (200.f / 255.f) * (1.f - fabsf(sx) / .5f) : 0.f;
+        const Fitted *fit = fitted(icon);
 
         if (m >= 1.f) {
             /* at rest in the card: exactly the card's own icon */
-            ui_image(c, card_x + 6, card_y + 5, icon, 1);
+            well_icon(c, card_x + 4, card_y + 3, icon);
+        } else if (fit != NULL) {
+            /* a larger picture: its drawn part at the size of its fitted copy */
+            icon_blit(c, &fit->crop, ox, oy, (float)fit->fit.w * scale * fabsf(sx), (float)fit->fit.h * scale,
+                      sx < 0.f, lit);
         } else {
             icon_blit(c, icon, ox, oy, (float)icon->w * scale * fabsf(sx), (float)icon->h * scale,
                       sx < 0.f, lit);
