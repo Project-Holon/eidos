@@ -109,6 +109,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Forgetting a Move**: Fixed the one-screen move-forget screens (#63). On the summary page, `UP` from the new move or a right-hand move now goes directly to the move above instead of briefly highlighting another move. In battle, the new move, `FORGET`, and `BACK` now highlight under the cursor, and after a move is chosen to forget, the other moves no longer highlight as if they were the yes/no choice.
 - **Pokédex Search**: Fixed the one-screen Pokédex search page (#64). The row under the cursor is highlighted, lists show one scrolling column as on the DS (`LEFT` and `RIGHT` turn pages), the `FORM` list shows the game's shape pictures instead of an empty list, `START` runs the search, and the search message and progress bar appear while it runs.
 - **Badge Card**: Fixed the badge picture on the card shown after receiving a badge extending outside the card's icon box and over the message (#65). Pictures larger than an item icon are cropped to the badge and fitted in the box, in all three styles.
+- **Badge Cut-In**: Receiving a badge in the one-screen layout now plays the game's own cut-in (the League mark, the badge case opening, the badge placed in its slot) at the DS screen's size instead of a static showcase, followed by the badge card over the message (#65).
 
 ## 0.2.7
 

@@ -1542,13 +1542,14 @@ static void item_card_make(void *arg)
 }
 
 /*
- * The badges: their cut-in is the key items' with a badge (ov021 FLD3D_CI
- * sequence 2 for the Trio Badge, 4 to 10 for the Basic to the Legend Badge;
- * 45 plays the Bolt Badge's again), so the showcase shows it the same way,
- * with the badge as the badge case draws it (ui_badge_image), its name from
- * the Trainer Card's texts (a/0/0/2 bank 187, line 88 + 3 x badge, its
- * first line) and "BADGE" on the card, which stays over the game's
- * "received the ... Badge" message as an item's card does.
+ * The badges: their cut-in (ov021 FLD3D_CI sequence 2 for the Trio Badge,
+ * 4 to 10 for the Basic to the Legend Badge; 45 plays the Bolt Badge's
+ * again) is the game's own, shown live as its other cut-ins are
+ * (cutin_other): the badge case opens and the badge goes into its slot.
+ * Once it ends, a card with the badge as the badge case draws it
+ * (ui_badge_image), its name from the Trainer Card's texts (a/0/0/2 bank
+ * 187, line 88 + 3 x badge, its first line) and "BADGE" stands over the
+ * game's "received the ... Badge" message as an item's card does.
  */
 static int g_badge_card;            /* 1 + the badge whose card stands      */
 static int g_badge_card_text;       /* its message has been up              */
@@ -1668,9 +1669,8 @@ typedef struct ItemShow {
     u32 start, end;         /* the game frames it began and ended at        */
     int ended;              /* frames since it ended, 0 while it runs       */
     ItemCard card;          /* the name and pocket, read on the game thread */
-    int badge;              /* 1 + the badge (0 Trio .. 7 Legend) it shows,
-                               0 for a key item                             */
-    int badge_seen;         /* this cut-in's badge was shown                */
+    int badge;              /* 1 + the badge (0 Trio .. 7 Legend) of the
+                               game's badge cut-in running, else 0          */
 } ItemShow;
 
 static ItemShow g_show;
@@ -1846,20 +1846,18 @@ static int item_show(EidosUiCtx *c, const FieldNow *f)
         }
     }
     if (!g_show.on) {
-        /* a badge's cut-in: the same showcase, once per cut-in */
+        /* a badge's cut-in is the game's own (the badge case, cutin_other):
+         * its card stands over the badge's message once the cut-in ends */
         int seq = cutin_sequence(f, NULL), b = badge_of_sequence(seq);
 
-        if (seq < 0) {
-            g_show.badge_seen = 0;
-        } else if (b >= 0 && !g_show.badge_seen && ui_badge_image(b) != NULL) {
-            g_show.badge_seen = 1;
-            g_show.on = 1;
-            g_show.t = 0;
-            g_show.ended = 0;
+        if (b >= 0 && ui_badge_image(b) != NULL) {
             g_show.badge = b + 1;
-            badge_name(b, g_show.card.name, (int)sizeof g_show.card.name);
-            g_show.card.ready = 1;
             g_badge_card = 0;
+        } else if (seq < 0 && g_show.badge > 0) {
+            g_badge_card = g_show.badge;
+            g_badge_card_text = 0;
+            g_badge_card_age = 0;
+            g_show.badge = 0;
         }
     }
     if (!g_show.on) {
@@ -1899,13 +1897,6 @@ static int item_show(EidosUiCtx *c, const FieldNow *f)
          * from the next, at the same place */
         fr = ITEM_SHOW_END;
         g_show.on = 0;
-        if (g_show.badge > 0) {
-            /* the card stays over the badge's message (badge_card) */
-            g_badge_card = g_show.badge;
-            g_badge_card_text = 0;
-            g_badge_card_age = 0;
-            g_show.badge = 0;
-        }
     }
     if (fr < 0.f) {
         return 1;
@@ -1915,15 +1906,10 @@ static int item_show(EidosUiCtx *c, const FieldNow *f)
      * item */
     cx = (int)(ox + 128.f * s);
     cy = (int)(oy + 96.f * s);
-    if (g_show.badge > 0) {
-        pocket = ui_tr("BADGE");
-    } else {
-        pocket = g_show.card.pocket < 5 ? ui_game_text(2, 0x37, g_show.card.pocket) : "";
-    }
+    pocket = g_show.card.pocket < 5 ? ui_game_text(2, 0x37, g_show.card.pocket) : "";
     w = item_card_width(g_show.card.name, pocket);
     item_show_draw(c, fr, (float)(g_show.t - 7) * 146.f / 161.f, cx, cy, (cw - w) / 2, ITEM_CARD_Y(ch), w,
-                   g_show.badge > 0 ? ui_badge_image(g_show.badge - 1) : ui_item_icon((u16)g_show.card.item),
-                   g_show.card.name, pocket);
+                   ui_item_icon((u16)g_show.card.item), g_show.card.name, pocket);
     return 1;
 }
 
@@ -1964,6 +1950,12 @@ static void cutin_view(EidosUiView *view, const FieldNow *f, int cw, int ch)
     } else if (zc > 4.0f / 3.0f) {
         zc = 4.0f / 3.0f;
     }
+    /* a badge's case at the DS screen's own size: the game frames it to
+     * fill its screen top to bottom (its right end already beyond it), so
+     * a bigger one lost the badges' top and bottom */
+    if (badge_of_sequence(cutin_sequence(f, NULL)) >= 0) {
+        zc = 1.0f;
+    }
     /* the bigger picture from the capture on: the screen is white then, so
      * the field is not seen to change size (it did, for the frames of the
      * fade, and that bigger field was then kept as the picture behind);
@@ -1979,6 +1971,15 @@ static void cutin_view(EidosUiView *view, const FieldNow *f, int cw, int ch)
      * game has darkened it, as it is (2) before that and for a sequence
      * that does not darken */
     view->held_backdrop = (step >= 5u && work != NULL && rd32(work + 0x34) != 0u) ? 1 : 2;
+    /* Steps 9 and 10 restore the field's display (FLD3D_CI_DisplayRestoreTask
+     * puts back the field's BG mode; step 10, once it is done, gives BG2 its
+     * text layout again and frees the capture): until then BG2 still holds
+     * the capture, which showed as a darkened DS screen for a frame or two
+     * once the mode was back.  The game's 2D is the capture's alone there, so
+     * it is left out, as capture_bg_shown does for a capture layer. */
+    if (step == 9u || step == 10u) {
+        view->hide_2d = 1;
+    }
 }
 
 /*
