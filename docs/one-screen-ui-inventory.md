@@ -101,10 +101,10 @@ The "Reached from" column gives the code that starts the proc.
 
 | Screen | Where | Reached from | Covered | P |
 |---|---|---|---|---|
-| C-Gear panel | `ov029/c_gear.c:2345` (modes 0 and 8) | the field lower screen once obtained | **part** (`field`: own bar; the C-GEAR button's sheet has a tile for the three channels, the power and the Survey Radar. No tile yet for the Tag Log and the help, whose screens this view has not. The panel's layout editor and its skin button have none: they change the DS panel's own look only) | P1 |
+| C-Gear panel | `ov029/c_gear.c:2345` (modes 0 and 8) | the field lower screen once obtained | **part** (`field`: own bar; the C-GEAR button's sheet has a tile for the three channels, the power, the Survey Radar, the Tag Log and the help. The panel's layout editor and its skin button have none: they change the DS panel's own look only) | P1 |
 | No-gear panel | `ov030/no_gear.c:159` (mode 5) | before the C-Gear | **yes** (`field`) | P1 |
 | C-Gear power on/off prompt | `ov035/c_gear_power_onoff.c:195` (mode 9) | power button on the C-Gear | **sheet** | P2 |
-| C-Gear help | `ov124/cg_help.c:631` | C-Gear "?" | **none** | P2 |
+| C-Gear help | `ov124/cg_help.c:631` | C-Gear "?" | **yes** (`cghelp`, `recipe_menus.c`: one card over the blurred field, a page at a time of the game's twelve with its mark, title and lines; reached by the C-Gear sheet's `HELP` tile) | P2 |
 | Wireless (Entralink comm view) | `ov122/intrude_comm_view.c:1034` | C-Gear Wireless, `ov010/event_wifi_proc.c:237` | **yes** (`wireless`) | P3 |
 | IR: menu | `ov021/ircbattlemenu.c` | C-Gear IR | **lower-only** | P3 |
 | IR: battle match | `ov100/ircbattlematch.c:1569` | IR menu, `ov010/event_ircbattle.c:292` | **lower-only** | P3 |
@@ -121,7 +121,7 @@ The "Reached from" column gives the code that starts the proc.
 | GTS | `ov135/worldtrade.c:430` | Pokemon Center 2F, `ov004/event_worldtrade.c` | **none** | P3 |
 | GTS Negotiations | `ov120/gtsnego_disp.c:1576` + trade `ov119` | Pokemon Center 2F, `scrcmd_proc.c:1908` | **none** | P3 |
 | Geonet / trainer detail | `ov219/beacon_detail.c:585` | Pokemon Center 2F globe, `scrcmd_proc_fld.c:2099` | **none** | P2 |
-| Beacon detail (pass-by info) | `ov216/beacon_detail_gra.c:635`, from beacon view (mode 4) | `ov010/beacon_view_event.c:46` | **none**; mode 4 **sheet** (reach in BW not confirmed) | P3 |
+| Beacon detail (pass-by info) | `ov216/beacon_detail_gra.c:635`, from beacon view (mode 4) | `ov010/beacon_view_event.c:46` | **yes**, as the profile of the one-screen Tag Log's page (its facts, picture, counts and map read from the record as the screen reads them; the game's own two screens are not opened) | P3 |
 | Game Sync / Dream World | `ov123/gsync_*.c`, `pdwacc_*.c` | Pokemon Center 2F, `ov000/event_gsync.c` | **none** | P3 |
 | Wi-Fi Battle Subway | `ov116/wifi_bsubway.c:276` | Gear Station | **none** | P3 |
 | Random Matchup / Wi-Fi battle match | `ov175/wifibattlematch_core.c`, `ov177/wifibattlematch_graphic.c:163`, `ov199` | Pokemon Center 2F, `scrcmd_proc.c:2182` | **none** | P3 |
@@ -218,7 +218,7 @@ The mode table is `d_021D872C` in `ov021/field_subscreen.c`: 0x1C-byte rows of i
 | 1 Menu | `:629` `InitMenu` → `ov021/field_menu.c` | the X menu buttons | **yes** (`field-menu`) | P1 |
 | 2 Union Room | `:727` `InitUnion` → `ov031/union_subdisp.c:303` | the chat log, the scroll knob, the app buttons | **sheet** | P3 |
 | 3 Entralink (Intrude) | `:759` `InitIntrude` → `ov018/intrude_subdisp.c` | the Entralink town map, the connected players, missions | **sheet** | P2 |
-| 4 Beacon view | `:796` `InitBeaconView` → `ov032/beacon_view.c:2082` | pass-by trainer list, details (ov216) | **sheet** (the C-Gear's Tag Log button, `ov029/c_gear.c` command 7, opens it. The one-screen C-Gear sheet has no tile for it until it has a screen of its own: as a sheet only its own touch button leaves it) | P3 |
+| 4 Beacon view | `:796` `InitBeaconView` → `ov032/beacon_view.c:2082` | pass-by trainer list, details (ov216) | **yes** (`eidos_ui_taglog`, `recipe_menus.c`, drawn by the field's recipe: the passers-by and the chosen one's profile on one page, a drawing a style (`UiThemeOps.taglog`); thank, a message to the passers-by and back tap the game's own buttons. The C-Gear's Tag Log button, `ov029/c_gear.c` command 7, opens it: the one-screen C-Gear sheet's `TAG LOG` tile. Its Pass Powers button has no one-screen list yet) | P3 |
 | 5 No C-Gear | `:597` `InitNoGear` → `ov030/no_gear.c:159` | the plain panel before the C-Gear | **yes** (`field`) | P1 |
 | 6 Dowsing | `:819` `InitDowsing` → `ov033/dowsing.c:306` | the Dowsing MCHN radar | **sheet** | P1 |
 | 7 Report | `:839` `InitReport` → `ov034/report.c:252` | the save report (party, badges, time) | **yes** (`save` for the X menu save; a script save in mode 7 falls to `field`) | P1 |

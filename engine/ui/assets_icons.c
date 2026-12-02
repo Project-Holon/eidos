@@ -49,8 +49,9 @@
  * (tools/assets/icons.py in the decomp's tooling reads a different archive,
  * a/1/6/7, whose 16x16 pictures are not these icons.)
  *
- * The walking figures are in assets_sprites.c.  Trainer fronts and Pokemon
- * fronts are not decoded yet (the notes are with the two stubs below).
+ * The walking figures are in assets_sprites.c.  A trainer class's still
+ * picture, the Tag Log's small pictures and the detail screen's marks are
+ * pictures made of one cell (below).
  */
 
 #include <stdlib.h>
@@ -85,6 +86,7 @@ static int      g_mon_pal_tried;
 
 static void rig_drop(void);
 static void held_drop(void);
+static void cell_pictures_drop(void);
 
 static u32 rd16(const u8 *p) { return (u32)p[0] | ((u32)p[1] << 8); }
 
@@ -137,6 +139,7 @@ void ui_icons_reset(void)
     g_mon_pal_size = 0;
     g_mon_pal_tried = 0;
     rig_drop();
+    cell_pictures_drop();
 }
 
 /* 16 colours from an NCLR member (the TTLP data starts 0x28 in). */
@@ -795,12 +798,273 @@ void ui_mon_front_draw(EidosUiCtx *c, u16 species, int shiny, u32 t, int x, int 
     ui_mon_front_form_draw(c, species, 0, shiny, t, x, y, w, h);
 }
 
-/* Trainer fronts are the same shape in another archive (rig.py tried
- * a/0/7/2).  Not done: the kit returns NULL. */
+/* ------------------------------------------------------------------ */
+/* Pictures made of one cell                                           */
+/* ------------------------------------------------------------------ */
+
+/* One cell of a cell bank as a picture the size of the cell's own box: its
+ * OBJs from the last (the farthest back) to the first, each a run of 4-bit
+ * tiles from its tile number (one-dimensional mapping, a tile a number),
+ * in the palette row it names past `row0`. */
+static UiOwned *cell_image(const G2dNcgr *g, const G2dCell *cell, const G2dPalette *pal, u32 row0)
+{
+    int o, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20), w, h;
+    u8 *rgba;
+
+    for (o = 0; o < cell->num_oam; o++) {
+        const G2dOam *oam = &cell->oams[o];
+
+        x0 = oam->x < x0 ? oam->x : x0;
+        y0 = oam->y < y0 ? oam->y : y0;
+        x1 = oam->x + (int)oam->w > x1 ? oam->x + (int)oam->w : x1;
+        y1 = oam->y + (int)oam->h > y1 ? oam->y + (int)oam->h : y1;
+    }
+    w = x1 - x0;
+    h = y1 - y0;
+    if (cell->num_oam == 0 || w <= 0 || h <= 0 || w > 256 || h > 256 || g->tile_data == NULL) {
+        return NULL;
+    }
+    rgba = (u8 *)calloc((size_t)w * (size_t)h, 4);
+    if (rgba == NULL) {
+        return NULL;
+    }
+    for (o = cell->num_oam - 1; o >= 0; o--) {
+        const G2dOam *oam = &cell->oams[o];
+        u32 tx, ty;
+
+        for (ty = 0; ty < oam->h / 8u; ty++) {
+            for (tx = 0; tx < oam->w / 8u; tx++) {
+                u32 t = ((u32)oam->tile_idx + ty * (oam->w / 8u) + tx) * 32u;
+                int px, py;
+
+                if (t + 32u > g->tile_data_size) {
+                    continue;
+                }
+                for (py = 0; py < 8; py++) {
+                    for (px = 0; px < 8; px++) {
+                        u8 bb = g->tile_data[t + (u32)py * 4u + (u32)px / 2u];
+                        u8 v = (px & 1) ? (u8)(bb >> 4) : (u8)(bb & 15);
+                        int sx = (int)tx * 8 + px, sy = (int)ty * 8 + py, dx, dy;
+                        u32 ci = (row0 + (u32)oam->pal) * 16u + v;
+                        u8 *d;
+
+                        if (v == 0 || ci >= pal->count) {
+                            continue;
+                        }
+                        dx = oam->x - x0 + (oam->hflip ? (int)oam->w - 1 - sx : sx);
+                        dy = oam->y - y0 + (oam->vflip ? (int)oam->h - 1 - sy : sy);
+                        d = rgba + ((size_t)dy * (size_t)w + (size_t)dx) * 4u;
+                        d[0] = pal->colors[ci].r;
+                        d[1] = pal->colors[ci].g;
+                        d[2] = pal->colors[ci].b;
+                        d[3] = 255;
+                    }
+                }
+            }
+        }
+    }
+    return make_image(rgba, w, h);
+}
+
+/* A member of the archive at `path`, unpacked when it is packed; the caller frees it. */
+static u8 *path_member(const char *path, u32 member, u32 *size)
+{
+    BwArcFile f;
+    u8 *d;
+
+    *size = 0;
+    if (bw_arc_open(&f, path) != 0) {
+        return NULL;
+    }
+    d = g2d_arc_member(&f, member, size);
+    bw_arc_close(&f);
+    return d;
+}
+
+/* The picture of cell `cell_no` (or, with an animation, of the first frame
+ * of its sequence `seq`) from three or four members a caller read. */
+static UiOwned *members_image(const u8 *chr, u32 cs, const u8 *cer, u32 es, const u8 *clr, u32 ps, const u8 *anr, u32 as,
+                              u32 seq, u32 cell_no, u32 row0)
+{
+    G2dNcgr g;
+    G2dNcer e;
+    G2dNanr a;
+    G2dPalette pal;
+    UiOwned *o = NULL;
+    int have_g = 0, have_e = 0, have_a = 0;
+
+    memset(&pal, 0, sizeof pal);
+    if (chr != NULL && g2d_ncgr_parse(&g, chr, cs) == 0) {
+        have_g = 1;
+    } else if (chr != NULL && cs > 0x30 && memcmp(chr, "RGCN", 4) == 0 && memcmp(chr + 0x10, "RAHC", 4) == 0) {
+        /* a trainer's characters: the file and its block give the size of a larger sheet than the member holds
+         * (0x2020 for 3200 bytes of tiles), which the game never checks.  The tiles are the ones there are */
+        u32 n = (u32)chr[0x28] | ((u32)chr[0x29] << 8) | ((u32)chr[0x2A] << 16) | ((u32)chr[0x2B] << 24);
+
+        memset(&g, 0, sizeof g);
+        g.tile_data = chr + 0x30;
+        g.tile_data_size = n < cs - 0x30 ? n : cs - 0x30;
+        g.bytes_per_tile = 32;
+        g.pixel_fmt = G2D_NCGR_FMT_4BPP;
+        g.sentinel_dims = 1;
+        have_g = 2;                     /* nothing of it to free */
+    }
+    if (have_g && cer != NULL && clr != NULL
+        && (have_e = g2d_ncer_parse(&e, cer, es) == 0) != 0 && g2d_palette_append_nclr(&pal, clr, ps) == 0) {
+        if (anr != NULL && (have_a = g2d_nanr_parse(&a, anr, as) == 0) != 0) {
+            G2dFrame fr;
+
+            cell_no = g2d_nanr_frame_data(&a, seq, 0, &fr) == 0 ? fr.cell_idx : e.num_cells;
+        }
+        if (cell_no < e.num_cells) {
+            o = cell_image(&g, &e.cells[cell_no], &pal, row0);
+        }
+    }
+    if (have_g == 1) {
+        g2d_ncgr_free(&g);
+    }
+    if (have_e) {
+        g2d_ncer_free(&e);
+    }
+    if (have_a) {
+        g2d_nanr_free(&a);
+    }
+    g2d_palette_free(&pal);
+    return o;
+}
+
+/*
+ * A trainer class's still picture, the one the game's 2D screens show
+ * (POKEGRA_LoadTrainerGraphics, src/game/arm9/pokegra.c): archive a/0/7/2,
+ * eight members a class from the game's own index (member 0 the characters,
+ * packed; member 7 the palette), laid out by the cell every such picture
+ * shares, a/0/8/3 member 0xA6 (APP_ICON_GetBallAnimFileId(0)).  The last
+ * few classes asked for are kept.
+ */
+extern u32 POKEGRA_GetTrainerCgrArcIndex(u32 trType, u32 flags) __attribute__((weak));
+extern u32 POKEGRA_GetTrainerPalArcIndex(u32 trType, u32 flags) __attribute__((weak));
+
+#define TRAINER_KEPT 6
+
+static struct {
+    int used;
+    u16 cls;
+    u32 age;
+    UiOwned *im;
+} g_trainer[TRAINER_KEPT];
+static u32 g_trainer_age;
+
 const UiImage *ui_trainer_front(u16 trainer_class)
 {
-    (void)trainer_class;
-    return NULL;
+    u8 *chr, *clr, *cer;
+    u32 cs = 0, ps = 0, es = 0;
+    int i, at = -1;
+
+    for (i = 0; i < TRAINER_KEPT; i++) {
+        if (g_trainer[i].used && g_trainer[i].cls == trainer_class) {
+            g_trainer[i].age = ++g_trainer_age;
+            return g_trainer[i].im != NULL ? &g_trainer[i].im->im : NULL;
+        }
+    }
+    for (i = 0; i < TRAINER_KEPT; i++) {
+        /* a free place, else the one asked for longest ago */
+        if (!g_trainer[i].used) {
+            at = i;
+            break;
+        }
+        if (at < 0 || g_trainer[i].age < g_trainer[at].age) {
+            at = i;
+        }
+    }
+    if (POKEGRA_GetTrainerCgrArcIndex == NULL || POKEGRA_GetTrainerPalArcIndex == NULL) {
+        return NULL;
+    }
+    free_images(&g_trainer[at].im, 1);
+    g_trainer[at].used = 1;
+    g_trainer[at].cls = trainer_class;
+    g_trainer[at].age = ++g_trainer_age;
+    chr = path_member("a/0/7/2", POKEGRA_GetTrainerCgrArcIndex(trainer_class, 0), &cs);
+    clr = path_member("a/0/7/2", POKEGRA_GetTrainerPalArcIndex(trainer_class, 0), &ps);
+    cer = ui_arc_member(UI_ARC_APP, 0xA6, &es);
+    g_trainer[at].im = members_image(chr, cs, cer, es, clr, ps, NULL, 0, 0, 0, 0);
+    free(chr);
+    free(clr);
+    free(cer);
+    return g_trainer[at].im != NULL ? &g_trainer[at].im->im : NULL;
+}
+
+/*
+ * The Tag Log's pictures.  A passer-by's small picture, one of the sixteen
+ * looks (eight a sex): a/0/3/2 members 0x31 to 0x40, 32 x 32, in row `row`
+ * of the palette in member 0 (the game's table of a row a look, ov032
+ * d_021F3541, which the caller reads).  A mark of the detail screen: the
+ * first frame of sequence `seq` of a/1/7/3 members 24 to 27 (0 and 1 a
+ * battle's marks, 2 to 6 the research ranks 1 to 5).
+ */
+static UiOwned *g_beacon_icon[16];
+static u8       g_beacon_icon_row[16];
+static UiOwned *g_beacon_mark[8];
+static u8       g_beacon_mark_tried[8];
+
+const UiImage *ui_beacon_icon(int look, int row)
+{
+    u8 *chr, *pal;
+    u32 cs = 0, ps = 0;
+    u16 p16[16];
+
+    if (look < 0 || look >= 16 || row < 0 || row >= 16) {
+        return NULL;
+    }
+    if (g_beacon_icon[look] != NULL && g_beacon_icon_row[look] == (u8)row) {
+        return &g_beacon_icon[look]->im;
+    }
+    free_images(&g_beacon_icon[look], 1);
+    g_beacon_icon_row[look] = (u8)row;
+    chr = ui_arc_member(UI_ARC_WALK2, 0x31u + (u32)look, &cs);
+    pal = ui_arc_member(UI_ARC_WALK2, 0, &ps);
+    if (chr != NULL && pal != NULL && cs >= 0x30 + 512 && read_pal16(pal, ps, (u32)row, p16) == 0) {
+        g_beacon_icon[look] = make_image(ui_decode_4bpp(chr + 0x30, 4, 4, p16, 32, 32), 32, 32);
+    }
+    free(chr);
+    free(pal);
+    return g_beacon_icon[look] != NULL ? &g_beacon_icon[look]->im : NULL;
+}
+
+const UiImage *ui_beacon_mark(int seq)
+{
+    u8 *chr, *clr, *cer, *anr;
+    u32 cs = 0, ps = 0, es = 0, as = 0;
+
+    if (seq < 0 || seq >= 8) {
+        return NULL;
+    }
+    if (g_beacon_mark_tried[seq]) {
+        return g_beacon_mark[seq] != NULL ? &g_beacon_mark[seq]->im : NULL;
+    }
+    g_beacon_mark_tried[seq] = 1;
+    clr = path_member("a/1/7/3", 24, &ps);
+    chr = path_member("a/1/7/3", 25, &cs);
+    cer = path_member("a/1/7/3", 26, &es);
+    anr = path_member("a/1/7/3", 27, &as);
+    g_beacon_mark[seq] = members_image(chr, cs, cer, es, clr, ps, anr, as, (u32)seq, 0, 0);
+    free(chr);
+    free(clr);
+    free(cer);
+    free(anr);
+    return g_beacon_mark[seq] != NULL ? &g_beacon_mark[seq]->im : NULL;
+}
+
+static void cell_pictures_drop(void)
+{
+    int i;
+
+    for (i = 0; i < TRAINER_KEPT; i++) {
+        free_images(&g_trainer[i].im, 1);
+        g_trainer[i].used = 0;
+    }
+    free_images(g_beacon_icon, 16);
+    free_images(g_beacon_mark, 8);
+    memset(g_beacon_mark_tried, 0, sizeof g_beacon_mark_tried);
 }
 
 const UiImage *ui_mon_front(u16 species, u8 form, int shiny)

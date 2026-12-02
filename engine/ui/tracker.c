@@ -326,6 +326,34 @@ static void map_load(void)
     }
 }
 
+const UiImage *ui_town_map(void)
+{
+    map_load();
+    return g_map.rgba != NULL ? &g_map : NULL;
+}
+
+/* The Tag Log's detail screen's rule (ov216 BEACON_DETAIL_GRA_UpdateSlotInfo): the first of the table's 0x3D
+ * rows whose zone is the record's, shown unless its column 16 names something (0xFFFF: nothing). */
+int ui_town_map_spot(u32 root_zone, int *x, int *y)
+{
+    int i;
+
+    map_load();
+    for (i = 0; g_places != NULL && i < g_nplaces && i < 0x3D; i++) {
+        const u8 *r = (const u8 *)g_places + (size_t)i * 54u;
+
+        if (rd16(r) == root_zone) {
+            if (rd16(r + 32) != 0xFFFFu) {
+                return 0;
+            }
+            *x = (int)rd16(r + 4);
+            *y = (int)rd16(r + 6);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Where a zone is on the map: 1 and its place's middle, or 0. */
 static int zone_place(u32 zone, int *x, int *y)
 {

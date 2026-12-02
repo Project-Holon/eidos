@@ -210,7 +210,18 @@ const UiImage *ui_overworld(u16 sprite, int dir, int frame);  /* walk frames */
  * Hilbert or Hilda in its colours; the last looks asked for are kept. */
 struct AvatarLook;
 const UiImage *ui_overworld_look(const struct AvatarLook *look, int dir, int frame);
+/* A trainer class's still picture (the one the game's 2D screens show). */
 const UiImage *ui_trainer_front(u16 trainer_class);
+/* The Tag Log's pictures: a passer-by's small picture (look 0 to 15, in the
+ * palette row the game's table gives the look), and a mark of the detail
+ * screen (0 and 1 a battle's, 2 to 6 the research ranks 1 to 5). */
+const UiImage *ui_beacon_icon(int look, int row);
+const UiImage *ui_beacon_mark(int seq);
+/* The Town Map's picture (256 x 168), and where the town-map zone of a
+ * record is on it by the game's table (TOWNMAP_GRH_FindRecordIndex and its
+ * columns 2 and 3); 0 when the table has no place to show for it. */
+const UiImage *ui_town_map(void);
+int ui_town_map_spot(u32 root_zone, int *x, int *y);
 /* The party's six balls for the next plate drawn (the battle: the plate
  * shows its side's team; kinds as the game's: 0 no Pokemon, 1 ready, 2
  * fainted, 3 a status problem; t frames since they first showed).  NULL:

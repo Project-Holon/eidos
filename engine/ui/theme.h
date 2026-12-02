@@ -242,6 +242,67 @@ typedef struct UiHofChampion {
     int top, foot;              /* the rows the bands take (the style fills them) */
 } UiHofChampion;
 
+/*
+ * The Tag Log (recipe_menus.c eidos_ui_taglog): the passers-by, newest
+ * first, and the chosen one's profile, as one page between the field's bar
+ * and the key hints.  The screen fills the model from the game; a style
+ * draws the whole page (taglog below; NULL: eidos's own) and says where it
+ * put each row (a pointer's target) and how many rows it has room for.
+ */
+#define UI_TAGLOG_ROWS 12
+
+typedef struct UiTagLogRow {
+    const char *name, *greeting;
+    u32 colour;                 /* the passer-by's own colour (as it is: UI_RAW it) */
+    const UiImage *icon;        /* their small picture, or NULL */
+    int rank;                   /* the research rank, 0 to 5 */
+    EidosUiRect box;            /* out: where the style drew the row */
+} UiTagLogRow;
+
+typedef struct UiTagLog {
+    const char *title;          /* "TAG LOG" */
+    const char *people, *total; /* the game's "N Ppl." and "Total: N" */
+    const char *news;           /* the game's message while its strip shows one, else "" */
+    UiTagLogRow row[UI_TAGLOG_ROWS];
+    int nrows;                  /* the rows given: the list from `first` */
+    int first, count;           /* the list's scroll place and its length */
+    int sel;                    /* the chosen row of row[], or -1 */
+    int hover;                  /* the row under the pointer, or -1 */
+    int shown;                  /* out: the rows the style has room for (1 to UI_TAGLOG_ROWS) */
+    /* the chosen passer-by (has_profile 0: nobody is in the list) */
+    int has_profile;
+    const char *profile_title;  /* "PASSER-BY" */
+    const char *label[5], *value[5];                /* name, work, hobby, play time, from */
+    const char *sentence;                           /* their easy chat sentence */
+    const char *count_label[2], *count_value[2];    /* times thanked, people passed by */
+    const char *came, *doing;                       /* when the record came, what they were doing (the
+                                                       second with the game's line breaks: ui_taglog_lines) */
+    const UiImage *picture;     /* their whole picture, or NULL */
+    const UiImage *rank_mark;   /* the research rank's mark, or NULL */
+    /* The Town Map with this passer-by on it, in a box of at most rw x rh at (x, y) with a one-pixel line of
+     * `edge` round it (in a short box: the part of the map round them); returns the height it took (0: no
+     * room or no map).  Set by the screen, which reads the game's record (map_of). */
+    int (*map)(EidosUiCtx *c, const struct UiTagLog *m, int x, int y, int rw, int rh, u32 edge);
+    const void *map_of;
+    /* the player's own, for a style that shows them beside the list */
+    const char *own_title, *own_greeting, *own_value[2];
+    /* a style whose profile is a sheet brought in over the list sets sheet_style; `slide` is how far the sheet
+     * is in (0 out, 256 in) */
+    int sheet_style;            /* out */
+    int slide;
+} UiTagLog;
+
+/* Pieces the Tag Log's drawings share (theme.c). */
+/* The game's message in a strip of w x 22 at (x, y): one line of the large
+ * font when it fits, else two of the small one. */
+void ui_taglog_news(EidosUiCtx *c, int x, int y, int w, const char *news, u32 col, s32 shadow);
+/* The lines of a text (the game's own breaks) one under the other, line_h apart, each `dx` further along than
+ * the one above; returns how many there were.  UiTagLog.doing has two in some languages. */
+int ui_taglog_lines(EidosUiCtx *c, int x, int y, const char *s, u32 col, s32 shadow, int font, int line_h, int dx);
+/* A fact's value, its right end at `right`, in a row 15 tall at y with `room` pixels for it: the large font,
+ * or the small one where the large has no room (a long label of another language beside it). */
+void ui_taglog_value(EidosUiCtx *c, int right, int y, int room, const char *value, u32 col, s32 shadow);
+
 typedef struct UiThemeOps {
     const char *id;         /* settings.ini's value, lower case, no spaces */
     const char *name;       /* shown in Settings                            */
@@ -419,6 +480,8 @@ typedef struct UiThemeOps {
      * with `measure` only fills m->top and m->foot. */
     void (*hof_mon)(EidosUiCtx *c, const UiHofMon *m);
     void (*hof_champion)(EidosUiCtx *c, UiHofChampion *m, int measure);
+    /* The Tag Log's page.  NULL: eidos's own (recipe_menus.c). */
+    void (*taglog)(EidosUiCtx *c, UiTagLog *m);
 } UiThemeOps;
 
 /* The default pieces (eidos's look); a theme may call them. */

@@ -1649,6 +1649,206 @@ static int plasma_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame)
     return 1;
 }
 /* [/app] */
+
+/* ---------------------------------------------------------------- */
+/* The Tag Log                                                       */
+/* ---------------------------------------------------------------- */
+
+/*
+ * The Tag Log in Plasma's make.  One plate of dark glass from under the
+ * field's bar to the key hints: its left edge leans as every edge of the
+ * style does (one pixel across for two down, "/"), a white stripe along it,
+ * and it runs to the right edge of the screen.  The passers-by are the
+ * band's chips on it, each a step along the lean from the one above, its
+ * cap and a leaning box the passer-by's own colour with their small picture;
+ * the chosen one is the white surface.  The game's message is along the
+ * plate's foot, the player's own greeting and counts at its right.
+ *
+ * The profile is a second sheet of the same lean, brought in from the right
+ * over the plate when a passer-by is chosen (m->slide) and taken out again:
+ * the name, the facts, the whole picture, the sentence, the counts and the
+ * map, each line starting on the sheet's lean.
+ */
+#define TL_HUE 0x30A040u
+
+/* A leaning line of text: where it starts when its foot is at row `foot` of an edge that is at xb at row y1. */
+static int tl_lean_x(int xb, int y1, int foot)
+{
+    return xb + (y1 - foot) / 2;
+}
+
+static void plasma_taglog(EidosUiCtx *c, UiTagLog *m)
+{
+    const int rh = 31, rw = 200;
+    int W = c->canvas->w, y0 = 20, y1 = c->canvas->h - ui_bar_h(c), h = y1 - y0;
+    int xb = c->safe_l + (W >= 600 ? 16 : 4), wide = W - c->safe_l - c->safe_r >= 600;
+    int i, n, x, y, yy;
+    /* a screen with no room for the profile's sheet beside the chips: the sheet covers the whole plate */
+    int over = xb + 10 + rw + LEAN(rh - 2) + 6 > W - 392;
+    char head[100];
+
+    m->sheet_style = 1;
+    m->shown = (h - 30 - 28) / rh;
+    m->shown = m->shown < 1 ? 1 : m->shown > UI_TAGLOG_ROWS ? UI_TAGLOG_ROWS : m->shown;
+    n = m->nrows < m->shown ? m->nrows : m->shown;
+    rx_accent(TL_HUE);
+
+    /* the plate: dark glass with the dot mesh, a white stripe on its leaning edge and two thin ones of the
+     * screen's hue before it (the ground's), white rules along its top and foot */
+    rx_slab(c, y0, h, (xb + LEAN(h)) * FP, xb * FP, W * FP, W * FP, 0, h, 0, 0, 0x303030u, 0x181818u, 236);
+    for (yy = y0 + 6; yy < y1 - 2; yy += 5) {
+        for (x = tl_lean_x(xb, y1, yy) + 8 + (yy % 2); x < W - 3; x += 5) {
+            ui_fill(c, x, yy, 2, 2, R(0x3A3A3Au), 110);
+        }
+    }
+    rx_slab(c, y0, h, (xb + LEAN(h)) * FP, xb * FP, (xb + LEAN(h) + 3) * FP, (xb + 3) * FP, 0, h, 0, 0, RX_WHITE, RX_WHITE, 255);
+    rx_slab(c, y0, h, (xb - 8 + LEAN(h)) * FP, (xb - 8) * FP, (xb - 5 + LEAN(h)) * FP, (xb - 5) * FP, 0, h, 0, 0, TL_HUE,
+            TL_HUE, 170);
+    rx_slab(c, y0, h, (xb - 14 + LEAN(h)) * FP, (xb - 14) * FP, (xb - 13 + LEAN(h)) * FP, (xb - 13) * FP, 0, h, 0, 0, TL_HUE,
+            TL_HUE, 120);
+    ui_fill(c, xb + LEAN(h), y0, W - xb - LEAN(h), 1, R(RX_PLATE_OL), 255);
+    ui_fill(c, xb + LEAN(h), y0 + 1, W - xb - LEAN(h), 2, R(RX_WHITE), 255);
+
+    /* the head, on the lean */
+    x = tl_lean_x(xb, y1, y0 + 22) + 12;
+    x = ui_text(c, x, y0 + 7, m->title, R(RX_WHITE), (s32)R(0x000000u), UI_FONT_LARGE, 1);
+    snprintf(head, sizeof head, "%s   %s", m->people, m->total);
+    ui_text(c, x + 12, y0 + 10, head, R(RX_ACCENT), (s32)R(0x000000u), UI_FONT_SMALL, 1);
+
+    /* the passers-by: chips on the plate's lean */
+    for (i = 0; i < n; i++) {
+        UiTagLogRow *r = &m->row[i];
+        int sel = i == m->sel, hot = i == m->hover && !sel, k, lean = LEAN(rh - 2), cx;
+        u32 ink = sel ? R(RX_INK) : R(RX_TEXT);
+        s32 sh = sel ? -1 : (s32)R(0x000000u);
+        EidosUiRect saved;
+
+        y = y0 + 28 + i * rh;
+        x = tl_lean_x(xb, y1, y + rh - 2) + 10;        /* the chip's bottom left corner */
+        r->box.x = x;
+        r->box.y = y;
+        r->box.w = rw + lean;
+        r->box.h = rh - 2;
+        chip(c, x, y, rw, rh - 2, r->colour, sel, 255);
+        if (hot) {
+            rx_slab(c, y, rh - 2, (x + lean) * FP, x * FP, (x + rw + lean) * FP, (x + rw) * FP, 1, rh - 3, INSET, INSET,
+                    0xFFFFFFu, 0xFFFFFFu, 40);
+        }
+        /* a leaning box of their colour with their picture, after the cap */
+        cx = x + 12;
+        rx_slab(c, y, rh - 2, (cx + lean) * FP, cx * FP, (cx + 28 + lean) * FP, (cx + 28) * FP, 2, rh - 4, 0, 0, r->colour,
+                rx_mix(r->colour, 0x000000u, 25, 100), 255);
+        if (r->icon != NULL) {
+            ui_push(c, 0, 0, &saved);
+            ui_clip(c, cx, y + 2, 28 + lean, rh - 6);
+            ui_image(c, cx + lean / 2 + (28 - r->icon->w) / 2, y + rh - 4 - r->icon->h, r->icon, 1);
+            ui_pop(c, 0, 0, &saved);
+        }
+        ui_text(c, cx + 34 + (rh - 17) / 2, y + 1, r->name, ink, sh, UI_FONT_LARGE, 1);
+        ui_text(c, cx + 34 + 2, y + rh - 17, r->greeting, sel ? R(0x50545Cu) : R(RX_MUTED), sh, UI_FONT_LARGE, 1);
+        for (k = 0; k < 5; k++) {
+            ui_fill(c, x + rw + lean - 16 - 5 * 6 + k * 6, y + 6, 4, 4,
+                    k >= 5 - r->rank ? (sel ? R(RX_INK) : R(RX_ACCENT)) : (sel ? R(0xB8B8C0u) : R(0x4A4A4Au)), 255);
+        }
+    }
+    /* more rows above or under the ones shown: a small mark at the list's right */
+    if (n > 0 && m->first > 0) {
+        x = m->row[0].box.x + m->row[0].box.w + 4;
+        rx_slab(c, m->row[0].box.y + 2, 5, (x + 4) * FP, x * FP, (x + 5) * FP, (x + 9) * FP, 0, 5, 0, 0, RX_ACCENT, RX_ACCENT,
+                255);
+    }
+    if (n > 0 && m->first + n < m->count) {
+        x = m->row[n - 1].box.x + m->row[n - 1].box.w - 10;
+        rx_slab(c, m->row[n - 1].box.y + m->row[n - 1].box.h - 7, 5, x * FP, (x + 4) * FP, (x + 9) * FP, (x + 5) * FP, 0, 5, 0,
+                0, RX_ACCENT, RX_ACCENT, 255);
+    }
+    /* the game's message along the plate's foot (on the sheet's own foot while the sheet covers the plate) */
+    if (!over || m->slide == 0 || !m->has_profile) {
+        ui_taglog_news(c, tl_lean_x(xb, y1, y1 - 3) + 12, y1 - 25, 230, m->news, R(RX_WHITE), (s32)R(0x000000u));
+    }
+
+    /* the player's own greeting and counts at the plate's right, while no sheet covers them */
+    if (wide && m->slide < 256 && m->own_greeting[0] != '\0') {
+        int ox = W - c->safe_r - 196, oy = y0 + 44;
+
+        ui_text(c, ox + 12, oy, m->own_title, R(RX_ACCENT), (s32)R(0x000000u), UI_FONT_SMALL, 1);
+        ui_text(c, ox + 6, oy + 12, m->own_greeting, R(RX_WHITE), (s32)R(0x000000u), UI_FONT_LARGE, 1);
+        for (i = 0; i < 2; i++) {
+            ui_text(c, ox - 6 - i * 6, oy + 38 + i * 12, m->count_label[i], R(RX_MUTED), (s32)R(0x000000u), UI_FONT_SMALL, 1);
+            ui_text(c, W - c->safe_r - 14 - ui_text_w(m->own_value[i], UI_FONT_SMALL), oy + 38 + i * 12, m->own_value[i],
+                    R(RX_WHITE), (s32)R(0x000000u), UI_FONT_SMALL, 1);
+        }
+    }
+
+    /* the profile's sheet, dragged in from the right */
+    if (m->slide > 0 && m->has_profile) {
+        /* its left edge at its foot when it is in: beside the chips where the screen has the room, else over them */
+        int in_x = xb + 10 + rw + LEAN(rh - 2) + 6, e = m->slide, sx, sy, fx, right, lw, nl;
+        EidosUiRect saved;
+
+        /* over the whole plate (the plate's white stripe stays), so no row is cut by the sheet's edge, and the
+         * game's message is on the sheet's foot */
+        if (over) {
+            in_x = xb + 7;
+        }
+        e = e * e * (768 - 2 * e) / (256 * 256);           /* eased: slow at both ends */
+        sx = W - (W - in_x) * e / 256;
+        ui_push(c, 0, 0, &saved);
+        ui_clip(c, sx, y0, W - sx, h);
+        /* a shadow on the plate, the sheet, its stripe in the accent */
+        rx_slab(c, y0, h, (sx - 6 + LEAN(h)) * FP, (sx - 6) * FP, (sx + LEAN(h)) * FP, sx * FP, 0, h, 0, 0, 0x000000u, 0x000000u,
+                70);
+        ui_pop(c, 0, 0, &saved);
+        rx_slab(c, y0, h, (sx + LEAN(h)) * FP, sx * FP, W * FP, W * FP, 0, h, 0, 0, 0x3A3C40u, 0x202226u, 255);
+        rx_slab(c, y0, h, (sx + LEAN(h)) * FP, sx * FP, (sx + LEAN(h) + 4) * FP, (sx + 4) * FP, 0, h, 0, 0, RX_ACCENT, RX_ACCENT,
+                255);
+        ui_fill(c, sx + LEAN(h), y0, W - sx - LEAN(h), 1, R(RX_PLATE_OL), 255);
+        ui_fill(c, sx + LEAN(h), y0 + 1, W - sx - LEAN(h), 2, R(RX_WHITE), 255);
+        ui_push(c, 0, 0, &saved);
+        ui_clip(c, sx, y0 + 3, W - sx, h - 3);
+        right = sx + (W - in_x) - c->safe_r;               /* the sheet's right end as it will stand */
+        /* the name, large; the whole picture at the right with the research rank's mark under it */
+        ui_text(c, tl_lean_x(sx, y1, y0 + 38) + 14, y0 + 8, m->value[0], R(RX_WHITE), (s32)R(0x000000u), UI_FONT_LARGE, 2);
+        if (m->picture != NULL) {
+            ui_image(c, right - 12 - m->picture->w, y0 + 6, m->picture, 1);
+        }
+        if (m->rank_mark != NULL) {
+            ui_image(c, right - 12 - m->rank_mark->w, y0 + 88, m->rank_mark, 1);
+        }
+        /* the facts */
+        for (i = 1; i < 5; i++) {
+            sy = y0 + 44 + (i - 1) * 15;
+            fx = tl_lean_x(sx, y1, sy + 15) + 14;
+            lw = ui_text(c, fx, sy, m->label[i], R(RX_MUTED), (s32)R(0x000000u), UI_FONT_LARGE, 1) - fx;
+            ui_taglog_value(c, right - 100, sy, right - 100 - fx - lw - 6, m->value[i], R(RX_WHITE), (s32)R(0x000000u));
+            ui_fill(c, fx - 2, sy + 14, right - 98 - fx, 1, R(0x55585Eu), 255);
+        }
+        sy = y0 + 108;
+        ui_text(c, tl_lean_x(sx, y1, sy + 15) + 14, sy, m->sentence, R(RX_WHITE), (s32)R(0x000000u), UI_FONT_LARGE, 1);
+        for (i = 0; i < 2; i++) {
+            sy = y0 + 127 + i * 11;
+            ui_text(c, tl_lean_x(sx, y1, sy + 10) + 14, sy, m->count_label[i], R(RX_MUTED), (s32)R(0x000000u), UI_FONT_SMALL, 1);
+            ui_text(c, right - 14 - ui_text_w(m->count_value[i], UI_FONT_SMALL), sy, m->count_value[i], R(RX_WHITE),
+                    (s32)R(0x000000u), UI_FONT_SMALL, 1);
+        }
+        sy = y0 + 152;
+        ui_fill(c, tl_lean_x(sx, y1, sy) + 12, sy - 2, right - 12 - tl_lean_x(sx, y1, sy) - 12, 1, R(0x55585Eu), 255);
+        ui_text(c, tl_lean_x(sx, y1, sy + 10) + 14, sy, m->came, R(RX_ACCENT), (s32)R(0x000000u), UI_FONT_SMALL, 1);
+        nl = ui_taglog_lines(c, tl_lean_x(sx, y1, sy + 21) + 14, sy + 11, m->doing, R(RX_TEXT), (s32)R(0x000000u),
+                             UI_FONT_SMALL, 11, -5);
+        /* the map in the room under them, at the sheet's right */
+        sy = y0 + 169 + 11 * nl;
+        if (y1 - 8 - sy >= 36) {
+            (void)m->map(c, m, right - 12 - 192, sy, 192, y1 - 8 - sy, R(RX_ACCENT));
+        }
+        if (over) {
+            ui_taglog_news(c, tl_lean_x(sx, y1, y1 - 3) + 14, y1 - 25, right - 12 - 192 - 8 - tl_lean_x(sx, y1, y1 - 3) - 14,
+                           m->news, R(RX_WHITE), (s32)R(0x000000u));
+        }
+        ui_pop(c, 0, 0, &saved);
+    }
+}
+
 /* [title] */
 /* (Plasma's title menu is with its X menu, above.) */
 /* [/title] */
@@ -2033,6 +2233,7 @@ const UiThemeOps ui_theme_plasma = {
     .info_row = rx_info_row,
     .hof_mon = plasma_hof_mon,
     .hof_champion = plasma_hof_champion,
+    .taglog = plasma_taglog,
     .strip = rx_strip,
     .clock_tab = rx_clock_tab,
     .plate = rx_plate,

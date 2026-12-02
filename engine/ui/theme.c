@@ -381,6 +381,81 @@ const char *ui_app_text_get(int slot)
     return slot >= 0 && slot < 4 ? g_app_text[slot] : "";
 }
 
+/* ------------------------------------------------------------------ */
+/* The Tag Log's page: pieces its drawings share (theme.h)             */
+/* ------------------------------------------------------------------ */
+
+typedef struct TagLogWrap { EidosUiCtx *c; int x, y, n; u32 col; s32 shadow; } TagLogWrap;
+
+static void taglog_news_line(void *user, const char *start, int len)
+{
+    TagLogWrap *u = (TagLogWrap *)user;
+    char buf[160];
+
+    if (u->n < 2 && len < (int)sizeof buf) {
+        memcpy(buf, start, (size_t)len);
+        buf[len] = '\0';
+        ui_text(u->c, u->x, u->y + u->n * 10, buf, u->col, u->shadow, UI_FONT_SMALL, 1);
+    }
+    u->n++;
+}
+
+/* The game's message in a strip of w x 22 at (x, y): one line of the large font, else two of the small one
+ * (theme.h). */
+void ui_taglog_news(EidosUiCtx *c, int x, int y, int w, const char *news, u32 col, s32 shadow)
+{
+    if (news[0] == '\0') {
+        return;
+    }
+    if (ui_text_w(news, UI_FONT_LARGE) <= w) {
+        ui_text(c, x, y + 4, news, col, shadow, UI_FONT_LARGE, 1);
+    } else {
+        TagLogWrap u = { c, x, y + 1, 0, col, shadow };
+
+        (void)ui_wrap(news, w, UI_FONT_SMALL, taglog_news_line, &u);
+    }
+}
+
+/* The lines of a text (the game's own breaks) one under the other, each `dx` further along than the one above;
+ * returns how many there were (theme.h). */
+int ui_taglog_lines(EidosUiCtx *c, int x, int y, const char *s, u32 col, s32 shadow, int font, int line_h, int dx)
+{
+    int n = 0;
+
+    while (*s != '\0') {
+        char line[160];
+        int k = 0;
+
+        while (*s != '\0' && *s != '\n' && k < (int)sizeof line - 1) {
+            line[k++] = *s++;
+        }
+        line[k] = '\0';
+        if (*s == '\n') {
+            s++;
+        }
+        ui_text(c, x + n * dx, y + n * line_h, line, col, shadow, font, 1);
+        n++;
+    }
+    return n;
+}
+
+/* A fact's value, its right end at `right`, in a row 15 tall at y with `room` pixels for it: in the large font,
+ * or in the small one where the large has no room (a long label of another language beside it) (theme.h). */
+void ui_taglog_value(EidosUiCtx *c, int right, int y, int room, const char *value, u32 col, s32 shadow)
+{
+    if (ui_text_w(value, UI_FONT_LARGE) <= room) {
+        ui_text(c, right - ui_text_w(value, UI_FONT_LARGE), y, value, col, shadow, UI_FONT_LARGE, 1);
+    } else {
+        EidosUiRect saved;
+        int w = ui_text_w(value, UI_FONT_SMALL);
+
+        ui_push(c, 0, 0, &saved);
+        ui_clip(c, right - room, y, room, 15);
+        ui_text(c, w <= room ? right - w : right - room, y + 3, value, col, shadow, UI_FONT_SMALL, 1);
+        ui_pop(c, 0, 0, &saved);
+    }
+}
+
 int ui_app_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h)
 {
     const UiThemeOps *t = ui_theme_active();

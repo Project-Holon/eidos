@@ -65,6 +65,8 @@ static int choices_now(const struct FieldNow *f, u8 **list, u8 **win);
 static int union_card(EidosUiCtx *c, const EidosUiFrame *in, const struct FieldNow *f);
 static int entralink_card(EidosUiCtx *c, const EidosUiFrame *in);
 static int power_card(EidosUiCtx *c, const struct FieldNow *f);
+/* The Tag Log's page (recipe_menus.c): 1 when it drew it. */
+int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *work);
 static int dowsing_card(EidosUiCtx *c, const EidosUiFrame *in);
 static void item_card(EidosUiCtx *c, const struct FieldNow *f, int text_up);
 static int item_show_active(void);
@@ -2256,14 +2258,12 @@ static int lower_sheet(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, in
  * takes the window, lower-only), asks to switch the C-Gear off or on
  * (power_card), opens the Survey Radar (its screens are recipe_menus.c's).
  *
- * No tile yet for two buttons of the C-Gear's foot, whose screens this view
- * has not: the Tag Log (the button in columns 64 to 144 of rows 162 to 178;
- * it would show as the DS screen in a frame, lower_sheet, which only its own
- * touch button leaves) and the help (columns 190 to 206; the DS screen
- * scaled up, which only its touch QUIT leaves).  The panel's layout editor
- * and its skin button change the lower screen's own look only: no tile.
- * (Until 2026-12-01 a C-GEAR tile showed the whole lower screen in a window
- * for all of these.)
+ * The Tag Log and the help, two more buttons of the C-Gear's foot, have
+ * their tiles too: each has a screen of this view (recipe_menus.c
+ * eidos_ui_taglog, the field's lower-screen mode 4, and recipe_cghelp).
+ * The panel's layout editor and its skin button change the lower screen's
+ * own look only: no tile.  (Until 2026-12-01 a C-GEAR tile showed the whole
+ * lower screen in a window for all of these.)
  *
  * IR is greyed out and takes no click: eidos has no infrared link yet.
  * While the C-Gear is off the game takes its power button alone
@@ -2271,10 +2271,14 @@ static int lower_sheet(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, in
  * has a bit per tile with a state (IR, ONLINE, WIRELESS, the power) that
  * says On rather than Off.  Returns 1 to close.
  */
-#define CG_TILES 5
+#define CG_TILES 7
 #define CG_STATE 4                  /* the first four have a state (On, Off) */
 
 static int g_cgear_btn_x = -1;     /* the top bar's C-GEAR button's left edge, as last drawn */
+/* The bar with no buttons and no click of its own (the place, the time and the link's lights stay): a page that
+ * takes the keys is over the field (the Tag Log, lower_run), so Menu and Item would name keys the page has, and
+ * a sheet or a list from the bar would open over the page. */
+static int g_bar_bare;
 static int g_cgear_drop_bottom;    /* the row under the drop, as last drawn (each style's own height) */
 
 static const struct {
@@ -2291,13 +2295,20 @@ static const struct {
      * columns 214 to 230, the Survey Radar in 26 to 42) */
     { "C-GEAR", 0x38C878u, 222, 170 },
     { "SURVEY RADAR", 0, 34, 170 },
+    /* the Tag Log in columns 64 to 144, the help in 190 to 206 */
+    { "TAG LOG", 0, 104, 170 },
+    { "HELP", 0, 198, 170 },
 };
 
 static int cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
                       int wireless_lit, int online_lit, int on)
 {
-    const int bw = 76, bhh = 28, gap = 4, pad = 5;
-    int w = pad * 2 + CG_TILES * bw + (CG_TILES - 1) * gap, h = pad * 2 + bhh;
+    const int bw = 76, bhh = 28, gap = 4, pad = 5, foot_h = 16;
+    /* one row of tiles where the window has the room (beside the fast-forward badge's place), else the tiles
+     * with a state in a row and the one-line ones in a second, shorter row under it */
+    int two_rows = pad * 2 + CG_TILES * bw + (CG_TILES - 1) * gap > cw - 8 - 54;
+    int per_row = two_rows ? CG_STATE : CG_TILES;
+    int w = pad * 2 + per_row * bw + (per_row - 1) * gap, h = pad * 2 + bhh + (two_rows ? gap + foot_h : 0);
     int x0 = cw - w - 4, y0 = top + 2, i, res = 0, themed = 0;
     int power = (on >> 3) & 1;
     int lit[CG_TILES], off[CG_TILES];
@@ -2409,9 +2420,11 @@ static int cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
     }
     /* the tiles in a row: two lines for one with a state, its name alone in the middle for the others */
     for (i = 0; i < CG_TILES; i++) {
-        int foot = i >= CG_STATE;
-        int tw = bw, th = bhh;
-        int bx = x0 + pad + i * (tw + gap), by = y0 + pad;
+        int foot = i >= CG_STATE, low = foot && two_rows;
+        int nfoot = CG_TILES - CG_STATE;
+        int tw = low ? (w - pad * 2 - (nfoot - 1) * gap) / nfoot : bw, th = low ? foot_h : bhh;
+        int bx = low ? x0 + pad + (i - CG_STATE) * (tw + gap) : x0 + pad + i * (tw + gap);
+        int by = low ? y0 + pad + bhh + gap : y0 + pad;
         EidosUiRect r = { bx, by, tw, th };
         int st = off[i] ? 0 : eidos_ui_hit(r);
         u32 col = k_cg[i].colour;
@@ -2895,7 +2908,12 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     tab_w = ui_text_w("00:00", UI_FONT_LARGE) + 24;
     tab_l = cw / 2 - tab_w / 2;
     tab_r = cw / 2 + tab_w / 2;
-    {
+    st = 0;
+    if (g_bar_bare) {
+        st_bar = 0;
+        g_show_cgear = 0;
+        g_show_tracker = 0;
+    } else {
         /* with the Dowsing Machine on, X puts it away and no menu opens */
         const char *menu = f.mode == 6 ? "Close" : "Menu";
 
@@ -2910,7 +2928,7 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     /* the Tracker, right of Menu, while a mod tracks this game */
     tracker_w = 0;
-    if (ui_tracker_available()) {
+    if (!g_bar_bare && ui_tracker_available()) {
         int tst;
 
         tracker_w = small_button_w("Tracker", NULL) + 4;
@@ -2968,7 +2986,7 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     /* left of the time: Y, the registered item (the Bicycle, the Dowsing
      * Machine: a touch screen has no key for it), then the C-Gear */
     x = tab_l - 6;
-    st = small_button(c, &x, 0, "Item", bh, "Y");
+    st = g_bar_bare ? 0 : small_button(c, &x, 0, "Item", bh, "Y");
     g_item_btn_x = x;
     g_item_btn_bh = bh;
     if (st & EIDOS_UI_CLICK) {
@@ -3149,7 +3167,14 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     /* the field as everywhere else: the world, the top bar, the stick, the
      * game's text; then the lower screen's own card over it */
     g_card.w = 0;
+    {
+        FieldNow now;
+
+        /* the Tag Log's page will be up: the bar without its buttons */
+        g_bar_bare = !plain_field() && field_now(&now) && now.main_state == 1 && now.mode == 4 && now.panel != NULL;
+    }
     field_run(c, view, in);
+    g_bar_bare = 0;
     if (view->mode != EIDOS_VIEW_WORLD || !field_now(&f) || f.main_state != 1) {
         return;
     }
@@ -3179,7 +3204,8 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         return;
     }
     own = plain_field() ? 0 : (f.mode == 2 && union_card(c, in, &f)) || (f.mode == 3 && entralink_card(c, in))
-          || (f.mode == 9 && power_card(c, &f)) || (f.mode == 6 && dowsing_card(c, in));
+          || (f.mode == 9 && power_card(c, &f)) || (f.mode == 6 && dowsing_card(c, in))
+          || (f.mode == 4 && eidos_ui_taglog(c, view, in, f.panel));
     if (own && f.mode == 9) {
         /* the game's banner on the top screen points at the lower one */
         view->hide_2d = 1;

@@ -1606,6 +1606,161 @@ static int harmonia_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame
     return 1;
 }
 
+/* ---------------------------------------------------------------- */
+/* The Tag Log                                                       */
+/* ---------------------------------------------------------------- */
+
+/*
+ * The Tag Log in Harmonia's make: the passers-by a column of the party's
+ * plates in the style's window (a plate's left end the passer-by's own
+ * colour with their small picture, as the DS's row has it; the chosen plate
+ * lit in the white line), the game's message along the window's foot; the
+ * chosen passer-by's profile the trainer card beside it (the bright card in
+ * its dark frame, the facts on white rules, the picture in the card's round
+ * field), with the map in the card's case.
+ */
+static void hm_taglog_fact(EidosUiCtx *c, int x, int y, int w, const char *label, const char *value)
+{
+    int lw = ui_text(c, x, y, label, R(0x283048u), -1, UI_FONT_LARGE, 1) - x;
+
+    ui_taglog_value(c, x + w, y, w - lw - 6, value, R(0x283048u), -1);
+    ui_fill(c, x - 2, y + 14, w + 4, 1, R(0xFFFFFFu), 230);
+}
+
+static void harmonia_taglog(EidosUiCtx *c, UiTagLog *m)
+{
+    const int rh = 32, gap = 3, lw = 212, pw = 70;
+    const u32 col = 0xF0C028u;          /* the card's gold */
+    int cw = c->canvas->w - c->safe_l - c->safe_r, ch = c->canvas->h, kw, x, y, h, i, n, tw, narrow, card_only;
+    EidosUiRect fr;
+    char head[100];
+
+    kw = cw >= 600 ? 240 : 224;
+    /* a window with no room for the card beside the list: the list alone, and the card in its place while a
+     * passer-by is looked at (a sheet's keys: A brings it, B takes it away) */
+    narrow = cw < lw + 8 + kw + 8;
+    card_only = narrow && m->slide >= 128 && m->has_profile;
+    if (narrow) {
+        m->sheet_style = 1;
+        kw = cw - 8 < 240 ? cw - 8 : 240;
+    }
+    x = c->safe_l + (cw - (narrow ? (card_only ? kw : lw) : lw + 8 + kw)) / 2;
+    y = 24;
+    h = ch - ui_bar_h(c) - 8 - y;
+    m->shown = (h - 24 - 28) / (rh + gap);
+    m->shown = m->shown < 1 ? 1 : m->shown > UI_TAGLOG_ROWS ? UI_TAGLOG_ROWS : m->shown;
+    n = m->nrows < m->shown ? m->nrows : m->shown;
+
+    if (!card_only) {
+        /* the list's window */
+        fr.x = x;
+        fr.y = y;
+        fr.w = lw;
+        fr.h = h;
+        pane(c, &fr, 0x58C0E8u, 0x0E2238u, 0x143454u);
+        ui_text(c, x + 10, y + 5, m->title, R(RX_WHITE), (s32)R(0x0A3050u), UI_FONT_LARGE, 1);
+        snprintf(head, sizeof head, "%s   %s", m->people, m->total);
+        tw = ui_text_w(head, UI_FONT_SMALL);
+        ui_text(c, x + lw - 10 - tw, y + 8, head, R(0x9CD8FFu), (s32)R(0x0A3050u), UI_FONT_SMALL, 1);
+        ui_fill(c, x + 6, y + 21, lw - 12, 1, R(0x58C0E8u), 255);
+        for (i = 0; i < n; i++) {
+            UiTagLogRow *r = &m->row[i];
+            int sel = i == m->sel, hot = i == m->hover && !sel, rx, ry, rw, k;
+            const int cut = 5;
+            EidosUiRect saved;
+
+            rx = r->box.x = x + 7;
+            ry = r->box.y = y + 25 + i * (rh + gap);
+            rw = r->box.w = lw - 14 - (m->count > m->shown ? 6 : 0);
+            r->box.h = rh;
+            oct(c, rx, ry, rw, rh, cut, 0, sel ? 0x0C4869u : 0x082438u, sel ? 0x0C4869u : 0x082438u, 255);
+            oct(c, rx, ry, rw, rh, cut, 1, sel || hot ? 0xFFFFFFu : 0x58C0E8u, sel || hot ? 0xDCF4FFu : 0x3C9CCCu, 255);
+            oct(c, rx, ry, rw, rh, cut, 2, sel ? 0x0C5C8Cu : 0x0A2C48u, sel ? 0x0C5C8Cu : 0x0A2C48u, 255);
+            plate_body(c, rx, ry, rw, rh, cut, sel ? 0x28B8FFu : 0x1C6CA8u, sel ? 0x1480C8u : 0x124C80u, 255);
+            /* the passer-by's colour and picture at the plate's left end */
+            ui_fill(c, rx + 5, ry + 4, 28, rh - 8, R(0x06101Cu), 255);
+            ui_fill(c, rx + 6, ry + 5, 26, rh - 10, R(r->colour), 255);
+            if (r->icon != NULL) {
+                ui_push(c, 0, 0, &saved);
+                ui_clip(c, rx + 6, ry + 5, 26, rh - 10);
+                ui_image(c, rx + 6 + (26 - r->icon->w) / 2, ry + rh - 5 - r->icon->h, r->icon, 1);
+                ui_pop(c, 0, 0, &saved);
+            }
+            ui_text(c, rx + 38, ry + 3, r->name, R(RX_WHITE), (s32)R(0x0A3050u), UI_FONT_LARGE, 1);
+            ui_text(c, rx + 38, ry + rh - 16, r->greeting, R(sel ? 0xFFFFFFu : 0xB8DCF4u), (s32)R(0x0A3050u), UI_FONT_LARGE, 1);
+            for (k = 0; k < 5; k++) {
+                ui_fill(c, rx + rw - 7 - 5 * 6 + k * 6, ry + 7, 4, 4, R(k >= 5 - r->rank ? 0xFFFFFFu : 0x0A2C48u), 255);
+            }
+        }
+        if (m->count > m->shown) {
+            ui_scrollbar(c, x + lw - 11, y + 25, m->shown * (rh + gap) - gap, m->first, m->shown, m->count, UI_CYAN);
+        }
+        ui_fill(c, x + 6, y + h - 28, lw - 12, 1, R(0x58C0E8u), 255);
+        ui_taglog_news(c, x + 10, y + h - 26, lw - 20, m->news, R(0x9CD8FFu), (s32)R(0x0A3050u));
+    }
+
+    /* the chosen passer-by's card */
+    if (!narrow || card_only) {
+        int kx = narrow ? x : x + lw + 8, fx = kx + 12, fw = kw - 24 - pw - 6, fy = y + 28, yy;
+        const u32 ink = R(0x283048u);
+
+        ui_fill(c, kx + 3, y + h, kw - 3, 3, R(0x000000u), 90);
+        oct(c, kx, y, kw, h, 6, 0, 0x202020u, 0x202020u, 255);
+        oct(c, kx, y, kw, h, 6, 1, rx_mix(col, 0x000000u, 45, 100), rx_mix(col, 0x000000u, 55, 100), 255);
+        oct(c, kx, y, kw, h, 6, 3, rx_mix(col, 0xFFFFFFu, 55, 100), rx_mix(col, 0xFFFFFFu, 55, 100), 255);
+        oct(c, kx, y, kw, h, 6, 4, rx_mix(col, 0xFFFFFFu, 12, 100), col, 255);
+        /* the card's dark head */
+        ui_fill(c, kx + 5, y + 5, kw - 10, 17, R(0x202028u), 255);
+        ui_fill(c, kx + 5, y + 22, kw - 10, 1, R(0xFFFFFFu), 255);
+        ui_text(c, kx + 12, y + 6, m->profile_title, R(RX_WHITE), -1, UI_FONT_LARGE, 1);
+        if (!m->has_profile) {
+            return;
+        }
+        {
+            /* the picture in the card's round field, the research rank's mark at its foot */
+            int cx = kx + kw - 12 - pw / 2, cy = fy + 37;
+            EidosUiRect saved;
+
+            ui_ellipse(c, cx - 35, cy - 35, 70, 70, R(0x3A6A4Au), UI_NONE, 255);
+            ui_ellipse(c, cx - 22, cy - 22, 44, 44, R(0x2A5038u), UI_NONE, 255);
+            if (m->picture != NULL) {
+                ui_push(c, 0, 0, &saved);
+                ui_clip(c, kx + 5, y + 23, kw - 10, 86);
+                ui_image(c, cx - m->picture->w / 2, cy + 35 - m->picture->h, m->picture, 1);
+                ui_pop(c, 0, 0, &saved);
+            }
+            if (m->rank_mark != NULL) {
+                ui_image(c, cx + 35 - m->rank_mark->w, cy + 35 - m->rank_mark->h, m->rank_mark, 1);
+            }
+        }
+        for (i = 0; i < 5; i++) {
+            hm_taglog_fact(c, fx, fy + i * 15, fw, m->label[i], m->value[i]);
+        }
+        yy = fy + 79;
+        ui_text(c, fx, yy, m->sentence, ink, -1, UI_FONT_LARGE, 1);
+        yy += 17;
+        for (i = 0; i < 2; i++) {
+            ui_text(c, fx, yy + i * 11, m->count_label[i], ink, -1, UI_FONT_SMALL, 1);
+            ui_text(c, kx + kw - 12 - ui_text_w(m->count_value[i], UI_FONT_SMALL), yy + i * 11, m->count_value[i], ink, -1,
+                    UI_FONT_SMALL, 1);
+        }
+        yy += 24;
+        ui_fill(c, fx - 2, yy, kw - 20, 1, R(0xFFFFFFu), 230);
+        yy += 3;
+        ui_text(c, fx, yy, m->came, ink, -1, UI_FONT_SMALL, 1);
+        yy += 15 + 11 * ui_taglog_lines(c, fx, yy + 11, m->doing, ink, -1, UI_FONT_SMALL, 11, 0);
+        /* the map in the card's case (the badges' on the trainer card) */
+        {
+            int room = y + h - 10 - yy, mh;
+
+            ui_fill(c, kx + 9, yy - 3, kw - 18, room + 6, R(0x202020u), 255);
+            ui_fill(c, kx + 10, yy - 2, kw - 20, room + 4, R(0x4A4A32u), 255);
+            mh = m->map(c, m, kx + 12, yy, kw - 24, room, R(0x202020u));
+            (void)mh;
+        }
+    }
+}
+
 /* A command button anywhere (the battle's party and Bag, a link's): the
  * DS's menu button. */
 static void harmonia_button(EidosUiCtx *c, int x, int y, int w, int h, const char *label, u32 color, int selected)
@@ -1987,6 +2142,7 @@ const UiThemeOps ui_theme_harmonia = {
     .info_row = rx_info_row,
     .hof_mon = harmonia_hof_mon,
     .hof_champion = harmonia_hof_champion,
+    .taglog = harmonia_taglog,
     .strip = rx_strip,
     .clock_tab = rx_clock_tab,
     .plate = rx_plate,
