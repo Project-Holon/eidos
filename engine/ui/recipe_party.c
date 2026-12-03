@@ -118,6 +118,7 @@ static const void *top_proc(void)
 #define EVO_OVERLAY     195
 #define BTL_RETURN_OVERLAY 92
 #define GURU2_OVERLAY   137
+#define BOX2_OVERLAY    170
 #define SC_STATE        0x028
 #define SC_YESNO        0x09C
 #define SC_TCB          0x0A0
@@ -164,6 +165,12 @@ static const void *app_work(int overlay, const void **proc_out, const void **arg
      * a proc system of its own (Guru2Entry.procHandle, +0x20) */
     if (p != NULL && rds32(p, 0x04) == GURU2_OVERLAY && overlay != GURU2_OVERLAY && rdp(p, 0x14) != NULL) {
         const void *ps = rdp(rdp(p, 0x14), 0x20);
+
+        p = ps != NULL ? rdp(ps, 0x08) : NULL;
+    }
+    /* the PC boxes run the summary on a proc system of their own (BoxTask.procSys, +0x04) */
+    if (p != NULL && rds32(p, 0x04) == BOX2_OVERLAY && rdp(p, 0x14) != NULL) {
+        const void *ps = rdp(rdp(p, 0x14), 0x04);
 
         p = ps != NULL ? rdp(ps, 0x08) : NULL;
     }

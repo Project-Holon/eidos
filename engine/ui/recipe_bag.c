@@ -433,6 +433,11 @@ static void *bag_work(void)
         return NULL;
     }
     cur = rdp(procsys, 0x08);
+    if (cur != NULL && (int)rd32(cur, 0x04) == 170 && rdp(cur, 0x14) != NULL) {
+        /* the PC boxes (BoxTask: procSys 0x04) run it on a proc system of their own, for a held item */
+        procsys = rdp(rdp(cur, 0x14), 0x04);
+        cur = procsys != NULL ? rdp(procsys, 0x08) : NULL;
+    }
     if (cur == NULL || (int)rd32(cur, 0x04) != 70 || (int)rd32(cur, 0x08) != 2) {
         return NULL;
     }
