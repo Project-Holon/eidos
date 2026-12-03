@@ -54,7 +54,8 @@ typedef struct UiFieldMenuLayout {
     int n;                      /* the buttons shown                        */
     int slot[6];                /* each button's slot in the game's own 2 x 3 */
     EidosUiRect btn[6];
-    int party_x, party_y, party_w;   /* the party: its header, then a row every 32 */
+    int party_x, party_y, party_w;   /* the party: its header, then its rows */
+    int party_pitch;            /* from a row to the next (32: a row of 30 and a gap of 2) */
     int np;
 } UiFieldMenuLayout;
 

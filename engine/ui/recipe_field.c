@@ -732,6 +732,7 @@ static void menu_places(EidosUiCtx *c, int n, const int *slot_of, int np, UiFiel
     l->party_x = 8;
     l->party_y = 8;
     l->party_w = clampi(cw * 30 / 100, 118, 168);
+    l->party_pitch = 32;
     l->np = np;
     if (t->field_menu_layout != NULL) {
         t->field_menu_layout(l);
@@ -1050,7 +1051,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     party_rect.x = px;
     party_rect.y = py;
     party_rect.w = pw;
-    party_rect.h = 22 + np * 32;
+    party_rect.h = 22 + np * fl.party_pitch;
     if (theme->field_menu_layout != NULL && n > 0) {
         /* the buttons' own area (a click in it is not a click outside) */
         int x0 = fl.btn[0].x, y0 = fl.btn[0].y, x1 = x0 + fl.btn[0].w, y1 = y0 + fl.btn[0].h;
@@ -1085,18 +1086,20 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                                     : ui_mon_icon((u16)l->species, (u8)l->form, 0);
 
         r.x = px;
-        r.y = py + 24 + i * 32;
+        r.y = py + (fl.party_pitch < 32 ? 23 : 24) + i * fl.party_pitch;
         r.w = pw;
-        r.h = 30;
+        r.h = fl.party_pitch - 2;
         st = eidos_ui_hit(r);
         if (st & EIDOS_UI_CLICK) {
             click_party = i;
         }
+        ui_party_row_height(r.h);
         ui_party_row(c, px, r.y, pw, i, l->egg ? ui_tr("Egg") : l->name,
                      l->egg ? 2 : l->gender, l->egg ? 0 : l->level,
                      l->egg ? 0 : l->hp, l->egg ? 0 : l->maxhp, ic,
                      (st & EIDOS_UI_HOVER) != 0);
     }
+    ui_party_row_height(0);
 
     /* The buttons.  While the mouse is over one, it alone is lit (the
      * keys' cursor shows again with the next key). */
@@ -3837,7 +3840,7 @@ static int entralink_card(EidosUiCtx *c, const EidosUiFrame *in)
                 const u8 *p = eidos_ui_screen(in, 1)
                               + ((size_t)(ENTRA_SY + dy * 3 / 2) * 256 + (size_t)(ENTRA_SX + dx * 3 / 2)) * 4;
 
-                ui_fill(c, x0 + 7 + dx, top + 21 + dy, 1, 1, (u32)p[0] << 16 | (u32)p[1] << 8 | p[2], 255);
+                ui_fill(c, x0 + 7 + dx, top + 21 + dy, 1, 1, UI_RAW((u32)p[0] << 16 | (u32)p[1] << 8 | p[2]), 255);
             }
         }
     }

@@ -349,6 +349,13 @@ static void plasma_field_menu_layout(UiFieldMenuLayout *l)
     }
     l->party_x = 0;                     /* it runs in from the screen's edge */
     l->party_y = m;
+    l->party_w = AT_LEAST(l->party_w, 176);     /* a long name, its sign and its level */
+    if (l->party_y + 24 + 6 * l->party_pitch > by) {
+        /* a small window: the six rows above the band, closer together */
+        l->party_y = 1;
+        l->party_pitch = (by - 25) / 6 < 27 ? 27 : (by - 25) / 6;
+        l->party_pitch = l->party_pitch > 32 ? 32 : l->party_pitch;
+    }
 }
 
 static void plasma_field_menu_backdrop(EidosUiCtx *c, const UiFieldMenuLayout *l)
@@ -365,6 +372,15 @@ static void plasma_field_menu_button(EidosUiCtx *c, int x, int y, int w, int h, 
     y -= sel ? CHIP_LIFT : 0;
     chip(c, x, y, w, h, sel ? RX_ACCENT : 0x8A8A8Au, sel, 255);
     cx = chip_mid(x, w, h, sel);
+    if (w < 84 && icon != NULL) {
+        /* a narrow tile (a small window): the icon over its word, each on the lean */
+        int iy = y + 1, ty = y + h - 9, in = (h / 2 - (iy - y + icon->h / 2)) / 2, tn = (h / 2 - (ty - y + 4)) / 2;
+
+        ui_image(c, cx + in - icon->w / 2, iy, icon, 1);
+        tw = ui_text_w(label, UI_FONT_SMALL);
+        rx_label(c, cx + tn - tw / 2, ty, label, sel, RX_TEXT, UI_FONT_SMALL);
+        return;
+    }
     gw = iw + tw;
     if (gw > w - 14) {
         font = UI_FONT_MEDIUM;
@@ -788,7 +804,7 @@ static void plasma_party_menu_entry(EidosUiCtx *c, int x, int y, int w, int h, c
 static void plasma_party_row(EidosUiCtx *c, int x, int y, int w, int slot, const char *name, int gender, int level,
                              int hp, int maxhp, const UiImage *icon, int selected)
 {
-    const int h = 30;
+    const int h = ui_party_row_height_now();
     int lean = LEAN(h), nx, tw, fainted = level > 0 && hp == 0;
     char s[48];
 

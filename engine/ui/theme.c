@@ -297,6 +297,17 @@ void ui_menu_row(EidosUiCtx *c, int x, int y, int w, const char *label, const Ui
 }
 
 static int g_row_held;       /* what the next row's Pokemon holds (ui_party_row_held) */
+static int g_row_h;          /* ui_party_row_height */
+
+void ui_party_row_height(int h)
+{
+    g_row_h = h;
+}
+
+int ui_party_row_height_now(void)
+{
+    return g_row_h > 0 ? g_row_h : 30;
+}
 
 void ui_party_row_held(int kind)
 {
