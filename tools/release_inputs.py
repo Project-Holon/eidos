@@ -30,7 +30,7 @@ WORKFLOW = os.path.join(ROOT, ".github", "workflows", "release.yml")
 # Not an input of any build.
 NEVER = (
     "docs/", "progress/", "research_notes/", "reports/", "launcher/",
-    ".github/", "android/", "ios/",
+    ".github/", "android/", "ios/", "vita/",
     "README.md", "CHANGELOG.md", "claims.json", ".gitignore",
     "tools/release_notes.py", "tools/discord_release.py",
     "tools/changelog_images.py", "tools/release_inputs.py",
@@ -42,7 +42,7 @@ JOBS = {
     "windows": {"game": True},
     "linux": {"game": True},
     "macos": {"game": True},
-    "vita": {"game": True},
+    "vita": {"game": True, "also": ["vita/"]},
     "android": {"game": True, "also": ["android/"], "after": ["linux"]},
     "ios": {"game": True, "also": ["ios/"], "after": ["linux"]},
     "switch": {"game": True, "after": ["linux"]},

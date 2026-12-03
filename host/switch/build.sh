@@ -79,5 +79,5 @@ $DKA-gcc -specs=$DEVKITPRO/libnx/switch.specs $ARCH -Wl,--gc-sections -Wl,-Map,$
     || { grep -o "undefined reference to .*" $OUT/link.log | sort | uniq -c | sort -rn | head -40; exit 1; }
 $DEVKITPRO/tools/bin/nacptool --create "eidos" "Project Holon" "${EIDOS_VERSION:-0.2.4}" $OUT/eidos.nacp
 $DEVKITPRO/tools/bin/elf2nro $OUT/eidos.elf $OUT/eidos.nro --nacp=$OUT/eidos.nacp \
-    --icon=$DEVKITPRO/libnx/default_icon.jpg
+    --icon=$HERE/icon.jpg
 ls -l $OUT/eidos.elf $OUT/eidos.nro

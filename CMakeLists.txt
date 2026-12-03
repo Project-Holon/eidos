@@ -3200,7 +3200,15 @@ if(VITA)
     # sized for (demo/eidos_boot.c, _newlib_heap_size_user).
     set(VITA_MKSFOEX_FLAGS "${VITA_MKSFOEX_FLAGS} -d ATTRIBUTE2=12")
     vita_create_self(eidos_boot.self eidos_boot UNSAFE)
-    vita_create_vpk(eidos.vpk EIDS00001 eidos_boot.self VERSION 01.00 NAME "eidos")
+    # the bubble's icon, the picture while it starts and the LiveArea page:
+    # 8-bit indexed PNGs without alpha, the only kind the system installs
+    set(VITA_SYS "${CMAKE_CURRENT_SOURCE_DIR}/vita/sce_sys")
+    vita_create_vpk(eidos.vpk EIDS00001 eidos_boot.self VERSION 01.00 NAME "eidos"
+        FILE "${VITA_SYS}/icon0.png" sce_sys/icon0.png
+        FILE "${VITA_SYS}/pic0.png" sce_sys/pic0.png
+        FILE "${VITA_SYS}/livearea/contents/bg.png" sce_sys/livearea/contents/bg.png
+        FILE "${VITA_SYS}/livearea/contents/startup.png" sce_sys/livearea/contents/startup.png
+        FILE "${VITA_SYS}/livearea/contents/template.xml" sce_sys/livearea/contents/template.xml)
 endif()
 target_link_libraries(eidos_boot PRIVATE eidos)
 # The 32-bit Windows program must end, with its stack, below the DS memory
