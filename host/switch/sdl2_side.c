@@ -6,10 +6,12 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <SDL2/SDL.h>
 #include <switch.h>
 
+#include "nx_audio.h"
 #include "sw2.h"
 
 /* ------------------------------------------------------------------ */
@@ -367,31 +369,89 @@ uint32_t sw2_mouse(float *x, float *y)
 /* Audio                                                               */
 /* ------------------------------------------------------------------ */
 
+/*
+ * The sound goes to the audio renderer by a thread of our own (nx_audio.c).
+ * SDL2's queue, kept for a comparison (EIDOS_SWITCH_AUDIO=sdl): its thread
+ * runs at the lowest priority and, once the game was busy all the time or a
+ * stall had let it run dry, never took another sample.
+ */
+static uint32_t g_aud_sdl;             /* SDL2's device, 0 while nx_audio.c has the sound */
+
+static int aud_sdl(void)
+{
+    static int on = -1;
+
+    if (on < 0) {
+        const char *e = getenv("EIDOS_SWITCH_AUDIO");
+
+        on = e != NULL && strcmp(e, "sdl") == 0;
+    }
+    return on;
+}
+
 /* SDL2 and SDL3 number the sample formats alike (0x8010: 16-bit LE) */
 uint32_t sw2_audio_open(int freq, int format, int channels)
 {
     SDL_AudioSpec want, have;
 
+    if (!aud_sdl() && format == 0x8010 && nx_audio_open(freq, channels)) {
+        return 1u;
+    }
     memset(&want, 0, sizeof want);
     want.freq = freq;
     want.format = (SDL_AudioFormat)format;
     want.channels = (Uint8)channels;
     want.samples = 1024;
     want.callback = NULL;               /* pushed to: SDL_QueueAudio */
-    return SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    g_aud_sdl = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    return g_aud_sdl;
 }
 
-void sw2_audio_close(uint32_t dev) { SDL_CloseAudioDevice(dev); }
+void sw2_audio_close(uint32_t dev)
+{
+    if (dev == 1u && g_aud_sdl != 1u) {
+        nx_audio_close();
+    } else {
+        SDL_CloseAudioDevice(dev);
+    }
+}
 
 int sw2_audio_put(uint32_t dev, const void *buf, int len)
 {
-    return SDL_QueueAudio(dev, buf, (Uint32)len) == 0;
+    return dev == 1u && g_aud_sdl != 1u ? nx_audio_put(buf, len) : SDL_QueueAudio(dev, buf, (Uint32)len) == 0;
 }
 
-int sw2_audio_queued(uint32_t dev) { return (int)SDL_GetQueuedAudioSize(dev); }
-void sw2_audio_resume(uint32_t dev) { SDL_PauseAudioDevice(dev, 0); }
-void sw2_audio_lock(uint32_t dev) { SDL_LockAudioDevice(dev); }
-void sw2_audio_unlock(uint32_t dev) { SDL_UnlockAudioDevice(dev); }
+int sw2_audio_queued(uint32_t dev)
+{
+    return dev == 1u && g_aud_sdl != 1u ? nx_audio_queued() : (int)SDL_GetQueuedAudioSize(dev);
+}
+
+void sw2_audio_resume(uint32_t dev)
+{
+    if (dev == 1u && g_aud_sdl != 1u) {
+        nx_audio_resume();
+    } else {
+        SDL_PauseAudioDevice(dev, 0);
+    }
+}
+
+void sw2_audio_lock(uint32_t dev)
+{
+    if (dev == 1u && g_aud_sdl != 1u) {
+        nx_audio_lock();
+    } else {
+        SDL_LockAudioDevice(dev);
+    }
+}
+
+void sw2_audio_unlock(uint32_t dev)
+{
+    if (dev == 1u && g_aud_sdl != 1u) {
+        nx_audio_unlock();
+    } else {
+        SDL_UnlockAudioDevice(dev);
+    }
+}
 
 /* ------------------------------------------------------------------ */
 /* Threads and locks                                                   */

@@ -498,3 +498,31 @@ The CPU's share of a frame goes from about 114 ms to about 42 ms; the
 rest is the wait at the present, most of it the emulator's GPU.  The
 program is 7 MB smaller (34.1 MB).  The guard-page path itself has not run
 yet: it needs a console.
+
+### The Switch, 2026-12-03
+
+The same program in Ryubing 1.3.3 (docked, 1920x1080), a player's settings,
+sound on.  Emulator numbers: a console was not measured.
+
+| Scene | Before | After |
+|---|---|---|
+| city, walking (Nimbasa, one-screen) | 50% speed, 11 pictures a second | 100%, 60 |
+
+What was wrong, each found by test:
+
+- **Reading a picture back.**  The driver answers `glReadPixels` by waiting for
+  the GPU, also with a pixel-pack buffer bound, and the emulator returned only
+  a part of each row of a larger read, so the port read a row at a time: 192
+  waits for a DS screen (21 ms).  A compute shader copies the picture into the
+  buffer instead (`host/switch/gl_read.c`, OpenGL 4.3): 0.07 ms.  The same
+  bytes.  A console has not run it.
+- **The sound thread.**  SDL2's Switch audio plays at the lowest priority
+  there is and, once the game's thread was busy all the time, or a stall let
+  its buffers run dry, never took another sample: the queue stayed full, the
+  game's sound stopped, and the title, which waits for it, took no button.
+  `host/switch/nx_audio.c` plays through the audio renderer from a thread of
+  its own (core 2, above the game's) and restarts a voice that stopped.
+- **The one-screen world's shader.**  With an early `return` in the middle of
+  `main`, the code after it went on in the Switch's OpenGL (seen in an
+  emulator): the sides of the wide view got the backdrop colour added to the
+  3D.  It has one exit now, and the desktop's pictures did not change.

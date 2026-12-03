@@ -789,74 +789,129 @@ static int tt_white(void)
  * White's title has the same floor in its own colours: a white sky and two
  * light greys (C3 and 96 at the near edge on its DS screen) that fade to
  * white at the horizon, a little darker toward the corners. */
-static void backdrop(EidosUiCtx *c, int W, int H, int frame)
+/* The colour of the cell at (x, y) of the W x H floor, its tile light (chk 1) or dark. */
+static u32 backdrop_color(int white, int x, int y, int W, int H, int hy, float t, int chk)
 {
-    int x, y, hy = H * 30 / 100;
-    float scroll = (float)frame * 0.010f;
+    float dx = ((float)x - (float)W * 0.5f) / ((float)W * 0.5f);
+    float dy = ((float)y - (float)H * 0.46f) / ((float)H * 0.5f);
+    float rr = dx * dx * 0.7f + dy * dy;
+    float fade = t < 0.45f ? t / 0.45f : 1.0f;
+    int r, g, b, v;
 
-    if (tt_white()) {
-        for (y = 0; y < H; y += 2) {
-            float t = y < hy ? 0.0f : (float)(y - hy + 1) / (float)(H - hy);
-            float z = 1.0f / (t + 0.07f);
+    if (white) {
+        float rim = 1.0f - 0.22f * (rr > 1.0f ? 1.0f : rr);
 
-            for (x = 0; x < W; x += 2) {
-                float dx = ((float)x - (float)W * 0.5f) / ((float)W * 0.5f);
-                float dy = ((float)y - (float)H * 0.46f) / ((float)H * 0.5f);
-                float rr = dx * dx * 0.7f + dy * dy;
-                float rim = 1.0f - 0.22f * (rr > 1.0f ? 1.0f : rr);
-                int v = 255;
-
-                if (y >= hy) {
-                    float u = dx * (float)W * 0.5f * z / 52.0f;
-                    float w = z * 1.15f + scroll;
-                    int chk = (ifloor(u) + ifloor(w)) & 1;
-                    float fade = t < 0.45f ? t / 0.45f : 1.0f;
-
-                    v = 255 - (int)((chk ? 60.0f : 105.0f) * fade);
-                }
-                v = (int)((float)v * rim);
-                ui_fill(c, x, y, 2, 2, rgb3(v, v, v), 255);
-            }
+        v = 255;
+        if (y >= hy) {
+            v = 255 - (int)((chk ? 60.0f : 105.0f) * fade);
         }
-        return;
+        v = (int)((float)v * rim);
+        return rgb3(v, v, v);
+    } else {
+        float rim = 1.0f - 0.62f * (rr > 1.0f ? 1.0f : rr);
+        float glow = 1.0f - rr * 1.6f;
+
+        if (y < hy) {
+            v = 5 + (int)(8.0f * (float)y / (float)hy);
+        } else {
+            v = (int)((chk ? 52.0f : 15.0f) * fade);
+        }
+        r = v;
+        g = v + 1;
+        b = v + 3;
+        if (glow > 0.0f) {
+            int gl = (int)(34.0f * glow * glow);
+
+            r += gl / 4;
+            g += gl / 2;
+            b += gl;
+        }
+        return rgb3((int)((float)r * rim), (int)((float)g * rim), (int)((float)b * rim));
+    }
+}
+
+/* The floor of one size and game: each cell's dark and light colour, and whether its column is an odd one (u's
+ * parity).  What a frame changes is only where the rows' tiles are (w's parity). */
+static struct {
+    int W, H, white;
+    u32 *col;                       /* two a cell: dark, light */
+    u8 *odd;
+} g_floor;
+
+static int floor_ready(int W, int H, int white)
+{
+    const int nx = (W + 1) / 2, ny = (H + 1) / 2, hy = H * 30 / 100;
+    int x, y;
+
+    if (g_floor.col != NULL && g_floor.W == W && g_floor.H == H && g_floor.white == white) {
+        return 1;
+    }
+    free(g_floor.col);
+    free(g_floor.odd);
+    g_floor.col = (u32 *)malloc((size_t)nx * (size_t)ny * 2u * sizeof *g_floor.col);
+    g_floor.odd = (u8 *)malloc((size_t)nx * (size_t)ny);
+    if (g_floor.col == NULL || g_floor.odd == NULL) {
+        free(g_floor.col);
+        free(g_floor.odd);
+        g_floor.col = NULL;
+        g_floor.odd = NULL;
+        return 0;
     }
     for (y = 0; y < H; y += 2) {
         float t = y < hy ? 0.0f : (float)(y - hy + 1) / (float)(H - hy);
         float z = 1.0f / (t + 0.07f);
 
         for (x = 0; x < W; x += 2) {
+            const size_t k = (size_t)(y / 2) * (size_t)nx + (size_t)(x / 2);
             float dx = ((float)x - (float)W * 0.5f) / ((float)W * 0.5f);
-            float dy = ((float)y - (float)H * 0.46f) / ((float)H * 0.5f);
-            float rr = dx * dx * 0.7f + dy * dy;
-            float rim = 1.0f - 0.62f * (rr > 1.0f ? 1.0f : rr);
-            float glow = 1.0f - rr * 1.6f;
-            int r, g, b, v;
 
-            if (y < hy) {
-                v = 5 + (int)(8.0f * (float)y / (float)hy);
-                r = v;
-                g = v + 1;
-                b = v + 3;
+            g_floor.odd[k] = (u8)(y >= hy ? ifloor(dx * (float)W * 0.5f * z / 52.0f) & 1 : 0);
+            g_floor.col[k * 2u] = backdrop_color(white, x, y, W, H, hy, t, 0);
+            g_floor.col[k * 2u + 1u] = backdrop_color(white, x, y, W, H, hy, t, 1);
+        }
+    }
+    g_floor.W = W;
+    g_floor.H = H;
+    g_floor.white = white;
+    return 1;
+}
+
+static void backdrop(EidosUiCtx *c, int W, int H, int frame)
+{
+    const int hy = H * 30 / 100, nx = (W + 1) / 2, white = tt_white();
+    const float scroll = (float)frame * 0.010f;
+    const int ready = floor_ready(W, H, white);
+    int x, y;
+
+    for (y = 0; y < H; y += 2) {
+        float t = y < hy ? 0.0f : (float)(y - hy + 1) / (float)(H - hy);
+        float z = 1.0f / (t + 0.07f);
+        const int row = y >= hy ? ifloor(z * 1.15f + scroll) & 1 : 0;
+        int from = 0;
+        u32 cur = 0;
+
+        for (x = 0; x < W; x += 2) {
+            const size_t k = (size_t)(y / 2) * (size_t)nx + (size_t)(x / 2);
+            u32 col;
+
+            if (ready) {
+                col = g_floor.col[k * 2u + (size_t)(g_floor.odd[k] ^ row)];
             } else {
-                float u = dx * (float)W * 0.5f * z / 52.0f;
-                float w = z * 1.15f + scroll;
-                int chk = (ifloor(u) + ifloor(w)) & 1;
-                float fade = t < 0.45f ? t / 0.45f : 1.0f;
+                float dx = ((float)x - (float)W * 0.5f) / ((float)W * 0.5f);
+                const int odd = y >= hy ? ifloor(dx * (float)W * 0.5f * z / 52.0f) & 1 : 0;
 
-                v = (int)((chk ? 52.0f : 15.0f) * fade);
-                r = v;
-                g = v + 1;
-                b = v + 3;
+                col = backdrop_color(white, x, y, W, H, hy, t, odd ^ row);
             }
-            if (glow > 0.0f) {
-                int gl = (int)(34.0f * glow * glow);
-
-                r += gl / 4;
-                g += gl / 2;
-                b += gl;
+            if (x == 0) {
+                cur = col;
+            } else if (col != cur) {
+                ui_fill(c, from, y, x - from, 2, cur, 255);
+                from = x;
+                cur = col;
             }
-            ui_fill(c, x, y, 2, 2, rgb3((int)((float)r * rim), (int)((float)g * rim),
-                                        (int)((float)b * rim)), 255);
+        }
+        if (W > 0) {
+            ui_fill(c, from, y, ((W + 1) / 2) * 2 - from, 2, cur, 255);
         }
     }
 }

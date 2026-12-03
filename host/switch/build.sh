@@ -65,7 +65,7 @@ for f in $SRC/gl_imports.c $WABT/wasm-rt-impl.c $WABT/wasm-rt-mem-impl.c \
          $ROOT/host/main.c $ROOT/host/fiber.c $ROOT/host/par.c $ROOT/host/net.c \
          $ROOT/host/wasi.c $ROOT/host/sdl.c $ROOT/host/sdl_gpu.c $ROOT/host/pick_switch.c \
          $ROOT/install/location.c $ROOT/sdk/plat_save.c $ROOT/sdk/plat_dir.c \
-         $HERE/sdl3_on_sdl2.c $HERE/sdl3_gpu_stubs.c $HERE/vmem.c; do
+         $HERE/sdl3_on_sdl2.c $HERE/sdl3_gpu_stubs.c $HERE/vmem.c $HERE/gl_read.c $HERE/nx_audio.c; do
     $DKA-gcc $HOSTF -c $f -o $OUT/host/$(basename $f .c).o
 done
 $DKA-gcc $COMMON -I$HERE -include $OUT/sdl2_rename.h -c $HERE/sdl2_side.c -o $OUT/host/sdl2_side.o

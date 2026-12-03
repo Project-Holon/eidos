@@ -162,6 +162,9 @@ typedef double GLclampd;
 #endif
 
 #include "host.h"
+#if defined(__SWITCH__)
+#include "gl_read.h"
+#endif
 
 /* A module address as a pointer; 0 stays NULL. */
 static void *gl_ptr(u32 addr)
@@ -229,13 +232,15 @@ void w2c_env_glReadPixels(struct w2c_env *env, u32 x, u32 y, u32 w, u32 h, u32 f
 #if defined(__SWITCH__)
     /* The Switch: one read of many rows came back with only the first
      * part of each row in the emulator (Ryubing, Mesa's nouveau driver),
-     * a read of one row whole: so a row at a time, into memory or into
-     * the bound pixel-pack buffer alike (docs/consoles.md). */
-    if (h > 1 && type == 0x1401 /* GL_UNSIGNED_BYTE */ && (format == 0x1908 /* GL_RGBA */ ||
+     * a read of one row whole: so a compute shader copies the picture
+     * (host/switch/gl_read.c), or, where it cannot, a row at a time, into
+     * memory or into the bound pixel-pack buffer alike (docs/consoles.md). */
+    if (h > 1 && switch_gl_read_mode() != SWITCH_READ_ONE && type == 0x1401 /* GL_UNSIGNED_BYTE */ && (format == 0x1908 /* GL_RGBA */ ||
         (format == 0x1907 /* GL_RGB */ && !host_gl_es))) {
         GLint align = 4;
         size_t row;
         u32 i;
+        Uint64 t0;
         unsigned char *out = pack != 0 ? NULL : (unsigned char *)gl_ptr(pixels);
 
         geti(0x0D05 /* GL_PACK_ALIGNMENT */, &align);
@@ -243,10 +248,17 @@ void w2c_env_glReadPixels(struct w2c_env *env, u32 x, u32 y, u32 w, u32 h, u32 f
         if (pack == 0 && out == NULL) {
             return;
         }
+        t0 = SDL_GetTicksNS();
+        if (format == 0x1908 && row == (size_t)w * 4u && switch_gl_read_mode() == SWITCH_READ_GPU
+            && switch_gl_read(x, y, w, h, (unsigned)pack, pixels, out)) {
+            switch_gl_read_note(0, SDL_GetTicksNS() - t0);
+            return;
+        }
         for (i = 0; i < h; i++) {
             fn((GLint)x, (GLint)(y + i), (GLsizei)w, 1, format, type,
                pack != 0 ? (void *)(uintptr_t)(pixels + (u32)(i * row)) : (void *)(out + i * row));
         }
+        switch_gl_read_note(2, SDL_GetTicksNS() - t0);
         return;
     }
 #endif
