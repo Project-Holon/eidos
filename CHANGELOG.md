@@ -81,6 +81,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Software 2D Compositor**: Optimized the software 2D compositor with pixel-identical output: it decodes text layers one scanline at a time, skips layers and sprites with no pixels on a scanline, and copies unoccluded opaque 3D pixels directly. Overworld frame composition on the PS Vita build takes about a quarter of the previous time (22 ms to 6 ms in Vita3K).
 - **Software 3D Rasteriser**: Optimized the software 3D rasteriser with pixel-identical output: it steps depth, colour, and texture coordinates exactly along each span instead of dividing per pixel, and 32-bit ARM performs division via a floating-point estimate with exact correction. Title screen 3D rendering on the PS Vita build takes about a fifth of the previous time (103 ms to 21 ms in Vita3K).
 - **Main Menu**: Drawing the menu after the title takes about a third of the CPU time it did.
+- **One-Screen Interface**: See-through panels, the dimmed screen behind the menu, and battle messages take less CPU time to draw.
 
 ### Consoles
 - **PS Vita Overworld**: Fixed the PS Vita build stopping after the main menu: builds made without a ROM image treated 28 function pointers in the game's graphics loader table as data, causing the Vita to execute the original DS code behind them. The overworld now loads and runs.

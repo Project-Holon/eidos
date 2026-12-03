@@ -1016,6 +1016,66 @@ static int mv_mark(const u8 *px, int bw, int bh, int ground, int ink, const char
     return 0;
 }
 
+/*
+ * The move named in a message and the pixels it covers: the search reads the
+ * whole text and fits letters over the whole picture, so its result is kept
+ * until what it read changes (the picture, the two texts, the names).
+ */
+static struct {
+    int valid, bw, bh, ground;
+    u32 gen;
+    u8 px[256 * 64 / 2];            /* the picture: 4 bits a dot */
+    char text[2][128];
+    int has[2];
+    int id;                         /* the move named, 0 none */
+    u8 hit[64][256];
+} g_mvc;
+
+static int mv_search(const u8 *px, int bw, int bh, int ground, const u8 *const src[2], u8 (*hit)[256])
+{
+    const size_t n = (size_t)bw * (size_t)bh / 2u;
+    char text[2][128];
+    int has[2], i;
+
+    mv_names_load();
+    for (i = 0; i < 2; i++) {
+        has[i] = strbuf_text(src[i], text[i], sizeof text[i]) != 0;
+        if (!has[i]) {
+            text[i][0] = '\0';
+        }
+    }
+    if (g_mvc.valid && n <= sizeof g_mvc.px && g_mvc.bw == bw && g_mvc.bh == bh && g_mvc.ground == ground
+        && g_mvc.gen == eidos_ui_data_generation() && g_mvc.has[0] == has[0] && g_mvc.has[1] == has[1]
+        && strcmp(g_mvc.text[0], text[0]) == 0 && strcmp(g_mvc.text[1], text[1]) == 0 && memcmp(g_mvc.px, px, n) == 0) {
+        if (g_mvc.id != 0) {
+            memcpy(hit, g_mvc.hit, sizeof g_mvc.hit);
+        }
+        return g_mvc.id;
+    }
+    g_mvc.valid = 0;
+    g_mvc.id = 0;
+    for (i = 0; i < 2 && g_mvc.id == 0; i++) {
+        int at = 0;
+        int id = has[i] ? mv_find(text[i], &at) : 0;
+
+        if (id != 0 && mv_mark(px, bw, bh, ground, MV_FILL, g_mv_name[id], text[i], at, hit)) {
+            g_mvc.id = id;
+        }
+    }
+    if (n <= sizeof g_mvc.px) {
+        g_mvc.valid = 1;
+        g_mvc.bw = bw;
+        g_mvc.bh = bh;
+        g_mvc.ground = ground;
+        g_mvc.gen = eidos_ui_data_generation();
+        memcpy(g_mvc.px, px, n);
+        memcpy(g_mvc.text, text, sizeof text);
+        memcpy(g_mvc.has, has, sizeof has);
+        memcpy(g_mvc.hit, hit, sizeof g_mvc.hit);
+    }
+    return g_mvc.id;
+}
+
 /* The box behind a message or the prompt (below, with the layout). */
 static void battle_box(EidosUiCtx *c, int x, int y, int w, int h, int a);
 
@@ -1066,22 +1126,15 @@ static int draw_battle_message(EidosUiCtx *c, const Bt *b, int x, int y, int w, 
     if (eidos_settings_get(EIDOS_OPT_MOVE_COLOURS) != 0) {
         /* the text lives in the scene unit's own buffer (entry messages) or
          * in the core's (the battle's messages) */
-        const u8 *src[2] = { rdp(scu, 0x034), rdp(b->core, 0x0AC) };
-        char text[128];
+        const u8 *const src[2] = { rdp(scu, 0x034), rdp(b->core, 0x0AC) };
+        const int id = mv_search(px, bw, bh, ground, src, hit);
 
-        mv_names_load();
-        for (i = 0; i < 2; i++) {
-            int at = 0;
-            int id = strbuf_text(src[i], text, sizeof(text)) ? mv_find(text, &at) : 0;
+        if (id != 0) {
+            int type = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)id, 0) : 0;
 
-            if (id != 0 && mv_mark(px, bw, bh, ground, MV_FILL, g_mv_name[id], text, at, hit)) {
-                int type = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)id, 0) : 0;
-
-                mcol = ui_type_color(type);
-                mdark = ((mcol >> 17) & 0x7F) << 16 | ((mcol >> 9) & 0x7F) << 8
-                        | ((mcol >> 1) & 0x7F);
-                break;
-            }
+            mcol = ui_type_color(type);
+            mdark = ((mcol >> 17) & 0x7F) << 16 | ((mcol >> 9) & 0x7F) << 8
+                    | ((mcol >> 1) & 0x7F);
         }
     }
     battle_box(c, x, y, w, h, 225);

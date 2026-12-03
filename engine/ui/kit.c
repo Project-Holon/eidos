@@ -201,36 +201,66 @@ static void blend_run(u8 *d, int n, u32 rgb, int a)
     if (g_blend_recip[1] == 0) {
         blend_recip_init();
     }
-    for (; d < end; d += 4) {
-        int da = d[3];
+    {
+        /* A panel lies over pixels that are mostly alike, so a pixel with the
+         * value of the one before it takes its result.  (A pixel is read as
+         * one number, red in its low byte: every system the port runs on is
+         * little-endian.)  An opaque one is worked out two channels at a
+         * time, 16 bits each: (s * a + d * (255 - a) + 127) / 255, where the
+         * division is exact as two shifts for values under 65536. */
+        const u32 k_rb = (((u32)sr | ((u32)sb << 16)) * (u32)a) + 0x007F007Fu;
+        const u32 k_g = (u32)sg * (u32)a + 127u;
+        u32 last = 0, out = 0;
+        int have = 0;
 
-        if (da == 0) {
-            d[0] = (u8)sr;
-            d[1] = (u8)sg;
-            d[2] = (u8)sb;
-            d[3] = (u8)a;
-        } else if (da == 255) {
-            /* over an opaque pixel (most of a full-screen menu): the general
-             * case below comes to (s * a + d * (255 - a) + 127) / 255, and the
-             * division by 255 is exact as two shifts for values under 65536 */
-            int t;
+        for (; d < end; d += 4) {
+            u32 v;
 
-            t = sr * a + d[0] * ia + 127;
-            d[0] = (u8)((t + 1 + (t >> 8)) >> 8);
-            t = sg * a + d[1] * ia + 127;
-            d[1] = (u8)((t + 1 + (t >> 8)) >> 8);
-            t = sb * a + d[2] * ia + 127;
-            d[2] = (u8)((t + 1 + (t >> 8)) >> 8);
-        } else {
-            int oa = a + (da * ia + 127) / 255;
-            int wd = da * ia;                  /* destination weight (x255)   */
-            int den = oa * 255;
-            unsigned long long k = g_blend_recip[oa];   /* x / den as (x * k) >> 40 */
+            if (have) {
+                /* (two dots at once while both are the last one) */
+                const unsigned long long pair = ((unsigned long long)last << 32) | last;
+                const unsigned long long done = ((unsigned long long)out << 32) | out;
+                unsigned long long two;
 
-            d[0] = (u8)(((unsigned long long)(unsigned)(sr * ws + d[0] * wd + den / 2) * k) >> 40);
-            d[1] = (u8)(((unsigned long long)(unsigned)(sg * ws + d[1] * wd + den / 2) * k) >> 40);
-            d[2] = (u8)(((unsigned long long)(unsigned)(sb * ws + d[2] * wd + den / 2) * k) >> 40);
-            d[3] = (u8)oa;
+                while (end - d >= 8) {
+                    memcpy(&two, d, 8);
+                    if (two != pair) {
+                        break;
+                    }
+                    memcpy(d, &done, 8);
+                    d += 8;
+                }
+                if (d >= end) {
+                    break;
+                }
+            }
+            memcpy(&v, d, 4);
+            if (!have || v != last) {
+                last = v;
+                have = 1;
+                if (v >= 0xFF000000u) {
+                    u32 t = (v & 0x00FF00FFu) * (u32)ia + k_rb;
+                    u32 g = ((v >> 8) & 255u) * (u32)ia + k_g;
+
+                    t = ((t + 0x00010001u + ((t >> 8) & 0x00FF00FFu)) >> 8) & 0x00FF00FFu;
+                    g = (g + 1u + (g >> 8)) & 0xFF00u;
+                    out = t | g | 0xFF000000u;
+                } else if (v < 0x01000000u) {
+                    out = (u32)sr | ((u32)sg << 8) | ((u32)sb << 16) | ((u32)a << 24);
+                } else {
+                    int da = (int)(v >> 24);
+                    int oa = a + (da * ia + 127) / 255;
+                    int wd = da * ia;                  /* destination weight (x255)   */
+                    int den = oa * 255;
+                    unsigned long long k = g_blend_recip[oa];   /* x / den as (x * k) >> 40 */
+                    u32 r2 = (u32)(((unsigned long long)(unsigned)(sr * ws + (int)(v & 255u) * wd + den / 2) * k) >> 40);
+                    u32 g2 = (u32)(((unsigned long long)(unsigned)(sg * ws + (int)((v >> 8) & 255u) * wd + den / 2) * k) >> 40);
+                    u32 b2 = (u32)(((unsigned long long)(unsigned)(sb * ws + (int)((v >> 16) & 255u) * wd + den / 2) * k) >> 40);
+
+                    out = (r2 & 255u) | ((g2 & 255u) << 8) | ((b2 & 255u) << 16) | ((u32)oa << 24);
+                }
+            }
+            memcpy(d, &out, 4);
         }
     }
 }
@@ -318,17 +348,33 @@ void ui_fill(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
             t = sb * a + v * ia + 127;
             tb[v] = (u8)((t + 1 + (t >> 8)) >> 8);
         }
-        for (py = y0; py < y1; py++) {
-            u8 *d = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u;
-            u8 *end = d + (size_t)(x1 - x0) * 4u;
+        {
+            /* (a pixel as one number: the one before it gave the same result) */
+            u32 last = 0, out = 0;
+            int have = 0;
 
-            for (; d < end; d += 4) {
-                if (d[3] == 255) {
-                    d[0] = tr[d[0]];
-                    d[1] = tg[d[1]];
-                    d[2] = tb[d[2]];
-                } else {
-                    blend_run(d, 1, rgb, a);
+            for (py = y0; py < y1; py++) {
+                u8 *d = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u;
+                u8 *end = d + (size_t)(x1 - x0) * 4u;
+
+                for (; d < end; d += 4) {
+                    u32 v;
+
+                    memcpy(&v, d, 4);
+                    if (have && v == last) {
+                        memcpy(d, &out, 4);
+                        continue;
+                    }
+                    if (v >= 0xFF000000u) {
+                        d[0] = tr[d[0]];
+                        d[1] = tg[d[1]];
+                        d[2] = tb[d[2]];
+                    } else {
+                        blend_run(d, 1, rgb, a);
+                    }
+                    last = v;
+                    memcpy(&out, d, 4);
+                    have = 1;
                 }
             }
         }
@@ -877,11 +923,18 @@ static void panel_split(EidosUiCtx *c, int x, int y, int w, int h, int cut,
          * interval, every constraint being a bound on x; only the pixels
          * outside it take the three shape tests */
         int lo = 0, hi = w - 1;
+        /* (a row no corner reaches: in_shape at inset i is i <= x <= w-1-i,
+         * as every cut's sum is at least the row's distance, corner or more) */
+        const int plain = w > 4 && yy - 2 >= corner && h - 3 - yy >= corner && yy >= 2 && yy <= h - 3;
 
-        while (lo <= hi && !in_shape(lo, yy, w, h, cut, corner, 2)) {
+        if (plain) {
+            lo = 2;
+            hi = w - 3;
+        }
+        while (!plain && lo <= hi && !in_shape(lo, yy, w, h, cut, corner, 2)) {
             lo++;
         }
-        while (hi >= lo && !in_shape(hi, yy, w, h, cut, corner, 2)) {
+        while (!plain && hi >= lo && !in_shape(hi, yy, w, h, cut, corner, 2)) {
             hi--;
         }
         if (lo <= hi) {
@@ -904,6 +957,13 @@ static void panel_split(EidosUiCtx *c, int x, int y, int w, int h, int cut,
                     blend_run(row + (size_t)sx * 4u, x1 - sx, split_rgb, a);
                 }
             }
+        }
+        if (plain) {
+            put(c, x, y + yy, ink, a);
+            put(c, x + 1, y + yy, edge, a);
+            put(c, x + w - 2, y + yy, edge, a);
+            put(c, x + w - 1, y + yy, ink, a);
+            continue;
         }
         for (xx = 0; xx < w; xx++) {
             u32 col;
