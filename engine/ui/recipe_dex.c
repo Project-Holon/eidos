@@ -1839,11 +1839,11 @@ static void run_splash(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
  * ZknSearchWork: bmpWin[16] 0x14C (8 bytes each: 0 the title, 1 the
  * prompt, 2..6 the row names, 7..10 the values of ORDER, NAME, TYPE and
  * COLOR, 11 START), frameList 0x1E0 (set while a row's list shows),
- * entries[50] 0x1E4 (Strbufs: the list's choices), entryCount 0x2AC,
+ * entries[50] 0x1E4 (Strbufs: the list's choices),
  * cursorMove 0x2B0 (the page's CursorMove: its entry at +0x0D, by the
  * game's table d_021C0B60: 0 to 4 the rows ORDER to FORM, 5 START, 6
  * RESET), listPage 0x2B9 (the row whose list shows: 4 FORM).  FrameList:
- * cursor 0x5C, visibleCount 0x5E, scrollPos 0x62.  The lower screen: the
+ * totalItems 0x4C, cursor 0x5C, visibleCount 0x5E, scrollPos 0x62.  The lower screen: the
  * rows at (192, 12 + 24 * row), FORM at 116, RESET (26, 155), START
  * (192, 155), back (244, 180); a list's rows at (190, 12 + 24 * row), the
  * form list's at (190, 20 + 40 * row), its page arrows (198, 179) and
@@ -1854,7 +1854,7 @@ static void run_splash(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
  * RIGHT turn a page (in two columns the rows moved from one column to the
  * other as it scrolled, and LEFT and RIGHT looked like a step across,
  * #64).  The form list's choices are pictures of body shapes, not words:
- * each row shows the game's own picture, cut from its lower screen.  START
+ * each row shows the game's own picture.  START
  * on the page starts the search (the game's own key: it moves the cursor
  * to START and takes it), and in a list it closes the list, as B.  The
  * search's own window (bmpWin 15: "Searching...", then the result, a found
@@ -1895,23 +1895,53 @@ static void zs_text(const u8 *sw, int i, char *out, int cap)
     out[n] = '\0';
 }
 
-/* The game's mark on the list row at DS y: a red tick in the box at the
- * row's left (x 128..142). */
-static int zs_marked(const EidosUiFrame *in, int y)
+/* The choice a row's list has marked (the search's record: 1 ORDER, 2 NAME,
+ * 3 and 4 the two TYPEs, 5 COLOR, 6 FORM; 255 none). */
+static int zs_marked(const u8 *sw, int i)
 {
-    int x, yy, red = 0;
+    const u8 *save = (const u8 *)rdptr(sw, 0x000), *rec = save != NULL ? (const u8 *)rdptr(save, 0x08) : NULL;
+    int page = sw[0x2B9];
 
-    if (in->screen_rgba[1] == NULL || y < 6 || y > 180) {
+    if (rec == NULL || page > 4) {
         return 0;
     }
-    for (yy = y - 6; yy <= y + 6; yy++) {
-        for (x = 128; x < 142; x++) {
-            const u8 *p = eidos_ui_screen(in, 1) + ((size_t)yy * 256 + (size_t)x) * 4;
-
-            red += p[0] > 180 && p[1] < 90 && p[2] < 90;
-        }
+    if (page == 2) {
+        return rec[3] == i || rec[4] == i;
     }
-    return red > 6;
+    return rec[page < 2 ? page + 1 : page + 2] == i;
+}
+
+/* A window's letters in a tile, in the colours the style gives its text there. */
+static void zs_letters(EidosUiCtx *c, const void *win, int x, int y)
+{
+    u32 ink = UI_WHITE;
+    s32 shadow = 0x313131;
+
+    ui_text_colours_at(c, x + 2, y + 6, &ink, &shadow);
+    (void)ui_letters(c, win, x, y, UI_RAW(ink), shadow < 0 ? UI_RAW(0xC8C8C8u) : UI_RAW((u32)shadow), NULL, NULL);
+}
+
+/* A line of the prompt, its middle at o->x. */
+static void zs_prompt_line(void *user, const char *start, int len)
+{
+    WrapOut *o = (WrapOut *)user;
+    char buf[160];
+
+    len = len >= (int)sizeof buf ? (int)sizeof buf - 1 : len;
+    memcpy(buf, start, (size_t)len);
+    buf[len] = ' ';
+    if (o->y + o->lh <= o->max_y) {
+        ui_text(o->c, o->x - ui_text_w(buf, UI_FONT_LARGE) / 2, o->y, buf, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+    }
+    o->y += o->lh;
+}
+
+/* The body shape i of FORM, the game's own picture (ZKNSEARCH_MAIN_RegisterActorRes); NULL: none. */
+static const UiImage *zs_shape(int i)
+{
+    static const UiSheet sheet = { "a/1/5/9", 0x52, 0x4C, 0x55, 0x65 };
+
+    return i >= 0 && i < 14 ? ui_cell_picture(&sheet, i, 0, 4096, NULL, NULL) : NULL;
 }
 
 /* A battle tile; the hit state, 0x100 when it is lit. */
@@ -1956,7 +1986,8 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
          * first a search glass and the game's prompt */
         int hx = L.s2.x, hy = L.s2.y, hw = L.s2.w, hh = 22;
         int gx = L.s1.x + L.s1.w / 2, gy = L.s1.y + L.s1.h * 36 / 100, r = iclamp(L.s1.h / 8, 16, 34), k;
-        const void *pwin = zs_win(sw, 1);
+        u32 state = rd32p(sw, 0x10);
+        const void *pwin = zs_win(sw, state == 7 || state == 8 ? 15 : 1);
         int pw2 = 0, ph2 = 0;
 
         (void)ui_app_window(c, "dex-head", &hx, &hy, &hw, &hh);
@@ -1975,7 +2006,19 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             ui_fill(c, gx + r * 7 / 10 + k, gy + r * 7 / 10 + k - 1, 5, 1, UI_RAW(0xFFFFFFu), 255);
         }
         if (pwin != NULL && ui_letters(NULL, pwin, 0, 0, 0, 0, &pw2, &ph2)) {
-            ui_letters(c, pwin, L.s1.x + (L.s1.w - pw2) / 2, gy + 2 * r + 14, UI_WHITE, UI_EDGE, NULL, NULL);
+            /* (bank 277: 1 the page's prompt, then the lists' own) */
+            static const u8 ask[5] = { 4, 5, 6, 8, 7 };
+            char t[160];
+
+            if (pw2 > L.s1.w - 8 && state != 7 && state != 8
+                && msg_get(277, fl == NULL ? 1u : sw[0x2B9] < 5 ? ask[sw[0x2B9]] : 1u, t, (int)sizeof t) > 0) {
+                WrapOut o;
+
+                o.c = c; o.x = L.s1.x + L.s1.w / 2; o.y = gy + 2 * r + 14; o.lh = 15; o.max_y = L.s1.y + L.s1.h - 4;
+                ui_wrap(t, L.s1.w - 16, UI_FONT_LARGE, zs_prompt_line, &o);
+            } else {
+                ui_letters(c, pwin, L.s1.x + (L.s1.w - pw2) / 2, gy + 2 * r + 14, UI_WHITE, UI_EDGE, NULL, NULL);
+            }
         }
     } else if (ui_letters(NULL, zs_win(sw, 0), 0, 0, 0, 0, &bw, &bh)) {
         /* the game's title where the header's sub-title goes */
@@ -1987,21 +2030,30 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     if (fl == NULL) {
         /* the rows, the values at their right */
         static const int row_y[5] = { 12, 36, 60, 84, 116 };
+        const u8 *pw = (const u8 *)rdptr(sw, 0x14C + 8u);
+        int ph = pw != NULL && !L.dev ? ui_textbox_h(pw) : 0;
 
+        /* the six rows in the room above the game's prompt */
+        rowh = ((ph > 0 ? L.my + L.mh - 6 - ph - 4 : L.by + L.bh - 4) - y) / 6 - 3;
+        rowh = rowh > 26 ? 26 : rowh < 15 ? 15 : rowh;
         for (i = 0; i < 5; i++) {
             int st = zs_tile(c, x, y + i * (rowh + 3), w, rowh, i == lit_row);
             int dy = (st & 0x100) ? -1 : 0;
             int vw = 0, vh = 0;
 
-            ui_letters(c, zs_win(sw, 2 + i), x + 12, y + i * (rowh + 3) + dy + 6, UI_WHITE, 0x313131u, NULL, NULL);
+            if (ui_letters(NULL, zs_win(sw, 2 + i), 0, 0, 0, 0, &vw, &vh)) {
+                zs_letters(c, zs_win(sw, 2 + i), x + 12, y + i * (rowh + 3) + dy + (rowh - vh) / 2);
+            }
             if (i < 4 && ui_letters(NULL, zs_win(sw, 7 + i), 0, 0, 0, 0, &vw, &vh)) {
-                ui_letters(c, zs_win(sw, 7 + i), x + w - 14 - vw, y + i * (rowh + 3) + dy + (rowh - vh) / 2,
-                           UI_WHITE, 0x313131u, NULL, NULL);
-            } else if (i == 4 && in->screen_rgba[1] != NULL) {
-                /* FORM's value is a picture of the chosen body shape: the game's own, from its value box on the
-                 * lower screen (its middle at (190, 116)), the box's ground left out; nothing when none is chosen */
-                ui_blit_screen(c, x + w - 14 - 40, y + i * (rowh + 3) + dy + (rowh - 24) / 2, eidos_ui_screen(in, 1), 170, 104,
-                               40, 24, 1, 1);
+                zs_letters(c, zs_win(sw, 7 + i), x + w - 14 - vw, y + i * (rowh + 3) + dy + (rowh - vh) / 2);
+            } else if (i == 4) {
+                /* FORM's value is a picture of the chosen body shape; nothing when none is chosen */
+                const u8 *save = (const u8 *)rdptr(sw, 0x000), *rec = save != NULL ? (const u8 *)rdptr(save, 0x08) : NULL;
+                const UiImage *im = rec != NULL ? zs_shape(rec[6]) : NULL;
+
+                if (im != NULL) {
+                    ui_image(c, x + w - 34 - im->w / 2, y + i * (rowh + 3) + dy + (rowh - im->h) / 2, im, 1);
+                }
             }
             if (st & EIDOS_UI_CLICK) {
                 eidos_ui_tap(192, row_y[i], 3);
@@ -2021,7 +2073,7 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             st = zs_tile(c, x + half + 4, y, half, rowh, lit_row == 5);
             dy = (st & 0x100) ? -1 : 0;
             if (ui_letters(NULL, zs_win(sw, 11), 0, 0, 0, 0, &sw2, &sh2)) {
-                ui_letters(c, zs_win(sw, 11), x + half + 16, y + dy + (rowh - sh2) / 2, UI_WHITE, 0x313131u, NULL, NULL);
+                zs_letters(c, zs_win(sw, 11), x + half + 16, y + dy + (rowh - sh2) / 2);
             }
             if (st & EIDOS_UI_CLICK) {
                 eidos_ui_tap(192, 155, 3);
@@ -2030,7 +2082,7 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     } else {
         /* a row's list, one column as the game's: its choices (the form list's pictures), its marks, its cursor */
         int vis = (int)rd16p(fl, 0x5E), cur = (int)(s16)rd16p(fl, 0x5C), scroll = (int)(s16)rd16p(fl, 0x62);
-        int total = (int)rd32p(sw, 0x2AC), form = sw[0x2B9] == 4, pitch = form ? 40 : 24, top = form ? 20 : 12;
+        int total = (int)rd16p(fl, 0x4C), form = sw[0x2B9] == 4, pitch = form ? 40 : 24, top = form ? 20 : 12;
         int half = (w - 4) / 2, room, rh;
         const u8 *pw = (const u8 *)rdptr(sw, 0x14C + 8u);
         int ph = pw != NULL && !L.dev ? ui_textbox_h(pw) : 0;
@@ -2047,24 +2099,25 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         for (i = 0; i < vis && scroll + i < total; i++) {
             int ry = y + i * (rh + 3), ds_y = top + pitch * i;
             int st = zs_tile(c, x, ry, w, rh, i == cur && eidos_ui_keys_lit());
-            int dy = (st & 0x100) ? -1 : 0, mark = zs_marked(in, ds_y);
+            int dy = (st & 0x100) ? -1 : 0, mark = zs_marked(sw, scroll + i);
 
             ui_panel(c, x + 12, ry + dy + (rh - 12) / 2, 12, 12, 0, 0, mark ? 0x008BACu : UI_BODY2, UI_EDGE2, 255);
             if (mark) {
                 int my2 = ry + dy + (rh - 12) / 2;
+                u32 tick = UI_WHITE;
+                s32 none = -1;
 
-                ui_fill(c, x + 15, my2 + 5, 2, 2, UI_WHITE, 255);
-                ui_fill(c, x + 17, my2 + 7, 2, 2, UI_WHITE, 255);
-                ui_fill(c, x + 19, my2 + 5, 2, 2, UI_WHITE, 255);
-                ui_fill(c, x + 21, my2 + 3, 2, 2, UI_WHITE, 255);
+                ui_text_colours_at(c, x + 18, my2 + 2, &tick, &none);
+                ui_fill(c, x + 15, my2 + 5, 2, 2, UI_RAW(tick), 255);
+                ui_fill(c, x + 17, my2 + 7, 2, 2, UI_RAW(tick), 255);
+                ui_fill(c, x + 19, my2 + 5, 2, 2, UI_RAW(tick), 255);
+                ui_fill(c, x + 21, my2 + 3, 2, 2, UI_RAW(tick), 255);
             }
             if (form) {
-                /* the game's picture of the shape: its row's middle on the lower screen, the row's own ground left
-                 * out (the colour round it), at the size it has there */
-                if (in->screen_rgba[1] != NULL) {
-                    int ph2 = rh - 2 < 30 ? rh - 2 : 30;
+                const UiImage *im = zs_shape(scroll + i);
 
-                    ui_blit_screen(c, x + 34, ry + dy + (rh - ph2) / 2, eidos_ui_screen(in, 1), 180, ds_y - ph2 / 2, 40, ph2, 1, 1);
+                if (im != NULL) {
+                    ui_image(c, x + 54 - im->w / 2, ry + dy + (rh - im->h) / 2, im, 1);
                 }
             } else {
                 zs_text(sw, scroll + i, t, (int)sizeof t);
