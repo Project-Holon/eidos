@@ -88,6 +88,8 @@ typedef struct BwFsSlot {
     const u8 *mem;   /* a host buffer, or NULL for a host file  */
     u32       vfs;   /* bw_vfs_acquire handle, 0 when not merged */
     int       used;
+    int       at_ok; /* the host file stands at `at`: a read from there needs no seek */
+    u32       at;
     /* A whole archive opened by its NitroFS path: the path and the game's
      * record, so a mod's member change reaches the open file (mod API v6,
      * bw_fs_archive_swap).  NULL for a window or a memory file. */
@@ -609,6 +611,7 @@ static int claim_slot(BwFsRecord *r, FILE *fp, const u8 *mem, u32 vfs, const cha
             s->rel = copy;
             s->rec = copy != NULL ? r : NULL;
             s->used = 1;
+            s->at_ok = 0;
             memset(r, 0, sizeof(*r));
             r->magic = BW_FS_MAGIC;
             r->slot = i + 1;
@@ -663,6 +666,110 @@ static const u8 *kept_find(const char *path, u32 *size)
     }
     bw_shared_unlock();
     return d;
+}
+
+/*
+ * The game's own data files stay open between uses.
+ *
+ * The game opens an archive for nearly every read and closes it again; a
+ * battle that loads does that some hundred times, and on a console each open
+ * costs about a millisecond.  A closed file waits here, and the next open of
+ * the same path takes it (one user at a time: a second one opens its own).
+ * Only files under the data folder, as for the kept ones above.
+ */
+#define OPEN_MAX_IDLE 48u
+
+typedef struct OpenFile {
+    char *path;
+    FILE *fp;
+    u32   end;                  /* its length */
+    u32   tick;                 /* when it was last given back */
+    int   busy;
+} OpenFile;
+
+static OpenFile g_open[OPEN_MAX_IDLE];
+static u32 g_open_tick;
+
+/* A waiting file of this path and its length; NULL: none. */
+static FILE *open_take(const char *path, u32 *end)
+{
+    FILE *fp = NULL;
+    u32 i;
+
+    bw_shared_lock();
+    for (i = 0; i < OPEN_MAX_IDLE && fp == NULL; i++) {
+        OpenFile *o = &g_open[i];
+
+        if (o->fp != NULL && !o->busy && strcmp(o->path, path) == 0) {
+            o->busy = 1;
+            fp = o->fp;
+            *end = o->end;
+        }
+    }
+    bw_shared_unlock();
+    return fp;
+}
+
+/* A file just opened joins the table (the longest unused one leaves it when
+ * it is full; with none unused it stays the caller's alone). */
+static void open_add(const char *path, FILE *fp, u32 end)
+{
+    OpenFile *o = NULL;
+    char *copy = (char *)malloc(strlen(path) + 1), *old_path = NULL;
+    FILE *old = NULL;
+    u32 i;
+
+    if (copy == NULL) {
+        return;
+    }
+    strcpy(copy, path);
+    bw_shared_lock();
+    for (i = 0; i < OPEN_MAX_IDLE; i++) {
+        OpenFile *c = &g_open[i];
+
+        if (c->fp == NULL) {
+            o = c;
+            break;
+        }
+        if (!c->busy && (o == NULL || c->tick < o->tick)) {
+            o = c;
+        }
+    }
+    if (o != NULL) {
+        old = o->fp;
+        old_path = o->path;
+        o->path = copy;
+        o->fp = fp;
+        o->end = end;
+        o->busy = 1;
+        copy = NULL;
+    }
+    bw_shared_unlock();
+    if (old != NULL) {
+        fclose(old);
+    }
+    free(old_path);
+    free(copy);
+}
+
+/* A slot is done with its host file: it waits for the next open, or closes.
+ * (The caller may hold bw_shared_lock, which a thread may take again.) */
+static void open_give(FILE *fp)
+{
+    u32 i;
+
+    bw_shared_lock();
+    for (i = 0; i < OPEN_MAX_IDLE; i++) {
+        if (g_open[i].fp == fp) {
+            g_open[i].busy = 0;
+            g_open[i].tick = ++g_open_tick;
+            break;
+        }
+    }
+    bw_shared_unlock();
+    if (i == OPEN_MAX_IDLE) {
+        fclose(fp);
+    }
 }
 
 /* Whether a file's bytes may be kept: it lies in the game's own data folder. */
@@ -735,9 +842,8 @@ static int open_window(void *file, const char *host_path, u32 base, u32 size,
 {
     BwFsRecord *r = (BwFsRecord *)file;
     const u8 *kept;
-    u32 klen = 0;
+    u32 klen = 0, flen = 0;
     FILE *fp;
-    long end;
 
     const int may = kept_may(host_path);
 
@@ -746,31 +852,40 @@ static int open_window(void *file, const char *host_path, u32 base, u32 size,
     if (kept != NULL) {
         return open_kept(r, kept, klen, base, size, file_id, rel);
     }
-    fp = fopen(host_path, "rb");
+    fp = may ? open_take(host_path, &flen) : NULL;
     if (fp == NULL) {
-        return -1;
-    }
-    if (fseek(fp, 0, SEEK_END) != 0 || (end = ftell(fp)) < 0) {
-        fclose(fp);
-        return -1;
-    }
-    if (may && end > 0 && (u32)end <= KEEP_MAX_FILE
-        && (kept = kept_add(host_path, fp, (u32)end)) != NULL) {
-        fclose(fp);
-        return open_kept(r, kept, (u32)end, base, size, file_id, rel);
-    }
-    if (size == BW_FS_NO_ID) {
-        if (base > (u32)end) {
+        long end;
+
+        fp = fopen(host_path, "rb");
+        if (fp == NULL) {
+            return -1;
+        }
+        if (fseek(fp, 0, SEEK_END) != 0 || (end = ftell(fp)) < 0) {
             fclose(fp);
             return -1;
         }
-        size = (u32)end - base;
-    } else if (base > (u32)end || size > (u32)end - base) {
-        fclose(fp);
+        flen = (u32)end;
+        if (may && end > 0 && flen <= KEEP_MAX_FILE
+            && (kept = kept_add(host_path, fp, flen)) != NULL) {
+            fclose(fp);
+            return open_kept(r, kept, flen, base, size, file_id, rel);
+        }
+        if (may) {
+            open_add(host_path, fp, flen);
+        }
+    }
+    if (size == BW_FS_NO_ID) {
+        if (base > flen) {
+            open_give(fp);
+            return -1;
+        }
+        size = flen - base;
+    } else if (base > flen || size > flen - base) {
+        open_give(fp);
         return -1;
     }
     if (claim_slot(r, fp, NULL, 0, rel, base, size, file_id) != 0) {
-        fclose(fp);
+        open_give(fp);
         return -1;
     }
     return 0;
@@ -846,7 +961,7 @@ int bw_fs_archive_open(const char *rel, u32 *count)
 
             if (s->fp == NULL) {
                 *count = bw_narc_count(s->mem, s->rec != NULL ? s->rec->size : 0);
-            } else if (fseek(s->fp, 0, SEEK_SET) == 0 &&
+            } else if (s->at_ok = 0, fseek(s->fp, 0, SEEK_SET) == 0 &&
                        fread(head, 1, sizeof(head), s->fp) == sizeof(head)) {
                 /* the count sits in the BTAF block right after the header */
                 *count = bw_rd16(head + 0x10 + 8);
@@ -868,6 +983,7 @@ static const u8 *slot_image(BwFsSlot *s, u32 size, u8 **owned)
         return s->mem;
     }
     buf = (u8 *)malloc(size == 0 ? 1 : size);
+    s->at_ok = 0;
     if (buf == NULL || fseek(s->fp, 0, SEEK_SET) != 0 ||
         fread(buf, 1, size, s->fp) != size) {
         free(buf);
@@ -957,7 +1073,7 @@ int bw_fs_archive_swap(const char *rel)
                 continue;
             }
             if (t->fp != NULL) {
-                fclose(t->fp);
+                open_give(t->fp);
                 t->fp = NULL;
             }
             if (t->vfs != 0) {
@@ -1329,7 +1445,7 @@ BOOL FS_SeekFile(void *file, s32 offset, u32 origin)
 s32 FS_ReadFile(void *file, void *dst, s32 len)
 {
     BwFsRecord *r = record_of(file);
-    const BwFsSlot *s = slot_at(r->slot - 1);
+    BwFsSlot *s = slot_at(r->slot - 1);
     size_t got;
 
     if (len < 0) {
@@ -1345,10 +1461,15 @@ s32 FS_ReadFile(void *file, void *dst, s32 len)
         memcpy(dst, s->mem + r->base + r->pos, (size_t)len);
         got = (size_t)len;
     } else {
-        if (fseek(s->fp, (long)(r->base + r->pos), SEEK_SET) != 0) {
+        /* (the slot is this thread's: no lock) */
+        if ((!s->at_ok || s->at != r->base + r->pos)
+            && fseek(s->fp, (long)(r->base + r->pos), SEEK_SET) != 0) {
+            s->at_ok = 0;
             return -1;
         }
         got = fread(dst, 1, (size_t)len, s->fp);
+        s->at = r->base + r->pos + (u32)got;
+        s->at_ok = got == (size_t)len;
     }
     r->pos += (u32)got;
     return (s32)got;
@@ -1397,7 +1518,7 @@ BOOL FS_CloseFile(void *file)
     r->magic = 0;
     r->slot = 0;
     if (fp != NULL) {
-        fclose(fp);
+        open_give(fp);
     }
     if (vfs != 0) {
         bw_vfs_release(vfs);
