@@ -1581,6 +1581,11 @@ static int plasma_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame)
 #undef CG_R
         return 0;
     }
+    if (strcmp(app, "tile-strip") == 0) {
+        /* the colour inside a tile's left edge, along its leaning cut (in: w the colour) */
+        rx_edge_strip(c, frame->x, frame->y, frame->h, 8, 3, 4, (u32)frame->w & 0xFFFFFFu, 255);
+        return 1;
+    }
     if (strcmp(app, "sheet-tile") == 0) {
         /* a tile of a sheet: a leaning chip of glass (the X menu's), the
          * white surface under the pointer */

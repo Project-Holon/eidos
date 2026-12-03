@@ -94,6 +94,7 @@ int  rx_type_word(EidosUiCtx *c, int x, int y, int type, int white);
 void rx_slab(EidosUiCtx *c, int y, int H, int xl0, int xl1, int xr0, int xr1, int r0, int r1, int inl,
              int inr, u32 top, u32 bot, int a);
 void rx_disc(EidosUiCtx *c, int cx, int cy, int r4, int y0, int y1, u32 col, int a);
+void rx_edge_strip(EidosUiCtx *c, int x, int y, int h, int corner, int in, int w, u32 col, int a);
 /* One row from xl to xr (1/256 of a pixel), its ends blended. */
 void rx_span(EidosUiCtx *c, int y, int xl, int xr, u32 col, int a);
 

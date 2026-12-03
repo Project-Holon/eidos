@@ -316,6 +316,20 @@ static void lean_in(int yy, int h, int cut, int ext, int *l, int *r)
     }
 }
 
+/* A strip of colour inside the left edge of a box with a leaning cut at its
+ * top left (Plasma's surface, `corner` as the panel's): `in` pixels from the
+ * edge and `w` wide on every row, so it leans with the cut and is straight
+ * under it. */
+void rx_edge_strip(EidosUiCtx *c, int x, int y, int h, int corner, int in, int w, u32 col, int a)
+{
+    int ext = corner * 2 < h ? corner * 2 : h, yy, l, r;
+
+    for (yy = in; yy < h - in; yy++) {
+        lean_in(yy, h, UI_CUT_TL, ext, &l, &r);
+        span(c, y + yy, (x + in) * FP + l, (x + in + w) * FP + l, col, a);
+    }
+}
+
 static void mesh(EidosUiCtx *c, int x, int y, int w, int h, int a)
 {
     int yy, xx;

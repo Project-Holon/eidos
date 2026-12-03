@@ -2988,7 +2988,14 @@ static void wireless_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
         }
         ui_panel(c, rr.x, rr.y, rr.w, rr.h, CUT_DEF, 8, on ? tiles[i].accent2 : UI_BODY2,
                  on ? tiles[i].accent : UI_EDGE, 250);
-        ui_fill(c, rr.x + 6, rr.y + 8, 4, rr.h - 16, off ? UI_EDGE2 : tiles[i].accent, 255);
+        {
+            /* the tile's colour at its left; a theme whose tile has a leaning edge draws it along that edge */
+            int sx = rr.x, sy = rr.y, sw = (int)(off ? 0x606060u : tiles[i].accent), sh = rr.h;
+
+            if (!ui_app_window(c, "tile-strip", &sx, &sy, &sw, &sh)) {
+                ui_fill(c, rr.x + 6, rr.y + 8, 4, rr.h - 16, off ? UI_EDGE2 : tiles[i].accent, 255);
+            }
+        }
         box_text(c, rr.x + 12, rr.y + 8, rr.w - 16, 17, ui_tr(tiles[i].name),
                  off ? UI_EDGE2 : UI_WHITE, UI_EDGE, UI_FONT_LARGE, 0, 2);
         box_text(c, rr.x + 12, rr.y + 28, rr.w - 16, 15, ui_tr(sub),

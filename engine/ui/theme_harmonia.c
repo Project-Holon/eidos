@@ -951,6 +951,9 @@ static int harmonia_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame
         }
         return 1;
     }
+    if (strcmp(app, "tile-strip") == 0) {
+        return 0;       /* a square tile: the plain strip */
+    }
     if (strcmp(app, "style-flag") == 0) {
         return 0;       /* the title menu's flag: the menu's own box (the screen draws it through the panel) */
     }
