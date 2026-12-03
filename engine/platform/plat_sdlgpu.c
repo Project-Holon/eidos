@@ -480,10 +480,12 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     const int boxed = s->has_box && !(s->blur_amount > 0) && s->box.x + s->box.w <= t.w && s->box.y + s->box.h <= t.h;
     const int wx = boxed ? s->box.x : 0, wy = boxed ? s->box.y : 0, ww = boxed ? s->box.w : t.w;
     int wh = boxed ? s->box.h : t.h - (s->bottom > 0 && s->bottom < t.h / 2 ? s->bottom : 0);
-    /* (the 3D alone, its 2D hidden: the screen's own pictures are bound and not read) */
+    /* (the 3D alone, its 2D hidden: the screen's own pictures are bound and not read; ones never made, as in a game
+     * that started in this scene, are bound as the 3D's) */
     int only = s->s3d_from2d == 2 && s->hide2d;
-    int use_w = s->p_world != NULL && s->screen[sc].tex != NULL && sc != s->cap_screen && s->behind.tex != NULL &&
-                (only || (s->behind.w == s->screen[sc].w && s->behind.h == s->screen[sc].h)) &&
+    int use_w = s->p_world != NULL && sc != s->cap_screen &&
+                (only || (s->screen[sc].tex != NULL && s->behind.tex != NULL &&
+                          s->behind.w == s->screen[sc].w && s->behind.h == s->screen[sc].h)) &&
                 matches_3d(s, sc, s->crop ? s->ds.w : ww, s->crop ? s->ds.h : wh);
     int blur = s->blur_amount > 0 && s->p_blur != NULL;
     int frozen = s->frozen_ok && s->frozen != NULL && s->frozen_w == t.w && s->frozen_h == wh;
@@ -538,19 +540,20 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
             SDL_GPURenderPass *pass = boxed && !s->no_fade ? begin(cmd, dst, 1, s->bd[0], s->bd[1], s->bd[2])
                                                            : begin(cmd, dst, 1, 0, 0, 0);
             SDL_GPUTextureSamplerBinding tb[6];
+            SDL_GPUTexture *behind = s->behind.tex != NULL ? s->behind.tex : s->fb[0].color;
             float u[24];
             int *m = (int *)&u[8], *m2 = (int *)&u[12];
             int wide = s->side_want && s->has_side && s->side.tex != NULL;
 
             memset(u, 0, sizeof u);
-            tb[0].texture = s->screen[sc].tex;
-            tb[1].texture = s->behind.tex;
+            tb[0].texture = s->screen[sc].tex != NULL ? s->screen[sc].tex : behind;
+            tb[1].texture = behind;
             tb[2].texture = s->fb[0].color;
-            tb[3].texture = s->has_zero && s->zero.tex != NULL ? s->zero.tex : s->behind.tex;
+            tb[3].texture = s->has_zero && s->zero.tex != NULL ? s->zero.tex : behind;
             /* the kept picture beyond the DS screen (a cut-in: the VS) */
-            tb[4].texture = frozen ? s->frozen : s->behind.tex;
+            tb[4].texture = frozen ? s->frozen : behind;
             /* the screen's continuation past its right edge (wide_bg) */
-            tb[5].texture = wide ? s->side.tex : s->behind.tex;
+            tb[5].texture = wide ? s->side.tex : behind;
             tb[0].sampler = tb[1].sampler = tb[2].sampler = tb[3].sampler = tb[4].sampler = s->linear;
             tb[5].sampler = s->linear;
             m2[1] = (s->under && frozen) ? s->under : 0;
@@ -559,8 +562,8 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
             u[1] = (float)(s->ds.y + wy);
             u[2] = (float)s->ds.w;
             u[3] = (float)s->ds.h;
-            u[4] = (float)s->screen[sc].w;
-            u[5] = (float)s->screen[sc].h;
+            u[4] = (float)(s->screen[sc].w > 0 ? s->screen[sc].w : 256);
+            u[5] = (float)(s->screen[sc].h > 0 ? s->screen[sc].h : 192);
             u[6] = (float)ww;
             u[7] = (float)wh;
             m[0] = s->no_fade ? 0 : s->bmode;
