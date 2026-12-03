@@ -281,7 +281,7 @@ static void check_frames(const G2dPalette *pal)
     long bad_rgba = 0, bad_six = 0, bad_zero = 0, bad_flag = 0;
     int f;
 
-    for (f = 0; f < 260; f++) {
+    for (f = 0; f < 600; f++) {
         RndLayer rl[4];
         G2dBgLayer bgs[4];
         G2dObjEntry objs[N_OBJS];
@@ -289,6 +289,8 @@ static void check_frames(const G2dPalette *pal)
         u8 *obj_rgb[N_OBJS];
         G2dLayer3d l3;
         G2dLayerRaster raster;
+        G2dBgAffineLayer abg;
+        u8 *amap = NULL;
         G2dWindows win;
         G2dBlend blend;
         G2dFrameDesc desc;
@@ -339,6 +341,34 @@ static void check_frames(const G2dPalette *pal)
             desc.rasters = &raster;
             desc.n_rasters = 1;
         }
+        if (rnd() % 3u == 0) {
+            /* a rotated layer over the first text layer's tiles, at times in a text layer's own slot */
+            u32 side = 16u << (rnd() & 1u);
+
+            memset(&abg, 0, sizeof abg);
+            abg.ncgr = &rl[0].ncgr;
+            amap = (u8 *)malloc((size_t)side * side);
+            ok &= amap != NULL;
+            for (i = 0; amap != NULL && i < side * side; i++) {
+                amap[i] = (u8)rnd();
+            }
+            abg.map = amap;
+            abg.map_size = side * side;
+            abg.screen_size = side == 16u ? 0u : 1u;
+            abg.pal = pal;
+            abg.mtx.pa = (s16)rnd_in(-512, 512);
+            abg.mtx.pb = (s16)rnd_in(-512, 512);
+            abg.mtx.pc = (s16)rnd_in(-512, 512);
+            abg.mtx.pd = (s16)rnd_in(-512, 512);
+            abg.ref_x = (u32)rnd_in(-60000, 60000);
+            abg.ref_y = (u32)rnd_in(-60000, 60000);
+            abg.wrap = (int)(rnd() & 1u);
+            abg.enabled = 1;
+            abg.priority = rnd() & 3u;
+            abg.bg_index = (u32)rnd_in(2, 3);
+            desc.abgs = &abg;
+            desc.n_abgs = 1;
+        }
         if (rnd() % 3u != 0) {
             rnd_window(&win.win0);
             rnd_window(&win.win1);
@@ -383,6 +413,7 @@ static void check_frames(const G2dPalette *pal)
         }
         free(l3_rgba);
         free(ras_rgba);
+        free(amap);
         for (i = 0; i < n_objs; i++) {
             free(poses[i].indices);
             free(obj_rgb[i]);

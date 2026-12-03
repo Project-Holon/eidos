@@ -804,6 +804,7 @@ static void stack_color(const G2dFrameDesc *desc, const G2dFrameSample *stack,
  * expanded by g2d_c6to8, folds back exactly through g2d_c8to6.
  */
 static u8 g_six_lut[2][256];
+static u8 g_row5[256], g_row8[32];  /* an 8-bit channel's 5 bits, and back (compose_row) */
 static int g_six_ready;
 
 /* Both folds are pure functions of one byte.  Filled once, on the thread that
@@ -817,6 +818,10 @@ void g2d_tables_init(void)
         for (i = 0; i < 256u; i++) {
             g_six_lut[0][i] = (u8)g2d_c5to6(((u32)i * 31u + 127u) / 255u);
             g_six_lut[1][i] = (u8)g2d_c8to6((u8)i);
+            g_row5[i] = (u8)((i * 31u + 127u) / 255u);      /* (window.c, to5 and to8) */
+        }
+        for (i = 0; i < 32u; i++) {
+            g_row8[i] = (u8)(i * 255u / 31u);
         }
         g_six_ready = 1;
     }
@@ -939,6 +944,8 @@ typedef struct {
     /* a row's plan (row_plan), PLAN_BG: the layer's row as g2d_bg_row
      * gives it, NULL when the step samples pixel by pixel */
     const u16 *line;
+    /* the step's palette as 256 packed colours (compose_row), or NULL */
+    const u32 *pal32;
 } PlanStep;
 
 /* A test's switch (tests/test_bg_row.c): non-zero composes with the plain
@@ -955,6 +962,7 @@ static void plan_add(PlanStep *plan, u32 *n, u8 kind, u32 key, u32 bgi,
     plan[*n].pad = 0;
     plan[*n].idx = idx;
     plan[*n].line = NULL;
+    plan[*n].pal32 = NULL;
     (*n)++;
 }
 
@@ -1301,6 +1309,347 @@ static u32 row_plan(const G2dFrameDesc *desc, const PlanStep *plan, u32 np,
     return n;
 }
 
+/*
+ * A row mixed layer by layer.
+ *
+ * compose_px asks every layer at every pixel: a switch, a window test and a
+ * sample record for each.  Here each step of the row's plan, front to back,
+ * runs once over the row and puts its colour where a pixel still wants one:
+ * as the topmost colour, or as the one beneath it where the effects at that
+ * pixel read it (the test compose_px makes).  Then one pass over the row
+ * applies the effects.  The answers are compose_px's, which keeps the rows
+ * this does not take (compose_row_ok): tests/test_bg_row.c compares the two.
+ */
+#define RP_BITS 0x3Fu           /* the layer bit (G2D_LAYER_*); 0: none    */
+#define RP_3D   0x40u
+#define RP_SEMI 0x80u           /* a semi-transparent OBJ                  */
+#define RP_NONE 0xFFu           /* a1: no colour beneath was asked for     */
+
+typedef struct RowBuf {
+    u32 *c0, *c1;               /* the two colours: R, G, B, a 3D sample's alpha (5 bits) */
+    u8 *a0, *a1;                /* RP_*                                    */
+    u8 *want;                   /* 2: no colour yet, 1: the one beneath, 0: nothing */
+    u8 *allow;                  /* the window's layers at each pixel, when there are windows */
+    u32 left;                   /* pixels that want one more               */
+} RowBuf;
+
+/* c, R in the low byte. */
+static u32 rp_pal(const G2dPalette *pal, u32 ci)
+{
+    if (pal != NULL && ci < pal->count) {
+        const G2dColor *k = &pal->colors[ci];
+
+        return (u32)k->r | ((u32)k->g << 8) | ((u32)k->b << 16);
+    }
+    return 0xFF00FFu;
+}
+
+static u32 rp_alpha(u32 first, u32 second, u32 eva, u32 evb)
+{
+    u32 o = 0, k;
+
+    for (k = 0; k < 24u; k += 8u) {
+        u32 v = (g_row5[(first >> k) & 255u] * eva + g_row5[(second >> k) & 255u] * evb) >> 4;
+
+        o |= (u32)g_row8[v > 31u ? 31u : v] << k;
+    }
+    return o;
+}
+
+static u32 rp_bright(u32 first, u32 evy, int up)
+{
+    u32 o = 0, k;
+
+    for (k = 0; k < 24u; k += 8u) {
+        u32 a = g_row5[(first >> k) & 255u];
+        u32 v = up ? a + (((31u - a) * evy) >> 4) : a - ((a * evy) >> 4);
+
+        o |= (u32)g_row8[v > 31u ? 31u : v] << k;
+    }
+    return o;
+}
+
+/* A colour at pixel x that wants one; `deeper`: its effect reads the colour beneath. */
+static inline void rp_put(RowBuf *b, u32 x, u32 colour, u8 attr, int deeper)
+{
+    if (b->want[x] == 2u) {
+        b->c0[x] = colour;
+        b->a0[x] = attr;
+        if (deeper) {
+            b->want[x] = 1;
+            return;
+        }
+        b->a1[x] = RP_NONE;
+    } else {
+        b->c1[x] = colour;
+        b->a1[x] = attr;
+    }
+    b->want[x] = 0;
+    b->left--;
+}
+
+/* Whether two steps of the plan share a layer slot (a text and an affine
+ * layer of one number: the first that hits hides the other). */
+static int compose_row_ok(const PlanStep *plan, u32 np)
+{
+    u32 k, last = 0xFFFFFFFFu;
+
+    for (k = 0; k < np; k++) {
+        if (plan[k].kind == PLAN_OBJ) {
+            continue;
+        }
+        if (plan[k].key == last) {
+            return 0;
+        }
+        last = plan[k].key;
+    }
+    return 1;
+}
+
+/* A step's colour: its table, else its palette. */
+#define RP_COLOUR(st, pal, ci) ((st)->pal32 != NULL ? ((ci) < 256u ? (st)->pal32[ci] : 0xFF00FFu) : rp_pal(pal, ci))
+
+/* The palettes a plan's steps use, each once as 256 packed colours. */
+#define RP_PALS 6u
+
+static void plan_palettes(const G2dFrameDesc *desc, PlanStep *plan, u32 np, u32 (*tab)[256])
+{
+    const G2dPalette *have[RP_PALS];
+    u32 n = 0, k, i;
+
+    for (k = 0; k < np; k++) {
+        const G2dPalette *pal = plan[k].kind == PLAN_BG ? desc->bgs[plan[k].idx].pal
+                                : plan[k].kind == PLAN_ABG ? desc->abgs[plan[k].idx].pal
+                                : plan[k].kind == PLAN_OBJ ? desc->objs[plan[k].idx].pal : NULL;
+
+        if (pal == NULL || pal->count > 256u) {
+            continue;
+        }
+        for (i = 0; i < n && have[i] != pal; i++) {
+        }
+        if (i == n) {
+            u32 c;
+
+            if (n == RP_PALS) {
+                continue;
+            }
+            have[n++] = pal;
+            for (c = 0; c < 256u; c++) {
+                tab[i][c] = rp_pal(pal, c);
+            }
+        }
+        plan[k].pal32 = tab[i];
+    }
+}
+
+/* The effects at one pixel (blend_pixel): the colour, and whether it is a 3D one. */
+static u32 rp_effect(const G2dFrameDesc *desc, u32 top, u32 ta, u32 below, u32 ba, int has_below, u32 allow, int *is3d)
+{
+    const G2dBlend *bl = desc->blend;
+
+    *is3d = (ta & RP_3D) != 0;
+    if (bl == NULL || (allow & G2D_LAYER_EFFECT) == 0) {
+        return top;
+    }
+    if ((ta & RP_3D) != 0 && (ba & RP_BITS & bl->second) != 0) {
+        u8 t[3], w[3], c6[3];
+
+        if ((top >> 24) >= 31u) {
+            return top;
+        }
+        t[0] = (u8)top;
+        t[1] = (u8)(top >> 8);
+        t[2] = (u8)(top >> 16);
+        w[0] = (u8)below;
+        w[1] = (u8)(below >> 8);
+        w[2] = (u8)(below >> 16);
+        g2d_blend_3d(t, w, top >> 24, c6);
+        return (u32)g2d_c6to8(c6[0]) | ((u32)g2d_c6to8(c6[1]) << 8) | ((u32)g2d_c6to8(c6[2]) << 16);
+    }
+    if ((ta & RP_SEMI) != 0 && (ba & RP_BITS & bl->second) != 0) {
+        if (desc->blend_over_3d != NULL && has_below && (ba & RP_3D) != 0) {
+            *desc->blend_over_3d = 1;
+        }
+        *is3d = 0;
+        return rp_alpha(top, below, bl->eva > 16u ? 16u : bl->eva, bl->evb > 16u ? 16u : bl->evb);
+    }
+    if (bl->effect == G2D_BLEND_NONE || (ta & RP_BITS & bl->first) == 0) {
+        return top;
+    }
+    if (bl->effect == G2D_BLEND_ALPHA) {
+        if ((ba & RP_BITS & bl->second) == 0) {
+            return top;
+        }
+        if (desc->blend_over_3d != NULL && has_below && (ba & RP_3D) != 0) {
+            *desc->blend_over_3d = 1;
+        }
+        *is3d = 0;
+        return rp_alpha(top, below, bl->eva > 16u ? 16u : bl->eva, bl->evb > 16u ? 16u : bl->evb);
+    }
+    *is3d = 0;
+    return rp_bright(top, bl->evy > 16u ? 16u : bl->evy, bl->effect == G2D_BLEND_BRIGHT_UP);
+}
+
+/* One row (n3 == 1) of a plan that compose_row_ok took. */
+static void compose_row(const ComposeCtx *c, RowBuf *b, u32 y)
+{
+    const G2dFrameDesc *desc = c->desc;
+    const G2dBlend *bl = desc->blend;
+    const u32 width = c->width;
+    const u32 alpha_first = bl != NULL && bl->effect == G2D_BLEND_ALPHA ? bl->first : 0u;
+    const u32 bright_first = bl != NULL && bl->effect != G2D_BLEND_ALPHA && bl->effect != G2D_BLEND_NONE ? bl->first : 0u;
+    const int windows = desc->windows != NULL
+                        && (desc->windows->win0.enabled || desc->windows->win1.enabled || desc->windows->obj_enabled);
+    u8 *out = c->rgba + (size_t)y * c->w_out * 4u;
+    u8 *o6 = desc->out6 != NULL ? desc->out6 + (size_t)y * c->w_out * 3u : NULL;
+    u8 *z6 = desc->zero6 != NULL ? desc->zero6 + (size_t)y * c->w_out * 3u : NULL;
+    const u32 back = rp_pal(desc->backdrop_pal, 0);
+    /* a pixel whose top is none of these passes through (rp_effect) */
+    const u32 touched = bl != NULL ? ((bright_first | alpha_first) | RP_3D | RP_SEMI) : 0u;
+    u32 k, x;
+
+    memset(b->want, 2, width);
+    b->left = width;
+    if (windows) {
+        for (x = 0; x < width; x++) {
+            b->allow[x] = (u8)g2d_window_mask(desc->windows, (s32)x, (s32)y);
+        }
+    }
+    for (k = 0; k < c->np && b->left != 0; k++) {
+        const PlanStep *st = &c->plan[k];
+        const u32 bit = st->kind == PLAN_OBJ ? G2D_LAYER_OBJ : st->bgi < 4u ? 1u << st->bgi : 0u;
+        const u32 gate = st->kind == PLAN_OBJ ? G2D_LAYER_OBJ : st->bgi < 4u ? 1u << st->bgi : 0xFFu;
+        const int deeper = (alpha_first & bit) != 0;
+
+#define RP_OPEN(x) (b->want[x] != 0 && (!windows || (b->allow[x] & gate) != 0 || gate == 0xFFu))
+        switch (st->kind) {
+        case PLAN_OBJ: {
+            const G2dObjEntry *obj = &desc->objs[st->idx];
+            const int semi = bl != NULL && obj->semi;
+            const u8 attr = (u8)(bit | (semi ? RP_SEMI : 0u));
+            const u8 *p;
+            s32 x0, x1, xx;
+
+            if (obj->pose == NULL || obj->pose->indices == NULL || (s32)y < obj->y
+                || (s32)y - obj->y >= (s32)obj->pose->height) {
+                break;
+            }
+            p = obj->pose->indices + (size_t)((s32)y - obj->y) * obj->pose->width;
+            x0 = obj->x < 0 ? 0 : obj->x;
+            x1 = obj->x + (s32)obj->pose->width > (s32)width ? (s32)width : obj->x + (s32)obj->pose->width;
+            for (xx = x0; xx < x1; xx++) {
+                const u32 v = p[xx - obj->x];
+
+                if (v != 0 && RP_OPEN(xx)) {
+                    u32 colour;
+
+                    if (obj->rgb != NULL) {
+                        const u8 *q = obj->rgb + ((size_t)((s32)y - obj->y) * obj->pose->width + (size_t)(xx - obj->x)) * 3u;
+
+                        colour = (u32)q[0] | ((u32)q[1] << 8) | ((u32)q[2] << 16);
+                    } else {
+                        colour = RP_COLOUR(st, obj->pal, v);
+                    }
+                    rp_put(b, (u32)xx, colour, attr, semi || deeper);
+                }
+            }
+            break;
+        }
+        case PLAN_3D:
+            for (x = 0; x < width; x++) {
+                const u8 *p3;
+
+                if (!RP_OPEN(x) || (p3 = l3_src(c->l3, x, y, 0, 0, 1u)) == NULL) {
+                    continue;
+                }
+                {
+                    u32 a5 = ((u32)p3[3] * 31u + 127u) / 255u;
+
+                    if (a5 == 0) {
+                        a5 = 1;
+                    }
+                    /* (top3d_reads_below) */
+                    rp_put(b, x, (u32)p3[0] | ((u32)p3[1] << 8) | ((u32)p3[2] << 16) | (a5 << 24), (u8)(bit | RP_3D),
+                           bl != NULL && (a5 < 31u || ((bright_first | alpha_first) & bit) != 0));
+                }
+            }
+            break;
+        case PLAN_RASTER: {
+            const G2dLayerRaster *r = &desc->rasters[st->idx];
+            const u8 *q;
+
+            if (r->rgba == NULL || y >= r->height) {
+                break;
+            }
+            q = r->rgba + (size_t)y * r->width * 4u;
+            for (x = 0; x < width && x < r->width; x++) {
+                if (q[x * 4u + 3u] != 0 && RP_OPEN(x)) {
+                    rp_put(b, x, (u32)q[x * 4u] | ((u32)q[x * 4u + 1u] << 8) | ((u32)q[x * 4u + 2u] << 16), (u8)bit, deeper);
+                }
+            }
+            break;
+        }
+        case PLAN_BG: {
+            const G2dPalette *pal = desc->bgs[st->idx].pal;
+
+            for (x = 0; x < width; x++) {
+                const u32 v = st->line[x];
+
+                if (v != 0 && RP_OPEN(x)) {
+                    rp_put(b, x, RP_COLOUR(st, pal, v - 1u), (u8)bit, deeper);
+                }
+            }
+            break;
+        }
+        default: {
+            const G2dBgAffineLayer *layer = &desc->abgs[st->idx];
+
+            for (x = 0; x < width; x++) {
+                u8 index;
+                u32 ci;
+
+                if (RP_OPEN(x) && g2d_bg_affine_sample(layer, (s32)x, (s32)y, &index, &ci) && index != 0) {
+                    rp_put(b, x, RP_COLOUR(st, layer->pal, ci), (u8)bit, deeper);
+                }
+            }
+            break;
+        }
+        }
+#undef RP_OPEN
+    }
+    for (x = 0; x < width; x++) {
+        const int n0 = b->want[x] == 2u;        /* nothing here: the backdrop */
+        const u32 top = n0 ? back : b->c0[x], ta = n0 ? G2D_LAYER_BD : b->a0[x];
+        const u32 allow = windows ? b->allow[x] : G2D_LAYER_ALL;
+        const int n1 = b->want[x] == 0 && b->a1[x] != RP_NONE;     /* a colour beneath was put */
+        u32 below = n1 ? b->c1[x] : back, ba = n1 ? b->a1[x] : G2D_LAYER_BD;
+        int is3d = (ta & RP_3D) != 0;
+        u32 v = (ta & touched) == 0 ? top : rp_effect(desc, top, ta, below, ba, n1, allow, &is3d);
+        const u32 px = v | 0xFF000000u;
+
+        memcpy(out + x * 4u, &px, 4u);          /* (little-endian, as every system the port runs on) */
+        if (o6 != NULL) {
+            const u8 *lut = g_six_lut[is3d];
+
+            o6[x * 3u] = lut[v & 255u];
+            o6[x * 3u + 1u] = lut[(v >> 8) & 255u];
+            o6[x * 3u + 2u] = lut[(v >> 16) & 255u];
+        }
+        if (z6 != NULL) {
+            /* the same with the 3D layer's colours black (compose_px) */
+            u32 z = v;
+
+            if ((ta & RP_3D) != 0 || ((ta & touched) != 0 && n1 && (ba & RP_3D) != 0)) {
+                z = rp_effect(desc, (ta & RP_3D) ? top & 0xFF000000u : top, ta, (ba & RP_3D) ? below & 0xFF000000u : below, ba,
+                              n1, allow, &is3d);
+            }
+            z6[x * 3u] = g_six_lut[is3d][z & 255u];
+            z6[x * 3u + 1u] = g_six_lut[is3d][(z >> 8) & 255u];
+            z6[x * 3u + 2u] = g_six_lut[is3d][(z >> 16) & 255u];
+        }
+    }
+}
+
 static void compose_rows(const ComposeCtx *c, u32 y0, u32 y1)
 {
     const G2dFrameDesc *desc = c->desc;
@@ -1312,7 +1661,10 @@ static void compose_rows(const ComposeCtx *c, u32 y0, u32 y1)
     ComposeCtx row = *c;
     u16 *lines = NULL;
     u32 n_text = 0;
+    RowBuf rb;
+    u8 *rbuf = NULL;
 
+    memset(&rb, 0, sizeof rb);
     if (rp == NULL) {
         return;
     }
@@ -1323,12 +1675,27 @@ static void compose_rows(const ComposeCtx *c, u32 y0, u32 y1)
         /* (NULL: the text layers are sampled pixel by pixel, row_plan) */
         lines = (u16 *)malloc((size_t)n_text * c->width * sizeof(*lines));
     }
+    if (n3 == 1u && !g2d_compose_plain && (n_text == 0 || lines != NULL) && compose_row_ok(plan, np)) {
+        rbuf = (u8 *)malloc((size_t)c->width * 12u);
+    }
+    if (rbuf != NULL) {
+        rb.c0 = (u32 *)(void *)rbuf;
+        rb.c1 = rb.c0 + c->width;
+        rb.a0 = (u8 *)(rb.c1 + c->width);
+        rb.a1 = rb.a0 + c->width;
+        rb.want = rb.a1 + c->width;
+        rb.allow = rb.want + c->width;
+    }
     c = &row;
     row.plan = rp;
     for (y = y0; y < y1; y++) {
         int front3d;
 
         row.np = row_plan(desc, plan, np, (s32)y, c->width, rp, lines);
+        if (rbuf != NULL) {
+            compose_row(c, &rb, y);
+            continue;
+        }
         /*
          * A row whose walk starts at the 3D layer, with no window: where the
          * 3D pixel is there, it is on top, and unless the pixel beneath it is
@@ -1411,6 +1778,7 @@ static void compose_rows(const ComposeCtx *c, u32 y0, u32 y1)
             }
         }
     }
+    free(rbuf);
     free(lines);
     free(rp);
 }
@@ -1434,6 +1802,7 @@ void g2d_frame_compose_desc_scaled(const G2dFrameDesc *desc, u32 width,
     PlanStep *plan;
     const G2dLayer3d *l3 = desc->g3d;
     ComposeCtx ctx;
+    u32 pals[RP_PALS][256] BW_NOFILL;
 
     if (l3 != NULL && l3->enabled && (l3->scale == 0 ? 1u : l3->scale) != n3) {
         return;   /* a layer rendered at another scale cannot be mixed */
@@ -1449,6 +1818,9 @@ void g2d_frame_compose_desc_scaled(const G2dFrameDesc *desc, u32 width,
         return;
     }
     np = plan_build(desc, plan);
+    if (n3 == 1u && !g2d_compose_plain) {
+        plan_palettes(desc, plan, np, pals);
+    }
 
     ctx.desc = desc;
     ctx.plan = plan;

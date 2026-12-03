@@ -1209,25 +1209,35 @@ static void paint_bitmap_obj(Engine *e, u16 a0, u16 a1, u16 a2, u32 w, u32 h)
 }
 
 /* One texel of an OBJ's block, raw (0 is transparent). */
-static u8 obj_texel(const Engine *e, u32 tile, u32 w, int bpp8, u32 tx, u32 ty)
+/* A whole OBJ's texels, a tile's row at a time. */
+static void obj_texels(const Engine *e, u32 tile, u32 w, u32 h, int bpp8, u8 *out)
 {
-    u32 tile_bytes = bpp8 ? 64u : 32u;
-    u32 col = tx / 8u, row = ty / 8u;
-    u32 addr;
-    u8 b;
+    u32 tx, ty, k;
 
-    if (e->dispcnt & 0x10u) {
-        u32 boundary = 32u << ((e->dispcnt >> 20) & 3u);
+    for (ty = 0; ty < h; ty++) {
+        for (tx = 0; tx < w; tx += 8u) {
+            u8 *d = out + ty * w + tx;
+            u32 tile_bytes = bpp8 ? 64u : 32u, line = bpp8 ? 8u : 4u;
+            u32 col = tx / 8u, row = ty / 8u, addr;
+            const u8 *p;
 
-        addr = tile * boundary + (row * (w / 8u) + col) * tile_bytes;
-    } else {
-        addr = tile * 32u + row * 1024u + col * tile_bytes;
+            if (e->dispcnt & 0x10u) {
+                addr = tile * (32u << ((e->dispcnt >> 20) & 3u)) + (row * (w / 8u) + col) * tile_bytes;
+            } else {
+                addr = tile * 32u + row * 1024u + col * tile_bytes;
+            }
+            /* (both window sizes are powers of two, and a tile's row does not straddle the end) */
+            p = e->objv + ((addr + (ty % 8u) * line) & (e->obj_size - 1u));
+            if (bpp8) {
+                memcpy(d, p, 8u);
+            } else {
+                for (k = 0; k < 4u; k++) {
+                    d[k * 2u] = (u8)(p[k] & 0x0Fu);
+                    d[k * 2u + 1u] = (u8)(p[k] >> 4);
+                }
+            }
+        }
     }
-    if (bpp8) {
-        return e->objv[(addr + (ty % 8u) * 8u + tx % 8u) % e->obj_size];
-    }
-    b = e->objv[(addr + (ty % 8u) * 4u + (tx % 8u) / 2u) % e->obj_size];
-    return (u8)((tx & 1u) ? (b >> 4) : (b & 0x0Fu));
 }
 
 /* `mh`, `mv`: the OBJ mosaic grid, 1 and 1 for an OBJ without mosaic. */
@@ -1240,14 +1250,14 @@ static void paint_obj(Engine *e, const u8 *canvas, const u8 *canvas_rgb, u32 cw,
 
     for (cy = 0; cy < ch; cy++) {
         u32 sy = (y0 + cy + (u32)g_obj_dy) & 0xFFu;
-        u32 my = cy < sy % mv ? 0u : cy - sy % mv;
+        u32 oy = mv == 1u ? 0u : sy % mv, my = cy < oy ? 0u : cy - oy;
 
         if (sy >= SCREEN_H) {
             continue;
         }
         for (cx = 0; cx < cw; cx++) {
             u32 sx = (x0 + cx + (u32)g_obj_dx) & 0x1FFu;
-            u32 mx = cx < sx % mh ? 0u : cx - sx % mh;
+            u32 ox = mh == 1u ? 0u : sx % mh, mx = cx < ox ? 0u : cx - ox;
             u8 v = canvas[(size_t)my * cw + mx];
             size_t at;
 
@@ -1392,11 +1402,7 @@ static int build_objs(Engine *e)
             }
             continue;
         }
-        for (ty = 0; ty < h; ty++) {
-            for (tx = 0; tx < w; tx++) {
-                src[ty * w + tx] = obj_texel(e, tile, w, bpp8, tx, ty);
-            }
-        }
+        obj_texels(e, tile, w, h, bpp8, src);
         if (affine) {
             const u8 *grp = e->hw->oam + (e->main ? 0u : 0x400u)
                           + (((u32)a1 >> 9) & 0x1Fu) * 32u;
@@ -1415,11 +1421,14 @@ static int build_objs(Engine *e)
             cw = w;
             ch = h;
             for (ty = 0; ty < h; ty++) {
-                for (tx = 0; tx < w; tx++) {
-                    u32 sx = hf ? w - 1u - tx : tx;
-                    u32 sy = vf ? h - 1u - ty : ty;
+                const u8 *from = src + (vf ? h - 1u - ty : ty) * w;
 
-                    canvas[ty * w + tx] = src[sy * w + sx];
+                if (!hf) {
+                    memcpy(canvas + ty * w, from, w);
+                    continue;
+                }
+                for (tx = 0; tx < w; tx++) {
+                    canvas[ty * w + tx] = from[w - 1u - tx];
                 }
             }
             if (!bpp8 && mode != 2u && obj_player_colors(e, tile, w, h, ((u32)a2 >> 12) & 0xFu, hf, vf, canvas_rgb)) {
@@ -1442,6 +1451,15 @@ static int build_objs(Engine *e)
 #define OBJ_SRCS 18u       /* the OBJ palette, 16 extended slots, OBJ_SRC_DIRECT */
 #define OBJ_KEYS (4u * OBJ_SRCS * 2u)
 
+/* No OBJ pixel among the eight from i (a multiple of eight). */
+static int objs_none8(const Engine *e, u32 i)
+{
+    u32 w[2];
+
+    memcpy(w, e->obj_index + i, 8u);
+    return (w[0] | w[1]) == 0;
+}
+
 static int emit_obj_poses(Engine *e)
 {
     s32 key_slot[OBJ_KEYS];
@@ -1451,6 +1469,10 @@ static int emit_obj_poses(Engine *e)
         key_slot[k] = -1;
     }
     for (i = 0; i < SCREEN_PX; i++) {
+        if ((i & 7u) == 0 && objs_none8(e, i)) {
+            i += 7u;
+            continue;
+        }
         if (e->obj_index[i] != 0) {
             k = ((u32)e->obj_prio[i] * OBJ_SRCS + e->obj_src[i]) * 2u
               + e->obj_semi[i];
@@ -1496,6 +1518,10 @@ static int emit_obj_poses(Engine *e)
         i++;
     }
     for (i = 0; i < SCREEN_PX; i++) {
+        if ((i & 7u) == 0 && objs_none8(e, i)) {
+            i += 7u;
+            continue;
+        }
         if (e->obj_index[i] != 0) {
             k = ((u32)e->obj_prio[i] * OBJ_SRCS + e->obj_src[i]) * 2u
               + e->obj_semi[i];
@@ -1511,26 +1537,36 @@ static int emit_obj_poses(Engine *e)
 
 /* MASTER_BRIGHT on the 6-bit stage `out6`, the result expanded into
  * `rgba`; a screen it does not change is left as composed. */
+static int bright_on(const Engine *e)
+{
+    u16 mb = reg16(e, REG_MASTER_BRIGHT);
+    u32 mode = ((u32)mb >> 14) & 3u;
+
+    return (mode == 1u || mode == 2u) && (mb & 0x1Fu) != 0;
+}
+
 static void master_bright(const Engine *e, u8 *rgba, const u8 *out6)
 {
     u16 mb = reg16(e, REG_MASTER_BRIGHT);
     u32 mode = ((u32)mb >> 14) & 3u;
     u32 factor = mb & 0x1Fu;
     u32 i, npx = SCREEN_PX * e->scale * e->scale;
+    u8 lut[256];
 
     if ((mode != 1u && mode != 2u) || factor == 0) {
         return;
     }
-    for (i = 0; i < npx; i++) {
+    for (i = 0; i < 256u; i++) {                /* (a channel's answer is its own: a table) */
         u8 c6[3];
 
-        c6[0] = out6[i * 3u];
-        c6[1] = out6[i * 3u + 1u];
-        c6[2] = out6[i * 3u + 2u];
+        c6[0] = c6[1] = c6[2] = (u8)i;
         g2d_master_bright6(c6, factor, mode == 1u);
-        rgba[i * 4u] = g2d_c6to8(c6[0]);
-        rgba[i * 4u + 1u] = g2d_c6to8(c6[1]);
-        rgba[i * 4u + 2u] = g2d_c6to8(c6[2]);
+        lut[i] = g2d_c6to8(c6[0]);
+    }
+    for (i = 0; i < npx; i++) {
+        rgba[i * 4u] = lut[out6[i * 3u]];
+        rgba[i * 4u + 1u] = lut[out6[i * 3u + 1u]];
+        rgba[i * 4u + 2u] = lut[out6[i * 3u + 2u]];
     }
 }
 
@@ -1660,6 +1696,27 @@ static void lcdc_display(const Engine *e, u8 *rgba, u8 *out6)
     u32 n = e->scale, w = SCREEN_W * n;
     u32 x, y, sx, sy;
 
+    if (n == 1u) {
+        u8 t8[32], t6[32];
+
+        for (x = 0; x < 32u; x++) {
+            t8[x] = bgr555((u16)x).r;
+            t6[x] = (u8)g2d_c5to6(x);
+        }
+        for (y = 0; y < SCREEN_PX; y++) {
+            const u32 c = bank != NULL ? bw_rd16(bank + y * 2u) : 0u;
+            const u32 r = c & 0x1Fu, g = (c >> 5) & 0x1Fu, b = (c >> 10) & 0x1Fu;
+
+            rgba[y * 4u] = t8[r];
+            rgba[y * 4u + 1u] = t8[g];
+            rgba[y * 4u + 2u] = t8[b];
+            rgba[y * 4u + 3u] = 255;
+            out6[y * 3u] = t6[r];
+            out6[y * 3u + 1u] = t6[g];
+            out6[y * 3u + 2u] = t6[b];
+        }
+        return;
+    }
     for (y = 0; y < SCREEN_H; y++) {
         for (x = 0; x < SCREEN_W; x++) {
             u16 c = bank != NULL ? bw_rd16(bank + (y * SCREEN_W + x) * 2u) : 0;
@@ -2005,7 +2062,9 @@ static int compose_graphics(Engine *e, const u8 *rgba3d, u8 *rgba, u8 *out6)
 
     if (e->dispcnt & 0x80u) {
         fill(rgba, 255, SCREEN_PX * e->scale * e->scale);
-        memset(out6, 63, (size_t)SCREEN_PX * e->scale * e->scale * 3u);
+        if (out6 != NULL) {
+            memset(out6, 63, (size_t)SCREEN_PX * e->scale * e->scale * 3u);
+        }
         return 0;
     }
     if (alloc_engine(e) != 0 || build_bgs(e, e->main ? rgba3d : NULL) != 0
@@ -2133,7 +2192,8 @@ static int render_engine(const G2dHwState *hw, int engine, u32 scale,
     }
 
     if (dmode == 1u) {
-        if (compose_graphics(e, rgba3d, rgba, out6) != 0) {
+        /* (the 6-bit stage is read by the capture and the master brightness) */
+        if (compose_graphics(e, rgba3d, rgba, graphics6 != NULL || bright_on(e) ? out6 : NULL) != 0) {
             rc = -1;
             goto done;
         }
@@ -2216,6 +2276,27 @@ static void capture(const G2dHwState *hw, u32 cap, const u8 *rgba3d,
         }
     }
     if (dst == NULL) {
+        return;
+    }
+    if (mode >= 2u && (cap & 0x01000000u) == 0 && graphics6 != NULL && srcb != NULL) {
+        /* the graphics mixed with a bank (the title's trail): the loop below for these fields */
+        for (y = 0; y < h; y++) {
+            const u8 *g = graphics6 + (size_t)y * SCREEN_W * 3u;
+
+            for (x = 0; x < w; x++, g += 3) {
+                const u32 at = (y * w + x) * 2u, b = bw_rd16(srcb + ((bofs + at) & 0x1FFFFu));
+                const u32 fb = (b & 0x8000u) != 0 ? evb : 0u;
+                /* the three channels ten bits apart: a sum is at most 31 * 16 + 31 * 16 */
+                const u32 ca = (u32)(g[0] >> 1) | ((u32)(g[1] >> 1) << 10) | ((u32)(g[2] >> 1) << 20);
+                const u32 cb = (b & 0x1Fu) | ((b & 0x3E0u) << 5) | ((b & 0x7C00u) << 10);
+                u32 m = ((ca * eva + cb * fb) >> 4) & 0x03F0FC3Fu, over = m & 0x02008020u;
+
+                m = (m | (over - (over >> 5))) & 0x01F07C1Fu;       /* past 31: 31 */
+                bw_wr16(dst + ((dofs + at) & 0x1FFFFu),
+                        (u16)((m & 0x1Fu) | ((m >> 5) & 0x3E0u) | ((m >> 10) & 0x7C00u)
+                              | ((eva | fb) != 0 ? 0x8000u : 0u)));
+            }
+        }
         return;
     }
     for (y = 0; y < h; y++) {

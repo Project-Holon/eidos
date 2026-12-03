@@ -3754,12 +3754,9 @@ static void unpremultiply(const unsigned char *raw, unsigned char *out,
             unsigned a = s[x * 4 + 3];
 
             if (a == 255u) {
-                d[x * 4 + 0] = s[x * 4 + 0];
-                d[x * 4 + 1] = s[x * 4 + 1];
-                d[x * 4 + 2] = s[x * 4 + 2];
-                d[x * 4 + 3] = 255;
+                memcpy(d + x * 4, s + x * 4, 4u);
             } else if (a == 0) {
-                d[x * 4 + 0] = d[x * 4 + 1] = d[x * 4 + 2] = d[x * 4 + 3] = 0;
+                memset(d + x * 4, 0, 4u);
             } else {
                 d[x * 4 + 0] = g_unpremul[a][s[x * 4 + 0]];
                 d[x * 4 + 1] = g_unpremul[a][s[x * 4 + 1]];
