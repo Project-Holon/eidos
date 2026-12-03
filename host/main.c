@@ -566,6 +566,14 @@ static int run_on_fiber_stack(int argc, char **argv)
 }
 #endif
 
+#if defined(_WIN32)
+/* A laptop with two graphics chips: the drivers look for these exports and
+ * run the program on the fast one (NVIDIA Optimus, AMD PowerXpress).  With
+ * OpenGL nothing else asks for it. */
+__declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+#endif
+
 int main(int argc, char **argv)
 {
 #if defined(HOST_MOBILE)
