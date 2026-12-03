@@ -30,6 +30,7 @@ option(EIDOS_HOST_FPCAST
 set(SDL3_PREFIX "" CACHE PATH "SDL3: a prefix with include/SDL3 and the library")
 set(EIDOS_HOST_SDL_SOURCE "" CACHE PATH "SDL3's source tree, built with the program (Android, iOS)")
 set(EIDOS_HOST_PARTS 32 CACHE STRING "how many C files wasm2c writes")
+set(EIDOS_HOST_WRAPS 24 CACHE STRING "how many C files its table wrappers go to")
 option(EIDOS_HOST_WINDOWED "Windows: a windowed program with no console (a release)" OFF)
 # Consoles (the Switch, the Vita): no room for wasm2c's 8 GiB of guard pages
 # and no fault signals, so every access is checked and the memory is a heap
@@ -90,14 +91,21 @@ math(EXPR _last "${EIDOS_HOST_PARTS} - 1")
 foreach(_i RANGE 0 ${_last})
     list(APPEND _parts ${CMAKE_BINARY_DIR}/game_${_i}.c)
 endforeach()
-# Then its one patch (tools/wasm2c_patch.py: a call to a DS code address).
+math(EXPR _last "${EIDOS_HOST_WRAPS} - 1")
+foreach(_i RANGE 0 ${_last})
+    list(APPEND _parts ${CMAKE_BINARY_DIR}/game_w${_i}.c)
+endforeach()
+# Then its one patch (tools/wasm2c_patch.py: a call to a DS code address), and
+# the table's wrappers in files of their own (tools/wasm2c_split.py).
 add_custom_command(
     OUTPUT ${_parts} ${CMAKE_BINARY_DIR}/game.h ${CMAKE_BINARY_DIR}/game-impl.h
     COMMAND ${WASM2C} ${_mod} -n game --num-outputs=${EIDOS_HOST_PARTS}
             -o ${CMAKE_BINARY_DIR}/game.c
     COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm2c_patch.py
             ${CMAKE_BINARY_DIR}/game-impl.h
-    DEPENDS ${_mod} ${_root}/tools/wasm2c_patch.py
+    COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm2c_split.py
+            ${CMAKE_BINARY_DIR} ${EIDOS_HOST_WRAPS}
+    DEPENDS ${_mod} ${_root}/tools/wasm2c_patch.py ${_root}/tools/wasm2c_split.py
     COMMENT "wasm2c")
 
 # The OpenGL imports, from the module's own list of them.
