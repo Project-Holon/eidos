@@ -81,6 +81,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Software 2D Compositor**: Optimized the software 2D compositor with pixel-identical output: it decodes text layers one scanline at a time, skips layers and sprites with no pixels on a scanline, and copies unoccluded opaque 3D pixels directly. Overworld frame composition on the PS Vita build takes about a quarter of the previous time (22 ms to 6 ms in Vita3K).
 - **Software 3D Rasteriser**: Optimized the software 3D rasteriser with pixel-identical output: it steps depth, colour, and texture coordinates exactly along each span instead of dividing per pixel, and 32-bit ARM performs division via a floating-point estimate with exact correction. Title screen 3D rendering on the PS Vita build takes about a fifth of the previous time (103 ms to 21 ms in Vita3K).
 - **Main Menu**: Drawing the menu after the title takes about a third of the CPU time it did.
+- **2D Backgrounds**: Backgrounds that the CPU draws, such as the second screen behind battle messages and Harmonia's Pokédex, are drawn again only when they change.
 - **File Reads**: Small game data files are read from storage once. The battle screen opened one every frame, and the menu after the title opened the save file several times a frame.
 - **One-Screen Interface**: See-through panels, the dimmed screen behind the menu, and battle messages take less CPU time to draw.
 

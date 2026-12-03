@@ -122,6 +122,7 @@
  * here is derived from any other decompilation, port or emulator.
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -289,6 +290,7 @@ typedef struct Engine {
     u32          n_objs;
     struct BufSet *bufs;   /* the pooled buffers in use, NULL when allocated */
     int        exp_slot;   /* G2dGpuFrame to fill (g2d_gpu_export), or -1 */
+    int        ras_looked; /* ras_window has compared the BG window this compose */
     int        need6;      /* the caller reads the 6-bit stage (the capture) */
     int        skipped;    /* the GPU composes it: no CPU pixels this frame */
 } Engine;
@@ -550,6 +552,7 @@ typedef struct RasMemo {
     u32 n_rows_known;
     const u8 *rows_base[17];
     u16 rows_player[17];
+    int player_seen;        /* a palette of the player's was met: the avatar's look may draw here */
 } RasMemo;
 
 /*
@@ -603,6 +606,7 @@ static void player_tile(const u8 *pbase, RasMemo *mm)
     if (player_rows == 0) {
         return;
     }
+    mm->player_seen = 1;
     for (k = 0; k < 64u; k++) {
         u32 v = mm->tile[k];
 
@@ -743,17 +747,125 @@ static int ras_pixel(const Engine *e, int kind, u32 n, u16 cnt,
     }
 }
 
+/*
+ * A raster is drawn a pixel at a time, every frame, and most of them show the
+ * same picture frame after frame (the battle's second screen behind a
+ * message, a Pokedex page).  The last one of each BG is kept with everything
+ * it was drawn from, and used again while all of that is the same: the BG
+ * window's bytes, the palettes, the BG's registers.  Not for the composes of
+ * one frame that run beside the display's own (exp_slot below 0), nor with a
+ * palette of the player's, whose colours follow the avatar's look.
+ */
+typedef struct RasKeep {
+    int valid, kind, has_ext;
+    u16 cnt;
+    u32 dispcnt, gen;
+    G2dAffine m;
+    s32 rx, ry, hofs, vofs;
+    u8 ext[G2D_HW_EXTPAL_SLOT_SIZE];
+    G2dColor colors[256];
+    u8 *px;
+} RasKeep;
+
+static RasKeep *g_ras_keep[2][4];       /* main and sub, BG0 to BG3 */
+static u8 *g_ras_bgv[2];                /* each engine's BG window as last looked at */
+static u32 g_ras_gen[2];                /* counts its changes */
+
+/* The BG window's generation (0: none kept). */
+static u32 ras_window(Engine *e)
+{
+    const int en = e->main ? 0 : 1;
+
+    if (!e->ras_looked) {
+        e->ras_looked = 1;
+        if (g_ras_bgv[en] == NULL) {
+            g_ras_bgv[en] = (u8 *)malloc(e->bg_size);
+            if (g_ras_bgv[en] == NULL) {
+                return 0;
+            }
+            memcpy(g_ras_bgv[en], e->bgv, e->bg_size);
+            g_ras_gen[en]++;
+        } else if (memcmp(g_ras_bgv[en], e->bgv, e->bg_size) != 0) {
+            memcpy(g_ras_bgv[en], e->bgv, e->bg_size);
+            g_ras_gen[en]++;
+        }
+        if (g_ras_gen[en] == 0u) {
+            g_ras_gen[en] = 1u;
+        }
+    }
+    return g_ras_bgv[en] != NULL ? g_ras_gen[en] : 0u;
+}
+
+/* What this raster is drawn from, into *k (its picture and the VRAM's generation aside). */
+static void ras_key(const Engine *e, int kind, u32 n, u16 cnt, const u8 *ext, RasKeep *k)
+{
+    memset(k, 0, sizeof *k);
+    k->kind = kind;
+    k->cnt = cnt;
+    k->dispcnt = e->dispcnt;
+    if (kind == RAS_TEXT_EXT) {
+        k->hofs = e->bgs[n].hofs;
+        k->vofs = e->bgs[n].vofs;
+    } else {
+        read_affine(e, n, &k->m, &k->rx, &k->ry);
+    }
+    if (ext != NULL) {
+        k->has_ext = 1;
+        memcpy(k->ext, ext, sizeof k->ext);
+    }
+    memcpy(k->colors, e->bg_colors, sizeof k->colors);
+}
+
+static int ras_same(const RasKeep *a, const RasKeep *b)
+{
+    return a->valid && a->kind == b->kind && a->has_ext == b->has_ext && a->cnt == b->cnt && a->dispcnt == b->dispcnt
+           && a->gen == b->gen && memcmp(&a->m, &b->m, sizeof a->m) == 0 && a->rx == b->rx && a->ry == b->ry
+           && a->hofs == b->hofs && a->vofs == b->vofs && memcmp(a->ext, b->ext, sizeof a->ext) == 0
+           && memcmp(a->colors, b->colors, sizeof a->colors) == 0;
+}
+
 static int build_raster(Engine *e, int kind, u32 n, u16 cnt, const u8 *ext)
 {
+    static int off = -1, check;
+    int again = 0;
     u32 slot = e->n_rasters;
     G2dLayerRaster *r = &e->rasters[slot];
-    u8 *px = (u8 *)calloc(SCREEN_PX, 4u);
+    u8 *px;
     s32 x, y;
     RasMemo mm;
+    RasKeep *key = NULL, *keep = NULL;
 
+    if (off < 0) {
+        check = getenv("EIDOS_RASTER_KEEP_CHECK") != NULL;
+        off = getenv("EIDOS_NO_RASTER_KEEP") != NULL;
+    }
+    if (!off && (e->exp_slot == 0 || e->exp_slot == 1) && n < 4u) {
+        RasKeep **at = &g_ras_keep[e->main ? 0 : 1][n];
+        const u32 gen = ras_window(e);
+
+        if (*at == NULL) {
+            *at = (RasKeep *)calloc(1, sizeof **at);
+        }
+        keep = gen != 0u ? *at : NULL;
+        key = keep != NULL ? (RasKeep *)malloc(sizeof *key) : NULL;
+        if (key != NULL) {
+            ras_key(e, kind, n, cnt, ext, key);
+            key->gen = gen;
+        }
+    }
+    px = (u8 *)calloc(SCREEN_PX, 4u);
     if (px == NULL) {
+        free(key);
         return -1;
     }
+    again = key != NULL && keep->px != NULL && ras_same(keep, key);
+    if (again && !check) {
+        memcpy(px, keep->px, (size_t)SCREEN_PX * 4u);
+        free(key);
+        e->raster_px[slot] = px;
+        goto made;
+    }
+    mm.player_seen = 0;
     mm.entry = 0xFFFFFFFFu;             /* a map entry is 16 bits: never this */
     mm.have_affine = 0;
     mm.rgb_ok = 0;
@@ -768,6 +880,34 @@ static int build_raster(Engine *e, int kind, u32 n, u16 cnt, const u8 *ext)
             }
         }
     }
+    if (again) {
+        /* (the check: drawn anew although the kept one would have stood) */
+        static unsigned used[2], bad[2];
+        const int en = e->main ? 0 : 1;
+
+        used[en]++;
+        bad[en] += memcmp(px, keep->px, (size_t)SCREEN_PX * 4u) != 0;
+        if (used[en] % 300u == 0u || (bad[en] != 0u && bad[en] < 5u)) {
+            fprintf(stderr, "eidos: kept rasters (%s): %u used, %u different\n", en == 0 ? "main" : "sub", used[en], bad[en]);
+        }
+    }
+    if (key != NULL) {
+        if (keep->px == NULL) {
+            keep->px = (u8 *)malloc((size_t)SCREEN_PX * 4u);
+        }
+        if (keep->px != NULL && !mm.player_seen) {
+            u8 *kp = keep->px;
+
+            memcpy(kp, px, (size_t)SCREEN_PX * 4u);
+            *keep = *key;
+            keep->px = kp;
+            keep->valid = 1;
+        } else {
+            keep->valid = 0;
+        }
+        free(key);
+    }
+made:
     memset(r, 0, sizeof(*r));
     r->rgba = px;
     r->width = SCREEN_W;
