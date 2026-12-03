@@ -67,7 +67,7 @@ static int entralink_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work)
 static int power_card(EidosUiCtx *c, const struct FieldNow *f);
 /* The Tag Log's page (recipe_menus.c): 1 when it drew it. */
 int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *work);
-static int dowsing_card(EidosUiCtx *c, const EidosUiFrame *in);
+static int dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work);
 static void item_card(EidosUiCtx *c, const struct FieldNow *f, int text_up);
 static int item_show_active(void);
 static int cutin_other(const struct FieldNow *f);
@@ -2636,6 +2636,24 @@ static int capture_mix(void)
     return eva > 16u ? 16 : (int)eva;
 }
 
+/* The season's sign (ov020 EL_SCOREBOARD_EventMain) is on the screen: BG3
+ * alone, with the 3D layer off (as it fades over the new field the 3D is
+ * back). */
+extern void *GAMESYSTEM_GetEvent(void *gameSystem) __attribute__((weak));
+extern int ov020_EL_SCOREBOARD_EventMain(void *ev, int *seq, void *work) __attribute__((weak));
+
+static int season_sign_shown(void)
+{
+    void *gs = (&bw_dsref__GameSystemGlobal != NULL && bw_dsref__GameSystemGlobal != NULL)
+               ? *(void **)bw_dsref__GameSystemGlobal : NULL;
+    const u8 *ev = gs != NULL && GAMESYSTEM_GetEvent != NULL ? (const u8 *)GAMESYSTEM_GetEvent(gs) : NULL;
+    u32 dispcnt = bw_io_read32(0x04000000u);
+
+    return ev != NULL && ov020_EL_SCOREBOARD_EventMain != NULL
+           && (uintptr_t)rd32(ev + 4) == (uintptr_t)ov020_EL_SCOREBOARD_EventMain
+           && (dispcnt & 0x100u) == 0u && (dispcnt & 0x800u) != 0u;
+}
+
 /* The field's draw mode (FIELDMAP_GetDrawMode): 2 while an encounter
  * effect draws its model over a capture of the screen (ov076
  * ENCEFF_ModelSceneEventMain, ov075's screen texture). */
@@ -2757,6 +2775,13 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (getenv("EIDOS_UI_FIELD_DEBUG") != NULL) {
         int ok = field_now(&f);
         fprintf(stderr, "eidos: ui field %u ok %d main %u dispcnt %08x bldcnt %04x alpha %04x cap %08x\n", in->frame, ok, ok ? f.main_state : 0u, (unsigned)bw_io_read32(0x04000000u), (unsigned)bw_io_read16(0x04000050u), (unsigned)bw_io_read16(0x04000052u), (unsigned)bw_io_read32(0x04000064u));
+    }
+    if (season_sign_shown()) {
+        /* the game's own screen, its word on black, not the field's last
+         * picture faded to black over it; no bar */
+        view->mode = EIDOS_VIEW_WORLD;
+        (void)eidos_ui_screen(in, 0);
+        return;
     }
     /* right after the menu the field is still settling (its main state
      * is not back to running for some 20 frames): the bar stays all the
@@ -3261,7 +3286,7 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         return;
     }
     own = plain_field() ? 0 : (f.mode == 2 && union_card(c, in, &f)) || (f.mode == 3 && entralink_card(c, in, f.panel))
-          || (f.mode == 9 && power_card(c, &f)) || (f.mode == 6 && dowsing_card(c, in))
+          || (f.mode == 9 && power_card(c, &f)) || (f.mode == 6 && dowsing_card(c, in, f.panel))
           || (f.mode == 4 && eidos_ui_taglog(c, view, in, f.panel));
     if (own && f.mode == 9) {
         /* the game's banner on the top screen points at the lower one */
@@ -3294,35 +3319,80 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
  * Close meanwhile) or a tap on its cross: the card's Close button taps the
  * cross.
  *
- * The cut is the grid inside the game's frame.  Over the machine's eight
- * directions and "found" the rods, the arrow and the mark use x 18..237 and
- * y 34..157 of the screen; the frame's top tab ends at row 28, its sides
- * start at columns 11 and 239, and its bottom tab starts at row 155, where
- * its tip (x 108..147) stands between the rods' lowest ends.  That tip is
- * covered with the grid's own pixels: the grid is one 8 x 8 tile, so a
- * place nothing ever covers (x 20, y 35), a whole number of tiles away,
- * shows the same pixels.
+ * The picture is the game's, from its data (DowsingWork: the four parts'
+ * sprites at 0x38, 12 bytes apart; a/1/9/5): the grid of BG 7 and the
+ * sprites, blended as the game blends them.  The cut is the grid inside the
+ * game's frame: over the machine's eight directions and "found" the rods,
+ * the arrow and the mark use x 18..237 and y 34..157 of the screen.
  */
-static int dowsing_card(EidosUiCtx *c, const EidosUiFrame *in)
+extern void *bw_dsref_ov033_sDowsingPartIds WEAK;
+extern u16 bw_io_read16(u32 addr) WEAK;
+
+static const u8 *dowsing_picture(const u8 *w)
+{
+    static u8 *px;
+    static const u8 order[4] = { 3, 2, 1, 0 };
+    const u8 *ids = &bw_dsref_ov033_sDowsingPartIds != NULL ? (const u8 *)bw_dsref_ov033_sDowsingPartIds : NULL;
+    const u16 *back = (const u16 *)bw_ds_try_ptr(0x05000400u);
+    int i, eva = 16, evb = 0;
+    u32 b = back != NULL ? back[0] : 0, k;
+
+    if (w == NULL || ids == NULL || bw_io_read16 == NULL || !ui_dsmap_ready()) {
+        return NULL;
+    }
+    if (px == NULL && (px = (u8 *)malloc((size_t)256 * 192 * 4)) == NULL) {
+        return NULL;
+    }
+    for (k = 0; k < 256u * 192u; k++) {
+        px[k * 4u] = (u8)((b & 31u) * 255u / 31u);
+        px[k * 4u + 1u] = (u8)(((b >> 5) & 31u) * 255u / 31u);
+        px[k * 4u + 2u] = (u8)(((b >> 10) & 31u) * 255u / 31u);
+        px[k * 4u + 3u] = 255;
+    }
+    ui_dsmap_bg_live(px, 256, 192, "a/1/9/5", 2, 7, 1, 0, 24, 1);     /* (BG_SYS_FillTileMap: palette row 1) */
+    /* the tip of the frame's bottom tab, which stands between the rods'
+     * lowest ends: the grid is one 8 x 8 tile, so a place a whole number of
+     * tiles away shows what is under it */
+    for (i = 155; i < 160; i++) {
+        memcpy(px + ((size_t)i * 256 + 108) * 4, px + ((size_t)(i - 120) * 256 + 20) * 4, (size_t)40 * 4);
+    }
+    if ((bw_io_read16(0x04001050u) & 0x0800u) != 0u) {
+        u16 a = bw_io_read16(0x04001052u);
+
+        eva = (a & 31) > 16 ? 16 : a & 31;
+        evb = ((a >> 8) & 31) > 16 ? 16 : (a >> 8) & 31;
+    }
+    for (i = 0; i < 4; i++) {
+        int part = order[i], of = part == 1 ? 0 : part;
+        UiSheet sheet = { "a/1/9/5", ids[of * 3], -1, ids[of * 3 + 1], ids[of * 3 + 2] };
+
+        ui_dsmap_sprite_live_mix(px, 256, 192, rdp(w + 0x38 + 12 * part), &sheet, 1, 1, eva, evb);
+    }
+    if ((bw_io_read16(0x0400106Cu) & 0xC000u) == 0x8000u) {
+        /* the machine fades in from black (the lower screen's brightness) */
+        u32 f = bw_io_read16(0x0400106Cu) & 31u;
+
+        f = f > 16u ? 16u : f;
+        for (k = 0; f != 0u && k < 256u * 192u * 4u; k++) {
+            if ((k & 3u) != 3u) {
+                px[k] = (u8)((u32)px[k] * (16u - f) / 16u);
+            }
+        }
+    }
+    return px;
+}
+
+static int dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work)
 {
     /* (sx and the sizes even: the half-size picture takes whole 2 x 2
      * blocks, and the grid's lines, every 8 pixels, stay in step) */
     const int sx = 16, sy = 30, w = 224, h = 130;
-    const int tab_x = 108, tab_y = 155, tab_w = 40, grid_x = 20, grid_y = 35;
-    static u8 *pic;                 /* the rods without the frame's tip, a whole screen's size */
-    int cw = c->canvas->w, x, y, yy;
+    const u8 *pic = dowsing_picture(work);
+    int cw = c->canvas->w, x, y;
     EidosUiRect r;
 
-    if (in->screen_rgba[1] == NULL || cw < w / 2 + 16) {
+    if (pic == NULL || cw < w / 2 + 16) {
         return 0;
-    }
-    if (pic == NULL && (pic = (u8 *)malloc((size_t)256 * 192 * 4)) == NULL) {
-        return 0;
-    }
-    memcpy(pic, eidos_ui_screen(in, 1), (size_t)256 * 192 * 4);
-    for (yy = tab_y; yy < sy + h; yy++) {
-        memcpy(pic + ((size_t)yy * 256 + tab_x) * 4,
-               eidos_ui_screen(in, 1) + ((size_t)(grid_y + (yy - tab_y)) * 256 + grid_x) * 4, (size_t)tab_w * 4);
     }
     /* small, at the top right under the bar: the rods at half size in a thin
      * frame, no title and no button of its own (the bar's Close stays; a

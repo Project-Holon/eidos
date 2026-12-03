@@ -236,6 +236,9 @@ void ui_dsmap_unit(u8 *px, int w, int h, const void *unit, u32 character, const 
 /* The same in the colours the game has in its palette memory now (a sheet whose clr is -1; sub: the sub engine's),
  * in the row the sprite is set to. */
 void ui_dsmap_sprite_live(u8 *px, int w, int h, void *actor, const UiSheet *sheet, int sub);
+/* The same, its place in the game's surface `space` (1: the lower screen's own), blended by eva and evb in the DS's
+ * own five bits a colour (16 and 0: as it is). */
+void ui_dsmap_sprite_live_mix(u8 *px, int w, int h, void *actor, const UiSheet *sheet, int sub, int space, int eva, int evb);
 /* A text BG of an archive's 4-bit characters and screen over the picture, in the palette memory's colours (sub: the
  * sub engine's); rows y0 to y1 (in tiles) take the palette row `row` instead of their own (row < 0: their own). */
 void ui_dsmap_bg_live(u8 *px, int w, int h, const char *path, int chr, int scr, int sub, int y0, int y1, int row);

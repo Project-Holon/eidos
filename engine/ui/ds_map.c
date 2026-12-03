@@ -106,6 +106,11 @@ static int live_colour(int sub, int obj, int index, u8 *d)
 
 void ui_dsmap_sprite_live(u8 *px, int w, int h, void *actor, const UiSheet *sheet, int sub)
 {
+    ui_dsmap_sprite_live_mix(px, w, h, actor, sheet, sub, 0, 16, 0);
+}
+
+void ui_dsmap_sprite_live_mix(u8 *px, int w, int h, void *actor, const UiSheet *sheet, int sub, int space, int eva, int evb)
+{
     const UiImage *im;
     int x, y, ox = 0, oy = 0, ax, ay, base, op;
 
@@ -120,15 +125,25 @@ void ui_dsmap_sprite_live(u8 *px, int w, int h, void *actor, const UiSheet *shee
      * pltt_op in the word at 0x60 (0: the row is added to the picture's, 1: it takes its place) */
     base = (int)(*(const u32 *)((const u8 *)actor + (sub ? 0x50 : 0x4C)) >> 5) + (int)CLACT_GetActorPaletteOffset(actor);
     op = (int)((*(const u32 *)((const u8 *)actor + 0x60) >> 31) & 1u);
-    ax = CLACT_GetActorSurfacePosAxis(actor, 0, 0) + ox;
-    ay = CLACT_GetActorSurfacePosAxis(actor, 0, 1) + oy;
+    ax = CLACT_GetActorSurfacePosAxis(actor, space, 0) + ox;
+    ay = CLACT_GetActorSurfacePosAxis(actor, space, 1) + oy;
     for (y = 0; y < im->h; y++) {
         for (x = 0; x < im->w; x++) {
             const u8 *s = im->rgba + ((size_t)y * (size_t)im->w + (size_t)x) * 4u;
             int row = (op ? 0 : s[0] >> 4) + base;
 
             if (s[3] != 0 && ax + x >= 0 && ax + x < w && ay + y >= 0 && ay + y < h) {
-                (void)live_colour(sub, 1, (row & 15) * 16 + (s[0] & 15), px + ((size_t)(ay + y) * (size_t)w + (size_t)(ax + x)) * 4u);
+                u8 *d = px + ((size_t)(ay + y) * (size_t)w + (size_t)(ax + x)) * 4u, c[3];
+                int k;
+
+                if (!live_colour(sub, 1, (row & 15) * 16 + (s[0] & 15), c)) {
+                    continue;
+                }
+                for (k = 0; k < 3; k++) {
+                    int v = (((c[k] * 31 + 127) / 255) * eva + ((d[k] * 31 + 127) / 255) * evb) >> 4;
+
+                    d[k] = eva == 16 && evb == 0 ? c[k] : (u8)((v > 31 ? 31 : v) * 255 / 31);
+                }
             }
         }
     }
