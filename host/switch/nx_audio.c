@@ -60,6 +60,23 @@ static void fill(int i)
         g_nx.len -= n;
     }
     mutexUnlock(&g_nx.lock);
+    /* EIDOS_SOUND_LOG=1: the gaps, each with its length and when it ended */
+    {
+        static int on = -1;
+        static size_t gap;
+
+        if (on < 0) {
+            on = getenv("EIDOS_SOUND_LOG") != NULL;
+        }
+        if (on && n < bytes) {
+            gap += bytes - n;
+        }
+        if (on && n == bytes && gap != 0) {
+            fprintf(stderr, "sound gap: %.1f ms, ended at %.3f s\n", (double)gap * 1000.0 / ((double)g_nx.rate * (double)g_nx.channels * 2.0),
+                    (double)armTicksToNs(armGetSystemTick()) / 1e9);
+            gap = 0;
+        }
+    }
     memset(d + n, 0, bytes - n);
     armDCacheFlush(d, bytes);
 }

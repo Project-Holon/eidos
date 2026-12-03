@@ -129,6 +129,8 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_OS_TRACE=FILE`, `EIDOS_OS_TRACE_FROM=N` | The game threads' hand-off, one line an event (a switch, the frame's delegate, a thread's end), appended to FILE and closed after each line, so the lines are on the disk whatever happens to the program next. `_FROM` skips the first N events (`sdk/os_thread.c`). |
 | `EIDOS_NO_RASTER_KEEP=1` | A 2D background the CPU draws a pixel at a time (extended, bitmap, 256 colours through an extended palette) is drawn again every frame, not kept while everything it reads is the same (`build_raster`, `engine/g2d/hwcompose.c`). For comparing. |
 | `EIDOS_RASTER_KEEP_CHECK=1` | Draws a kept background again each time and counts the ones that differ (`eidos: kept rasters ...`). |
+| `EIDOS_SOUND_LOG=1` | Switch: a line each time the sound ran out of samples, with the gap's length (`host/switch/nx_audio.c`). |
+| `EIDOS_IO_TIME=1` | The 64-bit program's file operations (opens, reads, seeks): a line for each that took 2 ms or more, with the count and the time of all of them up to then (`host/wasi.c`). |
 | `EIDOS_NO_FILE_CACHE=1` | The game's small data files (32 KiB or less) are opened each time, not kept in memory after their first read (`kept_find`, `sdk/fs.c`). For comparing. |
 | `EIDOS_SWITCH_READ=rows`, `=one` | Nintendo Switch: how a picture is read back from the GPU. `gpu` (the default) copies it with a compute shader (host/switch/gl_read.c), `rows` reads one row at a time (the way before 2026-12-03), `one` is a single `glReadPixels`. For comparing on a console. |
 | `EIDOS_SWITCH_READ_LOG=1` | Nintendo Switch: the mean time of 300 reads, in the log. |

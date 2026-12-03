@@ -385,6 +385,32 @@ static u64 now_ns(u32 id)
 #endif
 }
 
+/* EIDOS_IO_TIME=1: the file operations' cost.  A line for each that took 2 ms or more, with the count and the time of
+ * all of them up to then (reads, seeks, opens). */
+static int io_timed(void)
+{
+    static int on = -1;
+
+    if (on < 0) {
+        on = getenv("EIDOS_IO_TIME") != NULL;
+    }
+    return on;
+}
+
+static void io_took(const char *what, u64 since, long long len, const char *path)
+{
+    static u64 total, count, shown;
+    u64 ns = now_ns(1) - since;
+
+    total += ns;
+    count++;
+    if (ns >= 2000000u || total - shown >= 20000000u) {
+        fprintf(stderr, "io time: %s %.2f ms len %lld %s | %llu operations, %.1f ms at %.3f s\n", what, (double)ns / 1e6, len,
+                path != NULL ? path : "", (unsigned long long)count, (double)total / 1e6, (double)now_ns(1) / 1e9);
+        shown = total;
+    }
+}
+
 u32 w2c_wasi__snapshot__preview1_clock_time_get(struct w2c_wasi__snapshot__preview1 *w, u32 id, u64 prec, u32 out)
 {
     (void)w;
@@ -703,9 +729,13 @@ static long long io_rw(u32 fd, u32 iovs, u32 n, int wr, long long at)
 
 u32 w2c_wasi__snapshot__preview1_fd_read(struct w2c_wasi__snapshot__preview1 *w, u32 fd, u32 iovs, u32 n, u32 out)
 {
+    u64 t = io_timed() ? now_ns(1) : 0;
     long long r = io_rw(fd, iovs, n, 0, -1);
 
     (void)w;
+    if (t != 0 && fd > 2) {
+        io_took("read", t, r, fd < FDS_MAX && g_fd[fd].used ? g_fd[fd].path : NULL);
+    }
     if (r < 0) {
         return (u32)-r;
     }
@@ -752,6 +782,7 @@ u32 w2c_wasi__snapshot__preview1_fd_pwrite(struct w2c_wasi__snapshot__preview1 *
 u32 w2c_wasi__snapshot__preview1_fd_seek(struct w2c_wasi__snapshot__preview1 *w, u32 fd, u64 off, u32 whence, u32 out)
 {
     long long r;
+    u64 t = io_timed() ? now_ns(1) : 0;
 
     (void)w;
     if (fd < 3) {
@@ -765,6 +796,9 @@ u32 w2c_wasi__snapshot__preview1_fd_seek(struct w2c_wasi__snapshot__preview1 *w,
 #else
     r = (long long)lseek(g_fd[fd].native, (off_t)(long long)off, whence == 0 ? SEEK_SET : whence == 1 ? SEEK_CUR : SEEK_END);
 #endif
+    if (t != 0) {
+        io_took("seek", t, r, g_fd[fd].path);
+    }
     if (r < 0) {
         return errno_wasi(errno);
     }
@@ -950,6 +984,7 @@ u32 w2c_wasi__snapshot__preview1_path_open(struct w2c_wasi__snapshot__preview1 *
                                              u32 path, u32 len, u32 oflags, u64 rights, u64 rights_inh,
                                              u32 fdflags, u32 out)
 {
+    u64 io_t = io_timed() ? now_ns(1) : 0;
     char *p = full_path(dir, path, len);
     struct stat st;
     int fd, isdir, flags, nfd;
@@ -1031,6 +1066,9 @@ u32 w2c_wasi__snapshot__preview1_path_open(struct w2c_wasi__snapshot__preview1 *
         fprintf(stderr, "io open fd %d %s\n", fd, rel != NULL ? rel + 6 : p);
     }
     g_fd[fd].path = p;          /* kept for the Switch's rename report */
+    if (io_t != 0) {
+        io_took("open", io_t, 0, p);
+    }
     g_fd[fd].native = nfd;
     g_fd[fd].append = (fdflags & 1u) != 0;
     st32(out, (u32)fd);
