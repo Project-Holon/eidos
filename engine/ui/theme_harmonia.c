@@ -1758,20 +1758,56 @@ static void harmonia_online(EidosUiCtx *c, UiOnline *m)
             ui_fill(c, sx - 2, sy, 5, 1, R(cols[i & 3]), 150);
             ui_fill(c, sx, sy, 1, 1, R(0xFFFFFFu), 255);
         }
-        rx_light(c, cx, b.y + gy, b.w * 36 / 100, b.h * 20 / 100, 6, 0xC898FFu);
+        if (!m->letter) {
+            rx_light(c, cx, b.y + gy, b.w * 36 / 100, b.h * 20 / 100, 6, 0xC898FFu);
+        }
         hm_band(c, &b, m->name, 1);
+        if (m->letter) {
+            /* a long message: the white window over the night, the answers at its right */
+            int bw, bh, by;
+
+            ui_online_letter(NULL, m, 0, 0, 0, 0, &mw, &mh);
+            bw = mw + 24 < 318 ? (318 < b.w - 30 ? 318 : b.w - 30) : mw + 24;
+            bh = mh + 18;
+            by = b.y + 30 + (b.h - 30 - bh - (m->answer[0] != NULL ? 52 : 0)) / 2;
+            ui_fill(c, b.x + (b.w - bw) / 2, by, bw, bh, R(0x000000u), 255);
+            ui_fill(c, b.x + (b.w - bw) / 2 + 2, by + 2, bw - 4, bh - 4, R(0x585858u), 255);
+            ui_fill(c, b.x + (b.w - bw) / 2 + 3, by + 3, bw - 6, bh - 6, R(0xF8F8F8u), 255);
+            ui_online_letter(c, m, b.x + (b.w - bw) / 2 + 12, by + 8, R(0x484848u), R(0xC8C8C8u), NULL, NULL);
+            if (m->busy) {
+                ui_spinner(c, b.x + (b.w + bw) / 2 - 26, by + bh - 26, (int)(m->frame / 4u), R(0x585858u));
+            }
+            for (i = 0; i < 2 && m->answer[0] != NULL; i++) {
+                EidosUiRect r;
+                int on = m->cur == i;
+
+                r.w = 104;
+                r.h = 22;
+                r.x = b.x + (b.w + bw) / 2 - r.w;
+                r.y = by + bh + 4 + i * 25;
+                point_box(c, r.x, r.y, r.w, r.h, 8, 0, 0x0C1018u, 0x0C1018u, 255);
+                point_box(c, r.x, r.y, r.w, r.h, 8, 1, on ? 0xF0F0F8u : 0x98A0B0u, on ? 0xF0F0F8u : 0x98A0B0u, 255);
+                point_box(c, r.x, r.y, r.w, r.h, 8, 2, on ? 0x1C6CA8u : 0x3A3C50u, on ? 0x124C80u : 0x3A3C50u, 255);
+                ui_text(c, r.x + 16, r.y + ui_text_y(22, UI_FONT_LARGE), m->answer[i], R(0xFFFFFFu), (s32)R(0x000000u), UI_FONT_LARGE, 1);
+                m->answer_box[i] = r;
+            }
+            return;
+        }
         for (i = 0; i < UI_ONLINE_DRIFT; i++) {
             if (m->drift[i].im != NULL) {
                 ui_online_stand(c, m->drift[i].im, b.x + b.w * m->drift[i].x / 256, b.y + b.h * 36 / 100 + m->drift[i].y, 1);
             }
         }
         if (m->mon != NULL) {
-            ui_online_stand(c, m->mon, cx, b.y + gy + 6, 2);
+            ui_online_stand(c, m->mon, cx, b.y + gy + 6, m->mon_k);
         }
         if (m->msg != NULL) {
             int bw = mw + 24 < 318 ? (318 < b.w - 30 ? 318 : b.w - 30) : mw + 24;
 
             hm_message(c, b.x + (b.w - bw) / 2, b.y + 34, bw, mh + 18 < 46 ? 46 : mh + 18, m->msg);
+            if (m->busy) {
+                ui_spinner(c, b.x + (b.w + bw) / 2 - 26, b.y + 50, (int)(m->frame / 4u), R(0x585858u));
+            }
         }
         return;
     }

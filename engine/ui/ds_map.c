@@ -43,6 +43,14 @@ int ui_dsmap_shows(void *actor)
     return actor != NULL && CLACT_GetActorDrawEnable != NULL && CLACT_GetActorDrawEnable(actor) != 0;
 }
 
+const UiImage *ui_dsmap_picture(void *actor, const UiSheet *sheet)
+{
+    if (actor == NULL || !ui_dsmap_ready() || CLACT_GetActorDrawEnable(actor) == 0) {
+        return NULL;
+    }
+    return ui_cell_picture(sheet, (int)CLACT_GetActorAnimSeq(actor), (int)CLACT_GetActorAnimIndex(actor), 4096, NULL, NULL);
+}
+
 void ui_dsmap_sprite(u8 *px, int w, int h, void *actor, const UiSheet *sheet, int eva, int evb)
 {
     const UiImage *im;

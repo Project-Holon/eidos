@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "theme.h"
+#include "textbox.h"
 #include "ui_lang.h"
 
 /* ui.c's (touch scrolling); the tests that link the styles without the interface have none */
@@ -501,6 +502,37 @@ int ui_online_line(EidosUiCtx *c, int x, int y, int w, const char *s, u32 col, s
     flat[k] = '\0';
     (void)ui_wrap(flat, w, UI_FONT_SMALL, online_line, &u);
     return u.n;
+}
+
+void ui_online_letter(EidosUiCtx *c, const UiOnline *m, int x, int y, u32 ink, u32 shadow, int *w, int *h)
+{
+    const char *s = m->text;
+    int n = 0, wide = 0;
+
+    if (m->text == NULL) {
+        (void)ui_letters(c, m->msg, x, y, ink, shadow, w, h);
+        return;
+    }
+    while (*s != '\0') {
+        char line[160];
+        int k = 0, tw;
+
+        while (*s != '\0' && *s != '\n' && k < (int)sizeof line - 1) {
+            line[k++] = *s++;
+        }
+        line[k] = '\0';
+        if (*s == '\n') {
+            s++;
+        }
+        if (c != NULL) {
+            ui_text(c, x, y + n * 16, line, ink, (s32)shadow, UI_FONT_LARGE, 1);
+        }
+        tw = ui_text_w(line, UI_FONT_LARGE);
+        wide = tw > wide ? tw : wide;
+        n++;
+    }
+    if (w != NULL) *w = wide;
+    if (h != NULL) *h = n * 16;
 }
 
 void ui_online_stand(EidosUiCtx *c, const UiImage *im, int cx, int foot, int k)

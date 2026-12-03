@@ -3082,12 +3082,36 @@ static const EidosUiRecipe recipe_wireless = {
  * confirmMenu 0x1C.
  *
  * The words are the game's: a/0/0/2 member 39, 0 GAME SYNC, 42 what it is.
+ *
+ * The login every Wi-Fi feature uses (overlay 115, wifilogin_proc.c and
+ * wifilogin_message.c; two programs: the login, and the goodbye after it)
+ * is the same scene with the game's sleeping Musharna.  Login work
+ * (WifiloginWork): task 0x30 (while YES and NO are up), disp 0x34, message
+ * 0x38, state 0x40 (its mode 0x04: 1 the dream world's page with Musharna,
+ * 0 the plain page of GTS and the Wi-Fi Club, whose question is a BmpMenu:
+ * row 0x2D).  Goodbye (WifiloginMsgWork): task 0x00, disp 0x04,
+ * message 0x08, state 0x10.  WifiloginMsg: window 0x2C (short, the words
+ * come in one by one), window2 0x30 (long), task 0x54 (its menu 0x74, its
+ * BmpMenu 0x78, the answer 0x7C, -1 until then); a
+ * window is up while the tile map of its BG holds its tiles.
+ * WifiloginDisp: mode 0x08, actors 0x99C (Musharna, its shadow).  The connection error
+ * (net_err.c, GFL_NET_ERR_ShowSimpleScreen) stops the program while it is
+ * up: an error is recorded (NetErrWork 0x5C), the upper screen shows BG1
+ * alone and the lower one nothing (its icon's window and sprites at most).
  */
 #define GS_OVERLAY 123
+#define WL_OVERLAY_LOGIN 115
 #define GS_PARTICLES 0x40F4u
 
 extern void *bw_dsref_ov000_d_021DA674 MN_WEAK;        /* the menu's ProcData */
 extern void *bw_dsref_ov000_d_021DA838 MN_WEAK;        /* GAME SYNC's */
+extern void *bw_dsref_gNetSaveMainProc MN_WEAK;         /* the login's ProcData */
+extern void *bw_dsref_gNetSaveRetryProc MN_WEAK;        /* the goodbye's */
+extern void *bw_dsref_gNetErrWork MN_WEAK;
+extern void *GAMESYSTEM_GetEvent(void *gameSystem) MN_WEAK;
+extern int   ov006_EVENT_WIFICLUB_Main(void *ev, int *seq, void *work) MN_WEAK;
+extern u32   GFL_NET_ERR_GetMessageId(void *info, u32 a) MN_WEAK;
+extern void *BG_SYS_GetBuf(int channel) MN_WEAK;
 extern void ov123_GSYNC_MENU_StateOpenConfirmMenu(void *) MN_WEAK;
 extern void ov123_GSYNC_MENU_StateConfirmSelect(void *) MN_WEAK;
 extern void ov123_GSYNC_MENU_StateSaveStart(void *) MN_WEAK;
@@ -3098,12 +3122,48 @@ extern void ov123_GSYNC_MENU_StateButtonsActive(void *) MN_WEAK;
 static int g_on_cur;                    /* the answer chosen by the keys (the game's menu takes none) */
 static const void *g_on_menu;
 
-/* 0 neither program, 1 the menu, 2 GAME SYNC. */
+/* The login's program, past its start: the game's own, or the Wi-Fi Club's,
+ * which its event runs (EVENT_WIFICLUB_Main's steps 10 and 31, the program
+ * list at 0x1C of its work). */
+static void *login_proc(void)
+{
+    void *gs = MN_GAME && bw_overlay_is_loaded(WL_OVERLAY_LOGIN) ? game_system() : NULL;
+    void *ev, *cur;
+    int k;
+
+    if (gs == NULL || &bw_dsref_gNetSaveMainProc == NULL || &bw_dsref_gNetSaveRetryProc == NULL) {
+        return NULL;
+    }
+    for (k = 0; k < 2; k++) {
+        cur = NULL;
+        if (k == 0) {
+            cur = current_proc(gs);
+        } else if (GAMESYSTEM_GetEvent != NULL && ov006_EVENT_WIFICLUB_Main != NULL && (ev = GAMESYSTEM_GetEvent(gs)) != NULL
+                   && (uintptr_t)rdp(ev, 0x04) == (uintptr_t)ov006_EVENT_WIFICLUB_Main
+                   && (rd32(ev, 0x08) == 10u || rd32(ev, 0x08) == 31u) && rdp(ev, 0x0C) != NULL) {
+            void *sys = rdp(rdp(ev, 0x0C), 0x1C);
+
+            cur = sys != NULL ? rdp(sys, 0x08) : NULL;
+        }
+        if (cur != NULL && rd32(cur, 0x04) == WL_OVERLAY_LOGIN && rd32(cur, 0x08) == 2u && rdp(cur, 0x14) != NULL
+            && (rdp(cur, 0x00) == bw_dsref_gNetSaveMainProc || rdp(cur, 0x00) == bw_dsref_gNetSaveRetryProc)) {
+            return cur;
+        }
+    }
+    return NULL;
+}
+
+/* 0 none of the programs, 1 the menu, 2 GAME SYNC, 3 the login, 4 the goodbye. */
 static int online_program(void)
 {
-    void *cur = app_work(GS_OVERLAY) != NULL ? current_proc(game_system()) : NULL;
-    const void *data = cur != NULL ? rdp(cur, 0x00) : NULL;
+    void *cur, *lp = login_proc();
+    const void *data;
 
+    if (lp != NULL) {
+        return rdp(lp, 0x00) == bw_dsref_gNetSaveMainProc ? 3 : 4;
+    }
+    cur = app_work(GS_OVERLAY) != NULL ? current_proc(game_system()) : NULL;
+    data = cur != NULL ? rdp(cur, 0x00) : NULL;
     if (data == NULL || &bw_dsref_ov000_d_021DA674 == NULL || &bw_dsref_ov000_d_021DA838 == NULL) {
         return 0;
     }
@@ -3141,6 +3201,33 @@ static void online_kosmos(EidosUiCtx *c, UiOnline *m)
     if (m->msg != NULL) {
         (void)ui_letters(NULL, m->msg, 0, 0, 0, 0, &mw, &mh);
     }
+    if (m->letter) {
+        int bx;
+
+        ui_online_letter(NULL, m, 0, 0, 0, 0, &mw, &mh);
+        w = mw + 40 > w ? (mw + 40 < cw - 16 ? mw + 40 : cw - 16) : w;
+        x = c->safe_l + (cw - w) / 2;
+        h = 34 + mh + 14 + (m->answer[0] != NULL ? 30 : 0);
+        y = c->safe_t + (avail - h) / 2;
+        ui_panel(c, x, y, w, h, CUT_DEF, 10, 0x0C0818u, 0x3C2466u, 250);
+        ui_header(c, x + 4, y + 4, w - 8, m->name, NULL, NULL, violet);
+        ui_online_letter(c, m, x + 18, y + 34, UI_WHITE, UI_INK, NULL, NULL);
+        if (m->busy) {
+            ui_spinner(c, x + w - 30, y + h - 28, (int)(m->frame / 4u), violet);
+        }
+        bx = x + w - 12;
+        for (i = 1; i >= 0 && m->answer[0] != NULL; i--) {
+            int bw = ui_text_w(m->answer[i], UI_FONT_LARGE) + 22 < 50 ? 50 : ui_text_w(m->answer[i], UI_FONT_LARGE) + 22;
+
+            m->answer_box[i].x = bx - bw;
+            m->answer_box[i].y = y + h - 32;
+            m->answer_box[i].w = bw;
+            m->answer_box[i].h = 22;
+            pill(c, bx - bw, y + h - 32, bw, 22, m->answer[i], m->cur == i, UI_CYAN, UI_CYAN2, UI_FONT_LARGE);
+            bx -= bw + 6;
+        }
+        return;
+    }
     if (m->scene) {
         const int sh = 100;
         int sx, sy, r;
@@ -3170,10 +3257,13 @@ static void online_kosmos(EidosUiCtx *c, UiOnline *m)
             }
         }
         if (m->mon != NULL) {
-            ui_online_stand(c, m->mon, x + w / 2, sy + 84, 2);
+            ui_online_stand(c, m->mon, x + w / 2, sy + 84, m->mon_k);
         }
         if (m->msg != NULL) {
             (void)ui_letters(c, m->msg, x + 18, sy + sh + 10, UI_WHITE, UI_INK, NULL, NULL);
+        }
+        if (m->busy) {
+            ui_spinner(c, x + w - 34, sy + sh + 12, (int)(m->frame / 4u), violet);
         }
         return;
     }
@@ -3226,15 +3316,117 @@ static void online_kosmos(EidosUiCtx *c, UiOnline *m)
     }
 }
 
+/* A window of the login is up: the tile map of its BG holds its tiles. */
+static int login_window_up(const u8 *win)
+{
+    const u16 *map;
+
+    if (win == NULL || ui_bmpwin_bmp(win) == NULL || BG_SYS_GetBuf == NULL || win[2] > 7) {
+        return 0;
+    }
+    map = (const u16 *)BG_SYS_GetBuf(win[2]);
+    return map != NULL && (map[win[4] * 32 + win[3]] & 0x3FFu) == (rd16(win, 0x0A) & 0x3FFu);
+}
+
+static void login_run(EidosUiCtx *c, const EidosUiFrame *in, const u8 *w, int program, UiOnline *m, u32 edge, int pressed)
+{
+    static const UiSheet sheet = { "a/1/4/3", 9, 3, 12, 25 };
+    static const char *const h_next[] = { "A", "Next" }, *const h_ask[] = { "A", "Choose", "B", "Back" };
+    static char err[400];
+    const UiThemeOps *th = ui_theme_active();
+    const u8 *msg = (const u8 *)rdp(w, program == 3 ? 0x38 : 0x08), *disp = (const u8 *)rdp(w, program == 3 ? 0x34 : 0x04);
+    const u8 *ew = &bw_dsref_gNetErrWork != NULL ? (const u8 *)bw_dsref_gNetErrWork : NULL;
+    static int want = -1;
+    const void *menu = NULL, *list = NULL;
+    u32 planes = (bw_io_read32(0x04000000u) >> 8) & 0x1Fu, sub = (bw_io_read32(0x04001000u) >> 8) & 0x1Fu;
+    int i, hit, failed = ew != NULL && rd32(ew, 0x5C) != 0u && (planes & 0xFu) == 2u && (sub == 0u || sub == 0x12u);
+
+    m->title = m->name = "Wi-Fi";
+    if (failed && GFL_NET_ERR_GetMessageId != NULL) {
+        /* the connection error's words, as the game prints them: the message, with the error's number */
+        char num[12];
+        const char *slots[1] = { num };
+
+        snprintf(num, sizeof num, "%05d", (int)rd32(ew, 0x48));
+        ui_game_text_fill(2, 0xE8, GFL_NET_ERR_GetMessageId((void *)(uintptr_t)(ew + 0x48), rd32(ew, 0x60)), slots, 1, err, (int)sizeof err);
+        m->text = err;
+        m->letter = 1;
+    } else if (msg != NULL) {
+        if (login_window_up((const u8 *)rdp(msg, 0x30))) {
+            m->msg = ui_bmpwin_bmp(rdp(msg, 0x30));
+            m->letter = 1;
+        } else if (login_window_up((const u8 *)rdp(msg, 0x2C))) {
+            m->msg = ui_bmpwin_bmp(rdp(msg, 0x2C));
+            m->busy = rdp(msg, 0x80) != NULL;           /* its time mark */
+        }
+        if (rdp(w, program == 3 ? 0x30 : 0x00) != NULL) {
+            if (rd32(msg, 0x54) == 0u) {
+                menu = rdp(msg, 0x74);
+                menu = ui_taskmenu_count(menu) == 2 ? menu : NULL;
+            } else if (rd32(msg, 0x7C) == 0xFFFFFFFFu) {
+                list = rdp(msg, 0x78);
+            }
+        }
+        if (disp != NULL && rd32(disp, 0x08) == 1u) {
+            m->mon = ui_dsmap_picture(rdp(disp, 0x99C), &sheet);
+            m->mon_k = 1;
+        } else {
+            m->letter = 1;
+        }
+    }
+    if (menu != NULL || list != NULL) {
+        m->answer[0] = game_text(2, 0xE8, 28, NULL);
+        m->answer[1] = game_text(2, 0xE8, 29, NULL);
+        m->cur = menu != NULL ? *(const u8 *)menu != 0 : ((const u8 *)list)[0x2D] != 0;
+        m->letter = 1;
+    }
+    if (list == NULL) {
+        want = -1;
+    } else if (want >= 0) {
+        /* the list's cursor moves by keys only: to the answer tapped, then A */
+        eidos_ui_press(m->cur == want ? BW_KEY_A : want ? BW_KEY_DOWN : BW_KEY_UP, 4);
+        want = m->cur == want ? -1 : want;
+    }
+    if (th != NULL && th->online != NULL) {
+        th->online(c, m);
+    } else {
+        online_kosmos(c, m);
+    }
+    if (m->answer[0] != NULL) {
+        hit = hint_bar(c, in, h_ask, 2);
+        for (i = 0; i < 2; i++) {
+            if (eidos_ui_hit(m->answer_box[i]) & EIDOS_UI_CLICK) {
+                if (menu != NULL) {
+                    ui_taskmenu_tap(menu, i);
+                } else {
+                    want = i;
+                }
+            }
+        }
+        if (hit == 0) {
+            eidos_ui_press(BW_KEY_A, 4);
+        } else if (hit == 1 || eidos_ui_right_click()) {
+            eidos_ui_press(BW_KEY_B, 4);
+        }
+        return;
+    }
+    hit = hint_bar(c, in, h_next, failed || (m->letter && !m->busy && m->msg != NULL) ? 1 : 0);
+    (void)edge;
+    if (hit == 0 || (pressed && (failed || (m->letter && !m->busy && m->msg != NULL)))) {
+        eidos_ui_press(BW_KEY_A, 4);
+    }
+}
+
 static void online_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const h_page[] = { "A", "Choose", "B", "Back" };
     static const char *const h_next[] = { "A", "Next" };
     const UiThemeOps *th = ui_theme_active();
-    void *w = app_work(GS_OVERLAY);
+    int program = online_program();
+    void *lp = program >= 3 ? login_proc() : NULL, *w = lp != NULL ? rdp(lp, 0x14) : app_work(GS_OVERLAY);
     u32 edge = eidos_ui_keys_pressed();
     UiOnline m;
-    int i, hit, scene = online_program() == 2, px, py, pressed = 0, released;
+    int i, hit, scene = program >= 2, px, py, pressed = 0, released;
 
     g_frame = in->frame;
     pend_pump();
@@ -3253,6 +3445,11 @@ static void online_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     m.name = wl_game_word(0, "GAME SYNC");
     m.line = game_text(2, 39, 42, NULL);
     m.lit = 1;
+    m.mon_k = 2;
+    if (program >= 3) {
+        login_run(c, in, w, program, &m, edge, pressed);
+        return;
+    }
     if (scene) {
         const u8 *disp = (const u8 *)rdp(w, 0x14), *words = (const u8 *)rdp(w, 0x18);
         const u8 *mon = (const u8 *)rdp(w, 0x0C);

@@ -222,6 +222,8 @@ u32 ui_text_colour(int index);
  * RGBA picture px of w x h. */
 int  ui_dsmap_ready(void);
 void ui_dsmap_ground(u8 *px, int w, int h, const UiImage *map, s32 scale, int sx, int sy);
+/* One of the game's sprites as a picture (NULL: not shown). */
+const UiImage *ui_dsmap_picture(void *actor, const UiSheet *sheet);
 /* One of the game's sprites is shown. */
 int  ui_dsmap_shows(void *actor);
 /* One of the game's sprites, blended by eva and evb (16 and 0: as it is). */

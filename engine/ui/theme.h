@@ -318,6 +318,8 @@ typedef struct UiOnline {
     const char *title;          /* "ONLINE" */
     const char *name, *line;    /* the tile's: "GAME SYNC", what it is (the game's line breaks) */
     const void *msg;            /* the game's message window's Bmp while one is up, else NULL */
+    int letter;                 /* a long message: no scene, the words alone in a panel */
+    const char *text;           /* a message that is no window's (the connection error), its lines broken: a letter */
     const char *answer[2];      /* while the game asks: YES and NO, else NULL */
     int cur;                    /* the chosen answer */
     int lit;                    /* the tile is lit (no message is up, or the pointer is on it) */
@@ -325,6 +327,7 @@ typedef struct UiOnline {
     unsigned frame;
     /* the scene: the Pokemon on the light, and what drifts past (a place in 256 x 192, its size in 1/256) */
     const UiImage *mon;
+    int mon_k;                  /* its size, 1 or 2 canvas pixels a pixel */
     struct { const UiImage *im; int x, y, size; } drift[UI_ONLINE_DRIFT];
     EidosUiRect tile, answer_box[2];    /* out */
 } UiOnline;
@@ -333,6 +336,8 @@ typedef struct UiOnline {
 /* The tile's line at (x, y) in `w`, small letters, lh apart: the game's line breaks when each line fits, else wrapped;
  * centred in w with `centre`.  Returns how many lines there are (c NULL: measures). */
 int ui_online_line(EidosUiCtx *c, int x, int y, int w, const char *s, u32 col, s32 shadow, int lh, int centre);
+/* A letter's words (m->msg or m->text): its size, or drawn at (x, y) with c. */
+void ui_online_letter(EidosUiCtx *c, const UiOnline *m, int x, int y, u32 ink, u32 shadow, int *w, int *h);
 /* A Pokemon's or an item's icon with its feet at (cx, foot), k canvas pixels a pixel. */
 void ui_online_stand(EidosUiCtx *c, const UiImage *im, int cx, int foot, int k);
 

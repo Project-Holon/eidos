@@ -1955,6 +1955,47 @@ static void plasma_online(EidosUiCtx *c, UiOnline *m)
     p.mid = y + total / 2;
     rx_accent(m->scene ? violet : blue);
 
+    if (m->letter) {
+        /* a long message: the plate as tall as its words, the answers under its right end */
+        int bw = 74;
+
+        ui_online_letter(NULL, m, 0, 0, 0, 0, &mw, &mh);
+        h = 34 + mh + 18;
+        qh = m->answer[0] != NULL ? 30 : 0;
+        total = h + (qh > 0 ? 5 + qh : 0);
+        y = c->safe_t + (avail - total) / 2;
+        half = W / 2 - 24 - total / 4;
+        half = half > 212 ? 212 : half;
+        p.mid = y + total / 2;
+        on_piece(c, &p, -half, half, y, y + h, 0x2A1E48u, 0x17112Cu, 252);
+        on_piece(c, &p, -half, half, y, y + 1, RX_WHITE, RX_WHITE, 255);
+        on_piece(c, &p, -half, half, y + h - 1, y + h, violet, violet, 255);
+        on_ends(c, &p, half, y, y + h, violet);
+        on_words(c, &p, y + 10, m->name, RX_WHITE, UI_FONT_LARGE, 1);
+        ui_online_letter(c, m, on_x(&p, 0, y + 34 + mh / 2) / FP - mw / 2, y + 34, R(RX_WHITE), R(0x000000u), NULL, NULL);
+        if (m->busy) {
+            ui_spinner(c, on_x(&p, half - 30, y + h - 18) / FP, y + h - 26, (int)(m->frame / 4u), R(violet));
+        }
+        for (i = 0; i < 2 && qh > 0; i++) {
+            int tw = ui_text_w(m->answer[i], UI_FONT_LARGE) + 34;
+
+            bw = tw > bw ? tw : bw;
+        }
+        for (i = 0; i < 2 && qh > 0; i++) {
+            int qy = y + h + 5, x0 = half + 16 - 2 * bw - 4 + i * (bw + 4), on = m->cur == i;
+
+            on_piece(c, &p, x0, x0 + bw, qy, qy + qh, on ? RX_WHITE : 0x303236u, on ? 0xDCDCE4u : 0x1A1B1Eu, 252);
+            on_piece(c, &p, x0, x0 + 6, qy, qy + qh, on ? violet : 0x606468u, on ? violet : 0x606468u, 255);
+            ui_text(c, on_x(&p, x0 + bw / 2 + 3, qy + qh / 2) / FP - ui_text_w(m->answer[i], UI_FONT_LARGE) / 2,
+                    qy + ui_text_y(qh, UI_FONT_LARGE), m->answer[i], R(on ? 0x101216u : RX_WHITE), on ? -1 : (s32)R(0x000000u),
+                    UI_FONT_LARGE, 1);
+            m->answer_box[i].x = on_x(&p, x0, qy + qh / 2) / FP;
+            m->answer_box[i].y = qy;
+            m->answer_box[i].w = bw;
+            m->answer_box[i].h = qh;
+        }
+        return;
+    }
     if (m->scene) {
         static const u8 at[6][2] = { { 84, 13 }, { 71, 35 }, { 57, 12 }, { 43, 26 }, { 78, 56 }, { 28, 11 } };
         int foot = y + h - 46, cx = p.cx2 / 2;
@@ -1981,10 +2022,13 @@ static void plasma_online(EidosUiCtx *c, UiOnline *m)
             }
         }
         if (m->mon != NULL) {
-            ui_online_stand(c, m->mon, cx, foot - 16, 2);
+            ui_online_stand(c, m->mon, cx, foot - 16, m->mon_k);
         }
         if (m->msg != NULL) {
             (void)ui_letters(c, m->msg, on_x(&p, 0, foot + 23) / FP - mw / 2, foot + (46 - mh) / 2, R(RX_WHITE), R(0x000000u), NULL, NULL);
+        }
+        if (m->busy) {
+            ui_spinner(c, on_x(&p, half - 30, foot + 23) / FP, foot + 16, (int)(m->frame / 4u), R(violet));
         }
         return;
     }
