@@ -120,7 +120,7 @@ struct EidosGl {
     int s3d2;                      /* the screen whose 3D the 2D shader
                                       composes (phase 3), -1 none          */
     int s3d2_w, s3d2_h;            /* ... and the size it is shown at      */
-    int s3d_from2d;                /* s3d's screens come from the 2D shader */
+    int s3d_from2d;                /* s3d's screens come from the 2D shader; 2: the 3D alone is shown */
     int edge_mode;                 /* outlines: 0 off, 1 thin, 2 DS pixel  */
     GLuint behind_tex;
     GLuint zero_tex;               /* the screen with a black 3D layer, or 0 */

@@ -68,8 +68,8 @@ static void op_set_3d(EidosGpu *g, int screen, const unsigned char *behind, int 
                       float bfac, int dilate)
 { eidos_gl_set_3d(gl(g), screen, behind, w, h, bmode, bfac, dilate); }
 static void op_set_3d2d(EidosGpu *g, int screen) { eidos_gl_set_3d2d(gl(g), screen); }
-static void op_set_3d_from2d(EidosGpu *g, int screen, int bmode, float bfac)
-{ eidos_gl_set_3d_from2d(gl(g), screen, bmode, bfac); }
+static void op_set_3d_from2d(EidosGpu *g, int screen, int bmode, float bfac, int only)
+{ eidos_gl_set_3d_from2d(gl(g), screen, bmode, bfac, only); }
 static void op_set_3d2d_shown(EidosGpu *g, int w, int h) { eidos_gl_set_3d2d_shown(gl(g), w, h); }
 static void op_set_world_backdrop(EidosGpu *g, unsigned rgb)
 { eidos_gl_set_world_backdrop(gl(g), rgb); }

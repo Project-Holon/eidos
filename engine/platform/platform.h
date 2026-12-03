@@ -483,6 +483,11 @@ void eidos_platform_set_view(EidosPlatform *p, const struct EidosUiView *v);
 void eidos_platform_set_ui_canvas(EidosPlatform *p,
                                   const struct EidosUiCanvas *c);
 int  eidos_platform_world_active(const EidosPlatform *p);
+/* The DS screens (bit 0 top, bit 1 bottom) whose 2D pictures this frame's
+ * window can show.  only3d_screen: the screen whose 3D the GPU draws at the
+ * window's size this frame (its 2D may then be left out when the view hides
+ * it), -1 none.  Both outside the one-screen world. */
+int  eidos_platform_world_needs(const EidosPlatform *p, int only3d_screen);
 /* The one-screen world shows `screen` (0 top, 1 bottom) as its 3D alone, the
  * screen's 2D layers left out (the title): nothing looks at that screen's
  * 2D pictures. */
@@ -578,8 +583,9 @@ void eidos_platform_set_screen_fill(EidosPlatform *p, int screen, u32 level);
  * window's shape), with the screen, the screen with the 3D off and the one
  * over black made by the 2D shader at the next present instead of the CPU.
  * bmode and bfac as eidos_platform_set_3d. */
+/* only: the 3D alone is shown (its 2D hidden), no 2D picture of the screen is read. */
 int  eidos_platform_set_3d_from2d(EidosPlatform *p, int screen, const struct G3dSnapshot *snap, int n,
-                                  int bmode, float bfac);
+                                  int bmode, float bfac, int only);
 /* The multiple of the last presented frame (1 before the first). */
 int  eidos_platform_frame_scale(const EidosPlatform *p);
 

@@ -1119,6 +1119,13 @@ void g2d_tables_init(void);
 void g2d_par_run(unsigned n, void (*fn)(void *ctx, unsigned index), void *ctx);
 unsigned g2d_par_workers(void);
 
+/* The engines (bit 0 main, bit 1 sub) the next g2d_hw_render_dsmem_adaptive_ex
+ * leaves out: their screens' pixels stay as they were, and their GPU frames
+ * (g2d_gpu_frame) are not valid.  In a frame with a display capture, which
+ * reads the main engine, the main engine is made anyway, unless bit 2 leaves
+ * the capture out too (its bank then stays as it was). */
+void g2d_hw_leave_out(u32 engines);
+
 int g2d_hw_render_dsmem_adaptive_ex(u32 scale, const u8 *rgba3d, u8 *top,
                                     u8 *bottom, u32 unsupported[2],
                                     u32 screen_scale[2], u8 *behind,

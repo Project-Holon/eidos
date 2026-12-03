@@ -1258,14 +1258,14 @@ void eidos_gl_set_3d(EidosGl *g, int screen, const unsigned char *behind,
     g->dilate = dilate;
 }
 
-void eidos_gl_set_3d_from2d(EidosGl *g, int screen, int bmode, float bfac)
+void eidos_gl_set_3d_from2d(EidosGl *g, int screen, int bmode, float bfac, int only)
 {
     if (g == NULL) {
         return;
     }
     g->s3d2 = -1;
     g->s3d = screen;
-    g->s3d_from2d = 1;
+    g->s3d_from2d = only ? 2 : 1;
     g->has_zero = 0;
     g->bmode = bmode;
     g->bfac = bfac;
@@ -1753,9 +1753,10 @@ static void one_blur(EidosGl *g, int out_w, int out_h)
 static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
 {
     const int s = g_one.screen;
-    const int use_w = g_one.progw != 0 && g->prog3 != 0 && g->tw[s] != 0 &&
-                      s != g->cap_screen && g->behind_w == g->tw[s] &&
-                      g->behind_h == g->th[s] &&
+    /* (the 3D alone, its 2D hidden: the screen's own pictures are not read) */
+    const int only = g->s3d_from2d == 2 && g_one.hide2d;
+    const int use_w = g_one.progw != 0 && g->prog3 != 0 && s != g->cap_screen &&
+                      (only || (g->tw[s] != 0 && g->behind_w == g->tw[s] && g->behind_h == g->th[s])) &&
                       eidos_gl_3d_matches(g, s, g_one.crop ? g_one.ds.w : out_w,
                                           g_one.crop ? g_one.ds.h : out_h);
     int blur = g_one.blur && g_one.progb != 0;

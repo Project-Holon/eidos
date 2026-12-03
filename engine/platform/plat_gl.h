@@ -144,7 +144,7 @@ void eidos_gl_set_3d(EidosGl *gl, int screen, const unsigned char *behind,
 void eidos_gl_set_3d2d(EidosGl *gl, int screen);
 /* eidos_gl_set_3d's composite, with its screens (the screen with the
  * sentinel 3D, the 3D off, a black 3D) made by eidos_gl2d_compose. */
-void eidos_gl_set_3d_from2d(EidosGl *gl, int screen, int bmode, float bfac);
+void eidos_gl_set_3d_from2d(EidosGl *gl, int screen, int bmode, float bfac, int only);
 /* The size that screen is shown at in the window (the composite is made at
  * least that big). */
 void eidos_gl_set_3d2d_shown(EidosGl *gl, int w, int h);

@@ -2393,7 +2393,15 @@ void g2d_hw_box_downsample(const u8 *src, u32 scale, u8 *dst)
  */
 /* The engines of one frame as tasks of the worker pool: they only read the
  * hardware state and each writes its own buffer. */
+static u32 g_leave_out;            /* g2d_hw_leave_out */
+
+void g2d_hw_leave_out(u32 engines)
+{
+    g_leave_out = engines & 7u;
+}
+
 typedef struct EngineJobs {
+    u32 leave;              /* g2d_hw_leave_out's bits */
     const G2dHwState *hw;
     const u8 *rgba3d;
     u32 main_scale, sub_scale;
@@ -2407,6 +2415,11 @@ static void engine_task(void *arg, unsigned i)
 {
     EngineJobs *j = (EngineJobs *)arg;
 
+    if (i < 2u && (j->leave & (1u << i)) != 0) {
+        g_gpu_frames[i].valid = 0;
+        g_gpu_skipped[i] = 0;
+        return;
+    }
     if (i == 0) {
         j->main_rc = render_engine(j->hw, G2D_HW_MAIN, j->main_scale, j->rgba3d,
                                    j->main_out, &j->main_flags,
@@ -2427,6 +2440,7 @@ static int render_scaled_impl(const G2dHwState *hw, u32 scale, int adaptive,
 {
     int main_on_top = (bw_rd16(hw->io + REG_POWCNT1) & 0x8000u) != 0;
     u32 cap = bw_rd32(hw->io + (G2D_HW_DISPCAPCNT - BW_DS_IO_BASE));
+    const int no_cap = adaptive && (g_leave_out & 5u) == 5u;       /* the capture is left out */
     u32 flags[2] = { 0, 0 };
     u8 *graphics6 = NULL;
     u8 *down3d = NULL;       /* the 1x 3D frame, scale > 1 and capturing */
@@ -2456,7 +2470,7 @@ static int render_scaled_impl(const G2dHwState *hw, u32 scale, int adaptive,
         screen_scale[main_on_top ? 0 : 1] = main_scale;
         screen_scale[main_on_top ? 1 : 0] = sub_scale;
     }
-    if (cap & 0x80000000u) {
+    if ((cap & 0x80000000u) && !no_cap) {
         if (scale > 1u && rgba3d != NULL) {
             down3d = (u8 *)malloc((size_t)SCREEN_PX * 4u);
             if (down3d == NULL) {
@@ -2496,6 +2510,10 @@ static int render_scaled_impl(const G2dHwState *hw, u32 scale, int adaptive,
         EngineJobs jobs;
 
         memset(&jobs, 0, sizeof(jobs));
+        jobs.leave = adaptive ? g_leave_out : 0u;
+        if ((cap & 0x80000000u) != 0 && !no_cap) {
+            jobs.leave &= ~1u;
+        }
         jobs.hw = hw;
         jobs.rgba3d = rgba3d;
         jobs.main_scale = main_scale;
@@ -2503,8 +2521,7 @@ static int render_scaled_impl(const G2dHwState *hw, u32 scale, int adaptive,
         jobs.main_graphics6 = main_scale > 1u ? NULL : graphics6;
         jobs.sub_scale = sub_scale;
         jobs.sub_out = main_on_top ? bottom : top;
-        jobs.behind = (behind != NULL && main_3d && main_scale == 1u) ? behind
-                                                                      : NULL;
+        jobs.behind = (behind != NULL && main_3d && main_scale == 1u && (jobs.leave & 1u) == 0) ? behind : NULL;
         {
             /* the screen and the screen with its 3D layer off read the same
              * main-engine VRAM: gathered once for both */
@@ -2532,7 +2549,7 @@ static int render_scaled_impl(const G2dHwState *hw, u32 scale, int adaptive,
         }
         eidos_prof_end(EIDOS_PROF_MAIN, t0);
     }
-    if ((cap & 0x80000000u) && rc == 0) {
+    if ((cap & 0x80000000u) && rc == 0 && !no_cap) {
         capture(hw, cap, cap3d, graphics6, &flags[0]);
     }
     g_gpu_hold = 0;
@@ -2653,6 +2670,7 @@ int g2d_hw_render_dsmem_adaptive_ex(u32 scale, const u8 *rgba3d, u8 *top,
     }
     rc = render_scaled_impl(&hw, scale, 1, rgba3d, top, bottom, unsupported,
                             screen_scale, behind, behind_done);
+    g_leave_out = 0;
     cap = bw_io_read32(G2D_HW_DISPCAPCNT);
     if (cap & 0x80000000u) {
         bw_io_write32(G2D_HW_DISPCAPCNT, cap & 0x7FFFFFFFu);

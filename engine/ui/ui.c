@@ -442,8 +442,18 @@ void eidos_ui_want_objs(int screen)
 
 static int g_screens_read, g_screens_now;
 
+static void (*g_screen_maker)(int screen);
+
+void eidos_ui_set_screen_maker(void (*make)(int screen))
+{
+    g_screen_maker = make;
+}
+
 void eidos_ui_screen_note(int screen)
 {
+    if (g_screen_maker != NULL) {
+        g_screen_maker(screen & 1);
+    }
     g_screens_now |= 1 << (screen & 1);
 }
 

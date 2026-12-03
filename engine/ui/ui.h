@@ -389,6 +389,8 @@ int  eidos_ui_objs_wanted(void);
  * page reads (eidos_ui_screens_read, one bit each, the last frame's). */
 extern void eidos_ui_screen_note(int screen) __attribute__((weak));     /* (the tests link recipes without ui.c) */
 int eidos_ui_screens_read(void);
+/* The platform's: called before a read, makes the screen's picture now when the last frame left it out. */
+void eidos_ui_set_screen_maker(void (*make)(int screen));
 
 static inline const u8 *eidos_ui_screen(const EidosUiFrame *in, int screen)
 {

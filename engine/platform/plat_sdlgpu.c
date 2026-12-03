@@ -480,9 +480,10 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     const int boxed = s->has_box && !(s->blur_amount > 0) && s->box.x + s->box.w <= t.w && s->box.y + s->box.h <= t.h;
     const int wx = boxed ? s->box.x : 0, wy = boxed ? s->box.y : 0, ww = boxed ? s->box.w : t.w;
     int wh = boxed ? s->box.h : t.h - (s->bottom > 0 && s->bottom < t.h / 2 ? s->bottom : 0);
-    int use_w = s->p_world != NULL && s->screen[sc].tex != NULL && sc != s->cap_screen &&
-                s->behind.tex != NULL && s->behind.w == s->screen[sc].w &&
-                s->behind.h == s->screen[sc].h &&
+    /* (the 3D alone, its 2D hidden: the screen's own pictures are bound and not read) */
+    int only = s->s3d_from2d == 2 && s->hide2d;
+    int use_w = s->p_world != NULL && s->screen[sc].tex != NULL && sc != s->cap_screen && s->behind.tex != NULL &&
+                (only || (s->behind.w == s->screen[sc].w && s->behind.h == s->screen[sc].h)) &&
                 matches_3d(s, sc, s->crop ? s->ds.w : ww, s->crop ? s->ds.h : wh);
     int blur = s->blur_amount > 0 && s->p_blur != NULL;
     int frozen = s->frozen_ok && s->frozen != NULL && s->frozen_w == t.w && s->frozen_h == wh;
@@ -1035,13 +1036,13 @@ static void op_set_3d2d(EidosGpu *g, int screen)
     s->s3d = -1;
     s->s3d2 = screen == 0 || screen == 1 ? screen : -1;
 }
-static void op_set_3d_from2d(EidosGpu *g, int screen, int bmode, float bfac)
+static void op_set_3d_from2d(EidosGpu *g, int screen, int bmode, float bfac, int only)
 {
     SdlGpu *s = sg(g);
 
     s->s3d2 = -1;
     s->s3d = screen;
-    s->s3d_from2d = 1;
+    s->s3d_from2d = only ? 2 : 1;
     s->has_zero = 0;
     s->bmode = bmode;
     s->bfac = bfac;

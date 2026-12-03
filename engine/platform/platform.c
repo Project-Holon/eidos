@@ -59,6 +59,7 @@ struct EidosPlatform {
     u32  ui_gen;                   /* the canvas generation last uploaded    */
     int  ui_gen_ok;
     int  ui_cw, ui_ch, ui_ck;      /* the canvas shown: size and scale       */
+    const struct EidosUiCanvas *ui_canvas;  /* ... itself, this frame's; NULL none */
     int  m_pressed, m_released, m_rpressed, m_wheel;   /* this pump's edges  */
 
     int layout;
@@ -2346,6 +2347,8 @@ void eidos_platform_present_nn(EidosPlatform *p, const u8 *top, int n_top,
         bytes = (size_t)SCREEN_W * (size_t)nn[i] * SCREEN_H * (size_t)nn[i] * 4u;
         if (src[i] != NULL) {
             memcpy(p->shadow[i], src[i], bytes);
+        } else if (p->gl != NULL && p->gpu2d_frame[i] == NULL && p->presented) {
+            continue;               /* not made this frame: nothing shows it */
         }
         if (p->gl != NULL) {
             /* a screen the GPU composed is in its texture already
@@ -2513,7 +2516,7 @@ int eidos_platform_set_3d(EidosPlatform *p, int screen, const u8 *behind,
 }
 
 int eidos_platform_set_3d_from2d(EidosPlatform *p, int screen, const struct G3dSnapshot *snap, int n,
-                                 int bmode, float bfac)
+                                 int bmode, float bfac, int only)
 {
     if (!eidos_platform_gpu3d(p) || snap == NULL || screen < 0 || screen > 1) {
         return -1;
@@ -2522,7 +2525,7 @@ int eidos_platform_set_3d_from2d(EidosPlatform *p, int screen, const struct G3dS
         eidos_gpu_set_3d(p->gl, -1, NULL, 0, 0, 0, 0.f, 0);
         return -1;
     }
-    eidos_gpu_set_3d_from2d(p->gl, screen, bmode, bfac);
+    eidos_gpu_set_3d_from2d(p->gl, screen, bmode, bfac, only);
     return 0;
 }
 
@@ -2584,6 +2587,7 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
     if (p == NULL || p->gl == NULL) {
         return;
     }
+    p->ui_canvas = NULL;
     if (p->layout != EIDOS_LAYOUT_ONE || c == NULL || c->rgba == NULL ||
         c->w <= 0 || c->h <= 0 || c->k <= 0) {
         eidos_gpu_one_canvas(p->gl, NULL, 0, 0, NULL);
@@ -2610,6 +2614,7 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
         p->ui_cw = c->w;
         p->ui_ch = c->h;
         p->ui_ck = c->k;
+        p->ui_canvas = c;
         eidos_gpu_one_canvas(p->gl, up, c->w, c->h, &r);
     }
 }
@@ -2617,6 +2622,46 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
 int eidos_platform_world_active(const EidosPlatform *p)
 {
     return world_active(p);
+}
+
+/* Whether the interface covers the whole window with opaque pixels. */
+static int canvas_covers(const EidosPlatform *p)
+{
+    const EidosUiCanvas *c = p->ui_canvas;
+    int ow = 0, oh = 0;
+    size_t i, n;
+
+    if (c == NULL || c->rgba == NULL) {
+        return 0;
+    }
+    out_size(p, &ow, &oh);
+    if (c->w * c->k < ow || c->h * c->k < oh) {
+        return 0;
+    }
+    n = (size_t)c->w * (size_t)c->h;
+    for (i = 0; i < n; i++) {
+        if (c->rgba[i * 4u + 3u] != 255u) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int eidos_platform_world_needs(const EidosPlatform *p, int only3d_screen)
+{
+    const EidosUiView *v;
+
+    if (!world_active(p)) {
+        return 3;
+    }
+    v = &p->ui_view;
+    if (v->follow_3d) {
+        return 3;
+    }
+    if (v->hold_world || (v->hide_2d && (only3d_screen == (v->world_screen & 1) || canvas_covers(p)))) {
+        return 0;
+    }
+    return 1 << (v->world_screen & 1);
 }
 
 int eidos_platform_world_2d_hidden(const EidosPlatform *p, int screen)

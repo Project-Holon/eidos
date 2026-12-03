@@ -76,7 +76,8 @@ typedef struct EidosGpuOps {
     void (*set_3d)(EidosGpu *g, int screen, const unsigned char *behind, int w, int h,
                    int bmode, float bfac, int dilate);
     void (*set_3d2d)(EidosGpu *g, int screen);
-    void (*set_3d_from2d)(EidosGpu *g, int screen, int bmode, float bfac);
+    /* only: the screen shows its 3D alone (its 2D hidden), so its 2D pictures need not be there */
+    void (*set_3d_from2d)(EidosGpu *g, int screen, int bmode, float bfac, int only);
     void (*set_3d2d_shown)(EidosGpu *g, int w, int h);
     void (*set_world_backdrop)(EidosGpu *g, unsigned rgb);
     void (*set_3d_zero)(EidosGpu *g, const unsigned char *zero, int w, int h);
@@ -175,8 +176,8 @@ static inline void eidos_gpu_set_3d(EidosGpu *g, int screen, const unsigned char
                                     int h, int bmode, float bfac, int dilate)
 { g->ops->set_3d(g, screen, behind, w, h, bmode, bfac, dilate); }
 static inline void eidos_gpu_set_3d2d(EidosGpu *g, int screen) { g->ops->set_3d2d(g, screen); }
-static inline void eidos_gpu_set_3d_from2d(EidosGpu *g, int screen, int bmode, float bfac)
-{ g->ops->set_3d_from2d(g, screen, bmode, bfac); }
+static inline void eidos_gpu_set_3d_from2d(EidosGpu *g, int screen, int bmode, float bfac, int only)
+{ g->ops->set_3d_from2d(g, screen, bmode, bfac, only); }
 static inline void eidos_gpu_set_3d2d_shown(EidosGpu *g, int w, int h)
 { g->ops->set_3d2d_shown(g, w, h); }
 static inline void eidos_gpu_set_world_backdrop(EidosGpu *g, unsigned rgb)

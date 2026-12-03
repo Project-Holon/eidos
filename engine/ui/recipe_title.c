@@ -268,34 +268,6 @@ static void logo_load(void)
     free(pal);
 }
 
-/* How bright the screen's logo is now against the stored copy, 0 to 255:
- * the game fades the screens in and out. */
-static int logo_fade(const u8 *screen)
-{
-    long cur = 0, ref = 0;
-    int x, y;
-
-    if (screen == NULL || g_logo_have != 1) {
-        return 255;
-    }
-    for (y = 0; y < LOGO_H; y += 2) {
-        for (x = 0; x < LOGO_W; x += 2) {
-            const u8 *q = g_logo_px + ((size_t)y * LOGO_W + (size_t)x) * 4;
-            const u8 *p = screen + ((size_t)y * 256 + (size_t)x) * 4;
-
-            if (q[3] != 0) {
-                ref += (long)q[0] + q[1] + q[2];
-                cur += (long)p[0] + p[1] + p[2];
-            }
-        }
-    }
-    if (ref <= 0) {
-        return 255;
-    }
-    cur = cur * 255 / ref;
-    return cur > 255 ? 255 : (int)cur;
-}
-
 /* The logo's box in the source: the rows and columns that hold pixels. */
 static int logo_bounds(int *x0, int *y0, int *x1, int *y1)
 {
@@ -416,25 +388,123 @@ static int title_match(void)
     return scene(NULL) == TT_SCENE_TITLE;
 }
 
-/* Whether the game's own PRESS START shows on the other screen now: bright
- * pixels in the band it uses (y 158 to 178). */
-static int game_press_start_visible(const u8 *screen)
+/*
+ * The title by the game's own state (the game's startmenu.c, TitleDemoWork).
+ * The logo is the sub engine's BG3 and fades with that engine's master
+ * brightness (FADE_Start's); PRESS START is the title's one sprite on the sub
+ * engine, which blinks by its own animation and goes off with the OBJ plane
+ * when START is pressed or the attract view begins.
+ */
+#define TD_STATE 0x00u          /* TitleDemoWork.state: the sprite is there from 2 (the parts are made in 1) */
+#define TD_STATE_MADE 2u
+#define TD_STATE_LAST 6u        /* ... to 6 (7 deletes them, the actor's pointer stays) */
+#define TD_ACTOR 0x58u          /* TitleDemoWork.sprites.actor */
+
+extern u16 CLACT_GetActorAnimIndex(void *actor) TT_WEAK;
+extern u32 bw_io_read16(u32 addr) TT_WEAK;
+extern u32 bw_io_read32(u32 addr) TT_WEAK;
+
+/* How bright the logo is now against itself at full, 0 to 255: each of its
+ * 5-bit channels through the 6-bit stage and the master brightness, as the
+ * DS shows it. */
+static int title_logo_level(void)
 {
-    int x, y, n = 0;
+    static long hist[32];
+    static u32 gen = 0xFFFFFFFFu;
+    u32 mb = bw_io_read16(0x0400106Cu), mode = (mb >> 14) & 3u, f = mb & 0x1Fu, c;
+    long cur = 0, ref = 0;
 
-    if (screen == NULL) {
-        return -1;
+    if (g_logo_have != 1) {
+        return 255;
     }
-    for (y = 160; y < 176; y++) {
-        for (x = 80; x < 176; x++) {
-            const u8 *p = screen + ((size_t)y * 256 + (size_t)x) * 4;
+    if (gen != eidos_ui_data_generation()) {
+        int x, y;
 
-            if (p[0] > 200 && p[1] > 200 && p[2] > 200) {
-                n++;
+        gen = eidos_ui_data_generation();
+        memset(hist, 0, sizeof hist);
+        for (y = 0; y < LOGO_H; y += 2) {
+            for (x = 0; x < LOGO_W; x += 2) {
+                const u8 *q = g_logo_px + ((size_t)y * LOGO_W + (size_t)x) * 4;
+
+                if (q[3] != 0) {
+                    hist[((u32)q[0] * 31u + 127u) / 255u]++;
+                    hist[((u32)q[1] * 31u + 127u) / 255u]++;
+                    hist[((u32)q[2] * 31u + 127u) / 255u]++;
+                }
             }
         }
     }
-    return n > 30;
+    if ((bw_io_read32(0x04001000u) & 0x0800u) == 0u) {
+        return 0;                       /* the logo's layer is off */
+    }
+    if (f > 16u) {
+        f = 16u;
+    }
+    for (c = 0; c < 32u; c++) {
+        u32 c6 = c != 0u ? c * 2u + 1u : 0u, v = c * 255u / 31u;
+
+        ref += hist[c] * (long)v;
+        if (f != 0u && mode == 1u) {
+            v = (c6 + (((63u - c6) * f) >> 4)) * 255u / 63u;
+        } else if (f != 0u && mode == 2u) {
+            v = (c6 - ((c6 * f) >> 4)) * 255u / 63u;
+        }
+        cur += hist[c] * (long)v;
+    }
+    if (ref <= 0) {
+        return 255;
+    }
+    cur = cur * 255 / ref;
+    return cur > 255 ? 255 : (int)cur;
+}
+
+/* PRESS START's sprite shows its lit picture (its animation's second one). */
+static int title_sprite_lit(void)
+{
+    TtProc *p = NULL;
+    void *actor;
+    u32 state;
+
+    if (scene(&p) != TT_SCENE_TITLE || p->work == NULL || CLACT_GetActorAnimIndex == NULL) {
+        return 0;
+    }
+    state = rd8(p->work, TD_STATE);
+    if (state < TD_STATE_MADE || state > TD_STATE_LAST) {
+        return 0;
+    }
+    actor = rdp(p->work, TD_ACTOR);
+    return actor != NULL && CLACT_GetActorAnimIndex(actor) == 1u;
+}
+
+/*
+ * The title as the game's screen shows it this frame.  The state read here is
+ * the one the game is at; the screen shows it later: the brightness and the
+ * layers a frame on, the sprite three (its animation steps, its OBJ is written,
+ * the frame is shown).
+ */
+static int g_lit[4], g_logo_now, g_logo_shown, g_obj_now, g_obj_shown, g_flash_now, g_flash_shown;
+
+static void title_step(void)
+{
+    u32 mb = bw_io_read16(0x0400106Cu);
+
+    g_lit[3] = g_lit[2];
+    g_lit[2] = g_lit[1];
+    g_lit[1] = g_lit[0];
+    g_lit[0] = title_sprite_lit();
+    g_logo_shown = g_logo_now;
+    g_logo_now = title_logo_level();
+    g_obj_shown = g_obj_now;
+    g_obj_now = (bw_io_read32(0x04001000u) & 0x1000u) != 0u;
+    g_flash_shown = g_flash_now;
+    /* the cut to the attract view: a fade from white, while even black is as bright as the prompt (200 of 255) */
+    g_flash_now = ((mb >> 14) & 3u) == 1u && ((63u * (mb & 0x1Fu)) >> 4) * 255u / 63u > 200u;
+}
+
+/* PRESS START is on the game's screen, or under the attract view's flash. */
+static int title_press_start(void)
+{
+    return (g_lit[3] && g_obj_shown) || g_flash_now || g_flash_shown;
 }
 
 static int g_title_seen;        /* frames since the title began            */
@@ -459,16 +529,17 @@ static float title_zoom(const EidosUiFrame *in)
 
 static void title_reset(void)
 {
-    g_started = 0;
-    g_title_seen = 0;
     g_ps_last = 0;
     g_ps_ref = -1;
     g_ps_prev = 0;
+    g_lit[0] = g_lit[1] = g_lit[2] = g_lit[3] = 0;
+    g_logo_now = g_logo_shown = g_obj_now = g_obj_shown = g_flash_now = g_flash_shown = 0;
+    g_started = 0;
+    g_title_seen = 0;
 }
 
 static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
-    const u8 *other = eidos_ui_screen(in, 1 - (view->world_screen ? 1 : 0));
     EidosUiCanvas *cv = c->canvas;
     int W = cv->w, H = cv->h, m, lw, y, vis, hh;
     static const char *const hints[] = { "START", "Start" };
@@ -483,22 +554,22 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     g_title_seen++;
     g_title_passed = 1;
 
-    /* the logo, faded as the screen that is not the 3D one fades it */
+    title_step();
+
+    /* the logo, faded as the game fades it */
     logo_load();
     m = clampi(W / 28, 6, 22);
     lw = clampi(W * 30 / 100, 100, 200);
-    logo_draw(c, m, m, lw, logo_fade(other));
+    logo_draw(c, m, m, lw, g_logo_shown);
 
-    /* PRESS START: the game's blink (visible 64 frames, hidden 32) while its
-     * band shows it; after the attract swap the band is empty and the same
-     * rhythm goes on from the last time it came on */
-    vis = game_press_start_visible(other);
+    /* PRESS START: the game's blink (visible 64 frames, hidden 32) while the
+     * game shows it; after the attract swap it does not, and the same rhythm
+     * goes on from the last time it came on */
+    vis = title_press_start();
     if (vis > 0 && g_ps_prev <= 0) {
         g_ps_ref = (int)in->frame;
     }
-    if (vis >= 0) {
-        g_ps_prev = vis;
-    }
+    g_ps_prev = vis;
     if (vis > 0) {
         g_ps_last = (int)in->frame + 1;
     }
@@ -571,8 +642,8 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     ui_hints(c, H - ui_bar_h(c), W, hints, 1, keys);
     dbg = getenv("EIDOS_TITLE_DEBUG");
     if (dbg != NULL && ((in->frame % 30) == 0 || dbg[0] == '2')) {
-        fprintf(stderr, "title: frame %u ws %d vis %d logo %d\n", in->frame,
-                view->world_screen, vis, g_logo_have);
+        fprintf(stderr, "title: frame %u ws %d press start %d logo %d\n", in->frame,
+                view->world_screen, vis, g_logo_shown);
     }
 }
 

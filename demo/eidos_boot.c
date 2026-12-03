@@ -366,6 +366,9 @@ typedef struct BootRun {
     u8 *hi_top;        /* the window's frames, 256n x 192n               */
     u8 *hi_bottom;
     u32 hi_n;          /* the n those buffers are sized for              */
+    u32 stale;         /* the screens (bit 0 top, 1 bottom) the last frame did not make */
+    int only3d;        /* the frame shows the 3D alone: its 2D is not made */
+    int nocap;         /* ... and the display capture nothing shows is not made */
     u8 *behind;        /* the 3D screen with its 3D layer off, 256x192   */
     u8 *ui_px[2];      /* the screens at 1x for the interface layer (ONE) */
     u8 *ui_objs[2];    /* their OBJ layers alone, when a recipe asks      */
@@ -943,7 +946,9 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
         *why = snap == NULL ? "no snapshot" : snap->unsupported != 0u ? "a feature the GPU path lacks" : "";
         return;
     }
-    if (run->gpu2d3d) {
+    if (run->only3d) {
+        ;       /* the 3D alone is shown: no 2D of its screen (below) */
+    } else if (run->gpu2d3d) {
         /* phase 3: the 2D shader composes the 3D from the GPU's frame */
         const G2dGpuFrame *mf = g2d_gpu_frame(0);
 
@@ -1001,10 +1006,10 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
          * second compose of the main screen every frame for nothing. */
         const u8 *zero = NULL;
 
-        if (run->gpu2d3d) {
+        if (run->gpu2d3d || run->only3d) {
             if (eidos_platform_set_3d_from2d(run->plat, screen, snap, eidos_settings_internal_scale(),
                                              bmode == 1u || bmode == 2u ? (int)bmode : 0,
-                                             (float)f / 16.f) == 0) {
+                                             (float)f / 16.f, run->only3d) == 0) {
                 run->gpu3d_ok = 1;
             } else {
                 *why = "the GPU did not draw the frame (set_3d_from2d)";
@@ -1099,9 +1104,132 @@ static u8 *boot_sentinel(BootRun *run)
 typedef struct BootCapture {
     int plan, blend, bank, eva, evb;
     int no2d;           /* the one-screen world shows this screen's 3D alone */
+    int only;           /* ... and the capture is not made */
     const u8 *bankp;
     const u8 *b1x;
 } BootCapture;
+
+/*
+ * One-screen: the DS screens the frame makes.
+ *
+ * The interface draws most scenes whole, over the 3D at the window's shape or
+ * over a kept picture: neither DS screen is seen or read then, and its 2D is
+ * not composed, copied or uploaded (eidos_platform_world_needs says what the
+ * window can show, eidos_ui_screens_read what the interface reads).  A scene
+ * that starts reading gets its picture made when it asks (boot_screen_make):
+ * the game's state as it is then, one frame newer than the one a frame made
+ * ahead would show.  EIDOS_DS_SCREENS=1: both are made, always.
+ */
+static BootRun *g_screen_run;
+
+static u8 *boot_sentinel(BootRun *run);
+static int boot_flash_on(void);
+
+static void boot_screen_make(int screen)
+{
+    BootRun *run = g_screen_run;
+    G2dHwState hw;
+    u32 uns = 0;
+    u8 *out;
+    int main_on_top;
+
+    if (run == NULL || (run->stale & (1u << screen)) == 0u) {
+        return;
+    }
+    out = screen == 0 ? run->hi_top : run->hi_bottom;
+    if (out == NULL || run->hi_n != 1u) {
+        return;
+    }
+    g2d_hw_state_from_dsmem(&hw);
+    if (hw.io == NULL || hw.pal == NULL || hw.oam == NULL) {
+        return;
+    }
+    g2d_tables_init();
+    main_on_top = (bw_io_read16(0x04000304u) & 0x8000u) != 0;
+    if ((screen == 0) == main_on_top) {
+        (void)g2d_hw_render_engine(&hw, G2D_HW_MAIN, boot_sentinel(run), out, &uns);
+    } else {
+        (void)g2d_hw_render_engine(&hw, G2D_HW_SUB, NULL, out, &uns);
+    }
+    run->stale &= ~(1u << screen);
+}
+
+/* EIDOS_DS_SCREENS=1: both DS screens are made, always. */
+static int boot_screens_both(void)
+{
+    static int both = -1;
+
+    if (both < 0) {
+        const char *e = getenv("EIDOS_DS_SCREENS");
+
+        both = e != NULL && e[0] == '1';
+    }
+    return both;
+}
+
+/*
+ * A frame whose display capture nothing shows: the one-screen world shows the
+ * captured screen as its live 3D alone (boot_capture_run; the title), so the
+ * 3D is not read back, the main screen not composed and the capture not made.
+ * The bank keeps what it holds: it is shown by the DS screen only, and a
+ * layout with the DS screens captures again from its first frame on.
+ */
+static int boot_capture_unseen(BootRun *run)
+{
+    u32 cap = bw_io_read32(G2D_HW_DISPCAPCNT), dc = bw_io_read32(0x04000000u), mode = (cap >> 29) & 3u;
+    int main_screen = (bw_io_read16(0x04000304u) & 0x8000u) != 0 ? 0 : 1;
+    const G3dSnapshot *snap;
+
+    if ((cap & 0x80000000u) == 0u || boot_screens_both() || run->plat == NULL || !eidos_ui_enabled()
+        || !eidos_platform_gpu3d(run->plat) || !run->gpu3d_ok || eidos_settings_internal_scale() < 2
+        || !eidos_platform_world_2d_hidden(run->plat, main_screen)) {
+        return 0;
+    }
+    snap = g3d_hw_snapshot();
+    /* (the plain fields, as boot_capture_plan asks) */
+    if (snap == NULL || snap->unsupported != 0u || ((cap >> 20) & 3u) != 3u || ((cap >> 18) & 3u) != 0u || (cap & 0x01000000u) != 0u
+        || (dc & 0x8u) == 0u || (dc & 0x100u) == 0u || ((dc >> 16) & 3u) != 2u || ((dc >> 18) & 3u) != ((cap >> 16) & 3u)
+        || mode == 1u || (mode >= 2u && ((cap & 0x02000000u) != 0u || ((cap >> 26) & 3u) != 0u))) {
+        return 0;
+    }
+    return (((u32)eidos_platform_world_needs(run->plat, main_screen) | (u32)eidos_ui_screens_read()) & (1u << main_screen)) == 0u
+        && !(main_screen == 0 && boot_flash_on());
+}
+
+/* The screens to make this frame. */
+static u32 boot_screens_needed(BootRun *run, u32 n, int gpu_check)
+{
+    const G3dSnapshot *snap;
+    u32 dispcnt = bw_io_read32(0x04000000u), need;
+    int main_screen = (bw_io_read16(0x04000304u) & 0x8000u) != 0 ? 0 : 1, only = -1;
+
+    run->only3d = 0;
+    if (boot_screens_both() || gpu_check || n != 1u || run->plat == NULL || !eidos_ui_enabled() || !eidos_platform_world_active(run->plat)
+        || !eidos_platform_gpu3d(run->plat)) {
+        return 3u;
+    }
+    g_screen_run = run;
+    eidos_ui_set_screen_maker(boot_screen_make);
+    snap = g3d_hw_snapshot();
+    if (snap != NULL && snap->unsupported == 0u && run->gpu3d_ok && !run->gpu_real
+        && (bw_io_read32(G2D_HW_DISPCAPCNT) & 0x80000000u) == 0u
+        && (dispcnt & 0x8u) != 0u && (dispcnt & 0x100u) != 0u && ((dispcnt >> 16) & 3u) == 1u) {
+        only = main_screen;
+    }
+    need = (u32)eidos_platform_world_needs(run->plat, only) | (u32)eidos_ui_screens_read();
+    if (boot_flash_on()) {
+        need |= 1u;
+    }
+    if (run->nocap) {
+        need &= ~(1u << main_screen);
+        return need;
+    }
+    if ((bw_io_read32(G2D_HW_DISPCAPCNT) & 0x80000000u) != 0u) {
+        need |= 1u << main_screen;      /* the display capture reads the main engine */
+    }
+    run->only3d = only >= 0 && (need & (1u << only)) == 0u && eidos_platform_world_2d_hidden(run->plat, only);
+    return need;
+}
 
 static void boot_capture_plan(BootRun *run, BootCapture *c)
 {
@@ -1130,6 +1258,10 @@ static void boot_capture_plan(BootRun *run, BootCapture *c)
     }
     if (mode == 1u || (mode >= 2u && ((cap & 0x02000000u) != 0u
                                       || ((cap >> 26) & 3u) != 0u))) {
+        return;
+    }
+    if (run->nocap) {
+        c->plan = c->no2d = c->only = 1;
         return;
     }
     if (run->cap_a == NULL) {
@@ -1202,7 +1334,12 @@ static void boot_capture_run(BootRun *run, const BootCapture *c)
         if (run->hi_n == 1u && dst != NULL && !c->no2d) {
             memcpy(dst, run->cap_a, (size_t)256 * 192 * 4);
         }
-        if (eidos_platform_set_3d(run->plat, scr, run->cap_behind,
+        if (c->only) {
+            if (eidos_platform_set_3d_from2d(run->plat, scr, g3d_hw_snapshot(), eidos_settings_internal_scale(),
+                                             bmode == 1u || bmode == 2u ? (int)bmode : 0, (float)f / 16.f, 1) == 0) {
+                run->gpu3d_ok = 1;
+            }
+        } else if (eidos_platform_set_3d(run->plat, scr, run->cap_behind,
                                   g3d_hw_snapshot(),
                                   eidos_settings_internal_scale(),
                                   bmode == 1u || bmode == 2u ? (int)bmode : 0,
@@ -1499,6 +1636,12 @@ static struct {
     u64 last_event;
 } g_flash;
 
+/* The flash watch reads the upper screen's picture. */
+static int boot_flash_on(void)
+{
+    return g_flash.state == 1 || (g_flash.state == 0 && getenv("EIDOS_FLASH_WATCH") != NULL);
+}
+
 static int flash_far(const u8 *a, const u8 *b, int lim)
 {
     int i, d = 0;
@@ -1768,6 +1911,7 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
     const u8 *rgba3d;
     u32 n;
     int top_fresh;              /* run->hi_top holds a new picture (the flash watch) */
+    u32 need;                   /* the screens made this frame (boot_screens_needed) */
     int gpu_check;              /* EIDOS_G2D_GPU_CHECK: the GPU 2D check mode */
 
     (void)top;
@@ -1819,6 +1963,7 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
     n = g3d_hw_frame_scale();
     run->frame1x_valid = 0;
     run->gpu_real = 0;
+    run->nocap = 0;
     if (run->plat != NULL && eidos_platform_gpu3d(run->plat)) {
         const G3dSnapshot *snap = g3d_hw_snapshot();
 
@@ -1831,7 +1976,8 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
             if (run->frame1x == NULL) {
                 run->frame1x = (u8 *)calloc(1, (size_t)256 * 192 * 4);
             }
-            if (cap & 0x80000000u) {
+            run->nocap = boot_capture_unseen(run);
+            if ((cap & 0x80000000u) && !run->nocap) {
                 /* The display capture reads the 3D layer: it needs the real
                  * frame at DS size.  When that frame only feeds the capture
                  * (the screen shows VRAM) the read does not wait for the GPU
@@ -1883,6 +2029,7 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
     g2d_gpu_skip_cpu(run->gpu2d && !gpu_check);
     run->gpu2d3d = run->gpu2d && run->frame1x_valid && !run->gpu_real
                    && !gpu_check;
+    need = boot_screens_needed(run, n, gpu_check);
     g2d_gpu_main_3d(run->gpu2d3d);
     if (run->behind == NULL && run->plat != NULL && eidos_platform_gpu3d(run->plat)) {
         run->behind = (u8 *)calloc(1, (size_t)256 * 192 * 4);
@@ -1891,7 +2038,7 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
         int behind_done = 0;
         BootCapture capt;
 
-        boot_capture_plan(run, &capt);
+        boot_capture_plan(run, &capt);      /* (run->nocap: the 3D alone, capt.only) */
         /* a frame that can blend 2D over the GPU's 3D (BG0 a second target)
          * also gets its screen over a black 3D layer from the same compose
          * (boot_gpu3d) */
@@ -1906,6 +2053,15 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
         {
             unsigned long long ts = bw_clock_ns();
 
+            {
+                /* the screens as the engines that draw them (POWCNT1 bit 15) */
+                u32 leave = ~need & 3u;
+
+                if ((bw_io_read16(0x04000304u) & 0x8000u) == 0u) {
+                    leave = ((leave & 1u) << 1) | (leave >> 1);
+                }
+                g2d_hw_leave_out(leave | (run->nocap ? 4u : 0u));
+            }
             (void)g2d_hw_render_dsmem_adaptive_ex(
                 n, rgba3d, run->hi_top, run->hi_bottom, unsupported, run->hi_sn,
                 run->frame1x_valid && !run->gpu2d3d ? run->behind : NULL, &behind_done);
@@ -1925,7 +2081,8 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
     if (run->plat != NULL && gpu_check) {
         boot_gpu2d_check(run);
     }
-    top_fresh = 1;
+    run->stale = ~need & 3u;
+    top_fresh = (need & 1u) != 0u;
     if (run->gpu2d) {
         /* docs/gpu-2d.md, phase 2: a screen the shader can compose is shown
          * from its output; the CPU's stays for the readers that need it */
@@ -2313,6 +2470,8 @@ static void boot_mp_hold(BootRun *run)
     printf("eidos_boot: the game is held: %s\n", bw_mp_wait_text());
     fflush(stdout);
 #if EIDOS_BOOT_SDL
+    boot_screen_make(0);
+    boot_screen_make(1);
     if (n != 0u && run->hi_top != NULL && run->hi_bottom != NULL) {
         top = (u8 *)malloc(bytes);
         bottom = (u8 *)malloc(bytes);
@@ -2405,6 +2564,8 @@ static void boot_mp_wait_saves(BootRun *run)
     printf("eidos_boot: the window waits for %d player save(s)\n",
            bw_mp_saves_pending());
     fflush(stdout);
+    boot_screen_make(0);
+    boot_screen_make(1);
     if (n != 0u && run->hi_top != NULL && run->hi_bottom != NULL) {
         work = (u8 *)malloc(bytes);
     }
@@ -3039,8 +3200,8 @@ static void boot_frame(void *user)
             run->skipped = 0;
             run->ff_shown_ns = eidos_platform_now_ns(run->plat);
             if (run->hi_n != 0u) {
-                eidos_platform_present_nn(run->plat, run->hi_top,
-                                          (int)run->hi_sn[0], run->hi_bottom,
+                eidos_platform_present_nn(run->plat, (run->stale & 1u) != 0u ? NULL : run->hi_top,
+                                          (int)run->hi_sn[0], (run->stale & 2u) != 0u ? NULL : run->hi_bottom,
                                           (int)run->hi_sn[1]);
             }
         }
