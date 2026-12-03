@@ -82,6 +82,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Software 3D Rasteriser**: Optimized the software 3D rasteriser with pixel-identical output: it steps depth, colour, and texture coordinates exactly along each span instead of dividing per pixel, and 32-bit ARM performs division via a floating-point estimate with exact correction. Title screen 3D rendering on the PS Vita build takes about a fifth of the previous time (103 ms to 21 ms in Vita3K).
 - **Main Menu**: Drawing the menu after the title takes about a third of the CPU time it did.
 - **2D Backgrounds**: Backgrounds that the CPU draws, such as the second screen behind battle messages and Harmonia's Pokédex, are drawn again only when they change.
+- **C-Gear Tiles**: Fixed `ONLINE` and `WIRELESS` in the one-screen C-Gear menu opening another app, or nothing, when the C-Gear's hexagons had been rearranged.
 - **2D Drawing**: Screens that the CPU draws, such as the title screen, cost less processor time.
 - **File Reads**: Small game data files are read from storage once. The battle screen opened one every frame, and the menu after the title opened every save file several times a frame.
 - **One-Screen Interface**: See-through panels, the dimmed screen behind the menu, and battle messages take less CPU time to draw.

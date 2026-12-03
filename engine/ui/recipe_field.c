@@ -2281,25 +2281,77 @@ static int g_cgear_btn_x = -1;     /* the top bar's C-GEAR button's left edge, a
  * a sheet or a list from the bar would open over the page. */
 static int g_bar_bare;
 static int g_cgear_drop_bottom;    /* the row under the drop, as last drawn (each style's own height) */
+static void *g_cgear_panel;        /* the game's C-Gear (CGearWork), this frame's; NULL none */
+
+/* The channel at a touch point of the game's C-Gear (ov029 c_gear.c). */
+extern int ov029_C_GEAR_HitTestTile(const void *work, int touchX, int touchY, int *outCol, int *outRow) WEAK;
 
 static const struct {
     const char *name;
     u32 colour;                     /* its mark's; 0: no mark */
     int tx, ty;                     /* its button on the game's C-Gear */
+    int kind;                       /* a channel: its hexagons' kind (C_GEAR_OnButtonEvent), found on the board */
 } k_cg[CG_TILES] = {
-    /* the channels' hexagons */
-    { "IR", 0xE0384Au, 63, 62 },
-    { "ONLINE", 0x2F7FE8u, 96, 110 },
-    { "WIRELESS", 0xF08A24u, 190, 118 },
+    /* the channels, their hexagons found on the board (cgear_channel) */
+    { "IR", 0xE0384Au, 0, 0, 1 },
+    { "ONLINE", 0x2F7FE8u, 0, 0, 3 },
+    { "WIRELESS", 0xF08A24u, 0, 0, 2 },
     /* two buttons of the C-Gear's foot, each the middle of its row in the
      * game's touch table (ov029 d_021F3272, rows 162 to 178: the power in
      * columns 214 to 230, the Survey Radar in 26 to 42) */
-    { "C-GEAR", 0x38C878u, 222, 170 },
-    { "SURVEY RADAR", 0, 34, 170 },
+    { "C-GEAR", 0x38C878u, 222, 170, 0 },
+    { "SURVEY RADAR", 0, 34, 170, 0 },
     /* the Tag Log in columns 64 to 144, the help in 190 to 206 */
-    { "TAG LOG", 0, 104, 170 },
-    { "HELP", 0, 198, 170 },
+    { "TAG LOG", 0, 104, 170, 0 },
+    { "HELP", 0, 198, 170, 0 },
 };
+
+/*
+ * A tap on a channel's hexagon.  The player can paint the board, so a
+ * channel's hexagons are where this save has them: the game is asked what
+ * lies at each point (its own hit test), and the tap goes to a point with the
+ * same hexagon 8 pixels to every side.  0 when the board has none.
+ */
+static int cgear_channel(int kind, int *x, int *y)
+{
+    int px, py;
+
+    if (g_cgear_panel == NULL || ov029_C_GEAR_HitTestTile == NULL || !bw_overlay_is_loaded(29)) {
+        return 0;
+    }
+    for (py = 24; py < 160; py += 4) {
+        for (px = 12; px < 244; px += 4) {
+            static const int k_dx[5] = { 0, -8, 8, 0, 0 }, k_dy[5] = { 0, 0, 0, -8, 8 };
+            int col = -1, row = -1, k;
+
+            for (k = 0; k < 5; k++) {
+                int c = -1, r = -1;
+
+                if (ov029_C_GEAR_HitTestTile(g_cgear_panel, px + k_dx[k], py + k_dy[k], &c, &r) != kind || (k != 0 && (c != col || r != row))) {
+                    break;
+                }
+                col = c;
+                row = r;
+            }
+            if (k == 5) {
+                *x = px;
+                *y = py;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static void cgear_tap(int tile)
+{
+    int x = k_cg[tile].tx, y = k_cg[tile].ty;
+
+    if (k_cg[tile].kind != 0 && !cgear_channel(k_cg[tile].kind, &x, &y)) {
+        return;
+    }
+    eidos_ui_tap(x, y, 3);
+}
 
 static int cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
                       int wireless_lit, int online_lit, int on)
@@ -2374,7 +2426,7 @@ static int cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
                             dark ? -1 : (s32)UI_RAW(0x0C0C0Cu), UI_FONT_SMALL, 1);
                 }
                 if (st & EIDOS_UI_CLICK) {
-                    eidos_ui_tap(k_cg[i].tx, k_cg[i].ty, 3);
+                    cgear_tap(i);
                     res = 1;
                 }
             }
@@ -2457,7 +2509,7 @@ static int cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
             ui_text(c, nx, ny, name, off[i] ? UI_GREY : lit[i] || foot ? UI_WHITE : UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
         }
         if (st & EIDOS_UI_CLICK) {
-            eidos_ui_tap(k_cg[i].tx, k_cg[i].ty, 3);
+            cgear_tap(i);
             res = 1;
         }
     }
@@ -2883,6 +2935,7 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     snprintf(clock, sizeof(clock), "%02u", t3[0] % 100u);
     snprintf(s_m, sizeof(s_m), "%02u", t3[1] % 100u);
+    g_cgear_panel = f.mode == 0 ? (void *)f.panel : NULL;
     if (f.panel != NULL && (f.mode == 0 || f.mode == 8)) {
         comm = f.panel[0x45A] != 0;
         last_cmd = (int)rd32(f.panel + 0x218);
