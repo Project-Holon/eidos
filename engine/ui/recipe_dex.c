@@ -1929,7 +1929,7 @@ static void zs_prompt_line(void *user, const char *start, int len)
 
     len = len >= (int)sizeof buf ? (int)sizeof buf - 1 : len;
     memcpy(buf, start, (size_t)len);
-    buf[len] = ' ';
+    buf[len] = '\0';
     if (o->y + o->lh <= o->max_y) {
         ui_text(o->c, o->x - ui_text_w(buf, UI_FONT_LARGE) / 2, o->y, buf, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
     }
