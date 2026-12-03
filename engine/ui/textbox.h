@@ -52,6 +52,8 @@ int ui_bmpwin_up(const void *bmpwin);
  * the size of what is printed (0 when blank).  With c NULL it only
  * measures.  Returns 0 when nothing is printed. */
 int  ui_letters(EidosUiCtx *c, const void *bmp, int x, int y, u32 ink, u32 shadow, int *w, int *h);
+/* One line (16 rows) of the same window alone, from its first letter: 0 when it is blank. */
+int  ui_letters_line(EidosUiCtx *c, const void *bmp, int line, int x, int y, u32 ink, u32 shadow, int *w);
 /* Debug: a Bmp's colour indices as a PGM file. */
 void ui_letters_dump(const void *bmp, const char *path);
 

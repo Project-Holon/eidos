@@ -466,27 +466,17 @@ static void frames_set(int list, int tray)
  * message window, and YES / NO (the program's step and the touch menu). */
 static unsigned char g_menu[4];         /* its first byte: the cursor */
 
-const void *ui_bmpwin_bmp(const void *win)
-{
-    return win;
-}
+extern int (*ui_test_window)(const void *win);      /* tests/ui_test_avatar.c */
 
-int ui_bmpwin_up(const void *win)
+static int window_up(const void *win)
 {
-    return win != NULL && *(const unsigned char *)win != 0;
-}
-
-int ui_letters(EidosUiCtx *c, const void *bmp, int x, int y, u32 ink, u32 shadow, int *w, int *h)
-{
-    (void)c; (void)x; (void)y; (void)ink; (void)shadow;
-    if (w != NULL) *w = 100;
-    if (h != NULL) *h = 12;
-    return ui_bmpwin_up(bmp);
+    return *(const unsigned char *)win != 0;
 }
 
 static void screen_clear(void)
 {
     memset(g_wins, 0, sizeof(g_wins));
+    ui_test_window = window_up;
     w32(g_proc, 0x0C, 11);
 }
 

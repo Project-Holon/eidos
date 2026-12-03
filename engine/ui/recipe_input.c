@@ -14,6 +14,8 @@
 
 #include "ui.h"
 #include "kit.h"
+#include "textbox.h"
+#include "theme.h"
 #include "ui_lang.h"
 #include "dsmem.h"
 #include "input.h"
@@ -197,6 +199,7 @@ static void *find_scene_work(int overlay)
 #define NW_SHIFT      0x200
 #define NW_ANIM       0x20C
 #define NW_MEMBERS    0x22C
+#define NW_MSGWIN     0x244   /* the message box (0x230): its BmpWin */
 #define NW_ARGS       0x2C4
 #define NW_CALLBACK   0x2A0   /* the screen's callback block: its step function first */
 
@@ -433,84 +436,33 @@ static const char *kind_prompt(int kind)
     }
 }
 
-/* The game prints its prompt on the top screen in a white box ("Your name?",
- * "Tepig's nickname?", the validation notices).  Copy its letters, recoloured
- * for the dark interface, so the text is always the game's own words.  Returns
- * 1 when a prompt was found. */
-static int draw_game_prompt(EidosUiCtx *c, const EidosUiFrame *in, int x, int y, int maxw)
+/* The game's prompt ("Your name?", "Tepig's nickname?", the validation
+ * notices): the letters of its message box's window, recoloured for the
+ * interface, so the text is always the game's own words.  Two lines stand on
+ * one when both fit, as the field stands right under the prompt.  Returns 1
+ * when a prompt was found. */
+static int draw_game_prompt(EidosUiCtx *c, const NameState *s, int x, int y, int maxw)
 {
-    const u8 *scr = eidos_ui_screen(in, 0);
-    int sx, sy, minx = 999, miny = 999, maxx = -1, maxy = -1;
+    const void *bmp = ui_bmpwin_bmp(rdp(s->w, NW_MSGWIN));
+    u32 ink = UI_LIGHT;
+    s32 shadow = (s32)UI_EDGE;
+    int w1 = 0, w2 = 0, two, one;
 
-    if (scr == NULL) {
+    one = ui_letters_line(NULL, bmp, 0, 0, 0, 0, 0, &w1);
+    two = ui_letters_line(NULL, bmp, 1, 0, 0, 0, 0, &w2);
+    if ((!one && !two) || w1 > maxw + 40 || w2 > maxw + 40) {
         return 0;
     }
-    for (sy = 151; sy < 186; sy++) {
-        for (sx = 8; sx < 248; sx++) {
-            const u8 *p = scr + ((size_t)sy * 256 + (size_t)sx) * 4;
-
-            if ((int)p[0] + p[1] + p[2] < 330) {
-                minx = imin(minx, sx);
-                maxx = imax(maxx, sx);
-                miny = imin(miny, sy);
-                maxy = imax(maxy, sy);
-            }
-        }
+    ui_text_colours_at(c, x + 2, y + 8, &ink, &shadow);
+    ink = UI_RAW(ink);
+    shadow = (s32)UI_RAW(shadow < 0 ? 0xC8C8C8u : (u32)shadow);
+    if (one) {
+        (void)ui_letters_line(c, bmp, 0, x, y, ink, (u32)shadow, NULL);
     }
-    if (maxx < 0 || maxx - minx + 1 > maxw + 40 || maxy - miny > 40) {
-        return 0;
-    }
-    if (maxy - miny >= 18) {
-        /* two lines: the second follows the first on one line when both fit
-         * (the field stands right under the prompt) */
-        int split = miny + 16, x1a = 999, x1b = -1, x2a = 999, x2b = -1, y2a = 999;
+    if (two) {
+        int joined = one && w1 + 7 + w2 <= maxw;
 
-        for (sy = miny; sy <= maxy; sy++) {
-            for (sx = minx; sx <= maxx; sx++) {
-                const u8 *p = scr + ((size_t)sy * 256 + (size_t)sx) * 4;
-
-                if ((int)p[0] + p[1] + p[2] < 330) {
-                    if (sy < split) {
-                        x1a = imin(x1a, sx);
-                        x1b = imax(x1b, sx);
-                    } else {
-                        x2a = imin(x2a, sx);
-                        x2b = imax(x2b, sx);
-                        y2a = imin(y2a, sy);
-                    }
-                }
-            }
-        }
-        if (x1b >= 0 && x2b >= 0 && (x1b - x1a) + 7 + (x2b - x2a) <= maxw) {
-            for (sy = miny; sy <= maxy; sy++) {
-                for (sx = minx; sx <= maxx; sx++) {
-                    const u8 *p = scr + ((size_t)sy * 256 + (size_t)sx) * 4;
-                    int sum = (int)p[0] + p[1] + p[2];
-
-                    if (sum >= 330) {
-                        continue;
-                    }
-                    if (sy < split) {
-                        ui_fill(c, x + sx - x1a, y + (sy - miny), 1, 1, sum < 200 ? UI_LIGHT : UI_GREY, 255);
-                    } else {
-                        ui_fill(c, x + (x1b - x1a) + 7 + sx - x2a, y + (sy - split), 1, 1, sum < 200 ? UI_LIGHT : UI_GREY,
-                                255);
-                    }
-                }
-            }
-            return 1;
-        }
-    }
-    for (sy = miny; sy <= maxy; sy++) {
-        for (sx = minx; sx <= maxx; sx++) {
-            const u8 *p = scr + ((size_t)sy * 256 + (size_t)sx) * 4;
-            int sum = (int)p[0] + p[1] + p[2];
-
-            if (sum < 330) {
-                ui_fill(c, x + sx - minx, y + (sy - miny) + (maxy - miny < 18 ? 0 : -2), 1, 1,
-                        sum < 200 ? UI_LIGHT : UI_GREY, 255);
-            }
-        }
+        (void)ui_letters_line(c, bmp, 1, joined ? x + w1 + 7 : x, joined ? y : y + (one ? 16 : 0), ink, (u32)shadow, NULL);
     }
     return 1;
 }
@@ -671,7 +623,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             int bw = cw - 32 < 300 ? cw - 32 : 300, bx = (cw - bw) / 2, by = ch - ui_bar_h(c) - 6 - 42;
 
             ui_panel(c, bx, by, bw, 42, UI_CUT_TL | UI_CUT_BR, 7, UI_BODY, UI_EDGE, 240);
-            (void)draw_game_prompt(c, in, bx + 12, by + 5, bw - 24);
+            (void)draw_game_prompt(c, &s, bx + 12, by + 5, bw - 24);
             ui_hints(c, ch - ui_bar_h(c), cw, next_pairs, 1, next_keys);
             return;
         }
@@ -791,7 +743,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
         tx += tabw[i] + 3;
     }
-    if (!draw_game_prompt(c, in, field_x, y, narrow ? field_w : tabs_x - 6 - field_x)) {
+    if (!draw_game_prompt(c, &s, field_x, y, narrow ? field_w : tabs_x - 6 - field_x)) {
         ui_text(c, field_x, y + ui_text_y(15, UI_FONT_LARGE), ui_tr(kind_prompt(s.kind)), UI_LIGHT,
                 UI_EDGE, UI_FONT_LARGE, 1);
     }

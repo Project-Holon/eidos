@@ -311,6 +311,40 @@ int ui_letters(EidosUiCtx *c, const void *bmp, int x, int y, u32 ink, u32 shadow
     return 1;
 }
 
+int ui_letters_line(EidosUiCtx *c, const void *bmp, int line, int x, int y, u32 ink, u32 shadow, int *w)
+{
+    WinBmp b;
+    int xx, yy, left, right = 0;
+
+    if (w != NULL) *w = 0;
+    if (line < 0 || !bmp_scan((const u8 *)bmp, &b) || b.ink < 0 || (line + 1) * 16 > b.h) {
+        return 0;
+    }
+    left = b.w;
+    for (yy = line * 16; yy < line * 16 + 16; yy++) {
+        for (xx = 0; xx < b.w; xx++) {
+            if (bmp_px(b.px, b.w, xx, yy) != b.ground) {
+                left = xx < left ? xx : left;
+                right = xx + 1 > right ? xx + 1 : right;
+            }
+        }
+    }
+    if (right <= left) {
+        return 0;
+    }
+    if (w != NULL) *w = right - left;
+    for (yy = line * 16; c != NULL && yy < line * 16 + 16; yy++) {
+        for (xx = left; xx < right; xx++) {
+            int v = bmp_px(b.px, b.w, xx, yy);
+
+            if (v != b.ground) {
+                ui_fill(c, x + xx - left, y + yy - line * 16, 1, 1, v == b.ink || ((b.letters >> v) & 1u) ? ink : shadow, 255);
+            }
+        }
+    }
+    return 1;
+}
+
 void ui_letters_dump(const void *bmp, const char *path)
 {
     WinBmp b;
