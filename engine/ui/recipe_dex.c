@@ -67,6 +67,11 @@ extern int   ZUKAN_SAVE_IsCountedForNationalCompletion(u32 species) DEX_WEAK;
 extern int   ZUKAN_SAVE_IsCountedForRegionalCompletion(u32 species) DEX_WEAK;
 extern u32   ZUKAN_SAVE_HasSeenGenderForm(void *save, u16 species, u32 gender, u32 shiny, u32 form) DEX_WEAK;
 extern void  ZUKAN_SAVE_UpdateViewFlags(void *save, u16 species, u32 gender, u32 shiny, u32 form) DEX_WEAK;
+/* A sprite's state (src/game/arm9/clact.c): read only. */
+extern u32   CLACT_GetActorDrawEnable(void *actor) DEX_WEAK;
+extern s16   CLACT_GetActorSurfacePosAxis(void *actor, u32 space, u32 axis) DEX_WEAK;
+extern u16   CLACT_GetActorAnimSeq(void *actor) DEX_WEAK;
+extern u16   CLACT_GetActorAnimIndex(void *actor) DEX_WEAK;
 extern u32   ZUKAN_SAVE_GetViewMode(void *save) DEX_WEAK;
 extern u32   bw_dex_view_form(void *save, u32 species, u32 *shiny) DEX_WEAK;   /* sdk/dex_save.c */
 /* The message file's language section (src/game/arm9/msgdata.c). */
@@ -137,6 +142,7 @@ typedef struct DexNow {
     const u16 *eids;
     /* the registration after a catch: the caught Pokemon's form and colour */
     int caught, caught_form, caught_shiny;
+    const u8 *area;             /* the AREA page's work (Ov208AreaWork) while it runs, or NULL */
 } DexNow;
 
 static int g_skip;              /* the list drops the id list's first entry */
@@ -266,6 +272,15 @@ static int dex_probe(DexNow *v)
             v->total = (int)rd16p(pw, ZD_COUNT);
             v->index = (int)rd16p(pw, ZD_INDEX);
             v->page = (int)rd32p(pw, ZD_MODE);
+            w = rdptr(child, PR_WORK);
+            if (w != NULL && v->page == 2) {
+                /* Ov208Main.node (an Ov208Fsm: state 1 while the page runs, work 0x10) */
+                const void *node = rdptr(w, 0x20);
+
+                if (node != NULL && rd32p(node, 0x04) == 1u && rd32p(node, 0x08) >= 2u) {
+                    v->area = (const u8 *)rdptr(node, 0x10);
+                }
+            }
             if (v->index >= v->total) {
                 v->index = 0;
             }
@@ -1256,6 +1271,121 @@ static const UiImage *map_scaled(const u8 *scr, int tw, int th)
     return &g_map_im;
 }
 
+/*
+ * The AREA page's map from the game's data (src/game/ov208/
+ * zukan_detail_area.c): the Town Map's own picture, then what the page's
+ * sprites say is shown.  The work (Ov208AreaWork): win 0x14 (the four
+ * windows; the last one "area unknown"), uiMode 0x6C, seasonal 0x8C,
+ * actor 0xBC (0 to 2 the season's plate and arrows, 3 the "area unknown"
+ * plate, 4 the cursor, 5 the chosen place, 6 the player), townIconActor
+ * 0xDC (the 61 places' shapes, shown where the Pokemon lives), blendAlpha
+ * 0x1D8 (how strong they are: they come and go), markers 0x1E0 (the places
+ * an event opens: state 2 has a sprite).
+ */
+#define AREA_PLACES 61
+
+static u8 *g_area_px;           /* MAP_SW x MAP_SH, made when the page is first shown */
+
+static void area_sprite(void *actor, const char *path, int chr, int clr, int cer, int anr, int eva, int evb)
+{
+    const UiImage *im;
+    int x, y, ox = 0, oy = 0, px, py, k;
+
+    if (actor == NULL || CLACT_GetActorDrawEnable(actor) == 0) {
+        return;
+    }
+    im = ui_cell_picture(path, chr, clr, cer, anr, (int)CLACT_GetActorAnimSeq(actor), (int)CLACT_GetActorAnimIndex(actor), &ox, &oy);
+    if (im == NULL) {
+        return;
+    }
+    px = CLACT_GetActorSurfacePosAxis(actor, 0, 0) + ox;
+    py = CLACT_GetActorSurfacePosAxis(actor, 0, 1) + oy;
+    for (y = 0; y < im->h; y++) {
+        for (x = 0; x < im->w; x++) {
+            const u8 *s = im->rgba + ((size_t)y * (size_t)im->w + (size_t)x) * 4u;
+            u8 *d;
+
+            if (s[3] == 0 || px + x < 0 || px + x >= MAP_SW || py + y < 0 || py + y >= MAP_SH) {
+                continue;
+            }
+            d = g_area_px + ((size_t)(py + y) * MAP_SW + (size_t)(px + x)) * 4u;
+            for (k = 0; k < 3; k++) {
+                /* (the DS's own blend, in its 5 bits) */
+                int v = (((s[k] * 31 + 127) / 255) * eva + ((d[k] * 31 + 127) / 255) * evb) >> 4;
+
+                d[k] = (u8)((v > 31 ? 31 : v) * 255 / 31);
+            }
+        }
+    }
+}
+
+/* A window's words on the map: colour 15 the letters, white, the other their shadow, grey. */
+static void area_words(const u8 *win)
+{
+    const u8 *bmp = (const u8 *)ui_bmpwin_bmp(win), *px;
+    int w, h, x, y;
+
+    if (bmp == NULL || (px = (const u8 *)rdptr(bmp, 0)) == NULL) {
+        return;
+    }
+    w = (int)rd16p(bmp, 4);
+    h = (int)rd16p(bmp, 6);
+    for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+            /* tiles of 8 x 8, 4 bits a pixel */
+            const u8 *t = px + (((size_t)(y / 8) * (size_t)(w / 8) + (size_t)(x / 8)) * 32u) + (size_t)(y & 7) * 4u + (size_t)((x & 7) / 2);
+            int v = (x & 1) ? *t >> 4 : *t & 15, dx = win[3] * 8 + x, dy = win[4] * 8 + y;
+
+            if (v != 0 && dx < MAP_SW && dy < MAP_SH) {
+                u8 *d = g_area_px + ((size_t)dy * MAP_SW + (size_t)dx) * 4u;
+
+                d[0] = d[1] = v == 15 ? 255 : 164;
+                d[2] = v == 15 ? 255 : 172;
+            }
+        }
+    }
+}
+
+static const u8 *area_map(const DexNow *v)
+{
+    const UiImage *map = ui_town_map();
+    const u8 *a = v->area;
+    int i, eva, evb;
+
+    if (a == NULL || map == NULL || map->w != MAP_SW || map->h < MAP_SH || CLACT_GetActorDrawEnable == NULL
+        || CLACT_GetActorSurfacePosAxis == NULL || CLACT_GetActorAnimSeq == NULL || CLACT_GetActorAnimIndex == NULL) {
+        return NULL;
+    }
+    if (g_area_px == NULL && (g_area_px = (u8 *)malloc((size_t)MAP_SW * MAP_SH * 4u)) == NULL) {
+        return NULL;
+    }
+    memcpy(g_area_px, map->rgba, (size_t)MAP_SW * MAP_SH * 4u);
+    eva = iclamp((int)rd32p(a, 0x1D8), 0, 16);
+    evb = 16 - eva;
+    for (i = AREA_PLACES - 1; i >= 0; i--) {
+        if (rd32p(a, 0x1E0u + 8u * (u32)i) == 2u) {
+            area_sprite((void *)rdptr(a, 0x1E4u + 8u * (u32)i), "a/0/8/5", 8, 2, 12, 19, 16, 0);
+        }
+    }
+    for (i = AREA_PLACES - 1; i >= 0; i--) {
+        area_sprite((void *)rdptr(a, 0xDCu + 4u * (u32)i), "a/1/5/9", 15, 5, 28, 45, eva, evb);
+    }
+    for (i = 6; i >= 4; i--) {
+        area_sprite((void *)rdptr(a, 0xBCu + 4u * (u32)i), "a/0/8/5", 8, 2, 12, 19, 16, 0);
+    }
+    for (i = 3; i >= 0; i--) {
+        area_sprite((void *)rdptr(a, 0xBCu + 4u * (u32)i), "a/1/5/9", 16, 6, 29, 46, i == 3 ? 12 : 16, i == 3 ? 4 : 0);
+    }
+    for (i = 0; i < 4; i++) {
+        const u8 *win = (const u8 *)rdptr(a, 0x14u + 4u * (u32)i);
+
+        if (win != NULL && win[2] < 4) {
+            area_words(win);            /* (the main engine's: the lower screen here) */
+        }
+    }
+    return g_area_px;
+}
+
 typedef struct WrapFit { EidosUiCtx *c; int x, y, lh, max_y, font, draw; } WrapFit;
 
 static void wrap_fit(void *user, const char *start, int len)
@@ -1408,8 +1538,10 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
     if (!g_reg) {
         int mx = x + (w - tw) / 2, my = ymap + SECT_HEAD + 1, px, py, pressed, released;
 
-        if (v->page == 2 && in->screen_rgba[1] != NULL && tw >= 8 && th >= 8) {
-            ui_image(c, mx, my, map_scaled(eidos_ui_screen(in, 1), tw, th), 1);
+        const u8 *map = area_map(v);
+
+        if (map != NULL && tw >= 8 && th >= 8) {
+            ui_image(c, mx, my, map_scaled(map, tw, th), 1);
             /* a click on the map taps the game's screen at the same spot */
             (void)eidos_ui_pointer(&px, &py, &pressed, &released);
             if (pressed && px >= mx && py >= my && px < mx + tw && py < my + th) {
@@ -1644,7 +1776,7 @@ static void run_entry(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         /* area, voice and form pages: the game draws them on its bottom
          * screen (a map, a wave, the forms); show that picture as drawn and
          * turn a click on it into the tap at the same spot */
-        const u8 *scr = page_screen(in);
+        const u8 *scr = v->page == 2 ? area_map(v) : page_screen(in);
 
         /* (the app's 3D at the DS's own projection, not widened to the
          * window, eidos_platform_view_scale: the page shows it at DS size.

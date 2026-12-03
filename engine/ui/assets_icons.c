@@ -1054,10 +1054,179 @@ const UiImage *ui_beacon_mark(int seq)
     return g_beacon_mark[seq] != NULL ? &g_beacon_mark[seq]->im : NULL;
 }
 
+/*
+ * The pictures a page asks for by sequence and frame (kit.h
+ * ui_cell_picture), kept by what they are.
+ */
+#define CELL_KEPT 96
+
+/* A cell stretched by (sx, sy) (4096: its own size) about its sprite's
+ * place, each piece as the DS's rotating and scaling OBJ shows it: its
+ * middle moved, its pixels picked by the inverse (8.8 fixed point) in a box
+ * of twice its size. */
+static UiOwned *cell_image_scaled(const G2dNcgr *g, const G2dCell *cell, const G2dPalette *pal, u32 shift, s32 sx, s32 sy, int *ox,
+                                  int *oy)
+{
+    const int half = 128;
+    int o, x0 = 2 * half, y0 = 2 * half, x1 = -1, y1 = -1, x, y, w, h;
+    s32 pa, pd;
+    u8 *big, *rgba;
+
+    if (sx <= 0 || sy <= 0 || g->tile_data == NULL || (big = (u8 *)calloc((size_t)(4 * half * half), 4)) == NULL) {
+        return NULL;
+    }
+    pa = (s32)(256 * 4096 / sx);
+    pd = (s32)(256 * 4096 / sy);
+    for (o = cell->num_oam - 1; o >= 0; o--) {
+        const G2dOam *oam = &cell->oams[o];
+        int ow = (int)oam->w, oh = (int)oam->h;
+        int cx = (int)(((s64)(2 * oam->x + ow) * sx) >> 13), cy = (int)(((s64)(2 * oam->y + oh) * sy) >> 13);
+
+        for (y = -oh; y < oh; y++) {
+            for (x = -ow; x < ow; x++) {
+                int tx = ((x * pa) >> 8) + ow / 2, ty = ((y * pd) >> 8) + oh / 2, px, py;
+                u32 t, ci;
+                u8 bb, v, *d;
+
+                if (tx < 0 || ty < 0 || tx >= ow || ty >= oh) {
+                    continue;
+                }
+                px = oam->hflip ? ow - 1 - tx : tx;
+                py = oam->vflip ? oh - 1 - ty : ty;
+                t = (((u32)oam->tile_idx << shift) + (u32)(py / 8) * (oam->w / 8u) + (u32)(px / 8)) * 32u;
+                if (t + 32u > g->tile_data_size) {
+                    continue;
+                }
+                bb = g->tile_data[t + (u32)(py & 7) * 4u + (u32)(px & 7) / 2u];
+                v = (px & 1) ? (u8)(bb >> 4) : (u8)(bb & 15);
+                ci = (u32)oam->pal * 16u + v;
+                if (v == 0 || ci >= pal->count || half + cx + x < 0 || half + cx + x >= 2 * half || half + cy + y < 0
+                    || half + cy + y >= 2 * half) {
+                    continue;
+                }
+                d = big + ((size_t)(half + cy + y) * (size_t)(2 * half) + (size_t)(half + cx + x)) * 4u;
+                d[0] = pal->colors[ci].r;
+                d[1] = pal->colors[ci].g;
+                d[2] = pal->colors[ci].b;
+                d[3] = 255;
+                x0 = half + cx + x < x0 ? half + cx + x : x0;
+                y0 = half + cy + y < y0 ? half + cy + y : y0;
+                x1 = half + cx + x > x1 ? half + cx + x : x1;
+                y1 = half + cy + y > y1 ? half + cy + y : y1;
+            }
+        }
+    }
+    w = x1 - x0 + 1;
+    h = y1 - y0 + 1;
+    rgba = x1 >= x0 ? (u8 *)malloc((size_t)w * (size_t)h * 4u) : NULL;
+    if (rgba == NULL) {
+        free(big);
+        return NULL;
+    }
+    for (y = 0; y < h; y++) {
+        memcpy(rgba + (size_t)y * (size_t)w * 4u, big + ((size_t)(y0 + y) * (size_t)(2 * half) + (size_t)x0) * 4u, (size_t)w * 4u);
+    }
+    free(big);
+    *ox = x0 - half;
+    *oy = y0 - half;
+    return make_image(rgba, w, h);
+}
+
+static struct {
+    const char *path;
+    s16 chr, clr, cer, anr, seq, frame;
+    s16 ox, oy;
+    u8 used;
+    UiOwned *im;
+} g_cell[CELL_KEPT];
+static int g_cell_next;
+
+const UiImage *ui_cell_picture(const char *path, int chr, int clr, int cer, int anr, int seq, int frame, int *ox, int *oy)
+{
+    u8 *dc, *dp, *de, *da;
+    u32 cs = 0, ps = 0, es = 0, as = 0, cell = 0;
+    G2dNcer e;
+    G2dNanr a;
+    G2dFrame fr;
+    int i, o;
+
+    for (i = 0; i < CELL_KEPT; i++) {
+        if (g_cell[i].used && g_cell[i].chr == chr && g_cell[i].clr == clr && g_cell[i].cer == cer && g_cell[i].anr == anr
+            && g_cell[i].seq == seq && g_cell[i].frame == frame && strcmp(g_cell[i].path, path) == 0) {
+            break;
+        }
+    }
+    if (i == CELL_KEPT) {
+        i = g_cell_next;
+        g_cell_next = (g_cell_next + 1) % CELL_KEPT;
+        free_images(&g_cell[i].im, 1);
+        g_cell[i].used = 1;
+        g_cell[i].path = path;
+        g_cell[i].chr = (s16)chr;
+        g_cell[i].clr = (s16)clr;
+        g_cell[i].cer = (s16)cer;
+        g_cell[i].anr = (s16)anr;
+        g_cell[i].seq = (s16)seq;
+        g_cell[i].frame = (s16)frame;
+        dc = path_member(path, (u32)chr, &cs);
+        dp = path_member(path, (u32)clr, &ps);
+        de = path_member(path, (u32)cer, &es);
+        da = path_member(path, (u32)anr, &as);
+        if (de != NULL && da != NULL && g2d_nanr_parse(&a, da, as) == 0) {
+            if (g2d_nanr_frame_data(&a, (u32)seq, (u32)frame, &fr) == 0 && g2d_ncer_parse(&e, de, es) == 0) {
+                cell = fr.cell_idx;
+                if (cell < e.num_cells && e.cells[cell].num_oam > 0) {
+                    G2dNcgr g;
+                    G2dPalette pal;
+                    int x0 = 0, y0 = 0;
+
+                    for (o = 0; o < e.cells[cell].num_oam; o++) {
+                        /* a mirrored piece stands where the file says (the
+                         * reader moves it, for a sprite mirrored whole) */
+                        G2dOam *m = &e.cells[cell].oams[o];
+
+                        m->x = m->hflip ? -m->x - (s32)m->w : m->x;
+                        m->y = m->vflip ? -m->y - (s32)m->h : m->y;
+                    }
+                    memset(&pal, 0, sizeof pal);
+                    if (dc != NULL && dp != NULL && g2d_ncgr_parse(&g, dc, cs) == 0) {
+                        if (g2d_palette_append_nclr(&pal, dp, ps) == 0) {
+                            g_cell[i].im = cell_image_scaled(&g, &e.cells[cell], &pal,
+                                                             e.mapping_type >= 1u && e.mapping_type <= 3u ? e.mapping_type : 0u,
+                                                             fr.sx, fr.sy, &x0, &y0);
+                        }
+                        g2d_palette_free(&pal);
+                        g2d_ncgr_free(&g);
+                    }
+                    g_cell[i].ox = (s16)(x0 + fr.px);
+                    g_cell[i].oy = (s16)(y0 + fr.py);
+                }
+                g2d_ncer_free(&e);
+            }
+            g2d_nanr_free(&a);
+        }
+        free(dc);
+        free(dp);
+        free(de);
+        free(da);
+    }
+    if (ox != NULL) {
+        *ox = g_cell[i].ox;
+    }
+    if (oy != NULL) {
+        *oy = g_cell[i].oy;
+    }
+    return g_cell[i].im != NULL ? &g_cell[i].im->im : NULL;
+}
+
 static void cell_pictures_drop(void)
 {
     int i;
 
+    for (i = 0; i < CELL_KEPT; i++) {
+        free_images(&g_cell[i].im, 1);
+        g_cell[i].used = 0;
+    }
     for (i = 0; i < TRAINER_KEPT; i++) {
         free_images(&g_trainer[i].im, 1);
         g_trainer[i].used = 0;

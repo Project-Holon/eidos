@@ -205,6 +205,10 @@ void ui_game_text_fill(int arc, int member, u32 idx, const char *const *slots, i
 /* The game's own images, decoded on first use; NULL when unavailable. */
 const UiImage *ui_item_icon(u16 item);
 const UiImage *ui_mon_icon(u16 species, u8 form, int frame);
+/* One of the game's small pictures: frame `frame` of sequence `seq` of an
+ * archive's characters, colours, cells and sequences (its members), with
+ * where its top left corner lies from the sprite's place. */
+const UiImage *ui_cell_picture(const char *path, int chr, int clr, int cer, int anr, int seq, int frame, int *ox, int *oy);
 const UiImage *ui_overworld(u16 sprite, int dir, int frame);  /* walk frames */
 /* Another player's walking figure in that player's look (engine/avatar):
  * Hilbert or Hilda in its colours; the last looks asked for are kept. */
