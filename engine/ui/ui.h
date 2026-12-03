@@ -101,6 +101,10 @@ typedef struct EidosUiView {
     int lower_only;         /* non-zero: an app that shows the lower screen
                                alone (the upper one is off on purpose): its
                                fades are read from the lower screen       */
+    int black_world;        /* non-zero: the recipe's picture covers the
+                               window, and while it fades in it stands on
+                               black, so nothing of the game shows through
+                               it (the title's menu: the DS menu did)      */
     int hide_2d;            /* non-zero: the world screen's 2D layers are
                                not shown (the recipe redraws them)          */
     int no_fade;            /* non-zero: the game's fade to black is not

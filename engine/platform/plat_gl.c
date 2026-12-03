@@ -863,11 +863,12 @@ EidosGl *eidos_gl_create(SDL_Window *window)
      * It runs only with the console's shader compiler (libshacccg.suprx,
      * which the player extracts); demo/eidos_boot.c picks SDL's renderer
      * when that file is missing, so the call here is the only GXM owner.
-     * Its pools are fixed (32 MiB of RAM, 64 MiB of video memory, 16 MiB
-     * physically contiguous): the presenter's textures and two window-size
-     * targets need a few MiB, and the rest stays the game's.  The value
-     * vglInit* returns says the resolution fell back, not that it failed. */
-    (void)vglInitWithCustomSizes(0, 960, 544, 32 * 1024 * 1024, 64 * 1024 * 1024,
+     * Its pools are fixed (32 MiB of RAM, 100 of the 112 MiB of video memory,
+     * 16 MiB physically contiguous): the presenter's textures and two
+     * window-size targets need a few MiB, a battle's real map up to 80 MiB of
+     * vertices.  The value vglInit* returns says the resolution fell back,
+     * not that it failed. */
+    (void)vglInitWithCustomSizes(0, 960, 544, 32 * 1024 * 1024, 100 * 1024 * 1024,
                                  16 * 1024 * 1024, 0, 0);
     g->ctx = (SDL_GLContext)(uintptr_t)1;    /* "made", for eidos_gl_destroy */
 #else

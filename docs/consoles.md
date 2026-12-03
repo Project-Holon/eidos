@@ -277,8 +277,7 @@ another library with the same file names).
   screen's move buttons' (33,312 and 1,024 invalid writes a battle), each
   an enum constant the port's rewrite could not see, each a byte pointer
   on the host now (`f81b271dd7`, `1b81d55f7b`).
-- **Real-map battles on the Vita** (2026-12-01, behind
-  `EIDOS_VITA_REALMAP=1`).  The battle backdrop's renderer (the placed map
+- **Real-map battles on the Vita** (2026-12-01).  The battle backdrop's renderer (the placed map
   behind a one-screen battle, `plat_gl3d.c` `backdrop_draw`) has one GLSL
   3.30 fragment shader for the map, the cloud dome and the pass drawn again
   over a Pokemon, with seven discards.  The Vita's compiler takes one
@@ -331,31 +330,27 @@ another library with the same file names).
     level is not defined.  With both shaders reading level 0, a test of
     that one battle (4 pictures, on the first form of the Vita text), the
     pictures were the same.
-  The switch stays off by default, for these reasons:
-  - **Memory.**  The Vita build's C heap is 160 MiB
-    (`demo/eidos_boot.c`), of which the game holds about 46 before a
-    battle.  The map's builder was written for a PC.  Nimbasa City
-    (391,653 vertices) fits.  Route 3 (618,459 vertices without its grass)
-    is built, but the room its tall grass asks for is not there
-    (`bmap_place.c` says so in stderr), and on a PC the same scene with
-    its grass has 2,984,523 vertices, 80 MiB for one copy.  Pinwheel Forest
-    (1,353,495 vertices without its grass) is not built at all: at 115 MiB
-    in use the vertex list asks for 57 MiB more.  With a heap of 300 MiB, a
-    test, it is built, with 189 MiB in use, still without grass.  A battle
-    whose map is not built keeps the game's own background
-    (`sdk/battle_view.c`, `no_map`: it stood on black before, on every
-    system).  So does one whose map is built without its tall grass
+  It is on by default since 2026-12-03 (`EIDOS_VITA_REALMAP=0` leaves it
+  out).  What is known of it there:
+  - **Memory.**  The C heap is 240 MiB (`demo/eidos_boot.c`), and vitaGL's
+    video memory pool 100 MiB (`engine/platform/plat_gl.c`).  In use with
+    the battle's map placed, in Vita3K: Nimbasa City 61 MiB, Pinwheel
+    Forest 128, Route 3 with its tall grass (2.9 million vertices) 136, of
+    which the game holds about 50 before a battle.  The map's builder holds
+    one copy of the vertices (it was three at its peak: the list in the
+    order it was made, the sorted one, and the battle's own copy), makes
+    the tall grass straight into the scene, and the last battle's map is
+    freed before the next one is made.  A battle whose map is not built
+    keeps the game's own background (`sdk/battle_view.c`, `no_map`).  So
+    does one whose map is built without its tall grass
     (`BmapScene.grass_lost`, set wherever the grass's memory is refused):
-    bare ground with the grass tiles' marks is not the place.  Large outdoor zones need a builder that takes less
-    memory, or a smaller scene there.
+    bare ground with the grass tiles' marks is not the place.
   - **Speed.**  Not measured on a console.  Vita3K draws with the PC's
     graphics card.  A scene is some 130,000 triangles a frame and more,
     and the clearance program is long.
   - **Fog frames.**  A frame with fog, about 13 at the flash that opens a
     battle, is drawn by the CPU there, with no real map.
-  - **Not seen on the Vita build yet:** a Pokemon standing in tall grass
-    (the leaves' depth passes with their depth clear over the sprites'
-    boxes: no route's grass was built there), the map laid again over a
+  - **Not seen on the Vita build yet:** the map laid again over a
     sprite it stands before (the pass after the sprites, by the stencil),
     and the camera's clearance cutting a wall, as against a tree.  Each of
     those ran in the Nimbasa City battle without a fault to see, but no

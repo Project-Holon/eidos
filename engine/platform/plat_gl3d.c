@@ -55,6 +55,7 @@
 #undef far /* the windows headers define it; BmapDraw has a member of that name */
 #endif
 #include "bmap.h"
+#include "bmap_mips.h"
 #include "plat_thread.h"
 #include "bmap_leaf.h"
 #include "bmap_place.h"
@@ -624,20 +625,7 @@ static const char *k_fsb =
  * MAX_IDX_NUMBER): a longer draw reads past the list's end, and the battle's map, whose draws have up to hundreds
  * of thousands of vertices, came out as random triangles (Vita3K, 2026-12-01).  There a draw goes in parts of that
  * length, which is a whole number of triangles: the same triangles in the same order. */
-static void draw_tris(GLint first, GLsizei count)
-{
-#if defined(__vita__)
-    while (count > 0) {
-        const GLsizei n = count > 0xC000 ? 0xC000 : count;
-
-        glDrawArrays(GL_TRIANGLES, first, n);
-        first += n;
-        count -= n;
-    }
-#else
-    glDrawArrays(GL_TRIANGLES, first, count);
-#endif
-}
+static void draw_tris(GLint first, GLsizei count);
 
 /* A see-through triangle of the map, with its draw and its middle: these
  * are drawn far to near, each blended over what lies behind it (one object,
@@ -704,12 +692,107 @@ typedef struct Gl3dBackdrop {
     BmapVertex *pv;             /* the Vita: the see-through parts' vertices in the order, */
     size_t pv_cap;              /* ... how many it holds, */
     GLuint pvbo;                /* ... and their vertex buffer (backdrop_draw) */
+    GLuint part[64];            /* the Vita: the scene's vertices, BD_PART_VERTS a buffer (backdrop_parts) */
+    unsigned n_part;
+    int from_parts, part_on;    /* ... draws take them from there now; the buffer bound, -1 none */
+    unsigned idle;              /* ... frames since a backdrop was last asked for */
     const void *up_scene;       /* a scene on its way up (backdrop_upload), or NULL */
     unsigned up_gen, up_tex;    /* ... its generation; its pictures done   */
+    size_t up_vbytes;           /* the vertices sent so far */
     int up_verts;               /* ... its vertices are up                 */
 } Gl3dBackdrop;
 
 static Gl3dBackdrop g_bd;
+
+#if defined(__vita__)
+/* A scene's vertices are in buffers of this many (a whole number of draw_tris's parts, 5.5 MB).  One buffer of the
+ * 80 MB of a grassy route is often not free in one piece, and vitaGL's glBufferData copies to address 0 when it got
+ * no memory: the program died (Vita3K, 2026-12-03). */
+#define BD_PART_VERTS (4u * 0xC000u)
+static EidosGl *g_bd_gl;
+
+/* The buffer that holds vertex `first` is bound, with the scene's layout. */
+static void backdrop_part(unsigned k)
+{
+    if (g_bd.part_on == (int)k) {
+        return;
+    }
+    g_bd.part_on = (int)k;
+    g_bd_gl->glBindBuffer(GL_ARRAY_BUFFER, g_bd.part[k]);
+    g_bd_gl->glEnableVertexAttribArray(0);
+    g_bd_gl->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, x));
+    g_bd_gl->glEnableVertexAttribArray(1);
+    g_bd_gl->glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, u));
+    g_bd_gl->glEnableVertexAttribArray(2);
+    g_bd_gl->glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, r));
+}
+
+static void backdrop_parts_free(EidosGl *g)
+{
+    if (g_bd.n_part > 0u) {
+        g->glDeleteBuffers((GLsizei)g_bd.n_part, g_bd.part);
+    }
+    g_bd.n_part = 0;
+}
+
+/* The next of the scene's vertices to the GPU, from buffer g_bd.n_part on, while the time allows (budget_ns 0: all).
+ * 1 all are there, 0 more to come, -1 no memory: the buffers are given back. */
+static int backdrop_parts(EidosGl *g, const BmapScene *sc, unsigned long long t0, unsigned long long budget_ns)
+{
+    const unsigned n = (sc->nv + BD_PART_VERTS - 1u) / BD_PART_VERTS;
+
+    g_bd_gl = g;
+    if (n > sizeof g_bd.part / sizeof g_bd.part[0]) {
+        return -1;
+    }
+    while (g_bd.n_part < n) {
+        const unsigned at = g_bd.n_part * BD_PART_VERTS;
+        const size_t bytes = (size_t)(sc->nv - at < BD_PART_VERTS ? sc->nv - at : BD_PART_VERTS) * sizeof(BmapVertex);
+        void *to;
+
+        g->glGenBuffers(1, &g_bd.part[g_bd.n_part]);
+        g_bd.n_part++;
+        g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.part[g_bd.n_part - 1u]);
+        g->glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)bytes, NULL, GL_STATIC_DRAW);
+        to = g->glMapBuffer(GL_ARRAY_BUFFER, GL_WRITE_ONLY);    /* (NULL: there was no memory for it) */
+        if (to == NULL) {
+            backdrop_parts_free(g);
+            return -1;
+        }
+        memcpy(to, sc->v + at, bytes);
+        g->glUnmapBuffer(GL_ARRAY_BUFFER);
+        if (budget_ns != 0 && g_bd.n_part < n && bw_clock_ns() - t0 >= budget_ns) {
+            return 0;
+        }
+    }
+    return 1;
+}
+#endif
+
+static void draw_tris(GLint first, GLsizei count)
+{
+#if defined(__vita__)
+    while (count > 0) {
+        GLsizei n = count > 0xC000 ? 0xC000 : count;
+
+        if (g_bd.from_parts) {
+            const unsigned k = (unsigned)first / BD_PART_VERTS, at = (unsigned)first % BD_PART_VERTS;
+
+            if ((unsigned)n > BD_PART_VERTS - at) {
+                n = (GLsizei)(BD_PART_VERTS - at);      /* (a whole number of triangles: 0xC000 is) */
+            }
+            backdrop_part(k);
+            glDrawArrays(GL_TRIANGLES, (GLint)at, n);
+        } else {
+            glDrawArrays(GL_TRIANGLES, first, n);
+        }
+        first += n;
+        count -= n;
+    }
+#else
+    glDrawArrays(GL_TRIANGLES, first, count);
+#endif
+}
 
 static void backdrop_free_tex(void)
 {
@@ -818,6 +901,9 @@ static int piece_far_first(const void *a, const void *b)
 static void backdrop_destroy(EidosGl *g)
 {
     backdrop_free_scene(0);
+#if defined(__vita__)
+    backdrop_parts_free(g);
+#endif
     if (g_bd.vbo != 0) {
         g->glDeleteBuffers(1, &g_bd.vbo);
     }
@@ -1039,44 +1125,21 @@ static int backdrop_init(EidosGl *g)
  * it.  Its chain ends at the level whose shorter side is 2, and a picture
  * whose sides are not powers of two has none (vitaGL lays the chain out on
  * the next powers of two): that one keeps its own pixels alone. */
-static int backdrop_mips(const BmapTexture *t)
+static unsigned long long g_bd_send_ns;     /* (EIDOS_SLOW_LOG: the time inside glTexImage2D) */
+
+static int backdrop_mips(const BmapScene *sc, unsigned i)
 {
-    int w = t->w, h = t->h, lvl = 0, cut = 0;
-    float cov = 0.0f;
-    unsigned char *cur;
+    const BmapTexture *t = &sc->t[i];
+    unsigned char *own;
+    const unsigned char *lv = bmap_scene_mips_of(sc, i, &own), *cur = t->rgba;
+    unsigned long long ts;
+    int w = t->w, h = t->h, lvl = 0;
 
-    cur = (unsigned char *)malloc((size_t)w * h * 4);
-    if (cur == NULL) {
-#if defined(__vita__)
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, t->w, t->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, t->rgba);
-#else
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, t->w, t->h, 0, GL_RGBA,
-                     GL_UNSIGNED_BYTE, t->rgba);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-#endif
-        return 0;
-    }
-    memcpy(cur, t->rgba, (size_t)w * h * 4);
-    {
-        int q, n = w * h, hard = 0, on = 0;
-
-        for (q = 0; q < n; q++) {
-            unsigned a = t->rgba[(size_t)q * 4 + 3];
-
-            hard += a == 0u || a >= 248u;
-            on += a >= 128u;
-        }
-        cut = hard * 10 >= n * 9 && on > 0 && on < n;
-        cov = (float)on / (float)(n > 0 ? n : 1);
-    }
     for (;;) {
-        int nw, nh, x, y;
-        unsigned char *nx;
-
 #if defined(__vita__)
         if (lvl == 0) {
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, cur);
-            if ((w & (w - 1)) != 0 || (h & (h - 1)) != 0 || w < 4 || h < 4) {
+            if (lv == NULL || (w & (w - 1)) != 0 || (h & (h - 1)) != 0 || w < 4 || h < 4) {
                 break;
             }
             glGenerateMipmap(GL_TEXTURE_2D);
@@ -1087,80 +1150,24 @@ static int backdrop_mips(const BmapTexture *t)
             break;
         }
 #else
+        ts = bw_clock_ns();
         glTexImage2D(GL_TEXTURE_2D, lvl, GL_RGBA8, w, h, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, cur);
-        if (w == 1 && h == 1) {
+        g_bd_send_ns += bw_clock_ns() - ts;
+        if (lv == NULL || (w == 1 && h == 1)) {
             break;
         }
 #endif
-        nw = w > 1 ? w / 2 : 1;
-        nh = h > 1 ? h / 2 : 1;
-        nx = (unsigned char *)malloc((size_t)nw * nh * 4);
-        if (nx == NULL) {
-            break;
-        }
-        for (y = 0; y < nh; y++) {
-            for (x = 0; x < nw; x++) {
-                unsigned sum[4] = { 0, 0, 0, 0 }, wa = 0, n = 0;
-                int dx, dy, k;
-
-                for (dy = 0; dy < 2; dy++) {
-                    for (dx = 0; dx < 2; dx++) {
-                        int sx = x * 2 + dx, sy = y * 2 + dy;
-                        const unsigned char *p;
-
-                        if (sx >= w) { sx = w - 1; }
-                        if (sy >= h) { sy = h - 1; }
-                        p = cur + ((size_t)sy * w + sx) * 4;
-                        for (k = 0; k < 3; k++) {
-                            sum[k] += (unsigned)p[k] * p[3];
-                        }
-                        sum[3] += p[3];
-                        wa += p[3];
-                        n++;
-                    }
-                }
-                for (k = 0; k < 3; k++) {
-                    nx[((size_t)y * nw + x) * 4 + k] =
-                        wa > 0 ? (unsigned char)(sum[k] / wa) : 0;
-                }
-                nx[((size_t)y * nw + x) * 4 + 3] = (unsigned char)(sum[3] / n);
-            }
-        }
-        if (cut) {
-            /* keep the covered share of a cut-out texture: the alpha test
-             * would otherwise eat the leaves at a distance */
-            float lo = 1.0f, hi = 16.0f;
-            int it, k2;
-
-            for (it = 0; it < 12; it++) {
-                float mid = 0.5f * (lo + hi);
-                unsigned cnt = 0;
-
-                for (k2 = 0; k2 < nw * nh; k2++) {
-                    cnt += (float)nx[(size_t)k2 * 4 + 3] * mid >= 128.0f;
-                }
-                if ((float)cnt / (float)(nw * nh) < cov) {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-            for (k2 = 0; k2 < nw * nh; k2++) {
-                float a2 = (float)nx[(size_t)k2 * 4 + 3] * hi;
-
-                nx[(size_t)k2 * 4 + 3] = (unsigned char)(a2 > 255.0f ? 255.0f : a2);
-            }
-        }
-        free(cur);
-        cur = nx;
-        w = nw;
-        h = nh;
+        cur = lvl == 0 ? lv : cur + (size_t)w * (size_t)h * 4u;
+        w = w > 1 ? w / 2 : 1;
+        h = h > 1 ? h / 2 : 1;
         lvl++;
     }
-    free(cur);
+    free(own);
 #if !defined(__vita__)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, lvl);      /* (vitaGL knows no such parameter) */
+#else
+    (void)ts;
 #endif
     return lvl > 0;
 }
@@ -1174,16 +1181,26 @@ static int backdrop_mips(const BmapTexture *t)
  * the whole of it in the frame it first showed stood 0.1 s, more than the sound's queue holds).
  */
 #define BD_WARM_NS 14000000u            /* a frame's share of an upload ahead: 14 ms */
+#define BD_EARLY_NS 4000000u            /* ... in the field's frames, from the encounter on: 4 ms (they show motion) */
+#define BD_VERT_PART (1u << 20)         /* the vertices go up in parts of 1 MB then */
 
 static int backdrop_upload(EidosGl *g, const BmapScene *sc, unsigned gen, unsigned long long budget_ns)
 {
     const unsigned long long t0 = bw_clock_ns();
+    static int slow = -1;
 
+    if (slow < 0) {
+        slow = getenv("EIDOS_SLOW_LOG") != NULL;
+    }
+    g_bd_send_ns = 0;
     if (g_bd.up_scene != sc || g_bd.up_gen != gen) {
         /* it begins.  (Another placing of the same build, the spot editor's drags: its textures are already up,
          * mipmaps and all.) */
         const int keep = sc->tex_gen != 0 && sc->tex_gen == g_bd.tex_gen && sc->nt == g_bd.n_tex && g_bd.tex != NULL;
 
+#if defined(__vita__)
+        backdrop_parts_free(g);
+#endif
         backdrop_free_scene(keep);
         if (!keep && sc->nt > 0) {
             g_bd.tex = (GLuint *)calloc(sc->nt, sizeof(GLuint));
@@ -1198,24 +1215,60 @@ static int backdrop_upload(EidosGl *g, const BmapScene *sc, unsigned gen, unsign
         g_bd.up_gen = gen;
         g_bd.up_tex = keep ? sc->nt : 0u;
         g_bd.up_verts = 0;
+        g_bd.up_vbytes = 0;
     }
     if (!g_bd.up_verts) {
-        free(g_bd.bound);
-        g_bd.bound = sc->nd > 0 ? (BdBound *)malloc(sc->nd * sizeof *g_bd.bound) : NULL;
-        if (g_bd.bound != NULL) {
-            /* (BdBound is four floats: the scene's own when its placing made them, bmap.h) */
-            if (sc->bound != NULL && sc->n_bound == sc->nd) {
-                memcpy(g_bd.bound, sc->bound, sc->nd * sizeof *g_bd.bound);
-            } else {
-                bmap_draw_bounds(sc, (float (*)[4])g_bd.bound);
+        const size_t vbytes = (size_t)sc->nv * sizeof(BmapVertex);
+
+        if (g_bd.up_vbytes == 0) {
+            free(g_bd.bound);
+            g_bd.bound = sc->nd > 0 ? (BdBound *)malloc(sc->nd * sizeof *g_bd.bound) : NULL;
+            if (g_bd.bound != NULL) {
+                /* (BdBound is four floats: the scene's own when its placing made them, bmap.h) */
+                if (sc->bound != NULL && sc->n_bound == sc->nd) {
+                    memcpy(g_bd.bound, sc->bound, sc->nd * sizeof *g_bd.bound);
+                } else {
+                    bmap_draw_bounds(sc, (float (*)[4])g_bd.bound);
+                }
             }
+            backdrop_pieces(sc);
         }
-        backdrop_pieces(sc);
         g->glBindVertexArray(g_bd.vao);
         g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.vbo);
-        g->glBufferData(GL_ARRAY_BUFFER,
-                        (GLsizeiptr)((size_t)sc->nv * sizeof(BmapVertex)), sc->v,
-                        GL_STATIC_DRAW);
+#if defined(__vita__)
+        g_bd.up_vbytes = 1;             /* (the pieces are made) */
+        {
+            const int done = backdrop_parts(g, sc, t0, budget_ns);
+
+            if (done < 0) {
+                fprintf(stderr, "eidos: backdrop: no GPU memory for the map's %.1f MB of vertices: battles keep the game's own background\n",
+                        (double)vbytes / 1e6);
+                g3d_hw_gpu_features(G3D_SNAP_EDGE | G3D_SNAP_WBUF);
+                g_bd.up_scene = NULL;
+                return 0;
+            }
+            if (done == 0) {
+                return 0;
+            }
+        }
+#else
+        if (budget_ns != 0) {
+            if (g_bd.up_vbytes == 0) {
+                g->glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)vbytes, NULL, GL_STATIC_DRAW);
+            }
+            do {
+                const size_t n = vbytes - g_bd.up_vbytes < BD_VERT_PART ? vbytes - g_bd.up_vbytes : BD_VERT_PART;
+
+                g->glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)g_bd.up_vbytes, (GLsizeiptr)n, (const char *)sc->v + g_bd.up_vbytes);
+                g_bd.up_vbytes += n;
+            } while (g_bd.up_vbytes < vbytes && bw_clock_ns() - t0 < budget_ns);
+            if (g_bd.up_vbytes < vbytes) {
+                return 0;               /* (more of them in the next call) */
+            }
+        } else {
+            g->glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)vbytes, sc->v, GL_STATIC_DRAW);
+        }
+#endif
         g->glEnableVertexAttribArray(0);
         g->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(BmapVertex),
                                  (void *)offsetof(BmapVertex, x));
@@ -1227,6 +1280,10 @@ static int backdrop_upload(EidosGl *g, const BmapScene *sc, unsigned gen, unsign
                                  sizeof(BmapVertex),
                                  (void *)offsetof(BmapVertex, r));
         g_bd.up_verts = 1;
+        if (slow) {
+            fprintf(stderr, "slow: backdrop upload: the bounds, the pieces and %.1f MB of vertices %.1f ms\n",
+                    (double)sc->nv * sizeof(BmapVertex) / 1e6, (double)(bw_clock_ns() - t0) / 1e6);
+        }
         if (budget_ns != 0 && g_bd.up_tex < sc->nt) {
             return 0;                   /* (the textures in the calls after this one) */
         }
@@ -1242,7 +1299,7 @@ static int backdrop_upload(EidosGl *g, const BmapScene *sc, unsigned gen, unsign
 
             glBindTexture(GL_TEXTURE_2D, g_bd.tex[g_bd.up_tex]);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                            backdrop_mips(t) ? GL_NEAREST_MIPMAP_LINEAR : GL_NEAREST);
+                            backdrop_mips(sc, g_bd.up_tex) ? GL_NEAREST_MIPMAP_LINEAR : GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S,
                             !t->repeat_s ? GL_CLAMP_TO_EDGE
@@ -1251,6 +1308,11 @@ static int backdrop_upload(EidosGl *g, const BmapScene *sc, unsigned gen, unsign
                             !t->repeat_t ? GL_CLAMP_TO_EDGE
                             : t->flip_t ? GL_MIRRORED_REPEAT : GL_REPEAT);
             g_bd.up_tex++;
+        }
+        if (slow) {
+            fprintf(stderr, "slow: backdrop upload: textures %u to %u of %u, %.1f ms, %.1f of them in glTexImage2D%s\n", first,
+                    g_bd.up_tex, sc->nt, (double)(bw_clock_ns() - t0) / 1e6, (double)g_bd_send_ns / 1e6,
+                    budget_ns == 0 ? " (all at once: the scene is on show)" : "");
         }
         if (g_bd.up_tex < sc->nt) {
             return 0;                   /* (more textures in the next call) */
@@ -1689,14 +1751,13 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
     g->glBindVertexArray(g_bd.vao);
     g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.vbo);
 #if defined(__vita__)
-    /* (the layout again at every draw: with it set once at the upload, as the vertex array object keeps it
-     * elsewhere, the scene was right for its first frames and random triangles after: Vita3K, 2026-12-01) */
-    g->glEnableVertexAttribArray(0);
-    g->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, x));
-    g->glEnableVertexAttribArray(1);
-    g->glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, u));
-    g->glEnableVertexAttribArray(2);
-    g->glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, r));
+    g_bd.from_parts = 1;
+    g_bd.part_on = -1;
+    /* (the layout again at every draw, with the buffer that holds its vertices (backdrop_part): with it set once at
+     * the upload, as the vertex array object keeps it elsewhere, the scene was right for its first frames and random
+     * triangles after: Vita3K, 2026-12-01) */
+    g_bd_gl = g;
+    backdrop_part(0);
 #endif
     for (i = 0; i < 4; i++) {
         g->glUniform4f(g_bd.u_r[i], r[i][0], r[i][1], r[i][2], r[i][3]);
@@ -1908,6 +1969,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
                 if (g_bd.pvbo == 0) {
                     g->glGenBuffers(1, &g_bd.pvbo);
                 }
+                g_bd.from_parts = 0;
                 g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.pvbo);
                 g->glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)g_bd.n_idx * sizeof *g_bd.pv), g_bd.pv,
                                 GL_STREAM_DRAW);
@@ -1927,6 +1989,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
             if (g_bd.pvbo == 0) {
                 break;
             }
+            g_bd.from_parts = 0;
             g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.pvbo);
             g->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, x));
             g->glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, u));
@@ -2214,10 +2277,9 @@ int eidos_gl3d_init(EidosGl *g)
     (void)k_vse;
     (void)k_fse;
     (void)k_fsf;
-    /* The battle backdrop (plat_gl3d_bd_es2.h): only with EIDOS_VITA_REALMAP=1 so far.  Its speed on a console
-     * is not measured, and a frame with fog, which the CPU draws there, has no real map.  Without its programs
-     * the battle keeps the game's own background (G3D_SNAP_BACKDROP is not named, sdk/battle_view.c real_map). */
-    if (getenv("EIDOS_VITA_REALMAP") != NULL) {
+    /* The battle backdrop (plat_gl3d_bd_es2.h).  EIDOS_VITA_REALMAP=0, a test switch, leaves it out: the battle
+     * then keeps the game's own background (G3D_SNAP_BACKDROP is not named, sdk/battle_view.c real_map). */
+    if (getenv("EIDOS_VITA_REALMAP") == NULL || strcmp(getenv("EIDOS_VITA_REALMAP"), "0") != 0) {
         (void)backdrop_init(g);
     }
     g->pedge = 0;
@@ -3391,15 +3453,24 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
             glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
         }
         backdrop_draw(g, &s->backdrop, 0);
+        g_bd.from_parts = 0;
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        if (s->backdrop.scene == NULL && s->backdrop.warm != NULL) {
-            /* the battle's scene is not shown yet (the blank frames before the intro's first view): a part of
-             * it sent now, so the frame it first shows only draws it */
-            const BmapScene *wsc = (const BmapScene *)s->backdrop.warm;
+    }
+#if defined(__vita__)
+    g_bd.idle = s->backdrop.valid || s->backdrop.warm != NULL ? 0u : g_bd.idle + 1u;
+    if (g_bd.idle == 30u && g_bd.n_part > 0u) {
+        backdrop_parts_free(g);
+        backdrop_free_scene(0);
+        g_bd.gen = 0;
+    }
+#endif
+    if (g_bd.prog != 0 && s->backdrop.scene == NULL && s->backdrop.warm != NULL) {
+        /* the battle's scene is not shown yet (the field's frames from the encounter on, the blank frames before
+         * the intro's first view): a part of it sent now, so the frame it first shows only draws it */
+        const BmapScene *wsc = (const BmapScene *)s->backdrop.warm;
 
-            if (wsc->nv != 0 && (g_bd.scene != wsc || g_bd.gen != s->backdrop.warm_gen)) {
-                (void)backdrop_upload(g, wsc, s->backdrop.warm_gen, BD_WARM_NS);
-            }
+        if (wsc->nv != 0 && (g_bd.scene != wsc || g_bd.gen != s->backdrop.warm_gen)) {
+            (void)backdrop_upload(g, wsc, s->backdrop.warm_gen, s->backdrop.valid ? BD_WARM_NS : BD_EARLY_NS);
         }
     }
     if (nv > 0) {
@@ -3554,6 +3625,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                         }
                         leaf_state++;
                         backdrop_draw(g, &s->backdrop, 3 + leaf_state);
+                        g_bd.from_parts = 0;
                         /* (the game's polygons again: their buffer, program and state as before the loop,
                          * and nothing of a run taken as sent) */
                         g->glBindVertexArray(range ? g->vao3 : g->vao3n);
@@ -3627,6 +3699,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     }
     if (backdrop && s->backdrop.n_poke > 0) {
         backdrop_draw(g, &s->backdrop, 1);
+        g_bd.from_parts = 0;
     }
     glDepthMask(GL_TRUE);
     glDisable(GL_DEPTH_TEST);

@@ -37,6 +37,7 @@
 #undef far /* the windows headers define it; BmapDraw has a member of that name */
 #endif
 #include "bmap.h"
+#include "bmap_mips.h"
 #include "bmap_leaf.h"
 #include "bmap_place.h"
 #include "g3d.h"
@@ -745,112 +746,33 @@ static void bd_stage_send(SdlGpu *s, SDL_GPUCopyPass *cp, BdStage *st)
     memset(st, 0, sizeof *st);
 }
 
-/* A texture's box-filtered mip chain (plat_gl3d.c backdrop_mips: alpha-
- * weighted colour; a cut-out texture keeps its covered share), each level
- * laid in the staging block (bd_stage_add). */
-static SDL_GPUTexture *bd_mips(SdlGpu *s, BdStage *st, const BmapTexture *t)
+/* A picture and its mip levels (bmap_mips.h), each laid in the staging block (bd_stage_add). */
+static SDL_GPUTexture *bd_mips(SdlGpu *s, BdStage *st, const BmapScene *sc, unsigned i)
 {
-    int w = t->w, h = t->h, lvl = 0, cut = 0, levels = 1, lw, lh;
-    float cov = 0.0f;
-    unsigned char *cur;
-    SDL_GPUTexture *tex;
+    const BmapTexture *t = &sc->t[i];
+    int w = t->w, h = t->h, lvl = 0;
+    size_t bytes;
+    const int levels = 1 + bmap_mips_levels(w, h, &bytes);
+    SDL_GPUTexture *tex = sg_texture(s, SG_RGBA, w, h, levels, 0);
+    unsigned char *own;
+    const unsigned char *lv, *cur = t->rgba;
 
-    for (lw = w, lh = h; lw > 1 || lh > 1; levels++) {
-        lw = lw > 1 ? lw / 2 : 1;
-        lh = lh > 1 ? lh / 2 : 1;
-    }
-    tex = sg_texture(s, SG_RGBA, w, h, levels, 0);
-    cur = (unsigned char *)malloc((size_t)w * h * 4);
-    if (tex == NULL || cur == NULL) {
-        fprintf(stderr, "eidos: backdrop: the picture %s (%dx%d) is not sent: %s\n", t->name, w, h,
-                tex == NULL ? SDL_GetError() : "no memory");
-        free(cur);
+    if (tex == NULL) {
+        fprintf(stderr, "eidos: backdrop: the picture %s (%dx%d) is not sent: %s\n", t->name, w, h, SDL_GetError());
         return tex;
     }
-    memcpy(cur, t->rgba, (size_t)w * h * 4);
-    {
-        int q, n = w * h, hard = 0, on = 0;
-
-        for (q = 0; q < n; q++) {
-            unsigned a = t->rgba[(size_t)q * 4 + 3];
-
-            hard += a == 0u || a >= 248u;
-            on += a >= 128u;
-        }
-        cut = hard * 10 >= n * 9 && on > 0 && on < n;
-        cov = (float)on / (float)(n > 0 ? n : 1);
-    }
+    lv = bmap_scene_mips_of(sc, i, &own);
     for (;;) {
-        int nw, nh, x, y;
-        unsigned char *nx;
-
         bd_stage_add(st, tex, lvl, w, h, cur);
-        if (w == 1 && h == 1) {
+        if (lv == NULL || (w == 1 && h == 1)) {
             break;
         }
-        nw = w > 1 ? w / 2 : 1;
-        nh = h > 1 ? h / 2 : 1;
-        nx = (unsigned char *)malloc((size_t)nw * nh * 4);
-        if (nx == NULL) {
-            break;
-        }
-        for (y = 0; y < nh; y++) {
-            for (x = 0; x < nw; x++) {
-                unsigned sum[4] = { 0, 0, 0, 0 }, wa = 0, n = 0;
-                int dx, dy, k;
-
-                for (dy = 0; dy < 2; dy++) {
-                    for (dx = 0; dx < 2; dx++) {
-                        int sx = x * 2 + dx, sy = y * 2 + dy;
-                        const unsigned char *p;
-
-                        if (sx >= w) sx = w - 1;
-                        if (sy >= h) sy = h - 1;
-                        p = cur + ((size_t)sy * w + sx) * 4;
-                        for (k = 0; k < 3; k++) {
-                            sum[k] += (unsigned)p[k] * p[3];
-                        }
-                        sum[3] += p[3];
-                        wa += p[3];
-                        n++;
-                    }
-                }
-                for (k = 0; k < 3; k++) {
-                    nx[((size_t)y * nw + x) * 4 + k] = wa > 0 ? (unsigned char)(sum[k] / wa) : 0;
-                }
-                nx[((size_t)y * nw + x) * 4 + 3] = (unsigned char)(sum[3] / n);
-            }
-        }
-        if (cut) {
-            float lo = 1.0f, hi = 16.0f;
-            int it, k2;
-
-            for (it = 0; it < 12; it++) {
-                float mid = 0.5f * (lo + hi);
-                unsigned cnt = 0;
-
-                for (k2 = 0; k2 < nw * nh; k2++) {
-                    cnt += (float)nx[(size_t)k2 * 4 + 3] * mid >= 128.0f;
-                }
-                if ((float)cnt / (float)(nw * nh) < cov) {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-            for (k2 = 0; k2 < nw * nh; k2++) {
-                float a2 = (float)nx[(size_t)k2 * 4 + 3] * hi;
-
-                nx[(size_t)k2 * 4 + 3] = (unsigned char)(a2 > 255.0f ? 255.0f : a2);
-            }
-        }
-        free(cur);
-        cur = nx;
-        w = nw;
-        h = nh;
+        cur = lvl == 0 ? lv : cur + (size_t)w * (size_t)h * 4u;
+        w = w > 1 ? w / 2 : 1;
+        h = h > 1 ? h / 2 : 1;
         lvl++;
     }
-    free(cur);
+    free(own);
     return tex;
 }
 
@@ -943,7 +865,7 @@ static int bd_upload(SdlGpu *s, SgBd *b, SDL_GPUCopyPass *cp, const BmapScene *s
         while (b->up_tex < sc->nt && (budget_ns == 0 || b->up_tex == first || bw_clock_ns() - t0 < budget_ns)) {
             const BmapTexture *t = &sc->t[b->up_tex];
 
-            b->tex[b->up_tex] = bd_mips(s, &st, t);
+            b->tex[b->up_tex] = bd_mips(s, &st, sc, b->up_tex);
             b->wrap[b->up_tex] = (unsigned char)((t->repeat_s ? 1 : 0) | (t->repeat_t ? 2 : 0) |
                                                  (t->flip_s ? 4 : 0) | (t->flip_t ? 8 : 0));
             b->up_tex++;

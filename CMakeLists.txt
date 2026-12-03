@@ -979,6 +979,25 @@ set(BW_ENGINE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/arm7/snd_hw.c
 )
 
+# The stamp of the code that makes the remade models (cmake/remade_stamp.cmake).
+file(GLOB BW_REMADE_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/*.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/*.h)
+list(SORT BW_REMADE_SOURCES)
+list(APPEND BW_REMADE_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_data.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_remade.c)
+set(BW_REMADE_STAMP ${CMAKE_CURRENT_BINARY_DIR}/remade_stamp/remade_stamp.h)
+add_custom_command(
+    OUTPUT ${BW_REMADE_STAMP}
+    COMMAND ${CMAKE_COMMAND} "-DFILES=${BW_REMADE_SOURCES}" -DOUT=${BW_REMADE_STAMP}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/remade_stamp.cmake
+    DEPENDS ${BW_REMADE_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/remade_stamp.cmake
+    COMMENT "The remade models' stamp" VERBATIM)
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_data.c PROPERTIES
+    OBJECT_DEPENDS ${BW_REMADE_STAMP}
+    INCLUDE_DIRECTORIES ${CMAKE_CURRENT_BINARY_DIR}/remade_stamp)
+
 add_library(eidos STATIC
     ${BW_MATCHED_SOURCES}
     ${BW_SDK_SOURCES}

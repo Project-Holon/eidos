@@ -156,56 +156,71 @@ static int leafy(const BmapScene *s, const BmapDraw *g)
  * the grass triangles are dropped after. */
 static const unsigned char *g_tmask;      /* the grass triangles (bmap_place_spec), by index */
 
-/* ---- The hand-made grass (bmap_grass.c): a buffer of triangles a grass sheet, and its leaves ---- */
-/* A tile's part of a buffer: its first vertex and leaf, where they end, and its block (4 x 4 map tiles). */
-typedef struct { unsigned v0, v1, l0, l1; int key; } GmTile;
+/* ---- The hand-made grass (bmap_grass.c): its tiles are listed while the sheets are walked, put in the order of their
+ * blocks, and then each is made straight into the scene's own lists ---- */
+/* A map tile with a bush: its corner of the sheet (vertex src, whose light its triangles take), its place, its block
+ * (4 x 4 map tiles) and its number in the sheet. */
+typedef struct { unsigned src, no; int cx, cz, key; } GmTile;
 typedef struct {
-    BmapVertex *v;
+    GmTile *tile;
     unsigned n, cap;
     int fail;
-    BmapLeaf *lf;
-    unsigned nlf, lcap;
-    GmTile *tile;               /* a tile's part, in the order the tiles were built */
-    unsigned ntile, tcap;
-    unsigned *blk;              /* gm_blocks: nblk + 1 pairs (first vertex, first leaf): each block's start, and the end */
-    unsigned nblk;
 } GmBuf;
-static float g_gm_shade = 1.0f;     /* (a new triangle's light, of its source's) */
-
-typedef struct { GmBuf *b; const BmapVertex *src; } GlCtx;
-
-static void gm_tri(GmBuf *b, const BmapVertex *src, const float p[3][3], const float uv[3][2]);
-
+/* Where the triangles go: the scene's vertices and leaves. */
+typedef struct {
+    BmapScene *s;
+    const BmapVertex *src;
+    unsigned n, cap, lcap;      /* the next vertex; the room there is for vertices and for leaves */
+    int fail;
+} GlCtx;
 static void gl_emit(void *ctx, const float p[3][3], const float uv[3][2], float shade)
 {
     GlCtx *c = (GlCtx *)ctx;
+    const float light = shade > 1.0f ? 1.0f : shade;
+    int k;
 
-    g_gm_shade = shade > 1.0f ? 1.0f : shade;
-    gm_tri(c->b, c->src, p, uv);
-    g_gm_shade = 1.0f;
-    if (c->b->nlf > 0u) {
-        c->b->lf[c->b->nlf - 1u].count = c->b->n - c->b->lf[c->b->nlf - 1u].first;
+    if (c->fail) {
+        return;
+    }
+    if (c->n + 3u > c->cap) {           /* (a tile with more than was counted: none has) */
+        c->fail = 1;
+        return;
+    }
+    for (k = 0; k < 3; k++) {
+        BmapVertex *o = &c->s->v[c->n++];
+
+        *o = *c->src;
+        o->x = p[k][0];
+        o->y = p[k][1];
+        o->z = p[k][2];
+        o->u = uv[k][0];
+        o->v = uv[k][1];
+        o->a = 255;
+        if (light != 1.0f) {
+            o->r = (unsigned char)(o->r * light);
+            o->g = (unsigned char)(o->g * light);
+            o->b = (unsigned char)(o->b * light);
+        }
+    }
+    if (c->s->n_leaf > 0u) {
+        BmapLeaf *lf = &c->s->leaf[c->s->n_leaf - 1u];
+
+        lf->count = c->n - lf->first;
     }
 }
 
 /* (research) a hand-made grass leaf begins: listed, for the pass that lays the grass over a Pokemon leaf by leaf */
 static void gl_leaf(void *ctx, const float tip[3], const float heart[2], float reach)
 {
-    GmBuf *b = ((GlCtx *)ctx)->b;
+    GlCtx *c = (GlCtx *)ctx;
     BmapLeaf *lf;
 
-    if (b->nlf == b->lcap) {
-        const unsigned nc = b->lcap ? b->lcap * 2u : 256u;
-        BmapLeaf *nl = (BmapLeaf *)realloc(b->lf, nc * sizeof *nl);
-
-        if (nl == NULL) {
-            return;
-        }
-        b->lf = nl;
-        b->lcap = nc;
+    if (c->fail || c->s->n_leaf == c->lcap) {
+        c->fail = 1;
+        return;
     }
-    lf = &b->lf[b->nlf++];
-    lf->first = b->n;
+    lf = &c->s->leaf[c->s->n_leaf++];
+    lf->first = c->n;
     lf->count = 0u;
     lf->draw = 0u;
     memcpy(lf->tip, tip, sizeof lf->tip);
@@ -213,132 +228,56 @@ static void gl_leaf(void *ctx, const float tip[3], const float heart[2], float r
     lf->reach = reach;
 }
 
-static void gm_tri(GmBuf *b, const BmapVertex *src, const float p[3][3], const float uv[3][2])
+/* The same two, counting only: a tile of a kind has as many triangles and leaves wherever it stands. */
+static void gl_count_emit(void *ctx, const float p[3][3], const float uv[3][2], float shade)
 {
-    int k;
+    (void)p;
+    (void)uv;
+    (void)shade;
+    ((unsigned *)ctx)[0] += 3u;
+}
+
+static void gl_count_leaf(void *ctx, const float tip[3], const float heart[2], float reach)
+{
+    (void)tip;
+    (void)heart;
+    (void)reach;
+    ((unsigned *)ctx)[1]++;
+}
+
+/* A tile of the sheet is listed. */
+static void gm_tile(GmBuf *b, unsigned src, int cx, int cz, int key)
+{
+    GmTile *t;
 
     if (b->fail) {
         return;
     }
-    if (b->n + 3 > b->cap) {
-        unsigned nc = b->cap ? b->cap * 2 : 4096;
-        BmapVertex *nv = (BmapVertex *)realloc(b->v, nc * sizeof *nv);
-
-        if (nv == NULL) {
-            b->fail = 1;
-            return;
-        }
-        b->v = nv;
-        b->cap = nc;
-    }
-    for (k = 0; k < 3; k++) {
-        BmapVertex *o = &b->v[b->n++];
-
-        *o = *src;
-        o->x = p[k][0];
-        o->y = p[k][1];
-        o->z = p[k][2];
-        o->u = uv[k][0];
-        o->v = uv[k][1];
-        o->a = 255;
-        if (g_gm_shade != 1.0f) {
-            o->r = (unsigned char)(o->r * g_gm_shade);
-            o->g = (unsigned char)(o->g * g_gm_shade);
-            o->b = (unsigned char)(o->b * g_gm_shade);
-        }
-    }
-}
-
-/* A tile's grass begins in the buffer (block `key`). */
-static void gm_tile_begin(GmBuf *b, int key)
-{
-    if (b->ntile == b->tcap) {
-        const unsigned nc = b->tcap ? b->tcap * 2u : 256u;
+    if (b->n == b->cap) {
+        const unsigned nc = b->cap ? b->cap * 2u : 256u;
         GmTile *nt = (GmTile *)realloc(b->tile, nc * sizeof *nt);
 
         if (nt == NULL) {
+            b->fail = 1;
             return;
         }
         b->tile = nt;
-        b->tcap = nc;
+        b->cap = nc;
     }
-    b->tile[b->ntile].v0 = b->n;
-    b->tile[b->ntile].l0 = b->nlf;
-    b->tile[b->ntile].key = key;
-    b->ntile++;
+    t = &b->tile[b->n];
+    t->src = src;
+    t->no = b->n++;
+    t->cx = cx;
+    t->cz = cz;
+    t->key = key;
 }
 
+/* By block, a block's tiles in the order they were listed. */
 static int gm_tile_cmp(const void *pa, const void *pb)
 {
     const GmTile *a = (const GmTile *)pa, *b = (const GmTile *)pb;
 
-    return a->key != b->key ? (a->key < b->key ? -1 : 1) : a->v0 < b->v0 ? -1 : a->v0 > b->v0;
-}
-
-/* The buffer's tiles put in the order of their blocks, a block's tiles together: its vertices and leaves moved, and
- * b->blk filled.  A buffer with no tile list, or with no memory for the move, is one block as it is. */
-static void gm_blocks(GmBuf *b)
-{
-    BmapVertex *nv = NULL;
-    BmapLeaf *nl = NULL;
-    unsigned *blk = NULL;
-    unsigned k, q, vn = 0, ln = 0, nb = 0;
-
-    free(b->blk);
-    b->blk = NULL;
-    b->nblk = 0;
-    if (b->n == 0u || b->fail) {
-        return;
-    }
-    for (k = 0; k < b->ntile; k++) {
-        b->tile[k].v1 = k + 1u < b->ntile ? b->tile[k + 1u].v0 : b->n;
-        b->tile[k].l1 = k + 1u < b->ntile ? b->tile[k + 1u].l0 : b->nlf;
-    }
-    if (b->ntile > 0u && b->tile[0].v0 == 0u && b->tile[0].l0 == 0u) {
-        nv = (BmapVertex *)malloc((size_t)b->n * sizeof *nv);
-        nl = (BmapLeaf *)malloc((size_t)(b->nlf > 0u ? b->nlf : 1u) * sizeof *nl);
-        blk = (unsigned *)malloc(((size_t)b->ntile + 1u) * 2u * sizeof *blk);
-    }
-    if (nv == NULL || nl == NULL || blk == NULL) {
-        free(nv);
-        free(nl);
-        free(blk);
-        b->blk = (unsigned *)malloc(4u * sizeof *b->blk);
-        if (b->blk != NULL) {
-            b->blk[0] = b->blk[1] = 0u;
-            b->blk[2] = b->n;
-            b->blk[3] = b->nlf;
-            b->nblk = 1;
-        }
-        return;
-    }
-    qsort(b->tile, b->ntile, sizeof *b->tile, gm_tile_cmp);
-    for (k = 0; k < b->ntile; k++) {
-        const GmTile *t = &b->tile[k];
-
-        if (k == 0u || t->key != b->tile[k - 1u].key) {
-            blk[nb * 2u] = vn;
-            blk[nb * 2u + 1u] = ln;
-            nb++;
-        }
-        memcpy(&nv[vn], &b->v[t->v0], (size_t)(t->v1 - t->v0) * sizeof *nv);
-        for (q = t->l0; q < t->l1; q++) {
-            nl[ln] = b->lf[q];
-            nl[ln].first = b->lf[q].first - t->v0 + vn;
-            ln++;
-        }
-        vn += t->v1 - t->v0;
-    }
-    blk[nb * 2u] = vn;
-    blk[nb * 2u + 1u] = ln;
-    free(b->v);
-    free(b->lf);
-    b->v = nv;
-    b->lf = nl;
-    b->cap = b->n;
-    b->lcap = b->nlf > 0u ? b->nlf : 1u;
-    b->blk = blk;
-    b->nblk = nb;
+    return a->key != b->key ? (a->key < b->key ? -1 : 1) : a->no < b->no ? -1 : a->no > b->no;
 }
 
 static int g_place_doubles;     /* the rule of the battle being placed (BmapPlaceSpec.doubles): 0 single, 1 double, 2 triple, 3 rotation */
@@ -422,6 +361,24 @@ static void grass_bush_place(const BmapScene *s, float ca, float sa, float pk, i
         *mx = at[hit][0];
         *mz = at[hit][1];
     }
+}
+
+/* The picture of a grass kind's pieces in the scene, or NULL. */
+static const BmapTexture *grass_atlas(const BmapScene *s, const BmapGrassKind *g)
+{
+    char an[17];
+    unsigned k;
+
+    if (g == NULL) {
+        return NULL;
+    }
+    bmap_grass_atlas_name(g, an);
+    for (k = 0; k < s->nt; k++) {
+        if (strcmp(s->t[k].name, an) == 0) {
+            return &s->t[k];
+        }
+    }
+    return NULL;
 }
 
 static void grass_grow_fixed(BmapScene *s, const unsigned char *grass, unsigned nd0, float tile)
@@ -576,39 +533,13 @@ static void grass_grow_fixed(BmapScene *s, const unsigned char *grass, unsigned 
                         tufts_all++;
                     }
                     if (gbuf != NULL && gdraw_m[i] != 0) {
-                        float bmx = mx, bmz = mz;       /* (where the tile's bush stands) */
-                        const BmapTexture *ft = g->tex >= 0 && (unsigned)g->tex < s->nt ? &s->t[g->tex] : NULL;
-                        const BmapGrassKind *fk = gdraw_m[i] == 30 && ft != NULL ? bmap_grass_find(ft->name) : NULL;
-                        /* (the bush at the feet: not for a kind that is pressed down there, its tile holds several) */
-                        const float rx = ((fk != NULL && !bmap_grass_parts(fk) ? grass_bush_place(s, ca, sa, pk, cx, cz, &bmx, &bmz) : (void)0), bmx)
-                                         - s->place_x,
-                                    rz = bmz - s->place_z;
-                        const float bx = PLACE_SX + pk * (ca * rx - sa * rz), bz = PLACE_SZ + pk * (sa * rx + ca * rz);
-                        const float mxv[2] = { pk * ca, pk * sa }, mzv[2] = { -pk * sa, pk * ca };
                         const BmapTexture *gt = g->tex >= 0 && (unsigned)g->tex < s->nt ? &s->t[g->tex] : NULL;
 
                         if (gdraw_m[i] == 30 && gt != NULL) {
-                            const BmapGrassKind *gg = bmap_grass_find(gt->name);
-                            const BmapTexture *at = NULL;
-                            GlCtx gc;
-                            char an[17];
-                            unsigned k3;
-
-                            bmap_grass_atlas_name(gg, an);
-                            for (k3 = 0; k3 < s->nt; k3++) {
-                                if (strcmp(s->t[k3].name, an) == 0) {
-                                    at = &s->t[k3];
-                                    break;
-                                }
-                            }
-                            if (at == NULL) {
+                            if (grass_atlas(s, bmap_grass_find(gt->name)) == NULL) {
                                 goto old_tufts;         /* (a scene built without the atlas) */
                             }
-                            gc.b = &gbuf[i];
-                            gc.src = a;
-                            gm_tile_begin(&gbuf[i], (uz / 4) * (TUFT_SPAN / 4 + 1) + ux / 4);
-                            bmap_grass_tile(gg, at, bx, y, bz, mxv, mzv, pk, ((unsigned)(cx * 73856093) ^ (unsigned)(cz * 19349663)),
-                                            gl_emit, gl_leaf, &gc);
+                            gm_tile(&gbuf[i], j, cx, cz, (uz / 4) * (TUFT_SPAN / 4 + 1) + ux / 4);
                             continue;
                         }
                         goto old_tufts;
@@ -646,104 +577,109 @@ old_tufts:
     if (gbuf != NULL) {
         /* (each sheet's hand-made triangles: a draw a block of 4 x 4 map tiles, so a renderer leaves out the blocks
          * that are off the screen) */
-        unsigned extra = 0, nblocks = 0;
+        GlCtx gc;
+        unsigned nblocks = 0, nverts = 0, nleaves = 0, k;
+        int room;
 
         for (i = 0; i < nd0; i++) {
-            gm_blocks(&gbuf[i]);
-            extra += gbuf[i].blk != NULL ? gbuf[i].n : 0u;
-            nblocks += gbuf[i].nblk;
-            if (gbuf[i].fail || (gbuf[i].n > 0u && gbuf[i].blk == NULL)) {
-                /* (a sheet's triangles or its blocks had no memory: that sheet's grass is not in the scene) */
-                if (!s->grass_lost) {
-                    fprintf(stderr, "bmap: the hand-made grass is left out: no memory while it was made (%u vertices so far)\n",
-                            gbuf[i].n);
-                }
+            if (gbuf[i].n > 0u) {
+                qsort(gbuf[i].tile, gbuf[i].n, sizeof *gbuf[i].tile, gm_tile_cmp);
+            }
+            for (k = 0; k < gbuf[i].n; k++) {
+                nblocks += k == 0u || gbuf[i].tile[k].key != gbuf[i].tile[k - 1u].key;
+            }
+            if (gbuf[i].n > 0u) {
+                const float m1[2] = { 1.0f, 0.0f }, m2[2] = { 0.0f, 1.0f };
+                const BmapGrassKind *gg = bmap_grass_find(s->t[s->d[i].tex].name);
+                unsigned per[2] = { 0u, 0u };
+
+                bmap_grass_tile(gg, grass_atlas(s, gg), 0.0f, 0.0f, 0.0f, m1, m2, 1.0f, 0u, gl_count_emit, gl_count_leaf, per);
+                nverts += per[0] * gbuf[i].n;
+                nleaves += per[1] * gbuf[i].n;
+            }
+            if (gbuf[i].fail) {
+                /* (a sheet's tiles had no memory: its grass is not in the scene) */
+                fprintf(stderr, "bmap: the hand-made grass is left out: no memory for its tiles (%u so far)\n", gbuf[i].n);
                 s->grass_lost = 1;
             }
         }
-        if (extra > 0) {
-            BmapVertex *v2 = (BmapVertex *)realloc(s->v, (nv + extra) * sizeof *v2);
-            BmapDraw *d2 = v2 != NULL ? (BmapDraw *)realloc(s->d, (nd + nblocks) * sizeof *d2) : NULL;
+        memset(&gc, 0, sizeof gc);
+        gc.s = s;
+        gc.n = nv;
+        gc.cap = s->nv + need;
+        room = 1;
+        if (nverts > 0u && !s->grass_lost) {        /* all the room at once, to the vertex */
+            BmapVertex *v2 = (BmapVertex *)realloc(s->v, ((size_t)nv + nverts) * sizeof *v2);
+            BmapDraw *d2 = v2 != NULL ? (BmapDraw *)realloc(s->d, ((size_t)nd + nblocks) * sizeof *d2) : NULL;
 
+            s->leaf = d2 != NULL && nleaves > 0u ? (BmapLeaf *)malloc((size_t)nleaves * sizeof *s->leaf) : NULL;
             if (v2 != NULL) s->v = v2;
             if (d2 != NULL) s->d = d2;
-            if (v2 == NULL || d2 == NULL) {
-                /* (the scene's own list could not take the grass: none of it is in the scene) */
-                fprintf(stderr, "bmap: the hand-made grass is left out: no memory for its place in the scene (%u vertices, %u MiB)\n",
-                        extra, (unsigned)((size_t)extra * sizeof *v2 >> 20));
-                s->grass_lost = 1;
+            room = d2 != NULL && (nleaves == 0u || s->leaf != NULL);
+            gc.cap = nv + nverts;
+            gc.lcap = nleaves;
+        }
+        for (i = 0; room && i < nd0 && !gc.fail && !s->grass_lost; i++) {
+            const BmapTexture *gt = gbuf[i].n > 0u ? &s->t[s->d[i].tex] : NULL, *at;
+            const BmapGrassKind *gg = gt != NULL ? bmap_grass_find(gt->name) : NULL;
+            const unsigned v_sheet = gc.n;
+            BmapDraw n2;
+
+            if (gg == NULL || (at = grass_atlas(s, gg)) == NULL) {
+                continue;
             }
-            for (i = 0; v2 != NULL && d2 != NULL && i < nd0; i++) {
-                BmapDraw n2;
-                unsigned lf0, bk, q;
-                int listed = 0;
+            n2 = s->d[i];
+            n2.cull = 0;
+            n2.billboard = 0;
+            n2.grass = (unsigned char)bmap_grass_over(gg);
+            n2.tex = (int)(at - s->t);
+            for (k = 0; k < gbuf[i].n && !gc.fail; k++) {
+                const GmTile *t = &gbuf[i].tile[k];
+                float bmx = ((float)t->cx + 0.5f) * 16.0f, bmz = ((float)t->cz + 0.5f) * 16.0f;     /* (where its bush stands) */
+                const float mxv[2] = { pk * ca, pk * sa }, mzv[2] = { -pk * sa, pk * ca };
+                const unsigned v0 = gc.n, l0 = s->n_leaf;
+                unsigned q;
+                float rx, rz;
 
-                if (gbuf[i].n == 0 || gbuf[i].blk == NULL) {
-                    continue;
+                /* (the bush at the feet: not for a kind that is pressed down there, its tile holds several) */
+                if (!bmap_grass_parts(gg)) {
+                    grass_bush_place(s, ca, sa, pk, t->cx, t->cz, &bmx, &bmz);
                 }
-                lf0 = s->n_leaf;
-                memcpy(&s->v[nv], gbuf[i].v, gbuf[i].n * sizeof *gbuf[i].v);
-                if (gbuf[i].nlf > 0u) {         /* (its leaves: listed in the scene) */
-                    BmapLeaf *nl = (BmapLeaf *)realloc(s->leaf, (s->n_leaf + gbuf[i].nlf) * sizeof *nl);
-
-                    for (q = 0; nl != NULL && q < gbuf[i].nlf; q++) {
-                        nl[s->n_leaf + q] = gbuf[i].lf[q];
-                        nl[s->n_leaf + q].first += nv;
-                    }
-                    if (nl != NULL) {
-                        s->leaf = nl;
-                        s->n_leaf += gbuf[i].nlf;
-                        listed = 1;
-                    }
+                rx = bmx - s->place_x;
+                rz = bmz - s->place_z;
+                gc.src = &s->v[t->src];
+                bmap_grass_tile(gg, at, PLACE_SX + pk * (ca * rx - sa * rz), gc.src->y, PLACE_SZ + pk * (sa * rx + ca * rz), mxv, mzv, pk,
+                                ((unsigned)(t->cx * 73856093) ^ (unsigned)(t->cz * 19349663)), gl_emit, gl_leaf, &gc);
+                if (gc.n == v0) {
+                    continue;           /* (a kind with no pieces) */
                 }
-                n2 = s->d[i];
-                if (getenv("BMAP_GRASS_LOG") != NULL) {
-                    fprintf(stderr, "bmap grass draw %u: %u triangles in %u blocks, picture %s\n", i, gbuf[i].n / 3u, gbuf[i].nblk,
-                            s->d[i].tex >= 0 ? s->t[s->d[i].tex].name : "-");
-                }
-                n2.cull = 0;
-                n2.billboard = 0;
-                n2.grass = 0;
-                if (gdraw_m[i] == 30 && n2.tex >= 0 && (unsigned)n2.tex < s->nt) {
-                    const BmapGrassKind *gg = bmap_grass_find(s->t[n2.tex].name);
-                    char an[17];
-                    unsigned k3;
-
-                    if (gg != NULL) {
-                        n2.grass = (unsigned char)bmap_grass_over(gg);
-                        bmap_grass_atlas_name(gg, an);
-                        for (k3 = 0; k3 < s->nt; k3++) {
-                            if (strcmp(s->t[k3].name, an) == 0) {
-                                n2.tex = (int)k3;
-                                break;
-                            }
-                        }
-                    }
-                }
-                for (bk = 0; bk < gbuf[i].nblk; bk++) {
-                    const unsigned *b0 = &gbuf[i].blk[bk * 2u], *b1 = b0 + 2;
-
-                    if (b1[0] == b0[0]) {
-                        continue;
-                    }
-                    n2.first = nv + b0[0];
-                    n2.count = b1[0] - b0[0];
-                    n2.leafy = listed && b1[1] > b0[1];
-                    n2.leaf0 = listed ? lf0 + b0[1] : 0u;
-                    n2.nleaf = listed ? b1[1] - b0[1] : 0u;
-                    for (q = b0[1]; listed && q < b1[1]; q++) {
-                        s->leaf[lf0 + q].draw = nd;
-                    }
+                if (k == 0u || t->key != gbuf[i].tile[k - 1u].key) {    /* (a block begins) */
+                    n2.first = v0;
+                    n2.count = 0;
+                    n2.leaf0 = l0;
+                    n2.nleaf = 0;
                     s->d[nd++] = n2;
                 }
-                nv += gbuf[i].n;
+                s->d[nd - 1u].count = gc.n - s->d[nd - 1u].first;
+                s->d[nd - 1u].nleaf = s->n_leaf - s->d[nd - 1u].leaf0;
+                s->d[nd - 1u].leafy = s->n_leaf > s->d[nd - 1u].leaf0;
+                for (q = l0; q < s->n_leaf; q++) {
+                    s->leaf[q].draw = nd - 1u;
+                }
+            }
+            if (getenv("BMAP_GRASS_LOG") != NULL) {
+                fprintf(stderr, "bmap grass draw %u: %u triangles on %u tiles, picture %s\n", i, (gc.n - v_sheet) / 3u, gbuf[i].n, gt->name);
             }
         }
+        if (gc.fail || !room) {
+            /* (the scene's own list could not take the grass) */
+            fprintf(stderr, "bmap: the hand-made grass is left out: no memory for its place in the scene (%u vertices, %u MiB)\n",
+                    nverts, (unsigned)((size_t)nverts * sizeof *s->v >> 20));
+            s->grass_lost = 1;
+        }
+        nv = gc.n;
         for (i = 0; i < nd0; i++) {
-            free(gbuf[i].v);
-            free(gbuf[i].lf);
             free(gbuf[i].tile);
-            free(gbuf[i].blk);
         }
         free(gbuf);
         free(gdraw_m);
@@ -1569,6 +1505,24 @@ static void scene_dump(const BmapScene *s, const float hdr[6])
         }
     }
     fclose(f);
+}
+
+void bmap_take(BmapScene *dst, BmapScene *src)
+{
+    *dst = *src;
+    dst->shared = 1;
+    src->v = NULL;                      /* (what a scene owns itself, bmap_free) */
+    src->nv = 0;
+    src->d = NULL;
+    src->nd = 0;
+    src->prep = NULL;
+    src->prepared = 0;
+    src->bound = NULL;
+    src->n_bound = 0;
+    src->trees = NULL;
+    src->n_trees = 0;
+    src->leaf = NULL;
+    src->n_leaf = 0;
 }
 
 int bmap_copy(BmapScene *dst, const BmapScene *src)

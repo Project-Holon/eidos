@@ -1861,9 +1861,9 @@ static void style_try_start(void *arg)
 
 /* The chooser in the title menu's place.  1 while it is up: the menu is
  * not drawn and takes no key. */
-static int style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready)
+static int style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready, int arriving)
 {
-    u32 k = eidos_ui_keys_pressed();
+    u32 k = ready ? eidos_ui_keys_pressed() : 0u;
     int bar = ui_bar_h(c), cur, i;
 
     if (eidos_ui_try_state() >= 2 && ready) {
@@ -1872,6 +1872,9 @@ static int style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         g_style_asked = 1;
         style_show();
         k = 0;
+    }
+    if (g_style_open && !arriving) {
+        return 0;                       /* (a notice of the game's: the chooser after it) */
     }
     if (eidos_ui_try_state() != 0) {
         /* the preview is going in (or coming back): the menu, under the
@@ -1885,9 +1888,10 @@ static int style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         }
         return 0;
     }
-    if (!g_style_asked && ready) {
-        /* the first time the menu is up: ask, when no style was ever chosen
-         * (not while a test names the style) */
+    if (!g_style_asked && arriving) {
+        /* the menu's first frame: ask, when no style was ever chosen (not
+         * while a test names the style).  (It waited for the menu to take
+         * keys, and the menu showed for a moment before it.) */
         g_style_asked = 1;
         if (!eidos_settings_style_chosen() && getenv("EIDOS_UI_THEME") == NULL) {
             style_show();
@@ -1952,7 +1956,7 @@ static int style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             r.w = cw;
             r.h = chh + 20;
             st = eidos_ui_hit(r);
-            if (st & EIDOS_UI_CLICK) {
+            if ((st & EIDOS_UI_CLICK) && ready) {
                 act = i;
             }
             if (lit) {
@@ -2017,10 +2021,172 @@ static int style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             g_style_go = 1;
             g_style_cool = 10;
             eidos_ui_try_begin();
-        } else if ((k & BW_KEY_B) || eidos_ui_right_click()) {
+        } else if ((k & BW_KEY_B) || (ready && eidos_ui_right_click())) {
             eidos_ui_sound(g_style_first ? 0x54C : 0x551);
             style_close(g_style_first);     /* the first time there is no style to go back to */
         }
+    }
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* The battle models made ahead                                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Asked once, after the style chooser's first time, and drawn as it is (its
+ * floor, its heading, the hints at the foot): the remade models of every
+ * battle map are made now (sdk/battle_view.c, bw_battle_prepare_*), so the
+ * first battle in a place starts as fast as a later one.  Left or right and
+ * A choose, B skips.  While it works a bar fills, and B stops it: what is
+ * made stays.
+ */
+extern int  bw_battle_prepare_offered(void) TT_WEAK;
+extern void bw_battle_prepare_start(void) TT_WEAK;
+extern int  bw_battle_prepare_state(int *done, int *total) TT_WEAK;
+extern void bw_battle_prepare_stop(void) TT_WEAK;
+
+static int g_prep_open, g_prep_asked, g_prep_run, g_prep_cur, g_prep_cool;
+
+static void prep_close(int answer)
+{
+    (void)eidos_settings_set(EIDOS_OPT_BATTLE_PREPARE, answer);
+    (void)eidos_settings_commit();
+    g_prep_open = 0;
+    g_prep_run = 0;
+    g_prep_cool = 15;
+    eidos_ui_crossfade();
+}
+
+/* 1 while it is up. */
+static int prep_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int ready, int arriving)
+{
+    u32 k = ready ? eidos_ui_keys_pressed() : 0u;
+    int bar = ui_bar_h(c), done = 0, total = 0, st, i, act = -1;
+    const char *head, *sub;
+
+    if (bw_battle_prepare_offered == NULL) {
+        return 0;
+    }
+    if (g_prep_open && !arriving) {
+        return 0;                       /* (a notice of the game's: this after it) */
+    }
+    if (!g_prep_asked && arriving && !g_style_open) {
+        /* (not while a test names the style: as the chooser).  Prepared
+         * before, and an update changed the models: made again, with no
+         * question */
+        g_prep_asked = 1;
+        if (eidos_settings_get(EIDOS_OPT_BATTLE_PREPARE) != 2 && bw_battle_prepare_offered()
+            && (getenv("EIDOS_UI_THEME") == NULL || getenv("EIDOS_PREPARE_ASK") != NULL)) {
+            g_prep_open = 1;
+            g_prep_cur = 0;
+            k = 0;
+            if (eidos_settings_get(EIDOS_OPT_BATTLE_PREPARE) == 1) {
+                g_prep_run = 1;
+                bw_battle_prepare_start();
+            }
+        }
+    }
+    if (g_prep_cool > 0) {
+        g_prep_cool--;                  /* the key that closed it is not the menu's */
+        eidos_ui_take_keys(BW_KEY_GAME);
+    }
+    if (!g_prep_open) {
+        return 0;
+    }
+    eidos_ui_take_keys(BW_KEY_GAME);
+    if (g_prep_run) {
+        st = bw_battle_prepare_state(&done, &total);
+        if (st >= 2) {
+            eidos_ui_sound(0x54C);
+            prep_close(st == 2 || eidos_settings_get(EIDOS_OPT_BATTLE_PREPARE) == 1 ? 1 : 2);
+            k = 0;
+        }
+    }
+    head = ui_tr("Prepare Battle Assets");
+    sub = g_prep_run ? ui_tr("Making the battle maps' 3D models...") : ui_tr("The first battle in each place starts faster.");
+    {
+        const char *hp[6];
+        u32 hk[3];
+        int hn = 0, bw = W < 420 ? W - 80 : 340, bx = (W - bw) / 2, top = (H - bar) / 2 - 34;
+
+        backdrop(c, W, H, (int)in->frame);
+        ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), 150);
+        ui_text(c, (W - ui_text_w(head, UI_FONT_LARGE) * 2) / 2, top - 22, head, UI_RAW(0xFFFFFFu),
+                (s32)UI_RAW(0x101014u), UI_FONT_LARGE, 2);
+        ui_text(c, (W - ui_text_w(sub, UI_FONT_SMALL)) / 2, top + 14, sub, UI_RAW(0xBEC4D0u), (s32)UI_RAW(0x101014u),
+                UI_FONT_SMALL, 1);
+        if (g_prep_run) {
+            char pc[16];
+
+            ui_progress(c, bx, top + 40, bw, done, total > 0 ? total : 1, UI_CYAN);
+            snprintf(pc, sizeof pc, "%d%%", total > 0 ? done * 100 / total : 0);
+            ui_text(c, (W - ui_text_w(pc, UI_FONT_LARGE)) / 2, top + 52, pc, UI_RAW(0xFFFFFFu), (s32)UI_RAW(0x101014u),
+                    UI_FONT_LARGE, 1);
+            hp[0] = "B";
+            hp[1] = "Stop";
+            hk[hn++] = BW_KEY_B;
+        } else {
+            static const char *const name[2] = { "Prepare", "Skip" };
+            int cw = (bw - 8) / 2;
+
+            for (i = 0; i < 2; i++) {
+                EidosUiRect r;
+                int lit = i == g_prep_cur, hit, tw = ui_text_w(ui_tr(name[i]), UI_FONT_LARGE);
+
+                r.x = bx + i * (cw + 8);
+                r.y = top + 38;
+                r.w = cw;
+                r.h = 24;
+                hit = eidos_ui_hit(r);
+                if ((hit & EIDOS_UI_CLICK) && ready) {
+                    act = i;
+                }
+                if (lit) {
+                    ui_fill(c, r.x - 2, r.y - 2, r.w + 4, r.h + 4, UI_RAW(0xFFFFFFu), 255);
+                } else if (hit & EIDOS_UI_HOVER) {
+                    ui_fill(c, r.x - 1, r.y - 1, r.w + 2, r.h + 2, UI_RAW(0x8A90A0u), 255);
+                }
+                ui_fill(c, r.x, r.y, r.w, r.h, UI_RAW(0x0A0C10u), 255);
+                ui_text(c, r.x + (r.w - tw) / 2, r.y + ui_text_y(r.h, UI_FONT_LARGE), ui_tr(name[i]),
+                        UI_RAW(lit ? 0xFFFFFFu : 0x9AA0AEu), (s32)UI_RAW(0x000000u), UI_FONT_LARGE, 1);
+            }
+            hp[0] = "A";
+            hp[1] = "Choose";
+            hk[hn++] = BW_KEY_A;
+            hp[2 * hn] = "B";
+            hp[2 * hn + 1] = "Skip";
+            hk[hn++] = BW_KEY_B;
+        }
+        ui_hints(c, H - bar, W, hp, hn, hk);
+    }
+    if (!g_prep_open) {
+        return 1;
+    }
+    if (g_prep_run) {
+        if ((k & BW_KEY_B) || eidos_ui_right_click()) {
+            eidos_ui_sound(0x551);
+            bw_battle_prepare_stop();   /* (the screen closes when the model at work is done) */
+        }
+        return 1;
+    }
+    if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
+        g_prep_cur = !g_prep_cur;
+        eidos_ui_sound(0x548);
+    }
+    if (k & BW_KEY_A) {
+        act = g_prep_cur;
+    }
+    if ((k & BW_KEY_B) || (ready && eidos_ui_right_click())) {
+        act = 1;
+    }
+    if (act == 0) {
+        eidos_ui_sound(0x54C);
+        g_prep_run = 1;
+        bw_battle_prepare_start();
+    } else if (act == 1) {
+        eidos_ui_sound(0x551);
+        prep_close(2);
     }
     return 1;
 }
@@ -3772,6 +3938,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->zoom = title_zoom(in);
     view->blur = 0;
     view->hide_2d = 1;
+    view->black_world = 1;
     scene(&p);
     work = p != NULL ? p->work : NULL;
     if (work == NULL || p->seq < 2) {
@@ -3783,7 +3950,11 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     all.y = 0;
     all.w = W;
     all.h = H - ui_bar_h(c);
-    if (!g_mods_open && !g_sv_open && style_screen(c, view, in, W, H, state == SM_STATE_SELECT)) {
+    if (!g_mods_open && !g_sv_open && style_screen(c, view, in, W, H, state == SM_STATE_SELECT, state <= SM_STATE_SELECT)) {
+        return;
+    }
+    if (!g_style_open && !g_mods_open && !g_sv_open && eidos_ui_try_state() == 0
+        && prep_screen(c, in, W, H, state == SM_STATE_SELECT, state <= SM_STATE_SELECT)) {
         return;
     }
     if (!g_style_open && !g_sv_open && eidos_ui_try_state() == 0

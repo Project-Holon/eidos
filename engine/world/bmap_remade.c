@@ -231,6 +231,11 @@ static const BmapRemade k_remade[] = {
     { "b0_00112", rm_floor, "" },                   /* floor glow (Chargestone Cave) */
 };
 
+const BmapRemade *bmap_remade_at(unsigned i)
+{
+    return i < sizeof k_remade / sizeof k_remade[0] ? &k_remade[i] : NULL;
+}
+
 const BmapRemade *bmap_remade_find(const char *name)
 {
     size_t i;

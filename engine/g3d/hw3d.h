@@ -167,7 +167,8 @@ typedef struct G3dBackdrop {
     float fovy_sin, fovy_cos, aspect, znear, zfar;
     const void *scene;      /* a BmapScene, or NULL: only the sky colour   */
     u32 scene_gen;
-    const void *warm;       /* a BmapScene that is not shown yet (scene is NULL) and will be, as generation
+    const void *warm;       /* (also in a frame with no backdrop, valid 0: the field's, from the encounter on)
+                               a BmapScene that is not shown yet (scene is NULL) and will be, as generation
                                warm_gen: a renderer may send it to the GPU now; or NULL */
     u32 warm_gen;
     u8  sky[3];
@@ -263,6 +264,8 @@ int g3d_hw_gpu_draws(u32 snap_mask);
 void g3d_hw_skip_raster(int on);
 void g3d_hw_snapshot_enable(int on);
 const G3dSnapshot *g3d_hw_snapshot(void);
+/* The scene `scene` is about to be freed: the snapshot no longer offers it to be sent ahead (G3dBackdrop.warm). */
+void g3d_hw_backdrop_forget(const void *scene);
 /* Called on the game's thread when a snapshot is complete (after the
  * backdrop hook): a reader of the frame's polygons, such as the one-screen
  * battle finding where each Pokemon's sprite is.  NULL (the default): none. */

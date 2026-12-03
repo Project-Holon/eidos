@@ -35,7 +35,11 @@
 #include <time.h>
 
 #include "battle_view.h"
+#if defined(__vita__)
+#include <malloc.h>
+#endif
 #include "bmap.h"
+#include "bmap_mips.h"
 #include "bweather.h"
 #include "bmap_place.h"
 #include "bmap_spots.h"
@@ -125,9 +129,9 @@ static const struct {
 
 enum { OBJ_OTHER, OBJ_STAGE, OBJ_FIELD };
 
-/* A built map, not placed: kept so a placement can be tried again (the
- * spot editor) without a new build.  Counted references: the newest base
- * (g_base), each placed scene made from it, a job placing from it. */
+/* A built map: its textures, its ground and its animations, which its
+ * placed scene uses.  Counted references: the newest base (g_base) and its
+ * placed scene. */
 typedef struct BvBase {
     BmapScene s;
     unsigned zone;
@@ -135,18 +139,18 @@ typedef struct BvBase {
     int refs;
 } BvBase;
 
-/* A placed scene: a copy of a base's vertices, its textures the base's.
+/* A placed scene: a base's vertices (bmap_take), its textures the base's.
  * The scene comes first: the renderer is handed &p->s. */
 typedef struct BvPlaced {
     BmapScene s;
     BvBase *base;
+    uint32_t gen;                   /* its number, of no other scene's: what the renderer knows it by */
 } BvPlaced;
 
 #define BV_LIVE_MAX 160             /* the field's objects noted (g_fo) */
 
 /* One battle's scene, built and placed off the game's thread. */
 typedef struct BvJob {
-    BvBase *base;                   /* in: place from it; NULL: build one  */
     BvBase *built;                  /* out: the base built                 */
     BvPlaced *placed;               /* out                                 */
     unsigned zone, facing;
@@ -211,6 +215,7 @@ static uint32_t g_begin_frame;
 static BvJob *g_job;                /* running or just finished            */
 static BvPlaced *g_cur, *g_old;     /* placed scenes: current, the one before */
 static BvBase *g_base;              /* the newest base                     */
+static uint32_t g_placed_n;         /* scenes placed so far (one job at a time) */
 static uint32_t g_gen;
 static uint32_t g_last_frame;       /* the last frame a battle draw was seen */
 static int g_in_battle;            /* a battle was seen (stays set: battle_on() is now) */
@@ -573,6 +578,12 @@ static void effect_sprites(void)
 static void backdrop_hook(G3dBackdrop *out)
 {
     if (!g_frame.valid) {
+        /* no battle frame: the map made at the encounter goes to the GPU while the field and the encounter's effect
+         * show, a little a frame (what is left of it goes over the battle's blank frames: below) */
+        if (g_job != NULL && g_job->ahead && g_job->done && g_job->placed != NULL && !battle_on()) {
+            out->warm = &g_job->placed->s;
+            out->warm_gen = g_job->placed->gen;
+        }
         return;
     }
     g_frame.valid = 0;
@@ -590,7 +601,7 @@ static void backdrop_hook(G3dBackdrop *out)
     out->znear = g_frame.znear;
     out->zfar = g_frame.zfar;
     out->scene = g_cur != NULL ? &g_cur->s : NULL;
-    out->scene_gen = g_gen;
+    out->scene_gen = g_cur != NULL ? g_cur->gen : 0u;
     if (!g_show && out->scene != NULL) {
         /* (the game's camera at rest: BTLV_CAMERA_GetDefaultEyeAndTarget, eye 6.7 6.7 17.3) */
         const int moved = g_cam_on && (fabsf(g_cam_game[0][0] - 6.7f) > 0.05f || fabsf(g_cam_game[0][1] - 6.7f) > 0.05f
@@ -744,78 +755,96 @@ static void base_release(BvBase *b)
     }
 }
 
+/* research (BMAP_PLACE_LOG): the Vita's C heap at a step of the battle's map */
+static void heap_note(const char *what)
+{
+#if defined(__vita__)
+    if (getenv("BMAP_PLACE_LOG") != NULL) {
+        const struct mallinfo m = mallinfo();
+
+        fprintf(stderr, "bmap: heap %s: %u MiB in use, %u MiB taken from the system\n", what,
+                (unsigned)m.uordblks >> 20, (unsigned)m.arena >> 20);
+    }
+#else
+    (void)what;
+#endif
+}
+
 static void job_main(void *arg)
 {
     BvJob *j = (BvJob *)arg;
-    BvBase *b = j->base;
+    BvBase *b;
     BvPlaced *p;
     clock_t t_job = clock();       /* research: how long the battle waits for its map */
 
     j->rc = 0;
+    heap_note("before the map");
+    b = (BvBase *)calloc(1, sizeof *b);
     if (b == NULL) {
-        b = (BvBase *)calloc(1, sizeof *b);
-        if (b == NULL) {
-            j->rc = -1;
-            j->done = 1;
-            return;
-        }
-        bmap_set_wfbc(j->has_wfbc ? &j->wfbc : NULL);     /* else a full place */
-        bmap_set_field_matrix(j->has_fmat ? &j->fmat : NULL);  /* else the zone's own from the files */
-        bmap_set_rider(j->px, j->pz, j->py, j->has_py);     /* (a lift under the player: at the player's height) */
-        /* The weather's own light and fog on the map (BMAP_WEATHER_FOG=0, a test switch: the map as in clear
-         * weather).  The battle's sprites take the fog with the setting Extras > Weather haze. */
-        bmap_set_weather(getenv("BMAP_WEATHER_FOG") != NULL && atoi(getenv("BMAP_WEATHER_FOG")) == 0 ? -1 : j->weather);
-        /* (test switch EIDOS_BMAP_FAIL=1: no map is built, as when a console has no memory for it; =grass: the
-         * map is built and its tall grass is not, bmap_place.c) */
-        j->rc = getenv("EIDOS_BMAP_FAIL") != NULL && strcmp(getenv("EIDOS_BMAP_FAIL"), "grass") != 0
-                    ? -1 : bmap_build(&b->s, j->zone, j->px, j->pz, j->season, j->hour, j->minute);
-        if (j->rc == 0 && b->s.weather >= 0 && eidos_settings_get(EIDOS_OPT_WEATHER_HAZE) != 0) {
-            b->s.fog_sprites = 1;
-        }
-        if (j->rc != 0) {
-            /* (always said: the battle then has no map, and nothing else tells why) */
-            fprintf(stderr, "bmap: zone %u at %.0f %.0f: the map was not built (bmap_build: %d)\n", j->zone, (double)j->px,
-                    (double)j->pz, j->rc);
-            free(b);
-            j->done = 1;
-            return;
-        }
-        if (j->has_py) {
-            bmap_set_ref(&b->s, j->py);
-        } else {
-            /* A battle staged with no player height (EIDOS_DEBUG_BMAP_AT without one: a test, a wild row of the
-             * spot table): the height the game itself gives the player's tile (its collision tile's plane, as
-             * the spot editor takes it for a wild row), so the ground is the one the player would stand on.
-             * Without it the ground was the lowest surface under the place, which in a map with anything under
-             * its floor (Icirrus City) put the battle far below the map. */
-            float ty, low;
-
-            low = bmap_ground_y(&b->s, j->px, j->pz);
-            if (bmap_tile_height(&b->s, j->px, j->pz, &ty)) {
-                bmap_set_ref(&b->s, ty);
-                if (getenv("BMAP_PLACE_LOG") != NULL) {
-                    fprintf(stderr, "bmap: no player height: the game's tile height %.1f (the lowest surface there: %.1f)\n",
-                            (double)ty, (double)low);
-                }
-            }
-        }
-        b->zone = j->zone;
-        b->cx = j->px;
-        b->cz = j->pz;
-        j->built = b;
-        if (getenv("BMAP_PLACE_LOG") != NULL) {
-            fprintf(stderr, "bmap: built in %.0f ms\n", 1000.0 * (double)(clock() - t_job) / CLOCKS_PER_SEC);
-        }
-    }
-    p = (BvPlaced *)calloc(1, sizeof *p);
-    if (p == NULL || bmap_copy(&p->s, &b->s) != 0) {
-        fprintf(stderr, "bmap: zone %u: no memory for the battle's copy of the map\n", j->zone);
-        free(p);
         j->rc = -1;
         j->done = 1;
         return;
     }
+    bmap_set_wfbc(j->has_wfbc ? &j->wfbc : NULL);     /* else a full place */
+    bmap_set_field_matrix(j->has_fmat ? &j->fmat : NULL);  /* else the zone's own from the files */
+    bmap_set_rider(j->px, j->pz, j->py, j->has_py);     /* (a lift under the player: at the player's height) */
+    /* The weather's own light and fog on the map (BMAP_WEATHER_FOG=0, a test switch: the map as in clear
+     * weather).  The battle's sprites take the fog with the setting Extras > Weather haze. */
+    bmap_set_weather(getenv("BMAP_WEATHER_FOG") != NULL && atoi(getenv("BMAP_WEATHER_FOG")) == 0 ? -1 : j->weather);
+    /* (test switch EIDOS_BMAP_FAIL=1: no map is built, as when a console has no memory for it; =grass: the
+     * map is built and its tall grass is not, bmap_place.c) */
+    j->rc = getenv("EIDOS_BMAP_FAIL") != NULL && strcmp(getenv("EIDOS_BMAP_FAIL"), "grass") != 0
+                ? -1 : bmap_build(&b->s, j->zone, j->px, j->pz, j->season, j->hour, j->minute);
+    if (j->rc == 0 && b->s.weather >= 0 && eidos_settings_get(EIDOS_OPT_WEATHER_HAZE) != 0) {
+        b->s.fog_sprites = 1;
+    }
+    if (j->rc != 0) {
+        /* (always said: the battle then has no map, and nothing else tells why) */
+        fprintf(stderr, "bmap: zone %u at %.0f %.0f: the map was not built (bmap_build: %d)\n", j->zone, (double)j->px,
+                (double)j->pz, j->rc);
+        free(b);
+        j->done = 1;
+        return;
+    }
+    if (j->has_py) {
+        bmap_set_ref(&b->s, j->py);
+    } else {
+        /* A battle staged with no player height (EIDOS_DEBUG_BMAP_AT without one: a test, a wild row of the
+         * spot table): the height the game itself gives the player's tile (its collision tile's plane, as
+         * the spot editor takes it for a wild row), so the ground is the one the player would stand on.
+         * Without it the ground was the lowest surface under the place, which in a map with anything under
+         * its floor (Icirrus City) put the battle far below the map. */
+        float ty, low;
+
+        low = bmap_ground_y(&b->s, j->px, j->pz);
+        if (bmap_tile_height(&b->s, j->px, j->pz, &ty)) {
+            bmap_set_ref(&b->s, ty);
+            if (getenv("BMAP_PLACE_LOG") != NULL) {
+                fprintf(stderr, "bmap: no player height: the game's tile height %.1f (the lowest surface there: %.1f)\n",
+                        (double)ty, (double)low);
+            }
+        }
+    }
+    /* the pictures' mip levels here, not in the frames that send them */
+    bmap_scene_mips(&b->s);
+    b->zone = j->zone;
+    b->cx = j->px;
+    b->cz = j->pz;
+    j->built = b;
+    heap_note("with the map built");
+    if (getenv("BMAP_PLACE_LOG") != NULL) {
+        fprintf(stderr, "bmap: built in %.0f ms\n", 1000.0 * (double)(clock() - t_job) / CLOCKS_PER_SEC);
+    }
+    p = (BvPlaced *)calloc(1, sizeof *p);
+    if (p == NULL) {
+        fprintf(stderr, "bmap: zone %u: no memory for the battle's map\n", j->zone);
+        j->rc = -1;
+        j->done = 1;
+        return;
+    }
+    bmap_take(&p->s, &b->s);
     p->base = b;
+    p->gen = ++g_placed_n;
     bmap_place_spec(&p->s, &j->spec);
     if (p->s.grass_lost) {
         /* The place has tall grass and the memory for it was not there (a console): the map without it is bare
@@ -838,6 +867,7 @@ static void job_main(void *arg)
         p->s.n_bound = p->s.nd;
     }
     j->placed = p;
+    heap_note("with the map placed");
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         fprintf(stderr, "bmap: ready in %.0f ms\n", 1000.0 * (double)(clock() - t_job) / CLOCKS_PER_SEC);
     }
@@ -1095,6 +1125,7 @@ static void placed_free(BvPlaced *p)
     if (p != NULL) {
         BvBase *b = p->base;
 
+        g3d_hw_backdrop_forget(&p->s);
         bmap_free(&p->s);
         free(p);
         base_release(b);
@@ -1324,13 +1355,25 @@ static int own_trainer_point(int pos, const float raw[3], float out[3])
     return 1;
 }
 
-/* The scene on show goes to "the one before"; the one before is freed. */
+/* The scene on show goes to "the one before"; the one before is freed.  A scene the 3D frame on show does not name
+ * (in the field, after a battle) is freed at once: a grassy route's is 100 MB, and it was held while the next
+ * battle's was made. */
 static void retire(void)
 {
+    const G3dSnapshot *snap = g3d_hw_snapshot();
+
     placed_free(g_old);
     g_old = g_cur;
     g_cur = NULL;
     g_gen++;
+    if (g_old != NULL && (snap == NULL || (snap->backdrop.scene != &g_old->s && snap->backdrop.warm != &g_old->s))) {
+        if (g_base == g_old->base) {
+            base_release(g_base);       /* (its pictures and its ground with it) */
+            g_base = NULL;
+        }
+        placed_free(g_old);
+        g_old = NULL;
+    }
 }
 
 void __wrap_G3D_CAMERA_Reset(void *camera);
@@ -1364,8 +1407,6 @@ static void job_finish(void)
         j->built->refs = 1 + (j->placed != NULL);
         base_release(g_base);
         g_base = j->built;
-    } else if (j->placed == NULL) {
-        base_release(j->base);          /* the job's reference */
     }
     if (j->placed != NULL) {
         if (g_cur != NULL) {
@@ -1461,10 +1502,67 @@ static void warm_field(uintptr_t gd, unsigned zone)
     g_warm->pz = rdfx(gd + GD_PLAYER, PW_Z);
     g_warm->season = GAME_DATA_GetSeason != NULL ? (int)(GAME_DATA_GetSeason((const void *)gd) & 3u) : 0;
     bmap_live_set(0xFFFFFFFFu, NULL, 0);        /* (no live objects: the comment above) */
+    if (g_cur != NULL) {
+        retire();                       /* (the last battle's map, before this one takes its memory) */
+    }
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         fprintf(stderr, "bmap: zone %u: the build ahead starts (input frame %u)\n", zone, (unsigned)bw_input_frame_number());
     }
     g_warm->thread = bw_thread_start_beside(warm_main, g_warm);
+}
+
+/* ---- All the models made ahead, from the title menu (bw_battle_prepare_*) ---- */
+static struct {
+    BwThread *thread;
+    volatile int done, total, stop, ended;
+    int state, rc;
+} g_prep;
+
+static void spots_user_file(void);
+
+static void prep_main(void *arg)
+{
+    (void)arg;
+    g_prep.rc = bmap_prepare(&g_prep.done, &g_prep.total, &g_prep.stop);
+    g_prep.ended = 1;
+}
+
+int bw_battle_prepare_offered(void)
+{
+    if (!real_map() || !bw_thread_beside()) {
+        return 0;
+    }
+    spots_user_file();                  /* (where the models are kept) */
+    return !bmap_prepared();
+}
+
+void bw_battle_prepare_start(void)
+{
+    if (g_prep.thread != NULL || g_job != NULL) {
+        return;
+    }
+    warm_wait();                        /* (one build at a time) */
+    g_prep.done = g_prep.total = 0;
+    g_prep.stop = g_prep.ended = 0;
+    g_prep.state = 1;
+    g_prep.thread = bw_thread_start_beside(prep_main, NULL);
+}
+
+int bw_battle_prepare_state(int *done, int *total)
+{
+    if (g_prep.thread != NULL && g_prep.ended) {
+        bw_thread_join(g_prep.thread);
+        g_prep.thread = NULL;
+        g_prep.state = g_prep.rc == 0 ? 2 : 3;
+    }
+    *done = g_prep.done;
+    *total = g_prep.total;
+    return g_prep.state;
+}
+
+void bw_battle_prepare_stop(void)
+{
+    g_prep.stop = 1;
 }
 
 /* The game's every frame (engine/ui/ui.c, eidos_ui_game_frame): in the field, the area's build ahead, and the
@@ -1532,8 +1630,6 @@ static void job_discard(void)
         placed_free(j->placed);         /* (and with it the base) */
     } else if (j->built != NULL) {
         base_release(j->built);
-    } else {
-        base_release(j->base);
     }
     free(j);
 }

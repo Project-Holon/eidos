@@ -221,6 +221,9 @@ typedef struct BmapScene {
                                The battle's job makes them on its own thread (0.09 s of the frame the map
                                first showed, on a grassy route) */
     unsigned n_bound;       /* nd when they were made */
+    unsigned char **mips;   /* the pictures' mip levels (bmap_mips.h), or NULL: the renderer makes them; shared by the
+                               copies as t is */
+    unsigned n_mips;        /* nt when they were made */
     int shared;             /* a copy (bmap_copy): textures, the animations and
                                the ground index belong to the original, which
                                must outlive it                                */
@@ -380,6 +383,16 @@ void bmap_free(BmapScene *s);
  * many times): its own vertices and draws, the original's textures and
  * ground index.  Returns 0 on success. */
 int  bmap_copy(BmapScene *dst, const BmapScene *src);
+/* The same with no copy made: the vertices and the draws go over to dst, and src keeps what its copies share (a battle
+ * places a built map once). */
+void bmap_take(BmapScene *dst, BmapScene *src);
+/* All the remade models of the game made and put in their store (bmap_set_remade_store), those already there left:
+ * the first battle in a place then reads them.  On a thread of its own, with no other build at work; done counts up
+ * to total, *stop set ends it early.  Returns 0 when it went through. */
+int bmap_prepare(volatile int *done, volatile int *total, volatile int *stop);
+/* 1 when it has gone through with the code that makes the models as it is now. */
+int bmap_prepared(void);
+
 /* A new BmapScene.tex_gen, never 0. */
 unsigned bmap_tex_gen(void);
 /* The ground height under (x, z) map units, or the player's tile height.

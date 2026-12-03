@@ -23,6 +23,8 @@ typedef struct BmapRemade {
 
 /* The entry of model `name`, or NULL when the model is not remade. */
 const BmapRemade *bmap_remade_find(const char *name);
+/* Entry i, or NULL past the last. */
+const BmapRemade *bmap_remade_at(unsigned i);
 
 #ifdef __cplusplus
 }

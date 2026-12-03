@@ -11,6 +11,18 @@
 
 #include "bmap.h"
 
+int bmap_prepared(void)
+{
+    return 1;
+}
+
+int bmap_prepare(volatile int *done, volatile int *total, volatile int *stop)
+{
+    (void)stop;
+    *done = *total = 0;
+    return 0;
+}
+
 unsigned bmap_tex_gen(void)
 {
     static unsigned gen;

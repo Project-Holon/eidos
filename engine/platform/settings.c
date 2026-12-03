@@ -111,6 +111,8 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_fast_modes, "", 0, NULL },
     { "Controls", "fast_forward_speed", "Fast-forward speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       0, k_fast_speeds, "", 0, NULL },
+    { "Extras", "battle_models", "Battle models", EIDOS_OPTKIND_INT, 0, 2, 1,
+      0, NULL, "", 1, NULL },
     /* the game's own (the save's): the defaults are CONFIG_Init's */
     { "Game", "text_speed", "Text speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       1, k_game_speeds, "", 0, NULL },

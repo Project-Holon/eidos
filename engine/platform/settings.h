@@ -123,6 +123,9 @@ enum {
     EIDOS_OPT_FAST_SPEED,           /* fast forward's speed: 0 twice (the
                                        default), 1 four times, 2 as fast as
                                        the host can                        */
+    EIDOS_OPT_BATTLE_PREPARE,       /* hidden: the title menu's question about the
+                                       battle models (engine/ui/recipe_title.c):
+                                       0 not asked yet, 1 prepared, 2 skipped */
     /* The game's own five options (the Game tab of the settings opened from
      * inside the game).  They are the save's, not settings.ini's: the model
      * holds no value for them, eidos_settings_get and _set go to the save's

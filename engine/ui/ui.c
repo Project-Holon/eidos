@@ -3952,6 +3952,24 @@ static int ease(int left, int total)
     return 256 - (256 - t) * (256 - t) / 256;
 }
 
+/* The canvas laid on black (EidosUiView.black_world): what is see-through while it fades in shows no game. */
+static void black_under(EidosUiCanvas *cv)
+{
+    u8 *p = cv->rgba, *end = p + (size_t)cv->w * (size_t)cv->h * 4u;
+    int changed = 0;
+
+    for (; p < end; p += 4) {
+        if (p[3] != 255u) {
+            p[0] = (u8)(p[0] * p[3] / 255u);
+            p[1] = (u8)(p[1] * p[3] / 255u);
+            p[2] = (u8)(p[2] * p[3] / 255u);
+            p[3] = 255u;
+            changed = 1;
+        }
+    }
+    cv->generation += (u32)changed;
+}
+
 static void fade_apply(EidosUiCanvas *cv)
 {
     int t, slide, x, y;
@@ -4688,6 +4706,9 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     try_frame(&g_ctx);
     ring_apply(&g_ctx);
     fade_apply(&g_canvas);
+    if (view->black_world) {
+        black_under(&g_canvas);
+    }
     keep_prev(&g_canvas);
     *canvas = &g_canvas;
 }

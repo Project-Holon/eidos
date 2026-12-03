@@ -54,6 +54,7 @@
 #include "bmap_grass.h"
 #include "bmap_gimmick.h"
 #include "bmap_remade.h"
+#include "remade_stamp.h"     /* (made by the build: cmake/remade_stamp.cmake) */
 #include "port.h"
 #include "types.h"
 
@@ -98,7 +99,9 @@ static Buf sub(Buf b, size_t off)
 static void *grow(void *p, size_t *cap, size_t n, size_t esz)
 {
     if (n + 1u > *cap) {
-        size_t c = *cap ? *cap * 2u : 1024u;
+        /* (a quarter more once it is over 1 MB: a grassy route's vertices are 16 MB, and twice the room asked a
+         * console for 28 MB in one piece, with the old list beside it) */
+        size_t c = *cap == 0u ? 1024u : *cap * esz < 1048576u ? *cap * 2u : *cap + *cap / 4u;
         void *q = realloc(p, c * esz);
 
         if (q == NULL) {
@@ -2298,40 +2301,14 @@ static unsigned long long store_fnv(unsigned long long h, const void *p, size_t 
 
 void bmap_set_remade_store(const char *dir, const char *stamp)
 {
-    struct stat st;
-    const char *self = NULL;
-
     if (getenv("EIDOS_REMADE_STORE") != NULL) {
         dir = getenv("EIDOS_REMADE_STORE");     /* (tests: one folder for runs with a profile each) */
     }
     snprintf(g_store_dir, sizeof g_store_dir, "%s", dir != NULL && getenv("EIDOS_NO_REMADE_STORE") == NULL ? dir : "");
     g_store_stamp = store_fnv(1469598103934665603ull, stamp != NULL ? stamp : "", stamp != NULL ? strlen(stamp) : 0u);
-    /* (the program's own file is part of the stamp: a new build, a builder changed, makes the models again) */
-#ifdef _WIN32
-    self = _pgmptr;
-#else
-    self = "/proc/self/exe";
-#endif
-    if (self != NULL && stat(self, &st) == 0) {
-        /* (its size and four pieces of it, not its time: a copy of the same program is the same program) */
-        const long long size = (long long)st.st_size;
-        FILE *pf = fopen(self, "rb");
-        unsigned char *buf = (unsigned char *)malloc(65536u);
-        int q;
-
-        g_store_stamp = store_fnv(g_store_stamp, &size, sizeof size);
-        for (q = 0; pf != NULL && buf != NULL && q < 4; q++) {
-            size_t got;
-
-            fseek(pf, (long)(size / 4 * q), SEEK_SET);
-            got = fread(buf, 1, 65536u, pf);
-            g_store_stamp = store_fnv(g_store_stamp, buf, got);
-        }
-        if (pf != NULL) {
-            fclose(pf);
-        }
-        free(buf);
-    }
+    /* (the code that makes the models is part of the stamp, not the program's file: a 64-bit build's and a console's
+     * program cannot read its own file, and models of an older program were kept there for good) */
+    g_store_stamp = store_fnv(g_store_stamp, EIDOS_REMADE_STAMP, sizeof EIDOS_REMADE_STAMP);
     if (g_store_dir[0] != '\0') {
 #ifdef _WIN32
         (void)_mkdir(g_store_dir);
@@ -2379,6 +2356,27 @@ static const Done *done_get_key(const void *owner, const char *key, Model *md, c
     return done_get_posed(owner, key, 0u, md, setkey, set);
 }
 
+/* The records kept in memory, freed. */
+static void dones_drop(void)
+{
+    unsigned i;
+
+    for (i = 0; i < g_ndones; i++) {
+        int t;
+
+        for (t = 0; t < g_dones[i].ntex; t++) {
+            free(g_dones[i].tex[t].rgba);
+        }
+        free(g_dones[i].two);
+        free(g_dones[i].drop);
+        free(g_dones[i].turn);
+        free(g_dones[i].tri);
+    }
+    memset(g_dones, 0, sizeof g_dones);
+    g_ndones = 0;
+    g_done = NULL;
+}
+
 /* The same, for a model in a pose of its own (`pose`: its animations' frames, hashed): made and kept for that pose. */
 static const Done *done_get_posed(const void *owner, const char *key, u32 pose, Model *md, const char *setkey, Buf set)
 {
@@ -2396,20 +2394,7 @@ static const Done *done_get_posed(const void *owner, const char *key, u32 pose, 
          * so none is kept: each is made again, or read from the store,
          * which does compare the model (store_sum). */
         seen = bw_data_generation();
-        for (i = 0; i < g_ndones; i++) {
-            int t;
-
-            for (t = 0; t < g_dones[i].ntex; t++) {
-                free(g_dones[i].tex[t].rgba);
-            }
-            free(g_dones[i].two);
-            free(g_dones[i].drop);
-            free(g_dones[i].turn);
-            free(g_dones[i].tri);
-        }
-        memset(g_dones, 0, sizeof g_dones);
-        g_ndones = 0;
-        g_done = NULL;
+        dones_drop();
     }
     for (i = 0; i < g_ndones && d == NULL; i++) {
         if (strcmp(g_dones[i].key, key) == 0 && g_dones[i].pose == pose) {
@@ -4650,6 +4635,11 @@ static void build_ground(Ctx *c, BmapScene *s, float px, float pz)
         }
         c->ngt = w;
     }
+    if (c->ngt > 0u) {
+        GTri *t = (GTri *)realloc(c->gt, c->ngt * sizeof *t);     /* (the room it has left is given back) */
+
+        c->gt = t != NULL ? t : c->gt;
+    }
     g->tri = c->gt;                      /* ownership moves to the scene */
     g->ntri = (unsigned)c->ngt;
     c->gt = NULL;
@@ -4998,9 +4988,11 @@ static void sort_tris(unsigned *order, size_t n, const TriTag *tags)
     free(tmp);
 }
 
+/* The triangles of the builder to a scene's: sorted by draw, in the builder's own list (it becomes the scene's;
+ * nothing is held twice), and their draws. */
 static int finish(Ctx *c, BmapScene *s)
 {
-    size_t nt = c->ntag, i;
+    size_t nt = c->ntag, i, nd = 0;
     unsigned *order = (unsigned *)malloc((nt ? nt : 1u) * sizeof(unsigned));
     BmapVertex *out;
 
@@ -5011,10 +5003,14 @@ static int finish(Ctx *c, BmapScene *s)
         order[i] = (unsigned)i;
     }
     sort_tris(order, nt, c->tag);
-    out = (BmapVertex *)malloc((nt ? nt * 3u : 1u) * sizeof *out);
-    s->d = (BmapDraw *)calloc(nt ? nt : 1u, sizeof(BmapDraw));
-    if (out == NULL || s->d == NULL) {
-        free(out);
+    for (i = 0; i < nt; i++) {
+        nd += i == 0u || key_cmp(&c->tag[order[i - 1u]], &c->tag[order[i]]) != 0;
+    }
+    if (c->v == NULL) {
+        c->v = (BmapVertex *)malloc(sizeof *c->v);
+    }
+    s->d = (BmapDraw *)calloc(nd ? nd : 1u, sizeof(BmapDraw));
+    if (c->v == NULL || s->d == NULL) {
         free(order);
         return -1;
     }
@@ -5022,10 +5018,8 @@ static int finish(Ctx *c, BmapScene *s)
     for (i = 0; i < nt; i++) {
         const TriTag *t = &c->tag[order[i]];
         BmapDraw *d = s->nd ? &s->d[s->nd - 1u] : NULL;
-        int same = d != NULL && i > 0 && key_cmp(&c->tag[order[i - 1u]], t) != 0;
 
-        memcpy(&out[i * 3u], &c->v[(size_t)order[i] * 3u], 3u * sizeof *out);
-        if (d == NULL || same) {
+        if (d == NULL || key_cmp(&c->tag[order[i - 1u]], t) != 0) {
             d = &s->d[s->nd++];
             d->tex = t->tex;
             d->first = (unsigned)(i * 3u);
@@ -5042,10 +5036,29 @@ static int finish(Ctx *c, BmapScene *s)
         }
         d->count += 3u;
     }
+    /* each triangle to its place, one ring of moves after the other (order[i] == i: in place) */
+    for (i = 0; i < nt; i++) {
+        BmapVertex first[3];
+        size_t k = i;
+
+        if (order[i] == i) {
+            continue;
+        }
+        memcpy(first, &c->v[i * 3u], sizeof first);
+        while (order[k] != i) {
+            const size_t from = order[k];
+
+            memcpy(&c->v[k * 3u], &c->v[from * 3u], sizeof first);
+            order[k] = (unsigned)k;
+            k = from;
+        }
+        memcpy(&c->v[k * 3u], first, sizeof first);
+        order[k] = (unsigned)k;
+    }
     free(order);
-    free(c->v);
+    out = (BmapVertex *)realloc(c->v, (nt ? nt * 3u : 1u) * sizeof *out);     /* (the room it has left is given back) */
+    s->v = out != NULL ? out : c->v;
     c->v = NULL;
-    s->v = out;
     s->nv = (unsigned)(nt * 3u);
     return 0;
 }
@@ -6998,6 +7011,8 @@ int bmap_build(BmapScene *s, unsigned zone, float px, float pz, int season, int 
         if (rcf != 0) {
             goto out;
         }
+        free(c->tag);                   /* (the draws hold what they said) */
+        c->tag = NULL;
     }
     if (0) {
         goto out;
@@ -7137,6 +7152,157 @@ out:
     return rc;
 }
 
+/* All the models of this stamp are in the store (bmap_prepare went through): its mark, a file beside them. */
+static void prepared_path(char *path, size_t n)
+{
+    snprintf(path, n, "%s/prepared.txt", g_store_dir);
+}
+
+int bmap_prepared(void)
+{
+    char path[720];
+    unsigned long long sum = 0;
+    FILE *f;
+    int ok;
+
+    if (g_store_dir[0] == '\0') {
+        return 0;
+    }
+    prepared_path(path, sizeof path);
+    f = fopen(path, "rb");
+    if (f == NULL) {
+        return 0;
+    }
+    ok = fscanf(f, "%llx", &sum) == 1 && sum == g_store_stamp;
+    fclose(f);
+    return ok;
+}
+
+/* The place of a remade model in the table, when it was not made yet in this run of bmap_prepare; -1. */
+static int prepare_want(const char *key, const unsigned char *had)
+{
+    const BmapRemade *e = bmap_remade_find(key);
+    const ptrdiff_t at = e != NULL ? e - bmap_remade_at(0) : -1;
+
+    return at >= 0 && at < 512 && !had[at] ? (int)at : -1;
+}
+
+int bmap_prepare(volatile int *done, volatile int *total, volatile int *stop)
+{
+    static unsigned char had[512], area_had[65536 / 8], chunk_had[65536 / 8];
+    Ctx *c = (Ctx *)calloc(1, sizeof *c);
+    Blob headers, chunk, matrix;
+    unsigned zone, nz, i, n = 0;
+    int rc = -1;
+
+    memset(had, 0, sizeof had);
+    memset(area_had, 0, sizeof area_had);
+    memset(chunk_had, 0, sizeof chunk_had);
+    memset(&headers, 0, sizeof headers);
+    while (bmap_remade_at(n) != NULL) {
+        n++;
+    }
+    *done = 0;
+    *total = (int)n;
+    if (c == NULL || g_store_dir[0] == '\0' || read_flat("a/0/1/3", &c->area_file) != 0
+        || arc_load(c, "a/0/1/2", 0, &headers) != 0) {
+        goto out;
+    }
+    dones_drop();
+    nz = (unsigned)(headers.n / 48u);
+    for (zone = 0; zone < nz && !*stop; zone++) {
+        const Buf hb = bb_of(&headers);
+        const unsigned area = rd16(hb, zone * 48u + 2u);
+        char key[24], set[40];
+        Area *ar;
+        Buf mb;
+        unsigned w, h, k;
+        Blob *gs;
+        int at;
+
+        ar = area_get(c, area);
+        if (ar == NULL) {
+            continue;
+        }
+        if (!(area_had[area >> 3] & (1u << (area & 7u)))) {
+            area_had[area >> 3] |= (unsigned char)(1u << (area & 7u));
+            snprintf(set, sizeof set, "b%d_%u", ar->indoor, ar->id);
+            for (i = 0; i < ar->nb && !*stop; i++) {
+                snprintf(key, sizeof key, "b%d_%05u", ar->indoor, ar->bids[i]);
+                if ((at = prepare_want(key, had)) >= 0) {
+                    (void)done_get_key(c, key, &ar->bmodels[i], set, bb_of(&ar->btex));
+                    dones_drop();
+                    had[at] = 1;
+                    ++*done;
+                }
+            }
+        }
+        memset(&matrix, 0, sizeof matrix);
+        if (arc_load(c, "a/0/0/9", rd16(hb, zone * 48u + 4u), &matrix) == 0) {
+            mb = bb_of(&matrix);
+            w = rd16(mb, 4);
+            h = rd16(mb, 6);
+            for (k = 0; 8u + (size_t)(k + 1u) * 4u <= mb.n && k < w * h && !*stop; k++) {
+                const unsigned ch = rd32(mb, 8u + k * 4u);
+                Model md;
+
+                if (ch == NO_CHUNK || ch > 65535u || (chunk_had[ch >> 3] & (1u << (ch & 7u)))) {
+                    continue;
+                }
+                chunk_had[ch >> 3] |= (unsigned char)(1u << (ch & 7u));
+                snprintf(key, sizeof key, "m%05u", ch);
+                if ((at = prepare_want(key, had)) < 0 || arc_load(c, "a/0/0/8", ch, &chunk) != 0) {
+                    continue;
+                }
+                gs = ground_set(c, ar->texset);
+                snprintf(set, sizeof set, "g%u", ar->texset);
+                if (gs != NULL && rd32(bb_of(&chunk), 4) < chunk.n
+                    && model_parse(sub(bb_of(&chunk), rd32(bb_of(&chunk), 4)), &md) == 0) {
+                    (void)done_get_key(c, key, &md, set, bb_of(gs));
+                    model_free(&md);
+                    dones_drop();
+                    had[at] = 1;
+                    ++*done;
+                }
+                blob_free(&chunk);
+            }
+            blob_free(&matrix);
+        }
+        /* (the areas and the ground sets of this zone are not kept: the tables hold 64 of each) */
+        for (i = 0; i < c->nareas; i++) {
+            area_free(&c->areas[i]);
+        }
+        c->nareas = 0;
+        for (i = 0; i < c->ntsets; i++) {
+            blob_free(&c->tsets[i]);
+        }
+        c->ntsets = 0;
+    }
+    rc = *stop ? 1 : 0;
+out:
+    if (c != NULL) {
+        for (i = 0; i < c->narcs; i++) {
+            bw_arc_close(&c->arcs[i].f);
+        }
+        blob_free(&c->area_file);
+        free(c);
+    }
+    blob_free(&headers);
+    if (rc == 0) {
+        char path[720];
+        FILE *f;
+
+        prepared_path(path, sizeof path);
+        f = fopen(path, "wb");
+        if (f != NULL) {
+            fprintf(f, "%llx\n", g_store_stamp);
+            fclose(f);
+        }
+        *done = *total;                 /* (a few entries name models no map holds by that name: live objects) */
+    }
+    return rc;
+}
+
 unsigned bmap_tex_gen(void)
 {
     static unsigned gen;
@@ -7162,6 +7328,10 @@ void bmap_free(BmapScene *s)
         memset(s, 0, sizeof *s);
         return;
     }
+    for (i = 0; i < s->n_mips; i++) {
+        free(s->mips[i]);
+    }
+    free(s->mips);
     for (i = 0; i < s->nt; i++) {
         free(s->t[i].rgba);
     }

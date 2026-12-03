@@ -4547,9 +4547,11 @@ static int boot_launcher_arg(int argc, char **argv, int *i, int apply)
  * malloc may use (the DS memory, the decoded assets, SDL) and the main
  * thread's stack (the game's boot runs on it). */
 /* (an application has about 365 MiB: the rest is the GPU's memory, which
- * vitaGL or SDL's GXM renderer allocates outside the C heap; 256 MiB left
- * too little for it) */
-unsigned int _newlib_heap_size_user = 160u * 1024u * 1024u;
+ * vitaGL or SDL's GXM renderer allocates outside the C heap.  With 160 MiB
+ * 205 stayed free, and vitaGL's RAM pool takes 32 of them.  A battle on a
+ * grassy route's real map asks for one block of 80 MiB: in 160 the heap's
+ * free memory was there, in smaller pieces) */
+unsigned int _newlib_heap_size_user = 240u * 1024u * 1024u;
 unsigned int sceUserMainThreadStackSize = 4u * 1024u * 1024u;
 
 /* The console's clocks, and what the program was given, said once in
@@ -4625,6 +4627,44 @@ static void vita_heartbeat_start(void)
         }
         (void)pthread_create(&t, NULL, vita_heartbeat_main, NULL);
     }
+}
+
+/* The C library's abort, which the program's own takes the place of (an
+ * assert of the library's, a panic): before it ends, the code addresses on
+ * the stack are written to ux0:data/eidos/abort.txt, the nearest first, for
+ * addr2line with the build's eidos_boot.elf.  The library's own only stops,
+ * and nothing says from where. */
+#include <psp2/io/fcntl.h>
+
+__attribute__((noreturn)) void abort(void)
+{
+    extern char _start[];
+    const unsigned text = (unsigned)(uintptr_t)_start;      /* (the program's code: under 12 MB) */
+    char line[9];
+    unsigned mark = 0;
+    const unsigned *sp = &mark;
+    int n = 0, k;
+    SceUID fd = sceIoOpen("ux0:data/eidos/abort.txt", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+
+    /* (no more than a thread's smallest stack is read: 8 KB up from here) */
+    for (k = 0; k < 2048 && n < 64 && fd >= 0; k++) {
+        const unsigned v = sp[k];
+
+        if ((v & 1u) != 0u && v > text && v < text + 0xC00000u) {
+            int q;
+
+            for (q = 0; q < 8; q++) {   /* (by hand: the C library's printing may be what stopped) */
+                line[q] = "0123456789abcdef"[(v >> (28 - 4 * q)) & 15u];
+            }
+            line[8] = 10;
+            (void)sceIoWrite(fd, line, 9);
+            n++;
+        }
+    }
+    if (fd >= 0) {
+        (void)sceIoClose(fd);
+    }
+    __builtin_trap();
 }
 
 /* A Vita app has no command line: its arguments are made as the phones'

@@ -919,6 +919,13 @@ static int g_snap_on;
 static int g_snap_valid;
 static u32 g_snap_cap_ptex;
 
+void g3d_hw_backdrop_forget(const void *scene)
+{
+    if (g_snap.backdrop.warm == scene) {
+        g_snap.backdrop.warm = NULL;
+    }
+}
+
 static int g_skip_raster;
 static u32 g_gpu_features;
 static G3dBackdropHook g_backdrop_hook;
