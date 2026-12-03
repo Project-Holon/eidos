@@ -280,6 +280,20 @@ const void *ui_bmpwin_bmp(const void *bmpwin)
     return rdp(w + 0x0C);
 }
 
+extern void *BG_SYS_GetBuf(int channel) __attribute__((weak));
+
+int ui_bmpwin_up(const void *bmpwin)
+{
+    const u8 *w = (const u8 *)bmpwin;
+    const u16 *map;
+
+    if (ui_bmpwin_bmp(w) == NULL || BG_SYS_GetBuf == NULL || w[2] > 7) {
+        return 0;
+    }
+    map = (const u16 *)BG_SYS_GetBuf(w[2]);
+    return map != NULL && (map[w[4] * 32 + w[3]] & 0x3FFu) == (rd16(w + 0x0A) & 0x3FFu);
+}
+
 int ui_letters(EidosUiCtx *c, const void *bmp, int x, int y, u32 ink, u32 shadow, int *w, int *h)
 {
     WinBmp b;

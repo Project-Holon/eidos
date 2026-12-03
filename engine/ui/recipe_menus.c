@@ -3111,7 +3111,6 @@ extern void *bw_dsref_gNetErrWork MN_WEAK;
 extern void *GAMESYSTEM_GetEvent(void *gameSystem) MN_WEAK;
 extern int   ov006_EVENT_WIFICLUB_Main(void *ev, int *seq, void *work) MN_WEAK;
 extern u32   GFL_NET_ERR_GetMessageId(void *info, u32 a) MN_WEAK;
-extern void *BG_SYS_GetBuf(int channel) MN_WEAK;
 extern void ov123_GSYNC_MENU_StateOpenConfirmMenu(void *) MN_WEAK;
 extern void ov123_GSYNC_MENU_StateConfirmSelect(void *) MN_WEAK;
 extern void ov123_GSYNC_MENU_StateSaveStart(void *) MN_WEAK;
@@ -3316,18 +3315,6 @@ static void online_kosmos(EidosUiCtx *c, UiOnline *m)
     }
 }
 
-/* A window of the login is up: the tile map of its BG holds its tiles. */
-static int login_window_up(const u8 *win)
-{
-    const u16 *map;
-
-    if (win == NULL || ui_bmpwin_bmp(win) == NULL || BG_SYS_GetBuf == NULL || win[2] > 7) {
-        return 0;
-    }
-    map = (const u16 *)BG_SYS_GetBuf(win[2]);
-    return map != NULL && (map[win[4] * 32 + win[3]] & 0x3FFu) == (rd16(win, 0x0A) & 0x3FFu);
-}
-
 static void login_run(EidosUiCtx *c, const EidosUiFrame *in, const u8 *w, int program, UiOnline *m, u32 edge, int pressed)
 {
     static const UiSheet sheet = { "a/1/4/3", 9, 3, 12, 25 };
@@ -3352,10 +3339,10 @@ static void login_run(EidosUiCtx *c, const EidosUiFrame *in, const u8 *w, int pr
         m->text = err;
         m->letter = 1;
     } else if (msg != NULL) {
-        if (login_window_up((const u8 *)rdp(msg, 0x30))) {
+        if (ui_bmpwin_up(rdp(msg, 0x30))) {
             m->msg = ui_bmpwin_bmp(rdp(msg, 0x30));
             m->letter = 1;
-        } else if (login_window_up((const u8 *)rdp(msg, 0x2C))) {
+        } else if (ui_bmpwin_up(rdp(msg, 0x2C))) {
             m->msg = ui_bmpwin_bmp(rdp(msg, 0x2C));
             m->busy = rdp(msg, 0x80) != NULL;           /* its time mark */
         }

@@ -39,9 +39,8 @@
  *     rules) from the game's message archive a/0/0/2 (banks 70, 203, 182,
  *     54, 9 and 10), decoded like the kit decodes its font;
  *   - where the game's own windows are (BGWINFRM_GetPos on BoxWork.winMgr:
- *     the action list and the party tray) and, for what has no struct (how
- *     many list buttons, the white message window, YES / NO), a few pixels
- *     of the bottom screen.
+ *     the action list and the party tray), its text windows (the list's
+ *     buttons, the message) and the program's step (YES / NO).
  *
  * What the game still does
  * ------------------------
@@ -69,6 +68,8 @@
 #include "ui.h"
 #include "ui_lang.h"
 #include "kit.h"
+#include "textbox.h"
+#include "theme.h"
 #include "dsmem.h"
 #include "input.h"
 #include "port.h"
@@ -112,6 +113,7 @@ extern void  ov170_BOX2_SEQ_ShowPartyIcons(void *task) BW_PC_WEAK;
 #define PS_CURRENT       0x08
 #define PROC_OVERLAY     0x04
 #define PROC_SEQ         0x08
+#define PROC_STEP        0x0C           /* the program's own step (its state table's row) */
 #define PROC_WORK        0x14
 
 #define BT_PARAMS        0x00           /* BoxTask                        */
@@ -132,7 +134,12 @@ extern void  ov170_BOX2_SEQ_ShowPartyIcons(void *task) BW_PC_WEAK;
 #define BW_CURSORMOVE    0x70           /* BoxWork: the keys' cursor      */
 #define BW_WINMGR        0x74           /* BoxWork                        */
 #define CM_CUR           0x0D           /* CursorMove.cur                 */
-#define BW_TASKMENU      0x1A0          /* the yes/no menu, 0 when closed */
+#define CM_LIST0         36             /* the cursor's place of the action list's first button */
+#define BW_WINDOWS       0x94           /* 28 text windows, 8 bytes each (the BmpWin first) */
+#define WIN_MSG0         24
+#define WIN_COUNT        28
+#define BW_TASKMENU      0x1A0          /* the yes/no menu (its first byte: the cursor); left set after it closes */
+#define STEP_YESNO       7              /* BOX2_SEQ_StateTaskMenu         */
 
 #define OVERLAY_PC       170
 
@@ -181,6 +188,7 @@ typedef struct PcGame {
     int box_limit;
     int cursor;             /* BoxTask.cursorSlot                         */
     int state;              /* BoxTask.state                              */
+    int step;               /* the program's step: 7 while YES / NO is open   */
     int hand_mode;          /* BoxTask.handMode                           */
     int taskmenu;           /* the yes/no menu's pointer (debug only: the
                              * game leaves it set after the menu closes) */
@@ -237,6 +245,7 @@ static int pc_read_game(PcGame *g)
     g->box_limit = task[BT_BOXLIMIT];
     g->cursor = task[BT_CURSOR];
     g->state = (int)rd32(task + BT_STATE);
+    g->step = (int)rd32(proc + PROC_STEP);
     g->hand_mode = task[BT_HANDMODE];
     g->taskmenu = rd32(g->work + BW_TASKMENU) != 0;
     g->cm = gptr(rd32(g->work + BW_CURSORMOVE));
@@ -546,42 +555,6 @@ static void pc_box_name(const PcGame *g, int box, char *out, int cap)
 }
 
 /* ------------------------------------------------------------------ */
-/* The game's bottom screen as it is drawn (for what has no struct)     */
-/* ------------------------------------------------------------------ */
-
-static const u8 *g_bottom;      /* the 1x bottom screen, one frame old    */
-
-static int px(int x, int y, int *r, int *gg, int *b)
-{
-    const u8 *p;
-
-    if (g_bottom == NULL || x < 0 || y < 0 || x >= 256 || y >= 192) {
-        return 0;
-    }
-    p = g_bottom + ((size_t)y * 256 + (size_t)x) * 4;
-    *r = p[0];
-    *gg = p[1];
-    *b = p[2];
-    return 1;
-}
-
-/* The pixel is this colour, give or take tol per channel. */
-static int px_near(int x, int y, int cr, int cg, int cb, int tol)
-{
-    int r, g, b;
-
-    return px(x, y, &r, &g, &b) && r >= cr - tol && r <= cr + tol && g >= cg - tol &&
-           g <= cg + tol && b >= cb - tol && b <= cb + tol;
-}
-
-static int px_light(int x, int y)
-{
-    int r, g, b;
-
-    return px(x, y, &r, &g, &b) && r > 235 && g > 235 && b > 235;
-}
-
-/* ------------------------------------------------------------------ */
 /* Taps, keys and the game's own windows                                */
 /* ------------------------------------------------------------------ */
 
@@ -600,8 +573,9 @@ typedef struct PcWin {
     int list_ids[6];        /* their message ids (bank 9)                 */
     int list_cur;           /* the button the game's red hand points at, -1 */
     int msg;                /* the white message bar is on screen         */
-    int msg_w;              /* its right edge, bottom-screen pixels       */
+    const void *msg_bmp;    /* its window's Bmp                           */
     int yesno;              /* YES / NO is on screen                      */
+    int yesno_cur;          /* the answer the game's cursor is on         */
     int tray;               /* the party tray is open                     */
     int ctray;              /* the narrow party tray (a Pokemon in hand)  */
 } PcWin;
@@ -620,11 +594,10 @@ static const u8 *pc_ov_data(int mode) { return g_pc_test_lists[mode]; }
 static const u8 *pc_ov_data(int mode) { return gptr(k_list_addr[mode]); }
 #endif
 
-/* A button of the two-choice menu: navy, or the lighter blue it has when it
- * is the one the cursor is on. */
-static int yn_px(int x, int y)
+/* One of the game's text windows (BOX2_SEQ_InitBmpWins). */
+static const void *pc_window(const PcGame *g, int i)
 {
-    return px_near(x, y, 57, 57, 82, 14) || px_near(x, y, 8, 90, 139, 20);
+    return gptr(rd32(g->work + BW_WINDOWS + 8u * (u32)i));
 }
 
 static void pc_windows(const PcGame *g, PcWin *w)
@@ -641,13 +614,13 @@ static void pc_windows(const PcGame *g, PcWin *w)
         w->ctray = x == 21 && y == 6;
     }
     if (w->list_shown) {
-        /* the buttons stack from the bottom: count the dark ones */
+        /* the buttons stack from the bottom, a window each (BOX2_SEQ_DrawFrameList: from window 0x13 down; a window
+         * without a button is cleared) */
         for (i = 0; i < 6; i++) {
-            if (px_near(248, 148 - 24 * i, 65, 65, 65, 12)) {
-                w->list_n++;
-            } else {
+            if (!ui_letters(NULL, ui_bmpwin_bmp(pc_window(g, 0x13 - i)), 0, 0, 0, 0, NULL, NULL)) {
                 break;
             }
+            w->list_n++;
         }
         if (g->mode >= 0 && g->mode < 6 && k_list_len[g->mode] == w->list_n &&
             k_list_addr[g->mode] != 0) {
@@ -662,36 +635,27 @@ static void pc_windows(const PcGame *g, PcWin *w)
                 w->list_ids[i] = 31 + i;
             }
         }
-        /* the game's cursor: a red hand over the right of a button (it bobs) */
-        w->list_cur = -1;
-        for (i = 0; i < w->list_n && w->list_cur < 0; i++) {
-            int cy = 148 - 24 * (w->list_n - 1 - i), hx, hy;
-
-            for (hy = cy - 18; hy <= cy - 4 && w->list_cur < 0; hy += 2) {
-                for (hx = 214; hx <= 230; hx += 2) {
-                    if (px_near(hx, hy, 197, 0, 0, 24)) {
-                        w->list_cur = i;
-                        break;
-                    }
-                }
-            }
+        /* the key cursor's places 36 on are the list's buttons */
+        w->list_cur = g->cm != NULL ? g->cm[CM_CUR] - CM_LIST0 : -1;
+        if (w->list_cur < 0 || w->list_cur >= w->list_n) {
+            w->list_cur = -1;
         }
     }
-    /* the white message window: its width is how far the white goes */
-    w->msg = px_light(6, 168) && px_light(40, 168);
-    w->msg_w = 0;
-    if (w->msg) {
-        int mx = 6;
+    /* the message's window, one of the last four (BOX2_SEQ_PrintMessageMsg) */
+    for (i = WIN_MSG0; i < WIN_COUNT && !w->msg; i++) {
+        const void *win = pc_window(g, i);
 
-        while (mx < 254 && px_light(mx, 168)) {
-            mx++;
-        }
-        w->msg_w = mx + 3;          /* the window's frame is two pixels more */
-        if (w->msg_w > 254) {
-            w->msg_w = 254;
+        if (ui_bmpwin_up(win)) {
+            w->msg = 1;
+            w->msg_bmp = ui_bmpwin_bmp(win);
         }
     }
-    w->yesno = !w->list_shown && w->msg && yn_px(YESNO_X, YES_Y) && yn_px(YESNO_X, NO_Y);
+    if (g->step == STEP_YESNO) {
+        const u8 *menu = gptr(rd32(g->work + BW_TASKMENU));
+
+        w->yesno = menu != NULL;
+        w->yesno_cur = menu != NULL && menu[0] != 0;
+    }
 }
 
 /* What this recipe has no picture for: Tuck in (5) and the
@@ -1295,43 +1259,20 @@ static void msg_line(EidosUiCtx *c, int x, int y, int w, const char *text, u32 c
 }
 
 /* The game's own message ("Dom was released."), not its white window: the
- * dark letters of the bottom screen's message window, drawn white in the
- * box's message line (the game's font is the kit's, so it reads the same).
- * A two-line message shows its lines one above the other, the line grown. */
+ * window's letters, drawn white in the box's message line.  A two-line
+ * message shows its lines one above the other, the line grown. */
 static void msg_game(EidosUiCtx *c, const PcLay *l, const PcWin *w)
 {
-    int x0 = l->bx + 6, wmax = l->bw - 12, sw = w->msg_w - 4, rows = 0, top = 25, bot = 0, xx, yy;
+    int x0 = l->bx + 6, wmax = l->bw - 12, tw = 0, th = 0, h, y;
+    u32 ink = UI_WHITE;
+    s32 shadow = (s32)UI_EDGE;
 
-    if (sw > wmax - 8) {
-        sw = wmax - 8;
-    }
-    /* the rows of the window that hold letters */
-    for (yy = 0; yy < 26; yy++) {
-        for (xx = 0; xx < sw; xx++) {
-            const u8 *p = g_bottom + ((size_t)(166 + yy) * 256 + (size_t)(4 + xx)) * 4;
-
-            if (p[0] + p[1] + p[2] < 3 * 110) {
-                top = yy < top ? yy : top;
-                bot = yy > bot ? yy : bot;
-                break;
-            }
-        }
-    }
-    rows = bot >= top ? bot - top + 1 : 0;
-    {
-        int h = rows + 6 > 16 ? rows + 6 : 16, y = l->msg_y + 16 - h;
-
-        ui_panel(c, x0, y, wmax, h, UI_CUT_TL | UI_CUT_BR, 3, 0x06182Cu, UI_NAVY2, 255);
-        for (yy = 0; yy < rows; yy++) {
-            for (xx = 0; xx < sw; xx++) {
-                const u8 *p = g_bottom + ((size_t)(166 + top + yy) * 256 + (size_t)(4 + xx)) * 4;
-
-                if (p[0] + p[1] + p[2] < 3 * 110) {
-                    ui_fill(c, x0 + 6 + xx, y + 3 + yy, 1, 1, UI_WHITE, 255);
-                }
-            }
-        }
-    }
+    (void)ui_letters(NULL, w->msg_bmp, 0, 0, 0, 0, &tw, &th);
+    h = th + 6 > 16 ? th + 6 : 16;
+    y = l->msg_y + 16 - h;
+    ui_panel(c, x0, y, wmax, h, UI_CUT_TL | UI_CUT_BR, 3, 0x06182Cu, UI_NAVY2, 255);
+    ui_text_colours_at(c, x0 + 8, y + h / 2, &ink, &shadow);
+    (void)ui_letters(c, w->msg_bmp, x0 + 6, y + (h - th) / 2, UI_RAW(ink), shadow < 0 ? UI_RAW(0xC8C8C8u) : UI_RAW((u32)shadow), NULL, NULL);
 }
 
 static void ghost(EidosUiCtx *c, int x, int y, const PcMon *m, int frame)
@@ -2321,7 +2262,6 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->blur = 1;
     view->hold_world = 1;     /* an app: the field is not running */
     view->hide_2d = 1;
-    g_bottom = eidos_ui_screen(in, 1);
     pc_windows(g, w);
     pc_script_run(g, w, in->frame);
     pc_poll_op(g, in->frame);
@@ -2714,7 +2654,7 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
         }
         /* the message line: the game's own message, or the recipe's */
-        if (w->msg && g_bottom != NULL && w->msg_w > 8 && !pc_script_busy()) {
+        if (w->msg && !pc_script_busy()) {
             msg_game(c, &l, w);
         } else if (g_hand >= 0) {
             int bad = 0;
@@ -2797,9 +2737,7 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         for (i = 0; i < 2; i++) {
             int by = by0 + i * (bh + 4), hov = mouse_in && in_rect(mouse.x, mouse.y, bx, by, bw, bh);
 
-            /* the game's cursor is the lighter blue button */
-            ui_row(c, bx, by, bw, bh, px_near(YESNO_X, i == 0 ? YES_Y : NO_Y, 8, 90, 139, 20), hov,
-                   &UI_THEME_PARTY);
+            ui_row(c, bx, by, bw, bh, i == w->yesno_cur, hov, &UI_THEME_PARTY);
             ui_text(c, bx + (bw - ui_text_w(ui_tr(lab[i]), UI_FONT_LARGE)) / 2, by + ui_text_y(bh, UI_FONT_LARGE),
                     ui_tr(lab[i]), UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
             if (hov && mouse.up) {

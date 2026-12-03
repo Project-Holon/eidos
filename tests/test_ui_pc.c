@@ -6,8 +6,8 @@
  * recipe's source (BW_PC_TEST makes it take the game system from a cell the
  * test names and any address for a pointer), builds stand-ins for the game's
  * structs and functions in memory (a game system with a proc stack, a box
- * task, a party, two boxes of Pokemon, the window frame manager, the bottom
- * screen's pixels, and the three functions that check and apply a drop), and
+ * task, a party, two boxes of Pokemon, the window frame manager, the text
+ * windows, and the three functions that check and apply a drop), and
  * runs the recipe at several canvas sizes.  It checks
  *
  *   - the scene test (the modes it draws, the ones it leaves to the DS
@@ -350,11 +350,14 @@ static void w32(void *b, u32 off, u32 v) { memcpy((unsigned char *)b + off, &v, 
 
 static unsigned char g_gs[0x34], g_procsys[0x20], g_proc[0x20], g_params[0x40];
 static unsigned char g_nested[0x20], g_winmgr[16], g_gd[16], g_partyobj[16];
-static unsigned char g_bottom_px[256 * 192 * 4];
 
 /* The game system with the box app on its stack. */
+static unsigned char g_wins[28];        /* 1 printed on and shown */
+
 static void game_set(int overlay, int mode, int state)
 {
+    int i;
+
     memset(g_gs, 0, sizeof(g_gs));
     memset(g_procsys, 0, sizeof(g_procsys));
     memset(g_proc, 0, sizeof(g_proc));
@@ -374,6 +377,10 @@ static void game_set(int overlay, int mode, int state)
     wp(g_params, 0x08, g_partyobj);
     w32(g_params, 0x24, (u32)mode);
     wp(g_work, 0x74, g_winmgr);
+    for (i = 0; i < 28; i++) {
+        wp(g_work, BW_WINDOWS + 8 * i, &g_wins[i]);
+    }
+    w32(g_proc, 0x0C, 11);
     w32(g_proc, 0x04, (u32)overlay);
     w32(g_proc, 0x08, 2);
     wp(g_proc, 0x14, g_task);
@@ -455,53 +462,50 @@ static void frames_set(int list, int tray)
     g_frame_y[8] = (s8)(tray ? 6 : 24);
 }
 
-/* The bottom screen: the action list's n buttons (dark grey at x = 248, the
- * stack grows up from the bottom), the white message window, YES / NO. */
-static void screen_clear(void)
-{
-    int i;
+/* The game's text windows: the action list's n buttons (window 19 up), the
+ * message window, and YES / NO (the program's step and the touch menu). */
+static unsigned char g_menu[4];         /* its first byte: the cursor */
 
-    for (i = 0; i < 256 * 192; i++) {
-        g_bottom_px[i * 4] = 139;
-        g_bottom_px[i * 4 + 1] = 139;
-        g_bottom_px[i * 4 + 2] = 139;
-        g_bottom_px[i * 4 + 3] = 255;
-    }
+const void *ui_bmpwin_bmp(const void *win)
+{
+    return win;
 }
 
-static void screen_px(int x, int y, int r, int g, int b)
+int ui_bmpwin_up(const void *win)
 {
-    unsigned char *p = g_bottom_px + ((size_t)y * 256 + (size_t)x) * 4;
+    return win != NULL && *(const unsigned char *)win != 0;
+}
 
-    p[0] = (unsigned char)r;
-    p[1] = (unsigned char)g;
-    p[2] = (unsigned char)b;
+int ui_letters(EidosUiCtx *c, const void *bmp, int x, int y, u32 ink, u32 shadow, int *w, int *h)
+{
+    (void)c; (void)x; (void)y; (void)ink; (void)shadow;
+    if (w != NULL) *w = 100;
+    if (h != NULL) *h = 12;
+    return ui_bmpwin_up(bmp);
+}
+
+static void screen_clear(void)
+{
+    memset(g_wins, 0, sizeof(g_wins));
+    w32(g_proc, 0x0C, 11);
 }
 
 static void screen_list(int n)
 {
-    int i, x;
-
-    for (i = 0; i < n; i++) {
-        for (x = 244; x < 252; x++) {
-            screen_px(x, 148 - 24 * i, 65, 65, 65);
-        }
-    }
+    memset(g_wins + 14, 0, 6);
+    memset(g_wins + 20 - n, 1, (size_t)n);
 }
 
-static void screen_msg(int width)
+static void screen_msg(void)
 {
-    int x;
-
-    for (x = 3; x < width; x++) {
-        screen_px(x, 168, 255, 255, 255);
-    }
+    g_wins[24] = 1;
 }
 
-static void screen_yesno(void)
+static void screen_yesno(int cur)
 {
-    screen_px(222, 109, 8, 90, 139);
-    screen_px(222, 133, 57, 57, 82);
+    g_menu[0] = (unsigned char)cur;
+    wp(g_work, BW_TASKMENU, g_menu);
+    w32(g_proc, 0x0C, STEP_YESNO);
 }
 
 /* ------------------------------------------------------------------ */
@@ -538,7 +542,6 @@ static void run_frame(int mx, int my, int click, int down, int pressed, u32 keys
     in.win_w = g_win_w;
     in.win_h = g_win_h;
     in.frame = ++g_frame;
-    in.screen_rgba[1] = g_bottom_px;
     in.mouse.x = mx < 0 ? -1 : mx * g_win_k;
     in.mouse.y = my < 0 ? -1 : my * g_win_k;
     in.mouse.down = down;
@@ -910,8 +913,7 @@ static void test_boxes(const char *outdir)
         in.win_w = g_win_w;
         in.win_h = g_win_h;
         in.frame = ++g_frame;
-        in.screen_rgba[1] = g_bottom_px;
-        in.mouse.x = x7 * g_win_k;
+            in.mouse.x = x7 * g_win_k;
         in.mouse.y = y7 * g_win_k;
         in.mouse.wheel = -1;
         g_mx = x7;
@@ -1208,7 +1210,7 @@ static void test_popups(const char *outdir)
     frames_set(1, 0);
     screen_clear();
     screen_list(6);
-    screen_msg(160);
+    screen_msg();
     {
         static u8 t6[6 * 4];
         static const u16 ids[6] = { 81, 74, 75, 76, 77, 80 };
@@ -1221,7 +1223,7 @@ static void test_popups(const char *outdir)
         g_pc_test_lists[2] = t6;
     }
     idle(2);
-    CHECK(g_w.list_shown == 1 && g_w.list_n == 6, "six list buttons are counted from the pixels");
+    CHECK(g_w.list_shown == 1 && g_w.list_n == 6, "six list buttons are counted from their windows");
     CHECK(g_w.list_ids[0] == 81 && g_w.list_ids[5] == 80, "the list ids come from the game's table");
     if (outdir != NULL) {
         snprintf(path, sizeof(path), "%s/pc_list_%dx%d.bmp", outdir, g_win_w, g_win_h);
@@ -1243,10 +1245,10 @@ static void test_popups(const char *outdir)
     /* YES and NO */
     frames_set(0, 0);
     screen_clear();
-    screen_msg(252);
-    screen_yesno();
+    screen_msg();
+    screen_yesno(1);
     idle(2);
-    CHECK(g_w.yesno == 1, "the two-choice menu is found (the cursor's button is lighter)");
+    CHECK(g_w.yesno == 1 && g_w.yesno_cur == 1, "the two-choice menu is found, and its cursor");
     {
         int found_yes = 0, found_no = 0;
 

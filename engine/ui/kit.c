@@ -725,6 +725,21 @@ static u32 next_code(const char **sp)
     return c;
 }
 
+/* By the colour on the canvas there, under the text's middle, for the theme
+ * (a light theme's dark ink on a light fill, light on a dark one). */
+void ui_text_colours_at(const EidosUiCtx *c, int x, int y, u32 *color, s32 *shadow)
+{
+    int bx = c->ox + x, by = c->oy + y;
+    u32 behind = 0;
+
+    if (bx >= 0 && by >= 0 && bx < c->canvas->w && by < c->canvas->h) {
+        const u8 *px = c->canvas->rgba + ((size_t)by * (size_t)c->canvas->w + (size_t)bx) * 4u;
+
+        behind = ((u32)px[0] << 16) | ((u32)px[1] << 8) | px[2];
+    }
+    ui_theme_text(color, shadow, behind);
+}
+
 int ui_text(EidosUiCtx *c, int x, int y, const char *utf8, u32 color,
             s32 shadow, int font, int k)
 {
@@ -736,19 +751,7 @@ int ui_text(EidosUiCtx *c, int x, int y, const char *utf8, u32 color,
     if (utf8 == NULL) {
         return x;
     }
-    {
-        /* the colour on the canvas under the text's middle, for the theme
-         * (a light theme's dark ink on a light fill, light on a dark one) */
-        int bx = c->ox + x + 2, by = c->oy + y + 6 * k;
-        u32 behind = 0;
-
-        if (bx >= 0 && by >= 0 && bx < c->canvas->w && by < c->canvas->h) {
-            const u8 *px = c->canvas->rgba + ((size_t)by * (size_t)c->canvas->w + (size_t)bx) * 4u;
-
-            behind = ((u32)px[0] << 16) | ((u32)px[1] << 8) | px[2];
-        }
-        ui_theme_text(&color, &shadow, behind);
-    }
+    ui_text_colours_at(c, x + 2, y + 6 * k, &color, &shadow);
     if (k < 1) {
         k = 1;
     }

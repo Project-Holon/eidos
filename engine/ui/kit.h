@@ -217,6 +217,8 @@ const UiImage *ui_cell_picture(const UiSheet *sheet, int seq, int frame, s32 zoo
 /* A colour of the game's letters (the palette its text windows use, a/0/2/3
  * member 5): 0xRRGGBB. */
 u32 ui_text_colour(int index);
+/* The colours the style gives text drawn at (x, y), as ui_text takes them. */
+void ui_text_colours_at(const EidosUiCtx *c, int x, int y, u32 *color, s32 *shadow);
 
 /* A map the game shows on a DS screen, from the game's data (ds_map.c): an
  * RGBA picture px of w x h. */

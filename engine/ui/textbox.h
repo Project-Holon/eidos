@@ -44,6 +44,8 @@ void ui_textbox_band_lift(int rows);
 int  ui_textbox_h(const void *bmpwin);
 /* The Bmp of a live BmpWin, or NULL. */
 const void *ui_bmpwin_bmp(const void *bmpwin);
+/* A BmpWin is shown: the tile map of its BG holds its tiles. */
+int ui_bmpwin_up(const void *bmpwin);
 /* The letters of a Bmp (the game's 4-bit text bitmap), what is printed
  * in it placed with its top-left at (x, y), one canvas pixel per bitmap
  * pixel, the letters in `ink`, their shadow in `shadow`; *w and *h get
