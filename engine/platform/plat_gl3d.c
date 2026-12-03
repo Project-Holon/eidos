@@ -794,10 +794,94 @@ static void draw_tris(GLint first, GLsizei count)
 #endif
 }
 
+/* The pictures kept on the GPU, by their fingerprint (BmapScene.tex_key): the next battle in a place, and the first
+ * one in an area whose pictures went ahead, send none of theirs again.  At most BD_KEEP of them: the one unused for
+ * longest goes first, never one of the scene on show. */
+#define BD_KEEP 1024u
+static struct { unsigned long long key; GLuint tex; unsigned used; } g_kept[BD_KEEP];
+static unsigned g_n_kept, g_kept_now;
+
+static int kept_find(unsigned long long key)
+{
+    unsigned i;
+
+    for (i = 0; key != 0ull && i < g_n_kept; i++) {
+        if (g_kept[i].key == key) {
+            g_kept[i].used = g_kept_now;
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static int kept_has(GLuint tex)
+{
+    unsigned i;
+
+    for (i = 0; i < g_n_kept; i++) {
+        if (g_kept[i].tex == tex) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* A picture just sent is kept.  0: there is no room (the scene's own then, deleted with it). */
+static int kept_add(unsigned long long key, GLuint tex)
+{
+    unsigned i, at = g_n_kept;
+
+#if defined(__vita__)           /* (its video memory is the battle's) */
+    return 0;
+#endif
+    if (key == 0ull) {
+        return 0;
+    }
+    if (g_n_kept < BD_KEEP) {
+        g_n_kept++;
+    } else {
+        unsigned k;
+
+        at = BD_KEEP;
+        for (i = 0; i < BD_KEEP; i++) {
+            int busy = 0;
+
+            for (k = 0; k < g_bd.n_tex && !busy; k++) {
+                busy = g_bd.tex[k] == g_kept[i].tex;
+            }
+            if (!busy && (at == BD_KEEP || g_kept[i].used < g_kept[at].used)) {
+                at = i;
+            }
+        }
+        if (at == BD_KEEP) {
+            return 0;
+        }
+        glDeleteTextures(1, &g_kept[at].tex);
+    }
+    g_kept[at].key = key;
+    g_kept[at].tex = tex;
+    g_kept[at].used = g_kept_now;
+    return 1;
+}
+
+static void kept_free(void)
+{
+    unsigned i;
+
+    for (i = 0; i < g_n_kept; i++) {
+        glDeleteTextures(1, &g_kept[i].tex);
+    }
+    g_n_kept = 0;
+}
+
 static void backdrop_free_tex(void)
 {
-    if (g_bd.n_tex > 0) {
-        glDeleteTextures((GLsizei)g_bd.n_tex, g_bd.tex);
+    unsigned i;
+
+    for (i = 0; i < g_bd.n_tex; i++) {
+        if (g_bd.tex[i] != 0 && !kept_has(g_bd.tex[i])) {
+            glDeleteTextures(1, &g_bd.tex[i]);
+        }
     }
     free(g_bd.tex);
     g_bd.tex = NULL;
@@ -901,6 +985,7 @@ static int piece_far_first(const void *a, const void *b)
 static void backdrop_destroy(EidosGl *g)
 {
     backdrop_free_scene(0);
+    kept_free();
 #if defined(__vita__)
     backdrop_parts_free(g);
 #endif
@@ -1180,8 +1265,66 @@ static int backdrop_mips(const BmapScene *sc, unsigned i)
  * over the blank frames before it shows (G3dBackdrop.warm), as in the native renderer (plat_sdlgpu3d.c, bd_upload:
  * the whole of it in the frame it first showed stood 0.1 s, more than the sound's queue holds).
  */
+/* Picture i of a scene on the GPU: one kept from before, or sent now (and kept). */
+static GLuint backdrop_tex(const BmapScene *sc, unsigned i)
+{
+    const BmapTexture *t = &sc->t[i];
+    const unsigned long long key = sc->tex_key != NULL && sc->n_mips == sc->nt ? sc->tex_key[i] : 0ull;
+    const int at = kept_find(key);
+    GLuint tex = 0;
+
+    if (at >= 0) {
+        return g_kept[at].tex;
+    }
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, backdrop_mips(sc, i) ? GL_NEAREST_MIPMAP_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S,
+                    !t->repeat_s ? GL_CLAMP_TO_EDGE : t->flip_s ? GL_MIRRORED_REPEAT : GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T,
+                    !t->repeat_t ? GL_CLAMP_TO_EDGE : t->flip_t ? GL_MIRRORED_REPEAT : GL_REPEAT);
+    (void)kept_add(key, tex);
+    return tex;
+}
+
+/* The pictures of an area sent ahead, some a frame; they are kept, so the area's battle takes them. */
+static void backdrop_area(const BmapScene *sc, unsigned long long budget_ns)
+{
+    static const BmapScene *of;
+    static unsigned of_gen, at;
+    const unsigned long long t0 = bw_clock_ns();
+
+    if (sc->tex_key == NULL || sc->n_mips != sc->nt) {
+        return;
+    }
+    if (of != sc || of_gen != sc->tex_gen) {
+        of = sc;
+        of_gen = sc->tex_gen;
+        at = 0;
+        g_kept_now++;
+    }
+    if (at >= sc->nt) {
+        return;
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    while (at < sc->nt && bw_clock_ns() - t0 < budget_ns) {
+        if (kept_find(sc->tex_key[at]) < 0) {
+            const GLuint tex = backdrop_tex(sc, at);
+
+            if (kept_find(sc->tex_key[at]) < 0) {
+                glDeleteTextures(1, &tex);      /* (no room to keep it) */
+                at = sc->nt;
+                return;
+            }
+        }
+        at++;
+    }
+}
+
 #define BD_WARM_NS 14000000u            /* a frame's share of an upload ahead: 14 ms */
 #define BD_EARLY_NS 4000000u            /* ... in the field's frames, from the encounter on: 4 ms (they show motion) */
+#define BD_AREA_NS 2000000u             /* ... of an area's pictures, while the player walks: 2 ms */
 #define BD_VERT_PART (1u << 20)         /* the vertices go up in parts of 1 MB then */
 
 static int backdrop_upload(EidosGl *g, const BmapScene *sc, unsigned gen, unsigned long long budget_ns)
@@ -1209,7 +1352,7 @@ static int backdrop_upload(EidosGl *g, const BmapScene *sc, unsigned gen, unsign
             }
             g_bd.n_tex = sc->nt;
             g_bd.tex_gen = sc->tex_gen;
-            glGenTextures((GLsizei)sc->nt, g_bd.tex);
+            g_kept_now++;               /* (its textures are made or taken one by one, below) */
         }
         g_bd.up_scene = sc;
         g_bd.up_gen = gen;
@@ -1295,18 +1438,7 @@ static int backdrop_upload(EidosGl *g, const BmapScene *sc, unsigned gen, unsign
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);      /* (vitaGL knows no such parameter: an error there) */
 #endif
         while (g_bd.up_tex < sc->nt && (budget_ns == 0 || g_bd.up_tex == first || bw_clock_ns() - t0 < budget_ns)) {
-            const BmapTexture *t = &sc->t[g_bd.up_tex];
-
-            glBindTexture(GL_TEXTURE_2D, g_bd.tex[g_bd.up_tex]);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                            backdrop_mips(sc, g_bd.up_tex) ? GL_NEAREST_MIPMAP_LINEAR : GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S,
-                            !t->repeat_s ? GL_CLAMP_TO_EDGE
-                            : t->flip_s ? GL_MIRRORED_REPEAT : GL_REPEAT);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T,
-                            !t->repeat_t ? GL_CLAMP_TO_EDGE
-                            : t->flip_t ? GL_MIRRORED_REPEAT : GL_REPEAT);
+            g_bd.tex[g_bd.up_tex] = backdrop_tex(sc, g_bd.up_tex);
             g_bd.up_tex++;
         }
         if (slow) {
@@ -3473,6 +3605,11 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
             (void)backdrop_upload(g, wsc, s->backdrop.warm_gen, s->backdrop.valid ? BD_WARM_NS : BD_EARLY_NS);
         }
     }
+#if !defined(__vita__)
+    if (g_bd.prog != 0 && s->backdrop.scene == NULL && s->backdrop.warm == NULL && s->backdrop.warm_tex != NULL) {
+        backdrop_area((const BmapScene *)s->backdrop.warm_tex, BD_AREA_NS);
+    }
+#endif
     if (nv > 0) {
         unsigned drawn = 0, first = 0;
 

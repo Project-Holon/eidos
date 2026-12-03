@@ -924,6 +924,9 @@ void g3d_hw_backdrop_forget(const void *scene)
     if (g_snap.backdrop.warm == scene) {
         g_snap.backdrop.warm = NULL;
     }
+    if (g_snap.backdrop.warm_tex == scene) {
+        g_snap.backdrop.warm_tex = NULL;
+    }
 }
 
 static int g_skip_raster;

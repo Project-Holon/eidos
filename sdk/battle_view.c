@@ -215,6 +215,8 @@ static uint32_t g_begin_frame;
 static BvJob *g_job;                /* running or just finished            */
 static BvPlaced *g_cur, *g_old;     /* placed scenes: current, the one before */
 static BvBase *g_base;              /* the newest base                     */
+static BmapScene g_area;            /* the pictures of the area last built ahead (G3dBackdrop.warm_tex) */
+static int g_area_have;
 static uint32_t g_placed_n;         /* scenes placed so far (one job at a time) */
 static uint32_t g_gen;
 static uint32_t g_last_frame;       /* the last frame a battle draw was seen */
@@ -583,6 +585,8 @@ static void backdrop_hook(G3dBackdrop *out)
         if (g_job != NULL && g_job->ahead && g_job->done && g_job->placed != NULL && !battle_on()) {
             out->warm = &g_job->placed->s;
             out->warm_gen = g_job->placed->gen;
+        } else if (g_area_have && !battle_on()) {
+            out->warm_tex = &g_area;
         }
         return;
     }
@@ -1443,6 +1447,8 @@ typedef struct BvWarm {
     int season;
     volatile int done;
     BwThread *thread;
+    BmapScene sc;                   /* what was built: its pictures alone once done */
+    int have;
 } BvWarm;
 static BvWarm *g_warm;
 static unsigned g_warm_zone = 0xFFFFFFFFu;
@@ -1450,16 +1456,20 @@ static unsigned g_warm_zone = 0xFFFFFFFFu;
 static void warm_main(void *arg)
 {
     BvWarm *w = (BvWarm *)arg;
-    BmapScene sc;
     clock_t t0 = clock();
 
-    memset(&sc, 0, sizeof sc);
     bmap_set_wfbc(NULL);
     bmap_set_field_matrix(NULL);
     bmap_set_rider(0.0f, 0.0f, 0.0f, 0);
     bmap_set_weather(-1);
-    if (bmap_build(&sc, w->zone, w->px, w->pz, w->season, 12, 0) == 0) {
-        bmap_free(&sc);
+    if (bmap_build(&w->sc, w->zone, w->px, w->pz, w->season, 12, 0) == 0) {
+#if defined(__vita__)           /* (its video memory is the battle's) */
+        bmap_free(&w->sc);
+#else
+        bmap_scene_mips(&w->sc);
+        bmap_only_pictures(&w->sc);
+        w->have = 1;
+#endif
     }
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         fprintf(stderr, "bmap: zone %u made ahead in %.0f ms\n", w->zone, 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC);
@@ -1472,6 +1482,14 @@ static void warm_wait(void)
 {
     if (g_warm != NULL) {
         bw_thread_join(g_warm->thread);
+        if (g_warm->have) {
+            g3d_hw_backdrop_forget(&g_area);
+            if (g_area_have) {
+                bmap_free(&g_area);
+            }
+            g_area = g_warm->sc;
+            g_area_have = 1;
+        }
         free(g_warm);
         g_warm = NULL;
     }
@@ -1492,6 +1510,9 @@ static void warm_field(uintptr_t gd, unsigned zone)
         || !bw_thread_beside()) {
         return;
     }
+    /* (the pictures of the area and the first battle's map are offered to the renderer from here on: set at the first
+     * battle's draw, the hook came too late for that battle) */
+    g3d_hw_set_backdrop_hook(backdrop_hook);
     g_warm_zone = zone;
     g_warm = (BvWarm *)calloc(1, sizeof *g_warm);
     if (g_warm == NULL) {

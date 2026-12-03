@@ -7313,6 +7313,25 @@ unsigned bmap_tex_gen(void)
     return gen;
 }
 
+void bmap_only_pictures(BmapScene *s)
+{
+    BmapScene t = *s;
+
+    /* (the rest is freed as a scene with no pictures) */
+    s->t = NULL;
+    s->nt = 0;
+    s->mips = NULL;
+    s->n_mips = 0;
+    s->tex_key = NULL;
+    bmap_free(s);
+    s->t = t.t;
+    s->nt = t.nt;
+    s->mips = t.mips;
+    s->n_mips = t.n_mips;
+    s->tex_key = t.tex_key;
+    s->tex_gen = t.tex_gen;
+}
+
 void bmap_free(BmapScene *s)
 {
     unsigned i;
@@ -7332,6 +7351,7 @@ void bmap_free(BmapScene *s)
         free(s->mips[i]);
     }
     free(s->mips);
+    free(s->tex_key);
     for (i = 0; i < s->nt; i++) {
         free(s->t[i].rgba);
     }

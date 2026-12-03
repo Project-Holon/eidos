@@ -11,6 +11,11 @@
 
 #include "bmap.h"
 
+void bmap_only_pictures(BmapScene *s)
+{
+    (void)s;
+}
+
 int bmap_prepared(void)
 {
     return 1;

@@ -224,6 +224,8 @@ typedef struct BmapScene {
     unsigned char **mips;   /* the pictures' mip levels (bmap_mips.h), or NULL: the renderer makes them; shared by the
                                copies as t is */
     unsigned n_mips;        /* nt when they were made */
+    unsigned long long *tex_key;    /* each picture's fingerprint (its size, its wrapping, its pixels), made with the
+                               mip levels; 0: none.  A renderer keeps a picture it has by this number */
     int shared;             /* a copy (bmap_copy): textures, the animations and
                                the ground index belong to the original, which
                                must outlive it                                */
@@ -386,6 +388,8 @@ int  bmap_copy(BmapScene *dst, const BmapScene *src);
 /* The same with no copy made: the vertices and the draws go over to dst, and src keeps what its copies share (a battle
  * places a built map once). */
 void bmap_take(BmapScene *dst, BmapScene *src);
+/* A built scene brought down to its pictures (with their mip levels and fingerprints). */
+void bmap_only_pictures(BmapScene *s);
 /* All the remade models of the game made and put in their store (bmap_set_remade_store), those already there left:
  * the first battle in a place then reads them.  On a thread of its own, with no other build at work; done counts up
  * to total, *stop set ends it early.  Returns 0 when it went through. */

@@ -171,6 +171,8 @@ typedef struct G3dBackdrop {
                                a BmapScene that is not shown yet (scene is NULL) and will be, as generation
                                warm_gen: a renderer may send it to the GPU now; or NULL */
     u32 warm_gen;
+    const void *warm_tex;   /* a BmapScene whose pictures alone may be sent ahead (the area the player walked into:
+                               its battle's map has the same ones), in a frame with no scene and no warm; or NULL */
     u8  sky[3];
     /* the Pokemon and the trainers on the field (battle space: x, y, z and
      * how tall the sprite's box is, its half-width a 0.47th of that): the map

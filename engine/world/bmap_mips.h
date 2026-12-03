@@ -133,8 +133,25 @@ static inline void bmap_scene_mips(BmapScene *s)
 
     s->mips = s->nt > 0u ? (unsigned char **)calloc(s->nt, sizeof *s->mips) : NULL;
     s->n_mips = s->mips != NULL ? s->nt : 0u;
+    s->tex_key = s->n_mips > 0u ? (unsigned long long *)calloc(s->nt, sizeof *s->tex_key) : NULL;
     for (i = 0; i < s->n_mips; i++) {
-        s->mips[i] = bmap_mips_make(&s->t[i]);
+        const BmapTexture *t = &s->t[i];
+
+        s->mips[i] = bmap_mips_make(t);
+        if (s->tex_key != NULL) {
+            unsigned long long h = 1469598103934665603ull;
+            const size_t n = (size_t)t->w * (size_t)t->h * 4u;
+            size_t k;
+            const unsigned head[6] = { (unsigned)t->w, (unsigned)t->h, t->repeat_s, t->repeat_t, t->flip_s, t->flip_t };
+
+            for (k = 0; k < 6u; k++) {
+                h = (h ^ head[k]) * 1099511628211ull;
+            }
+            for (k = 0; k < n; k++) {
+                h = (h ^ t->rgba[k]) * 1099511628211ull;
+            }
+            s->tex_key[i] = h != 0ull ? h : 1ull;
+        }
     }
 }
 
