@@ -285,6 +285,13 @@ set(EIDOS_BOOT_SHIM_REPLACED
     src/matched/arm9_sdk/func_0205A158.c   # DWCi_SetMemFunc
     src/matched/arm9_sdk/func_0205A17C.c   # DWC_AllocEx
     src/matched/arm9_sdk/func_0205A1B0.c   # DWC_Free
+    # sdk/boot/dwc_error.c: dwc_error.o's five functions over the one
+    # record they spell three ways
+    src/matched/arm9_sdk/func_02059E18.c   # DWC_GetLastError
+    src/matched/arm9_sdk/func_02059E38.c   # DWC_GetLastErrorEx
+    src/matched/arm9_sdk/func_02059F18.c   # DWC_ClearError
+    src/matched/arm9_sdk/func_02059F38.c   # DWCi_IsError
+    src/matched/arm9_sdk/func_02059F54.c   # DWCi_SetError
     # stubs/reimpl_02036FD8.c: an ARM9 table's DS address passed as an
     # integer (docs/dsaddr-residue.md)
     src/matched/arm9/func_02036FD8.c
@@ -386,6 +393,7 @@ list(APPEND EIDOS_BOOT_PORT_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/boot/rtc.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/boot/os.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/boot/dwc_memfunc.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/boot/dwc_error.c
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_02036FD8.c
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_0203064C.c
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_02030678.c
