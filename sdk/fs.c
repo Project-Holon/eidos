@@ -625,16 +625,127 @@ static int claim_slot(BwFsRecord *r, FILE *fp, const u8 *mem, u32 vfs, const cha
     return 0;
 }
 
+/*
+ * Small files of the game's own data, kept whole after their first read.
+ *
+ * A screen can open one of them every frame (the battle's experience bar
+ * asks for the table of the levels' experience, a/0/1/7, for each picture),
+ * and a console reads it from its SD card each time.  Only files under the
+ * data folder: the game's data does not change while it runs.  A mod's
+ * files can, and are opened each time.  An image is never freed, so a slot
+ * may point at it (a slot with a buffer and no file).
+ */
+#define KEEP_MAX_FILE   0x8000u         /* a file of at most 32 KiB ... */
+#define KEEP_MAX_BYTES  0x100000u       /* ... and 1 MiB of them */
+#define KEEP_MAX        96u
+
+typedef struct KeptFile {
+    char *path;
+    u8   *data;
+    u32   size;
+} KeptFile;
+
+static KeptFile g_kept[KEEP_MAX];
+static u32 g_nkept, g_kept_bytes;
+
+static const u8 *kept_find(const char *path, u32 *size)
+{
+    const u8 *d = NULL;
+    u32 i;
+
+    bw_shared_lock();
+    for (i = 0; i < g_nkept; i++) {
+        if (strcmp(g_kept[i].path, path) == 0) {
+            d = g_kept[i].data;
+            *size = g_kept[i].size;
+            break;
+        }
+    }
+    bw_shared_unlock();
+    return d;
+}
+
+/* Whether a file's bytes may be kept: it lies in the game's own data folder. */
+static int kept_may(const char *path)
+{
+    static int off = -1;
+    const char *root = bw_data_root();
+    const size_t n = root != NULL ? strlen(root) : 0;
+
+    if (off < 0) {
+        off = getenv("EIDOS_NO_FILE_CACHE") != NULL;
+    }
+    return !off && n > 0 && strncmp(path, root, n) == 0
+           && (path[n] == '/' || path[n] == '\\' || root[n - 1] == '/' || root[n - 1] == '\\');
+}
+
+/* Reads the `len` bytes of the open file `fp` and keeps them (NULL: no room, or a read that failed). */
+static const u8 *kept_add(const char *path, FILE *fp, u32 len)
+{
+    const u8 *d = NULL;
+    u8 *buf = (u8 *)malloc(len);
+    u32 i;
+
+    if (buf == NULL || fseek(fp, 0, SEEK_SET) != 0 || fread(buf, 1, len, fp) != len) {
+        free(buf);
+        return NULL;
+    }
+    bw_shared_lock();
+    for (i = 0; i < g_nkept && strcmp(g_kept[i].path, path) != 0; i++) {
+    }
+    if (i < g_nkept) {                  /* the other thread read it meanwhile */
+        d = g_kept[i].data;
+    } else if (g_nkept < KEEP_MAX && g_kept_bytes + len <= KEEP_MAX_BYTES) {
+        char *copy = (char *)malloc(strlen(path) + 1);
+
+        if (copy != NULL) {
+            strcpy(copy, path);
+            g_kept[g_nkept].path = copy;
+            g_kept[g_nkept].data = buf;
+            g_kept[g_nkept].size = len;
+            g_nkept++;
+            g_kept_bytes += len;
+            d = buf;
+            buf = NULL;
+        }
+    }
+    bw_shared_unlock();
+    free(buf);
+    return d;
+}
+
+/* A window over kept bytes: a slot with a buffer and no file. */
+static int open_kept(BwFsRecord *r, const u8 *kept, u32 len, u32 base, u32 size, u32 file_id, const char *rel)
+{
+    if (size == BW_FS_NO_ID) {
+        if (base > len) {
+            return -1;
+        }
+        size = len - base;
+    } else if (base > len || size > len - base) {
+        return -1;
+    }
+    return claim_slot(r, NULL, kept, 0, rel, base, size, file_id) != 0 ? -1 : 0;
+}
+
 /* Open host file `host_path` as the window [base, base + size); a size of
  * BW_FS_NO_ID means "to the end of the file". */
 static int open_window(void *file, const char *host_path, u32 base, u32 size,
                        u32 file_id, const char *rel)
 {
     BwFsRecord *r = (BwFsRecord *)file;
+    const u8 *kept;
+    u32 klen = 0;
     FILE *fp;
     long end;
 
+    const int may = kept_may(host_path);
+
     memset(r, 0, sizeof(*r));
+    kept = may ? kept_find(host_path, &klen) : NULL;
+    if (kept != NULL) {
+        return open_kept(r, kept, klen, base, size, file_id, rel);
+    }
     fp = fopen(host_path, "rb");
     if (fp == NULL) {
         return -1;
@@ -642,6 +753,11 @@ static int open_window(void *file, const char *host_path, u32 base, u32 size,
     if (fseek(fp, 0, SEEK_END) != 0 || (end = ftell(fp)) < 0) {
         fclose(fp);
         return -1;
+    }
+    if (may && end > 0 && (u32)end <= KEEP_MAX_FILE
+        && (kept = kept_add(host_path, fp, (u32)end)) != NULL) {
+        fclose(fp);
+        return open_kept(r, kept, (u32)end, base, size, file_id, rel);
     }
     if (size == BW_FS_NO_ID) {
         if (base > (u32)end) {

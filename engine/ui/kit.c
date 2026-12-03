@@ -190,11 +190,10 @@ static void blend_run(u8 *d, int n, u32 rgb, int a)
         return;
     }
     if (a >= 255) {
+        const u32 v = (u32)sr | ((u32)sg << 8) | ((u32)sb << 16) | 0xFF000000u;
+
         for (; d < end; d += 4) {
-            d[0] = (u8)sr;
-            d[1] = (u8)sg;
-            d[2] = (u8)sb;
-            d[3] = 255;
+            memcpy(d, &v, 4);
         }
         return;
     }
@@ -317,14 +316,10 @@ void ui_fill(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
          * from it (what blend_at writes for a = 255) */
         u8 *row0 = c->canvas->rgba + ((size_t)y0 * (size_t)c->canvas->w + (size_t)x0) * 4u;
         size_t n = (size_t)(x1 - x0) * 4u;
+        const u32 v = ((rgb >> 16) & 255u) | (rgb & 0xFF00u) | ((rgb & 255u) << 16) | 0xFF000000u;
 
         for (px = x0; px < x1; px++) {
-            u8 *d = row0 + (size_t)(px - x0) * 4u;
-
-            d[0] = (u8)((rgb >> 16) & 255u);
-            d[1] = (u8)((rgb >> 8) & 255u);
-            d[2] = (u8)(rgb & 255u);
-            d[3] = 255;
+            memcpy(row0 + (size_t)(px - x0) * 4u, &v, 4);
         }
         for (py = y0 + 1; py < y1; py++) {
             memcpy(c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u, row0, n);
@@ -360,6 +355,23 @@ void ui_fill(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
                 for (; d < end; d += 4) {
                     u32 v;
 
+                    if (have) {
+                        const unsigned long long pair = ((unsigned long long)last << 32) | last;
+                        const unsigned long long done = ((unsigned long long)out << 32) | out;
+                        unsigned long long two;
+
+                        while (end - d >= 8) {
+                            memcpy(&two, d, 8);
+                            if (two != pair) {
+                                break;
+                            }
+                            memcpy(d, &done, 8);
+                            d += 8;
+                        }
+                        if (d >= end) {
+                            break;
+                        }
+                    }
                     memcpy(&v, d, 4);
                     if (have && v == last) {
                         memcpy(d, &out, 4);
@@ -622,7 +634,7 @@ void ui_blit_screen_half(EidosUiCtx *c, int x, int y, const u8 *screen,
 
 void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k)
 {
-    int xx, yy, dx, dy;
+    int xx, yy, dy, cx0, cy0, cx1, cy1;
 
     if (im == NULL || im->rgba == NULL) {
         return;
@@ -630,18 +642,40 @@ void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k)
     if (k < 1) {
         k = 1;
     }
+    /* the part of the canvas a dot may land on, worked out once (put()'s tests) */
+    cx0 = c->clip.x > 0 ? c->clip.x : 0;
+    cy0 = c->clip.y > 0 ? c->clip.y : 0;
+    cx1 = c->clip.x + c->clip.w < c->canvas->w ? c->clip.x + c->clip.w : c->canvas->w;
+    cy1 = c->clip.y + c->clip.h < c->canvas->h ? c->clip.y + c->clip.h : c->canvas->h;
     for (yy = 0; yy < im->h; yy++) {
         for (xx = 0; xx < im->w; xx++) {
             const u8 *p = im->rgba + ((size_t)yy * (size_t)im->w + (size_t)xx) * 4;
+            int x0, x1;
             u32 rgb;
 
             if (p[3] == 0) {
                 continue;
             }
+            x0 = c->ox + x + xx * k;
+            x1 = x0 + k;
+            if (x0 < cx0) x0 = cx0;
+            if (x1 > cx1) x1 = cx1;
+            if (x0 >= x1) {
+                continue;
+            }
             rgb = ((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2];
             for (dy = 0; dy < k; dy++) {
-                for (dx = 0; dx < k; dx++) {
-                    put(c, x + xx * k + dx, y + yy * k + dy, rgb, p[3]);
+                int py = c->oy + y + yy * k + dy;
+                u8 *d;
+
+                if (py < cy0 || py >= cy1) {
+                    continue;
+                }
+                d = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u;
+                if (p[3] == 255 && k == 1) {
+                    memcpy(d, p, 4);
+                } else {
+                    blend_run(d, x1 - x0, rgb, p[3]);
                 }
             }
         }

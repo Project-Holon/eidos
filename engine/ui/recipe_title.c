@@ -3224,12 +3224,25 @@ static int saves_on(void)
     return bw_saves_offered != NULL && bw_saves_import_file != NULL && bw_saves_offered();
 }
 
-/* The save shown is one of the player's own. */
+/* The save shown is one of the player's own.  (Whether its file is there is
+ * asked when the save shown changes and three times a second: the menu asks
+ * here several times a frame, and each answer opens the file.) */
 static int saves_has(void)
 {
-    return bw_slots_current != NULL && bw_slots_used != NULL && bw_slots_current() > 0
-           && bw_slots_used(bw_slots_current())
-           && !(bw_slots_current_hidden != NULL && bw_slots_current_hidden());
+    static int slot, used;
+    static u32 asked;
+    const u32 now = bw_input_frame_number();
+    int cur;
+
+    if (bw_slots_current == NULL || bw_slots_used == NULL || (cur = bw_slots_current()) <= 0) {
+        return 0;
+    }
+    if (cur != slot || now - asked >= 20u) {
+        slot = cur;
+        asked = now;
+        used = bw_slots_used(cur);
+    }
+    return used && !(bw_slots_current_hidden != NULL && bw_slots_current_hidden());
 }
 
 static void saves_show(void)

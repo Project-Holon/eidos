@@ -126,6 +126,7 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_G2D_LOG=N` | Every N frames, one line to stderr with the 2D state: the two screens' unsupported-feature flags, the two MASTER_BRIGHT registers, DISPCNT, POWCNT1 and the BG controls (the flash watch's summary). An odd N samples both frames of a screen that alternates every frame (the double 3D display). |
 | `EIDOS_FLASH_TEST=N` | Draws garbage tiles over the upper half of the first picture from frame N, to check the flash watch. |
 | `EIDOS_OS_TRACE=FILE`, `EIDOS_OS_TRACE_FROM=N` | The game threads' hand-off, one line an event (a switch, the frame's delegate, a thread's end), appended to FILE and closed after each line, so the lines are on the disk whatever happens to the program next. `_FROM` skips the first N events (`sdk/os_thread.c`). |
+| `EIDOS_NO_FILE_CACHE=1` | The game's small data files (32 KiB or less) are opened each time, not kept in memory after their first read (`kept_find`, `sdk/fs.c`). For comparing. |
 | `EIDOS_SWITCH_READ=rows`, `=one` | Nintendo Switch: how a picture is read back from the GPU. `gpu` (the default) copies it with a compute shader (host/switch/gl_read.c), `rows` reads one row at a time (the way before 2026-12-03), `one` is a single `glReadPixels`. For comparing on a console. |
 | `EIDOS_SWITCH_READ_LOG=1` | Nintendo Switch: the mean time of 300 reads, in the log. |
 | `EIDOS_SWITCH_AUDIO=sdl` | Nintendo Switch: the sound through SDL2's queue, not the audio renderer (host/switch/nx_audio.c). For comparing. |
