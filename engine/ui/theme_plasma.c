@@ -1878,6 +1878,147 @@ static void plasma_taglog(EidosUiCtx *c, UiTagLog *m)
 #define DRESS_ROW_H  24
 #define DRESS_PINK   0xF0608Cu
 
+/* ---------------------------------------------------------------- */
+/* ONLINE and GAME SYNC                                              */
+/* ---------------------------------------------------------------- */
+
+/*
+ * The ONLINE page in Plasma's make: one leaning plate in the middle, both
+ * ends alike (the channel's colour and a white rule), the words centred on
+ * the lean; the question in the plate's own width under it.  GAME SYNC's
+ * scene is the same plate as violet glass, the light in its middle, the
+ * game's line in a band along its foot.
+ */
+typedef struct OnPlate { int cx2, mid; } OnPlate;      /* the axis: 2 * x, the row it crosses */
+
+/* Where the edge x (from the axis) is at row yy, in 1/256 of a pixel. */
+static int on_x(const OnPlate *p, int x, int yy)
+{
+    return p->cx2 * FP / 2 + x * FP + (p->mid - yy) * FP / 2;
+}
+
+static void on_piece(EidosUiCtx *c, const OnPlate *p, int x0, int x1, int y0, int y1, u32 top, u32 bot, int a)
+{
+    rx_slab(c, y0, y1 - y0, on_x(p, x0, y0), on_x(p, x0, y1), on_x(p, x1, y0), on_x(p, x1, y1), 0, y1 - y0, 0, 0, top, bot, a);
+}
+
+static void on_ends(EidosUiCtx *c, const OnPlate *p, int half, int y0, int y1, u32 col)
+{
+    on_piece(c, p, half, half + 10, y0, y1, col, col, 255);
+    on_piece(c, p, -half - 10, -half, y0, y1, col, col, 255);
+    on_piece(c, p, half + 13, half + 16, y0, y1, RX_WHITE, RX_WHITE, 255);
+    on_piece(c, p, -half - 16, -half - 13, y0, y1, RX_WHITE, RX_WHITE, 255);
+}
+
+/* Words centred on the axis at their own row. */
+static void on_words(EidosUiCtx *c, const OnPlate *p, int y, const char *s, u32 col, int font, int k)
+{
+    int mid = y + 8 * k;
+
+    ui_text(c, on_x(p, 0, mid) / FP - ui_text_w(s, font) * k / 2, y, s, R(col), (s32)R(0x000000u), font, k);
+}
+
+static void plasma_online(EidosUiCtx *c, UiOnline *m)
+{
+    const u32 blue = 0x2F7FE8u, violet = 0xB070F0u;
+    int W = c->canvas->w - c->safe_l - c->safe_r, avail = c->canvas->h - ui_bar_h(c) - c->safe_t;
+    int h = m->scene ? 168 : 112, qh = 0, total, half, y, i, mw = 0, mh = 0;
+    OnPlate p;
+
+    if (m->msg != NULL) {
+        (void)ui_letters(NULL, m->msg, 0, 0, 0, 0, &mw, &mh);
+    }
+    if (!m->scene && m->msg != NULL) {
+        qh = mh + 16 < 32 ? 32 : mh + 16;
+    }
+    total = h + (qh > 0 ? 5 + qh : 0);
+    y = c->safe_t + (avail - total) / 2;
+    half = W / 2 - 24 - total / 4;
+    half = half > 212 ? 212 : half;
+    p.cx2 = 2 * c->safe_l + W;
+    p.mid = y + total / 2;
+    rx_accent(m->scene ? violet : blue);
+
+    if (m->scene) {
+        static const u8 at[6][2] = { { 84, 13 }, { 71, 35 }, { 57, 12 }, { 43, 26 }, { 78, 56 }, { 28, 11 } };
+        int foot = y + h - 46, cx = p.cx2 / 2;
+
+        on_piece(c, &p, -half, half, y, foot, 0x221640u, 0x4E34A0u, 250);
+        on_piece(c, &p, -half, half, foot, y + h, 0x2C2D30u, 0x17181Bu, 250);
+        on_piece(c, &p, -half, half, y, y + 1, RX_WHITE, RX_WHITE, 255);
+        on_piece(c, &p, -half, half, foot, foot + 1, violet, violet, 255);
+        on_ends(c, &p, half, y, y + h, violet);
+        for (i = 0; i < 12; i++) {
+            int sy = y + h * at[i / 2][1] / 100, sx = on_x(&p, half * at[i / 2][0] / 100 * (i & 1 ? -1 : 1), sy) / FP;
+
+            ui_fill(c, sx - 1, sy, 3, 1, R(violet), 160);
+            ui_fill(c, sx, sy - 1, 1, 3, R(violet), 160);
+            ui_fill(c, sx, sy, 1, 1, R(RX_WHITE), 255);
+        }
+        on_words(c, &p, y + 10, m->name, RX_WHITE, UI_FONT_LARGE, 1);
+        rx_light(c, cx, foot - 18, 128, 28, 6, 0xC898FFu);
+        for (i = 0; i < UI_ONLINE_DRIFT; i++) {
+            if (m->drift[i].im != NULL) {
+                int dy = y + 30 + m->drift[i].y;
+
+                ui_online_stand(c, m->drift[i].im, on_x(&p, half * (m->drift[i].x - 128) / 128, dy) / FP, dy + 16, 1);
+            }
+        }
+        if (m->mon != NULL) {
+            ui_online_stand(c, m->mon, cx, foot - 16, 2);
+        }
+        if (m->msg != NULL) {
+            (void)ui_letters(c, m->msg, on_x(&p, 0, foot + 23) / FP - mw / 2, foot + (46 - mh) / 2, R(RX_WHITE), R(0x000000u), NULL, NULL);
+        }
+        return;
+    }
+    on_piece(c, &p, -half, half, y, y + h, 0x333538u, 0x18191Cu, 250);
+    on_piece(c, &p, -half, half, y, y + 1, RX_WHITE, RX_WHITE, 255);
+    on_piece(c, &p, -half, half, y + h - 1, y + h, 0x505256u, 0x505256u, 255);
+    on_ends(c, &p, half, y, y + h, blue);
+    on_words(c, &p, y + 10, m->title, 0x6CB0FFu, UI_FONT_LARGE, 1);
+    on_words(c, &p, y + 32, m->name, RX_WHITE, UI_FONT_LARGE, 2);
+    i = ui_online_line(NULL, 0, 0, 2 * half - 60, m->line, 0, -1, 12, 1);
+    (void)ui_online_line(c, on_x(&p, -half + 30, y + 84) / FP, y + 70 + (i < 3 ? 6 : 0), 2 * half - 60, m->line, R(0xC8CCD0u),
+                         (s32)R(0x000000u), 12, 1);
+    m->tile.x = p.cx2 / 2 - half;
+    m->tile.y = y;
+    m->tile.w = 2 * half;
+    m->tile.h = h;
+    if (qh > 0) {
+        int qy = y + h + 5, x1 = half + 16, end = x1, bw = 74, tx;
+
+        for (i = 0; i < 2 && m->answer[0] != NULL; i++) {
+            int tw = ui_text_w(m->answer[i], UI_FONT_LARGE) + 34;
+
+            bw = tw > bw ? tw : bw;
+        }
+        if (m->answer[0] != NULL) {
+            end = x1 - 2 * bw - 8;
+        }
+        on_piece(c, &p, -x1, end, qy, qy + qh, 0x2A2C2Fu, 0x17181Bu, 250);
+        on_piece(c, &p, -x1, end, qy, qy + 1, 0x505256u, 0x505256u, 255);
+        tx = on_x(&p, -x1 + 16, qy + 4) / FP;
+        (void)ui_letters(c, m->msg, tx, qy + (qh - (mh < 15 ? 13 : mh)) / 2, R(RX_WHITE), R(0x000000u), NULL, NULL);
+        for (i = 0; i < 2 && m->answer[0] != NULL; i++) {
+            int x0 = x1 - 2 * bw - 4 + i * (bw + 4), on = m->cur == i, mid = qy + qh / 2;
+
+            on_piece(c, &p, x0, x0 + bw, qy, qy + qh, on ? RX_WHITE : 0x303236u, on ? 0xDCDCE4u : 0x1A1B1Eu, 252);
+            on_piece(c, &p, x0, x0 + 6, qy, qy + qh, on ? blue : 0x606468u, on ? blue : 0x606468u, 255);
+            ui_text(c, on_x(&p, x0 + bw / 2 + 3, mid) / FP - ui_text_w(m->answer[i], UI_FONT_LARGE) / 2,
+                    qy + ui_text_y(qh, UI_FONT_LARGE), m->answer[i], R(on ? 0x101216u : RX_WHITE), on ? -1 : (s32)R(0x000000u),
+                    UI_FONT_LARGE, 1);
+            m->answer_box[i].x = on_x(&p, x0, mid) / FP;
+            m->answer_box[i].y = qy;
+            m->answer_box[i].w = bw;
+            m->answer_box[i].h = qh;
+        }
+        if (m->busy) {
+            ui_spinner(c, on_x(&p, x1 - 30, qy + qh / 2) / FP, qy + (qh - 14) / 2, (int)(m->frame / 4u), R(blue));
+        }
+    }
+}
+
 static void plasma_dressup_layout(UiDressupLayout *l)
 {
     int m = AT_LEAST(SX(12), 8), by = l->h - DRESS_BAND_H, top = 26, lean = LEAN(DRESS_ROW_H);
@@ -2239,6 +2380,7 @@ const UiThemeOps ui_theme_plasma = {
     .hof_mon = plasma_hof_mon,
     .hof_champion = plasma_hof_champion,
     .taglog = plasma_taglog,
+    .online = plasma_online,
     .strip = rx_strip,
     .clock_tab = rx_clock_tab,
     .plate = rx_plate,

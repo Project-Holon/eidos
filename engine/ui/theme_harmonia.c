@@ -13,6 +13,7 @@
  * uses (engine/ui/theme_bw.h): your plate above the message at the left, the
  * foe's top right.
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1622,6 +1623,217 @@ static int harmonia_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame
  * its dark frame, the facts on white rules, the picture in the card's round
  * field), with the map in the card's case.
  */
+
+/*
+ * ONLINE in Harmonia's make: a big window in WIRELESS's frame with the DS
+ * screen's own parts in it: its teal band with the circuit line, the navy
+ * ground of scan lines with the hexagon, the silver plaque, the white
+ * message window and the slate pointed answers; GAME SYNC's scene its
+ * violet night with the pool of light.
+ */
+typedef struct HmIn { int x, y, w, h, cut; } HmIn;     /* the window's inside */
+
+/* A row of the inside, kept to the frame's cut corners. */
+static void hm_row(EidosUiCtx *c, const HmIn *b, int yy, int x0, int x1, u32 col, int a)
+{
+    int e = yy < b->h - 1 - yy ? yy : b->h - 1 - yy, in = e < b->cut ? b->cut - e : 0;
+
+    x0 = x0 < in ? in : x0;
+    x1 = x1 > b->w - in ? b->w - in : x1;
+    if (x1 > x0) {
+        ui_fill(c, b->x + x0, b->y + yy, x1 - x0, 1, R(col), a);
+    }
+}
+
+static void hm_band(EidosUiCtx *c, const HmIn *b, const char *title, int violet)
+{
+    const u32 ink = violet ? 0xD8A8FFu : 0xFFFFFFu;
+    int yy, tw = ui_text_w(title, UI_FONT_LARGE), tx = (b->w - tw) / 2, q1 = b->w * 28 / 100, q2 = b->w * 72 / 100;
+
+    for (yy = 0; yy < 24; yy++) {
+        hm_row(c, b, yy, 0, b->w, 0x000000u, 255);
+    }
+    for (yy = 2; yy < 22; yy++) {
+        int d = yy < 12 ? 12 - yy : yy - 12;
+
+        hm_row(c, b, yy, 8 + d * 8 / 10, b->w, rx_mix(violet ? 0x50287Cu : 0x18D8B0u, violet ? 0x281440u : 0x0C8C74u, yy - 2, 19), 255);
+        if (yy & 1) {
+            hm_row(c, b, yy, 16, b->w, 0x000000u, 26);
+        }
+    }
+    /* the circuit line: along the band's top, down to the title, along its foot after it */
+    hm_row(c, b, 1, 0, q1, ink, 255);
+    ui_line(c, b->x + q1, b->y + 1, b->x + q1 + 10, b->y + 11, R(ink), 255);
+    ui_fill(c, b->x + q1 + 10, b->y + 11, tx - 16 - q1 - 10, 1, R(ink), 255);
+    ui_fill(c, b->x + tx - 17, b->y + 10, 3, 3, R(ink), 255);
+    ui_fill(c, b->x + tx + tw + 14, b->y + 10, 3, 3, R(ink), 255);
+    ui_fill(c, b->x + tx + tw + 17, b->y + 11, q2 - 10 - tx - tw - 17, 1, R(ink), 255);
+    ui_line(c, b->x + q2 - 10, b->y + 11, b->x + q2, b->y + 22, R(ink), 255);
+    hm_row(c, b, 23, q2, b->w, ink, 255);
+    ui_text(c, b->x + tx, b->y + 5, title, R(0xFFFFFFu), (s32)R(0x000000u), UI_FONT_LARGE, 1);
+}
+
+/* The DS's plaque: steel, its ends stepped to a point, `in` pixels inside its edge. */
+static void hm_plaque(EidosUiCtx *c, int x, int y, int w, int h, int in, u32 col)
+{
+    const int s = 18;
+    int step = h * 17 / 100, half = h / 2;
+
+    x += in;
+    y += in;
+    w -= 2 * in;
+    h -= 2 * in;
+    half = h / 2;
+    /* the head and the foot, then the wider middle that comes to a point at each side */
+    rx_slab(c, y, step, (x + s * 2) * FP, (x + s * 3 / 2) * FP, (x + w - s * 2) * FP, (x + w - s * 3 / 2) * FP, 0, step, 0, 0, col, col, 255);
+    rx_slab(c, y + step, half - step, (x + s * 7 / 10) * FP, x * FP, (x + w - s * 7 / 10) * FP, (x + w) * FP, 0, half - step, 0, 0, col,
+            col, 255);
+    rx_slab(c, y + half, h - half - step, x * FP, (x + s * 7 / 10) * FP, (x + w) * FP, (x + w - s * 7 / 10) * FP, 0, h - half - step, 0,
+            0, col, col, 255);
+    rx_slab(c, y + h - step, step, (x + s * 3 / 2) * FP, (x + s * 2) * FP, (x + w - s * 3 / 2) * FP, (x + w - s * 2) * FP, 0, step, 0, 0,
+            col, col, 255);
+}
+
+/* The white message window with the game's words. */
+static void hm_message(EidosUiCtx *c, int x, int y, int w, int h, const void *msg)
+{
+    ui_fill(c, x, y, w, h, R(0x000000u), 255);
+    ui_fill(c, x + 2, y + 2, w - 4, h - 4, R(0x585858u), 255);
+    ui_fill(c, x + 3, y + 3, w - 6, h - 6, R(0xF8F8F8u), 255);
+    (void)ui_letters(c, msg, x + 12, y + 8, R(0x484848u), R(0xC8C8C8u), NULL, NULL);
+}
+
+static void harmonia_online(EidosUiCtx *c, UiOnline *m)
+{
+    int cw = c->canvas->w - c->safe_l - c->safe_r, avail = c->canvas->h - ui_bar_h(c) - c->safe_t;
+    int w = cw - 48 < 460 ? cw - 48 : 460, h = avail - 32 < 252 ? avail - 32 : 252, violet = m->scene, i, yy, mw = 0, mh = 0;
+    EidosUiRect fr;
+    HmIn b;
+
+    fr.x = c->safe_l + (cw - w) / 2;
+    fr.y = c->safe_t + (avail - h) / 2;
+    fr.w = w;
+    fr.h = h;
+    pane(c, &fr, violet ? 0xA878E8u : 0x58C0E8u, violet ? 0x141216u : 0x0A1626u, violet ? 0x141216u : 0x07101Cu);
+    b.x = fr.x + 3;
+    b.y = fr.y + 3;
+    b.w = w - 6;
+    b.h = h - 6;
+    b.cut = 7;
+    if (m->msg != NULL) {
+        (void)ui_letters(NULL, m->msg, 0, 0, 0, 0, &mw, &mh);
+        mh = mh < 14 ? 14 : mh;
+    }
+    if (violet) {
+        int gy = b.h * 76 / 100, cx = b.x + b.w / 2;
+        u32 seed;
+
+        /* the night: two hills of violet light, as the DS's circles show */
+        for (yy = 24; yy < b.h; yy++) {
+            int k;
+
+            for (k = 0; k < 2; k++) {
+                int rx2 = k == 0 ? b.w * 72 / 100 : b.w * 54 / 100, top = k == 0 ? b.h * 10 / 100 : b.h * 50 / 100, ry = b.h;
+                int dy = top + ry - yy, span;
+
+                if (dy < ry && yy >= top) {
+                    int e = yy < b.h - 1 - yy ? yy : b.h - 1 - yy, in = (e < b.cut ? b.cut - e : 0) * FP, xl, xr;
+
+                    span = (int)((double)rx2 * FP * sqrt(1.0 - (double)dy * dy / ((double)ry * ry)));
+                    xl = b.w * FP / 2 - span < in ? in : b.w * FP / 2 - span;
+                    xr = b.w * FP / 2 + span > b.w * FP - in ? b.w * FP - in : b.w * FP / 2 + span;
+                    rx_span(c, b.y + yy, b.x * FP + xl, b.x * FP + xr, k == 0 ? 0x5038A0u : 0x6850B8u, 255);
+                }
+            }
+        }
+        for (i = 0, seed = 7u; i < 44; i++) {
+            static const u32 cols[4] = { 0xF0D080u, 0x80C0F0u, 0xF0A0C8u, 0xFFFFFFu };
+            int sx, sy;
+
+            seed = seed * 1103515245u + 12345u;
+            sx = b.x + 10 + (int)((seed >> 16) % (u32)(b.w - 20));
+            seed = seed * 1103515245u + 12345u;
+            sy = b.y + 30 + (int)((seed >> 16) % (u32)(b.h * 62 / 100 - 30));
+            ui_fill(c, sx, sy - 2, 1, 5, R(cols[i & 3]), 150);
+            ui_fill(c, sx - 2, sy, 5, 1, R(cols[i & 3]), 150);
+            ui_fill(c, sx, sy, 1, 1, R(0xFFFFFFu), 255);
+        }
+        rx_light(c, cx, b.y + gy, b.w * 36 / 100, b.h * 20 / 100, 6, 0xC898FFu);
+        hm_band(c, &b, m->name, 1);
+        for (i = 0; i < UI_ONLINE_DRIFT; i++) {
+            if (m->drift[i].im != NULL) {
+                ui_online_stand(c, m->drift[i].im, b.x + b.w * m->drift[i].x / 256, b.y + b.h * 36 / 100 + m->drift[i].y, 1);
+            }
+        }
+        if (m->mon != NULL) {
+            ui_online_stand(c, m->mon, cx, b.y + gy + 6, 2);
+        }
+        if (m->msg != NULL) {
+            int bw = mw + 24 < 318 ? (318 < b.w - 30 ? 318 : b.w - 30) : mw + 24;
+
+            hm_message(c, b.x + (b.w - bw) / 2, b.y + 34, bw, mh + 18 < 46 ? 46 : mh + 18, m->msg);
+        }
+        return;
+    }
+    /* the DS's ground: scan lines, the hexagon behind the plaque */
+    for (i = 0; i < b.w; i += 3) {
+        ui_fill(c, b.x + i, b.y + 24, 1, b.h - 24 - b.cut, R(0x0C2E48u), 120);
+    }
+    for (i = 0; i < 2; i++) {
+        int rx2 = b.w * (i == 0 ? 34 : 32) / 100, ry = i == 0 ? 92 : 84, cy = b.y + b.h / 2 + 12, cx = b.x + b.w / 2, in = rx2 * 38 / 100;
+        u32 col = i == 0 ? 0x0E3A54u : 0x0A2236u;
+
+        if (cy + ry > b.y + b.h - 4) {
+            ry = b.y + b.h - 4 - cy;
+        }
+        rx_slab(c, cy - ry, ry, (cx - rx2 + in) * FP, (cx - rx2) * FP, (cx + rx2 - in) * FP, (cx + rx2) * FP, 0, ry, 0, 0, col, col, 120);
+        rx_slab(c, cy, ry, (cx - rx2) * FP, (cx - rx2 + in) * FP, (cx + rx2) * FP, (cx + rx2 - in) * FP, 0, ry, 0, 0, col, col, 120);
+    }
+    ui_fill(c, b.x, b.y + b.cut, 2, b.h - 2 * b.cut, R(0x0C8C74u), 255);
+    ui_fill(c, b.x + b.w - 2, b.y + b.cut, 2, b.h - 2 * b.cut, R(0x0C8C74u), 255);
+    hm_band(c, &b, m->title, 0);
+    {
+        int pw = b.w - 60 < 340 ? b.w - 60 : 340, ph = 100, dim = m->msg != NULL;
+        int px = b.x + (b.w - pw) / 2, py = b.y + 24 + (b.h - 24 - ph) / 2 + (dim ? 26 : 0);
+
+        py = py + ph > b.y + b.h - 10 ? b.y + b.h - 10 - ph : py;
+        hm_plaque(c, px - 2, py - 2, pw + 4, ph + 4, 0, 0x24384Cu);
+        hm_plaque(c, px, py, pw, ph, 0, dim ? 0x5A6672u : 0xD8E8F8u);
+        hm_plaque(c, px, py, pw, ph, 3, dim ? 0x2C343Cu : 0x5A7088u);
+        hm_plaque(c, px, py, pw, ph, 5, 0x10181Eu);
+        hm_plaque(c, px, py, pw, ph, 12, 0x04080Cu);
+        ui_text(c, px + pw / 2 - ui_text_w(m->name, UI_FONT_LARGE), py + 18, m->name, R(dim ? 0x7A8086u : 0xFFFFFFu), (s32)R(0x000000u),
+                UI_FONT_LARGE, 2);
+        (void)ui_online_line(c, px + 34, py + 56, pw - 68, m->line, R(dim ? 0x4E5C66u : 0x9CC8E0u), (s32)R(0x000000u), 12, 1);
+        m->tile.x = px;
+        m->tile.y = py;
+        m->tile.w = pw;
+        m->tile.h = ph;
+        if (dim) {
+            int bw = b.w - 30 < 318 ? b.w - 30 : 318, bx = b.x + (b.w - bw) / 2, by = b.y + 30, bh = mh + 18, aw = 104;
+
+            ui_fill(c, b.x + 2, b.y + 24, b.w - 4, b.h - 24 - b.cut, R(0x000000u), 70);
+            hm_message(c, bx, by, bw, bh, m->msg);
+            if (m->busy) {
+                ui_spinner(c, bx + bw - 24, by + (bh - 14) / 2, (int)(m->frame / 4u), R(0x585858u));
+            }
+            for (i = 0; i < 2 && m->answer[0] != NULL; i++) {
+                EidosUiRect r;
+
+                r.w = aw;
+                r.h = 22;
+                r.x = bx + bw - aw;
+                r.y = by + bh + 5 + i * 26;
+                point_box(c, r.x, r.y, r.w, r.h, 8, 0, 0x0C1018u, 0x0C1018u, 255);
+                point_box(c, r.x, r.y, r.w, r.h, 8, 1, m->cur == i ? 0xF0F0F8u : 0x98A0B0u, m->cur == i ? 0xF0F0F8u : 0x98A0B0u, 255);
+                point_box(c, r.x, r.y, r.w, r.h, 8, 2, m->cur == i ? 0x5A5E88u : 0x3A3C50u, m->cur == i ? 0x5A5E88u : 0x3A3C50u, 255);
+                ui_text(c, r.x + 16, r.y + ui_text_y(22, UI_FONT_LARGE), m->answer[i], R(0xFFFFFFu), (s32)R(0x000000u), UI_FONT_LARGE, 1);
+                m->answer_box[i] = r;
+            }
+        }
+    }
+}
+
 static void hm_taglog_fact(EidosUiCtx *c, int x, int y, int w, const char *label, const char *value)
 {
     int lw = ui_text(c, x, y, label, R(0x283048u), -1, UI_FONT_LARGE, 1) - x;
@@ -2146,6 +2358,7 @@ const UiThemeOps ui_theme_harmonia = {
     .hof_mon = harmonia_hof_mon,
     .hof_champion = harmonia_hof_champion,
     .taglog = harmonia_taglog,
+    .online = harmonia_online,
     .strip = rx_strip,
     .clock_tab = rx_clock_tab,
     .plate = rx_plate,

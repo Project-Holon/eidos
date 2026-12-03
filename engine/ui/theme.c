@@ -439,6 +439,78 @@ int ui_taglog_lines(EidosUiCtx *c, int x, int y, const char *s, u32 col, s32 sha
     return n;
 }
 
+/* ------------------------------------------------------------------ */
+/* The ONLINE page: pieces its drawings share (theme.h)                */
+/* ------------------------------------------------------------------ */
+
+typedef struct OnlineWrap { EidosUiCtx *c; int x, y, w, lh, n, centre; u32 col; s32 shadow; } OnlineWrap;
+
+static void online_line(void *user, const char *start, int len)
+{
+    OnlineWrap *u = (OnlineWrap *)user;
+    char buf[160];
+
+    if (u->c != NULL && len < (int)sizeof buf) {
+        memcpy(buf, start, (size_t)len);
+        buf[len] = '\0';
+        ui_text(u->c, u->x + (u->centre ? (u->w - ui_text_w(buf, UI_FONT_SMALL)) / 2 : 0), u->y + u->n * u->lh, buf, u->col,
+                u->shadow, UI_FONT_SMALL, 1);
+    }
+    u->n++;
+}
+
+int ui_online_line(EidosUiCtx *c, int x, int y, int w, const char *s, u32 col, s32 shadow, int lh, int centre)
+{
+    OnlineWrap u = { c, x, y, w, lh, 0, centre, col, shadow };
+    const char *a = s, *e;
+    char flat[256];
+    int k, fits = 1;
+
+    for (; *a != '\0' && fits; a = *e != '\0' ? e + 1 : e) {
+        char line[160];
+
+        for (e = a; *e != '\0' && *e != '\n'; e++) {
+        }
+        k = (int)(e - a) < (int)sizeof line - 1 ? (int)(e - a) : (int)sizeof line - 1;
+        memcpy(line, a, (size_t)k);
+        line[k] = '\0';
+        fits = ui_text_w(line, UI_FONT_SMALL) <= w;
+    }
+    if (fits) {
+        for (a = s; *a != '\0'; a = *e != '\0' ? e + 1 : e) {
+            for (e = a; *e != '\0' && *e != '\n'; e++) {
+            }
+            online_line(&u, a, (int)(e - a));
+        }
+        return u.n;
+    }
+    for (k = 0; s[k] != '\0' && k < (int)sizeof flat - 1; k++) {
+        flat[k] = s[k] == '\n' ? ' ' : s[k];
+    }
+    flat[k] = '\0';
+    (void)ui_wrap(flat, w, UI_FONT_SMALL, online_line, &u);
+    return u.n;
+}
+
+void ui_online_stand(EidosUiCtx *c, const UiImage *im, int cx, int foot, int k)
+{
+    int x, y, x0 = im->w, x1 = -1, y1 = -1;
+
+    /* its own pixels: an icon has room round its figure */
+    for (y = 0; y < im->h; y++) {
+        for (x = 0; x < im->w; x++) {
+            if (im->rgba[((size_t)y * (size_t)im->w + (size_t)x) * 4u + 3u] != 0) {
+                x0 = x < x0 ? x : x0;
+                x1 = x > x1 ? x : x1;
+                y1 = y;
+            }
+        }
+    }
+    if (x1 >= x0) {
+        ui_image(c, cx - (x0 + x1 + 1) * k / 2, foot - (y1 + 1) * k, im, k);
+    }
+}
+
 /* A fact's value, its right end at `right`, in a row 15 tall at y with `room` pixels for it: in the large font,
  * or in the small one where the large has no room (a long label of another language beside it) (theme.h). */
 void ui_taglog_value(EidosUiCtx *c, int right, int y, int room, const char *value, u32 col, s32 shadow)

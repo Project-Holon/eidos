@@ -15,6 +15,7 @@
  * its role from them (a dark fill, or a chosen one) and the colour map
  * turns the dark tints left in direct fills to the plates' greys.
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -320,6 +321,21 @@ static void lean_in(int yy, int h, int cut, int ext, int *l, int *r)
  * top left (Plasma's surface, `corner` as the panel's): `in` pixels from the
  * edge and `w` wide on every row, so it leans with the cut and is straight
  * under it. */
+void rx_light(EidosUiCtx *c, int cx, int cy, int w, int h, int soft, u32 col)
+{
+    int r, yy;
+
+    for (r = 0; r <= soft; r++) {
+        double rx = w / 2.0 - r, ry = h / 2.0 - r * 0.5;
+
+        for (yy = -(int)ry; yy <= (int)ry && rx > 1.0 && ry > 1.0; yy++) {
+            double span = rx * sqrt(1.0 - yy * yy / (ry * ry));
+
+            rx_span(c, cy + yy, (int)((cx - span) * FP), (int)((cx + span) * FP), col, r == soft ? 255 : 48);
+        }
+    }
+}
+
 void rx_edge_strip(EidosUiCtx *c, int x, int y, int h, int corner, int in, int w, u32 col, int a)
 {
     int ext = corner * 2 < h ? corner * 2 : h, yy, l, r;
