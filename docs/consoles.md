@@ -522,6 +522,12 @@ What was wrong, each found by test:
   game's sound stopped, and the title, which waits for it, took no button.
   `host/switch/nx_audio.c` plays through the audio renderer from a thread of
   its own (core 2, above the game's) and restarts a voice that stopped.
+- **The heap.**  The module's memory was grown to its budget at start and stood at its maximum from then on, so each
+  grow the module's malloc asked for failed: the heap was the 256 MiB the module is linked with, whatever the budget, and
+  a large outdoor map was not built (the battle kept the game's backdrop).  The memory is still made whole at start, and
+  counts as its first size again, so malloc grows into it (`host/main.c`).
+- **Files.**  A console reads its SD card for each open: the battle's experience bar opened a table every frame (kept in
+  memory now, `sdk/fs.c`), and the menu after the title listed the saves and opened each one three times a frame.
 - **The one-screen world's shader.**  With an early `return` in the middle of
   `main`, the code after it went on in the Switch's OpenGL (seen in an
   emulator): the sides of the wide view got the backdrop colour added to the

@@ -692,6 +692,52 @@ static void info_read(void *work)
     s->ok = 1;
 }
 
+extern int  bw_slots_current(void) TT_WEAK;
+extern int  bw_slots_current_hidden(void) TT_WEAK;
+
+/*
+ * The saves' label ("< 1/3 >") and their count.  Each answer lists the saves'
+ * folder and opens every save's file, and the menu asks several times a
+ * frame: so they are asked when the save shown changes, in the half second
+ * after a button press (what changes a save is done by the player), and else
+ * three times a second.
+ */
+static struct {
+    int ok, slot, hidden, count;
+    u32 asked, pressed;
+    char label[32];
+} g_slots;
+
+static void slots_look(void)
+{
+    const u32 now = bw_input_frame_number();
+    const int slot = bw_slots_current != NULL ? bw_slots_current() : 0;
+    const int hid = bw_slots_current_hidden != NULL ? bw_slots_current_hidden() : 0;
+
+    if (eidos_ui_keys_pressed() != 0u) {
+        g_slots.pressed = now;
+    }
+    if (g_slots.ok && g_slots.slot == slot && g_slots.hidden == hid && now - g_slots.asked < 20u
+        && (g_slots.asked == now || now - g_slots.pressed > 30u)) {
+        return;
+    }
+    g_slots.ok = 1;
+    g_slots.slot = slot;
+    g_slots.hidden = hid;
+    g_slots.asked = now;
+    g_slots.label[0] = '\0';
+    if (bw_slots_label != NULL) {
+        bw_slots_label(g_slots.label, sizeof g_slots.label);
+    }
+    g_slots.count = bw_slots_count != NULL ? bw_slots_count() : 1;
+}
+
+static void slots_label(char *out, u32 size)
+{
+    slots_look();
+    snprintf(out, size, "%s", g_slots.label);
+}
+
 /* The card's facts, read again when the save slot or the menu changes (only
  * while the menu waits for input: its heap is alive then). */
 static const SaveInfo *info_get(void *work, const EidosUiFrame *in, int state)
@@ -699,7 +745,7 @@ static const SaveInfo *info_get(void *work, const EidosUiFrame *in, int state)
     char key[32] = "";
 
     if (bw_slots_label != NULL) {
-        bw_slots_label(key, sizeof key);
+        slots_label(key, sizeof key);
     }
     if ((work != g_info_work || strcmp(key, g_info_key) != 0 || !g_info.ok) &&
         state >= 4 && state <= 6) {
@@ -713,7 +759,8 @@ static const SaveInfo *info_get(void *work, const EidosUiFrame *in, int state)
 
 static int slot_count(void)
 {
-    return bw_slots_count != NULL ? bw_slots_count() : 1;
+    slots_look();
+    return g_slots.count;
 }
 
 /* What a click asked of the menu, carried out one press at a time. */
@@ -3439,7 +3486,7 @@ static int saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         (void)info_get((void *)work, in, state);
     }
     if (bw_slots_label != NULL) {
-        bw_slots_label(label, sizeof label);
+        slots_label(label, sizeof label);
     }
 
     backdrop(c, W, H, (int)in->frame);
@@ -3865,7 +3912,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
     if (bw_slots_label != NULL) {
-        bw_slots_label(label, sizeof label);
+        slots_label(label, sizeof label);
     }
 
     /* the layout: two columns on a wide canvas (the logo and the card, the

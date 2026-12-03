@@ -607,6 +607,9 @@ static int host_run(int argc, char **argv)
          * points into it, so it never grows again (the module's malloc
          * fails past the budget). */
         uint64_t want = (uint64_t)HOST_MEMORY_BUDGET_MB * 1024u * 1024u / 65536u;
+#if defined(__SWITCH__)
+        const uint64_t first = g_game.w2c_memory.pages;
+#endif
 
         if (want > g_game.w2c_memory.pages &&
             wasm_rt_grow_memory(&g_game.w2c_memory, want - g_game.w2c_memory.pages) == (uint64_t)-1) {
@@ -614,6 +617,17 @@ static int host_run(int argc, char **argv)
             return 1;
         }
         g_game.w2c_memory.max_pages = g_game.w2c_memory.pages;
+#if defined(__SWITCH__)
+        /* The memory is there and stays where it is (host/switch/vmem.c): it
+         * counts as its first size again, and the module's malloc grows into
+         * the rest as on the desktop.  At its maximum from the start, each
+         * grow failed, and the heap was the 256 MiB the module is linked
+         * with: the real map of a large outdoor zone was not built. */
+        if (first < g_game.w2c_memory.pages) {
+            g_game.w2c_memory.pages = first;
+            g_game.w2c_memory.size = first * 65536u;
+        }
+#endif
     }
 #endif
     /* a trap ends the program in host_trap (host/CMakeLists.txt) */
