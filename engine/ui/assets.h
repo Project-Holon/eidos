@@ -60,6 +60,7 @@ int ui_font_fallback_adv(int font);
 int ui_font_load_nftr(int font, const u8 *data, u32 size);
 /* Forget every loaded font and image; the next use loads again. */
 void ui_assets_reset(void);
+u8  *ui_path_member(const char *path, u32 member, u32 *size);      /* a member of any archive, unpacked; free() it */
 void ui_icons_reset(void);      /* assets_icons.c: forget the cached images */
 void ui_sprites_reset(void);    /* assets_sprites.c: the same for the figures */
 

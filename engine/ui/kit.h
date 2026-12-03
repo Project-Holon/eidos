@@ -211,7 +211,7 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int frame);
  * the sprite's place. */
 typedef struct UiSheet {
     const char *path;
-    int chr, clr, cer, anr;
+    int chr, clr, cer, anr;     /* clr -1: the picture's red is the colour's number (row * 16 + index) */
 } UiSheet;
 const UiImage *ui_cell_picture(const UiSheet *sheet, int seq, int frame, s32 zoom, int *ox, int *oy);
 /* A colour of the game's letters (the palette its text windows use, a/0/2/3
@@ -229,6 +229,12 @@ void ui_dsmap_sprite(u8 *px, int w, int h, void *actor, const UiSheet *sheet, in
 /* The sprites of one of the game's units that use `character`, with a BG
  * priority from lo to hi, the farthest back first. */
 void ui_dsmap_unit(u8 *px, int w, int h, const void *unit, u32 character, const UiSheet *sheet, int lo, int hi);
+/* The same in the colours the game has in its palette memory now (a sheet whose clr is -1; sub: the sub engine's),
+ * in the row the sprite is set to. */
+void ui_dsmap_sprite_live(u8 *px, int w, int h, void *actor, const UiSheet *sheet, int sub);
+/* A text BG of an archive's 4-bit characters and screen over the picture, in the palette memory's colours (sub: the
+ * sub engine's); rows y0 to y1 (in tiles) take the palette row `row` instead of their own (row < 0: their own). */
+void ui_dsmap_bg_live(u8 *px, int w, int h, const char *path, int chr, int scr, int sub, int y0, int y1, int row);
 /* A text window's words at its place, moved by (dx, dy). */
 void ui_dsmap_words(u8 *px, int w, int h, const void *window, int dx, int dy);
 const UiImage *ui_overworld(u16 sprite, int dir, int frame);  /* walk frames */

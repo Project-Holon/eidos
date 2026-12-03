@@ -63,7 +63,7 @@ static int small_button_w(const char *label, const char *key);
 struct FieldNow;
 static int choices_now(const struct FieldNow *f, u8 **list, u8 **win);
 static int union_card(EidosUiCtx *c, const EidosUiFrame *in, const struct FieldNow *f);
-static int entralink_card(EidosUiCtx *c, const EidosUiFrame *in);
+static int entralink_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work);
 static int power_card(EidosUiCtx *c, const struct FieldNow *f);
 /* The Tag Log's page (recipe_menus.c): 1 when it drew it. */
 int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *work);
@@ -3260,7 +3260,7 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * (#50: a cutscene played under it) */
         return;
     }
-    own = plain_field() ? 0 : (f.mode == 2 && union_card(c, in, &f)) || (f.mode == 3 && entralink_card(c, in))
+    own = plain_field() ? 0 : (f.mode == 2 && union_card(c, in, &f)) || (f.mode == 3 && entralink_card(c, in, f.panel))
           || (f.mode == 9 && power_card(c, &f)) || (f.mode == 6 && dowsing_card(c, in))
           || (f.mode == 4 && eidos_ui_taglog(c, view, in, f.panel));
     if (own && f.mode == 9) {
@@ -3798,17 +3798,75 @@ static int g_entra_shown = 1;
 #define ENTRA_DW (ENTRA_W * 2 / 3)    /* the map at two thirds          */
 #define ENTRA_DH (ENTRA_H * 2 / 3)
 
-static int entralink_card(EidosUiCtx *c, const EidosUiFrame *in)
+/*
+ * The map from the game's data (IntrudeSubdispWork): the two backgrounds of
+ * a/0/3/6 (characters 4; BG 7 the screen 5, BG 6 the screen 6, or 7 while
+ * others are there: bgLayerVariant 0x11F), the map's rows in the colours of
+ * the world it shows (lastBgPalette 0x105: rows +5 and +1), then the
+ * sprites 0x5C (the 21st, the number, stands below the map).  The game
+ * darkens the screen while its map cannot be used (the sub engine's
+ * brightness).
+ */
+#define ENTRA_ACTORS 20
+
+static u8 *g_entra_px;
+
+static const u8 *entralink_picture(const u8 *w)
 {
+    static const UiSheet sheet = { "a/0/3/6", 0, -1, 1, 2 };
+    static const u8 order[ENTRA_ACTORS] = { 16, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 17, 18, 19, 12, 13, 14, 15 };
+    u32 bld = bw_io_read16(0x04001050u), bldy = bw_io_read16(0x04001054u) & 31u;
+    int i, home;
+
+    if (w == NULL || !ui_dsmap_ready()) {
+        return NULL;
+    }
+    if (g_entra_px == NULL && (g_entra_px = (u8 *)malloc((size_t)256 * 192 * 4)) == NULL) {
+        return NULL;
+    }
+    home = w[0x105] == 0xFF ? 0 : w[0x105];
+    {
+        const u16 *back = (const u16 *)bw_ds_try_ptr(0x05000400u);
+        u32 k, b = back != NULL ? back[0] : 0;
+
+        for (k = 0; k < 256u * 192u; k++) {
+            g_entra_px[k * 4u] = (u8)((b & 31u) * 255u / 31u);
+            g_entra_px[k * 4u + 1u] = (u8)(((b >> 5) & 31u) * 255u / 31u);
+            g_entra_px[k * 4u + 2u] = (u8)(((b >> 10) & 31u) * 255u / 31u);
+            g_entra_px[k * 4u + 3u] = 255;
+        }
+    }
+    ui_dsmap_bg_live(g_entra_px, 256, 192, "a/0/3/6", 4, 5, 1, 2, 18, home + 5);
+    ui_dsmap_bg_live(g_entra_px, 256, 192, "a/0/3/6", 4, w[0x11F] != 0 ? 7 : 6, 1, 2, 18, home + 1);
+    for (i = 0; i < ENTRA_ACTORS; i++) {
+        ui_dsmap_sprite_live(g_entra_px, 256, 192, rdp(w + 0x5C + 4 * order[i]), &sheet, 1);
+    }
+    if (((bld >> 6) & 3u) == 3u && bldy != 0u) {
+        u32 k;
+
+        bldy = bldy > 16u ? 16u : bldy;
+        for (k = 0; k < 256u * 192u * 4u; k++) {
+            if ((k & 3u) != 3u) {
+                u32 v = ((u32)g_entra_px[k] * 31u + 127u) / 255u;
+
+                g_entra_px[k] = (u8)((v - (v * bldy >> 4)) * 255u / 31u);
+            }
+        }
+    }
+    return g_entra_px;
+}
+
+static int entralink_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work)
+{
+    const u8 *map;
     int cw = c->canvas->w;
     int pw = ENTRA_DW + 14, ph = 22 + ENTRA_DH + 8;
     int x0 = cw - 6 - pw, top = 22, st;
     u32 keys = eidos_ui_keys_pressed();
     EidosUiRect r;
 
-    if (in->screen_rgba[1] == NULL) {
-        return 0;
-    }
+    map = entralink_picture(work);
+    (void)in;
     eidos_ui_take_keys(BW_KEY_SELECT);
     if (keys & BW_KEY_SELECT) {
         g_entra_shown = !g_entra_shown;
@@ -3835,10 +3893,9 @@ static int entralink_card(EidosUiCtx *c, const EidosUiFrame *in)
         /* the game's map, every third pixel of a row and column left out */
         int dx, dy;
 
-        for (dy = 0; dy < ENTRA_DH; dy++) {
+        for (dy = 0; map != NULL && dy < ENTRA_DH; dy++) {
             for (dx = 0; dx < ENTRA_DW; dx++) {
-                const u8 *p = eidos_ui_screen(in, 1)
-                              + ((size_t)(ENTRA_SY + dy * 3 / 2) * 256 + (size_t)(ENTRA_SX + dx * 3 / 2)) * 4;
+                const u8 *p = map + ((size_t)(ENTRA_SY + dy * 3 / 2) * 256 + (size_t)(ENTRA_SX + dx * 3 / 2)) * 4;
 
                 ui_fill(c, x0 + 7 + dx, top + 21 + dy, 1, 1, UI_RAW((u32)p[0] << 16 | (u32)p[1] << 8 | p[2]), 255);
             }

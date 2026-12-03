@@ -881,6 +881,11 @@ static u8 *path_member(const char *path, u32 member, u32 *size)
     return d;
 }
 
+u8 *ui_path_member(const char *path, u32 member, u32 *size)
+{
+    return path_member(path, member, size);
+}
+
 /* The picture of cell `cell_no` (or, with an animation, of the first frame
  * of its sequence `seq`) from three or four members a caller read. */
 static UiOwned *members_image(const u8 *chr, u32 cs, const u8 *cer, u32 es, const u8 *clr, u32 ps, const u8 *anr, u32 as,
@@ -1100,14 +1105,19 @@ static UiOwned *cell_image_scaled(const G2dNcgr *g, const G2dCell *cell, const G
                 bb = g->tile_data[t + (u32)(py & 7) * 4u + (u32)(px & 7) / 2u];
                 v = (px & 1) ? (u8)(bb >> 4) : (u8)(bb & 15);
                 ci = (u32)oam->pal * 16u + v;
-                if (v == 0 || ci >= pal->count || half + cx + x < 0 || half + cx + x >= 2 * half || half + cy + y < 0
+                if (v == 0 || (pal->count != 0 && ci >= pal->count) || half + cx + x < 0 || half + cx + x >= 2 * half || half + cy + y < 0
                     || half + cy + y >= 2 * half) {
                     continue;
                 }
                 d = big + ((size_t)(half + cy + y) * (size_t)(2 * half) + (size_t)(half + cx + x)) * 4u;
-                d[0] = pal->colors[ci].r;
-                d[1] = pal->colors[ci].g;
-                d[2] = pal->colors[ci].b;
+                if (pal->count == 0) {
+                    d[0] = (u8)ci;
+                    d[1] = d[2] = 0;
+                } else {
+                    d[0] = pal->colors[ci].r;
+                    d[1] = pal->colors[ci].g;
+                    d[2] = pal->colors[ci].b;
+                }
                 d[3] = 255;
                 x0 = half + cx + x < x0 ? half + cx + x : x0;
                 y0 = half + cy + y < y0 ? half + cy + y : y0;
@@ -1173,7 +1183,7 @@ const UiImage *ui_cell_picture(const UiSheet *sheet, int seq, int frame, s32 zoo
         g_cell[i].frame = (s16)frame;
         g_cell[i].zoom = zoom;
         dc = path_member(path, (u32)chr, &cs);
-        dp = path_member(path, (u32)clr, &ps);
+        dp = clr >= 0 ? path_member(path, (u32)clr, &ps) : NULL;
         de = path_member(path, (u32)cer, &es);
         da = path_member(path, (u32)anr, &as);
         if (de != NULL && da != NULL && g2d_nanr_parse(&a, da, as) == 0) {
@@ -1193,8 +1203,8 @@ const UiImage *ui_cell_picture(const UiSheet *sheet, int seq, int frame, s32 zoo
                         m->y = m->vflip ? -m->y - (s32)m->h : m->y;
                     }
                     memset(&pal, 0, sizeof pal);
-                    if (dc != NULL && dp != NULL && g2d_ncgr_parse(&g, dc, cs) == 0) {
-                        if (g2d_palette_append_nclr(&pal, dp, ps) == 0) {
+                    if (dc != NULL && (dp != NULL || clr < 0) && g2d_ncgr_parse(&g, dc, cs) == 0) {
+                        if (clr < 0 || g2d_palette_append_nclr(&pal, dp, ps) == 0) {
                             g_cell[i].im = cell_image_scaled(&g, &e.cells[cell], &pal,
                                                              e.mapping_type >= 1u && e.mapping_type <= 3u ? e.mapping_type : 0u,
                                                              (s32)(((s64)fr.sx * zoom) >> 12), (s32)(((s64)fr.sy * zoom) >> 12), &x0, &y0);
