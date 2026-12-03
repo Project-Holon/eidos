@@ -440,6 +440,50 @@ void eidos_ui_want_objs(int screen)
     }
 }
 
+static int g_screens_read, g_screens_now;
+
+void eidos_ui_screen_note(int screen)
+{
+    g_screens_now |= 1 << (screen & 1);
+}
+
+int eidos_ui_screens_read(void)
+{
+    return g_screens_read;
+}
+
+/* EIDOS_UI_SCREEN_LOG=1: each new set of (scene, DS screens read, view) is logged, with the frame it is first seen at. */
+static void screens_done(const EidosUiView *view)
+{
+    static struct { char scene[48]; int key; } seen[256];
+    static int n, on = -1;
+    int key, i;
+
+    g_screens_read = g_screens_now;
+    g_screens_now = 0;
+    if (on < 0) {
+        on = ui_getenv("EIDOS_UI_SCREEN_LOG") != NULL;
+    }
+    if (!on || g_scene == NULL) {
+        return;
+    }
+    key = g_screens_read | (view->mode << 2) | ((view->hide_2d != 0) << 5) | ((view->world_screen & 1) << 6)
+        | ((view->follow_3d != 0) << 7) | ((view->hold_world != 0) << 8) | ((view->blur != 0) << 9);
+    for (i = 0; i < n; i++) {
+        if (seen[i].key == key && strncmp(seen[i].scene, g_scene, sizeof seen[i].scene - 1) == 0) {
+            return;
+        }
+    }
+    if (n < 256) {
+        snprintf(seen[n].scene, sizeof seen[n].scene, "%s", g_scene);
+        seen[n++].key = key;
+    }
+    fprintf(stderr, "eidos: screens: %s reads %s%s%s, mode %d, 2D %s, world on the %s screen%s%s%s (input frame %u)\n", g_scene,
+            (g_screens_read & 1) ? "top " : "", (g_screens_read & 2) ? "bottom " : "", g_screens_read == 0 ? "none" : "", view->mode,
+            view->hide_2d ? "hidden" : "shown", (view->world_screen & 1) ? "bottom" : "top", view->follow_3d ? ", follows the 3D" : "",
+            view->hold_world ? ", held" : "", view->blur ? ", blurred" : "", bw_input_frame_number());
+}
+
 int eidos_ui_objs_wanted(void)
 {
     return g_objs_wanted;
@@ -4564,7 +4608,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
              * battle): the whole window takes it, not a DS-sized box of it
              * (a fade to black keeps the held picture: an app opening
              * over the world does not take the game's fades) */
-            if (flat_screen(in->screen_rgba[view->world_screen & 1]) == 0xFFFFFFL) {
+            if (flat_screen(eidos_ui_screen(in, view->world_screen & 1)) == 0xFFFFFFL) {
                 ui_fill(&g_ctx, 0, 0, g_canvas.w, g_canvas.h, 0xFFFFFFu, 255);
                 g_fade_left = 0;        /* nothing to blend from: it is all white */
             }
@@ -4624,6 +4668,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     if (g_released) {
         g_down_x = g_down_y = g_down_wx = g_down_wy = -1;
     }
+    screens_done(view);
     g_text_wanted = g_want_text;
     g_objs_wanted = g_want_objs;
     g_3d_wanted = g_want_3d;

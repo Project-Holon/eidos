@@ -301,7 +301,7 @@ static void mg_backdrop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, i
         long cyan = 0;
         int i, n = 0;
 
-        scr = in->screen_rgba[s];
+        scr = eidos_ui_screen(in, s);
         if (scr == NULL) {
             continue;
         }
@@ -1403,7 +1403,7 @@ static void bcomp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         long best_white = 0;
 
         for (s = 0; s < 2; s++) {
-            const u8 *scr = in->screen_rgba[s];
+            const u8 *scr = eidos_ui_screen(in, s);
             long blue = 0, lum = 0, white = 0;
             int i, n = 0;
 
@@ -1421,7 +1421,7 @@ static void bcomp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
         }
         if (best >= 0 && best_white < 40) {
-            memcpy(g_bc_back, in->screen_rgba[best], sizeof g_bc_back);
+            memcpy(g_bc_back, eidos_ui_screen(in, best), sizeof g_bc_back);
             g_bc_back_have = 1;
         }
     }

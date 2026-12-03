@@ -2321,7 +2321,7 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->blur = 1;
     view->hold_world = 1;     /* an app: the field is not running */
     view->hide_2d = 1;
-    g_bottom = in->screen_rgba[1];
+    g_bottom = eidos_ui_screen(in, 1);
     pc_windows(g, w);
     pc_script_run(g, w, in->frame);
     pc_poll_op(g, in->frame);

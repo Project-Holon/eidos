@@ -82,6 +82,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Software 3D Rasteriser**: Optimized the software 3D rasteriser with pixel-identical output: it steps depth, colour, and texture coordinates exactly along each span instead of dividing per pixel, and 32-bit ARM performs division via a floating-point estimate with exact correction. Title screen 3D rendering on the PS Vita build takes about a fifth of the previous time (103 ms to 21 ms in Vita3K).
 - **Main Menu**: Drawing the menu after the title takes about a third of the CPU time it did.
 - **2D Backgrounds**: Backgrounds that the CPU draws, such as the second screen behind battle messages and Harmonia's Pokédex, are drawn again only when they change.
+- **2D Drawing**: Screens that the CPU draws, such as the title screen, cost less processor time.
 - **File Reads**: Small game data files are read from storage once. The battle screen opened one every frame, and the menu after the title opened every save file several times a frame.
 - **One-Screen Interface**: See-through panels, the dimmed screen behind the menu, and battle messages take less CPU time to draw.
 
@@ -95,7 +96,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **PS Vita GPU 3D**: Added GPU-accelerated 3D rendering for the PS Vita build, enabled by default (add `EIDOS_VITA_GPU3D=0` to `ux0:data/eidos/env.txt` for CPU 3D rendering). The one-screen layout renders the overworld, title screen, and main menu full-window instead of at the CPU rasteriser's DS resolution, reaching 100% speed and 60 FPS in the overworld on the Vita3K emulator (up from 60-70% speed and 16-20 FPS, not yet measured on a console). Edge marking is not rendered, and scenes with fog fall back to the CPU rasteriser.
 - **Nintendo Switch Speed**: Reading the 3D picture back from the GPU no longer waits once per row. In an emulator the field went from 50% to 100% game speed (#67).
 - **Nintendo Switch Sound**: Fixed the sound stopping for good when the game ran slow, which left the title screen unresponsive.
-- **Nintendo Switch Battle Maps**: Fixed real-map battles in large outdoor areas, such as Route 3 and Pinwheel Forest, falling back to the `Original` backdrop. The game could use only half of its memory.
+- **Nintendo Switch Battle Maps**: Fixed real-map battles in large outdoor areas, such as Route 3 and Pinwheel Forest, falling back to the `Original` backdrop. The game could use only half of its memory, and now takes 1 GB when the console has it to spare.
 - **Nintendo Switch Edges**: Fixed the left and right sides of the wide view showing too bright.
 
 ### Fixes

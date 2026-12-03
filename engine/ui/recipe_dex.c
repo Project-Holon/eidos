@@ -1409,7 +1409,7 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
         int mx = x + (w - tw) / 2, my = ymap + SECT_HEAD + 1, px, py, pressed, released;
 
         if (v->page == 2 && in->screen_rgba[1] != NULL && tw >= 8 && th >= 8) {
-            ui_image(c, mx, my, map_scaled(in->screen_rgba[1], tw, th), 1);
+            ui_image(c, mx, my, map_scaled(eidos_ui_screen(in, 1), tw, th), 1);
             /* a click on the map taps the game's screen at the same spot */
             (void)eidos_ui_pointer(&px, &py, &pressed, &released);
             if (pressed && px >= mx && py >= my && px < mx + tw && py < my + th) {
@@ -1534,13 +1534,13 @@ static const u8 *page_screen(const EidosUiFrame *in)
 
     if (bw_io_read16 == NULL || bw_io_read32 == NULL || g2d_hw_main_graphics_dsmem == NULL || g3d_hw_frame == NULL
         || g3d_hw_frame_scale == NULL || g3d_hw_frame_count == NULL || in->screen_rgba[1] == NULL) {
-        return in->screen_rgba[1];
+        return eidos_ui_screen(in, 1);
     }
     dispcnt = bw_io_read32(0x04000000u);
     if ((bw_io_read16(0x04000304u) & 0x8000u) != 0u || (dispcnt & 0x8u) == 0u || (dispcnt & 0x100u) == 0u
         || ((dispcnt >> 16) & 3u) != 1u) {
         g_page_asked_at = 0;
-        return in->screen_rgba[1];      /* no 3D on the lower screen: the screen as it is */
+        return eidos_ui_screen(in, 1);      /* no 3D on the lower screen: the screen as it is */
     }
     eidos_ui_want_3d();
     if (g_page_asked_at == 0 || in->frame - (g_page_asked_at - 1u) > 4u) {
@@ -1548,14 +1548,14 @@ static const u8 *page_screen(const EidosUiFrame *in)
     }
     g_page_asked_at = in->frame + 1u;
     if (g_page_px == NULL && (g_page_px = (u8 *)malloc((size_t)256 * 192 * 4)) == NULL) {
-        return in->screen_rgba[1];
+        return eidos_ui_screen(in, 1);
     }
     if (g3d_hw_frame_scale() != 1u) {
-        return in->screen_rgba[1];      /* the CPU draws the 3D at a larger scale: the copy has it */
+        return eidos_ui_screen(in, 1);      /* the CPU draws the 3D at a larger scale: the copy has it */
     }
     f3d = g3d_hw_frame_count() - g_page_swaps >= 2u ? g3d_hw_frame() : NULL;
     if (g2d_hw_main_graphics_dsmem(f3d, g_page_px) != 0) {
-        return in->screen_rgba[1];
+        return eidos_ui_screen(in, 1);
     }
     /* the colours as the display has them (recipe_musical.c, pattern_make):
      * the compose's 6-bit stage, c6 * 255 / 63, back to c5 * 255 / 31, or
@@ -1809,7 +1809,7 @@ static int zs_marked(const EidosUiFrame *in, int y)
     }
     for (yy = y - 6; yy <= y + 6; yy++) {
         for (x = 128; x < 142; x++) {
-            const u8 *p = in->screen_rgba[1] + ((size_t)yy * 256 + (size_t)x) * 4;
+            const u8 *p = eidos_ui_screen(in, 1) + ((size_t)yy * 256 + (size_t)x) * 4;
 
             red += p[0] > 180 && p[1] < 90 && p[2] < 90;
         }
@@ -1903,7 +1903,7 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             } else if (i == 4 && in->screen_rgba[1] != NULL) {
                 /* FORM's value is a picture of the chosen body shape: the game's own, from its value box on the
                  * lower screen (its middle at (190, 116)), the box's ground left out; nothing when none is chosen */
-                ui_blit_screen(c, x + w - 14 - 40, y + i * (rowh + 3) + dy + (rowh - 24) / 2, in->screen_rgba[1], 170, 104,
+                ui_blit_screen(c, x + w - 14 - 40, y + i * (rowh + 3) + dy + (rowh - 24) / 2, eidos_ui_screen(in, 1), 170, 104,
                                40, 24, 1, 1);
             }
             if (st & EIDOS_UI_CLICK) {
@@ -1967,7 +1967,7 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                 if (in->screen_rgba[1] != NULL) {
                     int ph2 = rh - 2 < 30 ? rh - 2 : 30;
 
-                    ui_blit_screen(c, x + 34, ry + dy + (rh - ph2) / 2, in->screen_rgba[1], 180, ds_y - ph2 / 2, 40, ph2, 1, 1);
+                    ui_blit_screen(c, x + 34, ry + dy + (rh - ph2) / 2, eidos_ui_screen(in, 1), 180, ds_y - ph2 / 2, 40, ph2, 1, 1);
                 }
             } else {
                 zs_text(sw, scroll + i, t, (int)sizeof t);

@@ -42,6 +42,10 @@
 #endif
 
 #include "host.h"
+
+#if defined(__SWITCH__)
+unsigned host_memory_budget_mb(void);       /* host/switch/vmem.c */
+#endif
 #include "picker.h"
 #include "plat_save.h"
 #include "setup.h"
@@ -606,14 +610,19 @@ static int host_run(int argc, char **argv)
          * Either way it is grown to its whole budget here, before anything
          * points into it, so it never grows again (the module's malloc
          * fails past the budget). */
-        uint64_t want = (uint64_t)HOST_MEMORY_BUDGET_MB * 1024u * 1024u / 65536u;
+#if defined(__SWITCH__)
+        const unsigned budget = host_memory_budget_mb();    /* host/switch/vmem.c */
+#else
+        const unsigned budget = HOST_MEMORY_BUDGET_MB;
+#endif
+        uint64_t want = (uint64_t)budget * 1024u * 1024u / 65536u;
 #if defined(__SWITCH__)
         const uint64_t first = g_game.w2c_memory.pages;
 #endif
 
         if (want > g_game.w2c_memory.pages &&
             wasm_rt_grow_memory(&g_game.w2c_memory, want - g_game.w2c_memory.pages) == (uint64_t)-1) {
-            fprintf(stderr, "eidos: the module's memory cannot have %d MiB\n", HOST_MEMORY_BUDGET_MB);
+            fprintf(stderr, "eidos: the module's memory cannot have %u MiB\n", budget);
             return 1;
         }
         g_game.w2c_memory.max_pages = g_game.w2c_memory.pages;

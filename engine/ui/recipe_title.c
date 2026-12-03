@@ -468,7 +468,7 @@ static void title_reset(void)
 
 static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
-    const u8 *other = in->screen_rgba[1 - (view->world_screen ? 1 : 0)];
+    const u8 *other = eidos_ui_screen(in, 1 - (view->world_screen ? 1 : 0));
     EidosUiCanvas *cv = c->canvas;
     int W = cv->w, H = cv->h, m, lw, y, vis, hh;
     static const char *const hints[] = { "START", "Start" };
@@ -4529,7 +4529,7 @@ static int intro_choices(EidosUiCtx *c, const EidosUiFrame *in)
 static void boot_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static int shown = -1;
-    u32 top = screen_ink(in->screen_rgba[0]), bottom = screen_ink(in->screen_rgba[1]);
+    u32 top = screen_ink(eidos_ui_screen(in, 0)), bottom = screen_ink(eidos_ui_screen(in, 1));
 
     view->mode = EIDOS_VIEW_WORLD;
     view->zoom = 1.0f;

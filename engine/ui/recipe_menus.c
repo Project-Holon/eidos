@@ -4126,7 +4126,7 @@ static void cghelp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     /* the page's mark on the black of the game's title box, as the game shows it now (some of them move) */
     if (ready && in->screen_rgba[1] != NULL) {
         for (i = 0; i < 35; i++) {
-            memcpy(mark + (size_t)i * 36 * 4, in->screen_rgba[1] + ((size_t)(31 + i) * 256 + 14) * 4, 36 * 4);
+            memcpy(mark + (size_t)i * 36 * 4, eidos_ui_screen(in, 1) + ((size_t)(31 + i) * 256 + 14) * 4, 36 * 4);
         }
         g_help_mark = 1;
     }
@@ -5305,7 +5305,7 @@ static void survey_report_run(EidosUiCtx *c, const u8 *g, const EidosUiFrame *in
         }
         R = (pw - 24 < ph - 20 - texts ? pw - 24 : ph - 20 - texts) / 2;
         if (R > 30) {
-            radar(c, px + pw / 2, gy + R, R, in->screen_rgba[1], in->frame);
+            radar(c, px + pw / 2, gy + R, R, eidos_ui_screen(in, 1), in->frame);
             gy += 2 * R + 8;
         }
         for (i = 4; i <= 8; i++) {
@@ -5426,7 +5426,7 @@ static void townmap_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
 
         for (dy = 0; dy < maph; dy++) {
             for (dx = 0; dx < mapw; dx++) {
-                const u8 *p = in->screen_rgba[1] + ((size_t)(dy * 4 / 3) * 256 + (size_t)(dx * 4 / 3)) * 4;
+                const u8 *p = eidos_ui_screen(in, 1) + ((size_t)(dy * 4 / 3) * 256 + (size_t)(dx * 4 / 3)) * 4;
 
                 ui_fill(c, mx + 12 + dx, my + IN_HEAD + 2 + dy, 1, 1, (u32)p[0] << 16 | (u32)p[1] << 8 | p[2], 255);
             }
@@ -6153,7 +6153,7 @@ static void tvt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (in->screen_rgba[0] != NULL) {
             for (dy = 0; dy < fh; dy++) {
                 for (dx = 0; dx < fw; dx++) {
-                    const u8 *p = in->screen_rgba[0]
+                    const u8 *p = eidos_ui_screen(in, 0)
                                   + ((size_t)(srcy + dy * srch / fh) * 256 + (size_t)(srcx + dx * 128 / fw)) * 4;
                     u32 col = (u32)p[0] << 16 | (u32)p[1] << 8 | p[2];
 
@@ -6999,8 +6999,8 @@ static void ending_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
         if (num < den / 2) num = den / 2;
         sh = 192 * num / den;
-        ending_screen(c, in->screen_rgba[0], (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2, num, den, 1);
-        ending_screen(c, in->screen_rgba[1], (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2 + sh, num, den, 1);
+        ending_screen(c, eidos_ui_screen(in, 0), (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2, num, den, 1);
+        ending_screen(c, eidos_ui_screen(in, 1), (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2 + sh, num, den, 1);
     }
     all.x = 0; all.y = 0; all.w = cw; all.h = ch;
     if (eidos_ui_hit(all) & EIDOS_UI_CLICK) {
@@ -7337,7 +7337,7 @@ static void oekaki_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     y = my + IN_HEAD;
     ui_fill(c, x - 2, y - 2, cvw * k + 4, cvh * k + 4, UI_EDGE, 255);
     if (in->screen_rgba[1] != NULL) {
-        ui_blit_screen(c, x, y, in->screen_rgba[1], 8, 16, cvw, cvh, k, 0);
+        ui_blit_screen(c, x, y, eidos_ui_screen(in, 1), 8, 16, cvw, cvh, k, 0);
     }
     r.x = x; r.y = y; r.w = cvw * k; r.h = cvh * k;
     {
@@ -8446,7 +8446,7 @@ static u32 vs_px(const u8 *p)
 
 static void vs_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
-    const u8 *scr = in->screen_rgba[0];
+    const u8 *scr = eidos_ui_screen(in, 0);
     int cw = c->canvas->w, ch = c->canvas->h, dw = ch * 256 / 192, x0 = (cw - dw) / 2, y;
 
     view->mode = EIDOS_VIEW_WORLD;

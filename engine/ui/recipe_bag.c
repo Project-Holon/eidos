@@ -778,7 +778,7 @@ static void draw_game_pane(EidosUiCtx *c, const EidosUiFrame *in, int cw, int hi
     y = imax(2, (avail_h - 192 * k) / 2 + 2);
     ui_panel(c, x - 4, y - 4, 256 * k + 8, 192 * k + 8, UI_CUT_TL | UI_CUT_BR, 6, MODAL_FILL,
              UI_RED, 255);
-    ui_blit_screen(c, x, y, in->screen_rgba[1], 0, 0, 256, 192, k, 0);
+    ui_blit_screen(c, x, y, eidos_ui_screen(in, 1), 0, 0, 256, 192, k, 0);
     for (cy = 0; cy < 192; cy += cell) {
         for (cx = 0; cx < 256; cx += cell) {
             int st = eidos_ui_hit(rect(x + cx * k, y + cy * k, cell * k, cell * k));

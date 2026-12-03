@@ -29,6 +29,36 @@
 #define HOST_MEMORY_BUDGET_MB 512
 #endif
 
+/*
+ * The module's memory in MiB.  A battle's real map in a large outdoor zone
+ * (Route 3: 3 million vertices) does not fit in 512 beside the game, so a
+ * program with the console's full memory (started over a game) takes 1024,
+ * and leaves at least as much again for the GPU's driver; one with less
+ * takes the build's budget.  EIDOS_SWITCH_MEMORY_MB (env.txt) sets it.
+ */
+unsigned host_memory_budget_mb(void)
+{
+    static unsigned mb;
+
+    if (mb == 0u) {
+        const char *e = getenv("EIDOS_SWITCH_MEMORY_MB");
+        u64 total = 0, used = 0;
+
+        mb = HOST_MEMORY_BUDGET_MB;
+        if (R_SUCCEEDED(svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0))
+            && R_SUCCEEDED(svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0))
+            && total >= 2048ull * 1024u * 1024u && mb < 1024u) {
+            mb = 1024u;
+        }
+        if (e != NULL && atoi(e) >= 256 && atoi(e) <= 2048) {
+            mb = (unsigned)atoi(e);
+        }
+        fprintf(stderr, "eidos: module memory: %u MiB (the process has %llu MiB, %llu used)\n", mb,
+                (unsigned long long)(total >> 20), (unsigned long long)(used >> 20));
+    }
+    return mb;
+}
+
 #define VMEM_PAGE        0x1000u
 #define VMEM_MAX_MAPS    16
 #define VMEM_TAIL_GUARD  (64u * 1024u * 1024u)
@@ -100,7 +130,7 @@ static void *reserve_range(size_t size)
 
 static void *heap_block(void)
 {
-    u64 budget = (u64)HOST_MEMORY_BUDGET_MB * 1024u * 1024u;
+    u64 budget = (u64)host_memory_budget_mb() * 1024u * 1024u;
     u8 *b = (u8 *)memalign(VMEM_PAGE, budget + VMEM_TAIL_GUARD);
 
     if (b == NULL) {
@@ -138,8 +168,8 @@ void *mmap(void *addr, size_t size, int prot, int flags, int fd, off_t offset)
         errno = ENOMEM;
         return MAP_FAILED;
     }
-    fprintf(stderr, "eidos: module memory: one %d MiB block (no own process handle "
-            "or no code memory), a no-access block after it\n", HOST_MEMORY_BUDGET_MB);
+    fprintf(stderr, "eidos: module memory: one %u MiB block (no own process handle "
+            "or no code memory), a no-access block after it\n", host_memory_budget_mb());
     return g_vm.base;
 }
 

@@ -94,7 +94,12 @@ and `gl_imports.c`).  The pieces:
   switch with 4 MiB stacks, since Horizon commits heap memory when it is
   allocated.  `host/switch/include/` covers what newlib lacks
   (`sys/mman.h`, `sigsetjmp`); `timegm` is written out in host/main.c.
-- **Memory.** The game's memory is 512 MiB, taken at start.  That is more
+- **Memory.** The game's memory is taken at start: 1024 MiB when the process
+  has 2 GiB or more, else 512 (`host/switch/vmem.c`; `EIDOS_SWITCH_MEMORY_MB`
+  in `env.txt` sets it).  Of the 754 battle spots, 14 do not build their real
+  map in 512 MiB (Route 3, Route 13, Nacrene City, Giant Chasm, Lacunosa
+  Town: the tall grass asks for one block of up to 75 MiB) and all do in
+  768 and in 1024, on a Windows build with that limit.  512 MiB is more
   than an applet (the Album) gets, so the program is started over a game
   (holding R while starting one) for the full memory.
 - **First runs (Ryubing 1.3.3, 2026-11-07).** The opening plays; 2400

@@ -384,6 +384,20 @@ int  eidos_ui_text_wanted(void);
 void eidos_ui_want_objs(int screen);
 int  eidos_ui_objs_wanted(void);
 
+/* A DS screen's picture (EidosUiFrame.screen_rgba), for a recipe that reads
+ * it: every read goes through here, so the interface knows which screens a
+ * page reads (eidos_ui_screens_read, one bit each, the last frame's). */
+extern void eidos_ui_screen_note(int screen) __attribute__((weak));     /* (the tests link recipes without ui.c) */
+int eidos_ui_screens_read(void);
+
+static inline const u8 *eidos_ui_screen(const EidosUiFrame *in, int screen)
+{
+    if (eidos_ui_screen_note != NULL) {
+        eidos_ui_screen_note(screen);
+    }
+    return in->screen_rgba[screen];
+}
+
 /* A recipe that composes a screen with its 3D itself (the screens it gets,
  * EidosUiFrame.screen_rgba, hold one placeholder colour where the GPU
  * draws the 3D) calls this every frame it wants the 3D frame at DS size:

@@ -2235,7 +2235,7 @@ static int lower_sheet(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, in
     ui_fill(c, px - 3, py - 3, w + 6, h + 6, UI_EDGE, 255);
     ui_fill(c, px - 2, py - 2, w + 4, h + 4, UI_CYAN, 255);
     ui_fill(c, px - 1, py - 1, w + 2, h + 2, UI_INK, 255);
-    ui_blit_screen(c, px, py, in->screen_rgba[1], 0, 0, w, h, 1, 0);
+    ui_blit_screen(c, px, py, eidos_ui_screen(in, 1), 0, 0, w, h, 1, 0);
     r.x = px;
     r.y = py;
     r.w = w;
@@ -3263,10 +3263,10 @@ static int dowsing_card(EidosUiCtx *c, const EidosUiFrame *in)
     if (pic == NULL && (pic = (u8 *)malloc((size_t)256 * 192 * 4)) == NULL) {
         return 0;
     }
-    memcpy(pic, in->screen_rgba[1], (size_t)256 * 192 * 4);
+    memcpy(pic, eidos_ui_screen(in, 1), (size_t)256 * 192 * 4);
     for (yy = tab_y; yy < sy + h; yy++) {
         memcpy(pic + ((size_t)yy * 256 + tab_x) * 4,
-               in->screen_rgba[1] + ((size_t)(grid_y + (yy - tab_y)) * 256 + grid_x) * 4, (size_t)tab_w * 4);
+               eidos_ui_screen(in, 1) + ((size_t)(grid_y + (yy - tab_y)) * 256 + grid_x) * 4, (size_t)tab_w * 4);
     }
     /* small, at the top right under the bar: the rods at half size in a thin
      * frame, no title and no button of its own (the bar's Close stays; a
@@ -3781,7 +3781,7 @@ static int entralink_card(EidosUiCtx *c, const EidosUiFrame *in)
 
         for (dy = 0; dy < ENTRA_DH; dy++) {
             for (dx = 0; dx < ENTRA_DW; dx++) {
-                const u8 *p = in->screen_rgba[1]
+                const u8 *p = eidos_ui_screen(in, 1)
                               + ((size_t)(ENTRA_SY + dy * 3 / 2) * 256 + (size_t)(ENTRA_SX + dx * 3 / 2)) * 4;
 
                 ui_fill(c, x0 + 7 + dx, top + 21 + dy, 1, 1, (u32)p[0] << 16 | (u32)p[1] << 8 | p[2], 255);
@@ -3874,7 +3874,7 @@ static int lower_only_match(void)
     const EidosUiFrame *in = eidos_ui_frame_in();
 
     if (in == NULL || in->screen_rgba[0] == NULL || in->screen_rgba[1] == NULL
-        || !dark_screen(in->screen_rgba[0]) || !busy_screen(in->screen_rgba[1])) {
+        || !dark_screen(eidos_ui_screen(in, 0)) || !busy_screen(eidos_ui_screen(in, 1))) {
         g_lower_frames = 0;
         return 0;
     }

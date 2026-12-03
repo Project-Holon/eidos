@@ -439,7 +439,7 @@ static const char *kind_prompt(int kind)
  * 1 when a prompt was found. */
 static int draw_game_prompt(EidosUiCtx *c, const EidosUiFrame *in, int x, int y, int maxw)
 {
-    const u8 *scr = in->screen_rgba[0];
+    const u8 *scr = eidos_ui_screen(in, 0);
     int sx, sy, minx = 999, miny = 999, maxx = -1, maxy = -1;
 
     if (scr == NULL) {
