@@ -4402,26 +4402,6 @@ static int boot_match(void)
     return p->overlayId == 88 || p->overlayId == 179;
 }
 
-/* How much picture a DS screen holds: the sum of its brightness on a
- * coarse grid. */
-static u32 screen_ink(const u8 *s)
-{
-    u32 sum = 0;
-    int x, y;
-
-    if (s == NULL) {
-        return 0;
-    }
-    for (y = 4; y < 192; y += 8) {
-        for (x = 4; x < 256; x += 8) {
-            const u8 *p = s + ((size_t)y * 256 + (size_t)x) * 4;
-
-            sum += (u32)p[0] + p[1] + p[2];
-        }
-    }
-    return sum;
-}
-
 /* ------------------------------------------------------------------ */
 /* The professor's intro: its choices                                  */
 /* ------------------------------------------------------------------ */
@@ -4599,9 +4579,6 @@ static int intro_choices(EidosUiCtx *c, const EidosUiFrame *in)
 
 static void boot_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
-    static int shown = -1;
-    u32 top = screen_ink(eidos_ui_screen(in, 0)), bottom = screen_ink(eidos_ui_screen(in, 1));
-
     view->mode = EIDOS_VIEW_WORLD;
     view->zoom = 1.0f;
     /* The title program's scenes, the new-game intro among them, are drawn
@@ -4614,15 +4591,8 @@ static void boot_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
         view->ds_only = p != NULL && p->overlayId == 88;
     }
-    /* the screen with the picture; a clear lead is needed to switch, so a
-     * fade does not make the view jump between the two */
-    if (shown < 0 || (shown == 0 && bottom > top * 2 + 2000) ||
-        (shown == 1 && top > bottom * 2 + 2000)) {
-        shown = bottom > top ? 1 : 0;
-    }
-    if (view->world_screen != shown && in->screen_rgba[shown] != NULL) {
-        view->world_screen = shown;
-    }
+    /* the logos, the opening and the new game's intro are on the upper screen */
+    view->world_screen = 0;
     /* Touch and A.  Before the title (the logos, the copyright) and in the
      * opening cinematic, A and a tap skip as START does.  After it (the
      * professor's intro, the cutscene after it), a tap is A: the game's

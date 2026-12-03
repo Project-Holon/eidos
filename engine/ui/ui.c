@@ -4081,30 +4081,26 @@ static void keep_prev(EidosUiCanvas *cv)
 
 /* Which DS screen shows the main engine, the one that carries the 3D:
  * POWCNT1 bit 15 set puts it on the top (engine/g2d/hwcompose.c). */
-/* A DS screen of one colour (the game's fade to white, say): that colour
- * as 0xRRGGBB, or -1.  Nine points are enough to tell. */
-static long flat_screen(const u8 *px)
+/* A DS screen that is all white by the game's own settings: the display off
+ * or blanked, the master brightness all the way up, or the brightness effect
+ * all the way up over every layer shown and the backdrop. */
+static u32 screen_regs(int screen)
 {
-    static const int xs[3] = { 8, 128, 247 }, ys[3] = { 8, 96, 183 };
-    long first = -1;
-    int i, j;
+    return (screen & 1) == ((bw_io_read16(0x04000304u) & 0x8000u) != 0 ? 0 : 1) ? 0x04000000u : 0x04001000u;
+}
 
-    if (px == NULL) {
-        return -1;
-    }
-    for (i = 0; i < 3; i++) {
-        for (j = 0; j < 3; j++) {
-            const u8 *p = px + ((size_t)ys[j] * 256 + (size_t)xs[i]) * 4;
-            long c = ((long)p[0] << 16) | ((long)p[1] << 8) | p[2];
+static int screen_white(int screen)
+{
+    u32 base = screen_regs(screen), dc = bw_io_read32(base), mb = bw_io_read16(base + 0x6Cu), bld = bw_io_read16(base + 0x50u);
 
-            if (first < 0) {
-                first = c;
-            } else if (c != first) {
-                return -1;
-            }
-        }
+    if (((dc >> 16) & 3u) == 0u || (dc & 0x80u) != 0u) {
+        return 1;
     }
-    return first;
+    if (((mb >> 14) & 3u) == 1u && (mb & 0x1Fu) >= 16u) {
+        return 1;
+    }
+    return ((bld >> 6) & 3u) == 2u && (bw_io_read16(base + 0x54u) & 0x1Fu) >= 16u
+        && ((((dc >> 8) & 0x1Fu) | 0x20u) & ~bld) == 0u;
 }
 
 static int screen_with_3d(void)
@@ -4618,7 +4614,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
              * battle): the whole window takes it, not a DS-sized box of it
              * (a fade to black keeps the held picture: an app opening
              * over the world does not take the game's fades) */
-            if (flat_screen(eidos_ui_screen(in, view->world_screen & 1)) == 0xFFFFFFL) {
+            if (screen_white(view->world_screen & 1)) {
                 ui_fill(&g_ctx, 0, 0, g_canvas.w, g_canvas.h, 0xFFFFFFu, 255);
                 g_fade_left = 0;        /* nothing to blend from: it is all white */
             }
