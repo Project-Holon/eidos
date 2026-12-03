@@ -5701,6 +5701,37 @@ static const EidosUiRecipe recipe_survey = {
 #define TM_OVERLAY 72
 #define TM_MAP_H   168          /* the map above the game's bar           */
 
+/*
+ * The map as the game's lower screen shows it, from its data (townmap.c):
+ * the map's picture under the zoom (TownMapScroll 0x78: scale +0x14, pos
+ * +0x20), the sprites of its unit (TownMapGfx 0x00: its unit +0x04, their
+ * characters +0x1C) and the label's words (TownMapLabel 0xD4: its window
+ * first), which the game's scroll puts four rows lower.
+ */
+static u8 *g_tm_px;
+
+static const u8 *townmap_picture(const u8 *w)
+{
+    static const UiSheet sheet = { "a/0/8/5", 8, 2, 12, 19 };
+    const UiImage *map = ui_town_map();
+    const u8 *gfx = (const u8 *)rdp(w, 0x00);
+
+    if (map == NULL || gfx == NULL || !ui_dsmap_ready()) {
+        return NULL;
+    }
+    if (g_tm_px == NULL && (g_tm_px = (u8 *)malloc((size_t)256 * TM_MAP_H * 4u)) == NULL) {
+        return NULL;
+    }
+    ui_dsmap_ground(g_tm_px, 256, TM_MAP_H, map, (s32)rd32(w, 0x78 + 0x14), (int)rd32(w, 0x78 + 0x20), (int)rd32(w, 0x78 + 0x24));
+    ui_dsmap_unit(g_tm_px, 256, TM_MAP_H, rdp(gfx, 0x04), rd32(gfx, 0x1C), &sheet, 1, 3);
+    /* (the label: its plate at 0x10 shows; at 0x18 it still opens, without words) */
+    if (ui_dsmap_shows(rdp(w, 0xD4 + 0x10)) && rd32(w, 0xD4 + 0x18) == 0u) {
+        ui_dsmap_words(g_tm_px, 256, TM_MAP_H, rdp(w, 0xD4), 0, 4);
+    }
+    ui_dsmap_unit(g_tm_px, 256, TM_MAP_H, rdp(gfx, 0x04), rd32(gfx, 0x1C), &sheet, 0, 0);
+    return g_tm_px;
+}
+
 static int townmap_match(void)
 {
     return app_work(TM_OVERLAY) != NULL;
@@ -5713,7 +5744,7 @@ static void townmap_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     static const char *const hints_view[] = { "B", "Back" };
     static const u32 keys_view[] = { BW_KEY_B };
     const u8 *w = (const u8 *)app_work(TM_OVERLAY);
-    const u8 *args;
+    const u8 *args, *map;
     int pick;
     int cw = c->canvas->w, ch = c->canvas->h;
     int mapw = 256 * 3 / 4, maph = TM_MAP_H * 3 / 4;
@@ -5722,6 +5753,7 @@ static void townmap_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     const void *info;
     EidosUiRect r;
 
+    (void)in;
     in_view(view);
     if (w == NULL) {
         return;
@@ -5740,14 +5772,15 @@ static void townmap_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     in_window(c, mx, my, mw, mh, win_bmp_of(rdp(w, 0xC4)));
     /* the game's map */
     ui_panel(c, mx + 10, my + IN_HEAD, mapw + 4, maph + 4, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY2, UI_EDGE, 255);
-    if (in->screen_rgba[1] != NULL) {
+    map = townmap_picture(w);
+    if (map != NULL) {
         int dx, dy;
 
         for (dy = 0; dy < maph; dy++) {
             for (dx = 0; dx < mapw; dx++) {
-                const u8 *p = eidos_ui_screen(in, 1) + ((size_t)(dy * 4 / 3) * 256 + (size_t)(dx * 4 / 3)) * 4;
+                const u8 *p = map + ((size_t)(dy * 4 / 3) * 256 + (size_t)(dx * 4 / 3)) * 4;
 
-                ui_fill(c, mx + 12 + dx, my + IN_HEAD + 2 + dy, 1, 1, (u32)p[0] << 16 | (u32)p[1] << 8 | p[2], 255);
+                ui_fill(c, mx + 12 + dx, my + IN_HEAD + 2 + dy, 1, 1, UI_RAW((u32)p[0] << 16 | (u32)p[1] << 8 | p[2]), 255);
             }
         }
     }
@@ -6594,7 +6627,7 @@ static void ending_screen(EidosUiCtx *c, const u8 *px, int x, int y, int num, in
             if (key_black && p[0] < 12 && p[1] < 12 && p[2] < 12) {
                 continue;
             }
-            ui_fill(c, x + dx, y + dy, 1, 1, (u32)p[0] << 16 | (u32)p[1] << 8 | p[2], 255);
+            ui_fill(c, x + dx, y + dy, 1, 1, UI_RAW((u32)p[0] << 16 | (u32)p[1] << 8 | p[2]), 255);
         }
     }
 }

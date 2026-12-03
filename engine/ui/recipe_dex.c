@@ -67,11 +67,6 @@ extern int   ZUKAN_SAVE_IsCountedForNationalCompletion(u32 species) DEX_WEAK;
 extern int   ZUKAN_SAVE_IsCountedForRegionalCompletion(u32 species) DEX_WEAK;
 extern u32   ZUKAN_SAVE_HasSeenGenderForm(void *save, u16 species, u32 gender, u32 shiny, u32 form) DEX_WEAK;
 extern void  ZUKAN_SAVE_UpdateViewFlags(void *save, u16 species, u32 gender, u32 shiny, u32 form) DEX_WEAK;
-/* A sprite's state (src/game/arm9/clact.c): read only. */
-extern u32   CLACT_GetActorDrawEnable(void *actor) DEX_WEAK;
-extern s16   CLACT_GetActorSurfacePosAxis(void *actor, u32 space, u32 axis) DEX_WEAK;
-extern u16   CLACT_GetActorAnimSeq(void *actor) DEX_WEAK;
-extern u16   CLACT_GetActorAnimIndex(void *actor) DEX_WEAK;
 extern u32   ZUKAN_SAVE_GetViewMode(void *save) DEX_WEAK;
 extern u32   bw_dex_view_form(void *save, u32 species, u32 *shiny) DEX_WEAK;   /* sdk/dex_save.c */
 /* The message file's language section (src/game/arm9/msgdata.c). */
@@ -779,7 +774,8 @@ static void dex_species_panel(EidosUiCtx *c, const DexNow *v,
                               int state)
 {
     char s[8], name[64], cat[64], ht[40], wt[40];
-    int t1 = UI_TYPE_UNKNOWN, t2 = UI_TYPE_UNKNOWN, tx, ih = 15, py, ph, shiny, form = shown_form(v, species, &shiny);
+    int t1 = UI_TYPE_UNKNOWN, t2 = UI_TYPE_UNKNOWN, tx, ty = y + 6, ih = 15, py, ph, shiny, form = shown_form(v, species, &shiny);
+    int name_x, tags;
 
     {
         int fx = x, fy = y, fw = w, fh = h;
@@ -791,9 +787,9 @@ static void dex_species_panel(EidosUiCtx *c, const DexNow *v,
     num3(s, number);
     ui_text(c, x + 8, y + 5, s, UI_PINK, UI_EDGE, UI_FONT_LARGE, 1);
     if (state != 0 && msg_get(MSG_NAME, (u32)species, name, sizeof(name)) > 0) {
-        ui_text(c, x + 8 + 30, y + 5, name, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+        name_x = ui_text(c, x + 8 + 30, y + 5, name, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
     } else {
-        ui_text(c, x + 8 + 30, y + 5, "?????", UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+        name_x = ui_text(c, x + 8 + 30, y + 5, "?????", UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
     }
     if (state == 2 && (g_facts & FACT_CATEGORY) && msg_get(MSG_CATEGORY, (u32)species, cat, sizeof(cat)) > 0) {
         ui_text(c, x + 8, y + 21, cat, UI_LIGHT, UI_EDGE, UI_FONT_MEDIUM, 1);
@@ -802,18 +798,27 @@ static void dex_species_panel(EidosUiCtx *c, const DexNow *v,
     }
     if (state == 2 && (g_facts & FACT_TYPE)) {
         species_types(species, form, &t1, &t2);
+    }
+    tags = t2 != t1 ? 100 : 48;
+    if (name_x + 4 > x + w - 8 - tags) {
+        ty = y + 36;            /* a narrow panel: the types on a line of their own */
+    }
+    if (state == 2 && (g_facts & FACT_TYPE)) {
         tx = x + w - 8 - 48;
+        if (ty != y + 6) {
+            tx = x + 8 + (t2 != t1 ? 52 : 0);
+        }
         if (t2 != t1) {
-            ui_type_tag(c, tx, y + 6, 48, t2);
+            ui_type_tag(c, tx, ty, 48, t2);
             tx -= 52;
         }
-        ui_type_tag(c, tx, y + 6, 48, t1);
+        ui_type_tag(c, tx, ty, 48, t1);
     } else {
-        ui_type_tag(c, x + w - 8 - 48, y + 6, 48, UI_TYPE_UNKNOWN);
+        ui_type_tag(c, ty != y + 6 ? x + 8 : x + w - 8 - 48, ty, 48, UI_TYPE_UNKNOWN);
     }
     hw_strings(species, form, state == 2, ht, sizeof(ht), wt, sizeof(wt));
-    py = y + 38;
-    ph = h - 38 - 2 * (ih + 3) - 6;
+    py = ty != y + 6 ? y + 52 : y + 38;
+    ph = h - (py - y) - 2 * (ih + 3) - 6;
     if (ph > 20) {
         dex_picture(c, species, form, shiny, x + 6, py, w - 12, ph, state != 0);
     }
@@ -1286,74 +1291,14 @@ static const UiImage *map_scaled(const u8 *scr, int tw, int th)
 
 static u8 *g_area_px;           /* MAP_SW x MAP_SH, made when the page is first shown */
 
-static void area_sprite(void *actor, const char *path, int chr, int clr, int cer, int anr, int eva, int evb)
-{
-    const UiImage *im;
-    int x, y, ox = 0, oy = 0, px, py, k;
-
-    if (actor == NULL || CLACT_GetActorDrawEnable(actor) == 0) {
-        return;
-    }
-    im = ui_cell_picture(path, chr, clr, cer, anr, (int)CLACT_GetActorAnimSeq(actor), (int)CLACT_GetActorAnimIndex(actor), &ox, &oy);
-    if (im == NULL) {
-        return;
-    }
-    px = CLACT_GetActorSurfacePosAxis(actor, 0, 0) + ox;
-    py = CLACT_GetActorSurfacePosAxis(actor, 0, 1) + oy;
-    for (y = 0; y < im->h; y++) {
-        for (x = 0; x < im->w; x++) {
-            const u8 *s = im->rgba + ((size_t)y * (size_t)im->w + (size_t)x) * 4u;
-            u8 *d;
-
-            if (s[3] == 0 || px + x < 0 || px + x >= MAP_SW || py + y < 0 || py + y >= MAP_SH) {
-                continue;
-            }
-            d = g_area_px + ((size_t)(py + y) * MAP_SW + (size_t)(px + x)) * 4u;
-            for (k = 0; k < 3; k++) {
-                /* (the DS's own blend, in its 5 bits) */
-                int v = (((s[k] * 31 + 127) / 255) * eva + ((d[k] * 31 + 127) / 255) * evb) >> 4;
-
-                d[k] = (u8)((v > 31 ? 31 : v) * 255 / 31);
-            }
-        }
-    }
-}
-
-/* A window's words on the map: colour 15 the letters, white, the other their shadow, grey. */
-static void area_words(const u8 *win)
-{
-    const u8 *bmp = (const u8 *)ui_bmpwin_bmp(win), *px;
-    int w, h, x, y;
-
-    if (bmp == NULL || (px = (const u8 *)rdptr(bmp, 0)) == NULL) {
-        return;
-    }
-    w = (int)rd16p(bmp, 4);
-    h = (int)rd16p(bmp, 6);
-    for (y = 0; y < h; y++) {
-        for (x = 0; x < w; x++) {
-            /* tiles of 8 x 8, 4 bits a pixel */
-            const u8 *t = px + (((size_t)(y / 8) * (size_t)(w / 8) + (size_t)(x / 8)) * 32u) + (size_t)(y & 7) * 4u + (size_t)((x & 7) / 2);
-            int v = (x & 1) ? *t >> 4 : *t & 15, dx = win[3] * 8 + x, dy = win[4] * 8 + y;
-
-            if (v != 0 && dx < MAP_SW && dy < MAP_SH) {
-                u8 *d = g_area_px + ((size_t)dy * MAP_SW + (size_t)dx) * 4u;
-
-                d[0] = d[1] = v == 15 ? 255 : 164;
-                d[2] = v == 15 ? 255 : 172;
-            }
-        }
-    }
-}
-
 static const u8 *area_map(const DexNow *v)
 {
+    static const UiSheet places = { "a/0/8/5", 8, 2, 12, 19 }, homes = { "a/1/5/9", 15, 5, 28, 45 }, plates = { "a/1/5/9", 16, 6, 29, 46 };
     const UiImage *map = ui_town_map();
     const u8 *a = v->area;
     int i, eva, evb;
 
-    if (a == NULL || map == NULL || map->w != MAP_SW || map->h < MAP_SH || CLACT_GetActorDrawEnable == NULL
-        || CLACT_GetActorSurfacePosAxis == NULL || CLACT_GetActorAnimSeq == NULL || CLACT_GetActorAnimIndex == NULL) {
+    if (a == NULL || map == NULL || map->w != MAP_SW || map->h < MAP_SH || !ui_dsmap_ready()) {
         return NULL;
     }
     if (g_area_px == NULL && (g_area_px = (u8 *)malloc((size_t)MAP_SW * MAP_SH * 4u)) == NULL) {
@@ -1364,23 +1309,23 @@ static const u8 *area_map(const DexNow *v)
     evb = 16 - eva;
     for (i = AREA_PLACES - 1; i >= 0; i--) {
         if (rd32p(a, 0x1E0u + 8u * (u32)i) == 2u) {
-            area_sprite((void *)rdptr(a, 0x1E4u + 8u * (u32)i), "a/0/8/5", 8, 2, 12, 19, 16, 0);
+            ui_dsmap_sprite(g_area_px, MAP_SW, MAP_SH, (void *)rdptr(a, 0x1E4u + 8u * (u32)i), &places, 16, 0);
         }
     }
     for (i = AREA_PLACES - 1; i >= 0; i--) {
-        area_sprite((void *)rdptr(a, 0xDCu + 4u * (u32)i), "a/1/5/9", 15, 5, 28, 45, eva, evb);
+        ui_dsmap_sprite(g_area_px, MAP_SW, MAP_SH, (void *)rdptr(a, 0xDCu + 4u * (u32)i), &homes, eva, evb);
     }
     for (i = 6; i >= 4; i--) {
-        area_sprite((void *)rdptr(a, 0xBCu + 4u * (u32)i), "a/0/8/5", 8, 2, 12, 19, 16, 0);
+        ui_dsmap_sprite(g_area_px, MAP_SW, MAP_SH, (void *)rdptr(a, 0xBCu + 4u * (u32)i), &places, 16, 0);
     }
     for (i = 3; i >= 0; i--) {
-        area_sprite((void *)rdptr(a, 0xBCu + 4u * (u32)i), "a/1/5/9", 16, 6, 29, 46, i == 3 ? 12 : 16, i == 3 ? 4 : 0);
+        ui_dsmap_sprite(g_area_px, MAP_SW, MAP_SH, (void *)rdptr(a, 0xBCu + 4u * (u32)i), &plates, i == 3 ? 12 : 16, i == 3 ? 4 : 0);
     }
     for (i = 0; i < 4; i++) {
         const u8 *win = (const u8 *)rdptr(a, 0x14u + 4u * (u32)i);
 
         if (win != NULL && win[2] < 4) {
-            area_words(win);            /* (the main engine's: the lower screen here) */
+            ui_dsmap_words(g_area_px, MAP_SW, MAP_SH, win, 0, 0);       /* (the main engine's: the lower screen here) */
         }
     }
     return g_area_px;
@@ -1786,9 +1731,29 @@ static void run_entry(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         int aw = rw - 8, ah = L.by + L.bh - (ty + 22) - 4;
         int sw = imin(256, aw), sh = imin(158, ah);
         int sx = (256 - sw) / 2, sy = 10, k = imax(1, imin(aw / sw, ah / sh));
+        const int area = v->page == 2;
         int px = rx + (rw - sw * k) / 2, py = ty + 22, gx, gy;
 
-        if (scr != NULL) {
+        if (scr != NULL && area) {
+            /* the whole map, its season's plate too, as large as the page holds (whole pixels, or fitted) */
+            int mk = imin(aw / MAP_SW, ah / MAP_SH), tw = MAP_SW * mk, th = MAP_SH * mk, mx, my, cx, cy, pr, rl;
+
+            if (mk < 1) {
+                tw = imin(aw, ah * MAP_SW / MAP_SH);
+                th = tw * MAP_SH / MAP_SW;
+            }
+            mx = rx + (rw - tw) / 2;
+            my = ty + 22 + (ah - th) / 2;
+            if (mk >= 1) {
+                ui_image(c, mx, my, map_scaled(scr, MAP_SW, MAP_SH), mk);
+            } else {
+                ui_image(c, mx, my, map_scaled(scr, tw, th), 1);
+            }
+            (void)eidos_ui_pointer(&cx, &cy, &pr, &rl);
+            if (pr && cx >= mx && cy >= my && cx < mx + tw && cy < my + th) {
+                eidos_ui_tap((cx - mx) * MAP_SW / tw, (cy - my) * MAP_SH / th, 3);
+            }
+        } else if (scr != NULL) {
             ui_blit_screen(c, px, py, scr, sx, sy, sw, sh, k, 0);
             /* the picture is a grid of 8 by 8 DS pixel cells; a click on a
              * cell taps the game's screen at its centre */

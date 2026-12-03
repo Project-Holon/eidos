@@ -206,9 +206,31 @@ void ui_game_text_fill(int arc, int member, u32 idx, const char *const *slots, i
 const UiImage *ui_item_icon(u16 item);
 const UiImage *ui_mon_icon(u16 species, u8 form, int frame);
 /* One of the game's small pictures: frame `frame` of sequence `seq` of an
- * archive's characters, colours, cells and sequences (its members), with
- * where its top left corner lies from the sprite's place. */
-const UiImage *ui_cell_picture(const char *path, int chr, int clr, int cer, int anr, int seq, int frame, int *ox, int *oy);
+ * archive's characters, colours, cells and sequences (its members), `zoom`
+ * times its size (4096: its own), with where its top left corner lies from
+ * the sprite's place. */
+typedef struct UiSheet {
+    const char *path;
+    int chr, clr, cer, anr;
+} UiSheet;
+const UiImage *ui_cell_picture(const UiSheet *sheet, int seq, int frame, s32 zoom, int *ox, int *oy);
+/* A colour of the game's letters (the palette its text windows use, a/0/2/3
+ * member 5): 0xRRGGBB. */
+u32 ui_text_colour(int index);
+
+/* A map the game shows on a DS screen, from the game's data (ds_map.c): an
+ * RGBA picture px of w x h. */
+int  ui_dsmap_ready(void);
+void ui_dsmap_ground(u8 *px, int w, int h, const UiImage *map, s32 scale, int sx, int sy);
+/* One of the game's sprites is shown. */
+int  ui_dsmap_shows(void *actor);
+/* One of the game's sprites, blended by eva and evb (16 and 0: as it is). */
+void ui_dsmap_sprite(u8 *px, int w, int h, void *actor, const UiSheet *sheet, int eva, int evb);
+/* The sprites of one of the game's units that use `character`, with a BG
+ * priority from lo to hi, the farthest back first. */
+void ui_dsmap_unit(u8 *px, int w, int h, const void *unit, u32 character, const UiSheet *sheet, int lo, int hi);
+/* A text window's words at its place, moved by (dx, dy). */
+void ui_dsmap_words(u8 *px, int w, int h, const void *window, int dx, int dy);
 const UiImage *ui_overworld(u16 sprite, int dir, int frame);  /* walk frames */
 /* Another player's walking figure in that player's look (engine/avatar):
  * Hilbert or Hilda in its colours; the last looks asked for are kept. */
@@ -265,6 +287,10 @@ int ui_held_kind(u32 item);
  * colour.  A row's drawing takes it with ui_party_row_take_held. */
 void ui_party_row_held(int kind);
 int ui_party_row_take_held(void);
+/* The height of the party rows drawn from now on (0: their own, 30): a
+ * style that draws its own rows takes it where its room is short. */
+void ui_party_row_height(int h);
+int  ui_party_row_height_now(void);
 const UiImage *ui_mon_front(u16 species, u8 form, int shiny);
 /* The front as the game animates it: the idle loop at `t` frames, and
  * where the rig's origin (the point its frames line up on) falls in the

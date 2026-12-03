@@ -1135,14 +1135,17 @@ static UiOwned *cell_image_scaled(const G2dNcgr *g, const G2dCell *cell, const G
 static struct {
     const char *path;
     s16 chr, clr, cer, anr, seq, frame;
+    s32 zoom;
     s16 ox, oy;
     u8 used;
     UiOwned *im;
 } g_cell[CELL_KEPT];
 static int g_cell_next;
 
-const UiImage *ui_cell_picture(const char *path, int chr, int clr, int cer, int anr, int seq, int frame, int *ox, int *oy)
+const UiImage *ui_cell_picture(const UiSheet *sheet, int seq, int frame, s32 zoom, int *ox, int *oy)
 {
+    const char *path = sheet->path;
+    const int chr = sheet->chr, clr = sheet->clr, cer = sheet->cer, anr = sheet->anr;
     u8 *dc, *dp, *de, *da;
     u32 cs = 0, ps = 0, es = 0, as = 0, cell = 0;
     G2dNcer e;
@@ -1152,7 +1155,7 @@ const UiImage *ui_cell_picture(const char *path, int chr, int clr, int cer, int 
 
     for (i = 0; i < CELL_KEPT; i++) {
         if (g_cell[i].used && g_cell[i].chr == chr && g_cell[i].clr == clr && g_cell[i].cer == cer && g_cell[i].anr == anr
-            && g_cell[i].seq == seq && g_cell[i].frame == frame && strcmp(g_cell[i].path, path) == 0) {
+            && g_cell[i].seq == seq && g_cell[i].frame == frame && g_cell[i].zoom == zoom && strcmp(g_cell[i].path, path) == 0) {
             break;
         }
     }
@@ -1168,6 +1171,7 @@ const UiImage *ui_cell_picture(const char *path, int chr, int clr, int cer, int 
         g_cell[i].anr = (s16)anr;
         g_cell[i].seq = (s16)seq;
         g_cell[i].frame = (s16)frame;
+        g_cell[i].zoom = zoom;
         dc = path_member(path, (u32)chr, &cs);
         dp = path_member(path, (u32)clr, &ps);
         de = path_member(path, (u32)cer, &es);
@@ -1193,7 +1197,7 @@ const UiImage *ui_cell_picture(const char *path, int chr, int clr, int cer, int 
                         if (g2d_palette_append_nclr(&pal, dp, ps) == 0) {
                             g_cell[i].im = cell_image_scaled(&g, &e.cells[cell], &pal,
                                                              e.mapping_type >= 1u && e.mapping_type <= 3u ? e.mapping_type : 0u,
-                                                             fr.sx, fr.sy, &x0, &y0);
+                                                             (s32)(((s64)fr.sx * zoom) >> 12), (s32)(((s64)fr.sy * zoom) >> 12), &x0, &y0);
                         }
                         g2d_palette_free(&pal);
                         g2d_ncgr_free(&g);
@@ -1219,10 +1223,33 @@ const UiImage *ui_cell_picture(const char *path, int chr, int clr, int cer, int 
     return g_cell[i].im != NULL ? &g_cell[i].im->im : NULL;
 }
 
+static u16 g_letter[16];
+static int g_letter_ok;
+
+u32 ui_text_colour(int index)
+{
+    if (!g_letter_ok) {
+        u32 ps = 0;
+        u8 *pal = path_member("a/0/2/3", 5, &ps);
+
+        if (pal == NULL || read_pal16(pal, ps, 0, g_letter) != 0) {
+            memset(g_letter, 0xFF, sizeof g_letter);
+        }
+        free(pal);
+        g_letter_ok = 1;
+    }
+    {
+        u32 c = g_letter[index & 15];
+
+        return ((c & 31u) * 255u / 31u) << 16 | (((c >> 5) & 31u) * 255u / 31u) << 8 | (((c >> 10) & 31u) * 255u / 31u);
+    }
+}
+
 static void cell_pictures_drop(void)
 {
     int i;
 
+    g_letter_ok = 0;
     for (i = 0; i < CELL_KEPT; i++) {
         free_images(&g_cell[i].im, 1);
         g_cell[i].used = 0;
