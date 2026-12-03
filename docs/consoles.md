@@ -397,9 +397,10 @@ another library with the same file names).
   `_MainSaveDesc`, read by SAVEDATA_BuildLayout, is the first one met), and
   Win32 with `BW_DS_IDENTITY=0` stops even earlier on a host address handed
   to `bw_ds_ptr`.  Done so far (2026-11-07), testable on Win32 with
-  `BW_DS_IDENTITY=0`: the data scan (sdk/armdata.c) also turns every main
-  RAM address in the data ranges into its host byte (374 words in the
-  ARM9 image), `bw_ds_ptr` hands back a value no DS memory backs as the
+  `BW_DS_IDENTITY=0`: the data pointers the metadata misses are listed
+  (`UNLISTED_DATA_POINTERS`, tools/armdata.py; until 2026-12-03 every word
+  in main RAM's range was taken for one, which broke about 390 numbers,
+  82 pairs of the sine table among them), `bw_ds_ptr` hands back a value no DS memory backs as the
   host pointer it already is, and the archive opener (sdk/fs.c) takes a
   converted table entry as the string.  The boot, the save system and the
   title's overlays now run, to frame 348 of the opening.  The next stop is

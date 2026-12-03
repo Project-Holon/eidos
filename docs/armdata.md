@@ -101,7 +101,10 @@ only when it points at a label the disassembler knew, and
 table at 0x0209DA28 holds 69 {id, size, init} entries, and most of its
 function words carry no annotation. A data pointer the metadata misses is
 harmless where the address space is identity-mapped (docs/boot.md,
-"Identity mapping"): the DS address is the host address. A code pointer is
+"Identity mapping"): the DS address is the host address. The Vita has no such
+mapping, so the 16 the metadata misses in the ARM9's data are listed in
+`tools/armdata.py` (`UNLISTED_DATA_POINTERS`: the save descriptors and the C
+library's streams). A code pointer is
 not: calling 0x0200745D jumps into the copied ARM bytes. So the generator
 also lists every function the build defines, by the value a pointer to it
 holds (its DS entry, bit 0 set for Thumb: the instruction set comes from the

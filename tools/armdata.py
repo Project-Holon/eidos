@@ -1134,6 +1134,22 @@ class Model:
 
     # -- relocations ---------------------------------------------------------
 
+    # ARM9 data pointers data_objects.json types as numbers (aletheia
+    # 1b81d55f7b): every word of the ARM9's data that holds the address of a
+    # data object and is not listed, found by going through all the words in
+    # main RAM's range (docs/armdata.md).
+    UNLISTED_DATA_POINTERS = {
+        0x0209D938: 0x0209DA28,                         # _MainSaveDesc
+        0x0209D950: 0x0209D8CC, 0x0209D968: 0x0209D92C, # _ExtraSaveDescs
+        0x0209D980: 0x0209D920, 0x0209D998: 0x0209D914,
+        0x0209D9B0: 0x0209D908, 0x0209D9C8: 0x0209D8D8,
+        0x0209D9E0: 0x0209D8F0, 0x0209D9F8: 0x0209D8E4,
+        0x0209DA10: 0x0209D8FC,
+        0x020A874C: 0x02153EAC, 0x020A8754: 0x02153EAC, # gMslStream0 to 2
+        0x020A8798: 0x02153DAC, 0x020A87A0: 0x02153DAC,
+        0x020A87E4: 0x02153CAC, 0x020A87EC: 0x02153CAC,
+    }
+
     def _collect_relocations(self, args):
         relocs = {}
         source = {}
@@ -1170,6 +1186,11 @@ class Model:
                 continue
             relocs[loc] = tgt
             source[loc] = "listing"
+        if self.region == "arm9" and lo == 0x0209D86C:
+            for loc, tgt in self.UNLISTED_DATA_POINTERS.items():
+                if loc not in relocs:
+                    relocs[loc] = tgt
+                    source[loc] = "port"
         self.reloc_skipped_port = []
         self.relocs = []
         for loc in sorted(relocs):
