@@ -56,6 +56,12 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Tag Log**: Added the C-Gear Tag Log to the one-screen layout across all three interface styles (Kosmos, Plasma, and Harmonia). It displays the passer-by list (trainer icon on their color, greeting, and research rank) alongside the selected passer-by's profile: work, hobby, play time, home region, Easy Chat phrase, times thanked, passers-by count, pass-by time and activity, trainer portrait, and location on the Unova map. `A` thanks the selected passer-by, `Y` writes a message to passers-by, and `B` goes back. In Plasma, the profile opens as a slide-in sheet over the list (`A` opens it, `B` closes it). Pass Powers are not yet available from this screen.
 - **C-Gear Help**: Added the 12-page C-Gear help manual to the one-screen layout as a card displaying the game's original icons and text. `L` and `R` turn pages, and `B` closes the card.
 - **C-Gear Sheet**: Replaced the second `C-GEAR` tile (which opened a floating DS touch screen over the field) with a power tile (`C-GEAR`, `On`/`Off`) and `SURVEY RADAR`, `TAG LOG`, and `HELP` tiles. In Kosmos, the sheet now opens below the `C-GEAR` button to match Plasma and Harmonia, preventing the fast-forward badge from overlapping its last tile.
+- **Prepare Battle Assets**: Added a first-launch step after the style chooser that builds the 3D models for every real-map battle (179 models, 41 MB), so the first battle in each place starts faster. Available on all platforms.
+- **Maps**: Redrew the Town Map, the Pokédex `AREA` map, and the Entralink map from game data at window resolution instead of copying the DS screen. The Town Map has its own colors in Plasma.
+- **PC Boxes**: Rebuilt PC box messages, lists, and `YES`/`NO` prompts from the game's own text. The Summary and the Bag opened from a box now use their one-screen versions.
+- **Pokédex Search**: Rebuilt search marks and body shapes from game data, listed every choice, and fitted the page to small windows.
+- **Online Screens**: Added one-screen versions of the Wi-Fi login and connection error, the C-Gear's `ONLINE` page, and the `GAME SYNC` scene in all three interface styles.
+- **Name Entry & Dowsing Machine**: Rebuilt the name entry prompt and the Dowsing Machine from game data.
 
 ### Controls & Input
 - **In-Game Settings**: The field menu's `OPTIONS` now opens the full `Settings` screen so controls can be rebound without returning to the title menu. A new `Game` tab holds the base-game options (`Text speed`, `Battle scene`, `Battle style`, `Sound`, `Save before IR`), applying changes immediately without a `CONFIRM` step. `Mods` and `Network` remain on the title menu.
@@ -75,6 +81,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 ### Real-Map Battles
 - **Colosseum**: Completed the Union Room Colosseum for one-screen link battles, adding the missing south wall with slanted corners and a recessed entrance passage over the entry mat to close the open void.
 - **Generated Wall Shading**: Fixed diagonal shading seams on generated back faces mirrored from vertex-colored geometry (previously flattened to one averaged color per triangle instead of preserving the source's per-vertex gradient), affecting the Driftveil Gym lifts and arrow signs, Opelucid Gym statues, Village Bridge street lamps, Abundant Shrine house roof, and a round-ended building in Undella Town.
+- **Memory Use**: Reduced peak memory for building battle maps. Route 3, the largest one measured, needs 119 MB instead of 190 MB, with identical output. The previous battle's map is freed before the next one loads.
 
 ### Engine & Performance
 - **Frame Skipping Under Load**: Skips rendering frames dropped from display (up to three in a row) when the game falls two or more frames behind, improving performance on slow hardware. Game logic still runs every frame.
@@ -86,15 +93,22 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **2D Drawing**: Screens that the CPU draws, such as the title screen, cost less processor time.
 - **File Reads**: Small game data files are read from storage once. The battle screen opened one every frame, and the menu after the title opened every save file several times a frame.
 - **One-Screen Interface**: See-through panels, the dimmed screen behind the menu, and battle messages take less CPU time to draw.
+- **Battle Start Stutter**: Textures for real-map battles are prepared in the background. With the OpenGL renderer they are sent to the GPU over several frames, starting at the encounter.
+- **Data Files**: Game data files stay open between uses. Loading a battle opened about a hundred files on consoles.
+- **Dual-GPU Laptops**: Windows laptops with two graphics chips now run the game on the faster one.
+- **Saved Battle Models**: Fixed 64-bit and console builds keeping outdated battle models after an update.
 
 ### Consoles
 - **PS Vita Overworld**: Fixed the PS Vita build stopping after the main menu: builds made without a ROM image treated 28 function pointers in the game's graphics loader table as data, causing the Vita to execute the original DS code behind them. The overworld now loads and runs.
 - **PS Vita Menu Screens**: Fixed the Bag and party screens crashing the PS Vita build in the Vita3K emulator because the field menu screen table stored each screen's data address as a raw DS address (caught only by a console's fault handler). Also fixed per-frame invalid memory accesses in the Pokédex list and Hall of Fame from the same cause.
-- **PS Vita Battle Background**: Fixed battles on the PS Vita build rendering on a black background when one-screen mode requested the real-map scene (unsupported by the Vita renderer) and hid the native battle background. Battles there keep the original background.
+- **PS Vita Battle Background**: Fixed battles on the PS Vita build rendering on a black background when one-screen mode requested the real-map scene (unsupported by the Vita renderer) and hid the native battle background. Battles there kept the original background until real-map battles were added (below).
 - **Real-Map Battle Fallback**: Fixed one-screen battles rendering on a black background instead of falling back to the `Original` battle backdrop when the real-map scene fails to build (for example, on a console without enough memory for a large zone's map).
 - **PS Vita Memory, Clocks & Cores**: The PS Vita build requests the extended memory budget (about 365 MiB instead of 256 MiB), runs the CPU at 444 MHz with maximum bus and GPU clocks, and uses all three application cores for rendering (previously one). Fixed a post-title-screen crash caused by undersized thread stacks.
 - **Console Network Calls**: Fixed native console builds linking the port's network code to the game's own `connect`, `recv`, `send`, `shutdown`, and `socket` functions instead of the system socket functions, which broke multiplayer and all other network features on the PS Vita.
 - **PS Vita GPU 3D**: Added GPU-accelerated 3D rendering for the PS Vita build, enabled by default (add `EIDOS_VITA_GPU3D=0` to `ux0:data/eidos/env.txt` for CPU 3D rendering). The one-screen layout renders the overworld, title screen, and main menu full-window instead of at the CPU rasteriser's DS resolution, reaching 100% speed and 60 FPS in the overworld on the Vita3K emulator (up from 60-70% speed and 16-20 FPS, not yet measured on a console). Edge marking is not rendered, and scenes with fog fall back to the CPU rasteriser.
+- **PS Vita Real-Map Battles**: Enabled real-map battles on the PS Vita build by default. Tested in the Vita3K emulator only. Choose `Original` under `Settings > Extras > Battle backdrop` to turn them off.
+- **PS Vita Camera & Maps**: Fixed the camera zooming to the wrong spot after `START` on the title screen and black screens on map changes, caused by about 390 numbers being treated as memory addresses.
+- **Console Icons**: Added app icons for the Switch and the PS Vita, and PS Vita LiveArea art.
 - **Nintendo Switch Speed**: Reading the 3D picture back from the GPU no longer waits once per row. In an emulator the field went from 50% to 100% game speed (#67).
 - **Nintendo Switch Sound**: Fixed the sound stopping for good when the game ran slow, which left the title screen unresponsive.
 - **Nintendo Switch Battle Maps**: Fixed real-map battles in large outdoor areas, such as Route 3 and Pinwheel Forest, falling back to the `Original` backdrop. The game could use only half of its memory, and now takes 1 GB when the console has it to spare.
@@ -120,6 +134,11 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Pokédex Search**: Fixed the one-screen Pokédex search page (#64). The row under the cursor is highlighted, lists show one scrolling column as on the DS (`LEFT` and `RIGHT` turn pages), the `FORM` list shows the game's shape pictures instead of an empty list, `START` runs the search, and the search message and progress bar appear while it runs.
 - **Badge Card**: Fixed the badge picture on the card shown after receiving a badge extending outside the card's icon box and over the message (#65). Pictures larger than an item icon are cropped to the badge and fitted in the box, in all three styles.
 - **Badge Cut-In**: Receiving a badge in the one-screen layout now plays the game's own cut-in (the League mark, the badge case opening, the badge placed in its slot) at the DS screen's size instead of a static showcase, followed by the badge card over the message (#65).
+- **First-Launch Flicker**: Fixed the main menu flashing before the style chooser.
+- **Season Change**: Fixed the season's name showing as a black screen in the one-screen layout.
+- **Wi-Fi Features**: Fixed features that cannot connect stopping the game. They now show the game's connection error.
+- **Pokédex Labels**: Fixed type tags covering a Pokémon's name, and added the season's name.
+- **Plasma Menus**: Fixed the six party rows of the X menu overlapping the band in small windows, and the color strip on `WIRELESS` tiles not following the slanted corner.
 - **Lines Above Sprites**: Fixed thin stray lines above characters and on some surfaces with the OpenGL renderer, where edge smoothing picked up texture pixels from outside the polygon (#62).
 - **Pinwheel Forest Rails**: Fixed a blue strip at the end of the rails and a trainer standing with their feet under the grass in real-map battles (#62).
 - **Pond Reflections**: Fixed ponds showing two colors with a straight edge in real-map battles (#62).
