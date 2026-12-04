@@ -1381,6 +1381,33 @@ static void boot_capture_run(BootRun *run, const BootCapture *c)
 
 #if EIDOS_BOOT_SDL
 /*
+ * The layout the player last played in: the launcher's Remaster and Classic
+ * buttons choose it for one run (--layout one, --two-screens) and the
+ * settings do not keep that.  A normal windowed start writes it beside the
+ * settings (last_layout.txt) as it begins and whenever it changes;
+ * --preview-move and --test-saves runs read it and never write it
+ * (boot_last_layout_find).
+ */
+static char g_last_layout[1100];        /* the file; "": not kept by this run */
+
+static void boot_last_layout_keep(int layout)
+{
+    static const char *const names[3] = { "vertical", "horizontal", "one" };
+    static int was = -1;
+    FILE *f;
+
+    if (layout == was || layout < 0 || layout > 2 || g_last_layout[0] == '\0') {
+        return;
+    }
+    was = layout;
+    f = bw_fopen_utf8(g_last_layout, "wb");
+    if (f != NULL) {
+        fprintf(f, "%s\n", names[layout]);
+        fclose(f);
+    }
+}
+
+/*
  * The one-screen layout, once per frame before the frame is rendered: tell
  * the interface layer when the layout changes, and in layout ONE ask it
  * what to show (eidos_ui_frame), hand the view and the canvas to the
@@ -1404,6 +1431,7 @@ static void boot_ui_frame(BootRun *run)
     }
     /* (with a presenter that cannot show the interface, the one-screen
      * layout is the game's two screens and the game's own controls) */
+    boot_last_layout_keep(eidos_platform_layout(run->plat));
     one = eidos_platform_layout(run->plat) == EIDOS_LAYOUT_ONE && eidos_platform_presents_ui(run->plat);
     if (one != was_one) {
         was_one = one;
@@ -3812,6 +3840,7 @@ static int g_profile_given;         /* --profile-dir */
 static int g_standalone_flag;       /* --standalone */
 static int g_import_only;           /* --import-old-saves */
 static const char *g_tidy_only;     /* --tidy-saves <folder> */
+static const char *g_test_saves;    /* --test-saves <folder>                  */
 static unsigned g_preview_move;     /* --preview-move <id>                    */
 static unsigned g_preview_a = 25;   /* --preview-species <attacker> <defender> */
 static unsigned g_preview_b = 504;  /* (Pikachu on Patrat when not given)     */
@@ -4353,6 +4382,52 @@ static void boot_preview_setup(void)
     bw_preview_set(g_preview_move, g_preview_a, g_preview_b);
 }
 
+#if EIDOS_BOOT_SDL
+/* The layout kept beside the profile's settings (boot_last_layout_keep): a
+ * preview's and a test's runs begin in it, unless the command line names
+ * one; a normal start with a window will write it. */
+static int g_layout_given;          /* --layout or --two-screens was given */
+static char g_last_layout_read[16]; /* the kept one, for a preview or a test */
+
+static void boot_last_layout_find(int argc, char **argv)
+{
+    const char *set = eidos_settings_path();
+    const char *end = NULL, *c;
+    char path[1100];
+    int i, window = argc < 2;
+    FILE *f;
+
+    for (c = set != NULL ? set : ""; *c != '\0'; c++) {
+        if (*c == '/' || *c == '\\') {
+            end = c + 1;
+        }
+    }
+    if (end == NULL || (size_t)(end - set) + 20u > sizeof path) {
+        return;
+    }
+    snprintf(path, sizeof path, "%.*slast_layout.txt", (int)(end - set), set);
+    for (i = 1; i < argc; i++) {
+        g_layout_given |= strcmp(argv[i], "--layout") == 0 || strcmp(argv[i], "--two-screens") == 0;
+        window |= strcmp(argv[i], "--window") == 0 || strcmp(argv[i], "--standalone") == 0;
+    }
+    if (g_preview_move == 0 && g_test_saves == NULL) {
+        if (window) {
+            snprintf(g_last_layout, sizeof g_last_layout, "%s", path);
+        }
+        return;
+    }
+    f = bw_fopen_utf8(path, "rb");
+    if (f != NULL) {
+        char got[16] = "";
+
+        if (fscanf(f, "%15s", got) == 1 && (strcmp(got, "one") == 0 || strcmp(got, "vertical") == 0 || strcmp(got, "horizontal") == 0)) {
+            snprintf(g_last_layout_read, sizeof g_last_layout_read, "%s", got);
+        }
+        fclose(f);
+    }
+}
+#endif
+
 /*
  * --test-saves <folder>: kenon's test runs of a mod.  The saves, their
  * per-mod files and the settings live in <folder>, never in the profile.
@@ -4362,7 +4437,6 @@ static void boot_preview_setup(void)
  * runs continue the folder's own save, so one playthrough lasts across a
  * mod's edits.  Everything else is a normal start.
  */
-static const char *g_test_saves;     /* --test-saves <folder>             */
 
 #if EIDOS_BOOT
 typedef struct TestModCopy {
@@ -4823,6 +4897,7 @@ int main(int argc, char **argv)
 #endif
 #if EIDOS_BOOT_SDL
     boot_profile_first(argc, argv);
+    boot_last_layout_find(argc, argv);      /* (the profile's settings, before a preview's copy of them) */
     boot_preview_setup();
     boot_test_saves_setup();
     boot_share_reference("handler_params.json");
@@ -4959,6 +5034,16 @@ int main(int argc, char **argv)
             return 2;
         }
     }
+#if EIDOS_BOOT_SDL
+    if (g_last_layout_read[0] != '\0' && !g_layout_given) {
+        char opt[] = "--layout", *lay[2];
+        int k = 0;
+
+        lay[0] = opt;
+        lay[1] = g_last_layout_read;
+        (void)eidos_settings_parse_arg(2, lay, &k);
+    }
+#endif
 
     if (g_mod_log != NULL) {
         if (freopen(g_mod_log, "w", stderr) == NULL) {

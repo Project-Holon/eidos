@@ -3817,6 +3817,26 @@ int eidos_ui_script_quit(void)
 
 extern void bw_battle_view_game_frame(void) __attribute__((weak));     /* sdk/battle_view.c, eidos_boot only */
 
+/* With the two DS screens shown, eidos_ui_frame does not run and g_scene would stay "fallback".  A test script and
+ * --preview-move go by the scene's name there too: the recipes' own matches read the game's state, and nothing is
+ * drawn. */
+static void scene_without_interface(void)
+{
+    u32 i, j;
+
+    g_scene = "fallback";
+    for (i = 0; i < eidos_ui_group_count; i++) {
+        const EidosUiRecipeGroup *g = &eidos_ui_groups[i];
+
+        for (j = 0; j < *g->count; j++) {
+            if (g->recipes[j]->match != NULL && g->recipes[j]->match()) {
+                g_scene = g->recipes[j]->name;
+                return;
+            }
+        }
+    }
+}
+
 void eidos_ui_game_frame(void)
 {
     g_try_game_frames++;
@@ -3833,6 +3853,9 @@ void eidos_ui_game_frame(void)
     }
     battle_only();
     battle_only_watch();
+    if (!g_enabled && (bw_preview_move() != 0 || ui_getenv("EIDOS_UI_SCRIPT") != NULL)) {
+        scene_without_interface();
+    }
     if (!eidos_ui_battle_only()) {
         debug_party();
         debug_held();

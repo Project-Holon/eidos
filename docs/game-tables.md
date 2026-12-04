@@ -251,7 +251,10 @@ optionally `--preview-species <attacker> <defender>`, defaulting to
 Pikachu attacking Patrat). It loads a copy of the profile's save without
 modifying the original, opens a battle, and loops the animation until
 the window closes. No turns execute and no damage is dealt. An unknown
-move ID exits with code 2 and prints an error to stderr.
+move ID exits with code 2 and prints an error to stderr. The preview, like
+`--test-saves`, opens in the layout the player last played in (one screen,
+or two screens stacked or side by side), unless `--layout` or
+`--two-screens` names one.
 
 ## particles.txt
 
