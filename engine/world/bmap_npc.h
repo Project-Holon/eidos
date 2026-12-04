@@ -56,6 +56,11 @@ int  bmap_npc_trainer_code(int trainer_id);
 int  bmap_npc_species_code(int species);
 int  bmap_npc_picture(unsigned obj_code, int dir, unsigned char **rgba, int *w, int *h,
                       float *world_w, float *world_h);
+/* For a tool that plays a character's walk (tools/scene-editor): the animation id of an object code (the row of the
+ * game's sBlactAnimeTable), -1 when it is no billboard; and one cell of its sheet, 0x4000 set when it is mirrored,
+ * as that table's lists name it (the picture as bmap_npc_picture's). */
+int  bmap_npc_anim(unsigned obj_code);
+int  bmap_npc_cell(unsigned obj_code, unsigned cell, unsigned char **rgba, int *w, int *h, float *world_w, float *world_h);
 /* Adds the 3D objects of `npcs` (those with model_file >= 0) to a scene just
  * built by bmap_build (not a bmap_copy): vertices, draws and textures are
  * appended and belong to the scene.  Call it before the scene is copied or

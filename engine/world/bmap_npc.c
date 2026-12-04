@@ -140,50 +140,91 @@ static void mirror(u8 *rgba, int w, int h)
     }
 }
 
+/* One cell of a billboard's sheet; 0 and a malloc'd picture with its size. */
+static int sheet_cell(const u8 *r, unsigned cell, int flip, u8 **rgba, int *w, int *h, float *world_w, float *world_h)
+{
+    const unsigned msize = r[7];
+    long size;
+    u8 *btx;
+    int cw, rc;
+
+    if (msize > 2u) {
+        return -1;
+    }
+    cw = k_cell[msize];
+    btx = member("a/0/4/9", rd16(r + 0x10), &size);
+    if (btx == NULL) {
+        return -1;
+    }
+    rc = bmap_btx_cell(btx, (size_t)size, cw, cw, cell, rgba);
+    free(btx);
+    if (rc != 0) {
+        return -1;
+    }
+    if (flip) {
+        mirror(*rgba, cw, cw);
+    }
+    *w = *h = cw;
+    *world_w = *world_h = 2.0f * ((float)k_draw[msize] / 4096.0f) * BOARD_SCALE;
+    return 0;
+}
+
+/* The parameter record of a billboard's object code; NULL for anything else. */
+static const u8 *billboard(unsigned code, const u8 *params, long psize)
+{
+    const unsigned idx = param_index(code);
+    const u8 *r = params + 4 + idx * PARAM_RECORD;
+
+    if ((code >= 162u && code <= 177u)      /* an event variable decides the code */
+        || 4 + (long)(idx + 1u) * PARAM_RECORD > psize || r[2] != 1u) {
+        return NULL;
+    }
+    return r;
+}
+
+int bmap_npc_anim(unsigned obj_code)
+{
+    long psize = 0;
+    u8 *params = member("a/0/4/8", 0, &psize);
+    const u8 *r = params != NULL ? billboard(obj_code, params, psize) : NULL;
+    int anim = r != NULL ? (int)r[9] : -1;
+
+    free(params);
+    return anim;
+}
+
+int bmap_npc_cell(unsigned obj_code, unsigned cell, unsigned char **rgba, int *w, int *h, float *world_w, float *world_h)
+{
+    long psize = 0;
+    u8 *params = member("a/0/4/8", 0, &psize);
+    const u8 *r = params != NULL ? billboard(obj_code, params, psize) : NULL;
+    int rc = r != NULL ? sheet_cell(r, cell & 0x3FFu, (cell & 0x4000u) != 0, rgba, w, h, world_w, world_h) : -1;
+
+    free(params);
+    return rc;
+}
+
 /* The standing picture of one object code facing `dir`.  Returns 0 and a
  * malloc'd picture with its size, or -1 (model, invisible, alias, missing
  * file); `off` gets the object code's own offset (map units). */
 static int picture(unsigned code, int dir, const u8 *params, long psize, u8 **rgba,
                    int *w, int *h, float *world_w, float *world_h, float off[3])
 {
-    const u8 *r;
-    unsigned idx = param_index(code), anim, msize;
+    const u8 *r = billboard(code, params, psize);
+    unsigned anim;
     unsigned char st;
-    long size;
-    u8 *btx;
-    int cw, rc;
 
-    if (code >= 162u && code <= 177u) {
-        return -1;                      /* an event variable decides the code */
-    }
-    if (4 + (long)(idx + 1u) * PARAM_RECORD > psize) {
+    if (r == NULL) {
         return -1;
     }
-    r = params + 4 + idx * PARAM_RECORD;
-    if (r[2] != 1u) {                   /* not a billboard */
-        return -1;
-    }
-    msize = r[7];
     anim = r[9];
-    if (msize > 2u || anim >= 30u || k_stand[anim][dir & 3] == NO_FRAME) {
+    if (anim >= 30u || k_stand[anim][dir & 3] == NO_FRAME) {
         return -1;
     }
     st = k_stand[anim][dir & 3];
-    cw = k_cell[msize];
-    btx = member("a/0/4/9", rd16(r + 0x10), &size);
-    if (btx == NULL) {
+    if (sheet_cell(r, st & 0x3Fu, (st & MIRROR) != 0, rgba, w, h, world_w, world_h) != 0) {
         return -1;
     }
-    rc = bmap_btx_cell(btx, (size_t)size, cw, cw, st & 0x3Fu, rgba);
-    free(btx);
-    if (rc != 0) {
-        return -1;
-    }
-    if (st & MIRROR) {
-        mirror(*rgba, cw, cw);
-    }
-    *w = *h = cw;
-    *world_w = *world_h = 2.0f * ((float)k_draw[msize] / 4096.0f) * BOARD_SCALE;
     off[0] = (float)(signed char)r[0x0D];
     off[1] = (float)(signed char)r[0x0E];
     off[2] = (float)(signed char)r[0x0F];

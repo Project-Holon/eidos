@@ -13,6 +13,9 @@
  * A running field is ready, so it still steps once a frame.  At original
  * this is the matched function.
  *
+ * After each step the scenes changed for wide screens go on
+ * (sdk/scene_walks.c).
+ *
  * The function keeps the game's signature, so the unit's own prototype
  * stays.
  */
@@ -24,6 +27,7 @@ struct FieldMap;
 extern int FIELDMAP_Main(struct GameSystem *gameSystem, struct FieldMap *fieldMap);
 extern int FIELDMAP_IsReady(struct FieldMap *fieldMap);
 extern int eidos_field_transition(void);
+extern void eidos_scene_field(void *gameSystem, void *fieldMap);        /* sdk/scene_walks.c */
 
 /* the most steps one frame runs: a field builds in about 12 */
 #define FIELD_STEPS_PER_FRAME 64
@@ -39,6 +43,7 @@ int FIELDMAP_ProcMain(struct GfProc *proc, int *seq, struct GameSystem *gameSyst
         if (FIELDMAP_Main(gameSystem, fieldMap) == 1) {
             return 1;
         }
+        eidos_scene_field(gameSystem, fieldMap);
         if (eidos_field_transition() == 0 || FIELDMAP_IsReady(fieldMap) != 0
             || ++steps >= FIELD_STEPS_PER_FRAME) {
             return 0;

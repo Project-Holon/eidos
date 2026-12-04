@@ -1,0 +1,800 @@
+# The field scripts' commands (c: number, function, the arguments it reads: v a value, p a variable, h u16,
+# w s32, b u8) and the characters' movement commands (m: number, function).
+c	0	SCRIPT_WORK_CmdNop	
+c	1	SCRIPT_WORK_CmdDummy	
+c	2	SCRIPT_WORK_CmdHalt	
+c	3	SCRIPT_WORK_CmdTimeWait	h
+c	4	SCRIPT_WORK_CmdCall	w
+c	5	SCRIPT_WORK_CmdReturn	
+c	6	SCRIPT_WORK_CmdDebugWork	v
+c	7	SCRIPT_WORK_CmdDebugStack	v
+c	8	SCRIPT_WORK_CmdPushConst	h
+c	9	SCRIPT_WORK_CmdPushWorkValue	v
+c	10	SCRIPT_WORK_CmdPopToWork	p
+c	11	SCRIPT_WORK_CmdPopDiscard	
+c	12	SCRIPT_WORK_CmdAdd	
+c	13	SCRIPT_WORK_CmdSub	
+c	14	SCRIPT_WORK_CmdMul	
+c	15	SCRIPT_WORK_CmdDiv	
+c	16	SCRIPT_WORK_CmdPushEventFlag	v
+c	17	SCRIPT_WORK_CmdCompareStack	h
+c	18	SCRIPT_WORK_CmdAndWork	pv
+c	19	SCRIPT_WORK_CmdOrWork	pv
+c	20	SCRIPT_WORK_CmdLoadRegValue	bb
+c	21	SCRIPT_WORK_CmdSetLocalU32	bw
+c	22	SCRIPT_WORK_CmdCopyLocal	bb
+c	23	SCRIPT_WORK_CmdCompareRegs	bb
+c	24	SCRIPT_WORK_CmdCompareRegConst	bb
+c	25	SCRIPT_WORK_CmdCompareWorkConst	ph
+c	26	SCRIPT_WORK_CmdCompareWorks	pp
+c	27	SCRIPT_WORK_CmdChangeScript	h
+c	28	SCRIPT_WORK_CmdCallScript	h
+c	29	SCRIPT_WORK_CmdEnd	
+c	30	SCRIPT_WORK_CmdJump	w
+c	31	SCRIPT_WORK_CmdIfJump	bw
+c	32	SCRIPT_WORK_CmdIfCall	bw
+c	33	SCRIPT_WORK_CmdSetProcAction	h
+c	34	SCRIPT_WORK_CmdGetContinueFlag	p
+c	35	SCRIPT_WORK_CmdSetEventFlag	v
+c	36	SCRIPT_WORK_CmdResetEventFlag	v
+c	37	SCRIPT_WORK_CmdCheckEventFlag	vp
+c	38	SCRIPT_WORK_CmdAddWork	pv
+c	39	SCRIPT_WORK_CmdSubWork	pv
+c	40	SCRIPT_WORK_CmdLoadWorkConst	ph
+c	41	SCRIPT_WORK_CmdCopyWork	pp
+c	42	SCRIPT_WORK_CmdLoadWorkValue	pv
+c	43	SCRIPT_WORK_CmdMulWork	pv
+c	44	SCRIPT_WORK_CmdDivWork	pv
+c	45	SCRIPT_WORK_CmdModWork	pv
+c	46	SCRIPT_WORK_CmdCallFieldCommand	
+c	47	SCRIPT_WORK_CmdPopAllBgm	
+c	48	SCRIPT_WORK_CmdCallScriptEvent	
+c	49	SCRIPT_WORK_CmdWaitKeyDecide	
+c	50	SCRIPT_WORK_CmdWaitKeyAny	
+c	51	SCRCMD_MSGWIN_CmdSetAutoMode	h
+c	52	SCRCMD_MSGWIN_CmdInfoSysWinMsg	vh
+c	53	SCRCMD_MSGWIN_CmdInfoSysWinMsgNow	vh
+c	54	SCRCMD_MSGWIN_CmdCloseInfoSysWin	
+c	55	SCRCMD_MSGWIN_CmdSetTimeIcon	v
+c	56	SCRCMD_MSGWIN_CmdPlainWinMsg	vb
+c	57	SCRCMD_MSGWIN_CmdClosePlainWin	
+c	58	SCRCMD_MSGWIN_CmdAddSubWinMsg	hvvh
+c	59	SCRCMD_MSGWIN_CmdDeleteSubWinMsg	h
+c	60	SCRCMD_MSGWIN_CmdBalloonWinMsg	vvvvv
+c	61	SCRCMD_MSGWIN_CmdBalloonWinMsgTarget	vvvv
+c	62	SCRCMD_MSGWIN_CmdCloseTalkWin	
+c	63	SCRCMD_MSGWIN_CmdCloseAllWins	
+c	64	SCRCMD_MSGWIN_CmdOpenMoneyWin	vv
+c	65	SCRCMD_MSGWIN_CmdCloseMoneyWin	
+c	66	SCRCMD_MSGWIN_CmdUpdateMoneyWin	
+c	67	SCRCMD_MSGWIN_CmdBgWinMsg	hh
+c	68	SCRCMD_MSGWIN_CmdCloseBgWin	
+c	69	SCRCMD_MSGWIN_CmdSpWinMsg	hh
+c	70	SCRCMD_MSGWIN_CmdCloseSpWin	
+c	71	SCRCMD_MSGWIN_CmdYesNoWin	p
+c	72	SCRCMD_MSGWIN_CmdBalloonWinMsgGender	vvvvvv
+c	73	SCRCMD_MSGWIN_CmdBalloonWinMsgSkipArg	vvvvvv
+c	74	SCRCMD_MSGWIN_CmdPlainWinMsgFrame1	vb
+c	75	SCRCMD_MSGWIN_CmdWaitMsgKey	
+c	76	SCRCMD_BufferPlayerName	b
+c	77	SCRCMD_BufferItemName	bv
+c	78	SCRCMD_BufferItemNameWithCount	bvvb
+c	79	SCRCMD_BufferItemNameAlt	bv
+c	80	SCRCMD_BufferConvertedEntryName	bv
+c	81	SCRCMD_BufferGroupEntryName	bv
+c	82	SCRCMD_BufferShortEntryName	bv
+c	83	SCRCMD_BufferPartyMonSpeciesName	bv
+c	84	SCRCMD_BufferPartyMonNickname	bv
+c	85	SCRCMD_BufferDaycareMonSpeciesName	bv
+c	86	SCRCMD_BufferCategoryEntryName	bv
+c	87	SCRCMD_BufferSpeciesName	bv
+c	88	SCRCMD_BufferSpeciesEntryName	bv
+c	89	SCRCMD_BufferPlaceName	bv
+c	90	SCRCMD_BufferEasyChatWord	bv
+c	91	SCRCMD_BufferDaycareMonNickname	bv
+c	92	SCRCMD_BufferNumber	bvv
+c	93	SCRCMD_MUSICAL_BufferString	bbv
+c	94	SCRCMD_BufferGroupedEntryName	bv
+c	95	SCRCMD_BufferByteEntryNameA	bv
+c	96	SCRCMD_BufferSignedEntryName	bv
+c	97	SCRCMD_BufferMapEntryNameA	bv
+c	98	SCRCMD_BufferMapEntryNameB	bv
+c	99	SCRCMD_BufferByteEntryNameB	bv
+c	100	SCRCMD_FLDMMDL_StartMmdlAnime	vw
+c	101	SCRCMD_FLDMMDL_WaitAnimeTasks	
+c	102	SCRCMD_FLDMMDL_GetMmdlMoveCode	pv
+c	103	SCRCMD_FLDMMDL_GetMmdlGridPos	vpp
+c	104	SCRCMD_FLDMMDL_GetPlayerGridPos	pp
+c	105	SCRCMD_FLDMMDL_AddMmdl	vvvvvv
+c	106	SCRCMD_FLDMMDL_GetMmdlEventFlag	vp
+c	107	SCRCMD_FLDMMDL_AddPartyFollowerMmdl	v
+c	108	SCRCMD_FLDMMDL_DeleteMmdl	v
+c	109	SCRCMD_FLDMMDL_InitMmdlGridPosition	vvvvv
+c	110	SCRCMD_FLDMMDL_GetPlayerDir	p
+c	111	SCRCMD_FLDMMDL_SearchMmdlInFrontOfPlayer	pp
+c	112	SCRCMD_FLDMMDL_SearchMmdlAtGrid	ppvvv
+c	113	SCRCMD_FLDMMDL_GetPlayerRailLocation	ppp
+c	114	SCRCMD_FLDMMDL_GetMmdlRailLocation	vppp
+c	115	SCRCMD_FLDMMDL_ChangeMmdlMoveCode	vv
+c	116	SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer	
+c	117	SCRCMD_FLDMMDL_StartPlayerFormChangeAndWait	h
+c	118	SCRCMD_FLDMMDL_StartPlayerPosOffsetTween	vvvv
+c	119	SCRCMD_FLDMMDL_TurnPlayerToFrontEvent	
+c	120	SCRCMD_FLDMMDL_GetPlayerForm	p
+c	121	SCRCMD_FLDMMDL_GetMmdlParam	vvp
+c	122	SCRCMD_FLDMMDL_StartMmdlRailSlipDown	v
+c	123	SCRCMD_FLDMMDL_StartMmdlMoveToGrid	vvvv
+c	124	SCRCMD_FLDMMDL_SetPlayerRailLocation	vvv
+c	125	SCRCMD_FLDMMDL_SetMmdlRailLocation	vvvv
+c	126	SCRCMD_FLDMMDL_StartMmdlSpinRise	v
+c	127	SCRCMD_GetTrainerEyeTrainerId	vp
+c	128	SCRCMD_CreateTrainerEye	v
+c	129	SCRCMD_CallTrainerEyePairEvent	
+c	130	SCRCMD_GetTrainerEyeObjId	vp
+c	131	SCRCMD_GetTrainerHitKind	p
+c	132	SCRCMD_GetScriptTrainerId	p
+c	133	SCRCMD_StartTrainerBattle	vvv
+c	134	SCRCMD_StartMultiTrainerBattle	vvvv
+c	135	SCRCMD_MSGWIN_CmdBalloonWinSavedText	vvv
+c	136	SCRCMD_GetTrainerMessageIds	ppp
+c	137	-	
+c	138	SCRCMD_GetTrainerBattleKind	vp
+c	139	SCRCMD_PlayTrainerEncounterBgm	v
+c	140	SCRCMD_WORK_CmdEndScriptWhiteOutA	
+c	141	SCRCMD_WORK_CmdCheckLastBattleResultA	p
+c	142	SCRCMD_FadeInField	
+c	143	-	
+c	144	-	
+c	145	-	
+c	146	SCRCMD_ClassifyTrainer	vp
+c	147	SCRCMD_GetTrainerBattleParam	vp
+c	148	SCRCMD_StartTrainerBattleWithMon	vvvv
+c	149	SCRCMD_WORK_CmdSetTrainerDefeatedFlag	v
+c	150	SCRCMD_WORK_CmdClearTrainerDefeatedFlag	v
+c	151	SCRCMD_WORK_CmdCheckTrainerDefeatedFlag	vp
+c	152	SCRCMD_FadeOutPlayBgm	h
+c	153	-	
+c	154	-	
+c	155	SCRCMD_IsBgmPlaying	hp
+c	156	-	
+c	157	-	
+c	158	SCRCMD_ResumeZoneBgm	
+c	159	SCRCMD_PushBgmAndPlayWait	v
+c	160	SCRCMD_StartWaitBgmStopped	
+c	161	SCRCMD_PushBgm	v
+c	162	SCRCMD_PopBgm	vv
+c	163	SCRCMD_IssSwitchOn	v
+c	164	SCRCMD_IssSwitchOff	v
+c	165	SCRCMD_IsIssSwitchOn	pv
+c	166	SCRCMD_PlaySe	v
+c	167	SCRCMD_StopSe	
+c	168	SCRCMD_StartWaitSeStopped	
+c	169	SCRCMD_PushAndPlayBgm	h
+c	170	SCRCMD_StartWaitBgmThenPop	
+c	171	SCRCMD_PlayPokeVoice	vv
+c	172	SCRCMD_StartWaitPokeVoice	
+c	173	SCRCMD_MSGWIN_CmdInitMenu	bbvh
+c	174	SCRCMD_MSGWIN_CmdInitMenuMsgData	bbvh
+c	175	SCRCMD_MSGWIN_CmdAddMenuItem	hhv
+c	176	SCRCMD_MSGWIN_CmdStartMenu	
+c	177	SCRCMD_MSGWIN_CmdStartMenuEx	
+c	178	SCRCMD_MSGWIN_CmdInitMenuMsgDataMode1	bbvbp
+c	179	SCRCMD_SCREENEFFECTS_StartBrightnessChange	hhhh
+c	180	SCRCMD_SCREENEFFECTS_WaitBrightness	
+c	181	SCRCMD_AddItem	vvp
+c	182	SCRCMD_RemoveItem	vvp
+c	183	SCRCMD_CanAddItem	vvp
+c	184	SCRCMD_HasItem	vvp
+c	185	SCRCMD_GetItemQuantity	vp
+c	186	SCRCMD_IsItemMachine	vp
+c	187	SCRCMD_GetItemPocket	vp
+c	188	SCRCMD_PROC_FLD_StoreEffectEncountItemId	p
+c	189	SCRCMD_GetItemPartyUse	vp
+c	190	SCRCMD_WarpToPositionPlain	hhhh
+c	191	SCRCMD_WarpToPositionFixedExit	hhhh
+c	192	SCRCMD_WarpToRailLocation	hhhhh
+c	193	SCRCMD_WarpToPositionEvent	hhh
+c	194	SCRCMD_WarpToPosition	hhhh
+c	195	SCRCMD_WarpToFixedZone	
+c	196	SCRCMD_WarpToPosition3D	hhhhh
+c	197	SCRCMD_PLAYER_GRID_EVENT_StartHop	
+c	198	SCRCMD_PLAYER_GRID_EVENT_StartJump	v
+c	199	SCRCMD_IAIGIRI_StartOnPlayer	
+c	200	SCRCMD_SAVEANIME_Start	v
+c	201	SCRCMD_WORK_CmdToggleConfigFlag	
+c	202	SCRCMD_WORK_CmdGetConfigFlag	p
+c	203	SCRCMD_WORK_CmdGetRandom	pv
+c	204	SCRCMD_WORK_CmdGetMsgDataId	p
+c	205	SCRCMD_WORK_CmdGetTimeZone	p
+c	206	SCRCMD_WORK_CmdGetTrainerCardStars	p
+c	207	SCRCMD_WORK_CmdGetWeek	p
+c	208	SCRCMD_WORK_CmdGetMonthAndDay	pp
+c	209	SCRCMD_WORK_CmdGetHourAndMinute	pp
+c	210	SCRCMD_WORK_CmdGetSeason	p
+c	211	SCRCMD_WORK_CmdGetScriptId	p
+c	212	SCRCMD_WORK_CmdGetBirthday	pp
+c	213	SCRCMD_WORK_CmdCheckBadge	pv
+c	214	SCRCMD_WORK_CmdSetBadge	v
+c	215	SCRCMD_WORK_CmdGetBadgeCount	p
+c	216	SCRCMD_WORK_CmdCheckMapReplaceFlag	vp
+c	217	SCRCMD_WORK_CmdSetWarpDestination	v
+c	218	SCRCMD_WORK_CmdSetMapReplaceFlag	vvv
+c	219	SCRCMD_WORK_CmdSetSpecialLocationHere	
+c	220	SCRCMD_WORK_CmdSetSpecialLocation	vvvvv
+c	221	SCRCMD_WORK_CmdGetNationalZukanCount	vp
+c	222	SCRCMD_WORK_CmdRegisterZukanSeen	vv
+c	223	SCRCMD_WORK_CmdCheckZukanSeenOrCaught	vvp
+c	224	SCRCMD_WORK_CmdGetRomVersion	p
+c	225	SCRCMD_WORK_CmdGetPlayerSex	p
+c	226	SCRCMD_WORK_CmdGetButtonMode	p
+c	227	SCRCMD_WORK_CmdSetFixedEventFlag	
+c	228	SCRCMD_WORK_CmdSetBoxFlags	v
+c	229	SCRCMD_WORK_CmdGetTrainerViewGroupAndMarkSeen	pp
+c	230	SCRCMD_WORK_CmdGetMiscByte	vp
+c	231	SCRCMD_WORK_CmdSetMiscByte	v
+c	232	SCRCMD_WORK_CmdCheckMiscByte	vp
+c	233	SCRCMD_GetPlayerLocationValue	p
+c	234	SCRCMD_WORK_CmdCheckExtraSaveData	p
+c	235	SCRCMD_PROC_CheckDaycareHasEgg	p
+c	236	SCRCMD_PROC_ReceiveDaycareEgg	
+c	237	SCRCMD_PROC_DeclineDaycareEgg	
+c	238	SCRCMD_PROC_GetDaycareMonCount	p
+c	239	SCRCMD_PROC_GetDaycareCompatibility	p
+c	240	SCRCMD_PROC_DepositDaycareMon	v
+c	241	SCRCMD_PROC_WithdrawDaycareMon	v
+c	242	SCRCMD_PROC_GetDaycareMonSpecies	pv
+c	243	SCRCMD_PROC_GetDaycareMonForm	pv
+c	244	SCRCMD_PROC_GetDaycareSlotLevel	pv
+c	245	SCRCMD_PROC_GetDaycareSlotLevelsGrown	pv
+c	246	SCRCMD_PROC_GetDaycareSlotPrice	pv
+c	247	SCRCMD_PROC_CallDaycarePartyMenu	p
+c	248	SCRCMD_PROC_GetDaycareMonGender	pv
+c	249	SCRCMD_PROC_AddMoney	v
+c	250	SCRCMD_PROC_SubMoney	v
+c	251	SCRCMD_PROC_CheckMoneyAtLeast	pv
+c	252	SCRCMD_PROC_GetMonFriendship	pv
+c	253	SCRCMD_PROC_ChangeMonFriendship	vvh
+c	254	SCRCMD_PROC_GetMonSpeciesOrEgg	pv
+c	255	SCRCMD_PROC_GetMonForm	pv
+c	256	SCRCMD_POKEMON_FLD_CheckPartyFlagged	p
+c	257	SCRCMD_PROC_CheckMonHpNotFullOrEgg	pv
+c	258	SCRCMD_PROC_CheckMonIsEgg	pv
+c	259	SCRCMD_PROC_GetPartyCount	pv
+c	260	SCRCMD_PROC_HealParty	
+c	261	SCRCMD_POKEMON_FLD_StartSelectEvent	pvv
+c	262	SCRCMD_POKEMON_FLD_StartEggHatch	p
+c	263	SCRCMD_POKEMON_FLD_SelectPartyMon	ppv
+c	264	SCRCMD_PROC_CountMonMoves	pv
+c	265	SCRCMD_POKEMON_FLD_SelectMonMove	ppvv
+c	266	SCRCMD_PROC_GetMonMove	pvv
+c	267	SCRCMD_PROC_SetMonMove	vvv
+c	268	SCRCMD_PROC_AddMonToPartySimple	pvvv
+c	269	SCRCMD_PROC_FindFirstPartyIndex	pv
+c	270	SCRCMD_PROC_AddMonToPartyDetailed	pvvvvvvvv
+c	271	SCRCMD_PROC_AddEggToParty	pvv
+c	272	SCRCMD_PROC_GetMonParamIfListed	pvv
+c	273	SCRCMD_PROC_SetMonParamChecked	vvv
+c	274	SCRCMD_PROC_GetMonEvTotal	pv
+c	275	SCRCMD_PROC_CheckMonIsPlayerOwned	pv
+c	276	SCRCMD_PROC_CountPartyMonsOfSpecies	vp
+c	277	SCRCMD_PROC_CheckPartyMonKnowsMove	pvv
+c	278	SCRCMD_PROC_FindPartyMonWithMove	pv
+c	279	SCRCMD_PROC_ChangeMonForm	vv
+c	280	SCRCMD_PROC_FindPartyMonBySpecies	vpp
+c	281	SCRCMD_PROC_CheckMonParamMatchesTable	pvv
+c	282	SCRCMD_PROC_GetMonTripleParams	pppv
+c	283	SCRCMD_PROC_GetMonPairedParams	ppv
+c	284	SCRCMD_PROC_SetRotomFormMove	vvv
+c	285	SCRCMD_POKEMON_FLD_StoreMonRecord	v
+c	286	SCRCMD_POKEMON_FLD_StorePartySpeciesRecord	v
+c	287	SCRCMD_POKEMON_FLD_RegisterRecordSpecies	vp
+c	288	SCRCMD_POKEMON_FLD_StoreMonName	vv
+c	289	SCRCMD_PROC_GetBoxMonCount	pv
+c	290	SCRCMD_PROC_AddMonToBoxSimple	pvvv
+c	291	SCRCMD_PROC_AddMonToBoxDetailed	pvvvvvvvv
+c	292	SCRCMD_SCREENEFFECTS_PlayBuildModelNodeSlotMode2	vv
+c	293	SCRCMD_SCREENEFFECTS_StartRecoveryPartyEvent	
+c	294	SCRCMD_SCREENEFFECTS_SetBuildModelIndex	vvvv
+c	295	SCRCMD_SCREENEFFECTS_CreateBuildModelNode	pvvv
+c	296	SCRCMD_SCREENEFFECTS_DeleteBuildModelNode	v
+c	297	SCRCMD_SCREENEFFECTS_PlayBuildModelNodeSlotWithSe	vv
+c	298	SCRCMD_SCREENEFFECTS_WaitBuildModelNodeAnim	v
+c	299	SCRCMD_SCREENEFFECTS_PlayBuildModelAnimPair	vvv
+c	300	SCRCMD_SCREENEFFECTS_PlayBuildModelNodeCurrentMode3	v
+c	301	SCRCMD_SCREENEFFECTS_SwapBuildModelId	vvvv
+c	302	SCRCMD_SCREENEFFECTS_PlayBuildModelAnimTwo	vvv
+c	303	SCRCMD_SCREENEFFECTS_StartRecoveryBallsEvent	v
+c	304	SCRCMD_SCREENEFFECTS_StartDoorOpen	
+c	305	SCRCMD_SCREENEFFECTS_StartDoorSetOpen	
+c	306	SCRCMD_SCREENEFFECTS_StartDoorClose	v
+c	307	SCRCMD_C03CENTER_TurnCameraToQuarter	v
+c	308	SCRCMD_POKEMON_FLD_StartOv55SubProc	
+c	309	SCRCMD_StartSubProcOv057	
+c	310	SYMBOL_MAP_ScrCmdSetSubscreenMode	vv
+c	311	SCRIPT_WORK_CmdReportSave	p
+c	312	SCRCMD_WORK_CmdGetSaveStatus	ppp
+c	313	SCRCMD_NETWORK_CmdWaitCommState	p
+c	314	SCRCMD_PROC_FLD_StoreCommKind	p
+c	315	SCRCMD_NETWORK_CmdGetCommValue	p
+c	316	SCRCMD_NETWORK_CmdStartAutoComm	
+c	317	SCRCMD_NETWORK_CmdRequestCommExit	
+c	318	SCRCMD_NETWORK_CmdRestartAutoComm	
+c	319	SCRCMD_PROC_FLD_SaveCamera	
+c	320	SCRCMD_PROC_FLD_RestoreCameraCmd	
+c	321	SCRCMD_PROC_FLD_StopCameraTargetTrace	
+c	322	SCRCMD_PROC_FLD_ResumeCameraTargetTrace	
+c	323	SCRCMD_PROC_FLD_StartCameraMoveFromStream	hhwwwwh
+c	324	SCRCMD_PROC_FLD_StartCameraMoveToSaved	h
+c	325	SCRCMD_PROC_FLD_WaitCameraIdle	
+c	326	SCRCMD_PROC_FLD_StartCameraMoveFromArchive	hh
+c	327	SCRCMD_PROC_FLD_StartCameraMoveToSetting	h
+c	328	SCRCMD_PROC_FLD_StartCameraShake	vvvvvvvv
+c	329	SCRCMD_SHOP_StartShop	vp
+c	330	SCRCMD_PROC_CallFieldOpenEvent	
+c	331	SCRCMD_PROC_CallFieldCloseEvent	
+c	332	SCRCMD_PROC_FreeScriptUserWork	
+c	333	SCRCMD_PROC_FLD_CallShortcutEvent	vp
+c	334	SCRCMD_PROC_CallBagScreen	vpp
+c	335	SCRCMD_PROC_FLD_CallOv170Event	pv
+c	336	SCRCMD_PROC_CallGtsNegotiation	p
+c	337	SCRCMD_PROC_CallModeScreen	vv
+c	338	SCRCMD_PROC_FLD_CallOv219Event	
+c	339	SCRCMD_PROC_CallWordScreen	p
+c	340	SCRCMD_PROC_CallSubEvent	vv
+c	341	SCRCMD_PROC_CallValueScreen	v
+c	342	SCRCMD_PROC_FLD_SetGameClearEventAndEnd	v
+c	343	BSUBWAY_SCR_CmdClearWorkPtr	
+c	344	BSUBWAY_SCR_CmdCreateWork	hv
+c	345	BSUBWAY_SCR_CmdDeleteWork	
+c	346	BSUBWAY_SCR_CmdTool	hvvh
+c	347	SCRCMD_CreateMmdlIcaProc	v
+c	348	SCRCMD_EndMmdlIcaProc	
+c	349	SCRCMD_StartMmdlIcaAnime	v
+c	350	SCRCMD_WaitMmdlIcaAnime	
+c	351	SCRCMD_PROC_FLD_StoreWifiProfileValid	p
+c	352	SCRCMD_PROC_FLD_StoreWifiFriendCount	p
+c	353	SCRCMD_PROC_FLD_CallWifiClubEvent	
+c	354	SCRCMD_PROC_FLD_CallWorldTradeEvent	
+c	355	SCRCMD_PROC_WaitNothing	
+c	356	SCRCMD_PROC_CallWifiBattleMatch	vv
+c	357	SCRCMD_PROC_CallMenuProc	v
+c	358	SCRCMD_PROC_FLD_CallGtsNegoEvent	
+c	359	SCRCMD_MUSICAL_StartMusical	vb
+c	360	SCRCMD_MUSICAL_ShowPartyMonMusical	v
+c	361	SCRCMD_MUSICAL_GetValue	bvp
+c	362	SCRCMD_MUSICAL_GetProgramInfo	vbp
+c	363	SCRCMD_MUSICAL_LinkControl	vvvp
+c	364	SCRCMD_MUSICAL_AddOwnedProp	v
+c	365	SCRCMD_MUSICAL_ResetProgramRank	v
+c	366	SCRCMD_MUSICAL_SelectPartyMon	pp
+c	367	INTRUDE_SUBDISP_ScriptAddAreaMmdls	
+c	368	EVENT_COMM_COMMON_CmdGetIntrudeDistance	p
+c	369	INTRUDE_SUBDISP_ScriptAddAreaMapsAndMarkers	
+c	370	SCRCMD_PROC_CallPlayerProfile	
+c	371	EVENT_COMM_COMMON_CmdCallExitSyncEvent	p
+c	372	EVENT_COMM_COMMON_CmdCheckBattleRecState	p
+c	373	EVENT_COMM_COMMON_CmdGetObjCode	p
+c	374	EVENT_COMM_COMMON_CmdCheckMissionInfoPending	p
+c	375	EVENT_COMM_COMMON_CmdCallMissionInfoEvent	
+c	376	SCRCMD_PROC_FLD_StartScriptedWildBattle	vvv
+c	377	SCRCMD_PROC_FLD_StartFieldMapFadeIn	
+c	378	SCRCMD_WORK_CmdEndScriptWhiteOutB	
+c	379	SCRCMD_WORK_CmdCheckLastBattleResultB	p
+c	380	SCRCMD_PROC_FLD_StoreBattleResult	p
+c	381	SCRCMD_PROC_FLD_CallCatchTutorial	
+c	382	GIMMICK_OBJ_ELBOARD_CmdStartCameraEvent	v
+c	383	SCRCMD_PROC_Ov037InitFromVars	pp
+c	384	SCRCMD_FIELD_GIMMICK_CART_LANES_CreateSwitchEvent	h
+c	385	SCRCMD_FIELD_GIMMICK_CART_LANES_UnlockLaneFromScript	h
+c	386	SCRCMD_PROC_Ov037SetValueA	v
+c	387	SCRCMD_FIELD_GIMMICK_FLAG_ANIME_SetFlag	
+c	388	SCRCMD_FIELD_GIMMICK_FLAG_ANIME_GetFlag	p
+c	389	SCRCMD_FIELD_GIMMICK_FLAG_ANIME_CreateEvent	h
+c	390	SCRCMD_PROC_Ov037SetValueB	v
+c	391	SCRCMD_FIELD_GIMMICK_BUTTON_STATES_CreateStateEventWithFlag	h
+c	392	SCRCMD_FIELD_GIMMICK_BUTTON_STATES_CreateOneShotEvent	h
+c	393	SCRCMD_FIELD_GIMMICK_BUTTON_STATES_CreateStateEvent	h
+c	394	SCRCMD_FIELD_GIMMICK_LIFT_ELEVATOR_SnapElevatorToTop	
+c	395	SCRCMD_FIELD_GIMMICK_LIFT_SnapLiftToBottom	
+c	396	SCRCMD_FIELD_GIMMICK_PLATE_DOORS_StartSwitchEvent	p
+c	397	SCRCMD_FIELD_GIMMICK_PLATE_DOORS_StartPlateEvent	p
+c	398	SCRCMD_FIELD_GIMMICK_PLATE_DOORS_StartScriptedEvent	h
+c	399	SCRCMD_PROC_Ov037ReadEightVars	pppppppp
+c	400	SCRCMD_FIELD_GIMMICK_LIFT_ELEVATOR_CallLiftEvent	h
+c	401	SCRCMD_FIELD_GIMMICK_LIFT_ELEVATOR_CallElevatorEvent	h
+c	402	SCRCMD_FIELD_GIMMICK_LIFT_CallEvent	h
+c	403	SCRCMD_FIELD_GIMMICK_SWITCH_TOGGLE_StartSecondarySwitchEvent	h
+c	404	SCRCMD_FIELD_GIMMICK_BUTTON_STATES_CreateOneShotEventU16	h
+c	405	SCRCMD_FIELD_GIMMICK_SWITCH_TOGGLE_ReplacePlayerIfRequirementMet	h
+c	406	SCRCMD_PROC_Ov037Finish	
+c	407	SCRCMD_FIELD_GIMMICK_PLATE_DOORS_StartDoorEvent	hh
+c	408	SCRCMD_FIELD_GIMMICK_ROTATING_ROOM_StartHopEvent	h
+c	409	SCRCMD_FIELD_GIMMICK_ROTATING_ROOM_StartRotateEvent	v
+c	410	SCRCMD_FIELD_GIMMICK_ROTATING_ROOM_StartLeverEvent	vv
+c	411	SCRCMD_PROC_FLD_ObtainCGearAndCallCommResetEvent	v
+c	412	SCRCMD_ChangeSubscreenMode	v
+c	413	SCRCMD_ResetSubscreenMode	
+c	414	SCRCMD_ShowOrClearInfoWindow	h
+c	415	SCRCMD_StartFld3dCi	h
+c	416	SCRCMD_StartFld3dCiByVar	v
+c	417	SCRCMD_RunFld3dCiMain	v
+c	418	SCRCMD_PROC_FLD_CallOv056Event	v
+c	419	SCRCMD_PROC_FLD_SetCameraSettingFromFkDemoSlot	v
+c	420	SCRCMD_PROC_FLD_StartFkDemoSubProc	v
+c	421	PLEASURE_BOAT_ScrCmdCreate	
+c	422	PLEASURE_BOAT_ScrCmdDelete	
+c	423	PLEASURE_BOAT_ScrCmdGetStat	hp
+c	424	PLEASURE_BOAT_ScrCmdAddTime	hh
+c	425	SYMBOL_MAP_ScrCmdGetEventStateValue	vhvp
+c	426	PLEASURE_BOAT_ScrCmdSetPassengerInfo	vhhv
+c	427	SYMBOL_MAP_ScrCmdStartRecordTask	p
+c	428	PLEASURE_BOAT_ScrCmdLock	
+c	429	SCRCMD_SCREENEFFECTS_FadeInSlowAgain	
+c	430	SCRCMD_SCREENEFFECTS_FadeOutSlow	
+c	431	SCRCMD_SCREENEFFECTS_FadeInSlowAltScreens	
+c	432	SCRCMD_SCREENEFFECTS_FadeOutSlowAltScreens	
+c	433	SCRCMD_SCREENEFFECTS_WaitScriptEffect	
+c	434	SCRCMD_SCREENEFFECTS_FadeInSlow	
+c	435	-	
+c	436	SCRCMD_SCREENEFFECTS_StartFieldFadeIn	
+c	437	SCRCMD_SCREENEFFECTS_FadeInFast	
+c	438	SCRCMD_SCREENEFFECTS_FadeOutFast	
+c	439	SCRCMD_SCREENEFFECTS_FadeInFastAltScreens	
+c	440	SCRCMD_SCREENEFFECTS_FadeOutFastAltScreens	
+c	441	SCRCMD_FLD_BATTLE_RegisterAllowedSpecies	vp
+c	442	SCRCMD_FLD_BATTLE_CheckPartyRegulation	vp
+c	443	SCRCMD_PALPARK_CallFallEvent	
+c	444	SCRCMD_PROC_FLD_SpawnMovePokemonIfInactive	v
+c	445	FIELD_G3D_MAP_ScrCmdReadSaveByte	vp
+c	446	SCRCMD_POKEMON_FLD_StartTradeEvent	vv
+c	447	SCRCMD_POKEMON_FLD_CheckTradeMon	pvv
+c	448	SCRCMD_PALPARK_CallPalParkProc	
+c	449	SCRCMD_PALPARK_GetSaveValue	bp
+c	450	FIELD_WFBC_DATA_LOCAL_ScrCmdMarkFacingPerson	
+c	451	FIELD_WFBC_DATA_LOCAL_ScrCmdCheckAndMarkFacingPerson	
+c	452	FIELD_WFBC_DATA_LOCAL_ScrCmdGetWfbcValue	vp
+c	453	FIELD_WFBC_DATA_LOCAL_ScrCmdSetFacingPersonParam	v
+c	454	FIELD_WFBC_DATA_LOCAL_ScrCmdFindTargetPokemonInParty	ppp
+c	455	FIELD_WFBC_DATA_LOCAL_ScrCmdAddPoints	
+c	456	FIELD_WFBC_DATA_LOCAL_ScrCmdCallPersonTalkEvent	
+c	457	FIELD_WFBC_DATA_LOCAL_ScrCmdGetFacingPersonMessageIndex	pv
+c	458	SCRCMD_GIMMICK_BRIDGE_ResetSave	
+c	459	SCRCMD_POKEMON_FLD_SetWarpTable	w
+c	460	SCRCMD_POKEMON_FLD_AddWarpMenuItems	
+c	461	SCRCMD_POKEMON_FLD_WarpToEntry	v
+c	462	SCRCMD_POKEMON_FLD_GetPokedexComplete	pv
+c	463	SCRCMD_POKEMON_FLD_GetPokedexRating	vpp
+c	464	SCRCMD_WORK_CmdEnableNationalDex	
+c	465	SCRCMD_WORK_CmdGetZukanNationalFlag	p
+c	466	SCRCMD_WORK_CmdSetZukanObtained	
+c	467	FLD_FACEUP_ScrCmdStart	hhh
+c	468	FLD_FACEUP_ScrCmdWaitEnd	
+c	469	FLD_FACEUP_ScrCmdPrepareField	
+c	470	SCRCMD_POKEMON_FLD_GetMysteryEntryCount	p
+c	471	SCRCMD_POKEMON_FLD_RegisterBirthdayEntry	v
+c	472	SCRCMD_GetWifiHistoryCountryCount	vp
+c	473	SCRCMD_MarkPartnerCandidate	v
+c	474	SCRCMD_IsPartnerCandidateMarked	vp
+c	475	SCRCMD_SetWifiHistoryRatingLevel	v
+c	476	SCRCMD_FillPartnerCandidatesFromScript	vv
+c	477	SYMBOL_MAP_ScrCmdGetSyncBlockItem	hp
+c	478	SYMBOL_MAP_ScrCmdGetSyncBlockHeader	vp
+c	479	SCRCMD_GetPartnerGreetingMessageFromScript	vhp
+c	480	SYMBOL_MAP_ScrCmdStartPicker	vppp
+c	481	SCRCMD_GetWifiHistoryEntryCount	p
+c	482	SCRCMD_SetWifiHistoryGreetingSet	v
+c	483	SCRCMD_GetWifiHistoryGreetingSet	p
+c	484	SCRCMD_POKEMON_FLD_GetTutorAvailability	vp
+c	485	SCRCMD_POKEMON_FLD_CheckMonTutorStatus	vvp
+c	486	SCRCMD_POKEMON_FLD_GetMonTutorMove	vvp
+c	487	SCRCMD_POKEMON_FLD_SelectTutorMon	vpp
+c	488	SCRCMD_PROC_GetRelearnableMoveCount	pv
+c	489	SCRCMD_PROC_CallMoveRelearn	pv
+c	490	SCRCMD_WORK_CmdSetBgEventGridPos	vvvv
+c	491	SCRCMD_WORK_CmdSetConnectGridPos	vvvv
+c	492	SCRCMD_WORK_CmdSetNpcGridPos	vvvvv
+c	493	SYMBOL_MAP_ScrCmdStartPmsInput	vppp
+c	494	SCRCMD_POKEMON_FLD_HandleMysteryGift	vp
+c	495	SCRCMD_MUSICAL_WifiListCommand	vp
+c	496	SCRCMD_PALPARK_SetBeacon	vv
+c	497	SCRCMD_PALPARK_ClearExpiredGPower	pp
+c	498	SCRCMD_PALPARK_CallGPowerFlashEvent	
+c	499	SCRCMD_NETWORK_CmdSetNpcEventPairFromTable	vvvv
+c	500	SCRCMD_NETWORK_CmdLoadNpcTable	
+c	501	SCRCMD_NETWORK_CmdFreeNpcTable	
+c	502	SCRCMD_NETWORK_CmdSetNpcEventFromTable	vvv
+c	503	SCRCMD_NETWORK_CmdSetNpcTripleFromTable	vvvvvv
+c	504	SCRCMD_NETWORK_CmdApplyTableEventKeys	
+c	505	SCRCMD_TRIALHOUSE_CreateWork	
+c	506	SCRCMD_TRIALHOUSE_FreeWork	
+c	507	SCRCMD_TRIALHOUSE_SetBattleMode	v
+c	508	SCRCMD_TRIALHOUSE_StartPartySelect	vvp
+c	509	SCRCMD_TRIALHOUSE_LoadRecord	vp
+c	510	SCRCMD_TRIALHOUSE_StartTrainerMessage	vv
+c	511	SCRCMD_TRIALHOUSE_StartBattle	
+c	512	SCRCMD_TRIALHOUSE_SetRecordSource	v
+c	513	SCRCMD_TRIALHOUSE_SetRank	v
+c	514	SCRCMD_TRIALHOUSE_GetRank	p
+c	515	SCRCMD_TRIALHOUSE_StartDownload	p
+c	516	SCRCMD_TRIALHOUSE_GetRankAndScore	pp
+c	517	SCRCMD_TRIALHOUSE_GetSaveState	p
+c	518	SCRCMD_TRIALHOUSE_StartSaveEvent	v
+c	519	SCRCMD_TRIALHOUSE_StartAward	vv
+c	520	SCRCMD_TRIALHOUSE_GetClearFlags	p
+c	521	SCRCMD_CheckWifiListFlags	vvvp
+c	522	SCRCMD_WifiListOperation	vvvp
+c	523	SCRCMD_SetWifiFriendNameWord	vv
+c	524	SCRCMD_CheckPmsWordPair	vvvp
+c	525	SCRCMD_GetBirthdayMessageIds	vppp
+c	526	SCRCMD_POKEMON_FLD_CheckTableItemInBag	vp
+c	527	SCRCMD_POKEMON_FLD_LookupTableValue	vvp
+c	528	SCRCMD_RESEARCH_CmdStartMission	vvvv
+c	529	SCRCMD_RESEARCH_CmdClearMission	
+c	530	SCRCMD_RESEARCH_CmdGetMissionIndex	p
+c	531	SCRCMD_RESEARCH_CmdGetMissionTargets	ppp
+c	532	SCRCMD_RESEARCH_CmdGetTopTallyEntry	vp
+c	533	SCRCMD_RESEARCH_CmdGetMissionStatus	vp
+c	534	SCRCMD_RESEARCH_CmdGetMissionProgress	p
+c	535	SCRCMD_RESEARCH_CmdGetMissionElapsedHours	p
+c	536	SCRCMD_PROC_FLD_StartNameInMode5	p
+c	537	SCRCMD_PROC_FLD_StartNameInMode6	p
+c	538	SCRCMD_BufferBeaconThanksCount	b
+c	539	SCRCMD_BufferBeaconGreetCount	b
+c	540	SCRCMD_RESEARCH_CmdSetSurveyAnswer	vv
+c	541	SCRCMD_RESEARCH_CmdStartResearchReport	
+c	542	SCRCMD_RESEARCH_CmdGetResearchRank	p
+c	543	SCRCMD_RESEARCH_CmdRaiseResearchRank	
+c	544	SCRCMD_EVENT_MON_CmdFindEventMonInParty	vvpp
+c	545	SCRCMD_EVENT_MON_CmdStartSpPokeGimmickTask	vvvvvv
+c	546	SCRCMD_EVENT_MON_CmdMoveSpPokeGimmick	vvvv
+c	547	SCRCMD_EVENT_MON_CmdStartSpPokeGimmickStepA	v
+c	548	SCRCMD_EVENT_MON_CmdStartSpPokeGimmickStepB	v
+c	549	SCRCMD_MMDL_StartRise	vvv
+c	550	SCRCMD_MMDL_StartOrbit	v
+c	551	SCRCMD_ShowPokeIconWindow	vvvv
+c	552	SCRCMD_EVENT_MON_CmdClearEventMonFlag	vv
+c	553	SCRCMD_CheckBeaconTrainerKey	vp
+c	554	SCRCMD_SYMBOL_StartEntryEvent	v
+c	555	SCRCMD_SYMBOL_GetState	vp
+c	556	SCRCMD_SYMBOL_MoveObjectEntryToPairedBand	vp
+c	557	SCRCMD_SYMBOL_SetObjectPokemonWord	vv
+c	558	SCRCMD_SYMBOL_ApplyLinkRecord	
+c	559	SCRCMD_SYMBOL_StartViewEvent	vp
+c	560	SCRCMD_SYMBOL_SelectObjectEntry	v
+c	561	SCRCMD_PROC_FLD_StoreRandomUniqueEntry	p
+c	562	SCRCMD_WORK_CmdLookupTable	vp
+c	563	SCRCMD_PROC_LookupTableValue	vp
+c	564	SCRCMD_POKEMON_FLD_GetDailyGift	vp
+c	565	SCRCMD_POKEMON_FLD_GetDailyGiftIndex	p
+c	566	SCRCMD_POKEMON_FLD_GetMonTypeForTm	pv
+c	567	SCRCMD_POKEMON_FLD_GetMonIvStat	vvp
+c	568	SCRCMD_POKEMON_FLD_GetRandomBagPocketValue	p
+c	569	SCRCMD_StartCountOtherOtIdsTask	p
+c	570	SCRCMD_AddTrainerRecordValue	vv
+c	571	SCRCMD_GetTrainerRecordValue	vp
+c	572	NAMEIN_SETUP_ScrCmdSetFieldSaveFlag	
+c	573	SCRCMD_GetNpcGreetingMessage	vp
+c	574	SCRCMD_StartSwapNpcEvent	vv
+c	575	SCRCMD_StartArcPlayerEffect	
+c	576	SCRCMD_StartFld3dCiByTable	v
+c	577	SCRCMD_FLDMMDL_SetMmdlZoneDeleteOff	v
+c	578	SCRCMD_POKEMON_FLD_RegisterStoredName	vv
+c	579	SCRCMD_MSGWIN_CmdBgWinMsgFont	hh
+c	580	SCRCMD_PROC_FLD_CallGameManual	p
+c	581	SCRCMD_POKEMON_FLD_ControlLegendMon	vp
+c	582	SCRCMD_HasPlayerLanguage	p
+c	583	SCRCMD_FLDMMDL_StartMmdlDropIn	vvvv
+c	584	SCRCMD_FadeOutPlayBgmWithFade	hh
+c	585	SCRCMD_POKEMON_FLD_RegisterTableValueNumber	vvvv
+c	586	SCRCMD_POKEMON_FLD_AddTableValueToPoints	vv
+c	587	SCRCMD_ResumeZoneBgmWithFade	h
+c	588	SCRCMD_FLDMMDL_CheckPlayerFormModel	p
+c	589	SCRCMD_PlayPerapVoice	vv
+c	590	TRCARD_SYS_ScrCmdSetRecordFlag36	
+c	591	TRCARD_SYS_ScrCmdStartFieldProc	
+c	592	TRCARD_SYS_ScrCmdRunScriptTask	
+c	593	SCRCMD_PROC_GetDaycareMonGenderKindIfFirst	pvv
+c	594	SCRCMD_SCREENEFFECTS_ShowPlaceName	
+c	595	SCRCMD_FadeBgmVolume	vv
+c	596	SCRCMD_RestoreBgmVolume	v
+c	597	SCRCMD_StartArcEffect	vvvvvv
+c	598	SCRCMD_ShowArcModelAt	vvv
+c	599	SCRCMD_WaitArcEffectEnd	
+c	600	SCRCMD_WaitArcEffectPeak	
+c	601	SCRCMD_FadeOutPlayFixedBgm	h
+c	602	SCRCMD_WarpToRailLocationWithTransition	hhhhh
+c	603	SCRCMD_FLDMMDL_StartPlayerOffsetTaskAgain	vvvv
+c	604	SCRCMD_NETWORK_PickSixDistinctRandom	pppppp
+c	605	SCRCMD_NETWORK_CmdGetAlwaysNet	p
+c	606	SCRCMD_NETWORK_CmdClearAlwaysNet	
+c	607	SCRCMD_ResumeBgmSlots	
+c	608	SCRCMD_FIELD_GIMMICK_CART_LANES_TransferSound	
+m	0	DirUp
+m	1	DirDown
+m	2	DirLeft
+m	3	DirRight
+m	4	WalkUp32F
+m	5	WalkDown32F
+m	6	WalkLeft32F
+m	7	WalkRight32F
+m	8	WalkUp16F
+m	9	WalkDown16F
+m	10	WalkLeft16F
+m	11	WalkRight16F
+m	12	WalkUp8F
+m	13	WalkDown8F
+m	14	WalkLeft8F
+m	15	WalkRight8F
+m	16	WalkUp4F
+m	17	WalkDown4F
+m	18	WalkLeft4F
+m	19	WalkRight4F
+m	20	WalkUp2F
+m	21	WalkDown2F
+m	22	WalkLeft2F
+m	23	WalkRight2F
+m	24	StayWalkUp32F
+m	25	StayWalkDown32F
+m	26	StayWalkLeft32F
+m	27	StayWalkRight32F
+m	28	StayWalkUp16F
+m	29	StayWalkDown16F
+m	30	StayWalkLeft16F
+m	31	StayWalkRight16F
+m	32	StayWalkUp8F
+m	33	StayWalkDown8F
+m	34	StayWalkLeft8F
+m	35	StayWalkRight8F
+m	36	StayWalkUp4F
+m	37	StayWalkDown4F
+m	38	StayWalkLeft4F
+m	39	StayWalkRight4F
+m	40	StayWalkUp2F
+m	41	StayWalkDown2F
+m	42	StayWalkLeft2F
+m	43	StayWalkRight2F
+m	44	StayJumpUp16F
+m	45	StayJumpDown16F
+m	46	StayJumpLeft16F
+m	47	StayJumpRight16F
+m	48	StayJumpUp8F
+m	49	StayJumpDown8F
+m	50	StayJumpLeft8F
+m	51	StayJumpRight8F
+m	52	JumpUp1G8F
+m	53	JumpDown1G8F
+m	54	JumpLeft1G8F
+m	55	JumpRight1G8F
+m	56	JumpUp2G16F
+m	57	JumpDown2G16F
+m	58	JumpLeft2G16F
+m	59	JumpRight2G16F
+m	60	Wait1F
+m	61	Wait2F
+m	62	Wait4F
+m	63	Wait8F
+m	64	Wait15F
+m	65	Wait16F
+m	66	Wait32F
+m	67	RiseInit
+m	68	FallInit
+m	69	VanishOn
+m	70	VanishOff
+m	71	DirPauseOn
+m	72	DirPauseOff
+m	73	AnimePauseOn
+m	74	AnimePauseOff
+m	75	MarkGyoe
+m	76	WalkUp6F
+m	77	WalkDown6F
+m	78	WalkLeft6F
+m	79	WalkRight6F
+m	80	WalkUp3F
+m	81	WalkDown3F
+m	82	WalkLeft3F
+m	83	WalkRight3F
+m	84	WalkUp1F
+m	85	WalkDown1F
+m	86	WalkLeft1F
+m	87	WalkRight1F
+m	88	DashUp4F
+m	89	DashDown4F
+m	90	DashLeft4F
+m	91	DashRight4F
+m	92	JumpLeft1G16F
+m	93	JumpRight1G16F
+m	94	JumpLeft3G12F
+m	95	JumpRight3G12F
+m	96	WalkUp7F
+m	97	WalkDown7F
+m	98	WalkLeft7F
+m	99	WalkRight7F
+m	100	AnimeDash4FStart
+m	101	HideOffInit
+m	102	StayWalk32F40F
+m	103	MarkGyoeSlot1
+m	104	StayWalk16F40F
+m	105	StepUpFaceLeft8F
+m	106	StepDownFaceRight8F
+m	107	StepLeftFaceDown8F
+m	108	StepRightFaceUp8F
+m	109	StepUpFaceRight8F
+m	110	StepDownFaceLeft8F
+m	111	StepLeftFaceUp8F
+m	112	StepLeftFaceDown8FAlt
+m	113	StepUpFaceDown8F
+m	114	StepDownFaceUp8F
+m	115	StepLeftFaceRight8F
+m	116	StepRightFaceLeft8F
+m	117	JumpUp3G24FNoSe
+m	118	JumpDown3G24FNoSe
+m	119	JumpLeft3G24FNoSe
+m	120	JumpRight3G24FNoSe
+m	121	DashStepUpFaceLeft4F
+m	122	DashStepDownFaceRight4F
+m	123	DashStepLeftFaceDown4F
+m	124	DashStepRightFaceUp4F
+m	125	DashStepUpFaceRight4F
+m	126	DashStepDownFaceLeft4F
+m	127	DashStepLeftFaceUp4F
+m	128	DashStepLeftFaceDown4FAlt
+m	129	DashStepUpFaceDown4F
+m	130	DashStepDownFaceUp4F
+m	131	DashStepLeftFaceRight4F
+m	132	DashStepRightFaceLeft4F
+m	133	HopUpFaceLeft8F
+m	134	HopDownFaceRight8F
+m	135	HopLeftFaceDown8F
+m	136	HopRightFaceUp8F
+m	137	HopUpFaceRight8F
+m	138	HopDownFaceLeft8F
+m	139	HopLeftFaceUp8F
+m	140	HopLeftFaceDown8FAlt
+m	141	HopUpFaceDown8F
+m	142	HopDownFaceUp8F
+m	143	HopLeftFaceRight8F
+m	144	HopRightFaceLeft8F
+m	145	StepUpFaceDown4F
+m	146	StepDownFaceUp4F
+m	147	StepLeftFaceRight4F
+m	148	StepRightFaceLeft4F
+m	149	StepUpFaceDown2F
+m	150	StepDownFaceUp2F
+m	151	StepLeftFaceRight2F
+m	152	StepRightFaceLeft2F
+m	153	MarkGyoeSlot2
+m	154	BounceInit
+m	155	WalkUp16FFastAnime
+m	156	WalkDown16FFastAnime
+m	157	WalkLeft16FFastAnime
+m	158	WalkRight16FFastAnime
+m	159	MarkType1
+m	160	MarkType2
+m	161	MarkType3
+m	162	StayStop12F
+m	163	DashUp6F
+m	164	DashDown6F
+m	165	DashLeft6F
+m	166	DashRight6F
+m	167	WalkUp12F
+m	168	WalkDown12F
+m	169	WalkLeft12F
+m	170	WalkRight12F
+m	171	StayWalk22FInit
+m	172	AnimeDash4FSetNext
+m	173	DashLeft2F
+m	174	FlyUpInit
+m	175	AnimeDash4FSetNextAlt
+m	176	AnimeDash6FSetAlt
+m	177	AnimeDash4FSet
+m	178	AnimeDash6FSet
+m	179	AnimeDash2FSetReset
+m	180	ResetDrawOffset
+m	181	AnimeDash4FStart
+m	182	AnimeDash6FStart
+m	183	AnimeDash6FStart
+m	184	AnimeDash4FStartSe
+m	185	AnimeDash6FStartSe
+m	186	AnimeDash2FStart
+m	187	AnimeDash2FStart
+m	188	FlyReadyInit

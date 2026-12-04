@@ -81,6 +81,9 @@
 /* sdk/mod_v6.c: the field command running, for a mod's work_get. */
 extern void *bw_mod_v6_set_field_cmd_work(void *cmd_work) __attribute__((weak));
 
+/* sdk/scene_walks.c: a scene's command changed for wide screens; -1 leaves it to the game. */
+extern int eidos_scene_command(void *vm, u32 op) __attribute__((weak));
+
 /* ------------------------------------------------------------------ */
 /* The game's own VM                                                   */
 /* ------------------------------------------------------------------ */
@@ -390,6 +393,16 @@ int VM_Control(BwPortScriptVm *vm)
                  * way the bounds check does. */
                 bw_vm_stop(vm);
                 return 0;
+            }
+            if (eidos_scene_command != 0) {
+                const int answer = eidos_scene_command(vm, op);
+
+                if (answer == 1) {
+                    break;
+                }
+                if (answer >= 0) {
+                    continue;
+                }
             }
             if (bw_vm_dispatch(vm, op) == 1) {
                 break;

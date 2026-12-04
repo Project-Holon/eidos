@@ -659,6 +659,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_fixed.c  # the place's move for an effect script's fixed points
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c  # the battle's yes / no answers kept for the one-screen interface
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_fade.c  # the door fade-in's step (stubs/ov/patch_ov021_event_fieldmap_control.c)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/scene_walks.c  # the scenes changed for wide screens (docs/scene-walks.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_text.c           # the port's text path: the sink that shows a queued message
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_script.c         # the script command hooks: the field VM and the battle effect VM
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule.c           # the rule interpreter (docs/mod-rules-language.md)
@@ -2956,6 +2957,17 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform
         ${CMAKE_CURRENT_SOURCE_DIR}/install)
     target_link_libraries(eidos_spots PRIVATE eidos_platform eidos_wizard)
+    # eidos_scenes -- the scene editor: where the characters of the story's
+    # scenes walk to on a wide screen (tools/scene_walks.py finds the scenes).
+    # It draws the map as the spot editor does, so it has its files.  A tool,
+    # not packaged (build it with `ninja eidos_scenes.exe`).
+    get_target_property(EIDOS_SCENES_SRC eidos_spots SOURCES)
+    list(FILTER EIDOS_SCENES_SRC EXCLUDE REGEX "spot-editor")
+    add_executable(eidos_scenes EXCLUDE_FROM_ALL
+        ${CMAKE_CURRENT_SOURCE_DIR}/tools/scene-editor/eidos_scenes.c ${EIDOS_SCENES_SRC})
+    get_target_property(EIDOS_SCENES_INC eidos_spots INCLUDE_DIRECTORIES)
+    target_include_directories(eidos_scenes PRIVATE ${EIDOS_SCENES_INC})
+    target_link_libraries(eidos_scenes PRIVATE eidos_platform eidos_wizard)
     # bmap_npc_dump -- writes the NPC pictures of a zone as BMP files (a check
     # for engine/world/bmap_npc.c)
     add_executable(bmap_npc_dump EXCLUDE_FROM_ALL ${CMAKE_CURRENT_SOURCE_DIR}/demo/bmap_npc_dump.c
