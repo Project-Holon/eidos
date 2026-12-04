@@ -660,6 +660,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c  # the battle's yes / no answers kept for the one-screen interface
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_fade.c  # the door fade-in's step (stubs/ov/patch_ov021_event_fieldmap_control.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/scene_walks.c  # the scenes changed for wide screens (docs/scene-walks.md)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/zone_people.c  # the people of the zone next door, for wide screens (docs/zone-people.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_text.c           # the port's text path: the sink that shows a queued message
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_script.c         # the script command hooks: the field VM and the battle effect VM
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule.c           # the rule interpreter (docs/mod-rules-language.md)

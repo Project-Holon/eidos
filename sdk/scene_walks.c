@@ -430,6 +430,12 @@ static int tile_shown(int x, int z, int height)
            && (hy - 96) * ky / 4096 < 96;
 }
 
+/* The same for sdk/zone_people.c. */
+int eidos_scene_tile_shown(int x, int z, int height)
+{
+    return tile_shown(x, z, height);
+}
+
 /* ---- characters that walk --------------------------------------------- */
 
 #define STEPS 512
