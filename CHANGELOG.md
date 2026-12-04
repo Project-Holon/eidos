@@ -75,6 +75,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Dedicated Multiplayer Save Directory**: Randomizer, multiworld, and Archipelago runs started from the Multiplayer screen are now stored in a dedicated `games/` subdirectory rather than occupying single-player save slots.
 - **Automatic Save Folder Compaction**: On startup, the engine organizes the `saves` directory by moving incomplete files from unsaved New Games into `unreadable/` (preserving them without deletion) and renumbering valid save slots sequentially without gaps or overwrites. Interrupted compactions resume cleanly on the next launch.
 - **Per-Save Mod Data & Extended Pokédex Flags**: Mod data files and seen/caught Pokédex flags for custom species past `#672` (`saves/mods/<mod folder>.dex/`) are now stored per save slot and move alongside their save during compaction, keeping base `.sav` files compatible with vanilla tools and migrating legacy mod data automatically.
+- **Co-op Save Restore**: Added `Restore From Your Save` to the Play Together screen to copy the save shown on the title screen's Continue card into a selected co-op game and host it. The original save is left as it is, the co-op game's previous save is backed up alongside it, and other players' saves in that game remain untouched.
 
 ### Interface Text
 - **Concise UI Copy**: Tightened descriptions and prompts across Settings, Multiplayer, first-run setup, the in-game Mod Manager, and the desktop launcher, removing help lines that merely restated their label.
@@ -115,9 +116,10 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Nintendo Switch Sound**: Fixed the sound stopping for good when the game ran slow, which left the title screen unresponsive.
 - **Nintendo Switch Battle Maps**: Fixed real-map battles in large outdoor areas, such as Route 3 and Pinwheel Forest, falling back to the `Original` backdrop. The game could use only half of its memory, and now takes 1 GB when the console has it to spare.
 - **Nintendo Switch Edges**: Fixed the left and right sides of the wide view showing too bright.
-- **Version Switching on Phones & Consoles**: Added the title menu's `VERSION` button on Android, iOS, the Nintendo Switch, and the PS Vita. Consoles look for the other version's ROM (`.nds`) in the eidos folder (`sdmc:/switch/eidos/` or `ux0:data/eidos/`). Saves, mods, and settings from the old single `profile` folder are copied once into the matching game's profile, and the old folder is left in place.
+- **Mobile & Console Version Switching**: Added the title menu's `VERSION` button on Android, iOS, Nintendo Switch, and PS Vita. Consoles detect the other version's `.nds` ROM in the eidos folder (`sdmc:/switch/eidos/` or `ux0:data/eidos/`). Saves, mods, and settings from the legacy single `profile` folder are copied once into the matching game's profile, leaving the original folder intact.
 
 ### Fixes
+- **Leaving a Co-op Game**: Fixed saving after selecting `Leave` on the Multiplayer screen overwriting the player's single-player save with co-op progress instead of writing to the co-op save. `Leave` now saves the co-op game first and returns to the title screen to reload the player's single-player save.
 - **Double Battle Targets**: Fixed the one-screen target picker falling back from on-sprite markers to a list menu after an opposing Pokémon faints, with the fainted Pokémon listed first (#60).
 - **Move Order in Plasma and Harmonia**: Fixed the summary screen ignoring `A` and clicks on moves in the Plasma and Harmonia styles, preventing move reordering (#59).
 - **Two-Screen Settings Rows**: Fixed overlapping or truncated labels and choices in two-screen `Settings` (`Screen layout`, `Interface style`, `Fast-forward mode`, `Fast-forward speed`, `Map transitions`) by switching rows that overflow their columns to steppers.

@@ -51,6 +51,7 @@
 #include "plat_thread.h"
 #include "save.h"
 #include "save_slots.h"
+#include "save_tidy.h"
 
 /* A label built from values in a mod's words (engine/ui/ui_lang.h ui_trf);
  * the English when the interface is not linked in. */
@@ -471,6 +472,36 @@ static int mp_path(char *out, u32 size, const char *name)
  */
 static char g_game[BW_MP_GAME_NAME_MAX];
 
+/* Which file a game saves to is chosen when the game starts and never
+ * changes while it runs: a multiplayer game's own file, the player's own
+ * slot otherwise.  The title chooses, on the game's own thread
+ * (bw_mp_title_file): it is the one place that changes the file.  A
+ * multiplayer game's start (host_install, joiner_install, which run on the
+ * port's thread) only names its file (coop_file_set); the title loads it.
+ * Leaving a session ends the session, not the game's file.
+ *
+ * Leave pressed in a game in play (bw_mp_leave_saving): the game saves to
+ * its multiplayer file first, then the player leaves and the port goes back
+ * to the title (bw_mp_take_left_to_title). */
+static int g_leave_save, g_left_to_title;
+/* A joiner's Leave save is written: it waits for the host's "savekept" (the
+ * link trade's wait, bw_mp_link_save_settled) before it leaves, so the host
+ * has the joiner's last save. */
+static int g_leave_wait;
+
+/* The file a multiplayer game that is starting saves to, and whether the
+ * title has still to load it.  Written on the port's thread before
+ * g_mp.in_game; the title reads it on the game's thread after it. */
+static char g_coop_file[512];
+static int g_coop_file_due;
+
+static void coop_file_set(const char *path)
+{
+    snprintf(g_coop_file, sizeof g_coop_file, "%s", path);
+    g_coop_file_due = 1;
+    __atomic_thread_fence(__ATOMIC_RELEASE);    /* (seen before g_mp.in_game) */
+}
+
 static int games_dir(char *out, u32 size)
 {
     char dir[400];
@@ -657,6 +688,62 @@ int bw_mp_game_create(const char *name, char *out, u32 size)
 const char *bw_mp_game(void)
 {
     return g_game;
+}
+
+static u8 *read_whole(const char *path, u32 *size);
+
+int bw_mp_game_restore(const char *name, char *why, u32 size)
+{
+    char dir[440], src[512], dst[520], old[540];
+    u8 *buf;
+    u32 n = 0;
+    int k;
+
+    if (why != NULL && size > 0) {
+        why[0] = '\0';
+    }
+    if (name == NULL || name[0] == '\0' || strlen(name) >= BW_MP_GAME_NAME_MAX || games_dir(dir, sizeof(dir)) != 0
+        || snprintf(dst, sizeof(dst), "%s/%s", dir, name) >= (int)sizeof(dst)
+        || bw_plat_path_kind(dst) != BW_PATH_DIR) {
+        if (why != NULL) snprintf(why, size, "%s", "Game not found.");
+        return -1;
+    }
+    /* the save on the title's Continue card: the slot in force, read only */
+    if (bw_slots_outside() || !bw_slots_used(bw_slots_current())
+        || bw_slots_path(bw_slots_current(), src, sizeof(src)) != 0
+        || (buf = read_whole(src, &n)) == NULL) {
+        if (why != NULL) snprintf(why, size, "%s", "No save on the Continue card.");
+        return -1;
+    }
+    if (n == 0 || bw_save_bytes_loadable(buf, n) != 1) {
+        free(buf);
+        if (why != NULL) snprintf(why, size, "%s", "Could not load the Continue card save.");
+        return -1;
+    }
+    snprintf(dst, sizeof(dst), "%s/%s/host.sav", dir, name);
+    if (bw_plat_path_kind(dst) == BW_PATH_FILE) {
+        /* the game's own save stays, under a free name beside it */
+        for (k = 1; k < 1000; k++) {
+            snprintf(old, sizeof(old), "%s/%s/host-before-restore-%d.sav", dir, name, k);
+            if (bw_plat_path_kind(old) == BW_PATH_NONE) {
+                break;
+            }
+        }
+        if (k == 1000 || rename(dst, old) != 0) {
+            free(buf);
+            if (why != NULL) snprintf(why, size, "%s", "Could not back up the co-op save.");
+            return -1;
+        }
+        fprintf(stderr, "eidos: multiplayer: \"%s\": its save is kept as %s\n", name, old);
+    }
+    if (bw_save_write_atomic(dst, buf, n) != 0) {
+        free(buf);
+        if (why != NULL) snprintf(why, size, "%s", "Could not write the save.");
+        return -1;
+    }
+    free(buf);
+    fprintf(stderr, "eidos: multiplayer: \"%s\" goes on from %s\n", name, src);
+    return 0;
 }
 
 static u8 *read_whole(const char *path, u32 *size)
@@ -996,7 +1083,7 @@ static void host_install(void)
     }
     fprintf(stderr, "eidos: multiplayer: the host plays %s\n",
             have ? "its multiplayer save" : "a new game");
-    (void)bw_slots_load_file(path);
+    coop_file_set(path);
     g_mp.in_game = 1;
     g_mp.last_writes = bw_arm7_backup_writes != NULL ? bw_arm7_backup_writes() : 0;
     /* the title menu goes straight into it: Continue, or New Game */
@@ -1099,7 +1186,7 @@ static void joiner_install(const u8 *buf, u32 size)
             fprintf(stderr, "eidos: multiplayer: this game has a save the host does not have yet: "
                             "it plays it and sends it to the host\n");
             free(mine);
-            (void)bw_slots_load_file(path);
+            coop_file_set(path);
             up_base_set(buf, size);     /* the host's copy: the changes go from it */
             g_mp.up_due = 1;
             g_mp.up_last_ms = 0;
@@ -1119,7 +1206,7 @@ static void joiner_install(const u8 *buf, u32 size)
         fprintf(stderr, "eidos: multiplayer: the save could not be written\n");
         return;
     }
-    (void)bw_slots_load_file(path);
+    coop_file_set(path);
     up_base_set(buf, size);         /* what the host has of this save */
     g_mp.in_game = 1;
     g_mp.last_writes = bw_arm7_backup_writes != NULL ? bw_arm7_backup_writes() : 0;
@@ -2930,18 +3017,76 @@ int bw_mp_join(const char *code)
     return 0;
 }
 
+/* The multiplayer screen's Leave: in a game in play the game saves first
+ * (to the multiplayer file) and then leaves; elsewhere it leaves at once. */
+void bw_mp_leave_saving(void)
+{
+    if (!g_mp.in_game) {
+        bw_mp_leave();
+        return;
+    }
+    if (g_leave_save) {
+        return;                         /* (already on its way) */
+    }
+    fprintf(stderr, "eidos: multiplayer: Leave: the game saves first, then the title\n");
+    g_leave_save = 1;
+    g_mp.save_wanted = 1;
+}
+
+/* 1 once, when Leave's save is written and the player has left: the port
+ * goes back to the title. */
+int bw_mp_take_left_to_title(void)
+{
+    int r = g_left_to_title;
+
+    g_left_to_title = 0;
+    return r;
+}
+
+/* A multiplayer game is the one the title starts: it is in play, its
+ * session lives, and the player has not pressed Leave. */
+static int coop_owns_title(void)
+{
+    return g_mp.in_game && g_mp.state != BW_MP_OFF && g_mp.state != BW_MP_ENDED && !g_leave_save && !g_leave_wait;
+}
+
+/* The title chooses the file the next game saves to: a multiplayer game's
+ * own while it owns the title, the player's own slot otherwise.  A
+ * multiplayer game whose session is over (Leave, or the relay gone for good)
+ * ends here.  1 when the file changed (the title lists its rows again). */
+int bw_mp_title_file(void)
+{
+    int owns = coop_owns_title();
+
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);    /* (the file named before g_mp.in_game) */
+    if (owns) {
+        if (!g_coop_file_due) {
+            return 0;                   /* (its file is the game's already) */
+        }
+        g_coop_file_due = 0;
+        fprintf(stderr, "eidos: multiplayer: the title starts on the multiplayer game's own save\n");
+        (void)bw_slots_load_file(g_coop_file);
+        g_mp.last_writes = bw_arm7_backup_writes != NULL ? bw_arm7_backup_writes() : 0;
+        return 1;
+    }
+    g_coop_file_due = 0;
+    if (g_mp.in_game || g_leave_save || g_leave_wait) {
+        g_leave_save = 0;
+        g_leave_wait = 0;
+        bw_mp_leave();
+    }
+    if (!bw_slots_outside()) {
+        return 0;
+    }
+    fprintf(stderr, "eidos: multiplayer: the title starts on the player's own save\n");
+    bw_slots_own();
+    return 1;
+}
+
 void bw_mp_leave(void)
 {
     if (g_mp.in_game && !g_mp.host) {
         joiner_upload_send(1);          /* the save's last change, not lost */
-    }
-    if (g_mp.in_game) {
-        /* the player's own save is the game's again, loaded in place */
-        char own[512];
-
-        if (bw_slots_path(bw_slots_current(), own, sizeof(own)) == 0) {
-            (void)bw_slots_load_file(own);
-        }
     }
     g_mp.in_game = 0;
     g_net->leave();
@@ -2962,10 +3107,11 @@ int bw_mp_started_pending(void)
     return g_mp.started;
 }
 
-/* For the title menu: a multiplayer game runs on its own file. */
+/* For the title menu: the game it starts is a multiplayer game's, on that
+ * game's own file (New Game takes no slot of the player's). */
 int bw_mp_take_started_peek(void)
 {
-    return g_mp.in_game && g_mp.state != BW_MP_OFF && g_mp.state != BW_MP_ENDED;
+    return coop_owns_title();
 }
 
 void bw_mp_rename(const char *name)
@@ -3077,14 +3223,14 @@ static void field_quiet_save(void)
     void *gd;
 
     if (!g_mp.save_wanted || g_mp.saving ||
-        (g_mp.host && !g_mp.save_test) || GAME_DATA_SaveStart == NULL) {
+        (g_mp.host && !g_mp.save_test && !g_leave_save) || GAME_DATA_SaveStart == NULL) {
         return;
     }
     gd = field_quiet_game_data();
     if (gd == NULL) {
         return;
     }
-    fprintf(stderr, "eidos: multiplayer: saving this game (the host saved)\n");
+    fprintf(stderr, "eidos: multiplayer: saving this game (%s)\n", g_leave_save ? "leaving" : "the host saved");
     g_mp.save_wanted = 0;
     g_mp.saving = 1;
     g_mp.save_gd = gd;
@@ -3457,7 +3603,30 @@ void bw_mp_frame_at(u64 t)
             g_mp.saving = 0;
             fprintf(stderr, "eidos: multiplayer: the save %s\n",
                     r == 2 ? "is written" : "failed");
+            if (g_leave_save) {
+                /* Leave's save is done.  A joiner first waits for the host
+                 * to keep it (below).  Then the player leaves and the port
+                 * goes back to the title, which starts on the player's own
+                 * save.  When the save failed the player leaves and stays in
+                 * the game, which still saves to its own file. */
+                g_leave_save = 0;
+                if (r == 2 && !g_mp.host) {
+                    g_leave_wait = 1;
+                    return;
+                }
+                bw_mp_leave();
+                g_left_to_title = r == 2;
+                return;
+            }
         }
+    }
+    if (g_leave_wait && bw_mp_link_save_settled()) {
+        /* the host kept the joiner's last save, or gave no answer in time:
+         * then the save stays noted and goes to the host at the next join */
+        g_leave_wait = 0;
+        bw_mp_leave();
+        g_left_to_title = 1;
+        return;
     }
     switch (g_mp.state) {
     case BW_MP_GRACE:

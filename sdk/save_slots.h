@@ -84,6 +84,11 @@ void bw_slots_dropped(void);
  * when the file has no save).  1 when the file holds a save.
  */
 int  bw_slots_load_file(const char *path);
+/* 1 while the chip is on such a file (a multiplayer game's) instead of the slot in force. */
+int  bw_slots_outside(void);
+/* The chip is the slot in force again, and the game reads its save from it.  Only where no game runs on the
+ * other file any more: the title (sdk/mp.c bw_mp_title_file). */
+void bw_slots_own(void);
 
 /* The Continue card's line: "< 2/3 >" (the slot among the used ones), or
  * "" when there is no save. */

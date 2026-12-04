@@ -138,6 +138,7 @@ int eidos_sui_code_from_text(const char *text, char *out, int n);
 #define EIDOS_SUI_MP_MODE   4   /* a mod's way to play: its options, Start */
 #define EIDOS_SUI_MP_WORLD  5   /* a world a typed code names: its rules, Join */
 #define EIDOS_SUI_MP_ROOM   6   /* an Archipelago room (a typed port): slot, password, Join */
+#define EIDOS_SUI_MP_RESTORE 7  /* the kept games the player's save can go into */
 
 #define EIDOS_SUI_MP_ACT_NAME      0    /* the player's name: the keyboard   */
 #define EIDOS_SUI_MP_ACT_HOST      1    /* Host: the kept games' view        */
@@ -153,6 +154,10 @@ int eidos_sui_code_from_text(const char *text, char *out, int n);
 #define EIDOS_SUI_MP_ACT_CONTINUE  11   /* (hub) go on with Your games arg    */
 #define EIDOS_SUI_MP_ACT_COOP_NEW  12   /* (hub) a new co-op game: name, host */
 #define EIDOS_SUI_MP_ACT_PASTE     13   /* (hub) join with the code on the clipboard */
+#define EIDOS_SUI_MP_ACT_RESTORE   14   /* (Host view) the kept games a save can go into */
+#define EIDOS_SUI_MP_ACT_RESTORE_GAME 15 /* (Restore view) game arg goes on from the save, then hosted */
+/* The Restore view's line: why the last restore did not happen ("" when nothing to say). */
+const char *eidos_sui_mp_restore_said(void);
 
 /* Your games: the co-op games this player hosts and the saves the cards
  * made (sdk/save_games.h), the latter first, newest first.  ok: it can go

@@ -7,6 +7,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #include <direct.h>
@@ -17,7 +18,9 @@
 #include "mod_event.h"
 #include "mod_net.h"
 #include "mp.h"
+#include "plat_dir.h"
 #include "save.h"
+#include "save_slots.h"
 
 #include "port_test.h"
 
@@ -672,6 +675,135 @@ static void test_delta(void)
                 bw_mp_delta_test(base, now, N, &dsize, &bad_ok), -1);
 }
 
+/* A save image the game loads (two good copies), marked at its end: the
+ * layout tests/test_save_tidy.c builds (sdk/save_tidy.c reads it). */
+#define R_IMAGE     0x80000u
+#define R_COPY      0x23F9Cu
+#define R_SECOND    0x24000u
+#define R_TABLE     0x23F00u
+#define R_FOOTER    (R_COPY - 0x10u)
+#define R_SYS_AT    0x19400u
+#define R_SYS_SIZE  0x68u
+
+static void r_put16(u8 *p, unsigned v)
+{
+    p[0] = (u8)v;
+    p[1] = (u8)(v >> 8);
+}
+
+static unsigned r_crc16(const u8 *p, size_t n)
+{
+    unsigned c = 0xFFFFu;
+    size_t i;
+    int b;
+
+    for (i = 0; i < n; i++) {
+        c ^= (unsigned)p[i] << 8;
+        for (b = 0; b < 8; b++) {
+            c = (c & 0x8000u) ? ((c << 1) ^ 0x1021u) : (c << 1);
+        }
+        c &= 0xFFFFu;
+    }
+    return c;
+}
+
+static void r_copy(u8 *c, u32 count)
+{
+    unsigned sys = r_crc16(c + R_SYS_AT, R_SYS_SIZE);
+
+    r_put16(c + R_SYS_AT + R_SYS_SIZE + 2, sys);
+    r_put16(c + R_TABLE + 0x1B * 2, sys);
+    r_put16(c + R_FOOTER, count & 0xFFFFu);
+    r_put16(c + R_FOOTER + 2, count >> 16);
+    r_put16(c + R_FOOTER + 4, R_COPY & 0xFFFFu);
+    r_put16(c + R_FOOTER + 6, R_COPY >> 16);
+    r_put16(c + R_FOOTER + 0xE, r_crc16(c + R_TABLE, R_FOOTER - R_TABLE));
+}
+
+static int r_write(const char *path, const char *mark, int good)
+{
+    u8 *img = (u8 *)calloc(1, R_IMAGE);
+    int rc;
+
+    if (img == NULL) {
+        return -1;
+    }
+    if (good) {
+        r_copy(img, 5);
+        r_copy(img + R_SECOND, 4);
+    }
+    snprintf((char *)img + 0x7FF00, 32, "%s", mark);
+    rc = bw_save_write_atomic(path, img, R_IMAGE);
+    free(img);
+    return rc;
+}
+
+/* The mark a file was written with ("" when it cannot be read). */
+static const char *r_mark(const char *path)
+{
+    static char m[32];
+    FILE *f = fopen(path, "rb");
+
+    m[0] = '\0';
+    if (f != NULL) {
+        if (fseek(f, 0x7FF00, SEEK_SET) == 0 && fread(m, 1, sizeof m - 1, f) > 0) {
+            m[sizeof m - 1] = '\0';
+        }
+        fclose(f);
+    }
+    return m;
+}
+
+/* Restore: a kept game goes on from the player's own save.  The player's
+ * save is only read, the game's own save is kept beside it, the other
+ * players' saves stay, and nothing is written when there is no save. */
+static void test_restore(void)
+{
+    const char *g = "test_mp_tmp/multiplayer/games/Rescue";
+    char made[BW_MP_GAME_NAME_MAX], why[96], path[160];
+
+    printf("restore a game from the player's save\n");
+    bw_slots_own();                     /* (the title's own save, as after the tests before) */
+    (void)bw_plat_remove_tree(g);
+    BW_CHECK_EQ("a game", bw_mp_game_create("Rescue", made, sizeof made) == 0, 1);
+    BW_CHECK_EQ("named Rescue", strcmp(made, "Rescue") == 0, 1);
+    BW_CHECK_EQ("the player's save", r_write("test_mp_tmp/pokeblack.sav", "OWN", 1) == 0, 1);
+    BW_CHECK_EQ("the game's save", r_write("test_mp_tmp/multiplayer/games/Rescue/host.sav", "OLD", 1) == 0, 1);
+    BW_CHECK_EQ("a joiner's save", r_write("test_mp_tmp/multiplayer/games/Rescue/abcd.sav", "JOIN", 1) == 0, 1);
+
+    BW_CHECK_EQ("restored", bw_mp_game_restore("Rescue", why, sizeof why), 0);
+    BW_CHECK_EQ("the game's save is the player's", strcmp(r_mark("test_mp_tmp/multiplayer/games/Rescue/host.sav"),
+                                                          "OWN"), 0);
+    BW_CHECK_EQ("its old save is kept",
+                strcmp(r_mark("test_mp_tmp/multiplayer/games/Rescue/host-before-restore-1.sav"), "OLD"), 0);
+    BW_CHECK_EQ("the joiner's save stays", strcmp(r_mark("test_mp_tmp/multiplayer/games/Rescue/abcd.sav"), "JOIN"),
+                0);
+    BW_CHECK_EQ("the player's save stays", strcmp(r_mark("test_mp_tmp/pokeblack.sav"), "OWN"), 0);
+
+    printf("a second restore keeps the first one's save too\n");
+    BW_CHECK_EQ("the player saved again", r_write("test_mp_tmp/pokeblack.sav", "OWN2", 1) == 0, 1);
+    BW_CHECK_EQ("restored again", bw_mp_game_restore("Rescue", why, sizeof why), 0);
+    BW_CHECK_EQ("the newest", strcmp(r_mark("test_mp_tmp/multiplayer/games/Rescue/host.sav"), "OWN2"), 0);
+    BW_CHECK_EQ("the first kept",
+                strcmp(r_mark("test_mp_tmp/multiplayer/games/Rescue/host-before-restore-1.sav"), "OLD"), 0);
+    BW_CHECK_EQ("the second kept",
+                strcmp(r_mark("test_mp_tmp/multiplayer/games/Rescue/host-before-restore-2.sav"), "OWN"), 0);
+
+    printf("a save the game does not load is refused, and nothing is written\n");
+    BW_CHECK_EQ("a broken save", r_write("test_mp_tmp/pokeblack.sav", "BAD", 0) == 0, 1);
+    BW_CHECK_EQ("refused", bw_mp_game_restore("Rescue", why, sizeof why), -1);
+    BW_CHECK_EQ("it says why", why[0] != '\0', 1);
+    BW_CHECK_EQ("the game's save stays", strcmp(r_mark("test_mp_tmp/multiplayer/games/Rescue/host.sav"), "OWN2"), 0);
+    snprintf(path, sizeof path, "%s/host-before-restore-3.sav", g);
+    BW_CHECK_EQ("nothing set aside", bw_plat_path_kind(path), BW_PATH_NONE);
+
+    printf("no save on the Continue card: refused\n");
+    remove("test_mp_tmp/pokeblack.sav");
+    BW_CHECK_EQ("refused", bw_mp_game_restore("Rescue", why, sizeof why), -1);
+    BW_CHECK_EQ("a game that is not there", bw_mp_game_restore("Nothing here", why, sizeof why), -1);
+    (void)bw_plat_remove_tree(g);
+}
+
 int main(void)
 {
     /* every file the layer writes goes to the test's own folder */
@@ -681,6 +813,7 @@ int main(void)
     test_relay_restart();
     test_saves();
     test_games();
+    test_restore();
     test_shared();
     test_delta();
     BW_REPORT("test_mp");

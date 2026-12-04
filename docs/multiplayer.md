@@ -169,7 +169,8 @@ use multiplayer for now (SPEC section 17).
   pieces a frame), or `save 0 0 0` when the host has none for it yet; the
   joiner's game then boots on it (or on a new game). The joiner keeps no
   save of its own: the file is `multiplayer/session.sav`, and the joiner's
-  own save is the chip's file again when it leaves.
+  own save is the chip's file again at the title after it leaves (below,
+  "Saving").
 - When a joiner's game writes its save, the host gets the change, which it
   keeps as that player's save. The joiner keeps the image the host has (the
   one it was sent, then the last one it uploaded) and sends the runs of
@@ -206,6 +207,28 @@ use multiplayer for now (SPEC section 17).
   does) and the file goes to the host.
 - The host's own game in a multiplayer game is the game folder's
   `host.sav`, not one of the single-player slots.
+- Which file a game saves to is chosen only at the title, and it never
+  changes while a game runs. While a multiplayer game owns the title (it is
+  in play, its session lives, and nobody pressed Leave), the title starts
+  on that game's file (`host.sav`, or a joiner's `session.sav`); otherwise
+  on the player's own slot. A multiplayer start only names its file; the
+  title loads it, on the game's own thread. Code: `bw_mp_title_file` in
+  `sdk/mp.c`, called by both title menus.
+- Leave on the Multiplayer screen during a game: the game saves to its
+  multiplayer file at its next quiet moment (a joiner then waits for the
+  host's `savekept`, as a link trade does), the player leaves, and the
+  port goes back to the title, which starts on the player's own save. If
+  that save fails the player leaves and stays in the game, which still
+  saves to the multiplayer file. Before this, Leave switched the file at
+  once, and the game still running wrote its multiplayer progress into the
+  player's single-player slot. Code: `bw_mp_leave_saving` in `sdk/mp.c`.
+- Restore From Your Save (a card on the Multiplayer screen): a copy of the
+  save on the title's Continue card becomes a chosen game's `host.sav`, then
+  that game is hosted. The player's save is only read; the game's own
+  `host.sav` is kept beside it as `host-before-restore-<n>.sav`; the
+  joiners' saves in the game stay. A file that is not a save the game loads
+  is refused and nothing is written. Code: `bw_mp_game_restore` in
+  `sdk/mp.c`, test `test_restore` in `tests/test_mp.c`.
 - A link trade saves both games at once (the game's own net save). On a
   joiner the trade then keeps "Stopping communications... Please wait" up
   until the host says `savekept`, so the player cannot close the game

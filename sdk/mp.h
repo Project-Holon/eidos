@@ -88,6 +88,14 @@ int  bw_mp_join(const char *code);
 
 /* Leave the session (the lobby and the game both). */
 void bw_mp_leave(void);
+/* The multiplayer screen's Leave: in a game in play the game saves to its multiplayer file first, then leaves;
+ * otherwise it leaves at once. */
+void bw_mp_leave_saving(void);
+/* 1 once, when Leave's save is written and the player has left: the port goes back to the title. */
+int  bw_mp_take_left_to_title(void);
+/* The title chooses the file the next game saves to: a multiplayer game's own while it owns the title (in play,
+ * its session live, no Leave), the player's own slot otherwise.  1 when the file changed. */
+int  bw_mp_title_file(void);
 
 /* Take over a session the port opened itself (the settings' worker hosts
  * or joins off the frame thread): `host` says which, `code` is its code. */
@@ -246,6 +254,11 @@ int  bw_mp_game_count(void);
 int  bw_mp_game_list(char names[][BW_MP_GAME_NAME_MAX], int max);
 int  bw_mp_game_select(const char *name);
 int  bw_mp_game_create(const char *name, char *out, u32 size);
+/* A kept game goes on from the player's own save (the one on the title's Continue card): a copy of it becomes the
+ * game's host.sav.  The player's save is only read; the game's own host.sav is kept beside it, renamed
+ * host-before-restore-N.sav; the other players' saves in the game are not touched.  0 done; -1 with `why`
+ * (a sentence for the screen) when it was not. */
+int  bw_mp_game_restore(const char *name, char *why, u32 size);
 const char *bw_mp_game(void);
 
 /* The network calls the layer makes (sdk/mod_net.h by default); the tests

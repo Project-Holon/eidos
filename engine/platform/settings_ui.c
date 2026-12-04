@@ -378,6 +378,10 @@ static const char *const k_option_help[EIDOS_OPT_COUNT][2] = {
 #define HELP_MP_GAME2       ""
 #define HELP_MP_NEW1        "Host a new game."
 #define HELP_MP_NEW2        "You name it first."
+#define HELP_MP_RESTORE1    "Copy the Continue card save into a co-op game."
+#define HELP_MP_RESTORE2    "Your save is not changed."
+#define HELP_MP_RESTORE_GAME1 "Copy your save into this game and host it."
+#define HELP_MP_RESTORE_GAME2 "Its previous save is backed up."
 #define HELP_SESSION_REVERT1 ""
 #define HELP_SESSION_REVERT2 ""
 
@@ -557,6 +561,7 @@ static const ValueName k_choice_names[] = {
 #define STR_SESSION_PEER     "Player"
 #define STR_SESSION_REVERT   "Revert changes"
 #define STR_MP_NEW_GAME      "New game"
+#define STR_MP_RESTORE       "Restore From Your Save"
 #define STR_MP_MODE_OFF      "Unavailable"
 #define STR_MP_MODE_START    "Start new game"
 #define STR_MP_MODE_MAKE     "Create world"
@@ -670,6 +675,8 @@ enum {
     ROW_MP_JOIN_GO,       /* join with the code typed above               */
     ROW_MP_GAME,          /* a game the host kept: arg is its index       */
     ROW_MP_NEW_GAME,      /* a new game, named first                      */
+    ROW_MP_RESTORE,       /* the kept games the player's save can go into */
+    ROW_MP_RESTORE_GAME,  /* a kept game to go on from the player's save: arg its index */
     ROW_SESSION_REVERT,   /* the codes back to the committed state       */
     ROW_SESSION_DEFAULTS, /* the codes back to nothing                    */
     ROW_MP_MODE,          /* a way to play a mod offers: arg the mod, arg2 the mode */
@@ -814,6 +821,10 @@ static void build_net_rows(void)
 #define MP_VIEW_MODE   3   /* a mod's way to play: its options and Start */
 #define MP_VIEW_WORLD  4   /* a world a typed code names: its rules, Join */
 #define MP_VIEW_ROOM   5   /* an Archipelago room a typed port names    */
+#define MP_VIEW_RESTORE 6  /* the kept games the player's save can go into (sdk/mp.c bw_mp_game_restore) */
+
+/* The Restore view's word: why the last restore did not happen ("" none). */
+static char g_restore_said[96];
 
 /* The Archipelago room a typed port names: the server (EIDOS_AP_HOST or
  * archipelago.gg), the slot to join as (the player's name to start with)
@@ -859,6 +870,7 @@ static struct {
  * for from the hub (done at the screen's next step). */
 static int g_req_continue = -1;
 static int g_req_coop_new;
+static int g_req_restore;           /* (the hub's Restore card: its view at the next step) */
 static int g_req_paste;                /* (hub) join with the clipboard's code, at the next step */
 /* The hosting under way was asked for on the hub (a game of Your games):
  * if it fails the player is put back on the hub, with the reason. */
@@ -996,6 +1008,17 @@ static void build_session_rows(void)
             add_row(ROW_MP_GAME, i, 0);
         }
         add_row(ROW_MP_NEW_GAME, 0, 0);
+        if (g_ngames > 0) {
+            add_row(ROW_MP_RESTORE, 0, 0);
+        }
+        return;
+    }
+    if (g_mp_view == MP_VIEW_RESTORE) {
+        int i;
+
+        for (i = 0; i < g_ngames; i++) {
+            add_row(ROW_MP_RESTORE_GAME, i, 0);
+        }
         return;
     }
     if (g_mp_view == MP_VIEW_ROOM) {
@@ -1562,6 +1585,7 @@ void eidos_sui_enter(void)
     g_look.said[0] = '\0';
     g_req_continue = -1;
     g_req_coop_new = 0;
+    g_req_restore = 0;
     g_gl_n = -1;                    /* Your games read again */
     off_clear();                    /* the switches as they stand now */
     modtabs_build();                /* the running mods' own tabs */
@@ -2306,6 +2330,26 @@ static int session_action(int type)
     case ROW_MP_NEW_GAME:
         /* the new game is named first */
         return keyboard_open(KB_NEW_GAME);
+    case ROW_MP_RESTORE:
+        /* the kept games: the one picked goes on from the player's save */
+        g_ngames = read_mp_games(&g_games);
+        g_restore_said[0] = '\0';
+        g_mp_view = MP_VIEW_RESTORE;
+        build_rows();
+        g.cursor = 0;
+        g.scroll = 0;
+        return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_SELECT;
+    case ROW_MP_RESTORE_GAME: {
+        /* a copy of the save on the Continue card becomes the game's save, then the game is hosted */
+        const char *name = g_games[g.rows[g.cursor].arg];
+
+        if (bw_mp_game_restore(name, g_restore_said, sizeof g_restore_said) != 0
+            || bw_mp_game_select(name) != 0) {
+            return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_BACK;
+        }
+        g_mp_view = MP_VIEW_HOST;
+        return session_action(ROW_SESSION_HOST);
+    }
     case ROW_MP_JOIN_GO: {
         const char *code = eidos_settings_session_join_code();
 
@@ -2774,6 +2818,11 @@ int eidos_sui_input(unsigned pressed, unsigned held)
         g_req_coop_new = 0;
         return EIDOS_SUI_REDRAW | keyboard_open(KB_NEW_GAME);
     }
+    if (g_req_restore) {
+        /* the kept games the player's save can go into */
+        g_req_restore = 0;
+        return session_action(ROW_MP_RESTORE);
+    }
     if (g_req_paste) {
         /* the clipboard's code: joined with as a typed one is (eidos_sui_keyboard_done) */
         char text[160], code[16];
@@ -2917,6 +2966,17 @@ static int sui_input(unsigned pressed, unsigned held)
             int from = was == MP_VIEW_JOIN || was == MP_VIEW_WORLD || was == MP_VIEW_ROOM ? ROW_SESSION_JOIN
                      : was == MP_VIEW_MODE ? ROW_MP_MODE : ROW_SESSION_HOST;
 
+            if (was == MP_VIEW_RESTORE) {
+                /* back to the Host view, on its Restore row */
+                g_restore_said[0] = '\0';
+                g_mp_view = MP_VIEW_HOST;
+                build_rows();
+                for (g.cursor = 0; g.cursor < g.nrows - 1 && g.rows[g.cursor].type != ROW_MP_RESTORE; g.cursor++) {
+                }
+                g.scroll = 0;
+                clamp_scroll();
+                return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_BACK;
+            }
             g_look.said[0] = '\0';          /* the World view's word stays there */
             if (g_look.busy) {
                 bw_mod_net_lookup_stop();   /* B while the code is asked about */
@@ -3087,7 +3147,7 @@ static int sui_input(unsigned pressed, unsigned held)
         r->type == ROW_SESSION_DEFAULTS || r->type == ROW_MP_START ||
         r->type == ROW_MP_JOIN_GO || r->type == ROW_MP_GAME ||
         r->type == ROW_MP_NEW_GAME || r->type == ROW_MP_MODE ||
-        r->type == ROW_MP_MODE_START) {
+        r->type == ROW_MP_MODE_START || r->type == ROW_MP_RESTORE || r->type == ROW_MP_RESTORE_GAME) {
         if (pressed & 1u) {
             return session_action(r->type);
         }
@@ -3489,6 +3549,8 @@ int eidos_sui_touch(int row, int zone)
     case ROW_MP_JOIN_GO:
     case ROW_MP_GAME:
     case ROW_MP_NEW_GAME:
+    case ROW_MP_RESTORE:
+    case ROW_MP_RESTORE_GAME:
     case ROW_MP_MODE:
     case ROW_MP_MODE_START:
         if (was) {
@@ -3860,6 +3922,12 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
         if (bw_mp_game()[0] == '\0') {
             session_value(1, value, nv);
         }
+        break;
+    case ROW_MP_RESTORE:
+        put(label, nl, ui_tr(STR_MP_RESTORE));
+        break;
+    case ROW_MP_RESTORE_GAME:
+        put(label, nl, g_games[r->arg]);
         break;
     case ROW_MP_MODE:
         put(label, nl, bw_mod_menu_mode_title((u32)r->arg, (u32)r->arg2));
@@ -4321,6 +4389,14 @@ void eidos_sui_help_line(int i, char *out, int n)
             l[0] = HELP_MP_NEW1;
             l[1] = HELP_MP_NEW2;
             break;
+        case ROW_MP_RESTORE:
+            l[0] = HELP_MP_RESTORE1;
+            l[1] = HELP_MP_RESTORE2;
+            break;
+        case ROW_MP_RESTORE_GAME:
+            l[0] = HELP_MP_RESTORE_GAME1;
+            l[1] = HELP_MP_RESTORE_GAME2;
+            break;
         case ROW_SESSION_REVERT:
             l[0] = HELP_SESSION_REVERT1;
             l[1] = HELP_SESSION_REVERT2;
@@ -4444,7 +4520,13 @@ int eidos_sui_mp_view(void)
          : g_mp_view == MP_VIEW_HOST ? EIDOS_SUI_MP_HOST
          : g_mp_view == MP_VIEW_MODE ? EIDOS_SUI_MP_MODE
          : g_mp_view == MP_VIEW_WORLD ? EIDOS_SUI_MP_WORLD
-         : g_mp_view == MP_VIEW_ROOM ? EIDOS_SUI_MP_ROOM : EIDOS_SUI_MP_CHOOSE;
+         : g_mp_view == MP_VIEW_ROOM ? EIDOS_SUI_MP_ROOM
+         : g_mp_view == MP_VIEW_RESTORE ? EIDOS_SUI_MP_RESTORE : EIDOS_SUI_MP_CHOOSE;
+}
+
+const char *eidos_sui_mp_restore_said(void)
+{
+    return g_restore_said;
 }
 
 /* The mods' ways to play, in the order the Choose view lists them. */
@@ -4805,7 +4887,9 @@ static int mp_action_row(int action, int arg)
     static const int types[] = {
         ROW_NET_NAME, ROW_SESSION_HOST, ROW_SESSION_JOIN, ROW_MP_GAME,
         ROW_MP_NEW_GAME, ROW_MP_START, ROW_SESSION_LEAVE, ROW_SESSION_CODE,
-        -1, ROW_MP_MODE, ROW_MP_MODE_START
+        -1, ROW_MP_MODE, ROW_MP_MODE_START,
+        -1, -1, -1,                         /* (the hub's own: CONTINUE, COOP_NEW, PASTE) */
+        ROW_MP_RESTORE, ROW_MP_RESTORE_GAME
     };
     int i, k = 0;
 
@@ -4822,7 +4906,8 @@ static int mp_action_row(int action, int arg)
         return -1;
     }
     for (i = 0; i < g.nrows; i++) {
-        if (g.rows[i].type == types[action] && (types[action] != ROW_MP_GAME || g.rows[i].arg == arg)) {
+        if (g.rows[i].type == types[action]
+            && ((types[action] != ROW_MP_GAME && types[action] != ROW_MP_RESTORE_GAME) || g.rows[i].arg == arg)) {
             return i;
         }
     }
@@ -4847,6 +4932,14 @@ int eidos_sui_mp_act(int action, int arg)
             return 0;
         }
         g_req_host_game = arg;
+        return 1;
+    }
+    if (action == EIDOS_SUI_MP_ACT_RESTORE && g_mp_view == MP_VIEW_CHOOSE) {
+        /* the hub's Restore card, done at the screen's next step */
+        if (mp_in_game() || g_sess.busy || g_look.busy) {
+            return 0;
+        }
+        g_req_restore = 1;
         return 1;
     }
     if (action == EIDOS_SUI_MP_ACT_CONTINUE || action == EIDOS_SUI_MP_ACT_COOP_NEW ||

@@ -2862,6 +2862,27 @@ static void boot_frame(void *user)
             fflush(stdout);
             (void)bw_mp_start();
         }
+        {
+            /* EIDOS_MP_TEST_LEAVE_AT=<frame>: the multiplayer menu's Leave at that frame, in the game */
+            static int left;
+            static BootSwitch leave_at;
+            const char *la = boot_switch(&leave_at, "EIDOS_MP_TEST_LEAVE_AT");
+
+            if (la != NULL && !left && n >= (u64)strtoul(la, NULL, 10)) {
+                left = 1;
+                printf("eidos_boot: multiplayer test: Leave (state %d)\n", (int)bw_mp_state());
+                fflush(stdout);
+                bw_port_session_leave();
+            }
+        }
+    }
+
+    /* Leave in a game in play: once its save is written and the player has
+     * left, back to the title, as for a joiner whose session ended */
+    if (bw_mp_take_left_to_title()) {
+        printf("eidos_boot: left the multiplayer game; back to the title\n");
+        fflush(stdout);
+        eidos_boot_restart_to(0);
     }
 
     /* A scripted Link run (sdk/link.h): EIDOS_LINK_TEST=host:<file> hosts a

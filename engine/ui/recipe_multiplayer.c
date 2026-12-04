@@ -412,7 +412,7 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
      * the mods on offer (their `mode` lines; a mode's types are inside its
      * card).  Joining is the Join box's alone, and what was started goes on
      * from Your games. */
-    struct { const char *title, *line, *foot; int act, arg, on; } cards[4];
+    struct { const char *title, *line, *foot; int act, arg, on; } cards[5];
     int nmodes = eidos_sui_mp_modes(), ncards = 0;
     const char *name = eidos_settings_net_name();
     int named = name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0;
@@ -443,7 +443,7 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
 
     /* the cards, one under another */
     cards[0].title = ui_tr("Co-op Adventure");
-    cards[0].line = ui_tr("Host a game on your save.");
+    cards[0].line = ui_tr("Host a new co-op game.");
     cards[0].foot = ui_tr("Up to 16 players");
     cards[0].act = EIDOS_SUI_MP_ACT_COOP_NEW; cards[0].arg = 0; cards[0].on = 1;
     ncards = 1;
@@ -457,6 +457,16 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
         cards[ncards].act = EIDOS_SUI_MP_ACT_MODE;
         cards[ncards].arg = i;
         cards[ncards].on = !off;
+        ncards++;
+    }
+    if (bw_mp_game_count() > 0) {
+        /* a co-op game goes on from the player's own save (the Restore view) */
+        cards[ncards].title = ui_tr("Restore From Your Save");
+        cards[ncards].line = ui_tr("Copy your save into a co-op game.");
+        cards[ncards].foot = ui_tr("Your save is unchanged");
+        cards[ncards].act = EIDOS_SUI_MP_ACT_RESTORE;
+        cards[ncards].arg = 0;
+        cards[ncards].on = 1;
         ncards++;
     }
     {
@@ -690,6 +700,15 @@ static void host_list(EidosUiCtx *c, int x, int y, int w, int h)
                 UI_EDGE, UI_FONT_LARGE, 1);
         ui_text(c, x + card_pad(), ry + 20, ui_tr("Re-host with a new code"), UI_GREY, -1, UI_FONT_SMALL, 1);
     }
+    if (n > 0 && y + 12 + (i + 2) * (rowh + 4) <= y + h) {
+        /* a kept game goes on from the player's own save (the Restore view) */
+        int ry = y + 12 + (i + 1) * (rowh + 4);
+
+        f = target(c, x, ry, lw, rowh, EIDOS_SUI_MP_ACT_RESTORE, 0, 1, &hov);
+        card(c, x, ry, lw, rowh, 1, lit(f), hov);
+        ui_text(c, x + card_pad(), ry + 4, ui_tr("Restore From Your Save"), UI_CYAN, UI_EDGE, UI_FONT_LARGE, 1);
+        ui_text(c, x + card_pad(), ry + 20, ui_tr("Copy your save into a co-op game."), UI_GREY, -1, UI_FONT_SMALL, 1);
+    }
     {
         int px = x + lw + 8, pw = w - lw - 8;
 
@@ -698,6 +717,39 @@ static void host_list(EidosUiCtx *c, int x, int y, int w, int h)
         para(c, px + 8, y + 32, pw - 16,
              ui_tr("Your game keeps everyone's save. The relay gives a new code each time you host. "
              "Multiplayer games use save slots too."), UI_LIGHT, UI_FONT_SMALL, 8);
+    }
+}
+
+/* The Restore view: the kept games; the one picked goes on from the save on the title's Continue card */
+static void restore_list(EidosUiCtx *c, int x, int y, int w, int h)
+{
+    static char games[MP_GAMES][BW_MP_GAME_NAME_MAX];
+    int n = bw_mp_game_list(games, MP_GAMES), i, f, hov, rowh = 32, lw = w * 3 / 5;
+    const char *said = eidos_sui_mp_restore_said();
+    char tmp[96];
+
+    label(c, x, y, ui_tr("CHOOSE A GAME TO RESTORE"));
+    for (i = 0; i < n && y + 12 + (i + 1) * (rowh + 4) <= y + h; i++) {
+        int ry = y + 12 + i * (rowh + 4);
+
+        f = target(c, x, ry, lw, rowh, EIDOS_SUI_MP_ACT_RESTORE_GAME, i, 1, &hov);
+        card(c, x, ry, lw, rowh, 1, lit(f), hov);
+        ui_text(c, x + card_pad(), ry + 4, fit(tmp, sizeof tmp, games[i], lw - 24, UI_FONT_LARGE), UI_WHITE,
+                UI_EDGE, UI_FONT_LARGE, 1);
+        ui_text(c, x + card_pad(), ry + 20, ui_tr("Copy your save and host"), UI_GREY, -1, UI_FONT_SMALL, 1);
+    }
+    if (said != NULL && said[0] != '\0') {
+        ui_text(c, x, y + 12 + i * (rowh + 4) + 4, ui_tr(said), UI_RED, UI_EDGE, UI_FONT_SMALL, 1);
+    }
+    {
+        int px = x + lw + 8, pw = w - lw - 8;
+
+        ui_panel(c, px, y + 12, pw, h - 12, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_EDGE, 240);
+        label(c, px + 8, y + 18, ui_tr("HOW IT WORKS"));
+        para(c, px + 8, y + 32, pw - 16,
+             ui_tr("Copies the Continue card save without changing it. The previous co-op save is backed up "
+             "alongside it, and other players' saves are kept."), UI_LIGHT, UI_FONT_SMALL,
+             8);
     }
 }
 
@@ -1189,6 +1241,10 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     } else if (v == EIDOS_SUI_MP_HOST) {
         ui_header(c, mx + 4, my + 4, mw - 8, ui_tr("CO-OP ADVENTURE"), ui_tr("Host a game"), NULL, UI_CYAN);
         host_list(c, mx + 10, my + 32, mw - 20, mh - 40);
+    } else if (v == EIDOS_SUI_MP_RESTORE) {
+        ui_header(c, mx + 4, my + 4, mw - 8, ui_tr("CO-OP ADVENTURE"), ui_tr("Restore From Your Save"), NULL,
+                  UI_CYAN);
+        restore_list(c, mx + 10, my + 32, mw - 20, mh - 40);
     } else if (v == EIDOS_SUI_MP_MODE) {
         const char *title = "";
         char up[64];

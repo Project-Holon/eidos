@@ -58,6 +58,7 @@ extern int bw_slots_new_game(void);
 extern int bw_slots_take_changed(void);
 extern int bw_mp_take_started(void);
 extern int bw_mp_take_started_peek(void);
+extern int bw_mp_title_file(void);
 extern void eidos_sui_enter(void);
 extern int eidos_sui_input(unsigned pressed, unsigned held);
 extern void STARTMENU_DeleteFrameManager(char *p);
@@ -152,6 +153,10 @@ int STARTMENU_StateSelectRow(char *p)
 {
     if (bw_mod_title_settings_on() && bw_mod_title_in_settings())
         return settings_state(p);
+    /* the title chooses the file the next game saves to: a multiplayer
+     * game's own while it owns the title, the player's own slot otherwise (sdk/mp.c) */
+    if (bw_mp_title_file())
+        return rebuild(p);
     if (bw_mod_title_settings_on() &&
         (bw_mod_title_take_autostart() | bw_mp_take_started())) {
         int r = autostart(p);

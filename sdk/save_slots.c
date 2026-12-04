@@ -236,6 +236,10 @@ static void tell_state_layer(void)
     }
 }
 
+/* The chip is on a file outside the player's slots (a multiplayer game's,
+ * bw_slots_load_file) instead of the slot in force. */
+static int g_outside;
+
 static void apply(int live)
 {
     void (*set)(const char *) = live ? bw_arm7_backup_switch_path
@@ -243,6 +247,7 @@ static void apply(int live)
     char path[512];
     char dir[512];
 
+    g_outside = 0;
     tell_state_layer();
     if (set == NULL) {
         return;
@@ -651,8 +656,20 @@ int bw_slots_load_file(const char *path)
     if (bw_arm7_backup_switch_path != NULL) {
         bw_arm7_backup_switch_path(path);
     }
+    g_outside = 1;
     reload(have);
     return have;
+}
+
+int bw_slots_outside(void)
+{
+    return g_outside;
+}
+
+void bw_slots_own(void)
+{
+    apply(1);
+    (void)reload(bw_slots_used(bw_slots_current()));
 }
 
 int bw_slots_flip(int d)

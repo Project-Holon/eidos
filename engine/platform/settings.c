@@ -1595,10 +1595,12 @@ int bw_port_session_poll(BwPortSessionState *out)
     return done;
 }
 
-/* Leave the session.  The service's leave does not block. */
+/* Leave the session.  The service's leave does not block.  In a game in
+ * play the game saves first and then goes back to the title (sdk/mp.c
+ * bw_mp_leave_saving, demo/eidos_boot.c). */
 void bw_port_session_leave(void)
 {
-    bw_mp_leave();
+    bw_mp_leave_saving();
     peers_clear();
 }
 
