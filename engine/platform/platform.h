@@ -440,6 +440,8 @@ void eidos_platform_present_nn(EidosPlatform *p, const u8 *top, int n_top,
  */
 struct G3dSnapshot;
 int  eidos_platform_gpu3d(const EidosPlatform *p);
+/* 1 while each DS screen has a physical display of its own (plat_dual.h). */
+int  eidos_platform_dual(const EidosPlatform *p);
 /* Whether the presenter shows the one-screen interface (its canvas and the
  * world view): the GPU presenters do; SDL's own renderer, the last resort
  * (no OpenGL 3.3, EIDOS_RENDERER=sdl), shows the game's two screens only.

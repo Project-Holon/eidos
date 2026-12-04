@@ -88,6 +88,10 @@ static void op_set_vsync(EidosGpu *g, int on)
     eidos_gl_set_vsync(gl(g), on);
 }
 
+static void op_present_dual(EidosGpu *g, int out_w, int out_h, const SDL_Rect dst[2],
+                            int out2_w, int out2_h, const SDL_Rect dst2[2],
+                            const SDL_Rect *cover)
+{ eidos_gl_present_dual(gl(g), out_w, out_h, dst, out2_w, out2_h, dst2, cover); }
 static void op_set_screen_fill(EidosGpu *g, int screen, unsigned level)
 { eidos_gl_set_screen_fill(gl(g), screen, level); }
 
@@ -103,6 +107,7 @@ static const EidosGpuOps g_gl_ops = {
     op_set_3d_from2d, op_set_3d2d_shown, op_set_world_backdrop, op_set_3d_zero, op_set_3d_side,
     op_read3d, op_read3d_1x,
     op_set_vsync,
+    op_present_dual,
     op_set_screen_fill,
 };
 
