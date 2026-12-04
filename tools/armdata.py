@@ -65,6 +65,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import copy
 import json
 import os
 import re
@@ -565,15 +566,20 @@ class Layout:
         return any(s <= addr < e for s, e, _i, _l in self.copy)
 
 
+_DATA_OBJECTS = {}       # path -> the file's contents
+
+
 def load_data_objects(root: str, region: str):
-    path = os.path.join(root, "layout", "data_objects.json")
-    if not os.path.exists(path):
-        return None, [], {}
-    with open(path, encoding="utf-8") as fh:
-        d = json.load(fh)
-    r = d.get("regions", {}).get(region)
+    path = os.path.abspath(os.path.join(root, "layout", "data_objects.json"))
+    if path not in _DATA_OBJECTS:           # (asked for once an overlay)
+        if not os.path.exists(path):
+            return None, [], {}
+        with open(path, encoding="utf-8") as fh:
+            _DATA_OBJECTS[path] = json.load(fh)
+    r = _DATA_OBJECTS[path].get("regions", {}).get(region)
     if r is None:
         return None, [], {}
+    r = copy.deepcopy(r)                    # (a caller may change its own)
     rng = (int(r["range"][0], 16), int(r["range"][1], 16))
     return rng, r["objects"], {int(e["addr"], 16): e.get("kind") for e in r.get("externs", [])}
 

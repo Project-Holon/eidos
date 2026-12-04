@@ -93,6 +93,7 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import glob
 import json
 import os
@@ -362,18 +363,40 @@ def include_typedefs(path, text):
     return out
 
 
+_HEADER_SIGS = {}
+
+
+def _header_signature(hp):
+    """One header and all it includes: their paths, sizes and times, as a
+    digest (a header of a header changes what include_typedefs finds)."""
+    if hp in _HEADER_SIGS:
+        return _HEADER_SIGS[hp]
+    _HEADER_SIGS[hp] = hp               # a cycle stops here
+    try:
+        st = os.stat(hp)
+        sig = "%s:%d:%d" % (hp, st.st_size, st.st_mtime_ns)
+        sig += "|" + include_signature(hp, read_text(hp))
+    except OSError:
+        sig = hp
+    _HEADER_SIGS[hp] = hashlib.sha1(sig.encode("utf-8", "surrogatepass")).hexdigest()
+    return _HEADER_SIGS[hp]
+
+
 def include_signature(path, text):
-    """Which headers `text` includes and when they changed, for a parse
-    cache key (the typedefs above come from them)."""
-    sig = []
-    for inc in _INCLUDE_RE.findall(text):
-        hp = os.path.normpath(os.path.join(os.path.dirname(path), inc))
-        try:
-            st = os.stat(hp)
-            sig.append("%s:%d:%d" % (hp, st.st_size, st.st_mtime_ns))
-        except OSError:
-            sig.append(hp)
-    return "|".join(sig)
+    """Which headers `text` includes, themselves and through one another, and
+    when they changed, for a parse cache key (the typedefs above come from
+    them)."""
+    return "|".join(
+        inc + "=" + _header_signature(os.path.normcase(os.path.normpath(
+            os.path.join(os.path.dirname(path), inc))))
+        for inc in _INCLUDE_RE.findall(text))
+
+
+def scan(path, text):
+    """The Scan of a file, kept between runs while its text, its headers and
+    this tool are the same."""
+    return _SCANS.get(("ovlink.Scan", path, include_signature(path, text)), text,
+                      lambda: Scan(path, text))
 
 
 class Scan:
@@ -1661,8 +1684,7 @@ class Link:
                 import gamecut
                 ptext = gamecut.cut(ptext, self.game_cuts.get(
                     os.path.normcase(os.path.abspath(p)), set()), True)[0]
-            sc = _SCANS.get(("ovlink.Scan", p, include_signature(p, ptext)), ptext,
-                            lambda: Scan(p, ptext))
+            sc = scan(p, ptext)
             self.link_scans.append(sc)
             for n in sc.exported():
                 self.link_defs.add(n)
@@ -1730,7 +1752,7 @@ class Link:
                 if not os.path.exists(path):
                     st.excluded.append((rel, "missing in the checkout"))
                     continue
-                sc = Scan(path, read_text(path))
+                sc = scan(path, read_text(path))
                 if sc.has_asm and rel.startswith("src/game/"):
                     # A src/game unit keeps its C: its copy has the asm bodies
                     # cut out (tools/gamecut.py; cmake/overlays.cmake passes
@@ -1739,7 +1761,7 @@ class Link:
                     # lacks.
                     import gamecut
                     cut_text, _cut = gamecut.cut(read_text(path), set(), True)
-                    sc = Scan(path, cut_text)
+                    sc = scan(path, cut_text)
                 if sc.has_asm:
                     # Portable C for an asm-bodied file, when the port has
                     # written it (sdk/asm/ov/<file>, as sdk/asm/ for ARM9),
@@ -1747,7 +1769,7 @@ class Link:
                     repl = os.path.join(self.args.asm_dir, os.path.basename(rel)) \
                         if self.args.asm_dir else None
                     if repl and os.path.exists(repl):
-                        sc = Scan(repl, read_text(repl))
+                        sc = scan(repl, read_text(repl))
                         st.units.append(Unit(oid, rel, repl, sc))
                         st.replaced.append((rel, repl))
                         continue
@@ -1830,8 +1852,8 @@ class Link:
             if missing:
                 self.notes.append("port patch %s: %s not defined in %s"
                                   % (path, ", ".join(missing), rel))
-            unit.scan = Scan(unit.path, cut_text)
-            st.units.append(Unit(oid, "port/ov/" + fname, path, Scan(path, text)))
+            unit.scan = scan(unit.path, cut_text)
+            st.units.append(Unit(oid, "port/ov/" + fname, path, scan(path, text)))
             st.replaced.append((rel + " (" + ", ".join(sorted(names)) + ")", path))
         for fname in sorted(os.listdir(d)):
             if not (fname.startswith("reimpl_" + st.ov.tag + "_") and fname.endswith(".c")):
@@ -1849,7 +1871,7 @@ class Link:
                 self.notes.append("port reimplementation %s replaces nothing" % path)
                 continue
             st.units = keep
-            st.units.append(Unit(oid, "port/ov/" + fname, path, Scan(path, text)))
+            st.units.append(Unit(oid, "port/ov/" + fname, path, scan(path, text)))
             st.replaced.append((rel, path))
         defined = set()
         for u in st.units:
@@ -1858,7 +1880,7 @@ class Link:
             if not (fname.startswith(st.ov.tag + "_") and fname.endswith(".c")):
                 continue
             path = os.path.join(d, fname)
-            sc = Scan(path, read_text(path))
+            sc = scan(path, read_text(path))
             clash = sorted(set(sc.exported()) & defined)
             if clash:
                 st.excluded.append((path, "port stand-in made obsolete by aletheia's "
@@ -1998,7 +2020,7 @@ class Link:
         lines.append('#line %d "%s"' % (line, u.path.replace("\\", "/")))
         lines.append(body)
         write_if_changed(path, "\n".join(lines) + "\n")
-        unit = Unit(st.ov.id, rel, path, Scan(path, read_text(path)))
+        unit = Unit(st.ov.id, rel, path, scan(path, read_text(path)))
         st.units.append(unit)
         st.defs[name] = unit
         u.private.pop(name, None)
@@ -2006,7 +2028,7 @@ class Link:
         # of it), so the build cuts it the way the port's own patches are cut.
         u.cuts.add(name)
         cut_text, _cut = gamecut.cut(text, u.cuts, True, True)
-        u.scan = Scan(u.path, cut_text)
+        u.scan = scan(u.path, cut_text)
         st.moves.append((name, addr, u.rel, rel))
         return True
 
@@ -2731,7 +2753,7 @@ class Link:
             path = os.path.join(self.root, rel)
             if not os.path.exists(path):
                 continue
-            sc = Scan(path, read_text(path))
+            sc = scan(path, read_text(path))
             head = sc.heads.get(dname)
             if head is not None:
                 return signature(head, dname, sc.typedefs)

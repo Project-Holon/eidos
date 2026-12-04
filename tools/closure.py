@@ -270,6 +270,33 @@ def _include_candidates(cur, inc, include_dirs):
     return out
 
 
+# A run asks for the headers of a thousand units, and the units share them:
+# each file is read and scanned once, and each candidate looked for once.
+_HEADERS = {}            # path -> (what it declares, what it includes), or None
+_EXISTS = {}
+
+
+def _header(path):
+    key = os.path.normcase(os.path.abspath(path))
+    if key not in _HEADERS:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            _HEADERS[key] = None
+        else:
+            _HEADERS[key] = (frozenset(SourceScan(text).declared),
+                             tuple(INCLUDE_QUOTED.findall(text)))
+    return _HEADERS[key]
+
+
+def _is_there(path):
+    there = _EXISTS.get(path)
+    if there is None:
+        there = _EXISTS[path] = os.path.exists(path)
+    return there
+
+
 def included_declarations(path, include_dirs=()):
     """Names the quoted headers a source #includes declare, transitively.
 
@@ -291,16 +318,21 @@ def included_declarations(path, include_dirs=()):
         if key in seen:
             continue
         seen.add(key)
-        try:
-            with open(cur, encoding="utf-8", errors="replace") as fh:
-                text = fh.read()
-        except OSError:
-            continue
         if os.path.abspath(cur) != start:
-            out |= SourceScan(text).declared
-        for inc in INCLUDE_QUOTED.findall(text):
+            head = _header(cur)
+            if head is None:
+                continue
+            out |= head[0]
+            includes = head[1]
+        else:
+            try:
+                with open(cur, encoding="utf-8", errors="replace") as fh:
+                    includes = INCLUDE_QUOTED.findall(fh.read())
+            except OSError:
+                continue
+        for inc in includes:
             for cand in _include_candidates(cur, inc, include_dirs):
-                if os.path.exists(cand):
+                if _is_there(cand):
                     stack.append(cand)
                     break
     return out

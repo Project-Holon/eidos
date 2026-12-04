@@ -23,7 +23,7 @@ import os
 import pickle
 
 _FP = {}
-VERSION = 1
+VERSION = 2
 
 
 def _cache_dir():
@@ -103,8 +103,14 @@ class ParseCache:
     thousand C files every configure (armdata.SourceFile, ovlink.Scan,
     closure.SourceScan); a parse is a pure function of the file's text and
     the parser's own code, so the result is looked up by a hash of both.
-    One pickle per cache name and running script; written at exit with the
-    entries this run used, so it does not grow without bound."""
+    One pickle per cache name and running script.  A configure runs one
+    script several times, for a large set of files and for small ones, so a
+    run adds its entries to the others' (with its own alone in the file, the
+    small run at the end threw the large one's away, and each configure
+    parsed everything again).  An entry no run used for KEEP_SAVES saves is
+    left out, so the file does not grow without bound."""
+
+    KEEP_SAVES = 40
 
     def __init__(self, name, parser_files):
         import __main__
@@ -122,14 +128,17 @@ class ParseCache:
         self.old, self.new = {}, {}
         self.enabled = os.environ.get("EIDOS_ALCACHE", "1") != "0"
         if self.enabled:
-            try:
-                with open(self.path, "rb") as fh:
-                    salt, table = pickle.load(fh)
-                if salt == self.salt:
-                    self.old = table
-            except Exception:       # a stale or partial pickle: start over
-                self.old = {}
+            self.old = self._load()
             atexit.register(self.save)
+
+    def _load(self):
+        """{key: (pickled value, saves since a run last used it)}."""
+        try:
+            with open(self.path, "rb") as fh:
+                salt, table = pickle.load(fh)
+            return table if salt == self.salt else {}
+        except Exception:           # a stale or partial pickle: start over
+            return {}
 
     def get(self, key_parts, text, build):
         if not self.enabled:
@@ -140,7 +149,7 @@ class ParseCache:
         # that changes its object afterwards changes its own copy only.
         b = self.new.get(k)
         if b is None:
-            b = self.old.get(k)
+            b = self.old.get(k, (None, 0))[0]
             if b is None:
                 v = build()
                 self.new[k] = pickle.dumps(v, protocol=pickle.HIGHEST_PROTOCOL)
@@ -149,13 +158,17 @@ class ParseCache:
         return pickle.loads(b)
 
     def save(self):
-        if not self.new or self.new.keys() == self.old.keys():
-            return
+        if all(k in self.old for k in self.new):
+            return                  # (nothing was parsed)
+        # what other runs saved meanwhile is kept too
+        table = {k: (b, idle + 1) for k, (b, idle) in self._load().items()
+                 if idle < self.KEEP_SAVES}
+        table.update((k, (b, 0)) for k, b in self.new.items())
         try:
             os.makedirs(_cache_dir(), exist_ok=True)
             tmp = self.path + ".%d.tmp" % os.getpid()
             with open(tmp, "wb") as fh:
-                pickle.dump((self.salt, self.new), fh, protocol=pickle.HIGHEST_PROTOCOL)
+                pickle.dump((self.salt, table), fh, protocol=pickle.HIGHEST_PROTOCOL)
             os.replace(tmp, self.path)
         except Exception:
             pass

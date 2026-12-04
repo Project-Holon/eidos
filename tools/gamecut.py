@@ -41,6 +41,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import os
 import argparse
 import re
 import sys
@@ -265,9 +266,21 @@ def _mask(text):
     return "".join(out)
 
 
+_FUNCTIONS = None        # alcache.ParseCache, made on first use
+
+
 def functions(text):
     """[(name, head_start, body_open, body_end, is_asm)] for every top-level
-    function definition; positions index `text`, body_end is one past '}'."""
+    function definition; positions index `text`, body_end is one past '}'.
+    Kept between runs while the text and this file are the same."""
+    global _FUNCTIONS
+    if _FUNCTIONS is None:
+        import alcache
+        _FUNCTIONS = alcache.ParseCache("gamecut-functions", [os.path.abspath(__file__)])
+    return _FUNCTIONS.get(("functions",), text, lambda: _functions(text))
+
+
+def _functions(text):
     m = _mask(text)
     out = []
     depth = 0
