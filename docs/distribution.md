@@ -170,8 +170,11 @@ the other version of the game.
   and everything the interface kept of the old game are read again, and
   the game starts at its title menu. Without the data, a window asks for
   that game's ROM, shows the check and the writing, and goes to the game
-  when its data is made. Phones and consoles keep their one profile and do
-  not offer it yet.
+  when its data is made. Phones and consoles offer it too: their app folder is
+  the eidos home and the user folder (`EIDOS_HOME`, `EIDOS_USER_DIR`,
+  `host/main.c` and `vita_args`), and the saves, mods and settings of the
+  one `profile/` folder they had are copied into their game's profile once
+  and left there (`EIDOS_OLD_PROFILE`).
 - **Starting it**: `--game black|white` picks the game, `--rom PATH` adds a
   game's data (docs/installer.md, "Both games in one install"). The
   player's own options (the display, the layout, the game) do not make a

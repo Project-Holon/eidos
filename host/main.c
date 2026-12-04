@@ -427,15 +427,19 @@ static char **mobile_args(int *argc)
         }
         setvbuf(stderr, NULL, _IONBF, 0);
     }
-    snprintf(data, sizeof data, "%sextract", pref);
+    /* The app's own folder is the eidos home (extract/, extract-white/, config.txt) and the user folder
+     * (profiles/Black and profiles/White).  Before the two profiles everything was in profile/: those saves, mods
+     * and settings are copied into their game's profile once and left where they are (install/profiles.h). */
+    snprintf(data, sizeof data, "%s", pref);
+    if (data[0] != '\0' && data[strlen(data) - 1] == '/' && strlen(data) > 1) {
+        data[strlen(data) - 1] = '\0';
+    }
     snprintf(prof, sizeof prof, "%sprofile", pref);
-    SDL_CreateDirectory(prof);
+    setenv("EIDOS_HOME", data, 1);
+    setenv("EIDOS_USER_DIR", data, 1);
+    setenv("EIDOS_OLD_PROFILE", prof, 1);
     argv[n++] = "eidos";
     argv[n++] = "--no-window";
-    argv[n++] = "--data-root";
-    argv[n++] = data;
-    argv[n++] = "--profile-dir";
-    argv[n++] = prof;
     argv[n++] = "--layout";
     argv[n++] = "one";
     argv[n++] = "--window";
@@ -497,7 +501,7 @@ static char **mobile_args(int *argc)
         int i;
 
         for (i = 1; i + 1 < n; i++) {
-            if (strcmp(argv[i], "--profile-dir") == 0 && argv[i + 1] != prof) {
+            if (strcmp(argv[i], "--profile-dir") == 0) {
                 /* one level at a time: iOS refuses the walk up its
                  * sandbox's parents that a whole-path create makes */
                 snprintf(line, sizeof line, "%s/saves", argv[i + 1]);

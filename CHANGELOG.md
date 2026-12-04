@@ -115,6 +115,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Nintendo Switch Sound**: Fixed the sound stopping for good when the game ran slow, which left the title screen unresponsive.
 - **Nintendo Switch Battle Maps**: Fixed real-map battles in large outdoor areas, such as Route 3 and Pinwheel Forest, falling back to the `Original` backdrop. The game could use only half of its memory, and now takes 1 GB when the console has it to spare.
 - **Nintendo Switch Edges**: Fixed the left and right sides of the wide view showing too bright.
+- **Version Switching on Phones & Consoles**: Added the title menu's `VERSION` button on Android, iOS, the Nintendo Switch, and the PS Vita. Consoles look for the other version's ROM (`.nds`) in the eidos folder (`sdmc:/switch/eidos/` or `ux0:data/eidos/`). Saves, mods, and settings from the old single `profile` folder are copied once into the matching game's profile, and the old folder is left in place.
 
 ### Fixes
 - **Double Battle Targets**: Fixed the one-screen target picker falling back from on-sprite markers to a list menu after an opposing Pokémon faints, with the fainted Pokémon listed first (#60).

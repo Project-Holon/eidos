@@ -3949,6 +3949,17 @@ static void boot_profile_use(int game)
         snprintf(old_settings, sizeof old_settings, "%s/settings.ini", home);
         old.settings = old_settings;
     }
+    {
+        /* a phone's and a console's one profile folder of before (host/main.c, vita_args) */
+        const char *one = getenv("EIDOS_OLD_PROFILE");
+
+        if (one != NULL && one[0] != '\0') {
+            snprintf(old_saves, sizeof old_saves, "%s/saves", one);
+            snprintf(old_mods, sizeof old_mods, "%s/mods", one);
+            snprintf(old_settings, sizeof old_settings, "%s/settings.ini", one);
+            old.settings = old_settings;
+        }
+    }
     old.game = (BwGame)g_old_game;
     rc = bw_profile_prepare(user, (BwGame)game, &old, dir, sizeof dir, note, sizeof note);
     if (note[0] != '\0') {
@@ -4255,6 +4266,30 @@ void eidos_boot_game_add_cancel(void)
     }
 }
 
+/* A console has no file dialog: the player copies ROMs to one folder (EIDOS_ROM_FOLDER), where the first game's lies
+ * already.  The other version's is found there by its game code. */
+typedef struct BootRomSearch {
+    const char *folder;
+    int game;
+    int found;
+} BootRomSearch;
+
+static int boot_rom_search_file(void *ctx, const char *name, int kind)
+{
+    BootRomSearch *q = (BootRomSearch *)ctx;
+    const size_t len = strlen(name);
+    char path[BW_SETUP_PATH_MAX], code[5];
+
+    if (q->found || kind != BW_PATH_FILE || len < 5 || (strcmp(name + len - 4, ".nds") != 0 && strcmp(name + len - 4, ".NDS") != 0)
+        || snprintf(path, sizeof path, "%s%s", q->folder, name) >= (int)sizeof path
+        || bw_rom_peek_code(path, code) != 0 || (int)bw_setup_game_of_code(code) != q->game) {
+        return 0;
+    }
+    snprintf(g_add.rom, sizeof g_add.rom, "%s", path);
+    q->found = 1;
+    return 0;
+}
+
 /* The add's steps that belong to the frame loop's thread. */
 static void boot_game_add_step(void)
 {
@@ -4268,6 +4303,20 @@ static void boot_game_add_step(void)
         if (env != NULL && env[0] != '\0') {
             snprintf(g_add.rom, sizeof g_add.rom, "%s", env);
             rc = BW_PICK_OK;
+        } else if (getenv("EIDOS_ROM_FOLDER") != NULL) {
+            BootRomSearch q;
+
+            q.folder = getenv("EIDOS_ROM_FOLDER");
+            q.game = other;
+            q.found = 0;
+            (void)bw_list_dir_utf8(q.folder, boot_rom_search_file, &q);
+            rc = BW_PICK_OK;
+            if (!q.found) {
+                snprintf(g_add.msg, sizeof g_add.msg, "Copy your Pokemon %s ROM (.nds) to %s and try again.",
+                         bw_setup_game_title((BwGame)other), q.folder);
+                g_add.state = BOOT_ADD_FAILED;
+                return;
+            }
         } else {
             rc = bw_pick_rom(NULL, title, g_add.rom, sizeof g_add.rom);
         }
@@ -4745,7 +4794,8 @@ __attribute__((noreturn)) void abort(void)
  * are (host/main.c, mobile_args), from its folder ux0:data/eidos/:
  *
  *   extract/     the extracted game data (docs/installer.md)
- *   profile/     settings and saves
+ *   profiles/    Black and White: settings, saves and mods of each game
+ *   profile/     the same before the two profiles: copied once, left there
  *   args.txt     more arguments, one a line
  *   env.txt      NAME=value lines for the environment (EIDOS_* switches)
  *   stderr.txt   the program's messages
@@ -4761,7 +4811,6 @@ static char **vita_args(int *argc)
     FILE *f;
 
     mkdir("ux0:data/eidos", 0777);
-    mkdir("ux0:data/eidos/profile", 0777);
     snprintf(file, sizeof file, "%sstderr.txt", dir);
     (void)freopen(file, "w", stderr);
     setvbuf(stderr, NULL, _IONBF, 0);
@@ -4769,11 +4818,11 @@ static char **vita_args(int *argc)
      * on its own wrote nothing under Vita3K */
     (void)freopen(file, "a", stdout);
     setvbuf(stdout, NULL, _IONBF, 0);   /* each line reaches the card at once */
+    /* the home (extract/, config.txt) and the user folder (profiles/), as on a phone (host/main.c, mobile_args) */
+    setenv("EIDOS_HOME", "ux0:data/eidos", 1);
+    setenv("EIDOS_USER_DIR", "ux0:data/eidos", 1);
+    setenv("EIDOS_OLD_PROFILE", "ux0:data/eidos/profile", 1);
     argv[n++] = "eidos";
-    argv[n++] = "--data-root";
-    argv[n++] = "ux0:data/eidos/extract";
-    argv[n++] = "--profile-dir";
-    argv[n++] = "ux0:data/eidos/profile";
     argv[n++] = "--layout";
     argv[n++] = "one";
     argv[n++] = "--window";
