@@ -289,8 +289,11 @@ class Rom:
             pos_type = struct.unpack_from('<H', f, r + 6)[0]
             if pos_type != 0:
                 continue
+            # (the place is in sixteenths of a tile, the size in tiles, as
+            # tools/scene_walks.py reads them: the place was taken as tiles,
+            # so the walks from the doors started 16 times too far out)
             x, _y, zz, sx, sz = struct.unpack_from('<hhhHH', f, r + 8)
-            warps.append((x, zz, max(sx, 1), max(sz, 1)))
+            warps.append((x // 16, zz // 16, max(sx, 1), max(sz, 1)))
         return npcs, warps
 
     def story_battles(self, z):
@@ -901,6 +904,15 @@ def cmd_gen(args):
             for c in PLACEMENT:
                 full[c] = old[r['id']][c]
         rows[r['id']] = full
+    # A battle's other views (the spot editor's extra placements, keyed id#vw)
+    # stay, on the battle's new data with their own placement and trainer.
+    # Without this, gen kept one row a battle and dropped 364 placed views.
+    for k, r in old.items():
+        if k != r['id'] and r['id'] in rows:
+            v = dict(rows[r['id']])
+            for c in PLACEMENT + ['vw', 'tid', 'tn']:
+                v[c] = r.get(c, '-')
+            rows[k] = v
     write_table(TABLE, rows)
     write_inc(rows)
     kinds = collections.Counter(r['kind'] for r in rows.values())
