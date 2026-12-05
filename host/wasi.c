@@ -515,6 +515,10 @@ u32 w2c_wasi__snapshot__preview1_random_get(struct w2c_wasi__snapshot__preview1 
     }
 #if defined(_WIN32)
     BCryptGenRandom(NULL, P(buf), len, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+#elif defined(__SWITCH__)
+    /* (Horizon has no /dev/urandom: without this the TLS of the mod list and
+     * of the relay could not start) */
+    randomGet(P(buf), len);
 #else
     {
         FILE *f = fopen("/dev/urandom", "rb");
