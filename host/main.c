@@ -375,8 +375,11 @@ static DWORD WINAPI stall_watch(LPVOID arg)
 #endif
 
 #if defined(HOST_MOBILE)
+#if !defined(__SWITCH__)
 /*
- * The player's folder on a phone: where profiles/ (Black and White: saves,
+ * The player's folder on a phone (not the Switch, whose sdmc:/switch/eidos
+ * is already a folder the player opens, and whose SDL has none of the
+ * folder calls below): where profiles/ (Black and White: saves,
  * settings, mods) is kept, in a place the player can open.
  *
  *   iOS       the app's Documents folder, which the Files app shows as
@@ -522,6 +525,7 @@ static void migrate_profiles(const char *old_dir, const char *new_dir)
         }
     }
 }
+#endif /* !__SWITCH__ */
 
 /* The game's arguments on a phone: its data in the app's own folder
  * (SDL_GetPrefPath: Android's internal files, iOS's sandbox) and its
@@ -590,12 +594,17 @@ static char **mobile_args(int *argc)
     snprintf(prof, sizeof prof, "%sprofile", pref);
     setenv("EIDOS_HOME", data, 1);
     {
+#if defined(__SWITCH__)
+        const char *user = NULL;
+#else
         const char *user = public_user_dir();
 
         if (user != NULL && strcmp(user, data) != 0) {
             migrate_profiles(data, user);
             fprintf(stderr, "eidos: profiles in %s/profiles\n", user);
-        } else {
+        } else
+#endif
+        {
             user = data;
 #if defined(__ANDROID__)
             fprintf(stderr, "eidos: no access to the shared Documents folder: profiles in %s/profiles\n", data);
