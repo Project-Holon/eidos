@@ -598,6 +598,41 @@ int main(int argc, char **argv)
         check_report_folder_done("after four at once");
     }
 
+    printf("a replace that stopped half way is put right on reading\n");
+    {
+        /* (the Vita's and the Switch's replace: the old file renamed to
+         * .eidos-old, the new one into place, the old one deleted; a stop
+         * between the first two steps leaves no file under the name) */
+        const char *p = T_DIR "/repair.sav";
+        u8 buf[16];
+        long n;
+        FILE *f;
+
+        (void)bw_plat_mkdirs(T_DIR);
+        f = fopen(T_DIR "/repair.sav" BW_PLAT_OLD, "wb");
+        if (f != NULL) {
+            fputs("old", f);
+            fclose(f);
+        }
+        f = fopen(T_DIR "/repair.sav.tmp", "wb");
+        if (f != NULL) {
+            fputs("new", f);
+            fclose(f);
+        }
+        n = bw_save_read(p, buf, sizeof buf);
+        BW_CHECK_EQ("the new copy goes in", n == 3 && memcmp(buf, "new", 3) == 0, 1);
+        BW_CHECK_EQ("the old copy is gone", bw_plat_path_kind(T_DIR "/repair.sav" BW_PLAT_OLD), BW_PATH_NONE);
+        remove(p);
+        f = fopen(T_DIR "/repair.sav" BW_PLAT_OLD, "wb");
+        if (f != NULL) {
+            fputs("old", f);
+            fclose(f);
+        }
+        n = bw_save_read(p, buf, sizeof buf);
+        BW_CHECK_EQ("with no new copy the old one comes back", n == 3 && memcmp(buf, "old", 3) == 0, 1);
+        BW_CHECK_EQ("a file that is there is left alone", bw_save_read(p, buf, sizeof buf), 3);
+    }
+
     (void)bw_plat_remove_tree(T_DIR);
     BW_REPORT("test_save_tidy");
 }

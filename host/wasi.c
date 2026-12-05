@@ -195,8 +195,88 @@ static int held_fd(const char *p)
 }
 #endif
 
+#if defined(__SWITCH__)
+/*
+ * Replacing a file on the Switch.  The game replaces a file by writing the
+ * new copy to another name and renaming it over the old one (a save:
+ * pokeblack.sav.tmp to pokeblack.sav, sdk/save.c).  The Switch's rename
+ * refuses a name that is taken (errno 17), so before this no save over an
+ * existing save was ever written there.  The replace is three steps:
+ *
+ *   1. the old file is renamed to <name>.eidos-old
+ *   2. the new file is renamed to <name>
+ *   3. <name>.eidos-old is deleted
+ *
+ * A stop between two steps leaves a whole copy: after 1, the old file under
+ * .eidos-old and the new one under its own name; after 2, both whole.
+ * sw_repair puts it right the next time the name is looked up.
+ */
+#define SW_OLD ".eidos-old"
+
+static int sw_exists(const char *p)
+{
+    struct stat st;
+
+    return stat(p, &st) == 0;
+}
+
+static int sw_replace(const char *from, const char *to)
+{
+    struct stat st;
+    char *old;
+    int rc = -1;
+
+    if (stat(to, &st) != 0 || (st.st_mode & S_IFMT) != S_IFREG
+        || (old = (char *)malloc(strlen(to) + sizeof SW_OLD)) == NULL) {
+        return -1;
+    }
+    sprintf(old, "%s" SW_OLD, to);
+    (void)remove(old);                  /* (one left from a stop before step 3) */
+    if (rename(to, old) == 0) {
+        if (rename(from, to) == 0) {
+            (void)remove(old);
+            rc = 0;
+        } else {
+            (void)rename(old, to);      /* the old file back under its name */
+        }
+    }
+    free(old);
+    return rc;
+}
+
+/* `p` is not there: a replace that stopped between steps 1 and 2 left the
+ * old file as <p>.eidos-old.  The new copy is <p>.tmp when the writer used
+ * that name (every writer through sdk/save.c and the settings do): it was
+ * whole and synced before step 1, so it goes in; else the old one does. */
+static void sw_repair(const char *p)
+{
+    char *old = (char *)malloc(strlen(p) + sizeof SW_OLD), *tmp = (char *)malloc(strlen(p) + 5);
+
+    if (old != NULL && tmp != NULL) {
+        sprintf(old, "%s" SW_OLD, p);
+        sprintf(tmp, "%s.tmp", p);
+        if (sw_exists(old)) {
+            if (sw_exists(tmp) && rename(tmp, p) == 0) {
+                (void)remove(old);
+                fprintf(stderr, "eidos: %s: a replace had stopped; the new copy is in place\n", p);
+            } else if (rename(old, p) == 0) {
+                fprintf(stderr, "eidos: %s: a replace had stopped; the old copy is back\n", p);
+            }
+        }
+    }
+    free(old);
+    free(tmp);
+}
+#endif
+
 static int native_stat(const char *p, struct stat *st)
 {
+#if defined(__SWITCH__)
+    if (stat(p, st) == 0) {
+        return 0;
+    }
+    sw_repair(p);
+#endif
 #if defined(__ANDROID__)
     if (held_fd(p) >= 0) {
         return fstat(held_fd(p), st);
@@ -1187,6 +1267,9 @@ u32 w2c_wasi__snapshot__preview1_path_rename(struct w2c_wasi__snapshot__preview1
         rc = rename(a, b);
 #endif
 #if defined(__SWITCH__)
+        if (rc != 0 && errno == EEXIST && sw_replace(a, b) == 0) {
+            rc = 0;                     /* a file over a file: the three steps above sw_replace */
+        }
         if (rc != 0) {
             /* A folder (the first run's extract.partial to extract): newlib's
              * rename failed in Ryubing, so the folder is renamed by the

@@ -116,6 +116,7 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Nintendo Switch Sound**: Fixed the sound stopping for good when the game ran slow, which left the title screen unresponsive.
 - **Nintendo Switch Battle Maps**: Fixed real-map battles in large outdoor areas, such as Route 3 and Pinwheel Forest, falling back to the `Original` backdrop. The game could use only half of its memory, and now takes 1 GB when the console has it to spare.
 - **Nintendo Switch Edges**: Fixed the left and right sides of the wide view showing too bright.
+- **Nintendo Switch Saves**: Fixed saves on the Nintendo Switch silently failing to overwrite an existing save even though the game reported saving. Because the Switch refuses to rename a file over an existing path, eidos's write-and-rename updates failed for saves, `firmware.bin`, and settings. File replacement now uses a three-step swap (rename the old file aside, move the new file into place, then delete the old copy), so the game still finds an intact copy on the next launch if interrupted between steps. The PS Vita build uses the same swap.
 - **Mobile & Console Version Switching**: Added the title menu's `VERSION` button on Android, iOS, Nintendo Switch, and PS Vita. Consoles detect the other version's `.nds` ROM in the eidos folder (`sdmc:/switch/eidos/` or `ux0:data/eidos/`). Saves, mods, and settings from the legacy single `profile` folder are copied once into the matching game's profile, leaving the original folder intact.
 
 ### Fixes

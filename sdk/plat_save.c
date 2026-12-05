@@ -189,7 +189,29 @@ int bw_plat_sync_file(FILE *f)
 
 int bw_plat_replace_file(const char *from, const char *to)
 {
+#if defined(__vita__)
+    /* The Vita's rename may refuse a name that is taken (the Switch's does:
+     * host/wasi.c sw_replace).  Then the three steps of bw_plat_repair. */
+    char old[1024];
+    struct stat st;
+
+    if (rename(from, to) == 0)
+        return 0;
+    if (stat(to, &st) != 0 || !S_ISREG(st.st_mode)
+        || snprintf(old, sizeof old, "%s" BW_PLAT_OLD, to) >= (int)sizeof old)
+        return -1;
+    (void)remove(old);
+    if (rename(to, old) != 0)
+        return -1;
+    if (rename(from, to) != 0) {
+        (void)rename(old, to);
+        return -1;
+    }
+    (void)remove(old);
+    return 0;
+#else
     return rename(from, to) == 0 ? 0 : -1;
+#endif
 }
 
 /* rename() replaces a file that is there, so the move is a link to the new
@@ -294,4 +316,21 @@ int bw_plat_mkdirs(const char *path)
     if (bw_plat_path_kind(buf) == BW_PATH_DIR)
         return 0;
     return make_one(buf);
+}
+
+void bw_plat_repair(const char *path)
+{
+    char old[1024], tmp[1024];
+
+    if (path == NULL || bw_plat_path_kind(path) != BW_PATH_NONE
+        || snprintf(old, sizeof old, "%s" BW_PLAT_OLD, path) >= (int)sizeof old
+        || snprintf(tmp, sizeof tmp, "%s.tmp", path) >= (int)sizeof tmp
+        || bw_plat_path_kind(old) != BW_PATH_FILE)
+        return;
+    if (bw_plat_path_kind(tmp) == BW_PATH_FILE && rename(tmp, path) == 0) {
+        (void)remove(old);
+        fprintf(stderr, "eidos: %s: a replace had stopped; the new copy is in place\n", path);
+    } else if (rename(old, path) == 0) {
+        fprintf(stderr, "eidos: %s: a replace had stopped; the old copy is back\n", path);
+    }
 }

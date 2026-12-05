@@ -46,6 +46,18 @@ int bw_plat_sync_file(FILE *f);
 int bw_plat_replace_file(const char *from, const char *to);
 
 /*
+ * Where rename refuses a name that is taken (the Vita; the Switch does the
+ * same in its host, host/wasi.c), a replace is three steps: the old file is
+ * renamed to <to>.eidos-old, the new one to <to>, then <to>.eidos-old is
+ * deleted.  If the game stops between two steps, a whole copy is left.
+ * bw_plat_repair(path) puts that right before `path` is read: when `path`
+ * is missing and <path>.eidos-old is there, <path>.tmp goes in (the writer
+ * made it whole before step 1), else the old copy.  Nothing to do elsewhere.
+ */
+#define BW_PLAT_OLD ".eidos-old"
+void bw_plat_repair(const char *path);
+
+/*
  * Move `from` to `to` only when nothing is at `to`: 0 moved, 1 `to` is
  * taken (nothing was done), -1 failed.  Never writes over a file.
  */

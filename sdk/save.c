@@ -67,6 +67,7 @@ long bw_save_read(const char *path, u8 *buf, u32 size)
 
     if (path == NULL || path[0] == '\0')
         return -1;
+    bw_plat_repair(path);       /* a replace that stopped half way (sdk/plat_save.h) */
     f = fopen(path, "rb");
     if (f == NULL)
         return -1;

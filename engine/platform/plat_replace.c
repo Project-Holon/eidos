@@ -27,8 +27,12 @@ int eidos_replace_file(const char *from, const char *to)
                        MOVEFILE_WRITE_THROUGH) ? 0 : -1;
 }
 #else
+#include "plat_save.h"
+
+/* (the save layer's replace: on the Vita a rename may refuse a taken name,
+ * and bw_plat_replace_file does the three steps of sdk/plat_save.h then) */
 int eidos_replace_file(const char *from, const char *to)
 {
-    return rename(from, to) == 0 ? 0 : -1;
+    return bw_plat_replace_file(from, to);
 }
 #endif

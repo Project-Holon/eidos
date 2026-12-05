@@ -26,6 +26,7 @@
 #include "mod_net.h"
 #include "mp.h"
 #include "mod_panel_draw.h"
+#include "plat_save.h"
 #include "plat_thread.h"
 #include "setup.h"
 #include "settings.h"
@@ -2486,6 +2487,7 @@ int eidos_settings_load(void)
     if (path[0] == '\0') {
         return 1;
     }
+    bw_plat_repair(path);       /* a replace that stopped half way (sdk/plat_save.h) */
     fp = bw_fopen_utf8(path, "rb");
     if (fp == NULL) {
         return bw_path_kind_utf8(path) == BW_PATH_NONE ? 1 : -1;
