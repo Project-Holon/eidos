@@ -21,13 +21,21 @@ is in `android/app/build/outputs/apk/debug/`. Only arm64-v8a is built.
 
 On the first start eidos asks for the ROM through Android's file list
 (the Storage Access Framework, `host/pick_mobile.c`), checks it and writes
-the game data; the ROM itself stays where it is. Everything lives in the
-app's own folder (`SDL_GetPrefPath`, `/data/user/0/org.projectholon.eidos/files/`):
+the game data; the ROM itself stays where it is.
+
+The profiles (each game's settings, saves and mods) are in `Documents/eidos/profiles/`
+on the shared storage, where a file manager or a computer over USB reaches them and
+where they outlive an uninstall. That takes access to all files (the storage
+permission before Android 11): the app opens the system's page for it once, at its
+first start, and the game waits for the player to come back. Without the access the
+profiles stay in the app's own folder; given later in the system settings, the next
+start copies them out (`host/main.c`, `migrate_profiles`). Everything else lives in
+the app's own folder (`SDL_GetPrefPath`, `/data/user/0/org.projectholon.eidos/files/`):
 
 | path | what |
 | --- | --- |
 | `extract/` | the extracted game data (`eidos --rom` makes it on a desktop) |
-| `profiles/` | `Black/` and `White/`: each game's settings, saves and mods (made on first start) |
+| `profiles/` | the profiles of before the move to `Documents/eidos`, or without the access: copied out once, then left with a `MOVED.txt` |
 | `profile/` | the one folder of older versions: copied into the game's profile once, then left alone |
 | `args.txt` | extra arguments, one per line (`--press`, `--screenshot`, ...) |
 | `env.txt` | `NAME=value` lines for the environment (the `EIDOS_*` switches) |

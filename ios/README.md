@@ -15,14 +15,17 @@ python3 ios/build.py --module build64/module/eidos_boot.wasm --device   # device
 ## Running
 
 On the first start eidos asks for the ROM through the Files picker
-(`host/pick_ios.m`), checks it and writes the game data. Everything lives
-in the app's own folder (`SDL_GetPrefPath`: `Library/Application Support/eidos/eidos/`
-in the app's data container):
+(`host/pick_ios.m`), checks it and writes the game data.
+
+The profiles (each game's settings, saves and mods) are in the app's `Documents/profiles/`,
+which the Files app shows as On My iPhone > eidos > profiles and a Mac's Finder shows
+under the phone's Files. Everything else lives in the app's own folder
+(`SDL_GetPrefPath`: `Library/Application Support/eidos/eidos/` in the app's data container):
 
 | path | what |
 | --- | --- |
 | `extract/` | the extracted game data (`eidos --rom` makes it on a desktop) |
-| `profiles/` | `Black/` and `White/`: each game's settings, saves and mods (made on first start) |
+| `profiles/` | the profiles of before the move to `Documents`: copied there once (`host/main.c`, `migrate_profiles`), then left with a `MOVED.txt` |
 | `profile/` | the one folder of older versions: copied into the game's profile once, then left alone |
 | `args.txt` | extra arguments, one per line (`--press`, `--screenshot`, ...) |
 | `env.txt` | `NAME=value` lines for the environment (the `EIDOS_*` switches) |

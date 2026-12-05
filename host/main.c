@@ -375,11 +375,162 @@ static DWORD WINAPI stall_watch(LPVOID arg)
 #endif
 
 #if defined(HOST_MOBILE)
-/* The game's arguments on a phone: its data and its profile in the app's
- * own folder (SDL_GetPrefPath: Android's internal files, iOS's sandbox),
+/*
+ * The player's folder on a phone: where profiles/ (Black and White: saves,
+ * settings, mods) is kept, in a place the player can open.
  *
- *   <folder>/extract/    the extracted game data (docs/installer.md)
- *   <folder>/profile/    settings and saves
+ *   iOS       the app's Documents folder, which the Files app shows as
+ *             On My iPhone > eidos (Info.plist: UIFileSharingEnabled,
+ *             LSSupportsOpeningDocumentsInPlace)
+ *   Android   Documents/eidos on the shared storage, when the player gave
+ *             the app access to all files (EidosActivity asks once and names
+ *             the folder in EIDOS_PUBLIC_DIR)
+ *
+ * NULL when there is none, or it cannot be written: the app's own folder
+ * then stays the player's folder, as before.  The extracted game data and
+ * config.txt stay in the app's own folder either way.
+ */
+static const char *public_user_dir(void)
+{
+    static char dir[1024];
+    char probe[1100];
+    const char *base;
+    size_t len;
+    SDL_IOStream *t;
+
+#if defined(__ANDROID__)
+    base = getenv("EIDOS_PUBLIC_DIR");
+#else
+    base = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+#endif
+    if (base == NULL || base[0] == '\0' || strlen(base) >= sizeof dir) {
+        return NULL;
+    }
+    snprintf(dir, sizeof dir, "%s", base);
+    len = strlen(dir);
+    while (len > 1 && dir[len - 1] == '/') {
+        dir[--len] = '\0';
+    }
+    /* one level at a time (iOS refuses the walk up its sandbox's parents),
+     * then a file written and removed: a folder that is there but closed to
+     * the app (access taken back on Android) is no folder for the saves */
+    if (!SDL_CreateDirectory(dir)) {
+        return NULL;
+    }
+    snprintf(probe, sizeof probe, "%s/.eidos-write-test", dir);
+    t = SDL_IOFromFile(probe, "wb");
+    if (t == NULL) {
+        return NULL;
+    }
+    SDL_CloseIO(t);
+    (void)SDL_RemovePath(probe);
+    return dir;
+}
+
+/* A folder and everything in it copied to `to`, which is made.  0 on
+ * success. */
+typedef struct CopyTree {
+    const char *from, *to;
+    int failed;
+} CopyTree;
+
+static int copy_tree(const char *from, const char *to);
+
+static SDL_EnumerationResult SDLCALL copy_entry(void *ud, const char *dir, const char *name)
+{
+    CopyTree *c = (CopyTree *)ud;
+    char src[1100], dst[1100];
+    SDL_PathInfo info;
+
+    (void)dir;
+    if ((size_t)snprintf(src, sizeof src, "%s/%s", c->from, name) >= sizeof src
+        || (size_t)snprintf(dst, sizeof dst, "%s/%s", c->to, name) >= sizeof dst
+        || !SDL_GetPathInfo(src, &info)) {
+        c->failed = 1;
+        return SDL_ENUM_FAILURE;
+    }
+    if (info.type == SDL_PATHTYPE_DIRECTORY) {
+        if (copy_tree(src, dst) != 0) {
+            c->failed = 1;
+            return SDL_ENUM_FAILURE;
+        }
+    } else if (info.type == SDL_PATHTYPE_FILE && !SDL_CopyFile(src, dst)) {
+        c->failed = 1;
+        return SDL_ENUM_FAILURE;
+    }
+    return SDL_ENUM_CONTINUE;
+}
+
+static int copy_tree(const char *from, const char *to)
+{
+    CopyTree c;
+
+    c.from = from;
+    c.to = to;
+    c.failed = 0;
+    if (!SDL_CreateDirectory(to) || !SDL_EnumerateDirectory(from, copy_entry, &c)) {
+        return -1;
+    }
+    return c.failed ? -1 : 0;
+}
+
+/*
+ * The profiles of before, in the app's own folder (<old>/profiles/Black and
+ * White), copied once into the player's new folder.  Each game's profile is
+ * copied whole, to a folder of its own name only when the copy finished
+ * (<name>.partial first), and only when the new folder has none of that game
+ * yet: a profile already there is the player's and is never written over.
+ * The old profiles stay where they are, with a note saying where they went,
+ * so nothing is lost if the copy stops half way (the next start copies
+ * again).  The one-folder profile/ of before the two profiles is copied by
+ * the game itself (EIDOS_OLD_PROFILE, install/profiles.h).
+ */
+static void migrate_profiles(const char *old_dir, const char *new_dir)
+{
+    static const char *const games[] = { "Black", "White" };
+    char from[1100], to[1100], part[1100], note[1100];
+    SDL_PathInfo info;
+    int i, copied = 0;
+
+    for (i = 0; i < 2; i++) {
+        snprintf(from, sizeof from, "%s/profiles/%s", old_dir, games[i]);
+        snprintf(to, sizeof to, "%s/profiles/%s", new_dir, games[i]);
+        snprintf(part, sizeof part, "%s.partial", to);
+        if (!SDL_GetPathInfo(from, &info) || info.type != SDL_PATHTYPE_DIRECTORY
+            || SDL_GetPathInfo(to, NULL)) {
+            continue;
+        }
+        snprintf(note, sizeof note, "%s/profiles", new_dir);
+        (void)SDL_CreateDirectory(note);
+        /* (a .partial from a copy that stopped is copied over again: each file is written whole) */
+        if (copy_tree(from, part) != 0 || !SDL_RenamePath(part, to)) {
+            fprintf(stderr, "eidos: the profile in %s could not be copied to %s: %s; it is used from where it is\n",
+                    from, to, SDL_GetError());
+            continue;
+        }
+        fprintf(stderr, "eidos: the profile in %s was copied to %s\n", from, to);
+        copied = 1;
+    }
+    if (copied) {
+        FILE *f;
+
+        snprintf(note, sizeof note, "%s/profiles/MOVED.txt", old_dir);
+        if ((f = fopen(note, "w")) != NULL) {
+            fprintf(f, "These profiles were copied to %s/profiles and are no longer read.\n"
+                       "The game plays from there now. This copy is kept in case anything went wrong.\n", new_dir);
+            fclose(f);
+        }
+    }
+}
+
+/* The game's arguments on a phone: its data in the app's own folder
+ * (SDL_GetPrefPath: Android's internal files, iOS's sandbox) and its
+ * profiles in the player's folder (public_user_dir; the app's own folder
+ * when there is none),
+ *
+ *   <folder>/extract/            the extracted game data (docs/installer.md)
+ *   <player's folder>/profiles/  Black and White: settings, saves and mods
+ *   <folder>/profile/            the one profile of before the two: copied once, left there
  *
  * and the one-screen layout in the game's window.  Without game data the
  * first-run window asks for the ROM through the system's file list
@@ -427,16 +578,31 @@ static char **mobile_args(int *argc)
         }
         setvbuf(stderr, NULL, _IONBF, 0);
     }
-    /* The app's own folder is the eidos home (extract/, extract-white/, config.txt) and the user folder
-     * (profiles/Black and profiles/White).  Before the two profiles everything was in profile/: those saves, mods
-     * and settings are copied into their game's profile once and left where they are (install/profiles.h). */
+    /* The app's own folder is the eidos home (extract/, extract-white/, config.txt).  The user folder
+     * (profiles/Black and profiles/White) is the player's folder (public_user_dir), where the profiles of the
+     * app's own folder are copied once (migrate_profiles), or the app's own folder when there is none.  Before
+     * the two profiles everything was in profile/: those saves, mods and settings are copied into their game's
+     * profile once and left where they are (install/profiles.h). */
     snprintf(data, sizeof data, "%s", pref);
     if (data[0] != '\0' && data[strlen(data) - 1] == '/' && strlen(data) > 1) {
         data[strlen(data) - 1] = '\0';
     }
     snprintf(prof, sizeof prof, "%sprofile", pref);
     setenv("EIDOS_HOME", data, 1);
-    setenv("EIDOS_USER_DIR", data, 1);
+    {
+        const char *user = public_user_dir();
+
+        if (user != NULL && strcmp(user, data) != 0) {
+            migrate_profiles(data, user);
+            fprintf(stderr, "eidos: profiles in %s/profiles\n", user);
+        } else {
+            user = data;
+#if defined(__ANDROID__)
+            fprintf(stderr, "eidos: no access to the shared Documents folder: profiles in %s/profiles\n", data);
+#endif
+        }
+        setenv("EIDOS_USER_DIR", user, 1);
+    }
     setenv("EIDOS_OLD_PROFILE", prof, 1);
     /* the game data is the app folder's: a development build's own data
      * folder (a path of the machine it was built on) is never used here */
