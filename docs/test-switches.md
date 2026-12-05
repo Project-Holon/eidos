@@ -136,6 +136,7 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_PREPARE_ASK=1` | The title menu's question about the battle models (`Prepare Battle Assets`) is asked although `EIDOS_UI_THEME` names the style. |
 | `EIDOS_IO_TIME=1` | The 64-bit program's file operations (opens, reads, seeks): a line for each that took 2 ms or more, with the count and the time of all of them up to then (`host/wasi.c`). |
 | `EIDOS_NO_FILE_CACHE=1` | The game's small data files (32 KiB or less) are opened each time, not kept in memory after their first read (`kept_find`, `sdk/fs.c`). For comparing. |
+| `EIDOS_NO_READ_AHEAD=1` | The game's data folder is not read ahead in the background when it is set, so a screen's first visit reads its files from the disk (`bw_set_data_root`, `sdk/vfs.c`; the reader is in `host/par.c`). For comparing. |
 | `EIDOS_SWITCH_READ=rows`, `=one` | Nintendo Switch: how a picture is read back from the GPU. `gpu` (the default) copies it with a compute shader (host/switch/gl_read.c), `rows` reads one row at a time (the way before 2026-12-03), `one` is a single `glReadPixels`. For comparing on a console. |
 | `EIDOS_SWITCH_READ_LOG=1` | Nintendo Switch: the mean time of 300 reads, in the log. |
 | `EIDOS_SWITCH_AUDIO=sdl` | Nintendo Switch: the sound through SDL2's queue, not the audio renderer (host/switch/nx_audio.c). For comparing. |

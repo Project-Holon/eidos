@@ -72,6 +72,11 @@ BW_WASM_IMPORT(par_run) void bw_host_par_run(unsigned fn, void *ctx, unsigned n)
  * when the host has the thread.  job_start: `fn(ctx, 0)` given to it, in
  * through bw_par_task as a compositor's task; 0 when it is busy or absent.
  * job_join: wait until the job given is done. */
+/* The read-ahead (host/par.c): every file under `dir` read once on a host
+ * thread of its own, so the system keeps them in memory and a screen's
+ * first visit does not wait on the disk.  A new folder stops the old walk;
+ * NULL only stops it. */
+BW_WASM_IMPORT(read_ahead) void bw_host_read_ahead(const char *dir);
 BW_WASM_IMPORT(job_ready) int bw_host_job_ready(void);
 BW_WASM_IMPORT(job_start) int bw_host_job_start(unsigned fn, void *ctx);
 BW_WASM_IMPORT(job_join) void bw_host_job_join(void);

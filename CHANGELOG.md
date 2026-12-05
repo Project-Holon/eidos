@@ -100,6 +100,8 @@ Custom Pokémon species, types, TMs, and battle effects, expanded data-table mod
 - **Data Files**: Game data files stay open between uses. Loading a battle opened about a hundred files on consoles.
 - **Dual-GPU Laptops**: Windows laptops with two graphics chips now run the game on the faster one.
 - **Saved Battle Models**: Fixed 64-bit and console builds keeping outdated battle models after an update.
+- **Game Data Read-Ahead**: Fixed up to 40 ms stalls (two dropped frames) when first opening the field menu, Bag, Pokédex, Trainer Card (and its flip), or first battle while loading graphics and text from disk. On PC and mobile, a low-priority background thread now reads the game data directory (~200 MB) into the OS file cache at startup and after switching `VERSION`. On a cold PC cache, every first visit drops under 11 ms with no startup penalty. Switch and PS Vita builds are unaffected because neither platform caches files in memory. Set `EIDOS_NO_READ_AHEAD=1` to disable it.
+- **3D Pipeline Precompilation**: The Direct3D 12, Vulkan, and Metal renderer now precompiles all 32 3D pipelines at startup instead of on first use, eliminating the first-frame stall on the first battle map (22 ms to 5 ms on PC).
 
 ### Consoles
 - **PS Vita Overworld**: Fixed the PS Vita build stopping after the main menu: builds made without a ROM image treated 28 function pointers in the game's graphics loader table as data, causing the Vita to execute the original DS code behind them. The overworld now loads and runs.

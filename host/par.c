@@ -28,6 +28,9 @@
 #include <string.h>
 
 #include <SDL3/SDL.h>
+#if defined(_WIN32)
+#include <windows.h>    /* (the read-ahead's background disk priority) */
+#endif
 
 #include "host.h"
 #include "wasm-rt.h"
@@ -311,3 +314,91 @@ void w2c_eidos_par_run(struct w2c_eidos *e, u32 fn, u32 ctx, u32 n)
     }
     SDL_UnlockMutex(g_m);
 }
+
+/*
+ * The read-ahead (sdk/wasm_host.h, read_ahead): every file of the game's
+ * data folder read once, on a thread of its own at a low priority, so the
+ * system keeps them in memory.  The first time a screen opens, the game
+ * reads its pictures and text from files; read from the disk that took up
+ * to 40 ms (two dropped frames: field menu, Bag, Pokedex, trainer card),
+ * read from memory under 10.  The thread runs no game code and holds one
+ * file open at a time.  A new folder (the other game's, after VERSION)
+ * stops the old walk first; NULL only stops it.  The Switch keeps no files
+ * in memory for a program, so there the read would only cost card time.
+ */
+#if !defined(__SWITCH__)    /* (its SDL3-on-SDL2 layer has no folder walk: nothing to do there anyway) */
+static SDL_Thread *g_ra;
+static SDL_AtomicInt g_ra_stop;
+
+static SDL_EnumerationResult SDLCALL ra_entry(void *ud, const char *dir, const char *name)
+{
+    static char buf[256 * 1024];
+    char path[4096];
+    SDL_PathInfo info;
+
+    (void)ud;
+    if (SDL_GetAtomicInt(&g_ra_stop)) {
+        return SDL_ENUM_FAILURE;
+    }
+    if ((size_t)snprintf(path, sizeof path, "%s%s%s", dir,
+                         dir[0] != '\0' && dir[strlen(dir) - 1] != '/' && dir[strlen(dir) - 1] != '\\' ? "/" : "",
+                         name) >= sizeof path
+        || !SDL_GetPathInfo(path, &info)) {
+        return SDL_ENUM_CONTINUE;
+    }
+    if (info.type == SDL_PATHTYPE_DIRECTORY) {
+        return SDL_EnumerateDirectory(path, ra_entry, NULL) || !SDL_GetAtomicInt(&g_ra_stop)
+                   ? SDL_ENUM_CONTINUE : SDL_ENUM_FAILURE;
+    }
+    if (info.type == SDL_PATHTYPE_FILE) {
+        SDL_IOStream *f = SDL_IOFromFile(path, "rb");
+
+        if (f != NULL) {
+            while (!SDL_GetAtomicInt(&g_ra_stop) && SDL_ReadIO(f, buf, sizeof buf) == sizeof buf) {
+            }
+            SDL_CloseIO(f);
+        }
+    }
+    return SDL_ENUM_CONTINUE;
+}
+
+static int SDLCALL ra_main(void *arg)
+{
+    char *dir = (char *)arg;
+
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+#if defined(_WIN32)
+    /* (the disk's own queue too: the game's reads go first) */
+    (void)SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
+#endif
+    (void)SDL_EnumerateDirectory(dir, ra_entry, NULL);
+    SDL_free(dir);
+    return 0;
+}
+
+void w2c_eidos_read_ahead(struct w2c_eidos *e, u32 dir)
+{
+    const char *d = dir != 0 ? (const char *)host_ptr(dir, 1) : NULL;
+
+    (void)e;
+    if (g_ra != NULL) {
+        SDL_SetAtomicInt(&g_ra_stop, 1);
+        SDL_WaitThread(g_ra, NULL);
+        g_ra = NULL;
+    }
+    if (d != NULL && d[0] != '\0') {
+        char *own = SDL_strdup(d[0] == '/' && d[1] != '\0' && d[2] == ':' ? d + 1 : d);    /* ("/C:/...": a Windows path) */
+
+        SDL_SetAtomicInt(&g_ra_stop, 0);
+        if (own != NULL && (g_ra = SDL_CreateThread(ra_main, "eidos-read-ahead", own)) == NULL) {
+            SDL_free(own);
+        }
+    }
+}
+#else
+void w2c_eidos_read_ahead(struct w2c_eidos *e, u32 dir)
+{
+    (void)e;
+    (void)dir;
+}
+#endif

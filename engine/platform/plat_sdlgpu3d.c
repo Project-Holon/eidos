@@ -2408,6 +2408,23 @@ int sg3d_init(SdlGpu *s)
     if (pipe_get(s, PK_GAME) == NULL) {
         return SG_FAIL();
     }
+    {
+        /* Every pipeline made now, at the start, not at its first draw:
+         * made there they held the first field frame 56 to 78 ms and the
+         * first battle's map 22 ms (Direct3D 12, 2026-12-05).  The game's
+         * 8 (translucent, depth equal, depth written) and the battle
+         * map's 24 (cull, see-through, stencil, no colour). */
+        Uint32 k;
+
+        for (k = 1u; k < 8u; k++) {
+            (void)pipe_get(s, PK_GAME | k);
+        }
+        for (k = 0u; s->vs_bd != NULL && s->fs_bd != NULL && k < 0x20u; k++) {
+            if ((k & PKB_CULL) != 3u) {
+                (void)pipe_get(s, PK_BD | k);
+            }
+        }
+    }
     if (g_dummy == NULL) {
         g_dummy = sg_texture(s, SG_RGBA, 1, 1, 1, 0);
     }

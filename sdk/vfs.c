@@ -29,6 +29,9 @@
 #include "vfs.h"
 #include "plat_dir.h"
 #include "plat_thread.h"
+#if defined(__wasm__)
+#include "wasm_host.h"      /* (bw_host_read_ahead) */
+#endif
 
 static void layer_cache_drop(void);     /* the kept bw_vfs_file_layer answers, below */
 #include "mod_bw.h"
@@ -65,6 +68,24 @@ void bw_set_data_root(const char *path)
     g_data_generation++;
     bw_vfs_flush();
     layer_cache_drop();
+#if defined(__wasm__)
+    if (getenv("EIDOS_NO_READ_AHEAD") == NULL) {
+        /* The whole extraction (its data/ folder, the code and the
+         * overlays beside it) read once ahead by the host, so a screen's
+         * first visit does not wait on the disk (host/par.c). */
+        char dir[sizeof(g_data_root)];
+        size_t n = strlen(g_data_root);
+
+        memcpy(dir, g_data_root, n + 1);
+        while (n > 0 && (dir[n - 1] == '/' || dir[n - 1] == '\\')) {
+            dir[--n] = '\0';
+        }
+        if (n >= 5 && strcmp(dir + n - 4, "data") == 0 && (dir[n - 5] == '/' || dir[n - 5] == '\\')) {
+            dir[n - 5] = '\0';
+        }
+        bw_host_read_ahead(dir);
+    }
+#endif
 }
 
 u32 bw_data_generation(void)
