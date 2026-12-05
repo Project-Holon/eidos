@@ -63,7 +63,13 @@ def main():
         "-DCMAKE_OSX_SYSROOT=" + ("iphoneos" if a.device else "iphonesimulator"),
         "-DCMAKE_OSX_ARCHITECTURES=arm64",
         "-DCMAKE_OSX_DEPLOYMENT_TARGET=" + a.deployment_target,
+        # (Release's own -O3 -DNDEBUG come after these flags, so clang
+        # compiles at -O3)
         "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_FLAGS=-O2",
+        # the linker drops the functions nothing calls (the game's unused
+        # parts, SDL's unused subsystems): a smaller app, less to load and
+        # page in at start
+        "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-dead_strip",
         "-DEIDOS_WASM_MODULE=" + os.path.abspath(a.module),
         "-DWABT_ROOT=" + t["WABT_ROOT"], "-DWASM2C=" + t["WASM2C"], "-DWASM_OPT=" + t["WASM_OPT"],
         "-DEIDOS_HOST_SDL_SOURCE=" + sdl], env=env)

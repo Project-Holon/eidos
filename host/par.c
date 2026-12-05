@@ -31,6 +31,9 @@
 #if defined(_WIN32)
 #include <windows.h>    /* (the read-ahead's background disk priority) */
 #endif
+#if defined(__APPLE__)
+#include <pthread/qos.h>
+#endif
 
 #include "host.h"
 #include "wasm-rt.h"
@@ -87,6 +90,13 @@ static int SDLCALL worker_main(void *arg)
 
     SDL_SetTLS(&g_self, w, NULL);
     wasm_rt_init_thread();
+#if defined(__APPLE__)
+    /* The frame waits for every band a worker takes, so the workers run in
+     * the main thread's class (user-interactive): Apple's scheduler then
+     * prefers the performance cores for them, as for the main thread.  A
+     * band's pixels do not depend on the core that draws them. */
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
     for (;;) {
         Task t;
 
