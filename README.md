@@ -51,7 +51,7 @@ Pokémon Black and Pokémon White (English, French, German, Italian, and Spanish
 
 ## Status & Features
 
-The main story is playable, though crashes and visual glitches can still occur. Please report bugs via the issue tracker or Discord so they can be fixed here or upstream in aletheia.
+eidos runs Pokémon Black and White natively (no emulator) on Windows, macOS, Linux, Android, and iOS, with Nintendo Switch and PS Vita builds tested in emulators. It supports English, French, German, Italian, and Spanish. The main story is playable, with a widescreen one-screen layout, battles staged on the real overworld map, mod support through an in-game Mod Manager, and online co-op for up to 16 players. Crashes and visual glitches can still happen. Report bugs on the issue tracker or Discord so they can be fixed in eidos or upstream in aletheia.
 
 - **Single-Screen & Dual-Screen Modes:** Play in a unified widescreen window with adapted UI layouts for the overworld, battles, menus, and C-Gear/Pokédex apps, or use the classic dual-screen DS layout.
 - **Remaster Battles:** Battles take place directly in the surrounding overworld map, using hand-tuned camera placements across ~150 locations.
@@ -61,7 +61,10 @@ The main story is playable, though crashes and visual glitches can still occur. 
 - **Mod Support:** Built-in mod loader supporting file overrides, rule tweaks, and code mods (`docs/modding.md`). Install mods from the mod index via the launcher's **Mods** page or the in-game Mod Manager (`MODS` on the title menu).
 - **Saves & Versions:** Play Black and White from one install using the title menu's `VERSION` button, with separate profiles (saves and mods) for each version and unlimited save slots. The `SAVES` window imports and exports emulator-compatible `.sav` files, always adding imported saves to a new slot without overwriting existing ones.
 - **Multiplayer & WFC (Experimental):** Co-op overworld presence, online Union Room trades and battles, and Mystery Gift distribution via a custom relay server.
-- **Spot Editor:** Tooling for authoring and previewing battle camera placements (`tools/spot-editor`).
+- **Developer Tools:** Three standalone apps in this repository, built with `ninja` and not included in releases:
+  - **Spot Editor** (`tools/spot-editor`, `eidos_spots`): Places and previews the battle camera for each real-map battle location.
+  - **Scene Editor** (`tools/scene-editor`, `eidos_scenes`): Sets character walk paths in story scenes so characters do not pop in or vanish at the original DS screen edges in widescreen.
+  - **Review App** (`tools/review`, `eidos_review`): Displays a single game screen in one UI style across every device window size side by side (phones, tablets, consoles, and PC), saving review comments to a file.
 
 ## Milestones
 
@@ -94,15 +97,23 @@ The main story is playable, though crashes and visual glitches can still occur. 
   - [x] Higher internal resolution
   - [x] In-game settings menu
   - [x] Unified widescreen layout and Remaster battles
+  - [x] In-game Mod Manager with mod index installs
+  - [x] Custom species, types, TMs, and battle effects via mods
   - [ ] Stable mod API and documented data formats
 - [ ] **Milestone 9**: Packaging
   - [x] Windows, macOS, and Linux builds with launcher
   - [x] Android and iOS builds
+  - [x] Nintendo Switch and PS Vita builds (tested in emulators)
   - [ ] Nintendo Switch and PlayStation Vita builds verified on hardware
 - [ ] **Milestone 10**: Pokémon White and localization
   - [x] Pokémon White support
   - [x] French, German, Italian, and Spanish support
   - [ ] Japanese and Korean support
+- [ ] **Milestone 11**: Multiplayer
+  - [x] Co-op adventure for up to 16 players via relay server
+  - [x] Online Union Room trades and battles
+  - [x] Mystery Gift over Wi-Fi Connection
+  - [ ] Trades and battles in co-op games
 
 ## Building from Source
 
