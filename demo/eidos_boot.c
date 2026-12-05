@@ -3576,9 +3576,16 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
 {
     extern void bw_boot_card_state_reset(void);
     bw_boot_card_state_reset();
-    bw_input_reset();
-    if (boot_load_input_script() != 0) {
-        return -1;
+    if (own_thread) {
+        /* a restart (boot_run_restart): the --input script goes on where it
+         * was; loaded again it started over and pressed its soft reset again
+         * after every reset */
+        bw_input_restart();
+    } else {
+        bw_input_reset();
+        if (boot_load_input_script() != 0) {
+            return -1;
+        }
     }
     if (getenv("EIDOS_G3D_DUMP") != NULL) {
         g3d_hw_snapshot_enable(1);

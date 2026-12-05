@@ -100,6 +100,13 @@ typedef struct BwInputState {
 void bw_input_reset(void);
 
 /*
+ * A soft reset of the same run: the script goes on from where it was (its
+ * frame count and the events still to come stay), and the buttons and the
+ * touch it holds are let go.
+ */
+void bw_input_restart(void);
+
+/*
  * The DS frame boundary.  In order: every script event due at or before the
  * current frame number is applied, in the order it was added; the merged
  * state (below) becomes what the hardware reads; KEYINPUT is written; the

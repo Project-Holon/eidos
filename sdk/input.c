@@ -670,6 +670,17 @@ void bw_input_reset(void)
     memset(&g_in, 0, sizeof g_in);
 }
 
+void bw_input_restart(void)
+{
+    /* A soft reset: the script's timeline goes on where it was (its events
+     * still to come and its frame count), and what it held is let go, as a
+     * player's hands leave the buttons at a reset.  Starting the script over
+     * pressed its reset again after every reset, for ever. */
+    g_in.s_buttons = 0;
+    g_in.s_touch = 0;
+    memset(g_in.i_hold, 0, sizeof g_in.i_hold);
+}
+
 u32 bw_input_frame_number(void)
 {
     return g_in.frame;

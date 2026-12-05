@@ -386,11 +386,35 @@ static void test_divider(void)
                 *(volatile u32 *)bw_ds_ptr(BW_REG_SQRT_RESULT), 0xFFFFFFFFu);
 }
 
+/* A soft reset in the middle of a run: the script goes on where it was, and
+ * what it held is let go (it started over and pressed its reset again). */
+static void test_restart(void)
+{
+    int i;
+
+    start();
+    BW_CHECK_EQ("restart: START held from frame 2", bw_input_script_press(2, BW_KEY_START, 10), 0);
+    BW_CHECK_EQ("restart: A at frame 30", bw_input_script_press(30, BW_KEY_A, 2), 0);
+    for (i = 0; i < 5; i++) {
+        bw_input_frame();
+    }
+    BW_CHECK_EQ("before the restart: START held", keyinput(), 0x03F7);
+    bw_input_restart();
+    bw_input_frame();
+    BW_CHECK_EQ("after the restart: START let go", keyinput(), 0x03FF);
+    BW_CHECK_EQ("after the restart: the frames go on", bw_input_frame_number(), 6);
+    while (bw_input_frame_number() < 31) {
+        bw_input_frame();
+    }
+    BW_CHECK_EQ("after the restart: the later press comes", keyinput(), 0x03FE);
+}
+
 int main(void)
 {
     test_registers();
     test_game_reads();
     test_script();
+    test_restart();
     test_touch_merge();
     test_names();
     test_divider();
