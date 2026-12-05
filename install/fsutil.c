@@ -681,6 +681,12 @@ int bw_free_space_utf8(const char *path, u64 *bytes)
             rc = free_space_one(buf, bytes);
             break;
         }
+        if (n == 3 && buf[1] == ':' && (buf[2] == '\\' || buf[2] == '/')) {
+            /* a drive that is not there (a Windows path on another system):
+             * no answer.  Going up again would give "C:", then "C:\" again,
+             * forever. */
+            break;
+        }
         /* Up one level: drop the last component, then its separators. */
         while (n > 0 && buf[n - 1] != '/' && buf[n - 1] != '\\') {
             n--;

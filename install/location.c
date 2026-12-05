@@ -17,6 +17,7 @@
 #define _POSIX_C_SOURCE 200809L   /* readlink under -std=c99 */
 #endif
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -266,11 +267,26 @@ const char *bw_os_getenv(const char *name, char *buf, size_t n)
     return buf;
 }
 
+/* A path that starts with a device name ("ux0:data/eidos" on the Vita,
+ * "sdmc:/switch/eidos" on the Switch) is whole already.  The name is two or
+ * more letters and digits before the first ':' and before any '/'. */
+static int names_device(const char *path)
+{
+    size_t i = 0;
+
+    while (isalnum((unsigned char)path[i])) {
+        i++;
+    }
+    return i >= 2 && path[i] == ':';
+}
+
 int bw_os_abspath(const char *path, char *out, size_t n)
 {
     char cwd[4096];
 
-    if (path[0] == '/') {
+    /* (before, "ux0:data/eidos/extract" became "app0:/ux0:data/eidos/extract"
+     * on the Vita: the program's folder in front of a whole path) */
+    if (path[0] == '/' || names_device(path)) {
         return put(out, n, path);
     }
     if (getcwd(cwd, sizeof(cwd)) == NULL) {

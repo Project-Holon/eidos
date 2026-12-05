@@ -86,7 +86,9 @@ and `gl_imports.c`).  The pieces:
   with OpenGL ES, as on any system where it cannot start.
 - **The host on the Switch.** It takes the phones' way (`HOST_MOBILE`):
   the folder `sdmc:/switch/eidos/` holds `extract/` (the game data),
-  `profile/`, `args.txt`, `env.txt` and `stderr.txt`; Mesa's desktop
+  `extract-IRAO/` (White's, when added), `profiles/` (`Black/` and
+  `White/`; an older version's `profile/` is copied in once and left
+  there), `args.txt`, `env.txt` and `stderr.txt`; Mesa's desktop
   OpenGL (4.3 core) first, as the desktop draws, and OpenGL ES 3.0 when
   that context does not come up (`HOST_GL_ES_FALLBACK`, host/sdl.c); the
   one-screen layout.  The ROM for the first run is the first `.nds` file
@@ -138,8 +140,10 @@ another library with the same file names).
   `sdk/wasm_layout.h`'s `#pragma pack(4)` (as wasm32) and
   `-fno-short-enums`; the files that talk to SDL3 and the C library keep
   the system's own layout and enum size.
-- **The program's folder** is `ux0:data/eidos/` (extract/, profile/,
-  args.txt, env.txt, stderr.txt), the ROM the first `.nds` file there; the
+- **The program's folder** is `ux0:data/eidos/` (extract/, extract-IRAO/
+  for White, profiles/ with Black/ and White/, args.txt, env.txt,
+  stderr.txt; an older version's profile/ is copied in once and left
+  there), the ROM the first `.nds` file there; the
   C heap is 160 MiB.  The package asks for the extended memory budget
   (`ATTRIBUTE2=12` in param.sfo: about 365 MiB in place of an application's
   256), which the heap beside the GPU's memory and vitaGL's pools needs.

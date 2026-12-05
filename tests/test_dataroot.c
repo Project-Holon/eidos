@@ -410,6 +410,21 @@ static int test_space(void)
     BW_CHECK_EQ("free space of a folder to be", bw_free_space_utf8(p, &bytes), 0);
     BW_CHECK_EQ("is some", bytes > 0, 1);
     BW_CHECK_EQ("free space of a bare name", bw_free_space_utf8("nothing_here", &bytes), 0);
+    /* a drive that is not there: no answer, and the walk up ends (it went
+     * between "1:" and "1:\" for ever, 2026-12-05, a Windows path on the
+     * Vita) */
+    BW_CHECK_EQ("free space on a drive that is not there",
+                bw_free_space_utf8("1:/no/such/folder", &bytes) != 0, 1);
+#ifndef _WIN32
+    /* a console path names its device: it is whole as it is (the Vita made
+     * "app0:/ux0:data/eidos/extract" of it, 2026-12-05) */
+    BW_CHECK_EQ("a Vita path is whole", bw_os_abspath("ux0:data/eidos/extract", p, sizeof(p)), 0);
+    BW_CHECK_EQ("the Vita path kept", strcmp(p, "ux0:data/eidos/extract"), 0);
+    BW_CHECK_EQ("a Switch path is whole", bw_os_abspath("sdmc:/switch/eidos", p, sizeof(p)), 0);
+    BW_CHECK_EQ("the Switch path kept", strcmp(p, "sdmc:/switch/eidos"), 0);
+    BW_CHECK_EQ("a relative path", bw_os_abspath("extract", p, sizeof(p)), 0);
+    BW_CHECK_EQ("gets the folder in front", p[0] == '/' && strstr(p, "/extract") != NULL, 1);
+#endif
     BW_CHECK_EQ("the need is above the ROM size",
                 bw_setup_space_needed(1000u) > 1000u, 1);
     return 0;

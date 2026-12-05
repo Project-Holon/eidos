@@ -970,6 +970,7 @@ jobs:
             cmake -S . -B build-vita -G Ninja \
               -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake \
               -DCMAKE_C_FLAGS="-O2 -fno-strict-aliasing -fwrapv -fno-delete-null-pointer-checks -fsigned-char" \
+              -DEIDOS_RELEASE=ON \
               -DEIDOS_BOOT=ON -DEIDOS_BOOT_ALL_GAME=ON -DEIDOS_OVERLAYS=ALL \
               -DEIDOS_TLS=OFF -DEIDOS_WASM=OFF -DEIDOS_DATA_TESTS=OFF -DEIDOS_REAL_OVERLAY_TESTS=OFF \
               -DALETHEIA_ROOT="$PWD/aletheia" \
