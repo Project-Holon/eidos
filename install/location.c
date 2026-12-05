@@ -269,11 +269,16 @@ const char *bw_os_getenv(const char *name, char *buf, size_t n)
 
 /* A path that starts with a device name ("ux0:data/eidos" on the Vita,
  * "sdmc:/switch/eidos" on the Switch) is whole already.  The name is two or
- * more letters and digits before the first ':' and before any '/'. */
+ * more letters and digits before the first ':' and before any '/'.  So is a
+ * Windows drive ("E:\dev" or "E:/dev"), which the 64-bit build sees here:
+ * it wrote "//E:\dev\..." into config.txt. */
 static int names_device(const char *path)
 {
     size_t i = 0;
 
+    if (isalpha((unsigned char)path[0]) && path[1] == ':' && (path[2] == '/' || path[2] == '\\')) {
+        return 1;
+    }
     while (isalnum((unsigned char)path[i])) {
         i++;
     }

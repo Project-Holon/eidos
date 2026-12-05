@@ -422,6 +422,8 @@ static int test_space(void)
     BW_CHECK_EQ("the Vita path kept", strcmp(p, "ux0:data/eidos/extract"), 0);
     BW_CHECK_EQ("a Switch path is whole", bw_os_abspath("sdmc:/switch/eidos", p, sizeof(p)), 0);
     BW_CHECK_EQ("the Switch path kept", strcmp(p, "sdmc:/switch/eidos"), 0);
+    BW_CHECK_EQ("a Windows drive is whole", bw_os_abspath("E:\\dev\\eidos", p, sizeof(p)), 0);
+    BW_CHECK_EQ("the drive path kept", strcmp(p, "E:\\dev\\eidos"), 0);
     BW_CHECK_EQ("a relative path", bw_os_abspath("extract", p, sizeof(p)), 0);
     BW_CHECK_EQ("gets the folder in front", p[0] == '/' && strstr(p, "/extract") != NULL, 1);
 #endif
