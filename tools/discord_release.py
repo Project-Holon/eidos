@@ -83,17 +83,29 @@ def multipart(payload, files):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("tag")
-    ap.add_argument("--url", required=True, help="the release's page")
+    ap.add_argument("--url", default="", help="the release's page (needed unless --preview)")
     ap.add_argument("--prerelease", action="store_true")
     ap.add_argument("--role", help="the role to ping (its id)")
     ap.add_argument("--fonts", help="Inter's folder (tools/changelog_images.py)")
     ap.add_argument("--dry-run", action="store_true", help="print the message and make the images, send nothing")
+    ap.add_argument("--one", type=int, metavar="COLUMNS",
+                    help="the changelog as one image of that many columns")
+    ap.add_argument("--preview", action="store_true",
+                    help="a look at the changelog image only: no release text, never a ping")
     args = ap.parse_args()
 
-    from changelog_images import render
-    text = message(args.tag, args.url, args.prerelease, args.role)
+    from changelog_images import render, render_one
     out = tempfile.mkdtemp(prefix="eidos-changelog-")
-    images = render(version_of(args.tag), out, args.fonts, args.tag.lstrip("vV"))[:10]
+    if args.one:
+        images = render_one(version_of(args.tag), out, args.fonts, args.tag.lstrip("vV"),
+                            cols=args.one)
+    else:
+        images = render(version_of(args.tag), out, args.fonts, args.tag.lstrip("vV"))[:10]
+    if args.preview:
+        args.role = None
+        text = "Changelog image preview: eidos %s" % args.tag.lstrip("vV")
+    else:
+        text = message(args.tag, args.url, args.prerelease, args.role)
     # the images as plain attachments, under the message
     payload = {
         "content": text,

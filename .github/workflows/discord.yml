@@ -13,8 +13,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "A published release's tag to post again"
+        description: "A published release's tag to post again (a version, for a preview)"
         required: true
+      preview:
+        description: "Columns of a one-image preview of the changelog (no release text, no ping); empty: the release post"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -42,7 +46,14 @@ jobs:
           DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          PREVIEW: ${{ inputs.preview }}
         run: |
+          # a preview: the changelog as one image, posted with no ping and no
+          # release check (the version may not be released yet)
+          if [ -n "$PREVIEW" ]; then
+            python3 tools/discord_release.py "$TAG" --preview --one "$PREVIEW" --fonts fonts
+            exit 0
+          fi
           # only a finished release posts: published (not a draft) and with
           # every main download attached
           [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "false" ] \
