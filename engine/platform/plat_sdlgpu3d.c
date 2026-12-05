@@ -1789,10 +1789,16 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         return SG_FAIL();
     }
     backdrop = snap->backdrop.valid && !snap->wbuffer;
-    if (fb_resize(s, fb, w, h) != 0) {
-        return SG_FAIL();
+    {
+        Uint64 t_slow = bw_clock_ns();
+
+        if (fb_resize(s, fb, w, h) != 0) {
+            return SG_FAIL();
+        }
+        slow_log("3D targets made at the frame's size", &t_slow);
     }
     t_dr = eidos_prof_begin();
+    Uint64 t_slow_v = bw_clock_ns();
     /* the vertices: each polygon as a fan of triangles */
     need = (size_t)snap->n_polys * 6u * FLOATS_PER_VERTEX;
     if (need > s->cap_vtx) {
@@ -1825,12 +1831,14 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         }
     }
 
+    slow_log("3D vertices built", &t_slow_v);
     /* the copy pass: textures, vertices, the backdrop's scene and order */
     cp = SDL_BeginGPUCopyPass(cmd);
     if (upload_textures(s, cp, snap) != 0) {
         SDL_EndGPUCopyPass(cp);
         return SG_FAIL();
     }
+    slow_log("3D textures sent", &t_slow_v);
     if (nv > 0 && buf_reserve(s, &s->vbuf, SDL_GPU_BUFFERUSAGE_VERTEX,
                               (Uint32)(nv * FLOATS_PER_VERTEX * sizeof(float))) == 0) {
         buf_upload(s, cp, &s->vbuf, s->vtx, (Uint32)(nv * FLOATS_PER_VERTEX * sizeof(float)));
@@ -2071,6 +2079,7 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         if (have) {
             draw_run(s, cmd, pass, snap, &run, run_first, run_verts, &u);
         }
+        slow_log("3D pass: the game's polygons", &t_slow_v);
     }
     {
         Uint64 t_slow = bw_clock_ns();
@@ -2133,6 +2142,7 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         }
         post_pass(s, cmd, fb, s->p_fog, &fu, sizeof fu);
     }
+    slow_log("3D pass ended, outlines and fog drawn", &t_slow_v);
     eidos_prof_end(EIDOS_PROF_GLDRAW, t_dr);
     return 0;
 }
@@ -2184,9 +2194,11 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const G3dSnapshot
 
 int sg3d_render3d(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
 {
+    Uint64 t_acq = bw_clock_ns();
     SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(s->dev);
     int rc;
 
+    slow_log("3D command buffer acquired (a wait for the GPU)", &t_acq);
     if (cmd == NULL) {
         return SG_FAIL();
     }

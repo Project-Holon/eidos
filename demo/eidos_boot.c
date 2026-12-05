@@ -875,6 +875,7 @@ static void boot_world_backdrop(BootRun *run, u32 bright)
 }
 
 static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why);
+static void boot_slow_log(const char *what, unsigned long long *t);
 
 /* The 3D's path for the next frame (the GPU, or the software rasteriser
  * when the GPU cannot take this one).  A change of path is logged with its
@@ -972,10 +973,13 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
         *why = "the compositor did not make the screen with the 3D off";
         return;     /* the compositor did not make the 3D-off screen */
     }
+    unsigned long long t_slow = bw_clock_ns();
+
     main_on_top = (bw_io_read16(0x04000304u) & 0x8000u) != 0;
     screen = main_on_top ? 0 : 1;
     bright = bw_io_read16(0x0400006Cu);
     boot_world_backdrop(run, bright);
+    boot_slow_log("3D step: the world's backdrop", &t_slow);
     bmode = (bright >> 14) & 3u;
     {
         u32 f = bright & 0x1Fu;
@@ -1014,6 +1018,7 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
             } else {
                 *why = "the GPU did not draw the frame (set_3d_from2d)";
             }
+            boot_slow_log("3D step: the 3D drawn for the 2D shader", &t_slow);
             return;
         }
         if (!run->gpu_real && (bw_io_read16(0x04000050u) & 0x0100u) != 0u
@@ -1038,6 +1043,7 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
                 zero = run->zero;
             }
         }
+        boot_slow_log("3D step: the screen with a black 3D layer", &t_slow);
         eidos_platform_set_3d_zero(run->plat, zero);
         /* a move's effect background past the DS screen's sides (the
          * world's wide_bg): the screen with every text BG scrolled 256
@@ -1052,6 +1058,7 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
         } else {
             eidos_platform_set_3d_side(run->plat, NULL);
         }
+        boot_slow_log("3D step: the wide view's side columns", &t_slow);
         if (eidos_platform_set_3d(run->plat, screen, run->behind, snap,
                                   eidos_settings_internal_scale(),
                                   bmode == 1u || bmode == 2u ? (int)bmode : 0,
@@ -1060,6 +1067,7 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
         } else {
             *why = "the GPU did not draw the frame (set_3d)";
         }
+        boot_slow_log("3D step: the 3D drawn and handed to the presenter", &t_slow);
     }
 }
 

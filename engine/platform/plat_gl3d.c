@@ -1212,6 +1212,21 @@ static int backdrop_init(EidosGl *g)
  * the next powers of two): that one keeps its own pixels alone. */
 static unsigned long long g_bd_send_ns;     /* (EIDOS_SLOW_LOG: the time inside glTexImage2D) */
 
+/* research (EIDOS_SLOW_LOG=1): a step of the 3D frame that took over 2 ms, by name */
+static void gl3d_slow(const char *what, unsigned long long *t)
+{
+    static int on = -1;
+    const unsigned long long now = bw_clock_ns();
+
+    if (on < 0) {
+        on = getenv("EIDOS_SLOW_LOG") != NULL;
+    }
+    if (on && now - *t > 2000000ull) {
+        fprintf(stderr, "slow: %s %.1f ms\n", what, (double)(now - *t) / 1e6);
+    }
+    *t = now;
+}
+
 static int backdrop_mips(const BmapScene *sc, unsigned i)
 {
     const BmapTexture *t = &sc->t[i];
@@ -3391,6 +3406,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
 
     eidos_prof_end(EIDOS_PROF_GLUP, t_up);
     t_dr = eidos_prof_begin();
+    unsigned long long t_gs = bw_clock_ns();
     /* (the test of use_ms below without its target: where that one fails,
      * the range is sent and changes nothing) */
     range = FLOATS_PER_VERTEX > FLOATS_NO_RANGE && g->integer_samples >= MSAA_SAMPLES &&
@@ -3613,11 +3629,13 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     if (nv > 0) {
         unsigned drawn = 0, first = 0;
 
+        gl3d_slow("3D (OpenGL): vertices built, targets cleared", &t_gs);
         g->glBindVertexArray(range ? g->vao3 : g->vao3n);
         g->glBindBuffer(GL_ARRAY_BUFFER, g->vbo3);
         g->glBufferData(GL_ARRAY_BUFFER,
                         (GLsizeiptr)((size_t)nv * g_vf * sizeof(float)),
                         g->vtx, GL_STREAM_DRAW);
+        gl3d_slow("3D (OpenGL): vertices sent", &t_gs);
         g->glEnableVertexAttribArray(0);
         g->glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE,
                                  g_vf * sizeof(float), (void *)0);
@@ -3853,6 +3871,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         static const GLenum c1[1] = { GL_COLOR_ATTACHMENT1 };
         static const GLenum both[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
 
+        gl3d_slow("3D (OpenGL): polygons drawn", &t_gs);
         g->glBindFramebuffer(GL_READ_FRAMEBUFFER, fb->ms_fbo);
         g->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb->fbo);
         glReadBuffer(GL_COLOR_ATTACHMENT0);
@@ -3867,6 +3886,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         }
         glReadBuffer(GL_COLOR_ATTACHMENT0);
         g->glDrawBuffers(2, both);
+        gl3d_slow("3D (OpenGL): the many-sample picture resolved", &t_gs);
     }
     if (edges) {
         edge_pass(g, fb, s, w, cdepth);
@@ -3874,6 +3894,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     if (fog) {
         fog_pass(g, fb, s);
     }
+    gl3d_slow("3D (OpenGL): outlines and fog", &t_gs);
 #if defined(__vita__)
     vita_dump_target(s, w, h);          /* (EIDOS_VITA_G3D_DUMP: a test's picture) */
 #endif
