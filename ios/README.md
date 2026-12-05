@@ -34,8 +34,7 @@ makes and opens an Xcode project: choose the eidos scheme and the iPhone,
 and Run signs and installs it.  iOS gives an app less address space than
 a desktop, so the iOS host reserves 5 GiB for the module's memory instead
 of wasm2c's 8 GiB: guard pages still catch a stray access, and no access is
-checked one by one (`host/CMakeLists.txt`).  A device that refuses 5 GiB
-gets a smaller reservation, and `stderr.txt` says so.
+checked one by one (`host/CMakeLists.txt`).
 
 `stderr.txt` also notes the thermal state and Low Power Mode at the start
 and at each change (`host/ios_view.m`): a slow run's report needs those
