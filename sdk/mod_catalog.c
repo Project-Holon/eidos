@@ -1122,6 +1122,9 @@ static void work_main(void *arg)
 {
     Work *w = (Work *)arg;
 
+    if (getenv("EIDOS_NET_LOG") != NULL) {      /* (research: docs/test-switches.md) */
+        fprintf(stderr, "net: the catalog's work starts (%s)\n", w->kind == WORK_READ ? "the list" : "an install");
+    }
     if (w->kind == WORK_READ) {
         work_read(w);
     } else {

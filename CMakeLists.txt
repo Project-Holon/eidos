@@ -1117,10 +1117,16 @@ if(EIDOS_TLS AND EXISTS "${EIDOS_MBEDTLS_ROOT}/library/ssl_tls.c")
     set(USE_SHARED_MBEDTLS_LIBRARY OFF CACHE BOOL "" FORCE)
     set(USE_STATIC_MBEDTLS_LIBRARY ON CACHE BOOL "" FORCE)
     add_subdirectory(${EIDOS_MBEDTLS_ROOT} ${CMAKE_BINARY_DIR}/mbedtls EXCLUDE_FROM_ALL)
-    if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
-        # no platform entropy or sockets there (cmake/mbedtls_wasm.h)
-        target_compile_definitions(mbedcrypto PUBLIC
-            "MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/cmake/mbedtls_wasm.h\"")
+    if(CMAKE_SYSTEM_NAME STREQUAL "WASI" OR VITA)
+        # no platform entropy or sockets there (cmake/mbedtls_wasm.h,
+        # cmake/mbedtls_vita.h: the Vita's generator, through sdk/mod_net.c)
+        if(VITA)
+            target_compile_definitions(mbedcrypto PUBLIC
+                "MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/cmake/mbedtls_vita.h\"")
+        else()
+            target_compile_definitions(mbedcrypto PUBLIC
+                "MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/cmake/mbedtls_wasm.h\"")
+        endif()
         # The C library's headers before sdk/wasm_layout.h's pack(4), as for
         # the port's own files; its structs get the layout sdk/mod_net.c sees
         foreach(_t mbedcrypto mbedx509 mbedtls everest p256m)
@@ -1339,6 +1345,7 @@ if(EIDOS_SDL_FOUND)
         target_link_libraries(eidos_platform PUBLIC vitaGL vitashark SceShaccCgExt
             mathneon taihen_stub SceShaccCg_stub SceKernelDmacMgr_stub SceGxm_stub
             SceDisplay_stub SceAppMgr_stub SceCommonDialog_stub SceIme_stub
+            SceNet_stub SceNetCtl_stub
             SceSysmodule_stub SceLibKernel_stub SceSblSsMgr_stub stdc++ m)
     else()
         target_link_libraries(eidos_platform PUBLIC GL)

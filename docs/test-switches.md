@@ -222,6 +222,7 @@ reads the mods index and installs from it (`sdk/mod_catalog.h`).
 | `EIDOS_MOD_INDEX=URL` | The index to read in place of katalogos's (https only). |
 | `EIDOS_MOD_RELEASES=URL` | The server the release files are asked of, in place of `https://github.com`: `URL/OWNER/REPO/releases/download/TAG/FILE`. |
 | `EIDOS_TLS_CA=FILE` | One more certificate root (a PEM file), for a test server with a certificate of its own. It also counts for a TLS relay. |
+| `EIDOS_NET_LOG=1` | Native builds (32-bit Windows, the Vita): each connection's steps go to stderr (`net: ...`): the network start, the socket, the name lookup, the connect. Shows where a connection stops. |
 
 A test of this part needs a server that answers as GitHub does (the index, a
 redirect to each release file) and can answer wrongly on purpose: a package

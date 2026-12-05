@@ -115,6 +115,7 @@
  * has to add.
  */
 
+#include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -622,6 +623,11 @@ static int sock_would_block(void)
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
+#if defined(__vita__)
+#include <psp2/net/net.h>
+#include <psp2/net/netctl.h>
+#include <psp2/sysmodule.h>
+#endif
 #include <time.h>
 
 typedef int       BwSock;
@@ -672,6 +678,27 @@ static const char *sock_error(void)
     snprintf(text, sizeof(text), "socket error %d", errno);
     return text;
 #endif
+}
+
+/* research (EIDOS_NET_LOG=1): each step of a connection on stderr: the
+ * lookup, the connect, the TLS handshake (docs/test-switches.md) */
+static void net_log(const char *fmt, ...)
+{
+    static int on = -1;
+    va_list ap;
+
+    if (on < 0) {
+        on = getenv("EIDOS_NET_LOG") != NULL;
+    }
+    if (!on) {
+        return;
+    }
+    va_start(ap, fmt);
+    fprintf(stderr, "net: ");
+    vfprintf(stderr, fmt, ap);
+    fprintf(stderr, "\n");
+    fflush(stderr);
+    va_end(ap);
 }
 
 /* The socket layer is up.  0 on success. */
@@ -728,6 +755,28 @@ static int sock_startup(void)
     }
     g_ws.loaded = 1;
     return 0;
+#elif defined(__vita__)
+    /* The Vita's sockets work only once the program has loaded the network
+     * module and given it memory (sceNetInit), and its name lookups once the
+     * network control is up (sceNetCtlInit).  Nothing did that: the relay
+     * and the mod list never got a connection on the Vita. */
+    static int up;
+    static char pool[1024 * 1024];
+
+    if (!up) {
+        SceNetInitParam p;
+
+        (void)sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
+        p.memory = pool;
+        p.size = (int)sizeof pool;
+        p.flags = 0;
+        /* (a failure here is not the end: the module may be up already, and
+         * a socket that cannot be made says so itself) */
+        (void)sceNetInit(&p);
+        (void)sceNetCtlInit();
+        up = 1;
+    }
+    return 0;
 #else
     return 0;
 #endif
@@ -751,8 +800,10 @@ static int sock_addr(const char *host, u16 port, struct sockaddr_in *out)
         out->sin_addr = addr;
         return 0;
     }
+    net_log("looking up %s", host);
     he = SOCK_GETHOSTBYNAME(host);
     if (he == NULL || he->h_addr_list == NULL || he->h_addr_list[0] == NULL) {
+        net_log("lookup of %s failed (%s)", host, sock_error());
         return -1;
     }
     memcpy(&out->sin_addr, he->h_addr_list[0], sizeof(out->sin_addr));
@@ -847,12 +898,16 @@ static BwSock sock_new(void)
     BwSock s;
 
     if (sock_startup() != 0) {
+        net_log("the network layer did not start");
         return BW_SOCK_INVALID;
     }
+    net_log("the network layer is up");
     s = SOCK_SOCKET(AF_INET, SOCK_STREAM, 0);
     if (s == BW_SOCK_INVALID) {
+        net_log("no socket (%s)", sock_error());
         return BW_SOCK_INVALID;
     }
+    net_log("a socket made");
     sock_set_timeouts(s, BW_MOD_NET_TIMEOUT_MS);
     return s;
 }
@@ -871,8 +926,10 @@ static int sock_connect_to(BwSock s, const char *host, u16 port)
         return -1;
     }
     if (sock_set_nonblock(s, 1) != 0) {
+        net_log("connect to %s:%u: the socket cannot be made non-blocking (%s)", host, port, sock_error());
         return -1;
     }
+    net_log("connecting to %s:%u", host, port);
     rc = SOCK_CONNECT(s, (const struct sockaddr *)&addr,
                        (BwSockLen)sizeof(addr));
     if (rc != 0) {
@@ -880,15 +937,18 @@ static int sock_connect_to(BwSock s, const char *host, u16 port)
         BwOptLen len = (BwOptLen)sizeof(err);
 
         if (sock_wait(s, BW_MOD_NET_TIMEOUT_MS, 1) != 1) {
+            net_log("connect to %s:%u timed out (%s)", host, port, sock_error());
             (void)sock_set_nonblock(s, 0);
             return -1;
         }
         if (SOCK_GETSOCKOPT(s, SOL_SOCKET, SO_ERROR, SOCK_OPT_BACK(&err),
                             &len) != 0 || err != 0) {
+            net_log("connect to %s:%u failed (error %d)", host, port, err);
             (void)sock_set_nonblock(s, 0);
             return -1;
         }
     }
+    net_log("connected to %s:%u", host, port);
     if (sock_set_nonblock(s, 0) != 0) {
         return -1;
     }
@@ -1591,6 +1651,37 @@ mbedtls_ms_time_t mbedtls_ms_time(void)
 {
     return (mbedtls_ms_time_t)(bw_clock_ns() / 1000000ull);
 }
+#elif defined(__vita__)
+#include <psp2/kernel/rng.h>
+
+#include "mbedtls/entropy.h"
+#include "mbedtls/platform_time.h"
+
+/* The random bytes Mbed TLS asks for (cmake/mbedtls_vita.h): the system's
+ * own generator, 64 bytes a call at most. */
+int mbedtls_hardware_poll(void *data, unsigned char *out, size_t len, size_t *olen);
+int mbedtls_hardware_poll(void *data, unsigned char *out, size_t len, size_t *olen)
+{
+    size_t done = 0;
+
+    (void)data;
+    while (done < len) {
+        size_t n = len - done > 64 ? 64 : len - done;
+
+        if (sceKernelGetRandomNumber(out + done, (SceSize)n) < 0) {
+            return MBEDTLS_ERR_ENTROPY_SOURCE_FAILED;
+        }
+        done += n;
+    }
+    *olen = len;
+    return 0;
+}
+
+/* Mbed TLS's millisecond clock (MBEDTLS_PLATFORM_MS_TIME_ALT). */
+mbedtls_ms_time_t mbedtls_ms_time(void)
+{
+    return (mbedtls_ms_time_t)(bw_clock_ns() / 1000000ull);
+}
 #endif
 #include "psa/crypto.h"
 #include "tls_roots.h"
@@ -1952,6 +2043,7 @@ static int web_open(void *user, const char *host, u16 port, int fresh, char *err
     WebConn *w;
     int refused = 0, i, tries;
 
+    net_log("opening %s:%u", host, port);
     web_close(user, 0);
     for (i = 0; i < WEB_KEPT_MAX; i++) {
         w = g_web_kept[i];
