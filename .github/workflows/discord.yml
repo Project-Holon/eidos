@@ -16,7 +16,7 @@ on:
         description: "A published release's tag to post again (a version, for a preview)"
         required: true
       preview:
-        description: "Columns of a one-image preview of the changelog (no release text, no ping); empty: the release post"
+        description: "A preview with no ping: 'highlights' (HIGHLIGHTS.md's image) or a number of columns (the changelog as one image); empty: the release post"
         required: false
         default: ""
 
@@ -50,7 +50,10 @@ jobs:
         run: |
           # a preview: the changelog as one image, posted with no ping and no
           # release check (the version may not be released yet)
-          if [ -n "$PREVIEW" ]; then
+          if [ "$PREVIEW" = "highlights" ]; then
+            python3 tools/discord_release.py "$TAG" --preview --fonts fonts
+            exit 0
+          elif [ -n "$PREVIEW" ]; then
             python3 tools/discord_release.py "$TAG" --preview --one "$PREVIEW" --fonts fonts
             exit 0
           fi

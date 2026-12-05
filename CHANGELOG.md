@@ -5,7 +5,7 @@ Each release's notes on GitHub start with its section here
 
 ## 0.2.8
 
-Custom Pokémon species, types, TMs, and battle effects, expanded data-table modding, unlimited save slots, and launcher improvements.
+ROM hack and fan translation support, modding for custom Pokémon and battle effects, unlimited save slots, rebindable fast-forward, one-screen upgrades, faster loading, and major Switch and PS Vita speed-ups.
 
 ### Launcher
 - **RecompLauncher Support**: Added `recomplauncher.json` to the root of the Windows and macOS standalone archives so RecompLauncher can automatically detect and launch eidos (thanks @elripalda, #49).

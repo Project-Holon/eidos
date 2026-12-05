@@ -94,18 +94,26 @@ def main():
                     help="a look at the changelog image only: no release text, never a ping")
     args = ap.parse_args()
 
-    from changelog_images import render, render_one
+    from changelog_images import render, render_highlights, render_one
     out = tempfile.mkdtemp(prefix="eidos-changelog-")
-    if args.one:
+    # the release's highlights (HIGHLIGHTS.md) as one image when it has
+    # them; the whole changelog as pages otherwise
+    highlights = None if args.one else render_highlights(version_of(args.tag), out, args.fonts,
+                                                          args.tag.lstrip("vV"))
+    if highlights is not None:
+        images = highlights
+    elif args.one:
         images = render_one(version_of(args.tag), out, args.fonts, args.tag.lstrip("vV"),
                             cols=args.one)
     else:
         images = render(version_of(args.tag), out, args.fonts, args.tag.lstrip("vV"))[:10]
     if args.preview:
         args.role = None
-        text = "Changelog image preview: eidos %s" % args.tag.lstrip("vV")
+        text = "Release image preview: eidos %s" % args.tag.lstrip("vV")
     else:
         text = message(args.tag, args.url, args.prerelease, args.role)
+        if highlights is not None:
+            text = text.replace("The full changelog is below.", "The full changelog is on the release page.")
     # the images as plain attachments, under the message
     payload = {
         "content": text,

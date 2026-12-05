@@ -337,6 +337,103 @@ def render_one(version, out, font_dir, label=None, theme=None, cols=3):
     return [path]
 
 
+# Highlights: a release's few main lines (HIGHLIGHTS.md) as one square image
+# in large type, readable in the channel without opening it.
+CSS_HL = """
+.page.hl .sec { flex-grow: 1; display: flex; flex-direction: column; }
+.page.hl .items { flex-grow: 1; display: flex; flex-direction: column;
+  justify-content: space-evenly; padding: 6px 14px; }
+.page.hl .tagline { font-size: 31px; font-weight: 600; color: var(--muted); margin: -14px 0 -4px 8px; }
+.page.hl .items li { padding: 4px 16px; font-size: 28px; line-height: 1.26; }
+.page.hl .items b.k { display: block; font-size: 31px; }
+.page.hl .items b.k::after { content: none; }
+.page.hl .items .t { display: block; margin-top: 2px; }
+.page.hl .more { font-size: 24px; color: var(--muted); text-align: center; margin-top: -8px; }
+"""
+
+SCRIPT_HL = """
+const data = JSON.parse(document.getElementById('data').textContent);
+const root = document.getElementById('pages');
+const page = document.createElement('div');
+page.className = 'page hl';
+page.innerHTML = '<div class="head">' + data.head + '</div>' +
+  (data.tagline ? '<div class="tagline"></div>' : '') +
+  '<div class="sec window"><div class="label">Highlights</div><ul class="items"></ul></div>' +
+  '<div class="more"></div><div class="foot"><span class="brand"></span><span></span></div>';
+root.appendChild(page);
+page.querySelector('.brand').textContent = 'EIDOS ' + data.version;
+page.querySelector('.more').textContent = data.more;
+if (data.tagline) page.querySelector('.tagline').textContent = data.tagline;
+const ul = page.querySelector('.items');
+for (const item of data.items) {
+  const li = document.createElement('li');
+  li.innerHTML = item;
+  ul.appendChild(li);
+}
+Promise.all(['400 27px Body', '600 27px Body', '700 27px Body', '78px Display']
+            .map((f) => document.fonts.load(f))).then(() => document.fonts.ready).then(() => {
+  // everything above the page number, the lines packed (the card grows past
+  // the page when they do not fit, so its own height proves nothing)
+  const top = page.getBoundingClientRect().top;
+  const end = page.querySelector('.more').getBoundingClientRect().bottom - top;
+  const room = page.getBoundingClientRect().height - 56;
+  document.body.dataset.fits = end <= room ? '1' : '0';
+  document.body.dataset.need = Math.ceil(end) + ' of ' + Math.floor(room);
+});
+"""
+
+
+def render_highlights(version, out, font_dir, label=None, theme=None):
+    """HIGHLIGHTS.md's lines for `version` as one square image, or None when
+    the file has no section for it."""
+    import json
+    text = changelog_section(version, "HIGHLIGHTS.md")
+    if text is None:
+        return None
+    items = [line_html(l.strip()[2:].strip()) for l in text.split("\n") if l.strip().startswith("- ")]
+    # the tagline: the section's text before its lines
+    tagline = " ".join(l.strip() for l in text.split("- ")[0].split("\n") if l.strip())
+    theme = theme or theme_of(version)
+    shown = label or version
+    pre = "-" in shown
+    head = ('<span class="display">EIDOS</span><span class="ver">%s</span>%s'
+            % (html.escape(shown.split("-")[0]),
+               '<span class="tag">Pre-release</span>' if pre else '<span class="tag">What\'s new</span>'))
+    data = {"head": head, "version": html.escape(shown), "items": items, "tagline": tagline,
+            "more": "Full changelog: github.com/Project-Holon/eidos/releases"}
+    fonts = {k: file_url(os.path.join(font_dir, n)) for k, n in (
+        ("display", "MarcellusSC-Regular.ttf"), ("regular", "Inter-Regular.ttf"),
+        ("semibold", "Inter-SemiBold.ttf"), ("bold", "Inter-Bold.ttf"))}
+    css = CSS % dict(THEMES[theme], size=SIZE, **fonts) + CSS_HL
+    page = ("<!doctype html><html><head><meta charset='utf-8'><style>%s</style></head>"
+            "<body class='d-bar' data-design='bar'><div id='pages'></div>"
+            "<script id='data' type='application/json'>%s</script><script>%s</script>"
+            "</body></html>") % (css, json.dumps(data).replace("</", "<\\/"), SCRIPT_HL)
+    tmp = tempfile.mkdtemp(prefix="eidos-cl-")
+    src = os.path.join(tmp, "notes.html")
+    open(src, "w", encoding="utf-8").write(page)
+    common = [browser(), "--headless=new", "--disable-gpu", "--hide-scrollbars",
+              "--force-device-scale-factor=1", "--allow-file-access-from-files",
+              "--user-data-dir=" + os.path.join(tmp, "profile"), "--no-first-run",
+              "--virtual-time-budget=4000", "--window-size=%d,%d" % (SIZE, SIZE)]
+    dom = subprocess.run(common + ["--dump-dom", file_url(src)],
+                         capture_output=True, text=True, encoding="utf-8", timeout=120).stdout
+    m = re.search(r'data-fits="(\d)"', dom)
+    if not m:
+        sys.exit("the browser laid out nothing")
+    if m.group(1) != "1":
+        sys.exit("the highlights do not fit one image (%s px): cut a line or shorten some"
+                 % re.search(r'data-need="([^"]+)"', dom).group(1))
+    shot = os.path.join(tmp, "hl.png")
+    subprocess.run(common + ["--screenshot=" + shot, file_url(src)], capture_output=True,
+                   timeout=120, check=True)
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, "highlights.png")
+    Image.open(shot).convert("RGB").crop((0, 0, SIZE, SIZE)).save(path, optimize=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+    return [path]
+
+
 def sections(text):
     """[(title, [(item, [sub item, ...]), ...])] from the "###" parts: an item
     is a "- " line, a sub item an indented "  - " line under it."""
@@ -474,7 +571,15 @@ def main():
     ap.add_argument("--design", choices=("bar", "window", "rows"), default="bar")
     ap.add_argument("--one", type=int, metavar="COLUMNS",
                     help="one image of that many columns instead of square pages")
+    ap.add_argument("--highlights", action="store_true",
+                    help="HIGHLIGHTS.md's lines as one square image")
     args = ap.parse_args()
+    if args.highlights:
+        paths = render_highlights(args.version.lstrip("vV"), args.out, args.fonts, args.label, args.theme)
+        if paths is None:
+            sys.exit("HIGHLIGHTS.md has no section for %s" % args.version)
+        print(*paths, sep="\n")
+        return
     if args.one:
         for p in render_one(args.version.lstrip("vV"), args.out, args.fonts, args.label,
                             args.theme, args.one):

@@ -72,8 +72,8 @@ NOTICE = (
 )
 
 
-def changelog_section(version):
-    path = os.path.join(ROOT, "CHANGELOG.md")
+def changelog_section(version, name="CHANGELOG.md"):
+    path = os.path.join(ROOT, name)
     try:
         text = open(path, encoding="utf-8").read()
     except OSError:
