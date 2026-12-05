@@ -275,12 +275,21 @@ static void config_note(BwSetupConfig *c, BwGame game, const char *dir,
     (void)copy(c->roms[i].path, sizeof(c->roms[i].path), rom);
 }
 
+/* A ROM path worth keeping for a later start.  An Android file picker
+ * hands over a handle of this run, /proc/self/fd/<n> (host/pick_mobile.c):
+ * it means nothing once the program closes, so it is not kept. */
+static const char *rom_to_keep(const char *rom)
+{
+    return rom != NULL && strncmp(rom, "/proc/self/fd/", 14) == 0 ? NULL : rom;
+}
+
 int bw_setup_remember(const char *extract_dir, const char *rom)
 {
     BwSetupConfig c;
     char code[5];
     BwGame game;
 
+    rom = rom_to_keep(rom);
     if (bw_setup_config_load(&c) < 0) {
         memset(&c, 0, sizeof(c));
     }
@@ -522,6 +531,7 @@ int bw_setup_remember_game(const char *extract_dir, const char *rom)
     if (extract_dir == NULL || extract_dir[0] == '\0') {
         return -1;
     }
+    rom = rom_to_keep(rom);
     if (bw_setup_config_load(&c) < 0) {
         memset(&c, 0, sizeof(c));
     }

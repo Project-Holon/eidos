@@ -4858,6 +4858,9 @@ static char **vita_args(int *argc)
     setenv("EIDOS_HOME", "ux0:data/eidos", 1);
     setenv("EIDOS_USER_DIR", "ux0:data/eidos", 1);
     setenv("EIDOS_OLD_PROFILE", "ux0:data/eidos/profile", 1);
+    /* the game data is this folder's: a development build's own data
+     * folder (a path of the PC it was built on) is never used here */
+    setenv("EIDOS_NO_BUILT_DATA", "1", 1);
     argv[n++] = "eidos";
     argv[n++] = "--layout";
     argv[n++] = "one";

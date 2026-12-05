@@ -438,6 +438,9 @@ static char **mobile_args(int *argc)
     setenv("EIDOS_HOME", data, 1);
     setenv("EIDOS_USER_DIR", data, 1);
     setenv("EIDOS_OLD_PROFILE", prof, 1);
+    /* the game data is the app folder's: a development build's own data
+     * folder (a path of the machine it was built on) is never used here */
+    setenv("EIDOS_NO_BUILT_DATA", "1", 1);
     argv[n++] = "eidos";
     argv[n++] = "--no-window";
     argv[n++] = "--layout";
