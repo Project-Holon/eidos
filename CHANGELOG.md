@@ -67,6 +67,7 @@ ROM hack and fan translation support, modding for custom Pokémon and battle eff
 - **Name Entry & Dowsing Machine**: Rebuilt the name entry prompt and the Dowsing Machine from game data.
 
 ### Controls & Input
+- **On-Screen Controller**: Added a multi-touch controller overlay for Android and iOS with a virtual stick and `A`, `B`, `X`, `Y`, `L`, `R`, `SELECT`, and `START` buttons, toggled from the `Show controller` button on the bottom hint bar. Off by default, it saves its state separately for battles and other screens, matches the active UI style (Kosmos, Plasma, or Harmonia), and shifts upward in battle so battle touch controls stay accessible.
 - **In-Game Settings**: The field menu's `OPTIONS` now opens the full `Settings` screen so controls can be rebound without returning to the title menu. A new `Game` tab holds the base-game options (`Text speed`, `Battle scene`, `Battle style`, `Sound`, `Save before IR`), applying changes immediately without a `CONFIRM` step. `Mods` and `Network` remain on the title menu.
 - **Bag and PC Box Key Repeat**: Fixed single presses jumping two or three rows by raising the initial repeat delay from 6 frames (100 ms) to 15 frames (250 ms), keeping the scroll speed unchanged (#55, #50).
 - **Fast-Forward Toggle & Rebinding**: Added a rebindable `Fast-forward` control for keyboard and gamepad to `Settings > Controls` (defaults: `Tab` and right stick click), along with `Fast-forward mode` (`Hold` or `Toggle`) and `Fast-forward speed` (`2x`, `4x`, or `Max`) settings (#51, #58).

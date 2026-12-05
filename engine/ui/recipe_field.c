@@ -1173,6 +1173,9 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                  : small_button(c, &tx, top + (bh - 17) / 2,
                                 armed ? ui_tr("Sure? Unsaved progress is lost") : ui_tr("Title screen"), 17, NULL);
 
+        /* a phone's controller button, left of it */
+        (void)ui_touchpad_hint_button(c, tx, top, bh);
+
         if (st & EIDOS_UI_CLICK) {
             if (armed) {
                 armed_at = 0;

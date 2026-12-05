@@ -403,6 +403,7 @@ int eidos_ui_hit(EidosUiRect r)
     /* the region in canvas pixels, moved by the drawing origin */
     r.x += g_ctx.ox;
     r.y += g_ctx.oy;
+    ui_touchpad_note(r);            /* the phone's controller keeps clear of it in a battle */
     if (inside(r, g_mx, g_my)) {
         if (g_mouse_live && !g_hover_off && !(g_down && (g_dragged || g_sb_press >= 0))) {
             s |= EIDOS_UI_HOVER;
@@ -1763,7 +1764,7 @@ static void try_overlay(EidosUiCtx *c)
         w += (kw < 13 ? 13 : kw) + 4 + ui_text_w(lab[2 * i + 1], UI_FONT_SMALL) + 10;
     }
     top = ui_bottom_bar(c, c->canvas->h - ui_bar_h(c), 17, &bh);
-    x = c->canvas->w - c->safe_r - w - 2;
+    x = c->canvas->w - c->safe_r - ui_touchpad_hint_w() - w - 2;
     if (!ui_hint_ground(c, x - 8, top, c->canvas->w - (x - 8), bh)) {
         ui_fill(c, x - 8, top, c->canvas->w - (x - 8), bh, UI_BODY2, 235);
         ui_fill(c, x - 8, top, c->canvas->w - (x - 8), 1, UI_EDGE, 255);
@@ -4407,6 +4408,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
      * (a bar along the bottom sits on the edge, not k - 1 pixels above it) */
     w = (in->win_w + g_k - 1) / g_k;
     h = (in->win_h + g_k - 1) / g_k;
+    ui_touchpad_restore(&g_canvas);  /* the canvas's own generation back */
     ui_begin(&g_ctx, &g_canvas, w, h, g_k);
     ui_hints_frame();
     set_safe(in);
@@ -4555,6 +4557,8 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     }
     if (r != NULL) {
         g_scene = r->name;
+        /* the phone's controller: on or off for the battle and the rest apart */
+        ui_touchpad_scene(strncmp(g_scene, "battle", 6) == 0);
         EidosUiFrame f = *in;
         const char *typed = ui_getenv("EIDOS_UI_TEXT");
 
@@ -4733,5 +4737,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         black_under(&g_canvas);
     }
     keep_prev(&g_canvas);
+    /* the phone's controller over all of it, never in the kept picture */
+    ui_touchpad_draw(&g_ctx, in, &g_canvas);
     *canvas = &g_canvas;
 }

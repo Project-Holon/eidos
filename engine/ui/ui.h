@@ -202,6 +202,12 @@ typedef struct EidosUiFrame {
      * Backspace, "\n" Return), only while a recipe asked for it with
      * eidos_ui_want_text; NULL otherwise. */
     const char *text;
+    /* The keys the phone's on-screen controller holds this frame (the
+     * platform's fingers on it; 0 without one): it lights them. */
+    u32 touch_keys;
+    /* A finger on its stick (touch_stick 1): where, from the stick's
+     * middle, in window pixels. */
+    int touch_stick, touch_stick_dx, touch_stick_dy;
 } EidosUiFrame;
 
 /* Non-zero when the one-screen layout is on (the layout setting is ONE).
@@ -331,6 +337,18 @@ int  eidos_ui_right_click(void);
  * went down or up this frame; returns whether it is held.  For a recipe
  * that follows a drag (the field's stick) rather than a click. */
 int  eidos_ui_pointer(int *x, int *y, int *pressed, int *released);
+
+/* The phone's on-screen controller (engine/ui/touchpad.c): available on
+ * Android and iOS only (EIDOS_PHONE), on while the player keeps it on (the
+ * hint bar's right end; kept in the user folder).  touch_controls gives its
+ * controls this frame in window pixels, for the platform to follow the
+ * fingers on them: keys the BW_KEY_* a control holds, dpad 1 for the stick
+ * (the direction from its middle, the D-pad's keys, diagonals two). */
+typedef struct EidosTouchControl { int x, y, w, h; u32 keys; int dpad; } EidosTouchControl;
+int  eidos_ui_touchpad_available(void);
+int  eidos_ui_touchpad_on(void);
+void eidos_ui_touchpad_set(int on);
+int  eidos_ui_touch_controls(EidosTouchControl *out, int max);
 /* The pointer is held (the left button, a finger, the test script); use
  * this rather than EidosUiFrame.mouse.down, which only sees the mouse. */
 int  eidos_ui_held(void);

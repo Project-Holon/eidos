@@ -1448,6 +1448,7 @@ static void boot_ui_frame(BootRun *run)
             eidos_platform_text_mode(run->plat, 0);
             eidos_platform_set_view(run->plat, NULL);
             eidos_platform_set_ui_canvas(run->plat, NULL);
+            eidos_platform_set_touch_controls(run->plat, NULL, 0);
             g3d_hw_set_view_scale(4096, 4096);
         }
     }
@@ -1521,6 +1522,8 @@ static void boot_ui_frame(BootRun *run)
             in.text = typed;
         }
     }
+    in.touch_keys = eidos_platform_touch_keys(run->plat);   /* the on-screen controller lights them */
+    in.touch_stick = eidos_platform_touch_stick(run->plat, &in.touch_stick_dx, &in.touch_stick_dy);
     {
         /* the hints name the keys of the device the player used last */
         const char *names[12];
@@ -1545,6 +1548,12 @@ static void boot_ui_frame(BootRun *run)
         eidos_platform_text_mode(run->plat, eidos_ui_text_wanted());
         eidos_platform_set_view(run->plat, &view);
         eidos_platform_set_ui_canvas(run->plat, canvas);
+        {
+            /* the on-screen controller's controls, for the fingers on them */
+            EidosTouchControl tc[EIDOS_TOUCH_CONTROLS_MAX];
+
+            eidos_platform_set_touch_controls(run->plat, tc, eidos_ui_touch_controls(tc, EIDOS_TOUCH_CONTROLS_MAX));
+        }
         dt = eidos_platform_now_ns(run->plat) - t0;
         if (eidos_prof_on) {
             eidos_prof_end(EIDOS_PROF_UI, eidos_prof_begin() - dt);

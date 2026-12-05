@@ -494,6 +494,17 @@ int  eidos_platform_world_needs(const EidosPlatform *p, int only3d_screen);
 int  eidos_platform_world_2d_hidden(const EidosPlatform *p, int screen);
 void eidos_platform_view_scale(const EidosPlatform *p, s32 *kx, s32 *ky);
 int  eidos_platform_mouse(const EidosPlatform *p, struct EidosUiMouse *m);
+/* The phone's on-screen controller (engine/ui/touchpad.c): its controls
+ * this frame, in output pixels (none while it is off), and the buttons the
+ * fingers on it hold, already in eidos_platform_buttons.  A touch that
+ * begins on a control is not a press for eidos_platform_mouse. */
+#define EIDOS_TOUCH_CONTROLS_MAX 16
+#define EIDOS_TOUCH_FINGERS      10
+struct EidosTouchControl;
+void eidos_platform_set_touch_controls(EidosPlatform *p, const struct EidosTouchControl *c, int n);
+u32  eidos_platform_touch_keys(const EidosPlatform *p);
+/* A finger on the controller's stick: where, from its middle (output pixels). */
+int  eidos_platform_touch_stick(const EidosPlatform *p, int *dx, int *dy);
 void eidos_platform_window_size(const EidosPlatform *p, int *w, int *h);
 /* The part of the window the interface may use (the safe area of a phone's
  * notch and corners), in the window's pixels.                             */

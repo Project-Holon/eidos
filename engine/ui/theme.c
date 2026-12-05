@@ -127,7 +127,15 @@ int ui_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n, const
         words[2 * i + 1] = ui_tr(pairs[2 * i + 1]);
     }
     g_hints_now = c->oy + y;
-    return (g_active->hints != NULL ? g_active->hints : ui_def_hints)(c, y, w, words, n, keys);
+    {
+        /* the phone's controller button at the bar's right end, over
+         * whatever the style drew (engine/ui/touchpad.c) */
+        int bh, top = ui_bottom_bar(c, y, 17, &bh);
+        int h = (g_active->hints != NULL ? g_active->hints : ui_def_hints)(c, y, w, words, n, keys);
+
+        (void)ui_touchpad_hint_button(c, w - (c->ox + w >= c->canvas->w ? c->safe_r : 0) - 4, top, bh);
+        return h;
+    }
 }
 
 void ui_bar(EidosUiCtx *c, int x, int y, int w, int h, int num, int den)

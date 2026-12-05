@@ -61,6 +61,15 @@ struct EidosPlatform {
     int  ui_cw, ui_ch, ui_ck;      /* the canvas shown: size and scale       */
     const struct EidosUiCanvas *ui_canvas;  /* ... itself, this frame's; NULL none */
     int  m_pressed, m_released, m_rpressed, m_wheel;   /* this pump's edges  */
+    /* the phone's on-screen controller (engine/ui/touchpad.c): its controls
+     * in output pixels, the fingers on them, and the touch-made mouse press
+     * that began on one (no tap on the interface, no stylus) */
+    EidosTouchControl tc[EIDOS_TOUCH_CONTROLS_MAX];
+    int  tc_n;
+    struct { SDL_FingerID id; int on; int ctl; u32 keys; u32 down_at; int x, y; } finger[EIDOS_TOUCH_FINGERS];
+    u32  touch_keys;
+    u32  touch_pump;                /* pumps counted, for a tap's least hold */
+    int  m_swallow;
 
     int layout;
     int gap;
@@ -615,6 +624,194 @@ static int world_active(const EidosPlatform *p)
            eidos_gpu_has3d(p->gl) && p->ui_view.mode == EIDOS_VIEW_WORLD;
 }
 
+/* ------------------------------------------------------------------ */
+/* The phone's on-screen controller                                    */
+/* ------------------------------------------------------------------ */
+
+#define TOUCH_TAP_PUMPS 4u
+
+/* The control under (x, y) in output pixels, -1 none: of the controls whose
+ * box holds it, the one whose middle is nearest (the boxes reach a little
+ * past what is drawn, and touch each other between A B X Y). */
+static int touch_control_at(const EidosPlatform *p, int x, int y)
+{
+    int i, best = -1;
+    long long bd = 0;
+
+    for (i = 0; i < p->tc_n; i++) {
+        const EidosTouchControl *t = &p->tc[i];
+
+        if (x >= t->x && y >= t->y && x < t->x + t->w && y < t->y + t->h) {
+            long long dx = (long long)(x - (t->x + t->w / 2)), dy = (long long)(y - (t->y + t->h / 2));
+            long long d = dx * dx + dy * dy;
+
+            if (best < 0 || d < bd) {
+                best = i;
+                bd = d;
+            }
+        }
+    }
+    return best;
+}
+
+/* The stick's keys for a finger at (x, y): the direction from its middle
+ * as the D-pad's, eight ways (a diagonal holds two keys), nothing near the
+ * middle.  The finger keeps the stick when it slides off it. */
+static u32 touch_dpad_keys(const EidosTouchControl *t, int x, int y)
+{
+    const int dx = x - (t->x + t->w / 2), dy = y - (t->y + t->h / 2), dead = t->w / 12;
+    const int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    u32 k = 0;
+
+    /* within 30 degrees of an axis that axis alone (a menu's cursor goes
+     * the one way meant): tan(30) ~ 0.577 */
+    if (ax > dead && ax * 1000 > ay * 577) {
+        k |= dx < 0 ? BW_KEY_LEFT : BW_KEY_RIGHT;
+    }
+    if (ay > dead && ay * 1000 > ax * 577) {
+        k |= dy < 0 ? BW_KEY_UP : BW_KEY_DOWN;
+    }
+    return k;
+}
+
+static u32 touch_keys_at(const EidosPlatform *p, int ctl, int x, int y)
+{
+    if (ctl < 0 || ctl >= p->tc_n) {
+        return 0;
+    }
+    if (p->tc[ctl].dpad) {
+        return touch_dpad_keys(&p->tc[ctl], x, y);
+    }
+    /* a button finger may slide onto the next button (A to B) */
+    ctl = touch_control_at(p, x, y);
+    return ctl >= 0 && !p->tc[ctl].dpad ? p->tc[ctl].keys : 0;
+}
+
+static void touch_finger_xy(const EidosPlatform *p, float nx, float ny, int *x, int *y)
+{
+    int ow = 0, oh = 0;
+
+    out_size(p, &ow, &oh);
+    *x = (int)(nx * (float)ow);
+    *y = (int)(ny * (float)oh);
+}
+
+/* A finger went down, moved or lifted (SDL_EVENT_FINGER_*). */
+static void touch_finger(EidosPlatform *p, const SDL_TouchFingerEvent *f, int kind)
+{
+    int i, slot = -1, x, y;
+
+    for (i = 0; i < EIDOS_TOUCH_FINGERS; i++) {
+        if (p->finger[i].on && p->finger[i].id == f->fingerID) {
+            slot = i;
+            break;
+        }
+    }
+    touch_finger_xy(p, f->x, f->y, &x, &y);
+    if (kind == 0) {
+        int ctl = touch_control_at(p, x, y);
+
+        if (ctl < 0) {
+            return;
+        }
+        if (slot < 0) {
+            for (i = 0; i < EIDOS_TOUCH_FINGERS && slot < 0; i++) {
+                if (!p->finger[i].on) {
+                    slot = i;
+                }
+            }
+            if (slot < 0) {
+                return;
+            }
+        }
+        p->finger[slot].on = 1;
+        p->finger[slot].id = f->fingerID;
+        p->finger[slot].ctl = ctl;
+        p->finger[slot].keys = touch_keys_at(p, ctl, x, y);
+        p->finger[slot].down_at = p->touch_pump;
+        p->finger[slot].x = x;
+        p->finger[slot].y = y;
+        p->pad_last = 0;
+        p->touch_last = 1;
+    } else if (slot >= 0 && kind == 1 && p->finger[slot].on == 1) {
+        p->finger[slot].keys = touch_keys_at(p, p->finger[slot].ctl, x, y);
+        p->finger[slot].x = x;
+        p->finger[slot].y = y;
+    } else if (slot >= 0 && kind == 2) {
+        /* a quick tap still holds its button a few frames, or the game,
+         * which reads the buttons once a frame, may never see it */
+        p->finger[slot].on = p->touch_pump - p->finger[slot].down_at < TOUCH_TAP_PUMPS ? 2 : 0;
+        if (p->finger[slot].on == 0) {
+            p->finger[slot].keys = 0;
+        }
+    }
+}
+
+/* A touch-made press of the mouse at (x, y) in window units: on a control
+ * it is the controller's, not the interface's. */
+static int touch_press_on_control(const EidosPlatform *p, float wx, float wy)
+{
+    int ww = 0, wh = 0, ow = 0, oh = 0;
+
+    if (p->tc_n == 0 || p->window == NULL) {
+        return 0;
+    }
+    SDL_GetWindowSize(p->window, &ww, &wh);
+    out_size(p, &ow, &oh);
+    if (ww <= 0 || wh <= 0) {
+        return 0;
+    }
+    return touch_control_at(p, (int)(wx * (float)ow / (float)ww), (int)(wy * (float)oh / (float)wh)) >= 0;
+}
+
+void eidos_platform_set_touch_controls(EidosPlatform *p, const EidosTouchControl *c, int n)
+{
+    int i;
+
+    if (p == NULL) {
+        return;
+    }
+    if (n > EIDOS_TOUCH_CONTROLS_MAX) {
+        n = EIDOS_TOUCH_CONTROLS_MAX;
+    }
+    if (n != p->tc_n) {
+        /* the controller came or went: no finger keeps a control */
+        for (i = 0; i < EIDOS_TOUCH_FINGERS; i++) {
+            p->finger[i].on = 0;
+            p->finger[i].keys = 0;
+        }
+    }
+    for (i = 0; i < n; i++) {
+        p->tc[i] = c[i];
+    }
+    p->tc_n = n;
+}
+
+u32 eidos_platform_touch_keys(const EidosPlatform *p)
+{
+    return p != NULL ? p->touch_keys : 0;
+}
+
+int eidos_platform_touch_stick(const EidosPlatform *p, int *dx, int *dy)
+{
+    int i;
+
+    *dx = *dy = 0;
+    if (p == NULL) {
+        return 0;
+    }
+    for (i = 0; i < EIDOS_TOUCH_FINGERS; i++) {
+        const int c = p->finger[i].ctl;
+
+        if (p->finger[i].on == 1 && c >= 0 && c < p->tc_n && p->tc[c].dpad) {
+            *dx = p->finger[i].x - (p->tc[c].x + p->tc[c].w / 2);
+            *dy = p->finger[i].y - (p->tc[c].y + p->tc[c].h / 2);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void read_stylus(EidosPlatform *p)
 {
     float fx = 0.0f, fy = 0.0f;
@@ -623,7 +820,7 @@ static void read_stylus(EidosPlatform *p)
     int mx = (int)fx, my = (int)fy, ww = 0, wh = 0, x = 0, y = 0, inside;
 
     if (!(buttons & SDL_BUTTON_MASK(SDL_BUTTON_LEFT)) || p->window == NULL ||
-        world_active(p)) {
+        world_active(p) || p->m_swallow) {
         /* In the world view the mouse belongs to the interface layer
          * (eidos_platform_mouse); the stylus is only the fallback's. */
         p->touch_down = 0;
@@ -2077,16 +2274,31 @@ int eidos_platform_pump(EidosPlatform *p)
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
             p->pad_last = 0;
             p->touch_last = ev.button.which == SDL_TOUCH_MOUSEID;
-            if (ev.button.button == SDL_BUTTON_LEFT) {
+            if (ev.button.button == SDL_BUTTON_LEFT && ev.button.which == SDL_TOUCH_MOUSEID &&
+                touch_press_on_control(p, ev.button.x, ev.button.y)) {
+                p->m_swallow = 1;       /* the on-screen controller's */
+            } else if (ev.button.button == SDL_BUTTON_LEFT) {
                 p->m_pressed = 1;
             } else if (ev.button.button == SDL_BUTTON_RIGHT) {
                 p->m_rpressed = 1;
             }
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (ev.button.button == SDL_BUTTON_LEFT) {
+            if (ev.button.button == SDL_BUTTON_LEFT && p->m_swallow) {
+                p->m_swallow = 0;
+            } else if (ev.button.button == SDL_BUTTON_LEFT) {
                 p->m_released = 1;
             }
+            break;
+        case SDL_EVENT_FINGER_DOWN:
+            touch_finger(p, &ev.tfinger, 0);
+            break;
+        case SDL_EVENT_FINGER_MOTION:
+            touch_finger(p, &ev.tfinger, 1);
+            break;
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED:
+            touch_finger(p, &ev.tfinger, 2);
             break;
         case SDL_EVENT_MOUSE_WHEEL:
             p->m_wheel += ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED
@@ -2226,6 +2438,10 @@ int eidos_platform_pump(EidosPlatform *p)
         }
     }
 
+    if (p->m_swallow && !eidos_embed_on() &&
+        !(SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_MASK(SDL_BUTTON_LEFT))) {
+        p->m_swallow = 0;               /* its release went elsewhere */
+    }
     p->buttons_prev = p->buttons;
     {
         const int was_held = p->fast_held;
@@ -2242,6 +2458,25 @@ int eidos_platform_pump(EidosPlatform *p)
             p->fast_held = eidos_platform_fast_held(kb, pd) && fast_keys_free(p);
             p->buttons = eidos_platform_merge_input(kb & ~EIDOS_PAD_FAST, pd & ~EIDOS_PAD_FAST, SDL_GetTicks(),
                                                     &p->pad_owns_until);
+        }
+        {
+            /* the on-screen controller's fingers hold buttons as a pad's do */
+            int i;
+
+            p->touch_keys = 0;
+            for (i = 0; i < EIDOS_TOUCH_FINGERS; i++) {
+                if (p->finger[i].on == 2 && p->touch_pump - p->finger[i].down_at >= TOUCH_TAP_PUMPS) {
+                    p->finger[i].on = 0;        /* a quick tap's least hold is over */
+                    p->finger[i].keys = 0;
+                }
+                if (p->finger[i].on) {
+                    p->touch_keys |= p->finger[i].keys;
+                }
+            }
+            p->touch_pump++;
+            if (p->cap_state == EIDOS_CAPTURE_NONE) {
+                p->buttons |= p->touch_keys;
+            }
         }
         p->fast_on = eidos_platform_fast_step(p->fast_on, p->fast_held, was_held,
                                               eidos_settings_get(EIDOS_OPT_FAST_MODE) == 1, g_fast_forward_locked);
@@ -2710,6 +2945,11 @@ int eidos_platform_mouse(const EidosPlatform *p, struct EidosUiMouse *m)
     mx = (int)fx;
     my = (int)fy;
     m->down = (buttons & SDL_BUTTON_MASK(SDL_BUTTON_LEFT)) != 0;
+    if (p->m_swallow) {
+        /* a finger on the on-screen controller: no press, nothing lit */
+        m->down = 0;
+        return 0;
+    }
     if (!eidos_embed_on() && SDL_GetMouseFocus() != p->window) {
         return 0;
     }

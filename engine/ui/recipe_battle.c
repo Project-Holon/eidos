@@ -759,6 +759,10 @@ static void draw_hint_strip_h(EidosUiCtx *c, int x, int w, const char *const *pa
                      UI_EDGE,
                      UI_FONT_SMALL, 1) + 10;
     }
+    if (c->ox + x + w >= c->canvas->w) {
+        /* a phone's controller button at the bar's right end */
+        (void)ui_touchpad_hint_button(c, x + w - c->safe_r - 4, y, bh);
+    }
 }
 
 /* The key hints, a bar along the bottom edge (ui_hints' look). */
@@ -1858,6 +1862,31 @@ static void battle_begin(EidosUiCtx *c, Shell *s, UiBattleLayout *l, int what)
 
     s->what = what;
     battle_place(c, s, l, what);
+    {
+        /* a phone's on-screen controller stands over the battle's parts along
+         * the bottom, in every step of the battle alike: the message, the
+         * player's plates, the commands, the moves */
+        const EidosUiRect *parts[1 + 3 + 4 + 4];  /* msg, 3 plates, 4 commands, 4 moves */
+        int i, n = 0;
+
+        parts[n++] = &l->msg;
+        for (i = 0; i < l->n_own && i < 3; i++) {
+            parts[n++] = &l->own[i];
+        }
+        for (i = 0; i < 4; i++) {
+            parts[n++] = &l->cmd[i];
+        }
+        for (i = 0; i < 4; i++) {
+            parts[n++] = &l->move[i];
+        }
+        for (i = 0; i < n; i++) {
+            EidosUiRect r = *parts[i];
+
+            r.x += c->ox;
+            r.y += c->oy;
+            ui_touchpad_note(r);
+        }
+    }
     /* the field's weather (snow, a sandstorm's grains) over the real map, under the battle's own parts: the
      * theme's backdrop too (Plasma's band under the commands, Harmonia's tile under the moves are parts of the
      * interface; the grains were drawn over them) */

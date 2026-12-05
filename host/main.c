@@ -633,6 +633,10 @@ static char **mobile_args(int *argc)
 #if defined(__ANDROID__)
     setenv("EIDOS_EDGE_MARGIN", "2", 1);
 #endif
+#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
+    /* a phone: the on-screen controller's button on the hint bar (engine/ui/touchpad.c) */
+    setenv("EIDOS_PHONE", "1", 1);
+#endif
 #if defined(__SWITCH__)
     /* the first-run screen names the ROM's folder (host/pick_switch.c) */
     setenv("EIDOS_CONSOLE", "Switch", 1);

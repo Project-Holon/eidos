@@ -363,6 +363,20 @@ int  ui_tracker_run(EidosUiCtx *c, const struct EidosUiFrame *in, int cw, int ch
  * (engine/ui/ui.c). */
 int  ui_hints_top(void);
 void ui_hints_frame(void);
+/* engine/ui/touchpad.c: the controller's button on the hint bar (top, bh:
+ * the bar's), and the controller over the finished canvas. */
+struct EidosUiCanvas;
+/* The button's right edge at `right`; returns where the next one to its
+ * left ends.  hint_w: its width and gap (0 off a phone). */
+int  ui_touchpad_hint_button(EidosUiCtx *c, int right, int top, int bh);
+int  ui_touchpad_hint_w(void);
+void ui_touchpad_draw(EidosUiCtx *c, const struct EidosUiFrame *in, struct EidosUiCanvas *cv);
+void ui_touchpad_restore(struct EidosUiCanvas *cv);
+/* The frame's scene is a battle (1) or not: the player's choice is kept for each. */
+void ui_touchpad_scene(int battle);
+/* Every hit region of the frame (eidos_ui_hit), and the battle's parts
+ * along the bottom, in canvas pixels: in a battle the controller stands over them. */
+void ui_touchpad_note(EidosUiRect r);
 void ui_bar(EidosUiCtx *c, int x, int y, int w, int h, int num, int den);
 void ui_type_tag(EidosUiCtx *c, int x, int y, int w, int type);
 void ui_status_badge(EidosUiCtx *c, int x, int y, int status);
