@@ -219,6 +219,10 @@ int         eidos_settings_clipboard_set(const char *text);
 /* The system clipboard's text into `out`, cut to fit.  0, or -1 when it
  * holds no text. */
 int         eidos_settings_clipboard_get(char *out, int n);
+/* 1 when the system has a clipboard other programs share: not on a console
+ * (the Switch's SDL gives back "", the Vita's keeps text inside the game),
+ * so the multiplayer screens show no Copy or Paste there. */
+int         eidos_settings_has_clipboard(void);
 
 /* The two text settings are edited a character at a time: the screen calls
  * the begin, then a key for every stroke, and either keeps the value

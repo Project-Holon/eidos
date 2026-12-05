@@ -1386,6 +1386,13 @@ const char *eidos_settings_net_relay_in_use(void)
     return (own != NULL && own[0] != '\0') ? own : EIDOS_DEFAULT_RELAY;
 }
 
+int eidos_settings_has_clipboard(void)
+{
+    const char *console = getenv("EIDOS_CONSOLE");
+
+    return console == NULL || console[0] == '\0';
+}
+
 int eidos_settings_clipboard_set(const char *text)
 {
     return SDL_SetClipboardText(text != NULL ? text : "") ? 0 : -1;

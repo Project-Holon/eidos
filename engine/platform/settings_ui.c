@@ -3134,7 +3134,7 @@ static int sui_input(unsigned pressed, unsigned held)
         return 0;
     }
     if (r->type == ROW_SESSION_CODE) {
-        if (pressed & 1u) {
+        if ((pressed & 1u) && eidos_settings_has_clipboard()) {
             /* A: the code onto the clipboard, to paste to the others */
             g_copied = eidos_settings_clipboard_set(eidos_settings_session_code()) == 0;
             return EIDOS_SUI_REDRAW |
@@ -4948,6 +4948,9 @@ int eidos_sui_mp_act(int action, int arg)
         if (g_mp_view != MP_VIEW_CHOOSE || mp_in_game() || g_sess.busy || g_look.busy) {
             return 0;
         }
+        if (action == EIDOS_SUI_MP_ACT_PASTE && !eidos_settings_has_clipboard()) {
+            return 0;
+        }
         if (action == EIDOS_SUI_MP_ACT_COOP_NEW) {
             g_req_coop_new = 1;
         } else if (action == EIDOS_SUI_MP_ACT_PASTE) {
@@ -4959,7 +4962,7 @@ int eidos_sui_mp_act(int action, int arg)
     }
     if (action == EIDOS_SUI_MP_ACT_COPY) {
         /* as A on the code's row: the code onto the clipboard */
-        if (mp_action_row(action, arg) < 0) {
+        if (!eidos_settings_has_clipboard() || mp_action_row(action, arg) < 0) {
             return 0;
         }
         g_copied = eidos_settings_clipboard_set(eidos_settings_session_code()) == 0;

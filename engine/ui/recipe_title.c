@@ -2811,7 +2811,9 @@ static int mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                     if (why[0] >= 'a' && why[0] <= 'z') {
                         why[0] = (char)(why[0] - 'a' + 'A');
                     }
-                    ui_text(c, r.x + tpad, r.y + 19, mods_fit(why, r.w - 10 - tpad, UI_FONT_LARGE, fit, sizeof fit),
+                    /* (fitted to the row's clip, r.x + 6 to r.x + r.w - 44: fitted wider, the clip
+                     * cut the text and its "..." off mid-word) */
+                    ui_text(c, r.x + tpad, r.y + 19, mods_fit(why, r.w - 44 - tpad, UI_FONT_LARGE, fit, sizeof fit),
                             UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
                 }
                 ui_pop(c, 0, 0, &saved2);
@@ -3793,7 +3795,7 @@ static int saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         char fit[200];
 
         if (g_sv_folders) {
-            line = i == 0 ? ui_tr("Add the saves in the import folder.") : ui_tr("Copy this save to the export folder.");
+            line = i == 0 ? ui_tr("Add from the import folder.") : ui_tr("Copy to the export folder.");
         } else {
             line = i == 0 ? ui_tr("Add a save file as a new save.") : ui_tr("Copy this save to a file.");
         }

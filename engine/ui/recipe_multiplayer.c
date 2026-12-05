@@ -42,6 +42,7 @@ extern int eidos_ui_options_proc_up;
 extern const char *eidos_settings_net_name(void);
 extern const char *eidos_settings_session_code(void);
 extern const char *eidos_settings_session_join_code(void);
+extern int eidos_settings_has_clipboard(void);
 
 #define SPRITE_HERO     0
 #define SPRITE_HEROINE  33
@@ -491,14 +492,20 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
     ui_panel(c, rx, y, rw, 56, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_EDGE, 240);
     label(c, rx + 8, y + 6, ui_tr("JOIN"));
     {
-        /* the code's field, and beside it Paste: the clipboard's code, joined with at once */
-        int pw = ui_text_w(ui_tr("Paste"), UI_FONT_MEDIUM) + 16, fw = rw - 16 - pw - 4, phov = 0;
-        int pf = target(c, rx + 8 + fw + 4, y + 18, pw, 18, EIDOS_SUI_MP_ACT_PASTE, 0, 1, &phov);
+        /* the code's field, and beside it Paste: the clipboard's code, joined with at once
+         * (no Paste on a console: no clipboard there holds a friend's code; the field takes the row) */
+        int paste = eidos_settings_has_clipboard();
+        int pw = paste ? ui_text_w(ui_tr("Paste"), UI_FONT_MEDIUM) + 16 : 0;
+        int fw = paste ? rw - 16 - pw - 4 : rw - 16, phov = 0;
 
-        ui_panel(c, rx + 8 + fw + 4, y + 18, pw, 18, UI_CUT_TL | UI_CUT_BR, 4,
-                 lit(pf) ? 0x0A283Cu : 0x05080Du, lit(pf) || phov ? UI_CYAN : UI_EDGE, 255);
-        ui_text(c, rx + 8 + fw + 4 + 8, y + 18 + ui_text_y(18, UI_FONT_MEDIUM), ui_tr("Paste"),
-                lit(pf) || phov ? UI_WHITE : UI_GREY, -1, UI_FONT_MEDIUM, 1);
+        if (paste) {
+            int pf = target(c, rx + 8 + fw + 4, y + 18, pw, 18, EIDOS_SUI_MP_ACT_PASTE, 0, 1, &phov);
+
+            ui_panel(c, rx + 8 + fw + 4, y + 18, pw, 18, UI_CUT_TL | UI_CUT_BR, 4,
+                     lit(pf) ? 0x0A283Cu : 0x05080Du, lit(pf) || phov ? UI_CYAN : UI_EDGE, 255);
+            ui_text(c, rx + 8 + fw + 4 + 8, y + 18 + ui_text_y(18, UI_FONT_MEDIUM), ui_tr("Paste"),
+                    lit(pf) || phov ? UI_WHITE : UI_GREY, -1, UI_FONT_MEDIUM, 1);
+        }
         f = target(c, rx + 8, y + 18, fw, 18, EIDOS_SUI_MP_ACT_JOIN, 0, 1, &hov);
         ui_panel(c, rx + 8, y + 18, fw, 18, UI_CUT_TL | UI_CUT_BR, 4,
                  lit(f) ? 0x0A283Cu : 0x05080Du, lit(f) || hov ? UI_CYAN : UI_EDGE, 255);
@@ -1143,11 +1150,14 @@ static void lobby(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
 
             ui_text(c, cx + 8, cy, code != NULL && code[0] != '\0' ? code : "------", UI_CYAN, UI_EDGE,
                     UI_FONT_LARGE, 2);
-            f = target(c, cx + 8, cy + 30, 46, 16, EIDOS_SUI_MP_ACT_COPY, 0, 1, &hov);
-            ui_panel(c, cx + 8, cy + 30, 46, 16, UI_CUT_TL | UI_CUT_BR, 3, lit(f) || hov ? UI_CYAN2 : UI_BODY,
-                     lit(f) || hov ? UI_CYAN : UI_EDGE, 255);
-            ui_text(c, cx + 8 + (46 - ui_text_w(ui_tr("Copy"), UI_FONT_SMALL)) / 2, cy + 30 + ui_text_y(16, UI_FONT_SMALL),
-                    ui_tr("Copy"), UI_WHITE, -1, UI_FONT_SMALL, 1);
+            if (eidos_settings_has_clipboard()) {
+                /* (none on a console: the others read the code off the screen) */
+                f = target(c, cx + 8, cy + 30, 46, 16, EIDOS_SUI_MP_ACT_COPY, 0, 1, &hov);
+                ui_panel(c, cx + 8, cy + 30, 46, 16, UI_CUT_TL | UI_CUT_BR, 3, lit(f) || hov ? UI_CYAN2 : UI_BODY,
+                         lit(f) || hov ? UI_CYAN : UI_EDGE, 255);
+                ui_text(c, cx + 8 + (46 - ui_text_w(ui_tr("Copy"), UI_FONT_SMALL)) / 2,
+                        cy + 30 + ui_text_y(16, UI_FONT_SMALL), ui_tr("Copy"), UI_WHITE, -1, UI_FONT_SMALL, 1);
+            }
             if (host) {
                 /* (the model's reason is a text, "" when the lobby is ready: never NULL) */
                 int ok = block == NULL || block[0] == '\0';
