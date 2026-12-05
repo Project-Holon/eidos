@@ -146,6 +146,7 @@ typedef struct Wiz {
     int nbuttons;
     int focus;
     int hover;
+    SDL_Gamepad *pad[4];        /* the controllers this window opened (a console has no keyboard) */
 
     Job *job;
     BwThread *thread;
@@ -546,7 +547,13 @@ static void finish_job(Wiz *z)
     mod = j->rc == 0 && j->outcome.verdict == BW_VERDICT_MODIFIED
               ? "Modified ROM: it plays, but some parts may not work.\n\n" : "";
 
-    if (j->rc == 0 && on_phone()) {
+    if (j->rc == 0 && console_name() != NULL && mod[0] == '\0') {
+        /* a console goes on to the game, as it looked for the ROM without
+         * a press (eidos_wizard_run): nothing on this screen to read.  A
+         * modified ROM's note stays up below, for A. */
+        z->screen = EIDOS_WIZARD_DONE;
+        z->result = EIDOS_WIZARD_INSTALLED;
+    } else if (j->rc == 0 && on_phone()) {
         z->screen = EIDOS_WIZARD_DONE;
         snprintf(z->heading, sizeof(z->heading), "Ready to play");
         snprintf(z->body, sizeof(z->body), "%s%s", mod,
@@ -721,6 +728,45 @@ static void handle(Wiz *z, const SDL_Event *e)
             break;
         }
         break;
+    case SDL_EVENT_GAMEPAD_ADDED: {
+        int i;
+
+        for (i = 0; i < 4 && z->pad[i] != NULL; i++) {
+        }
+        if (i < 4) {
+            z->pad[i] = SDL_OpenGamepad(e->gdevice.which);
+        }
+        break;
+    }
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        /* the game's own layout (engine/platform/platform.c): the right
+         * face button is A, the bottom one B */
+        switch (e->gbutton.button) {
+        case SDL_GAMEPAD_BUTTON_EAST:
+        case SDL_GAMEPAD_BUTTON_START:
+            if (z->focus >= 0 && z->focus < z->nbuttons) {
+                act(z, z->button[z->focus].action);
+            }
+            break;
+        case SDL_GAMEPAD_BUTTON_SOUTH:
+            if (z->job != NULL) {
+                cancel(z);
+            } else if (z->nbuttons == 2) {
+                act(z, z->button[1].action);    /* the second button is the way back */
+            }
+            break;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+        case SDL_GAMEPAD_BUTTON_DPAD_UP:
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+            if (z->nbuttons > 0) {
+                z->focus = (z->focus + 1) % z->nbuttons;
+            }
+            break;
+        default:
+            break;
+        }
+        break;
     case SDL_EVENT_MOUSE_MOTION:
         z->hover = button_at(z, (int)e->motion.x, (int)e->motion.y);
         break;
@@ -788,7 +834,7 @@ static void view_of(const Wiz *z, EidosWizardView *v)
 int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
 {
     Wiz z;
-    int own_video = 0;
+    int own_video = 0, own_pad = 0, i;
 
     memset(&z, 0, sizeof(z));
     z.cfg = cfg;
@@ -832,6 +878,11 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
         fprintf(stderr, "eidos: setup window has no renderer: %s\n", SDL_GetError());
     }
     SDL_SetEventEnabled(SDL_EVENT_DROP_FILE, true);
+    /* the controllers: a console's only buttons (each one connected comes as
+     * SDL_EVENT_GAMEPAD_ADDED, and handle() opens it) */
+    if (!SDL_WasInit(SDL_INIT_GAMEPAD)) {
+        own_pad = SDL_InitSubSystem(SDL_INIT_GAMEPAD) ? 1 : 0;
+    }
 
     if (cfg->rom != NULL && cfg->rom[0] != '\0') {
         start_job(&z, cfg->rom);
@@ -892,6 +943,14 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
     }
     if (z.result == EIDOS_WIZARD_INSTALLED && rom_out != NULL && n > 0) {
         snprintf(rom_out, n, "%s", z.rom);
+    }
+    for (i = 0; i < 4; i++) {
+        if (z.pad[i] != NULL) {
+            SDL_CloseGamepad(z.pad[i]);
+        }
+    }
+    if (own_pad) {
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     }
     if (z.tex != NULL) {
         SDL_DestroyTexture(z.tex);

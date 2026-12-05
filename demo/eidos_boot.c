@@ -4333,7 +4333,7 @@ static void boot_game_add_step(void)
             (void)bw_list_dir_utf8(q.folder, boot_rom_search_file, &q);
             rc = BW_PICK_OK;
             if (!q.found) {
-                snprintf(g_add.msg, sizeof g_add.msg, "Copy your Pokemon %s ROM (.nds) to %s and try again.",
+                snprintf(g_add.msg, sizeof g_add.msg, "Not found. Copy the Pokemon %s Version .nds ROM to %s.",
                          bw_setup_game_title((BwGame)other), q.folder);
                 g_add.state = BOOT_ADD_FAILED;
                 return;

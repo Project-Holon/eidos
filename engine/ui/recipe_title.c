@@ -3306,10 +3306,14 @@ static int ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
     u32 hint_keys[3];
     u32 k = eidos_ui_keys_pressed();
     const char *other, *why = "", *ch[2];
+    const char *rom_folder = getenv("EIDOS_ROM_FOLDER");     /* a console's (host/main.c, vita_args) */
     char msg[1200];
     int bar = ui_bar_h(c), state, permille = 0, dw, dh, dx, dy, lines, nch = 0, chosen = -1, ans, busy;
 
     (void)view;
+    if (rom_folder != NULL && rom_folder[0] == '\0') {
+        rom_folder = NULL;
+    }
     if (!ver_on()) {
         g_ver_open = 0;
         return 0;
@@ -3371,15 +3375,23 @@ static int ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
             }
         }
         msg[n] = '\0';
-        ch[nch++] = ui_tr("CHOOSE");
+        ch[nch++] = rom_folder != NULL ? ui_tr("SCAN") : ui_tr("CHOOSE");
         ch[nch++] = ui_tr("BACK");
         break;
     }
     default:
-        snprintf(msg, sizeof msg,
-                 ui_trf("Pok\xC3\xA9mon %s is not installed. Select your Pok\xC3\xA9mon %s ROM (.nds)."),
-                 other, other);
-        ch[nch++] = ui_tr("CHOOSE");
+        if (rom_folder != NULL) {
+            /* a console: no file dialog, the ROM is looked for in its
+             * folder (demo/eidos_boot.c, EIDOS_ROM_FOLDER) */
+            snprintf(msg, sizeof msg,
+                     ui_trf("Pok\xC3\xA9mon %s is not installed. Copy its .nds ROM to %s, then select SCAN."),
+                     other, rom_folder);
+        } else {
+            snprintf(msg, sizeof msg,
+                     ui_trf("Pok\xC3\xA9mon %s is not installed. Select your Pok\xC3\xA9mon %s ROM (.nds)."),
+                     other, other);
+        }
+        ch[nch++] = rom_folder != NULL ? ui_tr("SCAN") : ui_tr("CHOOSE");
         ch[nch++] = ui_tr("BACK");
         break;
     }

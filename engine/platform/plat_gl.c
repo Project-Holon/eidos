@@ -2231,8 +2231,15 @@ int eidos_gl_grab(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2],
     if (raw == NULL) {
         return -1;
     }
+    while (glGetError() != GL_NO_ERROR) {
+        /* (an older error is not this read's: the answer below is) */
+    }
     draw_scene(g, out_w, out_h, dst);      /* not swapped: only read */
+#if !defined(__vita__)
+    /* (vitaGL knows only GL_UNPACK_ROW_LENGTH here and raises an error for
+     * any other, which failed every picture on the Vita; 4 is the default) */
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
+#endif
     glReadPixels(0, 0, out_w, out_h, GL_RGBA, GL_UNSIGNED_BYTE, raw);
     for (y = 0; y < out_h; y++) {          /* GL rows run bottom-up */
         const unsigned char *src = raw + (size_t)(out_h - 1 - y) * (size_t)out_w * 4u;
