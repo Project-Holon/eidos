@@ -3920,6 +3920,44 @@ static int logo_over(int avail, int tot, int *lw, int *lh, int *ly, int min_w)
     return *ly + h + (under - tot) / 2;
 }
 
+/* The logo kept clear of the flags that hang from the window's top (MODS at
+ * the left, the style at the right, VERSION in the middle): where its box
+ * reaches into a flag's, its top comes down under the flag and it gets
+ * smaller to fit; its foot stays where it was, so nothing under it moves.
+ * (With six rows on a 960 x 544 screen, Kosmos put the logo's corner under
+ * the MODS flag.) */
+static void logo_clear_flags(EidosUiCtx *c, int W, int H, int *x, int *y, int *w, int *h)
+{
+    EidosUiRect f[3];
+    int nf = 0, i, foot = *y + *h, mid = *x + *w / 2;
+
+    f[nf].x = W - STYLE_FLAG_W - 10 - c->safe_r;
+    f[nf].w = STYLE_FLAG_W;
+    f[nf].y = 0;
+    f[nf++].h = STYLE_FLAG_H;
+    if (mods_on()) {
+        f[nf].x = 24 + c->safe_l;
+        f[nf].w = STYLE_FLAG_W;
+        f[nf].y = 0;
+        f[nf++].h = STYLE_FLAG_H;
+    }
+    if (ver_on()) {
+        f[nf++] = ver_flag_box(c, W, H);
+    }
+    for (i = 0; i < nf; i++) {
+        const int below = f[i].y + f[i].h + 2;
+
+        if (f[i].y == 0 && *y < below && *x < f[i].x + f[i].w && *x + *w > f[i].x && foot - below > 0) {
+            int nh = foot - below;
+
+            *w = *w * nh / *h;
+            *h = nh;
+            *y = below;
+            *x = mid - *w / 2;
+        }
+    }
+}
+
 static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     TtProc *p = NULL;
@@ -4290,6 +4328,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         int ry = rows_y, j = 0;
 
         if (logo_h > 0) {
+            logo_clear_flags(c, W, H, &logo_x, &logo_y, &logo_w, &logo_h);
             tl.logo.x = logo_x;
             tl.logo.y = logo_y;
             tl.logo.w = logo_w;
