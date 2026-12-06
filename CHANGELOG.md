@@ -3,6 +3,18 @@
 Each release's notes on GitHub start with its section here
 (tools/release_notes.py). Newest first.
 
+## 0.2.9
+
+Fixes Windows frame stuttering and the registered-items menu flash, while adding wide-screen sky clouds at the Pokémon League and the gender icon on the nickname screen.
+
+### One-Screen Mode & UI
+- **Pokémon League Sky**: Added a drifting cloud layer past the map edge at the Pokémon League on wide screens, filling the flat sky visible beyond the elevated grounds (#70). The clouds reuse the League battle cloud pattern and slow drift, tinted by time of day (white during the day, orange in the evening, and purple at night). Two-screen mode is unchanged.
+- **Nickname Screen**: Added the male or female gender icon to the right end of the name field on the one-screen nickname screen across all three interface styles, and updated the preview to display the Pokémon in its actual form.
+
+### Fixes
+- **Windows Frame Stuttering**: Fixed 30 to 75 ms frame hitches on 64-bit Windows while walking in the overworld and immediately after selecting a move in battle (#71). Frame pacing and internal loading waits (such as for move animations) previously relied on Windows' default 15.6 ms system timer tick, stretching waits as short as 2 ms into 15.6 or 31 ms delays. Waits now use Windows' high-resolution timer (Windows 10 version 1803 and later), while Linux, macOS, mobile, and console builds already used high-precision timing and are unchanged.
+- **Registered Items Menu**: Fixed the original DS list flashing for 5 to 10 frames in the one-screen Y menu across all three interface styles (Kosmos, Plasma, and Harmonia) while sliding in, sliding out with B, or fading to a selected item such as the Town Map (#72). Previously hidden only while awaiting input, the native DS list now remains hidden for the full duration of the menu.
+
 ## 0.2.8
 
 ROM hack and fan translation support, modding for custom Pokémon and battle effects, unlimited save slots, rebindable fast-forward, one-screen upgrades, faster loading, and major Switch and PS Vita speed-ups.
