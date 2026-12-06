@@ -40,8 +40,8 @@ once; treat the status as "not found", not as proof.
 | Some sides missing | 53 |  |  |  |  |  |  | 34 | 19 |
 | Open shells | 25 |  |  |  |  |  |  | 9 | 16 |
 | Solid with a picture part | 7 |  |  |  |  |  |  | 7 |  |
-| Whole | 131 |  |  |  | 105 |  |  |  | 26 |
-| **All** | **435** | **13** | **3** | **12** | **105** | **5** | **5** | **131** | **161** |
+| Whole | 131 | 1 |  |  | 104 |  |  |  | 26 |
+| **All** | **435** | **14** | **3** | **12** | **104** | **5** | **5** | **131** | **161** |
 
 ## Where battles can happen
 
@@ -418,7 +418,7 @@ Complete from every side. Nothing to do.
 | `b1_00206` | 14.7 x 5.1 x 7.1 | 1 | zone 40 | no | No need: whole |  |  |
 | `b1_00207` | 7.1 x 5.1 x 14.7 | 1 | zone 38 | no | No need: whole |  |  |
 | `b1_00208` | 7.1 x 5.1 x 14.7 | 2 | the open-air world, Castelia City | yes, 2 of 2 zones | No need: whole |  |  |
-| `b1_00209` | 10.3 x 5.1 x 13.6 | 2 | the open-air world, zone 36 | yes, 1 of 2 zones | No need: whole |  |  |
+| `b1_00209` | 10.3 x 5.1 x 13.6 | 2 | the open-air world, zone 36 | yes, 1 of 2 zones | Remade | `tower.c` (`pane`) | the ferry: its window glass sits set back in the hull, so a copy of the glass right behind each window hole |
 | `b1_00210` | 5.4 x 4.8 x 5.1 | 2 | zone 263 | no | No need: whole |  |  |
 | `b1_00212` | 0.8 x 2.9 x 0.8 | 2 | zone 263 | no | No need: whole |  |  |
 | `b1_00240` | 9.5 x 9.4 x 7.6 | 1 | open air; one copy: Liberty Garden | yes (its one known copy) | No need: whole |  |  |

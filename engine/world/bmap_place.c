@@ -1521,6 +1521,8 @@ void bmap_take(BmapScene *dst, BmapScene *src)
     src->n_bound = 0;
     src->trees = NULL;
     src->n_trees = 0;
+    src->objs = NULL;
+    src->n_objs = 0;
     src->leaf = NULL;
     src->n_leaf = 0;
 }
@@ -1533,6 +1535,8 @@ int bmap_copy(BmapScene *dst, const BmapScene *src)
     dst->n_bound = 0;
     dst->trees = NULL;                  /* (found again when the copy is placed) */
     dst->n_trees = 0;
+    dst->objs = NULL;
+    dst->n_objs = 0;
     dst->leaf = NULL;                   /* (listed again when the copy is placed) */
     dst->n_leaf = 0;
     dst->v = (BmapVertex *)malloc((src->nv > 0 ? src->nv : 1) * sizeof *dst->v);
@@ -3577,7 +3581,7 @@ static BmapPlaceSpec research_spec(const BmapPlaceSpec *sp0)
  * The foliage pieces: a piece with a green picture, no wider than 24 battle units, that is cut out of a card
  * (see-through pixels), a placed object, or a body at least 2 high (not a lawn patch).  Foliage pieces that stand in
  * one another's place (their boxes on the ground overlap by a quarter of the smaller one) are one tree: a card with
- * the layers over it, a crown with its trunk.  A tree at least 2 high and no wider than 44 gets a tag (1..254, its
+ * the layers over it, a crown with its trunk.  A tree at least 2 high and no wider than 44 gets a tag (1..253, its
  * number round again past that), written into the alpha byte of the vertex colour of every one of its triangles
  * (the renderers never read that byte as a colour), and an entry of BmapScene.trees.  The clearance then leaves out
  * the triangles with the tags of the trees it reaches: nothing else is cut, whatever stands in the same place.
@@ -3593,6 +3597,106 @@ static unsigned tree_root(unsigned *par, unsigned a)
     return a;
 }
 
+/* The placed objects (a building with its door, a gravestone, a bench, the ferry: every triangle of a placed model
+ * that is no tree, not the map's own mesh), each with a tag of its own after the trees' (1..253 round again) on all
+ * its triangles and an entry of BmapScene.objs laid out as the trees' are.  A tagged triangle is never cut by the
+ * camera's clearance (a ball cut out of a stone showed its hollow inside, and stones came and went as the camera and
+ * the people moved): an object goes only whole, for the whole battle, when a still camera stands in or right beside
+ * it (bmap_place_trees).  A building's door shares its building's object number (bmap_data.c add_sub_model), so it
+ * goes with it.  EIDOS_CUT_OBJECTS=1: the old way, objects cut by the clearance as the map is. */
+static void find_objects(BmapScene *s)
+{
+    unsigned i, j, top = 0, n = 0;
+    int *slot;
+
+    if (getenv("EIDOS_CUT_OBJECTS") != NULL && atoi(getenv("EIDOS_CUT_OBJECTS")) != 0) {
+        return;
+    }
+    for (i = 0; i < s->nv; i++) {
+        const unsigned o = s->v[i].obj & 0x3FFFFFFFu;
+
+        top = o > top ? o : top;
+    }
+    if (top == 0u || top > (1u << 20)) {
+        return;
+    }
+    slot = (int *)malloc((top + 1u) * sizeof *slot);
+    s->objs = (float (*)[8])malloc((top + 1u) * sizeof *s->objs);
+    if (slot == NULL || s->objs == NULL) {
+        free(slot);
+        free(s->objs);
+        s->objs = NULL;
+        return;
+    }
+    for (i = 0; i <= top; i++) {
+        slot[i] = -1;
+    }
+    /* each object's box: lo x, lo y, lo z, hi x, hi y, hi z kept in its entry until the end */
+    for (i = 0; i < s->nd; i++) {
+        const BmapDraw *d = &s->d[i];
+
+        if (d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv) {
+            continue;
+        }
+        for (j = d->first; j < d->first + d->count; j++) {
+            const BmapVertex *v = &s->v[j];
+            const unsigned o = v->obj & 0x3FFFFFFFu;
+            float *e;
+
+            if (o == 0u || v->a != 0u || v->y < -900.0f) {
+                continue;
+            }
+            if (slot[o] < 0) {
+                slot[o] = (int)n;
+                e = s->objs[n++];
+                e[0] = e[3] = v->x;
+                e[1] = e[4] = v->y;
+                e[2] = e[5] = v->z;
+                continue;
+            }
+            e = s->objs[slot[o]];
+            e[0] = place_minf(e[0], v->x); e[3] = place_maxf(e[3], v->x);
+            e[1] = place_minf(e[1], v->y); e[4] = place_maxf(e[4], v->y);
+            e[2] = place_minf(e[2], v->z); e[5] = place_maxf(e[5], v->z);
+        }
+    }
+    /* the entries as the trees' are: x, z, radius (to its box's corners), foot, top, tag, half the sides */
+    for (i = 0; i < n; i++) {
+        float *e = s->objs[i];
+        const float lx = e[0], ly = e[1], lz = e[2], hx = e[3], hy = e[4], hz = e[5];
+        const float sx = 0.5f * (hx - lx), sz = 0.5f * (hz - lz);
+
+        e[0] = 0.5f * (lx + hx);
+        e[1] = 0.5f * (lz + hz);
+        e[2] = sqrtf(sx * sx + sz * sz);
+        e[3] = ly;
+        e[4] = hy;
+        e[5] = (float)((s->n_trees + i) % 253u + 1u);
+        e[6] = sx;
+        e[7] = sz;
+    }
+    for (i = 0; i < s->nd; i++) {
+        const BmapDraw *d = &s->d[i];
+
+        if (d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv) {
+            continue;
+        }
+        for (j = d->first; j < d->first + d->count; j++) {
+            BmapVertex *v = &s->v[j];
+            const unsigned o = v->obj & 0x3FFFFFFFu;
+
+            if (o != 0u && v->a == 0u && slot[o] >= 0) {
+                v->a = (unsigned char)s->objs[slot[o]][5];
+            }
+        }
+    }
+    s->n_objs = n;
+    free(slot);
+    if (getenv("BMAP_TREE_LOG") != NULL) {
+        fprintf(stderr, "objects: %u placed objects, %u trees (tags 1..253 shared)\n", n, s->n_trees);
+    }
+}
+
 static void find_trees(BmapScene *s)
 {
     typedef struct { float lo[3], hi[3]; unsigned char leaf, cut, isobj, cand, tag, shade, wide, canopy; } Pc;
@@ -3604,6 +3708,9 @@ static void find_trees(BmapScene *s)
     free(s->trees);
     s->trees = NULL;
     s->n_trees = 0;
+    free(s->objs);
+    s->objs = NULL;
+    s->n_objs = 0;
     for (i = 0; i < s->nv; i++) {
         s->v[i].a = 0;                  /* (no tree) */
     }
@@ -3899,7 +4006,7 @@ static void find_trees(BmapScene *s)
                 }
             }
         }
-        g->tag = (unsigned char)(s->n_trees % 254u + 1u);
+        g->tag = (unsigned char)(s->n_trees % 253u + 1u);     /* (254: a placed object, 255: the canopy) */
         s->trees[s->n_trees][0] = 0.5f * (g->lo[0] + g->hi[0]);
         s->trees[s->n_trees][1] = 0.5f * (g->lo[2] + g->hi[2]);
         s->trees[s->n_trees][2] = r;
@@ -3927,6 +4034,7 @@ static void find_trees(BmapScene *s)
             }
         }
     }
+    find_objects(s);
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         fprintf(stderr, "bmap: %u trees for the camera's clearance (%u foliage pieces of %u pieces)\n", s->n_trees, nc, npc);
     }
@@ -4113,7 +4221,131 @@ static unsigned trees_inside(const BmapScene *s, const float eye[3], float out[]
     return n;
 }
 
+/* The nearest distance from p to the triangle a b c. */
+static float point_tri_dist(const float p[3], const float a[3], const float b[3], const float c[3])
+{
+    float ab[3], ac[3], ap[3], q[3], d1, d2, d3, d4, d5, d6, va, vb, vc, den, v, w;
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        ab[k] = b[k] - a[k];
+        ac[k] = c[k] - a[k];
+        ap[k] = p[k] - a[k];
+    }
+    d1 = ab[0] * ap[0] + ab[1] * ap[1] + ab[2] * ap[2];
+    d2 = ac[0] * ap[0] + ac[1] * ap[1] + ac[2] * ap[2];
+    if (d1 <= 0.0f && d2 <= 0.0f) {
+        memcpy(q, a, sizeof q);
+    } else {
+        float bp[3], cp[3];
+
+        for (k = 0; k < 3; k++) {
+            bp[k] = p[k] - b[k];
+            cp[k] = p[k] - c[k];
+        }
+        d3 = ab[0] * bp[0] + ab[1] * bp[1] + ab[2] * bp[2];
+        d4 = ac[0] * bp[0] + ac[1] * bp[1] + ac[2] * bp[2];
+        d5 = ab[0] * cp[0] + ab[1] * cp[1] + ab[2] * cp[2];
+        d6 = ac[0] * cp[0] + ac[1] * cp[1] + ac[2] * cp[2];
+        vc = d1 * d4 - d3 * d2;
+        vb = d5 * d2 - d1 * d6;
+        va = d3 * d6 - d5 * d4;
+        if (d3 >= 0.0f && d4 <= d3) {
+            memcpy(q, b, sizeof q);
+        } else if (d6 >= 0.0f && d5 <= d6) {
+            memcpy(q, c, sizeof q);
+        } else if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f) {
+            v = d1 / (d1 - d3);
+            for (k = 0; k < 3; k++) q[k] = a[k] + v * ab[k];
+        } else if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f) {
+            w = d2 / (d2 - d6);
+            for (k = 0; k < 3; k++) q[k] = a[k] + w * ac[k];
+        } else if (va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f) {
+            w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+            for (k = 0; k < 3; k++) q[k] = b[k] + w * (c[k] - b[k]);
+        } else {
+            den = 1.0f / (va + vb + vc);
+            v = vb * den;
+            w = vc * den;
+            for (k = 0; k < 3; k++) q[k] = a[k] + ab[k] * v + ac[k] * w;
+        }
+    }
+    for (k = 0; k < 3; k++) {
+        q[k] -= p[k];
+    }
+    return sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+}
+
+/* Whether the camera at eye stands in or right beside the placed object t (an entry of BmapScene.objs): one of its
+ * own faces within TREE_NEAR of the eye, or a face of it straight over the eye (a roof: the camera stands inside).
+ * Its box alone is not enough: a long fence's or an L-shaped building's box holds places far from any of it. */
+static int camera_at_object(const BmapScene *s, const float eye[3], const float *t)
+{
+    unsigned i, j;
+
+    if (fabsf(eye[0] - t[0]) > t[6] + TREE_NEAR || fabsf(eye[2] - t[1]) > t[7] + TREE_NEAR
+        || eye[1] < t[3] - TREE_NEAR || eye[1] > t[4] + TREE_NEAR) {
+        return 0;
+    }
+    for (i = 0; i < s->nd; i++) {
+        const BmapDraw *d = &s->d[i];
+
+        if (d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv) {
+            continue;
+        }
+        for (j = d->first; j + 2u < d->first + d->count; j += 3u) {
+            const BmapVertex *v = &s->v[j];
+            const float a[3] = { v[0].x, v[0].y, v[0].z }, b[3] = { v[1].x, v[1].y, v[1].z };
+            const float c[3] = { v[2].x, v[2].y, v[2].z };
+            float den, u, w;
+
+            if ((float)v->a != t[5] || place_minf(a[0], place_minf(b[0], c[0])) > t[0] + t[6] + 0.01f
+                || place_maxf(a[0], place_maxf(b[0], c[0])) < t[0] - t[6] - 0.01f
+                || place_minf(a[2], place_minf(b[2], c[2])) > t[1] + t[7] + 0.01f
+                || place_maxf(a[2], place_maxf(b[2], c[2])) < t[1] - t[7] - 0.01f) {
+                continue;               /* (another object with the same tag elsewhere) */
+            }
+            if (point_tri_dist(eye, a, b, c) < TREE_NEAR) {
+                return 1;
+            }
+            /* (a face over the eye: the eye's upright line through the triangle, above the eye) */
+            den = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+            if (fabsf(den) < 1e-6f) {
+                continue;
+            }
+            u = ((b[2] - c[2]) * (eye[0] - c[0]) + (c[0] - b[0]) * (eye[2] - c[2])) / den;
+            w = ((c[2] - a[2]) * (eye[0] - c[0]) + (a[0] - c[0]) * (eye[2] - c[2])) / den;
+            if (u >= 0.0f && w >= 0.0f && u + w <= 1.0f && u * a[1] + w * b[1] + (1.0f - u - w) * c[1] > eye[1]) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* The placed objects a still camera stands in or right beside (camera_at_object): each an entry as a tree that goes
+ * whole.  An object that only stands in the way of a moving camera stays, drawn whole. */
+static unsigned objects_inside(const BmapScene *s, const float eye[3], float out[][4], unsigned max)
+{
+    unsigned n = 0, oi;
+
+    for (oi = 0; s != NULL && s->objs != NULL && oi < s->n_objs && n < max; oi++) {
+        const float *t = s->objs[oi];
+
+        if (!camera_at_object(s, eye, t)) {
+            continue;
+        }
+        out[n][0] = t[0];
+        out[n][1] = t[5];
+        out[n][2] = t[1];
+        out[n][3] = -(t[2] + 0.5f);
+        n++;
+    }
+    return n;
+}
+
 #define TREES_IN 16u                    /* the trees one still camera may stand inside */
+#define OBJS_IN 8u                      /* the objects one still camera may stand in or beside */
 unsigned bmap_place_trees(const BmapScene *s, float out[][4], unsigned max)
 {
     /* (the middle between the two sides' places: the own Pokemon's and the foe's) */
@@ -4124,7 +4356,7 @@ unsigned bmap_place_trees(const BmapScene *s, float out[][4], unsigned max)
         return 0;
     }
     for (e = 0; e < 2u; e++) {
-        float eye[3], at[3], c[8u + TREES_IN][4];
+        float eye[3], at[3], c[8u + TREES_IN + OBJS_IN][4];
 
         memcpy(eye, e ? k_intro_eye : k_cmd_eye, sizeof eye);
         memcpy(at, e ? k_intro_target : k_cmd_target, sizeof at);
@@ -4134,6 +4366,7 @@ unsigned bmap_place_trees(const BmapScene *s, float out[][4], unsigned max)
         rule = bmap_clear_trees(s, eye, aim, 1u, c, 1u, 8u);
         /* (and every tree this camera stands inside, whatever the rule's count: it would fill the view) */
         m = rule + trees_inside(s, eye, &c[rule], TREES_IN);
+        m += objects_inside(s, eye, &c[m], OBJS_IN);   /* (and every placed object it stands in or right beside) */
         for (k = 0; k < m; k++) {
             int have = 0;
 

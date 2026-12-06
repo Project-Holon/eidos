@@ -36,6 +36,18 @@
  *       UMIN..UMAX (a picture's edge column left out).
  *   shell=X0:X1:Y0:Y1:Z0:Z1:D:U+..  a wall the map has only as its inner lining: an
  *       outer skin D behind it, in the outer faces' texture column u = U, v by height.
+ *   pane=GTEX:D  a window the map draws as a see-through hole in a wall's picture with its glass set back
+ *       behind it (the ferry): a copy of the glass, D inside each face whose picture has see-through pixels,
+ *       looking the same way, so the hole shows glass from any side, not the empty inside.  GTEX: the glass's
+ *       texture; the copy takes the picture of the glass face on the same side, carried on over its plane.
+ *   bankdown=BX:BY:BZ:CX:CY:CZ  a dirt bank along a cliff's top (Liberty Garden's island edge): the map has the
+ *       cliff below the bank facing out only, so from inland the bank's edge hangs over nothing.  Every face in
+ *       the texture of the cliff face holding (CX, CY, CZ) that touches a face in the texture of the bank face
+ *       holding (BX, BY, BZ) gets an inland side, in the bank's picture carried on down from that bank face, so
+ *       the bank's dirt goes on down to the ledge under it.
+ *   backof=X:Y:Z+..  an edge whose lip and drop are one strip of a texture (the island's flower terraces): every
+ *       face in the texture of the face holding (X, Y, Z) gets its other side in its own picture, so the dirt
+ *       seen from inland goes on down to the water instead of showing the sea through it.
  *   hide=X0:X1:Y0:Y1:Z0:Z1:TEX+..  the model's faces of texture TEX in that box left out.
  *   cutx=X0:X1:Z0:Z1+..  the model's faces wholly between Z0 and Z1 cut to X0..X1.
  *   lid=SX:SZ:Y:X0:X1:Z0:Z1+..  a level face at height Y looking up, in the picture of the level face
@@ -1291,6 +1303,226 @@ static void do_shell(const Ft *f, unsigned nf, RmOut *out, const double s[8])
             uv[j][1] = v;
         }
         rm_tri(out, t->id, -1, 1, rgb, p[0], p[1], p[2], uv[0], uv[1], uv[2], 0, 0);
+        out->tri[out->ntri - 1].lit = 1;
+    }
+}
+
+/* Whether a face's picture has a see-through pixel under it (sampled on a grid of the face). */
+static int face_has_hole(const RmTri *t, const RmTex *tx)
+{
+    int a, b;
+
+    if (tx == NULL || tx->rgba == NULL || tx->w <= 0 || tx->h <= 0) {
+        return 0;
+    }
+    for (a = 0; a <= 12; a++) {
+        for (b = 0; a + b <= 12; b++) {
+            const double w1 = a / 12.0, w2 = b / 12.0, w0 = 1.0 - w1 - w2;
+            const double u = w0 * t->uv[0][0] + w1 * t->uv[1][0] + w2 * t->uv[2][0];
+            const double v = w0 * t->uv[0][1] + w1 * t->uv[1][1] + w2 * t->uv[2][1];
+            int x = (int)floor(u * tx->w) % tx->w, y = (int)floor(v * tx->h) % tx->h;
+
+            x += x < 0 ? tx->w : 0;
+            y += y < 0 ? tx->h : 0;
+            if (tx->rgba[((size_t)y * (size_t)tx->w + (size_t)x) * 4u + 3u] == 0) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* `pane=GTEX:D` (see the list at the top). */
+static void do_pane(const Ft *f, unsigned nf, RmOut *out, const RmTex *tex, unsigned ntex, int gtex, double d)
+{
+    unsigned i, j;
+    int k, q;
+
+    for (i = 0; i < nf; i++) {
+        const RmTri *t = f[i].t, *g = NULL;
+        double best = -2.0, p[3][3], uv[3][2], e1[3], e2[3], gn[3], m[2][2], det;
+
+        if (f[i].b->tex == gtex || f[i].b->tex < 0 || (unsigned)f[i].b->tex >= ntex || !face_has_hole(t, &tex[f[i].b->tex])) {
+            continue;
+        }
+        /* the glass face on the same side: the one facing most nearly the same way, nearest of those */
+        for (j = 0; j < nf; j++) {
+            double dot, dist = 0.0;
+
+            if (f[j].b->tex != gtex) {
+                continue;
+            }
+            dot = f[j].n[0] * f[i].n[0] + f[j].n[1] * f[i].n[1] + f[j].n[2] * f[i].n[2];
+            for (k = 0; k < 3; k++) {
+                const double c = (t->p[0][k] + t->p[1][k] + t->p[2][k] - f[j].t->p[0][k] - f[j].t->p[1][k] - f[j].t->p[2][k]) / 3.0;
+
+                dist += c * c;
+            }
+            dot -= sqrt(dist) * 1e-3;           /* (of two facing alike, the nearer) */
+            if (dot > best) {
+                best = dot;
+                g = f[j].t;
+            }
+        }
+        if (g == NULL || best < 0.5) {
+            continue;
+        }
+        /* the glass's picture carried on over its plane: u, v of a point from its two edges from corner 0 */
+        for (k = 0; k < 3; k++) {
+            e1[k] = g->p[1][k] - g->p[0][k];
+            e2[k] = g->p[2][k] - g->p[0][k];
+        }
+        gn[0] = e1[1] * e2[2] - e1[2] * e2[1];
+        gn[1] = e1[2] * e2[0] - e1[0] * e2[2];
+        gn[2] = e1[0] * e2[1] - e1[1] * e2[0];
+        m[0][0] = e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2];
+        m[0][1] = m[1][0] = e1[0] * e2[0] + e1[1] * e2[1] + e1[2] * e2[2];
+        m[1][1] = e2[0] * e2[0] + e2[1] * e2[1] + e2[2] * e2[2];
+        det = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+        if (fabs(det) < 1e-9 || gn[0] * gn[0] + gn[1] * gn[1] + gn[2] * gn[2] < 1e-12) {
+            continue;
+        }
+        for (q = 0; q < 3; q++) {
+            double r[3], a1, a2, s, w;
+
+            for (k = 0; k < 3; k++) {
+                p[q][k] = t->p[q][k] - f[i].n[k] * d;
+                r[k] = p[q][k] - g->p[0][k];
+            }
+            a1 = r[0] * e1[0] + r[1] * e1[1] + r[2] * e1[2];
+            a2 = r[0] * e2[0] + r[1] * e2[1] + r[2] * e2[2];
+            s = (a1 * m[1][1] - a2 * m[0][1]) / det;
+            w = (a2 * m[0][0] - a1 * m[1][0]) / det;
+            uv[q][0] = g->uv[0][0] + s * (g->uv[1][0] - g->uv[0][0]) + w * (g->uv[2][0] - g->uv[0][0]);
+            uv[q][1] = g->uv[0][1] + s * (g->uv[1][1] - g->uv[0][1]) + w * (g->uv[2][1] - g->uv[0][1]);
+        }
+        rm_tri(out, g->id, -1, 1, g->rgb, p[0], p[1], p[2], uv[0], uv[1], uv[2], 0, 0);
+        out->tri[out->ntri - 1].lit = 1;
+    }
+}
+
+/* A face's picture carried on over its plane: the u, v at a point (its place in the plane through the face). */
+static int plane_uv(const RmTri *g, const double pt[3], double uv[2])
+{
+    double e1[3], e2[3], r[3], m00, m01, m11, det, a1, a2, s, w;
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        e1[k] = g->p[1][k] - g->p[0][k];
+        e2[k] = g->p[2][k] - g->p[0][k];
+        r[k] = pt[k] - g->p[0][k];
+    }
+    m00 = e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2];
+    m01 = e1[0] * e2[0] + e1[1] * e2[1] + e1[2] * e2[2];
+    m11 = e2[0] * e2[0] + e2[1] * e2[1] + e2[2] * e2[2];
+    det = m00 * m11 - m01 * m01;
+    if (fabs(det) < 1e-9) {
+        return 0;
+    }
+    a1 = r[0] * e1[0] + r[1] * e1[1] + r[2] * e1[2];
+    a2 = r[0] * e2[0] + r[1] * e2[1] + r[2] * e2[2];
+    s = (a1 * m11 - a2 * m01) / det;
+    w = (a2 * m00 - a1 * m01) / det;
+    uv[0] = g->uv[0][0] + s * (g->uv[1][0] - g->uv[0][0]) + w * (g->uv[2][0] - g->uv[0][0]);
+    uv[1] = g->uv[0][1] + s * (g->uv[1][1] - g->uv[0][1]) + w * (g->uv[2][1] - g->uv[0][1]);
+    return 1;
+}
+
+/* `bankdown=BX:BY:BZ:CX:CY:CZ` (see the list at the top). */
+static void do_bankdown(const Ft *f, unsigned nf, RmOut *out, const double v[6])
+{
+    const Ft *bank = NULL, *cliff = NULL;
+    double ua, up;
+    unsigned i, j;
+    int k, q, a, b;
+
+    if (!face_at(f, nf, v[0], v[1], v[2], &bank, &ua, &up) || !face_at(f, nf, v[3], v[4], v[5], &cliff, &ua, &up)
+        || bank->b->tex == cliff->b->tex) {
+        return;
+    }
+    for (i = 0; i < nf; i++) {
+        const RmTri *t = f[i].t, *g = NULL;
+        double best = 1e30, p[3][3], uv[3][2];
+
+        if (f[i].b->tex != cliff->b->tex) {
+            continue;
+        }
+        /* the bank face touching it (a corner in common), the nearest of those */
+        for (j = 0; j < nf; j++) {
+            int touch = 0;
+            double dist = 0.0;
+
+            if (f[j].b->tex != bank->b->tex) {
+                continue;
+            }
+            for (a = 0; a < 3 && !touch; a++) {
+                for (b = 0; b < 3 && !touch; b++) {
+                    touch = fabs(t->p[a][0] - f[j].t->p[b][0]) < 0.05 && fabs(t->p[a][1] - f[j].t->p[b][1]) < 0.05
+                            && fabs(t->p[a][2] - f[j].t->p[b][2]) < 0.05;
+                }
+            }
+            if (!touch) {
+                continue;
+            }
+            for (k = 0; k < 3; k++) {
+                const double c = (t->p[0][k] + t->p[1][k] + t->p[2][k] - f[j].t->p[0][k] - f[j].t->p[1][k] - f[j].t->p[2][k]) / 3.0;
+
+                dist += c * c;
+            }
+            if (dist < best) {
+                best = dist;
+                g = f[j].t;
+            }
+        }
+        if (g == NULL) {
+            continue;
+        }
+        for (q = 0; q < 3; q++) {
+            const int s = q == 0 ? 0 : 3 - q;       /* (corners the other way round: it looks inland) */
+
+            for (k = 0; k < 3; k++) {
+                p[q][k] = t->p[s][k];
+            }
+            if (!plane_uv(g, p[q], uv[q])) {
+                break;
+            }
+        }
+        if (q < 3) {
+            continue;
+        }
+        rm_tri(out, g->id, -1, 1, g->rgb, p[0], p[1], p[2], uv[0], uv[1], uv[2], 0, 0);
+        out->tri[out->ntri - 1].lit = 1;
+    }
+}
+
+/* `backof=X:Y:Z` (see the list at the top). */
+static void do_backof(const Ft *f, unsigned nf, RmOut *out, const double v[3])
+{
+    const Ft *pick = NULL;
+    double ua, up;
+    unsigned i;
+    int q, k;
+
+    if (!face_at(f, nf, v[0], v[1], v[2], &pick, &ua, &up)) {
+        return;
+    }
+    for (i = 0; i < nf; i++) {
+        const RmTri *t = f[i].t;
+        double p[3][3], uv[3][2];
+
+        if (f[i].b->tex != pick->b->tex) {
+            continue;
+        }
+        for (q = 0; q < 3; q++) {
+            const int s = q == 0 ? 0 : 3 - q;       /* (corners the other way round: its other side) */
+
+            for (k = 0; k < 3; k++) {
+                p[q][k] = t->p[s][k];
+            }
+            uv[q][0] = t->uv[s][0];
+            uv[q][1] = t->uv[s][1];
+        }
+        rm_tri(out, t->id, -1, 1, t->rgb, p[0], p[1], p[2], uv[0], uv[1], uv[2], 0, 0);
         out->tri[out->ntri - 1].lit = 1;
     }
 }
@@ -3896,6 +4128,32 @@ void rm_tower(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, co
             }
             ep = strchr(ep, '+');
             ep = ep != NULL ? ep + 1 : NULL;
+        }
+    }
+    if (rm_opt(opt, "bankdown", buf, sizeof buf) != NULL) {
+        double bd[6];
+
+        if (sscanf(buf, "%lf:%lf:%lf:%lf:%lf:%lf", &bd[0], &bd[1], &bd[2], &bd[3], &bd[4], &bd[5]) == 6) {
+            do_bankdown(f, nf, out, bd);
+        }
+    }
+    if (rm_opt(opt, "backof", buf, sizeof buf) != NULL) {
+        for (ep = buf; ep != NULL && *ep != '\0'; ) {
+            double bo[3];
+
+            if (sscanf(ep, "%lf:%lf:%lf", &bo[0], &bo[1], &bo[2]) == 3) {
+                do_backof(f, nf, out, bo);
+            }
+            ep = strchr(ep, '+');
+            ep = ep != NULL ? ep + 1 : NULL;
+        }
+    }
+    if (rm_opt(opt, "pane", buf, sizeof buf) != NULL) {
+        int gt = 0;
+        double pd = 0.0;
+
+        if (sscanf(buf, "%d:%lf", &gt, &pd) == 2) {
+            do_pane(f, nf, out, tex, ntex, gt, pd);
         }
     }
     if (rm_opt(opt, "hide", buf, sizeof buf) != NULL) {
