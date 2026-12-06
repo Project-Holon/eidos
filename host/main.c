@@ -58,11 +58,14 @@ struct w2c_eidos g_eidos;
 struct w2c_env g_env;
 
 /* clock(): the process's processor time, which WASI does not have; the
- * module only times its own work with it. */
+ * module only times its own work with it.  In the module's units:
+ * wasi-libc's CLOCKS_PER_SEC is 1000000000 (a 64-bit clock_t), so the
+ * host's ticks become nanoseconds (in microseconds every timing the module
+ * logged read 1000 times too small: "0 ms"). */
 u64 w2c_env_clock(struct w2c_env *e)
 {
     (void)e;
-    return (u64)clock() * (1000000u / CLOCKS_PER_SEC);
+    return (u64)clock() * (u64)(1000000000u / CLOCKS_PER_SEC);
 }
 
 /* The ROM dialog (install/picker.h), the platform's own. */
