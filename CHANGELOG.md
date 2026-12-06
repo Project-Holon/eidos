@@ -19,6 +19,8 @@ ROM hack and fan translation support, modding for custom Pokémon and battle eff
 - **Translated Mod Listings**: The `Mods` page shows each index mod's name and description in the selected profile's language (French, German, Italian, or Spanish) when the mod provides `name.<lang>` and `description.<lang>` lines, and falls back to its own name and description otherwise.
 
 ### Modding
+- **Battle Revives**: Fixed battle revives (Revival Herb, Revive, and the like) ignoring the HP that a mod's `mon.revive` handler set, using the game's own amount instead.
+- **Effectiveness Message Hooks**: Mod API v7 adds four raw hooks: `BTL_SERVER_FLOW_PushEffectivenessMessage`, `BTL_SERVER_FLOW_PushEffectivenessMessageList`, `BTLV_CORE_PrintSideMessage`, and `BTLV_CORE_PrintTaggedMessage`.
 - **Custom Species, Forms & Cries**:
   - Mods can add new Pokémon species past `#649` (IDs `715`–`2047`) by raising `limit.species` in the manifest, complete with National and Unova Pokédex support (`eidos/tables/regional_dex.txt`), name/height/weight sorting and search, Pokédex entry pages, and search shape/letter grouping (`eidos/tables/pokedex.txt`; see `docs/game-tables.md`).
   - Custom species support alternate forms with dedicated stats, sprites, icons, and palettes, plus custom species and form cries via `eidos/tables/cries.txt` (`715 = 25`). Fixed a crash when sending a custom species into battle.
@@ -52,6 +54,7 @@ ROM hack and fan translation support, modding for custom Pokémon and battle eff
 - **Mod Messages and Questions**: Updated mod messages to show in the field and in battle in the window's own font with accented letters and word wrap. Mods can ask the player a yes/no question (`ask <text> [<tag>]` in rules, `confirm_ask` for code mods) and get the answer in `confirm.done`.
 
 ### One-Screen Mode & UI
+- **Effectiveness Colors**: Battle messages about type effectiveness are now colored by the hit's exact multiplier: blue for 4×, green for 2×, light red for ½×, dark red for ¼×, and beige for moves that have no effect (`Extras > Effect colours`, on by default). Since the game prints the same message for 2× and 4× hits, the color is the only way to tell them apart. Light message boxes use deeper versions of the same colors.
 - **Title Menu Logo**: Fixed the logo on the Kosmos title menu overlapping the top-corner `MODS` tag on small screens (such as the PS Vita at 960x544) when the menu has six rows. The logo now scales down slightly to sit below the tag without shifting the rest of the menu.
 - **Story Cutscenes**: Fixed characters popping in, disappearing, and teleporting on screen across 45 story cutscenes on displays wider than the DS. Characters now walk on and off screen, enter doorways, or are already in place before the scene begins (#66).
 - **Adjacent Zone Visibility**: Fixed characters in neighboring zones (such as Pinwheel Forest viewed from Nacrene City) appearing only after crossing the zone boundary on displays wider than the DS, while characters in the previous zone vanished. Characters in both zones now remain visible across the border (#69).

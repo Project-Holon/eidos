@@ -2439,6 +2439,16 @@
       "aliases": []
     },
     {
+      "address": "0x021C15AC",
+      "name": "BTL_SERVER_FLOW_PushEffectivenessMessage",
+      "region": "ov093",
+      "events": [],
+      "prototype": "void BTL_SERVER_FLOW_PushEffectivenessMessage(void *, int)",
+      "signature": "void (void *, int)",
+      "aletheia_name": "BTL_SERVER_FLOW_PushEffectivenessMessage",
+      "aliases": []
+    },
+    {
       "address": "0x021C1910",
       "name": "BTL_SERVER_FLOW_RunDamageDealtEvent",
       "region": "ov093",
@@ -2560,6 +2570,16 @@
       "prototype": "void BTL_SERVER_FLOW_CureSick(void *, void *, int, void *)",
       "signature": "void (void *, void *, int, void *)",
       "aletheia_name": "BTL_SERVER_FLOW_CureSick",
+      "aliases": []
+    },
+    {
+      "address": "0x021C5840",
+      "name": "BTL_SERVER_FLOW_PushEffectivenessMessageList",
+      "region": "ov093",
+      "events": [],
+      "prototype": "void BTL_SERVER_FLOW_PushEffectivenessMessageList(void *, unsigned int, void *, void *, int)",
+      "signature": "void (void *, unsigned int, void *, void *, int)",
+      "aletheia_name": "BTL_SERVER_FLOW_PushEffectivenessMessageList",
       "aliases": []
     },
     {
@@ -2983,6 +3003,26 @@
       "prototype": "unsigned short BTLV_CORE_GetSelectedItem(void *)",
       "signature": "unsigned short (void *)",
       "aletheia_name": "BTLV_CORE_GetSelectedItem",
+      "aliases": []
+    },
+    {
+      "address": "0x021EA678",
+      "name": "BTLV_CORE_PrintSideMessage",
+      "region": "ov093",
+      "events": [],
+      "prototype": "void BTLV_CORE_PrintSideMessage(void *, unsigned short, void *)",
+      "signature": "void (void *, unsigned short, void *)",
+      "aletheia_name": "BTLV_CORE_PrintSideMessage",
+      "aliases": []
+    },
+    {
+      "address": "0x021EA694",
+      "name": "BTLV_CORE_PrintTaggedMessage",
+      "region": "ov093",
+      "events": [],
+      "prototype": "void BTLV_CORE_PrintTaggedMessage(void *, unsigned short, void *)",
+      "signature": "void (void *, unsigned short, void *)",
+      "aletheia_name": "BTLV_CORE_PrintTaggedMessage",
       "aliases": []
     },
     {

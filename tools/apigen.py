@@ -672,7 +672,9 @@ def generate():
             continue
         cols = line.split('\t')
         hooks.append({'address': cols[0], 'name': cols[1], 'region': cols[2],
-                      'events': [x for x in (cols[3].split(',') if len(cols) > 3 else []) if x],
+                      # `port` binds the port's own rows only, no event
+                      'events': [x for x in (cols[3].split(',') if len(cols) > 3 else [])
+                                 if x and x != 'port'],
                       'prototype': None, 'signature': None,
                       'aletheia_name': cols[1], 'aliases': []})
     if ALETHEIA is not None:

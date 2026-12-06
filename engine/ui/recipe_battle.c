@@ -1080,6 +1080,58 @@ static int mv_search(const u8 *px, int bw, int bh, int ground, const u8 *const s
     return g_mvc.id;
 }
 
+/*
+ * Effect colours: an effectiveness message ("It's super effective!", "It's
+ * not very effective...", "It doesn't affect ...") takes a colour for the
+ * hit's multiplier, the whole line.  The battle server's matchup comes from
+ * the game side (sdk/mod_event_battle.c, bw_battle_effect_message): the
+ * message the battle screen printed last and its matchup.  The colour
+ * holds while the core's text is the text it had when that message was
+ * printed, so a message printed another way ends it.
+ *
+ * Two sets: the light colours on a dark box, deeper ones on a light box.
+ */
+extern int bw_battle_effect_message(u32 *serial) __attribute__((weak));
+
+static const u32 k_eff_on_dark[6] = {
+    0xE8DCC0u,      /* no effect: beige        */
+    0xD9485Au,      /* a quarter: dark red     */
+    0xFFB3C1u,      /* a half: light pink-red  */
+    0u,             /* neutral: no message     */
+    0x7FD98Cu,      /* twice: green            */
+    0x7DB3FFu,      /* four times: blue        */
+};
+static const u32 k_eff_on_light[6] = {
+    0xBD973Du, 0x861523u, 0xFF0D4Fu, 0u, 0x2CAE3Fu, 0x0061E9u,
+};
+
+/* The matchup of the message on screen (0..5, not 3), -1 when it is not an
+ * effectiveness message. */
+static int battle_effect_now(const Bt *b)
+{
+    static u32 seen = 0xFFFFFFFFu;
+    static int cur = -1;
+    static char text[128];
+    char now[128];
+    u32 serial = 0;
+    int m, has;
+
+    if (bw_battle_effect_message == NULL) {
+        return -1;
+    }
+    m = bw_battle_effect_message(&serial);
+    has = strbuf_text(rdp(b->core, 0x0AC), now, sizeof now) != 0;
+    if (serial != seen) {
+        seen = serial;
+        cur = m;
+        snprintf(text, sizeof text, "%s", has ? now : "");
+    }
+    if (cur < 0 || cur > 5 || cur == 3 || !has || strcmp(now, text) != 0) {
+        return -1;
+    }
+    return cur;
+}
+
 /* The box behind a message or the prompt (below, with the layout). */
 static void battle_box(EidosUiCtx *c, int x, int y, int w, int h, int a);
 
@@ -1154,6 +1206,29 @@ static int draw_battle_message(EidosUiCtx *c, const Bt *b, int x, int y, int w, 
             behind = ((u32)cp[0] << 16) | ((u32)cp[1] << 8) | cp[2];
         }
         ui_theme_text(&tcol, &tsh, behind);
+    }
+    if (eidos_settings_get(EIDOS_OPT_EFFECT_COLOURS) != 0) {
+        const int eff = battle_effect_now(b);
+
+        if (eff >= 0) {
+            /* the theme's text colour says the surface: dark letters on a
+             * light box */
+            const u32 t = tcol & 0xFFFFFFu;
+            const int light = ((t >> 16) & 0xFF) * 3 + ((t >> 8) & 0xFF) * 6 + (t & 0xFF) < 128 * 10;
+            const u32 col = light ? k_eff_on_light[eff] : k_eff_on_dark[eff];
+
+            memset(hit, 0, sizeof(hit));
+            mcol = UI_RAW(col);
+            mdark = light ? UI_RAW((u32)tsh & 0xFFFFFFu)
+                          : UI_RAW(((col >> 17) & 0x7F) << 16 | ((col >> 9) & 0x7F) << 8 | ((col >> 1) & 0x7F));
+            for (yy = 0; yy < bh; yy++) {
+                for (xx = 0; xx < bw; xx++) {
+                    const int v = msg_px(px, bw, xx, yy);
+
+                    hit[yy][xx] = v == ink ? 1 : v != ground ? 2 : 0;
+                }
+            }
+        }
     }
     for (yy = 0; yy < bh && yy + 4 < h; yy++) {
         for (xx = 0; xx < bw && xx + 10 < w; xx++) {

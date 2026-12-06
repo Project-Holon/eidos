@@ -514,6 +514,7 @@ Instant text	Texte instantané	Sofort-Text	Testo istantaneo	Texto instantáneo
 Battle backdrop	Décor de combat	Kampfhintergrund	Sfondo lotta	Fondo de combate
 Battle platforms	Socles de combat	Kampfplattformen	Piattaforme lotta	Plataformas
 Move colours	Couleur capacités	Attackenfarben	Colori mosse	Color movimientos
+Effect colours	Couleur efficacité	Effektivitätsfarben	Colori efficacia	Color eficacia
 Weather haze	Voile météo	Wetterschleier	Foschia meteo	Neblina del clima
 Button icons	Icônes boutons	Knopfsymbole	Icone pulsanti	Iconos de botones
 Fast-forward	Avance rapide	Vorspulen	Avanti veloce	Avance rápido
@@ -552,6 +553,8 @@ battle backgrounds.	de combat originaux.	originalen Kampfhintergründe.	original
 Original platforms under Pokemon.	Plateformes d'origine sous les Pokémon.	Originale Plattformen unter den Pokémon.	Piattaforme originali sotto i Pokémon.	Plataformas originales bajo los Pokémon.
 Colour move names by type	Colore le nom des capacités selon	Färbt Attackennamen in Kampftexten	Colora i nomi delle mosse secondo	Colorea los nombres de movimientos
 in battle messages.	leur type dans les messages de combat.	nach ihrem Typ.	il tipo nei messaggi di lotta.	según su tipo en los combates.
+Colour effectiveness messages	Colore les messages d'efficacité	Färbt Effektivitätsmeldungen	Colora i messaggi di efficacia	Colorea los mensajes de eficacia
+by the hit's multiplier.	selon le multiplicateur du coup.	nach dem Multiplikator des Treffers.	in base al moltiplicatore del colpo.	según el multiplicador del golpe.
 Fog, sand and snow also dim	Le brouillard, le sable et la neige	Nebel, Sand und Schnee trüben	Nebbia, sabbia e neve velano	La niebla, la arena y la nieve
 the Pokemon in battle.	voilent aussi les Pokémon en combat.	auch die Pokémon im Kampf.	anche i Pokémon in lotta.	también velan a los Pokémon.
 Controller icons in hints.	Icônes de la manette dans les aides.	Gamepad-Symbole in den Hinweisen.	Icone del controller nei suggerimenti.	Iconos del mando en las ayudas.

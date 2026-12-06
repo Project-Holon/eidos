@@ -11,7 +11,10 @@
 #             so the region is part of the key
 #   events    the stable events the port binds to this function, comma
 #             separated (docs/mod-events.md, section 1).  Empty: the row is a
-#             raw hook only (docs/mod-events.md, section 5).
+#             raw hook only (docs/mod-events.md, section 5).  `port`
+#             names no event: the slot calls the event layer for the
+#             port's own rows there (BW_EVENT_PORT, sdk/mod_event.h), and
+#             the API description leaves it out (tools/apigen.py).
 #
 # `#` starts a comment.  Every row is checked against aletheia's per-packet
 # manifests (layout/matched/**/pkt_*.json) by address, name and region.
@@ -263,6 +266,7 @@
 0x021BD9D4	BTL_SERVER_FLOW_ProcMemberIn	ov093	battle.switch
 0x021BE95C	BTL_SERVER_FLOW_DispatchMoveStartEvent	ov093	
 0x021BF2EC	BTL_SERVER_FLOW_DispatchMoveResultEvent	ov093	
+0x021C15AC	BTL_SERVER_FLOW_PushEffectivenessMessage	ov093	port
 0x021C1910	BTL_SERVER_FLOW_RunDamageDealtEvent	ov093	
 0x021C1A10	BTL_SERVER_FLOW_RunMoveUsedEvent	ov093	battle.move
 0x021C1E74	BTL_SERVER_FLOW_CalcMoveDamage	ov093	battle.damage
@@ -274,13 +278,14 @@
 0x021C5350	BTL_SERVER_FLOW_ApplyPartyExp	ov093	
 0x021C557C	BTL_SERVER_FLOW_CureMajorStatusWithMessage	ov093	
 0x021C5620	BTL_SERVER_FLOW_CureSick	ov093	mon.cure
+0x021C5840	BTL_SERVER_FLOW_PushEffectivenessMessageList	ov093	port
 0x021C5A1C	BTL_SERVER_FLOW_PushAbilityPopupIn	ov093	battle.ability
 0x021C5A8C	BTL_SERVER_FLOW_ChangeStatStage	ov093	battle.stat
 0x021C6080	BTL_SERVER_FLOW_RestoreMovePp	ov093	mon.pp
 0x021C6564	BTL_SERVER_FLOW_DispatchMoveDoneEvent	ov093
 0x021C7E14	BTL_SERVER_FLOW_CalcPredictedMoveDamage	ov093
 0x021C84D8	BTL_SERVER_FLOW_GetBattleResult	ov093	
-0x021CA270	BTL_SERVER_FLOW_ProcHandExReviveAndSendIn	ov093	
+0x021CA270	BTL_SERVER_FLOW_ProcHandExReviveAndSendIn	ov093	port
 0x021CA748	BTL_SERVER_FLOW_ProcHandExChangeForm	ov093	mon.form
 0x021CB2D4	BTL_SERVER_FLOW_CalcPartyExpShares	ov093	battle.exp,mon.exp
 0x021CB730	BTL_SERVER_FLOW_ProcBagItemUse	ov093	
@@ -313,6 +318,8 @@
 0x021D794C	BTL_CALC_GetTypeAffinity	ov093	battle.type_effect
 0x021D7A44	BTL_CALC_CalcBaseDamage	ov093	
 0x021EA01C	BTLV_CORE_GetSelectedItem	ov093	battle.item
+0x021EA678	BTLV_CORE_PrintSideMessage	ov093	port
+0x021EA694	BTLV_CORE_PrintTaggedMessage	ov093	port
 
 # ov094
 0x021F93F4	BTLV_EFFVM_Create	ov094	

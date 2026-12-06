@@ -126,6 +126,10 @@ enum {
     EIDOS_OPT_BATTLE_PREPARE,       /* hidden: the title menu's question about the
                                        battle models (engine/ui/recipe_title.c):
                                        0 not asked yet, 1 prepared, 2 skipped */
+    EIDOS_OPT_EFFECT_COLOURS,       /* 0 off, 1 on: a battle's "super
+                                       effective" and "not very effective"
+                                       messages take a colour for the hit's
+                                       multiplier (engine/ui/recipe_battle.c) */
     /* The game's own five options (the Game tab of the settings opened from
      * inside the game).  They are the save's, not settings.ini's: the model
      * holds no value for them, eidos_settings_get and _set go to the save's

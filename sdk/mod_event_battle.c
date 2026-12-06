@@ -1123,9 +1123,180 @@ static u8           g_start_due;       /* created, battle.start not fired yet */
  * (docs/mod-payloads.md, section 1: "Reset at battle.start"), so no field
  * of the previous battle is left behind, and battle.start is due.
  */
+/*
+ * The effectiveness messages' multipliers, for the one-screen battle's
+ * colours (engine/ui/recipe_battle.c, the Effect colours option).
+ *
+ * The battle server writes a turn's messages ahead of the screen: the
+ * effectiveness message carries only "super effective" or "not very
+ * effective" (the view's own damage command keeps no more either), but
+ * the server knows the matchup when it writes it (0 no effect, 1 a
+ * quarter, 2 a half, 3 neutral, 4 twice, 5 four times).  The two
+ * functions that write these messages (BTL_SERVER_FLOW_PushEffectiveness-
+ * Message for a hit, ..._PushEffectivenessMessageList for a move's
+ * targets) leave each message's matchup in a queue, in the order the
+ * screen shows them.  When the screen prints a message (BTLV_CORE_Print-
+ * SideMessage for the standard bank, ..._PrintTaggedMessage for the
+ * bank that names Pokemon) the message's entry is taken out and becomes
+ * the current one.
+ *
+ * The messages (the game's own ids, the same in every language):
+ *   standard 78 "It's super effective!", 79 "It's not very effective..."
+ *   named 6, 9, 12 super effective on one, two or three Pokemon,
+ *   15, 18, 21 not very effective on one, two or three,
+ *   210 "It doesn't affect ..."
+ * A message the queue has no entry for (a battle whose server runs on the
+ * other player's system) takes twice or a half.
+ */
+#define EFF_KIND_SIDE    1u
+#define EFF_KIND_TAGGED  2u
+#define EFF_QUEUE        16u
+
+typedef struct EffEntry {
+    u8  kind;
+    u8  matchup;
+    u16 msg;
+} EffEntry;
+
+static EffEntry g_eff_queue[EFF_QUEUE];
+static u32 g_eff_head, g_eff_count;
+static int g_eff_current = -1;     /* the matchup of the message shown, -1 none */
+static u32 g_eff_serial;           /* one more each message printed           */
+
+static void eff_reset(void)
+{
+    g_eff_head = 0u;
+    g_eff_count = 0u;
+    g_eff_current = -1;
+}
+
+static void eff_push(u8 kind, u16 msg, u8 matchup)
+{
+    if (g_eff_count == EFF_QUEUE) {          /* never shown: the oldest goes */
+        g_eff_head = (g_eff_head + 1u) % EFF_QUEUE;
+        g_eff_count--;
+    }
+    g_eff_queue[(g_eff_head + g_eff_count) % EFF_QUEUE] =
+        (EffEntry){ kind, matchup, msg };
+    g_eff_count++;
+}
+
+/* The message's matchup when it is one of the effectiveness messages, -1
+ * when it is not: its queue entry (the entries before it were never shown
+ * and go), else the default of its kind. */
+static int eff_take(u8 kind, u16 msg)
+{
+    int fallback;
+    u32 i;
+
+    if (kind == EFF_KIND_SIDE) {
+        fallback = msg == 78u ? 4 : msg == 79u ? 2 : -1;
+    } else {
+        fallback = (msg == 6u || msg == 9u || msg == 12u) ? 4
+                 : (msg == 15u || msg == 18u || msg == 21u) ? 2
+                 : msg == 210u ? 0 : -1;
+    }
+    if (fallback <= 0) {
+        return fallback;                     /* not one, or no effect */
+    }
+    for (i = 0u; i < g_eff_count; i++) {
+        const EffEntry *e = &g_eff_queue[(g_eff_head + i) % EFF_QUEUE];
+
+        if (e->kind == kind && e->msg == msg) {
+            int m = e->matchup;
+
+            g_eff_head = (g_eff_head + i + 1u) % EFF_QUEUE;
+            g_eff_count -= i + 1u;
+            return m;
+        }
+    }
+    return fallback;
+}
+
+/* BTL_SERVER_FLOW_PushEffectivenessMessage (flow, matchup): one hit's. */
+static void apply_eff_single(const BwEventPayload *unused, BwEventCall *call)
+{
+    int k = (int)call->a[1];
+
+    (void)unused;
+    if (k > 3) {
+        eff_push(EFF_KIND_SIDE, 78u, (u8)k);
+    } else if (k < 3) {
+        eff_push(EFF_KIND_SIDE, 79u, (u8)k);
+    }
+}
+
+/* BTL_SERVER_FLOW_PushEffectivenessMessageList (flow, count, matchups,
+ * pokes, per Pokemon): one message for the targets hit hard and one for the
+ * targets that resisted, each named, or a single standard message.  A
+ * message that names several takes the strongest (the hardest hit, the
+ * firmest resistance). */
+static void apply_eff_list(const BwEventPayload *unused, BwEventCall *call)
+{
+    u32 count = (u32)call->a[1];
+    const int *eff = (const int *)call->a[2];
+    int per_poke = (int)call->a[4];
+    u32 i, high = 0u, low = 0u;
+    int hi = 3, lo = 3;
+
+    (void)unused;
+    if (eff == NULL || count > 3u) {
+        return;
+    }
+    for (i = 0u; i < count; i++) {
+        if (eff[i] > 3) {
+            high++;
+            hi = eff[i] > hi ? eff[i] : hi;
+        } else if (eff[i] < 3) {
+            low++;
+            lo = eff[i] < lo ? eff[i] : lo;
+        }
+    }
+    if (per_poke) {
+        if (high != 0u) {
+            eff_push(EFF_KIND_TAGGED, (u16)(3u + 3u * high), (u8)hi);
+        }
+        if (low != 0u) {
+            eff_push(EFF_KIND_TAGGED, (u16)(12u + 3u * low), (u8)lo);
+        }
+    } else if (high != 0u) {
+        eff_push(EFF_KIND_SIDE, 78u, (u8)hi);
+    } else if (low != 0u) {
+        eff_push(EFF_KIND_SIDE, 79u, (u8)lo);
+    }
+}
+
+/* BTLV_CORE_PrintSideMessage and _PrintTaggedMessage (core, id, args). */
+static void apply_eff_print_side(const BwEventPayload *unused, BwEventCall *call)
+{
+    (void)unused;
+    g_eff_current = eff_take(EFF_KIND_SIDE, (u16)call->a[1]);
+    g_eff_serial++;
+}
+
+static void apply_eff_print_tagged(const BwEventPayload *unused, BwEventCall *call)
+{
+    (void)unused;
+    g_eff_current = eff_take(EFF_KIND_TAGGED, (u16)call->a[1]);
+    g_eff_serial++;
+}
+
+/* The last message the battle screen printed through the two functions:
+ * its matchup (0 no effect, 1 a quarter, 2 a half, 4 twice, 5 four times)
+ * or -1 when it is not an effectiveness message.  `serial` changes with
+ * every such message, so the caller can tell a new one from the same. */
+int bw_battle_effect_message(u32 *serial)
+{
+    if (serial != NULL) {
+        *serial = g_eff_serial;
+    }
+    return g_eff_current;
+}
+
 static void apply_battle_create(const BwEventPayload *in, BwEventCall *call)
 {
     (void)in;
+    eff_reset();
     memset(&bw_mod_battle_context, 0, sizeof(bw_mod_battle_context));
     bw_mod_battle_context.active = 1u;
     g_battle_request.format = BW_PORT_FORMAT_UNKNOWN;
@@ -2855,6 +3026,16 @@ static const BwEventBinding g_battle_rows[] = {
     { BW_MOD_REGION_OVL(93), 0x021C33E8u, BW_EVENT_HEAL_HP, BW_EVENT_BEFORE,
       BW_SCOPE_ANY, 0u, 0u, build_heal_hp_battle, apply_heal_hp_battle,
       refuse_heal_hp_battle, NULL },
+
+    /* the effectiveness messages' multipliers (Effect colours) */
+    { BW_MOD_REGION_OVL(93), 0x021C15ACu, BW_EVENT_PORT, BW_EVENT_BEFORE,
+      BW_SCOPE_ANY, 0u, 0u, NULL, apply_eff_single, NULL, NULL },
+    { BW_MOD_REGION_OVL(93), 0x021C5840u, BW_EVENT_PORT, BW_EVENT_BEFORE,
+      BW_SCOPE_ANY, 0u, 0u, NULL, apply_eff_list, NULL, NULL },
+    { BW_MOD_REGION_OVL(93), 0x021EA678u, BW_EVENT_PORT, BW_EVENT_BEFORE,
+      BW_SCOPE_ANY, 0u, 0u, NULL, apply_eff_print_side, NULL, NULL },
+    { BW_MOD_REGION_OVL(93), 0x021EA694u, BW_EVENT_PORT, BW_EVENT_BEFORE,
+      BW_SCOPE_ANY, 0u, 0u, NULL, apply_eff_print_tagged, NULL, NULL },
 
     /* battle.start fires once per battle: the setup's creation only opens
      * the battle (the port's own row), the first setup row that builds it
