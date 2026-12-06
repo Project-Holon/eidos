@@ -6,7 +6,9 @@ backdrop (docs/battle-backdrop.md, engine/world/bmap_spots.c).
 Every place a battle can start gets one row:
 
   T  a trainer: one that sees the player (event type 1, its sight range in
-     the NPC record), a gym leader the player talks to, or a character whose
+     the NPC record), any character whose script is a trainer's (3000 plus
+     the trainer id, whatever its type: Pinwheel Forest's Rangers), a gym
+     leader the player talks to, or a character whose
      own script starts a trainer battle (N, the rivals, Team Plasma: the
      zone's script file holds a StartTrainerBattle command, 0x85, in the
      script the character runs).  The battle starts on a tile of its sight
@@ -511,7 +513,13 @@ def analyse(rom):
         if info['matrix'] >= len(rom.mats):
             continue
         npcs, warps = rom.event_file(z)
-        trainers = [n for n in npcs if n['type'] == 1 or (z in GYMS and n['code'] in LEADER_CODES)]
+        # a trainer: one that sees the player (type 1), a gym leader, or any
+        # character whose own script is a trainer's (3000 + the trainer id:
+        # Pinwheel Forest's Rangers and 35 more have other types)
+        trainers = [n for n in npcs if n['type'] == 1 or (z in GYMS and n['code'] in LEADER_CODES)
+                    or 3000 <= n['script'] < 4000]
+        # those come after the others, so the others keep their numbers
+        trainers.sort(key=lambda n: n['type'] != 1 and not (z in GYMS and n['code'] in LEADER_CODES))
         story = rom.story_battles(z)
         own = {(n['gx'], n['gz']) for n in trainers}
         storied = [n for n in npcs if n['type'] != 1 and n['script'] in story and (n['gx'], n['gz']) not in own]
@@ -545,7 +553,7 @@ def analyse(rom):
                 continue                    # the Striaton triplets share one tile
             seen_tiles.add((n['gx'], n['gz']))
             vx, vz = DIRV.get(n['dir'], (0, 1))
-            leader = n['type'] != 1
+            leader = n['type'] != 1 and z in GYMS and n['code'] in LEADER_CODES
             rng = 0 if leader else n['sight']
             line = [(n['gx'] + vx * k, n['gz'] + vz * k) for k in range(1, max(rng, 1) + 1)]
             line = [t for t in line if walk_cost(tiles.get(t)) is not None] or [(n['gx'] + vx, n['gz'] + vz)]
