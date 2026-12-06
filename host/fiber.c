@@ -366,7 +366,7 @@ void w2c_eidos_fiber_exit(struct w2c_eidos *e, u32 id)
  * On Windows, Sleep() ends on the system timer's tick, 15.6 ms unless some
  * program asks for a finer one: a 2 ms wait took 15.6 or 31 ms, so frames
  * came late in bursts (#71).  A high resolution waitable timer (Windows 10
- * 1803 on) ends on time; Sleep() stays for a system that has none.  One
+ * 1803 on) ends on time; a system that has none waits with Sleep() on a 1 ms tick (finer_tick).  One
  * timer per host thread (the job thread waits too).
  */
 #if defined(_WIN32)
@@ -409,6 +409,39 @@ void w2c_eidos_sleep_ns(struct w2c_eidos *e, u64 ns)
     }
 }
 
+/* A system with no high resolution waitable timer (Windows before 10 1803): the system timer's tick made 1 ms for
+ * the program's run (winmm timeBeginPeriod, looked up so the program needs no import library), so Sleep() ends within
+ * about a millisecond and not on the 15.6 ms tick.  Once for the process. */
+static void finer_tick(void)
+{
+    static volatile LONG done;
+    typedef UINT(WINAPI * TimeBeginPeriodFn)(UINT);
+    HMODULE winmm;
+    TimeBeginPeriodFn begin;
+
+    if (InterlockedExchange(&done, 1) != 0) {
+        return;
+    }
+    winmm = LoadLibraryA("winmm.dll");
+    begin = winmm != NULL ? (TimeBeginPeriodFn)(void (*)(void))GetProcAddress(winmm, "timeBeginPeriod") : NULL;
+    if (begin != NULL && begin(1) == 0) {
+        fprintf(stderr, "eidos: no high resolution timer: the system timer's tick set to 1 ms\n");
+    }
+    {
+        /* Windows 11 keeps the coarse tick for a process whose window is hidden, minimized or covered unless the
+         * process says otherwise (ProcessPowerThrottling, PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION 0x4,
+         * controlled and off).  Older systems have no such setting and refuse it. */
+        typedef BOOL(WINAPI * SetInfoFn)(HANDLE, int, LPVOID, DWORD);
+        struct { ULONG version, control, state; } pt = { 1u, 0x4u, 0u };
+        HMODULE k32 = GetModuleHandleA("kernel32.dll");
+        SetInfoFn set = k32 != NULL ? (SetInfoFn)(void (*)(void))GetProcAddress(k32, "SetProcessInformation") : NULL;
+
+        if (set != NULL && set(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &pt, (DWORD)sizeof pt)) {
+            fprintf(stderr, "eidos: the 1 ms tick kept while the window is hidden\n");
+        }
+    }
+}
+
 static void sleep_win(u64 ns)
 {
     static FIBER_TLS HANDLE timer;
@@ -416,8 +449,12 @@ static void sleep_win(u64 ns)
 
     if (!tried) {
         tried = 1;
-        timer = getenv("EIDOS_SLEEP_PLAIN") != NULL ? NULL
+        /* (EIDOS_SLEEP_NO_HIRES=1, a test's: as a system with no high resolution timer) */
+        timer = getenv("EIDOS_SLEEP_PLAIN") != NULL || getenv("EIDOS_SLEEP_NO_HIRES") != NULL ? NULL
               : CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        if (timer == NULL && getenv("EIDOS_SLEEP_PLAIN") == NULL) {
+            finer_tick();
+        }
     }
     if (timer != NULL && ns > 0u) {
         LARGE_INTEGER due;

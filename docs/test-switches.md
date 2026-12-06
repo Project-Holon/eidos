@@ -179,6 +179,7 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_REFRESH_HZ=RATE` | The pacer acts as if the display ran at RATE Hz. `60` turns VSync on for a test on a display at another rate (the frames then wait for that display's own vblank). |
 | `EIDOS_SLEEP_LOG=1`, `EIDOS_SLEEP_PLAIN=1` | The 64-bit Windows program (`host/fiber.c`). The first logs every wait that ended more than 2 ms late (`eidos: wait asked ... took ...`) and, each 2000 waits, a count by the length asked for. The second makes the waits through `Sleep()` again, which ends on the 15.6 ms system tick: the program as it was before 0.2.9, to compare (#71). |
 | `EIDOS_HITCH_MS=N` | A sampler for slow frames (Windows, the 32-bit build). A thread looks at every other thread about once a millisecond; when the game's own threads took N ms or more between two frames, that frame's samples are printed (`eidos: hitch frame ...`, then `eidos: hs THREAD EIP CALLER...`). A link map names the addresses. |
+| `EIDOS_SLEEP_NO_HIRES=1` | The 64-bit Windows program as on a system with no high resolution waitable timer (Windows before 10 1803): its waits go through `Sleep()` with the system timer's tick set to 1 ms (`finer_tick`, `host/fiber.c`). |
 | `EIDOS_NOWAIT=1` | No pacing at all: every frame runs as soon as the last one ends. |
 
 ## Two games in one session
