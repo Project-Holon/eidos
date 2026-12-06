@@ -3650,6 +3650,7 @@ add_test(NAME test_bmap_spots COMMAND test_bmap_spots)
 add_executable(test_ui_kit ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_kit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/kit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/touchpad.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_debug.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_plasma.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
@@ -3675,6 +3676,7 @@ add_executable(test_ui_input ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_input.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_input.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/kit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/touchpad.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_debug.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_plasma.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
@@ -3701,6 +3703,7 @@ add_test(NAME test_ui_input COMMAND test_ui_input ${BW_DATA_ROOT_ABS})
 add_executable(test_ui_pc ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_pc.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/kit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/touchpad.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_debug.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_plasma.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
