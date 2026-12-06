@@ -171,7 +171,7 @@ extern u32 BTL_MAIN_GetCompetitor(struct BtlMain *main);
 extern int BTL_MAIN_GetRule(struct BtlMain *main);
 extern int BTL_MAIN_CountClientTrainers(struct BtlMain *main, int index);
 extern u32 POKE_TOOL_GetPartyValue(void *mon, u32 id, u32 arg);
-extern void *POKE_TOOL_Create(u16 species, u16 level, u32 id, u32 heapId);
+extern void *POKE_TOOL_Create(u16 species, u16 level, u64 id, u16 heapId);   /* (poke_tool.h: a u64 id) */
 extern void BTL_SLOT_CompactLiving(struct BtlSideSlot *slot);
 
 /* sdk/battle_handlers.c */

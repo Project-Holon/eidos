@@ -64,6 +64,16 @@ the plan for that move and its state.
   (` * patches: src/game/... NameA NameB`): those are cut from the unit and
   the patch compiled beside it.  For a fix aletheia keeps out of its source
   (the u16 font pointer of NAMEIN_GRAPHIC_InitInputField) or has not landed.
+  A patch declares the game's types and prototypes itself, and they must be
+  the game's exactly: a struct or union passed or returned by value is
+  declared whole, every member, because its shape decides how WebAssembly
+  passes it (a one-member union is a plain i32, the game's `union SickCont`
+  goes through a hidden pointer).  A call across the two shifts every
+  argument through the overlay slots instead of failing: a patch's
+  one-member `SickCont` made `BTL_POKEPARAM_GetSickContRaw` write over a
+  trapped Pokemon's battle data (Bad Eggs after Sand Tomb, 0.2.8 and 0.2.9).
+  tools/build64.py fails the 64-bit build when wasm-ld reports a patch with
+  other parameters than the game's definition.
 - **Old spellings.** The port's own C keeps src/matched's names; a generated
   header maps them (tools/gamespell.py, `gamespell.h`, and
   tools/gamespell_extra.txt for names src/matched no longer has).  The boot

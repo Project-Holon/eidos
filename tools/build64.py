@@ -23,6 +23,7 @@ Windows), else the system's (pkg-config's prefix).  Standard library only.
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,59 @@ MODULE_FLAGS = "-O2 -fno-strict-aliasing -fwrapv -fno-delete-null-pointer-checks
 def run(args, **kw):
     print("+ " + " ".join(args), flush=True)
     subprocess.check_call(args, **kw)
+
+
+def patch_mismatches(text):
+    """The functions wasm-ld reports with another signature in an overlay
+    patch (stubs/ov/patch_*.c) than in the game's code, both with their
+    parameters spelled out, differing in them.  Through the overlay slots
+    (fpcast-emu) such a call is adapted, not trapped: an aggregate passed or
+    returned by value on one side and through a hidden pointer on the other
+    shifts every argument (the Sand Tomb Bad Egg: a patch's one-member union
+    SickCont made BTL_POKEPARAM_GetSickContRaw write over the Pokemon's
+    battle data).  A side with no parameters is a declaration without a
+    prototype, and a difference in the return only is not counted."""
+    out, cur = [], None
+    for line in text.splitlines():
+        m = re.search(r"function signature mismatch: (\S+)", line)
+        if m:
+            cur = [m.group(1)]
+            out.append(cur)
+            continue
+        m = re.search(r">>> defined as \(([^)]*)\) -> \S+ in (.*)", line)
+        if m and cur is not None:
+            cur.append((m.group(1).replace(" ", ""), m.group(2).strip()))
+    bad = []
+    for f in out:
+        defs = f[1:]
+        if not any("patch_" in o for _, o in defs):
+            continue
+        params = {p for p, _ in defs if p}
+        if len(params) > 1:
+            bad.append(f)
+    return bad
+
+
+def run_module_build(args):
+    """The module's build, its output shown as it comes and read for
+    patch_mismatches() afterwards: one found fails the build."""
+    print("+ " + " ".join(args), flush=True)
+    p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         encoding="utf-8", errors="replace")
+    seen = []
+    for line in p.stdout:
+        sys.stdout.write(line)
+        seen.append(line)
+    if p.wait() != 0:
+        raise subprocess.CalledProcessError(p.returncode, args)
+    bad = patch_mismatches("".join(seen))
+    if bad:
+        for f in bad:
+            print("build64: %s has another signature in a patch:" % f[0], file=sys.stderr)
+            for params, obj in f[1:]:
+                print("    (%s) in %s" % (params, obj), file=sys.stderr)
+        sys.exit("build64: an overlay patch's prototype or type differs from the game's "
+                 "(a struct or union must be declared whole: its shape decides how it is passed)")
 
 
 def tool_paths(fetch):
@@ -136,7 +190,7 @@ def main():
     if a.relay is not None:
         args.append("-DEIDOS_DEFAULT_RELAY=%s" % a.relay)
     run(args)
-    run(["cmake", "--build", mod, "--target", "eidos_boot"])
+    run_module_build(["cmake", "--build", mod, "--target", "eidos_boot"])
 
     # stage two: the program
     args = ["cmake", "-S", os.path.join(ROOT, "host"), "-B", host] + gen + [

@@ -76,9 +76,16 @@ struct BtlEventFactor;
 #define CLIENT_SIDE(client)     (*(struct BtlSide **)((u8 *)(client) + 0x004))
 #define CLIENT_FIELD(client)    (*(struct BtlFieldState **)((u8 *)(client) + 0x034))
 
-/* btl_pokeparam_types.h: a status's duration word */
+/* btl_pokeparam_types.h: the whole union, every member: its shape decides how WebAssembly passes and returns
+ * it (one member: a plain i32; the game's: through a hidden pointer), and the two must agree */
 union SickCont {
     u32 raw;
+    struct { u32 kind : 3; u32 paramLow : 6; u32 paramHigh : 6; u32 flags : 17; } byPart;
+    struct { u32 kind : 3; u32 index : 6; u32 value : 16; u32 flagsWide : 7; } byValue;
+    struct { u32 kind : 3; u32 skip : 12; u32 value : 16; u32 extra : 1; } wideParam;
+    struct { u32 kind : 3; u32 skip : 22; u32 flag : 1; u32 extra : 6; } flagMid;
+    struct { u32 kind : 3; u32 skip : 28; u32 flag : 1; } flagHigh;
+    struct { u32 kind : 3; u32 index : 6; u32 extra : 23; } indexOnly;
 };
 
 #define BTL_MOVE_STRUGGLE       0xA5

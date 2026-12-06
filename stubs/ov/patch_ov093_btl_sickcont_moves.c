@@ -12,8 +12,16 @@ typedef unsigned int u32;
 
 /* btl_pokeparam_types.h: union SickCont, byValue: kind 3 bits, index (the
  * turns) 6 bits, value 16 bits */
+/* btl_pokeparam_types.h: the whole union, every member: its shape decides how WebAssembly passes and returns
+ * it (one member: a plain i32; the game's: through a hidden pointer), and the two must agree */
 union SickCont {
     u32 raw;
+    struct { u32 kind : 3; u32 paramLow : 6; u32 paramHigh : 6; u32 flags : 17; } byPart;
+    struct { u32 kind : 3; u32 index : 6; u32 value : 16; u32 flagsWide : 7; } byValue;
+    struct { u32 kind : 3; u32 skip : 12; u32 value : 16; u32 extra : 1; } wideParam;
+    struct { u32 kind : 3; u32 skip : 22; u32 flag : 1; u32 extra : 6; } flagMid;
+    struct { u32 kind : 3; u32 skip : 28; u32 flag : 1; } flagHigh;
+    struct { u32 kind : 3; u32 index : 6; u32 extra : 23; } indexOnly;
 };
 
 #define SICKCONT_KIND_TURNS 2
