@@ -207,6 +207,7 @@ typedef struct NameState {
     void *w;
     void *args;             /* NameInArgs: the port's keyboard has its own */
     int kind, species, form, maxlen, len;
+    int gender;             /* a Pokemon's: 0 male, 1 female, 2 none (the game shows no mark for 2) */
     int page, shift, gx, gy, busy;
     u16 text[12];
     const Byte *grid;       /* the current page's member (width, height, cells) */
@@ -232,6 +233,7 @@ static int name_read(NameState *s)
     s->kind = (int)rd32(args, 0x00);
     s->species = rd16(args, 0x04);      /* NameInArgs (ov010/namein_args.h) */
     s->form = rd16(args, 0x06) & 0xFF;
+    s->gender = s->kind == 1 ? rd16(args, 0x06) >> 8 : 2;      /* (traits: the gender in the high byte) */
     s->maxlen = (int)rd32(args, 0x18);
     s->len = rd16(w, NW_FIELD + 0x1E);
     for (i = 0; i < 11; i++) {
@@ -700,10 +702,10 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     } else if (s.kind == 0) {
         img = ui_overworld(s.species == 1 ? 33 : 0, 0, (int)((in->frame / 10) & 3));
     }
-    if (s.kind == 1 && ui_mon_front_anim((u16)s.species, 0, 0, NULL, NULL) != NULL) {
-        /* the Pokemon being named, as its summary shows it */
+    if (s.kind == 1 && ui_mon_front_form_anim((u16)s.species, (u8)s.form, 0, 0, NULL, NULL) != NULL) {
+        /* the Pokemon being named, as its summary shows it (in its form) */
         ui_panel(c, x0, y, icon, icon, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY2, UI_EDGE, 255);
-        ui_mon_front_draw(c, (u16)s.species, 0, in->frame, x0, y, icon, icon);
+        ui_mon_front_form_draw(c, (u16)s.species, (u8)s.form, 0, in->frame, x0, y, icon, icon);
         field_x = x0 + icon + 8;
     } else if (img != NULL) {
         int ik = imin(3, imax(1, (icon - 4) / imax(imax(img->w, img->h), 1)));
@@ -748,7 +750,16 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 UI_EDGE, UI_FONT_LARGE, 1);
     }
     text_of(s.text, s.len, buf, sizeof(buf));
-    ui_field(c, field_x, y + row_a_h - 18, field_w, buf, imax(0, s.maxlen - s.len), acc);
+    if (s.gender == 0 || s.gender == 1) {
+        /* the Pokemon's gender, as the game's screen shows it beside the name: its mark at the field's right end */
+        const int mark_w = 14;
+
+        ui_field(c, field_x, y + row_a_h - 18, field_w - mark_w, buf, imax(0, s.maxlen - s.len), acc);
+        ui_gender(c, field_x + field_w - mark_w + 4, y + row_a_h - 18 + ui_text_y(18, UI_FONT_LARGE), s.gender,
+                  UI_FONT_LARGE);
+    } else {
+        ui_field(c, field_x, y + row_a_h - 18, field_w, buf, imax(0, s.maxlen - s.len), acc);
+    }
     y += row_a_h + 6 + (narrow ? 18 : 0);
 
     /* the bottom bar: DELETE, SPACE, (Shift,) OK, each a cell of the game's
