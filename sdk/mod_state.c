@@ -91,6 +91,7 @@
 #include "mod_context.h"
 #include "overlay.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 /* The heap the bag, item and withdraw calls take: the game's main heap,
@@ -485,9 +486,12 @@ static int g_whiteout_wait;
 
 /* Forget every binding and every queued move: at power-on and at every
  * reset (bw_port_reset). */
+static void learn_forget(void);
+
 void bw_mod_state_reset(void)
 {
     g_game_data = NULL;
+    learn_forget();
     g_battle_main = NULL;
     g_battle_wild = -1;
     g_field_player = NULL;
@@ -1833,28 +1837,38 @@ extern void POKE_PERSONAL_LoadDataDirect(u32 species, int form, void *dst)
 #define BW_LEARNSET_BYTES   0x68u
 #define BW_EGG_MOVE_ARC     0x7Bu
 
-static s32 state_species_learns(u16 species, u16 form, u16 move, u8 level)
-{
-    s32 how = 0;
+/* What was read of a species for state_species_learns: its level-up table, and for each move whether a machine
+ * teaches it (2) and whether it is an egg move (4).  A mod may ask about every move of a species (Smart Trainers:
+ * 559 questions for each of the player's Pokemon at a battle's first hit), and each answer read the level-up
+ * table, about a hundred machine records and the egg moves from the game's files again: the game stood still for
+ * a third of a second (#71).  The last few species asked about are kept; all are dropped at a reset (the files a
+ * mod replaces are chosen when the game starts). */
+#define LEARN_KEPT 12u
 
-    /* the species data opens with the game (as state_species_value) */
-    if (species == 0u || species > BW_SPECIES_MAX || move == 0u || move > BW_MOVE_MAX ||
-        g_game_data == NULL) {
-        return -1;
-    }
+typedef struct LearnKept {
+    u16 species, form;
+    u32 used;                               /* when it was last asked about (g_learn_clock) */
+    u16 levelup[BW_LEARNSET_BYTES / 2u];    /* (move, level) pairs, ending with 0xFFFF */
+    u8 how[BW_MOVE_MAX + 1u];               /* per move: 2 a machine, 4 an egg move */
+} LearnKept;
+
+static LearnKept *g_learn;
+static u32 g_learn_n, g_learn_clock;
+
+static void learn_forget(void)
+{
+    g_learn_n = 0;
+}
+
+static void learn_read(LearnKept *k, u16 species, u16 form)
+{
+    memset(k, 0, sizeof(*k));
+    k->species = species;
+    k->form = form;
+    memset(k->levelup, 0xFF, sizeof(k->levelup));
     /* the level-up table: (move, level) pairs ending with 0xFFFF */
     if (POKE_PERSONAL_LoadDataDirect != NULL) {
-        u16 table[BW_LEARNSET_BYTES / 2u];
-        u32 i;
-
-        memset(table, 0xFF, sizeof(table));
-        POKE_PERSONAL_LoadDataDirect(species, (int)form, table);
-        for (i = 0; i + 1u < BW_LEARNSET_BYTES / 2u && table[i] != 0xFFFFu; i += 2u) {
-            if (table[i] == move && (level == 0u || table[i + 1u] <= level)) {
-                how |= 1;
-                break;
-            }
-        }
+        POKE_PERSONAL_LoadDataDirect(species, (int)form, k->levelup);
     }
     /* the machines: TM01 to TM92 and HM01 to HM06 are items 0x148 to
      * 0x1A9, TM93 to TM95 items 0x26A to 0x26C */
@@ -1863,22 +1877,28 @@ static s32 state_species_learns(u16 species, u16 form, u16 move, u8 level)
         u32 item;
 
         for (item = 0x148u; item <= 0x26Cu; item++) {
+            u32 mv;
+
             if (item == 0x1AAu) {
                 item = 0x26Au;
             }
-            if (FILE_UTIL_GetMachineMove((u16)item) == move &&
+            mv = FILE_UTIL_GetMachineMove((u16)item);
+            if (mv != 0u && mv <= BW_MOVE_MAX && (k->how[mv] & 2u) == 0u &&
                 POKE_TOOL_CheckSpeciesTmCompat(species, form, (s32)FILE_UTIL_GetId(item)) != 0u) {
-                how |= 2;
-                break;
+                k->how[mv] |= 2u;
             }
         }
         /* the TMs mods add (TM96 on: bits 101..127, machine_items.txt) */
-        for (item = 101u; (how & 2) == 0 && item < 128u; item++) {
-            u32 it = bw_machine_item_of_bit(item);
+        for (item = 101u; item < 128u; item++) {
+            u32 it = bw_machine_item_of_bit(item), mv;
 
-            if (it != 0u && FILE_UTIL_GetMachineMove((u16)it) == move &&
+            if (it == 0u) {
+                continue;
+            }
+            mv = FILE_UTIL_GetMachineMove((u16)it);
+            if (mv != 0u && mv <= BW_MOVE_MAX && (k->how[mv] & 2u) == 0u &&
                 POKE_TOOL_CheckSpeciesTmCompat(species, form, (s32)item) != 0u) {
-                how |= 2;
+                k->how[mv] |= 2u;
             }
         }
     }
@@ -1890,15 +1910,70 @@ static s32 state_species_learns(u16 species, u16 form, u16 move, u8 level)
             u32 n = egg[0], i;
 
             for (i = 1; i <= n && i < 64u; i++) {
-                if (egg[i] == move) {
-                    how |= 4;
-                    break;
+                if (egg[i] != 0u && egg[i] <= BW_MOVE_MAX) {
+                    k->how[egg[i]] |= 4u;
                 }
             }
             GFL_HEAP_Free(egg);
         }
     }
-    return how;
+}
+
+/* The kept answers of a species, read now when it is not among them (the one asked about longest ago makes room). */
+static const LearnKept *learn_of(u16 species, u16 form)
+{
+    u32 i, at = 0;
+
+    if (g_learn == NULL) {
+        g_learn = (LearnKept *)malloc(LEARN_KEPT * sizeof(*g_learn));
+        if (g_learn == NULL) {
+            return NULL;
+        }
+        g_learn_n = 0;
+    }
+    g_learn_clock++;
+    for (i = 0; i < g_learn_n; i++) {
+        if (g_learn[i].species == species && g_learn[i].form == form) {
+            g_learn[i].used = g_learn_clock;
+            return &g_learn[i];
+        }
+    }
+    if (g_learn_n < LEARN_KEPT) {
+        at = g_learn_n++;
+    } else {
+        for (i = 1; i < LEARN_KEPT; i++) {
+            if (g_learn[i].used < g_learn[at].used) {
+                at = i;
+            }
+        }
+    }
+    learn_read(&g_learn[at], species, form);
+    g_learn[at].used = g_learn_clock;
+    return &g_learn[at];
+}
+
+static s32 state_species_learns(u16 species, u16 form, u16 move, u8 level)
+{
+    const LearnKept *k;
+    s32 how = 0;
+    u32 i;
+
+    /* the species data opens with the game (as state_species_value) */
+    if (species == 0u || species > BW_SPECIES_MAX || move == 0u || move > BW_MOVE_MAX ||
+        g_game_data == NULL) {
+        return -1;
+    }
+    k = learn_of(species, form);
+    if (k == NULL) {
+        return -1;
+    }
+    for (i = 0; i + 1u < BW_LEARNSET_BYTES / 2u && k->levelup[i] != 0xFFFFu; i += 2u) {
+        if (k->levelup[i] == move && (level == 0u || k->levelup[i + 1u] <= level)) {
+            how |= 1;
+            break;
+        }
+    }
+    return how | (s32)k->how[move];
 }
 
 static u32 state_play_seconds(void)
