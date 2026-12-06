@@ -1994,17 +1994,60 @@ static void cutin_view(EidosUiView *view, const FieldNow *f, int cw, int ch)
  * ov021/shortcut_menu.c: list +0x04, window +0x08), or NULL.
  */
 extern int ov010_EVENT_SHORTCUT_MENU_MainEvent(void *event, int *seq, void *work) WEAK;
+/* (the events it starts: the chosen screen's, and the one back from it) */
+extern int ov010_EVENT_SHORTCUT_MENU_ProcEventMain(void *event, int *seq, void *work) WEAK;
+extern int ov010_EVENT_SHORTCUT_MENU_ReturnEvent(void *event, int *seq, void *work) WEAK;
 
-/* The shortcut's event runs (at any step: its list opening or closing). */
-static int shortcut_event(const FieldNow *f)
+/* The game's list is on its screen: the shortcut's event runs (its list slides in, waits, or slides out), or an
+ * event under the one that opens the chosen screen or comes back from it (the field's fade to that screen and
+ * back).  Not under the events a choice starts on the field itself (the Bicycle, the Dowsing Machine): those
+ * stay as they are.  A GameEvent: +0 the event that started it, +4 its function. */
+static int shortcut_any(const FieldNow *f)
+{
+    u8 *ev;
+    int depth;
+
+    if (GAMESYSTEM_GetEvent == NULL) {
+        return 0;
+    }
+    ev = (u8 *)GAMESYSTEM_GetEvent(f->gs);
+    if (ev != NULL && ov010_EVENT_SHORTCUT_MENU_MainEvent != NULL
+        && (uintptr_t)rd32(ev + 4) == (uintptr_t)ov010_EVENT_SHORTCUT_MENU_MainEvent) {
+        return 1;
+    }
+    for (depth = 0; ev != NULL && depth < 8; depth++) {
+        const uintptr_t fn = (uintptr_t)rd32(ev + 4);
+
+        if ((ov010_EVENT_SHORTCUT_MENU_ProcEventMain != NULL && fn == (uintptr_t)ov010_EVENT_SHORTCUT_MENU_ProcEventMain)
+            || (ov010_EVENT_SHORTCUT_MENU_ReturnEvent != NULL && fn == (uintptr_t)ov010_EVENT_SHORTCUT_MENU_ReturnEvent)) {
+            return 1;
+        }
+        ev = rdp(ev);
+    }
+    return 0;
+}
+
+/* The shortcut's event: its step, or -1 when it is not the event that runs. */
+static int shortcut_step(const FieldNow *f)
 {
     u8 *ev;
 
     if (GAMESYSTEM_GetEvent == NULL || ov010_EVENT_SHORTCUT_MENU_MainEvent == NULL) {
-        return 0;
+        return -1;
     }
     ev = (u8 *)GAMESYSTEM_GetEvent(f->gs);
-    return ev != NULL && (uintptr_t)rd32(ev + 4) == (uintptr_t)ov010_EVENT_SHORTCUT_MENU_MainEvent && rd32(ev + 8) <= 4u;
+    if (ev == NULL || (uintptr_t)rd32(ev + 4) != (uintptr_t)ov010_EVENT_SHORTCUT_MENU_MainEvent) {
+        return -1;
+    }
+    return (int)rd32(ev + 8);
+}
+
+/* The shortcut's event runs, its list opening or up (steps 0 to 4). */
+static int shortcut_event(const FieldNow *f)
+{
+    const int step = shortcut_step(f);
+
+    return step >= 0 && step <= 4;
 }
 
 static u8 *shortcut_now(const FieldNow *f)
@@ -2904,8 +2947,10 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         cutin_view(view, &f, cw, ch);
     }
     choosing = !plain_field() && field_choices(c, in, &f);
-    if (g_shortcut_open) {
-        view->hide_2d = 1;              /* the game's own list on its screen */
+    if (g_shortcut_open || shortcut_any(&f)) {
+        /* the game's own list on its screen: hidden for as long as the shortcut's events run, also while the
+         * list slides in before ours shows, out after B, and while the field fades to a chosen screen (#72) */
+        view->hide_2d = 1;
     }
     if (choosing) {
         /* a choice list is open: its own clicks (field_choices) */
