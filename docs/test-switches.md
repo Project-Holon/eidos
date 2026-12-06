@@ -30,6 +30,9 @@ game. The code is in `engine/ui/ui.c` unless noted.
 | `EIDOS_MAP_EDGES_BUILD="[MATRIX@]CX,CZ[!]:RECIPE\|..."` | Builds a map block from a recipe (`sdk/map_blocks.c`, `+` for the recipe's spaces) and puts it into that cell of the map grid (the overworld's when no `MATRIX@` is given). `!` puts it in place of the block the game has there. A cell west or east of a small map's grid (a negative `CX`, or one past its width) is one of its outside cells. `tools/map_edge_recipes.py --env` prints the value for the built-in recipes. |
 | `EIDOS_MAP_EDGES_COPY="CX,CZ=BLOCK;..."`, `EIDOS_MAP_EDGES_FILL="MATRIX:CX,CZ=BLOCK;..."` | A byte copy of a block as a new one in that cell, and one of the game's blocks in an empty cell: to try a fill before it goes into the table. |
 | `EIDOS_MAP_EDGES_HEAP=0` | Leaves the field's memory as the game sizes it: no wider window of map blocks, so no neighbouring map and no outside cells. For a picture of the game as it was. |
+| `EIDOS_FIELD_CLOUDS=0` | No clouds in the sky past a map's edge (the Pokémon League on wide screens, `sdk/field_clouds.c`). |
+| `EIDOS_FIELD_CLOUDS_TRACE=1` | Logs the field camera and the cloud layer once a second. |
+| `EIDOS_FIELD_CLOUDS_AT="ZONE:Y"` | Puts a cloud layer at height Y (map units) in that zone, to try one where the table has none. |
 | `EIDOS_MAP_BLOCKS_LOG=1`, `EIDOS_MAP_BLOCKS_DUMP=DIR` | The block builder: each source shape with its texture, and the line a recipe stops at. Each built block also written as `DIR/<member>.bin`. |
 | `EIDOS_DEBUG_WARP="zone x y z dir"` | Warps the player when the field runs. |
 | `EIDOS_DEBUG_WARP_SEASON=1` | With `EIDOS_DEBUG_WARP`: the warp first sets the save's season from the clock, as the game's own map changes do. With `EIDOS_RTC` a test then sees the place in that date's season and calendar weather (the calendar applies only while the two seasons agree). |

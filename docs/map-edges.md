@@ -12,6 +12,7 @@ screens nothing changes.
 | Built cells | Where no block of the game fits, a block is built from a recipe: copies of tile rectangles of the blocks beside it (`k_built`, `sdk/map_blocks.c`). |
 | Outside cells | A small map that is a grid of its own (Anville Town) gets two more slots and built blocks for the cells west and east of its grid (`k_outside`). |
 | A camera stop | At the Driftveil Drawbridge the map really ends: the camera stops at the edge instead (`k_stops`). |
+| Clouds | At the Pokémon League the map ends in the air: the sky past it gets the battles' cloud layer (`sdk/field_clouds.c`). |
 
 Nobody can walk onto a filled or built cell: every tile of a built block is blocked, the fills touch no walkable
 tile, and the grid's size stays the game's. A battle on the real map reads the same grid, so it shows the same

@@ -1051,7 +1051,10 @@ static int snap_grow(void **p, u32 *cap, u32 need, size_t elem)
 static G3dSnapTex *g_snap_pool;
 static u32 g_snap_n_pool, g_snap_cap_pool;
 
-int g3d_hw_snapshot_add_quad(const s32 clip[4][4], const u8 *rgba, u32 w, u32 h)
+/* One more quad after the game's polygons (g3d_hw_snapshot_add_quad and _tiled).  st NULL: the picture once,
+ * corner to corner.  A borrowed picture is not copied and never freed (G3dSnapTex.borrowed). */
+static int add_quad(const s32 clip[4][4], const s32 st[4][2], const u8 *rgba, u32 w, u32 h, u32 teximage,
+                    int borrowed, u64 content, int partial, const u8 rgb[3])
 {
     G3dSnapshot *s = &g_snap;
     u32 v0 = s->n_verts, k;
@@ -1067,15 +1070,21 @@ int g3d_hw_snapshot_add_quad(const s32 clip[4][4], const u8 *rgba, u32 w, u32 h)
         return -1;
     }
     tx = &s->tex[s->n_tex];
-    tx->rgba = (u8 *)malloc((size_t)w * h * 4u);
-    if (tx->rgba == NULL) {
-        return -1;
+    memset(tx, 0, sizeof(*tx));
+    if (borrowed) {
+        tx->rgba = (u8 *)rgba;
+        tx->borrowed = 1;
+    } else {
+        tx->rgba = (u8 *)malloc((size_t)w * h * 4u);
+        if (tx->rgba == NULL) {
+            return -1;
+        }
+        memcpy(tx->rgba, rgba, (size_t)w * h * 4u);
     }
-    memcpy(tx->rgba, rgba, (size_t)w * h * 4u);
     tx->w = w;
     tx->h = h;
-    tx->partial = 0;
-    tx->content = 0;
+    tx->partial = (u8)(partial != 0);
+    tx->content = content;
     for (k = 0; k < 4u; k++) {
         G3dVertex *v = &s->verts[v0 + k];
 
@@ -1084,9 +1093,16 @@ int g3d_hw_snapshot_add_quad(const s32 clip[4][4], const u8 *rgba, u32 w, u32 h)
         v->y = clip[k][1];
         v->z = clip[k][2];
         v->w = clip[k][3];
-        v->s = (k == 1u || k == 2u) ? (s32)(w << 4) : 0;   /* s16.4 texels */
-        v->t = (k >= 2u) ? (s32)(h << 4) : 0;
-        v->r = v->g = v->b = 255;                         /* the texture as it is */
+        if (st != NULL) {
+            v->s = st[k][0];
+            v->t = st[k][1];
+        } else {
+            v->s = (k == 1u || k == 2u) ? (s32)(w << 4) : 0;   /* s16.4 texels */
+            v->t = (k >= 2u) ? (s32)(h << 4) : 0;
+        }
+        v->r = rgb[0];
+        v->g = rgb[1];
+        v->b = rgb[2];
         s->idx[s->n_idx + k] = v0 + k;
     }
     p = &s->polys[s->n_polys];
@@ -1094,7 +1110,7 @@ int g3d_hw_snapshot_add_quad(const s32 clip[4][4], const u8 *rgba, u32 w, u32 h)
     p->count = 4;
     /* opaque, both faces, modulate: what the texture's alpha leaves */
     p->attr = (31u << 16) | (1u << 7) | (1u << 6);
-    p->teximage = 0;                    /* clamped, not flipped */
+    p->teximage = teximage;             /* (only its repeat bits count: the picture is the snapshot's own) */
     p->pltt_base = 0;
     s->poly_tex[s->n_polys] = (s32)s->n_tex;
     s->n_verts += 4u;
@@ -1102,6 +1118,30 @@ int g3d_hw_snapshot_add_quad(const s32 clip[4][4], const u8 *rgba, u32 w, u32 h)
     s->n_polys++;
     s->n_tex++;
     return 0;
+}
+
+int g3d_hw_snapshot_add_quad(const s32 clip[4][4], const u8 *rgba, u32 w, u32 h)
+{
+    static const u8 white[3] = { 255, 255, 255 };   /* the texture as it is */
+
+    return add_quad(clip, NULL, rgba, w, h, 0, 0, 0, 0, white);
+}
+
+int g3d_hw_snapshot_add_quad_tiled(const s32 clip[4][4], const s32 st[4][2], const u8 *rgba, u32 w, u32 h,
+                                   u64 content, int partial, const u8 rgb[3])
+{
+    /* repeat on s and t (TEXIMAGE_PARAM bits 16 and 17) */
+    return add_quad(clip, st, rgba, w, h, (1u << 16) | (1u << 17), 1, content, partial, rgb);
+}
+
+u16 g3d_hw_light_color(u32 i)
+{
+    return i < 4u ? g_hw.light.color[i] : 0u;
+}
+
+u32 g3d_hw_snapshot_clear_color(void)
+{
+    return g_snap.clear_color;
 }
 
 static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
@@ -1119,14 +1159,19 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
     if (snap_grow((void **)&g_snap_pool, &g_snap_cap_pool, s->n_tex,
                   sizeof(*g_snap_pool)) != 0) {
         for (i = 0; i < s->n_tex; i++) {
-            free(s->tex[i].rgba);
+            if (!s->tex[i].borrowed) {
+                free(s->tex[i].rgba);
+            }
         }
         g_snap_n_pool = 0;
     } else {
+        /* (a borrowed picture is its owner's: neither kept for reuse nor freed) */
+        g_snap_n_pool = 0;
         for (i = 0; i < s->n_tex; i++) {
-            g_snap_pool[i] = s->tex[i];
+            if (!s->tex[i].borrowed) {
+                g_snap_pool[g_snap_n_pool++] = s->tex[i];
+            }
         }
-        g_snap_n_pool = s->n_tex;
     }
     for (i = 0; i < s->n_tex; i++) {
         s->tex[i].rgba = NULL;
@@ -1193,6 +1238,7 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
                     continue;
                 }
                 s->tex[s->n_tex].content = content;
+                s->tex[s->n_tex].borrowed = 0;
                 s->tex[s->n_tex].rgba = (u8 *)malloc(bytes);
                 if (s->tex[s->n_tex].rgba == NULL) {
                     free(seen);

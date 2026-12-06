@@ -405,6 +405,11 @@ void g3d_mtx_set_view_scale(fx32 kx, fx32 ky)
     }
 }
 
+fx32 g3d_mtx_view_shift(void)
+{
+    return g_view_sx;
+}
+
 void g3d_mtx_view_scale(fx32 *kx, fx32 *ky)
 {
     if (kx != NULL) {

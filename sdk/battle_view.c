@@ -577,8 +577,11 @@ static void effect_sprites(void)
 }
 
 /* The renderer's side: the frame's camera and the scene. */
+extern void eidos_field_clouds_frame(void);     /* sdk/field_clouds.c */
+
 static void backdrop_hook(G3dBackdrop *out)
 {
+    eidos_field_clouds_frame();         /* (a field frame: the sea of clouds, where the zone has one) */
     if (!g_frame.valid) {
         /* no battle frame: the map made at the encounter goes to the GPU while the field and the encounter's effect
          * show, a little a frame (what is left of it goes over the battle's blank frames: below) */

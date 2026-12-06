@@ -161,6 +161,7 @@ void  g3d_mtx_set_view_scale(fx32 kx, fx32 ky);
 /* The view moved sideways by sx (fx32, in the clip space's -1..1 units after the scale): a wide screen's
  * camera stopped at a map edge (sdk/map_edges.c).  0: centred. */
 void  g3d_mtx_set_view_shift(fx32 sx);
+fx32  g3d_mtx_view_shift(void);
 void  g3d_mtx_view_scale(fx32 *kx, fx32 *ky);
 u32   g3d_mtx_view_scale_generation(void);
 

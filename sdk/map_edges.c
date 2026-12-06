@@ -190,11 +190,29 @@ extern void ov010_FLDMMDL_GetPos(const void *mmdl, EdgeVec *out) __attribute__((
 extern void g3d_mtx_set_view_shift(int sx);
 extern void g3d_mtx_view_scale(int *kx, int *ky);
 
+static void *g_field;                   /* the field, while it runs */
+static unsigned g_field_steps;          /* its steps so far */
+
+/* The field while it runs (NULL: none), and how many steps it has taken: a count that moved since
+ * the last frame says the field drew that frame (sdk/field_clouds.c). */
+void *eidos_map_edges_field(unsigned *steps)
+{
+    if (steps != NULL) {
+        *steps = g_field_steps;
+    }
+    return g_field;
+}
+
 /* stubs/ov/patch_ov021_fieldmap.c: after each step of the field (NULL: the field has ended). */
 void eidos_map_edges_camera(void *fieldMap)
 {
     float shift = 0.0f;
     unsigned i;
+
+    g_field = fieldMap;
+    if (fieldMap != NULL) {
+        g_field_steps++;
+    }
 
     if (fieldMap != NULL && on() && ov021_FIELDMAP_GetMmdlSys != NULL && ov010_FLDMMDL_GetPos != NULL) {
         void *sys = ov021_FIELDMAP_GetMmdlSys(fieldMap);

@@ -150,6 +150,10 @@ typedef struct G3dSnapTex {
     u64 content;            /* what the texels were decoded from (hash),
                              * the same from frame to frame while the
                              * texture is; 0 when unknown              */
+    u8 borrowed;            /* rgba is not the snapshot's: a picture that
+                             * stays as it is for as long as the program
+                             * runs (g3d_hw_snapshot_add_quad_tiled), never
+                             * freed or reused by the snapshot          */
     u8 cap;                 /* read from the last display capture
                              * (g2d_hw_last_capture), a 256-wide direct
                              * colour texture: its texel (0, 0) is the
@@ -216,6 +220,19 @@ void g3d_hw_set_backdrop_hook(G3dBackdropHook hook);
  * y, z, w), top left, top right, bottom right, bottom left; the RGBA image
  * (w x h, alpha 0 or 255) is copied.  0 when added. */
 int g3d_hw_snapshot_add_quad(const s32 clip[4][4], const u8 *rgba, u32 w, u32 h);
+/* The same with a picture that repeats: st are the corners' texture
+ * coordinates (s16.4 texels, any size: the picture repeats on s and t), rgb
+ * the vertex colour the texture is multiplied by.  The picture is not
+ * copied: it must stay as it is for as long as the program runs.  content
+ * names it (non-zero, the same for the same picture, so a renderer sends it
+ * to the GPU once); partial says some texel's alpha lies between 0 and 255. */
+int g3d_hw_snapshot_add_quad_tiled(const s32 clip[4][4], const s32 st[4][2], const u8 *rgba, u32 w, u32 h,
+                                   u64 content, int partial, const u8 rgb[3]);
+/* The colour of light i (0 to 3) as the game last set it (LIGHT_COLOR,
+ * BGR555), and the clear colour of the snapshot being built (from a
+ * backdrop hook: CLEAR_COLOR, BGR555 in bits 0 to 14). */
+u16 g3d_hw_light_color(u32 i);
+u32 g3d_hw_snapshot_clear_color(void);
 
 typedef struct G3dSnapshot {
     u32 serial;             /* g3d_hw_frame_count() when it was taken     */
