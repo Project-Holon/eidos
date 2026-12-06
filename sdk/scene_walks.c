@@ -104,6 +104,7 @@ extern short ov010_FLDMMDL_GetGridNowY(void *mmdl) WEAK;
 extern short ov010_FLDMMDL_GetGridNowZ(void *mmdl) WEAK;
 extern void  ov010_FLDMMDL_GetPos(const void *mmdl, Vec *out) WEAK;
 extern void  ov010_FLDMMDL_SetStatusBitVanish(void *mmdl, int flag) WEAK;
+extern void  ov010_FLDMMDL_UpdateDraw(void *mmdl) WEAK;
 extern void  ov010_FLDMMDL_OnMoveBitMovePause(void *mmdl) WEAK;
 extern void  ov010_FLDMMDL_SetMoveBitAttrEffectOff(void *mmdl, int flag) WEAK;
 extern void  ov010_FLDMMDL_InitGridPosition(void *mmdl, u32 x, u32 y, u32 z, u16 dir) WEAK;
@@ -563,6 +564,18 @@ static int read_list(const u8 *p, short *out)
     }
 }
 
+/* A hidden character shown again, drawn from this step on.  The game copies a character's shown or hidden state
+ * to its picture in its own update (FLDMMDL_UpdateDraw), once every two frames, before this code runs: a character
+ * only marked as shown here stayed unseen until the next one, so where it takes the place of one removed in the
+ * same step (the end of a walk that hands over to the script's own character) nobody stood there for two frames. */
+static void show_now(void *m)
+{
+    ov010_FLDMMDL_SetStatusBitVanish(m, 0);
+    if (ov010_FLDMMDL_UpdateDraw != NULL) {
+        ov010_FLDMMDL_UpdateDraw(m);
+    }
+}
+
 static void walk_end(Walk *w)
 {
     void *m = Search(g_sys, (u32)w->obj);
@@ -582,7 +595,7 @@ static void walk_end(Walk *w)
         void *o = Search(g_sys, (u32)w->other);
 
         if (o != NULL) {
-            ov010_FLDMMDL_SetStatusBitVanish(o, 0);
+            show_now(o);
         }
         w->other = -1;
         w->keep = 0;
@@ -871,6 +884,7 @@ static int do_add(SceneVm *vm, int op, int file, int off, u8 *ops)
         } else {
             ov010_FLDMMDL_SetStatusBitVanish(m, 1);
             w->other = obj;
+            w->dir = (int)ov010_FLDMMDL_GetDirDisp(m);  /* (the walk ends facing as the one it becomes does) */
         }
     }
     if (e != NULL && e->npts > 1 && (w = walk_new(obj, 'e')) != NULL) {
@@ -957,7 +971,7 @@ static int do_delete(SceneVm *vm, int file, int off, u8 *ops)
             void *o = Search(g_sys, (u32)t->obj2);
 
             if (o != NULL) {
-                ov010_FLDMMDL_SetStatusBitVanish(o, 0);
+                show_now(o);
             }
         }
         ov010_FLDMMDL_DeleteMmdl(m);
@@ -1189,7 +1203,7 @@ static void finish_removed(void)
                 void *o = Search(g_sys, (u32)w->other);
 
                 if (o != NULL) {
-                    ov010_FLDMMDL_SetStatusBitVanish(o, 0);
+                    show_now(o);
                 }
             }
             ov010_FLDMMDL_DeleteMmdl(m);
@@ -1242,7 +1256,7 @@ void eidos_scene_field(void *gameSystem, void *fieldMap)
 
         if (m == NULL || ov010_FLDMMDL_CheckMoveBit(m, BIT_FLIGHT) != 0) {
             if (m != NULL) {
-                ov010_FLDMMDL_SetStatusBitVanish(m, 0);
+                show_now(m);
             }
             g_fly[i--] = g_fly[--g_nfly];
         }
