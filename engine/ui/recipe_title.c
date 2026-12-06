@@ -196,8 +196,9 @@ static int clampi(int v, int lo, int hi)
 #define LOGO_W   256
 #define LOGO_H   192
 
-static u8 g_logo_px[LOGO_W * LOGO_H * 4];
-static UiImage g_logo = { 0, 0, g_logo_px };
+#define LOGO_BYTES ((size_t)LOGO_W * LOGO_H * 4)
+static u8 *g_logo_px;           /* LOGO_BYTES, taken at the first load (the 32-bit program's room) */
+static UiImage g_logo;
 static int g_logo_have;         /* 0 not tried, 1 loaded, -1 failed */
 
 static void logo_load(void)
@@ -220,6 +221,10 @@ static void logo_load(void)
         return;
     }
     g_logo_have = -1;
+    if (g_logo_px == NULL && (g_logo_px = (u8 *)malloc(LOGO_BYTES)) == NULL) {
+        return;
+    }
+    g_logo.rgba = g_logo_px;
     if (bw_arc_open(&arc, LOGO_ARC) != 0) {
         return;
     }
@@ -231,7 +236,7 @@ static void logo_load(void)
     have_nscr = scr != NULL && g2d_nscr_parse(&nscr, scr, scr_n) == 0;
     if (have_ncgr && have_nscr && pal != NULL && g2d_palette_append_nclr(&colors, pal, pal_n) == 0
         && ncgr.bytes_per_tile == 64) {
-        memset(g_logo_px, 0, sizeof g_logo_px);
+        memset(g_logo_px, 0, LOGO_BYTES);
         for (ty = 0; ty < nscr.tiles_high && ty * 8 < LOGO_H; ty++) {
             for (tx = 0; tx < nscr.tiles_wide && tx * 8 < LOGO_W; tx++) {
                 u16 e = nscr.entries[ty * nscr.tiles_wide + tx];

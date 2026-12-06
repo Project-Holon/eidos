@@ -281,7 +281,8 @@ static int mg_wrapped(EidosUiCtx *c, int x, int y, int width, int step, int font
 /* The game's cyan backdrop, filling the window, darkened under the
  * interface.  It is the upper screen while the menu is up; the album and
  * the fades change that screen, so the last good picture is kept. */
-static u8 g_back[256 * 192 * 4];
+#define MG_SCREEN_BYTES ((size_t)256 * 192 * 4)
+static u8 *g_back;              /* MG_SCREEN_BYTES, taken at the first use (the 32-bit program's room) */
 static int g_back_have;
 
 static void mg_backdrop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, int take)
@@ -308,8 +309,8 @@ static void mg_backdrop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, i
         for (i = 0; i < 256 * 192; i += 97, n++) {
             cyan += (scr[i * 4 + 1] + scr[i * 4 + 2]) / 2 - scr[i * 4];
         }
-        if (cyan / n > 60) {
-            memcpy(g_back, scr, sizeof g_back);
+        if (cyan / n > 60 && (g_back != NULL || (g_back = (u8 *)malloc(MG_SCREEN_BYTES)) != NULL)) {
+            memcpy(g_back, scr, MG_SCREEN_BYTES);
             g_back_have = 1;
             break;
         }
@@ -1380,7 +1381,7 @@ static int bcomp_match(void)
     return bc_work() != NULL;
 }
 
-static u8 g_bc_back[256 * 192 * 4];
+static u8 *g_bc_back;           /* MG_SCREEN_BYTES, as g_back */
 static int g_bc_back_have;
 
 static void bcomp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -1420,8 +1421,9 @@ static void bcomp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 best_white = white;
             }
         }
-        if (best >= 0 && best_white < 40) {
-            memcpy(g_bc_back, eidos_ui_screen(in, best), sizeof g_bc_back);
+        if (best >= 0 && best_white < 40
+            && (g_bc_back != NULL || (g_bc_back = (u8 *)malloc(MG_SCREEN_BYTES)) != NULL)) {
+            memcpy(g_bc_back, eidos_ui_screen(in, best), MG_SCREEN_BYTES);
             g_bc_back_have = 1;
         }
     }
