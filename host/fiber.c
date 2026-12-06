@@ -350,10 +350,45 @@ void w2c_eidos_fiber_exit(struct w2c_eidos *e, u32 id)
     abort();
 }
 
+#if defined(_WIN32)
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+#if defined(_MSC_VER)
+#define FIBER_TLS __declspec(thread)
+#else
+#define FIBER_TLS __thread
+#endif
+#endif
+
+/*
+ * The program's waits (the frame pacer's between frames, a game thread's).
+ * On Windows, Sleep() ends on the system timer's tick, 15.6 ms unless some
+ * program asks for a finer one: a 2 ms wait took 15.6 or 31 ms, so frames
+ * came late in bursts (#71).  A high resolution waitable timer (Windows 10
+ * 1803 on) ends on time; Sleep() stays for a system that has none.  One
+ * timer per host thread (the job thread waits too).
+ */
 void w2c_eidos_sleep_ns(struct w2c_eidos *e, u64 ns)
 {
     (void)e;
 #if defined(_WIN32)
+    static FIBER_TLS HANDLE timer;
+    static FIBER_TLS int tried;
+
+    if (!tried) {
+        tried = 1;
+        timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    }
+    if (timer != NULL && ns > 0u) {
+        LARGE_INTEGER due;
+
+        due.QuadPart = -(LONGLONG)((ns + 99u) / 100u);      /* relative, in 100 ns steps */
+        if (SetWaitableTimerEx(timer, &due, 0, NULL, NULL, NULL, 0)
+            && WaitForSingleObject(timer, INFINITE) == WAIT_OBJECT_0) {
+            return;
+        }
+    }
     Sleep((DWORD)((ns + 999999u) / 1000000u));
 #else
     struct timespec ts;
