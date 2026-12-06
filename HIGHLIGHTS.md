@@ -13,7 +13,7 @@ ROM hacks, bigger mods, unlimited saves, faster consoles.
 - **Custom Pokémon & Types**: Mods can add species, forms, types, TMs, and Poké Balls.
 - **Newer Battle Effects**: Mods can add terrains, moves, and abilities from later games.
 - **Unlimited Save Slots**: Keep as many single-player and co-op saves as you want.
-- **Upgraded One-Screen Mode**: Rebuilt Hall of Fame, redrawn maps, and fixed widescreen cutscenes.
+- **Upgraded One-Screen Mode**: Rebuilt Hall of Fame, redrawn maps, widescreen cutscene and map fixes.
 - **Fast-Forward & Controls**: Rebind fast-forward with toggle and speed modes, plus in-game settings.
 - **Switch & Vita**: Full-speed overworld, mods, and online play, tested in emulators.
 - **Faster Loading**: Prebuilt 3D battle models and quicker file reads cut stutters.
