@@ -267,6 +267,7 @@ static void op_destroy(EidosGpu *g)
         if (s->capa != NULL) SDL_ReleaseGPUTexture(s->dev, s->capa);
         if (s->scene != NULL) SDL_ReleaseGPUTexture(s->dev, s->scene);
         if (s->frozen != NULL) SDL_ReleaseGPUTexture(s->dev, s->frozen);
+        if (s->wide != NULL) SDL_ReleaseGPUTexture(s->dev, s->wide);
         if (s->p_present != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, s->p_present);
         if (s->p_blur != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, s->p_blur);
         if (s->p_canvas != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, s->p_canvas);
@@ -691,6 +692,50 @@ static void keep_screens(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     bi.filter = SDL_GPU_FILTER_NEAREST;
     SDL_BlitGPUTexture(cmd, &bi);
     s->frozen_ok = 1;
+}
+
+/* The wide picture for an effect the game makes from a picture of its
+ * screen (plat_sdlgpu3d.c, a G3dSnapTex with cap; plat_gl.c
+ * eidos_gl_wide_take): when the game captures the field's screen, the kept
+ * picture of the field (s->frozen, the window's world as last drawn) is
+ * copied into s->wide, and wide_map[] maps a capture pixel (x 0..256, y
+ * 0..192, the DS screen's) to that picture's texture coordinates: u =
+ * map[0] + x * map[2], v = map[1] + y * map[3].  A pixel past the
+ * capture's edges reaches the window's sides.  -1 (and no picture) when
+ * the world is not the field's live one.  Outside any pass of cmd. */
+int sg_wide_take(SdlGpu *s, SDL_GPUCommandBuffer *cmd)
+{
+    SDL_GPUBlitInfo bi;
+    float W, H;
+
+    s->wide_ok = 0;
+    if (!s->on || !s->world || s->has_box || !s->keep || !s->frozen_ok || s->frozen == NULL
+        || s->frozen_w <= 0 || s->frozen_h <= 0 || s->ds.w <= 0 || s->ds.h <= 0) {
+        return -1;
+    }
+    sg_ensure_target(s, &s->wide, &s->wide_w, &s->wide_h, s->frozen_w, s->frozen_h);
+    if (s->wide == NULL) {
+        return -1;
+    }
+    memset(&bi, 0, sizeof bi);
+    bi.source.texture = s->frozen;
+    bi.source.w = (Uint32)s->frozen_w;
+    bi.source.h = (Uint32)s->frozen_h;
+    bi.destination.texture = s->wide;
+    bi.destination.w = (Uint32)s->wide_w;
+    bi.destination.h = (Uint32)s->wide_h;
+    bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    bi.filter = SDL_GPU_FILTER_NEAREST;
+    SDL_BlitGPUTexture(cmd, &bi);
+    W = (float)s->wide_w;
+    H = (float)s->wide_h;
+    /* (the picture's rows are top-down, as the DS rectangle's y) */
+    s->wide_map[0] = (float)s->ds.x / W;
+    s->wide_map[1] = (float)s->ds.y / H;
+    s->wide_map[2] = (float)s->ds.w / 256.f / W;
+    s->wide_map[3] = (float)s->ds.h / 192.f / H;
+    s->wide_ok = 1;
+    return 0;
 }
 
 static void draw_held(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)

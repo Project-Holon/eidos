@@ -150,6 +150,11 @@ typedef struct G3dSnapTex {
     u64 content;            /* what the texels were decoded from (hash),
                              * the same from frame to frame while the
                              * texture is; 0 when unknown              */
+    u8 cap;                 /* read from the last display capture
+                             * (g2d_hw_last_capture), a 256-wide direct
+                             * colour texture: its texel (0, 0) is the
+                             * capture's pixel (cap_x, cap_y)          */
+    s16 cap_x, cap_y;
 } G3dSnapTex;
 
 /*
@@ -233,7 +238,32 @@ typedef struct G3dSnapshot {
     u32 fog_offset;         /* FOG_OFFSET, 15 bits                        */
     u8  fog_table[32];      /* FOG_TABLE, 7-bit densities                 */
     G3dBackdrop backdrop;   /* what to draw behind the polygons           */
+    u32 cap_serial;         /* g2d_hw_last_capture's number at the frame  */
+    s32 cap_sx;             /* g3d_hw_set_cap_scale's factor at the frame */
 } G3dSnapshot;
+
+/*
+ * The frame's horizontal factor on the capture's texture coordinates
+ * (fx32, FX32_ONE: none): a renderer that reads a capture texture from the
+ * wide picture (G3dSnapTex.cap) reads capture column 128 + (s - 128) *
+ * factor for texture column s.  An effect that widens its own model by the
+ * view scale (stubs/ov/patch_ov076_enceff_model_scene.c) sets it, so the
+ * picture on the wider model keeps its shape.  It holds for the frame being
+ * built and goes back to FX32_ONE once the frame is taken.
+ */
+void g3d_hw_set_cap_scale(s32 factor);
+
+/*
+ * Whether the renderer draws a capture texture from the wide picture of
+ * the window (G3dSnapTex.cap).  A renderer that can calls
+ * g3d_hw_set_wide_capture(1) for every frame it draws; one that cannot, or
+ * the software rasteriser, never calls it, and the answer goes back to 0
+ * a few frames after the last call.  The encounter effects that draw over
+ * a capture (stubs/ov/patch_ov076, ov077, ov078) widen themselves only
+ * while it is 1, and the field recipe stretches the DS picture otherwise.
+ */
+void g3d_hw_set_wide_capture(int on);
+int g3d_hw_wide_capture(void);
 
 /* Frame features the GPU renderer does not do yet (a frame using one is
  * shown from the CPU rasteriser instead). */

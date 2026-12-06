@@ -39,6 +39,7 @@ game. The code is in `engine/ui/ui.c` unless noted.
 | `EIDOS_DEBUG_MOVE_KNOWN=<slot>` | That party slot knows every field move the game asks about (`move.known`, docs/mod-events.md): Cut, Strength, Surf and Waterfall work with no member that learned them, without a mod. An egg in that slot still does not. Code: `sdk/mod_event_v6.c`. |
 | `EIDOS_UI_FIELD_TRACKER=<frame>` | The top bar's Tracker button is clicked at that frame, when a mod (or `EIDOS_DEBUG_TRACKER`) gives the field a tracker. Code: `engine/ui/recipe_field.c`. |
 | `EIDOS_DEBUG_CUTIN="item N"`, `"seq N"` or `"mon P"` | Starts a field cut-in as the scripts do, after 90 quiet field frames (a third number sets the frames): a key item's (its item id), a sequence by its id (2 and 4 to 10 are the badges), or party member P's field-move cut-in. |
+| `EIDOS_DEBUG_ENCEFF=K` | Every battle opens with encounter effect K (0 to 36, the table ENCEFF_Start reads) in place of the one the tile, the species or the trainer picks: 0 and 1 grass, 2 water, 3 plain ground, 4 sand, 5 to 9 the trainer and result wipes, 31 to 36 the special ones. The Elite Four, Alder, N and Ghetsis cut-ins (23 to 29) show only in a trainer battle (`EIDOS_DEBUG_BATTLE=trainer228`, the trainer number with no space). |
 
 ## Driving the game
 

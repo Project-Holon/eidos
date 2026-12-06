@@ -2662,6 +2662,10 @@ static int season_sign_shown(void)
  * ENCEFF_ModelSceneEventMain, ov075's screen texture). */
 extern int ov021_FIELDMAP_GetDrawMode(void *fieldMap) __attribute__((weak));
 
+/* Whether the renderer draws an effect's capture from the wide picture
+ * (engine/g3d/hw3d.h): then the effect widens itself and needs no stretch. */
+extern int g3d_hw_wide_capture(void);
+
 static int encounter_effect(void)
 {
     void *gs = (&bw_dsref__GameSystemGlobal != NULL && bw_dsref__GameSystemGlobal != NULL)
@@ -2798,7 +2802,7 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         view->keep_world = 1;
         view->hide_2d = capture_bg_shown();
         view->cap_mix = capture_mix();
-        view->stretch = encounter_effect();
+        view->stretch = encounter_effect() && !g3d_hw_wide_capture();
         if (cutin_other(&f)) {
             /* a cut-in as the battle starts (the VS banner) */
             cutin_view(view, &f, cw, ch);
@@ -2877,7 +2881,7 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->keep_world = 1;
     view->hide_2d = capture_bg_shown();
     view->cap_mix = capture_mix();
-    view->stretch = encounter_effect();
+    view->stretch = encounter_effect() && !g3d_hw_wide_capture();
 
     /* While an event runs, the bar slides up out of the way and comes back
      * after.  It stays through the game's place-name banner: its own name

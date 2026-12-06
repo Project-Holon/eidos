@@ -134,6 +134,14 @@ static const char *k_fs3 =
     "uniform float u_zover;\n"
     "uniform float u_zref;\n"
     "uniform vec4 u_sfog;\n"
+    /* a texture read from the display capture (G3dSnapTex.cap): its texels
+     * come from the wide picture of the field (eidos_gl_wide_take), where a
+     * texel past the capture's edges is the window's side */
+    "uniform int u_cap;\n"
+    "uniform sampler2D u_captex;\n"
+    "uniform vec2 u_capoff;\n"
+    "uniform vec4 u_capmap;\n"
+    "uniform float u_capsx;\n"
     "int wrapc(int v, int size, int rep, int flip) {\n"
     "    if (size <= 0) { return 0; }\n"
     "    if (rep == 0) { return clamp(v, 0, size - 1); }\n"
@@ -170,9 +178,17 @@ static const char *k_fs3 =
     "    if (u_tex == 1) {\n"
     "        /* (the polygon's own range: its most s and t are its far edge, where the next texel starts) */\n"
     "        vec2 st = u_range == 1 ? clamp(v_st, v_rng.xy, max(v_rng.xy, v_rng.zw - 0.01)) : v_st;\n"
-    "        int x = wrapc(int(floor(st.x / 16.0)), u_texsize.x, u_wrap.x, u_wrap.z);\n"
-    "        int y = wrapc(int(floor(st.y / 16.0)), u_texsize.y, u_wrap.y, u_wrap.w);\n"
-    "        ivec4 tc = ivec4(texelFetch(u_texture, ivec2(x, y), 0) * 255.0 + 0.5);\n"
+    "        ivec4 tc;\n"
+    "        if (u_cap == 1) {\n"
+    "            vec2 p = v_st / 16.0 + u_capoff;\n"
+    "            p.x = 128.0 + (p.x - 128.0) * u_capsx;\n"
+    "            tc = ivec4(texture(u_captex, u_capmap.xy + p * u_capmap.zw) * 255.0 + 0.5);\n"
+    "            tc.a = 255;\n"
+    "        } else {\n"
+    "            int x = wrapc(int(floor(st.x / 16.0)), u_texsize.x, u_wrap.x, u_wrap.z);\n"
+    "            int y = wrapc(int(floor(st.y / 16.0)), u_texsize.y, u_wrap.y, u_wrap.w);\n"
+    "            tc = ivec4(texelFetch(u_texture, ivec2(x, y), 0) * 255.0 + 0.5);\n"
+    "        }\n"
     "        if (u_mode == 1) {\n"
     "            int ta = tc.a >> 3;\n"
     "            col = (tc.rgb * ta + c * (31 - ta)) / 31;\n"
@@ -2413,6 +2429,11 @@ int eidos_gl3d_init(EidosGl *g)
     LOC(u_sfog, "u_sfog");
     LOC(u_pass, "u_pass");
     LOC(u_id, "u_id");
+    LOC(u_cap, "u_cap");
+    LOC(u_captex, "u_captex");
+    LOC(u_capoff, "u_capoff");
+    LOC(u_capmap, "u_capmap");
+    LOC(u_capsx, "u_capsx");
 #undef LOC
 #if defined(__vita__)
     /* No polygon ID target, so neither pass that reads it; no backdrop
@@ -2915,7 +2936,7 @@ typedef struct Gl3dRun {
 /* What the runs of one pass last sent (draw_run): a value that stays is not
  * sent again.  -1: not sent yet in this pass. */
 typedef struct RunSent {
-    GLint mode, toon, a5, front, back, tex3, tw, th, wrap, id;
+    GLint mode, toon, a5, front, back, tex3, tw, th, wrap, id, cap;
     GLint stencil;      /* the stencil function: 0 always, else the reference of "not equal" */
     float zo;           /* u_zover (-1: not sent) */
     float zref;
@@ -2926,6 +2947,7 @@ typedef struct RunSent {
 static void run_sent_reset(RunSent *st)
 {
     st->mode = st->toon = st->a5 = st->front = st->back = st->tex3 = st->tw = st->th = st->wrap = st->id = -1;
+    st->cap = -1;
     st->stencil = -1;
     st->cmask = -1;
     st->zo = -1.0f;
@@ -3016,6 +3038,15 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const Gl3dRun *d,
             *bound_tex = d->slot;
         }
         RUN_UNIFORM(tex3, g->u_tex3, 1);
+        {
+            const G3dSnapTex *t = &s->tex[d->slot];
+            int capon = t->cap && g->wide_ok && g->wide_serial == s->cap_serial;
+
+            RUN_UNIFORM(cap, g->u_cap, capon);
+            if (capon) {
+                g->glUniform2f(g->u_capoff, (GLfloat)t->cap_x, (GLfloat)t->cap_y);
+            }
+        }
         /* (the Vita's shader takes the two as floats, plat_gl3d_es2.h) */
         if (st->tw != tw || st->th != th) {
 #if defined(__vita__)
@@ -3038,6 +3069,7 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const Gl3dRun *d,
         }
     } else {
         RUN_UNIFORM(tex3, g->u_tex3, 0);
+        RUN_UNIFORM(cap, g->u_cap, 0);
     }
 #if defined(__vita__)
     (void)uid;              /* no polygon ID target */
@@ -3674,6 +3706,15 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         }
         g->glUniform3fv(g->u_toontab, 32, toon);
         g->glUniform1i(g->u_texture, 0);
+        if (g->u_cap >= 0) {
+            if (g->wide_ok && g->wide_serial == s->cap_serial) {
+                g->glActiveTexture(GL_TEXTURE7);
+                glBindTexture(GL_TEXTURE_2D, g->wide_tex);
+                g->glUniform1i(g->u_captex, 7);
+                g->glUniform4fv(g->u_capmap, 1, g->wide_map);
+                g->glUniform1f(g->u_capsx, (GLfloat)s->cap_sx / 4096.0f);
+            }
+        }
         g->glActiveTexture(GL_TEXTURE0);
         GL_SWITCH(g, g->u_alpharef, s->alpha_ref);
         GL_SWITCH(g, g->u_highlight, s->highlight);
@@ -3905,6 +3946,12 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
 
 static int render_with_aa(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
 {
+    g3d_hw_set_wide_capture(g != NULL && g->u_cap >= 0);
+    if (g != NULL && g->u_cap >= 0 && s != NULL && s->cap_serial != 0u && s->cap_serial != g->wide_serial) {
+        /* a new capture: the wide picture of the field it was taken of */
+        g->wide_serial = s->cap_serial;
+        eidos_gl_wide_take(g);
+    }
     if (g != NULL && s != NULL && w > 0 && h > 0 &&
         g->integer_samples < MSAA_SAMPLES && (s->disp3dcnt & 0x10u) != 0 &&
         (long)w * h <= MSAA_MAX_PIXELS && !g->es) {

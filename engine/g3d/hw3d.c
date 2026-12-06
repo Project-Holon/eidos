@@ -646,6 +646,59 @@ static void store_clear(void)
  * Weak: the 3D module's own tests link without it. */
 extern u32 avatar_version(void) __attribute__((weak));
 
+/* engine/g2d/hwcompose.c: the last display capture.  Weak: the 3D
+ * module's own tests link without the 2D one. */
+extern u32 g2d_hw_last_capture(const u8 **bank, u32 *ofs, u32 *w, u32 *h) __attribute__((weak));
+
+static s32 g_cap_sx = 0x1000;
+
+void g3d_hw_set_cap_scale(s32 factor)
+{
+    g_cap_sx = factor > 0 ? factor : 0x1000;
+}
+
+static int g_wide_cap_on;
+static u32 g_wide_cap_frame;
+
+void g3d_hw_set_wide_capture(int on)
+{
+    g_wide_cap_on = on != 0;
+    g_wide_cap_frame = g_hw.frames;
+}
+
+int g3d_hw_wide_capture(void)
+{
+    /* (a renderer's frame lags the snapshot by one or two) */
+    return g_wide_cap_on && g_hw.frames - g_wide_cap_frame <= 4u;
+}
+
+/* Mark t (decoded from TEXIMAGE_PARAM tp) when its texels are the last
+ * display capture's: a direct colour texture 256 wide whose first texel
+ * lies in the bytes the capture wrote (G3dSnapTex.cap). */
+static void mark_capture(G3dSnapTex *t, u32 tp)
+{
+    const u8 *bank = NULL, *p;
+    u32 ofs = 0, cw = 0, ch = 0, rel;
+
+    t->cap = 0;
+    if (G3D_TEX_FORMAT(tp) != G3D_TEXFMT_DIRECT || (8u << ((tp >> 20) & 7u)) != 256u
+        || g2d_hw_last_capture == NULL || g2d_hw_last_capture(&bank, &ofs, &cw, &ch) == 0u
+        || bank == NULL || cw != 256u) {
+        return;
+    }
+    p = bw_vram_slot(BW_VSLOT_TEX, (tp & 0xFFFFu) << 3, NULL);
+    if (p == NULL || p < bank || p >= bank + 0x20000u) {
+        return;
+    }
+    rel = ((u32)(p - bank) - ofs) & 0x1FFFFu;
+    if (rel >= cw * ch * 2u) {
+        return;
+    }
+    t->cap = 1;
+    t->cap_x = (s16)((rel / 2u) % cw);
+    t->cap_y = (s16)((rel / 2u) / cw);
+}
+
 static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
                                u32 key_pal, u64 *hash_out)
 {
@@ -1174,6 +1227,14 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
         s->poly_tex[i] = slot;
     }
     free(seen);
+    for (i = 0; i < g->n_polys; i++) {
+        if (s->poly_tex[i] >= 0) {
+            mark_capture(&s->tex[s->poly_tex[i]], g->polys[i].teximage);
+        }
+    }
+    s->cap_serial = g2d_hw_last_capture != NULL ? g2d_hw_last_capture(NULL, NULL, NULL, NULL) : 0u;
+    s->cap_sx = g_cap_sx;
+    g_cap_sx = 0x1000;
     for (i = 0; i < g_snap_n_pool; i++) {
         free(g_snap_pool[i].rgba);
         g_snap_pool[i].rgba = NULL;

@@ -184,6 +184,25 @@ void bw_ui_cutin_item(u32 item)
     g_cutin_serial++;
 }
 
+/* The test switch EIDOS_DEBUG_ENCEFF=K (docs/test-switches.md): the
+ * encounter effect a battle opens with becomes kind K of ENCEFF_Start's
+ * table (stubs/ov/patch_ov021_enceff.c), so every wipe can be seen from
+ * one place.  Without it the game's own kind. */
+int bw_debug_enceff(int kind)
+{
+    static int read, forced = -1;
+
+    if (!read) {
+        const char *e = getenv("EIDOS_DEBUG_ENCEFF");
+
+        if (e != NULL && *e != 0) {
+            forced = atoi(e);
+        }
+        read = 1;
+    }
+    return forced >= 0 ? forced : kind;
+}
+
 /* The key item the last cut-in showed and a number that changes with every
  * new one (0 when none yet). */
 u32 bw_ui_cutin_last(u32 *serial)

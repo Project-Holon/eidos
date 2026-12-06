@@ -64,6 +64,13 @@ typedef struct SdlGpu {
     int on, world, which, hide2d, crop, blur_amount, no_fade, hold, keep, spare, dark, mix;
     int under;                  /* beyond the DS screen: the kept picture  */
     int frozen_ok;
+    /* the wide picture of the field for an effect the game makes from a
+     * capture of its screen (sg_wide_take): a copy of the kept picture,
+     * and wide_map maps a capture pixel to it */
+    SDL_GPUTexture *wide;
+    int wide_w, wide_h, wide_ok;
+    unsigned wide_serial;       /* the snapshot's cap_serial it is for    */
+    float wide_map[4];
     SDL_Rect ds;                /* the DS screen's rectangle             */
     SDL_Rect crect;             /* the canvas's rectangle, w 0: none     */
     int bottom;                 /* window pixels the world leaves free   */
@@ -127,6 +134,7 @@ void sg_pic_set(SdlGpu *s, SgPic *p, const unsigned char *rgba, int w, int h);
 void sg_pic_flush(SDL_GPUCopyPass *cp, SgPic *p);
 int sg_pic_target(SdlGpu *s, SgPic *p, int w, int h);
 void sg_free_pic(SDL_GPUDevice *dev, SgPic *p);
+int sg_wide_take(SdlGpu *s, SDL_GPUCommandBuffer *cmd);
 SDL_GPUShader *sg_shader(SDL_GPUDevice *dev, SDL_GPUShaderStage stage,
                          const unsigned char *dxil, size_t dxil_n,
                          const unsigned char *spirv, size_t spirv_n,

@@ -37,6 +37,9 @@ VSOut vs_main(VSIn i)
 
 [[vk::combinedImageSampler]] Texture2D<float4> tex : register(t0, space2);
 [[vk::combinedImageSampler]] SamplerState smp : register(s0, space2);
+// the wide picture of the field, for a texture read from the display capture
+[[vk::combinedImageSampler]] Texture2D<float4> captex : register(t1, space2);
+[[vk::combinedImageSampler]] SamplerState capsmp : register(s1, space2);
 
 cbuffer FragmentUniforms : register(b0, space3)
 {
@@ -48,6 +51,10 @@ cbuffer FragmentUniforms : register(b0, space3)
     float4 e;       // x: a backdrop sprite's depth (0: the polygon's own); y: the own depth of its first cell
     float4 toontab[32];
     float4 sfog;    // research: a battle sprite under the map's fog: the fog's colour, and how much of it
+    float4 cap;     // a texture read from the display capture: x, y its first texel's place in the capture,
+                    // z the horizontal factor, w 1 to read it from the wide picture (a texel past the
+                    // capture's edges is the window's side)
+    float4 capmap;  // a capture pixel to the wide picture: xy + p * zw
 };
 
 struct FSOut
@@ -100,9 +107,17 @@ FSOut fs_main(VSOut i, bool front : SV_IsFrontFace)
     int a5 = a.y;
     int3 colr = col3;
     if (a.z == 1) {
-        int x = wrapc(int(floor(i.st.x / 16.0)), b.x, wrap.x, wrap.z);
-        int y = wrapc(int(floor(i.st.y / 16.0)), b.y, wrap.y, wrap.w);
-        int4 tc = int4(tex.Load(int3(x, y, 0)) * 255.0 + 0.5);
+        int4 tc;
+        if (cap.w > 0.5) {
+            float2 p = i.st / 16.0 + cap.xy;
+            p.x = 128.0 + (p.x - 128.0) * cap.z;
+            tc = int4(captex.SampleLevel(capsmp, capmap.xy + p * capmap.zw, 0) * 255.0 + 0.5);
+            tc.a = 255;
+        } else {
+            int x = wrapc(int(floor(i.st.x / 16.0)), b.x, wrap.x, wrap.z);
+            int y = wrapc(int(floor(i.st.y / 16.0)), b.y, wrap.y, wrap.w);
+            tc = int4(tex.Load(int3(x, y, 0)) * 255.0 + 0.5);
+        }
         if (a.x == 1) {
             int ta = tc.a >> 3;
             colr = (tc.rgb * ta + col3 * (31 - ta)) / 31;

@@ -2253,6 +2253,19 @@ static u32 pack6(u32 r6, u32 g6, u32 b6)
     return (r6 >> 1) | ((g6 >> 1) << 5) | ((b6 >> 1) << 10);
 }
 
+/* The last capture (g2d_hw_last_capture). */
+static const u8 *g_cap_bank;
+static u32 g_cap_ofs, g_cap_w, g_cap_h, g_cap_serial;
+
+u32 g2d_hw_last_capture(const u8 **bank, u32 *ofs, u32 *w, u32 *h)
+{
+    if (bank != NULL) *bank = g_cap_bank;
+    if (ofs != NULL) *ofs = g_cap_ofs;
+    if (w != NULL) *w = g_cap_w;
+    if (h != NULL) *h = g_cap_h;
+    return g_cap_serial;
+}
+
 /* DISPCAPCNT `cap` over this frame: g2d.h says what each field does. */
 static void capture(const G2dHwState *hw, u32 cap, const u8 *rgba3d,
                     const u8 *graphics6, u32 *unsup)
@@ -2277,6 +2290,13 @@ static void capture(const G2dHwState *hw, u32 cap, const u8 *rgba3d,
     }
     if (dst == NULL) {
         return;
+    }
+    g_cap_bank = dst;
+    g_cap_ofs = dofs;
+    g_cap_w = w;
+    g_cap_h = h;
+    if (++g_cap_serial == 0u) {
+        g_cap_serial = 1u;
     }
     if (mode >= 2u && (cap & 0x01000000u) == 0 && graphics6 != NULL && srcb != NULL) {
         /* the graphics mixed with a bank (the title's trail): the loop below for these fields */

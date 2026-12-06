@@ -151,6 +151,13 @@ struct EidosGl {
     GLint u_mode, u_alpha5, u_tex3, u_texture, u_texsize3, u_wrap, u_alpharef,
           u_toon, u_highlight, u_toontab, u_front, u_back, u_wbuf, u_pass, u_zover, u_zref, u_sfog,
           u_id;
+    GLint u_cap, u_captex, u_capoff, u_capmap, u_capsx;
+    /* the wide picture of the field for an effect made from a capture of
+     * the screen (eidos_gl_wide_take, plat_gl.c) */
+    GLuint wide_tex, wide_fbo;
+    float wide_map[4];
+    int wide_ok;
+    unsigned wide_serial;          /* the snapshot's cap_serial it is for    */
     GLuint pedge;                  /* the edge-marking pass (0: unavailable) */
     GLint ue_col, ue_id, ue_dep, ue_step, ue_cid, ue_cdep, ue_edge, ue_variant;
     GLuint pfog;                   /* the fog pass (0: unavailable)          */
@@ -179,6 +186,9 @@ struct EidosGl {
 
 /* plat_gl3d.c */
 int eidos_gl3d_init(EidosGl *g);
+/* plat_gl.c: copy the field's wide picture for the capture just made
+ * (EidosGl.wide_tex, wide_map); 0 when there is one. */
+int eidos_gl_wide_take(EidosGl *g);
 void eidos_gl3d_destroy(EidosGl *g);
 GLuint eidos_gl_compile_program(EidosGl *g, const char *vs, const char *fs);
 #if defined(__vita__)

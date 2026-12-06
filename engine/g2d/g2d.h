@@ -1048,6 +1048,16 @@ typedef struct G2dHwState {
 #define G2D_HW_DISPCAPCNT 0x04000064u
 
 /*
+ * The last display capture g2d_hw_render made: the bank's memory it wrote
+ * (*bank), the byte offset there (*ofs, the 128 KiB wrap aside), its size,
+ * and a number that changes with every capture (0: none yet).  The 3D
+ * snapshot marks a texture read from those bytes (G3dSnapTex.cap), so a
+ * renderer of the wide one-screen view can draw an effect made from a
+ * picture of the screen with the wide picture.
+ */
+u32 g2d_hw_last_capture(const u8 **bank, u32 *ofs, u32 *w, u32 *h);
+
+/*
  * One engine's screen into a 256x192 RGBA buffer (R, G, B, A, every pixel
  * opaque: what eidos_platform_present uploads).  `rgba3d` is the 3D
  * engine's 256x192 output for the main engine's BG0 in 3D mode, or NULL;

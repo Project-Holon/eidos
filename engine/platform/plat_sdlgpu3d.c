@@ -105,6 +105,9 @@ typedef struct G3dUniforms {
     float e[4];         /* a sprite's depth (0: its own) */
     float toon[32][4];
     float sfog[4];      /* a battle sprite under the map's fog (Extras > Weather haze): the colour, and how much */
+    float cap[4];       /* a texture read from the display capture: its first texel's place in the capture (x, y),
+                           the horizontal factor (G3dSnapshot.cap_sx), 1 to read it from the wide picture */
+    float capmap[4];    /* a capture pixel to the wide picture's coordinates (SdlGpu.wide_map) */
 } G3dUniforms;
 
 typedef struct EdgeUniforms {
@@ -1669,8 +1672,9 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
 {
     Uint8 xid = (Uint8)(0x40 | d->id);
     int uid = 0x80 | (d->fog ? 0x40 : 0) | d->id;
-    SDL_GPUTextureSamplerBinding tb;
+    SDL_GPUTextureSamplerBinding tb[2];
     Uint32 deq = d->deq ? PKG_DEQ : 0u;
+    int capon = 0;
 
     u->a[0] = d->mode;
     u->a[1] = d->a5;
@@ -1682,8 +1686,18 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
     u->e[1] = d->zref;
     u->sfog[3] = d->sfog;
     if (d->textured && d->slot >= 0 && (unsigned)d->slot < s->n_gtex && s->gtex[d->slot] != NULL) {
-        tb.texture = s->gtex[d->slot];
+        const G3dSnapTex *t = &snap->tex[d->slot];
+
+        tb[0].texture = s->gtex[d->slot];
         u->a[2] = 1;
+        /* a texture read from the display capture: its texels come from
+         * the wide picture of the field (sg_wide_take), where a texel past
+         * the capture's edges is the window's side */
+        capon = t->cap && s->wide_ok && s->wide != NULL && s->wide_serial == snap->cap_serial;
+        if (capon) {
+            u->cap[0] = (float)t->cap_x;
+            u->cap[1] = (float)t->cap_y;
+        }
         u->b[0] = (int)snap->tex[d->slot].w;
         u->b[1] = (int)snap->tex[d->slot].h;
         u->wrap[0] = d->wrap & 1;
@@ -1691,11 +1705,14 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
         u->wrap[2] = (d->wrap >> 2) & 1;
         u->wrap[3] = (d->wrap >> 3) & 1;
     } else {
-        tb.texture = g_dummy;
+        tb[0].texture = g_dummy;
         u->a[2] = 0;
     }
-    tb.sampler = s->nearest;
-    SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+    u->cap[3] = capon ? 1.0f : 0.0f;
+    tb[0].sampler = s->nearest;
+    tb[1].texture = capon ? s->wide : g_dummy;
+    tb[1].sampler = s->linear;
+    SDL_BindGPUFragmentSamplers(pass, 0, tb, 2);
     if (d->two_pass) {
         /* an opaque polygon whose texture has partly transparent texels:
          * the opaque texels write depth and the ID, the translucent ones
@@ -1970,6 +1987,10 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         u.b[2] = (int)snap->alpha_ref;
         u.c[1] = (int)snap->highlight;
         u.d[0] = (int)snap->wbuffer;
+        u.cap[2] = (float)snap->cap_sx / 4096.0f;
+        for (i = 0; i < 4u; i++) {
+            u.capmap[i] = s->wide_map[i];
+        }
         vb.buffer = s->vbuf.buf;
         vb.offset = 0;
         SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
@@ -2154,6 +2175,15 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
 int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const G3dSnapshot *snap, int w, int h)
 {
     SgFb *fb = &s->fb[fbi];
+
+    /* (a capture texture is drawn from the wide picture of the field: the
+     * effects over a capture may widen themselves, g3d_hw_wide_capture) */
+    g3d_hw_set_wide_capture(s->have3d);
+    if (s->have3d && snap != NULL && snap->cap_serial != 0u && snap->cap_serial != s->wide_serial) {
+        /* a new capture: the wide picture of the field it was taken of */
+        s->wide_serial = snap->cap_serial;
+        sg_wide_take(s, cmd);
+    }
 
     /* the size whose double-size target could not be made: not asked for
      * again (the attempt alone can stall for seconds) */

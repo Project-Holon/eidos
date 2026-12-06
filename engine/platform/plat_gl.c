@@ -1684,6 +1684,54 @@ int eidos_gl_3d_matches(const EidosGl *g, int screen, int out_w, int out_h)
            err <= (out_w > out_h ? out_w : out_h);
 }
 
+/* The wide picture for an effect the game makes from a picture of its
+ * screen (plat_gl3d.c, a G3dSnapTex with cap): when the game captures the
+ * field's screen, the kept picture of the field (g_one.frozen, the window's
+ * world as last drawn) is copied into g->wide_tex, and wide_map[] maps a
+ * capture pixel (x 0..256, y 0..192, the DS screen's) to that picture's
+ * texture coordinates: u = map[0] + x * map[2], v = map[1] + y * map[3].
+ * A pixel past the capture's edges reaches the window's sides.  -1 (and
+ * no picture) when the world is not the field's live one. */
+int eidos_gl_wide_take(EidosGl *g)
+{
+    float W, H;
+
+    g->wide_ok = 0;
+    if (!g_one.on || !g_one.world || g_one.has_box || !g_one.keep || !g_one.frozen_ok
+        || g_one.frozen == 0 || g_one.fw <= 0 || g_one.fh <= 0 || g_one.ds.w <= 0 || g_one.ds.h <= 0) {
+        return -1;
+    }
+    if (g->wide_fbo == 0) {
+        g->glGenFramebuffers(1, &g->wide_fbo);
+    }
+    if (g->wide_tex == 0) {
+        glGenTextures(1, &g->wide_tex);
+    }
+    g->glBindFramebuffer(GL_FRAMEBUFFER, g->wide_fbo);
+    g->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_one.frozen, 0);
+    if (g->glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return -1;
+    }
+    glBindTexture(GL_TEXTURE_2D, g->wide_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 0, 0, g_one.fw, g_one.fh, 0);
+    g->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    W = (float)g_one.fw;
+    H = (float)g_one.fh;
+    /* (the kept picture's rows are bottom-up; the DS rectangle's y is down) */
+    g->wide_map[0] = (float)g_one.ds.x / W;
+    g->wide_map[1] = 1.f - (float)g_one.ds.y / H;
+    g->wide_map[2] = (float)g_one.ds.w / 256.f / W;
+    g->wide_map[3] = -(float)g_one.ds.h / 192.f / H;
+    g->wide_ok = 1;
+    return 0;
+}
+
 static float ndc_x(int x, int w) { return 2.f * (float)x / (float)w - 1.f; }
 static float ndc_y(int y, int h) { return 1.f - 2.f * (float)y / (float)h; }
 
