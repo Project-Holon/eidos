@@ -6107,6 +6107,18 @@ static int catch_cursor(const u8 *nk)
  * says it has the answer (BTLV_INPUT_ProcessTouchInput): through those frames the answer taken stays
  * lit, not the cursor (#50: NO, taken, showed YES lit).  -1: no cursor to show. */
 static int g_catch_taken = -1;
+/* The frame the answer was taken on.  An answer the game has not acted on CATCH_TAKEN_FRAMES later was never its
+ * own (a B or A pressed before the game reads the answers, a click its touch missed): the game's cursor is lit
+ * again.  Kept, it stayed lit for the rest of the question while the keys moved the game's cursor (#74: NO lit, YES
+ * taken). */
+static u32 g_catch_taken_at;
+#define CATCH_TAKEN_FRAMES 24u
+
+static void catch_take(int answer)
+{
+    g_catch_taken = answer;
+    g_catch_taken_at = bw_input_frame_number();
+}
 
 /* Whether a press does something now: the registration reads the keys in its step 1 (state 0), and under this
  * card a press in its step 0 (the fade in) is kept for that step (stubs/ov/patch_ov207_zukan_toroku_graphic.c);
@@ -6150,13 +6162,16 @@ static int catch_lit(const u8 *nk)
         g_catch_taken = -1;
         return -1;
     }
+    if (g_catch_taken >= 0 && bw_input_frame_number() - g_catch_taken_at > CATCH_TAKEN_FRAMES) {
+        g_catch_taken = -1;             /* (the game did not take it: its cursor again) */
+    }
     if (g_catch_taken < 0) {
         u32 k = eidos_ui_keys_pressed();
 
         if (k & BW_KEY_B) {
-            g_catch_taken = 1;
+            catch_take(1);
         } else if ((k & BW_KEY_A) && cur >= 0) {
-            g_catch_taken = cur;
+            catch_take(cur);
         }
     }
     return g_catch_taken >= 0 ? g_catch_taken : cur;
@@ -6339,7 +6354,7 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                     ui_theme_active()->choice_row(c, UI_CHOICE_WHITE, r.x, r.y, r.w, r.h, ui_tr(yn2[i]),
                                                   g_catch_taken >= 0 ? g_catch_taken == i : hov >= 0 ? hov == i : lit == i);
                     if (eidos_ui_hit(r) & EIDOS_UI_CLICK) {
-                        g_catch_taken = i;
+                        catch_take(i);
                         eidos_ui_tap(127, tap_y2[i], 3);
                     }
                 }
@@ -6407,7 +6422,7 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         for (i = 0; i < 2; i++) {
             if (sheet_tile_hit(c, bx + bw - 90, by - 4 - 2 * 26 + i * 26, 90, 23, ui_tr(yn[i]), lit == i)
                 & EIDOS_UI_CLICK) {
-                g_catch_taken = i;
+                catch_take(i);
                 eidos_ui_tap(127, tap_y[i], 3);
             }
         }
