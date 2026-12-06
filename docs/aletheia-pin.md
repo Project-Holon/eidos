@@ -8,9 +8,40 @@ This file records that revision.
 
 ## The pin
 
-- Revision: `1b81d55f7b20b11f2c59896b0d7b11c9785e64e6`
-- Date: 2026-12-02
-- Subject: Battle touch screen and trade box icons: the sub OBJ VRAM base is a byte pointer on the host
+- Revision: `1e6de9cc409368e8d263aa623411f0e3fd37126a`
+- Date: 2026-12-06
+- Subject: Language maps: the arm9 easy chat tables are placed from code, and objects named only by position are dropped
+
+The step from `1b81d55f7b`, four commits, all for the French, German,
+Italian and Spanish cartridges, which eidos lays out as English Black's
+(`sdk/langmap.c`). Before, the Italian Poke Mart stopped the game as it
+opened, and the easy chat word input stopped the game on Italian, French and
+Spanish Black:
+
+- `288069a874`: the beacon's passed-by and times-thanked counts by their
+  right names (no code change).
+- `698237b408`: the objects inside a cartridge's raw data blocks are placed
+  by label, by pointer and by neighbour. Italian ov021 had no row for
+  0x021D9430..0x021D98D0 (the shop's window templates and item lists), which
+  eidos read as zeros: a window of width 0, a division by zero.
+- `6e940e5163`: every ov110 easy chat object has a place; d_021C1E80 (the
+  word groups: a collect function, a list and a count each) had none on
+  French and Spanish, a call through a null pointer. A word list of another
+  length is listed with its cartridge size in `size_changed.tsv`.
+- `1e6de9cc40`: the ARM9's easy chat tables (pms_word.c: bank sizes, file
+  ids, similar groups, the sort tables) are placed from the code's own
+  literal pools. The rows before named them by position and copied the
+  wrong tables. Data at an odd address no longer sits a byte low.
+
+A word list that is longer on the cartridge than in English has rows only
+up to the English length, so the game read past it into the next list
+(Italian, drawing a group's words). `tools/langmap_c.py` now writes out the
+plain-data objects of `size_changed.tsv` that are longer on the cartridge
+(`BwLangGrown`: kind raw or numeric in `layout/data_objects.json`, so no
+pointer is in them), and `sdk/langmap.c` takes a word that points into one
+to the cartridge's own copy of its bytes, whole. The sub-procedure table,
+the field heap buffer and the secure area pieces are longer too, but they
+are not plain data, and keep their English place.
 
 The step from `1bbe027609`, three commits, for the same kind of build (the
 Vita, `BW_DS_IDENTITY=0`), which stopped in every battle in Vita3K:

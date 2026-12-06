@@ -2380,6 +2380,9 @@ static void debug_script(void)
  *                 (EVENT_MAPCHANGE_CreateFixedZoneEvent: the room and its
  *                 link; the C-Gear's wireless must be on)
  *   "card"        the Trainer Card, as the field menu opens it (Black)
+ *   "pms N"       the easy chat input in mode N (0 one word, 1 two words,
+ *                 2 a sentence), as the field's interview scripts start it
+ *                 (Black)
  *   "ltrade"      the Union Room's link trade with no partner (its own
  *                 offline path: the game takes the first offer as the
  *                 partner's), for the trade screen's tests
@@ -2411,6 +2414,8 @@ extern void CONFIG_SetBattleScene(void *config, unsigned int value) __attribute_
 extern void *ZUKAN_SAVE_GetFromGameData(void *gd) __attribute__((weak));
 extern u32 ZUKAN_SAVE_IsNationalDexEnabled(void *zukan) __attribute__((weak));
 extern void *bw_dsref_ov010_gLocalTvtSysProcData __attribute__((weak));
+extern void *PMSI_PARAM_Create(u32 inputMode, u32 unused, void *initialSentence, u32 optionFlag, void *saveControl,
+                               u32 heapId) __attribute__((weak));
 extern void *POKEPARTY_Create(u32 heap) __attribute__((weak));
 extern void *ov020_EVENT_MAPCHANGE_CreateFixedZoneEvent(void *gsys, void *fieldMap) __attribute__((weak));
 extern void *ov010_TRCARD_SYS_CreateViewWork(void *gameData, u32 heapId, void *canFly) __attribute__((weak));
@@ -2544,6 +2549,15 @@ static void debug_open(void)
          * view work: TRCARD_SYS_CreateViewWork(gameData, 4, can fly)) */
         ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 111, (void *)(uintptr_t)0x02172614u,
                                                      ov010_TRCARD_SYS_CreateViewWork(gd, 4, (void *)1),
+                                                     debug_open_done, NULL);
+    } else if (sscanf(what, "pms %u", &a) == 1 && a <= 2u && PMSI_PARAM_Create != NULL
+               && GAME_DATA_GetSaveControl != NULL && FIELD_STATUS_CreateSubProcCallbackEvent != NULL) {
+        /* the easy chat input (ov110) in mode N (0 one word, 1 two words, 2 a sentence), as the field's own
+         * interview and greeting scripts start it (ov010 symbol_map.c: PMSI_PARAM_Create on heap 1, the input's
+         * ProcData at 0x021C39B8 in Black; gPmsInputProcData, 0x021C39D4, is the Trainer Card's word screen,
+         * which takes another record) */
+        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 110, (void *)(uintptr_t)0x021C39B8u,
+                                                     PMSI_PARAM_Create(a, 0, NULL, 0, GAME_DATA_GetSaveControl(gd), 1),
                                                      debug_open_done, NULL);
     } else if (strcmp(what, "namein") == 0 && ov021_EVENT_NAMEIN_Create != NULL) {
         /* the game's free-text name entry (the beacon message, mode 7) */

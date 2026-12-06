@@ -35,6 +35,17 @@ typedef struct BwLangPair {
     u32 eng, tgt;
 } BwLangPair;
 
+/* A data object that is longer on the cartridge than in English and holds
+ * plain data, no pointer (aletheia layout/langmap/size_changed.tsv and
+ * layout/data_objects.json: an easy chat word list in the cartridge's
+ * language).  Its rows stop at the English length, so the English place
+ * holds only its first part: a word that points into it is taken to the
+ * cartridge's own bytes instead (translate_words). */
+typedef struct BwLangGrown {
+    int region;
+    u32 eng, eng_size, tgt, tgt_size;
+} BwLangGrown;
+
 typedef struct BwLangMap {
     const char *gamecode;
     const char *target;
@@ -42,6 +53,8 @@ typedef struct BwLangMap {
     u32 count;
     const BwLangPair *pairs;
     u32 npairs;
+    const BwLangGrown *grown;
+    u32 ngrown;
 } BwLangMap;
 
 #include "langmap_table.h"
@@ -617,6 +630,23 @@ static int pair_to_english(u32 word, int region, u32 *out)
     return 0;
 }
 
+/* The host address of the cartridge's own byte `word` when it lies in one of
+ * its longer plain-data objects (BwLangGrown) of `region` or of the ARM9,
+ * else NULL. */
+static void *grown_target(u32 word, int region)
+{
+    u32 i;
+
+    for (i = 0; i < g_map->ngrown; i++) {
+        const BwLangGrown *g = &g_map->grown[i];
+
+        if ((g->region == region || g->region == -1) && word >= g->tgt && word - g->tgt < g->tgt_size) {
+            return bw_lang_target_ptr(word, g->region);
+        }
+    }
+    return NULL;
+}
+
 static void translate_words(u8 *img, u32 size, int region, u32 base)
 {
     u32 i;
@@ -626,8 +656,22 @@ static void translate_words(u8 *img, u32 size, int region, u32 base)
     for (i = 0; i + 4 <= size; i += 4) {
         u32 v = (u32)img[i] | (u32)img[i + 1] << 8 | (u32)img[i + 2] << 16 | (u32)img[i + 3] << 24;
         u32 e;
+        void *own;
 
         if (v < 0x02000000u || v >= 0x02400000u || (g_audit_eng == NULL && byte_table(region, base + i))) {
+            continue;
+        }
+        if (sizeof(uintptr_t) == 4 && (own = grown_target(v, region)) != NULL) {
+            /* into a longer word list: the cartridge's own copy of it, whole (the English place holds its
+             * first part only).  The relocation keeps the word (sdk/armdata.c: no English object is that
+             * address).  A build whose pointers are longer than the DS's word cannot hold the copy's
+             * address in it, and keeps the English place. */
+            uintptr_t p = (uintptr_t)own;
+
+            img[i] = (u8)p;
+            img[i + 1] = (u8)(p >> 8);
+            img[i + 2] = (u8)(p >> 16);
+            img[i + 3] = (u8)(p >> 24);
             continue;
         }
         /* an exact pair first: it can point into the region's own place

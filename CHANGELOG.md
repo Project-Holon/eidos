@@ -3,6 +3,14 @@
 Each release's notes on GitHub start with its section here
 (tools/release_notes.py). Newest first.
 
+## 0.2.10
+
+Fixes the Poké Mart Buy crash on Italian cartridges and Easy Chat crashes on French, Italian and Spanish Pokémon Black.
+
+### Fixes
+- **Italian Poké Mart**: Fixed a crash when opening Buy at any Poké Mart in Italian Black and White, caused by the shop's window templates and item lists missing from the Italian cartridge address maps.
+- **Easy Chat Word Input**: Fixed crashes in the Easy Chat word picker (interview answers, greetings and Mail) on French, Spanish and Italian Black. The word-group table was missing on French and Spanish, and word lists longer than their English counterparts were truncated on every European cartridge. Longer lists are now read in full from the cartridge.
+
 ## 0.2.9
 
 Fixes a battle freeze after selecting a move (affecting Smart Trainers and other code mods), Windows frame stuttering, and the registered-items menu flash, while adding wide-screen sky clouds at the Pokémon League and the gender icon on the nickname screen.
