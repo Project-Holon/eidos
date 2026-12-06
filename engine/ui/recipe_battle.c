@@ -2329,6 +2329,39 @@ static int grid_step(const int *enabled, int cur, const EidosUiRect *at)
     return enabled[to] ? to : -1;
 }
 
+/* The arrow pressed this frame (taken from the game): the enabled entry of `n`, nearest to `cur` in its direction by
+ * the places `at` the screen draws them in, or -1 (grid_step's way for a theme's places, over any number of
+ * entries: a rotation battle's moves and its two rotate buttons, #75). */
+static int near_step(const int *enabled, int cur, const EidosUiRect *at, int n)
+{
+    u32 k = eidos_ui_keys_pressed();
+    int dx = (k & BW_KEY_RIGHT) ? 1 : (k & BW_KEY_LEFT) ? -1 : 0;
+    int dy = dx != 0 ? 0 : (k & BW_KEY_DOWN) ? 1 : (k & BW_KEY_UP) ? -1 : 0;
+    int i, best = -1, best_cost = 0;
+
+    eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
+    if (dx == 0 && dy == 0) {
+        return -1;
+    }
+    for (i = 0; i < n; i++) {
+        int ex = (at[i].x + at[i].w / 2) - (at[cur].x + at[cur].w / 2);
+        int ey = (at[i].y + at[i].h / 2) - (at[cur].y + at[cur].h / 2);
+        int along = ex * dx + ey * dy, across = ex * dy + ey * dx, cost;
+
+        if (i == cur || !enabled[i] || along <= 0) {
+            continue;
+        }
+        /* (a step across counts four times one along: the rotate buttons sit a little to the side of a move, and
+         * the other button on the same row is the arrow's, Plasma) */
+        cost = along + 4 * (across < 0 ? -across : across);
+        if (best < 0 || cost < best_cost) {
+            best = i;
+            best_cost = cost;
+        }
+    }
+    return best;
+}
+
 /*
  * EIDOS_DEBUG_AUTO_PLAYER (a test switch, docs/test-switches.md): the
  * trainer AI chose a move for the player's side (sdk/ui_text.c holds it),
@@ -2893,8 +2926,32 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
         }
         {
-            int to = grid_step(en, cur, theme->battle_layout != NULL ? l.move : NULL);
+            int to;
 
+            if (rot) {
+                /* a rotation battle: the arrows go among the four moves and the two rotate buttons (the game's
+                 * entries 5 and 6; its own d-pad reaches them, ov094 d_0220AEA4), each to the nearest entry that
+                 * way where this screen draws them (#75: the arrows never left the moves) */
+                EidosUiRect at[7];
+                int on[7], k2, bw2 = (sh.pw - g) / 2, rby = info_y - 4 - 20;
+
+                memset(at, 0, sizeof at);
+                for (k2 = 0; k2 < 4; k2++) {
+                    at[k2] = l.move[k2];
+                    on[k2] = en[k2];
+                }
+                on[4] = 0;
+                for (k2 = 0; k2 < 2; k2++) {
+                    at[5 + k2].x = x0 + k2 * (bw2 + g);
+                    at[5 + k2].y = rby;
+                    at[5 + k2].w = bw2;
+                    at[5 + k2].h = 20;
+                    on[5 + k2] = b.in[0x25A + 5 + k2] != 0;
+                }
+                to = near_step(on, cur >= 0 && cur < 7 && on[cur] ? cur : 0, at, 7);
+            } else {
+                to = grid_step(en, cur, theme->battle_layout != NULL ? l.move : NULL);
+            }
             if (to >= 0) {
                 set_input_cursor(&b, to);
                 cur = to;
@@ -2975,7 +3032,8 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         for (k = 0; k < 2; k++) {
             int bx = x0 + k * (bw2 + g);
             int st = hit(c, bx, by, bw2, 20);
-            int lit = (st & EIDOS_UI_HOVER) != 0;
+            /* lit: under the pointer, else under the game's cursor (#75: the keys reach it too) */
+            int lit = (st & EIDOS_UI_HOVER) != 0 || (hovered < 0 && cur == 5 + k);
 
             ui_panel(c, bx, by, bw2, 20, UI_CUT_TL | UI_CUT_BR, 5, lit ? UI_BODY2 : UI_BODY, lit ? UI_WHITE : UI_EDGE,
                      230);
