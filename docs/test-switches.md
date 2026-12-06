@@ -11,6 +11,7 @@ game. The code is in `engine/ui/ui.c` unless noted.
 | `EIDOS_DEBUG_PARTY="species:level,..."` | Replaces the party's members with fresh Pokemon. `0` keeps a slot. Members past the party's count are added. `species.form:level` gives a form, and an `s` after the species or form makes it shiny (`493.17s:50`). |
 | `EIDOS_DEBUG_LEVEL=N` | The level for members that name none (default 50). |
 | `EIDOS_DEBUG_MOVES="move,move,move,move"` | The first party member's moves, slot by slot, each with its full PP. `0` keeps a slot's move. Set with `EIDOS_DEBUG_PARTY`'s party. The form `"member:move:slot,..."` (any `:`) teaches moves to any member instead. |
+| `EIDOS_DEBUG_FOE_MOVES="move,move,move,move"` | With `EIDOS_DEBUG_BATTLE="wild ..."`: the wild Pokemon's moves, slot by slot, each with its full PP (`0` keeps a slot's move). `"328,328,328,328"` makes it use Sand Tomb every turn. |
 | `EIDOS_DEBUG_PARTY_FORM="slot.form,..."` | Once the field runs, the party member in that slot (the same Pokemon, not a fresh one) changes to that form (`0.65`). |
 | `EIDOS_DEBUG_PARTY_COUNT=N` | The party keeps its first N members. Use a one-Pokemon party for whiteout tests: A alone cannot pick the next Pokemon after a faint. |
 | `EIDOS_DEBUG_ITEMS="item:count,..."` | Puts items in the bag. |

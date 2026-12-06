@@ -3204,6 +3204,27 @@ static void debug_battle(void)
         a2 = (unsigned)strtoul(p, (char **)&p, 10);
         ev = ov021_FIELD_ENCOUNT_StartScriptedWild(enc, (u16)a1, (u8)a2, 0);
         fade_back = ev != NULL;
+        if (ev != NULL && ui_getenv("EIDOS_DEBUG_FOE_MOVES") != NULL && GAME_EVENT_GetWork != NULL
+            && POKEPARTY_GetMember != NULL && POKE_TOOL_SetMoveSlot != NULL) {
+            /* EIDOS_DEBUG_FOE_MOVES="move,move,move,move": the wild Pokemon's moves, slot by slot (0 keeps a
+             * slot's move), each with its full PP, as EIDOS_DEBUG_MOVES does for the party's first member */
+            void *bs = *(void **)((u8 *)GAME_EVENT_GetWork(ev) + 0x04);
+            void *party = bs != NULL ? *(void **)((u8 *)bs + 0x28) : NULL;
+            const char *m = ui_getenv("EIDOS_DEBUG_FOE_MOVES");
+            u32 slot;
+
+            for (slot = 0; party != NULL && slot < 4 && *m != '\0'; slot++) {
+                u32 move = (u32)strtoul(m, (char **)&m, 10);
+
+                if (move != 0u) {
+                    POKE_TOOL_SetMoveSlot(POKEPARTY_GetMember(party, 0), (u16)move, slot);
+                    fprintf(stderr, "eidos: debug foe move slot %u = move %u\n", (unsigned)slot, (unsigned)move);
+                }
+                while (*m == ',' || *m == ' ') {
+                    m++;
+                }
+            }
+        }
         if (ev != NULL && (wform != 0 || wshiny) && GAME_EVENT_GetWork != NULL && POKEPARTY_GetMember != NULL
             && POKE_TOOL_SetPartyValue != NULL && POKE_TOOL_CalcParam != NULL) {
             /* ScriptedBattleArgs.btlSetup (+0x04, ov010 event_battle.c), its
