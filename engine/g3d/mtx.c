@@ -379,7 +379,16 @@ void g3d_mtx_stack_mult(G3dMtxStack *st, const G3dMtx *m)
  */
 static fx32 g_view_kx = FX32_ONE;
 static fx32 g_view_ky = FX32_ONE;
+static fx32 g_view_sx;                  /* the view moved sideways: clip x += sx * w (sdk/map_edges.c's camera stops) */
 static u32  g_view_gen;
+
+void g3d_mtx_set_view_shift(fx32 sx)
+{
+    if (sx != g_view_sx) {
+        g_view_sx = sx;
+        g_view_gen++;
+    }
+}
 
 void g3d_mtx_set_view_scale(fx32 kx, fx32 ky)
 {
@@ -415,11 +424,12 @@ const G3dMtx *g3d_mtx_stack_clip(G3dMtxStack *st)
 {
     if (st->clip_dirty || st->view_gen != g_view_gen) {
         g3d_mtx_mul(&st->clip, &st->pos, &st->proj);
-        if (g_view_kx != FX32_ONE || g_view_ky != FX32_ONE) {
+        if (g_view_kx != FX32_ONE || g_view_ky != FX32_ONE || g_view_sx != 0) {
             u32 i;
 
             for (i = 0; i < 4; i++) {
-                st->clip.m[i * 4 + 0] = FX_MUL(st->clip.m[i * 4 + 0], g_view_kx);
+                st->clip.m[i * 4 + 0] = FX_MUL(st->clip.m[i * 4 + 0], g_view_kx) +
+                                        FX_MUL(st->clip.m[i * 4 + 3], g_view_sx);
                 st->clip.m[i * 4 + 1] = FX_MUL(st->clip.m[i * 4 + 1], g_view_ky);
             }
         }

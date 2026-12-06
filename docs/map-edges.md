@@ -1,0 +1,38 @@
+# The map past its edge on a wide screen
+
+The game loads a window of 2 x 2 map blocks round the player, enough for the DS screen. The one-screen layout
+shows more of the world to the sides, so a wide window saw the sky where the next block was not loaded, and
+where the map grid holds no block at all (issue #70). `sdk/map_edges.c` does four things about it. With two
+screens nothing changes.
+
+| Part | What it does |
+| --- | --- |
+| A wider window | The overworld's window is 3 x 2 blocks, so the neighbouring map is loaded. The field's memory grows by the room of two blocks, taken at boot. |
+| Fills | An empty cell of the grid takes one of the game's own filler blocks (forest, sea), where that goes on with what the edge shows (`k_fills`). |
+| Built cells | Where no block of the game fits, a block is built from a recipe: copies of tile rectangles of the blocks beside it (`k_built`, `sdk/map_blocks.c`). |
+| Outside cells | A small map that is a grid of its own (Anville Town) gets two more slots and built blocks for the cells west and east of its grid (`k_outside`). |
+| A camera stop | At the Driftveil Drawbridge the map really ends: the camera stops at the edge instead (`k_stops`). |
+
+Nobody can walk onto a filled or built cell: every tile of a built block is blocked, the fills touch no walkable
+tile, and the grid's size stays the game's. A battle on the real map reads the same grid, so it shows the same
+cells.
+
+## Recipes
+
+A recipe is a list of parts, each a rectangle of tiles of a source block copied to a place in the new block
+(`sdk/map_blocks.c` lists the parts). The recipes are written by hand in `tools/map_edge_recipes.py` and
+`tools/map_edge_recipes_anville.py`, which say why each part was chosen, and are built into the game through
+`sdk/map_edges_recipes.inc` and `sdk/map_edges_anville.inc` (`--c`).
+
+Rules the recipes keep, each learned from a fault seen in the game:
+
+- A recipe goes on with what the map shows at its edge, from the block beside it. Nothing is turned or stretched.
+- A coast or cliff piece (rock bands, lip, foam) is pasted as it looks (`G`), moved a whole even number of tiles.
+- Sea is filled only where no coast piece lies. Coast pieces bring their own water.
+- A foam strip is two rows deep: the lip's row and the row south of it.
+- A texture is carried on only the way it repeats (the builder reads that from the block's materials).
+
+## Tests
+
+`EIDOS_MAP_EDGES_TRACE=1` logs the window, the cells and the camera stop. `EIDOS_MAP_EDGES_BUILD` tries a recipe
+in a cell without a rebuild. See [test-switches.md](test-switches.md).

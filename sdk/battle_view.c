@@ -936,8 +936,9 @@ static int read_wfbc(uintptr_t gd, unsigned zone, BmapWfbc *out)
  * build reads the rest from (its zone grid), when it is the grid's size. */
 extern void *GAME_DATA_GetFieldWork(const void *gd) WEAK;
 extern void *ov021_FIELDMAP_GetG3dMapper(void *fieldMap) WEAK;
+extern unsigned eidos_map_edges_outside(unsigned matrix, int *cx, int *cz, unsigned *block, unsigned max) WEAK;
 
-static BmapFieldMatrix g_fmap;          /* the last field frame's maps */
+static BmapFieldMatrix g_fmap;         /* the last field frame's maps */
 static int g_fmap_ok;
 static uint32_t g_fmap_frame = 0xFFFFFFFFu;
 
@@ -976,6 +977,10 @@ static void note_field_maps(uintptr_t gd, uintptr_t fm, unsigned zone)
     for (i = 0; i < n; i++) {
         g_fmap.grid[i] = rd32(grid, 4u * i);
     }
+    /* the cells outside a small map's grid that the field shows on wide screens (sdk/map_edges.c): all of them,
+     * both sides, since the battle's view has no slot limit */
+    g_fmap.nout = eidos_map_edges_outside != NULL && g_fmap.matrix != 0xFFFFFFFFu
+                ? eidos_map_edges_outside(g_fmap.matrix, g_fmap.out_cx, g_fmap.out_cz, g_fmap.out_block, 8u) : 0u;
     {
         /* the maps the slots have loaded, over the grid: the grid is the layout the field wants, a slot keeps the
          * map it shows until it loads another (FieldG3dMapperSlot: map +0x00, its cell's grid index +0x18;

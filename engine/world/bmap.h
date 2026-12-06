@@ -209,10 +209,16 @@ typedef struct BmapScene {
                                mostly beyond the map's edge, under the level */
     float (*trees)[8];      /* bmap_place: the trees (groups of foliage pieces) in battle
                                units: x, z, radius, foot, top, the tag its vertices carry
-                               (BmapVertex.a, 1..254; 0: no tree), and half its box's sides
-                               along x and z; the camera's clearance leaves out whole the
-                               one or two the camera stands in or right beside           */
+                               (BmapVertex.a, 1..253, shared with the placed objects; 0: none;
+                               255: the canopy), and half its box's sides along x and z; the
+                               camera's clearance leaves out whole the one or two the camera
+                               stands in or right beside                                  */
     unsigned n_trees;
+    float (*objs)[8];       /* bmap_place: the placed objects (a building with its door, a
+                               gravestone, a bench, the ferry), laid out as trees are; the
+                               clearance never cuts them, and one a still camera of the battle
+                               stands in or right beside is left out whole for the battle */
+    unsigned n_objs;
     BmapLeaf *leaf;         /* the hand-made grass leaves (bmap_place, research); owned */
     unsigned n_leaf;
     int grass_lost;         /* the placement had tall grass to grow and no memory for it (bmap_place.c
@@ -451,10 +457,15 @@ void bmap_set_wfbc(const BmapWfbc *w);
  * game's map replacement (MAP_MATRIX_ApplyReplace, a/0/1/0) as the player saw it, so the battle shows the maps the
  * field showed: the version's, a linked game's, and the ones story flags swap in (the bedroom after the first battle,
  * the League after N's Castle rises).  zone: the player's zone then; matrix: the field's matrix file (a/0/0/9
- * member, read for its zone grid), 0xFFFFFFFF when unknown; grid: the map index per cell, w * h of them. */
+ * member, read for its zone grid), 0xFFFFFFFF when unknown; grid: the map index per cell, w * h of them.  nout:
+ * the cells outside the grid that the field shows on wide screens (sdk/map_edges.c, a small map such as Anville
+ * Town), each at its signed cell (out_cx, out_cz) with its map index out_block. */
 typedef struct BmapFieldMatrix {
     unsigned zone, matrix, w, h;
     unsigned grid[900];
+    unsigned nout;
+    int out_cx[8], out_cz[8];
+    unsigned out_block[8];
 } BmapFieldMatrix;
 /* The next bmap_build takes its maps from this when it is the build zone's matrix (the same zone, or the zone's own
  * matrix id); NULL or none set: the zone's matrix from the files.  Taken by that build. */

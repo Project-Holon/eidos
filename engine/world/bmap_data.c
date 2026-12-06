@@ -3127,7 +3127,8 @@ static int add_sub_model(Ctx *c, const Area *ar, unsigned mi, const char *bkey, 
     st[1] = t[1] + ar->boff[mi][1];
     st[2] = t[2] + ar->boff[mi][2];
     place = aff_yaw(turn, st);
-    c->obj++;
+    /* (no number of its own: the door is its building's object, so the camera's clearance takes or leaves the two
+     * together, bmap_place.c find_objects; a building left out had left its door standing alone) */
     if (getenv("BMAP_MODEL_LOG") != NULL && !c->cur_far) {
         fprintf(stderr, "bmap: model b%d_%05u at %.0f %.0f y %.0f (the sub-model of b%d_%05u)\n", ar->indoor, ar->bids[si],
                 (double)st[0], (double)st[2], (double)st[1], ar->indoor, ar->bids[mi]);
@@ -6885,6 +6886,23 @@ int bmap_build(BmapScene *s, unsigned zone, float px, float pz, int season, int 
             goto out;
         }
     }
+    /* the cells outside the field's grid that it shows on wide screens (a small map's, sdk/map_edges.c): no zone of
+     * their own, so the player's area, as a filler cell of no zone */
+    for (cell = 0; fmat_on && cell < g_fmat.nout && cell < 8u; cell++) {
+        const int cx = g_fmat.out_cx[cell], cz = g_fmat.out_cz[cell];
+        const float x0 = (float)cx * CELL_UNITS, z0 = (float)cz * CELL_UNITS;
+        const float dx = x0 - px > px - (x0 + CELL_UNITS) ? x0 - px : px - (x0 + CELL_UNITS);
+        const float dz = z0 - pz > pz - (z0 + CELL_UNITS) ? z0 - pz : pz - (z0 + CELL_UNITS);
+        Area *ar = area_get(c, area);
+
+        if (ar == NULL || g_fmat.out_block[cell] == NO_CHUNK || dx > REACH || dz > REACH) {
+            continue;
+        }
+        c->cur_far = (u8)(dx > NEAR_REACH || dz > NEAR_REACH);
+        if (add_chunk(c, ar, g_fmat.out_block[cell], cx, cz) != 0) {
+            goto out;
+        }
+    }
     /* (the gym's devices from the game's files, in their starting state, only when the field's own objects were
      * not noted: a battle without a field before it, the spot editor) */
     if (!live_has(zone) && add_gimmicks(c, zone, px, pz) != 0) {
@@ -7341,6 +7359,7 @@ void bmap_free(BmapScene *s)
     free(s->d);
     free(s->prep);
     free(s->trees);
+    free(s->objs);
     free(s->leaf);
     free(s->bound);
     if (s->shared) {                    /* a copy (bmap_copy): the rest is the original's */
