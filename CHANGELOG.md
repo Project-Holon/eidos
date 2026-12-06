@@ -3,7 +3,7 @@
 Each release's notes on GitHub start with its section here
 (tools/release_notes.py). Newest first.
 
-## 0.2.10
+## 0.3.0
 
 Fixes the Poké Mart Buy crash on Italian cartridges and Easy Chat crashes on French, Italian and Spanish Pokémon Black.
 
