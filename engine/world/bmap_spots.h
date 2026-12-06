@@ -72,6 +72,13 @@ typedef struct BmapSpot {
                                built-in table                                  */
     float trainer_ally[3];  /* the ally's sprite moved: right, up, back        */
     float trainer_ally_size; /* the ally's height (1 the base)                  */
+    int auto_near;          /* A, on Auto and checked: the row was checked with
+                               the search by the player (bmap_place.h, by_player)
+                               and keeps it; the table writes its mode as
+                               "auto-near".  0: checked with the search before
+                               it (any spot of the area), which it keeps.  A
+                               row not checked has the search by the player
+                               whatever this says                              */
 } BmapSpot;
 #define BMAP_TRAINER_INDOOR 1.15f
 

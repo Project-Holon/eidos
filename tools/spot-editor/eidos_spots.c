@@ -649,6 +649,17 @@ static void undo(void)
 }
 
 /* The placement on show into the row as a fixed spot. */
+/* The row's checked mark turned (b: its first view).  A wild area on Auto is checked with the search it shows
+ * now, the one by the player, and keeps it (BmapSpot.auto_near): a row checked before that search kept the one
+ * before it, and the mark alone would send this row back to it. */
+static void mark_checked(BmapSpot *b)
+{
+    b->ok = !b->ok;
+    if (b->ok && b->kind != 'T' && b->mode == BMAP_SPOT_AUTO) {
+        b->auto_near = 1;
+    }
+}
+
 static void set_mode(int m)
 {
     BmapSpot *r = cur();
@@ -679,6 +690,7 @@ static void set_mode(int m)
         r->angle = -1.0f;
     }
     r->mode = m;
+    r->auto_near = m == BMAP_SPOT_AUTO;     /* (Auto chosen now is the search by the player, checked or not) */
     save_now();
 }
 
@@ -3511,7 +3523,7 @@ static void draw_top(int LW, int IW)
 
         rx -= chip_w("Mark checked") + U(8);
         if (button(rx, U(15), chip_w("Mark checked"), U(30), lab, b->ok)) {
-            b->ok = !b->ok;
+            mark_checked(b);
             save_now();
             refilter();
         }
@@ -4247,6 +4259,7 @@ static void draw_inspector(int x0, int y0, int w0, int h0)
         if (chip(bx, y, "Back to auto", 0)) {
             remember();
             r->mode = BMAP_SPOT_AUTO;
+            r->auto_near = 1;           /* (as set_mode) */
             r->foe_level = 1;
             memset(&r->intro, 0, sizeof r->intro);
             r->intro.zoom = 1.0f;
@@ -4389,7 +4402,7 @@ static void on_key(const SDL_KeyboardEvent *k)
         if (r != NULL) {
             BmapSpot *b = bmap_spots_get(first_view(A.row));
 
-            b->ok = !b->ok;
+            mark_checked(b);
             save_now();
             if (b->ok && A.filter == F_TODO) {
                 refilter();
@@ -4779,6 +4792,44 @@ static void run_script(const char *path)
         } else if (sscanf(line, "shot %199s", arg) == 1) {
             step();
             frame_shot(arg);
+        } else if (sscanf(line, "player %d %d %d", &x1, &y1, &x2) == 3) {
+            /* (tests) the test player there (map units), facing that way (degrees) */
+            A.tx = (float)x1;
+            A.tz = (float)y1;
+            A.tf = x2;
+            A.need_place = 1;
+            A.ow_reset = 1;                         /* (the overworld view goes to the player) */
+            step();
+        } else if (strcmp(line, "auto") == 0) {
+            /* (tests) the row on show on Auto and not checked, in memory only (nothing is saved) */
+            BmapSpot *r = cur();
+
+            if (r != NULL) {
+                r->mode = BMAP_SPOT_AUTO;
+                r->ok = 0;
+                /* (and the numbers of a row nobody set: the defaults, as --check-auto) */
+                memset(&r->intro, 0, sizeof r->intro);
+                memset(&r->cam, 0, sizeof r->cam);
+                r->cam.zoom = 1.0f;
+                memset(r->trainer_own, 0, sizeof r->trainer_own);
+                r->foe_level = 1;
+                r->trainer_own_size = 1.0f;
+                bmap_spot_defaults(r);
+                A.need_place = 1;
+            }
+            step();
+        } else if (sscanf(line, "fixed %d %d %d", &x1, &y1, &x2) == 3) {
+            /* (tests) the row on show fixed there, facing that way, in memory only */
+            BmapSpot *r = cur();
+
+            if (r != NULL) {
+                r->mode = BMAP_SPOT_FIXED;
+                r->sx = (float)x1;
+                r->sz = (float)y1;
+                r->angle = (float)x2;
+                A.need_place = 1;
+            }
+            step();
         } else if (sscanf(line, "scene %d", &x1) == 1) {
             A.scene = x1;                           /* played, frame 0 */
             A.play = 1;
@@ -5556,6 +5607,123 @@ static int area_report(void)
     return 0;
 }
 
+/* --check-auto FILE (tests): lines "ID X Z DEGREES" (a wild area, the player's place in map units and facing).
+ * Each is placed as the battle would be with the row on Auto and not checked, whatever the row says, and a line
+ * says where: the player's place and facing, your Pokemon's and the foe's places on the map, the battle's facing
+ * in degrees (0 north, 90 west), whether each stands on the area's wild tiles, and the placing's time. */
+static int auto_report(const char *file)
+{
+    FILE *f = fopen(file, "r");
+    char line[256], id[64];
+    float x, z, deg;
+
+    if (f == NULL) {
+        printf("cannot read %s\n", file);
+        return 1;
+    }
+    while (fgets(line, sizeof line, f) != NULL) {
+        BmapSpot row;
+        BmapPlaceSpec sp;
+        float y, ox, oz, fx, fz, a;
+        int i, at = -1, in_o, in_f, view = 0, asis;
+        char word[16] = "";
+        clock_t t0;
+
+        if (sscanf(line, "%63s %f %f %f %15s %d", id, &x, &z, &deg, word, &view) < 4) {
+            continue;
+        }
+        /* ("ID X Z DEGREES asis VIEW": that view of the row as the table has it, for a player there) */
+        asis = strcmp(word, "asis") == 0;
+        for (i = 0; i < bmap_spots_count(); i++) {
+            if (strcmp(bmap_spots_get(i)->id, id) == 0 && bmap_spots_get(i)->view == (asis ? view : 0)) {
+                at = i;
+            }
+        }
+        if (at < 0 || (!asis && bmap_spots_get(at)->kind == 'T')) {
+            printf("%s\tno such wild area\n", id);
+            continue;
+        }
+        A.row = at;
+        A.tx = x;
+        A.tz = z;
+        A.tf = (int)deg;
+        row = *bmap_spots_get(at);
+        if (!asis) {
+            row.mode = BMAP_SPOT_AUTO;
+            row.ok = 0;
+            if (strcmp(word, "fixed") == 0) {
+                /* ("ID X Z DEGREES fixed": the row fixed there instead, for its score's parts with BMAP_PLACE_LOG) */
+                row.mode = BMAP_SPOT_FIXED;
+                row.sx = x;
+                row.sz = z;
+                row.angle = deg;
+            }
+            /* (the numbers of a row nobody set: the defaults) */
+            memset(&row.intro, 0, sizeof row.intro);
+            memset(&row.cam, 0, sizeof row.cam);
+            row.cam.zoom = 1.0f;
+            memset(row.trainer_own, 0, sizeof row.trainer_own);
+            row.foe_level = 1;
+            row.trainer_own_size = 1.0f;
+            bmap_spot_defaults(&row);
+        }
+        bmap_spots_spec(&row, x, z, deg_to_facing(deg), &sp);
+        sp.doubles = row.doubles;       /* (as current_spec: grass whose battles can be double is placed as one) */
+        ensure_base(&sp);
+        if (!A.have_base) {
+            printf("%s\tno map\n", id);
+            continue;
+        }
+        scene_drop(&A.placed, &A.have_placed);
+        if (row_height(&row, &y)) {
+            bmap_set_ref(&A.base, y);
+        } else {
+            bmap_clear_ref(&A.base);
+        }
+        if (bmap_copy(&A.placed, &A.base) != 0) {
+            continue;
+        }
+        t0 = clock();
+        bmap_place_spec(&A.placed, &sp);
+        A.have_placed = 1;
+        battle_point_map(OWN_X, OWN_Z, &ox, &oz);
+        battle_point_map(FOE_X, FOE_Z - A.placed.foe_dz, &fx, &fz);
+        a = (float)(atan2(-(double)(fx - ox), -(double)(fz - oz)) * 180.0 / 3.14159265358979323846);
+        if (a < 0.0f) {
+            a += 360.0f;
+        }
+        in_o = bmap_tile_encounter(&A.base, ox, oz) != 0 && ox >= sp.area[0] && ox <= sp.area[2] && oz >= sp.area[1] && oz <= sp.area[3];
+        in_f = bmap_tile_encounter(&A.base, fx, fz) != 0 && fx >= sp.area[0] && fx <= sp.area[2] && fz >= sp.area[1] && fz <= sp.area[3];
+        printf("%s\t%.0f\t%.0f\t%.0f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%d\t%d\t%.0f", id, x, z, deg, ox, oz, fx, fz, a, in_o, in_f,
+               1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC);
+        {
+            /* the heights: the player's tile, then for your Pokemon and the foe the ground the battle stands on and
+             * the game's own height of the tile (-999: the tile has none) */
+            float py = -999.0f, to = -999.0f, tf = -999.0f;
+
+            (void)bmap_tile_height(&A.base, x, z, &py);
+            (void)bmap_tile_height(&A.base, ox, oz, &to);
+            (void)bmap_tile_height(&A.base, fx, fz, &tf);
+            printf("\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f", py, bmap_ground_y(&A.placed, ox, oz), to, bmap_ground_y(&A.placed, fx, fz), tf);
+        }
+        {
+            /* what the search measured there (bmap_place_near_measured; nothing: another search placed it): the
+             * sight lines hidden from the command camera, something at its lens, the step between the two, the field
+             * between them, the triangles in a footprint, the open tiles ahead and behind */
+            float m[32];
+
+            if (bmap_place_near_measured(m, 32) >= 28) {
+                printf("\t%.0f\t%.0f\t%.1f\t%.1f\t%.0f\t%.0f\t%.0f\t%.0f\t%.0f\t%.0f\t%.1f\t%.0f", m[10], m[12], m[0], m[7], m[9], m[19],
+                       m[20], m[23], m[24], m[25], m[26], m[27]);
+            }
+            printf("\n");
+        }
+        fflush(stdout);
+    }
+    fclose(f);
+    return 0;
+}
+
 static void usage(void)
 {
     printf("usage: eidos_spots [--data-root PATH] [--place ID] [--shot PATH]\n");
@@ -5611,6 +5779,7 @@ int main(int argc, char **argv)
     BwSetupRequest setup;
     char data_root[BW_SETUP_PATH_MAX];
     int check_floors = 0;
+    const char *check_auto = NULL;
     const char *place = NULL, *shot = NULL, *script = NULL;
     int status = 0, i, win_w, win_h;
 
@@ -5641,6 +5810,8 @@ int main(int argc, char **argv)
             check_floors = 1;
         } else if (strcmp(argv[i], "--check-area") == 0) {
             check_floors = 2;
+        } else if (strcmp(argv[i], "--check-auto") == 0 && i + 1 < argc) {
+            check_auto = argv[++i];
         } else {
             usage();
             return 2;
@@ -5655,6 +5826,9 @@ int main(int argc, char **argv)
     }
     if (check_floors == 2) {
         return area_report();
+    }
+    if (check_auto != NULL) {
+        return auto_report(check_auto);
     }
     {
         /* the edits beside the game's settings: the game reads them too */

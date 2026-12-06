@@ -5,11 +5,18 @@ Each release's notes on GitHub start with its section here
 
 ## 0.3.0
 
-Fixes the Poké Mart Buy crash on Italian cartridges and Easy Chat crashes on French, Italian and Spanish Pokémon Black.
+Fixes the Italian Poké Mart crash, Easy Chat crashes on European cartridges, and Pokémon Ranger battles clipping into the ground, while improving automatic battle placement in wild areas.
+
+### Real-Map Battles
+- **Wild Battle Placement**: Wild battles in areas without a hand-placed spot now start near the player's position and match their facing direction. Automatic placement keeps both Pokémon clear of walls, ledges, and raised ground, frames both Pokémon and the trainer within the battle camera's view, and limits camera rotation to 18 degrees.
+- **Trainer Battle Spots**: Added battle spots for 36 trainers that previously lacked them, including the three Pokémon Rangers in Pinwheel Forest whose Pokémon clipped into raised ground (#73). The update also covers trainers in Dreamyard, Chargestone Cave, Twist Mountain, Celestial Tower, and Routes 4 to 18.
 
 ### Fixes
 - **Italian Poké Mart**: Fixed a crash when opening Buy at any Poké Mart in Italian Black and White, caused by the shop's window templates and item lists missing from the Italian cartridge address maps.
 - **Easy Chat Word Input**: Fixed crashes in the Easy Chat word picker (interview answers, greetings and Mail) on French, Spanish and Italian Black. The word-group table was missing on French and Spanish, and word lists longer than their English counterparts were truncated on every European cartridge. Longer lists are now read in full from the cartridge.
+- **Post-Catch Nickname Prompt**: Fixed `NO` staying highlighted after pressing A or B while the "Give a nickname?" prompt was still printing (#74). The highlight now follows the cursor.
+- **Rotation Battles**: Added arrow-key navigation and selection highlighting to the `Rotate Left` and `Rotate Right` buttons in the one-screen layout (#75). Previously, both buttons could only be selected with a mouse.
+- **Frame Stuttering on Older Windows Systems**: Fixed frame stuttering on Windows systems without a high-resolution timer (#71). The game now requests a 1 ms system timer and keeps it active when the window is hidden, minimized, or covered.
 
 ## 0.2.9
 

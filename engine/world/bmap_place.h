@@ -81,6 +81,14 @@ typedef struct BmapPlaceSpec {
                                round: the own Pokemon on the foe's place,
                                facing back along the same line.  For the auto
                                placement only (bmap_spots_spec)              */
+    int by_player;          /* with has_area: a wild area on Auto that nobody
+                               checked, or that was checked with this search
+                               (BmapSpot.auto_near).  The battle stays by the
+                               player (the tiles round px, pz) and looks the
+                               player's way, on the area's own tiles where a
+                               spot that near allows it.  0: any spot of the
+                               area, wherever the player stands (a row on Auto
+                               checked before this search keeps that one)     */
 } BmapPlaceSpec;
 /* The search of bmap_place_spec alone: where it would place the battle of `sp` on the prepared scene `s`, which stays
  * unplaced: out = the own Pokemon's place x, z (map units), the angle (radians), the scale.  And the cameras' and
@@ -183,6 +191,14 @@ void bmap_place_view_live(BmapScene *s, const BmapIntro *cam, const float traine
                           const float trainer_own[3]);
 /* True when the place changes the command camera or moves a trainer. */
 int bmap_place_view_set(const BmapScene *s);
+
+/* (tests: eidos_spots --check-auto) What the search of a wild area nobody placed (BmapPlaceSpec.by_player) measured at
+ * the place it last took: place_score's 15 measurements (bmap_place.c, g_feat), then the distance from the player
+ * (tiles), the turn from the player's facing (45-degree steps), your Pokemon and the foe off the area's own tiles
+ * (0 or 1), the open tiles ahead of your Pokemon and behind it, and the ground under your Pokemon and under the
+ * foe away from its tile's own height (battle units).  Writes up to n of them; returns how many there are (0: the
+ * last placement was not that search). */
+int bmap_place_near_measured(float *out, int n);
 
 #ifdef __cplusplus
 }

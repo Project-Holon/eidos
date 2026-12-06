@@ -101,6 +101,7 @@ static int parse_row(char *line, BmapSpot *r)
     r->pz = field_float(f[13], 0.0f);
     r->pf = field_int(f[14], 0);
     r->mode = mode_of(f[15]);
+    r->auto_near = strcmp(f[15], "auto-near") == 0;
     r->sx = field_float(f[16], r->px);
     r->sz = field_float(f[17], r->pz);
     r->angle = field_float(f[18], -1.0f);
@@ -655,6 +656,8 @@ void bmap_spots_spec(const BmapSpot *e, float px, float pz, unsigned facing, Bma
         out->area[1] = (float)e->rz0 * 16.0f;
         out->area[2] = (float)e->rx1 * 16.0f + 16.0f;
         out->area[3] = (float)e->rz1 * 16.0f + 16.0f;
+        /* (a checked row keeps the search it was checked with: the one before, or this one, BmapSpot.auto_near) */
+        out->by_player = !e->ok || e->auto_near;
     }
     switch (e->mode) {
     case BMAP_SPOT_FIXED:
@@ -709,7 +712,8 @@ static void save_row(FILE *f, const BmapSpot *r)
         fprintf(f, "%s\tA\t%u\t%s\t-\t-\t-\t-\t%d\t%d\t%d\t%d", r->id, r->zone, r->label, r->rx0, r->rz0,
                 r->rx1, r->rz1);
     }
-    fprintf(f, "\t%g\t%g\t%d\t%s", (double)r->px, (double)r->pz, r->pf, mode_name(r->mode));
+    fprintf(f, "\t%g\t%g\t%d\t%s", (double)r->px, (double)r->pz, r->pf,
+            r->kind != 'T' && r->mode == BMAP_SPOT_AUTO && r->ok && r->auto_near ? "auto-near" : mode_name(r->mode));
     if (r->mode == BMAP_SPOT_FIXED) {
         fprintf(f, "\t%g\t%g\t%g\t-\t-\t-\t-", (double)r->sx, (double)r->sz, (double)r->angle);
     } else if (r->mode == BMAP_SPOT_ZONE) {

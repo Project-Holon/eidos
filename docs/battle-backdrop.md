@@ -44,11 +44,75 @@ Rules that every placement keeps:
   slope or a step), unless a row puts each on its own ground. A spot where
   the two grounds differ by more than a little over a tile gets a high cost.
 - No Pokemon stands on a wall tile or outside the map.
-- An auto placement never looks south, toward where the field camera
-  stands (the backs of buildings and the walls the field never shows): a
-  battle that would is turned round, the own Pokemon on the foe's place,
-  facing back along the same line.  A row placed by hand, or checked as it
-  is, keeps its own direction.
+- A trainer's auto placement never looks south, toward where the field
+  camera stands (the backs of buildings and the walls the field never
+  shows): a battle that would is turned round, the own Pokemon on the foe's
+  place, facing back along the same line.  A row placed by hand, or checked
+  as it is, keeps its own direction.  A wild area's auto placement looks
+  any way (the next section).
+
+### Wild areas nobody placed
+
+A wild area on Auto that nobody checked is placed by the player
+(`BmapPlaceSpec.by_player`, the near search of `bmap_place_spec`). The
+battle stays where the player stands and looks the way the player faces, as
+the views placed by hand do.
+
+The search tries every open tile within 6 tiles of the player with each of
+the eight compass facings, south too. It takes the place with the lowest
+cost (`near_sum`), then tries that facing turned by up to 20 degrees either
+way in steps of 5. A place costs:
+
+- what the place itself shows: a step or another level between the two
+  Pokemon, a wall or an object on the field between them, a sight line
+  hidden from the command camera (to the feet, middle and head of each
+  Pokemon, to their two sides, and to the four places of a double battle
+  where battles are double), something at the camera's lens, a Pokemon off
+  the area's own tiles, little open ground ahead of the own Pokemon or
+  behind it, and ground that is not the floor of its own tile;
+- its distance from the player (`NEAR_DIST` a tile);
+- the turn from the player's facing (`NEAR_TURN` for each 45 degrees, three
+  tiles' worth: the rule between hand-placed views weighs the facing 60 and
+  the distance 40 over 8 tiles).
+
+So the battle moves or turns only where the player's own spot and facing
+show a fault: a player who faces a wall gets the same view from further
+back.
+
+The weights of the place's own cost come from the views placed by hand: 322
+views in 55 checked areas. For each view the search's measurements were
+taken at the view and at every other place within 6 tiles, and the weights
+were fitted so that the view costs less than the places round it (a
+pairwise logistic fit, weights at 0 or more, fitted on six places and
+tested on the seventh in turn). A hand-placed view then ranks in the best
+10% of the places round it in 77% of the cases (44% with `place_score`'s
+own sum). Three weights are set by hand and say so in the code: the floor
+check (no hand-placed view stands on another floor), the off-the-area pair
+(fitted among the places within 2 tiles of the view only, where being on
+the area does not follow from being near) and the side of a Pokemon (the
+fit gives it nothing).
+
+The ground check is there because the ground a Pokemon stands on is the
+surface nearest the player's height. Where a floor runs on under a ledge,
+that ground lies inside the ledge. The search compares it with the game's
+own height of the tile (`bmap_tile_height`) and charges the difference.
+Water tiles are left out: the water's surface is no tile's floor.
+
+A checked row keeps the search it was checked with. A row checked before
+this search keeps the one before it (any spot of the area, wherever the
+player stands). A row marked checked from now on is saved with the mode
+`auto-near` (`BmapSpot.auto_near`) and keeps this one. Older programs read
+`auto-near` as `auto`.
+
+`eidos_spots --check-auto FILE` places wild areas for a list of player
+places (lines `ID X Z DEGREES`: map units, 0 north, 90 west) as rows nobody
+checked, and prints for each the two Pokemon's places, the facing, whether
+they stand on the area's tiles, the time, the heights (the player's tile,
+then the ground and the tile's own height under each Pokemon) and what the
+search measured there. `ID X Z DEGREES fixed` places the row fixed there
+instead. `ID X Z DEGREES asis VIEW` places that view of the row as the
+table has it, a trainer's row too: two builds must print the same places
+for every row that is not an unchecked wild area on Auto.
 
 ## Moving the foe
 
@@ -397,7 +461,7 @@ its own tests.
 
 Research switches of the map builder, all off unless set (`docs/test-switches.md`): `BMAP_DUMP`,
 `BMAP_MODELS_DUMP`, `BMAP_MODEL_LOG`, `BMAP_PLACE_LOG`, `BMAP_FOOT_LOG`, `BMAP_REMADE_DUMP`, `BMAP_CAM_YAW`,
-`BMAP_FORCE_FACING`, `BMAP_FREE_ANGLE`, `BMAP_DEBUG_BACK`, `BMAP_FIX_BACKS`, `BMAP_JOIN`, `BMAP_JOIN_MODE`,
+`BMAP_FORCE_FACING`, `BMAP_FREE_ANGLE`, `BMAP_NEAR_OFF`, `BMAP_NEAR`, `BMAP_NEAR_DUMP`, `BMAP_DEBUG_BACK`, `BMAP_FIX_BACKS`, `BMAP_JOIN`, `BMAP_JOIN_MODE`,
 `EIDOS_LIVE_LOG`, `EIDOS_NO_CLOUDS` (no cloud layer).
 
 ## Sprite sizes

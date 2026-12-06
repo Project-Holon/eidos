@@ -135,6 +135,7 @@ holds the move steps (their frames then count from when it opens), and
 | `BMAP_NO_SUNK=1` | Real-map battles leave ground that lies a little under the height people walk at, under a see-through sheet, as the map has it (`raise_sunk_ground`, `engine/world/bmap_data.c`). For comparing. |
 | `BMAP_NO_WATERSKY=1` | Real-map battles leave the picture under a pond as large as the map has it (`spread_water_pictures`, `engine/world/bmap_data.c`). For comparing. |
 | `BMAP_CAM_YAW=DEG`, `BMAP_FORCE_FACING`, `BMAP_FREE_ANGLE` | Research: turn the battle cameras or fix the placement's facing. |
+| `BMAP_NEAR_OFF=1`, `BMAP_NEAR=TILES,TILE,TURN,DIAGONAL,NUDGE`, `BMAP_NEAR_DUMP=FILE` | Research on the placement of wild areas nobody placed (`docs/battle-backdrop.md`, "Wild areas nobody placed"): the search before it (any spot of the area), its reach and four of its costs, and every candidate's measurements written to `FILE` (the player's own spot and facing first). |
 | `BMAP_FIX_BACKS=1`, `BMAP_JOIN=...`, `BMAP_JOIN_MODE=...` | Research, not for use: tries that were shelved (`docs/research/battle-real-map-2026-11.md`). |
 | `EIDOS_DEBUG_WHERE=1` | Logs the player's zone and position once the field runs, as an `EIDOS_DEBUG_WARP` value: a test can then start from that spot with any save. |
 | `EIDOS_FLASH_WATCH=1` | Turns on the flash watch (off by default since #38; made for #5): when one frame of the upper screen's picture differs strongly from the frames on both sides while those agree, the three frames' 2D state goes to `eidos_flash.log` in the saves folder and the first six events' pictures to `eidos_flash_<n>_<a,b,c>.png` beside it. Only three frames in a row count, so fast forward logs nothing. |
@@ -179,8 +180,8 @@ holds the move steps (their frames then count from when it opens), and
 |---|---|
 | `EIDOS_REFRESH_HZ=RATE` | The pacer acts as if the display ran at RATE Hz. `60` turns VSync on for a test on a display at another rate (the frames then wait for that display's own vblank). |
 | `EIDOS_SLEEP_LOG=1`, `EIDOS_SLEEP_PLAIN=1` | The 64-bit Windows program (`host/fiber.c`). The first logs every wait that ended more than 2 ms late (`eidos: wait asked ... took ...`) and, each 2000 waits, a count by the length asked for. The second makes the waits through `Sleep()` again, which ends on the 15.6 ms system tick: the program as it was before 0.2.9, to compare (#71). |
-| `EIDOS_HITCH_MS=N` | A sampler for slow frames (Windows, the 32-bit build). A thread looks at every other thread about once a millisecond; when the game's own threads took N ms or more between two frames, that frame's samples are printed (`eidos: hitch frame ...`, then `eidos: hs THREAD EIP CALLER...`). A link map names the addresses. |
 | `EIDOS_SLEEP_NO_HIRES=1` | The 64-bit Windows program as on a system with no high resolution waitable timer (Windows before 10 1803): its waits go through `Sleep()` with the system timer's tick set to 1 ms (`finer_tick`, `host/fiber.c`). |
+| `EIDOS_HITCH_MS=N` | A sampler for slow frames (Windows, the 32-bit build). A thread looks at every other thread about once a millisecond; when the game's own threads took N ms or more between two frames, that frame's samples are printed (`eidos: hitch frame ...`, then `eidos: hs THREAD EIP CALLER...`). A link map names the addresses. |
 | `EIDOS_NOWAIT=1` | No pacing at all: every frame runs as soon as the last one ends. |
 
 ## Two games in one session
