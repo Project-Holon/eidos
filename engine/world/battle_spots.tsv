@@ -9,7 +9,7 @@ T0.r6	T	0	Black City: resident 6	41	12	1	0	-	-	-	-	664	184	180	fixed	662	266	0	-
 T0.r7	T	0	Black City: resident 7	23	23	1	0	-	-	-	-	376	392	0	fixed	376	488	0	-	-	-	-	1	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T0.r8	T	0	Black City: resident 8	6	27	1	0	-	-	-	-	104	456	0	fixed	110	474	0	-	-	-	-	1	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T0.r9	T	0	Black City: resident 9	39	23	1	0	-	-	-	-	632	392	0	fixed	632	360	0	-	-	-	-	1	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
-T0.r10	T	0	Black City: resident 10	15	15	1	0	-	-	-	-	248	232	180	fixed	250	426	0	-	-	-	-	1	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T0.r10	T	0	Black City: resident 10	15	15	1	0	-	-	-	-	248	232	180	fixed	238	466	0	-	-	-	-	1	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T5.14	T	5	Black City: Roughneck (story)	4	15	1	0	-	-	-	-	72	264	0	fixed	42	246	0	-	-	-	-	1	1	-6	-	615	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	1	1	1	0
 T5.15	T	5	Black City: Backpacker (story)	22	15	1	0	-	-	-	-	360	264	0	fixed	358	250	0	-	-	-	-	1	1	-	-	528	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	1	1	1	0
 A6.1	A	6	Striaton City: water 1	-	-	-	-	742	581	746	589	11880	9304	0	fixed	11894	9426	0	-	-	-	-	1	1	-	8	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
@@ -34,7 +34,7 @@ T18.s33b	T	18	Nacrene Gym: Scientist (story)	6	3	0	0	-	-	-	-	104	72	0	fixed	154	
 T19.0	T	19	Nacrene Gym: leader	5	10	1	0	-	-	-	-	88	184	0	fixed	86	234	0	-	-	-	-	1	1	-5	-	21	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	1	1	1	0
 T23.s5b	T	23	Nacrene City: Lass (story)	3	3	0	0	-	-	-	-	72	56	90	fixed	134	66	70	-	-	-	-	1	1	-8.5	-	516	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	2	1	1	0
 T29.9	T	29	Castelia Gym: leader	32	4	1	0	-	-	-	-	520	88	0	fixed	490	102	295	-	-	-	-	1	1	-	-	22	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	1	1	1	0
-T29.11	T	29	Castelia Gym: Harlequin (trainer 1)	24	18	3	4	-	-	-	-	424	296	90	fixed	410	306	0	-	-	-	-	1	1	-7	50	198	1.25	0.48	0.12	3.45	0	1.1236	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T29.11	T	29	Castelia Gym: Harlequin (trainer 1)	24	18	3	4	-	-	-	-	424	296	90	fixed	410	302	0	-	-	-	-	1	1	-7.5	50	198	1.25	0.48	0.12	3.45	0	1.1236	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T29.12	T	29	Castelia Gym: Harlequin (trainer 2)	40	31	1	5	-	-	-	-	648	520	0	fixed	614	546	345	-	-	-	-	1	1	-8	-	196	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T29.s21	T	29	Castelia Gym: Harlequin (story)	38	24	1	0	-	-	-	-	616	408	0	fixed	666	366	320	-	-	-	-	1	1	-8	-	199	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	2	1	1	0
 T30.s7	T	30	Castelia City: Dancer (story)	15	17	1	0	-	-	-	-	232	280	270	fixed	270	338	0	-	-	-	-	1	1	-8	-	600	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	1	1	1	0
@@ -453,7 +453,7 @@ T195.17	T	195	Chargestone Cave: Scientist (trainer 5)	50	15	0	3	-	-	-	-	808	200	
 T195.s8	T	195	Chargestone Cave: Team Plasma (story)	68	13	2	0	-	-	-	-	1080	216	270	fixed	1002	210	270	-	-	-	-	1	1	-	-	218	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	1	1	1	0
 A195.1	A	195	Chargestone Cave: area 1	-	-	-	-	5	3	76	58	344	680	90	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T196.3	T	196	Chargestone Cave: Team Plasma (trainer 1)	53	21	2	4	-	-	-	-	840	344	270	fixed	822	326	270	-	-	-	-	1	1	-	-	310	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
-T196.4	T	196	Chargestone Cave: Team Plasma (trainer 2)	52	33	2	4	-	-	-	-	808	536	270	fixed	802	550	270	-	-	-	-	1	1	-6	-	298	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T196.4	T	196	Chargestone Cave: Team Plasma (trainer 2)	52	33	2	4	-	-	-	-	808	536	270	fixed	806	550	270	-	-	-	-	1	1	-6	-	298	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T196.4	T	196	Chargestone Cave: Team Plasma (trainer 2)	52	33	2	4	-	-	-	-	808	536	270	fixed	798	494	180	-	-	-	-	0	1	-6	-	298	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	1	0	1	1	1	0
 T196.4	T	196	Chargestone Cave: Team Plasma (trainer 2)	52	33	2	4	-	-	-	-	808	536	270	fixed	778	566	0	-	-	-	-	0	1	-6	-	298	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	2	0	1	1	1	0
 T196.4	T	196	Chargestone Cave: Team Plasma (trainer 2)	52	33	2	4	-	-	-	-	808	536	270	fixed	838	566	90	-	-	-	-	0	1	-6	-	298	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	3	0	1	1	1	0
@@ -505,7 +505,8 @@ T206.1	T	206	Dragonspiral Tower: Ace Trainer (trainer 2)	44	26	0	3	-	-	-	-	712	4
 A206.1	A	206	Dragonspiral Tower: water 1	-	-	-	-	20	36	23	42	328	584	0	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 A207.1	A	207	Dragonspiral Tower: area 1	-	-	-	-	12	1	26	29	232	472	0	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 A208.1	A	208	Dragonspiral Tower: area 1	-	-	-	-	1	1	26	25	24	216	270	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
-T210.9	T	210	Dragonspiral Tower: Team Plasma (trainer 1)	22	21	2	2	-	-	-	-	328	344	270	fixed	350	334	180	-	-	-	-	0	1	-8	-	303	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T210.9	T	210	Dragonspiral Tower: Team Plasma (trainer 1)	22	21	2	2	-	-	-	-	328	344	270	fixed	338	342	180	-	-	-	-	1	1	-8	-	303	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T210.9	T	210	Dragonspiral Tower: Team Plasma (trainer 1)	22	21	2	2	-	-	-	-	328	344	270	fixed	334	398	0	-	-	-	-	0	1	-8	-	303	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	1	0	1	1	1	0
 T210.10	T	210	Dragonspiral Tower: Team Plasma (trainer 2)	10	24	3	4	-	-	-	-	232	392	90	fixed	238	418	90	-	-	-	-	1	1	-8	-	304	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T210.11	T	210	Dragonspiral Tower: Team Plasma (trainer 3)	4	17	3	2	-	-	-	-	104	280	90	fixed	82	326	0	-	-	-	-	1	1	-	-	312	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T210.12	T	210	Dragonspiral Tower: Team Plasma (trainer 4)	10	8	1	2	-	-	-	-	168	152	0	fixed	246	158	90	-	-	-	-	1	1	-	-	302	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
@@ -885,10 +886,10 @@ A337.3	A	337	Route 7: area 3	-	-	-	-	102	241	110	251	1720	3864	180	auto	-	-	-	-	
 A337.4	A	337	Route 7: area 4	-	-	-	-	142	242	151	249	2280	3944	270	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	1
 A337.5	A	337	Route 7: area 5	-	-	-	-	108	258	115	263	1736	4184	270	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 A337.6	A	337	Route 7: area 6	-	-	-	-	104	266	119	279	1880	4472	0	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
-T339.0	T	339	Celestial Tower: Pokéfan (trainer 1)	10	15	0	3	-	-	-	-	168	232	180	auto	-	-	-	-	-	-	-	0	1	-	-	139	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
-T339.1	T	339	Celestial Tower: Pokéfan (trainer 2)	14	15	3	3	-	-	-	-	280	248	90	auto	-	-	-	-	-	-	-	0	1	-	-	138	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
-T339.2	T	339	Celestial Tower: Psychic (trainer 3)	11	18	2	2	-	-	-	-	168	296	270	auto	-	-	-	-	-	-	-	0	1	-	-	120	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
-T339.3	T	339	Celestial Tower: Lass (trainer 4)	22	18	2	3	-	-	-	-	312	296	270	auto	-	-	-	-	-	-	-	0	1	-	-	190	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T339.0	T	339	Celestial Tower: Pokéfan (trainer 1)	10	15	0	3	-	-	-	-	168	232	180	fixed	130	186	270	-	-	-	-	1	1	-2	-	139	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T339.1	T	339	Celestial Tower: Pokéfan (trainer 2)	14	15	3	3	-	-	-	-	280	248	90	fixed	110	238	270	-	-	-	-	1	1	-	-	138	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T339.2	T	339	Celestial Tower: Psychic (trainer 3)	11	18	2	2	-	-	-	-	168	296	270	fixed	110	286	270	-	-	-	-	1	1	-	-	120	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T339.3	T	339	Celestial Tower: Lass (trainer 4)	22	18	2	3	-	-	-	-	312	296	270	fixed	306	278	270	-	-	-	-	1	1	-	-	190	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 A339.1	A	339	Celestial Tower: area 1	-	-	-	-	17	7	21	9	280	120	0	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 A339.2	A	339	Celestial Tower: area 2	-	-	-	-	7	7	24	25	264	360	90	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T340.4	T	340	Celestial Tower: Nurse (trainer 1)	17	21	1	0	-	-	-	-	280	360	0	auto	-	-	-	-	-	-	-	0	1	-	-	152	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
@@ -906,10 +907,16 @@ T345.s8	T	345	Route 8: Pokemon Trainer (story)	242	180	3	0	-	-	-	-	3896	2888	90	
 A345.1	A	345	Route 8: water 1	-	-	-	-	198	166	227	181	3176	2792	270	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 A345.2	A	345	Route 8: water 2	-	-	-	-	194	180	205	189	3112	2888	270	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 A345.3	A	345	Route 8: water 3	-	-	-	-	220	178	236	187	3784	2888	90	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
-T346.6	T	346	Moor of Icirrus: Fisherman (trainer 1)	41	52	3	0	-	-	-	-	680	840	90	auto	-	-	-	-	-	-	-	0	1	-	-	584	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
-T346.7	T	346	Moor of Icirrus: Pokemon Ranger (trainer 2)	33	20	1	1	-	-	-	-	536	344	0	auto	-	-	-	-	-	-	-	0	1	-	-	583	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
-T346.8	T	346	Moor of Icirrus: Parasol Lady (trainer 3)	20	53	1	0	-	-	-	-	328	872	0	auto	-	-	-	-	-	-	-	0	1	-	-	585	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
-T346.9	T	346	Moor of Icirrus: Pokemon Ranger (trainer 4)	55	41	1	1	-	-	-	-	888	680	0	auto	-	-	-	-	-	-	-	0	1	-	-	582	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T346.6	T	346	Moor of Icirrus: Fisherman (trainer 1)	41	52	3	0	-	-	-	-	680	840	90	fixed	662	882	0	-	-	-	-	1	1	-	-	584	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T346.6	T	346	Moor of Icirrus: Fisherman (trainer 1)	41	52	3	0	-	-	-	-	680	840	90	fixed	690	766	180	-	-	-	-	0	1	-	-	584	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	1	0	1	1	1	0
+T346.6	T	346	Moor of Icirrus: Fisherman (trainer 1)	41	52	3	0	-	-	-	-	680	840	90	fixed	754	782	90	-	-	-	-	0	1	-	-	584	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	2	0	1	1	1	0
+T346.6	T	346	Moor of Icirrus: Fisherman (trainer 1)	41	52	3	0	-	-	-	-	680	840	90	fixed	626	746	270	-	-	-	-	0	1	-	-	584	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	3	0	1	1	1	0
+T346.7	T	346	Moor of Icirrus: Pokemon Ranger (trainer 2)	33	20	1	1	-	-	-	-	536	344	0	fixed	522	374	0	-	-	-	-	1	1	-5	-	583	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T346.8	T	346	Moor of Icirrus: Parasol Lady (trainer 3)	20	53	1	0	-	-	-	-	328	872	0	fixed	306	870	0	-	-	-	-	1	1	-	-	585	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T346.8	T	346	Moor of Icirrus: Parasol Lady (trainer 3)	20	53	1	0	-	-	-	-	328	872	0	fixed	382	870	90	-	-	-	-	0	1	-	-	585	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	1	0	1	1	1	0
+T346.8	T	346	Moor of Icirrus: Parasol Lady (trainer 3)	20	53	1	0	-	-	-	-	328	872	0	fixed	298	854	270	-	-	-	-	0	1	-7	-	585	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	2	0	1	1	1	0
+T346.9	T	346	Moor of Icirrus: Pokemon Ranger (trainer 4)	55	41	1	1	-	-	-	-	888	680	0	fixed	850	650	0	-	-	-	-	1	1	-3	-	582	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T346.9	T	346	Moor of Icirrus: Pokemon Ranger (trainer 4)	55	41	1	1	-	-	-	-	888	680	0	fixed	870	606	180	-	-	-	-	0	1	-	-	582	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	1	0	1	1	1	0
 A346.1	A	346	Moor of Icirrus: water 1	-	-	-	-	18	10	31	27	424	440	0	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 A346.2	A	346	Moor of Icirrus: water 2	-	-	-	-	6	32	23	55	264	648	180	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 A346.3	A	346	Moor of Icirrus: water 3	-	-	-	-	32	32	54	55	520	744	270	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
@@ -920,17 +927,17 @@ T348.4	T	348	Route 9: Roughneck (trainer 3)	347	168	1	3	-	-	-	-	5560	2712	0	fixe
 T348.5	T	348	Route 9: Trainer (trainer 4)	352	173	1	1	-	-	-	-	5640	2792	0	fixed	5670	2798	90	-	-	-	-	1	1	-	-	2157	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T348.5	T	348	Route 9: Trainer (trainer 4)	352	173	1	1	-	-	-	-	5640	2792	0	fixed	5598	2814	270	-	-	-	-	0	1	-	-	2157	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	1	0	1	1	1	0
 A348.1	A	348	Route 9: area 1	-	-	-	-	345	179	373	189	5544	3016	180	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	1
-T350.8	T	350	Shopping Mall: Lady (trainer 1)	22	3	0	0	-	-	-	-	360	40	180	fixed	402	62	90	-	-	-	-	0	1	-	-	107	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T350.8	T	350	Shopping Mall: Lady (trainer 1)	22	3	0	0	-	-	-	-	360	40	180	fixed	402	62	90	-	-	-	-	1	1	-	-	107	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T350.8	T	350	Shopping Mall: Lady (trainer 1)	22	3	0	0	-	-	-	-	360	40	180	fixed	286	46	270	-	-	-	-	0	1	-	-	107	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	1	0	1	1	1	0
-T350.9	T	350	Shopping Mall: Waiter (trainer 2)	17	5	3	0	-	-	-	-	296	88	90	fixed	298	74	90	-	-	-	-	0	1	-	-	97	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T350.9	T	350	Shopping Mall: Waiter (trainer 2)	17	5	3	0	-	-	-	-	296	88	90	fixed	298	74	90	-	-	-	-	1	1	-	-	97	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T350.9	T	350	Shopping Mall: Waiter (trainer 2)	17	5	3	0	-	-	-	-	296	88	90	fixed	238	46	270	-	-	-	-	0	1	-	-	97	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	1	0	1	1	1	0
 T350.9	T	350	Shopping Mall: Waiter (trainer 2)	17	5	3	0	-	-	-	-	296	88	90	fixed	254	46	180	-	-	-	-	0	1	-	-	97	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	2	0	1	1	1	0
 T350.9	T	350	Shopping Mall: Waiter (trainer 2)	17	5	3	0	-	-	-	-	296	88	90	fixed	254	118	0	-	-	-	-	0	1	-	-	97	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	3	0	1	1	1	0
-T350.10	T	350	Shopping Mall: Waitress (trainer 3)	21	18	2	0	-	-	-	-	328	296	270	fixed	262	310	270	-	-	-	-	0	1	-	-	98	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T350.10	T	350	Shopping Mall: Waitress (trainer 3)	21	18	2	0	-	-	-	-	328	296	270	fixed	262	310	270	-	-	-	-	1	1	-	-	98	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T350.10	T	350	Shopping Mall: Waitress (trainer 3)	21	18	2	0	-	-	-	-	328	296	270	fixed	386	306	90	-	-	-	-	0	1	-	-	98	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	1	0	1	1	1	0
 T350.10	T	350	Shopping Mall: Waitress (trainer 3)	21	18	2	0	-	-	-	-	328	296	270	fixed	374	334	0	-	-	-	-	0	1	-	-	98	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	2	0	1	1	1	0
 T350.10	T	350	Shopping Mall: Waitress (trainer 3)	21	18	2	0	-	-	-	-	328	296	270	fixed	374	262	180	-	-	-	-	0	1	-	-	98	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	3	0	1	1	1	0
-T350.11	T	350	Shopping Mall: Rich Boy (trainer 4)	22	10	0	0	-	-	-	-	360	152	180	fixed	322	178	90	-	-	-	-	0	1	-	-	108	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
+T350.11	T	350	Shopping Mall: Rich Boy (trainer 4)	22	10	0	0	-	-	-	-	360	152	180	fixed	322	178	90	-	-	-	-	1	1	-	-	108	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 T350.11	T	350	Shopping Mall: Rich Boy (trainer 4)	22	10	0	0	-	-	-	-	360	152	180	fixed	242	170	270	-	-	-	-	0	1	-	-	108	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	1	0	1	1	1	0
 T352.0	T	352	Challenger's Cave: Backpacker (trainer 1)	12	20	1	1	-	-	-	-	200	344	0	fixed	198	374	0	-	-	-	-	1	1	-	-	578	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
 A352.1	A	352	Challenger's Cave: area 1	-	-	-	-	9	17	15	24	200	392	0	auto	-	-	-	-	-	-	-	0	1	-	-	-	0	0	-	-	0	1	0	0	0	0	0	0	0	0	0	-	0	-	0	-	1	1	0
