@@ -369,16 +369,55 @@ void w2c_eidos_fiber_exit(struct w2c_eidos *e, u32 id)
  * 1803 on) ends on time; Sleep() stays for a system that has none.  One
  * timer per host thread (the job thread waits too).
  */
+#if defined(_WIN32)
+static void sleep_win(u64 ns);
+
+/* EIDOS_SLEEP_LOG=1 (a test's): every wait that ended more than 2 ms late, and each 2000 waits a count by the
+ * length asked for.  EIDOS_SLEEP_PLAIN=1: the waits through Sleep() again, to compare. */
 void w2c_eidos_sleep_ns(struct w2c_eidos *e, u64 ns)
 {
+    static int log = -1;
+    static unsigned n, late, by[4], late_by[4];
+    LARGE_INTEGER f, a, b;
+    double asked = (double)ns / 1e6, took;
+    unsigned k;
+
     (void)e;
-#if defined(_WIN32)
+    if (log < 0) {
+        log = getenv("EIDOS_SLEEP_LOG") != NULL;
+    }
+    if (!log) {
+        sleep_win(ns);
+        return;
+    }
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&a);
+    sleep_win(ns);
+    QueryPerformanceCounter(&b);
+    took = (double)(b.QuadPart - a.QuadPart) * 1000.0 / (double)f.QuadPart;
+    k = asked < 1.0 ? 0u : asked < 3.0 ? 1u : asked < 8.0 ? 2u : 3u;
+    by[k]++;
+    n++;
+    if (took > asked + 2.0) {
+        late++;
+        late_by[k]++;
+        fprintf(stderr, "eidos: wait asked %.2f ms took %.2f ms\n", asked, took);
+    }
+    if (n % 2000u == 0u) {
+        fprintf(stderr, "eidos: waits %u, late %u; asked under 1 ms %u (late %u), 1 to 3 ms %u (%u), 3 to 8 ms %u (%u), "
+                "longer %u (%u)\n", n, late, by[0], late_by[0], by[1], late_by[1], by[2], late_by[2], by[3], late_by[3]);
+    }
+}
+
+static void sleep_win(u64 ns)
+{
     static FIBER_TLS HANDLE timer;
     static FIBER_TLS int tried;
 
     if (!tried) {
         tried = 1;
-        timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        timer = getenv("EIDOS_SLEEP_PLAIN") != NULL ? NULL
+              : CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     }
     if (timer != NULL && ns > 0u) {
         LARGE_INTEGER due;
@@ -390,14 +429,18 @@ void w2c_eidos_sleep_ns(struct w2c_eidos *e, u64 ns)
         }
     }
     Sleep((DWORD)((ns + 999999u) / 1000000u));
+}
 #else
+void w2c_eidos_sleep_ns(struct w2c_eidos *e, u64 ns)
+{
     struct timespec ts;
 
+    (void)e;
     ts.tv_sec = (time_t)(ns / 1000000000u);
     ts.tv_nsec = (long)(ns % 1000000000u);
     nanosleep(&ts, NULL);
-#endif
 }
+#endif
 
 u32 w2c_eidos_cpu_count(struct w2c_eidos *e)
 {
