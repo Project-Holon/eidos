@@ -11,6 +11,9 @@ Fixes crashes and Bad Eggs caused by binding moves such as Sand Tomb, the Italia
 - **Wild Battle Placement**: Wild battles in areas without a hand-placed spot now start near the player's position and match their facing direction. Automatic placement keeps both Pokémon clear of walls, ledges, and raised ground, frames both Pokémon and the trainer within the battle camera's view, and limits camera rotation to 18 degrees.
 - **Trainer Battle Spots**: Added battle spots for 36 trainers that previously lacked them, including the three Pokémon Rangers in Pinwheel Forest whose Pokémon clipped into raised ground (#73). The update also covers trainers in Dreamyard, Chargestone Cave, Twist Mountain, Celestial Tower, and Routes 4 to 18.
 
+### Modding
+- **Starter Choices**: Mod `starter.choices` rules and code handlers can now place custom species (IDs `715` and above) on the starter screen, instead of ignoring IDs above `649` and leaving that Poké Ball with the base game's starter. The mod API schema (`sdk/api/v7/events.json` and `v6`) now includes the field's rule names (`species0` to `species2`) in `rule_names` so rule validators accept them.
+
 ### Fixes
 - **Binding Moves**: Fixed a bug on 64-bit builds since 0.2.8 where a Pokémon fainting while trapped by a binding move (Sand Tomb, Wrap, Bind, Fire Spin, Whirlpool, Clamp, or Magma Storm) crashed the game or turned into a Bad Egg in the party after battle. Also fixed the end-of-turn trap damage message showing "-----" instead of the move's name.
 - **Italian Poké Mart**: Fixed a crash when opening Buy at any Poké Mart in Italian Black and White, caused by the shop's window templates and item lists missing from the Italian cartridge address maps.

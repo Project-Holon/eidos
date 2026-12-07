@@ -2380,6 +2380,8 @@ static void debug_script(void)
  *                 (EVENT_MAPCHANGE_CreateFixedZoneEvent: the room and its
  *                 link; the C-Gear's wireless must be on)
  *   "card"        the Trainer Card, as the field menu opens it (Black)
+ *   "psel"        the starter screen, as the story's script opens it
+ *                 (Black; the choice is not given)
  *   "pms N"       the easy chat input in mode N (0 one word, 1 two words,
  *                 2 a sentence), as the field's interview scripts start it
  *                 (Black)
@@ -2549,6 +2551,16 @@ static void debug_open(void)
          * view work: TRCARD_SYS_CreateViewWork(gameData, 4, can fly)) */
         ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 111, (void *)(uintptr_t)0x02172614u,
                                                      ov010_TRCARD_SYS_CreateViewWork(gd, 4, (void *)1),
+                                                     debug_open_done, NULL);
+    } else if (strcmp(what, "psel") == 0 && FIELD_STATUS_CreateSubProcCallbackEvent != NULL) {
+        /* the starter screen, as the story's script command opens it (ov010 SCRCMD_PROC_CallWordScreen: overlay
+         * 223, gPselProcData at 0x021BC8C4 in Black).  Its record is a pointer to the answer's work; PSEL_Exit
+         * also writes the choice in the word after it, past the script's 4-byte record, so this one has 8. */
+        static u16 answer;
+        static u32 cfg[2];
+
+        cfg[0] = (u32)(uintptr_t)&answer;
+        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 223, (void *)(uintptr_t)0x021BC8C4u, cfg,
                                                      debug_open_done, NULL);
     } else if (sscanf(what, "pms %u", &a) == 1 && a <= 2u && PMSI_PARAM_Create != NULL
                && GAME_DATA_GetSaveControl != NULL && FIELD_STATUS_CreateSubProcCallbackEvent != NULL) {

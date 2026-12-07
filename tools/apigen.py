@@ -237,6 +237,15 @@ def parse_rules(rule_c):
     am = re.search(r'enum \{\n(\s*BW_RULE_ACT_REFUSE.*?)\};', rule_c, flags=re.S)
     for m in re.finditer(r'BW_RULE_ACT_\w+(?:\s*=\s*\d+)?,?\s*/\* (.*?) \*/', am.group(1)):
         actions.append(m.group(1))
+    # Each event's rule field names (its g_f_ table): a list field may be named
+    # one element at a time (starter.choices: species0 to species2).
+    tables = {}
+    for m in re.finditer(r'static const BwRuleField (g_f_\w+)\[\] = \{(.*?)\n\};', rule_c, flags=re.S):
+        tables[m.group(1)] = re.findall(r'\.name = "(\w+)"|BW_RULE_FIELD\(\w+, (\w+),', m.group(2))
+    rows = re.finditer(r'\.name = "([\w.]+)",[^}]*?\.fields = (g_f_\w+)', em.group(1))
+    names = dict((r.group(1), [a or b for a, b in tables.get(r.group(2), [])]) for r in rows)
+    for e in events:
+        e['field_names'] = names.get(e['name'], [])
     version = int(re.search(r'#define BW_RULE_LANGUAGE_VERSION (\d+)u', rule_c).group(1))
     return {'language': version, 'actions': actions, 'state_fields': fields,
             'names': ['event.<field>', 'state.<cell>[key]', 'setting.<key>',
@@ -641,6 +650,11 @@ def generate():
             doc = pdocs.get(f['rule_name']) or pdocs.get(f['name']) or f['doc']
             doc = re.sub(r'^version \d: ', '', doc or '')
             g['doc'] = to_wasm_names(doc)
+            if f['count']:
+                # a list a rule names one element at a time (the rule table's own names)
+                each = [n for n in e['field_names'] if re.fullmatch(re.escape(f['rule_name']) + r'\d+', n)]
+                if each:
+                    g['rule_names'] = sorted(each, key=lambda n: int(n[len(f['rule_name']):]))
             out_fields.append(g)
         events.append({'id': enum_map[e['kind']], 'name': e['name'],
                        'category': STRUCT_CATEGORY.get(sname),

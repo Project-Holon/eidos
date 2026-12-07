@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "types.h"
+#include "dex_data.h"
 #include "mod_api.h"
 #include "mod_event.h"
 #include "mod_slot.h"
@@ -238,8 +239,6 @@ static void apply_type_effect(const BwEventPayload *in, BwEventCall *call)
 /* starter.choices                                                     */
 /* ------------------------------------------------------------------ */
 
-#define SPECIES_MAX 649u
-
 /* PSEL_Init: the screen reads its three species from sPselIds while it
  * sets up.  The overlay's data is copied in again at each load, so a
  * change lasts for this screen only. */
@@ -272,7 +271,7 @@ static void apply_starter_choices(const BwEventPayload *in, BwEventCall *call)
     for (i = 0; ids != NULL && i < 3u; i++) {
         u16 s = in->starter_choices.species[i];
 
-        if (s >= 1u && s <= SPECIES_MAX) {
+        if (bw_dex_species_exists(s)) {     /* (a game species or one a mod added) */
             ids[i] = s;
         }
     }

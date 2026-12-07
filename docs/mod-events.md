@@ -274,7 +274,9 @@ game: each is a lookup or the answer to this game's own call.
   (a stored pointer reaches a mod's hook, not the slot's events) and
   `PSEL_CreateUnits`, which reads the species, is called only inside its
   own unit. The species the game gives is the script's, which a mod changes
-  with its own script member.
+  with its own script member. A slot takes a game species or one a mod
+  added (from 0.3.0; 0.2.6 to 0.2.9 took 1 to 649 only); any other id
+  leaves that slot's species as it was.
 - `game.new` (an event of version 1) gained a second row with version 6:
   its first row, `EVENT_MAPCHANGE_NewGameStartEvent`, is a game event's
   step that only its own unit creates, so it never passed its slot and the

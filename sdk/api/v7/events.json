@@ -4305,7 +4305,12 @@
           "writable": true,
           "rule_name": "species",
           "doc": "*mod*: the three species the starter screen shows (rules: `species0` to `species2`)",
-          "c_type": "u16"
+          "c_type": "u16",
+          "rule_names": [
+            "species0",
+            "species1",
+            "species2"
+          ]
         },
         {
           "name": "pad",
