@@ -20,6 +20,11 @@
 #include <string.h>
 
 #include "port.h"
+#if defined(__vita__)
+#include <stdint.h>
+
+void *bw_ds_try_ptr(u32 addr);       /* sdk/dsmem.c */
+#endif
 
 void MI_CpuCopy16(const void *src, void *dst, u32 size)
 {
@@ -39,9 +44,27 @@ void MI_CpuClear8(void *dst, u32 size)
 void MI_CpuFill32(void *dst, u32 value, u32 size)
 {
     u8 *p = (u8 *)dst;
-    u32 i;
+    u32 i = 0;
 
-    for (i = 0; i + 4 <= size; i += 4) {
+#if defined(__vita__)
+    /* The DS's video memory by its number (a scene's start clears all of it):
+     * each word was an exception (sdk/plat_crash.c), half a second in all.
+     * Its place is asked once every 4 KB, as in sdk/asm/MIi_CpuCopy32.c. */
+    while (i + 4 <= size && ((u32)(uintptr_t)p + i) >> 24 == 6u) {
+        const u32 at = (u32)(uintptr_t)p + i;
+        u32 n = 0x1000u - (at & 0xFFFu);
+        u8 *h = (at & 3u) == 0u ? (u8 *)bw_ds_try_ptr(at) : (u8 *)0;
+
+        if (h == (u8 *)0) {
+            break;
+        }
+        n = n < size - i ? n : (size - i) & ~3u;
+        for (i += n; n != 0u; n -= 4u, h += 4) {
+            bw_wr32(h, value);
+        }
+    }
+#endif
+    for (; i + 4 <= size; i += 4) {
         bw_wr32(p + i, value);
     }
 }

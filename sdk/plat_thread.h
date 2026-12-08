@@ -66,6 +66,12 @@ void      bw_thread_sleep_ns(unsigned long long ns);
 void      bw_thread_exit(void) __attribute__((noreturn));
 #endif
 
+#if defined(__vita__)
+/* bw_thread_start on core `core` (0 to 2), `prio` steps before (or, below 0,
+ * after) the other threads. */
+BwThread *bw_vita_thread_start(void (*fn)(void *arg), void *arg, int core, int prio);
+#endif
+
 /* The number of hardware threads (at least 1). */
 unsigned bw_cpu_count(void);
 

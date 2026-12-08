@@ -1023,6 +1023,11 @@ if((NOT CMAKE_BUILD_TYPE OR CMAKE_BUILD_TYPE STREQUAL "Debug")
     set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mem_fast.c APPEND PROPERTY
         COMPILE_OPTIONS -O2 -fno-omit-frame-pointer)
 endif()
+if(VITA)
+    # no stack walk there (sdk/plat_crash.c), and the engine is the slow part
+    set_property(SOURCE ${BW_ENGINE_SOURCES} APPEND PROPERTY
+        COMPILE_OPTIONS -O3 -fomit-frame-pointer)
+endif()
 # sdk/mem_fast.c defines memcpy and memcmp themselves: no builtin may turn
 # its loops, or its memmove call, into a call to the function it is in.
 if(NOT MSVC)
