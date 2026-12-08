@@ -905,6 +905,13 @@ int bw_ds_vram_window(u32 addr)
     return 0;
 }
 
+#if defined(__vita__)
+void *bw_ds_lcdc_ptr(u32 addr)
+{
+    return !g_vram_window && g_vram != NULL && addr - VRAM_LCDC_BASE < VRAM_TOTAL ? &g_vram[addr - VRAM_LCDC_BASE] : NULL;
+}
+#endif
+
 /* Rebuild the tables if a VRAMCNT byte moved since they were built. */
 static void vram_current(void)
 {

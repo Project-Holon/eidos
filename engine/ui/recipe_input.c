@@ -20,6 +20,7 @@
 #include "dsmem.h"
 #include "input.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -578,6 +579,67 @@ static void typed_step(const NameState *s, u32 frame, int space_tx, int space_ty
     g_type_next = frame + 6;
 }
 
+#if defined(__vita__)
+/*
+ * L and R: the page before and the page after (the game's own key for the
+ * pages is SELECT, forward only; its R does nothing on these keyboards).
+ * The change is the game's own (NAMEIN_GRAPHIC_ApplyKanaAction's, without
+ * its move of the cursor to the page's button), on the game's thread.
+ */
+#define NW_GRID_ACTION 0x1E4
+extern int ov194_NAMEIN_GRAPHIC_SetGridMode(char *grid, int mode) IN_WEAK;
+static void *g_page_w;              /* the screen the presses are for       */
+static int g_page_to = -1;          /* the page asked for; -1 none          */
+static volatile int g_page_call;    /* the change waits for the game's thread */
+static int g_page_seat;             /* the cursor may stand on no key now   */
+
+static void page_call(void *arg)
+{
+    NameState s;
+    int to = (int)(intptr_t)arg;
+
+    if (name_read(&s) && s.w == g_page_w && !s.busy && rd32(s.w, NW_GRID_ACTION) == 0 && s.page != to
+        && ov194_NAMEIN_GRAPHIC_SetGridMode((char *)s.w + NW_GRID, to)) {
+        u32 state = 2, action = 6;
+
+        memcpy((Byte *)s.w + NW_GRID_STATE, &state, sizeof state);
+        memcpy((Byte *)s.w + NW_GRID_ACTION, &action, sizeof action);
+        eidos_ui_sound(0x64B);
+    }
+    g_page_call = 0;
+}
+
+static void page_keys(const NameState *s)
+{
+    u32 k = eidos_ui_keys_pressed() & (BW_KEY_L | BW_KEY_R);
+
+    if (ov194_NAMEIN_GRAPHIC_SetGridMode == NULL) {
+        return;
+    }
+    eidos_ui_take_keys(BW_KEY_L | BW_KEY_R);
+    if (g_page_w != s->w) {
+        g_page_w = s->w;
+        g_page_to = -1;
+        g_page_seat = 0;
+    }
+    if (k == BW_KEY_L || k == BW_KEY_R) {
+        /* a press during the change counts from the page it goes to */
+        g_page_to = ((g_page_to >= 0 ? g_page_to : s->page) + (k == BW_KEY_R ? 1 : 3)) % 4;
+    }
+    if (g_page_to >= 0 && !s->busy && !g_page_call) {
+        if (s->page == g_page_to) {
+            g_page_to = -1;
+            g_page_seat = 1;
+        } else {
+            g_page_call = 1;
+            if (!eidos_ui_game_call(page_call, (void *)(intptr_t)g_page_to)) {
+                g_page_call = 0;
+            }
+        }
+    }
+}
+#endif
+
 static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     NameState s;
@@ -632,6 +694,9 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
 
     allow = !s.busy;
+#if defined(__vita__)
+    page_keys(&s);
+#endif
 
     /* the keys of this page */
     if (s.page < 3) {
@@ -941,6 +1006,22 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 }
             }
         }
+#if defined(__vita__)
+        if (g_page_seat && allow && n > 0) {
+            /* a cell with no key on the new page: the cursor to the first */
+            g_page_seat = 0;
+            for (i = 0; i < n && !(keys[i].cx == s.gx && keys[i].cy == s.gy); i++) {
+            }
+            if (i == n && on_bar < 0) {
+                s32 gx = keys[0].cx, gy = keys[0].cy;
+
+                memcpy((Byte *)s.w + NW_GRID_X, &gx, sizeof gx);
+                memcpy((Byte *)s.w + NW_GRID_Y, &gy, sizeof gy);
+                s.gx = gx;
+                s.gy = gy;
+            }
+        }
+#endif
         for (i = 0; i < n; i++) {
             int col = i % cols, row = i / cols;
             int x = kx + col * (kw + gap), yy = keys_y + row * (kh + gap);
@@ -1028,6 +1109,11 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
         memcpy(pairs, hint_pairs, sizeof pairs);
         memcpy(keys4, hint_keys, sizeof keys4);
+#if defined(__vita__)
+        if (ov194_NAMEIN_GRAPHIC_SetGridMode != NULL) {
+            pairs[6] = "L R";
+        }
+#endif
         if (ours && s.len == 0) {
             pairs[3] = "Back";
         }

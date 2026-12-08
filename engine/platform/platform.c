@@ -3092,6 +3092,10 @@ void eidos_platform_text_mode(EidosPlatform *p, int on)
     }
     p->text_mode = on != 0;
     p->text_len = 0;
+#if !defined(__vita__)
+    /* (on the Vita SDL opens the system's keyboard here: a dialog vitaGL is
+     * not told to draw, so nobody sees it, and it keeps the buttons from the
+     * game while it is open.  The game's own keys type there.) */
     if (on) {
         SDL_StartTextInput(p->window);
     } else {

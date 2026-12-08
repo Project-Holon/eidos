@@ -497,6 +497,13 @@ int bw_data_bind(const BwDataImage *img)
              * as on the DS, where the name is only an address. */
             p = (void *)(uintptr_t)n->addr;
         }
+#if defined(__vita__)
+        if (p == NULL) {
+            /* (the same without the window: the nickname keyboard after a
+             * catch loads overlay 94 with bank H away) */
+            p = bw_ds_lcdc_ptr(n->addr);
+        }
+#endif
         if (p == NULL) {
             snprintf(g_error, sizeof(g_error),
                      "%s: no DS region or object backs 0x%08lX",
