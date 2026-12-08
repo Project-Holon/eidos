@@ -20,6 +20,7 @@ Fixes crashes and Bad Eggs caused by binding moves such as Sand Tomb, the Italia
 - **Easy Chat Word Input**: Fixed crashes in the Easy Chat word picker (interview answers, greetings and Mail) on French, Spanish and Italian Black. The word-group table was missing on French and Spanish, and word lists longer than their English counterparts were truncated on every European cartridge. Longer lists are now read in full from the cartridge.
 - **Post-Catch Nickname Prompt**: Fixed `NO` staying highlighted after pressing A or B while the "Give a nickname?" prompt was still printing (#74). The highlight now follows the cursor.
 - **Rotation Battles**: Added arrow-key navigation and selection highlighting to the `Rotate Left` and `Rotate Right` buttons in the one-screen layout (#75). Previously, both buttons could only be selected with a mouse.
+- **Trainer Battle Intro Crash**: Fixed a crash at the start of trainer battles on 64-bit builds when "You are challenged by..." was skipped with A before the trainer's Poké Balls finished sliding in (#76). The intro freed the ball tray while its slide-in animation still ran.
 - **Frame Stuttering on Older Windows Systems**: Fixed frame stuttering on Windows systems without a high-resolution timer (#71). The game now requests a 1 ms system timer and keeps it active when the window is hidden, minimized, or covered.
 
 ## 0.2.9
