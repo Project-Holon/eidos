@@ -443,6 +443,11 @@ void ui_touchpad_draw(EidosUiCtx *c, const EidosUiFrame *in, EidosUiCanvas *cv)
     c->clip.x = c->clip.y = 0;
     c->clip.w = cw;
     c->clip.h = ch;
+#if defined(__vita__)
+    if (eidos_ui_nodraw) {
+        c->clip.w = c->clip.h = 0;      /* (kit.h) */
+    }
+#endif
     /* sizes in canvas pixels: the stick about a fifth of the height; all of
      * it over where a hint bar stands (always, so nothing moves as bars come
      * and go) */

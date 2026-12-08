@@ -664,6 +664,11 @@ static const FrontPic *slot_pic(FrontSlot *sl, u32 t)
         int moved = 0;
 
         f = &sl->front;
+#if defined(__vita__)
+        if (eidos_ui_nodraw && f->px != NULL) {
+            return f;       /* (not shown: the next that is catches up) */
+        }
+#endif
         if (!sl->play_on || t < at || t - at > PLAY_GAP) {
             g2d_rig_play_start(&sl->play, &sl->rig, 0);
             sl->play_on = 1;

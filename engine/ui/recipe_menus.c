@@ -6668,6 +6668,43 @@ static int tvt_match(void)
     return n == 2 || n == 4;
 }
 
+#if defined(__vita__)
+/* A caller's feed, as one picture (each of its dots was a fill, and in the
+ * steps that draw nothing too). */
+static void tvt_feed(EidosUiCtx *c, int x, int y, int fw, int fh, const u8 *screen, int srcx, int srcy, int srch)
+{
+    static u32 buf[120 * 180];
+    u16 col[120];
+    UiImage im;
+    int dx, dy;
+
+    if (eidos_ui_nodraw || fw < 1 || fh < 1 || fw > 120 || fh > 180) {
+        return;
+    }
+    for (dx = 0; dx < fw; dx++) {
+        col[dx] = (u16)(srcx + dx * 128 / fw);
+    }
+    for (dy = 0; dy < fh; dy++) {
+        const u8 *row = screen + (size_t)(srcy + dy * srch / fh) * 256u * 4u;
+        u32 *to = buf + (size_t)dy * (size_t)fw;
+
+        for (dx = 0; dx < fw; dx++) {
+            u32 v;
+
+            memcpy(&v, row + (size_t)col[dx] * 4u, 4);
+            if ((dy & 1) != 0) {
+                v = (v >> 1 & 0x7F7F7Fu) + (v >> 2 & 0x3F3F3Fu) + (v >> 3 & 0x1F1F1Fu);
+            }
+            to[dx] = (v & 0xFFFFFFu) | 0xFF000000u;
+        }
+    }
+    im.w = fw;
+    im.h = fh;
+    im.rgba = (u8 *)buf;
+    ui_image(c, x, y, &im, 1);
+}
+#endif
+
 static void tvt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints[] = { "A", "Next" };
@@ -6698,10 +6735,15 @@ static void tvt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     for (i = 0; i < n; i++) {
         int x = gx + (i % cols) * (fw + 4), y = gy + (i / cols) * (fh + 4);
         int srcx = (i % cols) * 128, srcy = n == 4 ? (i / cols) * 96 : 0, srch = n == 4 ? 96 : 192;
-        int lit = i == spk, dx, dy;
+        int lit = i == spk;
 
         ui_panel(c, x - 3, y - 3, fw + 6, fh + 6, UI_CUT_TL | UI_CUT_BR, 6, IN_MBODY, lit ? IN_HL : IN_MEDGE, 245);
         if (in->screen_rgba[0] != NULL) {
+#if defined(__vita__)
+            tvt_feed(c, x, y, fw, fh, eidos_ui_screen(in, 0), srcx, srcy, srch);
+#else
+            int dx, dy;
+
             for (dy = 0; dy < fh; dy++) {
                 for (dx = 0; dx < fw; dx++) {
                     const u8 *p = eidos_ui_screen(in, 0)
@@ -6714,6 +6756,7 @@ static void tvt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                     ui_fill(c, x + dx, y + dy, 1, 1, col, 255);
                 }
             }
+#endif
         }
         if (lit) {
             int k;
