@@ -211,4 +211,10 @@ void eidos_gl_quad_vao(EidosGl *g, GLuint *vao);
 /* SDL_GL_MakeCurrent, or nothing where the presenter owns no SDL context. */
 void eidos_gl_make_current(EidosGl *g);
 
+#if defined(__vita__)
+/* The 3D's target is about to be drawn to again: the world's picture that is
+ * made of it is kept first, when it has to be (plat_gl.c). */
+void eidos_gl_vita_before_3d(EidosGl *g);
+#endif
+
 #endif

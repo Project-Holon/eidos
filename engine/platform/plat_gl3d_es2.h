@@ -40,6 +40,8 @@
 #ifndef EIDOS_PLAT_GL3D_ES2_H
 #define EIDOS_PLAT_GL3D_ES2_H
 
+/* (the DS's clip space has 12 fraction bits: the same point, its numbers of
+ * the size a GPU expects) */
 static const char *k_vs3_es2 =
     "attribute vec4 a_pos;\n"
     "attribute vec2 a_st;\n"
@@ -49,7 +51,7 @@ static const char *k_vs3_es2 =
     "void main() {\n"
     "    v_st = a_st;\n"
     "    v_rgb = a_rgb;\n"
-    "    gl_Position = a_pos;\n"
+    "    gl_Position = a_pos * (1.0 / 4096.0);\n"
     "}\n";
 
 static const char *k_fs3_es2 =
@@ -135,6 +137,67 @@ static const char *k_fs3_es2 =
     "    if (drop) { discard; }\n"
     "    float a = a5 / 31.0;\n"
     "    gl_FragColor = vec4(mix(col / 255.0, u_sfog.rgb, u_sfog.a) * a, a);\n"
+    "}\n";
+
+/* The common polygons' programs: modulated, not toon, no fog (draw_run's
+ * fast path).  k_fs3_es2 works the DS's arithmetic out for every pixel and
+ * may drop any of them, so the GPU could hide nothing behind anything.
+ * Here the sampler wraps the texture, the coordinate comes straight from the
+ * vertex, the faces are culled before (render_into), and an opaque polygon
+ * neither drops nor blends.  A colour may differ by one step.
+ * 0: opaque texture; 1: texture with alpha; 2: no texture. */
+static const char *k_vs3f_es2 =
+    "attribute vec4 a_pos;\n"
+    "attribute vec2 a_st;\n"
+    "attribute vec3 a_rgb;\n"
+    "uniform vec2 u_st;\n"
+    "varying vec2 v_st;\n"
+    "varying vec3 v_rgb;\n"
+    "void main() {\n"
+    "    v_st = a_st * u_st;\n"
+    "    v_rgb = a_rgb * (1.0 / 255.0);\n"
+    "    gl_Position = a_pos * (1.0 / 4096.0);\n"
+    "}\n";
+static const char *const k_fs3f_es2[3] = {
+    "varying vec2 v_st;\n"
+    "varying vec3 v_rgb;\n"
+    "uniform sampler2D u_texture;\n"
+    "void main() {\n"
+    "    gl_FragColor = vec4(texture2D(u_texture, v_st).rgb * v_rgb, 1.0);\n"
+    "}\n",
+    /* u_al: the polygon's alpha, and the two a pixel's has to be between */
+    "varying vec2 v_st;\n"
+    "varying vec3 v_rgb;\n"
+    "uniform sampler2D u_texture;\n"
+    "uniform vec4 u_al;\n"
+    "void main() {\n"
+    "    vec4 t = texture2D(u_texture, v_st);\n"
+    "    float a = t.a * u_al.x;\n"
+    "    if (a < u_al.y || a > u_al.z) { discard; }\n"
+    "    gl_FragColor = vec4(t.rgb * v_rgb * a, a);\n"
+    "}\n",
+    "varying vec2 v_st;\n"
+    "varying vec3 v_rgb;\n"
+    "uniform vec4 u_al;\n"
+    "void main() {\n"
+    "    gl_FragColor = vec4(v_rgb * u_al.x, u_al.x);\n"
+    "}\n",
+};
+
+/* 0 of the above with its texels' edges mixed over about a pixel.  The window
+ * shows a texel 2.8 pixels wide: taken whole, texels are 2 or 3 pixels wide by
+ * where they fall, and as the view moves they change from one to the other, a
+ * floor's all over the screen.  The texture is sampled GL_LINEAR. */
+static const char *k_fs3s_es2 =
+    "varying vec2 v_st;\n"
+    "varying vec3 v_rgb;\n"
+    "uniform sampler2D u_texture;\n"
+    "uniform vec4 u_tsize;\n"
+    "void main() {\n"
+    "    vec2 t = v_st * u_tsize.xy;\n"
+    "    vec2 seam = floor(t + 0.5);\n"
+    "    vec2 p = seam + min(max((t - seam) * 2.0, vec2(-0.5, -0.5)), vec2(0.5, 0.5));\n"
+    "    gl_FragColor = vec4(texture2D(u_texture, p * u_tsize.zw).rgb * v_rgb, 1.0);\n"
     "}\n";
 
 #endif

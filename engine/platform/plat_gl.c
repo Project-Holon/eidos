@@ -15,6 +15,7 @@
 #if defined(__vita__)
 #include <stdint.h>
 #include "plat_gl_es2.h"
+#include "plat_thread.h"
 /* vitaGL (VitaSDK): its own header would declare the GL calls a second
  * time beside SDL_opengl.h, so the few calls used here are declared. */
 GLboolean vglInitWithCustomSizes(int pool_size, int width, int height, int ram_pool_size,
@@ -26,6 +27,7 @@ void vglWaitVblankStart(GLboolean enable);
 void glBindAttribLocation(GLuint program, GLuint index, const GLchar *name);
 
 static int g_vita_vsync;
+static void vw_init(EidosGl *g);
 #endif
 
 void eidos_gl_set_vsync(EidosGl *g, int on)
@@ -1062,6 +1064,11 @@ EidosGl *eidos_gl_create(SDL_Window *window)
         g_one.b_dir = g->glGetUniformLocation(g_one.progb, "dir");
         g_one.b_tint = g->glGetUniformLocation(g_one.progb, "tint");
     }
+#if defined(__vita__)
+    if (g_one.progw != 0) {
+        vw_init(g);
+    }
+#endif
     g_one.progu = eidos_gl_compile_program(g, k_vs, k_fsu);
     if (g_one.progu != 0) {
         g_one.u_rect = g->glGetUniformLocation(g_one.progu, "rect");
@@ -1154,12 +1161,79 @@ int eidos_gl_has3d(const EidosGl *g)
     return g != NULL && g->have3d;
 }
 
+#if defined(__vita__)
+/* The world's fast picture (vita_world below). */
+static struct {
+    GLuint prog, progq, progm, tex;
+    GLint m_rect, m_src, m_mixes;
+    GLint u_at, u_over, u_g3d, u_sc, u_bri;
+    GLint q_rect, q_src, q_dir, q_tint;
+    GLuint qfbo[2], qtex[2];
+    uint32_t screen[2][256 * 192], behind[256 * 192];   /* copies of what was sent */
+    int has_screen[2], has_behind;
+    int dirty;
+    unsigned pend;          /* what its texture has still to be sent: 1, 2 the screens, 4 behind (vita_2d_send) */
+    int was_hide, was_dil, was_s;
+    uint32_t was_bd;
+} g_vw;
+#endif
+
+#if defined(__vita__)
+/* A 2D screen (or the one with the 3D off) for copy `c`: 1 when it is kept in
+ * the copy alone.  The world's fast picture is made from the copies, and in
+ * the field they seldom change: sending each picture's took the drawing thread
+ * some 6 ms.  Whatever draws the textures themselves sends them first. */
+static int vita_2d_keep(uint32_t *c, int *has, int sized, unsigned bit, const unsigned char *rgba)
+{
+    if (*has && memcmp(c, rgba, sizeof g_vw.behind) == 0) {
+        if (sized) {
+            return 1;
+        }
+    } else {
+        memcpy(c, rgba, sizeof g_vw.behind);
+        *has = 1;
+        g_vw.dirty = 1;
+    }
+    if (sized) {
+        g_vw.pend |= bit;
+        return 1;
+    }
+    g_vw.pend &= ~bit;
+    return 0;
+}
+
+static void vita_2d_send(EidosGl *g)
+{
+    unsigned k;
+
+    for (k = 0; k < 3u && g_vw.pend != 0; k++) {
+        if ((g_vw.pend & (1u << k)) != 0) {
+            g->glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, k < 2u ? g->tex[k] : g->behind_tex);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE,
+                            k < 2u ? g_vw.screen[k] : g_vw.behind);
+            g_vw.pend &= ~(1u << k);
+        }
+    }
+}
+#endif
+
 void eidos_gl_upload(EidosGl *g, int i, const unsigned char *rgba, int w,
                      int h)
 {
     if (g == NULL || rgba == NULL || w <= 0 || h <= 0) {
         return;
     }
+#if defined(__vita__)
+    if (w != 256 || h != 192) {
+        g_vw.has_screen[i & 1] = 0;
+        g_vw.pend &= ~(1u << (i & 1));
+        g_vw.dirty = 1;
+    } else if (vita_2d_keep(g_vw.screen[i & 1], &g_vw.has_screen[i & 1], g->tw[i] == w && g->th[i] == h,
+                            1u << (i & 1), rgba)) {
+        return;
+    }
+#endif
     glBindTexture(GL_TEXTURE_2D, g->tex[i]);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     if (g->tw[i] != w || g->th[i] != h) {
@@ -1242,6 +1316,19 @@ void eidos_gl_set_3d(EidosGl *g, int screen, const unsigned char *behind,
         g->s3d = -1;
         return;
     }
+#if defined(__vita__)
+    g->s3d = screen;
+    g->bmode = bmode;
+    g->bfac = bfac;
+    g->dilate = dilate;
+    if (w != 256 || h != 192) {
+        g_vw.has_behind = 0;
+        g_vw.pend &= ~4u;
+        g_vw.dirty = 1;
+    } else if (vita_2d_keep(g_vw.behind, &g_vw.has_behind, g->behind_w == w && g->behind_h == h, 4u, behind)) {
+        return;
+    }
+#endif
     glBindTexture(GL_TEXTURE_2D, g->behind_tex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     if (g->behind_w != w || g->behind_h != h) {
@@ -1500,6 +1587,9 @@ static void draw_frame(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
     glClearColor(g_frame_clear, g_frame_clear, g_frame_clear, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
     g->glBindVertexArray(g->vao);
+#if defined(__vita__)
+    vita_2d_send(g);
+#endif
     for (i = 0; i < 2; i++) {
         float x0, y0, x1, y1;
         int is3d = (i == g->s3d && g->prog3 != 0 && g->fb[0].color != 0 &&
@@ -1636,6 +1726,70 @@ void eidos_gl_one_box(EidosGl *g, const SDL_Rect *box)
     }
 }
 
+#if defined(__vita__)
+int eidos_vita_canvas_y0, eidos_vita_canvas_y1;     /* the rows that changed since the last call with a picture */
+void *vglGetTexDataPointer(GLenum target);
+
+/*
+ * The canvas sent as the rows that changed, written straight into a texture
+ * the GPU is done with: vitaGL's glTexSubImage2D may first copy the whole of
+ * one that was drawn lately.  Four take turns, each with the rows it has
+ * missed.
+ */
+static int vita_canvas(const unsigned char *rgba, int w, int h)
+{
+    static int off, tw, th, at;     /* off: vitaGL gives no pointer to a texture */
+    static GLuint tex[4];
+    static unsigned char *px[4];
+    static int m0[4], m1[4];
+    const size_t row = (size_t)w * 4u;
+    int i, y0 = eidos_vita_canvas_y0, y1 = eidos_vita_canvas_y1;
+
+    if (off || (w & 7) != 0) {
+        return 0;
+    }
+    if (tw != w || th != h) {
+        if (tex[0] == 0) {
+            glGenTextures(4, tex);
+        }
+        for (i = 0; i < 4; i++) {
+            glBindTexture(GL_TEXTURE_2D, tex[i]);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            px[i] = (unsigned char *)vglGetTexDataPointer(GL_TEXTURE_2D);
+            if (px[i] == NULL) {
+                off = 1;
+                return 0;
+            }
+            m0[i] = h;
+            m1[i] = 0;
+        }
+        tw = w;
+        th = h;
+        y0 = y1 = 0;
+    }
+    if (y0 < y1) {
+        for (i = 0; i < 4; i++) {
+            m0[i] = y0 < m0[i] ? y0 : m0[i];
+            m1[i] = y1 > m1[i] ? y1 : m1[i];
+        }
+    }
+    at = (at + 1) & 3;
+    if (m0[at] < m1[at]) {
+        memcpy(px[at] + (size_t)m0[at] * row, rgba + (size_t)m0[at] * row, (size_t)(m1[at] - m0[at]) * row);
+    }
+    m0[at] = h;
+    m1[at] = 0;
+    g_one.ctex = tex[at];
+    g_one.cw = w;
+    g_one.ch = h;
+    return 1;
+}
+#endif
+
 void eidos_gl_one_canvas(EidosGl *g, const unsigned char *rgba, int w, int h,
                          const SDL_Rect *rect)
 {
@@ -1650,6 +1804,11 @@ void eidos_gl_one_canvas(EidosGl *g, const unsigned char *rgba, int w, int h,
     if (rgba == NULL) {
         return;
     }
+#if defined(__vita__)
+    if (vita_canvas(rgba, w, h)) {
+        return;
+    }
+#endif
     glBindTexture(GL_TEXTURE_2D, g_one.ctex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     if (g_one.cw != w || g_one.ch != h) {
@@ -1768,6 +1927,321 @@ static int one_bind_target(EidosGl *g, int i, int w, int h)
     return 0;
 }
 
+#if defined(__vita__)
+/* An attack's own background in a battle (g2d_hw_bg3_alone), for the next
+ * pictures of the 3D alone; px NULL: none. */
+static struct {
+    const uint32_t *px;
+    int w, h, x, y;
+    unsigned serial;
+    GLuint prog, tex;
+    GLint u_at, u_over, u_g3d, u_sc, u_bri, u_inv;
+    int tw, th;                 /* the texture's size, 0 none, */
+    unsigned sent;              /* ... and the picture it holds */
+} g_fx;
+
+void eidos_gl_vita_fx(const unsigned *px, int w, int h, int x, int y, unsigned serial)
+{
+    g_fx.px = (const uint32_t *)px;
+    g_fx.w = w;
+    g_fx.h = h;
+    g_fx.x = x;
+    g_fx.y = y;
+    g_fx.serial = serial;
+}
+
+int eidos_gl_vita_fx_ready(void)
+{
+    return g_fx.prog != 0;
+}
+
+static void vw_init(EidosGl *g)
+{
+    static const char *const k_corner[1] = { "vgl_corner" };
+    int k;
+
+    memset(&g_vw, 0, sizeof g_vw);
+    g_vw.progm = eidos_gl_compile_es2(g, k_vs_es2, k_fsm_es2, k_corner, 1u);
+    if (g_vw.progm != 0) {
+        g_vw.m_rect = g->glGetUniformLocation(g_vw.progm, "rect");
+        g_vw.m_src = g->glGetUniformLocation(g_vw.progm, "src");
+        g_vw.m_mixes = g->glGetUniformLocation(g_vw.progm, "mixes");
+    }
+    g_vw.progq = eidos_gl_compile_es2(g, k_vs_es2, k_fsq_es2, k_corner, 1u);
+    if (g_vw.progq != 0) {
+        g_vw.q_rect = g->glGetUniformLocation(g_vw.progq, "rect");
+        g_vw.q_src = g->glGetUniformLocation(g_vw.progq, "src");
+        g_vw.q_dir = g->glGetUniformLocation(g_vw.progq, "dir");
+        g_vw.q_tint = g->glGetUniformLocation(g_vw.progq, "tint");
+        glGenTextures(2, g_vw.qtex);
+        g->glGenFramebuffers(2, g_vw.qfbo);
+        for (k = 0; k < 2 && g_vw.progq != 0; k++) {
+            glBindTexture(GL_TEXTURE_2D, g_vw.qtex[k]);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 240, 136, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            g->glBindFramebuffer(GL_FRAMEBUFFER, g_vw.qfbo[k]);
+            g->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_vw.qtex[k], 0);
+            if (g->glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+                g_vw.progq = 0;
+            }
+        }
+        g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+    memset(&g_fx, 0, sizeof g_fx);
+    g_fx.prog = eidos_gl_compile_es2(g, k_vsv_es2, k_fsx_es2, k_corner, 1u);
+    if (g_fx.prog != 0) {
+        g_fx.u_at = g->glGetUniformLocation(g_fx.prog, "at");
+        g_fx.u_over = g->glGetUniformLocation(g_fx.prog, "over");
+        g_fx.u_g3d = g->glGetUniformLocation(g_fx.prog, "g3d");
+        g_fx.u_sc = g->glGetUniformLocation(g_fx.prog, "sc");
+        g_fx.u_bri = g->glGetUniformLocation(g_fx.prog, "bri");
+        g_fx.u_inv = g->glGetUniformLocation(g_fx.prog, "inv");
+        glGenTextures(1, &g_fx.tex);
+    }
+    g_vw.prog = eidos_gl_compile_es2(g, k_vsv_es2, k_fsv_es2, k_corner, 1u);
+    if (g_vw.prog != 0) {
+        g_vw.u_at = g->glGetUniformLocation(g_vw.prog, "at");
+        g_vw.u_over = g->glGetUniformLocation(g_vw.prog, "over");
+        g_vw.u_g3d = g->glGetUniformLocation(g_vw.prog, "g3d");
+        g_vw.u_sc = g->glGetUniformLocation(g_vw.prog, "sc");
+        g_vw.u_bri = g->glGetUniformLocation(g_vw.prog, "bri");
+        glGenTextures(1, &g_vw.tex);
+        glBindTexture(GL_TEXTURE_2D, g_vw.tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 264, 192, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        g_vw.dirty = 1;
+    }
+}
+
+/* Rows of bytes of 4: whether a colour is black (k_fsw_es2's under 0.03). */
+static int vw_black(uint32_t c)
+{
+    return (c & 255u) < 8u && ((c >> 8) & 255u) < 8u && ((c >> 16) & 255u) < 8u;
+}
+
+/* k_fsw_es2's choice for each texel, as `over` (k_fsv_es2).  bd: the colour
+ * past the screen's edges. */
+static void vw_over(uint32_t *out, int s, int hide, int dil, uint32_t bd)
+{
+    const uint32_t RGB = 0xFFFFFFu, FRONT = 0xFF000000u;
+    static unsigned char m[192][256];
+    int x, y;
+
+    if (hide) {
+        for (x = 0; x < 264 * 192; x++) {
+            out[x] = bd | FRONT;
+        }
+        return;
+    }
+    if (dil) {
+        for (y = 0; y < 192; y++) {
+            for (x = 0; x < 256; x++) {
+                m[y][x] = ((g_vw.screen[s][y * 256 + x] ^ g_vw.behind[y * 256 + x]) & RGB) != 0;
+            }
+        }
+    }
+    for (y = 0; y < 192; y++) {
+        const uint32_t *t = g_vw.screen[s] + y * 256, *b = g_vw.behind + y * 256;
+        uint32_t *o = out + y * 264, *d = o + 4;
+        const uint32_t el = t[0] & RGB, er = t[255] & RGB, ec = t[128] & RGB;
+        const int flat = el == er && el == ec;
+        const uint32_t l = el == (b[0] & RGB) && (vw_black(el) || flat) ? el : bd | FRONT;
+        const uint32_t r = er == (b[255] & RGB) && (vw_black(er) || flat) ? er : bd | FRONT;
+
+        for (x = 0; x < 4; x++) {
+            o[x] = l;
+            o[260 + x] = r;
+        }
+        if (!dil) {
+            for (x = 0; x < 256; x++) {
+                const uint32_t tc = t[x] & RGB, bc = b[x] & RGB;
+
+                d[x] = tc == bc ? tc : bc | FRONT;
+            }
+        } else {
+            const unsigned char *m0 = m[y > 0 ? y - 1 : 0], *m1 = m[y], *m2 = m[y < 191 ? y + 1 : 191];
+
+            for (x = 0; x < 256; x++) {
+                const int p = x > 0 ? x - 1 : 0, n = x < 255 ? x + 1 : 255;
+
+                d[x] = m0[p] | m0[x] | m0[n] | m1[p] | m1[x] | m1[n] | m2[p] | m2[x] | m2[n]
+                       ? (b[x] & RGB) | FRONT : t[x] & RGB;
+            }
+        }
+    }
+}
+
+/*
+ * The last picture of the world vita_world drew, and whether it is still to be
+ * put in g_one.frozen (vita_keep_make): the two textures it is made of stay
+ * until the next 3D is drawn, so it is drawn again, into the kept picture, when
+ * that is wanted.  Drawing every picture of the field there and from there to
+ * the window took the GPU 12 ms a picture.
+ */
+static struct {
+    int due;
+    int tw, th;             /* g_one.frozen's size as a target */
+    float at[4], sc[2], bri[2];
+} g_keep;
+
+static void vita_world_draw(EidosGl *g)
+{
+    glDisable(GL_BLEND);
+    g->glBindVertexArray(g->vao);
+    g->glUseProgram(g_vw.prog);
+    g->glUniform1i(g_vw.u_over, 0);
+    g->glUniform1i(g_vw.u_g3d, 1);
+    g->glUniform4f(g_vw.u_at, g_keep.at[0], g_keep.at[1], g_keep.at[2], g_keep.at[3]);
+    g->glUniform2f(g_vw.u_sc, g_keep.sc[0], g_keep.sc[1]);
+    g->glUniform2f(g_vw.u_bri, g_keep.bri[0], g_keep.bri[1]);
+    g->glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, g->fb[0].color);
+    g->glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, g_vw.tex);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+/* The 3D alone is shown: its 2D is hidden, or is an attack's background. */
+static int vita_only(const EidosGl *g)
+{
+    return g->s3d_from2d == 2 && (g_one.hide2d || g->side_want);
+}
+
+/* The world over an attack's background. */
+static void vita_fx(EidosGl *g, int out_w, int out_h, float b0, float b1)
+{
+    g->glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, g_fx.tex);
+    if (g_fx.tw != g_fx.w || g_fx.th != g_fx.h) {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_fx.w, g_fx.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_fx.px);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        g_fx.tw = g_fx.w;
+        g_fx.th = g_fx.h;
+        g_fx.sent = g_fx.serial;
+    } else if (g_fx.sent != g_fx.serial) {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, g_fx.w, g_fx.h, GL_RGBA, GL_UNSIGNED_BYTE, g_fx.px);
+        g_fx.sent = g_fx.serial;
+    }
+    glDisable(GL_BLEND);
+    g->glBindVertexArray(g->vao);
+    g->glUseProgram(g_fx.prog);
+    g->glUniform1i(g_fx.u_over, 0);
+    g->glUniform1i(g_fx.u_g3d, 1);
+    g->glUniform4f(g_fx.u_at, (float)g_fx.x - (float)g_one.ds.x * 256.f / (float)g_one.ds.w,
+                   (float)g_fx.y - (float)g_one.ds.y * 192.f / (float)g_one.ds.h,
+                   (float)out_w * 256.f / (float)g_one.ds.w, (float)out_h * 192.f / (float)g_one.ds.h);
+    g->glUniform2f(g_fx.u_sc, (float)g_one.ds.w / 256.f, (float)g_one.ds.h / 192.f);
+    g->glUniform2f(g_fx.u_bri, b0, b1);
+    g->glUniform2f(g_fx.u_inv, 1.f / (float)g_fx.w, 1.f / (float)g_fx.h);
+    g->glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, g->fb[0].color);
+    g->glActiveTexture(GL_TEXTURE0);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+/* The world with k_fsv_es2, into the target and viewport already set; 0 when
+ * it did not (a case that is left to k_fsw_es2). */
+static int vita_world(EidosGl *g, int s, int out_w, int out_h)
+{
+    static uint32_t out[264 * 192];
+    const int hide = g_one.hide2d != 0 || vita_only(g);
+    const uint32_t bd = g_one.no_fade ? 0u
+        : (uint32_t)(g_one.bd[0] * 255.f + 0.5f) | (uint32_t)(g_one.bd[1] * 255.f + 0.5f) << 8
+          | (uint32_t)(g_one.bd[2] * 255.f + 0.5f) << 16;
+    const int bm = g_one.no_fade ? 0 : g->bmode;
+    const float f = bm != 0 ? g->bfac : 0.f;
+
+    if (vita_only(g) && !g_one.hide2d && g_fx.px != NULL && g_fx.prog != 0 && !g_one.under && !g_one.crop
+        && !g_one.keep && g_one.ds.w > 0 && g_one.ds.h > 0) {
+        vita_fx(g, out_w, out_h, 1.f - f, bm == 1 ? f : 0.f);
+        return 1;
+    }
+    if (g_vw.prog == 0 || g->has_zero || g_one.under || g_one.crop || (g->side_want && g->has_side && !hide)
+        || g_one.ds.w <= 0 || g_one.ds.h <= 0
+        || (!hide && (!g_vw.has_screen[s] || !g_vw.has_behind || g_one.ds.y > 0 || g_one.ds.y + g_one.ds.h < out_h
+                      || g_one.ds.w < 256 || g_one.ds.h < 192))) {
+        return 0;
+    }
+    g->glActiveTexture(GL_TEXTURE0);
+    if (g_vw.was_hide != hide || g_vw.was_dil != g->dilate || g_vw.was_s != s || g_vw.was_bd != bd
+        || (g_vw.dirty && !hide)) {
+        vw_over(out, s, hide, g->dilate, bd);
+        glBindTexture(GL_TEXTURE_2D, g_vw.tex);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 264, 192, GL_RGBA, GL_UNSIGNED_BYTE, out);
+        g_vw.was_hide = hide;
+        g_vw.was_dil = g->dilate;
+        g_vw.was_s = s;
+        g_vw.was_bd = bd;
+        g_vw.dirty = 0;
+    }
+    g_keep.at[0] = 4.f - (float)g_one.ds.x * 256.f / (float)g_one.ds.w;
+    g_keep.at[1] = -(float)g_one.ds.y * 192.f / (float)g_one.ds.h;
+    g_keep.at[2] = (float)out_w * 256.f / (float)g_one.ds.w;
+    g_keep.at[3] = (float)out_h * 192.f / (float)g_one.ds.h;
+    g_keep.sc[0] = (float)g_one.ds.w / 256.f;
+    g_keep.sc[1] = (float)g_one.ds.h / 192.f;
+    g_keep.bri[0] = 1.f - f;
+    g_keep.bri[1] = bm == 1 ? f : 0.f;
+    vita_world_draw(g);
+    return 1;
+}
+
+/* A picture of the window's size, as it is or (blur 1..16) blurred and
+ * darkened as one_blur does, to the window: the blur at a quarter of the
+ * size.  0 when it did not. */
+static int vita_picture(EidosGl *g, GLuint src, int blur, int out_w, int out_h)
+{
+    const float a = (float)blur / 16.f;
+    /* one_blur's step in pixels of the window, of which its 13 taps' weights
+     * reach as far as 1.4 of these 9 taps' steps */
+    const float step = (float)out_h / 180.f * a * 1.4f;
+
+    if (g_one.progu == 0 || (blur && g_vw.progq == 0)) {
+        return 0;
+    }
+    glDisable(GL_BLEND);
+    g->glBindVertexArray(g->vao);
+    g->glActiveTexture(GL_TEXTURE0);
+    if (blur) {
+        g->glUseProgram(g_vw.progq);
+        g->glUniform1i(g_vw.q_src, 0);
+        g->glUniform4f(g_vw.q_rect, -1.f, -1.f, 1.f, 1.f);
+        g->glBindFramebuffer(GL_FRAMEBUFFER, g_vw.qfbo[0]);
+        glViewport(0, 0, 240, 136);
+        g->glUniform2f(g_vw.q_dir, step / (float)out_w, 0.f);
+        g->glUniform1f(g_vw.q_tint, 1.f);
+        glBindTexture(GL_TEXTURE_2D, src);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        g->glBindFramebuffer(GL_FRAMEBUFFER, g_vw.qfbo[1]);
+        glViewport(0, 0, 240, 136);
+        g->glUniform2f(g_vw.q_dir, 0.f, step / (float)out_h);
+        g->glUniform1f(g_vw.q_tint, 1.f - 0.55f * a);
+        glBindTexture(GL_TEXTURE_2D, g_vw.qtex[0]);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        src = g_vw.qtex[1];
+    }
+    g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(g_vp_x, g_vp_y, out_w, out_h);
+    g->glUseProgram(g_one.progu);
+    g->glUniform1i(g_one.u_ctex, 0);
+    g->glUniform4f(g_one.u_rect, -1.f, 1.f, 1.f, -1.f);     /* (bottom-up, as vita_keep_show) */
+    glBindTexture(GL_TEXTURE_2D, src);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    return 1;
+}
+#endif
+
 /* The two blur passes: target 0 (the world) to target 1 horizontally, then
  * target 1 to the window vertically, darkened.  The tap spacing follows the
  * window's height so the blur looks the same at any size. */
@@ -1777,6 +2251,12 @@ static void one_blur(EidosGl *g, int out_w, int out_h)
      * and the tint darkens with it */
     float a = (float)g_one.blur / 16.f;
     float step = (float)out_h / 180.f * a;
+
+#if defined(__vita__)
+    if (vita_picture(g, g_one.btex[0], g_one.blur, out_w, out_h)) {
+        return;
+    }
+#endif
     glDisable(GL_BLEND);
     g->glBindVertexArray(g->vao);
     g->glUseProgram(g_one.progb);
@@ -1799,11 +2279,117 @@ static void one_blur(EidosGl *g, int out_w, int out_h)
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
+#if defined(__vita__)
+/* The world drawn straight into the kept picture (g_one.frozen), which is
+ * then drawn to the window.  vitaGL's glCopyTexImage2D waits for the GPU
+ * and copies the window twice with the CPU: done for every picture of the
+ * field, as the copy in one_world is, it took most of the frame. */
+static GLuint g_keep_fbo;
+
+static int vita_keep_bind(EidosGl *g, int w, int h)
+{
+    if (g_one.frozen == 0) {
+        glGenTextures(1, &g_one.frozen);
+    }
+    if (g_keep_fbo == 0) {
+        g->glGenFramebuffers(1, &g_keep_fbo);
+    }
+    if (g_keep.tw != w || g_keep.th != h) {
+        g->glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, g_one.frozen);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        g_keep.tw = w;
+        g_keep.th = h;
+        g_one.fw = w;
+        g_one.fh = h;
+        g_one.frozen_ok = 0;
+    }
+    g->glBindFramebuffer(GL_FRAMEBUFFER, g_keep_fbo);
+    g->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_one.frozen, 0);
+    if (g->glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return -1;
+    }
+    return 0;
+}
+
+static void vita_keep_show(EidosGl *g, int w, int h)
+{
+    g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(g_vp_x, g_vp_y, w, h);
+    glDisable(GL_BLEND);
+    g->glUseProgram(g_one.progu);
+    g->glUniform1i(g_one.u_ctex, 0);
+    /* (upside down: this program's pictures run top-down, the kept one is
+     * bottom-up) */
+    g->glUniform4f(g_one.u_rect, -1.f, 1.f, 1.f, -1.f);
+    g->glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, g_one.frozen);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    g_one.frozen_ok = 1;
+}
+
+/* The kept picture that is still to be made, now. */
+static void vita_keep_make(EidosGl *g)
+{
+    const int w = g_one.fw, h = g_one.fh;
+
+    if (!g_keep.due) {
+        return;
+    }
+    g_keep.due = 0;
+    if (!g_one.frozen_ok || g_vw.prog == 0 || g->fb[0].color == 0) {
+        return;
+    }
+    if (vita_keep_bind(g, w, h) != 0) {
+        g_one.frozen_ok = 0;
+        return;
+    }
+    glViewport(0, 0, w, h);
+    vita_world_draw(g);
+    g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    g_one.frozen_ok = 1;
+}
+
+void eidos_gl_vita_before_3d(EidosGl *g)
+{
+    /* (a scene change blends the last picture out over the new world: that
+     * picture is kept before the new world's 3D takes its place) */
+    if (g_keep.due && (g_one.mix > 0 || !(g_one.on && g_one.world && g_one.keep && !g_one.hold))) {
+        vita_keep_make(g);
+    }
+}
+
+/* The program for a bottom-up picture over the whole target, at `tint`
+ * (one_world's kept pictures).  Not k_fsb: gl_FragCoord's y, which that one
+ * finds its texel by, runs down or up with the target vitaGL drew to last, and
+ * the picture of a door came out upside down. */
+static int vita_tinted(EidosGl *g, float tint, float alpha)
+{
+    if (g_vw.progm == 0) {
+        return 0;
+    }
+    g->glUseProgram(g_vw.progm);
+    g->glUniform1i(g_vw.m_src, 0);
+    g->glUniform4f(g_vw.m_rect, -1.f, -1.f, 1.f, 1.f);
+    g->glUniform2f(g_vw.m_mixes, tint, alpha);
+    return 1;
+}
+#endif
+
 static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
 {
     const int s = g_one.screen;
     /* (the 3D alone, its 2D hidden: the screen's own pictures are not read) */
+#if defined(__vita__)
+    const int only = vita_only(g);
+#else
     const int only = g->s3d_from2d == 2 && g_one.hide2d;
+#endif
     const int use_w = g_one.progw != 0 && g->prog3 != 0 && s != g->cap_screen &&
                       (only || (g->tw[s] != 0 && g->behind_w == g->tw[s] && g->behind_h == g->th[s])) &&
                       eidos_gl_3d_matches(g, s, g_one.crop ? g_one.ds.w : out_w,
@@ -1813,9 +2399,26 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
     int dark = g->bmode != 0 && g->bfac > 0.f;
 
     (void)dst;
+#if defined(__vita__)
+    /* (the window's own picture, kept as the copy below keeps it) */
+    const int keep = use_w && !blur && g_one.keep && !g_one.hold && !g_one.under && (!dark || g_one.no_fade) &&
+                     !g_one.has_box && g_one.progu != 0 &&
+                     !(g_one.mix > 0 && frozen && g_vw.progm != 0);
+    int lazy = 0;
+
+    if (!keep) {
+        vita_keep_make(g);
+        frozen = g_one.frozen_ok && g_one.fw == out_w && g_one.fh == out_h;
+    }
+#endif
     if ((g_one.hold || (!use_w && g_one.no_fade)) && !blur && frozen) {
         /* an app opening or closing over the world, the world not drawn:
          * the last picture of it stands */
+#if defined(__vita__)
+        if (vita_picture(g, g_one.frozen, 0, out_w, out_h)) {
+            return;
+        }
+#endif
         g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(g_vp_x, g_vp_y, out_w, out_h);
         g->glBindVertexArray(g->vao);
@@ -1841,6 +2444,22 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         glClear(GL_COLOR_BUFFER_BIT);
         return;
     }
+#if defined(__vita__)
+    if (blur && (g_one.hold || !use_w) && frozen && vita_picture(g, g_one.frozen, g_one.blur, out_w, out_h)) {
+        return;
+    }
+#endif
+#if defined(__vita__)
+    if (blur && use_w && !g_one.hold && g_vw.progq != 0 && g_one.progu != 0) {
+        /* (the live world for the blur, at the blur's own size: the window's
+         * size took the GPU one picture more) */
+        g->glBindFramebuffer(GL_FRAMEBUFFER, g_vw.qfbo[1]);
+        glViewport(0, 0, 240, 136);
+        if (vita_world(g, s, out_w, out_h) && vita_picture(g, g_vw.qtex[1], g_one.blur, out_w, out_h)) {
+            return;
+        }
+    }
+#endif
     if (blur && one_bind_target(g, 0, out_w, out_h) != 0) {
         blur = 0;
     }
@@ -1867,8 +2486,33 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
     }
     if (use_w) {
         static const GLfloat sent[3] = { 84.f / 255.f, 168.f / 255.f, 52.f / 255.f };
+#if defined(__vita__)
+        int direct = 0;
 
-        glViewport(blur ? 0 : g_vp_x, blur ? 0 : g_vp_y, out_w, out_h);
+        if (keep) {
+            g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(g_vp_x, g_vp_y, out_w, out_h);
+            glClearColor(0.f, 0.f, 0.f, 1.f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            lazy = vita_world(g, s, out_w, out_h);
+            if (lazy) {
+                g_keep.due = 1;
+                if (g_one.frozen == 0) {
+                    glGenTextures(1, &g_one.frozen);
+                }
+                g_one.fw = out_w;
+                g_one.fh = out_h;
+                g_one.frozen_ok = 1;
+                goto world_drawn;
+            }
+            g_keep.due = 0;             /* (this picture is kept in its place) */
+            direct = vita_keep_bind(g, out_w, out_h) == 0;
+        }
+#else
+        const int direct = 0;
+#endif
+
+        glViewport(blur || direct ? 0 : g_vp_x, blur || direct ? 0 : g_vp_y, out_w, out_h);
         if (g_one.has_box && !blur && !g_one.no_fade) {
             /* round a boxed world, the window takes the screen's backdrop as
              * the brightness has it (the clear is the whole window's) */
@@ -1877,6 +2521,12 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
             glClearColor(0.f, 0.f, 0.f, 1.f);
         }
         glClear(GL_COLOR_BUFFER_BIT);
+#if defined(__vita__)
+        if (vita_world(g, s, out_w, out_h)) {
+            goto world_drawn;
+        }
+        vita_2d_send(g);
+#endif
         g->glBindVertexArray(g->vao);
         g->glUseProgram(g_one.progw);
         g->glUniform1i(g_one.w_tex, 0);
@@ -1892,7 +2542,7 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g->glUniform1f(g_one.w_bfac, g->bfac);
         GL_SWITCH(g, g_one.w_dil, g->dilate);
         GL_SWITCH(g, g_one.w_hasz, g->has_zero);
-        GL_SWITCH(g, g_one.w_hide2d, g_one.hide2d);
+        GL_SWITCH(g, g_one.w_hide2d, g_one.hide2d || only);
         GL_SWITCH(g, g_one.w_crop, g_one.crop);
         {
             static const GLfloat none[3] = { 0.f, 0.f, 0.f };
@@ -1909,7 +2559,7 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g->glActiveTexture(GL_TEXTURE5);
         glBindTexture(GL_TEXTURE_2D, g->side_tex);
         g->glActiveTexture(GL_TEXTURE4);
-        glBindTexture(GL_TEXTURE_2D, g_one.frozen != 0 ? g_one.frozen : g->behind_tex);
+        glBindTexture(GL_TEXTURE_2D, g_one.frozen != 0 && !direct ? g_one.frozen : g->behind_tex);
         g->glActiveTexture(GL_TEXTURE3);
         glBindTexture(GL_TEXTURE_2D, g->zero_tex);
         g->glActiveTexture(GL_TEXTURE2);
@@ -1919,7 +2569,31 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g->glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, g->tex[s]);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-        if (g_one.mix > 0 && frozen && !blur && g->glBlendColor != NULL) {
+#if defined(__vita__)
+world_drawn:
+#endif
+#if defined(__vita__)
+        if (lazy) {
+            return;
+        }
+#endif
+        if (direct) {
+#if defined(__vita__)
+            vita_keep_show(g, out_w, out_h);
+#endif
+#if defined(__vita__)
+        } else if (g_one.mix > 0 && frozen && !blur && g_vw.progm != 0) {
+            /* (as below; vitaGL has no glBlendColor, the weight is the program's) */
+            g->glBindVertexArray(g->vao);
+            (void)vita_tinted(g, 1.f, g_one.mix >= 16 ? 1.f : (float)g_one.mix / 16.f);
+            g->glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, g_one.frozen);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glDisable(GL_BLEND);
+#endif
+        } else if (g_one.mix > 0 && frozen && !blur && g->glBlendColor != NULL) {
             /* a scene change blends the old picture out over the new
              * world: the kept wide picture at the game's weight */
             float a = g_one.mix >= 16 ? 1.f : (float)g_one.mix / 16.f;
@@ -1975,6 +2649,9 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g->glUniform2f(g_one.b_win, (float)out_w, (float)out_h);
         g->glUniform2f(g_one.b_dir, 0.f, 0.f);
         g->glUniform1f(g_one.b_tint, tint);
+#if defined(__vita__)
+        (void)vita_tinted(g, tint, 1.f);
+#endif
         g->glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, g_one.frozen);
         glDisable(GL_BLEND);

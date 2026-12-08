@@ -90,7 +90,9 @@ static const char *k_vs_es2 =
     /* m of the 3.30 shaders: the texel ip, and with `dil` its eight neighbours */ \
     "float differ_near(vec2 ip) {\n" \
     "    float m = differ(ip);\n" \
-    "    if (dil > 0.5) {\n" \
+    /* (the neighbours only where the texel alone does not answer: every use \
+     * asks no more than whether any differs) */ \
+    "    if (dil > 0.5 && m < 0.5) {\n" \
     "        m = m + differ(ip + vec2(-1.0, -1.0)) + differ(ip + vec2(0.0, -1.0)) + differ(ip + vec2(1.0, -1.0))\n" \
     "              + differ(ip + vec2(-1.0, 0.0)) + differ(ip + vec2(1.0, 0.0))\n" \
     "              + differ(ip + vec2(-1.0, 1.0)) + differ(ip + vec2(0.0, 1.0)) + differ(ip + vec2(1.0, 1.0));\n" \
@@ -214,6 +216,80 @@ static const char *k_fsw_es2 =
     "        }\n"
     "    }\n"
     "    gl_FragColor = vec4(res, 1.0);\n"
+    "}\n";
+
+/* The one-screen world's common case (plat_gl.c vita_world): the CPU has
+ * made the rules above into one picture, `over`: a texel's colour, and in its
+ * alpha whether the 3D is in front of it.  264 texels wide: the DS screen's
+ * 256 and, 4 on each side, what shows past its edges. */
+static const char *k_vsv_es2 =
+    "attribute vec2 vgl_corner;\n"
+    "uniform vec4 at;\n"
+    "varying vec2 v_g;\n"
+    "varying vec2 v_t;\n"
+    "void main() {\n"
+    "    v_g = vgl_corner;\n"
+    "    v_t = at.xy + vec2(vgl_corner.x, 1.0 - vgl_corner.y) * at.zw;\n"
+    "    gl_Position = vec4(vgl_corner * 2.0 - 1.0, 0.0, 1.0);\n"
+    "}\n";
+static const char *k_fsv_es2 =
+    "varying vec2 v_g;\n"
+    "varying vec2 v_t;\n"
+    "uniform sampler2D over;\n"
+    "uniform sampler2D g3d;\n"
+    "uniform vec2 sc;\n"
+    "uniform vec2 bri;\n"
+    "void main() {\n"
+    "    vec2 seam = floor(v_t + 0.5);\n"
+    "    vec2 p = seam + min(max((v_t - seam) * sc, vec2(-0.5, -0.5)), vec2(0.5, 0.5));\n"
+    "    vec4 o = texture2D(over, p * vec2(1.0 / 264.0, 1.0 / 192.0));\n"
+    "    vec4 g = texture2D(g3d, v_g);\n"
+    "    gl_FragColor = vec4(o.rgb * (1.0 - o.a * g.a) + (g.rgb * bri.x + g.a * bri.y) * o.a, 1.0);\n"
+    "}\n";
+
+/* As k_fsv_es2, with a picture that repeats (an attack's background, plat_gl.c
+ * vita_fx) behind all of the 3D. */
+static const char *k_fsx_es2 =
+    "varying vec2 v_g;\n"
+    "varying vec2 v_t;\n"
+    "uniform sampler2D over;\n"
+    "uniform sampler2D g3d;\n"
+    "uniform vec2 sc;\n"
+    "uniform vec2 bri;\n"
+    "uniform vec2 inv;\n"
+    "void main() {\n"
+    "    vec2 seam = floor(v_t + 0.5);\n"
+    "    vec2 p = seam + min(max((v_t - seam) * sc, vec2(-0.5, -0.5)), vec2(0.5, 0.5));\n"
+    "    vec4 o = texture2D(over, p * inv);\n"
+    "    vec4 g = texture2D(g3d, v_g);\n"
+    "    gl_FragColor = vec4(o.rgb * (1.0 - g.a) + g.rgb * bri.x + g.a * bri.y, 1.0);\n"
+    "}\n";
+
+/* A blur pass over a quarter-size target (plat_gl.c vita_blur), nine taps
+ * in place of k_fsb's thirteen; `dir` is a tap's step in the picture's own
+ * units.  The picture's rows run bottom-up. */
+static const char *k_fsq_es2 =
+    "varying vec2 uv;\n"
+    "uniform sampler2D src;\n"
+    "uniform vec2 dir;\n"
+    "uniform float tint;\n"
+    "void main() {\n"
+    "    vec2 q = vec2(uv.x, 1.0 - uv.y);\n"
+    "    vec3 c = texture2D(src, q).rgb * 0.16;\n"
+    "    c = c + (texture2D(src, q + dir).rgb + texture2D(src, q - dir).rgb) * 0.148;\n"
+    "    c = c + (texture2D(src, q + dir * 2.0).rgb + texture2D(src, q - dir * 2.0).rgb) * 0.122;\n"
+    "    c = c + (texture2D(src, q + dir * 3.0).rgb + texture2D(src, q - dir * 3.0).rgb) * 0.09;\n"
+    "    c = c + (texture2D(src, q + dir * 4.0).rgb + texture2D(src, q - dir * 4.0).rgb) * 0.06;\n"
+    "    gl_FragColor = vec4(c * tint, 1.0);\n"
+    "}\n";
+
+/* A bottom-up picture as it is, at a tint and an alpha. */
+static const char *k_fsm_es2 =
+    "varying vec2 uv;\n"
+    "uniform sampler2D src;\n"
+    "uniform vec2 mixes;\n"
+    "void main() {\n"
+    "    gl_FragColor = vec4(texture2D(src, vec2(uv.x, 1.0 - uv.y)).rgb * mixes.x, mixes.y);\n"
     "}\n";
 
 #endif
