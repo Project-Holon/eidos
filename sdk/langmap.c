@@ -109,6 +109,9 @@ static u8 g_whole_known[OVL_KEEP], g_whole_ok[OVL_KEEP];
 static u32 g_whole_eng[OVL_KEEP], g_whole_tgt[OVL_KEEP], g_whole_size[OVL_KEEP];
 static u8 *g_tgt_ovl[OVL_KEEP];
 static u32 g_tgt_ovl_base[OVL_KEEP], g_tgt_ovl_size[OVL_KEEP];
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+static u8 g_whole_listed;
+#endif
 static u32 g_npending;          /* (the words that wait for an overlay, below) */
 
 static u8 *keep_copy(const u8 *src, u32 size)
@@ -144,12 +147,31 @@ static int extract_path(char *out, size_t cap, const char *rel)
     return 0;
 }
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+static u8 g_y9[512u * 32u];
+static u32 g_y9_size;
+#endif
+
 static int read_at(const char *rel, u32 off, void *dst, u32 size)
 {
     char path[1100];
     FILE *fp;
     int ok;
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    /* (the overlays' table, asked for an entry at a time: kept) */
+    if (strcmp(rel, "y9.bin") == 0 && off + size <= sizeof g_y9) {
+        if (g_y9_size == 0 && extract_path(path, sizeof(path), rel) == 0 && (fp = fopen(path, "rb")) != NULL) {
+            g_y9_size = (u32)fread(g_y9, 1, sizeof g_y9, fp);
+            fclose(fp);
+        }
+        if (off + size <= g_y9_size) {
+            memcpy(dst, g_y9 + off, size);
+            return 0;
+        }
+        return -1;
+    }
+#endif
     if (extract_path(path, sizeof(path), rel) != 0 || (fp = fopen(path, "rb")) == NULL) {
         return -1;
     }
@@ -157,6 +179,135 @@ static int read_at(const char *rel, u32 off, void *dst, u32 size)
     fclose(fp);
     return ok ? 0 : -1;
 }
+
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+#define LANG_INDEX 1
+#else
+#define LANG_INDEX 0
+#endif
+
+#if LANG_INDEX
+/*
+ * The rows that can hold an address, by the kilobyte it is in: every word of
+ * an overlay that looks like an address went through all the map's rows
+ * several times, which held the Vita up for seconds as a saved game loaded.
+ * A list keeps the rows' order, so the first that answers is the same one.
+ * `end` too: the address one past a row's last (bw_lang_same_address).
+ */
+#define IX_BASE  0x02000000u
+#define IX_PAGES 4096u                  /* (to 0x02400000) */
+typedef struct Index {
+    u32 at[IX_PAGES + 1u];
+    u32 *list;
+    u32 all;                            /* how many rows there are */
+    u8 ok;
+} Index;
+static Index g_ix_rt, g_ix_re, g_ix_mt, g_ix_me, g_ix_pt, g_ix_pe;  /* g_rows, the map's rows, its pairs: by the
+                                                                     * cartridge's address, by the English */
+static u8 *g_own;                       /* own_row, for each of g_rows */
+
+static void index_span(int kind, u32 i, u32 *lo, u32 *hi)
+{
+    if (kind >= 4) {
+        *lo = *hi = kind == 4 ? g_map->pairs[i].tgt : g_map->pairs[i].eng;
+    } else {
+        const BwLangRow *r = kind < 2 ? &g_rows[i] : &g_map->rows[i];
+
+        *lo = (kind & 1) == 0 ? r->tgt_start : r->eng_start;
+        *hi = *lo + (r->eng_end - r->eng_start);
+    }
+}
+
+static void index_one(Index *x, int kind, u32 n)
+{
+    u32 i, p, pass, total = 0;
+
+    free(x->list);
+    x->list = NULL;
+    x->all = n;
+    x->ok = 0;
+    for (pass = 0; pass < 2u; pass++) {
+        if (pass == 0) {
+            memset(x->at, 0, sizeof x->at);
+        }
+        for (i = 0; i < n; i++) {
+            u32 lo, hi;
+
+            index_span(kind, i, &lo, &hi);
+            if (hi < lo || hi < IX_BASE || lo >= IX_BASE + IX_PAGES * 1024u) {
+                continue;
+            }
+            lo = lo < IX_BASE ? 0u : (lo - IX_BASE) >> 10;
+            hi = (hi - IX_BASE) >> 10;
+            for (p = lo; p <= hi && p < IX_PAGES; p++) {
+                if (pass == 0) {
+                    x->at[p]++;
+                } else {
+                    x->list[x->at[p]++] = i;
+                }
+            }
+        }
+        if (pass == 0) {
+            for (p = 0; p < IX_PAGES; p++) {
+                const u32 k = x->at[p];
+
+                x->at[p] = total;
+                total += k;
+            }
+            x->at[IX_PAGES] = total;
+            x->list = (u32 *)malloc((total ? total : 1u) * sizeof(u32));
+            if (x->list == NULL) {
+                return;
+            }
+        } else {
+            /* (each start is now the next one's) */
+            memmove(&x->at[1], &x->at[0], IX_PAGES * sizeof(u32));
+            x->at[0] = 0;
+        }
+    }
+    x->ok = 1;
+}
+
+static void index_make(void)
+{
+    u32 i;
+
+    index_one(&g_ix_rt, 0, g_nrows);
+    index_one(&g_ix_re, 1, g_nrows);
+    index_one(&g_ix_mt, 2, g_map->count);
+    index_one(&g_ix_me, 3, g_map->count);
+    index_one(&g_ix_pt, 4, g_map->npairs);
+    index_one(&g_ix_pe, 5, g_map->npairs);
+    free(g_own);
+    g_own = (u8 *)malloc(g_nrows ? g_nrows : 1u);
+    for (i = 0; g_own != NULL && i < g_nrows; i++) {
+        g_own[i] = (u8)own_row(&g_rows[i]);
+    }
+}
+
+/* The rows to look at for `addr`: how many, from *list (NULL: the first ones
+ * of all). */
+static u32 index_for(const Index *x, u32 all, u32 addr, const u32 **list)
+{
+    const u32 p = (addr - IX_BASE) >> 10;
+
+    if (!x->ok || x->all != all || addr < IX_BASE || p >= IX_PAGES) {
+        *list = NULL;
+        return all;
+    }
+    *list = x->list + x->at[p];
+    return x->at[p + 1u] - x->at[p];
+}
+
+/* for each row i of those that can hold addr */
+#define EACH(x, all, addr) \
+    const u32 *li_; u32 k_, n_ = index_for(&x, all, addr, &li_); \
+    for (k_ = 0; k_ < n_ && (i = li_ != NULL ? li_[k_] : k_, 1); k_++)
+#define OWN(i, r) (g_own != NULL ? g_own[i] : own_row(r))
+#else
+#define EACH(x, all, addr) for (i = 0; i < (all); i++)
+#define OWN(i, r) own_row(r)
+#endif
 
 static void rows_ready(void)
 {
@@ -198,6 +349,9 @@ static void rows_ready(void)
         }
         g_rows[g_nrows++] = r;
     }
+#if LANG_INDEX
+    index_make();
+#endif
 }
 
 void bw_lang_init(void)
@@ -210,6 +364,13 @@ void bw_lang_init(void)
     free(g_rows);
     g_rows = NULL;
     g_nrows = 0;
+#if LANG_INDEX
+    free(g_own);
+    g_own = NULL;
+    g_y9_size = 0;
+    g_whole_listed = 0;
+    g_ix_rt.ok = g_ix_re.ok = g_ix_mt.ok = g_ix_me.ok = g_ix_pt.ok = g_ix_pe.ok = 0;
+#endif
     memset(g_whole_known, 0, sizeof(g_whole_known));
     memset(g_whole_ok, 0, sizeof(g_whole_ok));
     /* the images kept from a cartridge read before (the data root can
@@ -373,6 +534,33 @@ static int whole_overlay(int id, u32 *eng, u32 *tgt, u32 *size)
     return 1;
 }
 
+#if LANG_INDEX
+/* (the few overlays whole_overlay takes; g_whole_next: from each, the next) */
+static u16 g_whole_next[OVL_KEEP + 1u];
+
+static u32 whole_first(void)
+{
+    if (!g_whole_listed) {
+        u32 i, e, t, z, next = OVL_KEEP;
+
+        for (i = OVL_KEEP; i-- > 0;) {
+            g_whole_next[i + 1u] = (u16)next;
+            if (whole_overlay((int)i, &e, &t, &z)) {
+                next = i;
+            }
+        }
+        g_whole_next[0] = (u16)next;
+        g_whole_listed = 1;
+    }
+    return g_whole_next[0];
+}
+#define WHOLE_FIRST whole_first()
+#define WHOLE_NEXT(i) g_whole_next[(i) + 1u]
+#else
+#define WHOLE_FIRST 0
+#define WHOLE_NEXT(i) ((i) + 1u)
+#endif
+
 /* An address in the overlays' windows, from another image (the ARM9's
  * table of a resident overlay's functions): the English address when every
  * overlay that holds it agrees on one. */
@@ -382,22 +570,24 @@ static int to_english_any_overlay(u32 word, u32 *out)
 
     /* overlays share windows: where two disagree, the shorter run is the
      * more exact (a long run spans objects the overlay merely refers to) */
-    for (i = 0; i < g_nrows; i++) {
+    {
+    EACH(g_ix_rt, g_nrows, word) {
         const BwLangRow *r = &g_rows[i];
 
-        if (r->region >= 0 && own_row(r) && word >= r->tgt_start
+        if (r->region >= 0 && word >= r->tgt_start
             && word - r->tgt_start < r->eng_end - r->eng_start
-            && r->eng_end - r->eng_start < span) {
+            && r->eng_end - r->eng_start < span && OWN(i, r)) {
             e = word - r->tgt_start + r->eng_start;
             span = r->eng_end - r->eng_start;
             found = 1;
         }
     }
+    }
     if (found) {
         *out = e;
         return 1;
     }
-    for (i = 0; i < OVL_KEEP; i++) {
+    for (i = WHOLE_FIRST; i < OVL_KEEP; i = WHOLE_NEXT(i)) {
         u32 eb, tb, sz;
 
         if (whole_overlay((int)i, &eb, &tb, &sz) && word >= tb && word - tb < sz) {
@@ -509,7 +699,8 @@ static int ref_to_english(u32 word, int region, u32 *out)
     u32 i, best = 0, span = 0xFFFFFFFFu;
     int rank = -1;
 
-    for (i = 0; i < g_map->count; i++) {
+    {
+    EACH(g_ix_mt, g_map->count, word) {
         const BwLangRow *r = &g_map->rows[i];
         u32 len = r->eng_end - r->eng_start;
         int k;
@@ -525,6 +716,7 @@ static int ref_to_english(u32 word, int region, u32 *out)
             best = word - r->tgt_start + r->eng_start;
         }
     }
+    }
     if (rank < 0) {
         return 0;
     }
@@ -538,7 +730,8 @@ static int ref_ambiguous(u32 word, int region)
 {
     u32 i, e = 0, n = 0;
 
-    for (i = 0; i < g_map->count; i++) {
+    {
+    EACH(g_ix_mt, g_map->count, word) {
         const BwLangRow *r = &g_map->rows[i];
         u32 x;
 
@@ -551,6 +744,7 @@ static int ref_ambiguous(u32 word, int region)
             return 1;
         }
         e = x;
+    }
     }
     return 0;
 }
@@ -621,7 +815,7 @@ static int pair_to_english(u32 word, int region, u32 *out)
     u32 i;
 
 
-    for (i = 0; i < g_map->npairs; i++) {
+    EACH(g_ix_pt, g_map->npairs, word) {
         if (g_map->pairs[i].region == region && g_map->pairs[i].tgt == word) {
             *out = g_map->pairs[i].eng;
             return 1;
@@ -789,21 +983,26 @@ int bw_lang_same_address(u32 english, u32 word)
     }
     /* an English address can be in several overlays (they share windows):
      * any of them holding `word` there is the same object */
-    for (i = 0; i < g_nrows; i++) {
+    {
+    EACH(g_ix_re, g_nrows, english) {
         const BwLangRow *r = &g_rows[i];
 
-        if (own_row(r) && english >= r->eng_start && english < r->eng_end
-            && english - r->eng_start + r->tgt_start == word) {
+        if (english >= r->eng_start && english < r->eng_end
+            && english - r->eng_start + r->tgt_start == word && OWN(i, r)) {
             return 1;
         }
     }
+    }
     /* a word listed on its own, or another region's run over the place */
-    for (i = 0; i < g_map->npairs; i++) {
+    {
+    EACH(g_ix_pe, g_map->npairs, english) {
         if (g_map->pairs[i].eng == english && g_map->pairs[i].tgt == word) {
             return 1;
         }
     }
-    for (i = 0; i < g_map->count; i++) {
+    }
+    {
+    EACH(g_ix_me, g_map->count, english) {
         const BwLangRow *r = &g_map->rows[i];
 
         if (r->owner >= -1 && r->owner != r->region && english >= r->eng_start && english < r->eng_end
@@ -811,7 +1010,8 @@ int bw_lang_same_address(u32 english, u32 word)
             return 1;
         }
     }
-    for (i = 0; i < OVL_KEEP; i++) {
+    }
+    for (i = WHOLE_FIRST; i < OVL_KEEP; i = WHOLE_NEXT(i)) {
         u32 eb, tb, sz;
 
         if (whole_overlay((int)i, &eb, &tb, &sz) && english >= eb && english - eb <= sz
@@ -820,13 +1020,15 @@ int bw_lang_same_address(u32 english, u32 word)
         }
     }
     /* the end of an object (a pointer one past it) */
-    for (i = 0; i < g_nrows; i++) {
+    {
+    EACH(g_ix_re, g_nrows, english) {
         const BwLangRow *r = &g_rows[i];
 
-        if (own_row(r) && english == r->eng_end
-            && r->eng_end - r->eng_start + r->tgt_start == word) {
+        if (english == r->eng_end
+            && r->eng_end - r->eng_start + r->tgt_start == word && OWN(i, r)) {
             return 1;
         }
+    }
     }
     return 0;
 }
@@ -835,14 +1037,16 @@ static int to_english_in(u32 word, int region, u32 *out)
 {
     u32 i;
 
-    for (i = 0; i < g_nrows; i++) {
+    {
+    EACH(g_ix_rt, g_nrows, word) {
         const BwLangRow *r = &g_rows[i];
 
-        if (r->region == region && own_row(r) && word >= r->tgt_start
-            && word - r->tgt_start < r->eng_end - r->eng_start) {
+        if (r->region == region && word >= r->tgt_start
+            && word - r->tgt_start < r->eng_end - r->eng_start && OWN(i, r)) {
             *out = word - r->tgt_start + r->eng_start;
             return 1;
         }
+    }
     }
     {
         u32 eb, tb, sz;
