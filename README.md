@@ -4,7 +4,7 @@ A native port of Pokémon Black and White built on the [aletheia](https://github
 
 Supports Windows, macOS, Linux, Android, and iOS, with experimental builds for Nintendo Switch and PlayStation Vita.
 
-[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/Fpyemx4qp)
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/5s46T9XbZm)
 
 > **Disclaimer:** eidos is an unofficial fan project and is not affiliated with or endorsed by Nintendo, Game Freak, Creatures Inc., or The Pokémon Company. It contains no copyrighted game assets. You must provide your own legally obtained copy of Pokémon Black or White.
 
@@ -160,7 +160,7 @@ Saves are stored in `profiles/Black/saves` and `profiles/White/saves` inside you
 
 ## Community
 
-Join the [Project Holon Discord](https://discord.gg/Fpyemx4qp) for troubleshooting, bug reports, multiplayer matchmaking, and development updates.
+Join the [Project Holon Discord](https://discord.gg/5s46T9XbZm) for troubleshooting, bug reports, multiplayer matchmaking, and development updates.
 
 ## Documentation
 
