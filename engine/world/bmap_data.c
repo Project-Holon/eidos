@@ -60,7 +60,11 @@
 
 #define TILE        16.0f
 #define CELL_UNITS  512.0f
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+#define REACH       768.0f   /* (the Vita's: some 25 cells, not 121: their triangles and their reading) */
+#else
 #define REACH       2560.0f  /* cells within this distance of the player load */
+#endif
 #define NEAR_REACH  640.0f   /* cells beyond this are far (BmapDraw.far, no ground index) */
 #define MAX_STEP    64.0f    /* ground higher than this above the lowest is a roof */
 #define NO_CHUNK    0xFFFFFFFFu
@@ -2377,6 +2381,12 @@ static void dones_drop(void)
     g_done = NULL;
 }
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+#define NO_REMADE 1     /* (one takes seconds to make there, and some have over 100,000 triangles: the map's own models) */
+#else
+#define NO_REMADE 0
+#endif
+
 /* The same, for a model in a pose of its own (`pose`: its animations' frames, hashed): made and kept for that pose. */
 static const Done *done_get_posed(const void *owner, const char *key, u32 pose, Model *md, const char *setkey, Buf set)
 {
@@ -2384,7 +2394,7 @@ static const Done *done_get_posed(const void *owner, const char *key, u32 pose, 
     unsigned i;
     Done *d = NULL;
 
-    if (getenv("EIDOS_NO_REMADE") != NULL) {
+    if (NO_REMADE || getenv("EIDOS_NO_REMADE") != NULL) {
         return NULL;
     }
     if (seen != bw_data_generation()) {

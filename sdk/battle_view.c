@@ -488,12 +488,20 @@ static void project_clip(const float p[3], float kx, float ky, float out[4])
 
 static void effect_sprites(void)
 {
-    static uint8_t objs[256 * 192 * 4], img[EFFECT_SPRITE_BOX * EFFECT_SPRITE_BOX * 4];
+    static uint8_t objs[256 * 192 * 4];
+#if defined(__vita__)
+    /* (the OBJs took 7 ms a step while a ball shakes: each one's picture is kept for a second step, at its place then) */
+    static uint8_t imgs[CLACT_SLOT_COUNT][EFFECT_SPRITE_BOX * EFFECT_SPRITE_BOX * 4], anys[CLACT_SLOT_COUNT];
+    static uintptr_t of[CLACT_SLOT_COUNT];
+    static uint32_t made;
+#else
+    static uint8_t img[EFFECT_SPRITE_BOX * EFFECT_SPRITE_BOX * 4];
+#endif
     uint32_t *eslot = (uint32_t *)bw_ds_try_ptr(DS_GBTLVEFF);
     uintptr_t eff = eslot != NULL ? *eslot : 0, cl;
     s32 kxf, kyf;
     float kx, ky;
-    int have = 0;
+    int have = 0, keep = 0;
     uint32_t i;
 
     if (!gptr_ok(eff) || CLACT_GetActorPos == NULL || g_frame.n_poke == 0) {
@@ -503,10 +511,21 @@ static void effect_sprites(void)
     if (!gptr_ok(cl)) {
         return;
     }
+#if defined(__vita__)
+    keep = bw_input_frame_number() - made < 2u;
+    for (i = 0; i < CLACT_SLOT_COUNT; i++) {
+        const uintptr_t actor = rd32(cl, CLACT_SLOT0 + CLACT_SLOT_STRIDE * i);
+
+        keep = keep && (!gptr_ok(actor) || actor == of[i]);
+    }
+#endif
     g3d_hw_view_scale(&kxf, &kyf);
     kx = (float)kxf / 4096.0f;
     ky = (float)kyf / 4096.0f;
     for (i = 0; i < CLACT_SLOT_COUNT; i++) {
+#if defined(__vita__)
+        uint8_t *const img = imgs[i];
+#endif
         uintptr_t actor = rd32(cl, CLACT_SLOT0 + CLACT_SLOT_STRIDE * i);
         BvPt16 pt;
         float sx, sy, best = 1e30f, at[4] = { 0, 0, 0, 1 };
@@ -517,7 +536,10 @@ static void effect_sprites(void)
         if (!gptr_ok(actor)) {
             continue;
         }
-        if (!have) {
+        if (!have && !keep) {
+#if defined(__vita__)
+            made = bw_input_frame_number();
+#endif
             if (g2d_hw_objs_dsmem(0, objs) != 0) {
                 return;
             }
@@ -526,7 +548,10 @@ static void effect_sprites(void)
         CLACT_GetActorPos((const void *)actor, &pt);
         x0 = pt.x - EFFECT_SPRITE_BOX / 2;
         y0 = pt.y - EFFECT_SPRITE_BOX / 2;
-        for (y = 0; y < EFFECT_SPRITE_BOX; y++) {
+#if defined(__vita__)
+        any = keep && anys[i];
+#endif
+        for (y = 0; y < EFFECT_SPRITE_BOX && !keep; y++) {
             for (x = 0; x < EFFECT_SPRITE_BOX; x++) {
                 uint8_t *o = img + (y * EFFECT_SPRITE_BOX + x) * 4;
                 int X = x0 + x, Y = y0 + y;
@@ -540,6 +565,10 @@ static void effect_sprites(void)
                 any = 1;
             }
         }
+#if defined(__vita__)
+        of[i] = actor;
+        anys[i] = (uint8_t)any;
+#endif
         if (!any) {
             continue;
         }
@@ -682,6 +711,11 @@ static void camera_clearance(G3dBackdrop *out)
 
     if (g_clr_off < 0) {
         g_clr_off = getenv("EIDOS_NO_CAMCLEAR") != NULL;
+#if defined(__vita__)
+        /* (its shader is a loop over the entries at every pixel: here the battle's trees are taken out of the
+         * scene itself (trees_out), and no wall is cleared) */
+        g_clr_off = 1;
+#endif
     }
     if (g_clr_off) {
         return;
@@ -777,6 +811,35 @@ static void heap_note(const char *what)
 #endif
 }
 
+#if defined(__vita__)
+/* The trees a battle leaves out (bmap_place_trees), out of the placed scene: the triangles that carry a tree's tag
+ * near its place, and the canopy over it, folded to nothing (k_fsb_clr_es2's rule, a triangle at a time). */
+static void trees_out(BmapScene *s)
+{
+    float out[26][4];
+    const unsigned n = bmap_place_trees(s, out, 26u);
+    unsigned i, k;
+
+    for (i = 0; n > 0u && i + 3u <= s->nv; i += 3u) {
+        BmapVertex *v = &s->v[i];
+
+        if (v->a == 0 || (s->sky_count > 0u && i >= s->sky_first && i < s->sky_first + s->sky_count)) {
+            continue;
+        }
+        for (k = 0; k < n; k++) {
+            const float dx = (v[0].x + v[1].x + v[2].x) / 3.0f - out[k][0], dz = (v[0].z + v[1].z + v[2].z) / 3.0f - out[k][2];
+            const float w = -out[k][3] + 1.5f;
+
+            if (out[k][3] < 0.0f && (v->a == 255 || fabsf((float)v->a - out[k][1]) < 0.5f) && dx * dx + dz * dz < w * w) {
+                v[1] = v[0];
+                v[2] = v[0];
+                break;
+            }
+        }
+    }
+}
+#endif
+
 static void job_main(void *arg)
 {
     BvJob *j = (BvJob *)arg;
@@ -853,6 +916,13 @@ static void job_main(void *arg)
     p->base = b;
     p->gen = ++g_placed_n;
     bmap_place_spec(&p->s, &j->spec);
+#if defined(__vita__)
+    if (p->s.nv > 300000u) {
+        p->s.grass_lost = 1;            /* (8 MB: more than the GPU draws in time; given up below) */
+    } else {
+        trees_out(&p->s);
+    }
+#endif
     if (p->s.grass_lost) {
         /* The place has tall grass and the memory for it was not there (a console): the map without it is bare
          * ground with the grass tiles' marks, not the place.  No map then, and the battle keeps the game's own
@@ -1510,6 +1580,11 @@ static void warm_field(uintptr_t gd, unsigned zone)
 
     if (off < 0) {
         off = getenv("EIDOS_BMAP_NO_WARM") != NULL;
+#if defined(__vita__)
+        /* (here what it makes is thrown away when it is done, warm_main: a
+         * core and the memory card kept busy at each change of zone) */
+        off = 1;
+#endif
     }
     if (g_warm != NULL && g_warm->done) {
         warm_wait();
@@ -1598,6 +1673,9 @@ void bw_battle_prepare_stop(void)
  * battle's own when an encounter starts (ahead_field). */
 static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm);
 static uintptr_t battle_task(uintptr_t gs, int *seq);
+#if defined(__vita__)
+static void field_is_up(void);
+#endif
 
 void bw_battle_view_game_frame(void);
 
@@ -1627,6 +1705,9 @@ void bw_battle_view_game_frame(void)
     if (fm == 0 || !gptr_ok(gd)) {
         return;                         /* (not in the field) */
     }
+#if defined(__vita__)
+    field_is_up();
+#endif
     warm_field(gd, rd16(gd + GD_PLAYER, PW_ZONE));
     ahead_field(gs, gd, fm);
 }
@@ -1911,6 +1992,54 @@ static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm)
     g_job = j;
 }
 
+#if defined(__vita__)
+/*
+ * An attack with a background of its own hides the battle's for seconds: its
+ * draws stop, and the first one after them looked like another battle's first
+ * frame.  The same map was then built again, with the game standing still for
+ * 0.7 s.  A draw with no field since the battle began, the same battle's work
+ * and the very inputs its map was made from is that battle's: the map stays.
+ */
+static struct {
+    int on;                             /* a battle began and the field has not been up since */
+    uintptr_t eff, bm, setup;
+    BvJob in;                           /* its inputs alone */
+} g_begun;
+
+static void field_is_up(void)
+{
+    g_begun.on = 0;
+}
+
+static void battle_begun(uintptr_t eff, uintptr_t bm, uintptr_t setup, const BvJob *j)
+{
+    g_begun.on = 1;
+    g_begun.eff = eff;
+    g_begun.bm = bm;
+    g_begun.setup = setup;
+    g_begun.in = *j;
+}
+
+static int battle_goes_on(uintptr_t eff)
+{
+    const uintptr_t bm = rd32(eff, EFF_MAIN), setup = gptr_ok(bm) ? rd32(bm, 0) : 0;
+    BvJob *j;
+    int same;
+
+    if (!g_begun.on || g_cur == NULL || g_job != NULL || eff != g_begun.eff || bm != g_begun.bm || setup != g_begun.setup) {
+        return 0;
+    }
+    j = (BvJob *)calloc(1, sizeof(*j));
+    same = j != NULL && read_place(setup, j) == 0;
+    if (same) {
+        job_spec(j);
+        same = job_same(&g_begun.in, j) == NULL;
+    }
+    free(j);
+    return same;
+}
+#endif
+
 /* The first battle frame: read the place and start the build, or take the one started ahead. */
 static void battle_begin(uintptr_t eff)
 {
@@ -1932,6 +2061,9 @@ static void battle_begin(uintptr_t eff)
     if (ok) {
         bweather_want(j->weather);
         job_spec(j);
+#if defined(__vita__)
+        battle_begun(eff, bm, setup, j);
+#endif
         if (g_job != NULL && g_job->ahead) {
             const char *why = job_same(g_job, j);
 
@@ -2699,6 +2831,11 @@ void __wrap_G3D_SYSTEM_DrawObject(void *obj, void *status)
             g3d_hw_set_snapshot_hook(snapshot_hook);
             g_hooked = 1;
         }
+#if defined(__vita__)
+        if (g_in_battle && now - g_last_frame > 8u && battle_goes_on(eff)) {
+            g_last_frame = now;         /* (the map was hidden, not gone) */
+        }
+#endif
         if (!g_in_battle || now - g_last_frame > 8u) {
             eidos_bv_fixed_move_set(NULL);  /* the last battle's move is not this one's */
             const clock_t t_hold = clock();

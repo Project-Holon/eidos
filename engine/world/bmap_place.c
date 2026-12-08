@@ -67,6 +67,12 @@ static float place_maxf(float a, float b)
 #define GRASS_MAX_H 20.0f
 #define TUFT_SPAN   160             /* tiles per side around the battle (the
                                        editor's field view loads a wide area) */
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+#define TUFT_NEAR   30              /* ... the Vita's: no tuft further than this */
+#else
+#define TUFT_NEAR   (TUFT_SPAN / 2)
+#endif
+#define TUFT_MOST   ((2u * TUFT_NEAR + 1u) * (2u * TUFT_NEAR + 1u) * 36u)   /* their vertices */
 /* the single battle's foe slot; the ground is levelled between it and the
  * own slot so a slope or a step puts neither one far in or above the ground */
 #define FOE_SX 0.3f
@@ -471,6 +477,9 @@ static void grass_grow_fixed(BmapScene *s, const unsigned char *grass, unsigned 
             need += s->d[i].count / 3 * 8 * 36;
         }
     }
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    need = need > TUFT_MOST ? TUFT_MOST : need;
+#endif
     if (need > 0) {
         /* (test switch EIDOS_BMAP_FAIL=grass: the room is not given, as on a console with no memory for it) */
         const char *fail = getenv("EIDOS_BMAP_FAIL");
@@ -574,6 +583,9 @@ static void grass_grow_fixed(BmapScene *s, const unsigned char *grass, unsigned 
 
                     if (!((d1 >= 0 && d2 >= 0 && d3 >= 0) || (d1 <= 0 && d2 <= 0 && d3 <= 0))) continue;
                     if (ux < 0 || uz < 0 || ux >= TUFT_SPAN || uz >= TUFT_SPAN) continue;
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+                    if (abs(ux - TUFT_SPAN / 2) > TUFT_NEAR || abs(uz - TUFT_SPAN / 2) > TUFT_NEAR) continue;
+#endif
                     if (gdraw_m != NULL && gdraw_m[i] == 30) {
                         /* (a hand-made grass: each of a tile's sheets is built, the light top and the dark body;
                          * bit 1: this sheet has this tile) */

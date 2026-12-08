@@ -135,6 +135,12 @@ static void gl_load(void)
         return;
     }
     g_gl_loaded = 1;
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    /* (5,000 vertices a tile: the Vita has the tufts, 36) */
+    if (path == NULL) {
+        return;
+    }
+#endif
     if (path != NULL) {
         FILE *f;
         long size;
