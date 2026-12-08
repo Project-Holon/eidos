@@ -177,11 +177,15 @@ static wchar_t *wide(const char *s)
 }
 #endif
 
-#if defined(__ANDROID__)
+#if defined(__PS4__)
+extern int ps4_rom_fd;      /* the ROM on a USB drive, held open (host/ps4/usb.c); never closed here */
+#endif
+#if defined(__ANDROID__) || defined(__PS4__)
 /* The ROM a player picks on Android is a descriptor the host already holds
  * (host/pick_mobile.c), named /proc/self/fd/<n>.  Reopening that path is
  * refused (the file belongs to another app's provider), so the host uses
- * the descriptor itself.  -1 for any other path. */
+ * the descriptor itself.  The PS4's ROM on a USB drive is one too: its path
+ * is outside the program's sandbox.  -1 for any other path. */
 static int held_fd(const char *p)
 {
     char *end;
@@ -277,7 +281,7 @@ static int native_stat(const char *p, struct stat *st)
     }
     sw_repair(p);
 #endif
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(__PS4__)
     if (held_fd(p) >= 0) {
         return fstat(held_fd(p), st);
     }
@@ -693,6 +697,9 @@ u32 w2c_wasi__snapshot__preview1_fd_close(struct w2c_wasi__snapshot__preview1 *w
 #if defined(_WIN32)
         _close(g_fd[fd].native);
 #else
+#if defined(__PS4__)
+        if (g_fd[fd].native != ps4_rom_fd || ps4_rom_fd < 0)
+#endif
         close(g_fd[fd].native);
 #endif
     }
@@ -1116,7 +1123,12 @@ u32 w2c_wasi__snapshot__preview1_path_open(struct w2c_wasi__snapshot__preview1 *
         free(wp);
     }
 #else
-#if defined(__ANDROID__)
+#if defined(__PS4__)
+    if (held_fd(p) >= 0 && (flags & (O_WRONLY | O_RDWR)) == 0) {
+        nfd = held_fd(p);       /* (read by one reader at a time) */
+        lseek(nfd, 0, SEEK_SET);
+    } else
+#elif defined(__ANDROID__)
     if (held_fd(p) >= 0 && (flags & (O_WRONLY | O_RDWR)) == 0) {
         nfd = dup(held_fd(p));
         if (nfd >= 0) {
