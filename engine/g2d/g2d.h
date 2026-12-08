@@ -897,6 +897,15 @@ typedef struct G2dFrameDesc {
      * through).
      */
     u8                     *zero6;
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    /*
+     * Optional (scale 1 only): width*height*4, the same frame with its 3D
+     * layer off, made in the same pass.  *behind_fail is set non-zero when it
+     * was not made (the caller composes it by itself).
+     */
+    u8                     *behind;
+    int                    *behind_fail;
+#endif
 } G2dFrameDesc;
 
 void g2d_frame_compose_desc(const G2dFrameDesc *desc, u32 width, u32 height,
@@ -1128,6 +1137,40 @@ void g2d_tables_init(void);
  * one hardware thread.  Safe to call from several threads at once. */
 void g2d_par_run(unsigned n, void (*fn)(void *ctx, unsigned index), void *ctx);
 unsigned g2d_par_workers(void);
+
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+/* The same without waiting: the workers run fn(ctx, 0..n-1) and count *pending
+ * down to 0 (0: there are no workers, nothing was started).  g2d_par_wait helps
+ * until it is there. */
+int g2d_par_start(unsigned n, void (*fn)(void *ctx, unsigned index), void *ctx, unsigned *pending);
+int g2d_par_done(unsigned *pending);
+void g2d_par_wait(unsigned *pending);
+
+/* The main screen over the 3D layer rgba3d into `out`, and with the 3D layer
+ * off into `behind`, composed on the workers from a copy of what they read,
+ * while the caller goes on (one at a time; g2d_hw_main_zero_request's screen
+ * too).  0: not a frame for this, nothing was started.  g2d_hw_async_collect
+ * waits for it: non-zero when both screens were made. */
+int g2d_hw_async_start(const u8 *rgba3d, u8 *out, u8 *behind);
+int g2d_hw_async_done(void);
+
+/*
+ * Vita: a main screen whose 2D is BG3 alone, a text BG behind the 3D (an
+ * attack's own background in a battle, the rest hidden by the interface): its
+ * whole map as a picture (w x h of RGBA, opaque, the blend and brightness on
+ * it) and its scroll, so the GPU can scroll it.  `serial` changes with the
+ * picture.  1: so; 2: no BG at all, the backdrop colour alone; 0: some other
+ * screen (*why says what).
+ */
+typedef struct G2dBg3Picture {
+    const u32 *px;
+    int w, h, hofs, vofs;
+    unsigned serial;
+    const char *why;
+} G2dBg3Picture;
+int g2d_hw_bg3_alone(G2dBg3Picture *out);
+int g2d_hw_async_collect(void);
+#endif
 
 /* The engines (bit 0 main, bit 1 sub) the next g2d_hw_render_dsmem_adaptive_ex
  * leaves out: their screens' pixels stay as they were, and their GPU frames
