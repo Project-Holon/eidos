@@ -616,6 +616,9 @@ int eidos_platform_window_to_touch(const EidosPlatform *p, int win_w,
  * world, and a presenter that can draw it (the GPU one, with the GPU 3D).
  * Otherwise the one-screen layout shows the fallback.
  */
+#ifdef EIDOS_PS4
+extern int bw_battle_view_at_work(void) __attribute__((weak));   /* sdk/battle_view.c */
+#endif
 extern int bw_battle_view_active(void) __attribute__((weak));    /* sdk/battle_view.c, eidos_boot only */
 
 static int world_active(const EidosPlatform *p)
@@ -959,6 +962,12 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
     /* On (eidos_platform_pump: its control held, or toggled): the setting's speed; on the keyboard F held is at
      * least four times and left Shift as fast as the host can, as they were with Tab before the control could be
      * bound. */
+#ifdef EIDOS_PS4
+    /* (a battle's map is being made, from the encounter on: faster, its opening would stand still and wait for it) */
+    if (p->fast_on && bw_battle_view_at_work != NULL && bw_battle_view_at_work()) {
+        return 1;
+    }
+#endif
     if (p->fast_on) {
         const int speed = eidos_settings_get(EIDOS_OPT_FAST_SPEED);
         int f = speed == 2 ? EIDOS_FAST_FORWARD_MAX : speed == 1 ? EIDOS_FAST_FORWARD_X4 : EIDOS_FAST_FORWARD;
@@ -1132,6 +1141,19 @@ void eidos_platform_wait_frame(EidosPlatform *p)
         p->next_ns += 1;
     }
 
+#ifdef EIDOS_PS4
+    if (ff >= EIDOS_FAST_FORWARD_MAX) {
+        /* The threads take turns (sdk/plat_thread.c), and this pace never waits: a game started again (the style
+         * chooser's preview) has its thread run only in a wait of this one, so it never began. */
+        bw_thread_sleep_ns(1u);
+    }
+    /* The vblank is the last wait, and the clock above runs 0.5% short of it: the schedule would fall behind by that
+     * much a frame, and a frame be dropped every two or three seconds to catch up.  So it follows the vblank, by at
+     * most 1% of a frame; a frame that is truly late still counts. */
+    if (p->vsync_on && now > p->next_ns) {
+        p->next_ns += now - p->next_ns < step / 100u ? now - p->next_ns : step / 100u;
+    }
+#endif
     p->lag_frames = now > p->next_ns ? (u32)((now - p->next_ns) / step) : 0;
     if (now > p->next_ns + 4 * step) {
         /* More than four frames behind: a breakpoint, a suspended machine or
