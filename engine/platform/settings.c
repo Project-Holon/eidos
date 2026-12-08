@@ -127,6 +127,10 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_game_sounds, "", 0, NULL },
     { "Game", "save_before_ir", "Save before IR", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_game_ir, "", 0, NULL },
+#if defined(__vita__)
+    { "Display", "show_fps", "FPS counter", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_offon, "", 0, NULL },
+#endif
 };
 
 /* sdk/game_options.c: the save's own block (not linked into a program without the game) */

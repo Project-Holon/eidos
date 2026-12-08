@@ -348,6 +348,13 @@ static const char *table_lookup(u32 h, const char *en)
     if (g_col < 0) {
         return NULL;
     }
+#if defined(__vita__)
+    if (strcmp(en, "FPS counter") == 0) {       /* (the Vita's alone: not in the table) */
+        static const char *const k_fps[4] = { "Compteur FPS", "FPS-Anzeige", "Contatore FPS", "Contador de FPS" };
+
+        return k_fps[g_col];
+    }
+#endif
     while (lo < hi) {
         u32 mid = (lo + hi) / 2;
 

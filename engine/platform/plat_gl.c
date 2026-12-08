@@ -10,6 +10,9 @@
 #include <string.h>
 
 #include "plat_gl_int.h"
+#if defined(__vita__)
+#include "settings.h"
+#endif
 #include "prof.h"
 
 #if defined(__vita__)
@@ -2914,6 +2917,112 @@ void eidos_gl_present_panel(EidosGl *g, int out_w, int out_h,
     eidos_gl_swap(g);
 }
 
+#if defined(__vita__)
+/* The pictures shown per second at the window's top left (the Display
+ * settings' FPS counter, the Vita's alone): pictures, not the game's steps, as
+ * a slow game skips pictures to keep its speed.  Drawn by the canvas's
+ * program from a 64x16 texture. */
+enum { VT_W = 64, VT_H = 16, VT_SCALE = 3, VT_WIN_W = 960, VT_WIN_H = 544, VT_CHARS = 10 };
+
+/* The text into *tex; its width in the texture's pixels. */
+static int vita_text(GLuint *tex, const char *text)
+{
+    static const char k_chars[] = "0123456789FPS";
+    /* 5x7, a byte a row, bit 4 the left pixel */
+    static const unsigned char k_font[13][7] = {
+        { 14, 17, 19, 21, 25, 17, 14 }, { 4, 12, 4, 4, 4, 4, 14 },
+        { 14, 17, 1, 2, 4, 8, 31 },     { 31, 2, 4, 2, 1, 17, 14 },
+        { 2, 6, 10, 18, 31, 2, 2 },     { 31, 16, 30, 1, 1, 17, 14 },
+        { 6, 8, 16, 30, 17, 17, 14 },   { 31, 1, 2, 4, 8, 8, 8 },
+        { 14, 17, 17, 14, 17, 17, 14 }, { 14, 17, 17, 15, 1, 2, 12 },
+        { 31, 16, 16, 30, 16, 16, 16 }, { 30, 17, 17, 30, 16, 16, 16 },
+        { 15, 16, 16, 14, 1, 1, 30 },
+    };
+    static unsigned char pix[VT_W * VT_H * 4];
+    int n = (int)strlen(text), c, x, y;
+
+    n = n > VT_CHARS ? VT_CHARS : n;
+    memset(pix, 0, sizeof pix);
+    for (y = 0; y < 11; y++) {
+        for (x = 0; x < n * 6 + 3; x++) {
+            pix[(y * VT_W + x) * 4 + 3] = 170;          /* the dark ground */
+        }
+    }
+    for (c = 0; c < n; c++) {
+        const char *at = strchr(k_chars, text[c]);
+
+        for (y = 0; at != NULL && y < 7; y++) {
+            for (x = 0; x < 5; x++) {
+                if (k_font[at - k_chars][y] & (16 >> x)) {
+                    memset(&pix[((y + 2) * VT_W + 2 + c * 6 + x) * 4], 255, 4);
+                }
+            }
+        }
+    }
+    if (*tex == 0) {
+        glGenTextures(1, tex);
+    }
+    glBindTexture(GL_TEXTURE_2D, *tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, VT_W, VT_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, pix);
+    return n * 6 + 3;
+}
+
+static void vita_text_at(EidosGl *g, GLuint tex, int x, int y)
+{
+    glViewport(0, 0, VT_WIN_W, VT_WIN_H);
+    g->glBindVertexArray(g->vao);
+    g->glUseProgram(g_one.progu);
+    g->glUniform1i(g_one.u_ctex, 0);
+    g->glUniform4f(g_one.u_rect, ndc_x(x, VT_WIN_W), ndc_y(y + VT_H * VT_SCALE, VT_WIN_H),
+                   ndc_x(x + VT_W * VT_SCALE, VT_WIN_W), ndc_y(y, VT_WIN_H));
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glEnable(GL_BLEND);
+    g->glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
+                           GL_ONE_MINUS_SRC_ALPHA);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glDisable(GL_BLEND);
+}
+
+static void vita_fps(EidosGl *g)
+{
+    static unsigned long long start;
+    static unsigned pictures;
+    static GLuint tex;
+    unsigned long long now;
+
+    if (g_one.progu == 0) {
+        return;
+    }
+    g->glActiveTexture(GL_TEXTURE0);
+    if (!eidos_settings_get(EIDOS_OPT_SHOW_FPS)) {
+        start = 0;
+        pictures = 0;
+        return;
+    }
+    now = bw_clock_ns();
+    if (start == 0) {
+        start = now;
+    } else {
+        pictures++;
+    }
+    if (now - start >= 500000000ull) {
+        unsigned fps = (unsigned)(((unsigned long long)pictures * 1000000000ull +
+                                   (now - start) / 2u) / (now - start));
+        char text[16];
+
+        snprintf(text, sizeof text, "%2u FPS", fps > 99u ? 99u : fps);
+        (void)vita_text(&tex, text);
+        start = now;
+        pictures = 0;
+    }
+    if (tex != 0) {
+        vita_text_at(g, tex, 0, 0);
+    }
+}
+#endif
+
 /* The swap.  With VSync on it blocks until the vblank: that time is the
  * pacing's, so the profile counts it as the wait, not as the frame's work
  * (the SDL3 GPU backend waits in the same place the clock does).  With
@@ -2924,6 +3033,9 @@ void eidos_gl_swap(EidosGl *g)
 #define GL_SWAP(g) ((void)(g), vglSwapBuffers(GL_FALSE))
 #else
 #define GL_SWAP(g) SDL_GL_SwapWindow((g)->window)
+#endif
+#if defined(__vita__)
+    vita_fps(g);
 #endif
     if (gl_vsync_on()) {
         unsigned long long t = eidos_prof_begin();
