@@ -200,6 +200,60 @@ static void avatar_hook(u8 *rgba, u32 w, u32 h, const u8 *texel, const u8 *pal, 
     free(idx);
 }
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+/* The formats of one palette, what the loops below make: each value a texel
+ * can have is worked out once, not once a texel. */
+static int decode_table(u8 *rgba, u32 format, u32 n, const u8 *texel, const u8 *pal, u32 pal_bytes, int clear0)
+{
+    u32 t[256], *o = (u32 *)(void *)rgba, i, k, count;
+
+    switch (format) {
+    case G3D_TEXFMT_A3I5:
+    case G3D_TEXFMT_A5I3:
+    case G3D_TEXFMT_PAL256: count = 256; break;
+    case G3D_TEXFMT_PAL16:  count = 16; break;
+    case G3D_TEXFMT_PAL4:   count = 4; break;
+    default: return 0;
+    }
+    for (i = 0; i < count; i++) {
+        u8 c[4];
+        u32 idx = i, a = clear0 && i == 0u ? 0u : 255u;
+
+        if (format == G3D_TEXFMT_A3I5) {
+            idx = i & 0x1Fu;
+            a = (i >> 5) * 255u / 7u;
+        } else if (format == G3D_TEXFMT_A5I3) {
+            idx = i & 7u;
+            a = (i >> 3) * 255u / 31u;
+        }
+        pal_color(pal, pal_bytes, idx, c);
+        c[3] = (u8)a;
+        memcpy(&t[i], c, 4);
+    }
+    if (count == 256u) {
+        for (i = 0; i < n; i++) {
+            o[i] = t[texel[i]];
+        }
+    } else if (count == 16u) {
+        for (i = 0; i + 2u <= n; i += 2u, o += 2) {
+            const u32 b = *texel++;
+
+            o[0] = t[b & 15u];
+            o[1] = t[b >> 4];
+        }
+    } else {
+        for (i = 0; i + 4u <= n; i += 4u, o += 4) {
+            const u32 b = *texel++;
+
+            for (k = 0; k < 4u; k++) {
+                o[k] = t[(b >> (k * 2u)) & 3u];
+            }
+        }
+    }
+    return 1;       /* (a width is a multiple of 8) */
+}
+#endif
+
 int g3d_texture_decode(G3dTexture *out, u32 format, u32 width, u32 height,
                        const u8 *texel, u32 texel_bytes,
                        const u8 *palette, u32 pal_bytes,
@@ -221,6 +275,18 @@ int g3d_texture_decode(G3dTexture *out, u32 format, u32 width, u32 height,
         return -1;
     }
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    if (decode_table(rgba, format, n, texel, palette, pal_bytes, color0_transparent)) {
+        if (format == G3D_TEXFMT_PAL16) {
+            avatar_hook(rgba, width, height, texel, palette, pal_bytes, color0_transparent);
+        }
+        out->width = width;
+        out->height = height;
+        out->format = format;
+        out->rgba = rgba;
+        return 0;
+    }
+#endif
     switch (format) {
     case G3D_TEXFMT_DIRECT:
         for (i = 0; i < n; i++) {

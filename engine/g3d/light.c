@@ -161,6 +161,20 @@ u16 g3d_light_normal(const G3dLight *l, const G3dMtx *vec, u32 param,
             }
             sh = (s64)l->shine[idx] << 4;
         }
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+        if (dif < 65536 && sh < 65536) {
+            /* (the products fit 32 bits) */
+            const s32 d32 = (s32)dif, s32_ = (s32)sh;
+
+            for (k = 0; k < 3u; k++) {
+                const s32 lc = (s32)ch(l->color[i], k);
+
+                acc[k] += lc * ((s32)ch(l->specular, k) * s32_ + (s32)ch(l->diffuse, k) * d32
+                                + ((s32)ch(l->ambient, k) << 12));
+            }
+            continue;
+        }
+#endif
         for (k = 0; k < 3u; k++) {
             s64 lc = ch(l->color[i], k);
 

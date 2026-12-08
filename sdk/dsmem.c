@@ -797,6 +797,9 @@ static int window_holds(u32 base, u32 size)
 /* Counters for the slow-frame report (EIDOS_HITCH_MS): the remaps since
  * the last report, the bytes they moved, the time they took. */
 unsigned bw_vram_stat_remaps, bw_vram_stat_moves;
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+unsigned bw_vram_gen;           /* every remap since the start (engine/g3d/hw3d.c) */
+#endif
 unsigned long long bw_vram_stat_bytes, bw_vram_stat_ns;
 extern unsigned long long bw_clock_ns(void);
 
@@ -864,6 +867,9 @@ void bw_vram_remap(void)
 
     vram_remap_do();
     bw_vram_stat_remaps++;
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    bw_vram_gen++;
+#endif
     bw_vram_stat_ns += bw_clock_ns() - t0;
 }
 
@@ -1052,10 +1058,19 @@ void *bw_ds_ptr(unsigned int addr);
 typedef char bw_u32_is_unsigned_int[(sizeof(u32) == sizeof(unsigned int)
                                      && (u32)-1 == (unsigned int)-1) ? 1 : -1];
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+void *(*bw_ds_gx_port)(u32 addr);       /* the 3D's write ports (engine/g3d/hw3d.c), thousands a step in a battle */
+#endif
+
 void *bw_ds_ptr(u32 addr)
 {
     void *p;
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    if (addr - 0x04000400u < 0x200u && bw_ds_gx_port != NULL) {
+        return bw_ds_gx_port(addr);
+    }
+#endif
     if (!g_ready) {
         bw_panic("bw_ds_ptr", addr, "bw_ds_reset has not been called");
     }

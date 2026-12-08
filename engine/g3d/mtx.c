@@ -25,6 +25,10 @@
 
 #include <string.h>
 
+#if defined(__ARM_NEON) && defined(__vita__)
+#include <arm_neon.h>
+#endif
+
 #include "g2d.h"
 #include "g3d.h"
 
@@ -44,6 +48,36 @@ void g3d_mtx_mul(G3dMtx *out, const G3dMtx *a, const G3dMtx *b)
     u32 i, j, k;
 
     for (i = 0; i < 4; i++) {
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+        /* (a row of the identity, as most of a translation's and the last of
+         * most others: b's own row) */
+        const fx32 *q = a->m + i * 4;
+
+        if (q[i] == FX32_ONE && (q[0] | q[1] | q[2] | q[3]) == FX32_ONE
+            && (q[(i + 1) & 3] | q[(i + 2) & 3] | q[(i + 3) & 3]) == 0) {
+            for (j = 0; j < 4; j++) {
+                r.m[i * 4 + j] = b->m[i * 4 + j];
+            }
+            continue;
+        }
+#endif
+#if defined(__ARM_NEON) && defined(__vita__)
+        {
+            /* (the four sums of the row, each in 64 bits as below) */
+            const int32_t *bm = (const int32_t *)b->m;
+            const int32x4_t b0 = vld1q_s32(bm), b1 = vld1q_s32(bm + 4), b2 = vld1q_s32(bm + 8), b3 = vld1q_s32(bm + 12);
+            int64x2_t lo = vmull_n_s32(vget_low_s32(b0), q[0]), hi = vmull_n_s32(vget_high_s32(b0), q[0]);
+
+            lo = vmlal_n_s32(lo, vget_low_s32(b1), q[1]);
+            hi = vmlal_n_s32(hi, vget_high_s32(b1), q[1]);
+            lo = vmlal_n_s32(lo, vget_low_s32(b2), q[2]);
+            hi = vmlal_n_s32(hi, vget_high_s32(b2), q[2]);
+            lo = vmlal_n_s32(lo, vget_low_s32(b3), q[3]);
+            hi = vmlal_n_s32(hi, vget_high_s32(b3), q[3]);
+            vst1q_s32((int32_t *)r.m + i * 4, vcombine_s32(vshrn_n_s64(lo, FX32_SHIFT), vshrn_n_s64(hi, FX32_SHIFT)));
+            continue;
+        }
+#endif
         for (j = 0; j < 4; j++) {
             s64 acc = 0;
             for (k = 0; k < 4; k++) {
