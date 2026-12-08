@@ -1164,6 +1164,17 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * SELECT), which a touch screen has no keys for.  A second click
          * within three seconds confirms: unsaved progress is lost. */
         static u32 armed_at;
+#ifdef EIDOS_PS4
+        /* START does it too; then A is yes and B is no, kept from the game (and for a moment after: a key still
+         * held is not a press of the menu's). */
+        static u32 last, quiet_until;
+        const u32 pressed = eidos_ui_try_state() == 0 && ready ? eidos_ui_keys_pressed() : 0u;
+
+        if (in->frame - last > 20u) {
+            armed_at = quiet_until = 0;         /* (the menu was closed since: not asked any more) */
+        }
+        last = in->frame;
+#endif
         int armed = armed_at != 0u && in->frame - armed_at < 180u;
         int bh, top = ui_bottom_bar(c, ch - ui_bar_h(c), 17, &bh);
         int tx = cw - 4 - c->safe_r;
@@ -1171,8 +1182,38 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         /* (not in the style chooser's preview: its own keys stand there, START goes back) */
         int st = eidos_ui_try_state() != 0 ? 0
                  : small_button(c, &tx, top + (bh - 17) / 2,
+#ifdef EIDOS_PS4
+                                armed ? ui_tr("Sure? Unsaved progress is lost") : ui_tr("Title screen"), 17,
+                                armed ? "A" : "START");
+#else
                                 armed ? ui_tr("Sure? Unsaved progress is lost") : ui_tr("Title screen"), 17, NULL);
+#endif
 
+#ifdef EIDOS_PS4
+        if (eidos_ui_try_state() == 0) {
+            eidos_ui_take_keys(BW_KEY_START);
+            if (armed || in->frame < quiet_until) {
+                eidos_ui_take_keys(BW_KEY_A | BW_KEY_B);
+            }
+        }
+        if (armed) {
+            const int no = small_button(c, &tx, top + (bh - 17) / 2, "Cancel", 17, "B");
+
+            quiet_until = in->frame + 20u;
+            if ((pressed & BW_KEY_B) || (no & EIDOS_UI_CLICK)) {
+                armed_at = 0;
+                armed = 0;
+                st = 0;
+                hint = -2;
+                eidos_ui_sound(0x551);
+            } else if (pressed & BW_KEY_A) {
+                st = EIDOS_UI_CLICK;
+            }
+        } else if (pressed & BW_KEY_START) {
+            st = EIDOS_UI_CLICK;
+            eidos_ui_sound(0x54C);
+        }
+#endif
         /* a phone's controller button, left of it */
         (void)ui_touchpad_hint_button(c, tx, top, bh);
 
