@@ -6,7 +6,7 @@ tools/build64.py -- the 64-bit game program, both stages (docs/lp64.md,
     python tools/build64.py --build-dir build64 [--release]
         [--aletheia-root DIR] [--data-root DIR] [--sdl3-prefix DIR]
         [--cc HOST-CC] [--relay URL] [--fetch] [--fast] [--parts N]
-        [--host-jobs N]
+        [--host-jobs N] [--generate] [--define NAME=VALUE]
 
 --fast is for testing: the generated C at -O1, in 96 smaller files, 8
 compiled at once.  Releases keep the default (-O2, 32 files, 4 at once).
@@ -15,6 +15,8 @@ Stage one configures this project for wasm32 with wasi-sdk and builds the
 module (BUILD/module/eidos_boot.wasm).  Stage two configures host/ with the
 host's C compiler and builds the program (BUILD/host/eidos[.exe]) from the
 module: wasm-opt, wasm2c, the generated C, wasm2c's runtime, host/ and SDL3.
+--generate stops at the generated C, for a console's own build of it
+(tools/build_ps4.py); SDL3 is then only its headers.
 
 The toolchain comes from tools/fetch_wasm.py's cache (--fetch fetches it
 first); SDL3 from --sdl3-prefix, else tools/fetch_sdl.py's cache (MinGW on
@@ -147,6 +149,10 @@ def main():
     ap.add_argument("--host-jobs", type=int, default=None,
                     help="stage two's parallel compiles: each generated file takes "
                          "1-2 GB to compile")
+    ap.add_argument("--generate", action="store_true",
+                    help="stage two writes the generated C and compiles none of it")
+    ap.add_argument("--define", action="append", default=[], metavar="NAME=VALUE",
+                    help="a macro for the module's C")
     a = ap.parse_args()
     # the release build: 32 files of 1-2 GB each to compile, 4 at a time;
     # the quick one: 96 smaller files at -O1, which need much less memory
@@ -165,7 +171,7 @@ def main():
     args = ["cmake", "-S", ROOT, "-B", mod] + gen + [
         "-DCMAKE_TOOLCHAIN_FILE=%s/share/cmake/wasi-sdk-p1.cmake" % sdk,
         "-DWASI_SDK_PREFIX=%s" % sdk,
-        "-DCMAKE_C_FLAGS=%s" % MODULE_FLAGS,
+        "-DCMAKE_C_FLAGS=%s" % " ".join([MODULE_FLAGS] + ["-D" + d for d in a.define]),
         "-DEIDOS_BOOT=ON", "-DEIDOS_BOOT_ALL_GAME=ON", "-DEIDOS_OVERLAYS=ALL",
         # the relay's TLS (cmake/mbedtls_wasm.h) and the code mods' runtime
         # (cmake/wamr/wasi) are in the module
@@ -204,6 +210,9 @@ def main():
     if a.cc:
         args.append("-DCMAKE_C_COMPILER=%s" % a.cc)
     run(args)
+    if a.generate:
+        run(["cmake", "--build", host, "--target", "game_0.c", "gl_imports.c"])
+        return 0
     run(["cmake", "--build", host, "--parallel", str(jobs)])
     return 0
 
