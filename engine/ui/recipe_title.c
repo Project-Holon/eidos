@@ -3283,6 +3283,9 @@ static int mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
  * game goes to it when the data is made.
  */
 extern int  eidos_boot_game(void) TT_WEAK;
+#if defined(__vita__)
+extern const char *bw_mp_version(void) TT_WEAK;     /* sdk/mp.h */
+#endif
 extern int  eidos_boot_other_game(void) TT_WEAK;
 extern int  eidos_boot_game_switch(void) TT_WEAK;
 extern int  eidos_boot_game_add(void) TT_WEAK;
@@ -4652,6 +4655,22 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             hn++;
         }
         ui_hints(c, H - ui_bar_h(c), W, hp, hn, hk);
+#if defined(__vita__)
+        if (bw_mp_version != NULL) {
+            /* the program's version, at the bar's right end: above the bar
+             * when the keys' words (as ui_hints lays them out) come that far */
+            char ver[48];
+            int vx, vy = H - ui_bar_h(c), end = 6 + ui_safe_left(c);
+
+            snprintf(ver, sizeof ver, "v%s", bw_mp_version());
+            vx = W - 6 - c->safe_r - ui_touchpad_hint_w() - ui_text_w(ver, UI_FONT_SMALL);
+            for (j = 0; j < hn; j++) {
+                end += ui_keycap_w(hp[2 * j]) + 14 + ui_text_w(ui_tr(hp[2 * j + 1]), UI_FONT_SMALL);
+            }
+            vy += end > vx ? -14 : 3;
+            ui_text(c, vx, vy + ui_text_y(13, UI_FONT_SMALL), ver, UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
+        }
+#endif
     }
     dbg = getenv("EIDOS_TITLE_DEBUG");
     if (dbg != NULL && (in->frame % 30) == 0) {

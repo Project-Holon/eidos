@@ -4196,6 +4196,25 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
     bw_bh_load();
     /* and a mod's move and item lines in the game's language (sdk/text_from.c) */
     bw_text_from_apply();
+#if defined(__vita__)
+    {
+        /* what a player's report needs: the build, the cartridge, and the
+         * settings that are not the defaults */
+        const int lang = bw_lang_language();
+        int k;
+
+        fprintf(stderr, "eidos: vita: version %s, cartridge %s, language %d; settings:",
+                bw_mp_version(), bw_lang_gamecode(), lang);
+        for (k = 0; k < eidos_settings_option_count(); k++) {
+            const EidosOption *o = eidos_settings_option(k);
+
+            if (o != NULL && !eidos_settings_option_is_game(k) && eidos_settings_get(k) != o->def) {
+                fprintf(stderr, " %s=%d", o->key, eidos_settings_get(k));
+            }
+        }
+        fprintf(stderr, "\n");
+    }
+#endif
     /* (the move a preview plays is one there is, now the mods' limit is known) */
     if (bw_preview_move() > bw_limit_get(BW_PORT_LIMIT_MOVE_LAST)) {
         fprintf(stderr, "eidos: --preview-move: no move %u (the moves are 1 to %u)\n", (unsigned)bw_preview_move(),
@@ -5352,9 +5371,32 @@ __attribute__((noreturn)) void abort(void)
  *   profile/     the same before the two profiles: copied once, left there
  *   args.txt     more arguments, one a line
  *   env.txt      NAME=value lines for the environment (EIDOS_* switches)
- *   stderr.txt   the program's messages
+ *   stderr.txt   the program's messages, stdout.txt its other output, and
+ *                abort.txt where it stopped on an error of its own; with
+ *                .1 and .2 before the .txt, those of the two runs before
  *
  * and the one-screen layout on the Vita's screen (docs/consoles.md). */
+
+/* A run's message files, kept for two runs more: a player who starts the
+ * game again after a crash still has what that run said. */
+static void vita_logs_keep(void)
+{
+    static const char *const k_logs[] = { "stderr", "stdout", "abort" };
+    static const char *const k_ages[] = { "", ".1", ".2" };
+    char from[64], to[64];
+    unsigned i;
+    int age;
+
+    for (i = 0; i < sizeof k_logs / sizeof k_logs[0]; i++) {
+        for (age = 1; age >= 0; age--) {
+            snprintf(from, sizeof from, "ux0:data/eidos/%s%s.txt", k_logs[i], k_ages[age]);
+            snprintf(to, sizeof to, "ux0:data/eidos/%s%s.txt", k_logs[i], k_ages[age + 1]);
+            (void)remove(to);       /* (the system renames onto no file there is) */
+            (void)rename(from, to);
+        }
+    }
+}
+
 static char **vita_args(int *argc)
 {
     static char *argv[64];
@@ -5365,12 +5407,14 @@ static char **vita_args(int *argc)
     FILE *f;
 
     mkdir("ux0:data/eidos", 0777);
+    vita_logs_keep();
     snprintf(file, sizeof file, "%sstderr.txt", dir);
     (void)freopen(file, "w", stderr);
     setvbuf(stderr, NULL, _IONBF, 0);
-    /* the program's other output goes to the same file: a stdout reopened
-     * on its own wrote nothing under Vita3K */
-    (void)freopen(file, "a", stdout);
+    /* the program's other output, in a file of its own: on a console the
+     * same file opened twice lost it all (--profile's lines) */
+    snprintf(file, sizeof file, "%sstdout.txt", dir);
+    (void)freopen(file, "w", stdout);
     setvbuf(stdout, NULL, _IONBF, 0);   /* each line reaches the card at once */
     /* the home (extract/, config.txt) and the user folder (profiles/), as on a phone (host/main.c, mobile_args) */
     setenv("EIDOS_HOME", "ux0:data/eidos", 1);
