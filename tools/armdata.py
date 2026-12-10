@@ -1156,6 +1156,18 @@ class Model:
         0x020A87E4: 0x02153CAC, 0x020A87EC: 0x02153CAC,
     }
 
+    # The ARM9 data tables whose words hold the entry of a function in an
+    # overlay window with no annotation in the listing.  The runtime's scan
+    # asks the overlays only for words in these (sdk/armdata.c,
+    # scan_code_pointers): anywhere else two numbers side by side can equal
+    # an overlay function's address (item_gfx_member's rows for items 324 and
+    # 326, 0x021D021C and 0x02210220; BattleRecModeTable's 0x021C001C).
+    # EIDOS_SCAN_LOG=1 reports a word outside them that looks like one.
+    OVERLAY_POINTER_TABLES = (
+        (0x0209DA28, 0x0209DD64),   # the save block table: 69 {id, size, init}, ov010's init functions
+        (0x0209FB70, 0x0209FC04),   # gGameCommHandlers and the handler tables after it (ov010, ov011, ov035)
+    )
+
     def _collect_relocations(self, args):
         relocs = {}
         source = {}
@@ -1641,6 +1653,16 @@ def write_c(m: Model, path: str):
         w("    { 0, 0, 0, 0 }")
     w("};")
     w("")
+    ovl_tables = [t for t in m.OVERLAY_POINTER_TABLES
+                  if any(s_ <= t[0] and t[1] <= e_ for s_, e_ in m.scan_ranges)]
+    w("/* The tables there that hold overlay functions' entries. */")
+    w("static const BwDataRange k_ovl_scan[] = {")
+    for s_, e_ in ovl_tables:
+        w("    { 0x%08Xu, 0x%Xu, 0, 0 }," % (s_, e_ - s_))
+    if not ovl_tables:
+        w("    { 0, 0, 0, 0 }")
+    w("};")
+    w("")
     w("static const BwDataObject k_objects[] = {")
     for n in objs:
         e = m.names[n]
@@ -1658,7 +1680,8 @@ def write_c(m: Model, path: str):
     w("    k_funcs, %u," % len(m.funcs))
     w("    k_anchors, %u," % len(anchors))
     w("    k_objects, %u," % sum(1 for n in objs if m.names[n]["registered"]))
-    w("    k_scan, %u" % len(m.scan_ranges))
+    w("    k_scan, %u," % len(m.scan_ranges))
+    w("    k_ovl_scan, %u" % len(ovl_tables))
     w("};")
     w("")
     with open(path, "w", encoding="utf-8", newline="\n") as fh:

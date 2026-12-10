@@ -349,6 +349,34 @@ BwDataFn bw_arm9_code_entry(const BwDataImage *img, u32 value)
  * becomes that function's host address.  Listed words are already done and
  * skipped.  Returns how many words it rewrote.
  */
+/* Test switch EIDOS_SCAN_LOG=1 (docs/test-switches.md): each word the scan
+ * rewrites goes to the log. */
+static int scan_log(void)
+{
+    static int on = -1;
+
+    if (on < 0) {
+        const char *s = getenv("EIDOS_SCAN_LOG");
+
+        on = s != NULL && s[0] == '1';
+    }
+    return on;
+}
+
+/* Whether the word at `a` is in one of the tables that hold overlay
+ * functions' entries (BwDataImage.ovl_scan). */
+static int in_overlay_tables(const BwDataImage *img, u32 a)
+{
+    u32 i;
+
+    for (i = 0; i < img->ovl_scan_count; i++) {
+        if (a >= img->ovl_scan[i].addr && a + 4u <= img->ovl_scan[i].addr + img->ovl_scan[i].size) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static u32 scan_code_pointers(const BwDataImage *img)
 {
     u32 n = 0;
@@ -389,16 +417,28 @@ static u32 scan_code_pointers(const BwDataImage *img)
                     /* Into the ARM9's own code: the registry first, so a
                      * mod's hook for the function wins (bw_arm9_code_entry). */
                     fn = arm9_code_of(img, &img->funcs[f]);
-                } else if (img->overlay < 0) {
+                } else if (img->overlay < 0 && in_overlay_tables(img, a)) {
                     /* Into an overlay window: the ARM9 data's save block
-                     * table points at ov010's functions. */
+                     * table points at ov010's functions.  Only the tables
+                     * that hold such words are asked: a pair of numbers
+                     * elsewhere can equal an overlay function's address
+                     * (the icon members 0x021C and 0x021D of item 324 read
+                     * as 0x021D021C, and the Bag froze on a Dubious Disc). */
                     fn = bw_ovl_code_entry(value);
+                } else if (img->overlay < 0 && scan_log() && bw_ovl_code_entry(value) != NULL) {
+                    fprintf(stderr, "eidos: scan: word at 0x%08X holds 0x%08X, an overlay function's address, "
+                                    "outside the overlay pointer tables: left as it is\n",
+                            (unsigned)a, (unsigned)value);
                 }
                 if (fn == NULL) {
                     continue;
                 }
                 word = (u32)(uintptr_t)fn;
                 memcpy(w, &word, 4);
+                if (scan_log()) {
+                    fprintf(stderr, "eidos: scan: word at 0x%08X held 0x%08X (%s)\n", (unsigned)a, (unsigned)value,
+                            f >= 0 ? "an ARM9 function" : "an overlay function");
+                }
                 /* Only a word into the ARM9's own code has a function of
                  * this image for the resolve to ask about again; a word
                  * into an overlay window has none (f is -1), and remembering
