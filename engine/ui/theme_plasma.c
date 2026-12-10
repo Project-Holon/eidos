@@ -321,6 +321,15 @@ static void plasma_battle_move(EidosUiCtx *c, int x, int y, int w, int h, int ty
     rx_type_word(c, cx - 3 - ui_text_w(ui_type_name(type), UI_FONT_SMALL) / 2, y + h - 18, type, sel);
 }
 
+/* A wordless button: a chip of the band, its cap in the accent. */
+static int plasma_battle_button(EidosUiCtx *c, int x, int y, int w, int h, int sel)
+{
+    x -= LEAN(h) / 2;
+    y -= sel ? CHIP_LIFT : 0;
+    chip(c, x, y, w, h, RX_ACCENT, sel, 255);
+    return sel ? CHIP_LIFT : 0;
+}
+
 /* The chosen move in the band's text place. */
 static void plasma_battle_move_info(EidosUiCtx *c, const UiBattleLayout *l, const UiMoveInfo *m)
 {
@@ -2392,6 +2401,7 @@ const UiThemeOps ui_theme_plasma = {
     .panel = rx_panel,
     .header = rx_header,
     .row = rx_row,
+    .row_label = rx_row_label,
     .menu_row = rx_menu_row,
     .message = rx_message,
     .tab = rx_tab,
@@ -2458,5 +2468,7 @@ const UiThemeOps ui_theme_plasma = {
     .battle_move = plasma_battle_move,
     .battle_move_info = plasma_battle_move_info,
     .battle_balls = rx_battle_balls,
+    .battle_button = plasma_battle_button,
+    .battle_rotation = UI_ROT_STACK,
     .battle_ability = rx_battle_ability,
 };

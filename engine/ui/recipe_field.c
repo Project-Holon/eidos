@@ -145,6 +145,16 @@ static int field_now(FieldNow *f)
     return 1;
 }
 
+/* The field's zone (fieldMap + 0xD8), -1 while no field map is up: ui.c
+ * covers the field's fade-in after an app with its last picture only on the
+ * map that picture shows. */
+int eidos_ui_field_zone(void)
+{
+    FieldNow f;
+
+    return field_now(&f) ? (int)rd16(f.fm + 0xD8) : -1;
+}
+
 /*
  * The C-Gear switched on for the first time (the scientist's scene in
  * Striaton): the game opens it in its intro (C_GEAR_Open with introMode,
@@ -4104,11 +4114,18 @@ static int busy_screen(const u8 *s)
 
 static int g_lower_frames;
 
+int eidos_ui_battle_running(void) __attribute__((weak));    /* recipe_battle.c (the tests link recipes alone) */
+
 static int lower_only_match(void)
 {
     const EidosUiFrame *in = eidos_ui_frame_in();
 
-    if (in == NULL || in->screen_rgba[0] == NULL || in->screen_rgba[1] == NULL
+    /* (a battle's upper screen is its 3D, which the screen's picture holds
+     * as one placeholder colour: dark, though not blanked.  In the frames
+     * between two battle menus this took the window and the held view kept
+     * the game's lower screen for the rest of the gap, #75) */
+    if (in == NULL || (eidos_ui_battle_running != NULL && eidos_ui_battle_running()) || in->screen_rgba[0] == NULL
+        || in->screen_rgba[1] == NULL
         || !dark_screen(eidos_ui_screen(in, 0)) || !busy_screen(eidos_ui_screen(in, 1))) {
         g_lower_frames = 0;
         return 0;

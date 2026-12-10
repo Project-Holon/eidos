@@ -341,6 +341,17 @@ void ui_online_letter(EidosUiCtx *c, const UiOnline *m, int x, int y, u32 ink, u
 /* A Pokemon's or an item's icon with its feet at (cx, foot), k canvas pixels a pixel. */
 void ui_online_stand(EidosUiCtx *c, const UiImage *im, int cx, int foot, int k);
 
+/* A rotation battle's side Pokemon (the two not in front) and the game's two
+ * rotate buttons:
+ *   UI_ROT_ICONS  the front Pokemon's plate alone, the side Pokemon as
+ *                 buttons beside it (their icons and HP), each rotating it in;
+ *   UI_ROT_STACK  the DS's stack: small plates above and under the front
+ *                 one, each the button that rotates it in, the game's round
+ *                 arrow at its inner end;
+ *   UI_ROT_TABS   small plates under the front one, the rotate buttons two
+ *                 tabs with the game's arrows at the ends of the moves. */
+enum { UI_ROT_ICONS, UI_ROT_STACK, UI_ROT_TABS };
+
 typedef struct UiThemeOps {
     const char *id;         /* settings.ini's value, lower case, no spaces */
     const char *name;       /* shown in Settings                            */
@@ -458,6 +469,12 @@ typedef struct UiThemeOps {
      * layout's place for them (x, y; `right`: they end at x), t frames
      * after they first showed. */
     void (*battle_balls)(EidosUiCtx *c, int side, int x, int y, int right, const int *kinds, u32 t);
+    /* A button of the battle's sheets with no words on it (the caller draws
+     * on it: a rotation battle's rotate arrow); returns how far it stands
+     * raised when chosen.  NULL: Kosmos's panel. */
+    int (*battle_button)(EidosUiCtx *c, int x, int y, int w, int h, int sel);
+    /* A rotation battle's side Pokemon and rotate buttons (UI_ROT_*). */
+    int battle_rotation;
     /* The plate behind an Ability's words (tw x th pixels) for a side: t
      * frames after it came, or (leaving) after it went.  Sets where the
      * words go. */
@@ -473,6 +490,7 @@ typedef struct UiThemeOps {
     void (*tag)(EidosUiCtx *c, int x, int y, int w, int h, int corner, u32 col);
     void (*scrollbar)(EidosUiCtx *c, int x, int y, int h, int first, int shown, int total, u32 accent);
     void (*row)(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hover, const UiTheme *t);
+    int  (*row_label)(EidosUiCtx *c, int x, int y, const char *label, int lit, int enabled, int font);
     void (*message)(EidosUiCtx *c, int x, int y, int w, const char *utf8);
     void (*toast)(EidosUiCtx *c, int x, int y, const char *utf8, const UiImage *icon);
     /* A mod's pop-up (engine/ui/popup.c): one box `w` wide (ui_popup_w),
@@ -535,6 +553,7 @@ void ui_def_status_badge(EidosUiCtx *c, int x, int y, int status);
 void ui_tag(EidosUiCtx *c, int x, int y, int w, int h, int corner, u32 col);
 void ui_def_scrollbar(EidosUiCtx *c, int x, int y, int h, int first, int shown, int total, u32 accent);
 void ui_def_row(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hover, const UiTheme *t);
+int  ui_def_row_label(EidosUiCtx *c, int x, int y, const char *label, int lit, int enabled, int font);
 void ui_def_message(EidosUiCtx *c, int x, int y, int w, const char *utf8);
 void ui_def_toast(EidosUiCtx *c, int x, int y, const char *utf8, const UiImage *icon);
 void ui_def_popup(EidosUiCtx *c, int x, int y, int w, const char *title, const char *text);

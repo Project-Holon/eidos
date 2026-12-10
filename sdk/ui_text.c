@@ -232,6 +232,84 @@ int bw_ui_gauge_status_of(int slot)
     return slot >= 0 && slot < 8 ? g_gauge_status[slot] : 0;
 }
 
+/* The battle Pokemon each gauge was last set up from
+ * (stubs/ov/patch_ov094_btlv_effect.c): the one whose name and numbers it
+ * shows.  May be a past battle's: the reader checks it against the battle's
+ * own Pokemon. */
+static void *volatile g_gauge_poke[8];
+
+void bw_ui_gauge_poke(int slot, void *poke)
+{
+    if (slot >= 0 && slot < 8) {
+        g_gauge_poke[slot] = poke;
+    }
+}
+
+void *bw_ui_gauge_poke_of(int slot)
+{
+    return slot >= 0 && slot < 8 ? g_gauge_poke[slot] : NULL;
+}
+
+/* ------------------------------------------------------------------ */
+/* A rotation battle's rotate buttons in the one-screen layout (#75)     */
+/* ------------------------------------------------------------------ */
+
+/* The player's Pokemon turn to the order a rotate button chose
+ * (sdk/battle_view.c turns them) instead of the game's camera swing
+ * (stubs/ov/patch_ov094_btlv_input.c).  g_rot_shown: the order they stand
+ * in, as the move screen counts it (0 as the battle has them, 1 Rotate
+ * right's in front, 2 Rotate left's); g_rot_taken: the rotation the turn
+ * played was the one shown (the screen's count stays until the next move
+ * screen sets it back to 0). */
+extern int eidos_ui_enabled(void) __attribute__((weak));
+
+/* The game's turn direction (BTLV_MCSS_StartRotation's dir) that brings
+ * Rotate right's Pokemon to the front. */
+#define BW_ROT_DIR_RIGHT 1
+
+static volatile int g_rot_shown, g_rot_taken;
+
+/* The game's direction for one step of the count: 1 (Rotate right's to the
+ * front) or 2 (Rotate left's). */
+int bw_rotation_preview_dir(int step)
+{
+    return step == 1 ? BW_ROT_DIR_RIGHT : 1 - BW_ROT_DIR_RIGHT;
+}
+
+int bw_rotation_preview_on(void)
+{
+    return eidos_ui_enabled != NULL && eidos_ui_enabled();
+}
+
+int bw_rotation_preview_shown(void)
+{
+    return g_rot_shown;
+}
+
+void bw_rotation_preview_set(int shown, int taken)
+{
+    g_rot_shown = shown;
+    g_rot_taken = taken;
+}
+
+int bw_rotation_preview_taken(void)
+{
+    return g_rot_taken;
+}
+
+/* The rotation the turn plays for side `side` in direction `dir` (the game's
+ * BtlvEffSpriteTransitionTask.dir, 0 or 1): 1 when the player's Pokemon
+ * stand in that order already, which is then the battle's own. */
+int bw_rotation_preview_take(int side, int dir)
+{
+    if (side != 0 || g_rot_shown == 0 || g_rot_shown != (dir == BW_ROT_DIR_RIGHT ? 1 : 2)) {
+        return 0;
+    }
+    g_rot_shown = 0;
+    g_rot_taken = 1;
+    return 1;
+}
+
 /* ------------------------------------------------------------------ */
 /* The party ball bars (stubs/ov/patch_ov094_btlv_ballbar.c)           */
 /* ------------------------------------------------------------------ */

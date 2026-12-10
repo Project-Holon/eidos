@@ -65,6 +65,7 @@ void __real_G3D_SYSTEM_DrawObject(void *obj, void *status);
 #define EFF_FIELD   0x198u          /* BtlvField *                          */
 #define EFF_CAMERA  0x19Cu          /* BtlvCamera *                         */
 #define EFF_MAIN    0x1E4u          /* setup.battle: BtlMain *              */
+#define EFF_MODE    0x1BCu          /* setup.mode: the rule (0 single .. 3 rotation) */
 /* BtlvMcssWork: 14 sprites of 0x5C bytes from +0x08; a sprite has its
  * McssWork at +0x00 (NULL: free) and its position slot at +0x48 (0..7 the
  * Pokemon, 8.. the trainers); McssWork holds its fx32 position at +0xE0 */
@@ -73,7 +74,8 @@ void __real_G3D_SYSTEM_DrawObject(void *obj, void *status);
 #define MCSS_COUNT   14u
 #define MSPR_POS     0x48u
 #define MCSSW_POS    0xE0u
-#define MCSSW_TEX    0x9Cu          /* texImage.vramAddr[0]                 */
+#define MCSSW_OFSPOS 0x11Cu         /* VecFx32 ofsPosition                   */
+#define MCSSW_TEX   0x9Cu          /* texImage.vramAddr[0]                 */
 #define MCSSW_PLTT   0xC8u          /* plttProxy.vramAddr[0]                */
 /* BtlvCamera */
 #define CAM_G3D     0x04u           /* the G3D camera object                */
@@ -1307,6 +1309,144 @@ static void slot_shift(const SlotMove *now)
     }
 }
 
+/*
+ * Where the game's battle has a Pokemon that stands at its slot (battle
+ * position pos, 0..7): the game's own slot (g_slot_base, the rule's table,
+ * BTLV_MCSS_CalcSlotPosition's choice) and the sprite's offset.  The place
+ * moves the slots flat (slot_delta), which bmap_battle_unwarp does not undo
+ * away from the foe's line: the rotation's foe slots stand at z -8 and -15.5
+ * (the others' near -10), and taken back by the warp the side ones came out
+ * 2.5 times their size and the front one 1.2 (#75).  Returns 0 when the
+ * sprite is not at its slot (a move under way: the warp's point then).
+ */
+static int slot_entry(uint32_t rule, int pos)
+{
+    if (pos < 2) {
+        return rule == 0u ? pos : -1;                       /* single: 0, 1 */
+    }
+    if (rule == 1u && pos <= 5) {
+        return 2 + (pos - 2);                               /* double: 2 to 5 */
+    }
+    if (rule == 2u && pos <= 7) {
+        return 6 + (pos - 2);                               /* triple: 2 to 7 */
+    }
+    if (rule == 3u && pos <= 7) {
+        return 12 + (pos - 2);                              /* rotation: 2 to 7 */
+    }
+    return -1;
+}
+
+static int slot_game_point(int pos, uintptr_t w, float q[3])
+{
+    uint32_t *slot = (uint32_t *)bw_ds_try_ptr(DS_GBTLVEFF);
+    uintptr_t eff = slot != NULL ? *slot : 0;
+    uint32_t rule;
+    int at_pos, k;
+    SlotMove m;
+
+    if (!g_slot_base_have || g_cur == NULL || !gptr_ok(eff) || pos < 0 || pos > 7) {
+        return 0;
+    }
+    rule = rd32(eff, EFF_MODE);
+    slot_move_of(&g_cur->s, &m);
+    /* its own slot, or another of its side's: a rotation sets each sprite on
+     * its new slot (BTLV_MCSS_RotationTaskMain's last step) before it gives
+     * the sprite that slot's number */
+    for (at_pos = pos & 1; at_pos <= 7; at_pos += 2) {
+        int e = slot_entry(rule, at_pos);
+        int32_t d[3];
+        float dist = 0.0f;
+
+        if (e < 0) {
+            continue;
+        }
+        slot_delta(&m, 0, (uint32_t)at_pos, d);
+        for (k = 0; k < 3; k++) {
+            float off = (float)(g_slot_base[e][k] + d[k]) / 4096.0f - rdfx(w, MCSSW_POS + 4u * (uint32_t)k);
+
+            dist += off * off;
+        }
+        if (dist <= 0.25f) {
+            for (k = 0; k < 3; k++) {
+                q[k] = (float)g_slot_base[e][k] / 4096.0f + rdfx(w, MCSSW_OFSPOS + 4u * (uint32_t)k);
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * A rotation battle's rotate buttons, one-screen layout (#75): the player's
+ * three Pokemon turn to the order the move screen shows, with the game's own
+ * turn (BTLV_MCSS_StartRotation, side 0), one step at a time, instead of the
+ * game's camera swing (stubs/ov/patch_ov094_btlv_input.c).  The move
+ * screen's count (BtlvInput +0x68 bits 19-20: 0 the battle's order, 1 Rotate
+ * right's in front, 2 Rotate left's) is followed while the move screen is up
+ * or closed (a move chosen: the turn plays it); on any other screen (back to
+ * the commands, the Bag) they turn back.  The turn the battle then plays is
+ * the one shown (sdk/ui_text.c bw_rotation_preview_take, patch_ov094_btlv_effect.c):
+ * not played again.  Run each frame from the sprites' draw.
+ */
+extern void ov094_BTLV_MCSS_StartRotation(void *w, int side, int dir, int playSound) __attribute__((weak));
+extern int bw_rotation_preview_on(void);
+extern int bw_rotation_preview_shown(void);
+extern int bw_rotation_preview_taken(void);
+extern void bw_rotation_preview_set(int shown, int taken);
+extern int bw_rotation_preview_dir(int step);
+
+static void rotation_preview_step(void)
+{
+    static uintptr_t battle_mcss;
+    uint32_t *slot = (uint32_t *)bw_ds_try_ptr(DS_GBTLVEFF);
+    uintptr_t eff = slot != NULL ? *slot : 0, mw, main, core, aux, in;
+    int shown, count, screen, target, step;
+
+    if (!gptr_ok(eff) || rd32(eff, EFF_MODE) != 3u || ov094_BTLV_MCSS_StartRotation == NULL || !bw_rotation_preview_on()) {
+        return;
+    }
+    mw = rd32(eff, EFF_MCSS);
+    main = rd32(eff, EFF_MAIN);
+    core = gptr_ok(main) ? rd32(main, 0x004) : 0;          /* BtlMain.viewCore */
+    aux = gptr_ok(core) ? rd32(core, 0x180) : 0;           /* BtlvCore.auxView */
+    in = gptr_ok(aux) ? rd32(aux, 0xB0) : 0;               /* BtlvAuxView.input */
+    if (!gptr_ok(mw) || !gptr_ok(in)) {
+        return;
+    }
+    if (mw != battle_mcss) {
+        battle_mcss = mw;                                   /* another battle */
+        bw_rotation_preview_set(0, 0);
+    }
+    count = (int)((rd32(in, 0x68) >> 19) & 3u);
+    screen = (int)rd32(in, 0x58);
+    if (bw_rotation_preview_taken()) {
+        if (count == 0) {
+            bw_rotation_preview_set(bw_rotation_preview_shown(), 0);
+        }
+        return;
+    }
+    shown = bw_rotation_preview_shown();
+    target = (screen == 5 || screen == 0) && count <= 2 ? count : 0;
+    if (target == shown || (rd32(mw, 0x510u) & 4u) != 0) {
+        return;                                             /* there, or a turn under way */
+    }
+    step = (target - shown + 3) % 3;                        /* 1: Rotate right's way, 2: Rotate left's */
+    ov094_BTLV_MCSS_StartRotation((void *)mw, 0, bw_rotation_preview_dir(step), 1);
+    bw_rotation_preview_set((shown + step) % 3, 0);
+}
+
+/* A rotation's turn under way (BtlvMcssWork.flags.rotating, +0x510 bit 2):
+ * BTLV_MCSS_RotationTaskMain moves the turning side's sprites round the
+ * game's own circle (z -13 the foe's, 12 the player's, radius 5), which the
+ * place's move of the slots does not reach. */
+static int sprites_rotating(void)
+{
+    uint32_t *slot = (uint32_t *)bw_ds_try_ptr(DS_GBTLVEFF);
+    uintptr_t eff = slot != NULL ? *slot : 0, mw = gptr_ok(eff) ? rd32(eff, EFF_MCSS) : 0;
+
+    return gptr_ok(mw) && (rd32(mw, 0x510u) & 4u) != 0;
+}
+
 /* The player's own trainer (positions 8, 10, 12) in the room: at its slot
  * (the place's offsets on it), as the foe's.  The send-out puts it at a
  * point of its own before the camera (-15, -11, 0, framed bottom left on
@@ -2269,8 +2409,7 @@ void __wrap_G3D_CAMERA_Reset(void *camera)
 #define MSYS_WORKS   0x14u          /* McssWork **works                      */
 #define MSYS_FLAGS   0x2Cu          /* bit 0: orthoMode                      */
 #define MCSSW_SCALE  0xECu          /* VecFx32 scale                         */
-#define MCSSW_OFSPOS 0x11Cu         /* VecFx32 ofsPosition                   */
-#define MCSSW_FLAGS  0x140u         /* bit 29: orthoBillboardFlag            */
+#define MCSSW_FLAGS 0x140u         /* bit 29: orthoBillboardFlag            */
 #define MCSSW_SHADOWSCALE 0x128u    /* VecFx32 shadowScale (the script's size) */
 
 void __real_MCSS_Draw(void *sys);
@@ -2320,6 +2459,7 @@ void __wrap_MCSS_Draw(void *sys)
     int32_t n, i;
     int pinned[SPRITES_MAX];
 
+    rotation_preview_step();
     if (!g_cam_on || g_cur == NULL || !gptr_ok(ms) || !bw_battle_view_active() || !(rd32(ms, MSYS_FLAGS) & 1u)) {
         __real_MCSS_Draw(sys);
         return;
@@ -2375,7 +2515,30 @@ void __wrap_MCSS_Draw(void *sys)
         }
         memcpy(q, p, sizeof q);
         if (pos < 8) {
-            bmap_battle_unwarp(q, g_cur->s.foe_dy, g_cur->s.foe_dz);   /* where the game's battle has it */
+            /* where the game's battle has it: a slot; on the rotation's circle, where the game put it (drawn moved
+             * as the slots are, the move put back after the draw); else (a move under way) the warp taken back */
+            int at_slot = slot_game_point(pos, w, q);
+
+            if (!at_slot && sprites_rotating()) {
+                SlotMove m;
+                int32_t d[3];
+
+                slot_move_of(&g_cur->s, &m);
+                slot_delta(&m, 0, (uint32_t)pos, d);
+                if (!pinned[i]) {
+                    for (k = 0; k < 3; k++) {
+                        keep_pos[i][k] = (int32_t)rd32(w, MCSSW_POS + 4u * k);
+                    }
+                    pinned[i] = 1;
+                }
+                for (k = 0; k < 3; k++) {
+                    v = keep_pos[i][k] + d[k];
+                    memcpy((void *)(w + MCSSW_POS + 4u * k), &v, 4);
+                    p[k] += (float)d[k] / 4096.0f;
+                }
+            } else if (!at_slot) {
+                bmap_battle_unwarp(q, g_cur->s.foe_dy, g_cur->s.foe_dz);
+            }
         } else {
             /* a trainer: without the place's move of its slot */
             SlotMove m;

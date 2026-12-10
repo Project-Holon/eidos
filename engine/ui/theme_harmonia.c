@@ -178,6 +178,13 @@ static void harmonia_battle_command(EidosUiCtx *c, int x, int y, int w, int h, i
 }
 
 /* A move: its tile with the type's tab, its name, its type under. */
+/* A wordless button: a tile with no tab. */
+static int harmonia_battle_button(EidosUiCtx *c, int x, int y, int w, int h, int sel)
+{
+    tile(c, x, y - (sel ? LIFT : 0), w, h, 0x4A4A4Au, 0, sel, 0, 255);
+    return sel ? LIFT : 0;
+}
+
 static void harmonia_battle_move(EidosUiCtx *c, int x, int y, int w, int h, int type, const char *name, int pp,
                               int maxpp, int sel, int enabled)
 {
@@ -2343,6 +2350,7 @@ const UiThemeOps ui_theme_harmonia = {
     .panel = rx_panel,
     .header = rx_header,
     .row = rx_row,
+    .row_label = rx_row_label,
     .menu_row = rx_menu_row,
     .message = rx_message,
     .tab = rx_tab,
@@ -2409,5 +2417,7 @@ const UiThemeOps ui_theme_harmonia = {
     .battle_move = harmonia_battle_move,
     .battle_move_info = harmonia_battle_move_info,
     .battle_balls = rx_battle_balls,
+    .battle_button = harmonia_battle_button,
+    .battle_rotation = UI_ROT_TABS,
     .battle_ability = rx_battle_ability,
 };

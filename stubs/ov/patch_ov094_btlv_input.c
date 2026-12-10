@@ -1,5 +1,12 @@
 /*
- * patches: src/game/ov094/btlv_input.c BTLV_INPUT_LoadCommonGraphics BTLV_INPUT_Delete
+ * patches: src/game/ov094/btlv_input.c BTLV_INPUT_LoadCommonGraphics BTLV_INPUT_Delete BTLV_INPUT_StartScreenTransition BTLV_INPUT_InitButtonState
+ *
+ * A rotation battle's rotate buttons on the move screen
+ * (BTLV_INPUT_StartScreenTransition): the game's step to the next Pokemon's
+ * moves, and the camera's swing to that Pokemon (an effect script).  In the
+ * one-screen layout the player's Pokemon turn to the new order instead
+ * (sdk/battle_view.c, bw_rotation_preview_on), so the swing is left out
+ * there; the DS layouts keep it.
  *
  * The battle's move buttons show the types mods add (sdk/type_icons.c).
  *
@@ -41,6 +48,23 @@
  *   BTLV_INPUT_ReleaseScreenResources 0x022023D0 thumb ov094
  *   BTLV_INPUT_DeleteAllTasks 0x022068E8 thumb ov094
  *   BTLV_FINGER_CURSOR_Delete 0x02209B30 thumb ov094
+ *   GFL_HEAP_Alloc 0x02030734 arm
+ *   TCB_AddTask 0x02030DA8 arm
+ *   BTLV_EFFECT_StartEffect 0x021F7998 thumb ov094
+ *   BTLV_EFFECT_ResetIntroState 0x021F8AC0 thumb ov094
+ *   BTLV_INPUT_ScreenResetTask 0x022042E4 thumb ov094
+ *   BTLV_INPUT_TaskEndClearBusyBit 0x022043AC thumb ov094
+ *   BTLV_INPUT_RegisterTask 0x0220684C thumb ov094
+ *   d_0220AEB0 0x0220AEB0 data a4
+ *   d_0220A38C 0x0220A38C data ov094 a1
+ *   d_0220A3E4 0x0220A3E4 data ov094 a4
+ *   d_0220A386 0x0220A386 data ov094 a1
+ *   PALANM_RequestFadeOverwrite 0x02021848 thumb
+ *   BTL_POKEPARAM_GetMoveCount 0x021D5448 thumb ov093
+ *   BTL_POKEPARAM_GetMovePP 0x021D5528 thumb ov093
+ *   BTL_POKEPARAM_IsFainted 0x021D5B68 thumb ov093
+ *   BTLV_INPUT_DrawWazaButtons 0x02204CC0 thumb ov094
+ *   BTLV_INPUT_CreateBackActor 0x02205F88 thumb ov094
  *
  * The game's own record
  * ---------------------
@@ -76,17 +100,27 @@ typedef struct BtlvInput {
     int typeChr[4];             /* 0x1E0 */
     int typePal;                /* 0x1F0 */
     int typeCell;               /* 0x1F4 */
-    u8 pad_1f8[0x23C - 0x1F8];
+    u8 pad_1f8[0x220 - 0x1F8];
+    int struggle;               /* 0x220: 1 no usable move */
+    u8 pad_224[0x23C - 0x224];
     int infoWinEnabled;         /* 0x23C */
     u16 heap;                   /* 0x240 */
-    u8 pad_242[0x284 - 0x242];
+    u8 pad_242[0x25A - 0x242];
+    u8 enabled[8];              /* 0x25A: the screen's buttons that take a press */
+    u8 pad_262[0x284 - 0x262];
     u16 palBackup[16];          /* 0x284 */
+    void *pokeParam[3];         /* 0x2A4 */
+    int moveFlags[3][4];        /* 0x2B0 */
 } BtlvInput;
 
 typedef char btlv_input_palanm_at_0x64[sizeof(void *) != 4 || __builtin_offsetof(BtlvInput, palAnm) == 0x64 ? 1 : -1];
 typedef char btlv_input_typepal_at_0x1f0[sizeof(void *) != 4 || __builtin_offsetof(BtlvInput, typePal) == 0x1F0 ? 1 : -1];
 typedef char btlv_input_heap_at_0x240[sizeof(void *) != 4 || __builtin_offsetof(BtlvInput, heap) == 0x240 ? 1 : -1];
 typedef char btlv_input_palbackup_at_0x284[sizeof(void *) != 4 || __builtin_offsetof(BtlvInput, palBackup) == 0x284 ? 1 : -1];
+typedef char btlv_input_struggle_at_0x220[sizeof(void *) != 4 || __builtin_offsetof(BtlvInput, struggle) == 0x220 ? 1 : -1];
+typedef char btlv_input_enabled_at_0x25a[sizeof(void *) != 4 || __builtin_offsetof(BtlvInput, enabled) == 0x25A ? 1 : -1];
+typedef char btlv_input_pokeparam_at_0x2a4[sizeof(void *) != 4 || __builtin_offsetof(BtlvInput, pokeParam) == 0x2A4 ? 1 : -1];
+typedef char btlv_input_moveflags_at_0x2b0[sizeof(void *) != 4 || __builtin_offsetof(BtlvInput, moveFlags) == 0x2B0 ? 1 : -1];
 
 /* sdk/type_icons.h */
 extern void bw_type_screen_push(const void *owner, int engine, int base, int row, void *palanm, int bank,
@@ -167,4 +201,118 @@ void BTLV_INPUT_LoadCommonGraphics(BtlvInput *input)
     for (i = 0; i < 4; i++)
         input->typeChr[i] = CLACT_RegisterCharacter(arc, APP_ICON_GetTypeCellFileId(0), 0, 1, input->heap);
     ARC_TOOL_DeleteHandle(arc);
+}
+
+/* The flag word at +0x68 (btlv_input_shared_types.h BtlvInputFlags): bit 0 busy, bits 19-20 slotIndex (whose
+ * moves show: 0 the front Pokemon, 1 Rotate right's, 2 Rotate left's). */
+#define INPUT_FLAGS(input) (*(u32 *)((u8 *)(input) + 0x68))
+
+struct TcbTask;
+struct TcbSystem;
+typedef void (*TcbFunc)(struct TcbTask *task, void *work);
+
+extern int bw_rotation_preview_on(void);     /* sdk/battle_view.c */
+extern const char d_0220AEB0[];
+extern const u8 d_0220A38C[][2];
+extern const int d_0220A3E4[][2];
+void *GFL_HEAP_Alloc(u32 heapId, u32 size, int clear, const char *site, u16 tag);
+struct TcbTask *TCB_AddTask(struct TcbSystem *sys, TcbFunc func, void *work, u32 priority);
+void BTLV_EFFECT_StartEffect(u32 scriptId);
+void BTLV_EFFECT_ResetIntroState(int state);
+void BTLV_INPUT_ScreenResetTask(struct TcbTask *task, void *arg);
+void BTLV_INPUT_TaskEndClearBusyBit(void *task);
+void BTLV_INPUT_RegisterTask(BtlvInput *input, void *taskFunc, void (*taskEnd)(void *));
+
+/* The one-screen layout's rotate buttons go round (#75): Rotate right brings the next Pokemon of the three to the
+ * front each time (0, 1, 2, 0 ...), Rotate left the one before, so one button cycles through all three.  The
+ * game's own table (d_0220A38C: from the front either way, then only back) needs the camera swing of the DS
+ * layouts, which has no swing for the other steps. */
+static const u8 k_rot_ring[3][2] = { { 2, 1 }, { 0, 2 }, { 1, 0 } };    /* [slot][Rotate left, Rotate right] */
+
+/* A rotate button pressed (screen 5 Rotate left, 6 Rotate right): the next Pokemon's moves, the screen's reset
+ * task (its BtlvInputTask, 0x24 bytes, the input first), and the camera's swing to that Pokemon, which the
+ * one-screen layout leaves out (its Pokemon turn: sdk/battle_view.c). */
+void BTLV_INPUT_StartScreenTransition(BtlvInput *input, int screen)
+{
+    void **t;
+    u32 k, next;
+
+    t = GFL_HEAP_Alloc((u16)((input->heap & 0x7fff) | 0x8000), 0x24, 1, d_0220AEB0, 0xd8c);
+    k = (INPUT_FLAGS(input) >> 19) & 3u;
+    next = bw_rotation_preview_on() && k < 3u ? k_rot_ring[k][screen - 5] : d_0220A38C[k][screen - 5];
+    INPUT_FLAGS(input) = (INPUT_FLAGS(input) & ~(3u << 19)) | ((next & 3u) << 19);
+    INPUT_FLAGS(input) |= 1u;
+    t[0] = input;
+    BTLV_INPUT_RegisterTask(input, TCB_AddTask((struct TcbSystem *)input->taskMgr, BTLV_INPUT_ScreenResetTask, t, 1),
+                            BTLV_INPUT_TaskEndClearBusyBit);
+    BTLV_EFFECT_ResetIntroState(2);
+    if (!bw_rotation_preview_on()) {
+        BTLV_EFFECT_StartEffect((u32)d_0220A3E4[k][screen - 5]);
+    }
+}
+
+/* The move screen's buttons for the Pokemon whose moves show (BTLV_INPUT_InitButtonState): the game's own, but
+ * in the one-screen layout a rotation battle's two rotate buttons both take a press from every Pokemon (the game
+ * takes Rotate right's away once Rotate right's Pokemon shows, d_0220A386): they go round
+ * (BTLV_INPUT_StartScreenTransition). */
+typedef struct BtlvInputSlots {
+    u16 id[4];
+    u8 a[4];
+    u8 b[4];
+} BtlvInputSlots;
+typedef struct { u16 value[4]; u8 a[4], b[4]; u8 pad10[8]; } BtlvInputMoveBuf;
+typedef struct { u8 first, second; } BtlvInputRotPair;
+
+struct BtlPokeParam;
+extern const BtlvInputRotPair d_0220A386[];
+int BTL_POKEPARAM_GetMoveCount(struct BtlPokeParam *pp);
+u16 BTL_POKEPARAM_GetMovePP(struct BtlPokeParam *pp, int idx, u8 *pp_now, u8 *pp_max);
+int BTL_POKEPARAM_IsFainted(struct BtlPokeParam *pp);
+void BTLV_INPUT_DrawWazaButtons(BtlvInput *input, const BtlvInputSlots *q);
+void BTLV_INPUT_CreateBackActor(BtlvInput *input);
+int PALANM_RequestFadeOverwrite(void *p, u16 mask, u16 col, short step, u8 b, u8 c, u16 d, void *ctx);
+
+void BTLV_INPUT_InitButtonState(BtlvInput *input)
+{
+    int i;
+    u32 slot = (INPUT_FLAGS(input) >> 19) & 3u;
+    struct BtlPokeParam *pp = (struct BtlPokeParam *)input->pokeParam[slot];
+    BtlvInputMoveBuf buf;
+
+    for (i = 0; i < 4; i++) {
+        buf.value[i] = 0;
+        buf.a[i] = 0;
+        buf.b[i] = 0;
+    }
+    for (i = 0; i < BTL_POKEPARAM_GetMoveCount(pp); i++)
+        buf.value[i] = BTL_POKEPARAM_GetMovePP(pp, i, &buf.a[i], &buf.b[i]);
+    BTLV_INPUT_DrawWazaButtons(input, (const BtlvInputSlots *)&buf);
+    input->enabled[5] = d_0220A386[slot].first;
+    input->enabled[6] = d_0220A386[slot].second;
+    if (bw_rotation_preview_on() && (input->enabled[5] || input->enabled[6])) {
+        input->enabled[5] = 1;      /* (a rotation battle: the rotate buttons go round) */
+        input->enabled[6] = 1;
+    }
+    input->struggle = 1;
+    for (i = 0; i < 4; i++) {
+        if (input->moveFlags[slot][i] == 1)
+            input->struggle = 0;
+    }
+    if (BTL_POKEPARAM_IsFainted(pp)) {
+        for (i = 0; i < 4; i++)
+            input->enabled[i] = 0;
+        input->struggle = 0;
+        PALANM_RequestFadeOverwrite(input->palAnm, 2, 0x3e00, 0, 8, 8, 0, input->taskMgr);
+        PALANM_RequestFadeOverwrite(input->palAnm, 8, 0x700, 0, 8, 8, 0, input->taskMgr);
+        return;
+    }
+    if (input->struggle == 1) {
+        input->enabled[0] = 1;
+        BTLV_INPUT_CreateBackActor(input);
+        PALANM_RequestFadeOverwrite(input->palAnm, 2, 0x3e00, 0, 8, 8, 0, input->taskMgr);
+        PALANM_RequestFadeOverwrite(input->palAnm, 8, 0x700, 0, 8, 8, 0, input->taskMgr);
+        return;
+    }
+    PALANM_RequestFadeOverwrite(input->palAnm, 2, 0x3e00, 0, 0, 0, 0, input->taskMgr);
+    PALANM_RequestFadeOverwrite(input->palAnm, 8, 0x700, 0, 0, 0, 0, input->taskMgr);
 }

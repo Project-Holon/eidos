@@ -1750,14 +1750,48 @@ static int gauge_read_ex(const Bt *b, int vp, GaugeView *g, int any)
  * above 0, or while the gauge itself shows (a faint drains it to 0 first).
  * Returns what gauge_read_ex does, 0 when no plate.
  */
+/* A rotation running, the battle view's task (BtlvCore.task.mainProc,
+ * +0x20): BTLV_CORE_ProcClearSidePosition turns a side's three places (the
+ * rotation the players choose), BTLV_CORE_ProcRotation swaps two.  Each takes
+ * the gauges of the places down (BTLV_SCU_HideMon) and sets them up again on
+ * the Pokemon now there (BTLV_SCU_ShowMon) a frame later. */
+extern int ov093_BTLV_CORE_ProcRotation(int *state, void *core) __attribute__((weak));
+extern int ov093_BTLV_CORE_ProcClearSidePosition(int *state, void *core) __attribute__((weak));
+
+static int rot_turning(const Bt *b)
+{
+    u32 proc = b->core != NULL ? rd32(b->core, 0x20) : 0u;
+
+    return b->rule == 3
+        && (lv_is(proc, ov093_BTLV_CORE_ProcClearSidePosition) || lv_is(proc, ov093_BTLV_CORE_ProcRotation));
+}
+
 static int plate_read(const Bt *b, int vp, GaugeView *g)
 {
+    /* each place's last gauge: a rotation's frame between a gauge taken
+     * down and set up again keeps the plate as it was (all three plates of
+     * the side went for that frame) */
+    static struct { const u8 *core; int gs; GaugeView g; } kept[8];
     int gs = gauge_read_ex(b, vp, g, 1);
 
     if (gs == 2 && g->hp <= 0) {
-        return 0;
+        gs = 0;
     }
-    return gs > 0 ? gs : 0;
+    gs = gs > 0 ? gs : 0;
+    if (vp < 2 || vp > 7) {
+        return gs;
+    }
+    if (gs > 0) {
+        kept[vp].core = b->core;
+        kept[vp].gs = gs;
+        kept[vp].g = *g;
+    } else if (rot_turning(b) && kept[vp].core == b->core && kept[vp].gs > 0) {
+        *g = kept[vp].g;
+        return 2;
+    } else {
+        kept[vp].gs = 0;        /* gone outside a rotation (a faint): not kept */
+    }
+    return gs;
 }
 
 /*
@@ -1776,6 +1810,32 @@ static int gauge_badge(const Bt *b, int vp)
     int st = bw_ui_gauge_status_of != NULL ? bw_ui_gauge_status_of(gauge_index(b, vp)) : 0;
 
     return st >= 0 && st < 7 ? k_badge[st] : -1;
+}
+
+/*
+ * The Pokemon the game's gauge at view position vp shows: the one it was set
+ * up from (stubs/ov/patch_ov094_btlv_effect.c tells the port), while that is
+ * one of this battle's Pokemon in a place of the same side; else `place`, the
+ * Pokemon in vp.  A place's Pokemon can change before its gauge does (a
+ * rotation turns the party, then the game sets the gauges up again): a plate
+ * takes its name and its numbers from the same Pokemon, as the gauge does.
+ */
+extern void *bw_ui_gauge_poke_of(int slot) __attribute__((weak));
+
+static u8 *gauge_poke(const Bt *b, int vp, u8 *place)
+{
+    u8 *g = bw_ui_gauge_poke_of != NULL ? (u8 *)bw_ui_gauge_poke_of(gauge_index(b, vp)) : NULL;
+    int v;
+
+    if (g == NULL || g == place) {
+        return place;
+    }
+    for (v = 2 + (vp & 1); v <= 7; v += 2) {
+        if (poke_at_view(b, v) == g) {
+            return g;
+        }
+    }
+    return place;
 }
 
 /* The experience bar of an own Pokemon: the part of this level done. */
@@ -1810,9 +1870,463 @@ static void own_exp(u8 *poke, int *num, int *den)
 #define PLATE_H   32
 #define PLATE_GAP 3
 
+/* ------------------------------------------------------------------ */
+/* Rotation battles (#75)                                              */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The side Pokemon and the rotate buttons as the style shows them (theme.h's
+ * UI_ROT_*).  The side Pokemon: view position 4 (Rotate right brings it in,
+ * the game's button entry 6) and 6 (Rotate left, entry 5); the front one is
+ * 2 (the game turns the party, so the front Pokemon takes the first slot).
+ */
+static int rot_style(void)
+{
+    return ui_theme_active()->battle_rotation;
+}
+
+static int g_rot;                   /* this frame: a rotation battle */
+static int g_rot_role[3];           /* each own plate: 0 the front, 1 Rotate right's (vp 4), 2 Rotate left's (vp 6) */
+static int g_rot_side_vp[2];        /* UI_ROT_ICONS: Rotate left's and Rotate right's Pokemon (vp), 0 none */
+static EidosUiRect g_rot_btn[2];    /* the rotate buttons (0 left, 1 right) where this screen has them, h 0 none */
+static EidosUiRect g_rot_ring[2];   /* UI_ROT_STACK: the arrows at the side plates' inner ends */
+static int g_rot_hot[2];            /* lit: under the pointer or the cursor, or its Pokemon's moves show */
+static const u8 *g_rot_scr;         /* the game's lower screen on its rotation move screen, else NULL */
+
+#define ROT_RING 28
+
+/* The role's button: Rotate left (0) brings role 2, Rotate right (1) role 1. */
+static int rot_btn_of_role(int role)
+{
+    return role == 2 ? 0 : 1;
+}
+
+/*
+ * The game's round rotate arrow of its rotation move screen's button k (0
+ * left, 1 right; its light ring at x 26-53 and 106-133, y 161-189 of the
+ * lower screen) with the dark line around it, from the screen as the game
+ * draws it, s pixels across at (x, y), at alpha a.
+ */
+static void rot_ring(EidosUiCtx *c, const u8 *scr, int k, int x, int y, int s, int a)
+{
+    enum { N = 30 };
+    static const int sx0[2] = { 25, 105 };
+    /* the arrow as the button shows it at rest (pressed, the game lights the
+     * whole button): kept from the last frame that showed it so */
+    static u8 kept_m[2][N][N], kept_rgb[2][N][N][3];
+    static int kept[2];
+    u8 m[N][N];
+    int i, j, tx, ty, ring = 0;
+
+    if (s <= 0) {
+        return;
+    }
+    if (scr == NULL) {
+        goto draw;
+    }
+    for (j = 0; j < N; j++) {
+        for (i = 0; i < N; i++) {
+            const u8 *p = scr + ((size_t)(160 + j) * 256u + (size_t)(sx0[k] + i)) * 4u;
+            int r = p[0], g = p[1], bl = p[2];
+            int grey = r > 140 && abs(r - g) < 20 && abs(g - bl) < 25, white = r > 230 && g > 230 && bl > 230;
+            int near = (2 * i - 29) * (2 * i - 29) + (2 * j - 30) * (2 * j - 30) <= 32 * 32;
+
+            m[j][i] = (grey || white) && near ? 1 : 0;
+        }
+    }
+    for (j = 0; j < N; j++) {
+        for (i = 0; i < N; i++) {
+            const u8 *p = scr + ((size_t)(160 + j) * 256u + (size_t)(sx0[k] + i)) * 4u;
+            int dy, dx, by = 0;
+
+            if (m[j][i] != 0 || p[0] + p[1] + p[2] > 240) {
+                continue;
+            }
+            for (dy = -1; dy <= 1; dy++) {
+                for (dx = -1; dx <= 1; dx++) {
+                    int yy = j + dy, xx = i + dx;
+
+                    by |= yy >= 0 && yy < N && xx >= 0 && xx < N && m[yy][xx] == 1;
+                }
+            }
+            m[j][i] = by ? 2 : 0;
+        }
+    }
+    for (j = 0; j < N; j++) {
+        for (i = 0; i < N; i++) {
+            ring += m[j][i] == 1;
+        }
+    }
+    if (ring >= 250 && ring <= 420) {
+        /* the ring alone (about 325 pixels; lit, the button is a white disc) */
+        for (j = 0; j < N; j++) {
+            for (i = 0; i < N; i++) {
+                const u8 *p = scr + ((size_t)(160 + j) * 256u + (size_t)(sx0[k] + i)) * 4u;
+
+                kept_m[k][j][i] = m[j][i];
+                kept_rgb[k][j][i][0] = p[0];
+                kept_rgb[k][j][i][1] = p[1];
+                kept_rgb[k][j][i][2] = p[2];
+            }
+        }
+        kept[k] = 1;
+    }
+draw:
+    if (!kept[k]) {
+        return;
+    }
+    for (ty = 0; ty < s; ty++) {
+        for (tx = 0; tx < s; tx++) {
+            int i0 = tx * N / s, i1 = (tx + 1) * N / s, j0 = ty * N / s, j1 = (ty + 1) * N / s;
+            int n = 0, cov = 0, rs = 0, gs = 0, bs = 0;
+
+            i1 = i1 > i0 ? i1 : i0 + 1;
+            j1 = j1 > j0 ? j1 : j0 + 1;
+            for (j = j0; j < j1; j++) {
+                for (i = i0; i < i1; i++) {
+                    const u8 *p = kept_rgb[k][j][i];
+
+                    n++;
+                    if (kept_m[k][j][i] != 0) {
+                        cov++;
+                        rs += p[0];
+                        gs += p[1];
+                        bs += p[2];
+                    }
+                }
+            }
+            if (cov > 0) {
+                ui_pixel(c, x + tx, y + ty, UI_RAW(((u32)(rs / cov) << 16) | ((u32)(gs / cov) << 8) | (u32)(bs / cov)),
+                         a * cov / n);
+            }
+        }
+    }
+}
+
+/* A plain button of the battle's sheet in the style (the caller draws on
+ * it); returns how far it stands raised. */
+static int rot_button_face(EidosUiCtx *c, const EidosUiRect *r, int hot)
+{
+    const UiThemeOps *t = ui_theme_active();
+
+    if (t->battle_button != NULL) {
+        return t->battle_button(c, r->x, r->y, r->w, r->h, hot);
+    }
+    /* Kosmos: a sheet's tile, chosen raised a pixel and edged in white */
+    ui_panel(c, r->x, r->y - (hot ? 1 : 0), r->w, r->h, UI_CUT_TL | UI_CUT_BR, 5, hot ? UI_BODY2 : UI_BODY,
+             hot ? UI_WHITE : UI_EDGE, 240);
+    return hot ? 1 : 0;
+}
+
+/* The order the player's Pokemon stand in while a rotate button's choice
+ * shows (sdk/ui_text.c, the sprites turned to it: 0 the battle's, 1 Rotate
+ * right's in front, 2 Rotate left's), until the turn makes it the battle's. */
+extern int bw_rotation_preview_shown(void) __attribute__((weak));
+
+/* shell_layout's part: the plates' order and which are small (UI_ROT_ICONS:
+ * the side Pokemon leave the stack), in the order the Pokemon stand in. */
+static int rot_order(const Bt *b, Shell *s, int n)
+{
+    /* the places by role (front, Rotate right's, Rotate left's) in each order shown: a turn to the right brings
+     * Rotate right's to the front, the front one to Rotate left's place */
+    static const int k_roles[3][3] = { { 2, 4, 6 }, { 4, 6, 2 }, { 6, 2, 4 } };
+    int out[3], m = 0, i, j, shown, want[3];
+    const int *role;
+
+    g_rot = b->rule == 3;
+    g_rot_side_vp[0] = g_rot_side_vp[1] = 0;
+    g_rot_hot[0] = g_rot_hot[1] = 0;
+    g_rot_scr = NULL;
+    if (!g_rot) {
+        return n;
+    }
+    shown = bw_rotation_preview_shown != NULL ? bw_rotation_preview_shown() : 0;
+    role = k_roles[shown >= 0 && shown <= 2 ? shown : 0];
+    /* top to bottom: the DS's stack (Rotate right's, the front, Rotate left's), else the front first */
+    want[0] = rot_style() == UI_ROT_STACK ? role[1] : role[0];
+    want[1] = rot_style() == UI_ROT_STACK ? role[0] : role[1];
+    want[2] = role[2];
+    for (j = 0; j < 3; j++) {
+        for (i = 0; i < n; i++) {
+            int r = want[j] == role[0] ? 0 : want[j] == role[1] ? 1 : 2;
+
+            if (s->own_vp[i] != want[j]) {
+                continue;
+            }
+            if (rot_style() == UI_ROT_ICONS && r != 0) {
+                g_rot_side_vp[r == 2 ? 0 : 1] = want[j];
+            } else if (m < 3) {
+                g_rot_role[m] = r;
+                out[m++] = want[j];
+            }
+        }
+    }
+    memcpy(s->own_vp, out, (size_t)m * sizeof(int));
+    return m;
+}
+
+/* A rotation's plate on its way to the place the new order gives it (#75): each Pokemon's plate (by its view
+ * position, 2, 4 or 6) moves a third of the way there each frame, its size with it, instead of jumping.  The
+ * stack turns like the Pokemon do: the plate whose new place is across the stack (`top` to `bottom`, the
+ * others moving one place the other way) comes in from beyond the stack's far edge, not through the others
+ * (the plates are drawn clipped to the stack meanwhile, g_rot_moving).  A plate not drawn for a few frames
+ * (another screen, another battle) starts where it is put. */
+static int g_rot_moving;                /* a plate is still on its way */
+static EidosUiRect g_rot_stack;         /* the stack's box, for the clip */
+
+static void plate_ease(int vp, EidosUiRect *r, int top, int bottom, int gap)
+{
+    static struct {
+        float x, y, w, h;
+        int ty;
+        u32 frame;
+        int have;
+    } st[3];
+    const u32 now = bw_input_frame_number();
+    int k = vp / 2 - 1;
+    float *v, want[4];
+    int j;
+
+    if (k < 0 || k > 2) {
+        return;
+    }
+    want[0] = (float)r->x;
+    want[1] = (float)r->y;
+    want[2] = (float)r->w;
+    want[3] = (float)r->h;
+    v = &st[k].x;
+    if (!st[k].have || now - st[k].frame > 2u) {
+        for (j = 0; j < 4; j++) {
+            v[j] = want[j];
+        }
+        st[k].have = 1;
+        st[k].ty = r->y;
+    } else if (now != st[k].frame) {
+        if (r->y != st[k].ty) {
+            /* a new place: across the stack, it goes round */
+            if (2 * (v[1] - want[1]) > (float)(bottom - top)) {
+                v[1] = (float)(top - r->h - gap);           /* up across: in from above */
+            } else if (2 * (want[1] - v[1]) > (float)(bottom - top)) {
+                v[1] = (float)(bottom + gap);               /* down across: in from below */
+            }
+            st[k].ty = r->y;
+        }
+        for (j = 0; j < 4; j++) {
+            float d = want[j] - v[j];
+
+            v[j] = d > -0.5f && d < 0.5f ? want[j] : v[j] + d / 3.0f;
+        }
+    }
+    st[k].frame = now;
+    for (j = 0; j < 4; j++) {
+        if (v[j] != want[j]) {
+            g_rot_moving = 1;
+        }
+    }
+    r->x = (int)(v[0] + (v[0] < 0.0f ? -0.5f : 0.5f));
+    r->y = (int)(v[1] + (v[1] < 0.0f ? -0.5f : 0.5f));
+    r->w = (int)(v[2] + 0.5f);
+    r->h = (int)(v[3] + 0.5f);
+}
+
+/* battle_place's part: the plates restacked from the same foot (the small
+ * ones narrower, set back to the edge they grow from), the balls with the
+ * front plate, and the rotate buttons' places. */
+static void rot_place(UiBattleLayout *l, const Shell *s, int what, int themed)
+{
+    int n = l->n_own, i, fi = -1, k;
+
+    g_rot_btn[0].h = g_rot_btn[1].h = 0;
+    g_rot_ring[0].h = g_rot_ring[1].h = 0;
+    if (!g_rot) {
+        return;
+    }
+    if (n > 0) {
+        int full_h = l->own[0].h, small_h = themed ? l->foe_step - 2 : 24, gap = themed ? 2 : PLATE_GAP;
+        int bottom = themed ? l->own[n - 1].y + l->own[n - 1].h : l->h - 23;
+        int fx = l->own[0].x, fw = l->own[0].w, right = fx + fw / 2 > l->w / 2;
+        int bx_off = l->own_balls_x - l->own[n - 1].x, by_off = l->own_balls_y - l->own[n - 1].y, y = bottom;
+
+        for (i = n - 1; i >= 0; i--) {
+            int small = g_rot_role[i] != 0, h = small ? small_h : full_h, w = small ? fw * 3 / 4 : fw;
+
+            y -= h;
+            l->own[i].x = right ? fx + fw - w : fx;
+            l->own[i].y = y;
+            l->own[i].w = w;
+            l->own[i].h = h;
+            y -= gap;
+        }
+        g_rot_moving = 0;
+        g_rot_stack.x = fx;
+        g_rot_stack.y = y + gap;
+        g_rot_stack.w = fw;
+        g_rot_stack.h = bottom - (y + gap);
+        for (i = n - 1; i >= 0; i--) {
+            int small = g_rot_role[i] != 0;
+
+            plate_ease(s->own_vp[i], &l->own[i], y + gap, bottom, gap);
+            if (!small) {
+                fi = i;
+            }
+            if (small && rot_style() == UI_ROT_STACK) {
+                EidosUiRect *rr = &g_rot_ring[rot_btn_of_role(g_rot_role[i])], *bb = &g_rot_btn[rot_btn_of_role(g_rot_role[i])];
+                const EidosUiRect *pr = &l->own[i];
+
+                rr->x = right ? pr->x - ROT_RING - 4 : pr->x + pr->w + 4;
+                rr->y = pr->y + (pr->h - ROT_RING) / 2;
+                rr->w = rr->h = ROT_RING;
+                bb->x = right ? rr->x : pr->x;
+                bb->y = pr->y;
+                bb->w = pr->w + ROT_RING + 4;
+                bb->h = pr->h;
+            }
+        }
+        if (fi >= 0) {
+            l->own_balls_x = l->own[fi].x + bx_off;
+            l->own_balls_y = l->own[fi].y + by_off;
+        }
+    }
+    if (rot_style() == UI_ROT_TABS && what == UI_BATTLE_MOVES) {
+        int gx0 = l->move[0].x, gx1 = l->move[0].x + l->move[0].w, gy0 = l->move[0].y, gy1 = gy0 + l->move[0].h;
+        int tw = themed ? 34 : 24, t, ww;
+
+        for (i = 1; i < 4; i++) {
+            gx0 = l->move[i].x < gx0 ? l->move[i].x : gx0;
+            gx1 = l->move[i].x + l->move[i].w > gx1 ? l->move[i].x + l->move[i].w : gx1;
+            gy0 = l->move[i].y < gy0 ? l->move[i].y : gy0;
+            gy1 = l->move[i].y + l->move[i].h > gy1 ? l->move[i].y + l->move[i].h : gy1;
+        }
+        t = tw + 4;
+        ww = gx1 - gx0;
+        if (!themed) {
+            /* Kosmos's sheet is as narrow as its plates: it grows to the left
+             * by the two tabs, the moves keep their width */
+            for (i = 0; i < 4; i++) {
+                l->move[i].x -= t;
+            }
+            gx0 -= 2 * t;
+        } else {
+            for (i = 0; i < 4; i++) {
+                l->move[i].x = gx0 + t + (l->move[i].x - gx0) * (ww - 2 * t) / ww;
+                l->move[i].w = l->move[i].w * (ww - 2 * t) / ww;
+            }
+        }
+        for (k = 0; k < 2; k++) {
+            g_rot_btn[k].x = k == 0 ? gx0 : gx1 - tw;
+            g_rot_btn[k].y = gy0;
+            g_rot_btn[k].w = tw;
+            g_rot_btn[k].h = gy1 - gy0;
+        }
+    }
+    if (rot_style() == UI_ROT_ICONS) {
+        /* beside the front plate, or where it stands when the front Pokemon
+         * fainted (the style's place for one plate) */
+        EidosUiRect front;
+        const EidosUiRect *f = &front;
+        int cw = themed ? 44 : 40, gap = 4, right;
+
+        if (fi >= 0) {
+            front = l->own[fi];
+        } else if (themed) {
+            UiBattleLayout one = *l;
+
+            one.n_own = 1;
+            ui_theme_active()->battle_layout(&one, what);
+            front = one.own[0];
+        } else {
+            front.x = s->px;
+            front.y = l->h - 23 - PLATE_H;
+            front.w = s->pw;
+            front.h = PLATE_H;
+        }
+        right = f->x + f->w / 2 > l->w / 2;
+
+        for (k = 0; k < 2; k++) {
+            if (g_rot_side_vp[k] == 0) {
+                continue;
+            }
+            g_rot_btn[k].x = right ? f->x - (2 - k) * (cw + gap) : f->x + f->w + gap + k * (cw + gap);
+            g_rot_btn[k].y = f->y;
+            g_rot_btn[k].w = cw;
+            g_rot_btn[k].h = f->h;
+        }
+        /* Kosmos's message runs up to the plates: it ends before the icons */
+        if (!themed && right && l->msg.x + l->msg.w > f->x - 2 * (cw + gap) - gap) {
+            l->msg.w = f->x - 2 * (cw + gap) - gap - l->msg.x;
+        }
+    }
+}
+
+static void rot_hp_bar(EidosUiCtx *c, int x, int y, int w, int hp, int maxhp)
+{
+    u32 col = hp * 2 > maxhp ? 0x00E040u : hp * 5 > maxhp ? 0xF0C020u : 0xF04030u;
+    int fw = maxhp > 0 ? (w - 2) * (hp > maxhp ? maxhp : hp) / maxhp : 0;
+
+    ui_fill(c, x, y, w, 4, UI_RAW(0x202020u), 230);
+    if (hp > 0) {
+        ui_fill(c, x + 1, y + 1, fw < 1 ? 1 : fw, 2, UI_RAW(col), 255);
+    }
+}
+
+/* shell_draw's part, after the plates: UI_ROT_STACK's arrows (on the move
+ * screen), UI_ROT_ICONS's side Pokemon. */
+static void rot_draw(EidosUiCtx *c, const Bt *b, const UiBattleLayout *l)
+{
+    int i, k;
+
+    if (!g_rot) {
+        return;
+    }
+    for (i = 0; i < l->n_own && i < 3; i++) {
+        if (rot_style() == UI_ROT_STACK && g_rot_role[i] != 0 && g_rot_scr != NULL) {
+            k = rot_btn_of_role(g_rot_role[i]);
+            rot_ring(c, g_rot_scr, k, g_rot_ring[k].x, g_rot_ring[k].y, ROT_RING, g_rot_hot[k] ? 255 : 150);
+        }
+    }
+    if (rot_style() == UI_ROT_ICONS) {
+        for (k = 0; k < 2; k++) {
+            const EidosUiRect *r = &g_rot_btn[k];
+            u8 *poke = g_rot_side_vp[k] != 0 ? poke_at_view(b, g_rot_side_vp[k]) : NULL;
+            const UiImage *im;
+            MonView m;
+            GaugeView gv;
+
+            if (poke == NULL || r->h == 0) {
+                continue;
+            }
+            int lift;
+
+            mon_view(poke, &m);
+            if (plate_read(b, g_rot_side_vp[k], &gv) > 0) {
+                mon_view(gauge_poke(b, g_rot_side_vp[k], poke), &m);
+                m.hp = gv.hp;
+                m.maxhp = gv.maxhp;
+            }
+            lift = rot_button_face(c, r, g_rot_hot[k]);
+            /* lit, its icon hops as the party list's chosen Pokemon's does */
+            im = ui_mon_icon((u16)m.species, (u8)m.form, g_rot_hot[k] ? (int)((bw_input_frame_number() / 10u) & 1u) : 0);
+            if (im != NULL) {
+                ui_image(c, r->x + (r->w - im->w) / 2, r->y + r->h - im->h - 5 - lift, im, 1);
+            }
+            rot_hp_bar(c, r->x + 5, r->y + r->h - 7 - lift, r->w - 10, m.hp, m.maxhp);
+        }
+    }
+}
+
 /* The canvas row under the foes' plates when they stand at the right of
  * the screen (Harmonia), 0 when they stand at the left. */
 static int g_foe_right_bottom;
+
+/* Non-zero while a battle runs (its view's work is up): its upper screen is
+ * the battle, whatever colour the 3D's place holds in the screen's picture
+ * (recipe_field.c's lower-only takes a dark upper screen for a blanked one). */
+int eidos_ui_battle_running(void)
+{
+    Bt b;
+
+    return bt_read(&b);
+}
 
 int eidos_ui_battle_right_free_y(void)
 {
@@ -1851,16 +2365,28 @@ static void shell_layout(EidosUiCtx *c, const Bt *b, Shell *s)
      * to the bottom, so the two plates traded places every turn and an
      * attack on one Pokemon could seem to take the other's HP (#24). */
     (void)i;
+    n = rot_order(b, s, n);
     room = (h - 17 - 6 - 120) / (PLATE_H + PLATE_GAP);
     if (room < 1) {
         room = 1;
     }
-    if (n > room) {
+    if (n > room && !g_rot) {
         memmove(s->own_vp, s->own_vp + (n - room), (size_t)room * sizeof(int));
         n = room;
     }
     s->n = n;
     s->top = h - 17 - 6 - n * (PLATE_H + PLATE_GAP) + PLATE_GAP - 4;
+    if (g_rot) {
+        int tot = 0;
+
+        for (i = 0; i < n; i++) {
+            tot += (g_rot_role[i] != 0 ? 24 : PLATE_H) + (i > 0 ? PLATE_GAP : 0);
+        }
+        if (rot_style() == UI_ROT_ICONS && n == 0) {
+            tot = PLATE_H;      /* the front Pokemon fainted: its place stays, the icons beside it */
+        }
+        s->top = h - 23 - tot - 4;
+    }
     s->what = UI_BATTLE_MESSAGE;
 }
 
@@ -1909,6 +2435,9 @@ static void battle_place(EidosUiCtx *c, const Shell *s, UiBattleLayout *l, int w
     l->info_y = y0 - 13;
     if (t->battle_layout != NULL) {
         t->battle_layout(l, what);
+    }
+    rot_place(l, s, what, t->battle_layout != NULL);
+    if (t->battle_layout != NULL) {
         if (g_lv_lift > 0 && bw_input_frame_number() - g_lv_frame <= 1u) {
             /* a level-up: the levelling Pokemon's plate, and the plates over
              * it, stand higher (the stats are under it) */
@@ -2075,7 +2604,8 @@ static void shell_draw(EidosUiCtx *c, const Bt *b, const Shell *s, const char *p
                        int own)
 {
     UiBattleLayout l;
-    int vp, y, i;
+    int vp, y, i, stack_clipped = 0;
+    EidosUiRect stack_clip;
 
     battle_place(c, s, &l, s->what);
     {
@@ -2097,8 +2627,8 @@ static void shell_draw(EidosUiCtx *c, const Bt *b, const Shell *s, const char *p
         if (poke == NULL) {
             continue;
         }
-        mon_view(poke, &m);
         gs = plate_read(b, vp, &gv);
+        mon_view(gs > 0 ? gauge_poke(b, vp, poke) : poke, &m);
         if (debug_on()) {
             static u32 last[8];
             const u8 *gw = rdp(b->eff, 0x1A4);
@@ -2144,15 +2674,26 @@ static void shell_draw(EidosUiCtx *c, const Bt *b, const Shell *s, const char *p
         ballbar_draw(c, b, 1, l.foe_balls_x, l.foe_balls_y >= 0 ? l.foe_balls_y : y + 2, 0);
     }
     memset(g_plate, 0, sizeof(g_plate));
+    if (g_rot && g_rot_moving && g_rot_stack.h > 0) {
+        /* a rotation's plates going round (plate_ease): drawn inside the stack, so the one coming round shows
+         * as it slides in at the far edge */
+        ui_push(c, 0, 0, &stack_clip);
+        ui_clip(c, 0, g_rot_stack.y - 1, l.w, g_rot_stack.h + 2);
+        stack_clipped = 1;
+    }
     for (i = 0; i < s->n && i < 3; i++) {
         u8 *poke = poke_at_view(b, s->own_vp[i]);
         MonView m;
         int num, den;
         GaugeView gv;
+        int gs = plate_read(b, s->own_vp[i], &gv);
 
+        if (gs > 0) {
+            poke = gauge_poke(b, s->own_vp[i], poke);
+        }
         mon_view(poke, &m);
         own_exp(poke, &num, &den);
-        if (plate_read(b, s->own_vp[i], &gv) > 0) {
+        if (gs > 0) {
             m.hp = gv.hp;
             m.maxhp = gv.maxhp;
             m.level = gv.level;
@@ -2163,8 +2704,13 @@ static void shell_draw(EidosUiCtx *c, const Bt *b, const Shell *s, const char *p
                 num = 0;
             }
         }
+        if (g_rot && g_rot_role[i] != 0) {
+            /* a side Pokemon's plate, small: the foe's form (no numbers, no experience) */
+            num = 0;
+            den = 0;
+        }
         {
-            int kinds[6], set = i == 0 && plate_with_balls(b, 0, kinds);
+            int kinds[6], set = (g_rot ? g_rot_role[i] == 0 : i == 0) && plate_with_balls(b, 0, kinds);
 
             ui_plate(c, l.own[i].x, l.own[i].y, l.own[i].w, m.name, m.gender, m.level, m.hp, m.maxhp, num, den);
             if (set) {
@@ -2178,6 +2724,10 @@ static void shell_draw(EidosUiCtx *c, const Bt *b, const Shell *s, const char *p
         g_plate[i].w = l.own[i].w;
         g_plate[i].h = l.own[i].h;
     }
+    if (stack_clipped) {
+        ui_pop(c, 0, 0, &stack_clip);
+    }
+    rot_draw(c, b, &l);
     /* after your plates, and only with one: your balls are part of your
      * plate (a theme may put them on it), never up before it */
     if (s->n > 0) {
@@ -2281,6 +2831,54 @@ static void move_tile(EidosUiCtx *c, int x, int y, int w, int h, int type, const
             !enabled ? UI_EDGE2 : sel ? UI_WHITE : UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
 }
 
+/* A rotation's moves changing Pokemon: frames since the change (move screen), and how far below its place move
+ * tile i still is (it rises in MV_RISE_FRAMES, each tile two frames after the one before, eased out). */
+#define MV_RISE_FRAMES 9
+static int g_mv_rise_t = 1000;
+
+static int mv_rise(int i, int h)
+{
+    int t = g_mv_rise_t - 2 * i;
+    float u, e;
+
+    if (t >= MV_RISE_FRAMES) {
+        return 0;
+    }
+    u = t <= 0 ? 0.0f : (float)t / (float)MV_RISE_FRAMES;
+    e = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);
+    return (int)((float)(h + 4) * (1.0f - e) + 0.5f);
+}
+
+/* The enabled entry of `n` the arrow (dx, dy) goes to from `cur` by the places `at`: the nearest one that way (a step
+ * across costs `across_w` steps along), else, the arrow wrapping round, the farthest one the other way; -1 none. */
+static int near_entry(const int *enabled, int cur, const EidosUiRect *at, int n, int dx, int dy, int across_w)
+{
+    int pass, i;
+
+    for (pass = 0; pass < 2; pass++) {
+        int best = -1, best_cost = 0;
+
+        for (i = 0; i < n; i++) {
+            int ex = (at[i].x + at[i].w / 2) - (at[cur].x + at[cur].w / 2);
+            int ey = (at[i].y + at[i].h / 2) - (at[cur].y + at[cur].h / 2);
+            int along = ex * dx + ey * dy, across = ex * dy + ey * dx, cost;
+
+            if (i == cur || !enabled[i] || (pass == 0 ? along <= 0 : along >= 0)) {
+                continue;
+            }
+            cost = along + across_w * (across < 0 ? -across : across);    /* (wrapping: along < 0, the farthest least) */
+            if (best < 0 || cost < best_cost) {
+                best = i;
+                best_cost = cost;
+            }
+        }
+        if (best >= 0) {
+            return best;
+        }
+    }
+    return -1;
+}
+
 /* The arrows over a 2 x 2 sheet (entry = row * 2 + column): left and
  * right change the column, up and down the row; a disabled entry is not
  * a stop.  Returns the new entry, or -1. */
@@ -2298,26 +2896,11 @@ static int grid_step(const int *enabled, int cur, const EidosUiRect *at)
          * enabled entry in the arrow's direction */
         int dx = (k & BW_KEY_RIGHT) ? 1 : (k & BW_KEY_LEFT) ? -1 : 0;
         int dy = dx != 0 ? 0 : (k & BW_KEY_DOWN) ? 1 : (k & BW_KEY_UP) ? -1 : 0;
-        int i, best = -1, best_cost = 0;
 
         if (dx == 0 && dy == 0) {
             return -1;
         }
-        for (i = 0; i < 4; i++) {
-            int ex = (at[i].x + at[i].w / 2) - (at[cur].x + at[cur].w / 2);
-            int ey = (at[i].y + at[i].h / 2) - (at[cur].y + at[cur].h / 2);
-            int along = ex * dx + ey * dy, across = ex * dy + ey * dx, cost;
-
-            if (i == cur || !enabled[i] || along <= 0) {
-                continue;
-            }
-            cost = along + 2 * (across < 0 ? -across : across);
-            if (best < 0 || cost < best_cost) {
-                best = i;
-                best_cost = cost;
-            }
-        }
-        return best;
+        return near_entry(enabled, cur, at, 4, dx, dy, 2);
     }
     if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
         to = cur ^ 1;
@@ -2337,29 +2920,14 @@ static int near_step(const int *enabled, int cur, const EidosUiRect *at, int n)
     u32 k = eidos_ui_keys_pressed();
     int dx = (k & BW_KEY_RIGHT) ? 1 : (k & BW_KEY_LEFT) ? -1 : 0;
     int dy = dx != 0 ? 0 : (k & BW_KEY_DOWN) ? 1 : (k & BW_KEY_UP) ? -1 : 0;
-    int i, best = -1, best_cost = 0;
 
     eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
     if (dx == 0 && dy == 0) {
         return -1;
     }
-    for (i = 0; i < n; i++) {
-        int ex = (at[i].x + at[i].w / 2) - (at[cur].x + at[cur].w / 2);
-        int ey = (at[i].y + at[i].h / 2) - (at[cur].y + at[cur].h / 2);
-        int along = ex * dx + ey * dy, across = ex * dy + ey * dx, cost;
-
-        if (i == cur || !enabled[i] || along <= 0) {
-            continue;
-        }
-        /* (a step across counts four times one along: the rotate buttons sit a little to the side of a move, and
-         * the other button on the same row is the arrow's, Plasma) */
-        cost = along + 4 * (across < 0 ? -across : across);
-        if (best < 0 || cost < best_cost) {
-            best = i;
-            best_cost = cost;
-        }
-    }
-    return best;
+    /* (a step across counts four times one along: the rotate buttons sit a little to the side of a move, and
+     * the other button on the same row is the arrow's, Plasma) */
+    return near_entry(enabled, cur, at, n, dx, dy, 4);
 }
 
 /*
@@ -2836,7 +3404,7 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     Shell sh;
     UiBattleLayout l;
     const UiThemeOps *theme = ui_theme_active();
-    int i, hovered = -1, cur, struggle, th, g = 3, x0, info_y, rot, rot_slot = 0;
+    int i, hovered = -1, cur, struggle, th, x0, info_y, rot, rot_slot = 0;
     u8 *poke;
     MoveV mv[4];
     char prompt_buf[96];
@@ -2886,7 +3454,8 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             move_tile(c, l.move[2].x, l.move[2].y - 1, sw, th, 0, ui_tr("Struggle"), 1, 1, 1, 1);
         }
     } else {
-        int en[4];
+        int en[4], mv_clipped = 0;
+        EidosUiRect mv_clip;
 
         for (i = 0; i < 4; i++) {
             int usable = mv[i].id != 0 && mv[i].pp != 0 && b.in[0x25A + i] != 0;
@@ -2933,7 +3502,7 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                  * entries 5 and 6; its own d-pad reaches them, ov094 d_0220AEA4), each to the nearest entry that
                  * way where this screen draws them (#75: the arrows never left the moves) */
                 EidosUiRect at[7];
-                int on[7], k2, bw2 = (sh.pw - g) / 2, rby = info_y - 4 - 20;
+                int on[7], k2;
 
                 memset(at, 0, sizeof at);
                 for (k2 = 0; k2 < 4; k2++) {
@@ -2942,11 +3511,8 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 }
                 on[4] = 0;
                 for (k2 = 0; k2 < 2; k2++) {
-                    at[5 + k2].x = x0 + k2 * (bw2 + g);
-                    at[5 + k2].y = rby;
-                    at[5 + k2].w = bw2;
-                    at[5 + k2].h = 20;
-                    on[5 + k2] = b.in[0x25A + 5 + k2] != 0;
+                    at[5 + k2] = g_rot_btn[k2];
+                    on[5 + k2] = b.in[0x25A + 5 + k2] != 0 && g_rot_btn[k2].h > 0;
                 }
                 to = near_step(on, cur >= 0 && cur < 7 && on[cur] ? cur : 0, at, 7);
             } else {
@@ -2957,10 +3523,44 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 cur = to;
             }
         }
+        {
+            /* a rotation's other Pokemon's moves (a rotate button): the new
+             * tiles rise into place one after another inside the moves' area
+             * (mv_rise) instead of the old ones changing at once */
+            static int mv_slot = -1;
+            static u32 mv_start, mv_last;
+            u32 fl = 0;
+            int slot_now;
+
+            memcpy(&fl, b.in + 0x68, 4);
+            slot_now = rot ? (int)((fl >> 19) & 3u) : -1;
+            if (in->frame - mv_last > 2u) {
+                mv_slot = slot_now;             /* (the screen just opened: no rise) */
+                mv_start = in->frame - 60u;
+            } else if (slot_now != mv_slot) {
+                mv_slot = slot_now;
+                mv_start = in->frame;
+            }
+            mv_last = in->frame;
+            g_mv_rise_t = (int)(in->frame - mv_start);
+        }
+        if (g_mv_rise_t < MV_RISE_FRAMES + 6) {
+            int x0c = l.move[0].x, y0c = l.move[0].y, x1c = x0c, y1c = y0c;
+
+            for (i = 0; i < 4; i++) {
+                x0c = l.move[i].x < x0c ? l.move[i].x : x0c;
+                y0c = l.move[i].y < y0c ? l.move[i].y : y0c;
+                x1c = l.move[i].x + l.move[i].w > x1c ? l.move[i].x + l.move[i].w : x1c;
+                y1c = l.move[i].y + l.move[i].h > y1c ? l.move[i].y + l.move[i].h : y1c;
+            }
+            ui_push(c, 0, 0, &mv_clip);
+            ui_clip(c, x0c - 4, y0c - 2, x1c - x0c + 8, y1c - y0c + 4);
+            mv_clipped = 1;
+        }
         for (i = 0; i < 4; i++) {
             char name[40];
             int sel = g_click_cur < 0 && hovered >= 0 ? hovered == i : cur == i;
-            int x = l.move[i].x, y = l.move[i].y, tw = l.move[i].w, mh = l.move[i].h;
+            int x = l.move[i].x, y = l.move[i].y + mv_rise(i, l.move[i].h), tw = l.move[i].w, mh = l.move[i].h;
 
             if (mv[i].id == 0) {
                 if (theme->battle_move != NULL) {
@@ -2978,6 +3578,10 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 move_tile(c, x, y - (sel ? 1 : 0), tw, mh, mv[i].type, name, mv[i].pp,
                           mv[i].maxpp, sel, mv[i].pp != 0 && en[i]);
             }
+        }
+        if (mv_clipped) {
+            ui_pop(c, 0, 0, &mv_clip);
+            mv_clipped = 0;
         }
         {
             int shown = hovered >= 0 ? hovered : (cur >= 0 && cur < 4 ? cur : 0);
@@ -3018,27 +3622,30 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
     if (rot) {
-        /* the rotation: whose moves these are, and the game's two rotate
-         * buttons (sBtlvInputSectionData.da entries 5 and 6: x 0-80 and
-         * 80-160, y 152-192 on its screen) */
-        static const char *const lab[2] = { "Rotate left", "Rotate right" };
-        MonView m;
-        int bw2 = (sh.pw - g) / 2, by = info_y - 4 - 20, k;
+        /* the game's two rotate buttons (sBtlvInputSectionData.da entries 5
+         * and 6: x 0-80 and 80-160, y 152-192 on its screen) where the style
+         * has them (rot_place); lit under the pointer or the game's cursor
+         * (#75: the keys reach them too).  A press turns the player's
+         * Pokemon (sdk/battle_view.c), and the plates follow the order they
+         * stand in (rot_order) */
+        int k;
 
-        mon_view(poke, &m);
-        /* (its own name, as the prompt) */
-        ui_text(c, x0 + 2, by - 14 + ui_text_y(12, UI_FONT_SMALL), m.own, UI_WHITE, UI_EDGE,
-                UI_FONT_SMALL, 1);
+        g_rot_scr = eidos_ui_screen(in, 1);
         for (k = 0; k < 2; k++) {
-            int bx = x0 + k * (bw2 + g);
-            int st = hit(c, bx, by, bw2, 20);
-            /* lit: under the pointer, else under the game's cursor (#75: the keys reach it too) */
-            int lit = (st & EIDOS_UI_HOVER) != 0 || (hovered < 0 && cur == 5 + k);
+            const EidosUiRect *r = &g_rot_btn[k];
+            int st;
 
-            ui_panel(c, bx, by, bw2, 20, UI_CUT_TL | UI_CUT_BR, 5, lit ? UI_BODY2 : UI_BODY, lit ? UI_WHITE : UI_EDGE,
-                     230);
-            ui_text(c, bx + (bw2 - ui_text_w(ui_tr(lab[k]), UI_FONT_SMALL)) / 2, by + ui_text_y(20, UI_FONT_SMALL),
-                    ui_tr(lab[k]), UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
+            if (r->h == 0) {
+                continue;
+            }
+            st = hit(c, r->x, r->y, r->w, r->h);
+            g_rot_hot[k] = (st & EIDOS_UI_HOVER) != 0 || (hovered < 0 && cur == 5 + k);
+            if (rot_style() == UI_ROT_TABS) {
+                int s = r->w - 6 < ROT_RING ? r->w - 6 : ROT_RING;
+                int lift = rot_button_face(c, r, g_rot_hot[k]);
+
+                rot_ring(c, g_rot_scr, k, r->x + (r->w - s) / 2, r->y + (r->h - s) / 2 - lift, s, 255);
+            }
             if (st & EIDOS_UI_CLICK) {
                 tap_request(k == 0 ? 40 : 120, 172, bt_sig(&b, 2), in->frame);
             }

@@ -7,6 +7,9 @@ Each release's notes on GitHub start with its section here
 
 Fixes crashes and Bad Eggs caused by binding moves such as Sand Tomb, the Italian Poké Mart crash, Easy Chat crashes on European cartridges, and Pokémon Ranger battles clipping into the ground, while improving automatic battle placement in wild areas.
 
+### One-Screen Mode & UI
+- **Rotation Battles**: Rotate buttons now turn the player's three Pokémon around their circle using the game's native animation instead of swinging the camera, pressing Back rotates them back, and the chosen rotation no longer replays (#75). The buttons were redesigned per style: side Pokémon as icon buttons in Kosmos, side plates in Plasma, and arrow tabs beside the moves in Harmonia. Plates, moves, and buttons follow the displayed order, and side Pokémon on real maps keep their size while rotating. In one-screen mode the rotate buttons loop around, the plates turn as a carousel, and the moves slide in. Arrow keys on the battle menus wrap around.
+
 ### Real-Map Battles
 - **Wild Battle Placement**: Wild battles in areas without a hand-placed spot now start near the player's position and match their facing direction. Automatic placement keeps both Pokémon clear of walls, ledges, and raised ground, frames both Pokémon and the trainer within the battle camera's view, and limits camera rotation to 18 degrees.
 - **Trainer Battle Spots**: Added battle spots for 36 trainers that previously lacked them, including the three Pokémon Rangers in Pinwheel Forest whose Pokémon clipped into raised ground (#73). The update also covers trainers in Dreamyard, Chargestone Cave, Twist Mountain, Celestial Tower, and Routes 4 to 18.
