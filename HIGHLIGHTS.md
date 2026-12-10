@@ -5,6 +5,18 @@ image (tools/changelog_images.py). CHANGELOG.md has every change. Newest
 first. A release's section: a tagline of a few words, then six to eight
 lines. The image refuses more than fits.
 
+## 0.2.10
+
+Bad Egg fix, rebuilt PC Boxes, smoother Rotation Battles.
+
+- **Bad Egg Fix**: Sand Tomb and other binding moves no longer cause Bad Eggs or crashes on faint.
+- **Bad Egg Repair**: Loading a save restores recoverable Bad Eggs with their level, moves, and held item.
+- **PC Boxes**: One-screen PC Boxes are rebuilt for keyboard, controller, mouse, and touch.
+- **Rotation Battles**: Rotate buttons turn your Pokémon with the game's animation, and Back undoes it.
+- **Wild Battle Placement**: Real-map wild battles start where you stand, clear of walls and ledges.
+- **Custom Starters**: Mods can put their own species on the starter screen.
+- **Crashes & Freezes**: Fixes the Bag freeze, plus Italian Poké Mart, Easy Chat, and trainer intro crashes.
+
 ## 0.2.8
 
 ROM hacks, bigger mods, unlimited saves, faster consoles.

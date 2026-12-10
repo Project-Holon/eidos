@@ -43,6 +43,7 @@
 #include "mod_context.h"
 #include "mod_slot.h"
 #include "mod_state.h"
+#include "egg_repair.h"
 
 #include <string.h>
 
@@ -364,6 +365,9 @@ static void build_save_load(const BwEventCall *call, BwEventPayload *out)
     save = GAME_DATA_GetSaveControl(gameData);
     out->save_load.play_seconds = play_seconds_of_save(save);
     out->save_load.zone = save_zone(save);
+    /* the Bad Eggs of the binding move fault become Pokemon again, before
+     * a handler or the field sees the party (sdk/egg_repair.c) */
+    (void)bw_egg_repair_save_loaded(gameData, out->save_load.zone, NULL);
 
     /*
      * The field context is reset here (docs/mod-payloads.md, section 1):

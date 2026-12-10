@@ -5,7 +5,7 @@ Each release's notes on GitHub start with its section here
 
 ## 0.2.10
 
-Fixes crashes and Bad Eggs caused by binding moves such as Sand Tomb, the Italian Poké Mart crash, Easy Chat crashes on European cartridges, and Pokémon Ranger battles clipping into the ground, while improving automatic battle placement in wild areas.
+Bad Egg fix and repair, rebuilt one-screen PC Boxes, Rotation Battle controls, and crash fixes.
 
 ### One-Screen Mode & UI
 - **Rotation Battles**: Rotate buttons now turn the player's three Pokémon around their circle using the game's native animation instead of swinging the camera, pressing Back rotates them back, and the chosen rotation no longer replays (#75). The buttons were redesigned per style: side Pokémon as icon buttons in Kosmos, side plates in Plasma, and arrow tabs beside the moves in Harmonia. Plates, moves, and buttons follow the displayed order, and side Pokémon on real maps keep their size while rotating. In one-screen mode the rotate buttons loop around, the plates turn as a carousel, and the moves slide in. Arrow keys on the battle menus wrap around.
@@ -23,6 +23,7 @@ Fixes crashes and Bad Eggs caused by binding moves such as Sand Tomb, the Italia
 - **Bag Freeze with a Dubious Disc or Razor Claw**: Fixed the Bag freezing whenever the cursor was on a Dubious Disc or a Razor Claw, in every language. At startup the game mistook these two items' icon numbers for code addresses and overwrote them. The same fault corrupted one entry of the battle recording mode table.
 - **Special Move Icon**: Fixed the special move category icon using the physical icon's red and orange palette in the one-screen interface. It now uses its own blue palette.
 - **Binding Moves**: Fixed a bug on 64-bit builds since 0.2.8 where a Pokémon fainting while trapped by a binding move (Sand Tomb, Wrap, Bind, Fire Spin, Whirlpool, Clamp, or Magma Storm) crashed the game or turned into a Bad Egg in the party after battle. Also fixed the end-of-turn trap damage message showing "-----" instead of the move's name.
+- **Bad Egg Repair**: Added save-load repair for the Bad Eggs that the binding move bug left in the party and PC Boxes, restoring each when its moves, Exp., and the Pokédex's caught list identify one species. Eggs with zero or multiple matches stay unchanged. Restored Pokémon keep Exp. (and level), moves, PP, PP Ups, and held item. They get a new nature, ability, and IVs, with 0 EVs and you as trainer. Gender follows the Pokédex when it has seen only one gender.
 - **Italian Poké Mart**: Fixed a crash when opening Buy at any Poké Mart in Italian Black and White, caused by the shop's window templates and item lists missing from the Italian cartridge address maps.
 - **Easy Chat Word Input**: Fixed crashes in the Easy Chat word picker (interview answers, greetings and Mail) on French, Spanish and Italian Black. The word-group table was missing on French and Spanish, and word lists longer than their English counterparts were truncated on every European cartridge. Longer lists are now read in full from the cartridge.
 - **Post-Catch Nickname Prompt**: Fixed `NO` staying highlighted after pressing A or B while the "Give a nickname?" prompt was still printing (#74). The highlight now follows the cursor.
