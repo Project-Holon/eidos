@@ -4510,6 +4510,10 @@ static void set_safe(const EidosUiFrame *in)
     g_ctx.bar_top = -1;
 }
 
+#ifdef EIDOS_PS4
+int eidos_ps4_fps(void);     /* engine/platform/plat_sdlgpu.c */
+
+#endif
 void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
                     const EidosUiCanvas **canvas)
 {
@@ -4906,5 +4910,14 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     keep_prev(&g_canvas);
     /* the phone's controller over all of it, never in the kept picture */
     ui_touchpad_draw(&g_ctx, in, &g_canvas);
+#ifdef EIDOS_PS4
+    if (eidos_settings_get(EIDOS_OPT_FPS) != 0) {
+        char t[16];
+
+        snprintf(t, sizeof t, "%d FPS", eidos_ps4_fps());
+        ui_fill(&g_ctx, 0, 0, ui_text_w(t, UI_FONT_SMALL) + 6, 13, UI_RAW(0x000000u), 170);
+        ui_text(&g_ctx, 3, ui_text_y(13, UI_FONT_SMALL), t, UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
+    }
+#endif
     *canvas = &g_canvas;
 }
