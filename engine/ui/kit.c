@@ -1468,6 +1468,12 @@ void ui_def_row(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hov
     ui_panel(c, x, y, w, h, CUT_DEF, 4, fill, edge, 255);
 }
 
+int ui_def_row_label(EidosUiCtx *c, int x, int y, const char *label, int lit, int enabled, int font)
+{
+    (void)lit;
+    return ui_text(c, x + 7, y, label, enabled ? UI_WHITE : UI_EDGE2, UI_EDGE, font, 1);
+}
+
 void ui_def_message(EidosUiCtx *c, int x, int y, int w, const char *utf8)
 {
     ui_panel(c, x, y, w, 30, CUT_DEF, 6, UI_BODY, UI_EDGE, 215);

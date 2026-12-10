@@ -149,6 +149,7 @@ void rx_panel(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u3
 void rx_header(EidosUiCtx *c, int x, int y, int w, const char *title, const char *sub, const char *right,
                u32 accent);
 void rx_row(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hover, const UiTheme *t);
+int  rx_row_label(EidosUiCtx *c, int x, int y, const char *label, int lit, int enabled, int font);
 void rx_menu_row(EidosUiCtx *c, int x, int y, int w, const char *label, const UiImage *icon, int selected,
                  int hover);
 void rx_message(EidosUiCtx *c, int x, int y, int w, const char *utf8);

@@ -384,6 +384,11 @@ void ui_scrollbar(EidosUiCtx *c, int x, int y, int h, int first, int shown,
                   int total, u32 accent);
 void ui_row(EidosUiCtx *c, int x, int y, int w, int h, int selected,
             int hover, const UiTheme *t);
+/* A ui_row's label: at the row's left `x` (the style keeps it clear of its
+ * cap), in the ink its surface wants when the row is chosen or under the
+ * pointer (`lit`), dim when `enabled` is 0.  Returns its right end. */
+int ui_row_label(EidosUiCtx *c, int x, int y, const char *label, int lit,
+                 int enabled, int font);
 void ui_message(EidosUiCtx *c, int x, int y, int w, const char *utf8);
 void ui_toast(EidosUiCtx *c, int x, int y, const char *utf8, const UiImage *icon);
 /* A mod's pop-up in the style in force: its width (the style's) and height

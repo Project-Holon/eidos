@@ -73,11 +73,11 @@ The "Reached from" column gives the code that starts the proc.
 | Egg hatching | `ov215/egg_demo_main.c`, `egg_demo_graphic.c:219` | walking with an egg, `ov010/symbol_map.c:452` | **none** | P1 |
 | Move relearner | `ov173/poke_summary_main.c:348` (`gMoveRelearnProcData`) | Mistralton move relearner, `scrcmd_proc.c:1966` `SCRCMD_PROC_CallMoveRelearn` (move list from `ov010/waza_oshie.c`) | **none** | P1 |
 | Move tutor | same proc as the relearner (`ov173`), different move list (scripts) | tutors in Driftveil, Nacrene and the others | **none** | P2 |
-| Party select for scripts (daycare, tutor, trade, gift checks) | `ov091` in a script mode; `ov021/party_select_list.c:214` for the two-party list | scripts, `scrcmd_proc.c:2348` daycare | **part** (`party list` if it matches the mode; check) | P1 |
+| Party select for scripts (daycare, tutor, trade, gift checks) | `ov091` in a script mode; `ov021/party_select_list.c:214` for the two-party list | scripts, `scrcmd_proc.c:2348` daycare | **yes** (`party list`: mode 3, a script's pick such as an in-game trade's, #77) | P1 |
 | In-game NPC trade | `ov119/pokemontrade_proc.c:3355` + demos `ov117`, `ov118` | `ov021/fld_trade.c:193` and scripts | **none** | P1 |
 | Pokemon Mart (buy) | `ov021/scrcmd_proc_fld.c:1022` `SCRCMD_PROC_FLD_StepShop` | Mart clerk | **yes** (`shop`) | P1 |
 | Mart (sell) | the Bag in sell mode (`ov070`, `ITEMMENU_TaskSell*`) | Mart clerk, SELL | **yes** (`bag` handles the sell tasks) | P1 |
-| PC boxes | `ov170/box2_main.c:443` | PC, `scrcmd_proc_fld.c:2000` | **yes** (`pc`) | P1 |
+| PC boxes | `ov170/box2_main.c:443`; in the one-screen layout the proc runs the port's box program (`engine/ui/pc_box.c`, `stubs/ov/patch_ov170_box2_main.c`, #78) | PC, `scrcmd_proc_fld.c:2000`, Game Sync (mode 5) | **yes** (`pc`: every mode, the box list, wallpapers, names, marks, items, release, tuck in) | P1 |
 | PC menu (whose PC, deposit/withdraw/move) | field script list | PC | **yes** (`field` script list) | P1 |
 | Hall of Fame viewer (PC) | `ov171/dendou_view.c:374` | PC, Professor's PC, `scrcmd_sub_proc_events.c:226` | **none** | P2 |
 | Mail | `ov136/mailsys.c:246`, `mailview.c` | Bag (read), give mail, `event_field_proclink.c:999` | **none** | P2 |
@@ -245,7 +245,6 @@ Items found after the first version, or settled by re-reading the recipes:
 | Battle ability announcement (the "name plate" that pops up with a Pokemon's Ability) | `ov093/btlv_scu.c:2794` `BTLV_SCU_StartNamePlate` and the `*NamePlate*` functions after it | check: `recipe_battle.c` does not mention it, so it is probably DS pixels under `battle_plain` | P1 |
 | Battle entry scenes (wild appear, trainer intro, send-out) | `ov093/btlv_scu.c` `BTLV_SCU_ProcEntry*`, `BTLV_SCU_Phase*` | `battle_plain` (messages); check the trainer intro text | P1 |
 | Battle HP and EXP gauges, level-up stat panel, party ball window | `ov094/btlv_gauge.c`, `ov093/btlv_scu.c:3234` ball window | **yes** (`battle_*` plates, `recipe_battle.c` level-up panel) | P1 |
-| PC: Tuck in (Dream World), the game's own box list, wallpaper and marking panels | `ov170/box2_*.c` | **none**: `pc` shows the DS screens for these on purpose (`recipe_pc.c` header) | P2 |
 | Shop paying in BP (Battle Subway exchange) | `scrcmd_proc_fld.c` `SCRCMD_PROC_FLD_GetShopCurrency` | **yes** (`shop` reads the BP flag) | P2 |
 | Summary "forget a move" (level up, Rare Candy, TM) | `ov131/p_sta_skill.c` | **yes** (`party list` and `pokemon summary` handle the skill mode) | P1 |
 | Key items with a screen of their own: Prop Case, Pal Pad | not located in this pass (the Bag's key item dispatch, `ov010/field_skill_check.c` field link table, is not named) | check | P2 |

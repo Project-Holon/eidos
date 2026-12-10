@@ -2357,6 +2357,63 @@ static void refuse_box_move(BwEventCall *call)
 }
 
 /*
+ * The same three events from the one-screen PC's own box program
+ * (engine/ui/pc_box.c), which moves and releases through the save's
+ * functions and not through BOX2_MAIN_UpdateBoxSlots or
+ * BOX2_MAIN_ClearSlot: the payloads the rows above build, made from the
+ * places it names.  Each returns 1 when a handler refused the change.
+ */
+int bw_mod_event_box_deposit(void *party, u32 party_pos, u32 box, u32 slot)
+{
+    BwEventPayload p;
+
+    memset(&p, 0, sizeof(p));
+    mon_ref(&p.box_deposit.mon, (u8)BW_MON_PARTY, 0u, 0u, (u8)party_pos,
+            party_member((struct Party *)party, party_pos));
+    p.box_deposit.box = (u8)box;
+    p.box_deposit.slot = (u8)slot;
+    return bw_mod_event_fire(BW_EVENT_BOX_DEPOSIT, &p);
+}
+
+int bw_mod_event_box_withdraw(void *box_save, u32 box, u32 slot)
+{
+    BwEventPayload p;
+
+    memset(&p, 0, sizeof(p));
+    mon_ref(&p.box_withdraw.mon, (u8)BW_MON_BOX, 0u, (u8)box, (u8)slot,
+            box_save != NULL && BOX_SAVEDATA_GetPokemon != NULL
+                ? BOX_SAVEDATA_GetPokemon((struct GameData *)box_save, box, slot) : NULL);
+    p.box_withdraw.box = (u8)box;
+    p.box_withdraw.slot = (u8)slot;
+    return bw_mod_event_fire(BW_EVENT_BOX_WITHDRAW, &p);
+}
+
+/* slot: a box slot of `box`, or BW_PORT_BOX_PARTY_BASE + a party position */
+int bw_mod_event_box_release(void *box_save, void *party, u32 box, u32 slot)
+{
+    BwEventPayload p;
+
+    memset(&p, 0, sizeof(p));
+    if (slot < BW_PORT_BOX_PARTY_BASE) {
+        struct BoxPokemon *boxMon = box_save != NULL && BOX_SAVEDATA_GetPokemon != NULL
+            ? BOX_SAVEDATA_GetPokemon((struct GameData *)box_save, box, slot) : NULL;
+
+        mon_ref(&p.mon_release.mon, (u8)BW_MON_BOX, 0u, (u8)box, (u8)slot, boxMon);
+        if (boxMon != NULL && POKE_TOOL_GetBoxValue != NULL) {
+            p.mon_release.species = (u16)POKE_TOOL_GetBoxValue(boxMon, BW_PORT_FIELD_SPECIES, 0u);
+        }
+    } else {
+        struct PokemonParam *mon = party_member((struct Party *)party, slot - BW_PORT_BOX_PARTY_BASE);
+
+        mon_ref(&p.mon_release.mon, (u8)BW_MON_PARTY, 0u, 0u, (u8)(slot - BW_PORT_BOX_PARTY_BASE), mon);
+        if (mon != NULL) {
+            p.mon_release.species = (u16)POKE_TOOL_GetPartyValue(mon, BW_PORT_FIELD_SPECIES, 0u);
+        }
+    }
+    return bw_mod_event_fire(BW_EVENT_MON_RELEASE, &p);
+}
+
+/*
  * party.swap: two party positions change places (POKEPARTY_SwapMembers).
  * The two positions are the call's own arguments.  The row fires outside
  * the box update (BOX2_MAIN_UpdateBoxSlots), which fires its own events

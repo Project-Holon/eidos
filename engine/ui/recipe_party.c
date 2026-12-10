@@ -668,7 +668,8 @@ static int party_match(void)
     /* The plain list, the use-an-item list and the give-an-item list; the
      * list that teaches a move, the battle order list and the like keep
      * the DS screens. */
-    if (v.mode != 0 && v.mode != 1 && v.mode != 5 && v.mode != 6 && v.mode != 7 && v.mode != 8 && v.mode != 9
+    if (v.mode != 0 && v.mode != 1 && v.mode != 3 && v.mode != 5 && v.mode != 6 && v.mode != 7 && v.mode != 8
+        && v.mode != 9
         && v.mode != 16
         && v.mode != 21 && v.mode != 22 && v.mode != 23 && v.mode != 25 && rds32(v.work, PL_RESTORE18) == 0) {
         /* a mode with no screen here (POKELIST_StartMode has 3, 10 to 12,
@@ -693,6 +694,8 @@ static int party_match(void)
      * mode 1: the Pokemon a link battle enters (the Union Room's
      * Colosseum), with CONFIRM alone;
      * mode 21: the Egg the Spin Trade takes (no back button);
+     * mode 3: the Pokemon a script takes (EVENT_POKE_STATUS_CreatePokeSelectEvent:
+     * an in-game trade's, #77);
      * mode 25: the Pokemon a script takes with CONFIRM, SUMMARY and QUIT
      * (the Musical's dress-up; #50's log line named it);
      * mode 9: the Pokemon the Bag gives an item to (pokelist.c: the
@@ -752,7 +755,7 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
         if (v->mode == 21) {
             idx = 0xA2;                 /* What will you do with the Egg? */
         } else if (first == 0 || first == 3 || first == 6 || (first >= 16 && first <= 19)
-            || v->mode == 1 || v->mode == 22 || v->mode == 23 || v->mode == 25) {
+            || v->mode == 1 || v->mode == 3 || v->mode == 22 || v->mode == 23 || v->mode == 25) {
             idx = 18;
         } else {
             idx = 19;
@@ -2073,8 +2076,8 @@ static void draw_ribbon_page(EidosUiCtx *c, const SummaryView *s, int x, int y, 
                &UI_THEME_PARTY);
         if (no < RIBBON_ROWS) {
             (void)msg_text(BANK_RIBBON, rd16(tab, 16u * no + 8), name, (int)sizeof name, 0);
-            ui_text(c, r.x + 7, r.y + ui_text_y(rowh, UI_FONT_LARGE), name, UI_WHITE, UI_EDGE,
-                    UI_FONT_LARGE, 1);
+            ui_row_label(c, r.x, r.y + ui_text_y(rowh, UI_FONT_LARGE), name,
+                         idx == g_ribbon_sel || (hit & EIDOS_UI_HOVER) != 0, 1, UI_FONT_LARGE);
         }
     }
     ui_scrollbar(c, x + listw - 6, y + 4, h - 8, g_ribbon_scroll, rows, n, UI_SKY);

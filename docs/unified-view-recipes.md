@@ -1035,6 +1035,12 @@ Badge screen (`VIEWER_TEXT`): touch handling is in `VIEWER_ACTOR_*` (`ov111/view
 
 ## 11. PC boxes (ov170, "BOX2")
 
+Since #78 the one-screen layout does not drive this app: the proc's Init, Main and Exit
+(`stubs/ov/patch_ov170_box2_main.c`) run the port's own box program (`engine/ui/pc_box.c`) when
+the box opens in the one-screen layout, and `engine/ui/recipe_pc.c` draws it.  The program keeps
+BOX2's rules and its order of save calls; the facts below describe the game's own app, which
+the DS layouts still run.
+
 ### Detection
 
 - Overlay 170 loaded (`ov170/box2_main.c:442` `BOX2_MAIN_Init` runs as the proc init; the overlay is ov170 per `docs/unified-view-inventory.md` section 3.10). The proc is the PC box app, pushed on the game system's proc stack.

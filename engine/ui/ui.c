@@ -593,6 +593,21 @@ static u8 *g_fade_from;          /* the old scene's last picture          */
 static u8 *g_before;             /* the scene before this one, its last
                                     picture: what an app goes back to       */
 static int g_before_w, g_before_h;
+static int g_before_k;           /* the scale it was drawn at              */
+static int g_prev_k;             /* the scale of g_prev                    */
+/* The scenes under the one on show, oldest first, each with its last picture
+ * at its own size and scale (g_before is the last one's).  An app's own
+ * screens (the box's summary and bag) go on top and come off when the app is
+ * back: the box then closes to the field, not to the bag it showed last.  The
+ * pictures are never resized: a scene drawn at scale 3 and shrunk to another
+ * scene's canvas and back lost rows of its letters. */
+#define HIST_MAX 6
+static struct {
+    const void *scene;
+    u8 *px;
+    int w, h, k;
+} g_hist[HIST_MAX];
+static int g_nhist;
 static const void *g_shown;      /* the last scene a recipe drew          */
 static int g_fade_w, g_fade_h, g_fade_left;
 static int g_ring_x = -1, g_ring_y, g_ring_age;
@@ -709,10 +724,14 @@ static int back_in_world(void)
 /* While an app closes: its own last picture for the first frames, then the
  * scene it goes back to (crossfading to it once).  Returns whether the
  * scene before is the one on show. */
+static int before_due(void)
+{
+    return (bw_input_frame_number() - g_leave_frame >= LEAVE_OWN_FRAMES || back_in_world()) && g_before != NULL;
+}
+
 static int leave_picture(EidosUiView *view)
 {
-    if ((bw_input_frame_number() - g_leave_frame >= LEAVE_OWN_FRAMES || back_in_world()) && g_before != NULL
-        && g_before_w == g_canvas.w && g_before_h == g_canvas.h) {
+    if (before_due() && g_before_w == g_canvas.w && g_before_h == g_canvas.h) {
         if (!g_before_shown) {
             g_before_shown = 1;
             fade_start();
@@ -930,9 +949,11 @@ static void leave_check(EidosUiView *view)
     int fading_out = dark > g_dark_prev || dark >= 16u || g_fade_rising;
 
     if (ui_getenv("EIDOS_UI_FADE_LOG") != NULL && (dark != 0u || g_dark_prev != 0u || g_holding || g_leaving || g_fade_left > 0)) {
-        fprintf(stderr, "eidos: ui fade: frame %u scene %s dark %u (before %u) holding %d leaving %d ending %d fade left %d\n",
+        fprintf(stderr, "eidos: ui fade: frame %u scene %s dark %u (before %u) holding %d leaving %d ending %d fade left %d"
+                " canvas %dx%d k %d, last %dx%d k %d, before %dx%d k %d\n",
                 (unsigned)bw_input_frame_number(), g_scene != NULL ? g_scene : "-", (unsigned)dark, (unsigned)g_dark_prev, g_holding,
-                g_leaving, app_ending(), g_fade_left);
+                g_leaving, app_ending(), g_fade_left, g_canvas.w, g_canvas.h, g_k, g_prev_w, g_prev_h, g_prev_k,
+                g_before_w, g_before_h, g_before_k);
     }
     if (view->blur && !g_leaving && app_ending()) {
         g_leaving = 1;
@@ -2374,6 +2395,8 @@ static void debug_script(void)
  *                 field's step check starts, SYMBOL_MAP_CreatePokeEventTask)
  *   "box M"       the PC's boxes in mode M (as the PC's script command opens
  *                 them: 0 organize, 1 withdraw, 2 deposit, ...)
+ *   "pokesel"     the party list a script opens to take a Pokemon (list
+ *                 mode 3, an in-game trade's: EVENT_POKE_STATUS_CreatePokeSelectEvent)
  *   "dowsing"     the Dowsing Machine on the lower screen, as using the
  *                 item does (FIELD_SUBSCREEN_RequestMode, mode 6)
  *   "union"       into the Union Room, as its receptionist's script does
@@ -2390,6 +2413,8 @@ static void debug_script(void)
  *                 partner's), for the trade screen's tests
  * The save these run on is a test copy: the game clear saves. */
 extern void *ov010_EVENT_GAMECLEAR_Create(void *gsys, u32 mode) __attribute__((weak));
+extern void *ov010_EVENT_POKE_STATUS_CreatePokeSelectEvent(void *gsys, u16 *retDecided, u16 *retSlot)
+    __attribute__((weak));
 extern void *ov021_SCRCMD_CreateSubProcEvent(void *gsys, u32 procId, u16 *result) __attribute__((weak));
 extern int ov021_FIELD_SUBSCREEN_RequestMode(void *subscreen, u32 mode) __attribute__((weak));
 extern void *ov021_FLD_TRADE_CreateEvent(void *gsys, u32 tradeId, u32 partyIndex) __attribute__((weak));
@@ -2543,6 +2568,12 @@ static void debug_open(void)
         boxp->mode = (int)a;
         ev = FIELD_STATUS_CreateSubProcNoFadeCallbackEvent(gs, fm, 170, bw_dsref_ov021_d_021EF78C, boxp,
                                                            debug_open_done, NULL);
+    } else if (strcmp(what, "pokesel") == 0 && ov010_EVENT_POKE_STATUS_CreatePokeSelectEvent != NULL) {
+        /* the party list a script opens to take a Pokemon (an in-game
+         * trade's, #77: scrcmd_pokemon_fld.c, list mode 3) */
+        static u16 decided, slot;
+
+        ev = ov010_EVENT_POKE_STATUS_CreatePokeSelectEvent(gs, &decided, &slot);
     } else if (strcmp(what, "card") == 0 && ov010_TRCARD_SYS_CreateViewWork != NULL
                && FIELD_STATUS_CreateSubProcCallbackEvent != NULL) {
         /* the Trainer Card, as the field menu's entry opens it (the menu's
@@ -3957,6 +3988,8 @@ void __wrap_PM_VOICE_StopFinished(void)
 #endif
 #define MODAL_FADE_FRAMES 90
 static u32 g_modal_age = MODAL_FADE_FRAMES;
+static int g_kept_zone = -1;            /* the map the platform's kept world picture shows */
+extern int eidos_ui_field_zone(void) __attribute__((weak));     /* recipe_field.c */
 static EidosUiView g_last_view;
 static int g_last_view_ok;
 static int g_gap;
@@ -3981,17 +4014,80 @@ static void refit(u8 **px, int *pw, int *ph, int w, int h)
     if (n == NULL) {
         return;
     }
+    /* each new pixel the mean of the old pixels it covers (at least one):
+     * a picture made smaller keeps its letters as a blur, where one pixel
+     * picked from each block dropped whole rows and columns of them */
     for (y = 0; y < h; y++) {
-        int sy = y * *ph / h;
+        int y0 = y * *ph / h, y1 = (y + 1) * *ph / h;
 
+        if (y1 <= y0) {
+            y1 = y0 + 1;
+        }
         for (x = 0; x < w; x++) {
-            memcpy(n + ((size_t)y * w + x) * 4, *px + ((size_t)sy * *pw + x * *pw / w) * 4, 4);
+            int x0 = x * *pw / w, x1 = (x + 1) * *pw / w, sx, sy, k;
+            u32 sum[4] = { 0, 0, 0, 0 }, cnt = 0;
+
+            if (x1 <= x0) {
+                x1 = x0 + 1;
+            }
+            for (sy = y0; sy < y1; sy++) {
+                for (sx = x0; sx < x1; sx++) {
+                    const u8 *s = *px + ((size_t)sy * *pw + sx) * 4;
+
+                    for (k = 0; k < 4; k++) {
+                        sum[k] += s[k];
+                    }
+                    cnt++;
+                }
+            }
+            for (k = 0; k < 4; k++) {
+                n[((size_t)y * w + x) * 4 + k] = (u8)(sum[k] / cnt);
+            }
         }
     }
     free(*px);
     *px = n;
     *pw = w;
     *ph = h;
+}
+
+/* The scene on show changes from g_shown to r: back to a scene under it (the
+ * ones above it are closed), or a new one over it (g_shown's last picture,
+ * g_prev, kept as it was drawn).  Called before g_prev is fitted to r's
+ * canvas. */
+static void history_step(const void *r)
+{
+    int i;
+
+    for (i = 0; i < g_nhist && g_hist[i].scene != r; i++) {
+    }
+    if (i < g_nhist) {
+        while (g_nhist > i) {
+            free(g_hist[--g_nhist].px);
+        }
+    } else if (g_shown != NULL && g_prev != NULL && g_prev_w > 0 && g_prev_h > 0) {
+        size_t n = (size_t)g_prev_w * (size_t)g_prev_h * 4;
+        u8 *px = (u8 *)malloc(n);
+
+        if (px != NULL) {
+            if (g_nhist == HIST_MAX) {
+                free(g_hist[0].px);
+                memmove(&g_hist[0], &g_hist[1], sizeof g_hist[0] * (HIST_MAX - 1));
+                g_nhist--;
+            }
+            memcpy(px, g_prev, n);
+            g_hist[g_nhist].scene = g_shown;
+            g_hist[g_nhist].px = px;
+            g_hist[g_nhist].w = g_prev_w;
+            g_hist[g_nhist].h = g_prev_h;
+            g_hist[g_nhist].k = g_prev_k;
+            g_nhist++;
+        }
+    }
+    g_before = g_nhist > 0 ? g_hist[g_nhist - 1].px : NULL;
+    g_before_w = g_nhist > 0 ? g_hist[g_nhist - 1].w : 0;
+    g_before_h = g_nhist > 0 ? g_hist[g_nhist - 1].h : 0;
+    g_before_k = g_nhist > 0 ? g_hist[g_nhist - 1].k : 0;
 }
 
 static void fade_start(void)
@@ -4138,6 +4234,7 @@ static void keep_prev(EidosUiCanvas *cv)
         g_prev_h = g_prev != NULL ? cv->h : 0;
         shown_ok = 0;
     }
+    g_prev_k = g_k;
     if (g_prev == NULL) {
         return;
     }
@@ -4556,29 +4653,27 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     if (g2d_hw_hide_main_bgs != NULL) {
         g2d_hw_hide_main_bgs(0);
     }
+    if (r == NULL && g_last_view_ok && g_gap < GAP_FRAMES && g_leaving && before_due() && g_before_k > 0
+        && g_before_k != g_k) {
+        /* an app closing back to the scene before (leave_picture): the
+         * canvas at that scene's scale, so its picture is copied as it was */
+        g_k = g_before_k;
+        w = (in->win_w + g_k - 1) / g_k;
+        h = (in->win_h + g_k - 1) / g_k;
+        ui_begin(&g_ctx, &g_canvas, w, h, g_k);
+        set_safe(in);
+        read_mouse(in);
+    }
+    if (r != NULL && r != g_shown) {
+        /* the scenes before this one: an app closing goes back to the last,
+         * and shows it at once while the game fades and loads */
+        history_step(r);
+        g_shown = r;
+    }
     /* the pictures kept from earlier frames, at this canvas's size (the
      * scale changed with the scene): the crossfades still find them */
     refit(&g_prev, &g_prev_w, &g_prev_h, w, h);
-    refit(&g_before, &g_before_w, &g_before_h, w, h);
     refit(&g_fade_from, &g_fade_w, &g_fade_h, w, h);
-    if (r != NULL && r != g_shown) {
-        /* keep the scene before this one: an app closing goes back to it,
-         * and shows it at once while the game fades and loads */
-        if (g_prev != NULL && g_shown != NULL) {
-            size_t n = (size_t)g_prev_w * (size_t)g_prev_h * 4;
-
-            if (g_before == NULL || g_before_w != g_prev_w || g_before_h != g_prev_h) {
-                free(g_before);
-                g_before = (u8 *)malloc(n);
-            }
-            if (g_before != NULL) {
-                memcpy(g_before, g_prev, n);
-                g_before_w = g_prev_w;
-                g_before_h = g_prev_h;
-            }
-        }
-        g_shown = r;
-    }
     if (r != g_last) {
         if (r != NULL) {
             g_leaving = 0;      /* a gap keeps it: the app is still closing */
@@ -4737,14 +4832,39 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
      * game's fade to black, and closes the same way back to the field.  The
      * one-screen world does not take those fades: the modal moves over the
      * world, which stays as it was, for a while after a modal too (the
-     * field fading back in). */
-    if (view->mode == EIDOS_VIEW_WORLD) {
-        if (view->blur || view->no_fade) {
-            g_modal_age = 0;
-        } else if (g_modal_age < MODAL_FADE_FRAMES) {
+     * field fading back in).  A full-screen app (the PC boxes) counts as a
+     * modal too: the field it closes to fades in under its last picture,
+     * and showed a frame of that fade between the picture and the field. */
+    const int field_zone = eidos_ui_field_zone != NULL ? eidos_ui_field_zone() : -1;
+
+    if (view->blur || view->no_fade) {
+        g_modal_age = 0;
+    } else if (view->mode == EIDOS_VIEW_WORLD) {
+        if (g_modal_age < MODAL_FADE_FRAMES) {
             g_modal_age++;
             view->no_fade = 1;
+            if (game_darkness() != 0u && field_zone >= 0 && field_zone == g_kept_zone) {
+                /* the field still fading in: its kept picture covers it
+                 * until the fade is over (no_fade leaves out the master
+                 * brightness, not the darken blend in the field's own
+                 * screen, which showed a dark frame after the PC boxes).
+                 * Laid over the live world, not held in its place: a held
+                 * world is not drawn, and came back black for two frames
+                 * and then from an old camera. */
+                view->cap_mix = 16;
+            }
         }
+    }
+    if (view->mode == EIDOS_VIEW_WORLD && !view->blur && view->cap_mix == 0 && field_zone >= 0) {
+        /* (the platform keeps the live world's picture on such frames: it
+         * shows this map; after Fly or an Escape Rope the field fades in on
+         * another, and is not covered with the old one) */
+        g_kept_zone = field_zone;
+    }
+    if (ui_getenv("EIDOS_UI_FADE_LOG") != NULL && (g_modal_age < MODAL_FADE_FRAMES || view->no_fade)) {
+        fprintf(stderr, "eidos: ui view: frame %u mode %d blur %d no_fade %d hold_world %d modal age %u\n",
+                (unsigned)bw_input_frame_number(), (int)view->mode, view->blur, view->no_fade, view->hold_world,
+                (unsigned)g_modal_age);
     }
     {
         /* the blur behind a modal eases in and out (eight frames) instead

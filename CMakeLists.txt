@@ -653,6 +653,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_wasm.c       # code mods built for wasm (WAMR, docs/mod-code-wasm.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_title.c     # title menu hook state (docs/hooks.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_text.c       # the one-screen text boxes and the talk balloons
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_box.c        # the PC boxes' proc hands over to the one-screen box program (#78)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_dressup.c    # the one-screen Musical dress-up's flag (stubs/ov/patch_ov133_dup_fitting.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_catch.c      # the one-screen catch card's flag (stubs/ov/patch_ov207_zukan_toroku_graphic.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_hof.c        # the one-screen Hall of Fame's flag, camera and stage (stubs/ov/patch_ov180_hall_of_fame_scene.c, _sprites.c)
@@ -1301,6 +1302,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_party.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_menus.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_pc.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/pc_box.c         # the PC boxes' own program (#78)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_input.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_keyboard.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_field.c
@@ -3697,29 +3699,12 @@ target_include_directories(test_ui_input PRIVATE
 target_link_libraries(test_ui_input PRIVATE eidos)
 add_test(NAME test_ui_input COMMAND test_ui_input ${BW_DATA_ROOT_ABS})
 
-# The PC boxes recipe (engine/ui/recipe_pc.c): the test includes the recipe's
-# source with BW_PC_TEST, builds stand-ins for the game's structs and
-# functions (a box task, a party, two boxes, the window frames, the bottom
-# screen's pixels), runs the recipe at several canvas sizes, checks the taps
-# its clicks and drags make and writes the pictures when UI_PC_OUT names a
-# directory.
-add_executable(test_ui_pc ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_pc.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/kit.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/touchpad.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_debug.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_plasma.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw_kit.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_icons.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_sprites.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_test_avatar.c)
+# The PC boxes' program (engine/ui/pc_box.c, #78): the test includes its
+# source with stand-ins for the game's save, party and bag functions and the
+# mod events, and checks the rules, the moves, a release, the items and
+# leaving, request by request as the interface sends them.
+add_executable(test_ui_pc ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_pc.c)
 target_include_directories(test_ui_pc PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar)
-target_link_libraries(test_ui_pc PRIVATE eidos)
-add_test(NAME test_ui_pc COMMAND test_ui_pc ${BW_DATA_ROOT_ABS})
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui)
+add_test(NAME test_ui_pc COMMAND test_ui_pc)

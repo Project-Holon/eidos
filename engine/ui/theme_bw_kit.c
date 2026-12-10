@@ -665,6 +665,12 @@ void rx_row(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hover, 
     }
 }
 
+/* A rx_row's label: clear of the cap (it ends at x + 7, Plasma's leaning one at x + 8), dark on the white. */
+int rx_row_label(EidosUiCtx *c, int x, int y, const char *label, int lit, int enabled, int font)
+{
+    return rx_label(c, x + 11, y, label, lit, enabled ? RX_TEXT : RX_MUTED, font);
+}
+
 void rx_menu_row(EidosUiCtx *c, int x, int y, int w, const char *label, const UiImage *icon, int selected,
                  int hover)
 {

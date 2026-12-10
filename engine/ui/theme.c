@@ -175,6 +175,11 @@ void ui_row(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hover, 
     (g_active->row != NULL ? g_active->row : ui_def_row)(c, x, y, w, h, selected, hover, t);
 }
 
+int ui_row_label(EidosUiCtx *c, int x, int y, const char *label, int lit, int enabled, int font)
+{
+    return (g_active->row_label != NULL ? g_active->row_label : ui_def_row_label)(c, x, y, label, lit, enabled, font);
+}
+
 void ui_message(EidosUiCtx *c, int x, int y, int w, const char *utf8)
 {
     (g_active->message != NULL ? g_active->message : ui_def_message)(c, x, y, w, utf8);
