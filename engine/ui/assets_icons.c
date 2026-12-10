@@ -225,7 +225,8 @@ const UiImage *ui_app_icon(int which)
         { UI_ARC_FMENU, 8, 1, 6, 0, 4, 4 },     /* Pokemon            */
         { UI_ARC_APP, 20, 19, 0, 16, 4, 4 },    /* the return arrow   */
         { UI_ARC_APP, 57, 33, 0, 0, 4, 2 },     /* a physical move    */
-        { UI_ARC_APP, 58, 33, 0, 0, 4, 2 },     /* a special move     */
+        { UI_ARC_APP, 58, 33, 1, 0, 4, 2 },     /* a special move: the palette's second row
+                                                 * (the game's _WazaKindPltOffset: 0, 0, 1) */
         { UI_ARC_APP, 56, 33, 0, 0, 4, 2 },     /* a status move      */
     };
     u8 *chr, *pal;

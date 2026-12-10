@@ -21,6 +21,7 @@ Fixes crashes and Bad Eggs caused by binding moves such as Sand Tomb, the Italia
 
 ### Fixes
 - **Bag Freeze with a Dubious Disc or Razor Claw**: Fixed the Bag freezing whenever the cursor was on a Dubious Disc or a Razor Claw, in every language. At startup the game mistook these two items' icon numbers for code addresses and overwrote them. The same fault corrupted one entry of the battle recording mode table.
+- **Special Move Icon**: Fixed the special move category icon using the physical icon's red and orange palette in the one-screen interface. It now uses its own blue palette.
 - **Binding Moves**: Fixed a bug on 64-bit builds since 0.2.8 where a Pokémon fainting while trapped by a binding move (Sand Tomb, Wrap, Bind, Fire Spin, Whirlpool, Clamp, or Magma Storm) crashed the game or turned into a Bad Egg in the party after battle. Also fixed the end-of-turn trap damage message showing "-----" instead of the move's name.
 - **Italian Poké Mart**: Fixed a crash when opening Buy at any Poké Mart in Italian Black and White, caused by the shop's window templates and item lists missing from the Italian cartridge address maps.
 - **Easy Chat Word Input**: Fixed crashes in the Easy Chat word picker (interview answers, greetings and Mail) on French, Spanish and Italian Black. The word-group table was missing on French and Spanish, and word lists longer than their English counterparts were truncated on every European cartridge. Longer lists are now read in full from the cartridge.
