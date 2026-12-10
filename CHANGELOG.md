@@ -3,7 +3,7 @@
 Each release's notes on GitHub start with its section here
 (tools/release_notes.py). Newest first.
 
-## 0.3.0
+## 0.2.10
 
 Fixes crashes and Bad Eggs caused by binding moves such as Sand Tomb, the Italian Poké Mart crash, Easy Chat crashes on European cartridges, and Pokémon Ranger battles clipping into the ground, while improving automatic battle placement in wild areas.
 
