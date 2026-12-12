@@ -199,16 +199,22 @@ int ui_choice_list(EidosUiCtx *c, const EidosUiFrame *in, void *list_p, const vo
     indent = placed && g_pl_icon != NULL ? 28 : 0;
     bh = pitch;
     w = 0;
-    for (i = 0; i < rows; i++) {
+    /* Measure ALL items in the list (not just the visible scroll window) so
+     * scrolling to a longer entry never widens/shrinks the box dynamically. */
+    for (i = 0; i < count; i++) {
+        char tmp[48];
         int tw;
 
-        if (!item_text(list, scroll + i, text[i], (int)sizeof text[i])) {
+        if (!item_text(list, i, tmp, (int)sizeof tmp)) {
             g_target = -1;
             return 0;
         }
-        tw = ui_text_w(text[i], UI_FONT_LARGE) + 30 + indent;
+        tw = ui_text_w(tmp, UI_FONT_LARGE) + 30 + indent;
         if (tw > w) {
             w = tw;
+        }
+        if (i >= scroll && i < scroll + rows) {
+            memcpy(text[i - scroll], tmp, sizeof tmp);
         }
     }
     h = 4 + rows * pitch + 4;

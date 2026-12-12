@@ -3450,23 +3450,48 @@ static int dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work)
      * blocks, and the grid's lines, every 8 pixels, stay in step) */
     const int sx = 16, sy = 30, w = 224, h = 130;
     const u8 *pic = dowsing_picture(work);
-    int cw = c->canvas->w, x, y;
+    int cw = c->canvas->w, ch = c->canvas->h, k = c->canvas->k;
+    int base_k = in != NULL ? eidos_ui_scale(in->win_w, in->win_h) : k;
+    int dw = w / 2, dh = h / 2, x, y;
     EidosUiRect r;
 
-    if (pic == NULL || cw < w / 2 + 16) {
+    if (pic == NULL || cw < 64) {
         return 0;
     }
-    /* small, at the top right under the bar: the rods at half size in a thin
-     * frame, no title and no button of its own (the bar's Close stays; a
-     * click on the card closes it too).  It was a 230 x 152 card with a
-     * title: 15 to 27 % of the window, and it covered the player in a
-     * narrow window (#50) */
-    x = cw - w / 2 - 6 - c->safe_r;
-    y = 16 + 28;                    /* under the fast-forward badge's place (ui.c speed_badge; its frame ends at 40) */
-    ui_fill(c, x - 2, y - 2, w / 2 + 4, h / 2 + 4, UI_EDGE, 255);
-    ui_fill(c, x - 1, y - 1, w / 2 + 2, h / 2 + 2, UI_INK, 255);
-    ui_blit_screen_half(c, x, y, pic, sx, sy, w, h);
-    r.x = x - 2; r.y = y - 2; r.w = w / 2 + 4; r.h = h / 2 + 4;
+    if (k > base_k && base_k > 0) {
+        /* Keep the Dowsing Machine card at constant screen size even when the
+         * canvas temporarily switches to DS scale for dialogue text boxes. */
+        dw = (dw * base_k + k / 2) / k;
+        dh = (dh * base_k + k / 2) / k;
+        x = cw - dw - (6 * base_k + k / 2) / k - c->safe_r;
+        y = ((16 + 28) * base_k + k / 2) / k;
+    } else {
+        x = cw - dw - 6 - c->safe_r;
+        y = 16 + 28;                /* under the fast-forward badge's place (ui.c speed_badge; its frame ends at 40) */
+    }
+    if (x < 2 || y < 2 || x + dw + 2 > cw || y + dh + 2 > ch) {
+        return 0;
+    }
+    ui_fill(c, x - 2, y - 2, dw + 4, dh + 4, UI_EDGE, 255);
+    ui_fill(c, x - 1, y - 1, dw + 2, dh + 2, UI_INK, 255);
+    if (dw == w / 2 && dh == h / 2) {
+        ui_blit_screen_half(c, x, y, pic, sx, sy, w, h);
+    } else {
+        int dy, dx;
+        for (dy = 0; dy < dh; dy++) {
+            int py = sy + (dy * h) / dh;
+            u8 *dst = c->canvas->rgba + ((size_t)(y + dy) * (size_t)cw + (size_t)x) * 4u;
+            for (dx = 0; dx < dw; dx++) {
+                int px = sx + (dx * w) / dw;
+                const u8 *src = pic + ((size_t)py * 256u + (size_t)px) * 4u;
+                dst[dx * 4 + 0] = src[0];
+                dst[dx * 4 + 1] = src[1];
+                dst[dx * 4 + 2] = src[2];
+                dst[dx * 4 + 3] = 255u;
+            }
+        }
+    }
+    r.x = x - 2; r.y = y - 2; r.w = dw + 4; r.h = dh + 4;
     if (eidos_ui_hit(r) & EIDOS_UI_CLICK) {
         eidos_ui_tap(0xF0, 0xB0, 3);
     }
