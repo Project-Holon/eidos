@@ -55,6 +55,7 @@ static const char *const k_pad_icons[] = {
 };
 static const char *const k_fast_modes[] = { "hold", "toggle" };
 static const char *const k_fast_speeds[] = { "2x", "4x", "max" };
+static const char *const k_ff_audio[] = { "fast", "smart", "sync" };
 static const char *const k_game_speeds[] = { "slow", "mid", "fast" };
 static const char *const k_game_onoff[] = { "on", "off" };
 static const char *const k_game_styles[] = { "shift", "set" };
@@ -116,6 +117,8 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, NULL, "", 1, NULL },
     { "Extras", "effect_colours", "Effect colours", EIDOS_OPTKIND_CHOICE, 0, 1,
       1, 1, k_offon, "", 0, NULL },
+    { "Extras", "ff_audio", "Fast-forward audio", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+      1, k_ff_audio, "", 0, NULL },
     /* the game's own (the save's): the defaults are CONFIG_Init's */
     { "Game", "text_speed", "Text speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       1, k_game_speeds, "", 0, NULL },
@@ -2072,6 +2075,11 @@ static int parse_value(int id, const char *text, int *out)
                 *out = i;
                 return 0;
             }
+        }
+        if (id == EIDOS_OPT_EXTRAS_FF_AUDIO &&
+            (strcmp(low, "fixed") == 0 || strcmp(low, "native") == 0)) {
+            *out = 1;
+            return 0;
         }
         if (o->max == 1 && o->min == 0) {
             if (!strcmp(low, "true") || !strcmp(low, "yes") ||

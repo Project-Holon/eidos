@@ -901,10 +901,16 @@ u32 eidos_platform_late_frames(const EidosPlatform *p)
 }
 
 static int g_fast_forward_locked;
+static int g_fast_forward_paused;
 
 void eidos_platform_fast_forward_lock(int locked)
 {
     g_fast_forward_locked = locked != 0;
+}
+
+void eidos_platform_fast_forward_pause(int paused)
+{
+    g_fast_forward_paused = paused != 0;
 }
 
 /* Fast forward's control counts only when this window holds the keyboard and the key is not part of a desktop
@@ -952,6 +958,16 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
     }
     if (g_fast_forward_locked) {
         return 1;
+    }
+    if (g_fast_forward_paused) {
+        /* Manual override escape hatch: holding Left Shift forces Max speed
+         * even during a synced 1x pause so the player is never trapped. */
+        keys = SDL_GetKeyboardState(NULL);
+        if (!(p->fast_on && keys != NULL
+              && (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS)
+              && keys[SDL_SCANCODE_LSHIFT])) {
+            return 1;
+        }
     }
     if (g_fast_hidden) {
         return EIDOS_FAST_FORWARD_MAX;
