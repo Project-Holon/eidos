@@ -1658,14 +1658,44 @@ static void speed_badge_blit_scaled(EidosUiCtx *dst_ctx, const EidosUiCanvas *sr
     }
 }
 
+extern void eidos_platform_fast_touch_toggle(void) __attribute__((weak));
+
 static void speed_badge(EidosUiCtx *c, const char *scene, const EidosUiFrame *in)
 {
     const int battle = scene != NULL && strncmp(scene, "battle", 6) == 0;
     const int factor = g_speed >= 100 ? 0 : g_speed;
     const int k = c->canvas->k;
     const int base_k = in != NULL ? eidos_ui_scale(in->win_w, in->win_h) : k;
+    const int touch_btn = eidos_ui_touchpad_available()
+        && scene != NULL && strncmp(scene, "title", 5) != 0 && strcmp(scene, "boot") != 0;
 
+    if (g_speed <= 1 && !touch_btn) {
+        return;
+    }
     if (g_speed <= 1) {
+        /* Compact clickable >> toggle pill on touch devices when running at 1x */
+        int pw = 28, ph = 18;
+        int dx, dy, dw, dh;
+        EidosUiRect r;
+        if (k > base_k && base_k > 0) {
+            dw = (pw * base_k + k / 2) / k;
+            dh = (ph * base_k + k / 2) / k;
+            dx = battle ? (c->canvas->w - dw) / 2
+                        : c->canvas->w - dw - (6 * base_k + k / 2) / k;
+            dy = battle ? (5 * base_k + k / 2) / k
+                        : (20 * base_k + k / 2) / k;
+        } else {
+            dw = pw; dh = ph;
+            dx = battle ? (c->canvas->w - dw) / 2 : c->canvas->w - dw - 6;
+            dy = battle ? 5 : 20;
+        }
+        r.x = dx - 4; r.y = dy - 4; r.w = dw + 8; r.h = dh + 8;
+        ui_panel(c, dx, dy, dw, dh, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY, UI_EDGE2, 165);
+        ui_text(c, dx + (dw - ui_text_w(">>", UI_FONT_SMALL)) / 2,
+                dy + ui_text_y(dh, UI_FONT_SMALL), ">>", UI_GREY, -1, UI_FONT_SMALL, 1);
+        if ((eidos_ui_hit(r) & EIDOS_UI_CLICK) && eidos_platform_fast_touch_toggle != NULL) {
+            eidos_platform_fast_touch_toggle();
+        }
         return;
     }
     if (k > base_k && base_k > 0) {
@@ -1709,13 +1739,31 @@ static void speed_badge(EidosUiCtx *c, const char *scene, const EidosUiFrame *in
             int dy = battle ? (5 * base_k + k / 2) / k
                             : (20 * base_k + k / 2) / k;
             speed_badge_blit_scaled(c, &tmp, minx, miny, sw, sh, dx, dy, dw, dh);
+            if (touch_btn && eidos_platform_fast_touch_toggle != NULL) {
+                EidosUiRect r = { dx - 4, dy - 4, dw + 8, dh + 8 };
+                if (eidos_ui_hit(r) & EIDOS_UI_CLICK) {
+                    eidos_platform_fast_touch_toggle();
+                }
+            }
         }
         return;
     }
     if (battle) {
         ui_speed_badge(c, c->canvas->w / 2, 5, 1, factor);
+        if (touch_btn && eidos_platform_fast_touch_toggle != NULL) {
+            EidosUiRect r = { c->canvas->w / 2 - 34, 1, 68, 28 };
+            if (eidos_ui_hit(r) & EIDOS_UI_CLICK) {
+                eidos_platform_fast_touch_toggle();
+            }
+        }
     } else {
         ui_speed_badge(c, c->canvas->w - 6, 20, 0, factor);
+        if (touch_btn && eidos_platform_fast_touch_toggle != NULL) {
+            EidosUiRect r = { c->canvas->w - 72, 16, 70, 28 };
+            if (eidos_ui_hit(r) & EIDOS_UI_CLICK) {
+                eidos_platform_fast_touch_toggle();
+            }
+        }
     }
 }
 

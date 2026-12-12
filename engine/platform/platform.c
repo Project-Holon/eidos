@@ -902,15 +902,26 @@ u32 eidos_platform_late_frames(const EidosPlatform *p)
 
 static int g_fast_forward_locked;
 static int g_fast_forward_paused;
+static int g_fast_touch_on;
 
 void eidos_platform_fast_forward_lock(int locked)
 {
     g_fast_forward_locked = locked != 0;
+    if (g_fast_forward_locked) {
+        g_fast_touch_on = 0;
+    }
 }
 
 void eidos_platform_fast_forward_pause(int paused)
 {
     g_fast_forward_paused = paused != 0;
+}
+
+void eidos_platform_fast_touch_toggle(void)
+{
+    if (!g_fast_forward_locked) {
+        g_fast_touch_on = !g_fast_touch_on;
+    }
 }
 
 /* Fast forward's control counts only when this window holds the keyboard and the key is not part of a desktop
@@ -975,7 +986,7 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
     /* On (eidos_platform_pump: its control held, or toggled): the setting's speed; on the keyboard F held is at
      * least four times and left Shift as fast as the host can, as they were with Tab before the control could be
      * bound. */
-    if (p->fast_on) {
+    if (p->fast_on || g_fast_touch_on) {
         const int speed = eidos_settings_get(EIDOS_OPT_FAST_SPEED);
         int f = speed == 2 ? EIDOS_FAST_FORWARD_MAX : speed == 1 ? EIDOS_FAST_FORWARD_X4 : EIDOS_FAST_FORWARD;
 
