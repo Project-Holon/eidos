@@ -118,6 +118,30 @@ void ui_begin(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k);
 /* Move the origin by (dx, dy), saving the clip into *saved_clip (may be
  * NULL).  ui_pop moves the origin back and restores the saved clip.  Between
  * them ui_clip narrows the clip to a box in the current origin's pixels. */
+#if defined(__vita__)
+/* Non-zero for a step the window does not show: the clip is empty and the
+ * canvas stays as it was, so the recipes run and draw nothing. */
+extern int eidos_ui_nodraw;
+/* The canvas rows drawn on since ui_begin: the others are empty (they are
+ * neither cleared nor compared).  What writes to a canvas other than through
+ * this file's primitives calls ui_rows_all. */
+enum { UI_ROWS = 1088 };
+extern u8 ui_rows[UI_ROWS];
+void ui_rows_all(void);
+/* The picture as a list (kit.c).  ui_paint draws what was noted: 1 when the
+ * canvas rows *y0 up to *y1 are all that it changed, 0 when anything may
+ * have.  Before a canvas is written to other than through the primitives:
+ * ui_paint_touch, or ui_paint_drop when all of it is written over. */
+int ui_paint(int *y0, int *y1);
+/* A floor that fills the canvas: two opaque pictures of w x h (R G B A) that
+ * stay as they are while `gen` does; each pair of rows y is of b where
+ * row[y / 2] is not 0, else of a.  ui_paint_solid: all that is drawn so far
+ * lies on one, so no dot of the canvas is clear. */
+void ui_floor(EidosUiCtx *c, const u32 *a, const u32 *b, int w, int h, const u8 *row, int gen);
+int ui_paint_solid(void);
+void ui_paint_touch(void);
+int ui_paint_drop(void);       /* 1: the canvas still holds the last frame's picture */
+#endif
 void ui_push(EidosUiCtx *c, int dx, int dy, EidosUiRect *saved_clip);
 void ui_pop(EidosUiCtx *c, int dx, int dy, const EidosUiRect *saved_clip);
 void ui_clip(EidosUiCtx *c, int x, int y, int w, int h);
@@ -130,6 +154,8 @@ void ui_ellipse(EidosUiCtx *c, int x, int y, int w, int h, u32 fill, u32 outline
 /* One pixel, blended and clipped as every shape is (for shapes the kit has
  * no call for: engine/ui/item_show.c's rays and stars). */
 void ui_pixel(EidosUiCtx *c, int x, int y, u32 rgb, int a);
+/* What is drawn so far at a dot of the canvas (R G B A), which is inside it. */
+void ui_dot(const EidosUiCtx *c, int x, int y, u8 px[4]);
 
 /* ------------------------------------------------------------------ */
 /* Text: the game's font                                               */

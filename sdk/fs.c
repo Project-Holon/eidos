@@ -638,9 +638,17 @@ static int claim_slot(BwFsRecord *r, FILE *fp, const u8 *mem, u32 vfs, const cha
  * files can, and are opened each time.  An image is never freed, so a slot
  * may point at it (a slot with a buffer and no file).
  */
+#if defined(__vita__)
+/* (a/0/1/6, the species' data, is 46 KiB: the party's screens ask for it six
+ * times a step) */
+#define KEEP_MAX_FILE   0x10000u        /* a file of at most 64 KiB ... */
+#define KEEP_MAX_BYTES  0x300000u       /* ... and 3 MiB of them */
+#define KEEP_MAX        192u
+#else
 #define KEEP_MAX_FILE   0x8000u         /* a file of at most 32 KiB ... */
 #define KEEP_MAX_BYTES  0x100000u       /* ... and 1 MiB of them */
 #define KEEP_MAX        96u
+#endif
 
 typedef struct KeptFile {
     char *path;
@@ -685,10 +693,182 @@ typedef struct OpenFile {
     u32   end;                  /* its length */
     u32   tick;                 /* when it was last given back */
     int   busy;
+#if defined(__vita__)
+    u32   id;                   /* its number for the pages (page_id) */
+#endif
 } OpenFile;
 
 static OpenFile g_open[OPEN_MAX_IDLE];
 static u32 g_open_tick;
+
+#if defined(__vita__)
+/*
+ * The pages of the game's files read last.
+ *
+ * The game reads an archive's member in three or four small reads with a
+ * seek before each, and the C library throws its buffer away at a seek: each
+ * of them was 16 KB from the memory card.  Here a file of the data folder is
+ * read by pages of 16 KB, the last ones read kept.
+ */
+#include <unistd.h>
+
+/* (the C library hides these two from a strict C99 file) */
+extern ssize_t pread(int fd, void *to, size_t n, off_t at);
+extern int fileno(FILE *f);
+
+#define PAGE_SIZE 16384u
+#define PAGES     256u
+#define PAGE_BIG  65536u                /* a read from here on is not kept */
+
+static struct FsPage {
+    u32 id, no, len, tick;              /* id 0: empty */
+    int busy;                           /* being read */
+} g_page[PAGES];
+static u8 *g_page_mem, *g_page_big;     /* PAGES * PAGE_SIZE; PAGE_BIG */
+static BwMutex *g_page_mx;              /* g_page_big's user */
+static u32 g_page_tick;
+static char *g_page_path[1024];
+static u32 g_page_npath;
+
+/* A path's number, the same whenever it is opened; 0: none. (The lock held.) */
+static u32 page_id(const char *path)
+{
+    static int on = -1;
+    char *copy;
+    u32 i;
+
+    if (on < 0) {
+        g_page_mem = (u8 *)malloc(PAGES * PAGE_SIZE);
+        g_page_big = (u8 *)malloc(PAGE_BIG);
+        g_page_mx = bw_mutex_create();
+        on = g_page_mem != NULL && g_page_big != NULL && g_page_mx != NULL;
+    }
+    if (!on) {
+        return 0;
+    }
+    for (i = 0; i < g_page_npath; i++) {
+        if (strcmp(g_page_path[i], path) == 0) {
+            return i + 1u;
+        }
+    }
+    if (g_page_npath == sizeof g_page_path / sizeof g_page_path[0]
+        || (copy = (char *)malloc(strlen(path) + 1)) == NULL) {
+        return 0;
+    }
+    strcpy(copy, path);
+    g_page_path[g_page_npath] = copy;
+    return ++g_page_npath;
+}
+
+static u32 page_id_of(FILE *fp)
+{
+    u32 i, id = 0;
+
+    bw_shared_lock();
+    for (i = 0; i < OPEN_MAX_IDLE; i++) {
+        if (g_open[i].fp == fp) {
+            id = g_open[i].id;
+            break;
+        }
+    }
+    bw_shared_unlock();
+    return id;
+}
+
+static s32 card_read(int fd, void *dst, u32 len, u32 at)
+{
+    u32 got = 0;
+
+    while (got < len) {
+        const ssize_t n = pread(fd, (u8 *)dst + got, len - got, (off_t)(at + got));
+
+        if (n <= 0) {
+            if (n < 0 && got == 0u) {
+                return -1;
+            }
+            break;
+        }
+        got += (u32)n;
+    }
+    return (s32)got;
+}
+
+/* `len` bytes at `at` of the file fp, numbered id: how many were read; -1 (nothing
+ * read): the caller reads by itself. */
+static s32 page_read(u32 id, FILE *fp, u32 at, u8 *dst, u32 len)
+{
+    const int fd = fileno(fp);
+    u32 done = 0;
+
+    while (done < len) {
+        const u32 pos = at + done, no = pos / PAGE_SIZE, off = pos % PAGE_SIZE;
+        struct FsPage *p = NULL, *old = NULL;
+        u32 i, n, size;
+        s32 got;
+
+        /* (the bytes go through our own memory: the game's can be a place the
+         * system may not write to, such as the video memory's) */
+        if (len - done >= PAGE_BIG) {
+            bw_mutex_lock(g_page_mx);
+            got = card_read(fd, g_page_big, PAGE_BIG, pos);
+            if (got > 0) {
+                memcpy(dst + done, g_page_big, (size_t)got);
+            }
+            bw_mutex_unlock(g_page_mx);
+            if (got <= 0) {
+                return done != 0u ? (s32)done : got;
+            }
+            done += (u32)got;
+            continue;
+        }
+        bw_shared_lock();
+        for (i = 0; i < PAGES; i++) {
+            struct FsPage *q = &g_page[i];
+
+            if (q->busy) {
+                continue;
+            }
+            if (q->id == id && q->no == no) {
+                p = q;
+                break;
+            }
+            if (old == NULL || (old->id != 0u && (q->id == 0u || q->tick < old->tick))) {
+                old = q;
+            }
+        }
+        if (p == NULL) {
+            if (old == NULL) {
+                bw_shared_unlock();
+                return done != 0u ? (s32)done : -1;
+            }
+            p = old;
+            p->busy = 1;
+            p->id = 0;
+            bw_shared_unlock();
+            got = card_read(fd, g_page_mem + (size_t)(p - g_page) * PAGE_SIZE, PAGE_SIZE, no * PAGE_SIZE);
+            bw_shared_lock();
+            p->busy = 0;
+            if (got < 0) {
+                bw_shared_unlock();
+                return done != 0u ? (s32)done : -1;
+            }
+            p->id = id;
+            p->no = no;
+            p->len = (u32)got;
+        }
+        p->tick = ++g_page_tick;
+        size = p->len > off ? p->len - off : 0u;
+        n = len - done < size ? len - done : size;
+        memcpy(dst + done, g_page_mem + (size_t)(p - g_page) * PAGE_SIZE + off, n);
+        bw_shared_unlock();
+        if (n == 0u) {
+            break;                      /* the file's end */
+        }
+        done += n;
+    }
+    return (s32)done;
+}
+#endif
 
 /* A waiting file of this path and its length; NULL: none. */
 static FILE *open_take(const char *path, u32 *end)
@@ -742,6 +922,9 @@ static void open_add(const char *path, FILE *fp, u32 end)
         o->fp = fp;
         o->end = end;
         o->busy = 1;
+#if defined(__vita__)
+        o->id = page_id(path);
+#endif
         copy = NULL;
     }
     bw_shared_unlock();
@@ -793,7 +976,14 @@ static const u8 *kept_add(const char *path, FILE *fp, u32 len)
     u8 *buf = (u8 *)malloc(len);
     u32 i;
 
-    if (buf == NULL || fseek(fp, 0, SEEK_SET) != 0 || fread(buf, 1, len, fp) != len) {
+    int ok;
+
+#if defined(__vita__)
+    ok = buf != NULL && card_read(fileno(fp), buf, len, 0u) == (s32)len;
+#else
+    ok = buf != NULL && fseek(fp, 0, SEEK_SET) == 0 && fread(buf, 1, len, fp) == len;
+#endif
+    if (!ok) {
         free(buf);
         return NULL;
     }
@@ -860,6 +1050,11 @@ static int open_window(void *file, const char *host_path, u32 base, u32 size,
         if (fp == NULL) {
             return -1;
         }
+#if defined(__vita__)
+        /* (the C library asks the card for 1 KB at a time, however much is
+         * read) */
+        (void)setvbuf(fp, NULL, _IOFBF, 16384);
+#endif
         if (fseek(fp, 0, SEEK_END) != 0 || (end = ftell(fp)) < 0) {
             fclose(fp);
             return -1;
@@ -1461,6 +1656,18 @@ s32 FS_ReadFile(void *file, void *dst, s32 len)
         memcpy(dst, s->mem + r->base + r->pos, (size_t)len);
         got = (size_t)len;
     } else {
+#if defined(__vita__)
+        const u32 id = page_id_of(s->fp);
+
+        if (id != 0u) {
+            const s32 n = page_read(id, s->fp, r->base + r->pos, (u8 *)dst, (u32)len);
+
+            if (n >= 0) {
+                r->pos += (u32)n;
+                return n;
+            }
+        }
+#endif
         /* (the slot is this thread's: no lock) */
         if ((!s->at_ok || s->at != r->base + r->pos)
             && fseek(s->fp, (long)(r->base + r->pos), SEEK_SET) != 0) {

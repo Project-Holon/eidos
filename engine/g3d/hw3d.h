@@ -311,6 +311,11 @@ int g3d_hw_gpu_draws(u32 snap_mask);
  * GPU renderer draws them from the snapshot and g3d_hw_frame() goes stale.
  * Frames the snapshot marks unsupported (G3D_SNAP_*) need it back. */
 void g3d_hw_skip_raster(int on);
+#if defined(__vita__)
+/* Called before the snapshot is made again: another thread may be drawing the
+ * last one (demo/eidos_boot.c). */
+extern void (*g3d_hw_before_snapshot)(void);
+#endif
 void g3d_hw_snapshot_enable(int on);
 const G3dSnapshot *g3d_hw_snapshot(void);
 /* The scene `scene` is about to be freed: the snapshot no longer offers it to be sent ahead (G3dBackdrop.warm). */

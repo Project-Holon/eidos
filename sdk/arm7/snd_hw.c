@@ -551,6 +551,63 @@ static s32 clip16(s64 v)
     return v < -32768 ? -32768 : (v > 32767 ? 32767 : (s32)v);
 }
 
+#if defined(__vita__) || defined(BW_SNDHW_BLOCK_MIX)
+/* The mix a channel at a time over a block of frames, with the arithmetic of
+ * bw_sndhw_mix below (the same samples): for the usual state, no capture, no
+ * surround and the mixer as both outputs. */
+#define MIX_BLOCK 256u
+
+static int mix_plain(void)
+{
+    return !g_hw.cap[0].busy && !g_hw.cap[1].busy && g_hw.surround == 0 && g_hw.out_left == 0
+        && g_hw.out_right == 0 && !g_hw.bypass1 && !g_hw.bypass3;
+}
+
+static void mix_block(s16 *out, u32 n)
+{
+    static const int k_div[4] = { 0, 1, 2, 4 };
+    static s64 ml[MIX_BLOCK], mr[MIX_BLOCK];
+    const int master = g_hw.master;
+    u32 f;
+    int i;
+
+    memset(ml, 0, n * sizeof ml[0]);
+    memset(mr, 0, n * sizeof mr[0]);
+    for (i = 0; i < BW_SNDHW_CHANNELS; i++) {
+        Chan *c = &g_hw.ch[i];
+        const int pan = g_hw.master_pan >= 0 ? g_hw.master_pan : c->pan;
+        const int vol = c->volume, div = k_div[c->shift], pl = 128 - pan;
+        const u32 inc_hi = (u32)(c->inc >> 32), inc_lo = (u32)c->inc;
+        u32 acc = (u32)c->acc;
+        s32 level = (c->busy || (c->ended && c->hold)) ? (c->out * vol) >> div : 0;
+
+        if (!c->busy && level == 0)
+            continue;
+        for (f = 0; f < n; f++) {
+            u32 ticks;
+            /* (|level| is at most 32768 * 127, so a product fits 32 bits) */
+            ml[f] += level * pl;
+            mr[f] += level * pan;
+            if (!c->busy)
+                continue;
+            acc += inc_lo;
+            ticks = inc_hi + (acc < inc_lo);
+            if (ticks != 0) {
+                chan_tick(c, ticks);
+                level = (c->busy || (c->ended && c->hold)) ? (c->out * vol) >> div : 0;
+            }
+        }
+        c->acc = acc;
+    }
+    if (out != NULL) {
+        for (f = 0; f < n; f++) {
+            out[f * 2u] = (s16)clip16((ml[f] * master) >> 21);
+            out[f * 2u + 1u] = (s16)clip16((mr[f] * master) >> 21);
+        }
+    }
+}
+#endif
+
 void bw_sndhw_mix(s16 *out, u32 frames)
 {
     static const int k_div[4] = { 0, 1, 2, 4 };
@@ -566,6 +623,18 @@ void bw_sndhw_mix(s16 *out, u32 frames)
     u32 f;
     int i;
 
+#if defined(__vita__) || defined(BW_SNDHW_BLOCK_MIX)
+    if (mix_plain()) {
+        while (frames != 0) {
+            const u32 n = frames < MIX_BLOCK ? frames : MIX_BLOCK;
+
+            mix_block(out, n);
+            out = out != NULL ? out + (size_t)n * 2 : NULL;
+            frames -= n;
+        }
+        return;
+    }
+#endif
     for (f = 0; f < frames; f++) {
         s64 mix_l = 0, mix_r = 0;
         s64 sel_l, sel_r;

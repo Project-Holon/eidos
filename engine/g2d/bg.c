@@ -441,6 +441,31 @@ int g2d_bg_row(const G2dBgLayer *layer, s32 y, u32 width, u16 *out)
                     const u8 *src = nc->tile_data + off + fy * 4u;
                     u32 base = (u32)G2D_SCR_PAL(entry) * 16u + 1u;
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+                    u32 eight;
+
+                    /* (the tile's row in one word, a pixel each four bits) */
+                    memcpy(&eight, src, 4u);
+                    if (eight != 0 && hflip) {
+                        eight <<= lx * 4u;
+                        for (k = 0; k < run; k++, eight <<= 4) {
+                            if (eight >> 28 != 0) {
+                                out[x + k] = (u16)(base + (eight >> 28));
+                                any = 1;
+                            }
+                        }
+                    } else if (eight != 0) {
+                        eight >>= lx * 4u;
+                        for (k = 0; k < run; k++, eight >>= 4) {
+                            if ((eight & 15u) != 0) {
+                                out[x + k] = (u16)(base + (eight & 15u));
+                                any = 1;
+                            }
+                        }
+                    }
+                    x += run;
+                    continue;
+#endif
                     if ((src[0] | src[1] | src[2] | src[3]) != 0) {
                         for (k = 0; k < run; k++) {
                             u32 fx = hflip ? 7u - (lx + k) : lx + k;
@@ -1262,6 +1287,16 @@ static int obj_row_any(const G2dObjEntry *obj, s32 y, u32 width)
     if (x1 > (s64)obj->pose->width) {
         x1 = (s64)obj->pose->width;
     }
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    for (; x0 + 4 <= x1; x0 += 4) {
+        u32 four;
+
+        memcpy(&four, p + x0, 4u);
+        if (four != 0) {
+            return 1;
+        }
+    }
+#endif
     for (; x0 < x1; x0++) {
         if (p[x0] != 0) {
             return 1;
@@ -1370,6 +1405,9 @@ static u32 rp_bright(u32 first, u32 evy, int up)
 }
 
 /* A colour at pixel x that wants one; `deeper`: its effect reads the colour beneath. */
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+__attribute__((always_inline))
+#endif
 static inline void rp_put(RowBuf *b, u32 x, u32 colour, u8 attr, int deeper)
 {
     if (b->want[x] == 2u) {
@@ -1490,6 +1528,245 @@ static u32 rp_effect(const G2dFrameDesc *desc, u32 top, u32 ta, u32 below, u32 b
     return rp_bright(top, bl->evy > 16u ? 16u : bl->evy, bl->effect == G2D_BLEND_BRIGHT_UP);
 }
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+/* A row of one colour: the picture and the two 6-bit stages. */
+static void row_fill(u8 *out, u8 *o6, u8 *z6, u32 width, u32 colour, u32 zero, int is3d)
+{
+    const u32 px = colour | 0xFF000000u;
+    const u8 *lut = g_six_lut[is3d];
+    u32 x;
+
+    for (x = 0; x < width; x++) {
+        memcpy(out + x * 4u, &px, 4u);
+    }
+    for (x = 0; o6 != NULL && x < width * 3u; x += 3u) {
+        o6[x] = lut[colour & 255u];
+        o6[x + 1u] = lut[(colour >> 8) & 255u];
+        o6[x + 2u] = lut[(colour >> 16) & 255u];
+    }
+    for (x = 0; z6 != NULL && x < width * 3u; x += 3u) {
+        z6[x] = lut[zero & 255u];
+        z6[x + 1u] = lut[(zero >> 8) & 255u];
+        z6[x + 2u] = lut[(zero >> 16) & 255u];
+    }
+}
+
+/*
+ * A row with no layer, or whose first is the 3D layer in one opaque colour (the
+ * GPU draws the 3D: the layer says where it shows): one colour, made once.
+ * Non-zero when this made the row.
+ */
+static int row_flat(const ComposeCtx *c, u8 *out, u8 *o6, u8 *z6, u32 y, u32 back, u32 effect_first)
+{
+    const G2dFrameDesc *desc = c->desc;
+    const G2dLayer3d *l3 = c->l3;
+    u32 x, w0, w;
+    const u8 *q;
+
+    if (c->np == 0) {
+        int is3d = 0;
+        const u32 v = (effect_first & G2D_LAYER_BD) == 0 ? back
+                      : rp_effect(desc, back, G2D_LAYER_BD, back, G2D_LAYER_BD, 0, G2D_LAYER_ALL, &is3d);
+
+        row_fill(out, o6, z6, c->width, v, v, is3d);
+        return 1;
+    }
+    if (c->plan[0].kind != PLAN_3D || l3 == NULL || !l3->enabled || l3->rgba == NULL || l3->hofs != 0
+        || l3->width != c->width || y >= l3->height
+        || (c->plan[0].bgi < 4u && (effect_first & (1u << c->plan[0].bgi)) != 0)) {
+        return 0;
+    }
+    q = l3->rgba + (size_t)y * c->width * 4u;
+    memcpy(&w0, q, 4u);
+    if (w0 >> 24 != 255u) {
+        return 0;
+    }
+    for (x = 1; x < c->width; x++) {
+        memcpy(&w, q + x * 4u, 4u);
+        if (w != w0) {
+            return 0;
+        }
+    }
+    row_fill(out, o6, z6, c->width, w0 & 0xFFFFFFu, 0, 1);
+    return 1;
+}
+
+/*
+ * A row no colour effect can reach: the layers painted over the backdrop from
+ * the last step of the plan to the first, with nothing to remember of a pixel
+ * but its colour (and, in its top byte, whether the 3D layer painted it: 0xFE).
+ * `windows`: b->allow is made.  Non-zero when this made the row.
+ */
+static int row_paint(const ComposeCtx *c, const RowBuf *b, u8 *out, u8 *o6, u8 *z6, u32 y, u32 back,
+                     u32 effect_first, int windows)
+{
+    const G2dFrameDesc *desc = c->desc;
+    const G2dBlend *bl = desc->blend;
+    const u32 width = c->width;
+    u32 *const px = b->c0;
+    const u8 *const allow = b->allow;
+    u32 k, x, last = c->np, all = 0xFFu, some = 0xFFu, w;
+    int any3d = 0;
+
+    if ((width & 3u) != 0 || (effect_first & G2D_LAYER_BD) != 0) {
+        return 0;
+    }
+    if (windows) {
+        some = 0;
+        for (x = 0; x < width; x++) {
+            all &= allow[x];
+            some |= allow[x];
+        }
+    }
+    for (k = 0; k < last; k++) {
+        const PlanStep *st = &c->plan[k];
+        const u32 bit = st->kind == PLAN_OBJ ? G2D_LAYER_OBJ : st->bgi < 4u ? 1u << st->bgi : 0u;
+
+        if ((effect_first & bit) != 0) {
+            return 0;
+        }
+        if (st->kind == PLAN_OBJ) {
+            const G2dObjEntry *obj = &desc->objs[st->idx];
+
+            if ((bl != NULL && obj->semi) || obj->rgb != NULL || st->pal32 == NULL) {
+                return 0;
+            }
+        } else if (st->kind == PLAN_BG) {
+            if (st->line == NULL || st->pal32 == NULL) {
+                return 0;
+            }
+        } else if (st->kind == PLAN_3D) {
+            const G2dLayer3d *l3 = c->l3;
+            u32 whole = 255u;
+
+            if (l3 == NULL || !l3->enabled || l3->rgba == NULL || l3->hofs != 0 || l3->width != width
+                || y >= l3->height) {
+                return 0;
+            }
+            for (x = 0; x < width; x++) {
+                const u32 a = l3->rgba[((size_t)y * width + x) * 4u + 3u];
+
+                whole &= a;
+                if (a != 0 && a != 255u) {
+                    if (bl != NULL) {
+                        return 0;       /* (it blends with what is beneath) */
+                    }
+                    whole = 0;
+                }
+            }
+            if (whole == 255u && (bit == 0 || (all & bit) != 0)) {
+                last = k + 1u;          /* nothing shows behind it */
+            }
+        } else if (st->kind != PLAN_RASTER) {
+            return 0;
+        }
+    }
+    back |= 0xFF000000u;
+    for (x = 0; x < width; x++) {
+        px[x] = back;
+    }
+    for (k = last; k-- > 0;) {
+        const PlanStep *st = &c->plan[k];
+        const u32 gate = st->kind == PLAN_OBJ ? G2D_LAYER_OBJ : st->bgi < 4u ? 1u << st->bgi : 0xFFu;
+        const int test = gate != 0xFFu && (all & gate) == 0;
+
+        if (gate != 0xFFu && (some & gate) == 0) {
+            continue;
+        }
+#define RP_IN(x) (!test || (allow[x] & gate) != 0)
+        if (st->kind == PLAN_BG) {
+            const u16 *line = st->line;
+            const u32 *pal = st->pal32;
+
+            for (x = 0; x < width; x += 2u) {
+                memcpy(&w, line + x, 4u);
+                if (w == 0) {
+                    continue;
+                }
+                if ((w & 0xFFFFu) != 0 && RP_IN(x)) {
+                    px[x] = pal[(w & 0xFFFFu) - 1u] | 0xFF000000u;
+                }
+                if ((w >> 16) != 0 && RP_IN(x + 1u)) {
+                    px[x + 1u] = pal[(w >> 16) - 1u] | 0xFF000000u;
+                }
+            }
+        } else if (st->kind == PLAN_OBJ) {
+            const G2dObjEntry *obj = &desc->objs[st->idx];
+            const u8 *p = obj->pose->indices + (size_t)((s32)y - obj->y) * obj->pose->width;
+            const u32 *pal = st->pal32;
+            s32 xx = obj->x < 0 ? 0 : obj->x;
+            const s32 x1 = obj->x + (s32)obj->pose->width > (s32)width ? (s32)width : obj->x + (s32)obj->pose->width;
+
+            while (xx < x1) {
+                u32 v;
+
+                if (xx + 4 <= x1) {
+                    memcpy(&w, p + (xx - obj->x), 4u);
+                    if (w == 0) {
+                        xx += 4;
+                        continue;
+                    }
+                }
+                v = p[xx - obj->x];
+                if (v != 0 && RP_IN(xx)) {
+                    px[xx] = pal[v] | 0xFF000000u;
+                }
+                xx++;
+            }
+        } else if (st->kind == PLAN_3D) {
+            const u8 *q = c->l3->rgba + (size_t)y * width * 4u;
+
+            any3d = 1;
+            for (x = 0; x < width; x++) {
+                memcpy(&w, q + x * 4u, 4u);
+                if (w >> 24 != 0 && RP_IN(x)) {
+                    px[x] = (w & 0xFFFFFFu) | 0xFE000000u;
+                }
+            }
+        } else {
+            const G2dLayerRaster *r = &desc->rasters[st->idx];
+            const u8 *q;
+
+            if (r->rgba == NULL || y >= r->height) {
+                continue;
+            }
+            q = r->rgba + (size_t)y * r->width * 4u;
+            for (x = 0; x < width && x < r->width; x++) {
+                memcpy(&w, q + x * 4u, 4u);
+                if (w >> 24 != 0 && RP_IN(x)) {
+                    px[x] = w | 0xFF000000u;
+                }
+            }
+        }
+#undef RP_IN
+    }
+    if (o6 != NULL || z6 != NULL) {
+        for (x = 0; x < width; x++) {
+            const int three = px[x] >> 24 == 0xFEu;
+            const u8 *lut = g_six_lut[three];
+
+            w = px[x];
+            if (o6 != NULL) {
+                o6[x * 3u] = lut[w & 255u];
+                o6[x * 3u + 1u] = lut[(w >> 8) & 255u];
+                o6[x * 3u + 2u] = lut[(w >> 16) & 255u];
+            }
+            if (z6 != NULL) {
+                w = three ? 0u : w;
+                z6[x * 3u] = lut[w & 255u];
+                z6[x * 3u + 1u] = lut[(w >> 8) & 255u];
+                z6[x * 3u + 2u] = lut[(w >> 16) & 255u];
+            }
+        }
+    }
+    for (x = 0; any3d && x < width; x++) {
+        px[x] |= 0xFF000000u;
+    }
+    memcpy(out, px, (size_t)width * 4u);
+    return 1;
+}
+#endif
+
 /* One row (n3 == 1) of a plan that compose_row_ok took. */
 static void compose_row(const ComposeCtx *c, RowBuf *b, u32 y)
 {
@@ -1507,14 +1784,48 @@ static void compose_row(const ComposeCtx *c, RowBuf *b, u32 y)
     /* a pixel whose top is none of these passes through (rp_effect) */
     const u32 touched = bl != NULL ? ((bright_first | alpha_first) | RP_3D | RP_SEMI) : 0u;
     u32 k, x;
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    if (!windows && row_flat(c, out, o6, z6, y, back, bright_first | alpha_first)) {
+        return;
+    }
+    /* (a copy nothing points at: its pointers stay in registers, where
+     * through `b` each byte stored made the compiler read them again) */
+    RowBuf own = *b;
+
+    b = &own;
+#endif
 
     memset(b->want, 2, width);
     b->left = width;
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    if (windows && !desc->windows->obj_enabled) {
+        /* (the answer changes at the two rectangles' edges alone) */
+        const u32 edge[4] = { desc->windows->win0.x1, desc->windows->win0.x2, desc->windows->win1.x1,
+                              desc->windows->win1.x2 };
+
+        for (x = 0; x < width;) {
+            u32 next = width, e;
+
+            for (e = 0; e < 4u; e++) {
+                if (edge[e] > x && edge[e] < next) {
+                    next = edge[e];
+                }
+            }
+            memset(b->allow + x, (int)g2d_window_mask(desc->windows, (s32)x, (s32)y), next - x);
+            x = next;
+        }
+    } else
+#endif
     if (windows) {
         for (x = 0; x < width; x++) {
             b->allow[x] = (u8)g2d_window_mask(desc->windows, (s32)x, (s32)y);
         }
     }
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    if (row_paint(c, b, out, o6, z6, y, back, bright_first | alpha_first, windows)) {
+        return;
+    }
+#endif
     for (k = 0; k < c->np && b->left != 0; k++) {
         const PlanStep *st = &c->plan[k];
         const u32 bit = st->kind == PLAN_OBJ ? G2D_LAYER_OBJ : st->bgi < 4u ? 1u << st->bgi : 0u;
@@ -1556,6 +1867,34 @@ static void compose_row(const ComposeCtx *c, RowBuf *b, u32 y)
             break;
         }
         case PLAN_3D:
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+            if (c->l3 != NULL && c->l3->enabled && c->l3->rgba != NULL && c->l3->hofs == 0 && c->l3->width == width
+                && y < c->l3->height) {
+                /* (l3_src's answers, read along the row) */
+                const u8 *q = c->l3->rgba + (size_t)y * width * 4u;
+                const int below3 = ((bright_first | alpha_first) & bit) != 0;
+
+                for (x = 0; x < width; x++) {
+                    u32 w3, a5;
+
+                    if (!RP_OPEN(x)) {
+                        continue;
+                    }
+                    memcpy(&w3, q + x * 4u, 4u);
+                    a5 = w3 >> 24;
+                    if (a5 == 0) {
+                        continue;
+                    }
+                    if (a5 == 255u) {
+                        a5 = 31u;
+                    } else if ((a5 = (a5 * 31u + 127u) / 255u) == 0) {
+                        a5 = 1;
+                    }
+                    rp_put(b, x, (w3 & 0xFFFFFFu) | (a5 << 24), (u8)(bit | RP_3D), bl != NULL && (a5 < 31u || below3));
+                }
+                break;
+            }
+#endif
             for (x = 0; x < width; x++) {
                 const u8 *p3;
 
@@ -1618,6 +1957,32 @@ static void compose_row(const ComposeCtx *c, RowBuf *b, u32 y)
 #undef RP_OPEN
     }
     for (x = 0; x < width; x++) {
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+        /* a pixel no effect reaches: one colour, with nothing read beneath it
+         * (a 3D one put that way is opaque, and rp_effect returns it) */
+        if (b->want[x] == 0 && b->a1[x] == RP_NONE && ((b->a0[x] & RP_3D) != 0 || (b->a0[x] & touched) == 0)) {
+            const u32 one = b->c0[x], whole = one | 0xFF000000u;
+            const int three = (b->a0[x] & RP_3D) != 0;
+
+            memcpy(out + x * 4u, &whole, 4u);
+            if (o6 != NULL) {
+                const u8 *lut = g_six_lut[three];
+
+                o6[x * 3u] = lut[one & 255u];
+                o6[x * 3u + 1u] = lut[(one >> 8) & 255u];
+                o6[x * 3u + 2u] = lut[(one >> 16) & 255u];
+            }
+            if (z6 != NULL) {
+                const u8 *lut = g_six_lut[three];
+                const u32 z1 = three ? 0u : one;
+
+                z6[x * 3u] = lut[z1 & 255u];
+                z6[x * 3u + 1u] = lut[(z1 >> 8) & 255u];
+                z6[x * 3u + 2u] = lut[(z1 >> 16) & 255u];
+            }
+            continue;
+        }
+#endif
         const int n0 = b->want[x] == 2u;        /* nothing here: the backdrop */
         const u32 top = n0 ? back : b->c0[x], ta = n0 ? G2D_LAYER_BD : b->a0[x];
         const u32 allow = windows ? b->allow[x] : G2D_LAYER_ALL;
@@ -1657,7 +2022,11 @@ static void compose_rows(const ComposeCtx *c, u32 y0, u32 y1)
     u32 n3 = c->n3, w_out = c->w_out;
     const PlanStep *plan = c->plan;
     u32 np = c->np;
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    PlanStep *rp = (PlanStep *)malloc((np ? np : 1u) * 2u * sizeof(*rp));      /* (twice: the row with its 3D off) */
+#else
     PlanStep *rp = (PlanStep *)malloc((np ? np : 1u) * sizeof(*rp));
+#endif
     ComposeCtx row = *c;
     u16 *lines = NULL;
     u32 n_text = 0;
@@ -1686,6 +2055,21 @@ static void compose_rows(const ComposeCtx *c, u32 y0, u32 y1)
         rb.want = rb.a1 + c->width;
         rb.allow = rb.want + c->width;
     }
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    G2dFrameDesc under_desc = *desc;
+    ComposeCtx under = *c;
+
+    under_desc.g3d = NULL;
+    under_desc.out6 = under_desc.zero6 = under_desc.behind = NULL;
+    under_desc.blend_over_3d = NULL;
+    under.desc = &under_desc;
+    under.l3 = NULL;
+    under.plan = rp + np;
+    under.rgba = desc->behind;
+    if (desc->behind != NULL && rbuf == NULL) {
+        *desc->behind_fail = 1;
+    }
+#endif
     c = &row;
     row.plan = rp;
     for (y = y0; y < y1; y++) {
@@ -1694,6 +2078,21 @@ static void compose_rows(const ComposeCtx *c, u32 y0, u32 y1)
         row.np = row_plan(desc, plan, np, (s32)y, c->width, rp, lines);
         if (rbuf != NULL) {
             compose_row(c, &rb, y);
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+            if (desc->behind != NULL) {
+                under.np = 0;
+                for (x = 0; x < row.np; x++) {
+                    if (rp[x].kind != PLAN_3D) {
+                        rp[np + under.np++] = rp[x];
+                    }
+                }
+                if (under.np != row.np) {
+                    compose_row(&under, &rb, y);
+                } else {
+                    memcpy(desc->behind + (size_t)y * w_out * 4u, c->rgba + (size_t)y * w_out * 4u, (size_t)w_out * 4u);
+                }
+            }
+#endif
             continue;
         }
         /*

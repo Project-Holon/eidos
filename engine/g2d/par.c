@@ -133,7 +133,11 @@ static void start_pool(void)
     g_work = bw_cond_create();
     g_done = bw_cond_create();
     for (i = 0; i < n; i++) {
+#if defined(__vita__)
+        g_workers[i] = bw_vita_thread_start(worker, NULL, 1 + (int)(i % 2u), 0);
+#else
         g_workers[i] = bw_thread_start(worker, NULL);
+#endif
     }
     g_n_workers = n;
 }
@@ -212,5 +216,62 @@ void g2d_par_run(unsigned n, void (*fn)(void *ctx, unsigned index), void *ctx)
         bw_mutex_unlock(g_m);
     }
 }
+
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+int g2d_par_start(unsigned n, void (*fn)(void *ctx, unsigned index), void *ctx, unsigned *pending)
+{
+    unsigned i;
+
+    ensure_pool();
+    if (g_n_workers == 0) {
+        return 0;
+    }
+    bw_mutex_lock(g_m);
+    if (g_count + n > PAR_QUEUE) {
+        bw_mutex_unlock(g_m);
+        return 0;
+    }
+    *pending = n;
+    for (i = 0; i < n; i++) {
+        ParTask *t = &g_q[(g_head + g_count) % PAR_QUEUE];
+
+        t->fn = fn;
+        t->ctx = ctx;
+        t->index = i;
+        t->pending = pending;
+        g_count++;
+    }
+    bw_cond_broadcast(g_work);
+    bw_mutex_unlock(g_m);
+    return 1;
+}
+
+int g2d_par_done(unsigned *pending)
+{
+    int done;
+
+    bw_mutex_lock(g_m);
+    done = *pending == 0;
+    bw_mutex_unlock(g_m);
+    return done;
+}
+
+void g2d_par_wait(unsigned *pending)
+{
+    bw_mutex_lock(g_m);
+    while (*pending != 0) {
+        ParTask t;
+
+        if (pop(&t)) {
+            bw_mutex_unlock(g_m);
+            run_task(&t);
+            bw_mutex_lock(g_m);
+        } else {
+            bw_cond_wait(g_done, g_m);
+        }
+    }
+    bw_mutex_unlock(g_m);
+}
+#endif
 
 #endif /* __wasm__ */

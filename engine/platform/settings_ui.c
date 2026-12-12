@@ -296,6 +296,9 @@ static const char *const k_option_help[EIDOS_OPT_COUNT][2] = {
                                         "menus and battles." },
     [EIDOS_OPT_FAST_MODE]           = { "", "" },
     [EIDOS_OPT_FAST_SPEED]          = { "", "" },
+#if defined(__vita__)
+    [EIDOS_OPT_SHOW_FPS]            = { "Applies instantly.", "" },
+#endif
 };
 #define HELP_BIND1     "Bind a key or gamepad button."
 #define HELP_BIND2     ""
@@ -431,6 +434,9 @@ static const char *const k_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_GAME_BATTLE_STYLE]   = "Battle style",
     [EIDOS_OPT_GAME_SOUND]          = "Sound",
     [EIDOS_OPT_GAME_BUTTON_MODE]    = "Save before IR",
+#if defined(__vita__)
+    [EIDOS_OPT_SHOW_FPS]            = "FPS counter",
+#endif
 };
 
 /* The game's own options in the game's own words: the label, the help and the choices of the Options screen's
@@ -471,6 +477,10 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_RENDERER,            1, "Native" },
     { EIDOS_OPT_VSYNC,               0, "Off" },
     { EIDOS_OPT_VSYNC,               1, "On" },
+#if defined(__vita__)
+    { EIDOS_OPT_SHOW_FPS,            0, "Off" },
+    { EIDOS_OPT_SHOW_FPS,            1, "On" },
+#endif
     { EIDOS_OPT_GPU_2D,              0, "Off" },
     { EIDOS_OPT_GPU_2D,              1, "On" },
     { EIDOS_OPT_DISPLAY_MODE,        0, "Windowed" },
@@ -1351,6 +1361,9 @@ static void build_rows(void)
         add_row(ROW_OPTION, EIDOS_OPT_GPU_2D, 0);
         add_row(ROW_OPTION, EIDOS_OPT_RENDERER, 0);
         add_row(ROW_OPTION, EIDOS_OPT_VSYNC, 0);
+#if defined(__vita__)
+        add_row(ROW_OPTION, EIDOS_OPT_SHOW_FPS, 0);
+#endif
         break;
     case 1:
         add_row(ROW_OPTION, EIDOS_OPT_LAYOUT_ARRANGEMENT, 0);

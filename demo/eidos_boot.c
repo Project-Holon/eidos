@@ -244,6 +244,9 @@ static int parse_shots(const char *list)
 #include "audio.h"
 #include "prof.h"
 #include "plat_thread.h"
+#if defined(__vita__)
+#include <psp2/kernel/threadmgr.h>
+#endif
 #include "dsmem.h"
 #include "g2d.h"
 #include "g2d_gpu.h"
@@ -378,6 +381,18 @@ typedef struct BootRun {
     u8 *sentinel;      /* a 3D layer of one unlikely colour, alpha 255   */
     u8 *black3d;       /* a 3D layer of opaque black                      */
     u8 *zero;          /* the 3D screen composed with black3d, 256x192    */
+#if defined(__vita__)
+    /* a picture's 2D composed on the other cores while the game goes on, and
+     * shown the step after (boot_async_start, boot_async_show) */
+    int as_on;         /* one is being composed                          */
+    int as_show;       /* this step shows one                            */
+    int as_wait;       /* steps until the one being composed is shown    */
+    int as_blend, as_zero;      /* the shown one's 2D blends over its 3D; run->zero is its */
+    int on_gl;         /* the drawing thread is in boot_gpu3d            */
+    int gl_want;       /* ... on the drawing thread                      */
+    u32 as_regs[2];    /* DISPCNT and POWCNT1 as it was started          */
+    u8 *as_px[3];      /* its screen, its 3D off, its 3D black, 256x192  */
+#endif
     u8 *side;          /* the 3D screen's continuation past its right edge
                           (the world's wide_bg), 256x192                  */
     int gpu_real;      /* this frame's 3D layer is the real read-back frame */
@@ -805,8 +820,15 @@ static void boot_report_context(void)
     fflush(stdout);
 }
 
+#if defined(__vita__)
+static int vita_audio(BootRun *run);
+#endif
+
 static void boot_finish(int status, const char *why)
 {
+#if defined(__vita__)
+    (void)vita_audio(NULL);     /* (the sound device is closed below) */
+#endif
     printf("eidos_boot: %s after %llu frames, %llu vblank interrupts\n", why,
            (unsigned long long)eidos_frame_count(&g_run.loop),
            (unsigned long long)g_run.vblanks);
@@ -1021,6 +1043,13 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
             boot_slow_log("3D step: the 3D drawn for the 2D shader", &t_slow);
             return;
         }
+#if defined(__vita__)
+        if (run->on_gl) {
+            /* (the next picture's 2D is being composed: its answers, and the
+             * compositor, are not this one's) */
+            zero = run->as_blend && run->as_zero ? run->zero : NULL;
+        } else
+#endif
         if (!run->gpu_real && (bw_io_read16(0x04000050u) & 0x0100u) != 0u
             && g2d_hw_main_blended_over_3d()) {
             /* only when the frame's compose blended 2D over the 3D at all:
@@ -1189,7 +1218,10 @@ static int boot_capture_unseen(BootRun *run)
     const G3dSnapshot *snap;
 
     if ((cap & 0x80000000u) == 0u || boot_screens_both() || run->plat == NULL || !eidos_ui_enabled()
-        || !eidos_platform_gpu3d(run->plat) || !run->gpu3d_ok || eidos_settings_internal_scale() < 2
+        || !eidos_platform_gpu3d(run->plat) || !run->gpu3d_ok
+#if !defined(__vita__)  /* (its scale is 1, and the read-back this saves costs it 22 ms a frame) */
+        || eidos_settings_internal_scale() < 2
+#endif
         || !eidos_platform_world_2d_hidden(run->plat, main_screen)) {
         return 0;
     }
@@ -1204,12 +1236,41 @@ static int boot_capture_unseen(BootRun *run)
         && !(main_screen == 0 && boot_flash_on());
 }
 
+#if defined(__vita__)
+extern void eidos_gl_vita_fx(const unsigned *px, int w, int h, int x, int y, unsigned serial);
+extern int eidos_gl_vita_fx_ready(void);
+
+/* An attack's own background (the world's wide_bg): when the screen's 2D is
+ * that picture alone, the GPU draws it behind the 3D (1), and the picture goes
+ * the way of the battle's others.  The composes it took, two a picture and one
+ * of them for what shows past the DS screen's sides, held the game up for 8 to
+ * 10 ms. */
+static int boot_fx_bg(BootRun *run)
+{
+    G2dBg3Picture p;
+    int k;
+
+    eidos_gl_vita_fx(NULL, 0, 0, 0, 0, 0u);
+    if (!eidos_platform_world_wide_bg(run->plat) || !eidos_gl_vita_fx_ready()) {
+        return 0;
+    }
+    k = g2d_hw_bg3_alone(&p);
+    if (k == 1) {
+        eidos_gl_vita_fx((const unsigned *)p.px, p.w, p.h, p.hofs, p.vofs, p.serial);
+    }
+    return k != 0;
+}
+#endif
+
 /* The screens to make this frame. */
 static u32 boot_screens_needed(BootRun *run, u32 n, int gpu_check)
 {
     const G3dSnapshot *snap;
     u32 dispcnt = bw_io_read32(0x04000000u), need;
     int main_screen = (bw_io_read16(0x04000304u) & 0x8000u) != 0 ? 0 : 1, only = -1;
+#if defined(__vita__)
+    int fx;
+#endif
 
     run->only3d = 0;
     if (boot_screens_both() || gpu_check || n != 1u || run->plat == NULL || !eidos_ui_enabled() || !eidos_platform_world_active(run->plat)
@@ -1224,7 +1285,12 @@ static u32 boot_screens_needed(BootRun *run, u32 n, int gpu_check)
         && (dispcnt & 0x8u) != 0u && (dispcnt & 0x100u) != 0u && ((dispcnt >> 16) & 3u) == 1u) {
         only = main_screen;
     }
+#if defined(__vita__)
+    fx = boot_fx_bg(run) && only >= 0;
+    need = (fx ? 0u : (u32)eidos_platform_world_needs(run->plat, only)) | (u32)eidos_ui_screens_read();
+#else
     need = (u32)eidos_platform_world_needs(run->plat, only) | (u32)eidos_ui_screens_read();
+#endif
     if (boot_flash_on()) {
         need |= 1u;
     }
@@ -1235,7 +1301,11 @@ static u32 boot_screens_needed(BootRun *run, u32 n, int gpu_check)
     if ((bw_io_read32(G2D_HW_DISPCAPCNT) & 0x80000000u) != 0u) {
         need |= 1u << main_screen;      /* the display capture reads the main engine */
     }
+#if defined(__vita__)
+    run->only3d = only >= 0 && (need & (1u << only)) == 0u && (fx || eidos_platform_world_2d_hidden(run->plat, only));
+#else
     run->only3d = only >= 0 && (need & (1u << only)) == 0u && eidos_platform_world_2d_hidden(run->plat, only);
+#endif
     return need;
 }
 
@@ -1250,7 +1320,12 @@ static void boot_capture_plan(BootRun *run, BootCapture *c)
     c->bank = (int)((dc >> 18) & 3u);
     c->bankp = (const u8 *)bw_ds_try_ptr(0x06800000u + (u32)c->bank * 0x20000u);
     if (run->plat == NULL || !eidos_platform_gpu3d(run->plat)
-        || eidos_settings_internal_scale() < 2 || c->bankp == NULL) {
+#if defined(__vita__)
+        || (eidos_settings_internal_scale() < 2 && !run->nocap)
+#else
+        || eidos_settings_internal_scale() < 2
+#endif
+        || c->bankp == NULL) {
         return;
     }
     snap = g3d_hw_snapshot();
@@ -1386,6 +1461,28 @@ static void boot_capture_run(BootRun *run, const BootCapture *c)
                                 bmode == 1u || bmode == 2u ? (int)bmode : 0,
                                 (float)f / 16.f);
 }
+
+#if defined(__vita__)
+static unsigned g_ui_same;      /* the interface's pictures in a row that were the one before */
+
+/* In the field, and in a battle's Bag and party, the interface mostly draws the very picture it drew before:
+ * after four of those it draws one in three, until one is another (seen at
+ * most two pictures late). */
+static int boot_ui_keep(void)
+{
+    static unsigned k;
+
+    if (g_ui_same < 4u) {
+        return 0;
+    }
+    {
+        const char *s = eidos_ui_scene_name();
+
+        return (strcmp(s, "field") == 0 || strcmp(s, "battle_party") == 0 || strcmp(s, "battle_bag") == 0)
+               && ++k % 3u != 0u;
+    }
+}
+#endif
 
 #if EIDOS_BOOT_SDL
 /*
@@ -1545,6 +1642,14 @@ static void boot_ui_frame(BootRun *run)
 
         ui_lang_set(bw_lang_language());     /* the labels in the game's language */
         eidos_ui_frame(&in, &view, &canvas);
+#if defined(__vita__)
+        if (!eidos_ui_nodraw && canvas != NULL) {
+            static u32 gen;
+
+            g_ui_same = canvas->generation == gen ? g_ui_same + 1u : 0u;
+            gen = canvas->generation;
+        }
+#endif
         eidos_platform_text_mode(run->plat, eidos_ui_text_wanted());
         eidos_platform_set_view(run->plat, &view);
         eidos_platform_set_ui_canvas(run->plat, canvas);
@@ -1948,6 +2053,219 @@ static void boot_slow_log(const char *what, unsigned long long *t)
 
 static BootSwitch g_gpu_check;     /* EIDOS_G2D_GPU_CHECK */
 
+#if defined(__vita__)
+/*
+ * The 2D of the picture this step draws, started on the other cores: composing
+ * it held the game up for 14 ms a picture.  The step after shows it, over its
+ * own 3D.  Only for a game that is behind (a step late is not seen there, and
+ * a game that keeps up would show every other picture), in the one-screen
+ * world.  EIDOS_VITA_ASYNC2D=0 in env.txt: composed here, as elsewhere.
+ */
+static int boot_async_start(BootRun *run, const u8 *rgba3d, u32 n, u32 need)
+{
+    static int on = -1;
+    const int main_screen = (bw_io_read16(0x04000304u) & 0x8000u) != 0 ? 0 : 1;
+    int i;
+
+    if (on < 0) {
+        const char *e = getenv("EIDOS_VITA_ASYNC2D");
+
+        on = !(e != NULL && e[0] == '0');
+    }
+    if (!on || n != 1u || run->plat == NULL || !run->gpu3d_ok || !run->frame1x_valid || run->gpu_real || run->nocap
+        || run->gpu2d || need != 1u << main_screen || rgba3d != run->sentinel
+        || (run->skipped == 0u && eidos_platform_lag_frames(run->plat) == 0u)) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        if (run->as_px[i] == NULL && (run->as_px[i] = (u8 *)calloc(1, (size_t)256 * 192 * 4)) == NULL) {
+            return 0;
+        }
+    }
+    g2d_hw_main_zero_request((bw_io_read16(0x04000050u) & 0x0100u) != 0u ? run->as_px[2] : NULL);
+    run->as_regs[0] = bw_io_read32(0x04000000u);
+    run->as_regs[1] = bw_io_read16(0x04000304u);
+    run->as_on = g2d_hw_async_start(rgba3d, run->as_px[0], run->as_px[1]);
+    return run->as_on;
+}
+
+/*
+ * The drawing thread: a picture whose 2D is made (boot_async_start) has its 3D
+ * drawn and is shown from core 1 while the game's next step runs on core 0
+ * (vitaGL has no context of one thread's: it wants one caller at a time).  It
+ * starts at a frame's end, and the next boot_frame waits for it before anything
+ * else, so the platform layer and the interface never run beside it.  The
+ * game's own step does: the one thing of it the drawing reads is the 3D
+ * snapshot, which waits until it is drawn (g3d_hw_before_snapshot).
+ * EIDOS_VITA_GLTHREAD=0 in env.txt: drawn by the frame loop, as elsewhere.
+ */
+static BwMutex *g_gl_mx;
+static BwCond *g_gl_cv;
+static volatile int g_gl_state;     /* 0 idle, 2 the 3D is drawn, 1 the picture is shown */
+static BootRun *g_gl_run;
+
+static void gl_set(int state)
+{
+    bw_mutex_lock(g_gl_mx);
+    g_gl_state = state;
+    bw_cond_broadcast(g_gl_cv);
+    bw_mutex_unlock(g_gl_mx);
+}
+
+static void gl_main(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        BootRun *run;
+        unsigned long long t;
+
+        bw_mutex_lock(g_gl_mx);
+        while (g_gl_state == 0) {
+            bw_cond_wait(g_gl_cv, g_gl_mx);
+        }
+        run = g_gl_run;
+        bw_mutex_unlock(g_gl_mx);
+        t = eidos_prof_begin();
+        run->on_gl = 1;
+        boot_gpu3d(run, 1);
+        run->on_gl = 0;
+        eidos_prof_end(EIDOS_PROF_BOOT3D, t);
+        gl_set(1);
+        t = eidos_prof_begin();
+        eidos_platform_present_nn(run->plat, (run->stale & 1u) != 0u ? NULL : run->hi_top, (int)run->hi_sn[0],
+                                  (run->stale & 2u) != 0u ? NULL : run->hi_bottom, (int)run->hi_sn[1]);
+        eidos_prof_end(EIDOS_PROF_PRESENT, t);
+        gl_set(0);
+    }
+}
+
+static unsigned g_gl_waited;        /* microseconds (boot_parity) */
+
+/* Waits until the drawing thread is at `state` or past it. */
+static void gl_wait(int state)
+{
+    unsigned long long t0;
+
+    if (g_gl_state <= state) {
+        return;
+    }
+    t0 = bw_clock_ns();
+    bw_mutex_lock(g_gl_mx);
+    while (g_gl_state > state) {
+        bw_cond_wait(g_gl_cv, g_gl_mx);
+    }
+    bw_mutex_unlock(g_gl_mx);
+    g_gl_waited += (unsigned)((bw_clock_ns() - t0) / 1000u);
+}
+
+/*
+ * In the field one of the game's steps is long and the next short, and a
+ * picture is shown every second step.  The drawing thread works beside the
+ * step that follows a picture: beside a long one it costs nothing, beside a
+ * short one the game then waits for it, up to 13 ms a picture.  Which of the
+ * two falls to it is chance.  When the game is behind and waits, one picture is
+ * kept a step longer, which changes the two round; what each way waited is
+ * remembered, so it stays with the better one, and the other is tried again
+ * after some time (a step the game takes twice changes them round too).
+ * Called as the step after a picture starts.
+ */
+static void boot_parity(BootRun *run)
+{
+    static unsigned ema[2], since, period = 33000u;
+    static unsigned long long last;
+    static u32 last_frame;
+    const unsigned long long now = bw_clock_ns();
+    const unsigned w = g_gl_waited, p = g_frames_seen & 1u, o = p ^ 1u;
+    const unsigned long long d = (now - last) / 1000u;
+
+    g_gl_waited = 0;
+    if (!run->as_on || run->as_wait != 1) {
+        return;
+    }
+    last = now;
+    if (g_frames_seen - last_frame != 2u || d > 120000u) {
+        last_frame = g_frames_seen;
+        since = 0;              /* (the first of a run of pictures, or one after a load) */
+        return;
+    }
+    last_frame = g_frames_seen;
+    ema[p] = (ema[p] * 7u + w) / 8u;
+    ema[o] -= ema[o] / 512u;
+    period = (period * 7u + (unsigned)d) / 8u;
+    since++;
+    if (since >= 24u && period > 35500u && ema[p] > 4000u && ema[p] > ema[o] + 2000u) {
+        since = 0;
+        run->as_wait = 2;
+    }
+}
+
+static void gl_wait_3d(void)
+{
+    gl_wait(1);
+}
+
+static int boot_gl_on(void);
+
+/* A picture of the 3D and the interface alone (a battle): there is no 2D to
+ * wait for, and the drawing thread draws and shows it beside the game's own
+ * threads. */
+static int boot_only3d_gl(const BootRun *run, u32 need, int gpu_check)
+{
+    return run->only3d && need == 0u && !run->as_on && !run->nocap && !gpu_check && run->gpu3d_ok
+           && !run->gpu_real && !run->gpu2d && !eidos_ui_script_draw() && boot_gl_on();
+}
+
+static int boot_gl_on(void)
+{
+    static int on = -1;
+
+    if (on < 0) {
+        const char *e = getenv("EIDOS_VITA_GLTHREAD");
+
+        on = !(e != NULL && e[0] == '0');
+        if (on) {
+            g_gl_mx = bw_mutex_create();
+            g_gl_cv = bw_cond_create();
+            (void)bw_vita_thread_start(gl_main, NULL, 1, 5);
+            g3d_hw_before_snapshot = gl_wait_3d;
+        }
+    }
+    return on;
+}
+
+/* The picture boot_async_start began: its 3D drawn over it and handed to the
+ * presenter (as_show), or left out when the game has changed its screens. */
+static void boot_async_show(BootRun *run)
+{
+    const int made = g2d_hw_async_collect();
+    const G3dSnapshot *snap = g3d_hw_snapshot();
+    u8 **hi = (run->as_regs[1] & 0x8000u) != 0 ? &run->hi_top : &run->hi_bottom, *t;
+    unsigned long long t3;
+
+    run->as_on = 0;
+    if (!made || run->ff_skip || eidos_ui_quiet() || run->hi_n != 1u || snap == NULL || snap->unsupported != 0u
+        || run->as_regs[0] != bw_io_read32(0x04000000u) || run->as_regs[1] != bw_io_read16(0x04000304u)
+        || (bw_io_read32(G2D_HW_DISPCAPCNT) & 0x80000000u) != 0u) {
+        run->skipped = 3u;          /* (the next step draws one) */
+        return;
+    }
+    t = *hi;            *hi = run->as_px[0];         run->as_px[0] = t;
+    t = run->behind;    run->behind = run->as_px[1]; run->as_px[1] = t;
+    t = run->zero;      run->zero = run->as_px[2];   run->as_px[2] = t;
+    run->as_blend = g2d_hw_main_blended_over_3d();
+    run->as_zero = g2d_hw_main_zero_done();
+    run->hi_sn[0] = run->hi_sn[1] = 1u;
+    run->as_show = 1;
+    if (boot_gl_on()) {
+        run->gl_want = 1;           /* (boot_frame's end starts the drawing thread) */
+        return;
+    }
+    t3 = eidos_prof_begin();
+    boot_gpu3d(run, 1);
+    eidos_prof_end(EIDOS_PROF_BOOT3D, t3);
+}
+#endif
+
 static void boot_render(void *user, u8 *top, u8 *bottom)
 {
     u32 unsupported[2];
@@ -1958,6 +2276,9 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
     int top_fresh;              /* run->hi_top holds a new picture (the flash watch) */
     u32 need;                   /* the screens made this frame (boot_screens_needed) */
     int gpu_check;              /* EIDOS_G2D_GPU_CHECK: the GPU 2D check mode */
+#if defined(__vita__)
+    int chain = 0;              /* this step shows a picture and begins the next */
+#endif
 
     (void)top;
     (void)bottom;
@@ -1968,7 +2289,33 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
          * nothing to draw for it (it runs with the frames that are shown) */
         return;
     }
+#if defined(__vita__)
+    eidos_ui_nodraw = run->lag_skip || boot_ui_keep();  /* a step that is not shown: the interface's logic, not its picture */
+#endif
     boot_ui_frame(run);
+#if defined(__vita__)
+    if (run->as_on) {
+        unsigned long long tr = eidos_prof_begin();
+
+        if (run->as_wait > 0) {
+            run->as_wait--;
+            return;             /* (its 2D has this step too) */
+        }
+        boot_async_show(run);
+        if (!run->as_show) {
+            run->lag_skip = 1;
+        }
+        chain = run->as_show && run->gl_want && !eidos_platform_world_wide_bg(run->plat);
+        if (!chain) {
+            g_render_ns = eidos_prof_on ? bw_clock_ns() - tr : 0;
+            eidos_prof_end(EIDOS_PROF_RENDER, tr);
+            return;
+        }
+        /* the next picture's 2D is begun with this one's drawing: both have
+         * the game's next two steps, of which one is long and one short (the
+         * field's logic runs every other step), where each had one */
+    }
+#endif
     if (run->ff_skip || run->lag_skip) {
         return;     /* fast forward, or badly behind: this frame is not shown (boot_frame) */
     }
@@ -1995,6 +2342,19 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
          * for the frame at DS size: the CPU draws it too, at 1x) */
         int wanted = gpu && run->gpu3d_ok && eidos_ui_3d_wanted();
         int skip = gpu && run->gpu3d_ok && !wanted;
+
+#if defined(__vita__)
+        /* (no 3D frame yet: the first, the title's, took the software
+         * rasteriser 0.6 s; one that the GPU lacks is drawn by it all the
+         * same, engine/g3d/hw3d.c) */
+        {
+            static int seen;            /* the GPU has drawn one */
+            const G3dSnapshot *first = g3d_hw_snapshot();
+
+            seen = seen || run->gpu3d_ok;
+            skip = skip || (gpu && (first == NULL || (!seen && first->unsupported == 0u)) && !eidos_ui_3d_wanted());
+        }
+#endif
 
         g3d_hw_snapshot_enable(gpu);
         g3d_hw_skip_raster(skip);
@@ -2098,6 +2458,24 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
         {
             unsigned long long ts = bw_clock_ns();
 
+#if defined(__vita__)
+            if (!gpu_check) {
+                unsigned long long ta = eidos_prof_begin();
+
+                if (boot_async_start(run, rgba3d, n, need) || chain) {
+                    if (!run->as_on) {
+                        g2d_hw_main_zero_request(NULL);     /* (the next step draws its own) */
+                    } else {
+                        run->stale = ~need & 3u;
+                    }
+                    run->as_wait = chain;
+                    eidos_prof_end(EIDOS_PROF_MAIN, ta);
+                    g_render_ns = eidos_prof_on ? bw_clock_ns() - t0 : 0;
+                    eidos_prof_end(EIDOS_PROF_RENDER, t0);
+                    return;
+                }
+            }
+#endif
             {
                 /* the screens as the engines that draw them (POWCNT1 bit 15) */
                 u32 leave = ~need & 3u;
@@ -2116,6 +2494,11 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
             unsigned long long t3 = eidos_prof_begin();
             unsigned long long ts = bw_clock_ns();
 
+#if defined(__vita__)
+            if (boot_only3d_gl(run, need, gpu_check)) {
+                run->gl_want = 1;       /* (boot_frame's end starts the drawing thread) */
+            } else
+#endif
             boot_gpu3d(run, behind_done);
             boot_slow_log("the 3D drawn (boot_gpu3d)", &ts);
             boot_capture_run(run, &capt);
@@ -2281,6 +2664,59 @@ static void boot_audio_push(BootRun *run)
         done += AUDIO_CHUNK_FRAMES;
     }
 }
+
+#if defined(__vita__)
+/*
+ * The sound on a thread of its own, on a core beside the game's: bw_snd_render
+ * holds the driver's lock, as the DS's second processor it stands for ran
+ * beside the game.  It also plays on while the game loads.  The frame loop
+ * turns it on each frame (vita_audio) and off for what renders sound itself or
+ * starts the game again.  EIDOS_VITA_AUDIO_THREAD=0: as elsewhere.
+ */
+static BwMutex *g_va_mx;
+static BootRun *volatile g_va_run;
+
+static void vita_audio_main(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        bw_mutex_lock(g_va_mx);
+        if (g_va_run != NULL) {
+            boot_audio_push(g_va_run);
+        }
+        bw_mutex_unlock(g_va_mx);
+        (void)sceKernelDelayThread(5000);
+    }
+}
+
+/* NULL: off (no sound is being rendered when this returns). */
+static int vita_audio(BootRun *run)
+{
+    static int on = -1;
+
+    if (on < 0) {
+        const char *e = getenv("EIDOS_VITA_AUDIO_THREAD");
+
+        if (run == NULL) {
+            return 0;
+        }
+        on = !(e != NULL && e[0] == '0');
+        if (on) {
+            g_va_mx = bw_mutex_create();
+            (void)bw_vita_thread_start(vita_audio_main, NULL, 2, 10);
+        }
+    }
+    if (!on) {
+        return 0;
+    }
+    if (g_va_run != run) {
+        bw_mutex_lock(g_va_mx);
+        g_va_run = run;
+        bw_mutex_unlock(g_va_mx);
+    }
+    return 1;
+}
+#endif
 
 /*
  * Fast forward's sound: every frame's share is rendered, so the music and
@@ -2791,6 +3227,13 @@ static void boot_frame(void *user)
     int speed = 1;   /* fast forward factor (Tab), eidos_platform_fast_forward */
     u64 t_step, t_ph;
 
+#if defined(__vita__)
+    gl_wait(0);
+    if (run->as_on && run->as_wait == 1) {
+        boot_parity(run);
+    }
+    run->gl_want = 0;
+#endif
     /*
      * The restart and the handoff's reload: both want the game to start
      * again, and neither can be done where the request was made (the
@@ -2824,17 +3267,26 @@ static void boot_frame(void *user)
         if (g_game_switch_pending) {
             g_game_switch_pending = 0;
             g_restart_pending = 0;
+#if defined(__vita__)
+            (void)vita_audio(NULL);
+#endif
             boot_game_switch_now();
         } else
 #endif
         if (g_restart_pending) {
             g_restart_pending = 0;
+#if defined(__vita__)
+            (void)vita_audio(NULL);     /* (the next frame turns it on again) */
+#endif
             boot_run_restart();
         } else if (bw_mod_restart_take(&flags) != 0) {
             /* A request that came in with no handler in place waits for the
              * port to take it, so that it is not lost. */
             g_run_next = ((flags & BW_RESTART_NEW_GAME) != 0u)
                          ? BOOT_RUN_NEW_GAME : BOOT_RUN_TITLE;
+#if defined(__vita__)
+            (void)vita_audio(NULL);
+#endif
             boot_run_restart();
         }
     }
@@ -3197,9 +3649,26 @@ static void boot_frame(void *user)
             shots = g_shot_count != 0 || getenv("EIDOS_SHOT_EVERY") != NULL;
         }
         run->lag_skip = !run->ff_skip && !shots && run->plat != NULL
-            && eidos_platform_lag_frames(run->plat) >= 2u && run->skipped < 3u
-            && (bw_io_read32(0x04000064u) & 0x80000000u) == 0u
+            && eidos_platform_lag_frames(run->plat) >= 2u
+#if defined(__vita__)
+            && run->skipped < 2u        /* (a picture costs the game less here than a whole compose) */
+#else
+            && run->skipped < 3u
+#endif
+            && ((bw_io_read32(0x04000064u) & 0x80000000u) == 0u
+#if defined(__vita__)
+                || (run->nocap && boot_capture_unseen(run))     /* a capture nothing shows (the title) */
+#endif
+                )
             && !eidos_ui_script_draw();
+#if defined(__vita__)
+        run->as_show = 0;
+        if (run->as_on) {
+            /* this step shows the picture begun before, or leaves it another
+             * step: the interface is drawn with the one that is shown */
+            run->lag_skip = run->as_wait > 0 || !boot_gl_on();
+        }
+#endif
     }
 #endif
     /* (a test script's `freeze`: the game stands where it is, the screens
@@ -3259,8 +3728,30 @@ static void boot_frame(void *user)
          * speed the host reaches. */
         if (run->ff_skip) {
             run->skipped = 0;
+#if defined(__vita__)
+        } else if (run->as_on && !run->as_show) {
+            ;       /* (a picture begun: the next step shows it) */
+        } else if (run->as_show) {
+            run->skipped = 2u;          /* (the next step begins another) */
+            run->ff_shown_ns = eidos_platform_now_ns(run->plat);
+            if (!run->gl_want) {
+                eidos_platform_present_nn(run->plat, (run->stale & 1u) != 0u ? NULL : run->hi_top, (int)run->hi_sn[0],
+                                          (run->stale & 2u) != 0u ? NULL : run->hi_bottom, (int)run->hi_sn[1]);
+            }
+#endif
+#if defined(__vita__)
+        } else if (run->gl_want) {
+            run->skipped = 0;           /* (the drawing thread shows it: boot_only3d_gl) */
+            run->ff_shown_ns = eidos_platform_now_ns(run->plat);
+#endif
         } else if (run->lag_skip
-                   || (eidos_platform_lag_frames(run->plat) >= 2u && run->skipped < 3u)) {
+#if defined(__vita__)
+                   /* (as lag_skip: with 3 here a picture drawn was not shown) */
+                   || (eidos_platform_lag_frames(run->plat) >= 2u && run->skipped < 2u)
+#else
+                   || (eidos_platform_lag_frames(run->plat) >= 2u && run->skipped < 3u)
+#endif
+                   ) {
             run->skipped++;
         } else {
             run->skipped = 0;
@@ -3299,7 +3790,14 @@ static void boot_frame(void *user)
         audio_device = eidos_platform_audio_open(run->plat);
         t_ph = eidos_prof_begin();
         if (audio_device && speed > 1) {
+#if defined(__vita__)
+            (void)vita_audio(NULL);
+#endif
             boot_audio_fast(run);
+#if defined(__vita__)
+        } else if (audio_device && vita_audio(run)) {
+            ;       /* (its own thread) */
+#endif
         } else if (audio_device) {
             boot_audio_push(run);
         }
@@ -3313,6 +3811,13 @@ static void boot_frame(void *user)
         boot_audio_silent(boot_audio_frames(run));
     }
     eidos_prof_frame(eidos_frame_count(&run->loop));
+#if defined(__vita__)
+    if (run->gl_want) {
+        run->gl_want = 0;
+        g_gl_run = run;
+        gl_set(2);
+    }
+#endif
     g_game_since = eidos_prof_begin();  /* the game's own threads run from here */
 }
 
@@ -3691,6 +4196,25 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
     bw_bh_load();
     /* and a mod's move and item lines in the game's language (sdk/text_from.c) */
     bw_text_from_apply();
+#if defined(__vita__)
+    {
+        /* what a player's report needs: the build, the cartridge, and the
+         * settings that are not the defaults */
+        const int lang = bw_lang_language();
+        int k;
+
+        fprintf(stderr, "eidos: vita: version %s, cartridge %s, language %d; settings:",
+                bw_mp_version(), bw_lang_gamecode(), lang);
+        for (k = 0; k < eidos_settings_option_count(); k++) {
+            const EidosOption *o = eidos_settings_option(k);
+
+            if (o != NULL && !eidos_settings_option_is_game(k) && eidos_settings_get(k) != o->def) {
+                fprintf(stderr, " %s=%d", o->key, eidos_settings_get(k));
+            }
+        }
+        fprintf(stderr, "\n");
+    }
+#endif
     /* (the move a preview plays is one there is, now the mods' limit is known) */
     if (bw_preview_move() > bw_limit_get(BW_PORT_LIMIT_MOVE_LAST)) {
         fprintf(stderr, "eidos: --preview-move: no move %u (the moves are 1 to %u)\n", (unsigned)bw_preview_move(),
@@ -3742,7 +4266,11 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
          * game's OS_InitThread is the launcher, and the frame thread is the
          * OS layer's idle thread's host, so it cannot be the launcher at the
          * same time (sdk/os.h). */
+#if defined(__vita__)
+        (void)bw_vita_thread_start(boot_game_thread, NULL, 0, 0);       /* (with the game's other threads, sdk/os_thread.c) */
+#else
         (void)bw_thread_start(boot_game_thread, NULL);
+#endif
     } else {
         NitroMain();
         bw_panic("NitroMain returned", 0x02005124u, "its loop has no exit");
@@ -4843,9 +5371,32 @@ __attribute__((noreturn)) void abort(void)
  *   profile/     the same before the two profiles: copied once, left there
  *   args.txt     more arguments, one a line
  *   env.txt      NAME=value lines for the environment (EIDOS_* switches)
- *   stderr.txt   the program's messages
+ *   stderr.txt   the program's messages, stdout.txt its other output, and
+ *                abort.txt where it stopped on an error of its own; with
+ *                .1 and .2 before the .txt, those of the two runs before
  *
  * and the one-screen layout on the Vita's screen (docs/consoles.md). */
+
+/* A run's message files, kept for two runs more: a player who starts the
+ * game again after a crash still has what that run said. */
+static void vita_logs_keep(void)
+{
+    static const char *const k_logs[] = { "stderr", "stdout", "abort" };
+    static const char *const k_ages[] = { "", ".1", ".2" };
+    char from[64], to[64];
+    unsigned i;
+    int age;
+
+    for (i = 0; i < sizeof k_logs / sizeof k_logs[0]; i++) {
+        for (age = 1; age >= 0; age--) {
+            snprintf(from, sizeof from, "ux0:data/eidos/%s%s.txt", k_logs[i], k_ages[age]);
+            snprintf(to, sizeof to, "ux0:data/eidos/%s%s.txt", k_logs[i], k_ages[age + 1]);
+            (void)remove(to);       /* (the system renames onto no file there is) */
+            (void)rename(from, to);
+        }
+    }
+}
+
 static char **vita_args(int *argc)
 {
     static char *argv[64];
@@ -4856,12 +5407,14 @@ static char **vita_args(int *argc)
     FILE *f;
 
     mkdir("ux0:data/eidos", 0777);
+    vita_logs_keep();
     snprintf(file, sizeof file, "%sstderr.txt", dir);
     (void)freopen(file, "w", stderr);
     setvbuf(stderr, NULL, _IONBF, 0);
-    /* the program's other output goes to the same file: a stdout reopened
-     * on its own wrote nothing under Vita3K */
-    (void)freopen(file, "a", stdout);
+    /* the program's other output, in a file of its own: on a console the
+     * same file opened twice lost it all (--profile's lines) */
+    snprintf(file, sizeof file, "%sstdout.txt", dir);
+    (void)freopen(file, "w", stdout);
     setvbuf(stdout, NULL, _IONBF, 0);   /* each line reaches the card at once */
     /* the home (extract/, config.txt) and the user folder (profiles/), as on a phone (host/main.c, mobile_args) */
     setenv("EIDOS_HOME", "ux0:data/eidos", 1);

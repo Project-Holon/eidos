@@ -521,6 +521,7 @@ unsigned long long bw_clock_ns(void)
 
 #if defined(__vita__)
 #include <psp2/kernel/threadmgr.h>
+#include <psp2/kernel/processmgr.h>
 /* The Vita's own mutex and condition, not the C library's pthread ones.  VitaSDK's pthread waits by polling (a
  * semaphore wait with a 500 us time-out, again and again, so that a wait can be cancelled): every waiting thread
  * wakes two thousand times a second, and in Vita3K a wake-up that came as a poll ended was lost (the game's
@@ -533,7 +534,7 @@ struct BwCond   { SceUID id; SceUID mutex; };
 struct BwMutex  { pthread_mutex_t mx; };
 struct BwCond   { pthread_cond_t cv; };
 #endif
-struct BwThread { pthread_t th; void (*fn)(void *); void *arg; int core; };   /* (core: the Vita's, below) */
+struct BwThread { pthread_t th; void (*fn)(void *); void *arg; int core, prio; };   /* (core: the Vita's, below) */
 
 /* every started thread's stack (bw_thread_start) */
 #define BW_THREAD_STACK (1024u * 1024u)
@@ -677,6 +678,7 @@ void bw_cond_broadcast(BwCond *c)
 
 #if defined(__vita__)
 #include <stdio.h>
+#include <string.h>
 /* The Vita's three cores an application has (SCE_KERNEL_CPU_MASK_USER_0..2).
  * A thread is made with affinity 0 (any core), so the game's thread and the
  * compositor's workers could share one core while another idles: the thread
@@ -707,10 +709,29 @@ static void *bw_thread_entry(void *p)
     BwThread *t = (BwThread *)p;
 #if defined(__vita__)
     vita_pin(t->core);
+    if (t->prio != 0) {
+        (void)sceKernelChangeThreadPriority(0, sceKernelGetThreadCurrentPriority() - t->prio);
+    }
 #endif
     t->fn(t->arg);
     return NULL;
 }
+
+#if defined(__vita__)
+static int g_vita_core = -1, g_vita_prio;       /* bw_vita_thread_start's, -1: the next of cores 1 and 2 */
+
+BwThread *bw_vita_thread_start(void (*fn)(void *arg), void *arg, int core, int prio)
+{
+    BwThread *t;
+
+    g_vita_core = core;
+    g_vita_prio = prio;
+    t = bw_thread_start(fn, arg);
+    g_vita_core = -1;
+    g_vita_prio = 0;
+    return t;
+}
+#endif
 
 BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
 {
@@ -721,6 +742,7 @@ BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
     t->fn = fn;
     t->arg = arg;
     t->core = 0;
+    t->prio = 0;
 #if defined(__vita__)
     {
         /* (threads are started by the game's thread and, for the battle map's builder, one at a time) */
@@ -733,7 +755,8 @@ BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
                     vita_pin_on() ? "the starting thread on core 0, the others on cores 1 and 2" : "on any core",
                     sysconf(_SC_NPROCESSORS_ONLN));
         }
-        t->core = 1 + (int)(started++ % 2u);
+        t->core = g_vita_core >= 0 ? (started++, g_vita_core) : 1 + (int)(started++ % 2u);
+        t->prio = g_vita_prio;
     }
 #endif
     {
@@ -758,7 +781,11 @@ BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
 
 BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg)
 {
+#if defined(__vita__)
+    return bw_vita_thread_start(fn, arg, 2, -20);       /* (what it makes is for later) */
+#else
     return bw_thread_start(fn, arg);    /* (no priority of its own here) */
+#endif
 }
 
 int bw_thread_beside(void)
@@ -821,11 +848,16 @@ unsigned bw_cpu_count(void)
 
 unsigned long long bw_clock_ns(void)
 {
+#if defined(__vita__)
+    /* (the C library's clock divides and multiplies 64-bit numbers for each answer) */
+    return (unsigned long long)sceKernelGetProcessTimeWide() * 1000ull;
+#else
     struct timespec ts;
 
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (unsigned long long)ts.tv_sec * 1000000000ull
            + (unsigned long long)ts.tv_nsec;
+#endif
 }
 
 #endif

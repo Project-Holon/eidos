@@ -639,8 +639,14 @@ static int ras_pixel(const Engine *e, int kind, u32 n, u16 cnt,
     if (kind == RAS_TEXT_EXT) {
         const G2dBgLayer *layer = &e->bgs[n];
         u32 tw = layer->nscr->tiles_wide, th = layer->nscr->tiles_high;
+#if defined(__vita__)
+        /* (32 or 64 tiles: a mask.  The CPU has no division) */
+        u32 px = (tw & (tw - 1u)) == 0u ? (u32)(x + layer->hofs) & (tw * 8u - 1u) : ((u32)(x + layer->hofs)) % (tw * 8u);
+        u32 py = (th & (th - 1u)) == 0u ? (u32)(y + layer->vofs) & (th * 8u - 1u) : ((u32)(y + layer->vofs)) % (th * 8u);
+#else
         u32 px = ((u32)(x + layer->hofs)) % (tw * 8u);
         u32 py = ((u32)(y + layer->vofs)) % (th * 8u);
+#endif
         u16 entry = layer->nscr->entries[
             g2d_bg_screen_index((int)(px / 8u), (int)(py / 8u),
                                 layer->screen_size)];
@@ -824,6 +830,132 @@ static int ras_same(const RasKeep *a, const RasKeep *b)
            && memcmp(a->colors, b->colors, sizeof a->colors) == 0;
 }
 
+#if defined(__vita__)
+/* A raster's rows on the worker pool, each band with a memo of its own. */
+#define RAS_BANDS 6u
+typedef struct RasBand {
+    const Engine *e;
+    int kind;
+    u32 n;
+    u16 cnt;
+    const u8 *ext;
+    u8 *px;
+    int player_seen[RAS_BANDS];
+} RasBand;
+
+static void ras_band(void *arg, unsigned band)
+{
+    RasBand *b = (RasBand *)arg;
+    RasMemo mm;
+    s32 x, y, y1 = (s32)(SCREEN_H * (band + 1u) / RAS_BANDS);
+
+    mm.player_seen = 0;
+    mm.entry = 0xFFFFFFFFu;
+    mm.have_affine = 0;
+    mm.rgb_ok = 0;
+    mm.n_rows_known = 0;
+    for (y = (s32)(SCREEN_H * band / RAS_BANDS); y < y1; y++) {
+        for (x = 0; x < (s32)SCREEN_W; x++) {
+            G2dColor c;
+
+            if (ras_pixel(b->e, b->kind, b->n, b->cnt, b->ext, x, y, &c, &mm)) {
+                put_rgb(b->px + ((size_t)y * SCREEN_W + (u32)x) * 4u, c);
+            }
+        }
+    }
+    b->player_seen[band] = mm.player_seen;
+}
+#endif
+
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+/*
+ * An extended affine BG that is neither turned nor scaled (the Xtransceiver's
+ * faces), a tile at a time: what ras_pixel draws, which decodes a tile for
+ * each of its rows.  0: it is turned or scaled, nothing drawn.
+ */
+static int ras_tiles(const Engine *e, u32 n, u16 cnt, const u8 *ext, u8 *px, RasMemo *mm)
+{
+    const u32 w = 128u << (((u32)cnt >> 14) & 3u), sb = screen_base(e, cnt);
+    const int wrap = (cnt & 0x2000u) != 0;
+    u32 t[256];                         /* the palette `have`'s colours */
+    u32 have = 0xFFFFFFFFu;
+    G2dAffine m;
+    s32 rx, ry, x, y, nx, ny;
+
+    read_affine(e, n, &m, &rx, &ry);
+    if (m.pa != 256 || m.pd != 256 || m.pb != 0 || m.pc != 0) {
+        return 0;
+    }
+    rx = fx8_floor(rx);
+    ry = fx8_floor(ry);
+    for (y = 0; y < (s32)SCREEN_H; y = ny) {
+        s32 ty = ry + y;
+
+        ny = y + 8 - (s32)((u32)ty & 7u);
+        if (ny > (s32)SCREEN_H) {
+            ny = (s32)SCREEN_H;
+        }
+        if (wrap) {
+            ty = (s32)((u32)ty & (w - 1u));
+        } else if (ty < 0 || (u32)ty >= w) {
+            continue;
+        }
+        for (x = 0; x < (s32)SCREEN_W; x = nx) {
+            s32 tx = rx + x, i, j;
+            u32 pal;
+            u16 entry;
+
+            nx = x + 8 - (s32)((u32)tx & 7u);
+            if (nx > (s32)SCREEN_W) {
+                nx = (s32)SCREEN_W;
+            }
+            if (wrap) {
+                tx = (s32)((u32)tx & (w - 1u));
+            } else if (tx < 0 || (u32)tx >= w) {
+                continue;
+            }
+            entry = bw_rd16(e->bgv + sb + (((u32)ty / 8u) * (w / 8u) + (u32)tx / 8u) * 2u);
+            if (mm->entry != entry) {
+                g2d_bg_tile(&e->ncgr[n], G2D_SCR_TILE(entry), G2D_SCR_HFLIP(entry), G2D_SCR_VFLIP(entry), mm->tile);
+                mm->entry = entry;
+                player_tile(ext != NULL ? ext + (u32)G2D_SCR_PAL(entry) * 512u : e->bg_pal_raw, mm);
+            }
+            pal = ext != NULL ? (u32)G2D_SCR_PAL(entry) : 0u;
+            if (pal != have) {
+                u32 k;
+
+                for (k = 0; k < 256u; k++) {
+                    u8 b[4];
+
+                    put_rgb(b, ext != NULL ? bgr555(bw_rd16(ext + (pal * 256u + k) * 2u)) : e->bg_colors[k]);
+                    memcpy(&t[k], b, 4);
+                }
+                have = pal;
+            }
+            for (j = 0; j < ny - y; j++) {
+                const u32 at = (((u32)ty + (u32)j) & 7u) * 8u + ((u32)tx & 7u);
+                u8 *d = px + ((size_t)(y + j) * SCREEN_W + (size_t)x) * 4u;
+
+                for (i = 0; i < nx - x; i++, d += 4) {
+                    const u32 v = mm->tile[at + (u32)i];
+
+                    if (v == 0) {
+                        continue;
+                    }
+                    if (mm->rgb_ok) {
+                        memcpy(d, &mm->rgb[(at + (u32)i) * 3u], 3);
+                        d[3] = 255;
+                    } else {
+                        memcpy(d, &t[v], 4);
+                    }
+                }
+            }
+        }
+    }
+    return 1;
+}
+#endif
+
 static int build_raster(Engine *e, int kind, u32 n, u16 cnt, const u8 *ext)
 {
     static int off = -1, check;
@@ -871,6 +1003,26 @@ static int build_raster(Engine *e, int kind, u32 n, u16 cnt, const u8 *ext)
     mm.rgb_ok = 0;
     mm.n_rows_known = 0;
     e->raster_px[slot] = px;
+#if defined(__vita__)
+    if (kind != RAS_AFFINE_EXT) {       /* (that one asks the avatar, which is not for several threads) */
+        RasBand b;
+        u32 k;
+
+        b.e = e;
+        b.kind = kind;
+        b.n = n;
+        b.cnt = cnt;
+        b.ext = ext;
+        b.px = px;
+        g2d_par_run(RAS_BANDS, ras_band, &b);
+        for (k = 0; k < RAS_BANDS; k++) {
+            mm.player_seen |= b.player_seen[k];
+        }
+    } else
+#endif
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    if (kind != RAS_AFFINE_EXT || !ras_tiles(e, n, cnt, ext, px, &mm))
+#endif
     for (y = 0; y < (s32)SCREEN_H; y++) {
         for (x = 0; x < (s32)SCREEN_W; x++) {
             G2dColor c;
@@ -2041,8 +2193,15 @@ int g2d_hw_main_blended_over_3d(void)
 static u8 *g_zero_out;
 static int g_zero_done;
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+static void async_join(void);       /* (g2d_hw_async_start, below) */
+#endif
+
 void g2d_hw_main_zero_request(u8 *out)
 {
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    async_join();
+#endif
     g_zero_out = out;
     g_zero_done = 0;
 }
@@ -2052,8 +2211,18 @@ int g2d_hw_main_zero_done(void)
     return g_zero_done;
 }
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+/* Where g2d_hw_async_start's main compose writes the screen with its 3D layer
+ * off too (NULL: it does not), and whether it did. */
+static u8 *g_behind_out;
+static int g_behind_made;
+#endif
+
 static int compose_graphics(Engine *e, const u8 *rgba3d, u8 *rgba, u8 *out6)
 {
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    int behind_fail = 0;
+#endif
     int blend3d = 0;
 
     G2dFrameDesc desc;
@@ -2067,10 +2236,19 @@ static int compose_graphics(Engine *e, const u8 *rgba3d, u8 *rgba, u8 *out6)
         }
         return 0;
     }
+#if defined(__vita__)
+    if (alloc_engine(e) != 0) {
+        return -1;
+    }
+    if (build_bgs(e, e->main ? rgba3d : NULL) != 0 || apply_mosaic(e) != 0) {
+        return -1;
+    }
+#else
     if (alloc_engine(e) != 0 || build_bgs(e, e->main ? rgba3d : NULL) != 0
         || apply_mosaic(e) != 0) {
         return -1;
     }
+#endif
     if ((e->dispcnt & 0x1000u) && !g_bg_only) {
         if (build_objs(e) != 0) {
             return -1;
@@ -2130,15 +2308,41 @@ static int compose_graphics(Engine *e, const u8 *rgba3d, u8 *rgba, u8 *out6)
             zero6 = (u8 *)malloc((size_t)SCREEN_PX * 3u);
         }
         desc.zero6 = zero6;
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+        if (e->main && rgba3d != NULL && e->scale == 1u) {
+            desc.behind = g_behind_out;
+            desc.behind_fail = &behind_fail;
+        }
+#endif
         g2d_frame_compose_desc_scaled(&desc, SCREEN_W, SCREEN_H, e->scale, rgba);
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+        if (desc.behind != NULL) {
+            g_behind_made = !behind_fail;
+        }
+#endif
         if (zero6 != NULL) {
             /* as g2d_hw_main_graphics_dsmem writes its screen */
+#if defined(__vita__)
+            u8 six[64], *zo = g_zero_out;
+            const u8 *zi = zero6;
+
+            for (i = 0; i < 64u; i++) {
+                six[i] = (u8)(i * 255u / 63u);
+            }
+            for (i = 0; i < SCREEN_PX; i++, zi += 3, zo += 4) {
+                const u32 w = (u32)six[zi[0] & 63u] | (u32)six[zi[1] & 63u] << 8 | (u32)six[zi[2] & 63u] << 16
+                              | 0xFF000000u;
+
+                memcpy(zo, &w, 4u);
+            }
+#else
             for (i = 0; i < SCREEN_PX; i++) {
                 g_zero_out[i * 4u + 0] = (u8)(zero6[i * 3u + 0] * 255u / 63u);
                 g_zero_out[i * 4u + 1] = (u8)(zero6[i * 3u + 1] * 255u / 63u);
                 g_zero_out[i * 4u + 2] = (u8)(zero6[i * 3u + 2] * 255u / 63u);
                 g_zero_out[i * 4u + 3] = 255;
             }
+#endif
             free(zero6);
             g_zero_done = 1;
             g_zero_out = NULL;
@@ -2453,6 +2657,330 @@ static void engine_task(void *arg, unsigned i)
     }
 }
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+/*
+ * g2d_hw_async_start.  What the composes read besides the two VRAM windows
+ * (gathered into a pool set, as render_scaled_impl does) is copied: the
+ * registers, the palettes, OAM.  The other public composes share this file's
+ * settings (g_shared_main, g_zero_out, the shifts), so each waits for this one
+ * first (async_join).
+ */
+#define ASYNC_IO 0x1070u
+static struct {
+    int on;                     /* started and not collected */
+    int joined;                 /* ... and waited for */
+    unsigned pending;
+    EngineJobs jobs;
+    G2dHwState hw;
+    struct BufSet sh;           /* (its VRAM windows alone) */
+    u8 bg_zero[0x80000u / G2D_HW_PAGE_SIZE], obj_zero[0x40000u / G2D_HW_PAGE_SIZE];
+    u8 io[ASYNC_IO], pal[0x800], oam[0x800];
+    u8 ext[5][G2D_HW_EXTPAL_SLOT_SIZE];
+} g_async;
+
+static void async_task(void *arg, unsigned i)
+{
+    if (g_behind_out == NULL) {
+        engine_task(arg, i == 0 ? 0u : 2u);     /* (a job each) */
+        return;
+    }
+    engine_task(arg, 0u);
+    if (g_behind_made) {
+        g_async.jobs.behind_rc = 0;
+    } else {
+        engine_task(arg, 2u);
+    }
+}
+
+/* gather, into a buffer that had every earlier one: a page with no bank that
+ * was cleared the last time is clear. */
+static void async_gather(u8 *dst, const u8 *const *pages, u32 n, u8 *zero)
+{
+    u32 i;
+
+    for (i = 0; i < n; i++) {
+        if (pages[i] != NULL || !zero[i]) {
+            gather(dst + (size_t)i * G2D_HW_PAGE_SIZE, pages + i, 1u);
+            zero[i] = pages[i] == NULL;
+            if (dst == g_async.sh.bgv && i < BG_GUARD / G2D_HW_PAGE_SIZE) {
+                gather(dst + 0x80000u + (size_t)i * G2D_HW_PAGE_SIZE, pages + i, 1u);
+            }
+        }
+    }
+}
+
+static void async_join(void)
+{
+    if (!g_async.on || g_async.joined) {
+        return;
+    }
+    g2d_par_wait(&g_async.pending);
+    g_async.joined = 1;
+    g_shared_main = NULL;
+    g_behind_out = NULL;
+}
+
+int g2d_hw_async_start(const u8 *rgba3d, u8 *out, u8 *behind)
+{
+    G2dHwState *hw = &g_async.hw;
+    u32 dispcnt, hide = g_hide_main_bgs, i;
+
+    async_join();
+    g_async.on = 0;
+    g2d_hw_state_from_dsmem(hw);
+    if (hw->io == NULL || hw->pal == NULL || hw->oam == NULL || rgba3d == NULL || out == NULL || behind == NULL) {
+        return 0;
+    }
+    memcpy(g_async.io, hw->io, ASYNC_IO);
+    dispcnt = bw_rd32(g_async.io + REG_DISPCNT);
+    if ((dispcnt & 0x8u) == 0 || (dispcnt & 0x100u) == 0 || ((dispcnt >> 16) & 3u) != 1u
+        || (bw_rd32(g_async.io + (G2D_HW_DISPCAPCNT - BW_DS_IO_BASE)) & 0x80000000u) != 0
+        || g_gpu_export) {
+        return 0;
+    }
+    if (g_async.sh.bgv == NULL) {
+        u8 *bgv = (u8 *)malloc(0x80000u + BG_GUARD), *objv = (u8 *)malloc(0x40000u);
+
+        if (bgv == NULL || objv == NULL) {
+            free(bgv);
+            free(objv);
+            return 0;
+        }
+        g_async.sh.bgv = bgv;
+        g_async.sh.objv = objv;
+    }
+    /* (the BGs the interface hides now: it may change its mind meanwhile) */
+    dispcnt &= ~((hide & ~1u) << 8);
+    g_async.io[REG_DISPCNT + 1u] = (u8)(dispcnt >> 8);
+    memcpy(g_async.pal, hw->pal, sizeof g_async.pal);
+    memcpy(g_async.oam, hw->oam, sizeof g_async.oam);
+    async_gather(g_async.sh.bgv, hw->bg_page[0], 0x80000u / G2D_HW_PAGE_SIZE, g_async.bg_zero);
+    async_gather(g_async.sh.objv, hw->obj_page[0], 0x40000u / G2D_HW_PAGE_SIZE, g_async.obj_zero);
+    for (i = 0; i < 4u; i++) {
+        if (hw->bg_extpal[0][i] != NULL && (dispcnt & 0x40000000u) != 0) {
+            memcpy(g_async.ext[i], hw->bg_extpal[0][i], G2D_HW_EXTPAL_SLOT_SIZE);
+            hw->bg_extpal[0][i] = g_async.ext[i];
+        }
+    }
+    if (hw->obj_extpal[0] != NULL && (dispcnt & 0x80000000u) != 0) {
+        memcpy(g_async.ext[4], hw->obj_extpal[0], G2D_HW_EXTPAL_SLOT_SIZE);
+        hw->obj_extpal[0] = g_async.ext[4];
+    }
+    hw->io = g_async.io;
+    hw->pal = g_async.pal;
+    hw->oam = g_async.oam;
+    g2d_tables_init();
+    memset(&g_async.jobs, 0, sizeof g_async.jobs);
+    g_async.jobs.hw = hw;
+    g_async.jobs.rgba3d = rgba3d;
+    g_async.jobs.main_scale = 1u;
+    g_async.jobs.main_out = out;
+    g_async.jobs.behind = behind;
+    g_gpu_frames[1].valid = 0;
+    g_gpu_skipped[1] = 0;
+    g_shared_main = &g_async.sh;
+    /* (one compose makes both; the master brightness is each one's own) */
+    g_behind_made = 0;
+    g_behind_out = (bw_rd16(g_async.io + REG_MASTER_BRIGHT) & 0xC000u) == 0u
+                   || (bw_rd16(g_async.io + REG_MASTER_BRIGHT) & 0x1Fu) == 0u ? behind : NULL;
+    g_async.joined = 0;
+    g_async.on = 1;
+    if (!g2d_par_start(g_behind_out != NULL ? 1u : 2u, async_task, &g_async.jobs, &g_async.pending)) {
+        g_async.on = 0;
+        g_shared_main = NULL;
+        g_behind_out = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+/* `n` bytes of the main BG window from `ofs` into `dst`: whether they changed. */
+static int bg3_read(const G2dHwState *hw, u32 ofs, u8 *dst, u32 n)
+{
+    static const u8 zeros[G2D_HW_PAGE_SIZE];
+    int changed = 0;
+
+    while (n != 0u) {
+        const u32 at = ofs & 0x7FFFFu, in = at % G2D_HW_PAGE_SIZE;
+        const u32 k = n < G2D_HW_PAGE_SIZE - in ? n : G2D_HW_PAGE_SIZE - in;
+        const u8 *page = hw->bg_page[0][at / G2D_HW_PAGE_SIZE];
+
+        page = page != NULL ? page + in : zeros;
+        if (memcmp(dst, page, k) != 0) {
+            memcpy(dst, page, k);
+            changed = 1;
+        }
+        dst += k;
+        ofs += k;
+        n -= k;
+    }
+    return changed;
+}
+
+/* A palette colour as the screen shows it on BG3 (`layer` 8) or as the
+ * backdrop (0x20): with the blend and the master brightness; under: the
+ * backdrop's own colour. */
+static u32 bg3_colour(u16 c, u16 under, u32 layer, u16 bld, u16 alpha, u16 bldy, u16 mb)
+{
+    const u32 fx = ((u32)bld >> 6) & 3u, mode = ((u32)mb >> 14) & 3u;
+    u32 i, out = 0xFF000000u;
+    u8 c6[3];
+
+    for (i = 0; i < 3u; i++) {
+        u32 v = g2d_c5to6(((u32)c >> (5u * i)) & 31u);
+
+        if ((bld & layer) != 0 && fx == 1u && layer == 8u && (bld & 0x2000u) != 0) {
+            u32 a = alpha & 0x1Fu, b = ((u32)alpha >> 8) & 0x1Fu;
+
+            a = a > 16u ? 16u : a;
+            b = b > 16u ? 16u : b;
+            v = (v * a + g2d_c5to6(((u32)under >> (5u * i)) & 31u) * b) >> 4;
+            v = v > 63u ? 63u : v;
+        } else if ((bld & layer) != 0 && fx >= 2u) {
+            u32 f = bldy & 0x1Fu;
+
+            f = f > 16u ? 16u : f;
+            v = fx == 2u ? v + (((63u - v) * f) >> 4) : v - ((v * f) >> 4);
+        }
+        c6[i] = (u8)v;
+    }
+    if ((mode == 1u || mode == 2u) && (mb & 0x1Fu) != 0) {
+        g2d_master_bright6(c6, mb & 0x1Fu, mode == 1u);
+    }
+    for (i = 0; i < 3u; i++) {
+        out |= (u32)g2d_c6to8(c6[i]) << (8u * i);
+    }
+    return out;
+}
+
+int g2d_hw_bg3_alone(G2dBg3Picture *out)
+{
+    static u32 *px;
+    static u8 map[0x2000], tiles[0x10000];
+    static u32 lut[256];
+    static u16 was_cnt;
+    static unsigned serial;
+    static int have;
+    G2dHwState hw;
+    u32 dispcnt, shown, i, x, y, w, h, sb, cb, colours[256];
+    u16 cnt, bld, alpha, bldy, mb, bd;
+    int bpp8, changed;
+
+    memset(out, 0, sizeof *out);
+    g2d_hw_state_from_dsmem(&hw);
+    out->why = "no state";
+    if (hw.io == NULL || hw.pal == NULL) {
+        return 0;
+    }
+    dispcnt = bw_rd32(hw.io + REG_DISPCNT);
+    cnt = bw_rd16(hw.io + REG_BG0CNT + 6u);
+    shown = ((dispcnt >> 8) & 0x1Fu) & ~(g_hide_main_bgs & ~1u);
+    out->why = "the display or BG mode";
+    if (((dispcnt >> 16) & 3u) != 1u || (dispcnt & 7u) != 0u || (dispcnt & 0x109u) != 0x108u) {
+        return 0;
+    }
+    out->why = "a window";
+    if ((dispcnt & 0xE000u) != 0) {
+        return 0;
+    }
+    out->why = "another layer";
+    if ((shown & 0x16u) != 0) {
+        return 0;
+    }
+    out->why = "";
+    if ((shown & 8u) == 0) {
+        return 2;
+    }
+    bpp8 = (cnt & 0x80u) != 0;
+    out->why = "BG3 in front of the 3D";
+    if ((bw_rd16(hw.io + REG_BG0CNT) & 3u) > (cnt & 3u)) {
+        return 0;
+    }
+    out->why = "BG3's mosaic or palettes";
+    if (((cnt & 0x40u) != 0 && hw.io[REG_MOSAIC] != 0) || (bpp8 && (dispcnt & 0x40000000u) != 0)) {
+        return 0;
+    }
+    out->why = "no memory";
+    if (px == NULL && (px = (u32 *)malloc((size_t)512 * 512 * 4)) == NULL) {
+        return 0;
+    }
+    out->why = "";
+    w = (cnt & 0x4000u) != 0 ? 512u : 256u;
+    h = (cnt & 0x8000u) != 0 ? 512u : 256u;
+    sb = (((u32)cnt >> 8) & 0x1Fu) * 0x800u + ((dispcnt >> 27) & 7u) * 0x10000u;
+    cb = (((u32)cnt >> 2) & 0xFu) * 0x4000u + ((dispcnt >> 24) & 7u) * 0x10000u;
+    bld = bw_rd16(hw.io + REG_BLDCNT);
+    alpha = bw_rd16(hw.io + REG_BLDALPHA);
+    bldy = bw_rd16(hw.io + REG_BLDY);
+    mb = bw_rd16(hw.io + REG_MASTER_BRIGHT);
+    bd = bw_rd16(hw.pal);
+    for (i = 0; i < 256u; i++) {
+        colours[i] = (bpp8 ? i : i & 15u) == 0u ? bg3_colour(bd, bd, 0x20u, bld, alpha, bldy, mb)
+                                                : bg3_colour(bw_rd16(hw.pal + i * 2u), bd, 8u, bld, alpha, bldy, mb);
+    }
+    changed = !have || was_cnt != cnt;
+    changed |= bg3_read(&hw, sb, map, w / 256u * (h / 256u) * 0x800u);
+    changed |= bg3_read(&hw, cb, tiles, bpp8 ? 0x10000u : 0x8000u);
+    if (memcmp(lut, colours, sizeof lut) != 0) {
+        memcpy(lut, colours, sizeof lut);
+        changed = 1;
+    }
+    if (changed) {
+        for (y = 0; y < h / 8u; y++) {
+            for (x = 0; x < w / 8u; x++) {
+                const u32 block = (x >> 5) + (y >> 5) * (w >> 8);
+                const u16 entry = bw_rd16(map + block * 0x800u + ((y & 31u) * 32u + (x & 31u)) * 2u);
+                const u8 *t = tiles + (size_t)(entry & 0x3FFu) * (bpp8 ? 64u : 32u);
+                const u32 *pal = bpp8 ? lut : lut + (entry >> 12) * 16u;
+                const u32 hf = (entry & 0x400u) != 0 ? 7u : 0u, vf = (entry & 0x800u) != 0 ? 7u : 0u;
+                u32 r, c;
+
+                for (r = 0; r < 8u; r++) {
+                    const u8 *row = t + (r ^ vf) * (bpp8 ? 8u : 4u);
+                    u32 *d = px + (size_t)(y * 8u + r) * w + x * 8u;
+
+                    if (bpp8) {
+                        for (c = 0; c < 8u; c++) {
+                            d[c ^ hf] = pal[row[c]];
+                        }
+                    } else {
+                        for (c = 0; c < 8u; c += 2u) {
+                            d[c ^ hf] = pal[row[c >> 1] & 15u];
+                            d[(c + 1u) ^ hf] = pal[row[c >> 1] >> 4];
+                        }
+                    }
+                }
+            }
+        }
+        have = 1;
+        was_cnt = cnt;
+        serial++;
+    }
+    out->px = px;
+    out->w = (int)w;
+    out->h = (int)h;
+    out->hofs = (int)(bw_rd16(hw.io + REG_BG0HOFS + 12u) & 0x1FFu);
+    out->vofs = (int)(bw_rd16(hw.io + REG_BG0HOFS + 14u) & 0x1FFu);
+    out->serial = serial;
+    return 1;
+}
+
+int g2d_hw_async_done(void)
+{
+    return !g_async.on || g_async.joined || g2d_par_done(&g_async.pending);
+}
+
+int g2d_hw_async_collect(void)
+{
+    if (!g_async.on) {
+        return 0;
+    }
+    async_join();
+    g_async.on = 0;
+    return g_async.jobs.main_rc == 0 && g_async.jobs.behind_rc == 0;
+}
+#endif
+
 static int render_scaled_impl(const G2dHwState *hw, u32 scale, int adaptive,
                               const u8 *rgba3d, u8 *top, u8 *bottom,
                               u32 unsupported[2], u32 screen_scale[2],
@@ -2471,6 +2999,9 @@ static int render_scaled_impl(const G2dHwState *hw, u32 scale, int adaptive,
     u32 sub_scale;
     int main_3d;
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    async_join();
+#endif
     if (scale == 0) {
         scale = 1;
     }
@@ -2717,6 +3248,9 @@ int g2d_hw_main_graphics_dsmem(const u8 *rgba3d, u8 *out)
     u32 flags = 0, i;
     int rc;
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    async_join();
+#endif
     g2d_hw_state_from_dsmem(&hw);
     if (hw.io == NULL || hw.pal == NULL || hw.oam == NULL || out == NULL) {
         return -1;
@@ -2756,6 +3290,9 @@ int g2d_hw_main_shifted_dsmem(u32 shift, u8 *out)
 {
     int rc;
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    async_join();
+#endif
     g_shift_x = (s32)shift;
     rc = g2d_hw_main_graphics_dsmem(NULL, out);
     g_shift_x = 0;
@@ -2766,6 +3303,9 @@ int g2d_hw_main_bgs_dsmem(int sx, int sy, u8 *out)
 {
     int rc;
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    async_join();
+#endif
     g_shift_x = sx;
     g_shift_y = sy;
     g_bg_only = 1;
@@ -2779,6 +3319,9 @@ int g2d_hw_objs_at_dsmem(int screen, int dx, int dy, u8 *out)
 {
     int rc;
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    async_join();
+#endif
     g_obj_dx = dx;
     g_obj_dy = dy;
     rc = g2d_hw_objs_dsmem(screen, out);
@@ -2792,6 +3335,9 @@ int g2d_hw_objs_dsmem(int screen, u8 *out)
     Engine *e;
     int main_on_top, rc = 0;
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    async_join();
+#endif
     g2d_hw_state_from_dsmem(&hw);
     if (hw.io == NULL || hw.pal == NULL || hw.oam == NULL || out == NULL) {
         return -1;
@@ -2889,6 +3435,9 @@ int g2d_hw_main_graphics_pair_dsmem(const u8 *rgba3d, u8 *with3d, u8 *without)
 {
     GraphicsPair j;
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    async_join();
+#endif
     j.rgba3d = rgba3d;
     j.out[0] = with3d;
     j.out[1] = without;

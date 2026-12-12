@@ -27,6 +27,9 @@
 #include "plat_thread.h"
 #include "prof.h"
 #include "settings.h"
+#if defined(__vita__)
+#include "hw3d.h"
+#endif
 #include "ui.h"
 
 #define MAX_PADS 8
@@ -2727,6 +2730,15 @@ static int render_3d_for(EidosPlatform *p, int screen, const struct G3dSnapshot 
             }
         }
     }
+#if defined(__vita__)
+    {
+        /* (eidos_gl_vita_before_3d goes by this picture's state, not the last's) */
+        int ow, oh;
+
+        out_size(p, &ow, &oh);
+        one_state(p, ow, oh);
+    }
+#endif
     return eidos_gpu_render3d(p->gl, snap, rw, rh);
 }
 
@@ -2817,6 +2829,10 @@ void eidos_platform_set_view(EidosPlatform *p, const struct EidosUiView *v)
     }
 }
 
+#if defined(__vita__)
+extern int eidos_vita_canvas_y0, eidos_vita_canvas_y1;      /* plat_gl.c: the rows of the canvas that changed */
+#endif
+
 void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *c)
 {
     if (p == NULL || p->gl == NULL) {
@@ -2840,6 +2856,14 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
         r.y = 0;
         r.w = c->w * c->k;
         r.h = c->h * c->k;
+#if defined(__vita__)
+        {
+            const int part = p->ui_gen_ok && p->ui_gen == c->from && p->ui_cw == c->w && p->ui_ch == c->h;
+
+            eidos_vita_canvas_y0 = part ? c->y0 : 0;
+            eidos_vita_canvas_y1 = part ? c->y1 : c->h;
+        }
+#endif
         if (!p->ui_gen_ok || p->ui_gen != c->generation || p->ui_cw != c->w ||
             p->ui_ch != c->h) {
             up = c->rgba;                       /* only when it changed */
@@ -3092,11 +3116,16 @@ void eidos_platform_text_mode(EidosPlatform *p, int on)
     }
     p->text_mode = on != 0;
     p->text_len = 0;
+#if !defined(__vita__)
+    /* (on the Vita SDL opens the system's keyboard here: a dialog vitaGL is
+     * not told to draw, so nobody sees it, and it keeps the buttons from the
+     * game while it is open.  The game's own keys type there.) */
     if (on) {
         SDL_StartTextInput(p->window);
     } else {
         SDL_StopTextInput(p->window);
     }
+#endif
 }
 
 int eidos_platform_take_text(EidosPlatform *p, char *out, int cap)

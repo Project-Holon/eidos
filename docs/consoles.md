@@ -142,11 +142,19 @@ another library with the same file names).
   the system's own layout and enum size.
 - **The program's folder** is `ux0:data/eidos/` (extract/, extract-IRAO/
   for White, profiles/ with Black/ and White/, args.txt, env.txt,
-  stderr.txt; an older version's profile/ is copied in once and left
+  stderr.txt, stdout.txt; an older version's profile/ is copied in once and left
   there), the ROM the first `.nds` file there; the
   C heap is 160 MiB.  The package asks for the extended memory budget
   (`ATTRIBUTE2=12` in param.sfo: about 365 MiB in place of an application's
   256), which the heap beside the GPU's memory and vitaGL's pools needs.
+- **What a problem report needs.** From `ux0:data/eidos/`: `stderr.txt`,
+  `stdout.txt` and `abort.txt`, with those of the two runs before
+  (`stderr.1.txt`, `stderr.2.txt` and so on; a run after the crash does not
+  lose it), and the save in profiles/.  stderr.txt says the version, the
+  cartridge and the settings that are not the defaults.  After a crash, also
+  the system's dump (a `.psp2dmp` in `ux0:data/`) and what was on the
+  screen.  A dump and abort.txt are read with that build's own ELF
+  (`eidos_boot` in the build folder): keep it with each release.
 - **Clocks and cores.** At start the program sets the CPU to 444 MHz (an
   application starts at 333), the bus and the GPU to 222 and the GPU's
   crossbar to 166, and says the clocks and the free memory once in
@@ -158,6 +166,27 @@ another library with the same file names).
   clocks), `EIDOS_VITA_PIN=0` (threads on any core), `EIDOS_VITA_CORES=1` or
   `2` (fewer cores counted).  None of the three is measured on a console
   yet; Vita3K shows the memory and the core count's effect, not the clocks.
+- **Speed on a console** (2026-12-08, a PCH-2000 on 3.65, Spanish White,
+  real-map battles on).  The field shows about 30 pictures a second, a battle
+  47 to 60, the game's steps at 57 to 60 a second in both.  What it took, all
+  of it under `__vita__`:
+  - three threads beside the game's: one that draws and shows a picture
+    (core 1), one for the sound (core 2), and the 2D compositor's workers
+    (`demo/eidos_boot.c`).  vitaGL wants one caller at a time, so the next
+    frame waits for the drawing thread before anything else;
+  - GPU programs for the common polygons, the battle's map and the
+    one-screen world that do less for each pixel than the general ones
+    (`plat_gl3d_es2.h`, `plat_gl3d_bd_es2.h`, `plat_gl_es2.h`);
+  - the interface drawn again only where it changed (`engine/ui/kit.c`);
+  - NEON or 32-bit forms of the geometry, the compositor and the mixer (this
+    core has no integer divide);
+  - the game's files read by kept pages of 16 KB (`sdk/fs.c`).
+  Four of them have a switch for a comparison (docs/test-switches.md).
+  `EIDOS_TEST_VITA_FAST`, a compiler define, builds the CPU ones on a
+  computer, to compare with the ordinary code.  Open: a saved game's first
+  field stands still for about 4 s.  2.6 s of it is `eidos_map_edges_fill`
+  building its blocks, the rest the map archive opened with those blocks
+  merged in (`bw_vfs_build_merged`).
 - **The presenter.** OpenGL through vitaGL when the player has extracted
   the console's shader compiler (`ur0:data/libshacccg.suprx`, or
   `ur0:data/external/`); it comes from the player's own firmware and is
@@ -349,9 +378,11 @@ another library with the same file names).
     does one whose map is built without its tall grass
     (`BmapScene.grass_lost`, set wherever the grass's memory is refused):
     bare ground with the grass tiles' marks is not the place.
-  - **Speed.**  Not measured on a console.  Vita3K draws with the PC's
-    graphics card.  A scene is some 130,000 triangles a frame and more,
-    and the clearance program is long.
+  - **Speed.**  47 to 60 pictures a second on a console (above).  There the
+    camera's clearance is off (the battle's trees are taken out of the scene
+    itself, `trees_out`), the tall grass is the tufts and not the hand-made
+    leaves, no model is remade, and a map of more than 300,000 vertices is
+    not used.
   - **Fog frames.**  A frame with fog, about 13 at the flash that opens a
     battle, is drawn by the CPU there, with no real map.
   - **Not seen on the Vita build yet:** the map laid again over a

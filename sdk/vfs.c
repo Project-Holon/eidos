@@ -686,9 +686,14 @@ static int join(char *out, size_t out_size, const char *root, const char *rel)
  * the mod list and the data folder (g_layer_gen), so a file put into a mod
  * folder while the game runs is seen a second later at most.
  */
-#define LAYER_CACHE   64u
 #define LAYER_REL_MAX 96u
+#if defined(__vita__)           /* (a lookup asks the memory card) */
+#define LAYER_CACHE   512u
+#define LAYER_KEEP_NS 600000000000ull
+#else
+#define LAYER_CACHE   64u
 #define LAYER_KEEP_NS 1000000000ull
+#endif
 
 static struct LayerAnswer {
     char rel[LAYER_REL_MAX];

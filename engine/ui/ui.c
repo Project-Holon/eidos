@@ -39,6 +39,9 @@ int eidos_ui_battle_right_free_y(void);     /* recipe_battle.c */
 #include "settings.h"
 #include "overlay.h"
 #include "move_anims.h"
+#if defined(__vita__)
+#include "../frame/prof.h"
+#endif
 
 /* The test switches (docs/test-switches.md), each read from the
  * environment once: the environment does not change while the game runs
@@ -736,7 +739,14 @@ static int leave_picture(EidosUiView *view)
             g_before_shown = 1;
             fade_start();
         }
+#if defined(__vita__)
+        if (!eidos_ui_nodraw) {
+            (void)ui_paint_drop();
+            memcpy(g_canvas.rgba, g_before, (size_t)g_canvas.w * (size_t)g_canvas.h * 4);
+        }
+#else
         memcpy(g_canvas.rgba, g_before, (size_t)g_canvas.w * (size_t)g_canvas.h * 4);
+#endif
         view->blur = 0;
         return 1;
     }
@@ -777,6 +787,11 @@ int eidos_ui_holding(void)
 
 void eidos_ui_hold_canvas(void)
 {
+#if defined(__vita__)
+    if (eidos_ui_nodraw || (g_prev != NULL && g_prev_w == g_canvas.w && g_prev_h == g_canvas.h && ui_paint_drop())) {
+        return;                 /* (the canvas is the last frame's picture) */
+    }
+#endif
     if (g_prev != NULL && g_prev_w == g_canvas.w && g_prev_h == g_canvas.h) {
         memcpy(g_canvas.rgba, g_prev, (size_t)g_prev_w * (size_t)g_prev_h * 4);
     }
@@ -997,6 +1012,14 @@ static void leave_check(EidosUiView *view)
          * the world's own screen counts. */
         u32 d = view->mode == EIDOS_VIEW_WORLD ? (u32)view->dark : (dark > 16u ? 16u : dark);
 
+#if defined(__vita__)
+        if (d > 0u && eidos_ui_nodraw) {
+            d = 0u;             /* (the picture on it is darkened already) */
+        }
+        if (d > 0u) {
+            ui_paint_touch();
+        }
+#endif
         if (d > 0u) {
             u8 *p = g_canvas.rgba, *end = p + (size_t)g_canvas.w * (size_t)g_canvas.h * 4;
             u32 k = 16u - d;
@@ -4125,6 +4148,16 @@ static void black_under(EidosUiCanvas *cv)
     u8 *p = cv->rgba, *end = p + (size_t)cv->w * (size_t)cv->h * 4u;
     int changed = 0;
 
+#if defined(__vita__)
+    if (eidos_ui_nodraw) {
+        return;
+    }
+    if (ui_paint_solid()) {
+        return;                 /* (the title menu's floor: no dot is clear) */
+    }
+    ui_paint_touch();
+#endif
+
     for (; p < end; p += 4) {
         if (p[3] != 255u) {
             p[0] = (u8)(p[0] * p[3] / 255u);
@@ -4137,6 +4170,51 @@ static void black_under(EidosUiCanvas *cv)
     cv->generation += (u32)changed;
 }
 
+#if defined(__vita__)
+/* fade_apply's sums for two pictures of one size: a dot that is the same in
+ * both stays, one like the dot before takes its result, and a division is a
+ * multiplication (exact: the sums are below 65026, 2^24 / a rounded up). */
+static void fade_fast(u32 *n, const u32 *o, size_t count, int t)
+{
+    static u32 recip[256];
+    const u32 *end = n + count;
+    u32 ln = 0, lo = 0, out = 0;
+
+    if (recip[1] == 0u) {
+        u32 a;
+
+        for (a = 1; a < 256u; a++) {
+            recip[a] = ((1u << 24) + a - 1u) / a;
+        }
+    }
+    for (; n < end; n++, o++) {
+        const u32 vn = *n, vo = *o;
+
+        if (vn == vo) {
+            continue;
+        }
+        if (vn != ln || vo != lo) {
+            const u32 na = (vn >> 24) * (u32)t / 256u, oa = (vo >> 24) * (u32)(256 - t) / 256u, a = na + oa;
+
+            ln = vn;
+            lo = vo;
+            if (oa == 0u) {
+                out = (vn & 0xFFFFFFu) | (na << 24);
+            } else if (na == 0u) {
+                out = (vo & 0xFFFFFFu) | (oa << 24);
+            } else {
+                const u32 k = recip[a];
+
+                out = ((((vn & 255u) * na + (vo & 255u) * oa) * k) >> 24)
+                    | (((((vn >> 8) & 255u) * na + ((vo >> 8) & 255u) * oa) * k >> 24) << 8)
+                    | (((((vn >> 16) & 255u) * na + ((vo >> 16) & 255u) * oa) * k >> 24) << 16) | (a << 24);
+            }
+        }
+        *n = out;
+    }
+}
+#endif
+
 static void fade_apply(EidosUiCanvas *cv)
 {
     int t, slide, x, y;
@@ -4145,6 +4223,20 @@ static void fade_apply(EidosUiCanvas *cv)
     if (g_fade_left <= 0) {
         return;
     }
+#if defined(__vita__)
+    if (eidos_ui_nodraw) {
+        g_fade_left--;
+        return;
+    }
+    ui_paint_touch();
+    if (g_fade_from != NULL && g_fade_w == cv->w && g_fade_h == cv->h) {
+        fade_fast((u32 *)(void *)cv->rgba, (const u32 *)(const void *)g_fade_from, (size_t)cv->w * (size_t)cv->h,
+                  ease(g_fade_left, FADE_FRAMES));
+        g_fade_left--;
+        cv->generation++;
+        return;
+    }
+#endif
     t = ease(g_fade_left, FADE_FRAMES);
     slide = SLIDE_PIXELS * (256 - t) / 256;
     if (slide > 0) {
@@ -4225,6 +4317,29 @@ static void keep_prev(EidosUiCanvas *cv)
 {
     static u32 shown_gen;
     static int shown_ok;
+#if defined(__vita__)
+    int py0, py1, part;
+
+    if (eidos_ui_nodraw) {
+        return;
+    }
+    part = ui_paint(&py0, &py1);
+    cv->from = cv->generation;
+    if (part && shown_ok && g_prev != NULL && g_prev_w == cv->w && g_prev_h == cv->h) {
+        size_t row = (size_t)cv->w * 4u;
+
+        if (py0 >= py1) {
+            cv->generation = shown_gen;
+            return;
+        }
+        memcpy(g_prev + (size_t)py0 * row, cv->rgba + (size_t)py0 * row, (size_t)(py1 - py0) * row);
+        cv->from = shown_gen;
+        cv->y0 = py0;
+        cv->y1 = py1;
+        shown_gen = cv->generation;
+        return;
+    }
+#endif
     size_t n = (size_t)cv->w * (size_t)cv->h * 4;
 
     if (g_prev == NULL || g_prev_w != cv->w || g_prev_h != cv->h) {
@@ -4238,25 +4353,52 @@ static void keep_prev(EidosUiCanvas *cv)
     if (g_prev == NULL) {
         return;
     }
+#if defined(__vita__)
+    /* (a row empty in both pictures is the same in both) */
+    static u8 prev_rows[UI_ROWS];
+    static int prev_w, prev_h;
+
+    if (prev_w != cv->w || prev_h != cv->h || !shown_ok) {
+        memset(prev_rows, 1, sizeof prev_rows);
+        prev_w = cv->w;
+        prev_h = cv->h;
+    }
+#define ROW_SAME(y) (((y) < UI_ROWS && !ui_rows[y] && !prev_rows[y]) \
+                     || memcmp(g_prev + (y) * row, cv->rgba + (y) * row, row) == 0)
+#else
+#define ROW_SAME(y) (memcmp(g_prev + (y) * row, cv->rgba + (y) * row, row) == 0)
+#endif
     if (shown_ok) {
         /* The first and the last rows that differ: the rows around them
          * are the same in both, so only the band between is copied (most
          * frames change a small part of the interface). */
         size_t row = (size_t)cv->w * 4, first, last, h = (size_t)cv->h;
 
-        for (first = 0; first < h && memcmp(g_prev + first * row, cv->rgba + first * row, row) == 0; first++) {
+        for (first = 0; first < h && ROW_SAME(first); first++) {
         }
         if (first == h) {
+#if defined(__vita__)
+            memcpy(prev_rows, ui_rows, sizeof prev_rows);
+#endif
             cv->generation = shown_gen;
             return;
         }
-        for (last = h; last > first + 1 && memcmp(g_prev + (last - 1) * row, cv->rgba + (last - 1) * row, row) == 0;
+        for (last = h; last > first + 1 && ROW_SAME(last - 1);
              last--) {
         }
         memcpy(g_prev + first * row, cv->rgba + first * row, (last - first) * row);
+#if defined(__vita__)
+        cv->from = shown_gen;
+        cv->y0 = (int)first;
+        cv->y1 = (int)last;
+#endif
     } else {
         memcpy(g_prev, cv->rgba, n);
     }
+#undef ROW_SAME
+#if defined(__vita__)
+    memcpy(prev_rows, ui_rows, sizeof prev_rows);
+#endif
     shown_gen = cv->generation;
     shown_ok = 1;
 }
@@ -4767,6 +4909,9 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         if (ui_getenv("EIDOS_UI_BARE") != NULL) {
             /* For mock-ups only: the world alone, no interface and none of
              * the game's 2D, as a background to draw designs over. */
+#if defined(__vita__)
+            (void)ui_paint_drop();
+#endif
             memset(g_canvas.rgba, 0, (size_t)g_canvas.w * (size_t)g_canvas.h * 4);
             view->hide_2d = 1;
         }
@@ -4795,7 +4940,11 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             /* the last picture of the interface too: an empty canvas would
              * show the game's own DS screen under it for those frames */
             if (g_prev != NULL && g_prev_w == g_canvas.w && g_prev_h == g_canvas.h) {
+#if defined(__vita__)
+                eidos_ui_hold_canvas();
+#else
                 memcpy(g_canvas.rgba, g_prev, (size_t)g_prev_w * (size_t)g_prev_h * 4);
+#endif
             }
             /* the game faded its screen to white (the flash before a
              * battle): the whole window takes it, not a DS-sized box of it
@@ -4905,6 +5054,11 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     }
     keep_prev(&g_canvas);
     /* the phone's controller over all of it, never in the kept picture */
+#if defined(__vita__)
+    if (eidos_ui_touchpad_on()) {
+        ui_paint_touch();
+    }
+#endif
     ui_touchpad_draw(&g_ctx, in, &g_canvas);
     *canvas = &g_canvas;
 }

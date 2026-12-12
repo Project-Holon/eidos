@@ -978,6 +978,77 @@ static int mv_fit(const u8 *px, int bw, int bh, int ink, const UiGlyph *g, int n
     return 1;
 }
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+/* mv_mark's fit, from a list: the dots of the name's letters in order (each
+ * place of the picture is tried, and nearly all fail at the first dot), and
+ * where each letter's end. */
+typedef struct MvDots {
+    s16 x[MV_NAME * 256], y[MV_NAME * 256];
+    int n[MV_NAME + 1], pen[MV_NAME + 1];
+} MvDots;
+
+/* the message's picture, a byte a dot */
+static void msg_unpack(const u8 *px, int bw, int bh, u8 (*to)[256])
+{
+    int x, y;
+
+    for (y = 0; y < bh; y++) {
+        const u8 *row = px + (y >> 3) * (bw >> 3) * 32 + (y & 7) * 4;
+
+        for (x = 0; x < bw; x += 2) {
+            const u8 v = row[(x >> 3) * 32 + ((x & 7) >> 1)];
+
+            to[y][x] = v & 15u;
+            if (x + 1 < bw) {
+                to[y][x + 1] = v >> 4;
+            }
+        }
+    }
+}
+
+static int mv_dots(const UiGlyph *g, int n, MvDots *d)
+{
+    int i, gx, gy, at = 0, pen = 0;
+
+    d->n[0] = d->pen[0] = 0;
+    for (i = 0; i < n; i++) {
+        if (g[i].cell_w * g[i].cell_h > 256) {
+            return 0;
+        }
+        for (gy = 0; gy < g[i].cell_h; gy++) {
+            for (gx = 0; gx < g[i].cell_w; gx++) {
+                const int k = gy * g[i].cell_w + gx;
+
+                if (((g[i].bitmap[k >> 2] >> (6 - 2 * (k & 3))) & 3) == 1) {
+                    d->x[at] = (s16)(pen + g[i].bearing + gx);
+                    d->y[at++] = (s16)gy;
+                }
+            }
+        }
+        pen += g[i].adv;
+        d->n[i + 1] = at;
+        d->pen[i + 1] = pen;
+    }
+    return 1;
+}
+
+static int mv_fit_dots(u8 (*dot)[256], int bw, int bh, int ink, const MvDots *d, int n, int ox, int oy, int *end)
+{
+    const int count = d->n[n];
+    int i;
+
+    for (i = 0; i < count; i++) {
+        const int x = ox + d->x[i], y = oy + d->y[i];
+
+        if (x < 0 || x >= bw || y >= bh || dot[y][x] != ink) {
+            return 0;
+        }
+    }
+    *end = ox + d->pen[n];
+    return 1;
+}
+#endif
+
 /* Find the move name (or its typed start) in the bitmap and mark the pixels
  * of its box in hit[]: 1 for the letter colour, 2 for the rest.  The name
  * stands at `at` in the text: the same letters earlier in the text (a
@@ -988,6 +1059,11 @@ static int mv_mark(const u8 *px, int bw, int bh, int ground, int ink, const char
 {
     UiGlyph g[MV_NAME];
     int n = 0, k, ox, oy, end, x, y, skip;
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    static MvDots dots;
+    static u8 dot[64][256];
+    int fast;
+#endif
 
     for (; name[n] != '\0' && n < MV_NAME; n++) {
         if ((u8)name[n] >= 0x80 || !ui_font_glyph(MV_FONT, (u32)(u8)name[n], &g[n])
@@ -995,11 +1071,23 @@ static int mv_mark(const u8 *px, int bw, int bh, int ground, int ink, const char
             return 0;
         }
     }
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    fast = n >= 3 && mv_dots(g, n, &dots);
+    if (fast) {
+        msg_unpack(px, bw, bh, dot);
+    }
+#endif
     for (k = n; k >= 3; k--) {
         skip = mv_before(text, at, name, k);
         for (oy = 0; oy + g[0].cell_h <= bh; oy++) {
             for (ox = -2; ox < bw; ox++) {
-                if (mv_fit(px, bw, bh, ink, g, k, ox, oy, &end)) {
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+                if (fast ? mv_fit_dots(dot, bw, bh, ink, &dots, k, ox, oy, &end)
+                         : mv_fit(px, bw, bh, ink, g, k, ox, oy, &end))
+#else
+                if (mv_fit(px, bw, bh, ink, g, k, ox, oy, &end))
+#endif
+                {
                     if (skip > 0) {
                         skip--;
                         ox = end - 1;
@@ -1060,7 +1148,26 @@ static int mv_search(const u8 *px, int bw, int bh, int ground, const u8 *const s
     g_mvc.id = 0;
     for (i = 0; i < 2 && g_mvc.id == 0; i++) {
         int at = 0;
+#if defined(__vita__)
+        /* (the text stands whole while its picture is typed letter by letter) */
+        static char last[2][128];
+        static int last_id[2], last_at[2];
+        static u32 last_gen[2];
+        int id = 0;
+
+        if (has[i]) {
+            if (last_gen[i] != eidos_ui_data_generation() + 1u || strcmp(last[i], text[i]) != 0) {
+                last_at[i] = 0;
+                last_id[i] = mv_find(text[i], &last_at[i]);
+                last_gen[i] = eidos_ui_data_generation() + 1u;
+                memcpy(last[i], text[i], sizeof last[i]);
+            }
+            id = last_id[i];
+            at = last_at[i];
+        }
+#else
         int id = has[i] ? mv_find(text[i], &at) : 0;
+#endif
 
         if (id != 0 && mv_mark(px, bw, bh, ground, MV_FILL, g_mv_name[id], text[i], at, hit)) {
             g_mvc.id = id;
@@ -1135,6 +1242,179 @@ static int battle_effect_now(const Bt *b)
 /* The box behind a message or the prompt (below, with the layout). */
 static void battle_box(EidosUiCtx *c, int x, int y, int w, int h, int a);
 
+#if defined(__vita__)
+/*
+ * The same message as one picture, made again when something of it changes:
+ * it was every dot of the window read twice and a fill for each of its
+ * letters' dots, in each step, the steps that draw nothing too.
+ */
+static int draw_battle_message(EidosUiCtx *c, const Bt *b, int x, int y, int w, int h)
+{
+    static struct {
+        int have, bw, bh, ground, ink;      /* the window's picture, and what was found in it */
+        u8 px[256 * 64 / 2];
+        u8 dot[64][256];
+        int cw, ch, x0, y0, x1, y1;         /* the part of it that is drawn, for a box of cw x ch */
+        int made, id, eff;                  /* im: for these */
+        u32 col[4];
+        u8 hit[64][256];
+    } k;
+    static u8 hit[64][256];
+    static u32 im_px[256 * 64];
+    const u8 *scu = rdp(b->core, 0x17C);
+    const u8 *bmp = scu != NULL ? rdp(scu, 0x004) : NULL;
+    const u8 *px;
+    u32 mcol = 0, mdark = 0, tcol = UI_WHITE, col[4];
+    s32 tsh = (s32)UI_EDGE;
+    int bw, bh, i, xx, yy, id = 0, eff = -1;
+    size_t n;
+
+    if (bmp == NULL || (px = rdp(bmp, 0x00)) == NULL) {
+        return 0;
+    }
+    bw = rd16(bmp, 0x04);
+    bh = rd16(bmp, 0x06);
+    if (bw <= 0 || bh <= 0 || bw > 256 || bh > 64) {
+        return 0;
+    }
+    n = (size_t)(((bh + 7) >> 3) * ((bw + 7) >> 3)) * 32u;
+    if (!k.have || k.bw != bw || k.bh != bh || memcmp(k.px, px, n) != 0) {
+        int cnt[16] = { 0 };
+
+        memcpy(k.px, px, n);
+        k.have = 1;
+        k.bw = bw;
+        k.bh = bh;
+        k.made = 0;
+        k.cw = -1;
+        k.ground = 0;
+        k.ink = -1;
+        msg_unpack(px, bw, bh, k.dot);
+        for (yy = 0; yy < bh; yy++) {
+            for (xx = 0; xx < bw; xx++) {
+                cnt[k.dot[yy][xx]]++;
+            }
+        }
+        for (i = 1; i < 16; i++) {
+            if (cnt[i] > cnt[k.ground]) {
+                k.ground = i;
+            }
+        }
+        /* (the letters' colour: see below) */
+        if (k.ground != 1 && cnt[1] > 0) {
+            k.ink = 1;
+        } else {
+            for (i = 0; i < 16; i++) {
+                if (i != k.ground && cnt[i] > 0 && (k.ink < 0 || cnt[i] > cnt[k.ink])) {
+                    k.ink = i;
+                }
+            }
+        }
+    }
+    if (k.ink < 0) {
+        return 0;
+    }
+    if (k.cw != w || k.ch != h) {
+        k.cw = w;
+        k.ch = h;
+        k.made = 0;
+        k.x0 = k.y0 = 256;
+        k.x1 = k.y1 = 0;
+        for (yy = 0; yy < bh && yy + 4 < h; yy++) {
+            for (xx = 0; xx < bw && xx + 10 < w; xx++) {
+                if (k.dot[yy][xx] != k.ground) {
+                    if (xx < k.x0) k.x0 = xx;
+                    if (xx >= k.x1) k.x1 = xx + 1;
+                    if (yy < k.y0) k.y0 = yy;
+                    if (yy >= k.y1) k.y1 = yy + 1;
+                }
+            }
+        }
+    }
+    if (eidos_settings_get(EIDOS_OPT_EFFECT_COLOURS) != 0) {
+        eff = battle_effect_now(b);         /* (it notes the message as it comes: each step) */
+    }
+    if (eidos_ui_nodraw) {
+        return k.x1 > k.x0;
+    }
+    memset(hit, 0, sizeof hit);
+    if (eidos_settings_get(EIDOS_OPT_MOVE_COLOURS) != 0) {
+        const u8 *const src[2] = { rdp(scu, 0x034), rdp(b->core, 0x0AC) };
+
+        id = mv_search(px, bw, bh, k.ground, src, hit);
+        if (id != 0) {
+            int type = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)id, 0) : 0;
+
+            mcol = ui_type_color(type);
+            mdark = ((mcol >> 17) & 0x7F) << 16 | ((mcol >> 9) & 0x7F) << 8 | ((mcol >> 1) & 0x7F);
+        }
+    }
+    battle_box(c, x, y, w, h, 225);
+    {
+        int bx = c->ox + x + 10, by = c->oy + y + h / 2;
+        u32 behind = 0;
+
+        if (bx >= 0 && by >= 0 && bx < c->canvas->w && by < c->canvas->h) {
+            u8 cp[4];
+
+            ui_dot(c, bx, by, cp);
+            behind = ((u32)cp[0] << 16) | ((u32)cp[1] << 8) | cp[2];
+        }
+        ui_theme_text(&tcol, &tsh, behind);
+    }
+    if (eff >= 0) {
+        const u32 t = tcol & 0xFFFFFFu;
+        const int light = ((t >> 16) & 0xFF) * 3 + ((t >> 8) & 0xFF) * 6 + (t & 0xFF) < 128 * 10;
+        const u32 e = light ? k_eff_on_light[eff] : k_eff_on_dark[eff];
+
+        mcol = UI_RAW(e);
+        mdark = light ? UI_RAW((u32)tsh & 0xFFFFFFu)
+                      : UI_RAW(((e >> 17) & 0x7F) << 16 | ((e >> 9) & 0x7F) << 8 | ((e >> 1) & 0x7F));
+    }
+    if (k.x1 <= k.x0) {
+        return 0;
+    }
+    col[0] = ui_theme_color(UI_RAW(tcol));
+    col[1] = ui_theme_color(UI_RAW((u32)tsh));
+    col[2] = ui_theme_color(mcol);
+    col[3] = ui_theme_color(mdark);
+    if (!k.made || k.id != id || k.eff != eff || memcmp(k.col, col, sizeof col) != 0
+        || (eff < 0 && id != 0 && memcmp(k.hit, hit, sizeof hit) != 0)) {
+        u32 *to = im_px;
+
+        k.made = 1;
+        k.id = id;
+        k.eff = eff;
+        memcpy(k.col, col, sizeof col);
+        memcpy(k.hit, hit, sizeof hit);
+        for (i = 0; i < 4; i++) {
+            col[i] = (col[i] >> 16 & 255u) | (col[i] & 0xFF00u) | (col[i] & 255u) << 16 | 0xFF000000u;
+        }
+        for (yy = k.y0; yy < k.y1; yy++) {
+            for (xx = k.x0; xx < k.x1; xx++) {
+                const int v = k.dot[yy][xx];
+
+                if (v == k.ground) {
+                    *to++ = 0u;
+                } else if (eff >= 0) {
+                    *to++ = v == k.ink ? col[2] : col[3];
+                } else {
+                    *to++ = hit[yy][xx] == 1 ? col[2] : hit[yy][xx] == 2 ? col[3] : v == k.ink ? col[0] : col[1];
+                }
+            }
+        }
+    }
+    {
+        UiImage im;
+
+        im.w = k.x1 - k.x0;
+        im.h = k.y1 - k.y0;
+        im.rgba = (u8 *)im_px;
+        ui_image(c, x + 10 + k.x0, y + (h - bh) / 2 + k.y0, &im, 1);
+    }
+    return 1;
+}
+#else
 static int draw_battle_message(EidosUiCtx *c, const Bt *b, int x, int y, int w, int h)
 {
     const u8 *scu = rdp(b->core, 0x17C);
@@ -1201,8 +1481,9 @@ static int draw_battle_message(EidosUiCtx *c, const Bt *b, int x, int y, int w, 
         u32 behind = 0;
 
         if (bx >= 0 && by >= 0 && bx < c->canvas->w && by < c->canvas->h) {
-            const u8 *cp = c->canvas->rgba + ((size_t)by * (size_t)c->canvas->w + (size_t)bx) * 4u;
+            u8 cp[4];
 
+            ui_dot(c, bx, by, cp);
             behind = ((u32)cp[0] << 16) | ((u32)cp[1] << 8) | cp[2];
         }
         ui_theme_text(&tcol, &tsh, behind);
@@ -1246,6 +1527,7 @@ static int draw_battle_message(EidosUiCtx *c, const Bt *b, int x, int y, int w, 
     }
     return any;
 }
+#endif
 
 /* ------------------------------------------------------------------ */
 /* Level-up stat panel                                                 */
@@ -4619,6 +4901,9 @@ static void bag_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     view->mode = EIDOS_VIEW_WORLD;
     view->blur = 1;
+#if defined(__vita__)
+    view->hide_2d = 1;      /* (as the battle's other scenes: the DS screen's 2D is not composed for a blurred ground) */
+#endif
     m = modal_rect(c, 80, 300, 440, 82, 180, 250);
     modal_frame(c, &m, ui_tr("BAG"), ui_tr("BATTLE"), "", UI_PINK, 0x3C0A1Au, UI_RED);
     ui_push(c, m.x, m.y, &saved);
@@ -5156,6 +5441,9 @@ static void pl_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (!bt_read(&b) || b.plist == NULL) {
         return;
     }
+#if defined(__vita__)
+    view->hide_2d = 1;      /* (as bag_run's) */
+#endif
     pl_draw(c, view, in, b.plist);
 }
 

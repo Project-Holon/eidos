@@ -142,6 +142,11 @@ enum {
     EIDOS_OPT_GAME_BUTTON_MODE,     /* the game's fifth row ("Save before
                                        IR"), in the row's order: 0 save,
                                        1 no save                           */
+#if defined(__vita__)
+    EIDOS_OPT_SHOW_FPS,             /* the Vita's alone: the counter at the top
+                                       left, 0 off (the default), 1 on
+                                       (plat_gl.c vita_fps)                */
+#endif
     EIDOS_OPT_COUNT
 };
 

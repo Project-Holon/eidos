@@ -64,6 +64,10 @@ typedef struct EidosUiCanvas {
     int k;                  /* window pixels per canvas pixel              */
     u8 *rgba;               /* w * h * 4, R G B A, premultiplied: no       */
     u32 generation;         /* bumped when the picture changed             */
+#if defined(__vita__)
+    u32 from;               /* the rows y0 up to y1 are all that changed   */
+    int y0, y1;             /* since that generation                       */
+#endif
 } EidosUiCanvas;
 
 /* The interface scale for a window: max(1, min(floor(h / 270), floor(w / 360))). */
@@ -254,6 +258,9 @@ int  eidos_ui_quiet(void);
 /* The fast forward factor of this frame (eidos_platform_fast_forward):
  * above 1 the interface shows it in a badge at the top right. */
 void eidos_ui_set_speed(int speed);
+#if defined(__vita__)
+extern int eidos_ui_nodraw;     /* kit.h */
+#endif
 /* The chooser's cards are the player's own: while the preview stands on the
  * battle's command menu the game takes one picture of its window for the
  * style on show (once a preview, each style).  eidos_ui_card_shot: 1 when

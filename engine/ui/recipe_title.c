@@ -277,11 +277,25 @@ static void logo_load(void)
 static int logo_bounds(int *x0, int *y0, int *x1, int *y1)
 {
     int x, y, a = LOGO_W, b = LOGO_H, c = -1, d = -1;
+#if defined(__vita__)
+    /* (the same answer for the same picture, asked three times a step) */
+    static int kept[4], have;
+    static u32 gen;
+#endif
 
     logo_load();
     if (g_logo_have != 1) {
         return 0;
     }
+#if defined(__vita__)
+    if (have && gen == eidos_ui_data_generation()) {
+        *x0 = kept[0];
+        *y0 = kept[1];
+        *x1 = kept[2];
+        *y1 = kept[3];
+        return 1;
+    }
+#endif
     for (y = 0; y < LOGO_H; y++) {
         for (x = 0; x < LOGO_W; x++) {
             if (g_logo_px[((size_t)y * LOGO_W + (size_t)x) * 4 + 3] != 0) {
@@ -299,6 +313,14 @@ static int logo_bounds(int *x0, int *y0, int *x1, int *y1)
     *y0 = b;
     *x1 = c + 1;
     *y1 = d + 1;
+#if defined(__vita__)
+    kept[0] = a;
+    kept[1] = b;
+    kept[2] = c + 1;
+    kept[3] = d + 1;
+    gen = eidos_ui_data_generation();
+    have = 1;
+#endif
     return 1;
 }
 
@@ -999,8 +1021,75 @@ static int floor_ready(int W, int H, int white)
     return 1;
 }
 
+#if defined(__vita__)
+/* The floor as two pictures, its rows' tiles one way and the other: what a
+ * frame changes is which of the two each row is of (kit.h, ui_floor).  0:
+ * drawn as below. */
+static int floor_vita(EidosUiCtx *c, int W, int H, int frame)
+{
+    static u32 *pic;
+    static int pw, ph, pwhite, gen;
+    static const UiThemeOps *ptheme;
+    const int hy = H * 30 / 100, white = tt_white();
+    const float scroll = (float)frame * 0.010f;
+    u8 row[UI_ROWS / 2];
+    int x, y;
+
+    if (eidos_ui_nodraw) {
+        return 1;
+    }
+    if (W <= 0 || H <= 0 || ((W | H) & 1) != 0 || H > UI_ROWS || W != c->canvas->w || H != c->canvas->h) {
+        return 0;
+    }
+    if (pic == NULL || pw != W || ph != H || pwhite != white || ptheme != ui_theme_active()) {
+        ui_paint_touch();           /* (nothing noted goes by the old one) */
+        free(pic);
+        pic = (u32 *)malloc((size_t)W * (size_t)H * 2u * sizeof *pic);
+        if (pic == NULL) {
+            return 0;
+        }
+        pw = W;
+        ph = H;
+        pwhite = white;
+        ptheme = ui_theme_active();
+        gen++;
+        for (y = 0; y < H; y += 2) {
+            float t = y < hy ? 0.0f : (float)(y - hy + 1) / (float)(H - hy);
+            float z = 1.0f / (t + 0.07f);
+            int which;
+
+            for (which = 0; which < 2; which++) {
+                u32 *to = pic + ((size_t)which * (size_t)H + (size_t)y) * (size_t)W;
+
+                for (x = 0; x < W; x += 2) {
+                    float dx = ((float)x - (float)W * 0.5f) / ((float)W * 0.5f);
+                    const int odd = y >= hy ? ifloor(dx * (float)W * 0.5f * z / 52.0f) & 1 : 0;
+                    const u32 v = ui_theme_color(backdrop_color(white, x, y, W, H, hy, t, odd ^ which));
+
+                    to[x] = to[x + 1] = ((v >> 16) & 255u) | (v & 0xFF00u) | ((v & 255u) << 16) | 0xFF000000u;
+                }
+                memcpy(to + W, to, (size_t)W * sizeof *to);
+            }
+        }
+    }
+    for (y = 0; y < H; y += 2) {
+        float t = y < hy ? 0.0f : (float)(y - hy + 1) / (float)(H - hy);
+        float z = 1.0f / (t + 0.07f);
+
+        row[y / 2] = (u8)(y >= hy ? ifloor(z * 1.15f + scroll) & 1 : 0);
+    }
+    ui_floor(c, pic, pic + (size_t)W * (size_t)H, W, H, row, gen);
+    return 1;
+}
+#endif
+
 static void backdrop(EidosUiCtx *c, int W, int H, int frame)
 {
+#if defined(__vita__)
+    if (floor_vita(c, W, H, frame)) {
+        return;
+    }
+#endif
     const int hy = H * 30 / 100, nx = (W + 1) / 2, white = tt_white();
     const float scroll = (float)frame * 0.010f;
     const int ready = floor_ready(W, H, white);
@@ -3194,6 +3283,9 @@ static int mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
  * game goes to it when the data is made.
  */
 extern int  eidos_boot_game(void) TT_WEAK;
+#if defined(__vita__)
+extern const char *bw_mp_version(void) TT_WEAK;     /* sdk/mp.h */
+#endif
 extern int  eidos_boot_other_game(void) TT_WEAK;
 extern int  eidos_boot_game_switch(void) TT_WEAK;
 extern int  eidos_boot_game_add(void) TT_WEAK;
@@ -4563,6 +4655,22 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             hn++;
         }
         ui_hints(c, H - ui_bar_h(c), W, hp, hn, hk);
+#if defined(__vita__)
+        if (bw_mp_version != NULL) {
+            /* the program's version, at the bar's right end: above the bar
+             * when the keys' words (as ui_hints lays them out) come that far */
+            char ver[48];
+            int vx, vy = H - ui_bar_h(c), end = 6 + ui_safe_left(c);
+
+            snprintf(ver, sizeof ver, "v%s", bw_mp_version());
+            vx = W - 6 - c->safe_r - ui_touchpad_hint_w() - ui_text_w(ver, UI_FONT_SMALL);
+            for (j = 0; j < hn; j++) {
+                end += ui_keycap_w(hp[2 * j]) + 14 + ui_text_w(ui_tr(hp[2 * j + 1]), UI_FONT_SMALL);
+            }
+            vy += end > vx ? -14 : 3;
+            ui_text(c, vx, vy + ui_text_y(13, UI_FONT_SMALL), ver, UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
+        }
+#endif
     }
     dbg = getenv("EIDOS_TITLE_DEBUG");
     if (dbg != NULL && (in->frame % 30) == 0) {

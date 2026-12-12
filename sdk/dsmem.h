@@ -114,6 +114,12 @@ int bw_ds_identity(void);
  */
 int bw_ds_vram_window(u32 addr);
 
+#if defined(__vita__)
+/* The bytes of the VRAM bank whose LCDC address `addr` is, whatever the bank
+ * is mapped to now; NULL for another address.  The banks do not move here. */
+void *bw_ds_lcdc_ptr(u32 addr);
+#endif
+
 /*
  * Called first thing by a program that wants the identity mapping (before
  * it creates a window, a thread or anything else that maps memory): decide

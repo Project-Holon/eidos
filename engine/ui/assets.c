@@ -541,6 +541,15 @@ static const char *const k_arc_path[UI_ARC_COUNT] = {
 static BwArcFile g_arc[UI_ARC_COUNT];
 static int       g_arc_state[UI_ARC_COUNT];     /* 0 not tried, 1 open, -1 failed */
 
+#if defined(__vita__)
+/* The species' records, read from the card once: the Pokedex asks for one
+ * every step. */
+static struct {
+    u8 *px;
+    u32 size;
+} g_personal[1024];
+#endif
+
 u8 *ui_arc_member(int slot, u32 member, u32 *size)
 {
     long n;
@@ -549,6 +558,16 @@ u8 *ui_arc_member(int slot, u32 member, u32 *size)
     if (slot < 0 || slot >= UI_ARC_COUNT) {
         return NULL;
     }
+#if defined(__vita__)
+    if (slot == UI_ARC_PERSONAL && member < 1024u && g_personal[member].px != NULL
+        && (buf = (u8 *)malloc(g_personal[member].size)) != NULL) {
+        memcpy(buf, g_personal[member].px, g_personal[member].size);
+        if (size != NULL) {
+            *size = g_personal[member].size;
+        }
+        return buf;
+    }
+#endif
     if (g_arc_state[slot] == 0) {
         g_arc_state[slot] = bw_arc_open(&g_arc[slot], k_arc_path[slot]) == 0 ? 1 : -1;
     }
@@ -567,6 +586,13 @@ u8 *ui_arc_member(int slot, u32 member, u32 *size)
         free(buf);
         return NULL;
     }
+#if defined(__vita__)
+    if (slot == UI_ARC_PERSONAL && member < 1024u && g_personal[member].px == NULL && n <= 256
+        && (g_personal[member].px = (u8 *)malloc((size_t)n)) != NULL) {
+        memcpy(g_personal[member].px, buf, (size_t)n);
+        g_personal[member].size = (u32)n;
+    }
+#endif
     if (size != NULL) {
         *size = (u32)n;
     }
@@ -580,6 +606,12 @@ void ui_assets_reset(void)
     for (i = 0; i < 3; i++) {
         font_free(&g_font[i]);
     }
+#if defined(__vita__)
+    for (i = 0; i < 1024; i++) {
+        free(g_personal[i].px);
+        g_personal[i].px = NULL;
+    }
+#endif
     for (i = 0; i < UI_ARC_COUNT; i++) {
         if (g_arc_state[i] == 1) {
             bw_arc_close(&g_arc[i]);
