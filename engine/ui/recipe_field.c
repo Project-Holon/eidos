@@ -2866,7 +2866,7 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
         adx = dx < 0 ? -dx : dx;
         ady = dy < 0 ? -dy : dy;
         key = adx >= ady ? (dx > 0 ? BW_KEY_RIGHT : BW_KEY_LEFT) : (dy > 0 ? BW_KEY_DOWN : BW_KEY_UP);
-        if (dist >= STICK_R || right_hold_b) {
+        if (right_hold_b) {
             key |= BW_KEY_B;
         }
         eidos_ui_press(key, 2);
@@ -2876,7 +2876,7 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
         eidos_ui_press(BW_KEY_B, 2);
     }
     /* the ring where it went down, the knob under the finger, kept on the
-     * ring; the ring turns cyan while running */
+     * ring; the ring turns cyan while running (right-half B hold) */
     kx = dx;
     ky = dy;
     if (dist > STICK_R) {
@@ -2886,7 +2886,7 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
     ui_ellipse(c, g_stick.ax - STICK_R, g_stick.ay - STICK_R, 2 * STICK_R + 1, 2 * STICK_R + 1,
                UI_INK, UI_NONE, 90);
     ui_ellipse(c, g_stick.ax - STICK_R, g_stick.ay - STICK_R, 2 * STICK_R + 1, 2 * STICK_R + 1,
-               UI_NONE, dist >= STICK_R ? UI_CYAN : UI_WHITE, dist >= STICK_R ? 220 : 120);
+               UI_NONE, right_hold_b ? UI_CYAN : UI_WHITE, right_hold_b ? 220 : 120);
     ui_ellipse(c, g_stick.ax + kx - STICK_KNOB, g_stick.ay + ky - STICK_KNOB, 2 * STICK_KNOB + 1,
                2 * STICK_KNOB + 1, UI_WHITE, UI_NONE, 150);
     ui_ellipse(c, g_stick.ax + kx - STICK_KNOB, g_stick.ay + ky - STICK_KNOB, 2 * STICK_KNOB + 1,
