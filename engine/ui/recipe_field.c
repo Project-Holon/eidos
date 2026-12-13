@@ -2761,100 +2761,112 @@ static EidosUiRect g_card;
 
 extern int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy) __attribute__((weak));
 
-#define RIGHT_HOLD_B_FRAMES 10u /* ~167 ms: holding right half acts as B (run/cancel) */
+#define RIGHT_HOLD_B_FRAMES  12u  /* ~200 ms: a longer press on the right half is B (run) */
+#define FIELD_STICK_GAP     900u  /* frames without this scene: the touch state is forgotten */
+#define FIELD_STICK_FRESH     8u  /* a release seen later than this after the last call is stale */
 
+/* The touch controls of the field.  Left half: the stick.  Right half: a short
+ * press is A (on release), a held one is B.  Everything here is level based
+ * (the finger is down or not, where it went down), never on a one-frame edge
+ * or on where the finger is when it lifts: the interface may skip frames and
+ * the pointer is gone (-1) once the finger is up.  An event (a door, a talk)
+ * does not drop a finger already down: the run and the stick resume after it. */
 static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int blocked)
 {
-    static int s_right_tap;
-    static int s_right_held_b;
-    static u32 s_right_since;
-    static int s_touch_stick;
-    int x, y, pressed, released, down, dx, dy, adx, ady, kx, ky;
-    int tax = 0, tay = 0, tcx = 0, tcy = 0, tws = 0;
+    static int s_right, s_right_held_b, s_prev_down, s_touch_stick;
+    static u32 s_right_since, s_right_last, s_last_frame;
+    int x, y, pressed, released, down, dx, dy, adx, ady, kx, ky, valid, start, prev, live;
+    int tax = 0, tay = 0, tcx = 0, tcy = 0, mt;
     int half = c->canvas->w / 2;
     int k = c->canvas->k > 0 ? c->canvas->k : 1;
-    int right_hold_b = 0;
-    int stick_emitted = 0;
+    int right_hold_b = 0, stick_emitted = 0, fresh;
     double dist;
     u32 key;
 
+    fresh = in->frame - s_last_frame <= FIELD_STICK_FRESH;
+    if (in->frame - s_last_frame > FIELD_STICK_GAP) {
+        s_right = s_right_held_b = s_prev_down = s_touch_stick = 0;
+        g_stick.on = 0;
+    }
+    s_last_frame = in->frame;
+
     down = eidos_ui_pointer(&x, &y, &pressed, &released);
-    if (pressed && g_card.w > 0 && x >= g_card.x && x < g_card.x + g_card.w && y >= g_card.y
+    valid = x >= 0 && y >= 0;
+    prev = s_prev_down;
+    s_prev_down = down;
+    start = valid && (pressed || (down && !prev));
+    if (start && g_card.w > 0 && x >= g_card.x && x < g_card.x + g_card.w && y >= g_card.y
         && y < g_card.y + g_card.h) {
-        pressed = 0;                    /* on a card: the card's            */
-    }
-    /* Right half of the screen (overworld exploration only, !blocked):
-     * - Quick tap (on release < RIGHT_HOLD_B_FRAMES): sends A (interact)
-     * - Hold (>= RIGHT_HOLD_B_FRAMES): holds B continuously (run with left stick) */
-    if (pressed && !blocked && x >= half && y > top) {
-        s_right_tap = 1;
-        s_right_held_b = 0;
-        s_right_since = in->frame;
-    }
-    if (s_right_tap) {
-        if (!down || blocked) {
-            if (released && !blocked && !s_right_held_b && x >= half && y > top) {
-                eidos_ui_press(BW_KEY_A, 4);
-            }
-            s_right_tap = 0;
-            s_right_held_b = 0;
-        } else if (in->frame - s_right_since >= RIGHT_HOLD_B_FRAMES) {
-            s_right_held_b = 1;
-            right_hold_b = 1;
-        }
+        start = 0;                      /* on a card: the card's            */
     }
 
-    /* Left half of the screen: dedicated virtual movement stick.
-     * Prefer the dedicated multitouch left-half finger when present so tapping
-     * A, holding B, or tapping UI buttons never interrupts walking/running. */
-    if (eidos_platform_touch_world_stick != NULL &&
-        eidos_platform_touch_world_stick(&tax, &tay, &tcx, &tcy)) {
+    /* Right half: tap = A on release, hold = B.  A finger already down keeps
+     * counting through an event (nothing is sent while it runs). */
+    if (start && !blocked && x >= half && y > top) {
+        s_right = 1;
+        s_right_held_b = 0;
+        s_right_since = s_right_last = in->frame;
+    }
+    if (s_right) {
+        /* the finger is on the right half (a lost pointer counts as there; the
+         * mouse back on the left half is the other finger) */
+        int still = down && (!valid || x >= half);
+
+        if (still) {
+            s_right_last = in->frame;
+            if (in->frame - s_right_since >= RIGHT_HOLD_B_FRAMES) {
+                s_right_held_b = 1;
+            }
+            right_hold_b = s_right_held_b && !blocked;
+        } else {
+            if (!blocked && fresh && !s_right_held_b && s_right_last - s_right_since < RIGHT_HOLD_B_FRAMES) {
+                eidos_ui_press(BW_KEY_A, 4);
+            }
+            s_right = s_right_held_b = 0;
+        }
+    }
+    /* Left half: the stick.  The multitouch finger of the platform when there
+     * is one; else the pointer.  Its anchor survives an event. */
+    mt = eidos_platform_touch_world_stick != NULL &&
+         eidos_platform_touch_world_stick(&tax, &tay, &tcx, &tcy);
+    if (mt) {
         int ax = tax / k, ay = tay / k;
         int on_card = g_card.w > 0 && ax >= g_card.x && ax < g_card.x + g_card.w
                       && ay >= g_card.y && ay < g_card.y + g_card.h;
-        if (!blocked && ax >= 0 && ax < half && ay > top && !on_card) {
-            if (!s_touch_stick) {
-                g_stick.on = 1;
-                g_stick.ax = ax;
-                g_stick.ay = ay;
-                g_stick.moved = 0;
-                g_stick.since = in->frame;
-                s_touch_stick = 1;
-            }
+
+        if (!s_touch_stick && !blocked && ax >= 0 && ax < half && ay > top && !on_card) {
+            g_stick.on = 1;
+            g_stick.ax = ax;
+            g_stick.ay = ay;
+            g_stick.moved = 0;
+            g_stick.since = in->frame;
+            s_touch_stick = 1;
+        }
+        if (s_touch_stick) {
             x = tcx / k;
             y = tcy / k;
-            down = 1;
-            tws = 1;
         }
-    }
-    if (!tws && s_touch_stick) {
+    } else if (s_touch_stick) {
+        s_touch_stick = 0;              /* the finger lifted */
         g_stick.on = 0;
-        s_touch_stick = 0;
-        if (right_hold_b) {
-            eidos_ui_press(BW_KEY_B, 2);
-        }
-        return;
     }
-    if (!tws && pressed && !blocked && x >= 0 && x < half && y > top) {
+    if (!mt && start && !blocked && x < half && y > top) {
         g_stick.on = 1;
         g_stick.ax = x;
         g_stick.ay = y;
         g_stick.moved = 0;
         g_stick.since = in->frame;
     }
-    if (!g_stick.on) {
+    live = s_touch_stick ? 1 : (g_stick.on && down);
+    if (!live) {
+        g_stick.on = 0;
         if (right_hold_b) {
             eidos_ui_press(BW_KEY_B, 2);
         }
         return;
     }
-    if (!down || blocked) {
-        g_stick.on = 0;
-        s_touch_stick = 0;
-        if (right_hold_b) {
-            eidos_ui_press(BW_KEY_B, 2);
-        }
-        return;
+    if (blocked) {
+        return;                         /* an event: the stick waits, the finger is kept */
     }
     dx = x - g_stick.ax;
     dy = y - g_stick.ay;
