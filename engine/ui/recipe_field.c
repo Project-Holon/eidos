@@ -2761,14 +2761,20 @@ static EidosUiRect g_card;
 
 extern int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy) __attribute__((weak));
 
+#define RIGHT_HOLD_B_FRAMES 10u /* ~167 ms: holding right half acts as B (run/cancel) */
+
 static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int blocked)
 {
     static int s_right_tap;
+    static int s_right_held_b;
+    static u32 s_right_since;
     static int s_touch_stick;
     int x, y, pressed, released, down, dx, dy, adx, ady, kx, ky;
     int tax = 0, tay = 0, tcx = 0, tcy = 0, tws = 0;
     int half = c->canvas->w / 2;
     int k = c->canvas->k > 0 ? c->canvas->k : 1;
+    int right_hold_b = 0;
+    int stick_emitted = 0;
     double dist;
     u32 key;
 
@@ -2777,21 +2783,30 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
         && y < g_card.y + g_card.h) {
         pressed = 0;                    /* on a card: the card's            */
     }
-    /* Right half of the screen: dedicated full-height A action zone.
-     * Works independently and simultaneously with left-half multitouch movement. */
+    /* Right half of the screen (overworld exploration only, !blocked):
+     * - Quick tap (on release < RIGHT_HOLD_B_FRAMES): sends A (interact)
+     * - Hold (>= RIGHT_HOLD_B_FRAMES): holds B continuously (run with left stick) */
     if (pressed && !blocked && x >= half && y > top) {
         s_right_tap = 1;
+        s_right_held_b = 0;
+        s_right_since = in->frame;
     }
-    if (s_right_tap && (!down || blocked)) {
-        if (released && !blocked && x >= half && y > top) {
-            eidos_ui_press(BW_KEY_A, 4);
+    if (s_right_tap) {
+        if (!down || blocked) {
+            if (released && !blocked && !s_right_held_b && x >= half && y > top) {
+                eidos_ui_press(BW_KEY_A, 4);
+            }
+            s_right_tap = 0;
+            s_right_held_b = 0;
+        } else if (in->frame - s_right_since >= RIGHT_HOLD_B_FRAMES) {
+            s_right_held_b = 1;
+            right_hold_b = 1;
         }
-        s_right_tap = 0;
     }
 
-    /* Left half of the screen: virtual movement stick.
+    /* Left half of the screen: dedicated virtual movement stick.
      * Prefer the dedicated multitouch left-half finger when present so tapping
-     * A or UI buttons with a second finger never interrupts walking/running. */
+     * A, holding B, or tapping UI buttons never interrupts walking/running. */
     if (eidos_platform_touch_world_stick != NULL &&
         eidos_platform_touch_world_stick(&tax, &tay, &tcx, &tcy)) {
         int ax = tax / k, ay = tay / k;
@@ -2813,11 +2828,11 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
         }
     }
     if (!tws && s_touch_stick) {
-        if (!blocked && !g_stick.moved && in->frame - g_stick.since < STICK_TAP) {
-            eidos_ui_press(BW_KEY_A, 4);
-        }
         g_stick.on = 0;
         s_touch_stick = 0;
+        if (right_hold_b) {
+            eidos_ui_press(BW_KEY_B, 2);
+        }
         return;
     }
     if (!tws && pressed && !blocked && x >= 0 && x < half && y > top) {
@@ -2828,14 +2843,17 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
         g_stick.since = in->frame;
     }
     if (!g_stick.on) {
+        if (right_hold_b) {
+            eidos_ui_press(BW_KEY_B, 2);
+        }
         return;
     }
     if (!down || blocked) {
-        if (released && !blocked && !g_stick.moved && in->frame - g_stick.since < STICK_TAP) {
-            eidos_ui_press(BW_KEY_A, 4);
-        }
         g_stick.on = 0;
         s_touch_stick = 0;
+        if (right_hold_b) {
+            eidos_ui_press(BW_KEY_B, 2);
+        }
         return;
     }
     dx = x - g_stick.ax;
@@ -2848,10 +2866,14 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
         adx = dx < 0 ? -dx : dx;
         ady = dy < 0 ? -dy : dy;
         key = adx >= ady ? (dx > 0 ? BW_KEY_RIGHT : BW_KEY_LEFT) : (dy > 0 ? BW_KEY_DOWN : BW_KEY_UP);
-        if (dist >= STICK_R) {
+        if (dist >= STICK_R || right_hold_b) {
             key |= BW_KEY_B;
         }
         eidos_ui_press(key, 2);
+        stick_emitted = 1;
+    }
+    if (right_hold_b && !stick_emitted) {
+        eidos_ui_press(BW_KEY_B, 2);
     }
     /* the ring where it went down, the knob under the finger, kept on the
      * ring; the ring turns cyan while running */
