@@ -70,6 +70,10 @@ struct EidosPlatform {
     u32  touch_keys;
     u32  touch_pump;                /* pumps counted, for a tap's least hold */
     int  m_swallow;
+    /* Multitouch support: independent left-half world movement finger and
+     * secondary UI/action finger (so moving and tapping A or UI work together). */
+    struct { SDL_FingerID id; int on; int ax, ay; int x, y; } world_f;
+    struct { SDL_FingerID id; int on; int x, y; int pressed, released; } ui_f;
 
     int layout;
     int gap;
@@ -696,10 +700,50 @@ static void touch_finger_xy(const EidosPlatform *p, float nx, float ny, int *x, 
     *y = (int)(ny * (float)oh);
 }
 
+static EidosPlatform *g_plat_touch;
+
+int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy)
+{
+    const EidosPlatform *p = g_plat_touch;
+
+    if (p == NULL || !p->world_f.on) {
+        return 0;
+    }
+    if (ax != NULL) *ax = p->world_f.ax;
+    if (ay != NULL) *ay = p->world_f.ay;
+    if (cx != NULL) *cx = p->world_f.x;
+    if (cy != NULL) *cy = p->world_f.y;
+    return 1;
+}
+
 /* A finger went down, moved or lifted (SDL_EVENT_FINGER_*). */
 static void touch_finger(EidosPlatform *p, const SDL_TouchFingerEvent *f, int kind)
 {
-    int i, slot = -1, x, y;
+    int i, slot = -1, x, y, ow = 0, oh = 0;
+
+    g_plat_touch = p;
+    out_size(p, &ow, &oh);
+    touch_finger_xy(p, f->x, f->y, &x, &y);
+
+    /* Track existing secondary UI/action multitouch finger */
+    if (p->ui_f.on && p->ui_f.id == f->fingerID) {
+        p->ui_f.x = x;
+        p->ui_f.y = y;
+        if (kind == 2) {
+            p->ui_f.on = 0;
+            p->ui_f.released = 1;
+        }
+        return;
+    }
+    /* Track existing left-half world movement finger */
+    if (p->world_f.on && p->world_f.id == f->fingerID) {
+        p->world_f.x = x;
+        p->world_f.y = y;
+        if (kind == 2) {
+            p->world_f.on = 0;
+        }
+        return;
+    }
 
     for (i = 0; i < EIDOS_TOUCH_FINGERS; i++) {
         if (p->finger[i].on && p->finger[i].id == f->fingerID) {
@@ -707,11 +751,34 @@ static void touch_finger(EidosPlatform *p, const SDL_TouchFingerEvent *f, int ki
             break;
         }
     }
-    touch_finger_xy(p, f->x, f->y, &x, &y);
     if (kind == 0) {
         int ctl = touch_control_at(p, x, y);
 
         if (ctl < 0) {
+            /* Non-controller touch: allow simultaneous movement (left half) +
+             * UI / right-half A action taps (multitouch). */
+            int any_ctl_down = p->m_swallow;
+            for (i = 0; i < EIDOS_TOUCH_FINGERS && !any_ctl_down; i++) {
+                if (p->finger[i].on == 1) {
+                    any_ctl_down = 1;
+                }
+            }
+            p->pad_last = 0;
+            p->touch_last = 1;
+            if (!p->world_f.on && ow > 0 && x < ow / 2 && !any_ctl_down && !p->ui_f.on) {
+                p->world_f.on = 1;
+                p->world_f.id = f->fingerID;
+                p->world_f.ax = x;
+                p->world_f.ay = y;
+                p->world_f.x = x;
+                p->world_f.y = y;
+            } else if ((p->world_f.on || any_ctl_down) && !p->ui_f.on) {
+                p->ui_f.on = 1;
+                p->ui_f.id = f->fingerID;
+                p->ui_f.x = x;
+                p->ui_f.y = y;
+                p->ui_f.pressed = 1;
+            }
             return;
         }
         if (slot < 0) {
@@ -2278,6 +2345,7 @@ int eidos_platform_pump(EidosPlatform *p)
         (void)set_layout_now(p, p->pl_layout, p->pl_swap, p->pl_gap);
     }
     p->m_pressed = p->m_released = p->m_rpressed = p->m_wheel = 0;
+    p->ui_f.pressed = p->ui_f.released = 0;
     if (eidos_embed_on()) {
         /* shown inside another program: its mouse, its size, its end */
         int ew, eh, cw = 0, ch = 0;
@@ -2962,6 +3030,18 @@ int eidos_platform_mouse(const EidosPlatform *p, struct EidosUiMouse *m)
     m->x = m->y = -1;
     if (p == NULL || p->window == NULL) {
         return 0;
+    }
+    if (p->ui_f.on || p->ui_f.pressed || p->ui_f.released) {
+        /* Secondary multitouch finger takes priority for UI / right-half A taps
+         * even while a primary finger is moving on the left half or holding
+         * the on-screen controller. */
+        m->x = p->ui_f.x;
+        m->y = p->ui_f.y;
+        m->down = p->ui_f.on != 0;
+        m->pressed = p->ui_f.pressed;
+        m->released = p->ui_f.released;
+        m->touch = 1;
+        return 1;
     }
     m->pressed = p->m_pressed;
     m->released = p->m_released;

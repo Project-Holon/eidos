@@ -2759,39 +2759,73 @@ static Stick g_stick;
  * it took last frame, where a press is the card's, not the stick's. */
 static EidosUiRect g_card;
 
+extern int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy) __attribute__((weak));
+
 static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int blocked)
 {
+    static int s_right_tap;
+    static int s_touch_stick;
     int x, y, pressed, released, down, dx, dy, adx, ady, kx, ky;
+    int tax = 0, tay = 0, tcx = 0, tcy = 0, tws = 0;
+    int half = c->canvas->w / 2;
+    int k = c->canvas->k > 0 ? c->canvas->k : 1;
     double dist;
     u32 key;
-
-    static int s_right_tap;
-    int half = c->canvas->w / 2;
 
     down = eidos_ui_pointer(&x, &y, &pressed, &released);
     if (pressed && g_card.w > 0 && x >= g_card.x && x < g_card.x + g_card.w && y >= g_card.y
         && y < g_card.y + g_card.h) {
         pressed = 0;                    /* on a card: the card's            */
     }
-    if (pressed && !blocked && x >= 0 && y > top) {
-        if (x < half) {
-            /* Left half of the screen: virtual movement stick */
-            g_stick.on = 1;
-            g_stick.ax = x;
-            g_stick.ay = y;
-            g_stick.moved = 0;
-            g_stick.since = in->frame;
-            s_right_tap = 0;
-        } else {
-            /* Right half of the screen: dedicated A action zone (no stick) */
-            s_right_tap = 1;
-        }
+    /* Right half of the screen: dedicated full-height A action zone.
+     * Works independently and simultaneously with left-half multitouch movement. */
+    if (pressed && !blocked && x >= half && y > top) {
+        s_right_tap = 1;
     }
     if (s_right_tap && (!down || blocked)) {
         if (released && !blocked && x >= half && y > top) {
             eidos_ui_press(BW_KEY_A, 4);
         }
         s_right_tap = 0;
+    }
+
+    /* Left half of the screen: virtual movement stick.
+     * Prefer the dedicated multitouch left-half finger when present so tapping
+     * A or UI buttons with a second finger never interrupts walking/running. */
+    if (eidos_platform_touch_world_stick != NULL &&
+        eidos_platform_touch_world_stick(&tax, &tay, &tcx, &tcy)) {
+        int ax = tax / k, ay = tay / k;
+        int on_card = g_card.w > 0 && ax >= g_card.x && ax < g_card.x + g_card.w
+                      && ay >= g_card.y && ay < g_card.y + g_card.h;
+        if (!blocked && ax >= 0 && ax < half && ay > top && !on_card) {
+            if (!s_touch_stick) {
+                g_stick.on = 1;
+                g_stick.ax = ax;
+                g_stick.ay = ay;
+                g_stick.moved = 0;
+                g_stick.since = in->frame;
+                s_touch_stick = 1;
+            }
+            x = tcx / k;
+            y = tcy / k;
+            down = 1;
+            tws = 1;
+        }
+    }
+    if (!tws && s_touch_stick) {
+        if (!blocked && !g_stick.moved && in->frame - g_stick.since < STICK_TAP) {
+            eidos_ui_press(BW_KEY_A, 4);
+        }
+        g_stick.on = 0;
+        s_touch_stick = 0;
+        return;
+    }
+    if (!tws && pressed && !blocked && x >= 0 && x < half && y > top) {
+        g_stick.on = 1;
+        g_stick.ax = x;
+        g_stick.ay = y;
+        g_stick.moved = 0;
+        g_stick.since = in->frame;
     }
     if (!g_stick.on) {
         return;
@@ -2801,6 +2835,7 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
             eidos_ui_press(BW_KEY_A, 4);
         }
         g_stick.on = 0;
+        s_touch_stick = 0;
         return;
     }
     dx = x - g_stick.ax;

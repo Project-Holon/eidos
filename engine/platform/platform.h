@@ -675,6 +675,10 @@ void eidos_platform_fast_forward_pause(int paused);
  * independently of keyboard/gamepad controls. */
 void eidos_platform_fast_touch_toggle(void);
 
+/* Active left-half touchscreen movement finger (output pixels), independent of
+ * secondary multitouch fingers tapping UI or the right-half A action zone. */
+int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy);
+
 /* The interface covers the game while it jumps somewhere (the style
  * chooser's preview): eidos_platform_fast_forward answers
  * EIDOS_FAST_FORWARD_MAX meanwhile.  The caller sets it every frame. */
