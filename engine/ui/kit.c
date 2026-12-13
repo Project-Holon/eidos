@@ -57,6 +57,7 @@
 
 #include "assets.h"
 #include "kit.h"
+#include "settings.h"
 #include "theme.h"
 #include "padglyph.h"
 #include "type_icons.h"
@@ -1181,18 +1182,30 @@ int ui_def_keycap(EidosUiCtx *c, int x, int y, const char *label)
     return w;
 }
 
+static int touch_bar_extra(void)
+{
+    return eidos_settings_get(EIDOS_OPT_TOUCH_BARS) != 0 ? 6 : 0;
+}
+
 int ui_bar_h(const EidosUiCtx *c)
 {
-    return 17 + c->safe_b;
+    return 17 + touch_bar_extra() + c->safe_b;
 }
 
 int ui_bottom_bar(const EidosUiCtx *c, int y, int h, int *bh)
 {
-    if (c->safe_b > 0 && c->oy + y + h + c->safe_b >= c->canvas->h) {
-        *bh = h + c->safe_b;
+    int extra = h == 17 ? touch_bar_extra() : 0;
+    int th = h + extra;
+
+    if (c->safe_b > 0 && c->oy + y + th + c->safe_b >= c->canvas->h) {
+        *bh = th + c->safe_b;
         return c->canvas->h - c->oy - *bh;
     }
-    *bh = h;
+    if (extra > 0 && c->oy + y + th >= c->canvas->h) {
+        *bh = th;
+        return c->canvas->h - c->oy - *bh;
+    }
+    *bh = th;
     return y;
 }
 

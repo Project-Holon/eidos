@@ -43,6 +43,7 @@
 #include <time.h>
 
 #include "ui.h"
+#include "settings.h"
 #include "kit.h"
 #include "theme.h"
 #include "plat_thread.h"
@@ -2764,17 +2765,33 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
     double dist;
     u32 key;
 
+    static int s_right_tap;
+    int half = c->canvas->w / 2;
+
     down = eidos_ui_pointer(&x, &y, &pressed, &released);
     if (pressed && g_card.w > 0 && x >= g_card.x && x < g_card.x + g_card.w && y >= g_card.y
         && y < g_card.y + g_card.h) {
         pressed = 0;                    /* on a card: the card's            */
     }
     if (pressed && !blocked && x >= 0 && y > top) {
-        g_stick.on = 1;
-        g_stick.ax = x;
-        g_stick.ay = y;
-        g_stick.moved = 0;
-        g_stick.since = in->frame;
+        if (x < half) {
+            /* Left half of the screen: virtual movement stick */
+            g_stick.on = 1;
+            g_stick.ax = x;
+            g_stick.ay = y;
+            g_stick.moved = 0;
+            g_stick.since = in->frame;
+            s_right_tap = 0;
+        } else {
+            /* Right half of the screen: dedicated A action zone (no stick) */
+            s_right_tap = 1;
+        }
+    }
+    if (s_right_tap && (!down || blocked)) {
+        if (released && !blocked && x >= half && y > top) {
+            eidos_ui_press(BW_KEY_A, 4);
+        }
+        s_right_tap = 0;
     }
     if (!g_stick.on) {
         return;
@@ -2823,7 +2840,7 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     FieldNow f;
     int cw = c->canvas->w, ch = c->canvas->h;
-    const int bh = 16;
+    const int bh = eidos_settings_get(EIDOS_OPT_TOUCH_BARS) != 0 ? 20 : 16;
     char place[64], clock[8], s_m[4];
     u32 zone = 0, t3[3] = { 0, 0, 0 };
     int have_time = 0, comm = 0, last_cmd = 0;
@@ -3458,16 +3475,19 @@ static int dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work)
     if (pic == NULL || cw < 64) {
         return 0;
     }
-    if (k > base_k && base_k > 0) {
-        /* Keep the Dowsing Machine card at constant screen size even when the
-         * canvas temporarily switches to DS scale for dialogue text boxes. */
-        dw = (dw * base_k + k / 2) / k;
-        dh = (dh * base_k + k / 2) / k;
-        x = cw - dw - (6 * base_k + k / 2) / k - c->safe_r;
-        y = ((16 + 28) * base_k + k / 2) / k;
-    } else {
-        x = cw - dw - 6 - c->safe_r;
-        y = 16 + 28;                /* under the fast-forward badge's place (ui.c speed_badge; its frame ends at 40) */
+    {
+        int top_extra = eidos_settings_get(EIDOS_OPT_TOUCH_BARS) != 0 ? 4 : 0;
+        if (k > base_k && base_k > 0) {
+            /* Keep the Dowsing Machine card at constant screen size even when the
+             * canvas temporarily switches to DS scale for dialogue text boxes. */
+            dw = (dw * base_k + k / 2) / k;
+            dh = (dh * base_k + k / 2) / k;
+            x = cw - dw - (6 * base_k + k / 2) / k - c->safe_r;
+            y = ((16 + top_extra + 28) * base_k + k / 2) / k;
+        } else {
+            x = cw - dw - 6 - c->safe_r;
+            y = 16 + top_extra + 28;    /* under the fast-forward badge's place */
+        }
     }
     if (x < 2 || y < 2 || x + dw + 2 > cw || y + dh + 2 > ch) {
         return 0;

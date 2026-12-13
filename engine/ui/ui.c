@@ -1666,6 +1666,7 @@ static void speed_badge(EidosUiCtx *c, const char *scene, const EidosUiFrame *in
     const int factor = g_speed >= 100 ? 0 : g_speed;
     const int k = c->canvas->k;
     const int base_k = in != NULL ? eidos_ui_scale(in->win_w, in->win_h) : k;
+    const int field_y = eidos_settings_get(EIDOS_OPT_TOUCH_BARS) != 0 ? 24 : 20;
     const int touch_btn = eidos_ui_touchpad_available()
         && scene != NULL && strncmp(scene, "title", 5) != 0 && strcmp(scene, "boot") != 0;
 
@@ -1683,11 +1684,11 @@ static void speed_badge(EidosUiCtx *c, const char *scene, const EidosUiFrame *in
             dx = battle ? (c->canvas->w - dw) / 2
                         : c->canvas->w - dw - (6 * base_k + k / 2) / k;
             dy = battle ? (5 * base_k + k / 2) / k
-                        : (20 * base_k + k / 2) / k;
+                        : (field_y * base_k + k / 2) / k;
         } else {
             dw = pw; dh = ph;
             dx = battle ? (c->canvas->w - dw) / 2 : c->canvas->w - dw - 6;
-            dy = battle ? 5 : 20;
+            dy = battle ? 5 : field_y;
         }
         r.x = dx - 4; r.y = dy - 4; r.w = dw + 8; r.h = dh + 8;
         ui_panel(c, dx, dy, dw, dh, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY, UI_EDGE2, 165);
@@ -1737,7 +1738,7 @@ static void speed_badge(EidosUiCtx *c, const char *scene, const EidosUiFrame *in
             int dx = battle ? (c->canvas->w - dw) / 2
                             : c->canvas->w - dw - (6 * base_k + k / 2) / k;
             int dy = battle ? (5 * base_k + k / 2) / k
-                            : (20 * base_k + k / 2) / k;
+                            : (field_y * base_k + k / 2) / k;
             speed_badge_blit_scaled(c, &tmp, minx, miny, sw, sh, dx, dy, dw, dh);
             if (touch_btn && eidos_platform_fast_touch_toggle != NULL) {
                 EidosUiRect r = { dx - 4, dy - 4, dw + 8, dh + 8 };
@@ -1757,9 +1758,9 @@ static void speed_badge(EidosUiCtx *c, const char *scene, const EidosUiFrame *in
             }
         }
     } else {
-        ui_speed_badge(c, c->canvas->w - 6, 20, 0, factor);
+        ui_speed_badge(c, c->canvas->w - 6, field_y, 0, factor);
         if (touch_btn && eidos_platform_fast_touch_toggle != NULL) {
-            EidosUiRect r = { c->canvas->w - 72, 16, 70, 28 };
+            EidosUiRect r = { c->canvas->w - 72, field_y - 4, 70, 28 };
             if (eidos_ui_hit(r) & EIDOS_UI_CLICK) {
                 eidos_platform_fast_touch_toggle();
             }

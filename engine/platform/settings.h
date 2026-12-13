@@ -135,6 +135,9 @@ enum {
                                        fanfares/cutscenes), 2 sync only
                                        (fast audio, 1x game+audio on synced
                                        events) */
+    EIDOS_OPT_TOUCH_BARS,           /* 0 normal (the default), 1 large:
+                                       slightly taller top and bottom bars
+                                       for easier touch tapping */
     /* The game's own five options (the Game tab of the settings opened from
      * inside the game).  They are the save's, not settings.ini's: the model
      * holds no value for them, eidos_settings_get and _set go to the save's
