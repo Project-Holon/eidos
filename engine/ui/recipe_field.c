@@ -2761,28 +2761,34 @@ static EidosUiRect g_card;
 
 extern int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy) __attribute__((weak));
 
-#define RIGHT_HOLD_B_FRAMES  12u  /* ~200 ms: a longer press on the right half is B (run) */
+#define RIGHT_HOLD_B_NS     200000000ULL  /* 200 ms real-time (independent of 2x/4x FF) */
 #define FIELD_STICK_GAP     900u  /* frames without this scene: the touch state is forgotten */
 #define FIELD_STICK_FRESH     8u  /* a release seen later than this after the last call is stale */
 
 /* The touch controls of the field.  Left half: the stick.  Right half: a short
- * press is A (on release), a held one is B.  Everything here is level based
- * (the finger is down or not, where it went down), never on a one-frame edge
- * or on where the finger is when it lifts: the interface may skip frames and
- * the pointer is gone (-1) once the finger is up.  An event (a door, a talk)
- * does not drop a finger already down: the run and the stick resume after it. */
+ * press is A (on release), a held one is B.  Disabled while the full on-screen
+ * virtual controller is active so the two never overlap. */
 static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int blocked)
 {
     static int s_right, s_right_held_b, s_prev_down, s_touch_stick;
-    static u32 s_right_since, s_right_last, s_last_frame;
+    static u64 s_right_ns;
+    static u32 s_last_frame;
     int x, y, pressed, released, down, dx, dy, adx, ady, kx, ky, valid, start, prev, live;
     int tax = 0, tay = 0, tcx = 0, tcy = 0, mt;
     int half = c->canvas->w / 2;
     int k = c->canvas->k > 0 ? c->canvas->k : 1;
     int right_hold_b = 0, stick_emitted = 0, fresh;
+    u64 now_ns;
     double dist;
     u32 key;
 
+    if (eidos_ui_touchpad_on()) {
+        s_right = s_right_held_b = s_prev_down = s_touch_stick = 0;
+        g_stick.on = 0;
+        return;
+    }
+
+    now_ns = bw_clock_ns();
     fresh = in->frame - s_last_frame <= FIELD_STICK_FRESH;
     if (in->frame - s_last_frame > FIELD_STICK_GAP) {
         s_right = s_right_held_b = s_prev_down = s_touch_stick = 0;
@@ -2800,12 +2806,13 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
         start = 0;                      /* on a card: the card's            */
     }
 
-    /* Right half: tap = A on release, hold = B.  A finger already down keeps
-     * counting through an event (nothing is sent while it runs). */
+    /* Right half: tap = A on release, hold >= 200 ms real-time = B.
+     * Measuring hold duration in wall-clock nanoseconds keeps taps reliable
+     * even during 2x/4x fast-forward. */
     if (start && !blocked && x >= half && y > top) {
         s_right = 1;
         s_right_held_b = 0;
-        s_right_since = s_right_last = in->frame;
+        s_right_ns = now_ns;
     }
     if (s_right) {
         /* the finger is on the right half (a lost pointer counts as there; the
@@ -2813,14 +2820,13 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
         int still = down && (!valid || x >= half);
 
         if (still) {
-            s_right_last = in->frame;
-            if (in->frame - s_right_since >= RIGHT_HOLD_B_FRAMES) {
+            if (now_ns - s_right_ns >= RIGHT_HOLD_B_NS) {
                 s_right_held_b = 1;
             }
             right_hold_b = s_right_held_b && !blocked;
         } else {
-            if (!blocked && fresh && !s_right_held_b && s_right_last - s_right_since < RIGHT_HOLD_B_FRAMES) {
-                eidos_ui_press(BW_KEY_A, 4);
+            if (!blocked && fresh && !s_right_held_b && (now_ns - s_right_ns < RIGHT_HOLD_B_NS)) {
+                eidos_ui_press(BW_KEY_A, 6);
             }
             s_right = s_right_held_b = 0;
         }
@@ -3051,13 +3057,14 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (choosing) {
         /* a choice list is open: its own clicks (field_choices) */
     } else if (GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0) {
-        /* An event (a talk, a scene): the game's speech bubbles go on
-         * with A or B only (FIELD_MSGBG_KeyWaitCheckAdvance), so a click
-         * on the world is A and a right click is B. */
+        /* An event (a talk, a scene, or a gate electronic signboard): speech
+         * bubbles advance with A or B, while gate signboards / inspectable
+         * views without a text box (g_text_up == 0) only exit on B.  Sending
+         * A | B when no text box is up lets touch-only players exit cleanly. */
         EidosUiRect all = { 0, 0, cw, ch };
 
         if (eidos_ui_hit(all) & EIDOS_UI_CLICK) {
-            eidos_ui_press(BW_KEY_A, 4);
+            eidos_ui_press(g_text_up ? BW_KEY_A : (BW_KEY_A | BW_KEY_B), 4);
         } else if (right_click(in)) {
             eidos_ui_press(BW_KEY_B, 4);
         }
