@@ -769,7 +769,7 @@ static void draw_hint_strip_h(EidosUiCtx *c, int x, int w, const char *const *pa
 static void draw_hint_strip(EidosUiCtx *c, int x, int w, const char *const *pairs, int n,
                             const u32 *keys)
 {
-    draw_hint_strip_h(c, x, w, pairs, n, keys, 17);
+    draw_hint_strip_h(c, x, w, pairs, n, keys, ui_bar_h(c));
 }
 
 /* A hit region that also draws nothing; returns the state. */
@@ -1841,9 +1841,15 @@ static u8 *gauge_poke(const Bt *b, int vp, u8 *place)
 /* The experience bar of an own Pokemon: the part of this level done. */
 static void own_exp(u8 *poke, int *num, int *den)
 {
+    enum { EXP_CACHE_N = 16 };
+    static struct { u32 key; u32 lower, upper; int valid; } cache[EXP_CACHE_N];
+    static u32 cache_gen, cache_next;
     u8 *mon = rdp(poke, 0);
+    u16 species = (u16)rd16(poke, 0x0C);
+    u8 form = poke[0x141];
     int level = poke[0x18];
-    u32 lower, upper, exp = rd32(poke, 0x08);
+    u32 lower = 0, upper = 0, exp = rd32(poke, 0x08), key;
+    int i, found = 0;
 
     *num = 0;
     *den = 1;
@@ -1851,8 +1857,29 @@ static void own_exp(u8 *poke, int *num, int *den)
         POKE_TOOL_GetExpForLevel == NULL) {
         return;
     }
-    lower = POKE_TOOL_GetLevelMinExp((struct PokemonParam *)mon);
-    upper = POKE_TOOL_GetExpForLevel((u16)rd16(poke, 0x0C), (u16)poke[0x141], (u16)(level + 1));
+    if (cache_gen != eidos_ui_data_generation()) {
+        cache_gen = eidos_ui_data_generation();
+        memset(cache, 0, sizeof cache);
+        cache_next = 0;
+    }
+    key = (u32)species | ((u32)form << 16) | ((u32)level << 24);
+    for (i = 0; i < EXP_CACHE_N; i++) {
+        if (cache[i].valid && cache[i].key == key) {
+            lower = cache[i].lower;
+            upper = cache[i].upper;
+            found = 1;
+            break;
+        }
+    }
+    if (!found) {
+        lower = POKE_TOOL_GetLevelMinExp((struct PokemonParam *)mon);
+        upper = POKE_TOOL_GetExpForLevel(species, form, (u16)(level + 1));
+        cache[cache_next].key = key;
+        cache[cache_next].lower = lower;
+        cache[cache_next].upper = upper;
+        cache[cache_next].valid = 1;
+        cache_next = (cache_next + 1u) % (u32)EXP_CACHE_N;
+    }
     if (upper > lower && exp >= lower) {
         *num = (int)(exp - lower);
         *den = (int)(upper - lower);
@@ -2365,27 +2392,31 @@ static void shell_layout(EidosUiCtx *c, const Bt *b, Shell *s)
      * to the bottom, so the two plates traded places every turn and an
      * attack on one Pokemon could seem to take the other's HP (#24). */
     (void)i;
-    n = rot_order(b, s, n);
-    room = (h - 17 - 6 - 120) / (PLATE_H + PLATE_GAP);
-    if (room < 1) {
-        room = 1;
-    }
-    if (n > room && !g_rot) {
-        memmove(s->own_vp, s->own_vp + (n - room), (size_t)room * sizeof(int));
-        n = room;
-    }
-    s->n = n;
-    s->top = h - 17 - 6 - n * (PLATE_H + PLATE_GAP) + PLATE_GAP - 4;
-    if (g_rot) {
-        int tot = 0;
+    {
+        int bar = ui_bar_h(c);
 
-        for (i = 0; i < n; i++) {
-            tot += (g_rot_role[i] != 0 ? 24 : PLATE_H) + (i > 0 ? PLATE_GAP : 0);
+        n = rot_order(b, s, n);
+        room = (h - bar - 6 - 120) / (PLATE_H + PLATE_GAP);
+        if (room < 1) {
+            room = 1;
         }
-        if (rot_style() == UI_ROT_ICONS && n == 0) {
-            tot = PLATE_H;      /* the front Pokemon fainted: its place stays, the icons beside it */
+        if (n > room && !g_rot) {
+            memmove(s->own_vp, s->own_vp + (n - room), (size_t)room * sizeof(int));
+            n = room;
         }
-        s->top = h - 23 - tot - 4;
+        s->n = n;
+        s->top = h - bar - 6 - n * (PLATE_H + PLATE_GAP) + PLATE_GAP - 4;
+        if (g_rot) {
+            int tot = 0;
+
+            for (i = 0; i < n; i++) {
+                tot += (g_rot_role[i] != 0 ? 24 : PLATE_H) + (i > 0 ? PLATE_GAP : 0);
+            }
+            if (rot_style() == UI_ROT_ICONS && n == 0) {
+                tot = PLATE_H;      /* the front Pokemon fainted: its place stays, the icons beside it */
+            }
+            s->top = h - bar - 6 - tot - 4;
+        }
     }
     s->what = UI_BATTLE_MESSAGE;
 }
@@ -2422,7 +2453,7 @@ static void battle_place(EidosUiCtx *c, const Shell *s, UiBattleLayout *l, int w
     l->own_balls_y = s->top - 22;
     l->own_balls_right = 1;
     l->msg.x = 6;
-    l->msg.y = h - 17 - 6 - 40;
+    l->msg.y = h - ui_bar_h(c) - 6 - 40;
     l->msg.w = s->px - 6 - 6;
     l->msg.h = 40;
     for (i = 0; i < 4; i++) {
@@ -2692,7 +2723,6 @@ static void shell_draw(EidosUiCtx *c, const Bt *b, const Shell *s, const char *p
             poke = gauge_poke(b, s->own_vp[i], poke);
         }
         mon_view(poke, &m);
-        own_exp(poke, &num, &den);
         if (gs > 0) {
             m.hp = gv.hp;
             m.maxhp = gv.maxhp;
@@ -2703,6 +2733,8 @@ static void shell_draw(EidosUiCtx *c, const Bt *b, const Shell *s, const char *p
             if (gv.expmax <= 0) {
                 num = 0;
             }
+        } else {
+            own_exp(poke, &num, &den);
         }
         if (g_rot && g_rot_role[i] != 0) {
             /* a side Pokemon's plate, small: the foe's form (no numbers, no experience) */
@@ -3371,18 +3403,42 @@ static int move_name(int id, char *out, int cap)
 
 static void move_read(const u8 *poke, int i, MoveV *m)
 {
+    enum { MOVE_CACHE_N = 64 };
+    static struct { int id, type, category, power, accuracy; } cache[MOVE_CACHE_N];
+    static u32 cache_gen, cache_next;
     const u8 *slot = poke + 0x104 + i * 14;
     const u8 *use = slot[12] != 0 ? slot + 6 : slot;
+    int j;
 
     memset(m, 0, sizeof(*m));
     m->id = (int)rd16(use, 0);
     m->pp = use[2];
     m->maxpp = use[3];
     if (m->id != 0 && WAZA_TOOL_GetParam != NULL) {
+        if (cache_gen != eidos_ui_data_generation()) {
+            cache_gen = eidos_ui_data_generation();
+            memset(cache, 0, sizeof cache);
+            cache_next = 0;
+        }
+        for (j = 0; j < MOVE_CACHE_N; j++) {
+            if (cache[j].id == m->id) {
+                m->type = cache[j].type;
+                m->category = cache[j].category;
+                m->power = cache[j].power;
+                m->accuracy = cache[j].accuracy;
+                return;
+            }
+        }
         m->type = kit_type((int)WAZA_TOOL_GetParam((u32)m->id, 0));
         m->category = (int)WAZA_TOOL_GetParam((u32)m->id, 2);
         m->power = (int)WAZA_TOOL_GetParam((u32)m->id, 3);
         m->accuracy = (int)WAZA_TOOL_GetParam((u32)m->id, 4);
+        cache[cache_next].id = m->id;
+        cache[cache_next].type = m->type;
+        cache[cache_next].category = m->category;
+        cache[cache_next].power = m->power;
+        cache[cache_next].accuracy = m->accuracy;
+        cache_next = (cache_next + 1u) % (u32)MOVE_CACHE_N;
     }
 }
 
@@ -3456,19 +3512,110 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     } else {
         int en[4], mv_clipped = 0;
         EidosUiRect mv_clip;
+        /* Touch hover-preview: sliding a finger across the 4 moves previews
+         * the move under the finger without activating it on release; a short
+         * tap without sliding activates immediately.  Pure UI preview state
+         * (never mutates game cursor memory). */
+        static int mv_t_down, mv_t_slid, mv_t_start = -1, mv_t_last_over = -1;
+        static int mv_t_x0, mv_t_y0, mv_t_preview = -1;
+        static u32 mv_t_seen;
+        int is_touch = eidos_ui_is_touch();
+        int px = -1, py = -1, dummy_x = -1, dummy_y = -1;
+        int pressed = 0, released = 0, held = 0, over_i = -1;
+
+        if (in->frame - mv_t_seen > 10u) {
+            mv_t_down = 0;
+            mv_t_slid = 0;
+            mv_t_start = -1;
+            mv_t_last_over = -1;
+            mv_t_preview = -1;
+        }
+        mv_t_seen = in->frame;
+        if (is_touch) {
+            held = eidos_ui_pointer(&dummy_x, &dummy_y, &pressed, &released);
+            (void)eidos_ui_mouse_pos(&px, &py);
+            if (px >= 0 && py >= 0) {
+                for (i = 0; i < 4; i++) {
+                    if (px >= l.move[i].x && py >= l.move[i].y &&
+                        px < l.move[i].x + l.move[i].w && py < l.move[i].y + l.move[i].h) {
+                        over_i = i;
+                        break;
+                    }
+                }
+            }
+            if (pressed) {
+                mv_t_down = 1;
+                mv_t_start = (over_i >= 0 && mv[over_i].id != 0) ? over_i : -1;
+                mv_t_last_over = mv_t_start;
+                mv_t_slid = (mv_t_start < 0);
+                mv_t_x0 = px;
+                mv_t_y0 = py;
+                if (mv_t_start >= 0) {
+                    mv_t_preview = mv_t_start;
+                }
+            } else if (mv_t_down && held) {
+                if (px >= 0 && py >= 0) {
+                    int dx = px - mv_t_x0, dy = py - mv_t_y0;
+
+                    if (dx < 0) dx = -dx;
+                    if (dy < 0) dy = -dy;
+                    if (dx > 18 || dy > 18 || (over_i >= 0 && over_i != mv_t_start)) {
+                        mv_t_slid = 1;
+                    }
+                    mv_t_last_over = over_i;
+                }
+                if (over_i >= 0 && mv[over_i].id != 0) {
+                    mv_t_preview = over_i;
+                }
+            }
+        } else {
+            mv_t_down = 0;
+            mv_t_slid = 0;
+            mv_t_start = -1;
+            mv_t_last_over = -1;
+            mv_t_preview = -1;
+        }
 
         for (i = 0; i < 4; i++) {
             int usable = mv[i].id != 0 && mv[i].pp != 0 && b.in[0x25A + i] != 0;
             int st = hit(c, l.move[i].x, l.move[i].y, l.move[i].w, l.move[i].h);
 
             en[i] = mv[i].id != 0 && b.in[0x25A + i] != 0;
-            if (st & EIDOS_UI_HOVER) {
+            if (!is_touch && (st & EIDOS_UI_HOVER)) {
                 hovered = i;
             }
-            if ((st & EIDOS_UI_CLICK) && usable) {
+            if (!is_touch && (st & EIDOS_UI_CLICK) && usable) {
                 tap_request(tap_x[i], tap_y[i], bt_sig(&b, 2), in->frame);
                 note_click(&b, i);
                 cur = i;
+            }
+        }
+        if (is_touch) {
+            if (mv_t_down && released) {
+                int rel_i = over_i >= 0 ? over_i : mv_t_last_over;
+                int usable = mv_t_start >= 0 && mv[mv_t_start].id != 0 &&
+                             mv[mv_t_start].pp != 0 && b.in[0x25A + mv_t_start] != 0;
+
+                if (!mv_t_slid && rel_i == mv_t_start && usable) {
+                    tap_request(tap_x[mv_t_start], tap_y[mv_t_start], bt_sig(&b, 2), in->frame);
+                    note_click(&b, mv_t_start);
+                    cur = mv_t_start;
+                    mv_t_preview = -1;
+                }
+                mv_t_down = 0;
+                mv_t_slid = 0;
+                mv_t_start = -1;
+                mv_t_last_over = -1;
+            } else if (!held) {
+                mv_t_down = 0;
+                mv_t_slid = 0;
+                mv_t_start = -1;
+                mv_t_last_over = -1;
+            }
+            if (mv_t_down && held && over_i >= 0 && mv[over_i].id != 0) {
+                hovered = over_i;
+            } else if (mv_t_preview >= 0 && mv[mv_t_preview].id != 0) {
+                hovered = mv_t_preview;
             }
         }
         if (bw_ui_battle_auto_move != NULL && bw_ui_battle_auto_move() != 0) {
@@ -3821,38 +3968,62 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             if (k & BW_KEY_A) {
                 pick = ci;
             }
-            /* the mouse: of the targets under it, the one whose centre is
-             * nearest; hovering one selects it */
+            /* the mouse/touch: of the targets under it, the one whose centre is
+             * nearest.  On desktop mouse, hovering selects and clicking picks.
+             * On touch, EIDOS_UI_HOVER is cleared on finger release, so track
+             * clicked targets independently: first tap selects the target, and
+             * tapping the already-selected target confirms the attack. */
             {
-                int mx = -1, my = -1, clicked = 0;
-                long best = 0;
+                static int touch_down_vp = -1;
+                int mx = -1, my = -1, px = -1, py = -1, pressed = 0, released = 0;
+                int is_touch = eidos_ui_is_touch();
+                int click_i = -1;
+                long best = 0, best_click = 0;
 
                 (void)eidos_ui_mouse_pos(&mx, &my);
+                (void)eidos_ui_pointer(&px, &py, &pressed, &released);
+                if (is_touch && pressed) {
+                    touch_down_vp = sel_vp;
+                }
                 for (i = 0; i < rows; i++) {
                     int st;
-                    long dx, dy;
+                    long dx, dy, dist;
 
                     if (!legal[i]) {
                         continue;
                     }
                     st = hit(c, mr[i].x, mr[i].y, mr[i].w, mr[i].h);
-                    clicked |= (st & EIDOS_UI_CLICK) != 0;
-                    if ((st & EIDOS_UI_HOVER) == 0) {
+                    if ((st & (EIDOS_UI_HOVER | EIDOS_UI_CLICK)) == 0) {
                         continue;
                     }
                     dx = (long)(mr[i].x + mr[i].w / 2 - mx);
                     dy = (long)(mr[i].y + mr[i].h / 2 - my);
-                    if (hov < 0 || dx * dx + dy * dy < best) {
+                    dist = dx * dx + dy * dy;
+                    if ((st & EIDOS_UI_HOVER) && (hov < 0 || dist < best)) {
                         hov = i;
-                        best = dx * dx + dy * dy;
+                        best = dist;
+                    }
+                    if ((st & EIDOS_UI_CLICK) && (click_i < 0 || dist < best_click)) {
+                        click_i = i;
+                        best_click = dist;
                     }
                 }
                 if (hov >= 0 && !eidos_ui_keys_lit() && hov != ci) {
                     sel_vp = vp_list[hov];
                     ci = hov;
                 }
-                if (clicked && hov >= 0) {
-                    pick = hov;
+                if (click_i >= 0) {
+                    if (is_touch) {
+                        if (touch_down_vp == vp_list[click_i]) {
+                            pick = click_i;
+                        } else {
+                            eidos_ui_sound(0x552);
+                            sel_vp = vp_list[click_i];
+                            ci = click_i;
+                        }
+                    } else {
+                        pick = click_i;
+                    }
                 }
             }
             if (pick >= 0) {
