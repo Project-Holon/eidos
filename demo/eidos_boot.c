@@ -2785,6 +2785,7 @@ static void boot_mp_boot(int new_game)
 u16 GFL_USE_GetCurrentBgmId(void);
 int GFL_USE_IsBgmPlaying(void);
 u32 bw_sndseq_status(void);
+u64 bw_sndseq_player_tick(int player);
 
 /*
  * Fast-forward audio & sync classification (mapped against all 211 SEQ_BGM_*
@@ -2814,10 +2815,10 @@ u32 bw_sndseq_status(void);
  *      * All SFX (SEQ_SE_*: moves, status, battle menus, "!" alerts, cries)
  *        render at native 1x real-time through boot_audio_push (never 2x).
  */
-#define BOOT_BATTLE_INTRO_SYNC_FRAMES 150u  /* ~2.5 s at 59.83 Hz */
-#define BOOT_ENC_OVL_MAX_FRAMES       240u  /* ~4.0 s fail-safe cap */
-#define BOOT_SHORT_BGM_SYNC_FRAMES    210u  /* ~3.5 s cap for EYE / WIN cues */
-#define BOOT_FANFARE_MAX_FRAMES       420u  /* ~7.0 s fail-safe cap */
+#define BOOT_BATTLE_INTRO_SYNC_FRAMES 120u  /* ~2.0 s at 59.83 Hz */
+#define BOOT_ENC_OVL_MAX_FRAMES       180u  /* ~3.0 s fail-safe cap */
+#define BOOT_SHORT_BGM_SYNC_FRAMES    180u  /* ~3.0 s cap for EYE / WIN cues */
+#define BOOT_FANFARE_MAX_FRAMES       210u  /* ~3.5 s fail-safe cap (PokeCenter/ME) */
 #define BOOT_CUTSCENE_MAX_FRAMES      900u  /* ~15.0 s fail-safe cap */
 
 /* Returns max sync frames for a BGM/ME sequence, or 0 if it is normal background BGM. */
@@ -2859,9 +2860,13 @@ static int boot_sync_event_active(void)
     static int s_was_in_battle = 0;
     static u32 s_battle_intro_frames = 0;
     static u32 s_enc_ovl_frames = 0;
+    static int s_enc_ovl_done = 0;
     static u32 s_fanfare_p6_frames = 0;
+    static u64 s_fanfare_p6_tick = 0;
+    static u32 s_fanfare_p6_stall = 0;
     static u16 s_last_sync_bgm = 0;
     static u32 s_bgm_sync_frames = 0;
+    static u32 s_bgm_idle_frames = 0;
     int in_battle = bw_overlay_is_loaded(93) || bw_overlay_is_loaded(94);
     int enc_ovl = 0;
     int i;
@@ -2878,7 +2883,8 @@ static int boot_sync_event_active(void)
     s_was_in_battle = in_battle;
 
     /* Encounter transitions ONLY (ov073..ov081; excludes ov082 fld_faceup),
-     * with a hard cap so a lingering overlay in RAM can never stall FF. */
+     * with a hard cap and latched completion so a lingering overlay in RAM
+     * (including across battle exit) never stalls FF again. */
     if (!in_battle) {
         for (i = 73; i <= 81; i++) {
             if (bw_overlay_is_loaded(i)) {
@@ -2888,12 +2894,14 @@ static int boot_sync_event_active(void)
         }
     }
     if (enc_ovl) {
-        if (s_enc_ovl_frames < BOOT_ENC_OVL_MAX_FRAMES) {
+        if (!s_enc_ovl_done && s_enc_ovl_frames < BOOT_ENC_OVL_MAX_FRAMES) {
             s_enc_ovl_frames++;
             return 1;
         }
-    } else {
+        s_enc_ovl_done = 1;
+    } else if (!in_battle) {
         s_enc_ovl_frames = 0;
+        s_enc_ovl_done = 0;
     }
 
     if (in_battle && s_battle_intro_frames > 0) {
@@ -2901,21 +2909,37 @@ static int boot_sync_event_active(void)
     }
 
     status = bw_sndseq_status();
-    /* Player 6 is the dedicated Fanfare player (SND_PLAYER_FANFARE), capped */
+    /* Player 6 is the dedicated Fanfare player (SND_PLAYER_FANFARE).
+     * bw_sndseq_status() also sets bit 6 while a player is merely `prepared`
+     * or idle at a constant tick; require the tick to be advancing so a
+     * prepared/stuck player never locks FF to 1x. */
     if (status & (1u << 6)) {
-        if (s_fanfare_p6_frames < BOOT_FANFARE_MAX_FRAMES) {
+        u64 tick = bw_sndseq_player_tick(6);
+
+        if (s_fanfare_p6_frames == 0 || tick != s_fanfare_p6_tick) {
+            s_fanfare_p6_tick = tick;
+            s_fanfare_p6_stall = 0;
+        } else {
+            s_fanfare_p6_stall++;
+        }
+        if (s_fanfare_p6_stall < 15u && s_fanfare_p6_frames < BOOT_FANFARE_MAX_FRAMES) {
             s_fanfare_p6_frames++;
             return 1;
         }
     } else {
         s_fanfare_p6_frames = 0;
+        s_fanfare_p6_stall = 0;
+        s_fanfare_p6_tick = 0;
     }
 
-    /* Player 0 is BGM / ME player, with per-sequence safety cap */
+    /* Player 0 is BGM / ME player, with per-sequence safety cap and a 30-frame
+     * debounce before re-arming the same BGM ID (prevents a brief fade/pause
+     * during dialogues or PokeCenter transitions from restarting the cap). */
     if ((status & (1u << 0)) && GFL_USE_IsBgmPlaying()) {
         u16 bgm_id = GFL_USE_GetCurrentBgmId();
         u32 cap = boot_bgm_sync_cap(bgm_id);
         if (cap > 0u) {
+            s_bgm_idle_frames = 0;
             if (bgm_id != s_last_sync_bgm) {
                 s_last_sync_bgm = bgm_id;
                 s_bgm_sync_frames = 0;
@@ -2925,12 +2949,18 @@ static int boot_sync_event_active(void)
                 return 1;
             }
         } else {
+            s_bgm_idle_frames++;
+            if (s_bgm_idle_frames >= 30u) {
+                s_last_sync_bgm = 0;
+                s_bgm_sync_frames = 0;
+            }
+        }
+    } else {
+        s_bgm_idle_frames++;
+        if (s_bgm_idle_frames >= 30u) {
             s_last_sync_bgm = 0;
             s_bgm_sync_frames = 0;
         }
-    } else {
-        s_last_sync_bgm = 0;
-        s_bgm_sync_frames = 0;
     }
     return 0;
 }

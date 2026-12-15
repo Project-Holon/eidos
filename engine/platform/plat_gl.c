@@ -1774,26 +1774,31 @@ static int one_bind_target(EidosGl *g, int i, int w, int h)
 static void one_blur(EidosGl *g, int out_w, int out_h)
 {
     /* the strength eases in and out (g_one.blur 1..16): the taps spread
-     * and the tint darkens with it */
+     * and the tint darkens with it.  First pass runs at half resolution to
+     * cut mobile GPU fillrate by 4x. */
     float a = (float)g_one.blur / 16.f;
-    float step = (float)out_h / 180.f * a;
+    int bw = out_w > 2 ? out_w / 2 : out_w;
+    int bh = out_h > 2 ? out_h / 2 : out_h;
+    float step_h = (float)bh / 180.f * a;
+    float step_v = (float)out_h / 180.f * a;
     glDisable(GL_BLEND);
     g->glBindVertexArray(g->vao);
     g->glUseProgram(g_one.progb);
     g->glUniform1i(g_one.b_src, 0);
     g->glUniform4f(g_one.b_rect, -1.f, -1.f, 1.f, 1.f);
-    g->glUniform2f(g_one.b_win, (float)out_w, (float)out_h);
     g->glActiveTexture(GL_TEXTURE0);
 
-    if (one_bind_target(g, 1, out_w, out_h) == 0) {
-        g->glUniform2f(g_one.b_dir, step, 0.f);
+    if (one_bind_target(g, 1, bw, bh) == 0) {
+        g->glUniform2f(g_one.b_win, (float)bw, (float)bh);
+        g->glUniform2f(g_one.b_dir, step_h, 0.f);
         g->glUniform1f(g_one.b_tint, 1.f);
         glBindTexture(GL_TEXTURE_2D, g_one.btex[0]);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
     g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(g_vp_x, g_vp_y, out_w, out_h);
-    g->glUniform2f(g_one.b_dir, 0.f, step);
+    g->glUniform2f(g_one.b_win, (float)out_w, (float)out_h);
+    g->glUniform2f(g_one.b_dir, 0.f, step_v);
     g->glUniform1f(g_one.b_tint, 1.f - 0.55f * a);
     glBindTexture(GL_TEXTURE_2D, g_one.btex[1]);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);

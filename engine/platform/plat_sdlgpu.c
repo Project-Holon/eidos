@@ -515,9 +515,14 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
         return;
     }
     if (blur) {
-        sg_ensure_target(s, &s->blur[0], &s->blur_w, &s->blur_h, t.w, wh);
-        sg_ensure_target(s, &s->blur[1], &s->blur1_w, &s->blur1_h, t.w, wh);
-        if (s->blur[0] == NULL || s->blur[1] == NULL) {
+        int bw = t.w > 2 ? t.w / 2 : t.w;
+        int bh = wh > 2 ? wh / 2 : wh;
+
+        if (!((s->hold || !use_w) && frozen)) {
+            sg_ensure_target(s, &s->blur[0], &s->blur_w, &s->blur_h, t.w, wh);
+        }
+        sg_ensure_target(s, &s->blur[1], &s->blur1_w, &s->blur1_h, bw, bh);
+        if (s->blur[1] == NULL || (!((s->hold || !use_w) && frozen) && s->blur[0] == NULL)) {
             blur = 0;
         }
     }
@@ -526,8 +531,7 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     b0.h = wh;
     dst = blur ? b0 : t;
     if (blur && (s->hold || !use_w) && frozen) {
-        /* a modal over an app that closed the world: the kept picture */
-        blur_pass(s, cmd, s->frozen, b0, world, 0.f, 0.f, 1.f, 1);
+        /* a modal over an app that closed the world: blur directly from frozen */
     } else {
         if (use_w && !blur && !s->keep && !s->hold && !s->no_fade && !s->spare && !s->under) {
             /* a live world that is not the field: the kept picture is out
@@ -643,21 +647,30 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     }
     if (blur) {
         /* the strength eases in and out: the taps spread and the tint
-         * darkens with it (plat_gl.c one_blur) */
+         * darkens with it (plat_gl.c one_blur).  The horizontal pass runs at
+         * half resolution to cut mobile GPU fillrate by 4x. */
         float a = (float)s->blur_amount / 16.f;
-        float step = (float)wh / 180.f * a;
+        int bw = s->blur1_w, bh = s->blur1_h;
+        float step_h = (float)bh / 180.f * a;
+        float step_v = (float)wh / 180.f * a;
+        SDL_GPUTexture *src0 = ((s->hold || !use_w) && frozen) ? s->frozen : s->blur[0];
+        SDL_Rect half;
         Target b1;
 
+        half.x = 0;
+        half.y = 0;
+        half.w = bw;
+        half.h = bh;
         b1.tex = s->blur[1];
-        b1.w = t.w;
-        b1.h = wh;
-        blur_pass(s, cmd, s->blur[0], b1, world, step, 0.f, 1.f, 1);
+        b1.w = bw;
+        b1.h = bh;
+        blur_pass(s, cmd, src0, b1, half, step_h, 0.f, 1.f, 1);
         {
             SDL_GPURenderPass *pass = begin(cmd, t, 1, 0, 0, 0);
 
             SDL_EndGPURenderPass(pass);
         }
-        blur_pass(s, cmd, s->blur[1], t, world, 0.f, step, 1.f - 0.55f * a, 0);
+        blur_pass(s, cmd, s->blur[1], t, world, 0.f, step_v, 1.f - 0.55f * a, 0);
     } else if (wh < t.h) {
         /* the strip under the world, which the hint bar covers, stays
          * black: the world's passes cleared the whole target already */
@@ -754,7 +767,10 @@ static void draw_held(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
         return;
     }
     if (blur) {
-        sg_ensure_target(s, &s->blur[1], &s->blur1_w, &s->blur1_h, t.w, t.h);
+        int bw = t.w > 2 ? t.w / 2 : t.w;
+        int bh = t.h > 2 ? t.h / 2 : t.h;
+
+        sg_ensure_target(s, &s->blur[1], &s->blur1_w, &s->blur1_h, bw, bh);
         blur = s->blur[1] != NULL;
     }
     if (!blur) {
@@ -762,16 +778,23 @@ static void draw_held(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
         return;
     }
     {
-        /* draw_world's blur: across, then down with the tint */
+        /* draw_world's blur: across at half-res, then down with the tint */
         float a = (float)s->blur_amount / 16.f;
-        float step = (float)t.h / 180.f * a;
+        int bw = s->blur1_w, bh = s->blur1_h;
+        float step_h = (float)bh / 180.f * a;
+        float step_v = (float)t.h / 180.f * a;
+        SDL_Rect half;
         Target b1;
 
+        half.x = 0;
+        half.y = 0;
+        half.w = bw;
+        half.h = bh;
         b1.tex = s->blur[1];
-        b1.w = t.w;
-        b1.h = t.h;
-        blur_pass(s, cmd, s->frozen, b1, all, step, 0.f, 1.f, 1);
-        blur_pass(s, cmd, s->blur[1], t, all, 0.f, step, 1.f - 0.55f * a, 1);
+        b1.w = bw;
+        b1.h = bh;
+        blur_pass(s, cmd, s->frozen, b1, half, step_h, 0.f, 1.f, 1);
+        blur_pass(s, cmd, s->blur[1], t, all, 0.f, step_v, 1.f - 0.55f * a, 1);
     }
 }
 
