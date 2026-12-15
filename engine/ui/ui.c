@@ -520,6 +520,16 @@ int eidos_ui_hover_live(void)
     return g_mouse_live && !g_hover_off;
 }
 
+int eidos_ui_is_touch(void)
+{
+    return g_touch;
+}
+
+int eidos_ui_touch_bars(void)
+{
+    return eidos_settings_get(EIDOS_OPT_TOUCH_BARS) != 0;
+}
+
 int eidos_ui_right_click(void)
 {
     return g_right;

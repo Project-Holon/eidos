@@ -352,6 +352,10 @@ int  eidos_ui_touch_controls(EidosTouchControl *out, int max);
 /* The pointer is held (the left button, a finger, the test script); use
  * this rather than EidosUiFrame.mouse.down, which only sees the mouse. */
 int  eidos_ui_held(void);
+/* Non-zero when the current/last pointer input came from a touch screen. */
+int  eidos_ui_is_touch(void);
+/* Non-zero when the "Touch bar size = Large" setting is active. */
+int  eidos_ui_touch_bars(void);
 /* Whether a screen draws its keys' cursor: not while the mouse is the
  * device in use (it moved or clicked since the last key), so the mouse's
  * highlight and the keys' never show two different things. */
