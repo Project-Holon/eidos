@@ -2912,15 +2912,40 @@ void eidos_platform_set_view(EidosPlatform *p, const struct EidosUiView *v)
     }
 }
 
+static EidosPlatform *g_plat_hud;
+
+int eidos_platform_set_ui_hud(const unsigned char *rgba, int w, int h,
+                              int x, int y, int rw, int rh)
+{
+    EidosPlatform *p = g_plat_hud;
+    SDL_Rect r;
+
+    if (p == NULL || p->gl == NULL) {
+        return 0;
+    }
+    if (p->layout != EIDOS_LAYOUT_ONE || w <= 0 || h <= 0 || rw <= 0 || rh <= 0) {
+        eidos_gpu_one_hud(p->gl, NULL, 0, 0, NULL);
+        return 1;
+    }
+    r.x = x;
+    r.y = y;
+    r.w = rw;
+    r.h = rh;
+    eidos_gpu_one_hud(p->gl, rgba, w, h, &r);
+    return 1;
+}
+
 void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *c)
 {
     if (p == NULL || p->gl == NULL) {
         return;
     }
+    g_plat_hud = p;
     p->ui_canvas = NULL;
     if (p->layout != EIDOS_LAYOUT_ONE || c == NULL || c->rgba == NULL ||
         c->w <= 0 || c->h <= 0 || c->k <= 0) {
         eidos_gpu_one_canvas(p->gl, NULL, 0, 0, NULL);
+        eidos_gpu_one_hud(p->gl, NULL, 0, 0, NULL);
         p->ui_cw = p->ui_ch = p->ui_ck = 0;
         return;
     }

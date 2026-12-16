@@ -1668,156 +1668,127 @@ void eidos_ui_set_speed(int speed)
     g_speed = speed;
 }
 
-static void speed_badge_blit_scaled(EidosUiCtx *dst_ctx, const EidosUiCanvas *src,
-                                    int src_x0, int src_y0, int src_w, int src_h,
-                                    int dst_x, int dst_y, int dst_w, int dst_h)
-{
-    int cw = dst_ctx->canvas->w, ch = dst_ctx->canvas->h;
-    int dy, dx;
-
-    if (src_w <= 0 || src_h <= 0 || dst_w <= 0 || dst_h <= 0) {
-        return;
-    }
-    for (dy = 0; dy < dst_h; dy++) {
-        int ty = dst_y + dy;
-        int sy0, sy1;
-        if (ty < 0 || ty >= ch) {
-            continue;
-        }
-        sy0 = src_y0 + (dy * src_h) / dst_h;
-        sy1 = src_y0 + ((dy + 1) * src_h + dst_h - 1) / dst_h;
-        if (sy1 <= sy0) sy1 = sy0 + 1;
-        if (sy1 > src->h) sy1 = src->h;
-        for (dx = 0; dx < dst_w; dx++) {
-            int tx = dst_x + dx;
-            int sx0, sx1, sy, sx;
-            u32 ra = 0, ga = 0, ba = 0, aa = 0, n = 0;
-            u8 *dp;
-            if (tx < 0 || tx >= cw) {
-                continue;
-            }
-            sx0 = src_x0 + (dx * src_w) / dst_w;
-            sx1 = src_x0 + ((dx + 1) * src_w + dst_w - 1) / dst_w;
-            if (sx1 <= sx0) sx1 = sx0 + 1;
-            if (sx1 > src->w) sx1 = src->w;
-            for (sy = sy0; sy < sy1; sy++) {
-                const u8 *row = src->rgba + (size_t)sy * (size_t)src->w * 4u;
-                for (sx = sx0; sx < sx1; sx++) {
-                    u32 a = row[sx * 4 + 3];
-                    ra += (u32)row[sx * 4 + 0] * a;
-                    ga += (u32)row[sx * 4 + 1] * a;
-                    ba += (u32)row[sx * 4 + 2] * a;
-                    aa += a;
-                    n++;
-                }
-            }
-            if (aa == 0u || n == 0u) {
-                continue;
-            }
-            {
-                u32 a = aa / n;
-                u32 r = ra / aa;
-                u32 g = ga / aa;
-                u32 b = ba / aa;
-                u32 inv = 255u - a;
-                dp = dst_ctx->canvas->rgba + ((size_t)ty * (size_t)cw + (size_t)tx) * 4u;
-                dp[0] = (u8)((r * a + (u32)dp[0] * inv + 127u) / 255u);
-                dp[1] = (u8)((g * a + (u32)dp[1] * inv + 127u) / 255u);
-                dp[2] = (u8)((b * a + (u32)dp[2] * inv + 127u) / 255u);
-                dp[3] = (u8)(a + ((u32)dp[3] * inv + 127u) / 255u);
-            }
-        }
-    }
-}
-
 extern void eidos_platform_fast_touch_toggle(void) __attribute__((weak));
+extern int  eidos_platform_set_ui_hud(const unsigned char *rgba, int w, int h,
+                                      int x, int y, int rw, int rh) __attribute__((weak));
 
 static void speed_badge(EidosUiCtx *c, const char *scene, const EidosUiFrame *in)
 {
     const int battle = scene != NULL && strncmp(scene, "battle", 6) == 0;
     const int factor = g_speed >= 100 ? 0 : g_speed;
-    const int k = c->canvas->k;
-    const int base_k = in != NULL ? eidos_ui_scale(in->win_w, in->win_h) : k;
     const int field_y = eidos_settings_get(EIDOS_OPT_TOUCH_BARS) != 0 ? 24 : 20;
     const int touch_btn = eidos_ui_touchpad_available()
         && scene != NULL && strncmp(scene, "title", 5) != 0 && strcmp(scene, "boot") != 0;
 
+    c->ox = 0;
+    c->oy = 0;
+    c->clip.x = 0;
+    c->clip.y = 0;
+    c->clip.w = c->canvas->w;
+    c->clip.h = c->canvas->h;
     if (g_speed <= 1 && !touch_btn) {
+        if (eidos_platform_set_ui_hud != NULL) {
+            eidos_platform_set_ui_hud(NULL, 0, 0, 0, 0, 0, 0);
+        }
+        return;
+    }
+    if (eidos_platform_set_ui_hud != NULL && in != NULL && in->win_w > 0 && in->win_h > 0) {
+        /* Independent native-scale (base_k) GPU HUD overlay: renders the exact
+         * same ui_speed_badge / >> pill bit-for-bit at base_k regardless of
+         * whether the scene canvas temporarily switches to DS scale (dialogues). */
+        static u8 s_rgba[128 * 32 * 4];
+        static u8 s_crop[128 * 32 * 4];
+        static int s_sw, s_sh, s_last_speed = -999, s_last_base_k = -1;
+        static const void *s_last_theme;
+        const int base_k = eidos_ui_scale(in->win_w, in->win_h);
+        const void *theme_ptr = (const void *)ui_theme_active();
+        const int key_speed = g_speed <= 1 ? 1 : (factor <= 0 ? 100 : factor);
+        int dirty = (key_speed != s_last_speed || theme_ptr != s_last_theme || base_k != s_last_base_k);
+        int wx, wy, ww, wh;
+
+        if (dirty) {
+            EidosUiCanvas tmp;
+            EidosUiCtx tctx;
+            int minx = 128, miny = 32, maxx = -1, maxy = -1, x, y;
+
+            memset(s_rgba, 0, sizeof s_rgba);
+            memset(&tmp, 0, sizeof tmp);
+            tmp.w = 128;
+            tmp.h = 32;
+            tmp.k = base_k;
+            tmp.rgba = s_rgba;
+            memset(&tctx, 0, sizeof tctx);
+            tctx.canvas = &tmp;
+            tctx.clip.w = 128;
+            tctx.clip.h = 32;
+            if (g_speed <= 1) {
+                int pw = 28, ph = 18;
+                ui_panel(&tctx, 4, 4, pw, ph, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY, UI_EDGE2, 165);
+                ui_text(&tctx, 4 + (pw - ui_text_w(">>", UI_FONT_SMALL)) / 2,
+                        4 + ui_text_y(ph, UI_FONT_SMALL), ">>", UI_GREY, -1, UI_FONT_SMALL, 1);
+            } else {
+                ui_speed_badge(&tctx, 124, 4, 0, factor);
+            }
+            for (y = 0; y < 32; y++) {
+                const u8 *row = s_rgba + (size_t)y * 128u * 4u;
+                for (x = 0; x < 128; x++) {
+                    if (row[x * 4 + 3] != 0u) {
+                        if (x < minx) minx = x;
+                        if (x > maxx) maxx = x;
+                        if (y < miny) miny = y;
+                        if (y > maxy) maxy = y;
+                    }
+                }
+            }
+            if (maxx >= minx && maxy >= miny) {
+                s_sw = maxx - minx + 1;
+                s_sh = maxy - miny + 1;
+                for (y = 0; y < s_sh; y++) {
+                    memcpy(s_crop + (size_t)y * (size_t)s_sw * 4u,
+                           s_rgba + ((size_t)(miny + y) * 128u + (size_t)minx) * 4u,
+                           (size_t)s_sw * 4u);
+                }
+            } else {
+                s_sw = s_sh = 0;
+            }
+            s_last_speed = key_speed;
+            s_last_theme = theme_ptr;
+            s_last_base_k = base_k;
+        }
+        if (s_sw <= 0 || s_sh <= 0) {
+            eidos_platform_set_ui_hud(NULL, 0, 0, 0, 0, 0, 0);
+            return;
+        }
+        ww = s_sw * base_k;
+        wh = s_sh * base_k;
+        wx = battle ? (in->win_w - ww) / 2 : in->win_w - ww - 6 * base_k;
+        wy = (battle ? 5 : field_y) * base_k;
+        if (!eidos_platform_set_ui_hud(dirty ? s_crop : NULL, s_sw, s_sh, wx, wy, ww, wh)) {
+            s_last_speed = -999;        /* retry upload once platform is ready */
+        }
+        if (touch_btn && eidos_platform_fast_touch_toggle != NULL &&
+            g_released && !g_dragged && g_sb_press < 0) {
+            int pad = 4 * base_k;
+            EidosUiRect wr = { wx - pad, wy - pad, ww + 2 * pad, wh + 2 * pad };
+
+            if (inside(wr, g_wx, g_wy) && inside(wr, g_down_wx, g_down_wy)) {
+                eidos_platform_fast_touch_toggle();
+            }
+        }
         return;
     }
     if (g_speed <= 1) {
-        /* Compact clickable >> toggle pill on touch devices when running at 1x */
+        /* Fallback when no platform HUD overlay is available (standalone tests) */
         int pw = 28, ph = 18;
-        int dx, dy, dw, dh;
-        EidosUiRect r;
-        if (k > base_k && base_k > 0) {
-            dw = (pw * base_k + k / 2) / k;
-            dh = (ph * base_k + k / 2) / k;
-            dx = battle ? (c->canvas->w - dw) / 2
-                        : c->canvas->w - dw - (6 * base_k + k / 2) / k;
-            dy = battle ? (5 * base_k + k / 2) / k
-                        : (field_y * base_k + k / 2) / k;
-        } else {
-            dw = pw; dh = ph;
-            dx = battle ? (c->canvas->w - dw) / 2 : c->canvas->w - dw - 6;
-            dy = battle ? 5 : field_y;
-        }
-        r.x = dx - 4; r.y = dy - 4; r.w = dw + 8; r.h = dh + 8;
-        ui_panel(c, dx, dy, dw, dh, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY, UI_EDGE2, 165);
-        ui_text(c, dx + (dw - ui_text_w(">>", UI_FONT_SMALL)) / 2,
-                dy + ui_text_y(dh, UI_FONT_SMALL), ">>", UI_GREY, -1, UI_FONT_SMALL, 1);
+        int dx = battle ? (c->canvas->w - pw) / 2 : c->canvas->w - pw - 6;
+        int dy = battle ? 5 : field_y;
+        EidosUiRect r = { dx - 4, dy - 4, pw + 8, ph + 8 };
+
+        ui_panel(c, dx, dy, pw, ph, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY, UI_EDGE2, 165);
+        ui_text(c, dx + (pw - ui_text_w(">>", UI_FONT_SMALL)) / 2,
+                dy + ui_text_y(ph, UI_FONT_SMALL), ">>", UI_GREY, -1, UI_FONT_SMALL, 1);
         if ((eidos_ui_hit(r) & EIDOS_UI_CLICK) && eidos_platform_fast_touch_toggle != NULL) {
             eidos_platform_fast_touch_toggle();
-        }
-        return;
-    }
-    if (k > base_k && base_k > 0) {
-        /* When a scene temporarily switches to DS scale (e.g. NPC dialogue in
-         * the overworld), render the badge at base_k into a small scratch
-         * canvas and downscale it so its on-screen size and position stay
-         * rock-solid without jumping. */
-        static u8 s_rgba[128 * 32 * 4];
-        EidosUiCanvas tmp;
-        EidosUiCtx tctx;
-        int minx = 128, miny = 32, maxx = -1, maxy = -1, x, y;
-
-        memset(s_rgba, 0, sizeof s_rgba);
-        memset(&tmp, 0, sizeof tmp);
-        tmp.w = 128;
-        tmp.h = 32;
-        tmp.k = base_k;
-        tmp.rgba = s_rgba;
-        memset(&tctx, 0, sizeof tctx);
-        tctx.canvas = &tmp;
-        ui_speed_badge(&tctx, 124, 4, 0, factor);
-
-        for (y = 0; y < 32; y++) {
-            const u8 *row = s_rgba + (size_t)y * 128u * 4u;
-            for (x = 0; x < 128; x++) {
-                if (row[x * 4 + 3] != 0u) {
-                    if (x < minx) minx = x;
-                    if (x > maxx) maxx = x;
-                    if (y < miny) miny = y;
-                    if (y > maxy) maxy = y;
-                }
-            }
-        }
-        if (maxx >= minx && maxy >= miny) {
-            int sw = maxx - minx + 1;
-            int sh = maxy - miny + 1;
-            int dw = (sw * base_k + k / 2) / k;
-            int dh = (sh * base_k + k / 2) / k;
-            int dx = battle ? (c->canvas->w - dw) / 2
-                            : c->canvas->w - dw - (6 * base_k + k / 2) / k;
-            int dy = battle ? (5 * base_k + k / 2) / k
-                            : (field_y * base_k + k / 2) / k;
-            speed_badge_blit_scaled(c, &tmp, minx, miny, sw, sh, dx, dy, dw, dh);
-            if (touch_btn && eidos_platform_fast_touch_toggle != NULL) {
-                EidosUiRect r = { dx - 4, dy - 4, dw + 8, dh + 8 };
-                if (eidos_ui_hit(r) & EIDOS_UI_CLICK) {
-                    eidos_platform_fast_touch_toggle();
-                }
-            }
         }
         return;
     }

@@ -260,6 +260,7 @@ static void op_destroy(EidosGpu *g)
             sg_free_pic(s->dev, &s->cap_src[i]);
         }
         sg_free_pic(s->dev, &s->canvas);
+        sg_free_pic(s->dev, &s->hud);
         sg_free_pic(s->dev, &s->panel);
         sg_free_pic(s->dev, &s->behind);
         sg_free_pic(s->dev, &s->zero);
@@ -798,16 +799,23 @@ static void draw_held(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     }
 }
 
-/* The interface canvas over the scene. */
+/* The interface canvas (and native-scale HUD overlay) over the scene. */
 static void draw_canvas(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
 {
     SDL_GPURenderPass *pass;
+    int has_c = s->canvas.tex != NULL && s->crect.w > 0 && s->crect.h > 0;
+    int has_h = s->hud.tex != NULL && s->hrect.w > 0 && s->hrect.h > 0;
 
-    if (s->canvas.tex == NULL || s->crect.w <= 0 || s->crect.h <= 0 || s->p_canvas == NULL) {
+    if ((!has_c && !has_h) || s->p_canvas == NULL) {
         return;
     }
     pass = begin(cmd, t, 0, 0, 0, 0);
-    quad(cmd, pass, s->p_canvas, s->canvas.tex, s->nearest, s->crect, t.w, t.h, NULL, 0);
+    if (has_c) {
+        quad(cmd, pass, s->p_canvas, s->canvas.tex, s->nearest, s->crect, t.w, t.h, NULL, 0);
+    }
+    if (has_h) {
+        quad(cmd, pass, s->p_canvas, s->hud.tex, s->nearest, s->hrect, t.w, t.h, NULL, 0);
+    }
     SDL_EndGPURenderPass(pass);
 }
 
@@ -824,6 +832,7 @@ static Target draw_scene(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int out_w, int ou
         sg_pic_flush(cp, &s->screen[i]);
     }
     sg_pic_flush(cp, &s->canvas);
+    sg_pic_flush(cp, &s->hud);
     sg_pic_flush(cp, &s->panel);
     sg_pic_flush(cp, &s->behind);
     sg_pic_flush(cp, &s->zero);
@@ -1015,6 +1024,21 @@ static void op_one_canvas(EidosGpu *g, const unsigned char *rgba, int w, int h,
     }
     s->crect = *rect;
     sg_pic_set(s, &s->canvas, rgba, w, h);
+}
+
+static void op_one_hud(EidosGpu *g, const unsigned char *rgba, int w, int h,
+                       const SDL_Rect *rect)
+{
+    SdlGpu *s = sg(g);
+
+    if (rect == NULL || w <= 0 || h <= 0) {
+        s->hrect.w = s->hrect.h = 0;
+        return;
+    }
+    s->hrect = *rect;
+    if (rgba != NULL) {
+        sg_pic_set(s, &s->hud, rgba, w, h);
+    }
 }
 
 static void op_one_bottom(EidosGpu *g, int px) { sg(g)->bottom = px > 0 ? px : 0; }
@@ -1330,7 +1354,7 @@ static const EidosGpuOps g_sdlgpu_ops = {
     "SDL3 GPU",
     op_destroy,
     op_upload, op_present, op_grab, op_upload_panel, op_present_panel,
-    op_one_set, op_one_canvas, op_one_bottom, op_one_box, op_matches_3d,
+    op_one_set, op_one_canvas, op_one_hud, op_one_bottom, op_one_box, op_matches_3d,
     op_compose_2d, op_ready_2d, op_pixels_2d,
     op_view_keep3d, op_view_upload, op_view_free, op_view_begin, op_view_draw, op_view_draw_fx,
     op_view_read, op_view_end,

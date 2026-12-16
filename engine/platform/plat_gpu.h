@@ -39,6 +39,8 @@ typedef struct EidosGpuOps {
                     int hide_2d, int blur, int no_fade);
     void (*one_canvas)(EidosGpu *g, const unsigned char *rgba, int w, int h,
                        const SDL_Rect *rect);
+    void (*one_hud)(EidosGpu *g, const unsigned char *rgba, int w, int h,
+                    const SDL_Rect *rect);
     void (*one_bottom)(EidosGpu *g, int px);
     /* the world in this rectangle of the window (window pixels, y down),
      * not over all of it; NULL: the whole window (less one_bottom's rows).
@@ -134,6 +136,9 @@ static inline void eidos_gpu_one_set(EidosGpu *g, int on, int world, int screen,
 static inline void eidos_gpu_one_canvas(EidosGpu *g, const unsigned char *rgba, int w, int h,
                                         const SDL_Rect *rect)
 { g->ops->one_canvas(g, rgba, w, h, rect); }
+static inline void eidos_gpu_one_hud(EidosGpu *g, const unsigned char *rgba, int w, int h,
+                                     const SDL_Rect *rect)
+{ if (g->ops->one_hud != NULL) g->ops->one_hud(g, rgba, w, h, rect); }
 static inline void eidos_gpu_one_bottom(EidosGpu *g, int px) { g->ops->one_bottom(g, px); }
 static inline void eidos_gpu_one_box(EidosGpu *g, const SDL_Rect *box) { g->ops->one_box(g, box); }
 static inline int eidos_gpu_3d_matches(const EidosGpu *g, int screen, int out_w, int out_h)
