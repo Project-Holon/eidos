@@ -5369,7 +5369,9 @@ static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8
         m.y += (m.h - 218) / 2;
         m.h = 218;
     }
-    sub = v.mode == 6 || v.mode == 7 ? ui_tr("FORGET A MOVE") : v.list_type == 3 ? ui_tr("ITEM") : ui_tr("SWITCH");
+    sub = v.mode == 6 || v.mode == 7 ? ui_tr("FORGET A MOVE")
+          : v.mode == 8 ? ui_tr("SWAP SLOT")
+          : v.list_type == 3 ? ui_tr("ITEM") : ui_tr("SWITCH");
     modal_frame(c, &m, ui_tr("POK\xC3\x89MON"), sub, "", UI_PINK, UI_BODY2, UI_EDGE);
     ui_push(c, m.x, m.y, &saved);
     ix = 6;
@@ -5415,6 +5417,9 @@ static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8
         int msg_y = iy + 3 * (rowh + gap) + 2;
         int msg_h = ih - (msg_y - iy) - 22;
         int menu_open = v.mode == 1;
+        int swap_mode = v.mode == 8;
+        int swap_src = swap_mode ? (int)plist[0x2498] : -1;
+        int active_slots = gptr_ok(v.host) ? (int)v.host[0x22] : 1;
         int hov = -1;
 
         for (i = 0; i < 6; i++) {
@@ -5450,20 +5455,26 @@ static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8
             } else if (!nickname(rdp(s, 0), name, sizeof(name))) {
                 species_name((int)rd16(s, 4), name, sizeof(name));
             }
-            sel = menu_open ? (v.row == i) : (hov >= 0 ? hov == i : v.cursor == i);
+            sel = menu_open ? (v.row == i)
+                  : swap_mode ? (i == swap_src || hov == i || v.cursor == i)
+                  : (hov >= 0 ? hov == i : v.cursor == i);
             icon = ui_mon_icon((u16)rd16(s, 4), s[0x15], 0);
             /* what it holds (B_PlistSlot.heldItem, +0x1A): the mark the DS's
              * battle list has on the plate, on the row's icon here */
             ui_party_row_held((s[0x16] >> 7) != 0 ? 0 : ui_held_kind(rd16(s, 0x1A)));
             ui_party_row(c, px, py, colw, i, name, s[0x17] & 7, s[0x16] & 0x7F, (int)rd16(s, 0x10),
                          (int)rd16(s, 0x12), icon, sel);
+            if (swap_mode && i < active_slots && (int)rd16(s, 0x10) == 0) {
+                /* Highlight fainted front slots as valid swap targets in double-KO */
+                ui_cursor_corners(c, px, py, colw, rowh, UI_CYAN);
+            }
             badge = pl_status_badge(s);
             if (badge >= 0) {
                 ui_status_badge(c, px + colw - 92, py + 3, badge);   /* beside the level, clear of the HP bar and figures */
             }
         }
-        /* the game's own question */
-        msg_id = v.list_type == 3 ? 7 : v.list_type == 2 ? 9 : v.list_type == 8 ? 10 : 6;
+        /* the game's own question (mode 8 = double-KO swap slot pick, msg 10) */
+        msg_id = swap_mode ? 10 : v.list_type == 3 ? 7 : v.list_type == 2 ? 9 : 6;
         snprintf(msg, sizeof(msg), "%s", label(MSG_PLIST_UI, (u32)msg_id, "Choose a Pok\xC3\xA9mon.",
                                               buf, sizeof(buf)));
         /* a Pokemon that cannot be chosen: the game's reason ("already in

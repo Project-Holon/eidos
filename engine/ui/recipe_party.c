@@ -1028,7 +1028,7 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (k & BW_KEY_RIGHT) to = cur + 1;
         if (k & BW_KEY_UP) to = cur - pl.menu_cols;
         if (k & BW_KEY_DOWN) to = cur + pl.menu_cols;
-        if (to != cur && to >= 0 && to < menu_n && tm != NULL && v.stage == 1) {
+        if (to != cur && to >= 0 && to < menu_n && tm != NULL && (v.phase == 9 || v.stage == 1)) {
             *((u8 *)tm + 0) = (u8)to;
             eidos_ui_sound(0x548);
         }
@@ -1307,7 +1307,7 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 }
                 hit = eidos_ui_hit(rr);
                 sel = (hit & EIDOS_UI_HOVER) || (i == cur && eidos_ui_keys_lit());
-                if ((hit & EIDOS_UI_HOVER) && i != cur && v.stage == 1 && tm != NULL) {
+                if ((hit & EIDOS_UI_HOVER) && i != cur && (v.phase == 9 || v.stage == 1) && tm != NULL) {
                     /* the game's cursor follows the mouse, so a key goes
                      * on from the entry the mouse was on */
                     *((u8 *)tm + 0) = (u8)i;
@@ -1322,14 +1322,14 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                             sel ? (s32)UI_NAVY : (s32)UI_EDGE, UI_FONT_LARGE, 1);
                 }
                 (void)ty;
-                if ((hit & EIDOS_UI_CLICK) && v.stage == 1) {
+                if ((hit & EIDOS_UI_CLICK) && (v.phase == 9 || v.stage == 1)) {
                     if (tm != NULL) {
                         ui_taskmenu_tap(tm, i);
                     } else {
                         eidos_ui_tap(203, (24 - 3 * menu_n) * 8 + 24 * i + 12, 3);
                     }
                 }
-                if (i == cancel && eidos_ui_right_click() && v.stage == 1) {
+                if (i == cancel && eidos_ui_right_click() && (v.phase == 9 || v.stage == 1)) {
                     if (tm != NULL) {
                         ui_taskmenu_tap(tm, i);
                     } else {
@@ -1338,7 +1338,7 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 }
                 ey += pl.menu_eh + 2;
             }
-            if (click_outside(c, mx, my, mw, mh) && v.stage == 1) {
+            if (click_outside(c, mx, my, mw, mh) && (v.phase == 9 || v.stage == 1)) {
                 /* a click outside the modal is B: the CANCEL entry */
                 if (tm != NULL) {
                     ui_taskmenu_tap(tm, cancel);
