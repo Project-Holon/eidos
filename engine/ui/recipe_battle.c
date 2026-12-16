@@ -3512,22 +3512,20 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     } else {
         int en[4], mv_clipped = 0;
         EidosUiRect mv_clip;
-        /* Touch hover-preview: sliding a finger across the 4 moves previews
-         * the move under the finger without activating it on release; a short
-         * tap without sliding activates immediately.  Pure UI preview state
-         * (never mutates game cursor memory). */
-        static int mv_t_down, mv_t_slid, mv_t_start = -1, mv_t_last_over = -1;
-        static int mv_t_x0, mv_t_y0, mv_t_preview = -1;
+        /* Touch hover-preview: sliding a finger across moves previews the move
+         * under the finger without activating on release; tapping a single move
+         * uses EIDOS_UI_CLICK (with a same-tile release fallback) so selection
+         * is never dropped even on fast taps.  Pure UI preview state (never
+         * mutates game cursor memory). */
+        static int mv_t_start = -1, mv_t_hovered_other = 0, mv_t_preview = -1;
         static u32 mv_t_seen;
         int is_touch = eidos_ui_is_touch();
         int px = -1, py = -1, dummy_x = -1, dummy_y = -1;
-        int pressed = 0, released = 0, held = 0, over_i = -1;
+        int pressed = 0, released = 0, held = 0, over_i = -1, clicked = 0;
 
         if (in->frame - mv_t_seen > 10u) {
-            mv_t_down = 0;
-            mv_t_slid = 0;
             mv_t_start = -1;
-            mv_t_last_over = -1;
+            mv_t_hovered_other = 0;
             mv_t_preview = -1;
         }
         mv_t_seen = in->frame;
@@ -3544,35 +3542,20 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 }
             }
             if (pressed) {
-                mv_t_down = 1;
                 mv_t_start = (over_i >= 0 && mv[over_i].id != 0) ? over_i : -1;
-                mv_t_last_over = mv_t_start;
-                mv_t_slid = (mv_t_start < 0);
-                mv_t_x0 = px;
-                mv_t_y0 = py;
+                mv_t_hovered_other = (mv_t_start < 0);
                 if (mv_t_start >= 0) {
                     mv_t_preview = mv_t_start;
                 }
-            } else if (mv_t_down && held) {
-                if (px >= 0 && py >= 0) {
-                    int dx = px - mv_t_x0, dy = py - mv_t_y0;
-
-                    if (dx < 0) dx = -dx;
-                    if (dy < 0) dy = -dy;
-                    if (dx > 18 || dy > 18 || (over_i >= 0 && over_i != mv_t_start)) {
-                        mv_t_slid = 1;
-                    }
-                    mv_t_last_over = over_i;
-                }
-                if (over_i >= 0 && mv[over_i].id != 0) {
-                    mv_t_preview = over_i;
+            } else if (held && over_i >= 0 && mv[over_i].id != 0) {
+                mv_t_preview = over_i;
+                if (over_i != mv_t_start) {
+                    mv_t_hovered_other = 1;
                 }
             }
         } else {
-            mv_t_down = 0;
-            mv_t_slid = 0;
             mv_t_start = -1;
-            mv_t_last_over = -1;
+            mv_t_hovered_other = 0;
             mv_t_preview = -1;
         }
 
@@ -3584,35 +3567,31 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             if (!is_touch && (st & EIDOS_UI_HOVER)) {
                 hovered = i;
             }
-            if (!is_touch && (st & EIDOS_UI_CLICK) && usable) {
+            if ((st & EIDOS_UI_CLICK) && usable && (!is_touch || !mv_t_hovered_other)) {
                 tap_request(tap_x[i], tap_y[i], bt_sig(&b, 2), in->frame);
                 note_click(&b, i);
                 cur = i;
+                mv_t_preview = -1;
+                clicked = 1;
             }
         }
         if (is_touch) {
-            if (mv_t_down && released) {
-                int rel_i = over_i >= 0 ? over_i : mv_t_last_over;
-                int usable = mv_t_start >= 0 && mv[mv_t_start].id != 0 &&
-                             mv[mv_t_start].pp != 0 && b.in[0x25A + mv_t_start] != 0;
+            if (released) {
+                if (!clicked && !mv_t_hovered_other && mv_t_start >= 0 && over_i == mv_t_start) {
+                    int usable = mv[mv_t_start].id != 0 && mv[mv_t_start].pp != 0 &&
+                                 b.in[0x25A + mv_t_start] != 0;
 
-                if (!mv_t_slid && rel_i == mv_t_start && usable) {
-                    tap_request(tap_x[mv_t_start], tap_y[mv_t_start], bt_sig(&b, 2), in->frame);
-                    note_click(&b, mv_t_start);
-                    cur = mv_t_start;
-                    mv_t_preview = -1;
+                    if (usable) {
+                        tap_request(tap_x[mv_t_start], tap_y[mv_t_start], bt_sig(&b, 2), in->frame);
+                        note_click(&b, mv_t_start);
+                        cur = mv_t_start;
+                        mv_t_preview = -1;
+                    }
                 }
-                mv_t_down = 0;
-                mv_t_slid = 0;
                 mv_t_start = -1;
-                mv_t_last_over = -1;
-            } else if (!held) {
-                mv_t_down = 0;
-                mv_t_slid = 0;
-                mv_t_start = -1;
-                mv_t_last_over = -1;
+                mv_t_hovered_other = 0;
             }
-            if (mv_t_down && held && over_i >= 0 && mv[over_i].id != 0) {
+            if (held && over_i >= 0 && mv[over_i].id != 0) {
                 hovered = over_i;
             } else if (mv_t_preview >= 0 && mv[mv_t_preview].id != 0) {
                 hovered = mv_t_preview;
@@ -3668,6 +3647,7 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             if (to >= 0) {
                 set_input_cursor(&b, to);
                 cur = to;
+                mv_t_preview = -1;
             }
         }
         {
