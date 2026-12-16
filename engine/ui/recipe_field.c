@@ -1326,12 +1326,14 @@ static int field_match(void)
      * world, its yes/no as a choice list, the report left out */
     if (f.mode == 0 || f.mode == 5 || f.mode == 7 || f.mode == 8) {
         u8 *list, *win;
+        int ev_active = GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0;
 
         logf_scene("field");
         /* the game's text at the game's own size (not while the C-Gear's
-         * start-up shows on the bar: the bar keeps its size until it goes) */
-        if (!intro_showing() && (ui_textbox_field_active(f.fm) || choices_now(&f, &list, &win)
-                                 || item_show_active())) {
+         * start-up shows on the bar, and not for ambient non-blocking speech
+         * balloons like Castelia City chatter while the player is walking) */
+        if (!intro_showing() && (choices_now(&f, &list, &win) || item_show_active()
+                                 || (ui_textbox_field_active(f.fm) && (ev_active || f.mode != 0)))) {
             eidos_ui_want_ds_scale();
         }
         return 1;
@@ -2832,7 +2834,9 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
         }
     }
     /* Left half: the stick.  The multitouch finger of the platform when there
-     * is one; else the pointer.  Its anchor survives an event. */
+     * is one; else the pointer.  Its anchor is kept in window pixels so any
+     * canvas scale switch (e.g. DS-scaled dialogue) never shifts or resizes
+     * the stick or corrupts movement direction. */
     mt = eidos_platform_touch_world_stick != NULL &&
          eidos_platform_touch_world_stick(&tax, &tay, &tcx, &tcy);
     if (mt) {
@@ -2842,8 +2846,8 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
 
         if (!s_touch_stick && !blocked && ax >= 0 && ax < half && ay > top && !on_card) {
             g_stick.on = 1;
-            g_stick.ax = ax;
-            g_stick.ay = ay;
+            g_stick.ax = tax;
+            g_stick.ay = tay;
             g_stick.moved = 0;
             g_stick.since = in->frame;
             s_touch_stick = 1;
@@ -2858,8 +2862,8 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
     }
     if (!mt && start && !blocked && x < half && y > top) {
         g_stick.on = 1;
-        g_stick.ax = x;
-        g_stick.ay = y;
+        g_stick.ax = x * k;
+        g_stick.ay = y * k;
         g_stick.moved = 0;
         g_stick.since = in->frame;
     }
@@ -2874,41 +2878,53 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
     if (blocked) {
         return;                         /* an event: the stick waits, the finger is kept */
     }
-    dx = x - g_stick.ax;
-    dy = y - g_stick.ay;
-    dist = sqrt((double)dx * dx + (double)dy * dy);
-    if (dist >= STICK_DEAD) {
-        g_stick.moved = 1;
-    }
-    if (g_stick.moved && dist >= STICK_DEAD) {
-        adx = dx < 0 ? -dx : dx;
-        ady = dy < 0 ? -dy : dy;
-        key = adx >= ady ? (dx > 0 ? BW_KEY_RIGHT : BW_KEY_LEFT) : (dy > 0 ? BW_KEY_DOWN : BW_KEY_UP);
-        if (right_hold_b) {
-            key |= BW_KEY_B;
+    {
+        int base_k = in != NULL && in->win_w > 0 && in->win_h > 0
+                         ? eidos_ui_scale(in->win_w, in->win_h) : k;
+        int sc_r = (k > base_k && base_k > 0) ? (STICK_R * base_k + k / 2) / k : STICK_R;
+        int sc_knob = (k > base_k && base_k > 0) ? (STICK_KNOB * base_k + k / 2) / k : STICK_KNOB;
+        int sc_dead = (k > base_k && base_k > 0) ? (STICK_DEAD * base_k + k / 2) / k : STICK_DEAD;
+        int sax = g_stick.ax / k, say = g_stick.ay / k;
+
+        if (sc_r < 12) sc_r = 12;
+        if (sc_knob < 4) sc_knob = 4;
+        if (sc_dead < 3) sc_dead = 3;
+        dx = x - sax;
+        dy = y - say;
+        dist = sqrt((double)dx * dx + (double)dy * dy);
+        if (dist >= sc_dead) {
+            g_stick.moved = 1;
         }
-        eidos_ui_press(key, 2);
-        stick_emitted = 1;
+        if (g_stick.moved && dist >= sc_dead) {
+            adx = dx < 0 ? -dx : dx;
+            ady = dy < 0 ? -dy : dy;
+            key = adx >= ady ? (dx > 0 ? BW_KEY_RIGHT : BW_KEY_LEFT) : (dy > 0 ? BW_KEY_DOWN : BW_KEY_UP);
+            if (right_hold_b) {
+                key |= BW_KEY_B;
+            }
+            eidos_ui_press(key, 2);
+            stick_emitted = 1;
+        }
+        if (right_hold_b && !stick_emitted) {
+            eidos_ui_press(BW_KEY_B, 2);
+        }
+        /* the ring where it went down, the knob under the finger, kept on the
+         * ring; the ring turns cyan while running (right-half B hold) */
+        kx = dx;
+        ky = dy;
+        if (dist > sc_r) {
+            kx = (int)(dx * sc_r / dist);
+            ky = (int)(dy * sc_r / dist);
+        }
+        ui_ellipse(c, sax - sc_r, say - sc_r, 2 * sc_r + 1, 2 * sc_r + 1,
+                   UI_INK, UI_NONE, 90);
+        ui_ellipse(c, sax - sc_r, say - sc_r, 2 * sc_r + 1, 2 * sc_r + 1,
+                   UI_NONE, right_hold_b ? UI_CYAN : UI_WHITE, right_hold_b ? 220 : 120);
+        ui_ellipse(c, sax + kx - sc_knob, say + ky - sc_knob, 2 * sc_knob + 1,
+                   2 * sc_knob + 1, UI_WHITE, UI_NONE, 150);
+        ui_ellipse(c, sax + kx - sc_knob, say + ky - sc_knob, 2 * sc_knob + 1,
+                   2 * sc_knob + 1, UI_NONE, UI_WHITE, 230);
     }
-    if (right_hold_b && !stick_emitted) {
-        eidos_ui_press(BW_KEY_B, 2);
-    }
-    /* the ring where it went down, the knob under the finger, kept on the
-     * ring; the ring turns cyan while running (right-half B hold) */
-    kx = dx;
-    ky = dy;
-    if (dist > STICK_R) {
-        kx = (int)(dx * STICK_R / dist);
-        ky = (int)(dy * STICK_R / dist);
-    }
-    ui_ellipse(c, g_stick.ax - STICK_R, g_stick.ay - STICK_R, 2 * STICK_R + 1, 2 * STICK_R + 1,
-               UI_INK, UI_NONE, 90);
-    ui_ellipse(c, g_stick.ax - STICK_R, g_stick.ay - STICK_R, 2 * STICK_R + 1, 2 * STICK_R + 1,
-               UI_NONE, right_hold_b ? UI_CYAN : UI_WHITE, right_hold_b ? 220 : 120);
-    ui_ellipse(c, g_stick.ax + kx - STICK_KNOB, g_stick.ay + ky - STICK_KNOB, 2 * STICK_KNOB + 1,
-               2 * STICK_KNOB + 1, UI_WHITE, UI_NONE, 150);
-    ui_ellipse(c, g_stick.ax + kx - STICK_KNOB, g_stick.ay + ky - STICK_KNOB, 2 * STICK_KNOB + 1,
-               2 * STICK_KNOB + 1, UI_NONE, UI_WHITE, 230);
 }
 
 static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -3059,18 +3075,22 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     } else if (GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0) {
         /* An event (a talk, a scene, or a gate electronic signboard): speech
          * bubbles advance with A or B, while gate signboards / inspectable
-         * views without a text box (g_text_up == 0) only exit on B.  Sending
-         * A | B when no text box is up lets touch-only players exit cleanly. */
-        EidosUiRect all = { 0, 0, cw, ch };
+         * views without a text box (g_text_up == 0) only exit on B.  When no
+         * text box is up, keep the left half free for the simplified movement
+         * stick (needed by gym gimmicks like Castelia Gym's honey walls) and
+         * tap the right half to advance/exit. */
+        EidosUiRect tap_r = { g_text_up ? 0 : cw / 2, 0, g_text_up ? cw : (cw - cw / 2), ch };
 
-        if (eidos_ui_hit(all) & EIDOS_UI_CLICK) {
+        if (eidos_ui_hit(tap_r) & EIDOS_UI_CLICK) {
             eidos_ui_press(g_text_up ? BW_KEY_A : (BW_KEY_A | BW_KEY_B), 4);
         } else if (right_click(in)) {
             eidos_ui_press(BW_KEY_B, 4);
         }
     }
-    field_stick(c, in, bh - g_bar_slide,
-                GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0);
+    /* Keep the simplified touch stick active during non-dialogue field events
+     * (e.g. Castelia Gym's honey walls which require holding a direction while
+     * an event is active); only block it during dialogue boxes or choice lists. */
+    field_stick(c, in, bh - g_bar_slide, choosing || g_text_up);
     /* Opening and closing the menu are events too: right after the menu
      * the bar is simply there, fading in with the menu fading out. */
     if (in->frame - g_menu_last_frame <= 90u || g_shortcut_open || shortcut_event(&f)) {
@@ -3078,11 +3098,11 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     } else if (intro_showing()) {
         /* the C-Gear's start-up comes down from the bar, scene or not */
         g_bar_slide = g_bar_slide > 3 ? g_bar_slide - 3 : 0;
-    } else if (choosing || g_text_up || (GAMESYSTEM_IsEventActive != NULL
-                                               && GAMESYSTEM_IsEventActive(f.gs) != 0)) {
-        /* a list or a text box (the Union Room's talks run with no
-         * event; its battle rule card stands at the top of the screen):
-         * the bar makes room for them too */
+    } else if (choosing || (g_text_up && f.mode == 5)
+               || (GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0)) {
+        /* a list or blocking event (and Union Room's talks, f.mode == 5, which
+         * run with no event): the bar slides away; ambient non-blocking chatter
+         * balloons while walking (e.g. Castelia City) keep the top bar visible */
         g_bar_slide = g_bar_slide + 3 < bh + 1 ? g_bar_slide + 3 : bh + 1;
     } else {
         g_bar_slide = g_bar_slide > 2 ? g_bar_slide - 2 : 0;
@@ -3386,7 +3406,10 @@ static int lower_match(void)
     {
         u8 *l, *w;
 
-        if (ui_textbox_field_active(f.fm) || f.mode == 9 || choices_now(&f, &l, &w)) {
+        int ev_active = GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0;
+
+        if ((ui_textbox_field_active(f.fm) && (ev_active || f.mode != 0)) || f.mode == 9
+            || choices_now(&f, &l, &w)) {
             /* with room for the lower screen's sheet (the bar, 192 rows, a margin): at the plain
              * DS scale a 1440 or 1600 row window left 205 or 199 rows and the scene fell back
              * to the two screens (the Dowsing Machine finding an item, #33) */
