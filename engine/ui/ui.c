@@ -286,10 +286,12 @@ static int inside(EidosUiRect r, int x, int y)
  * their scrolling from eidos_ui_wheel, so each gets both.  A press that
  * dragged, or that went down on a bar, is no click when it lifts.
  */
-#define DRAG_STEP  16
-#define DRAG_SLOP  6
-#define SB_MAX     8
-#define SB_GRIP    7               /* canvas pixels round a bar a finger takes */
+#define DRAG_STEP       16
+#define DRAG_STEP_TOUCH 24
+#define DRAG_SLOP       6
+#define DRAG_SLOP_TOUCH 12
+#define SB_MAX          8
+#define SB_GRIP         7               /* canvas pixels round a bar a finger takes */
 
 typedef struct ScrollBarSeen {
     EidosUiRect r;                  /* the track, canvas pixels             */
@@ -305,7 +307,7 @@ static int g_sb_press = -1;        /* the bar (of the last frame's) the press we
 static int g_sb_to = -1;           /* ... the place last asked for: each frame asks only for the change since,
                                       so a list that takes its steps over several frames (the Bag) does not
                                       overshoot */
-static int g_drag_y, g_drag_acc, g_dragged, g_drag_steps;
+static int g_drag_y, g_drag_acc, g_dragged, g_drag_steps, g_drag_dy;
 static int g_hover_off, g_hover_mx = -1, g_hover_my = -1;   /* no hover while a drag runs, nor after it lifts
                                                                 until the pointer moves (a list whose rows take
                                                                 the cursor on hover would follow the finger) */
@@ -359,6 +361,7 @@ static void touch_scroll_update(void)
     g_sb_n[1] = g_sb_n[0];
     g_sb_n[0] = 0;
     g_drag_steps = 0;
+    g_drag_dy = 0;
     if (g_released && (g_dragged || g_sb_press >= 0 || g_touch)) {
         g_hover_off = 1;
         g_hover_mx = g_mx;
@@ -376,22 +379,38 @@ static void touch_scroll_update(void)
         return;
     }
     if (!g_down || g_my < 0 || g_sb_press >= 0) {
+        if (!g_down && !g_released) {
+            g_sb_press = -1;
+            g_sb_to = -1;
+            g_drag_acc = 0;
+        }
         return;
     }
-    g_drag_acc += g_my - g_drag_y;
-    g_drag_y = g_my;
-    if (!g_dragged && (g_my - g_down_y > DRAG_SLOP || g_down_y - g_my > DRAG_SLOP)) {
-        g_dragged = 1;
-    }
-    if (g_dragged) {
-        /* the finger down: the list follows it down, the wheel's "up" */
-        while (g_drag_acc >= DRAG_STEP) {
-            g_drag_steps++;
-            g_drag_acc -= DRAG_STEP;
+    {
+        int slop = g_touch ? DRAG_SLOP_TOUCH : DRAG_SLOP;
+        int step = g_touch ? DRAG_STEP_TOUCH : DRAG_STEP;
+
+        if (!g_dragged) {
+            if (g_my - g_down_y > slop || g_down_y - g_my > slop) {
+                g_dragged = 1;
+                g_drag_steps = g_my > g_down_y ? 1 : -1;
+                g_drag_dy = 0;
+                g_drag_acc = 0;
+                g_drag_y = g_my;
+            }
+            return;
         }
-        while (g_drag_acc <= -DRAG_STEP) {
+        g_drag_dy = g_my - g_drag_y;
+        g_drag_acc += g_drag_dy;
+        g_drag_y = g_my;
+        /* the finger down: the list follows it down, the wheel's "up" */
+        while (g_drag_acc >= step) {
+            g_drag_steps++;
+            g_drag_acc -= step;
+        }
+        while (g_drag_acc <= -step) {
             g_drag_steps--;
-            g_drag_acc += DRAG_STEP;
+            g_drag_acc += step;
         }
     }
 }
@@ -580,6 +599,49 @@ int eidos_ui_wheel(EidosUiRect r)
         }
     }
     return s;
+}
+
+int eidos_ui_scroll_px(EidosUiRect r, int row_pitch, int *scroll_px, int max_px)
+{
+    int active = 0;
+
+    if (scroll_px == NULL || max_px <= 0) {
+        if (scroll_px != NULL) {
+            *scroll_px = 0;
+        }
+        return 0;
+    }
+    r.x += g_ctx.ox;
+    r.y += g_ctx.oy;
+    if (g_wheel != 0 && inside(r, g_mx, g_my)) {
+        *scroll_px -= g_wheel * (row_pitch > 0 ? row_pitch : 16);
+    }
+    if (g_dragged && g_sb_press < 0 && inside(r, g_down_x, g_down_y)) {
+        *scroll_px -= g_drag_dy;
+        active = 1;
+    }
+    if (g_sb_press >= 0 && (g_down || g_pressed) && g_my >= 0) {
+        const ScrollBarSeen *b = &g_sb_seen[1][g_sb_press];
+
+        if (b->r.x >= r.x - 2 && b->r.x <= r.x + r.w + 16 &&
+            b->r.y < r.y + r.h && b->r.y + b->r.h > r.y) {
+            int th = b->total > 0 ? b->r.h * b->shown / b->total : b->r.h;
+            int span;
+
+            if (th < 8) {
+                th = 8;
+            }
+            span = b->r.h - th;
+            *scroll_px = span > 0 ? (g_my - b->r.y - th / 2) * max_px / span : 0;
+            active = 1;
+        }
+    }
+    if (*scroll_px < 0) {
+        *scroll_px = 0;
+    } else if (*scroll_px > max_px) {
+        *scroll_px = max_px;
+    }
+    return active;
 }
 
 /* ------------------------------------------------------------------ */
