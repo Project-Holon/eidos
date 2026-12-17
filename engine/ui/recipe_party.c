@@ -664,17 +664,16 @@ static int party_match(void)
     if (!party_read(&v)) {
         return 0;
     }
-    /* The plain list, the use-an-item list and the give-an-item list; the
-     * list that teaches a move, the battle order list and the like keep
-     * the DS screens. */
+    /* The plain list, the use-an-item list and the give-an-item list (including
+     * modes 10-12/14 when returning from the Bag to give/swap a held item or
+     * Mail from the Party menu); the battle order list and the like keep the
+     * DS screens. */
     if (v.mode != 0 && v.mode != 1 && v.mode != 3 && v.mode != 5 && v.mode != 6 && v.mode != 7 && v.mode != 8
-        && v.mode != 9
+        && v.mode != 9 && v.mode != 10 && v.mode != 11 && v.mode != 12 && v.mode != 14
         && v.mode != 16
         && v.mode != 21 && v.mode != 22 && v.mode != 23 && v.mode != 25 && rds32(v.work, PL_RESTORE18) == 0) {
-        /* a mode with no screen here (POKELIST_StartMode has 3, 10 to 12,
-         * 14 and 18 besides; giving an item from the party's menu and
-         * from the Bag was tried and showed none of them): named in the log
-         * once, the two screens show */
+        /* a mode with no screen here (POKELIST_StartMode has 18 besides):
+         * named in the log once, the two screens show */
         static u32 told;
 
         if (v.mode >= 0 && v.mode < 32 && (told & (1u << v.mode)) == 0) {
@@ -763,7 +762,7 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
     }
     case 3: idx = 11; break;
     case 2:
-        idx = v->mode == 5 || v->mode == 16 ? 13 : v->mode == 9 ? 12 : v->mode == 6 ? 14
+        idx = v->mode == 5 || v->mode == 16 ? 13 : (v->mode == 9 || v->mode == 14) ? 12 : v->mode == 6 ? 14
               : (v->mode == 21 ? 0xA3 : 9);
         break;
     default:
