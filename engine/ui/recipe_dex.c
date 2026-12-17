@@ -2502,6 +2502,9 @@ void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
     }
     g_reg = 0;
     g_facts = FACT_ALL;
+    if (next && (eidos_ui_hit((EidosUiRect){ 0, 0, c->canvas->w, c->canvas->h - ui_bar_h(c) }) & EIDOS_UI_CLICK)) {
+        eidos_ui_press(BW_KEY_A, 4);
+    }
     dex_hints(c, &hint, next ? 1 : 0);
 }
 
