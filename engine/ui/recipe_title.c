@@ -662,7 +662,7 @@ static const EidosUiRecipe recipe_title = {
 
 /* The row kinds (StartMenuWork.rowIds) and their labels; the game's own
  * list, in the order it built them, kind 8 is the blank. */
-static const char *kind_label(int kind, int hook, int settings_row)
+static const char *kind_label(int kind, int hook)
 {
     switch (kind) {
     case 0: return "CONTINUE";
@@ -670,9 +670,9 @@ static const char *kind_label(int kind, int hook, int settings_row)
     case 2: return "MYSTERY GIFT";
     case 3: return "BATTLE COMPETITION";
     case 4: return "GAME SYNC SETTINGS";
-    case 5: return "NINTENDO WFC SETTINGS";
+    case 5: return hook ? "SETTINGS" : "NINTENDO WFC SETTINGS";
     case 6: return hook ? "MULTIPLAYER" : "MIC TEST";
-    case 7: return hook && settings_row ? "SETTINGS" : "RELOCATOR";
+    case 7: return "RELOCATOR";
     default: return "";
     }
 }
@@ -2731,7 +2731,11 @@ static int mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     list.y = top;
     list.w = lw + 8;
     list.h = list_h;
-    g_mods_first += eidos_ui_wheel(list) * (MODS_ROW + MODS_GAP);
+    {
+        int max_m = all_h > list_h ? all_h - list_h : 0;
+
+        (void)eidos_ui_scroll_px(list, MODS_ROW + MODS_GAP, &g_mods_first, max_m);
+    }
     if (g_mods_cur >= 0) {
         cur_y = line[g_mods_cur].y;
         cur_h = line[g_mods_cur].h;
@@ -3971,7 +3975,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     EidosUiCanvas *cv = c->canvas;
     int W = cv->w, H = cv->h;
     const void *work;
-    int kinds[8], n = 0, i, cursor, state, card = -1, nrows, hook, settings_row;
+    int kinds[8], n = 0, i, cursor, state, card = -1, nrows, hook;
     int top, avail, slots, wide, row_h, card_h = 0, left_x, left_w, right_x, right_w, y;
     int logo_h = 0, logo_w = 0, logo_y = 0, rows_y, rows_h;
     int hover_card = 0;
@@ -4089,9 +4093,6 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     cursor = rd8(work, SM_CURSOR);
     hook = bw_mod_title_settings_on != NULL && bw_mod_title_settings_on();
-    /* kind 7 is the port's SETTINGS row while the game's own use of it is off */
-    settings_row = hook && MISC_GetSlotState != NULL && rdp(work, SM_UNLOCK) != NULL &&
-                   !MISC_GetSlotState(rdp(work, SM_UNLOCK), 3);
     for (i = 0; i < n; i++) {
         if (kinds[i] == 0) {
             card = i;
@@ -4261,9 +4262,13 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             y = top + (logo_h > 0 ? logo_h + gap : 0);        /* the card's top */
         }
         rows_h = card_h;
-        row_h = nrows > 0 ? clampi((rows_h - (nrows - 1) * 5) / nrows, 20, 34) : 26;
+        row_h = nrows > 0 ? clampi((rows_h - (nrows - 1) * 5) / nrows, 24, 34) : 26;
         logo_x = left_x + (left_w - logo_w) / 2;
-        rows_y = y + (rows_h - (nrows * row_h + (nrows - 1) * 5)) / 2;
+        if (nrows * row_h + (nrows - 1) * 5 > rows_h) {
+            rows_y = y;
+        } else {
+            rows_y = y + (rows_h - (nrows * row_h + (nrows - 1) * 5)) / 2;
+        }
     } else {
         int tot, gap = 4;
 
@@ -4345,7 +4350,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         tl.card.y = y;
         tl.card.w = left_w;
         tl.card.h = card_h;
-        for (i = 0; i < n; i++) {
+        for (i = 0; i < n && j < 8; i++) {
             if (kinds[i] == 0) {
                 continue;
             }
@@ -4361,7 +4366,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
             for (i = 0; i < n && jj < 8; i++) {
                 if (kinds[i] != 0) {
-                    tl.label[jj++] = kind_label(kinds[i], hook, settings_row);
+                    tl.label[jj++] = kind_label(kinds[i], hook);
                 }
             }
         }
@@ -4413,41 +4418,126 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
 
-    /* the other rows */
+    /* the other rows (scrollable when extra/mod entries exceed screen height) */
     {
+        static int g_title_scroll_px = 0;
+        static int g_title_prev_cur = -1;
+        int m_rows = 0, step_y = row_h + (wide ? 5 : 3);
+        int base_x = right_x, base_y = rows_y, base_w = right_w, base_h = row_h;
+        int list_bot = H - ui_bar_h(c) - 4;
+        int total_h, view_h, max_scroll, need_scroll;
         int j = 0;
 
         for (i = 0; i < n; i++) {
-            EidosUiRect r;
-            int st;
+            if (kinds[i] != 0) m_rows++;
+        }
+        if (m_rows > 0) {
+            base_x = tl.row[0].x;
+            base_y = tl.row[0].y;
+            base_w = tl.row[0].w;
+            base_h = tl.row[0].h;
+            if (m_rows > 1) {
+                int dy = tl.row[1].y - tl.row[0].y;
+                if (dy > 0) step_y = dy;
+            }
+        }
+        total_h = m_rows > 0 ? (m_rows - 1) * step_y + base_h : 0;
+        view_h = (wide && card >= 0 && !across && rows_h > 0) ? rows_h : (list_bot - base_y);
+        if (base_y + view_h > list_bot) view_h = list_bot - base_y;
+        if (view_h < base_h) view_h = base_h;
+        max_scroll = total_h > view_h ? total_h - view_h : 0;
+        need_scroll = max_scroll > 0;
 
-            if (kinds[i] == 0) {
-                continue;
+        if (!need_scroll) {
+            g_title_scroll_px = 0;
+            g_title_prev_cur = cursor;
+        } else {
+            EidosUiRect list_r = { base_x, base_y, base_w, view_h };
+
+            /* Auto-scroll when keyboard/dpad cursor moves to a row outside view */
+            if (cursor != g_title_prev_cur) {
+                int cj = 0;
+                for (i = 0; i < n; i++) {
+                    if (kinds[i] == 0) continue;
+                    if (i == cursor) {
+                        int ry0 = cj * step_y;
+                        int ry1 = ry0 + base_h;
+                        if (ry0 < g_title_scroll_px) g_title_scroll_px = ry0;
+                        if (ry1 > g_title_scroll_px + view_h) g_title_scroll_px = ry1 - view_h;
+                        break;
+                    }
+                    cj++;
+                }
+                g_title_prev_cur = cursor;
             }
-            r = tl.row[j++];
-            st = eidos_ui_hit(r);
-            if (st & EIDOS_UI_CLICK) {
-                request(i, ACT_A);
+            /* Direct 1:1 touch drag + wheel scrolling inside the title list */
+            (void)eidos_ui_scroll_px(list_r, step_y, &g_title_scroll_px, max_scroll);
+            if (g_title_scroll_px < 0) g_title_scroll_px = 0;
+            if (g_title_scroll_px > max_scroll) g_title_scroll_px = max_scroll;
+        }
+
+        {
+            EidosUiRect saved_clip;
+            EidosUiRect list_r = { base_x, base_y, base_w, view_h };
+            int draw_w = need_scroll ? base_w - 8 : base_w;
+
+            if (need_scroll) {
+                ui_push(c, 0, 0, &saved_clip);
+                ui_clip(c, base_x, base_y, draw_w, view_h);
             }
-            if (theme->title_menu_row != NULL) {
-                theme->title_menu_row(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(kinds[i], hook, settings_row)),
-                                      i == cursor && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
-            } else {
-                row_draw(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(kinds[i], hook, settings_row)),
-                         i == cursor && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
+            for (i = 0; i < n; i++) {
+                EidosUiRect r;
+                int st = 0, vis;
+
+                if (kinds[i] == 0) {
+                    continue;
+                }
+                if (!need_scroll && j < 8) {
+                    r = tl.row[j];
+                } else {
+                    r.x = base_x;
+                    r.y = base_y + j * step_y - g_title_scroll_px;
+                    r.w = draw_w;
+                    r.h = base_h;
+                }
+                j++;
+                vis = !need_scroll || (r.y + r.h > base_y && r.y < base_y + view_h);
+                if (!vis) {
+                    continue;
+                }
+                if (!need_scroll || (eidos_ui_hit(list_r) & (EIDOS_UI_HOVER | EIDOS_UI_CLICK))) {
+                    st = eidos_ui_hit(r);
+                    if (st & EIDOS_UI_CLICK) {
+                        request(i, ACT_A);
+                    }
+                }
+                if (theme->title_menu_row != NULL) {
+                    theme->title_menu_row(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(kinds[i], hook)),
+                                          i == cursor && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
+                } else {
+                    row_draw(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(kinds[i], hook)),
+                             i == cursor && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
+                }
+            }
+            if (need_scroll) {
+                ui_pop(c, 0, 0, &saved_clip);
+                ui_scrollbar(c, base_x + base_w - 5, base_y, view_h,
+                             g_title_scroll_px, view_h, total_h, UI_SKY);
             }
         }
     }
 
-    /* the wheel moves the game's cursor; a right click is B */
+    /* mouse wheel (desktop only, when the list is not pixel-scrolled); right click is B */
     if (state == SM_STATE_SELECT && g_target < 0) {
-        int wh = eidos_ui_wheel(all);
+        if (!in->mouse.touch) {
+            int wh = eidos_ui_wheel(all);
 
-        if (wh != 0) {
-            int t = clampi(cursor - (wh > 0 ? 1 : -1), 0, n - 1);
+            if (wh != 0) {
+                int t = clampi(cursor - (wh > 0 ? 1 : -1), 0, n - 1);
 
-            if (t != cursor) {
-                request(t, -1);
+                if (t != cursor) {
+                    request(t, -1);
+                }
             }
         }
         if (eidos_ui_right_click()) {
