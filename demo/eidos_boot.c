@@ -2861,9 +2861,6 @@ static int boot_sync_event_active(void)
     static u32 s_battle_intro_frames = 0;
     static u32 s_enc_ovl_frames = 0;
     static int s_enc_ovl_done = 0;
-    static u32 s_fanfare_p6_frames = 0;
-    static u64 s_fanfare_p6_tick = 0;
-    static u32 s_fanfare_p6_stall = 0;
     static u16 s_last_sync_bgm = 0;
     static u32 s_bgm_sync_frames = 0;
     static u32 s_bgm_idle_frames = 0;
@@ -2909,28 +2906,10 @@ static int boot_sync_event_active(void)
     }
 
     status = bw_sndseq_status();
-    /* Player 6 is the dedicated Fanfare player (SND_PLAYER_FANFARE).
-     * bw_sndseq_status() also sets bit 6 while a player is merely `prepared`
-     * or idle at a constant tick; require the tick to be advancing so a
-     * prepared/stuck player never locks FF to 1x. */
-    if (status & (1u << 6)) {
-        u64 tick = bw_sndseq_player_tick(6);
-
-        if (s_fanfare_p6_frames == 0 || tick != s_fanfare_p6_tick) {
-            s_fanfare_p6_tick = tick;
-            s_fanfare_p6_stall = 0;
-        } else {
-            s_fanfare_p6_stall++;
-        }
-        if (s_fanfare_p6_stall < 15u && s_fanfare_p6_frames < BOOT_FANFARE_MAX_FRAMES) {
-            s_fanfare_p6_frames++;
-            return 1;
-        }
-    } else {
-        s_fanfare_p6_frames = 0;
-        s_fanfare_p6_stall = 0;
-        s_fanfare_p6_tick = 0;
-    }
+    /* Note: SDAT Player 6 is PLAYER_BGM2 (used for dynamic BGM crossfades,
+     * rustling grass/dust cloud layers, and elevation transitions such as
+     * Route 4 dunes), NOT fanfares.  All 32 SEQ_ME_* fanfares (1300..1331)
+     * play on Player 0 (PLAYER_BGM) and are handled below via boot_bgm_sync_cap(). */
 
     /* Player 0 is BGM / ME player, with per-sequence safety cap and a 30-frame
      * debounce before re-arming the same BGM ID (prevents a brief fade/pause
