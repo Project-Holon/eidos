@@ -34,6 +34,7 @@
 #include "port.h"
 #include "dsmem.h"
 #include "input.h"
+#include "settings.h"
 
 #define BW_WEAK __attribute__((weak))
 
@@ -1833,6 +1834,11 @@ static int is_kosmos_theme(void)
     return th == NULL || th->id == NULL || strcmp(th->id, "kosmos") == 0;
 }
 
+static int ev_iv_enabled(void)
+{
+    return eidos_settings_get(EIDOS_OPT_EXTRAS_EV_IV) != 0;
+}
+
 static u32 nature_stat_color(int sign, u32 neutral)
 {
     if (is_light_theme()) {
@@ -1994,7 +2000,9 @@ static void draw_info_page(EidosUiCtx *c, const SummaryView *s, int x, int y, in
     snprintf(tmp, sizeof tmp, ui_trf("%s nature."), val);
     ui_text(c, x + 8, yy + ui_text_y(14, UI_FONT_LARGE), tmp, UI_WHITE, UI_EDGE,
             UI_FONT_LARGE, 1);
-    draw_nature_deltas(c, s->mon, x + w - 8, yy + ui_text_y(14, UI_FONT_SMALL), UI_FONT_SMALL, 1);
+    if (ev_iv_enabled()) {
+        draw_nature_deltas(c, s->mon, x + w - 8, yy + ui_text_y(14, UI_FONT_SMALL), UI_FONT_SMALL, 1);
+    }
     yy += 15;
     {
         u32 loc = pv(s->mon, P_MET_LOC);
@@ -2148,12 +2156,13 @@ static int draw_stats(EidosUiCtx *c, const SummaryView *s, int x, int y, int col
     {
         u32 nature = pv(s->mon, P_NATURE);
         int den = maxstat * 3 / 2;
-        int kosmos = is_kosmos_theme();
+        int show_nat = ev_iv_enabled();
+        int kosmos = show_nat && is_kosmos_theme();
         int bw = colw - 92;
 
         for (i = 0; i < 5; i++) {
             u32 v = pv(s->mon, stat_id[i]);
-            int sign = nature_stat_sign(nature, i + 1);
+            int sign = show_nat ? nature_stat_sign(nature, i + 1) : 0;
             u32 base = nature_stat_base(v, sign);
             int bar_num = sign > 0 ? (int)base : (int)v;
 
@@ -2991,7 +3000,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
      * width for both */
     one_screen = wide_frame && c->canvas->w >= 600;
     {
-        int eviv_on = !s.egg && s.mode != 2;
+        int eviv_on = ev_iv_enabled() && !s.egg && s.mode != 2;
 
         if (!eviv_on) {
             g_eviv_page = 0;
