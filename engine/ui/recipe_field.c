@@ -3089,8 +3089,15 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     /* Keep the simplified touch stick active during non-dialogue field events
      * (e.g. Castelia Gym's honey walls which require holding a direction while
-     * an event is active); only block it during dialogue boxes or choice lists. */
-    field_stick(c, in, bh - g_bar_slide, choosing || g_text_up);
+     * an event is active) and during ambient non-blocking speech balloons
+     * (e.g. Castelia City chatter while walking, where ev_active == 0 and
+     * f.mode == 0).  Only block it during choice lists or blocking dialogues. */
+    {
+        int ev_active = GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0;
+        int blocking_text = g_text_up && (ev_active || f.mode != 0);
+
+        field_stick(c, in, bh - g_bar_slide, choosing || blocking_text);
+    }
     /* Opening and closing the menu are events too: right after the menu
      * the bar is simply there, fading in with the menu fading out. */
     if (in->frame - g_menu_last_frame <= 90u || g_shortcut_open || shortcut_event(&f)) {
