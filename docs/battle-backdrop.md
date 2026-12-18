@@ -369,6 +369,10 @@ sees. A battle camera low over the ground shows that. A remade model is such a t
   the rocks' hand-drawn side faces in `rock_faces.c`), `cushion.c`, `bottles.c`, `disc.c`, `gate.c`, `floor.c`.
   `remade.h` says what a builder gets and what it makes.
 - `engine/world/bmap_remade.c` is the table: one line a model, its builder and the builder's settings.
+- A thing the maps draw into their own mesh with a picture of its own, the same in many chunks, is remade by the
+  picture's name (the table's second list). The towns' wooden bench (`nagaisu`, `bench.c`) is one: every chunk
+  whose mesh uses the picture gets the builder on that picture's triangles. It adds the faces a map left out (a
+  bench that looks north has no front, one that looks south has no back) and makes each leg a post.
 - The first time a battle map holds a model of the table, `bmap_data.c` (`remade_make`) builds the model
   standing alone, as the map makes it, gives its triangles and textures to the builder, and keeps what the
   builder made for every copy and every later battle. All of it is made in memory from the player's own game
@@ -437,6 +441,18 @@ thread, nothing is built ahead.
 Where water lies on the edge of everything loaded, the scene continues it outward at the same height with the
 same texture, far past what a battle camera sees, with its bed. The scene no longer fades into the sky colour
 in the distance.
+
+## Ledges without a side
+
+The DS camera never sees the side of a low step that looks away from it, so the maps leave it out: in Lacunosa
+Town the paving ends 2 units under the grass with no face between them. A low battle camera on the paving saw
+through that slot to the cliff and the sea far behind. The scene gives each such edge a face straight down to
+the lower ground (`side_open_ledges`, `engine/world/bmap_data.c`): an edge of the map's own solid level ground
+with solid level ground 0.5 to 4 units lower just outside it, no higher ground there, and no wall of the map
+or of a model at the edge. The face shows the higher ground's own picture folded down over the edge, in the
+edge's colours. A floor picture that lies over the ground (a drain grate, a tall-grass patch) gets no side: the
+ground goes on under it. Steps taller than 4 units are left as the map has them. `BMAP_NO_LEDGE_SIDE=1` turns
+the rule off (`docs/test-switches.md`).
 
 ## The clouds
 

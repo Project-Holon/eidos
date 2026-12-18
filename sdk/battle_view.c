@@ -647,6 +647,12 @@ static void backdrop_hook(G3dBackdrop *out)
  * as the camera pulls away from it, and comes back once the camera has left
  * it a while (grass the intro's camera brushed past is back for the command
  * camera); a cut (more than CLEAR_CUT units in a frame) drops them all.
+ * So does a camera that stands still (the same place CLEAR_STILL frames
+ * running): the places passed are for a camera on its way, and a camera at
+ * rest shows the map whole but for where it stands.  A trainer's intro
+ * starts behind the trainer and flies round to the front; the places it
+ * passed among the cliffs behind him went on cutting them through the wide
+ * shot it ends on, and the cliffs came back two seconds later (#80).
  * EIDOS_NO_CAMCLEAR=1 leaves every wall drawn.
  *
  * A tree goes whole: a tree of the scene (BmapScene.trees) that one of those
@@ -657,6 +663,7 @@ static void backdrop_hook(G3dBackdrop *out)
  */
 #define CLEAR_CUT 3.0f
 #define CLEAR_KEEP 120u
+#define CLEAR_STILL 2u
 static float g_clr[G3D_BACKDROP_CLEAR][4], g_clr_eye[3];
 static uint32_t g_clr_when[G3D_BACKDROP_CLEAR], g_clr_now;
 /* The trees taken out so far this battle (bmap_clear_trees' entries: x, tag, z, -width): each stays out until the
@@ -698,6 +705,18 @@ static void camera_clearance(G3dBackdrop *out)
     }
     if (g_nclr > 0 && dist3(out->eye, g_clr_eye) > CLEAR_CUT) {
         g_nclr = 0;                     /* (a cut: a new shot) */
+    }
+    {
+        static unsigned still;          /* the frames the camera has stood where it stands */
+        static int no_rest = -1;        /* EIDOS_CAMCLEAR_NO_REST: the places passed stay their CLEAR_KEEP frames */
+
+        if (no_rest < 0) {
+            no_rest = getenv("EIDOS_CAMCLEAR_NO_REST") != NULL;
+        }
+        still = memcmp(out->eye, g_clr_eye, sizeof g_clr_eye) == 0 ? still + 1u : 0u;
+        if (still >= CLEAR_STILL && !no_rest) {
+            g_nclr = 0;                 /* (at rest: its way here is over) */
+        }
     }
     memcpy(g_clr_eye, out->eye, sizeof g_clr_eye);
     if (getenv("BMAP_CLEAR_LOG") != NULL) {

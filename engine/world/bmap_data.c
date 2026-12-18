@@ -1116,7 +1116,16 @@ typedef struct Area {
     BldAnim ita;                /* ... as the ground chunks' looping texture animation: the water */
 } Area;
 
-typedef struct { int w, h; u8 *rgba; int partial, cutout; char key[96]; } TexEnt;
+typedef struct {
+    int w, h;
+    u8 *rgba;
+    int partial, cutout;
+    float foot;                 /* a cliff's rock with a ragged see-through foot (ragged_foot): where the foot
+                                 * begins, as a part of the picture's height; 0: no such picture */
+    u8 foot_band;               /* ... and that foot is an empty band, no teeth (foot_is_band): the wall ends
+                                 * over the floor */
+    char key[96];
+} TexEnt;
 
 typedef struct { int ent; u8 flags; } TexRef;
 
@@ -1136,7 +1145,7 @@ typedef struct { float p[3][3]; u8 water, placed, made; } GTri;
 #define TILE_NO_Y (-1.0e30f)
 typedef struct { int cx, cz; u8 cls[32 * 32]; float y[2][32 * 32]; u8 enc[2][32 * 32]; } WalkChunk;
 
-typedef struct { int tex; u8 alpha, cull, translucent; int bb; float pivot[3]; u8 far; unsigned short uvanim; u8 bob; u8 mount; } TriTag;
+typedef struct { int tex; u8 alpha, cull, translucent; int bb; float pivot[3]; u8 far; unsigned short uvanim; u8 bob; u8 mount; u8 keep; } TriTag;
 
 typedef struct {
     ArcSlot arcs[16];
@@ -1682,12 +1691,76 @@ static void area_free(Area *a)
 /* Scene assembly                                                      */
 /* ------------------------------------------------------------------ */
 
+/*
+ * A rock wall's picture with a ragged foot: solid rows over a see-through
+ * edge of teeth, on a wall that stands on the ground.  The pictures are named:
+ * each was seen in a battle with the holes along its foot and with them
+ * closed (back_cliff_feet).
+ *
+ *   gake01a     the rock wall of 212 of the 282 ground texture sets
+ *   ga_s01a     the Desert Resort's rock
+ *   d0gake_001  the caves' rock (a black slit along the foot of every wall)
+ *
+ * The shape of the picture is no rule.  28 pictures of the ground sets have
+ * their see-through pixels in their last rows only, and most are no wall on
+ * the ground: a bench's open space under its seat (nagaisu), the notches of a
+ * single rock (iwa01), a wall's corner (t02_kabe02), a table, a curtain, the
+ * teeth of rock that hang under Chargestone Cave's bridges (d6gake_06, to be
+ * seen through), Liberty Garden's rock (out22_gake: its edge lies over grass
+ * that shows anyway), Driftveil Gym's rock walls (in27_sou07, in27_sou08: no
+ * hole shows at their foot in the dark, and the floor's light colour behind
+ * the teeth looks like loose shapes on the wall).  A face behind those fills
+ * what the makers left open or adds a fault where there was none.
+ * Not seen in any battle, so not named: yana (the Dreamyard), c8_gake01w
+ * (blocks 200 to 203, in no map grid of this version).
+ *
+ * Returns where the foot begins, as a part of the picture's height, or 0.
+ */
+static float ragged_foot(const Image *img, const char *name)
+{
+    static const char *const k_rock[] = { "gake01a", "ga_s01a", "d0gake_001" };
+    size_t k;
+    int x, y, first = -1;
+
+    for (k = 0; k < sizeof k_rock / sizeof k_rock[0] && strcmp(name, k_rock[k]) != 0; k++) {
+    }
+    if (k == sizeof k_rock / sizeof k_rock[0] || img->rgba == NULL || (!img->cutout && !img->partial)) {
+        return 0.0f;
+    }
+    for (y = 0; y < img->h && first < 0; y++) {
+        for (x = 0; x < img->w; x++) {
+            if (img->rgba[((size_t)y * (size_t)img->w + (size_t)x) * 4u + 3u] != 255u) {
+                first = y;
+                break;
+            }
+        }
+    }
+    if (first <= 0) {
+        return 0.0f;                    /* (no solid rock over it) */
+    }
+    return (float)first / (float)img->h;
+}
+
+/*
+ * A rock picture whose foot is an empty band and no row of teeth: the caves'
+ * d0gake_001 (32 x 16: its last row is see-through from end to end, the row
+ * over it has 9 see-through pixels, the next one 1).  A wall drawn with it
+ * ends over the floor, and the floor goes on under it, so the face behind
+ * its foot shows the nearest ground under the foot at any depth
+ * (back_cliff_feet).
+ */
+static int foot_is_band(const char *name)
+{
+    return strcmp(name, "d0gake_001") == 0;
+}
+
 /* A decoded texture, cached by (set, name, palette). */
 static int tex_ent(Ctx *c, const char *setkey, Buf set, const Mat *mt)
 {
     char key[96];
     size_t i;
     Image img;
+    float foot = 0.0f;
     int r;
 
     snprintf(key, sizeof key, "%s|%s|%s", setkey, mt->tex, mt->has_pal ? mt->pal : "");
@@ -1706,6 +1779,11 @@ static int tex_ent(Ctx *c, const char *setkey, Buf set, const Mat *mt)
     }
     memset(&img, 0, sizeof img);
     r = decode_in(set, mt->tex, mt->has_pal ? mt->pal : NULL, &img);
+    if (r == 0 && setkey[0] == 'g') {
+        /* (a ground texture set, key "g<id>": the map's own pictures, on the map's chunks and on their remade forms
+         * alike; the other sets' keys start with b, L, m, n, r or s) */
+        foot = ragged_foot(&img, mt->tex);
+    }
     memset(&c->ents[c->nents], 0, sizeof c->ents[0]);
     snprintf(c->ents[c->nents].key, sizeof c->ents[0].key, "%s", key);
     if (r == 0) {
@@ -1714,6 +1792,8 @@ static int tex_ent(Ctx *c, const char *setkey, Buf set, const Mat *mt)
         c->ents[c->nents].rgba = img.rgba;
         c->ents[c->nents].partial = img.partial;
         c->ents[c->nents].cutout = img.cutout;
+        c->ents[c->nents].foot = foot;
+        c->ents[c->nents].foot_band = (u8)(foot > 0.0f && foot_is_band(mt->tex));
     }
     c->nents++;
     return r == 0 ? (int)(c->nents - 1u) : -1;
@@ -2356,6 +2436,26 @@ static const Done *done_get_key(const void *owner, const char *key, Model *md, c
     return done_get_posed(owner, key, 0u, md, setkey, set);
 }
 
+/* Does the mesh of a map chunk (key "m...") use a picture that is remade wherever it is (bmap_remade_picture_at:
+ * the towns' bench)?  Then the chunk is remade with no table row of its own, or after its row's builder. */
+static int remade_pictured(const char *key, const Model *md)
+{
+    const BmapRemade *p;
+    unsigned i, k;
+
+    if (key[0] != 'm') {
+        return 0;
+    }
+    for (k = 0; (p = bmap_remade_picture_at(k)) != NULL; k++) {
+        for (i = 0; i < md->nmats; i++) {
+            if (md->mats[i].has_tex && strcmp(md->mats[i].tex, p->name) == 0) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 /* The records kept in memory, freed. */
 static void dones_drop(void)
 {
@@ -2404,7 +2504,7 @@ static const Done *done_get_posed(const void *owner, const char *key, u32 pose, 
     if (d == NULL) {
         const BmapRemade *e = bmap_remade_find(key);
 
-        if (e == NULL || g_ndones >= 512u) {
+        if ((e == NULL && !remade_pictured(key, md)) || g_ndones >= 512u) {
             return NULL;                /* (not remade: nothing is kept for it) */
         }
         d = &g_dones[g_ndones++];
@@ -2440,7 +2540,8 @@ static unsigned long long store_sum(const BmapRemade *e, const Model *md)
 {
     unsigned long long h = g_store_stamp;
 
-    h = store_fnv(h, e->opt != NULL ? e->opt : "", e->opt != NULL ? strlen(e->opt) : 0u);
+    /* (e NULL: a chunk remade for a picture of its mesh only; that table's part of the stamp) */
+    h = store_fnv(h, e != NULL && e->opt != NULL ? e->opt : "", e != NULL && e->opt != NULL ? strlen(e->opt) : 0u);
     h = store_fnv(h, md->m.p, md->m.n);
     return h;
 }
@@ -4907,6 +5008,7 @@ static int key_cmp(const TriTag *x, const TriTag *y)
     if (x->tex != y->tex) return x->tex < y->tex ? -1 : 1;
     if (x->alpha != y->alpha) return (int)x->alpha - (int)y->alpha;
     if (x->cull != y->cull) return (int)x->cull - (int)y->cull;
+    if (x->keep != y->keep) return (int)x->keep - (int)y->keep;
     if (x->far != y->far) return (int)x->far - (int)y->far;
     if (x->bb != y->bb) return x->bb - y->bb;
     if (x->uvanim != y->uvanim) return (int)x->uvanim - (int)y->uvanim;
@@ -5033,6 +5135,7 @@ static int finish(Ctx *c, BmapScene *s)
             d->uvanim = t->uvanim;
             d->bob = t->bob;
             d->mount = t->mount;
+            d->keep = t->keep;
             memcpy(d->pivot, t->pivot, sizeof d->pivot);
         }
         d->count += 3u;
@@ -5200,7 +5303,35 @@ static int remade_make(Done *d, const BmapRemade *e, Model *md, const char *setk
             fclose(f);
         }
     }
-    e->build(bt, nb, tx, (unsigned)c->ntex, e->opt, &o);
+    if (e != NULL) {
+        e->build(bt, nb, tx, (unsigned)c->ntex, e->opt, &o);
+    }
+    if (d->key[0] == 'm') {
+        /* the things remade by their picture, wherever a chunk's mesh has it: each builder on its picture's draws */
+        RmBatch *pb = (RmBatch *)calloc(nb ? nb : 1u, sizeof *pb);
+        const BmapRemade *p;
+        unsigned k;
+
+        for (k = 0; pb != NULL && (p = bmap_remade_picture_at(k)) != NULL; k++) {
+            const size_t len = strlen(p->name);
+            unsigned npb = 0;
+
+            for (i = 0; i < nb; i++) {
+                const int ti = bt[i].tex;
+                const int ent = ti >= 0 && (size_t)ti < c->ntex ? c->texrefs[ti].ent : -1;
+                const char *bar = ent >= 0 && (size_t)ent < c->nents ? strchr(c->ents[ent].key, '|') : NULL;
+
+                /* (the entry's key: "set|picture|palette") */
+                if (bar != NULL && strncmp(bar + 1, p->name, len) == 0 && bar[1u + len] == '|') {
+                    pb[npb++] = bt[i];
+                }
+            }
+            if (npb != 0u) {
+                p->build(pb, npb, tx, (unsigned)c->ntex, p->opt, &o);
+            }
+        }
+        free(pb);
+    }
     if (getenv("BMAP_REMADE_DUMP") != NULL) {
         fprintf(stderr, "bmap: remade %s: %u new, %u left out, %u turned, %u both sides, flags %u%s\n", d->key, o.ntri, o.ndrop,
                 o.nturn, o.ntwo, o.flags, o.fail ? ", FAILED" : "");
@@ -6440,6 +6571,596 @@ out:
 }
 
 /*
+ * A beach's shore strips in a battle.
+ *
+ * A beach ends in strips the map's makers named sea_gake ("sea cliff": the
+ * wet sand's lip sea_gake01 and the foam sea_gake02 at its foot; the same
+ * shape on every coast).  The lip's inland edge lies over the beach's edge, a
+ * unit above the sand, and the lip slopes 10 down to the water.  The field's
+ * steep camera sees a line of foam round the sand.  The battle's low camera
+ * stands beside them, and three things were wrong there (#80, the Route 4
+ * Fishermen):
+ *
+ *   - The map draws them from the sea's side alone.  A camera on the beach
+ *     looked through the lip's back: the dirt hung in the air over the water
+ *     with the sea showing under it.  So each strip face is its own other
+ *     side too, in its own picture (as Liberty Garden's banks got theirs:
+ *     engine/world/remade/tower.c backof).
+ *   - The camera's clearance takes a ball out of every upright face of the
+ *     map near the camera, so that no wall stands in the view, and keeps the
+ *     floor.  A lip's slope is steep enough to count as upright, so the
+ *     stretch of lip beside the camera went, and the sea lay straight
+ *     against the sand there in a wedge: a hole in the shore.  A shore's
+ *     strips are the ground's own edge, no wall: the clearance leaves them
+ *     whole (TriTag.keep, BmapDraw.keep, the vertex tag 254 in bmap_place.c).
+ *   - The lip's inland edge hangs a unit over the sand it lies over.  From
+ *     the side it was a step along the beach's edge, and where a lip ends
+ *     the camera looked in under it and saw the water: a blue spot on the
+ *     sand.  Every strip corner with solid ground of the map straight under
+ *     it, at most SHORE_RISE below, is set down onto that ground.
+ *
+ * The rest of their shape and the water's height stay the map's.  (Tried and
+ * dropped: the lip's foot set down to the water, the strips laid flat on it,
+ * the sea raised to the foam.  Each left the foam off the lip's wall or
+ * stretched the lip into a wall of its own.)
+ * BMAP_NO_SHORE_LIP: the strips as the map has them.
+ */
+#define SHORE_RISE 3.0f             /* a lip's inland corner lies at most this far over its beach (the map's: 1) */
+#define SHORE_CELL 32.0f            /* the corners' search grid, map units */
+
+typedef struct { float p[3], ground; } ShoreCorner;
+
+static int shore_corner_cmp(const void *pa, const void *pb)
+{
+    const float *a = ((const ShoreCorner *)pa)->p, *b = ((const ShoreCorner *)pb)->p;
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        if (a[k] != b[k]) {
+            return a[k] < b[k] ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
+static int shore_strip(const Ctx *c, size_t i)
+{
+    const TexEnt *e = tri_tex(c, i);
+
+    return c->tag[i].bb == 0 && c->v[i * 3u].obj == 0u && e != NULL && strstr(e->key, "|sea_gake") != NULL;
+}
+
+/* The height of triangle v's plane over (x, z), where (x, z) lies in the triangle seen from above; 0: it does not
+ * (or the triangle stands upright). */
+static int shore_height(const BmapVertex *v, float x, float z, float *y)
+{
+    const float d = (v[1].x - v[0].x) * (v[2].z - v[0].z) - (v[2].x - v[0].x) * (v[1].z - v[0].z);
+    float w1, w2;
+
+    if (fabsf(d) < 1e-3f) {
+        return 0;
+    }
+    w1 = ((x - v[0].x) * (v[2].z - v[0].z) - (v[2].x - v[0].x) * (z - v[0].z)) / d;
+    w2 = ((v[1].x - v[0].x) * (z - v[0].z) - (x - v[0].x) * (v[1].z - v[0].z)) / d;
+    if (w1 < -1e-3f || w2 < -1e-3f || w1 + w2 > 1.001f) {
+        return 0;
+    }
+    *y = v[0].y + w1 * (v[1].y - v[0].y) + w2 * (v[2].y - v[0].y);
+    return 1;
+}
+
+static int lower_shore_lips(Ctx *c)
+{
+    ShoreCorner *co = NULL;
+    unsigned *start = NULL, *idx = NULL;
+    size_t i, j, nc = 0, nstrip = 0, moved = 0;
+    float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
+    int k, rc = 0, gw, gh;
+
+    if (getenv("BMAP_NO_SHORE_LIP") != NULL) {
+        return 0;
+    }
+    for (i = 0; i < c->ntag; i++) {
+        if (shore_strip(c, i)) {
+            c->tag[i].cull = 0;             /* (seen from both sides) */
+            c->tag[i].keep = 1;             /* (and kept by the camera's clearance) */
+            for (k = 0; k < 3; k++) {
+                lo[0] = fminf(lo[0], c->v[i * 3u + (size_t)k].x);
+                hi[0] = fmaxf(hi[0], c->v[i * 3u + (size_t)k].x);
+                lo[1] = fminf(lo[1], c->v[i * 3u + (size_t)k].z);
+                hi[1] = fmaxf(hi[1], c->v[i * 3u + (size_t)k].z);
+            }
+            nstrip++;
+        }
+    }
+    if (nstrip == 0u) {
+        return 0;
+    }
+    /* the strips' corners, each place once, by cell (a counting sort) for the ground's faces to find the ones over
+     * them */
+    gw = (int)floorf((hi[0] - lo[0]) / SHORE_CELL) + 1;
+    gh = (int)floorf((hi[1] - lo[1]) / SHORE_CELL) + 1;
+    co = (ShoreCorner *)malloc(nstrip * 3u * sizeof *co);
+    start = (unsigned *)calloc((size_t)gw * (size_t)gh + 2u, sizeof *start);
+    idx = (unsigned *)malloc(nstrip * 3u * sizeof *idx);
+    if (co == NULL || start == NULL || idx == NULL) {
+        rc = -1;
+        goto done;
+    }
+    for (i = 0; i < c->ntag; i++) {
+        if (shore_strip(c, i)) {
+            for (k = 0; k < 3; k++) {
+                const BmapVertex *p = &c->v[i * 3u + (size_t)k];
+
+                co[nc].p[0] = p->x;
+                co[nc].p[1] = p->y;
+                co[nc].p[2] = p->z;
+                nc++;
+            }
+        }
+    }
+    qsort(co, nc, sizeof *co, shore_corner_cmp);
+    for (i = 0, j = 0; i < nc; i++) {
+        if (j == 0u || shore_corner_cmp(&co[j - 1u], &co[i]) != 0) {
+            co[j++] = co[i];
+        }
+    }
+    nc = j;
+    for (i = 0; i < nc; i++) {
+        co[i].ground = -1e30f;
+        start[(int)floorf((co[i].p[2] - lo[1]) / SHORE_CELL) * gw + (int)floorf((co[i].p[0] - lo[0]) / SHORE_CELL) + 2]++;
+    }
+    for (i = 2; i < (size_t)gw * (size_t)gh + 2u; i++) {
+        start[i] += start[i - 1u];
+    }
+    for (i = 0; i < nc; i++) {
+        idx[start[(int)floorf((co[i].p[2] - lo[1]) / SHORE_CELL) * gw + (int)floorf((co[i].p[0] - lo[0]) / SHORE_CELL) + 1]++] = (unsigned)i;
+    }
+    /* the solid ground under each corner: the highest face of the map's mesh (no strip, no water, no shadow or
+     * cut-out sheet) under it, at most SHORE_RISE below */
+    for (i = 0; i < c->ntag; i++) {
+        const BmapVertex *v = &c->v[i * 3u];
+        const TriTag *t = &c->tag[i];
+        const float x0 = fminf(v[0].x, fminf(v[1].x, v[2].x)), x1 = fmaxf(v[0].x, fmaxf(v[1].x, v[2].x));
+        const float z0 = fminf(v[0].z, fminf(v[1].z, v[2].z)), z1 = fmaxf(v[0].z, fmaxf(v[1].z, v[2].z));
+        int cx, cz, cx0, cx1, cz0, cz1;
+
+        if (t->bb != 0 || v[0].obj != 0u || t->translucent || x1 < lo[0] || x0 > hi[0] || z1 < lo[1] || z0 > hi[1]
+            || tri_cutout(c, i) || shore_strip(c, i)) {
+            continue;
+        }
+        cx0 = (int)floorf((fmaxf(x0, lo[0]) - lo[0]) / SHORE_CELL);
+        cx1 = (int)floorf((fminf(x1, hi[0]) - lo[0]) / SHORE_CELL);
+        cz0 = (int)floorf((fmaxf(z0, lo[1]) - lo[1]) / SHORE_CELL);
+        cz1 = (int)floorf((fminf(z1, hi[1]) - lo[1]) / SHORE_CELL);
+        for (cz = cz0; cz <= cz1; cz++) {
+            for (cx = cx0; cx <= cx1; cx++) {
+                unsigned q;
+
+                for (q = start[cz * gw + cx]; q < start[cz * gw + cx + 1]; q++) {
+                    ShoreCorner *s = &co[idx[q]];
+                    float h;
+
+                    if (shore_height(v, s->p[0], s->p[2], &h) && h < s->p[1] - 0.01f && h >= s->p[1] - SHORE_RISE && h > s->ground) {
+                        s->ground = h;
+                    }
+                }
+            }
+        }
+    }
+    for (i = 0; i < c->ntag; i++) {
+        BmapVertex *v = &c->v[i * 3u];
+        float was[3];
+
+        if (!shore_strip(c, i)) {
+            continue;
+        }
+        was[0] = v[0].y;
+        was[1] = v[1].y;
+        was[2] = v[2].y;
+        for (k = 0; k < 3; k++) {
+            ShoreCorner key;
+            const ShoreCorner *f;
+
+            key.p[0] = v[k].x;
+            key.p[1] = v[k].y;
+            key.p[2] = v[k].z;
+            f = (const ShoreCorner *)bsearch(&key, co, nc, sizeof *co, shore_corner_cmp);
+            if (f != NULL && f->ground > -1e29f) {
+                v[k].y = f->ground;
+                moved++;
+            }
+        }
+        if (v[0].y == was[0] && v[1].y == was[1] && v[2].y == was[2]) {
+            continue;
+        }
+        for (j = 0; j < c->ngt; j++) {      /* (the ground list's copy of it) */
+            GTri *g = &c->gt[j];
+            int same = !g->water && !g->placed;
+
+            for (k = 0; k < 3; k++) {
+                same &= fabsf(g->p[k][0] - v[k].x) < 0.01f && fabsf(g->p[k][1] - was[k]) < 0.01f && fabsf(g->p[k][2] - v[k].z) < 0.01f;
+            }
+            if (same) {
+                g->p[0][1] = v[0].y;
+                g->p[1][1] = v[1].y;
+                g->p[2][1] = v[2].y;
+            }
+        }
+    }
+    if (getenv("BMAP_PLACE_LOG") != NULL) {
+        fprintf(stderr, "bmap: shore: %u strip triangles, two-sided and kept by the camera's clearance; %u corners set down onto the beach\n",
+                (unsigned)nstrip, (unsigned)moved);
+    }
+done:
+    free(co);
+    free(start);
+    free(idx);
+    return rc;
+}
+
+/*
+ * Behind a cliff's ragged foot.
+ *
+ * The rock pictures of the map's cliffs and cave walls end in a ragged
+ * see-through edge (ragged_foot names them: gake01a, the rock wall of 212 of
+ * the 282 ground texture sets, and two more).  A row of rock is one such
+ * picture high, so the edge is the foot of every row of every cliff.  The
+ * field's steep camera looks down through the teeth at what the row stands
+ * on: the sand or the grass at a cliff's base, the top of the row under it.
+ * That is the look of the game's cliffs.  A battle's low camera looks at a
+ * foot from the side or from below, and saw through the teeth to what is
+ * behind the wall: the sky, the sea far off, a cave's black.  It was a line
+ * of holes along the foot of each row of rock, on land and in the water
+ * (#80).
+ *
+ * The pictures stay as the map has them.  Behind each foot (the part of a
+ * wall face its picture's ragged rows cover) stands a face of the same shape,
+ * FOOT_BACK behind the wall, that shows what the field's camera sees there:
+ *
+ *   - Where solid ground of the map lies behind the foot at the foot's
+ *     height (FOOT_PROBE behind it, within FOOT_NEAR: the cliff stands on it),
+ *     that ground: its picture carried on from where the ground meets the
+ *     wall (the ground folded up behind the teeth), in its own lit colours.
+ *   - Where there is none (a row that stands on the row under it), the rock
+ *     going on: the wall's own picture from its top, as the next row of rock
+ *     begins.
+ *
+ * A rock picture whose foot is an empty band and no teeth (foot_is_band: the
+ * caves' rock) is on walls that end over the floor, which goes on under them:
+ * its faces show the nearest ground under the foot at any depth.
+ *
+ * The faces are the map's own (vertex tag 0), so the camera's clearance cuts
+ * them with their wall.  They are no ground for a battle.
+ * BMAP_NO_CLIFF_FOOT: none are made.
+ */
+#define FOOT_BACK 0.25f             /* the face stands this far behind its wall */
+#define FOOT_PROBE 1.0f             /* the ground is looked for this far behind the foot */
+#define FOOT_NEAR 1.5f              /* ... and counts within this height of it */
+#define FOOT_CELL 32.0f             /* the search grid, map units */
+
+typedef struct { float p[3], u, v, c[4]; } FootPt;
+typedef struct {
+    FootPt q[3];
+    unsigned wall;                  /* the wall's triangle */
+    float n[3], nh[2];              /* the wall's front normal, and its level part (unit) */
+    float m[3];                     /* the middle of the foot's line: where the picture ends */
+    int band;                       /* the picture's repeat the foot lies in */
+    u8 odd;                         /* ... a mirrored one */
+    int ground;                     /* the ground's triangle behind the foot; -1 none */
+    float gd;                       /* ... and how far its height is from the foot's */
+} FootPiece;
+
+/* The part of a polygon with v >= a (above) or v <= a. */
+static int foot_clip(const FootPt *in, int n, float a, int above, FootPt *out)
+{
+    int i, k = 0;
+
+    for (i = 0; i < n; i++) {
+        const FootPt *p = &in[i], *q = &in[(i + 1) % n];
+        const int pin = above ? p->v >= a : p->v <= a, qin = above ? q->v >= a : q->v <= a;
+
+        if (pin) {
+            out[k++] = *p;
+        }
+        if (pin != qin) {
+            const float t = (a - p->v) / (q->v - p->v);
+            FootPt r;
+            int j;
+
+            for (j = 0; j < 3; j++) {
+                r.p[j] = p->p[j] + t * (q->p[j] - p->p[j]);
+            }
+            for (j = 0; j < 4; j++) {
+                r.c[j] = p->c[j] + t * (q->c[j] - p->c[j]);
+            }
+            r.u = p->u + t * (q->u - p->u);
+            r.v = a;
+            out[k++] = r;
+        }
+    }
+    return k;
+}
+
+static int back_cliff_feet(Ctx *c)
+{
+    const size_t ntag = c->ntag;
+    FootPiece *pc = NULL;
+    unsigned *start = NULL, *idx = NULL;
+    size_t npc = 0, cap = 0, i;
+    float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
+    unsigned on_ground = 0, on_rock = 0, on_under = 0;
+    int rc = 0, gw, gh, k;
+
+    if (getenv("BMAP_NO_CLIFF_FOOT") != NULL) {
+        return 0;
+    }
+    /* the feet: each wall face's part under its picture's ragged rows */
+    for (i = 0; i < ntag; i++) {
+        const TexEnt *e = tri_tex(c, i);
+        const TriTag *t = &c->tag[i];
+        const BmapVertex *v = &c->v[i * 3u];
+        float n[3], len, nl, vmin, vmax;
+        u8 flags;
+        int b, b0, b1;
+
+        if (e == NULL || e->foot <= 0.0f || t->bb != 0 || v[0].obj != 0u) {
+            continue;
+        }
+        n[0] = (v[1].y - v[0].y) * (v[2].z - v[0].z) - (v[1].z - v[0].z) * (v[2].y - v[0].y);
+        n[1] = (v[1].z - v[0].z) * (v[2].x - v[0].x) - (v[1].x - v[0].x) * (v[2].z - v[0].z);
+        n[2] = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[1].y - v[0].y) * (v[2].x - v[0].x);
+        len = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        if (len < 1e-6f) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            n[k] = (t->cull == 2u ? -n[k] : n[k]) / len;
+        }
+        nl = sqrtf(n[0] * n[0] + n[2] * n[2]);
+        if (fabsf(n[1]) > 0.9f || nl < 1e-4f) {
+            continue;                   /* (a level face: no wall) */
+        }
+        flags = c->texrefs[t->tex].flags;
+        vmin = fminf(v[0].v, fminf(v[1].v, v[2].v));
+        vmax = fmaxf(v[0].v, fmaxf(v[1].v, v[2].v));
+        b0 = (int)floorf(vmin + 1e-5f);
+        b1 = (int)floorf(vmax - 1e-5f);
+        if (!(flags & 2u)) {
+            b0 = b1 = 0;                /* (a picture that does not repeat) */
+        }
+        if (b1 - b0 > 8) {
+            continue;
+        }
+        for (b = b0; b <= b1; b++) {
+            const int odd = (flags & 8u) != 0u && (b & 1) != 0;
+            /* (the face is twice the foot's height: a camera under the foot looks up through the teeth and past a
+             * face that is only as high as they are) */
+            const float from = fmaxf(2.0f * e->foot - 1.0f, 0.0f);
+            const float a0 = odd ? (float)b : (float)b + from, a1 = odd ? (float)(b + 1) - from : (float)(b + 1);
+            const float end = odd ? (float)b : (float)(b + 1);          /* (where the picture ends) */
+            FootPt in[3], p1[8], p2[8];
+            float m[3] = { 0.0f, 0.0f, 0.0f };
+            int n1, n2, j, on = 0, low = 0;
+
+            for (j = 0; j < 3; j++) {
+                in[j].p[0] = v[j].x;
+                in[j].p[1] = v[j].y;
+                in[j].p[2] = v[j].z;
+                in[j].u = v[j].u;
+                in[j].v = v[j].v;
+                in[j].c[0] = (float)v[j].r;
+                in[j].c[1] = (float)v[j].g;
+                in[j].c[2] = (float)v[j].b;
+                in[j].c[3] = (float)v[j].a;
+            }
+            n1 = foot_clip(in, 3, a0, 1, p1);
+            n2 = n1 >= 3 ? foot_clip(p1, n1, a1, 0, p2) : 0;
+            if (n2 < 3) {
+                continue;
+            }
+            for (j = 0; j < n2; j++) {
+                if (fabsf(p2[j].v - end) < 1e-4f) {
+                    m[0] += p2[j].p[0];
+                    m[1] += p2[j].p[1];
+                    m[2] += p2[j].p[2];
+                    on++;
+                }
+                if (p2[j].p[1] < p2[low].p[1]) {
+                    low = j;
+                }
+            }
+            if (on > 0) {
+                m[0] /= (float)on;
+                m[1] /= (float)on;
+                m[2] /= (float)on;
+            } else {
+                memcpy(m, p2[low].p, sizeof m);
+            }
+            for (j = 1; j + 1 < n2; j++) {
+                FootPiece *np;
+
+                if (npc == cap) {
+                    FootPiece *g = (FootPiece *)realloc(pc, (cap ? cap * 2u : 1024u) * sizeof *pc);
+
+                    if (g == NULL) {
+                        rc = -1;
+                        goto done;
+                    }
+                    pc = g;
+                    cap = cap ? cap * 2u : 1024u;
+                }
+                np = &pc[npc++];
+                np->q[0] = p2[0];
+                np->q[1] = p2[j];
+                np->q[2] = p2[j + 1];
+                np->wall = (unsigned)i;
+                memcpy(np->n, n, sizeof np->n);
+                np->nh[0] = n[0] / nl;
+                np->nh[1] = n[2] / nl;
+                memcpy(np->m, m, sizeof np->m);
+                np->band = b;
+                np->odd = (u8)odd;
+                np->ground = -1;
+                np->gd = 1e30f;
+                lo[0] = fminf(lo[0], m[0] - np->nh[0] * FOOT_PROBE);
+                hi[0] = fmaxf(hi[0], m[0] - np->nh[0] * FOOT_PROBE);
+                lo[1] = fminf(lo[1], m[2] - np->nh[1] * FOOT_PROBE);
+                hi[1] = fmaxf(hi[1], m[2] - np->nh[1] * FOOT_PROBE);
+            }
+        }
+    }
+    if (npc == 0u) {
+        goto done;
+    }
+    /* the feet's places by cell (a counting sort), for the ground's faces to find the ones over them */
+    gw = (int)floorf((hi[0] - lo[0]) / FOOT_CELL) + 1;
+    gh = (int)floorf((hi[1] - lo[1]) / FOOT_CELL) + 1;
+    start = (unsigned *)calloc((size_t)gw * (size_t)gh + 2u, sizeof *start);
+    idx = (unsigned *)malloc(npc * sizeof *idx);
+    if (start == NULL || idx == NULL) {
+        rc = -1;
+        goto done;
+    }
+#define FOOT_AT(p) ((int)floorf(((p)->m[2] - (p)->nh[1] * FOOT_PROBE - lo[1]) / FOOT_CELL) * gw \
+                    + (int)floorf(((p)->m[0] - (p)->nh[0] * FOOT_PROBE - lo[0]) / FOOT_CELL))
+    for (i = 0; i < npc; i++) {
+        start[FOOT_AT(&pc[i]) + 2]++;
+    }
+    for (i = 2; i < (size_t)gw * (size_t)gh + 2u; i++) {
+        start[i] += start[i - 1u];
+    }
+    for (i = 0; i < npc; i++) {
+        idx[start[FOOT_AT(&pc[i]) + 1]++] = (unsigned)i;
+    }
+#undef FOOT_AT
+    /*
+     * The ground behind each foot: a solid face of the map's mesh that looks up (no sheet, no cut-out, no rock
+     * picture with a foot of its own).  Under a row of teeth it counts at the foot's height (within FOOT_NEAR:
+     * the cliff stands on it).  Under a band picture's foot it counts at any depth below, the nearest one: a
+     * cave wall's foot hangs over the floor, which goes on under it (Wellspring Cave's walls end 4 over a floor
+     * that reaches 16 behind them), and that floor is what the field's camera sees through the band.
+     */
+    for (i = 0; i < ntag; i++) {
+        const BmapVertex *v = &c->v[i * 3u];
+        const TriTag *t = &c->tag[i];
+        const TexEnt *e = tri_tex(c, i);
+        const float x0 = fminf(v[0].x, fminf(v[1].x, v[2].x)), x1 = fmaxf(v[0].x, fmaxf(v[1].x, v[2].x));
+        const float z0 = fminf(v[0].z, fminf(v[1].z, v[2].z)), z1 = fmaxf(v[0].z, fmaxf(v[1].z, v[2].z));
+        const float ny = (v[1].z - v[0].z) * (v[2].x - v[0].x) - (v[1].x - v[0].x) * (v[2].z - v[0].z);
+        const float nx = (v[1].y - v[0].y) * (v[2].z - v[0].z) - (v[1].z - v[0].z) * (v[2].y - v[0].y);
+        const float nz = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[1].y - v[0].y) * (v[2].x - v[0].x);
+        int cx, cz, cx0, cx1, cz0, cz1;
+
+        if (t->bb != 0 || v[0].obj != 0u || t->translucent || t->tex < 0 || e == NULL || e->cutout || e->partial || e->foot > 0.0f
+            || x1 < lo[0] || x0 > hi[0] || z1 < lo[1] || z0 > hi[1] || fabsf(ny) < 0.7f * sqrtf(nx * nx + ny * ny + nz * nz)) {
+            continue;
+        }
+        cx0 = (int)floorf((fmaxf(x0, lo[0]) - lo[0]) / FOOT_CELL);
+        cx1 = (int)floorf((fminf(x1, hi[0]) - lo[0]) / FOOT_CELL);
+        cz0 = (int)floorf((fmaxf(z0, lo[1]) - lo[1]) / FOOT_CELL);
+        cz1 = (int)floorf((fminf(z1, hi[1]) - lo[1]) / FOOT_CELL);
+        for (cz = cz0; cz <= cz1; cz++) {
+            for (cx = cx0; cx <= cx1; cx++) {
+                unsigned q;
+
+                for (q = start[cz * gw + cx]; q < start[cz * gw + cx + 1]; q++) {
+                    FootPiece *p = &pc[idx[q]];
+                    float h;
+
+                    if (shore_height(v, p->m[0] - p->nh[0] * FOOT_PROBE, p->m[2] - p->nh[1] * FOOT_PROBE, &h)
+                        && h - p->m[1] <= FOOT_NEAR && (p->m[1] - h <= FOOT_NEAR || tri_tex(c, p->wall)->foot_band)
+                        && fabsf(h - p->m[1]) < p->gd) {
+                        p->ground = (int)i;
+                        p->gd = fabsf(h - p->m[1]);
+                    }
+                }
+            }
+        }
+    }
+    /* the faces */
+    for (i = 0; i < npc; i++) {
+        const FootPiece *p = &pc[i];
+        const float foot = tri_tex(c, p->wall)->foot;
+        TriTag tag = c->tag[p->wall];
+        BmapVertex g[3], t[3];
+        float pos[3][3];
+        float gd = 0.0f;
+
+        if (p->ground >= 0) {
+            const u8 far = tag.far, cull = tag.cull;
+
+            memcpy(g, &c->v[(size_t)p->ground * 3u], sizeof g);
+            tag = c->tag[p->ground];
+            tag.far = far;
+            tag.cull = cull;
+            tag.keep = 0;
+            gd = (g[1].x - g[0].x) * (g[2].z - g[0].z) - (g[2].x - g[0].x) * (g[1].z - g[0].z);
+        }
+        for (k = 0; k < 3; k++) {
+            const FootPt *q = &p->q[k];
+
+            memset(&t[k], 0, sizeof t[k]);
+            t[k].x = q->p[0] - p->n[0] * FOOT_BACK;
+            t[k].y = q->p[1] - p->n[1] * FOOT_BACK;
+            t[k].z = q->p[2] - p->n[2] * FOOT_BACK;
+            if (p->ground >= 0 && fabsf(gd) > 1e-3f) {
+                /* the ground's picture where the ground would lie, folded down behind the wall: as far in as the
+                 * place is over the foot's line */
+                const float up = fmaxf(q->p[1] - p->m[1], 0.0f);
+                const float x = q->p[0] - p->nh[0] * up, z = q->p[2] - p->nh[1] * up;
+                const float w1 = ((x - g[0].x) * (g[2].z - g[0].z) - (g[2].x - g[0].x) * (z - g[0].z)) / gd;
+                const float w2 = ((g[1].x - g[0].x) * (z - g[0].z) - (x - g[0].x) * (g[1].z - g[0].z)) / gd;
+                const float c1 = fminf(fmaxf(w1, 0.0f), 1.0f), c2 = fminf(fmaxf(w2, 0.0f), 1.0f - c1);
+
+                t[k].u = g[0].u + w1 * (g[1].u - g[0].u) + w2 * (g[2].u - g[0].u);
+                t[k].v = g[0].v + w1 * (g[1].v - g[0].v) + w2 * (g[2].v - g[0].v);
+                t[k].r = (u8)((float)g[0].r + c1 * (float)(g[1].r - g[0].r) + c2 * (float)(g[2].r - g[0].r) + 0.5f);
+                t[k].g = (u8)((float)g[0].g + c1 * (float)(g[1].g - g[0].g) + c2 * (float)(g[2].g - g[0].g) + 0.5f);
+                t[k].b = (u8)((float)g[0].b + c1 * (float)(g[1].b - g[0].b) + c2 * (float)(g[2].b - g[0].b) + 0.5f);
+                t[k].a = g[0].a;
+            } else {
+                /* the rock going on: the wall's picture from its top */
+                const float w = q->v - (float)p->band;
+                const float f = fmaxf((p->odd ? 1.0f - w : w) - foot, 0.0f);
+
+                t[k].u = q->u;
+                t[k].v = (float)p->band + (p->odd ? 1.0f - f : f);
+                t[k].r = (u8)(q->c[0] + 0.5f);
+                t[k].g = (u8)(q->c[1] + 0.5f);
+                t[k].b = (u8)(q->c[2] + 0.5f);
+                t[k].a = (u8)(q->c[3] + 0.5f);
+            }
+            pos[k][0] = t[k].x;
+            pos[k][1] = t[k].y;
+            pos[k][2] = t[k].z;
+        }
+        if (p->ground >= 0 && fabsf(gd) > 1e-3f) {
+            on_ground++;
+            on_under += p->gd > FOOT_NEAR;
+        } else {
+            tag = c->tag[p->wall];
+            on_rock++;
+        }
+        if (add_tri_raw(c, t, &tag, pos, 0, 0) != 0) {
+            rc = -1;
+            goto done;
+        }
+        c->tag[c->ntag - 1u] = tag;         /* (the wall's or the ground's own tag, whatever is being added now) */
+    }
+    if (getenv("BMAP_PLACE_LOG") != NULL) {
+        fprintf(stderr, "bmap: cliff feet: %u faces behind ragged feet: %u show the ground the cliff stands on, %u the rock going on"
+                " (%u of the ground ones: the floor that goes on under a band wall's foot)\n",
+                (unsigned)npc, on_ground, on_rock, on_under);
+    }
+done:
+    free(pc);
+    free(start);
+    free(idx);
+    return rc;
+}
+
+/*
  * Ground that lies under where the game has people walk comes up to it.
  *
  * Under a see-through sheet at the ground's height (the rails in Pinwheel
@@ -6641,6 +7362,346 @@ done:
     free(state);
     free(to);
     return 0;
+}
+
+/*
+ * A ledge with no side gets one.
+ *
+ * The maps lay their level ground in layers a little apart: a town's paving 2 units under its grass, a path
+ * under the ground beside it.  Where the higher ground ends over the lower one the map has a face between the
+ * two only where the field's camera would see it.  A battle's low camera looks in under the higher ground's
+ * edge from the other side: in Lacunosa Town through the 2 units between the paving and the grass behind a
+ * bench, to the sea and a cliff 80 units lower.  Of the 107 places a battle was looked at in, 26 have such an
+ * edge within 400 units of the battle, 0.6 to 4 units high.
+ *
+ * So: an edge of the map's own solid level ground gets a face from the edge straight down to the lower ground
+ * where, LEDGE_OUT out from the edge,
+ *   - the map's solid level ground lies LEDGE_MIN to LEDGE_MAX units lower, and none lies higher than that
+ *     (the same ground going on, a layer on it, ground over it);
+ *   - no face that is not level stands at the edge between the two heights: a solid one of the map or of a
+ *     model (a wall, a slope down from the edge), or a cut-out one of the map's own mesh (a rock wall's
+ *     picture has a ragged see-through foot).
+ * The face shows the higher ground's own picture folded down over the edge, in the edge's own colours, and
+ * looks out over the lower ground.  An edge is tried a stretch at a time (LEDGE_STEP), so a ledge that is
+ * open on a part of its length is closed on that part.
+ * A sheet the map lays over the ground is no higher ground and gets no side: ground lies under its middle (a
+ * drain's grate 4 units over Lacunosa's paving: with sides it was a stone box).  It is a floor picture, and
+ * the battle sets it down onto the ground (bmap_place.c, lay_decals).
+ * BMAP_NO_LEDGE_SIDE=1: the map as it is.
+ */
+#define LEDGE_MIN 0.5f
+#define LEDGE_MAX 4.0f
+#define LEDGE_OUT 0.5f
+#define LEDGE_STEP 2.0f
+#define LEDGE_CELL 32.0f
+#define LEDGE_WALL 0.6f             /* a wall counts this far from the edge */
+#define LEDGE_SHEET 6.0f            /* a sheet over the ground: ground this far under its middle (DECAL_MAX_H) */
+
+typedef struct { int ax, az, bx, bz, y; unsigned edge; } LedgeKey;
+typedef struct { BmapVertex t[3]; TriTag tag; } LedgeFace;
+
+static int ledge_key_cmp(const void *pa, const void *pb)
+{
+    return memcmp(pa, pb, offsetof(LedgeKey, edge));
+}
+
+/* A corner of a ledge's side: the place (x, y, z), with the ground triangle g's picture at (ux, uz) and its colour
+ * at (x, z). */
+static void ledge_corner(BmapVertex *o, const BmapVertex *g, float gd, float x, float y, float z, float ux, float uz)
+{
+    const float w1 = ((ux - g[0].x) * (g[2].z - g[0].z) - (g[2].x - g[0].x) * (uz - g[0].z)) / gd;
+    const float w2 = ((g[1].x - g[0].x) * (uz - g[0].z) - (ux - g[0].x) * (g[1].z - g[0].z)) / gd;
+    const float k1 = ((x - g[0].x) * (g[2].z - g[0].z) - (g[2].x - g[0].x) * (z - g[0].z)) / gd;
+    const float k2 = ((g[1].x - g[0].x) * (z - g[0].z) - (x - g[0].x) * (g[1].z - g[0].z)) / gd;
+    const float c1 = fminf(fmaxf(k1, 0.0f), 1.0f), c2 = fminf(fmaxf(k2, 0.0f), 1.0f - c1);
+
+    memset(o, 0, sizeof *o);
+    o->x = x;
+    o->y = y;
+    o->z = z;
+    o->u = g[0].u + w1 * (g[1].u - g[0].u) + w2 * (g[2].u - g[0].u);
+    o->v = g[0].v + w1 * (g[1].v - g[0].v) + w2 * (g[2].v - g[0].v);
+    o->r = (u8)((float)g[0].r + c1 * (float)(g[1].r - g[0].r) + c2 * (float)(g[2].r - g[0].r) + 0.5f);
+    o->g = (u8)((float)g[0].g + c1 * (float)(g[1].g - g[0].g) + c2 * (float)(g[2].g - g[0].g) + 0.5f);
+    o->b = (u8)((float)g[0].b + c1 * (float)(g[1].b - g[0].b) + c2 * (float)(g[2].b - g[0].b) + 0.5f);
+    o->a = g[0].a;
+}
+
+static int side_open_ledges(Ctx *c)
+{
+    const size_t ntag = c->ntag;
+    u8 *kind = NULL;                /* a triangle: 1 the map's solid level ground, 2 another solid face */
+    u8 *shared = NULL;              /* an edge (triangle * 3 + corner) that another ground triangle at its height has too */
+    LedgeKey *keys = NULL;
+    unsigned *start = NULL, *gend = NULL, *idx = NULL;
+    LedgeFace *faces = NULL;
+    size_t nkeys = 0, nfaces = 0, cap = 0, i, nground = 0;
+    float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
+    double length = 0.0;
+    const clock_t t_start = clock();
+    int rc = 0, gw, gh, k, pass;
+
+    if (getenv("BMAP_NO_LEDGE_SIDE") != NULL || ntag == 0u) {
+        return 0;
+    }
+    kind = (u8 *)calloc(ntag, 1);
+    shared = (u8 *)calloc(ntag, 3);
+    if (kind == NULL || shared == NULL) {
+        rc = -1;
+        goto done;
+    }
+    for (i = 0; i < ntag; i++) {
+        const BmapVertex *v = &c->v[i * 3u];
+        const TriTag *t = &c->tag[i];
+        const TexEnt *e = tri_tex(c, i);
+
+        if (t->bb != 0 || t->translucent) {
+            continue;
+        }
+        if (e != NULL && (e->cutout || e->partial)) {
+            /* a cut-out picture: no ground; a wall where the map's own mesh stands it up (a rock wall's picture
+             * with a ragged foot is one) */
+            if (v[0].obj == 0u && (fabsf(v[1].y - v[0].y) > 0.01f || fabsf(v[2].y - v[0].y) > 0.01f)) {
+                kind[i] = 2u;
+            }
+            continue;
+        }
+        if (e != NULL && coast_level(c, i) && !water_picture(c, i)) {
+            kind[i] = 1u;
+            nground++;
+            for (k = 0; k < 3; k++) {
+                lo[0] = fminf(lo[0], v[k].x); hi[0] = fmaxf(hi[0], v[k].x);
+                lo[1] = fminf(lo[1], v[k].z); hi[1] = fmaxf(hi[1], v[k].z);
+            }
+        } else if (fabsf(v[1].y - v[0].y) > 0.01f || fabsf(v[2].y - v[0].y) > 0.01f) {
+            kind[i] = 2u;
+        }
+    }
+    if (nground == 0u) {
+        goto done;
+    }
+    /* the edges two ground triangles at one height share: no ledge */
+    keys = (LedgeKey *)malloc(nground * 3u * sizeof *keys);
+    if (keys == NULL) {
+        rc = -1;
+        goto done;
+    }
+    for (i = 0; i < ntag; i++) {
+        const BmapVertex *v = &c->v[i * 3u];
+
+        for (k = 0; kind[i] == 1u && k < 3; k++) {
+            const BmapVertex *p = &v[k], *q = &v[(k + 1) % 3];
+            const int px = (int)lroundf(p->x * 4.0f), pz = (int)lroundf(p->z * 4.0f);
+            const int qx = (int)lroundf(q->x * 4.0f), qz = (int)lroundf(q->z * 4.0f);
+            const int first = px < qx || (px == qx && pz <= qz);
+            LedgeKey *e = &keys[nkeys++];
+
+            memset(e, 0, sizeof *e);
+            e->ax = first ? px : qx; e->az = first ? pz : qz;
+            e->bx = first ? qx : px; e->bz = first ? qz : pz;
+            e->y = (int)lroundf(p->y * 4.0f);
+            e->edge = (unsigned)(i * 3u + (size_t)k);
+        }
+    }
+    qsort(keys, nkeys, sizeof *keys, ledge_key_cmp);
+    for (i = 1; i < nkeys; i++) {
+        if (ledge_key_cmp(&keys[i - 1u], &keys[i]) == 0) {
+            shared[keys[i - 1u].edge] = shared[keys[i].edge] = 1u;
+        }
+    }
+    free(keys);
+    keys = NULL;
+    /* the solid faces by cell (a face is in every cell its box, LEDGE_WALL wider, touches): a cell's ground
+     * first, start..gend, then its other faces, gend..the next cell's start */
+    gw = (int)floorf((hi[0] - lo[0]) / LEDGE_CELL) + 1;
+    gh = (int)floorf((hi[1] - lo[1]) / LEDGE_CELL) + 1;
+    start = (unsigned *)calloc((size_t)gw * (size_t)gh + 2u, sizeof *start);
+    gend = (unsigned *)malloc(((size_t)gw * (size_t)gh + 1u) * sizeof *gend);
+    if (start == NULL || gend == NULL) {
+        rc = -1;
+        goto done;
+    }
+    for (pass = 0; pass < 3; pass++) {
+        for (i = 0; i < ntag; i++) {
+            const BmapVertex *v = &c->v[i * 3u];
+            const float x0 = fminf(v[0].x, fminf(v[1].x, v[2].x)) - LEDGE_WALL, x1 = fmaxf(v[0].x, fmaxf(v[1].x, v[2].x)) + LEDGE_WALL;
+            const float z0 = fminf(v[0].z, fminf(v[1].z, v[2].z)) - LEDGE_WALL, z1 = fmaxf(v[0].z, fmaxf(v[1].z, v[2].z)) + LEDGE_WALL;
+            int cx, cz, cx0, cx1, cz0, cz1;
+
+            if (kind[i] == 0u || (pass > 0 && kind[i] != (u8)pass) || x1 < lo[0] || x0 > hi[0] || z1 < lo[1] || z0 > hi[1]) {
+                continue;
+            }
+            cx0 = (int)floorf((fmaxf(x0, lo[0]) - lo[0]) / LEDGE_CELL);
+            cx1 = (int)floorf((fminf(x1, hi[0]) - lo[0]) / LEDGE_CELL);
+            cz0 = (int)floorf((fmaxf(z0, lo[1]) - lo[1]) / LEDGE_CELL);
+            cz1 = (int)floorf((fminf(z1, hi[1]) - lo[1]) / LEDGE_CELL);
+            for (cz = cz0; cz <= cz1; cz++) {
+                for (cx = cx0; cx <= cx1; cx++) {
+                    if (pass == 0) {
+                        start[cz * gw + cx + 1]++;
+                    } else {
+                        idx[start[cz * gw + cx]++] = (unsigned)i;
+                    }
+                }
+            }
+        }
+        if (pass == 0) {
+            for (k = 0; k < gw * gh; k++) {
+                start[k + 1] += start[k];
+            }
+            idx = (unsigned *)malloc(((size_t)start[gw * gh] + 1u) * sizeof *idx);
+            if (idx == NULL) {
+                rc = -1;
+                goto done;
+            }
+        } else if (pass == 1) {
+            memcpy(gend, start, (size_t)gw * (size_t)gh * sizeof *gend);   /* (where each cell's ground ends) */
+        } else {
+            for (k = gw * gh; k > 0; k--) {         /* (the fill moved each cell's start to its end) */
+                start[k] = start[k - 1];
+            }
+            start[0] = 0u;
+        }
+    }
+    /* the ledges */
+    for (i = 0; i < ntag; i++) {
+        const BmapVertex *v = &c->v[i * 3u];
+        const float y = v[0].y;
+        const float gd = (v[1].x - v[0].x) * (v[2].z - v[0].z) - (v[2].x - v[0].x) * (v[1].z - v[0].z);
+        int sheet = 0;
+
+        if (kind[i] == 1u) {
+            /* a sheet laid over the ground (ground under its middle: a floor picture, bmap_place.c lay_decals sets
+             * it down) is no higher ground */
+            const float mx = (v[0].x + v[1].x + v[2].x) / 3.0f, mz = (v[0].z + v[1].z + v[2].z) / 3.0f;
+            const int cx = (int)floorf((mx - lo[0]) / LEDGE_CELL), cz = (int)floorf((mz - lo[1]) / LEDGE_CELL);
+            unsigned s;
+
+            for (s = start[cz * gw + cx]; !sheet && s < gend[cz * gw + cx]; s++) {
+                const BmapVertex *g = &c->v[(size_t)idx[s] * 3u];
+
+                sheet = idx[s] != (unsigned)i && g[0].y < y - 0.05f && g[0].y >= y - LEDGE_SHEET
+                        && level_over(g[0].x, g[0].z, g[1].x, g[1].z, g[2].x, g[2].z, mx, mz);
+            }
+        }
+        for (k = 0; kind[i] == 1u && !sheet && k < 3; k++) {
+            const BmapVertex *p = &v[k], *q = &v[(k + 1) % 3], *r = &v[(k + 2) % 3];
+            const float ex = q->x - p->x, ez = q->z - p->z, len = sqrtf(ex * ex + ez * ez);
+            float ox, oz, run_h = 0.0f;
+            int n, j, run = -1, flip;
+
+            if (shared[i * 3u + (size_t)k] || len < 1e-3f) {
+                continue;
+            }
+            ox = ez / len;
+            oz = -ex / len;
+            flip = ox * (r->x - p->x) + oz * (r->z - p->z) > 0.0f;      /* (out: away from the triangle's third corner) */
+            if (flip) {
+                ox = -ox;
+                oz = -oz;
+            }
+            n = (int)ceilf(len / LEDGE_STEP);
+            for (j = 0; j <= n; j++) {
+                float h = -1e30f;
+                int open = 0;
+
+                if (j < n) {
+                    const float f = ((float)j + 0.5f) / (float)n;
+                    const float mx = p->x + ex * f, mz = p->z + ez * f, px = mx + ox * LEDGE_OUT, pz = mz + oz * LEDGE_OUT;
+                    const int cx = (int)floorf((px - lo[0]) / LEDGE_CELL), cz = (int)floorf((pz - lo[1]) / LEDGE_CELL);
+                    const int wx = (int)floorf((mx - lo[0]) / LEDGE_CELL), wz = (int)floorf((mz - lo[1]) / LEDGE_CELL);
+                    unsigned s;
+
+                    open = cx >= 0 && cz >= 0 && cx < gw && cz < gh && wx >= 0 && wz >= 0 && wx < gw && wz < gh;
+                    for (s = open ? start[cz * gw + cx] : 0u; open && s < gend[cz * gw + cx]; s++) {
+                        const BmapVertex *g = &c->v[(size_t)idx[s] * 3u];
+
+                        if (idx[s] != (unsigned)i && level_over(g[0].x, g[0].z, g[1].x, g[1].z, g[2].x, g[2].z, px, pz)) {
+                            if (g[0].y > y - LEDGE_MIN) {
+                                open = 0;           /* (ground at the edge's own height there, or a layer, or higher) */
+                            } else if (g[0].y >= y - LEDGE_MAX && g[0].y > h) {
+                                h = g[0].y;
+                            }
+                        }
+                    }
+                    open = open && h > -1e29f;
+                    for (s = open ? gend[wz * gw + wx] : 0u; open && s < start[wz * gw + wx + 1]; s++) {
+                        const BmapVertex *g = &c->v[(size_t)idx[s] * 3u];
+                        const float mid = (y + h) * 0.5f;
+
+                        if (fminf(g[0].y, fminf(g[1].y, g[2].y)) <= mid && fmaxf(g[0].y, fmaxf(g[1].y, g[2].y)) >= mid
+                            && fminf(g[0].x, fminf(g[1].x, g[2].x)) - LEDGE_WALL <= mx && fmaxf(g[0].x, fmaxf(g[1].x, g[2].x)) + LEDGE_WALL >= mx
+                            && fminf(g[0].z, fminf(g[1].z, g[2].z)) - LEDGE_WALL <= mz && fmaxf(g[0].z, fmaxf(g[1].z, g[2].z)) + LEDGE_WALL >= mz) {
+                            open = 0;               /* (a wall stands there) */
+                        }
+                    }
+                }
+                if (run >= 0 && (!open || fabsf(h - run_h) > 0.01f)) {
+                    /* the stretch run..j of the edge's n: its side, two triangles that look out */
+                    const float f0 = (float)run / (float)n, f1 = (float)j / (float)n, drop = y - run_h;
+                    const float ax = p->x + ex * f0, az = p->z + ez * f0, bx = p->x + ex * f1, bz = p->z + ez * f1;
+                    /* (a, b, b down) looks along (ez, -ex) when the ground's own corners turn the way that looks up */
+                    const int swap = (gd > 0.0f) != (flip != 0);
+                    BmapVertex a, b, ad, bd;
+                    LedgeFace *f;
+
+                    if (nfaces + 2u > cap) {
+                        LedgeFace *g = (LedgeFace *)realloc(faces, (cap ? cap * 2u : 256u) * sizeof *faces);
+
+                        if (g == NULL) {
+                            rc = -1;
+                            goto done;
+                        }
+                        faces = g;
+                        cap = cap ? cap * 2u : 256u;
+                    }
+                    ledge_corner(&a, v, gd, ax, y, az, ax, az);
+                    ledge_corner(&b, v, gd, bx, y, bz, bx, bz);
+                    ledge_corner(&ad, v, gd, ax, run_h, az, ax + ox * drop, az + oz * drop);
+                    ledge_corner(&bd, v, gd, bx, run_h, bz, bx + ox * drop, bz + oz * drop);
+                    f = &faces[nfaces];
+                    f[0].tag = f[1].tag = c->tag[i];
+                    f[0].tag.keep = f[1].tag.keep = 0;
+                    f[0].t[0] = swap ? b : a; f[0].t[1] = swap ? a : b; f[0].t[2] = swap ? ad : bd;
+                    f[1].t[0] = swap ? b : a; f[1].t[1] = swap ? ad : bd; f[1].t[2] = swap ? bd : ad;
+                    nfaces += 2u;
+                    length += (double)(len * (f1 - f0));
+                    run = -1;
+                }
+                if (open && run < 0) {
+                    run = j;
+                    run_h = h;
+                }
+            }
+        }
+    }
+    for (i = 0; i < nfaces; i++) {
+        float pos[3][3];
+
+        for (k = 0; k < 3; k++) {
+            pos[k][0] = faces[i].t[k].x;
+            pos[k][1] = faces[i].t[k].y;
+            pos[k][2] = faces[i].t[k].z;
+        }
+        if (add_tri_raw(c, faces[i].t, &faces[i].tag, pos, 0, 0) != 0) {
+            rc = -1;
+            goto done;
+        }
+        c->tag[c->ntag - 1u] = faces[i].tag;
+    }
+    if (getenv("BMAP_PLACE_LOG") != NULL) {
+        fprintf(stderr, "bmap: ledges: %u faces down the side of %.0f units of ledge that had none (%.0f ms)\n", (unsigned)nfaces, length,
+                1000.0 * (double)(clock() - t_start) / CLOCKS_PER_SEC);
+    }
+done:
+    free(kind);
+    free(shared);
+    free(keys);
+    free(start);
+    free(gend);
+    free(idx);
+    free(faces);
+    return rc;
 }
 
 /* The cells of the map grid that load for a battle in `zone` (1 a cell): the zone's own, the cells of other zones
@@ -6961,6 +8022,15 @@ int bmap_build(BmapScene *s, unsigned zone, float px, float pz, int season, int 
 
         if (rcs == 0) {
             rcs = raise_sunk_ground(c);
+        }
+        if (rcs == 0) {
+            rcs = lower_shore_lips(c);
+        }
+        if (rcs == 0) {
+            rcs = back_cliff_feet(c);
+        }
+        if (rcs == 0) {
+            rcs = side_open_ledges(c);
         }
         if (rcs == 0) {
             rcs = spread_water_pictures(c);

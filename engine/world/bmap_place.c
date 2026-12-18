@@ -5235,6 +5235,21 @@ void bmap_place_spec(BmapScene *s, const BmapPlaceSpec *sp0)
         /* the trees first, among the map's own triangles: the grass that grows next is no tree, and its hundreds of
          * thousands of corners made this step several times as long */
         find_trees(s);
+        {
+            /* a part of the ground that slopes (BmapDraw.keep: a beach's shore strips) carries the tag 254: no
+             * tree's and no object's, so nothing takes it out, and not the map's own 0, so the camera's
+             * clearance does not cut a ball out of it as it does out of a wall (#80: the lip of a beach
+             * beside the camera went, and the sea lay against the sand in a wedge) */
+            unsigned kd, kv;
+
+            for (kd = 0; kd < s->nd; kd++) {
+                const BmapDraw *d = &s->d[kd];
+
+                for (kv = d->first; d->keep && kv < d->first + d->count && kv < s->nv; kv++) {
+                    s->v[kv].a = 254;
+                }
+            }
+        }
         tg1 = clock();
         if (grass != NULL) {
             grass_grow_fixed(s, grass, nd0, 16.0f * k);
