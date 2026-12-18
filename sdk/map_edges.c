@@ -99,6 +99,11 @@ static const EdgeFill k_fills[] = {
  * it.  Each recipe is written by hand, tile by tile (tools/map_edge_recipes.py, which says why).  `replace`: the
  * cell holds one of the game's filler blocks, and the built one takes its place (the sea under a new coast needs
  * the coast's foam; a filler sea that sat higher than the water beside it left a gap).
+ *
+ * Skyarrow Bridge's rows (grid 133) are patches: the game's own block with triangles of its model taken out and
+ * put in (sdk/map_blocks.c "p"), in place of that block.  On the south stairs the camera looks east, and a wide
+ * screen saw the sea under the band of trees north of the stairs, where the DS screen ends on land (#80).  The
+ * rows are made by tools/map_edge_recipes_skyarrow.py, which says what each triangle is.
  */
 typedef struct {
     unsigned short matrix;      /* the map grid */
@@ -109,6 +114,7 @@ typedef struct {
 
 static const BuiltCell k_built[] = {
 #include "map_edges_recipes.inc"
+#include "map_edges_skyarrow.inc"
 };
 
 /*
