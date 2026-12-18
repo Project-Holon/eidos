@@ -59,6 +59,8 @@ struct EidosPlatform {
     u32  ui_gen;                   /* the canvas generation last uploaded    */
     int  ui_gen_ok;
     int  ui_cw, ui_ch, ui_ck;      /* the canvas shown: size and scale       */
+    u32  ui_ov_gen;                /* the same for the layer over the canvas */
+    int  ui_ov_ok, ui_ov_w, ui_ov_h;   /* (eidos_platform_set_ui_over)       */
     const struct EidosUiCanvas *ui_canvas;  /* ... itself, this frame's; NULL none */
     int  m_pressed, m_released, m_rpressed, m_wheel;   /* this pump's edges  */
     /* the phone's on-screen controller (engine/ui/touchpad.c): its controls
@@ -2825,7 +2827,7 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
     p->ui_canvas = NULL;
     if (p->layout != EIDOS_LAYOUT_ONE || c == NULL || c->rgba == NULL ||
         c->w <= 0 || c->h <= 0 || c->k <= 0) {
-        eidos_gpu_one_canvas(p->gl, NULL, 0, 0, NULL);
+        eidos_gpu_one_canvas(p->gl, 0, NULL, 0, 0, NULL);
         p->ui_cw = p->ui_ch = p->ui_ck = 0;
         return;
     }
@@ -2850,8 +2852,35 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
         p->ui_ch = c->h;
         p->ui_ck = c->k;
         p->ui_canvas = c;
-        eidos_gpu_one_canvas(p->gl, up, c->w, c->h, &r);
+        eidos_gpu_one_canvas(p->gl, 0, up, c->w, c->h, &r);
     }
+}
+
+void eidos_platform_set_ui_over(EidosPlatform *p, const struct EidosUiCanvas *c)
+{
+    SDL_Rect r;
+    const u8 *up = NULL;
+
+    if (p == NULL || p->gl == NULL) {
+        return;
+    }
+    if (p->layout != EIDOS_LAYOUT_ONE || c == NULL || c->rgba == NULL ||
+        c->w <= 0 || c->h <= 0 || c->k <= 0) {
+        eidos_gpu_one_canvas(p->gl, 1, NULL, 0, 0, NULL);
+        return;
+    }
+    r.x = 0;
+    r.y = 0;
+    r.w = c->w * c->k;
+    r.h = c->h * c->k;
+    if (!p->ui_ov_ok || p->ui_ov_gen != c->generation || p->ui_ov_w != c->w || p->ui_ov_h != c->h) {
+        up = c->rgba;                           /* only when it changed */
+        p->ui_ov_gen = c->generation;
+        p->ui_ov_ok = 1;
+    }
+    p->ui_ov_w = c->w;
+    p->ui_ov_h = c->h;
+    eidos_gpu_one_canvas(p->gl, 1, up, c->w, c->h, &r);
 }
 
 int eidos_platform_world_active(const EidosPlatform *p)

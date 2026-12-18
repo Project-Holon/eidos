@@ -84,6 +84,7 @@
 #include "mod_loader.h"
 #include "bw_limits.h"
 #include "battle_handlers.h"
+#include "battle_gimmick.h"
 #include "trainer_mons.h"
 #include "shops.h"
 #include "item_heal.h"
@@ -1425,6 +1426,138 @@ static void boot_last_layout_keep(int layout)
  * at the DS shape and must not be fed a widened projection.  Outside layout
  * ONE everything is as before: a fallback view, no canvas, scale 1:1.
  */
+/*
+ * The battle gimmick's control in the two-screen layouts (docs/battle-
+ * gimmicks.md).  The one-screen layout's control is the interface's.  Here
+ * the game draws its own move menu on the lower screen, so the port adds the
+ * control to it: the gimmick's icon (engine/ui/gimmick_icons.c, 32 x 32 DS
+ * pixels) below the moves at the left, where the menu has nothing (a
+ * triple battle has its Shift button there and a rotation battle its
+ * rotate buttons: the icon takes another free place then).  Grey while
+ * off, in its colours while on.  R or a stylus tap on
+ * the icon switches it.  R is kept from the game while the control is up.
+ */
+#define DSGIM_SIZE 32
+static struct {
+    int up;             /* the control is on the lower screen this frame */
+    u32 kind;
+    int on;
+    int x, y;           /* its place, lower-screen pixels */
+    u32 prev_r;
+    int prev_touch;
+    u8 *save;           /* the lower screen's pixels under the icon, as last composed */
+    u32 save_sn;
+    int have_save;
+} g_dsgim;
+
+static void boot_ds_gimmick_step(void)
+{
+    BwInputState st;
+    u32 kind = 0, r;
+    int on = 0, rot = 0, press = 0;
+
+    if (!eidos_ui_ds_gimmick(0, &kind, &on, &rot)) {
+        if (g_dsgim.up) {
+            bw_input_set_host_mask(0);
+        }
+        g_dsgim.up = 0;
+        g_dsgim.have_save = 0;
+        g_dsgim.prev_r = 0;
+        g_dsgim.prev_touch = 0;
+        return;
+    }
+    /* below the moves at the left; a triple's Shift button is there, so the middle of the row; a rotation's
+     * two rotate buttons fill the row, so the free place right of the party's balls */
+    g_dsgim.x = rot == 3 ? 146 : rot == 2 ? 112 : 12;
+    g_dsgim.y = rot == 3 ? 127 : rot == 2 ? 156 : 154;
+    bw_input_set_host_mask(BW_KEY_R);
+    r = bw_input_player_buttons() & BW_KEY_R;
+    bw_input_current(&st);
+    if (g_dsgim.up) {
+        /* (a press that began before the menu came is not the control's) */
+        if (r != 0 && g_dsgim.prev_r == 0) {
+            press = 1;
+        }
+        if (st.touch && !g_dsgim.prev_touch && st.touch_x >= g_dsgim.x - 4 && st.touch_x < g_dsgim.x + DSGIM_SIZE + 4
+            && st.touch_y >= g_dsgim.y - 4 && st.touch_y < g_dsgim.y + DSGIM_SIZE + 4) {
+            press = 1;
+        }
+    }
+    g_dsgim.prev_r = r;
+    g_dsgim.prev_touch = st.touch;
+    if (press) {
+        (void)eidos_ui_ds_gimmick(1, &kind, &on, &rot);
+    }
+    g_dsgim.up = 1;
+    g_dsgim.kind = kind;
+    g_dsgim.on = on;
+}
+
+/* The control's icon on the lower screen's picture, before it is shown (boot_render's end). */
+static void boot_ds_gimmick_paint(BootRun *run)
+{
+    const UiImage *im;
+    u32 sn, x, y, i, j, side;
+    size_t stride;
+    u8 *at;
+
+    if (!g_dsgim.up || run->hi_n == 0u || run->hi_bottom == NULL) {
+        return;
+    }
+    im = ui_gimmick_icon(g_dsgim.kind, g_dsgim.on);
+    if (im == NULL || im->w != DSGIM_SIZE || im->h != DSGIM_SIZE) {
+        return;
+    }
+    if ((run->stale & 2u) != 0u) {
+        boot_screen_make(1);        /* the CPU's picture of the lower screen, where the GPU composes it or nothing changed */
+    }
+    sn = run->hi_sn[1];
+    side = DSGIM_SIZE * sn;
+    stride = (size_t)256 * sn * 4;
+    at = run->hi_bottom + (size_t)g_dsgim.y * sn * stride + (size_t)g_dsgim.x * sn * 4;
+    if (g_dsgim.save == NULL || g_dsgim.save_sn != sn) {
+        u8 *p = (u8 *)realloc(g_dsgim.save, (size_t)side * side * 4);
+
+        if (p == NULL) {
+            return;
+        }
+        g_dsgim.save = p;
+        g_dsgim.save_sn = sn;
+        g_dsgim.have_save = 0;
+    }
+    if ((run->stale & 2u) != 0u && g_dsgim.have_save) {
+        /* the picture is the last one, with the icon as it was: what was under it comes back first */
+        for (j = 0; j < side; j++) {
+            memcpy(at + j * stride, g_dsgim.save + (size_t)j * side * 4, (size_t)side * 4);
+        }
+    } else {
+        for (j = 0; j < side; j++) {
+            memcpy(g_dsgim.save + (size_t)j * side * 4, at + j * stride, (size_t)side * 4);
+        }
+        g_dsgim.have_save = 1;
+    }
+    for (y = 0; y < DSGIM_SIZE; y++) {
+        for (x = 0; x < DSGIM_SIZE; x++) {
+            const u8 *s = im->rgba + ((size_t)y * DSGIM_SIZE + x) * 4;
+
+            if (s[3] == 0) {
+                continue;
+            }
+            for (j = 0; j < sn; j++) {
+                u8 *d = at + ((size_t)y * sn + j) * stride + (size_t)x * sn * 4;
+
+                for (i = 0; i < sn; i++) {
+                    d[i * 4 + 0] = s[0];
+                    d[i * 4 + 1] = s[1];
+                    d[i * 4 + 2] = s[2];
+                    d[i * 4 + 3] = 255;
+                }
+            }
+        }
+    }
+    run->stale &= ~2u;      /* shown this frame */
+}
+
 static void boot_ui_frame(BootRun *run)
 {
     static int was_one = -1;
@@ -1448,12 +1581,18 @@ static void boot_ui_frame(BootRun *run)
             eidos_platform_text_mode(run->plat, 0);
             eidos_platform_set_view(run->plat, NULL);
             eidos_platform_set_ui_canvas(run->plat, NULL);
+            eidos_platform_set_ui_over(run->plat, NULL);
             eidos_platform_set_touch_controls(run->plat, NULL, 0);
             g3d_hw_set_view_scale(4096, 4096);
         }
     }
     if (!one) {
+        boot_ds_gimmick_step();
         return;
+    }
+    if (g_dsgim.up) {
+        g_dsgim.up = 0;         /* (the layout changed with the control up: the interface's is the control now) */
+        g_dsgim.have_save = 0;
     }
     memset(&in, 0, sizeof(in));
     memset(&view, 0, sizeof(view));
@@ -1548,6 +1687,7 @@ static void boot_ui_frame(BootRun *run)
         eidos_platform_text_mode(run->plat, eidos_ui_text_wanted());
         eidos_platform_set_view(run->plat, &view);
         eidos_platform_set_ui_canvas(run->plat, canvas);
+        eidos_platform_set_ui_over(run->plat, eidos_ui_over());    /* (the parts at the interface's own scale) */
         {
             /* the on-screen controller's controls, for the fingers on them */
             EidosTouchControl tc[EIDOS_TOUCH_CONTROLS_MAX];
@@ -2071,7 +2211,8 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
      * screens the GPU composes to it (not while the check compares) */
     gpu_check = boot_switch(&g_gpu_check, "EIDOS_G2D_GPU_CHECK") != NULL;
     g2d_gpu_export(run->gpu2d || gpu_check);
-    g2d_gpu_skip_cpu(run->gpu2d && !gpu_check);
+    /* (the two-screen layouts' gimmick control is painted on the CPU's lower screen: boot_ds_gimmick_paint) */
+    g2d_gpu_skip_cpu(run->gpu2d && !gpu_check && !g_dsgim.up);
     run->gpu2d3d = run->gpu2d && run->frame1x_valid && !run->gpu_real
                    && !gpu_check;
     need = boot_screens_needed(run, n, gpu_check);
@@ -2136,7 +2277,9 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
         for (slot = 0; slot < 2; slot++) {
             const G2dGpuFrame *f = g2d_gpu_frame(slot);
 
-            if (f != NULL && f->valid && run->hi_sn[f->screen] == 1u) {
+            if (f != NULL && f->valid && run->hi_sn[f->screen] == 1u && !(f->screen == 1 && g_dsgim.up)) {
+                /* (the lower screen under the two-screen layouts' gimmick control is the CPU's:
+                 * boot_ds_gimmick_paint) */
                 unsigned long long ts = bw_clock_ns();
 
                 (void)eidos_platform_gpu2d_show(run->plat, f, f->screen);
@@ -2157,6 +2300,7 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
             }
         }
     }
+    boot_ds_gimmick_paint(run);
     if (top_fresh) {
         boot_flash_watch(run, eidos_frame_count(&run->loop));
     }
@@ -3689,6 +3833,8 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
     /* The mods' moves, abilities and items that work like a built-in one
      * (sdk/battle_handlers.h), read with the same final mod list. */
     bw_bh_load();
+    /* and the battle gimmicks' tables (sdk/battle_gimmick.h) */
+    bw_gimmick_load();
     /* and a mod's move and item lines in the game's language (sdk/text_from.c) */
     bw_text_from_apply();
     /* (the move a preview plays is one there is, now the mods' limit is known) */

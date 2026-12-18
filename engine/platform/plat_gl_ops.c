@@ -26,8 +26,8 @@ static void op_present_panel(EidosGpu *g, int out_w, int out_h, const SDL_Rect d
 static void op_one_set(EidosGpu *g, int on, int world, int screen, const SDL_Rect *ds, int hide_2d,
                        int blur, int no_fade)
 { eidos_gl_one_set(gl(g), on, world, screen, ds, hide_2d, blur, no_fade); }
-static void op_one_canvas(EidosGpu *g, const unsigned char *rgba, int w, int h, const SDL_Rect *rect)
-{ eidos_gl_one_canvas(gl(g), rgba, w, h, rect); }
+static void op_one_canvas(EidosGpu *g, int layer, const unsigned char *rgba, int w, int h, const SDL_Rect *rect)
+{ eidos_gl_one_canvas(gl(g), layer, rgba, w, h, rect); }
 static void op_one_bottom(EidosGpu *g, int px) { eidos_gl_one_bottom(gl(g), px); }
 static void op_one_box(EidosGpu *g, const SDL_Rect *box) { eidos_gl_one_box(gl(g), box); }
 static int op_matches_3d(const EidosGpu *g, int screen, int out_w, int out_h)

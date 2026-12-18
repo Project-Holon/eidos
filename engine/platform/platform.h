@@ -482,6 +482,11 @@ int  eidos_platform_layout(const EidosPlatform *p);
 void eidos_platform_set_view(EidosPlatform *p, const struct EidosUiView *v);
 void eidos_platform_set_ui_canvas(EidosPlatform *p,
                                   const struct EidosUiCanvas *c);
+/* A second picture drawn over the canvas the same way, at its own k: the
+ * parts the interface keeps at its own scale while the canvas has the
+ * game's text scale (engine/ui/ui.c eidos_ui_over).  NULL: none. */
+void eidos_platform_set_ui_over(EidosPlatform *p,
+                                const struct EidosUiCanvas *c);
 int  eidos_platform_world_active(const EidosPlatform *p);
 /* The DS screens (bit 0 top, bit 1 bottom) whose 2D pictures this frame's
  * window can show.  only3d_screen: the screen whose 3D the GPU draws at the

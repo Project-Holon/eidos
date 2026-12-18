@@ -153,6 +153,8 @@ typedef union BwEventPayload {
     BwConfirmDone confirm_done;
     BwTradeLink   trade_link;
     BwBattleLink  battle_link;
+    BwBattleGimmick battle_gimmick;
+    BwBattleGimmick battle_gimmick_end;
 
     u8 bytes[BW_EVENT_PAYLOAD_MAX];
 } BwEventPayload;
@@ -212,6 +214,12 @@ typedef struct BwEventBinding {
  * call: no handler runs, no payload is built, and the row's apply runs
  * with an empty payload.  It finishes what another row started (a value a
  * handler chose at a check, written where the game uses it).
+ *
+ * A port row with a refuse function takes the call over when its `when`
+ * says so: the refuse function sets what the caller sees and the game's
+ * function does not run (a mod's item with no game effect, answered by the
+ * port at the party screen's check).  Rows before it have fired, so a mod's
+ * handler can still refuse first.
  */
 #define BW_EVENT_PORT 0u
 

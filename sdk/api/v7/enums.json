@@ -448,6 +448,16 @@
       "value": 131
     },
     {
+      "name": "EIDOS_EVENT_BATTLE_GIMMICK",
+      "c_name": "BW_EVENT_BATTLE_GIMMICK",
+      "value": 132
+    },
+    {
+      "name": "EIDOS_EVENT_BATTLE_GIMMICK_END",
+      "c_name": "BW_EVENT_BATTLE_GIMMICK_END",
+      "value": 133
+    },
+    {
       "name": "EIDOS_MOVE_SITE_FRONT_TILE",
       "c_name": "BW_MOVE_SITE_FRONT_TILE",
       "value": 0

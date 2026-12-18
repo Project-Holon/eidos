@@ -1204,6 +1204,46 @@ static void debug_a_until(u32 frame)
     }
 }
 
+/* Tests: EIDOS_DEBUG_SPARE="word,word,...": the spare word of the party's
+ * members' records (POKE_TOOL_PARAM 0x72: the battle gimmicks' Tera type,
+ * Dynamax level and Gigantamax, sdk/battle_gimmick.h), in the party's order
+ * (0: as it is; hex with 0x), set once the field runs. */
+static void debug_spare(void)
+{
+    static int done;
+    const char *list = ui_getenv("EIDOS_DEBUG_SPARE");
+    u8 *gs, *gd;
+    void *party;
+    u32 n, i;
+
+    if (done || list == NULL || &bw_dsref__GameSystemGlobal == NULL || GAME_DATA_GetMyParty == NULL
+        || POKE_TOOL_SetPartyValue == NULL || POKEPARTY_GetMember == NULL || POKEPARTY_GetCount == NULL
+        || !debug_when("EIDOS_DEBUG_WHEN")) {
+        return;
+    }
+    gs = *(u8 **)bw_dsref__GameSystemGlobal;
+    if (gs == NULL || *(void **)(gs + 0x20) == NULL) {
+        return;                         /* the field is not running yet    */
+    }
+    gd = *(u8 **)(gs + 0x1C);
+    party = gd != NULL ? GAME_DATA_GetMyParty(gd) : NULL;
+    if (party == NULL) {
+        return;
+    }
+    done = 1;
+    n = POKEPARTY_GetCount(party);
+    for (i = 0; i < n && *list != '\0'; i++) {
+        u32 word = (u32)strtoul(list, (char **)&list, 0);
+
+        if (word != 0u) {
+            POKE_TOOL_SetPartyValue(POKEPARTY_GetMember(party, i), 0x72u, (uintptr_t)word);
+        }
+        while (*list == ',' || *list == ' ') {
+            list++;
+        }
+    }
+}
+
 /* Tests: EIDOS_DEBUG_HELD="item,item,...": what the party's members hold, in
  * the party's order (0: as it is), set once the field runs (after
  * EIDOS_DEBUG_PARTY's party, which is made first).  POKE_TOOL_PARAM 6 is the
@@ -1590,6 +1630,9 @@ static void save_failing_notice(EidosUiCtx *c)
  * middle in a battle (the styles' plates take its corners).  The boot loop
  * passes the speed in every frame. */
 static int g_speed = 1;
+static int g_badge_kn;              /* the interface's own scale for this window (eidos_ui_scale), set each frame */
+static int g_st_speed = -1;         /* steady_over: the fast-forward badge's factor asked for this frame (-1: none) */
+static const u8 *g_st_card;         /* steady_over: the Dowsing Machine card's picture asked for this frame */
 
 void eidos_ui_set_speed(int speed)
 {
@@ -1605,9 +1648,100 @@ static void speed_badge(EidosUiCtx *c, const char *scene)
     }
     if (battle) {
         ui_speed_badge(c, c->canvas->w / 2, 5, 1, g_speed >= 100 ? 0 : g_speed);
+    } else if (g_badge_kn > 0 && c->canvas->k > g_badge_kn) {
+        /* the canvas at the game's text size (a message on the field): the badge is drawn at the interface's
+         * own scale on the second canvas (steady_over), so it does not grow and shrink with the text (#83) */
+        g_st_speed = g_speed >= 100 ? 0 : g_speed;
     } else {
         ui_speed_badge(c, c->canvas->w - 6, 20, 0, g_speed >= 100 ? 0 : g_speed);
     }
+}
+
+/*
+ * The steady parts (#83).  While the game's text is up on the field the
+ * canvas has the game's text size: larger pixels than the interface's own
+ * (5 window pixels against 3 in a 1080-row window).  What stays on screen
+ * across that change grew with the canvas and shrank again when the text
+ * went: the Dowsing Machine's card and the fast-forward badge.  Two scales
+ * with no common factor cannot share one canvas, so in such a frame these
+ * parts go on a second canvas at the interface's own scale, drawn as a
+ * frame with no text draws them, and the presenter lays it over the first
+ * (eidos_platform_set_ui_over).  They are then the same pixels with and
+ * without text.  eidos_ui_over gives that canvas: NULL in a frame with
+ * neither part, or with the canvas at the interface's own scale.
+ *
+ * The second canvas is not in the scene crossfade (fade_apply).  A part
+ * that is there before and after a change of scene stays as it is, which is
+ * what the crossfade of two equal pictures gives; one that first shows
+ * with the change is there at once, not over FADE_FRAMES frames.
+ */
+static EidosUiCanvas g_over;
+static int g_over_on;
+
+void eidos_ui_steady_card(const u8 *pic)
+{
+    g_st_card = pic;
+}
+
+const EidosUiCanvas *eidos_ui_over(void)
+{
+    return g_over_on ? &g_over : NULL;
+}
+
+/* Draws the frame's steady parts and the phone's controller.  The controller
+ * is one of them: its small buttons and its margins are sizes in canvas
+ * pixels too. */
+static void steady_over(const EidosUiFrame *in, EidosUiCanvas *cv)
+{
+    static u32 gen;
+    EidosUiCtx oc;
+    int kn = eidos_ui_scale(in->win_w, in->win_h), ow, oh;
+    int speed = g_st_speed;
+    const u8 *card = g_st_card;
+
+    g_st_speed = -1;
+    g_st_card = NULL;
+    g_over_on = 0;
+    if (cv->k <= kn || (speed < 0 && card == NULL && !eidos_ui_touchpad_on()) || in->win_w < 1 || in->win_h < 1) {
+        ui_touchpad_draw(&g_ctx, in, cv);       /* (on the canvas, as it is at the interface's own scale) */
+        return;
+    }
+    /* the canvas of a frame with no text (eidos_ui_frame's first ui_begin) */
+    ow = (in->win_w + kn - 1) / kn;
+    oh = (in->win_h + kn - 1) / kn;
+    if (g_over.rgba == NULL || g_over.w != ow || g_over.h != oh) {
+        u8 *p = (u8 *)realloc(g_over.rgba, (size_t)ow * (size_t)oh * 4);
+
+        if (p == NULL) {
+            ui_touchpad_draw(&g_ctx, in, cv);
+            return;
+        }
+        g_over.rgba = p;
+        g_over.w = ow;
+        g_over.h = oh;
+    }
+    g_over.k = kn;
+    memset(g_over.rgba, 0, (size_t)ow * (size_t)oh * 4);
+    /* (not ui_begin: it starts a frame, with the style's own hook) */
+    oc = g_ctx;
+    oc.canvas = &g_over;
+    oc.ox = oc.oy = 0;
+    oc.clip.x = oc.clip.y = 0;
+    oc.clip.w = ow;
+    oc.clip.h = oh;
+    oc.safe_l = in->safe_l > 0 ? (in->safe_l + kn - 1) / kn : 0;
+    oc.safe_t = in->safe_t > 0 ? (in->safe_t + kn - 1) / kn : 0;
+    oc.safe_r = in->safe_r > 0 ? (in->safe_r + kn - 1) / kn : 0;
+    oc.safe_b = in->safe_b > 0 ? (in->safe_b + kn - 1) / kn : 0;
+    if (speed >= 0) {
+        ui_speed_badge(&oc, ow - 6, 20, 0, speed);
+    }
+    if (card != NULL) {
+        eidos_ui_dowsing_card_draw(&oc, card);
+    }
+    g_over.generation = ++gen & 0x7FFFFFFFu;    /* (a new picture each frame: the badge and the card move) */
+    ui_touchpad_draw(&oc, in, &g_over);
+    g_over_on = 1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -3938,6 +4072,7 @@ void eidos_ui_game_frame(void)
     if (!eidos_ui_battle_only()) {
         debug_party();
         debug_held();
+        debug_spare();
         debug_warp();
         debug_beacons();
         debug_cutin();
@@ -4558,6 +4693,8 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     set_safe(in);
     read_mouse(in);
     touch_scroll_update();
+    g_st_speed = -1;                 /* steady_over: this frame's requests */
+    g_st_card = NULL;
     g_want_text = 0;
     g_want_objs = 0;
     g_want_3d = 0;
@@ -4739,6 +4876,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         r->run(&g_ctx, view, &f);
         try_overlay(&g_ctx);
         save_failing_notice(&g_ctx);
+        g_badge_kn = eidos_ui_scale(in->win_w, in->win_h);
         speed_badge(&g_ctx, r->name);
         /* a mod's pop-up, under the speed badge (engine/ui/popup.c) */
         /* (not over the title screens, whose cards reach the top right in
@@ -4904,7 +5042,9 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         black_under(&g_canvas);
     }
     keep_prev(&g_canvas);
-    /* the phone's controller over all of it, never in the kept picture */
-    ui_touchpad_draw(&g_ctx, in, &g_canvas);
+    /* the phone's controller over all of it, never in the kept picture;
+     * with the frame's steady parts on the second canvas when the canvas
+     * has the game's text scale */
+    steady_over(in, &g_canvas);
     *canvas = &g_canvas;
 }

@@ -243,6 +243,9 @@ names:
 | `battle_style` | the battle style option: shift or set | read |
 | `in_battle` | whether a battle is in progress | read |
 | `national_dex` | whether the Pokedex has its National mode; a rule can write 1 only (version 7) | read, write |
+| `tera_type[m]` | the Tera type of a Pokemon in the party or a box, -1 when none is set; a rule writes a type id 0 to 30, or -1 to clear it (`docs/battle-gimmicks.md`) | read, write |
+| `dynamax_level[m]` | its Dynamax level, 0 to 10 | read, write |
+| `gigantamax[m]` | whether it can Gigantamax, 0 or 1 | read, write |
 
 `m` is a Pokemon reference, usually `event.mon`, or a party position (0 to
 5); `s` a species; `i` an item; `v` a move; `t` a type; `z` a zone. A name not

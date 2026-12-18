@@ -259,7 +259,8 @@ static void op_destroy(EidosGpu *g)
         for (i = 0; i < 3; i++) {
             sg_free_pic(s->dev, &s->cap_src[i]);
         }
-        sg_free_pic(s->dev, &s->canvas);
+        sg_free_pic(s->dev, &s->canvas[0]);
+        sg_free_pic(s->dev, &s->canvas[1]);
         sg_free_pic(s->dev, &s->panel);
         sg_free_pic(s->dev, &s->behind);
         sg_free_pic(s->dev, &s->zero);
@@ -776,15 +777,15 @@ static void draw_held(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
 }
 
 /* The interface canvas over the scene. */
-static void draw_canvas(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
+static void draw_canvas(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t, int n)
 {
     SDL_GPURenderPass *pass;
 
-    if (s->canvas.tex == NULL || s->crect.w <= 0 || s->crect.h <= 0 || s->p_canvas == NULL) {
+    if (s->canvas[n].tex == NULL || s->crect[n].w <= 0 || s->crect[n].h <= 0 || s->p_canvas == NULL) {
         return;
     }
     pass = begin(cmd, t, 0, 0, 0, 0);
-    quad(cmd, pass, s->p_canvas, s->canvas.tex, s->nearest, s->crect, t.w, t.h, NULL, 0);
+    quad(cmd, pass, s->p_canvas, s->canvas[n].tex, s->nearest, s->crect[n], t.w, t.h, NULL, 0);
     SDL_EndGPURenderPass(pass);
 }
 
@@ -800,7 +801,8 @@ static Target draw_scene(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int out_w, int ou
     for (i = 0; i < 2; i++) {
         sg_pic_flush(cp, &s->screen[i]);
     }
-    sg_pic_flush(cp, &s->canvas);
+    sg_pic_flush(cp, &s->canvas[0]);
+    sg_pic_flush(cp, &s->canvas[1]);
     sg_pic_flush(cp, &s->panel);
     sg_pic_flush(cp, &s->behind);
     sg_pic_flush(cp, &s->zero);
@@ -821,7 +823,8 @@ static Target draw_scene(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int out_w, int ou
         }
     }
     if (s->on) {
-        draw_canvas(s, cmd, t);
+        draw_canvas(s, cmd, t, 0);
+        draw_canvas(s, cmd, t, 1);
     }
     return t;
 }
@@ -981,17 +984,18 @@ static void op_one_set(EidosGpu *g, int on, int world, int screen, const SDL_Rec
     }
 }
 
-static void op_one_canvas(EidosGpu *g, const unsigned char *rgba, int w, int h,
+static void op_one_canvas(EidosGpu *g, int layer, const unsigned char *rgba, int w, int h,
                           const SDL_Rect *rect)
 {
     SdlGpu *s = sg(g);
+    const int n = layer != 0;
 
     if (rect == NULL || w <= 0 || h <= 0) {
-        s->crect.w = s->crect.h = 0;
+        s->crect[n].w = s->crect[n].h = 0;
         return;
     }
-    s->crect = *rect;
-    sg_pic_set(s, &s->canvas, rgba, w, h);
+    s->crect[n] = *rect;
+    sg_pic_set(s, &s->canvas[n], rgba, w, h);
 }
 
 static void op_one_bottom(EidosGpu *g, int px) { sg(g)->bottom = px > 0 ? px : 0; }

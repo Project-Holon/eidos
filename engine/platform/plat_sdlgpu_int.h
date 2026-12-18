@@ -56,7 +56,7 @@ typedef struct SdlGpu {
     SDL_GPUShader *vs;          /* present.hlsl's: a quad in a rectangle */
     SDL_GPUGraphicsPipeline *p_present, *p_blur, *p_canvas, *p_comp3d, *p_world, *p_capture;
     SDL_GPUSampler *linear, *nearest;
-    SgPic screen[2], canvas, panel;
+    SgPic screen[2], canvas[2], panel;  /* canvas: the interface's, and the layer over it */
     SDL_GPUTexture *scene, *blur[2], *frozen;
     int scene_w, scene_h, blur_w, blur_h, blur1_w, blur1_h, frozen_w, frozen_h;
 
@@ -72,7 +72,7 @@ typedef struct SdlGpu {
     unsigned wide_serial;       /* the snapshot's cap_serial it is for    */
     float wide_map[4];
     SDL_Rect ds;                /* the DS screen's rectangle             */
-    SDL_Rect crect;             /* the canvas's rectangle, w 0: none     */
+    SDL_Rect crect[2];          /* each canvas's rectangle, w 0: none    */
     int bottom;                 /* window pixels the world leaves free   */
     int has_box;                /* the world in `box`, not the window    */
     SDL_Rect box;               /* (window pixels; ds is from its corner) */

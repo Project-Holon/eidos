@@ -482,9 +482,9 @@ static struct {
     float fill[2];                 /* around a DS rectangle, by screen (eidos_gl_set_screen_fill) */
     GLint b_src, b_win, b_dir, b_tint, b_rect;
     GLint u_ctex, u_rect;
-    GLuint ctex;                   /* the canvas */
-    int cw, ch;                    /* its size, 0: none uploaded */
-    SDL_Rect crect;                /* where it goes in the window, w 0: none */
+    GLuint ctex[2];                /* the canvas, and the layer over it (plat_gpu.h one_canvas) */
+    int cw[2], ch[2];              /* their sizes, 0: none uploaded */
+    SDL_Rect crect[2];             /* where each goes in the window, w 0: none */
     GLuint fbo, btex[2];           /* the blur targets */
     int bw, bh;
     /* The last live world, kept for the modals: an app (the Bag, the
@@ -1066,12 +1066,16 @@ EidosGl *eidos_gl_create(SDL_Window *window)
     if (g_one.progu != 0) {
         g_one.u_rect = g->glGetUniformLocation(g_one.progu, "rect");
         g_one.u_ctex = g->glGetUniformLocation(g_one.progu, "ctex");
-        glGenTextures(1, &g_one.ctex);
-        glBindTexture(GL_TEXTURE_2D, g_one.ctex);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        int i;
+
+        glGenTextures(2, g_one.ctex);
+        for (i = 0; i < 2; i++) {
+            glBindTexture(GL_TEXTURE_2D, g_one.ctex[i]);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
     }
     return g;
 }
@@ -1104,8 +1108,8 @@ void eidos_gl_destroy(EidosGl *g)
         g_panel.tex = 0;
         g_panel.prog = 0;
 
-        if (g_one.ctex != 0) {
-            glDeleteTextures(1, &g_one.ctex);
+        if (g_one.ctex[0] != 0) {
+            glDeleteTextures(2, g_one.ctex);
         }
         if (g_one.btex[0] != 0) {
             glDeleteTextures(2, g_one.btex);
@@ -1636,27 +1640,29 @@ void eidos_gl_one_box(EidosGl *g, const SDL_Rect *box)
     }
 }
 
-void eidos_gl_one_canvas(EidosGl *g, const unsigned char *rgba, int w, int h,
+void eidos_gl_one_canvas(EidosGl *g, int layer, const unsigned char *rgba, int w, int h,
                          const SDL_Rect *rect)
 {
-    if (g == NULL || g_one.ctex == 0) {
+    const int n = layer != 0;
+
+    if (g == NULL || g_one.ctex[n] == 0) {
         return;
     }
     if (rect == NULL || w <= 0 || h <= 0) {
-        g_one.crect.w = g_one.crect.h = 0;
+        g_one.crect[n].w = g_one.crect[n].h = 0;
         return;
     }
-    g_one.crect = *rect;
+    g_one.crect[n] = *rect;
     if (rgba == NULL) {
         return;
     }
-    glBindTexture(GL_TEXTURE_2D, g_one.ctex);
+    glBindTexture(GL_TEXTURE_2D, g_one.ctex[n]);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    if (g_one.cw != w || g_one.ch != h) {
+    if (g_one.cw[n] != w || g_one.ch[n] != h) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, rgba);
-        g_one.cw = w;
-        g_one.ch = h;
+        g_one.cw[n] = w;
+        g_one.ch[n] = h;
     } else {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA,
                         GL_UNSIGNED_BYTE, rgba);
@@ -2007,11 +2013,11 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
     }
 }
 
-static void one_canvas(EidosGl *g, int out_w, int out_h)
+static void one_canvas(EidosGl *g, int n, int out_w, int out_h)
 {
-    const SDL_Rect *r = &g_one.crect;
+    const SDL_Rect *r = &g_one.crect[n];
 
-    if (g_one.progu == 0 || g_one.ctex == 0 || g_one.cw <= 0 || g_one.ch <= 0 ||
+    if (g_one.progu == 0 || g_one.ctex[n] == 0 || g_one.cw[n] <= 0 || g_one.ch[n] <= 0 ||
         r->w <= 0 || r->h <= 0) {
         return;
     }
@@ -2022,7 +2028,7 @@ static void one_canvas(EidosGl *g, int out_w, int out_h)
     g->glUniform4f(g_one.u_rect, ndc_x(r->x, out_w), ndc_y(r->y + r->h, out_h),
                    ndc_x(r->x + r->w, out_w), ndc_y(r->y, out_h));
     g->glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, g_one.ctex);
+    glBindTexture(GL_TEXTURE_2D, g_one.ctex[n]);
     glEnable(GL_BLEND);
     /* the canvas is straight RGBA (engine/ui/kit.c): a pixel fading out
      * keeps its colour and loses its alpha, so it is weighed by its alpha
@@ -2132,7 +2138,8 @@ static void draw_scene(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
             one_keep_screens(out_w, out_h);
         }
     }
-    one_canvas(g, out_w, out_h);
+    one_canvas(g, 0, out_w, out_h);
+    one_canvas(g, 1, out_w, out_h);
 }
 
 /*

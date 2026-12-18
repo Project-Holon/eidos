@@ -145,6 +145,20 @@
   "tables/particles.txt": "0.2.8",
   "tables/types.txt color": "0.2.8",
   "a/0/6/7 PlaySoundByName": "0.2.8",
-  "event starter.choices new_species": "0.2.10"
+  "event starter.choices new_species": "0.2.10",
+  "event battle.gimmick": "0.2.10",
+  "event battle.gimmick_end": "0.2.10",
+  "tables/mega.txt": "0.2.10",
+  "tables/z_moves.txt": "0.2.10",
+  "tables/max_moves.txt": "0.2.10",
+  "tables/tera.txt": "0.2.10",
+  "tables/trainer_mons.txt tera": "0.2.10",
+  "tables/trainer_mons.txt dynamax": "0.2.10",
+  "tables/trainer_mons.txt gigantamax": "0.2.10",
+  "tables/trainer_mons.txt gimmicks": "0.2.10",
+  "tables/gimmick_items.txt": "0.2.10",
+  "rules tera_type": "0.2.10",
+  "rules dynamax_level": "0.2.10",
+  "rules gigantamax": "0.2.10"
  }
 }

@@ -268,6 +268,8 @@ static u32 payload_size(u32 kind)
     case BW_EVENT_CONFIRM_DONE: return (u32)sizeof(BwConfirmDone);
     case BW_EVENT_TRADE_LINK:   return (u32)sizeof(BwTradeLink);
     case BW_EVENT_BATTLE_LINK:  return (u32)sizeof(BwBattleLink);
+    case BW_EVENT_BATTLE_GIMMICK:
+    case BW_EVENT_BATTLE_GIMMICK_END: return (u32)sizeof(BwBattleGimmick);
     case BW_EVENT_MOVE_KNOWN:   return (u32)sizeof(BwMoveKnown);
 
     default:                     return (u32)sizeof(BwEvent);
@@ -592,6 +594,10 @@ static int dispatch(unsigned int region, unsigned int addr, BwEventCall *call,
             if (b->apply != NULL) {
                 memset(payload, 0, sizeof(*payload));
                 b->apply(payload, call);
+            }
+            if (b->refuse != NULL) {
+                b->refuse(call);        /* (the port's row takes the call over) */
+                return 1;
             }
             continue;
         }

@@ -3444,29 +3444,58 @@ static const u8 *dowsing_picture(const u8 *w)
     return px;
 }
 
+/* The card on a canvas of the interface's own scale: small, at the top right
+ * under the bar: the rods at half size in a thin frame, no title and no
+ * button of its own (the bar's Close stays; a click on the card closes it
+ * too).  It was a 230 x 152 card with a title: 15 to 27 % of the window, and
+ * it covered the player in a narrow window (#50).
+ * (sx and the sizes even: the half-size picture takes whole 2 x 2 blocks,
+ * and the grid's lines, every 8 pixels, stay in step) */
+#define DOWSING_SX 16
+#define DOWSING_SY 30
+#define DOWSING_W  224
+#define DOWSING_H  130
+#define DOWSING_TOP (16 + 28)       /* under the fast-forward badge's place (ui.c speed_badge; its frame ends at 40) */
+
+void eidos_ui_dowsing_card_draw(EidosUiCtx *c, const u8 *pic)
+{
+    int x = c->canvas->w - DOWSING_W / 2 - 6 - c->safe_r, y = DOWSING_TOP;
+
+    ui_fill(c, x - 2, y - 2, DOWSING_W / 2 + 4, DOWSING_H / 2 + 4, UI_EDGE, 255);
+    ui_fill(c, x - 1, y - 1, DOWSING_W / 2 + 2, DOWSING_H / 2 + 2, UI_INK, 255);
+    ui_blit_screen_half(c, x, y, pic, DOWSING_SX, DOWSING_SY, DOWSING_W, DOWSING_H);
+}
+
 static int dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work)
 {
-    /* (sx and the sizes even: the half-size picture takes whole 2 x 2
-     * blocks, and the grid's lines, every 8 pixels, stay in step) */
-    const int sx = 16, sy = 30, w = 224, h = 130;
     const u8 *pic = dowsing_picture(work);
-    int cw = c->canvas->w, x, y;
+    int k = c->canvas->k, kn = eidos_ui_scale(in->win_w, in->win_h);
     EidosUiRect r;
 
-    if (pic == NULL || cw < w / 2 + 16) {
+    if (pic == NULL || c->canvas->w < DOWSING_W / 2 + 16) {
         return 0;
     }
-    /* small, at the top right under the bar: the rods at half size in a thin
-     * frame, no title and no button of its own (the bar's Close stays; a
-     * click on the card closes it too).  It was a 230 x 152 card with a
-     * title: 15 to 27 % of the window, and it covered the player in a
-     * narrow window (#50) */
-    x = cw - w / 2 - 6 - c->safe_r;
-    y = 16 + 28;                    /* under the fast-forward badge's place (ui.c speed_badge; its frame ends at 40) */
-    ui_fill(c, x - 2, y - 2, w / 2 + 4, h / 2 + 4, UI_EDGE, 255);
-    ui_fill(c, x - 1, y - 1, w / 2 + 2, h / 2 + 2, UI_INK, 255);
-    ui_blit_screen_half(c, x, y, pic, sx, sy, w, h);
-    r.x = x - 2; r.y = y - 2; r.w = w / 2 + 4; r.h = h / 2 + 4;
+    if (k > kn && kn > 0) {
+        /* the canvas has the game's text size for this frame (a message, a passer-by's speech bubble: larger
+         * pixels than the interface's own).  Drawn here the card grew with them and shrank again when the text
+         * went (#83).  The layer draws it at the interface's own scale on a second canvas
+         * (ui.c steady_over), so it is the same with and without text.  Its click is taken here, at the place
+         * it has in this canvas. */
+        int cwn = (in->win_w + kn - 1) / kn, safe = in->safe_r > 0 ? (in->safe_r + kn - 1) / kn : 0;
+        int x = cwn - DOWSING_W / 2 - 6 - safe, y = DOWSING_TOP;
+
+        eidos_ui_steady_card(pic);
+        r.x = (x - 2) * kn / k;
+        r.y = (y - 2) * kn / k;
+        r.w = (DOWSING_W / 2 + 4) * kn / k + 1;
+        r.h = (DOWSING_H / 2 + 4) * kn / k + 1;
+    } else {
+        eidos_ui_dowsing_card_draw(c, pic);
+        r.x = c->canvas->w - DOWSING_W / 2 - 6 - c->safe_r - 2;
+        r.y = DOWSING_TOP - 2;
+        r.w = DOWSING_W / 2 + 4;
+        r.h = DOWSING_H / 2 + 4;
+    }
     if (eidos_ui_hit(r) & EIDOS_UI_CLICK) {
         eidos_ui_tap(0xF0, 0xB0, 3);
     }

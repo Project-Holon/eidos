@@ -162,6 +162,13 @@ typedef struct UiImage {
 
 void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k);
 
+/* A battle gimmick's icon (engine/ui/gimmick_icons.c), 32 x 32: kind 1 Mega Evolution, 2 a Z-Move, 3 Dynamax,
+ * 4 Terastallization (sdk/battle_gimmick.h).  `on`: in its colours; else the grey form of a control that is off.
+ * NULL for a kind with no icon. */
+const UiImage *ui_gimmick_icon(u32 kind, int on);
+/* The colour a style lights that gimmick's control with. */
+u32 ui_gimmick_accent(u32 kind);
+
 /* The field's weather over a battle view at (x, y, w, h): the replayed sprites of engine/world/bweather.c, advanced
  * to frame60 (a count of 60 a second).  Nothing without a weather.  (engine/ui/weather_layer.c) */
 void ui_weather_layer(EidosUiCtx *c, int x, int y, int w, int h, unsigned frame60);

@@ -10,6 +10,9 @@
  * comes in) and when the battle frees it (the guards' notes go then too).
  * With no move of those bases used each function is the game's own.
  *
+ * A Mega (sdk/battle_gimmick.h) keeps its form and ability through the
+ * resets, and its note goes when the battle frees it.
+ *
  * symbols:
  *   BTL_POKEPARAM_HasSick                0x021D62C4  thumb  ov093
  *   BTL_POKEPARAM_ClearSubstitute        0x021D6D70  thumb  ov093
@@ -73,6 +76,59 @@ extern int bw_bm_third_type(int pokeId, const void *poke);
 extern void bw_bm_poke_reset(int pokeId, const void *poke);
 extern void bw_bm_poke_left(int pokeId, const void *poke);
 
+/* sdk/battle_gimmick.c */
+extern int bw_gimmick_kept(int pokeId, const void *poke, u32 *form, u32 *ability);
+extern void bw_gimmick_keep_clear(int pokeId, const void *poke);
+
+extern int bw_gimmick_dyn(int pokeId, const void *poke, u32 *baseMax, u32 *mult, int *server);
+extern void bw_gimmick_dyn_clear(int pokeId, const void *poke);
+extern void bw_gimmick_dyn_turns_set(int pokeId, u32 turns);
+extern void bw_gimmick_gmax_set(int pokeId, int baseForm);
+extern int bw_gimmick_tera(int pokeId, const void *poke, u32 *type, u32 *orig1, u32 *orig2);
+extern void *bw_gimmick_flow(void);
+extern int bw_mod_battle_gimmick(void *flow, void *poke, u32 kind, u32 *value, int ending);
+
+#define BPP_MAX_HP(bpp)         (*(u16 *)((u8 *)(bpp) + 0x0E))
+#define BPP_HP(bpp)             (*(u16 *)((u8 *)(bpp) + 0x10))
+#define GIMMICK_DYNAMAX         3       /* sdk/battle_gimmick.h BW_GIMMICK_DYNAMAX */
+
+/* A Dynamax ends when the Pokemon leaves the field or faints: the copy gets
+ * its own max HP and HP back (each copy runs its own reset), and the
+ * server's copy tells the mods (battle.gimmick_end). */
+static void end_dynamax(struct BtlPokeParam *bpp)
+{
+    u32 base, mult, value = 0;
+    int server, id = BTL_POKEPARAM_GetPokeId(bpp);
+
+    if (!bw_gimmick_dyn(id, bpp, &base, &mult, &server)) {
+        return;
+    }
+    if (BPP_MAX_HP(bpp) != 0 && BPP_HP(bpp) != 0) {
+        BPP_HP(bpp) = (u16)(((u32)BPP_HP(bpp) * base + BPP_MAX_HP(bpp) - 1) / BPP_MAX_HP(bpp));
+    }
+    BPP_MAX_HP(bpp) = (u16)base;
+    bw_gimmick_dyn_clear(id, bpp);
+    if (server) {
+        bw_gimmick_dyn_turns_set(id, 0);
+        bw_gimmick_gmax_set(id, -1);    /* (the reset takes the Pokemon's own form back) */
+        if (bw_gimmick_flow() != 0) {
+            (void)bw_mod_battle_gimmick(bw_gimmick_flow(), bpp, GIMMICK_DYNAMAX, &value, 1);
+        }
+    }
+}
+
+/* A Mega keeps its form and ability for the rest of the battle: the resets
+ * go back to them in place of the Pokemon's own. */
+static void keep_gimmick_form(struct BtlPokeParam *bpp)
+{
+    u32 form, ability;
+
+    if (bw_gimmick_kept(BTL_POKEPARAM_GetPokeId(bpp), bpp, &form, &ability)) {
+        BPP_FORM(bpp) = (u8)form;
+        BPP_ABILITY(bpp) = (u16)ability;
+    }
+}
+
 int BTL_POKEPARAM_HasType(struct BtlPokeParam *pp, int type)
 {
     u8 type1;
@@ -91,11 +147,13 @@ int BTL_POKEPARAM_HasType(struct BtlPokeParam *pp, int type)
 void BTL_POKEPARAM_Delete(struct BtlPokeParam *pp)
 {
     bw_bm_poke_reset(BTL_POKEPARAM_GetPokeId(pp), pp);
+    bw_gimmick_keep_clear(BTL_POKEPARAM_GetPokeId(pp), pp);
     GFL_HEAP_Free(pp);
 }
 
 void BTL_POKEPARAM_ResetAllEffects(struct BtlPokeParam *bpp)
 {
+    end_dynamax(bpp);
     bw_bm_poke_left(BTL_POKEPARAM_GetPokeId(bpp), bpp);
     MI_CpuFill8(BPP_TURN_FLAGS(bpp), 0, 2);
     MI_CpuFill8(BPP_CONT_FLAGS(bpp), 0, 2);
@@ -110,6 +168,7 @@ void BTL_POKEPARAM_ResetAllEffects(struct BtlPokeParam *bpp)
     BTL_POKEPARAM_InitStatStages(BPP_STAGES(bpp));
     BPP_FORM(bpp) = BPP_BASE_FORM(bpp);
     BPP_ABILITY(bpp) = BPP_BASE_ABILITY(bpp);
+    keep_gimmick_form(bpp);
     POKE_TOOL_SetPartyValue(BPP_MON(bpp), POKE_PARAM_FORM, BPP_FORM(bpp));
     POKE_TOOL_RecalcParam(BPP_MON(bpp));
 }
@@ -118,6 +177,7 @@ void BTL_POKEPARAM_ResetAllEffects(struct BtlPokeParam *bpp)
  * Pokemon's own, not one Baton Pass passes) */
 void BTL_POKEPARAM_ResetEffectsOnSwitchOut(struct BtlPokeParam *bpp)
 {
+    end_dynamax(bpp);
     bw_bm_poke_left(BTL_POKEPARAM_GetPokeId(bpp), bpp);
     MI_CpuFill8(BPP_TURN_FLAGS(bpp), 0, 2);
     BTL_POKEPARAM_RestoreIfNeeded(bpp);
@@ -134,6 +194,7 @@ void BTL_POKEPARAM_ResetEffectsOnSwitchOut(struct BtlPokeParam *bpp)
     }
     BPP_FORM(bpp) = BPP_BASE_FORM(bpp);
     BPP_ABILITY(bpp) = BPP_BASE_ABILITY(bpp);
+    keep_gimmick_form(bpp);
     POKE_TOOL_SetPartyValue(BPP_MON(bpp), POKE_PARAM_FORM, BPP_FORM(bpp));
     POKE_TOOL_RecalcParam(BPP_MON(bpp));
 }
@@ -142,6 +203,16 @@ void BTL_POKEPARAM_ReloadAndResetEffects(struct BtlPokeParam *bpp)
 {
     bw_bm_poke_left(BTL_POKEPARAM_GetPokeId(bpp), bpp);
     BTL_POKEPARAM_ReloadFromMon(bpp, BPP_MON(bpp), 0, 1);
+    keep_gimmick_form(bpp);
+    {
+        u32 tera;
+
+        /* a Pokemon after Terastallization comes in with its Tera type */
+        if (bw_gimmick_tera(BTL_POKEPARAM_GetPokeId(bpp), bpp, &tera, 0, 0)) {
+            BPP_TYPE1(bpp) = (u8)tera;
+            BPP_TYPE2(bpp) = (u8)tera;
+        }
+    }
     MI_CpuFill8(BPP_CONT_FLAGS(bpp), 0, 2);
     MI_CpuFill8(BPP_TURN_FLAGS(bpp), 0, 2);
     BTL_POKEPARAM_ClearSubstitute(bpp);

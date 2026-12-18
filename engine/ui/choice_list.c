@@ -199,16 +199,25 @@ int ui_choice_list(EidosUiCtx *c, const EidosUiFrame *in, void *list_p, const vo
     indent = placed && g_pl_icon != NULL ? 28 : 0;
     bh = pitch;
     w = 0;
-    for (i = 0; i < rows; i++) {
+    for (i = 0; i < count; i++) {
+        /* as wide as the longest entry of the whole list, not of the rows shown: the panel keeps its width
+         * while the list scrolls (#83: it grew when a longer name came into view and shrank again) */
+        char probe[48];
         int tw;
 
-        if (!item_text(list, scroll + i, text[i], (int)sizeof text[i])) {
+        if (!item_text(list, i, probe, (int)sizeof probe)) {
             g_target = -1;
             return 0;
         }
-        tw = ui_text_w(text[i], UI_FONT_LARGE) + 30 + indent;
+        tw = ui_text_w(probe, UI_FONT_LARGE) + 30 + indent;
         if (tw > w) {
             w = tw;
+        }
+    }
+    for (i = 0; i < rows; i++) {
+        if (!item_text(list, scroll + i, text[i], (int)sizeof text[i])) {
+            g_target = -1;
+            return 0;
         }
     }
     h = 4 + rows * pitch + 4;

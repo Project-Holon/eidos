@@ -65,7 +65,7 @@ void eidos_gl_one_set(EidosGl *gl, int on, int world, int screen,
 /* no_fade: bit 0 the game's fade is not applied to the world, bit 1 the last
  * picture of the world is shown as it was (EidosUiView.hold_world), bit 2
  * this world is the one to keep that picture of (EidosUiView.keep_world). */
-void eidos_gl_one_canvas(EidosGl *gl, const unsigned char *rgba, int w, int h,
+void eidos_gl_one_canvas(EidosGl *gl, int layer, const unsigned char *rgba, int w, int h,
                          const SDL_Rect *rect);
 /* Window pixels at the bottom the world leaves free (EidosUiView.bottom):
  * it is drawn above them; 0 for the whole window. */

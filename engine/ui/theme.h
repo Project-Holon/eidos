@@ -352,6 +352,16 @@ void ui_online_stand(EidosUiCtx *c, const UiImage *im, int cx, int foot, int k);
  *                 tabs with the game's arrows at the ends of the moves. */
 enum { UI_ROT_ICONS, UI_ROT_STACK, UI_ROT_TABS };
 
+/* The move screen's battle gimmick control (docs/battle-gimmicks.md): one
+ * control with the icon of the gimmick the Pokemon can use.  A click, a tap,
+ * A with the arrows' cursor on it, or R switches it:
+ *   UI_GIM_SIDE     a button of the sheet at the side of the four moves;
+ *   UI_GIM_PLATE    the icon alone, no frame, beside the Pokemon's own plate
+ *                   at its inner end (where a rotation battle's stack puts
+ *                   its rotate arrows; the plate keeps its width);
+ *   UI_GIM_BETWEEN  a button between the Pokemon's plate and the moves. */
+enum { UI_GIM_SIDE, UI_GIM_PLATE, UI_GIM_BETWEEN };
+
 typedef struct UiThemeOps {
     const char *id;         /* settings.ini's value, lower case, no spaces */
     const char *name;       /* shown in Settings                            */
@@ -475,6 +485,8 @@ typedef struct UiThemeOps {
     int (*battle_button)(EidosUiCtx *c, int x, int y, int w, int h, int sel);
     /* A rotation battle's side Pokemon and rotate buttons (UI_ROT_*). */
     int battle_rotation;
+    /* The move screen's battle gimmick control (UI_GIM_*). */
+    int battle_gimmick;
     /* The plate behind an Ability's words (tw x th pixels) for a side: t
      * frames after it came, or (leaving) after it went.  Sets where the
      * words go. */

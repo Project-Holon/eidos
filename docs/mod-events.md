@@ -352,6 +352,19 @@ inside a multiplayer game, where the game's own session is the radio's air:
   (`sdk/link.c`). A Soul Link or Nuzlocke mod refuses a trade or a battle
   it does not allow, or allows only a pair it keeps in the shared table.
 
+Battle gimmicks (`docs/battle-gimmicks.md`): Mega Evolution, Z-Moves,
+Dynamax, Terastallization and a mod's own kinds.
+
+| Event | Game function | Region | Refuse | Modify |
+|---|---|---|---|---|
+| `battle.gimmick` | the port's gimmick step before the turn's first move (`stubs/ov/patch_ov093_btl_server_flow_gimmick.c`, in place of `BTL_SERVER_FLOW_ProcPreTurnMoveCheck`), once per Pokemon whose trainer chose a gimmick | port | the Pokemon uses its move as it is, and the trainer keeps the gimmick | `value` (the Mega form taken) |
+| `battle.gimmick_end` | a gimmick that lasts ends: its turns are over or the Pokemon leaves the field | port | - | - |
+
+- `battle.gimmick` fires on the machine that runs the battle's server (in a
+  link battle, one of the two). The step runs in speed order, so the
+  fastest Pokemon's event comes first.
+- Mega Evolution lasts to the battle's end, so it has no `battle.gimmick_end`.
+
 ### What the builders fill, and what they cannot
 
 A builder fills the payload from what the bound call carries, plus the game's

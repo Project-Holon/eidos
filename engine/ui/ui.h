@@ -224,6 +224,28 @@ void eidos_ui_set_enabled(int on);
 void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
                     const EidosUiCanvas **canvas);
 
+/*
+ * The battle gimmick's control in the two-screen layouts, where the layer
+ * does not run and the game draws its own move menu (engine/ui/
+ * recipe_battle.c; the port paints the icon and reads the keys).  Returns 1
+ * while that menu is up for a Pokemon that can use a gimmick, with the kind
+ * the control shows (sdk/battle_gimmick.h), whether it is on, and the
+ * battle's rule (0 single, 1 double, 2 triple, 3 rotation).  `press`: the
+ * control was pressed.
+ */
+int eidos_ui_ds_gimmick(int press, u32 *kind, int *on, int *rule);
+
+/*
+ * The steady parts of a frame whose canvas has the game's text size (ui.c
+ * steady_over): the Dowsing Machine's card asks to be drawn at the
+ * interface's own scale (its picture, a DS screen's), and the layer draws
+ * it with eidos_ui_dowsing_card_draw (engine/ui/recipe_field.c).
+ */
+struct EidosUiCtx;
+void eidos_ui_steady_card(const u8 *pic);
+const struct EidosUiCanvas *eidos_ui_over(void);    /* this frame's second canvas, NULL: none (ui.c steady_over) */
+void eidos_ui_dowsing_card_draw(struct EidosUiCtx *c, const u8 *pic);
+
 /* From a recipe's match: this frame's canvas takes the DS screen's own
  * scale (the window's height over 192), so text the recipe shows in the
  * game's letters is as big as the game shows it (engine/ui/textbox.c). */

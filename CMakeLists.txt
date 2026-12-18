@@ -576,6 +576,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/bw_limits.c     # content limits mods raise (bw_limit_get)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_handlers.c  # mod moves, abilities, items that work like a built-in one
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/move_kinds.c  # bite, pulse, ball and powder moves (move_kinds.txt)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_gimmick.c  # Mega Evolution and the other battle gimmicks (docs/battle-gimmicks.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_moves.c  # guards' contact effects and third types of eidos's move bases
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/trainer_mons.c  # mod per-member numbers for trainers' Pokemon
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/shops.c  # mod shop lists
@@ -962,8 +963,8 @@ set(BW_ENGINE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/candle.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/boardwalk.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/stake.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/skirt.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bench.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/skirt.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/driftwood.c
 
     # engine/audio/ -- the SDAT sequencer and mixer, the host's stand-in for
@@ -1323,6 +1324,7 @@ if(EIDOS_SDL_FOUND)
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_icons.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_sprites.c
@@ -2941,9 +2943,9 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/candle.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/boardwalk.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/stake.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bench.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/skirt.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/driftwood.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bench.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_grass.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_leaf.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_data.c
@@ -2961,6 +2963,7 @@ if(EIDOS_SDL_FOUND)
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_icons.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_sprites.c)
@@ -3015,10 +3018,10 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/candle.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/boardwalk.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/stake.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bench.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/skirt.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/driftwood.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_grass.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bench.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_leaf.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_data.c)
     target_include_directories(bmap_npc_dump PRIVATE
@@ -3422,10 +3425,10 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/candle.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/boardwalk.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/stake.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bench.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/skirt.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/driftwood.c)
     target_sources(eidos_boot PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bench.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_grass.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_leaf.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_data.c)
@@ -3668,6 +3671,7 @@ add_executable(test_ui_kit ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_kit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_icons.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_sprites.c
@@ -3694,6 +3698,7 @@ add_executable(test_ui_input ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_input.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_icons.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_sprites.c
