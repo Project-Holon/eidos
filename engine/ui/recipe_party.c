@@ -28,6 +28,7 @@
 #include "overlay.h"
 #include "ui_lang.h"
 #include "kit.h"
+#include "choice_list.h"
 #include "theme.h"
 #include "textbox.h"
 #include "port.h"
@@ -461,21 +462,19 @@ static int fit_scale(int w, int room)
 /* Shared drawing                                                      */
 /* ------------------------------------------------------------------ */
 
-#define FOOTER_H 17
-
 static void modal_rect(const EidosUiCtx *c, int *x, int *y, int *w, int *h)
 {
-    int cw = c->canvas->w, ch = c->canvas->h;
-    int mw = cw - cw / 10, mh = ch - FOOTER_H - 12;
+    int cw = c->canvas->w, ch = c->canvas->h, bar = ui_bar_h(c);
+    int mw = cw - cw / 10, mh = ch - bar - 12;
 
     if (mw > 460) mw = 460;
     if (mw < 280) mw = cw - 8;
     if (mh > 216) mh = 216;
-    if (mh < 150) mh = ch - FOOTER_H - 4;
+    if (mh < 150) mh = ch - bar - 4;
     *w = mw;
     *h = mh;
     *x = (cw - mw) / 2;
-    *y = (ch - FOOTER_H - mh) / 2;
+    *y = (ch - bar - mh) / 2;
 }
 
 static void draw_modal(EidosUiCtx *c, int x, int y, int w, int h)
@@ -486,7 +485,7 @@ static void draw_modal(EidosUiCtx *c, int x, int y, int w, int h)
 /* A click (press and release) outside the modal, above the footer. */
 static int click_outside(const EidosUiCtx *c, int x, int y, int w, int h)
 {
-    int cw = c->canvas->w, ch = c->canvas->h - FOOTER_H;
+    int cw = c->canvas->w, ch = c->canvas->h - ui_bar_h(c);
     EidosUiRect r[4];
     int i, hit = 0;
 
@@ -505,7 +504,7 @@ static int click_outside(const EidosUiCtx *c, int x, int y, int w, int h)
 /* Footer: the key hints; each is a button. */
 static void draw_hints(EidosUiCtx *c, const char *const *pairs, const u32 *keys, int n)
 {
-    ui_hints(c, c->canvas->h - FOOTER_H, c->canvas->w, pairs, n, keys);
+    ui_hints(c, c->canvas->h - ui_bar_h(c), c->canvas->w, pairs, n, keys);
 }
 
 #define ARROWS "\xE2\x86\x91\xE2\x86\x93\xE2\x86\x90\xE2\x86\x92"
@@ -665,17 +664,16 @@ static int party_match(void)
     if (!party_read(&v)) {
         return 0;
     }
-    /* The plain list, the use-an-item list and the give-an-item list; the
-     * list that teaches a move, the battle order list and the like keep
-     * the DS screens. */
+    /* The plain list, the use-an-item list and the give-an-item list (including
+     * modes 10-12/14 when returning from the Bag to give/swap a held item or
+     * Mail from the Party menu); the battle order list and the like keep the
+     * DS screens. */
     if (v.mode != 0 && v.mode != 1 && v.mode != 3 && v.mode != 5 && v.mode != 6 && v.mode != 7 && v.mode != 8
-        && v.mode != 9
+        && v.mode != 9 && v.mode != 10 && v.mode != 11 && v.mode != 12 && v.mode != 14
         && v.mode != 16
         && v.mode != 21 && v.mode != 22 && v.mode != 23 && v.mode != 25 && rds32(v.work, PL_RESTORE18) == 0) {
-        /* a mode with no screen here (POKELIST_StartMode has 3, 10 to 12,
-         * 14 and 18 besides; giving an item from the party's menu and
-         * from the Bag was tried and showed none of them): named in the log
-         * once, the two screens show */
+        /* a mode with no screen here (POKELIST_StartMode has 18 besides):
+         * named in the log once, the two screens show */
         static u32 told;
 
         if (v.mode >= 0 && v.mode < 32 && (told & (1u << v.mode)) == 0) {
@@ -764,7 +762,7 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
     }
     case 3: idx = 11; break;
     case 2:
-        idx = v->mode == 5 || v->mode == 16 ? 13 : v->mode == 9 ? 12 : v->mode == 6 ? 14
+        idx = v->mode == 5 || v->mode == 16 ? 13 : (v->mode == 9 || v->mode == 14) ? 12 : v->mode == 6 ? 14
               : (v->mode == 21 ? 0xA3 : 9);
         break;
     default:
@@ -951,7 +949,7 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     y0 = my + 4 + 22 + 7;
     memset(&pl, 0, sizeof pl);
     pl.w = c->canvas->w;
-    pl.h = c->canvas->h - FOOTER_H;
+    pl.h = c->canvas->h - ui_bar_h(c);
     pl.menu_n = menu_n;
     pl.sel = v.selected >= 0 && v.selected <= 5 ? v.selected : -1;
     pl.frame.x = mx;
@@ -1029,7 +1027,7 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (k & BW_KEY_RIGHT) to = cur + 1;
         if (k & BW_KEY_UP) to = cur - pl.menu_cols;
         if (k & BW_KEY_DOWN) to = cur + pl.menu_cols;
-        if (to != cur && to >= 0 && to < menu_n && tm != NULL && v.stage == 1) {
+        if (to != cur && to >= 0 && to < menu_n && tm != NULL && (v.phase == 9 || v.stage == 1)) {
             *((u8 *)tm + 0) = (u8)to;
             eidos_ui_sound(0x548);
         }
@@ -1308,7 +1306,7 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 }
                 hit = eidos_ui_hit(rr);
                 sel = (hit & EIDOS_UI_HOVER) || (i == cur && eidos_ui_keys_lit());
-                if ((hit & EIDOS_UI_HOVER) && i != cur && v.stage == 1 && tm != NULL) {
+                if ((hit & EIDOS_UI_HOVER) && i != cur && (v.phase == 9 || v.stage == 1) && tm != NULL) {
                     /* the game's cursor follows the mouse, so a key goes
                      * on from the entry the mouse was on */
                     *((u8 *)tm + 0) = (u8)i;
@@ -1323,18 +1321,29 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                             sel ? (s32)UI_NAVY : (s32)UI_EDGE, UI_FONT_LARGE, 1);
                 }
                 (void)ty;
-                if ((hit & EIDOS_UI_CLICK) && v.stage == 1) {
-                    /* the game's own rectangle of entry i of n (docs 0.5) */
-                    eidos_ui_tap(203, (24 - 3 * menu_n) * 8 + 24 * i + 12, 3);
+                if ((hit & EIDOS_UI_CLICK) && (v.phase == 9 || v.stage == 1)) {
+                    if (tm != NULL) {
+                        ui_taskmenu_tap(tm, i);
+                    } else {
+                        eidos_ui_tap(203, (24 - 3 * menu_n) * 8 + 24 * i + 12, 3);
+                    }
                 }
-                if (i == cancel && eidos_ui_right_click() && v.stage == 1) {
-                    eidos_ui_tap(203, (24 - 3 * menu_n) * 8 + 24 * i + 12, 3);
+                if (i == cancel && eidos_ui_right_click() && (v.phase == 9 || v.stage == 1)) {
+                    if (tm != NULL) {
+                        ui_taskmenu_tap(tm, i);
+                    } else {
+                        eidos_ui_tap(203, (24 - 3 * menu_n) * 8 + 24 * i + 12, 3);
+                    }
                 }
                 ey += pl.menu_eh + 2;
             }
-            if (click_outside(c, mx, my, mw, mh) && v.stage == 1) {
+            if (click_outside(c, mx, my, mw, mh) && (v.phase == 9 || v.stage == 1)) {
                 /* a click outside the modal is B: the CANCEL entry */
-                eidos_ui_tap(203, (24 - 3 * menu_n) * 8 + 24 * cancel + 12, 3);
+                if (tm != NULL) {
+                    ui_taskmenu_tap(tm, cancel);
+                } else {
+                    eidos_ui_tap(203, (24 - 3 * menu_n) * 8 + 24 * cancel + 12, 3);
+                }
             }
         }
     }
@@ -1538,6 +1547,14 @@ typedef struct MoveInfo {
 
 static void move_info(u32 move, MoveInfo *mi)
 {
+    /* Outside battle _pWazaTool is NULL, so WAZA_TOOL_GetParam / IsAlwaysHit
+     * read the move NARC from disk on every single call (25+ reads/frame in
+     * summary).  Cache decoded MoveInfo per move id across frames. */
+    enum { MOVE_CACHE_N = 64 };
+    static struct { u32 move; MoveInfo info; } cache[MOVE_CACHE_N];
+    static u32 cache_gen, cache_next;
+    int i;
+
     mi->type = UI_TYPE_UNKNOWN;
     mi->klass = 0;
     mi->power = 0;
@@ -1546,11 +1563,55 @@ static void move_info(u32 move, MoveInfo *mi)
     if (WAZA_TOOL_GetParam == NULL || move == 0) {
         return;
     }
+    if (cache_gen != eidos_ui_data_generation()) {
+        cache_gen = eidos_ui_data_generation();
+        memset(cache, 0, sizeof cache);
+        cache_next = 0;
+    }
+    for (i = 0; i < MOVE_CACHE_N; i++) {
+        if (cache[i].move == move) {
+            *mi = cache[i].info;
+            return;
+        }
+    }
     mi->type = kit_type((int)WAZA_TOOL_GetParam(move, 0));
     mi->klass = (int)WAZA_TOOL_GetParam(move, 2);
     mi->power = (int)WAZA_TOOL_GetParam(move, 3);
     mi->accuracy = (int)WAZA_TOOL_GetParam(move, 4);
     mi->always = WAZA_TOOL_IsAlwaysHit != NULL ? (int)WAZA_TOOL_IsAlwaysHit((u16)move) : 0;
+    cache[cache_next].move = move;
+    cache[cache_next].info = *mi;
+    cache_next = (cache_next + 1u) % (u32)MOVE_CACHE_N;
+}
+
+static u32 cached_exp_for_level(u32 species, u32 form, u32 level)
+{
+    enum { EXP_CACHE_N = 32 };
+    static struct { u32 key; u32 exp; int valid; } cache[EXP_CACHE_N];
+    static u32 cache_gen, cache_next;
+    u32 key, val;
+    int i;
+
+    if (POKE_TOOL_GetExpForLevel == NULL) {
+        return 0;
+    }
+    if (cache_gen != eidos_ui_data_generation()) {
+        cache_gen = eidos_ui_data_generation();
+        memset(cache, 0, sizeof cache);
+        cache_next = 0;
+    }
+    key = (species & 0xFFFFu) | ((form & 0xFFu) << 16) | ((level & 0xFFu) << 24);
+    for (i = 0; i < EXP_CACHE_N; i++) {
+        if (cache[i].valid && cache[i].key == key) {
+            return cache[i].exp;
+        }
+    }
+    val = POKE_TOOL_GetExpForLevel(species, form, level);
+    cache[cache_next].key = key;
+    cache[cache_next].exp = val;
+    cache[cache_next].valid = 1;
+    cache_next = (cache_next + 1u) % (u32)EXP_CACHE_N;
+    return val;
 }
 
 /* The game's class (0 status, 1 physical, 2 special) in the kit's order. */
@@ -1627,11 +1688,14 @@ static void draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
                 lv, UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
     }
 
-    /* the picture: the game's 3D model cannot be copied, so the party icon
-     * grows by a whole number */
-    img = ui_mon_icon((u16)species, (u8)form, (int)((in->frame / 24) & 1));
-    if (w > 130 && !s->egg && ui_mon_front((u16)species, (u8)form, mon_shiny(s->mon)) != NULL) {
-        img = ui_mon_front((u16)species, (u8)form, mon_shiny(s->mon));     /* a wide card: its picture */
+    /* the picture: the game's 3D model cannot be copied, so a wide card uses
+     * the front sprite directly and skips the party icon lookup. */
+    img = NULL;
+    if (w > 130 && !s->egg) {
+        img = ui_mon_front((u16)species, (u8)form, mon_shiny(s->mon));
+    }
+    if (img == NULL) {
+        img = ui_mon_icon((u16)species, (u8)form, (int)((in->frame / 24) & 1));
     }
     picw = w - 12;
     k = fit_scale(img != NULL ? img->w : 32, picw);
@@ -1657,17 +1721,28 @@ static void draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
             k--;
         }
         if (img != NULL && img->rgba != NULL) {
-            for (yy = ih - 1; yy > 0; yy--) {
-                for (xx = 0; xx < iw; xx++) {
-                    if (img->rgba[((size_t)yy * (size_t)iw + (size_t)xx) * 4u + 3u] != 0) {
+            static const u8 *foot_rgba;
+            static int foot_w, foot_h, foot_val;
+
+            if (foot_rgba == img->rgba && foot_w == iw && foot_h == ih) {
+                foot = foot_val;
+            } else {
+                for (yy = ih - 1; yy > 0; yy--) {
+                    for (xx = 0; xx < iw; xx++) {
+                        if (img->rgba[((size_t)yy * (size_t)iw + (size_t)xx) * 4u + 3u] != 0) {
+                            break;
+                        }
+                    }
+                    if (xx < iw) {
                         break;
                     }
                 }
-                if (xx < iw) {
-                    break;
-                }
+                foot = yy + 1;
+                foot_rgba = img->rgba;
+                foot_w = iw;
+                foot_h = ih;
+                foot_val = foot;
             }
-            foot = yy + 1;
         }
         picx = x + (w - iw * k) / 2;
         picy += (room - ih * k) / 2 > 0 ? (room - ih * k) / 2 : 0;
@@ -1768,8 +1843,8 @@ static void draw_info_page(EidosUiCtx *c, const SummaryView *s, int x, int y, in
     ui_info_row(c, x + 6, yy, w - 12, lab, val);
     yy += 17;
     if (POKE_TOOL_GetExpForLevel != NULL) {
-        cur = POKE_TOOL_GetExpForLevel(species, form, level);
-        next = POKE_TOOL_GetExpForLevel(species, form, level + 1);
+        cur = cached_exp_for_level(species, form, level);
+        next = cached_exp_for_level(species, form, level + 1);
     }
     (void)msg_text(BANK_SUMMARY, 19, lab, (int)sizeof lab, 0);
     snprintf(val, sizeof val, "%u", (unsigned)(next > exp ? next - exp : 0));
@@ -2520,6 +2595,30 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         card_right = wide_frame && ui_app_window(c, "summary-side", &a, &b, &d, &e);
     }
     draw_card(c, &s, card_right ? cx + cw - cardw : cx, cy, cardw, ch, in);
+    /* Staggered pre-warm of adjacent party Pokemon front sprites while idle so
+     * pressing the arrows never stacks a NARC+LZSS rig decode on top of the
+     * game's own Pokemon-switch + cry frame (avoiding >70ms audio underruns). */
+    if (cardw > 130 && s.max > 1 && s.seq == 4 && s.input_enabled && rd8(s.param, SP_PPT) == 1) {
+        static const void *pw_work;
+        static u32 pw_last;
+        static int pw_idx;
+        void *party = rdp(s.param, SP_PPD);
+
+        if (pw_work != s.work) {
+            pw_work = s.work;
+            pw_last = in->frame;
+            pw_idx = 0;
+        } else if (party != NULL && pw_idx < s.max && in->frame - pw_last >= 12u) {
+            int pos = (s.pos + 1 + pw_idx) % s.max;
+            void *pm = POKEPARTY_GetMember(party, (u32)pos);
+
+            pw_last = in->frame;
+            pw_idx++;
+            if (pm != NULL && pv(pm, P_IS_EGG) == 0) {
+                (void)ui_mon_front((u16)pv(pm, P_SPECIES), (u8)pv(pm, P_FORM), mon_shiny(pm));
+            }
+        }
+    }
     {
         int px = card_right ? cx : cx + cardw + 6, pw = cw - cardw - 6;
 
@@ -2794,10 +2893,10 @@ static void evolution_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
         /* not while the list opens and closes (states 27 to 30): the
          * question stays in the window, under the game's fade */
         if (state < 27 || state > 30) {
-            (void)game_message(c, g_evo_since, (cw - bw) / 2, ch - FOOTER_H - 6 - 40, bw, 40);
+            (void)game_message(c, g_evo_since, (cw - bw) / 2, ch - ui_bar_h(c) - 6 - 40, bw, 40);
         }
         if (state == 22) {
-            evolution_yesno(c, sc, (cw - bw) / 2, ch - FOOTER_H - 6 - 40, bw);
+            evolution_yesno(c, sc, (cw - bw) / 2, ch - ui_bar_h(c) - 6 - 40, bw);
             draw_hints(c, hints_yn, keys_yn, 2);
             return;
         }

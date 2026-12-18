@@ -70,6 +70,10 @@ struct EidosPlatform {
     u32  touch_keys;
     u32  touch_pump;                /* pumps counted, for a tap's least hold */
     int  m_swallow;
+    /* Multitouch support: independent left-half world movement finger and
+     * secondary UI/action finger (so moving and tapping A or UI work together). */
+    struct { SDL_FingerID id; int on; int ax, ay; int x, y; } world_f;
+    struct { SDL_FingerID id; int on; int x, y; int pressed, released; } ui_f;
 
     int layout;
     int gap;
@@ -696,10 +700,50 @@ static void touch_finger_xy(const EidosPlatform *p, float nx, float ny, int *x, 
     *y = (int)(ny * (float)oh);
 }
 
+static EidosPlatform *g_plat_touch;
+
+int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy)
+{
+    const EidosPlatform *p = g_plat_touch;
+
+    if (p == NULL || !p->world_f.on) {
+        return 0;
+    }
+    if (ax != NULL) *ax = p->world_f.ax;
+    if (ay != NULL) *ay = p->world_f.ay;
+    if (cx != NULL) *cx = p->world_f.x;
+    if (cy != NULL) *cy = p->world_f.y;
+    return 1;
+}
+
 /* A finger went down, moved or lifted (SDL_EVENT_FINGER_*). */
 static void touch_finger(EidosPlatform *p, const SDL_TouchFingerEvent *f, int kind)
 {
-    int i, slot = -1, x, y;
+    int i, slot = -1, x, y, ow = 0, oh = 0;
+
+    g_plat_touch = p;
+    out_size(p, &ow, &oh);
+    touch_finger_xy(p, f->x, f->y, &x, &y);
+
+    /* Track existing secondary UI/action multitouch finger */
+    if (p->ui_f.on && p->ui_f.id == f->fingerID) {
+        p->ui_f.x = x;
+        p->ui_f.y = y;
+        if (kind == 2) {
+            p->ui_f.on = 0;
+            p->ui_f.released = 1;
+        }
+        return;
+    }
+    /* Track existing left-half world movement finger */
+    if (p->world_f.on && p->world_f.id == f->fingerID) {
+        p->world_f.x = x;
+        p->world_f.y = y;
+        if (kind == 2) {
+            p->world_f.on = 0;
+        }
+        return;
+    }
 
     for (i = 0; i < EIDOS_TOUCH_FINGERS; i++) {
         if (p->finger[i].on && p->finger[i].id == f->fingerID) {
@@ -707,11 +751,34 @@ static void touch_finger(EidosPlatform *p, const SDL_TouchFingerEvent *f, int ki
             break;
         }
     }
-    touch_finger_xy(p, f->x, f->y, &x, &y);
     if (kind == 0) {
         int ctl = touch_control_at(p, x, y);
 
         if (ctl < 0) {
+            /* Non-controller touch: allow simultaneous movement (left half) +
+             * UI / right-half A action taps (multitouch). */
+            int any_ctl_down = p->m_swallow;
+            for (i = 0; i < EIDOS_TOUCH_FINGERS && !any_ctl_down; i++) {
+                if (p->finger[i].on == 1) {
+                    any_ctl_down = 1;
+                }
+            }
+            p->pad_last = 0;
+            p->touch_last = 1;
+            if (!p->world_f.on && ow > 0 && x < ow / 2 && !any_ctl_down && !p->ui_f.on) {
+                p->world_f.on = 1;
+                p->world_f.id = f->fingerID;
+                p->world_f.ax = x;
+                p->world_f.ay = y;
+                p->world_f.x = x;
+                p->world_f.y = y;
+            } else if ((p->world_f.on || any_ctl_down) && !p->ui_f.on) {
+                p->ui_f.on = 1;
+                p->ui_f.id = f->fingerID;
+                p->ui_f.x = x;
+                p->ui_f.y = y;
+                p->ui_f.pressed = 1;
+            }
             return;
         }
         if (slot < 0) {
@@ -901,10 +968,27 @@ u32 eidos_platform_late_frames(const EidosPlatform *p)
 }
 
 static int g_fast_forward_locked;
+static int g_fast_forward_paused;
+static int g_fast_touch_on;
 
 void eidos_platform_fast_forward_lock(int locked)
 {
     g_fast_forward_locked = locked != 0;
+    if (g_fast_forward_locked) {
+        g_fast_touch_on = 0;
+    }
+}
+
+void eidos_platform_fast_forward_pause(int paused)
+{
+    g_fast_forward_paused = paused != 0;
+}
+
+void eidos_platform_fast_touch_toggle(void)
+{
+    if (!g_fast_forward_locked) {
+        g_fast_touch_on = !g_fast_touch_on;
+    }
 }
 
 /* Fast forward's control counts only when this window holds the keyboard and the key is not part of a desktop
@@ -953,13 +1037,23 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
     if (g_fast_forward_locked) {
         return 1;
     }
+    if (g_fast_forward_paused) {
+        /* Manual override escape hatch: holding Left Shift forces Max speed
+         * even during a synced 1x pause so the player is never trapped. */
+        keys = SDL_GetKeyboardState(NULL);
+        if (!(p->fast_on && keys != NULL
+              && (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS)
+              && keys[SDL_SCANCODE_LSHIFT])) {
+            return 1;
+        }
+    }
     if (g_fast_hidden) {
         return EIDOS_FAST_FORWARD_MAX;
     }
     /* On (eidos_platform_pump: its control held, or toggled): the setting's speed; on the keyboard F held is at
      * least four times and left Shift as fast as the host can, as they were with Tab before the control could be
      * bound. */
-    if (p->fast_on) {
+    if (p->fast_on || g_fast_touch_on) {
         const int speed = eidos_settings_get(EIDOS_OPT_FAST_SPEED);
         int f = speed == 2 ? EIDOS_FAST_FORWARD_MAX : speed == 1 ? EIDOS_FAST_FORWARD_X4 : EIDOS_FAST_FORWARD;
 
@@ -2251,6 +2345,7 @@ int eidos_platform_pump(EidosPlatform *p)
         (void)set_layout_now(p, p->pl_layout, p->pl_swap, p->pl_gap);
     }
     p->m_pressed = p->m_released = p->m_rpressed = p->m_wheel = 0;
+    p->ui_f.pressed = p->ui_f.released = 0;
     if (eidos_embed_on()) {
         /* shown inside another program: its mouse, its size, its end */
         int ew, eh, cw = 0, ch = 0;
@@ -2817,15 +2912,40 @@ void eidos_platform_set_view(EidosPlatform *p, const struct EidosUiView *v)
     }
 }
 
+static EidosPlatform *g_plat_hud;
+
+int eidos_platform_set_ui_hud(const unsigned char *rgba, int w, int h,
+                              int x, int y, int rw, int rh)
+{
+    EidosPlatform *p = g_plat_hud;
+    SDL_Rect r;
+
+    if (p == NULL || p->gl == NULL) {
+        return 0;
+    }
+    if (p->layout != EIDOS_LAYOUT_ONE || w <= 0 || h <= 0 || rw <= 0 || rh <= 0) {
+        eidos_gpu_one_hud(p->gl, NULL, 0, 0, NULL);
+        return 1;
+    }
+    r.x = x;
+    r.y = y;
+    r.w = rw;
+    r.h = rh;
+    eidos_gpu_one_hud(p->gl, rgba, w, h, &r);
+    return 1;
+}
+
 void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *c)
 {
     if (p == NULL || p->gl == NULL) {
         return;
     }
+    g_plat_hud = p;
     p->ui_canvas = NULL;
     if (p->layout != EIDOS_LAYOUT_ONE || c == NULL || c->rgba == NULL ||
         c->w <= 0 || c->h <= 0 || c->k <= 0) {
         eidos_gpu_one_canvas(p->gl, NULL, 0, 0, NULL);
+        eidos_gpu_one_hud(p->gl, NULL, 0, 0, NULL);
         p->ui_cw = p->ui_ch = p->ui_ck = 0;
         return;
     }
@@ -2935,6 +3055,18 @@ int eidos_platform_mouse(const EidosPlatform *p, struct EidosUiMouse *m)
     m->x = m->y = -1;
     if (p == NULL || p->window == NULL) {
         return 0;
+    }
+    if (p->ui_f.on || p->ui_f.pressed || p->ui_f.released) {
+        /* Secondary multitouch finger takes priority for UI / right-half A taps
+         * even while a primary finger is moving on the left half or holding
+         * the on-screen controller. */
+        m->x = p->ui_f.x;
+        m->y = p->ui_f.y;
+        m->down = p->ui_f.on != 0;
+        m->pressed = p->ui_f.pressed;
+        m->released = p->ui_f.released;
+        m->touch = 1;
+        return 1;
     }
     m->pressed = p->m_pressed;
     m->released = p->m_released;

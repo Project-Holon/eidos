@@ -485,6 +485,9 @@ static struct {
     GLuint ctex;                   /* the canvas */
     int cw, ch;                    /* its size, 0: none uploaded */
     SDL_Rect crect;                /* where it goes in the window, w 0: none */
+    GLuint htex;                   /* native-scale HUD overlay */
+    int hw, hh;
+    SDL_Rect hrect;
     GLuint fbo, btex[2];           /* the blur targets */
     int bw, bh;
     /* The last live world, kept for the modals: an app (the Bag, the
@@ -1072,6 +1075,12 @@ EidosGl *eidos_gl_create(SDL_Window *window)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glGenTextures(1, &g_one.htex);
+        glBindTexture(GL_TEXTURE_2D, g_one.htex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
     return g;
 }
@@ -1106,6 +1115,9 @@ void eidos_gl_destroy(EidosGl *g)
 
         if (g_one.ctex != 0) {
             glDeleteTextures(1, &g_one.ctex);
+        }
+        if (g_one.htex != 0) {
+            glDeleteTextures(1, &g_one.htex);
         }
         if (g_one.btex[0] != 0) {
             glDeleteTextures(2, g_one.btex);
@@ -1663,6 +1675,33 @@ void eidos_gl_one_canvas(EidosGl *g, const unsigned char *rgba, int w, int h,
     }
 }
 
+void eidos_gl_one_hud(EidosGl *g, const unsigned char *rgba, int w, int h,
+                      const SDL_Rect *rect)
+{
+    if (g == NULL || g_one.htex == 0) {
+        return;
+    }
+    if (rect == NULL || w <= 0 || h <= 0) {
+        g_one.hrect.w = g_one.hrect.h = 0;
+        return;
+    }
+    g_one.hrect = *rect;
+    if (rgba == NULL) {
+        return;
+    }
+    glBindTexture(GL_TEXTURE_2D, g_one.htex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    if (g_one.hw != w || g_one.hh != h) {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, rgba);
+        g_one.hw = w;
+        g_one.hh = h;
+    } else {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA,
+                        GL_UNSIGNED_BYTE, rgba);
+    }
+}
+
 /* Non-zero when the last 3D frame belongs to `screen` and has out_w x
  * out_h's shape, at that size or fewer pixels (a phone draws the 3D with
  * fewer rows, platform.c rows_3d): the world path stretches it over the
@@ -1774,26 +1813,31 @@ static int one_bind_target(EidosGl *g, int i, int w, int h)
 static void one_blur(EidosGl *g, int out_w, int out_h)
 {
     /* the strength eases in and out (g_one.blur 1..16): the taps spread
-     * and the tint darkens with it */
+     * and the tint darkens with it.  First pass runs at half resolution to
+     * cut mobile GPU fillrate by 4x. */
     float a = (float)g_one.blur / 16.f;
-    float step = (float)out_h / 180.f * a;
+    int bw = out_w > 2 ? out_w / 2 : out_w;
+    int bh = out_h > 2 ? out_h / 2 : out_h;
+    float step_h = (float)bh / 180.f * a;
+    float step_v = (float)out_h / 180.f * a;
     glDisable(GL_BLEND);
     g->glBindVertexArray(g->vao);
     g->glUseProgram(g_one.progb);
     g->glUniform1i(g_one.b_src, 0);
     g->glUniform4f(g_one.b_rect, -1.f, -1.f, 1.f, 1.f);
-    g->glUniform2f(g_one.b_win, (float)out_w, (float)out_h);
     g->glActiveTexture(GL_TEXTURE0);
 
-    if (one_bind_target(g, 1, out_w, out_h) == 0) {
-        g->glUniform2f(g_one.b_dir, step, 0.f);
+    if (one_bind_target(g, 1, bw, bh) == 0) {
+        g->glUniform2f(g_one.b_win, (float)bw, (float)bh);
+        g->glUniform2f(g_one.b_dir, step_h, 0.f);
         g->glUniform1f(g_one.b_tint, 1.f);
         glBindTexture(GL_TEXTURE_2D, g_one.btex[0]);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
     g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(g_vp_x, g_vp_y, out_w, out_h);
-    g->glUniform2f(g_one.b_dir, 0.f, step);
+    g->glUniform2f(g_one.b_win, (float)out_w, (float)out_h);
+    g->glUniform2f(g_one.b_dir, 0.f, step_v);
     g->glUniform1f(g_one.b_tint, 1.f - 0.55f * a);
     glBindTexture(GL_TEXTURE_2D, g_one.btex[1]);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -2010,26 +2054,36 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
 static void one_canvas(EidosGl *g, int out_w, int out_h)
 {
     const SDL_Rect *r = &g_one.crect;
+    const SDL_Rect *hr = &g_one.hrect;
+    int has_c = g_one.ctex != 0 && g_one.cw > 0 && g_one.ch > 0 && r->w > 0 && r->h > 0;
+    int has_h = g_one.htex != 0 && g_one.hw > 0 && g_one.hh > 0 && hr->w > 0 && hr->h > 0;
 
-    if (g_one.progu == 0 || g_one.ctex == 0 || g_one.cw <= 0 || g_one.ch <= 0 ||
-        r->w <= 0 || r->h <= 0) {
+    if (g_one.progu == 0 || (!has_c && !has_h)) {
         return;
     }
     glViewport(0, 0, out_w, out_h);
     g->glBindVertexArray(g->vao);
     g->glUseProgram(g_one.progu);
     g->glUniform1i(g_one.u_ctex, 0);
-    g->glUniform4f(g_one.u_rect, ndc_x(r->x, out_w), ndc_y(r->y + r->h, out_h),
-                   ndc_x(r->x + r->w, out_w), ndc_y(r->y, out_h));
     g->glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, g_one.ctex);
     glEnable(GL_BLEND);
     /* the canvas is straight RGBA (engine/ui/kit.c): a pixel fading out
      * keeps its colour and loses its alpha, so it is weighed by its alpha
      * here, or a fading panel would brighten toward white */
     g->glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
                            GL_ONE_MINUS_SRC_ALPHA);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    if (has_c) {
+        g->glUniform4f(g_one.u_rect, ndc_x(r->x, out_w), ndc_y(r->y + r->h, out_h),
+                       ndc_x(r->x + r->w, out_w), ndc_y(r->y, out_h));
+        glBindTexture(GL_TEXTURE_2D, g_one.ctex);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+    if (has_h) {
+        g->glUniform4f(g_one.u_rect, ndc_x(hr->x, out_w), ndc_y(hr->y + hr->h, out_h),
+                       ndc_x(hr->x + hr->w, out_w), ndc_y(hr->y, out_h));
+        glBindTexture(GL_TEXTURE_2D, g_one.htex);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
     glDisable(GL_BLEND);
 }
 

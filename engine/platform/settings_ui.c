@@ -296,6 +296,10 @@ static const char *const k_option_help[EIDOS_OPT_COUNT][2] = {
                                         "menus and battles." },
     [EIDOS_OPT_FAST_MODE]           = { "", "" },
     [EIDOS_OPT_FAST_SPEED]          = { "", "" },
+    [EIDOS_OPT_EXTRAS_FF_AUDIO]     = { "Audio during fast-forward.",
+                                        "Fast, Smart 1x, or Sync only." },
+    [EIDOS_OPT_TOUCH_BARS]          = { "Taller top and bottom bars.",
+                                        "Easier to tap on touch screens." },
 };
 #define HELP_BIND1     "Bind a key or gamepad button."
 #define HELP_BIND2     ""
@@ -425,6 +429,8 @@ static const char *const k_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_UI_THEME]            = "Interface style",
     [EIDOS_OPT_FAST_MODE]           = "Fast-forward mode",
     [EIDOS_OPT_FAST_SPEED]          = "Fast-forward speed",
+    [EIDOS_OPT_EXTRAS_FF_AUDIO]     = "Fast-forward audio",
+    [EIDOS_OPT_TOUCH_BARS]          = "Touch bar size",
     /* (the game's own: shown in the game's own words, game_option_text; these are for a program without them) */
     [EIDOS_OPT_GAME_TEXT_SPEED]     = "Text speed",
     [EIDOS_OPT_GAME_BATTLE_SCENE]   = "Battle scene",
@@ -512,6 +518,11 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_FAST_SPEED,          0, "2x" },
     { EIDOS_OPT_FAST_SPEED,          1, "4x" },
     { EIDOS_OPT_FAST_SPEED,          2, "Max" },
+    { EIDOS_OPT_EXTRAS_FF_AUDIO,     0, "Fast" },
+    { EIDOS_OPT_EXTRAS_FF_AUDIO,     1, "Smart 1x" },
+    { EIDOS_OPT_EXTRAS_FF_AUDIO,     2, "Sync only" },
+    { EIDOS_OPT_TOUCH_BARS,          0, "Normal" },
+    { EIDOS_OPT_TOUCH_BARS,          1, "Large" },
 };
 
 /* Short names for the side-by-side choices (a choice has about 48 pixels). */
@@ -1368,6 +1379,7 @@ static void build_rows(void)
         /* (fast forward's control is the last of them: its two settings under it) */
         add_row(ROW_OPTION, EIDOS_OPT_FAST_MODE, 0);
         add_row(ROW_OPTION, EIDOS_OPT_FAST_SPEED, 0);
+        add_row(ROW_OPTION, EIDOS_OPT_TOUCH_BARS, 0);
         break;
     case 3:
         add_row(ROW_OPTION, EIDOS_OPT_SOUND_VOLUME, 0);
@@ -1380,6 +1392,7 @@ static void build_rows(void)
     case TAB_EXTRAS:
         add_row(ROW_OPTION, EIDOS_OPT_EXTRAS_INSTANT_TEXT, 0);
         add_row(ROW_OPTION, EIDOS_OPT_TRANSITIONS, 0);
+        add_row(ROW_OPTION, EIDOS_OPT_EXTRAS_FF_AUDIO, 0);
         if (eidos_settings_get(EIDOS_OPT_LAYOUT_ARRANGEMENT) == EIDOS_LAYOUT_ONE) {
             /* the battle backdrop is the one-screen layout's own */
             add_row(ROW_OPTION, EIDOS_OPT_BATTLE_BACKDROP, 0);

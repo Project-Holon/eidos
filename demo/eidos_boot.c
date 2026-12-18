@@ -2781,6 +2781,169 @@ static void boot_mp_boot(int new_game)
     g_restart_pending = 1;
 }
 
+/* Sound system sequence query hooks */
+u16 GFL_USE_GetCurrentBgmId(void);
+int GFL_USE_IsBgmPlaying(void);
+u32 bw_sndseq_status(void);
+u64 bw_sndseq_player_tick(int player);
+
+/*
+ * Fast-forward audio & sync classification (mapped against all 211 SEQ_BGM_*
+ * and SEQ_ME_* sequences of Pokemon Black/White):
+ *
+ *  - Synced 1x (game 1x + audio 1x lockstep, without cancelling Toggle):
+ *      * Encounter transitions & character cut-ins (ov073..ov082: wild,
+ *        trainer, rival, Gym Leader, Team Plasma, Elite 4, face-up portraits)
+ *      * Initial battle-start intro window (~2.5s when ov093/ov094 loads:
+ *        arena pan, Poke Ball throw, opening cry)
+ *      * Trainer eye-contact themes (1114..1127: SEQ_BGM_EYE_01..13, EYE_PLASMA)
+ *      * All 32 fanfares / ME jingles (Player 6 & 1300..1331: SEQ_ME_*)
+ *      * All battle victory themes (1148..1152 SEQ_BGM_WIN1..5, 1169 WIN6)
+ *      * Synced milestones & cutscenes:
+ *          1003..1009 (Title, Opening, Starting), 1102 (E_OPENING), 1173 (GF_LOGO)
+ *          1010 (SEQ_BGM_SHINKA: Evolution), 1011 (SEQ_BGM_KOUKAN: Trade)
+ *          1015..1017 (Hall of Fame, Ending), 1171..1172 (Epilogue)
+ *          1105..1106, 1166..1167 (Reshiram/Zekrom awakening cutscenes)
+ *
+ *  - Background 1x (game 2x/4x + audio 1x real-time in Smart 1x mode):
+ *      * Towns/Cities (1018..1036), Routes/Bridges (1037..1059),
+ *        Indoors/PokeCenter/Gym/League/Castle (1060..1076, 1170),
+ *        Dungeons (1077..1084), Transport (1012..1014),
+ *        Field event loops (1085..1101, 1103..1104, 1160..1162),
+ *        Musical & Wi-Fi (1107..1113, 1153..1159, 1174..1177),
+ *        Battle loops (1128..1147, 1163..1165, 1168) after intro completes.
+ *      * All SFX (SEQ_SE_*: moves, status, battle menus, "!" alerts, cries)
+ *        render at native 1x real-time through boot_audio_push (never 2x).
+ */
+#define BOOT_BATTLE_INTRO_SYNC_FRAMES 120u  /* ~2.0 s at 59.83 Hz */
+#define BOOT_ENC_OVL_MAX_FRAMES       180u  /* ~3.0 s fail-safe cap */
+#define BOOT_SHORT_BGM_SYNC_FRAMES    180u  /* ~3.0 s cap for EYE / WIN cues */
+#define BOOT_FANFARE_MAX_FRAMES       210u  /* ~3.5 s fail-safe cap (PokeCenter/ME) */
+#define BOOT_CUTSCENE_MAX_FRAMES      900u  /* ~15.0 s fail-safe cap */
+
+/* Returns max sync frames for a BGM/ME sequence, or 0 if it is normal background BGM. */
+static u32 boot_bgm_sync_cap(u16 id)
+{
+    /* Title, opening, GF logo (exclude 1008/1009 SEQ_BGM_STARTING* which loop
+     * throughout the entire bedroom/lab/Nuvema Town opening sequence!) */
+    if ((id >= 1003u && id <= 1007u) || id == 1102u || id == 1173u) {
+        return BOOT_CUTSCENE_MAX_FRAMES;
+    }
+    /* Evolution (SHINKA), Trade (KOUKAN), Hall of Fame, Ending, Epilogue */
+    if (id == 1010u || id == 1011u || (id >= 1015u && id <= 1017u) ||
+        id == 1171u || id == 1172u) {
+        return BOOT_CUTSCENE_MAX_FRAMES;
+    }
+    /* Legendary awakening cutscenes (Reshiram / Zekrom) */
+    if (id == 1105u || id == 1106u || id == 1166u || id == 1167u) {
+        return BOOT_CUTSCENE_MAX_FRAMES;
+    }
+    /* All trainer eye-contact encounters (SEQ_BGM_EYE_01..13, EYE_PLASMA):
+     * cap so long scripted NPC speeches using EYE themes don't stay locked. */
+    if (id >= 1114u && id <= 1127u) {
+        return BOOT_SHORT_BGM_SYNC_FRAMES;
+    }
+    /* All battle victory themes (SEQ_BGM_WIN1..6):
+     * sync the victory fanfare hit, then allow FF during post-battle text. */
+    if ((id >= 1148u && id <= 1152u) || id == 1169u) {
+        return BOOT_SHORT_BGM_SYNC_FRAMES;
+    }
+    /* All 32 ME fanfares (SEQ_ME_ASA..SEQ_ME_END) */
+    if (id >= 1300u && id <= 1331u) {
+        return BOOT_FANFARE_MAX_FRAMES;
+    }
+    return 0u;
+}
+
+static int boot_sync_event_active(void)
+{
+    static int s_was_in_battle = 0;
+    static u32 s_battle_intro_frames = 0;
+    static u32 s_enc_ovl_frames = 0;
+    static int s_enc_ovl_done = 0;
+    static u16 s_last_sync_bgm = 0;
+    static u32 s_bgm_sync_frames = 0;
+    static u32 s_bgm_idle_frames = 0;
+    int in_battle = bw_overlay_is_loaded(93) || bw_overlay_is_loaded(94);
+    int enc_ovl = 0;
+    int i;
+    u32 status;
+
+    /* Track battle entry for the opening camera/ball-throw/cry sync window */
+    if (in_battle && !s_was_in_battle) {
+        s_battle_intro_frames = BOOT_BATTLE_INTRO_SYNC_FRAMES;
+    } else if (!in_battle) {
+        s_battle_intro_frames = 0;
+    } else if (s_battle_intro_frames > 0) {
+        s_battle_intro_frames--;
+    }
+    s_was_in_battle = in_battle;
+
+    /* Encounter transitions ONLY (ov073..ov081; excludes ov082 fld_faceup),
+     * with a hard cap and latched completion so a lingering overlay in RAM
+     * (including across battle exit) never stalls FF again. */
+    if (!in_battle) {
+        for (i = 73; i <= 81; i++) {
+            if (bw_overlay_is_loaded(i)) {
+                enc_ovl = 1;
+                break;
+            }
+        }
+    }
+    if (enc_ovl) {
+        if (!s_enc_ovl_done && s_enc_ovl_frames < BOOT_ENC_OVL_MAX_FRAMES) {
+            s_enc_ovl_frames++;
+            return 1;
+        }
+        s_enc_ovl_done = 1;
+    } else if (!in_battle) {
+        s_enc_ovl_frames = 0;
+        s_enc_ovl_done = 0;
+    }
+
+    if (in_battle && s_battle_intro_frames > 0) {
+        return 1;
+    }
+
+    status = bw_sndseq_status();
+    /* Note: SDAT Player 6 is PLAYER_BGM2 (used for dynamic BGM crossfades,
+     * rustling grass/dust cloud layers, and elevation transitions such as
+     * Route 4 dunes), NOT fanfares.  All 32 SEQ_ME_* fanfares (1300..1331)
+     * play on Player 0 (PLAYER_BGM) and are handled below via boot_bgm_sync_cap(). */
+
+    /* Player 0 is BGM / ME player, with per-sequence safety cap and a 30-frame
+     * debounce before re-arming the same BGM ID (prevents a brief fade/pause
+     * during dialogues or PokeCenter transitions from restarting the cap). */
+    if ((status & (1u << 0)) && GFL_USE_IsBgmPlaying()) {
+        u16 bgm_id = GFL_USE_GetCurrentBgmId();
+        u32 cap = boot_bgm_sync_cap(bgm_id);
+        if (cap > 0u) {
+            s_bgm_idle_frames = 0;
+            if (bgm_id != s_last_sync_bgm) {
+                s_last_sync_bgm = bgm_id;
+                s_bgm_sync_frames = 0;
+            }
+            if (s_bgm_sync_frames < cap) {
+                s_bgm_sync_frames++;
+                return 1;
+            }
+        } else {
+            s_bgm_idle_frames++;
+            if (s_bgm_idle_frames >= 30u) {
+                s_last_sync_bgm = 0;
+                s_bgm_sync_frames = 0;
+            }
+        }
+    } else {
+        s_bgm_idle_frames++;
+        if (s_bgm_idle_frames >= 30u) {
+            s_last_sync_bgm = 0;
+            s_bgm_sync_frames = 0;
+        }
+    }
+    return 0;
+}
+
 /* The halt hook: one frame of time passing. */
 static unsigned long long g_game_since;     /* the end of the last frame function (the profiler's clock) */
 
@@ -3173,9 +3336,18 @@ static void boot_frame(void *user)
         int ff;
 
         /* No fast forward in a multiplayer session (host or joiner): the
-         * other players run at the game's own speed. */
-        eidos_platform_fast_forward_lock(bw_mp_state() != BW_MP_OFF &&
-                                         bw_mp_state() != BW_MP_ENDED);
+         * other players run at the game's own speed.
+         * In Smart 1x (1) and Sync only (2) modes, pause fast-forward to 1x
+         * (without cancelling Toggle) during encounter transitions, battle
+         * intros, eye-contact themes, fanfares, victory themes, and synced
+         * cutscenes. */
+        {
+            int ff_audio_mode = eidos_settings_get(EIDOS_OPT_EXTRAS_FF_AUDIO);
+            int sync_active = ff_audio_mode != 0 && boot_sync_event_active();
+            eidos_platform_fast_forward_lock(bw_mp_state() != BW_MP_OFF &&
+                                             bw_mp_state() != BW_MP_ENDED);
+            eidos_platform_fast_forward_pause(sync_active);
+        }
         ff = run->plat != NULL ? eidos_platform_fast_forward(run->plat) : 1;
 
         run->ff_skip = ff > 1 && run->ff_since + 1u < (u32)ff
@@ -3298,7 +3470,7 @@ static void boot_frame(void *user)
         }
         audio_device = eidos_platform_audio_open(run->plat);
         t_ph = eidos_prof_begin();
-        if (audio_device && speed > 1) {
+        if (audio_device && speed > 1 && eidos_settings_get(EIDOS_OPT_EXTRAS_FF_AUDIO) != 1) {
             boot_audio_fast(run);
         } else if (audio_device) {
             boot_audio_push(run);

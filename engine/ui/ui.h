@@ -326,8 +326,13 @@ int  eidos_ui_hit(EidosUiRect r);
 /* The wheel steps over a region this frame (0 when the mouse is not over
  * it). */
 int  eidos_ui_wheel(EidosUiRect r);
+/* Direct 1:1 pixel-by-pixel scrolling for modern touch lists: updates
+ * *scroll_px (clamped to [0, max_px]) from touch drag (natural direction:
+ * finger up increases *scroll_px), scrollbar drag, or mouse wheel (by
+ * row_pitch).  Returns 1 while a touch/scrollbar drag is active. */
+int  eidos_ui_scroll_px(EidosUiRect r, int row_pitch, int *scroll_px, int max_px);
 /* A list's scroll bar as drawn this frame (ui_scrollbar calls it): a press on
- * it moves the list beside it (eidos_ui_wheel). */
+ * it moves the list beside it (eidos_ui_wheel / eidos_ui_scroll_px). */
 void eidos_ui_note_scrollbar(int x, int y, int w, int h, int first, int shown, int total);
 
 /* The right button went down this frame (B), from the real mouse or the
@@ -352,6 +357,10 @@ int  eidos_ui_touch_controls(EidosTouchControl *out, int max);
 /* The pointer is held (the left button, a finger, the test script); use
  * this rather than EidosUiFrame.mouse.down, which only sees the mouse. */
 int  eidos_ui_held(void);
+/* Non-zero when the current/last pointer input came from a touch screen. */
+int  eidos_ui_is_touch(void);
+/* Non-zero when the "Touch bar size = Large" setting is active. */
+int  eidos_ui_touch_bars(void);
 /* Whether a screen draws its keys' cursor: not while the mouse is the
  * device in use (it moved or clicked since the last key), so the mouse's
  * highlight and the keys' never show two different things. */

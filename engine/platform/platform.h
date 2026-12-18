@@ -667,6 +667,18 @@ int  eidos_platform_fast_held(u32 keyboard, u32 pads);
  * answers 1 whatever keys are held.  The caller sets it every frame. */
 void eidos_platform_fast_forward_lock(int locked);
 
+/* Temporary 1x pause (encounter transitions, fanfares): forces
+ * eidos_platform_fast_forward to return 1 without cancelling Toggle state. */
+void eidos_platform_fast_forward_pause(int paused);
+
+/* Touch screen fast-forward toggle (mobile/Android): toggles fast-forward
+ * independently of keyboard/gamepad controls. */
+void eidos_platform_fast_touch_toggle(void);
+
+/* Active left-half touchscreen movement finger (output pixels), independent of
+ * secondary multitouch fingers tapping UI or the right-half A action zone. */
+int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy);
+
 /* The interface covers the game while it jumps somewhere (the style
  * chooser's preview): eidos_platform_fast_forward answers
  * EIDOS_FAST_FORWARD_MAX meanwhile.  The caller sets it every frame. */

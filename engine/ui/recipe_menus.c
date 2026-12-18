@@ -5969,11 +5969,36 @@ static void townmap_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         }
     }
     r.x = mx + 12; r.y = my + IN_HEAD + 2; r.w = mapw; r.h = maph;
-    if (eidos_ui_held() && (eidos_ui_hit(r) & EIDOS_UI_HOVER)) {
-        int px, py;
+    {
+        int hit = eidos_ui_hit(r);
+        int held_in = eidos_ui_held() && (hit & EIDOS_UI_HOVER);
+        int clicked = (hit & EIDOS_UI_CLICK) != 0;
+        static int s_tm_lx = -1, s_tm_ly = -1;
+        static u32 s_tm_last = 0;
 
-        if (eidos_ui_mouse_pos(&px, &py)) {
-            eidos_ui_tap((px - r.x) * 4 / 3, (py - r.y) * 4 / 3, 2);
+        if (clicked || held_in) {
+            int px, py;
+
+            if (eidos_ui_mouse_pos(&px, &py)) {
+                int tx = (px - r.x) * 4 / 3;
+                int ty = (py - r.y) * 4 / 3;
+
+                if (tx < 0) tx = 0;
+                if (tx > 255) tx = 255;
+                if (ty < 0) ty = 0;
+                if (ty > 167) ty = 167;
+                if (clicked) {
+                    eidos_ui_tap(tx, ty, 4);
+                    s_tm_lx = -1;
+                } else if (tx != s_tm_lx || ty != s_tm_ly || in->frame - s_tm_last >= 3u) {
+                    eidos_ui_tap(tx, ty, 3);
+                    s_tm_lx = tx;
+                    s_tm_ly = ty;
+                    s_tm_last = in->frame;
+                }
+            }
+        } else {
+            s_tm_lx = -1;
         }
     }
     /* Fly, Zoom and Back under the map */
@@ -6362,6 +6387,10 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             if (bh > 0 && catch_asking(nk)) {
                 ui_hints(c, ch - ui_bar_h(c), cw, hints, 2, keys);
             } else {
+                if (catch_takes_key(tw)
+                    && (eidos_ui_hit((EidosUiRect){ 0, 0, cw, ch - ui_bar_h(c) }) & EIDOS_UI_CLICK)) {
+                    eidos_ui_press(BW_KEY_A, 4);
+                }
                 ui_hints(c, ch - ui_bar_h(c), cw, hints_next, catch_takes_key(tw) ? 1 : 0, keys_next);
             }
             return;
@@ -6430,6 +6459,10 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (bh > 0 && catch_asking(nk)) {
         ui_hints(c, ch - ui_bar_h(c), cw, hints, 2, keys);
     } else {
+        if (catch_takes_key(tw)
+            && (eidos_ui_hit((EidosUiRect){ 0, 0, cw, ch - ui_bar_h(c) }) & EIDOS_UI_CLICK)) {
+            eidos_ui_press(BW_KEY_A, 4);
+        }
         ui_hints(c, ch - ui_bar_h(c), cw, hints_next, catch_takes_key(tw) ? 1 : 0, keys_next);
     }
 }
