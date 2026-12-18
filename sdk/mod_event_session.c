@@ -44,6 +44,7 @@
 #include "mod_slot.h"
 #include "mod_state.h"
 #include "egg_repair.h"
+#include "stat_repair.h"
 
 #include <string.h>
 
@@ -368,6 +369,9 @@ static void build_save_load(const BwEventCall *call, BwEventPayload *out)
     /* the Bad Eggs of the binding move fault become Pokemon again, before
      * a handler or the field sees the party (sdk/egg_repair.c) */
     (void)bw_egg_repair_save_loaded(gameData, out->save_load.zone, NULL);
+    /* (and the party's stats, which the versions before the nature table was
+     * loaded stored without the nature, #88: sdk/stat_repair.c) */
+    (void)bw_stat_repair_save_loaded(gameData);
 
     /*
      * The field context is reset here (docs/mod-payloads.md, section 1):

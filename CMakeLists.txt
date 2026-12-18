@@ -641,6 +641,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_move.c        # a save imported from a file, exported to one
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_species.c     # the species a save holds
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/egg_repair.c       # the Bad Eggs of 0.2.8 and 0.2.9 made Pokemon again
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/stat_repair.c      # the party's stats worked out again when a save loads (#88)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/preview_save.c     # the style chooser's preview save, packed (tools/preview_save.py)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_frame.c        # the mod layer's frame tick
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_avatar.c       # the field avatars
