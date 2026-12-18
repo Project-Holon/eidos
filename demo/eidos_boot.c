@@ -828,12 +828,15 @@ static void boot_finish(int status, const char *why)
 }
 
 /* The hardware's half of vblank: DISPSTAT's flag, and the request when
- * DISPSTAT asks for it.  The OS layer takes it when the halt returns. */
+ * DISPSTAT asks for it.  The OS layer takes it when the halt returns.  The
+ * ARM7 counts the vblank in its shared word first, as its own interrupt
+ * does on the DS. */
 static void boot_vblank(void *user)
 {
     BootRun *run = (BootRun *)user;
     u32 dispstat = io_raw_read(REG_DISPSTAT, 2);
 
+    bw_arm7_vblank();
     io_raw_write(REG_DISPSTAT, 2, dispstat | DISPSTAT_VBLANK_FLAG);
     io_raw_write(REG_VCOUNT, 2, VCOUNT_VBLANK_LINE);
     bw_io_sync();
