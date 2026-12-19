@@ -2685,7 +2685,7 @@ static void debug_open(void)
         tvt.gameData = gd;
         ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 174, bw_dsref_ov010_gLocalTvtSysProcData, &tvt,
                                                      debug_open_done, NULL);
-    } else if (sscanf(what, "box %u", &a) == 1 && FIELD_STATUS_CreateSubProcNoFadeCallbackEvent != NULL
+    } else if (sscanf(what, "box %u", &a) == 1 && FIELD_STATUS_CreateSubProcCallbackEvent != NULL
                && &bw_dsref_ov021_d_021EF78C != NULL && GAME_DATA_GetBoxManager != NULL && GAME_DATA_GetMyItem != NULL
                && GAME_DATA_GetSaveControl != NULL && SYSTEM_DATA_GetConfig != NULL && GFL_HEAP_Alloc != NULL) {
         /* on the game's heap, as the PC's script command puts it (the
@@ -2700,8 +2700,9 @@ static void debug_open(void)
         boxp->natDex = ZUKAN_SAVE_GetFromGameData != NULL && ZUKAN_SAVE_IsNationalDexEnabled != NULL
                        ? ZUKAN_SAVE_IsNationalDexEnabled(ZUKAN_SAVE_GetFromGameData(gd)) : 0;
         boxp->mode = (int)a;
-        ev = FIELD_STATUS_CreateSubProcNoFadeCallbackEvent(gs, fm, 170, bw_dsref_ov021_d_021EF78C, boxp,
-                                                           debug_open_done, NULL);
+        /* (with the fades: the PC's script does its own, and the fade in
+         * sets the field's message windows up again) */
+        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 170, bw_dsref_ov021_d_021EF78C, boxp, debug_open_done, NULL);
     } else if (strcmp(what, "pokesel") == 0 && ov010_EVENT_POKE_STATUS_CreatePokeSelectEvent != NULL) {
         /* the party list a script opens to take a Pokemon (an in-game
          * trade's, #77: scrcmd_pokemon_fld.c, list mode 3) */

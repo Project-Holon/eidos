@@ -34,6 +34,7 @@
 #include "dsmem.h"
 #include "input.h"
 #include "settings.h"
+#include "egg_menu.h"
 
 #define BW_WEAK __attribute__((weak))
 
@@ -757,7 +758,18 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
         const void *menu = rdp(v->work, PL_MENU);
         u32 first = (menu != NULL && rd32(menu, PM_COUNT) & 0xFF) ? rd16(menu, PM_IDS) : 0;
 
-        if (v->mode == 21) {
+        u16 species = 0;
+        int page = bw_egg_menu_now(&species);
+
+        if (page == BW_EGG_PAGE_CONFIRM) {
+            /* a Bad Egg's species picked (sdk/egg_menu.h) */
+            (void)msg_text(BANK_SPECIES, species, tmp, (int)sizeof tmp, 0);
+            snprintf(out, (size_t)cap, ui_trf("Do what with %s?"), tmp);
+            return;
+        }
+        if (page == BW_EGG_PAGE_LIST) {
+            idx = 0x57;                 /* Choose a Pokemon. */
+        } else if (v->mode == 21) {
             idx = 0xA2;                 /* What will you do with the Egg? */
         } else if (first == 0 || first == 3 || first == 6 || (first >= 16 && first <= 19)
             || v->mode == 1 || v->mode == 3 || v->mode == 22 || v->mode == 23 || v->mode == 25) {
@@ -1214,8 +1226,14 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * as the battle shows its own, page by page as the game prints it */
         stream_msg = v.phase == 7 || v.phase == 9 || v.phase == 10 || v.phase == 11;
         if (menu_open && menu != NULL) {
-            int eh = pl.menu_eh, n = menu_n;
+            int eh, n = menu_n;
 
+            /* a full column (eight rows) fits by lower rows */
+            while (!pl.menu_across && pl.menu_cols == 0 && pl.menu_eh > 13
+                   && n * (pl.menu_eh + 2) + 8 > pl.menu.h) {
+                pl.menu_eh--;
+            }
+            eh = pl.menu_eh;
             menu_w = pl.menu.w;
             menu_h = n * (eh + 2) + 8;
             menu_x = pl.menu.x;
@@ -1282,8 +1300,11 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 }
             }
 
-            if (!across && pl.menu_cols == 0 && theme->party_menu_entry == NULL) {
-                ui_panel(c, menu_x, menu_y, menu_w, menu_h, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_SKY, 245);
+            if (!across && pl.menu_cols == 0) {
+                /* (solid in a theme of slanted rows too: the column stands on
+                 * the plate and its name) */
+                ui_panel(c, menu_x, menu_y, menu_w, menu_h, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_SKY,
+                         theme->party_menu_entry == NULL ? 245 : 255);
             }
             for (i = 0; i < menu_n; i++) {
                 const void *e = (const u8 *)menu + PM_ENTRIES + 12u * (u32)i;

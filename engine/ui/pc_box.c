@@ -50,6 +50,7 @@
 #include <string.h>
 
 #include "pc_box.h"
+#include "egg_repair.h"
 
 
 typedef uintptr_t PcbArg;
@@ -332,11 +333,19 @@ static u32 value_at(int slot, int box, u32 param)
     }
 }
 
+/* A Bad Egg of the binding move fault has species 0, which the game takes for
+ * an empty slot.  Here it is shown, it stays where it is
+ * (pcbox_check_move), and RESTORE makes it a Pokemon again. */
+int pcbox_egg(int slot, int box)
+{
+    return bw_zero_egg_read(mon_at(slot, box), NULL);
+}
+
 void *pcbox_mon(int slot, int box)
 {
     void *m = mon_at(slot, box);
 
-    return m != NULL && POKE_TOOL_GetBoxValue(m, P_EXISTS, 0) != 0 ? m : NULL;
+    return m != NULL && (POKE_TOOL_GetBoxValue(m, P_EXISTS, 0) != 0 || pcbox_egg(slot, box)) ? m : NULL;
 }
 
 u32 pcbox_mon_value(int slot, int box, u32 param)
@@ -506,6 +515,10 @@ int pcbox_check_move(int from, int from_box, int to, int to_box)
 
     if (p == NULL || !exists(from, from_box)) {
         return PCB_NO_EMPTY;
+    }
+    if ((from < PCB_SLOT_PARTY0 || to < PCB_SLOT_PARTY0) &&
+        (pcbox_egg(from, from_box) || (to >= 0 && pcbox_egg(to, to_box)))) {
+        return PCB_NO_EGG_BATTLE_BOX;   /* Eggs cannot be selected!: only within the party */
     }
     mode4 = p->mode == PCB_MODE_BATTLE_BOX;
     if (to < 0) {
@@ -885,6 +898,31 @@ static int do_item_take(int slot, int box)
     return code;
 }
 
+/* A Bad Egg of the binding move fault: the species that fit it, and the one
+ * the player names (sdk/egg_repair.h) */
+static u16 g_egg_fit[649];
+static int g_egg_fits;
+
+int pcbox_egg_fits(const u16 **species)
+{
+    *species = g_egg_fit;
+    return g_egg_fits;
+}
+
+static int do_egg_fits(int slot, int box)
+{
+    g_egg_fits = pcbox_egg(slot, box) ? bw_egg_repair_fits(pcbox_mon(slot, box), g_egg_fit, 649) : 0;
+    return g_egg_fits > 0 ? PCB_OK : PCB_NO_EGG;
+}
+
+static int do_egg_as(int slot, int box, int species)
+{
+    int party = slot >= PCB_SLOT_PARTY0;
+    void *m = party ? pcbox_party_mon(slot) : pcbox_mon(slot, box);
+
+    return m != NULL && bw_egg_repair_as(m, party, (u16)species) ? PCB_OK : PCB_NO_EGG;
+}
+
 static int do_mark(int slot, int box, int marks)
 {
     void *m = pcbox_mon(slot, box);
@@ -1046,6 +1084,10 @@ static int run_request(PcBoxWork *w)
             return PCB_NO_LOCKED;
         }
         return do_release(a, b);
+    case PCB_REQ_EGG_FITS:
+        return do_egg_fits(a, b);
+    case PCB_REQ_EGG_AS:
+        return do_egg_as(a, b, c);
     case PCB_REQ_ITEM_MOVE:
         return do_item_move(a, b, c, d);
     case PCB_REQ_ITEM_TAKE:

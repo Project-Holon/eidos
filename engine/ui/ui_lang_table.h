@@ -527,6 +527,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0xCFBE663Eu, "Host a new game.", { "H\303\251berger une nouvelle partie.", "Neues Spiel hosten.", "Ospita una nuova partita.", "Alojar una partida nueva." } },
     { 0xD155D06Du, "Type", { "Type", "Typ", "Tipo", "Tipo" } },
     { 0xD1571F8Eu, "Empty", { "Vide", "Leer", "Vuoto", "Vac\303\255o" } },
+    { 0xD20F54E0u, "MORE", { "PLUS", "MEHR", "ALTRO", "M\303\201S" } },
     { 0xD2102DADu, "MART", { "BOUTIQUE", "SHOP", "BOTTEGA", "TIENDA" } },
     { 0xD267BCC4u, "Choose a Pokemon.", { "Choisissez un Pok\303\251mon.", "W\303\244hle ein Pok\303\251mon.", "Scegli un Pok\303\251mon.", "Elige un Pok\303\251mon." } },
     { 0xD29F27B9u, "Effect colours", { "Couleur efficacit\303\251", "Effektivit\303\244tsfarben", "Colori efficacia", "Color eficacia" } },

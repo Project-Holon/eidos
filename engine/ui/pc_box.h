@@ -73,6 +73,8 @@ enum {
     PCB_REQ_NAME,               /* a: box: the game's name entry */
     PCB_REQ_WALLPAPER,          /* a: box, b: the wallpaper */
     PCB_REQ_TUCK_IN,            /* a: slot, b: box: the Game Sync's pick */
+    PCB_REQ_EGG_FITS,           /* a: slot, b: box: the species its Bad Egg fits (pcbox_egg_fits) */
+    PCB_REQ_EGG_AS,             /* a: slot, b: box, c: the species the egg becomes */
     PCB_REQ_LEAVE               /* a: BoxParam.result (1: the PC closes, 0: back to its menu) */
 };
 
@@ -109,6 +111,11 @@ u32 pcbox_request(int kind, int a, int b, int c, int d);    /* its sequence numb
 int pcbox_check_move(int from, int from_box, int to, int to_box);   /* PCB_OK or why not */
 int pcbox_check_release(int slot, int box);
 int pcbox_check_item(int slot, int box, int take);          /* take: the item leaves; else one arrives */
+
+/* a Bad Egg of the binding move fault (sdk/egg_repair.h) at a place */
+int pcbox_egg(int slot, int box);
+/* the species the last PCB_REQ_EGG_FITS found, and how many */
+int pcbox_egg_fits(const u16 **species);
 
 /* the data, read for drawing */
 void *pcbox_mon(int slot, int box);                         /* the box data (BoxPokemon), NULL when empty */

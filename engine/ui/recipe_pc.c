@@ -81,9 +81,12 @@ static u16 rd16(const u8 *p) { return (u16)((u32)p[0] | ((u32)p[1] << 8)); }
 /* The game's texts (message archive a/0/0/2)                           */
 /* ------------------------------------------------------------------ */
 
-enum { TXT_SPECIES, TXT_MOVE, TXT_ABILITY, TXT_ITEM, TXT_BOX, TXT_PROMPT, TXT_COUNT };
+enum { TXT_SPECIES, TXT_MOVE, TXT_ABILITY, TXT_ITEM, TXT_BOX, TXT_PROMPT, TXT_PARTY, TXT_COUNT };
 
-static const u32 k_bank_member[TXT_COUNT] = { 70, 203, 182, 54, 9, 10 };
+static const u32 k_bank_member[TXT_COUNT] = { 70, 203, 182, 54, 9, 10, 157 };
+
+/* bank 157 (TXT_PARTY, the party list's): what the list says for the same */
+enum { BP_DO_WHAT = 0x12, BP_HEALTHY = 0x33, BP_CHOOSE = 0x57 };
 
 /* bank 9 (TXT_BOX) and bank 10 (TXT_PROMPT) entries this screen shows */
 enum {
@@ -552,7 +555,10 @@ static void fmt_int(char *d, const char *pre, int v)
 
 static const UiImage *icon_of(const PcMon *m, int frame)
 {
-    if (!m->exists || m->egg || m->species <= 0) {
+    if (m->exists && m->egg) {
+        return ui_mon_icon(m->species == 490 ? 651 : 650, 0, frame);    /* the game's Egg icons, as the party list */
+    }
+    if (!m->exists || m->species <= 0) {
         return NULL;
     }
     return ui_mon_icon((u16)m->species, (u8)m->form, frame);
@@ -896,11 +902,11 @@ enum { OV_NONE, OV_BOXES, OV_LIST, OV_MARK };
 enum {
     LA_NONE, LA_SUMMARY, LA_ITEM, LA_MARK, LA_RELEASE, LA_TUCK_IN, LA_CANCEL,
     LA_SWITCH_BOX, LA_WALLPAPER, LA_NAME, LA_GIVE, LA_TAKE, LA_ITEM_MOVE,
-    LA_YES, LA_NO, LA_WALL0 = 100
+    LA_YES, LA_NO, LA_RESTORE, LA_MORE, LA_CONFIRM, LA_WALL0 = 100, LA_MON0 = 1000
 };
 
 /* what a question answers */
-enum { Q_NONE, Q_RELEASE, Q_TUCK_IN };
+enum { Q_NONE, Q_RELEASE, Q_TUCK_IN, Q_EGG };
 
 #define LIST_MAX 26
 
@@ -924,6 +930,7 @@ static char g_list_label[LIST_MAX][40];
 static char g_list_title[160];
 static int g_list_slot, g_list_box, g_q;
 static int g_list_x = -1, g_list_y = -1;    /* where it opens, -1 centred */
+static int g_egg_first, g_egg_pick;         /* a Bad Egg's species: the first listed, the one picked */
 
 /* the message line */
 static char g_msg[160], g_msg_next[160];
@@ -1232,6 +1239,9 @@ static const char *act_label(int act)
     case LA_ITEM_MOVE:  return pc_text(TXT_BOX, B9_MOVE);
     case LA_YES:        return ui_tr("YES");
     case LA_NO:         return ui_tr("NO");
+    case LA_RESTORE:    return ui_tr("RESTORE");
+    case LA_MORE:       return ui_tr("MORE");
+    case LA_CONFIRM:    return ui_tr("CONFIRM");
     default:            return "";
     }
 }
@@ -1274,6 +1284,30 @@ static void open_menu(int slot)
         if (act_enabled(act, slot)) {
             list_add(act_label(act), act, 1);
         }
+    }
+    if (g_v.mode <= PCB_MODE_MOVE && pcbox_egg(slot, box_of(slot))) {
+        list_add(act_label(LA_RESTORE), LA_RESTORE, 1);
+    }
+    list_add(act_label(LA_CANCEL), LA_CANCEL, 1);
+    list_open();
+}
+
+/* The species that fit the Bad Egg, the most evolved first, from
+ * g_egg_first: as many as the list holds, then MORE */
+static void open_egg_list(int slot, int box)
+{
+    const u16 *fit;
+    int n = pcbox_egg_fits(&fit), page = LIST_MAX - 2, i;
+
+    if (g_egg_first >= n) {
+        g_egg_first = 0;
+    }
+    list_begin(pc_text(TXT_PARTY, BP_CHOOSE), slot, box);
+    for (i = g_egg_first; i < n && i < g_egg_first + page; i++) {
+        list_add(pc_text(TXT_SPECIES, fit[i]), LA_MON0 + fit[i], 1);
+    }
+    if (n > page) {
+        list_add(act_label(LA_MORE), LA_MORE, 1);
     }
     list_add(act_label(LA_CANCEL), LA_CANCEL, 1);
     list_open();
@@ -1420,6 +1454,20 @@ static void list_choose(int i, u32 frame)
     }
     g_ov = OV_NONE;
     (void)pc_mon(slot, box, 0, &m);
+    if (act >= LA_MON0) {
+        char t[160];
+
+        /* (a wrong one cannot be taken back once the game is saved) */
+        eidos_ui_sound(SE_DECIDE);
+        g_egg_pick = act - LA_MON0;
+        list_begin(pc_fmt(t, sizeof(t), pc_text(TXT_PARTY, BP_DO_WHAT), pc_text(TXT_SPECIES, (u32)g_egg_pick), ""),
+                   slot, box);
+        list_add(act_label(LA_CONFIRM), LA_CONFIRM, 1);
+        list_add(act_label(LA_CANCEL), LA_CANCEL, 1);
+        g_q = Q_EGG;
+        list_open();
+        return;
+    }
     if (act >= LA_WALL0) {
         eidos_ui_sound(SE_DECIDE);
         (void)send(PCB_REQ_WALLPAPER, box, act - LA_WALL0, 0, 0, frame);
@@ -1429,6 +1477,28 @@ static void list_choose(int i, u32 frame)
     case LA_CANCEL:
     case LA_NO:
         eidos_ui_sound(SE_CANCEL);
+        if (q == Q_EGG) {
+            open_egg_list(slot, box);       /* a step back */
+        }
+        break;
+    case LA_RESTORE:
+        eidos_ui_sound(SE_DECIDE);
+        g_req_slot = slot;
+        g_req_box = box;
+        g_egg_first = 0;
+        (void)send(PCB_REQ_EGG_FITS, slot, box, 0, 0, frame);
+        break;
+    case LA_MORE:
+        eidos_ui_sound(SE_DECIDE);
+        g_egg_first += LIST_MAX - 2;
+        open_egg_list(slot, box);
+        break;
+    case LA_CONFIRM:
+        eidos_ui_sound(SE_DECIDE);
+        g_req_slot = slot;
+        g_req_box = box;
+        snprintf(g_req_name, sizeof(g_req_name), "%s", pc_text(TXT_SPECIES, (u32)g_egg_pick));
+        (void)send(PCB_REQ_EGG_AS, slot, box, g_egg_pick, 0, frame);
         break;
     case LA_YES:
         eidos_ui_sound(SE_DECIDE);
@@ -1565,6 +1635,22 @@ static void poll_answers(u32 frame)
                     prompt(buf2, sizeof(buf2), B10_BYE, g_req_name, ""), frame);
         } else {
             pc_say(code_text(buf, sizeof(buf), code, CTX_RELEASE, g_req_name, ""), 1, frame);
+        }
+        break;
+    case PCB_REQ_EGG_FITS:
+        if (code == PCB_OK) {
+            open_egg_list(g_req_slot, g_req_box);
+        } else {
+            eidos_ui_sound(SE_REFUSE);
+            pc_say(pc_text(TXT_PARTY, 0x51), 1, frame);     /* It won't have any effect. */
+        }
+        break;
+    case PCB_REQ_EGG_AS:
+        if (code == PCB_OK) {
+            eidos_ui_cry((u32)g_egg_pick);
+            pc_say(pc_fmt(buf, sizeof(buf), pc_text(TXT_PARTY, BP_HEALTHY), g_req_name, ""), 0, frame);
+        } else {
+            eidos_ui_sound(SE_REFUSE);
         }
         break;
     case PCB_REQ_TUCK_IN:

@@ -1,5 +1,5 @@
 /*
- * patches: src/game/ov170/box2_main.c BOX2_MAIN_Init BOX2_MAIN_Main BOX2_MAIN_Exit
+ * patches: src/game/ov170/box2_main.c BOX2_MAIN_Init BOX2_MAIN_Main BOX2_MAIN_Exit BOX2_MAIN_HandleMonPickup
  *
  * The PC boxes' proc (overlay 170) in the one-screen layout (#78).  The
  * game's box application is a two-screen DS screen: in the one-screen
@@ -8,6 +8,13 @@
  * by the one-screen interface (engine/ui/recipe_pc.c).  The layout in use
  * when the box opens decides: in the DS layouts the three functions do what
  * the game's do, word for word.
+ *
+ * BOX2_MAIN_HandleMonPickup, the check of a move in the DS layouts, also
+ * refuses a Pokemon put on a Bad Egg of the binding move fault
+ * (sdk/egg_repair.h), and one lifted between a box and the party.  The egg
+ * has species 0, an empty slot to the game: the swap put it in the box,
+ * where nothing shows it, and POKEPARTY_SetMember then took one off the
+ * party's count.
  *
  * symbols:
  *   GFL_HEAP_CreateChildHeap 0x0203064C arm
@@ -24,6 +31,12 @@
  *   PROCSYS_Delete  0x0203133C  arm  arm9
  *   PROCSYS_FreeProcWork  0x020315D4  arm  arm9
  *   BOX_SAVEDATA_SetCurrentBox  0x0200780C  thumb  arm9
+ *   BOX2_MAIN_GetMonAt 0x021DD2D0 thumb ov170
+ *   BOX2_MAIN_GetPartyValueAt 0x021DD25C thumb ov170
+ *   BOX2_MAIN_HasOtherTradable 0x021DD694 thumb ov170
+ *   FILE_UTIL_IsMailItem 0x0202136C thumb
+ *   POKEPARTY_GetMember 0x0201AB28 thumb
+ *   POKE_TOOL_GetPartyValue 0x02017E1C thumb
  */
 
 typedef unsigned char u8;
@@ -37,6 +50,14 @@ struct ProcSys;
 typedef struct BoxParam {
     void *gameData;
     void *boxSave;
+    struct Party *party;
+    void *myItem;
+    u8 *myStatus;
+    int linkMode;
+    void *config;
+    u32 natDex;
+    u8 *pickerBuffer;
+    int mode;
 } BoxParam;
 
 /* BoxTask (src/game/ov170/box2_types.h) */
@@ -145,5 +166,98 @@ int BOX2_MAIN_Exit(struct Proc *a, int b, int c, BoxTask *d)
     PROCSYS_Delete((struct ProcSys *)d->procSys);
     PROCSYS_FreeProcWork(a);
     GFL_HEAP_DeleteChecked(0x4b);
+    return 1;
+}
+
+#define WORK_RESULT 0xA173              /* BoxWork.result (src/game/ov170/box2_types.h) */
+
+void *BOX2_MAIN_GetMonAt(void ***task, int a, unsigned b);
+unsigned BOX2_MAIN_GetPartyValueAt(void ***task, unsigned short a, unsigned short box, unsigned id, unsigned v);
+int BOX2_MAIN_HasOtherTradable(void ***task, unsigned skip);
+u32 FILE_UTIL_IsMailItem(u16 itemId);
+struct PokemonParam *POKEPARTY_GetMember(struct Party *party, u32 pos);
+u32 POKE_TOOL_GetPartyValue(struct PokemonParam *pp, u32 paramId, u32 arg);
+extern int bw_zero_egg_read(const u8 *record, void *out);
+
+static int pickup_refuse(BoxTask *task, int code)
+{
+    ((u8 *)task->work)[WORK_RESULT] = (u8)code;
+    return 0;
+}
+
+static int party_mail(BoxTask *task, unsigned slot)
+{
+    return FILE_UTIL_IsMailItem((u16)POKE_TOOL_GetPartyValue(POKEPARTY_GetMember(task->params->party, slot - 0x1E), 6, 0)) == 1;
+}
+
+/* a: the slot it was lifted from, b: the slot it is put on, from 0x24 on a
+ * box of the list.  Slots from 0x1E on are the party's. */
+int BOX2_MAIN_HandleMonPickup(BoxTask *task, unsigned a, unsigned b)
+{
+    void ***t = (void ***)task;
+    unsigned m;
+
+    if ((a < 0x1E || b < 0x1E || b >= 0x24) &&
+        (bw_zero_egg_read(BOX2_MAIN_GetMonAt(t, task->heldSlot, a), (void *)0) ||
+         (b < 0x24 && bw_zero_egg_read(BOX2_MAIN_GetMonAt(t, task->curBox, b), (void *)0)))) {
+        return pickup_refuse(task, 4);          /* Eggs cannot be selected! */
+    }
+    if (b >= 0x24) {
+        unsigned n = b - 0x24 + task->prevBox;  /* BOX2_MAIN_WrapSlot */
+
+        if (n >= task->boxLimit) {
+            n -= task->boxLimit;
+        }
+        if (n == task->curBox || BOX_SAVEDATA_CountPokemonInBox(task->params->boxSave, n) == 0x1E) {
+            return pickup_refuse(task, 1);
+        }
+        if (a >= 0x1E) {
+            if (BOX2_MAIN_HasOtherTradable(t, a - 0x1E) == 0) {
+                return pickup_refuse(task, 3);
+            }
+            if (party_mail(task, a)) {
+                return pickup_refuse(task, 2);
+            }
+        }
+        m = 0;
+    } else {
+        m = BOX2_MAIN_GetPartyValueAt(t, (u16)b, task->curBox, 0xA9, 0);
+    }
+    if (task->params->mode == 4) {
+        if (task->params->linkMode == 1) {
+            return pickup_refuse(task, 5);
+        }
+        if (a < 0x1E && b >= 0x1E && b < 0x24 && BOX2_MAIN_GetPartyValueAt(t, (u16)a, task->heldSlot, 0x4C, 0) != 0) {
+            return pickup_refuse(task, 4);
+        }
+        if (a >= 0x1E && a < 0x24 && b < 0x1E && m != 0 &&
+            BOX2_MAIN_GetPartyValueAt(t, (u16)b, task->curBox, 0x4C, 0) != 0) {
+            return pickup_refuse(task, 4);
+        }
+    }
+    if (a >= 0x1E) {
+        if (BOX2_MAIN_HasOtherTradable(t, a - 0x1E) == 0) {
+            if (m == 0) {
+                if ((b < 0x1E || b >= 0x24) && task->params->mode != 4) {
+                    return pickup_refuse(task, 3);
+                }
+            } else if (BOX2_MAIN_GetPartyValueAt(t, (u16)b, task->curBox, 0x4C, 0) != 0 && b < 0x1E &&
+                       task->params->mode != 4) {
+                return pickup_refuse(task, 3);
+            }
+        }
+        if (b < 0x1E && party_mail(task, a)) {
+            return pickup_refuse(task, 2);
+        }
+    } else if (b >= 0x1E && m != 0) {
+        if (party_mail(task, b)) {
+            return pickup_refuse(task, 2);
+        }
+        if (BOX2_MAIN_GetPartyValueAt(t, (u16)a, task->heldSlot, 0x4C, 0) != 0 &&
+            BOX2_MAIN_HasOtherTradable(t, b - 0x1E) == 0 && task->params->mode != 4) {
+            return pickup_refuse(task, 3);
+        }
+    }
+    pickup_refuse(task, 0);
     return 1;
 }

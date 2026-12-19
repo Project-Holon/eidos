@@ -38,7 +38,10 @@
  * individual values are new, and its effort values are 0.  The gender and
  * the shininess follow the Pokedex when it has seen only one of the two.
  * With no species or several, the egg is left as it is: its moves and Exp
- * are the only evidence there is.
+ * are the only evidence there is.  Several is the rule for a Pokemon that
+ * evolved (its earlier stages are caught too, and know the same moves): the
+ * player picks one of them from the egg's own menu (bw_egg_repair_fits,
+ * bw_egg_repair_as).
  */
 
 #include <stdio.h>
@@ -138,6 +141,7 @@ struct ZukanSave;
 #define GAME_WEAK __attribute__((weak))
 
 extern const BwModState bw_mod_state GAME_WEAK;
+extern void *bw_mod_state_game_data(void) GAME_WEAK;
 
 extern void *GAME_DATA_GetMyParty(const struct GameData *gd) GAME_WEAK;
 extern void *GAME_DATA_GetBoxManager(const struct GameData *gd) GAME_WEAK;
@@ -371,14 +375,36 @@ static void stir_random(void)
     }
 }
 
-/* One egg: `pp` its party record, or `box` its Box record. */
-static int repair_one(struct GameData *gd, struct ZukanSave *dex, struct PokemonParam *pp, struct BoxPokemon *box,
-                      const char *where, u32 a, u32 b)
+/* The egg in `pp` (its party record) or `box` (its Box record) becomes the
+ * species, with what it kept. */
+static void rebuild_at(struct GameData *gd, struct ZukanSave *dex, struct PokemonParam *pp, struct BoxPokemon *box,
+                       u16 species, const BwZeroEgg *egg)
 {
     union {
         u32 align;
         u8 bytes[PARTY_RECORD + 0x24u];
     } made;
+
+    if (!g_stirred) {
+        g_stirred = 1;
+        stir_random();
+    }
+    if (pp != NULL) {
+        rebuild(gd, dex, pp, species, egg, POKE_TOOL_GetPartyValue(pp, PARAM_HP, 0),
+                POKE_TOOL_GetStatusCondition(pp), 0);
+    } else {
+        /* a Box record is a party record's first part: made as a party
+         * record, as the game's own gift to a Box is */
+        memset(&made, 0, sizeof made);
+        rebuild(gd, dex, (struct PokemonParam *)(void *)made.bytes, species, egg, 0, 0, 1);
+        memcpy(box, made.bytes, BOX_RECORD);
+    }
+}
+
+/* One egg: `pp` its party record, or `box` its Box record. */
+static int repair_one(struct GameData *gd, struct ZukanSave *dex, struct PokemonParam *pp, struct BoxPokemon *box,
+                      const char *where, u32 a, u32 b)
+{
     BwZeroEgg egg;
     u16 two[2] = { 0, 0 };
     u32 count = 0;
@@ -401,22 +427,78 @@ static int repair_one(struct GameData *gd, struct ZukanSave *dex, struct Pokemon
         fprintf(stderr, ": left as it is\n");
         return 0;
     }
-    if (!g_stirred) {
-        g_stirred = 1;
-        stir_random();
-    }
-    if (pp != NULL) {
-        rebuild(gd, dex, pp, species, &egg, POKE_TOOL_GetPartyValue(pp, PARAM_HP, 0),
-                POKE_TOOL_GetStatusCondition(pp), 0);
-    } else {
-        /* a Box record is a party record's first part: made as a party
-         * record, as the game's own gift to a Box is */
-        memset(&made, 0, sizeof made);
-        rebuild(gd, dex, (struct PokemonParam *)(void *)made.bytes, species, &egg, 0, 0, 1);
-        memcpy(box, made.bytes, BOX_RECORD);
-    }
+    rebuild_at(gd, dex, pp, box, species, &egg);
     fprintf(stderr, ": it was species %u, rebuilt at level %u\n", (unsigned)species,
             (unsigned)POKE_TOOL_CalcLevelFromExp(species, egg.form, egg.exp));
+    return 1;
+}
+
+/* How many stages a species stands above its line's first. */
+static u32 stage_of(u16 species)
+{
+    u32 n = 0;
+
+    while (species != 0u && species <= EVO_SPECIES && g_parent[species] != 0u && n < 4u) {
+        species = g_parent[species];
+        n++;
+    }
+    return n;
+}
+
+int bw_egg_repair_fits(const void *record, u16 *species, int cap)
+{
+    void *gd = bw_mod_state_game_data != NULL ? bw_mod_state_game_data() : NULL;
+    struct ZukanSave *dex;
+    BwZeroEgg egg;
+    u8 fit[EVO_SPECIES + 1u];
+    int n = 0, k = 0, stage;
+    u32 s;
+
+    if (gd == NULL || !bw_zero_egg_read((const u8 *)record, &egg) || !have_game()) {
+        return 0;
+    }
+    dex = (struct ZukanSave *)ZUKAN_SAVE_GetFromGameData(gd);
+    if (dex == NULL) {
+        return 0;
+    }
+    if (!g_parent_read) {
+        read_parents();
+    }
+    for (s = 1; s <= EVO_SPECIES; s++) {
+        fit[s] = (u8)fits(dex, (u16)s, &egg);
+        n += fit[s];
+    }
+    for (stage = 4; stage >= 0; stage--) {
+        for (s = 1; s <= EVO_SPECIES && k < cap; s++) {
+            if (fit[s] && stage_of((u16)s) == (u32)stage) {
+                species[k++] = (u16)s;
+            }
+        }
+    }
+    return n;
+}
+
+int bw_egg_repair_as(void *record, int party, u16 species)
+{
+    void *gd = bw_mod_state_game_data != NULL ? bw_mod_state_game_data() : NULL;
+    struct ZukanSave *dex;
+    BwZeroEgg egg;
+
+    if (gd == NULL || species == 0u || species > EVO_SPECIES || !bw_zero_egg_read((const u8 *)record, &egg)
+        || !have_game()) {
+        return 0;
+    }
+    dex = (struct ZukanSave *)ZUKAN_SAVE_GetFromGameData(gd);
+    if (!g_parent_read) {
+        read_parents();
+    }
+    if (dex == NULL || !fits(dex, species, &egg)) {
+        return 0;
+    }
+    rebuild_at((struct GameData *)gd, dex, party ? (struct PokemonParam *)record : NULL,
+               party ? NULL : (struct BoxPokemon *)record, species, &egg);
+    fprintf(stderr, "eidos: Bad Egg of the binding move fault restored as species %u, the player's pick, level %u\n",
+            (unsigned)species, (unsigned)POKE_TOOL_CalcLevelFromExp(species, egg.form, egg.exp));
     return 1;
 }
 

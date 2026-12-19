@@ -3,6 +3,20 @@
 Each release's notes on GitHub start with its section here
 (tools/release_notes.py). Newest first.
 
+## 0.2.11
+
+### One-Screen Mode & UI
+- **Egg Icons in the PC**: Replaced the `Egg` text in one-screen PC Boxes with the game's Egg icon.
+- **Long Party Menus**: Fixed eight-entry party menus overflowing the bottom of the window in Kosmos, and the selected Pokémon's name bleeding through the menu entries in Plasma.
+
+### Fixes
+- **Restore for Bad Eggs**: Added a `RESTORE` menu option for Bad Eggs caused by the binding move bug (#84) that automatic repair skips when multiple species match. It lists every species matching the Egg's moves, Exp., and caught Pokédex entries (most evolved first) and converts the Egg into the selected species after confirmation. Available in one-screen and two-screen party menus as well as one-screen PC Boxes, and hidden for normal Eggs.
+- **Bad Egg Species Matching**: Fixed automatic Bad Egg repair ignoring egg moves in 64-bit builds. Eggs with egg moves were left unrepaired or, rarely, rebuilt as the wrong species (#84).
+- **Bad Eggs in the PC**: Fixed a bug where dropping a Box Pokémon onto a party Bad Egg from the binding move bug moved the Egg into the Box (where no screen displayed it) and removed the last party member, while the PC showed the Egg's slot as empty. Both the one-screen and two-screen PC now block the move, and the one-screen PC displays these Bad Eggs.
+
+### Modding
+- **Mod Calls in 64-bit Builds**: Fixed `species_learns` never reporting egg moves, `mon_from_box` always failing, and mod-blocked catches not displaying the game's blocked-ball message.
+
 ## 0.2.10
 
 Battle gimmick framework for mods, rebuilt one-screen PC Boxes, Rotation Battle controls, nature and Bad Egg fixes, and a PlayStation 4 port built from source.
