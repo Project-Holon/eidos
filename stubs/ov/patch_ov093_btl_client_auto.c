@@ -129,14 +129,6 @@ extern u8 BTL_POKEPARAM_GetPokeId(struct BtlPokeParam *pp);
 #define GIMMICK_DYNAMAX     3u          /* BW_GIMMICK_DYNAMAX */
 #define GIMMICK_TERA        4u          /* BW_GIMMICK_TERA */
 
-/* The choice step each client runs this turn, which the wrapper calls. */
-typedef struct {
-    BtlClient *client;
-    BtlClientStepFn fn;
-} Wrapped;
-
-static Wrapped g_wrapped[8];
-
 /* Whether `pp` can take a Mega form now. */
 static int can_mega(struct BtlPokeParam *pp)
 {
@@ -256,13 +248,17 @@ static void add_gimmicks(BtlClient *client)
     }
 }
 
-static int gimmick_choice_step(BtlClient *client, int *state)
+/* The turn's choice step of one kind of client (0 the player's menus, 1 the
+ * AI), then the gimmicks.  The step is read from the game's table each time:
+ * nothing is kept for a client, whose record is at another address in
+ * another battle. */
+static int choice_step(BtlClient *client, int *state, u32 kind)
 {
     u32 i;
 
-    for (i = 0; i < 8; i++) {
-        if (g_wrapped[i].client == client) {
-            int done = g_wrapped[i].fn(client, state);
+    for (i = 0; i < 15; i++) {
+        if (gBtlClientCommandTable[i].id == CMD_SELECT_ACTION) {
+            int done = gBtlClientCommandTable[i].callbacks[kind](client, state);
 
             if (done) {
                 add_gimmicks(client);
@@ -270,32 +266,17 @@ static int gimmick_choice_step(BtlClient *client, int *state)
             return done;
         }
     }
-    return 1;
+    return 1;       /* (not reached: the caller found the command in the table) */
 }
 
-/* The choice step `fn` of `client`, wrapped. */
-static BtlClientStepFn wrap_choice(BtlClient *client, BtlClientStepFn fn)
+static int player_choice_step(BtlClient *client, int *state)
 {
-    u32 i, slot = 8;
+    return choice_step(client, state, 0);
+}
 
-    if (fn == 0) {
-        return 0;
-    }
-    for (i = 0; i < 8; i++) {
-        if (g_wrapped[i].client == client) {
-            slot = i;
-            break;
-        }
-        if (slot == 8 && g_wrapped[i].client == 0) {
-            slot = i;
-        }
-    }
-    if (slot == 8) {
-        slot = 0;
-    }
-    g_wrapped[slot].client = client;
-    g_wrapped[slot].fn = fn;
-    return gimmick_choice_step;
+static int ai_choice_step(BtlClient *client, int *state)
+{
+    return choice_step(client, state, 1);
 }
 
 BtlClientStepFn BTL_CLIENT_FindCommandStepFn(BtlClient *client, u32 id, int *outFlag)
@@ -335,15 +316,15 @@ BtlClientStepFn BTL_CLIENT_FindCommandStepFn(BtlClient *client, u32 id, int *out
                         if ((word & 15u) == 1u && *(u32 *)(cl + CL_SENDSIZE) == 4u) {
                             /* a move, one Pokemon: chosen again in the menus */
                             bw_ui_battle_auto_set((int)((word >> 7) & 0xFFFFu));
-                            return wrap_choice(client, e->callbacks[0]);
+                            return player_choice_step;
                         }
                     }
                     /* any other choice: the AI's own function makes it
                      * (again) and sends it */
                 }
             }
-            if (e->id == CMD_SELECT_ACTION && kind <= 1) {
-                return wrap_choice(client, e->callbacks[kind]);
+            if (e->id == CMD_SELECT_ACTION && kind <= 1 && e->callbacks[kind] != 0) {
+                return kind == 0 ? player_choice_step : ai_choice_step;
             }
             return e->callbacks[kind];
         }
