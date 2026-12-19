@@ -5,7 +5,7 @@ Each release's notes on GitHub start with its section here
 
 ## 0.2.10
 
-Bad Egg fix and repair, rebuilt one-screen PC Boxes, Rotation Battle controls, and crash fixes.
+Battle gimmick framework for mods, rebuilt one-screen PC Boxes, Rotation Battle controls, and nature and Bad Egg fixes.
 
 ### One-Screen Mode & UI
 - **Rotation Battles**: Rotate buttons now turn the player's three Pokémon around their circle using the game's native animation instead of swinging the camera, pressing Back rotates them back, and the chosen rotation no longer replays (#75). The buttons were redesigned per style: side Pokémon as icon buttons in Kosmos, side plates in Plasma, and arrow tabs beside the moves in Harmonia. Plates, moves, and buttons follow the displayed order, and side Pokémon on real maps keep their size while rotating. In one-screen mode the rotate buttons loop around, the plates turn as a carousel, and the moves slide in. Arrow keys on the battle menus wrap around.
