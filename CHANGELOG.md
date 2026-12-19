@@ -3,6 +3,14 @@
 Each release's notes on GitHub start with its section here
 (tools/release_notes.py). Newest first.
 
+## 0.2.13
+
+Fixes Bad Eggs unrecognized in 0.2.11 and repairs more of them automatically by assuming Pokémon evolved at their evolution level.
+
+### Fixes
+- **Unrecognized Bad Eggs**: Fixed automatic repair and `RESTORE` skipping Bad Eggs whose Pokémon helped win a battle after being trapped. EVs added to the corrupted data caused the validation check to reject them (#84).
+- **Evolved Bad Eggs**: Automatic Bad Egg repair now assumes a Pokémon evolved at its evolution level when the evolved species is registered as caught in the Pokédex (e.g., a level 19 Egg matching Oshawott and Dewott repairs as Dewott instead of prompting a choice). Stone, trade, and friendship evolutions, as well as Eggs holding an Everstone, still list every match under `RESTORE` (#84).
+
 ## 0.2.11
 
 Fixes a 0.2.10 bug that skipped the player's turn in battle and adds a Restore option for Bad Eggs that automatic repair cannot recover.

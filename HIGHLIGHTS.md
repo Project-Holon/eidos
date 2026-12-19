@@ -5,6 +5,13 @@ image (tools/changelog_images.py). CHANGELOG.md has every change. Newest
 first. A release's section: a tagline of a few words, then six to eight
 lines. The image refuses more than fits.
 
+## 0.2.13
+
+More Bad Eggs recognized and repaired.
+
+- **Unrecognized Bad Eggs**: Eggs from Pokémon that won a battle after being trapped can now be restored.
+- **Evolved Pokémon**: Automatic repair assumes a Pokémon evolved at its evolution level.
+
 ## 0.2.11
 
 Skipped battle turns fixed, Bad Egg Restore.
