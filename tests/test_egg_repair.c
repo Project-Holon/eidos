@@ -97,6 +97,11 @@ int main(void)
     change(7, 0x003F);          /* the Box's markings */
     BW_CHECK_EQ("markings", bw_zero_egg_read(rec, &egg), 1);
     BW_CHECK_EQ("the moves stay", egg.moves[3], 22);
+    change(8, 0x0300);          /* a win after the trap: the Attack effort value from 252 to 255 (a player's save) */
+    BW_CHECK_EQ("effort values of a win", bw_zero_egg_read(rec, &egg), 1);
+    change(10, 0x0002);         /* and Sp. Atk from 94 to 92, which nothing does */
+    BW_CHECK_EQ("effort values under the record's", bw_zero_egg_read(rec, NULL), 0);
+    change(10, 0x0002);
     rec[4] &= (u8)~4u;          /* the Bad Egg flag is not what it is known by */
     BW_CHECK_EQ("without the flag", bw_zero_egg_read(rec, NULL), 1);
 
@@ -114,8 +119,11 @@ int main(void)
     change(0, 511);             /* a species */
     BW_CHECK_EQ("a species", bw_zero_egg_read(rec, NULL), 0);
     load();
-    change(8, 0x0100);          /* an effort value no zero record has */
+    change(8, 0xFC33);          /* no effort values, as a Pokemon just met */
     BW_CHECK_EQ("other effort values", bw_zero_egg_read(rec, NULL), 0);
+    load();
+    change(11, 0x0001);         /* a contest value */
+    BW_CHECK_EQ("other contest values", bw_zero_egg_read(rec, NULL), 0);
     load();
     change(24, 0x0001);         /* an individual value */
     BW_CHECK_EQ("other individual values", bw_zero_egg_read(rec, NULL), 0);
