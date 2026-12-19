@@ -5,6 +5,15 @@ image (tools/changelog_images.py). CHANGELOG.md has every change. Newest
 first. A release's section: a tagline of a few words, then six to eight
 lines. The image refuses more than fits.
 
+## 0.2.11
+
+Skipped battle turns fixed, Bad Egg Restore.
+
+- **Skipped Turns**: Fixes a 0.2.10 bug where the command menu never appeared and the opponent kept attacking.
+- **Bad Egg Restore**: Pick the species manually when automatic repair finds multiple matches.
+- **Bad Eggs in the PC**: Visible in one-screen Boxes, and no longer lost when you drop a Pokémon on them.
+- **Mod Fixes**: Egg move checks and Box Pokémon lookups work in 64-bit builds.
+
 ## 0.2.10
 
 Bad Egg fix, rebuilt PC Boxes, smoother Rotation Battles.
