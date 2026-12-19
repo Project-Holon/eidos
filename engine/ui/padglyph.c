@@ -531,6 +531,11 @@ int ui_pad_glyph_w(int family, int control)
 {
     const Fam *f;
 
+#ifdef EIDOS_PS4
+    if (control == UI_PAD_BACK) {
+        control = UI_PAD_LSTICK;        /* (SHARE is the console's own: L3 gives it, host/ps4/sdl_ps4.c) */
+    }
+#endif
     if (family < 0 || family >= UI_PAD_FAMILIES || control < 0 || control >= UI_PAD_CONTROLS) {
         return 0;
     }
@@ -563,6 +568,11 @@ int ui_pad_glyph(EidosUiCtx *c, int x, int y, int family, int control)
     static Fam made;
     const UiThemeOps *t = ui_theme_active();
 
+#ifdef EIDOS_PS4
+    if (control == UI_PAD_BACK) {
+        control = UI_PAD_LSTICK;        /* (SHARE is the console's own: L3 gives it, host/ps4/sdl_ps4.c) */
+    }
+#endif
     if (ui_pad_glyph_w(family, control) == 0) {
         return 0;
     }

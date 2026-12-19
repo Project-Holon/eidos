@@ -39,6 +39,9 @@
 #include "bmap.h"
 #include "bmap_mips.h"
 #include "bmap_leaf.h"
+#ifdef EIDOS_PS4
+#include "settings.h"
+#endif
 #include "bmap_place.h"
 #include "g3d.h"
 #include "hw3d.h"
@@ -492,6 +495,9 @@ typedef struct SgBd {
     unsigned n_piece;
     unsigned *order;
     float *dist;
+#ifdef EIDOS_PS4
+    Uint32 *sort_tmp;           /* pieces_far_first's, three a piece         */
+#endif
     Uint32 *idx;
     unsigned n_idx;
     unsigned *at;
@@ -536,6 +542,10 @@ static void bd_free_scene(SdlGpu *s, SgBd *b, int keep_tex)
     free(b->piece);
     free(b->order);
     free(b->dist);
+#ifdef EIDOS_PS4
+    free(b->sort_tmp);
+    b->sort_tmp = NULL;
+#endif
     free(b->idx);
     free(b->at);
     free(b->bound);
@@ -595,6 +605,9 @@ static void bd_pieces(SgBd *b, const BmapScene *sc)
     b->n_piece = n;
     b->order = (unsigned *)malloc((n > 0 ? n : 1) * sizeof *b->order);
     b->dist = (float *)malloc((n > 0 ? n : 1) * sizeof *b->dist);
+#ifdef EIDOS_PS4
+    b->sort_tmp = (Uint32 *)malloc((n > 0 ? n : 1) * 3u * sizeof *b->sort_tmp);
+#endif
     {
         unsigned k, verts = 0;
 
@@ -605,11 +618,63 @@ static void bd_pieces(SgBd *b, const BmapScene *sc)
     }
     b->at = (unsigned *)malloc((n > 0 ? n : 1) * sizeof *b->at);
     b->idx_ok = 0;
+#ifdef EIDOS_PS4
+    if (b->sort_tmp == NULL) {
+        b->n_piece = 0;
+    }
+#endif
     if (b->order == NULL || b->dist == NULL || b->idx == NULL || b->at == NULL) {
         b->n_piece = 0;
     }
 }
 
+#ifdef EIDOS_PS4
+/*
+ * The pieces' order, far to near: `order` filled with 0..n-1 by `dist`, largest first (equal ones in the scene's
+ * order).  A radix sort in three passes of 11 bits over the floats' own bits, which for distances (never negative)
+ * are in the floats' order.  The camera's every move sorts them all again, and the C library's qsort, a compare
+ * call at a time, took most of a slow machine's frame.  `tmp` holds 3n.
+ */
+static void pieces_far_first(unsigned *order, const float *dist, unsigned n, Uint32 *tmp)
+{
+    static Uint32 count[3][2048];
+    Uint32 *key = tmp, *from = tmp + n, *to = tmp + 2u * (size_t)n;
+    unsigned i, p;
+
+    memset(count, 0, sizeof count);
+    for (i = 0; i < n; i++) {
+        Uint32 k;
+
+        memcpy(&k, &dist[i], sizeof k);
+        k = ~k;                         /* (largest first) */
+        key[i] = k;
+        count[0][k & 2047u]++;
+        count[1][(k >> 11) & 2047u]++;
+        count[2][k >> 22]++;
+        from[i] = i;
+    }
+    for (p = 0; p < 3u; p++) {
+        const unsigned shift = p * 11u;
+        Uint32 at = 0, *t;
+
+        for (i = 0; i < 2048u; i++) {
+            const Uint32 c = count[p][i];
+
+            count[p][i] = at;
+            at += c;
+        }
+        for (i = 0; i < n; i++) {
+            const Uint32 e = from[i];
+
+            to[count[p][(key[e] >> shift) & 2047u]++] = e;
+        }
+        t = from;
+        from = to;
+        to = t;
+    }
+    memcpy(order, from, n * sizeof *order);
+}
+#else
 static const float *g_sort_dist;
 
 static int piece_far_first(const void *a, const void *b)
@@ -618,6 +683,7 @@ static int piece_far_first(const void *a, const void *b)
 
     return da < db ? 1 : da > db ? -1 : 0;
 }
+#endif
 
 /*
  * The backdrop's pictures go to the GPU through one transfer buffer: every level of every picture is laid in
@@ -981,8 +1047,12 @@ static void bd_sort(SdlGpu *s, SgBd *b, SDL_GPUCopyPass *cp, const G3dBackdrop *
         b->order[i] = i;
         b->dist[i] = dx * dx + dy * dy + dz * dz;
     }
+#ifdef EIDOS_PS4
+    pieces_far_first(b->order, b->dist, b->n_piece, b->sort_tmp);
+#else
     g_sort_dist = b->dist;
     qsort(b->order, b->n_piece, sizeof *b->order, piece_far_first);
+#endif
     b->n_idx = 0;
     for (i = 0; i < b->n_piece; i++) {
         const BdPiece *pc = &b->piece[b->order[i]];
@@ -2168,6 +2238,16 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
     return 0;
 }
 
+#ifdef EIDOS_PS4
+/* Whether the player's setting leaves this frame without edge anti-aliasing (sg3d_render). */
+static int aa_off(const G3dSnapshot *snap)
+{
+    const int aa = eidos_settings_get(EIDOS_OPT_AA);
+
+    return aa == 2 || (aa == 0 && snap->backdrop.valid && snap->backdrop.scene != NULL);
+}
+#endif
+
 /* With DISP3DCNT bit 4 (the hardware's edge anti-aliasing): the frame at
  * twice the size, then shrunk (plat_gl3d.c render_with_aa's way for the
  * drivers that cannot multisample their ID target).  Not on a phone, where
@@ -2190,6 +2270,9 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const G3dSnapshot
     static int aa_fail_w, aa_fail_h;
 
     if (snap != NULL && (snap->disp3dcnt & 0x10u) != 0 && (long)w * h <= AA_MAX_PIXELS &&
+#ifdef EIDOS_PS4
+        !aa_off(snap) &&
+#endif
         sg3d_env(SG3D_ENV_GL_ES) == NULL && !(w == aa_fail_w && h == aa_fail_h)) {
         G3dSnapshot sample = *snap;
         SDL_GPUBlitInfo bi;

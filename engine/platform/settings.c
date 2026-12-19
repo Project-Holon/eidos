@@ -61,6 +61,10 @@ static const char *const k_game_styles[] = { "shift", "set" };
 static const char *const k_game_sounds[] = { "stereo", "mono" };
 static const char *const k_game_ir[] = { "save", "no save" };
 
+#ifdef EIDOS_PS4
+static const char *const k_aa[] = { "auto", "always", "never" };
+#endif
+
 static const EidosOption k_options[EIDOS_OPT_COUNT] = {
     { "Display", "mode", "Display mode", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       EIDOS_DISPLAY_WINDOWED, k_modes, "", 0, NULL },
@@ -116,6 +120,12 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, NULL, "", 1, NULL },
     { "Extras", "effect_colours", "Effect colours", EIDOS_OPTKIND_CHOICE, 0, 1,
       1, 1, k_offon, "", 0, NULL },
+#ifdef EIDOS_PS4
+    { "Display", "antialiasing", "3D anti-aliasing", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+      0, k_aa, "", 0, NULL },
+    { "Display", "fps_counter", "FPS counter", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_offon, "", 0, NULL },
+#endif
     /* the game's own (the save's): the defaults are CONFIG_Init's */
     { "Game", "text_speed", "Text speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       1, k_game_speeds, "", 0, NULL },

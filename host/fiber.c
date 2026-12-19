@@ -11,7 +11,8 @@
  *
  * Windows has fibers of its own; elsewhere ucontext does the same, except
  * on Android (bionic has no makecontext or swapcontext) and iOS (where they
- * are unavailable), where a few lines of arm64 assembly switch the stacks.
+ * are unavailable), where a few lines of arm64 assembly switch the stacks,
+ * and the PS4, where a few of x86-64 do.
  */
 
 /* Before every header: on macOS, ucontext_t holds the saved registers only
@@ -40,10 +41,13 @@
                              || defined(__SWITCH__))
 #define HOST_FIBER_ASM 1
 #endif
+#if defined(__PS4__)
+#define HOST_FIBER_ASM 1
+#endif
 
 #define FIBERS_MAX   64
-#if defined(__SWITCH__)
-/* Horizon's heap is committed when allocated (no pages made on first
+#if defined(__SWITCH__) || defined(__PS4__)
+/* Horizon's heap (and the PS4's) is committed when allocated (no pages made on first
  * touch), so each fiber's stack costs its whole size at once. */
 #define NATIVE_STACK (4u * 1024u * 1024u)
 #else
@@ -121,13 +125,51 @@ static void native_free(NativeFiber f) { DeleteFiber(f); }
 #endif
 
 /* host_ctx_swap(&from->sp, to->sp): the registers a call must keep (x19 to
- * x30, d8 to d15) go on the stack being left, whose pointer is stored; the
+ * x30, d8 to d15; on x86-64 rbx, rbp, r12 to r15 and the floating point
+ * modes) go on the stack being left, whose pointer is stored; the
  * other stack's are loaded the same way, and its x30 is where it returns.
  * A new fiber's first frame returns into host_ctx_entry with its id in x19,
  * and a zero frame pointer ends its frame chain (a backtrace stops there). */
 void host_ctx_swap(void **save, void *load);
 void host_ctx_entry(void);
 
+#if defined(__PS4__)
+__asm__(".text\n"
+        ".p2align 4\n"
+        ".globl host_ctx_swap\n"
+        ".type host_ctx_swap, @function\n"
+        "host_ctx_swap:\n"
+        "    pushq %rbp\n"
+        "    pushq %rbx\n"
+        "    pushq %r12\n"
+        "    pushq %r13\n"
+        "    pushq %r14\n"
+        "    pushq %r15\n"
+        "    subq $8, %rsp\n"
+        "    stmxcsr (%rsp)\n"
+        "    fnstcw 4(%rsp)\n"
+        "    movq %rsp, (%rdi)\n"
+        "    movq %rsi, %rsp\n"
+        "    ldmxcsr (%rsp)\n"
+        "    fldcw 4(%rsp)\n"
+        "    addq $8, %rsp\n"
+        "    popq %r15\n"
+        "    popq %r14\n"
+        "    popq %r13\n"
+        "    popq %r12\n"
+        "    popq %rbx\n"
+        "    popq %rbp\n"
+        "    ret\n"
+        ".size host_ctx_swap, . - host_ctx_swap\n"
+        ".globl host_ctx_entry\n"
+        ".type host_ctx_entry, @function\n"
+        "host_ctx_entry:\n"
+        "    xorl %ebp, %ebp\n"
+        "    movl %r12d, %edi\n"
+        "    callq *%rbx\n"
+        "    ud2\n"
+        ".size host_ctx_entry, . - host_ctx_entry\n");
+#else
 __asm__(".text\n"
         ".p2align 2\n"
         ".globl " ASM_NAME(host_ctx_swap) "\n"
@@ -165,6 +207,7 @@ __asm__(".text\n"
         "    mov x0, x19\n"
         "    bl " ASM_NAME(fiber_run) "\n"
         "    brk #0\n");
+#endif
 
 static struct { void *sp; void *stack; } g_main_fiber;
 
@@ -213,8 +256,18 @@ static NativeFiber native_create(int id)
     }
     frame = (void **)((((uintptr_t)f->stack + NATIVE_STACK) & ~(uintptr_t)15) - 160u);
     memset(frame, 0, 160);
+#if defined(__PS4__)
+    /* 160 bytes under the stack's top; the swap's return leaves the pointer
+     * at a multiple of 16, as before a call. */
+    ((uint32_t *)frame)[0] = 0x1F80u;           /* mxcsr */
+    ((uint32_t *)frame)[1] = 0x037Fu;           /* the x87 control word */
+    frame[4] = (void *)(intptr_t)id;            /* r12 */
+    frame[5] = (void *)fiber_run;               /* rbx */
+    frame[7] = (void *)host_ctx_entry;          /* the return address */
+#else
     frame[0] = (void *)(intptr_t)id;            /* x19 */
     frame[11] = (void *)host_ctx_entry;         /* x30 */
+#endif
     f->sp = frame;
     return f;
 }

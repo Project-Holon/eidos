@@ -130,6 +130,13 @@ enum {
                                        effective" and "not very effective"
                                        messages take a colour for the hit's
                                        multiplier (engine/ui/recipe_battle.c) */
+#ifdef EIDOS_PS4
+    EIDOS_OPT_AA,                   /* the 3D's edge anti-aliasing: 0 auto (the
+                                       default: not in a battle on the real map,
+                                       which the GPU has not the time for),
+                                       1 always, 2 never                   */
+    EIDOS_OPT_FPS,                  /* the frames shown a second, in the corner: 0 off (the default), 1 on */
+#endif
     /* The game's own five options (the Game tab of the settings opened from
      * inside the game).  They are the save's, not settings.ini's: the model
      * holds no value for them, eidos_settings_get and _set go to the save's
