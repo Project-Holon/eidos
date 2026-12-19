@@ -172,8 +172,9 @@ extern int BTL_SERVER_FLOW_GetBallCatchRate(struct BtlServerFlow *flow,
                                             int ballKind)
     BW_PORT_WEAK;                                        /* 0x021CBD48 */
 
-/* The battle command queue: the refusal of a catch pushes a command. */
-extern void BTL_SERVER_CMD_Push(void *queue, u32 id, ...)
+/* The battle command queue: the refusal of a catch pushes a command.  By
+ * its overlay's name: a trampoline cannot pass a `...` on. */
+extern void ov093_BTL_SERVER_CMD_Push(void *queue, u32 id, ...)
     BW_PORT_WEAK;
 
 /* The items and the moves. */
@@ -2713,8 +2714,8 @@ static void refuse_catch_attempt(BwEventCall *call)
      */
     (void)catch_target_of((struct BtlServerFlow *)flow, thrower, &position);
 
-    if (flow != NULL && flow->cmdQueue != NULL && BTL_SERVER_CMD_Push != NULL) {
-        BTL_SERVER_CMD_Push(flow->cmdQueue, 0x47u, (u32)position, (u32)ball);
+    if (flow != NULL && flow->cmdQueue != NULL && ov093_BTL_SERVER_CMD_Push != NULL) {
+        ov093_BTL_SERVER_CMD_Push(flow->cmdQueue, 0x47u, (u32)position, (u32)ball);
     }
     call->ret = 0;
 }

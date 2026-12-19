@@ -386,7 +386,7 @@ extern struct PokemonParam *POKE_TOOL_CreateFromBoxParam(struct PokemonParam *sr
                                                          u16 heapId)
     __attribute__((weak));
 extern void POKE_TOOL_RecalcParam(struct PokemonParam *pp) __attribute__((weak));
-extern void GFL_HEAP_Free(void *memory) __attribute__((weak));
+extern u32 GFL_HEAP_Free(void *memory) __attribute__((weak));
 
 /* The battle in progress is wild (1), a trainer's (0), or none (-1). */
 static s32 g_battle_wild = -1;

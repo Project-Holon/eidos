@@ -49,10 +49,10 @@ static int g_back_focus;    /* the port keyboard's BACK has the keys' focus */
  * picker is the grid work's first member, at work+0xFC). */
 extern int ov194_NAMEIN_GRAPHIC_FindCellAtPoint(const char *picker, int *point, void *out) IN_WEAK;
 /* the name entry's steps after a name is taken (#45) */
-extern void ov194_NAMEIN_GRAPHIC_CallbackWaitPrint() IN_WEAK;
-extern void ov194_NAMEIN_GRAPHIC_CallbackFadeOut() IN_WEAK;
-extern void ov194_NAMEIN_GRAPHIC_CallbackFinish() IN_WEAK;
-extern void ov194_NAMEIN_GRAPHIC_CallbackPauseSave() IN_WEAK;
+extern void ov194_NAMEIN_GRAPHIC_CallbackWaitPrint(void *a, int *state, char *p) IN_WEAK;
+extern void ov194_NAMEIN_GRAPHIC_CallbackFadeOut(void *p, int *state) IN_WEAK;
+extern void ov194_NAMEIN_GRAPHIC_CallbackFinish(void *a, int unused, char *p) IN_WEAK;
+extern void ov194_NAMEIN_GRAPHIC_CallbackPauseSave(void *p, int *state, unsigned char *q) IN_WEAK;
 
 /* ------------------------------------------------------------------ */
 /* Reading the game                                                    */

@@ -49,7 +49,7 @@ extern u32   MYITEM_SAVEDATA_CountUsedSlotsInPocket(void *bag, u32 pocket) BAG_W
 extern void *MYITEM_SAVEDATA_GetSlot(void *bag, u32 pocket, u32 index) BAG_WEAK;
 extern void  MSGDATA_ReadString(void *bank, u32 index, void *dest) BAG_WEAK;
 extern void *MSGDATA_CreateFromArchive(u32 a, u32 b, u32 bank, u32 heap) BAG_WEAK;
-extern void  MSGDATA_Delete(void *bank) BAG_WEAK;
+extern u32   MSGDATA_Delete(void *bank) BAG_WEAK;
 extern void  FILE_UTIL_ReadString(void *dst, u32 entry, u32 heap) BAG_WEAK;
 extern void  FILE_UTIL_ReadStringAlt(void *dst, u32 entry, u32 heap) BAG_WEAK;
 extern u32   ITEM_GetRegisterFlagId(u32 id) BAG_WEAK;

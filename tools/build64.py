@@ -197,6 +197,10 @@ def main():
         args.append("-DEIDOS_DEFAULT_RELAY=%s" % a.relay)
     run(args)
     run_module_build(["cmake", "--build", mod, "--target", "eidos_boot"])
+    # a weak function called with another type than the game's counts as
+    # absent in the module, without an error
+    run([sys.executable, os.path.join(ROOT, "tools", "wasm_weakcheck.py"),
+         os.path.join(mod, "eidos_boot.wasm"), os.path.join(mod, "CMakeFiles")])
 
     # stage two: the program
     args = ["cmake", "-S", os.path.join(ROOT, "host"), "-B", host] + gen + [

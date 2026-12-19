@@ -4647,8 +4647,8 @@ extern int ov204_INTRO_CMD_CmdAnimMode(char *p, u32 *q) TT_WEAK;
 extern void *bw_dsref_ov204_gIntroCmdCommandTable TT_WEAK;
 typedef void (*TtDataFn)(void);
 extern TtDataFn bw_ovl_code_entry(u32 value) TT_WEAK;
-extern void ov088_STARTMENU_NewGameIntroMain(void) TT_WEAK;
-extern void ov204_INTRO_GRAPHIC_Main(void) TT_WEAK;
+extern int ov088_STARTMENU_NewGameIntroMain(void *proc, int *seq, void *procWork, void *work) TT_WEAK;
+extern int ov204_INTRO_GRAPHIC_Main(int a, int b, int c, void *p) TT_WEAK;
 
 /* A code word of the game's data is `fn`: the host function itself (a
  * pointer the loader relocated) or a DS address that resolves to it. */
@@ -4664,9 +4664,9 @@ static int code_is(u32 word, const void *fn)
 }
 
 /* The proc runs `main` (its ProcData: init, main, end). */
-static int proc_runs(const TtProc *p, void (*main)(void))
+static int proc_runs(const TtProc *p, const void *main)
 {
-    return p != NULL && p->data != NULL && code_is(((const u32 *)p->data)[1], (const void *)main);
+    return p != NULL && p->data != NULL && code_is(((const u32 *)p->data)[1], main);
 }
 
 static u8 *intro_cmd_work(void)
@@ -4675,13 +4675,13 @@ static u8 *intro_cmd_work(void)
     u8 *ngw, *sys, *gw;
 
     if (p == NULL || p->overlayId != 88 || p->work == NULL
-        || !proc_runs(p, ov088_STARTMENU_NewGameIntroMain)) {
+        || !proc_runs(p, (const void *)ov088_STARTMENU_NewGameIntroMain)) {
         return NULL;
     }
     ngw = (u8 *)p->work;
     sys = *(u8 **)(ngw + 0x30);
     child = sys != NULL ? *(TtProc **)(sys + 0x08) : NULL;
-    if (child == NULL || child->work == NULL || !proc_runs(child, ov204_INTRO_GRAPHIC_Main)) {
+    if (child == NULL || child->work == NULL || !proc_runs(child, (const void *)ov204_INTRO_GRAPHIC_Main)) {
         return NULL;
     }
     gw = (u8 *)child->work;

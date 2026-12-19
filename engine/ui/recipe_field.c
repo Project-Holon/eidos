@@ -168,8 +168,8 @@ int eidos_ui_field_zone(void)
  * change (C_GEAR_StepClose), which a dropped link can start in the middle
  * of play, and that stays as it was.
  */
-extern void ov029_C_GEAR_StepOpen(void) WEAK;
-extern void ov029_C_GEAR_StepIntroEnd(void) WEAK;
+extern void ov029_C_GEAR_StepOpen(void *work) WEAK;
+extern void ov029_C_GEAR_StepIntroEnd(void *work) WEAK;
 
 static int cgear_intro(const FieldNow *f)
 {
