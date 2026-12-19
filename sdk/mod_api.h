@@ -242,7 +242,9 @@ enum {
     BW_EVENT_SETTING_BUTTON     = 128,
     BW_EVENT_CONFIRM_DONE       = 129,
     BW_EVENT_TRADE_LINK         = 130,     /* version 7 */
-    BW_EVENT_BATTLE_LINK        = 131      /* version 7 */
+    BW_EVENT_BATTLE_LINK        = 131,     /* version 7 */
+    BW_EVENT_BATTLE_GIMMICK     = 132,     /* version 7 */
+    BW_EVENT_BATTLE_GIMMICK_END = 133      /* version 7 */
 };
 
 /* Version 6: where the game asks whether a Pokemon knows a move
@@ -1570,6 +1572,27 @@ typedef struct BwBattleLink {
     u8  partner;                /* as trade.link's */
     u8  pad[2];
 } BwBattleLink;
+
+/*
+ * battle.gimmick (version 7): a Pokemon is about to use a battle gimmick
+ * its trainer chose with its move (docs/battle-gimmicks.md).  `kind` is
+ * 1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's
+ * own.  `value` is what it gives: for Mega Evolution the form it takes.
+ * Refused, the Pokemon uses its move as it is and the trainer keeps the
+ * gimmick.  A changed `value` is the form taken.
+ *
+ * battle.gimmick_end (version 7): a gimmick that lasts ends (its turns are
+ * over or the Pokemon leaves the field).  The same payload.
+ */
+typedef struct BwBattleGimmick {
+    BwEvent  h;
+    BwMonRef mon;
+    u16 kind;
+    u16 species;
+    u16 value;
+    u8  side;
+    u8  pad;
+} BwBattleGimmick;
 
 /* game_hash (version 7): the hashes the port gives of the game in force. */
 enum {

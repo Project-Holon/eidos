@@ -84,6 +84,7 @@
 #include "mod_loader.h"
 #include "bw_limits.h"
 #include "battle_handlers.h"
+#include "battle_gimmick.h"
 #include "trainer_mons.h"
 #include "shops.h"
 #include "item_heal.h"
@@ -827,12 +828,15 @@ static void boot_finish(int status, const char *why)
 }
 
 /* The hardware's half of vblank: DISPSTAT's flag, and the request when
- * DISPSTAT asks for it.  The OS layer takes it when the halt returns. */
+ * DISPSTAT asks for it.  The OS layer takes it when the halt returns.  The
+ * ARM7 counts the vblank in its shared word first, as its own interrupt
+ * does on the DS. */
 static void boot_vblank(void *user)
 {
     BootRun *run = (BootRun *)user;
     u32 dispstat = io_raw_read(REG_DISPSTAT, 2);
 
+    bw_arm7_vblank();
     io_raw_write(REG_DISPSTAT, 2, dispstat | DISPSTAT_VBLANK_FLAG);
     io_raw_write(REG_VCOUNT, 2, VCOUNT_VBLANK_LINE);
     bw_io_sync();
@@ -1425,6 +1429,138 @@ static void boot_last_layout_keep(int layout)
  * at the DS shape and must not be fed a widened projection.  Outside layout
  * ONE everything is as before: a fallback view, no canvas, scale 1:1.
  */
+/*
+ * The battle gimmick's control in the two-screen layouts (docs/battle-
+ * gimmicks.md).  The one-screen layout's control is the interface's.  Here
+ * the game draws its own move menu on the lower screen, so the port adds the
+ * control to it: the gimmick's icon (engine/ui/gimmick_icons.c, 32 x 32 DS
+ * pixels) below the moves at the left, where the menu has nothing (a
+ * triple battle has its Shift button there and a rotation battle its
+ * rotate buttons: the icon takes another free place then).  Grey while
+ * off, in its colours while on.  R or a stylus tap on
+ * the icon switches it.  R is kept from the game while the control is up.
+ */
+#define DSGIM_SIZE 32
+static struct {
+    int up;             /* the control is on the lower screen this frame */
+    u32 kind;
+    int on;
+    int x, y;           /* its place, lower-screen pixels */
+    u32 prev_r;
+    int prev_touch;
+    u8 *save;           /* the lower screen's pixels under the icon, as last composed */
+    u32 save_sn;
+    int have_save;
+} g_dsgim;
+
+static void boot_ds_gimmick_step(void)
+{
+    BwInputState st;
+    u32 kind = 0, r;
+    int on = 0, rot = 0, press = 0;
+
+    if (!eidos_ui_ds_gimmick(0, &kind, &on, &rot)) {
+        if (g_dsgim.up) {
+            bw_input_set_host_mask(0);
+        }
+        g_dsgim.up = 0;
+        g_dsgim.have_save = 0;
+        g_dsgim.prev_r = 0;
+        g_dsgim.prev_touch = 0;
+        return;
+    }
+    /* below the moves at the left; a triple's Shift button is there, so the middle of the row; a rotation's
+     * two rotate buttons fill the row, so the free place right of the party's balls */
+    g_dsgim.x = rot == 3 ? 146 : rot == 2 ? 112 : 12;
+    g_dsgim.y = rot == 3 ? 127 : rot == 2 ? 156 : 154;
+    bw_input_set_host_mask(BW_KEY_R);
+    r = bw_input_player_buttons() & BW_KEY_R;
+    bw_input_current(&st);
+    if (g_dsgim.up) {
+        /* (a press that began before the menu came is not the control's) */
+        if (r != 0 && g_dsgim.prev_r == 0) {
+            press = 1;
+        }
+        if (st.touch && !g_dsgim.prev_touch && st.touch_x >= g_dsgim.x - 4 && st.touch_x < g_dsgim.x + DSGIM_SIZE + 4
+            && st.touch_y >= g_dsgim.y - 4 && st.touch_y < g_dsgim.y + DSGIM_SIZE + 4) {
+            press = 1;
+        }
+    }
+    g_dsgim.prev_r = r;
+    g_dsgim.prev_touch = st.touch;
+    if (press) {
+        (void)eidos_ui_ds_gimmick(1, &kind, &on, &rot);
+    }
+    g_dsgim.up = 1;
+    g_dsgim.kind = kind;
+    g_dsgim.on = on;
+}
+
+/* The control's icon on the lower screen's picture, before it is shown (boot_render's end). */
+static void boot_ds_gimmick_paint(BootRun *run)
+{
+    const UiImage *im;
+    u32 sn, x, y, i, j, side;
+    size_t stride;
+    u8 *at;
+
+    if (!g_dsgim.up || run->hi_n == 0u || run->hi_bottom == NULL) {
+        return;
+    }
+    im = ui_gimmick_icon(g_dsgim.kind, g_dsgim.on);
+    if (im == NULL || im->w != DSGIM_SIZE || im->h != DSGIM_SIZE) {
+        return;
+    }
+    if ((run->stale & 2u) != 0u) {
+        boot_screen_make(1);        /* the CPU's picture of the lower screen, where the GPU composes it or nothing changed */
+    }
+    sn = run->hi_sn[1];
+    side = DSGIM_SIZE * sn;
+    stride = (size_t)256 * sn * 4;
+    at = run->hi_bottom + (size_t)g_dsgim.y * sn * stride + (size_t)g_dsgim.x * sn * 4;
+    if (g_dsgim.save == NULL || g_dsgim.save_sn != sn) {
+        u8 *p = (u8 *)realloc(g_dsgim.save, (size_t)side * side * 4);
+
+        if (p == NULL) {
+            return;
+        }
+        g_dsgim.save = p;
+        g_dsgim.save_sn = sn;
+        g_dsgim.have_save = 0;
+    }
+    if ((run->stale & 2u) != 0u && g_dsgim.have_save) {
+        /* the picture is the last one, with the icon as it was: what was under it comes back first */
+        for (j = 0; j < side; j++) {
+            memcpy(at + j * stride, g_dsgim.save + (size_t)j * side * 4, (size_t)side * 4);
+        }
+    } else {
+        for (j = 0; j < side; j++) {
+            memcpy(g_dsgim.save + (size_t)j * side * 4, at + j * stride, (size_t)side * 4);
+        }
+        g_dsgim.have_save = 1;
+    }
+    for (y = 0; y < DSGIM_SIZE; y++) {
+        for (x = 0; x < DSGIM_SIZE; x++) {
+            const u8 *s = im->rgba + ((size_t)y * DSGIM_SIZE + x) * 4;
+
+            if (s[3] == 0) {
+                continue;
+            }
+            for (j = 0; j < sn; j++) {
+                u8 *d = at + ((size_t)y * sn + j) * stride + (size_t)x * sn * 4;
+
+                for (i = 0; i < sn; i++) {
+                    d[i * 4 + 0] = s[0];
+                    d[i * 4 + 1] = s[1];
+                    d[i * 4 + 2] = s[2];
+                    d[i * 4 + 3] = 255;
+                }
+            }
+        }
+    }
+    run->stale &= ~2u;      /* shown this frame */
+}
+
 static void boot_ui_frame(BootRun *run)
 {
     static int was_one = -1;
@@ -1448,12 +1584,18 @@ static void boot_ui_frame(BootRun *run)
             eidos_platform_text_mode(run->plat, 0);
             eidos_platform_set_view(run->plat, NULL);
             eidos_platform_set_ui_canvas(run->plat, NULL);
+            eidos_platform_set_ui_over(run->plat, NULL);
             eidos_platform_set_touch_controls(run->plat, NULL, 0);
             g3d_hw_set_view_scale(4096, 4096);
         }
     }
     if (!one) {
+        boot_ds_gimmick_step();
         return;
+    }
+    if (g_dsgim.up) {
+        g_dsgim.up = 0;         /* (the layout changed with the control up: the interface's is the control now) */
+        g_dsgim.have_save = 0;
     }
     memset(&in, 0, sizeof(in));
     memset(&view, 0, sizeof(view));
@@ -1548,6 +1690,7 @@ static void boot_ui_frame(BootRun *run)
         eidos_platform_text_mode(run->plat, eidos_ui_text_wanted());
         eidos_platform_set_view(run->plat, &view);
         eidos_platform_set_ui_canvas(run->plat, canvas);
+        eidos_platform_set_ui_over(run->plat, eidos_ui_over());    /* (the parts at the interface's own scale) */
         {
             /* the on-screen controller's controls, for the fingers on them */
             EidosTouchControl tc[EIDOS_TOUCH_CONTROLS_MAX];
@@ -2071,7 +2214,8 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
      * screens the GPU composes to it (not while the check compares) */
     gpu_check = boot_switch(&g_gpu_check, "EIDOS_G2D_GPU_CHECK") != NULL;
     g2d_gpu_export(run->gpu2d || gpu_check);
-    g2d_gpu_skip_cpu(run->gpu2d && !gpu_check);
+    /* (the two-screen layouts' gimmick control is painted on the CPU's lower screen: boot_ds_gimmick_paint) */
+    g2d_gpu_skip_cpu(run->gpu2d && !gpu_check && !g_dsgim.up);
     run->gpu2d3d = run->gpu2d && run->frame1x_valid && !run->gpu_real
                    && !gpu_check;
     need = boot_screens_needed(run, n, gpu_check);
@@ -2136,7 +2280,9 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
         for (slot = 0; slot < 2; slot++) {
             const G2dGpuFrame *f = g2d_gpu_frame(slot);
 
-            if (f != NULL && f->valid && run->hi_sn[f->screen] == 1u) {
+            if (f != NULL && f->valid && run->hi_sn[f->screen] == 1u && !(f->screen == 1 && g_dsgim.up)) {
+                /* (the lower screen under the two-screen layouts' gimmick control is the CPU's:
+                 * boot_ds_gimmick_paint) */
                 unsigned long long ts = bw_clock_ns();
 
                 (void)eidos_platform_gpu2d_show(run->plat, f, f->screen);
@@ -2157,6 +2303,7 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
             }
         }
     }
+    boot_ds_gimmick_paint(run);
     if (top_fresh) {
         boot_flash_watch(run, eidos_frame_count(&run->loop));
     }
@@ -2781,169 +2928,6 @@ static void boot_mp_boot(int new_game)
     g_restart_pending = 1;
 }
 
-/* Sound system sequence query hooks */
-u16 GFL_USE_GetCurrentBgmId(void);
-int GFL_USE_IsBgmPlaying(void);
-u32 bw_sndseq_status(void);
-u64 bw_sndseq_player_tick(int player);
-
-/*
- * Fast-forward audio & sync classification (mapped against all 211 SEQ_BGM_*
- * and SEQ_ME_* sequences of Pokemon Black/White):
- *
- *  - Synced 1x (game 1x + audio 1x lockstep, without cancelling Toggle):
- *      * Encounter transitions & character cut-ins (ov073..ov082: wild,
- *        trainer, rival, Gym Leader, Team Plasma, Elite 4, face-up portraits)
- *      * Initial battle-start intro window (~2.5s when ov093/ov094 loads:
- *        arena pan, Poke Ball throw, opening cry)
- *      * Trainer eye-contact themes (1114..1127: SEQ_BGM_EYE_01..13, EYE_PLASMA)
- *      * All 32 fanfares / ME jingles (Player 6 & 1300..1331: SEQ_ME_*)
- *      * All battle victory themes (1148..1152 SEQ_BGM_WIN1..5, 1169 WIN6)
- *      * Synced milestones & cutscenes:
- *          1003..1009 (Title, Opening, Starting), 1102 (E_OPENING), 1173 (GF_LOGO)
- *          1010 (SEQ_BGM_SHINKA: Evolution), 1011 (SEQ_BGM_KOUKAN: Trade)
- *          1015..1017 (Hall of Fame, Ending), 1171..1172 (Epilogue)
- *          1105..1106, 1166..1167 (Reshiram/Zekrom awakening cutscenes)
- *
- *  - Background 1x (game 2x/4x + audio 1x real-time in Smart 1x mode):
- *      * Towns/Cities (1018..1036), Routes/Bridges (1037..1059),
- *        Indoors/PokeCenter/Gym/League/Castle (1060..1076, 1170),
- *        Dungeons (1077..1084), Transport (1012..1014),
- *        Field event loops (1085..1101, 1103..1104, 1160..1162),
- *        Musical & Wi-Fi (1107..1113, 1153..1159, 1174..1177),
- *        Battle loops (1128..1147, 1163..1165, 1168) after intro completes.
- *      * All SFX (SEQ_SE_*: moves, status, battle menus, "!" alerts, cries)
- *        render at native 1x real-time through boot_audio_push (never 2x).
- */
-#define BOOT_BATTLE_INTRO_SYNC_FRAMES 120u  /* ~2.0 s at 59.83 Hz */
-#define BOOT_ENC_OVL_MAX_FRAMES       180u  /* ~3.0 s fail-safe cap */
-#define BOOT_SHORT_BGM_SYNC_FRAMES    180u  /* ~3.0 s cap for EYE / WIN cues */
-#define BOOT_FANFARE_MAX_FRAMES       210u  /* ~3.5 s fail-safe cap (PokeCenter/ME) */
-#define BOOT_CUTSCENE_MAX_FRAMES      900u  /* ~15.0 s fail-safe cap */
-
-/* Returns max sync frames for a BGM/ME sequence, or 0 if it is normal background BGM. */
-static u32 boot_bgm_sync_cap(u16 id)
-{
-    /* Title, opening, GF logo (exclude 1008/1009 SEQ_BGM_STARTING* which loop
-     * throughout the entire bedroom/lab/Nuvema Town opening sequence!) */
-    if ((id >= 1003u && id <= 1007u) || id == 1102u || id == 1173u) {
-        return BOOT_CUTSCENE_MAX_FRAMES;
-    }
-    /* Evolution (SHINKA), Trade (KOUKAN), Hall of Fame, Ending, Epilogue */
-    if (id == 1010u || id == 1011u || (id >= 1015u && id <= 1017u) ||
-        id == 1171u || id == 1172u) {
-        return BOOT_CUTSCENE_MAX_FRAMES;
-    }
-    /* Legendary awakening cutscenes (Reshiram / Zekrom) */
-    if (id == 1105u || id == 1106u || id == 1166u || id == 1167u) {
-        return BOOT_CUTSCENE_MAX_FRAMES;
-    }
-    /* All trainer eye-contact encounters (SEQ_BGM_EYE_01..13, EYE_PLASMA):
-     * cap so long scripted NPC speeches using EYE themes don't stay locked. */
-    if (id >= 1114u && id <= 1127u) {
-        return BOOT_SHORT_BGM_SYNC_FRAMES;
-    }
-    /* All battle victory themes (SEQ_BGM_WIN1..6):
-     * sync the victory fanfare hit, then allow FF during post-battle text. */
-    if ((id >= 1148u && id <= 1152u) || id == 1169u) {
-        return BOOT_SHORT_BGM_SYNC_FRAMES;
-    }
-    /* All 32 ME fanfares (SEQ_ME_ASA..SEQ_ME_END) */
-    if (id >= 1300u && id <= 1331u) {
-        return BOOT_FANFARE_MAX_FRAMES;
-    }
-    return 0u;
-}
-
-static int boot_sync_event_active(void)
-{
-    static int s_was_in_battle = 0;
-    static u32 s_battle_intro_frames = 0;
-    static u32 s_enc_ovl_frames = 0;
-    static int s_enc_ovl_done = 0;
-    static u16 s_last_sync_bgm = 0;
-    static u32 s_bgm_sync_frames = 0;
-    static u32 s_bgm_idle_frames = 0;
-    int in_battle = bw_overlay_is_loaded(93) || bw_overlay_is_loaded(94);
-    int enc_ovl = 0;
-    int i;
-    u32 status;
-
-    /* Track battle entry for the opening camera/ball-throw/cry sync window */
-    if (in_battle && !s_was_in_battle) {
-        s_battle_intro_frames = BOOT_BATTLE_INTRO_SYNC_FRAMES;
-    } else if (!in_battle) {
-        s_battle_intro_frames = 0;
-    } else if (s_battle_intro_frames > 0) {
-        s_battle_intro_frames--;
-    }
-    s_was_in_battle = in_battle;
-
-    /* Encounter transitions ONLY (ov073..ov081; excludes ov082 fld_faceup),
-     * with a hard cap and latched completion so a lingering overlay in RAM
-     * (including across battle exit) never stalls FF again. */
-    if (!in_battle) {
-        for (i = 73; i <= 81; i++) {
-            if (bw_overlay_is_loaded(i)) {
-                enc_ovl = 1;
-                break;
-            }
-        }
-    }
-    if (enc_ovl) {
-        if (!s_enc_ovl_done && s_enc_ovl_frames < BOOT_ENC_OVL_MAX_FRAMES) {
-            s_enc_ovl_frames++;
-            return 1;
-        }
-        s_enc_ovl_done = 1;
-    } else if (!in_battle) {
-        s_enc_ovl_frames = 0;
-        s_enc_ovl_done = 0;
-    }
-
-    if (in_battle && s_battle_intro_frames > 0) {
-        return 1;
-    }
-
-    status = bw_sndseq_status();
-    /* Note: SDAT Player 6 is PLAYER_BGM2 (used for dynamic BGM crossfades,
-     * rustling grass/dust cloud layers, and elevation transitions such as
-     * Route 4 dunes), NOT fanfares.  All 32 SEQ_ME_* fanfares (1300..1331)
-     * play on Player 0 (PLAYER_BGM) and are handled below via boot_bgm_sync_cap(). */
-
-    /* Player 0 is BGM / ME player, with per-sequence safety cap and a 30-frame
-     * debounce before re-arming the same BGM ID (prevents a brief fade/pause
-     * during dialogues or PokeCenter transitions from restarting the cap). */
-    if ((status & (1u << 0)) && GFL_USE_IsBgmPlaying()) {
-        u16 bgm_id = GFL_USE_GetCurrentBgmId();
-        u32 cap = boot_bgm_sync_cap(bgm_id);
-        if (cap > 0u) {
-            s_bgm_idle_frames = 0;
-            if (bgm_id != s_last_sync_bgm) {
-                s_last_sync_bgm = bgm_id;
-                s_bgm_sync_frames = 0;
-            }
-            if (s_bgm_sync_frames < cap) {
-                s_bgm_sync_frames++;
-                return 1;
-            }
-        } else {
-            s_bgm_idle_frames++;
-            if (s_bgm_idle_frames >= 30u) {
-                s_last_sync_bgm = 0;
-                s_bgm_sync_frames = 0;
-            }
-        }
-    } else {
-        s_bgm_idle_frames++;
-        if (s_bgm_idle_frames >= 30u) {
-            s_last_sync_bgm = 0;
-            s_bgm_sync_frames = 0;
-        }
-    }
-    return 0;
-}
-
 /* The halt hook: one frame of time passing. */
 static unsigned long long g_game_since;     /* the end of the last frame function (the profiler's clock) */
 
@@ -3336,18 +3320,9 @@ static void boot_frame(void *user)
         int ff;
 
         /* No fast forward in a multiplayer session (host or joiner): the
-         * other players run at the game's own speed.
-         * In Smart 1x (1) and Sync only (2) modes, pause fast-forward to 1x
-         * (without cancelling Toggle) during encounter transitions, battle
-         * intros, eye-contact themes, fanfares, victory themes, and synced
-         * cutscenes. */
-        {
-            int ff_audio_mode = eidos_settings_get(EIDOS_OPT_EXTRAS_FF_AUDIO);
-            int sync_active = ff_audio_mode != 0 && boot_sync_event_active();
-            eidos_platform_fast_forward_lock(bw_mp_state() != BW_MP_OFF &&
-                                             bw_mp_state() != BW_MP_ENDED);
-            eidos_platform_fast_forward_pause(sync_active);
-        }
+         * other players run at the game's own speed. */
+        eidos_platform_fast_forward_lock(bw_mp_state() != BW_MP_OFF &&
+                                         bw_mp_state() != BW_MP_ENDED);
         ff = run->plat != NULL ? eidos_platform_fast_forward(run->plat) : 1;
 
         run->ff_skip = ff > 1 && run->ff_since + 1u < (u32)ff
@@ -3470,7 +3445,7 @@ static void boot_frame(void *user)
         }
         audio_device = eidos_platform_audio_open(run->plat);
         t_ph = eidos_prof_begin();
-        if (audio_device && speed > 1 && eidos_settings_get(EIDOS_OPT_EXTRAS_FF_AUDIO) != 1) {
+        if (audio_device && speed > 1) {
             boot_audio_fast(run);
         } else if (audio_device) {
             boot_audio_push(run);
@@ -3861,6 +3836,8 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
     /* The mods' moves, abilities and items that work like a built-in one
      * (sdk/battle_handlers.h), read with the same final mod list. */
     bw_bh_load();
+    /* and the battle gimmicks' tables (sdk/battle_gimmick.h) */
+    bw_gimmick_load();
     /* and a mod's move and item lines in the game's language (sdk/text_from.c) */
     bw_text_from_apply();
     /* (the move a preview plays is one there is, now the mods' limit is known) */

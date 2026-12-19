@@ -171,9 +171,6 @@ static int row_tap_y(int r) { return 23 + 24 * r; }
 
 static void *g_seen_work;       /* the work area the caches belong to      */
 static int   g_wheel_pending;
-static int   g_scroll_px;       /* pixel-accurate smooth touch scroll      */
-static int   g_last_scroll = -999;
-static int   g_last_pocket = -1;
 static int   g_was_quantity;    /* the chooser's prompt is kept in g_prompt */
 static char  g_prompt[256];
 static u32   g_wheel_next;
@@ -1295,56 +1292,10 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     {
         int sb = v.count > ROWS ? 8 : 0;
         int rw = list_w - sb;
-        int row_pitch = rowh + 2;
-        int list_h = ROWS * row_pitch - 2;
-        int max_px = imax(0, (v.count - ROWS) * row_pitch);
-        int is_touch = eidos_ui_is_touch();
-        int dragging = 0, base_row = imax(0, v.scroll + 1), sub_px = 0, vis_rows = ROWS;
-        EidosUiRect list_clip;
 
-        if (v.pocket != g_last_pocket || v.scroll != g_last_scroll || v.count <= ROWS) {
-            g_scroll_px = iclamp(imax(0, v.scroll + 1) * row_pitch, 0, max_px);
-            g_last_pocket = v.pocket;
-            g_last_scroll = v.scroll;
-        }
-        if (browse_input && !v.popup) {
-            if (v.count > ROWS) {
-                if (task_is(work, ov070_ITEMMENU_TaskBagMain)) {
-                    dragging = eidos_ui_scroll_px(rect(list_x, body_y, list_w, list_h),
-                                                  row_pitch, &g_scroll_px, max_px);
-                    if (!dragging && (g_scroll_px % row_pitch) != 0) {
-                        int snap = iclamp((g_scroll_px + row_pitch / 2) / row_pitch, 0, v.count - ROWS);
-
-                        g_scroll_px = snap * row_pitch;
-                    }
-                    base_row = g_scroll_px / row_pitch;
-                    sub_px = g_scroll_px % row_pitch;
-                    if (base_row - 1 != v.scroll) {
-                        u32 sc = (u32)(base_row - 1);
-
-                        memcpy((u8 *)work + W_SCROLL, &sc, sizeof sc);
-                        v.scroll = base_row - 1;
-                    }
-                    g_last_scroll = v.scroll;
-                    g_wheel_pending = 0;
-                } else {
-                    int wh = eidos_ui_wheel(rect(list_x, body_y, list_w, list_h));
-
-                    if (wh != 0) {
-                        g_wheel_pending = iclamp(g_wheel_pending + wh, -6, 6);
-                    }
-                }
-            } else {
-                g_wheel_pending = 0;
-            }
-        }
-        vis_rows = sub_px > 0 ? ROWS + 1 : ROWS;
-
-        ui_push(c, 0, 0, &list_clip);
-        ui_clip(c, list_x - 2, body_y, rw + 4, list_h);
-        for (i = 0; i < vis_rows; i++) {
-            int ry = body_y + i * row_pitch - sub_px;
-            int idx = base_row + i;
+        for (i = 0; i < ROWS; i++) {
+            int ry = body_y + i * (rowh + 2);
+            int idx = v.scroll + 1 + i;
             const u16 *slot = bag_slot(&v, idx);
 
             if (slot == NULL || slot[0] == 0) {
@@ -1359,16 +1310,15 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 continue;
             } else {
                 u32 id = slot[0];
-                int hy0 = imax(ry, body_y), hy1 = imin(ry + rowh, body_y + list_h);
-                int st = hy1 > hy0 ? eidos_ui_hit(rect(list_x, hy0, rw, hy1 - hy0)) : 0;
-                int sel = !dragging && i < ROWS && i == v.cursor_row;
+                int st = eidos_ui_hit(rect(list_x, ry, rw, rowh));
+                int sel = i == v.cursor_row;
                 int reg = v.pocket == 4 && is_registrable(id);
 
                 if (st & EIDOS_UI_HOVER) {
                     hover_row = i;
                     hover_item = (int)id;
-                    if (!is_touch && !dragging && browse_input && !v.popup && i < ROWS &&
-                        i != v.cursor_row && task_is(work, ov070_ITEMMENU_TaskBagMain)) {
+                    if (browse_input && !v.popup && i != v.cursor_row &&
+                        task_is(work, ov070_ITEMMENU_TaskBagMain)) {
                         /* the game's cursor follows the mouse, so a key
                          * goes on from the row the mouse was on */
                         u32 row = (u32)i;
@@ -1381,27 +1331,23 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 }
                 item_row(c, list_x, ry, rw, rowh, ui_item_icon((u16)id), row_name(work, id),
                          v.pocket == 4 ? 0 : slot[1], sel && eidos_ui_keys_lit(),
-                         (st & EIDOS_UI_HOVER) && !v.popup && !dragging);
+                         (st & EIDOS_UI_HOVER) && !v.popup);
                 if (reg) {
                     int bx = list_x + rw - (v.pocket == 4 ? 18 : 0);
-                    int bst = hy1 > hy0 ? eidos_ui_hit(rect(bx, ry + (rowh - 12) / 2, 12, 12)) : 0;
+                    int bst = eidos_ui_hit(rect(bx, ry + (rowh - 12) / 2, 12, 12));
 
                     reg_badge(c, bx, ry + (rowh - 12) / 2, is_registered(&v, id), bst & EIDOS_UI_HOVER);
-                    if (!dragging && (bst & EIDOS_UI_CLICK) && browse_input && !v.popup && i < ROWS) {
-                        g_wheel_pending = 0;
+                    if ((bst & EIDOS_UI_CLICK) && browse_input && !v.popup) {
                         tap_ds(REG_TAP_X, row_tap_y(i));
-                    } else if (!dragging && (st & EIDOS_UI_CLICK) && browse_input && !v.popup &&
-                               !(bst & EIDOS_UI_HOVER) && i < ROWS) {
-                        g_wheel_pending = 0;
+                    } else if ((st & EIDOS_UI_CLICK) && browse_input && !v.popup &&
+                               !(bst & EIDOS_UI_HOVER)) {
                         tap_ds(ROW_TAP_X, row_tap_y(i));
                     }
-                } else if (!dragging && (st & EIDOS_UI_CLICK) && browse_input && !v.popup && i < ROWS) {
-                    g_wheel_pending = 0;
+                } else if ((st & EIDOS_UI_CLICK) && browse_input && !v.popup) {
                     tap_ds(ROW_TAP_X, row_tap_y(i));
                 }
             }
         }
-        ui_pop(c, 0, 0, &list_clip);
         if (v.count == 0) {
             const char *e = bag_msg(work, MSG_EMPTY);
             int eh = 30, ey = body_y + (ROWS * (rowh + 2) - eh) / 2;
@@ -1411,18 +1357,30 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                     ey + ui_text_y(eh, UI_FONT_LARGE), e, UI_LIGHT, UI_RED2, UI_FONT_LARGE, 1);
         }
         if (sb != 0) {
-            int sh = list_h;
+            int sh = ROWS * (rowh + 2) - 2;
             int sx = list_x + rw + 3;
+            int st = eidos_ui_hit(rect(sx - 2, body_y, 10, sh));
 
-            ui_scrollbar(c, sx, body_y, sh, base_row, ROWS, v.count, UI_PINK);
+            ui_scrollbar(c, sx, body_y, sh, imax(0, v.scroll + 1), ROWS, v.count, UI_PINK);
+            if ((st & EIDOS_UI_CLICK) && browse_input) {
+                /* the game's scroll bar: a tap at x 240, y 26 to 142 */
+                tap_ds(240, 26);
+            }
+        }
+        {
+            int wh = eidos_ui_wheel(rect(list_x, body_y, list_w, ROWS * (rowh + 2)));
+
+            if (wh != 0 && browse_input && !v.popup) {
+                g_wheel_pending += wh;
+            }
         }
     }
 
-    /* the wheel: fallback key stepper when not in BagMain */
+    /* the wheel: one cursor step every few frames */
     if (g_wheel_pending != 0 && now >= g_wheel_next && browse_input && !v.popup) {
         press_key(g_wheel_pending > 0 ? BW_KEY_UP : BW_KEY_DOWN);
         g_wheel_pending += g_wheel_pending > 0 ? -1 : 1;
-        g_wheel_next = now + 2;
+        g_wheel_next = now + 4;
     } else if (v.popup || v.other) {
         g_wheel_pending = 0;
     }
@@ -1569,9 +1527,6 @@ static void reset_bag(void)
 {
     g_seen_work = NULL;
     g_wheel_pending = 0;
-    g_scroll_px = 0;
-    g_last_scroll = -999;
-    g_last_pocket = -1;
     g_wheel_next = 0;
     caches_clear();
 }

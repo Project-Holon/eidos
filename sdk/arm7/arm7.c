@@ -196,6 +196,20 @@ void bw_arm7_step(void)
     g_arm7.stepping = 0;
 }
 
+#define BW_VBLANK_COUNT_BUF 0x02FFFC3Cu
+
+/* OSi_IrqVBlank's count (arm7.h).  The ARM9 reads the word for frame
+ * deltas (the summary's moving backdrop, the Musical's animations, the
+ * link screens' countdowns) and for random seeds. */
+void bw_arm7_vblank(void)
+{
+    volatile u32 *count = (volatile u32 *)bw_ds_try_ptr(BW_VBLANK_COUNT_BUF);
+
+    if (count != NULL) {
+        *count = *count + 1u;
+    }
+}
+
 void *bw_arm7_resolve(u32 value, u32 size, void *known, u32 known_size)
 {
     if (known != NULL) {

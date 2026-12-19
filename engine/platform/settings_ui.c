@@ -294,12 +294,13 @@ static const char *const k_option_help[EIDOS_OPT_COUNT][2] = {
                                         "Off uses native DS frame rate." },
     [EIDOS_OPT_UI_THEME]            = { "Applies to one-screen",
                                         "menus and battles." },
+#ifdef EIDOS_PS4
+    [EIDOS_OPT_AA]                  = { "Auto: not in real-map battles.",
+                                        "Always makes those slower." },
+    [EIDOS_OPT_FPS]                 = { "The frames shown each second.", "" },
+#endif
     [EIDOS_OPT_FAST_MODE]           = { "", "" },
     [EIDOS_OPT_FAST_SPEED]          = { "", "" },
-    [EIDOS_OPT_EXTRAS_FF_AUDIO]     = { "Audio during fast-forward.",
-                                        "Fast, Smart 1x, or Sync only." },
-    [EIDOS_OPT_TOUCH_BARS]          = { "Taller top and bottom bars.",
-                                        "Easier to tap on touch screens." },
     [EIDOS_OPT_EXTRAS_EV_IV]        = { "Show EV/IV pages and nature",
                                         "stat deltas in Pokemon Summary." },
 };
@@ -424,6 +425,10 @@ static const char *const k_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_WEATHER_HAZE]        = "Weather haze",
     [EIDOS_OPT_PAD_ICONS]           = "Button icons",
     [EIDOS_OPT_OUTLINES]            = "3D outlines",
+#ifdef EIDOS_PS4
+    [EIDOS_OPT_AA]                  = "3D anti-aliasing",
+    [EIDOS_OPT_FPS]                 = "FPS counter",
+#endif
     [EIDOS_OPT_TRANSITIONS]         = "Map transitions",
     [EIDOS_OPT_GPU_2D]              = "GPU drawing",
     [EIDOS_OPT_RENDERER]            = "Renderer",
@@ -431,8 +436,6 @@ static const char *const k_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_UI_THEME]            = "Interface style",
     [EIDOS_OPT_FAST_MODE]           = "Fast-forward mode",
     [EIDOS_OPT_FAST_SPEED]          = "Fast-forward speed",
-    [EIDOS_OPT_EXTRAS_FF_AUDIO]     = "Fast-forward audio",
-    [EIDOS_OPT_TOUCH_BARS]          = "Touch bar size",
     [EIDOS_OPT_EXTRAS_EV_IV]        = "EV / IV summary",
     /* (the game's own: shown in the game's own words, game_option_text; these are for a program without them) */
     [EIDOS_OPT_GAME_TEXT_SPEED]     = "Text speed",
@@ -511,6 +514,13 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_PAD_ICONS,           6, "Switch" },
     { EIDOS_OPT_PAD_ICONS,           7, "GameCube" },
     { EIDOS_OPT_PAD_ICONS,           8, "Steam Deck" },
+#ifdef EIDOS_PS4
+    { EIDOS_OPT_AA,                  0, "Auto" },
+    { EIDOS_OPT_AA,                  1, "Always" },
+    { EIDOS_OPT_AA,                  2, "Never" },
+    { EIDOS_OPT_FPS,                 0, "Off" },
+    { EIDOS_OPT_FPS,                 1, "On" },
+#endif
     { EIDOS_OPT_OUTLINES,            0, "Off" },
     { EIDOS_OPT_OUTLINES,            1, "Thin" },
     { EIDOS_OPT_TRANSITIONS,         0, "Original" },
@@ -521,11 +531,6 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_FAST_SPEED,          0, "2x" },
     { EIDOS_OPT_FAST_SPEED,          1, "4x" },
     { EIDOS_OPT_FAST_SPEED,          2, "Max" },
-    { EIDOS_OPT_EXTRAS_FF_AUDIO,     0, "Fast" },
-    { EIDOS_OPT_EXTRAS_FF_AUDIO,     1, "Smart 1x" },
-    { EIDOS_OPT_EXTRAS_FF_AUDIO,     2, "Sync only" },
-    { EIDOS_OPT_TOUCH_BARS,          0, "Normal" },
-    { EIDOS_OPT_TOUCH_BARS,          1, "Large" },
     { EIDOS_OPT_EXTRAS_EV_IV,        0, "Off" },
     { EIDOS_OPT_EXTRAS_EV_IV,        1, "On" },
 };
@@ -1364,6 +1369,10 @@ static void build_rows(void)
         add_row(ROW_OPTION, EIDOS_OPT_DISPLAY_PIXEL_SCALE, 0);
         add_row(ROW_OPTION, EIDOS_OPT_DISPLAY_RESOLUTION, 0);
         add_row(ROW_OPTION, EIDOS_OPT_OUTLINES, 0);
+#ifdef EIDOS_PS4
+        add_row(ROW_OPTION, EIDOS_OPT_AA, 0);
+        add_row(ROW_OPTION, EIDOS_OPT_FPS, 0);
+#endif
         add_row(ROW_OPTION, EIDOS_OPT_GPU_2D, 0);
         add_row(ROW_OPTION, EIDOS_OPT_RENDERER, 0);
         add_row(ROW_OPTION, EIDOS_OPT_VSYNC, 0);
@@ -1384,7 +1393,6 @@ static void build_rows(void)
         /* (fast forward's control is the last of them: its two settings under it) */
         add_row(ROW_OPTION, EIDOS_OPT_FAST_MODE, 0);
         add_row(ROW_OPTION, EIDOS_OPT_FAST_SPEED, 0);
-        add_row(ROW_OPTION, EIDOS_OPT_TOUCH_BARS, 0);
         break;
     case 3:
         add_row(ROW_OPTION, EIDOS_OPT_SOUND_VOLUME, 0);
@@ -1397,7 +1405,6 @@ static void build_rows(void)
     case TAB_EXTRAS:
         add_row(ROW_OPTION, EIDOS_OPT_EXTRAS_INSTANT_TEXT, 0);
         add_row(ROW_OPTION, EIDOS_OPT_TRANSITIONS, 0);
-        add_row(ROW_OPTION, EIDOS_OPT_EXTRAS_FF_AUDIO, 0);
         if (eidos_settings_get(EIDOS_OPT_LAYOUT_ARRANGEMENT) == EIDOS_LAYOUT_ONE) {
             /* the battle backdrop is the one-screen layout's own */
             add_row(ROW_OPTION, EIDOS_OPT_BATTLE_BACKDROP, 0);

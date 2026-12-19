@@ -613,6 +613,19 @@ void bw_game_globals_register(void)
      * this runs, so they are left alone. */
     g_0214652C = NULL;
     memset(&g_02146270, 0, sizeof(g_02146270));
+    /* The two objects here that are initialised data in the ARM9 image.  The
+     * copy above put the image's bytes at their DS addresses, but the
+     * registrations below give those addresses to these host objects, so
+     * each takes its bytes from the image itself.  Without the nature table
+     * every nature read as neutral: the stats the game works out
+     * (POKE_TOOL_ApplyNatureModifier) and the summary's red and blue stat
+     * names (#88).  Only when the program installed the image, as for the
+     * copy: a test with no game data, or one that names its data root after
+     * a reset, keeps what the objects hold and loads them itself. */
+    if (bw_data_installed() != NULL) {
+        (void)bw_load_nature_table();
+        (void)bw_load_watch_id();
+    }
     BW_REG(0x02146990u, g_ProcSys, 4u);
     BW_REG(0x02146994u, svsys, 4u);
     BW_REG(0x021469B8u, _pOverlayTables, 4u);

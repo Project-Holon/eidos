@@ -71,6 +71,7 @@
 #include "mod_slot.h"
 #include "mod_manifest.h"
 #include "trainer_mons.h"
+#include "battle_gimmick.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -1297,6 +1298,7 @@ static void apply_battle_create(const BwEventPayload *in, BwEventCall *call)
 {
     (void)in;
     eff_reset();
+    bw_gimmick_battle_reset();
     memset(&bw_mod_battle_context, 0, sizeof(bw_mod_battle_context));
     bw_mod_battle_context.active = 1u;
     g_battle_request.format = BW_PORT_FORMAT_UNKNOWN;
@@ -3140,6 +3142,37 @@ static const BwEventBinding g_battle_rows[] = {
     { BW_MOD_REGION_OVL(93), 0x021BBC44u, BW_EVENT_BATTLE_TURN,
       BW_EVENT_BEFORE, BW_SCOPE_ANY, 0u, 0u, build_battle_turn, NULL, NULL, NULL }
 };
+
+/*
+ * battle.gimmick and battle.gimmick_end (docs/battle-gimmicks.md): fired by
+ * the gimmick step itself (stubs/ov/patch_ov093_btl_server_flow_gimmick.c),
+ * not from a row: the step is eidos's own code.  `flow` is the server's
+ * flow, `poke` the Pokemon, `value` what the gimmick gives (the Mega form),
+ * which a handler may change.  Answers 1 when a handler refused (only
+ * battle.gimmick can be refused).
+ */
+int bw_mod_battle_gimmick(void *flow, void *poke, u32 kind, u32 *value, int ending)
+{
+    const BwPortFlowHead *head = (const BwPortFlowHead *)flow;
+    struct BtlPokeParam *mon = (struct BtlPokeParam *)poke;
+    BwEventPayload p;
+    int refused;
+
+    memset(&p, 0, sizeof p);
+    fill_battle_ref(&p.battle_gimmick.mon, mon, head != NULL ? (struct BtlMain *)head->mainModule : NULL,
+                    head != NULL ? head->pokeCon : NULL);
+    p.battle_gimmick.kind = (u16)kind;
+    if (mon != NULL && BTL_POKEPARAM_GetSpecies != NULL) {
+        p.battle_gimmick.species = BTL_POKEPARAM_GetSpecies(mon);
+    }
+    p.battle_gimmick.value = (u16)(value != NULL ? *value : 0u);
+    p.battle_gimmick.side = p.battle_gimmick.mon.side;
+    refused = bw_mod_event_fire(ending ? BW_EVENT_BATTLE_GIMMICK_END : BW_EVENT_BATTLE_GIMMICK, &p);
+    if (!ending && !refused && value != NULL) {
+        *value = p.battle_gimmick.value;
+    }
+    return ending ? 0 : refused;
+}
 
 /* The rows of this area, for the dispatch core. */
 const BwEventBinding *bw_event_bindings_battle(u32 *count)

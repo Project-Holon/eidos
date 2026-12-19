@@ -665,6 +665,16 @@ then confusion and the battle's other conditions), `applied` (1 it took),
 **`battle.turn`** (version 5): a turn starts. `turn`, `weather` (the
 game's weather id, 0 none).
 
+**`battle.gimmick`** **`battle.gimmick_end`** (version 7)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mon` | BwMonRef | the Pokemon |
+| `kind` | u16 | 1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's own |
+| `species` | u16 | its species |
+| `value` | u16 | what the gimmick gives: for Mega Evolution the form taken (writable in `battle.gimmick`) |
+| `side` | u8 | 0 the player's side, 1 the opponent's |
+
 **`battle.trainer_mon`** (version 4)
 
 One Pokemon of the opposing trainer's party, after the game built the party

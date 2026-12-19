@@ -16,7 +16,8 @@
  * item-gone event (eidos's event variable 0x100, for symbiosis; one more
  * variable in that event's frame, read by no game handler).  CheckSickImmunity
  * tests the Pokemon's types with BTL_POKEPARAM_HasType, so a third type a
- * move added counts (sdk/battle_moves.c).
+ * move added counts (sdk/battle_moves.c), and a Dynamaxed Pokemon cannot
+ * get Disable, Encore or Torment (sdk/battle_gimmick.h).
  *
  * CheckNoGuardHit asks BTL_SERVER_FLOW_GetFrontPosOfPoke whether a Pokemon
  * stands at a front position, the same test the game's
@@ -161,6 +162,9 @@ extern void BTL_SERVER_FLOW_PushBagModePositions(BtlServerFlow *flow);
 
 /* sdk/battle_handlers.c */
 extern int bw_bh_ability_is(int ability, int builtin);
+/* sdk/battle_gimmick.c */
+extern int bw_gimmick_dynamaxed(int pokeId);
+extern int bw_gimmick_dyn_no_sick(u32 sickId);
 extern int bw_bh_test_launcher_item(void);
 
 static int has_ability(struct BtlPokeParam *poke, int builtin)
@@ -250,6 +254,8 @@ int BTL_SERVER_FLOW_CheckSickImmunity(BtlServerFlow *flow, struct BtlPokeParam *
 {
     (void)sickCont;
     if (BTL_POKEPARAM_HasSick(target, sickId) && mode != 2) return 1;
+    /* Dynamax (sdk/battle_gimmick.h): the move or ability fails */
+    if (bw_gimmick_dyn_no_sick((u32)sickId) && bw_gimmick_dynamaxed(BTL_POKEPARAM_GetPokeId(target))) return 3;
     if (sickId < 6 && BTL_POKEPARAM_GetMajorStatusIndex(target) && mode == 0) return 3;
     if (BTL_SERVER_FLOW_GetEffectiveWeather(flow) == 1 && sickId == 3) return 3;
     /* (BTL_POKEPARAM_HasType: the pair and a third type a move added,

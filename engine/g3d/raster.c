@@ -352,12 +352,24 @@ static void put_pixel(G3dTarget *t, u32 x, u32 y, s32 depth,
      * with a clear alpha of 0) is written as it is, its alpha included:
      * there is nothing to blend with, and the 2D engine blends the 3D
      * layer by that alpha.  Over anything else the colour is blended in
-     * 5-bit alpha and the alpha is the larger of the two. */
+     * 5-bit alpha and the alpha is the larger of the two.  With alpha
+     * blending off (DISP3DCNT bit 3 clear) the colour is not blended
+     * there either: the pixel's own colour is written and only the alpha
+     * is the larger of the two. */
     if (px[3] == 0) {
         px[0] = col[0];
         px[1] = col[1];
         px[2] = col[2];
         px[3] = (u8)(alpha5 * 255u / 31u);
+    } else if (t->no_blend) {
+        u8 a8 = (u8)(alpha5 * 255u / 31u);
+
+        px[0] = col[0];
+        px[1] = col[1];
+        px[2] = col[2];
+        if (a8 > px[3]) {
+            px[3] = a8;
+        }
     } else {
         u8 a8 = (u8)(alpha5 * 255u / 31u);
 

@@ -93,6 +93,9 @@ u32 w2c_eidos_pick_rom(struct w2c_eidos *e, u32 title, u32 out, u32 n)
     return (u32)rc;
 }
 
+#if defined(__PS4__)
+int ps4_pick_save(int what, const char *src, const char *name, char *out, size_t n);     /* host/ps4/usb.c */
+#endif
 /* The SAVES window's dialogs (install/picker.h, bw_pick_save), the
  * platform's own: the phones' and the Switch's are the host's. */
 u32 w2c_eidos_pick_save(struct w2c_eidos *e, u32 what, u32 title, u32 src, u32 name, u32 out, u32 n)
@@ -105,6 +108,8 @@ u32 w2c_eidos_pick_save(struct w2c_eidos *e, u32 what, u32 title, u32 src, u32 n
 #if defined(HOST_MOBILE)
     rc = host_pick_save((int)what, (const char *)host_ptr(title, 0), (const char *)host_ptr(src, 0),
                         (const char *)host_ptr(name, 0), buf, sizeof buf);
+#elif defined(__PS4__)
+    rc = ps4_pick_save((int)what, (const char *)host_ptr(src, 0), (const char *)host_ptr(name, 0), buf, sizeof buf);
 #else
     rc = bw_pick_save(NULL, (int)what, (const char *)host_ptr(title, 0), (const char *)host_ptr(src, 0),
                       (const char *)host_ptr(name, 0), buf, sizeof buf);
@@ -180,10 +185,18 @@ void host_free(u32 a)
     w2c_game_0x5F_wrap_free(&g_game, a);
 }
 
+#if defined(__PS4__)
+extern int ps4_tz_seconds;       /* the console's setting (host/ps4/main.c); the C library knows none */
+#endif
 /* The time zone (sdk/wasm_host.h's tz_offset): local time minus UTC at
  * `t`, by the platform's own rules, daylight saving included. */
 u64 w2c_eidos_tz_offset(struct w2c_eidos *e, u64 t)
 {
+#if defined(__PS4__)
+    (void)e;
+    (void)t;
+    return (u64)(long long)ps4_tz_seconds;
+#endif
     time_t tt = (time_t)(long long)t;
     struct tm lt;
 

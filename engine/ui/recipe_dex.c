@@ -894,9 +894,6 @@ static void dex_view(EidosUiView *view)
 static int g_target = -1;       /* the row the player asked for              */
 static int g_press_wait;        /* frames until the next cursor key          */
 static int g_first;             /* the first row drawn                       */
-static int g_dex_px;            /* pixel-accurate direct touch scroll        */
-static int g_prev_sel = -1;     /* last game selection (follow on change)    */
-static int g_prev_count = -1;   /* list length (resync on filter/mode)       */
 static int g_open_pending;      /* open the selected row when it arrives     */
 static int g_game_sel = -1;     /* the row whose picture the game shows      */
 static int g_hover_sel = -1;    /* the row the hover moved the cursor to     */
@@ -1047,96 +1044,65 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         g_game_sel = v->sel;
     }
 
+    /* the viewport follows the cursor */
+    if (v->sel < g_first) {
+        g_first = v->sel;
+    }
+    if (v->sel >= g_first + vis) {
+        g_first = v->sel - vis + 1;
+    }
+    g_first = iclamp(g_first, 0, imax(0, v->count - vis));
+
+    lr.x = lx; lr.y = L.by; lr.w = lw; lr.h = listh;
+    wh = eidos_ui_wheel(lr);
+    if (wh != 0) {
+        int base = g_target >= 0 ? g_target : v->sel;
+
+        g_target = iclamp(base - wh * 3, 0, v->count - 1);
+        g_open_pending = 0;
+    }
+
+    for (i = 0; i < vis; i++) {
+        int row = g_first + i, species = v->ids[row];
+        int y = L.by + i * (rowh + gap), state = dex_state(v, species);
+        EidosUiRect r = { lx, y, lw - 8, rowh };
+        int st = eidos_ui_hit(r);
+
+        if ((st & EIDOS_UI_HOVER) && g_target < 0 && v->idle && row != v->sel &&
+            row - v->scroll >= 0 && row - v->scroll < v->visible) {
+            /* the game's cursor follows the mouse (inside the rows the game
+             * shows, so the list never scrolls): a key goes on from the row
+             * the mouse was on */
+            *(s16 *)((u8 *)v->fl + FL_CURSOR) = (s16)(row - v->scroll);
+            g_hover_sel = row;
+        }
+        dex_row(c, lx, y, lw - 8, rowh, dex_number(v->save, species, row + 1), species, state,
+                row == v->sel && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
+        if (st & EIDOS_UI_CLICK) {
+            if (row == v->sel) {
+                list_open(v);
+            } else {
+                g_target = row;
+                g_open_pending = 0;
+            }
+        }
+    }
+    ui_scrollbar(c, sbx, L.by, listh, g_first, vis, v->count, UI_DEX);
     {
-        int row_pitch = rowh + gap;
-        int max_px = imax(0, (v->count - vis) * row_pitch);
-        int dragging = 0, base_row, sub_px, vis_rows;
-        int is_touch = eidos_ui_is_touch();
-        EidosUiRect list_clip;
+        /* the scroll bar is a column of slices: a click jumps the list there,
+         * and the held button drags across them */
+        int n = 32, j;
 
-        if (v->count != g_prev_count) {
-            g_dex_px = iclamp(v->sel * row_pitch, 0, max_px);
-            g_prev_count = v->count;
-            g_prev_sel = v->sel;
-        }
-        /* the viewport follows the cursor only when the game cursor actually moves */
-        if (v->sel != g_prev_sel) {
-            if (v->sel * row_pitch < g_dex_px) {
-                g_dex_px = v->sel * row_pitch;
-            } else if ((v->sel + 1) * row_pitch - gap > g_dex_px + listh) {
-                g_dex_px = (v->sel + 1) * row_pitch - gap - listh;
-            }
-            g_prev_sel = v->sel;
-        }
-        g_dex_px = iclamp(g_dex_px, 0, max_px);
+        for (j = 0; j < n && v->count > 1; j++) {
+            EidosUiRect sr = { sbx - 3, L.by + j * listh / n, 11, listh / n + 1 };
+            int st = eidos_ui_hit(sr);
 
-        lr.x = lx; lr.y = L.by; lr.w = lw; lr.h = listh;
-        dragging = eidos_ui_scroll_px(lr, row_pitch, &g_dex_px, max_px);
-        if (dragging) {
-            g_target = -1;
-            g_open_pending = 0;
-        }
-        base_row = g_dex_px / row_pitch;
-        sub_px = g_dex_px % row_pitch;
-        g_first = iclamp(base_row, 0, imax(0, v->count - vis));
-        vis_rows = sub_px > 0 ? vis + 1 : vis;
-
-        ui_push(c, 0, 0, &list_clip);
-        ui_clip(c, lx - 4, L.by, lw - 2, listh);
-        for (i = 0; i < vis_rows; i++) {
-            int row = base_row + i;
-            int y = L.by + i * row_pitch - sub_px;
-            int hy0, hy1, species, state, st;
-            EidosUiRect r;
-
-            if (row < 0 || row >= v->count) {
-                continue;
-            }
-            species = v->ids[row];
-            state = dex_state(v, species);
-            hy0 = imax(y, L.by);
-            hy1 = imin(y + rowh, L.by + listh);
-            r.x = lx; r.y = hy0; r.w = lw - 8; r.h = hy1 - hy0;
-            st = hy1 > hy0 ? eidos_ui_hit(r) : 0;
-
-            if (!is_touch && !dragging && (st & EIDOS_UI_HOVER) && g_target < 0 && v->idle &&
-                row != v->sel && row - v->scroll >= 0 && row - v->scroll < v->visible) {
-                /* the game's cursor follows the mouse (inside the rows the game
-                 * shows, so the list never scrolls): a key goes on from the row
-                 * the mouse was on */
-                *(s16 *)((u8 *)v->fl + FL_CURSOR) = (s16)(row - v->scroll);
-                g_hover_sel = row;
-            }
-            dex_row(c, lx, y, lw - 8, rowh, dex_number(v->save, species, row + 1), species, state,
-                    row == v->sel && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0 && !dragging);
-            if (!dragging && (st & EIDOS_UI_CLICK)) {
-                if (row == v->sel) {
-                    list_open(v);
-                } else if (v->fl != NULL && v->visible > 0) {
-                    int max_sc = imax(0, v->count - v->visible);
-                    int new_scroll = iclamp(base_row, 0, max_sc);
-                    int new_cur = row - new_scroll;
-
-                    if (new_cur < 0 || new_cur >= v->visible) {
-                        new_scroll = iclamp(row, 0, max_sc);
-                        new_cur = iclamp(row - new_scroll, 0, v->visible - 1);
-                    }
-                    *(s16 *)((u8 *)v->fl + FL_SCROLLPOS) = (s16)new_scroll;
-                    *(s16 *)((u8 *)v->fl + FL_CURSOR) = (s16)new_cur;
-                    g_prev_sel = row;
-                    g_hover_sel = -1;
-                    g_game_sel = row;
-                    g_target = -1;
-                    g_open_pending = 0;
-                } else {
-                    g_target = row;
-                    g_open_pending = 0;
-                }
+            if ((st & EIDOS_UI_CLICK) || ((st & EIDOS_UI_HOVER) && in->mouse.down &&
+                                           in->mouse.x >= (sbx - 3) * c->canvas->k)) {
+                g_target = iclamp((j * 2 + 1) * (v->count - 1) / (n * 2), 0, v->count - 1);
+                g_open_pending = 0;
             }
         }
-        ui_pop(c, 0, 0, &list_clip);
-        ui_scrollbar(c, sbx, L.by, listh, base_row, vis, v->count, UI_DEX);
-        (void)wh;
     }
     if (in->buttons & (BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT | BW_KEY_A)) {
         g_target = -1;          /* the player's own keys drive the list */
@@ -2502,9 +2468,6 @@ void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
     }
     g_reg = 0;
     g_facts = FACT_ALL;
-    if (next && (eidos_ui_hit((EidosUiRect){ 0, 0, c->canvas->w, c->canvas->h - ui_bar_h(c) }) & EIDOS_UI_CLICK)) {
-        eidos_ui_press(BW_KEY_A, 4);
-    }
     dex_hints(c, &hint, next ? 1 : 0);
 }
 
@@ -2525,9 +2488,6 @@ static void dex_reset(void)
     g_target = -1;
     g_press_wait = 0;
     g_first = 0;
-    g_dex_px = 0;
-    g_prev_sel = -1;
-    g_prev_count = -1;
     g_open_pending = 0;
 }
 

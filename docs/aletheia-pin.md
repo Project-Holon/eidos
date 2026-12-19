@@ -8,9 +8,41 @@ This file records that revision.
 
 ## The pin
 
-- Revision: `1e6de9cc409368e8d263aa623411f0e3fd37126a`
-- Date: 2026-12-06
-- Subject: Language maps: the arm9 easy chat tables are placed from code, and objects named only by position are dropped
+- Revision: `4b68101e880fc0f8dae6565a4ebf6a8fc88bd491`
+- Date: 2026-12-11
+- Subject: Field camera: the host build gives the DS result when a yaw refine step has no change
+
+The step from `4fe353fe30`, three commits, all divides whose divisor can be 0.
+The DS's runtime divide returns the dividend there. A PC build stopped with
+an integer divide exception. Each guard gives the DS result on the host.
+
+- `1583a53c0e`: the Battle Subway builds a trainer's Pokemon from a record
+  with an empty EV mask (Ferroseed, Trubbish and Gothorita of the first
+  trainers, and an Electrode): 510 was divided by 0.
+- `4b68101e88`: the field camera's yaw refine step
+  (`FIELD_CAMERA_RefineAngles`) with a yaw near a quarter turn and a vector
+  one rounding step off the axis.
+- `77bc6decdb`, eight sites. The first two were run on the 32-bit build:
+  both stopped the game before and pass now.
+  - the battle party list's summary page of a level 100 Pokemon (the exp
+    bar, `BGWINFRM_ScaleRatio`)
+  - Gyro Ball from a user with speed 0 and Electro Ball at a target with
+    speed 0 (a paralysed Pokemon with a speed of 3 or less)
+  - the Musical's bonus split and score comparison, the first tick of a
+    spin tile, the compatibility checker's floaters, the dress-up pose with
+    slot 0, and the research list's scroll of 0 frames
+
+The step before, from `1e6de9cc40`, four commits: three guards for the host build
+against original bugs the DS does not trap on, and a README line.
+
+- `e8c8efdfee`: the party ball bar's slide-in task ends before a trainer
+  intro frees the bar (the task ran on the freed bar).
+- `6759fab33a`: the action menu takes an empty partner position as
+  fainted (the DS reads the HP of a null Pokemon at address 0x10).
+- `4fe353fe30`: `BTL_SERVER_FLOW_CalcPartyExpShares` gives no share when
+  every Pokemon that fought the defeated one has fainted. Before, a
+  Destiny Bond that took the attacker down stopped the game (a division
+  by zero).
 
 The step from `1b81d55f7b`, four commits, all for the French, German,
 Italian and Spanish cartridges, which eidos lays out as English Black's

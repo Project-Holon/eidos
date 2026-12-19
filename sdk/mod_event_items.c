@@ -36,6 +36,8 @@
 #include "mod_event.h"
 #include "mod_slot.h"
 #include "mod_state.h"
+#include "battle_gimmick.h"
+#include "mod_v6.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -464,6 +466,167 @@ static void build_item_use(const BwEventCall *call, BwEventPayload *out)
 static void refuse_item_use(BwEventCall *call)
 {
     call->ret = 0;
+}
+
+/*
+ * A battle gimmick's item (eidos/tables/gimmick_items.txt,
+ * sdk/battle_gimmick.h) at the same check: the game's item data gives it no
+ * effect, so the port answers.  It can be used when it changes one of the
+ * Pokemon's gimmick values, and not on an Egg; else the game says its own
+ * "it won't have any effect".  The use itself is in
+ * stubs/ov/patch_ov091_plist_demo.c.
+ */
+static int when_gimmick_item(const BwEventCall *call)
+{
+    return bw_gimmick_item((u32)call->a[1]);
+}
+
+static void take_gimmick_item_check(BwEventCall *call)
+{
+    struct PokemonParam *mon = (struct PokemonParam *)call->a[0];
+    u32 spare;
+
+    call->ret = 0;
+    if (mon == NULL || POKE_TOOL_GetPartyValue == NULL || POKE_TOOL_GetPartyValue(mon, 0x4Cu, 0) != 0) {
+        return;                         /* (0x4C: an Egg) */
+    }
+    spare = POKE_TOOL_GetPartyValue(mon, BW_GIMMICK_SPARE_WORD, 0);
+    call->ret = bw_gimmick_item_apply((u32)call->a[1], spare) != spare;
+}
+
+/*
+ * The line the party screen shows for it (PLIST_MENU_StartItemUse, which
+ * picks the line by the kind of effect the item's data has: a gimmick item
+ * has none and would print nothing).  The port writes the line into the
+ * party screen's bank (file 0x9D, a line past the game's own), has the
+ * screen read the bank again, and shows it with the game's own call for a
+ * line that names the Pokemon (PLIST_MENU_ShowMonMessage), then answers
+ * kind 0, as the game does for an item with nothing more to show.
+ * PokelistWork: heapId +0x000 (u16), selectedSlot +0x02C, msgBank +0x134,
+ * arg +0x280; PokelistArg: party +0x00, itemId +0x44 (pointers are four
+ * bytes in every build that runs the overlays).
+ */
+#define PLIST_BANK              0x9Du
+#define PLIST_LINE_MON_CURED    0x2Du       /* a game line that names the Pokemon: its tag is copied */
+#define PLIST_LINE_GIMMICK      400u        /* the port's line */
+#define TYPE_NAME_BANK          199u        /* the type names, line = type */
+
+#define PLIST_WORK_BANK         0x134u      /* PokelistWork.msgBank */
+
+struct MsgBank;
+extern void ov091_PLIST_MENU_ShowMonMessage(void *work, int msgId) BW_PORT_WEAK;
+extern struct MsgBank *MSGDATA_CreateFromArchive(u32 resident, u32 arcId, u16 fileId, u32 heapId) BW_PORT_WEAK;
+extern u32 MSGDATA_Delete(struct MsgBank *bank) BW_PORT_WEAK;
+
+static u16 plist_item_of(const BwEventCall *call)
+{
+    const u8 *work = (const u8 *)call->a[0];
+    const u8 *arg = work != NULL ? *(const u8 *const *)(work + 0x280) : NULL;
+    u16 item = 0;
+
+    if (arg != NULL) {
+        memcpy(&item, arg + 0x44, 2);
+    }
+    return item;
+}
+
+static int when_gimmick_item_start(const BwEventCall *call)
+{
+    return bw_gimmick_item(plist_item_of(call));
+}
+
+static u32 gimmick_type_name(u32 type, u16 *out, u32 max)
+{
+    int n = bw_mod_text_get(2, TYPE_NAME_BANK, type, 0, out, max);
+
+    return n > 0 ? (u32)n : 0u;
+}
+
+/*
+ * The line: what the item does to the party member of `slot` now (the item
+ * is not used yet).  1 written, 0 when there is none.  It is the port's own
+ * line (the root ""), and the screen reads it once its bank is read again.
+ */
+static int write_gimmick_line(u8 *work, u16 item, u32 slot)
+{
+    const u8 *arg = *(const u8 *const *)(work + 0x280);
+    struct Party *party = arg != NULL ? *(struct Party *const *)arg : NULL;
+    struct PokemonParam *mon;
+    u16 game_line[96], tag[8], line[256];
+    u32 tag_len = 0, i, n;
+    int got;
+
+    if (party == NULL || POKE_TOOL_GetPartyValue == NULL || POKEPARTY_GetCount == NULL ||
+        POKEPARTY_GetMember == NULL || slot >= POKEPARTY_GetCount(party)) {
+        return 0;
+    }
+    mon = POKEPARTY_GetMember(party, slot);
+    if (mon == NULL) {
+        return 0;
+    }
+    /* the game's own tag for the Pokemon's name, from one of its lines */
+    got = bw_mod_text_get(2, PLIST_BANK, PLIST_LINE_MON_CURED, 0, game_line, 96);
+    for (i = 0; got > 0 && i + 2 < (u32)got; i++) {
+        if (game_line[i] == 0xF000u) {
+            tag_len = 3u + game_line[i + 2];
+            if (tag_len > 8u || i + tag_len > (u32)got) {
+                tag_len = 0;
+            } else {
+                memcpy(tag, game_line + i, tag_len * 2u);
+            }
+            break;
+        }
+    }
+    n = bw_gimmick_item_line(item, POKE_TOOL_GetPartyValue(mon, BW_GIMMICK_SPARE_WORD, 0),
+                             (int)bw_mod_text_language(), tag, tag_len, gimmick_type_name, line, 256);
+    if (n == 0) {
+        return 0;
+    }
+    return bw_mod_text_set_for("", 2, PLIST_BANK, PLIST_LINE_GIMMICK, 0, line, n) == 0;
+}
+
+/* The screen read its bank into memory when it opened (POKELIST's
+ * MSGDATA_CreateFromArchive(0, 2, 0x9D, heap)): it reads it again, to hold
+ * the lines written since.  The strings it shows are copies, and no message
+ * runs at the moment this is called (a new one is about to start). */
+static void plist_bank_reload(u8 *work)
+{
+    struct MsgBank *old, *bank;
+    u16 heap = 0;
+
+    if (MSGDATA_CreateFromArchive == NULL || MSGDATA_Delete == NULL) {
+        return;
+    }
+    old = *(struct MsgBank **)(work + PLIST_WORK_BANK);
+    memcpy(&heap, work, 2);
+    bank = MSGDATA_CreateFromArchive(0, 2, PLIST_BANK, heap);
+    if (bank != NULL) {
+        *(struct MsgBank **)(work + PLIST_WORK_BANK) = bank;
+        if (old != NULL) {
+            (void)MSGDATA_Delete(old);
+        }
+    }
+}
+
+/* The item's use starts on the chosen member: its line. */
+static void take_gimmick_item_start(BwEventCall *call)
+{
+    u8 *work = (u8 *)call->a[0];
+    int slot = 0;
+
+    call->ret = 0;
+    if (work == NULL || ov091_PLIST_MENU_ShowMonMessage == NULL) {
+        return;
+    }
+    memcpy(&slot, work + 0x02C, 4);
+    if (slot < 0 || slot > 5) {
+        return;
+    }
+    if (!write_gimmick_line(work, plist_item_of(call), (u32)slot)) {
+        return;
+    }
+    plist_bank_reload(work);
+    ov091_PLIST_MENU_ShowMonMessage(work, (int)PLIST_LINE_GIMMICK);
 }
 
 /*
@@ -1225,6 +1388,12 @@ static const BwEventBinding g_items_rows[] = {
     { BW_MOD_REGION_OVL(91), 0x021BDD78u, BW_EVENT_MON_CURE, BW_EVENT_BEFORE,
       BW_SCOPE_ANY, 0u, 0u, build_mon_cure_field, NULL, refuse_mon_cure_field,
       when_field_cure_check },
+
+    { BW_MOD_REGION_OVL(91), 0x021BDD78u, BW_EVENT_PORT, BW_EVENT_BEFORE,
+      BW_SCOPE_ANY, 0u, 0u, NULL, NULL, take_gimmick_item_check, when_gimmick_item },
+
+    { BW_MOD_REGION_OVL(91), 0x021BC350u, BW_EVENT_PORT, BW_EVENT_BEFORE,
+      BW_SCOPE_ANY, 0u, 0u, NULL, NULL, take_gimmick_item_start, when_gimmick_item_start },
 
     { BW_MOD_REGION_ARM9, 0x0201B970u, BW_EVENT_MON_PP, BW_EVENT_BEFORE,
       BW_SCOPE_ANY, 0u, 0u, build_mon_pp_field, apply_mon_pp_field,

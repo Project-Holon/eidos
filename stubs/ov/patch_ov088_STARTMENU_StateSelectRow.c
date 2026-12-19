@@ -69,7 +69,7 @@ extern void STARTMENU_LoadRowBuffers(char *p);
 extern void STARTMENU_CreateRowWindows(char *p);
 extern void STARTMENU_CreateFrameManager(char *p);
 extern void STARTMENU_LayoutRows(char *p);
-#define BW_TITLE_ROW_SETTINGS 5
+#define BW_TITLE_ROW_SETTINGS 7
 #define BW_TITLE_SEL_SETTINGS 9
 typedef unsigned char u8;
 typedef unsigned int u32;
@@ -206,14 +206,17 @@ int STARTMENU_StateSelectRow(char *p)
             *(u8 *)(p + 0x129) = *(u8 *)(p + *(u8 *)(p + 0x128) + 0x120);
             return STARTMENU_BeginSelectAnim(p, 11);
         case 7:
+            if (bw_mod_title_settings_on() && !MISC_GetSlotState(*(void **)(p + 8), 3)) {
+                /* The leave path of kind 1 (STARTMENU_StateConfirmPrompt): state 11's table
+                 * entry is the unlabelled stub at 0x021BA984, which the
+                 * boot does not list as a code entry yet. */
+                *(u8 *)(p + 0x129) = BW_TITLE_SEL_SETTINGS;
+                return STARTMENU_BeginFadeIn(p, 1);
+            }
             MISC_SetSlotState(*(int *)(p + 8), 3, 2);
             *(u8 *)(p + 0x129) = *(u8 *)(p + *(u8 *)(p + 0x128) + 0x120);
             return STARTMENU_BeginSelectAnim(p, 11);
         case 5:
-            if (bw_mod_title_settings_on()) {
-                *(u8 *)(p + 0x129) = BW_TITLE_SEL_SETTINGS;
-                return STARTMENU_BeginFadeIn(p, 1);
-            }
             return STARTMENU_BeginSelectAnim(p, 9);
         case 6:
             if (bw_mod_title_settings_on()) {

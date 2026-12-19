@@ -134,8 +134,11 @@
  * WHAT THE FRAME HONOURS.  DISP3DCNT bit 0 (texturing; off draws every
  * polygon untextured), bit 1 (toon or highlight for polygon mode 2, with
  * the TOON_TABLE registers), bit 2 with ALPHA_TEST_REF (the alpha test),
- * bit 3 (alpha blending; off draws a translucent polygon opaque, [AP] for
- * the texture's own alpha, which still blends), bit 4 (anti-aliasing,
+ * bit 3 (alpha blending; off keeps a translucent pixel's own colour where
+ * it lands over a drawn pixel and merges only its alpha, the larger of the
+ * two; over the clear plane's alpha 0 it is written as it is either way,
+ * so the 2D engine still blends it by its alpha; [AP] the GPU renderers
+ * blend the colour over a drawn pixel whatever the bit), bit 4 (anti-aliasing,
  * raster.c's approximation), bit 5 with EDGE_COLOR (edge marking), bit 7
  * with bit 6, bits 8-11, FOG_COLOR, FOG_OFFSET and FOG_TABLE (fog), bit 14
  * with CLRIMAGE_OFFSET (the rear-plane bitmap: colour from texture slot 2,
@@ -1375,14 +1378,17 @@ static void render_frame(void)
     }
     t->toon = g_hw.toon;
     t->highlight = (d3 >> 1) & 1u;
+    /* Alpha blending off (bit 3 clear) leaves a translucent polygon
+     * translucent: it is sorted and drawn as one, its alpha reaches the
+     * frame (and the 2D engine's blend with the layers under the 3D), and
+     * only its colour is not mixed with what it lands on (raster.c,
+     * put_pixel).  The summary's Pokemon shadow (alpha 2, #89) is one. */
+    t->no_blend = (d3 & 8u) ? 0u : 1u;
 
     for (i = 0; i < g_hw.geom.n_polys; i++) {
         G3dPoly *p = &g_hw.geom.polys[i];
         if (G3D_ATTR_MODE(p->attr) == G3D_POLY_MODE_SHADOW) {
             unsup |= G3D_HW_UNSUP_SHADOW;
-        }
-        if (!(d3 & 8u) && G3D_ATTR_ALPHA(p->attr) != 0) {
-            p->attr |= (u32)0x1F << 16;
         }
     }
 

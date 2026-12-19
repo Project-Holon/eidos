@@ -67,6 +67,10 @@ extern "C" {
 #define UI_CARD       0x39FFBDu
 #define UI_CARD_L     0x9CFFD5u
 #define UI_CARD_D     0x00624Au
+/* the stat a nature raises and the stat it lowers (the summary's marks): red and blue as on the DS,
+ * in each style's own shades (a style's colour map and text hook give its own) */
+#define UI_NAT_UP     0xFF5A7Cu
+#define UI_NAT_DN     0x5A9CFEu
 
 /* "No colour" for an argument that takes a colour (a fill or an outline). */
 #define UI_NONE       0xFFFFFFFFu
@@ -161,6 +165,13 @@ typedef struct UiImage {
 } UiImage;
 
 void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k);
+
+/* A battle gimmick's icon (engine/ui/gimmick_icons.c), 32 x 32: kind 1 Mega Evolution, 2 a Z-Move, 3 Dynamax,
+ * 4 Terastallization (sdk/battle_gimmick.h).  `on`: in its colours; else the grey form of a control that is off.
+ * NULL for a kind with no icon. */
+const UiImage *ui_gimmick_icon(u32 kind, int on);
+/* The colour a style lights that gimmick's control with. */
+u32 ui_gimmick_accent(u32 kind);
 
 /* The field's weather over a battle view at (x, y, w, h): the replayed sprites of engine/world/bweather.c, advanced
  * to frame60 (a count of 60 a second).  Nothing without a weather.  (engine/ui/weather_layer.c) */

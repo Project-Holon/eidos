@@ -105,6 +105,9 @@ typedef struct BmapDraw {
                                   of the game with its own animation)               */
     unsigned char leafy;       /* 1: hand-made grass leaves (bmap_grass): its triangles
                                   are listed leaf by leaf in BmapScene.leaf            */
+    unsigned char keep;        /* 1: a part of the ground that slopes (a beach's shore
+                                  strips): the camera's clearance leaves it whole, as it
+                                  leaves a floor (its vertices carry the tag 254)        */
     unsigned leaf0, nleaf;     /* ... its leaves there: the first, and how many       */
 } BmapDraw;
 

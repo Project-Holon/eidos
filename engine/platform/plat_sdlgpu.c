@@ -25,6 +25,32 @@
 #include "plat_sdlgpu_int.h"
 #include "shaders/shaders_gen.h"
 
+#ifdef EIDOS_PS4
+/* The frames shown in the last half second, as frames a second (the setting Display > FPS counter). */
+unsigned long long bw_clock_ns(void);        /* sdk/plat_thread.h */
+
+static int g_fps;
+
+int eidos_ps4_fps(void)
+{
+    return g_fps;
+}
+
+static void fps_frame(void)
+{
+    static Uint64 since;
+    static unsigned n;
+    const Uint64 now = bw_clock_ns();
+
+    n++;
+    if (since == 0 || now - since >= 500000000u) {
+        g_fps = since == 0 ? 0 : (int)(((Uint64)n * 1000000000u + (now - since) / 2u) / (now - since));
+        since = now;
+        n = 0;
+    }
+}
+#endif
+
 /* The sentinel colour the 2D screens are composed with in place of the 3D
  * layer (demo/eidos_boot.c's boot_sentinel; plat_gl.c's `sent`). */
 static const float k_sent[3] = { 84.f / 255.f, 168.f / 255.f, 52.f / 255.f };
@@ -259,8 +285,8 @@ static void op_destroy(EidosGpu *g)
         for (i = 0; i < 3; i++) {
             sg_free_pic(s->dev, &s->cap_src[i]);
         }
-        sg_free_pic(s->dev, &s->canvas);
-        sg_free_pic(s->dev, &s->hud);
+        sg_free_pic(s->dev, &s->canvas[0]);
+        sg_free_pic(s->dev, &s->canvas[1]);
         sg_free_pic(s->dev, &s->panel);
         sg_free_pic(s->dev, &s->behind);
         sg_free_pic(s->dev, &s->zero);
@@ -516,14 +542,9 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
         return;
     }
     if (blur) {
-        int bw = t.w > 2 ? t.w / 2 : t.w;
-        int bh = wh > 2 ? wh / 2 : wh;
-
-        if (!((s->hold || !use_w) && frozen)) {
-            sg_ensure_target(s, &s->blur[0], &s->blur_w, &s->blur_h, t.w, wh);
-        }
-        sg_ensure_target(s, &s->blur[1], &s->blur1_w, &s->blur1_h, bw, bh);
-        if (s->blur[1] == NULL || (!((s->hold || !use_w) && frozen) && s->blur[0] == NULL)) {
+        sg_ensure_target(s, &s->blur[0], &s->blur_w, &s->blur_h, t.w, wh);
+        sg_ensure_target(s, &s->blur[1], &s->blur1_w, &s->blur1_h, t.w, wh);
+        if (s->blur[0] == NULL || s->blur[1] == NULL) {
             blur = 0;
         }
     }
@@ -532,7 +553,8 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     b0.h = wh;
     dst = blur ? b0 : t;
     if (blur && (s->hold || !use_w) && frozen) {
-        /* a modal over an app that closed the world: blur directly from frozen */
+        /* a modal over an app that closed the world: the kept picture */
+        blur_pass(s, cmd, s->frozen, b0, world, 0.f, 0.f, 1.f, 1);
     } else {
         if (use_w && !blur && !s->keep && !s->hold && !s->no_fade && !s->spare && !s->under) {
             /* a live world that is not the field: the kept picture is out
@@ -648,30 +670,21 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     }
     if (blur) {
         /* the strength eases in and out: the taps spread and the tint
-         * darkens with it (plat_gl.c one_blur).  The horizontal pass runs at
-         * half resolution to cut mobile GPU fillrate by 4x. */
+         * darkens with it (plat_gl.c one_blur) */
         float a = (float)s->blur_amount / 16.f;
-        int bw = s->blur1_w, bh = s->blur1_h;
-        float step_h = (float)bh / 180.f * a;
-        float step_v = (float)wh / 180.f * a;
-        SDL_GPUTexture *src0 = ((s->hold || !use_w) && frozen) ? s->frozen : s->blur[0];
-        SDL_Rect half;
+        float step = (float)wh / 180.f * a;
         Target b1;
 
-        half.x = 0;
-        half.y = 0;
-        half.w = bw;
-        half.h = bh;
         b1.tex = s->blur[1];
-        b1.w = bw;
-        b1.h = bh;
-        blur_pass(s, cmd, src0, b1, half, step_h, 0.f, 1.f, 1);
+        b1.w = t.w;
+        b1.h = wh;
+        blur_pass(s, cmd, s->blur[0], b1, world, step, 0.f, 1.f, 1);
         {
             SDL_GPURenderPass *pass = begin(cmd, t, 1, 0, 0, 0);
 
             SDL_EndGPURenderPass(pass);
         }
-        blur_pass(s, cmd, s->blur[1], t, world, 0.f, step_v, 1.f - 0.55f * a, 0);
+        blur_pass(s, cmd, s->blur[1], t, world, 0.f, step, 1.f - 0.55f * a, 0);
     } else if (wh < t.h) {
         /* the strip under the world, which the hint bar covers, stays
          * black: the world's passes cleared the whole target already */
@@ -768,10 +781,7 @@ static void draw_held(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
         return;
     }
     if (blur) {
-        int bw = t.w > 2 ? t.w / 2 : t.w;
-        int bh = t.h > 2 ? t.h / 2 : t.h;
-
-        sg_ensure_target(s, &s->blur[1], &s->blur1_w, &s->blur1_h, bw, bh);
+        sg_ensure_target(s, &s->blur[1], &s->blur1_w, &s->blur1_h, t.w, t.h);
         blur = s->blur[1] != NULL;
     }
     if (!blur) {
@@ -779,43 +789,29 @@ static void draw_held(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
         return;
     }
     {
-        /* draw_world's blur: across at half-res, then down with the tint */
+        /* draw_world's blur: across, then down with the tint */
         float a = (float)s->blur_amount / 16.f;
-        int bw = s->blur1_w, bh = s->blur1_h;
-        float step_h = (float)bh / 180.f * a;
-        float step_v = (float)t.h / 180.f * a;
-        SDL_Rect half;
+        float step = (float)t.h / 180.f * a;
         Target b1;
 
-        half.x = 0;
-        half.y = 0;
-        half.w = bw;
-        half.h = bh;
         b1.tex = s->blur[1];
-        b1.w = bw;
-        b1.h = bh;
-        blur_pass(s, cmd, s->frozen, b1, half, step_h, 0.f, 1.f, 1);
-        blur_pass(s, cmd, s->blur[1], t, all, 0.f, step_v, 1.f - 0.55f * a, 1);
+        b1.w = t.w;
+        b1.h = t.h;
+        blur_pass(s, cmd, s->frozen, b1, all, step, 0.f, 1.f, 1);
+        blur_pass(s, cmd, s->blur[1], t, all, 0.f, step, 1.f - 0.55f * a, 1);
     }
 }
 
-/* The interface canvas (and native-scale HUD overlay) over the scene. */
-static void draw_canvas(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
+/* The interface canvas over the scene. */
+static void draw_canvas(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t, int n)
 {
     SDL_GPURenderPass *pass;
-    int has_c = s->canvas.tex != NULL && s->crect.w > 0 && s->crect.h > 0;
-    int has_h = s->hud.tex != NULL && s->hrect.w > 0 && s->hrect.h > 0;
 
-    if ((!has_c && !has_h) || s->p_canvas == NULL) {
+    if (s->canvas[n].tex == NULL || s->crect[n].w <= 0 || s->crect[n].h <= 0 || s->p_canvas == NULL) {
         return;
     }
     pass = begin(cmd, t, 0, 0, 0, 0);
-    if (has_c) {
-        quad(cmd, pass, s->p_canvas, s->canvas.tex, s->nearest, s->crect, t.w, t.h, NULL, 0);
-    }
-    if (has_h) {
-        quad(cmd, pass, s->p_canvas, s->hud.tex, s->nearest, s->hrect, t.w, t.h, NULL, 0);
-    }
+    quad(cmd, pass, s->p_canvas, s->canvas[n].tex, s->nearest, s->crect[n], t.w, t.h, NULL, 0);
     SDL_EndGPURenderPass(pass);
 }
 
@@ -831,8 +827,8 @@ static Target draw_scene(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int out_w, int ou
     for (i = 0; i < 2; i++) {
         sg_pic_flush(cp, &s->screen[i]);
     }
-    sg_pic_flush(cp, &s->canvas);
-    sg_pic_flush(cp, &s->hud);
+    sg_pic_flush(cp, &s->canvas[0]);
+    sg_pic_flush(cp, &s->canvas[1]);
     sg_pic_flush(cp, &s->panel);
     sg_pic_flush(cp, &s->behind);
     sg_pic_flush(cp, &s->zero);
@@ -853,7 +849,8 @@ static Target draw_scene(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int out_w, int ou
         }
     }
     if (s->on) {
-        draw_canvas(s, cmd, t);
+        draw_canvas(s, cmd, t, 0);
+        draw_canvas(s, cmd, t, 1);
     }
     return t;
 }
@@ -899,6 +896,9 @@ static void op_present_panel(EidosGpu *g, int out_w, int out_h, const SDL_Rect d
         SDL_BlitGPUTexture(cmd, &bi);
     }
     SDL_SubmitGPUCommandBuffer(cmd);
+#ifdef EIDOS_PS4
+    fps_frame();
+#endif
 }
 
 static void op_present(EidosGpu *g, int out_w, int out_h, const SDL_Rect dst[2])
@@ -1013,32 +1013,18 @@ static void op_one_set(EidosGpu *g, int on, int world, int screen, const SDL_Rec
     }
 }
 
-static void op_one_canvas(EidosGpu *g, const unsigned char *rgba, int w, int h,
+static void op_one_canvas(EidosGpu *g, int layer, const unsigned char *rgba, int w, int h,
                           const SDL_Rect *rect)
 {
     SdlGpu *s = sg(g);
+    const int n = layer != 0;
 
     if (rect == NULL || w <= 0 || h <= 0) {
-        s->crect.w = s->crect.h = 0;
+        s->crect[n].w = s->crect[n].h = 0;
         return;
     }
-    s->crect = *rect;
-    sg_pic_set(s, &s->canvas, rgba, w, h);
-}
-
-static void op_one_hud(EidosGpu *g, const unsigned char *rgba, int w, int h,
-                       const SDL_Rect *rect)
-{
-    SdlGpu *s = sg(g);
-
-    if (rect == NULL || w <= 0 || h <= 0) {
-        s->hrect.w = s->hrect.h = 0;
-        return;
-    }
-    s->hrect = *rect;
-    if (rgba != NULL) {
-        sg_pic_set(s, &s->hud, rgba, w, h);
-    }
+    s->crect[n] = *rect;
+    sg_pic_set(s, &s->canvas[n], rgba, w, h);
 }
 
 static void op_one_bottom(EidosGpu *g, int px) { sg(g)->bottom = px > 0 ? px : 0; }
@@ -1354,7 +1340,7 @@ static const EidosGpuOps g_sdlgpu_ops = {
     "SDL3 GPU",
     op_destroy,
     op_upload, op_present, op_grab, op_upload_panel, op_present_panel,
-    op_one_set, op_one_canvas, op_one_hud, op_one_bottom, op_one_box, op_matches_3d,
+    op_one_set, op_one_canvas, op_one_bottom, op_one_box, op_matches_3d,
     op_compose_2d, op_ready_2d, op_pixels_2d,
     op_view_keep3d, op_view_upload, op_view_free, op_view_begin, op_view_draw, op_view_draw_fx,
     op_view_read, op_view_end,

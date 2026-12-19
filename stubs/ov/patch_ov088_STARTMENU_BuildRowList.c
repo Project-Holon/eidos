@@ -33,7 +33,7 @@
 extern int bw_mod_title_settings_on(void);
 extern int bw_mod_title_in_settings(void);
 extern int bw_mod_title_set_in_settings(int on);
-#define BW_TITLE_ROW_SETTINGS 5
+#define BW_TITLE_ROW_SETTINGS 7
 #define BW_TITLE_SEL_SETTINGS 9
 extern int eidos_sui_row_count(void);
 /* sdk/save_slots.h: a new game left before its first save does not hide
@@ -69,11 +69,8 @@ void STARTMENU_BuildRowList(char *p)
     (p + i)[0x120] = 1;
     i++;
     if (hook) {
-        /* MULTIPLAYER (kind 6, the game's Mic Test) and SETTINGS (kind 5,
-         * the dead Nintendo WFC Settings slot) are always listed. */
+        /* MULTIPLAYER (kind 6, the game's Mic Test) comes third */
         (p + i)[0x120] = 6;
-        i++;
-        (p + i)[0x120] = BW_TITLE_ROW_SETTINGS;
         i++;
     }
     (p + i)[0x120] = 2;
@@ -86,11 +83,15 @@ void STARTMENU_BuildRowList(char *p)
         (p + i)[0x120] = 4;
         i++;
     }
+    /* NINTENDO WFC SETTINGS (kind 5) is never listed: the service closed in
+     * 2014, and its screen mounts a memory archive (ov016 DWCi_ARClInit,
+     * FS_ChangeDir into "utility:/") that the port's file system does not
+     * carry */
     if (!hook) {
         (p + i)[0x120] = 6;
         i++;
     }
-    if (MISC_GetSlotState(*(void **)(p + 8), 3)) {
+    if (MISC_GetSlotState(*(void **)(p + 8), 3) || hook) {
         (p + i)[0x120] = 7;
         i++;
     }

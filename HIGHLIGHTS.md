@@ -15,6 +15,7 @@ Bad Egg fix, rebuilt PC Boxes, smoother Rotation Battles.
 - **Rotation Battles**: Rotate buttons turn your Pokémon with the game's animation, and Back undoes it.
 - **Wild Battle Placement**: Real-map wild battles start where you stand, clear of walls and ledges.
 - **Custom Starters**: Mods can put their own species on the starter screen.
+- **Battle Gimmicks**: Mods can add Mega Evolution, Z-Moves, Dynamax, and Terastallization.
 - **Crashes & Freezes**: Fixes the Bag freeze, plus Italian Poké Mart, Easy Chat, and trainer intro crashes.
 
 ## 0.2.8

@@ -63,24 +63,23 @@ static void load(void)
 {
     char path[1100];
     FILE *f;
-    int any = 0;
 
     g_loaded = 1;
     g_on[0] = g_on[1] = 0;
     if (keep_path(path, sizeof path) && (f = fopen(path, "r")) != NULL) {
         char line[64];
 
-        /* Unified single virtual controller state across all scenes. */
+        /* "overworld=1" and "battle=0" lines, each on its own; off when
+         * missing (the controller starts off in both) */
         while (fgets(line, sizeof line, f) != NULL) {
-            if (strncmp(line, "overworld=", 10) == 0 && line[10] == '1') {
-                any = 1;
-            } else if (strncmp(line, "battle=", 7) == 0 && line[7] == '1') {
-                any = 1;
+            if (strncmp(line, "overworld=", 10) == 0) {
+                g_on[0] = line[10] == '1';
+            } else if (strncmp(line, "battle=", 7) == 0) {
+                g_on[1] = line[7] == '1';
             }
         }
         fclose(f);
     }
-    g_on[0] = g_on[1] = any;
 }
 
 void ui_touchpad_scene(int battle)
@@ -96,14 +95,13 @@ int eidos_ui_touchpad_on(void)
     if (!g_loaded) {
         load();
     }
-    return g_on[0];
+    return g_on[g_battle];
 }
 
 void eidos_ui_touchpad_set(int on)
 {
     char path[1100];
     FILE *f;
-    int v = on != 0;
 
     if (!eidos_ui_touchpad_available()) {
         return;
@@ -111,7 +109,7 @@ void eidos_ui_touchpad_set(int on)
     if (!g_loaded) {
         load();
     }
-    g_on[0] = g_on[1] = v;              /* unified across overworld, dialogues, menus, battles */
+    g_on[g_battle] = on != 0;           /* for the kind of scene shown */
     if (keep_path(path, sizeof path) && (f = fopen(path, "w")) != NULL) {
         fprintf(f, "overworld=%d\nbattle=%d\n", g_on[0], g_on[1]);
         fclose(f);
@@ -422,25 +420,13 @@ static int clear_of_hits(int x0, int x1, int below, int bar_top, int bottom)
     return bottom;
 }
 
-static int tp_base_scale(int win_w, int win_h)
-{
-    int kw = win_w / 360, kh = win_h / 270;
-    int s = kw < kh ? kw : kh;
-
-    return s < 1 ? 1 : s;
-}
-
 void ui_touchpad_draw(EidosUiCtx *c, const EidosUiFrame *in, EidosUiCanvas *cv)
 {
     const int battle = g_battle;
     const int cw = c->canvas->w, ch = c->canvas->h, k = c->canvas->k > 0 ? c->canvas->k : 1;
-    const int base_k = in != NULL && in->win_w > 0 && in->win_h > 0 ? tp_base_scale(in->win_w, in->win_h) : k;
-    const int scaled = k > base_k && base_k > 0;
-    const int base_ch = scaled ? in->win_h / base_k : ch;
     const u32 held = in->touch_keys;
     const int st = style_now();
     int bottom, S, R, B, O, scx, scy, fcx, fcy, sl, sr, kx = 0, ky = 0, full = 0, i, lb, rb;
-    int margin, bar_pad, pill_h, pill_gap, sel_w, sel_h;
     static const char *const face[4] = { "X", "A", "B", "Y" };   /* top, right, bottom, left */
     static const u32 fkey[4] = { BW_KEY_X, BW_KEY_A, BW_KEY_B, BW_KEY_Y };
     static const int fdx[4] = { 0, 1, 0, -1 }, fdy[4] = { -1, 0, 1, 0 };
@@ -457,35 +443,17 @@ void ui_touchpad_draw(EidosUiCtx *c, const EidosUiFrame *in, EidosUiCanvas *cv)
     c->clip.x = c->clip.y = 0;
     c->clip.w = cw;
     c->clip.h = ch;
-    /* Keep physical screen size and position constant even when a dialogue
-     * temporarily switches the canvas to a larger DS scale (k > base_k). */
-    S = base_ch * 2 / 9;
+    /* sizes in canvas pixels: the stick about a fifth of the height; all of
+     * it over where a hint bar stands (always, so nothing moves as bars come
+     * and go) */
+    S = ch * 2 / 9;
     S = S < 48 ? 48 : S > 96 ? 96 : S;
-    if (scaled) {
-        S = (S * base_k + k / 2) / k;
-        if (S < 24) S = 24;
-        margin = (10 * base_k + k / 2) / k;
-        bar_pad = ((ui_bar_h(c) + 6) * base_k + k / 2) / k;
-        pill_h = (15 * base_k + k / 2) / k;
-        if (pill_h < 10) pill_h = 10;
-        pill_gap = (10 * base_k + k / 2) / k;
-        sel_w = (44 * base_k + k / 2) / k;
-        sel_h = (13 * base_k + k / 2) / k;
-        if (sel_h < 10) sel_h = 10;
-    } else {
-        margin = 10;
-        bar_pad = ui_bar_h(c) + 6;
-        pill_h = 15;
-        pill_gap = 10;
-        sel_w = 44;
-        sel_h = 13;
-    }
     R = S / 2;
     B = S * 2 / 5;
     O = S * 9 / 25;
-    sl = c->safe_l + margin;
-    sr = cw - c->safe_r - margin;
-    bottom = ch - bar_pad;
+    sl = c->safe_l + 10;
+    sr = cw - c->safe_r - 10;
+    bottom = ch - ui_bar_h(c) - 6;
     scx = sl + R;
     fcx = sr - O - B / 2;
     lb = rb = bottom;
@@ -544,7 +512,7 @@ void ui_touchpad_draw(EidosUiCtx *c, const EidosUiFrame *in, EidosUiCanvas *cv)
 
     /* L over the stick, R over the buttons */
     {
-        const int pw = S * 3 / 4, ph = pill_h, ly = scy - S * 3 / 4 - ph - pill_gap, ry = fcy - S * 3 / 4 - ph - pill_gap;
+        const int pw = S * 3 / 4, ph = 15, ly = scy - S * 3 / 4 - ph - 10, ry = fcy - S * 3 / 4 - ph - 10;
 
         pill(c, st, scx - pw / 2, ly, pw, ph, "L", (held & BW_KEY_L) != 0);
         add(k, scx - pw / 2 - 4, ly - 4, pw + 8, ph + 8, BW_KEY_L, 0);
@@ -555,7 +523,7 @@ void ui_touchpad_draw(EidosUiCtx *c, const EidosUiFrame *in, EidosUiCanvas *cv)
     /* SELECT and START side by side in the middle, over the bar (not in a
      * battle: it has no use for them, and its message and buttons are there) */
     if (!battle) {
-        const int pw = sel_w, ph = sel_h, py = bottom - ph, mid = (c->safe_l + cw - c->safe_r) / 2;
+        const int pw = 44, ph = 13, py = bottom - ph, mid = (c->safe_l + cw - c->safe_r) / 2;
 
         pill(c, st, mid - pw - 4, py, pw, ph, "SELECT", (held & BW_KEY_SELECT) != 0);
         add(k, mid - pw - 6, py - 4, pw + 4, ph + 8, BW_KEY_SELECT, 0);

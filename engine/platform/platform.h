@@ -482,6 +482,11 @@ int  eidos_platform_layout(const EidosPlatform *p);
 void eidos_platform_set_view(EidosPlatform *p, const struct EidosUiView *v);
 void eidos_platform_set_ui_canvas(EidosPlatform *p,
                                   const struct EidosUiCanvas *c);
+/* A second picture drawn over the canvas the same way, at its own k: the
+ * parts the interface keeps at its own scale while the canvas has the
+ * game's text scale (engine/ui/ui.c eidos_ui_over).  NULL: none. */
+void eidos_platform_set_ui_over(EidosPlatform *p,
+                                const struct EidosUiCanvas *c);
 int  eidos_platform_world_active(const EidosPlatform *p);
 /* The DS screens (bit 0 top, bit 1 bottom) whose 2D pictures this frame's
  * window can show.  only3d_screen: the screen whose 3D the GPU draws at the
@@ -666,18 +671,6 @@ int  eidos_platform_fast_held(u32 keyboard, u32 pads);
  * other players cannot speed up with this one), eidos_platform_fast_forward
  * answers 1 whatever keys are held.  The caller sets it every frame. */
 void eidos_platform_fast_forward_lock(int locked);
-
-/* Temporary 1x pause (encounter transitions, fanfares): forces
- * eidos_platform_fast_forward to return 1 without cancelling Toggle state. */
-void eidos_platform_fast_forward_pause(int paused);
-
-/* Touch screen fast-forward toggle (mobile/Android): toggles fast-forward
- * independently of keyboard/gamepad controls. */
-void eidos_platform_fast_touch_toggle(void);
-
-/* Active left-half touchscreen movement finger (output pixels), independent of
- * secondary multitouch fingers tapping UI or the right-half A action zone. */
-int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy);
 
 /* The interface covers the game while it jumps somewhere (the style
  * chooser's preview): eidos_platform_fast_forward answers

@@ -69,7 +69,6 @@ static const BmapRemade k_remade[] = {
     { "m00600", rm_mesh, "settle@-256:256:10.5:28:-256:256|max=6" },   /* Black City, the hall: the lamps on the counters stand 1.6 over the counter's top (their base at 12.6, the counter at 11), set down onto it */
     { "m00093", rm_mesh, "hedge@-226:98:-46.1:-31.9:-226:146|inset=0.5" },   /* Undella Town, the flower hedges by the fountain: hollow boxes whose sides' picture has a ragged see-through edge; each given a solid core in its own green (hedge.c) */
     { "m00546", rm_mesh, "tower|seal=0,band=-216:40:-200:-246:-34:16:-34:96:-34:96+-20:10:-200:-34:0:16:-34:96:-34:96+-20:10:-200:80:128:16:-34:96:-34:96+184:60:-200:128:247:16:-34:96:-34:96+-20:10:-200:0:16:88:-2:96:-2:96+-20:10:-200:16:64:88:40:96:40:96+-20:10:-200:64:80:88:-2:96:-2:96,bandx=-34:-156:30:0:16:88:-2:96:1+114:-156:30:80:16:88:-2:96:-1;rock@32:48:19.9:28:-93:-82|cards=1,sink=4,high=1,at=40.05:-87.95,bunch=flowers,front=1,top=0" },   /* Undella Town, the Riches' villa: its south walls, which the map leaves out (the field looks from the south; the entrance's doorway stays open), and the flowers in the vase on the table a round bunch of blooms as the potted flowers are (b0_00035), not a flat card */
-    { "m00193", rm_mesh, "box@-60.5:-35.5:2.5:16.5:49.5:107.5|close=2;box@-12.5:12.5:2.5:16.5:49.5:107.5|close=2;box@35.5:60.5:2.5:16.5:49.5:107.5|close=2" },   /* Village Bridge, the three benches by the river: drawn into the map as a box each with the faces toward the field's camera only; each board closed into a box of its own (box.c close=2, as the Striaton chairs: a bench has its back on one side only) */
     { "m00628", rm_mesh, "tower|seal=0,walllit=1,panel=-104:-160:24:-104:-64:-168:0:48+-136:-160:24:-180:-136:-168:0:48" },   /* Liberty Garden, the lighthouse basement: the north faces of the two blocks either side of the passage, in each block's own side picture (the map has their tops, south faces and inner sides only) */
     { "m00510", rm_mesh, "tower|seal=0,band=-150:1:-232:-243:-192:-112:-2:4:-2:4+-150:1:-232:-144:-93:-112:-2:4:-2:4+-150:20:-232:-243:-192:-112:4:42:4:42+-150:20:-232:-144:-93:-112:4:42:4:42+-150:20:-232:-192:-144:-112:34:42:34:42+-150:45:-232:-243:-93:-112:42:48:42:48;settle|max=6" },   /* Mistralton City and Driftveil City, a house: its south wall in the north wall's own bands with the door over the entry step, the furniture set down onto the floor */
     { "m00508", rm_mesh, "tower|seal=0,band=-150:8:-234:-243:-176:-112:-2:16:-2:16+-150:8:-234:-128:-61:-112:-2:16:-2:16+-150:30:-234:-243:-176:-112:16:44:16:44+-150:30:-234:-128:-61:-112:16:44:16:44+-150:30:-234:-176:-128:-112:34:44:34:44+-150:47:-234:-243:-61:-112:44:50:44:50;settle|max=6" },   /* White Forest and Undella Town, a house: its south wall in the north wall's own bands with the door over the entry step, the furniture set down onto the floor */
@@ -233,9 +232,24 @@ static const BmapRemade k_remade[] = {
     { "b0_00112", rm_floor, "" },                   /* floor glow (Chargestone Cave) */
 };
 
+/*
+ * Things the maps draw into their own mesh with a picture of their own, the
+ * same thing in many chunks: remade by the picture's name, wherever a chunk's
+ * mesh uses it, on that picture's triangles.  (A table row of the chunk
+ * itself, above, runs first.)
+ */
+static const BmapRemade k_pictures[] = {
+    { "nagaisu", rm_bench, "" },    /* the wooden bench of towns and routes: the faces the map left out, its legs posts */
+};
+
 const BmapRemade *bmap_remade_at(unsigned i)
 {
     return i < sizeof k_remade / sizeof k_remade[0] ? &k_remade[i] : NULL;
+}
+
+const BmapRemade *bmap_remade_picture_at(unsigned i)
+{
+    return i < sizeof k_pictures / sizeof k_pictures[0] ? &k_pictures[i] : NULL;
 }
 
 const BmapRemade *bmap_remade_find(const char *name)

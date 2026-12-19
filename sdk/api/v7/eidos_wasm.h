@@ -115,6 +115,8 @@ enum {
     EIDOS_EVENT_CONFIRM_DONE = 129,
     EIDOS_EVENT_TRADE_LINK = 130,
     EIDOS_EVENT_BATTLE_LINK = 131,
+    EIDOS_EVENT_BATTLE_GIMMICK = 132,
+    EIDOS_EVENT_BATTLE_GIMMICK_END = 133,
     EIDOS_MOVE_SITE_FRONT_TILE = 0,
     EIDOS_MOVE_SITE_SCRIPT = 1,
     EIDOS_MOVE_SITE_PARTY_MENU = 2,
@@ -979,6 +981,16 @@ typedef struct EidosBattleLink {
     uint8_t partner;  /* as trade.link's */
     uint8_t pad[2];
 } EidosBattleLink;  /* 12 bytes */
+
+typedef struct EidosBattleGimmick {
+    EidosEvent h;
+    EidosMonRef mon;
+    uint16_t kind;
+    uint16_t species;
+    uint16_t value;
+    uint8_t side;
+    uint8_t pad;
+} EidosBattleGimmick;  /* 24 bytes */
 
 /* A handler: return EIDOS_EVENT_CONTINUE or EIDOS_EVENT_REFUSE. */
 typedef int32_t (*EidosHandler)(EidosEvent *event);

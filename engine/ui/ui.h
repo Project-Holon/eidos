@@ -224,6 +224,28 @@ void eidos_ui_set_enabled(int on);
 void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
                     const EidosUiCanvas **canvas);
 
+/*
+ * The battle gimmick's control in the two-screen layouts, where the layer
+ * does not run and the game draws its own move menu (engine/ui/
+ * recipe_battle.c; the port paints the icon and reads the keys).  Returns 1
+ * while that menu is up for a Pokemon that can use a gimmick, with the kind
+ * the control shows (sdk/battle_gimmick.h), whether it is on, and the
+ * battle's rule (0 single, 1 double, 2 triple, 3 rotation).  `press`: the
+ * control was pressed.
+ */
+int eidos_ui_ds_gimmick(int press, u32 *kind, int *on, int *rule);
+
+/*
+ * The steady parts of a frame whose canvas has the game's text size (ui.c
+ * steady_over): the Dowsing Machine's card asks to be drawn at the
+ * interface's own scale (its picture, a DS screen's), and the layer draws
+ * it with eidos_ui_dowsing_card_draw (engine/ui/recipe_field.c).
+ */
+struct EidosUiCtx;
+void eidos_ui_steady_card(const u8 *pic);
+const struct EidosUiCanvas *eidos_ui_over(void);    /* this frame's second canvas, NULL: none (ui.c steady_over) */
+void eidos_ui_dowsing_card_draw(struct EidosUiCtx *c, const u8 *pic);
+
 /* From a recipe's match: this frame's canvas takes the DS screen's own
  * scale (the window's height over 192), so text the recipe shows in the
  * game's letters is as big as the game shows it (engine/ui/textbox.c). */
@@ -326,13 +348,8 @@ int  eidos_ui_hit(EidosUiRect r);
 /* The wheel steps over a region this frame (0 when the mouse is not over
  * it). */
 int  eidos_ui_wheel(EidosUiRect r);
-/* Direct 1:1 pixel-by-pixel scrolling for modern touch lists: updates
- * *scroll_px (clamped to [0, max_px]) from touch drag (natural direction:
- * finger up increases *scroll_px), scrollbar drag, or mouse wheel (by
- * row_pitch).  Returns 1 while a touch/scrollbar drag is active. */
-int  eidos_ui_scroll_px(EidosUiRect r, int row_pitch, int *scroll_px, int max_px);
 /* A list's scroll bar as drawn this frame (ui_scrollbar calls it): a press on
- * it moves the list beside it (eidos_ui_wheel / eidos_ui_scroll_px). */
+ * it moves the list beside it (eidos_ui_wheel). */
 void eidos_ui_note_scrollbar(int x, int y, int w, int h, int first, int shown, int total);
 
 /* The right button went down this frame (B), from the real mouse or the
@@ -357,10 +374,6 @@ int  eidos_ui_touch_controls(EidosTouchControl *out, int max);
 /* The pointer is held (the left button, a finger, the test script); use
  * this rather than EidosUiFrame.mouse.down, which only sees the mouse. */
 int  eidos_ui_held(void);
-/* Non-zero when the current/last pointer input came from a touch screen. */
-int  eidos_ui_is_touch(void);
-/* Non-zero when the "Touch bar size = Large" setting is active. */
-int  eidos_ui_touch_bars(void);
 /* Whether a screen draws its keys' cursor: not while the mouse is the
  * device in use (it moved or clicked since the last key), so the mouse's
  * highlight and the keys' never show two different things. */

@@ -15,7 +15,7 @@
 
 /* Row-list value of the SETTINGS row, and the proc selection (+0x129) the
  * exit function maps to the settings proc. */
-#define BW_TITLE_ROW_SETTINGS 5
+#define BW_TITLE_ROW_SETTINGS 7
 #define BW_TITLE_SEL_SETTINGS 9
 
 #ifdef __cplusplus

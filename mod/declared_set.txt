@@ -247,7 +247,7 @@
 0x021BA688	POKELIST_ReturnBagItem	ov091	
 0x021BC2C8	PLIST_MENU_ShowItemUsedThenClose	ov091	
 0x021BC30C	PLIST_MENU_ShowItemUsedThenContinue	ov091	
-0x021BC350	PLIST_MENU_StartItemUse	ov091	
+0x021BC350	PLIST_MENU_StartItemUse	ov091	port
 0x021BDCC0	PLIST_DEMO_CanUseGracidea	ov091	item.usable
 0x021BDD78	PLIST_DEMO_CheckItemUsable	ov091	item.use,mon.revive,mon.cure
 0x021BE2B4	PLIST_DEMO_UseItemOnMon	ov091	mon.levelup

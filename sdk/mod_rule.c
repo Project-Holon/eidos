@@ -100,6 +100,7 @@
 #include "mod_message.h"
 #include "mod_net.h"
 #include "mod_rule.h"
+#include "battle_gimmick.h"
 #include "mod_state.h"
 #include "mod_strings.h"
 #include "mod_table.h"
@@ -140,7 +141,7 @@ extern const char *bw_mod_savedata_namespace(void);
 /* How many rules the port holds at once, over every event together. */
 #define BW_RULE_MAX             64u
 
-/* The event ids of sdk/mod_api.h go up to BW_EVENT_BATTLE_LINK (131); the
+/* The event ids of sdk/mod_api.h go up to BW_EVENT_BATTLE_GIMMICK_END (133); the
  * room is the event layer's (sdk/mod_event.c, 160).  At 128 the rules of
  * setting.button (128) were never bound. */
 #define BW_RULE_KINDS_MAX       160u
@@ -909,6 +910,14 @@ static const BwRuleField g_f_battle_link[] = {
     BW_RULE_FIELD(BwBattleLink, partner, BW_RULE_FK_INT, 0)
 };
 
+static const BwRuleField g_f_battle_gimmick[] = {
+    BW_RULE_FIELD(BwBattleGimmick, mon, BW_RULE_FK_MON, 0),
+    BW_RULE_FIELD(BwBattleGimmick, kind, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwBattleGimmick, species, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwBattleGimmick, value, BW_RULE_FK_INT, BW_RULE_FF_MOD),
+    BW_RULE_FIELD(BwBattleGimmick, side, BW_RULE_FK_INT, 0)
+};
+
 static const BwRuleField g_f_move_known[] = {
     BW_RULE_FIELD(BwMoveKnown, slot, BW_RULE_FK_INT, 0),
     BW_RULE_FIELD(BwMoveKnown, site, BW_RULE_FK_INT, 0),
@@ -1105,7 +1114,11 @@ static const BwRuleEvent g_events[] = {
     { .kind = BW_EVENT_TRADE_LINK, .name = "trade.link", .refusable = 1,
       .fields = g_f_trade_link, .field_count = 8 },
     { .kind = BW_EVENT_BATTLE_LINK, .name = "battle.link", .refusable = 1,
-      .fields = g_f_battle_link, .field_count = 2 }
+      .fields = g_f_battle_link, .field_count = 2 },
+    { .kind = BW_EVENT_BATTLE_GIMMICK, .name = "battle.gimmick", .refusable = 1,
+      .fields = g_f_battle_gimmick, .field_count = 5 },
+    { .kind = BW_EVENT_BATTLE_GIMMICK_END, .name = "battle.gimmick_end", .refusable = 0,
+      .fields = g_f_battle_gimmick, .field_count = 5 }
 };
 
 #define BW_RULE_EVENT_COUNT \
@@ -1294,7 +1307,16 @@ static const BwRuleStateField g_state_fields[] = {
     { .name = "national_dex", .kind = BW_RULE_SK_PLAIN, .writable = 1,
       .readable = 1, .writable_ok = 1, .mon_field = 0 },
     { .name = "in_battle", .kind = BW_RULE_SK_PLAIN, .writable = 0,
-      .readable = 1, .writable_ok = 0, .mon_field = 0 }
+      .readable = 1, .writable_ok = 0, .mon_field = 0 },
+    /* The battle gimmicks' values of a Pokemon in the party or a box, kept
+     * in its record's spare word (sdk/battle_gimmick.h): the Tera type (-1
+     * none set), the Dynamax level (0 to 10) and Gigantamax (0 or 1). */
+    { .name = "tera_type", .kind = BW_RULE_SK_MON, .writable = 1,
+      .readable = 1, .writable_ok = 1, .mon_field = 0 },
+    { .name = "dynamax_level", .kind = BW_RULE_SK_MON, .writable = 1,
+      .readable = 1, .writable_ok = 1, .mon_field = 0 },
+    { .name = "gigantamax", .kind = BW_RULE_SK_MON, .writable = 1,
+      .readable = 1, .writable_ok = 1, .mon_field = 0 }
 };
 
 #define BW_RULE_STATE_COUNT \
@@ -4395,6 +4417,17 @@ static int state_read(const BwRuleStateField *f, const BwRuleValue *sub,
         *out = value > 0 ? 1 : 0;
         return 0;
     }
+    if (strcmp(f->name, "tera_type") == 0 || strcmp(f->name, "dynamax_level") == 0 ||
+        strcmp(f->name, "gigantamax") == 0) {
+        u32 spare = 0;
+
+        if (mon.place == BW_MON_BATTLE || mon_get(mon, BW_GIMMICK_SPARE_WORD, &spare) != 0) {
+            return -1;
+        }
+        *out = f->name[0] == 't' ? bw_gimmick_mon_tera(spare)
+               : f->name[0] == 'd' ? (s32)bw_gimmick_mon_dynamax(spare) : bw_gimmick_mon_gmax(spare);
+        return 0;
+    }
     if (f->mon_field == 0) {
         return -1;
     }
@@ -4442,6 +4475,33 @@ static int state_write(const BwRuleStateField *f, const BwRuleValue *sub,
             return -1;
         }
         return mon_set(mon, BW_MON_FIELD_HP, (u32)value);
+    }
+    if (strcmp(f->name, "tera_type") == 0 || strcmp(f->name, "dynamax_level") == 0 ||
+        strcmp(f->name, "gigantamax") == 0) {
+        u32 spare = 0;
+
+        if (sub == NULL || state_mon(sub, &mon) != 0 || mon.place == BW_MON_BATTLE ||
+            mon_get(mon, BW_GIMMICK_SPARE_WORD, &spare) != 0) {
+            return -1;
+        }
+        if (f->name[0] == 't') {
+            if (value < -1 || value > 30) {
+                return -1;
+            }
+            /* (-1: none set, the species' own) */
+            spare = value < 0 ? (spare & ~(31u << 8)) : bw_gimmick_spare_set_tera(spare, (u32)value);
+        } else if (f->name[0] == 'd') {
+            if (value < 0 || value > 10) {
+                return -1;
+            }
+            spare = bw_gimmick_spare_set_dynamax(spare, (u32)value);
+        } else {
+            if (value != 0 && value != 1) {
+                return -1;
+            }
+            spare = bw_gimmick_spare_set_gmax(spare, value);
+        }
+        return mon_set(mon, BW_GIMMICK_SPARE_WORD, spare);
     }
     return -1;
 }

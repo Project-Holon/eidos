@@ -55,13 +55,15 @@ static const char *const k_pad_icons[] = {
 };
 static const char *const k_fast_modes[] = { "hold", "toggle" };
 static const char *const k_fast_speeds[] = { "2x", "4x", "max" };
-static const char *const k_ff_audio[] = { "fast", "smart", "sync" };
-static const char *const k_touch_bars[] = { "normal", "large" };
 static const char *const k_game_speeds[] = { "slow", "mid", "fast" };
 static const char *const k_game_onoff[] = { "on", "off" };
 static const char *const k_game_styles[] = { "shift", "set" };
 static const char *const k_game_sounds[] = { "stereo", "mono" };
 static const char *const k_game_ir[] = { "save", "no save" };
+
+#ifdef EIDOS_PS4
+static const char *const k_aa[] = { "auto", "always", "never" };
+#endif
 
 static const EidosOption k_options[EIDOS_OPT_COUNT] = {
     { "Display", "mode", "Display mode", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
@@ -118,10 +120,12 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, NULL, "", 1, NULL },
     { "Extras", "effect_colours", "Effect colours", EIDOS_OPTKIND_CHOICE, 0, 1,
       1, 1, k_offon, "", 0, NULL },
-    { "Extras", "ff_audio", "Fast-forward audio", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
-      1, k_ff_audio, "", 0, NULL },
-    { "Controls", "touch_bars", "Touch bar size", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
-      0, k_touch_bars, "", 0, NULL },
+#ifdef EIDOS_PS4
+    { "Display", "antialiasing", "3D anti-aliasing", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+      0, k_aa, "", 0, NULL },
+    { "Display", "fps_counter", "FPS counter", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_offon, "", 0, NULL },
+#endif
     { "Extras", "ev_iv_summary", "EV / IV summary", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       1, k_offon, "", 0, NULL },
     /* the game's own (the save's): the defaults are CONFIG_Init's */
@@ -2080,11 +2084,6 @@ static int parse_value(int id, const char *text, int *out)
                 *out = i;
                 return 0;
             }
-        }
-        if (id == EIDOS_OPT_EXTRAS_FF_AUDIO &&
-            (strcmp(low, "fixed") == 0 || strcmp(low, "native") == 0)) {
-            *out = 1;
-            return 0;
         }
         if (o->max == 1 && o->min == 0) {
             if (!strcmp(low, "true") || !strcmp(low, "yes") ||

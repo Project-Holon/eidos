@@ -286,12 +286,10 @@ static int inside(EidosUiRect r, int x, int y)
  * their scrolling from eidos_ui_wheel, so each gets both.  A press that
  * dragged, or that went down on a bar, is no click when it lifts.
  */
-#define DRAG_STEP       16
-#define DRAG_STEP_TOUCH 24
-#define DRAG_SLOP       6
-#define DRAG_SLOP_TOUCH 12
-#define SB_MAX          8
-#define SB_GRIP         7               /* canvas pixels round a bar a finger takes */
+#define DRAG_STEP  16
+#define DRAG_SLOP  6
+#define SB_MAX     8
+#define SB_GRIP    7               /* canvas pixels round a bar a finger takes */
 
 typedef struct ScrollBarSeen {
     EidosUiRect r;                  /* the track, canvas pixels             */
@@ -307,7 +305,7 @@ static int g_sb_press = -1;        /* the bar (of the last frame's) the press we
 static int g_sb_to = -1;           /* ... the place last asked for: each frame asks only for the change since,
                                       so a list that takes its steps over several frames (the Bag) does not
                                       overshoot */
-static int g_drag_y, g_drag_acc, g_dragged, g_drag_steps, g_drag_dy;
+static int g_drag_y, g_drag_acc, g_dragged, g_drag_steps;
 static int g_hover_off, g_hover_mx = -1, g_hover_my = -1;   /* no hover while a drag runs, nor after it lifts
                                                                 until the pointer moves (a list whose rows take
                                                                 the cursor on hover would follow the finger) */
@@ -361,7 +359,6 @@ static void touch_scroll_update(void)
     g_sb_n[1] = g_sb_n[0];
     g_sb_n[0] = 0;
     g_drag_steps = 0;
-    g_drag_dy = 0;
     if (g_released && (g_dragged || g_sb_press >= 0 || g_touch)) {
         g_hover_off = 1;
         g_hover_mx = g_mx;
@@ -379,38 +376,22 @@ static void touch_scroll_update(void)
         return;
     }
     if (!g_down || g_my < 0 || g_sb_press >= 0) {
-        if (!g_down && !g_released) {
-            g_sb_press = -1;
-            g_sb_to = -1;
-            g_drag_acc = 0;
-        }
         return;
     }
-    {
-        int slop = g_touch ? DRAG_SLOP_TOUCH : DRAG_SLOP;
-        int step = g_touch ? DRAG_STEP_TOUCH : DRAG_STEP;
-
-        if (!g_dragged) {
-            if (g_my - g_down_y > slop || g_down_y - g_my > slop) {
-                g_dragged = 1;
-                g_drag_steps = g_my > g_down_y ? 1 : -1;
-                g_drag_dy = 0;
-                g_drag_acc = 0;
-                g_drag_y = g_my;
-            }
-            return;
-        }
-        g_drag_dy = g_my - g_drag_y;
-        g_drag_acc += g_drag_dy;
-        g_drag_y = g_my;
+    g_drag_acc += g_my - g_drag_y;
+    g_drag_y = g_my;
+    if (!g_dragged && (g_my - g_down_y > DRAG_SLOP || g_down_y - g_my > DRAG_SLOP)) {
+        g_dragged = 1;
+    }
+    if (g_dragged) {
         /* the finger down: the list follows it down, the wheel's "up" */
-        while (g_drag_acc >= step) {
+        while (g_drag_acc >= DRAG_STEP) {
             g_drag_steps++;
-            g_drag_acc -= step;
+            g_drag_acc -= DRAG_STEP;
         }
-        while (g_drag_acc <= -step) {
+        while (g_drag_acc <= -DRAG_STEP) {
             g_drag_steps--;
-            g_drag_acc += step;
+            g_drag_acc += DRAG_STEP;
         }
     }
 }
@@ -539,16 +520,6 @@ int eidos_ui_hover_live(void)
     return g_mouse_live && !g_hover_off;
 }
 
-int eidos_ui_is_touch(void)
-{
-    return g_touch;
-}
-
-int eidos_ui_touch_bars(void)
-{
-    return eidos_settings_get(EIDOS_OPT_TOUCH_BARS) != 0;
-}
-
 int eidos_ui_right_click(void)
 {
     return g_right;
@@ -599,49 +570,6 @@ int eidos_ui_wheel(EidosUiRect r)
         }
     }
     return s;
-}
-
-int eidos_ui_scroll_px(EidosUiRect r, int row_pitch, int *scroll_px, int max_px)
-{
-    int active = 0;
-
-    if (scroll_px == NULL || max_px <= 0) {
-        if (scroll_px != NULL) {
-            *scroll_px = 0;
-        }
-        return 0;
-    }
-    r.x += g_ctx.ox;
-    r.y += g_ctx.oy;
-    if (g_wheel != 0 && inside(r, g_mx, g_my)) {
-        *scroll_px -= g_wheel * (row_pitch > 0 ? row_pitch : 16);
-    }
-    if (g_dragged && g_sb_press < 0 && inside(r, g_down_x, g_down_y)) {
-        *scroll_px -= g_drag_dy;
-        active = 1;
-    }
-    if (g_sb_press >= 0 && (g_down || g_pressed) && g_my >= 0) {
-        const ScrollBarSeen *b = &g_sb_seen[1][g_sb_press];
-
-        if (b->r.x >= r.x - 2 && b->r.x <= r.x + r.w + 16 &&
-            b->r.y < r.y + r.h && b->r.y + b->r.h > r.y) {
-            int th = b->total > 0 ? b->r.h * b->shown / b->total : b->r.h;
-            int span;
-
-            if (th < 8) {
-                th = 8;
-            }
-            span = b->r.h - th;
-            *scroll_px = span > 0 ? (g_my - b->r.y - th / 2) * max_px / span : 0;
-            active = 1;
-        }
-    }
-    if (*scroll_px < 0) {
-        *scroll_px = 0;
-    } else if (*scroll_px > max_px) {
-        *scroll_px = max_px;
-    }
-    return active;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1276,6 +1204,46 @@ static void debug_a_until(u32 frame)
     }
 }
 
+/* Tests: EIDOS_DEBUG_SPARE="word,word,...": the spare word of the party's
+ * members' records (POKE_TOOL_PARAM 0x72: the battle gimmicks' Tera type,
+ * Dynamax level and Gigantamax, sdk/battle_gimmick.h), in the party's order
+ * (0: as it is; hex with 0x), set once the field runs. */
+static void debug_spare(void)
+{
+    static int done;
+    const char *list = ui_getenv("EIDOS_DEBUG_SPARE");
+    u8 *gs, *gd;
+    void *party;
+    u32 n, i;
+
+    if (done || list == NULL || &bw_dsref__GameSystemGlobal == NULL || GAME_DATA_GetMyParty == NULL
+        || POKE_TOOL_SetPartyValue == NULL || POKEPARTY_GetMember == NULL || POKEPARTY_GetCount == NULL
+        || !debug_when("EIDOS_DEBUG_WHEN")) {
+        return;
+    }
+    gs = *(u8 **)bw_dsref__GameSystemGlobal;
+    if (gs == NULL || *(void **)(gs + 0x20) == NULL) {
+        return;                         /* the field is not running yet    */
+    }
+    gd = *(u8 **)(gs + 0x1C);
+    party = gd != NULL ? GAME_DATA_GetMyParty(gd) : NULL;
+    if (party == NULL) {
+        return;
+    }
+    done = 1;
+    n = POKEPARTY_GetCount(party);
+    for (i = 0; i < n && *list != '\0'; i++) {
+        u32 word = (u32)strtoul(list, (char **)&list, 0);
+
+        if (word != 0u) {
+            POKE_TOOL_SetPartyValue(POKEPARTY_GetMember(party, i), 0x72u, (uintptr_t)word);
+        }
+        while (*list == ',' || *list == ' ') {
+            list++;
+        }
+    }
+}
+
 /* Tests: EIDOS_DEBUG_HELD="item,item,...": what the party's members hold, in
  * the party's order (0: as it is), set once the field runs (after
  * EIDOS_DEBUG_PARTY's party, which is made first).  POKE_TOOL_PARAM 6 is the
@@ -1662,153 +1630,118 @@ static void save_failing_notice(EidosUiCtx *c)
  * middle in a battle (the styles' plates take its corners).  The boot loop
  * passes the speed in every frame. */
 static int g_speed = 1;
+static int g_badge_kn;              /* the interface's own scale for this window (eidos_ui_scale), set each frame */
+static int g_st_speed = -1;         /* steady_over: the fast-forward badge's factor asked for this frame (-1: none) */
+static const u8 *g_st_card;         /* steady_over: the Dowsing Machine card's picture asked for this frame */
 
 void eidos_ui_set_speed(int speed)
 {
     g_speed = speed;
 }
 
-extern void eidos_platform_fast_touch_toggle(void) __attribute__((weak));
-extern int  eidos_platform_set_ui_hud(const unsigned char *rgba, int w, int h,
-                                      int x, int y, int rw, int rh) __attribute__((weak));
-
-static void speed_badge(EidosUiCtx *c, const char *scene, const EidosUiFrame *in)
+static void speed_badge(EidosUiCtx *c, const char *scene)
 {
     const int battle = scene != NULL && strncmp(scene, "battle", 6) == 0;
-    const int factor = g_speed >= 100 ? 0 : g_speed;
-    const int field_y = eidos_settings_get(EIDOS_OPT_TOUCH_BARS) != 0 ? 24 : 20;
-    const int touch_btn = eidos_ui_touchpad_available()
-        && scene != NULL && strncmp(scene, "title", 5) != 0 && strcmp(scene, "boot") != 0;
 
-    c->ox = 0;
-    c->oy = 0;
-    c->clip.x = 0;
-    c->clip.y = 0;
-    c->clip.w = c->canvas->w;
-    c->clip.h = c->canvas->h;
-    if (g_speed <= 1 && !touch_btn) {
-        if (eidos_platform_set_ui_hud != NULL) {
-            eidos_platform_set_ui_hud(NULL, 0, 0, 0, 0, 0, 0);
-        }
-        return;
-    }
-    if (eidos_platform_set_ui_hud != NULL && in != NULL && in->win_w > 0 && in->win_h > 0) {
-        /* Independent native-scale (base_k) GPU HUD overlay: renders the exact
-         * same ui_speed_badge / >> pill bit-for-bit at base_k regardless of
-         * whether the scene canvas temporarily switches to DS scale (dialogues). */
-        static u8 s_rgba[128 * 32 * 4];
-        static u8 s_crop[128 * 32 * 4];
-        static int s_sw, s_sh, s_last_speed = -999, s_last_base_k = -1;
-        static const void *s_last_theme;
-        const int base_k = eidos_ui_scale(in->win_w, in->win_h);
-        const void *theme_ptr = (const void *)ui_theme_active();
-        const int key_speed = g_speed <= 1 ? 1 : (factor <= 0 ? 100 : factor);
-        int dirty = (key_speed != s_last_speed || theme_ptr != s_last_theme || base_k != s_last_base_k);
-        int wx, wy, ww, wh;
-
-        if (dirty) {
-            EidosUiCanvas tmp;
-            EidosUiCtx tctx;
-            int minx = 128, miny = 32, maxx = -1, maxy = -1, x, y;
-
-            memset(s_rgba, 0, sizeof s_rgba);
-            memset(&tmp, 0, sizeof tmp);
-            tmp.w = 128;
-            tmp.h = 32;
-            tmp.k = base_k;
-            tmp.rgba = s_rgba;
-            memset(&tctx, 0, sizeof tctx);
-            tctx.canvas = &tmp;
-            tctx.clip.w = 128;
-            tctx.clip.h = 32;
-            if (g_speed <= 1) {
-                int pw = 28, ph = 18;
-                ui_panel(&tctx, 4, 4, pw, ph, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY, UI_EDGE2, 165);
-                ui_text(&tctx, 4 + (pw - ui_text_w(">>", UI_FONT_SMALL)) / 2,
-                        4 + ui_text_y(ph, UI_FONT_SMALL), ">>", UI_GREY, -1, UI_FONT_SMALL, 1);
-            } else {
-                ui_speed_badge(&tctx, 124, 4, 0, factor);
-            }
-            for (y = 0; y < 32; y++) {
-                const u8 *row = s_rgba + (size_t)y * 128u * 4u;
-                for (x = 0; x < 128; x++) {
-                    if (row[x * 4 + 3] != 0u) {
-                        if (x < minx) minx = x;
-                        if (x > maxx) maxx = x;
-                        if (y < miny) miny = y;
-                        if (y > maxy) maxy = y;
-                    }
-                }
-            }
-            if (maxx >= minx && maxy >= miny) {
-                s_sw = maxx - minx + 1;
-                s_sh = maxy - miny + 1;
-                for (y = 0; y < s_sh; y++) {
-                    memcpy(s_crop + (size_t)y * (size_t)s_sw * 4u,
-                           s_rgba + ((size_t)(miny + y) * 128u + (size_t)minx) * 4u,
-                           (size_t)s_sw * 4u);
-                }
-            } else {
-                s_sw = s_sh = 0;
-            }
-            s_last_speed = key_speed;
-            s_last_theme = theme_ptr;
-            s_last_base_k = base_k;
-        }
-        if (s_sw <= 0 || s_sh <= 0) {
-            eidos_platform_set_ui_hud(NULL, 0, 0, 0, 0, 0, 0);
-            return;
-        }
-        ww = s_sw * base_k;
-        wh = s_sh * base_k;
-        wx = battle ? (in->win_w - ww) / 2 : in->win_w - ww - 6 * base_k;
-        wy = (battle ? 5 : field_y) * base_k;
-        if (!eidos_platform_set_ui_hud(dirty ? s_crop : NULL, s_sw, s_sh, wx, wy, ww, wh)) {
-            s_last_speed = -999;        /* retry upload once platform is ready */
-        }
-        if (touch_btn && eidos_platform_fast_touch_toggle != NULL &&
-            g_released && !g_dragged && g_sb_press < 0) {
-            int pad = 4 * base_k;
-            EidosUiRect wr = { wx - pad, wy - pad, ww + 2 * pad, wh + 2 * pad };
-
-            if (inside(wr, g_wx, g_wy) && inside(wr, g_down_wx, g_down_wy)) {
-                eidos_platform_fast_touch_toggle();
-            }
-        }
-        return;
-    }
     if (g_speed <= 1) {
-        /* Fallback when no platform HUD overlay is available (standalone tests) */
-        int pw = 28, ph = 18;
-        int dx = battle ? (c->canvas->w - pw) / 2 : c->canvas->w - pw - 6;
-        int dy = battle ? 5 : field_y;
-        EidosUiRect r = { dx - 4, dy - 4, pw + 8, ph + 8 };
-
-        ui_panel(c, dx, dy, pw, ph, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY, UI_EDGE2, 165);
-        ui_text(c, dx + (pw - ui_text_w(">>", UI_FONT_SMALL)) / 2,
-                dy + ui_text_y(ph, UI_FONT_SMALL), ">>", UI_GREY, -1, UI_FONT_SMALL, 1);
-        if ((eidos_ui_hit(r) & EIDOS_UI_CLICK) && eidos_platform_fast_touch_toggle != NULL) {
-            eidos_platform_fast_touch_toggle();
-        }
         return;
     }
     if (battle) {
-        ui_speed_badge(c, c->canvas->w / 2, 5, 1, factor);
-        if (touch_btn && eidos_platform_fast_touch_toggle != NULL) {
-            EidosUiRect r = { c->canvas->w / 2 - 34, 1, 68, 28 };
-            if (eidos_ui_hit(r) & EIDOS_UI_CLICK) {
-                eidos_platform_fast_touch_toggle();
-            }
-        }
+        ui_speed_badge(c, c->canvas->w / 2, 5, 1, g_speed >= 100 ? 0 : g_speed);
+    } else if (g_badge_kn > 0 && c->canvas->k > g_badge_kn) {
+        /* the canvas at the game's text size (a message on the field): the badge is drawn at the interface's
+         * own scale on the second canvas (steady_over), so it does not grow and shrink with the text (#83) */
+        g_st_speed = g_speed >= 100 ? 0 : g_speed;
     } else {
-        ui_speed_badge(c, c->canvas->w - 6, field_y, 0, factor);
-        if (touch_btn && eidos_platform_fast_touch_toggle != NULL) {
-            EidosUiRect r = { c->canvas->w - 72, field_y - 4, 70, 28 };
-            if (eidos_ui_hit(r) & EIDOS_UI_CLICK) {
-                eidos_platform_fast_touch_toggle();
-            }
-        }
+        ui_speed_badge(c, c->canvas->w - 6, 20, 0, g_speed >= 100 ? 0 : g_speed);
     }
+}
+
+/*
+ * The steady parts (#83).  While the game's text is up on the field the
+ * canvas has the game's text size: larger pixels than the interface's own
+ * (5 window pixels against 3 in a 1080-row window).  What stays on screen
+ * across that change grew with the canvas and shrank again when the text
+ * went: the Dowsing Machine's card and the fast-forward badge.  Two scales
+ * with no common factor cannot share one canvas, so in such a frame these
+ * parts go on a second canvas at the interface's own scale, drawn as a
+ * frame with no text draws them, and the presenter lays it over the first
+ * (eidos_platform_set_ui_over).  They are then the same pixels with and
+ * without text.  eidos_ui_over gives that canvas: NULL in a frame with
+ * neither part, or with the canvas at the interface's own scale.
+ *
+ * The second canvas is not in the scene crossfade (fade_apply).  A part
+ * that is there before and after a change of scene stays as it is, which is
+ * what the crossfade of two equal pictures gives; one that first shows
+ * with the change is there at once, not over FADE_FRAMES frames.
+ */
+static EidosUiCanvas g_over;
+static int g_over_on;
+
+void eidos_ui_steady_card(const u8 *pic)
+{
+    g_st_card = pic;
+}
+
+const EidosUiCanvas *eidos_ui_over(void)
+{
+    return g_over_on ? &g_over : NULL;
+}
+
+/* Draws the frame's steady parts and the phone's controller.  The controller
+ * is one of them: its small buttons and its margins are sizes in canvas
+ * pixels too. */
+static void steady_over(const EidosUiFrame *in, EidosUiCanvas *cv)
+{
+    static u32 gen;
+    EidosUiCtx oc;
+    int kn = eidos_ui_scale(in->win_w, in->win_h), ow, oh;
+    int speed = g_st_speed;
+    const u8 *card = g_st_card;
+
+    g_st_speed = -1;
+    g_st_card = NULL;
+    g_over_on = 0;
+    if (cv->k <= kn || (speed < 0 && card == NULL && !eidos_ui_touchpad_on()) || in->win_w < 1 || in->win_h < 1) {
+        ui_touchpad_draw(&g_ctx, in, cv);       /* (on the canvas, as it is at the interface's own scale) */
+        return;
+    }
+    /* the canvas of a frame with no text (eidos_ui_frame's first ui_begin) */
+    ow = (in->win_w + kn - 1) / kn;
+    oh = (in->win_h + kn - 1) / kn;
+    if (g_over.rgba == NULL || g_over.w != ow || g_over.h != oh) {
+        u8 *p = (u8 *)realloc(g_over.rgba, (size_t)ow * (size_t)oh * 4);
+
+        if (p == NULL) {
+            ui_touchpad_draw(&g_ctx, in, cv);
+            return;
+        }
+        g_over.rgba = p;
+        g_over.w = ow;
+        g_over.h = oh;
+    }
+    g_over.k = kn;
+    memset(g_over.rgba, 0, (size_t)ow * (size_t)oh * 4);
+    /* (not ui_begin: it starts a frame, with the style's own hook) */
+    oc = g_ctx;
+    oc.canvas = &g_over;
+    oc.ox = oc.oy = 0;
+    oc.clip.x = oc.clip.y = 0;
+    oc.clip.w = ow;
+    oc.clip.h = oh;
+    oc.safe_l = in->safe_l > 0 ? (in->safe_l + kn - 1) / kn : 0;
+    oc.safe_t = in->safe_t > 0 ? (in->safe_t + kn - 1) / kn : 0;
+    oc.safe_r = in->safe_r > 0 ? (in->safe_r + kn - 1) / kn : 0;
+    oc.safe_b = in->safe_b > 0 ? (in->safe_b + kn - 1) / kn : 0;
+    if (speed >= 0) {
+        ui_speed_badge(&oc, ow - 6, 20, 0, speed);
+    }
+    if (card != NULL) {
+        eidos_ui_dowsing_card_draw(&oc, card);
+    }
+    g_over.generation = ++gen & 0x7FFFFFFFu;    /* (a new picture each frame: the badge and the card move) */
+    ui_touchpad_draw(&oc, in, &g_over);
+    g_over_on = 1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -4139,6 +4072,7 @@ void eidos_ui_game_frame(void)
     if (!eidos_ui_battle_only()) {
         debug_party();
         debug_held();
+        debug_spare();
         debug_warp();
         debug_beacons();
         debug_cutin();
@@ -4711,6 +4645,10 @@ static void set_safe(const EidosUiFrame *in)
     g_ctx.bar_top = -1;
 }
 
+#ifdef EIDOS_PS4
+int eidos_ps4_fps(void);     /* engine/platform/plat_sdlgpu.c */
+
+#endif
 void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
                     const EidosUiCanvas **canvas)
 {
@@ -4759,6 +4697,8 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     set_safe(in);
     read_mouse(in);
     touch_scroll_update();
+    g_st_speed = -1;                 /* steady_over: this frame's requests */
+    g_st_card = NULL;
     g_want_text = 0;
     g_want_objs = 0;
     g_want_3d = 0;
@@ -4940,7 +4880,8 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         r->run(&g_ctx, view, &f);
         try_overlay(&g_ctx);
         save_failing_notice(&g_ctx);
-        speed_badge(&g_ctx, r->name, in);
+        g_badge_kn = eidos_ui_scale(in->win_w, in->win_h);
+        speed_badge(&g_ctx, r->name);
         /* a mod's pop-up, under the speed badge (engine/ui/popup.c) */
         /* (not over the title screens, whose cards reach the top right in
          * some styles: the pop-ups wait for the game) */
@@ -5105,7 +5046,18 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         black_under(&g_canvas);
     }
     keep_prev(&g_canvas);
-    /* the phone's controller over all of it, never in the kept picture */
-    ui_touchpad_draw(&g_ctx, in, &g_canvas);
+    /* the phone's controller over all of it, never in the kept picture;
+     * with the frame's steady parts on the second canvas when the canvas
+     * has the game's text scale */
+    steady_over(in, &g_canvas);
+#ifdef EIDOS_PS4
+    if (eidos_settings_get(EIDOS_OPT_FPS) != 0) {
+        char t[16];
+
+        snprintf(t, sizeof t, "%d FPS", eidos_ps4_fps());
+        ui_fill(&g_ctx, 0, 0, ui_text_w(t, UI_FONT_SMALL) + 6, 13, UI_RAW(0x000000u), 170);
+        ui_text(&g_ctx, 3, ui_text_y(13, UI_FONT_SMALL), t, UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
+    }
+#endif
     *canvas = &g_canvas;
 }

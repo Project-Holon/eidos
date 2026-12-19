@@ -4989,6 +4989,172 @@
           "c_type": "u8"
         }
       ]
+    },
+    {
+      "id": 132,
+      "name": "battle.gimmick",
+      "category": "progress",
+      "since": 7,
+      "refusable": true,
+      "struct": "EidosBattleGimmick",
+      "c_struct": "BwBattleGimmick",
+      "size": 24,
+      "doc": "A Pokemon is about to use a battle gimmick its trainer chose with its move (docs/battle-gimmicks.md).",
+      "details": "`kind` is 1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's own.  `value` is what it gives: for Mega Evolution the form it takes. Refused, the Pokemon uses its move as it is and the trainer keeps the gimmick.  A changed `value` is the form taken. battle.gimmick_end (version 7): a gimmick that lasts ends (its turns are over or the Pokemon leaves the field).  The same payload.",
+      "where": "the port's gimmick step before the turn's first move (`stubs/ov/patch_ov093_btl_server_flow_gimmick.c`, in place of `BTL_SERVER_FLOW_ProcPreTurnMoveCheck`), once per Pokemon whose trainer chose a gimmick",
+      "refuse": "the Pokemon uses its move as it is, and the trainer keeps the gimmick",
+      "modify": "`value` (the Mega form taken)",
+      "fields": [
+        {
+          "name": "mon",
+          "type": "EidosMonRef",
+          "offset": 8,
+          "size": 8,
+          "count": null,
+          "writable": false,
+          "rule_name": "mon",
+          "doc": "the Pokemon",
+          "c_type": "BwMonRef"
+        },
+        {
+          "name": "kind",
+          "type": "uint16_t",
+          "offset": 16,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "kind",
+          "doc": "1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's own",
+          "c_type": "u16"
+        },
+        {
+          "name": "species",
+          "type": "uint16_t",
+          "offset": 18,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "species",
+          "doc": "its species",
+          "c_type": "u16"
+        },
+        {
+          "name": "value",
+          "type": "uint16_t",
+          "offset": 20,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "value",
+          "doc": "what the gimmick gives: for Mega Evolution the form taken (writable in `battle.gimmick`)",
+          "c_type": "u16"
+        },
+        {
+          "name": "side",
+          "type": "uint8_t",
+          "offset": 22,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "side",
+          "doc": "0 the player's side, 1 the opponent's",
+          "c_type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "uint8_t",
+          "offset": 23,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "pad",
+          "doc": "",
+          "c_type": "u8"
+        }
+      ]
+    },
+    {
+      "id": 133,
+      "name": "battle.gimmick_end",
+      "category": "progress",
+      "since": 7,
+      "refusable": false,
+      "struct": "EidosBattleGimmick",
+      "c_struct": "BwBattleGimmick",
+      "size": 24,
+      "doc": "A Pokemon is about to use a battle gimmick its trainer chose with its move (docs/battle-gimmicks.md).",
+      "details": "`kind` is 1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's own.  `value` is what it gives: for Mega Evolution the form it takes. Refused, the Pokemon uses its move as it is and the trainer keeps the gimmick.  A changed `value` is the form taken. battle.gimmick_end (version 7): a gimmick that lasts ends (its turns are over or the Pokemon leaves the field).  The same payload.",
+      "where": "a gimmick that lasts ends: its turns are over or the Pokemon leaves the field",
+      "refuse": null,
+      "modify": null,
+      "fields": [
+        {
+          "name": "mon",
+          "type": "EidosMonRef",
+          "offset": 8,
+          "size": 8,
+          "count": null,
+          "writable": false,
+          "rule_name": "mon",
+          "doc": "the Pokemon",
+          "c_type": "BwMonRef"
+        },
+        {
+          "name": "kind",
+          "type": "uint16_t",
+          "offset": 16,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "kind",
+          "doc": "1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's own",
+          "c_type": "u16"
+        },
+        {
+          "name": "species",
+          "type": "uint16_t",
+          "offset": 18,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "species",
+          "doc": "its species",
+          "c_type": "u16"
+        },
+        {
+          "name": "value",
+          "type": "uint16_t",
+          "offset": 20,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "value",
+          "doc": "what the gimmick gives: for Mega Evolution the form taken (writable in `battle.gimmick`)",
+          "c_type": "u16"
+        },
+        {
+          "name": "side",
+          "type": "uint8_t",
+          "offset": 22,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "side",
+          "doc": "0 the player's side, 1 the opponent's",
+          "c_type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "uint8_t",
+          "offset": 23,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "pad",
+          "doc": "",
+          "c_type": "u8"
+        }
+      ]
     }
   ]
 }

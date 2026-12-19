@@ -25,6 +25,9 @@ typedef struct BmapRemade {
 const BmapRemade *bmap_remade_find(const char *name);
 /* Entry i, or NULL past the last. */
 const BmapRemade *bmap_remade_at(unsigned i);
+/* Entry i of the things remade by their picture, in every map chunk whose mesh uses it (`name`: the picture's), or
+ * NULL past the last.  The builder gets that picture's draws only. */
+const BmapRemade *bmap_remade_picture_at(unsigned i);
 
 #ifdef __cplusplus
 }
