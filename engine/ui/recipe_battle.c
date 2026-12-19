@@ -3005,7 +3005,9 @@ static u32 bt_sig(const Bt *b, u32 kind)
     u32 s = (kind << 24) | ((u32)b->screen << 16);
 
     if (b->in != NULL) {
-        s ^= rd32(b->in, 0x68) & 0xFFFFu;
+        /* Include slotIndex (bits 19-20) so a rotation tap cancels its retry
+         * as soon as the slot changes on screen 5. */
+        s ^= rd32(b->in, 0x68) & 0x001FFFFFu;
     }
     return s;
 }
@@ -3667,6 +3669,7 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             } else if (slot_now != mv_slot) {
                 mv_slot = slot_now;
                 mv_start = in->frame;
+                mv_t_preview = -1;
             }
             mv_last = in->frame;
             g_mv_rise_t = (int)(in->frame - mv_start);
@@ -3773,7 +3776,7 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
                 rot_ring(c, g_rot_scr, k, r->x + (r->w - s) / 2, r->y + (r->h - s) / 2 - lift, s, 255);
             }
-            if (st & EIDOS_UI_CLICK) {
+            if ((st & EIDOS_UI_CLICK) && b.in[0x25A + 5 + k] != 0) {
                 tap_request(k == 0 ? 40 : 120, 172, bt_sig(&b, 2), in->frame);
             }
         }
