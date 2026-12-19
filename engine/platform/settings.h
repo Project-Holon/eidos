@@ -137,6 +137,8 @@ enum {
                                        1 always, 2 never                   */
     EIDOS_OPT_FPS,                  /* the frames shown a second, in the corner: 0 off (the default), 1 on */
 #endif
+    EIDOS_OPT_EXTRAS_EV_IV,         /* 0 off, 1 on: EV/IV pages and nature
+                                       stat/delta indicators in Summary */
     /* The game's own five options (the Game tab of the settings opened from
      * inside the game).  They are the save's, not settings.ini's: the model
      * holds no value for them, eidos_settings_get and _set go to the save's

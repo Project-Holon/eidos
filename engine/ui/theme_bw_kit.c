@@ -215,6 +215,13 @@ u32 rx_color(u32 rgb)
 {
     int r = chan(rgb, 16), g = chan(rgb, 8), b = chan(rgb, 0);
 
+    /* the stat a nature raises and the one it lowers (kit.h): each style's own red and blue, as fills */
+    if (rgb == UI_NAT_UP) {
+        return style() ? 0xE63C50u : 0xFF7B63u;
+    }
+    if (rgb == UI_NAT_DN) {
+        return style() ? 0x3C6EE6u : 0x73ADFFu;
+    }
     if (style()) {
         return accent_swap(rgb);        /* Harmonia: the DS's own colours */
     }
@@ -236,6 +243,22 @@ u32 rx_color(u32 rgb)
 /* Light letters on the white surface turn to ink. */
 void rx_text(u32 *rgb, s32 *shadow, u32 behind)
 {
+    /* a nature's raised and lowered stat keep their colour on every surface: strong on a light one
+     * (no shadow), pale on a dark one */
+    if (*rgb == UI_NAT_UP || *rgb == UI_NAT_DN) {
+        const int up = *rgb == UI_NAT_UP;
+
+        if (luma(behind) > 150) {
+            *rgb = up ? 0xC82038u : 0x2058C8u;
+            *shadow = -1;
+        } else {
+            *rgb = style() ? (up ? 0xFF8C94u : 0x94A5FFu) : (up ? 0xFF7B63u : 0x73ADFFu);
+            if (*shadow >= 0) {
+                *shadow = (s32)rx_color((u32)*shadow);
+            }
+        }
+        return;
+    }
     /* on a tone the chosen part is bright blue or red, not white: letters stay light on it */
     if (luma(behind) > (rx_tone_now() != NULL ? 215 : 170) && luma(*rgb) > 120) {
         *rgb = RX_INK;

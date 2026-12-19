@@ -33,6 +33,7 @@
 #include "port.h"
 #include "dsmem.h"
 #include "input.h"
+#include "settings.h"
 
 #define BW_WEAK __attribute__((weak))
 
@@ -388,7 +389,11 @@ static const char *strbuf_text(void *sb, char *out, int cap, int nl)
 
 enum {
     P_SPECIES = 0x05, P_ITEM = 0x06, P_OT_ID = 0x07, P_EXP = 0x08, P_FRIEND = 0x09,
-    P_ABILITY = 0x0A, P_MOVE1 = 0x36, P_PP1 = 0x3A, P_MAXPP1 = 0x42, P_IS_EGG = 0x4C,
+    P_ABILITY = 0x0A,
+    P_EV_HP = 0x0D, P_EV_ATK = 0x0E, P_EV_DEF = 0x0F, P_EV_SPE = 0x10, P_EV_SPA = 0x11, P_EV_SPD = 0x12,
+    P_MOVE1 = 0x36, P_PP1 = 0x3A, P_MAXPP1 = 0x42,
+    P_IV_HP = 0x46, P_IV_ATK = 0x47, P_IV_DEF = 0x48, P_IV_SPE = 0x49, P_IV_SPA = 0x4A, P_IV_SPD = 0x4B,
+    P_IS_EGG = 0x4C,
     P_GENDER = 0x6E, P_FORM = 0x6F, P_NATURE = 0x70, P_NICK = 0x74, P_OT_NAME = 0x8E,
     P_MET_LOC = 0x96, P_MET_LEVEL = 0x99, P_STATUS = 0x9D, P_LEVEL = 0x9E, P_HP = 0xA0,
     P_MAXHP = 0xA1, P_ATK = 0xA2, P_DEF = 0xA3, P_SPE = 0xA4, P_SPA = 0xA5, P_SPD = 0xA6,
@@ -1739,6 +1744,85 @@ static void draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
 
 /* ---- pages ---- */
 
+/* Nature helpers shared across Info, Skills, EV and IV summary views. */
+static int is_kosmos_theme(void)
+{
+    const UiThemeOps *th = ui_theme_active();
+
+    return th == NULL || th->id == NULL || strcmp(th->id, "kosmos") == 0;
+}
+
+static int ev_iv_enabled(void)
+{
+    return eidos_settings_get(EIDOS_OPT_EXTRAS_EV_IV) != 0;
+}
+
+/* The colour of a stat the nature raises (sign > 0) or lowers (sign < 0): the kit's two nature colours, which
+ * each style gives its own shades (kit.h). */
+static u32 nature_stat_color(int sign, u32 neutral)
+{
+    return sign > 0 ? UI_NAT_UP : sign < 0 ? UI_NAT_DN : neutral;
+}
+
+/* Nature sign for stat_slot (0=HP, 1=Atk, 2=Def, 3=SpA, 4=SpD, 5=Spe). */
+static int nature_stat_sign(u32 nature, int stat_slot)
+{
+    static const int k_nat_map[6] = { -1, 0, 1, 3, 4, 2 };
+    int up, dn, m;
+
+    if (nature >= 25u || stat_slot < 0 || stat_slot >= 6) return 0;
+    m = k_nat_map[stat_slot];
+    if (m < 0) return 0;
+    up = (int)(nature / 5u);
+    dn = (int)(nature % 5u);
+    if (up == dn) return 0;
+    return m == up ? 1 : (m == dn ? -1 : 0);
+}
+
+/* Neutral (pre-nature) stat value and absolute delta from nature. */
+static u32 nature_stat_base(u32 val, int sign)
+{
+    if (sign > 0) return (val * 10u + 10u) / 11u;
+    if (sign < 0) return (val * 10u + 8u) / 9u;
+    return val;
+}
+
+/* What the nature adds to or takes from one stat (stat_slot: 0=HP, 1=Atk, 2=Def, 3=SpA, 4=SpD, 5=Spe), as
+ * "+31" or "-22" in `out`; the sign, 0 (and an empty `out`) when the nature leaves the stat as it is. */
+static int nature_delta_text(void *mon, int stat_slot, char *out, int size)
+{
+    static const u32 k_id[6] = { 0, P_ATK, P_DEF, P_SPA, P_SPD, P_SPE };
+    int sign = nature_stat_sign(pv(mon, P_NATURE), stat_slot);
+    u32 v, base;
+
+    out[0] = '\0';
+    if (sign == 0) {
+        return 0;
+    }
+    v = pv(mon, k_id[stat_slot]);
+    base = nature_stat_base(v, sign);
+    if (sign > 0) {
+        snprintf(out, (size_t)size, "+%d", v > base ? (int)(v - base) : 0);
+    } else {
+        snprintf(out, (size_t)size, "-%d", base > v ? (int)(base - v) : 0);
+    }
+    return sign;
+}
+
+/* The nature's name, right-aligned at rx (the EV and IV pages' headers; what it does to the stats stands at
+ * the stats themselves). */
+static void draw_nature_name(EidosUiCtx *c, void *mon, int rx, int y)
+{
+    char nat[48];
+
+    nat[0] = '\0';
+    (void)msg_text(BANK_NATURE, pv(mon, P_NATURE), nat, (int)sizeof nat, 0);
+    if (nat[0] != '\0') {
+        ui_text(c, rx - ui_text_w(nat, UI_FONT_SMALL), y, nat, UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
+    }
+}
+
+/* Info page: OT, ID, EXP, nature and met text. */
 static void draw_info_page(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, int h)
 {
     char tmp[128], lab[48], val[80];
@@ -1782,7 +1866,7 @@ static void draw_info_page(EidosUiCtx *c, const SummaryView *s, int x, int y, in
                (int)(next - cur));
     }
     yy += 14;
-    /* nature, and where it was met */
+    /* nature, deltas, and where it was met */
     (void)msg_text(BANK_NATURE, pv(s->mon, P_NATURE), val, (int)sizeof val, 0);
     snprintf(tmp, sizeof tmp, ui_trf("%s nature."), val);
     ui_text(c, x + 8, yy + ui_text_y(14, UI_FONT_LARGE), tmp, UI_WHITE, UI_EDGE,
@@ -1937,12 +2021,104 @@ static int draw_stats(EidosUiCtx *c, const SummaryView *s, int x, int y, int col
             maxstat = (int)pv(s->mon, stat_id[i]);
         }
     }
-    for (i = 0; i < 5; i++) {
-        u32 v = pv(s->mon, stat_id[i]);
+    {
+        u32 nature = pv(s->mon, P_NATURE);
+        int den = maxstat * 3 / 2;
+        int show_nat = ev_iv_enabled();
+        int kosmos = show_nat && is_kosmos_theme();
+        int bw = colw - 92;
 
-        (void)msg_text(BANK_SUMMARY, 111 + (u32)i, lab, (int)sizeof lab, 0);
-        ui_stat_row(c, x, yy, colw, lab, (int)v, (int)v, maxstat * 3 / 2, UI_SKY);
-        yy += pitch;
+        for (i = 0; i < 5; i++) {
+            u32 v = pv(s->mon, stat_id[i]);
+            int sign = show_nat ? nature_stat_sign(nature, i + 1) : 0;
+            u32 base = nature_stat_base(v, sign);
+            int bar_num = sign > 0 ? (int)base : (int)v;
+
+            (void)msg_text(BANK_SUMMARY, 111 + (u32)i, lab, (int)sizeof lab, 0);
+            if (kosmos) {
+                /* Kosmos: label + value on top, full-width stat bar along the bottom edge */
+                int bx = x + 4, bbw = colw - 8;
+
+                snprintf(val, sizeof val, "%u", (unsigned)v);
+                ui_panel(c, x, yy, colw, 16, UI_CUT_TL | UI_CUT_BR, 3, UI_BODY2, UI_EDGE, 255);
+                ui_text(c, x + 5, yy + 2, lab, UI_GREY, UI_EDGE, UI_FONT_SMALL, 1);
+                if (sign != 0) {
+                    /* what the nature adds or takes, beside the stat's name */
+                    int sx = x + 5 + ui_text_w(lab, UI_FONT_SMALL) + 3;
+                    char delta[12];
+
+                    (void)nature_delta_text(s->mon, i + 1, delta, (int)sizeof delta);
+                    ui_text(c, sx, yy + 2, delta, nature_stat_color(sign, UI_LIGHT), UI_EDGE, UI_FONT_SMALL, 1);
+                }
+                ui_text(c, x + colw - 5 - ui_text_w(val, UI_FONT_SMALL), yy + 2,
+                        val, UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
+                if (bbw > 4 && den > 0) {
+                    int fw_v = (int)((long)bbw * ((int)v > den ? den : (int)v) / den);
+                    int fw_b = (int)((long)bbw * ((int)base > den ? den : (int)base) / den);
+                    int fw_main = sign > 0 ? fw_b : fw_v;
+
+                    if (fw_v < 1) fw_v = 1;
+                    if (fw_b < 1) fw_b = 1;
+                    if (fw_main < 1) fw_main = 1;
+                    ui_fill(c, bx, yy + 12, bbw, 3, UI_BODY, 255);
+                    ui_fill(c, bx, yy + 12, fw_main, 3, UI_SKY, 255);
+                    if (sign > 0) {
+                        int gw = fw_v - fw_b;
+
+                        if (gw < 2) gw = 2;
+                        if (fw_b + gw > bbw) gw = bbw - fw_b;
+                        if (gw > 0) {
+                            ui_fill(c, bx + fw_b, yy + 12, gw, 3, UI_NAT_UP, 255);
+                        }
+                    } else if (sign < 0) {
+                        int lw = fw_b - fw_v;
+
+                        if (lw < 2) lw = 2;
+                        if (fw_v + lw > bbw) lw = bbw - fw_v;
+                        if (lw > 0) {
+                            ui_fill(c, bx + fw_v, yy + 12, lw, 3, UI_NAT_DN, 150);
+                        }
+                    }
+                }
+            } else {
+                ui_stat_row(c, x, yy, colw, lab, (int)v, bar_num, den, UI_SKY);
+                if (sign != 0) {
+                    /* what the nature adds or takes, beside the stat's name */
+                    int sx = x + 6 + ui_text_w(lab, UI_FONT_MEDIUM) + 2;
+                    int sy = yy + ui_text_y(15, UI_FONT_SMALL);
+                    char delta[12];
+
+                    (void)nature_delta_text(s->mon, i + 1, delta, (int)sizeof delta);
+                    ui_text(c, sx, sy, delta, nature_stat_color(sign, UI_LIGHT), UI_EDGE, UI_FONT_SMALL, 1);
+                    if (bw >= 4 && den > 0) {
+                        int inner = bw - 2;
+                        int fw_v = (int)((long)inner * ((int)v > den ? den : (int)v) / den);
+                        int fw_b = (int)((long)inner * ((int)base > den ? den : (int)base) / den);
+
+                        if (fw_v < 1) fw_v = 1;
+                        if (fw_b < 1) fw_b = 1;
+                        if (sign > 0) {
+                            int gw = fw_v - fw_b;
+
+                            if (gw < 2) gw = 2;
+                            if (fw_b + gw > inner) gw = inner - fw_b;
+                            if (gw > 0) {
+                                ui_fill(c, x + 85 + fw_b, yy + 6, gw, 3, UI_NAT_UP, 255);
+                            }
+                        } else {
+                            int lw = fw_b - fw_v;
+
+                            if (lw < 2) lw = 2;
+                            if (fw_v + lw > inner) lw = inner - fw_v;
+                            if (lw > 0) {
+                                ui_fill(c, x + 85 + fw_v, yy + 6, lw, 3, UI_NAT_DN, 150);
+                            }
+                        }
+                    }
+                }
+            }
+            yy += pitch;
+        }
     }
     return yy;
 }
@@ -2339,6 +2515,353 @@ static void forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int
     draw_hints(c, picking ? hints_pick : hints_list, keys, 2);
 }
 
+/* EV list and IV hexagon pages for the Summary screen. */
+static int g_eviv_page = 0;     /* 0 = standard, 1 = EV, 2 = IV */
+
+/* Scanline fill for a 6-vertex polygon using ui_fill (theme-aware & clipped). */
+static void draw_filled_poly6(EidosUiCtx *c, const int px[6], const int py[6], u32 rgb, int alpha)
+{
+    int min_y = py[0], max_y = py[0], i, sy;
+
+    for (i = 1; i < 6; i++) {
+        if (py[i] < min_y) min_y = py[i];
+        if (py[i] > max_y) max_y = py[i];
+    }
+    for (sy = min_y; sy <= max_y; sy++) {
+        int xs[6], nx = 0, j;
+
+        for (i = 0; i < 6; i++) {
+            int k = (i + 1) % 6;
+            int y0 = py[i], y1 = py[k];
+            int x0 = px[i], x1 = px[k];
+
+            if ((y0 <= sy && y1 > sy) || (y1 <= sy && y0 > sy)) {
+                int x = x0 + (sy - y0) * (x1 - x0) / (y1 - y0);
+
+                if (nx < 6) {
+                    xs[nx++] = x;
+                }
+            }
+        }
+        /* insertion sort intersections */
+        for (i = 1; i < nx; i++) {
+            int key = xs[i];
+
+            j = i - 1;
+            while (j >= 0 && xs[j] > key) {
+                xs[j + 1] = xs[j];
+                j--;
+            }
+            xs[j + 1] = key;
+        }
+        for (i = 0; i + 1 < nx; i += 2) {
+            int w = xs[i + 1] - xs[i] + 1;
+
+            if (w > 0) {
+                ui_fill(c, xs[i], sy, w, 1, rgb, alpha);
+            }
+        }
+    }
+}
+
+/* EV list page (0..252 bars, 0..510 total). */
+static void draw_ev_page(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, int h)
+{
+    static const u32 k_ev_id[6] = {
+        P_EV_HP, P_EV_ATK, P_EV_DEF, P_EV_SPA, P_EV_SPD, P_EV_SPE
+    };
+    static const int k_msg_id[6] = { -1, 111, 112, 113, 114, 115 };
+    u32 ev[6], total = 0;
+    char hdr[48], val[32], delta[6][12];
+    int i, yy, avail_h, row_h, bar_x, bar_w, label_w = 0, val_w, sign[6], under;
+
+    ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 5, UI_BODY2, UI_EDGE, 255);
+    ui_text(c, x + 8, y + 5, "EV", UI_SKY, UI_EDGE, UI_FONT_LARGE, 1);
+    draw_nature_name(c, s->mon, x + w - 8, y + 7);
+    ui_line(c, x + 6, y + 19, x + w - 7, y + 19, UI_EDGE, 255);
+
+    avail_h = h - 22 - 26;
+    row_h = avail_h / 6;
+    if (row_h < 13) row_h = 13;
+    if (row_h > 34) row_h = 34;
+    /* what the nature adds to or takes from a stat stands at that stat's name: under it where a row has the
+     * height for two lines, else after it */
+    under = row_h >= 24;
+
+    for (i = 0; i < 6; i++) {
+        char lab[32];
+        int lw;
+
+        sign[i] = nature_delta_text(s->mon, i, delta[i], (int)sizeof delta[i]);
+        ev[i] = pv(s->mon, k_ev_id[i]);
+        if (ev[i] > 255u) ev[i] = 255u;
+        total += ev[i];
+        if (k_msg_id[i] < 0) {
+            snprintf(lab, sizeof lab, "%s", ui_tr("HP"));
+        } else {
+            (void)msg_text(BANK_SUMMARY, (u32)k_msg_id[i], lab, (int)sizeof lab, 0);
+        }
+        lw = ui_text_w(lab, UI_FONT_SMALL) + 6;
+        if (sign[i] != 0 && !under) {
+            lw += ui_text_w(delta[i], UI_FONT_SMALL) + 4;
+        }
+        if (lw > label_w) label_w = lw;
+    }
+    if (label_w > w * 40 / 100) label_w = w * 40 / 100;
+
+    val_w = ui_text_w("252", UI_FONT_SMALL) + 4;
+    bar_x = x + 8 + label_w + 4;
+    bar_w = w - (bar_x - x) - val_w - 10;
+    if (bar_w < 24) bar_w = 24;
+
+    yy = y + 22 + (avail_h - row_h * 6) / 2;
+
+    for (i = 0; i < 6; i++) {
+        char lab[32];
+        u32 bcol = ev[i] >= 252u ? UI_CYAN : UI_SKY;
+        u32 vcol = ev[i] >= 252u ? UI_CYAN : (ev[i] > 0u ? UI_WHITE : UI_GREY);
+        int bar_h = h >= 180 ? 8 : 6;
+        int fill_w = (int)((ev[i] > 252u ? 252u : ev[i]) * (u32)(bar_w - 2) / 252u);
+        int by = yy + (row_h - bar_h) / 2;
+        int ty = yy + ui_text_y(row_h, UI_FONT_SMALL);
+
+        if (k_msg_id[i] < 0) {
+            snprintf(lab, sizeof lab, "%s", ui_tr("HP"));
+        } else {
+            (void)msg_text(BANK_SUMMARY, (u32)k_msg_id[i], lab, (int)sizeof lab, 0);
+        }
+        if (sign[i] != 0 && under) {
+            ui_text(c, x + 8, ty - 5, lab, nature_stat_color(sign[i], UI_LIGHT), UI_EDGE, UI_FONT_SMALL, 1);
+            ui_text(c, x + 8, ty + 5, delta[i], nature_stat_color(sign[i], UI_LIGHT), UI_EDGE, UI_FONT_SMALL, 1);
+        } else {
+            ui_text(c, x + 8, ty, lab, nature_stat_color(sign[i], UI_LIGHT), UI_EDGE, UI_FONT_SMALL, 1);
+            if (sign[i] != 0) {
+                ui_text(c, x + 8 + ui_text_w(lab, UI_FONT_SMALL) + 4, ty, delta[i],
+                        nature_stat_color(sign[i], UI_LIGHT), UI_EDGE, UI_FONT_SMALL, 1);
+            }
+        }
+
+        ui_fill(c, bar_x, by, bar_w, bar_h, UI_BODY, 255);
+        ui_line(c, bar_x, by, bar_x + bar_w - 1, by, UI_EDGE, 255);
+        ui_line(c, bar_x, by + bar_h - 1, bar_x + bar_w - 1, by + bar_h - 1, UI_EDGE, 255);
+        ui_line(c, bar_x, by, bar_x, by + bar_h - 1, UI_EDGE, 255);
+        ui_line(c, bar_x + bar_w - 1, by, bar_x + bar_w - 1, by + bar_h - 1, UI_EDGE, 255);
+        if (fill_w > 0) {
+            ui_fill(c, bar_x + 1, by + 1, fill_w, bar_h - 2, bcol, 255);
+        }
+
+        snprintf(val, sizeof val, "%u", (unsigned)ev[i]);
+        ui_text(c, x + w - 8 - ui_text_w(val, UI_FONT_SMALL), ty, val, vcol, UI_EDGE, UI_FONT_SMALL, 1);
+        yy += row_h;
+    }
+
+    /* Footer: total EV / 510 + remaining */
+    {
+        int fy = y + h - 22;
+        u32 clamped = total > 510u ? 510u : total;
+        u32 rem = 510u - clamped;
+        int tw_bar = w - 16;
+        int fw = (int)(clamped * (u32)(tw_bar - 2) / 510u);
+
+        ui_line(c, x + 6, fy, x + w - 7, fy, UI_EDGE, 255);
+        snprintf(hdr, sizeof hdr, "TOT %u/510", (unsigned)total);
+        snprintf(val, sizeof val, "%s %u", ui_tr("Left"), (unsigned)rem);
+        ui_text(c, x + 8, fy + 3, hdr, clamped >= 510u ? UI_CYAN : UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
+        ui_text(c, x + w - 8 - ui_text_w(val, UI_FONT_SMALL), fy + 3, val, UI_GREY, UI_EDGE, UI_FONT_SMALL, 1);
+        ui_fill(c, x + 8, fy + 14, tw_bar, 5, UI_BODY, 255);
+        if (fw > 0) {
+            ui_fill(c, x + 9, fy + 15, fw, 3, clamped >= 510u ? UI_CYAN : UI_SKY, 255);
+        }
+    }
+}
+
+/* IV hexagon radar chart with exterior labels and values.  `beside`: it stands beside the EV list on one page
+ * (a wide screen): the nature is in the EV list's header alone and the foot has the EV list's own lines. */
+static void draw_iv_page(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, int h, int beside)
+{
+    static const u32 k_iv_id[6] = {
+        P_IV_HP, P_IV_ATK, P_IV_DEF, P_IV_SPE, P_IV_SPD, P_IV_SPA
+    };
+    static const char *const k_short[6] = { "HP", "ATK", "DEF", "SPE", "SPD", "SPA" };
+    static const float k_dx[6] = {  0.0f,  0.8660254f,  0.8660254f,  0.0f, -0.8660254f, -0.8660254f };
+    static const float k_dy[6] = { -1.0f, -0.5f,        0.5f,       1.0f,  0.5f,       -0.5f       };
+    u32 iv[6], total = 0;
+    int ox[6], oy[6], mx[6], my[6], vx[6], vy[6];
+    int i, cx0, cy0, plot_top, plot_bot, plot_h, rad, side_m;
+    char foot[48];
+
+    ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 5, UI_BODY2, UI_EDGE, 255);
+    ui_text(c, x + 8, y + 5, "IV", UI_SKY, UI_EDGE, UI_FONT_LARGE, 1);
+    if (!beside) {
+        draw_nature_name(c, s->mon, x + w - 8, y + 7);
+    }
+    ui_line(c, x + 6, y + 19, x + w - 7, y + 19, UI_EDGE, 255);
+
+    for (i = 0; i < 6; i++) {
+        iv[i] = pv(s->mon, k_iv_id[i]);
+        if (iv[i] > 31u) iv[i] = 31u;
+        total += iv[i];
+    }
+
+    {
+        int kosmos = is_kosmos_theme();
+
+        plot_top = y + 21;
+        plot_bot = kosmos ? (y + h - 4) : beside ? (y + h - 22) : (y + h - 18);
+        plot_h = plot_bot - plot_top;
+        cx0 = kosmos ? (x + w / 2 + 22) : (x + w / 2);
+        cy0 = plot_top + plot_h / 2;
+
+        side_m = ui_text_w("SPA 31", UI_FONT_SMALL) + 10;
+        rad = (plot_h - (kosmos ? 30 : 38)) / 2;
+        {
+            int avail_r = kosmos ? (x + w - 4 - cx0 - side_m) : (w / 2 - side_m);
+            int rad_w = (int)((float)avail_r / 0.8660254f);
+
+            if (rad_w < rad) rad = rad_w;
+        }
+        if (rad < 16) rad = 16;
+
+        for (i = 0; i < 6; i++) {
+            float vr = ((float)iv[i] / 31.0f) * (float)rad;
+
+            if (vr < 2.0f) vr = 2.0f;
+            ox[i] = cx0 + (int)(k_dx[i] * (float)rad + (k_dx[i] >= 0 ? 0.5f : -0.5f));
+            oy[i] = cy0 + (int)(k_dy[i] * (float)rad + (k_dy[i] >= 0 ? 0.5f : -0.5f));
+            mx[i] = cx0 + (int)(k_dx[i] * (float)rad * 0.5f + (k_dx[i] >= 0 ? 0.5f : -0.5f));
+            my[i] = cy0 + (int)(k_dy[i] * (float)rad * 0.5f + (k_dy[i] >= 0 ? 0.5f : -0.5f));
+            vx[i] = cx0 + (int)(k_dx[i] * vr + (k_dx[i] >= 0 ? 0.5f : -0.5f));
+            vy[i] = cy0 + (int)(k_dy[i] * vr + (k_dy[i] >= 0 ? 0.5f : -0.5f));
+        }
+
+        for (i = 0; i < 6; i++) {
+            int next = (i + 1) % 6;
+
+            ui_line(c, cx0, cy0, ox[i], oy[i], UI_EDGE, 255);
+            ui_line(c, mx[i], my[i], mx[next], my[next], UI_EDGE, 180);
+            ui_line(c, ox[i], oy[i], ox[next], oy[next], UI_EDGE2, 255);
+        }
+
+        draw_filled_poly6(c, vx, vy, UI_SKY, 100);
+        for (i = 0; i < 6; i++) {
+            int next = (i + 1) % 6;
+
+            ui_line(c, vx[i], vy[i], vx[next], vy[next], UI_CYAN, 255);
+        }
+        for (i = 0; i < 6; i++) {
+            u32 dcol = iv[i] == 31u ? UI_MON : UI_CYAN;
+
+            ui_ellipse(c, vx[i] - 1, vy[i] - 1, 3, 3, dcol, dcol, 255);
+        }
+
+        for (i = 0; i < 6; i++) {
+            u32 ncol = iv[i] == 31u ? UI_CYAN : (iv[i] == 0u ? UI_GREY : UI_WHITE);
+            char num[8];
+            int lw, nw, gap = 3, tot_w, lx, ly;
+
+            snprintf(num, sizeof num, "%u", (unsigned)iv[i]);
+            lw = ui_text_w(k_short[i], UI_FONT_SMALL);
+            nw = ui_text_w(num, UI_FONT_SMALL);
+            tot_w = lw + gap + nw;
+
+            if (i == 0) {
+                lx = ox[0] - tot_w / 2;
+                ly = oy[0] - 12;
+            } else if (i == 3) {
+                lx = ox[3] - tot_w / 2;
+                ly = oy[3] + 4;
+            } else if (i == 1 || i == 2) {
+                lx = ox[i] + 6;
+                ly = oy[i] - 4;
+            } else {
+                lx = ox[i] - 6 - tot_w;
+                ly = oy[i] - 4;
+            }
+            if (lx < x + 4) lx = x + 4;
+            if (lx + tot_w > x + w - 4) lx = x + w - 4 - tot_w;
+            {
+                /* the stat's name in the nature's colour (the chart's order: HP, Atk, Def, Spe, SpD, SpA) */
+                static const int k_slot[6] = { 0, 1, 2, 5, 4, 3 };
+                int sg = nature_stat_sign(pv(s->mon, P_NATURE), k_slot[i]);
+
+                ui_text(c, lx, ly, k_short[i], nature_stat_color(sg, UI_LIGHT), UI_EDGE, UI_FONT_SMALL, 1);
+            }
+            ui_text(c, lx + lw + gap, ly, num, ncol, UI_EDGE, UI_FONT_SMALL, 1);
+        }
+
+        if (kosmos) {
+            /* Side total box on the left so the hexagon uses the full vertical height */
+            int bx = x + 8, bw_side = 52, bh_side = 28, by = cy0 - bh_side / 2;
+
+            ui_panel(c, bx, by, bw_side, bh_side, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY, UI_EDGE, 255);
+            ui_text(c, bx + (bw_side - ui_text_w("TOT IV", UI_FONT_SMALL)) / 2, by + 4,
+                    "TOT IV", UI_GREY, UI_EDGE, UI_FONT_SMALL, 1);
+            snprintf(foot, sizeof foot, "%u/186", (unsigned)total);
+            ui_text(c, bx + (bw_side - ui_text_w(foot, UI_FONT_SMALL)) / 2, by + 16,
+                    foot, total >= 186u ? UI_CYAN : UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
+        } else if (beside) {
+            /* the EV list's foot: the total on the left, its bar under it */
+            int tw_bar = w - 16;
+            int fw = (int)(total * (u32)(tw_bar - 2) / 186u);
+
+            ui_line(c, x + 6, plot_bot, x + w - 7, plot_bot, UI_EDGE, 255);
+            snprintf(foot, sizeof foot, "TOT %u/186", (unsigned)total);
+            ui_text(c, x + 8, plot_bot + 3, foot, total >= 186u ? UI_CYAN : UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
+            ui_fill(c, x + 8, plot_bot + 14, tw_bar, 5, UI_BODY, 255);
+            if (fw > 0) {
+                ui_fill(c, x + 9, plot_bot + 15, fw, 3, total >= 186u ? UI_CYAN : UI_SKY, 255);
+            }
+        } else {
+            ui_line(c, x + 6, plot_bot, x + w - 7, plot_bot, UI_EDGE, 255);
+            snprintf(foot, sizeof foot, "TOT IV  %u / 186", (unsigned)total);
+            ui_text(c, x + (w - ui_text_w(foot, UI_FONT_SMALL)) / 2, plot_bot + 4,
+                    foot, total >= 186u ? UI_CYAN : UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
+        }
+    }
+}
+
+/* Step across all available summary pages (including EV & IV when active)
+ * without ever skipping SKILLS or RIBBONS. */
+static void summary_step_page(const SummaryView *s, int one_screen, int dir)
+{
+    static const int k_tap_x[3] = { 20, 60, 100 };
+    int pages[5], np = 0, cur_i = 0, cur_code, i, next_code;
+
+    if (one_screen) {
+        pages[np++] = 1;                /* fused SUMMARY (backed by SKILLS=1) */
+    } else {
+        pages[np++] = 0;                /* INFO */
+        pages[np++] = 1;                /* SKILLS */
+    }
+    if (s->has_ribbon) {
+        pages[np++] = 2;                /* RIBBONS */
+    }
+    pages[np++] = 101;                  /* EV (a wide screen: EV and IV on one page) */
+    if (!one_screen) {
+        pages[np++] = 102;              /* IV */
+    }
+
+    cur_code = g_eviv_page == 1 ? 101 : g_eviv_page == 2 ? 102
+             : (one_screen && s->page <= 1 ? 1 : (int)s->page);
+    for (i = 0; i < np; i++) {
+        if (pages[i] == cur_code) {
+            cur_i = i;
+            break;
+        }
+    }
+    next_code = pages[(cur_i + dir + np) % np];
+    if (next_code == 101) {
+        g_eviv_page = 1;
+    } else if (next_code == 102) {
+        g_eviv_page = 2;
+    } else {
+        g_eviv_page = 0;
+        if (next_code != (int)s->page) {
+            eidos_ui_tap(k_tap_x[next_code], 180, 3);
+        }
+    }
+}
+
 /* The Pokemon after `dir` that the game would step to (it skips empty
  * entries and, on the ribbon page, Pokemon without ribbons); the screen's
  * own up and down handle it, so the recipe only presses the keys. */
@@ -2386,31 +2909,48 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     /* a theme's wide screen holds INFO and SKILLS together when it has the
      * width for both */
     one_screen = wide_frame && c->canvas->w >= 600;
-    /* L and R turn the pages (the game's own keys for it are left and right) */
     {
-        BwInputState st;
-        u32 now, edge;
+        int eviv_on = ev_iv_enabled() && !s.egg && s.mode != 2;
 
-        bw_input_current(&st);
-        now = in->buttons | st.buttons;
-        edge = now & ~g_prev_buttons;
-        g_prev_buttons = now;
-        if (s.seq == 4 && s.input_enabled && s.mode != 2) {
-            /* the pages turn with L and R alone: the arrows' left and right
-             * (the game's own keys for it) are not offered twice */
-            eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
-            if (one_screen && !s.egg) {
-                /* INFO and SKILLS are one page: the keys go between it and
-                 * the ribbons, when it has any (the game's own page buttons) */
-                if ((edge & (BW_KEY_R | BW_KEY_L)) && s.has_ribbon) {
-                    eidos_ui_tap(s.page == 2 ? 60 : 100, 180, 3);       /* (back to SKILLS: the fused page's own) */
+        if (!eviv_on) {
+            g_eviv_page = 0;
+        }
+        if (one_screen && g_eviv_page == 2) {
+            g_eviv_page = 1;        /* a wide screen has EV and IV on one page */
+        }
+        /* L and R turn the pages (the game's own keys for it are left and right) */
+        {
+            BwInputState st;
+            u32 now, edge;
+
+            bw_input_current(&st);
+            now = in->buttons | st.buttons;
+            edge = now & ~g_prev_buttons;
+            g_prev_buttons = now;
+            if (s.seq == 4 && s.input_enabled && s.mode != 2) {
+                /* the pages turn with L and R alone: the arrows' left and right
+                 * (the game's own keys for it) are not offered twice */
+                eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
+                if (g_eviv_page != 0) {
+                    /* the game under an EV or IV page stands on its SKILLS page,
+                     * where A picks a move nobody sees */
+                    eidos_ui_take_keys(BW_KEY_A);
                 }
-            } else {
-                if (edge & BW_KEY_R) eidos_ui_press(BW_KEY_RIGHT, 2);
-                if (edge & BW_KEY_L) eidos_ui_press(BW_KEY_LEFT, 2);
+                if (eviv_on) {
+                    if (edge & BW_KEY_R) summary_step_page(&s, one_screen, 1);
+                    if (edge & BW_KEY_L) summary_step_page(&s, one_screen, -1);
+                } else if (one_screen && !s.egg) {
+                    /* INFO and SKILLS are one page: the keys go between it and
+                     * the ribbons, when it has any (the game's own page buttons) */
+                    if ((edge & (BW_KEY_R | BW_KEY_L)) && s.has_ribbon) {
+                        eidos_ui_tap(s.page == 2 ? 60 : 100, 180, 3);       /* (back to SKILLS: the fused page's own) */
+                    }
+                } else {
+                    if (edge & BW_KEY_R) eidos_ui_press(BW_KEY_RIGHT, 2);
+                    if (edge & BW_KEY_L) eidos_ui_press(BW_KEY_LEFT, 2);
+                }
             }
         }
-    }
 
     /* A theme's fused page shows INFO and SKILLS as one, and the game under it stood on its INFO page, where A and a
      * click on a move do nothing: a move is chosen and moved on the game's SKILLS page, so the moves' order could
@@ -2428,6 +2968,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
 
     page_idx = s.page;
     snprintf(sub, sizeof sub, "%s",
+             g_eviv_page == 1 ? (one_screen ? "EV / IV" : "EV") : g_eviv_page == 2 ? "IV" :
              ui_tr(s.mode == 2 ? "FORGET A MOVE" : one_screen && page_idx <= 1 && !s.egg ? "" :
              page_idx == 0 ? "INFO" : page_idx == 1 ? "SKILLS" :
              page_idx == 2 ? "RIBBONS" : "MOVES"));
@@ -2441,39 +2982,67 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         return;
     }
 
-    /* the Pokemon arrows, on the title bar */
-    if (s.max > 1 && s.mode != 2) {
-        int ax = mx + mw - 8 - 44, ay = my + 4 + 3;
-        EidosUiRect rp, rn;
-        int hp, hn;
+    /* the Pokemon arrows (up/down) and EV/IV page arrows (left/right), on the title bar */
+    {
+        int right_edge = mx + mw - 8;
+        int ay = my + 4 + 3;
 
-        rp.x = ax; rp.y = ay; rp.w = 20; rp.h = 15;
-        rn.x = ax + 22; rn.y = ay; rn.w = 20; rn.h = 15;
-        hp = eidos_ui_hit(rp);
-        hn = eidos_ui_hit(rn);
-        ui_fill(c, rp.x, rp.y, rp.w, rp.h, (hp & EIDOS_UI_HOVER) ? UI_EDGE : UI_BODY2, 255);
-        ui_fill(c, rn.x, rn.y, rn.w, rn.h, (hn & EIDOS_UI_HOVER) ? UI_EDGE : UI_BODY2, 255);
-        ui_text(c, rp.x + 5, rp.y + ui_text_y(15, UI_FONT_SMALL), "\xE2\x86\x91", UI_WHITE,
-                UI_EDGE, UI_FONT_SMALL, 1);
-        ui_text(c, rn.x + 5, rn.y + ui_text_y(15, UI_FONT_SMALL), "\xE2\x86\x93", UI_WHITE,
-                UI_EDGE, UI_FONT_SMALL, 1);
-        ui_text(c, ax - 6 - ui_text_w(right, UI_FONT_LARGE), my + 4 + ui_text_y(19, UI_FONT_LARGE),
-                right, UI_LIGHT, UI_EDGE, UI_FONT_LARGE, 1);
-        if (s.seq == 4 && s.input_enabled && (hp & EIDOS_UI_CLICK)) eidos_ui_tap(156, 180, 3);
-        if (s.seq == 4 && s.input_enabled && (hn & EIDOS_UI_CLICK)) eidos_ui_tap(180, 180, 3);
-        if (s.seq == 4 && s.input_enabled && s.page != 2 && eidos_ui_wheel((EidosUiRect){ mx, my, mw, mh }) != 0) {
-            /* the wheel steps through the Pokemon */
-            int wh = eidos_ui_wheel((EidosUiRect){ mx, my, mw, mh });
+        if (s.max > 1 && s.mode != 2) {
+            int ax = right_edge - 44;
+            EidosUiRect rp, rn;
+            int hp, hn, cnt_w = ui_text_w(right, UI_FONT_LARGE);
 
-            if (wh > 0) eidos_ui_tap(156, 180, 3);
-            else if (wh < 0) eidos_ui_tap(180, 180, 3);
+            rp.x = ax; rp.y = ay; rp.w = 20; rp.h = 15;
+            rn.x = ax + 22; rn.y = ay; rn.w = 20; rn.h = 15;
+            hp = eidos_ui_hit(rp);
+            hn = eidos_ui_hit(rn);
+            ui_fill(c, rp.x, rp.y, rp.w, rp.h, (hp & EIDOS_UI_HOVER) ? UI_EDGE : UI_BODY2, 255);
+            ui_fill(c, rn.x, rn.y, rn.w, rn.h, (hn & EIDOS_UI_HOVER) ? UI_EDGE : UI_BODY2, 255);
+            ui_text(c, rp.x + 5, rp.y + ui_text_y(15, UI_FONT_SMALL), "\xE2\x86\x91", UI_WHITE,
+                    UI_EDGE, UI_FONT_SMALL, 1);
+            ui_text(c, rn.x + 5, rn.y + ui_text_y(15, UI_FONT_SMALL), "\xE2\x86\x93", UI_WHITE,
+                    UI_EDGE, UI_FONT_SMALL, 1);
+            ui_text(c, ax - 6 - cnt_w, my + 4 + ui_text_y(19, UI_FONT_LARGE),
+                    right, UI_LIGHT, UI_EDGE, UI_FONT_LARGE, 1);
+            if (s.seq == 4 && s.input_enabled && (hp & EIDOS_UI_CLICK)) eidos_ui_tap(156, 180, 3);
+            if (s.seq == 4 && s.input_enabled && (hn & EIDOS_UI_CLICK)) eidos_ui_tap(180, 180, 3);
+            if (s.seq == 4 && s.input_enabled && s.page != 2 && eidos_ui_wheel((EidosUiRect){ mx, my, mw, mh }) != 0) {
+                /* the wheel steps through the Pokemon */
+                int wh = eidos_ui_wheel((EidosUiRect){ mx, my, mw, mh });
+
+                if (wh > 0) eidos_ui_tap(156, 180, 3);
+                else if (wh < 0) eidos_ui_tap(180, 180, 3);
+            }
+            right_edge = ax - 6 - cnt_w - 8;
+        }
+        if (eviv_on) {
+            int lx = right_edge - 44;
+            EidosUiRect rl, rr;
+            int hl, hr;
+
+            rl.x = lx; rl.y = ay; rl.w = 20; rl.h = 15;
+            rr.x = lx + 22; rr.y = ay; rr.w = 20; rr.h = 15;
+            hl = eidos_ui_hit(rl);
+            hr = eidos_ui_hit(rr);
+            ui_fill(c, rl.x, rl.y, rl.w, rl.h, (hl & EIDOS_UI_HOVER) ? UI_EDGE : UI_BODY2, 255);
+            ui_fill(c, rr.x, rr.y, rr.w, rr.h, (hr & EIDOS_UI_HOVER) ? UI_EDGE : UI_BODY2, 255);
+            ui_text(c, rl.x + 5, rl.y + ui_text_y(15, UI_FONT_SMALL), "\xE2\x86\x90", UI_WHITE,
+                    UI_EDGE, UI_FONT_SMALL, 1);
+            ui_text(c, rr.x + 5, rr.y + ui_text_y(15, UI_FONT_SMALL), "\xE2\x86\x92", UI_WHITE,
+                    UI_EDGE, UI_FONT_SMALL, 1);
+            if (s.seq == 4 && s.input_enabled && (hl & EIDOS_UI_CLICK)) {
+                summary_step_page(&s, one_screen, -1);
+            }
+            if (s.seq == 4 && s.input_enabled && (hr & EIDOS_UI_CLICK)) {
+                summary_step_page(&s, one_screen, 1);
+            }
         }
     }
 
-    /* the tabs: the game's three pages, shown as it offers them */
+    /* the tabs: the game's three pages, plus EV / IV tabs when the mod is active */
     tabx = mx + 8;
     taby = my + 4 + 22 + 3;
-    tabs_row = !(one_screen && !s.egg && !s.has_ribbon);
+    tabs_row = eviv_on || !(one_screen && !s.egg && !s.has_ribbon);
     if (s.mode != 2 && tabs_row) {
         static const char *const names_n[3] = { "INFO", "SKILLS", "RIBBONS" };
         static const char *const names_1[3] = { "SUMMARY", "SKILLS", "RIBBONS" };
@@ -2494,12 +3063,38 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             }
             r.x = tabx; r.y = taby; r.w = tw; r.h = 14;
             hit = eidos_ui_hit(r);
-            ui_tab(c, tabx, taby, ui_tr(names[t]), t == s.page || (one_screen && t == 0 && s.page == 1) || (hit & EIDOS_UI_HOVER),
-                   t == s.page ? UI_SKY : UI_EDGE2, t == s.page ? UI_NAVY2 : UI_NAVY);
-            if ((hit & EIDOS_UI_CLICK) && s.seq == 4 && s.input_enabled && t != s.page) {
-                eidos_ui_tap(tap_x[t], 180, 3);
+            ui_tab(c, tabx, taby, ui_tr(names[t]),
+                   (g_eviv_page == 0 && (t == s.page || (one_screen && t == 0 && s.page == 1))) || (hit & EIDOS_UI_HOVER),
+                   (g_eviv_page == 0 && (t == s.page || (one_screen && t == 0 && s.page == 1))) ? UI_SKY : UI_EDGE2,
+                   (g_eviv_page == 0 && (t == s.page || (one_screen && t == 0 && s.page == 1))) ? UI_NAVY2 : UI_NAVY);
+            if ((hit & EIDOS_UI_CLICK) && s.seq == 4 && s.input_enabled) {
+                g_eviv_page = 0;
+                if (t != s.page && !(one_screen && t == 0 && s.page == 1)) {
+                    eidos_ui_tap(tap_x[t], 180, 3);
+                }
             }
             tabx += tw + 3;
+        }
+        if (eviv_on) {
+            static const char *const eviv_names[2] = { "EV", "IV" };
+            const int n_tabs = one_screen ? 1 : 2;      /* a wide screen: one page, one tab */
+            int e;
+
+            for (e = 0; e < n_tabs; e++) {
+                const char *name = one_screen ? "EV / IV" : eviv_names[e];
+                int tw = ui_text_w(name, UI_FONT_SMALL) + 16;
+                EidosUiRect r;
+                int hit, active = (g_eviv_page == e + 1);
+
+                r.x = tabx; r.y = taby; r.w = tw; r.h = 14;
+                hit = eidos_ui_hit(r);
+                ui_tab(c, tabx, taby, name, active || (hit & EIDOS_UI_HOVER),
+                       active ? UI_SKY : UI_EDGE2, active ? UI_NAVY2 : UI_NAVY);
+                if ((hit & EIDOS_UI_CLICK) && s.seq == 4 && s.input_enabled) {
+                    g_eviv_page = e + 1;
+                }
+                tabx += tw + 3;
+            }
         }
     }
 
@@ -2523,7 +3118,17 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     {
         int px = card_right ? cx : cx + cardw + 6, pw = cw - cardw - 6;
 
-        if (one_screen && s.page <= 1 && !s.egg) {
+        if (g_eviv_page == 1 && eviv_on && one_screen) {
+            /* a wide screen: the EV list and the IV chart side by side */
+            const int half = (pw - 6) / 2;
+
+            draw_ev_page(c, &s, px, cy, half, ch);
+            draw_iv_page(c, &s, px + half + 6, cy, pw - half - 6, ch, 1);
+        } else if (g_eviv_page == 1 && eviv_on) {
+            draw_ev_page(c, &s, px, cy, pw, ch);
+        } else if (g_eviv_page == 2 && eviv_on) {
+            draw_iv_page(c, &s, px, cy, pw, ch, 0);
+        } else if (one_screen && s.page <= 1 && !s.egg) {
             /* a theme's wide screen: the facts and the skills together */
             draw_one_screen(c, &s, px, cy, pw, ch, in);
         } else if (s.page == 0) {
@@ -2544,16 +3149,18 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     if (back && s.seq == 4) {
         eidos_ui_tap(244, 180, 3);
     }
-    if (tabs_row) {
+    if (tabs_row || eviv_on) {
         draw_hints(c, hints_n, keys_n, 3);
     } else {
         draw_hints(c, hints_n + 2, keys_n + 1, 2);      /* no pages to turn */
+    }
     }
 }
 
 static void summary_reset(void)
 {
     g_prev_buttons = 0;
+    g_eviv_page = 0;
     g_ribbon_sel = 0;
     g_ribbon_scroll = 0;
     g_move_hover = -1;

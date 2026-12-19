@@ -67,6 +67,10 @@ extern "C" {
 #define UI_CARD       0x39FFBDu
 #define UI_CARD_L     0x9CFFD5u
 #define UI_CARD_D     0x00624Au
+/* the stat a nature raises and the stat it lowers (the summary's marks): red and blue as on the DS,
+ * in each style's own shades (a style's colour map and text hook give its own) */
+#define UI_NAT_UP     0xFF5A7Cu
+#define UI_NAT_DN     0x5A9CFEu
 
 /* "No colour" for an argument that takes a colour (a fill or an outline). */
 #define UI_NONE       0xFFFFFFFFu

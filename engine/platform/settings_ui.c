@@ -301,6 +301,8 @@ static const char *const k_option_help[EIDOS_OPT_COUNT][2] = {
 #endif
     [EIDOS_OPT_FAST_MODE]           = { "", "" },
     [EIDOS_OPT_FAST_SPEED]          = { "", "" },
+    [EIDOS_OPT_EXTRAS_EV_IV]        = { "Show EV/IV pages and nature",
+                                        "stat deltas in Pokemon Summary." },
 };
 #define HELP_BIND1     "Bind a key or gamepad button."
 #define HELP_BIND2     ""
@@ -434,6 +436,7 @@ static const char *const k_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_UI_THEME]            = "Interface style",
     [EIDOS_OPT_FAST_MODE]           = "Fast-forward mode",
     [EIDOS_OPT_FAST_SPEED]          = "Fast-forward speed",
+    [EIDOS_OPT_EXTRAS_EV_IV]        = "EV / IV summary",
     /* (the game's own: shown in the game's own words, game_option_text; these are for a program without them) */
     [EIDOS_OPT_GAME_TEXT_SPEED]     = "Text speed",
     [EIDOS_OPT_GAME_BATTLE_SCENE]   = "Battle scene",
@@ -528,6 +531,8 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_FAST_SPEED,          0, "2x" },
     { EIDOS_OPT_FAST_SPEED,          1, "4x" },
     { EIDOS_OPT_FAST_SPEED,          2, "Max" },
+    { EIDOS_OPT_EXTRAS_EV_IV,        0, "Off" },
+    { EIDOS_OPT_EXTRAS_EV_IV,        1, "On" },
 };
 
 /* Short names for the side-by-side choices (a choice has about 48 pixels). */
@@ -1406,6 +1411,7 @@ static void build_rows(void)
             add_row(ROW_OPTION, EIDOS_OPT_BATTLE_PLATFORMS, 0);
             add_row(ROW_OPTION, EIDOS_OPT_MOVE_COLOURS, 0);
             add_row(ROW_OPTION, EIDOS_OPT_EFFECT_COLOURS, 0);
+            add_row(ROW_OPTION, EIDOS_OPT_EXTRAS_EV_IV, 0);
             if (eidos_settings_get(EIDOS_OPT_BATTLE_BACKDROP) == 0) {
                 /* the weather's fog is the real-map backdrop's own */
                 add_row(ROW_OPTION, EIDOS_OPT_WEATHER_HAZE, 0);
