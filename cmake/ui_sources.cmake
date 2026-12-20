@@ -80,3 +80,27 @@ set(EIDOS_BATTLE_UI_SOURCES
     ${_ui}/battle/shell.c
     ${_ui}/battle/target.c
     ${_ui}/battle/tiles.c)
+
+# the party list, the summary pages and the evolution (engine/ui/party/party.h)
+set(EIDOS_PARTY_UI_SOURCES
+    ${_ui}/party/common.c
+    ${_ui}/party/eviv.c
+    ${_ui}/party/evolution.c
+    ${_ui}/party/forget.c
+    ${_ui}/party/list.c
+    ${_ui}/party/pages.c
+    ${_ui}/party/summary.c)
+
+# the settings screen's model (engine/platform/settings_ui/sui.h)
+set(EIDOS_SETTINGS_UI_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/change.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/input.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/keyboard.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/move.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/multiplayer.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/names.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/rows.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/session.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/session_rows.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/tabs.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/text.c)

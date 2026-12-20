@@ -4,7 +4,7 @@
  *
  * A rule is a guarded action at one event, written in the rule language and
  * compiled by the port at load (docs/mod-rules-language.md, sections 2 and
- * 4).  The port's side of that is sdk/mod_rule.c; the contract it keeps is
+ * 4).  The port's side of that is sdk/mod_rule/; the contract it keeps is
  * the one of the document:
  *
  *   - a good rule file compiles, and the rule binds to the event it names;

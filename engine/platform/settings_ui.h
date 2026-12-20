@@ -1,7 +1,7 @@
 /*
  * engine/platform/settings_ui.h -- the settings screen's model: tabs, rows,
  * navigation and text.  No drawing and no game calls: the screen itself
- * (stubs/ov/reimpl_ov088_*.c, docs/settings-design.md) asks this module what
+ * (stubs/ov/patch_ov088_*.c, docs/settings-design.md) asks this module what
  * to show and tells it which buttons were pressed.
  *
  * Layout of the screen: two levels, like the game's own Options screen.
@@ -13,7 +13,7 @@
  * the screen commits (eidos_sui_leave); Revert undoes everything since the
  * screen was opened or last committed.
  *
- * Text is plain ASCII.  All of it is in one table in settings_ui.c
+ * Text is plain ASCII.  All of it is in one place, settings_ui/
  * ("UI TEXT"), so a translation or a mod replaces that table.
  */
 #ifndef EIDOS_ENGINE_SETTINGS_UI_H
@@ -76,7 +76,7 @@ int  eidos_sui_row_adjustable(int row);     /* left and right change its value *
  * its value ("" when no key). */
 int  eidos_sui_row_pad(int row, char *key, int nk);
 
-/* The stylus: see eidos_sui_touch in settings_ui.c. */
+/* The stylus: see eidos_sui_touch in settings_ui/input.c. */
 #define EIDOS_SUI_ZONE_ROW (-1)
 #define EIDOS_SUI_ZONE_DEC (-2)
 #define EIDOS_SUI_ZONE_INC (-3)

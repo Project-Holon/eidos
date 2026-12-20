@@ -18,6 +18,7 @@ extern "C" {
 #endif
 
 #define UI_TEXT_LINES 1u        /* a line break stays '\n' (else a space)    */
+#define UI_TEXT_LAST_PAGE 2u    /* only what stands after the last pause that starts a new page */
 
 /* What the tags of a text stand for.  A tag with nothing here is left out. */
 typedef struct UiTextTags {

@@ -7,7 +7,7 @@
  * draws it) and none of its limits: up to EIDOS_PKB_MAX letters, every
  * printable ASCII character, a caret that moves, and a password shown as
  * dots until SHOW.  The settings model opens it (engine/platform/
- * settings_ui.c, keyboard_open) when the one-screen interface is on; the
+ * settings_ui/keyboard.c, sui_keyboard_open) when the one-screen interface is on; the
  * classic two-screen layout keeps the game's own name entry.
  *
  * Keys come in two ways: the DS keys the settings screen reads

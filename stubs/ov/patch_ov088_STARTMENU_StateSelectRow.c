@@ -9,11 +9,6 @@
  * isa:      thumb
  * patches: src/game/ov088/startmenu.c STARTMENU_StateSelectRow
  *
- * The src/game form of stubs/ov/reimpl_ov088_func_021BA338.c (the same code, the
- * tree's names): the title menu's Settings row (docs/hooks.md,
- * "title_settings").  Written by tools/ov088_patches.py from
- * that file; a change goes into the reimpl, then this is
- * written again.
  * port hook "title_settings" (docs/hooks.md, docs/settings-design.md):
  * the menu cursor state. A on the SETTINGS row (kind 7 while the game's own row
  * is off) opens the settings screen: selection 9, which the exit function maps to

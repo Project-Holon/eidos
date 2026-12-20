@@ -372,7 +372,7 @@ const char *eidos_settings_path(void);
 void eidos_settings_set_path(const char *path);
 /* A second file that every save of the settings also writes, so two places
  * keep the same settings: a standalone game's two game profiles (Pokemon
- * Black's and Pokemon White's, demo/eidos_boot.c), whose player has one set
+ * Black's and Pokemon White's, engine/boot/), whose player has one set
  * of settings whichever version is played.  Its folder is not made here.
  * NULL: none. */
 void eidos_settings_share_with(const char *path);

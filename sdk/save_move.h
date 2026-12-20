@@ -78,7 +78,7 @@ enum {
  * emulators add) or a zip with per-mod files. */
 #define BW_SAVEMOVE_FILE_MAX (32u * 1024u * 1024u)
 
-/* The window is offered (a standalone game, demo/eidos_boot.c). */
+/* The window is offered (a standalone game, engine/boot/). */
 void bw_saves_set_offered(int on);
 int  bw_saves_offered(void);
 

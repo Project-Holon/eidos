@@ -274,14 +274,6 @@ static void harmonia_title_menu_layout(UiTitleMenuLayout *l, int phase)
  * for.
  */
 
-/* Row yy of an octagon h tall with corners cut `cut` deep: how far in. */
-static int oct_in(int yy, int h, int cut)
-{
-    int e = yy < h - 1 - yy ? yy : h - 1 - yy;
-
-    return e < cut ? cut - e : 0;
-}
-
 /* An octagon, `in` pixels inside the edge of the one at (x, y, w, h) with
  * corners cut `cut` deep: a blend from top to bot, its slanted edges smooth. */
 static void oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a)
@@ -808,40 +800,6 @@ static void harmonia_bag_detail_frame(EidosUiCtx *c, const EidosUiRect *r, int s
 /* ---------------------------------------------------------------- */
 /* A screen's ground and window                                      */
 /* ---------------------------------------------------------------- */
-
-/* The DS's grid ground: near black, a faint grid with a mark where its
- * lines cross, in the screen's own tint. */
-static void grid_ground(EidosUiCtx *c, int w, int h, u32 base, u32 line, u32 mark)
-{
-    int x, y;
-
-    ui_fill(c, 0, 0, w, h, R(base), 246);
-    for (y = 14; y < h; y += 24) {
-        ui_fill(c, 0, y, w, 1, R(line), 255);
-    }
-    for (x = 12; x < w; x += 24) {
-        ui_fill(c, x, 0, 1, h, R(line), 255);
-        for (y = 14; y < h; y += 24) {
-            ui_fill(c, x - 1, y, 3, 1, R(mark), 255);
-            ui_fill(c, x, y - 1, 1, 3, R(mark), 255);
-        }
-    }
-}
-
-/* The Bag's kind of ground: a colour with rows of small diamonds. */
-static void diamond_ground(EidosUiCtx *c, int w, int h, u32 base, u32 dot, u32 head)
-{
-    int x, y;
-
-    ui_fill(c, 0, 0, w, h, R(base), 248);
-    for (y = 30; y < h; y += 8) {
-        for (x = ((y / 8) & 1) ? 4 : 0; x < w; x += 8) {
-            ui_fill(c, x + 1, y, 1, 3, R(dot), 255);
-            ui_fill(c, x, y + 1, 3, 1, R(dot), 255);
-        }
-    }
-    ui_fill(c, 0, 0, w, 27, R(head), 255);
-}
 
 /* A pane of the party's make: a dark body in a light line and a dark
  * outline, its corners cut. */

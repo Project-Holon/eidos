@@ -23,6 +23,10 @@
 #define SB_CHARS    0x08u
 #define SB_LIVE     0xB6F8D2ECu /* cleared when the game deletes it           */
 
+/* the two pauses that wait for a button and go on in an emptied window (printsys.c, the 0xBE tags) */
+#define TAG_SCROLL  0xBE00u
+#define TAG_CLEAR   0xBE01u
+
 #define TEXT_MAX    1024        /* characters of one string that are read     */
 
 extern s32 MSGDATA_GetLanguageIndex(const void *file) __attribute__((weak));
@@ -116,6 +120,9 @@ int ui_utf8_tags(const u16 *u, int n, char *out, int cap, unsigned flags, const 
 
             if (i + 2 >= n || u[i + 1] == CH_END) {
                 break;
+            }
+            if ((flags & UI_TEXT_LAST_PAGE) != 0 && (u[i + 1] == TAG_SCROLL || u[i + 1] == TAG_CLEAR)) {
+                at = 0;
             }
             word = tag_word(tags, u[i + 1], u[i + 2], i + 3 < n ? u[i + 3] : 0);
             while (word != NULL && *word != '\0' && at + 1 < cap) {

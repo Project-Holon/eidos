@@ -338,7 +338,7 @@ void bw_mod_net_reset(void);
 
 /*
  * The port's own session calls: the ones the port's own menu makes (the
- * Session section of the settings screen, engine/platform/settings_ui.c).
+ * Session section of the settings screen, engine/platform/settings_ui/).
  *
  * The calls in "The services table's calls" above are the ones a mod
  * reaches, and the table that carries them (sdk/mod_state.h) is frozen

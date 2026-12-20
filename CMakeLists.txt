@@ -670,7 +670,18 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/map_blocks.c  # map blocks built from parts of the game's own (#70)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_text.c           # the port's text path: the sink that shows a queued message
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_script.c         # the script command hooks: the field VM and the battle effect VM
-    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule.c           # the rule interpreter (docs/mod-rules-language.md)
+    # the rule interpreter (sdk/mod_rule/rule.h, docs/mod-rules-language.md)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/action.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/cells.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/eval.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/file.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/parse.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/report.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/rules.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/run.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/scan.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/state.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/tables.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_dir.c      # path kind and directory listing, Win32 and POSIX
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_save.c     # save folder, mkdir, sync, replace: Win32 and POSIX
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save.c          # the save folder and the atomic whole-file write
@@ -1238,12 +1249,13 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/geometry.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/font.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui.c
+        ${EIDOS_SETTINGS_UI_SOURCES}                        # cmake/ui_sources.cmake
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/port_keyboard.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/mod_options_proc.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/mod_panel_draw.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_replace.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_gl.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_g3d.c         # what the two GPU 3D renderers share
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_gl3d.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_gl2d.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_gl_view.c
@@ -1268,7 +1280,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_bag.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_shop.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_dex.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_party.c
+        ${EIDOS_PARTY_UI_SOURCES}
         ${EIDOS_MENU_SOURCES}                               # cmake/ui_sources.cmake
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_pc.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/pc_box.c         # the PC boxes' own program (#78)
@@ -1820,7 +1832,9 @@ add_test(NAME test_g2d COMMAND test_g2d ${BW_DATA_ROOT_ABS} ${BW_G2D_ORACLE_DIR}
 # Every overlay function a port file calls by name is in its symbols
 # block, so the overlay link gives it a plain name (tools/check_port_names.py).
 file(GLOB _eidos_port_c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/*.c
-     ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/*.c ${CMAKE_CURRENT_SOURCE_DIR}/demo/*.c)
+     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/*.c ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/*.c
+     ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/*.c ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/*.c
+     ${CMAKE_CURRENT_SOURCE_DIR}/demo/*.c)
 add_test(NAME check_port_names COMMAND ${Python3_EXECUTABLE}
          ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_port_names.py ${ALETHEIA_ROOT} ${_eidos_port_c})
 # Every game function the port replaced is still the one its copy was written
@@ -2999,8 +3013,8 @@ if(EIDOS_SDL_FOUND)
     set_tests_properties(test_platform_input PROPERTIES
         ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
 
-    # The GPU 3D rasteriser against the software one (a hidden OpenGL 3.3
-    # window; skips where there is no window system).
+    # The two GPU 3D renderers, OpenGL and SDL's GPU API, against the software
+    # one (hidden windows; a renderer that cannot start here is skipped).
     add_executable(test_gpu3d ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_gpu3d.c)
     target_include_directories(test_gpu3d PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -3118,11 +3132,11 @@ endif()
 # eidos_boot -- the game's own ARM9 boot (docs/boot.md)
 # ---------------------------------------------------------------------------
 #
-# demo/eidos_boot.c runs NitroMain on the OS layer, the frame loop as its
+# engine/boot/ runs NitroMain on the OS layer, the frame loop as its
 # halt hook.  It is always built; what it links depends on EIDOS_BOOT:
 #
-#   OFF (default)  only the parts that link today.  The executable reports
-#                  that the boot is not linked and exits 0.
+#   OFF (default)  engine/boot/boot_off.c: the executable reports that the
+#                  boot is not linked and exits 0.
 #   ON             NitroMain and the closure of its matched callees, with
 #                  the names, data bindings and stubs tools/bootlink.py and
 #                  tools/armdata.py generate to make it link.
@@ -3131,7 +3145,28 @@ endif()
 option(EIDOS_BOOT
        "Link the game's own boot (NitroMain and its closure) into eidos_boot" OFF)
 
-add_executable(eidos_boot ${CMAKE_CURRENT_SOURCE_DIR}/demo/eidos_boot.c)
+if(EIDOS_BOOT)
+    if(NOT TARGET eidos_platform)
+        message(FATAL_ERROR "EIDOS_BOOT needs the SDL3 platform layer (EIDOS_SDL=ON)")
+    endif()
+    add_executable(eidos_boot
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/audio.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/capture.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/flash.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/frame.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/gimmick_icon.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/hold.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/launcher.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/main.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/profile.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/render.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/run.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/shots.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/test_saves.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/vita.c)
+else()
+    add_executable(eidos_boot ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/boot_off.c)
+endif()
 target_include_directories(eidos_boot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar)
 if(VITA)
@@ -3150,12 +3185,12 @@ if(VITA)
     # overlaps").  __sce_headroom is VitaSDK's supported way to keep room
     # there (vitasdk/vita-toolchain issue 303).
     target_link_options(eidos_boot PRIVATE "-Wl,--defsym=__sce_headroom=0x10000")
-    # the clocks and the free memory (demo/eidos_boot.c, vita_system_setup)
+    # the clocks and the free memory (engine/boot/vita.c, vita_system_setup)
     target_link_libraries(eidos_boot PRIVATE ScePower_stub SceSysmem_stub)
     # The extended memory budget: an application has 256 MiB unless its
     # param.sfo asks for more; ATTRIBUTE2 12 is the largest (about 365 MiB),
     # which the 160 MiB C heap beside the GPU's memory and vitaGL's pools was
-    # sized for (demo/eidos_boot.c, _newlib_heap_size_user).
+    # sized for (engine/boot/vita.c, _newlib_heap_size_user).
     set(VITA_MKSFOEX_FLAGS "${VITA_MKSFOEX_FLAGS} -d ATTRIBUTE2=12")
     vita_create_self(eidos_boot.self eidos_boot UNSAFE)
     # the bubble's icon, the picture while it starts and the LiveArea page:
@@ -3397,8 +3432,8 @@ if(EIDOS_BOOT)
     # (tools/armdata.py), the game's rewind/fseek lock a DS mutex, and the
     # game's fclose expects the game's own FILE: a port caller that mixes the
     # host's fopen with the game's fclose, or the host's fseek with the game's
-    # rewind (sdk/fs.c), or calls strtoul before run_boot installs the image
-    # (demo/eidos_boot.c for --watchdog), faults.  One name, two definitions:
+    # rewind (sdk/fs.c), or calls strtoul before boot_run_game installs the image
+    # (engine/boot/main.c for --watchdog), faults.  One name, two definitions:
     # the game's spellings are renamed for the boot's matched units only, so
     # the game's code keeps its own library and the port's code (demo/, sdk/,
     # engine/) gets the host's.  The wrappers are the boot's alone
@@ -3416,12 +3451,12 @@ endif()
 if(NOT _eidos_ovls STREQUAL "")
     set(_ovl_link ${BW_OVL_LIBRARY_SOURCES})
     if(EIDOS_BOOT)
-        # engine/platform/settings_ui.c and settings.c live in eidos_platform,
+        # engine/platform/settings_ui/ and settings.c live in eidos_platform,
         # not in a port source list: named here so the overlays' eidos_sui_*
         # and eidos_settings_* calls resolve to them (docs/settings-design.md).
         list(APPEND _ovl_link ${EIDOS_BOOT_MATCHED} ${EIDOS_BOOT_PORT_SOURCES}
             ${EIDOS_BOOT_ASM_SUBST}
-            ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui.c
+            ${EIDOS_SETTINGS_UI_SOURCES}
             ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/port_keyboard.c
             ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings.c
             ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/mod_options_proc.c)
@@ -3435,7 +3470,6 @@ if(NOT _eidos_ovls STREQUAL "")
         OVERLAYS ${_eidos_ovls}
         LINK_SOURCES ${_ovl_link}
         ${_ovl_stub_opt})
-    target_compile_definitions(eidos_boot PRIVATE EIDOS_OVERLAYS=1)
     message(STATUS "EIDOS_OVERLAYS: ${_eidos_ovls}, ${boot_OVL_UNITS} matched sources")
 
     # test_ovlink_title: every overlay of the set loaded from the extract in

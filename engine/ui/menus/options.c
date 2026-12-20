@@ -45,7 +45,7 @@ typedef struct OptRow {
 
 /* The port's pages (stubs/ov/patch_ov068_option_menu.c, in the same order
  * and with the same help).  A row's label is the setting's name in the title
- * menu's Settings (engine/platform/settings_ui.c k_option_labels), in
+ * menu's Settings (engine/platform/settings_ui/names.c k_sui_option_labels), in
  * capitals as this screen writes: one name a setting, on both screens. */
 static const OptRow k_display[] = {
     { "WINDOW MODE", "",
@@ -115,7 +115,7 @@ typedef struct OptState {
 static OptState g_opt = { -1, 0, -1, 0, 0 };
 
 /* A message of the game's Options screen (bank 29 of a/0/0/2), for the port's settings screen: its Game tab shows
- * the game's own five options in the game's own words (engine/platform/settings_ui.c game_option_text).  1 when
+ * the game's own five options in the game's own words (engine/platform/settings_ui/ sui_game_option_text).  1 when
  * the message was read. */
 int eidos_ui_option_menu_text(unsigned msg, char *out, int n)
 {
@@ -155,7 +155,7 @@ static int options_match(void)
     return app_work(68) != NULL;
 }
 
-/* A port row's explanation: the title Settings' own two lines for the setting (engine/platform/settings_ui.c
+/* A port row's explanation: the title Settings' own two lines for the setting (engine/platform/settings_ui/
  * k_option_help: one text a setting, and one translation of it), each in the game's language, as one sentence.
  * "": the name and the choices say it all. */
 static const char *opt_help(const char *two)

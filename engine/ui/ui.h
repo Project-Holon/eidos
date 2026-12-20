@@ -302,7 +302,7 @@ void eidos_ui_reset(void);
  * game's files (text banks, the fonts, icons, the title's logo) and the
  * archives it opened, for the whole run.  When the game data becomes
  * another game's while the program runs (the other version,
- * demo/eidos_boot.c), eidos_ui_data_changed closes the shared archives,
+ * engine/boot/), eidos_ui_data_changed closes the shared archives,
  * drops the shared pictures and gives the generation its next number; a
  * recipe's own cache keeps the number it was made at and is made again
  * when the number is another.

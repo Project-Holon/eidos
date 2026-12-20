@@ -44,7 +44,7 @@
  * The program's state is the proc's work (PcBoxWork), allocated as BOX2
  * allocates its BoxTask and shaped like it where the interface's other
  * recipes look: the proc system the summary, the bag and the name entry run
- * on is at +0x04 (engine/ui/recipe_party.c, recipe_bag.c).
+ * on is at +0x04 (engine/ui/party/, recipe_bag.c).
  */
 
 #include <string.h>

@@ -9,11 +9,6 @@
  * isa:      thumb
  * patches: src/game/ov088/startmenu.c STARTMENU_LayoutRows
  *
- * The src/game form of stubs/ov/reimpl_ov088_func_021BB608.c (the same code, the
- * tree's names): the title menu's Settings row (docs/hooks.md,
- * "title_settings").  Written by tools/ov088_patches.py from
- * that file; a change goes into the reimpl, then this is
- * written again.
  * port hook "title_settings" (docs/hooks.md): on the settings screen the rows
  * stack 3 tiles apart from tile row 2, every sprite is hidden, and the
  * highlight goes on the cursor row. With the hook off this is the matched

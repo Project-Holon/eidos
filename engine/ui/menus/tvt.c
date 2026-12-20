@@ -44,7 +44,7 @@ static void tvt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     static const char *const hints[] = { "A", "Next" };
     static const u32 keys[] = { BW_KEY_A };
     const u8 *w = (const u8 *)app_work(TVT_OVERLAY), *win;
-    int cw = c->canvas->w, ch = c->canvas->h, n, cols, rows, fw, fh, gx, gy, i, spk = -1;
+    int cw = c->canvas->w, ch = c->canvas->h, n, cols, fw, fh, gx, gy, i, spk = -1;
     int sx = 0, sy = 0;
     EidosUiRect all;
 
@@ -61,7 +61,6 @@ static void tvt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         spk = w[0x88];                  /* the one speaking (charaIndex) */
     }
     cols = 2;
-    rows = n == 4 ? 2 : 1;
     fw = cw / 5 < 120 ? cw / 5 : 120;
     fh = n == 4 ? fw * 96 / 128 : fw * 192 / 128;
     gx = cw - 6 - cols * fw - 4;

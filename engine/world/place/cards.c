@@ -281,6 +281,20 @@ static int loose(const BmapScene *s, const Card *c, const CornerGrid *g)
     return 1;
 }
 
+/* The pictures whose sheets are cards: each was found in the battles' places and looked at (2026-12-20).  A picture
+ * that also covers other things (a lamp on a shop's sheet of pictures) is told apart by its shape (stand_card). */
+static const char *const k_card_names[] = {
+    "c01arch_b", "m_lab01_10", "plant",         /* plants of rooms and arches */
+    "c4plant_02", "c4plant_03", "c4plant_04",   /* Castelia's flower beds */
+    "c03_17",                                   /* Nacrene's butterfly */
+    "c4m_kanban2", "c3_gymobj",                 /* a Poke Ball statue; a gym's ball and its plate */
+    "bgate01_t01", "bgate01_t05",               /* the gates' furniture */
+    "rst1", "tx1",                              /* a restaurant's and a theatre's ball signs */
+    "light", "t_light", "t01_kira",             /* lamps' glow, a glint */
+    "c09_hi.1", "c09_hka.1",                    /* Opelucid's purple flame and its glow */
+    "d4ruinsuna2",                              /* the Desert Ruins' sand */
+};
+
 void bmap_stand_cards(BmapScene *s)
 {
     unsigned i, j, nd0 = s->nd, ncard = 0, cap = 0, nvx = 0, nt_all;
@@ -305,7 +319,7 @@ void bmap_stand_cards(BmapScene *s)
         const BmapTexture *t;
         unsigned first;
 
-        if (d->billboard != 0 || d->count < 3 || d->first + d->count > s->nv || d->tex < 0 || (unsigned)d->tex >= s->nt
+        if (d->billboard != 0 || d->count < 3 || d->first + d->count > s->nv || !NAMED(s, d, k_card_names)
             || !still_pic(s, d)) {
             continue;                   /* (an animated sheet: bmap_stand_drift, bmap_plants_both_sides) */
         }

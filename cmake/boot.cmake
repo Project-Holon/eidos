@@ -40,7 +40,7 @@ set(EIDOS_BOOT_GEN ${EIDOS_BOOT_DIR}/gen)
 get_filename_component(_boot_extract_dir "${BW_DATA_ROOT_ABS}" DIRECTORY)
 set(EIDOS_BOOT_ARM9_IMAGE "${_boot_extract_dir}/arm9_dec.bin")
 
-# NitroMain's direct matched callees (stubs/reimpl_02005124.c).
+# NitroMain's direct matched callees.
 set(EIDOS_BOOT_SEEDS
     arm9/func_02005328.c      # system init
     arm9/sub_0200545C.c       # gfl_use.c: heaps, system record
@@ -363,26 +363,9 @@ list(APPEND EIDOS_BOOT_SHIM_REPLACED
 
 # Port code compiled into the boot beside the matched closure.
 #
-# NitroMain (0x02005124) and the deferred buffer swap (0x02047990) were
-# written port-side from the disassembly while aletheia had no C for them
-# (stubs/reimpl_02005124.c, stubs/reimpl_02047990.c).  aletheia matches both
-# now; with a checkout that has the matched file, the matched file is
-# compiled (NitroMain becomes a seed, the swap is reached through it) and the
-# reimplementation is left out.  An older checkout keeps the reimplementation.
+# NitroMain is a seed of the closure: aletheia's own (arm9/func_02005124.c).
+list(APPEND EIDOS_BOOT_SEEDS arm9/func_02005124.c)
 set(EIDOS_BOOT_PORT_SOURCES)
-if(EXISTS ${ALETHEIA_ROOT}/src/matched/arm9/func_02005124.c)
-    list(APPEND EIDOS_BOOT_SEEDS arm9/func_02005124.c)
-    set(EIDOS_BOOT_NITROMAIN "aletheia's src/matched/arm9/func_02005124.c")
-else()
-    list(APPEND EIDOS_BOOT_PORT_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_02005124.c)
-    set(EIDOS_BOOT_NITROMAIN "stubs/reimpl_02005124.c")
-endif()
-if(NOT EXISTS ${ALETHEIA_ROOT}/src/matched/arm9/func_02047990.c)
-    list(APPEND EIDOS_BOOT_PORT_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_02047990.c)
-endif()
-message(STATUS "EIDOS_BOOT: NitroMain is ${EIDOS_BOOT_NITROMAIN}")
 # The SDK functions the matched files reach that no matched file defines
 # with external linkage (sdk/boot/gx.c says why each is there).
 list(APPEND EIDOS_BOOT_PORT_SOURCES
@@ -403,8 +386,6 @@ list(APPEND EIDOS_BOOT_PORT_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_0204D360.c
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_0204D380.c
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_0206CB8C.c
-    # unit members the pinned manifests do not list (stubs/unit_members.c)
-    ${CMAKE_CURRENT_SOURCE_DIR}/stubs/unit_members.c
 )
 if(EIDOS_SOURCE_TREE STREQUAL "game")
     # src/game units the port replaces whole: crt0.c is the game's start-up
@@ -414,11 +395,6 @@ if(EIDOS_SOURCE_TREE STREQUAL "game")
     # app_env.c: the port has no wireless, and says so (stubs/game_app_env.c)
     list(APPEND EIDOS_BOOT_SHIM_REPLACED src/game/arm9/app_env.c)
     list(APPEND EIDOS_BOOT_PORT_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/stubs/game_app_env.c)
-    # Stand-ins for src/matched's gaps that src/game closed: unit_members.c
-    # forwards address spellings to members the old manifests did not list
-    # (in src/game its func_02048AE8 is renamed onto itself and recurses).
-    list(REMOVE_ITEM EIDOS_BOOT_PORT_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/stubs/unit_members.c)
 endif()
 if(EIDOS_NATIVE_TCBL)
     # The whole pointer-typed scheduler is already compiled into eidos.
@@ -825,13 +801,9 @@ if(NOT MSVC AND NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
 endif()
 
 target_sources(eidos_boot PRIVATE $<TARGET_OBJECTS:eidos_boot_game>)
-target_compile_definitions(eidos_boot PRIVATE EIDOS_BOOT=1)
-# A window for `eidos_boot --window` where the SDL platform layer is built.
-if(TARGET eidos_platform)
-    # eidos_wizard: the first-run window that asks for the player's ROM.
-    target_link_libraries(eidos_boot PRIVATE eidos_platform eidos_wizard)
-    target_compile_definitions(eidos_boot PRIVATE EIDOS_BOOT_SDL=1)
-endif()
+# The SDL platform layer, and eidos_wizard: the first-run window that asks
+# for the player's ROM.
+target_link_libraries(eidos_boot PRIVATE eidos_platform eidos_wizard)
 
 # The boot, run headless for a number of frames, judged by where it stops
 # (tests/boot_run.cmake).  Skipped without the player's game data.  With

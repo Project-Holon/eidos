@@ -4,7 +4,7 @@
  * body instead of asking (docs/multiplayer.md, "The intro").
  *
  * The intro is two overlays: the title's new-game proc (ov088,
- * STARTMENU_NewGameIntroMain, stubs/ov/reimpl_ov088_func_021BC230.c) and
+ * STARTMENU_NewGameIntroMain, stubs/ov/patch_ov088_STARTMENU_NewGameIntroMain.c) and
  * the professor's scenes (ov204, INTRO_CMD_GetScenarioRow,
  * stubs/ov/patch_ov204_intro_cmd.c).  The proc decides once, when the intro
  * starts, and both ask the decision here, so they always agree.

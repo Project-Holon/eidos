@@ -52,7 +52,7 @@ static void fps_frame(void)
 #endif
 
 /* The sentinel colour the 2D screens are composed with in place of the 3D
- * layer (demo/eidos_boot.c's boot_sentinel; plat_gl.c's `sent`). */
+ * layer (engine/boot/'s boot_sentinel; plat_gl.c's `sent`). */
 static const float k_sent[3] = { 84.f / 255.f, 168.f / 255.f, 52.f / 255.f };
 
 static SdlGpu *sg(EidosGpu *g) { return (SdlGpu *)g; }

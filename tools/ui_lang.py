@@ -146,7 +146,7 @@ def c_files(folder):
     folders' own headers, which hold small functions too)."""
     root = os.path.join(HERE, '..', folder)
     return sorted(p for p in glob.glob(os.path.join(root, '**', '*.c'), recursive=True)
-                  + glob.glob(os.path.join(root, '*', '*.h')) if 'theme_drafts' not in p)
+                  + glob.glob(os.path.join(root, '*', '*.h')))
 
 
 def screen_labels():
@@ -180,19 +180,24 @@ def screen_labels():
     return found
 
 
-# The settings screen (engine/platform/settings_ui.c) keeps its labels in
+# The settings screen (engine/platform/settings_ui/) keeps its labels in
 # #define lines and tables by option id; recipe_settings.c draws them with
 # ui_text, so every one is translated as drawn.
-SETTINGS_UI = os.path.join(HERE, '..', 'engine', 'platform', 'settings_ui.c')
 SETTINGS_LINE = re.compile(r'#define\s+(?:STR|HELP)_\w+\s|\[EIDOS_OPT_\w+\]\s*=|'
                            r'\{\s*EIDOS_OPT_\w+\s*,\s*\d+\s*,')
+
+
+SETTINGS_TABLE = re.compile(r'\bk_(?:tab_names|sui_option_help|start_help)\[.*= \{')
 
 
 def settings_labels():
     found = set()
     in_tabs = False
-    for line in open(SETTINGS_UI, encoding='utf-8', errors='replace'):
-        if 'k_tab_names[]' in line or 'k_option_help[' in line:
+    lines = []
+    for path in glob.glob(os.path.join(HERE, '..', 'engine', 'platform', 'settings_ui', '*.[ch]')):
+        lines += open(path, encoding='utf-8', errors='replace').read().split('\n')
+    for line in lines:
+        if SETTINGS_TABLE.search(line):
             in_tabs = True              # a table whose entries span lines
         if in_tabs or SETTINGS_LINE.search(line):
             for m in LIT.finditer(line):
@@ -217,7 +222,7 @@ def source_labels():
     mp = open(os.path.join(HERE, '..', 'sdk', 'mp.c'), encoding='utf-8').read()
     for m in MP_REASON.finditer(mp):
         found.add(c_unescape(''.join(LIT.findall(m.group(1)))))
-    for folder in ('engine/ui', 'engine/platform', 'sdk', 'demo'):
+    for folder in ('engine/ui', 'engine/platform', 'engine/boot', 'sdk'):
         for path in c_files(folder):
             src = open(path, encoding='utf-8', errors='replace').read()
             for m in CALLS.finditer(src):

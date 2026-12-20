@@ -11,7 +11,7 @@
  * settings are, and which of the saved-data folders on the disk belong to a
  * mod that is no longer installed -- and it holds the state behind those
  * answers.  It draws nothing: the screen (engine/platform/mod_options_proc.c
- * and the screen's own model, engine/platform/settings_ui.c) draws what this
+ * and the screen's own model, engine/platform/settings_ui/) draws what this
  * file answers.
  *
  * The rules the model lives by

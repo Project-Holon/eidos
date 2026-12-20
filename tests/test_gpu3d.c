@@ -1,8 +1,9 @@
 /*
  * tests/test_gpu3d.c -- the GPU 3D rasteriser against the software one.
  *
- * Both draw the same clip-space polygons (engine/platform/plat_gl3d.c and
- * engine/g3d/raster.c).  At 256x192 the two must agree except where the
+ * Each GPU renderer (engine/platform/plat_gl3d.c on OpenGL, plat_sdlgpu3d.c on
+ * SDL's GPU API) draws the same clip-space polygons as engine/g3d/raster.c, and
+ * both answer to the same checks.  At 256x192 they must agree except where the
  * fill rule puts an edge pixel on one side or the other, so the test counts
  * pixels that differ by more than a small tolerance and allows a thin
  * fraction of them (the polygon edges).  The scenes cover vertex colour
@@ -10,8 +11,9 @@
  * toon and highlight shading, translucency over a clear plane of alpha 0,
  * the depth test in either draw order, culling and the alpha test.
  *
- * It needs a real window system (a hidden OpenGL 3.3 window); with none, or
- * under SDL_VIDEODRIVER=dummy, it reports a skip and passes.
+ * It needs a real window system (a hidden window each); a renderer that cannot
+ * start here (no window system, SDL_VIDEODRIVER=dummy, no driver) is reported
+ * as a skip and passes.
  */
 
 #include <stdio.h>
@@ -24,7 +26,7 @@
 
 #include "g3d.h"
 #include "hw3d.h"
-#include "plat_gl.h"
+#include "plat_gpu.h"
 #include "port.h"
 #include "port_test.h"
 
@@ -169,7 +171,7 @@ static u32 diff_count(const u8 *a, const u8 *b, int tol, u32 *covered)
     return bad;
 }
 
-static void check_scene(const char *name, const G3dSnapshot *s, EidosGl *gl,
+static void check_scene(const char *name, const G3dSnapshot *s, EidosGpu *dev,
                         int tol, double max_frac)
 {
     static u8 soft[W * H * 4], gpu[W * H * 4];
@@ -177,7 +179,7 @@ static void check_scene(const char *name, const G3dSnapshot *s, EidosGl *gl,
     char msg[96];
 
     soft_render(s, soft);
-    if (eidos_gl_render3d(gl, s, W, H) != 0 || eidos_gl_read3d(gl, gpu, W, H) != 0) {
+    if (eidos_gpu_render3d(dev, s, W, H) != 0 || eidos_gpu_read3d(dev, gpu, W, H) != 0) {
         BW_CHECK_EQ(name, 0, 1);
         return;
     }
@@ -235,7 +237,7 @@ static int window_pixels(SDL_Window *win, int w, int h, int *dw, int *dh)
 
 /* Exact-multiple output is pure nearest; a larger fractional scale keeps most
  * pixels their own colour (the blend is one output pixel at each seam). */
-static void test_presenter(EidosGl *gl, SDL_Window *win)
+static void test_presenter(EidosGpu *dev, SDL_Window *win)
 {
     static const int sizes[][2] = { { 512, 384 }, { 768, 576 }, { 896, 672 } };
     u32 i;
@@ -249,7 +251,7 @@ static void test_presenter(EidosGl *gl, SDL_Window *win)
         g_img[i * 4u + 2] = (u8)(x ^ y);
         g_img[i * 4u + 3] = 255;
     }
-    eidos_gl_upload(gl, 0, g_img, W, H);
+    eidos_gpu_upload(dev, 0, g_img, W, H);
     for (k = 0; k < 3; k++) {
         SDL_Rect dst[2];
         u8 *rgb;
@@ -262,7 +264,7 @@ static void test_presenter(EidosGl *gl, SDL_Window *win)
         dst[0].w = dw;
         dst[0].h = dh;
         rgb = (u8 *)malloc((size_t)dw * (size_t)dh * 3u);
-        if (rgb == NULL || eidos_gl_grab(gl, dw, dh, dst, rgb) != 0) {
+        if (rgb == NULL || eidos_gpu_grab(dev, dw, dh, dst, rgb) != 0) {
             BW_CHECK_EQ("presenter grab", 0, 1);
             free(rgb);
             continue;
@@ -295,7 +297,7 @@ static void test_presenter(EidosGl *gl, SDL_Window *win)
 /* The GPU 3D layer under the 2D layers: inside the 3D layer's coverage the
  * picture is the GPU frame over what is behind it, everywhere else it is the
  * screen as composed (a 2D overlay stays on top). */
-static void check_composite(const char *name, const G3dSnapshot *s, EidosGl *gl,
+static void check_composite(const char *name, const G3dSnapshot *s, EidosGpu *dev,
                             SDL_Window *win)
 {
     static u8 soft[512 * 384 * 4];
@@ -323,14 +325,14 @@ static void check_composite(const char *name, const G3dSnapshot *s, EidosGl *gl,
             im[0] = 220; im[1] = 20; im[2] = 200;
         }
     }
-    eidos_gl_upload(gl, 0, g_img, W, H);
+    eidos_gpu_upload(dev, 0, g_img, W, H);
     memset(dst, 0, sizeof(dst));
     dst[0].w = dw;
     dst[0].h = dh;
-    BW_CHECK_EQ("composite render", eidos_gl_render3d(gl, s, dw, dh), 0);
-    eidos_gl_set_3d(gl, 0, g_behind, W, H, 0, 0.f, 0);
+    BW_CHECK_EQ("composite render", eidos_gpu_render3d(dev, s, dw, dh), 0);
+    eidos_gpu_set_3d(dev, 0, g_behind, W, H, 0, 0.f, 0);
     rgb = (u8 *)malloc((size_t)dw * (size_t)dh * 3u);
-    if (rgb == NULL || eidos_gl_grab(gl, dw, dh, dst, rgb) != 0) {
+    if (rgb == NULL || eidos_gpu_grab(dev, dw, dh, dst, rgb) != 0) {
         BW_CHECK_EQ("composite grab", 0, 1);
         free(rgb);
         return;
@@ -433,7 +435,7 @@ static int count_green(const u8 *out, int ew, int y, int x0, int x1)
     return n;
 }
 
-static void test_edge_marking(EidosGl *gl)
+static void test_edge_marking(EidosGpu *dev)
 {
     enum { SC = 4, EW = W * SC, EH = H * SC };
     static u8 out[EW * EH * 4];
@@ -458,9 +460,9 @@ static void test_edge_marking(EidosGl *gl)
     for (mode = 0; mode < 2; mode++) {
         int y = EH / 2, left, total;
 
-        eidos_gl_set_edges(gl, mode);
-        if (eidos_gl_render3d(gl, &s, EW, EH) != 0
-            || eidos_gl_read3d(gl, out, EW, EH) != 0) {
+        eidos_gpu_set_edges(dev, mode);
+        if (eidos_gpu_render3d(dev, &s, EW, EH) != 0
+            || eidos_gpu_read3d(dev, out, EW, EH) != 0) {
             BW_CHECK_EQ("edge marking: render", 0, 1);
             return;
         }
@@ -476,41 +478,35 @@ static void test_edge_marking(EidosGl *gl)
             BW_CHECK_EQ("edge marking thin: the sliver is a line, not a wedge", total <= 8, 1);
         }
     }
-    eidos_gl_set_edges(gl, 0);
+    eidos_gpu_set_edges(dev, 0);
 }
 
-int main(void)
+static EidosGpu *create_sdl(SDL_Window *win)
+{
+    return eidos_gpu_create_sdl(win, NULL);
+}
+
+/* Every check on one renderer.  0 when it cannot start here. */
+static int test_renderer(const char *name, EidosGpu *(*create)(SDL_Window *), SDL_WindowFlags flags)
 {
     SDL_Window *win;
-    EidosGl *gl;
+    EidosGpu *dev;
     G3dVertex tri[3], quad[4];
     G3dSnapshot s;
     u8 *checker, *half, *partial;
     u32 i;
 
-    setvbuf(stdout, NULL, _IONBF, 0);   /* a crash must not eat the log */
-    test_sort();
-    SDL_SetMainReady();
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
-        printf("test_gpu3d: SKIP (no video: %s)\n", SDL_GetError());
-        return 0;
-    }
-    win = SDL_CreateWindow("test_gpu3d", W, H,
-                           SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL);
-    printf("  window %p\n", (void *)win);
-    gl = win != NULL ? eidos_gl_create(win) : NULL;
-    printf("  gl %p\n", (void *)gl);
-    if (gl == NULL || !eidos_gl_has3d(gl)) {
-        printf("test_gpu3d: SKIP (no OpenGL 3.3 here)\n");
-        if (gl != NULL) {
-            eidos_gl_destroy(gl);
-        }
+    win = SDL_CreateWindow("test_gpu3d", W, H, SDL_WINDOW_HIDDEN | flags);
+    dev = win != NULL ? create(win) : NULL;
+    if (dev == NULL || !eidos_gpu_has3d(dev)) {
+        printf("test_gpu3d: %s: SKIP (it cannot start here: %s)\n", name, SDL_GetError());
+        eidos_gpu_destroy(dev);
         if (win != NULL) {
             SDL_DestroyWindow(win);
         }
-        SDL_Quit();
         return 0;
     }
+    printf("%s\n", name);
 
     /* textures: an 8x8 checker (opaque) and an 8x4 with a transparent half */
     checker = (u8 *)malloc(8 * 8 * 4);
@@ -547,7 +543,7 @@ int main(void)
     tri[2] = mkv(200, 3000, 0, 4096, 0, 0, 0, 0, 255);
     add_poly(tri, 3, ATTR(31, 1, 1, 1), 0, -1);
     s = make_snap();
-    check_scene("gouraud triangle", &s, gl, 6, 0.06);
+    check_scene("gouraud triangle", &s, dev, 6, 0.06);
 
     /* 2. textured modulate quad, repeat and flip */
     scene_reset();
@@ -568,7 +564,7 @@ int main(void)
             s = make_snap();
             snprintf(nm, sizeof(nm), "wrap rs%u rt%u fs%u ft%u", m & 1u,
                      (m >> 1) & 1u, (m >> 2) & 1u, (m >> 3) & 1u);
-            check_scene(nm, &s, gl, 8, 0.03);
+            check_scene(nm, &s, dev, 8, 0.03);
         }
     }
 
@@ -580,7 +576,7 @@ int main(void)
     quad[3].r = 200; quad[3].g = 200;
     add_poly(quad, 4, ATTR(31, 2, 1, 1), teximage(1, 1, 1, 0), 0);
     s = make_snap();
-    check_scene("textured quad, non-planar colours", &s, gl, 40, 0.01);
+    check_scene("textured quad, non-planar colours", &s, dev, 40, 0.01);
 
     /* 3. decal with a half-transparent texture, clamp */
     scene_reset();
@@ -590,7 +586,7 @@ int main(void)
     quad[3] = mkv(-2500, 2500, 0, 4096, 0, 4 * 16, 255, 60, 60);
     add_poly(quad, 4, ATTR(31, 3, 1, 1) | (1u << 4), teximage(0, 0, 0, 0), 1);
     s = make_snap();
-    check_scene("decal, half transparent texture", &s, gl, 8, 0.03);
+    check_scene("decal, half transparent texture", &s, dev, 8, 0.03);
 
     /* 4. translucent triangle over an opaque one and over the clear plane */
     scene_reset();
@@ -603,7 +599,7 @@ int main(void)
     tri[2] = mkv(-500, 3000, 0, 4096, 0, 0, 0, 200, 255);
     add_poly(tri, 3, ATTR(14, 5, 1, 1), 0, -1);
     s = make_snap();
-    check_scene("translucent over opaque and clear", &s, gl, 8, 0.04);
+    check_scene("translucent over opaque and clear", &s, dev, 8, 0.04);
 
     /* 4b. two translucent triangles of one polygon ID overlap: the second
      * is not drawn where the first is (a third, of another ID, is).  Over
@@ -627,7 +623,7 @@ int main(void)
     tri[2] = mkv(0, -3500, 0, 4096, 0, 0, 0, 255, 0);
     add_poly(tri, 3, ATTR(16, 9, 1, 1), 0, -1);
     s = make_snap();
-    check_scene("translucent polygons of one ID do not stack", &s, gl, 8, 0.04);
+    check_scene("translucent polygons of one ID do not stack", &s, dev, 8, 0.04);
 
     /* 5. depth test, both draw orders */
     for (i = 0; i < 2u; i++) {
@@ -653,7 +649,7 @@ int main(void)
         }
         s = make_snap();
         check_scene(i == 0u ? "depth: near drawn last" : "depth: near drawn first",
-                    &s, gl, 4, 0.02);
+                    &s, dev, 4, 0.02);
     }
 
     /* 6. toon and highlight shading */
@@ -665,7 +661,7 @@ int main(void)
         add_poly(tri, 3, ATTR(31, 8, 1, 1) | (2u << 4), 0, -1);
         s = make_snap();
         s.highlight = i;
-        check_scene(i == 0u ? "toon" : "highlight", &s, gl, 8, 0.04);
+        check_scene(i == 0u ? "toon" : "highlight", &s, dev, 8, 0.04);
     }
 
     /* 7. culling: a back face with back culled draws nothing; the alpha test */
@@ -679,8 +675,8 @@ int main(void)
         static u8 gpu[W * H * 4];
         u32 any = 0;
 
-        BW_CHECK_EQ("cull render", eidos_gl_render3d(gl, &s, W, H), 0);
-        BW_CHECK_EQ("cull read", eidos_gl_read3d(gl, gpu, W, H), 0);
+        BW_CHECK_EQ("cull render", eidos_gpu_render3d(dev, &s, W, H), 0);
+        BW_CHECK_EQ("cull read", eidos_gpu_read3d(dev, gpu, W, H), 0);
         for (i = 0; i < (u32)W * H; i++) {
             any |= gpu[i * 4u + 3u];
         }
@@ -694,7 +690,7 @@ int main(void)
     add_poly(quad, 4, ATTR(31, 10, 1, 1), teximage(0, 0, 0, 0), 1);
     s = make_snap();
     s.alpha_ref = 8;
-    check_scene("alpha test", &s, gl, 8, 0.03);
+    check_scene("alpha test", &s, dev, 8, 0.03);
 
     /* depth: an opaque polygon with partly transparent texels writes depth only
      * where the final alpha is opaque (two passes on the GPU) */
@@ -715,7 +711,7 @@ int main(void)
     quad[3] = mkv(-3000, 3000, 1000, 4096, 0, 0, 250, 20, 20);
     add_poly(quad, 4, ATTR(31, 13, 1, 1), 0, -1);               /* middle, red */
     s = make_snap();
-    check_scene("partly transparent texels and depth", &s, gl, 8, 0.03);
+    check_scene("partly transparent texels and depth", &s, dev, 8, 0.03);
 
     /* anti-aliasing (DISP3DCNT bit 4): edge pixels get partial coverage */
     scene_reset();
@@ -729,8 +725,8 @@ int main(void)
 
         s = make_snap();
         s.disp3dcnt |= i ? 0x10u : 0u;
-        BW_CHECK_EQ("aa render", eidos_gl_render3d(gl, &s, W, H), 0);
-        BW_CHECK_EQ("aa read", eidos_gl_read3d(gl, gpu, W, H), 0);
+        BW_CHECK_EQ("aa render", eidos_gpu_render3d(dev, &s, W, H), 0);
+        BW_CHECK_EQ("aa read", eidos_gpu_read3d(dev, gpu, W, H), 0);
         for (k = 0; k < (u32)W * H; k++) {
             if (gpu[k * 4u + 3u] != 0 && gpu[k * 4u + 3u] != 255) {
                 edge++;
@@ -741,7 +737,7 @@ int main(void)
                     i ? edge > 100u : edge == 0u, 1);
     }
 
-    test_presenter(gl, win);
+    test_presenter(dev, win);
 
     scene_reset();
     tri[0] = mkv(-3000, -2500, 0, 4096, 0, 0, 255, 0, 0);
@@ -749,7 +745,7 @@ int main(void)
     tri[2] = mkv(200, 3000, 0, 4096, 0, 0, 0, 0, 255);
     add_poly(tri, 3, ATTR(31, 1, 1, 1), 0, -1);
     s = make_snap();
-    check_composite("composite: opaque triangle", &s, gl, win);
+    check_composite("composite: opaque triangle", &s, dev, win);
     scene_reset();
     tri[0] = mkv(-3000, -2500, 0, 4096, 0, 0, 255, 255, 0);
     tri[1] = mkv(1500, -2500, 0, 4096, 0, 0, 255, 255, 0);
@@ -760,15 +756,29 @@ int main(void)
     tri[2] = mkv(-500, 3000, 0, 4096, 0, 0, 0, 200, 255);
     add_poly(tri, 3, ATTR(14, 5, 1, 1), 0, -1);
     s = make_snap();
-    check_composite("composite: translucent over opaque", &s, gl, win);
+    check_composite("composite: translucent over opaque", &s, dev, win);
 
-    test_edge_marking(gl);
+    test_edge_marking(dev);
 
     free(checker);
     free(half);
     free(partial);
-    eidos_gl_destroy(gl);
+    eidos_gpu_destroy(dev);
     SDL_DestroyWindow(win);
+    return 1;
+}
+
+int main(void)
+{
+    setvbuf(stdout, NULL, _IONBF, 0);   /* a crash must not eat the log */
+    test_sort();
+    SDL_SetMainReady();
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        printf("test_gpu3d: SKIP (no video: %s)\n", SDL_GetError());
+        return 0;
+    }
+    (void)test_renderer("OpenGL", eidos_gpu_create_gl, SDL_WINDOW_OPENGL);
+    (void)test_renderer("SDL GPU", create_sdl, 0);
     SDL_Quit();
     BW_REPORT("test_gpu3d");
 }

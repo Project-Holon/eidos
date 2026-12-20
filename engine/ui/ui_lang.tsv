@@ -499,7 +499,7 @@ Window, scale and resolution.	Fenêtre, échelle et résolution.	Fenster, Skalie
 Screen arrangement.	Disposition des écrans.	Anordnung der Bildschirme.	Disposizione degli schermi.	Disposición de las pantallas.
 Keyboard and gamepad.	Clavier et manette.	Tastatur und Gamepad.	Tastiera e controller.	Teclado y mando.
 Relay and player name.	Relais et nom du joueur.	Relay und Spielername.	Relay e nome del giocatore.	Relay y nombre del jugador.
-# The port's Settings screen (engine/platform/settings_ui.c, settings.c).
+# The port's Settings screen (engine/platform/settings_ui/, settings.c).
 Up	Haut	Oben	Su	Arriba
 Down	Bas	Unten	Giù	Abajo
 Left	Gauche	Links	Sinistra	Izquierda

@@ -3,7 +3,7 @@
  * Multiplayer screen the title menu's MULTIPLAYER row opens.
  *
  * The screen's model is the port's settings screen (its Multiplayer tab,
- * engine/platform/settings_ui.c) and the multiplayer layer (sdk/mp.h): this
+ * engine/platform/settings_ui/) and the multiplayer layer (sdk/mp.h): this
  * recipe only draws them its own way and asks the model for an action by
  * name (eidos_sui_mp_act), which the model does as a touch on that row, so
  * hosting, joining, the keyboards, the questions and the sounds are the

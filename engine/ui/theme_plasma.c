@@ -24,8 +24,7 @@
  * The plates, the balls, the Ability's plate and the move's facts are shared
  * with the other Black-and-White-styled themes (engine/ui/theme_bw.h).  A
  * second design of the same trial is built beside this one
- * (engine/ui/theme_harmonia.c); two more are kept as drafts in
- * engine/ui/theme_drafts/ (not built).
+ * (engine/ui/theme_harmonia.c).
  */
 #include <stdio.h>
 #include <stdlib.h>

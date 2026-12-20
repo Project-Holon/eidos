@@ -57,10 +57,10 @@
 #include "bmap.h"
 #include "bmap_mips.h"
 #include "plat_thread.h"
-#include "bmap_leaf.h"
 #include "bmap_place.h"
 #include "g3d.h"
 #include "hw3d.h"
+#include "plat_g3d.h"
 #include "prof.h"
 #if defined(__vita__)
 /* The Vita's GPU (OpenGL ES 2.0's class through vitaGL): the draw's two
@@ -643,34 +643,6 @@ static const char *k_fsb =
  * length, which is a whole number of triangles: the same triangles in the same order. */
 static void draw_tris(GLint first, GLsizei count);
 
-/* A see-through triangle of the map, with its draw and its middle: these
- * are drawn far to near, each blended over what lies behind it (one object,
- * a gym's stage with the glow behind it, can lie both before and behind
- * another part of itself). */
-/* The stencil while the game's polygons draw: the low bits hold 0x40 | the
- * polygon ID of the last see-through pixel (the hardware's rule), the top
- * bit marks every pixel the game drew, for the backdrop's front pass. */
-#define STENCIL_GAME 0x80u
-#define STENCIL_IDS  0x7Fu
-
-typedef struct BdPiece {
-    unsigned draw, first, count;
-    float mid[3];
-} BdPiece;
-
-/* A see-through draw whose material is opaque (alpha 31: the texture alone
- * has soft or cut-out texels): its solid texels draw in the depth pass with
- * the opaque map, so only its soft edges are blended, and they need no
- * triangle order of their own. */
-#define BD_CORE_CUT 0.99f
-#define BD_SOFT_ONLY(d) ((d)->alpha >= 31u)
-
-/* A sphere around one draw's triangles (for a billboard, around its pivot,
- * so it holds the triangles whichever way they turn) */
-typedef struct BdBound {
-    float c[3], r;
-} BdBound;
-
 typedef struct Gl3dBackdrop {
     GLuint prog, vao, vbo, ibo;
     GLint u_lift;
@@ -695,16 +667,7 @@ typedef struct Gl3dBackdrop {
     GLuint *tex;
     unsigned n_tex;
     unsigned tex_gen;           /* the scene textures' BmapScene.tex_gen */
-    BdPiece *piece;             /* the see-through parts, and their order  */
-    unsigned n_piece;
-    unsigned *order;
-    float *dist;
-    GLuint *idx;                /* their vertices far to near (the ibo's)  */
-    unsigned n_idx;
-    unsigned *at;               /* where each piece in the order starts    */
-    float idx_eye[3];           /* the camera the ibo was sorted for       */
-    int idx_ok;
-    BdBound *bound;             /* one sphere per draw (sc->nd), or NULL   */
+    BdPieces pieces;            /* the draws' bounds and the see-through parts (idx: the ibo's) */
     BmapVertex *pv;             /* the Vita: the see-through parts' vertices in the order, */
     size_t pv_cap;              /* ... how many it holds, */
     GLuint pvbo;                /* ... and their vertex buffer (backdrop_draw) */
@@ -911,91 +874,9 @@ static void backdrop_free_scene(int keep_tex)
     if (!keep_tex) {
         backdrop_free_tex();
     }
-    free(g_bd.piece);
-    free(g_bd.order);
-    free(g_bd.dist);
-    free(g_bd.idx);
-    free(g_bd.at);
-    free(g_bd.bound);
-    g_bd.bound = NULL;
-    g_bd.at = NULL;
-    g_bd.piece = NULL;
-    g_bd.order = NULL;
-    g_bd.dist = NULL;
-    g_bd.idx = NULL;
-    g_bd.idx_ok = 0;
-    g_bd.n_piece = 0;
+    bd_pieces_free(&g_bd.pieces);
     g_bd.scene = NULL;
     g_bd.up_scene = NULL;
-}
-
-/* The see-through parts of a scene (see BdPiece). */
-static void backdrop_pieces(const BmapScene *sc)
-{
-    unsigned i, n = 0, cap = 0;
-
-    for (i = 0; i < sc->nd; i++) {
-        const BmapDraw *d = &sc->d[i];
-        unsigned a, e;
-
-        if (!d->translucent || d->count == 0 || d->first + d->count > sc->nv) {
-            continue;
-        }
-        for (a = d->first; a < d->first + d->count; a = e) {
-            BdPiece *pc;
-            unsigned j;
-
-            /* one triangle (an object can be both near and far), or the
-             * whole draw when only its soft edges blend */
-            e = BD_SOFT_ONLY(d) ? d->first + d->count / 3u * 3u : a + 3;
-            if (e > d->first + d->count || e == a) {
-                break;              /* a draw whose count is not whole triangles */
-            }
-            if (n == cap) {
-                unsigned ncap = cap ? cap * 2 : 64;
-                BdPiece *np = (BdPiece *)realloc(g_bd.piece, ncap * sizeof *np);
-
-                if (np == NULL) {
-                    break;
-                }
-                g_bd.piece = np;
-                cap = ncap;
-            }
-            pc = &g_bd.piece[n++];
-            pc->draw = i;
-            pc->first = a;
-            pc->count = e - a;
-            pc->mid[0] = pc->mid[1] = pc->mid[2] = 0.0f;
-            for (j = a; j < e; j++) {
-                pc->mid[0] += sc->v[j].x / (float)(e - a);
-                pc->mid[1] += sc->v[j].y / (float)(e - a);
-                pc->mid[2] += sc->v[j].z / (float)(e - a);
-            }
-        }
-    }
-    g_bd.n_piece = n;
-    g_bd.order = (unsigned *)malloc((n > 0 ? n : 1) * sizeof *g_bd.order);
-    g_bd.dist = (float *)malloc((n > 0 ? n : 1) * sizeof *g_bd.dist);
-    {
-        unsigned k, verts = 0;
-
-        for (k = 0; k < n; k++) {
-            verts += g_bd.piece[k].count;
-        }
-        g_bd.idx = (GLuint *)malloc((verts > 0 ? verts : 1) * sizeof *g_bd.idx);
-    }
-    g_bd.at = (unsigned *)malloc((n > 0 ? n : 1) * sizeof *g_bd.at);
-    g_bd.idx_ok = 0;
-    if (g_bd.order == NULL || g_bd.dist == NULL || g_bd.idx == NULL || g_bd.at == NULL) {
-        g_bd.n_piece = 0;
-    }
-}
-
-static int piece_far_first(const void *a, const void *b)
-{
-    float da = g_bd.dist[*(const unsigned *)a], db = g_bd.dist[*(const unsigned *)b];
-
-    return da < db ? 1 : da > db ? -1 : 0;
 }
 
 static void backdrop_destroy(EidosGl *g)
@@ -1228,21 +1109,6 @@ static int backdrop_init(EidosGl *g)
  * the next powers of two): that one keeps its own pixels alone. */
 static unsigned long long g_bd_send_ns;     /* (EIDOS_SLOW_LOG: the time inside glTexImage2D) */
 
-/* research (EIDOS_SLOW_LOG=1): a step of the 3D frame that took over 2 ms, by name */
-static void gl3d_slow(const char *what, unsigned long long *t)
-{
-    static int on = -1;
-    const unsigned long long now = bw_clock_ns();
-
-    if (on < 0) {
-        on = getenv("EIDOS_SLOW_LOG") != NULL;
-    }
-    if (on && now - *t > 2000000ull) {
-        fprintf(stderr, "slow: %s %.1f ms\n", what, (double)(now - *t) / 1e6);
-    }
-    *t = now;
-}
-
 static int backdrop_mips(const BmapScene *sc, unsigned i)
 {
     const BmapTexture *t = &sc->t[i];
@@ -1395,17 +1261,7 @@ static int backdrop_upload(EidosGl *g, const BmapScene *sc, unsigned gen, unsign
         const size_t vbytes = (size_t)sc->nv * sizeof(BmapVertex);
 
         if (g_bd.up_vbytes == 0) {
-            free(g_bd.bound);
-            g_bd.bound = sc->nd > 0 ? (BdBound *)malloc(sc->nd * sizeof *g_bd.bound) : NULL;
-            if (g_bd.bound != NULL) {
-                /* (BdBound is four floats: the scene's own when its placing made them, bmap.h) */
-                if (sc->bound != NULL && sc->n_bound == sc->nd) {
-                    memcpy(g_bd.bound, sc->bound, sc->nd * sizeof *g_bd.bound);
-                } else {
-                    bmap_draw_bounds(sc, (float (*)[4])g_bd.bound);
-                }
-            }
-            backdrop_pieces(sc);
+            bd_pieces_make(&g_bd.pieces, sc);
         }
         g->glBindVertexArray(g_bd.vao);
         g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.vbo);
@@ -1487,148 +1343,6 @@ static int backdrop_upload(EidosGl *g, const BmapScene *sc, unsigned gen, unsign
     return 1;
 }
 
-static void vcross(const float *a, const float *b, float *o)
-{
-    o[0] = a[1] * b[2] - a[2] * b[1];
-    o[1] = a[2] * b[0] - a[0] * b[2];
-    o[2] = a[0] * b[1] - a[1] * b[0];
-}
-
-static float vdot(const float *a, const float *b)
-{
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-static void vnorm(float *v)
-{
-    float l = sqrtf(vdot(v, v));
-
-    if (l > 1e-6f) {
-        v[0] /= l; v[1] /= l; v[2] /= l;
-    }
-}
-
-/* clip = the game's perspective (NNS_G3dGlbPerspectiveW) times its look-at,
- * x and y scaled by the view scale as the geometry engine does.  Row i gives
- * clip component i from (x, y, z, 1). */
-static void backdrop_matrix(const G3dBackdrop *b, float r[4][4])
-{
-    float f[3], rt[3], u[3], t, m0, m5, a, c, ex, ey, ef, kx, ky;
-    fx32 kxf, kyf;
-    int i;
-
-    g3d_mtx_view_scale(&kxf, &kyf);
-    kx = (float)kxf / 4096.0f;
-    ky = (float)kyf / 4096.0f;
-    for (i = 0; i < 3; i++) {
-        f[i] = b->target[i] - b->eye[i];
-    }
-    vnorm(f);
-    vcross(f, b->up, rt);
-    vnorm(rt);
-    vcross(rt, f, u);
-    t = b->fovy_sin / b->fovy_cos;
-    m5 = 1.0f / t;
-    m0 = m5 / b->aspect;
-    a = -(b->zfar + b->znear) / (b->zfar - b->znear);
-    c = -2.0f * b->zfar * b->znear / (b->zfar - b->znear);
-    ex = vdot(rt, b->eye);
-    ey = vdot(u, b->eye);
-    ef = vdot(f, b->eye);
-    for (i = 0; i < 3; i++) {
-        r[0][i] = m0 * kx * rt[i];
-        r[1][i] = m5 * ky * u[i];
-        r[2][i] = -a * f[i];
-        r[3][i] = f[i];
-    }
-    r[0][3] = -m0 * kx * ex;
-    r[1][3] = -m5 * ky * ey;
-    r[2][3] = a * ef + c;
-    r[3][3] = -ef;
-}
-
-/* The battle backdrop's sprites (G3dBackdrop.key): the depth each one's
- * polygons write, the depth of its place along the camera's line of sight
- * (0.3 units nearer, so the ground at its feet stays behind it), the near
- * plane for one with a negative height (the player's own trainer: nothing of
- * the map in front of it).  `r` is the backdrop's matrix; the depth is the
- * depth buffer's (0..1 from GL's -1..1). */
-static void sprite_depths(const G3dBackdrop *b, const float r[4][4], float out[G3D_BACKDROP_SPRITES])
-{
-    float fwd[3], l;
-    unsigned i, k;
-
-    for (k = 0; k < 3; k++) {
-        fwd[k] = b->target[k] - b->eye[k];
-    }
-    l = sqrtf(fwd[0] * fwd[0] + fwd[1] * fwd[1] + fwd[2] * fwd[2]);
-    for (i = 0; i < G3D_BACKDROP_SPRITES; i++) {
-        float d, p[3], c[4];
-
-        out[i] = 0.0f;
-        if (i >= b->n_poke || l < 1e-6f || b->key[i][0] == 0xFFFFFFFFu) {
-            continue;
-        }
-        if (b->poke[i][3] < 0.0f) {
-            out[i] = 1e-6f;
-            continue;
-        }
-        d = ((b->poke[i][0] - b->eye[0]) * fwd[0] + (b->poke[i][1] - b->eye[1]) * fwd[1] +
-             (b->poke[i][2] - b->eye[2]) * fwd[2]) / l - 0.3f;
-        if (d < b->znear * 1.01f) {
-            out[i] = 1e-6f;
-            continue;
-        }
-        for (k = 0; k < 3; k++) {
-            p[k] = b->eye[k] + fwd[k] / l * d;
-        }
-        for (k = 0; k < 4; k++) {
-            c[k] = r[k][0] * p[0] + r[k][1] * p[1] + r[k][2] * p[2] + r[k][3];
-        }
-        out[i] = c[3] > 1e-6f ? 0.5f * (c[2] / c[3]) + 0.5f : 1e-6f;
-        out[i] = out[i] < 1e-6f ? 1e-6f : out[i] > 1.0f ? 1.0f : out[i];
-    }
-}
-
-/* The sprite a game polygon is (its texture and palette, as the battle lists
- * them: bw_battle_view's snapshot_hook), or -1. */
-static int sprite_of(const G3dBackdrop *b, const G3dPoly *p)
-{
-    unsigned i;
-
-    for (i = 0; i < b->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
-        const u32 tex = b->key[i][0], pl = b->key[i][1];
-
-        if (tex != 0xFFFFFFFFu && (p->teximage & 0xFFFFu) == ((tex >> 3) & 0xFFFFu) &&
-            (p->pltt_base == (pl >> 4) || p->pltt_base == (pl >> 3))) {
-            return (int)i;
-        }
-    }
-    return -1;
-}
-
-enum {
-    GL3D_ENV_ANIM_HOLD = 0, GL3D_ENV_FRONT_TINT = 1, GL3D_ENV_EDGE = 2, GL3D_ENV_EDGE_WIDTH = 3,
-    GL3D_ENV_HIDE_SPRITES = 4
-};
-/* A test switch's value, read from the environment once (the 3D passes ask
- * every frame and for every sprite polygon; the switches are set before the
- * program starts). */
-static const char *gl3d_env(int which)
-{
-    static const char *const names[5] = {
-        "EIDOS_ANIM_HOLD", "BMAP_FRONT_TINT", "EIDOS_EDGE", "EIDOS_EDGE_WIDTH", "EIDOS_HIDE_SPRITES"
-    };
-    static const char *val[5];
-    static unsigned char done[5];
-
-    if (!done[which]) {
-        val[which] = getenv(names[which]);
-        done[which] = 1;
-    }
-    return val[which];
-}
-
 /* What the draws of one backdrop_draw last sent: a value that stays is not
  * sent again (a battle map has hundreds of draws a pass, most with the same
  * texture, cull face and uniforms as the one before), so each draw sees the
@@ -1704,209 +1418,240 @@ static void bd_send_1i(EidosGl *g, BdSent *st, unsigned bit, GLint loc, GLint *l
     }
 }
 
-/* Draw the scene.  The frame's framebuffer is bound and cleared. */
-/* front: the second pass, after the game's polygons.  The game draws its
- * sprites without the map's depth, so the map would never hide a Pokemon;
- * this pass draws the map again where it stands between the camera and a
- * Pokemon (the shader keeps those parts only).  The depth is cleared over
- * the Pokemon's boxes first, so the parts drawn again hide one another in
- * the right order (a hedge before the ground behind it). */
-static void front_depth_clear(const G3dBackdrop *b, const float r[4][4], float *box)
+/* The depth cleared over the Pokemon's boxes (bd_front_box). */
+static void front_depth_clear(BdView *v)
 {
-    /* (the frame's viewport, which render_into set: kept, not asked of the GL) */
-    const GLint vp[4] = { 0, 0, g_bd.view_w, g_bd.view_h };
-    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-    unsigned i, c;
+    const float w = (float)g_bd.view_w, h = (float)g_bd.view_h;     /* (the frame's viewport, which render_into set) */
+    float box[4];
 
-    if (box != NULL) {              /* (`box`: the rectangle cleared, a little wider, for bmap_view_misses; empty: none) */
-        box[0] = box[1] = 2.0f;
-        box[2] = box[3] = -2.0f;
-    }
-    for (i = 0; i < b->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
-        float d[3], L, n[3], side[3];
-
-        for (c = 0; c < 3; c++) {
-            d[c] = b->poke[i][c] - b->eye[c];
-        }
-        L = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-        if (L < 1e-3f) {
-            continue;
-        }
-        for (c = 0; c < 3; c++) {
-            n[c] = d[c] / L;
-        }
-        side[0] = -n[2];
-        side[1] = 0.0f;
-        side[2] = n[0];
-        {
-            float sl = sqrtf(side[0] * side[0] + side[2] * side[2]);
-
-            if (sl < 1e-3f) {
-                continue;
-            }
-            side[0] /= sl;
-            side[2] /= sl;
-        }
-        for (c = 0; c < 4; c++) {
-            float p[3], cl[4];
-            int k;
-            float hgt = fabsf(b->poke[i][3]);
-            float sx = (c & 1) ? 0.47f * hgt : -0.47f * hgt, uy = (c & 2) ? hgt : -1.0f;
-
-            p[0] = b->poke[i][0] + side[0] * sx;
-            p[1] = b->poke[i][1] + uy;
-            p[2] = b->poke[i][2] + side[2] * sx;
-            for (k = 0; k < 4; k++) {
-                cl[k] = r[k][0] * p[0] + r[k][1] * p[1] + r[k][2] * p[2] + r[k][3];
-            }
-            if (cl[3] < 0.05f) {
-                x0 = y0 = -1e9f;            /* behind the camera: the whole frame */
-                x1 = y1 = 1e9f;
-                continue;
-            }
-            x0 = fminf(x0, cl[0] / cl[3]);
-            x1 = fmaxf(x1, cl[0] / cl[3]);
-            y0 = fminf(y0, cl[1] / cl[3]);
-            y1 = fmaxf(y1, cl[1] / cl[3]);
-        }
-    }
-    if (x1 < x0) {
+    if (!bd_front_box(v, g_bd.view_w, g_bd.view_h, box)) {
         return;
-    }
-    x0 = fmaxf(x0, -1.0f);
-    y0 = fmaxf(y0, -1.0f);
-    x1 = fminf(x1, 1.0f);
-    y1 = fminf(y1, 1.0f);
-    if (x1 <= x0 || y1 <= y0) {
-        return;
-    }
-    if (box != NULL && vp[2] > 0 && vp[3] > 0) {
-        box[0] = x0 - 8.0f / (float)vp[2];
-        box[1] = y0 - 8.0f / (float)vp[3];
-        box[2] = x1 + 8.0f / (float)vp[2];
-        box[3] = y1 + 8.0f / (float)vp[3];
     }
     glEnable(GL_SCISSOR_TEST);
-    glScissor(vp[0] + (GLint)floorf((x0 * 0.5f + 0.5f) * (float)vp[2]),
-              vp[1] + (GLint)floorf((y0 * 0.5f + 0.5f) * (float)vp[3]),
-              (GLsizei)ceilf((x1 - x0) * 0.5f * (float)vp[2]) + 2,
-              (GLsizei)ceilf((y1 - y0) * 0.5f * (float)vp[3]) + 2);
+    glScissor((GLint)floorf((box[0] * 0.5f + 0.5f) * w), (GLint)floorf((box[1] * 0.5f + 0.5f) * h),
+              (GLsizei)ceilf((box[2] - box[0]) * 0.5f * w) + 2, (GLsizei)ceilf((box[3] - box[1]) * 0.5f * h) + 2);
     glDepthMask(GL_TRUE);
     glClear(GL_DEPTH_BUFFER_BIT);
     glDisable(GL_SCISSOR_TEST);
 }
 
-/* (research, BMAP_GRASS_LEAFRULE) the hand-made grass is laid over a Pokemon leaf by leaf and ring by ring (a
- * leaf always whole), not by the flat cut in front of the Pokemon (bmap_leaf.h). */
-static int leaf_rule(void)
+/* A range of a leaf pass's draw (bd_leaves), at its own depth or whole at one. */
+static void gl_leaf_range(void *ctx, unsigned first, unsigned count, float at)
 {
-    return bmap_leaf_rule();
-}
-
-/* ... whether this frame's backdrop takes the rule in the game's own pass (the spot editor's views, front_only,
- * take it in their pass below) */
-static int gl_leaf_on(const G3dBackdrop *b)
-{
-    const BmapScene *sc = (const BmapScene *)b->scene;
-
-    return bmap_leaf_rule() && !b->front_only && b->n_poke > 0 && sc != NULL && sc->n_leaf > 0u && sc->leaf != NULL;
-}
-
-/* The leaves the rule moves in depth for this frame's camera and sprites (bmap_leaf_plan). */
-static const BmapLeafItem *gl_leaf_items(const G3dBackdrop *b, const float r[4][4], unsigned *n)
-{
-    BmapLeafView v;
-    unsigned i;
-
-    memset(&v, 0, sizeof v);
-    memcpy(v.eye, b->eye, sizeof v.eye);
-    memcpy(v.target, b->target, sizeof v.target);
-    v.znear = b->znear;
-    v.np = b->n_poke < G3D_BACKDROP_SPRITES ? b->n_poke : G3D_BACKDROP_SPRITES;
-    v.np = v.np < BMAP_LEAF_SPRITES ? v.np : BMAP_LEAF_SPRITES;
-    for (i = 0; i < v.np; i++) {
-        memcpy(v.poke[i], b->poke[i], sizeof v.poke[i]);
-        v.covered[i] = b->key[i][0] != 0xFFFFFFFFu;
+    (void)ctx;
+    if (at >= 0.0f) {
+        glDepthRange((double)at, (double)at);
     }
-    return bmap_leaf_plan((const BmapScene *)b->scene, b->scene_gen, &v, r, n);
-}
-
-/* One draw of hand-made grass in the depth passes round the game's sprites (backdrop_draw, front 4 and 5): its
- * vertices `first`..`first + count`, its state set.  Front 4: the draw at its own depth, but a leaf the rule lays
- * under a sprite whole at that depth alone, and a leaf it lays over a sprite a second time whole at that depth.
- * `back` (front 5, after the sprites): only the leaves laid under a sprite, at their own depth again: what the game
- * draws after its sprites (their shadows) is hidden under them as under any leaf. */
-static void gl_leaf_draws(const BmapScene *sc, const BmapDraw *d, unsigned first, unsigned count, const BmapLeafItem *it,
-                          unsigned n_it, int back)
-{
-    const unsigned l1 = d->leaf0 + d->nleaf;
-    unsigned k = it != NULL ? bmap_leaf_seek(it, n_it, d->leaf0) : 0u, run0 = first;
-
-    for (; it != NULL && k < n_it && it[k].leaf < l1; k++) {
-        const BmapLeaf *lf = &sc->leaf[it[k].leaf];
-
-        if (lf->count == 0u || lf->first < run0 || lf->first + lf->count > first + count) {
-            continue;
-        }
-        if (it[k].under) {
-            if (back) {
-                draw_tris((GLint)lf->first, (GLsizei)lf->count);
-                continue;
-            }
-            if (lf->first > run0) {
-                draw_tris((GLint)run0, (GLsizei)(lf->first - run0));
-            }
-            run0 = lf->first + lf->count;
-        } else if (back) {
-            continue;
-        }
-        glDepthRange((double)it[k].at, (double)it[k].at);
-        draw_tris((GLint)lf->first, (GLsizei)lf->count);
+    draw_tris((GLint)first, (GLsizei)count);
+    if (at >= 0.0f) {
         glDepthRange(0.0, 1.0);
     }
-    if (!back && first + count > run0) {
-        draw_tris((GLint)run0, (GLsizei)(first + count - run0));
+}
+
+/* The sky pass: the cloud dome first, blended over the clear colour, writing no depth (all the map draws over it;
+ * bd_sky). */
+static void backdrop_sky(EidosGl *g, const BdView *v, const float su[3], const float sv[3], const float sky[4], float alpha)
+{
+    static const float m[6] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
+    const BmapScene *sc = v->sc;
+    int i;
+
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    g->glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glBindTexture(GL_TEXTURE_2D, g_bd.tex[sc->sky_tex]);
+    if (g_bd.es2) {
+        /* (the dome's own program: everything it reads is sent to it) */
+        g->glUseProgram(g_bd.sky.prog);
+        for (i = 0; i < 4; i++) {
+            g->glUniform4f(g_bd.sky.u_r[i], v->r[i][0], v->r[i][1], v->r[i][2], v->r[i][3]);
+        }
+        g->glUniform3fv(g_bd.sky.u_eye, 1, v->b->eye);
+        g->glUniform3fv(g_bd.sky.u_pivot, 1, m + 1);    /* (0, 0, 0) */
+        g->glUniform1i(g_bd.sky.u_texture, 0);
+        g->glUniform3fv(g_bd.sky.u_uv0, 1, m);
+        g->glUniform3fv(g_bd.sky.u_uv1, 1, m + 3);
+        GL_SWITCH(g, g_bd.sky.u_bb, 0);
+        g->glUniform1f(g_bd.sky.u_lift, 0.0f);
+        g->glUniform1f(g_bd.sky.u_alpha, alpha);
+        g->glUniform4f(g_bd.sky.u_sky, sky[0], sky[1], sky[2], sky[3]);
+        g->glUniform3fv(g_bd.sky.u_skyu, 1, su);
+        g->glUniform3fv(g_bd.sky.u_skyv, 1, sv);
+        g->glUniform2f(g_bd.sky.u_texsize, (float)sc->t[sc->sky_tex].w, (float)sc->t[sc->sky_tex].h);
+        draw_tris((GLint)sc->sky_first, (GLsizei)sc->sky_count);
+        g->glUseProgram(g_bd.prog);
+    } else {
+        BD_SWITCH(g, g_bd.u_tex, 1);
+        g->glUniform3fv(g_bd.u_uv0, 1, m);
+        g->glUniform3fv(g_bd.u_uv1, 1, m + 3);
+        BD_SWITCH(g, g_bd.u_bb, 0);
+        BD_SWITCH(g, g_bd.u_grass, 0);
+        g->glUniform1f(g_bd.u_lift, 0.0f);
+        g->glUniform1f(g_bd.u_alpha, alpha);
+        g->glUniform4f(g_bd.u_sky, sky[0], sky[1], sky[2], sky[3]);
+        g->glUniform3fv(g_bd.u_skyu, 1, su);
+        g->glUniform3fv(g_bd.u_skyv, 1, sv);
+        draw_tris((GLint)sc->sky_first, (GLsizei)sc->sky_count);
+        g->glUniform4f(g_bd.u_sky, 0.0f, 0.0f, 0.0f, 0.0f);
     }
 }
 
-static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
+/* (the spot editor's views) the hand-made grass over each Pokemon, leaf by leaf and ring by ring:
+ * a leaf is laid whole over a Pokemon or not at all.  While the Pokemon stands outside a ring's reach,
+ * the whole ring goes by its bush's heart (nearer the eye than the Pokemon: over it).  While it stands
+ * inside the reach, a leaf of that ring is over it when the leaf reaches past it toward the eye (its tip
+ * nearer the eye than the Pokemon's feet). */
+static void backdrop_leaf_pass(EidosGl *g, const G3dBackdrop *b)
 {
     const BmapScene *sc = (const BmapScene *)b->scene;
-    float r[4][4], fwd[3];
-    unsigned pass, i;
-    int leaf_pass = 0;
-    /* (research, BMAP_GRASS_LEAFRULE) front 4: the depth over the sprites' boxes laid again before the game's
-     * sprites, the hand-made grass leaf by leaf (gl_leaf_draws); front 5: the leaves laid under a sprite back at
-     * their own depth.  No colour, the first pass's draws and state. */
-    const int leaf_back = front == 5, leaf_fix = front == 4 || leaf_back;
-    const BmapLeafItem *leaf_it = NULL;
-    unsigned n_leaf_it = 0;
-    /* (the part of the screen a draw must reach to be sent: all of it; in front 4 the rectangle cleared) */
-    float view_box[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
-    /* (test switch EIDOS_ANIM_HOLD: the map's animations stand still, for captures that must be equal) */
-    const Uint64 ticks = gl3d_env(GL3D_ENV_ANIM_HOLD) != NULL ? 0u : SDL_GetTicks();
-    /* the field plays its animations a frame a field frame (60 a second) */
-    unsigned uv_frame = (unsigned)(ticks * 60u / 1000u);
-    int uv_set = 1;
+    static const float id[6] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
+    static GLuint *lidx;
+    static unsigned lcap;
+    static GLuint lbo;
+    unsigned pi, li;
+
+    if (lbo == 0) {
+        g->glGenBuffers(1, &lbo);
+    }
+    glDisable(GL_BLEND);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_CULL_FACE);
+    BD_SWITCH(g, g_bd.u_leaf, 1);
+    BD_SWITCH(g, g_bd.u_bb, 0);
+    g->glUniform1f(g_bd.u_lift, 0.0f);
+    g->glUniform1f(g_bd.u_cut, 0.5f);
+    g->glUniform1f(g_bd.u_cut_hi, 2.0f);
+    g->glUniform3fv(g_bd.u_uv0, 1, id);
+    g->glUniform3fv(g_bd.u_uv1, 1, id + 3);
+    g->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, lbo);
+    for (pi = 0; pi < b->n_poke && pi < G3D_BACKDROP_SPRITES; pi++) {
+        const float *pp = b->poke[pi];
+        float cx = b->eye[0] - pp[0], cz = b->eye[2] - pp[2];
+        const float cl = sqrtf(cx * cx + cz * cz);
+
+        if (pp[3] <= 0.0f || cl < 1e-3f) {      /* (a shield is never covered) */
+            continue;
+        }
+        cx /= cl;
+        cz /= cl;
+        BD_SWITCH(g, g_bd.u_only, (GLint)pi);
+        for (li = 0; li < sc->n_leaf;) {
+            const unsigned di = sc->leaf[li].draw;
+            const BmapDraw *d = di < sc->nd ? &sc->d[di] : NULL;
+            unsigned n = 0;
+
+            for (; li < sc->n_leaf && sc->leaf[li].draw == di; li++) {
+                const BmapLeaf *lf = &sc->leaf[li];
+                const float hx = lf->heart[0] - pp[0], hz = lf->heart[1] - pp[2];
+                const float val = sqrtf(hx * hx + hz * hz) > lf->reach
+                                      ? hx * cx + hz * cz
+                                      : (lf->tip[0] - pp[0]) * cx + (lf->tip[2] - pp[2]) * cz;
+                unsigned k;
+
+                /* (not over it; or too far to the side of the line from the eye to stand over its picture) */
+                if (val <= 0.0f || lf->count == 0u || lf->first + lf->count > sc->nv
+                    || fabsf(hz * cx - hx * cz) > pp[3] + lf->reach + 1.0f) {
+                    continue;
+                }
+                if (n + lf->count > lcap) {
+                    const unsigned nc = (n + lf->count) * 2u + 4096u;
+                    GLuint *ni = (GLuint *)realloc(lidx, nc * sizeof *ni);
+
+                    if (ni == NULL) {
+                        continue;
+                    }
+                    lidx = ni;
+                    lcap = nc;
+                }
+                for (k = 0; k < lf->count; k++) {
+                    lidx[n++] = lf->first + k;
+                }
+            }
+            if (n == 0u || d == NULL) {
+                continue;
+            }
+            if (d->tex >= 0 && (unsigned)d->tex < g_bd.n_tex) {
+                glBindTexture(GL_TEXTURE_2D, g_bd.tex[d->tex]);
+                BD_SWITCH(g, g_bd.u_tex, 1);
+            } else {
+                BD_SWITCH(g, g_bd.u_tex, 0);
+            }
+            BD_SWITCH(g, g_bd.u_grass, d->grass);
+            g->glUniform1f(g_bd.u_alpha, (float)d->alpha / 31.0f);
+            g->glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)((size_t)n * sizeof *lidx), lidx, GL_STREAM_DRAW);
+            glDrawElements(GL_TRIANGLES, (GLsizei)n, GL_UNSIGNED_INT, (const void *)0);
+        }
+    }
+    BD_SWITCH(g, g_bd.u_leaf, 0);
+    BD_SWITCH(g, g_bd.u_only, -1);
+    g->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_bd.ibo);
+}
+
+/* The see-through parts in this eye's order, on the GPU (the back and the front pass share it). */
+static void bd_pieces_sort_up(EidosGl *g, const BmapScene *sc, const float eye[3])
+{
+    BdPieces *p = &g_bd.pieces;
+
+    if (!bd_pieces_sort(p, eye)) {
+        return;
+    }
+#if defined(__vita__)
+    /* The Vita draws no indexed triangles here: with the order as a list of 32-bit indices (in a buffer
+     * or handed over directly) the see-through parts came out as random triangles, frame by frame
+     * (Vita3K, 2026-12-01), and the map was right in every frame without them.  There the parts'
+     * vertices themselves go up in the order, as a second vertex buffer, and bd_flush draws arrays from
+     * it at the same places the indices have. */
+    if (p->n_idx > g_bd.pv_cap) {
+        BmapVertex *nv_ = (BmapVertex *)realloc(g_bd.pv, (size_t)p->n_idx * sizeof *nv_);
+
+        if (nv_ != NULL) {
+            g_bd.pv = nv_;
+            g_bd.pv_cap = p->n_idx;
+        }
+    }
+    if (g_bd.pv != NULL && p->n_idx <= g_bd.pv_cap) {
+        unsigned q;
+
+        for (q = 0; q < p->n_idx; q++) {
+            g_bd.pv[q] = sc->v[p->idx[q]];
+        }
+        if (g_bd.pvbo == 0) {
+            g->glGenBuffers(1, &g_bd.pvbo);
+        }
+        g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.pvbo);
+        g->glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)p->n_idx * sizeof *g_bd.pv), g_bd.pv, GL_STREAM_DRAW);
+    }
+#else
+    (void)sc;
+    g->glBindVertexArray(g_bd.vao);         /* (the index buffer's place is in it) */
+    g->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_bd.ibo);
+    g->glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)((size_t)p->n_idx * sizeof *p->idx), p->idx, GL_STREAM_DRAW);
+#endif
+}
+
+/* One pass over the map (plat_g3d.h's BD_ passes).  The frame's framebuffer is bound and cleared. */
+static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int what)
+{
+    const BmapScene *sc = (const BmapScene *)b->scene;
+    BdView v;
+    BdWalk walk;
+    BdStep step;
+    unsigned i;
+    int leaf_pass, uv_set = 1;
     BdSent sent;
 
     /* (es2: no program for the spot editor's pass) */
     if (g_bd.prog == 0 || sc == NULL || sc->nv == 0 || (g_bd.es2 && b->front_only)) {
         return;
     }
-    if (leaf_fix) {
-        front = 0;
-    }
     if (g_bd.scene != sc || g_bd.gen != b->scene_gen) {
         if (!backdrop_upload(g, sc, b->scene_gen, 0)) {
             return;
         }
     }
-    backdrop_matrix(b, r);
-    for (i = 0; i < 3; i++) {
-        fwd[i] = b->target[i] - b->eye[i];
-    }
-    vnorm(fwd);
+    bd_pieces_sort_up(g, sc, b->eye);
+    bd_view(&v, b, &g_bd.pieces, what, SDL_GetTicks());
     if (g_bd.es2) {
         backdrop_use(g, b->n_clear > G3D_BACKDROP_CLEAR ? G3D_BACKDROP_CLEAR : b->n_clear);
     }
@@ -1923,7 +1668,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
     backdrop_part(0);
 #endif
     for (i = 0; i < 4; i++) {
-        g->glUniform4f(g_bd.u_r[i], r[i][0], r[i][1], r[i][2], r[i][3]);
+        g->glUniform4f(g_bd.u_r[i], v.r[i][0], v.r[i][1], v.r[i][2], v.r[i][3]);
     }
     g->glUniform3fv(g_bd.u_eye, 1, b->eye);
     BD_SWITCH(g, g_bd.u_nclr, (GLint)(b->n_clear > G3D_BACKDROP_CLEAR ? G3D_BACKDROP_CLEAR : b->n_clear));
@@ -1952,64 +1697,39 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
             g->glUniform4fv(g_bd.u_clr, (GLsizei)g_bd.n_clr, &b->clear[0][0]);
         }
     } else {
-        BD_SWITCH(g, g_bd.u_front, front);
+        BD_SWITCH(g, g_bd.u_front, v.front);
         BD_SWITCH(g, g_bd.u_npoke, (GLint)(b->n_poke > G3D_BACKDROP_SPRITES ? G3D_BACKDROP_SPRITES : b->n_poke));
         g->glUniform4fv(g_bd.u_poke, G3D_BACKDROP_SPRITES, &b->poke[0][0]);
         g->glUniform4fv(g_bd.u_clr, G3D_BACKDROP_CLEAR, &b->clear[0][0]);
         g->glUniform3fv(g_bd.u_foc, 1, b->target);
         BD_SWITCH(g, g_bd.u_leaf, 0);
-        g->glUniform1f(g_bd.u_tint, gl3d_env(GL3D_ENV_FRONT_TINT) != NULL ? 0.75f : 0.0f);   /* (research) */
+        g->glUniform1f(g_bd.u_tint, gpu_env(GPU_ENV_FRONT_TINT) != NULL ? 0.75f : 0.0f);   /* (research) */
         BD_SWITCH(g, g_bd.u_only, -1);
     }
     {
-        /* the zone's fog, or the weather's: by the depth along the field
-         * camera's line of sight past the battle's place (BmapScene.fog_k,
-         * bmap_place); the colour's fourth: 0 off, 1 even, else 1 + the
-         * fog's curve (BmapScene.fog_curve) */
-        float fc[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, fk[4];
+        float fk[4], fk2[4], fc[4];
 
-        if (sc->fog_on && sc->fog_end > sc->fog_start
-            && (sc->fog_k[0] != 0.0f || sc->fog_k[1] != 0.0f || sc->fog_k[2] != 0.0f)) {
-            fc[0] = (float)sc->fog[0] / 255.0f;
-            fc[1] = (float)sc->fog[1] / 255.0f;
-            fc[2] = (float)sc->fog[2] / 255.0f;
-            fc[3] = sc->fog_curve > 0.0f ? 1.0f + sc->fog_curve : 1.0f;
-        }
-        bmap_fog_k(sc, b->eye, fwd, fk);
+        bd_fog(&v, fk, fk2, fc);
         g->glUniform4fv(g_bd.u_fog, 1, fk);
-        bmap_fog_k2(sc, b->eye, fwd, fk);
-        g->glUniform4fv(g_bd.u_fog2, 1, fk);
+        g->glUniform4fv(g_bd.u_fog2, 1, fk2);
         g->glUniform4fv(g_bd.u_fogc, 1, fc);
     }
     g->glActiveTexture(GL_TEXTURE0);
     g->glUniform1i(g_bd.u_texture, 0);
     glDisable(GL_STENCIL_TEST);
-    if (front && !b->front_only) {
-        /* the game's sprites wrote the depth of their places (sprite_depths): the map nearer than a sprite
+    if (v.front == 1 || what == BD_LEAVES) {
+        front_depth_clear(&v);
+    }
+    if (v.front == 3) {
+        /* the game's sprites wrote the depth of their places (bd_sprite_depths): the map nearer than a sprite
          * hid it in the ordinary test; this pass lays the see-through map again where it is nearer than what
          * the game drew, over the game's pixels only */
-        front = 3;
-        BD_SWITCH(g, g_bd.u_front, front);
         glEnable(GL_STENCIL_TEST);
         glStencilFunc(GL_EQUAL, STENCIL_GAME, STENCIL_GAME);
         glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
-    } else if (front) {
-        front_depth_clear(b, (const float (*)[4])r, NULL);
-        if (!b->front_only) {
-            /* only where the game drew (its sprites, their shadows and
-             * effects): the map in front of a sprite covers the sprite and
-             * nothing else, whatever the sprite's size */
-            glEnable(GL_STENCIL_TEST);
-            glStencilFunc(GL_EQUAL, STENCIL_GAME, STENCIL_GAME);
-            glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
-        }
     }
-    if (leaf_fix) {
-        if (!leaf_back) {
-            front_depth_clear(b, (const float (*)[4])r, view_box);
-        }
+    if (v.leaf_fix) {
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-        leaf_it = gl_leaf_items(b, (const float (*)[4])r, &n_leaf_it);
     }
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LESS);
@@ -2018,64 +1738,21 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
 #if !defined(__vita__)
     g->glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
 #endif
-    if (!front && !leaf_fix && sc->sky_count > 0u && sc->sky_first + sc->sky_count <= sc->nv && sc->sky_tex >= 0
-        && (unsigned)sc->sky_tex < g_bd.n_tex) {
-        /* the sky pass: the cloud dome first, blended over the clear colour, writing no depth (all the map
-         * draws over it) */
-        const float k = sc->place_k > 0.0f ? sc->place_k : BMAP_PLACE_K;
-        static const float m[6] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
-        float su[3], sv[3];
+    {
+        float su[3], sv[3], sky[4], alpha;
 
-        bmap_sky_uv(sc, su, sv);
-        if (gl3d_env(GL3D_ENV_ANIM_HOLD) != NULL) {     /* (the clouds' drift by the clock stands still too) */
-            su[2] = sc->sky_u[2] - floorf(sc->sky_u[2]);
-        }
-        glDisable(GL_CULL_FACE);
-        glEnable(GL_BLEND);
-        g->glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        glDepthMask(GL_FALSE);
-        glBindTexture(GL_TEXTURE_2D, g_bd.tex[sc->sky_tex]);
-        if (g_bd.es2) {
-            /* (the dome's own program: everything it reads is sent to it) */
-            g->glUseProgram(g_bd.sky.prog);
-            for (i = 0; i < 4; i++) {
-                g->glUniform4f(g_bd.sky.u_r[i], r[i][0], r[i][1], r[i][2], r[i][3]);
-            }
-            g->glUniform3fv(g_bd.sky.u_eye, 1, b->eye);
-            g->glUniform3fv(g_bd.sky.u_pivot, 1, m + 1);    /* (0, 0, 0) */
-            g->glUniform1i(g_bd.sky.u_texture, 0);
-            g->glUniform3fv(g_bd.sky.u_uv0, 1, m);
-            g->glUniform3fv(g_bd.sky.u_uv1, 1, m + 3);
-            GL_SWITCH(g, g_bd.sky.u_bb, 0);
-            g->glUniform1f(g_bd.sky.u_lift, 0.0f);
-            g->glUniform1f(g_bd.sky.u_alpha, 26.0f / 31.0f);
-            g->glUniform4f(g_bd.sky.u_sky, 1.0f, sc->sky_h * k, 0.0f, sc->sky_tilt);
-            g->glUniform3fv(g_bd.sky.u_skyu, 1, su);
-            g->glUniform3fv(g_bd.sky.u_skyv, 1, sv);
-            g->glUniform2f(g_bd.sky.u_texsize, (float)sc->t[sc->sky_tex].w, (float)sc->t[sc->sky_tex].h);
-            draw_tris((GLint)sc->sky_first, (GLsizei)sc->sky_count);
-            g->glUseProgram(g_bd.prog);
-        } else {
-            BD_SWITCH(g, g_bd.u_tex, 1);
-            g->glUniform3fv(g_bd.u_uv0, 1, m);
-            g->glUniform3fv(g_bd.u_uv1, 1, m + 3);
-            BD_SWITCH(g, g_bd.u_bb, 0);
-            BD_SWITCH(g, g_bd.u_grass, 0);
-            g->glUniform1f(g_bd.u_lift, 0.0f);
-            g->glUniform1f(g_bd.u_alpha, 26.0f / 31.0f);
-            g->glUniform4f(g_bd.u_sky, 1.0f, sc->sky_h * k, 0.0f, sc->sky_tilt);
-            g->glUniform3fv(g_bd.u_skyu, 1, su);
-            g->glUniform3fv(g_bd.u_skyv, 1, sv);
-            draw_tris((GLint)sc->sky_first, (GLsizei)sc->sky_count);
-            g->glUniform4f(g_bd.u_sky, 0.0f, 0.0f, 0.0f, 0.0f);
+        if (bd_sky(&v, su, sv, sky, &alpha)) {
+            backdrop_sky(g, &v, su, sv, sky, alpha);
         }
     }
-    leaf_pass = front == 1 && b->front_only && sc->n_leaf > 0u && sc->leaf != NULL && leaf_rule();
+    leaf_pass = v.front == 1 && sc->n_leaf > 0u && sc->leaf != NULL && bmap_leaf_rule();
+    v.skip_leafy = leaf_pass;
+    memset(&walk, 0, sizeof walk);
     sent.have = 0;
     sent.held = 0;
-    for (pass = front == 3 ? 1 : 0; pass < (leaf_fix ? 1u : 2u); pass++) {
+    for (walk.pass = bd_first_pass(&v); walk.pass <= bd_last_pass(&v); walk.pass++) {
         bd_flush(&sent);
-        if (pass == 1) {
+        if (walk.pass == 1) {
             glEnable(GL_BLEND);
             g->glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
                                    GL_ONE_MINUS_SRC_ALPHA);
@@ -2084,70 +1761,8 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
             glDisable(GL_BLEND);
             glDepthMask(GL_TRUE);
         }
-        unsigned n = pass == 1 && g_bd.n_piece > 0 ? g_bd.n_piece : sc->nd;
-        int sorted = pass == 1 && g_bd.n_piece > 0;
-
-        if (sorted && !(g_bd.idx_ok && g_bd.idx_eye[0] == b->eye[0] &&
-                        g_bd.idx_eye[1] == b->eye[1] && g_bd.idx_eye[2] == b->eye[2])) {
-            /* the see-through parts far to near from this camera, as one
-             * index buffer (the back and the front pass share it) */
-            for (i = 0; i < g_bd.n_piece; i++) {
-                const float *m = g_bd.piece[i].mid;
-                float dx = m[0] - b->eye[0], dy = m[1] - b->eye[1], dz = m[2] - b->eye[2];
-
-                g_bd.order[i] = i;
-                g_bd.dist[i] = dx * dx + dy * dy + dz * dz;
-            }
-            qsort(g_bd.order, g_bd.n_piece, sizeof *g_bd.order, piece_far_first);
-            g_bd.n_idx = 0;
-            for (i = 0; i < g_bd.n_piece; i++) {
-                const BdPiece *pc = &g_bd.piece[g_bd.order[i]];
-                unsigned k;
-
-                g_bd.at[i] = g_bd.n_idx;
-                for (k = 0; k < pc->count; k++) {
-                    g_bd.idx[g_bd.n_idx++] = pc->first + k;
-                }
-            }
 #if defined(__vita__)
-            /* The Vita draws no indexed triangles here: with the order as a list of 32-bit indices (in a buffer
-             * or handed over directly) the see-through parts came out as random triangles, frame by frame
-             * (Vita3K, 2026-12-01), and the map was right in every frame without them.  There the parts'
-             * vertices themselves go up in the order, as a second vertex buffer, and bd_flush draws arrays from
-             * it at the same places the indices have. */
-            if (g_bd.n_idx > g_bd.pv_cap) {
-                BmapVertex *nv_ = (BmapVertex *)realloc(g_bd.pv, (size_t)g_bd.n_idx * sizeof *nv_);
-
-                if (nv_ != NULL) {
-                    g_bd.pv = nv_;
-                    g_bd.pv_cap = g_bd.n_idx;
-                }
-            }
-            if (g_bd.pv != NULL && g_bd.n_idx <= g_bd.pv_cap) {
-                unsigned q;
-
-                for (q = 0; q < g_bd.n_idx; q++) {
-                    g_bd.pv[q] = sc->v[g_bd.idx[q]];
-                }
-                if (g_bd.pvbo == 0) {
-                    g->glGenBuffers(1, &g_bd.pvbo);
-                }
-                g_bd.from_parts = 0;
-                g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.pvbo);
-                g->glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)g_bd.n_idx * sizeof *g_bd.pv), g_bd.pv,
-                                GL_STREAM_DRAW);
-            }
-#else
-            g->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_bd.ibo);
-            g->glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                            (GLsizeiptr)((size_t)g_bd.n_idx * sizeof *g_bd.idx),
-                            g_bd.idx, GL_STREAM_DRAW);
-#endif
-            memcpy(g_bd.idx_eye, b->eye, sizeof g_bd.idx_eye);
-            g_bd.idx_ok = 1;
-        }
-#if defined(__vita__)
-        if (sorted) {
+        if (walk.pass == 1 && g_bd.pieces.n_piece > 0) {
             /* (the pass's draws read the ordered copy) */
             if (g_bd.pvbo == 0) {
                 break;
@@ -2159,59 +1774,11 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
             g->glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(BmapVertex), (void *)offsetof(BmapVertex, r));
         }
 #endif
-        for (i = 0; i < n; i++) {
-            const BmapDraw *d;
-            unsigned first, count, run = 1, di;
+        for (walk.i = 0; bd_next(&v, &walk, &step);) {
+            const BmapDraw *d = step.d;
 
-            if (sorted) {
-                const BdPiece *pc = &g_bd.piece[g_bd.order[i]];
-
-                di = pc->draw;
-                d = &sc->d[di];
-                first = pc->first;
-                count = pc->count;
-                /* the next triangles in the order that come from the same
-                 * draw (the same texture and state): one call for all */
-                while (i + run < n && g_bd.piece[g_bd.order[i + run]].draw == pc->draw) {
-                    run++;
-                }
-            } else {
-                di = i;
-                d = &sc->d[i];
-                first = d->first;
-                count = d->count;
-            }
-            /* the surf mount while the Pokemon surfed on is out itself */
-            if (d->mount && bmap_mount_hidden()) {
-                i += run - 1;
-                continue;
-            }
-            /* (research) the hand-made grass leaves are laid over the sprites leaf by leaf, below */
-            if ((leaf_pass && d->leafy) || (leaf_back && !d->leafy)) {
-                i += run - 1;
-                continue;
-            }
-            /* a draw wholly behind the camera is not sent */
-            if (g_bd.bound != NULL && di < sc->nd) {
-                const BdBound *bb = &g_bd.bound[di];
-                float depth = fwd[0] * (bb->c[0] - b->eye[0]) + fwd[1] * (bb->c[1] - b->eye[1])
-                              + fwd[2] * (bb->c[2] - b->eye[2]);
-
-                if (depth < -bb->r || (!d->bob && bmap_view_misses((const float (*)[4])r, view_box, bb->c, bb->r))) {
-                    i += run - 1;
-                    continue;
-                }
-            }
-            /* the depth pass also takes the solid texels of a draw whose
-             * soft edges blend later */
-            if (((d->translucent != 0) != (pass == 1)
-                 && !(pass == 0 && d->translucent && BD_SOFT_ONLY(d)))
-                || count == 0 || d->alpha == 0 || first + count > sc->nv) {
-                i += run - 1;
-                continue;
-            }
             {
-                const int cull = d->cull == 0 ? 0 : d->cull == 1 ? 1 : 2;
+                const int cull = step.cull;
 
                 if (!(sent.have & BD_SENT_CULL) || sent.cull != cull) {
                     bd_flush(&sent);
@@ -2227,7 +1794,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
                     sent.have |= BD_SENT_CULL;
                 }
             }
-            if (d->tex >= 0 && (unsigned)d->tex < g_bd.n_tex) {
+            if (step.tex >= 0) {
                 if (!(sent.have & BD_SENT_TEX) || sent.tex != g_bd.tex[d->tex]) {
                     bd_flush(&sent);
                     glBindTexture(GL_TEXTURE_2D, g_bd.tex[d->tex]);
@@ -2238,24 +1805,13 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
             } else {
                 bd_send_1i(g, &sent, BD_SENT_TEX_ON, g_bd.u_tex, &sent.tex_on, 0);
             }
-            if (d->uvanim != 0 && d->uvanim <= sc->nuva && sc->uva[d->uvanim - 1].frames > 0) {
-                const BmapUvAnim *ua = &sc->uva[d->uvanim - 1];
-                const float *m = ua->m + (size_t)(uv_frame % ua->frames) * 6u;
-
+            if (d->uvanim != 0 || uv_set) {
                 bd_flush(&sent);
-                g->glUniform3fv(g_bd.u_uv0, 1, m);
-                g->glUniform3fv(g_bd.u_uv1, 1, m + 3);
-                uv_set = 1;
-            } else if (uv_set) {
-                static const float id[6] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
-
-                bd_flush(&sent);
-                g->glUniform3fv(g_bd.u_uv0, 1, id);
-                g->glUniform3fv(g_bd.u_uv1, 1, id + 3);
-                uv_set = 0;
+                g->glUniform3fv(g_bd.u_uv0, 1, step.uv);
+                g->glUniform3fv(g_bd.u_uv1, 1, step.uv + 3);
+                uv_set = d->uvanim != 0;
             }
-            bd_send_1i(g, &sent, BD_SENT_BB, g_bd.u_bb, &sent.bb,
-                       d->billboard == 3 ? 0 : d->billboard);   /* (3: placed as one, never turned) */
+            bd_send_1i(g, &sent, BD_SENT_BB, g_bd.u_bb, &sent.bb, step.billboard);
             bd_send_1i(g, &sent, BD_SENT_GRASS, g_bd.u_grass, &sent.grass, d->grass);
             if (!(sent.have & BD_SENT_PIVOT) || memcmp(sent.pivot, d->pivot, sizeof sent.pivot) != 0) {
                 bd_flush(&sent);
@@ -2263,122 +1819,24 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
                 memcpy(sent.pivot, d->pivot, sizeof sent.pivot);
                 sent.have |= BD_SENT_PIVOT;
             }
-            /* a moving object rises and falls as its animation does in the field (30 frames a second) */
-            bd_send_1f(g, &sent, BD_SENT_LIFT, g_bd.u_lift, &sent.lift, d->bob && sc->bob_n > 0u
-                       ? sc->place_k * sc->bob_y[(ticks * 30u / 1000u) % sc->bob_n] : 0.0f);
-            bd_send_1f(g, &sent, BD_SENT_ALPHA, g_bd.u_alpha, &sent.alpha, (float)d->alpha / 31.0f);
-            if (pass == 0) {
-                bd_send_1f(g, &sent, BD_SENT_CUT, g_bd.u_cut, &sent.cut, d->translucent ? BD_CORE_CUT : 0.5f);
-                bd_send_1f(g, &sent, BD_SENT_CUT_HI, g_bd.u_cut_hi, &sent.cut_hi, 2.0f);
-            } else {
-                bd_send_1f(g, &sent, BD_SENT_CUT, g_bd.u_cut, &sent.cut, 0.02f);
-                bd_send_1f(g, &sent, BD_SENT_CUT_HI, g_bd.u_cut_hi, &sent.cut_hi,
-                           BD_SOFT_ONLY(d) ? BD_CORE_CUT : 2.0f);
-            }
-            if (sorted) {
-                unsigned end = i + run < g_bd.n_piece ? g_bd.at[i + run] : g_bd.n_idx;
-
-                bd_draw_range(&sent, 2, g_bd.at[i], end - g_bd.at[i]);
-                i += run - 1;
-            } else if (leaf_fix && d->leafy) {
+            bd_send_1f(g, &sent, BD_SENT_LIFT, g_bd.u_lift, &sent.lift, step.lift);
+            bd_send_1f(g, &sent, BD_SENT_ALPHA, g_bd.u_alpha, &sent.alpha, step.alpha);
+            bd_send_1f(g, &sent, BD_SENT_CUT, g_bd.u_cut, &sent.cut, step.cut);
+            bd_send_1f(g, &sent, BD_SENT_CUT_HI, g_bd.u_cut_hi, &sent.cut_hi, step.cut_hi);
+            if (step.leaves) {
                 bd_flush(&sent);
-                gl_leaf_draws(sc, d, first, count, leaf_it, n_leaf_it, leaf_back);
+                bd_leaves(&v, &step, gl_leaf_range, NULL);
             } else {
-                bd_draw_range(&sent, 1, first, count);
+                bd_draw_range(&sent, step.sorted ? 2 : 1, step.first, step.count);
             }
         }
     }
     bd_flush(&sent);
-    if (leaf_fix) {
+    if (v.leaf_fix) {
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     }
     if (leaf_pass) {
-        /* (research, BMAP_GRASS_LEAFRULE) the hand-made grass over each Pokemon, leaf by leaf and ring by ring:
-         * a leaf is laid whole over a Pokemon or not at all.  While the Pokemon stands outside a ring's reach,
-         * the whole ring goes by its bush's heart (nearer the eye than the Pokemon: over it).  While it stands
-         * inside the reach, a leaf of that ring is over it when the leaf reaches past it toward the eye (its tip
-         * nearer the eye than the Pokemon's feet). */
-        static const float id[6] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
-        static GLuint *lidx;
-        static unsigned lcap;
-        static GLuint lbo;
-        unsigned pi, li;
-
-        if (lbo == 0) {
-            g->glGenBuffers(1, &lbo);
-        }
-        glDisable(GL_BLEND);
-        glDepthMask(GL_TRUE);
-        glDisable(GL_CULL_FACE);
-        BD_SWITCH(g, g_bd.u_leaf, 1);
-        BD_SWITCH(g, g_bd.u_bb, 0);
-        g->glUniform1f(g_bd.u_lift, 0.0f);
-        g->glUniform1f(g_bd.u_cut, 0.5f);
-        g->glUniform1f(g_bd.u_cut_hi, 2.0f);
-        g->glUniform3fv(g_bd.u_uv0, 1, id);
-        g->glUniform3fv(g_bd.u_uv1, 1, id + 3);
-        g->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, lbo);
-        for (pi = 0; pi < b->n_poke && pi < G3D_BACKDROP_SPRITES; pi++) {
-            const float *pp = b->poke[pi];
-            float cx = b->eye[0] - pp[0], cz = b->eye[2] - pp[2];
-            const float cl = sqrtf(cx * cx + cz * cz);
-
-            if (pp[3] <= 0.0f || cl < 1e-3f) {      /* (a shield is never covered) */
-                continue;
-            }
-            cx /= cl;
-            cz /= cl;
-            BD_SWITCH(g, g_bd.u_only, (GLint)pi);
-            for (li = 0; li < sc->n_leaf;) {
-                const unsigned di = sc->leaf[li].draw;
-                const BmapDraw *d = di < sc->nd ? &sc->d[di] : NULL;
-                unsigned n = 0;
-
-                for (; li < sc->n_leaf && sc->leaf[li].draw == di; li++) {
-                    const BmapLeaf *lf = &sc->leaf[li];
-                    const float hx = lf->heart[0] - pp[0], hz = lf->heart[1] - pp[2];
-                    const float val = sqrtf(hx * hx + hz * hz) > lf->reach
-                                          ? hx * cx + hz * cz
-                                          : (lf->tip[0] - pp[0]) * cx + (lf->tip[2] - pp[2]) * cz;
-                    unsigned k;
-
-                    /* (not over it; or too far to the side of the line from the eye to stand over its picture) */
-                    if (val <= 0.0f || lf->count == 0u || lf->first + lf->count > sc->nv
-                        || fabsf(hz * cx - hx * cz) > pp[3] + lf->reach + 1.0f) {
-                        continue;
-                    }
-                    if (n + lf->count > lcap) {
-                        const unsigned nc = (n + lf->count) * 2u + 4096u;
-                        GLuint *ni = (GLuint *)realloc(lidx, nc * sizeof *ni);
-
-                        if (ni == NULL) {
-                            continue;
-                        }
-                        lidx = ni;
-                        lcap = nc;
-                    }
-                    for (k = 0; k < lf->count; k++) {
-                        lidx[n++] = lf->first + k;
-                    }
-                }
-                if (n == 0u || d == NULL) {
-                    continue;
-                }
-                if (d->tex >= 0 && (unsigned)d->tex < g_bd.n_tex) {
-                    glBindTexture(GL_TEXTURE_2D, g_bd.tex[d->tex]);
-                    BD_SWITCH(g, g_bd.u_tex, 1);
-                } else {
-                    BD_SWITCH(g, g_bd.u_tex, 0);
-                }
-                BD_SWITCH(g, g_bd.u_grass, d->grass);
-                g->glUniform1f(g_bd.u_alpha, (float)d->alpha / 31.0f);
-                g->glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)((size_t)n * sizeof *lidx), lidx, GL_STREAM_DRAW);
-                glDrawElements(GL_TRIANGLES, (GLsizei)n, GL_UNSIGNED_INT, (const void *)0);
-            }
-        }
-        BD_SWITCH(g, g_bd.u_leaf, 0);
-        BD_SWITCH(g, g_bd.u_only, -1);
-        g->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_bd.ibo);
+        backdrop_leaf_pass(g, b);
     }
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
@@ -2387,12 +1845,6 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int front)
 #if !defined(__vita__)
     g->glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 #endif
-}
-
-static u8 c5to8(u32 v)
-{
-    v &= 31u;
-    return (u8)((v << 3) | (v >> 2));
 }
 
 int eidos_gl3d_init(EidosGl *g)
@@ -2722,29 +2174,15 @@ static void edge_pass(EidosGl *g, GlFb *f, const G3dSnapshot *s, int w,
 {
     GLfloat edge[24];
     GLuint t;
-    int k, step = w / 256, variant = g->edge_mode == 1 ? 1 : 3;
+    int k, step, variant;
 
-    {
-        /* EIDOS_EDGE / EIDOS_EDGE_WIDTH: the variants side by side (above) */
-        const char *e = gl3d_env(GL3D_ENV_EDGE), *ew = gl3d_env(GL3D_ENV_EDGE_WIDTH);
-
-        if (e != NULL && e[0] >= '0' && e[0] <= '7') {
-            variant = e[0] - '0';
-        }
-        if (variant == 5) {
-            step = (step + 1) / 2;
-        }
-        if (ew != NULL && atoi(ew) > 0) {
-            step = atoi(ew) + 1;
-        }
-    }
-
+    gpu_edge_of(w, g->edge_mode, &step, &variant);     /* (EIDOS_EDGE / EIDOS_EDGE_WIDTH: the variants side by side, above) */
     for (k = 0; k < 8; k++) {
         u32 c = s->edge[k];
 
-        edge[k * 3 + 0] = (float)c5to8(c) / 255.f;
-        edge[k * 3 + 1] = (float)c5to8(c >> 5) / 255.f;
-        edge[k * 3 + 2] = (float)c5to8(c >> 10) / 255.f;
+        edge[k * 3 + 0] = (float)gpu_c5to8(c) / 255.f;
+        edge[k * 3 + 1] = (float)gpu_c5to8(c >> 5) / 255.f;
+        edge[k * 3 + 2] = (float)gpu_c5to8(c >> 10) / 255.f;
     }
     g->glBindFramebuffer(GL_FRAMEBUFFER, f->post_fbo);
     glViewport(0, 0, f->w, f->h);
@@ -2758,7 +2196,7 @@ static void edge_pass(EidosGl *g, GlFb *f, const G3dSnapshot *s, int w,
     g->glUniform1i(g->ue_col, 0);
     g->glUniform1i(g->ue_id, 1);
     g->glUniform1i(g->ue_dep, 2);
-    g->glUniform1i(g->ue_step, step < 1 ? 1 : step);
+    g->glUniform1i(g->ue_step, step);
     g->glUniform1i(g->ue_variant, variant);
     g->glUniform1ui(g->ue_cid, (GLuint)((s->clear_color >> 24) & 0x3Fu));
     g->glUniform1f(g->ue_cdep, (GLfloat)clear_depth);
@@ -2782,9 +2220,10 @@ static void fog_pass(EidosGl *g, GlFb *f, const G3dSnapshot *s)
     GLfloat table[32];
     GLuint t;
     u32 fc = s->fog_color, cc = s->clear_color;
-    u32 shift = (s->disp3dcnt >> 8) & 0xFu;
+    float offset, step;
     int k;
 
+    gpu_fog_of(s, &offset, &step);
     for (k = 0; k < 32; k++) {
         table[k] = (GLfloat)s->fog_table[k];
     }
@@ -2800,19 +2239,19 @@ static void fog_pass(EidosGl *g, GlFb *f, const G3dSnapshot *s)
     g->glUniform1i(g->uf_col, 0);
     g->glUniform1i(g->uf_id, 1);
     g->glUniform1i(g->uf_dep, 2);
-    g->glUniform4f(g->uf_fog, (float)c5to8(fc) / 255.f,
-                   (float)c5to8(fc >> 5) / 255.f, (float)c5to8(fc >> 10) / 255.f,
+    g->glUniform4f(g->uf_fog, (float)gpu_c5to8(fc) / 255.f,
+                   (float)gpu_c5to8(fc >> 5) / 255.f, (float)gpu_c5to8(fc >> 10) / 255.f,
                    (float)((fc >> 16) & 0x1Fu) / 31.f);
     g->glUniform1fv(g->uf_table, 32, table);
-    g->glUniform1f(g->uf_offset, (GLfloat)(s->fog_offset & 0x7FFFu));
-    g->glUniform1f(g->uf_step, shift > 10u ? 0.f : (GLfloat)(0x400u >> shift));
+    g->glUniform1f(g->uf_offset, offset);
+    g->glUniform1f(g->uf_step, step);
     g->glUniform1i(g->uf_aonly, (s->disp3dcnt & 0x40u) != 0);
     {
         GLfloat clear[3];
 
-        clear[0] = (float)c5to8(cc) / 255.f;
-        clear[1] = (float)c5to8(cc >> 5) / 255.f;
-        clear[2] = (float)c5to8(cc >> 10) / 255.f;
+        clear[0] = (float)gpu_c5to8(cc) / 255.f;
+        clear[1] = (float)gpu_c5to8(cc >> 5) / 255.f;
+        clear[2] = (float)gpu_c5to8(cc >> 10) / 255.f;
         g->glUniform3fv(g->uf_clear, 1, clear);
     }
     g->glBindVertexArray(g->vao3);
@@ -2896,43 +2335,9 @@ static int msaa_target(EidosGl *g, GlFb *f, int w, int h)
     return 1;
 }
 
-#define ATTR_DEFAULT (((u32)1 << 6) | ((u32)1 << 7) | ((u32)31 << 16))
-
-/* What a snapshot texture holds, for the upload cache: FNV-1a over its size
- * and texels (0 is kept for "nothing uploaded"). */
-static unsigned tex_key(const G3dSnapTex *t)
-{
-    unsigned h = 2166136261u;
-    size_t i, n = (size_t)t->w * t->h * 4u;
-    const u32 *w = (const u32 *)t->rgba;
-
-    h = (h ^ t->w) * 16777619u;
-    h = (h ^ t->h) * 16777619u;
-    if (t->content != 0) {
-        /* the snapshot knows what the texels came from: no need to read them */
-        h = (h ^ (unsigned)t->content) * 16777619u;
-        h = (h ^ (unsigned)(t->content >> 32)) * 16777619u;
-        return h != 0 ? h : 1u;
-    }
-    for (i = 0; t->rgba != NULL && i < n / 4u; i++) {
-        h = (h ^ w[i]) * 16777619u;
-    }
-    return h != 0 ? h : 1u;
-}
-
 /* Render the snapshot at w x h into the framebuffer; the colour texture is
  * then eidos_gl_3d_texture(g).  Returns 0, or -1 if the GPU path cannot
  * draw this frame. */
-/* One run of polygons that share their state (render_into). */
-typedef struct Gl3dRun {
-    int deq, mask, xlu_depth, mode, toon, a5, front, back;
-    int textured, slot, wrap, id, two_pass;
-    int fog;           /* POLYGON_ATTR bit 15: ID buffer bit 6           */
-    float zo;          /* a backdrop sprite's depth (sprite_depths), 0: the polygon's own */
-    float zref;        /* ... and the own depth of that sprite's first cell */
-    float sfog;        /* the map's fog at a backdrop sprite's place (BmapScene.fog_sprites), 0: none */
-} Gl3dRun;
-
 /* What the runs of one pass last sent (draw_run): a value that stays is not
  * sent again.  -1: not sent yet in this pass. */
 typedef struct RunSent {
@@ -2990,7 +2395,7 @@ static void run_cmask(EidosGl *g, RunSent *st, GLint on)
         } \
     } while (0)
 
-static void draw_run(EidosGl *g, const G3dSnapshot *s, const Gl3dRun *d,
+static void draw_run(EidosGl *g, const G3dSnapshot *s, const GpuRun *d,
                      unsigned first, unsigned verts, int *prev_depth_eq,
                      int *prev_mask, s32 *bound_tex, RunSent *st)
 {
@@ -3279,13 +2684,12 @@ static void sprite_z_vertices(EidosGl *g, const G3dSnapshot *s)
     unsigned char zr_set[G3D_BACKDROP_SPRITES];
     unsigned i, first = 0;
 
-    backdrop_matrix(b, br);
-    sprite_depths(b, (const float (*)[4])br, sz);
+    bd_matrix(b, br);
+    bd_sprite_depths(b, (const float (*)[4])br, sz);
     memset(zr, 0, sizeof zr);
     memset(zr_set, 0, sizeof zr_set);
     for (i = 0; i < s->n_polys; i++) {
         const G3dPoly *p = &s->polys[i];
-        u32 attr = p->attr;
         unsigned verts, j;
         int k;
 
@@ -3293,14 +2697,11 @@ static void sprite_z_vertices(EidosGl *g, const G3dSnapshot *s)
             continue;
         }
         verts = (p->count - 2u) * 3u;
-        if (attr == 0) {
-            attr = ATTR_DEFAULT;
-        }
-        if (G3D_ATTR_ALPHA(attr) == 0 || G3D_ATTR_MODE(attr) == G3D_POLY_MODE_SHADOW) {
+        if (!gpu_poly_drawn(p)) {
             first += verts;
             continue;
         }
-        k = sprite_of(b, p);
+        k = bd_sprite_of(b, p);
         if (k >= 0) {
             if (!zr_set[k]) {
                 const G3dVertex *v0 = &s->verts[s->idx[p->first]];
@@ -3349,8 +2750,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     int zvert = 0;      /* the backdrop sprites' depth is in the vertices (sprite_z_vertices) */
     float wv_c = 1.0f;
     size_t need;
-    u32 cc, alpha;
-    u8 cr, cg, cb;
+    GpuClear clear;
     s32 bound_tex = -2;
     int prev_depth_eq = -1, prev_mask = -1;
     GLfloat toon[96];
@@ -3414,7 +2814,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
      * from can make the driver wait for that draw. */
     if (!g->tex_serial_valid || g->tex_serial != s->serial) {
         for (i = 0; i < s->n_tex; i++) {
-            unsigned key = tex_key(&s->tex[i]);
+            unsigned key = gpu_tex_key(&s->tex[i]);
 
             if (g->gtex_key[i] == key && key != 0) {
                 continue;
@@ -3559,7 +2959,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     /* Edge marking needs the ID buffer, which the multisampled target does
      * not carry; at a large size the resolution smooths the edges anyway. */
     edges = (s->disp3dcnt & 0x20u) != 0 && g->pedge != 0 && g->edge_mode != 0 &&
-            !(gl3d_env(GL3D_ENV_EDGE) != NULL && gl3d_env(GL3D_ENV_EDGE)[0] == '0');
+            !(gpu_env(GPU_ENV_EDGE) != NULL && gpu_env(GPU_ENV_EDGE)[0] == '0');
     fog = (s->disp3dcnt & 0x80u) != 0 && g->pfog != 0;
     use_ms = g->integer_samples >= MSAA_SAMPLES &&
              (s->disp3dcnt & 0x10u) != 0 && msaa_target(g, fb, w, h);
@@ -3572,30 +2972,9 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     glDepthMask(GL_TRUE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 
-    /* the clear plane: premultiplied colour, alpha as set */
-    cc = s->clear_color;
-    alpha = ((cc >> 16) & 0x1Fu) * 255u / 31u;
-    cr = c5to8(cc);
-    cg = c5to8(cc >> 5);
-    cb = c5to8(cc >> 10);
-    if (backdrop) {
-        /* the sky beyond the map; opaque, the 2D layers are behind it */
-        alpha = 255u;
-        cr = s->backdrop.sky[0];
-        cg = s->backdrop.sky[1];
-        cb = s->backdrop.sky[2];
-    }
-    if (backdrop && s->backdrop.front_only) {
-        alpha = 0u;                     /* only the front pass shows */
-    }
-    glClearColor((float)cr / 255.f * (float)alpha / 255.f,
-                 (float)cg / 255.f * (float)alpha / 255.f,
-                 (float)cb / 255.f * (float)alpha / 255.f,
-                 (float)alpha / 255.f);
-    cdepth = s->wbuffer ? (double)(s->clear_depth & 0x7FFFu) / 32768.0
-                        : ((s->clear_depth & 0x7FFFu) == 0x7FFFu
-                           ? 1.0
-                           : (double)(s->clear_depth & 0x7FFFu) / 32767.0);
+    gpu_clear_of(s, backdrop, &clear);
+    glClearColor(clear.rgba[0], clear.rgba[1], clear.rgba[2], clear.rgba[3]);
+    cdepth = clear.depth;
     if (wvert) {
         /* the clear plane's w (hw3d.c clear_depth_of: the 15 bits widened to
          * 24) through the same function as the polygons' */
@@ -3613,16 +2992,11 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     {
         /* the ID buffer is an integer target: cleared on its own, to the
          * clear plane's polygon ID (multisampled or not) */
-        GLfloat c4[4];
         GLuint id4[4] = { 0, 0, 0, 0 };
 
-        c4[0] = (float)cr / 255.f * (float)alpha / 255.f;
-        c4[1] = (float)cg / 255.f * (float)alpha / 255.f;
-        c4[2] = (float)cb / 255.f * (float)alpha / 255.f;
-        c4[3] = (float)alpha / 255.f;
-        id4[0] = ((cc >> 24) & 0x3Fu) | ((cc & 0x8000u) ? 0x40u : 0u);
+        id4[0] = clear.id;
         g->glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        g->glClearBufferfv(GL_COLOR, 0, c4);
+        g->glClearBufferfv(GL_COLOR, 0, clear.rgba);
         g->glClearBufferuiv(GL_COLOR, 1, id4);
         glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     }
@@ -3632,7 +3006,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         if (s->backdrop.front_only) {
             glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
         }
-        backdrop_draw(g, &s->backdrop, 0);
+        backdrop_draw(g, &s->backdrop, BD_BACK);
         g_bd.from_parts = 0;
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     }
@@ -3659,15 +3033,13 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     }
 #endif
     if (nv > 0) {
-        unsigned drawn = 0, first = 0;
-
-        gl3d_slow("3D (OpenGL): vertices built, targets cleared", &t_gs);
+        gpu_slow("3D (OpenGL): vertices built, targets cleared", &t_gs);
         g->glBindVertexArray(range ? g->vao3 : g->vao3n);
         g->glBindBuffer(GL_ARRAY_BUFFER, g->vbo3);
         g->glBufferData(GL_ARRAY_BUFFER,
                         (GLsizeiptr)((size_t)nv * g_vf * sizeof(float)),
                         g->vtx, GL_STREAM_DRAW);
-        gl3d_slow("3D (OpenGL): vertices sent", &t_gs);
+        gpu_slow("3D (OpenGL): vertices sent", &t_gs);
         g->glEnableVertexAttribArray(0);
         g->glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE,
                                  g_vf * sizeof(float), (void *)0);
@@ -3724,177 +3096,40 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         GL_SWITCH(g, g->u_pass, 0);
 
         {
-            /* Consecutive polygons with the same state are one draw: the
-             * hardware's order is the order of the vertices inside a draw
-             * as much as between draws (depth, blending and the stencil
-             * test see the same sequence), so the result is the same with
-             * a fraction of the calls.  A field frame has thousands of
-             * polygons and a few dozen states. */
-            Gl3dRun run, cur;
-            unsigned run_first = 0, run_verts = 0;
-            int have = 0;
+            GpuRuns runs;
             RunSent sent;
-            float sz[G3D_BACKDROP_SPRITES], zr[G3D_BACKDROP_SPRITES];
-            unsigned char zr_set[G3D_BACKDROP_SPRITES];
-            /* (research, BMAP_GRASS_LEAFRULE) 0: the map's own depth; 1: the leaf depth pass is laid (from the
-             * game's first sprite polygon on); 2: the leaves under a sprite are back at their own depth (from
-             * the first polygon after the sprites on) */
-            const int leaf_on = backdrop && gl_leaf_on(&s->backdrop);
-            int leaf_state = 0;
-            /* the attribute, texture parameters and texture slot of the
-             * polygon last added to the run (same_ok: no backdrop sprites,
-             * whose polygons take more state than these) */
-            const int same_ok = !(backdrop && s->backdrop.n_poke > 0);
-            u32 same_attr = 0, same_ti = 0;
-            s32 same_slot = 0;
-
-            memset(sz, 0, sizeof sz);
-            memset(zr, 0, sizeof zr);
-            memset(zr_set, 0, sizeof zr_set);
-            if (backdrop && s->backdrop.n_poke > 0) {
-                float br[4][4];
-
-                backdrop_matrix(&s->backdrop, br);
-                sprite_depths(&s->backdrop, (const float (*)[4])br, sz);
-            }
+            int kind;
 
             run_sent_reset(&sent);
-            memset(&run, 0, sizeof(run));
-            memset(&cur, 0, sizeof(cur));
-            for (i = 0; i < s->n_polys; i++) {
-                const G3dPoly *p = &s->polys[i];
-                u32 attr = p->attr, mode, a5, ti;
-                u32 verts;
-                s32 slot = s->poly_tex[i];
-
-                if (p->count < 3u || p->count > 4u) {
-                    continue;
-                }
-                verts = wvert ? g_wv_count[i] : (p->count - 2u) * 3u;
-                if (verts == 0u) {
-                    continue;           /* (wvert: clipped away) */
-                }
-                if (attr == 0) {
-                    attr = ATTR_DEFAULT;
-                }
-                mode = G3D_ATTR_MODE(attr);
-                a5 = G3D_ATTR_ALPHA(attr);
-                if (a5 == 0 || mode == G3D_POLY_MODE_SHADOW) {
-                    first += verts;
-                    continue;
-                }
-                ti = p->teximage;
-                if (same_ok && have && attr == same_attr && ti == same_ti && slot == same_slot
-                    && run_first + run_verts == first) {
-                    /* the state of the polygon just added to the run again:
-                     * without backdrop sprites `cur` depends on these three
-                     * alone, so it would equal the run's */
-                    run_verts += verts;
-                    first += verts;
-                    continue;
-                }
-                cur.deq = G3D_ATTR_DEPTH_EQ(attr) != 0;
-                cur.mask = (a5 >= 31u) || G3D_ATTR_XLU_DEPTH(attr);
-                cur.xlu_depth = G3D_ATTR_XLU_DEPTH(attr) != 0;
-                cur.mode = mode == G3D_POLY_MODE_DECAL ? 1
-                         : mode == G3D_POLY_MODE_TOON ? 2 : 0;
-                cur.toon = mode == G3D_POLY_MODE_TOON;
-                cur.a5 = (int)a5;
-                cur.front = G3D_ATTR_FRONT(attr) != 0;
-                cur.back = G3D_ATTR_BACK(attr) != 0;
-                cur.textured = slot >= 0 && (s->disp3dcnt & 1u);
-                cur.slot = cur.textured ? slot : -1;
-                cur.wrap = cur.textured ? (int)(G3D_TEX_REPEAT_S(ti) | (G3D_TEX_REPEAT_T(ti) << 1)
-                                                | (G3D_TEX_FLIP_S(ti) << 2) | (G3D_TEX_FLIP_T(ti) << 3)) : 0;
-                cur.id = (int)G3D_ATTR_ID(attr);
-                cur.two_pass = a5 >= 31u && cur.textured && s->tex[slot].partial;
-                cur.fog = G3D_ATTR_FOG(attr) != 0;
-                {
-                    const int k = backdrop && s->backdrop.n_poke > 0 ? sprite_of(&s->backdrop, p) : -1;
-
-                    if (leaf_on && ((k >= 0 && leaf_state == 0) || (k < 0 && leaf_state == 1))) {
-                        if (have) {
-                            draw_run(g, s, &run, run_first, run_verts, &prev_depth_eq,
-                                     &prev_mask, &bound_tex, &sent);
-                            drawn++;
-                            have = 0;
-                        }
-                        leaf_state++;
-                        backdrop_draw(g, &s->backdrop, 3 + leaf_state);
-                        g_bd.from_parts = 0;
-                        /* (the game's polygons again: their buffer, program and state as before the loop,
-                         * and nothing of a run taken as sent) */
-                        g->glBindVertexArray(range ? g->vao3 : g->vao3n);
-                        g->glBindBuffer(GL_ARRAY_BUFFER, g->vbo3);
-                        g->glUseProgram(g->p3d);
-                        glEnable(GL_DEPTH_TEST);
-                        glEnable(GL_STENCIL_TEST);
-                        glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
-                        glEnable(GL_BLEND);
-                        g->glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
-                                               GL_ONE_MINUS_SRC_ALPHA);
-                        g->glActiveTexture(GL_TEXTURE0);
-                        prev_depth_eq = -1;
-                        prev_mask = -1;
-                        bound_tex = -2;
-                        run_sent_reset(&sent);
-                    }
-                    if (k >= 0 && gl3d_env(GL3D_ENV_HIDE_SPRITES) != NULL) {    /* (research: the map alone, to compare) */
-                        first += verts;
-                        continue;
-                    }
-                    cur.zo = k >= 0 && !zvert ? sz[k] : 0.0f;
-                    cur.zref = 0.0f;
-                    cur.sfog = 0.0f;
-                    if (k >= 0 && s->backdrop.scene != NULL && ((const BmapScene *)s->backdrop.scene)->fog_sprites) {
-                        /* (the setting Extras > Weather haze: the sprite takes the fog of its place) */
-                        float fw[3];
-
-                        fw[0] = s->backdrop.target[0] - s->backdrop.eye[0];
-                        fw[1] = s->backdrop.target[1] - s->backdrop.eye[1];
-                        fw[2] = s->backdrop.target[2] - s->backdrop.eye[2];
-                        vnorm(fw);
-                        cur.sfog = bmap_fog_at((const BmapScene *)s->backdrop.scene, s->backdrop.eye, fw, s->backdrop.poke[k]);
-                    }
-                    if (k >= 0 && !zvert) {
-                        if (!zr_set[k]) {       /* (the sprite's first cell this frame: its own depth) */
-                            const G3dVertex *v0 = &s->verts[s->idx[p->first]];
-
-                            zr[k] = v0->w != 0 ? 0.5f * ((float)v0->z / (float)v0->w) + 0.5f : 0.0f;
-                            zr_set[k] = 1;
-                        }
-                        cur.zref = zr[k];
-                    }
-                }
-                if (have && run_first + run_verts == first
-                    && memcmp(&run, &cur, sizeof(run)) == 0) {
-                    run_verts += verts;
+            gpu_runs_begin(&runs, s, backdrop, wvert ? g_wv_count : NULL, zvert);
+            while ((kind = gpu_runs_next(&runs)) != GPU_RUNS_END) {
+                if (kind == GPU_RUNS_LEAVES) {
+                    backdrop_draw(g, &s->backdrop, runs.pass);
+                    g_bd.from_parts = 0;
+                    /* (the game's polygons again: their buffer, program and state as before the loop,
+                     * and nothing of a run taken as sent) */
+                    g->glBindVertexArray(range ? g->vao3 : g->vao3n);
+                    g->glBindBuffer(GL_ARRAY_BUFFER, g->vbo3);
+                    g->glUseProgram(g->p3d);
+                    glEnable(GL_DEPTH_TEST);
+                    glEnable(GL_STENCIL_TEST);
+                    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+                    glEnable(GL_BLEND);
+                    g->glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
+                                           GL_ONE_MINUS_SRC_ALPHA);
+                    g->glActiveTexture(GL_TEXTURE0);
+                    prev_depth_eq = -1;
+                    prev_mask = -1;
+                    bound_tex = -2;
+                    run_sent_reset(&sent);
                 } else {
-                    if (have) {
-                        draw_run(g, s, &run, run_first, run_verts, &prev_depth_eq,
-                                 &prev_mask, &bound_tex, &sent);
-                        drawn++;
-                    }
-                    run = cur;
-                    run_first = first;
-                    run_verts = verts;
-                    have = 1;
+                    draw_run(g, s, &runs.run, runs.first, runs.verts, &prev_depth_eq, &prev_mask, &bound_tex, &sent);
                 }
-                same_attr = attr;
-                same_ti = ti;
-                same_slot = slot;
-                first += verts;
-            }
-            if (have) {
-                draw_run(g, s, &run, run_first, run_verts, &prev_depth_eq,
-                         &prev_mask, &bound_tex, &sent);
-                drawn++;
             }
         }
-        (void)drawn;
     }
     if (backdrop && s->backdrop.n_poke > 0) {
-        backdrop_draw(g, &s->backdrop, 1);
+        backdrop_draw(g, &s->backdrop, BD_FRONT);
         g_bd.from_parts = 0;
     }
     glDepthMask(GL_TRUE);
@@ -3912,7 +3147,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         static const GLenum c1[1] = { GL_COLOR_ATTACHMENT1 };
         static const GLenum both[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
 
-        gl3d_slow("3D (OpenGL): polygons drawn", &t_gs);
+        gpu_slow("3D (OpenGL): polygons drawn", &t_gs);
         g->glBindFramebuffer(GL_READ_FRAMEBUFFER, fb->ms_fbo);
         g->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb->fbo);
         glReadBuffer(GL_COLOR_ATTACHMENT0);
@@ -3927,7 +3162,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         }
         glReadBuffer(GL_COLOR_ATTACHMENT0);
         g->glDrawBuffers(2, both);
-        gl3d_slow("3D (OpenGL): the many-sample picture resolved", &t_gs);
+        gpu_slow("3D (OpenGL): the many-sample picture resolved", &t_gs);
     }
     if (edges) {
         edge_pass(g, fb, s, w, cdepth);
@@ -3935,7 +3170,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     if (fog) {
         fog_pass(g, fb, s);
     }
-    gl3d_slow("3D (OpenGL): outlines and fog", &t_gs);
+    gpu_slow("3D (OpenGL): outlines and fog", &t_gs);
 #if defined(__vita__)
     vita_dump_target(s, w, h);          /* (EIDOS_VITA_G3D_DUMP: a test's picture) */
 #endif
@@ -3996,55 +3231,6 @@ int eidos_gl_render3d(EidosGl *g, const G3dSnapshot *s, int w, int h)
     return render_with_aa(g, &g->fb[0], s, w, h);
 }
 
-/* c * 255 / a, rounded, for every alpha and colour (unpremultiply) */
-static unsigned char g_unpremul[256][256];
-static int g_unpremul_ready;
-
-static void unpremul_table(void)
-{
-    unsigned a, c;
-
-    if (g_unpremul_ready) {
-        return;
-    }
-    for (a = 1; a < 256u; a++) {
-        for (c = 0; c < 256u; c++) {
-            unsigned v = (c * 255u + a / 2u) / a;
-
-            g_unpremul[a][c] = (unsigned char)(v > 255u ? 255u : v);
-        }
-    }
-    g_unpremul_ready = 1;
-}
-
-static void unpremultiply(const unsigned char *raw, unsigned char *out,
-                          int w, int h)
-{
-    int x, y;
-
-    unpremul_table();
-
-    for (y = 0; y < h; y++) {
-        const unsigned char *s = raw + (size_t)(h - 1 - y) * (size_t)w * 4u;
-        unsigned char *d = out + (size_t)y * (size_t)w * 4u;
-
-        for (x = 0; x < w; x++) {
-            unsigned a = s[x * 4 + 3];
-
-            if (a == 255u) {
-                memcpy(d + x * 4, s + x * 4, 4u);
-            } else if (a == 0) {
-                memset(d + x * 4, 0, 4u);
-            } else {
-                d[x * 4 + 0] = g_unpremul[a][s[x * 4 + 0]];
-                d[x * 4 + 1] = g_unpremul[a][s[x * 4 + 1]];
-                d[x * 4 + 2] = g_unpremul[a][s[x * 4 + 2]];
-                d[x * 4 + 3] = (unsigned char)a;
-            }
-        }
-    }
-}
-
 static int read_fb(EidosGl *g, const GlFb *fb, unsigned char *out, int w, int h)
 {
     unsigned char *raw;
@@ -4061,7 +3247,7 @@ static int read_fb(EidosGl *g, const GlFb *fb, unsigned char *out, int w, int h)
     g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
     eidos_prof_end(EIDOS_PROF_GLREAD, t_rd);
     t_rd = eidos_prof_begin();
-    unpremultiply(raw, out, w, h);
+    gpu_unpremultiply(raw, out, w, h, 1);
     eidos_prof_end(EIDOS_PROF_UNPREM, t_rd);
     free(raw);
     return 0;
@@ -4099,7 +3285,7 @@ static int read_fb_finish(EidosGl *g, unsigned char *out, int w, int h)
     if (raw != NULL) {
         unsigned long long t0 = eidos_prof_begin();
 
-        unpremultiply(raw, out, w, h);
+        gpu_unpremultiply(raw, out, w, h, 1);
         eidos_prof_end(EIDOS_PROF_UNPREM, t0);
         g->glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
         rc = 0;

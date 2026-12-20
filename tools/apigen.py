@@ -2,7 +2,7 @@
 """tools/apigen.py -- the language-neutral mod API description (sdk/api/v<N>/).
 
 Reads the mod ABI headers (sdk/mod_api.h, sdk/mod_state.h), the rule
-language's name tables (sdk/mod_rule.c), the hookable set
+language's name tables (sdk/mod_rule/), the hookable set
 (mod/declared_set.txt) and the settings grammar, and writes:
 
   sdk/api/v<N>/events.json     every event: id, name, refusable, where it
@@ -224,7 +224,7 @@ def parse_rules(rule_c):
     for m in re.finditer(r'\.kind = (\w+), \.name = "([\w.]+)",\s*\.refusable = (\d)', em.group(1)):
         events.append({'kind': m.group(1), 'name': m.group(2), 'refusable': m.group(3) == '1'})
     fields = []
-    fm = re.search(r'static const BwRuleStateField g_state_fields\[\] = \{(.*?)\n\};', rule_c, flags=re.S)
+    fm = re.search(r'const BwRuleStateField g_rule_state_fields\[\] = \{(.*?)\n\};', rule_c, flags=re.S)
     for m in re.finditer(r'\.name = "(\w+)", \.kind = BW_RULE_SK_(\w+),\s*\.writable = (\d),\s*'
                          r'\.readable = (\d), \.writable_ok = (\d)', fm.group(1)):
         fields.append({'name': m.group(1),
@@ -613,7 +613,7 @@ def wasm_natives(state, services):
 def generate():
     api_h = read('sdk/mod_api.h')
     state_h = read('sdk/mod_state.h')
-    rule_c = read('sdk/mod_rule.c')
+    rule_c = read('sdk/mod_rule/rule.h') + read('sdk/mod_rule/tables.c')
     api = parse_defines(api_h, ['BW_MOD_API_VERSION'])['BW_MOD_API_VERSION']
     defines = parse_defines(api_h, ['BW_SCRIPT_ARGS_MAX', 'BW_TEXT_INPUT_MAX'])
     structs = parse_structs(api_h)

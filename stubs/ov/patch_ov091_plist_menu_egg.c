@@ -6,7 +6,7 @@
  * the last one, QUIT.  The menu it opens, the species that fit the egg and
  * then CONFIRM, is built here too (patch_ov091_pokelist_egg.c says which:
  * bw_egg_menu).  They are entries of the game's menu, so the keys, the
- * stylus, the mouse and the one-screen list (engine/ui/recipe_party.c) take
+ * stylus, the mouse and the one-screen list (engine/ui/party/) take
  * them as they take the others.  A normal Egg and any other Bad Egg keep
  * their menu.  The rest is the game's function.
  *

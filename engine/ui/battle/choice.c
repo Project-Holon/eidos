@@ -40,7 +40,7 @@ static void choice_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
      * holds the battle's message the question went before) */
     if (bw_mod_text_question != NULL && bw_mod_text_question(question, sizeof(question))) {
         /* (the mod's text) */
-    } else if (!strbuf_text(rdp(b.core, 0xAC), question, sizeof(question))) {
+    } else if (!strbuf_text_of(rdp(b.core, 0xAC), question, sizeof(question), UI_TEXT_LAST_PAGE)) {
         question[0] = '\0';
     }
     bt_shell_layout(c, &b, &sh);

@@ -910,7 +910,7 @@ void bw_mod_savedata_set_api(u32 api)
  * state file per save.
  */
 extern void bw_dex_ext_forget(void) __attribute__((weak));     /* sdk/dex_save.c */
-extern void bw_mod_rule_save_changed(void) __attribute__((weak));  /* sdk/mod_rule.c */
+extern void bw_mod_rule_save_changed(void) __attribute__((weak));  /* sdk/mod_rule/ */
 
 void bw_mod_savedata_set_save(const char *name)
 {

@@ -154,7 +154,7 @@ void bw_port_reset(void)
  * bw_port_reset does the same thing, so this is the restart as the port's
  * own seam: the game stops, the machine is reset, and the caller carries
  * on.  The boot calls it from its frame loop, at the frame's safe point
- * (demo/eidos_boot.c), and then starts the run again.
+ * (engine/boot/), and then starts the run again.
  */
 void bw_port_restart(void)
 {

@@ -312,7 +312,7 @@ typedef struct PortRow {
     const char *unit;           /* ROW_STEP: "X" or "%" */
 } PortRow;
 
-/* A row's label is the setting's name in the title menu's Settings (engine/platform/settings_ui.c
+/* A row's label is the setting's name in the title menu's Settings (engine/platform/settings_ui/
  * k_option_labels), in capitals as this screen writes: one name a setting, on both screens. */
 static const PortRow k_display_rows[] = {
     { "WINDOW MODE", "",

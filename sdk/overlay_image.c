@@ -240,7 +240,7 @@ void bw_ovl_set_file(u32 id, const void *bytes, u32 size)
  * overlay when it needs it, which is after the mod layer has loaded (the
  * mods load at start-up, sdk/mod_loader.c): the registry already holds
  * the hooks then.  A hook installed later, when the player changes the
- * mod list in game (the settings' mod menu, engine/platform/settings_ui.c),
+ * mod list in game (the settings' mod menu, engine/platform/settings_ui/),
  * reaches the words through bw_ovl_resolve_code_pointers, the way the
  * ARM9's do (bw_arm9_resolve_code_pointers).
  */

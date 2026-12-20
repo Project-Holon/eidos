@@ -169,7 +169,7 @@ int title_ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, i
     default:
         if (rom_folder != NULL) {
             /* a console: no file dialog, the ROM is looked for in its
-             * folder (demo/eidos_boot.c, EIDOS_ROM_FOLDER) */
+             * folder (engine/boot/, EIDOS_ROM_FOLDER) */
             snprintf(msg, sizeof msg,
                      ui_trf("Pok\xC3\xA9mon %s is not installed. Copy its .nds ROM to %s, then select SCAN."),
                      other, rom_folder);

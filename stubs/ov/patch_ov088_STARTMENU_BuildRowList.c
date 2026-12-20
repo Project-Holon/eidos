@@ -9,11 +9,6 @@
  * isa:      thumb
  * patches: src/game/ov088/startmenu.c STARTMENU_BuildRowList
  *
- * The src/game form of stubs/ov/reimpl_ov088_func_021BB4B4.c (the same code, the
- * tree's names): the title menu's Settings row (docs/hooks.md,
- * "title_settings").  Written by tools/ov088_patches.py from
- * that file; a change goes into the reimpl, then this is
- * written again.
  * port hook "title_settings" (docs/hooks.md, docs/settings-design.md):
  * the row list. The last row, kind 7, is always present: it is the game's
  * conditional row when its test holds, else the SETTINGS row. While the settings

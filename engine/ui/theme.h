@@ -82,7 +82,7 @@ typedef struct UiTitleMenuLayout {
 } UiTitleMenuLayout;
 
 /*
- * The party screen (engine/ui/recipe_party.c).  The screen fills the layout
+ * The party screen (engine/ui/party/).  The screen fills the layout
  * with Kosmos's places (a window in the middle: six rows in two columns, the
  * prompt under them, the menu at its lower right), then the theme moves
  * them; the mouse follows.

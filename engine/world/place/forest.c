@@ -5,48 +5,20 @@
 
 #include "place.h"
 
-/* A cave mouth's light: a white cut-out sheet of the map's own ground,
- * standing up at the exit (the dust lit by the daylight outside).  Seen from
- * the battle's low camera it is a white blot in the air, so the battle
- * leaves it out (the field view keeps it).  Told by its picture: nearly all
- * white, solid where drawn, a sixth to three quarters clear (snow is solid
- * through, a translucent mist sheet is blended), and by not lying flat. */
+/* A cave mouth's light (d0ana_002b): a white cut-out sheet of the map's own
+ * ground, standing up at the exit (the dust lit by the daylight outside).
+ * Seen from the battle's low camera it is a white blot in the air, so the
+ * battle leaves it out (the field view keeps it). */
+static const char *const k_cave_light_names[] = { "d0ana_002b" };
+
 void bmap_drop_cave_light(BmapScene *s)
 {
-    unsigned i, j;
+    unsigned i;
 
     for (i = 0; i < s->nd; i++) {
         BmapDraw *d = &s->d[i];
-        const BmapTexture *t = d->tex >= 0 && (unsigned)d->tex < s->nt ? &s->t[d->tex] : NULL;
-        unsigned long r = 0, g = 0, b = 0, n = 0, clear = 0, all, part = 0;
-        int level = 1;
 
-        if (t == NULL || t->rgba == NULL || d->translucent || d->billboard || d->count < 3
-            || d->first + d->count > s->nv || s->v[d->first].obj != 0) {
-            continue;
-        }
-        all = (unsigned long)t->w * (unsigned long)t->h;
-        for (j = 0; j < all; j++) {
-            unsigned a = t->rgba[j * 4 + 3];
-
-            if (a == 0) {
-                clear++;
-            } else if (a < 255) {
-                part++;
-            } else {
-                r += t->rgba[j * 4];
-                g += t->rgba[j * 4 + 1];
-                b += t->rgba[j * 4 + 2];
-                n++;
-            }
-        }
-        if (n == 0 || part != 0 || r < n * 225 || g < n * 225 || b < n * 225 || clear * 6 < all || clear * 4 > all * 3) {
-            continue;
-        }
-        for (j = d->first; j + 2 < d->first + d->count && level; j += 3) {
-            level = fabsf(s->v[j + 1].y - s->v[j].y) < 0.01f && fabsf(s->v[j + 2].y - s->v[j].y) < 0.01f;
-        }
-        if (!level) {
+        if (NAMED(s, d, k_cave_light_names)) {
             d->count = 0;
         }
     }

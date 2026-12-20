@@ -963,7 +963,7 @@ int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
 
 /*
  * A standalone game that plays from the two game profiles can go to its
- * other version without leaving the program (demo/eidos_boot.c,
+ * other version without leaving the program (engine/boot/,
  * eidos_boot_game_switch).  A third flag, between the mod manager's and
  * the style's, names the two versions, the one played marked as the style
  * in use is on the style's flag.  A click, or X, goes to the other version

@@ -472,13 +472,18 @@ static inline void cursor_wake(u8 *cm)
 
 /* The text of one of the game's string buffers, or of one of the port's
  * kept copies of a question's answers (sdk/battle_yesno.c). */
-static inline int strbuf_text(const u8 *sb, char *out, int cap)
+static inline int strbuf_text_of(const u8 *sb, char *out, int cap, unsigned flags)
 {
     out[0] = '\0';
     if (!gptr_ok(sb) && !(bw_battle_yesno_is_kept != NULL && sb != NULL && bw_battle_yesno_is_kept(sb))) {
         return 0;
     }
-    return ui_strbuf_utf8(sb, out, cap, 0) > 0;
+    return ui_strbuf_utf8(sb, out, cap, flags) > 0;
+}
+
+static inline int strbuf_text(const u8 *sb, char *out, int cap)
+{
+    return strbuf_text_of(sb, out, cap, 0);
 }
 
 /* scene.c */

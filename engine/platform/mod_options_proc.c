@@ -12,9 +12,9 @@
  * of the game's art is in this file: it is loaded from the player's own data
  * at run time.
  *
- * The title menu starts it (stubs/ov/reimpl_ov088_func_021BA014.c) and it hands
+ * The title menu starts it (stubs/ov/patch_ov088_STARTMENU_MenuExit.c) and it hands
  * back to the title menu when the player leaves.  What the screen shows and how
- * its buttons behave is engine/platform/settings_ui.c; this file only draws.
+ * its buttons behave is engine/platform/settings_ui/; this file only draws.
  *
  * The file holds one more thing of the port's own: the confirmation the save
  * handoff asks the player with, the one question the port asks outside its

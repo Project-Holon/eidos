@@ -50,7 +50,7 @@
  * The registry is asked when the words are written, so the answer is the
  * one the registry holds at that moment.  The ARM9's data is written at
  * every reset, and the mod layer loads after the first reset (the boot,
- * demo/eidos_boot.c), so a hook installed after the reset reaches a stored
+ * engine/boot/), so a hook installed after the reset reaches a stored
  * pointer only when the data is written again.  bw_arm9_resolve_code_pointers
  * closes that: it asks the registry again for the words the port rewrote
  * and puts the hooks in their place.

@@ -227,7 +227,7 @@ static void gimmick_draw(EidosUiCtx *c, u32 kind, int on, int hot)
 
 /*
  * The control in the two-screen layouts, where the game draws its own move
- * menu and this interface does not run (demo/eidos_boot.c paints the icon on
+ * menu and this interface does not run (engine/boot/ paints the icon on
  * the lower screen and reads R and the stylus).  Returns 1 while the game's
  * move menu is up for a Pokemon that can use a gimmick: the kind the control
  * shows, whether it is on, and the battle's rule (0 single, 1 double,

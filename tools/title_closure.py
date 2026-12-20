@@ -1203,7 +1203,7 @@ def report(res):
     P("(`layout/worklist.json`: %s of %s functions matched, %s open) except `NitroMain`, which"
       % (w.arm9_summary.get("functions_matched", "?"), w.arm9_summary.get("functions_total", "?"),
          w.arm9_summary.get("functions_open", "?")))
-    P("the port supplies as `stubs/reimpl_02005124.c`. The [priority order](#priority-order) at")
+    P("aletheia holds as `src/matched/arm9/func_02005124.c`. The [priority order](#priority-order) at")
     P("the end is the list to match from.")
     P("")
 

@@ -1,6 +1,6 @@
 /*
  * sdk/mod_title.h -- state shared by the title menu hooks
- * (stubs/ov/reimpl_ov088_*.c, hook name "title_settings", docs/hooks.md).
+ * (stubs/ov/patch_ov088_*.c, hook name "title_settings", docs/hooks.md).
  *
  * The menu proc of overlay 88 keeps its rows in an 8 byte list and has
  * exactly eight row kinds, all with a window and a row buffer of their own

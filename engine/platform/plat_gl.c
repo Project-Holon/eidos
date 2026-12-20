@@ -861,7 +861,7 @@ EidosGl *eidos_gl_create(SDL_Window *window)
 #if defined(__vita__)
     /* vitaGL owns the GPU (GXM) and the display itself: no SDL context.
      * It runs only with the console's shader compiler (libshacccg.suprx,
-     * which the player extracts); demo/eidos_boot.c picks SDL's renderer
+     * which the player extracts); engine/boot/ picks SDL's renderer
      * when that file is missing, so the call here is the only GXM owner.
      * Its pools are fixed (32 MiB of RAM, 100 of the 112 MiB of video memory,
      * 16 MiB physically contiguous): the presenter's textures and two
@@ -1202,7 +1202,7 @@ void eidos_gl_upload_panel(EidosGl *g, const unsigned char *rgba, int w,
     }
 }
 
-/* The sentinel colour in the shader matches demo/eidos_boot.c's
+/* The sentinel colour in the shader matches engine/boot/'s
  * boot_sentinel: the opaque 3D layer the 2D screen is composed with. */
 void eidos_gl_set_3d_zero(EidosGl *g, const unsigned char *zero, int w, int h)
 {
