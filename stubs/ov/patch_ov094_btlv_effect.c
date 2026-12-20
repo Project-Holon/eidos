@@ -2,7 +2,7 @@
  * patches: src/game/ov094/btlv_effect.c BTLV_EFFECT_GaugeInitSlotFromBattlePoke BTLV_EFFECT_StartPokeSpriteTransitionTask
  *
  * The Pokemon a battle gauge shows, known to the one-screen interface
- * (engine/ui/recipe_battle.c draws its own HP plates, #24, #75).
+ * (engine/ui/battle/ draws its own HP plates, #24, #75).
  *
  * BTLV_EFFECT_GaugeInitSlotFromBattlePoke sets a gauge up from a battle
  * Pokemon: its name, level, HP and experience.  The gauge keeps the numbers

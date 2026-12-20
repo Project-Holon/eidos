@@ -1,0 +1,39 @@
+/*
+ * engine/ui/menus/demo3d.c -- the 3D demos.
+ */
+
+#include "menus.h"
+
+/* ------------------------------------------------------------------ */
+/* The 3D demos                                                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The 3D demo player (overlay 203, ov203/demo3d.c: the Nimbasa City Ferris
+ * wheel, the Royal Unova and the others the scripts start through
+ * EVENT_FIELD_PROCLINK_CreateCommExitEvent).  The scene is the game's 3D on
+ * its upper screen; the lower one holds nothing to read.  It fills the
+ * window as the field does; before, no recipe knew it and the two DS
+ * screens showed (#24).
+ */
+static int demo3d_match(void)
+{
+    void *gs = ui_game_system(), *cur;
+
+    if (gs == NULL || (cur = ui_procsys_top(rdp(gs, GAMESYS_PROCSYS))) == NULL || rd32(cur, 0x08) < 2u) {
+        return 0;
+    }
+    return (int)rd32(cur, 0x04) == 203;
+}
+
+static void demo3d_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    (void)c;
+    (void)in;
+    view->mode = EIDOS_VIEW_WORLD;
+    view->world_screen = 0;
+}
+
+const EidosUiRecipe menu_recipe_demo3d = {
+    "demo3d", demo3d_match, demo3d_run, NULL, 0
+};

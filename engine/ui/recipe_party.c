@@ -24,6 +24,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
+#include "game_text.h"
+#include "game_state.h"
 #include "ui.h"
 #include "overlay.h"
 #include "ui_lang.h"
@@ -42,24 +45,20 @@
 /* The game's own accessors (weak: a link without the game still links) */
 /* ------------------------------------------------------------------ */
 
-extern void *bw_dsref__GameSystemGlobal BW_WEAK;
 extern u32   POKE_TOOL_GetPartyValue(void *mon, u32 paramId, u32 arg) BW_WEAK;
 extern u32   POKE_TOOL_GetExpForLevel(u32 species, u32 form, u32 level) BW_WEAK;
 extern u32   POKE_TOOL_IsShiny(void *mon) BW_WEAK;
 extern void *POKEPARTY_GetMember(void *party, u32 pos) BW_WEAK;
 extern void ov131_P_STATUS_RequestRefresh(void *wk) BW_WEAK;     /* the summary shows its page again */
 extern u32   POKEPARTY_GetCount(const void *party) BW_WEAK;
-extern u16  *STRBUF_GetChars(void *strbuf) BW_WEAK;
-extern u16   STRBUF_GetLength(void *strbuf) BW_WEAK;
 extern u8    APP_TASKMENU_GetCursorPos(const void *menu) BW_WEAK;
 extern u32   WAZA_TOOL_GetParam(u32 move, u32 param) BW_WEAK;
 extern u32   WAZA_TOOL_IsAlwaysHit(u16 move) BW_WEAK;
-extern u8    MSGDATA_GetLanguage(void) BW_WEAK;
 
 static int game_ready(void)
 {
     return sizeof(void *) == 4 &&
-           &bw_dsref__GameSystemGlobal != NULL && bw_dsref__GameSystemGlobal != NULL &&
+           ui_game_system() != NULL &&
            POKE_TOOL_GetPartyValue != NULL && POKEPARTY_GetMember != NULL &&
            POKEPARTY_GetCount != NULL;
 }
@@ -68,31 +67,6 @@ static int game_ready(void)
 /* Reading structs by DS offset                                        */
 /* ------------------------------------------------------------------ */
 
-static void *rdp(const void *base, u32 off)
-{
-    return *(void *const *)((const u8 *)base + off);
-}
-
-static u32 rd32(const void *base, u32 off)
-{
-    return *(const u32 *)((const u8 *)base + off);
-}
-
-static int rds32(const void *base, u32 off)
-{
-    return *(const s32 *)((const u8 *)base + off);
-}
-
-static u32 rd16(const void *base, u32 off)
-{
-    return *(const u16 *)((const u8 *)base + off);
-}
-
-static u32 rd8(const void *base, u32 off)
-{
-    return *((const u8 *)base + off);
-}
-
 /*
  * The proc on top of the in-game stack (docs/unified-view-recipes.md, 0.2):
  * _GameSystemGlobal.gameSystem (+0), its procSys (+0x08), its current (+0x08).
@@ -100,20 +74,7 @@ static u32 rd8(const void *base, u32 off)
  */
 static const void *top_proc(void)
 {
-    const void *gs, *ps;
-
-    if (!game_ready()) {
-        return NULL;
-    }
-    gs = *(void *const *)bw_dsref__GameSystemGlobal;
-    if (gs == NULL) {
-        return NULL;
-    }
-    ps = rdp(gs, 0x08);
-    if (ps == NULL) {
-        return NULL;
-    }
-    return rdp(ps, 0x08);
+    return game_ready() ? ui_game_proc() : NULL;
 }
 
 /* The evolution scene's work (ov195 Scene) while it is the app on top. */
@@ -192,58 +153,6 @@ static const void *app_work(int overlay, const void **proc_out, const void **arg
 /* Text: the game's strings in UTF-8                                   */
 /* ------------------------------------------------------------------ */
 
-/* Append one code unit of the game's text as UTF-8; returns the new length. */
-static int put_utf8(char *out, int n, int cap, u32 code)
-{
-    if (code < 0x80) {
-        if (n + 1 < cap) out[n++] = (char)code;
-    } else if (code < 0x800) {
-        if (n + 2 < cap) {
-            out[n++] = (char)(0xC0 | (code >> 6));
-            out[n++] = (char)(0x80 | (code & 0x3F));
-        }
-    } else {
-        if (n + 3 < cap) {
-            out[n++] = (char)(0xE0 | (code >> 12));
-            out[n++] = (char)(0x80 | ((code >> 6) & 0x3F));
-            out[n++] = (char)(0x80 | (code & 0x3F));
-        }
-    }
-    return n;
-}
-
-/*
- * The game's code units to UTF-8.  0xFFFF ends; 0xFFFE is a line break
- * (kept as a space unless nl); the private ranges (control codes, the
- * unexpanded placeholders) are dropped, with the code's arguments.
- */
-static void units_to_utf8(const u16 *u, int count, char *out, int cap, int nl)
-{
-    int i, n = 0;
-
-    for (i = 0; i < count; i++) {
-        u32 c = u[i];
-
-        if (c == 0xFFFFu) {
-            break;
-        }
-        if (c == 0xFFFEu) {
-            n = put_utf8(out, n, cap, nl ? '\n' : ' ');
-            continue;
-        }
-        if (c == 0xF000u && i + 2 < count) {
-            i += 2 + (int)(u[i + 2] & 0xFF);       /* code, argument count, arguments */
-            if (i >= count) break;
-            continue;
-        }
-        if (c >= 0xD800u && c <= 0xF8FFu) {
-            continue;
-        }
-        n = put_utf8(out, n, cap, c);
-    }
-    out[n < cap ? n : cap - 1] = '\0';
-}
-
 /* ---- the message archive ---- */
 
 #define BANK_PARTY      157     /* 0x9D: the party list's messages          */
@@ -259,128 +168,18 @@ static void units_to_utf8(const u16 *u, int count, char *out, int cap, int nl)
 #define BANK_MOVE       203     /* 0xCB                                     */
 #define BANK_MOVE_DESC  202     /* 0xCA                                     */
 
-#define BANK_MAX 12
-
-typedef struct MsgCache {
-    int bank;
-    u8 *data;
-    u32 size;
-} MsgCache;
-
-static BwArcFile g_msg_arc;
-static int g_msg_arc_state;                 /* 0 not tried, 1 open, -1 failed */
-static MsgCache g_msg[BANK_MAX];
-static int g_msg_n;
-
-static const MsgCache *msg_bank(int bank)
-{
-    static u32 gen;
-    int i;
-    long n;
-    u8 *buf;
-
-    if (gen != eidos_ui_data_generation()) {
-        /* another game's data: its own text, from its own archive */
-        gen = eidos_ui_data_generation();
-        for (i = 0; i < g_msg_n; i++) {
-            free(g_msg[i].data);
-        }
-        g_msg_n = 0;
-        if (g_msg_arc_state == 1) {
-            bw_arc_close(&g_msg_arc);
-        }
-        g_msg_arc_state = 0;
-    }
-    for (i = 0; i < g_msg_n; i++) {
-        if (g_msg[i].bank == bank) {
-            return g_msg[i].data != NULL ? &g_msg[i] : NULL;
-        }
-    }
-    if (g_msg_n >= BANK_MAX) {
-        return NULL;
-    }
-    if (g_msg_arc_state == 0) {
-        g_msg_arc_state = bw_arc_open(&g_msg_arc, "a/0/0/2") == 0 ? 1 : -1;
-    }
-    g_msg[g_msg_n].bank = bank;
-    g_msg[g_msg_n].data = NULL;
-    g_msg[g_msg_n].size = 0;
-    if (g_msg_arc_state == 1 && (u32)bank < g_msg_arc.count) {
-        n = bw_arc_member_size(&g_msg_arc, (u32)bank);
-        buf = n > 16 ? (u8 *)malloc((size_t)n) : NULL;
-        if (buf != NULL && bw_arc_read_member(&g_msg_arc, (u32)bank, buf, (u32)n) == n) {
-            g_msg[g_msg_n].data = buf;
-            g_msg[g_msg_n].size = (u32)n;
-        } else {
-            free(buf);
-        }
-    }
-    return g_msg[g_msg_n++].data != NULL ? &g_msg[g_msg_n - 1] : NULL;
-}
-
-/* Message `index` of `bank` as UTF-8 into out (empty when unavailable).
- * The header is u16 languages, u16 count, u32 size, u32 reserved, then one
- * u32 section offset per language; a section is u32 size, then 8 byte
- * entries (u32 offset, u16 length, u16 reserved); strings are u16 units
- * decrypted per message (arm9/msgdata.c). */
+/* Message `index` of `bank` into out (empty when unavailable); `nl` keeps
+ * its line breaks. */
 static const char *msg_text(int bank, u32 index, char *out, int cap, int nl)
 {
-    const MsgCache *m = msg_bank(bank);
-    u32 langs, count, lang, sec, off, len, i;
-    u16 key, units[256];
-    const u8 *d;
-
-    out[0] = '\0';
-    if (m == NULL) {
-        return out;
-    }
-    d = m->data;
-    langs = rd16(d, 0);
-    count = rd16(d, 2);
-    lang = (MSGDATA_GetLanguage != NULL) ? MSGDATA_GetLanguage() : 0;
-    if (lang >= langs) {
-        lang = 0;
-    }
-    if (index >= count || 12 + 4 * (lang + 1) > m->size) {
-        return out;
-    }
-    sec = rd32(d, 12 + 4 * lang);
-    if (sec + 4 + 8 * (count) > m->size) {
-        return out;
-    }
-    off = rd32(d, sec + 4 + 8 * index);
-    len = rd16(d, sec + 4 + 8 * index + 4);
-    if (len > 255) {
-        len = 255;
-    }
-    if (sec + off + len * 2 > m->size) {
-        return out;
-    }
-    key = (u16)((index + 3) * 0x2983u);
-    for (i = 0; i < len; i++) {
-        units[i] = (u16)(rd16(d, sec + off + i * 2) ^ key);
-        key = (u16)(((key & 0xE000u) >> 13) | (u16)(key << 3));
-    }
-    units_to_utf8(units, (int)len, out, cap, nl);
+    (void)ui_bank_text(2, bank, index, out, cap, nl ? UI_TEXT_LINES : 0, NULL);
     return out;
 }
 
 /* A string from a game Strbuf (the menu's labels, a message's text). */
 static const char *strbuf_text(void *sb, char *out, int cap, int nl)
 {
-    out[0] = '\0';
-    if (sb == NULL || STRBUF_GetChars == NULL || STRBUF_GetLength == NULL) {
-        return out;
-    }
-    {
-        u32 len = STRBUF_GetLength(sb);
-        const u16 *u = STRBUF_GetChars(sb);
-
-        if (u == NULL || len > 400) {
-            return out;
-        }
-        units_to_utf8(u, (int)len, out, cap, nl);
-    }
+    (void)ui_strbuf_utf8(sb, out, cap, nl ? UI_TEXT_LINES : 0);
     return out;
 }
 
@@ -418,7 +217,7 @@ static void mon_nick(void *mon, char *out, int cap)
 
     memset(buf, 0xFF, sizeof buf);
     (void)POKE_TOOL_GetPartyValue(mon, P_NICK, (u32)(uintptr_t)buf);
-    units_to_utf8(buf, 12, out, cap, 0);
+    (void)ui_utf8(buf, 12, out, cap, 0);
 }
 
 static void mon_ot(void *mon, char *out, int cap)
@@ -427,7 +226,7 @@ static void mon_ot(void *mon, char *out, int cap)
 
     memset(buf, 0xFF, sizeof buf);
     (void)POKE_TOOL_GetPartyValue(mon, P_OT_NAME, (u32)(uintptr_t)buf);
-    units_to_utf8(buf, 8, out, cap, 0);
+    (void)ui_utf8(buf, 8, out, cap, 0);
 }
 
 /* The kit's status number (0 PSN, 1 PAR, 2 BRN, 3 SLP, 4 FRZ, 5 FNT), or
@@ -1585,41 +1384,12 @@ static int kit_class(int k)
     return k == 1 ? 0 : k == 2 ? 1 : 2;
 }
 
-typedef struct WrapOut {
-    EidosUiCtx *c;
-    int x, y, lh, n, max, font;
-    u32 color;
-    s32 shadow;
-} WrapOut;
-
-static void wrap_line(void *user, const char *s, int len)
-{
-    WrapOut *w = (WrapOut *)user;
-    char tmp[200];
-
-    if (w->n >= w->max) {
-        return;
-    }
-    if (len > (int)sizeof tmp - 1) {
-        len = (int)sizeof tmp - 1;
-    }
-    memcpy(tmp, s, (size_t)len);
-    tmp[len] = '\0';
-    ui_text(w->c, w->x, w->y + w->n * w->lh, tmp, w->color, w->shadow, w->font, 1);
-    w->n++;
-}
-
 /* Wrapped text inside a width, at most `max` lines. */
 static void draw_wrapped(EidosUiCtx *c, int x, int y, int width, int lh, int max,
                          const char *text, int font, u32 color, s32 shadow)
 {
-    WrapOut w;
-
-    w.c = c; w.x = x; w.y = y; w.lh = lh; w.n = 0; w.max = max; w.font = font;
-    w.color = color; w.shadow = shadow;
-    (void)ui_wrap(text, width, font, wrap_line, &w);
+    (void)ui_text_wrapped(c, x, y, width, lh, max, text, color, shadow, font);
 }
-
 
 /* ---- the left card: name, picture, types, number, OT, item ---- */
 
@@ -2295,7 +2065,7 @@ static void draw_ribbon_page(EidosUiCtx *c, const SummaryView *s, int x, int y, 
 }
 
 /* Choosing a move to forget for a new one (the summary's mode 2), laid out
- * as the battle's forget page (recipe_battle.c, pl_summary): the four moves
+ * as the battle's forget page (engine/ui/battle/, pl_summary): the four moves
  * and the new one under them, the details of one, FORGET and BACK.  The
  * game's own page takes two steps (P_STA_SKILL_HandleKeysForget and
  * ...TouchForget): a move is picked (PStaSkillWork.isPickingForget, its slot
@@ -3212,7 +2982,7 @@ static int evolution_match(void)
     return bw_overlay_is_loaded(EVO_OVERLAY);
 }
 
-/* recipe_battle.c: the battle's party list, opened by the evolution scene */
+/* engine/ui/battle/: the battle's party list, opened by the evolution scene */
 int eidos_ui_plist_outside(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *sys,
                            const void *host);
 
@@ -3257,15 +3027,7 @@ struct BmpWin *eidos_text_last_window(u32 *count) BW_WEAK;   /* not in builds wi
 extern void *BMP_WIN_GetBmp(void *win) __attribute__((weak));
 extern u8 BMP_WIN_GetBgLayer(void *win) __attribute__((weak));
 
-/* A pixel of a 4-bit tiled message bitmap. */
-static int evo_px(const u8 *px, int bw, int x, int y)
-{
-    u8 v = px[((y >> 3) * (bw >> 3) + (x >> 3)) * 32 + (y & 7) * 4 + ((x & 7) >> 1)];
-
-    return (x & 1) != 0 ? v >> 4 : v & 15;
-}
-
-/* The game's message as the battle shows its own (recipe_battle.c,
+/* The game's message as the battle shows its own (engine/ui/battle/,
  * draw_battle_message): the window the game printed a message into last,
  * its letters at the DS size in the interface's box.  The window is read as
  * the game draws it, so a message comes page by page and letter by letter
@@ -3329,7 +3091,7 @@ static int game_message(EidosUiCtx *c, u32 since, int x, int y, int w, int h)
     }
     for (yy = 0; yy < bh; yy++) {
         for (xx = 0; xx < bw; xx++) {
-            cnt[evo_px(px, bw, xx, yy)]++;
+            cnt[ui_tile4_px(px, bw, xx, yy)]++;
         }
     }
     for (i = 1; i < 16; i++) {
@@ -3365,7 +3127,7 @@ static int game_message(EidosUiCtx *c, u32 since, int x, int y, int w, int h)
         }
         for (yy = 0; yy < bh && yy + 4 < h; yy++) {
             for (xx = 0; xx < bw && xx + 10 < w; xx++) {
-                int v = evo_px(px, bw, xx, yy);
+                int v = ui_tile4_px(px, bw, xx, yy);
 
                 if (v != ground) {
                     ui_fill(c, x + 10 + xx, y + (h - bh) / 2 + yy, 1, 1, v == ink ? ink_c : sh_c, 255);

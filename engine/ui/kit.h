@@ -30,6 +30,10 @@
 extern "C" {
 #endif
 
+static inline int ui_min(int a, int b) { return a < b ? a : b; }
+static inline int ui_max(int a, int b) { return a > b ? a : b; }
+static inline int ui_clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
 /* ------------------------------------------------------------------ */
 /* Colours (docs/ui-kit.md, "Colours"; every one sampled from the game) */
 /* ------------------------------------------------------------------ */
@@ -154,6 +158,22 @@ int  ui_text_y(int h, int font);
 /* Word-wrap utf8 to width; calls back each line.  Returns the line count. */
 int  ui_wrap(const char *utf8, int width, int font,
              void (*line)(void *user, const char *start, int len), void *user);
+/* The same drawn, `step` pixels a line, at most `max` lines; returns how
+ * many were drawn. */
+int  ui_text_wrapped(EidosUiCtx *c, int x, int y, int width, int step, int max,
+                     const char *utf8, u32 color, s32 shadow, int font);
+/* utf8, or as much of it as fits maxw pixels with "..." after it, in buf. */
+const char *ui_text_fit(char *buf, size_t n, const char *utf8, int maxw, int font);
+
+EidosUiRect ui_rect(int x, int y, int w, int h);
+
+/* One pixel of a game bitmap of 4-bit tiles (a text window's), bw wide. */
+static inline int ui_tile4_px(const u8 *px, int bw, int x, int y)
+{
+    const u8 v = px[((y >> 3) * (bw >> 3) + (x >> 3)) * 32 + (y & 7) * 4 + ((x & 7) >> 1)];
+
+    return (x & 1) != 0 ? v >> 4 : v & 15;
+}
 
 /* ------------------------------------------------------------------ */
 /* Images: the game's icons and sprites                                */
@@ -204,14 +224,6 @@ void ui_blit_screen(EidosUiCtx *c, int x, int y, const u8 *screen,
  * picture of a whole pane (the Dowsing Machine's rods). */
 void ui_blit_screen_half(EidosUiCtx *c, int x, int y, const u8 *screen,
                          int sx, int sy, int w, int h);
-
-/* A text of the game's banks (a/0/0/<arc>, member, entry) as UTF-8, read
- * through the file layer; "" when it cannot be read (recipe_menus.c). */
-const char *ui_game_text(int arc, int member, u32 idx);
-/* The same into `out`, with the text's word tags filled as the game's word
- * set fills them: the tag of slot n becomes slots[n] (a name, an item's
- * name the caller read from another bank). */
-void ui_game_text_fill(int arc, int member, u32 idx, const char *const *slots, int nslots, char *out, int max);
 
 /* The game's own images, decoded on first use; NULL when unavailable. */
 const UiImage *ui_item_icon(u16 item);
@@ -371,7 +383,7 @@ void ui_tracker_open(void);
 int  ui_tracker_run(EidosUiCtx *c, const struct EidosUiFrame *in, int cw, int ch, int top);
 /* The hint bar's top in canvas pixels, this frame's once drawn, else the
  * last frame's; -1 when neither drew one.  ui_hints_frame starts a frame
- * (engine/ui/ui.c). */
+ * (engine/ui/core/). */
 int  ui_hints_top(void);
 void ui_hints_frame(void);
 /* engine/ui/touchpad.c: the controller's button on the hint bar (top, bh:
@@ -445,7 +457,7 @@ int  ui_type_game_name(int type, char *out, int cap);
 void ui_species_types(int species, int *t1, int *t2);
 /* The same for a form: its own stats record's types (form 0: the species'). */
 void ui_species_form_types(int species, int form, int *t1, int *t2);
-/* recipe_dex.c: the style's Pokedex screen on one species, for the registration after a catch (recipe_menus.c, the
+/* recipe_dex.c: the style's Pokedex screen on one species, for the registration after a catch (engine/ui/menus/, the
  * scene "catch"), outside the Pokedex app.  open: how far the Pokedex is open, as the Pokedex itself counts it (0
  * shut, 200 slid open, 256 its screens on).  facts: the species' facts shown as known (1 category, 2 type, 4
  * height, 8 weight, 16 entry); the others keep the look of a species that was only seen.  owned: the Pokedex's

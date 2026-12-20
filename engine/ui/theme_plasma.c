@@ -1529,7 +1529,7 @@ static int plasma_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame)
          * small square in the channel's colour; the row under the pointer
          * is the white chip. */
         static int lf, rt, sy;         /* the two sides at the sheet's top, in 1/256 of a pixel */
-        /* a row of two lines (a name and its state: the first `two` rows, recipe_field.c CG_STATE) and a
+        /* a row of two lines (a name and its state: the first `two` rows, engine/ui/field/ CG_STATE) and a
          * row of one, which is shorter so the leaning sheet does not reach far over the world */
         const int rh2 = 22, rh1 = 15, two = 4, neck = 3;
         int rh = frame->x < two ? rh2 : rh1;

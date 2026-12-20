@@ -1,0 +1,734 @@
+/*
+ * engine/ui/core/frame.c -- one frame of the interface: the scene, the world behind
+ * it, the recipe that draws it.
+ */
+
+#include "core.h"
+
+int eidos_ui_battle_right_free_y(void);     /* engine/ui/battle/ */
+
+/* The test switches (docs/test-switches.md), each read from the
+ * environment once: the environment does not change while the game runs
+ * (host/main.c sets its few before the start), and getenv walks all of it
+ * at every call, about a hundred calls a frame here.  Keyed by the name's
+ * address: every call site passes a string literal. */
+const char *ui_getenv(const char *name)
+{
+    static struct {
+        const char *name;
+        const char *value;
+    } seen[160];
+    static int n_seen;
+    static volatile int lock;
+    const char *value = NULL;
+    int i, found = 0;
+
+    while (__sync_lock_test_and_set(&lock, 1)) {
+    }
+    for (i = 0; i < n_seen; i++) {
+        if (seen[i].name == name) {
+            value = seen[i].value;
+            found = 1;
+            break;
+        }
+    }
+    if (!found) {
+        value = getenv(name);
+        if (n_seen < (int)(sizeof seen / sizeof seen[0])) {
+            seen[n_seen].name = name;
+            seen[n_seen].value = value;
+            n_seen++;
+        }
+    }
+    __sync_lock_release(&lock);
+    return value;
+}
+
+/* ------------------------------------------------------------------ */
+/* State                                                               */
+/* ------------------------------------------------------------------ */
+
+int g_ui_enabled;
+EidosUiCanvas g_ui_canvas;
+EidosUiCtx g_ui_ctx;
+const char *g_ui_scene = "fallback";
+static const EidosUiRecipe *g_last;
+
+/* This frame's mouse, in canvas pixels. */
+int g_ui_mx = -1, g_ui_my = -1, g_ui_down, g_ui_pressed, g_ui_released, g_ui_wheel;
+/* The mouse highlights only while it is the device in use: it moved,
+ * clicked or scrolled since the last key.  A key hands the highlight back
+ * to the keys' cursor, so the two never show different things. */
+int g_ui_mouse_live, g_ui_last_mx = -1, g_ui_last_my = -1;
+int g_ui_down_x = -1, g_ui_down_y = -1;     /* where the button went down */
+int g_ui_down_wx = -1, g_ui_down_wy = -1;   /* ... in window pixels (ui_read_mouse) */
+int g_ui_right;                          /* right button this frame    */
+int g_ui_want_text, g_ui_text_wanted;       /* typing asked this frame    */
+int g_ui_want_objs, g_ui_objs_wanted;       /* OBJ layers asked (bits)    */
+int g_ui_want_3d, g_ui_3d_wanted;           /* the 3D frame at DS size asked */
+u32 g_ui_keys_prev, g_ui_keys_now, g_ui_keys_edge, g_ui_take;   /* the player's keys    */
+u32 g_ui_take_last;             /* the keys the screen took on the frame before */
+u32 g_ui_tap_keys;              /* tapped hints of taken keys: presses of the next frame */
+int g_ui_k = 2;
+
+int eidos_ui_enabled(void)
+{
+    return g_ui_enabled;
+}
+
+extern void g2d_hw_hide_main_bgs(u32 mask) __attribute__((weak));
+extern void bw_ui_text_set_own(int on) __attribute__((weak));
+
+void eidos_ui_set_enabled(int on)
+{
+    if (on != g_ui_enabled) {
+        g_ui_enabled = on;
+        /* the game draws its own text windows again (engine/ui/textbox.c) */
+        if (g2d_hw_hide_main_bgs != NULL) {
+            g2d_hw_hide_main_bgs(0);
+        }
+        if (bw_ui_text_set_own != NULL) {
+            bw_ui_text_set_own(0);
+        }
+        eidos_ui_reset();
+        bw_input_set_host_mask(0);      /* every button the game's again */
+    }
+}
+
+int eidos_ui_scale(int win_w, int win_h)
+{
+    /* The layouts are made on a canvas of 360 rows (a 1280x720 window at
+     * scale 2): the whole scale nearest to the window's height / 360, so a
+     * 1920x1080 window (scale 3) and a 2560x1440 one (scale 4) show what
+     * 1280x720 shows.  (The largest scale that kept 270 rows drew them a
+     * third and a quarter larger than 720p: scales 4 and 5.)
+     *
+     * The layouts need at least 270 canvas rows (the menu's six buttons,
+     * the battle's plates and sheets) and about 360 columns (a 4:3 window's
+     * width at that height): a scale that leaves fewer rows is one lower,
+     * and a window narrower than 4:3 (a tablet held upright) gets a smaller
+     * scale instead of panels cut off at its sides. */
+    int k = (2 * win_h + 360) / 720;
+
+    if (k > 1 && win_h / k < 270) {
+        k--;
+    }
+    if (win_w / 360 < k) {
+        k = win_w / 360;
+    }
+    return k < 1 ? 1 : k;
+}
+
+const char *eidos_ui_scene_name(void)
+{
+    return g_ui_scene;
+}
+
+static u32 g_data_generation;
+
+u32 eidos_ui_data_generation(void)
+{
+    return g_data_generation;
+}
+
+extern void ui_assets_reset(void) __attribute__((weak));
+
+void eidos_ui_data_changed(void)
+{
+    g_data_generation++;
+    if (ui_assets_reset != NULL) {
+        ui_assets_reset();      /* the fonts, the shared archives, the icons and the figures */
+    }
+}
+
+void eidos_ui_reset(void)
+{
+    u32 i;
+
+    for (i = 0; i < eidos_ui_group_count; i++) {
+        const EidosUiRecipeGroup *g = &eidos_ui_groups[i];
+        u32 j;
+
+        for (j = 0; j < *g->count; j++) {
+            if (g->recipes[j]->reset != NULL) {
+                g->recipes[j]->reset();
+            }
+        }
+    }
+    g_last = NULL;
+    g_ui_scene = "fallback";
+    g_ui_down_x = g_ui_down_y = g_ui_down_wx = g_ui_down_wy = -1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Actions                                                             */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The game's own touch / keys mode (GFL UI): after a touch the game hides
+ * its key cursor and spends the next key press on showing it again.  The
+ * one-screen layout mixes the mouse and the keys freely, so once a tap is
+ * over the game goes back to keys mode: the next key moves the cursor from
+ * where the tap left it.
+ */
+
+extern u8   UI_GetInputMode(void) __attribute__((weak));
+extern void UI_SetInputMode(u32 value) __attribute__((weak));
+static u32 g_modal_age = MODAL_FADE_FRAMES;
+static int g_kept_zone = -1;            /* the map the platform's kept world picture shows */
+extern int eidos_ui_field_zone(void) __attribute__((weak));     /* engine/ui/field/ */
+static EidosUiView g_last_view;
+static int g_last_view_ok;
+static int g_gap;
+static int g_hide_tail;          /* frames the game's 2D stays hidden after */
+
+u32 eidos_ui_scene_age(void)
+{
+    return g_ui_scene_frames;
+}
+
+/* A kept picture resampled to w x h (nearest): the same window area at
+ * another canvas scale. */
+static void refit(u8 **px, int *pw, int *ph, int w, int h)
+{
+    u8 *n;
+    int x, y;
+
+    if (*px == NULL || *pw <= 0 || *ph <= 0 || (*pw == w && *ph == h)) {
+        return;
+    }
+    n = (u8 *)malloc((size_t)w * (size_t)h * 4);
+    if (n == NULL) {
+        return;
+    }
+    /* each new pixel the mean of the old pixels it covers (at least one):
+     * a picture made smaller keeps its letters as a blur, where one pixel
+     * picked from each block dropped whole rows and columns of them */
+    for (y = 0; y < h; y++) {
+        int y0 = y * *ph / h, y1 = (y + 1) * *ph / h;
+
+        if (y1 <= y0) {
+            y1 = y0 + 1;
+        }
+        for (x = 0; x < w; x++) {
+            int x0 = x * *pw / w, x1 = (x + 1) * *pw / w, sx, sy, k;
+            u32 sum[4] = { 0, 0, 0, 0 }, cnt = 0;
+
+            if (x1 <= x0) {
+                x1 = x0 + 1;
+            }
+            for (sy = y0; sy < y1; sy++) {
+                for (sx = x0; sx < x1; sx++) {
+                    const u8 *s = *px + ((size_t)sy * *pw + sx) * 4;
+
+                    for (k = 0; k < 4; k++) {
+                        sum[k] += s[k];
+                    }
+                    cnt++;
+                }
+            }
+            for (k = 0; k < 4; k++) {
+                n[((size_t)y * w + x) * 4 + k] = (u8)(sum[k] / cnt);
+            }
+        }
+    }
+    free(*px);
+    *px = n;
+    *pw = w;
+    *ph = h;
+}
+
+/* ------------------------------------------------------------------ */
+/* The frame                                                           */
+/* ------------------------------------------------------------------ */
+
+/* Which DS screen shows the main engine, the one that carries the 3D:
+ * POWCNT1 bit 15 set puts it on the top (engine/g2d/hwcompose.c). */
+/* A DS screen that is all white by the game's own settings: the display off
+ * or blanked, the master brightness all the way up, or the brightness effect
+ * all the way up over every layer shown and the backdrop. */
+static u32 screen_regs(int screen)
+{
+    return (screen & 1) == ((bw_io_read16(0x04000304u) & 0x8000u) != 0 ? 0 : 1) ? 0x04000000u : 0x04001000u;
+}
+
+static int screen_white(int screen)
+{
+    u32 base = screen_regs(screen), dc = bw_io_read32(base), mb = bw_io_read16(base + 0x6Cu), bld = bw_io_read16(base + 0x50u);
+
+    if (((dc >> 16) & 3u) == 0u || (dc & 0x80u) != 0u) {
+        return 1;
+    }
+    if (((mb >> 14) & 3u) == 1u && (mb & 0x1Fu) >= 16u) {
+        return 1;
+    }
+    return ((bld >> 6) & 3u) == 2u && (bw_io_read16(base + 0x54u) & 0x1Fu) >= 16u
+        && ((((dc >> 8) & 0x1Fu) | 0x20u) & ~bld) == 0u;
+}
+
+static int screen_with_3d(void)
+{
+    return (bw_io_read16(0x04000304u) & 0x8000u) != 0 ? 0 : 1;
+}
+
+static const EidosUiFrame *g_in;
+
+/* Set by a recipe's match for this frame: the canvas takes the DS scale. */
+static int g_ds_scale_req, g_ds_scale_rows = 192, g_ds_scale_cols = 256;
+
+void eidos_ui_want_ds_scale_size(int rows, int cols)
+{
+    g_ds_scale_req = 1;
+    if (rows > g_ds_scale_rows) {
+        g_ds_scale_rows = rows;
+    }
+    if (cols > g_ds_scale_cols) {
+        g_ds_scale_cols = cols;
+    }
+}
+
+void eidos_ui_want_ds_scale(void)
+{
+    g_ds_scale_req = 1;
+}
+
+void eidos_ui_want_ds_scale_rows(int rows)
+{
+    g_ds_scale_req = 1;
+    if (rows > g_ds_scale_rows) {
+        g_ds_scale_rows = rows;
+    }
+}
+
+const EidosUiFrame *eidos_ui_frame_in(void)
+{
+    return g_in;
+}
+
+/* What the system covers on each side, in canvas pixels (rounded up, so
+ * nothing to read or touch reaches under it). */
+static void set_safe(const EidosUiFrame *in)
+{
+    g_ui_ctx.safe_l = in->safe_l > 0 ? (in->safe_l + g_ui_k - 1) / g_ui_k : 0;
+    g_ui_ctx.safe_t = in->safe_t > 0 ? (in->safe_t + g_ui_k - 1) / g_ui_k : 0;
+    g_ui_ctx.safe_r = in->safe_r > 0 ? (in->safe_r + g_ui_k - 1) / g_ui_k : 0;
+    g_ui_ctx.safe_b = in->safe_b > 0 ? (in->safe_b + g_ui_k - 1) / g_ui_k : 0;
+    g_ui_ctx.bar_top = -1;
+}
+
+#ifdef EIDOS_PS4
+int eidos_ps4_fps(void);     /* engine/platform/plat_sdlgpu.c */
+
+#endif
+void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
+                    const EidosUiCanvas **canvas)
+{
+    const EidosUiRecipe *r = NULL;
+    int w, h;
+    u32 i;
+
+    g_in = in;
+
+    {
+        /* the built-in themes, and EIDOS_UI_THEME's choice (engine/ui/theme.h) */
+        static int themes_ready;
+
+        if (!themes_ready) {
+            extern const UiThemeOps ui_theme_debug_outline, ui_theme_plasma, ui_theme_harmonia;
+
+            themes_ready = 1;
+            (void)ui_theme_add(&ui_theme_plasma);
+            (void)ui_theme_add(&ui_theme_harmonia);
+            (void)ui_theme_add(&ui_theme_debug_outline);
+            if (ui_getenv("EIDOS_UI_THEME") != NULL) {
+                ui_theme_select(ui_getenv("EIDOS_UI_THEME"));
+            }
+        }
+        if (ui_getenv("EIDOS_UI_THEME") == NULL) {
+            /* the player's choice (settings.h's EIDOS_OPT_UI_THEME) */
+            static const char *const ids[3] = { "kosmos", "plasma", "harmonia" };
+            static int shown = -1;
+            int want = eidos_settings_get(EIDOS_OPT_UI_THEME);
+
+            if (want != shown && want >= 0 && want < 3) {
+                shown = want;
+                ui_theme_select(ids[want]);
+            }
+        }
+    }
+    eidos_ui_mark_active();          /* settings.h: for game-side patches */
+    g_ui_k = eidos_ui_scale(in->win_w, in->win_h);
+    /* rounded up: the canvas reaches the window's right and bottom edges
+     * (a bar along the bottom sits on the edge, not k - 1 pixels above it) */
+    w = (in->win_w + g_ui_k - 1) / g_ui_k;
+    h = (in->win_h + g_ui_k - 1) / g_ui_k;
+    ui_touchpad_restore(&g_ui_canvas);  /* the canvas's own generation back */
+    ui_begin(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k);
+    ui_hints_frame();
+    set_safe(in);
+    ui_read_mouse(in);
+    ui_touch_scroll_update();
+    g_ui_st_speed = -1;                 /* ui_steady_over: this frame's requests */
+    g_ui_st_card = NULL;
+    g_ui_want_text = 0;
+    g_ui_want_objs = 0;
+    g_ui_want_3d = 0;
+    g_ui_keys_now = bw_input_player_buttons();
+    g_ui_keys_edge = (g_ui_keys_now & ~g_ui_keys_prev) | g_ui_tap_keys;     /* (with the hints tapped last frame) */
+    g_ui_tap_keys = 0;
+    if (g_ui_keys_edge & BW_KEY_B) {
+        g_ui_b_frame = bw_input_frame_number();
+    }
+    if (g_ui_mx != g_ui_last_mx || g_ui_my != g_ui_last_my) {
+        /* a move (not the first sighting of the pointer) */
+        if (g_ui_last_mx >= 0 && g_ui_mx >= 0) {
+            g_ui_mouse_live = 1;
+        }
+        g_ui_last_mx = g_ui_mx;
+        g_ui_last_my = g_ui_my;
+    }
+    if (g_ui_pressed || g_ui_down || g_ui_wheel != 0 || g_ui_right) {
+        g_ui_mouse_live = 1;
+    }
+    if (g_ui_keys_edge != 0) {
+        g_ui_mouse_live = 0;
+    }
+    {
+        /* the arrows repeat while held, as the game's own lists do: after
+         * KEY_REPEAT_WAIT frames, one step every KEY_REPEAT_STEP */
+        static u32 held_frames;
+        u32 arrows = g_ui_keys_now & (BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
+
+        if (arrows != 0 && arrows == (g_ui_keys_prev & arrows) && (g_ui_keys_edge & arrows) == 0) {
+            held_frames++;
+            if (held_frames >= KEY_REPEAT_WAIT
+                && (held_frames - KEY_REPEAT_WAIT) % KEY_REPEAT_STEP == 0) {
+                g_ui_keys_edge |= arrows;
+            }
+        } else {
+            held_frames = 0;
+        }
+    }
+    g_ui_keys_prev = g_ui_keys_now;
+    g_ui_take_last = g_ui_take;
+    g_ui_take = 0;
+
+    memset(view, 0, sizeof(*view));
+    view->mode = EIDOS_VIEW_FALLBACK;
+    view->world_screen = screen_with_3d();
+    view->zoom = 1.0f;
+
+    for (i = 0; i < eidos_ui_group_count && r == NULL; i++) {
+        const EidosUiRecipeGroup *g = &eidos_ui_groups[i];
+        u32 j;
+
+        for (j = 0; j < *g->count; j++) {
+            /* For checks only: EIDOS_UI_SKIP="name,name" leaves recipes out. */
+            const char *skip = ui_getenv("EIDOS_UI_SKIP");
+
+            if (skip != NULL && strstr(skip, g->recipes[j]->name) != NULL) {
+                continue;
+            }
+            if (g->recipes[j]->match != NULL && g->recipes[j]->match()) {
+                r = g->recipes[j];
+                break;
+            }
+        }
+    }
+    if (r != NULL && (r->round_scale || g_ds_scale_req)) {
+        /* round_scale: the window's height over 270, rounded; a scene that
+         * shows the game's text (eidos_ui_want_ds_scale): the DS screen's
+         * own scale, so the letters are as big as the game's; neither
+         * wider than the window (the DS screen's 256 columns, the 360 of
+         * eidos_ui_scale) */
+        int k = g_ds_scale_req ? in->win_h / g_ds_scale_rows : (in->win_h + 135) / 270;
+        int kw = g_ds_scale_req ? in->win_w / g_ds_scale_cols : (in->win_w + 180) / 360;
+
+        if (kw < k) {
+            k = kw;
+        }
+
+        if (k > g_ui_k) {
+            g_ui_k = k;
+            w = (in->win_w + g_ui_k - 1) / g_ui_k;
+            h = (in->win_h + g_ui_k - 1) / g_ui_k;
+            ui_begin(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k);
+            set_safe(in);
+            ui_read_mouse(in);
+        }
+    }
+    g_ds_scale_req = 0;
+    g_ds_scale_rows = 192;
+    g_ds_scale_cols = 256;
+    /* a recipe that draws the game's text windows itself leaves them out
+     * of the screen again this frame (engine/ui/textbox.c) */
+    if (g2d_hw_hide_main_bgs != NULL) {
+        g2d_hw_hide_main_bgs(0);
+    }
+    if (r == NULL && g_last_view_ok && g_gap < GAP_FRAMES && g_ui_leaving && ui_before_due() && g_ui_before_k > 0
+        && g_ui_before_k != g_ui_k) {
+        /* an app closing back to the scene before (ui_leave_picture): the
+         * canvas at that scene's scale, so its picture is copied as it was */
+        g_ui_k = g_ui_before_k;
+        w = (in->win_w + g_ui_k - 1) / g_ui_k;
+        h = (in->win_h + g_ui_k - 1) / g_ui_k;
+        ui_begin(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k);
+        set_safe(in);
+        ui_read_mouse(in);
+    }
+    if (r != NULL && r != g_ui_shown) {
+        /* the scenes before this one: an app closing goes back to the last,
+         * and shows it at once while the game fades and loads */
+        ui_history_step(r);
+        g_ui_shown = r;
+    }
+    /* the pictures kept from earlier frames, at this canvas's size (the
+     * scale changed with the scene): the crossfades still find them */
+    refit(&g_ui_prev, &g_ui_prev_w, &g_ui_prev_h, w, h);
+    refit(&g_ui_fade_from, &g_ui_fade_w, &g_ui_fade_h, w, h);
+    if (r != g_last) {
+        if (r != NULL) {
+            g_ui_leaving = 0;      /* a gap keeps it: the app is still closing */
+        }
+        /* a new scene: a press that began in the old one is not a click */
+        g_ui_down_x = g_ui_down_y = g_ui_down_wx = g_ui_down_wy = -1;
+        g_last = r;
+        g_ui_scene_frames = 0;
+        if (r != NULL || !g_ui_leaving) {
+            ui_fade_start();       /* (a closing app's crossfade runs on) */
+        }
+    } else {
+        g_ui_scene_frames++;
+    }
+    if (g_ui_intent_left > 0) {
+        g_ui_intent_left--;
+    }
+    if (g_ui_tap_end != 0 && in->frame >= g_ui_tap_end) {
+        g_ui_tap_end = 0;
+        if (UI_GetInputMode != NULL && UI_SetInputMode != NULL && UI_GetInputMode() != 0) {
+            UI_SetInputMode(0);
+        }
+    }
+    if (r != NULL) {
+        g_ui_scene = r->name;
+        /* the phone's controller: on or off for the battle and the rest apart */
+        ui_touchpad_scene(strncmp(g_ui_scene, "battle", 6) == 0);
+        EidosUiFrame f = *in;
+        const char *typed = ui_getenv("EIDOS_UI_TEXT");
+
+        /* For checks only: EIDOS_UI_TEXT="frame:text" types text at that
+         * frame, as if from the PC keyboard ("\" before n or b gives Return
+         * or Backspace). */
+        if (typed != NULL && (u32)strtoul(typed, NULL, 10) == in->frame) {
+            static char buf[128];
+            const char *s = strchr(typed, ':');
+            int o = 0;
+
+            for (s = s != NULL ? s + 1 : ""; *s != '\0' && o < 126; s++) {
+                if (s[0] == '\\' && (s[1] == 'n' || s[1] == 'b')) {
+                    buf[o++] = s[1] == 'n' ? '\n' : '\b';
+                    s++;
+                } else {
+                    buf[o++] = *s;
+                }
+            }
+            buf[o] = '\0';
+            f.text = buf;
+        }
+        if (g_ui_us_type[0] != '\0') {
+            /* a script's `type` step (the text then goes: a password is
+             * not kept) */
+            static char tbuf[sizeof g_ui_us_type];
+
+            memcpy(tbuf, g_ui_us_type, sizeof tbuf);
+            memset(g_ui_us_type, 0, sizeof g_ui_us_type);
+            f.text = tbuf;
+        }
+        if (ui_getenv("EIDOS_UI_TRACE") != NULL) {
+            fprintf(stderr, "eidos: ui trace %u run %s\n", (unsigned)in->frame, r->name);
+            fflush(stderr);
+        }
+        r->run(&g_ui_ctx, view, &f);
+        ui_try_overlay(&g_ui_ctx);
+        ui_save_failing_notice(&g_ui_ctx);
+        g_ui_badge_kn = eidos_ui_scale(in->win_w, in->win_h);
+        ui_speed_note(&g_ui_ctx, r->name);
+        /* a mod's pop-up, under the speed badge (engine/ui/popup.c) */
+        /* (not over the title screens, whose cards reach the top right in
+         * some styles: the pop-ups wait for the game) */
+        if (strncmp(r->name, "title", 5) != 0 && strcmp(r->name, "boot") != 0) {
+            const int battle = strncmp(r->name, "battle", 6) == 0;
+
+            int top = g_ui_speed > 1 ? 44 : 22;
+
+            if (battle) {
+                /* the top right, or under the foes' plates when they stand
+                 * there (Harmonia); the speed badge is at the top's middle */
+                const int under = eidos_ui_battle_right_free_y();
+
+                top = under > 0 ? under + 4 : 6;
+            }
+            eidos_ui_popup_draw(&g_ui_ctx, in->frame, top, 0);
+        }
+        if (ui_getenv("EIDOS_UI_TRACE") != NULL) {
+            fprintf(stderr, "eidos: ui trace %u done\n", (unsigned)in->frame);
+            fflush(stderr);
+        }
+        ui_leave_check(view);
+        g_ui_own_reveal = 0;
+        g_ui_no_hold = 0;
+        if (ui_getenv("EIDOS_UI_BARE") != NULL) {
+            /* For mock-ups only: the world alone, no interface and none of
+             * the game's 2D, as a background to draw designs over. */
+            memset(g_ui_canvas.rgba, 0, (size_t)g_ui_canvas.w * (size_t)g_ui_canvas.h * 4);
+            view->hide_2d = 1;
+        }
+        if (view->hide_2d) {
+            g_hide_tail = HIDE_TAIL_FRAMES;
+        } else if (g_hide_tail > 0) {
+            g_hide_tail--;
+            if (view->mode == EIDOS_VIEW_WORLD) {
+                view->hide_2d = 1;
+            }
+        }
+        g_last_view = *view;
+        g_last_view_ok = 1;
+        g_gap = 0;
+        g_ui_fallback_run = 0;
+    } else {
+        g_ui_scene = "fallback";
+        /* Between two scenes the game fades and loads (a menu closing, an
+         * app opening): no recipe matches for a moment.  The last view
+         * holds through that gap, so the window does not jump to the two
+         * DS screens and back; a scene with no recipe gets the fallback
+         * once the gap is over. */
+        if (g_last_view_ok && g_gap < GAP_FRAMES) {
+            *view = g_last_view;
+            g_gap++;
+            /* the last picture of the interface too: an empty canvas would
+             * show the game's own DS screen under it for those frames */
+            if (g_ui_prev != NULL && g_ui_prev_w == g_ui_canvas.w && g_ui_prev_h == g_ui_canvas.h) {
+                memcpy(g_ui_canvas.rgba, g_ui_prev, (size_t)g_ui_prev_w * (size_t)g_ui_prev_h * 4);
+            }
+            /* the game faded its screen to white (the flash before a
+             * battle): the whole window takes it, not a DS-sized box of it
+             * (a fade to black keeps the held picture: an app opening
+             * over the world does not take the game's fades) */
+            if (screen_white(view->world_screen & 1)) {
+                ui_fill(&g_ui_ctx, 0, 0, g_ui_canvas.w, g_ui_canvas.h, 0xFFFFFFu, 255);
+                g_ui_fade_left = 0;        /* nothing to blend from: it is all white */
+            }
+            /* an app closed (its proc is ending or gone, its recipe let
+             * go): the scene it goes back to (the menu) shows at once, and
+             * stays while the game rebuilds the field, over a sharp world */
+            if (((g_last_view.blur && app_ending()) || g_ui_leaving) && g_ui_before != NULL &&
+                g_ui_before_w == g_ui_canvas.w && g_ui_before_h == g_ui_canvas.h) {
+                if (!g_ui_leaving) {
+                    g_ui_leaving = 1;
+                    g_ui_leave_frame = bw_input_frame_number();
+                    g_ui_before_shown = 0;
+                }
+                (void)ui_leave_picture(view);
+                view->hold_world = 1;
+                view->hide_2d = 1;
+                view->no_fade = 1;
+            }
+        } else {
+            g_last_view_ok = 0;
+            ui_fallback_note();
+        }
+        if (ui_getenv("EIDOS_UI_FORCE_WORLD") != NULL) {
+            view->mode = EIDOS_VIEW_WORLD;
+        }
+    }
+    /* An app opens from a modal (the start menu, a blurred modal) with the
+     * game's fade to black, and closes the same way back to the field.  The
+     * one-screen world does not take those fades: the modal moves over the
+     * world, which stays as it was, for a while after a modal too (the
+     * field fading back in).  A full-screen app (the PC boxes) counts as a
+     * modal too: the field it closes to fades in under its last picture,
+     * and showed a frame of that fade between the picture and the field. */
+    const int field_zone = eidos_ui_field_zone != NULL ? eidos_ui_field_zone() : -1;
+
+    if (view->blur || view->no_fade) {
+        g_modal_age = 0;
+    } else if (view->mode == EIDOS_VIEW_WORLD) {
+        if (g_modal_age < MODAL_FADE_FRAMES) {
+            g_modal_age++;
+            view->no_fade = 1;
+            if (ui_game_darkness() != 0u && field_zone >= 0 && field_zone == g_kept_zone) {
+                /* the field still fading in: its kept picture covers it
+                 * until the fade is over (no_fade leaves out the master
+                 * brightness, not the darken blend in the field's own
+                 * screen, which showed a dark frame after the PC boxes).
+                 * Laid over the live world, not held in its place: a held
+                 * world is not drawn, and came back black for two frames
+                 * and then from an old camera. */
+                view->cap_mix = 16;
+            }
+        }
+    }
+    if (view->mode == EIDOS_VIEW_WORLD && !view->blur && view->cap_mix == 0 && field_zone >= 0) {
+        /* (the platform keeps the live world's picture on such frames: it
+         * shows this map; after Fly or an Escape Rope the field fades in on
+         * another, and is not covered with the old one) */
+        g_kept_zone = field_zone;
+    }
+    if (ui_getenv("EIDOS_UI_FADE_LOG") != NULL && (g_modal_age < MODAL_FADE_FRAMES || view->no_fade)) {
+        fprintf(stderr, "eidos: ui view: frame %u mode %d blur %d no_fade %d hold_world %d modal age %u\n",
+                (unsigned)bw_input_frame_number(), (int)view->mode, view->blur, view->no_fade, view->hold_world,
+                (unsigned)g_modal_age);
+    }
+    {
+        /* the blur behind a modal eases in and out (eight frames) instead
+         * of snapping on and off: view->blur becomes its strength, 1..16 */
+        static int amount;
+        int target = (view->blur && view->mode == EIDOS_VIEW_WORLD) ? 16 : 0;
+
+        if (amount < target) {
+            amount = amount + 2 < target ? amount + 2 : target;
+        } else if (amount > target) {
+            amount = amount - 2 > target ? amount - 2 : target;
+        }
+        if (view->mode == EIDOS_VIEW_WORLD) {
+            view->blur = amount;
+        } else {
+            amount = 0;
+        }
+    }
+    if (g_ui_released) {
+        g_ui_down_x = g_ui_down_y = g_ui_down_wx = g_ui_down_wy = -1;
+    }
+    ui_screens_done(view);
+    g_ui_text_wanted = g_ui_want_text;
+    g_ui_objs_wanted = g_ui_want_objs;
+    g_ui_3d_wanted = g_ui_want_3d;
+    bw_input_set_host_mask(g_ui_take);
+    /* a phone's taller hint bar lies over the world, as on a computer: the
+     * world keeps the whole window, so it does not move as bars come and
+     * go (view->bottom stays 0, as the frame's start left it).  A recipe
+     * that shows the game's screen in its own box sets it (the Musical's
+     * dress-up, #50: it was zeroed here, so the stage's 3D was drawn at the
+     * window's size behind a stage-sized box and a click landed elsewhere) */
+    ui_try_frame(&g_ui_ctx);
+    ui_ring_apply(&g_ui_ctx);
+    ui_fade_apply(&g_ui_canvas);
+    if (view->black_world) {
+        ui_black_under(&g_ui_canvas);
+    }
+    ui_keep_prev(&g_ui_canvas);
+    /* the phone's controller over all of it, never in the kept picture;
+     * with the frame's steady parts on the second canvas when the canvas
+     * has the game's text scale */
+    ui_steady_over(in, &g_ui_canvas);
+#ifdef EIDOS_PS4
+    if (eidos_settings_get(EIDOS_OPT_FPS) != 0) {
+        char t[16];
+
+        snprintf(t, sizeof t, "%d FPS", eidos_ps4_fps());
+        ui_fill(&g_ui_ctx, 0, 0, ui_text_w(t, UI_FONT_SMALL) + 6, 13, UI_RAW(0x000000u), 170);
+        ui_text(&g_ui_ctx, 3, ui_text_y(13, UI_FONT_SMALL), t, UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
+    }
+#endif
+    *canvas = &g_ui_canvas;
+}

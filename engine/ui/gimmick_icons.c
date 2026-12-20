@@ -3,7 +3,7 @@
  * Z-Move, Dynamax and Terastallization (sdk/battle_gimmick.h's kinds 1 to 4).
  *
  * The move screen's gimmick control shows the icon of the one the Pokemon
- * can use (engine/ui/recipe_battle.c).  Each icon is 32 x 32, a canvas pixel
+ * can use (engine/ui/battle/).  Each icon is 32 x 32, a canvas pixel
  * a pixel, as the game's own menu icons are.  It is kept here as text: a
  * palette, then 32 rows of 32 letters, '.' for a clear pixel and 0-9, a-z
  * for a palette entry.  Entry order: the commonest colour first.

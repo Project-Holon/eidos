@@ -20,7 +20,7 @@
 #include <ctype.h>
 #include "port_keyboard.h"      /* the port's own keyboard (the one-screen interface) */
 
-/* engine/ui/ui.c: the one-screen interface is drawing (then the port's own
+/* engine/ui/core/: the one-screen interface is drawing (then the port's own
  * keyboard takes the texts; the classic layout keeps the game's) */
 #if defined(__GNUC__) || defined(__clang__)
 extern int eidos_ui_enabled(void) __attribute__((weak));
@@ -448,7 +448,7 @@ static const char *const k_option_labels[EIDOS_OPT_COUNT] = {
 /* The game's own options in the game's own words: the label, the help and the choices of the Options screen's
  * rows (messages of bank 29 of a/0/0/2, as gOptionMenuLabels and gOptionMenuChoices name them), so they are right
  * in every language of the game with no words of the port's.  Read by the one-screen interface's message reader
- * (engine/ui/recipe_menus.c); with none, the English names above. */
+ * (engine/ui/menus/); with none, the English names above. */
 extern int eidos_ui_option_menu_text(unsigned msg, char *out, int n) __attribute__((weak));
 static const struct { int label, help, choice[3]; } k_game_opt[5] = {
     { 1, 25, { 10, 11, 12 } },      /* text speed: slow, mid, fast */

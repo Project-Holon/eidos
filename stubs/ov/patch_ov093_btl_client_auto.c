@@ -17,7 +17,7 @@
  * A turn's action is chosen here and now (BTL_CLIENT_StepAutoChooseActions,
  * run to its end).  When the AI chose a move in a single battle, the menus
  * still open (the player's own function) and the interface picks that move
- * in them (engine/ui/recipe_battle.c reads bw_ui_battle_auto_move), so the
+ * in them (engine/ui/battle/ reads bw_ui_battle_auto_move), so the
  * choice is seen being made.  Any other choice (a switch, an item) is left
  * to the AI's own function.
  *

@@ -2,7 +2,7 @@
  * engine/ui/theme_drafts/theme_bubbles.c -- a battle design kept for a later theme: the DS's round buttons: FIGHT in the bottom right corner, POKEMON, BAG and RUN on a
  * quarter ring round it, each with the game's own icon; the moves four round buttons in the corner.
  *
- * A DRAFT: not built, not registered (engine/ui/ui.c adds the themes).  It is the Remix trial
+ * A DRAFT: not built, not registered (engine/ui/core/ adds the themes).  It is the Remix trial
  * source of 2026-11-09 with this design fixed (variant() below); the other designs' code is
  * still in it and goes when this becomes a theme.  It builds against engine/ui/theme.h as of
  * that day (the battle hooks have changed since: battle_move_info takes a UiMoveInfo).

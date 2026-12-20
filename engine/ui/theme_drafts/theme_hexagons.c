@@ -2,7 +2,7 @@
  * engine/ui/theme_drafts/theme_hexagons.c -- a battle design kept for a later theme: the DS's move buttons, a column at the right down to the foot, the message bar of the
  * same shape to its left.
  *
- * A DRAFT: not built, not registered (engine/ui/ui.c adds the themes).  It is the Remix trial
+ * A DRAFT: not built, not registered (engine/ui/core/ adds the themes).  It is the Remix trial
  * source of 2026-11-09 with this design fixed (variant() below); the other designs' code is
  * still in it and goes when this becomes a theme.  It builds against engine/ui/theme.h as of
  * that day (the battle hooks have changed since: battle_move_info takes a UiMoveInfo).

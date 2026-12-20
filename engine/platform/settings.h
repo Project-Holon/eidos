@@ -124,12 +124,12 @@ enum {
                                        default), 1 four times, 2 as fast as
                                        the host can                        */
     EIDOS_OPT_BATTLE_PREPARE,       /* hidden: the title menu's question about the
-                                       battle models (engine/ui/recipe_title.c):
+                                       battle models (engine/ui/title/):
                                        0 not asked yet, 1 prepared, 2 skipped */
     EIDOS_OPT_EFFECT_COLOURS,       /* 0 off, 1 on: a battle's "super
                                        effective" and "not very effective"
                                        messages take a colour for the hit's
-                                       multiplier (engine/ui/recipe_battle.c) */
+                                       multiplier (engine/ui/battle/) */
 #ifdef EIDOS_PS4
     EIDOS_OPT_AA,                   /* the 3D's edge anti-aliasing: 0 auto (the
                                        default: not in a battle on the real map,

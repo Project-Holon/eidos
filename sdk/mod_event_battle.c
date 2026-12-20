@@ -1127,7 +1127,7 @@ static u8           g_start_due;       /* created, battle.start not fired yet */
  */
 /*
  * The effectiveness messages' multipliers, for the one-screen battle's
- * colours (engine/ui/recipe_battle.c, the Effect colours option).
+ * colours (engine/ui/battle/, the Effect colours option).
  *
  * The battle server writes a turn's messages ahead of the screen: the
  * effectiveness message carries only "super effective" or "not very
@@ -2212,7 +2212,7 @@ static void build_battle_end(const BwEventCall *call, BwEventPayload *out)
  * game's clear (EVENT_GAMECLEAR).
  */
 /* How many whiteouts this run has seen: the test switches'
- * EIDOS_DEBUG_WHEN=whiteout (engine/ui/ui.c). */
+ * EIDOS_DEBUG_WHEN=whiteout (engine/ui/core/). */
 u32 bw_debug_whiteouts;
 
 static void build_whiteout(const BwEventCall *call, BwEventPayload *out)

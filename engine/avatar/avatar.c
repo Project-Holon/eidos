@@ -423,7 +423,7 @@ static int recolor_masked(const u8 *idx, int w, int h, const u16 *pal, int c0_cl
  *     colours, the front palette in row 4, 5): its own smaller drawing
  *     (avatar_mask_card).  A BG of the card (the two-screen layout); the
  *     one-screen layout's card and save screen draw it themselves
- *     (engine/ui/recipe_menus.c), through avatar_recolor_tile8 too.
+ *     (engine/ui/menus/), through avatar_recolor_tile8 too.
  * Each is read from the cartridge once and its mask made from it.  A tile
  * of an OBJ or a BG that draws one is an 8 x 8 window of it, maybe
  * flipped: avatar_recolor_tile finds the window by the tile's own pixels

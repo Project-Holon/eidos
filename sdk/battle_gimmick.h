@@ -312,7 +312,7 @@ void bw_gimmick_keep_clear(int pokeId, const void *poke);
 u32 bw_gimmick_debug_player(void);
 
 /*
- * The move screen (engine/ui/recipe_battle.c).  bw_gimmick_offer: the kinds
+ * The move screen (engine/ui/battle/).  bw_gimmick_offer: the kinds
  * the screen offers battle Pokemon `pokeId` (its trainer's client is
  * pokeId / 6) with its species, form, held item and moves (their types and
  * whether they deal damage), one bit a kind (1u << kind), or 0: for each,

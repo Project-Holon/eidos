@@ -484,7 +484,7 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p,
                                   const struct EidosUiCanvas *c);
 /* A second picture drawn over the canvas the same way, at its own k: the
  * parts the interface keeps at its own scale while the canvas has the
- * game's text scale (engine/ui/ui.c eidos_ui_over).  NULL: none. */
+ * game's text scale (engine/ui/core/ eidos_ui_over).  NULL: none. */
 void eidos_platform_set_ui_over(EidosPlatform *p,
                                 const struct EidosUiCanvas *c);
 int  eidos_platform_world_active(const EidosPlatform *p);

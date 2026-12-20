@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 /*
- * Battle (engine/ui/recipe_battle.c): where the screen's parts go.  The
+ * Battle (engine/ui/battle/): where the screen's parts go.  The
  * battle fills it with Kosmos's places, then lets the theme move them
  * (battle_layout); it draws and tests clicks at these places, so a theme's
  * layout takes the mouse and touch with it.  Canvas pixels.
@@ -44,7 +44,7 @@ typedef struct UiBattleLayout {
 #define UI_BATTLE_MOVES    2
 
 /*
- * The field's X menu (engine/ui/recipe_field.c): where its buttons and the
+ * The field's X menu (engine/ui/field/): where its buttons and the
  * party stand.  The menu fills it with Kosmos's places (the party top left,
  * the buttons a column at the right), then the theme moves them; the keys
  * and the mouse follow the places.
@@ -60,7 +60,7 @@ typedef struct UiFieldMenuLayout {
 } UiFieldMenuLayout;
 
 /*
- * The title's menu (engine/ui/recipe_title.c): CONTINUE's card, the other
+ * The title's menu (engine/ui/title/): CONTINUE's card, the other
  * entries, the logo.  The theme is asked twice: first (phase 0) how the
  * menu is built, then (phase 1) with Kosmos's places filled in, to move
  * them.
@@ -203,7 +203,7 @@ typedef struct UiMoveInfo {
 } UiMoveInfo;
 
 /*
- * The Hall of Fame (engine/ui/recipe_menus.c, the scene "ending"; the DS's
+ * The Hall of Fame (engine/ui/menus/, the scene "ending"; the DS's
  * screens: overlay 180).
  *
  * A Pokemon's turn: the type's effect is the window's world; the style
@@ -244,7 +244,7 @@ typedef struct UiHofChampion {
 } UiHofChampion;
 
 /*
- * The Tag Log (recipe_menus.c eidos_ui_taglog): the passers-by, newest
+ * The Tag Log (engine/ui/menus/ eidos_ui_taglog): the passers-by, newest
  * first, and the chosen one's profile, as one page between the field's bar
  * and the key hints.  The screen fills the model from the game; a style
  * draws the whole page (taglog below; NULL: eidos's own) and says where it
@@ -305,7 +305,7 @@ int ui_taglog_lines(EidosUiCtx *c, int x, int y, const char *s, u32 col, s32 sha
 void ui_taglog_value(EidosUiCtx *c, int right, int y, int room, const char *value, u32 col, s32 shadow);
 
 /*
- * The C-Gear's ONLINE page and GAME SYNC's scene (recipe_menus.c
+ * The C-Gear's ONLINE page and GAME SYNC's scene (engine/ui/menus/
  * recipe_online).  The screen fills the model from the game; a style draws
  * the page (online below; NULL: eidos's own) and says where it put the tile
  * and the answers (a pointer's targets).  Words the game prints in a window
@@ -544,13 +544,13 @@ typedef struct UiThemeOps {
     int (*item_row)(EidosUiCtx *c, int x, int y, int w, const UiImage *icon, const char *name, int count, int selected);
     void (*dex_row)(EidosUiCtx *c, int x, int y, int w, int number, const char *name, int state, int selected);
     void (*info_row)(EidosUiCtx *c, int x, int y, int w, const char *label, const char *value);
-    /* The Hall of Fame.  NULL: eidos's own (recipe_menus.c).  hof_champion
+    /* The Hall of Fame.  NULL: eidos's own (engine/ui/menus/).  hof_champion
      * with `measure` only fills m->top and m->foot. */
     void (*hof_mon)(EidosUiCtx *c, const UiHofMon *m);
     void (*hof_champion)(EidosUiCtx *c, UiHofChampion *m, int measure);
-    /* The Tag Log's page.  NULL: eidos's own (recipe_menus.c). */
+    /* The Tag Log's page.  NULL: eidos's own (engine/ui/menus/). */
     void (*taglog)(EidosUiCtx *c, UiTagLog *m);
-    /* The C-Gear's ONLINE page and GAME SYNC's scene.  NULL: eidos's own (recipe_menus.c). */
+    /* The C-Gear's ONLINE page and GAME SYNC's scene.  NULL: eidos's own (engine/ui/menus/). */
     void (*online)(EidosUiCtx *c, UiOnline *m);
 } UiThemeOps;
 

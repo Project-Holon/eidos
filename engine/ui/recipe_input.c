@@ -12,6 +12,9 @@
  * ILP32), the way sdk/mp.c reads the game system.
  */
 
+#include "game_mem.h"
+#include "game_text.h"
+#include "game_state.h"
 #include "ui.h"
 #include "kit.h"
 #include "textbox.h"
@@ -30,12 +33,6 @@
 #define IN_WEAK
 #endif
 
-/* The game system's global (the pointer variable holds the object's host
- * address; its first word is the running GameSystem), and the global proc
- * stack (the new game's name entry runs on the intro's own stack). */
-extern void *bw_dsref__GameSystemGlobal IN_WEAK;
-extern void *bw_dsref_g_ProcSys IN_WEAK;
-extern void *g_ProcSys IN_WEAK;     /* the variable itself, once aletheia defines it */
 extern int ui_species_name(int species, char *out, int cap) IN_WEAK;   /* recipe_dex.c */
 extern const void *bw_ui_namein_now(void) IN_WEAK;                    /* sdk/ui_text.c */
 extern int eidos_ui_options_proc_up IN_WEAK;   /* recipe_settings.c: the port's own screen is up */
@@ -60,110 +57,24 @@ extern void ov194_NAMEIN_GRAPHIC_CallbackPauseSave(void *p, int *state, unsigned
 
 typedef unsigned char Byte;
 
-static u32 rd32(const void *p, u32 off)
-{
-    u32 v;
-
-    memcpy(&v, (const Byte *)p + off, 4);
-    return v;
-}
-
-static u16 rd16(const void *p, u32 off)
-{
-    u16 v;
-
-    memcpy(&v, (const Byte *)p + off, 2);
-    return v;
-}
-
 /* How far inside its window a title stands: 1 px inside Kosmos's thin edge,
  * 3 px inside a theme's own frame (its lines are 3 px deep). */
 #define HEAD_IN (ui_theme_active_has_frame() ? 3 : 1)
-
-static void *rdp(const void *p, u32 off)
-{
-    /* These offsets describe DS records, including four-byte pointers. */
-    u32 address = rd32(p, off);
-    void *host = address != 0 ? bw_ds_try_ptr(address) : NULL;
-
-    if (host != NULL || sizeof(void *) > 4) return host;
-    /* On ILP32 a game heap pointer can also lie outside the DS windows. */
-    return (void *)(uintptr_t)address;
-}
-
-/* Proc: data 0x00, overlayId 0x04, seq 0x08, work 0x14.  ProcSys: current 0x08. */
-static void *procsys_top(void *ps)
-{
-    return ps != NULL ? rdp(ps, 0x08) : NULL;
-}
-
-static int proc_overlay(void *proc)
-{
-    return proc != NULL ? (int)rd32(proc, 0x04) : -1;
-}
-
-static void *proc_work(void *proc, int overlay)
-{
-    if (proc == NULL || proc_overlay(proc) != overlay || (int)rd32(proc, 0x08) < 2) {
-        return NULL;
-    }
-    return rdp(proc, 0x14);
-}
 
 #define OV_NAMEIN 194
 #define OV_CTVT   172
 #define OV_START  88
 
-static void *game_proc_top(void)
-{
-    void *gs;
-
-    if (&bw_dsref__GameSystemGlobal == NULL || bw_dsref__GameSystemGlobal == NULL) {
-        return NULL;
-    }
-    memcpy(&gs, bw_dsref__GameSystemGlobal, sizeof(gs));
-    return gs != NULL ? procsys_top(rdp(gs, 0x08)) : NULL;
-}
-
 /* The new game's intro keeps its own proc stack in its work (+0x30). */
 static void *intro_proc_top(void)
 {
-    void *root, *work, *data;
+    void *root = ui_procsys_top(ui_root_procsys()), *work = ui_proc_work(root, OV_START);
 
-    if (&g_ProcSys != NULL) {
-        root = g_ProcSys;
-    } else if (&bw_dsref_g_ProcSys != NULL && bw_dsref_g_ProcSys != NULL) {
-        memcpy(&root, bw_dsref_g_ProcSys, sizeof(root));
-    } else {
-        return NULL;
-    }
-    root = procsys_top(root);
-    work = proc_work(root, OV_START);
-    if (work == NULL) {
-        return NULL;
-    }
-    data = rdp(root, 0x00);
     /* the intro's ProcData (ov088 0x021BD818) */
-    if (data == NULL || data != bw_ds_try_ptr(0x021BD818u)) {
+    if (work == NULL || rdp_ds(root, PROC_DATA) == NULL || rdp_ds(root, PROC_DATA) != bw_ds_try_ptr(0x021BD818u)) {
         return NULL;
     }
-    return procsys_top(rdp(work, 0x30));
-}
-
-/* The global proc system's top: the port's settings at the title push the
- * keyboard there (engine/platform/mod_options_proc.c, kb_open). */
-static void *global_proc_top(void)
-{
-    void *root;
-
-    if (&g_ProcSys != NULL) {
-        root = g_ProcSys;
-    } else if (&bw_dsref_g_ProcSys != NULL && bw_dsref_g_ProcSys != NULL) {
-        memcpy(&root, bw_dsref_g_ProcSys, sizeof(root));
-    } else {
-        return NULL;
-    }
-    return procsys_top(root);
+    return ui_procsys_top(rdp_ds(work, 0x30));
 }
 
 static void *find_scene_work(int overlay)
@@ -176,12 +87,14 @@ static void *find_scene_work(int overlay)
         && (w = (void *)bw_ui_namein_now()) != NULL) {
         return w;
     }
-    w = proc_work(game_proc_top(), overlay);
+    w = ui_proc_work(ui_game_proc(), overlay);
     if (w == NULL && overlay == OV_NAMEIN) {
-        w = proc_work(intro_proc_top(), overlay);
+        w = ui_proc_work(intro_proc_top(), overlay);
     }
     if (w == NULL && overlay == OV_NAMEIN) {
-        w = proc_work(global_proc_top(), overlay);
+        /* the port's settings at the title push the keyboard on the root's stack
+         * (engine/platform/mod_options_proc.c, kb_open) */
+        w = ui_proc_work(ui_procsys_top(ui_root_procsys()), overlay);
     }
     return w;
 }
@@ -224,8 +137,8 @@ static int name_read(NameState *s)
     }
     memset(s, 0, sizeof(*s));
     s->w = w;
-    args = rdp(w, NW_ARGS);
-    members = rdp(w, NW_MEMBERS);
+    args = rdp_ds(w, NW_ARGS);
+    members = rdp_ds(w, NW_MEMBERS);
     if (args == NULL || members == NULL) {
         return 0;
     }
@@ -248,7 +161,7 @@ static int name_read(NameState *s)
         s->page = 0;
     }
     idx = s->page < 3 ? s->page : 3 + s->shift;
-    s->grid = (const Byte *)rdp(members, (u32)idx * 4);
+    s->grid = (const Byte *)rdp_ds(members, (u32)idx * 4);
     if (s->grid == NULL) {
         return 0;
     }
@@ -273,30 +186,12 @@ int eidos_ui_name_entry_up(void)
 /* Text helpers                                                        */
 /* ------------------------------------------------------------------ */
 
-/* A DS character code as UTF-8 (the kit's font reads code points). */
-static int put_utf8(char *out, u32 c)
-{
-    if (c < 0x80) {
-        out[0] = (char)c;
-        return 1;
-    }
-    if (c < 0x800) {
-        out[0] = (char)(0xC0 | (c >> 6));
-        out[1] = (char)(0x80 | (c & 0x3F));
-        return 2;
-    }
-    out[0] = (char)(0xE0 | (c >> 12));
-    out[1] = (char)(0x80 | ((c >> 6) & 0x3F));
-    out[2] = (char)(0x80 | (c & 0x3F));
-    return 3;
-}
-
 static void text_of(const u16 *t, int n, char *out, int cap)
 {
     int i, o = 0;
 
     for (i = 0; i < n && t[i] != 0xFFFF && o + 4 < cap; i++) {
-        o += put_utf8(out + o, t[i] == 0x3000 ? ' ' : t[i]);
+        o = ui_utf8_put(out, o, cap, t[i] == 0x3000 ? ' ' : t[i]);
     }
     out[o] = '\0';
 }
@@ -322,9 +217,6 @@ typedef struct NKey {
 
 static const int qwerty_tx[3] = { 5, 6, 7 };
 static const int qwerty_ty[3] = { 8, 12, 16 };
-
-static int imax(int a, int b) { return a > b ? a : b; }
-static int imin(int a, int b) { return a < b ? a : b; }
 
 static int hit_box(EidosUiCtx *c, int x, int y, int w, int h, int *hover)
 {
@@ -382,7 +274,7 @@ static int pick_cols(int n, int aw, int ah, int gap)
             continue;
         }
         /* the key size, penalising a shape far from 1.15 : 1 */
-        s = (long)imin(kw, kh * 12 / 10) * 100;
+        s = (long)ui_min(kw, kh * 12 / 10) * 100;
         if (kw > kh * 15 / 10) {
             s -= (long)(kw - kh * 15 / 10) * 60;
         }
@@ -445,7 +337,7 @@ static const char *kind_prompt(int kind)
  * when a prompt was found. */
 static int draw_game_prompt(EidosUiCtx *c, const NameState *s, int x, int y, int maxw)
 {
-    const void *bmp = ui_bmpwin_bmp(rdp(s->w, NW_MSGWIN));
+    const void *bmp = ui_bmpwin_bmp(rdp_ds(s->w, NW_MSGWIN));
     u32 ink = UI_LIGHT;
     s32 shadow = (s32)UI_EDGE;
     int w1 = 0, w2 = 0, two, one;
@@ -511,7 +403,7 @@ static void typed_push(const char *s)
 /* The page (0..2) and the cell that type code cp; 0 when no page has it. */
 static int typed_find(const NameState *s, u32 cp, int *page, int *tx, int *ty)
 {
-    void *members = rdp(s->w, NW_MEMBERS);
+    void *members = rdp_ds(s->w, NW_MEMBERS);
     int p;
 
     if (members == NULL) {
@@ -519,12 +411,12 @@ static int typed_find(const NameState *s, u32 cp, int *page, int *tx, int *ty)
     }
     for (p = 0; p < 3; p++) {
         int order = (p + s->page) % 3;   /* the current page first */
-        const Byte *g = (const Byte *)rdp(members, (u32)order * 4);
+        const Byte *g = (const Byte *)rdp_ds(members, (u32)order * 4);
         int gw, gh, x, y;
 
         if (s->page == 3) {
             order = p;
-            g = (const Byte *)rdp(members, (u32)order * 4);
+            g = (const Byte *)rdp_ds(members, (u32)order * 4);
         }
         if (g == NULL) {
             continue;
@@ -614,7 +506,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * then; a name it refuses stays on the keys).  The keys are done
          * with, so the message shows alone, in a box of its own (#45: the
          * keyboard stood over it). */
-        const void *fn = rdp(s.w, NW_CALLBACK);
+        const void *fn = rdp_ds(s.w, NW_CALLBACK);
 
         if (fn != NULL && (fn == (const void *)ov194_NAMEIN_GRAPHIC_CallbackWaitPrint
                            || fn == (const void *)ov194_NAMEIN_GRAPHIC_CallbackFadeOut
@@ -708,7 +600,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         ui_mon_front_form_draw(c, (u16)s.species, (u8)s.form, 0, in->frame, x0, y, icon, icon);
         field_x = x0 + icon + 8;
     } else if (img != NULL) {
-        int ik = imin(3, imax(1, (icon - 4) / imax(imax(img->w, img->h), 1)));
+        int ik = ui_min(3, ui_max(1, (icon - 4) / ui_max(ui_max(img->w, img->h), 1)));
 
         ui_panel(c, x0, y, icon, icon, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY2, UI_EDGE, 255);
         ui_image(c, x0 + (icon - img->w * ik) / 2, y + (icon - img->h * ik) / 2, img, ik);
@@ -754,11 +646,11 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         /* the Pokemon's gender, as the game's screen shows it beside the name: its mark at the field's right end */
         const int mark_w = 14;
 
-        ui_field(c, field_x, y + row_a_h - 18, field_w - mark_w, buf, imax(0, s.maxlen - s.len), acc);
+        ui_field(c, field_x, y + row_a_h - 18, field_w - mark_w, buf, ui_max(0, s.maxlen - s.len), acc);
         ui_gender(c, field_x + field_w - mark_w + 4, y + row_a_h - 18 + ui_text_y(18, UI_FONT_LARGE), s.gender,
                   UI_FONT_LARGE);
     } else {
-        ui_field(c, field_x, y + row_a_h - 18, field_w, buf, imax(0, s.maxlen - s.len), acc);
+        ui_field(c, field_x, y + row_a_h - 18, field_w, buf, ui_max(0, s.maxlen - s.len), acc);
     }
     y += row_a_h + 6 + (narrow ? 18 : 0);
 
@@ -888,8 +780,8 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                     /* on the bar: left and right along it, up to the keys'
                      * last row and down to their first, in the column the
                      * arrows came from (else the one above the button) */
-                    col = imin(cols - 1, (2 * on_bar + 1) * cols / (2 * bn));
-                    if (g_bar_col >= 0 && g_bar_col < cols && imin(bn - 1, g_bar_col * bn / cols) == on_bar) {
+                    col = ui_min(cols - 1, (2 * on_bar + 1) * cols / (2 * bn));
+                    if (g_bar_col >= 0 && g_bar_col < cols && ui_min(bn - 1, g_bar_col * bn / cols) == on_bar) {
                         col = g_bar_col;
                     }
                     if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
@@ -909,12 +801,12 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                      * bar below the keys (the last row may be short: its
                      * column ends a row up) and from it back to the top */
                     if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
-                        int len = imin(cols, n - row * cols);
+                        int len = ui_min(cols, n - row * cols);
 
                         col = (col + ((k & BW_KEY_LEFT) ? len - 1 : 1)) % len;
                         to = row * cols + col;
                     } else if ((k & BW_KEY_DOWN) ? row == height - 1 : row == 0) {
-                        to_bar = imin(bn - 1, col * bn / cols);
+                        to_bar = ui_min(bn - 1, col * bn / cols);
                         if (bt[to_bar].cx < 0) {
                             /* the game has no such cell: the column wraps */
                             to_bar = -1;
@@ -947,7 +839,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             char lab[8];
             int hh, clicked, cur;
 
-            lab[put_utf8(lab, (u32)keys[i].code)] = '\0';
+            lab[ui_utf8_put(lab, 0, (int)sizeof lab, (u32)keys[i].code)] = '\0';
             clicked = hit_box(c, x, yy, kw, kh, &hh);
             cur = keys[i].cx == s.gx && keys[i].cy == s.gy;
             draw_key(c, x, yy, kw, kh, lab, cur, hh, g_pressed_key == i && hh, acc);
@@ -976,7 +868,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 yy = keys_y + r * (rowh + gap);
                 tapx = 8 * (qwerty_tx[r] + 2 * cidx) + 8;
                 tapy = 8 * qwerty_ty[r] + 12;
-                lab[put_utf8(lab, (u32)code)] = '\0';
+                lab[ui_utf8_put(lab, 0, (int)sizeof lab, (u32)code)] = '\0';
                 clicked = hit_box(c, x + 1, yy, unit - 2, rowh, &hh);
                 draw_key(c, x + 1, yy, unit - 2, rowh, lab,
                          s.gy == r && s.gx == (r == 2 ? cidx + 1 : cidx), hh, 0, acc);
@@ -1075,7 +967,7 @@ static int xt_call_work(void **cwork, void **call)
         return 0;
     }
     *cwork = w;
-    *call = rdp(w, CW_CALL);
+    *call = rdp_ds(w, CW_CALL);
     return *call != NULL;
 }
 
@@ -1089,9 +981,8 @@ static int xt_match(void)
 static void xt_name(void *entry, char *out, int cap)
 {
     const u16 *t = NULL;
-    void *peer = rdp(entry, 0x14);
+    void *peer = rdp_ds(entry, 0x14);
     int kind = ((const Byte *)entry)[0x18];
-    int i, o = 0;
 
     if (peer != NULL) {
         if (kind == 0x20) {
@@ -1104,10 +995,7 @@ static void xt_name(void *entry, char *out, int cap)
         snprintf(out, (size_t)cap, "%s", ui_tr("Trainer"));
         return;
     }
-    for (i = 0; i < 8 && t[i] != 0xFFFF && o + 4 < cap; i++) {
-        o += put_utf8(out + o, t[i]);
-    }
-    out[o] = '\0';
+    (void)ui_utf8(t, 8, out, cap, 0);
 }
 
 static void xt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -1139,8 +1027,8 @@ static void xt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
 
-    pw = imin(cwid - 12, 440);
-    ph = imin(imin(ch - ui_bar_h(c) - 12, 250), 22 + 6 + imax(shown, 3) * rowh + 2 * pad + 4);
+    pw = ui_min(cwid - 12, 440);
+    ph = ui_min(ui_min(ch - ui_bar_h(c) - 12, 250), 22 + 6 + ui_max(shown, 3) * rowh + 2 * pad + 4);
     px = (cwid - pw) / 2;
     py = (ch - ui_bar_h(c) - ph) / 2;
     if (!ui_app_window(c, "xtrans", &px, &py, &pw, &ph)) {

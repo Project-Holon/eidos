@@ -7,7 +7,7 @@
  * a move is to be replaced) into two strings, opens the choice screen with
  * them and frees them at once: the DS's lower screen has drawn them by
  * then.  The one-screen interface reads them later, while the choice is
- * open (engine/ui/recipe_battle.c reads them from the choice's task work),
+ * open (engine/ui/battle/ reads them from the choice's task work),
  * so the patch keeps a copy here and points the task work at it.
  *
  * The copy is the game's own string record, header and characters, so the

@@ -315,7 +315,7 @@ static void tree_dump(const char *path);
 #define SCENE_BALL  (SCENE_COUNT + 2)   /* the player throws a ball (wild) */
 static const ClipFrame *play_frame(void);
 
-/* The interface layer's two hooks the kit calls (engine/ui/ui.c is the
+/* The interface layer's two hooks the kit calls (engine/ui/core/ is the
  * game's): the editor does its own hit tests and has no DS keys. */
 int eidos_ui_hit(EidosUiRect r)
 {
@@ -5330,7 +5330,7 @@ static void preview_in_game(int play)
     }
     /* a preview skips to the battle; a battle to play shows its encounter
      * from the start */
-    /* the battle alone: no logos, no title, no field (engine/ui/ui.c) */
+    /* the battle alone: no logos, no title, no field (engine/ui/core/) */
     _putenv_s("EIDOS_BATTLE_ONLY", "1");
     _putenv_s("BW_SAVE_DIR", tmp);
     {

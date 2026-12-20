@@ -54,6 +54,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
+#include "game_text.h"
+#include "game_state.h"
 #include "ui.h"
 #include "kit.h"
 #include "assets.h"
@@ -122,7 +125,6 @@
 #define MU_ROWS_NEED  (192 + 17)
 #define MU_COLS_NEED  (240 + MU_PW_MIN + 6)
 
-extern void *bw_dsref__GameSystemGlobal MU_WEAK;
 /* engine/g2d/g2d.h: the main engine's screen at DS size, without the 3D */
 extern int g2d_hw_main_graphics_dsmem(const u8 *rgba3d, u8 *out) MU_WEAK;
 /* main-engine BGs (bit n) and OBJs (bit 4) left out of a compose */
@@ -143,32 +145,6 @@ extern void ov112_MUSICAL_MCSS_SetElemFlag(u8 *unused, void *elem, int flag) MU_
 extern u8 *MUSICAL_SAVE_GetOutfits(void *save) MU_WEAK;
 extern void CLACT_SetActorDrawEnable(void *actor, u32 value) MU_WEAK;
 extern void GFL_USE_PlaySeDefaultVolume(u32 se) MU_WEAK;
-
-static u32 rd32(const void *p, u32 off)
-{
-    u32 v;
-
-    memcpy(&v, (const u8 *)p + off, 4);
-    return v;
-}
-
-static u32 rd16(const void *p, u32 off)
-{
-    u16 v;
-
-    memcpy(&v, (const u8 *)p + off, 2);
-    return v;
-}
-
-static void wr32(void *p, u32 off, u32 v)
-{
-    memcpy((u8 *)p + off, &v, 4);
-}
-
-static void *rdp(const void *p, u32 off)
-{
-    return (void *)(uintptr_t)rd32(p, off);
-}
 
 static int gptr_ok(const void *p)
 {
@@ -195,11 +171,10 @@ static void *dressup_work(void)
 {
     void *gs, *ps, *cur, *mw, *dw;
 
-    if (!bw_overlay_is_loaded(OV_DRESSUP) || &bw_dsref__GameSystemGlobal == NULL
-        || bw_dsref__GameSystemGlobal == NULL) {
+    if (!bw_overlay_is_loaded(OV_DRESSUP) || ui_game_system() == NULL) {
         return NULL;
     }
-    memcpy(&gs, bw_dsref__GameSystemGlobal, sizeof gs);
+    gs = ui_game_system();
     if (!gptr_ok(gs) || !gptr_ok(ps = rdp(gs, 0x08)) || !gptr_ok(cur = rdp(ps, 0x08))
         || !gptr_ok(mw = rdp(cur, 0x14)) || !gptr_ok(dw = rdp(mw, 0x04))) {
         return NULL;
@@ -714,7 +689,7 @@ static const char *names_word(int group)
 static u8 *g_pat;
 static int g_pat_ok;
 
-/* The fade the world view gets (engine/ui/ui.c): the main engine's master
+/* The fade the world view gets (engine/ui/core/): the main engine's master
  * brightness, or its BLDY, down (dark > 0) or up (dark < 0), in 16ths.
  * From the registers as they are when the interface is drawn: the game's
  * frame is made from them right after, so a frame that is shown has the
@@ -984,23 +959,6 @@ static int musical_match(void)
     }
     eidos_ui_want_ds_scale_size(MU_ROWS_NEED, MU_COLS_NEED);
     return 1;
-}
-
-typedef struct WrapPaint { EidosUiCtx *c; int x, y, n, max; u32 color; s32 shadow; } WrapPaint;
-
-static void wrap_paint(void *user, const char *s, int len)
-{
-    WrapPaint *w = (WrapPaint *)user;
-    char tmp[200];
-
-    if (w->n >= w->max) {
-        return;
-    }
-    len = len > (int)sizeof tmp - 1 ? (int)sizeof tmp - 1 : len;
-    memcpy(tmp, s, (size_t)len);
-    tmp[len] = '\0';
-    ui_text(w->c, w->x, w->y + w->n * 12, tmp, w->color, w->shadow, UI_FONT_MEDIUM, 1);
-    w->n++;
 }
 
 static void upper_ascii(const char *s, char *out, int max)
@@ -1728,7 +1686,6 @@ static void musical_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         if (l.info.w > 0) {
             char line[300], flat[300];
             const char *slots[2];
-            WrapPaint wp;
             u32 ink = UI_LIGHT;
             s32 shadow = (s32)UI_INK;
             int j, m = 0;
@@ -1748,9 +1705,8 @@ static void musical_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
                 flat[m++] = line[j] == '\n' ? ' ' : line[j];
             }
             flat[m] = '\0';
-            wp.c = c; wp.x = l.info.x + 6; wp.y = l.info.y + 5; wp.n = 0; wp.max = (l.info.h - 6) / 12;
-            wp.color = ink; wp.shadow = shadow;
-            ui_wrap(flat, l.info.w - 12, UI_FONT_MEDIUM, wrap_paint, &wp);
+            (void)ui_text_wrapped(c, l.info.x + 6, l.info.y + 5, l.info.w - 12, 12, (l.info.h - 6) / 12, flat, ink, shadow,
+                                  UI_FONT_MEDIUM);
         }
 
         /* DONE (START) */

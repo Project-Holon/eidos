@@ -33,6 +33,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "game_mem.h"
 #include "textbox.h"
 #include "kit.h"
 #include "theme.h"
@@ -43,10 +44,6 @@ extern void *ov021_FIELDMAP_GetMsgBg(void *fieldMap) WEAK;
 extern void *ov021_FIELDMAP_GetInfoWindow(void *fieldMap) WEAK;
 extern int  bw_ui_talk_target_get(const void *win, int *x, int *y, int *side) WEAK;
 extern int  bw_ui_field_wins(const void **out, int max) WEAK;
-
-static u32 rd32(const u8 *p) { u32 v; memcpy(&v, p, 4); return v; }
-static u16 rd16(const u8 *p) { u16 v; memcpy(&v, p, 2); return v; }
-static u8 *rdp(const u8 *p) { return (u8 *)(uintptr_t)rd32(p); }
 
 /* The approved colours (mock-ups n3A and n4b S1). */
 #define TB_PAPER    0xFFFFFFu
@@ -61,14 +58,6 @@ static u8 *rdp(const u8 *p) { return (u8 *)(uintptr_t)rd32(p); }
 /* ------------------------------------------------------------------ */
 /* The game's window bitmaps                                           */
 /* ------------------------------------------------------------------ */
-
-/* One pixel of a bitmap of 4-bit tiles, bw pixels wide. */
-static int bmp_px(const u8 *px, int bw, int x, int y)
-{
-    u8 v = px[((y >> 3) * (bw >> 3) + (x >> 3)) * 32 + (y & 7) * 4 + ((x & 7) >> 1)];
-
-    return (x & 1) != 0 ? v >> 4 : v & 15;
-}
 
 typedef struct WinBmp {
     const u8 *px;
@@ -89,17 +78,17 @@ static int bmp_scan(const u8 *bmp, WinBmp *b)
     int cnt[16] = { 0 }, x, y, i;
 
     memset(b, 0, sizeof(*b));
-    if (bmp == NULL || (b->px = rdp(bmp)) == NULL) {
+    if (bmp == NULL || (b->px = rdp(bmp, 0)) == NULL) {
         return 0;
     }
-    b->w = rd16(bmp + 0x04);
-    b->h = rd16(bmp + 0x06);
+    b->w = rd16(bmp, 0x04);
+    b->h = rd16(bmp, 0x06);
     if (b->w <= 0 || b->h <= 0 || b->w > 256 || b->h > 192 || (b->w & 7) || (b->h & 7)) {
         return 0;
     }
     for (y = 0; y < b->h; y++) {
         for (x = 0; x < b->w; x++) {
-            cnt[bmp_px(b->px, b->w, x, y)]++;
+            cnt[ui_tile4_px(b->px, b->w, x, y)]++;
         }
     }
     for (i = 1; i < 16; i++) {
@@ -114,22 +103,22 @@ static int bmp_scan(const u8 *bmp, WinBmp *b)
 
         for (y = 0; y < b->h; y++) {
             for (x = 0; x < b->w; x++) {
-                int v = bmp_px(b->px, b->w, x, y);
+                int v = ui_tile4_px(b->px, b->w, x, y);
 
                 if (v == b->ground) {
                     continue;
                 }
                 if (x + 1 < b->w) {
-                    int r = bmp_px(b->px, b->w, x + 1, y);
+                    int r = ui_tile4_px(b->px, b->w, x + 1, y);
 
                     if (r != b->ground && r != v) { as_letter[v]++; as_shadow[r]++; }
                 }
                 if (y + 1 < b->h) {
-                    int d = bmp_px(b->px, b->w, x, y + 1);
+                    int d = ui_tile4_px(b->px, b->w, x, y + 1);
 
                     if (d != b->ground && d != v) { as_letter[v]++; as_shadow[d]++; }
                     if (x + 1 < b->w) {
-                        int dd = bmp_px(b->px, b->w, x + 1, y + 1);
+                        int dd = ui_tile4_px(b->px, b->w, x + 1, y + 1);
 
                         if (dd != b->ground && dd != v) { as_letter[v]++; as_shadow[dd]++; }
                     }
@@ -172,7 +161,7 @@ static int bmp_scan(const u8 *bmp, WinBmp *b)
     b->left = b->w;
     for (y = 0; y < b->h; y++) {
         for (x = 0; x < b->w; x++) {
-            if (bmp_px(b->px, b->w, x, y) != b->ground) {
+            if (ui_tile4_px(b->px, b->w, x, y) != b->ground) {
                 if (y < b->top) b->top = y;
                 if (y + 1 > b->bottom) b->bottom = y + 1;
                 if (x + 1 > b->right) b->right = x + 1;
@@ -189,7 +178,7 @@ static int win_bmp(const u8 *bmpwin, WinBmp *b)
         memset(b, 0, sizeof(*b));
         return 0;
     }
-    return bmp_scan(rdp(bmpwin + 0x0C), b);
+    return bmp_scan(rdp(bmpwin, 0x0C), b);
 }
 
 /* The game's "more" arrow in a window's bitmap (APP_KEYCURSOR_DrawMark): 10
@@ -210,11 +199,11 @@ static int more_arrow(const WinBmp *b)
     for (yy = y0; yy < b->h; yy++) {
         int run = 0, best = 0;
 
-        if (bmp_px(b->px, b->w, x0 - 1, yy) != b->ground || bmp_px(b->px, b->w, x0 - 2, yy) != b->ground) {
+        if (ui_tile4_px(b->px, b->w, x0 - 1, yy) != b->ground || ui_tile4_px(b->px, b->w, x0 - 2, yy) != b->ground) {
             return 0;
         }
         for (xx = x0; xx < b->w; xx++) {
-            run = bmp_px(b->px, b->w, xx, yy) != b->ground ? run + 1 : 0;
+            run = ui_tile4_px(b->px, b->w, xx, yy) != b->ground ? run + 1 : 0;
             if (run > best) {
                 best = run;
             }
@@ -250,7 +239,7 @@ static void draw_letters_at(EidosUiCtx *c, const WinBmp *b, int x, int y, u32 in
 
     for (yy = 0; yy < b->h; yy++) {
         for (xx = 0; xx < b->w; xx++) {
-            int v = bmp_px(b->px, b->w, xx, yy);
+            int v = ui_tile4_px(b->px, b->w, xx, yy);
 
             if (v != b->ground && moved && xx >= b->w - KC_W && yy >= b->h - KC_H) {
                 ui_fill(c, x + xx + arrow_dx, y + yy, 1, 1, v == b->ink ? ink : shadow, 255);
@@ -274,10 +263,10 @@ const void *ui_bmpwin_bmp(const void *bmpwin)
 {
     const u8 *w = (const u8 *)bmpwin;
 
-    if (w == NULL || (rd16(w) & 0x7FFFu) != 0x7FB2u) {
+    if (w == NULL || (rd16(w, 0) & 0x7FFFu) != 0x7FB2u) {
         return NULL;
     }
-    return rdp(w + 0x0C);
+    return rdp(w, 0x0C);
 }
 
 extern void *BG_SYS_GetBuf(int channel) __attribute__((weak));
@@ -291,7 +280,7 @@ int ui_bmpwin_up(const void *bmpwin)
         return 0;
     }
     map = (const u16 *)BG_SYS_GetBuf(w[2]);
-    return map != NULL && (map[w[4] * 32 + w[3]] & 0x3FFu) == (rd16(w + 0x0A) & 0x3FFu);
+    return map != NULL && (map[w[4] * 32 + w[3]] & 0x3FFu) == (rd16(w, 0x0A) & 0x3FFu);
 }
 
 int ui_letters(EidosUiCtx *c, const void *bmp, int x, int y, u32 ink, u32 shadow, int *w, int *h)
@@ -323,7 +312,7 @@ int ui_letters_line(EidosUiCtx *c, const void *bmp, int line, int x, int y, u32 
     left = b.w;
     for (yy = line * 16; yy < line * 16 + 16; yy++) {
         for (xx = 0; xx < b.w; xx++) {
-            if (bmp_px(b.px, b.w, xx, yy) != b.ground) {
+            if (ui_tile4_px(b.px, b.w, xx, yy) != b.ground) {
                 left = xx < left ? xx : left;
                 right = xx + 1 > right ? xx + 1 : right;
             }
@@ -335,7 +324,7 @@ int ui_letters_line(EidosUiCtx *c, const void *bmp, int line, int x, int y, u32 
     if (w != NULL) *w = right - left;
     for (yy = line * 16; c != NULL && yy < line * 16 + 16; yy++) {
         for (xx = left; xx < right; xx++) {
-            int v = bmp_px(b.px, b.w, xx, yy);
+            int v = ui_tile4_px(b.px, b.w, xx, yy);
 
             if (v != b.ground) {
                 ui_fill(c, x + xx - left, y + yy - line * 16, 1, 1, v == b.ink || ((b.letters >> v) & 1u) ? ink : shadow, 255);
@@ -357,7 +346,7 @@ void ui_letters_dump(const void *bmp, const char *path)
     fprintf(f, "P5\n%d %d\n15\n", b.w, b.h);
     for (y = 0; y < b.h; y++) {
         for (x = 0; x < b.w; x++) {
-            fputc(bmp_px(b.px, b.w, x, y), f);
+            fputc(ui_tile4_px(b.px, b.w, x, y), f);
         }
     }
     fclose(f);
@@ -463,7 +452,7 @@ static int tail_base(int side, int x, int y, int w, int h, float *ax, float *ay,
     }
 }
 
-/* The battle tiles' strip (recipe_battle.c sheet_tile): columns 3..5 down
+/* The battle tiles' strip (engine/ui/battle/ sheet_tile): columns 3..5 down
  * the left, its top following the cut top-left corner. */
 static void strip(EidosUiCtx *c, int x, int y, int h, int cut, u32 col)
 {
@@ -607,16 +596,16 @@ static int field_wins(void *fm, FieldWin *out, int max, u32 *hide, const void *s
     if (fm == NULL || ov021_FIELDMAP_GetMsgBg == NULL || (bg = (u8 *)ov021_FIELDMAP_GetMsgBg(fm)) == NULL) {
         return 0;
     }
-    frame = rd16(bg + 0x002);
-    sysf = rd16(bg + 0x004);
-    talk = rdp(bg + 0x15C);
+    frame = rd16(bg, 0x002);
+    sysf = rd16(bg, 0x004);
+    talk = rdp(bg, 0x15C);
     if (talk != NULL) {
         int any_talk = 0;
 
         for (i = 0; i < 32 && n < max; i++) {
             const u8 *w = talk + 0x18 + 0x64 * i;
-            u16 st = rd16(w);
-            const u8 *bw = rdp(w + 0x0C);
+            u16 st = rd16(w, 0);
+            const u8 *bw = rdp(w, 0x0C);
 
             if (st != 0 && st != 6) {
                 any_talk = 1;
@@ -632,7 +621,7 @@ static int field_wins(void *fm, FieldWin *out, int max, u32 *hide, const void *s
             }
         }
         if (any_talk) {
-            if (rd32(talk + 0x10) < 4) *hide |= 1u << rd32(talk + 0x10);
+            if (rd32(talk, 0x10) < 4) *hide |= 1u << rd32(talk, 0x10);
             if (frame < 4) *hide |= 1u << frame;
             if (sysf < 4) *hide |= 1u << sysf;
         }
@@ -645,7 +634,7 @@ static int field_wins(void *fm, FieldWin *out, int max, u32 *hide, const void *s
             const u8 *bw = (const u8 *)wins[i];
             int dup = 0;
 
-            if (bw == skip || (rd16(bw) & 0x7FFFu) != 0x7FB2u) {
+            if (bw == skip || (rd16(bw, 0) & 0x7FFFu) != 0x7FB2u) {
                 continue;               /* the list's own, or not live      */
             }
             for (j = 0; j < n; j++) {
@@ -666,7 +655,7 @@ static int field_wins(void *fm, FieldWin *out, int max, u32 *hide, const void *s
         for (i = 0; i < n; i++) {
             if (out[i].bmpwin[2] < 4) *hide |= 1u << out[i].bmpwin[2];
         }
-        if (talk != NULL && rd32(talk + 0x10) < 4) *hide |= 1u << rd32(talk + 0x10);
+        if (talk != NULL && rd32(talk, 0x10) < 4) *hide |= 1u << rd32(talk, 0x10);
     }
     return n;
 }
@@ -716,7 +705,7 @@ u32 ui_textbox_field(EidosUiCtx *c, void *fm, float ox, float oy, float s, const
     if (ov021_FIELDMAP_GetInfoWindow != NULL) {
         const u8 *iw = (const u8 *)ov021_FIELDMAP_GetInfoWindow(fm);
 
-        info = iw != NULL ? rdp(iw) : NULL;
+        info = iw != NULL ? rdp(iw, 0) : NULL;
     }
 
     for (i = 0; i < n; i++) {

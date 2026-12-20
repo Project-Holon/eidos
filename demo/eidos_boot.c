@@ -2832,7 +2832,7 @@ static int boot_save_control_made(void)
 
 /*
  * The interface's own restarts (the style chooser's preview, engine/ui/
- * ui.c): 1 the game starts again on the save in force, with no title and
+ * engine/ui/core/): 1 the game starts again on the save in force, with no title and
  * no menu; 2 it starts again at the title menu, with no logos and no title
  * screen.  Carried out at the frame loop's next safe point.
  */
@@ -4568,7 +4568,7 @@ static int boot_copy_file(const char *from, const char *to)
  * --preview-move: the run plays from a copy of the profile's save and
  * settings in a folder of its own (the player's saves are never written),
  * continues it from the title, and starts a wild battle of the two species
- * once the field runs (the debug battle, engine/ui/ui.c); the interface
+ * once the field runs (the debug battle, engine/ui/core/); the interface
  * then plays the move's animation over and over (debug_preview).
  */
 static void boot_preview_setup(void)

@@ -1079,7 +1079,7 @@ static int read_place(uintptr_t setup, BvJob *j)
     uintptr_t gs = 0, gd = 0, pw = 0;
 
     /* the player's place: the game system's; a battle with none (the spot
-     * editor's battle only, engine/ui/ui.c) has its place in
+     * editor's battle only, engine/ui/core/) has its place in
      * EIDOS_DEBUG_BMAP_AT alone */
     if (&bw_dsref__GameSystemGlobal != NULL && bw_dsref__GameSystemGlobal != NULL) {
         gs = (uintptr_t)*(void **)bw_dsref__GameSystemGlobal;
@@ -1771,7 +1771,7 @@ void bw_battle_prepare_stop(void)
     g_prep.stop = 1;
 }
 
-/* The game's every frame (engine/ui/ui.c, eidos_ui_game_frame): in the field, the area's build ahead, and the
+/* The game's every frame (engine/ui/core/, eidos_ui_game_frame): in the field, the area's build ahead, and the
  * battle's own when an encounter starts (ahead_field). */
 static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm);
 static uintptr_t battle_task(uintptr_t gs, int *seq);

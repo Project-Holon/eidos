@@ -1,7 +1,7 @@
 /*
  * sdk/save_move.h -- a save brought into the saves folder from a file, and a
  * save taken out to one (the standalone game's SAVES window,
- * engine/ui/recipe_title.c; docs/distribution.md, "A standalone game").
+ * engine/ui/title/; docs/distribution.md, "A standalone game").
  *
  * Import adds the file as a new save of the player's own (sdk/save_slots.h:
  * the next free slot).  It never replaces, writes over or removes a save:

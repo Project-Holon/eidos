@@ -22,6 +22,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
+#include "game_text.h"
+#include "game_state.h"
 #include "ui.h"
 #include "kit.h"
 #include "ui_lang.h"
@@ -39,9 +42,6 @@
 /* The game                                                            */
 /* ------------------------------------------------------------------ */
 
-extern void *g_ProcSys MG_WEAK;
-extern void *bw_dsref_g_ProcSys MG_WEAK;
-extern void *bw_dsref__GameSystemGlobal MG_WEAK;
 extern void ov121_MYSTERY_TaskReceive(void *task, int *state, void *arg) MG_WEAK;
 extern void ov121_MYSTERY_TaskNetAlbum(void *task, int *state, void *arg) MG_WEAK;
 extern void ov121_MYSTERY_TaskAlbum(void *task, int *state, void *arg) MG_WEAK;
@@ -101,76 +101,23 @@ extern int   bw_mod_net_gift_chosen(void) MG_WEAK;
 enum { DLG_NONE = -1, DLG_MENU = 0, DLG_RECEIVE = 1, DLG_GIFT = 2, DLG_INFO = 3 };
 #define RECEIVE_IR      2       /* GET VIA INFRARED in the receive list       */
 
-static u32 rd32(const void *p, u32 off) { return *(const u32 *)((const u8 *)p + off); }
-static u32 rd16(const void *p, u32 off) { return *(const u16 *)((const u8 *)p + off); }
-static u32 rd8(const void *p, u32 off) { return *((const u8 *)p + off); }
-static void *rdp(const void *p, u32 off) { return (void *)(uintptr_t)rd32(p, off); }
-
 /* Mystery Gift is a proc of overlay 121: of the global ProcSys when the
  * title menu starts it, of the game system's own (GameSystem: procSys
  * 0x08) when the game does.  ProcSys: current 0x08; Proc: overlayId 0x04,
  * seq 0x08, work 0x14; the work is there once MYSTERY_Create has run (seq
  * 2: main). */
-static void *mg_work_of(void *sys)
+static void *mg_work_of(const void *procsys)
 {
-    void *cur = sys != NULL ? rdp(sys, 0x08) : NULL;
+    const void *cur = ui_procsys_top(procsys);
 
-    if (cur == NULL || rd32(cur, 0x04) != 121u || rd32(cur, 0x08) != 2u) {
-        return NULL;
-    }
-    return rdp(cur, 0x14);
+    return cur != NULL && rd32(cur, PROC_SEQ) == PROC_SEQ_MAIN ? ui_proc_work(cur, 121) : NULL;
 }
 
 static void *mg_work(void)
 {
-    void *w = NULL, *gs;
+    void *w = mg_work_of(ui_root_procsys()), *gs = ui_game_system();
 
-    if (&g_ProcSys != NULL) {
-        w = mg_work_of(g_ProcSys);
-    } else if (&bw_dsref_g_ProcSys != NULL && bw_dsref_g_ProcSys != NULL) {
-        w = mg_work_of(*(void **)bw_dsref_g_ProcSys);
-    }
-    if (w == NULL && &bw_dsref__GameSystemGlobal != NULL && bw_dsref__GameSystemGlobal != NULL) {
-        gs = *(void **)bw_dsref__GameSystemGlobal;
-        w = gs != NULL ? mg_work_of(rdp(gs, 0x08)) : NULL;
-    }
-    return w;
-}
-
-/* The game's 16-bit text as UTF-8 (0xFFFF ends it; line breaks become
- * spaces; control codes are left out). */
-static void units_utf8(const u8 *u, int max_units, char *out, int cap)
-{
-    int n = 0, i;
-
-    for (i = 0; i < max_units; i++) {
-        u32 c = rd16(u, (u32)i * 2u);
-
-        if (c == 0xFFFFu || c == 0) {
-            break;
-        }
-        if (c == 0xF000u) {
-            i += 2 + (int)rd16(u, (u32)(i + 2) * 2u);
-            continue;
-        }
-        if (c == 0xFFFEu || c == 0xE000u || c == 0x000Au) {
-            c = ' ';
-        }
-        if (c < 0x80u) {
-            if (n + 1 >= cap) break;
-            out[n++] = (char)c;
-        } else if (c < 0x800u) {
-            if (n + 2 >= cap) break;
-            out[n++] = (char)(0xC0u | (c >> 6));
-            out[n++] = (char)(0x80u | (c & 0x3Fu));
-        } else {
-            if (n + 3 >= cap) break;
-            out[n++] = (char)(0xE0u | (c >> 12));
-            out[n++] = (char)(0x80u | ((c >> 6) & 0x3Fu));
-            out[n++] = (char)(0x80u | (c & 0x3Fu));
-        }
-    }
-    out[n] = '\0';
+    return w == NULL && gs != NULL ? mg_work_of(rdp(gs, GAMESYS_PROCSYS)) : w;
 }
 
 /* ------------------------------------------------------------------ */
@@ -242,40 +189,18 @@ static int mg_tile(EidosUiCtx *c, int x, int y, int w, int h, int lit, int dim, 
     return st;
 }
 
-typedef struct MgWrap { EidosUiCtx *c; int x, y, step, font, n, maxn; u32 color; } MgWrap;
-
-static void mg_wrap_line(void *user, const char *s, int len)
-{
-    MgWrap *w = (MgWrap *)user;
-    char tmp[200];
-
-    if (w->n >= w->maxn) {
-        return;
-    }
-    if (len > (int)sizeof tmp - 1) {
-        len = (int)sizeof tmp - 1;
-    }
-    memcpy(tmp, s, (size_t)len);
-    tmp[len] = '\0';
-    ui_text(w->c, w->x, w->y + w->n * w->step, tmp, w->color, MG_SHADOW, w->font, 1);
-    w->n++;
-}
-
 /* Wrapped text (line breaks of the game's text become spaces). */
 static int mg_wrapped(EidosUiCtx *c, int x, int y, int width, int step, int font, const char *text,
                       u32 color, int maxn)
 {
     char flat[700];
     int n = 0;
-    MgWrap w;
 
     for (; *text != '\0' && n < (int)sizeof flat - 1; text++) {
         flat[n++] = *text == '\n' ? ' ' : *text;
     }
     flat[n] = '\0';
-    w.c = c; w.x = x; w.y = y; w.step = step; w.font = font; w.n = 0; w.maxn = maxn; w.color = color;
-    ui_wrap(flat, width, font, mg_wrap_line, &w);
-    return w.n;
+    return ui_text_wrapped(c, x, y, width, step, maxn, flat, color, MG_SHADOW, font);
 }
 
 /* The game's cyan backdrop, filling the window, darkened under the
@@ -354,18 +279,7 @@ static void mg_text_lines(EidosUiCtx *c, int x, int y, const u8 *u, int max_unit
             }
             continue;
         }
-        if (ch < 0x80u) {
-            if (n < (int)sizeof line - 1) line[n++] = (char)ch;
-        } else if (ch < 0x800u) {
-            if (n < (int)sizeof line - 2) {
-                line[n++] = (char)(0xC0u | (ch >> 6));
-                line[n++] = (char)(0x80u | (ch & 0x3Fu));
-            }
-        } else if (n < (int)sizeof line - 3) {
-            line[n++] = (char)(0xE0u | (ch >> 12));
-            line[n++] = (char)(0x80u | ((ch >> 6) & 0x3Fu));
-            line[n++] = (char)(0x80u | (ch & 0x3Fu));
-        }
+        n = ui_utf8_put(line, n, (int)sizeof line, ch);
     }
 }
 
@@ -435,7 +349,7 @@ static int mg_card(void *data, int slot, MgCard *out)
     memset(out, 0, sizeof *out);
     out->slot = slot;
     out->raw = raw;
-    units_utf8(raw + C_TITLE, 37, out->title, (int)sizeof out->title);
+    (void)ui_utf8((const u16 *)(raw + C_TITLE), 37, out->title, (int)sizeof out->title, 0);
     out->kind = (int)rd8(raw, C_KIND);
     out->species = (int)rd16(raw, C_SPECIES);
     out->form = (int)rd8(raw, C_FORM);
@@ -934,7 +848,7 @@ static void mg_lists(EidosUiCtx *c, const EidosUiFrame *in, void *work, int kind
         g.species = (int)rd16(pk, C_SPECIES);
         g.form = (int)rd8(pk, C_FORM);
         g.item = (int)rd16(pk, C_ITEM);
-        units_utf8(pk + C_TITLE, 37, name, (int)sizeof name);
+        (void)ui_utf8((const u16 *)(pk + C_TITLE), 37, name, (int)sizeof name, 0);
         st = mg_tile(c, mx + 10, my + 26, mw - 20, 34, eidos_ui_keys_lit(), 0, &dy);
         {
             const UiImage *ic = mg_card_icon(&g);
@@ -1096,7 +1010,7 @@ static void mg_arrival(EidosUiCtx *c, const EidosUiFrame *in, void *work, int st
     g.form = (int)rd8(pk, C_FORM);
     g.item = (int)rd16(pk, C_ITEM);
     g.picked = 0;
-    units_utf8(pk + C_TITLE, 37, g.title, (int)sizeof g.title);
+    (void)ui_utf8((const u16 *)(pk + C_TITLE), 37, g.title, (int)sizeof g.title, 0);
     {
         /* the date the game wrote on receiving it */
         g.year = (int)rd16(pk, C_DATE + 2);
@@ -1352,13 +1266,8 @@ static void mystery_reset(void)
  */
 static void *bc_work(void)
 {
-    void *sys = NULL, *cur, *w, *pw, *csys, *ccur;
+    void *sys = ui_root_procsys(), *cur, *w, *pw, *csys, *ccur;
 
-    if (&g_ProcSys != NULL) {
-        sys = g_ProcSys;
-    } else if (&bw_dsref_g_ProcSys != NULL && bw_dsref_g_ProcSys != NULL) {
-        sys = *(void **)bw_dsref_g_ProcSys;
-    }
     /* the match system (overlay 199, ov199/wifibattlematch_sys.c) runs its
      * screens in a proc system of its own: its work's procWork (+0x18)
      * begins with that ProcSys; the menu flow is its current proc */

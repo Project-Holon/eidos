@@ -43,6 +43,7 @@
 #include <string.h>
 
 #include "assets.h"
+#include "game_mem.h"
 #include "port.h"
 
 /* ------------------------------------------------------------------ */
@@ -69,9 +70,6 @@ static UiFontData g_font[3];
  * interface's tests link this file without the file layer) */
 extern int bw_vfs_member_overrides(const char *rel) __attribute__((weak));
 
-static u32 rd16(const u8 *p) { return (u32)p[0] | ((u32)p[1] << 8); }
-static u32 rd32(const u8 *p) { return rd16(p) | (rd16(p + 2) << 16); }
-
 static void font_free(UiFontData *f)
 {
     free(f->data);
@@ -88,24 +86,24 @@ static int font_parse(UiFontData *f, const u8 *data, u32 size)
     if (size < 0x30 || memcmp(data, "RTFN", 4) != 0) {
         return -1;
     }
-    finf = rd16(data + 0x0C);
+    finf = le16(data + 0x0C);
     if (finf + 0x1C > size || memcmp(data + finf, "FNIF", 4) != 0) {
         return -1;
     }
-    cglp = rd32(data + finf + 8 + 8);
-    cmap = rd32(data + finf + 8 + 16);
+    cglp = le32(data + finf + 8 + 8);
+    cmap = le32(data + finf + 8 + 16);
     if (cglp < 8 || cglp + 8 > size || memcmp(data + cglp - 8, "PLGC", 4) != 0) {
         return -1;
     }
     f->cell_w = data[cglp];
     f->cell_h = data[cglp + 1];
-    f->cell_size = (int)rd16(data + cglp + 2);
-    f->bpp = (int)rd16(data + cglp + 6);
+    f->cell_size = (int)le16(data + cglp + 2);
+    f->bpp = (int)le16(data + cglp + 6);
     if (f->cell_w == 0 || f->cell_h == 0 || f->bpp != 2 ||
         f->cell_size != 3 + (f->cell_w * f->cell_h * f->bpp + 7) / 8) {
         return -1;
     }
-    glen = rd32(data + cglp - 4) - 8 - 8;
+    glen = le32(data + cglp - 4) - 8 - 8;
     f->glyph_off = cglp + 8;
     if (f->glyph_off + glen > size) {
         return -1;
@@ -126,12 +124,12 @@ static int font_parse(UiFontData *f, const u8 *data, u32 size)
             break;
         }
         b = data + off;
-        first = rd16(b);
-        last = rd16(b + 2);
-        method = rd16(b + 4);
-        next = rd32(b + 8);
+        first = le16(b);
+        last = le16(b + 2);
+        method = le16(b + 4);
+        next = le32(b + 8);
         if (method == 0 && off + 14 <= size) {
-            u32 base = rd16(b + 12);
+            u32 base = le16(b + 12);
             for (c = first; c <= last; c++) {
                 if (map[c] == 0xFFFF) {
                     map[c] = (u16)(base + (c - first));
@@ -140,16 +138,16 @@ static int font_parse(UiFontData *f, const u8 *data, u32 size)
         } else if (method == 1 && last >= first &&
                    off + 12 + (last - first + 1) * 2 <= size) {
             for (c = first; c <= last; c++) {
-                u32 g = rd16(b + 12 + (c - first) * 2);
+                u32 g = le16(b + 12 + (c - first) * 2);
                 if (g != 0xFFFF && map[c] == 0xFFFF) {
                     map[c] = (u16)g;
                 }
             }
         } else if (method == 2 && off + 14 <= size) {
-            u32 n = rd16(b + 12), i;
+            u32 n = le16(b + 12), i;
             if (off + 14 + n * 4 <= size) {
                 for (i = 0; i < n; i++) {
-                    u32 ch = rd16(b + 14 + i * 4), g = rd16(b + 16 + i * 4);
+                    u32 ch = le16(b + 14 + i * 4), g = le16(b + 16 + i * 4);
                     if (map[ch] == 0xFFFF) {
                         map[ch] = (u16)g;
                     }

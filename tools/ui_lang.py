@@ -141,9 +141,17 @@ LINE_SKIP = re.compile(r'fprintf|getenv|logf|strcmp|strncmp|strstr|#include|(?<!
                        r'EIDOS_[A-Z_]+|eidos:|k_modern_moves|k_old_moves|"\s*\}\s*,\s*\{\s*\d')
 
 
+def c_files(folder):
+    """The C files of a source folder and the folders in it (with those
+    folders' own headers, which hold small functions too)."""
+    root = os.path.join(HERE, '..', folder)
+    return sorted(p for p in glob.glob(os.path.join(root, '**', '*.c'), recursive=True)
+                  + glob.glob(os.path.join(root, '*', '*.h')) if 'theme_drafts' not in p)
+
+
 def screen_labels():
     found = set()
-    for path in sorted(glob.glob(os.path.join(HERE, '..', 'engine', 'ui', '*.c'))):
+    for path in c_files('engine/ui'):
         if os.path.basename(path) in SCREENS_SKIP:
             continue
         in_comment = False
@@ -210,7 +218,7 @@ def source_labels():
     for m in MP_REASON.finditer(mp):
         found.add(c_unescape(''.join(LIT.findall(m.group(1)))))
     for folder in ('engine/ui', 'engine/platform', 'sdk', 'demo'):
-        for path in sorted(glob.glob(os.path.join(HERE, '..', folder, '*.c'))):
+        for path in c_files(folder):
             src = open(path, encoding='utf-8', errors='replace').read()
             for m in CALLS.finditer(src):
                 lits = m.group(1) or m.group(2)

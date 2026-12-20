@@ -425,7 +425,7 @@ static EidosPadBinding pad_binding_for(const EidosPlatform *p, const EidosPadBin
     return r;
 }
 
-/* engine/ui/ui.c: EIDOS_DEBUG_BATTLE has started its battle (absent from
+/* engine/ui/core/: EIDOS_DEBUG_BATTLE has started its battle (absent from
  * builds without the interface) */
 extern int eidos_ui_debug_battle_started(void) __attribute__((weak));
 

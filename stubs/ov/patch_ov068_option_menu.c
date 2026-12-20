@@ -260,7 +260,7 @@ extern u32 PRINTSYS_MeasureWidestLine(struct Strbuf *text, struct GfFont *font, 
 /* The port's settings (engine/platform/settings.h), spelled out: the
  * overlay link header declares what the file itself does not. */
 extern int eidos_settings_get(int id);
-/* The one-screen layout (engine/ui/recipe_menus.c): the page on show, read
+/* The one-screen layout (engine/ui/menus/): the page on show, read
  * by its tabs, and the page a tab click asks for (-1: none), taken here at
  * the screen's next step as one page change. */
 extern int eidos_ui_opt_page;

@@ -1,0 +1,958 @@
+/*
+ * engine/ui/field/field.c -- the walk: where the field is in the game's memory, what
+ * stands over it, and the list of its screens.
+ */
+
+#include "field.h"
+
+extern u32   ZONEDATA_GetPlaceNameId(u32 id) WEAK;
+extern void  GF_STANDARD_GetCachedTime(u32 *time) WEAK;
+#define P_STATUS     0x9Du
+
+int field_now(FieldNow *f)
+{
+    memset(f, 0, sizeof(*f));
+    f->gs = ui_game_system();
+    if (f->gs == NULL) {
+        return 0;
+    }
+    f->fm = rdp(f->gs, 0x20);
+    if (f->fm == NULL) {
+        return 0;
+    }
+    f->main_state = rd32(f->fm, 0xC0);
+    f->sub = rdp(f->fm, 0x24);
+    if (f->sub == NULL) {
+        return 0;
+    }
+    f->mode = rd32(f->sub, 0);
+    f->sstate = rd32(f->sub, 8);
+    f->panel = rdp(f->sub, 0x20);
+    return 1;
+}
+
+/* The field's zone (fieldMap + 0xD8), -1 while no field map is up: engine/ui/core/
+ * covers the field's fade-in after an app with its last picture only on the
+ * map that picture shows. */
+int eidos_ui_field_zone(void)
+{
+    FieldNow f;
+
+    return field_now(&f) ? (int)rd16(f.fm, 0xD8) : -1;
+}
+
+/*
+ * The C-Gear switched on for the first time (the scientist's scene in
+ * Striaton): the game opens it in its intro (C_GEAR_Open with introMode,
+ * ov029 c_gear.c), whose steps C_GEAR_StepOpen and then C_GEAR_StepIntroEnd
+ * play its start-up on the lower screen (the board lights up, the GEAR
+ * logo, the tiles) before it rests in C_GEAR_StepIdle.  On a DS the player
+ * watches that screen while the music gives way to its sound.  The
+ * one-screen field has no lower screen: the top bar comes down and its
+ * C-Gear sheet unfolds and lights up instead (field_cgear_intro_sheet) until the
+ * intro ends.  The intro's IntroEnd only: the same step closes a power
+ * change (C_GEAR_StepClose), which a dropped link can start in the middle
+ * of play, and that stays as it was.
+ */
+
+extern void ov029_C_GEAR_StepOpen(void *work) WEAK;
+extern void ov029_C_GEAR_StepIntroEnd(void *work) WEAK;
+
+static int cgear_intro(const FieldNow *f)
+{
+    static int in_intro;
+    const void *step;
+
+    if (f->mode != 0 || f->panel == NULL || ov029_C_GEAR_StepOpen == NULL || !bw_overlay_is_loaded(29)) {
+        in_intro = 0;
+        return 0;
+    }
+    step = rdp(f->panel, 0);               /* CGearWork.stepFunc (0x000) */
+    if (step == (const void *)ov029_C_GEAR_StepOpen) {
+        in_intro = 1;
+    } else if (step != (const void *)ov029_C_GEAR_StepIntroEnd) {
+        in_intro = 0;                   /* (at rest, or another step) */
+    }
+    return in_intro;
+}
+
+/* ------------------------------------------------------------------ */
+/* Small helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+static int g_test_right_frame = -2;
+
+/* B: a right click.  EIDOS_UI_FIELD_RIGHT=<frame> fakes one for scripted
+ * checks (the scripted mouse has no right button). */
+int field_right_click(const EidosUiFrame *in)
+{
+    if (g_test_right_frame == -2) {
+        const char *e = getenv("EIDOS_UI_FIELD_RIGHT");
+
+        g_test_right_frame = e != NULL ? atoi(e) : -1;
+    }
+    return eidos_ui_right_click() ||
+           (g_test_right_frame >= 0 && in->frame == (u32)g_test_right_frame);
+}
+
+static int g_log = -1;
+
+void field_logf_scene(const char *what)
+{
+    static const char *last;
+
+    if (g_log < 0) {
+        g_log = getenv("EIDOS_UI_FIELD_LOG") != NULL;
+    }
+    if (g_log && what != last) {
+        fprintf(stderr, "eidos: ui field: %s\n", what);
+        last = what;
+    }
+}
+
+/* Hint bar with actions: like ui_hints, but each hint carries an action
+ * code the caller handles (a key the game may swallow cannot be pressed
+ * from here, so the caller taps instead).  Returns the clicked index, or
+ * -1. */
+int field_hint_bar(EidosUiCtx *c, int y, int w, const char *const *pairs, int n)
+{
+    int bh, top = ui_bottom_bar(c, y, 17, &bh), lift = bh - 17, i, x = 6 + ui_safe_left(c);
+    int clicked = -1;
+
+    /* on the bottom edge, taller on a phone, the keys in its middle; it
+     * lies over the world (no bar_top), so opening and closing the field's
+     * menu does not move the world */
+    y = top + lift / 2;
+    if (ui_theme_active()->strip != NULL) {
+        ui_theme_active()->strip(c, top, w, bh, 1, 0);
+    } else {
+        ui_fill(c, 0, top, w, bh, UI_BODY2, 235);
+        ui_fill(c, 0, top, w, 1, UI_EDGE, 255);
+    }
+    for (i = 0; i < n; i++) {
+        const char *key = pairs[2 * i], *what = ui_tr(pairs[2 * i + 1]);
+        int kw = ui_keycap_w(key);
+        int aw = ui_text_w(what, UI_FONT_SMALL);
+        EidosUiRect r;
+        int st;
+
+        if (kw < 13) {
+            kw = 13;
+        }
+        r.x = x - 2;
+        r.y = top;
+        r.w = kw + 4 + aw + 4;
+        r.h = bh;
+        st = eidos_ui_hit(r);
+        if (st & EIDOS_UI_HOVER) {
+            ui_fill(c, x - 2, top + 1, r.w, bh - 2, UI_EDGE, 255);
+        }
+        if (st & EIDOS_UI_CLICK) {
+            clicked = i;
+        }
+        ui_keycap(c, x, y + 2, key);
+        x += kw + 4;
+        x = ui_text(c, x, y + 2 + ui_text_y(13, UI_FONT_SMALL), what, UI_LIGHT,
+                    UI_EDGE, UI_FONT_SMALL, 1) + 10;
+    }
+    return clicked;
+}
+
+/* ------------------------------------------------------------------ */
+/* The field: the C-Gear bar                                           */
+/* ------------------------------------------------------------------ */
+
+int g_field_show_cgear;            /* the C-Gear's sheet is open          */
+static int g_show_tracker;          /* the Tracker panel is up (engine/ui/tracker.c) */
+/* pixels the bar is slid up; it starts out of sight, so a field that opens
+ * with an event (the season card after loading a save) never shows it */
+#define BAR_HIDDEN 17
+static int g_bar_slide = BAR_HIDDEN;
+
+/* The place-name banner (FIELD_PLACE_NAME): the game draws it across the
+ * top of the screen when the player enters a town or a route.  Its state
+ * (+0x3C) is 0 while it is idle. */
+extern void *FIELDMAP_GetPlaceName(void *fieldMap) __attribute__((weak));
+/* An event runs (a script, the season card when a save is loaded): the
+ * player has no menu then, and the bar keeps out of the way. */
+extern int GAMESYSTEM_IsEventActive(void *gameSystem) __attribute__((weak));
+
+/* The place's name in the bar, and the name before it while the bar's
+ * name changes: the old one fades out over NAME_OUT frames, the new one in
+ * over NAME_IN (only when the words change: a building's own floor and its
+ * town have the same name, and nothing moves). */
+#define NAME_OUT 16u
+#define NAME_IN  24u
+static char g_bar_name[64], g_bar_prev[64];
+static u32 g_bar_fade = NAME_OUT + NAME_IN;
+
+static int banner_shown(const FieldNow *f)
+{
+    const u8 *pn;
+
+    if (FIELDMAP_GetPlaceName == NULL || f->fm == NULL) {
+        return 0;
+    }
+    pn = (const u8 *)FIELDMAP_GetPlaceName(f->fm);
+    return pn != NULL && rd32(pn, 0x3C) != 0;
+}
+
+static int field_match(void)
+{
+    FieldNow f;
+
+    if (!field_now(&f)) {
+        return 0;
+    }
+    /* mode 7 is the save report; the start menu's save has its own recipe
+     * (engine/ui/menus/, before this one), so a mode 7 here is a script's
+     * save (a receptionist's "Would you like to save the game?"): the
+     * world, its yes/no as a choice list, the report left out */
+    if (f.mode == 0 || f.mode == 5 || f.mode == 7 || f.mode == 8) {
+        u8 *list, *win;
+
+        field_logf_scene("field");
+        /* the game's text at the game's own size (not while the C-Gear's
+         * start-up shows on the bar: the bar keeps its size until it goes) */
+        if (!field_intro_showing() && (ui_textbox_field_active(f.fm) || field_choices_now(&f, &list, &win)
+                                 || field_item_show_active())) {
+            eidos_ui_want_ds_scale();
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* The field's choice lists                                            */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A script's list menu (a receptionist's "Enter the Union Room / Info /
+ * Cancel") and its yes/no window are overlay 21's FieldMenuFunc: a window
+ * on the upper screen, a BmpMenuList the keys move.  In the one-screen view
+ * that window is covered by a list in the interface's own style, at the
+ * same place and with the same rows.  The game's cursor is the marked row
+ * and moves only by UP and DOWN presses, so the game plays its own sound
+ * and prints the row's help as it does for the keys.  The mouse: the cursor
+ * follows the pointer and a click picks the row (A).  A finger: a tap on
+ * another row moves the cursor there, a tap on the cursor's row picks it.
+ * A tap outside the list does nothing; a right click is B.
+ *
+ * The open window is found from the game's current event: the script's
+ * list event (SCRCMD_MSGWIN_MenuEventMain: the menu is in the script's
+ * common work, ScrcmdCommonWork.menu.fieldMenu) or its yes/no event
+ * (SCRCMD_MSGWIN_YesNoEventMain: YesNoEventWork.menu), each at its waiting
+ * step (2).
+ */
+
+extern void *GAMESYSTEM_GetEvent(void *gameSystem) __attribute__((weak));
+extern int ov021_SCRCMD_MSGWIN_MenuEventMain(void *ev, int *seq, void *work) __attribute__((weak));
+extern int ov021_SCRCMD_MSGWIN_YesNoEventMain(void *ev, int *seq, void *work) __attribute__((weak));
+
+/* Finds the script's open list and its window (overlay 21's FieldMenuFunc:
+ * bmpWin +0x08, menuList +0x10). */
+extern int bw_ui_field_menu_now(const void **menuList, const void **bmpWin) WEAK;
+
+int field_choices_now(const FieldNow *f, u8 **list, u8 **win)
+{
+    u8 *ev, *work, *fmf = NULL;
+    uintptr_t func;
+
+    *list = *win = NULL;
+    /* any list the field runs (stubs/ov/patch_ov021_field_msgbg.c): the
+     * Union Room's talk menu, the Battle Subway's, the scripts' */
+    if (bw_ui_field_menu_now != NULL) {
+        const void *l, *w;
+
+        if (bw_ui_field_menu_now(&l, &w) && w != NULL && (rd16((const u8 *)w, 0) & 0x7FFFu) == 0x7FB2u) {
+            *list = (u8 *)l;
+            *win = (u8 *)w;
+            return 1;
+        }
+    }
+    if (GAMESYSTEM_GetEvent == NULL) {
+        return 0;
+    }
+    ev = (u8 *)GAMESYSTEM_GetEvent(f->gs);
+    if (ev == NULL || rd32(ev, 8) != 2u) {
+        return 0;
+    }
+    func = (uintptr_t)rd32(ev, 4);
+    work = rdp(ev, 0x0C);
+    if (work == NULL) {
+        return 0;
+    }
+    if (ov021_SCRCMD_MSGWIN_MenuEventMain != NULL
+        && func == (uintptr_t)ov021_SCRCMD_MSGWIN_MenuEventMain) {
+        u8 *cmd = rdp(work, 0), *common = cmd != NULL ? rdp(cmd, 0x20) : NULL;
+
+        fmf = common != NULL ? rdp(common, 0x34 + 0x1C) : NULL;
+    } else if (ov021_SCRCMD_MSGWIN_YesNoEventMain != NULL
+               && func == (uintptr_t)ov021_SCRCMD_MSGWIN_YesNoEventMain) {
+        fmf = rdp(work, 8);
+    }
+    if (fmf == NULL) {
+        return 0;
+    }
+    *list = rdp(fmf, 0x10);
+    *win = rdp(fmf, 0x08);
+    return *list != NULL && *win != NULL && (*win)[2] < 4;   /* the upper screen */
+}
+
+/*
+ * Draws the open choice list, if there is one (engine/ui/choice_list.h),
+ * over the world's DS screen: the window's height, centred.  Returns 1
+ * while one is open (the caller's own clicks on the world wait).
+ */
+
+extern void g2d_hw_hide_main_bgs(u32 mask) WEAK;
+extern void bw_ui_text_set_own(int on) WEAK;
+
+/* A text box of the field is up this frame (field_text drew it). */
+int g_field_text_up;
+
+/* Where the world's DS screen sits on the canvas (engine/platform/
+ * geometry.c): the window's height, centred, on a window 4:3 or wider; the
+ * window's width, centred, on a narrower one (a tablet held upright). */
+void field_world_place(const EidosUiCtx *c, float *s, float *ox, float *oy)
+{
+    float cw = (float)c->canvas->w, ch = (float)c->canvas->h;
+
+    if (cw * 3.0f >= ch * 4.0f) {
+        *s = ch / 192.0f;
+        *ox = (cw - 256.0f * *s) * 0.5f;
+        *oy = 0.0f;
+    } else {
+        *s = cw / 256.0f;
+        *ox = 0.0f;
+        *oy = (ch - 192.0f * *s) * 0.5f;
+    }
+}
+
+int field_text(EidosUiCtx *c, const FieldNow *f)
+{
+    u8 *list = NULL, *win = NULL;
+    float s, ox, oy;
+    u32 hide;
+    int text;
+
+    field_world_place(c, &s, &ox, &oy);
+    if (bw_ui_text_set_own != NULL) {
+        bw_ui_text_set_own(1);
+    }
+    (void)field_choices_now(f, &list, &win);
+    hide = ui_textbox_field(c, f->fm, ox, oy, s, win);
+    if (win != NULL && win[2] < 4) {
+        hide |= 1u << win[2];           /* an open list's window: ours shows */
+    }
+    /* the card goes with the box: not while the game holds its window open
+     * with the text already cleared (it closes it some frames later) */
+    field_item_card(c, f, hide != 0 && ui_textbox_field_drawn() > 0);
+    text = hide != 0;
+    /* the season's scoreboard stays the game's own (the player prefers it);
+     * the game's place-name banner is left out: the bar's name changes
+     * instead */
+    if (banner_shown(f)) {
+        hide |= 0x8u | 0x10u;           /* the game's banner: BG3, its letters */
+    }
+    {
+        static u32 s_last_hide;
+        static int s_hide_hold;
+
+        if (hide != 0) {
+            s_last_hide = hide;
+            s_hide_hold = 2;
+        } else if (s_hide_hold > 0) {
+            hide = s_last_hide;
+            s_hide_hold--;
+        }
+    }
+    if (g2d_hw_hide_main_bgs != NULL) {
+        g2d_hw_hide_main_bgs(hide);
+    }
+    return text;
+}
+
+/*
+ * The item a script just gave (mock-up "item_get"): while the game's
+ * "obtained" message is up, a card above it with the item's icon, its
+ * name and its pocket (the Bag's own words).  The script command that puts
+ * the item in the Bag tells the port which one (bw_ui_item_got,
+ * stubs/ov/patch_ov021_scrcmd_trainer_audio_item.c); the card shows from
+ * that moment until the message closes.
+ */
+
+static int field_choices(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f)
+{
+    u8 *list, *win;
+    float s, ox, oy;
+    int style;
+
+    field_world_place(c, &s, &ox, &oy);
+    g_field_shortcut_was = g_field_shortcut_open;
+    g_field_shortcut_open = 0;
+    {
+        u8 *sm = field_shortcut_now(f);
+
+        if (sm != NULL) {
+            /* under the top bar's Item button; it unrolls from the button */
+            int x = g_field_item_btn_x >= 0 ? g_field_item_btn_x + 4 : c->canvas->w / 2 - 110;     /* the button's left edge */
+            int top = g_field_item_btn_bh > 0 ? g_field_item_btn_bh : 14, drawn;                   /* the bar's foot */
+            u32 age;
+            EidosUiRect saved;
+
+            if (!g_field_shortcut_was) {
+                g_field_shortcut_since = in->frame;
+            }
+            age = in->frame - g_field_shortcut_since;
+            ui_push(c, 0, 0, &saved);
+            if (age < 8u) {
+                /* a sheet that grows down from the button: its foot comes
+                 * down, its rows stay in place */
+                ui_clip(c, 0, top, c->canvas->w, 4 + (int)(age + 1u) * (int)(age + 1u) * 3);
+            }
+            ui_choice_list_place(x, top, 132, ui_tr("REGISTERED"), field_shortcut_icon);
+            drawn = ui_choice_list(c, in, rdp(sm, 4), rdp(sm, 8), ox, oy, s, UI_CHOICE_SYSTEM);
+            ui_pop(c, 0, 0, &saved);
+            if (drawn) {
+                static const char *const hints[] = { "A", "Use", "B", "Close", "SELECT", "Reorder" };
+                static const u32 keys[] = { BW_KEY_A, BW_KEY_B, BW_KEY_SELECT };
+
+                ui_hints(c, c->canvas->h - ui_bar_h(c), c->canvas->w, hints, 3, keys);
+                g_field_shortcut_open = 1;
+                if (field_right_click(in)) {
+                    eidos_ui_press(BW_KEY_B, 2);
+                }
+                return 1;
+            }
+        }
+    }
+    if (!field_choices_now(f, &list, &win)) {
+        ui_choice_list_idle();
+        return 0;
+    }
+    /* the list takes the style of the box it answers */
+    style = ui_textbox_field_kind(f->fm, win) == UI_TEXTBOX_SYSTEM ? UI_CHOICE_SYSTEM : UI_CHOICE_WHITE;
+    if (!ui_choice_list(c, in, list, win, ox, oy, s, style)) {
+        return 0;
+    }
+    if (field_right_click(in)) {
+        eidos_ui_press(BW_KEY_B, 2);
+    }
+    return 1;
+}
+
+/* The game's screen capture on the top screen's 2D: a door (and other
+ * scene changes) captures the old picture and shows it as a bitmap BG2
+ * (BG mode 5) blended over the new world.  That picture is the DS's
+ * 256x192 only, so in the wide view it is not shown: the world (or its
+ * kept picture) is. */
+static int capture_bg_shown(void)
+{
+    u32 dispcnt = bw_io_read32(0x04000000u);
+
+    return (dispcnt & 7u) >= 3u && (dispcnt & 0x400u) != 0u;
+}
+
+/* How much of the captured picture covers the world, 0..16: all of it
+ * while the 3D layer is off (the new scene loads behind it), then the
+ * first-target weight of the game's blend while it fades out. */
+static int capture_mix(void)
+{
+    u32 dispcnt = bw_io_read32(0x04000000u), bldcnt, eva;
+
+    if (!capture_bg_shown()) {
+        return 0;
+    }
+    if ((dispcnt & 0x100u) == 0u) {
+        return 16;
+    }
+    bldcnt = bw_io_read16(0x04000050u);
+    if (((bldcnt >> 6) & 3u) != 1u || (bldcnt & 0x04u) == 0u) {
+        return 16;
+    }
+    eva = bw_io_read16(0x04000052u) & 0x1Fu;
+    return eva > 16u ? 16 : (int)eva;
+}
+extern int ov020_EL_SCOREBOARD_EventMain(void *ev, int *seq, void *work) __attribute__((weak));
+
+static int season_sign_shown(void)
+{
+    void *gs = ui_game_system();
+    const u8 *ev = gs != NULL && GAMESYSTEM_GetEvent != NULL ? (const u8 *)GAMESYSTEM_GetEvent(gs) : NULL;
+    u32 dispcnt = bw_io_read32(0x04000000u);
+
+    return ev != NULL && ov020_EL_SCOREBOARD_EventMain != NULL
+           && (uintptr_t)rd32(ev, 4) == (uintptr_t)ov020_EL_SCOREBOARD_EventMain
+           && (dispcnt & 0x100u) == 0u && (dispcnt & 0x800u) != 0u;
+}
+
+/* The field's draw mode (FIELDMAP_GetDrawMode): 2 while an encounter
+ * effect draws its model over a capture of the screen (ov076
+ * ENCEFF_ModelSceneEventMain, ov075's screen texture). */
+extern int ov021_FIELDMAP_GetDrawMode(void *fieldMap) __attribute__((weak));
+
+/* Whether the renderer draws an effect's capture from the wide picture
+ * (engine/g3d/hw3d.h): then the effect widens itself and needs no stretch. */
+extern int g3d_hw_wide_capture(void);
+
+static int encounter_effect(void)
+{
+    void *gs = ui_game_system();
+    void *fm = gs != NULL ? *(void **)((u8 *)gs + 0x20) : NULL;
+
+    return fm != NULL && ov021_FIELDMAP_GetDrawMode != NULL && ov021_FIELDMAP_GetDrawMode(fm) == 2;
+}
+
+void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    FieldNow f;
+    int cw = c->canvas->w, ch = c->canvas->h;
+    const int bh = 16;
+    char place[64], clock[8], s_m[4];
+    u32 zone = 0, t3[3] = { 0, 0, 0 };
+    int have_time = 0, comm = 0, last_cmd = 0;
+    EidosUiRect bar;
+    int st_bar, x, open_menu = 0, use_item = 0, st, choosing;
+    int wide = cw >= 400, tab_w, tab_l, tab_r, tracker_w = 0;
+    EidosUiRect saved_clip;
+
+    if (getenv("EIDOS_UI_FIELD_DEBUG") != NULL) {
+        int ok = field_now(&f);
+        fprintf(stderr, "eidos: ui field %u ok %d main %u dispcnt %08x bldcnt %04x alpha %04x cap %08x\n", in->frame, ok, ok ? f.main_state : 0u, (unsigned)bw_io_read32(0x04000000u), (unsigned)bw_io_read16(0x04000050u), (unsigned)bw_io_read16(0x04000052u), (unsigned)bw_io_read32(0x04000064u));
+    }
+    if (season_sign_shown()) {
+        /* the game's own screen, its word on black, not the field's last
+         * picture faded to black over it; no bar */
+        view->mode = EIDOS_VIEW_WORLD;
+        (void)eidos_ui_screen(in, 0);
+        return;
+    }
+    /* right after the menu the field is still settling (its main state
+     * is not back to running for some 20 frames): the bar stays all the
+     * same, so it does not blink out between the menu and the field */
+    if (!field_now(&f) || (f.main_state != 1 && in->frame - g_field_menu_last_frame > 90u)) {
+        /* not running yet (the start sequence, the season card) or closing
+         * (a zone change, a door): the world alone, no bar, so nothing
+         * flashes; while the game shows no wide world (a door shows a
+         * capture of its screen) its last picture stands, faded */
+        view->mode = EIDOS_VIEW_WORLD;
+        view->keep_world = 1;
+        view->hide_2d = capture_bg_shown();
+        view->cap_mix = capture_mix();
+        view->stretch = encounter_effect() && !g3d_hw_wide_capture();
+        if (field_cutin_other(&f)) {
+            /* a cut-in as the battle starts (the VS banner) */
+            field_cutin_view(view, &f, cw, ch);
+        }
+        return;
+    }
+    {
+        /* EIDOS_UI_FIELD_CGEAR=<frame>: the C-GEAR button is clicked at
+         * that frame (scripted runs have no pointer) */
+        const char *e = getenv("EIDOS_UI_FIELD_CGEAR");
+
+        if (e != NULL && in->frame == (u32)atoi(e) && (f.mode == 0 || f.mode == 8)) {
+            g_field_show_cgear = 1;
+        }
+    }
+    if (getenv("EIDOS_UI_EVENT_LOG") != NULL && GAMESYSTEM_IsEventActive != NULL) {
+        static int last = -1;
+        int ev = GAMESYSTEM_IsEventActive(f.gs) != 0;
+
+        if (ev != last) {
+            fprintf(stderr, "eidos: ui field %u event %d mode %u\n", in->frame, ev, f.mode);
+            last = ev;
+        }
+    }
+    if (g_field_show_cgear && f.mode != 0 && f.mode != 8) {
+        g_field_show_cgear = 0;                   /* no C-Gear panel here         */
+    }
+    /* the C-Gear's first start-up: the bar's sheet shows it */
+    if (cgear_intro(&f)) {
+        if (g_field_intro_t < 0) {
+            g_field_intro_t = 0;
+            g_field_intro_shown = 0;
+            g_field_intro_fold = 0;
+            g_field_intro_done = 0;
+            g_field_show_cgear = 0;               /* the sheet is the start-up's  */
+            g_show_tracker = 0;
+        } else {
+            g_field_intro_t++;
+        }
+    } else if (g_field_intro_t >= 0) {
+        g_field_intro_t = -1;
+        if (!g_field_intro_done) {
+            g_field_intro_fold = INTRO_UNFOLD;    /* it folds back into the bar   */
+            g_field_intro_done = 1;
+        }
+    }
+    if (g_field_intro_t >= 0 && g_field_intro_done && f.panel != NULL && rdp(f.panel, 0) == (const void *)ov029_C_GEAR_StepOpen) {
+        /* Our sheet has shown the start-up and folded; the game's own goes on
+         * some six seconds on the lower screen, which this view has not, and
+         * the scientist waits for it.  It is ended now by the game's own short
+         * way (C_GEAR_StepOpen's phase 7, the way it takes when it finds a GBA
+         * cartridge: the splash goes, the board flashes and settles, the intro
+         * ends): CGearWork.phase at 0x455, once the splash is up (phase 1). */
+        u8 phase = f.panel[0x455];
+
+        if (phase >= 1 && phase <= 5) {
+            f.panel[0x455] = 7;
+        }
+    }
+
+    {
+        /* EIDOS_UI_FIELD_TRACKER=<frame>: the Tracker button is clicked at
+         * that frame (scripted runs have no pointer) */
+        const char *e = getenv("EIDOS_UI_FIELD_TRACKER");
+
+        if (e != NULL && in->frame == (u32)atoi(e) && ui_tracker_available()) {
+            g_show_tracker = 1;
+            ui_tracker_open();
+        }
+    }
+    if (g_show_tracker && !ui_tracker_available()) {
+        g_show_tracker = 0;                 /* the mod's data went away     */
+    }
+
+    view->mode = EIDOS_VIEW_WORLD;
+    view->keep_world = 1;
+    view->hide_2d = capture_bg_shown();
+    view->cap_mix = capture_mix();
+    view->stretch = encounter_effect() && !g3d_hw_wide_capture();
+
+    /* While an event runs, the bar slides up out of the way and comes back
+     * after.  It stays through the game's place-name banner: its own name
+     * changes instead. */
+    g_field_text_up = 0;
+    g_field_item_card_drawn = 0;
+    if (!plain_field()) {
+        g_field_text_up = field_text(c, &f);
+    }
+    if (field_item_show(c, &f) || field_mon_show(c, &f)) {
+        /* the game's cut-in freezes its screen (a capture behind its 3D)
+         * and flashes it white: the world holds its last wide picture from
+         * the cut-in's start instead, under ours, so the kept picture is
+         * never the white flash */
+        view->hide_2d = 1;
+        view->cap_mix = 0;
+        view->hold_world = 1;
+    } else if (field_cutin_other(&f)) {
+        /* another cut-in (a VS banner) */
+        field_cutin_view(view, &f, cw, ch);
+    }
+    choosing = !plain_field() && field_choices(c, in, &f);
+    if (g_field_shortcut_open || field_shortcut_any(&f)) {
+        /* the game's own list on its screen: hidden for as long as the shortcut's events run, also while the
+         * list slides in before ours shows, out after B, and while the field fades to a chosen screen (#72) */
+        view->hide_2d = 1;
+    }
+    if (choosing) {
+        /* a choice list is open: its own clicks (field_choices) */
+    } else if (GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0) {
+        /* An event (a talk, a scene): the game's speech bubbles go on
+         * with A or B only (FIELD_MSGBG_KeyWaitCheckAdvance), so a click
+         * on the world is A and a right click is B. */
+        EidosUiRect all = { 0, 0, cw, ch };
+
+        if (eidos_ui_hit(all) & EIDOS_UI_CLICK) {
+            eidos_ui_press(BW_KEY_A, 4);
+        } else if (field_right_click(in)) {
+            eidos_ui_press(BW_KEY_B, 4);
+        }
+    }
+    field_stick(c, in, bh - g_bar_slide,
+                GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0);
+    /* Opening and closing the menu are events too: right after the menu
+     * the bar is simply there, fading in with the menu fading out. */
+    if (in->frame - g_field_menu_last_frame <= 90u || g_field_shortcut_open || field_shortcut_event(&f)) {
+        g_bar_slide = 0;                /* the shortcut list hangs from the bar */
+    } else if (field_intro_showing()) {
+        /* the C-Gear's start-up comes down from the bar, scene or not */
+        g_bar_slide = g_bar_slide > 3 ? g_bar_slide - 3 : 0;
+    } else if (choosing || g_field_text_up || (GAMESYSTEM_IsEventActive != NULL
+                                               && GAMESYSTEM_IsEventActive(f.gs) != 0)) {
+        /* a list or a text box (the Union Room's talks run with no
+         * event; its battle rule card stands at the top of the screen):
+         * the bar makes room for them too */
+        g_bar_slide = g_bar_slide + 3 < bh + 1 ? g_bar_slide + 3 : bh + 1;
+    } else {
+        g_bar_slide = g_bar_slide > 2 ? g_bar_slide - 2 : 0;
+    }
+    if (g_bar_slide >= bh + 1) {
+        return;
+    }
+
+    /* The place and the time, from the game. */
+    zone = rd16(f.fm, 0xD8);
+    place[0] = '\0';
+    if (ZONEDATA_GetPlaceNameId != NULL) {
+        msg_text(0x59, ZONEDATA_GetPlaceNameId(zone), place, (int)sizeof(place));
+        if (getenv("EIDOS_UI_FIELD_DEBUG") != NULL && (in->frame % 100) == 0) {
+            fprintf(stderr, "eidos: ui field: zone %u place id %u '%s'\n", zone,
+                    ZONEDATA_GetPlaceNameId(zone), place);
+        }
+    }
+    if (GF_STANDARD_GetCachedTime != NULL) {
+        GF_STANDARD_GetCachedTime(t3);
+        have_time = t3[0] < 24 && t3[1] < 60;
+    }
+    if (!have_time) {
+        time_t tt = time(NULL);
+        struct tm tmb;
+        struct tm *tmv = bw_localtime((long long)tt, &tmb) == 0 ? &tmb : NULL;
+
+        if (tmv != NULL) {
+            t3[0] = (u32)tmv->tm_hour;
+            t3[1] = (u32)tmv->tm_min;
+            t3[2] = (u32)tmv->tm_sec;
+        }
+    }
+    snprintf(clock, sizeof(clock), "%02u", t3[0] % 100u);
+    snprintf(s_m, sizeof(s_m), "%02u", t3[1] % 100u);
+    g_field_cgear_panel = f.mode == 0 ? (void *)f.panel : NULL;
+    if (f.panel != NULL && (f.mode == 0 || f.mode == 8)) {
+        comm = f.panel[0x45A] != 0;
+        last_cmd = (int)rd32(f.panel, 0x218);
+    }
+
+    /* The bar. */
+    ui_push(c, 0, -g_bar_slide, &saved_clip);
+    bar.x = 0;
+    bar.y = 0;
+    bar.w = cw;
+    bar.h = bh;
+    st_bar = eidos_ui_hit(bar);
+    if (ui_theme_active()->strip != NULL) {
+        ui_theme_active()->strip(c, 0, cw, bh, 0, (st_bar & EIDOS_UI_HOVER) != 0);
+    } else {
+        ui_fill(c, 0, 0, cw, bh, UI_INK, st_bar & EIDOS_UI_HOVER ? 205 : 170);
+        ui_fill(c, 0, bh, cw, 1, UI_EDGE, 200);
+    }
+
+    /* The time on its slanted tab in the middle, Menu right of it, Item
+     * and the C-Gear left of it: the buttons keep their places whatever
+     * the width, and never run under the time.  Buttons come before the
+     * bar's own click, so a click on one is not also a click on the bar. */
+    tab_w = ui_text_w("00:00", UI_FONT_LARGE) + 24;
+    tab_l = cw / 2 - tab_w / 2;
+    tab_r = cw / 2 + tab_w / 2;
+    st = 0;
+    if (g_field_bar_bare) {
+        st_bar = 0;
+        g_field_show_cgear = 0;
+        g_show_tracker = 0;
+    } else {
+        /* with the Dowsing Machine on, X puts it away and no menu opens */
+        const char *menu = f.mode == 6 ? "Close" : "Menu";
+
+        x = tab_r + 6 + small_button_w(menu, "X");
+        st = field_small_button(c, &x, 0, menu, bh, "X");
+    }
+    if (st & EIDOS_UI_CLICK) {
+        open_menu = 1;
+    }
+    if (st & EIDOS_UI_HOVER) {
+        st_bar = 0;
+    }
+    /* the Tracker, right of Menu, while a mod tracks this game */
+    tracker_w = 0;
+    if (!g_field_bar_bare && ui_tracker_available()) {
+        int tst;
+
+        tracker_w = small_button_w("Tracker", NULL) + 4;
+        x = tab_r + 6 + small_button_w("Menu", "X") + tracker_w;
+        tst = field_small_button(c, &x, 0, "Tracker", bh, NULL);
+        if (tst & EIDOS_UI_CLICK) {
+            /* the button unfolds the sheet, and folds it again */
+            g_show_tracker = !g_show_tracker;
+            if (g_show_tracker) {
+                g_field_show_cgear = 0;
+                ui_tracker_open();
+                eidos_ui_sound(0x54C);
+            } else {
+                eidos_ui_sound(0x551);
+            }
+        }
+        if (tst & EIDOS_UI_HOVER) {
+            st_bar = 0;
+        }
+    }
+
+    /* the right group, from the right edge: the battery and the three
+     * link lights, their names only while they clear Menu */
+    x = cw - 6 - c->safe_r;     /* clear of a phone's notch and corners */
+    battery(c, x - 17, 3);
+    x -= 24;
+    {
+        static const char *const names[3] = { "WIRELESS", "ONLINE", "IR" };
+        int lit[3];
+        int i, named = wide, need = 0;
+
+        for (i = 0; i < 3; i++) {
+            need += ui_text_w(ui_tr(names[i]), UI_FONT_SMALL) + 13;
+        }
+        if (x - need < tab_r + 6 + small_button_w("Menu", "X") + tracker_w + 8) {
+            named = 0;
+        }
+        lit[0] = comm;
+        lit[1] = comm && last_cmd == 5;
+        lit[2] = comm && last_cmd == 1;
+        for (i = 0; i < 3; i++) {
+            int tw = named ? ui_text_w(ui_tr(names[i]), UI_FONT_SMALL) : 0;
+            int ty = ui_text_y(bh, UI_FONT_SMALL);
+
+            x -= tw;
+            if (named) {
+                ui_text(c, x, ty, ui_tr(names[i]), lit[i] ? UI_WHITE : UI_EDGE2, -1, UI_FONT_SMALL, 1);
+            }
+            x -= 7;
+            ui_fill(c, x, bh / 2 - 1, 3, 3, lit[i] ? UI_CYAN : UI_EDGE2, 255);
+            x -= 6;
+        }
+    }
+
+    /* left of the time: Y, the registered item (the Bicycle, the Dowsing
+     * Machine: a touch screen has no key for it), then the C-Gear */
+    x = tab_l - 6;
+    st = g_field_bar_bare ? 0 : field_small_button(c, &x, 0, "Item", bh, "Y");
+    g_field_item_btn_x = x;
+    g_field_item_btn_bh = bh;
+    if (st & EIDOS_UI_CLICK) {
+        use_item = 1;
+    }
+    if (st & EIDOS_UI_HOVER) {
+        st_bar = 0;
+    }
+    if (f.mode == 0 || f.mode == 8) {           /* this save has a C-Gear */
+        /* a narrow window (an iPad): when the place name would not fit
+         * beside the full button, the button is the C-Gear's mark alone */
+        int name_room = x - small_button_w("C-GEAR", NULL) - 4 - 2 - (14 + c->safe_l);
+
+        if (ui_text_w(place, UI_FONT_LARGE) > name_room) {
+            st = field_cgear_mark_button(c, &x, bh);
+        } else {
+            st = field_small_button(c, &x, 0, "C-GEAR", bh, NULL);
+        }
+        g_field_cgear_btn_x = x + 4;
+        if (st & EIDOS_UI_CLICK) {
+            g_field_show_cgear = g_field_show_cgear ? 0 : 1;
+            g_show_tracker = 0;             /* one sheet at a time */
+            st_bar = 0;
+        } else if (st & EIDOS_UI_HOVER) {
+            st_bar = 0;
+        }
+    }
+
+    /* the left: the cursor mark and the place, cut off before the
+     * buttons */
+    {
+        EidosUiRect saved;
+        int i, px = 14 + c->safe_l;
+
+        for (i = 0; i < 4; i++) {
+            ui_fill(c, 5 + c->safe_l + i, 4 + i, 1, 9 - 2 * i, UI_CYAN, 255);
+        }
+        if (strcmp(place, g_bar_name) != 0) {
+            if (g_bar_name[0] != '\0') {
+                snprintf(g_bar_prev, sizeof g_bar_prev, "%s", g_bar_name);
+                g_bar_fade = 0;
+            }
+            snprintf(g_bar_name, sizeof g_bar_name, "%s", place);
+        }
+        if (x - 2 > px) {
+            const char *shown = place;
+            int a = 255;
+
+            if (g_bar_fade < NAME_OUT + NAME_IN) {
+                shown = g_bar_fade < NAME_OUT ? g_bar_prev : place;
+                a = g_bar_fade < NAME_OUT ? 255 - (int)(g_bar_fade * 255u / NAME_OUT)
+                                          : (int)((g_bar_fade - NAME_OUT) * 255u / NAME_IN);
+                g_bar_fade++;
+            }
+            /* a name still too long for the room takes the small font */
+            int font = ui_text_w(shown, UI_FONT_LARGE) > x - 2 - px ? UI_FONT_SMALL : UI_FONT_LARGE;
+
+            ui_push(c, 0, 0, &saved);
+            ui_clip(c, px, 0, x - 2 - px, bh);
+            ui_text(c, px, ui_text_y(bh, font), shown, mix_rgb(UI_WHITE, BAR_INK, a),
+                    a < 128 ? (s32)BAR_INK : (s32)UI_EDGE, font, 1);
+            ui_pop(c, 0, 0, &saved);
+        }
+    }
+    /* the middle: the time on its slanted tab */
+    field_bar_trapezoid(c, cw / 2, tab_w, bh - 1, st_bar & EIDOS_UI_HOVER);
+    {
+        /* Clock: hours and minutes at fixed anchored positions so the
+         * digits never drift when the colon blinks.  The colon sits at
+         * the centre of the tab; h is to its left, m to its right. */
+        int colon_w = ui_text_w(":", UI_FONT_LARGE);
+        int h_w     = ui_text_w(clock, UI_FONT_LARGE);
+        int cy      = ui_text_y(bh - 1, UI_FONT_LARGE);
+        int colon_x = cw / 2 - colon_w / 2;
+        int h_x     = colon_x - h_w;          /* (the letters' own spacing, as "12:34" in one piece) */
+        int m_x     = colon_x + colon_w;
+
+        ui_text(c, h_x, cy, clock, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+        ui_text(c, m_x, cy, s_m,   UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+        if ((t3[2] & 1u) == 0) {
+            ui_text(c, colon_x, cy, ":", UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+        }
+    }
+    ui_pop(c, 0, -g_bar_slide, &saved_clip);
+    if (g_bar_slide > 0) {
+        return;                             /* no clicks while it moves     */
+    }
+    if (g_show_tracker) {
+        /* the Tracker: a sheet unfolding from the bar, the keys its own
+         * until B */
+        if (ui_tracker_run(c, in, cw, ch, bh) || field_right_click(in)) {
+            g_show_tracker = 0;
+        }
+        return;                             /* the bar's clicks wait        */
+    }
+    if (field_intro_showing()) {
+        field_cgear_intro_sheet(c, in, cw, bh);
+        if (g_field_intro_fold > 0) {
+            g_field_intro_fold--;
+        }
+        return;                             /* no clicks while it shows     */
+    }
+    if (g_field_show_cgear == 1) {
+        static u32 prev_b;
+        int b = (in->buttons & BW_KEY_B) != 0;
+        int what = field_cgear_drop(c, in, cw, bh, comm, comm && last_cmd == 5, comm ? 15 : 0);
+
+        if (what == 1 || field_right_click(in) || (b && !prev_b)) {
+            g_field_show_cgear = 0;
+        }
+        prev_b = (u32)b;
+        return;                             /* the bar's clicks wait        */
+    }
+    if ((st_bar & EIDOS_UI_CLICK) || open_menu) {
+        eidos_ui_press(BW_KEY_X, 10);
+    }
+    if (use_item) {
+        eidos_ui_press(BW_KEY_Y, 10);
+    }
+}
+
+static void field_reset(void)
+{
+    g_field_show_cgear = 0;
+    g_show_tracker = 0;
+    g_field_intro_t = -1;
+    g_field_intro_fold = 0;
+    g_field_intro_done = 0;
+    g_bar_slide = BAR_HIDDEN;
+    g_field_stick.on = 0;
+}
+
+static const EidosUiRecipe recipe_field = {
+    "field", field_match, field_run, field_reset, 0
+};
+extern u16 bw_io_read16(u32 addr) WEAK;
+
+const EidosUiRecipe *const ui_recipes_field[] = { &field_recipe_menu, &recipe_field, &field_recipe_lower };
+const u32 ui_recipes_field_count = 3;

@@ -20,7 +20,7 @@
  * HALL_OF_FAME_StateTrainerScene.  The wait after the bands' words (the
  * game's step 7) is 90 frames, not the game's 300: the one-screen
  * interface shows the whole party around the trainer when that wait is
- * over (engine/ui/recipe_menus.c, hof_team), where the game starts its
+ * over (engine/ui/menus/, hof_team), where the game starts its
  * parade of one Pokemon at a time.  The parade still runs, unseen (the
  * interface draws the scene), at the game's own waits.  The rest is the
  * game's, line for line (a wait ends when its counter has reached the

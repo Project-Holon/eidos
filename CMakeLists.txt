@@ -908,6 +908,7 @@ eidos_dsaddr(BW_MATCHED_SOURCES ${BW_MATCHED_SOURCES})
 # No SDL, no third-party code, standard library only.
 #
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/world_sources.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/ui_sources.cmake)
 set(BW_ENGINE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/lzss.c       # LZ77/LZ11 containers
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/resources.c  # NCGR/NCLR/NCER/NANR/NMCR
@@ -1251,7 +1252,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sdlgpu3d.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sdlgpu2d.c
         # the one-screen layout: scenes, recipes, the interface kit
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui.c
+        ${EIDOS_CORE_UI_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipes.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_settings.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_multiplayer.c
@@ -1259,34 +1260,35 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/touchpad.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ds_map.c         # a DS screen's map from the game's data
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/popup.c         # a mod's pop-up (mod API 7)
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_title.c
+        ${EIDOS_TITLE_UI_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_mystery.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_battle.c
+        ${EIDOS_BATTLE_UI_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/weather_layer.c     # the field's weather over a battle view
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bweather.c       # ... replayed from the game's weather kinds
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_bag.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_shop.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_dex.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_party.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_menus.c
+        ${EIDOS_MENU_SOURCES}                               # cmake/ui_sources.cmake
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_pc.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/pc_box.c         # the PC boxes' own program (#78)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_input.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_keyboard.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_field.c
+        ${EIDOS_FIELD_UI_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/item_show.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/choice_list.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/textbox.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_starter.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_musical.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/kit.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/game_state.c        # which program the game runs
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/game_text.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_debug.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_plasma.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw_kit.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
@@ -2899,14 +2901,13 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw_kit.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_icons.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_sprites.c)
-    # the kit's own copy: the interface layer it calls into (engine/ui/ui.c)
+    # the kit's own copy: the interface layer it calls into (engine/ui/core/)
     # is the game's, so the editor answers its two hooks itself
     target_include_directories(eidos_spots PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world
@@ -3273,7 +3274,7 @@ endif()
 # The one-screen interface's sounds play on the game's own main thread:
 # PM_VOICE_StopFinished runs once a frame in the game's frame loop
 # (GFL_USE_UpdateFrameSubsystems, right after the sound update), and the
-# interface's queued sounds go through it first (engine/ui/ui.c,
+# interface's queued sounds go through it first (engine/ui/core/,
 # eidos_ui_game_frame).  GNU ld only, and only with the game's boot.
 if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
     target_link_options(eidos_boot PRIVATE "-Wl,--wrap=PM_VOICE_StopFinished")
@@ -3560,6 +3561,8 @@ add_test(NAME test_ui_kit COMMAND test_ui_kit ${BW_DATA_ROOT_ABS})
 # UI_INPUT_OUT names a directory.
 add_executable(test_ui_input ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_input.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_input.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/game_state.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/game_text.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/kit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/touchpad.c

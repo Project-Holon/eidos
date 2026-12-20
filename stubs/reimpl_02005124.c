@@ -228,7 +228,7 @@ static void nitromain_init_part(void)
     func_0200523C();
 }
 
-/* The one-screen interface's game-thread work (engine/ui/ui.c): the sounds
+/* The one-screen interface's game-thread work (engine/ui/core/): the sounds
  * it asked for.  Port glue, not part of NitroMain: the interface runs on
  * the frame thread, and the sound system may only be called from the
  * game's own thread. */

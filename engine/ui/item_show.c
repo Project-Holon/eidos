@@ -12,7 +12,7 @@
  * turns on its upright axis, two bursts of stars, a gentle bob; then the
  * light squashes into a streak that runs down and becomes the item card's
  * panel while the item shrinks into the card's well, and the name and the
- * pocket slide in.  The card it ends as is the one recipe_field.c's
+ * pocket slide in.  The card it ends as is the one engine/ui/field/'s
  * item_card draws over the "obtained" message, at the same place, so the
  * message opens under a card that was already there.
  *
@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
 #include "theme.h"
 #include "item_show.h"
 #include "port.h"
@@ -591,9 +592,6 @@ static const u8 *find_magic(const u8 *p, u32 n, const char *m)
     }
     return NULL;
 }
-
-static u32 le16(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8; }
-static u32 le32(const u8 *p) { return le16(p) | le16(p + 2) << 16; }
 
 static void badges_load(void)
 {

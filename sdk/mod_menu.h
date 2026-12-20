@@ -198,7 +198,7 @@ int bw_mod_menu_unavailable_at(u32 index);
 const char *bw_mod_menu_about_at(u32 index, int what);
 
 /* The game's own mod manager (the MODS button of the title menu,
- * engine/ui/recipe_title.c) is offered: the start option --mods.  A game
+ * engine/ui/title/) is offered: the start option --mods.  A game
  * the desktop launcher starts does not pass it (the launcher manages the
  * mods there); a phone or a console always does (host/main.c). */
 void bw_mod_menu_set_manager(int on);

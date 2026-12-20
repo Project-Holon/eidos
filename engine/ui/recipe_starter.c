@@ -25,6 +25,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
+#include "game_text.h"
+#include "game_state.h"
 #include "ui.h"
 #include "kit.h"
 #include "ui_lang.h"
@@ -57,7 +60,6 @@
 #define PW_TASKMENU     0x264u          /* the YES / NO menu                 */
 
 extern int bw_overlay_is_loaded(u32 id) PS_WEAK;
-extern void *bw_dsref__GameSystemGlobal PS_WEAK;
 extern void *bw_dsref_ov223_d_021BC710 PS_WEAK;     /* the three species */
 extern void *bw_dsref_ov223_d_021BC730 PS_WEAK;     /* their captions' message numbers */
 extern u8   APP_TASKMENU_GetCursorPos(const void *menu) PS_WEAK;
@@ -69,16 +71,6 @@ static int g_last_sub = -1;            /* the game's state last frame      */
 static const int g_ball_x[3] = { 66, 128, 189 };
 static const int g_ball_y[3] = { 96, 66, 96 };
 #define BALL_R          32
-
-static u32 rd32(const void *p, u32 off)
-{
-    return *(const u32 *)((const u8 *)p + off);
-}
-
-static void *rdp(const void *p, u32 off)
-{
-    return (void *)(uintptr_t)rd32(p, off);
-}
 
 static int debug_on(void)
 {
@@ -103,10 +95,10 @@ static void *psel_work(int *outer)
 {
     void *gs, *ps, *cur;
 
-    if (!PS_GAME || &bw_dsref__GameSystemGlobal == NULL || bw_dsref__GameSystemGlobal == NULL) {
+    if (!PS_GAME || ui_game_system() == NULL) {
         return NULL;
     }
-    gs = *(void **)bw_dsref__GameSystemGlobal;
+    gs = ui_game_system();
     ps = gs != NULL ? rdp(gs, 0x08) : NULL;
     cur = ps != NULL ? rdp(ps, 0x08) : NULL;
     if (cur == NULL || rd32(cur, 0x04) != PSEL_OVERLAY || rd32(cur, 0x08) < 2u) {
@@ -126,46 +118,10 @@ static int species_of(int ball)
     return dflt[ball];
 }
 
-static int put_utf8(char *o, int at, int cap, u32 u)
-{
-    if (u < 0x80u && at + 1 < cap) {
-        o[at++] = (char)u;
-    } else if (u < 0x800u && at + 2 < cap) {
-        o[at++] = (char)(0xC0u | (u >> 6));
-        o[at++] = (char)(0x80u | (u & 0x3Fu));
-    } else if (u >= 0x800u && at + 3 < cap) {
-        o[at++] = (char)(0xE0u | (u >> 12));
-        o[at++] = (char)(0x80u | ((u >> 6) & 0x3Fu));
-        o[at++] = (char)(0x80u | (u & 0x3Fu));
-    }
-    return at;
-}
-
-/* The game's message as one line of UTF-8 (its line breaks become spaces,
- * the kit wraps by itself). */
+/* The game's message as one line of UTF-8 (the kit wraps by itself). */
 static void strbuf_text(void *sb, char *out, int cap)
 {
-    u16 u[128];
-    int i, at = 0;
-
-    out[0] = '\0';
-    if (sb == NULL || STRBUF_ToChars == NULL) {
-        return;
-    }
-    memset(u, 0xFF, sizeof u);
-    STRBUF_ToChars(sb, u, 127);
-    u[127] = 0xFFFFu;
-    for (i = 0; i < 127 && u[i] != 0xFFFFu; i++) {
-        u32 ch = u[i];
-
-        if (ch == 0xFFFEu || ch == 0xE000u) {
-            ch = ' ';
-        } else if (ch >= 0xD800u && ch <= 0xF8FFu) {
-            continue;
-        }
-        at = put_utf8(out, at, cap, ch);
-    }
-    out[at] = '\0';
+    (void)ui_strbuf_utf8(sb, out, cap, 0);
 }
 
 /* A string of the game's own message bank for this scene (PselWork
@@ -411,7 +367,7 @@ static void caption_line(void *w, int ball, char *out, int cap)
             i += 2 + u[i + 2];
             continue;
         }
-        at = put_utf8(out, at, cap, u[i]);
+        at = ui_utf8_put(out, at, cap, u[i]);
     }
     while (at > 0 && out[at - 1] == ' ') {
         at--;

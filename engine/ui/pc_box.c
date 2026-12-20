@@ -124,7 +124,7 @@ extern void  WIPE_SYS_Start(void *divisionMode, u32 mainPattern, u32 subPattern,
                             u32 heapId);
 extern u32   WIPE_SYS_EndCheck(void);
 
-/* the one-screen layout is on (engine/ui/ui.c) */
+/* the one-screen layout is on (engine/ui/core/) */
 extern int eidos_ui_enabled(void);
 
 /* the mod events (sdk/mod_event_mon.c, sdk/mod_event.c) */

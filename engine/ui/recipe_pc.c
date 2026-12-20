@@ -51,6 +51,8 @@
 #include <string.h>
 #include <stdint.h>
 
+#include "game_mem.h"
+#include "game_text.h"
 #include "ui.h"
 #include "ui_lang.h"
 #include "kit.h"
@@ -73,9 +75,6 @@ extern u32 POKE_TOOL_IsBoxShiny(void *boxMon) PC_WEAK;
 
 #define SLOT_PARTY0 PCB_SLOT_PARTY0
 #define SLOT_COUNT  PCB_SLOT_COUNT
-
-static u32 rd32(const u8 *p) { return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24); }
-static u16 rd16(const u8 *p) { return (u16)((u32)p[0] | ((u32)p[1] << 8)); }
 
 /* ------------------------------------------------------------------ */
 /* The game's texts (message archive a/0/0/2)                           */
@@ -103,187 +102,24 @@ enum {
     B10_NOT_SLEEPY = 51, B10_LOCKED = 53, B10_LOCKED_ITEMS = 54, B10_PLACE = 17
 };
 
-typedef struct PcBank {
-    u8   *data;
-    u32   size;
-    u32   count;
-    char **cache;           /* one UTF-8 string per entry, made on first use */
-    int   tried;
-} PcBank;
-
-static PcBank g_bank[TXT_COUNT];
-static BwArcFile g_msg_arc;
-static int g_msg_state;     /* 0 not tried, 1 open, -1 failed */
-
-static int utf8_put(char *d, u32 cp)
-{
-    if (cp < 0x80) {
-        d[0] = (char)cp;
-        return 1;
-    }
-    if (cp < 0x800) {
-        d[0] = (char)(0xC0 | (cp >> 6));
-        d[1] = (char)(0x80 | (cp & 63));
-        return 2;
-    }
-    d[0] = (char)(0xE0 | (cp >> 12));
-    d[1] = (char)(0x80 | ((cp >> 6) & 63));
-    d[2] = (char)(0x80 | (cp & 63));
-    return 3;
-}
-
-static void bank_load(int b)
-{
-    PcBank *k = &g_bank[b];
-    long n;
-
-    k->tried = 1;
-    if (g_msg_state == 0) {
-        g_msg_state = bw_arc_open(&g_msg_arc, "a/0/0/2") == 0 ? 1 : -1;
-    }
-    if (g_msg_state != 1 || k_bank_member[b] >= g_msg_arc.count) {
-        return;
-    }
-    n = bw_arc_member_size(&g_msg_arc, k_bank_member[b]);
-    if (n < 20) {
-        return;
-    }
-    k->data = (u8 *)malloc((size_t)n);
-    if (k->data == NULL) {
-        return;
-    }
-    if (bw_arc_read_member(&g_msg_arc, k_bank_member[b], k->data, (u32)n) != n) {
-        free(k->data);
-        k->data = NULL;
-        return;
-    }
-    k->size = (u32)n;
-    k->count = rd16(k->data + 2);
-    k->cache = (char **)calloc(k->count != 0 ? k->count : 1, sizeof(char *));
-}
-
-static u16 rotl3(u16 k)
-{
-    return (u16)((k << 3) | (k >> 13));
-}
-
-/*
- * Entry idx of the bank as UTF-8; "" when it is missing.  A line break is a
- * space.  Of the control codes (F000, kind, count, arguments) the word-set
- * tags (kinds 0x01xx: a Pokemon's name, an item's) are kept as two bytes,
- * 0x01 and the kind's low byte plus one, which pc_fmt fills in; the others
- * are left out.
- */
+/* Entry idx of the bank on one line; "" when it is missing. */
 static const char *pc_text(int b, u32 idx)
 {
-    static u32 gen;
-    PcBank *k = &g_bank[b];
-    u32 sect, off, len, i, o = 0;
-    const u8 *e;
-    u16 key;
-    char *s;
-
-    if (gen != eidos_ui_data_generation()) {
-        /* another game's data: its own text, from its own archive */
-        int q;
-
-        gen = eidos_ui_data_generation();
-        for (q = 0; q < TXT_COUNT; q++) {
-            if (g_bank[q].cache != NULL) {
-                for (i = 0; i < g_bank[q].count; i++) {
-                    free(g_bank[q].cache[i]);
-                }
-                free(g_bank[q].cache);
-            }
-            free(g_bank[q].data);
-            memset(&g_bank[q], 0, sizeof g_bank[q]);
-        }
-        if (g_msg_state == 1) {
-            bw_arc_close(&g_msg_arc);
-        }
-        g_msg_state = 0;
-    }
-    if (!k->tried) {
-        bank_load(b);
-    }
-    if (k->data == NULL || k->cache == NULL || idx >= k->count) {
-        return "";
-    }
-    if (k->cache[idx] != NULL) {
-        return k->cache[idx];
-    }
-    sect = rd32(k->data + 12);
-    e = k->data + sect + 4 + 8 * idx;
-    off = sect + rd32(e);
-    len = rd16(e + 4);
-    if ((u64)off + 2ull * len > k->size) {
-        return "";
-    }
-    s = (char *)malloc(len * 3 + 1);
-    if (s == NULL) {
-        return "";
-    }
-    key = (u16)((idx + 3u) * 0x2983u);
-    for (i = 0; i < len; i++) {
-        u16 u = (u16)(rd16(k->data + off + 2 * i) ^ key);
-
-        key = rotl3(key);
-        if (u == 0xFFFF) {
-            break;
-        }
-        if (u == 0xF000 && i + 2 < len) {
-            /* a control code: the kind, the argument count, the arguments */
-            u16 kind = (u16)(rd16(k->data + off + 2 * (i + 1)) ^ key), n;
-            u32 skip, j;
-
-            n = (u16)(rd16(k->data + off + 2 * (i + 2)) ^ rotl3(key));
-            if ((kind & 0xFF00) == 0x0100) {
-                s[o++] = 1;
-                s[o++] = (char)((kind & 0xFF) + 1);
-            }
-            skip = 2 + n;
-            for (j = 0; j < skip && i + 1 < len; j++) {
-                key = rotl3(key);
-                i++;
-            }
-            continue;
-        }
-        if (u == 0xFFFE) {
-            s[o++] = ' ';
-            continue;
-        }
-        o += (u32)utf8_put(s + o, u);
-    }
-    s[o] = '\0';
-    k->cache[idx] = s;
-    return s;
+    return ui_game_line(2, (int)k_bank_member[b], idx);
 }
 
-/* A text with its word-set tags filled: tag 0x0102 (a Pokemon's name) with
- * `name`, 0x0109 (an item's name) with `item`. */
-static const char *pc_fmt(char *out, int cap, const char *src, const char *name, const char *item)
+/* The same with its tags filled: a Pokemon's name, an item's. */
+static const char *pc_fmt(char *out, int cap, int b, u32 idx, const char *name, const char *item)
 {
-    int o = 0;
+    const UiTextTags tags = { .pokemon = name, .item = item };
 
-    while (*src != '\0' && o < cap - 1) {
-        if (*src == 1 && src[1] != '\0') {
-            const char *w = src[1] == 0x03 ? name : src[1] == 0x0A ? item : "";
-
-            while (w != NULL && *w != '\0' && o < cap - 1) {
-                out[o++] = *w++;
-            }
-            src += 2;
-            continue;
-        }
-        out[o++] = *src++;
-    }
-    out[o] = '\0';
+    (void)ui_bank_text(2, (int)k_bank_member[b], idx, out, cap, 0, &tags);
     return out;
 }
 
 static const char *prompt(char *out, int cap, int id, const char *name, const char *item)
 {
-    return pc_fmt(out, cap, pc_text(TXT_PROMPT, (u32)id), name, item);
+    return pc_fmt(out, cap, TXT_PROMPT, (u32)id, name, item);
 }
 
 /* ------------------------------------------------------------------ */
@@ -301,16 +137,6 @@ typedef struct PcMon {
     int  type1, type2;
     char nick[48];
 } PcMon;
-
-static void name_utf8(const u16 *u, int n, char *out, int cap)
-{
-    int i, o = 0;
-
-    for (i = 0; i < n && u[i] != 0xFFFF && u[i] != 0 && o + 4 < cap; i++) {
-        o += utf8_put(out + o, u[i]);
-    }
-    out[o] = '\0';
-}
 
 /* The Pokemon at a place (slots 0..29 of `box`, 30..35 the party); `full`
  * reads what the details need. */
@@ -339,7 +165,7 @@ static int pc_mon(int slot, int box, int full, PcMon *m)
     m->mark = (int)POKE_TOOL_GetBoxValue(bm, 0x0B, 0);
     memset(name, 0xFF, sizeof(name));
     (void)POKE_TOOL_GetBoxValue(bm, 0x74, (uintptr_t)name);
-    name_utf8(name, 11, m->nick, (int)sizeof(m->nick));
+    (void)ui_utf8(name, 11, m->nick, (int)sizeof(m->nick), 0);
     if (pp != NULL && POKE_TOOL_GetPartyValue != NULL) {
         m->hp = (int)POKE_TOOL_GetPartyValue(pp, 0xA0, 0);
         m->maxhp = (int)POKE_TOOL_GetPartyValue(pp, 0xA1, 0);
@@ -365,7 +191,7 @@ static void box_title(int box, char *out, int cap)
     u16 u[24];
 
     if (pcbox_box_name(box, u, 24)) {
-        name_utf8(u, 20, out, cap);
+        (void)ui_utf8(u, 20, out, cap, 0);
     } else {
         out[0] = '\0';
     }
@@ -393,11 +219,6 @@ typedef struct PcLay {
     int hint_y;
 } PcLay;
 
-static int clampi(int v, int lo, int hi)
-{
-    return v < lo ? lo : v > hi ? hi : v;
-}
-
 /*
  * The proportions at any size: the party about a quarter of the width, the
  * box as large as the height allows, the details a little less than a
@@ -418,9 +239,9 @@ static void pc_layout(PcLay *l, int cw, int ch, int bar_h)
     l->y1 = ch - 21;
     avail = cw - 2 * m - 2 * gap;
     l->bh = l->y1 - l->y0;
-    pw_want = clampi(avail * 24 / 100, 104, 176);
-    dw_min = clampi(avail * 27 / 100, 112, 220);
-    dw_max = clampi(avail * 32 / 100, 112, 260);
+    pw_want = ui_clamp(avail * 24 / 100, 104, 176);
+    dw_min = ui_clamp(avail * 27 / 100, 112, 220);
+    dw_max = ui_clamp(avail * 32 / 100, 112, 260);
     l->pitch = (avail - pw_want - dw_min - 12) / 6;
     ph = (l->bh - 4 - 18 - 3 - 20 - 3 - 25) / 5;
     l->show_strip = ph >= 28;
@@ -430,7 +251,7 @@ static void pc_layout(PcLay *l, int cw, int ch, int bar_h)
     if (ph < l->pitch) {
         l->pitch = ph;
     }
-    l->pitch = clampi(l->pitch, 20, 48);
+    l->pitch = ui_clamp(l->pitch, 20, 48);
     l->bw = 6 * l->pitch + 12;
     l->pw = pw_want;
     l->dw = avail - l->pw - l->bw;
@@ -441,7 +262,7 @@ static void pc_layout(PcLay *l, int cw, int ch, int bar_h)
         l->dw += spare - spare / 2;
     }
     if (ui_theme_active_has_frame()) {
-        int tray = clampi(cw * 8 / 100, 40, 58), dmin = clampi(cw * 30 / 100, 150, 280);
+        int tray = ui_clamp(cw * 8 / 100, 40, 58), dmin = ui_clamp(cw * 30 / 100, 150, 280);
 
         l->y1 = ch - bar_h - 5;
         l->bh = l->y1 - l->y0;
@@ -454,7 +275,7 @@ static void pc_layout(PcLay *l, int cw, int ch, int bar_h)
         if (ph < l->pitch) {
             l->pitch = ph;
         }
-        l->pitch = clampi(l->pitch, 22, 64);
+        l->pitch = ui_clamp(l->pitch, 22, 64);
         l->bw = 6 * l->pitch + 12;
         l->pw = tray;
         l->dw = cw - 2 * m - 2 * gap - tray - l->bw;
@@ -471,8 +292,8 @@ static void pc_layout(PcLay *l, int cw, int ch, int bar_h)
     l->dx = l->bx + l->bw + gap;
     l->dh = l->bh - 34;
     l->chip_y = l->y0 + l->dh + 4;
-    l->row_h = clampi((l->bh - 5 * 4) / 6, 30, 46);
-    l->row_gap = clampi((l->bh - 6 * l->row_h) / 5, 0, 10);
+    l->row_h = ui_clamp((l->bh - 5 * 4) / 6, 30, 46);
+    l->row_gap = ui_clamp((l->bh - 6 * l->row_h) / 5, 0, 10);
 }
 
 static int pc_row_y(const PcLay *l, int i)
@@ -1460,7 +1281,7 @@ static void list_choose(int i, u32 frame)
         /* (a wrong one cannot be taken back once the game is saved) */
         eidos_ui_sound(SE_DECIDE);
         g_egg_pick = act - LA_MON0;
-        list_begin(pc_fmt(t, sizeof(t), pc_text(TXT_PARTY, BP_DO_WHAT), pc_text(TXT_SPECIES, (u32)g_egg_pick), ""),
+        list_begin(pc_fmt(t, sizeof(t), TXT_PARTY, BP_DO_WHAT, pc_text(TXT_SPECIES, (u32)g_egg_pick), ""),
                    slot, box);
         list_add(act_label(LA_CONFIRM), LA_CONFIRM, 1);
         list_add(act_label(LA_CANCEL), LA_CANCEL, 1);
@@ -1648,7 +1469,7 @@ static void poll_answers(u32 frame)
     case PCB_REQ_EGG_AS:
         if (code == PCB_OK) {
             eidos_ui_cry((u32)g_egg_pick);
-            pc_say(pc_fmt(buf, sizeof(buf), pc_text(TXT_PARTY, BP_HEALTHY), g_req_name, ""), 0, frame);
+            pc_say(pc_fmt(buf, sizeof(buf), TXT_PARTY, BP_HEALTHY, g_req_name, ""), 0, frame);
         } else {
             eidos_ui_sound(SE_REFUSE);
         }
@@ -1760,7 +1581,7 @@ static void pc_nav(int key)
         if (key == BW_KEY_UP) {
             f = r > 0 ? f - 6 : (c < 2 ? FOC_BOX_PREV : c < 4 ? FOC_BOX_NAME : FOC_BOX_NEXT);
         } else if (key == BW_KEY_DOWN) {
-            f = r < 4 ? f + 6 : pips > 0 ? FOC_PIP0 + clampi(cur_box() / 12 * 12 + c * 2, 0, pips - 1) : f;
+            f = r < 4 ? f + 6 : pips > 0 ? FOC_PIP0 + ui_clamp(cur_box() / 12 * 12 + c * 2, 0, pips - 1) : f;
         } else if (key == BW_KEY_LEFT) {
             f = c > 0 ? f - 1 : SLOT_PARTY0 + r;
         } else if (key == BW_KEY_RIGHT) {
@@ -1804,7 +1625,7 @@ static void pc_nav(int key)
         } else if (key == BW_KEY_RIGHT && i + 1 < pips) {
             f++;
         } else if (key == BW_KEY_UP) {
-            f = i >= 12 ? f - 12 : 4 * 6 + clampi((i % 12) / 2, 0, 5);
+            f = i >= 12 ? f - 12 : 4 * 6 + ui_clamp((i % 12) / 2, 0, 5);
         } else if (key == BW_KEY_DOWN && i + 12 < pips) {
             f += 12;
         }
@@ -1904,12 +1725,12 @@ static void list_geom(const PcLay *l, int *x, int *y, int *w, int *bh, int *cols
             lw = tw * *cols + 4;
         }
     }
-    *w = clampi(lw, 96, l->cw - 24);
+    *w = ui_clamp(lw, 96, l->cw - 24);
     *x = (l->cw - *w) / 2;
-    *y = clampi((l->hint_y - (*rows * (*bh + 2) + 26)) / 2, 20, l->hint_y - 40);
+    *y = ui_clamp((l->hint_y - (*rows * (*bh + 2) + 26)) / 2, 20, l->hint_y - 40);
     if (g_list_x >= 0) {
-        *x = clampi(g_list_x, 6, l->cw - *w - 6);
-        *y = clampi(g_list_y, 20, l->hint_y - (*rows * (*bh + 2) + 26) - 4);
+        *x = ui_clamp(g_list_x, 6, l->cw - *w - 6);
+        *y = ui_clamp(g_list_y, 20, l->hint_y - (*rows * (*bh + 2) + 26) - 4);
     }
 }
 
@@ -2550,8 +2371,8 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         int marks = (int)pcbox_mon_value(g_list_slot, g_list_box, 0x0B);
         int mw = 7 * 20 + 12, mh = 56, mx, my;
 
-        mx = clampi(cw / 2 - mw / 2, 0, cw - mw);
-        my = clampi(l->gy + 2 * l->pitch - 8, 20, l->hint_y - mh - 4);
+        mx = ui_clamp(cw / 2 - mw / 2, 0, cw - mw);
+        my = ui_clamp(l->gy + 2 * l->pitch - 8, 20, l->hint_y - mh - 4);
         ui_fill(c, 0, 0, cw, ch - ui_bar_h(c), 0x000000u, 150);
         ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY, UI_SKY, 250);
         ui_text(c, mx + 6, my + 3, pc_text(TXT_BOX, B9_MARKING), UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);

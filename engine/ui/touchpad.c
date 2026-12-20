@@ -384,7 +384,7 @@ static void stick(EidosUiCtx *c, int st, int cx, int cy, int R, int kx, int ky, 
                    pushed ? UI_RAW(0x1480C8u) : H_BODY, UI_NONE, 240);
         break;
     default:
-        /* the field's floating stick, as it is (recipe_field.c) */
+        /* the field's floating stick, as it is (engine/ui/field/) */
         ring(c, cx, cy, R, K_INK, UI_NONE, 90);
         ring(c, cx, cy, R, UI_NONE, full ? K_CYAN : K_WHITE, full ? 220 : 120);
         ring(c, cx + kx, cy + ky, kr, K_WHITE, UI_NONE, 150);
@@ -531,7 +531,7 @@ void ui_touchpad_draw(EidosUiCtx *c, const EidosUiFrame *in, EidosUiCanvas *cv)
         add(k, mid + 2, py - 4, pw + 4, ph + 8, BW_KEY_START, 0);
     }
 
-    /* The canvas's own test (keep_prev, engine/ui/ui.c) saw the picture
+    /* The canvas's own test (keep_prev, engine/ui/core/) saw the picture
      * without the overlay and may give back an older generation: the
      * picture sent has generations of its own (the top bit set), a new one
      * when either the picture under it or the overlay changed. */

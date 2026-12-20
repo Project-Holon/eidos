@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
 #include "kit.h"
 #include "assets.h"
 #include "textbox.h"
@@ -149,8 +150,7 @@ void ui_dsmap_sprite_live_mix(u8 *px, int w, int h, void *actor, const UiSheet *
     }
 }
 
-static u32 rd16le(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8; }
-static u32 rd32le(const u8 *p) { return rd16le(p) | rd16le(p + 2) << 16; }
+static u32 rd32le(const u8 *p) { return le16(p) | le16(p + 2) << 16; }
 
 /* The members a page's backgrounds come from, kept while it asks for them. */
 #define BG_KEPT 8
@@ -198,10 +198,10 @@ void ui_dsmap_bg_live(u8 *px, int w, int h, const char *path, int chr, int scr, 
     }
     size = rd32le(c + 0x28);
     size = size < cn - 0x30 ? size : cn - 0x30;
-    sw = rd16le(s + 0x18);
+    sw = le16(s + 0x18);
     ents = rd32le(s + 0x20) / 2;
     for (i = 0; sw >= 8 && i < ents && 0x24u + i * 2u + 1u < sn; i++) {
-        u32 e = rd16le(s + 0x24 + i * 2), t = e & 0x3FFu;
+        u32 e = le16(s + 0x24 + i * 2), t = e & 0x3FFu;
         int tx = (int)(i % (sw / 8)) * 8, ty = (int)(i / (sw / 8)) * 8, x, y, r = (int)(e >> 12);
 
         if (row >= 0 && ty / 8 >= y0 && ty / 8 < y1) {

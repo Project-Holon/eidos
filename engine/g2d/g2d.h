@@ -1083,7 +1083,7 @@ void g2d_hw_state_from_dsmem(G2dHwState *hw);
 /*
  * A region of the main engine's screen past its own 256 x 192, for a scene
  * the one-screen interface lays out on a wider stage (the Hall of Fame's
- * champion, engine/ui/recipe_menus.c):
+ * champion, engine/ui/menus/):
  *   g2d_hw_main_bgs_dsmem  the BG layers alone (no OBJ, no 3D), as the
  *     screen would show them `sx` pixels further right and `sy` further
  *     down: text BGs scrolled, affine and bitmap BGs through their

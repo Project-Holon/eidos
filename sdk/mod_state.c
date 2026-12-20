@@ -2118,7 +2118,7 @@ void bw_mod_state_frame(void)
     if (!g_whiteout_pending) {
         return;
     }
-    /* the field map sits at +0x20 of the game system (engine/ui/ui.c's
+    /* the field map sits at +0x20 of the game system (engine/ui/core/'s
      * debug warp reads it the same way) */
     if (gs == NULL || *(void **)((u8 *)gs + 0x20) == NULL || g_battle_main != NULL ||
         GAMESYSTEM_GetEvent(gs) != NULL) {
