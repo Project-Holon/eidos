@@ -209,9 +209,9 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 /* every Pokemon that can be chosen is marked, the chosen
                  * one with the theme's own mark */
                 for (i = 0; i < rows; i++) {
-                    int fx = mr[i].x, fy = mr[i].y, fw = mr[i].w, fh = i == ci ? -mr[i].h : mr[i].h;
+                    UiPart mark = { mr[i], i == ci, 0, 0, 0 };
 
-                    if (legal[i] && !ui_app_window(c, "target-mark", &fx, &fy, &fw, &fh) && i == ci) {
+                    if (legal[i] && !ui_part(c, "target-mark", &mark) && i == ci) {
                         ui_cursor_corners(c, mr[i].x, mr[i].y, mr[i].w, mr[i].h, UI_CYAN);
                     }
                 }

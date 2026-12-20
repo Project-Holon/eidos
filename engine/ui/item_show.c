@@ -202,10 +202,10 @@ static int g_card_mode;
 
 static void card_body(EidosUiCtx *c, int x, int y, int w, int a)
 {
-    int fx = x, fy = y, fw = w, fh = ITEM_CARD_H;
+    UiPart card = { { x, y, w, ITEM_CARD_H }, 0, 0, 0, 0 };
 
-    if (ui_app_window(c, "item-card", &fx, &fy, &fw, &fh)) {
-        g_card_mode = fh == 1 ? 1 : 2;
+    if (ui_part(c, "item-card", &card)) {
+        g_card_mode = card.light ? 1 : 2;
         return;
     }
     g_card_mode = 0;

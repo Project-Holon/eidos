@@ -97,20 +97,18 @@ int title_mods_listed(u32 *idx, int *on)
 EidosUiRect title_mods_flag(EidosUiCtx *c, int hot, int on)
 {
     EidosUiRect r;
-    int fx, fy, fw, fh, lean = 0, left, cwid;
+    UiPart flag;
+    int lean = 0, left, cwid;
     char line[24];
 
     r.w = STYLE_FLAG_W;
     r.h = STYLE_FLAG_H;
     r.x = 24 + c->safe_l;
     r.y = 0;
-    fx = r.x;
-    fy = r.y;
-    fw = r.w;
-    fh = hot ? -r.h : r.h;
-    if (ui_app_window(c, "style-flag", &fx, &fy, &fw, &fh)) {
-        left = fx;
-        lean = fw;
+    flag = (UiPart){ r, hot, 0, 0, 0 };
+    if (ui_part(c, "style-flag", &flag)) {
+        left = flag.r.x;
+        lean = flag.lean;
         cwid = r.w - 22;
     } else {
         ui_panel(c, r.x, r.y - 8, r.w, r.h + 8, UI_CUT_TL | UI_CUT_BR, 5, UI_BODY, hot ? UI_CYAN : UI_EDGE, 240);

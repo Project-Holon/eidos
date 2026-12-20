@@ -396,9 +396,9 @@ static void rect_outline(EidosUiCtx *c, int x, int y, int w, int h, u32 col, int
 static void draw_cell(EidosUiCtx *c, int x, int y, int p, int hover, int selected)
 {
     u32 edge = selected ? UI_SKY : 0x0B3A62u;
-    int fx = x, fy = y, fw = p - 2, fh = hover ? -(p - 2) : p - 2;     /* a negative height: under the pointer */
+    UiPart cell = { { x, y, p - 2, p - 2 }, hover, 0, 0, 0 };
 
-    if (ui_app_window(c, "pc-cell", &fx, &fy, &fw, &fh)) {
+    if (ui_part(c, "pc-cell", &cell)) {
         return;
     }
     ui_fill(c, x, y, p - 2, p - 2, hover ? 0x0E3A5Cu : 0x08243Eu, 235);

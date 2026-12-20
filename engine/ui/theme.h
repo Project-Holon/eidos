@@ -459,7 +459,7 @@ typedef struct UiThemeOps {
     /* A screen's window (app: "summary"): a theme that returns 1 drew its
      * own ground and set the frame the screen lays itself out in; 0 (or
      * NULL): Kosmos's window. */
-    int (*app_frame)(EidosUiCtx *c, const char *app, EidosUiRect *frame);
+    int (*app_frame)(EidosUiCtx *c, const char *app, UiPart *p);
     /* Battle screens (UiBattleLayout above).  NULL: Kosmos's. */
     void (*battle_layout)(UiBattleLayout *l, int what);
     /* Drawn under the battle's parts (a dock, a band). */
@@ -616,6 +616,22 @@ int ui_theme_add(const UiThemeOps *t);
 /* The theme in use; selecting an unknown id selects the default. */
 const UiThemeOps *ui_theme_active(void);
 void ui_theme_select(const char *id);
+
+/* A theme's screens by name, for its app_frame: a row names a screen (or,
+ * with prefix, every screen whose name starts so) and what draws it; a row
+ * with no function means the plain piece is right (app_frame returns 0). */
+typedef struct UiAppFrameRow {
+    const char *app;
+    int prefix;
+    int (*draw)(EidosUiCtx *c, UiPart *p);
+    int (*draw_named)(EidosUiCtx *c, const char *app, UiPart *p);   /* one for several names */
+} UiAppFrameRow;
+
+/* The row for `app` drawn: 1 when a row names it (*drawn: its answer),
+ * 0 when none does. */
+int ui_app_frame_rows(const UiAppFrameRow *rows, unsigned n, EidosUiCtx *c, const char *app, UiPart *p, int *drawn);
+/* The Trainer Card's stage in an app name ("card0" to "card5"), -1: not one. */
+int ui_card_stage(const char *app);
 
 #ifdef __cplusplus
 }

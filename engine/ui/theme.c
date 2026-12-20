@@ -584,26 +584,57 @@ void ui_taglog_value(EidosUiCtx *c, int right, int y, int room, const char *valu
     }
 }
 
-int ui_app_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h)
+int ui_part(EidosUiCtx *c, const char *name, UiPart *p)
 {
     const UiThemeOps *t = ui_theme_active();
-    EidosUiRect r;
 
-    if (t == NULL || t->app_frame == NULL) {
+    p->light = 0;
+    p->lean = 0;
+    return t != NULL && t->app_frame != NULL && t->app_frame(c, name, p);
+}
+
+int ui_app_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h)
+{
+    UiPart p;
+
+    p.r.x = *x;
+    p.r.y = *y;
+    p.r.w = *w;
+    p.r.h = *h;
+    p.lit = 0;
+    p.accent = 0;
+    if (!ui_part(c, app, &p)) {
         return 0;
     }
-    r.x = *x;
-    r.y = *y;
-    r.w = *w;
-    r.h = *h;
-    if (!t->app_frame(c, app, &r)) {
-        return 0;
-    }
-    *x = r.x;
-    *y = r.y;
-    *w = r.w;
-    *h = r.h;
+    *x = p.r.x;
+    *y = p.r.y;
+    *w = p.r.w;
+    *h = p.r.h;
     return 1;
+}
+
+int ui_app_frame_rows(const UiAppFrameRow *rows, unsigned n, EidosUiCtx *c, const char *app, UiPart *p, int *drawn)
+{
+    unsigned i;
+
+    for (i = 0; i < n; i++) {
+        const UiAppFrameRow *r = &rows[i];
+
+        if (r->prefix ? strncmp(app, r->app, strlen(r->app)) == 0 : strcmp(app, r->app) == 0) {
+            if (r->draw_named != NULL) {
+                *drawn = r->draw_named(c, app, p);
+            } else {
+                *drawn = r->draw != NULL && r->draw(c, p);
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int ui_card_stage(const char *app)
+{
+    return strncmp(app, "card", 4) == 0 && app[4] >= '0' && app[4] <= '5' && app[5] == '\0' ? app[4] - '0' : -1;
 }
 
 int ui_theme_active_has_frame(void)

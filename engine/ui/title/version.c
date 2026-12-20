@@ -18,18 +18,16 @@ EidosUiRect title_ver_flag(EidosUiCtx *c, int W, int H, int hot)
     EidosUiRect r = ver_flag_box(c, W, H);
     int low = r.y != 0;
     int white = eidos_boot_game() == VER_WHITE, there = eidos_boot_other_game() == 1;
-    int fx, fy, fw, fh, lean = 0, left, cwid, i, w0, w1, x;
+    UiPart flag;
+    int lean = 0, left, cwid, i, w0, w1, x;
     const char *name[2];
 
     name[0] = ui_tr("BLACK");
     name[1] = ui_tr("WHITE");
-    fx = r.x;
-    fy = r.y;
-    fw = r.w;
-    fh = hot ? -r.h : r.h;
-    if (!low && ui_app_window(c, "style-flag", &fx, &fy, &fw, &fh)) {
-        left = fx;
-        lean = fw;
+    flag = (UiPart){ r, hot, 0, 0, 0 };
+    if (!low && ui_part(c, "style-flag", &flag)) {
+        left = flag.r.x;
+        lean = flag.lean;
         cwid = r.w - 22;
     } else {
         /* (hung from the top: its head is past the window's edge; on the

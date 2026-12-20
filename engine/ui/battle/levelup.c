@@ -66,15 +66,15 @@ void bt_levelup_draw(EidosUiCtx *c, const Bt *b, int phase)
         if (themed) {
             /* under the plate, in the place it left: what shows is as tall
              * as the plate has risen */
-            int fx = px, fy, fw = pw, fh = h;
+            UiPart box;
 
             y = py + plate_h;
-            fy = y;
+            box = (UiPart){ { px, y, pw, h }, 0, 0, 0, 0 };
             ui_push(c, 0, 0, &lv_clip);
             ui_clip(c, 0, y, c->canvas->w, g_bt_lv_lift);
             clipped = 1;
-            (void)ui_app_window(c, "levelup", &fx, &fy, &fw, &fh);
-            light = fh == 1;
+            (void)ui_part(c, "levelup", &box);
+            light = box.light;
         } else {
             ui_panel(c, px, y, pw, h, UI_CUT_TL, 6, UI_BODY, UI_EDGE, 225);
         }
@@ -92,10 +92,10 @@ void bt_levelup_draw(EidosUiCtx *c, const Bt *b, int phase)
         h += head;
         y = 26;
         if (themed) {
-            int fx = px, fy = y, fw = pw, fh = h;
+            UiPart box = { { px, y, pw, h }, 0, 0, 0, 0 };
 
-            (void)ui_app_window(c, "levelup", &fx, &fy, &fw, &fh);
-            light = fh == 1;
+            (void)ui_part(c, "levelup", &box);
+            light = box.light;
         } else {
             ui_panel(c, px, y, pw, h, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY, UI_EDGE, 225);
         }

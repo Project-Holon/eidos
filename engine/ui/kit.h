@@ -107,6 +107,20 @@ int ui_hint_ground(EidosUiCtx *c, int x, int y, int w, int h);
  * draw Kosmos's panel. */
 int ui_app_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h);
 
+/* A part of a screen the theme draws (a card, a plate, a cell): what the
+ * screen asks for and what the theme answers. */
+typedef struct UiPart {
+    EidosUiRect r;      /* in: where the screen puts it; out: where its content goes */
+    int lit;            /* in: chosen, or under the pointer */
+    u32 accent;         /* in: the part's own colour (a tile's strip), 0: none */
+    int light;          /* out: the part is light, so its words are dark */
+    int lean;           /* out: its slant across its height, in pixels */
+} UiPart;
+
+/* The part `name` ("item-card", "bag-plate", ...) at p->r: 1 when the theme
+ * drew it (and filled the answers), 0 for the screen to draw Kosmos's. */
+int ui_part(EidosUiCtx *c, const char *name, UiPart *p);
+
 /* Words a recipe hands the theme's hook (ui_app_window carries numbers
  * only): slot 0 to 3, kept until set again.  Never NULL when read. */
 void        ui_app_text(int slot, const char *utf8);

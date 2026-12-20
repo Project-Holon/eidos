@@ -1053,11 +1053,6 @@ static void plasma_dex(EidosUiCtx *c, int open)
 /* The Trainer Card's stage colours: green, purple, red, silver, gold, black. */
 static const u32 k_card_stage[6] = { 0x58C058u, 0xA878E0u, 0xE85858u, 0xC8CCD8u, 0xF0C028u, 0x40404Cu };
 
-static int card_stage(const char *app)
-{
-    return strncmp(app, "card", 4) == 0 && app[4] >= '0' && app[4] <= '5' && app[5] == '\0' ? app[4] - '0' : -1;
-}
-
 /* A screen's own hue. */
 static u32 app_hue(const char *app)
 {
@@ -1091,8 +1086,9 @@ static u32 app_hue(const char *app)
 static int g_bb_l[8], g_bb_r[8], g_bb_at;
 
 /* a thin band across the screen between two white rules */
-static int pf_press_start(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_press_start(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     const int w = c->canvas->w;
 
     ui_fill(c, 0, frame->y, w, frame->h, R(0x101010u), 200);
@@ -1103,9 +1099,10 @@ static int pf_press_start(EidosUiCtx *c, EidosUiRect *frame)
 
 /* the glass card in its stage's colour: the colour along its top and
  * in its accents, a pale ring across it */
-static int pf_card(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+static int pf_card(EidosUiCtx *c, const char *app, UiPart *p)
 {
-    u32 col = k_card_stage[card_stage(app)];
+    EidosUiRect *frame = &p->r;
+    u32 col = k_card_stage[ui_card_stage(app)];
     int cx = frame->x + frame->w * 70 / 100, cy = frame->y + frame->h / 2, r = frame->h * 60 / 100;
     EidosUiRect saved;
 
@@ -1120,15 +1117,17 @@ static int pf_card(EidosUiCtx *c, const char *app, EidosUiRect *frame)
     return 1;
 }
 
-static int pf_card_arr(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_card_arr(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     (void)frame;
     (void)c;
     return 1;
 }
 
-static int pf_options_arr(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_options_arr(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     (void)c;
     frame->w = 2;
     return 1;
@@ -1136,8 +1135,9 @@ static int pf_options_arr(EidosUiCtx *c, EidosUiRect *frame)
 
 /* an item obtained: a leaning dark plate, the white strip along its
  * top, a gold cap on its left end; white letters (the answer 0) */
-static int pf_item_card(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_item_card(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     int h = frame->h, lean = LEAN(h), x = frame->x - lean / 2, w = frame->w + 4;
 
     rx_slab(c, frame->y + 2, h, (x + lean + 2) * FP, (x + 2) * FP, (x + w + lean + 2) * FP, (x + w + 2) * FP, 0, h, 0, 0,
@@ -1150,12 +1150,13 @@ static int pf_item_card(EidosUiCtx *c, EidosUiRect *frame)
             RX_WHITE, 255);
     rx_slab(c, frame->y, h, (x + lean) * FP, x * FP, (x + lean + 6) * FP, (x + 6) * FP, 1, h - 1, INSET, 0,
             0xFFD060u, RX_ACCENT, 255);
-    frame->h = 0;
+    p->light = 0;
     return 1;
 }
 
-static int pf_item_well(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_item_well(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     (void)frame;
     (void)c;
     return 1;                       /* the picture stands on the plate */
@@ -1166,8 +1167,9 @@ static int pf_item_well(EidosUiCtx *c, EidosUiRect *frame)
  * the left edge behind a white rule, the DS's beam a leaning shaft
  * of light in it; the caption a white strip that passes the wall's
  * edge; the question in the message band, its answers in the band. */
-static int pf_starter(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+static int pf_starter(EidosUiCtx *c, const char *app, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
     static int foot, xf, type;
     int W = w / 2 - 132 < 104 ? 104 : w / 2 - 132 > 190 ? 190 : w / 2 - 132;  /* to the ball's glow */
@@ -1252,7 +1254,7 @@ static int pf_starter(EidosUiCtx *c, const char *app, EidosUiRect *frame)
     if (strcmp(app, "starter-answer") == 0) {
         /* a leaning chip: white with ink letters when chosen, else dark
          * glass under a white rule */
-        int hot = frame->h < 0, h2 = hot ? -frame->h : frame->h, lean = LEAN(h2) / 2;
+        int hot = p->lit, h2 = frame->h, lean = LEAN(h2) / 2;
         int xl0 = (frame->x + lean) * FP, xl1 = (frame->x - lean) * FP;
         int xr0 = (frame->x + frame->w + lean) * FP, xr1 = (frame->x + frame->w - lean) * FP;
         const char *t = ui_app_text_get(3);
@@ -1276,8 +1278,9 @@ static int pf_starter(EidosUiCtx *c, const char *app, EidosUiRect *frame)
 /* the chosen Pokemon's box: a dark plate under the white strip with
  * its right edge leaning (the battle plates' shape), a white rule
  * over the name; white letters (answer 0) */
-static int pf_starter_pic(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_starter_pic(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     int x = frame->x, y = frame->y - 40, fw = frame->w, fh = frame->h, lean = 10;
 
     frame->y = y;                   /* on the message band, not under it */
@@ -1288,15 +1291,16 @@ static int pf_starter_pic(EidosUiCtx *c, EidosUiRect *frame)
     rx_slab(c, y, fh, x * FP, x * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 1, 3, FP, INSET, RX_WHITE, RX_WHITE,
             255);
     ui_fill(c, x + 6, y + fh - 28, fw - 16, 1, R(RX_WHITE), 120);
-    frame->h = 0;
+    p->light = 0;
     return 1;
 }
 
 /* a caught Pokemon: the theme's leaning field in the DS screen's
  * teal across a dark ground, between two white rules, the Pokemon
  * on it (its light is the field, not a disc) */
-static int pf_catch_ground(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_catch_ground(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
     int cx = frame->x + frame->w / 2, fw = frame->w * 2, lean2 = LEAN(h) / 2, x0 = cx - fw / 2, x1 = cx + fw / 2;
 
@@ -1316,9 +1320,10 @@ static int pf_catch_ground(EidosUiCtx *c, EidosUiRect *frame)
 /* a target: leaning ticks at its four corners (the theme's lean, one
  * across for two down), white with a gold foot pair when chosen,
  * faint and short on the others */
-static int pf_target_mark(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_target_mark(EidosUiCtx *c, UiPart *p)
 {
-    int sel = frame->h < 0, h2 = sel ? -frame->h : frame->h, x = frame->x, y = frame->y, fw = frame->w;
+    EidosUiRect *frame = &p->r;
+    int sel = p->lit, h2 = frame->h, x = frame->x, y = frame->y, fw = frame->w;
     int n = sel ? 24 : 10, t = sel ? 4 : 1, i;
 
     for (i = 0; i < 4; i++) {
@@ -1336,8 +1341,9 @@ static int pf_target_mark(EidosUiCtx *c, EidosUiRect *frame)
 
 /* the level-up box: the band's dark glass under a white rule, as
  * the plate it stands on; white letters (the answer 0) */
-static int pf_levelup(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_levelup(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     int yy;
 
     for (yy = 0; yy < frame->h; yy++) {
@@ -1345,14 +1351,15 @@ static int pf_levelup(EidosUiCtx *c, EidosUiRect *frame)
     }
     ui_fill(c, frame->x, frame->y, frame->w, 1, R(RX_PLATE_OL), 255);
     ui_fill(c, frame->x, frame->y + 1, frame->w, 2, R(RX_WHITE), 255);
-    frame->h = 0;
+    p->light = 0;
     return 1;
 }
 
 /* the trade's two Pokemon: a leaning dark plate under the white
  * strip, a gold slash between the two */
-static int pf_trade_head(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_trade_head(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     int h2 = frame->h, lean = LEAN(h2) / 2, x = frame->x, fw = frame->w;
 
     rx_slab(c, frame->y, h2, (x + lean) * FP, (x - lean) * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 0, h2, 0, 0,
@@ -1366,8 +1373,9 @@ static int pf_trade_head(EidosUiCtx *c, EidosUiRect *frame)
 
 /* the trainer at the window's right: a leaning field in the theme's
  * blue between two white rules, a shadow under the feet */
-static int pf_save_pic(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_save_pic(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     int t = LEAN(frame->h) / 2, x = frame->x, y = frame->y, fw = frame->w, fh = frame->h;
 
     rx_slab(c, y, fh, (x + 2 * t) * FP, x * FP, (x + fw) * FP, (x + fw) * FP, 0, fh, 0, 0, RX_PLASMA_BLUE, 0x1060A0u,
@@ -1382,8 +1390,9 @@ static int pf_save_pic(EidosUiCtx *c, EidosUiRect *frame)
 
 /* the picked row holds its choices: a dark leaning plate, the
  * screen's pink on its end */
-static int pf_bag_menu_row(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_bag_menu_row(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     int lean = LEAN(frame->h), x = frame->x + 6, w = frame->w - lean;
 
     rx_slab(c, frame->y, frame->h, (x + lean) * FP, x * FP, (x + w + lean) * FP, (x + w) * FP, 0, frame->h, 0, 0,
@@ -1398,15 +1407,17 @@ static int pf_bag_menu_row(EidosUiCtx *c, EidosUiRect *frame)
 }
 
 /* the lid shows the counts (frame: seen, own, the share owned) */
-static int pf_dex_stats(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_dex_stats(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     (void)c;
     rx_dex_stats(frame->x, frame->y, frame->w, frame->h);
     return 1;
 }
 
-static int pf_dex_screen1(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+static int pf_dex_screen1(EidosUiCtx *c, const char *app, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     RxDex g;
 
     rx_dex_geom(c, 256, &g);
@@ -1414,16 +1425,18 @@ static int pf_dex_screen1(EidosUiCtx *c, const char *app, EidosUiRect *frame)
     return 1;
 }
 
-static int pf_dex_head(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_dex_head(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     (void)frame;
     (void)c;
     return 1;                       /* the header stands on the glass */
 }
 
 /* no box: the Pokemon on the glass, a white rule under its head */
-static int pf_dex_panel(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_dex_panel(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     ui_fill(c, frame->x + 6, frame->y + 53, frame->w - 12, 1, R(RX_OUTLINE), 255);
     ui_fill(c, frame->x + 6, frame->y + 54, frame->w - 12, 2, R(RX_WHITE), 255);
     return 1;
@@ -1431,8 +1444,9 @@ static int pf_dex_panel(EidosUiCtx *c, EidosUiRect *frame)
 
 /* a part of the entry: darker glass, a leaning cap in the hue on
  * its head, a light line along its top */
-static int pf_dex_sect(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_dex_sect(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     int x = frame->x, y = frame->y, w = frame->w, h = frame->h;
 
     ui_fill(c, x, y, w, h, R(0x08040Cu), 150);
@@ -1445,8 +1459,9 @@ static int pf_dex_sect(EidosUiCtx *c, EidosUiRect *frame)
 
 /* a row: a leaning chip, the chosen one white with the screen's red
  * on its end; its contents stand past the cap and move with it */
-static int pf_dex_row(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+static int pf_dex_row(EidosUiCtx *c, const char *app, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     int sel = strcmp(app, "dex-row-sel") == 0, hot = strcmp(app, "dex-row-hot") == 0;
     int lean = LEAN(frame->h);
 
@@ -1456,8 +1471,9 @@ static int pf_dex_row(EidosUiCtx *c, const char *app, EidosUiRect *frame)
     return 1;
 }
 
-static int pf_summary_side(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_summary_side(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     (void)frame;
     (void)c;
     return 1;                       /* the Pokemon at the right, as in the party */
@@ -1465,8 +1481,9 @@ static int pf_summary_side(EidosUiCtx *c, EidosUiRect *frame)
 
 /* no box: the Pokemon stands on the ground's light field, a white
  * rule under its name */
-static int pf_pc_detail(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_pc_detail(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     ui_fill(c, frame->x + 6, frame->y + 23, frame->w - 12, 1, R(RX_OUTLINE), 255);
     ui_fill(c, frame->x + 6, frame->y + 24, frame->w - 12, 2, R(RX_WHITE), 255);
     return 1;
@@ -1474,9 +1491,10 @@ static int pf_pc_detail(EidosUiCtx *c, EidosUiRect *frame)
 
 /* a cell: a flat pane of light, no frame; under the pointer the
  * white surface */
-static int pf_pc_cell(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_pc_cell(EidosUiCtx *c, UiPart *p)
 {
-    int hot = frame->h < 0, ph = hot ? -frame->h : frame->h;
+    EidosUiRect *frame = &p->r;
+    int hot = p->lit, ph = frame->h;
 
     if (hot) {
         ui_fill(c, frame->x, frame->y, frame->w, ph, R(RX_OUTLINE), 255);
@@ -1489,8 +1507,9 @@ static int pf_pc_cell(EidosUiCtx *c, EidosUiRect *frame)
 }
 
 /* the box: a darker field with the white rule at its head */
-static int pf_pc_box(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_pc_box(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x000000u), 110);
     ui_fill(c, frame->x, frame->y, frame->w, 1, R(RX_OUTLINE), 255);
     ui_fill(c, frame->x, frame->y + 1, frame->w, 2, R(RX_WHITE), 255);
@@ -1498,23 +1517,26 @@ static int pf_pc_box(EidosUiCtx *c, EidosUiRect *frame)
 }
 
 /* the Pokemon stands on the ground's light field, in no box */
-static int pf_summary_card(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_summary_card(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     (void)frame;
     (void)c;
     return 1;
 }
 
 /* the device (frame->x: how far open) */
-static int pf_dex(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+static int pf_dex(EidosUiCtx *c, const char *app, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     plasma_dex(c, frame->x);
     rx_accent(app_hue(app));
     return 1;
 }
 
-static int pf_pc(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+static int pf_pc(EidosUiCtx *c, const char *app, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
 
     (void)frame;
@@ -1526,21 +1548,23 @@ static int pf_pc(EidosUiCtx *c, const char *app, EidosUiRect *frame)
 /* the title menu's flag: one of the menu's own plates, hanging from
  * the screen's top (its top is off the screen); blue when under
  * the pointer, as the chosen plate's rule */
-static int pf_style_flag(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_style_flag(EidosUiCtx *c, UiPart *p)
 {
-    int hot = frame->h < 0, fh = hot ? -frame->h : frame->h, lean = LEAN(fh + 4);
+    EidosUiRect *frame = &p->r;
+    int hot = p->lit, fh = frame->h, lean = LEAN(fh + 4);
 
     chip(c, frame->x - lean, frame->y - 4, frame->w, fh + 4, hot ? RX_PLASMA_BLUE : 0x8A8A8Au, 0, 255);
     frame->x = frame->x - lean + 13;
-    frame->w = lean * fh / (fh + 4);
+    p->lean = lean * fh / (fh + 4);
     return 1;
 }
 
 /* a sheet hanging from the top bar: the bar's own glass, from the
  * bar's foot rule down to a foot rule of its own; thin white rules
  * down its sides */
-static int pf_sheet(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_sheet(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     int x = frame->x, y = frame->y, fw = frame->w, fh = frame->h, yy;
 
     for (yy = 0; yy < fh - 2; yy++) {
@@ -1554,8 +1578,9 @@ static int pf_sheet(EidosUiCtx *c, EidosUiRect *frame)
 }
 
 /* the battle Bag's pockets: one row of leaning plates */
-static int pf_bag_pockets(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_bag_pockets(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     (void)c;
     frame->x = 2;
     return 1;
@@ -1565,9 +1590,10 @@ static int pf_bag_pockets(EidosUiCtx *c, EidosUiRect *frame)
  * height), drawn so that its right side is the next one's left:
  * white when chosen (answer 1: dark letters), else dark under a
  * white hairline.  Answers its lean in w. */
-static int pf_bag_plate(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_bag_plate(EidosUiCtx *c, UiPart *p)
 {
-    int sel = frame->h < 0, ph = sel ? -frame->h : frame->h, lean = ph / 5;
+    EidosUiRect *frame = &p->r;
+    int sel = p->lit, ph = frame->h, lean = ph / 5;
     int xl0 = (frame->x + lean) * FP, xl1 = frame->x * FP, xr0 = xl0 + frame->w * FP, xr1 = xl1 + frame->w * FP;
 
     rx_slab(c, frame->y, ph, xl0, xl1, xr0, xr1, 0, ph, 0, 0, RX_OUTLINE, RX_OUTLINE, 255);
@@ -1577,8 +1603,8 @@ static int pf_bag_plate(EidosUiCtx *c, EidosUiRect *frame)
         rx_slab(c, frame->y, ph, xl0, xl1, xr0, xr1, 0, ph, INSET, INSET, 0x323236u, 0x1A1A1Cu, 255);
         rx_slab(c, frame->y, ph, xl0, xl1, xr0, xr1, 0, 2, INSET, INSET, RX_WHITE, RX_WHITE, 220);
     }
-    frame->w = lean;
-    frame->h = sel;
+    p->lean = lean;
+    p->light = sel;
     return 1;
 }
 
@@ -1593,8 +1619,9 @@ static int pf_bag_plate(EidosUiCtx *c, EidosUiRect *frame)
  * one across for two down).  Plain rows, a hairline between them, a
  * small square in the channel's colour; the row under the pointer
  * is the white chip. */
-static int pf_cgear(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+static int pf_cgear(EidosUiCtx *c, const char *app, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     static int lf, rt, sy;         /* the two sides at the sheet's top, in 1/256 of a pixel */
     /* a row of two lines (a name and its state: the first `two` rows, engine/ui/field/ CG_STATE) and a
      * row of one, which is shorter so the leaning sheet does not reach far over the world */
@@ -1675,17 +1702,19 @@ static int pf_cgear(EidosUiCtx *c, const char *app, EidosUiRect *frame)
 }
 
 /* the colour inside a tile's left edge, along its leaning cut (in: w the colour) */
-static int pf_tile_strip(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_tile_strip(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     rx_edge_strip(c, frame->x, frame->y, frame->h, 8, 3, 4, (u32)frame->w & 0xFFFFFFu, 255);
     return 1;
 }
 
 /* a tile of a sheet: a leaning chip of glass (the X menu's), the
  * white surface under the pointer */
-static int pf_sheet_tile(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_sheet_tile(EidosUiCtx *c, UiPart *p)
 {
-    int hot = frame->h < 0, h2 = hot ? -frame->h : frame->h, lean = LEAN(h2) / 2;
+    EidosUiRect *frame = &p->r;
+    int hot = p->lit, h2 = frame->h, lean = LEAN(h2) / 2;
     int xl0 = (frame->x + lean) * FP, xl1 = (frame->x - lean) * FP;
     int xr0 = (frame->x + frame->w + lean) * FP, xr1 = (frame->x + frame->w - lean) * FP;
 
@@ -1700,10 +1729,11 @@ static int pf_sheet_tile(EidosUiCtx *c, EidosUiRect *frame)
  * clock's left, / / at its right); neighbours share a rule.  Lit
  * (under the pointer or held open: a negative height): lighter glass,
  * the bar's foot rule thicker under it. */
-static int pf_bar_button(EidosUiCtx *c, EidosUiRect *frame)
+static int pf_bar_button(EidosUiCtx *c, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     const int w = c->canvas->w;
-    int hot = frame->h < 0, bh = hot ? -frame->h : frame->h, t = LEAN(bh) / 2;
+    int hot = p->lit, bh = frame->h, t = LEAN(bh) / 2;
     int left = frame->x + frame->w / 2 < w / 2, d = left ? t : -t;
     int xa = frame->x - 2, xb = frame->x + frame->w + 2, ra = 1, rb = 1;
 
@@ -1736,8 +1766,9 @@ static int pf_bar_button(EidosUiCtx *c, EidosUiRect *frame)
     return 1;
 }
 
-static int pf_summary(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+static int pf_summary(EidosUiCtx *c, const char *app, UiPart *p)
 {
+    EidosUiRect *frame = &p->r;
     const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
 
     plasma_ground(c, w, h, 46, app_hue(app));
@@ -1750,12 +1781,7 @@ static int pf_summary(EidosUiCtx *c, const char *app, EidosUiRect *frame)
 }
 
 /* The pieces by name and what draws each, as app_frame (theme.h); no function: the plain piece is right. */
-static const struct {
-    const char *app;
-    int prefix;                         /* every name that starts so */
-    int (*draw)(EidosUiCtx *c, EidosUiRect *frame);
-    int (*draw_named)(EidosUiCtx *c, const char *app, EidosUiRect *frame);  /* one for several names */
-} k_frame[] = {
+static const UiAppFrameRow k_frame[] = {
     { "press-start",  0, pf_press_start, NULL },
     { "card-row",     0, NULL, NULL },
     { "card-case",    0, NULL, NULL },
@@ -1798,20 +1824,16 @@ static const struct {
     { "cgear-",       1, NULL, pf_cgear },
 };
 
-static int plasma_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+static int plasma_app_frame(EidosUiCtx *c, const char *app, UiPart *p)
 {
-    unsigned i;
+    EidosUiRect *frame = &p->r;
+    int drawn;
 
-    for (i = 0; i < sizeof(k_frame) / sizeof(k_frame[0]); i++) {
-        if (k_frame[i].prefix ? strncmp(app, k_frame[i].app, strlen(k_frame[i].app)) == 0 : strcmp(app, k_frame[i].app) == 0) {
-            if (k_frame[i].draw_named != NULL) {
-                return k_frame[i].draw_named(c, app, frame);
-            }
-            return k_frame[i].draw != NULL && k_frame[i].draw(c, frame);
-        }
+    if (ui_app_frame_rows(k_frame, sizeof(k_frame) / sizeof(k_frame[0]), c, app, p, &drawn)) {
+        return drawn;
     }
-    if (card_stage(app) >= 0) {
-        return pf_card(c, app, frame);
+    if (ui_card_stage(app) >= 0) {
+        return pf_card(c, app, p);
     }
     /* a windowed screen: a glass card over the world, nothing behind it */
     rx_accent(app_hue(app));

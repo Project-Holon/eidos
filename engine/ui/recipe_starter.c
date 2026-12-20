@@ -297,13 +297,13 @@ static void picture_box(EidosUiCtx *c, u32 frame, int species, int x, int bottom
     cx = x + w / 2;
     by = y + 6 + ph;
     {
-        int fx = x, fy = y, fw = w, fh = h;
+        UiPart box = { { x, y, w, h }, 0, 0, 0, 0 };
 
-        themed = ui_app_window(c, "starter-pic", &fx, &fy, &fw, &fh);
-        light = themed && fh == 1;
+        themed = ui_part(c, "starter-pic", &box);
+        light = themed && box.light;
         if (themed) {
-            by += fy - y;               /* the theme may stand it higher */
-            y = fy;
+            by += box.r.y - y;          /* the theme may stand it higher */
+            y = box.r.y;
         }
     }
     if (!themed) {
@@ -588,12 +588,10 @@ static void starter_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
                 }
             }
             for (i = 0; ok && i < 2; i++) {
-                fx = r[i].x;
-                fy = r[i].y;
-                fw = r[i].w;
-                fh = (hover >= 0 ? hover == i : cur == i) ? -r[i].h : r[i].h;
+                UiPart answer = { r[i], hover >= 0 ? hover == i : cur == i, 0, 0, 0 };
+
                 ui_app_text(3, game_text(w, MSG_YES + (u32)i, i == 0 ? "YES" : "NO"));
-                (void)ui_app_window(c, "starter-answer", &fx, &fy, &fw, &fh);
+                (void)ui_part(c, "starter-answer", &answer);
                 if (eidos_ui_hit(r[i]) & EIDOS_UI_CLICK) {
                     eidos_ui_tap(220, i == 0 ? 100 : 124, 3);
                 }

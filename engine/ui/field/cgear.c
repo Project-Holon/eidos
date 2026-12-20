@@ -147,16 +147,16 @@ int field_small_button(EidosUiCtx *c, int *x, int y, const char *label, int h,
     r.h = h;
     st = eidos_ui_hit(r);
     {
-        /* negative: under the pointer (the Item button also while its list is open) */
+        /* lit: under the pointer (the Item button also while its list is open) */
         int lit = (st & EIDOS_UI_HOVER) || (g_field_shortcut_open && strcmp(label, "Item") == 0) ||
                   (g_field_show_cgear == 1 && !g_cgear_plain && strcmp(label, "C-GEAR") == 0);
 
         if (g_field_show_cgear == 1 && g_cgear_plain && strcmp(label, "C-GEAR") == 0) {
             lit = 0;                    /* its sheet is this button carried on: no lit strip between them */
         }
-        int fx = xx, fy = y, fw = w, fh = lit ? -h : h;
+        UiPart button = { { xx, y, w, h }, lit, 0, 0, 0 };
 
-        if (!ui_app_window(c, "bar-button", &fx, &fy, &fw, &fh)) {
+        if (!ui_part(c, "bar-button", &button)) {
             ui_panel(c, xx, y + 1, w, h - 2, UI_CUT_TL | UI_CUT_BR, 3, lit ? UI_EDGE : UI_BODY, lit ? UI_CYAN : UI_EDGE2,
                      240);
         }
@@ -470,9 +470,9 @@ int field_cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
         if (themed) {
             /* the theme's tile; a tile's own colour as a strip at its left
              * (dim while it is off or not there) */
-            int fx = bx, fy = by, fw = tw, fh = (st & EIDOS_UI_HOVER) ? -th : th;
+            UiPart tile = { { bx, by, tw, th }, (st & EIDOS_UI_HOVER) != 0, 0, 0, 0 };
 
-            (void)ui_app_window(c, "sheet-tile", &fx, &fy, &fw, &fh);
+            (void)ui_part(c, "sheet-tile", &tile);
             if (!foot) {
                 ui_fill(c, bx + 4, by + 5, 3, th - 10, UI_RAW(col), off[i] ? 90 : lit[i] ? 255 : 150);
                 ui_text(c, bx + 11, by + 15, ui_tr(status), UI_RAW(off[i] ? 0x6A6A6Au : lit[i] ? col : 0xB0B0B0u), -1,

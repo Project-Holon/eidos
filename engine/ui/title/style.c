@@ -156,20 +156,18 @@ int title_style_now(void)
 EidosUiRect title_style_flag(EidosUiCtx *c, int W, int hot)
 {
     EidosUiRect r;
-    int cur = title_style_now(), fx, fy, fw, fh, lean = 0, left, i, cwid;
+    UiPart flag;
+    int cur = title_style_now(), lean = 0, left, i, cwid;
     const char *name = k_style_name[cur];
 
     r.w = STYLE_FLAG_W;
     r.h = STYLE_FLAG_H;
     r.x = W - r.w - 10 - c->safe_r;
     r.y = 0;
-    fx = r.x;
-    fy = r.y;
-    fw = r.w;
-    fh = hot ? -r.h : r.h;
-    if (ui_app_window(c, "style-flag", &fx, &fy, &fw, &fh)) {
-        left = fx;
-        lean = fw;
+    flag = (UiPart){ r, hot, 0, 0, 0 };
+    if (ui_part(c, "style-flag", &flag)) {
+        left = flag.r.x;
+        lean = flag.lean;
         cwid = r.w - 22;                /* (the plate's rule at its left, its slant at its right) */
     } else {
         ui_panel(c, r.x, r.y - 8, r.w, r.h + 8, UI_CUT_TL | UI_CUT_BR, 5, UI_BODY, hot ? UI_CYAN : UI_EDGE, 240);

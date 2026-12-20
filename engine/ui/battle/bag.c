@@ -375,12 +375,13 @@ static int bag_pockets_theme(EidosUiCtx *c, const EidosUiFrame *in, const BagV *
             act = g_bagp_cur;
         }
         for (i = 0; i < 5; i++) {
-            int px = r[i].x, py = r[i].y, pw2 = r[i].w, sel = g_bagp_cur == i, fh = sel ? -r[i].h : r[i].h, ln = 0, mid;
+            UiPart plate = { r[i], g_bagp_cur == i, 0, 0, 0 };
+            int ln, mid;
             u32 ink;
 
-            (void)ui_app_window(c, "bag-plate", &px, &py, &pw2, &fh);
-            ln = pw2;                   /* the plate's lean, as the theme drew it */
-            ink = fh == 1 ? 0x181818u : 0xF8F8F8u;
+            (void)ui_part(c, "bag-plate", &plate);
+            ln = plate.lean;            /* the plate's lean, as the theme drew it */
+            ink = plate.light ? 0x181818u : 0xF8F8F8u;
             mid = r[i].x + r[i].w / 2 + ln / 2;
             if (i < 4) {
                 int pk = of_row[i], font = row_font;
@@ -408,7 +409,7 @@ static int bag_pockets_theme(EidosUiCtx *c, const EidosUiFrame *in, const BagV *
                         UI_FONT_SMALL, 1);
             } else {
                 ui_text(c, r[4].x + ln + 10, r[4].y + 5, label(MSG_BAG_UI, 8, "LAST USED ITEM", buf, sizeof(buf)),
-                        UI_RAW(fh == 1 ? 0xB02050u : 0xF06088u), -1, UI_FONT_SMALL, 1);
+                        UI_RAW(plate.light ? 0xB02050u : 0xF06088u), -1, UI_FONT_SMALL, 1);
                 if (usable) {
                     const UiImage *icon = ui_item_icon((u16)v->key_item);
                     char qty[24];
