@@ -469,6 +469,28 @@ int main(void)
     remove(T_DIR "/natdex.rule");
     remove(T_DIR "/natdex_sub.rule");
 
+    /* Fields appended to a payload reach the rules too: each event's
+     * field count comes from its array. */
+    printf("appended fields\n");
+    BW_REQUIRE("the appended-field rules are written",
+               write_rule(T_DIR, "shiny_odds.rule",
+                   "language 1\n"
+                   "rule odds on mon.create\n"
+                   "    when event.shiny_mode == 2\n"
+                   "    do set event.shiny_odds 512\n") == 0 &&
+               write_rule(T_DIR, "item_source.rule",
+                   "language 1\n"
+                   "rule source on item.add\n"
+                   "    when event.source == 4\n"
+                   "    do add event.count 1\n") == 0);
+    bw_mod_rule_reset();
+    BW_CHECK_EQ("mon.create's shiny_mode and shiny_odds are fields",
+                bw_mod_rule_bind(BW_EVENT_MON_CREATE, T_DIR "/shiny_odds.rule", T_NS, T_LABEL), 0);
+    BW_CHECK_EQ("item.add's source is a field",
+                bw_mod_rule_bind(BW_EVENT_ITEM_ADD, T_DIR "/item_source.rule", T_NS, T_LABEL), 0);
+    remove(T_DIR "/shiny_odds.rule");
+    remove(T_DIR "/item_source.rule");
+
     printf("the reset\n");
     bw_mod_rule_reset();
     BW_CHECK_EQ("no rule is bound", (long)bw_mod_rule_count(kind), 0);

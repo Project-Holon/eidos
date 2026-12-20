@@ -167,6 +167,7 @@
   "event mon.create shiny_odds": "0.2.14",
   "rules shiny_odds": "0.2.14",
   "rules shiny_mode": "0.2.14",
+  "rules item.add source": "0.2.14",
   "hook POKE_TOOL_Create": "0.2.14",
   "hook POKE_TOOL_SetupPartyParamEx": "0.2.14",
   "hook POKE_TOOL_GetPartyValue": "0.2.14",
