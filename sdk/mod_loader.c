@@ -135,6 +135,7 @@
 #include "mod_rule.h"
 #include "mod_table.h"
 #include "mod_script.h"
+#include "mod_script_cmd.h"
 #include "mod_slot.h"
 #include "mod_state.h"
 #include "mod_strings.h"
@@ -1274,6 +1275,7 @@ static int loader_load(u32 index)
     m->services.string_get       = bw_mod_strings_service_get;
     m->services.string_language  = bw_mod_strings_service_language;
     m->services.confirm_ask      = bw_mod_message_confirm_ask;
+    m->services.script_command   = bw_mod_script_cmd_bind;
     /* The rules' cells: the mod's own file under its namespace. */
     bw_mod_rule_set_cells_io(loader_cells_load, loader_cells_store);
 
@@ -1292,6 +1294,7 @@ static int loader_load(u32 index)
                 "eidos: mod %s: the start entry point returned %d, so the mod "
                 "is not loaded\n", m->name, rc);
         m->loaded = 0;
+        bw_mod_script_cmd_remove_for(m->ns);   /* (commands it bound before it refused) */
         if (m->wasm != NULL) {
             bw_mod_frame_remove_for(m->ns);
             bw_mod_net_remove_for(m->ns);
@@ -1374,6 +1377,7 @@ static void loader_stop(BwModLoaderMod *m)
      *     handler left behind after the library is unloaded would be a call
      *     into a library that is gone. */
     bw_mod_script_remove_for(m->ns);
+    bw_mod_script_cmd_remove_for(m->ns);
     if (ui_lang_mod_clear != NULL) {
         ui_lang_mod_clear(m->slot);     /* the mod's interface words */
     }
@@ -1551,6 +1555,20 @@ const char *bw_mod_loader_root_of(const char *ns)
     for (i = 0; i < BW_MOD_LOADER_MAX; i++) {
         if (g_mods[i].loaded && strcmp(g_mods[i].ns, ns) == 0) {
             return g_mods[i].root;
+        }
+    }
+    return NULL;
+}
+
+/* A started mod's state, by its namespace: what its script command
+ * handlers are handed (sdk/mod_script_cmd.c).  NULL when none is started. */
+void *bw_mod_loader_state_of(const char *ns)
+{
+    u32 i;
+
+    for (i = 0; ns != NULL && i < BW_MOD_LOADER_MAX; i++) {
+        if (g_mods[i].loaded && g_mods[i].started && strcmp(g_mods[i].ns, ns) == 0) {
+            return g_mods[i].state;
         }
     }
     return NULL;

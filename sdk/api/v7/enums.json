@@ -1073,6 +1073,21 @@
       "value": 1
     },
     {
+      "name": "EIDOS_SCRIPT_CMD_DONE",
+      "c_name": "BW_SCRIPT_CMD_DONE",
+      "value": 0
+    },
+    {
+      "name": "EIDOS_SCRIPT_CMD_YIELD",
+      "c_name": "BW_SCRIPT_CMD_YIELD",
+      "value": 1
+    },
+    {
+      "name": "EIDOS_SCRIPT_CMD_WAIT",
+      "c_name": "BW_SCRIPT_CMD_WAIT",
+      "value": 2
+    },
+    {
       "name": "EIDOS_MON_FIELD_SPECIES",
       "c_name": "BW_MON_FIELD_SPECIES",
       "value": 5

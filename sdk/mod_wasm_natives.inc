@@ -1360,6 +1360,12 @@ static int32_t wn_confirm_ask(wasm_exec_env_t env, const char *text, int32_t tag
     return (int32_t)w->host->services->confirm_ask(text, (u32)tag, (u32 *)ticket);
 }
 
+static int32_t wn_script_command(wasm_exec_env_t env, const char *name, int32_t fn_index, int32_t argc)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    return (int32_t)wasm_bind_script_command(w, name, fn_index, (s32)argc);
+}
+
 /* The state calls and the services, as imports of module "eidos". */
 static NativeSymbol k_wasm_api_natives[] = {
     { "party_count", (void *)wn_party_count, "()i", NULL },
@@ -1494,4 +1500,5 @@ static NativeSymbol k_wasm_api_natives[] = {
     { "string_get", (void *)wn_string_get, "($*~)i", NULL },
     { "string_language", (void *)wn_string_language, "(*~)i", NULL },
     { "confirm_ask", (void *)wn_confirm_ask, "($i*)i", NULL },
+    { "script_command", (void *)wn_script_command, "($ii)i", NULL },
 };

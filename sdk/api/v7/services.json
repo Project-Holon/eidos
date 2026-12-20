@@ -1139,6 +1139,24 @@
           "name": "ticket"
         }
       ]
+    },
+    {
+      "name": "script_command",
+      "ret": "int",
+      "params": [
+        {
+          "type": "const char *",
+          "name": "name"
+        },
+        {
+          "type": "BwScriptCmdHandler",
+          "name": "fn"
+        },
+        {
+          "type": "s32",
+          "name": "argc"
+        }
+      ]
     }
   ]
 }

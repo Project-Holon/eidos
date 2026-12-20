@@ -58,8 +58,8 @@
  * The hash of the frozen surface on each layout the port is built at.
  *
  *   pointers  hash
- *   4         0x6ED47D43u  the number in sdk/mod_api.h
- *   8         0x02777027u
+ *   4         0x9F79398Bu  the number in sdk/mod_api.h
+ *   8         0x5E1146E4u
  *
  * The 32-bit one is the number the header carries.  The other is the same
  * surface on the other layout: the three tables hold host pointers, so
@@ -68,11 +68,11 @@
  */
 static unsigned int expected_hash(void)
 {
-    return (sizeof(void *) == 4) ? 0x6ED47D43u : 0x02777027u;
+    return (sizeof(void *) == 4) ? 0x9F79398Bu : 0x5E1146E4u;
 }
 
 /* The number in sdk/mod_api.h: the frozen one, the 32-bit hash. */
-#define BW_SURFACE_HASH_FROZEN 0x6ED47D43u
+#define BW_SURFACE_HASH_FROZEN 0x9F79398Bu
 
 /* The running hash. */
 static unsigned int h;
@@ -468,12 +468,27 @@ int main(void)
     V(mode_get); V(setting_text); V(player_name); V(mode_code); V(tracker_set);
     V(web_request); V(web_read); V(time_utc); V(ticks_ms); V(game_hash);
     V(popup); V(setting_show); V(setting_set_text); V(hardcore_allowed);
-    V(string_get); V(string_language); V(confirm_ask);
+    V(string_get); V(string_language); V(confirm_ask); V(script_command);
 #undef V
 
     /* Version 6: the type chart the type_chart calls take. */
     str("BwTypeChart");
     field("cell", offsetof(BwTypeChart, cell), sizeof(((BwTypeChart *)0)->cell));
+
+    /* Version 7: a mod's own script commands (opcodes 1000 and 1001). */
+    str("BwScriptCmd");
+    field("key", offsetof(BwScriptCmd, key), sizeof(((BwScriptCmd *)0)->key));
+    field("vm", offsetof(BwScriptCmd, vm), sizeof(((BwScriptCmd *)0)->vm));
+    field("argc", offsetof(BwScriptCmd, argc), sizeof(((BwScriptCmd *)0)->argc));
+    field("call", offsetof(BwScriptCmd, call), sizeof(((BwScriptCmd *)0)->call));
+    field("args", offsetof(BwScriptCmd, args), sizeof(((BwScriptCmd *)0)->args));
+    field("values", offsetof(BwScriptCmd, values), sizeof(((BwScriptCmd *)0)->values));
+    str("BwScriptCmdHandler");
+    num(sizeof(BwScriptCmdHandler));
+#define EN(n) do { str(#n); num((unsigned long)(n)); } while (0)
+    EN(BW_SCRIPT_CMD_OPCODE); EN(BW_SCRIPT_HAS_OPCODE); EN(BW_SCRIPT_CMD_ARGS_MAX);
+    EN(BW_SCRIPT_CMD_DONE); EN(BW_SCRIPT_CMD_YIELD); EN(BW_SCRIPT_CMD_WAIT);
+#undef EN
 
     /* The state file header. */
     str("BwModStateHeader");

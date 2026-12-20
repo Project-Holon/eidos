@@ -6,7 +6,7 @@
  * Work variables
  * --------------
  *
- * The saved works (0x4000 to 0x40FF) live in the save's event work
+ * The saved works (0x4000 to 0x413D) live in the save's event work
  * (ZONEDATA_GetEventWorkAddress).  The script's own works (0x8000 and up)
  * live in the running script's work (SCRIPT_WORK_GetWorkPtr), so they are
  * reached only while a field script runs a command: the field VM's
@@ -105,14 +105,18 @@ static u16 *work_ptr(u16 id)
     if (gd == NULL) {
         return NULL;
     }
-    if (id >= 0x4000u && id < 0x4100u) {
+    /* The ids the game has: its saved works are an array of 0x13E
+     * (EventWork.work, src/game/arm9/zonedata.c) and a script's own are 96
+     * (ScriptWork.localWorks, src/game/ov010/script_work_types.h).  The
+     * game's own GetWorkPtr does not bound them, so the port does. */
+    if (id >= 0x4000u && id < 0x4000u + 0x13Eu) {
         if (GAME_DATA_GetEventWork == NULL || ZONEDATA_GetEventWorkAddress == NULL) {
             return NULL;
         }
         return ZONEDATA_GetEventWorkAddress(
             (struct EventWork *)GAME_DATA_GetEventWork((struct GameData *)gd), id);
     }
-    if (id >= 0x8000u && id < 0x8100u) {
+    if (id >= 0x8000u && id < 0x8000u + 96u) {
         void *sw;
 
         if (g_field_cmd_work == NULL || SCRCMD_WORK_GetScriptWork == NULL ||

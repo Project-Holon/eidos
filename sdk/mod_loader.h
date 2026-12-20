@@ -50,6 +50,9 @@ const char *bw_mod_loader_name_at(u32 index);
 /* A loaded mod's state namespace, in load order, or NULL. */
 const char *bw_mod_loader_namespace_at(u32 index);
 
+/* The state of the started mod with namespace `ns`, or NULL. */
+void *bw_mod_loader_state_of(const char *ns);
+
 /* The folder of the loaded mod with namespace `ns`, or NULL. */
 const char *bw_mod_loader_root_of(const char *ns);
 

@@ -24,6 +24,10 @@
     __attribute__((import_module("eidos"), import_name(name)))
 #define EIDOS_EXPORT(name) __attribute__((export_name(name)))
 
+#define EIDOS_SCRIPT_CMD_OPCODE 1000
+#define EIDOS_SCRIPT_HAS_OPCODE 1001
+#define EIDOS_SCRIPT_CMD_ARGS_MAX 32
+
 /* The constants of sdk/mod_api.h and sdk/mod_state.h, BW_ spelled EIDOS_. */
 enum {
     EIDOS_MON_PARTY = 0,
@@ -240,6 +244,9 @@ enum {
     EIDOS_SCRIPT_VM_BATTLE = 1,
     EIDOS_SCRIPT_CONTINUE = 0,
     EIDOS_SCRIPT_REPLACE = 1,
+    EIDOS_SCRIPT_CMD_DONE = 0,
+    EIDOS_SCRIPT_CMD_YIELD = 1,
+    EIDOS_SCRIPT_CMD_WAIT = 2,
     EIDOS_MON_FIELD_SPECIES = 5,
     EIDOS_MON_FIELD_ITEM = 6,
     EIDOS_MON_FIELD_EXP = 8,
@@ -324,6 +331,15 @@ typedef struct EidosModStateHeader {
 typedef struct EidosTypeChart {
     uint8_t cell[289];
 } EidosTypeChart;  /* 289 bytes */
+
+typedef struct EidosScriptCmd {
+    uint32_t key;  /* the command's key */
+    uint32_t vm;  /* the running script machine: the same on every call of a waiting command */
+    uint16_t argc;  /* how many arguments the call carries */
+    uint16_t call;  /* 0 at the first call, then the frames waited */
+    uint16_t args[32];  /* the arguments as written */
+    uint16_t values[32];  /* the same, variables read */
+} EidosScriptCmd;  /* 140 bytes */
 
 typedef struct EidosGameNew {
     EidosEvent h;
@@ -994,6 +1010,9 @@ typedef struct EidosBattleGimmick {
 
 /* A handler: return EIDOS_EVENT_CONTINUE or EIDOS_EVENT_REFUSE. */
 typedef int32_t (*EidosHandler)(EidosEvent *event);
+/* A script command of the mod's own: return EIDOS_SCRIPT_CMD_DONE, _YIELD
+ * or _WAIT.  Its table index goes to eidos_script_command. */
+typedef int32_t (*EidosScriptCmdHandler)(EidosScriptCmd *cmd);
 
 /* The core imports (core.json). */
 EIDOS_IMPORT("log") void eidos_log(const char *text, uint32_t len);  /* a line in the mod log */
@@ -1145,6 +1164,7 @@ EIDOS_IMPORT("hardcore_allowed") int32_t eidos_hardcore_allowed(char *why, uint3
 EIDOS_IMPORT("string_get") int32_t eidos_string_get(const char *key, char *out, uint32_t size);
 EIDOS_IMPORT("string_language") int32_t eidos_string_language(char *out, uint32_t size);
 EIDOS_IMPORT("confirm_ask") int32_t eidos_confirm_ask(const char *text, uint32_t tag, uint32_t *ticket);
+EIDOS_IMPORT("script_command") int32_t eidos_script_command(const char *name, uint32_t fn_index, int32_t argc);
 
 /* What the module must export. */
 EIDOS_EXPORT("eidos_mod_start") int32_t eidos_mod_start(void);

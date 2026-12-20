@@ -570,6 +570,21 @@ of them replaced it, the game's own handler does not run. A handler is handed
 the mod's own state, the value its start-up entry returned, and it runs with
 the mod's namespace in force, so a state call it makes reaches its own file.
 
+**A mod's own commands (version 7).** A mod adds field script commands of its
+own under opcode 1000, keyed by `"<namespace>:<name>"`, and a script checks
+for one with opcode 1001:
+
+```c
+int (*script_command)(const char *name, BwScriptCmdHandler fn, s32 argc);
+```
+
+Call it from the start entry. `argc` -1 takes any count. It returns 0, or -1
+when another mod has the same key already. The handler gets the arguments as
+written and as read (variables resolved), and answers `BW_SCRIPT_CMD_DONE`,
+`_YIELD` (go on next frame) or `_WAIT` (run again next frame, `call` one
+higher). The byte format and the rules for several mods are in
+`docs/mod-abi.md`, "A mod's own script commands".
+
 ## Mod settings
 
 A mod declares options in a small file named by the manifest's `settings` key:
@@ -907,8 +922,8 @@ int (*badge_set)(u32 bit);
 int (*game_code)(char *out, u32 size);
 ```
 
-- The saved works (0x4000 to 0x40FF) are reached whenever a game is
-  loaded. The script's own works (0x8000 to 0x80FF) only while a field
+- The saved works (0x4000 to 0x413D) are reached whenever a game is
+  loaded. The script's own works (0x8000 to 0x805F) only while a field
   script runs a command, so from a `flag.set` handler (the flag is set by a
   command of the script) or a script command handler; else -1. Rules read
   and write them as `work[id]`.

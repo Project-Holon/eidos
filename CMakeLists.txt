@@ -664,6 +664,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/map_blocks.c  # map blocks built from parts of the game's own (#70)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_text.c           # the port's text path: the sink that shows a queued message
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_script.c         # the script command hooks: the field VM and the battle effect VM
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_script_cmd.c     # a mod's own field script commands (opcodes 1000, 1001)
     # the rule interpreter (sdk/mod_rule/rule.h, docs/mod-rules-language.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/action.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule/cells.c
@@ -2032,7 +2033,9 @@ add_test(NAME test_native_port_tools COMMAND ${Python3_EXECUTABLE}
 # (docs/mod-state.md, section 4); test_mod_messages checks the message
 # service's queue (docs/mod-services.md); test_mod_text checks the port's
 # text path, the sink the queued text is shown through; test_mod_script
-# checks the script command hooks (docs/mod-events.md, section 5);
+# checks the script command hooks (docs/mod-events.md, section 5) and
+# test_mod_script_cmd a mod's own commands (the key, a clash, the count,
+# waiting);
 # test_mod_rule checks the rule interpreter (docs/mod-rules-language.md);
 # test_mod_timer checks the timer, the splits and the mod's own random
 # source, and test_mod_export the export and import of a Pokemon
@@ -2051,7 +2054,7 @@ add_test(NAME test_native_port_tools COMMAND ${Python3_EXECUTABLE}
 # words per language (the strings files, name.<lang>, a rule's @key,
 # string_get).
 foreach(t test_mod_surface test_mod_event test_mod_state test_mod_declare test_mod_messages
-          test_mod_text test_mod_script test_mod_rule test_mod_timer test_mod_export
+          test_mod_text test_mod_script test_mod_script_cmd test_mod_rule test_mod_timer test_mod_export
           test_mod_menu test_mod_input test_mod_handoff test_mod_restart
           test_mod_avatar test_mod_net test_save_games test_save_tidy test_save_species test_egg_repair test_battle_handlers test_trainer_mons test_shops test_item_heal test_move_anims test_https
           test_mod_catalog test_mod_strings test_balls)

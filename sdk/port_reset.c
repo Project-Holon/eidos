@@ -57,6 +57,7 @@
 #include "mod_rule.h"
 #include "mod_table.h"
 #include "mod_script.h"
+#include "mod_script_cmd.h"
 #include "mod_state.h"
 #include "mod_text.h"
 #include "mod_timer.h"
@@ -123,6 +124,7 @@ void bw_port_reset(void)
     bw_mod_rule_reset();
     bw_mod_table_reset();
     bw_mod_script_reset();
+    bw_mod_script_cmd_reset();
     bw_mod_timer_reset();
     bw_mod_export_reset();
     /* A multiplayer game goes on through the reset: a joiner's game boots

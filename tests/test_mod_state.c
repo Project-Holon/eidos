@@ -339,9 +339,12 @@ int main(void)
     BW_CHECK_EQ("version 7's question follows them (confirm_ask)",
                 (long)offsetof(BwModServices, confirm_ask)
                 - (long)offsetof(BwModServices, string_language), (long)sizeof(void *));
+    BW_CHECK_EQ("version 7's own script commands follow it (script_command)",
+                (long)offsetof(BwModServices, script_command)
+                - (long)offsetof(BwModServices, confirm_ask), (long)sizeof(void *));
     BW_CHECK_EQ("and nothing follows it",
                 (long)sizeof(BwModServices)
-                - (long)offsetof(BwModServices, confirm_ask),
+                - (long)offsetof(BwModServices, script_command),
                 (long)sizeof(void *));
 
     printf("the in-step call\n");

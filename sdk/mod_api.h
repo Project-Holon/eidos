@@ -74,7 +74,7 @@ extern "C" {
  * and the hash follows it; the test carries the other width's number, so a
  * change fails on every width the port is built at.
  */
-#define BW_MOD_API_HASH 0x6ED47D43u
+#define BW_MOD_API_HASH 0x9F79398Bu
 
 /* ------------------------------------------------------------------ */
 /* The event header                                                    */
@@ -1766,6 +1766,47 @@ static inline void bw_script_set_arg_u32(BwScriptCommand *cmd, u32 index,
  * command, valid only for the call.
  */
 typedef int (*BwScriptHandler)(void *mod_state, BwScriptCommand *cmd);
+
+/*
+ * A mod's own field script commands (version 7, docs/mod-events.md,
+ * "A mod's own commands").  The game's field VM has 609 commands; a script
+ * a mod ships calls the mod's own through two more, which the game's table
+ * does not have:
+ *
+ *   BW_SCRIPT_CMD_OPCODE (1000):  u16 1000 | u16 L | u32 key | u16 arg[argc]
+ *                                 L = 4 + 2 * argc, argc at most
+ *                                 BW_SCRIPT_CMD_ARGS_MAX
+ *   BW_SCRIPT_HAS_OPCODE (1001):  u16 1001 | u32 key | u16 var
+ *
+ * The key is the FNV-1a hash (seed 2166136261, multiplier 16777619) of
+ * "<namespace>:<name>": the mod's state namespace and the command's name,
+ * so two mods' commands never meet.  An argument under 0x4000 is a number,
+ * any other a variable, as the game reads its own commands' arguments.  A
+ * command no loaded mod binds is stepped over.  1001 writes 1 to `var`
+ * when a loaded mod binds the key, else 0.
+ */
+#define BW_SCRIPT_CMD_OPCODE   1000u
+#define BW_SCRIPT_HAS_OPCODE   1001u
+#define BW_SCRIPT_CMD_ARGS_MAX 32
+
+/* What a mod's command handler answers. */
+enum {
+    BW_SCRIPT_CMD_DONE  = 0,   /* done: the next command runs in this frame */
+    BW_SCRIPT_CMD_YIELD = 1,   /* done, and the frame ends here */
+    BW_SCRIPT_CMD_WAIT  = 2    /* not done: the command runs again next frame */
+};
+
+/* One call of a mod's command, valid only for the call. */
+typedef struct BwScriptCmd {
+    u32 key;                              /* the command's key */
+    u32 vm;                               /* the running script machine: the same on every call of a waiting command */
+    u16 argc;                             /* how many arguments the call carries */
+    u16 call;                             /* 0 at the first call, then the frames waited */
+    u16 args[BW_SCRIPT_CMD_ARGS_MAX];     /* the arguments as written */
+    u16 values[BW_SCRIPT_CMD_ARGS_MAX];   /* the same, variables read */
+} BwScriptCmd;
+
+typedef int (*BwScriptCmdHandler)(void *mod_state, BwScriptCmd *cmd);
 
 /* ------------------------------------------------------------------ */
 /* The host table and the entry points                                 */

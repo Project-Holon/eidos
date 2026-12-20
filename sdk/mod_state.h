@@ -262,8 +262,8 @@ typedef struct BwModState {
      * 0 when queued; a non-zero number with no field. */
     int (*whiteout)(void);
     /* Version 6. */
-    /* The script work variables: the saved ones (0x4000 to 0x40FF) at any
-     * time with a game loaded, the script's own ones (0x8000 to 0x80FF)
+    /* The script work variables: the saved ones (0x4000 to 0x413D) at any
+     * time with a game loaded, the script's own ones (0x8000 to 0x805F)
      * only while a field script runs a command (a flag.set handler, a
      * script command handler).  0, or -1 for a work the port cannot reach
      * now. */
@@ -620,6 +620,13 @@ typedef struct BwModServices {
      * number for the question).  0 with *ticket set, or -1 when the text
      * is empty or eight texts already wait. */
     int  (*confirm_ask)(const char *text, u32 tag, u32 *ticket);
+    /* Version 7, a field script command of the mod's own (sdk/mod_api.h,
+     * BW_SCRIPT_CMD_OPCODE): binds `name` in the calling mod's namespace.
+     * `argc` is the count a call must carry, or -1 for any; a call with
+     * another count is logged and stepped over.  0, or -1 when the name is
+     * empty or too long, the table is full, or another loaded mod has the
+     * same key already (the log names both). */
+    int  (*script_command)(const char *name, BwScriptCmdHandler fn, s32 argc);
 } BwModServices;
 
 /* ------------------------------------------------------------------ */

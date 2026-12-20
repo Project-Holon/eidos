@@ -159,6 +159,8 @@
   "tables/gimmick_items.txt": "0.2.10",
   "rules tera_type": "0.2.10",
   "rules dynamax_level": "0.2.10",
-  "rules gigantamax": "0.2.10"
+  "rules gigantamax": "0.2.10",
+  "api script_command": "0.2.14",
+  "script command 1000": "0.2.14"
  }
 }
