@@ -1507,6 +1507,12 @@ u32 bw_mod_loader_count(void)
     return g_count;
 }
 
+/* The port's own version, the one a mod with raw hooks pins. */
+const char *bw_mod_loader_port_version(void)
+{
+    return BW_MOD_PORT_VERSION;
+}
+
 /* The name of the loaded mod at `index`, in load order, or NULL. */
 const char *bw_mod_loader_name_at(u32 index)
 {

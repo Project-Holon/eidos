@@ -44,6 +44,9 @@ int bw_mod_loader_stop(u32 index);
 /* How many mods are loaded. */
 u32 bw_mod_loader_count(void);
 
+/* The port's own version, the one a mod with raw hooks pins. */
+const char *bw_mod_loader_port_version(void);
+
 /* A loaded mod's name, in load order, or NULL. */
 const char *bw_mod_loader_name_at(u32 index);
 

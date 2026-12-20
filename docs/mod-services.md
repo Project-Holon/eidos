@@ -378,6 +378,11 @@ frame loop carries it out: with `BW_RESTART_NEW_GAME` the game goes into a
 new game directly, and without it the game boots to the title, the way the
 port's own reset leaves it.
 
+**The mods.** The running mods are stopped before the reset, the last loaded
+first, and loaded again with the new run: each mod's stop runs once, then its
+start, as when the player changes the mod list. A mod that keeps data across
+runs (an attempt counter) stores it from its stop.
+
 **The save.** The game's save is the backup chip's image, and the port keeps
 it in a file. The reset writes the chip's image back to that file, so a file
 that was removed would come back with the reset. The image is therefore

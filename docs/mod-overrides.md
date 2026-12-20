@@ -128,8 +128,9 @@ states the port version it was built against (the manifest's `port` key), and
 the port refuses to load it on another version. The stable tier has no such
 pin (`docs/mod-abi.md`, section 4).
 
-The port's own version is a build setting, `-DBW_MOD_PORT_VERSION`, and
-`0.0.0-dev` when the build does not set one. The pin is checked for a mod that
+The port's own version is a build setting, `-DBW_MOD_PORT_VERSION`. The
+CMake build sets it to the release number (`0.2.14`, with no commit), and a
+build that does not set it says `0.0.0-dev`. The pin is checked for a mod that
 has raw hooks and states one: a mod that states no pin is loaded, and a port
 that does not know its own version reports the pin and does not check it.
 

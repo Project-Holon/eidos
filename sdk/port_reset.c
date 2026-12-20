@@ -50,6 +50,7 @@
 #include "mod_export.h"
 #include "mod_frame.h"
 #include "mod_handoff.h"
+#include "mod_loader.h"
 #include "mod_message.h"
 #include "mod_net.h"
 #include "mp.h"
@@ -161,5 +162,10 @@ void bw_port_reset(void)
 void bw_port_restart(void)
 {
     bw_os_stop_threads();     /* the old game stops; the caller survives */
+    /* The running mods stop and unload, the last loaded first, as the mod
+     * menu's apply does: the reset drops their handlers, and the run's
+     * start-up loads them again.  Without this every restart loaded each
+     * mod once more into a new slot, with the old library still open. */
+    bw_mod_loader_stop_all();
     bw_port_reset();          /* the machine's power-on */
 }
