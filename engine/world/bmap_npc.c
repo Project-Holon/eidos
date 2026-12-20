@@ -41,12 +41,12 @@
 #include "port.h"
 #include "types.h"
 
-/* bmap_data.c: a model file placed into a built scene. */
+/* map/npc_model.c: a model file placed into a built scene. */
 int bmap_add_bmd(BmapScene *s, const unsigned char *bmd, size_t bmd_n,
                  const unsigned char *btx, size_t btx_n, const char *key,
                  float x, float y, float z, float turns);
 
-/* bmap_data.c: one cell of a billboard BTX0, a malloc'd cw*ch*4 picture. */
+/* map/npc_model.c: one cell of a billboard BTX0, a malloc'd cw*ch*4 picture. */
 int bmap_btx_cell(const unsigned char *data, size_t size, int cw, int ch,
                   unsigned cell, unsigned char **out);
 

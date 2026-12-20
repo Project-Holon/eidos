@@ -17,7 +17,7 @@ struct VSOut
     float2 st : TEXCOORD0;
     float3 rgb : TEXCOORD1;
     float3 wpos : TEXCOORD2;
-    float tag : TEXCOORD3;      // a tree's tag (bmap_place.c find_trees; 0: none)
+    float tag : TEXCOORD3;      // a tree's tag (place/trees.c; 0: none)
 };
 
 cbuffer VertexUniforms : register(b0, space1)

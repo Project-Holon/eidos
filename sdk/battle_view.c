@@ -838,7 +838,7 @@ static void job_main(void *arg)
      * weather).  The battle's sprites take the fog with the setting Extras > Weather haze. */
     bmap_set_weather(getenv("BMAP_WEATHER_FOG") != NULL && atoi(getenv("BMAP_WEATHER_FOG")) == 0 ? -1 : j->weather);
     /* (test switch EIDOS_BMAP_FAIL=1: no map is built, as when a console has no memory for it; =grass: the
-     * map is built and its tall grass is not, bmap_place.c) */
+     * map is built and its tall grass is not, engine/world/place/grass.c) */
     j->rc = getenv("EIDOS_BMAP_FAIL") != NULL && strcmp(getenv("EIDOS_BMAP_FAIL"), "grass") != 0
                 ? -1 : bmap_build(&b->s, j->zone, j->px, j->pz, j->season, j->hour, j->minute);
     if (j->rc == 0 && b->s.weather >= 0 && eidos_settings_get(EIDOS_OPT_WEATHER_HAZE) != 0) {

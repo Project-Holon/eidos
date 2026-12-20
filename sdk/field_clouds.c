@@ -5,8 +5,8 @@
  * mountain top that ends in the air, so past its edge the wide view showed only the plain sky colour.
  * There a layer of clouds now lies over the map, as far as the camera sees.  The League's camera looks
  * slightly up at the building, so all the sky it shows is above the horizon: a layer under the
- * mountain would never show.  It is the battles' own cloud picture (engine/world/bmap_data.c
- * add_clouds): the zone's pattern, 24 map units a cell, fixed to the map and drifting by the real clock
+ * mountain would never show.  It is the battles' own cloud picture (engine/world/map/clouds.c
+ * bmap_add_clouds): the zone's pattern, 24 map units a cell, fixed to the map and drifting by the real clock
  * as the battle's clouds do, tinted by the zone's light at that hour the same way.  Only its cells are
  * drawn smooth instead of square.
  *
@@ -60,8 +60,8 @@ static const CloudSea k_seas[] = {
 };
 #define SEAS (sizeof k_seas / sizeof k_seas[0])
 
-/* The battles' cloud picture (engine/world/bmap_data.c add_clouds and its CLOUD_* numbers): kept the same here.
- * It is a copy, not a shared function, because bmap_data.c is part of the stamp that decides when players' battle
+/* The battles' cloud picture (engine/world/map/clouds.c and its CLOUD_* numbers): kept the same here.
+ * It is a copy, not a shared function, because engine/world/map/clouds.c is part of the stamp that decides when players' battle
  * models are made again (cmake/remade_stamp.cmake): a change there makes every player prepare them again. */
 #define BMAP_CLOUD_TEX 64               /* cells a side of the picture, repeating */
 #define BMAP_CLOUD_CELL 24.0f           /* map units a cell */

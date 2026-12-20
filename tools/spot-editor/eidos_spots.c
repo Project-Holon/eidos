@@ -908,7 +908,7 @@ static float floor_y(float x, float z)
     return g;
 }
 
-/* A point of the map in the placed scene's battle space (bmap_place.c). */
+/* A point of the map in the placed scene's battle space (engine/world/place/place.c). */
 static void map_to_battle(const BmapScene *s, float mx, float my, float mz, float out[3])
 {
     float ca = cosf(s->place_a), sa = sinf(s->place_a), k = s->place_k;

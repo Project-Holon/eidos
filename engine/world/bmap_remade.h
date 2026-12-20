@@ -1,7 +1,7 @@
 /*
  * engine/world/bmap_remade.h -- which building models of the map the battle
  * backdrop remakes, and with which builder (engine/world/remade/remade.h,
- * docs/battle-backdrop.md).  bmap_data.c asks for a model when it adds it to
+ * docs/battle-backdrop.md).  map/mesh.c asks for a model when it adds it to
  * a scene, runs the builder once on the model standing alone, and applies
  * what it made to every copy.
  */

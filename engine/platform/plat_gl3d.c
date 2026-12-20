@@ -453,7 +453,7 @@ static const char *k_vsb =
     "    /* the draw's texture animation this frame (identity: none) */\n"
     "    v_st = vec2(dot(u_uv0, vec3(a_st, 1.0)), dot(u_uv1, vec3(a_st, 1.0)));\n"
     "    v_rgb = a_rgb.rgb;\n"
-    "    v_tag = a_rgb.a * 255.0;    /* (a tree's tag, bmap_place.c find_trees; 0: none) */\n"
+    "    v_tag = a_rgb.a * 255.0;    /* (a tree's tag, place/trees.c; 0: none) */\n"
     "    gl_Position = vec4(dot(u_r0, p), dot(u_r1, p), dot(u_r2, p), dot(u_r3, p));\n"
     "}\n";
 

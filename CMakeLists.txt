@@ -907,6 +907,7 @@ eidos_dsaddr(BW_MATCHED_SOURCES ${BW_MATCHED_SOURCES})
 # or by public NDS hardware documentation, and the file headers cite which.
 # No SDL, no third-party code, standard library only.
 #
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/world_sources.cmake)
 set(BW_ENGINE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/lzss.c       # LZ77/LZ11 containers
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/resources.c  # NCGR/NCLR/NCER/NANR/NMCR
@@ -935,39 +936,7 @@ set(BW_ENGINE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/hw3d.c       # the 3D hardware: FIFO, ports, registers, swap
 
     # engine/world/ -- the overworld map as a lit, textured mesh (battle backdrop).
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_grass.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_leaf.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_data.c  # zone -> chunks -> world-space mesh
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_gimmick.c  # the gym puzzles' models
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_remade.c  # the remade models: which model, which builder
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/common.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/cushion.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bottles.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/disc.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/gate.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/floor.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/rock.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/rock_faces.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/turned.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/hedge.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/backwall.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/building.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/counter.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/sprite.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/chandelier.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/hall.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/tower.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/plant.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/box.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/mesh.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/cup.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/plate.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/candle.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/boardwalk.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/stake.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bench.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/skirt.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/driftwood.c
+    ${EIDOS_WORLD_SOURCES}                              # cmake/world_sources.cmake
 
     # engine/audio/ -- the SDAT sequencer and mixer, the host's stand-in for
     # the ARM7 sound core.  No SDL here either: the platform layer's audio
@@ -990,13 +959,7 @@ set(BW_ENGINE_SOURCES
 )
 
 # The stamp of the code that makes the remade models (cmake/remade_stamp.cmake).
-file(GLOB BW_REMADE_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/*.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/*.h)
-list(SORT BW_REMADE_SOURCES)
-list(APPEND BW_REMADE_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_data.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_remade.c)
+set(BW_REMADE_SOURCES ${EIDOS_REMADE_MODEL_SOURCES})
 set(BW_REMADE_STAMP ${CMAKE_CURRENT_BINARY_DIR}/remade_stamp/remade_stamp.h)
 add_custom_command(
     OUTPUT ${BW_REMADE_STAMP}
@@ -1004,7 +967,7 @@ add_custom_command(
             -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/remade_stamp.cmake
     DEPENDS ${BW_REMADE_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/remade_stamp.cmake
     COMMENT "The remade models' stamp" VERBATIM)
-set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_data.c PROPERTIES
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/engine/world/map/store.c PROPERTIES
     OBJECT_DEPENDS ${BW_REMADE_STAMP}
     INCLUDE_DIRECTORIES ${CMAKE_CURRENT_BINARY_DIR}/remade_stamp)
 
@@ -1858,6 +1821,13 @@ file(GLOB _eidos_port_c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/*.c
      ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/*.c ${CMAKE_CURRENT_SOURCE_DIR}/demo/*.c)
 add_test(NAME check_port_names COMMAND ${Python3_EXECUTABLE}
          ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_port_names.py ${ALETHEIA_ROOT} ${_eidos_port_c})
+# Every game function the port replaced is still the one its copy was written
+# from (tools/patch_originals.py: what to do when aletheia changed one)
+if(WIN32 AND EIDOS_BOOT)
+    add_test(NAME patch_originals COMMAND ${Python3_EXECUTABLE}
+             ${CMAKE_CURRENT_SOURCE_DIR}/tools/patch_originals.py ${ALETHEIA_ROOT}
+             --cuts ${CMAKE_CURRENT_BINARY_DIR}/boot/boot_cuts.txt)
+endif()
 # sdk/features.json lists every table file and limit key the code reads
 # (kenon writes a mod's `eidos` line from it)
 add_test(NAME check_features COMMAND ${Python3_EXECUTABLE} -I
@@ -2916,41 +2886,8 @@ if(EIDOS_SDL_FOUND)
     # and not packaged (build it with `ninja eidos_spots.exe`).
     add_executable(eidos_spots EXCLUDE_FROM_ALL ${CMAKE_CURRENT_SOURCE_DIR}/tools/spot-editor/eidos_spots.c
         ${CMAKE_CURRENT_SOURCE_DIR}/tools/spot-editor/spots_embed.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_place.c
+        ${EIDOS_PLACE_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_gimmick.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_remade.c  # the remade models: which model, which builder
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/common.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/cushion.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bottles.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/disc.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/gate.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/floor.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/rock.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/rock_faces.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/turned.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/hedge.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/backwall.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/building.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/counter.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/sprite.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/chandelier.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/hall.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/tower.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/plant.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/box.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/mesh.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/cup.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/plate.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/candle.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/boardwalk.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/stake.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bench.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/skirt.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/driftwood.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_grass.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_leaf.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_data.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_npc.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bcam_sim.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bweather.c
@@ -2992,40 +2929,7 @@ if(EIDOS_SDL_FOUND)
     # bmap_npc_dump -- writes the NPC pictures of a zone as BMP files (a check
     # for engine/world/bmap_npc.c)
     add_executable(bmap_npc_dump EXCLUDE_FROM_ALL ${CMAKE_CURRENT_SOURCE_DIR}/demo/bmap_npc_dump.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_npc.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_gimmick.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_remade.c  # the remade models: which model, which builder
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/common.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/cushion.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bottles.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/disc.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/gate.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/floor.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/rock.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/rock_faces.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/turned.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/hedge.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/backwall.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/building.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/counter.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/sprite.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/chandelier.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/hall.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/tower.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/plant.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/box.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/mesh.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/cup.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/plate.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/candle.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/boardwalk.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/stake.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bench.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/skirt.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/driftwood.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_grass.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_leaf.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_data.c)
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_npc.c)
     target_include_directories(bmap_npc_dump PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform
@@ -3398,42 +3302,8 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
     target_sources(eidos_boot PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_view.c
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_clouds.c  # the sea of clouds under the Pokemon League, for wide screens (#70)
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_place.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_gimmick.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_remade.c  # the remade models: which model, which builder
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/common.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/cushion.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bottles.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/disc.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/gate.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/floor.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/rock.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/rock_faces.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/turned.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/hedge.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/backwall.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/building.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/counter.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/sprite.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/chandelier.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/hall.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/tower.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/plant.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/box.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/mesh.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/cup.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/plate.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/candle.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/boardwalk.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/stake.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/bench.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/skirt.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/remade/driftwood.c)
-    target_sources(eidos_boot PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_grass.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_leaf.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_data.c)
+        ${EIDOS_PLACE_SOURCES}
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c)
     target_include_directories(eidos_boot PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui

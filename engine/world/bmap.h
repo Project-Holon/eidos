@@ -2,8 +2,8 @@
  * engine/world/bmap.h -- the real map around the player, for the one-screen
  * layout's battle backdrop (docs/battle-backdrop.md).
  *
- * bmap_data.c builds a scene: world-space triangles with lit vertex colours,
- * RGBA textures and the sky colour.  bmap_place.c turns it into battle space
+ * map/ builds a scene: world-space triangles with lit vertex colours,
+ * RGBA textures and the sky colour.  place/ turns it into battle space
  * (the units the game's battle camera uses) once per battle.  plat_gl3d.c
  * draws it behind the game's polygons.
  */
@@ -198,7 +198,7 @@ typedef struct BmapScene {
                                units: right, up, back)                         */
     int view_set;           /* bmap_place: cam and the offsets are a battle's  */
     BmapUvAnim *uva; unsigned nuva; /* the texture-coordinate animations     */
-    unsigned sky_first, sky_count; /* the cloud dome (bmap_data.c add_clouds): vertices of v that
+    unsigned sky_first, sky_count; /* the cloud dome (map/clouds.c): vertices of v that
                                no draw holds, drawn first by the renderers' sky pass; 0 none */
     int sky_tex;            /* ... its cloud picture (the zone's own pattern)  */
     float sky_h, sky_rep;   /* ... the layer's height over the camera and one repeat of the
@@ -224,7 +224,7 @@ typedef struct BmapScene {
     unsigned n_objs;
     BmapLeaf *leaf;         /* the hand-made grass leaves (bmap_place, research); owned */
     unsigned n_leaf;
-    int grass_lost;         /* the placement had tall grass to grow and no memory for it (bmap_place.c
+    int grass_lost;         /* the placement had tall grass to grow and no memory for it (place/grass.c
                                grass_grow_fixed): the scene has none, and is not the place as it is */
     float (*bound)[4];      /* a sphere a draw (bmap_draw_bounds), or NULL: the renderer makes them; owned.
                                The battle's job makes them on its own thread (0.09 s of the frame the map
@@ -251,7 +251,7 @@ typedef struct BmapScene {
 /* A sphere around each draw of a placed scene, into out[nd][4]: its middle (x, y, z; a billboard's pivot, so it
  * holds the triangles whichever way they turn) and its radius, battle units; the radius 1e30 for a draw with no
  * vertex (never left out).  The renderers leave out a draw whose sphere is off the screen.  (In the header: the
- * renderers are linked into programs with no bmap_place.c.) */
+ * renderers are linked into programs without place/.) */
 static inline void bmap_draw_bounds(const BmapScene *s, float (*out)[4])
 {
     unsigned d, k;
@@ -434,7 +434,7 @@ int   bmap_tile_height(const BmapScene *s, float x, float z, float *y);
 /* Every height the game has for the tile under (x, z): its plane sections' (one, or two where floors lie over one
  * another), into y[0..1].  Returns their count (0: not known, as bmap_tile_height). */
 int   bmap_tile_planes(const BmapScene *s, float x, float z, float y[2]);
-#define BMAP_TILE_ENCOUNTER 0x10    /* bmap_data.c: the flag beside the class */
+#define BMAP_TILE_ENCOUNTER 0x10    /* map/walk.c: the flag beside the class */
 
 /* Black City (zone 0) and White Forest (zone 424): their buildings and
  * trees are not in their maps.  The field picks 8x8-tile blocks for an 8x8
