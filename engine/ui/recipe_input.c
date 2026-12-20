@@ -13,6 +13,7 @@
  */
 
 #include "game_mem.h"
+#include "game_addr.h"
 #include "game_text.h"
 #include "game_state.h"
 #include "ui.h"
@@ -71,7 +72,7 @@ static void *intro_proc_top(void)
     void *root = ui_procsys_top(ui_root_procsys()), *work = ui_proc_work(root, OV_START);
 
     /* the intro's ProcData (ov088 0x021BD818) */
-    if (work == NULL || rdp_ds(root, PROC_DATA) == NULL || rdp_ds(root, PROC_DATA) != bw_ds_try_ptr(0x021BD818u)) {
+    if (work == NULL || rdp_ds(root, PROC_DATA) == NULL || rdp_ds(root, PROC_DATA) != bw_ds_try_ptr(GA_OV088_PROC_INTRO)) {
         return NULL;
     }
     return ui_procsys_top(rdp_ds(work, 0x30));

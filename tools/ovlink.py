@@ -118,7 +118,7 @@ DEFAULT_OV_EXCLUSIONS = os.path.join(EIDOS_ROOT, "tools", "ovlink_exclusions.txt
 CONST_LIMIT = 0x02000000
 ADDR_FUNC = re.compile(r"^(?:[A-Za-z0-9]+_)?(?:func|sub|unit|veneer)_([0-9A-Fa-f]{8})$")
 
-# The title path (docs/title-closure.md): boot, save check and title menu,
+# The title path (docs/archive/title-closure.md): boot, save check and title menu,
 # opening cinematic.
 TITLE_SET = [9, 10, 11, 13, 17, 228, 88, 179]
 

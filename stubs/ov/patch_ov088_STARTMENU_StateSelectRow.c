@@ -9,7 +9,7 @@
  * isa:      thumb
  * patches: src/game/ov088/startmenu.c STARTMENU_StateSelectRow
  *
- * port hook "title_settings" (docs/hooks.md, docs/settings-design.md):
+ * port hook "title_settings" (docs/hooks.md, docs/archive/settings-design.md):
  * the menu cursor state. A on the SETTINGS row (kind 7 while the game's own row
  * is off) opens the settings screen: selection 9, which the exit function maps to
  * the menu proc started again in settings mode. In settings mode this state is

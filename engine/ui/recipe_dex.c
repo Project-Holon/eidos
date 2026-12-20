@@ -1003,24 +1003,6 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
 /* The entry                                                           */
 /* ------------------------------------------------------------------ */
 
-typedef struct WrapOut { EidosUiCtx *c; int x, y, lh; int max_y; } WrapOut;
-
-static void wrap_line(void *user, const char *start, int len)
-{
-    WrapOut *o = (WrapOut *)user;
-    char buf[160];
-
-    if (len >= (int)sizeof(buf)) {
-        len = (int)sizeof(buf) - 1;
-    }
-    memcpy(buf, start, (size_t)len);
-    buf[len] = '\0';
-    if (o->y + o->lh <= o->max_y) {
-        ui_text(o->c, o->x, o->y, buf, UI_WHITE, UI_EDGE, UI_FONT_MEDIUM, 1);
-    }
-    o->y += o->lh;
-}
-
 /* ---- the entry on a theme's device: its pages on one screen ---- */
 
 typedef struct DexVar { u8 form, gender, shiny; } DexVar;
@@ -1558,11 +1540,9 @@ static void run_entry(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     ui_fill(c, rx + 4, ty + 18, rw - 8, 1, UI_DEX2, 255);
 
     if (v->page == 1) {
-        WrapOut o;
-
         if (state == 2 && msg_get(MSG_ENTRY, (u32)v->species, text, sizeof(text)) > 0) {
-            o.c = c; o.x = rx + 8; o.y = ty + 24; o.lh = 15; o.max_y = L.by + L.bh - 4;
-            ui_wrap(text, rw - 16, UI_FONT_MEDIUM, wrap_line, &o);
+            (void)ui_text_wrapped(c, rx + 8, ty + 24, rw - 16, 15, (L.by + L.bh - 4 - (ty + 24)) / 15, text, UI_WHITE, UI_EDGE,
+                                  UI_FONT_MEDIUM);
         } else {
             ui_text(c, rx + 8, ty + 24, ui_tr("No data yet."), UI_GREY, UI_EDGE, UI_FONT_MEDIUM, 1);
         }
@@ -1748,6 +1728,8 @@ static void zs_letters(EidosUiCtx *c, const void *win, int x, int y)
     (void)ui_letters(c, win, x, y, UI_RAW(ink), shadow < 0 ? UI_RAW(0xC8C8C8u) : UI_RAW((u32)shadow), NULL, NULL);
 }
 
+typedef struct WrapOut { EidosUiCtx *c; int x, y, lh; int max_y; } WrapOut;
+
 /* A line of the prompt, its middle at o->x. */
 static void zs_prompt_line(void *user, const char *start, int len)
 {
@@ -1802,6 +1784,7 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     int i, x, y, w, rowh = 26, lit_row = eidos_ui_keys_lit() && cm != NULL ? cm[0x0D] : -1;
     int bw = 0, bh = 0;
 
+    (void)in;
     view->mode = EIDOS_VIEW_WORLD;
     view->blur = 1;
     view->hold_world = 1;
@@ -2278,10 +2261,8 @@ void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
             ui_tab(c, rx + 6, ty, ui_tr("INFO"), 1, UI_DEX, UI_DEX2);
             ui_fill(c, rx + 4, ty + 18, rw - 8, 1, UI_DEX2, 255);
             if ((g_facts & FACT_ENTRY) && msg_get(MSG_ENTRY, (u32)species, text, sizeof(text)) > 0) {
-                WrapOut o;
-
-                o.c = c; o.x = rx + 8; o.y = ty + 24; o.lh = 15; o.max_y = L.by + L.bh - 4;
-                ui_wrap(text, rw - 16, UI_FONT_MEDIUM, wrap_line, &o);
+                (void)ui_text_wrapped(c, rx + 8, ty + 24, rw - 16, 15, (L.by + L.bh - 4 - (ty + 24)) / 15, text, UI_WHITE, UI_EDGE,
+                                      UI_FONT_MEDIUM);
             } else {
                 ui_text(c, rx + 8, ty + 24, ui_tr("No data yet."), UI_GREY, UI_EDGE, UI_FONT_MEDIUM, 1);
             }

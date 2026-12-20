@@ -15,8 +15,8 @@ game's, as in a Minecraft world opened to LAN.
 |---|---|---|
 | The relay client | `sdk/mod_net.c` | the connection, the frames of `eidos-net/1`, the mods' messages |
 | Multiplayer | `sdk/mp.c` | the lobby, the start, the grace after a drop, the pause |
-| The held game | `demo/eidos_boot.c`, `boot_mp_hold` | holds the game's thread and draws the waiting screen |
-| The lobby screen | `engine/platform/settings_ui.c`, Multiplayer tab | Host, Join, the players, your name, Start |
+| The held game | `engine/boot/hold.c`, `boot_mp_hold` | holds the game's thread and draws the waiting screen |
+| The lobby screen | `engine/platform/settings_ui/multiplayer.c` | Host, Join, the players, your name, Start |
 
 ## The port's messages
 
@@ -69,8 +69,7 @@ answered. The professor's lines that ask or repeat the answers (from
 the rest of the intro is the game's own. Without a multiplayer name the
 game asks as usual.
 
-- `stubs/ov/reimpl_ov088_func_021BC230.c` (the new-game proc; its
-  `patch_ov088` copy is written by `tools/ov088_patches.py`) decides when
+- `stubs/ov/patch_ov088_STARTMENU_NewGameIntroMain.c` (the new-game proc) decides when
   the intro starts and skips the name entry; `stubs/ov/patch_ov204_intro_cmd.c`
   shortens the professor's scenes from the game's own scenario rows;
   `sdk/mp_trainer.c` holds the decision. The hook is `mp_intro`
@@ -85,7 +84,7 @@ game asks as usual.
   game's colours
   (engine/avatar/avatar.c, "The player's 2D pictures"; drawn in
   engine/g2d/hwcompose.c and, for the one-screen card, in
-  engine/ui/recipe_menus.c). The intro's and the card's pictures are
+  engine/ui/menus/card.c). The intro's and the card's pictures are
   redrawn art: their masks are the front's where the art is the same and
   the front's rules with the card's own hand-made cuts elsewhere
   (engine/avatar/avatar_mask.c).

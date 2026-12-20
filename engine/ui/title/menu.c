@@ -273,80 +273,296 @@ static void logo_clear_flags(EidosUiCtx *c, int W, int H, int *x, int *y, int *w
     }
 }
 
-static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
-{
-    TtProc *p = NULL;
-    EidosUiCanvas *cv = c->canvas;
-    int W = cv->w, H = cv->h;
-    const void *work;
-    int kinds[8], n = 0, i, cursor, state, card = -1, nrows, hook, settings_row;
-    int top, avail, slots, wide, row_h, card_h = 0, left_x, left_w, right_x, right_w, y;
-    int logo_h = 0, logo_w = 0, logo_y = 0, rows_y, rows_h;
-    int hover_card = 0;
-    const SaveInfo *info = NULL;
-    char label[24] = "";
-    static const char *const hints_one[] = { "A", "Choose", "B", "Back" };
-    static const char *const hints_slots[] = { "A", "Choose", "\xE2\x86\x91\xE2\x86\x93", "Save",
-                                               "B", "Back" };
-    static const char *const hints_slots_lr[] = { "A", "Choose", "\xE2\x86\x90\xE2\x86\x92", "Save",
-                                                  "B", "Back" };
-    static const char *const hints_ask[] = { "A", "Confirm", "B", "Cancel" };
-    static const u32 keys_one[] = { BW_KEY_A, BW_KEY_B };
-    static const u32 keys_slots[] = { BW_KEY_A, BW_KEY_RIGHT, BW_KEY_B };
-    EidosUiRect all;
-    char *dbg;
-    UiTitleMenuLayout tl;
-    const UiThemeOps *theme = ui_theme_active();
-    int stacked = 0, across = 0, logo_x = 0;
+static const char *const hints_one[] = { "A", "Choose", "B", "Back" };
+static const char *const hints_slots[] = { "A", "Choose", "\xE2\x86\x91\xE2\x86\x93", "Save",
+                                           "B", "Back" };
+static const char *const hints_slots_lr[] = { "A", "Choose", "\xE2\x86\x90\xE2\x86\x92", "Save",
+                                              "B", "Back" };
+static const char *const hints_ask[] = { "A", "Confirm", "B", "Cancel" };
+static const u32 keys_one[] = { BW_KEY_A, BW_KEY_B };
+static const u32 keys_slots[] = { BW_KEY_A, BW_KEY_RIGHT, BW_KEY_B };
 
-    view->mode = EIDOS_VIEW_WORLD;
-    view->zoom = title_zoom(in);
-    view->blur = 0;
-    view->hide_2d = 1;
-    view->black_world = 1;
-    title_scene(&p);
-    work = p != NULL ? p->work : NULL;
-    if (work == NULL || p->seq < 2) {
-        title_backdrop(c, W, H, (int)in->frame);
-        return;
+/* One frame of the title menu: the game's rows as read, and where everything goes. */
+typedef struct {
+    EidosUiCtx *c;
+    EidosUiView *view;
+    const EidosUiFrame *in;
+    TtProc *p;
+    const void *work;                   /* the game's own menu (StartMenuWork) */
+    int kinds[8];                       /* its rows, by kind */
+    int n;                              /* how many */
+    int cursor;                         /* the row the game's cursor is on */
+    int state;                          /* what the menu is doing (SM_STATE) */
+    int card;                           /* the row that is the save's card, or -1 */
+    int nrows;                          /* the rows without it */
+    int settings_row;                   /* kind 7 is the port's SETTINGS */
+    int slots;                          /* how many saves */
+    int wide;                           /* two columns */
+    int W, H, hook, top, avail, row_h, card_h, left_x, left_w, right_x, right_w, y, logo_h, logo_w, logo_y;
+    const SaveInfo *info;               /* the save's */
+    int rows_y, rows_h;
+    EidosUiRect all;                    /* the screen over the bar */
+    char *dbg;
+    UiTitleMenuLayout tl;               /* the places, as the style may change them */
+    const UiThemeOps *theme;
+    int stacked;                        /* the style's: the card over the rows */
+    int across;                         /* the style's: so many rows side by side */
+    char label[24];
+    int logo_x;
+} MenuFrame;
+
+static void keys_across(MenuFrame *mf)
+{
+    const void *work = mf->work;
+    const int n = mf->n, state = mf->state, card = mf->card, nrows = mf->nrows, slots = mf->slots;
+    const int across = mf->across;
+    /* the rows side by side under the card: left and right move among
+     * them (on the card they choose the save, the game's own keys), up
+     * and down go between the card and the rows */
+    static int last_row = -1;
+    u32 k = state == SM_STATE_SELECT ? eidos_ui_keys_pressed() : 0;
+    int to = mf->cursor;
+
+    eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
+    if (mf->cursor != card) {
+        last_row = mf->cursor;
     }
-    state = *(const int *)((const char *)work + SM_STATE);
-    all.x = 0;
-    all.y = 0;
-    all.w = W;
-    all.h = H - ui_bar_h(c);
+    if (k & (BW_KEY_UP | BW_KEY_DOWN)) {
+        /* a row's place among the rows, the card apart */
+        int j = mf->cursor - (card >= 0 && mf->cursor > card ? 1 : 0);
+
+        if (card >= 0 && mf->cursor == card && (k & BW_KEY_DOWN)) {
+            to = last_row >= 0 && last_row < n && last_row != card ? last_row : (card == 0 ? 1 : 0);
+        } else if (mf->cursor != card && (k & BW_KEY_UP)) {
+            if (j >= across) {
+                j -= across;                /* the row of chips above */
+                to = j + (card >= 0 && j >= card ? 1 : 0);
+            } else if (card >= 0) {
+                to = card;
+            }
+        } else if (mf->cursor != card && (k & BW_KEY_DOWN) && j + across < nrows) {
+            j += across;
+            to = j + (card >= 0 && j >= card ? 1 : 0);
+        }
+    } else if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
+        int d = (k & BW_KEY_LEFT) ? -1 : 1;
+
+        if (mf->cursor == card) {
+            if (slots > 1) {
+                eidos_ui_press(d < 0 ? BW_KEY_LEFT : BW_KEY_RIGHT, 2);
+            }
+        } else {
+            to = mf->cursor + d;
+            if (to == card) {
+                to += d;
+            }
+        }
+    }
+    if (to >= 0 && to < n && to != mf->cursor) {
+        *((u8 *)work + SM_CURSOR) = (u8)to;
+        mf->cursor = to;
+        eidos_ui_sound(0x548);  /* the menu's cursor sound */
+    }
+}
+
+static void keys_columns(MenuFrame *mf)
+{
+    const void *work = mf->work;
+    const int n = mf->n, state = mf->state, card = mf->card, slots = mf->slots;
+    static int last_row = -1;
+    /* the arrows are the interface's in every state of the menu (a key
+     * that reached the game while it scrolls would cross columns); they
+     * act only while it waits for a choice */
+    u32 k = state == SM_STATE_SELECT ? eidos_ui_keys_pressed() : 0;
+
+    eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
+    if (mf->cursor != card) {
+        last_row = mf->cursor;
+    }
+    if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
+        int to = card;
+
+        if (mf->cursor == card) {
+            to = last_row >= 0 && last_row < n && last_row != card ? last_row
+                                                                     : (card == 0 ? 1 : 0);
+        }
+        if (to >= 0 && to < n && to != mf->cursor) {
+            *((u8 *)work + SM_CURSOR) = (u8)to;
+            mf->cursor = to;
+            eidos_ui_sound(0x548);  /* the menu's cursor sound */
+        }
+    } else if (k & (BW_KEY_UP | BW_KEY_DOWN)) {
+        int up = (k & BW_KEY_UP) != 0;
+
+        if (mf->cursor == card) {
+            if (slots > 1) {
+                eidos_ui_press(up ? BW_KEY_LEFT : BW_KEY_RIGHT, 2);
+            }
+        } else {
+            /* the cursor is written here, as for left and right: a press
+             * handed to the game would be read a frame later, and a
+             * second key in that frame would step from a stale row
+             * (and wrap onto the card) */
+            int to = mf->cursor + (up ? -1 : 1);
+
+            if (to != card && to >= 0 && to < n) {
+                *((u8 *)work + SM_CURSOR) = (u8)to;
+                mf->cursor = to;
+                eidos_ui_sound(0x548);
+            }
+        }
+    }
+}
+
+/* Two columns: the logo over the card, the rows. */
+static void layout_columns(MenuFrame *mf)
+{
+    const int W = mf->W, card = mf->card, nrows = mf->nrows, avail = mf->avail;
+    int total_w = ui_clamp(W * 84 / 100, 380, 600);
+    int block_h, gap = 8;
+
+    mf->left_w = total_w * 50 / 100;
+    mf->right_w = total_w * 46 / 100;
+    mf->left_x = (W - total_w) / 2;
+    mf->right_x = mf->left_x + total_w - mf->right_w;
+    if (card >= 0 && mf->logo_h > 0 && avail - mf->logo_h - gap >= 128) {
+        mf->card_h = ui_clamp(avail - mf->logo_h - gap, 128, 150);
+    } else {
+        mf->logo_h = 0;
+        mf->card_h = card >= 0 ? ui_clamp(avail - 8, 112, 150) : 0;
+    }
+    block_h = mf->logo_h > 0 ? mf->logo_h + gap + mf->card_h : mf->card_h;
+    if (card < 0) {
+        /* no save: the rows alone, in the middle, under the logo */
+        int tot = nrows * 26 + (nrows - 1) * 5;
+
+        mf->right_w = ui_clamp(W * 42 / 100, 190, 280);
+        mf->right_x = (W - mf->right_w) / 2;
+        mf->left_x = mf->right_x;
+        mf->left_w = mf->right_w;
+        mf->logo_h = mf->tl.logo_h;         /* (the card's case above left it out) */
+        mf->card_h = tot;
+        mf->top = mf->y = logo_over(avail, tot, &mf->logo_w, &mf->logo_h, &mf->logo_y, 90);
+    } else {
+        mf->top = 6 + (avail - block_h) / 2;
+        mf->logo_y = mf->top;
+        mf->y = mf->top + (mf->logo_h > 0 ? mf->logo_h + gap : 0);        /* the card's top */
+    }
+    mf->rows_h = mf->card_h;
+    mf->row_h = nrows > 0 ? ui_clamp((mf->rows_h - (nrows - 1) * 5) / nrows, 20, 34) : 26;
+    mf->logo_x = mf->left_x + (mf->left_w - mf->logo_w) / 2;
+    mf->rows_y = mf->y + (mf->rows_h - (nrows * mf->row_h + (nrows - 1) * 5)) / 2;
+}
+
+/* One column. */
+static void layout_one(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const int W = mf->W, card = mf->card, nrows = mf->nrows, avail = mf->avail;
+    int tot, gap = 4;
+
+    mf->left_w = mf->right_w = ui_clamp(W * 60 / 100, 250, 340);
+    mf->left_x = mf->right_x = (W - mf->left_w) / 2;
+    mf->row_h = 26;
+    mf->card_h = card >= 0 ? 92 : 0;
+    for (;;) {
+        tot = (card >= 0 ? mf->card_h + gap : 0) + nrows * (mf->row_h + 3);
+        if (tot <= avail || (mf->row_h <= 20 && mf->card_h <= 74)) {
+            break;
+        }
+        if (mf->row_h > 20) {
+            mf->row_h -= 2;
+        } else {
+            mf->card_h -= 4;
+        }
+    }
+    {
+        /* Where the logo goes, in this order: over the column at its
+         * full size; beside the column's head, in the room at the left
+         * (a save's card and its rows fill the height), when that room
+         * is 100 wide; over the column made narrower, down to 90;
+         * beside it down to 70; nowhere. */
+        int lw = mf->logo_w, lh = mf->logo_h, sl = ui_safe_left(c);
+        int side = mf->left_x - sl - 16 < mf->logo_w ? mf->left_x - sl - 16 : mf->logo_w;
+        int beside = 0;
+
+        mf->top = logo_over(avail, tot, &lw, &lh, &mf->logo_y, mf->logo_w);
+        if (lh == 0 && mf->logo_h > 0) {
+            if (side >= 100) {
+                beside = 1;
+            } else {
+                lw = mf->logo_w;
+                lh = mf->logo_h;
+                mf->top = logo_over(avail, tot, &lw, &lh, &mf->logo_y, 90);
+                beside = lh == 0 && side >= 70;
+            }
+        }
+        if (lh > 0) {
+            mf->logo_w = lw;
+            mf->logo_h = lh;
+            mf->logo_x = (W - mf->logo_w) / 2;
+        } else if (beside) {
+            int head = card >= 0 ? mf->card_h : tot;
+
+            mf->logo_h = mf->logo_h * side / mf->logo_w;
+            mf->logo_w = side;
+            /* in the middle of that room, but no farther than 24 from
+             * the column (a very wide window has room for five logos) */
+            mf->logo_x = sl + (mf->left_x - sl - mf->logo_w) / 2;
+            if (mf->logo_x < mf->left_x - 24 - mf->logo_w) {
+                mf->logo_x = mf->left_x - 24 - mf->logo_w;
+            }
+            mf->logo_y = mf->top + (head - mf->logo_h) / 2;
+            mf->logo_y = mf->logo_y < 6 ? 6 : mf->logo_y;
+        } else {
+            mf->logo_h = 0;
+        }
+    }
+    mf->y = mf->top;
+    mf->rows_y = mf->y + (card >= 0 ? mf->card_h + gap : 0);
+    mf->rows_h = 0;
+}
+
+/* The windows that stand in the menu's place: 1 while one is up. */
+static int menu_windows(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    EidosUiView *view = mf->view;
+    const EidosUiFrame *in = mf->in;
+    const int W = mf->W, H = mf->H;
+    const void *work = mf->work;
+    const int state = mf->state;
+
     if (!g_title_mods_open && !g_title_sv_open && title_style_screen(c, view, in, W, H, state == SM_STATE_SELECT, state <= SM_STATE_SELECT)) {
-        return;
+        return 1;
     }
     if (!g_title_style_open && !g_title_mods_open && !g_title_sv_open && eidos_ui_try_state() == 0
         && title_prep_screen(c, in, W, H, state == SM_STATE_SELECT, state <= SM_STATE_SELECT)) {
-        return;
+        return 1;
     }
     if (!g_title_style_open && !g_title_sv_open && eidos_ui_try_state() == 0
         && title_mods_screen(c, view, in, W, H, state == SM_STATE_SELECT)) {
-        return;
+        return 1;
     }
     if (!g_title_style_open && !g_title_mods_open && !g_title_sv_open && eidos_ui_try_state() == 0
         && title_ver_screen(c, view, in, W, H, state == SM_STATE_SELECT)) {
-        return;
+        return 1;
     }
     if (!g_title_style_open && !g_title_mods_open && !g_title_ver_open && eidos_ui_try_state() == 0
         && title_saves_screen(c, view, in, W, H, state == SM_STATE_SELECT, work, state)) {
-        return;
+        return 1;
     }
+    return 0;
+}
 
-    /* the game's own questions and notices (states 7 to 10): its windows stay
-     * visible, only the keys are offered.  CONTINUE passes through them for
-     * a frame on its way out: a state counts once it has held, or the
-     * game's DS screen would flash in for that frame. */
-    {
-        static int ask_for;
+static int menu_question(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const EidosUiFrame *in = mf->in;
+    const int W = mf->W, H = mf->H;
+    const void *work = mf->work;
+    const int state = mf->state;
 
-        ask_for = state >= 7 && state <= 10 ? ask_for + 1 : 0;
-        if (ask_for > 0 && ask_for < 4) {
-            state = 0;
-        }
-    }
     if (state >= 7 && state <= 10) {
         /* the game's questions and notices as the interface's system box
          * over the menu's floor, dimmed (mock-up n9): the message window
@@ -383,9 +599,21 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             title_yes_no(c, in, yn, bx + bw, by - 2);
         }
         ui_hints(c, H - ui_bar_h(c), W, hints_ask, 2, keys_one);
-        return;
+        return 1;
     }
-    title_backdrop(c, W, H, (int)in->frame);
+    return 0;
+}
+
+/* The game's rows, and what the style makes of them. */
+static void menu_read(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const EidosUiFrame *in = mf->in;
+    const int W = mf->W, H = mf->H;
+    const void *work = mf->work;
+    const int state = mf->state;
+    const UiThemeOps *theme = mf->theme;
+    int i;
 
     for (i = 0; i < 8; i++) {
         int k = rd8(work, SM_ROWS + (u32)i);
@@ -393,296 +621,124 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (k == 8) {
             break;
         }
-        kinds[n++] = k;
+        mf->kinds[mf->n++] = k;
     }
-    cursor = rd8(work, SM_CURSOR);
-    hook = bw_mod_title_settings_on != NULL && bw_mod_title_settings_on();
+    mf->cursor = rd8(work, SM_CURSOR);
+    mf->hook = bw_mod_title_settings_on != NULL && bw_mod_title_settings_on();
     /* kind 7 is the port's SETTINGS row while the game's own use of it is off */
-    settings_row = hook && MISC_GetSlotState != NULL && rdp(work, SM_UNLOCK) != NULL &&
+    mf->settings_row = mf->hook && MISC_GetSlotState != NULL && rdp(work, SM_UNLOCK) != NULL &&
                    !MISC_GetSlotState(rdp(work, SM_UNLOCK), 3);
-    for (i = 0; i < n; i++) {
-        if (kinds[i] == 0) {
-            card = i;
+    for (i = 0; i < mf->n; i++) {
+        if (mf->kinds[i] == 0) {
+            mf->card = i;
         }
     }
-    nrows = n - (card >= 0 ? 1 : 0);
-    if (card >= 0) {
-        info = title_info_get((void *)work, in, state);
+    mf->nrows = mf->n - (mf->card >= 0 ? 1 : 0);
+    if (mf->card >= 0) {
+        mf->info = title_info_get((void *)work, in, state);
     }
-    slots = title_slot_count();
-    memset(&tl, 0, sizeof tl);
-    tl.w = W;
-    tl.h = H - ui_bar_h(c);
-    tl.n_rows = nrows;
-    tl.has_card = card >= 0;
+    mf->slots = title_slot_count();
+    memset(&mf->tl, 0, sizeof mf->tl);
+    mf->tl.w = W;
+    mf->tl.h = H - ui_bar_h(c);
+    mf->tl.n_rows = mf->nrows;
+    mf->tl.has_card = mf->card >= 0;
     if (theme->title_menu_layout != NULL && W * 10 >= H * 15) {
-        theme->title_menu_layout(&tl, 0);
-        stacked = tl.stacked;
-        across = stacked ? 0 : tl.across;   /* the rows side by side: this many a row */
+        theme->title_menu_layout(&mf->tl, 0);
+        mf->stacked = mf->tl.stacked;
+        mf->across = mf->stacked ? 0 : mf->tl.across;   /* the rows side by side: this many a row */
     }
+}
 
-    if (across) {
-        /* the rows side by side under the card: left and right move among
-         * them (on the card they choose the save, the game's own keys), up
-         * and down go between the card and the rows */
-        static int last_row = -1;
-        u32 k = state == SM_STATE_SELECT ? eidos_ui_keys_pressed() : 0;
-        int to = cursor;
-
-        eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
-        if (cursor != card) {
-            last_row = cursor;
-        }
-        if (k & (BW_KEY_UP | BW_KEY_DOWN)) {
-            /* a row's place among the rows, the card apart */
-            int j = cursor - (card >= 0 && cursor > card ? 1 : 0);
-
-            if (card >= 0 && cursor == card && (k & BW_KEY_DOWN)) {
-                to = last_row >= 0 && last_row < n && last_row != card ? last_row : (card == 0 ? 1 : 0);
-            } else if (cursor != card && (k & BW_KEY_UP)) {
-                if (j >= across) {
-                    j -= across;                /* the row of chips above */
-                    to = j + (card >= 0 && j >= card ? 1 : 0);
-                } else if (card >= 0) {
-                    to = card;
-                }
-            } else if (cursor != card && (k & BW_KEY_DOWN) && j + across < nrows) {
-                j += across;
-                to = j + (card >= 0 && j >= card ? 1 : 0);
-            }
-        } else if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
-            int d = (k & BW_KEY_LEFT) ? -1 : 1;
-
-            if (cursor == card) {
-                if (slots > 1) {
-                    eidos_ui_press(d < 0 ? BW_KEY_LEFT : BW_KEY_RIGHT, 2);
-                }
-            } else {
-                to = cursor + d;
-                if (to == card) {
-                    to += d;
-                }
-            }
-        }
-        if (to >= 0 && to < n && to != cursor) {
-            *((u8 *)work + SM_CURSOR) = (u8)to;
-            cursor = to;
-            eidos_ui_sound(0x548);  /* the menu's cursor sound */
-        }
-    } else
-    /* Two columns, moved like two columns: left and right go between the
-     * card and the rows, up and down move inside a column; on the card up
-     * and down choose the save (the game's left and right). */
-    if (card >= 0 && W * 10 >= H * 15 && !stacked) {
-        static int last_row = -1;
-        /* the arrows are the interface's in every state of the menu (a key
-         * that reached the game while it scrolls would cross columns); they
-         * act only while it waits for a choice */
-        u32 k = state == SM_STATE_SELECT ? eidos_ui_keys_pressed() : 0;
-
-        eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
-        if (cursor != card) {
-            last_row = cursor;
-        }
-        if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
-            int to = card;
-
-            if (cursor == card) {
-                to = last_row >= 0 && last_row < n && last_row != card ? last_row
-                                                                         : (card == 0 ? 1 : 0);
-            }
-            if (to >= 0 && to < n && to != cursor) {
-                *((u8 *)work + SM_CURSOR) = (u8)to;
-                cursor = to;
-                eidos_ui_sound(0x548);  /* the menu's cursor sound */
-            }
-        } else if (k & (BW_KEY_UP | BW_KEY_DOWN)) {
-            int up = (k & BW_KEY_UP) != 0;
-
-            if (cursor == card) {
-                if (slots > 1) {
-                    eidos_ui_press(up ? BW_KEY_LEFT : BW_KEY_RIGHT, 2);
-                }
-            } else {
-                /* the cursor is written here, as for left and right: a press
-                 * handed to the game would be read a frame later, and a
-                 * second key in that frame would step from a stale row
-                 * (and wrap onto the card) */
-                int to = cursor + (up ? -1 : 1);
-
-                if (to != card && to >= 0 && to < n) {
-                    *((u8 *)work + SM_CURSOR) = (u8)to;
-                    cursor = to;
-                    eidos_ui_sound(0x548);
-                }
-            }
-        }
-    }
-    if (bw_slots_label != NULL) {
-        title_slots_label(label, sizeof label);
-    }
+static void menu_layout(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const int W = mf->W, H = mf->H, n = mf->n, stacked = mf->stacked;
 
     /* the layout: two columns on a wide canvas (the logo and the card, the
      * rows), one column otherwise */
-    avail = H - ui_bar_h(c) - 12;
-    wide = W * 10 >= H * 15 && n > 0 && !stacked;
+    mf->avail = H - ui_bar_h(c) - 12;
+    mf->wide = W * 10 >= H * 15 && n > 0 && !stacked;
     title_logo_load();
     if (g_title_logo_have == 1) {
         int x0, y0, x1, y1;
 
         if (title_logo_bounds(&x0, &y0, &x1, &y1)) {
-            logo_w = ui_clamp(W * 26 / 100, 90, 170);
-            logo_h = (y1 - y0) * logo_w / (x1 - x0);
+            mf->logo_w = ui_clamp(W * 26 / 100, 90, 170);
+            mf->logo_h = (y1 - y0) * mf->logo_w / (x1 - x0);
         }
     }
-    tl.logo_w = logo_w;
-    tl.logo_h = logo_h;
-    if (wide) {
-        int total_w = ui_clamp(W * 84 / 100, 380, 600);
-        int block_h, gap = 8;
-
-        left_w = total_w * 50 / 100;
-        right_w = total_w * 46 / 100;
-        left_x = (W - total_w) / 2;
-        right_x = left_x + total_w - right_w;
-        if (card >= 0 && logo_h > 0 && avail - logo_h - gap >= 128) {
-            card_h = ui_clamp(avail - logo_h - gap, 128, 150);
-        } else {
-            logo_h = 0;
-            card_h = card >= 0 ? ui_clamp(avail - 8, 112, 150) : 0;
-        }
-        block_h = logo_h > 0 ? logo_h + gap + card_h : card_h;
-        if (card < 0) {
-            /* no save: the rows alone, in the middle, under the logo */
-            int tot = nrows * 26 + (nrows - 1) * 5;
-
-            right_w = ui_clamp(W * 42 / 100, 190, 280);
-            right_x = (W - right_w) / 2;
-            left_x = right_x;
-            left_w = right_w;
-            logo_h = tl.logo_h;         /* (the card's case above left it out) */
-            card_h = tot;
-            top = y = logo_over(avail, tot, &logo_w, &logo_h, &logo_y, 90);
-        } else {
-            top = 6 + (avail - block_h) / 2;
-            logo_y = top;
-            y = top + (logo_h > 0 ? logo_h + gap : 0);        /* the card's top */
-        }
-        rows_h = card_h;
-        row_h = nrows > 0 ? ui_clamp((rows_h - (nrows - 1) * 5) / nrows, 20, 34) : 26;
-        logo_x = left_x + (left_w - logo_w) / 2;
-        rows_y = y + (rows_h - (nrows * row_h + (nrows - 1) * 5)) / 2;
+    mf->tl.logo_w = mf->logo_w;
+    mf->tl.logo_h = mf->logo_h;
+    if (mf->wide) {
+        layout_columns(mf);
     } else {
-        int tot, gap = 4;
-
-        left_w = right_w = ui_clamp(W * 60 / 100, 250, 340);
-        left_x = right_x = (W - left_w) / 2;
-        row_h = 26;
-        card_h = card >= 0 ? 92 : 0;
-        for (;;) {
-            tot = (card >= 0 ? card_h + gap : 0) + nrows * (row_h + 3);
-            if (tot <= avail || (row_h <= 20 && card_h <= 74)) {
-                break;
-            }
-            if (row_h > 20) {
-                row_h -= 2;
-            } else {
-                card_h -= 4;
-            }
-        }
-        {
-            /* Where the logo goes, in this order: over the column at its
-             * full size; beside the column's head, in the room at the left
-             * (a save's card and its rows fill the height), when that room
-             * is 100 wide; over the column made narrower, down to 90;
-             * beside it down to 70; nowhere. */
-            int lw = logo_w, lh = logo_h, sl = ui_safe_left(c);
-            int side = left_x - sl - 16 < logo_w ? left_x - sl - 16 : logo_w;
-            int beside = 0;
-
-            top = logo_over(avail, tot, &lw, &lh, &logo_y, logo_w);
-            if (lh == 0 && logo_h > 0) {
-                if (side >= 100) {
-                    beside = 1;
-                } else {
-                    lw = logo_w;
-                    lh = logo_h;
-                    top = logo_over(avail, tot, &lw, &lh, &logo_y, 90);
-                    beside = lh == 0 && side >= 70;
-                }
-            }
-            if (lh > 0) {
-                logo_w = lw;
-                logo_h = lh;
-                logo_x = (W - logo_w) / 2;
-            } else if (beside) {
-                int head = card >= 0 ? card_h : tot;
-
-                logo_h = logo_h * side / logo_w;
-                logo_w = side;
-                /* in the middle of that room, but no farther than 24 from
-                 * the column (a very wide window has room for five logos) */
-                logo_x = sl + (left_x - sl - logo_w) / 2;
-                if (logo_x < left_x - 24 - logo_w) {
-                    logo_x = left_x - 24 - logo_w;
-                }
-                logo_y = top + (head - logo_h) / 2;
-                logo_y = logo_y < 6 ? 6 : logo_y;
-            } else {
-                logo_h = 0;
-            }
-        }
-        y = top;
-        rows_y = y + (card >= 0 ? card_h + gap : 0);
-        rows_h = 0;
+        layout_one(mf);
     }
-    (void)rows_h;
+    (void)mf->rows_h;
+}
 
+static void menu_places(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const int W = mf->W, H = mf->H, n = mf->n, hook = mf->hook, settings_row = mf->settings_row, wide = mf->wide;
+    const int row_h = mf->row_h, card_h = mf->card_h, left_x = mf->left_x, left_w = mf->left_w;
+    const int right_x = mf->right_x, right_w = mf->right_w, y = mf->y, rows_y = mf->rows_y;
+    const UiThemeOps *theme = mf->theme;
+    int i;
     /* the places, then the theme's own */
+    int ry = rows_y, j = 0;
+
+    if (mf->logo_h > 0) {
+        logo_clear_flags(c, W, H, &mf->logo_x, &mf->logo_y, &mf->logo_w, &mf->logo_h);
+        mf->tl.logo.x = mf->logo_x;
+        mf->tl.logo.y = mf->logo_y;
+        mf->tl.logo.w = mf->logo_w;
+        mf->tl.logo.h = mf->logo_h;
+    }
+    mf->tl.card.x = left_x;
+    mf->tl.card.y = y;
+    mf->tl.card.w = left_w;
+    mf->tl.card.h = card_h;
+    for (i = 0; i < n; i++) {
+        if (mf->kinds[i] == 0) {
+            continue;
+        }
+        mf->tl.row[j].x = right_x;
+        mf->tl.row[j].y = ry;
+        mf->tl.row[j].w = right_w;
+        mf->tl.row[j].h = row_h;
+        j++;
+        ry += row_h + (wide ? 5 : 3);
+    }
     {
-        int ry = rows_y, j = 0;
+        int jj = 0;
 
-        if (logo_h > 0) {
-            logo_clear_flags(c, W, H, &logo_x, &logo_y, &logo_w, &logo_h);
-            tl.logo.x = logo_x;
-            tl.logo.y = logo_y;
-            tl.logo.w = logo_w;
-            tl.logo.h = logo_h;
-        }
-        tl.card.x = left_x;
-        tl.card.y = y;
-        tl.card.w = left_w;
-        tl.card.h = card_h;
-        for (i = 0; i < n; i++) {
-            if (kinds[i] == 0) {
-                continue;
+        for (i = 0; i < n && jj < 8; i++) {
+            if (mf->kinds[i] != 0) {
+                mf->tl.label[jj++] = kind_label(mf->kinds[i], hook, settings_row);
             }
-            tl.row[j].x = right_x;
-            tl.row[j].y = ry;
-            tl.row[j].w = right_w;
-            tl.row[j].h = row_h;
-            j++;
-            ry += row_h + (wide ? 5 : 3);
-        }
-        {
-            int jj = 0;
-
-            for (i = 0; i < n && jj < 8; i++) {
-                if (kinds[i] != 0) {
-                    tl.label[jj++] = kind_label(kinds[i], hook, settings_row);
-                }
-            }
-        }
-        if (theme->title_menu_layout != NULL && W * 10 >= H * 15) {
-            theme->title_menu_layout(&tl, 1);
-        }
-        if (theme->title_menu_backdrop != NULL) {
-            theme->title_menu_backdrop(c, &tl);
-        }
-        if (tl.logo.w > 0) {
-            title_logo_draw(c, tl.logo.x, tl.logo.y, tl.logo.w, 255);
         }
     }
+    if (theme->title_menu_layout != NULL && W * 10 >= H * 15) {
+        theme->title_menu_layout(&mf->tl, 1);
+    }
+    if (theme->title_menu_backdrop != NULL) {
+        theme->title_menu_backdrop(c, &mf->tl);
+    }
+    if (mf->tl.logo.w > 0) {
+        title_logo_draw(c, mf->tl.logo.x, mf->tl.logo.y, mf->tl.logo.w, 255);
+    }
+}
+
+static void menu_card(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const EidosUiFrame *in = mf->in;
+    const int cursor = mf->cursor, state = mf->state, card = mf->card, slots = mf->slots, wide = mf->wide;
+    const SaveInfo *info = mf->info;
+    const int stacked = mf->stacked, across = mf->across;
+    int hover_card = 0;
 
     /* the card */
     if (card >= 0) {
@@ -692,7 +748,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         EidosUiRect sv;
         int sv_st = 0;
 
-        r = tl.card;
+        r = mf->tl.card;
         /* the SAVES tab beside the card's title (a standalone game): the
          * player's figure may rise over the header's right end */
         sv.w = ui_text_w(ui_tr("SAVES"), UI_FONT_SMALL) + 16;
@@ -708,8 +764,8 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             title_request(card, ACT_A);
         }
         g_title_card_lr = stacked || across || !wide;
-        act = title_card_draw(c, tl.card.x, tl.card.y, tl.card.w, tl.card.h, info, card == cursor, hover_card,
-                        label, slots, in);
+        act = title_card_draw(c, mf->tl.card.x, mf->tl.card.y, mf->tl.card.w, mf->tl.card.h, info, card == cursor, hover_card,
+                        mf->label, slots, in);
         if (act >= 0) {
             title_request(card, act);
         }
@@ -720,36 +776,46 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
         }
     }
+}
 
+static void menu_rows(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const int n = mf->n, cursor = mf->cursor, hook = mf->hook, settings_row = mf->settings_row;
+    const UiThemeOps *theme = mf->theme;
+    int i;
     /* the other rows */
-    {
-        int j = 0;
+    int j = 0;
 
-        for (i = 0; i < n; i++) {
-            EidosUiRect r;
-            int st;
+    for (i = 0; i < n; i++) {
+        EidosUiRect r;
+        int st;
 
-            if (kinds[i] == 0) {
-                continue;
-            }
-            r = tl.row[j++];
-            st = eidos_ui_hit(r);
-            if (st & EIDOS_UI_CLICK) {
-                title_request(i, ACT_A);
-            }
-            if (theme->title_menu_row != NULL) {
-                theme->title_menu_row(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(kinds[i], hook, settings_row)),
-                                      i == cursor && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
-            } else {
-                title_row_draw(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(kinds[i], hook, settings_row)),
-                         i == cursor && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
-            }
+        if (mf->kinds[i] == 0) {
+            continue;
+        }
+        r = mf->tl.row[j++];
+        st = eidos_ui_hit(r);
+        if (st & EIDOS_UI_CLICK) {
+            title_request(i, ACT_A);
+        }
+        if (theme->title_menu_row != NULL) {
+            theme->title_menu_row(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(mf->kinds[i], hook, settings_row)),
+                                  i == cursor && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
+        } else {
+            title_row_draw(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(mf->kinds[i], hook, settings_row)),
+                     i == cursor && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
         }
     }
+}
+
+static void menu_wheel(MenuFrame *mf)
+{
+    const int n = mf->n, cursor = mf->cursor, state = mf->state;
 
     /* the wheel moves the game's cursor; a right click is B */
     if (state == SM_STATE_SELECT && g_title_target < 0) {
-        int wh = eidos_ui_wheel(all);
+        int wh = eidos_ui_wheel(mf->all);
 
         if (wh != 0) {
             int t = ui_clamp(cursor - (wh > 0 ? 1 : -1), 0, n - 1);
@@ -762,6 +828,12 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             eidos_ui_press(BW_KEY_B, 2);
         }
     }
+}
+
+static void menu_carry(MenuFrame *mf)
+{
+    const void *work = mf->work;
+    const int n = mf->n, cursor = mf->cursor, state = mf->state;
 
     /* carry a click out: one press per game step, only while the menu waits
      * for input */
@@ -795,87 +867,160 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
         }
     }
+}
 
-    {
-        /* the flag of the interface's style, and its key in the bar */
-        const char *const *base = slots > 1 && card >= 0 ? (stacked || across || !wide ? hints_slots_lr : hints_slots)
-                                                          : hints_one;
-        const u32 *bk = slots > 1 && card >= 0 ? keys_slots : keys_one;
-        int bn = slots > 1 && card >= 0 ? 3 : 2, j;
-        const char *hp[14];
-        u32 hk[7];
-        EidosUiRect fr;
-        int hn;
+static void menu_foot(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const int W = mf->W, H = mf->H, state = mf->state, card = mf->card, slots = mf->slots, wide = mf->wide;
+    const int stacked = mf->stacked, across = mf->across;
+    /* the flag of the interface's style, and its key in the bar */
+    const char *const *base = slots > 1 && card >= 0 ? (stacked || across || !wide ? hints_slots_lr : hints_slots)
+                                                      : hints_one;
+    const u32 *bk = slots > 1 && card >= 0 ? keys_slots : keys_one;
+    int bn = slots > 1 && card >= 0 ? 3 : 2, j;
+    const char *hp[14];
+    u32 hk[7];
+    EidosUiRect fr;
+    int hn;
 
-        fr.w = STYLE_FLAG_W;
-        fr.h = STYLE_FLAG_H;
-        fr.x = W - fr.w - 10 - c->safe_r;
-        fr.y = 0;
-        j = eidos_ui_hit(fr);
-        (void)title_style_flag(c, W, (j & EIDOS_UI_HOVER) != 0);
-        if ((j & EIDOS_UI_CLICK) && state == SM_STATE_SELECT && g_title_style_cool == 0 && eidos_ui_try_state() == 0) {
-            title_style_show();
-            g_title_style_before = title_style_now();
-            eidos_ui_sound(0x54C);
-            eidos_ui_crossfade();
-        }
-        for (j = 0; j < bn; j++) {
-            hp[2 * j] = base[2 * j];
-            hp[2 * j + 1] = base[2 * j + 1];
-            hk[j] = bk[j];
-        }
-        hp[2 * bn] = "SELECT";
-        hp[2 * bn + 1] = "Style";
-        hk[bn] = BW_KEY_SELECT;
-        hn = bn + 1;
-        if (ver_on()) {
-            /* the other version's flag, between the two, and its key */
-            EidosUiRect vr = ver_flag_box(c, W, H);
-
-            j = eidos_ui_hit(vr);
-            (void)title_ver_flag(c, W, H, (j & EIDOS_UI_HOVER) != 0);
-            if ((j & EIDOS_UI_CLICK) && state == SM_STATE_SELECT && g_title_ver_cool == 0 && eidos_ui_try_state() == 0) {
-                title_ver_press();
-            }
-            hp[2 * hn] = "X";
-            hp[2 * hn + 1] = "Version";
-            hk[hn] = BW_KEY_X;
-            hn++;
-        }
-        if (mods_on()) {
-            /* the mod manager's flag, at the other corner, and its key */
-            u32 mi[MODS_MAX];
-            int on = 0;
-            EidosUiRect mr;
-
-            (void)title_mods_listed(mi, &on);
-            mr.w = STYLE_FLAG_W;
-            mr.h = STYLE_FLAG_H;
-            mr.x = 24 + c->safe_l;
-            mr.y = 0;
-            j = eidos_ui_hit(mr);
-            (void)title_mods_flag(c, (j & EIDOS_UI_HOVER) != 0, on);
-            if ((j & EIDOS_UI_CLICK) && state == SM_STATE_SELECT && g_title_mods_cool == 0 && eidos_ui_try_state() == 0) {
-                title_mods_show();
-            }
-            hp[2 * hn] = "Y";
-            hp[2 * hn + 1] = "Mods";
-            hk[hn] = BW_KEY_Y;
-            hn++;
-        }
-        if (saves_on()) {
-            /* the SAVES window's key (the tab on the card, or with no save the key alone) */
-            hp[2 * hn] = "R";
-            hp[2 * hn + 1] = "Saves";
-            hk[hn] = BW_KEY_R;
-            hn++;
-        }
-        ui_hints(c, H - ui_bar_h(c), W, hp, hn, hk);
+    fr.w = STYLE_FLAG_W;
+    fr.h = STYLE_FLAG_H;
+    fr.x = W - fr.w - 10 - c->safe_r;
+    fr.y = 0;
+    j = eidos_ui_hit(fr);
+    (void)title_style_flag(c, W, (j & EIDOS_UI_HOVER) != 0);
+    if ((j & EIDOS_UI_CLICK) && state == SM_STATE_SELECT && g_title_style_cool == 0 && eidos_ui_try_state() == 0) {
+        title_style_show();
+        g_title_style_before = title_style_now();
+        eidos_ui_sound(0x54C);
+        eidos_ui_crossfade();
     }
-    dbg = getenv("EIDOS_TITLE_DEBUG");
-    if (dbg != NULL && (in->frame % 30) == 0) {
-        fprintf(stderr, "menu: frame %u state %d cursor %d n %d card %d target %d\n", in->frame,
-                state, cursor, n, card, g_title_target);
+    for (j = 0; j < bn; j++) {
+        hp[2 * j] = base[2 * j];
+        hp[2 * j + 1] = base[2 * j + 1];
+        hk[j] = bk[j];
+    }
+    hp[2 * bn] = "SELECT";
+    hp[2 * bn + 1] = "Style";
+    hk[bn] = BW_KEY_SELECT;
+    hn = bn + 1;
+    if (ver_on()) {
+        /* the other version's flag, between the two, and its key */
+        EidosUiRect vr = ver_flag_box(c, W, H);
+
+        j = eidos_ui_hit(vr);
+        (void)title_ver_flag(c, W, H, (j & EIDOS_UI_HOVER) != 0);
+        if ((j & EIDOS_UI_CLICK) && state == SM_STATE_SELECT && g_title_ver_cool == 0 && eidos_ui_try_state() == 0) {
+            title_ver_press();
+        }
+        hp[2 * hn] = "X";
+        hp[2 * hn + 1] = "Version";
+        hk[hn] = BW_KEY_X;
+        hn++;
+    }
+    if (mods_on()) {
+        /* the mod manager's flag, at the other corner, and its key */
+        u32 mi[MODS_MAX];
+        int on = 0;
+        EidosUiRect mr;
+
+        (void)title_mods_listed(mi, &on);
+        mr.w = STYLE_FLAG_W;
+        mr.h = STYLE_FLAG_H;
+        mr.x = 24 + c->safe_l;
+        mr.y = 0;
+        j = eidos_ui_hit(mr);
+        (void)title_mods_flag(c, (j & EIDOS_UI_HOVER) != 0, on);
+        if ((j & EIDOS_UI_CLICK) && state == SM_STATE_SELECT && g_title_mods_cool == 0 && eidos_ui_try_state() == 0) {
+            title_mods_show();
+        }
+        hp[2 * hn] = "Y";
+        hp[2 * hn + 1] = "Mods";
+        hk[hn] = BW_KEY_Y;
+        hn++;
+    }
+    if (saves_on()) {
+        /* the SAVES window's key (the tab on the card, or with no save the key alone) */
+        hp[2 * hn] = "R";
+        hp[2 * hn + 1] = "Saves";
+        hk[hn] = BW_KEY_R;
+        hn++;
+    }
+    ui_hints(c, H - ui_bar_h(c), W, hp, hn, hk);
+}
+
+static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    MenuFrame mf;
+
+    memset(&mf, 0, sizeof mf);
+    mf.c = c;
+    mf.view = view;
+    mf.in = in;
+    mf.W = c->canvas->w;
+    mf.H = c->canvas->h;
+    mf.card = -1;
+    mf.theme = ui_theme_active();
+    mf.view->mode = EIDOS_VIEW_WORLD;
+    mf.view->zoom = title_zoom(mf.in);
+    mf.view->blur = 0;
+    mf.view->hide_2d = 1;
+    mf.view->black_world = 1;
+    title_scene(&mf.p);
+    mf.work = mf.p != NULL ? mf.p->work : NULL;
+    if (mf.work == NULL || mf.p->seq < 2) {
+        title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
+        return;
+    }
+    mf.state = *(const int *)((const char *)mf.work + SM_STATE);
+    mf.all.x = 0;
+    mf.all.y = 0;
+    mf.all.w = mf.W;
+    mf.all.h = mf.H - ui_bar_h(mf.c);
+    if (menu_windows(&mf)) {
+        return;
+    }
+    /* the game's own questions and notices (states 7 to 10): its windows stay
+     * visible, only the keys are offered.  CONTINUE passes through them for
+     * a frame on its way out: a state counts once it has held, or the
+     * game's DS screen would flash in for that frame. */
+    {
+        static int ask_for;
+
+        ask_for = mf.state >= 7 && mf.state <= 10 ? ask_for + 1 : 0;
+        if (ask_for > 0 && ask_for < 4) {
+            mf.state = 0;
+        }
+    }
+    if (menu_question(&mf)) {
+        return;
+    }
+    title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
+    menu_read(&mf);
+    if (mf.across) {
+        keys_across(&mf);
+    } else
+    /* Two columns, moved like two columns: left and right go between the
+     * card and the rows, up and down move inside a column; on the card up
+     * and down choose the save (the game's left and right). */
+    if (mf.card >= 0 && mf.W * 10 >= mf.H * 15 && !mf.stacked) {
+        keys_columns(&mf);
+    }
+    if (bw_slots_label != NULL) {
+        title_slots_label(mf.label, sizeof mf.label);
+    }
+    menu_layout(&mf);
+    menu_places(&mf);
+    menu_card(&mf);
+    menu_rows(&mf);
+    menu_wheel(&mf);
+    menu_carry(&mf);
+    menu_foot(&mf);
+    mf.dbg = getenv("EIDOS_TITLE_DEBUG");
+    if (mf.dbg != NULL && (mf.in->frame % 30) == 0) {
+        fprintf(stderr, "menu: frame %u state %d cursor %d n %d card %d target %d\n", mf.in->frame,
+                mf.state, mf.cursor, mf.n, mf.card, g_title_target);
     }
 }
 

@@ -3,6 +3,7 @@
  */
 
 #include "battle.h"
+#include "../key_move.h"
 
 /* ------------------------------------------------------------------ */
 /* Target menu (double and triple battles)                             */
@@ -127,7 +128,7 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
              * it starts on the game's choice, or on the first foe */
             static int sel_vp = -1;
             static u32 seen;
-            int ci = -1, hov = -1, to, pick = -1;
+            int ci = -1, hov = -1, to, pick = -1, dx, dy;
             u32 k = eidos_ui_keys_pressed();
 
             if (in->frame - seen > 30u) {
@@ -152,7 +153,7 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             /* the arrows move among the targets as they stand; A takes the
              * one lit, as a touch on it, so the game's own cursor is not
              * used */
-            to = bt_spatial_step(mr, legal, rows, ci, k);
+            to = ui_key_arrow(k, &dx, &dy) ? ui_key_nearest(mr, legal, rows, ci, dx, dy, 2, UI_KEY_CONE) : -1;
             eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT | BW_KEY_A);
             if (to >= 0) {
                 eidos_ui_sound(0x552);     /* BTLV_INPUT_PlayCursorSe */

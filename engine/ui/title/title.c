@@ -3,6 +3,7 @@
  */
 
 #include "title.h"
+#include "game_addr.h"
 
 /* ------------------------------------------------------------------ */
 /* The game's data                                                     */
@@ -28,10 +29,10 @@ int title_scene(TtProc **out)
     if (out != NULL) {
         *out = p;
     }
-    if (addr_is(p->data, t, 0x021BD574u)) {
+    if (addr_is(p->data, t, GA_OV088_PROC_TITLE)) {
         return TT_SCENE_TITLE;
     }
-    if (addr_is(p->data, m, 0x021BD66Cu)) {
+    if (addr_is(p->data, m, GA_OV088_PROC_MENU)) {
         return TT_SCENE_MENU;
     }
     return TT_SCENE_NONE;

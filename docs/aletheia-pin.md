@@ -346,8 +346,8 @@ a row in aletheia's docs/ORIGINAL_BUGS.tsv, so tools/gamereturns.txt is
 empty and every variadic function takes the host <stdarg.h> through
 src/game/sdk_stdarg.h.
 
-The port compiles this revision's `src/game` (EIDOS_SOURCE_TREE=game, the
-default, docs/game-tree.md).  tools/gametree.py takes each function's
+The port compiles this revision's `src/game` (the only tree the build
+compiles, docs/game-tree.md).  tools/gametree.py takes each function's
 address from `layout/function_addrs.tsv`, so the manifest gaps that
 tools/gametree_extra.txt used to fill are gone.  The previous pin, `e06766e42c` (cleanup wave
 10), is the last one the `src/matched` build was run against; at the new pin
@@ -435,8 +435,8 @@ same name, so run it once for the new revision to make the clean copy.
 Nothing else reads the pin.
 
 This file is about the aletheia revision and the build's reproducibility.
-`docs/status.md` is the port's own status and is a separate document.
+`docs/archive/status.md` is the port's own status and is a separate document.
 
 Note: this file is named `docs/aletheia-pin.md`, not `docs/STATUS.md`.
 `docs/` is case-insensitive on Windows, so a `docs/STATUS.md` is the same
-file as the port's `docs/status.md`; the two cannot both exist.
+file as the port's `docs/archive/status.md`; the two cannot both exist.

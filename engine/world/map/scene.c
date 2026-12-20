@@ -362,7 +362,7 @@ static void report_time(void)
 }
 
 /* The loader's working data.  What the scene took over is NULL here by now. */
-static void ctx_free(Ctx *c)
+void bmap_ctx_free(Ctx *c)
 {
     size_t i;
 
@@ -549,7 +549,7 @@ int bmap_build(BmapScene *s, unsigned zone, float px, float pz, int season, int 
     set_room_sky(s, px, pz);
     bmap_build_ground(c, s, px, pz);
 out:
-    ctx_free(c);
+    bmap_ctx_free(c);
     blob_free(&headers);
     blob_free(&matrix);
     if (rc != 0) {

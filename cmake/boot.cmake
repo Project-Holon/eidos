@@ -84,14 +84,12 @@ if(EIDOS_BOOT_ALL_GAME)
     file(GLOB _boot_all_game RELATIVE ${ALETHEIA_ROOT}/src/matched
          ${ALETHEIA_ROOT}/src/matched/arm9/*.c)
     list(APPEND EIDOS_BOOT_SEEDS ${_boot_all_game})
-    if(EIDOS_SOURCE_TREE STREQUAL "game")
-        # src/game splits and merges src/matched's files, so its own ARM9
-        # units are seeded too (a table-only callee such as
-        # trial_house_savedata.c has no src/matched seed that maps to it).
-        file(GLOB _boot_all_game_src RELATIVE ${ALETHEIA_ROOT}
-             ${ALETHEIA_ROOT}/src/game/arm9/*.c)
-        list(APPEND EIDOS_BOOT_SEEDS ${_boot_all_game_src})
-    endif()
+    # src/game splits and merges src/matched's files, so its own ARM9
+    # units are seeded too (a table-only callee such as
+    # trial_house_savedata.c has no src/matched seed that maps to it).
+    file(GLOB _boot_all_game_src RELATIVE ${ALETHEIA_ROOT}
+         ${ALETHEIA_ROOT}/src/game/arm9/*.c)
+    list(APPEND EIDOS_BOOT_SEEDS ${_boot_all_game_src})
 endif()
 
 # With overlays compiled in (EIDOS_OVERLAYS, cmake/overlays.cmake): the
@@ -293,7 +291,7 @@ set(EIDOS_BOOT_SHIM_REPLACED
     src/matched/arm9_sdk/func_02059F38.c   # DWCi_IsError
     src/matched/arm9_sdk/func_02059F54.c   # DWCi_SetError
     # stubs/reimpl_02036FD8.c: an ARM9 table's DS address passed as an
-    # integer (docs/dsaddr-residue.md)
+    # integer (docs/archive/dsaddr-residue.md)
     src/matched/arm9/func_02036FD8.c
     # stubs/reimpl_0206434C.c: the sequence its callers pass and it forwards in r1
     src/matched/arm9_sdk/env_setresourceset.c
@@ -387,15 +385,13 @@ list(APPEND EIDOS_BOOT_PORT_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_0204D380.c
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_0206CB8C.c
 )
-if(EIDOS_SOURCE_TREE STREQUAL "game")
-    # src/game units the port replaces whole: crt0.c is the game's start-up
-    # (its tables name linker symbols as initialisers); sdk/ starts the game.
-    list(APPEND EIDOS_BOOT_SHIM_REPLACED src/game/arm9/crt0.c)
-    list(APPEND EIDOS_BOOT_PORT_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/stubs/game_crt0.c)
-    # app_env.c: the port has no wireless, and says so (stubs/game_app_env.c)
-    list(APPEND EIDOS_BOOT_SHIM_REPLACED src/game/arm9/app_env.c)
-    list(APPEND EIDOS_BOOT_PORT_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/stubs/game_app_env.c)
-endif()
+# src/game units the port replaces whole: crt0.c is the game's start-up
+# (its tables name linker symbols as initialisers); sdk/ starts the game.
+list(APPEND EIDOS_BOOT_SHIM_REPLACED src/game/arm9/crt0.c)
+list(APPEND EIDOS_BOOT_PORT_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/stubs/game_crt0.c)
+# app_env.c: the port has no wireless, and says so (stubs/game_app_env.c)
+list(APPEND EIDOS_BOOT_SHIM_REPLACED src/game/arm9/app_env.c)
+list(APPEND EIDOS_BOOT_PORT_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/stubs/game_app_env.c)
 if(EIDOS_NATIVE_TCBL)
     # The whole pointer-typed scheduler is already compiled into eidos.
     list(APPEND EIDOS_BOOT_SHIM_REPLACED src/game/arm9/tcbl.c)
@@ -439,36 +435,32 @@ set(EIDOS_BOOT_PORT_CALLS ${EIDOS_BOOT_PORT_SOURCES})
 # (src/game/ov093/btl_main.c: BTL_SIDE_GetPokeAtPos) and the field player
 # (src/game/ov021/field_player.c: FIELD_PLAYER_GetPos).
 #
-# src/game only: there the closure's own rule keeps an overlay's unit out
+# The closure's own rule keeps an overlay's unit out
 # of the ARM9 link (tools/closure.py: an ARM9 unit calling into an overlay
 # goes through ovlink's trampoline to the overlay's own compiled copy), and
 # the exclusion list below is what applies that rule to the units the walk
-# finds.  In the matched tree the overlay's files are one function each and
-# the rule does not hold, so the walk there would put the overlay's code in
-# the ARM9 link; that tree is the older one and is left as it was.
-if(EIDOS_SOURCE_TREE STREQUAL "game")
-    list(APPEND EIDOS_BOOT_PORT_CALLS
-        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_state.c)
-    # The units are named as seeds as well, so the boot's seed list says
-    # which units the state API's accessors live in.
-    list(APPEND EIDOS_BOOT_SEEDS
-        src/game/ov093/btl_pokeparam.c  # BTL_POKEPARAM_*, the battle's record
-        src/game/ov093/btl_main.c       # BTL_SIDE_GetPokeAtPos, the battle's sides
-        src/game/ov021/field_player.c   # FIELD_PLAYER_GetPos, the field player
-    )
-    # An overlay's unit is not compiled into the ARM9 link: the overlay's
-    # own compiled copy is what the boot's link uses for it (the overlay's
-    # window, cmake/overlays.cmake), and a second copy in the ARM9 link
-    # has no storage for the window's data (tools/bootlink.py's generator
-    # reports "no storage for data") and duplicates the plain names
-    # ovlink's trampolines already define.  The closure carries the unit;
-    # the ARM9 link does not compile it.
-    list(APPEND EIDOS_BOOT_SHIM_REPLACED
-        src/game/ov093/btl_pokeparam.c
-        src/game/ov093/btl_main.c
-        src/game/ov021/field_player.c
-    )
-endif()
+# finds.
+list(APPEND EIDOS_BOOT_PORT_CALLS
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_state.c)
+# The units are named as seeds as well, so the boot's seed list says
+# which units the state API's accessors live in.
+list(APPEND EIDOS_BOOT_SEEDS
+    src/game/ov093/btl_pokeparam.c  # BTL_POKEPARAM_*, the battle's record
+    src/game/ov093/btl_main.c       # BTL_SIDE_GetPokeAtPos, the battle's sides
+    src/game/ov021/field_player.c   # FIELD_PLAYER_GetPos, the field player
+)
+# An overlay's unit is not compiled into the ARM9 link: the overlay's
+# own compiled copy is what the boot's link uses for it (the overlay's
+# window, cmake/overlays.cmake), and a second copy in the ARM9 link
+# has no storage for the window's data (tools/bootlink.py's generator
+# reports "no storage for data") and duplicates the plain names
+# ovlink's trampolines already define.  The closure carries the unit;
+# the ARM9 link does not compile it.
+list(APPEND EIDOS_BOOT_SHIM_REPLACED
+    src/game/ov093/btl_pokeparam.c
+    src/game/ov093/btl_main.c
+    src/game/ov021/field_player.c
+)
 
 # --- configure: the plan ----------------------------------------------------
 
@@ -555,9 +547,7 @@ file(GLOB _boot_asm_present CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sdk/as
 file(STRINGS ${EIDOS_BOOT_DIR}/boot_matched.txt EIDOS_BOOT_MATCHED)
 # src/game: the functions each unit's copy has cut out (tools/gamecut.py,
 # cmake/dsaddr.cmake).
-if(EIDOS_SOURCE_TREE STREQUAL "game")
-    set(EIDOS_GAME_CUT_LIST ${EIDOS_BOOT_DIR}/boot_cuts.txt)
-endif()
+set(EIDOS_GAME_CUT_LIST ${EIDOS_BOOT_DIR}/boot_cuts.txt)
 file(STRINGS ${EIDOS_BOOT_DIR}/boot_asm_subst.txt EIDOS_BOOT_ASM_SUBST)
 
 # --- build: the generated headers and C ------------------------------------
@@ -713,23 +703,21 @@ target_include_directories(eidos_boot_game PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs)
 target_compile_definitions(eidos_boot_game PRIVATE
     $<TARGET_PROPERTY:eidos,INTERFACE_COMPILE_DEFINITIONS>)
-if(EIDOS_SOURCE_TREE STREQUAL "game")
-    target_compile_definitions(eidos_boot_game PRIVATE EIDOS_NATIVE_CARD_STATE=1)
-    target_include_directories(eidos_boot_game PRIVATE ${ALETHEIA_ROOT}/src/game/arm9)
-    add_executable(test_tcb_native ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_tcb_native.c
-        ${CMAKE_BINARY_DIR}/dsaddr/game/arm9/tcb_list.c)
-    add_executable(test_card_state_native
-        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_card_state_native.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/boot/card_state.c)
-    target_compile_definitions(test_card_state_native PRIVATE EIDOS_NATIVE_CARD_STATE=1)
-    foreach(t test_tcb_native test_card_state_native)
-        add_dependencies(${t} eidos_boot_copies)
-        target_include_directories(${t} PRIVATE
-            ${CMAKE_BINARY_DIR}/dsaddr/game/arm9
-            ${ALETHEIA_ROOT}/src/game/arm9 ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-        add_test(NAME ${t} COMMAND ${t})
-    endforeach()
-endif()
+target_compile_definitions(eidos_boot_game PRIVATE EIDOS_NATIVE_CARD_STATE=1)
+target_include_directories(eidos_boot_game PRIVATE ${ALETHEIA_ROOT}/src/game/arm9)
+add_executable(test_tcb_native ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_tcb_native.c
+    ${CMAKE_BINARY_DIR}/dsaddr/game/arm9/tcb_list.c)
+add_executable(test_card_state_native
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_card_state_native.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/boot/card_state.c)
+target_compile_definitions(test_card_state_native PRIVATE EIDOS_NATIVE_CARD_STATE=1)
+foreach(t test_tcb_native test_card_state_native)
+    add_dependencies(${t} eidos_boot_copies)
+    target_include_directories(${t} PRIVATE
+        ${CMAKE_BINARY_DIR}/dsaddr/game/arm9
+        ${ALETHEIA_ROOT}/src/game/arm9 ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    add_test(NAME ${t} COMMAND ${t})
+endforeach()
 
 # The matched files keep the warning exemptions the eidos library gives
 # them (CMakeLists.txt), plus the ones the boot's 1100 files raise under

@@ -8,7 +8,7 @@
  * Why the module is a shim.  aletheia's matched C reaches a channel's
  * registers as `(vu32 *)(REG_DMA0SAD_ADDR + dmaNo * 12)` and similar: the DS
  * address is computed and then cast, which tools/dsaddr.py cannot rewrite
- * (docs/dsaddr-residue.md, "Constants with uses other than pointer
+ * (docs/archive/dsaddr-residue.md, "Constants with uses other than pointer
  * casts").  And the port's register file (sdk/dsmem.h) is plain memory with
  * no DMA engine behind it, so even correctly placed register stores would
  * move nothing.  So every function of the module is here, in the order the
@@ -302,7 +302,7 @@ void MI_StopDma(u32 dmaNo)
 
 /* 0x0208270C: channel 0 may not read the I/O area or the cartridge; the DS
  * stops in OS_Terminate.  The host's source is a host address the range
- * test cannot judge (docs/dsaddr-residue.md, "Range checks on converted
+ * test cannot judge (docs/archive/dsaddr-residue.md, "Range checks on converted
  * pointers"), so there is nothing to check. */
 void MIi_CheckDma0SourceAddress(u32 dmaNo, u32 src, u32 size, u32 dir)
 {

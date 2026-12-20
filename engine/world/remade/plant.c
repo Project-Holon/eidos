@@ -5,9 +5,9 @@
  *
  * The map has a stand without a back, and over it one leaning card with the
  * picture.  Remade:
- *   - the picture is a body of pixel-sized blocks, as the rocks are (rock.c):
+ *   - the picture is a body of pixel-sized blocks, as the rocks are (rock/):
  *     its south side is the game's picture, its east, north and west sides
- *     are pictures drawn by hand (rock_faces.c), and it stands upright over
+ *     are pictures drawn by hand (rock/picture.c), and it stands upright over
  *     the middle of the stand (the card leans back from the stand's front
  *     edge only so the flat picture shows from the field's camera);
  *   - the stand is closed: it has every side but the one straight north,

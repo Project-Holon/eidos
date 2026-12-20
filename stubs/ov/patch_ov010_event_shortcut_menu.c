@@ -2,7 +2,7 @@
  * patches: src/game/ov010/event_shortcut_menu.c EVENT_SHORTCUT_MENU_ProcEventMain EVENT_SHORTCUT_MENU_CreateProcEvent
  *
  * The field menu's OPTIONS opens the port's settings screen (hook
- * "ingame_settings", docs/hooks.md, docs/settings-design.md).
+ * "ingame_settings", docs/hooks.md, docs/archive/settings-design.md).
  *
  * The field menu and the registered shortcuts start every screen of theirs
  * through one table (d_021712CC: the overlay, the process, and the functions

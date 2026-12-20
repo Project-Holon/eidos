@@ -20,7 +20,7 @@
  *     looked through the lip's back: the dirt hung in the air over the water
  *     with the sea showing under it.  So each strip face is its own other
  *     side too, in its own picture (as Liberty Garden's banks got theirs:
- *     engine/world/remade/tower.c backof).
+ *     engine/world/remade/tower/ backof).
  *   - The camera's clearance takes a ball out of every upright face of the
  *     map near the camera, so that no wall stands in the view, and keeps the
  *     floor.  A lip's slope is steep enough to count as upright, so the

@@ -9,7 +9,7 @@
  * isa:      thumb
  * patches: src/game/ov088/startmenu.c STARTMENU_MenuExit
  *
- * port hook "title_settings" (docs/hooks.md, docs/settings-design.md):
+ * port hook "title_settings" (docs/hooks.md, docs/archive/settings-design.md):
  * the menu proc's exit function. Selection 9 starts the settings screen; B on the
  * settings screen (selection 8) returns to the menu instead of the title screen.
  *

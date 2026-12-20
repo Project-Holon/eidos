@@ -4,7 +4,7 @@
  *
  * The menu proc of overlay 88 keeps its rows in an 8 byte list and has
  * exactly eight row kinds, all with a window and a row buffer of their own
- * (docs/settings-design.md).  The hook gives the last kind, 7, to the
+ * (docs/archive/settings-design.md).  The hook gives the last kind, 7, to the
  * SETTINGS row while the game's own use of it (the conditional row whose
  * test is func_0200C308(save, 3)) is off.
  */

@@ -10,14 +10,25 @@ set(EIDOS_REMADE_MODEL_SOURCES
     ${_world}/map/map.h
     ${_world}/map/files.c
     ${_world}/map/model.c
+    ${_world}/map/make.c
     ${_world}/map/store.c
     ${_world}/map/texture.c
     ${_world}/remade/backwall.c
     ${_world}/remade/bench.c
     ${_world}/remade/boardwalk.c
     ${_world}/remade/bottles.c
-    ${_world}/remade/box.c
-    ${_world}/remade/building.c
+    ${_world}/remade/box/box.c
+    ${_world}/remade/box/box.h
+    ${_world}/remade/box/chair.c
+    ${_world}/remade/box/close.c
+    ${_world}/remade/box/flat.c
+    ${_world}/remade/building/back.c
+    ${_world}/remade/building/building.c
+    ${_world}/remade/building/building.h
+    ${_world}/remade/building/faces.c
+    ${_world}/remade/building/picture.c
+    ${_world}/remade/building/roof.c
+    ${_world}/remade/building/wall.c
     ${_world}/remade/candle.c
     ${_world}/remade/chandelier.c
     ${_world}/remade/common.c
@@ -30,17 +41,35 @@ set(EIDOS_REMADE_MODEL_SOURCES
     ${_world}/remade/gate.c
     ${_world}/remade/hall.c
     ${_world}/remade/hedge.c
-    ${_world}/remade/mesh.c
+    ${_world}/remade/mesh/fold.c
+    ${_world}/remade/mesh/lower.c
+    ${_world}/remade/mesh/mesh.c
+    ${_world}/remade/mesh/mesh.h
+    ${_world}/remade/mesh/settle.c
     ${_world}/remade/plant.c
     ${_world}/remade/plate.c
     ${_world}/remade/remade.h
-    ${_world}/remade/rock.c
-    ${_world}/remade/rock.h
-    ${_world}/remade/rock_faces.c
+    ${_world}/remade/rock/body.c
+    ${_world}/remade/rock/drawn.c
+    ${_world}/remade/rock/layers.c
+    ${_world}/remade/rock/picture.c
+    ${_world}/remade/rock/rock.c
+    ${_world}/remade/rock/rock.h
     ${_world}/remade/skirt.c
     ${_world}/remade/sprite.c
     ${_world}/remade/stake.c
-    ${_world}/remade/tower.c
+    ${_world}/remade/tower/bands.c
+    ${_world}/remade/tower/cliff.c
+    ${_world}/remade/tower/closes.c
+    ${_world}/remade/tower/copies.c
+    ${_world}/remade/tower/faces.c
+    ${_world}/remade/tower/geometry.c
+    ${_world}/remade/tower/props.c
+    ${_world}/remade/tower/room.c
+    ${_world}/remade/tower/thick.c
+    ${_world}/remade/tower/tower.c
+    ${_world}/remade/tower/tower.h
+    ${_world}/remade/tower/walls.c
     ${_world}/remade/turned.c
 )
 

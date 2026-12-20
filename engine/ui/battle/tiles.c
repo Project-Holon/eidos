@@ -4,6 +4,7 @@
  */
 
 #include "battle.h"
+#include "../key_move.h"
 
 /* ------------------------------------------------------------------ */
 /* The sheets' tiles                                                   */
@@ -88,36 +89,6 @@ int bt_mv_rise(int i, int h)
     return (int)((float)(h + 4) * (1.0f - e) + 0.5f);
 }
 
-/* The enabled entry of `n` the arrow (dx, dy) goes to from `cur` by the places `at`: the nearest one that way (a step
- * across costs `across_w` steps along), else, the arrow wrapping round, the farthest one the other way; -1 none. */
-static int near_entry(const int *enabled, int cur, const EidosUiRect *at, int n, int dx, int dy, int across_w)
-{
-    int pass, i;
-
-    for (pass = 0; pass < 2; pass++) {
-        int best = -1, best_cost = 0;
-
-        for (i = 0; i < n; i++) {
-            int ex = (at[i].x + at[i].w / 2) - (at[cur].x + at[cur].w / 2);
-            int ey = (at[i].y + at[i].h / 2) - (at[cur].y + at[cur].h / 2);
-            int along = ex * dx + ey * dy, across = ex * dy + ey * dx, cost;
-
-            if (i == cur || !enabled[i] || (pass == 0 ? along <= 0 : along >= 0)) {
-                continue;
-            }
-            cost = along + across_w * (across < 0 ? -across : across);    /* (wrapping: along < 0, the farthest least) */
-            if (best < 0 || cost < best_cost) {
-                best = i;
-                best_cost = cost;
-            }
-        }
-        if (best >= 0) {
-            return best;
-        }
-    }
-    return -1;
-}
-
 /* The arrows over a 2 x 2 sheet (entry = row * 2 + column): left and
  * right change the column, up and down the row; a disabled entry is not
  * a stop.  Returns the new entry, or -1. */
@@ -133,13 +104,9 @@ int bt_grid_step(const int *enabled, int cur, const EidosUiRect *at)
     if (at != NULL) {
         /* a theme's places (a row, a column, a diamond): the nearest
          * enabled entry in the arrow's direction */
-        int dx = (k & BW_KEY_RIGHT) ? 1 : (k & BW_KEY_LEFT) ? -1 : 0;
-        int dy = dx != 0 ? 0 : (k & BW_KEY_DOWN) ? 1 : (k & BW_KEY_UP) ? -1 : 0;
+        int dx, dy;
 
-        if (dx == 0 && dy == 0) {
-            return -1;
-        }
-        return near_entry(enabled, cur, at, 4, dx, dy, 2);
+        return ui_key_arrow(k, &dx, &dy) ? ui_key_nearest(at, enabled, 4, cur, dx, dy, 2, UI_KEY_WRAP) : -1;
     }
     if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
         to = cur ^ 1;
@@ -157,16 +124,12 @@ int bt_grid_step(const int *enabled, int cur, const EidosUiRect *at)
 int bt_near_step(const int *enabled, int cur, const EidosUiRect *at, int n)
 {
     u32 k = eidos_ui_keys_pressed();
-    int dx = (k & BW_KEY_RIGHT) ? 1 : (k & BW_KEY_LEFT) ? -1 : 0;
-    int dy = dx != 0 ? 0 : (k & BW_KEY_DOWN) ? 1 : (k & BW_KEY_UP) ? -1 : 0;
+    int dx, dy;
 
-    eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
-    if (dx == 0 && dy == 0) {
-        return -1;
-    }
+    eidos_ui_take_keys(UI_KEY_ARROWS);
     /* (a step across counts four times one along: the rotate buttons sit a little to the side of a move, and
      * the other button on the same row is the arrow's, Plasma) */
-    return near_entry(enabled, cur, at, n, dx, dy, 4);
+    return ui_key_arrow(k, &dx, &dy) ? ui_key_nearest(at, enabled, n, cur, dx, dy, 4, UI_KEY_WRAP) : -1;
 }
 
 /*

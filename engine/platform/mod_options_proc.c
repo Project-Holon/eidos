@@ -20,12 +20,13 @@
  * handoff asks the player with, the one question the port asks outside its
  * own menu (the end of the file).
  *
- * Layout (docs/settings-design.md): the main screen is a list of six bars, the
+ * Layout (docs/archive/settings-design.md): the main screen is a list of six bars, the
  * sixth the grey one; the other screen is the dark grid with the help text of
  * the highlighted row.
  */
 
 #include <stdint.h>
+#include "game_addr.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -432,7 +433,7 @@ typedef struct KbArgs {
 } KbArgs;
 
 #define NAMEIN_OVERLAY   0xC2u          /* ov194 */
-#define NAMEIN_PROC_DATA 0x021F5580u    /* gNameInProcData */
+#define NAMEIN_PROC_DATA GA_OV194_PROC_NAME    /* gNameInProcData */
 
 /* Text colours, bank 15 of both screens. */
 #define TC_TEXT   0xfu      /* white */

@@ -147,7 +147,7 @@ so a player meets others doing the same thing; IR paired the same way.
 
 ## Phases
 
-1. The device and the transport, tested in `tests/test_net_link.c` with two
+1. The device and the transport, tested with two
    devices over an in-process relay: scan, join, data sharing with delay and
    loss, sendData, leaving.
 2. The Link session in the Multiplayer screen, and the device in the game:

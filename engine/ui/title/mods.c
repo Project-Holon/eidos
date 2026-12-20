@@ -345,49 +345,48 @@ static int mods_can_choose(const ModsLine *l)
     return l->kind == MROW_MOD || l->kind == MROW_GET || (l->kind == MROW_NOTE && l->ref == 1);
 }
 
-/* The window in the title menu's place.  1 while it is up: the menu is not
- * drawn and takes no key. */
-int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready)
-{
-    static ModsLine line[MODS_ROWS_MAX];
+/* One frame of the window: its places, the lines of its list, what the index and an install are doing, what was asked for. */
+typedef struct {
+    EidosUiCtx *c;
+    EidosUiView *view;
+    const EidosUiFrame *in;
+    int W, H, ready;
     const char *hints[12];
+    ModsLine line[MODS_ROWS_MAX];
+    u32 k;                              /* the keys pressed this frame */
+    u32 idx[MODS_MAX];                  /* the installed mods, in the list's order */
     u32 hint_keys[6];
-    u32 k = eidos_ui_keys_pressed(), idx[MODS_MAX];
-    int bar = ui_bar_h(c), n_inst, on, i, x0, y0, ww, wh, top, foot, lx, lw, px, pw, nl, counts[2];
-    int cat_state = CAT_NONE, job = JOB_NONE, job_cat = -1, busy, tabs = mods_cat();
-    int list_h, all_h, cur_y = 0, cur_h = 0, nh = 0, act = 0, act_line = -1, follow_now = 0;
-    /* a row is the style's own card where it has one, its text past the card's cap */
-    const int chip = ui_theme_active() != NULL && ui_theme_active()->mp_part != NULL;
-    const int tpad = chip ? 5 + (ui_theme_active()->mp_pad > 0 ? ui_theme_active()->mp_pad : 8) + 4 : 10;
-    unsigned long long job_got = 0, job_total = 0;
-    EidosUiRect list;
+    int on;                             /* how many of them are on */
+    int x0;                             /* the window */
+    int top;                            /* the list's rows, top to foot */
+    int lx;                             /* the list */
+    int px;                             /* the chosen mod's panel */
+    int nl;                             /* how many lines */
+    int counts[2];                      /* how many mods each tab lists */
+    int cat_state;                      /* the index's state (CAT_) */
+    int job;                            /* an install's state (JOB_), the mod of the index it is for, its bytes */
+    int busy;                           /* an install is under way */
+    int tabs;                           /* there is an index: two tabs over the list */
+    int nh;                             /* entries of hints so far */
+    int act;                            /* what was asked for: a key's letter */
+    int act_line;                       /* and of which line */
+    int follow_now;                     /* an install ended this frame */
+    int chip;                           /* a row is the style's own card */
+    int tpad;                           /* a row's text starts so far in, past the card's cap */
+    int bar, n_inst, y0, ww, wh, foot, lw, pw, job_cat, list_h, all_h;
+    unsigned long long job_got, job_total;
     char right[48];
+    int ret;
+} ModsFrame;
 
-    (void)view;
-    if (!mods_on()) {
-        return 0;
-    }
-    eidos_ui_take_keys(BW_KEY_Y);
-    if (g_title_mods_cool > 0) {
-        g_title_mods_cool--;                  /* the key that closed it is not the menu's */
-        eidos_ui_take_keys(BW_KEY_GAME);
-    }
-    if (!g_title_mods_open) {
-        if (ready && g_title_mods_cool == 0 && (k & BW_KEY_Y)) {
-            title_mods_show();
-        } else {
-            return 0;
-        }
-        k = 0;
-    }
-    eidos_ui_take_keys(BW_KEY_GAME);
-
+static void mods_poll(ModsFrame *mf)
+{
     /* the index's state, and an install's end handed to the game's thread */
     if (mods_cat()) {
-        cat_state = bw_mod_catalog_poll();
-        job = bw_mod_catalog_job(&job_cat, &job_got, &job_total);
-        if ((job == JOB_DONE || job == JOB_FAILED) && !g_mods_job_sent) {
-            if (job == JOB_FAILED) {
+        mf->cat_state = bw_mod_catalog_poll();
+        mf->job = bw_mod_catalog_job(&mf->job_cat, &mf->job_got, &mf->job_total);
+        if ((mf->job == JOB_DONE || mf->job == JOB_FAILED) && !g_mods_job_sent) {
+            if (mf->job == JOB_FAILED) {
                 snprintf(g_mods_note, sizeof g_mods_note, "%s", g_mods_stopped ? "" : bw_mod_catalog_job_error());
             } else {
                 g_mods_note[0] = '\0';
@@ -396,28 +395,26 @@ int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
             g_mods_job_sent = eidos_ui_game_call(mods_finish_call, NULL);
         }
     }
-    if (g_mods_wait == 1 && job != JOB_NONE) {
+    if (g_mods_wait == 1 && mf->job != JOB_NONE) {
         g_mods_wait = 2;
-    } else if (g_mods_wait == 2 && job == JOB_NONE && !g_mods_job_sent) {
+    } else if (g_mods_wait == 2 && mf->job == JOB_NONE && !g_mods_job_sent) {
         g_mods_wait = 0;                /* it ended, and the mod list was read again */
-        follow_now = 1;
+        mf->follow_now = 1;
     }
-    busy = job != JOB_NONE || g_mods_wait != 0;
-    if (tabs && !busy && !g_mods_ask && (k & (BW_KEY_L | BW_KEY_R | BW_KEY_LEFT | BW_KEY_RIGHT))) {
-        g_mods_tab = (k & (BW_KEY_R | BW_KEY_RIGHT)) ? 1 : 0;
-        g_title_mods_cur = 0;
-        g_title_mods_first = 0;
-        eidos_ui_sound(0x548);
-    }
+}
 
-    n_inst = title_mods_listed(idx, &on);
-    nl = mods_lines(line, tabs ? g_mods_tab : 0, idx, n_inst, cat_state, counts);
+/* The line the choice stands on. */
+static void mods_settle(ModsFrame *mf)
+{
+    const u32 k = mf->k;
+    const int nl = mf->nl, busy = mf->busy, follow_now = mf->follow_now;
+    int i;
 
     /* the list's choice goes to the mod that was just installed */
     if (follow_now && g_mods_follow[0] != '\0') {
         for (i = 0; i < nl; i++) {
-            if (line[i].kind == MROW_MOD) {
-                int ci = mods_cat_of(bw_mod_menu_root_at((u32)line[i].ref));
+            if (mf->line[i].kind == MROW_MOD) {
+                int ci = mods_cat_of(bw_mod_menu_root_at((u32)mf->line[i].ref));
 
                 if (ci >= 0 && strcmp(bw_mod_catalog_id_at((u32)ci), g_mods_follow) == 0) {
                     g_title_mods_cur = i;
@@ -435,10 +432,10 @@ int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
     if (g_title_mods_cur < 0) {
         g_title_mods_cur = 0;
     }
-    for (i = g_title_mods_cur; i < nl && !mods_can_choose(&line[i]); i++) {
+    for (i = g_title_mods_cur; i < nl && !mods_can_choose(&mf->line[i]); i++) {
     }
     if (i >= nl) {
-        for (i = g_title_mods_cur; i >= 0 && !mods_can_choose(&line[i]); i--) {
+        for (i = g_title_mods_cur; i >= 0 && !mods_can_choose(&mf->line[i]); i--) {
         }
     }
     g_title_mods_cur = i;                     /* (-1: nothing to choose) */
@@ -447,28 +444,19 @@ int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
         int step = (k & BW_KEY_DOWN) ? 1 : (k & BW_KEY_UP) ? -1 : 0;
 
         for (i = g_title_mods_cur + step; step != 0 && i >= 0 && i < nl; i += step) {
-            if (mods_can_choose(&line[i])) {
+            if (mods_can_choose(&mf->line[i])) {
                 g_title_mods_cur = i;
                 eidos_ui_sound(0x548);
                 break;
             }
         }
     }
+}
 
-    /* on the title's own floor, dimmed, as the style chooser is */
-    title_backdrop(c, W, H, (int)in->frame);
-    ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), 150);
-    x0 = 10 + c->safe_l;
-    y0 = 8;
-    ww = W - 20 - c->safe_l - c->safe_r;
-    wh = H - bar - 16;
-    ui_panel(c, x0, y0, ww, wh, UI_CUT_TL | UI_CUT_BR, 9, UI_BODY, UI_EDGE, 246);
-    snprintf(right, sizeof right, ui_trf("%d ON"), on);
-    ui_header(c, x0 + 4, y0 + 4, ww - 8, ui_tr("MODS"), "", right, UI_CYAN);
-    top = y0 + 4 + 22 + 6;
-    foot = y0 + wh - 8;
-    lx = x0 + 8;
-    lw = (ww - 16) * 44 / 100;
+static void mods_draw_tabs(ModsFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const int lx = mf->lx, cat_state = mf->cat_state, busy = mf->busy, tabs = mf->tabs;
 
     /* the two tabs over the list */
     if (tabs) {
@@ -483,14 +471,14 @@ int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
                 /* (no count yet: the label says what the index does) */
                 snprintf(label, sizeof label, "%s %s", ui_tr("AVAILABLE"), cat_state == CAT_FAILED ? "!" : "...");
             } else {
-                snprintf(label, sizeof label, t == 0 ? ui_trf("INSTALLED %d") : ui_trf("AVAILABLE %d"), counts[t]);
+                snprintf(label, sizeof label, t == 0 ? ui_trf("INSTALLED %d") : ui_trf("AVAILABLE %d"), mf->counts[t]);
             }
             tr.x = tx;
-            tr.y = top;
+            tr.y = mf->top;
             tr.w = ui_text_w(label, UI_FONT_SMALL) + 16;
             tr.h = 14;
             st = eidos_ui_hit(tr);
-            tx += ui_tab(c, tx, top, label, t == g_mods_tab || (st & EIDOS_UI_HOVER) != 0,
+            tx += ui_tab(c, tx, mf->top, label, t == g_mods_tab || (st & EIDOS_UI_HOVER) != 0,
                          t == g_mods_tab ? UI_CYAN : UI_EDGE2, t == g_mods_tab ? UI_CYAN2 : UI_BODY2) + 3;
             if ((st & EIDOS_UI_CLICK) && t != g_mods_tab && !busy && !g_mods_ask) {
                 g_mods_tab = t;
@@ -499,176 +487,195 @@ int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
                 eidos_ui_sound(0x548);
             }
         }
-        top += 14 + 5;
+        mf->top += 14 + 5;
     }
+}
+
+static void mods_scroll(ModsFrame *mf)
+{
+    const u32 k = mf->k;
+    const int top = mf->top, foot = mf->foot, lx = mf->lx, lw = mf->lw, nl = mf->nl, busy = mf->busy;
+    int cur_y = 0, cur_h = 0;
+    EidosUiRect list;
 
     /* the list, scrolled by canvas rows */
-    list_h = foot - top;
-    all_h = nl > 0 ? line[nl - 1].y + line[nl - 1].h : 0;
+    mf->list_h = foot - top;
+    mf->all_h = nl > 0 ? mf->line[nl - 1].y + mf->line[nl - 1].h : 0;
     list.x = lx;
     list.y = top;
     list.w = lw + 8;
-    list.h = list_h;
+    list.h = mf->list_h;
     g_title_mods_first += eidos_ui_wheel(list) * (MODS_ROW + MODS_GAP);
     if (g_title_mods_cur >= 0) {
-        cur_y = line[g_title_mods_cur].y;
-        cur_h = line[g_title_mods_cur].h;
+        cur_y = mf->line[g_title_mods_cur].y;
+        cur_h = mf->line[g_title_mods_cur].h;
         if ((k & (BW_KEY_UP | BW_KEY_DOWN)) || busy) {
             /* the pad's choice stays in view */
             if (cur_y < g_title_mods_first) {
                 g_title_mods_first = cur_y;
-            } else if (cur_y + cur_h > g_title_mods_first + list_h) {
-                g_title_mods_first = cur_y + cur_h - list_h;
+            } else if (cur_y + cur_h > g_title_mods_first + mf->list_h) {
+                g_title_mods_first = cur_y + cur_h - mf->list_h;
             }
         }
     }
-    if (g_title_mods_first > all_h - list_h) {
-        g_title_mods_first = all_h - list_h;
+    if (g_title_mods_first > mf->all_h - mf->list_h) {
+        g_title_mods_first = mf->all_h - mf->list_h;
     }
     if (g_title_mods_first < 0) {
         g_title_mods_first = 0;
     }
-    {
-        EidosUiRect saved;
+}
 
-        ui_push(c, 0, 0, &saved);
-        ui_clip(c, lx, top, lw, list_h);
-        for (i = 0; i < nl; i++) {
-            const ModsLine *l = &line[i];
-            EidosUiRect r, sw;
-            EidosUiRect saved2;
-            int st, sel = i == g_title_mods_cur;
+/* The list's rows, and a click on one. */
+static void mods_draw_list(ModsFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const EidosUiFrame *in = mf->in;
+    const int top = mf->top, foot = mf->foot, lx = mf->lx, lw = mf->lw, nl = mf->nl, job_cat = mf->job_cat;
+    const int busy = mf->busy, list_h = mf->list_h, chip = mf->chip, tpad = mf->tpad;
+    const unsigned long long job_got = mf->job_got, job_total = mf->job_total;
+    int i;
+    EidosUiRect saved;
 
-            r.x = lx;
-            r.y = top + l->y - g_title_mods_first;
-            r.w = lw;
-            r.h = l->h;
-            if (r.y + r.h <= top || r.y >= foot) {
-                continue;
+    ui_push(c, 0, 0, &saved);
+    ui_clip(c, lx, top, lw, list_h);
+    for (i = 0; i < nl; i++) {
+        const ModsLine *l = &mf->line[i];
+        EidosUiRect r, sw;
+        EidosUiRect saved2;
+        int st, sel = i == g_title_mods_cur;
+
+        r.x = lx;
+        r.y = top + l->y - g_title_mods_first;
+        r.w = lw;
+        r.h = l->h;
+        if (r.y + r.h <= top || r.y >= foot) {
+            continue;
+        }
+        if (l->kind == MROW_NOTE && l->ref != 1) {
+            const char *text = l->ref == 0 ? ui_tr("Loading mod list...")
+                             : l->ref == 2 ? ui_tr("All available mods are installed.")
+                                           : ui_tr("No mods installed.");
+
+            if (l->ref == 0) {
+                ui_spinner(c, r.x + 4, r.y + 4, (int)(in->frame / 6u), UI_CYAN);
             }
-            if (l->kind == MROW_NOTE && l->ref != 1) {
-                const char *text = l->ref == 0 ? ui_tr("Loading mod list...")
-                                 : l->ref == 2 ? ui_tr("All available mods are installed.")
-                                               : ui_tr("No mods installed.");
+            ui_text(c, r.x + (l->ref == 0 ? 22 : 4), r.y + 3, text, UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+            continue;
+        }
+        {
+            EidosUiRect shown = r;
 
-                if (l->ref == 0) {
-                    ui_spinner(c, r.x + 4, r.y + 4, (int)(in->frame / 6u), UI_CYAN);
-                }
-                ui_text(c, r.x + (l->ref == 0 ? 22 : 4), r.y + 3, text, UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
-                continue;
+            if (shown.y < top) {
+                shown.h -= top - shown.y;
+                shown.y = top;
             }
+            if (shown.y + shown.h > foot) {
+                shown.h = foot - shown.y;
+            }
+            st = (g_mods_ask || busy) ? 0 : eidos_ui_hit(shown);
+        }
+        if (chip) {
+            /* the style's own card (Plasma's leaning chip, its cap leaning with it), drawn a
+             * little inside the row so its leaning ends stay in the list */
+            ui_theme_active()->mp_part(c, 0, r.x + 5, r.y, r.w - 10, r.h, sel, (st & EIDOS_UI_HOVER) != 0, 1);
+        } else {
+            ui_row(c, r.x, r.y, r.w, r.h, sel, (st & EIDOS_UI_HOVER) != 0, &UI_THEME_MENU);
+        }
+        ui_push(c, 0, 0, &saved2);
+        {
+            /* (the row's text, inside the part of the row the list shows) */
+            int cy0 = r.y < top ? top : r.y, cy1 = r.y + r.h > foot ? foot : r.y + r.h;
+
+            ui_clip(c, r.x + 6, cy0, r.w - 50, cy1 - cy0);
+        }
+        if (l->kind == MROW_NOTE) {
+            ui_text(c, r.x + tpad, r.y + 3, ui_tr("Could not load mod list."), UI_WHITE, UI_EDGE,
+                    UI_FONT_LARGE, 1);
             {
-                EidosUiRect shown = r;
+                char why[200], fit[200];
 
-                if (shown.y < top) {
-                    shown.h -= top - shown.y;
-                    shown.y = top;
+                /* (the reason is written to follow a colon: here it stands alone) */
+                snprintf(why, sizeof why, "%s", bw_mod_catalog_error());
+                if (why[0] >= 'a' && why[0] <= 'z') {
+                    why[0] = (char)(why[0] - 'a' + 'A');
                 }
-                if (shown.y + shown.h > foot) {
-                    shown.h = foot - shown.y;
-                }
-                st = (g_mods_ask || busy) ? 0 : eidos_ui_hit(shown);
-            }
-            if (chip) {
-                /* the style's own card (Plasma's leaning chip, its cap leaning with it), drawn a
-                 * little inside the row so its leaning ends stay in the list */
-                ui_theme_active()->mp_part(c, 0, r.x + 5, r.y, r.w - 10, r.h, sel, (st & EIDOS_UI_HOVER) != 0, 1);
-            } else {
-                ui_row(c, r.x, r.y, r.w, r.h, sel, (st & EIDOS_UI_HOVER) != 0, &UI_THEME_MENU);
-            }
-            ui_push(c, 0, 0, &saved2);
-            {
-                /* (the row's text, inside the part of the row the list shows) */
-                int cy0 = r.y < top ? top : r.y, cy1 = r.y + r.h > foot ? foot : r.y + r.h;
-
-                ui_clip(c, r.x + 6, cy0, r.w - 50, cy1 - cy0);
-            }
-            if (l->kind == MROW_NOTE) {
-                ui_text(c, r.x + tpad, r.y + 3, ui_tr("Could not load mod list."), UI_WHITE, UI_EDGE,
-                        UI_FONT_LARGE, 1);
-                {
-                    char why[200], fit[200];
-
-                    /* (the reason is written to follow a colon: here it stands alone) */
-                    snprintf(why, sizeof why, "%s", bw_mod_catalog_error());
-                    if (why[0] >= 'a' && why[0] <= 'z') {
-                        why[0] = (char)(why[0] - 'a' + 'A');
-                    }
-                    /* (fitted to the row's clip, r.x + 6 to r.x + r.w - 44: fitted wider, the clip
-                     * cut the text and its "..." off mid-word) */
-                    ui_text(c, r.x + tpad, r.y + 19, title_mods_fit(why, r.w - 44 - tpad, UI_FONT_LARGE, fit, sizeof fit),
-                            UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
-                }
-                ui_pop(c, 0, 0, &saved2);
-                if (st & EIDOS_UI_CLICK) {
-                    act = sel ? 'A' : 0;
-                    act_line = i;
-                    g_title_mods_cur = i;
-                }
-                continue;
-            }
-            {
-                const char *name = l->kind == MROW_MOD ? bw_mod_menu_name_at((u32)l->ref)
-                                                       : bw_mod_catalog_name_at((u32)l->ref);
-                const char *about = l->kind == MROW_MOD
-                                    ? (bw_mod_menu_about_at != NULL ? bw_mod_menu_about_at((u32)l->ref, 0) : "")
-                                    : bw_mod_catalog_about_at((u32)l->ref);
-                char fit[200];
-                int room = r.w - 48 - tpad;     /* up to the switch, or the word at the right */
-
-                /* (a mod with no description: its name alone, in the row's middle) */
-                ui_text(c, r.x + tpad, about[0] != '\0' ? r.y + 3 : r.y + ui_text_y(MODS_ROW, UI_FONT_LARGE),
-                        title_mods_fit(name, room - (l->kind == MROW_MOD ? 44 : 0), UI_FONT_LARGE, fit, sizeof fit),
-                        UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
-                ui_text(c, r.x + tpad, r.y + 19, title_mods_fit(about, room, UI_FONT_LARGE, fit, sizeof fit), UI_GREY,
-                        UI_EDGE, UI_FONT_LARGE, 1);
+                /* (fitted to the row's clip, r.x + 6 to r.x + r.w - 44: fitted wider, the clip
+                 * cut the text and its "..." off mid-word) */
+                ui_text(c, r.x + tpad, r.y + 19, title_mods_fit(why, r.w - 44 - tpad, UI_FONT_LARGE, fit, sizeof fit),
+                        UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
             }
             ui_pop(c, 0, 0, &saved2);
-            sw.x = lx + lw - 40;
-            sw.y = r.y;
-            sw.w = 40;
-            sw.h = MODS_ROW;
-            if (l->kind == MROW_MOD) {
-                int ci = mods_cat_of(bw_mod_menu_root_at((u32)l->ref));
-
-                ui_toggle(c, sw.x + 10, r.y + (MODS_ROW - 10) / 2, bw_mod_menu_enabled_at((u32)l->ref) != 0, UI_CYAN);
-                if (ci >= 0 && bw_mod_catalog_installed_at((u32)ci) == 2) {
-                    /* a newer version is in the index */
-                    ui_text(c, sw.x - 4 - ui_text_w(ui_tr("UPDATE"), UI_FONT_SMALL), r.y + 4, ui_tr("UPDATE"),
-                            sel ? UI_WHITE : UI_CYAN, UI_EDGE, UI_FONT_SMALL, 1);
-                }
-            } else if (job_cat == l->ref && busy) {
-                char pct[12];
-
-                snprintf(pct, sizeof pct, "%d%%", job_total != 0 ? (int)(job_got * 100ull / job_total) : 0);
-                ui_text(c, lx + lw - 8 - ui_text_w(pct, UI_FONT_SMALL), r.y + (MODS_ROW - 8) / 2, pct,
-                        sel ? UI_WHITE : UI_CYAN, UI_EDGE, UI_FONT_SMALL, 1);
-            } else {
-                ui_text(c, lx + lw - 8 - ui_text_w(ui_tr("GET"), UI_FONT_SMALL), r.y + (MODS_ROW - 8) / 2,
-                        ui_tr("GET"), sel ? UI_WHITE : UI_CYAN, UI_EDGE, UI_FONT_SMALL, 1);
-            }
             if (st & EIDOS_UI_CLICK) {
-                if (sel || (l->kind == MROW_MOD && (eidos_ui_hit(sw) & EIDOS_UI_CLICK))) {
-                    act = 'A';
-                    act_line = i;
-                } else {
-                    eidos_ui_sound(0x548);
-                }
+                mf->act = sel ? 'A' : 0;
+                mf->act_line = i;
                 g_title_mods_cur = i;
             }
+            continue;
         }
-        ui_pop(c, 0, 0, &saved);
-    }
-    if (all_h > list_h) {
-        ui_scrollbar(c, lx + lw + 3, top, list_h, g_title_mods_first, list_h, all_h, UI_CYAN);
-    }
+        {
+            const char *name = l->kind == MROW_MOD ? bw_mod_menu_name_at((u32)l->ref)
+                                                   : bw_mod_catalog_name_at((u32)l->ref);
+            const char *about = l->kind == MROW_MOD
+                                ? (bw_mod_menu_about_at != NULL ? bw_mod_menu_about_at((u32)l->ref, 0) : "")
+                                : bw_mod_catalog_about_at((u32)l->ref);
+            char fit[200];
+            int room = r.w - 48 - tpad;     /* up to the switch, or the word at the right */
 
-    /* the chosen mod */
-    px = lx + lw + 12;
-    pw = x0 + ww - 8 - px;
-    ui_panel(c, px, y0 + 4 + 22 + 6, pw, foot - (y0 + 4 + 22 + 6), UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_EDGE, 255);
-    if (g_title_mods_cur >= 0 && line[g_title_mods_cur].kind != MROW_NOTE) {
-        const ModsLine *l = &line[g_title_mods_cur];
+            /* (a mod with no description: its name alone, in the row's middle) */
+            ui_text(c, r.x + tpad, about[0] != '\0' ? r.y + 3 : r.y + ui_text_y(MODS_ROW, UI_FONT_LARGE),
+                    title_mods_fit(name, room - (l->kind == MROW_MOD ? 44 : 0), UI_FONT_LARGE, fit, sizeof fit),
+                    UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+            ui_text(c, r.x + tpad, r.y + 19, title_mods_fit(about, room, UI_FONT_LARGE, fit, sizeof fit), UI_GREY,
+                    UI_EDGE, UI_FONT_LARGE, 1);
+        }
+        ui_pop(c, 0, 0, &saved2);
+        sw.x = lx + lw - 40;
+        sw.y = r.y;
+        sw.w = 40;
+        sw.h = MODS_ROW;
+        if (l->kind == MROW_MOD) {
+            int ci = mods_cat_of(bw_mod_menu_root_at((u32)l->ref));
+
+            ui_toggle(c, sw.x + 10, r.y + (MODS_ROW - 10) / 2, bw_mod_menu_enabled_at((u32)l->ref) != 0, UI_CYAN);
+            if (ci >= 0 && bw_mod_catalog_installed_at((u32)ci) == 2) {
+                /* a newer version is in the index */
+                ui_text(c, sw.x - 4 - ui_text_w(ui_tr("UPDATE"), UI_FONT_SMALL), r.y + 4, ui_tr("UPDATE"),
+                        sel ? UI_WHITE : UI_CYAN, UI_EDGE, UI_FONT_SMALL, 1);
+            }
+        } else if (job_cat == l->ref && busy) {
+            char pct[12];
+
+            snprintf(pct, sizeof pct, "%d%%", job_total != 0 ? (int)(job_got * 100ull / job_total) : 0);
+            ui_text(c, lx + lw - 8 - ui_text_w(pct, UI_FONT_SMALL), r.y + (MODS_ROW - 8) / 2, pct,
+                    sel ? UI_WHITE : UI_CYAN, UI_EDGE, UI_FONT_SMALL, 1);
+        } else {
+            ui_text(c, lx + lw - 8 - ui_text_w(ui_tr("GET"), UI_FONT_SMALL), r.y + (MODS_ROW - 8) / 2,
+                    ui_tr("GET"), sel ? UI_WHITE : UI_CYAN, UI_EDGE, UI_FONT_SMALL, 1);
+        }
+        if (st & EIDOS_UI_CLICK) {
+            if (sel || (l->kind == MROW_MOD && (eidos_ui_hit(sw) & EIDOS_UI_CLICK))) {
+                mf->act = 'A';
+                mf->act_line = i;
+            } else {
+                eidos_ui_sound(0x548);
+            }
+            g_title_mods_cur = i;
+        }
+    }
+    ui_pop(c, 0, 0, &saved);
+}
+
+static void mods_draw_chosen(ModsFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const u32 k = mf->k;
+    const int y0 = mf->y0, foot = mf->foot, px = mf->px, pw = mf->pw, job = mf->job, job_cat = mf->job_cat;
+    const int busy = mf->busy;
+    const unsigned long long job_got = mf->job_got, job_total = mf->job_total;
+
+    if (g_title_mods_cur >= 0 && mf->line[g_title_mods_cur].kind != MROW_NOTE) {
+        const ModsLine *l = &mf->line[g_title_mods_cur];
         int inst = l->kind == MROW_MOD;
         u32 m = (u32)l->ref;
         int ci = inst ? mods_cat_of(bw_mod_menu_root_at(m)) : l->ref;
@@ -776,54 +783,59 @@ int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
                     st = eidos_ui_hit(br);
                     ui_key(c, br.x, br.y, br.w, label[b], (st & EIDOS_UI_HOVER) != 0, UI_CYAN);
                     if (st & EIDOS_UI_CLICK) {
-                        act = key[b];
-                        act_line = g_title_mods_cur;
+                        mf->act = key[b];
+                        mf->act_line = g_title_mods_cur;
                     }
                 }
                 /* the pad's keys for the same */
-                if (act == 0) {
+                if (mf->act == 0) {
                     if (k & BW_KEY_A) {
-                        act = 'A';
+                        mf->act = 'A';
                     } else if ((k & BW_KEY_X) && update) {
-                        act = 'X';
+                        mf->act = 'X';
                     } else if ((k & BW_KEY_Y) && removable) {
-                        act = 'Y';
+                        mf->act = 'Y';
                     }
-                    act_line = act != 0 ? g_title_mods_cur : act_line;
+                    mf->act_line = mf->act != 0 ? g_title_mods_cur : mf->act_line;
                 }
-                hints[nh] = "A";
-                hints[nh + 1] = inst ? "On / Off" : "Get";
-                hint_keys[nh / 2] = BW_KEY_A;
-                nh += 2;
+                mf->hints[mf->nh] = "A";
+                mf->hints[mf->nh + 1] = inst ? "On / Off" : "Get";
+                mf->hint_keys[mf->nh / 2] = BW_KEY_A;
+                mf->nh += 2;
                 if (update) {
-                    hints[nh] = "X";
-                    hints[nh + 1] = "Update";
-                    hint_keys[nh / 2] = BW_KEY_X;
-                    nh += 2;
+                    mf->hints[mf->nh] = "X";
+                    mf->hints[mf->nh + 1] = "Update";
+                    mf->hint_keys[mf->nh / 2] = BW_KEY_X;
+                    mf->nh += 2;
                 }
                 if (removable) {
-                    hints[nh] = "Y";
-                    hints[nh + 1] = "Remove";
-                    hint_keys[nh / 2] = BW_KEY_Y;
-                    nh += 2;
+                    mf->hints[mf->nh] = "Y";
+                    mf->hints[mf->nh + 1] = "Remove";
+                    mf->hint_keys[mf->nh / 2] = BW_KEY_Y;
+                    mf->nh += 2;
                 }
             }
         }
     } else if (g_title_mods_cur >= 0 && !busy && !g_mods_ask) {
         /* the line that says the list could not be read: A asks again */
         if (k & BW_KEY_A) {
-            act = 'A';
-            act_line = g_title_mods_cur;
+            mf->act = 'A';
+            mf->act_line = g_title_mods_cur;
         }
-        hints[nh] = "A";
-        hints[nh + 1] = "Try again";
-        hint_keys[nh / 2] = BW_KEY_A;
-        nh += 2;
+        mf->hints[mf->nh] = "A";
+        mf->hints[mf->nh + 1] = "Try again";
+        mf->hint_keys[mf->nh / 2] = BW_KEY_A;
+        mf->nh += 2;
     }
+}
+
+static void mods_act(ModsFrame *mf)
+{
+    const int cat_state = mf->cat_state, busy = mf->busy, act = mf->act, act_line = mf->act_line;
 
     /* what was asked for */
     if (act != 0 && act_line >= 0 && !busy && !g_mods_ask) {
-        const ModsLine *l = &line[act_line];
+        const ModsLine *l = &mf->line[act_line];
 
         if (l->kind == MROW_NOTE) {
             bw_mod_catalog_read(0);
@@ -849,11 +861,19 @@ int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
             g_mods_ask = 1;
             g_mods_ask_cur = 1;         /* on "keep" */
             eidos_ui_sound(0x54C);
-            k = 0;
+            mf->k = 0;
         } else {
             mods_turn((u32)l->ref);
         }
     }
+}
+
+static int mods_ask(ModsFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const int W = mf->W, H = mf->H;
+    const u32 k = mf->k;
+    const int bar = mf->bar, x0 = mf->x0, y0 = mf->y0, ww = mf->ww, wh = mf->wh;
 
     /* the remove question, over the window */
     if (g_mods_ask) {
@@ -906,52 +926,151 @@ int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
         if (chosen >= 0) {
             g_mods_ask = 0;
         }
-        hints[0] = "A";
-        hints[1] = "Confirm";
-        hints[2] = "\xE2\x86\x90\xE2\x86\x92";
-        hints[3] = "Choose";
-        hints[4] = "B";
-        hints[5] = "Keep";
-        hint_keys[0] = BW_KEY_A;
-        hint_keys[1] = BW_KEY_RIGHT;
-        hint_keys[2] = BW_KEY_B;
-        ui_hints(c, H - bar, W, hints, 3, hint_keys);
+        mf->hints[0] = "A";
+        mf->hints[1] = "Confirm";
+        mf->hints[2] = "\xE2\x86\x90\xE2\x86\x92";
+        mf->hints[3] = "Choose";
+        mf->hints[4] = "B";
+        mf->hints[5] = "Keep";
+        mf->hint_keys[0] = BW_KEY_A;
+        mf->hint_keys[1] = BW_KEY_RIGHT;
+        mf->hint_keys[2] = BW_KEY_B;
+        ui_hints(c, H - bar, W, mf->hints, 3, mf->hint_keys);
+        mf->ret = 1;
         return 1;
     }
+    return 0;
+}
+
+static int mods_busy_hints(ModsFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const int W = mf->W, H = mf->H;
+    const u32 k = mf->k;
+    const int bar = mf->bar, job = mf->job, busy = mf->busy;
 
     if (busy) {
         /* an install: the download can be stopped, the unpacking not */
-        nh = 0;
+        mf->nh = 0;
         if (job == JOB_DOWNLOADING) {
-            hints[0] = "B";
-            hints[1] = "Stop";
-            hint_keys[0] = BW_KEY_B;
-            nh = 2;
+            mf->hints[0] = "B";
+            mf->hints[1] = "Stop";
+            mf->hint_keys[0] = BW_KEY_B;
+            mf->nh = 2;
             if ((k & BW_KEY_B) || eidos_ui_right_click()) {
                 bw_mod_catalog_stop();
                 g_mods_stopped = 1;
                 eidos_ui_sound(0x551);
             }
         }
-        ui_hints(c, H - bar, W, hints, nh / 2, hint_keys);
+        ui_hints(c, H - bar, W, mf->hints, mf->nh / 2, mf->hint_keys);
+        mf->ret = 1;
         return 1;
     }
-    hints[nh] = "\xE2\x86\x91\xE2\x86\x93";
-    hints[nh + 1] = "Mod";
-    hint_keys[nh / 2] = BW_KEY_DOWN;
-    nh += 2;
-    if (tabs) {
-        hints[nh] = "\xE2\x86\x90\xE2\x86\x92";
-        hints[nh + 1] = "Tabs";      /* ("Tab" is the key) */
-        hint_keys[nh / 2] = BW_KEY_RIGHT;
-        nh += 2;
+    return 0;
+}
+
+/* The window in the title menu's place.  1 while it is up: the menu is not
+ * drawn and takes no key. */
+int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready)
+{
+    ModsFrame mf;
+
+    memset(&mf, 0, sizeof mf);
+    mf.c = c;
+    mf.view = view;
+    mf.in = in;
+    mf.W = W;
+    mf.H = H;
+    mf.ready = ready;
+    mf.k = eidos_ui_keys_pressed();
+    mf.bar = ui_bar_h(c);
+    mf.cat_state = CAT_NONE;
+    mf.job = JOB_NONE;
+    mf.job_cat = -1;
+    mf.tabs = mods_cat();
+    mf.act_line = -1;
+    mf.chip = ui_theme_active() != NULL && ui_theme_active()->mp_part != NULL;
+    mf.tpad = mf.chip ? 5 + (ui_theme_active()->mp_pad > 0 ? ui_theme_active()->mp_pad : 8) + 4 : 10;
+    (void)mf.view;
+    if (!mods_on()) {
+        return 0;
     }
-    hints[nh] = "B";
-    hints[nh + 1] = "Back";
-    hint_keys[nh / 2] = BW_KEY_B;
-    nh += 2;
-    ui_hints(c, H - bar, W, hints, nh / 2, hint_keys);
-    if ((k & BW_KEY_B) || eidos_ui_right_click()) {
+    eidos_ui_take_keys(BW_KEY_Y);
+    if (g_title_mods_cool > 0) {
+        g_title_mods_cool--;                  /* the key that closed it is not the menu's */
+        eidos_ui_take_keys(BW_KEY_GAME);
+    }
+    if (!g_title_mods_open) {
+        if (mf.ready && g_title_mods_cool == 0 && (mf.k & BW_KEY_Y)) {
+            title_mods_show();
+        } else {
+            return 0;
+        }
+        mf.k = 0;
+    }
+    eidos_ui_take_keys(BW_KEY_GAME);
+    mods_poll(&mf);
+    mf.busy = mf.job != JOB_NONE || g_mods_wait != 0;
+    if (mf.tabs && !mf.busy && !g_mods_ask && (mf.k & (BW_KEY_L | BW_KEY_R | BW_KEY_LEFT | BW_KEY_RIGHT))) {
+        g_mods_tab = (mf.k & (BW_KEY_R | BW_KEY_RIGHT)) ? 1 : 0;
+        g_title_mods_cur = 0;
+        g_title_mods_first = 0;
+        eidos_ui_sound(0x548);
+    }
+
+    mf.n_inst = title_mods_listed(mf.idx, &mf.on);
+    mf.nl = mods_lines(mf.line, mf.tabs ? g_mods_tab : 0, mf.idx, mf.n_inst, mf.cat_state, mf.counts);
+    mods_settle(&mf);
+    /* on the title's own floor, dimmed, as the style chooser is */
+    title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
+    ui_fill(mf.c, 0, 0, mf.W, mf.H, UI_RAW(0x000000u), 150);
+    mf.x0 = 10 + mf.c->safe_l;
+    mf.y0 = 8;
+    mf.ww = mf.W - 20 - mf.c->safe_l - mf.c->safe_r;
+    mf.wh = mf.H - mf.bar - 16;
+    ui_panel(mf.c, mf.x0, mf.y0, mf.ww, mf.wh, UI_CUT_TL | UI_CUT_BR, 9, UI_BODY, UI_EDGE, 246);
+    snprintf(mf.right, sizeof mf.right, ui_trf("%d ON"), mf.on);
+    ui_header(mf.c, mf.x0 + 4, mf.y0 + 4, mf.ww - 8, ui_tr("MODS"), "", mf.right, UI_CYAN);
+    mf.top = mf.y0 + 4 + 22 + 6;
+    mf.foot = mf.y0 + mf.wh - 8;
+    mf.lx = mf.x0 + 8;
+    mf.lw = (mf.ww - 16) * 44 / 100;
+    mods_draw_tabs(&mf);
+    mods_scroll(&mf);
+    mods_draw_list(&mf);
+    if (mf.all_h > mf.list_h) {
+        ui_scrollbar(mf.c, mf.lx + mf.lw + 3, mf.top, mf.list_h, g_title_mods_first, mf.list_h, mf.all_h, UI_CYAN);
+    }
+
+    /* the chosen mod */
+    mf.px = mf.lx + mf.lw + 12;
+    mf.pw = mf.x0 + mf.ww - 8 - mf.px;
+    ui_panel(mf.c, mf.px, mf.y0 + 4 + 22 + 6, mf.pw, mf.foot - (mf.y0 + 4 + 22 + 6), UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_EDGE, 255);
+    mods_draw_chosen(&mf);
+    mods_act(&mf);
+    if (mods_ask(&mf)) {
+        return mf.ret;
+    }
+    if (mods_busy_hints(&mf)) {
+        return mf.ret;
+    }
+    mf.hints[mf.nh] = "\xE2\x86\x91\xE2\x86\x93";
+    mf.hints[mf.nh + 1] = "Mod";
+    mf.hint_keys[mf.nh / 2] = BW_KEY_DOWN;
+    mf.nh += 2;
+    if (mf.tabs) {
+        mf.hints[mf.nh] = "\xE2\x86\x90\xE2\x86\x92";
+        mf.hints[mf.nh + 1] = "Tabs";      /* ("Tab" is the key) */
+        mf.hint_keys[mf.nh / 2] = BW_KEY_RIGHT;
+        mf.nh += 2;
+    }
+    mf.hints[mf.nh] = "B";
+    mf.hints[mf.nh + 1] = "Back";
+    mf.hint_keys[mf.nh / 2] = BW_KEY_B;
+    mf.nh += 2;
+    ui_hints(mf.c, mf.H - mf.bar, mf.W, mf.hints, mf.nh / 2, mf.hint_keys);
+    if ((mf.k & BW_KEY_B) || eidos_ui_right_click()) {
         mods_close();
     }
     return 1;

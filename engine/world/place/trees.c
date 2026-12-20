@@ -73,7 +73,7 @@ static void find_objects(BmapScene *s)
     for (i = 0; i < s->nd; i++) {
         const BmapDraw *d = &s->d[i];
 
-        if (d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv) {
+        if (!mesh_draw(s, d)) {
             continue;
         }
         for (j = d->first; j < d->first + d->count; j++) {
@@ -116,7 +116,7 @@ static void find_objects(BmapScene *s)
     for (i = 0; i < s->nd; i++) {
         const BmapDraw *d = &s->d[i];
 
-        if (d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv) {
+        if (!mesh_draw(s, d)) {
             continue;
         }
         for (j = d->first; j < d->first + d->count; j++) {
@@ -135,13 +135,436 @@ static void find_objects(BmapScene *s)
     }
 }
 
+/* A piece of the scene: triangles joined by their corners, a placed object, or a panel of a wide wall of cards. */
+typedef struct {
+    float lo[3], hi[3];
+    unsigned char leaf;                 /* some of it wears a tree's picture */
+    unsigned char cut;                  /* and that is cut out of a card */
+    unsigned char isobj;                /* a placed object */
+    unsigned char shade;                /* a tree's shadow on the ground */
+    unsigned char cand;                 /* it is of a tree */
+    unsigned char wide;                 /* a panel over 40 wide: a tree of its own */
+    unsigned char canopy;               /* a panel that lies level over the trees */
+    unsigned char tag;                  /* of a tree's first piece: the tree's tag */
+} Piece;
+
+typedef struct {
+    BmapScene *s;
+    unsigned *par;                      /* by vertex: its way to its piece's root */
+    int *pcof;                          /* by vertex: the piece of a root, or -1 */
+    int *vpc;                           /* by vertex: its piece, or -1 */
+    Piece *pc;
+    unsigned npc;                       /* the pieces' count; from npc0 on: panels of split walls */
+    unsigned npc0, cap;
+    unsigned *gpar;                     /* by piece: its way to its tree's first piece */
+    unsigned *cidx, nc;                 /* the pieces that are of trees */
+} Forest;
+
+/* Each corner joined to the first corner at its place in its draw (the map's mesh) or to its object's first, and to its
+ * triangle's.  0: no memory. */
+static int join_corners(Forest *w)
+{
+    const BmapScene *s = w->s;
+    unsigned *slot, *objv, cap = 1u, top = 0, i, j;
+
+    while (cap < 2u * s->nv) {
+        cap <<= 1;
+    }
+    for (i = 0; i < s->nv; i++) {
+        const unsigned o = s->v[i].obj & 0x3FFFFFFFu;
+
+        top = o > top && o < 0x100000u ? o : top;
+        w->par[i] = i;
+    }
+    slot = (unsigned *)malloc((size_t)cap * sizeof *slot);
+    objv = (unsigned *)malloc(((size_t)top + 1u) * sizeof *objv);
+    if (slot == NULL || objv == NULL) {
+        free(slot);
+        free(objv);
+        return 0;
+    }
+    memset(slot, 0xFF, (size_t)cap * sizeof *slot);
+    memset(objv, 0xFF, ((size_t)top + 1u) * sizeof *objv);
+    for (i = 0; i < s->nd; i++) {
+        const BmapDraw *d = &s->d[i];
+
+        for (j = d->first; mesh_draw(s, d) && j < d->first + d->count; j++) {
+            const BmapVertex *v = &s->v[j];
+            const unsigned o = v->obj & 0x3FFFFFFFu;
+
+            if (o != 0u && o <= top) {
+                if (objv[o] == 0xFFFFFFFFu) {
+                    objv[o] = j;
+                }
+                w->par[tree_root(w->par, j)] = tree_root(w->par, objv[o]);
+            } else {
+                const int qx = (int)lroundf(v->x * 32.0f), qy = (int)lroundf(v->y * 32.0f), qz = (int)lroundf(v->z * 32.0f);
+                unsigned h = ((unsigned)qx * 73856093u ^ (unsigned)qy * 19349663u ^ (unsigned)qz * 83492791u ^ i * 2654435761u) & (cap - 1u);
+
+                for (;; h = (h + 1u) & (cap - 1u)) {
+                    const unsigned k = slot[h];
+
+                    if (k == 0xFFFFFFFFu) {
+                        slot[h] = j;
+                        break;
+                    }
+                    if (k >= d->first && k < d->first + d->count && (s->v[k].obj & 0x3FFFFFFFu) == 0u
+                        && (int)lroundf(s->v[k].x * 32.0f) == qx && (int)lroundf(s->v[k].y * 32.0f) == qy
+                        && (int)lroundf(s->v[k].z * 32.0f) == qz) {
+                        w->par[tree_root(w->par, j)] = tree_root(w->par, k);
+                        break;
+                    }
+                }
+            }
+            if ((j - d->first) % 3u != 0u) {
+                w->par[tree_root(w->par, j)] = tree_root(w->par, j - (j - d->first) % 3u);
+            }
+        }
+    }
+    free(slot);
+    free(objv);
+    return 1;
+}
+
+/* Numbers the pieces and makes room for them and for the panels the wide ones are split into.  0: no memory. */
+static int count_pieces(Forest *w)
+{
+    const BmapScene *s = w->s;
+    unsigned i, j;
+
+    for (i = 0; i < s->nv; i++) {
+        w->pcof[i] = w->vpc[i] = -1;
+    }
+    for (i = 0; i < s->nd; i++) {
+        const BmapDraw *d = &s->d[i];
+
+        for (j = d->first; mesh_draw(s, d) && j < d->first + d->count; j++) {
+            const unsigned r = tree_root(w->par, j);
+
+            if (w->pcof[r] < 0) {
+                w->pcof[r] = (int)w->npc++;
+            }
+        }
+    }
+    w->npc0 = w->npc;
+    w->cap = w->npc + s->nv / 3u + 1u;
+    w->pc = (Piece *)calloc(w->cap, sizeof *w->pc);
+    w->gpar = (unsigned *)malloc((size_t)w->cap * sizeof *w->gpar);
+    w->cidx = (unsigned *)malloc((size_t)w->cap * sizeof *w->cidx);
+    if (w->pc == NULL || w->gpar == NULL || w->cidx == NULL) {
+        return 0;
+    }
+    for (i = 0; i < w->cap; i++) {
+        w->pc[i].lo[0] = w->pc[i].lo[1] = w->pc[i].lo[2] = 1e30f;
+        w->pc[i].hi[0] = w->pc[i].hi[1] = w->pc[i].hi[2] = -1e30f;
+        w->gpar[i] = i;
+    }
+    return 1;
+}
+
+/* What a draw's picture is of a tree: by its name, and by how many of its texels are see-through (over 2 in 100: cut
+ * out of a card). */
+typedef struct { unsigned char seen, green, cut, dark; } TreePic;
+
+static void look_at(const BmapScene *s, const BmapDraw *d, TreePic *p)
+{
+    const BmapTexture *t = &s->t[d->tex];
+    unsigned long clear = 0;
+    int q;
+
+    for (q = 0; q < t->w * t->h; q++) {
+        clear += t->rgba[q * 4 + 3] < 128;
+    }
+    p->seen = 1;
+    p->green = !d->translucent && NAMED(s, d, k_tree_names);
+    p->cut = clear * 50ul > (unsigned long)(t->w * t->h);
+    p->dark = (unsigned char)NAMED(s, d, k_tree_shadow_names);
+    if (getenv("BMAP_NAME_LOG") != NULL) {      /* research: what the names take */
+        fprintf(stderr, "bmap: name tree %s green %d cutout %d dark %d object %d (picture %d, %dx%d, draw %u)\n",
+                t->name[0] ? t->name : "-", p->green, p->cut, p->dark, (s->v[d->first].obj & 0x3FFFFFFFu) != 0u, d->tex, t->w,
+                t->h, (unsigned)(d - s->d));
+    }
+}
+
+/* The pieces: their boxes, their foliage.  0: no memory. */
+static int measure_pieces(Forest *w)
+{
+    const BmapScene *s = w->s;
+    TreePic *pic = (TreePic *)calloc(s->nt > 0 ? s->nt : 1u, sizeof *pic);
+    unsigned i, j;
+
+    if (pic == NULL) {
+        return 0;
+    }
+    for (i = 0; i < s->nd; i++) {
+        static const TreePic none;
+        const BmapDraw *d = &s->d[i];
+        const TreePic *p = &none;
+
+        if (!mesh_draw(s, d)) {
+            continue;
+        }
+        if (d->tex >= 0 && (unsigned)d->tex < s->nt) {
+            p = &pic[d->tex];
+            if (!p->seen) {
+                look_at(s, d, &pic[d->tex]);
+            }
+        }
+        for (j = d->first; j < d->first + d->count; j++) {
+            const BmapVertex *v = &s->v[j];
+            Piece *b;
+
+            w->vpc[j] = w->pcof[tree_root(w->par, j)];
+            b = &w->pc[w->vpc[j]];
+            if (v->y > -900.0f) {
+                box_take(b->lo, b->hi, v);
+                b->leaf |= p->green;
+                b->cut |= p->green && p->cut;
+                b->isobj |= (v->obj & 0x3FFFFFFFu) != 0u;
+                b->shade |= p->dark;
+            }
+        }
+    }
+    free(pic);
+    return 1;
+}
+
+/* Do the triangles at j and j + 3 share two corners (a card's two halves)? */
+static int card_halves(const BmapVertex *v)
+{
+    unsigned shared = 0, a, c;
+
+    for (a = 0; a < 3u; a++) {
+        for (c = 3u; c < 6u; c++) {
+            shared += fabsf(v[a].x - v[c].x) < 0.03f && fabsf(v[a].y - v[c].y) < 0.03f && fabsf(v[a].z - v[c].z) < 0.03f;
+        }
+    }
+    return shared >= 2u;
+}
+
+/* How wide a piece is on the ground. */
+static float width_of(const Piece *b)
+{
+    return place_maxf(b->hi[0] - b->lo[0], b->hi[2] - b->lo[2]);
+}
+
+/* A wide piece of foliage cut out of cards (a forest's wall of joined pictures, its canopy sheets: wider than 24) is
+ * split into its panels: a triangle and the next one of its draw when they are a card's two halves, else the triangle
+ * alone.  Each panel is a piece of its own from here on. */
+static void split_walls(Forest *w)
+{
+    const BmapScene *s = w->s;
+    unsigned i, j, q;
+
+    for (i = 0; i < s->nd; i++) {
+        const BmapDraw *d = &s->d[i];
+        const unsigned end = d->first + d->count;
+
+        for (j = d->first; mesh_draw(s, d) && j + 2u < end; j += 3u) {
+            const int pi = w->vpc[j];
+            const Piece *b = pi >= 0 ? &w->pc[pi] : NULL;
+            unsigned np, n;
+
+            if (b == NULL || (unsigned)pi >= w->npc0 || !b->cut || b->isobj || width_of(b) <= 24.0f || w->npc >= w->cap) {
+                continue;               /* (a panel already, or no wall) */
+            }
+            np = w->npc++;
+            w->pc[np].leaf = 1;
+            w->pc[np].cut = 1;
+            n = j + 5u < end && w->vpc[j + 3u] == pi && card_halves(&s->v[j]) ? 6u : 3u;
+            for (q = 0; q < n; q++) {
+                w->vpc[j + q] = (int)np;
+            }
+        }
+    }
+    for (i = 0; i < s->nv; i++) {
+        if (w->vpc[i] >= (int)w->npc0 && s->v[i].y > -900.0f) {
+            box_take(w->pc[w->vpc[i]].lo, w->pc[w->vpc[i]].hi, &s->v[i]);
+        }
+    }
+}
+
+/* Which pieces are of trees: foliage, and a tree's shadow, a flat dark sheet cut out of a card (it joins the tree over
+ * it and makes no tree alone).  A panel of a split wall may be of any length: a wide one, over 40, is a tree of its own
+ * when it stands upright, and the canopy when it lies level. */
+static void choose_pieces(Forest *w)
+{
+    unsigned i;
+
+    for (i = 0; i < w->npc; i++) {
+        Piece *b = &w->pc[i];
+        const int panel = i >= w->npc0;
+        const float wd = width_of(b), high = b->hi[1] - b->lo[1];
+
+        if (b->hi[0] < b->lo[0]) {
+            continue;
+        }
+        b->cand = b->leaf && (panel || wd <= 24.0f) && (b->cut || b->isobj || high >= 2.0f);
+        if (b->cand && panel && wd > 40.0f) {
+            b->wide = high >= 2.0f;
+            b->canopy = !b->wide;
+            b->cand = b->wide;
+        }
+        if (b->shade && !b->leaf && high < 0.5f && wd <= 24.0f) {
+            b->cand = 1;
+        }
+        if (b->cand) {
+            w->cidx[w->nc++] = i;
+        }
+    }
+}
+
+/* Do two pieces stand in one another's place: their boxes on the ground overlap by a quarter of the smaller one? */
+static int one_place(const Piece *a, const Piece *b)
+{
+    const float ax0 = a->lo[0] - 0.25f, ax1 = a->hi[0] + 0.25f, az0 = a->lo[2] - 0.25f, az1 = a->hi[2] + 0.25f;
+    const float bx0 = b->lo[0] - 0.25f, bx1 = b->hi[0] + 0.25f, bz0 = b->lo[2] - 0.25f, bz1 = b->hi[2] + 0.25f;
+    const float ox = place_minf(ax1, bx1) - place_maxf(ax0, bx0), oz = place_minf(az1, bz1) - place_maxf(az0, bz0);
+
+    return ox > 0.0f && oz > 0.0f && ox * oz >= 0.25f * place_minf((ax1 - ax0) * (az1 - az0), (bx1 - bx0) * (bz1 - bz0));
+}
+
+/* The pieces that stand in one another's place joined into trees, while the tree they make stays no wider than 44: a
+ * wall's panel, the sheets over it, the next panel and so on would chain a whole forest's edge into one.  Each tree's
+ * box is kept on its first piece. */
+static void join_trees(Forest *w)
+{
+    unsigned i, j;
+    int k;
+
+    for (i = 0; i < w->nc; i++) {
+        const Piece a = w->pc[w->cidx[i]];      /* (as it is now: not its tree's box as that grows) */
+
+        for (j = i + 1u; j < w->nc; j++) {
+            const Piece *b = &w->pc[w->cidx[j]], *gb;
+            unsigned ra, rb;
+            Piece *ga;
+
+            if (a.wide || b->wide || !one_place(&a, b)) {
+                continue;
+            }
+            ra = tree_root(w->gpar, w->cidx[i]);
+            rb = tree_root(w->gpar, w->cidx[j]);
+            ga = &w->pc[ra];
+            gb = &w->pc[rb];
+            if (ra == rb || place_maxf(ga->hi[0], gb->hi[0]) - place_minf(ga->lo[0], gb->lo[0]) > 44.0f
+                || place_maxf(ga->hi[2], gb->hi[2]) - place_minf(ga->lo[2], gb->lo[2]) > 44.0f) {
+                continue;
+            }
+            for (k = 0; k < 3; k++) {
+                ga->lo[k] = place_minf(ga->lo[k], gb->lo[k]);
+                ga->hi[k] = place_maxf(ga->hi[k], gb->hi[k]);
+            }
+            ga->leaf |= gb->leaf;       /* (the tree has foliage when one of its pieces has) */
+            w->gpar[rb] = ra;
+        }
+    }
+}
+
+/* Is the triangle at vertex q of the tree whose first piece is g? */
+static int of_tree(const Forest *w, unsigned q, unsigned g)
+{
+    return w->vpc[q] >= 0 && tree_root(w->gpar, (unsigned)w->vpc[q]) == g;
+}
+
+/* (BMAP_TREE_LOG) a wide tree, and what it is made of. */
+static void log_wide(const Forest *w, unsigned g)
+{
+    const BmapScene *s = w->s;
+    const Piece *b = &w->pc[g];
+    unsigned n = 0, q;
+
+    for (q = 0; q + 2u < s->nv; q += 3u) {
+        n += (unsigned)of_tree(w, q, g);
+    }
+    fprintf(stderr, "trees: wide %u piece %u (%s) box x %.0f..%.0f y %.0f..%.0f z %.0f..%.0f, %u triangles\n", s->n_trees, g,
+            g >= w->npc0 ? "panel" : "piece", (double)b->lo[0], (double)b->hi[0], (double)b->lo[1], (double)b->hi[1],
+            (double)b->lo[2], (double)b->hi[2], n);
+    for (q = 0; q + 2u < s->nv && n <= 4u; q += 3u) {
+        const BmapVertex *v = &s->v[q];
+
+        if (of_tree(w, q, g)) {
+            fprintf(stderr, "    (%.0f %.0f %.0f) (%.0f %.0f %.0f) (%.0f %.0f %.0f)\n", (double)v[0].x, (double)v[0].y,
+                    (double)v[0].z, (double)v[1].x, (double)v[1].y, (double)v[1].z, (double)v[2].x, (double)v[2].y,
+                    (double)v[2].z);
+        }
+    }
+}
+
+/* The scene's list of trees, each with its tag (254: a placed object, 255: the canopy), and the tag on every triangle of
+ * a tree. */
+static void list_trees(Forest *w)
+{
+    BmapScene *s = w->s;
+    const int log = getenv("BMAP_TREE_LOG") != NULL;
+    unsigned i, j, n = 0;
+
+    for (i = 0; i < w->nc; i++) {
+        n += tree_root(w->gpar, w->cidx[i]) == w->cidx[i];
+    }
+    s->trees = n > 0u ? (float (*)[8])malloc((size_t)n * sizeof *s->trees) : NULL;
+    for (i = 0; i < w->nc && s->trees != NULL; i++) {
+        Piece *g = &w->pc[w->cidx[i]];
+        const float r = 0.5f * width_of(g);
+        float *e;
+
+        if (tree_root(w->gpar, w->cidx[i]) != w->cidx[i] || !g->leaf || g->hi[1] - g->lo[1] < 2.0f || (r > 40.0f && !g->wide)) {
+            continue;
+        }
+        if (log && r > 40.0f) {
+            log_wide(w, w->cidx[i]);
+        }
+        g->tag = (unsigned char)(s->n_trees % 253u + 1u);
+        e = s->trees[s->n_trees++];
+        e[0] = 0.5f * (g->lo[0] + g->hi[0]);
+        e[1] = 0.5f * (g->lo[2] + g->hi[2]);
+        e[2] = r;
+        e[3] = g->lo[1];
+        e[4] = g->hi[1];
+        e[5] = (float)g->tag;
+        e[6] = 0.5f * (g->hi[0] - g->lo[0]);
+        e[7] = 0.5f * (g->hi[2] - g->lo[2]);
+    }
+    for (j = 0; j < s->nv; j++) {
+        const Piece *b = w->vpc[j] >= 0 ? &w->pc[w->vpc[j]] : NULL;
+
+        if (b != NULL && b->cand) {
+            s->v[j].a = w->pc[tree_root(w->gpar, (unsigned)w->vpc[j])].tag;
+        } else if (b != NULL && b->canopy) {
+            s->v[j].a = 255;            /* (the canopy: out round each tree that is out) */
+        }
+    }
+}
+
+/* (BMAP_DEBUG_TREES) each tree in a colour of its own (by its tag), foliage with no tag red, the rest dark grey, all
+ * without their pictures. */
+static void paint_trees(const Forest *w)
+{
+    BmapScene *s = w->s;
+    unsigned i, j;
+
+    for (i = 0; i < s->nd; i++) {
+        BmapDraw *d = &s->d[i];
+
+        if (!mesh_draw(s, d)) {
+            continue;
+        }
+        d->tex = -1;
+        for (j = d->first; j < d->first + d->count; j++) {
+            BmapVertex *v = &s->v[j];
+            const unsigned t = v->a, leaf = w->vpc[j] >= 0 && w->pc[w->vpc[j]].leaf;
+
+            v->r = (unsigned char)(t ? 60u + (t * 97u) % 196u : leaf ? 255u : 50u);
+            v->g = (unsigned char)(t ? 60u + (t * 57u) % 196u : leaf ? 0u : 50u);
+            v->b = (unsigned char)(t ? 60u + (t * 151u) % 196u : leaf ? 0u : 50u);
+        }
+    }
+}
+
 void bmap_find_trees(BmapScene *s)
 {
-    typedef struct { float lo[3], hi[3]; unsigned char leaf, cut, isobj, cand, tag, shade, wide, canopy; } Pc;
-    unsigned *par, *slot, *objv, *gpar, *cidx, cap = 1u, i, j, top = 0, npc = 0, npc0, pcap, nc = 0, n = 0;
-    int *pcof, *vpc;
-    Pc *pc;
-    signed char *green, *cutout, *dark;
+    Forest w;
+    unsigned i;
 
     free(s->trees);
     s->trees = NULL;
@@ -155,349 +578,30 @@ void bmap_find_trees(BmapScene *s)
     if (s->nv < 3u) {
         return;
     }
-    while (cap < 2u * s->nv) {
-        cap <<= 1;
-    }
-    for (i = 0; i < s->nv; i++) {
-        const unsigned o = s->v[i].obj & 0x3FFFFFFFu;
-
-        top = o > top && o < 0x100000u ? o : top;
-    }
-    par = (unsigned *)malloc((size_t)s->nv * sizeof *par);
-    slot = (unsigned *)malloc((size_t)cap * sizeof *slot);
-    objv = (unsigned *)malloc(((size_t)top + 1u) * sizeof *objv);
-    pcof = (int *)malloc((size_t)s->nv * sizeof *pcof);
-    green = (signed char *)calloc(s->nt > 0 ? s->nt : 1u, 1);
-    cutout = (signed char *)calloc(s->nt > 0 ? s->nt : 1u, 1);
-    dark = (signed char *)calloc(s->nt > 0 ? s->nt : 1u, 1);
-    if (par == NULL || slot == NULL || objv == NULL || pcof == NULL || green == NULL || cutout == NULL || dark == NULL) {
-        free(par); free(slot); free(objv); free(pcof); free(green); free(cutout); free(dark);
-        return;
-    }
-    memset(slot, 0xFF, (size_t)cap * sizeof *slot);
-    memset(objv, 0xFF, ((size_t)top + 1u) * sizeof *objv);
-    for (i = 0; i < s->nv; i++) {
-        par[i] = i;
-        pcof[i] = -1;
-    }
-    /* each corner joined to the first corner at its place in its draw (the map's mesh) or to its object's first */
-    for (i = 0; i < s->nd; i++) {
-        const BmapDraw *d = &s->d[i];
-
-        if (d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv) {
-            continue;
+    memset(&w, 0, sizeof w);
+    w.s = s;
+    w.par = (unsigned *)malloc((size_t)s->nv * sizeof *w.par);
+    w.pcof = (int *)malloc((size_t)s->nv * sizeof *w.pcof);
+    w.vpc = (int *)malloc((size_t)s->nv * sizeof *w.vpc);
+    if (w.par != NULL && w.pcof != NULL && w.vpc != NULL && join_corners(&w) && count_pieces(&w) && measure_pieces(&w)) {
+        split_walls(&w);
+        choose_pieces(&w);
+        join_trees(&w);
+        list_trees(&w);
+        find_objects(s);
+        if (getenv("BMAP_PLACE_LOG") != NULL) {
+            fprintf(stderr, "bmap: %u trees for the camera's clearance (%u foliage pieces of %u pieces)\n", s->n_trees, w.nc, w.npc);
         }
-        for (j = d->first; j < d->first + d->count; j++) {
-            const BmapVertex *v = &s->v[j];
-            const unsigned o = v->obj & 0x3FFFFFFFu;
-
-            if (o != 0u && o <= top) {
-                if (objv[o] == 0xFFFFFFFFu) {
-                    objv[o] = j;
-                }
-                par[tree_root(par, j)] = tree_root(par, objv[o]);
-            } else {
-                const int qx = (int)lroundf(v->x * 32.0f), qy = (int)lroundf(v->y * 32.0f), qz = (int)lroundf(v->z * 32.0f);
-                unsigned h = ((unsigned)qx * 73856093u ^ (unsigned)qy * 19349663u ^ (unsigned)qz * 83492791u ^ i * 2654435761u) & (cap - 1u);
-
-                for (;;) {
-                    const unsigned k = slot[h];
-
-                    if (k == 0xFFFFFFFFu) {
-                        slot[h] = j;
-                        break;
-                    }
-                    if (k >= d->first && k < d->first + d->count && (s->v[k].obj & 0x3FFFFFFFu) == 0u
-                        && (int)lroundf(s->v[k].x * 32.0f) == qx && (int)lroundf(s->v[k].y * 32.0f) == qy
-                        && (int)lroundf(s->v[k].z * 32.0f) == qz) {
-                        par[tree_root(par, j)] = tree_root(par, k);
-                        break;
-                    }
-                    h = (h + 1u) & (cap - 1u);
-                }
-            }
-            if ((j - d->first) % 3u != 0u) {
-                par[tree_root(par, j)] = tree_root(par, j - (j - d->first) % 3u);   /* (its triangle's first corner) */
-            }
+        if (getenv("BMAP_DEBUG_TREES") != NULL) {
+            paint_trees(&w);
         }
     }
-    for (i = 0; i < s->nd; i++) {
-        const BmapDraw *d = &s->d[i];
-
-        if (d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv) {
-            continue;
-        }
-        for (j = d->first; j < d->first + d->count; j++) {
-            const unsigned r = tree_root(par, j);
-
-            if (pcof[r] < 0) {
-                pcof[r] = (int)npc++;
-            }
-        }
-    }
-    npc0 = npc;
-    pcap = npc + s->nv / 3u + 1u;       /* (room for the panels the wide pieces are split into) */
-    pc = (Pc *)calloc(pcap, sizeof *pc);
-    gpar = (unsigned *)malloc((size_t)pcap * sizeof *gpar);
-    cidx = (unsigned *)malloc((size_t)pcap * sizeof *cidx);
-    vpc = (int *)malloc((size_t)s->nv * sizeof *vpc);
-    if (pc == NULL || gpar == NULL || cidx == NULL || vpc == NULL) {
-        free(par); free(slot); free(objv); free(pcof); free(green); free(cutout); free(pc); free(gpar); free(cidx);
-        free(vpc); free(dark);
-        return;
-    }
-    for (i = 0; i < pcap; i++) {
-        pc[i].lo[0] = pc[i].lo[1] = pc[i].lo[2] = 1e30f;
-        pc[i].hi[0] = pc[i].hi[1] = pc[i].hi[2] = -1e30f;
-        gpar[i] = i;
-    }
-    for (i = 0; i < s->nv; i++) {
-        vpc[i] = -1;
-    }
-    /* the pieces: their boxes, their foliage */
-    for (i = 0; i < s->nd; i++) {
-        const BmapDraw *d = &s->d[i];
-        int leaf = 0, cut = 0, shade = 0;
-
-        if (d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv) {
-            continue;
-        }
-        if (d->tex >= 0 && (unsigned)d->tex < s->nt) {
-            if (green[d->tex] == 0) {
-                const BmapTexture *t = &s->t[d->tex];
-                unsigned long clear = 0;
-                int q;
-
-                /* (a tree's picture and a tree's shadow by their names; whether the picture has see-through
-                 * texels is counted: over 2 in 100) */
-                green[d->tex] = !d->translucent && NAMED(s, d, k_tree_names) ? 1 : -1;
-                for (q = 0; q < t->w * t->h; q++) {
-                    clear += t->rgba[q * 4 + 3] < 128;
-                }
-                cutout[d->tex] = clear * 50ul > (unsigned long)(t->w * t->h) ? 1 : -1;
-                dark[d->tex] = NAMED(s, d, k_tree_shadow_names) ? 1 : -1;
-                if (getenv("BMAP_NAME_LOG") != NULL) {  /* research: what the colour tests take, by name */
-                    fprintf(stderr, "bmap: name tree %s green %d cutout %d dark %d object %d (picture %d, %dx%d, draw %u)\n",
-                            t->name[0] ? t->name : "-", green[d->tex] > 0, cutout[d->tex] > 0, dark[d->tex] > 0,
-                            (s->v[d->first].obj & 0x3FFFFFFFu) != 0u, d->tex, t->w, t->h, i);
-                }
-            }
-            leaf = green[d->tex] > 0;
-            cut = cutout[d->tex] > 0;
-            shade = dark[d->tex] > 0;
-        }
-        for (j = d->first; j < d->first + d->count; j++) {
-            const BmapVertex *v = &s->v[j];
-            Pc *b = &pc[pcof[tree_root(par, j)]];
-
-            vpc[j] = pcof[tree_root(par, j)];
-            if (v->y <= -900.0f) {
-                continue;
-            }
-            b->lo[0] = place_minf(b->lo[0], v->x); b->hi[0] = place_maxf(b->hi[0], v->x);
-            b->lo[1] = place_minf(b->lo[1], v->y); b->hi[1] = place_maxf(b->hi[1], v->y);
-            b->lo[2] = place_minf(b->lo[2], v->z); b->hi[2] = place_maxf(b->hi[2], v->z);
-            b->leaf |= (unsigned char)leaf;
-            b->cut |= (unsigned char)(leaf && cut);
-            b->isobj |= (unsigned char)((v->obj & 0x3FFFFFFFu) != 0u);
-            b->shade |= (unsigned char)shade;
-        }
-    }
-    /* A wide piece of foliage cut out of cards (a forest's wall of joined pictures, its canopy sheets: wider than 24)
-     * is split into its panels: a triangle and the next one of its draw when they share two corners (a card's two
-     * halves), else the triangle alone.  Each panel a piece of its own from here on. */
-    for (i = 0; i < s->nd; i++) {
-        const BmapDraw *d = &s->d[i];
-
-        if (d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv) {
-            continue;
-        }
-        for (j = d->first; j + 2u < d->first + d->count; j += 3u) {
-            const int pi = vpc[j];
-            const Pc *b;
-            unsigned np, q;
-
-            if (pi < 0 || (unsigned)pi >= npc0) {
-                continue;               /* (a panel already) */
-            }
-            b = &pc[pi];
-            if (!b->cut || b->isobj || place_maxf(b->hi[0] - b->lo[0], b->hi[2] - b->lo[2]) <= 24.0f || npc >= pcap) {
-                continue;
-            }
-            np = npc++;
-            pc[np].leaf = 1;
-            pc[np].cut = 1;
-            for (q = 0; q < 3u; q++) {
-                vpc[j + q] = (int)np;
-            }
-            if (j + 5u < d->first + d->count && vpc[j + 3u] == pi) {
-                unsigned shared = 0, a, c;
-
-                for (a = 0; a < 3u; a++) {
-                    for (c = 0; c < 3u; c++) {
-                        shared += fabsf(s->v[j + a].x - s->v[j + 3u + c].x) < 0.03f
-                                  && fabsf(s->v[j + a].y - s->v[j + 3u + c].y) < 0.03f
-                                  && fabsf(s->v[j + a].z - s->v[j + 3u + c].z) < 0.03f;
-                    }
-                }
-                if (shared >= 2u) {
-                    for (q = 3u; q < 6u; q++) {
-                        vpc[j + q] = (int)np;
-                    }
-                }
-            }
-        }
-    }
-    for (i = 0; i < s->nv; i++) {
-        if (vpc[i] >= (int)npc0 && s->v[i].y > -900.0f) {
-            Pc *b = &pc[vpc[i]];
-            const BmapVertex *v = &s->v[i];
-
-            b->lo[0] = place_minf(b->lo[0], v->x); b->hi[0] = place_maxf(b->hi[0], v->x);
-            b->lo[1] = place_minf(b->lo[1], v->y); b->hi[1] = place_maxf(b->hi[1], v->y);
-            b->lo[2] = place_minf(b->lo[2], v->z); b->hi[2] = place_maxf(b->hi[2], v->z);
-        }
-    }
-    /* the foliage pieces, and those that stand in one another's place joined into trees */
-    for (i = 0; i < npc; i++) {
-        Pc *b = &pc[i];
-
-        const float wd = place_maxf(b->hi[0] - b->lo[0], b->hi[2] - b->lo[2]);
-
-        /* (a panel of a split wall may be of any length: a wide one, over 40, is a tree of its own when it stands
-         * upright, and the canopy when it lies level) */
-        b->cand = b->leaf && b->hi[0] >= b->lo[0] && wd <= (i >= npc0 ? 1e9f : 24.0f)
-                  && (b->cut || b->isobj || b->hi[1] - b->lo[1] >= 2.0f);
-        b->wide = (unsigned char)(b->cand && i >= npc0 && wd > 40.0f);
-        if (b->wide && b->hi[1] - b->lo[1] < 2.0f) {
-            b->cand = 0;
-            b->wide = 0;
-            b->canopy = 1;
-        }
-        /* (a tree's shadow: a flat dark sheet cut out of a card, no green in it; it joins the tree over it and
-         * makes no tree alone) */
-        if (!b->cand && b->shade && !b->leaf && b->hi[0] >= b->lo[0] && b->hi[1] - b->lo[1] < 0.5f
-            && place_maxf(b->hi[0] - b->lo[0], b->hi[2] - b->lo[2]) <= 24.0f) {
-            b->cand = 1;
-        }
-        if (b->cand) {
-            cidx[nc++] = i;
-        }
-    }
-    for (i = 0; i < nc; i++) {
-        const Pc *a = &pc[cidx[i]];
-        const float ax0 = a->lo[0] - 0.25f, ax1 = a->hi[0] + 0.25f, az0 = a->lo[2] - 0.25f, az1 = a->hi[2] + 0.25f;
-
-        for (j = i + 1u; j < nc; j++) {
-            const Pc *b = &pc[cidx[j]];
-            const float bx0 = b->lo[0] - 0.25f, bx1 = b->hi[0] + 0.25f, bz0 = b->lo[2] - 0.25f, bz1 = b->hi[2] + 0.25f;
-            const float ox = place_minf(ax1, bx1) - place_maxf(ax0, bx0), oz = place_minf(az1, bz1) - place_maxf(az0, bz0);
-
-            if (!a->wide && !b->wide && ox > 0.0f && oz > 0.0f
-                && ox * oz >= 0.25f * place_minf((ax1 - ax0) * (az1 - az0), (bx1 - bx0) * (bz1 - bz0))) {
-                /* (joined while the tree they make stays no wider than 44: a wall's panel, the sheets over it, the
-                 * next panel and so on would chain a whole forest's edge into one; each tree's box is kept on its
-                 * first piece) */
-                const unsigned ra = tree_root(gpar, cidx[i]), rb = tree_root(gpar, cidx[j]);
-                Pc *ga = &pc[ra];
-                const Pc *gb = &pc[rb];
-
-                if (ra != rb && place_maxf(ga->hi[0], gb->hi[0]) - place_minf(ga->lo[0], gb->lo[0]) <= 44.0f
-                    && place_maxf(ga->hi[2], gb->hi[2]) - place_minf(ga->lo[2], gb->lo[2]) <= 44.0f) {
-                    int k;
-
-                    for (k = 0; k < 3; k++) {
-                        ga->lo[k] = place_minf(ga->lo[k], gb->lo[k]);
-                        ga->hi[k] = place_maxf(ga->hi[k], gb->hi[k]);
-                    }
-                    ga->leaf |= gb->leaf;       /* (the tree has foliage when one of its pieces has) */
-                    gpar[rb] = ra;
-                }
-            }
-        }
-    }
-    for (i = 0; i < nc; i++) {
-        n += tree_root(gpar, cidx[i]) == cidx[i];
-    }
-    s->trees = n > 0u ? (float (*)[8])malloc((size_t)n * sizeof *s->trees) : NULL;
-    for (i = 0; i < nc && s->trees != NULL; i++) {
-        Pc *g = &pc[cidx[i]];
-        const float r = 0.5f * place_maxf(g->hi[0] - g->lo[0], g->hi[2] - g->lo[2]);
-
-        if (tree_root(gpar, cidx[i]) != cidx[i] || !g->leaf || g->hi[1] - g->lo[1] < 2.0f || (r > 40.0f && !g->wide)) {
-            continue;
-        }
-        if (getenv("BMAP_TREE_LOG") != NULL && r > 40.0f) {    /* research: the wide ones, and what they are made of */
-            unsigned nt3 = 0, q;
-
-            for (q = 0; q + 2u < s->nv; q += 3u) {
-                nt3 += vpc[q] >= 0 && tree_root(gpar, (unsigned)vpc[q]) == cidx[i];
-            }
-            fprintf(stderr, "trees: wide %u piece %u (%s) box x %.0f..%.0f y %.0f..%.0f z %.0f..%.0f, %u triangles\n", s->n_trees,
-                    cidx[i], cidx[i] >= npc0 ? "panel" : "piece", (double)g->lo[0], (double)g->hi[0], (double)g->lo[1],
-                    (double)g->hi[1], (double)g->lo[2], (double)g->hi[2], nt3);
-            for (q = 0; q + 2u < s->nv && nt3 <= 4u; q += 3u) {
-                if (vpc[q] >= 0 && tree_root(gpar, (unsigned)vpc[q]) == cidx[i]) {
-                    fprintf(stderr, "    (%.0f %.0f %.0f) (%.0f %.0f %.0f) (%.0f %.0f %.0f)\n", (double)s->v[q].x, (double)s->v[q].y,
-                            (double)s->v[q].z, (double)s->v[q + 1u].x, (double)s->v[q + 1u].y, (double)s->v[q + 1u].z,
-                            (double)s->v[q + 2u].x, (double)s->v[q + 2u].y, (double)s->v[q + 2u].z);
-                }
-            }
-        }
-        g->tag = (unsigned char)(s->n_trees % 253u + 1u);     /* (254: a placed object, 255: the canopy) */
-        s->trees[s->n_trees][0] = 0.5f * (g->lo[0] + g->hi[0]);
-        s->trees[s->n_trees][1] = 0.5f * (g->lo[2] + g->hi[2]);
-        s->trees[s->n_trees][2] = r;
-        s->trees[s->n_trees][3] = g->lo[1];
-        s->trees[s->n_trees][4] = g->hi[1];
-        s->trees[s->n_trees][5] = (float)g->tag;
-        s->trees[s->n_trees][6] = 0.5f * (g->hi[0] - g->lo[0]);
-        s->trees[s->n_trees][7] = 0.5f * (g->hi[2] - g->lo[2]);
-        s->n_trees++;
-    }
-    /* the tag on every triangle of a tree */
-    for (i = 0; i < s->nd; i++) {
-        const BmapDraw *d = &s->d[i];
-
-        if (d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv) {
-            continue;
-        }
-        for (j = d->first; j < d->first + d->count; j++) {
-            const unsigned pi = (unsigned)vpc[j];
-
-            if (vpc[j] >= 0 && pc[pi].cand) {
-                s->v[j].a = pc[tree_root(gpar, pi)].tag;
-            } else if (vpc[j] >= 0 && pc[pi].canopy) {
-                s->v[j].a = 255;        /* (the canopy: out round each tree that is out) */
-            }
-        }
-    }
-    find_objects(s);
-    if (getenv("BMAP_PLACE_LOG") != NULL) {
-        fprintf(stderr, "bmap: %u trees for the camera's clearance (%u foliage pieces of %u pieces)\n", s->n_trees, nc, npc);
-    }
-    if (getenv("BMAP_DEBUG_TREES") != NULL) {
-        /* research: each tree in a colour of its own (by its tag), foliage with no tag red, the rest dark grey,
-         * all without their pictures */
-        for (i = 0; i < s->nd; i++) {
-            BmapDraw *d = &s->d[i];
-
-            if (d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv) {
-                continue;
-            }
-            d->tex = -1;
-            for (j = d->first; j < d->first + d->count; j++) {
-                BmapVertex *v = &s->v[j];
-                const unsigned t = v->a, lf = vpc[j] >= 0 && pc[vpc[j]].leaf;
-
-                v->r = (unsigned char)(t ? 60u + (t * 97u) % 196u : lf ? 255u : 50u);
-                v->g = (unsigned char)(t ? 60u + (t * 57u) % 196u : lf ? 0u : 50u);
-                v->b = (unsigned char)(t ? 60u + (t * 151u) % 196u : lf ? 0u : 50u);
-            }
-        }
-    }
-    free(pc); free(gpar); free(cidx); free(par); free(slot); free(objv); free(pcof); free(green); free(cutout);
-    free(vpc); free(dark);
+    free(w.par);
+    free(w.pcof);
+    free(w.vpc);
+    free(w.pc);
+    free(w.gpar);
+    free(w.cidx);
 }
 
 #define CLEAR_TREES 3u
@@ -728,7 +832,7 @@ static int camera_at_object(const BmapScene *s, const float eye[3], const float 
     for (i = 0; i < s->nd; i++) {
         const BmapDraw *d = &s->d[i];
 
-        if (d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv) {
+        if (!mesh_draw(s, d)) {
             continue;
         }
         for (j = d->first; j + 2u < d->first + d->count; j += 3u) {

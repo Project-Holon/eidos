@@ -27,6 +27,7 @@
 #include "ui.h"
 #include "kit.h"
 #include "input.h"
+#include "key_move.h"
 #include "settings_ui.h"
 #include "mp.h"
 #include "theme.h"
@@ -174,40 +175,23 @@ static int lit(int focused)
     return focused && eidos_ui_keys_lit();
 }
 
-/* The next target from the focus in a direction (dx, dy): the nearest one
- * whose middle lies that way, the distance across the direction counting
- * twice. */
+/* The focus goes to the next target in a direction. */
 static void move_focus(int dx, int dy)
 {
-    const EidosUiRect *f;
-    int i, best = -1, best_d = 0x7FFFFFFF, fx, fy;
+    EidosUiRect at[sizeof g_t / sizeof g_t[0]];
+    int on[sizeof g_t / sizeof g_t[0]], i, to;
 
     if (g_focus < 0 || g_focus >= g_nt) {
         g_focus = 0;
         return;
     }
-    f = &g_t[g_focus].r;
-    fx = f->x + f->w / 2;
-    fy = f->y + f->h / 2;
     for (i = 0; i < g_nt; i++) {
-        int tx = g_t[i].r.x + g_t[i].r.w / 2, ty = g_t[i].r.y + g_t[i].r.h / 2;
-        int along = (tx - fx) * dx + (ty - fy) * dy;
-        int across = dx != 0 ? ty - fy : tx - fx, d;
-
-        if (i == g_focus || !g_t[i].on || along <= 0) {
-            continue;
-        }
-        if (across < 0) {
-            across = -across;
-        }
-        d = along + 2 * across;
-        if (d < best_d) {
-            best_d = d;
-            best = i;
-        }
+        at[i] = g_t[i].r;
+        on[i] = g_t[i].on;
     }
-    if (best >= 0) {
-        g_focus = best;
+    to = ui_key_nearest(at, on, g_nt, g_focus, dx, dy, 2, 0);
+    if (to >= 0) {
+        g_focus = to;
     }
 }
 

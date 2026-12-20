@@ -2,7 +2,7 @@
 
 Environment variables for scripted test runs. They act only on copies of
 saves (run with `--profile-dir` on a scratch folder) and never in a normal
-game. The code is in `engine/ui/ui.c` unless noted.
+game. The code is in `engine/ui/core/` unless noted.
 
 ## Setting up the game
 
@@ -16,7 +16,7 @@ game. The code is in `engine/ui/ui.c` unless noted.
 | `EIDOS_DEBUG_SPARE="word,word,..."` | The spare word of the party's members' records (value 0x72), in the party's order (`0` leaves a member as it is; `0x` for hex), set once the field runs: the battle gimmicks' Tera type + 1 in bits 8-12, Dynamax level in bits 13-16, Gigantamax in bit 17 (docs/battle-gimmicks.md). |
 | `EIDOS_GIMMICK_LOG=1` | Logs each copy of a battle Pokemon that keeps a Mega form, takes a Z-Move, starts or ends a Dynamax, or takes a Tera type (`sdk/battle_gimmick.c`). |
 | `EIDOS_DEBUG_PARTY_FORM="slot.form,..."` | Once the field runs, the party member in that slot (the same Pokemon, not a fresh one) changes to that form (`0.65`). |
-| `EIDOS_DEBUG_UNLOCK=1` | Gives the save all eight badges and every Fly destination, so high-level Pokemon obey (`engine/ui/ui.c`). |
+| `EIDOS_DEBUG_UNLOCK=1` | Gives the save all eight badges and every Fly destination, so high-level Pokemon obey (`engine/ui/core/debug_battle.c`). |
 | `EIDOS_DEBUG_PARTY_COUNT=N` | The party keeps its first N members. Use a one-Pokemon party for whiteout tests: A alone cannot pick the next Pokemon after a faint. |
 | `EIDOS_DEBUG_ITEMS="item:count,..."` | Puts items in the bag. |
 | `EIDOS_DEBUG_PROPS=N` | The first N Musical props (of 100) are owned. |
@@ -50,7 +50,7 @@ game. The code is in `engine/ui/ui.c` unless noted.
 | `EIDOS_DEBUG_POPUP="title\|text\|icon;..."` | Queues those mod pop-ups at the first frame, as if a mod had called `popup` (icon 0 none, 1 trophy, 2 info, 3 warning): their look without a mod. Code: `engine/ui/popup.c`. |
 | `EIDOS_DEBUG_TRACKER=<file>` | The field's Tracker shows that file's text, as if a mod had set it with `tracker_set` (docs/mod-services.md, "The Tracker"): its look without a mod. Code: `engine/ui/tracker.c`. |
 | `EIDOS_DEBUG_MOVE_KNOWN=<slot>` | That party slot knows every field move the game asks about (`move.known`, docs/mod-events.md): Cut, Strength, Surf and Waterfall work with no member that learned them, without a mod. An egg in that slot still does not. Code: `sdk/mod_event_v6.c`. |
-| `EIDOS_UI_FIELD_TRACKER=<frame>` | The top bar's Tracker button is clicked at that frame, when a mod (or `EIDOS_DEBUG_TRACKER`) gives the field a tracker. Code: `engine/ui/recipe_field.c`. |
+| `EIDOS_UI_FIELD_TRACKER=<frame>` | The top bar's Tracker button is clicked at that frame, when a mod (or `EIDOS_DEBUG_TRACKER`) gives the field a tracker. Code: `engine/ui/field/field.c`. |
 | `EIDOS_DEBUG_CUTIN="item N"`, `"seq N"` or `"mon P"` | Starts a field cut-in as the scripts do, after 90 quiet field frames (a third number sets the frames): a key item's (its item id), a sequence by its id (2 and 4 to 10 are the badges), or party member P's field-move cut-in. |
 | `EIDOS_DEBUG_ENCEFF=K` | Every battle opens with encounter effect K (0 to 36, the table ENCEFF_Start reads) in place of the one the tile, the species or the trainer picks: 0 and 1 grass, 2 water, 3 plain ground, 4 sand, 5 to 9 the trainer and result wipes, 31 to 36 the special ones. The Elite Four, Alder, N and Ghetsis cut-ins (23 to 29) show only in a trainer battle (`EIDOS_DEBUG_BATTLE=trainer228`, the trainer number with no space). |
 
@@ -59,9 +59,9 @@ game. The code is in `engine/ui/ui.c` unless noted.
 | Variable | What it does |
 |---|---|
 | `EIDOS_DEBUG_MOVE="F:walk:down:N,F:face:up,F:tile:X:Z,F:a"` | Steps for the player. A direction is a word (up, down, left, right) or its letter (U, D, L, R). F is the input frame the step waits for; 0 starts it at once. The log gives each step's tile and facing, and "blocked" when the player did not get there. |
-| `EIDOS_DEBUG_TRADE=N` | Plays one Union Room trade with the game's own keys: offers the party's first Pokemon, says it is done, answers every question yes, takes the partner's offer N (1 to 3) and presses A on each message. It stops once the trade is over. Code: `engine/ui/recipe_menus.c`. |
+| `EIDOS_DEBUG_TRADE=N` | Plays one Union Room trade with the game's own keys: offers the party's first Pokemon, says it is done, answers every question yes, takes the partner's offer N (1 to 3) and presses A on each message. It stops once the trade is over. Code: `engine/ui/menus/link_trade.c`. |
 | `EIDOS_MP_TEST_NO_UPLOAD=1` | A joiner's saves never go to the host (they stay in its `session.sav` with the `session.unsent` note): a game closed after a trade's save and before its upload. Code: `sdk/mp.c`. |
-| `EIDOS_MP_TEST_LEAVE_AT=<frame>` | The Multiplayer screen's Leave at that frame, as if the player pressed it: in a game in play the game saves first, then goes back to the title. Code: `demo/eidos_boot.c`. |
+| `EIDOS_MP_TEST_LEAVE_AT=<frame>` | The Multiplayer screen's Leave at that frame, as if the player pressed it: in a game in play the game saves first, then goes back to the title. Code: `engine/boot/scripted.c`. |
 | `EIDOS_MP_TEST_HOST_DROPS=1` | The host takes no joiner's save and never says `savekept`: a host cut off before a joiner's save arrives. A joiner's link trade then waits its full limit after the save. Code: `sdk/mp.c`. |
 | `EIDOS_DEBUG_BATTLE_SCENE=N` | Sets the game's own Battle Scene option before a debug battle (0: the move animations play; 1: off), whatever the save has. The value before is logged. |
 | `EIDOS_DEBUG_DEX_STATE=0\|1\|2` | The Pokedex screens draw every species as not seen (0), seen (1: its facts as question marks) or caught (2), whatever the save has. Display only (`engine/ui/recipe_dex.c`). |
@@ -102,7 +102,7 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_ABILITY_LOG=1` | The first time a check of an ability by its id (Mold Breaker's list, trapping, Klutz, the field lead abilities and the other places in docs/battle-handlers.md) takes a mod's ability as the built-in one, the log says so: `ability 165 is taken as 104 where the game tests that id` (`sdk/battle_handlers.c`). |
 | `EIDOS_DEBUG_LAUNCHER=ITEM` | A test of the Wonder Launcher's items, which only a link battle has: any battle uses items with the launcher's rules, and every item picked in the battle Bag becomes item ITEM (pick a Potion for the Pokemon in battle: `611` uses an Ability Urge on it). The Bag still shows its own pockets and items. |
 | `EIDOS_VFS_MEM_DUMP=DIR` | Each archive member a mod sets in memory (`vfs_member_set`) is also written to `DIR/<archive>/<index>`, a mod folder's member layout, so the same bytes can be run as plain member files without the mod's code (`sdk/mod_vfs.c`). |
-| `EIDOS_SAVE_TEST_AT=FRAME` | The game saves at its first quiet moment after that frame (`demo/eidos_boot.c`). |
+| `EIDOS_SAVE_TEST_AT=FRAME` | The game saves at its first quiet moment after that frame (`engine/boot/scripted.c`). |
 | `EIDOS_SAVE_IMPORT_FILE=<file>` | The SAVES window's IMPORT takes this file with no dialog (`-`: the player closed the dialog) (`sdk/save_move.c`). |
 | `EIDOS_SAVE_EXPORT_FILE=<file>` | The SAVES window's EXPORT writes this file with no dialog (`-`: closed). It is written only when nothing is there. |
 | `EIDOS_SAVE_FOLDERS=<folder>` | The run is a system with no file dialog (a console's way): IMPORT takes every file of `<folder>/import` and moves each one added to `<folder>/import/imported`, EXPORT writes into `<folder>/export`. A hidden run (`EIDOS_WINDOW_HIDDEN`) without one of these three never opens a dialog: the window says there is none. |
@@ -112,7 +112,7 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_GL_NO3D=1` | The OpenGL presenter (`renderer = opengl`) starts without its 3D renderer, as when its setup fails: the one-screen layout takes its fallback (`engine/platform/plat_gl.c`). |
 | `EIDOS_EVENT_LOG=1` | Logs the running game event's chain whenever it changes, as offsets from `GAMESYSTEM_GetEvent`: add the offset to that function's address in `nm` of the program to name each event. Finds which code runs a scene. |
 | `EIDOS_OVERLAY_LOG=1` | Logs each overlay load and unload with its frame (`sdk/overlay.c`). |
-| `EIDOS_LIVE_LOG=1` | Logs the field's moving objects (id, object code, place) once in each zone, and each 3D object the field draws that the battle map takes over (`engine/ui/ui.c`, `sdk/battle_view.c`). |
+| `EIDOS_LIVE_LOG=1` | Logs the field's moving objects (id, object code, place) once in each zone, and each 3D object the field draws that the battle map takes over (`engine/ui/core/debug_game.c`, `sdk/battle_view.c`). |
 | `EIDOS_NO_REMADE=1` | The battle map keeps every model as the map has it: no remade models (`docs/battle-backdrop.md`). For comparing. |
 | `EIDOS_NO_CLOUDS=1` | Outdoor battles have no cloud layer (`docs/battle-backdrop.md`). For comparing. |
 | `BMAP_MODEL_LOG=1` (or `all`) | Logs each building model the battle map places near the player (`all`: the far ones too), with its place and whether it is remade. |
@@ -129,19 +129,19 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_HIDE_SPRITES=1` | Native renderer: the battle's sprites are not drawn (the map and the shadows alone). For comparing what covers a sprite. |
 | `EIDOS_ANIM_HOLD=1` | Native and OpenGL renderers: the battle map's texture animations, its bobbing objects and the clouds' drift stand still, so two captures of one scene are equal pixel for pixel. |
 | `BMAP_DEBUG_BACK=1` | Research: paints the never-drawn side of every one-sided draw magenta. |
-| `BMAP_NO_SHELL=1` | Real-map battles leave Nimbasa City's sports floors without their walls and roof (`stadium_shell`, `engine/world/bmap_data.c`). `BMAP_SHELL_LOG=1` lists the building's pictures by name and size. |
+| `BMAP_NO_SHELL=1` | Real-map battles leave Nimbasa City's sports floors without their walls and roof (`stadium_shell`, `engine/world/map/repair/stadium.c`). `BMAP_SHELL_LOG=1` lists the building's pictures by name and size. |
 | `EIDOS_BMAP_NO_AHEAD=1` | A real-map battle's map is not started when the encounter starts (`ahead_field`, `sdk/battle_view.c`): it is built at the battle's first frame, and the game stands still for it. With `BMAP_PLACE_LOG=1` each battle says which way its map went, and which input changed when a map started ahead was not taken. |
 | `EIDOS_BMAP_NO_WARM=1` | An area's remade models are not built ahead when the player comes into it (`warm_field`, `sdk/battle_view.c`). |
 | `EIDOS_NO_BESIDE=1` | 64-bit build: no job thread on the host (`host/par.c`). The battle map's work runs on the game's own thread, and nothing is built ahead. |
 | `EIDOS_SLOW_LOG=1` | Native renderer: logs each step of a frame's render that took over 2 ms (`slow: ...`): the battle map's upload and its parts, the 3D pass, the submit, the 2D screens. |
 | `EIDOS_BD_LOG=1` | Native renderer: every 120th frame, what the battle map's first pass sent (`backdrop log: ...`): the draws sent and left out, the camera, the fog; or why the map is not drawn. A map that cannot be sent to the GPU (no memory) always says so (`eidos: backdrop: ...`). |
-| `BMAP_PLANTS_ONE_SIDE=1` | Real-map battles draw Route 1's seasonal plant (`r01_sp_01`, `r01_su_01`, `r01_au_01`, `r01_wi_01`) from its south side only, as the field does (`plants_both_sides`, `engine/world/bmap_place.c`). |
-| `BMAP_NO_COAST=1` | Real-map battles leave the far coast as the map has it: no sea in the grid cells that hold nothing, no cliffs under far ground whose edge hangs open (`close_coast`, `engine/world/bmap_data.c`). |
-| `BMAP_NO_SUNK=1` | Real-map battles leave ground that lies a little under the height people walk at, under a see-through sheet, as the map has it (`raise_sunk_ground`, `engine/world/bmap_data.c`). For comparing. |
-| `BMAP_NO_SHORE_LIP=1` | Real-map battles leave a beach's shore strips (the `sea_gake` lip and foam) as the map has them: drawn from the sea's side alone, cut by the camera's clearance like a wall, and with their inland edge a little over the sand (`lower_shore_lips`, `engine/world/bmap_data.c`). For comparing. |
-| `BMAP_NO_CLIFF_FOOT=1` | Real-map battles add no faces behind the ragged see-through foot of rock walls, so the sky, the sea or a cave's black shows through the foot of each row of rock. Without the switch a face behind each foot shows the ground the wall stands on or, where there is none, the rock going on. A cave wall (`d0gake_001`) ends over a floor that goes on under it, so its faces show the nearest ground under the foot at any depth. The rock pictures stay as the map has them either way. Only the named rock wall pictures get the faces (`gake01a`, `ga_s01a`, `d0gake_001`: `ragged_foot` and `back_cliff_feet`, `engine/world/bmap_data.c`). For comparing. |
-| `BMAP_NO_LEDGE_SIDE=1` | Real-map battles leave a low ledge of the map's own ground (0.5 to 4 units over lower ground) without a side where the map has none, so a low camera sees under the higher ground to whatever lies far behind it (Lacunosa Town's grass over its paving). Without the switch each such edge gets a face straight down to the lower ground, in the higher ground's own picture and colours. No side is added where a wall of the map or of a model stands at the edge, or under a floor picture that lies over the ground (`side_open_ledges`, `engine/world/bmap_data.c`). With `BMAP_PLACE_LOG=1` the build prints the faces added and the length closed. For comparing. |
-| `BMAP_NO_WATERSKY=1` | Real-map battles leave the picture under a pond as large as the map has it (`spread_water_pictures`, `engine/world/bmap_data.c`). For comparing. |
+| `BMAP_PLANTS_ONE_SIDE=1` | Real-map battles draw Route 1's seasonal plant (`r01_sp_01`, `r01_su_01`, `r01_au_01`, `r01_wi_01`) from its south side only, as the field does (`plants_both_sides`, `engine/world/place/cards.c`). |
+| `BMAP_NO_COAST=1` | Real-map battles leave the far coast as the map has it: no sea in the grid cells that hold nothing, no cliffs under far ground whose edge hangs open (`close_coast`, `engine/world/map/repair/coast.c`). |
+| `BMAP_NO_SUNK=1` | Real-map battles leave ground that lies a little under the height people walk at, under a see-through sheet, as the map has it (`raise_sunk_ground`, `engine/world/map/repair/sunk_ground.c`). For comparing. |
+| `BMAP_NO_SHORE_LIP=1` | Real-map battles leave a beach's shore strips (the `sea_gake` lip and foam) as the map has them: drawn from the sea's side alone, cut by the camera's clearance like a wall, and with their inland edge a little over the sand (`lower_shore_lips`, `engine/world/map/repair/shore_lip.c`). For comparing. |
+| `BMAP_NO_CLIFF_FOOT=1` | Real-map battles add no faces behind the ragged see-through foot of rock walls, so the sky, the sea or a cave's black shows through the foot of each row of rock. Without the switch a face behind each foot shows the ground the wall stands on or, where there is none, the rock going on. A cave wall (`d0gake_001`) ends over a floor that goes on under it, so its faces show the nearest ground under the foot at any depth. The rock pictures stay as the map has them either way. Only the named rock wall pictures get the faces (`gake01a`, `ga_s01a`, `d0gake_001`: `ragged_foot` and `back_cliff_feet`, `engine/world/map/repair/cliff_foot.c`). For comparing. |
+| `BMAP_NO_LEDGE_SIDE=1` | Real-map battles leave a low ledge of the map's own ground (0.5 to 4 units over lower ground) without a side where the map has none, so a low camera sees under the higher ground to whatever lies far behind it (Lacunosa Town's grass over its paving). Without the switch each such edge gets a face straight down to the lower ground, in the higher ground's own picture and colours. No side is added where a wall of the map or of a model stands at the edge, or under a floor picture that lies over the ground (`side_open_ledges`, `engine/world/map/repair/ledge.c`). With `BMAP_PLACE_LOG=1` the build prints the faces added and the length closed. For comparing. |
+| `BMAP_NO_WATERSKY=1` | Real-map battles leave the picture under a pond as large as the map has it (`spread_water_pictures`, `engine/world/map/repair/water_pictures.c`). For comparing. |
 | `BMAP_CAM_YAW=DEG`, `BMAP_FORCE_FACING`, `BMAP_FREE_ANGLE` | Research: turn the battle cameras or fix the placement's facing. |
 | `BMAP_NEAR_OFF=1`, `BMAP_NEAR=TILES,TILE,TURN,DIAGONAL,NUDGE`, `BMAP_NEAR_DUMP=FILE` | Research on the placement of wild areas nobody placed (`docs/battle-backdrop.md`, "Wild areas nobody placed"): the search before it (any spot of the area), its reach and four of its costs, and every candidate's measurements written to `FILE` (the player's own spot and facing first). |
 | `BMAP_FIX_BACKS=1`, `BMAP_JOIN=...`, `BMAP_JOIN_MODE=...` | Research, not for use: tries that were shelved (`docs/research/battle-real-map-2026-11.md`). |
@@ -161,7 +161,7 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_SWITCH_READ=rows`, `=one` | Nintendo Switch: how a picture is read back from the GPU. `gpu` (the default) copies it with a compute shader (host/switch/gl_read.c), `rows` reads one row at a time (the way before 2026-12-03), `one` is a single `glReadPixels`. For comparing on a console. |
 | `EIDOS_SWITCH_READ_LOG=1` | Nintendo Switch: the mean time of 300 reads, in the log. |
 | `EIDOS_SWITCH_AUDIO=sdl` | Nintendo Switch: the sound through SDL2's queue, not the audio renderer (host/switch/nx_audio.c). For comparing. |
-| `EIDOS_VITA_CLOCKS=0` | PS Vita: leaves the system's clocks as the package starts with (333 MHz), where the port asks for 444 MHz and the fastest bus and GPU clocks (`vita_system_setup`, `demo/eidos_boot.c`). For a comparison. |
+| `EIDOS_VITA_CLOCKS=0` | PS Vita: leaves the system's clocks as the package starts with (333 MHz), where the port asks for 444 MHz and the fastest bus and GPU clocks (`vita_system_setup`, `engine/boot/vita.c`). For a comparison. |
 | `EIDOS_VITA_CORES=1` or `2` | PS Vita: the worker pool's size, where the port uses the three cores an application has (`bw_cpu_count`, `sdk/plat_thread.c`). |
 | `EIDOS_VITA_PIN=0` | PS Vita: threads are not tied to a core (the system places them). |
 | `EIDOS_VITA_COND_POLL=US` | PS Vita: a condition wait polls every US microseconds in place of the system's condition (a test of lost wake-ups). |
@@ -172,13 +172,13 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_GL_BD_ES2=1` | The OpenGL renderer draws the battle's real map with the Vita's programs (`engine/platform/plat_gl3d_bd_es2.h`, their fragment sources under a GLSL 3.30 prelude) and gives a battle sprite its depth from the vertex, as the Vita does. For a pixel comparison with the renderer's own shader on a desktop GPU. The spot editor's views are not drawn with it. |
 | `EIDOS_GL_WBUF_VERTEX=1` | The OpenGL renderer draws a W-buffer frame (the title, the main menu) with its depth from the vertex, as the Vita always does: polygons clipped to the game's z planes on the CPU, clip z = w - 2c (`wbuf_by_vertex`, `engine/platform/plat_gl3d.c`). For a pixel comparison with the shader's own depth on a desktop GPU. |
 | `EIDOS_VITA_G3D_DUMP=FILE:N,M,...` | PS Vita with its GPU 3D on: writes the 3D target itself, read back straight after the GPU's 3D frames N, M, ... (counted from its first), as FILE.N.bmp: what the 3D pass drew, whatever the window shows of it (`vita_dump_target`, `engine/platform/plat_gl3d.c`). In Vita3K the read needs `disable-surface-sync: false`. |
-| `EIDOS_UI_FADE_LOG=1` | One-screen interface: while the game's screen is dark, or a picture is held or leaving, logs each frame's scene, the game's darkness (0 to 16), and whether the interface holds its picture or cross-fades (`eidos: ui fade: ...`, `engine/ui/ui.c`). A hold that comes and goes every few frames is a stepped fade read as many fades. |
+| `EIDOS_UI_FADE_LOG=1` | One-screen interface: while the game's screen is dark, or a picture is held or leaving, logs each frame's scene, the game's darkness (0 to 16), and whether the interface holds its picture or cross-fades (`eidos: ui fade: ...`, `engine/ui/core/frame.c`). A hold that comes and goes every few frames is a stepped fade read as many fades. |
 | `EIDOS_UI_KEY_LOG=1` | Logs the input frame at which each press of a UI script's `key` and `mash` steps goes down (`eidos: ui key: ...`), for a recording's overlay. |
 | `EIDOS_PC_DEBUG=1` | The one-screen PC boxes log each request to the box program and its answer (`pc: request ...`), each line they show (`pc: say ...`), and where their controls are in canvas pixels (`pc: layout ...`: the party rows, the grid, the box header, the buttons, the box strip) so a script's `cclick` can aim at them in any style. Code: `engine/ui/recipe_pc.c`. |
 | `EIDOS_PC_DRAG="frame:x1:y1:x2:y2:frames,..."` | Scripts mouse drags on the PC boxes (window pixels): the button goes down at x1,y1 on `frame`, moves in a line to x2,y2 and goes up `frames` later. A UI script's `cdown`, `cmove` and `cup` do the same through the interface's own pointer. |
 | `EIDOS_UI_SKIP=name,name` | One-screen interface: leaves those recipes out, so their screens show as the game's own two screens. For checking what a recipe changes. |
-| `EIDOS_CATCH_LOG=1` | One-screen interface, the Pokedex registration after a catch: logs the game's state, step and fade level as they change and each A or B (`eidos: catch: ...`, `engine/ui/recipe_menus.c`). A species the save owns starts at state 1: no registration. |
-| `EIDOS_MP_UI_LOG=1` | Logs the Play Together screens' steps (`eidos: mp ui: ...`, `engine/platform/settings_ui.c`) and when a game mode starts with a new game, is asked for by a mod, and ends (`eidos: mode: ...`, `sdk/mod_menu.c`). |
+| `EIDOS_CATCH_LOG=1` | One-screen interface, the Pokedex registration after a catch: logs the game's state, step and fade level as they change and each A or B (`eidos: catch: ...`, `engine/ui/menus/catch.c`). A species the save owns starts at state 1: no registration. |
+| `EIDOS_MP_UI_LOG=1` | Logs the Play Together screens' steps (`eidos: mp ui: ...`, `engine/platform/settings_ui/input.c`) and when a game mode starts with a new game, is asked for by a mod, and ends (`eidos: mode: ...`, `sdk/mod_menu.c`). |
 | `BMAP_CLEAR_LOG=1` | Real-map battles: logs each frame what the camera's clearance goes by: the sprites reported, the nearest one's distance, the camera's place and the places kept (`clear: ...`, `sdk/battle_view.c`). |
 | `EIDOS_BATTLE_SPRITE_LOG=1` | Real-map battles: logs each battle sprite's place and size as the map's pass sees it (`sdk/battle_view.c`). |
 | `BMAP_LEAF_LOG=1` | Real-map battles: logs each frame how many hand-made grass leaves the leaf rule puts under a sprite (`engine/world/bmap_leaf.c`). A count that changes while nothing moves but the camera shows leaves changing sides. |
@@ -277,3 +277,115 @@ and none of its questions, on four screens in turn (Y): the X menu, the
 party, the Bag, a battle's command menu.  SELECT is the next style, START
 goes back to the chooser (the game starts again at the title menu, not at
 the logos).
+
+## Set by the platform
+
+A phone's, a console's or a front end's start sets these before the game
+starts. They can be set by hand to try that behaviour on a desktop.
+
+| Variable | What it does |
+|---|---|
+| `EIDOS_PHONE=1` | Offers the on-screen controller (`engine/ui/touchpad.c`). The Android and iOS hosts set it. |
+| `EIDOS_TOUCH_DEVICE=1` | The device is a touch screen: no pointer hover (`engine/boot/vita.c` sets it). |
+| `EIDOS_CONSOLE=<name>` | The first-run screen names the console and the folder for the ROM in place of a file dialog (`install/picker.c`). |
+| `EIDOS_ROM_FOLDER=<dir>` | The folder searched for a `.nds` file when the other version's ROM is wanted (`engine/boot/profile.c`). |
+| `EIDOS_EDGE_MARGIN=<percent>` | Keeps the interface that many percent of the width off each side, for a phone whose screen curves (`engine/platform/platform.c`). The Android host sets it. |
+| `EIDOS_PUBLIC_DIR=<dir>` | Android: the public folder for screenshots and exported saves (`host/main.c`). |
+| `EIDOS_MOBILE_CONSOLE=1` | Phones: the log stays on the console's output instead of going to `stderr.txt` (`host/main.c`). |
+| `EIDOS_EMBED=<name>` | Windows: the game draws into another program's window through the named shared memory, with its keys and mouse (`engine/platform/plat_embed.c`). The spot editor's Preview uses it. |
+| `BW_SAVE_DIR`, `EIDOS_MODS_DIR`, `EIDOS_SETTINGS`, `BW_MOD_ROOT`, `BW_DATA_ROOT` | The saves folder, the mods folder, the settings file, extra mod folders and the game data. `--profile-dir` and `--data-root` set them (`engine/boot/launcher.c`). |
+| `EIDOS_OLD_PROFILE=<dir>` | A phone's or a console's one profile folder of older versions, copied into the game's profile once (`engine/boot/profile.c`). |
+| `EIDOS_AP_HOST=<host>` | The Archipelago server a numeric room code joins (default `archipelago.gg`; `engine/platform/settings_ui/session.c`). |
+
+## More test runs
+
+| Variable | What it does |
+|---|---|
+| `EIDOS_BATTLE_ONLY=1` | With `EIDOS_DEBUG_BATTLE`, runs the battle alone and ends when it ends (`engine/ui/core/debug_battle.c`). |
+| `EIDOS_DEBUG_FLAGS="hex,hex"` | Sets those event flags at start (`0x961` and `0x962` give the field menu its POKEMON and POKEDEX buttons; `engine/ui/core/debug_game.c`). |
+| `EIDOS_DEBUG_CGEAR=1` | Gives the save the C-Gear and puts it on the lower screen of the next field. |
+| `EIDOS_DEBUG_SEEK=1` | Lists the field's moving objects (id, code, place) once a zone, 200 frames after it is entered. |
+| `EIDOS_DEBUG_PICK="Battle,Confirm"` | Picks the next named entry when a list holding it opens, as a click would (`engine/ui/choice_list.c`). |
+| `EIDOS_DEBUG_MYSTERY_CARDS=<files>` | Adds those Wonder Cards to the save as if received (`engine/ui/recipe_mystery.c`). |
+| `EIDOS_DEBUG_AVATAR_CODE=N` | Multiplayer: other players' avatars use that object code (`sdk/mp.c`). |
+| `EIDOS_UI_FIELD_CGEAR=<frame>` | Clicks the C-GEAR button at that frame (`engine/ui/field/field.c`). |
+| `EIDOS_UI_FIELD_RIGHT=<frame>` | A right click on the field at that frame. |
+| `EIDOS_UI_FORCE_WORLD=1` | The one-screen view shows the world whatever the screen (`engine/ui/core/frame.c`). |
+| `EIDOS_UI_BARE=1` | Mock-ups: the world alone, with no interface and none of the game's 2D, to draw designs over. |
+| `EIDOS_UI_PLAIN_FIELD=1` | Before-and-after pictures: the game's own windows, lists, banners and lower cards stay on the field. |
+| `EIDOS_DS_SCREENS=1` | Both DS screens are made every frame, also where the layout shows one (`engine/boot/capture.c`). |
+| `EIDOS_KEEP_GOING=1` | A fault the port can survive is logged and the game goes on, instead of stopping (`sdk/panic.c`). |
+| `EIDOS_FAST_FORWARD=2\|4\|max` | The fast forward speed for tests, held from the start (`engine/platform/platform.c`). Never for a run that measures or checks the part under test. |
+| `EIDOS_FAST_UNTIL_BATTLE=1\|start` | Fast forward until a battle's transition (`start`: until its first frame), then the game's own speed. |
+| `EIDOS_SPOTS_SIZE=WxH` | The spot editor's window size (`tools/spot-editor/eidos_spots.c`). |
+
+## More logs
+
+| Variable | What it logs |
+|---|---|
+| `EIDOS_UI_TRACE=1` | Which recipe runs each frame (`engine/ui/core/frame.c`). |
+| `EIDOS_UI_TIME=1` | The interface's mean and worst time a frame, every 300 frames, by screen (`engine/boot/render.c`). |
+| `EIDOS_UI_DEBUG=1`, `EIDOS_UI_BATTLE_DEBUG=1`, `EIDOS_TITLE_DEBUG=1` | The menus', the battle's and the title menu's states (`engine/ui/menus/`, `engine/ui/battle/scene.c`, `engine/ui/title/menu.c`). |
+| `EIDOS_UI_FIELD_LOG=1`, `EIDOS_UI_FIELD_DEBUG=1`, `EIDOS_UI_EVENT_LOG=1` | The field screen's state, its registers each frame, and when a field event starts and ends (`engine/ui/field/field.c`). |
+| `EIDOS_UI_DARK_LOG=1` | How dark the game's screen is and why (`engine/ui/core/motion.c`). |
+| `EIDOS_UI_SOUND_LOG=1` | Each sound the interface plays (`engine/ui/core/script.c`). |
+| `EIDOS_UI_TRY_LOG=1` | How long the style chooser's preview ran (`engine/ui/core/preview.c`). |
+| `EIDOS_UI_MYSTERY_LOG=1\|2`, `EIDOS_UI_ENTREE_LOG=1`, `EIDOS_UI_SURVEY_LOG=1`, `EIDOS_STARTER_LOG=1` | Mystery Gift (every 20 frames, `2` every frame), Entralink, the survey and the starter choice. |
+| `EIDOS_INTRO_LOG=1` | The multiplayer intro's steps (`sdk/mp_trainer.c`). |
+| `EIDOS_AVATAR_LOG=1` | The avatar's pictures that could not be read (`engine/avatar/avatar.c`). |
+| `EIDOS_BATTLE_VIEW_LOG=1` | The real-map battle's steps: map, camera, sprites (`sdk/battle_view.c`). |
+| `EIDOS_LINK_RATE_LOG=1`, `EIDOS_WM_LOG=1` | The wireless link's rate, and the DS wireless library's calls (`sdk/link.c`, `sdk/arm7/wm.c`). |
+| `EIDOS_LANG_LOG=1` | Each data word that points at the cartridge language's own data (`sdk/armdata.c`). |
+| `EIDOS_LANG_AUDIT=<dir>` | Compares every overlay's language data with the files in that folder (`sdk/langmap.c`). |
+| `EIDOS_RENDERER_REPORT=1` | Which presenter and video driver came up (`engine/platform/platform.c`). |
+| `EIDOS_DEBUG_CAP=1` | OpenGL errors round the display capture, for 40 frames (`engine/platform/plat_gl.c`). |
+| `EIDOS_IO_DUMP=1`, `EIDOS_PEEK=addr:words` | The DS registers, and DS memory beside them, with each screenshot (`engine/boot/shots.c`). |
+| `EIDOS_DEBUG_IO=1`, `EIDOS_WASI_TRACE=1` | 64-bit builds: the module's file reads, and each file it fails to open (`host/wasi.c`). |
+
+## Speed and faults
+
+| Variable | What it does |
+|---|---|
+| `EIDOS_FPS=1` | 64-bit builds: every 120 frames the frame rate, and how much of a frame went to the game and to the swap (`host/sdl.c`). |
+| `EIDOS_SAMPLE=<file>` | Windows: samples the game thread's stack into the file while the game runs (`sdk/plat_crash.c`). |
+| `EIDOS_SAMPLE_EVERY=N`, `EIDOS_SAMPLE_FROM=<frame>` | The frame profiler's lists every N frames, from that frame on (`engine/frame/prof.c`). |
+| `EIDOS_HOST_STALL=<ms>` | Windows, 64-bit: logs the main thread's stack when it stalls that long (`host/main.c`). |
+| `EIDOS_PAR_WORKERS=N` | 64-bit builds: the number of worker threads (default: the cores less one; `host/par.c`). |
+
+## Drawing
+
+| Variable | What it does |
+|---|---|
+| `EIDOS_GL_ES=1` | The OpenGL renderer acts as on OpenGL ES (`engine/platform/plat_gl3d.c`). |
+| `EIDOS_GPU_DEBUG=1` | The SDL GPU device with its debug layer (`engine/platform/plat_sdlgpu.c`). |
+| `EIDOS_GPU_NO2D=1`, `EIDOS_GPU_NO3D=1` | The SDL GPU renderer leaves the 2D, or the 3D, to the CPU. |
+| `EIDOS_G3D_DUMP=1` | Keeps a snapshot of the 3D hardware's state for tests (`engine/boot/run.c`). |
+| `EIDOS_G3D_POLYS=lo-hi`, `EIDOS_G3D_SKIP=lo-hi` | The 3D engine draws only, or leaves out, those polygons of the frame (`engine/g3d/hw3d.c`). |
+| `EIDOS_G3D_BADMTX=1` | Logs matrices that are not invertible. |
+
+## The battle map: research
+
+All off unless set. Most print with `BMAP_PLACE_LOG`'s other lines.
+
+| Variable | What it does |
+|---|---|
+| `EIDOS_BMAP_NO_WAIT=1` | The battle's first frame does not wait for its map (`sdk/battle_view.c`). |
+| `EIDOS_BATTLE_SPOTS=<file>` | The spot table read in place of the user's own (`engine/world/bmap_spots.c`). |
+| `EIDOS_DEBUG_ROW=<id>`, `EIDOS_DEBUG_VIEW=N` | The spot editor's Preview: that row of the spot table, and that view of it. |
+| `EIDOS_DEBUG_BMAP_NOGIMMICK=1` | Leaves the gym devices out (`engine/world/bmap_gimmick.c`). |
+| `EIDOS_FORCE_CLOUDS=1` | Clouds in every zone, inside ones too (`engine/world/map/scene.c`). |
+| `EIDOS_REMADE_STORE=<dir>`, `EIDOS_NO_REMADE_STORE=1` | Another folder for the stored remade models, or none: each is made again in each run (`engine/world/map/store.c`). |
+| `BMAP_STORE_LOG=1` | Each stored model read, with its hash. |
+| `BMAP_REMADE_IN=1` | Writes what each remade model's builder is given, for `tools/rmrun.c` (`engine/world/map/make.c`). |
+| `BMAP_BUILD_TIME=1` | Where the map's build time went (`engine/world/map/scene.c`). |
+| `BMAP_ALL_CELLS=1` | Builds every cell of an outside map, not only those joined to the player's. |
+| `BMAP_DROP=<n>` | Furniture is lowered onto the room's floor up to n units, in place of 6 (`engine/world/map/chunk.c`). |
+| `BMAP_MAT_LOG=1` | Each material's name, texture and palette (`engine/world/map/mesh.c`). |
+| `BMAP_NAME_LOG=1`, `BMAP_NO_WATER_LAY=1` | The floor pictures laid on the ground, and leaves pictures over water where the map has them (`engine/world/place/decals.c`). |
+| `BMAP_ENC_LOG=1` | Level pictures on tiles where wild Pokemon appear (`engine/world/place/place.c`). |
+| `BMAP_TREE_LOG=1`, `BMAP_DEBUG_TREES=1` | The objects and trees found, and the trees painted in colours (`engine/world/place/trees.c`). |
+| `BMAP_TUFT_LOG=1` | The tall grass tufts placed (`engine/world/place/grass.c`). |
+| `BMAP_DEBUG_IDS=1` | Paints each draw in its own colour (`engine/world/place/research.c`). |
+| `BMAP_TOPVIEW=<file>`, `BMAP_FOOT_LOG=1` | The scene seen from above for `tools/topview.py`, and objects in a Pokemon's footprint during the search. |
+| `RM_DEBUG=1`, `RM_MESH_TIME=1` | Remade models: the chair builder's steps, and the time each mesh part took. |
+| `BCAM_TRACE=1` | The battle camera simulation's steps (`engine/world/bcam_sim.c`). `BCAM_ALIGN`, `BCAM_DUMP` and `BCAM_WEIGHT` are options of `demo/bcam_check.c`. |

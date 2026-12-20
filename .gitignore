@@ -1,5 +1,6 @@
-# configure directories: build, build32, build-msvc32, b32 (docs/boot-handoff.md)
+# configure directories: build, build32, build-msvc32, b32 (docs/archive/boot-handoff.md)
 build*/
+!engine/world/remade/building/
 b32/
 
 # fetched by tools/fetch_sdl.py, not source of truth

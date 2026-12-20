@@ -24,6 +24,7 @@
 #define EIDOS_ENGINE_UI_PARTY_H
 
 #include <stdio.h>
+#include "game_addr.h"
 #include <stdlib.h>
 #include <string.h>
 #include "../game_mem.h"
@@ -238,7 +239,7 @@ static inline void draw_hints(EidosUiCtx *c, const char *const *pairs, const u32
 #define PA_REGULATION  0x14
 
 /* the six stat ids the window lists (ov091 gPlistStatParamIds) */
-#define PLIST_STAT_IDS 0x021BECE4u
+#define PLIST_STAT_IDS GA_OV091_STAT_IDS
 
 /* PokelistArg */
 #define PA_PARTY       0x00
@@ -381,7 +382,7 @@ static inline void draw_nature_name(EidosUiCtx *c, void *mon, int rx, int y)
 
 /* The ribbon table (ov131 data, 16 byte rows: parameter id, file, anim,
  * name message, description message, selector). */
-#define RIBBON_TABLE_ADDR 0x021DC2F8u
+#define RIBBON_TABLE_ADDR GA_OV131_RIBBONS
 
 #define RIBBON_ROWS 80
 

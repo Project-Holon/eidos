@@ -95,50 +95,6 @@ void bt_chooser_corners(EidosUiCtx *c, const Bt *b)
     }
 }
 
-/* The arrows among boxes on screen: the nearest enabled one in the arrow's
- * direction (centres compared), first among those mostly that way (within
- * about 63 degrees of it), else in the whole half the arrow points to; -1
- * when there is none. */
-int bt_spatial_step(const EidosUiRect *r, const int *en, int n, int cur, u32 k)
-{
-    int i, best = -1, pass;
-    long bestd = 0;
-    int cx, cy;
-
-    k &= BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT;
-    if (cur < 0 || cur >= n || k == 0) {
-        return -1;
-    }
-    cx = r[cur].x + r[cur].w / 2;
-    cy = r[cur].y + r[cur].h / 2;
-    for (pass = 0; pass < 2 && best < 0; pass++) {
-        for (i = 0; i < n; i++) {
-            int dx = r[i].x + r[i].w / 2 - cx, dy = r[i].y + r[i].h / 2 - cy;
-            int horiz = (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) != 0;
-            int along = horiz ? abs(dx) : abs(dy), across = horiz ? abs(dy) : abs(dx);
-            long d;
-
-            if (i == cur || !en[i]) {
-                continue;
-            }
-            if (((k & BW_KEY_LEFT) && dx >= 0) || ((k & BW_KEY_RIGHT) && dx <= 0) ||
-                ((k & BW_KEY_UP) && dy >= 0) || ((k & BW_KEY_DOWN) && dy <= 0)) {
-                continue;
-            }
-            if (pass == 0 && 2 * along < across) {
-                continue;
-            }
-            /* along the arrow counts once, across it twice */
-            d = (long)along + 2L * (long)across;
-            if (best < 0 || d < bestd) {
-                best = i;
-                bestd = d;
-            }
-        }
-    }
-    return best;
-}
-
 static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints[] = { "A", "Select", "B", "Back" };

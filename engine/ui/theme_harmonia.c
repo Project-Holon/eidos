@@ -902,672 +902,822 @@ static void harmonia_mp_part(EidosUiCtx *c, int kind, int x, int y, int w, int h
     }
 }
 
-static int harmonia_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+/* a sheet hanging from the top bar: the bar's black, its bevelled
+ * foot, a grey line down its sides */
+static int hf_sheet(EidosUiCtx *c, EidosUiRect *frame)
 {
-    int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
+    int x = frame->x, y = frame->y, fw = frame->w, fh = frame->h;
 
-    if (strcmp(app, "press-start") == 0) {
-        /* the DS's: the words alone over the scene, a soft shade behind */
-        int i;
+    ui_fill(c, x, y, fw, fh, R(0x181818u), 245);
+    ui_fill(c, x, y, 1, fh, R(0x4A5262u), 255);
+    ui_fill(c, x + fw - 1, y, 1, fh, R(0x4A5262u), 255);
+    ui_fill(c, x, y + fh - 2, fw, 1, R(0x313139u), 255);
+    ui_fill(c, x, y + fh - 1, fw, 1, R(0x4A5262u), 255);
+    ui_fill(c, x, y + fh, fw, 1, R(0x7B8B9Cu), 255);
+    ui_fill(c, x, y + fh + 1, fw, 2, R(0x000000u), 60);
+    return 1;
+}
 
-        for (i = 0; i < frame->h; i++) {
-            int d = i < frame->h - 1 - i ? i : frame->h - 1 - i;
+/* a tile of a sheet: the bar's own button (a dark box in a grey
+ * line), lighter under the pointer */
+static int hf_sheet_tile(EidosUiCtx *c, EidosUiRect *frame)
+{
+    int hot = frame->h < 0, h2 = hot ? -frame->h : frame->h;
 
-            ui_fill(c, 0, frame->y + i, w, 1, R(0x000000u), d * 150 / (frame->h / 2));
+    ui_fill(c, frame->x, frame->y, frame->w, h2, R(0x101010u), 255);
+    ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, h2 - 2, R(hot ? 0x7B8B9Cu : 0x4A5262u), 255);
+    ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, h2 - 4, R(hot ? 0x3A3A44u : 0x24242Au), 255);
+    return 1;
+}
+
+/* the DS's: the words alone over the scene, a soft shade behind */
+static int hf_press_start(EidosUiCtx *c, EidosUiRect *frame)
+{
+    const int w = c->canvas->w;
+    int i;
+
+    for (i = 0; i < frame->h; i++) {
+        int d = i < frame->h - 1 - i ? i : frame->h - 1 - i;
+
+        ui_fill(c, 0, frame->y + i, w, 1, R(0x000000u), d * 150 / (frame->h / 2));
+    }
+    return 1;
+}
+
+/* the battle Bag's pockets: a column, and the last items used as a list beside it */
+static int hf_bag_pockets(EidosUiCtx *c, EidosUiRect *frame)
+{
+    (void)c;
+    frame->x = 1;
+    return 1;
+}
+
+/* The C-Gear's sheet: a list under the C-GEAR button, the three
+ * channels one under the other, then the C-Gear's power and the
+ * other buttons of its foot, in the bar's own look (its sheet and
+ * its buttons). */
+static int hf_cgear(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+{
+    const int w = c->canvas->w;
+    static int sx, sy;
+    const int rw = 74, rh = 25, pitch = 28;
+    EidosUiRect r;
+
+    if (strcmp(app, "cgear-sheet") == 0) {
+        r.w = rw + 12;
+        r.h = frame->w * pitch + 6;
+        sx = frame->x + r.w > w - 4 ? w - 4 - r.w : frame->x;
+        sy = frame->y;
+        r.x = sx;
+        r.y = sy;
+        return hf_sheet(c, &r);
+    }
+    r.x = sx + 6;
+    r.y = sy + 4 + frame->x * pitch;
+    r.w = rw;
+    r.h = rh;
+    if (strcmp(app, "cgear-row-rect") == 0) {
+        *frame = r;
+        return 1;
+    }
+    if (strcmp(app, "cgear-row") == 0) {
+        EidosUiRect t = r;
+
+        t.h = frame->y ? -rh : rh;
+        (void)hf_sheet_tile(c, &t);
+        frame->x = r.x + 11;
+        frame->y = r.y + 2;
+        frame->w = 0;               /* upright */
+        frame->h = 0;               /* white letters */
+        return 1;
+    }
+    return 0;
+}
+
+/* the DS's badge case: dark olive in a pale line */
+static int hf_card_case(EidosUiCtx *c, EidosUiRect *frame)
+{
+    ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x181810u), 255);
+    ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, frame->h - 2, R(0x8C8C6Cu), 255);
+    rx_slab(c, frame->y, frame->h, (frame->x + 2) * FP, (frame->x + 2) * FP, (frame->x + frame->w - 2) * FP,
+            (frame->x + frame->w - 2) * FP, 2, frame->h - 2, 0, 0, 0x4A4A30u, 0x343420u, 255);
+    ui_fill(c, frame->x + frame->w / 2, frame->y + 2, 1, frame->h - 4, R(0x8C8C6Cu), 255);
+    return 1;
+}
+
+static int hf_options_arr(EidosUiCtx *c, EidosUiRect *frame)
+{
+    (void)c;
+    frame->w = 1;
+    return 1;
+}
+
+/* an item obtained: the DS's white window in its dark frame, a teal
+ * rule along its foot; ink letters (the answer 1) */
+static int hf_item_card(EidosUiCtx *c, EidosUiRect *frame)
+{
+    oct(c, frame->x - 1, frame->y - 1, frame->w + 2, frame->h + 2, 5, 0, 0x202020u, 0x202020u, 255);
+    oct(c, frame->x - 1, frame->y - 1, frame->w + 2, frame->h + 2, 5, 1, 0x6C6C74u, 0x6C6C74u, 255);
+    oct(c, frame->x - 1, frame->y - 1, frame->w + 2, frame->h + 2, 5, 2, 0xFFFFFFu, 0xE4E4ECu, 255);
+    ui_fill(c, frame->x + 36, frame->y + frame->h - 5, frame->w - 44, 1, R(0x18CDACu), 255);
+    frame->h = 1;
+    return 1;
+}
+
+/* the picture's cell: the DS's grey square */
+static int hf_item_well(EidosUiCtx *c, EidosUiRect *frame)
+{
+    ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x505058u), 255);
+    ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, frame->h - 2, R(0xC4C4CCu), 255);
+    ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, 1, R(0xFFFFFFu), 255);
+    return 1;
+}
+
+/* The DS's two screens for the chosen Pokemon on one.  The upper
+ * screen (the stage) is a column down the left edge, as wide as the
+ * room beside the ball; the lower screen's pieces keep their places
+ * round the ball: the question under it, the answers at its right. */
+static int hf_starter(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+{
+    const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
+    static int foot;
+    int W = w / 2 - 132 < 104 ? 104 : w / 2 - 132 > 190 ? 190 : w / 2 - 132;  /* to the ball's glow */
+    int cx = W / 2, i;
+
+    if (strcmp(app, "starter-stage") == 0) {
+        /* the ground in the Pokemon's colour (the DS's is its type's:
+         * orange, green, blue), paler at the top; the DS's beam of light
+         * from above, its pool at the feet; the screen's dark edge */
+        u32 rgb = (u32)frame->x & 0xFFFFFFu, lit = rx_mix(rgb, 0xFFF4A0u, 62, 100);
+        int pw = frame->w > 0 ? frame->w : 64, ph = frame->h > 0 ? frame->h : 64, k = 4;
+
+        foot = h - 84;
+        /* the DS's share of the screen: the largest whole size that
+         * stays in the column and under half the height */
+        while (k > 1 && (pw * k > W - 36 || ph * k > h / 2)) {
+            k--;
+        }
+        rx_slab(c, 0, h, 0, 0, W * FP, W * FP, 0, h, 0, 0, rx_mix(rgb, 0xFFFFFFu, 14, 100),
+                rx_mix(rgb, 0x000000u, 16, 100), 255);
+        rx_slab(c, 0, foot, (cx - W / 8) * FP, (cx - W / 3) * FP, (cx + W / 8) * FP, (cx + W / 3) * FP, 0, foot, 0, 0,
+                lit, lit, 150);
+        ui_ellipse(c, cx - W * 3 / 8, foot - 15, W * 3 / 4, 30, R(lit), UI_NONE, 140);
+        ui_fill(c, W, 0, 2, h, R(0x18181Cu), 255);
+        ui_fill(c, W + 2, 0, 1, h, R(0xFFFFFFu), 70);
+        frame->x = cx;
+        frame->y = foot;
+        frame->w = k;
+        return 1;
+    }
+    if (strcmp(app, "starter-caption") == 0) {
+        /* the DS's caption: a dark band across the stage under the feet,
+         * its two lines centred in white, a pale line under it */
+        const char *a = ui_app_text_get(0), *b = ui_app_text_get(1);
+        int y0 = foot + 6, bh = 52;
+
+        ui_fill(c, 0, y0, W, bh, R(0x000000u), 125);
+        ui_fill(c, 0, y0 + bh, W, 2, R(0xFFFFFFu), 70);
+        if (a[0] != '\0' && ui_text_w(a, UI_FONT_LARGE) <= W - 8) {
+            ui_text(c, cx - ui_text_w(a, UI_FONT_LARGE) / 2, y0 + 8, a, R(0xF8F8F8u), (s32)R(0x282828u),
+                    UI_FONT_LARGE, 1);
+            ui_text(c, cx - ui_text_w(b, UI_FONT_LARGE) / 2, y0 + 28, b, R(0xF8F8F8u), (s32)R(0x282828u),
+                    UI_FONT_LARGE, 1);
+        } else {
+            ui_text(c, cx - ui_text_w(b, UI_FONT_LARGE) / 2, y0 + ui_text_y(bh, UI_FONT_LARGE), b, R(0xF8F8F8u),
+                    (s32)R(0x282828u), UI_FONT_LARGE, 1);
         }
         return 1;
     }
-    if (strcmp(app, "tile-strip") == 0) {
-        return 0;       /* a square tile: the plain strip */
-    }
-    if (strcmp(app, "style-flag") == 0) {
-        return 0;       /* the title menu's flag: the menu's own box (the screen draws it through the panel) */
-    }
-    if (strcmp(app, "sheet") == 0) {
-        /* a sheet hanging from the top bar: the bar's black, its bevelled
-         * foot, a grey line down its sides */
-        int x = frame->x, y = frame->y, fw = frame->w, fh = frame->h;
+    if (strcmp(app, "starter-ask") == 0) {
+        /* the DS's question: bare white letters under the ball, on the
+         * dark foot the DS lays over the scene (no window) */
+        const char *q = ui_app_text_get(2);
+        int tw = ui_text_w(q, UI_FONT_LARGE), tx = w / 2 - tw / 2;
 
-        ui_fill(c, x, y, fw, fh, R(0x181818u), 245);
-        ui_fill(c, x, y, 1, fh, R(0x4A5262u), 255);
-        ui_fill(c, x + fw - 1, y, 1, fh, R(0x4A5262u), 255);
-        ui_fill(c, x, y + fh - 2, fw, 1, R(0x313139u), 255);
-        ui_fill(c, x, y + fh - 1, fw, 1, R(0x4A5262u), 255);
-        ui_fill(c, x, y + fh, fw, 1, R(0x7B8B9Cu), 255);
-        ui_fill(c, x, y + fh + 1, fw, 2, R(0x000000u), 60);
-        return 1;
-    }
-    if (strcmp(app, "bag-pockets") == 0) {
-        /* the battle Bag's pockets: a column, and the last items used as a list beside it */
-        frame->x = 1;
-        return 1;
-    }
-    if (strncmp(app, "cgear-", 6) == 0) {
-        /* The C-Gear's sheet: a list under the C-GEAR button, the three
-         * channels one under the other, then the C-Gear's power and the
-         * other buttons of its foot, in the bar's own look (its sheet and
-         * its buttons). */
-        static int sx, sy;
-        const int rw = 74, rh = 25, pitch = 28;
-        EidosUiRect r;
-
-        if (strcmp(app, "cgear-sheet") == 0) {
-            r.w = rw + 12;
-            r.h = frame->w * pitch + 6;
-            sx = frame->x + r.w > w - 4 ? w - 4 - r.w : frame->x;
-            sy = frame->y;
-            r.x = sx;
-            r.y = sy;
-            return harmonia_app_frame(c, "sheet", &r);
-        }
-        r.x = sx + 6;
-        r.y = sy + 4 + frame->x * pitch;
-        r.w = rw;
-        r.h = rh;
-        if (strcmp(app, "cgear-row-rect") == 0) {
-            *frame = r;
-            return 1;
-        }
-        if (strcmp(app, "cgear-row") == 0) {
-            EidosUiRect t = r;
-
-            t.h = frame->y ? -rh : rh;
-            (void)harmonia_app_frame(c, "sheet-tile", &t);
-            frame->x = r.x + 11;
-            frame->y = r.y + 2;
-            frame->w = 0;               /* upright */
-            frame->h = 0;               /* white letters */
-            return 1;
-        }
-        return 0;
-    }
-    if (strcmp(app, "sheet-tile") == 0) {
-        /* a tile of a sheet: the bar's own button (a dark box in a grey
-         * line), lighter under the pointer */
-        int hot = frame->h < 0, h2 = hot ? -frame->h : frame->h;
-
-        ui_fill(c, frame->x, frame->y, frame->w, h2, R(0x101010u), 255);
-        ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, h2 - 2, R(hot ? 0x7B8B9Cu : 0x4A5262u), 255);
-        ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, h2 - 4, R(hot ? 0x3A3A44u : 0x24242Au), 255);
-        return 1;
-    }
-    if (strcmp(app, "bar-button") == 0) {
-        return 0;
-    }
-    if (strcmp(app, "card-case") == 0) {
-        /* the DS's badge case: dark olive in a pale line */
-        ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x181810u), 255);
-        ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, frame->h - 2, R(0x8C8C6Cu), 255);
-        rx_slab(c, frame->y, frame->h, (frame->x + 2) * FP, (frame->x + 2) * FP, (frame->x + frame->w - 2) * FP,
-                (frame->x + frame->w - 2) * FP, 2, frame->h - 2, 0, 0, 0x4A4A30u, 0x343420u, 255);
-        ui_fill(c, frame->x + frame->w / 2, frame->y + 2, 1, frame->h - 4, R(0x8C8C6Cu), 255);
-        return 1;
-    }
-    if (strcmp(app, "card-arr") == 0) {
-        return 0;
-    }
-    if (strcmp(app, "options-arr") == 0) {
-        frame->w = 1;
-        return 1;
-    }
-    if (strcmp(app, "dex-flip") == 0 || strcmp(app, "dex-size") == 0) {
-        return 0;                       /* the device has its own two screens */
-    }
-    if (strcmp(app, "item-card") == 0) {
-        /* an item obtained: the DS's white window in its dark frame, a teal
-         * rule along its foot; ink letters (the answer 1) */
-        oct(c, frame->x - 1, frame->y - 1, frame->w + 2, frame->h + 2, 5, 0, 0x202020u, 0x202020u, 255);
-        oct(c, frame->x - 1, frame->y - 1, frame->w + 2, frame->h + 2, 5, 1, 0x6C6C74u, 0x6C6C74u, 255);
-        oct(c, frame->x - 1, frame->y - 1, frame->w + 2, frame->h + 2, 5, 2, 0xFFFFFFu, 0xE4E4ECu, 255);
-        ui_fill(c, frame->x + 36, frame->y + frame->h - 5, frame->w - 44, 1, R(0x18CDACu), 255);
-        frame->h = 1;
-        return 1;
-    }
-    if (strcmp(app, "item-well") == 0) {
-        /* the picture's cell: the DS's grey square */
-        ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x505058u), 255);
-        ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, frame->h - 2, R(0xC4C4CCu), 255);
-        ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, 1, R(0xFFFFFFu), 255);
-        return 1;
-    }
-    if (strncmp(app, "starter-", 8) == 0 && strcmp(app, "starter-pic") != 0) {
-        /* The DS's two screens for the chosen Pokemon on one.  The upper
-         * screen (the stage) is a column down the left edge, as wide as the
-         * room beside the ball; the lower screen's pieces keep their places
-         * round the ball: the question under it, the answers at its right. */
-        static int foot;
-        int W = w / 2 - 132 < 104 ? 104 : w / 2 - 132 > 190 ? 190 : w / 2 - 132;  /* to the ball's glow */
-        int cx = W / 2, i;
-
-        if (strcmp(app, "starter-stage") == 0) {
-            /* the ground in the Pokemon's colour (the DS's is its type's:
-             * orange, green, blue), paler at the top; the DS's beam of light
-             * from above, its pool at the feet; the screen's dark edge */
-            u32 rgb = (u32)frame->x & 0xFFFFFFu, lit = rx_mix(rgb, 0xFFF4A0u, 62, 100);
-            int pw = frame->w > 0 ? frame->w : 64, ph = frame->h > 0 ? frame->h : 64, k = 4;
-
-            foot = h - 84;
-            /* the DS's share of the screen: the largest whole size that
-             * stays in the column and under half the height */
-            while (k > 1 && (pw * k > W - 36 || ph * k > h / 2)) {
-                k--;
-            }
-            rx_slab(c, 0, h, 0, 0, W * FP, W * FP, 0, h, 0, 0, rx_mix(rgb, 0xFFFFFFu, 14, 100),
-                    rx_mix(rgb, 0x000000u, 16, 100), 255);
-            rx_slab(c, 0, foot, (cx - W / 8) * FP, (cx - W / 3) * FP, (cx + W / 8) * FP, (cx + W / 3) * FP, 0, foot, 0, 0,
-                    lit, lit, 150);
-            ui_ellipse(c, cx - W * 3 / 8, foot - 15, W * 3 / 4, 30, R(lit), UI_NONE, 140);
-            ui_fill(c, W, 0, 2, h, R(0x18181Cu), 255);
-            ui_fill(c, W + 2, 0, 1, h, R(0xFFFFFFu), 70);
-            frame->x = cx;
-            frame->y = foot;
-            frame->w = k;
-            return 1;
-        }
-        if (strcmp(app, "starter-caption") == 0) {
-            /* the DS's caption: a dark band across the stage under the feet,
-             * its two lines centred in white, a pale line under it */
-            const char *a = ui_app_text_get(0), *b = ui_app_text_get(1);
-            int y0 = foot + 6, bh = 52;
-
-            ui_fill(c, 0, y0, W, bh, R(0x000000u), 125);
-            ui_fill(c, 0, y0 + bh, W, 2, R(0xFFFFFFu), 70);
-            if (a[0] != '\0' && ui_text_w(a, UI_FONT_LARGE) <= W - 8) {
-                ui_text(c, cx - ui_text_w(a, UI_FONT_LARGE) / 2, y0 + 8, a, R(0xF8F8F8u), (s32)R(0x282828u),
-                        UI_FONT_LARGE, 1);
-                ui_text(c, cx - ui_text_w(b, UI_FONT_LARGE) / 2, y0 + 28, b, R(0xF8F8F8u), (s32)R(0x282828u),
-                        UI_FONT_LARGE, 1);
-            } else {
-                ui_text(c, cx - ui_text_w(b, UI_FONT_LARGE) / 2, y0 + ui_text_y(bh, UI_FONT_LARGE), b, R(0xF8F8F8u),
-                        (s32)R(0x282828u), UI_FONT_LARGE, 1);
-            }
-            return 1;
-        }
-        if (strcmp(app, "starter-ask") == 0) {
-            /* the DS's question: bare white letters under the ball, on the
-             * dark foot the DS lays over the scene (no window) */
-            const char *q = ui_app_text_get(2);
-            int tw = ui_text_w(q, UI_FONT_LARGE), tx = w / 2 - tw / 2;
-
-            if (frame->x == 1) {
-                /* over the case: the DS's line on the case's dark front */
-                if (tw > w - 40) {
-                    return 0;
-                }
-                ui_text(c, tx, h - 31, q, R(0xF8F8F8u), (s32)R(0x101010u), UI_FONT_LARGE, 1);
-                return 1;
-            }
-            for (i = 0; i < 64; i++) {
-                ui_fill(c, W + 3, h - 64 + i, w - W - 3, 1, R(0x000000u), i * 3);
-            }
-            if (tx < W + 12) {
-                tx = W + 12;
+        if (frame->x == 1) {
+            /* over the case: the DS's line on the case's dark front */
+            if (tw > w - 40) {
+                return 0;
             }
             ui_text(c, tx, h - 31, q, R(0xF8F8F8u), (s32)R(0x101010u), UI_FONT_LARGE, 1);
             return 1;
         }
-        if (strcmp(app, "starter-answer-rect") == 0) {
-            /* the DS's two buttons: stacked at the right of the ball, their
-             * foot on the question's ground */
-            int n = frame->x, bw = 112, bh = 26;
-
-            frame->x = w - 12 - bw;
-            frame->y = h - 56 - 4 - 2 * bh - 4 + n * (bh + 4);
-            frame->w = bw;
-            frame->h = bh;
-            return 1;
+        for (i = 0; i < 64; i++) {
+            ui_fill(c, W + 3, h - 64 + i, w - W - 3, 1, R(0x000000u), i * 3);
         }
-        if (strcmp(app, "starter-answer") == 0) {
-            /* the DS's task button: navy with pointed ends in a steel line,
-             * the chosen one bright blue; the word at its left in white */
-            int hot = frame->h < 0, h2 = hot ? -frame->h : frame->h;
-
-            oct(c, frame->x, frame->y, frame->w, h2, 9, 0, 0x0C1428u, 0x0C1428u, 255);
-            oct(c, frame->x, frame->y, frame->w, h2, 9, 1, hot ? 0xB0DCF8u : 0x7088B8u, hot ? 0x68B0E8u : 0x485C88u, 255);
-            oct(c, frame->x, frame->y, frame->w, h2, 9, 2, hot ? 0x2C80C8u : 0x2A3654u, hot ? 0x185C9Cu : 0x1A2238u, 255);
-            ui_text(c, frame->x + 18, frame->y + ui_text_y(h2, UI_FONT_LARGE), ui_app_text_get(3), R(0xF8F8F8u),
-                    (s32)R(0x0C1428u), UI_FONT_LARGE, 1);
-            return 1;
+        if (tx < W + 12) {
+            tx = W + 12;
         }
-        return 0;
-    }
-    if (strcmp(app, "starter-pic") == 0) {
-        /* the chosen Pokemon's box: the DS's white window in its dark
-         * rounded frame, a grey rule over the name; ink letters (answer 1) */
-        oct(c, frame->x, frame->y, frame->w, frame->h, 5, 0, 0x41414Au, 0x41414Au, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 5, 1, 0xC5C5CDu, 0xC5C5CDu, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 5, 2, 0xFFFFFFu, 0xF0F0F6u, 255);
-        ui_fill(c, frame->x + 6, frame->y + frame->h - 28, frame->w - 12, 1, R(0xC5C5CDu), 255);
-        frame->h = 1;
+        ui_text(c, tx, h - 31, q, R(0xF8F8F8u), (s32)R(0x101010u), UI_FONT_LARGE, 1);
         return 1;
     }
-    if (strcmp(app, "catch-ground") == 0) {
-        /* the DS's screen for a caught Pokemon: a dark teal ground with a
-         * fine grid (its name entry's), the Pokemon in a teal light */
-        int cx = frame->x + frame->w / 2, cy = frame->y + frame->h / 2, r = frame->w * 62 / 100, x, y, i;
+    if (strcmp(app, "starter-answer-rect") == 0) {
+        /* the DS's two buttons: stacked at the right of the ball, their
+         * foot on the question's ground */
+        int n = frame->x, bw = 112, bh = 26;
 
-        ui_fill(c, 0, 0, w, h, R(0x0C3440u), 255);
-        for (y = 6; y < h; y += 8) {
-            ui_fill(c, 0, y, w, 1, R(0x124450u), 255);
+        frame->x = w - 12 - bw;
+        frame->y = h - 56 - 4 - 2 * bh - 4 + n * (bh + 4);
+        frame->w = bw;
+        frame->h = bh;
+        return 1;
+    }
+    if (strcmp(app, "starter-answer") == 0) {
+        /* the DS's task button: navy with pointed ends in a steel line,
+         * the chosen one bright blue; the word at its left in white */
+        int hot = frame->h < 0, h2 = hot ? -frame->h : frame->h;
+
+        oct(c, frame->x, frame->y, frame->w, h2, 9, 0, 0x0C1428u, 0x0C1428u, 255);
+        oct(c, frame->x, frame->y, frame->w, h2, 9, 1, hot ? 0xB0DCF8u : 0x7088B8u, hot ? 0x68B0E8u : 0x485C88u, 255);
+        oct(c, frame->x, frame->y, frame->w, h2, 9, 2, hot ? 0x2C80C8u : 0x2A3654u, hot ? 0x185C9Cu : 0x1A2238u, 255);
+        ui_text(c, frame->x + 18, frame->y + ui_text_y(h2, UI_FONT_LARGE), ui_app_text_get(3), R(0xF8F8F8u),
+                (s32)R(0x0C1428u), UI_FONT_LARGE, 1);
+        return 1;
+    }
+    return 0;
+}
+
+/* the chosen Pokemon's box: the DS's white window in its dark
+ * rounded frame, a grey rule over the name; ink letters (answer 1) */
+static int hf_starter_pic(EidosUiCtx *c, EidosUiRect *frame)
+{
+    oct(c, frame->x, frame->y, frame->w, frame->h, 5, 0, 0x41414Au, 0x41414Au, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 5, 1, 0xC5C5CDu, 0xC5C5CDu, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 5, 2, 0xFFFFFFu, 0xF0F0F6u, 255);
+    ui_fill(c, frame->x + 6, frame->y + frame->h - 28, frame->w - 12, 1, R(0xC5C5CDu), 255);
+    frame->h = 1;
+    return 1;
+}
+
+/* the DS's screen for a caught Pokemon: a dark teal ground with a
+ * fine grid (its name entry's), the Pokemon in a teal light */
+static int hf_catch_ground(EidosUiCtx *c, EidosUiRect *frame)
+{
+    const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
+    int cx = frame->x + frame->w / 2, cy = frame->y + frame->h / 2, r = frame->w * 62 / 100, x, y, i;
+
+    ui_fill(c, 0, 0, w, h, R(0x0C3440u), 255);
+    for (y = 6; y < h; y += 8) {
+        ui_fill(c, 0, y, w, 1, R(0x124450u), 255);
+    }
+    for (x = 6; x < w; x += 8) {
+        ui_fill(c, x, 0, 1, h, R(0x124450u), 255);
+    }
+    for (i = 0; i < 6; i++) {
+        int rr = r - i * r / 7;
+
+        ui_ellipse(c, cx - rr, cy - rr, 2 * rr, 2 * rr, R(rx_mix(0x10A088u, 0x58F0D0u, i, 5)), UI_NONE, 255);
+    }
+    return 1;
+}
+
+/* a target: the DS battle cursor's red brackets when chosen (the
+ * ones round FIGHT on the DS's own command screen), thin white ones
+ * on the others that can be chosen */
+static int hf_target_mark(EidosUiCtx *c, EidosUiRect *frame)
+{
+    int sel = frame->h < 0, h2 = sel ? -frame->h : frame->h, x = frame->x, y = frame->y, fw = frame->w;
+    int n = sel ? 12 : 7, t = sel ? 3 : 1, i;
+    u32 col = sel ? 0xF83858u : 0xFFFFFFu;
+
+    for (i = 0; i < 4; i++) {
+        int cx = (i & 1) ? x + fw : x, cy = (i & 2) ? y + h2 : y;
+        int dx = (i & 1) ? -1 : 1, dy = (i & 2) ? -1 : 1;
+
+        if (sel) {
+            ui_fill(c, dx > 0 ? cx - 1 : cx - n - 1, dy > 0 ? cy - 1 : cy - t - 1, n + 2, t + 2, R(0x181818u), 255);
+            ui_fill(c, dx > 0 ? cx - 1 : cx - t - 1, dy > 0 ? cy - 1 : cy - n - 1, t + 2, n + 2, R(0x181818u), 255);
         }
-        for (x = 6; x < w; x += 8) {
-            ui_fill(c, x, 0, 1, h, R(0x124450u), 255);
+        ui_fill(c, dx > 0 ? cx : cx - n, dy > 0 ? cy : cy - t, n, t, R(col), sel ? 255 : 150);
+        ui_fill(c, dx > 0 ? cx : cx - t, dy > 0 ? cy : cy - n, t, n, R(col), sel ? 255 : 150);
+        if (sel) {
+            ui_fill(c, dx > 0 ? cx : cx - n, dy > 0 ? cy : cy - 1, n, 1, R(0xFFB8C8u), 255);
         }
-        for (i = 0; i < 6; i++) {
-            int rr = r - i * r / 7;
+    }
+    return 1;
+}
 
-            ui_ellipse(c, cx - rr, cy - rr, 2 * rr, 2 * rr, R(rx_mix(0x10A088u, 0x58F0D0u, i, 5)), UI_NONE, 255);
+/* the DS's level-up window: white in a dark frame, over the plate;
+ * ink letters (the answer 1) */
+static int hf_levelup(EidosUiCtx *c, EidosUiRect *frame)
+{
+    ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x202020u), 255);
+    ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, frame->h - 2, R(0x6C6C74u), 255);
+    ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0xF8F8F8u), 255);
+    ui_fill(c, frame->x + 2, frame->y + frame->h - 5, frame->w - 4, 3, R(0xD8D8E0u), 255);
+    frame->h = 1;
+    return 1;
+}
+
+/* the trade's two Pokemon: one of the party's blue plates, split
+ * down its middle */
+static int hf_trade_head(EidosUiCtx *c, EidosUiRect *frame)
+{
+    oct(c, frame->x, frame->y, frame->w, frame->h, 8, 0, 0x082438u, 0x082438u, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 8, 1, 0xFFFFFFu, 0xDCF4FFu, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 8, 2, 0x18A0E8u, 0x0C68B0u, 255);
+    ui_fill(c, frame->x + frame->w / 2 - 14, frame->y + 3, 28, frame->h - 6, R(0x0A4C84u), 255);
+    return 1;
+}
+
+/* the DS's Union Room screens: grey paper with a fine dot in a dark
+ * frame, white slots; the port's Multiplayer screen is the same
+ * family (players gathering to play together) */
+static int hf_union_trade(EidosUiCtx *c, EidosUiRect *frame)
+{
+    int x, y;
+
+    ui_fill(c, frame->x + 3, frame->y + frame->h, frame->w - 3, 3, R(0x000000u), 90);
+    ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x30303Au), 255);
+    ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0x8C8C94u), 255);
+    for (y = frame->y + 4; y < frame->y + frame->h - 3; y += 4) {
+        for (x = frame->x + 4 + ((y / 4) & 1) * 2; x < frame->x + frame->w - 3; x += 4) {
+            ui_fill(c, x, y, 1, 1, R(0x9C9CA4u), 255);
         }
-        return 1;
     }
-    if (strcmp(app, "target-mark") == 0) {
-        /* a target: the DS battle cursor's red brackets when chosen (the
-         * ones round FIGHT on the DS's own command screen), thin white ones
-         * on the others that can be chosen */
-        int sel = frame->h < 0, h2 = sel ? -frame->h : frame->h, x = frame->x, y = frame->y, fw = frame->w;
-        int n = sel ? 12 : 7, t = sel ? 3 : 1, i;
-        u32 col = sel ? 0xF83858u : 0xFFFFFFu;
+    rx_paper(1);
+    return 1;
+}
 
-        for (i = 0; i < 4; i++) {
-            int cx = (i & 1) ? x + fw : x, cy = (i & 2) ? y + h2 : y;
-            int dx = (i & 1) ? -1 : 1, dy = (i & 2) ? -1 : 1;
+/* the DS's move screens: the summary's ruled paper in a dark frame */
+static int hf_relearn(EidosUiCtx *c, EidosUiRect *frame)
+{
+    int y;
 
-            if (sel) {
-                ui_fill(c, dx > 0 ? cx - 1 : cx - n - 1, dy > 0 ? cy - 1 : cy - t - 1, n + 2, t + 2, R(0x181818u), 255);
-                ui_fill(c, dx > 0 ? cx - 1 : cx - t - 1, dy > 0 ? cy - 1 : cy - n - 1, t + 2, n + 2, R(0x181818u), 255);
-            }
-            ui_fill(c, dx > 0 ? cx : cx - n, dy > 0 ? cy : cy - t, n, t, R(col), sel ? 255 : 150);
-            ui_fill(c, dx > 0 ? cx : cx - t, dy > 0 ? cy : cy - n, t, n, R(col), sel ? 255 : 150);
-            if (sel) {
-                ui_fill(c, dx > 0 ? cx : cx - n, dy > 0 ? cy : cy - 1, n, 1, R(0xFFB8C8u), 255);
-            }
-        }
-        return 1;
+    ui_fill(c, frame->x + 3, frame->y + frame->h, frame->w - 3, 3, R(0x000000u), 90);
+    ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x30303Au), 255);
+    ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0xD4D4D8u), 255);
+    for (y = frame->y + 8; y < frame->y + frame->h - 3; y += 8) {
+        ui_fill(c, frame->x + 2, y, frame->w - 4, 1, R(0xC4C4CCu), 255);
     }
-    if (strcmp(app, "levelup") == 0) {
-        /* the DS's level-up window: white in a dark frame, over the plate;
-         * ink letters (the answer 1) */
-        ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x202020u), 255);
-        ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, frame->h - 2, R(0x6C6C74u), 255);
-        ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0xF8F8F8u), 255);
-        ui_fill(c, frame->x + 2, frame->y + frame->h - 5, frame->w - 4, 3, R(0xD8D8E0u), 255);
-        frame->h = 1;
-        return 1;
-    }
-    if (strcmp(app, "trade-head") == 0) {
-        /* the trade's two Pokemon: one of the party's blue plates, split
-         * down its middle */
-        oct(c, frame->x, frame->y, frame->w, frame->h, 8, 0, 0x082438u, 0x082438u, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 8, 1, 0xFFFFFFu, 0xDCF4FFu, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 8, 2, 0x18A0E8u, 0x0C68B0u, 255);
-        ui_fill(c, frame->x + frame->w / 2 - 14, frame->y + 3, 28, frame->h - 6, R(0x0A4C84u), 255);
-        return 1;
-    }
-    if (strcmp(app, "union-trade") == 0 || strcmp(app, "union-lobby") == 0 || strcmp(app, "union-draw") == 0
-        || strcmp(app, "multiplayer") == 0) {
-        /* the DS's Union Room screens: grey paper with a fine dot in a dark
-         * frame, white slots; the port's Multiplayer screen is the same
-         * family (players gathering to play together) */
-        int x, y;
+    rx_paper(1);
+    return 1;
+}
 
-        ui_fill(c, frame->x + 3, frame->y + frame->h, frame->w - 3, 3, R(0x000000u), 90);
-        ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x30303Au), 255);
-        ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0x8C8C94u), 255);
-        for (y = frame->y + 4; y < frame->y + frame->h - 3; y += 4) {
-            for (x = frame->x + 4 + ((y / 4) & 1) * 2; x < frame->x + frame->w - 3; x += 4) {
-                ui_fill(c, x, y, 1, 1, R(0x9C9CA4u), 255);
-            }
-        }
-        rx_paper(1);
-        return 1;
-    }
-    if (strcmp(app, "relearn") == 0 || strcmp(app, "relearn-list") == 0) {
-        /* the DS's move screens: the summary's ruled paper in a dark frame */
-        int y;
+/* the picked row turned over for its choices: a dark plate in the
+ * row's shape, in a white line */
+static int hf_bag_menu_row(EidosUiCtx *c, EidosUiRect *frame)
+{
+    point_box(c, frame->x, frame->y, frame->w, frame->h, 5, 0, 0xF81038u, 0xF81038u, 255);
+    point_box(c, frame->x, frame->y, frame->w, frame->h, 5, 1, 0xFFFFFFu, 0xE0E0E0u, 255);
+    point_box(c, frame->x, frame->y, frame->w, frame->h, 5, 2, 0x26262Eu, 0x1A1A22u, 255);
+    return 1;
+}
 
-        ui_fill(c, frame->x + 3, frame->y + frame->h, frame->w - 3, 3, R(0x000000u), 90);
-        ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x30303Au), 255);
-        ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0xD4D4D8u), 255);
-        for (y = frame->y + 8; y < frame->y + frame->h - 3; y += 8) {
-            ui_fill(c, frame->x + 2, y, frame->w - 4, 1, R(0xC4C4CCu), 255);
-        }
-        rx_paper(1);
-        return 1;
-    }
-    if (strcmp(app, "save-pic") == 0) {
-        return 0;                       /* the DS's report has no picture */
-    }
-    if (strcmp(app, "bag-menu-row") == 0) {
-        /* the picked row turned over for its choices: a dark plate in the
-         * row's shape, in a white line */
-        point_box(c, frame->x, frame->y, frame->w, frame->h, 5, 0, 0xF81038u, 0xF81038u, 255);
-        point_box(c, frame->x, frame->y, frame->w, frame->h, 5, 1, 0xFFFFFFu, 0xE0E0E0u, 255);
-        point_box(c, frame->x, frame->y, frame->w, frame->h, 5, 2, 0x26262Eu, 0x1A1A22u, 255);
-        return 1;
-    }
-    if (strcmp(app, "dex-stats") == 0) {
-        /* the lid shows the counts (frame: seen, own, the share owned) */
-        rx_dex_stats(frame->x, frame->y, frame->w, frame->h);
-        return 1;
-    }
-    if (strcmp(app, "dex-screen1") == 0 || strcmp(app, "dex-screen2") == 0) {
-        RxDex g;
+/* the lid shows the counts (frame: seen, own, the share owned) */
+static int hf_dex_stats(EidosUiCtx *c, EidosUiRect *frame)
+{
+    (void)c;
+    rx_dex_stats(frame->x, frame->y, frame->w, frame->h);
+    return 1;
+}
 
-        rx_dex_geom(c, 256, &g);
-        *frame = app[10] == '1' ? g.s1 : g.s2;
-        return 1;
-    }
-    if (strcmp(app, "dex-head") == 0) {
-        /* the DS's black head over the paper, a lime line under it */
-        ui_fill(c, frame->x, frame->y, frame->w, 24, R(0x181818u), 255);
-        ui_fill(c, frame->x, frame->y + 24, frame->w, 1, R(0x94EE18u), 255);
-        return 1;
-    }
-    if (strcmp(app, "dex-panel") == 0) {
-        /* the first screen: a black head for the name, the DS's grey band
-         * across the paper where the Pokemon stands */
-        int ph = frame->h - 100;
+static int hf_dex_screen1(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+{
+    RxDex g;
 
-        ui_fill(c, frame->x, frame->y, frame->w, 54, R(0x181818u), 255);
-        ui_fill(c, frame->x, frame->y + 54, frame->w, 1, R(0x94EE18u), 255);
-        ui_fill(c, frame->x, frame->y + 56 + ph * 38 / 100, frame->w, ph * 50 / 100, R(0x52525Au), 235);
-        ui_fill(c, frame->x, frame->y + 56 + ph * 38 / 100, frame->w, 1, R(0x303034u), 255);
-        ui_fill(c, frame->x, frame->y + 56 + ph * 88 / 100, frame->w, 1, R(0x303034u), 255);
-        return 1;
-    }
-    if (strncmp(app, "dex-sect-", 9) == 0) {
-        /* a page of the DS's entry as a box: a black head with the page's
-         * hatch, its body the page's own paper (INFO's is the dark band the
-         * DS writes the text on) */
-        u32 paper = 0x303034u, grid = 0x303034u, mark = 0x94EE18u;
-        int x = frame->x, y = frame->y, w = frame->w, h = frame->h, i;
+    rx_dex_geom(c, 256, &g);
+    *frame = app[10] == '1' ? g.s1 : g.s2;
+    return 1;
+}
 
-        if (app[9] == 'a') {
-            /* the map stands on black in the page's orange line */
-            ui_fill(c, x - 1, y - 1, w + 2, h + 2, R(0x101010u), 255);
-            ui_fill(c, x, y + 13, w, h - 13, R(0xF8A018u), 255);
-            ui_fill(c, x + 1, y + 14, w - 2, h - 15, R(0x181818u), 255);
-            for (i = 0; i < 3; i++) {
-                rx_slab(c, y + 2, 9, (x + 6 + i * 4) * FP, (x + 2 + i * 4) * FP, (x + 8 + i * 4) * FP, (x + 4 + i * 4) * FP,
-                        0, 9, 0, 0, 0xF8A018u, 0xF8A018u, 255);
-            }
-            ui_fill(c, x, y, w, 13, R(0x181818u), 255);
-            for (i = 0; i < 3; i++) {
-                rx_slab(c, y + 2, 9, (x + 6 + i * 4) * FP, (x + 2 + i * 4) * FP, (x + 8 + i * 4) * FP, (x + 4 + i * 4) * FP,
-                        0, 9, 0, 0, 0xF8A018u, 0xF8A018u, 255);
-            }
-            return 1;
-        } else if (app[9] == 'c') {
-            paper = 0xA868F0u; grid = 0x8C4CD8u; mark = 0xB888FFu;
-        } else if (app[9] == 'f') {
-            paper = 0x28A0F0u; grid = 0x1484D0u; mark = 0x58C0FFu;
-        }
+/* the DS's black head over the paper, a lime line under it */
+static int hf_dex_head(EidosUiCtx *c, EidosUiRect *frame)
+{
+    ui_fill(c, frame->x, frame->y, frame->w, 24, R(0x181818u), 255);
+    ui_fill(c, frame->x, frame->y + 24, frame->w, 1, R(0x94EE18u), 255);
+    return 1;
+}
+
+/* the first screen: a black head for the name, the DS's grey band
+ * across the paper where the Pokemon stands */
+static int hf_dex_panel(EidosUiCtx *c, EidosUiRect *frame)
+{
+    int ph = frame->h - 100;
+
+    ui_fill(c, frame->x, frame->y, frame->w, 54, R(0x181818u), 255);
+    ui_fill(c, frame->x, frame->y + 54, frame->w, 1, R(0x94EE18u), 255);
+    ui_fill(c, frame->x, frame->y + 56 + ph * 38 / 100, frame->w, ph * 50 / 100, R(0x52525Au), 235);
+    ui_fill(c, frame->x, frame->y + 56 + ph * 38 / 100, frame->w, 1, R(0x303034u), 255);
+    ui_fill(c, frame->x, frame->y + 56 + ph * 88 / 100, frame->w, 1, R(0x303034u), 255);
+    return 1;
+}
+
+/* a page of the DS's entry as a box: a black head with the page's
+ * hatch, its body the page's own paper (INFO's is the dark band the
+ * DS writes the text on) */
+static int hf_dex_sect(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+{
+    u32 paper = 0x303034u, grid = 0x303034u, mark = 0x94EE18u;
+    int x = frame->x, y = frame->y, w = frame->w, h = frame->h, i;
+
+    if (app[9] == 'a') {
+        /* the map stands on black in the page's orange line */
         ui_fill(c, x - 1, y - 1, w + 2, h + 2, R(0x101010u), 255);
-        ui_fill(c, x, y, w, 13, R(0x181818u), 255);
-        ui_fill(c, x, y + 13, w, h - 13, R(paper), 255);
-        if (grid != paper) {
-            for (i = y + 13 + 6; i < y + h; i += 8) {
-                ui_fill(c, x, i, w, 1, R(grid), 255);
-            }
-            for (i = x + 6; i < x + w; i += 8) {
-                ui_fill(c, i, y + 13, 1, h - 13, R(grid), 255);
-            }
-        }
+        ui_fill(c, x, y + 13, w, h - 13, R(0xF8A018u), 255);
+        ui_fill(c, x + 1, y + 14, w - 2, h - 15, R(0x181818u), 255);
         for (i = 0; i < 3; i++) {
-            rx_slab(c, y + 2, 9, (x + 6 + i * 4) * FP, (x + 2 + i * 4) * FP, (x + 8 + i * 4) * FP, (x + 4 + i * 4) * FP, 0,
-                    9, 0, 0, mark, mark, 255);
+            rx_slab(c, y + 2, 9, (x + 6 + i * 4) * FP, (x + 2 + i * 4) * FP, (x + 8 + i * 4) * FP, (x + 4 + i * 4) * FP,
+                    0, 9, 0, 0, 0xF8A018u, 0xF8A018u, 255);
         }
-        ui_fill(c, x, y + 13, w, 1, R(mark), 255);
-        return 1;
-    }
-    if (strncmp(app, "dex-row", 7) == 0) {
-        /* the DS's row: a black bar, its left end pointed, in a lime line;
-         * the chosen one the lid's orange in a white line */
-        int sel = strcmp(app, "dex-row-sel") == 0, hot = strcmp(app, "dex-row-hot") == 0;
-        u32 line = sel ? 0xFFFFFFu : hot ? 0xD5FF7Bu : 0x94EE18u;
-        u32 top = sel ? 0xF07038u : hot ? 0x303030u : 0x202020u, bot = sel ? 0xC84818u : 0x181818u;
-        int x = frame->x, y = frame->y, w = frame->w, h = frame->h, p = h / 4;
-
-        point_box(c, x, y, w, h, p, 0, 0x101010u, 0x101010u, 255);
-        ui_fill(c, x + w - p - 2, y, p + 2, h, R(0x101010u), 255);
-        point_box(c, x, y, w, h, p, 1, line, line, 255);
-        ui_fill(c, x + w - p - 2, y + 1, p + 1, h - 2, R(line), 255);
-        point_box(c, x, y, w, h, p, 2, top, bot, 255);
-        rx_slab(c, y + 2, h - 4, (x + w - p - 4) * FP, (x + w - p - 4) * FP, (x + w - 2) * FP, (x + w - 2) * FP, 0,
-                h - 4, 0, 0, top, bot, 255);
-        return 1;
-    }
-    if (strcmp(app, "summary-side") == 0 || strcmp(app, "summary-card") == 0) {
-        return 1;                       /* the Pokemon at the right, on the band, in no box */
-    }
-    if (strcmp(app, "summary") == 0) {
-        /* the DS's summary: light ruled paper, a dark band leaning across
-         * its right, where the Pokemon stands */
-        int y;
-
-        ui_fill(c, 0, 0, w, h, R(0xD4D4D8u), 250);
-        for (y = 6; y < h; y += 8) {
-            ui_fill(c, 0, y, w, 1, R(0xC4C4CCu), 255);
+        ui_fill(c, x, y, w, 13, R(0x181818u), 255);
+        for (i = 0; i < 3; i++) {
+            rx_slab(c, y + 2, 9, (x + 6 + i * 4) * FP, (x + 2 + i * 4) * FP, (x + 8 + i * 4) * FP, (x + 4 + i * 4) * FP,
+                    0, 9, 0, 0, 0xF8A018u, 0xF8A018u, 255);
         }
-        /* the DS's grey band, slanted, a teal line along its edge */
-        rx_slab(c, 0, h, (w * 62 / 100 + h / 4) * FP, (w * 62 / 100 - h / 4) * FP, (w + h) * FP, (w + h) * FP, 0, h,
-                0, 0, 0x52525Au, 0x3A3A44u, 255);
-        rx_slab(c, 0, h, (w * 62 / 100 + h / 4) * FP, (w * 62 / 100 - h / 4) * FP, (w * 62 / 100 + h / 4 + 2) * FP,
-                (w * 62 / 100 - h / 4 + 2) * FP, 0, h, 0, 0, 0x18CDACu, 0x10AC9Cu, 255);
-        rx_slab(c, 0, h, (w * 62 / 100 + h / 4 - 6) * FP, (w * 62 / 100 - h / 4 - 6) * FP,
-                (w * 62 / 100 + h / 4 - 3) * FP, (w * 62 / 100 - h / 4 - 3) * FP, 0, h, 0, 0, 0x292929u, 0x292929u, 255);
-        {
-            /* the DS's checker on the band */
-            int cx, cy2;
+        return 1;
+    } else if (app[9] == 'c') {
+        paper = 0xA868F0u; grid = 0x8C4CD8u; mark = 0xB888FFu;
+    } else if (app[9] == 'f') {
+        paper = 0x28A0F0u; grid = 0x1484D0u; mark = 0x58C0FFu;
+    }
+    ui_fill(c, x - 1, y - 1, w + 2, h + 2, R(0x101010u), 255);
+    ui_fill(c, x, y, w, 13, R(0x181818u), 255);
+    ui_fill(c, x, y + 13, w, h - 13, R(paper), 255);
+    if (grid != paper) {
+        for (i = y + 13 + 6; i < y + h; i += 8) {
+            ui_fill(c, x, i, w, 1, R(grid), 255);
+        }
+        for (i = x + 6; i < x + w; i += 8) {
+            ui_fill(c, i, y + 13, 1, h - 13, R(grid), 255);
+        }
+    }
+    for (i = 0; i < 3; i++) {
+        rx_slab(c, y + 2, 9, (x + 6 + i * 4) * FP, (x + 2 + i * 4) * FP, (x + 8 + i * 4) * FP, (x + 4 + i * 4) * FP, 0,
+                9, 0, 0, mark, mark, 255);
+    }
+    ui_fill(c, x, y + 13, w, 1, R(mark), 255);
+    return 1;
+}
 
-            for (cy2 = 0; cy2 < h; cy2 += 8) {
-                int edge = w * 62 / 100 + h / 4 - cy2 / 2 + 3;
+/* the DS's row: a black bar, its left end pointed, in a lime line;
+ * the chosen one the lid's orange in a white line */
+static int hf_dex_row(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+{
+    int sel = strcmp(app, "dex-row-sel") == 0, hot = strcmp(app, "dex-row-hot") == 0;
+    u32 line = sel ? 0xFFFFFFu : hot ? 0xD5FF7Bu : 0x94EE18u;
+    u32 top = sel ? 0xF07038u : hot ? 0x303030u : 0x202020u, bot = sel ? 0xC84818u : 0x181818u;
+    int x = frame->x, y = frame->y, w = frame->w, h = frame->h, p = h / 4;
 
-                for (cx = (edge + 7) / 8 * 8; cx < w; cx += 8) {
-                    if (((cx / 8) + (cy2 / 8)) & 1) {
-                        ui_fill(c, cx, cy2, 8, 8, R(0xFFFFFFu), 13);
-                    } else {
-                        ui_fill(c, cx, cy2, 8, 8, R(0x000000u), 16);
-                    }
+    point_box(c, x, y, w, h, p, 0, 0x101010u, 0x101010u, 255);
+    ui_fill(c, x + w - p - 2, y, p + 2, h, R(0x101010u), 255);
+    point_box(c, x, y, w, h, p, 1, line, line, 255);
+    ui_fill(c, x + w - p - 2, y + 1, p + 1, h - 2, R(line), 255);
+    point_box(c, x, y, w, h, p, 2, top, bot, 255);
+    rx_slab(c, y + 2, h - 4, (x + w - p - 4) * FP, (x + w - p - 4) * FP, (x + w - 2) * FP, (x + w - 2) * FP, 0,
+            h - 4, 0, 0, top, bot, 255);
+    return 1;
+}
+
+static int hf_summary_side(EidosUiCtx *c, EidosUiRect *frame)
+{
+    (void)frame;
+    (void)c;
+    return 1;                       /* the Pokemon at the right, on the band, in no box */
+}
+
+/* the DS's summary: light ruled paper, a dark band leaning across
+ * its right, where the Pokemon stands */
+static int hf_summary(EidosUiCtx *c, EidosUiRect *frame)
+{
+    const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
+    int y;
+
+    ui_fill(c, 0, 0, w, h, R(0xD4D4D8u), 250);
+    for (y = 6; y < h; y += 8) {
+        ui_fill(c, 0, y, w, 1, R(0xC4C4CCu), 255);
+    }
+    /* the DS's grey band, slanted, a teal line along its edge */
+    rx_slab(c, 0, h, (w * 62 / 100 + h / 4) * FP, (w * 62 / 100 - h / 4) * FP, (w + h) * FP, (w + h) * FP, 0, h,
+            0, 0, 0x52525Au, 0x3A3A44u, 255);
+    rx_slab(c, 0, h, (w * 62 / 100 + h / 4) * FP, (w * 62 / 100 - h / 4) * FP, (w * 62 / 100 + h / 4 + 2) * FP,
+            (w * 62 / 100 - h / 4 + 2) * FP, 0, h, 0, 0, 0x18CDACu, 0x10AC9Cu, 255);
+    rx_slab(c, 0, h, (w * 62 / 100 + h / 4 - 6) * FP, (w * 62 / 100 - h / 4 - 6) * FP,
+            (w * 62 / 100 + h / 4 - 3) * FP, (w * 62 / 100 - h / 4 - 3) * FP, 0, h, 0, 0, 0x292929u, 0x292929u, 255);
+    {
+        /* the DS's checker on the band */
+        int cx, cy2;
+
+        for (cy2 = 0; cy2 < h; cy2 += 8) {
+            int edge = w * 62 / 100 + h / 4 - cy2 / 2 + 3;
+
+            for (cx = (edge + 7) / 8 * 8; cx < w; cx += 8) {
+                if (((cx / 8) + (cy2 / 8)) & 1) {
+                    ui_fill(c, cx, cy2, 8, 8, R(0xFFFFFFu), 13);
+                } else {
+                    ui_fill(c, cx, cy2, 8, 8, R(0x000000u), 16);
                 }
             }
         }
-        rx_paper(1);
-        frame->x = -4;
-        frame->y = -1;
-        frame->w = w + 8;
-        frame->h = h + 1;
-        return 1;
     }
-    if (strcmp(app, "pc-detail") == 0) {
-        /* the DS's upper screen: a white plate in a dark line on the paper,
-         * a darker band where the Pokemon stands */
-        ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x30303Au), 255);
-        ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, frame->h - 2, R(0xF8F8F8u), 255);
-        ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0xE4E4E8u), 255);
-        ui_fill(c, frame->x + 2, frame->y + 26, frame->w - 4, frame->h * 40 / 100, R(0xC8C8D0u), 255);
-        ui_fill(c, frame->x + 2, frame->y + 25, frame->w - 4, 1, R(0x9C9CA4u), 255);
-        return 1;
-    }
-    if (strcmp(app, "pc-cell") == 0) {
-        /* the DS's cell: a white shape with cut corners on the wallpaper */
-        int hot = frame->h < 0, ph = hot ? -frame->h : frame->h;
+    rx_paper(1);
+    frame->x = -4;
+    frame->y = -1;
+    frame->w = w + 8;
+    frame->h = h + 1;
+    return 1;
+}
 
-        oct(c, frame->x, frame->y, frame->w, ph, frame->w / 4, 0, hot ? 0xF85838u : 0x4C8C3Cu, hot ? 0xF85838u : 0x4C8C3Cu,
-            255);
-        oct(c, frame->x, frame->y, frame->w, ph, frame->w / 4, 1, 0xFFFFFFu, 0xE8F0E4u, 255);
-        return 1;
-    }
-    if (strcmp(app, "pc-box") == 0) {
-        /* the box: the DS's green wallpaper in a dark frame */
-        int x, y;
+/* the DS's upper screen: a white plate in a dark line on the paper,
+ * a darker band where the Pokemon stands */
+static int hf_pc_detail(EidosUiCtx *c, EidosUiRect *frame)
+{
+    ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x30303Au), 255);
+    ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, frame->h - 2, R(0xF8F8F8u), 255);
+    ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0xE4E4E8u), 255);
+    ui_fill(c, frame->x + 2, frame->y + 26, frame->w - 4, frame->h * 40 / 100, R(0xC8C8D0u), 255);
+    ui_fill(c, frame->x + 2, frame->y + 25, frame->w - 4, 1, R(0x9C9CA4u), 255);
+    return 1;
+}
 
-        ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x30303Au), 255);
-        ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, frame->h - 2, R(0xF0F0F0u), 255);
-        ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0x8CC870u), 255);
-        for (y = frame->y + 2; y < frame->y + frame->h - 2; y += 4) {
-            for (x = frame->x + 2 + ((y / 4) & 1) * 4; x < frame->x + frame->w - 4; x += 8) {
-                ui_fill(c, x, y, 2, 2, R(0x7CB860u), 255);
+/* the DS's cell: a white shape with cut corners on the wallpaper */
+static int hf_pc_cell(EidosUiCtx *c, EidosUiRect *frame)
+{
+    int hot = frame->h < 0, ph = hot ? -frame->h : frame->h;
+
+    oct(c, frame->x, frame->y, frame->w, ph, frame->w / 4, 0, hot ? 0xF85838u : 0x4C8C3Cu, hot ? 0xF85838u : 0x4C8C3Cu,
+        255);
+    oct(c, frame->x, frame->y, frame->w, ph, frame->w / 4, 1, 0xFFFFFFu, 0xE8F0E4u, 255);
+    return 1;
+}
+
+/* the box: the DS's green wallpaper in a dark frame */
+static int hf_pc_box(EidosUiCtx *c, EidosUiRect *frame)
+{
+    int x, y;
+
+    ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x30303Au), 255);
+    ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, frame->h - 2, R(0xF0F0F0u), 255);
+    ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0x8CC870u), 255);
+    for (y = frame->y + 2; y < frame->y + frame->h - 2; y += 4) {
+        for (x = frame->x + 2 + ((y / 4) & 1) * 4; x < frame->x + frame->w - 4; x += 8) {
+            ui_fill(c, x, y, 2, 2, R(0x7CB860u), 255);
+        }
+    }
+    return 1;
+}
+
+/* the DS's PC: grey paper with a fine dot */
+static int hf_pc(EidosUiCtx *c, EidosUiRect *frame)
+{
+    const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
+    int x, y;
+
+    (void)frame;
+    ui_fill(c, 0, 0, w, h, R(0x8C8C94u), 250);
+    for (y = 2; y < h; y += 4) {
+        for (x = 2 + ((y / 4) & 1) * 2; x < w; x += 4) {
+            ui_fill(c, x, y, 1, 1, R(0x9C9CA4u), 255);
+        }
+    }
+    rx_paper(1);
+    return 1;
+}
+
+/* the DS's Pokedex, the device itself (frame->x: how far open) */
+static int hf_dex(EidosUiCtx *c, EidosUiRect *frame)
+{
+    static const u32 dex[6] = { 0x838383u, 0x202020u, 0x181818u, 0xFFFFFFu, 0xF07038u, 0xC84818u };
+
+    harmonia_dex(c, frame->x);
+    rx_tone(dex);
+    rx_accent(0xF07038u);
+    return 1;
+}
+
+static int hf_shop(EidosUiCtx *c, EidosUiRect *frame)
+{
+    pane(c, frame, 0x58B0F0u, 0x0A2C50u, 0x0E3C68u);
+    rx_tone(rx_tone_blue);
+    return 1;
+}
+
+/* the DS's name entry: a teal grid, the keys dark with a teal line */
+static int hf_namein(EidosUiCtx *c, EidosUiRect *frame)
+{
+    static const u32 teal[6] = { 0x2CA0A0u, 0x0E3040u, 0x08222Eu, 0xFFFFFFu, 0x24C0C0u, 0x108C8Cu };
+
+    pane(c, frame, 0x2CA0A0u, 0x08202Cu, 0x0C2C3Cu);
+    rx_tone(teal);
+    return 1;
+}
+
+/* the DS's report: white ruled paper in a dark frame, the world
+ * still in view behind it */
+static int hf_save(EidosUiCtx *c, EidosUiRect *frame)
+{
+    int y;
+
+    ui_fill(c, frame->x + 3, frame->y + frame->h, frame->w - 3, 3, R(0x000000u), 90);
+    ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x30303Au), 255);
+    ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0xF8F8F8u), 255);
+    ui_fill(c, frame->x + 3, frame->y + 3, frame->w - 6, frame->h - 6, R(0xECECF0u), 255);
+    for (y = frame->y + 30; y < frame->y + frame->h - 6; y += 12) {
+        ui_fill(c, frame->x + 8, y, frame->w - 16, 1, R(0xD0D0D8u), 255);
+    }
+    rx_paper(1);
+    return 1;
+}
+
+/* the DS's Mystery Gift: bright cyan bands of light, a grey glass
+ * panel, the entries grey pills in a white line (chosen: pink) */
+static int hf_mystery(EidosUiCtx *c, EidosUiRect *frame)
+{
+    static const u32 gift[6] = { 0xE8E8F0u, 0x68787Cu, 0x566468u, 0xFF48B0u, 0x7C8C90u, 0x66767Au };
+    int x;
+
+    (void)x;
+    ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x202428u), 255);
+    ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, frame->h - 2, R(0x8C9CA0u), 255);
+    ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0x48565Au), 255);
+    rx_tone(gift);
+    rx_accent(0xFF48B0u);
+    return 1;
+}
+
+/* the DS's battle Bag: dark red over a silver foot, the pockets
+ * dark dotted tiles in a gold line */
+static int hf_battle_bag(EidosUiCtx *c, EidosUiRect *frame)
+{
+    static const u32 gold[6] = { 0xF0C020u, 0x3C3C3Cu, 0x202020u, 0xFFFFFFu, 0x6C5C20u, 0x4C4010u };
+    int y;
+
+    (void)y;
+    oct(c, frame->x, frame->y, frame->w, frame->h, 8, 0, 0x181008u, 0x181008u, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 8, 1, 0xF0C020u, 0xB08810u, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 8, 2, 0x181008u, 0x181008u, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 8, 3, 0x2C2C2Cu, 0x181818u, 255);
+    rx_tone(gold);
+    rx_accent(0xF0C020u);
+    return 1;
+}
+
+/* the DS's rows: the words on the plate over a white rule */
+static int hf_card_row(EidosUiCtx *c, EidosUiRect *frame)
+{
+    ui_fill(c, frame->x, frame->y + frame->h - 2, frame->w, 1, R(0xFFFFFFu), 230);
+    ui_fill(c, frame->x, frame->y + frame->h - 1, frame->w, 1, R(0x000000u), 50);
+    return 1;
+}
+
+/* the DS's card: a bright plate in its stage's colour, a darker
+ * frame, the Poke Ball's rings pale across it */
+static int hf_card(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+{
+    u32 col = k_card_stage[card_stage(app)];
+    int cx = frame->x + frame->w * 42 / 100, cy = frame->y + frame->h * 55 / 100, r, i;
+    EidosUiRect saved;
+
+    ui_fill(c, frame->x + 3, frame->y + frame->h, frame->w - 3, 3, R(0x000000u), 90);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 6, 0, 0x202020u, 0x202020u, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 6, 1, rx_mix(col, 0x000000u, 45, 100),
+        rx_mix(col, 0x000000u, 55, 100), 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 6, 3, rx_mix(col, 0xFFFFFFu, 55, 100),
+        rx_mix(col, 0xFFFFFFu, 55, 100), 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 6, 4, rx_mix(col, 0xFFFFFFu, 12, 100), col, 255);
+    ui_push(c, 0, 0, &saved);
+    ui_clip(c, frame->x + 5, frame->y + 5, frame->w - 10, frame->h - 10);
+    for (i = 0; i < 4; i++) {
+        r = frame->h * (95 - i * 22) / 100;
+        ui_ellipse(c, cx - r, cy - r, 2 * r, 2 * r, R(i & 1 ? col : rx_mix(col, 0xFFFFFFu, 28, 100)), UI_NONE, 255);
+    }
+    ui_fill(c, frame->x + 5, cy - 4, cx - frame->x, 8, R(col), 255);
+    ui_pop(c, 0, 0, &saved);
+    rx_accent(rx_mix(col, 0x000000u, 35, 100));
+    rx_paper(card_stage(app) != 5 && card_stage(app) != 1 && card_stage(app) != 2);
+    rx_accent(rx_mix(col, 0x000000u, 35, 100));
+    return 1;
+}
+
+/* the DS's options: black with a field of green crosses; the boxes
+ * purple in a cyan line, the chosen row blue in a white one */
+static int hf_options(EidosUiCtx *c, EidosUiRect *frame)
+{
+    static const u32 opt[6] = { 0x41DEFFu, 0x393162u, 0x312952u, 0xFFFFFFu, 0x0884C8u, 0x0073B4u };
+    int x, y;
+
+    oct(c, frame->x, frame->y, frame->w, frame->h, 5, 0, 0x000000u, 0x000000u, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 5, 1, 0x41DEFFu, 0x20948Bu, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 5, 2, 0x000000u, 0x000000u, 255);
+    /* the crosses, under the title bar */
+    for (y = frame->y + 38; y < frame->y + frame->h - 4; y += 16) {
+        for (x = frame->x + 10; x < frame->x + frame->w - 4; x += 16) {
+            ui_fill(c, x - 3, y, 7, 1, R(0x183931u), 255);
+            ui_fill(c, x, y - 3, 1, 7, R(0x183931u), 255);
+            ui_fill(c, x - 1, y, 3, 1, R(0x20948Bu), 255);
+            ui_fill(c, x, y - 1, 1, 3, R(0x20948Bu), 255);
+        }
+    }
+    rx_tone(opt);
+    return 1;
+}
+
+/* the DS's forget-a-move: its move page is grey-blue ruled paper
+ * (0x39414A, rules 0x525A62) under a black header.  The window in
+ * that grey-blue, its rows in a silver line (the user's choice of
+ * three, 2026-11-11: not the battle party's green).  The title's
+ * tab keeps the header's own pink: a grey accent leaves it, and it
+ * is the pink of the DS's cursor on this screen. */
+static int hf_battle_forget(EidosUiCtx *c, EidosUiRect *frame)
+{
+    static const u32 silver[6] = { 0xB4BCC8u, 0x525A62u, 0x39414Au, 0xFFFFFFu, 0x7C8894u, 0x5C6874u };
+
+    oct(c, frame->x, frame->y, frame->w, frame->h, 8, 0, 0x101418u, 0x101418u, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 8, 1, 0xDEE2EAu, 0x9CA4ACu, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 8, 2, 0x101418u, 0x101418u, 255);
+    oct(c, frame->x, frame->y, frame->w, frame->h, 8, 3, 0x39414Au, 0x24282Eu, 255);
+    rx_tone(silver);
+    rx_accent(0x9CA4ACu);
+    return 1;
+}
+
+/* the DS's battle party: black with a faint grid, green plates */
+static int hf_battle_party(EidosUiCtx *c, EidosUiRect *frame)
+{
+    pane(c, frame, 0x9CF040u, 0x101810u, 0x182818u);
+    rx_tone(rx_tone_green);
+    rx_accent(0x9CF040u);
+    return 1;
+}
+
+/* The pieces by name and what draws each, as app_frame (theme.h); no function: the plain piece is right. */
+static const struct {
+    const char *app;
+    int prefix;                         /* every name that starts so */
+    int (*draw)(EidosUiCtx *c, EidosUiRect *frame);
+    int (*draw_named)(EidosUiCtx *c, const char *app, EidosUiRect *frame);  /* one for several names */
+} k_frame[] = {
+    { "press-start",   0, hf_press_start, NULL },
+    { "tile-strip",    0, NULL, NULL },   /* a square tile: the plain strip */
+    { "style-flag",    0, NULL, NULL },   /* the title menu's flag: the menu's own box (the screen draws it through the panel) */
+    { "sheet",         0, hf_sheet, NULL },
+    { "bag-pockets",   0, hf_bag_pockets, NULL },
+    { "sheet-tile",    0, hf_sheet_tile, NULL },
+    { "bar-button",    0, NULL, NULL },
+    { "card-case",     0, hf_card_case, NULL },
+    { "card-arr",      0, NULL, NULL },
+    { "options-arr",   0, hf_options_arr, NULL },
+    { "dex-flip",      0, NULL, NULL },   /* the device has its own two screens */
+    { "dex-size",      0, NULL, NULL },   /* the device has its own two screens */
+    { "item-card",     0, hf_item_card, NULL },
+    { "item-well",     0, hf_item_well, NULL },
+    { "starter-pic",   0, hf_starter_pic, NULL },
+    { "catch-ground",  0, hf_catch_ground, NULL },
+    { "target-mark",   0, hf_target_mark, NULL },
+    { "levelup",       0, hf_levelup, NULL },
+    { "trade-head",    0, hf_trade_head, NULL },
+    { "union-trade",   0, hf_union_trade, NULL },
+    { "union-lobby",   0, hf_union_trade, NULL },
+    { "union-draw",    0, hf_union_trade, NULL },
+    { "multiplayer",   0, hf_union_trade, NULL },
+    { "relearn",       0, hf_relearn, NULL },
+    { "relearn-list",  0, hf_relearn, NULL },
+    { "save-pic",      0, NULL, NULL },   /* the DS's report has no picture */
+    { "bag-menu-row",  0, hf_bag_menu_row, NULL },
+    { "dex-stats",     0, hf_dex_stats, NULL },
+    { "dex-screen1",   0, NULL, hf_dex_screen1 },
+    { "dex-screen2",   0, NULL, hf_dex_screen1 },
+    { "dex-head",      0, hf_dex_head, NULL },
+    { "dex-panel",     0, hf_dex_panel, NULL },
+    { "summary-side",  0, hf_summary_side, NULL },
+    { "summary-card",  0, hf_summary_side, NULL },
+    { "summary",       0, hf_summary, NULL },
+    { "pc-detail",     0, hf_pc_detail, NULL },
+    { "pc-cell",       0, hf_pc_cell, NULL },
+    { "pc-box",        0, hf_pc_box, NULL },
+    { "pc",            0, hf_pc, NULL },
+    { "dex",           0, hf_dex, NULL },
+    { "shop",          0, hf_shop, NULL },
+    { "namein",        0, hf_namein, NULL },
+    { "xtrans",        0, hf_namein, NULL },
+    { "save",          0, hf_save, NULL },
+    { "mystery",       0, hf_mystery, NULL },
+    { "battle-bag",    0, hf_battle_bag, NULL },
+    { "card-row",      0, hf_card_row, NULL },
+    { "options",       0, hf_options, NULL },
+    { "settings",      0, hf_options, NULL },
+    { "battle-forget", 0, hf_battle_forget, NULL },
+    { "battle-party",  0, hf_battle_party, NULL },
+    { "cgear-",        1, NULL, hf_cgear },
+    { "starter-",      1, NULL, hf_starter },
+    { "dex-sect-",     1, NULL, hf_dex_sect },
+    { "dex-row",       1, NULL, hf_dex_row },
+};
+
+static int harmonia_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+{
+    unsigned i;
+
+    for (i = 0; i < sizeof(k_frame) / sizeof(k_frame[0]); i++) {
+        if (k_frame[i].prefix ? strncmp(app, k_frame[i].app, strlen(k_frame[i].app)) == 0 : strcmp(app, k_frame[i].app) == 0) {
+            if (k_frame[i].draw_named != NULL) {
+                return k_frame[i].draw_named(c, app, frame);
             }
+            return k_frame[i].draw != NULL && k_frame[i].draw(c, frame);
         }
-        return 1;
-    }
-    if (strcmp(app, "pc") == 0) {
-        /* the DS's PC: grey paper with a fine dot */
-        int x, y;
-
-        ui_fill(c, 0, 0, w, h, R(0x8C8C94u), 250);
-        for (y = 2; y < h; y += 4) {
-            for (x = 2 + ((y / 4) & 1) * 2; x < w; x += 4) {
-                ui_fill(c, x, y, 1, 1, R(0x9C9CA4u), 255);
-            }
-        }
-        rx_paper(1);
-        return 1;
-    }
-    if (strcmp(app, "dex") == 0) {
-        /* the DS's Pokedex, the device itself (frame->x: how far open) */
-        static const u32 dex[6] = { 0x838383u, 0x202020u, 0x181818u, 0xFFFFFFu, 0xF07038u, 0xC84818u };
-
-        harmonia_dex(c, frame->x);
-        rx_tone(dex);
-        rx_accent(0xF07038u);
-        return 1;
-    }
-    if (strcmp(app, "shop") == 0) {
-        pane(c, frame, 0x58B0F0u, 0x0A2C50u, 0x0E3C68u);
-        rx_tone(rx_tone_blue);
-        return 1;
-    }
-    if (strcmp(app, "namein") == 0 || strcmp(app, "xtrans") == 0) {
-        /* the DS's name entry: a teal grid, the keys dark with a teal line */
-        static const u32 teal[6] = { 0x2CA0A0u, 0x0E3040u, 0x08222Eu, 0xFFFFFFu, 0x24C0C0u, 0x108C8Cu };
-
-        pane(c, frame, 0x2CA0A0u, 0x08202Cu, 0x0C2C3Cu);
-        rx_tone(teal);
-        return 1;
-    }
-    if (strcmp(app, "save") == 0) {
-        /* the DS's report: white ruled paper in a dark frame, the world
-         * still in view behind it */
-        int y;
-
-        ui_fill(c, frame->x + 3, frame->y + frame->h, frame->w - 3, 3, R(0x000000u), 90);
-        ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x30303Au), 255);
-        ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0xF8F8F8u), 255);
-        ui_fill(c, frame->x + 3, frame->y + 3, frame->w - 6, frame->h - 6, R(0xECECF0u), 255);
-        for (y = frame->y + 30; y < frame->y + frame->h - 6; y += 12) {
-            ui_fill(c, frame->x + 8, y, frame->w - 16, 1, R(0xD0D0D8u), 255);
-        }
-        rx_paper(1);
-        return 1;
-    }
-    if (strcmp(app, "mystery") == 0) {
-        /* the DS's Mystery Gift: bright cyan bands of light, a grey glass
-         * panel, the entries grey pills in a white line (chosen: pink) */
-        static const u32 gift[6] = { 0xE8E8F0u, 0x68787Cu, 0x566468u, 0xFF48B0u, 0x7C8C90u, 0x66767Au };
-        int x;
-
-        (void)x;
-        ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x202428u), 255);
-        ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, frame->h - 2, R(0x8C9CA0u), 255);
-        ui_fill(c, frame->x + 2, frame->y + 2, frame->w - 4, frame->h - 4, R(0x48565Au), 255);
-        rx_tone(gift);
-        rx_accent(0xFF48B0u);
-        return 1;
-    }
-    if (strcmp(app, "battle-bag") == 0) {
-        /* the DS's battle Bag: dark red over a silver foot, the pockets
-         * dark dotted tiles in a gold line */
-        static const u32 gold[6] = { 0xF0C020u, 0x3C3C3Cu, 0x202020u, 0xFFFFFFu, 0x6C5C20u, 0x4C4010u };
-        int y;
-
-        (void)y;
-        oct(c, frame->x, frame->y, frame->w, frame->h, 8, 0, 0x181008u, 0x181008u, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 8, 1, 0xF0C020u, 0xB08810u, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 8, 2, 0x181008u, 0x181008u, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 8, 3, 0x2C2C2Cu, 0x181818u, 255);
-        rx_tone(gold);
-        rx_accent(0xF0C020u);
-        return 1;
-    }
-    if (strcmp(app, "card-row") == 0) {
-        /* the DS's rows: the words on the plate over a white rule */
-        ui_fill(c, frame->x, frame->y + frame->h - 2, frame->w, 1, R(0xFFFFFFu), 230);
-        ui_fill(c, frame->x, frame->y + frame->h - 1, frame->w, 1, R(0x000000u), 50);
-        return 1;
     }
     if (card_stage(app) >= 0) {
-        /* the DS's card: a bright plate in its stage's colour, a darker
-         * frame, the Poke Ball's rings pale across it */
-        u32 col = k_card_stage[card_stage(app)];
-        int cx = frame->x + frame->w * 42 / 100, cy = frame->y + frame->h * 55 / 100, r, i;
-        EidosUiRect saved;
-
-        ui_fill(c, frame->x + 3, frame->y + frame->h, frame->w - 3, 3, R(0x000000u), 90);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 6, 0, 0x202020u, 0x202020u, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 6, 1, rx_mix(col, 0x000000u, 45, 100),
-            rx_mix(col, 0x000000u, 55, 100), 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 6, 3, rx_mix(col, 0xFFFFFFu, 55, 100),
-            rx_mix(col, 0xFFFFFFu, 55, 100), 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 6, 4, rx_mix(col, 0xFFFFFFu, 12, 100), col, 255);
-        ui_push(c, 0, 0, &saved);
-        ui_clip(c, frame->x + 5, frame->y + 5, frame->w - 10, frame->h - 10);
-        for (i = 0; i < 4; i++) {
-            r = frame->h * (95 - i * 22) / 100;
-            ui_ellipse(c, cx - r, cy - r, 2 * r, 2 * r, R(i & 1 ? col : rx_mix(col, 0xFFFFFFu, 28, 100)), UI_NONE, 255);
-        }
-        ui_fill(c, frame->x + 5, cy - 4, cx - frame->x, 8, R(col), 255);
-        ui_pop(c, 0, 0, &saved);
-        rx_accent(rx_mix(col, 0x000000u, 35, 100));
-        rx_paper(card_stage(app) != 5 && card_stage(app) != 1 && card_stage(app) != 2);
-        rx_accent(rx_mix(col, 0x000000u, 35, 100));
-        return 1;
-    }
-    if (strcmp(app, "options") == 0 || strcmp(app, "settings") == 0) {
-        /* the DS's options: black with a field of green crosses; the boxes
-         * purple in a cyan line, the chosen row blue in a white one */
-        static const u32 opt[6] = { 0x41DEFFu, 0x393162u, 0x312952u, 0xFFFFFFu, 0x0884C8u, 0x0073B4u };
-        int x, y;
-
-        oct(c, frame->x, frame->y, frame->w, frame->h, 5, 0, 0x000000u, 0x000000u, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 5, 1, 0x41DEFFu, 0x20948Bu, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 5, 2, 0x000000u, 0x000000u, 255);
-        /* the crosses, under the title bar */
-        for (y = frame->y + 38; y < frame->y + frame->h - 4; y += 16) {
-            for (x = frame->x + 10; x < frame->x + frame->w - 4; x += 16) {
-                ui_fill(c, x - 3, y, 7, 1, R(0x183931u), 255);
-                ui_fill(c, x, y - 3, 1, 7, R(0x183931u), 255);
-                ui_fill(c, x - 1, y, 3, 1, R(0x20948Bu), 255);
-                ui_fill(c, x, y - 1, 1, 3, R(0x20948Bu), 255);
-            }
-        }
-        rx_tone(opt);
-        return 1;
-    }
-    if (strcmp(app, "battle-forget") == 0) {
-        /* the DS's forget-a-move: its move page is grey-blue ruled paper
-         * (0x39414A, rules 0x525A62) under a black header.  The window in
-         * that grey-blue, its rows in a silver line (the user's choice of
-         * three, 2026-11-11: not the battle party's green).  The title's
-         * tab keeps the header's own pink: a grey accent leaves it, and it
-         * is the pink of the DS's cursor on this screen. */
-        static const u32 silver[6] = { 0xB4BCC8u, 0x525A62u, 0x39414Au, 0xFFFFFFu, 0x7C8894u, 0x5C6874u };
-
-        oct(c, frame->x, frame->y, frame->w, frame->h, 8, 0, 0x101418u, 0x101418u, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 8, 1, 0xDEE2EAu, 0x9CA4ACu, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 8, 2, 0x101418u, 0x101418u, 255);
-        oct(c, frame->x, frame->y, frame->w, frame->h, 8, 3, 0x39414Au, 0x24282Eu, 255);
-        rx_tone(silver);
-        rx_accent(0x9CA4ACu);
-        return 1;
-    }
-    if (strcmp(app, "battle-party") == 0) {
-        /* the DS's battle party: black with a faint grid, green plates */
-        pane(c, frame, 0x9CF040u, 0x101810u, 0x182818u);
-        rx_tone(rx_tone_green);
-        rx_accent(0x9CF040u);
-        return 1;
+        return hf_card(c, app, frame);
     }
     /* save, wireless, the Entralink's and the survey's */
     pane(c, frame, 0x58C0E8u, 0x0E2238u, 0x143454u);

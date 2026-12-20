@@ -96,18 +96,18 @@ RmBuild rm_bottles;             /* bottles.c: a standing and a lying bottle     
 RmBuild rm_disc;                /* disc.c: a round plate with rings (a warp pad) */
 RmBuild rm_gate;                /* gate.c: a cut-out picture given its depth    */
 RmBuild rm_floor;               /* floor.c: the model as it is, on the floor    */
-RmBuild rm_rock;                /* rock.c: a rock, a vase: a body of pixel-sized blocks */
+RmBuild rm_rock;                /* rock/rock.c: a rock, a vase: a body of pixel-sized blocks */
 RmBuild rm_turned;              /* turned.c: a thing alike front and back, its missing back as its front turned */
 RmBuild rm_backwall;            /* backwall.c: a flat back for a long box, in its side wall's pixels */
 RmBuild rm_plant;               /* plant.c: the potted plant: foliage a body, the pot closed */
-RmBuild rm_building;            /* building.c: a building's back wall and its roof's far slope */
-RmBuild rm_tower;               /* tower.c: a tower on a block: its north faces, back walls and undersides */
+RmBuild rm_building;            /* building/building.c: a building's back wall and its roof's far slope */
+RmBuild rm_tower;               /* tower/tower.c: a tower on a block: its north faces, back walls and undersides */
 RmBuild rm_hall;               /* hall.c: a box hall: its back wall in its sides' texture, its roof's back end, tanks on a side */
 RmBuild rm_sprite;              /* sprite.c: a picture card over a stand: a body that is the picture from the front */
 RmBuild rm_chandelier;          /* chandelier.c: a candle chandelier: a round frame, round candles, flames from any side */
 RmBuild rm_counter;           /* counter.c: a kitchen counter: its back and corner, the sink's wall, tap and stove standing up */
-RmBuild rm_box;                 /* box.c: a picture card made the upright box it shows (a games console) */
-RmBuild rm_mesh;                /* mesh.c: a map chunk's own mesh (a room), builders on boxes of it */
+RmBuild rm_box;                 /* box/box.c: a picture card made the upright box it shows (a games console) */
+RmBuild rm_mesh;                /* mesh/mesh.c: a map chunk's own mesh (a room), builders on boxes of it */
 RmBuild rm_cup;                 /* cup.c: a teacup card made a cup: body, rim, inside, handle */
 RmBuild rm_hedge;               /* hedge.c: a hollow hedge with see-through sides given a solid core */
 RmBuild rm_plate;               /* plate.c: flat floor pieces given height and sides (a switch's pad) */
@@ -161,5 +161,10 @@ double rm_norm(double v[3]);                                                   /
 #ifdef __cplusplus
 }
 #endif
+
+/* Pieces: triangles that share a corner, joined.  par[i] leads from triangle i to its piece's one root, which rm_root
+ * finds (and shortens the way).  rm_join joins the n triangles at their corners, to a quarter unit; 0: no memory. */
+unsigned rm_root(unsigned *par, unsigned t);
+int rm_join(const RmTri **tri, unsigned n, unsigned *par);
 
 #endif /* EIDOS_ENGINE_WORLD_REMADE_H */

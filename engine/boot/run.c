@@ -4,6 +4,7 @@
  */
 
 #include "boot.h"
+#include "game_addr.h"
 
 /*
  * The mod layer's run restart (sdk/mod_restart.c) and the save handoff's
@@ -26,7 +27,7 @@ extern void bw_games_forget(void);
  * overlays compiled into this executable (docs/overlays.md). */
 extern const BwOvlImageSet bw_ovl_set_boot;
 
-/* aletheia's src/matched/arm9/func_02005124.c (or stubs/reimpl_02005124.c). */
+/* aletheia's src/matched/arm9/func_02005124.c. */
 void NitroMain(void);
 
 /*
@@ -168,7 +169,7 @@ int boot_proc_replaceable(void)
  * process ends the driver goes on with its next one, as after the logo
  * screen.
  */
-#define BOOT_LOGO_PROC_ADDR 0x021BD8E8u
+#define BOOT_LOGO_PROC_ADDR GA_OV088_PROC_LOGO
 
 int boot_proc_pushing_logo(void)
 {
@@ -307,7 +308,7 @@ typedef struct BootSaveLocation {
  * with when a game starts (ov088's startmenu.c, the ProcData at the ARM9's
  * 0x0209DF9C).
  */
-#define BOOT_MAIN_PROC_ADDR 0x0209DF9Cu
+#define BOOT_MAIN_PROC_ADDR GA_PROC_MAIN
 
 /* The init work's modes (ov020's event_mapchange.c). */
 #define BOOT_INIT_FIRST    0u
@@ -319,7 +320,7 @@ typedef struct BootSaveLocation {
  * ProcData at overlay 88's 0x021BD66C).
  */
 #define BOOT_MENU_OVERLAY   88u
-#define BOOT_MENU_PROC_ADDR 0x021BD66Cu
+#define BOOT_MENU_PROC_ADDR GA_OV088_PROC_MENU
 extern const char d_021BD66C[] BW_BOOT_WEAK;
 
 /*

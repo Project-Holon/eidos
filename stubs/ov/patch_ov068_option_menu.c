@@ -1,7 +1,7 @@
 /*
  * patches: src/game/ov068/option_menu.c OPTION_MENU_UpdateList OPTION_MENU_DrawList OPTION_MENU_ExitList
  *
- * The port's own settings in the game's Options screen (docs/settings-design.md).
+ * The port's own settings in the game's Options screen (docs/archive/settings-design.md).
  *
  * What this file owns
  * -------------------

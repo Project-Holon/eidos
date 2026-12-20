@@ -24,7 +24,7 @@ turn: a Pokemon has one gimmick, so there is never a row of them. In
 one-screen mode the control carries the gimmick's icon, 32 x 32
 (`engine/ui/gimmick_icons.c`), grey while it is off and in its colours
 while it is on. Its place is the style's (`theme.h`, `UI_GIM_*`, the
-theme's `battle_gimmick`; the code is `engine/ui/recipe_battle.c`,
+theme's `battle_gimmick`; the code is `engine/ui/battle/`,
 `gimmick_place` and `gimmick_draw`):
 
 - Kosmos: a button of the sheet at the left of the four moves.
@@ -34,7 +34,7 @@ theme's `battle_gimmick`; the code is `engine/ui/recipe_battle.c`,
 
 In the two-screen layouts the game draws its own move menu, so the port
 paints the same icon on the lower screen, below the moves at the left
-(`demo/eidos_boot.c`, `boot_ds_gimmick_step` and `boot_ds_gimmick_paint`;
+(`engine/boot/gimmick_icon.c`, `boot_ds_gimmick_step` and `boot_ds_gimmick_paint`;
 beside the rotate buttons in a rotation battle). R or a stylus tap on the
 icon switches it. While it is up the CPU composes the lower screen, since
 the icon is painted on that picture.

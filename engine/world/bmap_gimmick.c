@@ -16,6 +16,7 @@
  */
 
 #include <stddef.h>
+#include "game_addr.h"
 #include <stdlib.h>
 
 #include <stdio.h>
@@ -200,9 +201,9 @@ unsigned bmap_gimmick_models(unsigned zone, const BmapGimmickModel **out)
 }
 
 /* Driftveil Gym's floors (ov043, FIELD_GIMMICK_LIFT_ELEVATOR_Init): overlay 43 loads at 0x021F36C0. */
-#define OV43_BASE 0x021F36C0u
-#define OV43_FIXED (0x021F4510u - OV43_BASE)    /* sLiftElevatorFixedHeightAreas: 8 of 5 ints */
-#define OV43_LIFTS (0x021F4480u - OV43_BASE)    /* sLiftElevatorLiftZones: 6 of 6 ints */
+#define OV43_BASE GA_OV043_BASE
+#define OV43_FIXED (GA_OV043_FIXED_AREAS - OV43_BASE)    /* sLiftElevatorFixedHeightAreas: 8 of 5 ints */
+#define OV43_LIFTS (GA_OV043_LIFT_ZONES - OV43_BASE)    /* sLiftElevatorLiftZones: 6 of 6 ints */
 
 static int gf_s32(const unsigned char *p)
 {
@@ -266,7 +267,7 @@ unsigned bmap_gimmick_floors(unsigned zone, BmapGimmickFloor *out, unsigned max)
 int bmap_gimmick_lift_anim(unsigned zone, unsigned lift, unsigned model, int state)
 {
     static const char *const dirs[] = { "overlays_dec", "overlays" };
-    const unsigned at_flip = 0x021F4328u - OV43_BASE, at_m0 = 0x021F4308u - OV43_BASE, at_m1 = 0x021F4310u - OV43_BASE;
+    const unsigned at_flip = GA_OV043_LIFT_FLIP - OV43_BASE, at_m0 = GA_OV043_LIFT_ANIME0 - OV43_BASE, at_m1 = GA_OV043_LIFT_ANIME1 - OV43_BASE;
     unsigned char buf[0xF00];
     size_t n = 0;
     unsigned at;

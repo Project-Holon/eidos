@@ -1,0 +1,259 @@
+# The interface's named offsets into the game's records: the port's file and
+# define, then aletheia's file (under src/game), struct and member.
+# tools/check_game_layout.py compares each with the offset the game's own
+# source gives.
+engine/ui/party/party.h	PL_TOUCHMODE	ov091/pokelist.c	PokelistWork	touchMode
+engine/ui/party/party.h	PL_PHASE	ov091/pokelist.c	PokelistWork	phase
+engine/ui/party/party.h	PL_INPUTSTAGE	ov091/pokelist.c	PokelistWork	inputStage
+engine/ui/party/party.h	PL_SWITCH_EN	ov091/pokelist.c	PokelistWork	switchButtonEnabled
+engine/ui/party/party.h	PL_RESTORE18	ov091/pokelist.c	PokelistWork	restoreMode18
+engine/ui/party/party.h	PL_SELECTED	ov091/pokelist.c	PokelistWork	selectedSlot
+engine/ui/party/party.h	PL_SWAPSRC	ov091/pokelist.c	PokelistWork	swapSourceSlot
+engine/ui/party/party.h	PL_MENU	ov091/pokelist.c	PokelistWork	contextMenu
+engine/ui/party/party.h	PL_PLATES	ov091/pokelist.c	PokelistWork	plates[0]
+engine/ui/party/party.h	PL_ARG	ov091/pokelist.c	PokelistWork	arg
+engine/ui/party/party.h	PL_LVSTATS	ov091/pokelist.c	PokelistWork	levelUpMoveStat[0]
+engine/ui/party/party.h	PL_LVWINDOW	ov091/pokelist.c	PokelistWork	descriptor
+engine/ui/party/party.h	PL_SELCOUNT	ov091/pokelist.c	PokelistWork	selectedCount
+engine/ui/party/common.c	PL_MSGWIN	ov091/pokelist.c	PokelistWork	messageWindow
+engine/ui/party/party.h	PA_REGULATION	ov091/pokelist.c	PokelistArg	regulation
+engine/ui/party/party.h	PA_PARTY	ov091/pokelist.c	PokelistArg	party
+engine/ui/party/party.h	PA_MODE	ov091/pokelist.c	PokelistArg	mode
+engine/ui/party/list.c	PA_ITEM	ov091/pokelist.c	PokelistArg	itemId
+engine/ui/party/party.h	PP_MON	ov091/pokelist.c	PlistPlate	mon
+engine/ui/party/party.h	PP_HP	ov091/pokelist.c	PlistPlate	hp
+engine/ui/party/party.h	PP_ISEMPTY	ov091/pokelist.c	PlistPlate	isEmpty
+engine/ui/party/party.h	PP_LABEL	ov091/pokelist.c	PlistPlate	labelState
+engine/ui/party/common.c	PP_ISEGG	ov091/pokelist.c	PlistPlate	isEgg
+engine/ui/party/party.h	PM_COUNT	ov091/pokelist.c	PlistMenu	count
+engine/ui/party/party.h	PM_IDS	ov091/pokelist.c	PlistMenu	ids[0]
+engine/ui/party/party.h	PM_ENTRIES	ov091/pokelist.c	PlistMenu	entries[0].label
+engine/ui/party/party.h	PM_TASKMENU	ov091/pokelist.c	PlistMenu	taskMenu
+engine/ui/party/common.c	MS_KIND	ov091/plist_message.c	PlistMessage	windowKind
+engine/ui/party/common.c	MS_STREAM	ov091/plist_message.c	PlistMessage	stream
+engine/ui/party/common.c	MS_STREAMTEXT	ov091/plist_message.c	PlistMessage	streamText
+engine/ui/party/party.h	SW_PARAM	ov131/p_sta_skill.c	PStatusWork	param
+engine/ui/party/party.h	SW_POS	ov131/p_sta_skill.c	PStatusWork	pos
+engine/ui/party/party.h	SW_ISEGG	ov131/p_sta_skill.c	PStatusWork	isEgg
+engine/ui/party/party.h	SW_HASRIBBON	ov131/p_sta_skill.c	PStatusWork	hasRibbon
+engine/ui/party/party.h	SW_INPUTENABLE	ov131/p_sta_skill.c	PStatusWork	isInputEnabled
+engine/ui/party/party.h	SW_SEQ	ov131/p_sta_skill.c	PStatusWork	seq
+engine/ui/party/party.h	SW_PAGE	ov131/p_sta_skill.c	PStatusWork	page
+engine/ui/party/party.h	SW_INFO	ov131/p_sta_skill.c	PStatusWork	infoWork
+engine/ui/party/party.h	SW_SKILL	ov131/p_sta_skill.c	PStatusWork	skillWork
+engine/ui/party/party.h	SW_RIBBON	ov131/p_sta_skill.c	PStatusWork	ribbonWork
+engine/ui/party/party.h	SW_TEMPPP	ov131/p_sta_skill.c	PStatusWork	tempPP
+engine/ui/party/party.h	SP_PPD	ov131/p_sta_skill.c	PStatusProcParam	ppd
+engine/ui/party/party.h	SP_PPT	ov131/p_sta_skill.c	PStatusProcParam	ppt
+engine/ui/party/party.h	SP_MODE	ov131/p_sta_skill.c	PStatusProcParam	mode
+engine/ui/party/party.h	SP_MAX	ov131/p_sta_skill.c	PStatusProcParam	max
+engine/ui/party/party.h	SP_NATIONAL	ov131/p_sta_skill.c	PStatusProcParam	isNationalDex
+engine/ui/party/party.h	SP_NEWMOVE	ov131/p_sta_skill.c	PStatusProcParam	newMove
+engine/ui/party/party.h	SP_CANUSE	ov131/p_sta_skill.c	PStatusProcParam	canUseButtons
+engine/ui/party/list.c	SP_CONFIG	ov131/p_sta_skill.c	PStatusProcParam	config
+engine/ui/party/party.h	SK_CURSOR	ov131/p_sta_skill.c	PStaSkillWork	cursorSlot
+engine/ui/party/party.h	SK_HELD	ov131/p_sta_skill.c	PStaSkillWork	heldSlot
+engine/ui/party/party.h	SK_SLOTCOUNT	ov131/p_sta_skill.c	PStaSkillWork	slotCount
+engine/ui/party/party.h	SK_PICKING	ov131/p_sta_skill.c	PStaSkillWork	isPickingForget
+engine/ui/party/party.h	SK_CONFIRMED	ov131/p_sta_skill.c	PStaSkillWork	isConfirmed
+engine/ui/party/list.c	SK_ISMOVEHELD	ov131/p_sta_skill.c	PStaSkillWork	isMoveHeld
+engine/ui/party/party.h	IW_DEXTABLE	ov131/p_sta_info.c	PStaInfoWork	dexTable
+engine/ui/party/party.h	RB_COUNT	ov131/p_sta_ribbon.c	PStaRibbonWork	ownedCount
+engine/ui/party/party.h	RB_OWNED	ov131/p_sta_ribbon.c	PStaRibbonWork	owned[0].isOwned
+engine/ui/menus/link_trade.c	UT_STEP	ov119/pokemontrade_proc.c	TradeWork	stepFunc
+engine/ui/menus/link_trade.c	UT_MONBUF	ov119/pokemontrade_proc.c	TradeWork	monBuf[0]
+engine/ui/menus/link_trade.c	UT_PARTY_BOX	ov119/pokemontrade_proc.c	TradeWork	partyBoxId
+engine/ui/menus/link_trade.c	UT_ORIGIN	ov119/pokemontrade_proc.c	TradeWork	gridOriginX
+engine/ui/menus/link_trade.c	UT_TASKMENU	ov119/pokemontrade_proc.c	TradeWork	taskMenu
+engine/ui/menus/link_trade.c	UT_MSGWIN	ov119/pokemontrade_proc.c	TradeWork	messageWin
+engine/ui/menus/link_trade.c	UT_BOXES	ov119/pokemontrade_proc.c	TradeWork	boxManager
+engine/ui/menus/link_trade.c	UT_PEER	ov119/pokemontrade_proc.c	TradeWork	playerStatus
+engine/ui/menus/link_trade.c	UT_PARTY	ov119/pokemontrade_proc.c	TradeWork	partyData
+engine/ui/menus/link_trade.c	UT_CUR_SLOT	ov119/pokemontrade_proc.c	TradeWork	cursorSlot
+engine/ui/menus/link_trade.c	UT_CUR_ROW	ov119/pokemontrade_proc.c	TradeWork	cursorColumn
+engine/ui/menus/link_trade.c	UT_SEL_SLOT	ov119/pokemontrade_proc.c	TradeWork	peerSelectedSlot
+engine/ui/menus/link_trade.c	UT_SEL_BOX	ov119/pokemontrade_proc.c	TradeWork	peerSelectedBox
+engine/ui/menus/link_trade.c	UT_OFFER_SLOT	ov119/pokemontrade_proc.c	TradeWork	offerSlot[0][0]
+engine/ui/menus/link_trade.c	UT_OFFER_BOX	ov119/pokemontrade_proc.c	TradeWork	offerBox[0][0]
+engine/ui/menus/link_trade.c	UT_OFFER_MON	ov119/pokemontrade_proc.c	TradeWork	offerMon[0][0]
+engine/ui/menus/link_trade.c	UT_SCROLL	ov119/pokemontrade_proc.c	TradeWork	scrollX
+engine/ui/menus/link_trade.c	UT_CUR_INDEX	ov119/pokemontrade_proc.c	TradeWork	cursorIndex
+engine/ui/menus/link_trade.c	UT_RECORDS	ov119/pokemontrade_proc.c	TradeWork	records[0].value
+engine/ui/menus/options.c	OW_RUNNER_STATE	ov068/option_menu.c	OptionMenuWork	runner.state
+engine/ui/menus/options.c	OW_RUNNER_CB	ov068/option_menu.c	OptionMenuWork	runner.callback
+engine/ui/menus/options.c	OW_LIST	ov068/option_menu.c	OptionMenuWork	list.mainLayer
+engine/ui/menus/options.c	OW_MSGBOX_PHASE	ov068/option_menu.c	OptionMenuWork	messageBox.phase
+engine/ui/menus/options.c	OW_MSGBOX_ANSWER	ov068/option_menu.c	OptionMenuWork	messageBox.answer
+engine/ui/menus/options.c	OL_CURSOR	ov068/option_menu.c	OptionMenuList	cursor
+engine/ui/menus/options.c	OL_ACTORS	ov068/option_menu.c	OptionMenuList	choiceActors[0]
+engine/ui/menus/options.c	OL_SCROLLY	ov068/option_menu.c	OptionMenuList	scrollY
+engine/ui/menus/options.c	OL_VALUES	ov068/option_menu.c	OptionMenuList	settings.values[0]
+engine/ui/menus/ending.c	HOF_ARGS	ov180/hall_of_fame_scene.c	HallOfFameWork	args
+engine/ui/menus/ending.c	HOF_RENDER	ov180/hall_of_fame_scene.c	HallOfFameWork	renderMode
+engine/ui/menus/ending.c	HOF_PARTY	ov180/hall_of_fame_scene.c	HallOfFameWork	partyMons[0]
+engine/ui/menus/ending.c	HOF_INDEX	ov180/hall_of_fame_scene.c	HallOfFameWork	monIndex
+engine/ui/menus/ending.c	HOF_COUNT	ov180/hall_of_fame_scene.c	HallOfFameWork	monCount
+engine/ui/menus/ending.c	HOF_JIT_INDEX	ov180/hall_of_fame_scene.c	HallOfFameWork	jitterIndex
+engine/ui/menus/ending.c	HOF_JIT_X	ov180/hall_of_fame_scene.c	HallOfFameWork	jitterX[0]
+engine/ui/menus/ending.c	HOF_JIT_Y	ov180/hall_of_fame_scene.c	HallOfFameWork	jitterY[0]
+engine/ui/menus/ending.c	HOF_COUNTER	ov180/hall_of_fame_scene.c	HallOfFameWork	counter
+engine/ui/menus/ending.c	HOF_STATE	ov180/hall_of_fame_scene.c	HallOfFameWork	state
+engine/ui/menus/ending.c	HOF_STEP	ov180/hall_of_fame_scene.c	HallOfFameWork	step
+engine/ui/recipe_bag.c	W_BAGMODE	ov070/itemmenu.c	ItemMenuWork	bagMode
+engine/ui/recipe_bag.c	W_BAG	ov070/itemmenu.c	ItemMenuWork	bag
+engine/ui/recipe_bag.c	W_BAGFILTER	ov070/itemmenu.c	ItemMenuWork	bagFilter
+engine/ui/recipe_bag.c	W_ITEMS	ov070/itemmenu.c	ItemMenuWork	items[0].itemId
+engine/ui/recipe_bag.c	W_TASKFN	ov070/itemmenu.c	ItemMenuWork	taskFn
+engine/ui/recipe_bag.c	W_MSGOPEN	ov070/itemmenu.c	ItemMenuWork	messageWindowOpen
+engine/ui/recipe_bag.c	W_MSGBANK	ov070/itemmenu.c	ItemMenuWork	msgBank
+engine/ui/recipe_bag.c	W_HEAP	ov070/itemmenu.c	ItemMenuWork	heapId
+engine/ui/recipe_bag.c	W_MENULIST	ov070/itemmenu.c	ItemMenuWork	menuList
+engine/ui/recipe_bag.c	W_SAVEDATA	ov070/itemmenu.c	ItemMenuWork	saveData
+engine/ui/recipe_bag.c	W_POCKET	ov070/itemmenu.c	ItemMenuWork	currentPocket
+engine/ui/recipe_bag.c	W_CURSORROW	ov070/itemmenu.c	ItemMenuWork	cursorRow
+engine/ui/recipe_bag.c	W_SCROLL	ov070/itemmenu.c	ItemMenuWork	scrollOffset
+engine/ui/recipe_bag.c	W_WORKCOPY	ov070/itemmenu.c	ItemMenuWork	usingWorkCopy
+engine/ui/recipe_bag.c	W_ACTIONS	ov070/itemmenu.c	ItemMenuWork	menuActionTable[0]
+engine/ui/recipe_bag.c	TM_CURSOR	arm9/app_taskmenu.c	TaskMenuWork	cursorPos
+engine/ui/recipe_bag.c	TM_ITEMNUM	arm9/app_taskmenu.c	TaskMenuWork	init.itemNum
+engine/ui/recipe_bag.c	TM_POSTYPE	arm9/app_taskmenu.c	TaskMenuWork	init.posType
+engine/ui/recipe_bag.c	TM_CHARX	arm9/app_taskmenu.c	TaskMenuWork	init.charPosX
+engine/ui/recipe_bag.c	TM_CHARY	arm9/app_taskmenu.c	TaskMenuWork	init.charPosY
+engine/ui/recipe_bag.c	TM_WIDTH	arm9/app_taskmenu.c	TaskMenuWork	init.width
+engine/ui/recipe_bag.c	TM_HEIGHT	arm9/app_taskmenu.c	TaskMenuWork	init.height
+engine/ui/recipe_dex.c	ZW_PROC	ov212/zukan.c	struct ZukanWork	proc
+engine/ui/recipe_dex.c	ZL_ARGS	ov209/zukan_list.c	struct ZukanList	args
+engine/ui/recipe_dex.c	ZL_STATE	ov209/zukan_list.c	struct ZukanList	state
+engine/ui/recipe_dex.c	ZL_FRAMELIST	ov209/zukan_list.c	struct ZukanList	frameList
+engine/ui/recipe_dex.c	FL_CURSOR	ov067/frame_list.c	FrameList	cursor
+engine/ui/recipe_dex.c	FL_VISIBLE	ov067/frame_list.c	FrameList	visibleCount
+engine/ui/recipe_dex.c	FL_SCROLLPOS	ov067/frame_list.c	FrameList	scrollPos
+engine/ui/recipe_dex.c	ZA_SAVE	ov209/zukan_list.c	struct ZukanListArgs	save
+engine/ui/recipe_dex.c	ZA_MODE	ov209/zukan_list.c	struct ZukanListArgs	mode
+engine/ui/recipe_dex.c	ZA_COUNT	ov209/zukan_list.c	struct ZukanListArgs	count
+engine/ui/recipe_dex.c	ZA_IDS	ov209/zukan_list.c	struct ZukanListArgs	ids
+engine/ui/recipe_dex.c	ZD_GAMEDATA	ov212/zukan.c	struct ZukanDetailArgs	gameData
+engine/ui/recipe_dex.c	ZD_MODE	ov212/zukan.c	struct ZukanDetailArgs	mode
+engine/ui/recipe_dex.c	ZD_IDS	ov212/zukan.c	struct ZukanDetailArgs	idList
+engine/ui/recipe_dex.c	ZD_COUNT	ov212/zukan.c	struct ZukanDetailArgs	count
+engine/ui/recipe_dex.c	ZD_INDEX	ov212/zukan.c	struct ZukanDetailArgs	index
+engine/ui/recipe_musical.c	W_PARENT	ov133/dup_fitting.c	struct DupFittingWork	parent
+engine/ui/recipe_musical.c	W_STATE	ov133/dup_fitting.c	struct DupFittingWork	state
+engine/ui/recipe_musical.c	W_CURSOR_X	ov133/dup_fitting.c	struct DupFittingWork	cursorX
+engine/ui/recipe_musical.c	W_CURSOR_Y	ov133/dup_fitting.c	struct DupFittingWork	cursorY
+engine/ui/recipe_musical.c	W_DRAG	ov133/dup_fitting.c	struct DupFittingWork	dragActive
+engine/ui/recipe_musical.c	W_FRAME_INDEX	ov133/dup_fitting.c	struct DupFittingWork	frameIndex
+engine/ui/recipe_musical.c	W_HELD	ov133/dup_fitting.c	struct DupFittingWork	heldElem
+engine/ui/recipe_musical.c	W_HOLD_STATE	ov133/dup_fitting.c	struct DupFittingWork	holdState
+engine/ui/recipe_musical.c	W_HOLD_KIND	ov133/dup_fitting.c	struct DupFittingWork	holdKind
+engine/ui/recipe_musical.c	W_HOLD_DX	ov133/dup_fitting.c	struct DupFittingWork	holdDx
+engine/ui/recipe_musical.c	W_HOLD_DY	ov133/dup_fitting.c	struct DupFittingWork	holdDy
+engine/ui/recipe_musical.c	W_COUNT	ov133/dup_fitting.c	struct DupFittingWork	frameCount
+engine/ui/recipe_musical.c	W_FRAMES	ov133/dup_fitting.c	struct DupFittingWork	frames[0].id
+engine/ui/recipe_musical.c	W_LIST_A	ov133/dup_fitting.c	struct DupFittingWork	listA
+engine/ui/recipe_musical.c	W_LIST_B	ov133/dup_fitting.c	struct DupFittingWork	listB
+engine/ui/recipe_musical.c	W_LIST_C	ov133/dup_fitting.c	struct DupFittingWork	listC
+engine/ui/recipe_musical.c	W_ACTOR_X	ov133/dup_fitting.c	struct DupFittingWork	actorX
+engine/ui/recipe_musical.c	W_EXIT_TIMER	ov133/dup_fitting.c	struct DupFittingWork	exitTimer
+engine/ui/recipe_musical.c	W_RENDER	ov133/dup_fitting.c	struct DupFittingWork	renderParam
+engine/ui/recipe_musical.c	W_ELEMSET	ov133/dup_fitting.c	struct DupFittingWork	elemSet
+engine/ui/recipe_musical.c	L_COUNT	ov133/dup_fitting.c	struct DupFittingItemList	count
+engine/ui/recipe_musical.c	L_MAX	ov133/dup_fitting.c	struct DupFittingItemList	max
+engine/ui/recipe_musical.c	L_HEAD	ov133/dup_fitting.c	struct DupFittingItemList	head
+engine/ui/recipe_musical.c	E_DATA	ov133/dup_fitting.c	struct DupFittingItemElem	data
+engine/ui/recipe_musical.c	E_RENDER	ov133/dup_fitting.c	struct DupFittingItemElem	renderElem
+engine/ui/recipe_musical.c	E_POS_X	ov133/dup_fitting.c	struct DupFittingItemElem	posX
+engine/ui/recipe_musical.c	E_POS_Y	ov133/dup_fitting.c	struct DupFittingItemElem	posY
+engine/ui/recipe_musical.c	E_PLACE	ov133/dup_fitting.c	struct DupFittingItemElem	frameIndex
+engine/ui/recipe_musical.c	E_NEXT	ov133/dup_fitting.c	struct DupFittingItemElem	next
+engine/ui/recipe_mystery.c	W_ALBUM	ov121/mystery.c	MysteryWork	netAlbum
+engine/ui/recipe_mystery.c	W_SAVEMENU	ov121/mystery.c	MysteryWork	saveMenu
+engine/ui/recipe_mystery.c	W_DIALOG	ov121/mystery.c	MysteryWork	msgDialog
+engine/ui/recipe_mystery.c	W_RESULTS	ov121/mystery.c	MysteryWork	dialogResult[0]
+engine/ui/recipe_mystery.c	W_TEXTBOX	ov121/mystery.c	MysteryWork	textBox
+engine/ui/recipe_mystery.c	W_TASK	ov121/mystery.c	MysteryWork	task
+engine/ui/recipe_mystery.c	W_DATA	ov121/mystery.c	MysteryWork	mysteryData
+engine/ui/recipe_mystery.c	W_PACKET	ov121/mystery.c	MysteryWork	packet
+engine/ui/recipe_mystery.c	D_INDEX	ov121/mystery_util.c	MysteryUtilDetailWindow	index
+engine/ui/recipe_mystery.c	D_COUNT	ov121/mystery_util.c	MysteryUtilDetailWindow	count
+engine/ui/recipe_mystery.c	D_OUT	ov121/mystery_util.c	MysteryUtilDetailWindow	outIndex
+engine/ui/recipe_mystery.c	A_MENUWIN	ov121/mystery_album.c	MysteryAlbumWork	menuWindow
+engine/ui/recipe_mystery.c	A_MENU	ov121/mystery_album.c	MysteryAlbumWork	menu
+engine/ui/recipe_mystery.c	A_PAGE	ov121/mystery_album.c	MysteryAlbumWork	cursorIndex
+engine/ui/recipe_mystery.c	A_POS	ov121/mystery_album.c	MysteryAlbumWork	cursorMode
+engine/ui/recipe_mystery.c	C_ITEM	ov121/mystery_album.c	MysteryAlbumCard	arcId
+engine/ui/recipe_mystery.c	C_SPECIES	ov121/mystery_album.c	MysteryAlbumCard	species
+engine/ui/recipe_mystery.c	C_FORM	ov121/mystery_album.c	MysteryAlbumCard	form
+engine/ui/recipe_mystery.c	C_DATE	ov121/mystery_album.c	MysteryAlbumCard	flags
+engine/ui/recipe_mystery.c	C_KIND	ov121/mystery_album.c	MysteryAlbumCard	giftType
+engine/ui/recipe_shop.c	T_STATE	ov021/scrcmd_shop.c	ShopTask	state
+engine/ui/recipe_shop.c	T_KIND	ov021/scrcmd_shop.c	ShopTask	shopKind
+engine/ui/recipe_shop.c	T_MONEY	ov021/scrcmd_shop.c	ShopTask	shop.moneyData
+engine/ui/recipe_shop.c	T_BAG	ov021/scrcmd_shop.c	ShopTask	shop.bagData
+engine/ui/recipe_shop.c	T_HEAP	ov021/scrcmd_shop.c	ShopTask	shop.heapId
+engine/ui/recipe_shop.c	T_SHOPSTATE	ov021/scrcmd_shop.c	ShopTask	shop.state
+engine/ui/recipe_shop.c	T_ITEMS	ov021/scrcmd_shop.c	ShopTask	shop.items[0].itemId
+engine/ui/recipe_shop.c	T_COUNT	ov021/scrcmd_shop.c	ShopTask	shop.itemCount
+engine/ui/recipe_shop.c	T_ISTM	ov021/scrcmd_shop.c	ShopTask	shop.isTmShop
+engine/ui/recipe_shop.c	T_USESBP	ov021/scrcmd_shop.c	ShopTask	shop.usesBattlePoints
+engine/ui/recipe_shop.c	T_YESNO	ov021/scrcmd_shop.c	ShopTask	shop.yesNoMenu
+engine/ui/recipe_shop.c	T_MSGBANK	ov021/scrcmd_shop.c	ShopTask	shop.shopMsgBank
+engine/ui/recipe_shop.c	T_TEXT	ov021/scrcmd_shop.c	ShopTask	shop.textBuffer
+engine/ui/recipe_shop.c	T_LIST	ov021/scrcmd_shop.c	ShopTask	shop.listMenu
+engine/ui/recipe_shop.c	T_ITEMID	ov021/scrcmd_shop.c	ShopTask	shop.itemId
+engine/ui/recipe_shop.c	T_PRICE	ov021/scrcmd_shop.c	ShopTask	shop.price
+engine/ui/recipe_shop.c	T_MAXQTY	ov021/scrcmd_shop.c	ShopTask	shop.maxQuantity
+engine/ui/recipe_shop.c	T_QTY	ov021/scrcmd_shop.c	ShopTask	shop.quantity
+engine/ui/recipe_starter.c	PW_SUBSTATE	ov223/psel.c	struct PselWork	subState
+engine/ui/recipe_starter.c	PW_SELECTED	ov223/psel.c	struct PselWork	menuSelected
+engine/ui/recipe_starter.c	PW_STRBUF	ov223/psel.c	struct PselWork	strbuf
+engine/ui/recipe_starter.c	PW_TASKMENU	ov223/psel.c	struct PselWork	taskMenu
+engine/ui/recipe_starter.c	PW_MSGBANK	ov223/psel.c	struct PselWork	msgBank
+engine/ui/title/title.c	TD_STATE	ov088/startmenu.c	TitleDemoWork	state
+engine/ui/title/title.c	TD_ACTOR	ov088/startmenu.c	TitleDemoWork	sprites.actor
+engine/ui/title/title.h	SM_SAVE	ov088/startmenu.c	StartMenuWork	saveData
+engine/ui/title/title.h	SM_PLAYER	ov088/startmenu.c	StartMenuWork	playerData
+engine/ui/title/title.h	SM_UNLOCK	ov088/startmenu.c	StartMenuWork	unlockData
+engine/ui/title/title.h	SM_EVENT	ov088/startmenu.c	StartMenuWork	eventWork
+engine/ui/title/title.h	SM_ROWS	ov088/startmenu.c	StartMenuWork	rowIds[0]
+engine/ui/title/title.h	SM_CURSOR	ov088/startmenu.c	StartMenuWork	cursorIndex
+engine/ui/title/title.h	SM_STATE	ov088/startmenu.c	StartMenuWork	state
+engine/ui/game_state.h	GAMESYS_PROCSYS	arm9/gamesystem.c	struct GameSystem	procSys
+engine/ui/game_state.h	GAMESYS_EVENT	arm9/gamesystem.c	struct GameSystem	event
+engine/ui/game_state.h	GAMESYS_GAMEDATA	arm9/gamesystem.c	struct GameSystem	gameData
+engine/ui/game_state.h	GAMESYS_FIELDMAP	arm9/gamesystem.c	struct GameSystem	fieldMap
+engine/ui/game_state.h	PROCSYS_CURRENT	arm9/procsys.c	ProcSys	current
+engine/ui/game_state.h	PROC_DATA	arm9/procsys.c	Proc	data
+engine/ui/game_state.h	PROC_OVERLAY	arm9/procsys.c	Proc	overlayId
+engine/ui/game_state.h	PROC_SEQ	arm9/procsys.c	Proc	seq
+engine/ui/game_state.h	PROC_SUBSEQ	arm9/procsys.c	Proc	subSeq
+engine/ui/game_state.h	PROC_ARG	arm9/procsys.c	Proc	procWork
+engine/ui/game_state.h	PROC_WORK	arm9/procsys.c	Proc	work
+engine/ui/game_state.h	PROC_CHILD	arm9/procsys.c	Proc	next
+engine/ui/pc_box.c	NAMEIN_DONE	ov170/box2_main.c	BoxNameArgs	done
+engine/ui/pc_box.c	NAMEIN_TEXT	ov170/box2_main.c	BoxNameArgs	text
+engine/ui/game_text.c	SB_LENGTH	arm9/strbuf.c	Strbuf	length
+engine/ui/game_text.c	SB_MAGIC	arm9/strbuf.c	Strbuf	magic
+engine/ui/game_text.c	SB_CHARS	arm9/strbuf.c	Strbuf	chars[0]
+engine/ui/party/evolution.c	YN_STATE	ov067/yesno_menu.c	YesNoMenu	state
+engine/ui/party/evolution.c	YN_CURSOR	ov067/yesno_menu.c	YesNoMenu	cursorIndex
+engine/ui/party/party.h	SC_STATE	ov195/shinka_demo.c	Scene	state
+engine/ui/party/party.h	SC_YESNO	ov195/shinka_demo.c	Scene	yesNoMenu
+engine/ui/party/party.h	SC_TCB	ov195/shinka_demo.c	Scene	ctx
+engine/ui/party/party.h	SC_PLISTHOST	ov195/shinka_demo.c	Scene	plistArg.gameData
+engine/ui/party/party.h	SC_STRBUF_YES	ov195/shinka_demo.c	Scene	strbufC
+engine/ui/party/party.h	SC_STRBUF_NO	ov195/shinka_demo.c	Scene	strbufD
+engine/ui/party/common.c	SC_PROCSYS	ov195/shinka_demo.c	Scene	proc
+engine/ui/recipe_input.c	NW_FIELD	ov194/namein_graphic_main.c	NameinGraphicWork	inputField.primary[0]
+engine/ui/recipe_input.c	NW_GRID	ov194/namein_graphic_main.c	NameinGraphicWork	grid.picker.table
+engine/ui/recipe_input.c	NW_GRID_X	ov194/namein_graphic_main.c	NameinGraphicWork	grid.selectionX
+engine/ui/recipe_input.c	NW_GRID_Y	ov194/namein_graphic_main.c	NameinGraphicWork	grid.selectionY
+engine/ui/recipe_input.c	NW_GRID_STATE	ov194/namein_graphic_main.c	NameinGraphicWork	grid.state
+engine/ui/recipe_input.c	NW_PAGE	ov194/namein_graphic_main.c	NameinGraphicWork	grid.mode
+engine/ui/recipe_input.c	NW_SHIFT	ov194/namein_graphic_main.c	NameinGraphicWork	grid.index
+engine/ui/recipe_input.c	NW_ANIM	ov194/namein_graphic_main.c	NameinGraphicWork	grid.animActive
+engine/ui/recipe_input.c	NW_MEMBERS	ov194/namein_graphic_main.c	NameinGraphicWork	members
+engine/ui/recipe_input.c	NW_MSGWIN	ov194/namein_graphic_main.c	NameinGraphicWork	msgBox.win
+engine/ui/recipe_input.c	NW_ARGS	ov194/namein_graphic_main.c	NameinGraphicWork	args
+engine/ui/recipe_input.c	NW_CALLBACK	ov194/namein_graphic_main.c	NameinGraphicWork	callback.fn
+engine/ui/battle/battle.h	GAUGE_SLOT_FLAGS	ov094/btlv_gauge.c	BtlvGaugeSlot	flags

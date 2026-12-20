@@ -4,13 +4,14 @@
  */
 
 #include "map.h"
+#include "game_addr.h"
 
 /* Overlay 21's two tables the game's tile planes index (field_g3d_tile_plane.c: gTileNormalTable at 0x021DB9A0,
  * s16 triples; gTilePlaneDistTable at 0x021DC158, fx32), read once from the extract beside the data root (the
  * overlay loads at 0x02187F00).  NULL where there is no extract: the heights are then not known. */
-#define OV21_BASE 0x02187F00u
-#define OV21_NORMALS (0x021DB9A0u - OV21_BASE)
-#define OV21_DISTS (0x021DC158u - OV21_BASE)
+#define OV21_BASE GA_OV021_BASE
+#define OV21_NORMALS (GA_OV021_TILE_NORMALS - OV21_BASE)
+#define OV21_DISTS (GA_OV021_TILE_DISTS - OV21_BASE)
 static const u8 *tile_tables(size_t *len)
 {
     static u8 *ov;

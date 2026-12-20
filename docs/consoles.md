@@ -384,7 +384,7 @@ another library with the same file names).
     pictures were the same.
   It is on by default since 2026-12-03 (`EIDOS_VITA_REALMAP=0` leaves it
   out).  What is known of it there:
-  - **Memory.**  The C heap is 240 MiB (`demo/eidos_boot.c`), and vitaGL's
+  - **Memory.**  The C heap is 240 MiB (`engine/boot/vita.c`), and vitaGL's
     video memory pool 100 MiB (`engine/platform/plat_gl.c`).  In use with
     the battle's map placed, in Vita3K: Nimbasa City 61 MiB, Pinwheel
     Forest 128, Route 3 with its tall grass (2.9 million vertices) 136, of
@@ -524,7 +524,7 @@ and neither hands a bad read to the port.  hyle's `bench-field.sav` stands on
 a gimmick map, whose tables the pin does not list yet, so the Vita's row is a
 save in Nimbasa City.  The frame time counts the game's steps: behind by two
 frames or more, the port shows one frame in up to four (`boot_frame`,
-`demo/eidos_boot.c`), so the pictures shown a second are the run's frames
+`engine/boot/frame.c`), so the pictures shown a second are the run's frames
 with a present.
 
 ### The Switch without the bounds checks (2026-11-09)

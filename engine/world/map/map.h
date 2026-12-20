@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "../bmap.h"
+#include "../clouds.h"
 #include "../bmap_gimmick.h"
 #include "../bmap_grass.h"
 #include "../bmap_remade.h"
@@ -423,11 +424,8 @@ static inline int water_terrain(u32 t)
 /* The cloud layer (outdoor battles)                                   */
 /* ------------------------------------------------------------------ */
 
-#define CLOUD_TEX 64            /* cells a side of the cloud picture (one texel a cell)       */
-#define CLOUD_CELL 24.0f        /* map units a cell                                          */
 #define CLOUD_UP 220.0f         /* the layer's height over the battle camera (map units)     */
 #define CLOUD_TILT 0.17f        /* its horizon about 10 degrees under the camera's level      */
-#define CLOUD_DRIFT 120.0f      /* seconds for the clouds to drift one picture's width         */
 
 /* ------------------------------------------------------------------ */
 /* Ground heights                                                      */
@@ -452,13 +450,6 @@ typedef struct {
  * (the plane the water's sky reflection is drawn on: 48 units under
  * Striaton's, 120 under Icirrus's). */
 #define WATER_MAX 160.0f
-
-static inline int u32_cmp(const void *a, const void *b)
-{
-    u32 x = *(const u32 *)a, y = *(const u32 *)b;
-
-    return x < y ? -1 : x > y;
-}
 
 static inline int coast_level(const Ctx *c, size_t i)
 {
@@ -545,14 +536,20 @@ int bmap_model_pose(Model *md, Buf bca, int frame);
 /* store.c */
 extern Done g_bmap_dones[512];
 extern unsigned g_bmap_ndones;
-extern const Done *g_bmap_done;      /* the completion of the model bmap_add_model is adding */;
-extern int g_bmap_research_ids;      /* the models dump: a vertex's object number is its triangle's name */;
+extern const Done *g_bmap_done;      /* the completion of the model bmap_add_model is adding */
+extern int g_bmap_research_ids;      /* a vertex's object number is its triangle's name */
 extern clock_t g_bmap_bt[BT_COUNT];
 extern unsigned g_bmap_bt_n[BT_COUNT];
 const Done *bmap_done_get(const void *owner, int pack, unsigned id, Model *md, const char *setkey, Buf set);
 const Done *bmap_done_get_key(const void *owner, const char *key, Model *md, const char *setkey, Buf set);
 const Done *bmap_done_get_posed(const void *owner, const char *key, u32 pose, Model *md, const char *setkey, Buf set);
+
+/* make.c */
 int bmap_done_tex(Ctx *c, Done *d, int t);
+int bmap_remade_make(Done *d, const BmapRemade *e, Model *md, const char *setkey, Buf set);
+
+/* scene.c */
+void bmap_ctx_free(Ctx *c);
 
 /* mesh.c */
 int bmap_add_tri(Ctx *c, const BmapVertex t[3], const TriTag *tag, const float pos[3][3], int ground, int level_ok);

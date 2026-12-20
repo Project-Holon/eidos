@@ -15,7 +15,7 @@
  * game address is a DS address, read and written through the bounds-checked
  * memory imports.
  *
- * Not in this first version (docs/mod-backlog.md): overrides and `original`
+ * Not in this first version (docs/archive/mod-backlog.md): overrides and `original`
  * (the hooks of hooks.json), and the session, command and save-received
  * handlers.  The imports exist, answer -1 and say so once.
  */
@@ -101,7 +101,7 @@ static void say_unsupported(BwWasmMod *w, const char *what)
 {
     if (w != NULL && !w->said_unsupported) {
         fprintf(stderr, "eidos: mod %s: %s is not available to wasm mods yet "
-                "(docs/mod-backlog.md)\n", w->label, what);
+                "(docs/archive/mod-backlog.md)\n", w->label, what);
         w->said_unsupported = 1;
     }
 }

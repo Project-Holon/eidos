@@ -55,6 +55,7 @@
  */
 
 #include <stdlib.h>
+#include "game_addr.h"
 #include <string.h>
 
 #include "game_mem.h"
@@ -65,8 +66,8 @@
 #include "bw_limits.h"
 
 #define ITEM_MAX        627
-#define ITEM_TABLE_ADDR 0x0209EB6Cu
-#define ICON_PAL_ADDR   0x0209E474u
+#define ITEM_TABLE_ADDR GA_ITEM_GFX_MEMBER
+#define ICON_PAL_ADDR   GA_ICON_PALETTE
 #define ICON_PAL_BYTES  0x300u
 
 typedef struct UiOwned {

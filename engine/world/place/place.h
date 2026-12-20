@@ -106,6 +106,23 @@ static inline int in_tri_xz(const BmapVertex *v, float x, float z)
     return !(neg && pos);
 }
 
+/* Is d a draw of the map's triangles (no billboard, no tufts)? */
+static inline int mesh_draw(const BmapScene *s, const BmapDraw *d)
+{
+    return !(d->billboard || d->grass || d->count < 3u || d->first + d->count > s->nv);
+}
+
+/* Takes the point into the box lo..hi. */
+static inline void box_take(float lo[3], float hi[3], const BmapVertex *v)
+{
+    lo[0] = place_minf(lo[0], v->x);
+    hi[0] = place_maxf(hi[0], v->x);
+    lo[1] = place_minf(lo[1], v->y);
+    hi[1] = place_maxf(hi[1], v->y);
+    lo[2] = place_minf(lo[2], v->z);
+    hi[2] = place_maxf(hi[2], v->z);
+}
+
 /* The piece a triangle belongs to: the root of its chain, the chain made shorter on the way. */
 static inline unsigned tree_root(unsigned *par, unsigned a)
 {

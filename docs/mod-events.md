@@ -71,7 +71,7 @@ the Y shortcut menu read the slots: slot 0 is the bicycle; the other slots
 are zone and tile checks whose items are not mapped yet. The payload's
 `move` is the slot number, not a move id. The party screen's field moves
 (Cut, Surf, Fly, Dig, Teleport...) do not go through this check and do not
-fire it yet (`docs/mod-backlog.md`).
+fire it yet (`docs/archive/mod-backlog.md`).
 
 ### Encounters
 

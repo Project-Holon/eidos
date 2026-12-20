@@ -4,6 +4,7 @@
  */
 
 #include "title.h"
+#include "game_addr.h"
 
 extern void *bw_dsref_ov088_d_0209DF9C TT_WEAK;     /* intro cutscene ProcData */
 extern int bw_overlay_is_loaded(u32 id) TT_WEAK;
@@ -45,7 +46,7 @@ static int boot_match(void)
         if (bw_overlay_is_loaded != NULL && bw_overlay_is_loaded(94)) {
             return 0;
         }
-        return addr_is(p->data, c, 0x0209DF9Cu);
+        return addr_is(p->data, c, GA_PROC_MAIN);
     }
     return p->overlayId == 88 || p->overlayId == 179;
 }

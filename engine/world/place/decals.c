@@ -114,34 +114,48 @@ static long long pos_key(const BmapVertex *v)
     return (qx << 40) | (qy << 20) | qz;
 }
 
-static const BmapVertex *g_sort_v;
+/* The candidates, sorted: by height, the lowest first (one height: the scene's own order, not the sort's); by sheet. */
+typedef struct { float y; unsigned tri; } ByHeight;
+typedef struct { unsigned sheet, at; unsigned tri; } BySheet;
 
-static int tri_y_cmp(const void *a, const void *b)
+static int height_cmp(const void *a, const void *b)
 {
-    const unsigned ta = *(const unsigned *)a, tb = *(const unsigned *)b;
-    float ya = g_sort_v[ta * 3].y, yb = g_sort_v[tb * 3].y;
+    const ByHeight *x = (const ByHeight *)a, *y = (const ByHeight *)b;
 
-    if (ya != yb) {
-        return ya < yb ? -1 : 1;
-    }
-    return ta < tb ? -1 : ta > tb;      /* (one height: the scene's own order, not the sort's) */
+    return x->y != y->y ? (x->y < y->y ? -1 : 1) : x->tri < y->tri ? -1 : x->tri > y->tri;
 }
 
-static const unsigned *g_sort_root;
-
-static int tri_root_cmp(const void *a, const void *b)
+static int sheet_cmp(const void *a, const void *b)
 {
-    const unsigned ra = g_sort_root[*(const unsigned *)a], rb = g_sort_root[*(const unsigned *)b];
+    const BySheet *x = (const BySheet *)a, *y = (const BySheet *)b;
 
-    return ra < rb ? -1 : ra > rb;
+    return x->sheet != y->sheet ? (x->sheet < y->sheet ? -1 : 1) : x->at < y->at ? -1 : x->at > y->at;
 }
+
+typedef struct { long long key; unsigned tri; } CornerOf;
 
 static int corner_cmp(const void *a, const void *b)
 {
-    const long long x = *(const long long *)a, y = *(const long long *)b;     /* (the key is the record's first field) */
+    const CornerOf *x = (const CornerOf *)a, *y = (const CornerOf *)b;
 
-    return x < y ? -1 : x > y;
+    return x->key < y->key ? -1 : x->key > y->key;
 }
+
+/* What bmap_lay_decals knows of the scene's triangles. */
+typedef struct {
+    BmapScene *s;
+    unsigned ntri;
+    unsigned char *level;               /* by triangle: it lies level */
+    unsigned char *textured;            /* 1: a picture that may be laid; 2: a moving one, only onto a water sheet */
+    unsigned char *wsheet;              /* it is of a water sheet */
+    unsigned char *cutc;                /* it wears a cut-out picture */
+    long long *keys;                    /* the corners of walls and slopes, sorted */
+    unsigned nk;
+    float x0, z0, x1, z1;               /* the ground the level triangles cover, in cells of DECAL_CELL */
+    int gw, gh;
+    unsigned *start, *idx;              /* the level triangles of cell c: idx[start[c]..start[c + 1]) */
+    int log;                            /* BMAP_NAME_LOG */
+} Lay;
 
 /* (research) the name of the picture of triangle t's draw */
 static const char *decal_name(const BmapScene *s, unsigned t)
@@ -156,13 +170,17 @@ static const char *decal_name(const BmapScene *s, unsigned t)
     return "-";
 }
 
+static unsigned cell_at(const Lay *l, float x, float z)
+{
+    return (unsigned)((int)((z - l->z0) / DECAL_CELL) * l->gw + (int)((x - l->x0) / DECAL_CELL));
+}
+
 /* Whether one candidate triangle may be laid, and on what: 1 with *best the height of the level surface under its
  * middle (the highest at most DECAL_MAX_H under it) and *water set when that surface is a water sheet; 0 when it
  * stays where the map has it. */
-static int decal_target(const BmapScene *s, unsigned t, const unsigned char *textured, const unsigned char *wsheet,
-                        const long long *keys, unsigned nk, const unsigned *start, const unsigned *idx, float x0, float z0, int gw,
-                        float *best_out, int *water)
+static int decal_target(const Lay *l, unsigned t, float *best_out, int *water)
 {
+    const BmapScene *s = l->s;
     const BmapVertex *v = &s->v[t * 3u];
     float cx, cz, y, best = -1e30f;
     unsigned c, j;
@@ -184,24 +202,24 @@ static int decal_target(const BmapScene *s, unsigned t, const unsigned char *tex
     for (k = 0; k < 3; k++) {
         const long long key = pos_key(&v[k]);
 
-        if (keys_has(keys, nk, key)) {
+        if (keys_has(l->keys, l->nk, key)) {
             return 0;                   /* (a corner of a wall or a slope: part of the ground's own shape) */
         }
     }
     y = v[0].y;
-    c = (unsigned)((int)((cz - z0) / DECAL_CELL) * gw + (int)((cx - x0) / DECAL_CELL));
-    for (j = start[c]; j < start[c + 1]; j++) {
-        const BmapVertex *u = &s->v[idx[j] * 3u];
+    c = cell_at(l, cx, cz);
+    for (j = l->start[c]; j < l->start[c + 1]; j++) {
+        const BmapVertex *u = &s->v[l->idx[j] * 3u];
 
-        if (idx[j] != t && u[0].y < y - 0.05f && u[0].y >= y - DECAL_MAX_H && u[0].y > best && in_tri_xz(u, cx, cz)) {
+        if (l->idx[j] != t && u[0].y < y - 0.05f && u[0].y >= y - DECAL_MAX_H && u[0].y > best && in_tri_xz(u, cx, cz)) {
             best = u[0].y;
-            on_water = wsheet[idx[j]];
+            on_water = l->wsheet[l->idx[j]];
         }
     }
     if (best < -1e29f) {
         return 0;
     }
-    if (textured[t] == 2 && (!on_water || getenv("BMAP_NO_WATER_LAY") != NULL)) {
+    if (l->textured[t] == 2 && (!on_water || getenv("BMAP_NO_WATER_LAY") != NULL)) {
         return 0;                       /* (a moving picture: only onto a water sheet) */
     }
     *best_out = best;
@@ -209,342 +227,370 @@ static int decal_target(const BmapScene *s, unsigned t, const unsigned char *tex
     return 1;
 }
 
-void bmap_lay_decals(BmapScene *s, const unsigned char *grass, unsigned ngrass)
+/* Does the picture have a see-through texel? */
+static int cut_out(const BmapTexture *tx)
 {
-    unsigned ntri = s->nv / 3, t, nk = 0, i, nlaid = 0, norder = 0, *order = NULL;
-    long long *keys = (long long *)malloc((s->nv > 0 ? s->nv : 1) * sizeof *keys);
-    unsigned char *level = (unsigned char *)calloc(ntri > 0 ? ntri : 1, 1);
-    unsigned char *textured = (unsigned char *)calloc(ntri > 0 ? ntri : 1, 1);
-    unsigned char *wsheet = (unsigned char *)calloc(ntri > 0 ? ntri : 1, 1);    /* a triangle of a water sheet */
-    unsigned char *cutc = (unsigned char *)calloc(ntri > 0 ? ntri : 1, 1);      /* a triangle of a cut-out picture */
-    float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
-    int gw, gh;
-    unsigned *start = NULL, *idx = NULL, *fill = NULL;
+    int q;
 
-    if (keys == NULL || level == NULL || textured == NULL || wsheet == NULL || cutc == NULL) {
-        goto out;
+    for (q = 0; q < tx->w * tx->h; q++) {
+        if (tx->rgba[q * 4 + 3] == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* By draw: which triangles are candidates, which are water, which wear a cut-out picture. */
+static void look_at_draws(Lay *l, const unsigned char *grass, unsigned ngrass)
+{
+    const BmapScene *s = l->s;
+    unsigned i;
+
+    for (i = 0; i < s->nd; i++) {
+        const BmapDraw *d = &s->d[i];
+        const unsigned t = d->first / 3, n = d->count / 3;
+        const int pic = d->tex >= 0 && (unsigned)d->tex < s->nt, gr = grass != NULL && i < ngrass && grass[i];
+        const int still = still_pic(s, d);
+        int own, kind = 0;
+
+        if (d->billboard || d->first % 3 != 0 || d->count < 3u || d->first + d->count > s->nv) {
+            continue;
+        }
+        own = s->v[d->first].obj == 0u;         /* (the ground's own mesh) */
+        if (pic && cut_out(&s->t[d->tex])) {
+            memset(&l->cutc[t], 1, n);
+        }
+        if (d->translucent && !still && own) {
+            memset(&l->wsheet[t], 1, n);        /* (the map's water as it draws it: a see-through, moving sheet) */
+        }
+        if (d->tex >= 0 && !d->translucent && !gr) {
+            kind = still ? 1 : own ? 2 : 0;     /* (2: what floats on a pond) */
+        }
+        if (kind != 0) {
+            memset(&l->textured[t], kind, n);
+        } else if (l->log && pic) {
+            fprintf(stderr, "bmap: name no-decal %s billboard %d see-through %d moving %d (uvanim %u) grass %d\n", s->t[d->tex].name,
+                    d->billboard, d->translucent, !still, (unsigned)d->uvanim, gr);
+        }
+    }
+}
+
+/* By triangle: which lie level, and the ground those cover; the corners of the others.  A completed body is neither:
+ * nothing is laid on it, and it has thousands of faces. */
+static void look_at_triangles(Lay *l)
+{
+    unsigned t;
+    int k;
+
+    l->x0 = l->z0 = 1e9f;
+    l->x1 = l->z1 = -1e9f;
+    for (t = 0; t < l->ntri; t++) {
+        const BmapVertex *v = &l->s->v[t * 3];
+
+        if (v->obj & 0x80000000u) {
+            continue;
+        }
+        l->level[t] = (unsigned char)level_tri(v);
+        for (k = 0; k < 3; k++) {
+            if (l->level[t]) {
+                l->x0 = place_minf(l->x0, v[k].x);
+                l->x1 = place_maxf(l->x1, v[k].x);
+                l->z0 = place_minf(l->z0, v[k].z);
+                l->z1 = place_maxf(l->z1, v[k].z);
+            } else {
+                l->keys[l->nk++] = pos_key(&v[k]);
+            }
+        }
+    }
+    sort_keys(l->keys, l->nk);
+}
+
+/* The level triangles by the cells they cover.  0: no memory. */
+static int bin_level(Lay *l)
+{
+    unsigned *fill, t, c, cells;
+    int pass, cx, cz;
+
+    l->gw = (int)((l->x1 - l->x0) / DECAL_CELL) + 1;
+    l->gh = (int)((l->z1 - l->z0) / DECAL_CELL) + 1;
+    cells = (unsigned)l->gw * (unsigned)l->gh;
+    l->start = (unsigned *)calloc((size_t)cells + 1, sizeof *l->start);
+    fill = (unsigned *)calloc((size_t)cells + 1, sizeof *fill);
+    for (pass = 0; l->start != NULL && fill != NULL && pass < 2; pass++) {      /* (counted, then listed) */
+        for (t = 0; t < l->ntri; t++) {
+            const BmapVertex *v = &l->s->v[t * 3];
+            int cx0, cx1, cz0, cz1;
+
+            if (!l->level[t]) {
+                continue;
+            }
+            cx0 = (int)((place_minf(v[0].x, place_minf(v[1].x, v[2].x)) - l->x0) / DECAL_CELL);
+            cx1 = (int)((place_maxf(v[0].x, place_maxf(v[1].x, v[2].x)) - l->x0) / DECAL_CELL);
+            cz0 = (int)((place_minf(v[0].z, place_minf(v[1].z, v[2].z)) - l->z0) / DECAL_CELL);
+            cz1 = (int)((place_maxf(v[0].z, place_maxf(v[1].z, v[2].z)) - l->z0) / DECAL_CELL);
+            for (cz = cz0; cz <= cz1; cz++) {
+                for (cx = cx0; cx <= cx1; cx++) {
+                    c = (unsigned)(cz * l->gw + cx);
+                    if (pass == 0) {
+                        l->start[c + 1]++;
+                    } else {
+                        l->idx[l->start[c] + fill[c]++] = t;
+                    }
+                }
+            }
+        }
+        if (pass == 0) {
+            for (c = 0; c < cells; c++) {
+                l->start[c + 1] += l->start[c];
+            }
+            l->idx = (unsigned *)malloc((l->start[cells] > 0 ? l->start[cells] : 1) * sizeof *l->idx);
+            if (l->idx == NULL) {
+                break;
+            }
+        }
+    }
+    free(fill);
+    return l->idx != NULL;
+}
+
+static void lay_at(BmapScene *s, unsigned t, float y)
+{
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        s->v[t * 3u + (unsigned)k].y = y + DECAL_LIFT;
+    }
+}
+
+/* One sheet, its n triangles m[].  A cut-out picture (flowers, blades, the shore's foam, a shadow) is laid triangle by
+ * triangle, each on the ground under it, as it lies over ground of several heights; a gap between two of them does not
+ * show.  A solid picture is laid as one piece or not at all: it is ground or a floor, and laid a triangle at a time the
+ * triangles of one piece ended at different heights and the far ground showed through the slit between them (Route 5's
+ * path by the gate). */
+static void lay_sheet(const Lay *l, const BySheet *m, unsigned n)
+{
+    BmapScene *s = l->s;
+    const int cut = l->cutc[m[0].tri];
+    float lo = 1e30f, hi = -1e30f, best;
+    unsigned i, nok = 0;
+    int water = 0;
+
+    for (i = 0; i < n; i++) {
+        int w = 0;
+
+        if (!decal_target(l, m[i].tri, &best, &w)) {
+            continue;
+        }
+        nok++;
+        lo = place_minf(lo, best);
+        hi = place_maxf(hi, best);
+        water |= w;
+        if (cut) {
+            if (l->log && w) {
+                fprintf(stderr, "bmap: name on-water %s class %d tris 1 from %.1f onto %.1f\n", decal_name(s, m[i].tri),
+                        l->textured[m[i].tri], (double)s->v[m[i].tri * 3u].y, (double)best);
+            }
+            lay_at(s, m[i].tri, best);
+        }
+    }
+    if (cut) {
+        return;
+    }
+    if (nok == n && hi - lo <= 0.05f) {
+        if (l->log && water) {
+            fprintf(stderr, "bmap: name on-water %s class %d tris %u from %.1f onto %.1f\n", decal_name(s, m[0].tri),
+                    l->textured[m[0].tri], n, (double)s->v[m[0].tri * 3u].y, (double)lo);
+        }
+        for (i = 0; i < n; i++) {
+            lay_at(s, m[i].tri, lo);
+        }
+    } else if (nok > 0u && l->log) {    /* (a sheet the old rule tore) */
+        const BmapVertex *v = &s->v[m[0].tri * 3u];
+
+        fprintf(stderr, "bmap: name sheet-kept %s tris %u of them %u had a surface under them (%.1f..%.1f), at %.0f %.1f %.0f\n",
+                decal_name(s, m[0].tri), n, nok, (double)lo, (double)hi, (double)v->x, (double)v->y, (double)v->z);
+    }
+}
+
+/* par: the candidates joined by shared corners into sheets (the triangles of one flat piece of the mesh: a path's edge
+ * strip, a rug). */
+static void join_sheets(const Lay *l, const ByHeight *order, unsigned n, CornerOf *co, unsigned *par)
+{
+    unsigned i, nco = 0;
+    int k;
+
+    for (i = 0; i < l->ntri; i++) {
+        par[i] = i;
+    }
+    for (i = 0; i < n; i++) {
+        for (k = 0; k < 3; k++) {
+            co[nco].key = pos_key(&l->s->v[order[i].tri * 3u + (unsigned)k]);
+            co[nco++].tri = order[i].tri;
+        }
+    }
+    qsort(co, nco, sizeof *co, corner_cmp);
+    for (i = 1; i < nco; i++) {
+        if (co[i].key == co[i - 1u].key) {
+            par[tree_root(par, co[i].tri)] = tree_root(par, co[i - 1u].tri);
+        }
+    }
+}
+
+/* Lays the candidates, sheet by sheet, the sheet with the lowest triangle first: a picture laid on another picture
+ * finds it laid already. */
+static void lay_candidates(const Lay *l)
+{
+    ByHeight *order = (ByHeight *)malloc((l->ntri + 1u) * sizeof *order);
+    BySheet *mem = (BySheet *)malloc((l->ntri + 1u) * sizeof *mem);
+    CornerOf *co = (CornerOf *)malloc((l->ntri * 3u + 1u) * sizeof *co);
+    unsigned *par = (unsigned *)malloc((l->ntri + 1u) * sizeof *par);
+    unsigned *first = (unsigned *)malloc((l->ntri + 1u) * sizeof *first);      /* by sheet: where it begins in mem, plus 1 */
+    unsigned i, j, n = 0;
+
+    if (order != NULL && mem != NULL && co != NULL && par != NULL && first != NULL) {
+        for (i = 0; i < l->ntri; i++) {
+            first[i] = 0;
+            if (l->level[i] && l->textured[i]) {
+                order[n].y = l->s->v[i * 3u].y;
+                order[n++].tri = i;
+            }
+        }
+        qsort(order, n, sizeof *order, height_cmp);
+        join_sheets(l, order, n, co, par);
+        for (i = 0; i < n; i++) {
+            mem[i].sheet = tree_root(par, order[i].tri);
+            mem[i].at = i;
+            mem[i].tri = order[i].tri;
+        }
+        qsort(mem, n, sizeof *mem, sheet_cmp);
+        for (i = n; i-- > 0; ) {
+            first[mem[i].sheet] = i + 1u;
+        }
+        for (i = 0; i < n; i++) {
+            const unsigned sheet = tree_root(par, order[i].tri), m0 = first[sheet];
+
+            if (m0 != 0) {              /* (not laid yet) */
+                first[sheet] = 0;
+                for (j = m0; j < n && mem[j].sheet == sheet; j++) {
+                }
+                lay_sheet(l, &mem[m0 - 1u], j - (m0 - 1u));
+            }
+        }
+    }
+    free(order);
+    free(mem);
+    free(co);
+    free(par);
+    free(first);
+}
+
+/* A placed model's floor at the ground's own height (Route 5's gate: the tunnel's floor runs out over the lawn, both at
+ * height 0).  The field shows the model's floor there, whole; here the two took the same depth and the lawn came through
+ * the floor in stripes.  Each level face of a placed model that looks up, with the map's own solid ground under its middle
+ * at its height, is laid over that ground as a picture on the ground is (DECAL_LIFT): its solid faces, and its see-through
+ * ones (the gate's shadow, a ring round its floor at the lawn's height: it came through in streaks). */
+static void lift_floors(const Lay *l)
+{
+    BmapScene *s = l->s;
+    unsigned char *solid = (unsigned char *)calloc(l->ntri > 0 ? l->ntri : 1, 1);       /* 1: solid, 2: see-through */
+    unsigned n = 0, i, t, c, j;
+
+    if (solid == NULL) {
+        return;
     }
     for (i = 0; i < s->nd; i++) {
         const BmapDraw *d = &s->d[i];
 
-        if (d->billboard == 0 && d->tex >= 0 && (unsigned)d->tex < s->nt && d->count >= 3u && d->first % 3 == 0
-            && d->first + d->count <= s->nv) {
-            /* (a cut-out picture: one with a see-through texel) */
-            const BmapTexture *tx = &s->t[d->tex];
-            int cut = 0, q;
-
-            for (q = 0; !cut && q < tx->w * tx->h; q++) {
-                cut = tx->rgba[q * 4 + 3] == 0;
-            }
-            for (t = d->first / 3; cut && t < (d->first + d->count) / 3; t++) {
-                cutc[t] = 1;
-            }
-        }
-
-        if (d->billboard == 0 && d->translucent && !still_pic(s, d) && d->count >= 3u && d->first % 3 == 0
-            && d->first + d->count <= s->nv && s->v[d->first].obj == 0u) {
-            /* (the map's water as it draws it: a see-through, moving sheet of the ground's own mesh) */
-            for (t = d->first / 3; t < (d->first + d->count) / 3; t++) {
-                wsheet[t] = 1;
-            }
-        }
-
-        if (d->billboard == 0 && d->tex >= 0 && !d->translucent && still_pic(s, d) && d->first % 3 == 0 && d->first + d->count <= s->nv
-            && !(grass != NULL && i < ngrass && grass[i])) {
-            for (t = d->first / 3; t < (d->first + d->count) / 3; t++) {
-                textured[t] = 1;
-            }
-        } else if (d->billboard == 0 && d->tex >= 0 && !d->translucent && d->count >= 3u && d->first % 3 == 0
-                   && d->first + d->count <= s->nv && !(grass != NULL && i < ngrass && grass[i]) && s->v[d->first].obj == 0u) {
-            /* (a moving picture of the ground's own mesh, what floats on a pond: laid only on a water sheet, below) */
-            for (t = d->first / 3; t < (d->first + d->count) / 3; t++) {
-                textured[t] = 2;
-            }
-        } else if (getenv("BMAP_NAME_LOG") != NULL && d->tex >= 0 && (unsigned)d->tex < s->nt && d->count >= 3u) {    /* research */
-            fprintf(stderr, "bmap: name no-decal %s billboard %d see-through %d moving %d (uvanim %u) grass %d\n", s->t[d->tex].name,
-                    d->billboard, d->translucent, !still_pic(s, d), (unsigned)d->uvanim, grass != NULL && i < ngrass && grass[i]);
+        if (d->billboard == 0 && d->count >= 3u && d->first % 3 == 0 && d->first + d->count <= s->nv) {
+            memset(&solid[d->first / 3], !d->translucent && d->alpha >= 31u ? 1 : 2, d->count / 3);
         }
     }
-    for (t = 0; t < ntri; t++) {
+    for (t = 0; t < l->ntri; t++) {
         const BmapVertex *v = &s->v[t * 3];
-        int k;
+        const float cx = (v[0].x + v[1].x + v[2].x) / 3.0f, cz = (v[0].z + v[1].z + v[2].z) / 3.0f;
+        int on = 0;
 
-        if (v->obj & 0x80000000u) {    /* (a completed body: nothing is laid on it, and it has thousands of faces) */
-            level[t] = 0;
+        if (!l->level[t] || !solid[t] || (v[0].obj & 0x3FFFFFFFu) == 0u || (v[0].obj & 0x80000000u) || !up_tri(v)) {
             continue;
         }
-        level[t] = (unsigned char)level_tri(v);
-        if (!level[t]) {
-            for (k = 0; k < 3; k++) {
-                keys[nk++] = pos_key(&v[k]);    /* a corner of a wall or a slope */
-            }
-        } else {
-            for (k = 0; k < 3; k++) {
-                x0 = place_minf(x0, v[k].x);
-                x1 = place_maxf(x1, v[k].x);
-                z0 = place_minf(z0, v[k].z);
-                z1 = place_maxf(z1, v[k].z);
+        c = cell_at(l, cx, cz);
+        for (j = l->start[c]; !on && j < l->start[c + 1]; j++) {
+            const BmapVertex *u = &s->v[l->idx[j] * 3u];
+
+            on = l->idx[j] != t && solid[l->idx[j]] == 1 && u[0].obj == 0u && fabsf(u[0].y - v[0].y) <= 0.05f && up_tri(u)
+                 && in_tri_xz(u, cx, cz);
+        }
+        if (on) {
+            BmapVertex *w = &s->v[t * 3];
+
+            w[0].y += DECAL_LIFT;
+            w[1].y += DECAL_LIFT;
+            w[2].y += DECAL_LIFT;
+            n++;
+        }
+    }
+    if (n > 0u && getenv("BMAP_PLACE_LOG") != NULL) {
+        fprintf(stderr, "bmap: %u floor triangles of placed models at the ground's own height laid over it\n", n);
+    }
+    free(solid);
+}
+
+/* (BMAP_NAME_LOG) what still lies a little over a water tile's surface (0.5 to 6 units over the game's height of the
+ * tile), by its picture's name. */
+static void log_over_water(const Lay *l)
+{
+    const BmapScene *s = l->s;
+    unsigned t, q;
+
+    for (t = 0; t < l->ntri; t++) {
+        const BmapVertex *v = &s->v[t * 3];
+        const float mx = (v[0].x + v[1].x + v[2].x) / 3.0f, mz = (v[0].z + v[1].z + v[2].z) / 3.0f;
+        float ty;
+
+        if (!l->level[t] || bmap_tile(s, mx, mz) != BMAP_TILE_WATER || !bmap_tile_height(s, mx, mz, &ty) || v[0].y < ty + 0.5f
+            || v[0].y > ty + DECAL_MAX_H) {
+            continue;
+        }
+        for (q = 0; q < s->nd && !(t * 3u >= s->d[q].first && t * 3u < s->d[q].first + s->d[q].count); q++) {
+        }
+        if (q < s->nd) {
+            fprintf(stderr, "bmap: name over-water %s %.1f over, see-through %d object %d candidate %d\n", decal_name(s, t),
+                    (double)(v[0].y - ty), s->d[q].translucent, (v[0].obj & 0x3FFFFFFFu) != 0u, l->textured[t]);
+        }
+    }
+}
+
+void bmap_lay_decals(BmapScene *s, const unsigned char *grass, unsigned ngrass)
+{
+    Lay l;
+    size_t n;
+
+    memset(&l, 0, sizeof l);
+    l.s = s;
+    l.ntri = s->nv / 3;
+    l.log = getenv("BMAP_NAME_LOG") != NULL;
+    n = l.ntri > 0 ? l.ntri : 1;
+    l.keys = (long long *)malloc((s->nv > 0 ? s->nv : 1) * sizeof *l.keys);
+    l.level = (unsigned char *)calloc(n, 1);
+    l.textured = (unsigned char *)calloc(n, 1);
+    l.wsheet = (unsigned char *)calloc(n, 1);
+    l.cutc = (unsigned char *)calloc(n, 1);
+    if (l.keys != NULL && l.level != NULL && l.textured != NULL && l.wsheet != NULL && l.cutc != NULL) {
+        look_at_draws(&l, grass, ngrass);
+        look_at_triangles(&l);
+        if (l.x1 >= l.x0 && bin_level(&l)) {
+            lay_candidates(&l);
+            lift_floors(&l);
+            if (l.log) {
+                log_over_water(&l);
             }
         }
     }
-    if (x1 < x0) {
-        goto out;
-    }
-    sort_keys(keys, nk);
-    /* the level triangles binned by the cells they cover */
-    gw = (int)((x1 - x0) / DECAL_CELL) + 1;
-    gh = (int)((z1 - z0) / DECAL_CELL) + 1;
-    start = (unsigned *)calloc((size_t)gw * gh + 1, sizeof *start);
-    fill = (unsigned *)calloc((size_t)gw * gh + 1, sizeof *fill);
-    if (start == NULL || fill == NULL) {
-        goto out;
-    }
-    {
-        int pass;
-
-        for (pass = 0; pass < 2; pass++) {
-            for (t = 0; t < ntri; t++) {
-                const BmapVertex *v = &s->v[t * 3];
-                int cx0, cx1, cz0, cz1, cx, cz;
-
-                if (!level[t]) {
-                    continue;
-                }
-                cx0 = (int)((place_minf(v[0].x, place_minf(v[1].x, v[2].x)) - x0) / DECAL_CELL);
-                cx1 = (int)((place_maxf(v[0].x, place_maxf(v[1].x, v[2].x)) - x0) / DECAL_CELL);
-                cz0 = (int)((place_minf(v[0].z, place_minf(v[1].z, v[2].z)) - z0) / DECAL_CELL);
-                cz1 = (int)((place_maxf(v[0].z, place_maxf(v[1].z, v[2].z)) - z0) / DECAL_CELL);
-                for (cz = cz0; cz <= cz1; cz++) {
-                    for (cx = cx0; cx <= cx1; cx++) {
-                        unsigned c = (unsigned)(cz * gw + cx);
-
-                        if (pass == 0) {
-                            start[c + 1]++;
-                        } else {
-                            idx[start[c] + fill[c]++] = t;
-                        }
-                    }
-                }
-            }
-            if (pass == 0) {
-                unsigned c;
-
-                for (c = 0; c < (unsigned)(gw * gh); c++) {
-                    start[c + 1] += start[c];
-                }
-                idx = (unsigned *)malloc((start[gw * gh] > 0 ? start[gw * gh] : 1) * sizeof *idx);
-                if (idx == NULL) {
-                    goto out;
-                }
-            }
-        }
-    }
-    /* (the candidates, the lowest first) */
-    order = (unsigned *)malloc((ntri > 0 ? ntri : 1) * sizeof *order);
-    if (order == NULL) {
-        goto out;
-    }
-    for (t = 0; t < ntri; t++) {
-        if (level[t] && textured[t]) {
-            order[norder++] = t;
-        }
-    }
-    g_sort_v = s->v;
-    qsort(order, norder, sizeof *order, tri_y_cmp);
-    {
-        /* The sheets: candidates joined by shared corners (the triangles of one flat piece of the mesh: a path's edge
-         * strip, a rug).  A sheet of a solid picture is laid as one piece or not at all: it is ground or a floor,
-         * and laid a triangle at a time, each on what lay under its own middle, the triangles of one piece ended at
-         * different heights and the far ground showed through the slit between them (Route 5's path by the gate).
-         * A sheet of a cut-out picture is laid triangle by triangle (below). */
-        typedef struct { long long key; unsigned tri; } CornerOf;
-        CornerOf *co = (CornerOf *)malloc((norder * 3u + 1u) * sizeof *co);
-        unsigned *par = (unsigned *)malloc((ntri > 0 ? ntri : 1) * sizeof *par);
-        unsigned *mem = (unsigned *)malloc((norder + 1u) * sizeof *mem);
-        unsigned *mstart = (unsigned *)malloc((ntri > 0 ? ntri : 1) * sizeof *mstart);
-        unsigned char *done = (unsigned char *)calloc(ntri > 0 ? ntri : 1, 1);
-        unsigned q, nco = 0;
-
-        if (co != NULL && par != NULL && mem != NULL && mstart != NULL && done != NULL) {
-            for (t = 0; t < ntri; t++) {
-                par[t] = t;
-                mstart[t] = 0xFFFFFFFFu;
-            }
-            for (i = 0; i < norder; i++) {
-                int k;
-
-                for (k = 0; k < 3; k++) {
-                    co[nco].key = pos_key(&s->v[order[i] * 3u + (unsigned)k]);
-                    co[nco++].tri = order[i];
-                }
-            }
-            qsort(co, nco, sizeof *co, corner_cmp);
-            for (q = 1; q < nco; q++) {
-                if (co[q].key == co[q - 1u].key) {
-                    par[tree_root(par, co[q].tri)] = tree_root(par, co[q - 1u].tri);
-                }
-            }
-            for (i = 0; i < norder; i++) {
-                (void)tree_root(par, order[i]);     /* (every path flat: par[t] is the sheet from here on) */
-                mem[i] = order[i];
-            }
-            for (i = 0; i < norder; i++) {
-                par[order[i]] = tree_root(par, order[i]);
-            }
-            g_sort_root = par;
-            qsort(mem, norder, sizeof *mem, tri_root_cmp);
-            for (i = 0; i < norder; i++) {
-                if (mstart[par[mem[i]]] == 0xFFFFFFFFu) {
-                    mstart[par[mem[i]]] = i;
-                }
-            }
-            /* lowest first: a picture laid on another picture finds it laid already */
-            for (i = 0; i < norder; i++) {
-                const unsigned r = par[order[i]];
-                unsigned m0, m1, nok = 0;
-                float lo = 1e30f, hi = -1e30f;
-                int water = 0;
-
-                if (done[r]) {
-                    continue;
-                }
-                done[r] = 1;
-                m0 = mstart[r];
-                for (m1 = m0; m1 < norder && par[mem[m1]] == r; m1++) {
-                    float best;
-                    int w = 0;
-
-                    if (decal_target(s, mem[m1], textured, wsheet, keys, nk, start, idx, x0, z0, gw, &best, &w)) {
-                        nok++;
-                        lo = place_minf(lo, best);
-                        hi = place_maxf(hi, best);
-                        water |= w;
-                    }
-                }
-                if (cutc[mem[m0]]) {
-                    /* a cut-out picture (flowers, blades, the shore's foam, a shadow): each triangle on the ground
-                     * under it, as it lies over ground of several heights; a gap between two of them does not show */
-                    for (q = m0; q < m1; q++) {
-                        float best;
-                        int w = 0, k;
-
-                        if (!decal_target(s, mem[q], textured, wsheet, keys, nk, start, idx, x0, z0, gw, &best, &w)) {
-                            continue;
-                        }
-                        if (getenv("BMAP_NAME_LOG") != NULL && w) {     /* research */
-                            fprintf(stderr, "bmap: name on-water %s class %d tris 1 from %.1f onto %.1f\n", decal_name(s, mem[q]),
-                                    textured[mem[q]], (double)s->v[mem[q] * 3u].y, (double)best);
-                        }
-                        for (k = 0; k < 3; k++) {
-                            s->v[mem[q] * 3u + (unsigned)k].y = best + DECAL_LIFT;
-                        }
-                        nlaid++;
-                    }
-                } else if (nok == m1 - m0 && hi - lo <= 0.05f) {
-                    if (getenv("BMAP_NAME_LOG") != NULL && water) {     /* research */
-                        fprintf(stderr, "bmap: name on-water %s class %d tris %u from %.1f onto %.1f\n", decal_name(s, mem[m0]),
-                                textured[mem[m0]], m1 - m0, (double)s->v[mem[m0] * 3u].y, (double)lo);
-                    }
-                    for (q = m0; q < m1; q++) {
-                        int k;
-
-                        for (k = 0; k < 3; k++) {
-                            s->v[mem[q] * 3u + (unsigned)k].y = lo + DECAL_LIFT;
-                        }
-                        nlaid++;
-                    }
-                } else if (nok > 0u && getenv("BMAP_NAME_LOG") != NULL) {   /* research: a sheet the old rule tore */
-                    fprintf(stderr, "bmap: name sheet-kept %s tris %u of them %u had a surface under them (%.1f..%.1f), at %.0f %.1f %.0f\n",
-                            decal_name(s, mem[m0]), m1 - m0, nok, (double)lo, (double)hi, (double)s->v[mem[m0] * 3u].x,
-                            (double)s->v[mem[m0] * 3u].y, (double)s->v[mem[m0] * 3u].z);
-                }
-            }
-        }
-        free(co);
-        free(par);
-        free(mem);
-        free(mstart);
-        free(done);
-    }
-    if (start != NULL && idx != NULL) {
-        /* A placed model's floor at the ground's own height (Route 5's gate: the tunnel's floor runs out over the
-         * lawn, both at height 0).  The field shows the model's floor there, whole; here the two took the same
-         * depth and the lawn came through the floor in stripes.  Each level face of a placed model that looks up,
-         * with the map's own solid ground under its middle at its height, is laid over that ground as a picture on
-         * the ground is (DECAL_LIFT): its solid faces, and its see-through ones (the gate's shadow, a ring round its
-         * floor at the lawn's height: it came through in streaks). */
-        unsigned char *solid = (unsigned char *)calloc(ntri > 0 ? ntri : 1, 1);
-        unsigned nfloor = 0;
-
-        for (i = 0; solid != NULL && i < s->nd; i++) {
-            const BmapDraw *d = &s->d[i];
-
-            if (d->billboard == 0 && d->count >= 3u && d->first % 3 == 0 && d->first + d->count <= s->nv) {
-                for (t = d->first / 3; t < (d->first + d->count) / 3; t++) {
-                    solid[t] = !d->translucent && d->alpha >= 31u ? 1 : 2;     /* (2: see-through) */
-                }
-            }
-        }
-        for (t = 0; solid != NULL && t < ntri; t++) {
-            BmapVertex *v = &s->v[t * 3];
-            const float cx = (v[0].x + v[1].x + v[2].x) / 3.0f, cz = (v[0].z + v[1].z + v[2].z) / 3.0f;
-            unsigned c, j;
-            int k, on = 0;
-
-            if (!level[t] || !solid[t] || (v[0].obj & 0x3FFFFFFFu) == 0u || (v[0].obj & 0x80000000u) || !up_tri(v)) {
-                continue;
-            }
-            c = (unsigned)((int)((cz - z0) / DECAL_CELL) * gw + (int)((cx - x0) / DECAL_CELL));
-            for (j = start[c]; !on && j < start[c + 1]; j++) {
-                const BmapVertex *u = &s->v[idx[j] * 3u];
-
-                on = idx[j] != t && solid[idx[j]] == 1 && u[0].obj == 0u && fabsf(u[0].y - v[0].y) <= 0.05f && up_tri(u)
-                     && in_tri_xz(u, cx, cz);
-            }
-            if (on) {
-                for (k = 0; k < 3; k++) {
-                    v[k].y += DECAL_LIFT;
-                }
-                nfloor++;
-            }
-        }
-        if (nfloor > 0u && getenv("BMAP_PLACE_LOG") != NULL) {
-            fprintf(stderr, "bmap: %u floor triangles of placed models at the ground's own height laid over it\n", nfloor);
-        }
-        free(solid);
-    }
-    (void)nlaid;
-    if (getenv("BMAP_NAME_LOG") != NULL) {
-        /* research: what still lies a little over a water tile's surface (0.5 to 6 units over the game's height
-         * of the tile), by its picture's name */
-        for (t = 0; t < ntri; t++) {
-            const BmapVertex *v = &s->v[t * 3];
-            const float mx = (v[0].x + v[1].x + v[2].x) / 3.0f, mz = (v[0].z + v[1].z + v[2].z) / 3.0f;
-            float ty;
-            unsigned q;
-
-            if (!level[t] || (v[0].obj & 0x80000000u) || bmap_tile(s, mx, mz) != BMAP_TILE_WATER || !bmap_tile_height(s, mx, mz, &ty)
-                || v[0].y < ty + 0.5f || v[0].y > ty + DECAL_MAX_H) {
-                continue;
-            }
-            for (q = 0; q < s->nd; q++) {
-                if (t * 3u >= s->d[q].first && t * 3u < s->d[q].first + s->d[q].count) {
-                    fprintf(stderr, "bmap: name over-water %s %.1f over, see-through %d object %d candidate %d\n",
-                            s->d[q].tex >= 0 && (unsigned)s->d[q].tex < s->nt && s->t[s->d[q].tex].name[0] ? s->t[s->d[q].tex].name : "-",
-                            (double)(v[0].y - ty), s->d[q].translucent, (v[0].obj & 0x3FFFFFFFu) != 0u, textured[t]);
-                    break;
-                }
-            }
-        }
-    }
-out:
-    free(keys);
-    free(level);
-    free(textured);
-    free(wsheet);
-    free(cutc);
-    free(start);
-    free(fill);
-    free(idx);
-    free(order);
+    free(l.keys);
+    free(l.level);
+    free(l.textured);
+    free(l.wsheet);
+    free(l.cutc);
+    free(l.start);
+    free(l.idx);
 }

@@ -4,6 +4,7 @@
  */
 
 #include "battle.h"
+#include "game_addr.h"
 
 extern u32 POKE_TOOL_GetPartyValue(struct PokemonParam *pp, u32 paramId, u32 arg)
     __attribute__((weak));                                    /* 0x02017E1C */
@@ -18,7 +19,7 @@ int bt_debug_on(void)
     return g_debug;
 }
 
-#define DS_GBTLVEFF 0x0220AF20u
+#define DS_GBTLVEFF GA_OV094_EFF
 
 static Bt g_bt;
 static int g_bt_ok;

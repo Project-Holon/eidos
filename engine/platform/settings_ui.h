@@ -1,7 +1,7 @@
 /*
  * engine/platform/settings_ui.h -- the settings screen's model: tabs, rows,
  * navigation and text.  No drawing and no game calls: the screen itself
- * (stubs/ov/patch_ov088_*.c, docs/settings-design.md) asks this module what
+ * (stubs/ov/patch_ov088_*.c, docs/archive/settings-design.md) asks this module what
  * to show and tells it which buttons were pressed.
  *
  * Layout of the screen: two levels, like the game's own Options screen.

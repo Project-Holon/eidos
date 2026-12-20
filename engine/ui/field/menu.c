@@ -3,6 +3,7 @@
  */
 
 #include "field.h"
+#include "../key_move.h"
 
 /* The game system's global and the accessors the recipes call. */
 extern void *GAME_DATA_GetMyParty(const void *gd) WEAK;
@@ -342,105 +343,152 @@ static void menu_places(EidosUiCtx *c, int n, const int *slot_of, int np, UiFiel
     }
 }
 
-static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
-{
+static const char *const hints[] = { "X", "Close", "A", "Open", "Arrows", "Move" };
+
+/* One frame of the menu: the game's, its buttons, the party beside them, what was clicked. */
+typedef struct {
+    EidosUiCtx *c;
+    EidosUiView *view;
+    const EidosUiFrame *in;
     FieldNow f;
-    int cw = c->canvas->w, ch = c->canvas->h;
-    u8 *menu;
-    int layout, ready, i, n = 0, sel = -1, hover_any = 0;
-    int slot_of[6], btn_of[6];
-    char label[6][40];
-    PartyLine party[6];
-    int np;
-    int colw, colx, bh, gap = 4, avail, top;
-    int px, py, pw;
-    int click_slot = -1, click_party = -1, in_panel = 0, hint = -1;
-    EidosUiRect col_rect, party_rect;
-    UiFieldMenuLayout fl;
-    const UiThemeOps *theme = ui_theme_active();
-    static const char *const hints[] = { "X", "Close", "A", "Open", "Arrows", "Move" };
+    u8 *menu;                           /* the game's menu (FieldMenu) */
+    int ready;                          /* it waits for a choice */
+    int n;                              /* how many buttons */
+    int sel;                            /* the slot the game's cursor is on, or -1 */
+    int slot_of[6];                     /* each button's slot and its icon */
+    char label[6][40];                  /* its words */
+    PartyLine party[6];                 /* the party, and how many */
+    int click_slot;                     /* the slot clicked (6: back), or -1 */
+    int click_party;                    /* the Pokemon clicked, or -1 */
+    int hint;                           /* the key of the bar clicked, or -1 (-2: the Title screen button) */
+    EidosUiRect col_rect;               /* the buttons' area */
+    EidosUiRect party_rect;             /* the party's */
+    UiFieldMenuLayout fl;               /* the places */
+    const UiThemeOps *theme;
+    int cw, ch, btn_of[6], np, colw, colx, bh, gap, top, px, py, pw;
+} MenuFrame;
 
-    view->mode = EIDOS_VIEW_WORLD;
-    view->hide_2d = 1;          /* the game's own empty message frame     */
-    view->no_fade = 1;          /* a fade from here opens an app over it  */
-    view->keep_world = 1;
-    g_menu_frame_open++;
-    g_field_menu_last_frame = in->frame;
-    if (!field_now(&f) || f.panel == NULL) {
-        return;
-    }
-    /* back from an app that closed the field (the Bag, the trainer card):
-     * until the field runs again its 3D is empty (the sky's clear colour),
-     * so the last picture of the field stands, and is not kept from */
-    {
-        /* the game fades its own screen in from black as the field comes
-         * back (master brightness, BLDY): its 3D may still be empty then */
-        u32 mb = bw_io_read16(0x0400006Cu);
-        int faded = ((mb >> 14) & 3u) == 2u && (mb & 0x1Fu) != 0u;
+static void keys_places(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    u8 *menu = mf->menu;
+    const int n = mf->n;
+    int i;
+    /* a theme's places: the nearest button in the arrow's direction */
+    u32 k = eidos_ui_keys_pressed();
+    int dx, dy;
 
-        if (f.main_state != 1 || faded) {
-            view->hold_world = 1;
-            view->keep_world = 0;
+    eidos_ui_take_keys(UI_KEY_ARROWS);
+    if (ui_key_arrow(k, &dx, &dy)) {
+        int at = menu[0x1E] + 2 * menu[0x1F], pos = -1, best;
+
+        menu_places(c, n, mf->slot_of, 0, &mf->fl);
+        for (i = 0; i < n; i++) {
+            if (mf->slot_of[i] == at) {
+                pos = i;
+            }
+        }
+        best = pos < 0 ? 0 : ui_key_nearest(mf->fl.btn, NULL, n, pos, dx, dy, 2, 0);
+        if (best >= 0) {
+            menu[0x1E] = (u8)(mf->slot_of[best] & 1);
+            menu[0x1F] = (u8)(mf->slot_of[best] >> 1);
+            wr32(menu, 0x24, 1);                  /* cursorDirty      */
+            wr32(menu, 0x2C, 1);                  /* keyCursorActive  */
+            eidos_ui_sound(0x548);  /* SE_FIELD_MENU_MOVE */
+            mf->sel = mf->slot_of[best];
         }
     }
-    menu = f.panel;
-    layout = menu[0x21];
-    (void)layout;
-    ready = rd32(menu, 0x0C) == 3 && f.sstate == 0;
+}
 
+/* The buttons one under the other. */
+static void keys_column(MenuFrame *mf)
+{
+    u8 *menu = mf->menu;
+    const int n = mf->n;
+    int i;
+    u32 k = eidos_ui_keys_pressed();
+
+    eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
+    if (k & (BW_KEY_UP | BW_KEY_DOWN)) {
+        int pos = -1, to;
+
+        /* from the game's cursor slot, shown or not (the first key
+         * moves at once instead of only showing the cursor) */
+        int at = menu[0x1E] + 2 * menu[0x1F];
+
+        for (i = 0; i < n; i++) {
+            if (mf->slot_of[i] == at) {
+                pos = i;
+            }
+        }
+        to = pos < 0 ? 0 : pos + ((k & BW_KEY_UP) ? -1 : 1);
+        if (to >= 0 && to < n && to != pos) {
+            /* FieldMenu.cursorCol / cursorRow: slot = col + 2 * row
+             * (FIELD_MENU_GetSlotIndex); FIELD_MENU_UpdateSelection
+             * picks selectedItem from them on the game's next frame */
+            menu[0x1E] = (u8)(mf->slot_of[to] & 1);
+            menu[0x1F] = (u8)(mf->slot_of[to] >> 1);
+            wr32(menu, 0x24, 1);                  /* cursorDirty      */
+            wr32(menu, 0x2C, 1);                  /* keyCursorActive  */
+            eidos_ui_sound(0x548);  /* SE_FIELD_MENU_MOVE */
+            mf->sel = mf->slot_of[to];
+        }
+    }
+}
+
+static int menu_leaving(MenuFrame *mf)
+{
+    const EidosUiFrame *in = mf->in;
+    u8 *menu = mf->menu;
     /* The bottom screen's own animations (the back button, the pressed
      * icon) are not shown here: the menu skips the back button's, and once it is
      * leaving it is not drawn, so a close or a choice takes effect at
      * once.  FieldMenu.state (+0x0C): 4 back anim, 5 decide, 6 press anim,
      * 7 / 8 notify, 9 slide out, 10 done. */
-    {
-        u32 st = rd32(menu, 0x0C);
+    u32 st = rd32(menu, 0x0C);
 
-        if (st == 4) {
-            wr32(menu, 0x0C, 5);           /* BACK_ANIM -> DECIDE        */
-            g_menu_closing = 1;
-        }
-        if (st >= 4) {
-            g_menu_shown = 0;
-            if (g_menu_closing) {
-                /* back to the field: the menu fades out at once, the
-                 * dimming with it; the next opening eases in again */
-                if (!g_menu_leaving) {
-                    eidos_ui_crossfade();
-                }
-                g_scrim = 0;
-            } else {
-                /* opening an app: the menu's last picture stays until the
-                 * app is up and crossfades from it */
-                eidos_ui_hold_canvas();
+    if (st == 4) {
+        wr32(menu, 0x0C, 5);           /* BACK_ANIM -> DECIDE        */
+        g_menu_closing = 1;
+    }
+    if (st >= 4) {
+        g_menu_shown = 0;
+        if (g_menu_closing) {
+            /* back to the field: the menu fades out at once, the
+             * dimming with it; the next opening eases in again */
+            if (!g_menu_leaving) {
+                eidos_ui_crossfade();
             }
-            g_menu_leaving = 1;
-            return;
-        }
-        if (g_menu_leaving && !g_menu_closing) {
-            g_menu_back_frame = in->frame;  /* back from an app */
-        }
-        g_menu_leaving = 0;
-        g_menu_closing = 0;
-        /* Back from an app: one app may open the next at once (the party
-         * list, then the summary to forget a move, then the list again),
-         * passing through the menu for a few frames.  The app's last
-         * picture stands that long, so the menu does not flash in between;
-         * a menu the player came back to shows after. */
-        if (in->frame - g_menu_back_frame < MENU_BACK_HOLD) {
+            g_scrim = 0;
+        } else {
+            /* opening an app: the menu's last picture stays until the
+             * app is up and crossfades from it */
             eidos_ui_hold_canvas();
-            return;
         }
+        g_menu_leaving = 1;
+        return 1;
     }
-    {
-        /* the world steps back a little while the menu is up, easing in
-         * when it opens from the field; back from an app it is already
-         * there, so the world does not light up and dim again */
-        if (g_scrim < 90) {
-            g_scrim = g_scrim + 12 > 90 ? 90 : g_scrim + 12;
-        }
-        ui_fill(c, 0, 0, cw, ch, 0x000008u, g_scrim);
+    if (g_menu_leaving && !g_menu_closing) {
+        g_menu_back_frame = in->frame;  /* back from an app */
     }
+    g_menu_leaving = 0;
+    g_menu_closing = 0;
+    /* Back from an app: one app may open the next at once (the party
+     * list, then the summary to forget a move, then the list again),
+     * passing through the menu for a few frames.  The app's last
+     * picture stands that long, so the menu does not flash in between;
+     * a menu the player came back to shows after. */
+    if (in->frame - g_menu_back_frame < MENU_BACK_HOLD) {
+        eidos_ui_hold_canvas();
+        return 1;
+    }
+    return 0;
+}
+
+static void menu_slots(MenuFrame *mf)
+{
+    u8 *menu = mf->menu;
+    int i;
 
     /* Which slots hold a button, and which one the game's cursor is on. */
     for (i = 0; i < 6; i++) {
@@ -448,19 +496,19 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         u32 id = rd32(it, 8);
 
         if (rd32(it, 0) != 0 && id >= 1 && id <= 6) {
-            slot_of[n] = i;
-            btn_of[n] = (int)id;
-            n++;
+            mf->slot_of[mf->n] = i;
+            mf->btn_of[mf->n] = (int)id;
+            mf->n++;
         }
     }
     /* The menu opens on the entry used last (the first one, POKEMON, when
      * there is none yet), its cursor shown. */
-    if (ready && n > 0 && !g_menu_primed) {
-        int want = slot_of[0];
+    if (mf->ready && mf->n > 0 && !g_menu_primed) {
+        int want = mf->slot_of[0];
 
         g_menu_primed = 1;
-        for (i = 0; i < n; i++) {
-            if (slot_of[i] == g_menu_last_slot) {
+        for (i = 0; i < mf->n; i++) {
+            if (mf->slot_of[i] == g_menu_last_slot) {
                 want = g_menu_last_slot;
             }
         }
@@ -472,110 +520,49 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     /* the cursor's slot from cursorCol / cursorRow, which a move (the
      * game's or ours) sets at once; selectedItem follows a frame later */
     if (rd32(menu, 0x2C) != 0 && menu[0x1E] + 2 * menu[0x1F] < 6) {
-        sel = menu[0x1E] + 2 * menu[0x1F];
+        mf->sel = menu[0x1E] + 2 * menu[0x1F];
         if (g_menu_primed) {
-            g_menu_last_slot = sel;
+            g_menu_last_slot = mf->sel;
         }
     }
-    /* The keys follow the column the buttons are drawn in: up and down go
-     * to the previous and next button in it (the game's own cursor, moved
-     * the way FIELD_MENU_MoveCursor moves it, with its sound), left and
-     * right do nothing. */
-    if (ready && n > 0 && theme->field_menu_layout != NULL) {
-        /* a theme's places: the nearest button in the arrow's direction */
-        u32 k = eidos_ui_keys_pressed();
-        int dx = (k & BW_KEY_RIGHT) ? 1 : (k & BW_KEY_LEFT) ? -1 : 0;
-        int dy = dx != 0 ? 0 : (k & BW_KEY_DOWN) ? 1 : (k & BW_KEY_UP) ? -1 : 0;
+}
 
-        eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
-        if (dx != 0 || dy != 0) {
-            int at = menu[0x1E] + 2 * menu[0x1F], pos = -1, best = -1, cost = 0;
+static void menu_labels(MenuFrame *mf)
+{
+    u8 *menu = mf->menu;
+    const int n = mf->n;
+    int i;
 
-            menu_places(c, n, slot_of, 0, &fl);
-            for (i = 0; i < n; i++) {
-                if (slot_of[i] == at) {
-                    pos = i;
-                }
-            }
-            if (pos < 0) {
-                best = 0;
-            } else {
-                for (i = 0; i < n; i++) {
-                    int ex = (fl.btn[i].x + fl.btn[i].w / 2) - (fl.btn[pos].x + fl.btn[pos].w / 2);
-                    int ey = (fl.btn[i].y + fl.btn[i].h / 2) - (fl.btn[pos].y + fl.btn[pos].h / 2);
-                    int along = ex * dx + ey * dy, across = ex * dy + ey * dx, v;
-
-                    if (i == pos || along <= 0) {
-                        continue;
-                    }
-                    v = along + 2 * (across < 0 ? -across : across);
-                    if (best < 0 || v < cost) {
-                        best = i;
-                        cost = v;
-                    }
-                }
-            }
-            if (best >= 0) {
-                menu[0x1E] = (u8)(slot_of[best] & 1);
-                menu[0x1F] = (u8)(slot_of[best] >> 1);
-                wr32(menu, 0x24, 1);                  /* cursorDirty      */
-                wr32(menu, 0x2C, 1);                  /* keyCursorActive  */
-                eidos_ui_sound(0x548);  /* SE_FIELD_MENU_MOVE */
-                sel = slot_of[best];
-            }
-        }
-    } else if (ready && n > 0) {
-        u32 k = eidos_ui_keys_pressed();
-
-        eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
-        if (k & (BW_KEY_UP | BW_KEY_DOWN)) {
-            int pos = -1, to;
-
-            /* from the game's cursor slot, shown or not (the first key
-             * moves at once instead of only showing the cursor) */
-            int at = menu[0x1E] + 2 * menu[0x1F];
-
-            for (i = 0; i < n; i++) {
-                if (slot_of[i] == at) {
-                    pos = i;
-                }
-            }
-            to = pos < 0 ? 0 : pos + ((k & BW_KEY_UP) ? -1 : 1);
-            if (to >= 0 && to < n && to != pos) {
-                /* FieldMenu.cursorCol / cursorRow: slot = col + 2 * row
-                 * (FIELD_MENU_GetSlotIndex); FIELD_MENU_UpdateSelection
-                 * picks selectedItem from them on the game's next frame */
-                menu[0x1E] = (u8)(slot_of[to] & 1);
-                menu[0x1F] = (u8)(slot_of[to] >> 1);
-                wr32(menu, 0x24, 1);                  /* cursorDirty      */
-                wr32(menu, 0x2C, 1);                  /* keyCursorActive  */
-                eidos_ui_sound(0x548);  /* SE_FIELD_MENU_MOVE */
-                sel = slot_of[to];
-            }
-        }
-    }
     /* The labels are the game's own text (bank 34), the player's name for
      * the trainer card. */
     for (i = 0; i < n; i++) {
         static const u8 msg_of[7] = { 7, 2, 1, 3, 4, 5, 6 };
 
-        label[i][0] = '\0';
-        if (btn_of[i] == 4) {
+        mf->label[i][0] = '\0';
+        if (mf->btn_of[i] == 4) {
             u8 *ms = rdp(menu, 0x18);
 
             if (ms != NULL && MYSTATUS_GetName != NULL) {
-                (void)ui_utf8(MYSTATUS_GetName(ms), 16, label[i], 40, UI_TEXT_LINES);
+                (void)ui_utf8(MYSTATUS_GetName(ms), 16, mf->label[i], 40, UI_TEXT_LINES);
             }
         } else {
-            msg_text(34, msg_of[btn_of[i]], label[i], 40);
+            msg_text(34, msg_of[mf->btn_of[i]], mf->label[i], 40);
         }
-        if (label[i][0] == '\0') {
+        if (mf->label[i][0] == '\0') {
             static const char *const dflt[7] = { "", "POKeMON", "POKeDEX", "BAG", "",
                                                  "SAVE", "OPTIONS" };
 
-            snprintf(label[i], 40, "%s", ui_tr(dflt[btn_of[i]]));
+            snprintf(mf->label[i], 40, "%s", ui_tr(dflt[mf->btn_of[i]]));
         }
     }
+}
+
+static void menu_icons(MenuFrame *mf)
+{
+    const EidosUiFrame *in = mf->in;
+    const int n = mf->n, sel = mf->sel;
+    int i;
+
     /* The icons: taken from the game's sprites once the menu has settled;
      * the lit button's picture may be mid-animation, so it is taken again
      * once that button is no longer lit. */
@@ -586,9 +573,9 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         int need = 0;
 
         for (i = 0; i < n; i++) {
-            const MenuIcon *ic = &g_icons[btn_of[i]];
+            const MenuIcon *ic = &g_icons[mf->btn_of[i]];
 
-            if (!ic->ok || (ic->lit && slot_of[i] != sel)) {
+            if (!ic->ok || (ic->lit && mf->slot_of[i] != sel)) {
                 need = 1;
             }
         }
@@ -596,10 +583,10 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             eidos_ui_want_objs(1);
         }
     }
-    if (ready && in->objs_rgba[1] != NULL) {
+    if (mf->ready && in->objs_rgba[1] != NULL) {
         for (i = 0; i < n; i++) {
-            int s = slot_of[i];
-            MenuIcon *ic = &g_icons[btn_of[i]];
+            int s = mf->slot_of[i];
+            MenuIcon *ic = &g_icons[mf->btn_of[i]];
 
             if (!ic->ok || (ic->lit && s != sel)) {
                 icon_grab(ic, in->objs_rgba[1], k_slot_x[s] + 2, k_slot_y[s] + 2);
@@ -607,73 +594,89 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
         }
     }
+}
 
+static int menu_shown(MenuFrame *mf)
+{
+    const int n = mf->n;
+    int i;
     /* The panels show once the game's menu has settled and every icon is
      * cut from it, and then fade in together (the first opening of a
      * session waits the few frames the game's menu takes to slide in). */
-    {
-        int all = n > 0;
+    int all = n > 0;
 
-        for (i = 0; i < n; i++) {
-            if (!g_icons[btn_of[i]].ok) {
-                all = 0;
-            }
-        }
-        if (!all) {
-            g_menu_shown = 0;
-            return;
-        }
-        if (!g_menu_shown) {
-            g_menu_shown = 1;
-            if (g_menu_frame_open > 1) {
-                eidos_ui_crossfade();
-            }
+    for (i = 0; i < n; i++) {
+        if (!g_icons[mf->btn_of[i]].ok) {
+            all = 0;
         }
     }
+    if (!all) {
+        g_menu_shown = 0;
+        return 1;
+    }
+    if (!g_menu_shown) {
+        g_menu_shown = 1;
+        if (g_menu_frame_open > 1) {
+            eidos_ui_crossfade();
+        }
+    }
+    return 0;
+}
+
+static void menu_layout(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const int cw = mf->cw, ch = mf->ch, n = mf->n, gap = mf->gap;
+    const UiThemeOps *theme = mf->theme;
+    int i, avail;
 
     /* Layout. */
-    colw = ui_clamp(cw * 30 / 100, 118, 168);
-    colx = cw - colw - 8;
+    mf->colw = ui_clamp(cw * 30 / 100, 118, 168);
+    mf->colx = cw - mf->colw - 8;
     avail = ch - ui_bar_h(c) - 16;
-    bh = n > 0 ? (avail - (n - 1) * gap) / n : 30;
-    bh = ui_clamp(bh, 24, 44);
-    top = 8 + (avail - (n * bh + (n - 1) * gap)) / 2;
-    if (top < 8) {
-        top = 8;
+    mf->bh = n > 0 ? (avail - (n - 1) * gap) / n : 30;
+    mf->bh = ui_clamp(mf->bh, 24, 44);
+    mf->top = 8 + (avail - (n * mf->bh + (n - 1) * gap)) / 2;
+    if (mf->top < 8) {
+        mf->top = 8;
     }
-    col_rect.x = colx - 10;
-    col_rect.y = 0;
-    col_rect.w = colw + 18;
-    col_rect.h = ch - ui_bar_h(c);
+    mf->col_rect.x = mf->colx - 10;
+    mf->col_rect.y = 0;
+    mf->col_rect.w = mf->colw + 18;
+    mf->col_rect.h = ch - ui_bar_h(c);
 
-    np = read_party(&f, party, 6);
-    menu_places(c, n, slot_of, np, &fl);
-    px = fl.party_x;
-    py = fl.party_y;
-    pw = fl.party_w;
-    party_rect.x = px;
-    party_rect.y = py;
-    party_rect.w = pw;
-    party_rect.h = 22 + np * fl.party_pitch;
+    mf->np = read_party(&mf->f, mf->party, 6);
+    menu_places(c, n, mf->slot_of, mf->np, &mf->fl);
+    mf->px = mf->fl.party_x;
+    mf->py = mf->fl.party_y;
+    mf->pw = mf->fl.party_w;
+    mf->party_rect.x = mf->px;
+    mf->party_rect.y = mf->py;
+    mf->party_rect.w = mf->pw;
+    mf->party_rect.h = 22 + mf->np * mf->fl.party_pitch;
     if (theme->field_menu_layout != NULL && n > 0) {
         /* the buttons' own area (a click in it is not a click outside) */
-        int x0 = fl.btn[0].x, y0 = fl.btn[0].y, x1 = x0 + fl.btn[0].w, y1 = y0 + fl.btn[0].h;
+        int x0 = mf->fl.btn[0].x, y0 = mf->fl.btn[0].y, x1 = x0 + mf->fl.btn[0].w, y1 = y0 + mf->fl.btn[0].h;
 
         for (i = 1; i < n; i++) {
-            x0 = fl.btn[i].x < x0 ? fl.btn[i].x : x0;
-            y0 = fl.btn[i].y < y0 ? fl.btn[i].y : y0;
-            x1 = fl.btn[i].x + fl.btn[i].w > x1 ? fl.btn[i].x + fl.btn[i].w : x1;
-            y1 = fl.btn[i].y + fl.btn[i].h > y1 ? fl.btn[i].y + fl.btn[i].h : y1;
+            x0 = mf->fl.btn[i].x < x0 ? mf->fl.btn[i].x : x0;
+            y0 = mf->fl.btn[i].y < y0 ? mf->fl.btn[i].y : y0;
+            x1 = mf->fl.btn[i].x + mf->fl.btn[i].w > x1 ? mf->fl.btn[i].x + mf->fl.btn[i].w : x1;
+            y1 = mf->fl.btn[i].y + mf->fl.btn[i].h > y1 ? mf->fl.btn[i].y + mf->fl.btn[i].h : y1;
         }
-        col_rect.x = x0 - 6;
-        col_rect.y = y0 - 6;
-        col_rect.w = x1 - x0 + 12;
-        col_rect.h = y1 - y0 + 12;
+        mf->col_rect.x = x0 - 6;
+        mf->col_rect.y = y0 - 6;
+        mf->col_rect.w = x1 - x0 + 12;
+        mf->col_rect.h = y1 - y0 + 12;
     }
+}
 
-    if (theme->field_menu_backdrop != NULL) {
-        theme->field_menu_backdrop(c, &fl);
-    }
+static void menu_party(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const int np = mf->np, px = mf->px, py = mf->py, pw = mf->pw;
+    int i;
+
     /* The party (the game's data; a click on a row opens the party list). */
     {
         char cnt[16];
@@ -682,19 +685,19 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         ui_header(c, px, py, pw, ui_tr("PARTY"), NULL, cnt, UI_SKY);
     }
     for (i = 0; i < np; i++) {
-        const PartyLine *l = &party[i];
+        const PartyLine *l = &mf->party[i];
         EidosUiRect r;
         int st;
         const UiImage *ic = l->egg ? ui_mon_icon(l->species == 490 ? 651 : 650, 0, 0)
                                     : ui_mon_icon((u16)l->species, (u8)l->form, 0);
 
         r.x = px;
-        r.y = py + (fl.party_pitch < 32 ? 23 : 24) + i * fl.party_pitch;
+        r.y = py + (mf->fl.party_pitch < 32 ? 23 : 24) + i * mf->fl.party_pitch;
         r.w = pw;
-        r.h = fl.party_pitch - 2;
+        r.h = mf->fl.party_pitch - 2;
         st = eidos_ui_hit(r);
         if (st & EIDOS_UI_CLICK) {
-            click_party = i;
+            mf->click_party = i;
         }
         ui_party_row_height(r.h);
         ui_party_row(c, px, r.y, pw, i, l->egg ? ui_tr("Egg") : l->name,
@@ -703,6 +706,16 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                      (st & EIDOS_UI_HOVER) != 0);
     }
     ui_party_row_height(0);
+}
+
+static void menu_buttons(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    u8 *menu = mf->menu;
+    const int n = mf->n, sel = mf->sel, colw = mf->colw, colx = mf->colx, bh = mf->bh, gap = mf->gap;
+    const int top = mf->top;
+    const UiThemeOps *theme = mf->theme;
+    int i, hover_any = 0;
 
     /* The buttons.  While the mouse is over one, it alone is lit (the
      * keys' cursor shows again with the next key). */
@@ -710,7 +723,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         EidosUiRect r = { colx - 8, top + i * (bh + gap), colw + 8, bh };
 
         if (theme->field_menu_layout != NULL) {
-            r = fl.btn[i];
+            r = mf->fl.btn[i];
         }
         if (eidos_ui_hit(r) & EIDOS_UI_HOVER) {
             hover_any = 1;
@@ -720,27 +733,27 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         EidosUiRect r;
         int st, state, bx = colx, by = top + i * (bh + gap);
 
-        state = slot_of[i] == sel && !hover_any ? 2 : 0;
+        state = mf->slot_of[i] == sel && !hover_any ? 2 : 0;
         r.x = bx - 8;
         r.y = by;
         r.w = colw + 8;
         r.h = bh;
         if (theme->field_menu_layout != NULL) {
-            r = fl.btn[i];
+            r = mf->fl.btn[i];
         }
         st = eidos_ui_hit(r);
         if (st & EIDOS_UI_HOVER) {
             state = 2;
-            if (ready && slot_of[i] != menu[0x1E] + 2 * menu[0x1F]) {
+            if (mf->ready && mf->slot_of[i] != menu[0x1E] + 2 * menu[0x1F]) {
                 /* the game's cursor follows the mouse, so a key goes on
                  * from the button the mouse was on */
-                menu[0x1E] = (u8)(slot_of[i] & 1);
-                menu[0x1F] = (u8)(slot_of[i] >> 1);
+                menu[0x1E] = (u8)(mf->slot_of[i] & 1);
+                menu[0x1F] = (u8)(mf->slot_of[i] >> 1);
                 wr32(menu, 0x24, 1);              /* cursorDirty      */
             }
         }
         if (st & EIDOS_UI_CLICK) {
-            click_slot = slot_of[i];
+            mf->click_slot = mf->slot_of[i];
         }
         if (state == 2) {
             bx -= 8;
@@ -748,92 +761,103 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             bx -= 4;
         }
         if (theme->field_menu_button != NULL) {
-            const MenuIcon *mi = &g_icons[btn_of[i]];
+            const MenuIcon *mi = &g_icons[mf->btn_of[i]];
             UiImage im;
 
             im.w = mi->w;
             im.h = mi->h;
             im.rgba = mi->px;
-            theme->field_menu_button(c, fl.btn[i].x, fl.btn[i].y, fl.btn[i].w, fl.btn[i].h, label[i],
+            theme->field_menu_button(c, mf->fl.btn[i].x, mf->fl.btn[i].y, mf->fl.btn[i].w, mf->fl.btn[i].h, mf->label[i],
                                      mi->ok ? &im : NULL, state);
         } else {
-            draw_button(c, bx, by, colw + (colx - bx), bh, label[i], &g_icons[btn_of[i]], state);
+            draw_button(c, bx, by, colw + (colx - bx), bh, mf->label[i], &g_icons[mf->btn_of[i]], state);
         }
     }
+}
 
-    hint = field_hint_bar(c, ch - ui_bar_h(c), cw, hints, 3);
-    {
-        /* Title screen: what the DS's soft reset does (L + R + START +
-         * SELECT), which a touch screen has no keys for.  A second click
-         * within three seconds confirms: unsaved progress is lost. */
-        static u32 armed_at;
+static void menu_title_button(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const EidosUiFrame *in = mf->in;
+    const int cw = mf->cw, ch = mf->ch;
+    /* Title screen: what the DS's soft reset does (L + R + START +
+     * SELECT), which a touch screen has no keys for.  A second click
+     * within three seconds confirms: unsaved progress is lost. */
+    static u32 armed_at;
 #ifdef EIDOS_PS4
-        /* START does it too; then A is yes and B is no, kept from the game (and for a moment after: a key still
-         * held is not a press of the menu's). */
-        static u32 last, quiet_until;
-        const u32 pressed = eidos_ui_try_state() == 0 && ready ? eidos_ui_keys_pressed() : 0u;
+    /* START does it too; then A is yes and B is no, kept from the game (and for a moment after: a key still
+     * held is not a press of the menu's). */
+    static u32 last, quiet_until;
+    const u32 pressed = eidos_ui_try_state() == 0 && mf->ready ? eidos_ui_keys_pressed() : 0u;
 
-        if (in->frame - last > 20u) {
-            armed_at = quiet_until = 0;         /* (the menu was closed since: not asked any more) */
-        }
-        last = in->frame;
+    if (in->frame - last > 20u) {
+        armed_at = quiet_until = 0;         /* (the menu was closed since: not asked any more) */
+    }
+    last = in->frame;
 #endif
-        int armed = armed_at != 0u && in->frame - armed_at < 180u;
-        int bh, top = ui_bottom_bar(c, ch - ui_bar_h(c), 17, &bh);
-        int tx = cw - 4 - c->safe_r;
-        /* in the bar's middle, as its keys are (taller on a phone) */
-        /* (not in the style chooser's preview: its own keys stand there, START goes back) */
-        int st = eidos_ui_try_state() != 0 ? 0
-                 : field_small_button(c, &tx, top + (bh - 17) / 2,
+    int armed = armed_at != 0u && in->frame - armed_at < 180u;
+    int bh, top = ui_bottom_bar(c, ch - ui_bar_h(c), 17, &bh);
+    int tx = cw - 4 - c->safe_r;
+    /* in the bar's middle, as its keys are (taller on a phone) */
+    /* (not in the style chooser's preview: its own keys stand there, START goes back) */
+    int st = eidos_ui_try_state() != 0 ? 0
+             : field_small_button(c, &tx, top + (bh - 17) / 2,
 #ifdef EIDOS_PS4
-                                armed ? ui_tr("Sure? Unsaved progress is lost") : ui_tr("Title screen"), 17,
-                                armed ? "A" : "START");
+                            armed ? ui_tr("Sure? Unsaved progress is lost") : ui_tr("Title screen"), 17,
+                            armed ? "A" : "START");
 #else
-                                armed ? ui_tr("Sure? Unsaved progress is lost") : ui_tr("Title screen"), 17, NULL);
+                            armed ? ui_tr("Sure? Unsaved progress is lost") : ui_tr("Title screen"), 17, NULL);
 #endif
 
 #ifdef EIDOS_PS4
-        if (eidos_ui_try_state() == 0) {
-            eidos_ui_take_keys(BW_KEY_START);
-            if (armed || in->frame < quiet_until) {
-                eidos_ui_take_keys(BW_KEY_A | BW_KEY_B);
-            }
-        }
-        if (armed) {
-            const int no = field_small_button(c, &tx, top + (bh - 17) / 2, "Cancel", 17, "B");
-
-            quiet_until = in->frame + 20u;
-            if ((pressed & BW_KEY_B) || (no & EIDOS_UI_CLICK)) {
-                armed_at = 0;
-                armed = 0;
-                st = 0;
-                hint = -2;
-                eidos_ui_sound(0x551);
-            } else if (pressed & BW_KEY_A) {
-                st = EIDOS_UI_CLICK;
-            }
-        } else if (pressed & BW_KEY_START) {
-            st = EIDOS_UI_CLICK;
-            eidos_ui_sound(0x54C);
-        }
-#endif
-        /* a phone's controller button, left of it */
-        (void)ui_touchpad_hint_button(c, tx, top, bh);
-
-        if (st & EIDOS_UI_CLICK) {
-            if (armed) {
-                armed_at = 0;
-                if (bw_mod_restart != NULL) {
-                    /* the reset belongs to the game's thread (a phone runs
-                     * the game on its own thread, not the interface's) */
-                    eidos_ui_game_call(title_restart, NULL);
-                }
-            } else {
-                armed_at = in->frame != 0u ? in->frame : 1u;
-            }
-            hint = -2;                      /* not a click on the menu      */
+    if (eidos_ui_try_state() == 0) {
+        eidos_ui_take_keys(BW_KEY_START);
+        if (armed || in->frame < quiet_until) {
+            eidos_ui_take_keys(BW_KEY_A | BW_KEY_B);
         }
     }
+    if (armed) {
+        const int no = field_small_button(c, &tx, top + (bh - 17) / 2, "Cancel", 17, "B");
+
+        quiet_until = in->frame + 20u;
+        if ((pressed & BW_KEY_B) || (no & EIDOS_UI_CLICK)) {
+            armed_at = 0;
+            armed = 0;
+            st = 0;
+            mf->hint = -2;
+            eidos_ui_sound(0x551);
+        } else if (pressed & BW_KEY_A) {
+            st = EIDOS_UI_CLICK;
+        }
+    } else if (pressed & BW_KEY_START) {
+        st = EIDOS_UI_CLICK;
+        eidos_ui_sound(0x54C);
+    }
+#endif
+    /* a phone's controller button, left of it */
+    (void)ui_touchpad_hint_button(c, tx, top, bh);
+
+    if (st & EIDOS_UI_CLICK) {
+        if (armed) {
+            armed_at = 0;
+            if (bw_mod_restart != NULL) {
+                /* the reset belongs to the game's thread (a phone runs
+                 * the game on its own thread, not the interface's) */
+                eidos_ui_game_call(title_restart, NULL);
+            }
+        } else {
+            armed_at = in->frame != 0u ? in->frame : 1u;
+        }
+        mf->hint = -2;                      /* not a click on the menu      */
+    }
+}
+
+static void menu_clicks(MenuFrame *mf)
+{
+    EidosUiCtx *c = mf->c;
+    const EidosUiFrame *in = mf->in;
+    const int cw = mf->cw, ch = mf->ch, n = mf->n, sel = mf->sel, click_party = mf->click_party, hint = mf->hint;
+    int i, in_panel = 0;
 
     /* What a click does. */
     in_panel = 0;
@@ -851,46 +875,125 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             hb.y = ch - ui_bar_h(c);
             hb.w = cw;
             hb.h = 17;
-            in_panel = (eidos_ui_hit(col_rect) & EIDOS_UI_CLICK) != 0 ||
-                       (eidos_ui_hit(party_rect) & EIDOS_UI_CLICK) != 0 ||
+            in_panel = (eidos_ui_hit(mf->col_rect) & EIDOS_UI_CLICK) != 0 ||
+                       (eidos_ui_hit(mf->party_rect) & EIDOS_UI_CLICK) != 0 ||
                        (eidos_ui_hit(hb) & EIDOS_UI_CLICK) != 0;
-            if (!in_panel && click_slot < 0 && click_party < 0 && hint < 0) {
-                click_slot = 6;                     /* outside: back        */
+            if (!in_panel && mf->click_slot < 0 && click_party < 0 && hint < 0) {
+                mf->click_slot = 6;                     /* outside: back        */
             }
         }
     }
     if (hint == 0) {
-        click_slot = 6;
+        mf->click_slot = 6;
     } else if (hint == 1 && sel >= 0) {
-        click_slot = sel;
+        mf->click_slot = sel;
     }
     if (click_party >= 0) {
         /* open the party list on that Pokemon: the POKEMON button, then
          * the party recipe picks the row (eidos_ui_take_intent) */
         for (i = 0; i < n; i++) {
-            if (btn_of[i] == 1) {
-                click_slot = slot_of[i];
+            if (mf->btn_of[i] == 1) {
+                mf->click_slot = mf->slot_of[i];
             }
         }
         eidos_ui_set_intent(EIDOS_UI_INTENT_PARTY_PICK, click_party, 240);
     }
     if (field_right_click(in)) {
-        click_slot = 6;
+        mf->click_slot = 6;
     }
-    if (ready) {
+    if (mf->ready) {
         /* the style chooser's preview goes on to the party or the Bag (engine/ui/core/);
          * the ask is taken when the menu can act on it */
         int want = eidos_ui_try_menu_want();
 
         for (i = 0; want > 0 && i < n; i++) {
-            if (btn_of[i] == want) {
-                click_slot = slot_of[i];
+            if (mf->btn_of[i] == want) {
+                mf->click_slot = mf->slot_of[i];
             }
         }
     }
-    if (click_slot >= 0 && ready) {
-        eidos_ui_tap(k_slot_cx[click_slot], k_slot_cy[click_slot], 3);
+    if (mf->click_slot >= 0 && mf->ready) {
+        eidos_ui_tap(k_slot_cx[mf->click_slot], k_slot_cy[mf->click_slot], 3);
     }
+}
+
+static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    MenuFrame mf;
+
+    memset(&mf, 0, sizeof mf);
+    mf.c = c;
+    mf.view = view;
+    mf.in = in;
+    mf.cw = c->canvas->w;
+    mf.ch = c->canvas->h;
+    mf.sel = -1;
+    mf.gap = 4;
+    mf.click_slot = -1;
+    mf.click_party = -1;
+    mf.hint = -1;
+    mf.theme = ui_theme_active();
+    mf.view->mode = EIDOS_VIEW_WORLD;
+    mf.view->hide_2d = 1;          /* the game's own empty message frame     */
+    mf.view->no_fade = 1;          /* a fade from here opens an app over it  */
+    mf.view->keep_world = 1;
+    g_menu_frame_open++;
+    g_field_menu_last_frame = mf.in->frame;
+    if (!field_now(&mf.f) || mf.f.panel == NULL) {
+        return;
+    }
+    /* back from an app that closed the field (the Bag, the trainer card):
+     * until the field runs again its 3D is empty (the sky's clear colour),
+     * so the last picture of the field stands, and is not kept from */
+    {
+        /* the game fades its own screen in from black as the field comes
+         * back (master brightness, BLDY): its 3D may still be empty then */
+        u32 mb = bw_io_read16(0x0400006Cu);
+        int faded = ((mb >> 14) & 3u) == 2u && (mb & 0x1Fu) != 0u;
+
+        if (mf.f.main_state != 1 || faded) {
+            mf.view->hold_world = 1;
+            mf.view->keep_world = 0;
+        }
+    }
+    mf.menu = mf.f.panel;
+    mf.ready = rd32(mf.menu, 0x0C) == 3 && mf.f.sstate == 0;
+    if (menu_leaving(&mf)) {
+        return;
+    }
+    {
+        /* the world steps back a little while the menu is up, easing in
+         * when it opens from the field; back from an app it is already
+         * there, so the world does not light up and dim again */
+        if (g_scrim < 90) {
+            g_scrim = g_scrim + 12 > 90 ? 90 : g_scrim + 12;
+        }
+        ui_fill(mf.c, 0, 0, mf.cw, mf.ch, 0x000008u, g_scrim);
+    }
+    menu_slots(&mf);
+    /* The keys follow the column the buttons are drawn in: up and down go
+     * to the previous and next button in it (the game's own cursor, moved
+     * the way FIELD_MENU_MoveCursor moves it, with its sound), left and
+     * right do nothing. */
+    if (mf.ready && mf.n > 0 && mf.theme->field_menu_layout != NULL) {
+        keys_places(&mf);
+    } else if (mf.ready && mf.n > 0) {
+        keys_column(&mf);
+    }
+    menu_labels(&mf);
+    menu_icons(&mf);
+    if (menu_shown(&mf)) {
+        return;
+    }
+    menu_layout(&mf);
+    if (mf.theme->field_menu_backdrop != NULL) {
+        mf.theme->field_menu_backdrop(mf.c, &mf.fl);
+    }
+    menu_party(&mf);
+    menu_buttons(&mf);
+    mf.hint = field_hint_bar(mf.c, mf.ch - ui_bar_h(mf.c), mf.cw, hints, 3);
+    menu_title_button(&mf);
+    menu_clicks(&mf);
 }
 
 static void menu_reset(void)

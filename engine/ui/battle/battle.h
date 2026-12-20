@@ -571,7 +571,6 @@ const char *bt_prompt_choosing(const Bt *b, char *buf, int cap);
 int bt_mon_rect(EidosUiCtx *c, int vp, EidosUiRect *r);
 int bt_chooser_vp(const Bt *b);
 void bt_chooser_corners(EidosUiCtx *c, const Bt *b);
-int bt_spatial_step(const EidosUiRect *r, const int *en, int n, int cur, u32 k);
 extern const EidosUiRecipe bt_recipe_action;
 
 /* move.c */

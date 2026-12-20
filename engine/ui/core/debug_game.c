@@ -4,6 +4,7 @@
  */
 
 #include "core.h"
+#include "game_addr.h"
 
 extern void *GAME_DATA_GetMyParty(const void *gd) __attribute__((weak));
 extern void *GAME_DATA_GetMyStatus(void *gd) __attribute__((weak));
@@ -507,7 +508,7 @@ void ui_debug_party(void)
      * bytes: u16 flag, u16 bits (bit 0: a fly destination)) */
     if (ui_getenv("EIDOS_DEBUG_UNLOCK") != NULL && MISC_SetBadge != NULL && GAME_DATA_GetMiscSave != NULL
         && ZONEDATA_SetEventFlag != NULL && GAME_DATA_GetEventWork != NULL) {
-        const u8 *tab = (const u8 *)(uintptr_t)0x02170FECu;
+        const u8 *tab = (const u8 *)(uintptr_t)GA_OV010_FLY_WARPS;
 
         for (i = 0; i < 8; i++) {
             MISC_SetBadge(GAME_DATA_GetMiscSave(gd), i);
@@ -1080,7 +1081,7 @@ void ui_debug_open(void)
          * table in ov010 at 0x021712E0: overlay 111, the card's ProcData at
          * 0x02172614 in Black, EVENT_FIELD_PROCLINK_CreateTrainerCardView's
          * view work: TRCARD_SYS_CreateViewWork(gameData, 4, can fly)) */
-        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 111, (void *)(uintptr_t)0x02172614u,
+        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 111, (void *)(uintptr_t)GA_OV010_PROC_CARD,
                                                      ov010_TRCARD_SYS_CreateViewWork(gd, 4, (void *)1),
                                                      debug_open_done, NULL);
     } else if (strcmp(what, "psel") == 0 && FIELD_STATUS_CreateSubProcCallbackEvent != NULL) {
@@ -1091,7 +1092,7 @@ void ui_debug_open(void)
         static u32 cfg[2];
 
         cfg[0] = (u32)(uintptr_t)&answer;
-        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 223, (void *)(uintptr_t)0x021BC8C4u, cfg,
+        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 223, (void *)(uintptr_t)GA_OV223_PROC_STARTER, cfg,
                                                      debug_open_done, NULL);
     } else if (sscanf(what, "pms %u", &a) == 1 && a <= 2u && PMSI_PARAM_Create != NULL
                && GAME_DATA_GetSaveControl != NULL && FIELD_STATUS_CreateSubProcCallbackEvent != NULL) {
@@ -1099,7 +1100,7 @@ void ui_debug_open(void)
          * interview and greeting scripts start it (ov010 symbol_map.c: PMSI_PARAM_Create on heap 1, the input's
          * ProcData at 0x021C39B8 in Black; gPmsInputProcData, 0x021C39D4, is the Trainer Card's word screen,
          * which takes another record) */
-        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 110, (void *)(uintptr_t)0x021C39B8u,
+        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 110, (void *)(uintptr_t)GA_OV110_PROC_PMS,
                                                      PMSI_PARAM_Create(a, 0, NULL, 0, GAME_DATA_GetSaveControl(gd), 1),
                                                      debug_open_done, NULL);
     } else if (strcmp(what, "namein") == 0 && ov021_EVENT_NAMEIN_Create != NULL) {
@@ -1147,7 +1148,7 @@ void ui_debug_open(void)
         *(void **)(param + 0x1C) = POKEPARTY_Create(4);
         /* gPokemonTradeProcData (ov119 0x021E7608, the Union Room's ProcData:
          * ov012 binds its own name for it only while ov012 is loaded) */
-        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 119, (void *)(uintptr_t)0x021E7608u, param,
+        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 119, (void *)(uintptr_t)GA_OV119_PROC_TRADE, param,
                                                      debug_open_done, NULL);
     } else if (sscanf(what, "makeegg %u", &a) == 1 && GAME_DATA_GetMyParty != NULL && POKEPARTY_GetMember != NULL
                && POKE_TOOL_SetPartyValue != NULL) {

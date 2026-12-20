@@ -4,6 +4,7 @@
  */
 
 #include "map.h"
+#include "game_addr.h"
 
 static float shade_dot(const float a[3], const float b[3])
 {
@@ -42,7 +43,7 @@ static int zone_hour(int season, unsigned tz)
     static const u8 k_fallback[4][5] = {
         { 5, 10, 17, 20, 0 }, { 4, 9, 19, 21, 0 }, { 6, 10, 17, 20, 0 }, { 7, 11, 17, 19, 0 }
     };
-    const u8 *t = (const u8 *)bw_arm9_rodata(0x0209DF10u, 20u);
+    const u8 *t = (const u8 *)bw_arm9_rodata(GA_TIME_ZONE_LIGHT, 20u);
 
     if (tz >= 5u) {
         return 0;
@@ -164,7 +165,7 @@ int bmap_weather_look(int id, unsigned setting, unsigned *slope, unsigned *offse
     }
     if (id == 10 || id == 11 || id == 13 || id == 14) {
         static const char *const dirs[] = { "overlays_dec", "overlays" };
-        const unsigned at_slope = 0x021EEA80u - 0x021EE740u, at_offset = 0x021EEAA4u - 0x021EE740u;
+        const unsigned at_slope = GA_OV028_FOG_SLOPE - GA_WEATHER_BASE, at_offset = GA_OV028_FOG_OFFSET - GA_WEATHER_BASE;
         int d, ok = 0;
 
         for (d = 0; d < 2 && !ok; d++) {
@@ -197,7 +198,7 @@ int bmap_weather_look(int id, unsigned setting, unsigned *slope, unsigned *offse
  * index) of archive 0x3E (a/0/6/2), at the scene's time.  The area's light stays when it cannot be read. */
 void bmap_load_weather_lights(Ctx *c, unsigned light, int hour, int minute)
 {
-    const u8 *t = (const u8 *)bw_arm9_rodata(0x0209E054u, 16u * 4u);
+    const u8 *t = (const u8 *)bw_arm9_rodata(GA_WEATHER_LIGHT_MEMBER, 16u * 4u);
 
     if (t != NULL && light < 16u) {
         const unsigned member = (unsigned)t[light * 4u] | ((unsigned)t[light * 4u + 1u] << 8)

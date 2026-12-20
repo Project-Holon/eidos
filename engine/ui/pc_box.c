@@ -48,6 +48,7 @@
  */
 
 #include <string.h>
+#include "game_addr.h"
 
 #include "pc_box.h"
 #include "egg_repair.h"
@@ -142,16 +143,16 @@ extern void bw_mod_event_pop(void);
 /* The sub screens' programs: overlay and ProcData (Black addresses; the
  * port maps the DS's addresses one to one) */
 #define OVL_SUMMARY     131             /* gPokeStatusProcData */
-#define PD_SUMMARY      0x021DC800u
+#define PD_SUMMARY      GA_OV131_PROC_SUMMARY
 #define OVL_BAG         70              /* gItemMenuProcData */
-#define PD_BAG          0x021BB96Cu
+#define PD_BAG          GA_OV070_PROC_BAG
 #define OVL_NAME        194             /* gNameInProcData */
-#define PD_NAME         0x021F5580u
+#define PD_NAME         GA_OV194_PROC_NAME
 
 /* the box overlay's functions whose scope the mod events read */
 #define OVL_BOX         170u
-#define ADDR_UPDATE_BOX_SLOTS   0x021DD530u     /* BOX2_MAIN_UpdateBoxSlots */
-#define ADDR_STATE_USE_ITEM     0x021E9010u     /* BOX2_SEQ_StateUseItem */
+#define ADDR_UPDATE_BOX_SLOTS   GA_OV170_UPDATE_SLOTS     /* BOX2_MAIN_UpdateBoxSlots */
+#define ADDR_STATE_USE_ITEM     GA_OV170_STATE_USE_ITEM     /* BOX2_SEQ_StateUseItem */
 
 /* Pokemon parameters (POKE_TOOL_GetBoxValue) */
 #define P_SPECIES       0x05

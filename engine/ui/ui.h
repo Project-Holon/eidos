@@ -1,6 +1,6 @@
 /*
  * engine/ui/ui.h -- the one-screen layout: scenes, recipes, the interface
- * layer and the mouse (docs/unified-view-plan.md, docs/ui-kit.md).
+ * layer and the mouse (docs/archive/unified-view-plan.md, docs/ui-kit.md).
  *
  * What it is
  * ----------

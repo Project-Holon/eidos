@@ -67,19 +67,15 @@ if(NOT EXISTS "${ALETHEIA_ROOT}/src/matched")
     message(FATAL_ERROR "ALETHEIA_ROOT=${ALETHEIA_ROOT} does not contain src/matched; pass -DALETHEIA_ROOT=<path to the aletheia checkout>")
 endif()
 
-# Which of aletheia's trees the boot and the overlays compile
-# (docs/game-tree.md): `matched` (src/matched, one function or unit per file)
-# or `game` (src/game, one original source file per file).  Every generator
-# reads it from the environment, so it is set here for the configure-time
-# tools and passed to the build-time ones with `cmake -E env`.
-set(EIDOS_SOURCE_TREE "game" CACHE STRING
-    "aletheia tree the boot compiles: matched (src/matched) or game (src/game)")
-set_property(CACHE EIDOS_SOURCE_TREE PROPERTY STRINGS matched game)
-if(EIDOS_SOURCE_TREE STREQUAL "game" AND NOT EXISTS "${ALETHEIA_ROOT}/src/game")
-    message(FATAL_ERROR "EIDOS_SOURCE_TREE=game but ${ALETHEIA_ROOT} has no src/game")
+# The boot and the overlays compile aletheia's src/game (docs/game-tree.md),
+# one original source file per file.  The generators (tools/closure.py) read
+# it from the environment: their own tests link small trees of the older
+# src/matched kind.
+if(NOT EXISTS "${ALETHEIA_ROOT}/src/game")
+    message(FATAL_ERROR "${ALETHEIA_ROOT} has no src/game")
 endif()
-set(ENV{EIDOS_SOURCE_TREE} "${EIDOS_SOURCE_TREE}")
-set(EIDOS_TREE_ENV ${CMAKE_COMMAND} -E env EIDOS_SOURCE_TREE=${EIDOS_SOURCE_TREE})
+set(ENV{EIDOS_SOURCE_TREE} "game")
+set(EIDOS_TREE_ENV ${CMAKE_COMMAND} -E env EIDOS_SOURCE_TREE=game)
 
 # Types past the game's 17 (limit.types, sdk/type_chart.c) need an aletheia
 # tree whose PC build reads the type chart by the type count and takes 31 as
@@ -107,7 +103,7 @@ file(TO_CMAKE_PATH "${BW_DATA_ROOT_ABS}" BW_DATA_ROOT_ABS)
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
-if(CMAKE_SYSTEM_NAME STREQUAL "WASI" AND EIDOS_SOURCE_TREE STREQUAL "game")
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     set(_wasm_layout_dir "${CMAKE_BINARY_DIR}/wasm32-layout")
     execute_process(COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tools/wasm32_layout.py"
@@ -141,65 +137,63 @@ endif()
 # fingerprint of the same inputs now, so the header is written again exactly
 # when one of them changed.  The write is the slow part (it walks the tree's
 # src/matched), so it must not run when nothing changed.
-if(EIDOS_SOURCE_TREE STREQUAL "game")
-    set(EIDOS_GAMESPELL_H ${CMAKE_BINARY_DIR}/gamespell.h)
-    set(_gs_dirs ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/stubs
-                 ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/demo
-                 ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform)
+set(EIDOS_GAMESPELL_H ${CMAKE_BINARY_DIR}/gamespell.h)
+set(_gs_dirs ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/stubs
+             ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/demo
+             ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform)
+execute_process(
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gamespell.py
+            --stamp ${ALETHEIA_ROOT} -o ${EIDOS_GAMESPELL_H} ${_gs_dirs}
+    RESULT_VARIABLE _gs_rc
+    OUTPUT_VARIABLE _gs_stamp
+    OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT _gs_rc EQUAL 0)
+    message(FATAL_ERROR "tools/gamespell.py --stamp failed (${_gs_rc})")
+endif()
+set(_gs_rewrite FALSE)
+if(NOT EXISTS ${EIDOS_GAMESPELL_H})
+    set(_gs_rewrite TRUE)
+else()
+    # What the header says it was made from, against what the same
+    # inputs say now.
+    file(READ ${EIDOS_GAMESPELL_H} _gs_head)
+    string(REGEX MATCH "/\\* inputs: ([0-9a-f]+) \\*/" _gs_match "${_gs_head}")
+    set(_gs_saved_stamp "${CMAKE_MATCH_1}")
+    if(EXISTS "${EIDOS_GAMESPELL_H}.inputs")
+        file(READ "${EIDOS_GAMESPELL_H}.inputs" _gs_saved_stamp)
+        string(STRIP "${_gs_saved_stamp}" _gs_saved_stamp)
+    endif()
+    if(NOT "${_gs_saved_stamp}" STREQUAL "${_gs_stamp}")
+        set(_gs_rewrite TRUE)
+    endif()
+    if(${CMAKE_CURRENT_SOURCE_DIR}/tools/gamespell_extra.txt IS_NEWER_THAN ${EIDOS_GAMESPELL_H})
+        set(_gs_rewrite TRUE)
+    endif()
+endif()
+if(_gs_rewrite)
     execute_process(
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gamespell.py
-                --stamp ${ALETHEIA_ROOT} -o ${EIDOS_GAMESPELL_H} ${_gs_dirs}
-        RESULT_VARIABLE _gs_rc
-        OUTPUT_VARIABLE _gs_stamp
-        OUTPUT_STRIP_TRAILING_WHITESPACE)
+                ${ALETHEIA_ROOT} -o ${EIDOS_GAMESPELL_H} ${_gs_dirs}
+        RESULT_VARIABLE _gs_rc)
     if(NOT _gs_rc EQUAL 0)
-        message(FATAL_ERROR "tools/gamespell.py --stamp failed (${_gs_rc})")
+        message(FATAL_ERROR "tools/gamespell.py failed (${_gs_rc})")
     endif()
-    set(_gs_rewrite FALSE)
-    if(NOT EXISTS ${EIDOS_GAMESPELL_H})
-        set(_gs_rewrite TRUE)
-    else()
-        # What the header says it was made from, against what the same
-        # inputs say now.
-        file(READ ${EIDOS_GAMESPELL_H} _gs_head)
-        string(REGEX MATCH "/\\* inputs: ([0-9a-f]+) \\*/" _gs_match "${_gs_head}")
-        set(_gs_saved_stamp "${CMAKE_MATCH_1}")
-        if(EXISTS "${EIDOS_GAMESPELL_H}.inputs")
-            file(READ "${EIDOS_GAMESPELL_H}.inputs" _gs_saved_stamp)
-            string(STRIP "${_gs_saved_stamp}" _gs_saved_stamp)
-        endif()
-        if(NOT "${_gs_saved_stamp}" STREQUAL "${_gs_stamp}")
-            set(_gs_rewrite TRUE)
-        endif()
-        if(${CMAKE_CURRENT_SOURCE_DIR}/tools/gamespell_extra.txt IS_NEWER_THAN ${EIDOS_GAMESPELL_H})
-            set(_gs_rewrite TRUE)
-        endif()
-    endif()
-    if(_gs_rewrite)
-        execute_process(
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gamespell.py
-                    ${ALETHEIA_ROOT} -o ${EIDOS_GAMESPELL_H} ${_gs_dirs}
-            RESULT_VARIABLE _gs_rc)
-        if(NOT _gs_rc EQUAL 0)
-            message(FATAL_ERROR "tools/gamespell.py failed (${_gs_rc})")
-        endif()
-    endif()
-    if(MSVC)
-        # cl.exe and clang-cl spell a forced include /FI
-        add_compile_options("/FI${EIDOS_GAMESPELL_H}")
-    else()
-        add_compile_options("SHELL:-include ${EIDOS_GAMESPELL_H}")
-    endif()
-    # Game bytes some src/game files include from build/gen/ (tools/aletheiagen.py).
-    get_filename_component(_eidos_extract_dir "${BW_DATA_ROOT_ABS}" DIRECTORY)
-    if(EXISTS "${_eidos_extract_dir}/arm9_dec.bin")
-        execute_process(
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/aletheiagen.py
-                    ${ALETHEIA_ROOT} ${_eidos_extract_dir}
-            RESULT_VARIABLE _ag_rc)
-        if(NOT _ag_rc EQUAL 0)
-            message(FATAL_ERROR "tools/aletheiagen.py failed (${_ag_rc})")
-        endif()
+endif()
+if(MSVC)
+    # cl.exe and clang-cl spell a forced include /FI
+    add_compile_options("/FI${EIDOS_GAMESPELL_H}")
+else()
+    add_compile_options("SHELL:-include ${EIDOS_GAMESPELL_H}")
+endif()
+# Game bytes some src/game files include from build/gen/ (tools/aletheiagen.py).
+get_filename_component(_eidos_extract_dir "${BW_DATA_ROOT_ABS}" DIRECTORY)
+if(EXISTS "${_eidos_extract_dir}/arm9_dec.bin")
+    execute_process(
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/aletheiagen.py
+                ${ALETHEIA_ROOT} ${_eidos_extract_dir}
+        RESULT_VARIABLE _ag_rc)
+    if(NOT _ag_rc EQUAL 0)
+        message(FATAL_ERROR "tools/aletheiagen.py failed (${_ag_rc})")
     endif()
 endif()
 
@@ -270,7 +264,7 @@ option(EIDOS_TCBL_MATCHED
        "Compile the nine pointer-width-dependent tcbl sources as written (needs 32-bit pointers)"
        ${_eidos_tcbl_matched_default})
 set(_native_tcbl_default OFF)
-if(EIDOS_SOURCE_TREE STREQUAL "game" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+if(CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(_native_tcbl_default ON)
 endif()
 option(EIDOS_NATIVE_TCBL "Use the pointer-typed src/game scheduler" ${_native_tcbl_default})
@@ -1844,6 +1838,15 @@ if(WIN32 AND EIDOS_BOOT)
              ${CMAKE_CURRENT_SOURCE_DIR}/tools/patch_originals.py ${ALETHEIA_ROOT}
              --cuts ${CMAKE_CURRENT_BINARY_DIR}/boot/boot_cuts.txt)
 endif()
+# The DS addresses and the struct offsets the engine reads the game's memory
+# with are aletheia's (tools/check_game_layout.py); the offsets need a
+# compiler with the DS's four-byte pointers
+set(_eidos_layout_cc)
+if(EIDOS_BOOT AND CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    set(_eidos_layout_cc --cc ${CMAKE_C_COMPILER} --include ${CMAKE_CURRENT_BINARY_DIR}/gamespell.h)
+endif()
+add_test(NAME check_game_layout COMMAND ${Python3_EXECUTABLE}
+         ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_game_layout.py ${ALETHEIA_ROOT} ${_eidos_layout_cc})
 # sdk/features.json lists every table file and limit key the code reads
 # (kenon writes a mod's `eidos` line from it)
 add_test(NAME check_features COMMAND ${Python3_EXECUTABLE} -I
@@ -2008,7 +2011,7 @@ foreach(t test_affine test_bg_affine test_window test_frame test_tcbl test_heap 
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
-if(EIDOS_SOURCE_TREE STREQUAL "game" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+if(CMAKE_SIZEOF_VOID_P EQUAL 8)
     foreach(t test_arena_native test_dma_native test_heap_records_native test_wire_address test_globals_native)
         add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
         target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -2729,7 +2732,7 @@ add_test(NAME test_ovlink_none COMMAND ${CMAKE_COMMAND}
 set(BW_OVL_LIBRARY_SOURCES
     ${BW_MATCHED_ORIGINALS} ${BW_SDK_SOURCES} ${BW_STUB_SOURCES} ${BW_ENGINE_SOURCES})
 set(_real_overlay_default ON)
-if(EIDOS_SOURCE_TREE STREQUAL "game" AND NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     # startmenu_types.h asserts DS pointer layouts. Keep the real overlay
     # test available explicitly, but do not build it as a native LP64 test.
     set(_real_overlay_default OFF)
@@ -3154,6 +3157,7 @@ if(EIDOS_BOOT)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/capture.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/flash.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/frame.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/scripted.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/gimmick_icon.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/hold.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/launcher.c
@@ -3376,7 +3380,7 @@ endif()
 #
 # EIDOS_OVERLAYS names the overlays tools/ovlink.py compiles into eidos_boot:
 # ids separated by ';' (9;10;88), ALL, or TITLE (the title path: ov009, ov010,
-# ov011, ov013, ov017, ov228, ov088, ov179; docs/title-closure.md).  Empty
+# ov011, ov013, ov017, ov228, ov088, ov179; docs/archive/title-closure.md).  Empty
 # means TITLE when EIDOS_BOOT is ON and none otherwise.  With
 # EIDOS_OVERLAYS_ARM9_STUBS the ARM9 functions the overlays call that the
 # link lacks are panicking stubs (tools/ovlink.py --arm9-stubs); off, they
@@ -3453,7 +3457,7 @@ if(NOT _eidos_ovls STREQUAL "")
     if(EIDOS_BOOT)
         # engine/platform/settings_ui/ and settings.c live in eidos_platform,
         # not in a port source list: named here so the overlays' eidos_sui_*
-        # and eidos_settings_* calls resolve to them (docs/settings-design.md).
+        # and eidos_settings_* calls resolve to them (docs/archive/settings-design.md).
         list(APPEND _ovl_link ${EIDOS_BOOT_MATCHED} ${EIDOS_BOOT_PORT_SOURCES}
             ${EIDOS_BOOT_ASM_SUBST}
             ${EIDOS_SETTINGS_UI_SOURCES}
@@ -3541,14 +3545,12 @@ endif()
 # Tests that compile their own copies of src/matched files under their own
 # renames keep the src/matched spellings: tools/gamespell.py's header steps
 # aside for them.
-if(EIDOS_SOURCE_TREE STREQUAL "game")
-    foreach(_t test_armdata_real test_backup test_firmware test_input test_pxi
-               test_snd_matched test_tp)
-        if(TARGET ${_t})
-            target_compile_definitions(${_t} PRIVATE EIDOS_NO_GAMESPELL)
-        endif()
-    endforeach()
-endif()
+foreach(_t test_armdata_real test_backup test_firmware test_input test_pxi
+           test_snd_matched test_tp)
+    if(TARGET ${_t})
+        target_compile_definitions(${_t} PRIVATE EIDOS_NO_GAMESPELL)
+    endif()
+endforeach()
 
 # The battle spot table (engine/world/bmap_spots.c, docs/battle-backdrop.md):
 # reading the built-in rows, finding a battle's row, the placement of each

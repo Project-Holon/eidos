@@ -49,13 +49,23 @@ typedef struct {
 } CoastSide;
 
 typedef struct {
-    int gx0, gz0, gw, gh;
+    Ctx *c;
+    size_t ntri;                /* the map's own triangles */
+    float sea_y, bed_y;         /* the sea's height, and its bed's */
+    float lo[2], hi[2];         /* what is level, x and z */
+    int gx0, gz0, gw, gh;       /* the grid over it */
     unsigned char *cov;         /* a cell holds level ground or water                */
     unsigned char *fill;        /* this step's sea in it: 1 the water, 2 the bed     */
     unsigned *start, *idx;      /* a cell's level triangles                          */
-} CoastGrid;
+    unsigned char *cut;         /* by texture: the picture is a cut-out              */
+    int rock, rim;              /* the cliff's two pictures, or -1                   */
+    float rock_v;               /* how much of the rock's picture is solid rows      */
+    CoastSide *sd;              /* the open stretches                                */
+    size_t nsd, sdcap;
+    unsigned made_sea, made_side;       /* triangles made */
+} Coast;
 
-static int coast_cell(const CoastGrid *g, float x, float z)
+static int coast_cell(const Coast *g, float x, float z)
 {
     const int cx = (int)floorf(x / COAST_CELL) - g->gx0, cz = (int)floorf(z / COAST_CELL) - g->gz0;
 
@@ -67,14 +77,25 @@ static int coast_on_border(float t)
     return fabsf(t / COAST_CELL - roundf(t / COAST_CELL)) * COAST_CELL < 0.5f;
 }
 
+/* Is texture `tex` a cut-out: has it see-through pixels? */
+static int coast_cut(const Coast *g, int tex)
+{
+    return tex >= 0 && (size_t)tex < (size_t)g->c->ntex && g->cut[tex];
+}
+
+static int coast_water(const TriTag *t)
+{
+    return t->translucent && t->alpha < 31u;
+}
+
 /* The ground of cell `cell` under (x, z): its highest solid level surface no higher than y + 2.  A level sheet whose
  * picture is a cut-out (`cut`: a tree's flat layers of leaves, a patch laid on the ground) is no ground; nor is a
  * see-through picture that is no water (a tree's shadow).  *water: water (a see-through sheet with a material alpha
  * under 31, as the loader tells water) lies over that ground there, or there is water and no ground (*found is then
  * the water's height).  0: nothing there. */
-static int coast_below(const Ctx *c, const CoastGrid *g, const unsigned char *cut, int cell, float x, float z, float y, float *found,
-                       int *water)
+static int coast_below(const Coast *g, int cell, float x, float z, float y, float *found, int *water)
 {
+    const Ctx *c = g->c;
     unsigned k;
     int solid = 0, wet = 0;
     float sy = 0.0f, wy = 0.0f;
@@ -94,7 +115,7 @@ static int coast_below(const Ctx *c, const CoastGrid *g, const unsigned char *cu
                 wy = v[0].y;
                 wet = 1;
             }
-        } else if (!(c->tag[i].tex >= 0 && (size_t)c->tag[i].tex < (size_t)c->ntex && cut[c->tag[i].tex]) && (!solid || v[0].y > sy)) {
+        } else if (!coast_cut(g, c->tag[i].tex) && (!solid || v[0].y > sy)) {
             sy = v[0].y;
             solid = 1;
         }
@@ -104,426 +125,495 @@ static int coast_below(const Ctx *c, const CoastGrid *g, const unsigned char *cu
     return solid || wet;
 }
 
-int bmap_close_coast(Ctx *c)
+static void coast_box(Coast *g, const BmapVertex v[3])
 {
-    const size_t ntri0 = c->ntag;
-    float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f }, sea_y = 0.0f, bed_y = 0.0f, best;
-    float *hy = NULL, *ha = NULL;
-    size_t i, nh = 0, k, made_sea = 0, made_side = 0;
-    CoastGrid g;
-    int pass, rc = 0, cells, any, rock = -1, rim = -1;
-    CoastSide *sd = NULL;
-    unsigned char *cut = NULL;
-    size_t nsd = 0, sdcap = 0;
-    float rock_v = 0.0f;
+    int k;
 
-    memset(&g, 0, sizeof g);
-    if (getenv("BMAP_NO_COAST") != NULL) {
+    for (k = 0; k < 3; k++) {
+        g->lo[0] = fminf(g->lo[0], v[k].x);
+        g->hi[0] = fmaxf(g->hi[0], v[k].x);
+        g->lo[1] = fminf(g->lo[1], v[k].z);
+        g->hi[1] = fmaxf(g->hi[1], v[k].z);
+    }
+}
+
+#define COAST_HEIGHTS 64
+
+/* The height at which the most level ground lies: of the water, or (`bed`) of the solid ground under the sea.  0: none. */
+static int coast_height(Coast *g, int bed, float *y)
+{
+    const Ctx *c = g->c;
+    float at[COAST_HEIGHTS], area[COAST_HEIGHTS], best = 0.0f;
+    unsigned n = 0, k;
+    size_t i;
+
+    for (i = 0; i < g->ntri; i++) {
+        const BmapVertex *v = &c->v[i * 3u];
+
+        if (!coast_level(c, i) || (bed ? c->tag[i].translucent || v[0].y >= g->sea_y - 0.01f || g->sea_y - v[0].y > WATER_MAX
+                                       : !coast_water(&c->tag[i]))) {
+            continue;
+        }
+        for (k = 0; k < n && fabsf(at[k] - v[0].y) > 0.01f; k++) {
+        }
+        if (k == n && n < COAST_HEIGHTS) {
+            area[n] = 0.0f;
+            at[n++] = v[0].y;
+        }
+        if (k < n) {
+            area[k] += 0.5f * fabsf((v[1].x - v[0].x) * (v[2].z - v[0].z) - (v[2].x - v[0].x) * (v[1].z - v[0].z));
+        }
+    }
+    for (k = 0; k < n; k++) {
+        if (area[k] > best) {
+            best = area[k];
+            *y = at[k];
+        }
+    }
+    return best > 0.0f;
+}
+
+/* The cells a level triangle's box touches, put to `g`: counted (pass 0), then listed. */
+static void coast_bin(Coast *g, size_t i, int pass)
+{
+    const BmapVertex *v = &g->c->v[i * 3u];
+    const int x0 = (int)floorf((fminf(v[0].x, fminf(v[1].x, v[2].x)) + 1.0f) / COAST_CELL) - g->gx0;
+    const int x1 = (int)floorf((fmaxf(v[0].x, fmaxf(v[1].x, v[2].x)) - 1.0f) / COAST_CELL) - g->gx0;
+    const int z0 = (int)floorf((fminf(v[0].z, fminf(v[1].z, v[2].z)) + 1.0f) / COAST_CELL) - g->gz0;
+    const int z1 = (int)floorf((fmaxf(v[0].z, fmaxf(v[1].z, v[2].z)) - 1.0f) / COAST_CELL) - g->gz0;
+    int x, z;
+
+    for (z = z0 < 0 ? 0 : z0; z <= z1 && z < g->gh; z++) {
+        for (x = x0 < 0 ? 0 : x0; x <= x1 && x < g->gw; x++) {
+            const int cell = z * g->gw + x;
+
+            g->cov[cell] = 1;
+            if (pass == 0) {
+                g->start[cell + 1]++;
+            } else {
+                g->idx[g->start[cell]++] = (unsigned)i;
+            }
+        }
+    }
+}
+
+/* The grid over everything level of the map's own mesh.  1: made; 0: there is none to make; -1: no memory. */
+static int coast_grid(Coast *g)
+{
+    int cells, pass, k;
+    size_t i;
+
+    g->lo[0] = g->lo[1] = 1e30f;
+    g->hi[0] = g->hi[1] = -1e30f;
+    for (i = 0; i < g->ntri; i++) {
+        if (coast_level(g->c, i)) {
+            coast_box(g, &g->c->v[i * 3u]);
+        }
+    }
+    g->gx0 = (int)floorf(g->lo[0] / COAST_CELL);
+    g->gz0 = (int)floorf(g->lo[1] / COAST_CELL);
+    g->gw = (int)ceilf(g->hi[0] / COAST_CELL) - g->gx0;
+    g->gh = (int)ceilf(g->hi[1] / COAST_CELL) - g->gz0;
+    cells = g->gw * g->gh;
+    if (g->gw <= 0 || g->gh <= 0 || cells > 16384) {
         return 0;
     }
-    /* the sea and its bed: the level water that covers the most ground, the solid level ground that covers the most
-     * under it */
-    hy = (float *)malloc(64u * sizeof *hy);
-    ha = (float *)calloc(64u, sizeof *ha);
-    if (hy == NULL || ha == NULL) {
-        goto out;
+    g->cov = (unsigned char *)calloc((size_t)cells, 1);
+    g->fill = (unsigned char *)calloc((size_t)cells, 1);
+    g->start = (unsigned *)calloc((size_t)cells + 2u, sizeof *g->start);
+    if (g->cov == NULL || g->fill == NULL || g->start == NULL) {
+        return -1;
     }
     for (pass = 0; pass < 2; pass++) {
-        nh = 0;
-        memset(ha, 0, 64u * sizeof *ha);
-        for (i = 0; i < ntri0; i++) {
-            const BmapVertex *v = &c->v[i * 3u];
-            const TriTag *t = &c->tag[i];
-            const int water = t->translucent && t->alpha < 31u;
-            float area;
-
-            if (!coast_level(c, i) || (pass == 0 ? !water : (t->translucent || v[0].y >= sea_y - 0.01f || sea_y - v[0].y > WATER_MAX))) {
-                continue;
-            }
-            area = 0.5f * fabsf((v[1].x - v[0].x) * (v[2].z - v[0].z) - (v[2].x - v[0].x) * (v[1].z - v[0].z));
-            for (k = 0; k < nh && fabsf(hy[k] - v[0].y) > 0.01f; k++) {
-            }
-            if (k == nh && nh < 64u) {
-                hy[nh++] = v[0].y;
-            }
-            if (k < nh) {
-                ha[k] += area;
-            }
-            if (pass == 0) {
-                for (k = 0; k < 3; k++) {
-                    lo[0] = fminf(lo[0], v[k].x); hi[0] = fmaxf(hi[0], v[k].x);
-                    lo[1] = fminf(lo[1], v[k].z); hi[1] = fmaxf(hi[1], v[k].z);
-                }
-            }
-        }
-        for (best = 0.0f, k = 0; k < nh; k++) {
-            if (ha[k] > best) {
-                best = ha[k];
-                *(pass == 0 ? &sea_y : &bed_y) = hy[k];
-            }
-        }
-        if (best <= 0.0f) {
-            if (pass == 0) {
-                goto out;               /* (no sea: nothing to close) */
-            }
-            bed_y = sea_y;
-        }
-    }
-    /* the grid, over everything level of the map's own mesh */
-    for (i = 0; i < ntri0; i++) {
-        if (coast_level(c, i)) {
-            const BmapVertex *v = &c->v[i * 3u];
-
-            for (k = 0; k < 3; k++) {
-                lo[0] = fminf(lo[0], v[k].x); hi[0] = fmaxf(hi[0], v[k].x);
-                lo[1] = fminf(lo[1], v[k].z); hi[1] = fmaxf(hi[1], v[k].z);
-            }
-        }
-    }
-    g.gx0 = (int)floorf(lo[0] / COAST_CELL);
-    g.gz0 = (int)floorf(lo[1] / COAST_CELL);
-    g.gw = (int)ceilf(hi[0] / COAST_CELL) - g.gx0;
-    g.gh = (int)ceilf(hi[1] / COAST_CELL) - g.gz0;
-    cells = g.gw * g.gh;
-    if (g.gw <= 0 || g.gh <= 0 || cells > 16384) {
-        goto out;
-    }
-    g.cov = (unsigned char *)calloc((size_t)cells, 1);
-    g.fill = (unsigned char *)calloc((size_t)cells, 1);
-    g.start = (unsigned *)calloc((size_t)cells + 2u, sizeof *g.start);
-    if (g.cov == NULL || g.fill == NULL || g.start == NULL) {
-        rc = -1;
-        goto out;
-    }
-    for (pass = 0; pass < 2; pass++) {          /* count, then fill: a level triangle in every cell its box touches */
-        for (i = 0; i < ntri0; i++) {
-            const BmapVertex *v = &c->v[i * 3u];
-            int x0, x1, z0, z1, x, z;
-
-            if (!coast_level(c, i)) {
-                continue;
-            }
-            x0 = (int)floorf((fminf(v[0].x, fminf(v[1].x, v[2].x)) + 1.0f) / COAST_CELL) - g.gx0;
-            x1 = (int)floorf((fmaxf(v[0].x, fmaxf(v[1].x, v[2].x)) - 1.0f) / COAST_CELL) - g.gx0;
-            z0 = (int)floorf((fminf(v[0].z, fminf(v[1].z, v[2].z)) + 1.0f) / COAST_CELL) - g.gz0;
-            z1 = (int)floorf((fmaxf(v[0].z, fmaxf(v[1].z, v[2].z)) - 1.0f) / COAST_CELL) - g.gz0;
-            for (z = z0 < 0 ? 0 : z0; z <= z1 && z < g.gh; z++) {
-                for (x = x0 < 0 ? 0 : x0; x <= x1 && x < g.gw; x++) {
-                    const int cell = z * g.gw + x;
-
-                    g.cov[cell] = 1;
-                    if (pass == 0) {
-                        g.start[cell + 1]++;
-                    } else {
-                        g.idx[g.start[cell]++] = (unsigned)i;
-                    }
-                }
+        for (i = 0; i < g->ntri; i++) {
+            if (coast_level(g->c, i)) {
+                coast_bin(g, i, pass);
             }
         }
         if (pass == 0) {
-            for (k = 0; k < (size_t)cells; k++) {
-                g.start[k + 1] += g.start[k];
+            for (k = 0; k < cells; k++) {
+                g->start[k + 1] += g->start[k];
             }
-            g.idx = (unsigned *)malloc(((size_t)g.start[cells] + 1u) * sizeof *g.idx);
-            if (g.idx == NULL) {
-                rc = -1;
-                goto out;
+            g->idx = (unsigned *)malloc(((size_t)g->start[cells] + 1u) * sizeof *g->idx);
+            if (g->idx == NULL) {
+                return -1;
             }
-        } else {
-            for (k = (size_t)cells; k > 0; k--) {       /* (the fill moved each start to its end) */
-                g.start[k] = g.start[k - 1];
-            }
-            g.start[0] = 0;
         }
     }
-    /* the sea into the cells that hold nothing */
-    for (pass = 0, any = 1; pass < 32 && any && rc == 0; pass++) {
-        const size_t n = c->ntag;
+    for (k = cells; k > 0; k--) {       /* (the listing moved each start to its end) */
+        g->start[k] = g->start[k - 1];
+    }
+    g->start[0] = 0;
+    return 1;
+}
+
+/* Edge e of a level triangle, when it lies on the cells' borders. */
+typedef struct {
+    BmapVertex p;                       /* its first corner */
+    int along_z;                        /* it runs along z, else along x */
+    float a0, a1;                       /* from where to where */
+    float out;                          /* the way out of the triangle along the other axis: 1 or -1 */
+} CoastEdge;
+
+static int coast_edge(const BmapVertex v[3], int e, CoastEdge *g)
+{
+    const BmapVertex *p = &v[e], *q = &v[(e + 1) % 3], *r = &v[(e + 2) % 3];
+    const int along_x = fabsf(p->z - q->z) < 0.01f && coast_on_border(p->z);
+
+    g->p = *p;
+    g->along_z = fabsf(p->x - q->x) < 0.01f && coast_on_border(p->x);
+    g->a0 = g->along_z ? fminf(p->z, q->z) : fminf(p->x, q->x);
+    g->a1 = g->along_z ? fmaxf(p->z, q->z) : fmaxf(p->x, q->x);
+    g->out = (g->along_z ? r->x < p->x : r->z < p->z) ? 1.0f : -1.0f;
+    return g->along_z || along_x;
+}
+
+/* The two triangles of the four corners cn, round their edge; facing as `ny` (0: in their order). */
+static int coast_quad(Ctx *c, const BmapVertex cn[4], const TriTag *tag, float ny)
+{
+    int tri, q, rc = 0;
+
+    for (tri = 0; tri < 2 && rc == 0; tri++) {
+        BmapVertex v[3];
+        float p[3][3], e1x, e1z, e2x, e2z;
+
+        v[0] = cn[0];
+        v[1] = tri == 0 ? cn[1] : cn[2];
+        v[2] = tri == 0 ? cn[2] : cn[3];
+        e1x = v[1].x - v[0].x; e1z = v[1].z - v[0].z;
+        e2x = v[2].x - v[0].x; e2z = v[2].z - v[0].z;
+        if ((e1z * e2x - e1x * e2z) * ny < 0.0f) {
+            const BmapVertex w = v[1];
+
+            v[1] = v[2];
+            v[2] = w;
+        }
+        for (q = 0; q < 3; q++) {
+            p[q][0] = v[q].x;
+            p[q][1] = v[q].y;
+            p[q][2] = v[q].z;
+        }
+        rc = bmap_add_tri(c, v, tag, (const float (*)[3])p, 0, 0);
+    }
+    return rc;
+}
+
+/* The sheet v (the sea's, or its bed's: bit `kind`) goes on over the cell beyond the border from s0 on, when that cell
+ * holds nothing and has no such sheet yet; the texture goes on as the triangle lays it, facing as the sheet it continues.
+ * 1: laid; -1: no memory. */
+static int fill_cell(Coast *g, const BmapVertex v[3], const TriTag *tag, unsigned kind, const CoastEdge *ed, float s0)
+{
+    const float ax = v[1].x - v[0].x, az = v[1].z - v[0].z, bx = v[2].x - v[0].x, bz = v[2].z - v[0].z;
+    const float det = ax * bz - bx * az;
+    BmapVertex cn[4];
+    int cell, k;
+
+    for (k = 0; k < 4; k++) {           /* (the cell's square: on the border, then across it) */
+        const float t = k == 0 || k == 3 ? s0 : s0 + COAST_CELL, across = k < 2 ? 0.0f : ed->out * COAST_CELL;
+        float dx, dz, s1, s2;
+
+        cn[k] = ed->p;
+        cn[k].x = ed->along_z ? ed->p.x + across : t;
+        cn[k].z = ed->along_z ? t : ed->p.z + across;
+        dx = cn[k].x - v[0].x;
+        dz = cn[k].z - v[0].z;
+        s1 = (dx * bz - bx * dz) / det;
+        s2 = (ax * dz - dx * az) / det;
+        cn[k].u = v[0].u + s1 * (v[1].u - v[0].u) + s2 * (v[2].u - v[0].u);
+        cn[k].v = v[0].v + s1 * (v[1].v - v[0].v) + s2 * (v[2].v - v[0].v);
+    }
+    cell = coast_cell(g, 0.5f * (cn[0].x + cn[2].x), 0.5f * (cn[0].z + cn[2].z));
+    if (cell < 0 || g->cov[cell] || (g->fill[cell] & kind) != 0) {
+        return 0;
+    }
+    g->fill[cell] |= (unsigned char)kind;
+    g->made_sea += 2u;
+    return coast_quad(g->c, cn, tag, az * bx - ax * bz) == 0 ? 1 : -1;
+}
+
+/* The sea into the cells that hold nothing, cell after cell. */
+static int lay_sea(Coast *g)
+{
+    int pass, any = 1, e, rc;
+
+    for (pass = 0; pass < 32 && any; pass++) {
+        const size_t n = g->c->ntag;
+        size_t i;
 
         any = 0;
-        for (i = 0; i < n && rc == 0; i++) {
-            TriTag tag = c->tag[i];
+        for (i = 0; i < n; i++) {
+            const TriTag tag = g->c->tag[i];
+            const int water = coast_water(&tag);
             BmapVertex v[3];
-            int water, e;
-            float det, ax, az, bx, bz, ny;
 
-            if (!coast_level(c, i)) {
-                continue;
-            }
-            memcpy(v, &c->v[i * 3u], sizeof v);
-            water = tag.translucent && tag.alpha < 31u;
-            if (water ? fabsf(v[0].y - sea_y) > 0.01f : (tag.translucent || fabsf(v[0].y - bed_y) > 0.01f || bed_y >= sea_y)) {
+            memcpy(v, &g->c->v[i * 3u], sizeof v);
+            if (!coast_level(g->c, i) || (water ? fabsf(v[0].y - g->sea_y) > 0.01f
+                                                : tag.translucent || fabsf(v[0].y - g->bed_y) > 0.01f || g->bed_y >= g->sea_y)) {
                 continue;               /* (the sea's own sheet and its bed only) */
             }
-            ax = v[1].x - v[0].x; az = v[1].z - v[0].z;
-            bx = v[2].x - v[0].x; bz = v[2].z - v[0].z;
-            det = ax * bz - bx * az;
-            ny = az * bx - ax * bz;
-            for (e = 0; e < 3 && rc == 0; e++) {
-                const BmapVertex p = v[e], q = v[(e + 1) % 3], r = v[(e + 2) % 3];
-                const int along_z = fabsf(p.x - q.x) < 0.01f && coast_on_border(p.x);
-                const int along_x = fabsf(p.z - q.z) < 0.01f && coast_on_border(p.z);
-                const float a0 = along_z ? fminf(p.z, q.z) : fminf(p.x, q.x), a1 = along_z ? fmaxf(p.z, q.z) : fmaxf(p.x, q.x);
-                float out[2] = { 0.0f, 0.0f }, s0;
+            for (e = 0; e < 3; e++) {
+                CoastEdge ed;
+                float s0;
 
-                if (!along_z && !along_x) {
+                if (!coast_edge(v, e, &ed)) {
                     continue;
                 }
-                out[along_z ? 0 : 1] = (along_z ? r.x < p.x : r.z < p.z) ? COAST_CELL : -COAST_CELL;
                 /* (the edge cell by cell: a sheet of open sea is often one square over several cells) */
-                for (s0 = floorf((a0 + 0.5f) / COAST_CELL) * COAST_CELL; s0 + COAST_CELL <= a1 + 0.5f && rc == 0; s0 += COAST_CELL) {
-                    BmapVertex cn[4], bv[3];
-                    float wp[3][3];
-                    int cell, tri, q2;
-
-                    if (s0 < a0 - 0.5f) {
-                        continue;
+                for (s0 = floorf((ed.a0 + 0.5f) / COAST_CELL) * COAST_CELL; s0 + COAST_CELL <= ed.a1 + 0.5f; s0 += COAST_CELL) {
+                    rc = s0 < ed.a0 - 0.5f ? 0 : fill_cell(g, v, &tag, water ? 1u : 2u, &ed, s0);
+                    if (rc < 0) {
+                        return -1;
                     }
-                    for (q2 = 0; q2 < 4; q2++) {        /* (the cell's square: on the border, then across it) */
-                        const float t = (q2 == 0 || q2 == 3) ? s0 : s0 + COAST_CELL;
-                        const float o = q2 < 2 ? 0.0f : 1.0f;
-                        float dx, dz, s1, s2;
-
-                        cn[q2] = p;
-                        cn[q2].x = (along_z ? p.x : t) + out[0] * o;
-                        cn[q2].z = (along_z ? t : p.z) + out[1] * o;
-                        dx = cn[q2].x - v[0].x;
-                        dz = cn[q2].z - v[0].z;
-                        s1 = (dx * bz - bx * dz) / det;
-                        s2 = (ax * dz - dx * az) / det;
-                        /* (the texture goes on as the triangle lays it) */
-                        cn[q2].u = v[0].u + s1 * (v[1].u - v[0].u) + s2 * (v[2].u - v[0].u);
-                        cn[q2].v = v[0].v + s1 * (v[1].v - v[0].v) + s2 * (v[2].v - v[0].v);
-                    }
-                    cell = coast_cell(&g, 0.5f * (cn[0].x + cn[2].x), 0.5f * (cn[0].z + cn[2].z));
-                    if (cell < 0 || g.cov[cell] || (g.fill[cell] & (water ? 1 : 2)) != 0) {
-                        continue;
-                    }
-                    g.fill[cell] |= (unsigned char)(water ? 1 : 2);
-                    for (tri = 0; tri < 2 && rc == 0; tri++) {
-                        float e1x, e1z, e2x, e2z;
-
-                        bv[0] = cn[0];
-                        bv[1] = tri == 0 ? cn[1] : cn[2];
-                        bv[2] = tri == 0 ? cn[2] : cn[3];
-                        e1x = bv[1].x - bv[0].x; e1z = bv[1].z - bv[0].z;
-                        e2x = bv[2].x - bv[0].x; e2z = bv[2].z - bv[0].z;
-                        if ((e1z * e2x - e1x * e2z) * ny < 0.0f) {      /* facing as the sheet it continues */
-                            const BmapVertex sw = bv[1];
-
-                            bv[1] = bv[2];
-                            bv[2] = sw;
-                        }
-                        for (q2 = 0; q2 < 3; q2++) {
-                            wp[q2][0] = bv[q2].x; wp[q2][1] = bv[q2].y; wp[q2][2] = bv[q2].z;
-                        }
-                        rc = bmap_add_tri(c, bv, &tag, (const float (*)[3])wp, 0, 0);
-                        made_sea++;
-                    }
-                    any = 1;
+                    any |= rc;
                 }
             }
         }
     }
-    /* far ground's open edges on the cells' borders: a cliff down, where the map has the cliff's pictures */
+    return 0;
+}
+
+/* The cliff's two pictures, and how many of the rock's rows are solid (its last are a ragged, see-through edge); which
+ * pictures are cut-outs.  -1: no memory. */
+static int read_pictures(Coast *g)
+{
+    const Ctx *c = g->c;
+    size_t k;
+
+    g->rock = g->rim = -1;
+    g->cut = (unsigned char *)calloc((size_t)(c->ntex > 0 ? c->ntex : 1), 1);
+    if (g->cut == NULL) {
+        return -1;
+    }
     for (k = 0; k < (size_t)c->ntex; k++) {
-        if (rock < 0 && strcmp(c->tex[k].name, "gake01a") == 0) {
-            rock = (int)k;
-        }
-        if (rim < 0 && strcmp(c->tex[k].name, "gake1_1") == 0) {
-            rim = (int)k;
-        }
-    }
-    if (rock >= 0 && c->tex[rock].rgba != NULL && c->tex[rock].h > 0) {
-        /* (the rock picture's solid rows: its last rows are a ragged, see-through edge) */
-        int y, x;
-
-        for (y = 0; y < c->tex[rock].h; y++) {
-            for (x = 0; x < c->tex[rock].w && c->tex[rock].rgba[((size_t)y * (size_t)c->tex[rock].w + (size_t)x) * 4u + 3u] >= 128; x++) {
-            }
-            if (x < c->tex[rock].w) {
-                break;
-            }
-        }
-        rock_v = (float)y / (float)c->tex[rock].h;
-    }
-    /* the pictures that are cut-outs */
-    cut = (unsigned char *)calloc((size_t)(c->ntex > 0 ? c->ntex : 1), 1);
-    if (cut == NULL) {
-        rc = -1;
-    }
-    for (k = 0; cut != NULL && k < (size_t)c->ntex; k++) {
         const BmapTexture *tx = &c->tex[k];
-        long q;
+        long q, n = tx->rgba != NULL ? (long)tx->w * tx->h : 0;
 
-        for (q = 0; tx->rgba != NULL && !cut[k] && q < (long)tx->w * tx->h; q++) {
-            cut[k] = tx->rgba[(size_t)q * 4u + 3u] < 128;
+        for (q = 0; q < n && tx->rgba[(size_t)q * 4u + 3u] >= 128; q++) {
+        }
+        g->cut[k] = q < n;
+        if (g->rock < 0 && strcmp(tx->name, "gake01a") == 0) {
+            g->rock = (int)k;
+            g->rock_v = n > 0 ? (float)(q / tx->w) / (float)tx->h : 0.0f;
+        }
+        if (g->rim < 0 && strcmp(tx->name, "gake1_1") == 0) {
+            g->rim = (int)k;
         }
     }
-    /* the open stretches, each a piece of a cell's border */
-    for (i = 0; i < ntri0 && rc == 0 && rock >= 0 && rim >= 0 && rock_v > 0.2f; i++) {
-        const TriTag tag = c->tag[i];
-        BmapVertex v[3];
-        int e;
+    return 0;
+}
 
-        /* (the ground only: no cut-out picture, as coast_below tells ground) */
-        if (!tag.far || tag.translucent || !coast_level(c, i) || c->v[i * 3u].y < sea_y + 2.0f
-            || (tag.tex >= 0 && (size_t)tag.tex < (size_t)c->ntex && cut[tag.tex])) {
+/* The stretch t0..t1 of a far ground's edge, when it hangs open.  -1: no memory. */
+static int open_side(Coast *g, const CoastEdge *ed, float t0, float t1, const TriTag *tag)
+{
+    const BmapVertex *p = &ed->p;
+    const float tm = 0.5f * (t0 + t1), x = ed->along_z ? p->x + ed->out : tm, z = ed->along_z ? tm : p->z + ed->out;
+    const int cell = coast_cell(g, x, z);
+    float found = 0.0f;
+    int water = 0, hit, step;
+    CoastSide *s;
+
+    if (cell < 0) {
+        return 0;                       /* (the edge of everything loaded) */
+    }
+    hit = coast_below(g, cell, x, z, p->y, &found, &water);
+    if ((hit && !water && fabsf(found - p->y) <= 2.0f) || p->y - g->bed_y < 2.0f) {
+        return 0;                       /* (the ground goes on across the border) */
+    }
+    s = (CoastSide *)grow(g->sd, &g->sdcap, g->nsd, sizeof *s);
+    if (s == NULL) {
+        return -1;
+    }
+    g->sd = s;
+    s += g->nsd++;
+    /* (lower solid ground beside it: the step's own cliff, down to that ground; the sea or nothing: down to the bed) */
+    step = hit && !water && found > g->bed_y + 0.5f;
+    s->along_z = ed->along_z;
+    s->c = ed->along_z ? p->x : p->z;
+    s->t0 = t0;
+    s->t1 = t1;
+    s->y = p->y;
+    s->out = ed->out;
+    s->bottom = step ? found : g->bed_y;
+    s->upright = step;
+    s->ref = *p;
+    s->tag = *tag;
+    return 0;
+}
+
+/* Far ground's open edges on the cells' borders, cell by cell.  (the ground only: no cut-out picture, as coast_below tells
+ * ground) */
+static int find_sides(Coast *g)
+{
+    const Ctx *c = g->c;
+    size_t i;
+    int e;
+
+    for (i = 0; i < g->ntri; i++) {
+        const TriTag *tag = &c->tag[i];
+        const BmapVertex *v = &c->v[i * 3u];
+
+        if (!tag->far || tag->translucent || !coast_level(c, i) || v->y < g->sea_y + 2.0f || coast_cut(g, tag->tex)) {
             continue;
         }
-        memcpy(v, &c->v[i * 3u], sizeof v);
-        for (e = 0; e < 3 && rc == 0; e++) {
-            const BmapVertex p = v[e], q = v[(e + 1) % 3], r = v[(e + 2) % 3];
-            const int along_z = fabsf(p.x - q.x) < 0.01f && coast_on_border(p.x);
-            const int along_x = fabsf(p.z - q.z) < 0.01f && coast_on_border(p.z);
-            const float a0 = along_z ? fminf(p.z, q.z) : fminf(p.x, q.x), a1 = along_z ? fmaxf(p.z, q.z) : fmaxf(p.x, q.x);
-            float out[2] = { 0.0f, 0.0f }, s0;
+        for (e = 0; e < 3; e++) {
+            CoastEdge ed;
+            float s0;
 
-            if (!along_z && !along_x) {
+            if (!coast_edge(v, e, &ed)) {
                 continue;
             }
-            out[along_z ? 0 : 1] = (along_z ? r.x < p.x : r.z < p.z) ? 1.0f : -1.0f;
-            for (s0 = floorf((a0 + 0.5f) / COAST_CELL) * COAST_CELL; s0 < a1 - 0.5f && rc == 0; s0 += COAST_CELL) {    /* cell by cell */
-                const float t0 = fmaxf(a0, s0), t1 = fminf(a1, s0 + COAST_CELL), tm = 0.5f * (t0 + t1);
-                const float mx = (along_z ? p.x : tm) + out[0], mz = (along_z ? tm : p.z) + out[1];
-                float found = 0.0f;
-                CoastSide *ns;
-                int cell, water = 0, hit, step;
+            for (s0 = floorf((ed.a0 + 0.5f) / COAST_CELL) * COAST_CELL; s0 < ed.a1 - 0.5f; s0 += COAST_CELL) {
+                const float t0 = fmaxf(ed.a0, s0), t1 = fminf(ed.a1, s0 + COAST_CELL);
 
-                if (t1 - t0 < 1.0f) {
-                    continue;
-                }
-                cell = coast_cell(&g, mx, mz);
-                if (cell < 0) {
-                    continue;           /* (the edge of everything loaded) */
-                }
-                hit = coast_below(c, &g, cut, cell, mx, mz, p.y, &found, &water);
-                if ((hit && !water && fabsf(found - p.y) <= 2.0f) || p.y - bed_y < 2.0f) {
-                    continue;           /* (the ground goes on across the border) */
-                }
-                /* (lower solid ground beside it: the step's own cliff, down to that ground; the sea or nothing: down
-                 * to the bed) */
-                step = hit && !water && found > bed_y + 0.5f;
-                ns = (CoastSide *)grow(sd, &sdcap, nsd, sizeof *ns);
-                if (ns == NULL) {
-                    rc = -1;
-                    break;
-                }
-                sd = ns;
-                sd[nsd].along_z = along_z;
-                sd[nsd].c = along_z ? p.x : p.z;
-                sd[nsd].t0 = t0;
-                sd[nsd].t1 = t1;
-                sd[nsd].y = p.y;
-                sd[nsd].out = out[along_z ? 0 : 1];
-                sd[nsd].bottom = step ? found : bed_y;
-                sd[nsd].upright = step;
-                sd[nsd].ref = p;
-                sd[nsd].tag = tag;
-                nsd++;
-            }
-        }
-    }
-    /* each stretch its slope: the rim COAST_RIM down and COAST_RIM_OUT out, then the rock COAST_LEAN out a unit
-     * down in rows COAST_ROW high, to the bed; its two ends closed */
-    for (i = 0; i < nsd && rc == 0; i++) {
-        const CoastSide *S = &sd[i];
-        float dd[40], oo[40];           /* the slope's steps: how far down, how far out */
-        int nstep = 0, end, j;
-
-        dd[0] = oo[0] = 0.0f;
-        dd[1] = fminf(COAST_RIM, S->y - S->bottom);
-        oo[1] = S->upright ? 0.0f : COAST_RIM_OUT * dd[1] / COAST_RIM;
-        nstep = 1;
-        while (S->y - dd[nstep] > S->bottom + 0.25f && nstep < 38) {
-            const float d = fminf(COAST_ROW, S->y - dd[nstep] - S->bottom);
-
-            dd[nstep + 1] = dd[nstep] + d;
-            oo[nstep + 1] = oo[nstep] + (S->upright ? 0.0f : COAST_LEAN * d);
-            nstep++;
-        }
-        for (end = -1; end <= 1 && rc == 0; end++) {    /* -1 and 1: its ends (at t0, at t1); 0: the stretch itself */
-            const float te = end < 0 ? S->t0 : S->t1, away = (float)end;
-            int kind = 0;               /* an end: 0 a cap under the corner, 1 a mitre (an outer corner), 2 nothing */
-
-            if (end != 0 && S->upright) {
-                continue;               /* (an upright cliff has no ends to close) */
-            }
-            for (k = 0; end != 0 && k < nsd && kind == 0; k++) {
-                const CoastSide *T = &sd[k];
-
-                if (k == i || fabsf(T->y - S->y) > 0.01f || T->upright) {
-                    continue;
-                }
-                if (T->along_z == S->along_z && fabsf(T->c - S->c) < 0.5f && T->out == S->out
-                    && fabsf((end < 0 ? T->t1 : T->t0) - te) < 0.5f) {
-                    kind = 2;           /* (the stretch goes on) */
-                } else if (T->along_z != S->along_z && fabsf(T->c - te) < 0.5f && T->out == away
-                           && fabsf((S->out > 0.0f ? T->t1 : T->t0) - S->c) < 0.5f) {
-                    kind = 1;
-                }
-            }
-            if (kind == 2) {
-                continue;
-            }
-            for (j = 0; j < nstep && rc == 0; j++) {
-                const float us = j == 0 ? 16.0f : 24.0f;
-                TriTag st = S->tag;
-                BmapVertex cn[4], bv[3];
-                float wp[3][3];
-                int q2, tri;
-
-                st.tex = j == 0 ? rim : rock;
-                st.alpha = 31;
-                st.translucent = 0;
-                st.cull = 0;
-                st.uvanim = 0;
-                for (q2 = 0; q2 < 4; q2++) {
-                    /* the stretch: its two ends at this step, then at the next; an end: the slope's end and the
-                     * point beside it (under the corner, or out along the border for a mitre), likewise */
-                    const int lower = q2 >= 2, second = q2 == 1 || q2 == 2;
-                    const float d = dd[j + lower], o = oo[j + lower];
-                    float t, off;
-
-                    if (end == 0) {
-                        t = second ? S->t1 : S->t0;
-                        off = o;
-                    } else {
-                        t = second && kind == 1 ? te + away * o : te;
-                        off = second && kind == 0 ? 0.0f : o;
-                    }
-                    cn[q2] = S->ref;
-                    cn[q2].x = S->along_z ? S->c + S->out * off : t;
-                    cn[q2].z = S->along_z ? t : S->c + S->out * off;
-                    cn[q2].y = S->y - d;
-                    cn[q2].u = (end != 0 && second && kind == 0 ? te - away * o : t) / us;
-                    cn[q2].v = j == 0 ? (lower ? 1.0f : 0.0f) : (lower ? rock_v * (dd[j + 1] - dd[j]) / COAST_ROW : 0.0f);
-                    cn[q2].r = (unsigned char)(cn[q2].r * 0.86f);
-                    cn[q2].g = (unsigned char)(cn[q2].g * 0.86f);
-                    cn[q2].b = (unsigned char)(cn[q2].b * 0.86f);
-                }
-                for (tri = 0; tri < 2 && rc == 0; tri++) {
-                    bv[0] = cn[0];
-                    bv[1] = tri == 0 ? cn[1] : cn[2];
-                    bv[2] = tri == 0 ? cn[2] : cn[3];
-                    for (q2 = 0; q2 < 3; q2++) {
-                        wp[q2][0] = bv[q2].x; wp[q2][1] = bv[q2].y; wp[q2][2] = bv[q2].z;
-                    }
-                    rc = bmap_add_tri(c, bv, &st, (const float (*)[3])wp, 0, 0);
-                    made_side++;
+                if (t1 - t0 >= 1.0f && open_side(g, &ed, t0, t1, tag) != 0) {
+                    return -1;
                 }
             }
         }
     }
-    free(sd);
-    free(cut);
-    if (getenv("BMAP_PLACE_LOG") != NULL) {
-        fprintf(stderr, "bmap: coast: the sea at %.1f over its bed at %.1f; %u triangles of sea into cells that hold nothing, %u of sides under far ground\n",
-                (double)sea_y, (double)bed_y, (unsigned)made_sea, (unsigned)made_side);
+    return 0;
+}
+
+#define COAST_STEPS 38
+
+/* A slope's steps: how far down and how far out each begins, the rim first, then the rock's rows. */
+typedef struct {
+    int n;
+    float down[COAST_STEPS + 2], out[COAST_STEPS + 2];
+} CoastSlope;
+
+static void slope_of(const CoastSide *s, CoastSlope *sl)
+{
+    sl->down[0] = sl->out[0] = 0.0f;
+    sl->down[1] = fminf(COAST_RIM, s->y - s->bottom);
+    sl->out[1] = s->upright ? 0.0f : COAST_RIM_OUT * sl->down[1] / COAST_RIM;
+    for (sl->n = 1; s->y - sl->down[sl->n] > s->bottom + 0.25f && sl->n < COAST_STEPS; sl->n++) {
+        const float d = fminf(COAST_ROW, s->y - sl->down[sl->n] - s->bottom);
+
+        sl->down[sl->n + 1] = sl->down[sl->n] + d;
+        sl->out[sl->n + 1] = sl->out[sl->n] + (s->upright ? 0.0f : COAST_LEAN * d);
     }
-out:
-    free(hy);
-    free(ha);
+}
+
+/* What a stretch's end needs: end -1 at t0, 1 at t1. */
+enum { END_CAP, END_MITRE, END_NONE };  /* a face under the corner; a mitre (an outer corner of the ground); nothing */
+
+static int end_kind(const Coast *g, const CoastSide *s, int end)
+{
+    const float at = end < 0 ? s->t0 : s->t1;
+    size_t k;
+
+    for (k = 0; k < g->nsd; k++) {
+        const CoastSide *o = &g->sd[k];
+
+        if (o == s || fabsf(o->y - s->y) > 0.01f || o->upright) {
+            continue;
+        }
+        if (o->along_z == s->along_z && fabsf(o->c - s->c) < 0.5f && o->out == s->out && fabsf((end < 0 ? o->t1 : o->t0) - at) < 0.5f) {
+            return END_NONE;            /* (the stretch goes on) */
+        }
+        if (o->along_z != s->along_z && fabsf(o->c - at) < 0.5f && o->out == (float)end
+            && fabsf((s->out > 0.0f ? o->t1 : o->t0) - s->c) < 0.5f) {
+            return END_MITRE;
+        }
+    }
+    return END_CAP;
+}
+
+/* Step j of a stretch's slope: the stretch itself (end 0), or one of its ends. */
+static int lay_step(Coast *g, const CoastSide *s, const CoastSlope *sl, int j, int end, int kind)
+{
+    const float at = end < 0 ? s->t0 : s->t1, away = (float)end, across = j == 0 ? 16.0f : 24.0f;
+    TriTag tag = s->tag;
+    BmapVertex cn[4];
+    int k;
+
+    tag.tex = j == 0 ? g->rim : g->rock;
+    tag.alpha = 31;
+    tag.translucent = 0;
+    tag.cull = 0;
+    tag.uvanim = 0;
+    for (k = 0; k < 4; k++) {
+        /* (the stretch: its two ends at this step, then at the next; an end: the slope's end and the point beside it, under
+         * the corner or, for a mitre, out along the border, likewise) */
+        const int lower = k >= 2, second = k == 1 || k == 2;
+        const float o = sl->out[j + lower];
+        float t, off = o, u;
+
+        if (end == 0) {
+            t = u = second ? s->t1 : s->t0;
+        } else {
+            t = u = second && kind == END_MITRE ? at + away * o : at;
+            if (second && kind == END_CAP) {
+                off = 0.0f;
+                u = at - away * o;
+            }
+        }
+        cn[k] = s->ref;
+        cn[k].x = s->along_z ? s->c + s->out * off : t;
+        cn[k].z = s->along_z ? t : s->c + s->out * off;
+        cn[k].y = s->y - sl->down[j + lower];
+        cn[k].u = u / across;
+        cn[k].v = !lower ? 0.0f : j == 0 ? 1.0f : g->rock_v * (sl->down[j + 1] - sl->down[j]) / COAST_ROW;
+        cn[k].r = (unsigned char)(cn[k].r * 0.86f);
+        cn[k].g = (unsigned char)(cn[k].g * 0.86f);
+        cn[k].b = (unsigned char)(cn[k].b * 0.86f);
+    }
+    g->made_side += 2u;
+    return coast_quad(g->c, cn, &tag, 0.0f);
+}
+
+/* Each open stretch its slope, its two ends closed (an upright cliff has none to close). */
+static int lay_cliffs(Coast *g)
+{
+    size_t i;
+    int end, j;
+
+    for (i = 0; i < g->nsd; i++) {
+        const CoastSide *s = &g->sd[i];
+        CoastSlope sl;
+
+        slope_of(s, &sl);
+        for (end = -1; end <= 1; end++) {
+            const int kind = end == 0 ? END_CAP : s->upright ? END_NONE : end_kind(g, s, end);
+
+            for (j = 0; j < sl.n && kind != END_NONE; j++) {
+                if (lay_step(g, s, &sl, j, end, kind) != 0) {
+                    return -1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+int bmap_close_coast(Ctx *c)
+{
+    Coast g;
+    int rc;
+
+    memset(&g, 0, sizeof g);
+    g.c = c;
+    g.ntri = c->ntag;
+    if (getenv("BMAP_NO_COAST") != NULL || !coast_height(&g, 0, &g.sea_y)) {
+        return 0;                       /* (no sea: nothing to close) */
+    }
+    if (!coast_height(&g, 1, &g.bed_y)) {
+        g.bed_y = g.sea_y;
+    }
+    rc = coast_grid(&g);
+    if (rc > 0) {
+        rc = lay_sea(&g) == 0 && read_pictures(&g) == 0 ? 0 : -1;
+        if (rc == 0 && g.rock >= 0 && g.rim >= 0 && g.rock_v > 0.2f) {
+            rc = find_sides(&g) == 0 && lay_cliffs(&g) == 0 ? 0 : -1;
+        }
+        if (getenv("BMAP_PLACE_LOG") != NULL) {
+            fprintf(stderr, "bmap: coast: the sea at %.1f over its bed at %.1f; %u triangles of sea into cells that hold nothing, %u of sides under far ground\n",
+                    (double)g.sea_y, (double)g.bed_y, g.made_sea, g.made_side);
+        }
+    }
+    free(g.sd);
+    free(g.cut);
     free(g.cov);
     free(g.fill);
     free(g.start);

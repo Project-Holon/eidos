@@ -33,6 +33,7 @@
  */
 
 #include <math.h>
+#include "game_addr.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -404,7 +405,7 @@ int bmap_npc_picture(unsigned obj_code, int dir, unsigned char **rgba, int *w, i
  * place as FIELD_RAIL_LINEPOS_Straight and FIELD_RAIL_LINEPOS_Arc solve it.  Returns 0 when it cannot be read. */
 static int rail_place(unsigned zone, unsigned line, unsigned grid, int width, float out[3])
 {
-    const u8 *kt = (const u8 *)bw_arm9_rodata(0x0209E026u, 20u * 2u);
+    const u8 *kt = (const u8 *)bw_arm9_rodata(GA_ZONE_SPECIAL_KIND, 20u * 2u);
     long rsize = 0, fsize = 0;
     u8 *res, *f;
     unsigned i, kind = 0xFFFFu, file, sec[7], np, nl, ns, s, e, shape, len, fn = 0;

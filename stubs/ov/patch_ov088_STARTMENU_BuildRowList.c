@@ -9,7 +9,7 @@
  * isa:      thumb
  * patches: src/game/ov088/startmenu.c STARTMENU_BuildRowList
  *
- * port hook "title_settings" (docs/hooks.md, docs/settings-design.md):
+ * port hook "title_settings" (docs/hooks.md, docs/archive/settings-design.md):
  * the row list. The last row, kind 7, is always present: it is the game's
  * conditional row when its test holds, else the SETTINGS row. While the settings
  * screen is up the list holds one kind per settings row (kind 1 is the header,

@@ -761,7 +761,7 @@ name, its namespace, its switch, whether it is running, its settings file and
 its options), applies the player's changes when the player leaves the menu,
 clears a mod's saved data and reports the saved-data folders on the disk that
 belong to a mod that is no longer installed. The screen draws it: the port's
-own Mods section on the settings screen (`engine/platform/settings_ui.c`),
+own Mods section on the settings screen (`engine/platform/settings_ui/`),
 where each mod is a row with its switch, its settings are rows under it, and
 "Clear saved data" is a row of its own. The player reorders the list with L
 and R on a mod's row, and the order the player chose is the order the mods
@@ -1260,7 +1260,7 @@ int  (*hardcore_allowed)(char *why, u32 size);
   RetroAchievements mod asks when the game loads; hardcore takes effect
   at the next game start.
 
-Code: `sdk/mod_menu.c` (the lines, the calls), `engine/platform/settings_ui.c`
+Code: `sdk/mod_menu.c` (the lines, the calls), `engine/platform/settings_ui/`
 (the tabs and rows), `engine/platform/port_keyboard.c` and
 `engine/ui/recipe_keyboard.c` (the keyboard), `engine/ui/assets.c` (the
 straight quotes and the dot the game's fonts lack).
@@ -1358,7 +1358,7 @@ Every eidos from 0.2.7 reads `tab` lines, so a mod with tabs needs no
 (0.2.7 ignores the line), draws headings on the Settings screen and
 scrolls the tab row.
 
-Code: `sdk/mod_menu.c` (`parse_tab`), `engine/platform/settings_ui.c`
+Code: `sdk/mod_menu.c` (`parse_tab`), `engine/platform/settings_ui/`
 (`modtabs_build`, `build_modtab_rows`, `add_mod_option_row`),
 `engine/ui/recipe_settings.c` (`strip_draw`, the one-screen interface in
 its three styles), `engine/platform/mod_options_proc.c` (the classic
