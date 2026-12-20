@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include "mod_event.h"
+#include "mod_slot.h"
 #include "port_test.h"
 
 /* The pair the fake binding is registered for: a region and an address
@@ -209,6 +210,65 @@ static void forward(const void *payload, u32 size)
 
     g_forwarded = size;
     g_forwarded_delta = p->delta;
+}
+
+/* mon.create's shiny_mode at the personality roll (POKE_TOOL_CreatePersonalRnd
+ * 0x020186C8, the port's own row): the handler sees the caller's mode and
+ * what it leaves there is the mode the game rolls with. */
+static u8 g_shiny_seen, g_shiny_set;
+static u16 g_shiny_odds;
+
+static int handler_shiny_mode(void *mod_state, BwEvent *event)
+{
+    BwMonCreate *p = (BwMonCreate *)event;
+
+    (void)mod_state;
+    g_shiny_seen = p->shiny_mode;
+    p->shiny_mode = g_shiny_set;
+    p->shiny_odds = g_shiny_odds;
+    return BW_EVENT_CONTINUE;
+}
+
+static void test_shiny_mode(void)
+{
+    static const struct { u32 game; u8 set; u32 want; const char *what; } k[] = {
+        { 0u, BW_SHINY_ROLL,   2u, "a shiny lock lifted: the game rolls" },
+        { 0u, BW_SHINY_NEVER,  0u, "a lock left alone stays a lock" },
+        { 2u, BW_SHINY_NEVER,  0u, "a plain roll made a lock" },
+        { 2u, BW_SHINY_ALWAYS, 1u, "a plain roll made shiny" },
+        { 2u, 7u,              2u, "a mode the game does not have changes nothing" }
+    };
+    BwEventCall call;
+    BwEventPayload payload;
+    unsigned i;
+
+    printf("mon.create's shiny mode\n");
+    bw_mod_event_reset();
+    bw_mod_event_bind_all();
+    (void)bw_mod_event_register(BW_EVENT_MON_CREATE, handler_shiny_mode);
+    for (i = 0; i < sizeof k / sizeof k[0]; i++) {
+        memset(&call, 0, sizeof call);
+        memset(&payload, 0, sizeof payload);
+        call.nargs = 6;
+        call.a[1] = 495u;
+        call.a[5] = k[i].game;
+        g_shiny_seen = 0xEEu;
+        g_shiny_set = k[i].set;
+        (void)bw_mod_event_enter(BW_MOD_REGION_ARM9, 0x020186C8u, &call, &payload);
+        BW_CHECK_EQ("the handler sees the game's mode", (long)g_shiny_seen, (long)k[i].game);
+        BW_CHECK_EQ(k[i].what, (long)call.a[5], (long)k[i].want);
+    }
+    /* odds over a lock: a lock is not rolled, so the odds draw nothing */
+    memset(&call, 0, sizeof call);
+    memset(&payload, 0, sizeof payload);
+    call.nargs = 6;
+    call.a[1] = 495u;
+    g_shiny_set = BW_SHINY_NEVER;
+    g_shiny_odds = 1u;
+    (void)bw_mod_event_enter(BW_MOD_REGION_ARM9, 0x020186C8u, &call, &payload);
+    BW_CHECK_EQ("odds leave a shiny lock a lock", (long)call.a[5], 0L);
+    g_shiny_odds = 0u;
+    bw_mod_event_reset();
 }
 
 /* The other players' events reach the multiplayer mods' handlers only,
@@ -443,5 +503,6 @@ int main(void)
     BW_CHECK_EQ("no handler ran", g_ran_count, 0);
 
     test_multiplayer();
+    test_shiny_mode();
     BW_REPORT("test_mod_event");
 }

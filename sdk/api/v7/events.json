@@ -857,7 +857,7 @@
       "refusable": false,
       "struct": "EidosMonCreate",
       "c_struct": "BwMonCreate",
-      "size": 20,
+      "size": 24,
       "doc": "The game creates a Pokemon (wild, gift, egg, a trainer's); species, level, shiny and nature can be changed.",
       "details": "",
       "where": "`POKE_TOOL_CreateEx` 0x02017430; personality `POKE_TOOL_CreatePersonalRnd` 0x020186C8",
@@ -918,6 +918,28 @@
           "rule_name": "personality",
           "doc": "the personality value the game rolled",
           "c_type": "u32"
+        },
+        {
+          "name": "shiny_mode",
+          "type": "uint8_t",
+          "offset": 20,
+          "size": 1,
+          "count": null,
+          "writable": true,
+          "rule_name": "shiny_mode",
+          "doc": "the mode the game asked for at the personality roll: `EIDOS_SHINY_NEVER` (0, a shiny lock), `EIDOS_SHINY_ALWAYS` (1) or `EIDOS_SHINY_ROLL` (2, the game's 1 in 8192). Set it to `EIDOS_SHINY_ROLL` to lift a lock, or to `EIDOS_SHINY_NEVER` to forbid a shiny one. It acts at `POKE_TOOL_CreatePersonalRnd`; the `POKE_TOOL_CreateEx` row reads 2 and ignores a change, as its personality is rolled already. `shiny` 1 still forces a shiny one.",
+          "c_type": "u8"
+        },
+        {
+          "name": "shiny_odds",
+          "type": "uint16_t",
+          "offset": 22,
+          "size": 2,
+          "count": null,
+          "writable": true,
+          "rule_name": "shiny_odds",
+          "doc": "shinies 1 in N at this roll, from 1 to 8191; 0 (or 8192 and up) leaves the game's 1 in 8192.",
+          "c_type": "u16"
         }
       ]
     },

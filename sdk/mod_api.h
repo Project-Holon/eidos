@@ -74,7 +74,7 @@ extern "C" {
  * and the hash follows it; the test carries the other width's number, so a
  * change fails on every width the port is built at.
  */
-#define BW_MOD_API_HASH 0x9F79398Bu
+#define BW_MOD_API_HASH 0xB18EE767u
 
 /* ------------------------------------------------------------------ */
 /* The event header                                                    */
@@ -688,7 +688,21 @@ typedef struct BwMonCreate {
     u8  shiny;      /* *mod */
     u8  nature;     /* *mod: the nature, or 0xFF to leave the roll */
     u32 personality; /* the personality value the game rolled */
+    /* Version 7.  A shiny lock reads BW_SHINY_NEVER, and BW_SHINY_ROLL
+     * lifts it; `shiny` 1 still forces a shiny one. */
+    u8  shiny_mode; /* *mod: BW_SHINY_*, the mode the game asked for */
+    /* The game's own roll is 1 in 8192; with N from 1 to 8191 here and the
+     * mode BW_SHINY_ROLL, the port adds a draw so the whole is 1 in N. */
+    u16 shiny_odds; /* *mod: 1 in N at this roll, 0 for the game's own */
 } BwMonCreate;
+
+/* mon.create's shiny_mode: the game's own modes of the personality roll
+ * (POKE_TOOL_CreatePersonalRnd's last argument). */
+enum {
+    BW_SHINY_NEVER  = 0,    /* never shiny: a shiny lock */
+    BW_SHINY_ALWAYS = 1,    /* always shiny */
+    BW_SHINY_ROLL   = 2     /* the game's own 1 in 8192 */
+};
 
 /*
  * mon.receive: the player gets a Pokemon (a catch, a gift, a static

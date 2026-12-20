@@ -218,6 +218,16 @@
       "aliases": []
     },
     {
+      "address": "0x020173F0",
+      "name": "POKE_TOOL_Create",
+      "region": "arm9",
+      "events": [],
+      "prototype": "void * POKE_TOOL_Create(unsigned short, unsigned short, unsigned long long, unsigned short)",
+      "signature": "void * (unsigned short, unsigned short, unsigned long long, unsigned short)",
+      "aletheia_name": "POKE_TOOL_Create",
+      "aliases": []
+    },
+    {
       "address": "0x02017430",
       "name": "POKE_TOOL_CreateEx",
       "region": "arm9",
@@ -230,6 +240,16 @@
       "aliases": []
     },
     {
+      "address": "0x02017588",
+      "name": "POKE_TOOL_SetupPartyParamEx",
+      "region": "arm9",
+      "events": [],
+      "prototype": "void POKE_TOOL_SetupPartyParamEx(void *, unsigned short, unsigned short, unsigned long long, unsigned int, unsigned long long)",
+      "signature": "void (void *, unsigned short, unsigned short, unsigned long long, unsigned int, unsigned long long)",
+      "aletheia_name": "POKE_TOOL_SetupPartyParamEx",
+      "aliases": []
+    },
+    {
       "address": "0x02017988",
       "name": "POKE_TOOL_ChangeForm",
       "region": "arm9",
@@ -239,6 +259,26 @@
       "prototype": "unsigned int POKE_TOOL_ChangeForm(void *, unsigned int)",
       "signature": "unsigned int (void *, unsigned int)",
       "aletheia_name": "POKE_TOOL_ChangeForm",
+      "aliases": []
+    },
+    {
+      "address": "0x02017E1C",
+      "name": "POKE_TOOL_GetPartyValue",
+      "region": "arm9",
+      "events": [],
+      "prototype": "unsigned int POKE_TOOL_GetPartyValue(void *, unsigned int, unsigned int)",
+      "signature": "unsigned int (void *, unsigned int, unsigned int)",
+      "aletheia_name": "POKE_TOOL_GetPartyValue",
+      "aliases": []
+    },
+    {
+      "address": "0x02017E40",
+      "name": "POKE_TOOL_SetPartyValue",
+      "region": "arm9",
+      "events": [],
+      "prototype": "void POKE_TOOL_SetPartyValue(void *, unsigned int, unsigned int)",
+      "signature": "void (void *, unsigned int, unsigned int)",
+      "aletheia_name": "POKE_TOOL_SetPartyValue",
       "aliases": []
     },
     {
@@ -405,6 +445,16 @@
       "prototype": "void GAME_COMM_CallKindNotify(void *, unsigned int)",
       "signature": "void (void *, unsigned int)",
       "aletheia_name": "GAME_COMM_CallKindNotify",
+      "aliases": []
+    },
+    {
+      "address": "0x0202A4B4",
+      "name": "TR_TOOL_BuildParty",
+      "region": "arm9",
+      "events": [],
+      "prototype": "void TR_TOOL_BuildParty(unsigned int, void *, unsigned short)",
+      "signature": "void (unsigned int, void *, unsigned short)",
+      "aletheia_name": "TR_TOOL_BuildParty",
       "aliases": []
     },
     {

@@ -111,6 +111,11 @@ refuses the install and says so. The way down is the mirror of the way up:
 the port takes the mod's own hook out of the chain, so the hooks of the other
 mods stay where they are.
 
+**The way inward.** A native mod asks with the services table's
+`slot_original(region, addr)` (API 7, eidos 0.2.14), which answers the next
+function to call with the game's own arguments: the next mod's wrap, or the
+game's function. A wasm mod has no raw hooks, so it has no way inward either.
+
 **One question, one answer.** The chain is walked from the head on every
 call, and `bw_mod_slot_original` does not say which link is asking, so a wrap
 that asks twice in one call reaches the second link inward the second time. A

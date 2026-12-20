@@ -1008,6 +1008,21 @@
       "value": 2
     },
     {
+      "name": "EIDOS_SHINY_NEVER",
+      "c_name": "BW_SHINY_NEVER",
+      "value": 0
+    },
+    {
+      "name": "EIDOS_SHINY_ALWAYS",
+      "c_name": "BW_SHINY_ALWAYS",
+      "value": 1
+    },
+    {
+      "name": "EIDOS_SHINY_ROLL",
+      "c_name": "BW_SHINY_ROLL",
+      "value": 2
+    },
+    {
       "name": "EIDOS_AI_ITEM",
       "c_name": "BW_AI_ITEM",
       "value": 0

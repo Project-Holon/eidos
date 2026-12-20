@@ -231,6 +231,9 @@ enum {
     EIDOS_HEAL_HP_FIELD = 0,
     EIDOS_HEAL_HP_BATTLE = 1,
     EIDOS_HEAL_HP_PARTY = 2,
+    EIDOS_SHINY_NEVER = 0,
+    EIDOS_SHINY_ALWAYS = 1,
+    EIDOS_SHINY_ROLL = 2,
     EIDOS_AI_ITEM = 0,
     EIDOS_AI_SWITCH = 1,
     EIDOS_AI_MOVE = 2,
@@ -467,7 +470,9 @@ typedef struct EidosMonCreate {
     uint8_t shiny;  /* *mod:  */
     uint8_t nature;  /* *mod: the nature, or 0xFF to leave the roll */
     uint32_t personality;  /* the personality value the game rolled */
-} EidosMonCreate;  /* 20 bytes */
+    uint8_t shiny_mode;  /* *mod: EIDOS_SHINY_*, the mode the game asked for */
+    uint16_t shiny_odds;  /* *mod: 1 in N at this roll, 0 for the game's own */
+} EidosMonCreate;  /* 24 bytes */
 
 typedef struct EidosMonReceive {
     EidosEvent h;

@@ -131,7 +131,9 @@ static const BwRuleField g_f_mon_create[] = {
     BW_RULE_FIELD(BwMonCreate, level, BW_RULE_FK_INT, BW_RULE_FF_MOD),
     BW_RULE_FIELD(BwMonCreate, shiny, BW_RULE_FK_INT, BW_RULE_FF_MOD),
     BW_RULE_FIELD(BwMonCreate, nature, BW_RULE_FK_INT, BW_RULE_FF_MOD),
-    BW_RULE_FIELD(BwMonCreate, personality, BW_RULE_FK_INT, 0)
+    BW_RULE_FIELD(BwMonCreate, personality, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwMonCreate, shiny_mode, BW_RULE_FK_INT, BW_RULE_FF_MOD),
+    BW_RULE_FIELD(BwMonCreate, shiny_odds, BW_RULE_FK_INT, BW_RULE_FF_MOD)
 };
 
 static const BwRuleField g_f_mon_receive[] = {

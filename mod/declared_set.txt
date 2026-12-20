@@ -40,8 +40,12 @@
 0x02013090	BTL_SETUP_Create	arm9	battle.start
 0x0201347C	BTL_SETUP_SetupWild	arm9	encounter.wild
 0x02014314	ZONEDATA_SetEventFlag	arm9	flag.set
+0x020173F0	POKE_TOOL_Create	arm9	
 0x02017430	POKE_TOOL_CreateEx	arm9	mon.create
+0x02017588	POKE_TOOL_SetupPartyParamEx	arm9	
 0x02017988	POKE_TOOL_ChangeForm	arm9	mon.form
+0x02017E1C	POKE_TOOL_GetPartyValue	arm9	
+0x02017E40	POKE_TOOL_SetPartyValue	arm9	
 0x02017ED8	POKE_TOOL_IsShinyOtIdPersonality	arm9	mon.shiny
 0x020180F4	POKE_TOOL_PushMove	arm9	
 0x02018198	POKE_TOOL_RecoverAllPP	arm9	
@@ -57,6 +61,7 @@
 0x0202627C	GAME_COMM_Update	arm9	
 0x02026388	GAME_COMM_CallHandler	arm9	
 0x020263B0	GAME_COMM_CallKindNotify	arm9	
+0x0202A4B4	TR_TOOL_BuildParty	arm9	
 0x0202E8CC	COMM_PLAYER_SUPPORT_SetSeason	arm9	season.change
 0x02059F6C	DWC_InitForProduction	arm9	
 0x02059FA8	DWCi_Init	arm9	

@@ -353,7 +353,13 @@ The version moves when the surface moves.
   `BwScriptCmdHandler` and the enum `BW_SCRIPT_CMD_*` (a mod's own field
   script commands, opcodes 1000 and 1001, section 1 above). The work
   variable calls reach exactly the game's works: 0x4000 to 0x413D and
-  0x8000 to 0x805F (they reached past the ends before).
+  0x8000 to 0x805F (they reached past the ends before). The services
+  table's `slot_original` (a wrap's call to the next link inward,
+  `docs/mod-overrides.md`); `mon.create`'s `shiny_mode` with the enum
+  `BW_SHINY_*` (a shiny lock lifted or set) and `shiny_odds` (1 in N); and five more raw-hook rows:
+  `POKE_TOOL_Create`, `POKE_TOOL_SetupPartyParamEx`,
+  `POKE_TOOL_GetPartyValue`, `POKE_TOOL_SetPartyValue` and
+  `TR_TOOL_BuildParty`.
   Version 7 is open: `sdk/api/v7` is the current description.
 
 The number cannot be forgotten. A test recomputes the hash of the surface out
@@ -387,8 +393,8 @@ width and the hash follows it: the number beside the version number is the
 
 | Pointers | Hash |
 |---|---|
-| 32-bit | 0x9F79398B (the number in `sdk/mod_api.h`) |
-| 64-bit | 0x5E1146E4 |
+| 32-bit | 0xB18EE767 (the number in `sdk/mod_api.h`) |
+| 64-bit | 0xDED21191 |
 
 The payload structs, the ids and the enums hold no pointer and hash the
 same everywhere.

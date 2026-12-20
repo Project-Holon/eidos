@@ -627,6 +627,12 @@ typedef struct BwModServices {
      * empty or too long, the table is full, or another loaded mod has the
      * same key already (the log names both). */
     int  (*script_command)(const char *name, BwScriptCmdHandler fn, s32 argc);
+    /* Version 7, a wrap's way inward (docs/mod-overrides.md, "Modes"): the
+     * next function of the chain on (region, addr) for the wrap that is
+     * running, the next mod's hook or the game's own function, to be called
+     * with the game's own arguments.  Ask once per call: the chain does not
+     * know which link asks.  NULL when nothing is hooked there. */
+    void *(*slot_original)(u32 region, u32 addr);
 } BwModServices;
 
 /* ------------------------------------------------------------------ */

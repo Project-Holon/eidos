@@ -1276,6 +1276,7 @@ static int loader_load(u32 index)
     m->services.string_language  = bw_mod_strings_service_language;
     m->services.confirm_ask      = bw_mod_message_confirm_ask;
     m->services.script_command   = bw_mod_script_cmd_bind;
+    m->services.slot_original    = bw_mod_slot_original;
     /* The rules' cells: the mod's own file under its namespace. */
     bw_mod_rule_set_cells_io(loader_cells_load, loader_cells_store);
 

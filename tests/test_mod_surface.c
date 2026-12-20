@@ -58,8 +58,8 @@
  * The hash of the frozen surface on each layout the port is built at.
  *
  *   pointers  hash
- *   4         0x9F79398Bu  the number in sdk/mod_api.h
- *   8         0x5E1146E4u
+ *   4         0xB18EE767u  the number in sdk/mod_api.h
+ *   8         0xDED21191u
  *
  * The 32-bit one is the number the header carries.  The other is the same
  * surface on the other layout: the three tables hold host pointers, so
@@ -68,11 +68,11 @@
  */
 static unsigned int expected_hash(void)
 {
-    return (sizeof(void *) == 4) ? 0x9F79398Bu : 0x5E1146E4u;
+    return (sizeof(void *) == 4) ? 0xB18EE767u : 0xDED21191u;
 }
 
 /* The number in sdk/mod_api.h: the frozen one, the 32-bit hash. */
-#define BW_SURFACE_HASH_FROZEN 0x9F79398Bu
+#define BW_SURFACE_HASH_FROZEN 0xB18EE767u
 
 /* The running hash. */
 static unsigned int h;
@@ -196,6 +196,7 @@ int main(void)
     EN(BW_EVOLVE_FRIENDSHIP); EN(BW_EVOLVE_OTHER);
     EN(BW_HEAL_CENTRE); EN(BW_HEAL_SCRIPT); EN(BW_HEAL_POWER);
     EN(BW_HEAL_HP_FIELD); EN(BW_HEAL_HP_BATTLE); EN(BW_HEAL_HP_PARTY);
+    EN(BW_SHINY_NEVER); EN(BW_SHINY_ALWAYS); EN(BW_SHINY_ROLL);
     EN(BW_EXP_BATTLE); EN(BW_EXP_DAYCARE);
     EN(BW_MONEY_OTHER); EN(BW_MONEY_SCRIPT); EN(BW_MONEY_PURCHASE);
     EN(BW_MONEY_SALE); EN(BW_MONEY_BATTLE);
@@ -280,7 +281,8 @@ int main(void)
     PL(BwEncounterTrainer, F(BwEncounterTrainer, trainer_id), F(BwEncounterTrainer, partner_id),
        F(BwEncounterTrainer, format));
     PL(BwMonCreate, F(BwMonCreate, species), F(BwMonCreate, level), F(BwMonCreate, shiny),
-       F(BwMonCreate, nature), F(BwMonCreate, personality));
+       F(BwMonCreate, nature), F(BwMonCreate, personality), F(BwMonCreate, shiny_mode),
+       F(BwMonCreate, shiny_odds));
     PL(BwMonReceive, F(BwMonReceive, mon), F(BwMonReceive, source), F(BwMonReceive, to_box),
        F(BwMonReceive, species), F(BwMonReceive, level), F(BwMonReceive, shiny),
        F(BwMonReceive, zone));
@@ -468,7 +470,7 @@ int main(void)
     V(mode_get); V(setting_text); V(player_name); V(mode_code); V(tracker_set);
     V(web_request); V(web_read); V(time_utc); V(ticks_ms); V(game_hash);
     V(popup); V(setting_show); V(setting_set_text); V(hardcore_allowed);
-    V(string_get); V(string_language); V(confirm_ask); V(script_command);
+    V(string_get); V(string_language); V(confirm_ask); V(script_command); V(slot_original);
 #undef V
 
     /* Version 6: the type chart the type_chart calls take. */
