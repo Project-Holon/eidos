@@ -31,6 +31,7 @@
 #include "input.h"
 #include "textbox.h"
 #include "choice_list.h"
+#include "dex_data.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define MG_WEAK __attribute__((weak))
@@ -365,7 +366,7 @@ static int mg_card(void *data, int slot, MgCard *out)
 
 static const UiImage *mg_card_icon(const MgCard *cd)
 {
-    if (cd->kind == 1 && cd->species > 0 && cd->species < 700) {
+    if (cd->kind == 1 && bw_dex_species_exists((u32)cd->species)) {
         return ui_mon_icon((u16)cd->species, (u8)cd->form, 0);
     }
     if (cd->kind == 2 && cd->item > 0 && cd->item < 0x280) {
@@ -1034,7 +1035,7 @@ static void mg_arrival(EidosUiCtx *c, const EidosUiFrame *in, void *work, int st
             ui_ellipse(c, cx - rr, cy - rr, rr * 2, rr * 2, 0x000000u, k == 0 ? MG_GOLD : MG_HL, 90 - k * 25);
         }
         if (t > 20) {
-            if (g.kind == 1 && g.species > 0 && g.species < 700) {
+            if (g.kind == 1 && bw_dex_species_exists((u32)g.species)) {
                 ui_mon_front_draw(c, (u16)g.species, rd8(pk, C_SHINY) == 2, in->frame, mx + 10, my + 26, gw,
                                   mh - 36);
             } else {

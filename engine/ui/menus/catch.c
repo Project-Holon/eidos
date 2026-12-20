@@ -4,6 +4,7 @@
  */
 
 #include "menus.h"
+#include "dex_data.h"
 
 extern u32    POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) MN_WEAK;
 /* (a party Pokemon starts with its box record: the box's test reads both) */
@@ -264,7 +265,7 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (ui_app_window(c, "catch-ground", &sx, &sy, &sw, &sh)) {
             int ny = sy + sz + 6, tw2;
 
-            if (species > 0 && species < 700) {
+            if (bw_dex_species_exists((u32)species)) {
                 ui_mon_front_form_draw(c, (u16)species, (u8)form, shiny, in->frame, sx, sy, sz, sz);
                 ui_species_name(species, name, (int)sizeof name);
                 ui_species_form_types(species, form, &t1, &t2);
@@ -339,7 +340,7 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         ui_text(c, px + 10, py + 4, ui_tr("REGISTERED"), IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
     }
     ui_fill(c, px + 8, py + 17, pw - 16, 1, IN_MEDGE, 255);
-    if (species > 0 && species < 700) {
+    if (bw_dex_species_exists((u32)species)) {
         ui_mon_front_form_draw(c, (u16)species, (u8)form, shiny, in->frame, px + 8, py + 20, 110, 110);
         ui_species_name(species, name, (int)sizeof name);
         ui_species_form_types(species, form, &t1, &t2);
