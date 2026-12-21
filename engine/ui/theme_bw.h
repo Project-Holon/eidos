@@ -116,6 +116,8 @@ typedef struct RxDex {
     EidosUiRect s1, s2;         /* the screens                                */
 } RxDex;
 void rx_dex_geom(const EidosUiCtx *c, int open, RxDex *g);
+/* Where the open device's screen 1 or 2 is (UiThemeOps.dex_screen). */
+int rx_dex_screen(EidosUiCtx *c, int screen, EidosUiRect *r);
 /* The Pokedex's counts for the lid: SEEN and OWN as the list counts them,
  * and the share owned by the game's completion rule (part of whole). */
 void rx_dex_stats(int seen, int own, int part, int whole);

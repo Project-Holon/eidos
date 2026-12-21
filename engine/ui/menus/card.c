@@ -992,14 +992,10 @@ static void card_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         void *pt = rdp(ci.prof, 0x1C);
         int cy = m.y + 32, rw = m.w - 112, picx = m.x + m.w - 96, picy = m.y + 43;
         u16 mask = (u16)rd16(ci.prof, 0x08);
-        {
-            int ax = 0, ay = 0, aw = 0, ah = 0;
-
-            if (ui_app_window(c, "card-arr", &ax, &ay, &aw, &ah)) {
-                /* a theme's card: the picture at the left, the facts beside it */
-                picx = m.x + 16;
-                x = m.x + 104;
-            }
+        if (ui_theme_active() != NULL && ui_theme_active()->card_picture_left) {
+            /* a theme's card: the picture at the left, the facts beside it */
+            picx = m.x + 16;
+            x = m.x + 104;
         }
 
         {

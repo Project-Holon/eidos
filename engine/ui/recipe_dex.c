@@ -367,36 +367,51 @@ static int g_lit_on;            /* its screens are coming on, or on */
 static u32 g_lit_at;
 static int g_auto_wait;         /* frames until the next touch on the opening screen */
 
+/* The theme's device of two screens (UiThemeOps.dex_screen): 1 with screen n's place in *r. */
+static int dex_screen(EidosUiCtx *c, int n, EidosUiRect *r)
+{
+    const UiThemeOps *t = ui_theme_active();
+
+    return t != NULL && t->dex_screen != NULL && t->dex_screen(c, n, r);
+}
+
+/* The counts to the theme's device (UiThemeOps.dex_counts): 1 when it shows them. */
+static int dex_counts(int seen, int own, int part, int whole)
+{
+    const UiThemeOps *t = ui_theme_active();
+
+    if (t == NULL || t->dex_counts == NULL) {
+        return 0;
+    }
+    t->dex_counts(seen, own, part, whole);
+    return 1;
+}
+
 static void dex_layout(EidosUiCtx *c, DexLayout *L)
 {
     int W = c->canvas->w, H = c->canvas->h - ui_bar_h(c);
 
-    {
-        int x = 0, y = 0, w = 0, h = 0;
+    L->dev = 0;
+    if (dex_screen(c, 1, &L->s1)) {
+        /* the list and the header stand on the second screen */
+        EidosUiRect *s = &L->s2;
 
-        L->dev = 0;
-        if (ui_app_window(c, "dex-screen1", &x, &y, &w, &h)) {
-            /* the list and the header stand on the second screen */
-            L->dev = 1;
-            L->s1 = (EidosUiRect){ x, y, w, h };
-            (void)ui_app_window(c, "dex-screen2", &x, &y, &w, &h);
-            L->s2 = (EidosUiRect){ x, y, w, h };
-            L->mx = x - 5;
-            L->my = y - 4;
-            L->mw = w + 10;
-            L->mh = h + 9;
-            L->bx = x;
-            L->by = y + 26;
-            L->bw = w;
-            L->bh = y + h - L->by;
-            return;
-        }
+        L->dev = 1;
+        (void)dex_screen(c, 2, s);
+        L->mx = s->x - 5;
+        L->my = s->y - 4;
+        L->mw = s->w + 10;
+        L->mh = s->h + 9;
+        L->bx = s->x;
+        L->by = s->y + 26;
+        L->bw = s->w;
+        L->bh = s->y + s->h - L->by;
+        return;
     }
     L->mw = ui_clamp(W * 9 / 10, ui_min(W - 8, 300), 560);
     L->mh = ui_clamp(H * 9 / 10, ui_min(H - 8, 170), 320);
     L->mx = (W - L->mw) / 2;
     L->my = ui_max(2, (H - L->mh) / 2);
-    (void)ui_app_window(c, "dex-size", &L->mx, &L->my, &L->mw, &L->mh);
     L->bx = L->mx + 5;
     L->by = L->my + 4 + 22 + 4;
     L->bw = L->mw - 10;
@@ -833,7 +848,7 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             a = ui_max(a, b);
             part = ui_min(b, whole);
         }
-        if (ui_app_window(c, "dex-stats", &a, &b, &part, &whole)) {
+        if (dex_counts(a, b, part, whole)) {
             right[0] = '\0';
         }
     }
@@ -875,14 +890,6 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         rw = L.s1.w;
         rowh = ui_clamp((L.bh + gap) / 7 - gap, 22, 40);
         vis = ui_max(1, ui_min(v->count, (listh + gap) / (rowh + gap)));
-    } else {
-        int a = 0, b = 0, d = 0, e = 0;
-
-        if (ui_app_window(c, "dex-flip", &a, &b, &d, &e)) {
-            /* the DS's arrangement: the list at the right */
-            rx = L.bx;
-            lx = rx + rw + 6;
-        }
     }
     sbx = lx + lw - 5;
 
@@ -2041,9 +2048,9 @@ static void dex_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     /* the splash, the list and an entry are one scene to the interface:
      * a change between them crossfades like a change of scene */
     {
-        int a = 0, b = 0, d = 0, e = 0;
+        EidosUiRect s1;
 
-        dev = ui_app_window(c, "dex-screen1", &a, &b, &d, &e);
+        dev = dex_screen(c, 1, &s1);
     }
     if (v.kind != g_last_kind) {
         if (g_from_splash && v.kind == DEX_LIST) {
@@ -2086,7 +2093,7 @@ static void dex_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             int a = 0, b = 0, d = 0, e = 0;
 
             if (!g_slid) {
-                (void)ui_app_window(c, "dex-stats", &a, &b, &d, &e);       /* the lid: no counts yet */
+                (void)dex_counts(a, b, d, e);       /* the lid: no counts yet */
             }
             if (ps == 4) {
                 if (g_auto_wait > 0) {
@@ -2234,7 +2241,7 @@ void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
         if (open >= 200) {
             reg_counts(&v, species, owned, &a, &b, &part, &whole);        /* (the lid shows no counts) */
         }
-        (void)ui_app_window(c, "dex-stats", &a, &b, &part, &whole);
+        (void)dex_counts(a, b, part, whole);
         g_open = open;
         if (open < 256) {
             dex_modal(c, &L, NULL, NULL);

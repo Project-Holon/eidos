@@ -433,11 +433,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     if (wide_frame) {
         cardw = cw * 30 / 100;
     }
-    {
-        int a = 0, b = 0, d = 0, e = 0;
-
-        card_right = wide_frame && ui_app_window(c, "summary-side", &a, &b, &d, &e);
-    }
+    card_right = wide_frame && ui_theme_active() != NULL && ui_theme_active()->summary_card_right;
     party_draw_card(c, &s, card_right ? cx + cw - cardw : cx, cy, cardw, ch, in);
     {
         int px = card_right ? cx : cx + cardw + 6, pw = cw - cardw - 6;

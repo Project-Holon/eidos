@@ -943,14 +943,6 @@ static int hf_press_start(EidosUiCtx *c, UiPart *p)
 }
 
 /* the battle Bag's pockets: a column, and the last items used as a list beside it */
-static int hf_bag_pockets(EidosUiCtx *c, UiPart *p)
-{
-    EidosUiRect *frame = &p->r;
-    (void)c;
-    frame->x = 1;
-    return 1;
-}
-
 /* The C-Gear's sheet: a list under the C-GEAR button, the three
  * channels one under the other, then the C-Gear's power and the
  * other buttons of its foot, in the bar's own look (its sheet and
@@ -1008,14 +1000,6 @@ static int hf_card_case(EidosUiCtx *c, UiPart *p)
     rx_slab(c, frame->y, frame->h, (frame->x + 2) * FP, (frame->x + 2) * FP, (frame->x + frame->w - 2) * FP,
             (frame->x + frame->w - 2) * FP, 2, frame->h - 2, 0, 0, 0x4A4A30u, 0x343420u, 255);
     ui_fill(c, frame->x + frame->w / 2, frame->y + 2, 1, frame->h - 4, R(0x8C8C6Cu), 255);
-    return 1;
-}
-
-static int hf_options_arr(EidosUiCtx *c, UiPart *p)
-{
-    EidosUiRect *frame = &p->r;
-    (void)c;
-    frame->w = 1;
     return 1;
 }
 
@@ -1283,24 +1267,6 @@ static int hf_bag_menu_row(EidosUiCtx *c, UiPart *p)
 }
 
 /* the lid shows the counts (frame: seen, own, the share owned) */
-static int hf_dex_stats(EidosUiCtx *c, UiPart *p)
-{
-    EidosUiRect *frame = &p->r;
-    (void)c;
-    rx_dex_stats(frame->x, frame->y, frame->w, frame->h);
-    return 1;
-}
-
-static int hf_dex_screen1(EidosUiCtx *c, const char *app, UiPart *p)
-{
-    EidosUiRect *frame = &p->r;
-    RxDex g;
-
-    rx_dex_geom(c, 256, &g);
-    *frame = app[10] == '1' ? g.s1 : g.s2;
-    return 1;
-}
-
 /* the DS's black head over the paper, a lime line under it */
 static int hf_dex_head(EidosUiCtx *c, UiPart *p)
 {
@@ -1391,14 +1357,6 @@ static int hf_dex_row(EidosUiCtx *c, const char *app, UiPart *p)
     rx_slab(c, y + 2, h - 4, (x + w - tip - 4) * FP, (x + w - tip - 4) * FP, (x + w - 2) * FP, (x + w - 2) * FP, 0,
             h - 4, 0, 0, top, bot, 255);
     return 1;
-}
-
-static int hf_summary_side(EidosUiCtx *c, UiPart *p)
-{
-    EidosUiRect *frame = &p->r;
-    (void)frame;
-    (void)c;
-    return 1;                       /* the Pokemon at the right, on the band, in no box */
 }
 
 /* the DS's summary: light ruled paper, a dark band leaning across
@@ -1681,20 +1639,23 @@ static int hf_battle_party(EidosUiCtx *c, UiPart *p)
     return 1;
 }
 
+/* The summary's card: the Pokemon stands on the band, in no box. */
+static int hf_summary_card(EidosUiCtx *c, UiPart *p)
+{
+    (void)c;
+    (void)p;
+    return 1;
+}
+
 /* The pieces by name and what draws each, as app_frame (theme.h); no function: the plain piece is right. */
 static const UiAppFrameRow k_frame[] = {
     { "press-start",   0, hf_press_start, NULL },
     { "tile-strip",    0, NULL, NULL },   /* a square tile: the plain strip */
     { "style-flag",    0, NULL, NULL },   /* the title menu's flag: the menu's own box (the screen draws it through the panel) */
     { "sheet",         0, hf_sheet, NULL },
-    { "bag-pockets",   0, hf_bag_pockets, NULL },
     { "sheet-tile",    0, hf_sheet_tile, NULL },
     { "bar-button",    0, NULL, NULL },
     { "card-case",     0, hf_card_case, NULL },
-    { "card-arr",      0, NULL, NULL },
-    { "options-arr",   0, hf_options_arr, NULL },
-    { "dex-flip",      0, NULL, NULL },   /* the device has its own two screens */
-    { "dex-size",      0, NULL, NULL },   /* the device has its own two screens */
     { "item-card",     0, hf_item_card, NULL },
     { "item-well",     0, hf_item_well, NULL },
     { "starter-pic",   0, hf_starter_pic, NULL },
@@ -1710,13 +1671,9 @@ static const UiAppFrameRow k_frame[] = {
     { "relearn-list",  0, hf_relearn, NULL },
     { "save-pic",      0, NULL, NULL },   /* the DS's report has no picture */
     { "bag-menu-row",  0, hf_bag_menu_row, NULL },
-    { "dex-stats",     0, hf_dex_stats, NULL },
-    { "dex-screen1",   0, NULL, hf_dex_screen1 },
-    { "dex-screen2",   0, NULL, hf_dex_screen1 },
     { "dex-head",      0, hf_dex_head, NULL },
     { "dex-panel",     0, hf_dex_panel, NULL },
-    { "summary-side",  0, hf_summary_side, NULL },
-    { "summary-card",  0, hf_summary_side, NULL },
+    { "summary-card",  0, hf_summary_card, NULL },
     { "summary",       0, hf_summary, NULL },
     { "pc-detail",     0, hf_pc_detail, NULL },
     { "pc-cell",       0, hf_pc_cell, NULL },
@@ -2503,6 +2460,11 @@ const UiThemeOps ui_theme_harmonia = {
     .title_menu_backdrop = harmonia_title_menu_backdrop,
     .title_version_flag_low = 1,        /* the logo is at the top's middle */
     .app_frame = harmonia_app_frame,
+    .options_arrangement = 1,
+    .summary_card_right = 1,
+    .bag_pocket_page = 1,
+    .dex_screen = rx_dex_screen,
+    .dex_counts = rx_dex_stats,
     .mp_part = harmonia_mp_part,
     .bag_detail_frame = harmonia_bag_detail_frame,
     .bag_row = harmonia_bag_row,

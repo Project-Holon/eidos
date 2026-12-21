@@ -153,7 +153,7 @@ static u32 bag_sig(const BagV *v)
            ((u32)(v->p[0x530]) & 0xFFu);
 }
 
-/* ---- a theme's pocket page (hook "bag-pockets") ---- */
+/* ---- a theme's pocket page (UiThemeOps.bag_pocket_page) ---- */
 
 static int g_bag_hist[4];           /* the last items used in battle, newest first (the port's own list) */
 static int g_bag_pick;              /* an item of that list being fetched: its pocket, its page, its place */
@@ -199,13 +199,14 @@ static void bag_hist_note(int item)
 static int bag_pockets_theme(EidosUiCtx *c, const EidosUiFrame *in, const BagV *v, u32 sig, int ix, int iy, int iw,
                              int ih, const int *pocket_x, const int *pocket_y)
 {
-    int kind = ix, ky = iy, kw = iw, kh = ih, i, n_hist = 0, hist[4], hq[4], usable = v->key_item != 0;
+    int kind = ui_theme_active() != NULL ? ui_theme_active()->bag_pocket_page : 0;
+    int i, n_hist = 0, hist[4], hq[4], usable = v->key_item != 0;
     u32 pressed = eidos_ui_keys_pressed();
     char buf[64], name[48], cnt[16];
     int act = -1;                       /* what A or a click chose this frame */
     EidosUiRect r[8];
 
-    if (!ui_app_window(c, "bag-pockets", &kind, &ky, &kw, &kh) || (kind != 1 && kind != 2)) {
+    if (kind != 1 && kind != 2) {
         return 0;
     }
     if (in->frame - g_bagp_frame > 2u) {

@@ -1117,22 +1117,6 @@ static int pf_card(EidosUiCtx *c, const char *app, UiPart *p)
     return 1;
 }
 
-static int pf_card_arr(EidosUiCtx *c, UiPart *p)
-{
-    EidosUiRect *frame = &p->r;
-    (void)frame;
-    (void)c;
-    return 1;
-}
-
-static int pf_options_arr(EidosUiCtx *c, UiPart *p)
-{
-    EidosUiRect *frame = &p->r;
-    (void)c;
-    frame->w = 2;
-    return 1;
-}
-
 /* an item obtained: a leaning dark plate, the white strip along its
  * top, a gold cap on its left end; white letters (the answer 0) */
 static int pf_item_card(EidosUiCtx *c, UiPart *p)
@@ -1407,24 +1391,6 @@ static int pf_bag_menu_row(EidosUiCtx *c, UiPart *p)
 }
 
 /* the lid shows the counts (frame: seen, own, the share owned) */
-static int pf_dex_stats(EidosUiCtx *c, UiPart *p)
-{
-    EidosUiRect *frame = &p->r;
-    (void)c;
-    rx_dex_stats(frame->x, frame->y, frame->w, frame->h);
-    return 1;
-}
-
-static int pf_dex_screen1(EidosUiCtx *c, const char *app, UiPart *p)
-{
-    EidosUiRect *frame = &p->r;
-    RxDex g;
-
-    rx_dex_geom(c, 256, &g);
-    *frame = app[10] == '1' ? g.s1 : g.s2;
-    return 1;
-}
-
 static int pf_dex_head(EidosUiCtx *c, UiPart *p)
 {
     EidosUiRect *frame = &p->r;
@@ -1469,14 +1435,6 @@ static int pf_dex_row(EidosUiCtx *c, const char *app, UiPart *p)
          255);
     frame->x += lean / 2 + 8 + (sel ? 4 : 0);
     return 1;
-}
-
-static int pf_summary_side(EidosUiCtx *c, UiPart *p)
-{
-    EidosUiRect *frame = &p->r;
-    (void)frame;
-    (void)c;
-    return 1;                       /* the Pokemon at the right, as in the party */
 }
 
 /* no box: the Pokemon stands on the ground's light field, a white
@@ -1578,14 +1536,6 @@ static int pf_sheet(EidosUiCtx *c, UiPart *p)
 }
 
 /* the battle Bag's pockets: one row of leaning plates */
-static int pf_bag_pockets(EidosUiCtx *c, UiPart *p)
-{
-    EidosUiRect *frame = &p->r;
-    (void)c;
-    frame->x = 2;
-    return 1;
-}
-
 /* A plate of that row ( / / : its top to the right, a fifth of its
  * height), drawn so that its right side is the next one's left:
  * white when chosen (answer 1: dark letters), else dark under a
@@ -1785,10 +1735,6 @@ static const UiAppFrameRow k_frame[] = {
     { "press-start",  0, pf_press_start, NULL },
     { "card-row",     0, NULL, NULL },
     { "card-case",    0, NULL, NULL },
-    { "card-arr",     0, pf_card_arr, NULL },
-    { "options-arr",  0, pf_options_arr, NULL },
-    { "dex-flip",     0, NULL, NULL },   /* the device has its own two screens */
-    { "dex-size",     0, NULL, NULL },   /* the device has its own two screens */
     { "item-card",    0, pf_item_card, NULL },
     { "item-well",    0, pf_item_well, NULL },
     { "starter-pic",  0, pf_starter_pic, NULL },
@@ -1798,12 +1744,8 @@ static const UiAppFrameRow k_frame[] = {
     { "trade-head",   0, pf_trade_head, NULL },
     { "save-pic",     0, pf_save_pic, NULL },
     { "bag-menu-row", 0, pf_bag_menu_row, NULL },
-    { "dex-stats",    0, pf_dex_stats, NULL },
-    { "dex-screen1",  0, NULL, pf_dex_screen1 },
-    { "dex-screen2",  0, NULL, pf_dex_screen1 },
     { "dex-head",     0, pf_dex_head, NULL },
     { "dex-panel",    0, pf_dex_panel, NULL },
-    { "summary-side", 0, pf_summary_side, NULL },
     { "pc-detail",    0, pf_pc_detail, NULL },
     { "pc-cell",      0, pf_pc_cell, NULL },
     { "pc-box",       0, pf_pc_box, NULL },
@@ -1812,7 +1754,6 @@ static const UiAppFrameRow k_frame[] = {
     { "pc",           0, NULL, pf_pc },
     { "style-flag",   0, pf_style_flag, NULL },
     { "sheet",        0, pf_sheet, NULL },
-    { "bag-pockets",  0, pf_bag_pockets, NULL },
     { "bag-plate",    0, pf_bag_plate, NULL },
     { "tile-strip",   0, pf_tile_strip, NULL },
     { "sheet-tile",   0, pf_sheet_tile, NULL },
@@ -2574,6 +2515,12 @@ const UiThemeOps ui_theme_plasma = {
     .hints = rx_hints,
     .party_row = plasma_party_row,
     .app_frame = plasma_app_frame,
+    .options_arrangement = 2,
+    .card_picture_left = 1,
+    .summary_card_right = 1,
+    .bag_pocket_page = 2,
+    .dex_screen = rx_dex_screen,
+    .dex_counts = rx_dex_stats,
     .bag_detail_frame = plasma_bag_detail_frame,
     .bag_row = plasma_bag_row,
     .bag_pocket = plasma_bag_pocket,

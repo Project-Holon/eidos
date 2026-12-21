@@ -289,10 +289,8 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         m.y = m.y - extra / 2 < 2 ? 2 : m.y - extra / 2;
     }
     {
-        int ax = 0, ay = 0, aw = 0, ah = 0;
-
-        if (!compact && ui_app_window(c, "options-arr", &ax, &ay, &aw, &ah)) {
-            arr = aw;
+        if (!compact && ui_theme_active() != NULL) {
+            arr = ui_theme_active()->options_arrangement;
         }
         if (arr == 2) {
             int grow = c->canvas->w - 24 - m.w;

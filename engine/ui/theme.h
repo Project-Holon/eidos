@@ -460,6 +460,23 @@ typedef struct UiThemeOps {
      * own ground and set the frame the screen lays itself out in; 0 (or
      * NULL): Kosmos's window. */
     int (*app_frame)(EidosUiCtx *c, const char *app, UiPart *p);
+    /* How some screens are arranged (0: Kosmos's arrangement).  The
+     * options: 1 the DS's order (the help, the rows, the pages at the
+     * foot), 2 the help as a pane at the right.  The Trainer Card: its
+     * picture at the left, the facts beside it.  The summary in a wide
+     * frame: the Pokemon's card at the right.  The battle Bag's pocket
+     * page: 1 Harmonia's, 2 Plasma's (bag.c). */
+    int options_arrangement;
+    int card_picture_left;
+    int summary_card_right;
+    int bag_pocket_page;
+    /* The Pokedex as a device of two screens: where screen 1 (the entry)
+     * or 2 (the list and the header) is, in *r; 0 or NULL: one window. */
+    int (*dex_screen)(EidosUiCtx *c, int screen, EidosUiRect *r);
+    /* The Pokedex's counts, for a theme that shows them on its device (the
+     * seen, the owned, and the regional dex's owned of its whole; all 0 on
+     * the lid, before the counts); NULL: the screen writes them itself. */
+    void (*dex_counts)(int seen, int own, int part, int whole);
     /* Battle screens (UiBattleLayout above).  NULL: Kosmos's. */
     void (*battle_layout)(UiBattleLayout *l, int what);
     /* Drawn under the battle's parts (a dock, a band). */
