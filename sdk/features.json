@@ -180,6 +180,8 @@
   "tables/item_handlers.txt code": "0.2.14",
   "rules battle.code": "0.2.14",
   "rules battle action": "0.2.14",
-  "rules battle_value": "0.2.14"
+  "rules battle_value": "0.2.14",
+  "tables/overworld.txt": "0.2.14",
+  "a/0/4/8 codes": "0.2.14"
  }
 }

@@ -538,6 +538,9 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
         bw_mod_menu_start();
     }
     bw_mod_menu_mode_from_env();        /* test switch EIDOS_MOD_MODE */
+    /* the field's sprite archives, with the mods' overworld sprites, made
+     * again with this run's mod list (sdk/ow_sprites.h) */
+    bw_ow_sprites_apply();
     /* the other players' figures each in their own look: the private
      * object codes go in before a field opens the archives
      * (engine/avatar/avatar_field.c) */

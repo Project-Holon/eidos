@@ -592,6 +592,8 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/item_heal.c  # how much HP items heal (item_heal.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/balls.c  # the Poke Balls mods add or tune (balls.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/text_from.c  # a mod's move and item lines in the game's language
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/png.c        # a mod's PNG pictures
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ow_sprites.c # the field's sprites a mod gives as PNGs
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_strings.c  # a mod's own words per language (strings.<lang>.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/type_icons.c  # the added types' icons and buttons (types.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/palanm_fade.c  # a fade over a screen's type rows covers the added types' row
@@ -2063,7 +2065,7 @@ foreach(t test_mod_surface test_mod_event test_mod_state test_mod_declare test_m
           test_mod_text test_mod_script test_mod_script_cmd test_mod_rule test_mod_timer test_mod_export
           test_mod_menu test_mod_input test_mod_handoff test_mod_restart
           test_mod_avatar test_mod_net test_save_games test_save_tidy test_save_species test_egg_repair test_battle_handlers test_trainer_mons test_shops test_item_heal test_move_anims test_https
-          test_mod_catalog test_mod_strings test_balls test_crash_log)
+          test_mod_catalog test_mod_strings test_balls test_crash_log test_png)
     add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
     target_include_directories(${t} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
