@@ -121,8 +121,16 @@ enum {
                                        default), 1 toggle: on from one press
                                        to the next (platform.h)            */
     EIDOS_OPT_FAST_SPEED,           /* fast forward's speed: 0 twice (the
-                                       default), 1 four times, 2 as fast as
-                                       the host can                        */
+                                       default), 1 three times, 2 four
+                                       times, 3 as fast as the host can    */
+    EIDOS_OPT_FAST_SOUND,           /* fast forward's sound: 0 normal (the
+                                       default): the sound plays at its own
+                                       speed, and the game's waits on a
+                                       sound take their real time; 1 sped
+                                       up: the sound moves with the game,
+                                       and what the device cannot play in
+                                       real time is dropped
+                                       (engine/boot/audio.c)              */
     EIDOS_OPT_BATTLE_PREPARE,       /* hidden: the title menu's question about the
                                        battle models (engine/ui/title/):
                                        0 not asked yet, 1 prepared, 2 skipped */

@@ -62,6 +62,8 @@ const char *const k_sui_option_help[EIDOS_OPT_COUNT][2] = {
 #endif
     [EIDOS_OPT_FAST_MODE]           = { "", "" },
     [EIDOS_OPT_FAST_SPEED]          = { "", "" },
+    [EIDOS_OPT_FAST_SOUND]          = { "Normal: music and sound play at 1x.",
+                                        "Waiting for sounds slows the game to 1x." },
     [EIDOS_OPT_EXTRAS_EV_IV]        = { "Show EV/IV pages and nature",
                                         "stat deltas in Pokemon Summary." },
 };
@@ -95,6 +97,7 @@ const char *const k_sui_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_UI_THEME]            = "Interface style",
     [EIDOS_OPT_FAST_MODE]           = "Fast-forward mode",
     [EIDOS_OPT_FAST_SPEED]          = "Fast-forward speed",
+    [EIDOS_OPT_FAST_SOUND]          = "Fast-forward sound",
     [EIDOS_OPT_EXTRAS_EV_IV]        = "EV / IV summary",
     /* (the game's own: shown in the game's own words, sui_game_option_text; these are for a program without them) */
     [EIDOS_OPT_GAME_TEXT_SPEED]     = "Text speed",
@@ -185,8 +188,11 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_FAST_MODE,           0, "Hold" },
     { EIDOS_OPT_FAST_MODE,           1, "Toggle" },
     { EIDOS_OPT_FAST_SPEED,          0, "2x" },
-    { EIDOS_OPT_FAST_SPEED,          1, "4x" },
-    { EIDOS_OPT_FAST_SPEED,          2, "Max" },
+    { EIDOS_OPT_FAST_SPEED,          1, "3x" },
+    { EIDOS_OPT_FAST_SPEED,          2, "4x" },
+    { EIDOS_OPT_FAST_SPEED,          3, "Max" },
+    { EIDOS_OPT_FAST_SOUND,          0, "Normal" },
+    { EIDOS_OPT_FAST_SOUND,          1, "Sped up" },
     { EIDOS_OPT_EXTRAS_EV_IV,        0, "Off" },
     { EIDOS_OPT_EXTRAS_EV_IV,        1, "On" },
 };

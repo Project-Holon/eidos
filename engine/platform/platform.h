@@ -649,12 +649,13 @@ void eidos_platform_wait_frame(EidosPlatform *p);
 /* Fast forward: while its control is held (EIDOS_PAD_FAST: Tab and a pad's right stick click by default, bound
  * in Settings > Controls), or from one press of it to the next (the setting Controls > Fast-forward mode:
  * toggle), the game runs faster.  How much is the setting Controls > Fast-forward speed: EIDOS_FAST_FORWARD
- * frames in the time of one, EIDOS_FAST_FORWARD_X4, or as fast as the host can (EIDOS_FAST_FORWARD_MAX, a bound no
- * host reaches).  On the keyboard F held with it is at least EIDOS_FAST_FORWARD_X4 and left Shift is
- * EIDOS_FAST_FORWARD_MAX, whatever the setting.  Right Shift is not used: it is SELECT.  Returns the speed factor:
- * one of the three while fast forward is on, 1 otherwise (and with no window).  eidos_platform_wait_frame paces
- * by it. */
+ * frames in the time of one, EIDOS_FAST_FORWARD_X3, EIDOS_FAST_FORWARD_X4, or as fast as the host can
+ * (EIDOS_FAST_FORWARD_MAX, a bound no host reaches).  On the keyboard F held with it is at least
+ * EIDOS_FAST_FORWARD_X4 and left Shift is EIDOS_FAST_FORWARD_MAX, whatever the setting.  Right Shift is not used:
+ * it is SELECT.  Returns the speed factor: one of the four while fast forward is on, 1 otherwise (and with no
+ * window).  eidos_platform_wait_frame paces by it. */
 #define EIDOS_FAST_FORWARD     2
+#define EIDOS_FAST_FORWARD_X3  3
 #define EIDOS_FAST_FORWARD_X4  4
 #define EIDOS_FAST_FORWARD_MAX 1000
 int  eidos_platform_fast_forward(const EidosPlatform *p);

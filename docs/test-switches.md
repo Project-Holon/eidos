@@ -184,6 +184,7 @@ holds the move steps (their frames then count from when it opens), and
 | `BMAP_LEAF_LOG=1` | Real-map battles: logs each frame how many hand-made grass leaves the leaf rule puts under a sprite (`engine/world/bmap_leaf.c`). A count that changes while nothing moves but the camera shows leaves changing sides. |
 | `RM_SETTLE_LOG=1` | Remade rooms: logs what `settle` moved down, and an `apart` line for each piece it moved away from a piece it stood on (`engine/world/remade/mesh.c`). |
 | `EIDOS_AUDIO_WAV=FILE` | With `EIDOS_NO_AUDIO=1`, writes the game's sound to a WAV (16-bit stereo, 32768 Hz). Each frame writes its own share, so the sound lines up with `--screenshot` frames at any speed: frame N starts at N x 560190 / 33513982 s. |
+| `EIDOS_AUDIO_WAV_DEVICE=1` | With `EIDOS_AUDIO_WAV`: the file holds what a device would play, fast forward included. A model of the device's queue is filled as the setting Controls > Fast-forward sound fills a real one, and drained by each frame's real time, so the file runs on the wall clock: at a steady speed S, frame N starts at N x 560190 / 33513982 / S s. A hidden test window has no device, so this is how a test hears fast forward. |
 
 ## Pacing
 

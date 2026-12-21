@@ -972,7 +972,8 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
 #endif
     if (p->fast_on) {
         const int speed = eidos_settings_get(EIDOS_OPT_FAST_SPEED);
-        int f = speed == 2 ? EIDOS_FAST_FORWARD_MAX : speed == 1 ? EIDOS_FAST_FORWARD_X4 : EIDOS_FAST_FORWARD;
+        int f = speed == 3 ? EIDOS_FAST_FORWARD_MAX : speed == 2 ? EIDOS_FAST_FORWARD_X4
+              : speed == 1 ? EIDOS_FAST_FORWARD_X3 : EIDOS_FAST_FORWARD;
 
         keys = SDL_GetKeyboardState(NULL);
         if (keys != NULL && (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS)) {
@@ -1005,8 +1006,8 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
             }
         }
     }
-    /* EIDOS_FAST_FORWARD=1 holds Tab down for a whole run, =4 Tab and F,
-     * =max left Shift and Tab (tests, timing). */
+    /* EIDOS_FAST_FORWARD=1 holds Tab down for a whole run, =3 at three
+     * times, =4 Tab and F, =max left Shift and Tab (tests, timing). */
     {
         static int env = -1;
 
@@ -1015,6 +1016,7 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
             env = (v == NULL || *v == '\0' || strcmp(v, "0") == 0) ? 1
                 : strcmp(v, "max") == 0 ? EIDOS_FAST_FORWARD_MAX
                 : strcmp(v, "4") == 0 ? EIDOS_FAST_FORWARD_X4
+                : strcmp(v, "3") == 0 ? EIDOS_FAST_FORWARD_X3
                 : EIDOS_FAST_FORWARD;
         }
         return env;

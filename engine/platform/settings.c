@@ -54,7 +54,8 @@ static const char *const k_pad_icons[] = {
     "auto", "xbox360", "xboxone", "ps3", "ps4", "ps5", "switch", "gamecube", "steamdeck"
 };
 static const char *const k_fast_modes[] = { "hold", "toggle" };
-static const char *const k_fast_speeds[] = { "2x", "4x", "max" };
+static const char *const k_fast_speeds[] = { "2x", "3x", "4x", "max" };
+static const char *const k_fast_sounds[] = { "normal", "sped up" };
 static const char *const k_game_speeds[] = { "slow", "mid", "fast" };
 static const char *const k_game_onoff[] = { "on", "off" };
 static const char *const k_game_styles[] = { "shift", "set" };
@@ -114,8 +115,10 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_offon, "", 0, NULL },
     { "Controls", "fast_forward_mode", "Fast-forward mode", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_fast_modes, "", 0, NULL },
-    { "Controls", "fast_forward_speed", "Fast-forward speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+    { "Controls", "fast_forward_speed", "Fast-forward speed", EIDOS_OPTKIND_CHOICE, 0, 3, 1,
       0, k_fast_speeds, "", 0, NULL },
+    { "Controls", "fast_forward_sound", "Fast-forward sound", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_fast_sounds, "", 0, NULL },
     { "Extras", "battle_models", "Battle models", EIDOS_OPTKIND_INT, 0, 2, 1,
       0, NULL, "", 1, NULL },
     { "Extras", "effect_colours", "Effect colours", EIDOS_OPTKIND_CHOICE, 0, 1,
@@ -156,7 +159,7 @@ _Static_assert(EIDOS_OPT_TRANSITIONS == 16, "sdk/field_fade.c's OPT_TRANSITIONS"
 _Static_assert(EIDOS_OPT_DISPLAY_MODE == 0 && EIDOS_OPT_DISPLAY_PIXEL_SCALE == 1 && EIDOS_OPT_DISPLAY_RESOLUTION == 2
                && EIDOS_OPT_LAYOUT_ARRANGEMENT == 6 && EIDOS_OPT_LAYOUT_SWAP == 7 && EIDOS_OPT_SOUND_VOLUME == 9
                && EIDOS_OPT_EXTRAS_INSTANT_TEXT == 10 && EIDOS_OPT_BATTLE_BACKDROP == 11 && EIDOS_OPT_UI_THEME == 20
-               && EIDOS_OPT_FAST_MODE == 22 && EIDOS_OPT_FAST_SPEED == 23,
+               && EIDOS_OPT_FAST_MODE == 22 && EIDOS_OPT_FAST_SPEED == 23 && EIDOS_OPT_FAST_SOUND == 24,
                "patch_ov068_option_menu.c's OPT_ numbers");
 
 static const EidosButtonInfo k_buttons[NBTN] = {

@@ -193,9 +193,10 @@ void sui_build_rows(void)
         for (i = 0; i < eidos_settings_button_count(); i++) {
             sui_add_row(ROW_BIND, i, 0);
         }
-        /* (fast forward's control is the last of them: its two settings under it) */
+        /* (fast forward's control is the last of them: its three settings under it) */
         sui_add_row(ROW_OPTION, EIDOS_OPT_FAST_MODE, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_FAST_SPEED, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_FAST_SOUND, 0);
         break;
     case 3:
         sui_add_row(ROW_OPTION, EIDOS_OPT_SOUND_VOLUME, 0);

@@ -317,7 +317,7 @@ void boot_frame(void *user)
         eidos_prof_end(EIDOS_PROF_WAIT, t_ph);
     }
     if (!audio_device) {
-        boot_audio_silent(boot_audio_frames(run));
+        boot_audio_silent(boot_audio_frames(run), speed);
     }
     eidos_prof_frame(eidos_frame_count(&run->loop));
     g_game_since = eidos_prof_begin();  /* the game's own threads run from here */

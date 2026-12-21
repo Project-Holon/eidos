@@ -281,6 +281,7 @@ extern int eidos_settings_commit(void);
 #define OPT_UI_THEME            20
 #define OPT_FAST_MODE           22
 #define OPT_FAST_SPEED          23
+#define OPT_FAST_SOUND          24
 
 /* ------------------------------------------------------------------ */
 /* The pages                                                           */
@@ -305,8 +306,8 @@ typedef struct PortRow {
                                  * named stepper, the setting's value the name's place (min 0, max count - 1).
                                  * Three words side by side have 48 pixels each here, and STACKED, ORIGINAL,
                                  * SEAMLESS and HARMONIA are wider: such a row shows one word between the arrows */
-    const char *names[3];
-    int values[3];
+    const char *names[4];
+    int values[4];
     int min, max, step;         /* ROW_STEP */
     const char *zero;           /* ROW_STEP: the name of 0, or NULL */
     const char *unit;           /* ROW_STEP: "X" or "%" */
@@ -338,8 +339,12 @@ static const PortRow k_controls_rows[] = {
       0, 0, 0, 0, 0 },
     { "FAST-FORWARD SPEED", "",
       /* (a stepper: this label reaches the first choice's marker, and a stepper's arrow starts 6 pixels on) */
-      OPT_FAST_SPEED, ROW_STEP, 3, { "2X", "4X", "MAX" }, { 0, 1, 2 },
-      0, 2, 1, 0, 0 },
+      OPT_FAST_SPEED, ROW_STEP, 4, { "2X", "3X", "4X", "MAX" }, { 0, 1, 2, 3 },
+      0, 3, 1, 0, 0 },
+    { "FAST-FORWARD SOUND", "Normal: music and sound play at 1x.\nWaiting for sounds slows the game to 1x.",
+      /* (a stepper too, as the speed's row above it) */
+      OPT_FAST_SOUND, ROW_STEP, 2, { "NORMAL", "SPED UP" }, { 0, 1 },
+      0, 1, 1, 0, 0 },
 };
 
 static const PortRow k_sound_rows[] = {

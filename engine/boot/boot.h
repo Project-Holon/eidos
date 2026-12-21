@@ -401,7 +401,7 @@ void boot_flash_watch(BootRun *run, u64 frame);
 void boot_slow_log(const char *what, unsigned long long *t);
 
 /* audio.c */
-void boot_audio_silent(u32 n);
+void boot_audio_silent(u32 n, int speed);
 void boot_window_open(BootRun *run);
 void boot_audio_push(BootRun *run);
 void boot_audio_fast(BootRun *run);

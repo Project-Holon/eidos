@@ -33,9 +33,9 @@ typedef struct OptRow {
     const char *help;           /* NULL: the game's (GAME page)            */
     int option;                 /* settings.h option id (port pages)       */
     int kind;
-    int count;                  /* choices                                  */
-    const char *names[3];
-    int values[3];
+    int count;                  /* choices; OPT_STEP: 0 a number, else that many names (the value is the place) */
+    const char *names[4];
+    int values[4];
     int min, max, step;
     const char *zero;
     char unit;
@@ -65,7 +65,9 @@ static const OptRow k_controls[] = {
     { "FAST-FORWARD MODE", "",
       EIDOS_OPT_FAST_MODE, OPT_CHOICE, 2, { "HOLD", "TOGGLE", 0 }, { 0, 1, 0 }, 0, 0, 0, 0, 0 },
     { "FAST-FORWARD SPEED", "",
-      EIDOS_OPT_FAST_SPEED, OPT_CHOICE, 3, { "2X", "4X", "MAX" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
+      EIDOS_OPT_FAST_SPEED, OPT_STEP, 4, { "2X", "3X", "4X", "MAX" }, { 0, 1, 2, 3 }, 0, 3, 1, 0, 0, 0 },
+    { "FAST-FORWARD SOUND", "Normal: music and sound play at 1x.\nWaiting for sounds slows the game to 1x.",
+      EIDOS_OPT_FAST_SOUND, OPT_STEP, 2, { "NORMAL", "SPED UP" }, { 0, 1 }, 0, 1, 1, 0, 0, 0 },
 };
 
 static const OptRow k_sound[] = {
@@ -194,7 +196,9 @@ static const OptRow *page_rows(int page, int *n)
 
 static void step_text(const OptRow *row, int v, char *out, int max)
 {
-    if (v == 0 && row->zero != NULL) {
+    if (row->count > 0) {
+        snprintf(out, (size_t)max, "%s", ui_tr(row->names[v < 0 ? 0 : (v >= row->count ? row->count - 1 : v)]));
+    } else if (v == 0 && row->zero != NULL) {
         snprintf(out, (size_t)max, "%s", ui_tr(row->zero));
     } else {
         snprintf(out, (size_t)max, "%d%c", v, row->unit);
