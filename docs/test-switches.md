@@ -39,7 +39,7 @@ game. The code is in `engine/ui/core/` unless noted.
 | `EIDOS_FIELD_CLOUDS_TRACE=1` | Logs the field camera and the cloud layer once a second. |
 | `EIDOS_FIELD_CLOUDS_AT="ZONE:Y"` | Puts a cloud layer at height Y (map units) in that zone, to try one where the table has none. |
 | `EIDOS_MAP_BLOCKS_LOG=1`, `EIDOS_MAP_BLOCKS_DUMP=DIR` | The block builder: each source shape with its texture, and the line a recipe stops at. Each built block also written as `DIR/<member>.bin`. |
-| `EIDOS_DEBUG_WARP="zone x y z dir"` | Warps the player when the field runs. |
+| `EIDOS_DEBUG_WARP="zone x y z dir"` | Warps the player when the field runs. `x`, `y` and `z` are map units, 16 per tile (outdoor Nuvema Town: `389 12568 0 12072 0`). Tile numbers put the player off the map: no map is drawn, only the sky colour behind it. `EIDOS_DEBUG_WHERE=1` prints a correct value for the spot where a run starts. |
 | `EIDOS_DEBUG_WARP_SEASON=1` | With `EIDOS_DEBUG_WARP`: the warp first sets the save's season from the clock, as the game's own map changes do. With `EIDOS_RTC` a test then sees the place in that date's season and calendar weather (the calendar applies only while the two seasons agree). |
 | `EIDOS_DEBUG_BEACONS=<n>` | Puts `n` sample passers-by (up to 30) in the C-Gear's Tag Log once the field runs: the player's own beacon with other names, looks, game versions and news, handed to the game's own receiver. A test run hears no one, so its Tag Log is empty without this. |
 | `EIDOS_DEBUG_WEATHER=<id>` | A real-map battle shows this field weather (the game's id: 1 snow, 2 rain, 3 sandstorm, 4 blizzard, 5 downpour, 6 thunderstorm, 7 storm, 8 diamond dust, 9 fog, 12 the desert's sandstorm) in place of the game's stored one. |
