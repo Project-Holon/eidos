@@ -83,7 +83,8 @@ static int target_write(BwRuleVm *vm, const BwRuleTarget *t,
         if (rule_cell_write(vm->owner, t->cell, keyed, sub->i, value) != 0) {
             return -1;
         }
-        rule_cells_store(vm->owner);
+        /* (in memory: the cells' file is written with the game's save,
+         * bw_mod_rule_save_cells) */
         return 0;
     }
     }

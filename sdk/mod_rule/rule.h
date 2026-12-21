@@ -457,6 +457,7 @@ typedef struct BwRuleOwner {
     u32        cell_count;
     int        loaded;
     int        own_file;    /* the cells' file is the rule layer's own */
+    int        old_file;    /* the file there is an older game's: written over at the save */
     int        reported;
 } BwRuleOwner;
 
@@ -626,6 +627,7 @@ BwRuleOwner *rule_owner_get(const char *ns);
 s32 rule_cell_read(BwRuleOwner *owner, const char *name, int keyed, s32 key);
 int rule_cell_write(BwRuleOwner *owner, const char *name, int keyed,
                       s32 key, s32 value);
+extern int g_rule_new_game;     /* a new game not saved yet: the files are an older game's */
 void rule_cells_store(BwRuleOwner *owner);
 void rule_cells_load(BwRuleOwner *owner);
 

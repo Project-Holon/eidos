@@ -291,6 +291,11 @@ void rule_cells_load(BwRuleOwner *owner)
         return;
     }
     owner->own_file = 1;
+    if (g_rule_new_game) {
+        owner->old_file = 1;
+        free(buf);
+        return;
+    }
     if (bw_rd32(buf + 4) != BW_RULE_CELLS_VERSION) {
         free(buf);
         return;

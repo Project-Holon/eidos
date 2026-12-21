@@ -137,16 +137,44 @@ static int last_slot(void)
 
 /* The lowest slot of the player's own with no file: a gap (which the tidy
  * step closes at the start), or the one after the last. */
+/* 1 when a new save may take slot n: nothing is there, or an empty file.  A
+ * file that cannot be opened (a backup program or a virus scanner holds it)
+ * is a save as far as anybody knows, so it is not free. */
+static int slot_free(int n)
+{
+    char path[512];
+    FILE *f;
+    long size = 0;
+
+    if (bw_slots_path(n, path, sizeof(path)) != 0) {
+        return 0;
+    }
+    if (bw_plat_path_kind(path) == BW_PATH_NONE) {
+        return 1;
+    }
+    if ((f = fopen(path, "rb")) == NULL) {
+        return 0;
+    }
+    if (fseek(f, 0, SEEK_END) == 0) {
+        size = ftell(f);
+    }
+    fclose(f);
+    return size == 0;
+}
+
 static int first_free(void)
 {
     int n, last = last_slot();
 
     for (n = 1; n <= last; n++) {
-        if (!bw_slots_used(n)) {
+        if (slot_free(n)) {
             return n;
         }
     }
-    return last + 1;
+    /* (slot 1 alone is not counted by last_slot while it cannot be opened) */
+    for (n = last + 1; !slot_free(n) && n < last + 1000; n++) {
+    }
+    return n;
 }
 
 /* A file for a Multiplayer screen game: the next game of games/ (-k). */
@@ -729,7 +757,7 @@ int bw_slots_new_game(void)
      * over by a new game.  A Multiplayer screen card's game takes a file of
      * games/, a plain one a slot of the player's own; there is always a
      * free one. */
-    if (!bw_slots_used(cur) && (game ? cur < 0 : cur > 0)) {
+    if (slot_free(cur) && (game ? cur < 0 : cur > 0)) {
         hold_new_game(cur, cur);
         return 0;                   /* the slot in force is free already */
     }
@@ -861,6 +889,23 @@ int bw_slots_added(int n)
     }
     g_changed = 1;
     return ok;
+}
+
+int bw_slots_take(int n)
+{
+    if (n == 0 || g_try != 0 || !bw_slots_used(n)) {
+        return 0;
+    }
+    if (g_pending != 0) {
+        if (bw_games_pending_clear != NULL) {
+            bw_games_pending_clear();   /* the new game in play was never saved */
+        }
+        g_pending = 0;
+        g_released = 0;
+    }
+    set_current(n);
+    apply(1);
+    return 1;
 }
 
 void bw_slots_set_changed(void)

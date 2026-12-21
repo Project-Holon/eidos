@@ -54,6 +54,9 @@ int bw_mod_rule_run(u32 kind, BwEvent *event);
 /* Drop every rule: the state at start-up and at a reset. */
 void bw_mod_rule_reset(void);
 void bw_mod_rule_save_changed(void);    /* the save in force changed: the cells are read again */
+void bw_mod_rule_new_game(void);        /* a new game: the cells start empty */
+void bw_mod_rule_save_loaded(void);     /* a save was loaded */
+void bw_mod_rule_save_cells(void);      /* the game saved: the cells go to their files */
 
 /* How many rules are bound to an event. */
 u32 bw_mod_rule_count(u32 kind);

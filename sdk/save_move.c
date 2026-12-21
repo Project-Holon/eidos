@@ -39,7 +39,7 @@ extern const char *bw_lang_gamecode(void) BW_MOVE_WEAK;
 /* Its largest payload (BW_MOD_SAVEDATA_MAX_PAYLOAD) and how many mods it
  * keeps a record of (BW_MOD_SAVEDATA_MAX_MODS). */
 #define STATE_MAX    (4u * 1024u * 1024u + STATE_HEADER)
-#define STATE_MODS   32
+#define STATE_MODS   255         /* (with the save, a zip's ZIP_MEMBERS) */
 
 /* The game's version ids (aletheia src/game/version.h, PM_VERSION_ID: the
  * MyStatus rom code a new game writes). */
@@ -206,8 +206,8 @@ typedef struct StateFile {
 } StateFile;
 
 typedef struct StateList {
-    StateFile v[STATE_MODS];
-    int n;
+    StateFile *v;
+    int n, cap;
 } StateList;
 
 static void states_free(StateList *l)
@@ -217,7 +217,28 @@ static void states_free(StateList *l)
     for (i = 0; i < l->n; i++) {
         free(l->v[i].data);
     }
-    l->n = 0;
+    free(l->v);
+    memset(l, 0, sizeof *l);
+}
+
+/* A file more; NULL: no memory, or more than a zip of a save holds. */
+static StateFile *states_add(StateList *l)
+{
+    if (l->n >= STATE_MODS) {
+        return NULL;
+    }
+    if (l->n >= l->cap) {
+        int cap = l->cap == 0 ? 16 : l->cap * 2;
+        StateFile *v = (StateFile *)realloc(l->v, (size_t)cap * sizeof *v);
+
+        if (v == NULL) {
+            return NULL;
+        }
+        l->v = v;
+        l->cap = cap;
+    }
+    memset(&l->v[l->n], 0, sizeof l->v[0]);
+    return &l->v[l->n];
 }
 
 static int ns_ok(const char *ns)
@@ -261,13 +282,12 @@ static int scan_state_dir(void *ctx, const char *ns)
     char path[PATH_LEN];
     StateFile *f;
 
-    if (ns[0] == '.' || s->list->n >= STATE_MODS
+    if (ns[0] == '.'
         || snprintf(path, sizeof path, "%s/mods/%s/%s", s->saves, ns, s->file) >= (int)sizeof path
         || bw_plat_path_kind(path) != BW_PATH_FILE || strlen(ns) >= sizeof s->list->v[0].ns) {
         return 0;
     }
-    f = &s->list->v[s->list->n];
-    if (read_all(path, STATE_MAX, &f->data, &f->size) != 0) {
+    if ((f = states_add(s->list)) == NULL || read_all(path, STATE_MAX, &f->data, &f->size) != 0) {
         s->failed = 1;
         return 1;
     }
@@ -283,7 +303,7 @@ static int states_of(const char *saves, const char *name, StateList *out)
     char path[PATH_LEN], file[96];
     StateScan s;
 
-    out->n = 0;
+    memset(out, 0, sizeof *out);
     if (snprintf(path, sizeof path, "%s/mods", saves) >= (int)sizeof path
         || bw_plat_path_kind(path) != BW_PATH_DIR) {
         return 0;
@@ -368,53 +388,56 @@ static int move_aside_states(const char *saves, const char *name)
 /* The zip of a save and its per-mod files (stored members). */
 static u8 *zip_make(const u8 *save, u32 save_size, const StateList *l, u32 *out_size)
 {
-    char names[STATE_MODS + 1][96];
-    const u8 *data[STATE_MODS + 1];
-    u32 size[STATE_MODS + 1], crc[STATE_MODS + 1], off[STATE_MODS + 1];
+    typedef struct Member { char name[96]; const u8 *data; u32 size, crc, off; } Member;
+    Member *m = (Member *)calloc((size_t)l->n + 1u, sizeof *m);
     int n = 0, i;
     size_t total = 22 + strlen(ZIP_COMMENT);
     u8 *z, *p;
 
-    snprintf(names[n], sizeof names[0], "pokeblack.sav");
-    data[n] = save;
-    size[n++] = save_size;
+    if (m == NULL) {
+        return NULL;
+    }
+    snprintf(m[n].name, sizeof m[0].name, "pokeblack.sav");
+    m[n].data = save;
+    m[n++].size = save_size;
     for (i = 0; i < l->n; i++) {
-        snprintf(names[n], sizeof names[0], "mods/%s/pokeblack.bin", l->v[i].ns);
-        data[n] = l->v[i].data;
-        size[n++] = l->v[i].size;
+        snprintf(m[n].name, sizeof m[0].name, "mods/%s/pokeblack.bin", l->v[i].ns);
+        m[n].data = l->v[i].data;
+        m[n++].size = l->v[i].size;
     }
     for (i = 0; i < n; i++) {
-        crc[i] = bw_crc32(0, data[i], size[i]);
-        total += 30 + strlen(names[i]) + size[i] + 46 + strlen(names[i]);
+        m[i].crc = bw_crc32(0, m[i].data, m[i].size);
+        total += 30 + strlen(m[i].name) + m[i].size + 46 + strlen(m[i].name);
     }
     if ((z = (u8 *)malloc(total)) == NULL) {
+        free(m);
         return NULL;
     }
     p = z;
     for (i = 0; i < n; i++) {
-        size_t ln = strlen(names[i]);
+        size_t ln = strlen(m[i].name);
 
-        off[i] = (u32)(p - z);
+        m[i].off = (u32)(p - z);
         put32(p, ZIP_LOCAL);
         put16(p + 4, 10);           /* version needed: 1.0, stored */
         put16(p + 6, 0);
         put16(p + 8, 0);            /* stored */
         put16(p + 10, 0);           /* time 00:00 */
         put16(p + 12, 0x21);        /* date 1980-01-01 */
-        put32(p + 14, crc[i]);
-        put32(p + 18, size[i]);
-        put32(p + 22, size[i]);
+        put32(p + 14, m[i].crc);
+        put32(p + 18, m[i].size);
+        put32(p + 22, m[i].size);
         put16(p + 26, (unsigned)ln);
         put16(p + 28, 0);
-        memcpy(p + 30, names[i], ln);
-        memcpy(p + 30 + ln, data[i], size[i]);
-        p += 30 + ln + size[i];
+        memcpy(p + 30, m[i].name, ln);
+        memcpy(p + 30 + ln, m[i].data, m[i].size);
+        p += 30 + ln + m[i].size;
     }
     {
         u8 *cd = p;
 
         for (i = 0; i < n; i++) {
-            size_t ln = strlen(names[i]);
+            size_t ln = strlen(m[i].name);
 
             memset(p, 0, 46);
             put32(p, ZIP_CENTRAL);
@@ -422,12 +445,12 @@ static u8 *zip_make(const u8 *save, u32 save_size, const StateList *l, u32 *out_
             put16(p + 6, 10);
             put16(p + 12, 0);
             put16(p + 14, 0x21);
-            put32(p + 16, crc[i]);
-            put32(p + 20, size[i]);
-            put32(p + 24, size[i]);
+            put32(p + 16, m[i].crc);
+            put32(p + 20, m[i].size);
+            put32(p + 24, m[i].size);
             put16(p + 28, (unsigned)ln);
-            put32(p + 42, off[i]);
-            memcpy(p + 46, names[i], ln);
+            put32(p + 42, m[i].off);
+            memcpy(p + 46, m[i].name, ln);
             p += 46 + ln;
         }
         memset(p, 0, 22);
@@ -440,6 +463,7 @@ static u8 *zip_make(const u8 *save, u32 save_size, const StateList *l, u32 *out_
         memcpy(p + 22, ZIP_COMMENT, strlen(ZIP_COMMENT));
         p += 22 + strlen(ZIP_COMMENT);
     }
+    free(m);
     *out_size = (u32)(p - z);
     return z;
 }
@@ -595,14 +619,21 @@ static int zip_read(const u8 *z, u32 size, u8 **save, u32 *save_size, StateList 
             *save = out;
             *save_size = m[i].usize;
         } else {
+            StateFile *f;
+
             if (!state_ok(out, m[i].usize)) {
                 free(out);
                 *why = "This zip holds a mod file that is damaged.";
                 goto fail;
             }
-            snprintf(l->v[l->n].ns, sizeof l->v[0].ns, "%s", ns);
-            l->v[l->n].data = out;
-            l->v[l->n].size = m[i].usize;
+            if ((f = states_add(l)) == NULL) {
+                free(out);
+                *why = "Not enough memory to read this zip.";
+                goto fail;
+            }
+            snprintf(f->ns, sizeof f->ns, "%s", ns);
+            f->data = out;
+            f->size = m[i].usize;
             l->n++;
         }
     }
@@ -735,7 +766,7 @@ static int import_bytes(const u8 *data, u32 size, int *slot, char *note, size_t 
     u32 save_size = 0;
     int r;
 
-    l.n = 0;
+    memset(&l, 0, sizeof l);
     if (is_zip(data, size)) {
         const char *why = NULL;
 

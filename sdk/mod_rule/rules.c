@@ -241,6 +241,7 @@ void bw_mod_rule_reset(void)
     }
     memset(g_rule_owners, 0, sizeof g_rule_owners);
     g_rule_owner_count = 0;
+    g_rule_new_game = 0;
 }
 
 /*
@@ -259,6 +260,8 @@ void bw_mod_rule_save_changed(void)
     u32 i;
     u32 j;
 
+    g_rule_new_game = 0;
+
     for (i = 0; i < g_rule_owner_count; i++) {
         BwRuleOwner *o = &g_rule_owners[i];
 
@@ -270,8 +273,52 @@ void bw_mod_rule_save_changed(void)
         o->cell_count = 0;
         o->loaded = 0;
         o->own_file = 0;
+        o->old_file = 0;
         o->reported = 0;
     }
+}
+
+/*
+ * A new game starts (game.new, sdk/mod_event_session.c): its cells are
+ * empty.  A file under this save's name is an older game's; the first save
+ * writes over it.
+ */
+int g_rule_new_game;
+
+void bw_mod_rule_new_game(void)
+{
+    bw_mod_rule_save_changed();
+    g_rule_new_game = 1;
+}
+
+/* A save is loaded (save.load).  After a new game that was never saved, the
+ * files are the loaded save's own again. */
+void bw_mod_rule_save_loaded(void)
+{
+    if (g_rule_new_game) {
+        bw_mod_rule_save_changed();
+    }
+}
+
+/*
+ * The game's save is written (save.done, sdk/mod_event_session.c): the
+ * cells go to their files with it.  A cell a rule sets between two saves is
+ * in memory only, so a reset without saving takes it back with the rest of
+ * the game (docs/mod-rules-language.md, section 5).
+ */
+void bw_mod_rule_save_cells(void)
+{
+    u32 i;
+
+    for (i = 0; i < g_rule_owner_count; i++) {
+        BwRuleOwner *o = &g_rule_owners[i];
+
+        if (o->loaded && (o->cell_count != 0 || o->old_file)) {
+            rule_cells_store(o);
+            o->old_file = 0;
+        }
+    }
+    g_rule_new_game = 0;
 }
 
 void bw_mod_rule_set_send(int (*send)(const char *value))

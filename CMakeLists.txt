@@ -2176,6 +2176,13 @@ target_include_directories(test_mp PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 target_link_libraries(test_mp PRIVATE eidos)
 add_test(NAME test_mp COMMAND test_mp)
+# test_save_safety: a save that cannot be opened is not a free slot, and an
+# export holds every mod's file (sdk/save_slots.c, sdk/save_move.c).
+add_executable(test_save_safety ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_save_safety.c)
+target_include_directories(test_save_safety PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_save_safety PRIVATE eidos)
+add_test(NAME test_save_safety COMMAND test_save_safety)
 
 add_test(NAME test_mod_wasm COMMAND test_mod_wasm)
 # With the runtime, the test also registers an import of its own (an event

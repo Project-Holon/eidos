@@ -225,6 +225,10 @@ static u32 play_seconds_of_game(const struct GameData *gameData)
  * game.new: the new game start event.  The payload has no fields
  * (docs/mod-payloads.md, section 2): the event is the moment itself.
  */
+extern int bw_arm7_backup_flush(void) __attribute__((weak));       /* sdk/arm7/fs.c */
+extern void bw_mod_rule_new_game(void) __attribute__((weak));     /* sdk/mod_rule/ */
+extern void bw_mod_rule_save_loaded(void) __attribute__((weak));
+extern void bw_mod_rule_save_cells(void) __attribute__((weak));
 extern void bw_dex_ext_new_game(void) __attribute__((weak));    /* sdk/dex_save.c */
 extern void bw_dex_ext_save_loaded(void) __attribute__((weak)); /* sdk/dex_save.c */
 extern void bw_tm_pocket_new_game(void) __attribute__((weak));    /* sdk/tm_pocket.c */
@@ -241,6 +245,10 @@ static void build_game_new(const BwEventCall *call, BwEventPayload *out)
     /* and the TM pocket's (sdk/tm_pocket.c) */
     if (bw_tm_pocket_new_game != NULL) {
         bw_tm_pocket_new_game();
+    }
+    /* and the rules' cells (sdk/mod_rule/rules.c) */
+    if (bw_mod_rule_new_game != NULL) {
+        bw_mod_rule_new_game();
     }
 }
 
@@ -332,6 +340,15 @@ static void apply_save_done(const BwEventPayload *in, BwEventCall *call)
     }
     ret = call->ret;
     if (ret == 2) {
+        /* (the cells as every save.begin and save.done rule left them) */
+        if (bw_mod_rule_save_cells != NULL) {
+            bw_mod_rule_save_cells();
+        }
+        /* to the disk now: a player who leaves the app at "saved" (a phone
+         * may end it at once) has the save */
+        if (bw_arm7_backup_flush != NULL) {
+            (void)bw_arm7_backup_flush();
+        }
         (void)bw_mod_savedata_save_done(1, bw_mod_savedata_save_check());
     } else if (ret >= 3) {
         (void)bw_mod_savedata_save_done(0, 0u);
@@ -362,6 +379,9 @@ static void build_save_load(const BwEventCall *call, BwEventPayload *out)
     }
     if (bw_tm_pocket_save_loaded != NULL) {
         bw_tm_pocket_save_loaded();     /* (and the TM pocket's, sdk/tm_pocket.c) */
+    }
+    if (bw_mod_rule_save_loaded != NULL) {
+        bw_mod_rule_save_loaded();
     }
     save = GAME_DATA_GetSaveControl(gameData);
     out->save_load.play_seconds = play_seconds_of_save(save);

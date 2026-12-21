@@ -241,6 +241,9 @@ static void (*g_boot)(int new_game);
 #define BW_MP_PIECES_PER_FRAME 6u
 #define BW_MP_SENDS_MAX 16u
 
+/* The largest file a save or a transfer of one may be. */
+#define BW_MP_SAVE_MAX (8u << 20)
+
 typedef struct BwMpSend {
     u32  peer;
     u8  *buf;
@@ -757,7 +760,7 @@ static u8 *read_whole(const char *path, u32 *size)
         return NULL;
     }
     if (fseek(f, 0, SEEK_END) != 0 || (n = ftell(f)) <= 0 ||
-        n > (8L << 20) || fseek(f, 0, SEEK_SET) != 0) {
+        n > (long)BW_MP_SAVE_MAX || fseek(f, 0, SEEK_SET) != 0) {
         fclose(f);
         return NULL;
     }
@@ -1006,20 +1009,38 @@ static void sends_clear(void)
     memset(g_recv, 0, sizeof(g_recv));
 }
 
-/* The host keeps a joiner's save: the old one goes to .1 (and .1 to .2,
- * .2 to .3), and the new one is written whole before it replaces it. */
-static void host_store(const BwMpPlayer *p, const u8 *buf, u32 size)
+/* A failed write of a joiner's save is tried again after this long: the
+ * host asks for the whole file. */
+#define BW_MP_STORE_AGAIN_MS 15000u
+/* A joiner's save that is there and cannot be read now is tried again. */
+#define BW_MP_SEND_AGAIN_MS 1000u
+
+static u64 g_store_again[BW_MP_PLAYERS_MAX];    /* by peer - 1; 0: nothing owed */
+static u64 g_send_again[BW_MP_PLAYERS_MAX];
+
+/* The host keeps a joiner's save.  The new one is written whole beside the
+ * old ones first; only then the old one goes to .1 (and .1 to .2, .2 to
+ * .3).  0 when it is kept, -1 when it is not (a full disk): then the files
+ * are as they were. */
+static int host_store(const BwMpPlayer *p, const u8 *buf, u32 size)
 {
-    char path[512], a[520], b[520];
+    char path[512], fresh[520], a[520], b[520];
     char name[48];
     int i;
 
     if (p->fp[0] == '\0') {
-        return;
+        return -1;
     }
     snprintf(name, sizeof(name), "%s.sav", p->fp);
     if (game_path(path, sizeof(path), name) != 0) {
-        return;
+        return -1;
+    }
+    snprintf(fresh, sizeof(fresh), "%s.new", path);
+    if (bw_save_write_atomic(fresh, buf, size) != 0) {
+        fprintf(stderr, "eidos: multiplayer: %s's save could not be written\n",
+                p->name);
+        (void)remove(fresh);
+        return -1;
     }
     for (i = 3; i > 0; i--) {
         snprintf(a, sizeof(a), "%s.%d", path, i);
@@ -1031,10 +1052,11 @@ static void host_store(const BwMpPlayer *p, const u8 *buf, u32 size)
         (void)remove(a);
         (void)rename(b, a);
     }
-    if (bw_save_write_atomic(path, buf, size) != 0) {
-        fprintf(stderr, "eidos: multiplayer: %s's save could not be written\n",
+    if (bw_plat_replace_file(fresh, path) != 0) {
+        /* (`fresh` stays: host_load finds it while `path` is missing) */
+        fprintf(stderr, "eidos: multiplayer: %s's save could not be put in place\n",
                 p->name);
-        return;
+        return -1;
     }
     {
         /* the game the save belongs to */
@@ -1045,25 +1067,87 @@ static void host_store(const BwMpPlayer *p, const u8 *buf, u32 size)
     }
     fprintf(stderr, "eidos: multiplayer: %s's save is kept (%u bytes)\n",
             p->name, (unsigned)size);
+    return 0;
+}
+
+/* The save the host has for a joiner (malloc): 1, 0 when it has none, -1
+ * when one is there and cannot be read now (another program holds it).
+ * With the save itself missing (a stop in the middle of host_store, a disk
+ * that was full under an older version), the newest copy beside it. */
+static int host_load(const BwMpPlayer *p, u8 **buf, u32 *size)
+{
+    static const char *const k_end[] = { "", ".new", ".1", ".2", ".3" };
+    char path[512], file[520], name[48];
+    int i;
+
+    *buf = NULL;
+    *size = 0;
+    if (p->fp[0] == '\0') {
+        return 0;
+    }
+    snprintf(name, sizeof(name), "%s.sav", p->fp);
+    if (game_path(path, sizeof(path), name) != 0) {
+        return 0;
+    }
+    for (i = 0; i < (int)(sizeof(k_end) / sizeof(k_end[0])); i++) {
+        struct stat st;
+
+        snprintf(file, sizeof(file), "%s%s", path, k_end[i]);
+        if (bw_plat_path_kind(file) != BW_PATH_FILE) {
+            continue;
+        }
+        *buf = read_whole(file, size);
+        if (*buf != NULL) {
+            return 1;
+        }
+        if (stat(file, &st) != 0 || st.st_size > 0) {
+            return -1;
+        }
+    }
+    return 0;
 }
 
 /* The host sends a joiner its save (or nothing: a new game). */
 static void host_send_save(const BwMpPlayer *p)
 {
-    char path[512], name[48];
-    u8 *buf = NULL;
-    u32 size = 0;
+    u8 *buf;
+    u32 size;
+    int have = host_load(p, &buf, &size);
 
-    if (p->fp[0] != '\0') {
-        snprintf(name, sizeof(name), "%s.sav", p->fp);
-        if (game_path(path, sizeof(path), name) == 0) {
-            buf = read_whole(path, &size);
-        }
+    if (p->peer >= 1 && p->peer <= BW_MP_PLAYERS_MAX) {
+        g_send_again[p->peer - 1] = have < 0 ? g_mp.now_ms + BW_MP_SEND_AGAIN_MS : 0;
+    }
+    if (have < 0) {
+        /* never "a new game" for a save that is there */
+        fprintf(stderr, "eidos: multiplayer: %s's save cannot be read now; trying again\n", p->name);
+        return;
     }
     fprintf(stderr, "eidos: multiplayer: sending %s their save (%s)\n",
             p->name, size > 0 ? "their last save" : "none yet: a new game");
     send_bytes(p->peer, buf, size);
     free(buf);
+}
+
+/* The host, each frame: what a disk refused is tried again. */
+static void host_saves_frame(void)
+{
+    int i;
+
+    for (i = 0; i < (int)BW_MP_PLAYERS_MAX; i++) {
+        const BwMpPlayer *p = player((u32)i + 1u);
+
+        if (p == NULL || p->peer != (u32)i + 1u || !p->connected) {
+            g_store_again[i] = g_send_again[i] = 0;
+            continue;
+        }
+        if (g_store_again[i] != 0 && g_mp.now_ms >= g_store_again[i]) {
+            g_store_again[i] = 0;
+            (void)g_net->send(p->peer, "savefull", 8);
+        }
+        if (g_send_again[i] != 0 && g_mp.now_ms >= g_send_again[i]) {
+            host_send_save(p);
+        }
+    }
 }
 
 /* The host's own game in the multiplayer save: host.sav, not one of the
@@ -1170,6 +1254,56 @@ static int unsent_for_this_host(void)
     return strcmp(text, want) == 0;
 }
 
+/* The file a save waits in while the player is in another host's game:
+ * "unsent-<host id>.sav".  -1 when the id is not one a host makes (32 hex
+ * digits): the name comes from the network. */
+static int unsent_aside(char *out, u32 size, const char *id)
+{
+    char name[64];
+
+    if (strlen(id) != 32 || strspn(id, "0123456789abcdef") != 32) {
+        return -1;
+    }
+    snprintf(name, sizeof(name), "unsent-%s.sav", id);
+    return mp_path(out, size, name);
+}
+
+/*
+ * A joiner has one session.sav for every host.  Before this host's game
+ * takes it, a save in it that another host has not kept is put aside under
+ * that host's id, and one put aside for this host comes back, with its
+ * note.
+ */
+static void unsent_swap(void)
+{
+    char path[512], note[512], aside[512], text[64], id[33], want[64];
+    u8 *buf;
+    u32 n = 0;
+
+    if (mp_path(path, sizeof(path), "session.sav") != 0 || unsent_path(note, sizeof(note)) != 0) {
+        return;
+    }
+    buf = read_whole(note, &n);
+    if (buf != NULL) {
+        copy_n(text, sizeof(text), (const char *)buf, n);
+        free(buf);
+        copy_n(id, sizeof(id), text, strcspn(text, " "));
+        if (strcmp(id, g_mp.host_id) != 0 && unsent_aside(aside, sizeof(aside), id) == 0
+            && (buf = read_whole(path, &n)) != NULL) {
+            snprintf(want, sizeof(want), "%s %08x", id, (unsigned)crc32_of(buf, n));
+            free(buf);
+            if (strcmp(text, want) == 0 && bw_plat_replace_file(path, aside) == 0) {
+                fprintf(stderr, "eidos: multiplayer: a save another host has not kept yet is put aside\n");
+                unsent_clear();
+            }
+        }
+    }
+    if (unsent_aside(aside, sizeof(aside), g_mp.host_id) == 0 && bw_plat_path_kind(aside) == BW_PATH_FILE
+        && bw_plat_replace_file(aside, path) == 0) {
+        unsent_mark();
+    }
+}
+
 static void joiner_install(const u8 *buf, u32 size)
 {
     char path[512];
@@ -1177,6 +1311,7 @@ static void joiner_install(const u8 *buf, u32 size)
     if (mp_path(path, sizeof(path), "session.sav") != 0) {
         return;
     }
+    unsent_swap();
     if (unsent_for_this_host()) {
         u32 have = 0;
         u8 *mine = read_whole(path, &have);
@@ -1198,14 +1333,15 @@ static void joiner_install(const u8 *buf, u32 size)
         }
         free(mine);
     }
-    unsent_clear();                     /* the file is the host's copy now */
     fprintf(stderr, "eidos: multiplayer: the host sent %s\n",
             size > 0 ? "this player's save" : "no save: a new game");
-    (void)remove(path);
-    if (size > 0 && bw_save_write_atomic(path, buf, size) != 0) {
+    if (size == 0) {
+        (void)remove(path);
+    } else if (bw_save_write_atomic(path, buf, size) != 0) {
         fprintf(stderr, "eidos: multiplayer: the save could not be written\n");
         return;
     }
+    unsent_clear();                     /* the file is the host's copy now */
     coop_file_set(path);
     up_base_set(buf, size);         /* what the host has of this save */
     g_mp.in_game = 1;
@@ -1501,6 +1637,9 @@ static void on_save_piece(u32 peer, const u8 *msg, u32 size,
         done(peer, NULL, 0);
         return;
     }
+    if (total > BW_MP_SAVE_MAX) {
+        return;     /* (no save is that large) */
+    }
     r = &g_recv[peer];
     if (off != 0 && r->buf != NULL && r->crc != crc) {
         return;     /* a late piece of a file the sender has given up */
@@ -1587,7 +1726,12 @@ static void host_got_save(u32 peer, const u8 *buf, u32 size)
         buf = applied;
     }
     if (size > 0) {
-        host_store(p, buf, size);
+        if (host_store(p, buf, size) != 0) {
+            g_store_again[peer - 1] = g_mp.now_ms + BW_MP_STORE_AGAIN_MS;
+            free(applied);
+            return;                 /* (the joiner keeps its own copy) */
+        }
+        g_store_again[peer - 1] = 0;
         /* the joiner may forget its own copy now (unsent_mark).  The sum
          * of the file kept goes with it: a joiner that saved and sent again
          * in between must not take this answer for its newer upload. */
@@ -2484,7 +2628,7 @@ static void host_on_events(u32 peer, const u8 *buf, u32 size)
         u32 n;
 
         memcpy(&n, buf + at, sizeof(n));          /* the payload's own size */
-        if (n < 8u || at + n > size) {
+        if (n < 8u || n > size - at) {
             break;
         }
         (void)bw_mod_event_remote(peer, buf + at, n);
@@ -3592,6 +3736,9 @@ void bw_mp_frame_at(u64 t)
         g_sent_bytes.since_ms = t;
     }
     field_quiet_save();
+    if (g_mp.host) {
+        host_saves_frame();
+    }
     if (g_mp.in_game && (g_mp.state == BW_MP_PLAYING || g_mp.state == BW_MP_GRACE)) {
         pos_frame();
         events_frame();

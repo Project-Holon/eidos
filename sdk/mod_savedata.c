@@ -211,9 +211,6 @@ typedef char bw_mod_savedata_header_is_24[
 /* The save name ("pokeblack"), the game save the port is running. */
 #define BW_MOD_SAVE_NAME_MAX 64
 
-/* How many mods the layer keeps a record of. */
-#define BW_MOD_SAVEDATA_MAX_MODS 32
-
 /* The path buffers. */
 #define BW_MOD_SAVEDATA_PATH_MAX 1200
 
@@ -237,8 +234,10 @@ typedef struct BwModSaveRec {
     int  staged_valid;
 } BwModSaveRec;
 
-static BwModSaveRec g_mods[BW_MOD_SAVEDATA_MAX_MODS];
-static u32          g_mod_count;
+/* One allocation a record: a caller may hold a namespace it was given
+ * (bw_mod_savedata_namespace) while another mod's record is added. */
+static BwModSaveRec **g_mods;
+static u32            g_mod_count, g_mod_cap;
 static int          g_current = -1;    /* the mod that is calling        */
 static int          g_save_pending;    /* a save handoff is in progress */
 static u32          g_save_check;      /* the checksum of the save in force */
@@ -594,17 +593,17 @@ static BwModSaveRec *rec_find(const char *ns)
     u32 i;
 
     for (i = 0; i < g_mod_count; i++) {
-        if (strcmp(g_mods[i].ns, ns) == 0) {
-            return &g_mods[i];
+        if (strcmp(g_mods[i]->ns, ns) == 0) {
+            return g_mods[i];
         }
     }
     return NULL;
 }
 
 /*
- * The record for a namespace, made when it is not there yet.  NULL when
- * the table is full: the port serves a handful of mods, and a mod that
- * does not fit keeps no state (its calls report a failure).
+ * The record for a namespace, made when it is not there yet (a mod has up to
+ * four: its own, its added species, its added machines and its rules'
+ * cells).  NULL when there is no memory for it.
  */
 static BwModSaveRec *rec_get(const char *ns)
 {
@@ -613,12 +612,23 @@ static BwModSaveRec *rec_get(const char *ns)
     if (rec != NULL) {
         return rec;
     }
-    if (g_mod_count >= BW_MOD_SAVEDATA_MAX_MODS) {
-        report(ns, "too many mods keep a state; this one's is not kept");
+    if (g_mod_count >= g_mod_cap) {
+        u32 cap = g_mod_cap == 0 ? 32u : g_mod_cap * 2u;
+        BwModSaveRec **grown = (BwModSaveRec **)realloc(g_mods, cap * sizeof *grown);
+
+        if (grown == NULL) {
+            report(ns, "out of memory; the mod's data is not kept");
+            return NULL;
+        }
+        g_mods = grown;
+        g_mod_cap = cap;
+    }
+    rec = (BwModSaveRec *)calloc(1, sizeof *rec);
+    if (rec == NULL) {
+        report(ns, "out of memory; the mod's data is not kept");
         return NULL;
     }
-    rec = &g_mods[g_mod_count++];
-    memset(rec, 0, sizeof *rec);
+    g_mods[g_mod_count++] = rec;
     memcpy(rec->ns, ns, strlen(ns) + 1);
     return rec;
 }
@@ -629,7 +639,7 @@ static BwModSaveRec *current_rec(void)
     if (g_current < 0 || (u32)g_current >= g_mod_count) {
         return NULL;
     }
-    return &g_mods[g_current];
+    return g_mods[g_current];
 }
 
 /* ------------------------------------------------------------------ */
@@ -876,7 +886,8 @@ void bw_mod_savedata_set_namespace(const char *ns)
         g_current = -1;
         return;
     }
-    g_current = (int)(rec - g_mods);
+    for (g_current = 0; g_mods[g_current] != rec; g_current++) {
+    }
 }
 
 /* The namespace of the mod that is calling, or "" when there is none. */
@@ -885,7 +896,7 @@ const char *bw_mod_savedata_namespace(void)
     if (g_current < 0) {
         return "";
     }
-    return g_mods[g_current].ns;
+    return g_mods[g_current]->ns;
 }
 
 /*
@@ -1065,7 +1076,7 @@ void bw_mod_savedata_save_start(void)
 
     if (g_save_pending) {
         for (i = 0; i < g_mod_count; i++) {
-            drop_staged(&g_mods[i]);
+            drop_staged(g_mods[i]);
         }
     }
     bw_mod_savedata_save_begin();
@@ -1090,7 +1101,7 @@ int bw_mod_savedata_save_done(int ok, u32 check)
          * apart.
          */
         for (i = 0; i < g_mod_count; i++) {
-            drop_staged(&g_mods[i]);
+            drop_staged(g_mods[i]);
         }
         return 0;
     }
@@ -1114,7 +1125,7 @@ int bw_mod_savedata_save_done(int ok, u32 check)
     g_save_check_known = 1;
 
     for (i = 0; i < g_mod_count; i++) {
-        BwModSaveRec *rec = &g_mods[i];
+        BwModSaveRec *rec = g_mods[i];
 
         if (!rec->staged_valid) {
             continue;
@@ -1142,11 +1153,8 @@ void bw_mod_savedata_reset(void)
     u32 i;
 
     for (i = 0; i < g_mod_count; i++) {
-        free(g_mods[i].staged);
-        g_mods[i].staged = NULL;
-        g_mods[i].staged_size = 0;
-        g_mods[i].staged_cap = 0;
-        g_mods[i].staged_valid = 0;
+        free(g_mods[i]->staged);
+        free(g_mods[i]);
     }
     g_mod_count = 0;
     g_current = -1;

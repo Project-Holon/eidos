@@ -317,7 +317,9 @@ names when it packs a mod, so a rule that would fail at load fails at pack
 time instead.
 
 A mod's cells live in its saved data (`docs/mod-state.md`), so they follow the
-game save. A keyed cell holds up to 1024 keys.
+game save. A value a rule sets goes to the file when the player saves. A
+reset without saving takes it back to what it was at the last save. A new game
+starts with every cell at 0. A keyed cell holds up to 1024 keys.
 
 ## 6. The implementation
 

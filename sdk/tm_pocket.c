@@ -352,8 +352,15 @@ void bw_tm_pocket_save(void *bagBlock)
 
         file->ext.magic = BAG_MAGIC;
         if (file->loaded && (file->onDisk || file->ext.count != 0)) {
+            u32 k;
+
             if (ext_io(file, 1) == 0) {
                 file->onDisk = 1;
+                continue;
+            }
+            /* (no memory: its machines stay in the block's free rows) */
+            for (k = 0; k < file->ext.count && n < BAG_TMHM_COUNT; k++) {
+                bag->tmhm[n++] = file->ext.slots[k];
             }
         }
     }
