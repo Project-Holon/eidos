@@ -103,7 +103,7 @@ void host_fibers_init(void)
 {
     g_fib[0].fiber = ConvertThreadToFiber(NULL);
     if (g_fib[0].fiber == NULL) {
-        fprintf(stderr, "eidos_host: no fibers (%lu)\n", (unsigned long)GetLastError());
+        host_say("eidos_host: no fibers (%lu)\n", (unsigned long)GetLastError());
         exit(1);
     }
 }
@@ -354,7 +354,7 @@ static void switch_to(int id)
     int from = g_cur;
 
     if (id < 0 || id >= FIBERS_MAX || g_fib[id].fiber == NULL) {
-        fprintf(stderr, "eidos_host: switch to fiber %d that does not exist\n", id);
+        host_say("eidos_host: switch to fiber %d that does not exist\n", id);
         abort();
     }
     g_fib[from].sp = *sp;
@@ -375,7 +375,7 @@ void w2c_eidos_fiber_create(struct w2c_eidos *e, u32 id, u32 stack_top)
 {
     (void)e;
     if (id == 0 || id >= FIBERS_MAX) {
-        fprintf(stderr, "eidos_host: bad fiber id %u\n", (unsigned)id);
+        host_say("eidos_host: bad fiber id %u\n", (unsigned)id);
         abort();
     }
     reap();
@@ -383,7 +383,7 @@ void w2c_eidos_fiber_create(struct w2c_eidos *e, u32 id, u32 stack_top)
     g_fib[id].sp = stack_top;
     g_fib[id].dead = 0;
     if (g_fib[id].fiber == NULL) {
-        fprintf(stderr, "eidos_host: no fiber for thread %u\n", (unsigned)id);
+        host_say("eidos_host: no fiber for thread %u\n", (unsigned)id);
         abort();
     }
 }
@@ -399,7 +399,7 @@ void w2c_eidos_fiber_exit(struct w2c_eidos *e, u32 id)
     (void)e;
     g_fib[g_cur].dead = 1;
     switch_to((int)id);
-    fprintf(stderr, "eidos_host: a finished fiber ran again\n");
+    host_say("eidos_host: a finished fiber ran again\n");
     abort();
 }
 
@@ -478,7 +478,7 @@ static void finer_tick(void)
     winmm = LoadLibraryA("winmm.dll");
     begin = winmm != NULL ? (TimeBeginPeriodFn)(void (*)(void))GetProcAddress(winmm, "timeBeginPeriod") : NULL;
     if (begin != NULL && begin(1) == 0) {
-        fprintf(stderr, "eidos: no high resolution timer: the system timer's tick set to 1 ms\n");
+        host_say("eidos: no high resolution timer: the system timer's tick set to 1 ms\n");
     }
     {
         /* Windows 11 keeps the coarse tick for a process whose window is hidden, minimized or covered unless the
@@ -490,7 +490,7 @@ static void finer_tick(void)
         SetInfoFn set = k32 != NULL ? (SetInfoFn)(void (*)(void))GetProcAddress(k32, "SetProcessInformation") : NULL;
 
         if (set != NULL && set(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &pt, (DWORD)sizeof pt)) {
-            fprintf(stderr, "eidos: the 1 ms tick kept while the window is hidden\n");
+            host_say("eidos: the 1 ms tick kept while the window is hidden\n");
         }
     }
 }

@@ -2,8 +2,9 @@
  * sdk/crash_log.h -- a crash's report as a file in the player's profile.
  *
  * A release game is a windowed program: its stderr goes nowhere, and a
- * player whose game stopped has nothing to send.  So a crash, a panic or a
- * hang writes its report to <profile>/crashes/crash-<date>-<time>.txt as
+ * player whose game stopped has nothing to send.  So a crash or a panic
+ * (and a native run's watchdog, --watchdog: the 64-bit program has none)
+ * writes its report to <profile>/crashes/crash-<date>-<time>.txt as
  * well, beside settings.ini and never inside saves/: a header (the eidos
  * version and the mods in force, bw_crash_log_folder), the run's first
  * lines and its last ones (the program's stderr as it went by,
@@ -18,7 +19,12 @@
  * The 64-bit program's host (host/main.c, host/wasi.c) keeps the lines and
  * writes the file, since a trap leaves nothing of the game's to run; the
  * game hands it the folder through the host's crash_folder (sdk/plat_crash.c).
- * The native builds keep it all in the process.  No allocation and no
+ * It sees every stderr write of the game's (fd 2) and its own messages
+ * (host_say).  A native build (the 32-bit Windows one, the Vita's) writes
+ * the file from its own reporters, with the header and the report but none
+ * of the run's lines: its stderr is the C library's, with no one place that
+ * sees every write.  The Vita has no reporter (the system's crash dump
+ * stands), so a file there comes from a panic only.  No allocation and no
  * lock that a crash could have left held: what the report needs lives in
  * fixed buffers, and a writer that cannot take the lines goes without them.
  */

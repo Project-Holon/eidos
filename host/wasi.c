@@ -15,6 +15,7 @@
  */
 
 #include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -76,6 +77,25 @@ typedef struct {
 static Fd g_fd[FDS_MAX];
 
 void (*host_stderr_seen)(const char *text, size_t n);
+
+void host_say(const char *fmt, ...)
+{
+    char line[1024];
+    va_list ap;
+    int n;
+
+    va_start(ap, fmt);
+    n = vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    if (n < 0) {
+        return;
+    }
+    fputs(line, stderr);
+    fflush(stderr);
+    if (host_stderr_seen != NULL) {
+        host_stderr_seen(line, strlen(line));
+    }
+}
 static char **g_environ;
 
 static wasm_rt_memory_t *mem(void) { return w2c_game_memory(&g_game); }
@@ -264,9 +284,9 @@ static void sw_repair(const char *p)
         if (sw_exists(old)) {
             if (sw_exists(tmp) && rename(tmp, p) == 0) {
                 (void)remove(old);
-                fprintf(stderr, "eidos: %s: a replace had stopped; the new copy is in place\n", p);
+                host_say("eidos: %s: a replace had stopped; the new copy is in place\n", p);
             } else if (rename(old, p) == 0) {
-                fprintf(stderr, "eidos: %s: a replace had stopped; the old copy is back\n", p);
+                host_say("eidos: %s: a replace had stopped; the old copy is back\n", p);
             }
         }
     }
@@ -1147,7 +1167,7 @@ u32 w2c_wasi__snapshot__preview1_path_open(struct w2c_wasi__snapshot__preview1 *
         int e = errno;
 
         if (getenv("EIDOS_WASI_TRACE")) {
-            fprintf(stderr, "wasi: path_open %s failed (errno %d)\n", p, e);
+            host_say("wasi: path_open %s failed (errno %d)\n", p, e);
         }
         free(p);
         return errno_wasi(e);
@@ -1307,7 +1327,7 @@ u32 w2c_wasi__snapshot__preview1_path_rename(struct w2c_wasi__snapshot__preview1
                 snprintf(fb, sizeof fb, "%s", pb);
                 r = fsFsRenameDirectory(fs, fa, fb);
             }
-            fprintf(stderr, "eidos: rename %s to %s: errno %d, the folder rename 0x%x\n",
+            host_say("eidos: rename %s to %s: errno %d, the folder rename 0x%x\n",
                     a, b, e, (unsigned)r);
             {
                 /* a folder with an open file in it is locked (0xE02) */
@@ -1317,7 +1337,7 @@ u32 w2c_wasi__snapshot__preview1_path_rename(struct w2c_wasi__snapshot__preview1
                 for (i = 0; i < FDS_MAX; i++) {
                     if (g_fd[i].used && g_fd[i].path != NULL
                         && strncmp(g_fd[i].path, a, al) == 0) {
-                        fprintf(stderr, "eidos:   still open: fd %d %s%s\n", i,
+                        host_say("eidos:   still open: fd %d %s%s\n", i,
                                 g_fd[i].path, g_fd[i].is_dir ? " (folder)" : "");
                     }
                 }

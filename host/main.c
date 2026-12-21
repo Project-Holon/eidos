@@ -338,17 +338,15 @@ static void host_stop(const char *what)
     }
 #elif defined(__linux__) && !defined(__ANDROID__)
     {
+        /* (a trap can come from the runtime's signal handler: nothing that
+         * allocates; the names to stderr, the addresses to both) */
         void *frames[64];
         int n = backtrace(frames, 64);
-        char **names = backtrace_symbols(frames, n);
         int i;
 
+        backtrace_symbols_fd(frames, n, 2);
         for (i = 0; i < n; i++) {
-            if (names != NULL) {
-                bw_crash_log_say("  %s\n", names[i]);
-            } else {
-                bw_crash_log_say("  frame %2d  %p\n", i, frames[i]);
-            }
+            bw_crash_log_say("  frame %2d  %p\n", i, frames[i]);
         }
     }
 #endif
@@ -566,11 +564,11 @@ static void migrate_profiles(const char *old_dir, const char *new_dir)
         (void)SDL_CreateDirectory(note);
         /* (a .partial from a copy that stopped is copied over again: each file is written whole) */
         if (copy_tree(from, part) != 0 || !SDL_RenamePath(part, to)) {
-            fprintf(stderr, "eidos: the profile in %s could not be copied to %s: %s; it is used from where it is\n",
+            host_say("eidos: the profile in %s could not be copied to %s: %s; it is used from where it is\n",
                     from, to, SDL_GetError());
             continue;
         }
-        fprintf(stderr, "eidos: the profile in %s was copied to %s\n", from, to);
+        host_say("eidos: the profile in %s was copied to %s\n", from, to);
         copied = 1;
     }
     if (copied) {
@@ -660,13 +658,13 @@ static char **mobile_args(int *argc)
 
         if (user != NULL && strcmp(user, data) != 0) {
             migrate_profiles(data, user);
-            fprintf(stderr, "eidos: profiles in %s/profiles\n", user);
+            host_say("eidos: profiles in %s/profiles\n", user);
         } else
 #endif
         {
             user = data;
 #if defined(__ANDROID__)
-            fprintf(stderr, "eidos: no access to the shared Documents folder: profiles in %s/profiles\n", data);
+            host_say("eidos: no access to the shared Documents folder: profiles in %s/profiles\n", data);
 #endif
         }
         setenv("EIDOS_USER_DIR", user, 1);
@@ -747,7 +745,7 @@ static char **mobile_args(int *argc)
                  * sandbox's parents that a whole-path create makes */
                 snprintf(line, sizeof line, "%s/saves", argv[i + 1]);
                 if (!SDL_CreateDirectory(argv[i + 1]) || !SDL_CreateDirectory(line)) {
-                    fprintf(stderr, "eidos: cannot make %s: %s\n", line, SDL_GetError());
+                    host_say("eidos: cannot make %s: %s\n", line, SDL_GetError());
                 }
             }
         }
@@ -794,7 +792,7 @@ static int run_on_fiber_stack(int argc, char **argv)
     pthread_t t;
 
     if (region == MAP_FAILED) {
-        fprintf(stderr, "eidos: no room for the fibers' stacks\n");
+        host_say("eidos: no room for the fibers' stacks\n");
         return 1;
     }
     host_fiber_region(region);
@@ -803,7 +801,7 @@ static int run_on_fiber_stack(int argc, char **argv)
     pthread_attr_init(&attr);
     pthread_attr_setstack(&attr, region, size);
     if (pthread_create(&t, &attr, game_thread, NULL) != 0) {
-        fprintf(stderr, "eidos: no game thread\n");
+        host_say("eidos: no game thread\n");
         return 1;
     }
     pthread_join(t, NULL);
@@ -821,6 +819,7 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 
 int main(int argc, char **argv)
 {
+    host_stderr_seen = bw_crash_log_line;     /* for a crash's report (sdk/crash_log.h) */
 #if defined(HOST_MOBILE)
     (void)argc;
     (void)argv;
@@ -846,7 +845,6 @@ static int host_run(int argc, char **argv)
 #if defined(_WIN32)
     SetUnhandledExceptionFilter(host_fault);
 #endif
-    host_stderr_seen = bw_crash_log_line;     /* for a crash's report (sdk/crash_log.h) */
     g_heap = SDL_CreateMutex();
     wasm_rt_init();
     host_wasi_init();
@@ -876,7 +874,7 @@ static int host_run(int argc, char **argv)
 
         if (want > g_game.w2c_memory.pages &&
             wasm_rt_grow_memory(&g_game.w2c_memory, want - g_game.w2c_memory.pages) == (uint64_t)-1) {
-            fprintf(stderr, "eidos: the module's memory cannot have %u MiB\n", budget);
+            host_say("eidos: the module's memory cannot have %u MiB\n", budget);
             return 1;
         }
         g_game.w2c_memory.max_pages = g_game.w2c_memory.pages;

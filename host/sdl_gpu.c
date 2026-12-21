@@ -235,7 +235,7 @@ static void ps4_loading(SDL_GPUDevice *dev, SDL_Window *win)
     }
     SDL_ReleaseGPUTransferBuffer(dev, tb);      /* (NULL is let be; freed once the GPU is done) */
     SDL_ReleaseGPUTexture(dev, tex);
-    fprintf(stderr, "eidos: the loading picture %s\n", swap != NULL ? "shown" : "not shown");
+    host_say("eidos: the loading picture %s\n", swap != NULL ? "shown" : "not shown");
 }
 #endif
 
@@ -428,7 +428,7 @@ u32 w2c_env_SDL_CreateGPUTransferBuffer(struct w2c_env *e, u32 dev, u32 info)
     for (i = 0; i < TB_MAX && g_tb[i].h != 0; i++) {
     }
     if (i == TB_MAX) {
-        fprintf(stderr, "eidos: out of GPU transfer buffer slots\n");
+        host_say("eidos: out of GPU transfer buffer slots\n");
         abort();
     }
     g_tb[i].h = h;

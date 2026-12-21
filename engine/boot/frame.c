@@ -141,10 +141,11 @@ static void shots_step(BootRun *run)
 }
 
 /* The halt hook: one frame of time passing. */
-/* Test switch EIDOS_DEBUG_CRASH=N:trap|panic: at frame N the game stops on
- * purpose, for the crash report's test (sdk/crash_log.h,
- * docs/test-switches.md).  `trap` as a fault in the game's code does (a
- * wasm trap in the 64-bit program, an exception in a native one). */
+/* Test switch EIDOS_DEBUG_CRASH=N:trap|fault|panic|hang: at frame N the
+ * game stops on purpose, for the crash report's test (sdk/crash_log.h,
+ * docs/test-switches.md).  `trap`: an illegal instruction; `fault`: a
+ * store through a wild pointer; `hang`: a loop with no end, for the
+ * watchdog (--watchdog). */
 static void debug_crash_step(BootRun *run)
 {
     static const char *v;
@@ -159,8 +160,18 @@ static void debug_crash_step(BootRun *run)
         return;
     }
     kind = strchr(v, ':');
-    if (kind != NULL && strcmp(kind + 1, "panic") == 0) {
+    kind = kind != NULL ? kind + 1 : "trap";
+    if (strcmp(kind, "panic") == 0) {
         bw_panic("EIDOS_DEBUG_CRASH", 0, "a panic asked for by the test switch");
+    }
+    if (strcmp(kind, "fault") == 0) {
+        /* a store through a wild pointer: past the module's memory in the
+         * 64-bit program, an access violation in a native one */
+        *(volatile u32 *)(uintptr_t)0xFFFFFFF0u = 1u;
+    }
+    if (strcmp(kind, "hang") == 0) {
+        for (volatile int spin = 1; spin;) {
+        }
     }
     __builtin_trap();
 }

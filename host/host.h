@@ -100,6 +100,13 @@ void host_wasi_init(void);
 /* What the module writes to stderr, as it goes, for a crash's report
  * (host/main.c sets it to bw_crash_log_line, sdk/crash_log.h); NULL: none. */
 extern void (*host_stderr_seen)(const char *text, size_t n);
+/* The host's own message on stderr, kept for a crash's report the same way
+ * (host/wasi.c).  Not for traces that come every frame or every read. */
+void host_say(const char *fmt, ...)
+#if defined(__GNUC__)
+    __attribute__((format(printf, 1, 2)))
+#endif
+    ;
 
 /* host/main.c: the module's malloc and free under the heap's lock
  * (sdk/wasm_heap.c), for the host's own allocations in module memory. */
