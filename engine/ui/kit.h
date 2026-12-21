@@ -23,6 +23,8 @@
 #ifndef EIDOS_UI_KIT_H
 #define EIDOS_UI_KIT_H
 
+#include <stddef.h>
+
 #include "types.h"
 #include "ui.h"
 
