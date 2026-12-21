@@ -37,8 +37,18 @@ mod's name in the game's language (bank 203 or 54, the `.<lang>.msg` line
 first). A move's source is the move it works like in `move_handlers.txt`,
 else Pound. An item's source is TM95 for a TM, the Flame Plate for a plate,
 the Douse Drive for a drive. A move or item a mod adds with no such line at
-all, in any language, gets one made the same way. `eidos/tables/text_from.txt`
-names a source:
+all, in any language, gets one made the same way.
+
+A Pokémon's Pokédex height and weight lines (banks 245 and 268, at its
+Pokédex record: `727 + slot - 715` for an added species or form slot) use
+the game language's units: `2'04"` and `15.2 lbs.` in English, `0,7 m` and
+`6,9 kg` in French, German, Italian and Spanish. In a game of another
+language than the mod's, eidos makes these lines for the mod's slots that
+have no line in the game's language, from the height and weight in the
+slot's stats record. A slot with no line at all gets one the same way.
+Inches and tenths of a pound are rounded to the nearest.
+
+`eidos/tables/text_from.txt` names a move's or an item's source:
 
     move.572 = 469        # Crafty Shield's lines from Quick Guard's
     item.630 = 17         # item 630's lines from the Potion's

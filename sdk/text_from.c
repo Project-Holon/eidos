@@ -1,5 +1,5 @@
 /*
- * sdk/text_from.c -- a mod's move and item lines in the game's language
+ * sdk/text_from.c -- a mod's move, item and Pokedex size lines in the game's language
  * (docs/game-tables.md, Text lines).
  *
  * Some of the game's lines about a move or an item are whole sentences with
@@ -18,10 +18,17 @@
  *   - an item's: `item.<id> = <item>`, else TM95 for a TM, the Flame Plate
  *     for a plate, the Douse Drive for a drive (types.txt), else none.
  *
+ * A Pokemon's Pokedex height and weight (banks 245 and 268, line = its
+ * Pokedex record, 727 + slot - 715 for a stats slot a mod adds) are written
+ * in the language's units: "2'04\"" and "15.2 lbs." in English, "0,7 m"
+ * and "6,9 kg" in the others.  These lines are made from the height and
+ * weight in the slot's stats record (a/0/1/6, as the mods leave it).
+ *
  * Only the mod's own entries past the game's (moves from 560, items from
- * 627) are made, and only lines no later mod changed.  A move or an item a
- * mod adds with no such line at all (in any language) gets one made the same
- * way, in the port's own layer after every mod's lines.
+ * 627, Pokedex records from 727) are made, and only lines no later mod
+ * changed.  A move, an item or a stats slot a mod adds with no such line at
+ * all (in any language) gets one made the same way, in the port's own layer
+ * after every mod's lines.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +36,7 @@
 
 #include "battle_handlers.h"
 #include "bw_limits.h"
+#include "port.h"
 #include "type_icons.h"
 #include "types.h"
 #include "vfs.h"
@@ -51,6 +59,12 @@ extern int bw_lang_language(void) __attribute__((weak));
 #define SRC_TM95    620u
 #define SRC_PLATE   298u            /* Flame Plate */
 #define SRC_DRIVE   116u            /* Douse Drive */
+#define BANK_HEIGHT 245u            /* a Pokedex record's height, "2'04\"" or "0,7 m" */
+#define BANK_WEIGHT 268u            /* its weight, "15.2 lbs." or "6,9 kg" */
+#define GAME_RECORDS 727u           /* Pokedex records 0..726 are the game's */
+#define FIRST_SLOT  715u            /* the first stats slot a mod adds: record 727 */
+#define HEIGHT_AT   0x24u           /* a stats record's height (0.1 m) */
+#define WEIGHT_AT   0x26u           /* and weight (0.1 kg) */
 #define MAX_UNITS   400u
 
 typedef struct From {
@@ -296,15 +310,71 @@ static u32 item_source(u32 item)
     return 0;
 }
 
+static int dex_bank(u32 bank)
+{
+    return bank == BANK_HEIGHT || bank == BANK_WEIGHT;
+}
+
+/* A Pokedex height or weight line in the game's units, from the value in
+ * tenths (of a metre or a kilogram), as the game writes every species's:
+ * feet and inches and pounds in English, metres and kilograms with a decimal
+ * comma in the other languages.  Inches and tenths of a pound are rounded
+ * to the nearest (kenon makes a mod's plain line the same way). */
+static int size_line(u32 bank, u32 tenths, u16 *out)
+{
+    char text[32];
+    int n, k;
+
+    if (strcmp(game_code(), "en") != 0) {
+        n = snprintf(text, sizeof text, bank == BANK_HEIGHT ? "%u,%u m" : "%u,%u kg", (unsigned)(tenths / 10u),
+                     (unsigned)(tenths % 10u));
+    } else if (bank == BANK_HEIGHT) {
+        u32 inches = (tenths * 2000u + 254u) / 508u;            /* tenths * 10 / 2.54 */
+
+        n = snprintf(text, sizeof text, "%u'%02u\"", (unsigned)(inches / 12u), (unsigned)(inches % 12u));
+    } else {
+        u64 lb = ((u64)tenths * 200000000u + 45359237u) / 90718474u; /* tenths / 0.45359237 */
+
+        n = snprintf(text, sizeof text, "%u.%u lbs.", (unsigned)(lb / 10u), (unsigned)(lb % 10u));
+    }
+    for (k = 0; k < n; k++) {
+        out[k] = (u8)text[k];
+    }
+    return n;
+}
+
+static BwArcFile g_stats;           /* a/0/1/6 while the lines are made */
+static int g_stats_open;
+
+/* The height or weight of stats slot `slot` (its record as the mods leave
+ * it), or -1 when no mod ships a record for it. */
+static int slot_size(u32 bank, u32 slot)
+{
+    u8 rec[0x3C];
+    u32 at = bank == BANK_HEIGHT ? HEIGHT_AT : WEIGHT_AT;
+
+    if (!g_stats_open || slot >= g_stats.count
+        || bw_arc_read_member(&g_stats, slot, rec, sizeof rec) != (long)sizeof rec) {
+        return -1;
+    }
+    return rec[at] | rec[at + 1u] << 8;
+}
+
 /* Line `entry` of `bank` for `id` (a move or an item a mod adds), made from
  * its source's game line with the name swapped (bank 286: the name in
- * capitals): the count, or -1 when there is nothing to make it from. */
+ * capitals; banks 245 and 268: from stats slot `id`'s record): the count,
+ * or -1 when there is nothing to make it from. */
 static int made_line(u32 bank, u32 entry, u32 id, u16 *out)
 {
     u16 tmpl[MAX_UNITS], from[MAX_UNITS], to[MAX_UNITS];
     u32 src, name_bank;
     int nt, nf, nto, k;
 
+    if (dex_bank(bank)) {
+        int v = slot_size(bank, id);
+
+        return v < 0 ? -1 : size_line(bank, (u32)v, out);
+    }
     if (bank == BANK_MCAPS) {
         nto = text_now(BANK_MNAME, id, to);
         if (nto <= 0) {
@@ -353,12 +423,15 @@ static void make_bank(const char *root, u32 bank, const char *code)
         const BwMsgLine *l = &plain.lines[i];
         u16 now[MAX_UNITS], out[MAX_UNITS];
         int nnow, no;
-        u32 id = bank == BANK_USED ? l->index / 3u : l->index;
+        u32 id = bank == BANK_USED ? l->index / 3u
+                 : dex_bank(bank)  ? l->index - (GAME_RECORDS - FIRST_SLOT)
+                                   : l->index;
 
         if (line_at(&plain, l->index) != l || (have_local && line_at(&local, l->index) != NULL)) {
             continue;                   /* (a later line of the file, or translated) */
         }
-        if ((bank == BANK_USED || bank == BANK_MCAPS) ? id < GAME_MOVES : id < GAME_ITEMS) {
+        if (dex_bank(bank) ? l->index < GAME_RECORDS
+            : (bank == BANK_USED || bank == BANK_MCAPS) ? id < GAME_MOVES : id < GAME_ITEMS) {
             continue;                   /* (the game's own entries keep their lines) */
         }
         nnow = text_now(bank, l->index, now);
@@ -391,18 +464,20 @@ static void make_bank(const char *root, u32 bank, const char *code)
     }
 }
 
-/* The lines no mod wrote at all for the moves and items mods add (an added
- * move with no "used" line, an item with no plural): made the same way, in
- * the port's own layer, after every mod's lines. */
-static void fill_blanks(void)
+/* The lines no mod wrote at all for the moves, items and stats slots mods
+ * add (an added move with no "used" line, an item with no plural, a
+ * Pokemon with no height): made the same way, in the port's own layer,
+ * after every mod's lines. */
+static void fill_blanks(const u32 *banks, u32 nbanks)
 {
-    static const u32 banks[] = { BANK_USED, BANK_MCAPS, BANK_ARTICLE, BANK_PLURAL };
     u32 b, moves_end = (u32)bw_limit_get(BW_PORT_LIMIT_MOVE_LAST) + 1u;
     u32 items_end = (u32)bw_limit_get(BW_PORT_LIMIT_ITEM_LAST) + 1u;
+    u32 slots_end = g_stats_open ? g_stats.count : 0u;
 
-    for (b = 0; b < sizeof banks / sizeof banks[0]; b++) {
+    for (b = 0; b < nbanks; b++) {
         u32 bank = banks[b], move = bank == BANK_USED || bank == BANK_MCAPS;
-        u32 first = move ? GAME_MOVES : GAME_ITEMS, end = move ? moves_end : items_end;
+        u32 first = dex_bank(bank) ? FIRST_SLOT : move ? GAME_MOVES : GAME_ITEMS;
+        u32 end = dex_bank(bank) ? slots_end : move ? moves_end : items_end;
         u32 per = bank == BANK_USED ? 3u : 1u, id, k, n = 0;
         BwMsgLine *made;
 
@@ -412,7 +487,9 @@ static void fill_blanks(void)
         made = (BwMsgLine *)calloc((size_t)(end - first) * per, sizeof *made);
         for (id = first; made != NULL && id < end; id++) {
             for (k = 0; k < per; k++) {
-                u32 entry = bank == BANK_USED ? id * 3u + k : id;
+                u32 entry = bank == BANK_USED ? id * 3u + k
+                            : dex_bank(bank) ? id + (GAME_RECORDS - FIRST_SLOT)
+                                             : id;
                 u16 now[MAX_UNITS], out[MAX_UNITS];
                 int no;
 
@@ -441,12 +518,13 @@ static void fill_blanks(void)
 
 void bw_text_from_apply(void)
 {
-    static const u32 banks[] = { BANK_USED, BANK_MCAPS, BANK_ARTICLE, BANK_PLURAL };
+    static const u32 banks[] = { BANK_USED, BANK_MCAPS, BANK_ARTICLE, BANK_PLURAL, BANK_HEIGHT, BANK_WEIGHT };
     const char *code = game_code();
-    u32 m, b;
+    u32 nbanks = sizeof banks / sizeof banks[0], m, b;
 
     bw_vfs_lines_clear();
     read_text_from();
+    g_stats_open = bw_arc_open(&g_stats, "a/0/1/6") == 0;
     for (m = 0; m < bw_mod_count(); m++) {
         const char *root = bw_mod_root_at(m);
         char lang[3];
@@ -458,11 +536,15 @@ void bw_text_from_apply(void)
         if (strcmp(lang, code) == 0) {
             continue;                   /* (written in the game's language) */
         }
-        for (b = 0; b < sizeof banks / sizeof banks[0]; b++) {
+        for (b = 0; b < nbanks; b++) {
             make_bank(root, banks[b], code);
         }
     }
     if (bw_mod_count() > 0) {
-        fill_blanks();
+        fill_blanks(banks, nbanks);
+    }
+    if (g_stats_open) {
+        bw_arc_close(&g_stats);
+        g_stats_open = 0;
     }
 }
