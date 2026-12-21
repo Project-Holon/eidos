@@ -3,8 +3,10 @@
  * pictures (sdk/ow_sprites.h, docs/game-tables.md "overworld.txt").
  *
  * A sprite file of a/0/4/9 is a BTX0 whose TEX0 block holds one texture a
- * frame (all the same size, 16 colours, 4 bits a texel, colour 0 see-through
- * when the texture says so) and one or two palettes of 16 colours.  A line's
+ * frame (all the same size, 16 colours, 4 bits a texel) and one or two
+ * palettes of 16 colours.  Colour 0 is always see-through: BILLBOARD_Draw
+ * sets it in G3_TexImageParam whatever the texture's own bit 29 says (some
+ * files, Cheren's among them, have that bit clear).  A line's
  * sprite is a copy of its template's file with the texels of every frame
  * and the first palette's colours taken from the PNG; the names, the frame
  * count, the frame size and the second palette stay the template's, so the
@@ -137,7 +139,6 @@ static u8 *read_member(const char *arc_path, u32 member, u32 *size, u32 *count)
 
 typedef struct Btx {
     u32 frames, cw, ch;             /* the textures: count and size */
-    int see_through;                /* colour 0 is not drawn */
     u32 texel[MAX_FRAMES];          /* where each texture's texels are */
     u32 palette;                    /* where the first palette's 16 colours are */
 } Btx;
@@ -183,7 +184,6 @@ static int btx_parse(const u8 *d, u32 n, Btx *b)
         return -1;
     }
     b->frames = count;
-    b->see_through = 1;
     for (i = 0; i < count; i++) {
         u32 p = rd32(d + ents + i * esz);
         u32 w = 8u << ((p >> 20) & 7u), h = 8u << ((p >> 23) & 7u), fmt = (p >> 26) & 7u;
@@ -193,7 +193,6 @@ static int btx_parse(const u8 *d, u32 n, Btx *b)
         }
         b->cw = w;
         b->ch = h;
-        b->see_through &= (int)((p >> 29) & 1u);
         b->texel[i] = tex_data + ((p & 0xFFFFu) << 3);
         if (b->texel[i] + w * h / 2u > n) {
             return -1;
@@ -228,7 +227,7 @@ static int png_frames(const BwPng *png, const Btx *b, u8 *cells, u16 colours[16]
 
             colours[i] = (u16)((c[0] >> 3) | (c[1] >> 3) << 5 | (c[2] >> 3) << 10);
         }
-    } else if (b->see_through) {
+    } else {
         used = 1;                       /* (colour 0: the see-through pixels) */
     }
     for (y = 0; y < png->height; y++) {
@@ -253,19 +252,14 @@ static int png_frames(const BwPng *png, const Btx *b, u8 *cells, u16 colours[16]
                     return -1;
                 }
                 if (p[3] == 0) {
-                    if (!b->see_through) {
-                        snprintf(why, why_len, "pixel (%u, %u) is see-through; the template draws every colour",
-                                 (unsigned)x, (unsigned)y);
-                        return -1;
-                    }
                     v = 0;
                 } else {
-                    for (v = b->see_through ? 1u : 0u; v < used && rgb[v] != c; v++) {
+                    for (v = 1u; v < used && rgb[v] != c; v++) {
                     }
                     if (v == used) {
                         if (used == 16u) {
                             snprintf(why, why_len, "more than %u colours; save it with fewer, or as palette "
-                                     "colours", b->see_through ? 15u : 16u);
+                                     "colours", 15u);
                             return -1;
                         }
                         rgb[used] = c;
@@ -320,7 +314,7 @@ static u8 *make_sprite(const u8 *tmpl, u32 n, const BwPng *png, char *why, size_
 }
 
 /* EIDOS_OW_EXPORT: each drawn code's sprite as DIR/<code>.png, its frames
- * left to right, colour 0 see-through when the sprite says so. */
+ * left to right, colour 0 see-through. */
 static void export_all(const char *dir, const u8 *table, u32 rows)
 {
     u32 r, sprites = 0, done = 0;
@@ -357,7 +351,7 @@ static void export_all(const char *dir, const u8 *table, u32 rows)
             pal[f][0] = (u8)((c & 31u) << 3 | (c & 31u) >> 2);
             pal[f][1] = (u8)((c >> 5 & 31u) << 3 | (c >> 5 & 31u) >> 2);
             pal[f][2] = (u8)((c >> 10 & 31u) << 3 | (c >> 10 & 31u) >> 2);
-            pal[f][3] = f == 0 && b.see_through ? 0 : 255;
+            pal[f][3] = f == 0 ? 0 : 255;
         }
         snprintf(path, sizeof path, "%s/%04X.png", dir, (unsigned)rd16(row));
         if (bw_png_write_indexed(path, b.frames * b.cw, b.ch, idx, (const u8(*)[4])pal, 16) == 0) {
