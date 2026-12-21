@@ -104,6 +104,11 @@ An `overworld.txt` line for such a code replaces its sprite and keeps its
 row. Codes from `0x3F00` are eidos's own, and codes from `0x4000` are read
 as variables by the game's scripts.
 
+Some zones load their people's sprites ahead from a/0/5/8, which holds a
+copy of each listed code's a/0/4/8 row. eidos rewrites those copies from
+the final table, so a changed row (from a line here or from a mod's own
+a/0/4/8) shows in those zones too. A mod does not need to edit a/0/5/8.
+
 The sprite is built from its template, the code's own or the `like`
 code's: the same number of frames of the same size (32 × 32, or 64 × 64
 for large ones) and 16 colours. The PNG holds those frames left to right,

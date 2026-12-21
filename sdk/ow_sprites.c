@@ -457,6 +457,54 @@ static void read_lines(void)
     }
 }
 
+/*
+ * a/0/5/8 holds, for the kinds of zone that load their people's sprites
+ * ahead (FLDMMDL_SysLoadObjCodeParamCache, read at a zone change), a u16
+ * count, the codes (padded to an even count) and a copy of each code's
+ * a/0/4/8 row.  The field takes the sprite of such a code from that copy,
+ * so a row the table changed (a line here, or a mod's own a/0/4/8) is
+ * copied into every cache that names the code.  In the game every copy is
+ * the same as its row (287 of 287).
+ */
+static void sync_caches(const u8 *table, u32 rows)
+{
+    u32 count = 0, m;
+    unsigned synced = 0;
+
+    free(read_member("a/0/5/8", 0, &m, &count));
+    for (m = 0; m < count; m++) {
+        u32 size = 0, n, slots, i;
+        int changed = 0;
+        u8 *c = read_member("a/0/5/8", m, &size, NULL);
+
+        if (c == NULL || size < 2) {
+            free(c);
+            continue;
+        }
+        n = rd16(c);
+        slots = (n + 1u) / 2u * 2u;
+        for (i = 0; i < n && 4u + slots * 2u + (i + 1u) * ROW <= size; i++) {
+            u8 *rec = c + 4u + slots * 2u + i * ROW;
+            int r = row_of(table, rows, rd16(c + 2u + i * 2u));
+
+            if (r >= 0 && memcmp(rec, table + 4 + (u32)r * ROW, ROW) != 0) {
+                memcpy(rec, table + 4 + (u32)r * ROW, ROW);
+                changed = 1;
+                synced++;
+            }
+        }
+        if (changed) {
+            (void)bw_vfs_mem_set("", "a/0/5/8", m, c, size);
+        }
+        free(c);
+    }
+    if (synced > 0) {
+        bw_vfs_flush_path("a/0/5/8");
+        fprintf(stderr, "eidos: overworld: %u copies in the zones' sprite lists brought in line with the table\n",
+                synced);
+    }
+}
+
 void bw_ow_sprites_apply(void)
 {
     u32 tsize = 0, rows, sprites = 0, added = 0, made = 0, i;
@@ -469,8 +517,10 @@ void bw_ow_sprites_apply(void)
     memset(g_mod_row, 0, sizeof g_mod_row);   /* (no mod codes until the table is read) */
     (void)bw_vfs_mem_clear("", "a/0/4/8", BW_VFS_MEM_ALL);
     (void)bw_vfs_mem_clear("", "a/0/4/9", BW_VFS_MEM_ALL);
+    (void)bw_vfs_mem_clear("", "a/0/5/8", BW_VFS_MEM_ALL);
     bw_vfs_flush_path("a/0/4/8");
     bw_vfs_flush_path("a/0/4/9");
+    bw_vfs_flush_path("a/0/5/8");
     read_lines();
     table = read_member("a/0/4/8", 0, &tsize, NULL);
     if (table == NULL || tsize < 4 + ROW) {
@@ -549,6 +599,7 @@ void bw_ow_sprites_apply(void)
         }
     }
     map_mod_rows(made > 0 ? grown : table, rows + added);
+    sync_caches(made > 0 ? grown : table, rows + added);
     if (made > 0) {
         if (rd32(grown) == rows) {
             wr32(grown, rows + added);  /* (the table's first word is its row count) */
