@@ -146,6 +146,8 @@ Saves are stored in `profiles/Black/saves` and `profiles/White/saves` inside you
 - **macOS:** `~/Library/Application Support/eidos`
 - **Linux:** `~/.local/share/eidos`
 
+When the game crashes, it writes a crash report to `profiles/Black/crashes` or `profiles/White/crashes`. Attach that file to your bug report.
+
 ### Default Controls
 
 | DS Input | Keyboard / Mouse | DS Input | Keyboard / Mouse |

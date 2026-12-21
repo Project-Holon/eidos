@@ -695,6 +695,7 @@ set(BW_SDK_SOURCES
     # caller of theirs is linked.
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_thread.c   # host mutex/condvar/thread, Win32 and POSIX
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crash.c    # a host crash reported on stderr, Win32 and POSIX
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/crash_log.c     # and to a file in the profile's crashes/
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/os_thread.c     # OSThread on host threads, one run token
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/os_interrupt.c  # IE/IF/IME, the IRQ handler, OS_Halt, OS_WaitIrq
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/os_alarm.c      # alarms on the tick
@@ -2062,7 +2063,7 @@ foreach(t test_mod_surface test_mod_event test_mod_state test_mod_declare test_m
           test_mod_text test_mod_script test_mod_script_cmd test_mod_rule test_mod_timer test_mod_export
           test_mod_menu test_mod_input test_mod_handoff test_mod_restart
           test_mod_avatar test_mod_net test_save_games test_save_tidy test_save_species test_egg_repair test_battle_handlers test_trainer_mons test_shops test_item_heal test_move_anims test_https
-          test_mod_catalog test_mod_strings test_balls)
+          test_mod_catalog test_mod_strings test_balls test_crash_log)
     add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
     target_include_directories(${t} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)

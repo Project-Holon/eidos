@@ -315,6 +315,7 @@ starts. They can be set by hand to try that behaviour on a desktop.
 | `EIDOS_UI_BARE=1` | Mock-ups: the world alone, with no interface and none of the game's 2D, to draw designs over. |
 | `EIDOS_UI_PLAIN_FIELD=1` | Before-and-after pictures: the game's own windows, lists, banners and lower cards stay on the field. |
 | `EIDOS_DS_SCREENS=1` | Both DS screens are made every frame, also where the layout shows one (`engine/boot/capture.c`). |
+| `EIDOS_DEBUG_CRASH=N:trap\|panic` | At frame N the game stops on purpose: `trap` as a fault in the game's code does (a wasm trap in the 64-bit program, an exception in a native one), `panic` through `bw_panic` (`engine/boot/frame.c`). For the crash report's test: the report goes to stderr and to `crashes/` beside the profile's settings.ini (`sdk/crash_log.h`). |
 | `EIDOS_KEEP_GOING=1` | A fault the port can survive is logged and the game goes on, instead of stopping (`sdk/panic.c`). |
 | `EIDOS_FAST_FORWARD=2\|3\|4\|max` | The fast forward speed for tests, held from the start (`engine/platform/platform.c`). Never for a run that measures or checks the part under test. |
 | `EIDOS_FAST_UNTIL_BATTLE=1\|start` | Fast forward until a battle's transition (`start`: until its first frame), then the game's own speed. The sound is sped up with the game whatever `Settings > Controls > Fast-forward sound` says, so waits for a sound do not slow the jump. |

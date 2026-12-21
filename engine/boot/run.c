@@ -593,6 +593,7 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
         for (i = 0; i < count; i++) {
             fprintf(stderr, "eidos_boot: mod in force: %s\n", bw_mod_root_at(i));
         }
+        boot_crash_folder(1);       /* (a crash's report names them) */
     }
     commit_main_ram();
 

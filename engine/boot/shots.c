@@ -367,8 +367,8 @@ static void boot_print_resident(void)
 void boot_report_context(void)
 {
     fflush(stdout);
-    fprintf(stderr, "eidos_boot: stopped at frame %llu\n",
-            (unsigned long long)eidos_frame_count(&g_boot_run.loop));
+    bw_crash_log_say("eidos_boot: stopped at frame %llu\n",
+                     (unsigned long long)eidos_frame_count(&g_boot_run.loop));
     boot_print_resident();
     fflush(stdout);
 }

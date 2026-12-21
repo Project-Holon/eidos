@@ -99,6 +99,7 @@
 #include <string.h>
 #include "frame.h"
 #include "plat_crash.h"
+#include "crash_log.h"
 #include "port.h"
 #include "vfs.h"
 #include "settings.h"
@@ -424,6 +425,7 @@ extern int g_boot_profiles;
 extern int g_boot_profile_game;
 void boot_share_reference(const char *name);
 void boot_profile_use(int game);
+void boot_crash_folder(int settled);
 void boot_profile_first(int argc, char **argv);
 void boot_game_note(int game);
 void boot_game_switch_now(void);

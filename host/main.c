@@ -46,6 +46,7 @@
 #if defined(__SWITCH__)
 unsigned host_memory_budget_mb(void);       /* host/switch/vmem.c */
 #endif
+#include "crash_log.h"
 #include "picker.h"
 #include "plat_save.h"
 #include "setup.h"
@@ -297,11 +298,32 @@ u32 w2c_eidos_os_path(struct w2c_eidos *e, u32 kind, u32 out, u32 n)
     return 0;
 }
 
-/* A trap: the native frames, as the executable's own addresses, for
- * addr2line (the translated functions carry the module's names). */
-void host_trap(wasm_rt_trap_t code)
+/* Where a crash's report goes (sdk/crash_log.h, bw_plat_crash_folder in the
+ * game): the folder and the header the game gives, the platform added. */
+void w2c_eidos_crash_folder(struct w2c_eidos *e, u32 dir, u32 about)
 {
-    fprintf(stderr, "eidos: the game stopped (wasm trap: %s)\n", wasm_rt_strerror(code));
+    const char *d = dir != 0 ? (const char *)host_ptr(dir, 1) : NULL;
+    const char *a = about != 0 ? (const char *)host_ptr(about, 1) : NULL;
+    char head[2048];
+
+    (void)e;
+    if (d != NULL && d[0] == '/' && d[1] != '\0' && d[2] == ':') {
+        d++;                            /* ("/C:/...": a Windows path) */
+    }
+    if (a != NULL) {
+        snprintf(head, sizeof head, "%s\nplatform: %s, the 64-bit program", a, SDL_GetPlatform());
+        a = head;
+    }
+    bw_crash_log_folder(d, a);
+}
+
+/* A report's end: the native frames, as the executable's own addresses,
+ * for addr2line (the translated functions carry the module's names), to
+ * stderr and the report's file.  `what` is its first line. */
+static void host_stop(const char *what)
+{
+    fprintf(stderr, "%s\n", what);
+    (void)bw_crash_log_begin(what);
 #if defined(_WIN32)
     {
         void *frames[48];
@@ -310,19 +332,38 @@ void host_trap(wasm_rt_trap_t code)
         unsigned short i;
 
         for (i = 0; i < n; i++) {
-            fprintf(stderr, "  frame %2u  exe+0x%llx\n", i,
-                    (unsigned long long)((char *)frames[i] - (char *)self));
+            bw_crash_log_say("  frame %2u  exe+0x%llx\n", i,
+                             (unsigned long long)((char *)frames[i] - (char *)self));
         }
     }
 #elif defined(__linux__) && !defined(__ANDROID__)
     {
         void *frames[64];
         int n = backtrace(frames, 64);
-        backtrace_symbols_fd(frames, n, 2);
+        char **names = backtrace_symbols(frames, n);
+        int i;
+
+        for (i = 0; i < n; i++) {
+            if (names != NULL) {
+                bw_crash_log_say("  %s\n", names[i]);
+            } else {
+                bw_crash_log_say("  frame %2d  %p\n", i, frames[i]);
+            }
+        }
     }
 #endif
-    fflush(stderr);
+    bw_crash_log_end();
     exit(3);
+}
+
+/* A trap (an access outside the module's memory, a call through a pointer
+ * of the wrong type, an `unreachable`: the game's abort). */
+void host_trap(wasm_rt_trap_t code)
+{
+    char what[160];
+
+    snprintf(what, sizeof what, "eidos: the game stopped (wasm trap: %s)", wasm_rt_strerror(code));
+    host_stop(what);
 }
 
 #if defined(_WIN32)
@@ -331,20 +372,22 @@ void host_trap(wasm_rt_trap_t code)
 static LONG WINAPI host_fault(EXCEPTION_POINTERS *ep)
 {
     HMODULE self = GetModuleHandleW(NULL);
+    char what[320];
+    int n;
 
-    fprintf(stderr, "eidos: the program stopped (exception 0x%08lX at exe+0x%llx)\n",
-            (unsigned long)ep->ExceptionRecord->ExceptionCode,
-            (unsigned long long)((char *)ep->ExceptionRecord->ExceptionAddress - (char *)self));
+    n = snprintf(what, sizeof what, "eidos: the program stopped (exception 0x%08lX at exe+0x%llx)",
+                 (unsigned long)ep->ExceptionRecord->ExceptionCode,
+                 (unsigned long long)((char *)ep->ExceptionRecord->ExceptionAddress - (char *)self));
     if (ep->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION
-            && ep->ExceptionRecord->NumberParameters >= 2) {
+            && ep->ExceptionRecord->NumberParameters >= 2 && n > 0 && (size_t)n < sizeof what) {
         uintptr_t a = (uintptr_t)ep->ExceptionRecord->ExceptionInformation[1];
         uintptr_t base = (uintptr_t)g_game.w2c_memory.data;
 
-        fprintf(stderr, "eidos: %s 0x%llx (module address 0x%llx)\n",
-                ep->ExceptionRecord->ExceptionInformation[0] ? "write to" : "read of",
-                (unsigned long long)a, (unsigned long long)(a - base));
+        snprintf(what + n, sizeof what - (size_t)n, "\neidos: %s 0x%llx (module address 0x%llx)",
+                 ep->ExceptionRecord->ExceptionInformation[0] ? "write to" : "read of",
+                 (unsigned long long)a, (unsigned long long)(a - base));
     }
-    host_trap(WASM_RT_TRAP_NONE);
+    host_stop(what);
     return EXCEPTION_EXECUTE_HANDLER;
 }
 #endif
@@ -803,6 +846,7 @@ static int host_run(int argc, char **argv)
 #if defined(_WIN32)
     SetUnhandledExceptionFilter(host_fault);
 #endif
+    host_stderr_seen = bw_crash_log_line;     /* for a crash's report (sdk/crash_log.h) */
     g_heap = SDL_CreateMutex();
     wasm_rt_init();
     host_wasi_init();

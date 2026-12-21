@@ -169,6 +169,7 @@ int main(int argc, char **argv)
         }
     }
     bw_plat_crash_install();
+    boot_crash_folder(0);           /* (the user folder until the profile is known) */
     bw_plat_sampler_start();
     bw_plat_crash_code_resolver(boot_resolve_code);
     /* the launcher's arguments first: they say where the settings are */
@@ -198,6 +199,7 @@ int main(int argc, char **argv)
         return 0;
     }
     eidos_settings_load();      /* settings.ini; the flags below override it */
+    boot_crash_folder(1);       /* a crash's report: beside settings.ini */
     for (i = 1; i < argc; i++) {
         if (boot_launcher_arg(argc, argv, &i, 0)) {
             continue;           /* read above */

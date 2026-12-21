@@ -141,6 +141,30 @@ static void shots_step(BootRun *run)
 }
 
 /* The halt hook: one frame of time passing. */
+/* Test switch EIDOS_DEBUG_CRASH=N:trap|panic: at frame N the game stops on
+ * purpose, for the crash report's test (sdk/crash_log.h,
+ * docs/test-switches.md).  `trap` as a fault in the game's code does (a
+ * wasm trap in the 64-bit program, an exception in a native one). */
+static void debug_crash_step(BootRun *run)
+{
+    static const char *v;
+    static int read;
+    const char *kind;
+
+    if (!read) {
+        read = 1;
+        v = getenv("EIDOS_DEBUG_CRASH");
+    }
+    if (v == NULL || *v == '\0' || eidos_frame_count(&run->loop) < (u64)strtoull(v, NULL, 10)) {
+        return;
+    }
+    kind = strchr(v, ':');
+    if (kind != NULL && strcmp(kind + 1, "panic") == 0) {
+        bw_panic("EIDOS_DEBUG_CRASH", 0, "a panic asked for by the test switch");
+    }
+    __builtin_trap();
+}
+
 void boot_frame(void *user)
 {
     BootRun *run = (BootRun *)user;
@@ -149,6 +173,7 @@ void boot_frame(void *user)
     u64 t_step, t_ph;
 
     restart_step(run);
+    debug_crash_step(run);
 
     boot_scripted_step(run);
 

@@ -38,6 +38,21 @@ void bw_plat_crash_context_run(void)
 #include <stdlib.h>
 #include <string.h>
 
+#include "crash_log.h"
+
+#if defined(__wasm__)
+#include "wasm_host.h"
+#endif
+
+void bw_plat_crash_folder(const char *dir, const char *about)
+{
+#if defined(__wasm__)
+    bw_host_crash_folder(dir, about);
+#else
+    bw_crash_log_folder(dir, about);
+#endif
+}
+
 #if defined(_WIN32)
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -70,14 +85,14 @@ static void bw_crash_print_addr(const char *what, uintptr_t addr)
     uintptr_t size = nt->OptionalHeader.SizeOfImage;
 
     if (addr >= base && addr < base + size) {
-        fprintf(stderr, "  %-6s 0x%08llX  (exe+0x%llX)\n", what,
+        bw_crash_log_say("  %-6s 0x%08llX  (exe+0x%llX)\n", what,
                 (unsigned long long)((uintptr_t)nt->OptionalHeader.ImageBase + (addr - base)),
                 (unsigned long long)(addr - base));
     } else if (addr >= 0x02000000u && addr < 0x08000000u) {
         /* The DS's own address range (identity-mapped in an ILP32 boot):
          * as a pc, a DS code address the data held that nothing relocated
          * to a host function. */
-        fprintf(stderr, "  %-6s 0x%08llX  (a DS address)\n", what,
+        bw_crash_log_say("  %-6s 0x%08llX  (a DS address)\n", what,
                 (unsigned long long)addr);
     } else {
         /* In a library (the system's, the graphics driver's, SDL's): its
@@ -96,10 +111,10 @@ static void bw_crash_print_addr(const char *what, uintptr_t addr)
                     name = s + 1;
                 }
             }
-            fprintf(stderr, "  %-6s 0x%08llX  (%s+0x%llX)\n", what, (unsigned long long)addr, name,
+            bw_crash_log_say("  %-6s 0x%08llX  (%s+0x%llX)\n", what, (unsigned long long)addr, name,
                     (unsigned long long)(addr - (uintptr_t)mod));
         } else {
-            fprintf(stderr, "  %-6s 0x%08llX  (outside the executable)\n", what,
+            bw_crash_log_say("  %-6s 0x%08llX  (outside the executable)\n", what,
                     (unsigned long long)addr);
         }
     }
@@ -148,19 +163,25 @@ static LONG WINAPI bw_crash_filter(EXCEPTION_POINTERS *ep)
     bw_crash_context(ep->ContextRecord, &pc, &fp);
     pc = (uintptr_t)er->ExceptionAddress;
 
-    (void)freopen("eidos_crash.log", "w", stderr);   /* a double-clicked run has no console */
-    fprintf(stderr, "CRASH: exception 0x%08lX", (unsigned long)er->ExceptionCode);
-    if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2) {
-        fprintf(stderr, ", %s of host address 0x%08llX",
-                er->ExceptionInformation[0] == 1 ? "write" :
-                er->ExceptionInformation[0] == 8 ? "execute" : "read",
-                (unsigned long long)er->ExceptionInformation[1]);
+    {
+        /* (a double-clicked run has no console: the profile's crashes/
+         * holds the report too, sdk/crash_log.h) */
+        char what[160];
+        int n = snprintf(what, sizeof what, "CRASH: exception 0x%08lX", (unsigned long)er->ExceptionCode);
+
+        if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2 && n > 0) {
+            snprintf(what + n, sizeof what - (size_t)n, ", %s of host address 0x%08llX",
+                     er->ExceptionInformation[0] == 1 ? "write" :
+                     er->ExceptionInformation[0] == 8 ? "execute" : "read",
+                     (unsigned long long)er->ExceptionInformation[1]);
+        }
+        fprintf(stderr, "%s\n", what);
+        (void)bw_crash_log_begin(what);
     }
-    fprintf(stderr, "\n");
     bw_plat_crash_context_run();
     bw_crash_print_addr("pc", pc);
     bw_crash_walk(fp);
-    fflush(stderr);
+    bw_crash_log_end();
     TerminateProcess(GetCurrentProcess(), 3);
     return EXCEPTION_EXECUTE_HANDLER;
 }
@@ -291,7 +312,7 @@ static void bw_crash_dump_threads(void)
                 c.ContextFlags = CONTEXT_FULL;
                 if (GetThreadContext(h, &c)) {
                     bw_crash_context(&c, &pc, &fp);
-                    fprintf(stderr, "thread %lu:\n", (unsigned long)te.th32ThreadID);
+                    bw_crash_log_say("thread %lu:\n", (unsigned long)te.th32ThreadID);
                     bw_crash_print_addr("pc", pc);
                     bw_crash_walk(fp);
                 }
@@ -328,10 +349,16 @@ static DWORD WINAPI bw_watchdog_main(LPVOID arg)
             still++;
         }
     }
-    fprintf(stderr, "WATCHDOG: no progress for %u s (at %llu)\n",
-            g_watchdog.seconds, last);
+    {
+        char what[96];
+
+        snprintf(what, sizeof what, "WATCHDOG: no progress for %u s (at %llu)", g_watchdog.seconds, last);
+        fprintf(stderr, "%s\n", what);
+        (void)bw_crash_log_begin(what);
+    }
     bw_plat_crash_context_run();
     bw_crash_dump_threads();
+    bw_crash_log_end();
     TerminateProcess(GetCurrentProcess(), 3);
     return 0;
 }
@@ -895,11 +922,17 @@ static void bw_crash_handler(int sig, siginfo_t *si, void *uc)
     (void)uc;
     /* fprintf is not async-signal-safe; the process is ending anyway and the
      * report is the point. */
-    fprintf(stderr, "CRASH: signal %d (%s) at address %p\n", sig,
-            sig == SIGSEGV ? "SIGSEGV" : sig == SIGBUS ? "SIGBUS" :
-            sig == SIGILL ? "SIGILL" : "SIGFPE", si ? si->si_addr : NULL);
+    {
+        char what[128];
+
+        snprintf(what, sizeof what, "CRASH: signal %d (%s) at address %p", sig,
+                 sig == SIGSEGV ? "SIGSEGV" : sig == SIGBUS ? "SIGBUS" :
+                 sig == SIGILL ? "SIGILL" : "SIGFPE", si ? si->si_addr : NULL);
+        fprintf(stderr, "%s\n", what);
+        (void)bw_crash_log_begin(what);
+    }
     bw_plat_crash_context_run();
-    fflush(stderr);
+    bw_crash_log_end();
     _exit(3);
 }
 
@@ -943,10 +976,15 @@ static void *bw_watchdog_main(void *arg)
             still++;
         }
     }
-    fprintf(stderr, "WATCHDOG: no progress for %u s (at %llu)\n",
-            g_watchdog.seconds, last);
+    {
+        char what[96];
+
+        snprintf(what, sizeof what, "WATCHDOG: no progress for %u s (at %llu)", g_watchdog.seconds, last);
+        fprintf(stderr, "%s\n", what);
+        (void)bw_crash_log_begin(what);
+    }
     bw_plat_crash_context_run();
-    fflush(stderr);
+    bw_crash_log_end();
     _exit(3);
     return NULL;
 }

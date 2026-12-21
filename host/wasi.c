@@ -74,6 +74,8 @@ typedef struct {
 } Fd;
 
 static Fd g_fd[FDS_MAX];
+
+void (*host_stderr_seen)(const char *text, size_t n);
 static char **g_environ;
 
 static wasm_rt_memory_t *mem(void) { return w2c_game_memory(&g_game); }
@@ -747,6 +749,9 @@ static long long io_rw_here(u32 fd, u32 iovs, u32 n, int wr, long long at)
             r = (long long)fwrite(P(b), 1, l, fd == 1 ? stdout : stderr);
             if (fd == 2) {
                 fflush(stderr);
+                if (host_stderr_seen != NULL) {
+                    host_stderr_seen((const char *)P(b), l);
+                }
             }
         } else if (fd == 0) {
             r = (long long)fread(P(b), 1, l, stdin);

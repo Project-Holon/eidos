@@ -170,6 +170,54 @@ void boot_profile_use(int game)
         eidos_settings_share_with(path);
     }
     g_boot_profile_game = game;
+    boot_crash_folder(1);
+}
+
+/* Where a crash's report goes and what its header says (sdk/crash_log.h):
+ * the profile's folder, the one settings.ini is in (every way of starting
+ * names it: the two profiles, --profile-dir, the launcher's variables),
+ * once the settings are known; the user folder before (`settled` 0).  A
+ * game kept in its saves folder (BW_SAVE_DIR/settings.ini) reports beside
+ * that folder, never inside it.  Called again after each change: a
+ * profile switch, the mods loaded. */
+void boot_crash_folder(int settled)
+{
+    char dir[1024], about[2048];
+    const char *saves = getenv("BW_SAVE_DIR");
+    size_t len, at;
+    u32 i, count = bw_mod_count();
+
+    if (!settled) {
+        if (boot_user_dir(dir, sizeof dir) != 0) {
+            dir[0] = '\0';
+        }
+    } else {
+        snprintf(dir, sizeof dir, "%s", eidos_settings_path());
+        for (int up = 0; up < 2; up++) {
+            len = strlen(dir);
+            while (len > 0 && dir[len - 1] != '/' && dir[len - 1] != '\\') {
+                len--;
+            }
+            while (len > 1 && (dir[len - 1] == '/' || dir[len - 1] == '\\')) {
+                len--;
+            }
+            dir[len] = '\0';
+            if (up == 0 && !(saves != NULL && saves[0] != '\0' && strcmp(dir, saves) == 0)) {
+                break;
+            }
+        }
+    }
+    at = (size_t)snprintf(about, sizeof about, "eidos %s\nmods in force:", bw_mod_eidos_version());
+    for (i = 0; i < count && at < sizeof about; i++) {
+        const char *name = bw_mod_name_at(i);
+
+        at += (size_t)snprintf(about + at, sizeof about - at, "%s %s", i == 0 ? "" : ",",
+                               name != NULL ? name : "?");
+    }
+    if (count == 0 && at < sizeof about) {
+        snprintf(about + at, sizeof about - at, " none");
+    }
+    bw_plat_crash_folder(dir[0] != '\0' ? dir : NULL, about);
 }
 
 /* Before the settings are read: which game this start will play, as far

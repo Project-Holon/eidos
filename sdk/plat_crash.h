@@ -69,6 +69,15 @@ void bw_plat_crash_context(void (*fn)(void));
 void bw_plat_crash_context_run(void);
 
 /*
+ * Where a report's file goes (sdk/crash_log.h): the profile's folder, and
+ * the file's header (the eidos version, the mods in force).  The native
+ * builds keep them for their own reports; the 64-bit program's game hands
+ * them to its host, which writes the file after a trap.  Given again at
+ * each change; either may be NULL to keep what it was.
+ */
+void bw_plat_crash_folder(const char *dir, const char *about);
+
+/*
  * A call to a DS code address.  Matched C sometimes holds a function's DS
  * address as a plain number (a literal stored as a callback, a pointer the
  * data scan could not see), and the host then jumps to it: an execute fault

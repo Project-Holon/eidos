@@ -97,6 +97,9 @@ size_t host_fiber_region_size(void);
 void host_fiber_region(void *base);
 #endif
 void host_wasi_init(void);
+/* What the module writes to stderr, as it goes, for a crash's report
+ * (host/main.c sets it to bw_crash_log_line, sdk/crash_log.h); NULL: none. */
+extern void (*host_stderr_seen)(const char *text, size_t n);
 
 /* host/main.c: the module's malloc and free under the heap's lock
  * (sdk/wasm_heap.c), for the host's own allocations in module memory. */
