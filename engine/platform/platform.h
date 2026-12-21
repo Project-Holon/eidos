@@ -678,6 +678,12 @@ void eidos_platform_fast_forward_lock(int locked);
  * EIDOS_FAST_FORWARD_MAX meanwhile.  The caller sets it every frame. */
 void eidos_platform_fast_hidden(int hidden);
 
+/* Whether eidos_platform_fast_forward's last answer was the program's own
+ * jump (eidos_platform_fast_hidden, EIDOS_FAST_UNTIL_BATTLE), not the
+ * player's fast forward: its sound always plays at the jump's speed, since
+ * Controls > Fast-forward sound is the player's choice for their own. */
+int  eidos_platform_fast_forced(void);
+
 /* Monotonic nanoseconds since the platform was created. */
 u64  eidos_platform_now_ns(const EidosPlatform *p);
 

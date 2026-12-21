@@ -521,9 +521,12 @@ Button icons	Icônes boutons	Knopfsymbole	Icone pulsanti	Iconos de botones
 Fast-forward	Avance rapide	Vorspulen	Avanti veloce	Avance rápido
 Fast-forward mode	Mode av. rapide	Vorspul-Modus	Modo av. veloce	Modo av. rápido
 Fast-forward speed	Vitesse d'avance	Vorspul-Tempo	Velocità avanti	Velocidad avance
+Fast-forward sound	Son d'avance	Vorspul-Ton	Suono avanti	Sonido avance
 Hold	Maintenir	Halten	Tenere	Mantener
 Toggle	Bascule	Umschalten	Alterna	Alternar
 Max	Max	Max	Max	Máx
+Normal	Normal	Normal	Normale	Normal
+Sped up	Accéléré	Beschleunigt	Accelerato	Acelerado
 3D outlines	Contours 3D	3D-Umrisse	Contorni 3D	Contornos 3D
 Map transitions	Transitions carte	Kartenübergänge	Transizioni mappa	Transiciones mapa
 GPU drawing	Rendu GPU	GPU-Zeichnen	Disegno GPU	Dibujo por GPU
@@ -622,10 +625,12 @@ INTERFACE STYLE	STYLE D'INTERFACE	OBERFLÄCHENSTIL	STILE INTERFACCIA	ESTILO INTE
 BATTLE BACKDROP	DÉCOR DE COMBAT	KAMPFHINTERGRUND	SFONDO LOTTA	FONDO DE COMBATE
 FAST-FORWARD MODE	MODE AV. RAPIDE	VORSPUL-MODUS	MODO AV. VELOCE	MODO AV. RÁPIDO
 FAST-FORWARD SPEED	VITESSE D'AVANCE	VORSPUL-TEMPO	VELOCITÀ AVANTI	VELOCIDAD AVANCE
+FAST-FORWARD SOUND	SON D'AVANCE	VORSPUL-TON	SUONO AVANTI	SONIDO AVANCE
 CONTROLS	COMMANDES	STEUERUNG	COMANDI	CONTROLES
 HOLD	MAINTENIR	HALTEN	TENERE	MANTENER
 TOGGLE	BASCULE	UMSCHALTEN	ALTERNA	ALTERNAR
 MAX	MAX	MAX	MAX	MÁX
+SPED UP	ACCÉLÉRÉ	BESCHLEUNIGT	ACCELERATO	ACELERADO
 REAL MAP	CARTE	KARTE	MAPPA	MAPA
 Prepare Battle Assets	Préparer les combats	Kämpfe vorbereiten	Prepara le lotte	Preparar los combates
 The first battle in each place starts faster.	Le premier combat de chaque lieu démarre plus vite.	Der erste Kampf an jedem Ort startet schneller.	La prima lotta in ogni luogo inizia prima.	El primer combate en cada lugar empieza antes.

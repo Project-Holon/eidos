@@ -184,7 +184,7 @@ holds the move steps (their frames then count from when it opens), and
 | `BMAP_LEAF_LOG=1` | Real-map battles: logs each frame how many hand-made grass leaves the leaf rule puts under a sprite (`engine/world/bmap_leaf.c`). A count that changes while nothing moves but the camera shows leaves changing sides. |
 | `RM_SETTLE_LOG=1` | Remade rooms: logs what `settle` moved down, and an `apart` line for each piece it moved away from a piece it stood on (`engine/world/remade/mesh.c`). |
 | `EIDOS_AUDIO_WAV=FILE` | With `EIDOS_NO_AUDIO=1`, writes the game's sound to a WAV (16-bit stereo, 32768 Hz). Each frame writes its own share, so the sound lines up with `--screenshot` frames at any speed: frame N starts at N x 560190 / 33513982 s. |
-| `EIDOS_AUDIO_WAV_DEVICE=1` | With `EIDOS_AUDIO_WAV`: the file holds what a device would play, fast forward included. A model of the device's queue is filled as the setting Controls > Fast-forward sound fills a real one, and drained by each frame's real time, so the file runs on the wall clock: at a steady speed S, frame N starts at N x 560190 / 33513982 / S s. A hidden test window has no device, so this is how a test hears fast forward. |
+| `EIDOS_AUDIO_WAV_DEVICE=1` | With `EIDOS_AUDIO_WAV`: the file holds what a device would play, fast forward included. A model of the device's queue is filled as the setting Controls > Fast-forward sound fills a real one, and drained by each frame's real time, so the file runs on the wall clock: at a steady speed S, frame N starts at N x 560190 / 33513982 / S s. A hidden test window has no device, so this is how a test hears fast forward. Only for the fixed speeds: max has no frame time of its own, and the model drains it as 1000x, so with Normal sound a wait for a sound at max never ends. |
 
 ## Pacing
 
@@ -316,8 +316,8 @@ starts. They can be set by hand to try that behaviour on a desktop.
 | `EIDOS_UI_PLAIN_FIELD=1` | Before-and-after pictures: the game's own windows, lists, banners and lower cards stay on the field. |
 | `EIDOS_DS_SCREENS=1` | Both DS screens are made every frame, also where the layout shows one (`engine/boot/capture.c`). |
 | `EIDOS_KEEP_GOING=1` | A fault the port can survive is logged and the game goes on, instead of stopping (`sdk/panic.c`). |
-| `EIDOS_FAST_FORWARD=2\|4\|max` | The fast forward speed for tests, held from the start (`engine/platform/platform.c`). Never for a run that measures or checks the part under test. |
-| `EIDOS_FAST_UNTIL_BATTLE=1\|start` | Fast forward until a battle's transition (`start`: until its first frame), then the game's own speed. |
+| `EIDOS_FAST_FORWARD=2\|3\|4\|max` | The fast forward speed for tests, held from the start (`engine/platform/platform.c`). Never for a run that measures or checks the part under test. |
+| `EIDOS_FAST_UNTIL_BATTLE=1\|start` | Fast forward until a battle's transition (`start`: until its first frame), then the game's own speed. The sound is sped up with the game whatever `Settings > Controls > Fast-forward sound` says, so waits for a sound do not slow the jump. |
 | `EIDOS_SPOTS_SIZE=WxH` | The spot editor's window size (`tools/spot-editor/eidos_spots.c`). |
 
 ## More logs

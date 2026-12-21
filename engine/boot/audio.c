@@ -21,6 +21,14 @@ static void wav_append(const s16 *buf, u32 n);
 #define AUDIO_CHUNK_FRAMES   256u
 #define AUDIO_LATENCY_FRAMES 2304u     /* 70 ms at 32768 Hz */
 
+/* Whether fast forward's sound advances with the game (boot_audio_fast):
+ * the setting's Sped up, or one of the program's own jumps. */
+static int audio_sped_up(void)
+{
+    return eidos_settings_get(EIDOS_OPT_FAST_SOUND) != 0 || eidos_ui_quiet()
+        || eidos_platform_fast_forced();
+}
+
 /*
  * With EIDOS_AUDIO_WAV_DEVICE=1 as well, the file holds what a device would
  * play, at fast forward too: a model of the device's queue, filled the way
@@ -37,7 +45,7 @@ static void audio_model(u32 n, int speed)
     static u32 queued, drain_rem;
     u32 drain;
 
-    if (speed > 1 && (eidos_settings_get(EIDOS_OPT_FAST_SOUND) != 0 || eidos_ui_quiet())) {
+    if (speed > 1 && audio_sped_up()) {
         bw_snd_render(buf, n);
         if (queued < AUDIO_LATENCY_FRAMES && !eidos_ui_quiet()) {
             wav_append(buf, n);
@@ -165,24 +173,26 @@ void boot_audio_push(BootRun *run)
 /*
  * Fast forward's sound, by the setting Controls > Fast-forward sound.
  *
- * Real time (the default): the sound is clocked by the device as at normal
+ * Normal (the default): the sound is clocked by the device as at normal
  * speed (boot_audio_push), so the music plays at its own speed while the
  * game runs ahead of it.  The game's waits on a sound (a fanfare, a cry, a
  * wait for a sound effect's end) then take their real time.
  *
- * With the game: every frame's share is rendered, so the music and the
- * effects advance with the game, and queued while the device holds less than
- * the latency.  The device plays without a gap; what it cannot take in real
- * time is dropped.  While the interface covers a jump in the game (the style
- * chooser's preview) this way is taken whatever the setting: the jump runs
- * as fast as the host can, unheard, and the sound arrives where the game is.
+ * Sped up: every frame's share is rendered, so the music and the effects
+ * advance with the game, and queued while the device holds less than the
+ * latency.  The device plays without a gap; what it cannot take in real
+ * time is dropped.  The program's own jumps take this way whatever the
+ * setting (audio_sped_up): the style chooser's preview, covered by the
+ * interface and unheard, and EIDOS_FAST_UNTIL_BATTLE (the spot editor's
+ * Preview in game) run as fast as the host can, and the sound arrives where
+ * the game is.
  */
 void boot_audio_fast(BootRun *run)
 {
     static s16 buf[2u * 1024u];
     u32 n;
 
-    if (eidos_settings_get(EIDOS_OPT_FAST_SOUND) == 0 && !eidos_ui_quiet()) {
+    if (!audio_sped_up()) {
         boot_audio_push(run);
         return;
     }

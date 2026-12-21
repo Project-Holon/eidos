@@ -49,21 +49,21 @@ typedef struct OptRow {
  * capitals as this screen writes: one name a setting, on both screens. */
 static const OptRow k_display[] = {
     { "WINDOW MODE", "",
-      EIDOS_OPT_DISPLAY_MODE, OPT_CHOICE, 3, { "WINDOW", "FULL", "BORDER" }, { 0, 1, 2 }, 0, 0, 0, 0, 0 },
+      EIDOS_OPT_DISPLAY_MODE, OPT_CHOICE, 3, { "WINDOW", "FULL", "BORDER" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 0 },
     { "PIXEL SCALE", "Auto fills the window.",
-      EIDOS_OPT_DISPLAY_PIXEL_SCALE, OPT_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, 10, 1, "AUTO", 'X' },
+      EIDOS_OPT_DISPLAY_PIXEL_SCALE, OPT_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, 10, 1, "AUTO", 'X', 0 },
     { "3D RESOLUTION", "Auto matches the window.",
-      EIDOS_OPT_DISPLAY_RESOLUTION, OPT_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, 6, 1, "AUTO", 'X' },
+      EIDOS_OPT_DISPLAY_RESOLUTION, OPT_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, 6, 1, "AUTO", 'X', 0 },
     { "SCREEN LAYOUT", "",
       EIDOS_OPT_LAYOUT_ARRANGEMENT, OPT_CHOICE, 3, { "STACKED", "WIDE", "ONE" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
     { "SWAP SCREENS", "",
-      EIDOS_OPT_LAYOUT_SWAP, OPT_CHOICE, 2, { "ON", "OFF", 0 }, { 1, 0, 0 }, 0, 0, 0, 0, 0 },
+      EIDOS_OPT_LAYOUT_SWAP, OPT_CHOICE, 2, { "ON", "OFF", 0 }, { 1, 0, 0 }, 0, 0, 0, 0, 0, 0 },
 };
 
 /* (fast forward's control itself is bound in the title menu's Settings: this screen has no key capture) */
 static const OptRow k_controls[] = {
     { "FAST-FORWARD MODE", "",
-      EIDOS_OPT_FAST_MODE, OPT_CHOICE, 2, { "HOLD", "TOGGLE", 0 }, { 0, 1, 0 }, 0, 0, 0, 0, 0 },
+      EIDOS_OPT_FAST_MODE, OPT_CHOICE, 2, { "HOLD", "TOGGLE", 0 }, { 0, 1, 0 }, 0, 0, 0, 0, 0, 0 },
     { "FAST-FORWARD SPEED", "",
       EIDOS_OPT_FAST_SPEED, OPT_STEP, 4, { "2X", "3X", "4X", "MAX" }, { 0, 1, 2, 3 }, 0, 3, 1, 0, 0, 0 },
     { "FAST-FORWARD SOUND", "Normal: music and sound play at 1x.\nWaiting for sounds slows the game to 1x.",
@@ -72,12 +72,12 @@ static const OptRow k_controls[] = {
 
 static const OptRow k_sound[] = {
     { "MASTER VOLUME", "",
-      EIDOS_OPT_SOUND_VOLUME, OPT_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, 100, 5, 0, '%' },
+      EIDOS_OPT_SOUND_VOLUME, OPT_STEP, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, 100, 5, 0, '%', 0 },
 };
 
 static const OptRow k_extras[] = {
     { "INSTANT TEXT", "",
-      EIDOS_OPT_EXTRAS_INSTANT_TEXT, OPT_CHOICE, 2, { "ON", "OFF", 0 }, { 1, 0, 0 }, 0, 0, 0, 0, 0 },
+      EIDOS_OPT_EXTRAS_INSTANT_TEXT, OPT_CHOICE, 2, { "ON", "OFF", 0 }, { 1, 0, 0 }, 0, 0, 0, 0, 0, 0 },
     { "MAP TRANSITIONS", "Seamless skips the fade to black\nat doors and map changes.",
       EIDOS_OPT_TRANSITIONS, OPT_CHOICE, 3, { "ORIGINAL", "FAST", "SEAMLESS" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
     /* (here, not on DISPLAY: the game's pages hold five rows, #37) */

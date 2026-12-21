@@ -948,10 +948,18 @@ void eidos_platform_fast_hidden(int hidden)
     g_fast_hidden = hidden != 0;
 }
 
+static int g_fast_forced;        /* the last answer was the program's own jump */
+
+int eidos_platform_fast_forced(void)
+{
+    return g_fast_forced;
+}
+
 int eidos_platform_fast_forward(const EidosPlatform *p)
 {
     const bool *keys;
 
+    g_fast_forced = 0;
     if (p == NULL || p->window == NULL) {
         return 0;
     }
@@ -959,6 +967,7 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
         return 1;
     }
     if (g_fast_hidden) {
+        g_fast_forced = 1;
         return EIDOS_FAST_FORWARD_MAX;
     }
     /* On (eidos_platform_pump: its control held, or toggled): the setting's speed; on the keyboard F held is at
@@ -1002,6 +1011,7 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
                            : (bw_battle_view_active != NULL && bw_battle_view_active())) {
                 seen = 1;
             } else {
+                g_fast_forced = 1;
                 return EIDOS_FAST_FORWARD_MAX;
             }
         }
