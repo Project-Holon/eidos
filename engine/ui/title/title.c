@@ -245,10 +245,7 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
             hh = 17;
             y = H - hh - ph - ui_clamp(H / 10, 8, 30);
-            themed = ui_app_window(c, "press-start", &px, &y, &pw, &ph);
-            if (!themed) {
-                ui_panel(c, px, y, pw, ph, CUT_DEF, 5, UI_BODY, UI_EDGE2, 215);
-            }
+            themed = ui_box(c, "press-start", px, y, pw, ph, &ui_look_press_start);
             if (!themed) {
                 /* the bar's top follows the cut corner, a pixel inside it
                  * (the panel's inside starts where column + row >= 8) */

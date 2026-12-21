@@ -50,10 +50,20 @@ menu). The X menu moves to the nearest button in the direction of the arrow.
 
 ### Screen grounds
 
-A screen calls `ui_app_window(c, "<id>", &x, &y, &w, &h)` where Kosmos draws
-its window. When the theme's `app_frame` returns 1, the theme drew the ground
-and the window, and it can change the frame. When it returns 0, the screen
-draws Kosmos's panel.
+A screen draws its window with `ui_window(c, "<id>", &x, &y, &w, &h, look)`.
+When the theme's `app_frame` returns 1, the theme drew the ground and the
+window, and it can move the frame. When it returns 0, `ui_window` draws
+Kosmos's window in `look`.
+
+`ui_box(c, "<id>", x, y, w, h, look)` does the same for a box inside a screen,
+whose place stays. `ui_part` and `ui_part_at` ask the theme only: the screen
+draws nothing or its own piece when they return 0.
+
+A `UiWindowLook` holds the cut corners, the fill, the edge and the alpha. The
+looks have names in `engine/ui/theme.c` (`ui_look_shop`, `ui_look_dex` and so
+on). `NULL` means `ui_look_window`, the look of most menus. A screen has no
+colours of its own for a window. A look that depends on a state, such as a
+chosen row, is filled in at the call.
 
 The ids are: `summary`, `summary-card`, `pc`, `pc-box`,
 `pc-cell`, `dex`, `options`, `save`, `card`, `shop`, `settings`, `namein`,
@@ -77,7 +87,13 @@ itself. A theme that leaves one out gets Kosmos's arrangement.
 | `summary_card_right` | 1: in a wide frame, the Pokemon's card is at the right. |
 | `bag_pocket_page` | The battle Bag's pocket page: 1 Harmonia's, 2 Plasma's. |
 | `dex_screen` | The Pokedex is a device of two screens. The function gives the place of screen 1 (the entry) or 2 (the list). |
+| `dex_device` | Draws that device. |
 | `dex_counts` | The theme shows the Pokedex's seen and owned counts on its device. |
+
+Two groups of functions replace a whole piece of a screen. A theme fills all
+of a group or none of it: `cgear_sheet`, `cgear_row_rect` and `cgear_row` (the
+C-Gear's rows under its button), and the five `starter_` functions (the choice
+of the starter).
 
 A theme must answer every id it does not draw with 0. The PC changes its
 own layout when a theme has `app_frame`: the party is a tray of icon cells and

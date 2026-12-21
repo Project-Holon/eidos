@@ -89,9 +89,7 @@ static void cghelp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     cardh = 44 + (lines < 5 ? 5 : lines) * 15 + 8;
     x = c->safe_l + (cw - c->safe_l - c->safe_r - cardw) / 2;
     y = c->safe_t + (ch - ui_bar_h(c) - c->safe_t - cardh) / 2;
-    if (!ui_app_window(c, "cghelp", &x, &y, &cardw, &cardh)) {
-        ui_panel(c, x, y, cardw, cardh, CUT_DEF, 10, 0x060E1Au, 0x103C5Au, 245);
-    }
+    (void)ui_window(c, "cghelp", &x, &y, &cardw, &cardh, NULL);
     /* the page's mark on the black of the game's title box, as the game shows it now (some of them move) */
     if (ready && in->screen_rgba[1] != NULL) {
         for (i = 0; i < 35; i++) {

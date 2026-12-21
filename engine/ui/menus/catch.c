@@ -260,9 +260,9 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         /* a theme's own screen (the DS's: the Pokemon in a light on the
          * screen's ground, its name under it, the question in the theme's
          * message box, the answers in its choice box) */
-        int sz = ch - 17 - 150 > 128 ? 128 : 96, sx = (cw - sz) / 2, sy = 14, sw = sz, sh = sz;
+        int sz = ch - 17 - 150 > 128 ? 128 : 96, sx = (cw - sz) / 2, sy = 14;
 
-        if (ui_app_window(c, "catch-ground", &sx, &sy, &sw, &sh)) {
+        if (ui_part_at(c, "catch-ground", sx, sy, sz, sz)) {
             int ny = sy + sz + 6, tw2;
 
             if (bw_dex_species_exists((u32)species)) {
@@ -333,9 +333,7 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     px = (cw - pw) / 2;
     py = (ch - 17 - 70 - ph) / 2;
     if (py < 4) py = 4;
-    if (!ui_app_window(c, "catch", &px, &py, &pw, &ph)) {
-        ui_panel(c, px, py, pw, ph, UI_CUT_TL | UI_CUT_BR, 9, IN_MBODY, IN_MEDGE, 240);
-    }
+    (void)ui_window(c, "catch", &px, &py, &pw, &ph, &ui_look_catch);
     if (rd32(rw, 0x0C) == 0) {
         ui_text(c, px + 10, py + 4, ui_tr("REGISTERED"), IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
     }

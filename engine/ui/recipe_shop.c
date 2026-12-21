@@ -562,9 +562,7 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         ui_game_key(BW_KEY_B);
     }
 
-    if (!ui_app_window(c, "shop", &mx, &my, &mw, &mh)) {
-        ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, MODAL_FILL, EDGE_BLUE, 245);
-    }
+    (void)ui_window(c, "shop", &mx, &my, &mw, &mh, &ui_look_shop);
     {
         int tx;
         char money[40];

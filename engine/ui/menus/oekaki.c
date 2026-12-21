@@ -67,9 +67,7 @@ static void oekaki_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         members += sb != NULL && STRBUF_GetLength != NULL && STRBUF_GetLength((void *)sb) > 0;
     }
     snprintf(count, sizeof count, "%d / 5", members);
-    if (!ui_app_window(c, "union-draw", &mx, &my, &mw, &mh)) {
-        ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, IN_MBODY, IN_MEDGE, 245);
-    }
+    (void)ui_window(c, "union-draw", &mx, &my, &mw, &mh, NULL);
     ui_text(c, mx + 12, my + 6, ui_tr("DRAWING"), IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
     ui_text(c, mx + mw - 12 - ui_text_w(count, UI_FONT_SMALL), my + 6, count, UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
     ui_fill(c, mx + 10, my + IN_HEAD - 4, mw - 20, 1, IN_MEDGE, 255);

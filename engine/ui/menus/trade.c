@@ -72,13 +72,7 @@ static void trade_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (win != NULL && ui_bmpwin_bmp(win) != NULL && g2d_hw_hide_main_bgs != NULL && win[2] < 4) {
         g2d_hw_hide_main_bgs(1u << win[2]);
     }
-    {
-        int fx = px, fy = py, fw = pw, fh = 58;
-
-        if (!ui_app_window(c, "trade-head", &fx, &fy, &fw, &fh)) {
-            ui_panel(c, px, py, pw, 58, UI_CUT_TL | UI_CUT_BR, 9, IN_MBODY, IN_MEDGE, 235);
-        }
-    }
+    (void)ui_box(c, "trade-head", px, py, pw, 58, &ui_look_trade_head);
     menu_trade_mon(c, rdp(ew, 0x4C), px + 10, py + 14, in->frame);
     menu_trade_mon(c, rdp(ew, 0x48), px + pw / 2 + 12, py + 14, in->frame);
     for (i = 0; i < 5; i++) {

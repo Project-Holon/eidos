@@ -558,11 +558,8 @@ static void details_wide(EidosUiCtx *c, int x, int y, int w, int h, const PcMon 
 {
     int ix = x + 8, iw = w - 16, iy = y + 6, i, foot, room, k = 1;
     const UiImage *pic = NULL;
-    int fx = x, fy = y, fw = w, fh = h;
 
-    if (!ui_app_window(c, "pc-detail", &fx, &fy, &fw, &fh)) {
-        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY, UI_EDGE, 225);
-    }
+    (void)ui_box(c, "pc-detail", x, y, w, h, &ui_look_pc_detail);
     if (!m->exists) {
         ui_text(c, ix, iy, ui_tr("Empty"), UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
         return;
@@ -2350,13 +2347,7 @@ static void draw_box_head(PcFrame *pf)
     const int keys_on = pf->keys_on;
 
     /* the box */
-    {
-        int fx = l->bx, fy = l->by, fw = l->bw, fh = l->bh;
-
-        if (!ui_app_window(c, "pc-box", &fx, &fy, &fw, &fh)) {
-            ui_panel(c, l->bx, l->by, l->bw, l->bh, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY, UI_SKY, 225);
-        }
-    }
+    (void)ui_box(c, "pc-box", l->bx, l->by, l->bw, l->bh, &ui_look_pc_box);
     {
         char cnt[24];
 
@@ -2625,11 +2616,7 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     /* ------------------------------ drawing ------------------------------ */
     pf.keys_on = eidos_ui_keys_lit() && g_ov == OV_NONE;
     box_title(cur_box(), pf.boxname, (int)sizeof(pf.boxname));
-    {
-        int fx = 0, fy = 0, fw = pf.cw, fh = pf.ch - ui_bar_h(pf.c);
-
-        (void)ui_app_window(pf.c, "pc", &fx, &fy, &fw, &fh);
-    }
+    (void)ui_part_at(pf.c, "pc", 0, 0, pf.cw, pf.ch - ui_bar_h(pf.c));
     ui_header(pf.c, 6, 5, pf.cw - 12, ui_tr("POKEMON STORAGE"),
               g_v.mode >= 0 && g_v.mode <= 5 ? pc_text(TXT_PROMPT, (u32)(B10_TITLE0 + g_v.mode)) : "", NULL, UI_SKY);
     pf.carry_from_box = g_hand >= 0 && g_hand < SLOT_PARTY0 && cur_box() == g_hand_box;

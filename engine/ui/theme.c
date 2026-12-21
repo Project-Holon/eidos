@@ -392,20 +392,6 @@ int ui_hint_ground(EidosUiCtx *c, int x, int y, int w, int h)
     return 1;
 }
 
-static char g_app_text[4][160];
-
-void ui_app_text(int slot, const char *utf8)
-{
-    if (slot >= 0 && slot < 4) {
-        snprintf(g_app_text[slot], sizeof g_app_text[slot], "%s", utf8 != NULL ? utf8 : "");
-    }
-}
-
-const char *ui_app_text_get(int slot)
-{
-    return slot >= 0 && slot < 4 ? g_app_text[slot] : "";
-}
-
 /* ------------------------------------------------------------------ */
 /* The Tag Log's page: pieces its drawings share (theme.h)             */
 /* ------------------------------------------------------------------ */
@@ -593,17 +579,50 @@ int ui_part(EidosUiCtx *c, const char *name, UiPart *p)
     return t != NULL && t->app_frame != NULL && t->app_frame(c, name, p);
 }
 
-int ui_app_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h)
+int ui_part_at(EidosUiCtx *c, const char *name, int x, int y, int w, int h)
 {
-    UiPart p;
+    UiPart p = { { x, y, w, h }, 0, 0, 0, 0 };
 
-    p.r.x = *x;
-    p.r.y = *y;
-    p.r.w = *w;
-    p.r.h = *h;
-    p.lit = 0;
-    p.accent = 0;
+    return ui_part(c, name, &p);
+}
+
+/* Kosmos's windows and boxes (kit.h). */
+static const UiWindowLook k_dex_inner = { UI_CUT_DEF, 8, 0x0C0C0Eu, UI_DEX3, 255, NULL };
+
+const UiWindowLook ui_look_window =       { UI_CUT_DEF, 10, 0x060E1Au, 0x103C5Au, 245, NULL };
+const UiWindowLook ui_look_entry =        { UI_CUT_DEF, 6, UI_BODY, UI_EDGE2, 244, NULL };
+const UiWindowLook ui_look_party =        { UI_CUT_DEF, 9, UI_BODY, UI_NAVY2, 240, NULL };
+const UiWindowLook ui_look_shop =         { UI_CUT_DEF, 10, 0x081A33u, 0x0A4F82u, 245, NULL };
+const UiWindowLook ui_look_catch =        { UI_CUT_DEF, 9, 0x060E1Au, 0x103C5Au, 240, NULL };
+const UiWindowLook ui_look_card =         { UI_CUT_DEF, 12, 0x06281Fu, UI_CARD, 248, NULL };
+const UiWindowLook ui_look_dex =          { UI_CUT_DEF, 9, 0x0C0C0Eu, UI_DEX2, 246, &k_dex_inner };
+const UiWindowLook ui_look_unfold =       { UI_CUT_BL | UI_CUT_BR, 6, UI_BODY, UI_EDGE, 240, NULL };
+const UiWindowLook ui_look_trade_head =   { UI_CUT_DEF, 9, 0x060E1Au, 0x103C5Au, 235, NULL };
+const UiWindowLook ui_look_card_row =     { UI_CUT_DEF, 4, 0x04201Au, 0x0A4636u, 235, NULL };
+const UiWindowLook ui_look_card_case =    { UI_CUT_DEF, 5, 0x03140Fu, 0x0A4636u, 255, NULL };
+const UiWindowLook ui_look_summary_card = { UI_CUT_DEF, 6, UI_BODY2, UI_EDGE, 255, NULL };
+const UiWindowLook ui_look_dex_panel =    { UI_CUT_DEF, 6, 0x08080Au, UI_DEX2, 255, NULL };
+const UiWindowLook ui_look_pc_detail =    { UI_CUT_DEF, 6, UI_BODY, UI_EDGE, 225, NULL };
+const UiWindowLook ui_look_pc_box =       { UI_CUT_DEF, 6, UI_BODY, UI_SKY, 225, NULL };
+const UiWindowLook ui_look_press_start =  { UI_CUT_DEF, 5, UI_BODY, UI_EDGE2, 215, NULL };
+
+void ui_look_draw(EidosUiCtx *c, int x, int y, int w, int h, const UiWindowLook *look)
+{
+    for (look = look != NULL ? look : &ui_look_window; look != NULL; look = look->inner) {
+        ui_panel(c, x, y, w, h, look->cut, look->corner, look->fill, look->edge, look->a);
+        x += 2;
+        y += 2;
+        w -= 4;
+        h -= 4;
+    }
+}
+
+int ui_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h, const UiWindowLook *look)
+{
+    UiPart p = { { *x, *y, *w, *h }, 0, 0, 0, 0 };
+
     if (!ui_part(c, app, &p)) {
+        ui_look_draw(c, *x, *y, *w, *h, look);
         return 0;
     }
     *x = p.r.x;
@@ -611,6 +630,11 @@ int ui_app_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h
     *w = p.r.w;
     *h = p.r.h;
     return 1;
+}
+
+int ui_box(EidosUiCtx *c, const char *name, int x, int y, int w, int h, const UiWindowLook *look)
+{
+    return ui_window(c, name, &x, &y, &w, &h, look);
 }
 
 int ui_app_frame_rows(const UiAppFrameRow *rows, unsigned n, EidosUiCtx *c, const char *app, UiPart *p, int *drawn)

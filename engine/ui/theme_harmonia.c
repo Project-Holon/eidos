@@ -947,47 +947,42 @@ static int hf_press_start(EidosUiCtx *c, UiPart *p)
  * channels one under the other, then the C-Gear's power and the
  * other buttons of its foot, in the bar's own look (its sheet and
  * its buttons). */
-static int hf_cgear(EidosUiCtx *c, const char *app, UiPart *p)
+/* The C-Gear's rows: a sheet under the button, a tile a row. */
+#define CG_W     74
+#define CG_H     25
+#define CG_PITCH 28
+static int g_cg_x, g_cg_y;              /* the sheet's place */
+
+static int harmonia_cgear_sheet(EidosUiCtx *c, int x, int y, int button_w, int rows)
 {
-    EidosUiRect *frame = &p->r;
-    const int w = c->canvas->w;
-    static int sx, sy;
-    const int rw = 74, rh = 25, pitch = 28;
-    EidosUiRect r;
+    UiPart sheet = { { x, y, CG_W + 12, rows * CG_PITCH + 6 }, 0, 0, 0, 0 };
 
-    if (strcmp(app, "cgear-sheet") == 0) {
-        r.w = rw + 12;
-        r.h = frame->w * pitch + 6;
-        sx = frame->x + r.w > w - 4 ? w - 4 - r.w : frame->x;
-        sy = frame->y;
-        r.x = sx;
-        r.y = sy;
-        {
-            UiPart sheet = { r, 0, 0, 0, 0 };
+    (void)button_w;
+    if (sheet.r.x + sheet.r.w > c->canvas->w - 4) {
+        sheet.r.x = c->canvas->w - 4 - sheet.r.w;
+    }
+    g_cg_x = sheet.r.x;
+    g_cg_y = sheet.r.y;
+    (void)hf_sheet(c, &sheet);
+    return 0;
+}
 
-            return hf_sheet(c, &sheet);
-        }
-    }
-    r.x = sx + 6;
-    r.y = sy + 4 + frame->x * pitch;
-    r.w = rw;
-    r.h = rh;
-    if (strcmp(app, "cgear-row-rect") == 0) {
-        *frame = r;
-        return 1;
-    }
-    if (strcmp(app, "cgear-row") == 0) {
-        UiPart tile = { r, 0, 0, 0, 0 };
+static void harmonia_cgear_row_rect(EidosUiCtx *c, int row, EidosUiRect *r)
+{
+    (void)c;
+    *r = ui_rect(g_cg_x + 6, g_cg_y + 4 + row * CG_PITCH, CG_W, CG_H);
+}
 
-        tile.r.h = rh;
-        tile.lit = frame->y;
-        (void)hf_sheet_tile(c, &tile);
-        frame->x = r.x + 11;
-        frame->y = r.y + 2;
-        frame->w = 0;               /* upright */
-        frame->h = 0;               /* white letters */
-        return 1;
-    }
+static int harmonia_cgear_row(EidosUiCtx *c, int row, int hover, u32 colour, int state, UiPart *out)
+{
+    UiPart tile = { { 0, 0, 0, 0 }, hover, 0, 0, 0 };
+
+    (void)colour;
+    (void)state;
+    harmonia_cgear_row_rect(c, row, &tile.r);
+    out->r = ui_rect(tile.r.x + 11, tile.r.y + 2, 0, 0);
+    out->light = 0;
+    (void)hf_sheet_tile(c, &tile);
     return 0;
 }
 
@@ -1030,105 +1025,106 @@ static int hf_item_well(EidosUiCtx *c, UiPart *p)
  * screen (the stage) is a column down the left edge, as wide as the
  * room beside the ball; the lower screen's pieces keep their places
  * round the ball: the question under it, the answers at its right. */
-static int hf_starter(EidosUiCtx *c, const char *app, UiPart *p)
+/* The choice of the starter. */
+static int g_stage_foot;                /* the stage's: where the Pokemon's feet are */
+
+static int starter_wall(const EidosUiCtx *c)    /* the stage's width, to the ball's glow */
 {
-    EidosUiRect *frame = &p->r;
-    const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
-    static int foot;
-    int W = w / 2 - 132 < 104 ? 104 : w / 2 - 132 > 190 ? 190 : w / 2 - 132;  /* to the ball's glow */
-    int cx = W / 2, i;
+    return ui_clamp(c->canvas->w / 2 - 132, 104, 190);
+}
 
-    if (strcmp(app, "starter-stage") == 0) {
-        /* the ground in the Pokemon's colour (the DS's is its type's:
-         * orange, green, blue), paler at the top; the DS's beam of light
-         * from above, its pool at the feet; the screen's dark edge */
-        u32 rgb = (u32)frame->x & 0xFFFFFFu, lit = rx_mix(rgb, 0xFFF4A0u, 62, 100);
-        int pw = frame->w > 0 ? frame->w : 64, ph = frame->h > 0 ? frame->h : 64, k = 4;
+static void harmonia_starter_stage(EidosUiCtx *c, UiStarterStage *s)
+{
+    /* the ground in the Pokemon's colour (the DS's is its type's:
+     * orange, green, blue), paler at the top; the DS's beam of light
+     * from above, its pool at the feet; the screen's dark edge */
+    u32 rgb = s->rgb, lit = rx_mix(rgb, 0xFFF4A0u, 62, 100);
+    int pw = s->pic_w > 0 ? s->pic_w : 64, ph = s->pic_h > 0 ? s->pic_h : 64, k = 4;
+    const int h = c->canvas->h - ui_bar_h(c), foot = h - 84, W = starter_wall(c), cx = W / 2;
 
-        foot = h - 84;
-        /* the DS's share of the screen: the largest whole size that
-         * stays in the column and under half the height */
-        while (k > 1 && (pw * k > W - 36 || ph * k > h / 2)) {
-            k--;
-        }
-        rx_slab(c, 0, h, 0, 0, W * FP, W * FP, 0, h, 0, 0, rx_mix(rgb, 0xFFFFFFu, 14, 100),
-                rx_mix(rgb, 0x000000u, 16, 100), 255);
-        rx_slab(c, 0, foot, (cx - W / 8) * FP, (cx - W / 3) * FP, (cx + W / 8) * FP, (cx + W / 3) * FP, 0, foot, 0, 0,
-                lit, lit, 150);
-        ui_ellipse(c, cx - W * 3 / 8, foot - 15, W * 3 / 4, 30, R(lit), UI_NONE, 140);
-        ui_fill(c, W, 0, 2, h, R(0x18181Cu), 255);
-        ui_fill(c, W + 2, 0, 1, h, R(0xFFFFFFu), 70);
-        frame->x = cx;
-        frame->y = foot;
-        frame->w = k;
-        return 1;
+    g_stage_foot = foot;
+    /* the DS's share of the screen: the largest whole size that
+     * stays in the column and under half the height */
+    while (k > 1 && (pw * k > W - 36 || ph * k > h / 2)) {
+        k--;
     }
-    if (strcmp(app, "starter-caption") == 0) {
-        /* the DS's caption: a dark band across the stage under the feet,
-         * its two lines centred in white, a pale line under it */
-        const char *a = ui_app_text_get(0), *b = ui_app_text_get(1);
-        int y0 = foot + 6, bh = 52;
+    rx_slab(c, 0, h, 0, 0, W * FP, W * FP, 0, h, 0, 0, rx_mix(rgb, 0xFFFFFFu, 14, 100),
+            rx_mix(rgb, 0x000000u, 16, 100), 255);
+    rx_slab(c, 0, foot, (cx - W / 8) * FP, (cx - W / 3) * FP, (cx + W / 8) * FP, (cx + W / 3) * FP, 0, foot, 0, 0,
+            lit, lit, 150);
+    ui_ellipse(c, cx - W * 3 / 8, foot - 15, W * 3 / 4, 30, R(lit), UI_NONE, 140);
+    ui_fill(c, W, 0, 2, h, R(0x18181Cu), 255);
+    ui_fill(c, W + 2, 0, 1, h, R(0xFFFFFFu), 70);
+    s->x = cx;
+    s->foot = foot;
+    s->scale = k;
+}
 
-        ui_fill(c, 0, y0, W, bh, R(0x000000u), 125);
-        ui_fill(c, 0, y0 + bh, W, 2, R(0xFFFFFFu), 70);
-        if (a[0] != '\0' && ui_text_w(a, UI_FONT_LARGE) <= W - 8) {
-            ui_text(c, cx - ui_text_w(a, UI_FONT_LARGE) / 2, y0 + 8, a, R(0xF8F8F8u), (s32)R(0x282828u),
-                    UI_FONT_LARGE, 1);
-            ui_text(c, cx - ui_text_w(b, UI_FONT_LARGE) / 2, y0 + 28, b, R(0xF8F8F8u), (s32)R(0x282828u),
-                    UI_FONT_LARGE, 1);
-        } else {
-            ui_text(c, cx - ui_text_w(b, UI_FONT_LARGE) / 2, y0 + ui_text_y(bh, UI_FONT_LARGE), b, R(0xF8F8F8u),
-                    (s32)R(0x282828u), UI_FONT_LARGE, 1);
-        }
-        return 1;
+static void harmonia_starter_caption(EidosUiCtx *c, const char *line, const char *name)
+{
+    /* the DS's caption: a dark band across the stage under the feet,
+     * its two lines centred in white, a pale line under it */
+    const int W = starter_wall(c), cx = W / 2;
+    int y0 = g_stage_foot + 6, bh = 52;
+
+    ui_fill(c, 0, y0, W, bh, R(0x000000u), 125);
+    ui_fill(c, 0, y0 + bh, W, 2, R(0xFFFFFFu), 70);
+    if (line[0] != '\0' && ui_text_w(line, UI_FONT_LARGE) <= W - 8) {
+        ui_text(c, cx - ui_text_w(line, UI_FONT_LARGE) / 2, y0 + 8, line, R(0xF8F8F8u), (s32)R(0x282828u),
+                UI_FONT_LARGE, 1);
+        ui_text(c, cx - ui_text_w(name, UI_FONT_LARGE) / 2, y0 + 28, name, R(0xF8F8F8u), (s32)R(0x282828u),
+                UI_FONT_LARGE, 1);
+    } else {
+        ui_text(c, cx - ui_text_w(name, UI_FONT_LARGE) / 2, y0 + ui_text_y(bh, UI_FONT_LARGE), name, R(0xF8F8F8u),
+                (s32)R(0x282828u), UI_FONT_LARGE, 1);
     }
-    if (strcmp(app, "starter-ask") == 0) {
-        /* the DS's question: bare white letters under the ball, on the
-         * dark foot the DS lays over the scene (no window) */
-        const char *q = ui_app_text_get(2);
-        int tw = ui_text_w(q, UI_FONT_LARGE), tx = w / 2 - tw / 2;
+}
 
-        if (frame->x == 1) {
-            /* over the case: the DS's line on the case's dark front */
-            if (tw > w - 40) {
-                return 0;
-            }
-            ui_text(c, tx, h - 31, q, R(0xF8F8F8u), (s32)R(0x101010u), UI_FONT_LARGE, 1);
-            return 1;
-        }
-        for (i = 0; i < 64; i++) {
-            ui_fill(c, W + 3, h - 64 + i, w - W - 3, 1, R(0x000000u), i * 3);
-        }
-        if (tx < W + 12) {
-            tx = W + 12;
+static int harmonia_starter_ask(EidosUiCtx *c, const char *q, int over_case)
+{
+    /* the DS's question: bare white letters under the ball, on the
+     * dark foot the DS lays over the scene (no window) */
+    const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c), W = starter_wall(c);
+    int tw = ui_text_w(q, UI_FONT_LARGE), tx = w / 2 - tw / 2, i;
+
+    if (over_case) {
+        /* over the case: the DS's line on the case's dark front */
+        if (tw > w - 40) {
+            return 0;
         }
         ui_text(c, tx, h - 31, q, R(0xF8F8F8u), (s32)R(0x101010u), UI_FONT_LARGE, 1);
         return 1;
     }
-    if (strcmp(app, "starter-answer-rect") == 0) {
-        /* the DS's two buttons: stacked at the right of the ball, their
-         * foot on the question's ground */
-        int n = frame->x, bw = 112, bh = 26;
-
-        frame->x = w - 12 - bw;
-        frame->y = h - 56 - 4 - 2 * bh - 4 + n * (bh + 4);
-        frame->w = bw;
-        frame->h = bh;
-        return 1;
+    for (i = 0; i < 64; i++) {
+        ui_fill(c, W + 3, h - 64 + i, w - W - 3, 1, R(0x000000u), i * 3);
     }
-    if (strcmp(app, "starter-answer") == 0) {
-        /* the DS's task button: navy with pointed ends in a steel line,
-         * the chosen one bright blue; the word at its left in white */
-        int hot = p->lit, h2 = frame->h;
-
-        oct(c, frame->x, frame->y, frame->w, h2, 9, 0, 0x0C1428u, 0x0C1428u, 255);
-        oct(c, frame->x, frame->y, frame->w, h2, 9, 1, hot ? 0xB0DCF8u : 0x7088B8u, hot ? 0x68B0E8u : 0x485C88u, 255);
-        oct(c, frame->x, frame->y, frame->w, h2, 9, 2, hot ? 0x2C80C8u : 0x2A3654u, hot ? 0x185C9Cu : 0x1A2238u, 255);
-        ui_text(c, frame->x + 18, frame->y + ui_text_y(h2, UI_FONT_LARGE), ui_app_text_get(3), R(0xF8F8F8u),
-                (s32)R(0x0C1428u), UI_FONT_LARGE, 1);
-        return 1;
+    if (tx < W + 12) {
+        tx = W + 12;
     }
-    return 0;
+    ui_text(c, tx, h - 31, q, R(0xF8F8F8u), (s32)R(0x101010u), UI_FONT_LARGE, 1);
+    return 1;
+}
+
+static void harmonia_starter_answer_rect(EidosUiCtx *c, int n, EidosUiRect *r)
+{
+    /* the DS's two buttons: stacked at the right of the ball, their foot on
+     * the question's ground */
+    const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c), bw = 112, bh = 26;
+
+    *r = ui_rect(w - 12 - bw, h - 56 - 4 - 2 * bh - 4 + n * (bh + 4), bw, bh);
+}
+
+static void harmonia_starter_answer(EidosUiCtx *c, const EidosUiRect *r, const char *label, int lit)
+{
+    /* the DS's task button: navy with pointed ends in a steel line,
+     * the chosen one bright blue; the word at its left in white */
+    int hot = lit, h2 = r->h;
+
+    oct(c, r->x, r->y, r->w, h2, 9, 0, 0x0C1428u, 0x0C1428u, 255);
+    oct(c, r->x, r->y, r->w, h2, 9, 1, hot ? 0xB0DCF8u : 0x7088B8u, hot ? 0x68B0E8u : 0x485C88u, 255);
+    oct(c, r->x, r->y, r->w, h2, 9, 2, hot ? 0x2C80C8u : 0x2A3654u, hot ? 0x185C9Cu : 0x1A2238u, 255);
+    ui_text(c, r->x + 18, r->y + ui_text_y(h2, UI_FONT_LARGE), label, R(0xF8F8F8u),
+            (s32)R(0x0C1428u), UI_FONT_LARGE, 1);
 }
 
 /* the chosen Pokemon's box: the DS's white window in its dark
@@ -1463,15 +1459,13 @@ static int hf_pc(EidosUiCtx *c, UiPart *p)
 }
 
 /* the DS's Pokedex, the device itself (frame->x: how far open) */
-static int hf_dex(EidosUiCtx *c, UiPart *p)
+static void harmonia_dex_device(EidosUiCtx *c, int open)
 {
-    EidosUiRect *frame = &p->r;
     static const u32 dex[6] = { 0x838383u, 0x202020u, 0x181818u, 0xFFFFFFu, 0xF07038u, 0xC84818u };
 
-    harmonia_dex(c, frame->x);
+    harmonia_dex(c, open);
     rx_tone(dex);
     rx_accent(0xF07038u);
-    return 1;
 }
 
 static int hf_shop(EidosUiCtx *c, UiPart *p)
@@ -1679,7 +1673,6 @@ static const UiAppFrameRow k_frame[] = {
     { "pc-cell",       0, hf_pc_cell, NULL },
     { "pc-box",        0, hf_pc_box, NULL },
     { "pc",            0, hf_pc, NULL },
-    { "dex",           0, hf_dex, NULL },
     { "shop",          0, hf_shop, NULL },
     { "namein",        0, hf_namein, NULL },
     { "xtrans",        0, hf_namein, NULL },
@@ -1691,8 +1684,6 @@ static const UiAppFrameRow k_frame[] = {
     { "settings",      0, hf_options, NULL },
     { "battle-forget", 0, hf_battle_forget, NULL },
     { "battle-party",  0, hf_battle_party, NULL },
-    { "cgear-",        1, NULL, hf_cgear },
-    { "starter-",      1, NULL, hf_starter },
     { "dex-sect-",     1, NULL, hf_dex_sect },
     { "dex-row",       1, NULL, hf_dex_row },
 };
@@ -2464,6 +2455,15 @@ const UiThemeOps ui_theme_harmonia = {
     .summary_card_right = 1,
     .bag_pocket_page = 1,
     .dex_screen = rx_dex_screen,
+    .dex_device = harmonia_dex_device,
+    .cgear_sheet = harmonia_cgear_sheet,
+    .cgear_row_rect = harmonia_cgear_row_rect,
+    .cgear_row = harmonia_cgear_row,
+    .starter_stage = harmonia_starter_stage,
+    .starter_caption = harmonia_starter_caption,
+    .starter_ask = harmonia_starter_ask,
+    .starter_answer_rect = harmonia_starter_answer_rect,
+    .starter_answer = harmonia_starter_answer,
     .dex_counts = rx_dex_stats,
     .mp_part = harmonia_mp_part,
     .bag_detail_frame = harmonia_bag_detail_frame,

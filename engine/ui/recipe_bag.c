@@ -621,9 +621,11 @@ static void draw_popup(EidosUiCtx *c, const BagView *v, int lx, int ly, int lw, 
     {
         /* a theme whose picked row turns over for the choices: they stand
          * side by side inside it, and the arrows move across them */
-        int fx = lx, fy = ly + ui_clamp(v->cursor_row, 0, ROWS - 1) * (rowh + 2), fw = lw - (v->count > ROWS ? 8 : 0), fh = rowh;
+        UiPart row = { { lx, ly + ui_clamp(v->cursor_row, 0, ROWS - 1) * (rowh + 2), lw - (v->count > ROWS ? 8 : 0), rowh },
+                       1, 0, 0, 0 };
 
-        if (ui_theme_active()->party_menu_entry != NULL && ui_app_window(c, "bag-menu-row", &fx, &fy, &fw, &fh)) {
+        if (ui_theme_active()->party_menu_entry != NULL && ui_part(c, "bag-menu-row", &row)) {
+            int fx = row.r.x, fy = row.r.y, fw = row.r.w, fh = row.r.h;
             int cw = (fw - 16 - (n - 1) * 3) / n, cur = (int)(rd32(menu, TM_CURSOR) & 0xFFu), hover = -1;
             int keys = UI_GetInputMode != NULL && UI_GetInputMode() == 0;
             u32 k = eidos_ui_keys_pressed();

@@ -603,13 +603,7 @@ static void card_row(EidosUiCtx *c, int x, int y, int w, int h, const char *labe
                      const char *value, int money)
 {
     int vw = ui_text_w(value, UI_FONT_LARGE);
-    {
-        int fx = x, fy = y, fw = w, fh = h;
-
-        if (!ui_app_window(c, "card-row", &fx, &fy, &fw, &fh)) {
-            ui_panel(c, x, y, w, h, CUT_DEF, 4, 0x04201Au, 0x0A4636u, 235);
-        }
-    }
+    (void)ui_box(c, "card-row", x, y, w, h, &ui_look_card_row);
     menu_box_text(c, x, y, w, h, label, UI_CARD_L, UI_CARD_D, UI_FONT_LARGE, 0, 6);
     menu_box_text(c, x, y, w, h, value, UI_WHITE, UI_CARD_D, UI_FONT_LARGE, 2, 8);
     if (money) {
@@ -802,13 +796,7 @@ static void card_case_tall(EidosUiCtx *c, int x, int cy, int w, u16 mask)
 {
     int cw = (w - 8) / 8, cx0 = x + 4 + ((w - 8) - cw * 8) / 2, slot;
 
-    {
-        int fx = x, fy = cy, fw = w, fh = CASE_TALL;
-
-        if (!ui_app_window(c, "card-case", &fx, &fy, &fw, &fh)) {
-            ui_panel(c, x, cy, w, CASE_TALL, CUT_DEF, 5, 0x03140Fu, 0x0A4636u, 255);
-        }
-    }
+    (void)ui_box(c, "card-case", x, cy, w, CASE_TALL, &ui_look_card_case);
     for (slot = 0; slot < 8; slot++) {
         int earned = (mask >> slot) & 1;
 
@@ -825,13 +813,7 @@ static void card_case(EidosUiCtx *c, int x, int cy, int w, u16 mask)
 {
     int cw = (w - 8) / 8, cx0 = x + 4 + ((w - 8) - cw * 8) / 2, slot;
 
-    {
-        int fx = x, fy = cy, fw = w, fh = 36;
-
-        if (!ui_app_window(c, "card-case", &fx, &fy, &fw, &fh)) {
-            ui_panel(c, x, cy, w, 36, CUT_DEF, 5, 0x03140Fu, 0x0A4636u, 255);
-        }
-    }
+    (void)ui_box(c, "card-case", x, cy, w, 36, &ui_look_card_case);
     for (slot = 0; slot < 8; slot++) {
         int earned = (mask >> slot) & 1;
 
@@ -964,9 +946,7 @@ static void card_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
         card_app[4] = (char)('0' + (stars > 5 ? 5 : stars));
     }
-    if (!ui_app_window(c, card_app, &m.x, &m.y, &m.w, &m.h)) {
-        ui_panel(c, m.x, m.y, m.w, m.h, CUT_DEF, 12, 0x06281Fu, UI_CARD, 248);
-    }
+    (void)ui_window(c, card_app, &m.x, &m.y, &m.w, &m.h, &ui_look_card);
     ui_header(c, m.x + 4, m.y + 4, m.w - 8, ui_tr("TRAINER CARD"), back_face ? ui_tr("RECORDS") : NULL, NULL, UI_CARD);
 
     x = m.x + 8;

@@ -93,9 +93,7 @@ static void entree_title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFram
     mw = cw - 40 < 300 ? cw - 40 : 300;
     mx = (cw - mw) / 2;
     my = (ch - 17 - mh) / 2;
-    if (!ui_app_window(c, "entree", &mx, &my, &mw, &mh)) {
-        ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, 0x060E1Au, 0x103C5Au, 245);
-    }
+    (void)ui_window(c, "entree", &mx, &my, &mw, &mh, NULL);
     ui_text(c, mx + 12, my + 6, title[0] != '\0' ? title : ui_tr("ENTREE"), 0x62BEFFu, 0x313131u, UI_FONT_SMALL, 1);
     ui_fill(c, mx + 10, my + 19, mw - 20, 1, 0x103C5Au, 255);
     {
@@ -134,16 +132,9 @@ static void entree_title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFram
 
 /* The window over the world, its title the game's words when they are
  * printed. */
-const char *g_menu_in_app = "entree";    /* the screen's name for the theme (ui_app_window) */
-
-void menu_in_window(EidosUiCtx *c, int x, int y, int w, int h, const void *title_bmp)
+void menu_in_window(EidosUiCtx *c, const char *app, int x, int y, int w, int h, const void *title_bmp)
 {
-    const char *app = g_menu_in_app;
-
-    g_menu_in_app = "entree";
-    if (!ui_app_window(c, app, &x, &y, &w, &h)) {
-        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 10, IN_MBODY, IN_MEDGE, 245);
-    }
+    (void)ui_window(c, app, &x, &y, &w, &h, NULL);
     if (title_bmp != NULL) {
         ui_letters(c, title_bmp, x + 12, y + 5, IN_TITLE, IN_SHADOW, NULL, NULL);
     }
@@ -304,13 +295,13 @@ static void pass_power_run(EidosUiCtx *c, const u8 *w)
 
     if (my < 4) my = 4;
     if (l == NULL || (count = l[0x27C]) < 3 || count > 50) {
-        menu_in_window(c, mx, my, mw, mh, NULL);
+        menu_in_window(c, "entree", mx, my, mw, mh, NULL);
         return;
     }
     cur = (int)rd32(l, 0x2F4);
     msg = rdp(l, 0x294) != NULL;
     menu = rdp(l, 0x310) != NULL;
-    menu_in_window(c, mx, my, mw, mh, win_bmp_of(rdp(l, 0x284)));
+    menu_in_window(c, "entree", mx, my, mw, mh, win_bmp_of(rdp(l, 0x284)));
 
     /* the list: keep the game's cursor in view when it moves; the wheel
      * scrolls the tiles */
@@ -437,7 +428,7 @@ static void entree_status_run(EidosUiCtx *c, const u8 *w)
     mh = IN_HEAD + pa + 6 + pb + 6 + 26 + 10;
     mx = (cw - mw) / 2;
     my = (ch - 17 - mh) / 2;
-    menu_in_window(c, mx, my, mw, mh, b[0]);
+    menu_in_window(c, "entree", mx, my, mw, mh, b[0]);
     y = my + IN_HEAD;
     in_panel(c, mx + 12, y, mw - 24, pa);
     ui_letters(c, b[1], mx + 22, y + 8, UI_WHITE, IN_SHADOW, NULL, NULL);

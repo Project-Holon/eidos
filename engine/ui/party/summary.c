@@ -206,7 +206,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
 {
     SummaryView s;
     int mx, my, mw, mh, cx, cy, cw, ch, cardw, tabx, taby;
-    int page_idx, wide_frame = 0, card_right = 0, one_screen = 0, tabs_row = 1;
+    int page_idx, wide_frame, card_right = 0, one_screen = 0, tabs_row = 1;
     char right[24], sub[24];
     static const char *const hints_n[] = {
         "L R", "Page", "\xE2\x86\x91\xE2\x86\x93", "Pok\xC3\xA9mon", "B", "Back"
@@ -224,11 +224,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         return;
     }
     party_modal_rect(c, &mx, &my, &mw, &mh);
-    if (ui_app_window(c, "summary", &mx, &my, &mw, &mh)) {
-        wide_frame = 1;
-    } else {
-        draw_modal(c, mx, my, mw, mh);
-    }
+    wide_frame = ui_window(c, "summary", &mx, &my, &mw, &mh, &ui_look_party);
 
     /* a theme's wide screen holds INFO and SKILLS together when it has the
      * width for both */

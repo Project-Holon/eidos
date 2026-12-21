@@ -65,8 +65,7 @@ static void relearn_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     sel = scroll + (int)rd16(mon, 0x14);     /* the move in the whole list */
     my = (ch - 17 - mh - 48) / 2;
     if (my < 4) my = 4;
-    g_menu_in_app = "relearn-list";
-    menu_in_window(c, mx, my, mw, mh, NULL);
+    menu_in_window(c, "relearn-list", mx, my, mw, mh, NULL);
     if (ui_theme_active_has_frame()) {
         ui_header(c, mx + 3, my + 3, mw - 6, ui_tr("REMEMBER A MOVE"), "", "", UI_SKY);     /* the theme's own head */
     } else {

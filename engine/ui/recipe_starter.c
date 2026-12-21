@@ -375,32 +375,32 @@ static void caption_line(void *w, int ball, char *out, int cap)
     out[at] = '\0';
 }
 
-/* A theme's stage for the picked Pokemon (hook "starter-stage"): the theme
- * draws the ground and says where the Pokemon stands and how large; then
- * its caption (hook "starter-caption").  0: the theme has none. */
-static int themed_stage(EidosUiCtx *c, void *w, u32 frame, int ball, int cw, int room)
+/* A theme's stage for the picked Pokemon (UiThemeOps.starter_stage): the
+ * theme draws the ground and says where the Pokemon stands and how large;
+ * then its caption (starter_caption).  0: the theme has none. */
+static int themed_stage(EidosUiCtx *c, void *w, u32 frame, int ball)
 {
     static int line_ball = -1;
     static char line[128];
     char name[64];
     const UiImage *im;
-    int species = species_of(ball), t1, t2, x, y, kw, hh, k, ox, oy;
+    int species = species_of(ball), t2, k, ox, oy;
+    const UiThemeOps *t = ui_theme_active();
+    UiStarterStage st;
 
-    if (!ui_theme_active_has_frame() || !sprite_first(species, frame)) {
+    if (t->starter_stage == NULL || !sprite_first(species, frame)) {
         return 0;
     }
-    ui_species_types(species, &t1, &t2);
-    x = (int)(g_pic_rgb & 0xFFFFFFu);
-    y = t1;
-    kw = g_pic_w;                       /* the sprite's size: the theme picks its scale */
-    hh = g_pic_h;
-    if (!ui_app_window(c, "starter-stage", &x, &y, &kw, &hh)) {
-        return 0;
-    }
-    k = kw < 1 ? 1 : kw > 4 ? 4 : kw;
+    memset(&st, 0, sizeof st);
+    ui_species_types(species, &st.type, &t2);
+    st.rgb = g_pic_rgb & 0xFFFFFFu;
+    st.pic_w = g_pic_w;                 /* (the theme picks its scale) */
+    st.pic_h = g_pic_h;
+    t->starter_stage(c, &st);
+    k = ui_clamp(st.scale, 1, 4);
     im = ui_mon_front_anim((u16)species, 0, frame - g_pic_start, &ox, &oy);
     if (im != NULL) {
-        ui_image(c, x - k * (g_pic_w / 2 - g_pic_ox + ox), y - k * (g_pic_h - g_pic_oy + oy), im, k);
+        ui_image(c, st.x - k * (g_pic_w / 2 - g_pic_ox + ox), st.foot - k * (g_pic_h - g_pic_oy + oy), im, k);
     }
     if (line_ball != ball) {
         caption_line(w, ball, line, (int)sizeof line);
@@ -412,11 +412,7 @@ static int themed_stage(EidosUiCtx *c, void *w, u32 frame, int ball, int cw, int
     }
     name[0] = '\0';
     (void)ui_species_name(species, name, (int)sizeof name);
-    ui_app_text(0, line);
-    ui_app_text(1, name);
-    kw = cw;
-    hh = room;
-    (void)ui_app_window(c, "starter-caption", &x, &y, &kw, &hh);
+    t->starter_caption(c, line, name);
     return 1;
 }
 
@@ -540,7 +536,7 @@ static void starter_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
      * the game asks, YES and NO at the bottom right; the message between
      * them keeps both rooms clear, so it sits the same with or without them */
     if (closeup && sel >= 0 && sel <= 2) {
-        stage = themed_stage(c, w, in->frame, sel, cw, ch - ui_bar_h(c));
+        stage = themed_stage(c, w, in->frame, sel);
         if (!stage) {
             picture_box(c, in->frame, species_of(sel), 10, ch - ui_bar_h(c) - 6);
         }
@@ -548,35 +544,24 @@ static void starter_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     strbuf_text(rdp(w, PW_STRBUF), msg, (int)sizeof msg);
     if (stage) {
         /* the theme's own arrangement: the question, then its two answers */
-        int fx = 0, fy = 0, fw = cw, fh = ch - ui_bar_h(c);
+        const UiThemeOps *t = ui_theme_active();
 
-        if (msg[0] != '\0') {
-            ui_app_text(2, msg);
-            if (!ui_app_window(c, "starter-ask", &fx, &fy, &fw, &fh)) {
-                message_box(c, 10, ch - ui_bar_h(c) - 6, cw - 20, msg);
-            }
+        if (msg[0] != '\0' && !t->starter_ask(c, msg, 0)) {
+            message_box(c, 10, ch - ui_bar_h(c) - 6, cw - 20, msg);
         }
         if (menu) {
             void *tm = rdp(w, PW_TASKMENU);
             int cur = (tm != NULL && APP_TASKMENU_GetCursorPos != NULL) ? APP_TASKMENU_GetCursorPos(tm) : 0;
-            int hover = -1, ok = 1;
+            int hover = -1;
             EidosUiRect r[2];
 
             for (i = 0; i < 2; i++) {
-                fx = i;
-                fy = 0;
-                fw = cw;
-                fh = ch - ui_bar_h(c);
-                ok = ok && ui_app_window(c, "starter-answer-rect", &fx, &fy, &fw, &fh);
-                r[i].x = fx;
-                r[i].y = fy;
-                r[i].w = fw;
-                r[i].h = fh;
-                if (ok && (eidos_ui_hit(r[i]) & EIDOS_UI_HOVER)) {
+                t->starter_answer_rect(c, i, &r[i]);
+                if (eidos_ui_hit(r[i]) & EIDOS_UI_HOVER) {
                     hover = i;
                 }
             }
-            if (ok && r[0].y == r[1].y) {
+            if (r[0].y == r[1].y) {
                 /* side by side: left and right move the game's cursor too */
                 u32 k = eidos_ui_keys_pressed();
 
@@ -587,11 +572,9 @@ static void starter_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
                     eidos_ui_press(BW_KEY_DOWN, 2);
                 }
             }
-            for (i = 0; ok && i < 2; i++) {
-                UiPart answer = { r[i], hover >= 0 ? hover == i : cur == i, 0, 0, 0 };
-
-                ui_app_text(3, game_text(w, MSG_YES + (u32)i, i == 0 ? "YES" : "NO"));
-                (void)ui_part(c, "starter-answer", &answer);
+            for (i = 0; i < 2; i++) {
+                t->starter_answer(c, &r[i], game_text(w, MSG_YES + (u32)i, i == 0 ? "YES" : "NO"),
+                                  hover >= 0 ? hover == i : cur == i);
                 if (eidos_ui_hit(r[i]) & EIDOS_UI_CLICK) {
                     eidos_ui_tap(220, i == 0 ? 100 : 124, 3);
                 }
@@ -626,11 +609,10 @@ static void starter_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         }
     }
     if (msg[0] != '\0') {
-        /* over the case a theme may write the line its own way (x = 1) */
-        int fx = 1, fy = 0, fw = cw, fh = ch - ui_bar_h(c);
+        /* over the case a theme may write the line its own way */
+        const UiThemeOps *t = ui_theme_active();
 
-        ui_app_text(2, msg);
-        if (closeup || !ui_theme_active_has_frame() || !ui_app_window(c, "starter-ask", &fx, &fy, &fw, &fh)) {
+        if (closeup || t->starter_ask == NULL || !t->starter_ask(c, msg, 1)) {
             message_box(c, mx, ch - ui_bar_h(c) - 6, mw, msg);
         }
     }

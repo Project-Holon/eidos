@@ -110,7 +110,7 @@ static u32 mix16(u32 a, u32 b, int k)
 
 static int sheet_frame(EidosUiCtx *c, int x, int y, int w, int h)
 {
-    return ui_app_window(c, "sheet", &x, &y, &w, &h);
+    return ui_part_at(c, "sheet", x, y, w, h);
 }
 
 int ui_choice_list(EidosUiCtx *c, const EidosUiFrame *in, void *list_p, const void *win_p,

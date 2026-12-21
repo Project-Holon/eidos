@@ -300,9 +300,7 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             m.w += grow;
         }
     }
-    if (!ui_app_window(c, "options", &m.x, &m.y, &m.w, &m.h)) {
-        ui_panel(c, m.x, m.y, m.w, m.h, CUT_DEF, 10, 0x060E1Au, 0x103C5Au, 245);
-    }
+    (void)ui_window(c, "options", &m.x, &m.y, &m.w, &m.h, NULL);
     snprintf(title, sizeof title, "%s", ui_game_text(2, 29, 0)[0] != '\0' ? ui_game_text(2, 29, 0) : ui_tr("OPTIONS"));
     ui_header(c, m.x + 4, m.y + 4, m.w - 8, title, ui_tr(k_page_name[page]), NULL, UI_CYAN);
 

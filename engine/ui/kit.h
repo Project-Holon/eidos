@@ -104,11 +104,6 @@ int ui_bar_h(const EidosUiCtx *c);
 /* The ground of a bar of key hints a screen draws itself (x, y, w, h): 1
  * when the theme drew it, 0 for the screen to draw Kosmos's. */
 int ui_hint_ground(EidosUiCtx *c, int x, int y, int w, int h);
-/* A screen's window (app: "options", "save", ...): 1 when the theme drew it
- * (and its ground), and it may have moved the frame; 0 for the screen to
- * draw Kosmos's panel. */
-int ui_app_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h);
-
 /* A part of a screen the theme draws (a card, a plate, a cell): what the
  * screen asks for and what the theme answers. */
 typedef struct UiPart {
@@ -123,10 +118,36 @@ typedef struct UiPart {
  * drew it (and filled the answers), 0 for the screen to draw Kosmos's. */
 int ui_part(EidosUiCtx *c, const char *name, UiPart *p);
 
-/* Words a recipe hands the theme's hook (ui_app_window carries numbers
- * only): slot 0 to 3, kept until set again.  Never NULL when read. */
-void        ui_app_text(int slot, const char *utf8);
-const char *ui_app_text_get(int slot);
+/* The same for a part that is only a place: 1 when the theme drew it. */
+int ui_part_at(EidosUiCtx *c, const char *name, int x, int y, int w, int h);
+
+/* How Kosmos draws a window or a box: ui_panel's cut corners, colours and
+ * alpha, and a second panel two pixels inside it (NULL: none). */
+typedef struct UiWindowLook {
+    int cut, corner;
+    u32 fill, edge;
+    int a;
+    const struct UiWindowLook *inner;
+} UiWindowLook;
+
+/* The looks by name (theme.c): a screen names one and has no numbers of its
+ * own.  A look that depends on a state is filled in at the call. */
+extern const UiWindowLook ui_look_window;       /* a menu's window (NULL means this one) */
+extern const UiWindowLook ui_look_entry;        /* the naming screens and the Xtransceiver */
+extern const UiWindowLook ui_look_party;        /* the party and the summary */
+extern const UiWindowLook ui_look_shop, ui_look_catch, ui_look_card, ui_look_dex;
+extern const UiWindowLook ui_look_unfold;       /* a sheet that unfolds from the top bar */
+extern const UiWindowLook ui_look_trade_head, ui_look_card_row, ui_look_card_case, ui_look_summary_card,
+                          ui_look_dex_panel, ui_look_pc_detail, ui_look_pc_box, ui_look_press_start;
+
+/* The look alone, whatever the theme. */
+void ui_look_draw(EidosUiCtx *c, int x, int y, int w, int h, const UiWindowLook *look);
+/* A screen's window (app: "options", "save", ...): the theme's (1), which
+ * may move it, else Kosmos's in `look` (0; NULL: ui_look_window). */
+int ui_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h, const UiWindowLook *look);
+/* A box inside a screen, whose place stays: the same choice. */
+int ui_box(EidosUiCtx *c, const char *name, int x, int y, int w, int h, const UiWindowLook *look);
+
 /* 1 when the theme draws the screens' windows itself. */
 int ui_theme_active_has_frame(void);
 /* A bar of height h asked for at y: when it belongs on the bottom edge
@@ -370,6 +391,7 @@ int ui_mon_front_form_size(u16 species, u8 form, int shiny, int *w, int *h);
 #define UI_CUT_TR 2
 #define UI_CUT_BR 4
 #define UI_CUT_BL 8
+#define UI_CUT_DEF (UI_CUT_TL | UI_CUT_BR)     /* the interface's own pair */
 
 typedef struct UiTheme {    /* one app's colours                          */
     u32 accent;             /* rules, selected outline                    */

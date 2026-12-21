@@ -172,9 +172,7 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
     compact = c->canvas->h - ui_bar_h(c) - 6 < 196;
     m = menu_modal_rect(c, 60, 260, 320, 80, compact ? 162 : 196, 220, compact ? 162 : 196);
-    if (!ui_app_window(c, "save", &m.x, &m.y, &m.w, &m.h)) {
-        ui_panel(c, m.x, m.y, m.w, m.h, CUT_DEF, 10, 0x060E1Au, 0x103C5Au, 245);
-    }
+    (void)ui_window(c, "save", &m.x, &m.y, &m.w, &m.h, NULL);
     ui_header(c, m.x + 4, m.y + 4, m.w - 8, ui_tr("SAVE"), NULL, NULL, UI_SKY);
 
     x = m.x + 10;
@@ -185,7 +183,7 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * the left of the picture */
         int px = m.x + m.w - 98, py = m.y + 30, pw = 90, ph = 96;
 
-        save_pic = ui_app_window(c, "save-pic", &px, &py, &pw, &ph);
+        save_pic = ui_part_at(c, "save-pic", px, py, pw, ph);
         if (save_pic) {
             void *me = gd != NULL && GAME_DATA_GetMyStatus != NULL ? GAME_DATA_GetMyStatus(gd) : NULL;
             int sex = me != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(me) == 1;

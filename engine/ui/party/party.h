@@ -193,7 +193,7 @@ static inline int fit_scale(int w, int room)
 
 static inline void draw_modal(EidosUiCtx *c, int x, int y, int w, int h)
 {
-    ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 9, UI_BODY, UI_NAVY2, 240);
+    ui_look_draw(c, x, y, w, h, &ui_look_party);
 }
 
 /* Footer: the key hints; each is a button. */

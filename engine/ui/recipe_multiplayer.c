@@ -1201,9 +1201,7 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (mh > 330) mh = 330;
     mx = (cw - mw) / 2;
     my = (ch - ui_bar_h(c) - mh) / 2;
-    if (!ui_app_window(c, "multiplayer", &mx, &my, &mw, &mh)) {
-        ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, 0x060E1Au, 0x103C5Au, 245);
-    }
+    (void)ui_window(c, "multiplayer", &mx, &my, &mw, &mh, NULL);
     if (in_game) {
         const char *game = bw_mp_game();
 

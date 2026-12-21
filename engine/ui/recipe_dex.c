@@ -431,26 +431,16 @@ static void dex_modal_titled(EidosUiCtx *c, DexLayout *L, const char *title, con
     if (L->dev) {
         /* the device; its second screen's head when it is open (sub NULL:
          * no head) */
-        int x = g_open, y = 0, w = 0, h = 0;
-
-        (void)ui_app_window(c, "dex", &x, &y, &w, &h);
+        if (ui_theme_active()->dex_device != NULL) {
+            ui_theme_active()->dex_device(c, g_open);
+        }
         if (g_open >= 256 && sub != NULL) {
-            int hx = L->s2.x, hy = L->s2.y, hw = L->s2.w, hh = 22;
-
-            (void)ui_app_window(c, "dex-head", &hx, &hy, &hw, &hh);
+            (void)ui_part_at(c, "dex-head", L->s2.x, L->s2.y, L->s2.w, 22);
             ui_header(c, L->s2.x, L->s2.y, L->s2.w, sub, "", right, UI_DEX);
         }
         return;
     }
-    {
-        int x = L->mx, y = L->my, w = L->mw, h = L->mh;
-
-        if (!ui_app_window(c, "dex", &x, &y, &w, &h)) {
-            ui_panel(c, L->mx, L->my, L->mw, L->mh, UI_CUT_TL | UI_CUT_BR, 9, DEX_PANEL, UI_DEX2, 246);
-            ui_panel(c, L->mx + 2, L->my + 2, L->mw - 4, L->mh - 4, UI_CUT_TL | UI_CUT_BR, 8,
-                     DEX_PANEL, UI_DEX3, 255);
-        }
-    }
+    (void)ui_box(c, "dex", L->mx, L->my, L->mw, L->mh, &ui_look_dex);
     ui_header(c, L->mx + 4, L->my + 4, L->mw - 8, title, sub, right, UI_DEX);
 }
 
@@ -536,13 +526,11 @@ static void dex_row(EidosUiCtx *c, int x, int y, int w, int h, int number, int s
     const UiImage *ic;
 
     {
-        int fx = x, fy = y, fw = w, fh = h;
+        const UiWindowLook look = { UI_CUT_DEF, 4, fill, edge, 255, NULL };
+        int fy = y, fw = w, fh = h;
 
-        if (!ui_app_window(c, selected ? "dex-row-sel" : hover ? "dex-row-hot" : "dex-row", &fx, &fy, &fw, &fh)) {
-            ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 4, fill, edge, 255);
-        } else {
-            x = fx;                     /* a theme's chosen row may stand apart */
-        }
+        /* (a theme's chosen row may stand apart: its x moves) */
+        (void)ui_window(c, selected ? "dex-row-sel" : hover ? "dex-row-hot" : "dex-row", &x, &fy, &fw, &fh, &look);
     }
     if (state == 2) {
         u8 st = 0;
@@ -641,13 +629,7 @@ static void dex_species_panel(EidosUiCtx *c, const DexNow *v,
     int t1 = UI_TYPE_UNKNOWN, t2 = UI_TYPE_UNKNOWN, tx, ty = y + 6, ih = 15, py, ph, shiny, form = shown_form(v, species, &shiny);
     int name_x, tags;
 
-    {
-        int fx = x, fy = y, fw = w, fh = h;
-
-        if (!ui_app_window(c, "dex-panel", &fx, &fy, &fw, &fh)) {
-            ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 6, DEX_PANEL2, UI_DEX2, 255);
-        }
-    }
+    (void)ui_box(c, "dex-panel", x, y, w, h, &ui_look_dex_panel);
     num3(s, number);
     ui_text(c, x + 8, y + 5, s, UI_PINK, UI_EDGE, UI_FONT_LARGE, 1);
     if (state != 0 && msg_get(MSG_NAME, (u32)species, name, sizeof(name)) > 0) {
@@ -697,11 +679,7 @@ static void dex_face(EidosUiCtx *c, const EidosUiRect *r, int species, int numbe
     char s[8], name[64], cat[64], ht[40], wt[40];
     int t1 = UI_TYPE_UNKNOWN, t2 = UI_TYPE_UNKNOWN, ih = 15, x = r->x, y = r->y, w = r->w, h = r->h, py, ph;
 
-    {
-        int fx = x, fy = y, fw = w, fh = h;
-
-        (void)ui_app_window(c, "dex-panel", &fx, &fy, &fw, &fh);
-    }
+    (void)ui_part_at(c, "dex-panel", x, y, w, h);
     num3(s, number);
     ui_text(c, x + 8, y + 5, s, UI_PINK, UI_EDGE, UI_FONT_LARGE, 1);
     if (state != 0 && msg_get(MSG_NAME, (u32)species, name, sizeof(name)) > 0) {
@@ -1191,9 +1169,7 @@ static void wrap_fit(void *user, const char *start, int len)
 #define SECT_HEAD 13
 static void dex_sect(EidosUiCtx *c, const char *id, const char *label, int x, int y, int w, int h)
 {
-    int fx = x, fy = y, fw = w, fh = h;
-
-    (void)ui_app_window(c, id, &fx, &fy, &fw, &fh);
+    (void)ui_part_at(c, id, x, y, w, h);
     ui_text(c, x + 18, y + ui_text_y(SECT_HEAD, UI_FONT_SMALL), label, UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
 }
 
@@ -1801,13 +1777,12 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     if (L.dev) {
         /* the device: the game's title on the second screen's head; on the
          * first a search glass and the game's prompt */
-        int hx = L.s2.x, hy = L.s2.y, hw = L.s2.w, hh = 22;
         int gx = L.s1.x + L.s1.w / 2, gy = L.s1.y + L.s1.h * 36 / 100, r = ui_clamp(L.s1.h / 8, 16, 34), k;
         u32 state = rd32(sw, 0x10);
         const void *pwin = zs_win(sw, state == 7 || state == 8 ? 15 : 1);
         int pw2 = 0, ph2 = 0;
 
-        (void)ui_app_window(c, "dex-head", &hx, &hy, &hw, &hh);
+        (void)ui_part_at(c, "dex-head", L.s2.x, L.s2.y, L.s2.w, 22);
         if (ui_letters(NULL, zs_win(sw, 0), 0, 0, 0, 0, &bw, &bh)) {
             ui_letters(c, zs_win(sw, 0), L.s2.x + 6, L.s2.y + (24 - bh) / 2, UI_WHITE, UI_DEX3, NULL, NULL);
         }

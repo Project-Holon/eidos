@@ -83,9 +83,7 @@ static void wireless_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
     }
 
     m = menu_modal_rect(c, 62, 280, 380, 0, 157, 157, 157);
-    if (!ui_app_window(c, "wireless", &m.x, &m.y, &m.w, &m.h)) {
-        ui_panel(c, m.x, m.y, m.w, m.h, CUT_DEF, 10, 0x060E1Au, 0x103C5Au, 245);
-    }
+    (void)ui_window(c, "wireless", &m.x, &m.y, &m.w, &m.h, NULL);
     ui_header(c, m.x + 4, m.y + 4, m.w - 8, ui_tr("WIRELESS"), NULL, NULL, UI_CYAN);
 
     /* the two tiles */
@@ -111,9 +109,9 @@ static void wireless_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
                  on ? tiles[i].accent : UI_EDGE, 250);
         {
             /* the tile's colour at its left; a theme whose tile has a leaning edge draws it along that edge */
-            int sx = rr.x, sy = rr.y, sw = (int)(off ? 0x606060u : tiles[i].accent), sh = rr.h;
+            UiPart strip = { rr, 0, off ? 0x606060u : tiles[i].accent, 0, 0 };
 
-            if (!ui_app_window(c, "tile-strip", &sx, &sy, &sw, &sh)) {
+            if (!ui_part(c, "tile-strip", &strip)) {
                 ui_fill(c, rr.x + 6, rr.y + 8, 4, rr.h - 16, off ? UI_EDGE2 : tiles[i].accent, 255);
             }
         }

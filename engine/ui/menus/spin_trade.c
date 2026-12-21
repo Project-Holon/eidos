@@ -156,8 +156,7 @@ static void lobby_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (my < 4) {
         my = 4;
     }
-    g_menu_in_app = "union-lobby";
-    menu_in_window(c, mx, my, mw, mh, title);
+    menu_in_window(c, "union-lobby", mx, my, mw, mh, title);
     /* the members, as the game prints them */
     in_panel(c, mx + 10, my + IN_HEAD, 170, mh - IN_HEAD - 10);
     if (members != NULL) {

@@ -357,80 +357,56 @@ int field_cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
     lit[2] = wireless_lit;
     lit[3] = power;
     g_cgear_drop_bottom = 0;
-    if (ui_theme_active_has_frame() && g_field_cgear_btn_x >= 0) {
+    if (ui_theme_active()->cgear_sheet != NULL && g_field_cgear_btn_x >= 0) {
         /* a theme's own sheet: a list of rows from the C-GEAR button */
-        int fx = g_field_cgear_btn_x, fy = top, fw = CG_TILES, fh = small_button_w("C-GEAR", NULL);
+        const UiThemeOps *t = ui_theme_active();
 
-        if (ui_app_window(c, "cgear-sheet", &fx, &fy, &fw, &fh)) {
-            g_cgear_plain = fh == 1;
-            for (i = 0; i < CG_TILES; i++) {
-                EidosUiRect r;
-                int rx = i, ry = 0, rw = 0, rh = 0, tx = i, ty, slant, dark, st, k, own_mark;
-                u32 col = k_cg[i].colour;
-                u32 ink;
+        g_cgear_plain = t->cgear_sheet(c, g_field_cgear_btn_x, top, small_button_w("C-GEAR", NULL), CG_TILES);
+        for (i = 0; i < CG_TILES; i++) {
+            UiPart row = { { 0, 0, 0, 0 }, 0, 0, 0, 0 };
+            EidosUiRect r;
+            int st, tx, ty, own_mark;
+            u32 col = k_cg[i].colour, ink;
 
-                if (!ui_app_window(c, "cgear-row-rect", &rx, &ry, &rw, &rh)) {
-                    break;
-                }
-                r.x = rx;
-                r.y = ry;
-                r.w = rw;
-                r.h = rh;
-                if (ry + rh + 2 > g_cgear_drop_bottom) {
-                    g_cgear_drop_bottom = ry + rh + 2;
-                }
-                st = off[i] ? 0 : eidos_ui_hit(r);
-                ty = (st & EIDOS_UI_HOVER) != 0;
-                /* (in: w the tile's colour (0: it has no mark), h its state: 0 not there, 1 off, 2 on.
-                 * A theme that draws the mark itself answers a slant of -1: upright words, no strip.) */
-                slant = (int)col;
-                dark = off[i] ? 0 : lit[i] ? 2 : 1;
-                (void)ui_app_window(c, "cgear-row", &tx, &ty, &slant, &dark);
-                own_mark = slant < 0;
-                if (own_mark) {
-                    slant = 0;
-                }
-                for (k = 2; col != 0 && !own_mark && k < rh - 6; k++) {     /* the tile's colour, along the row's slant */
-                    ui_fill(c, tx - 7 + k * slant / 16, ty + k, 3, 1, UI_RAW(col), off[i] ? 90 : lit[i] ? 255 : 150);
-                }
-                ink = dark ? 0x181818u : off[i] ? 0x8A8A8Au : 0xF8F8F8u;
-                if (i < CG_STATE) {
-                    const char *status = i == 0 ? "Not available" : ((on >> i) & 1) ? "On" : "Off";
-
-                    ui_text(c, tx, ty, ui_tr(k_cg[i].name), UI_RAW(ink), dark ? -1 : (s32)UI_RAW(0x0C0C0Cu), UI_FONT_SMALL,
-                            1);
-                    ui_text(c, tx + 11 * slant / 16, ty + 11, ui_tr(status),
-                            UI_RAW(dark ? 0x505058u : off[i] ? 0x6A6A6Au : lit[i] ? col : 0xB0B0B0u), -1, UI_FONT_SMALL, 1);
-                } else {
-                    /* one line, in the middle of its row (a theme may make these rows shorter) */
-                    ui_text(c, tx, ry + ui_text_y(rh, UI_FONT_SMALL), ui_tr(k_cg[i].name), UI_RAW(ink),
-                            dark ? -1 : (s32)UI_RAW(0x0C0C0Cu), UI_FONT_SMALL, 1);
-                }
-                if (st & EIDOS_UI_CLICK) {
-                    cgear_tap(i);
-                    res = 1;
-                }
+            t->cgear_row_rect(c, i, &r);
+            if (r.y + r.h + 2 > g_cgear_drop_bottom) {
+                g_cgear_drop_bottom = r.y + r.h + 2;
             }
-            return res;
+            st = off[i] ? 0 : eidos_ui_hit(r);
+            own_mark = t->cgear_row(c, i, (st & EIDOS_UI_HOVER) != 0, col, off[i] ? 0 : lit[i] ? 2 : 1, &row);
+            tx = row.r.x;
+            ty = row.r.y;
+            if (col != 0 && !own_mark) {        /* the tile's colour at the words' left */
+                ui_fill(c, tx - 7, ty + 2, 3, r.h - 8, UI_RAW(col), off[i] ? 90 : lit[i] ? 255 : 150);
+            }
+            ink = row.light ? 0x181818u : off[i] ? 0x8A8A8Au : 0xF8F8F8u;
+            if (i < CG_STATE) {
+                const char *status = i == 0 ? "Not available" : ((on >> i) & 1) ? "On" : "Off";
+
+                ui_text(c, tx, ty, ui_tr(k_cg[i].name), UI_RAW(ink), row.light ? -1 : (s32)UI_RAW(0x0C0C0Cu),
+                        UI_FONT_SMALL, 1);
+                ui_text(c, tx, ty + 11, ui_tr(status),
+                        UI_RAW(row.light ? 0x505058u : off[i] ? 0x6A6A6Au : lit[i] ? col : 0xB0B0B0u), -1, UI_FONT_SMALL, 1);
+            } else {
+                /* one line, in the middle of its row (a theme may make these rows shorter) */
+                ui_text(c, tx, r.y + ui_text_y(r.h, UI_FONT_SMALL), ui_tr(k_cg[i].name), UI_RAW(ink),
+                        row.light ? -1 : (s32)UI_RAW(0x0C0C0Cu), UI_FONT_SMALL, 1);
+            }
+            if (st & EIDOS_UI_CLICK) {
+                cgear_tap(i);
+                res = 1;
+            }
         }
+        return res;
     }
     if (ui_theme_active_has_frame() && g_field_cgear_btn_x >= 0) {
         /* a theme: the drop hangs from the C-GEAR button, made of the bar */
-        int fx, fy, fw, fh;
-
         x0 = g_field_cgear_btn_x;
         if (x0 + w > cw - 4) {
             x0 = cw - 4 - w;
         }
         y0 = top;
-        fx = x0;
-        fy = y0;
-        fw = w;
-        fh = h;
-        themed = ui_app_window(c, "sheet", &fx, &fy, &fw, &fh);
-        if (themed && fy + fh + 2 > g_cgear_drop_bottom) {
-            g_cgear_drop_bottom = fy + fh + 2;
-        }
+        themed = ui_part_at(c, "sheet", x0, y0, w, h);
     }
     if (!ui_theme_active_has_frame() && g_field_cgear_btn_x >= 0) {
         /* Kosmos: the drop hangs from the C-GEAR button as well, and keeps

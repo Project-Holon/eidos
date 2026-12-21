@@ -293,8 +293,8 @@ extern const EidosUiRecipe menu_recipe_geonet;
 
 /* entree.c */
 int menu_sheet_tile_hit(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int lit);
-extern const char *g_menu_in_app;
-void menu_in_window(EidosUiCtx *c, int x, int y, int w, int h, const void *title_bmp);
+/* (app: the screen's name for the theme) */
+void menu_in_window(EidosUiCtx *c, const char *app, int x, int y, int w, int h, const void *title_bmp);
 int menu_in_tile(EidosUiCtx *c, int x, int y, int w, int h, int lit, int *dy);
 int menu_in_tile_words(EidosUiCtx *c, int x, int y, int w, int h, const void *bmp, const char *text,
                          int lit, int dim);

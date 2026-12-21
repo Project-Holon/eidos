@@ -850,17 +850,15 @@ int ui_tracker_run(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, int to
     mx = (cw - mw) / 2;
     my = top;
     {
-        int full = mh, shown, fx = mx, fy = my, fw = mw, fh, themed;
+        int full = mh, shown, themed;
         EidosUiRect saved;
 
         if (g_unfold < 8) {
             g_unfold++;
         }
         shown = full * g_unfold / 8;
-        fh = shown;
-        themed = ui_theme_active_has_frame() && ui_app_window(c, "sheet", &fx, &fy, &fw, &fh);
+        themed = ui_box(c, "sheet", mx, my, mw, shown, &ui_look_unfold);
         if (!themed) {
-            ui_panel(c, mx, my, mw, shown, UI_CUT_BL | UI_CUT_BR, 6, UI_BODY, UI_EDGE, 240);
             ui_fill(c, mx + 6, my + shown - 1, mw - 12, 1, UI_CYAN, 255);
         }
         ui_push(c, 0, 0, &saved);

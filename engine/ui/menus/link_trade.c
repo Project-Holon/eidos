@@ -666,8 +666,7 @@ static void ut_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (rdp(w, UT_PEER) != NULL && MYSTATUS_GetName != NULL) {
         (void)ui_utf8(MYSTATUS_GetName(rdp(w, UT_PEER)), 8, who, (int)sizeof who, 0);
     }
-    g_menu_in_app = "union-trade";
-    menu_in_window(c, mx, my, mw, mh, NULL);
+    menu_in_window(c, "union-trade", mx, my, mw, mh, NULL);
     if (ui_theme_active_has_frame()) {
         ui_header(c, mx + 3, my + 3, mw - 6, ui_tr("TRADE"), "", who, UI_SKY);     /* the theme's own head */
     } else {

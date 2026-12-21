@@ -127,9 +127,7 @@ static void kb_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (ph > 262) ph = 262;
     px = (cw - pw) / 2;
     py = (ch - ui_bar_h(c) - ph) / 2;
-    if (!ui_app_window(c, "namein", &px, &py, &pw, &ph)) {
-        ui_panel(c, px, py, pw, ph, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY, UI_EDGE2, 244);
-    }
+    (void)ui_window(c, "namein", &px, &py, &pw, &ph, &ui_look_entry);
     snprintf(cnt, sizeof cnt, "%d / %d", k->len, k->max);
     ui_header(c, px + HEAD_IN, py + HEAD_IN, pw - 2 * HEAD_IN, k->title, k->sub[0] != '\0' ? k->sub : NULL, cnt,
               acc);

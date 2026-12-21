@@ -33,18 +33,11 @@ void party_draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, i
     char nick[40], tmp[64];
     int nx, species = (int)pv(s->mon, P_SPECIES), form = (int)pv(s->mon, P_FORM);
     const UiImage *img;
-    int k, picx, picy, picw, ty, t1, t2, ry, column = 0;
+    int k, picx, picy, picw, ty, t1, t2, ry, column;
     int gender = gender_of(s->mon);
 
-    {
-        int fx = x, fy = y, fw = w, fh = h;
-
-        if (!ui_app_window(c, "summary-card", &fx, &fy, &fw, &fh)) {
-            ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_EDGE, 255);
-        } else {
-            column = 1;         /* a theme's column: its rows at its foot */
-        }
-    }
+    /* a theme's is a column: its rows at its foot */
+    column = ui_box(c, "summary-card", x, y, w, h, &ui_look_summary_card);
     mon_nick(s->mon, nick, (int)sizeof nick);
     ty = ui_text_y(16, UI_FONT_LARGE);
     nx = ui_text(c, x + 6, y + 3 + ty, nick, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);

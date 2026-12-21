@@ -73,9 +73,7 @@ static void survey_top_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame 
     mw = cw - 40 < 300 ? cw - 40 : 300;
     mx = (cw - mw) / 2;
     my = (ch - 17 - mh) / 2;
-    if (!ui_app_window(c, "survey", &mx, &my, &mw, &mh)) {
-        ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, 0x060E1Au, 0x103C5Au, 245);
-    }
+    (void)ui_window(c, "survey", &mx, &my, &mw, &mh, NULL);
     ui_text(c, mx + 12, my + 6, ui_tr("SURVEY RADAR"), 0x62BEFFu, 0x313131u, UI_FONT_SMALL, 1);
     ui_fill(c, mx + 10, my + 19, mw - 20, 1, 0x103C5Au, 255);
     eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_A);
@@ -153,7 +151,7 @@ static void survey_list_run(EidosUiCtx *c, const u8 *l)
         mx = (cw - mw) / 2;
         my = (ch - 17 - mh - 4 - bh) / 2;
         if (my < 4) my = 4;
-        menu_in_window(c, mx, my, mw, mh, label_bmp(rdp(labs, 0), 0));
+        menu_in_window(c, "entree", mx, my, mw, mh, label_bmp(rdp(labs, 0), 0));
         y = my + IN_HEAD + 6;
         ui_letters(c, t, mx + 14, y, IN_TITLE, IN_SHADOW, NULL, NULL);
         y += th + 8;
@@ -187,7 +185,7 @@ static void survey_list_run(EidosUiCtx *c, const u8 *l)
         mx = (cw - mw) / 2;
         my = (ch - 17 - mh - 4 - (bh > 0 ? bh : 44)) / 2;
         if (my < 4) my = 4;
-        menu_in_window(c, mx, my, mw, mh, label_bmp(rdp(labs, 0), 0));
+        menu_in_window(c, "entree", mx, my, mw, mh, label_bmp(rdp(labs, 0), 0));
         if (sel >= 0) {
             if (sel < first) first = sel;
             if (sel >= first + SL_ROWS) first = sel - SL_ROWS + 1;
@@ -357,8 +355,7 @@ static void survey_report_run(EidosUiCtx *c, const u8 *g, const EidosUiFrame *in
     const u8 *labs = g + 0x344;
     const void *b1 = label_bmp(rdp(labs, 4), 0), *b2 = label_bmp(rdp(labs, 8), 0);
 
-    g_menu_in_app = "survey";
-    menu_in_window(c, mx, my, mw, mh, label_bmp(rdp(labs, 0), 0));
+    menu_in_window(c, "survey", mx, my, mw, mh, label_bmp(rdp(labs, 0), 0));
     y = my + IN_HEAD;
     ui_letters(NULL, b1, 0, 0, 0, 0, &bw, &h1);
     ui_letters(NULL, b2, 0, 0, 0, 0, &bw, &h2);

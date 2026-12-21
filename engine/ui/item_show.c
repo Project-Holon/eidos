@@ -214,11 +214,9 @@ static void card_body(EidosUiCtx *c, int x, int y, int w, int a)
 
 static void card_well(EidosUiCtx *c, int x, int y, int size, int a)
 {
-    int fx = x, fy = y, fw = size, fh = size;
+    const UiWindowLook look = { UI_CUT_DEF, 4, UI_BODY2, HL, a, NULL };
 
-    if (!ui_app_window(c, "item-well", &fx, &fy, &fw, &fh)) {
-        ui_panel(c, x, y, size, size, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY2, HL, a);
-    }
+    (void)ui_box(c, "item-well", x, y, size, size, &look);
 }
 
 static void card_name(EidosUiCtx *c, int x, int y, const char *name)

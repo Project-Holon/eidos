@@ -567,9 +567,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     px = (cw - pw) / 2;
     py = (ch - ui_bar_h(c) - ph) / 2;
-    if (!ui_app_window(c, "namein", &px, &py, &pw, &ph)) {
-        ui_panel(c, px, py, pw, ph, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY, UI_EDGE2, 244);
-    }
+    (void)ui_window(c, "namein", &px, &py, &pw, &ph, &ui_look_entry);
     snprintf(cnt, sizeof(cnt), "%d / %d", s.len, s.maxlen);
     if (s.kind == 1 && ui_species_name != NULL
         && ui_species_name(s.species, mon, (int)sizeof mon) > 0 && mon[0] != '\0') {
@@ -1032,9 +1030,7 @@ static void xt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     ph = ui_min(ui_min(ch - ui_bar_h(c) - 12, 250), 22 + 6 + ui_max(shown, 3) * rowh + 2 * pad + 4);
     px = (cwid - pw) / 2;
     py = (ch - ui_bar_h(c) - ph) / 2;
-    if (!ui_app_window(c, "xtrans", &px, &py, &pw, &ph)) {
-        ui_panel(c, px, py, pw, ph, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY, UI_EDGE2, 244);
-    }
+    (void)ui_window(c, "xtrans", &px, &py, &pw, &ph, &ui_look_entry);
     snprintf(cnt, sizeof(cnt), ui_trf("%d nearby"), shown);
     ui_header(c, px + HEAD_IN, py + HEAD_IN, pw - 2 * HEAD_IN, ui_tr("XTRANSCEIVER"), NULL, cnt, UI_CYAN);
     x0 = px + pad;

@@ -141,9 +141,7 @@ static void *mg_work(void)
 
 static void mg_window(EidosUiCtx *c, int x, int y, int w, int h, const char *title, const char *right)
 {
-    if (!ui_app_window(c, "mystery", &x, &y, &w, &h)) {
-        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 10, MG_MBODY, MG_MEDGE, 245);
-    }
+    (void)ui_window(c, "mystery", &x, &y, &w, &h, NULL);
     ui_text(c, x + 12, y + 6, title, MG_TITLE, MG_SHADOW, UI_FONT_SMALL, 1);
     if (right != NULL) {
         ui_text(c, x + w - 12 - ui_text_w(right, UI_FONT_SMALL), y + 6, right, UI_GREY, MG_SHADOW,

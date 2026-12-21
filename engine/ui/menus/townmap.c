@@ -95,8 +95,7 @@ static void townmap_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     mx = (cw - mw) / 2;
     my = (ch - 17 - mh) / 2;
     if (my < 2) my = 2;
-    g_menu_in_app = "townmap";
-    menu_in_window(c, mx, my, mw, mh, win_bmp_of(rdp(w, 0xC4)));
+    menu_in_window(c, "townmap", mx, my, mw, mh, win_bmp_of(rdp(w, 0xC4)));
     /* the game's map */
     ui_panel(c, mx + 10, my + IN_HEAD, mapw + 4, maph + 4, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY2, UI_EDGE, 255);
     map = townmap_picture(w);

@@ -362,6 +362,14 @@ enum { UI_ROT_ICONS, UI_ROT_STACK, UI_ROT_TABS };
  *   UI_GIM_BETWEEN  a button between the Pokemon's plate and the moves. */
 enum { UI_GIM_SIDE, UI_GIM_PLATE, UI_GIM_BETWEEN };
 
+/* The picked starter's stage (UiThemeOps.starter_stage). */
+typedef struct UiStarterStage {
+    u32 rgb;                /* in: the Pokemon's colour */
+    int type;               /* in: its first type */
+    int pic_w, pic_h;       /* in: its picture's size */
+    int x, foot, scale;     /* out: its middle, its feet, its scale (1 to 4) */
+} UiStarterStage;
+
 typedef struct UiThemeOps {
     const char *id;         /* settings.ini's value, lower case, no spaces */
     const char *name;       /* shown in Settings                            */
@@ -473,6 +481,26 @@ typedef struct UiThemeOps {
     /* The Pokedex as a device of two screens: where screen 1 (the entry)
      * or 2 (the list and the header) is, in *r; 0 or NULL: one window. */
     int (*dex_screen)(EidosUiCtx *c, int screen, EidosUiRect *r);
+    /* That device drawn (open: 0 closed, 200 slid out, 256 its screens on). */
+    void (*dex_device)(EidosUiCtx *c, int open);
+    /* The C-Gear's rows under its button (x, y: the sheet's place under it,
+     * button_w wide): the sheet's ground, 1 when it is one piece with the
+     * button; a row's place; and the row: hover, its tile's colour (0: it
+     * has none), its state (0 not there, 1 off, 2 on).  It answers where the
+     * words start (out->r.x and y) and out->light, and 1 when it drew the
+     * colour's mark itself.  All three, or NULL: Kosmos's tiles. */
+    int (*cgear_sheet)(EidosUiCtx *c, int x, int y, int button_w, int rows);
+    void (*cgear_row_rect)(EidosUiCtx *c, int row, EidosUiRect *r);
+    int (*cgear_row)(EidosUiCtx *c, int row, int hover, u32 colour, int state, UiPart *out);
+    /* The choice of the starter (recipe_starter.c): the ground the picked
+     * Pokemon stands on; its caption (the game's line, its name); the
+     * question (over_case: none is picked yet), 0 for Kosmos's message box;
+     * its two answers' places, and an answer.  All, or NULL: Kosmos's. */
+    void (*starter_stage)(EidosUiCtx *c, UiStarterStage *s);
+    void (*starter_caption)(EidosUiCtx *c, const char *line, const char *name);
+    int (*starter_ask)(EidosUiCtx *c, const char *question, int over_case);
+    void (*starter_answer_rect)(EidosUiCtx *c, int n, EidosUiRect *r);
+    void (*starter_answer)(EidosUiCtx *c, const EidosUiRect *r, const char *label, int lit);
     /* The Pokedex's counts, for a theme that shows them on its device (the
      * seen, the owned, and the regional dex's owned of its whole; all 0 on
      * the lid, before the counts); NULL: the screen writes them itself. */
