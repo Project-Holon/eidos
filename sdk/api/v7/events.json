@@ -5177,6 +5177,100 @@
           "c_type": "u8"
         }
       ]
+    },
+    {
+      "id": 134,
+      "name": "battle.code",
+      "category": "progress",
+      "since": 7,
+      "refusable": false,
+      "struct": "EidosBattleCode",
+      "c_struct": "BwBattleCode",
+      "size": 24,
+      "doc": "A battle event reached a move, an ability or a held item whose battle code is a mod's (docs/battle-code.md).",
+      "details": "The mod's handler table line names the id with `code` and the points it answers (`300 = code entry turn_end`); the event goes to that mod only, the mod whose line it is.  A field or side effect a mod added with battle_field_add answers the same way, with `kind` EIDOS_BC_FIELD or EIDOS_BC_SIDE. During the handler the battle_* services read and change the event's values (EIDOS_BVAR_*) and queue effects the game shows with its own text and animation, in the order they are called.",
+      "where": "a code row of the id's factor, at each battle event its line names (`BTL_EVENT_DispatchToFactors`, `stubs/ov/patch_ov093_btl_event.c`), or a mod's own field or side effect",
+      "refuse": null,
+      "modify": "the event's values, through the `battle_*` services",
+      "fields": [
+        {
+          "name": "mon",
+          "type": "EidosMonRef",
+          "offset": 8,
+          "size": 8,
+          "count": null,
+          "writable": false,
+          "rule_name": "mon",
+          "doc": "the Pokemon the move, ability or item belongs to",
+          "c_type": "BwMonRef"
+        },
+        {
+          "name": "point",
+          "type": "uint16_t",
+          "offset": 16,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "point",
+          "doc": "the battle event, `EIDOS_BC_*`",
+          "c_type": "u16"
+        },
+        {
+          "name": "id",
+          "type": "uint16_t",
+          "offset": 18,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "id",
+          "doc": "the move, ability or item, or the effect's id",
+          "c_type": "u16"
+        },
+        {
+          "name": "kind",
+          "type": "uint8_t",
+          "offset": 20,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "kind",
+          "doc": "0 move, 1 field effect, 2 side effect, 4 ability, 5 item",
+          "c_type": "u8"
+        },
+        {
+          "name": "owner",
+          "type": "uint8_t",
+          "offset": 21,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "owner",
+          "doc": "the Pokemon's battle id, 0 to 23",
+          "c_type": "u8"
+        },
+        {
+          "name": "side",
+          "type": "uint8_t",
+          "offset": 22,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "side",
+          "doc": "a side effect's side, else 0",
+          "c_type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "uint8_t",
+          "offset": 23,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "pad",
+          "doc": "",
+          "c_type": "u8"
+        }
+      ]
     }
   ]
 }

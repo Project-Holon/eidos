@@ -58,8 +58,8 @@
  * The hash of the frozen surface on each layout the port is built at.
  *
  *   pointers  hash
- *   4         0xB18EE767u  the number in sdk/mod_api.h
- *   8         0xDED21191u
+ *   4         0x1914F503u  the number in sdk/mod_api.h
+ *   8         0x0ECA75ECu
  *
  * The 32-bit one is the number the header carries.  The other is the same
  * surface on the other layout: the three tables hold host pointers, so
@@ -68,11 +68,11 @@
  */
 static unsigned int expected_hash(void)
 {
-    return (sizeof(void *) == 4) ? 0xB18EE767u : 0xDED21191u;
+    return (sizeof(void *) == 4) ? 0x1914F503u : 0x0ECA75ECu;
 }
 
 /* The number in sdk/mod_api.h: the frozen one, the 32-bit hash. */
-#define BW_SURFACE_HASH_FROZEN 0xB18EE767u
+#define BW_SURFACE_HASH_FROZEN 0x1914F503u
 
 /* The running hash. */
 static unsigned int h;
@@ -392,6 +392,28 @@ int main(void)
     PL(BwAp, F(BwAp, kind), F(BwAp, size), F(BwAp, ticket), F(BwAp, pad));
     PL(BwMoveKnown, F(BwMoveKnown, slot), F(BwMoveKnown, site), F(BwMoveKnown, species), F(BwMoveKnown, move),
        F(BwMoveKnown, known), F(BwMoveKnown, pad));
+    /* Version 7: battle code (docs/battle-code.md), its id, its kinds, its
+     * events and the keys of the values it reads and sets. */
+    PL(BwBattleCode, F(BwBattleCode, mon), F(BwBattleCode, point), F(BwBattleCode, id), F(BwBattleCode, kind),
+       F(BwBattleCode, owner), F(BwBattleCode, side), F(BwBattleCode, pad));
+#define EN(n) do { str(#n); num((unsigned long)(n)); } while (0)
+    EN(BW_EVENT_BATTLE_CODE);
+    EN(BW_BC_MOVE); EN(BW_BC_FIELD); EN(BW_BC_SIDE); EN(BW_BC_ABILITY); EN(BW_BC_ITEM);
+    EN(BW_BC_PRIORITY); EN(BW_BC_SPEED); EN(BW_BC_ACCURACY); EN(BW_BC_HIT_COUNT); EN(BW_BC_CRITICAL);
+    EN(BW_BC_POWER); EN(BW_BC_POWER_RATIO); EN(BW_BC_ATTACK_STAT); EN(BW_BC_DEFENSE_STAT); EN(BW_BC_AFFINITY);
+    EN(BW_BC_SAME_TYPE); EN(BW_BC_HIT); EN(BW_BC_FIXED_DAMAGE); EN(BW_BC_DAMAGE_RATIO); EN(BW_BC_DAMAGED);
+    EN(BW_BC_DAMAGE_DEALT); EN(BW_BC_SWITCH_OUT); EN(BW_BC_ENTRY); EN(BW_BC_STAT_BLOCK); EN(BW_BC_STAT_CHANGED);
+    EN(BW_BC_STATUS_BLOCK); EN(BW_BC_STATUS_ADDED); EN(BW_BC_FLINCH_CHANCE); EN(BW_BC_ITEM_USE); EN(BW_BC_ENDURE);
+    EN(BW_BC_TURN_END); EN(BW_BC_TURN_END_LATE); EN(BW_BC_TURN_FORMS); EN(BW_BC_MOVE_USED); EN(BW_BC_MOVE_DONE);
+    EN(BW_BC_STATUS_MOVE); EN(BW_BC_STATUS_MOVE_ALL); EN(BW_BC_MOVE_TYPE); EN(BW_BC_LEAVE);
+    EN(BW_BVAR_POKE); EN(BW_BVAR_ATTACKER); EN(BW_BVAR_DEFENDER); EN(BW_BVAR_DEFENDER_COUNT); EN(BW_BVAR_TARGET);
+    EN(BW_BVAR_MOVE); EN(BW_BVAR_DEFENDER_TYPE); EN(BW_BVAR_MOVE_TYPE); EN(BW_BVAR_PRIORITY); EN(BW_BVAR_CATEGORY);
+    EN(BW_BVAR_STATUS); EN(BW_BVAR_STATUS_TURNS); EN(BW_BVAR_STAT); EN(BW_BVAR_STAGES); EN(BW_BVAR_EFFECT_CHANCE);
+    EN(BW_BVAR_HIT_COUNT); EN(BW_BVAR_ACCURACY); EN(BW_BVAR_CRIT_RANK); EN(BW_BVAR_NEW_ITEM); EN(BW_BVAR_POWER);
+    EN(BW_BVAR_POWER_RATIO); EN(BW_BVAR_DAMAGE); EN(BW_BVAR_RATIO); EN(BW_BVAR_FIXED_DAMAGE); EN(BW_BVAR_AFFINITY);
+    EN(BW_BVAR_WEATHER); EN(BW_BVAR_ENDURE); EN(BW_BVAR_FAIL); EN(BW_BVAR_BLOCK); EN(BW_BVAR_SAME_TYPE);
+    EN(BW_BVAR_CRITICAL); EN(BW_BVAR_SUBSTITUTE); EN(BW_BVAR_IMMUNITY_OFF); EN(BW_BVAR_RESULT);
+#undef EN
 #undef PL
 #undef PL0
 #undef F
@@ -471,6 +493,10 @@ int main(void)
     V(web_request); V(web_read); V(time_utc); V(ticks_ms); V(game_hash);
     V(popup); V(setting_show); V(setting_set_text); V(hardcore_allowed);
     V(string_get); V(string_language); V(confirm_ask); V(script_command); V(slot_original);
+    V(battle_var); V(battle_var_set); V(battle_var_mul); V(battle_mon); V(battle_banner); V(battle_line);
+    V(battle_heal); V(battle_damage); V(battle_stat); V(battle_status); V(battle_cure); V(battle_types);
+    V(battle_weather_set); V(battle_flinch); V(battle_counter); V(battle_item); V(battle_work); V(battle_work_set);
+    V(battle_field_add); V(battle_field_remove);
 #undef V
 
     /* Version 6: the type chart the type_chart calls take. */

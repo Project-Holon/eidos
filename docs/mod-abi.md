@@ -359,7 +359,9 @@ The version moves when the surface moves.
   `BW_SHINY_*` (a shiny lock lifted or set) and `shiny_odds` (1 in N); and five more raw-hook rows:
   `POKE_TOOL_Create`, `POKE_TOOL_SetupPartyParamEx`,
   `POKE_TOOL_GetPartyValue`, `POKE_TOOL_SetPartyValue` and
-  `TR_TOOL_BuildParty`.
+  `TR_TOOL_BuildParty`. Battle code (`docs/battle-code.md`): the event
+  `BW_EVENT_BATTLE_CODE` with `BwBattleCode`, the enums `BW_BC_*` and
+  `BW_BVAR_*`, and the services `battle_var` to `battle_field_remove`.
   Version 7 is open: `sdk/api/v7` is the current description.
 
 The number cannot be forgotten. A test recomputes the hash of the surface out
@@ -393,8 +395,8 @@ width and the hash follows it: the number beside the version number is the
 
 | Pointers | Hash |
 |---|---|
-| 32-bit | 0xB18EE767 (the number in `sdk/mod_api.h`) |
-| 64-bit | 0xDED21191 |
+| 32-bit | 0x1914F503 (the number in `sdk/mod_api.h`) |
+| 64-bit | 0x0ECA75EC |
 
 The payload structs, the ids and the enums hold no pointer and hash the
 same everywhere.

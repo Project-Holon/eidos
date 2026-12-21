@@ -491,6 +491,50 @@ int main(void)
     remove(T_DIR "/shiny_odds.rule");
     remove(T_DIR "/item_source.rule");
 
+    printf("battle code\n");
+    BW_REQUIRE("the battle code rules are written",
+               write_rule(T_DIR, "code.rule",
+                   "language 1\n"
+                   "rule blaze on battle.code\n"
+                   "    when event.point == 56 && event.kind == 4\n"
+                   "    do set battle_ratio[53] 6144\n"
+                   "    do battle heal event.owner 20\n"
+                   "    do battle stat event.owner, 1, -1\n"
+                   "    do battle field_add 1 0 900 turn_end entry\n"
+                   "    do set battle_work[0] battle_work[0] + 1\n") == 0 &&
+               write_rule(T_DIR, "code_elsewhere.rule",
+                   "language 1\n"
+                   "rule elsewhere on item.add\n"
+                   "    do battle heal 0 20\n") == 0 &&
+               write_rule(T_DIR, "code_verb.rule",
+                   "language 1\n"
+                   "rule verb on battle.code\n"
+                   "    do battle explode 0 20\n") == 0 &&
+               write_rule(T_DIR, "code_points.rule",
+                   "language 1\n"
+                   "rule points on battle.code\n"
+                   "    do battle field_add 1 0 900\n") == 0 &&
+               write_rule(T_DIR, "code_count.rule",
+                   "language 1\n"
+                   "rule count on battle.code\n"
+                   "    do battle stat 0 1\n") == 0);
+    bw_mod_rule_reset();
+    BW_CHECK_EQ("battle.code binds with its actions",
+                bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code.rule", T_NS, T_LABEL), 0);
+    BW_CHECK_EQ("'battle' is battle.code's only",
+                bw_mod_rule_bind(BW_EVENT_ITEM_ADD, T_DIR "/code_elsewhere.rule", T_NS, T_LABEL), -1);
+    BW_CHECK_EQ("a verb that is none",
+                bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_verb.rule", T_NS, T_LABEL), -1);
+    BW_CHECK_EQ("field_add names its events",
+                bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_points.rule", T_NS, T_LABEL), -1);
+    BW_CHECK_EQ("a verb's values are counted",
+                bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_count.rule", T_NS, T_LABEL), -1);
+    remove(T_DIR "/code.rule");
+    remove(T_DIR "/code_elsewhere.rule");
+    remove(T_DIR "/code_verb.rule");
+    remove(T_DIR "/code_points.rule");
+    remove(T_DIR "/code_count.rule");
+
     printf("the reset\n");
     bw_mod_rule_reset();
     BW_CHECK_EQ("no rule is bound", (long)bw_mod_rule_count(kind), 0);

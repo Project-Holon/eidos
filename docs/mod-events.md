@@ -365,6 +365,17 @@ Dynamax, Terastallization and a mod's own kinds.
   fastest Pokemon's event comes first.
 - Mega Evolution lasts to the battle's end, so it has no `battle.gimmick_end`.
 
+Battle code (`docs/battle-code.md`): a move, ability or item with a `code`
+part in its handler table line.
+
+| Event | Game function | Region | Refuse | Modify |
+|---|---|---|---|---|
+| `battle.code` | a code row of the id's factor, at each battle event its line names (`BTL_EVENT_DispatchToFactors`, `stubs/ov/patch_ov093_btl_event.c`), or a mod's own field or side effect | port | - | the event's values, through the `battle_*` services |
+
+- `battle.code` reaches only the mod whose table line it is: its handlers
+  and its rules. An event fired from inside its handler reaches every mod
+  as usual.
+
 ### What the builders fill, and what they cannot
 
 A builder fills the payload from what the bound call carries, plus the game's

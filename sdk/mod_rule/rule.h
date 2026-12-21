@@ -248,7 +248,8 @@ enum {
     BW_RULE_ACT_BOX,        /* box <mon or party position> <box> */
     BW_RULE_ACT_WITHDRAW,   /* withdraw <box> <slot> */
     BW_RULE_ACT_GIFT,       /* gift "<card file>" */
-    BW_RULE_ACT_ASK         /* ask <text> [<tag>] */
+    BW_RULE_ACT_ASK,        /* ask <text> [<tag>] */
+    BW_RULE_ACT_BATTLE      /* battle <verb> <values> (docs/battle-code.md) */
 };
 
 /* The kinds of a target. */
@@ -376,7 +377,29 @@ typedef struct BwRuleAction {
     u16         sub;     /* the subscript, or BW_RULE_NO_NODE */
     const char *cell;    /* the cell's name */
     const u8   *card;    /* gift: the card file's bytes, kept by the rule */
+    u16         third;   /* battle: the third value, or BW_RULE_NO_NODE */
+    u8          verb;    /* battle: BW_RULE_BV_* */
+    u8          npoints; /* battle field_add: the events it answers */
+    const u16  *points;  /*   (kept by the rule) */
 } BwRuleAction;
+
+/* The verbs of the battle action: each one of the battle services. */
+enum {
+    BW_RULE_BV_HEAL = 0,    /* heal <battle id> <hp> */
+    BW_RULE_BV_DAMAGE,      /* damage <battle id> <hp> */
+    BW_RULE_BV_STAT,        /* stat <battle id> <stat> <stages> */
+    BW_RULE_BV_STATUS,      /* status <battle id> <status> <turns> */
+    BW_RULE_BV_CURE,        /* cure <battle id> <status> */
+    BW_RULE_BV_TYPES,       /* types <battle id> <type> <type> */
+    BW_RULE_BV_WEATHER,     /* weather <weather> <turns> */
+    BW_RULE_BV_FLINCH,      /* flinch <battle id> <chance> */
+    BW_RULE_BV_COUNTER,     /* counter <battle id> <counter> <value> */
+    BW_RULE_BV_ITEM,        /* item <battle id> <item> */
+    BW_RULE_BV_LINE,        /* line <set> <line> <battle id> */
+    BW_RULE_BV_BANNER,      /* banner <battle id> <show> */
+    BW_RULE_BV_FIELD_ADD,   /* field_add <kind> <side> <id> <event names> */
+    BW_RULE_BV_FIELD_REMOVE /* field_remove <kind> <side> <id> */
+};
 
 /* One bound rule. */
 typedef struct BwRule {

@@ -172,6 +172,14 @@
   "hook POKE_TOOL_SetupPartyParamEx": "0.2.14",
   "hook POKE_TOOL_GetPartyValue": "0.2.14",
   "hook POKE_TOOL_SetPartyValue": "0.2.14",
-  "hook TR_TOOL_BuildParty": "0.2.14"
+  "hook TR_TOOL_BuildParty": "0.2.14",
+  "event battle.code": "0.2.14",
+  "api battle code services": "0.2.14",
+  "tables/ability_handlers.txt code": "0.2.14",
+  "tables/move_handlers.txt code": "0.2.14",
+  "tables/item_handlers.txt code": "0.2.14",
+  "rules battle.code": "0.2.14",
+  "rules battle action": "0.2.14",
+  "rules battle_value": "0.2.14"
  }
 }

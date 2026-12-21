@@ -3175,6 +3175,39 @@ int bw_mod_battle_gimmick(void *flow, void *poke, u32 kind, u32 *value, int endi
     return ending ? 0 : refused;
 }
 
+/*
+ * battle.code (docs/battle-code.md): fired by a code row of a move, an
+ * ability or an item, or by a mod's own field or side effect
+ * (sdk/battle_code.c), to the one mod whose code it is: `owner` its code
+ * slot + 1 (0 for a mod with rules only), `ns` its namespace.  `poke` is
+ * the Pokemon whose code runs, `battle_id` its number in the battle.
+ */
+int bw_mod_battle_code(void *flow, void *poke, u32 battle_id, u32 point, u32 kind, u32 id, u32 side,
+                       u32 owner, const char *ns)
+{
+    const BwPortFlowHead *head = (const BwPortFlowHead *)flow;
+    BwEventPayload p;
+
+    memset(&p, 0, sizeof p);
+    fill_battle_ref(&p.battle_code.mon, (struct BtlPokeParam *)poke,
+                    head != NULL ? (struct BtlMain *)head->mainModule : NULL, head != NULL ? head->pokeCon : NULL);
+    p.battle_code.point = (u16)point;
+    p.battle_code.id = (u16)id;
+    p.battle_code.kind = (u8)kind;
+    p.battle_code.owner = (u8)battle_id;
+    p.battle_code.side = (u8)side;
+    return bw_mod_event_fire_owner(BW_EVENT_BATTLE_CODE, &p, owner, ns);
+}
+
+/* The reference of a Pokemon of the running battle (the battle_mon service). */
+void bw_mod_battle_ref(void *flow, void *poke, BwMonRef *out)
+{
+    const BwPortFlowHead *head = (const BwPortFlowHead *)flow;
+
+    fill_battle_ref(out, (struct BtlPokeParam *)poke, head != NULL ? (struct BtlMain *)head->mainModule : NULL,
+                    head != NULL ? head->pokeCon : NULL);
+}
+
 /* The rows of this area, for the dispatch core. */
 const BwEventBinding *bw_event_bindings_battle(u32 *count)
 {

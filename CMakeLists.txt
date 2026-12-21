@@ -569,6 +569,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_bw.c        # `.bw` mod packages, unpacked to a cache
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/bw_limits.c     # content limits mods raise (bw_limit_get)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_handlers.c  # mod moves, abilities, items that work like a built-in one
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_code.c  # a mod's own battle code (docs/battle-code.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/move_kinds.c  # bite, pulse, ball and powder moves (move_kinds.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_gimmick.c  # Mega Evolution and the other battle gimmicks (docs/battle-gimmicks.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_moves.c  # guards' contact effects and third types of eidos's move bases

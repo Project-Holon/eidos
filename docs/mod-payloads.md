@@ -686,6 +686,17 @@ game's weather id, 0 none).
 | `value` | u16 | what the gimmick gives: for Mega Evolution the form taken (writable in `battle.gimmick`) |
 | `side` | u8 | 0 the player's side, 1 the opponent's |
 
+**`battle.code`** (version 7, `docs/battle-code.md`)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mon` | BwMonRef | the Pokemon the move, ability or item belongs to |
+| `point` | u16 | the battle event, `BW_BC_*` |
+| `id` | u16 | the move, ability or item, or the effect's id |
+| `kind` | u8 | 0 move, 1 field effect, 2 side effect, 4 ability, 5 item |
+| `owner` | u8 | the Pokemon's battle id, 0 to 23 |
+| `side` | u8 | a side effect's side, else 0 |
+
 **`battle.trainer_mon`** (version 4)
 
 One Pokemon of the opposing trainer's party, after the game built the party

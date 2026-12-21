@@ -59,6 +59,7 @@ rule <name> on <event>
 | `box <mon> <n>` | move a party Pokemon (or party position) to box `n` (0 first); applied at the next field step (version 4) |
 | `withdraw <box> <slot>` | move the Pokemon at (`box`, `slot`) to the party; applied at the next field step (version 4) |
 | `gift "<file>"` | put the Wonder Card of `<file>` in the Mystery Gift album, once per save (version 7, below) |
+| `battle <verb> <values>` | in a `battle.code` rule: one of the battle code services, `heal`, `damage`, `stat`, `status`, `cure`, `types`, `weather`, `flinch`, `counter`, `item`, `line`, `banner`, `field_add` and `field_remove`, with the service's values in its order; commas may part them, and a negative value needs one (`battle stat event.owner, 1, -1`). `field_add` names its events after its three values (version 7, `docs/battle-code.md`) |
 | `ask <expr> [<tag>]` | ask the player a yes/no question with the game's own menu (version 7). The answer is the event `confirm.done` (`event.answer` 1 yes, 0 no; `event.tag` the tag, 0 when none); a rule on it sees only its own mod's answers, so `when event.tag == 2 and event.answer == 1` picks the yes to `ask @q.trade 2` |
 
 ### Targets
@@ -246,6 +247,9 @@ names:
 | `tera_type[m]` | the Tera type of a Pokemon in the party or a box, -1 when none is set; a rule writes a type id 0 to 30, or -1 to clear it (`docs/battle-gimmicks.md`) | read, write |
 | `dynamax_level[m]` | its Dynamax level, 0 to 10 | read, write |
 | `gigantamax[m]` | whether it can Gigantamax, 0 or 1 | read, write |
+| `battle_value[k]` | in a `battle.code` rule: the running battle event's value of key `k` (`BW_BVAR_*`, `docs/battle-code.md`) | read, write |
+| `battle_ratio[k]` | the same value; a write multiplies it by N / 4096 | read, write |
+| `battle_work[n]` | one of the four numbers (0 to 3) the code's factor keeps | read, write |
 
 `m` is a Pokemon reference, usually `event.mon`, or a party position (0 to
 5); `s` a species; `i` an item; `v` a move; `t` a type; `z` a zone. A name not

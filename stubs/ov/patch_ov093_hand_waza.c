@@ -289,6 +289,11 @@ extern const void *bw_bh_join(int type, int id, int n, const void *const *tables
                               u32 *total);
 extern int bw_bh_type(int type);
 
+/* sdk/battle_code.c: a mod's own code (`600 = code move_used`) */
+#define BW_BH_CODE 0x10400
+extern int bw_bc_rows(int type, int id, void *out, u32 *count);
+extern void bw_bc_factor_added(struct BtlEventFactor *factor);
+
 /* ------------------------------------------------------------------ */
 /* eidos's own bases (sdk/battle_handlers.h: the same numbers)         */
 /* ------------------------------------------------------------------ */
@@ -2681,6 +2686,7 @@ static int add_joined_moves(struct BtlPokeParam *bpp, u16 moveId, u32 subPriorit
     int k, found = 0;
     u8 ownerId, alreadyAdded = 0;
     const void *joined;
+    static BtlEventHandler code[24];   /* (the code part's rows: bw_bh_join copies them) */
 
     ownerId = BTL_POKEPARAM_GetPokeId(bpp);
     if (HAND_WAZA_CanAddMoveHandler(ownerId, moveId, &alreadyAdded) == 0) {
@@ -2690,6 +2696,11 @@ static int add_joined_moves(struct BtlPokeParam *bpp, u16 moveId, u32 subPriorit
         int base = bw_bh_part_base(BTL_EVENT_TYPE_WAZA, moveId, k);
         int n = 0, known;
 
+        if (base == BW_BH_CODE) {
+            tables[k] = bw_bc_rows(BTL_EVENT_TYPE_WAZA, moveId, code, &counts[k]) ? code : 0;
+            found |= counts[k] != 0;
+            continue;
+        }
         tables[k] = base != 0 ? base_handlers(base, &n, &known) : 0;
         counts[k] = tables[k] != 0 && n > 0 ? (u32)n : 0;
         found |= counts[k] != 0;
@@ -2701,8 +2712,8 @@ static int add_joined_moves(struct BtlPokeParam *bpp, u16 moveId, u32 subPriorit
     if (joined == 0 || total == 0) {
         return 0;
     }
-    BTL_EVENT_AddFactor(BTL_EVENT_TYPE_WAZA, moveId, 0, subPriority, ownerId, (const BtlEventHandler *)joined,
-                        (u16)total);
+    bw_bc_factor_added(BTL_EVENT_AddFactor(BTL_EVENT_TYPE_WAZA, moveId, 0, subPriority, ownerId,
+                                           (const BtlEventHandler *)joined, (u16)total));
     return 1;
 }
 
@@ -2715,7 +2726,7 @@ int HAND_WAZA_AddMoveHandler(struct BtlPokeParam *bpp, u16 moveId, u32 subPriori
     int handlerCount = 0, found;
     const BtlEventHandler *handlers;
 
-    if (parts > 1) {
+    if (parts > 1 || base == BW_BH_CODE) {
         return add_joined_moves(bpp, moveId, subPriority, parts);
     }
     if (base >= NAMED_FIRST) {

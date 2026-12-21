@@ -345,9 +345,15 @@ int main(void)
     BW_CHECK_EQ("a wrap's way inward follows it (slot_original)",
                 (long)offsetof(BwModServices, slot_original)
                 - (long)offsetof(BwModServices, script_command), (long)sizeof(void *));
-    BW_CHECK_EQ("and nothing follows it",
+    BW_CHECK_EQ("the battle code services follow it (battle_var)",
+                (long)offsetof(BwModServices, battle_var)
+                - (long)offsetof(BwModServices, slot_original), (long)sizeof(void *));
+    BW_CHECK_EQ("twenty of them (battle_field_remove last)",
+                (long)offsetof(BwModServices, battle_field_remove)
+                - (long)offsetof(BwModServices, battle_var), 19 * (long)sizeof(void *));
+    BW_CHECK_EQ("and nothing follows them",
                 (long)sizeof(BwModServices)
-                - (long)offsetof(BwModServices, slot_original),
+                - (long)offsetof(BwModServices, battle_field_remove),
                 (long)sizeof(void *));
 
     printf("the in-step call\n");

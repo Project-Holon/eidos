@@ -118,6 +118,7 @@
  * function").
  */
 #include "armdata.h"
+#include "battle_code.h"
 #include "mod_api.h"
 #include "mod_avatar.h"
 #include "mod_event.h"
@@ -340,6 +341,42 @@ typedef struct BwModLoaderMod {
 
 static BwModLoaderMod g_mods[BW_MOD_LOADER_MAX];
 static u32            g_count;      /* the loaded mods */
+
+/*
+ * Every mod folder's namespace and code slot, by its place in the mod list
+ * (bw_mod_root_at), rules-only mods included: whose battle code a table
+ * line is (sdk/battle_code.c, bw_mod_loader_owner_at).
+ */
+#define BW_MOD_LOADER_ROOTS 256
+typedef struct BwModLoaderRoot {
+    char ns[BW_MOD_LOADER_NS_MAX];
+    u32  owner;                     /* the slot + 1 of its code, 0 for none */
+} BwModLoaderRoot;
+static BwModLoaderRoot g_roots[BW_MOD_LOADER_ROOTS];
+
+/* A slot's code is gone: no mod folder's battle code goes to it. */
+static void loader_forget_owner(u32 slot)
+{
+    u32 i;
+
+    for (i = 0; i < BW_MOD_LOADER_ROOTS; i++) {
+        if (g_roots[i].owner == slot + 1u) {
+            g_roots[i].owner = 0;
+        }
+    }
+}
+
+/* The namespace and the code slot + 1 (0: none) of the mod folder at
+ * `index` of the mod list; -1 when the loader has not read it. */
+int bw_mod_loader_owner_at(u32 index, const char **ns, u32 *owner)
+{
+    if (index >= BW_MOD_LOADER_ROOTS || g_roots[index].ns[0] == '\0') {
+        return -1;
+    }
+    *ns = g_roots[index].ns;
+    *owner = g_roots[index].owner;
+    return 0;
+}
 
 /*
  * The manifest records the loader keeps: one per mod it applied.  The
@@ -593,6 +630,7 @@ static void loader_register_kind(BwModLoaderMod *m, BwModLoaderKind *k)
         return;
     }
     bw_mod_event_set_registering_state(m->state);
+    bw_mod_event_set_registering_owner(m->slot + 1u);
     /* a multiplayer mod's handlers take the other players' events too */
     bw_mod_event_set_registering_remote(
         m->manifest != NULL &&
@@ -605,6 +643,7 @@ static void loader_register_kind(BwModLoaderMod *m, BwModLoaderKind *k)
         k->registered = 1;
     }
     bw_mod_event_set_registering_state(NULL);
+    bw_mod_event_set_registering_owner(0);
     bw_mod_event_set_registering_remote(0);
 }
 
@@ -1014,6 +1053,10 @@ static int loader_load(u32 index)
     copy_str(m->name, sizeof(m->name), mod_label(name, label));
     copy_str(m->ns, sizeof(m->ns), ns != NULL ? ns : label);
     copy_str(m->root, sizeof(m->root), root);
+    if (index < BW_MOD_LOADER_ROOTS) {
+        copy_str(g_roots[index].ns, sizeof(g_roots[index].ns), m->ns);
+        g_roots[index].owner = 0;
+    }
     /* the mod's strings files, for its code and its rules (string_get) */
     bw_mod_strings_bind(m->ns, root);
 
@@ -1160,6 +1203,9 @@ static int loader_load(u32 index)
      * built are NULL: a mod that calls one gets nothing rather than a
      * crash. */
     m->loaded = 1;
+    if (index < BW_MOD_LOADER_ROOTS) {
+        g_roots[index].owner = (u32)slot + 1u;
+    }
     m->host.api = BW_MOD_API_VERSION;
     m->host.on = g_on_table[slot];
     m->host.script = g_script_table[slot];
@@ -1277,6 +1323,7 @@ static int loader_load(u32 index)
     m->services.confirm_ask      = bw_mod_message_confirm_ask;
     m->services.script_command   = bw_mod_script_cmd_bind;
     m->services.slot_original    = bw_mod_slot_original;
+    bw_bc_services(&m->services);    /* battle_var .. battle_field_remove (docs/battle-code.md) */
     /* The rules' cells: the mod's own file under its namespace. */
     bw_mod_rule_set_cells_io(loader_cells_load, loader_cells_store);
 
@@ -1295,6 +1342,7 @@ static int loader_load(u32 index)
                 "eidos: mod %s: the start entry point returned %d, so the mod "
                 "is not loaded\n", m->name, rc);
         m->loaded = 0;
+        loader_forget_owner(m->slot);
         bw_mod_script_cmd_remove_for(m->ns);   /* (commands it bound before it refused) */
         if (m->wasm != NULL) {
             bw_mod_frame_remove_for(m->ns);
@@ -1416,6 +1464,7 @@ static void loader_stop(BwModLoaderMod *m)
     m->start = NULL;
     m->stop = NULL;
     m->loaded = 0;
+    loader_forget_owner(m->slot);
     m->binding_count = 0;
     m->kind_count = 0;
     m->script_binding_count = 0;

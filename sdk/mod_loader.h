@@ -59,6 +59,11 @@ void *bw_mod_loader_state_of(const char *ns);
 /* The folder of the loaded mod with namespace `ns`, or NULL. */
 const char *bw_mod_loader_root_of(const char *ns);
 
+/* The namespace and the code slot + 1 (0: no code) of the mod folder at
+ * `index` of the mod list (bw_mod_root_at), rules-only mods included: whose
+ * battle code a table line is.  -1 when the loader has not read it. */
+int bw_mod_loader_owner_at(u32 index, const char **ns, u32 *owner);
+
 /* The multiplayer compatibility number of the loaded mod at `index`
  * (manifest `multiplayer = <n>`), or 0 when it states none. */
 int bw_mod_loader_multiplayer_at(u32 index);

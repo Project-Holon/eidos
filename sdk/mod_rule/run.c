@@ -34,6 +34,11 @@ static int run_rule(BwRule *rule, BwEvent *event)
         strcmp(bw_mod_message_answer_owner(), rule->ns) != 0) {
         return 0;
     }
+    /* An event for one mod (battle.code: its own move's, ability's or
+     * item's code) runs that mod's rules only. */
+    if (bw_mod_event_target_ns() != NULL && strcmp(bw_mod_event_target_ns(), rule->ns) != 0) {
+        return 0;
+    }
     vm.rule = rule;
     vm.event = event;
     vm.owner = rule->ns[0] != '\0' ? rule_owner_get(rule->ns) : NULL;

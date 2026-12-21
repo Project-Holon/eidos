@@ -14,7 +14,8 @@
     "box <mon or party position> <box>",
     "withdraw <box> <slot>",
     "gift \"<card file>\"",
-    "ask <text> [<tag>]"
+    "ask <text> [<tag>]",
+    "battle <verb> <values> (docs/battle-code.md)"
   ],
   "state_fields": [
     {
@@ -637,6 +638,33 @@
       "writable_declared": true,
       "since": 3,
       "doc": "whether it can Gigantamax, 0 or 1"
+    },
+    {
+      "name": "battle_value",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "in a `battle.code` rule: the running battle event's value of key `k` (`EIDOS_BVAR_*`, `docs/battle-code.md`)"
+    },
+    {
+      "name": "battle_ratio",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the same value; a write multiplies it by N / 4096"
+    },
+    {
+      "name": "battle_work",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "one of the four numbers (0 to 3) the code's factor keeps"
     }
   ],
   "names": [
@@ -748,6 +776,7 @@
     "trade.link",
     "battle.link",
     "battle.gimmick",
-    "battle.gimmick_end"
+    "battle.gimmick_end",
+    "battle.code"
   ]
 }

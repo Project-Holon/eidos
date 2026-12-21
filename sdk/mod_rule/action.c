@@ -3,6 +3,7 @@
  */
 
 #include "rule.h"
+#include "../battle_code.h"
 
 /*
  * The saved-data layer's namespace seam.
@@ -190,6 +191,48 @@ static void action_send(BwRuleVm *vm, const BwRuleValue *value)
     }
 }
 
+/* battle <verb> <values>: the battle service of the verb (sdk/battle_code.c),
+ * which refuses when no battle code runs.  `second` was evaluated already. */
+static int run_battle(BwRuleVm *vm, const BwRuleAction *a, const BwRuleValue *second)
+{
+    BwRuleValue v;
+    s32 x, y = value_number(second), z = 0;
+
+    if (rule_eval_node(vm, a->expr, &v) != 0) {
+        return -1;
+    }
+    x = value_number(&v);
+    if (a->third != BW_RULE_NO_NODE) {
+        if (rule_eval_node(vm, a->third, &v) != 0) {
+            return -1;
+        }
+        z = value_number(&v);
+    }
+    if (x < 0 || y < 0 || (z < 0 && a->verb != BW_RULE_BV_STAT)) {
+        return -1;      /* (only a stat change goes down) */
+    }
+    switch (a->verb) {
+    case BW_RULE_BV_HEAL:      return bw_bc_heal((u32)x, (u32)y) == 0 ? 0 : -1;
+    case BW_RULE_BV_DAMAGE:    return bw_bc_damage((u32)x, (u32)y) == 0 ? 0 : -1;
+    case BW_RULE_BV_STAT:      return bw_bc_stat((u32)x, (u32)y, z) == 0 ? 0 : -1;
+    case BW_RULE_BV_STATUS:    return bw_bc_status((u32)x, (u32)y, (u32)z) == 0 ? 0 : -1;
+    case BW_RULE_BV_CURE:      return bw_bc_cure((u32)x, (u32)y) == 0 ? 0 : -1;
+    case BW_RULE_BV_TYPES:     return bw_bc_types((u32)x, (u32)y, (u32)z) == 0 ? 0 : -1;
+    case BW_RULE_BV_WEATHER:   return bw_bc_weather((u32)x, (u32)y) == 0 ? 0 : -1;
+    case BW_RULE_BV_FLINCH:    return bw_bc_flinch((u32)x, (u32)y) == 0 ? 0 : -1;
+    case BW_RULE_BV_COUNTER:   return bw_bc_counter((u32)x, (u32)y, (u32)z) == 0 ? 0 : -1;
+    case BW_RULE_BV_ITEM:      return bw_bc_item((u32)x, (u32)y) == 0 ? 0 : -1;
+    case BW_RULE_BV_LINE:      return bw_bc_line((u32)x, (u32)y, (u32)z) == 0 ? 0 : -1;
+    case BW_RULE_BV_BANNER:    return bw_bc_banner((u32)x, (u32)y) == 0 ? 0 : -1;
+    case BW_RULE_BV_FIELD_ADD:
+        return bw_bc_field_add((u32)x, (u32)y, (u32)z, a->points, a->npoints) == 0 ? 0 : -1;
+    case BW_RULE_BV_FIELD_REMOVE:
+        return bw_bc_field_remove((u32)x, (u32)y, (u32)z) == 0 ? 0 : -1;
+    default:
+        return -1;
+    }
+}
+
 /* Run one action. */
 int rule_do_action(BwRuleVm *vm, const BwRuleAction *a)
 {
@@ -346,6 +389,9 @@ int rule_do_action(BwRuleVm *vm, const BwRuleAction *a)
             return st->mon_from_box((u32)value_number(&value), (u32)second) == 0
                        ? 0 : -1;
         }
+
+    case BW_RULE_ACT_BATTLE:
+        return run_battle(vm, a, &sub);
 
     default:
         return -1;

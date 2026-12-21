@@ -3,6 +3,7 @@
  */
 
 #include "rule.h"
+#include "../battle_code.h"
 
 /*
  * A problem the port had while the rule ran.  It is reported once per
@@ -361,6 +362,13 @@ static int state_read_v4(const BwModState *st, const BwRuleStateField *f,
  * Read a state field.  Returns 0, or -1 when the port cannot answer the
  * field; the caller reads 0 then, because a loaded rule cannot fail.
  */
+/* battle_value, battle_ratio and battle_work: battle code's (sdk/battle_code.c). */
+static int is_battle_code_field(const BwRuleStateField *f)
+{
+    return strcmp(f->name, "battle_value") == 0 || strcmp(f->name, "battle_ratio") == 0 ||
+           strcmp(f->name, "battle_work") == 0;
+}
+
 int rule_state_read(const BwRuleStateField *f, const BwRuleValue *sub,
                       s32 *out)
 {
@@ -369,6 +377,13 @@ int rule_state_read(const BwRuleStateField *f, const BwRuleValue *sub,
     u32 value = 0;
 
     *out = 0;
+    if (is_battle_code_field(f)) {
+        /* (battle code: the running event's value, or its factor's number) */
+        if (sub == NULL || sub->i < 0) {
+            return -1;
+        }
+        return f->name[7] == 'w' ? bw_bc_work((u32)sub->i, out) : bw_bc_var((u32)sub->i, out);
+    }
     if (st == NULL) {
         return -1;
     }
@@ -564,6 +579,16 @@ int rule_state_write(const BwRuleStateField *f, const BwRuleValue *sub,
     const BwModState *st = bw_mod_state_table();
     BwMonRef mon;
 
+    if (is_battle_code_field(f)) {
+        if (sub == NULL || sub->i < 0) {
+            return -1;
+        }
+        switch (f->name[7]) {
+        case 'w': return bw_bc_work_set((u32)sub->i, value);
+        case 'r': return value < 0 ? -1 : bw_bc_var_mul((u32)sub->i, (u32)value);
+        default:  return bw_bc_var_set((u32)sub->i, value);
+        }
+    }
     if (st == NULL) {
         return -1;
     }

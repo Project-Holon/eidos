@@ -97,6 +97,9 @@ extern int bw_bh_row_end(int type, int id, int row);
 extern int bw_bh_ratio(int ratio);
 extern void bw_bh_checking(int type, int id, int row);
 
+/* sdk/battle_code.c: the row a mod's code runs from */
+extern void bw_bc_dispatch(int type, int event);
+
 void BTL_EVENT_DispatchToFactors(struct BtlServerFlow *context, int eventId, int factorType, int checkSkip)
 {
     struct BtlEventFactor *factor;
@@ -137,6 +140,7 @@ void BTL_EVENT_DispatchToFactors(struct BtlServerFlow *context, int eventId, int
             factor->running = 1;
             ownerId = factor->ownerId;
             bw_bh_enter(factor->factorType, factor->key, (int)i);
+            bw_bc_dispatch(factor->factorType, eventId);
             handler->handler(factor, context, ownerId, factor->work);
             bw_bh_leave();
             if (factor->keepRunning) factor->keepRunning = 0;

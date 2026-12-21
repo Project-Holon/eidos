@@ -586,6 +586,15 @@ static const BwRuleField g_f_battle_gimmick[] = {
     BW_RULE_FIELD(BwBattleGimmick, side, BW_RULE_FK_INT, 0)
 };
 
+static const BwRuleField g_f_battle_code[] = {
+    BW_RULE_FIELD(BwBattleCode, mon, BW_RULE_FK_MON, 0),
+    BW_RULE_FIELD(BwBattleCode, point, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwBattleCode, id, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwBattleCode, kind, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwBattleCode, owner, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwBattleCode, side, BW_RULE_FK_INT, 0)
+};
+
 static const BwRuleField g_f_move_known[] = {
     BW_RULE_FIELD(BwMoveKnown, slot, BW_RULE_FK_INT, 0),
     BW_RULE_FIELD(BwMoveKnown, site, BW_RULE_FK_INT, 0),
@@ -774,7 +783,9 @@ static const BwRuleEvent g_events[] = {
     { .kind = BW_EVENT_BATTLE_GIMMICK, .name = "battle.gimmick", .refusable = 1,
       .fields = g_f_battle_gimmick, .field_count = BW_RULE_FIELDS(g_f_battle_gimmick) },
     { .kind = BW_EVENT_BATTLE_GIMMICK_END, .name = "battle.gimmick_end", .refusable = 0,
-      .fields = g_f_battle_gimmick, .field_count = BW_RULE_FIELDS(g_f_battle_gimmick) }
+      .fields = g_f_battle_gimmick, .field_count = BW_RULE_FIELDS(g_f_battle_gimmick) },
+    { .kind = BW_EVENT_BATTLE_CODE, .name = "battle.code", .refusable = 0,
+      .fields = g_f_battle_code, .field_count = BW_RULE_FIELDS(g_f_battle_code) }
 };
 
 #define BW_RULE_EVENT_COUNT \
@@ -934,6 +945,16 @@ const BwRuleStateField g_rule_state_fields[] = {
     { .name = "dynamax_level", .kind = BW_RULE_SK_MON, .writable = 1,
       .readable = 1, .writable_ok = 1, .mon_field = 0 },
     { .name = "gigantamax", .kind = BW_RULE_SK_MON, .writable = 1,
+      .readable = 1, .writable_ok = 1, .mon_field = 0 },
+    /* In a battle.code rule (docs/battle-code.md): a value of the running
+     * battle event by its key (battle_var, battle_var_set); the same value,
+     * set multiplies it by a ratio of 4096 (battle_var_mul); the four
+     * numbers the factor keeps (battle_work, battle_work_set). */
+    { .name = "battle_value", .kind = BW_RULE_SK_INT, .writable = 1,
+      .readable = 1, .writable_ok = 1, .mon_field = 0 },
+    { .name = "battle_ratio", .kind = BW_RULE_SK_INT, .writable = 1,
+      .readable = 1, .writable_ok = 1, .mon_field = 0 },
+    { .name = "battle_work", .kind = BW_RULE_SK_INT, .writable = 1,
       .readable = 1, .writable_ok = 1, .mon_field = 0 }
 };
 

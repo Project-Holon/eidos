@@ -1366,6 +1366,210 @@ static int32_t wn_script_command(wasm_exec_env_t env, const char *name, int32_t 
     return (int32_t)wasm_bind_script_command(w, name, fn_index, (s32)argc);
 }
 
+static int32_t wn_battle_var(wasm_exec_env_t env, int32_t key, void *out)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_var == NULL ||
+        !wasm_object_ok(env, out, sizeof(s32))) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_var((u32)key, (s32 *)out);
+}
+
+static int32_t wn_battle_var_set(wasm_exec_env_t env, int32_t key, int32_t value)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_var_set == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_var_set((u32)key, (s32)value);
+}
+
+static int32_t wn_battle_var_mul(wasm_exec_env_t env, int32_t key, int32_t ratio)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_var_mul == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_var_mul((u32)key, (u32)ratio);
+}
+
+static int32_t wn_battle_mon(wasm_exec_env_t env, int32_t battle_id, void *out)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_mon == NULL ||
+        !wasm_object_ok(env, out, sizeof(BwMonRef))) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_mon((u32)battle_id, (BwMonRef *)out);
+}
+
+static int32_t wn_battle_banner(wasm_exec_env_t env, int32_t battle_id, int32_t show)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_banner == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_banner((u32)battle_id, (u32)show);
+}
+
+static int32_t wn_battle_line(wasm_exec_env_t env, int32_t set, int32_t line, int32_t battle_id)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_line == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_line((u32)set, (u32)line, (u32)battle_id);
+}
+
+static int32_t wn_battle_heal(wasm_exec_env_t env, int32_t battle_id, int32_t amount)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_heal == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_heal((u32)battle_id, (u32)amount);
+}
+
+static int32_t wn_battle_damage(wasm_exec_env_t env, int32_t battle_id, int32_t amount)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_damage == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_damage((u32)battle_id, (u32)amount);
+}
+
+static int32_t wn_battle_stat(wasm_exec_env_t env, int32_t battle_id, int32_t stat, int32_t stages)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_stat == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_stat((u32)battle_id, (u32)stat, (s32)stages);
+}
+
+static int32_t wn_battle_status(wasm_exec_env_t env, int32_t battle_id, int32_t status, int32_t turns)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_status == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_status((u32)battle_id, (u32)status, (u32)turns);
+}
+
+static int32_t wn_battle_cure(wasm_exec_env_t env, int32_t battle_id, int32_t status)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_cure == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_cure((u32)battle_id, (u32)status);
+}
+
+static int32_t wn_battle_types(wasm_exec_env_t env, int32_t battle_id, int32_t type1, int32_t type2)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_types == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_types((u32)battle_id, (u32)type1, (u32)type2);
+}
+
+static int32_t wn_battle_weather_set(wasm_exec_env_t env, int32_t weather, int32_t turns)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_weather_set == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_weather_set((u32)weather, (u32)turns);
+}
+
+static int32_t wn_battle_flinch(wasm_exec_env_t env, int32_t battle_id, int32_t chance)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_flinch == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_flinch((u32)battle_id, (u32)chance);
+}
+
+static int32_t wn_battle_counter(wasm_exec_env_t env, int32_t battle_id, int32_t counter, int32_t value)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_counter == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_counter((u32)battle_id, (u32)counter, (u32)value);
+}
+
+static int32_t wn_battle_item(wasm_exec_env_t env, int32_t battle_id, int32_t item)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_item == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_item((u32)battle_id, (u32)item);
+}
+
+static int32_t wn_battle_work(wasm_exec_env_t env, int32_t slot, void *out)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_work == NULL ||
+        !wasm_object_ok(env, out, sizeof(s32))) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_work((u32)slot, (s32 *)out);
+}
+
+static int32_t wn_battle_work_set(wasm_exec_env_t env, int32_t slot, int32_t value)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_work_set == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_work_set((u32)slot, (s32)value);
+}
+
+static int32_t wn_battle_field_add(wasm_exec_env_t env, int32_t kind, int32_t side, int32_t id, void *points, int32_t count)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_field_add == NULL ||
+        !((u32)count < 0x10000000u && wasm_object_ok(env, points, (u32)count * (u32)sizeof(u16)))) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_field_add((u32)kind, (u32)side, (u32)id, (const u16 *)points, (u32)count);
+}
+
+static int32_t wn_battle_field_remove(wasm_exec_env_t env, int32_t kind, int32_t side, int32_t id)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_field_remove == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_field_remove((u32)kind, (u32)side, (u32)id);
+}
+
 /* The state calls and the services, as imports of module "eidos". */
 static NativeSymbol k_wasm_api_natives[] = {
     { "party_count", (void *)wn_party_count, "()i", NULL },
@@ -1501,4 +1705,24 @@ static NativeSymbol k_wasm_api_natives[] = {
     { "string_language", (void *)wn_string_language, "(*~)i", NULL },
     { "confirm_ask", (void *)wn_confirm_ask, "($i*)i", NULL },
     { "script_command", (void *)wn_script_command, "($ii)i", NULL },
+    { "battle_var", (void *)wn_battle_var, "(i*)i", NULL },
+    { "battle_var_set", (void *)wn_battle_var_set, "(ii)i", NULL },
+    { "battle_var_mul", (void *)wn_battle_var_mul, "(ii)i", NULL },
+    { "battle_mon", (void *)wn_battle_mon, "(i*)i", NULL },
+    { "battle_banner", (void *)wn_battle_banner, "(ii)i", NULL },
+    { "battle_line", (void *)wn_battle_line, "(iii)i", NULL },
+    { "battle_heal", (void *)wn_battle_heal, "(ii)i", NULL },
+    { "battle_damage", (void *)wn_battle_damage, "(ii)i", NULL },
+    { "battle_stat", (void *)wn_battle_stat, "(iii)i", NULL },
+    { "battle_status", (void *)wn_battle_status, "(iii)i", NULL },
+    { "battle_cure", (void *)wn_battle_cure, "(ii)i", NULL },
+    { "battle_types", (void *)wn_battle_types, "(iii)i", NULL },
+    { "battle_weather_set", (void *)wn_battle_weather_set, "(ii)i", NULL },
+    { "battle_flinch", (void *)wn_battle_flinch, "(ii)i", NULL },
+    { "battle_counter", (void *)wn_battle_counter, "(iii)i", NULL },
+    { "battle_item", (void *)wn_battle_item, "(ii)i", NULL },
+    { "battle_work", (void *)wn_battle_work, "(i*)i", NULL },
+    { "battle_work_set", (void *)wn_battle_work_set, "(ii)i", NULL },
+    { "battle_field_add", (void *)wn_battle_field_add, "(iii*i)i", NULL },
+    { "battle_field_remove", (void *)wn_battle_field_remove, "(iii)i", NULL },
 };

@@ -590,6 +590,18 @@ written and as read (variables resolved), and answers `BW_SCRIPT_CMD_DONE`,
 higher). The byte format and the rules for several mods are in
 `docs/mod-abi.md`, "A mod's own script commands".
 
+**Battle code (version 7).** A move, ability or item with a `code` part in
+its handler table line fires `battle.code` to its mod at the battle events
+the line names. Inside that handler the services `battle_var`,
+`battle_var_set`, `battle_var_mul`, `battle_mon`, `battle_banner`,
+`battle_line`, `battle_heal`, `battle_damage`, `battle_stat`,
+`battle_status`, `battle_cure`, `battle_types`, `battle_weather_set`,
+`battle_flinch`, `battle_counter`, `battle_item`, `battle_work`,
+`battle_work_set`, `battle_field_add` and `battle_field_remove` read and
+change the event's values and queue the game's own effects. Each answers 0,
+or -1 outside battle code. `docs/battle-code.md` has the events, the value
+keys and each service.
+
 ## Mod settings
 
 A mod declares options in a small file named by the manifest's `settings` key:

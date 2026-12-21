@@ -1157,6 +1157,322 @@
           "name": "argc"
         }
       ]
+    },
+    {
+      "name": "battle_var",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "key"
+        },
+        {
+          "type": "s32 *",
+          "name": "out"
+        }
+      ]
+    },
+    {
+      "name": "battle_var_set",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "key"
+        },
+        {
+          "type": "s32",
+          "name": "value"
+        }
+      ]
+    },
+    {
+      "name": "battle_var_mul",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "key"
+        },
+        {
+          "type": "u32",
+          "name": "ratio"
+        }
+      ]
+    },
+    {
+      "name": "battle_mon",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "battle_id"
+        },
+        {
+          "type": "BwMonRef *",
+          "name": "out"
+        }
+      ]
+    },
+    {
+      "name": "battle_banner",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "battle_id"
+        },
+        {
+          "type": "u32",
+          "name": "show"
+        }
+      ]
+    },
+    {
+      "name": "battle_line",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "set"
+        },
+        {
+          "type": "u32",
+          "name": "line"
+        },
+        {
+          "type": "u32",
+          "name": "battle_id"
+        }
+      ]
+    },
+    {
+      "name": "battle_heal",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "battle_id"
+        },
+        {
+          "type": "u32",
+          "name": "amount"
+        }
+      ]
+    },
+    {
+      "name": "battle_damage",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "battle_id"
+        },
+        {
+          "type": "u32",
+          "name": "amount"
+        }
+      ]
+    },
+    {
+      "name": "battle_stat",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "battle_id"
+        },
+        {
+          "type": "u32",
+          "name": "stat"
+        },
+        {
+          "type": "s32",
+          "name": "stages"
+        }
+      ]
+    },
+    {
+      "name": "battle_status",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "battle_id"
+        },
+        {
+          "type": "u32",
+          "name": "status"
+        },
+        {
+          "type": "u32",
+          "name": "turns"
+        }
+      ]
+    },
+    {
+      "name": "battle_cure",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "battle_id"
+        },
+        {
+          "type": "u32",
+          "name": "status"
+        }
+      ]
+    },
+    {
+      "name": "battle_types",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "battle_id"
+        },
+        {
+          "type": "u32",
+          "name": "type1"
+        },
+        {
+          "type": "u32",
+          "name": "type2"
+        }
+      ]
+    },
+    {
+      "name": "battle_weather_set",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "weather"
+        },
+        {
+          "type": "u32",
+          "name": "turns"
+        }
+      ]
+    },
+    {
+      "name": "battle_flinch",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "battle_id"
+        },
+        {
+          "type": "u32",
+          "name": "chance"
+        }
+      ]
+    },
+    {
+      "name": "battle_counter",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "battle_id"
+        },
+        {
+          "type": "u32",
+          "name": "counter"
+        },
+        {
+          "type": "u32",
+          "name": "value"
+        }
+      ]
+    },
+    {
+      "name": "battle_item",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "battle_id"
+        },
+        {
+          "type": "u32",
+          "name": "item"
+        }
+      ]
+    },
+    {
+      "name": "battle_work",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "slot"
+        },
+        {
+          "type": "s32 *",
+          "name": "out"
+        }
+      ]
+    },
+    {
+      "name": "battle_work_set",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "slot"
+        },
+        {
+          "type": "s32",
+          "name": "value"
+        }
+      ]
+    },
+    {
+      "name": "battle_field_add",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "kind"
+        },
+        {
+          "type": "u32",
+          "name": "side"
+        },
+        {
+          "type": "u32",
+          "name": "id"
+        },
+        {
+          "type": "const u16 *",
+          "name": "points"
+        },
+        {
+          "type": "u32",
+          "name": "count"
+        }
+      ]
+    },
+    {
+      "name": "battle_field_remove",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "kind"
+        },
+        {
+          "type": "u32",
+          "name": "side"
+        },
+        {
+          "type": "u32",
+          "name": "id"
+        }
+      ]
     }
   ]
 }

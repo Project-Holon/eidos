@@ -1011,8 +1011,120 @@ static int parse_target(BwRuleParse *p, BwRuleTarget *t)
 /* ------------------------------------------------------------------ */
 
 /*
- * One action of a rule: `refuse`, `set`, `add`, `sub`, `message` or
- * `send`.  The line's text starts after the keyword.
+ * battle <verb> <values>: one of the battle services (docs/battle-code.md),
+ * in a battle.code rule.  The verb's name, how many values it takes (and
+ * field_add's event names after them).
+ */
+static const struct {
+    const char *name;
+    u8 verb, values;
+} k_battle_verbs[] = {
+    { "heal", BW_RULE_BV_HEAL, 2 },         { "damage", BW_RULE_BV_DAMAGE, 2 },
+    { "stat", BW_RULE_BV_STAT, 3 },         { "status", BW_RULE_BV_STATUS, 3 },
+    { "cure", BW_RULE_BV_CURE, 2 },         { "types", BW_RULE_BV_TYPES, 3 },
+    { "weather", BW_RULE_BV_WEATHER, 2 },   { "flinch", BW_RULE_BV_FLINCH, 2 },
+    { "counter", BW_RULE_BV_COUNTER, 3 },   { "item", BW_RULE_BV_ITEM, 2 },
+    { "line", BW_RULE_BV_LINE, 3 },         { "banner", BW_RULE_BV_BANNER, 2 },
+    { "field_add", BW_RULE_BV_FIELD_ADD, 3 }, { "field_remove", BW_RULE_BV_FIELD_REMOVE, 3 }
+};
+
+#define BATTLE_POINTS_MAX 24    /* (sdk/battle_handlers.c's MAX_POINTS) */
+
+extern int bw_bh_point_by_name(const char *s, size_t n);
+
+static int parse_battle(BwRuleParse *p, BwRuleAction *a)
+{
+    BwRule *r = p->rule;
+    u16 *nodes[3];
+    u32 i, k;
+    int verb = -1;
+
+    if (p->event->kind != BW_EVENT_BATTLE_CODE) {
+        parse_error(p, p->err_line, "'battle' is an action of battle.code rules only");
+        return -1;
+    }
+    if (p->tok.kind == BW_RULE_TK_IDENT) {
+        for (k = 0; k < sizeof k_battle_verbs / sizeof k_battle_verbs[0]; k++) {
+            if (strcmp(p->tok.text, k_battle_verbs[k].name) == 0) {
+                verb = (int)k;
+                break;
+            }
+        }
+    }
+    if (verb < 0) {
+        parse_error(p, p->err_line, "'battle' takes heal, damage, stat, status, cure, types, weather, flinch, "
+                    "counter, item, line, banner, field_add or field_remove");
+        return -1;
+    }
+    if (rule_next_token(p) != 0) {
+        return -1;
+    }
+    a->third = BW_RULE_NO_NODE;
+    nodes[0] = &a->expr;
+    nodes[1] = &a->sub;         /* (the second value rides in the subscript slot, as give's count) */
+    nodes[2] = &a->third;
+    for (i = 0; i < k_battle_verbs[verb].values; i++) {
+        int e = rule_parse_expr(p);
+
+        if (e < 0) {
+            return -1;
+        }
+        if (!type_is_number(r->nodes[e].type)) {
+            parse_error(p, p->err_line, "'battle %s' takes %u numbers", k_battle_verbs[verb].name,
+                        (unsigned int)k_battle_verbs[verb].values);
+            return -1;
+        }
+        *nodes[i] = (u16)e;
+        /* (a comma may part the values: `stat 0, 1, -1`, where `1 -1` would be 1 - 1) */
+        if (p->tok.kind == BW_RULE_TK_COMMA && i + 1 < k_battle_verbs[verb].values &&
+            rule_next_token(p) != 0) {
+            return -1;
+        }
+    }
+    if (k_battle_verbs[verb].verb == BW_RULE_BV_FIELD_ADD) {
+        u16 *points = (u16 *)malloc(BATTLE_POINTS_MAX * sizeof(u16));
+
+        if (points == NULL) {
+            parse_error(p, p->err_line, "no room for the events");
+            return -1;
+        }
+        while (p->tok.kind == BW_RULE_TK_IDENT && a->npoints < BATTLE_POINTS_MAX) {
+            int point = bw_bh_point_by_name(p->tok.text, strlen(p->tok.text));
+
+            if (point <= 0) {
+                free(points);
+                parse_error(p, p->err_line, "'%s' is not a battle event (docs/battle-code.md)", p->tok.text);
+                return -1;
+            }
+            points[a->npoints++] = (u16)point;
+            if (rule_next_token(p) != 0) {
+                free(points);
+                return -1;
+            }
+        }
+        if (a->npoints == 0) {
+            free(points);
+            parse_error(p, p->err_line, "'battle field_add' names the events it answers after its three values");
+            return -1;
+        }
+        if ((a->points = (const u16 *)rule_keep_block(r, (char *)points)) == NULL) {
+            parse_error(p, p->err_line, "no room for the events");
+            return -1;
+        }
+    }
+    if (p->tok.kind != BW_RULE_TK_END) {
+        parse_error(p, p->err_line, "the action has more than it needs");
+        return -1;
+    }
+    a->op = BW_RULE_ACT_BATTLE;
+    a->verb = k_battle_verbs[verb].verb;
+    r->action_count++;
+    return 0;
+}
+
+/*
+ * One action of a rule: `refuse`, `set`, `add`, `sub`, `message`,
+ * `send`, ... or `battle`.  The line's text starts after the keyword.
  */
 int rule_parse_action(BwRuleParse *p, const char *keyword)
 {
@@ -1247,6 +1359,10 @@ int rule_parse_action(BwRuleParse *p, const char *keyword)
         a->op = BW_RULE_ACT_GIFT;
         r->action_count++;
         return 0;
+    }
+
+    if (strcmp(keyword, "battle") == 0) {
+        return parse_battle(p, a);
     }
 
     parse_error(p, p->err_line, "'%s' is not an action of the language",

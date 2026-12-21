@@ -271,6 +271,71 @@ static void test_shiny_mode(void)
     bw_mod_event_reset();
 }
 
+/* The port's own handler (a rule's): it sees the namespace the event is for. */
+static const char *g_owner_ns_seen;
+static int g_port_seen;
+
+static int handler_port(void *mod_state, BwEvent *event)
+{
+    (void)mod_state;
+    (void)event;
+    g_owner_ns_seen = bw_mod_event_target_ns();
+    g_port_seen++;
+    return BW_EVENT_CONTINUE;
+}
+
+/* battle.code goes to one mod: its own handlers and the port's (whose
+ * rules check the namespace), not the other mods'.  An event fired from
+ * inside it is for every mod again. */
+static int handler_nested(void *mod_state, BwEvent *event)
+{
+    BwEventPayload p;
+
+    (void)mod_state;
+    (void)event;
+    memset(&p, 0, sizeof p);
+    (void)bw_mod_event_fire(BW_EVENT_MONEY_CHANGE, &p);
+    return BW_EVENT_CONTINUE;
+}
+
+static void test_owner(void)
+{
+    BwEventPayload payload;
+
+    printf("an event for one mod\n");
+    bw_mod_event_reset();
+    bw_mod_event_set_registering_owner(1);
+    (void)bw_mod_event_register(BW_EVENT_BATTLE_CODE, handler_local);
+    bw_mod_event_set_registering_owner(2);
+    (void)bw_mod_event_register(BW_EVENT_BATTLE_CODE, handler_remote);
+    (void)bw_mod_event_register(BW_EVENT_MONEY_CHANGE, handler_remote);
+    bw_mod_event_set_registering_owner(0);
+    (void)bw_mod_event_register(BW_EVENT_BATTLE_CODE, handler_port);
+    bw_mod_event_set_registering_owner(1);
+    (void)bw_mod_event_register(BW_EVENT_BATTLE_CODE, handler_nested);
+    bw_mod_event_set_registering_owner(0);
+
+    memset(&payload, 0, sizeof payload);
+    g_seen_count[0] = g_seen_count[1] = 0;
+    g_port_seen = 0;
+    (void)bw_mod_event_fire_owner(BW_EVENT_BATTLE_CODE, &payload, 1, "first");
+    BW_CHECK_EQ("its mod's handler runs", g_seen_count[0], 1);
+    BW_CHECK_EQ("the port's runs", g_port_seen, 1);
+    BW_CHECK_EQ("and is told whose it is", g_owner_ns_seen != NULL && strcmp(g_owner_ns_seen, "first") == 0, 1);
+    BW_CHECK_EQ("another mod's money.change from inside it runs", g_seen_count[1], 1);
+    BW_CHECK_EQ("no target once it is done", bw_mod_event_target_ns() == NULL, 1);
+
+    g_seen_count[0] = g_seen_count[1] = 0;
+    (void)bw_mod_event_fire_owner(BW_EVENT_BATTLE_CODE, &payload, 0, "rules-only");
+    BW_CHECK_EQ("a mod with rules only: no code handler runs", g_seen_count[0] + g_seen_count[1], 0);
+
+    g_port_seen = 0;
+    (void)bw_mod_event_fire(BW_EVENT_BATTLE_CODE, &payload);
+    BW_CHECK_EQ("fired for every mod: every handler", g_seen_count[0] + g_seen_count[1], 3);
+    BW_CHECK_EQ("with no namespace", g_owner_ns_seen == NULL, 1);
+    bw_mod_event_reset();
+}
+
 /* The other players' events reach the multiplayer mods' handlers only,
  * with the player's number; this game's own events go out after its own
  * handlers, as they left them. */
@@ -504,5 +569,6 @@ int main(void)
 
     test_multiplayer();
     test_shiny_mode();
+    test_owner();
     BW_REPORT("test_mod_event");
 }
