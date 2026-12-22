@@ -9,7 +9,8 @@
  * a flat sheet the map lays a few units over the surface under it.  The
  * field's camera looks almost straight down and never sees the gap; a
  * battle camera low over the floor sees them float.  Each is laid on the
- * surface under it (a hair above, so it still draws over it).
+ * surface under it (a hair above, so it still draws over it).  A shadow at
+ * the floor's own height is raised by that hair too (lift_shadows).
  *
  * A floor picture: a level triangle, textured and solid (a see-through
  * sheet, water over its bed, a shadow, keeps its height), none of its corners a
@@ -535,6 +536,63 @@ static void lift_floors(const Lay *l)
     free(solid);
 }
 
+/* The shadows painted on the map's floor (a see-through, still sheet), those that go with a completed body too: most of
+ * them lie a hair over the floor, and some at the floor's own height (the low cabinet's in the player's room).  The
+ * field's camera is far and steep; a battle's comes in low, and there the two took the same depth: the shadow flickered
+ * in stripes from frame to frame.  Each face of one that looks up and lies less than SHADOW_NEAR over the map's solid
+ * ground goes to DECAL_LIFT over that ground, as a floor picture does. */
+#define SHADOW_NEAR 0.1f
+
+static void lift_shadows(const Lay *l)
+{
+    BmapScene *s = l->s;
+    unsigned char *kind = (unsigned char *)calloc(l->ntri > 0 ? l->ntri : 1, 1);        /* 1: solid, 2: a still see-through sheet */
+    unsigned n = 0, i, t, j;
+    int k;
+
+    if (kind == NULL) {
+        return;
+    }
+    for (i = 0; i < s->nd; i++) {
+        const BmapDraw *d = &s->d[i];
+
+        if (d->billboard == 0 && d->count >= 3u && d->first % 3 == 0 && d->first + d->count <= s->nv) {
+            memset(&kind[d->first / 3], !d->translucent && d->alpha >= 31u ? 1 : d->translucent && still_pic(s, d) ? 2 : 0,
+                   d->count / 3);
+        }
+    }
+    for (t = 0; t < l->ntri; t++) {
+        BmapVertex *v = &s->v[t * 3];
+        const float cx = (v[0].x + v[1].x + v[2].x) / 3.0f, cz = (v[0].z + v[1].z + v[2].z) / 3.0f;
+        const float lo = place_minf(v[0].y, place_minf(v[1].y, v[2].y)), hi = place_maxf(v[0].y, place_maxf(v[1].y, v[2].y));
+        float best = -1e30f;
+        unsigned c;
+
+        if (kind[t] != 2 || hi - lo > SHADOW_NEAR || !up_tri(v) || cx < l->x0 || cx >= l->x1 || cz < l->z0 || cz >= l->z1) {
+            continue;
+        }
+        c = cell_at(l, cx, cz);
+        for (j = l->start[c]; j < l->start[c + 1]; j++) {
+            const BmapVertex *u = &s->v[l->idx[j] * 3u];
+
+            if (kind[l->idx[j]] == 1 && u[0].obj == 0u && fabsf(u[0].y - lo) <= SHADOW_NEAR && u[0].y > best && up_tri(u)
+                && in_tri_xz(u, cx, cz)) {
+                best = u[0].y;
+            }
+        }
+        if (best > -1e29f) {
+            for (k = 0; k < 3; k++) {
+                v[k].y = best + DECAL_LIFT;
+            }
+            n++;
+        }
+    }
+    if (n > 0u && getenv("BMAP_PLACE_LOG") != NULL) {
+        fprintf(stderr, "bmap: %u shadow triangles at the floor's own height laid over it\n", n);
+    }
+    free(kind);
+}
+
 /* (BMAP_NAME_LOG) what still lies a little over a water tile's surface (0.5 to 6 units over the game's height of the
  * tile), by its picture's name. */
 static void log_over_water(const Lay *l)
@@ -581,6 +639,7 @@ void bmap_lay_decals(BmapScene *s, const unsigned char *grass, unsigned ngrass)
         if (l.x1 >= l.x0 && bin_level(&l)) {
             lay_candidates(&l);
             lift_floors(&l);
+            lift_shadows(&l);
             if (l.log) {
                 log_over_water(&l);
             }
