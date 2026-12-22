@@ -3692,3 +3692,8 @@ int eidos_platform_screenshot(EidosPlatform *p, const char *path)
     }
     return 0;
 }
+
+int eidos_platform_open_url(const char *url)
+{
+    return SDL_OpenURL(url) ? 0 : -1;
+}

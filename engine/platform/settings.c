@@ -134,6 +134,9 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       1, k_offon, "", 0, NULL },
     { "Controls", "touch_bars", "Touch bar size", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_touch_bars, "", 0, NULL },
+    /* (shown on the Network tab; [network] in the file is the relay's own) */
+    { "Extras", "update_check", "Check for updates", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      1, k_offon, "", 0, NULL },
     /* the game's own (the save's): the defaults are CONFIG_Init's */
     { "Game", "text_speed", "Text speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       1, k_game_speeds, "", 0, NULL },

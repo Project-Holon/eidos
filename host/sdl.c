@@ -203,6 +203,12 @@ u32 w2c_env_SDL_SetClipboardText(struct w2c_env *e, u32 text)
     return SDL_SetClipboardText((const char *)M(text));
 }
 
+u32 w2c_env_SDL_OpenURL(struct w2c_env *e, u32 url)
+{
+    (void)e;
+    return SDL_OpenURL((const char *)M(url));
+}
+
 /* sdk/wasm_host.h's clipboard_get. */
 u32 w2c_eidos_clipboard_get(struct w2c_eidos *e, u32 out, u32 n)
 {

@@ -2977,8 +2977,32 @@ static unsigned field_list(BmapLive *list, unsigned zone)
 }
 
 
+/* sdk/ui_demo3d.c: a story scene's sky and sea, widened for the one-screen interface as they are drawn. */
+extern int bw_ui_demo3d_own(void);
+extern void bw_ui_demo3d_model(u8 *mdl);
+extern void *G3D_SYSTEM_GetObjectRender(void *obj);
+extern void *G3D_SYSTEM_GetRenderObj(void *render);
+
+static void demo_model(void *obj)
+{
+    uintptr_t ro, mdl;
+
+    if (!bw_ui_demo3d_own()) {
+        return;
+    }
+    ro = (uintptr_t)G3D_SYSTEM_GetRenderObj(G3D_SYSTEM_GetObjectRender(obj));
+    if (!gptr_ok(ro)) {
+        return;
+    }
+    mdl = rd32(ro, 4);                  /* NNSG3dRenderObj.resMdl */
+    if (gptr_ok(mdl)) {
+        bw_ui_demo3d_model((u8 *)mdl);
+    }
+}
+
 int __wrap_G3D_SYSTEM_DrawObjectCulling(void *obj, void *status)
 {
+    demo_model(obj);
     field_maps_frame();             /* (the field's maps, once a frame) */
     field_note(obj, status);
     return __real_G3D_SYSTEM_DrawObjectCulling(obj, status);
@@ -2989,6 +3013,7 @@ void __wrap_G3D_SYSTEM_DrawObject(void *obj, void *status)
     uintptr_t eff = 0;
     int kind;
 
+    demo_model(obj);
     field_maps_frame();             /* (the field's maps, once a frame) */
     field_note(obj, status);
 

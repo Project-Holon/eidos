@@ -91,22 +91,19 @@ int title_mods_listed(u32 *idx, int *on)
     return k;
 }
 
-/* The flag at the menu's top left: MODS over how many are on.  The style
- * flag's own box (the same panel, or the style's own "style-flag" plate).
- * Returns its box for the pointer. */
-EidosUiRect title_mods_flag(EidosUiCtx *c, int hot, int on)
+/* A flag of two lines, `head` over `line`, in the style flag's own box (the
+ * same panel, or the style's own "style-flag" plate).  One that does not
+ * hang from the window's top is a whole panel. */
+void title_flag_draw(EidosUiCtx *c, EidosUiRect r, int hot, const char *head, const char *line)
 {
-    EidosUiRect r;
-    UiPart flag;
+    UiPart flag = (UiPart){ r, hot, 0, 0, 0 };
     int lean = 0, left, cwid;
-    char line[24];
 
-    r.w = STYLE_FLAG_W;
-    r.h = STYLE_FLAG_H;
-    r.x = 24 + c->safe_l;
-    r.y = 0;
-    flag = (UiPart){ r, hot, 0, 0, 0 };
-    if (ui_part(c, "style-flag", &flag)) {
+    if (r.y != 0) {
+        ui_panel(c, r.x, r.y, r.w, r.h, UI_CUT_TL | UI_CUT_BR, 5, UI_BODY, hot ? UI_CYAN : UI_EDGE, 240);
+        left = r.x + 8;
+        cwid = r.w - 16;
+    } else if (ui_part(c, "style-flag", &flag)) {
         left = flag.r.x;
         lean = flag.lean;
         cwid = r.w - 22;
@@ -116,12 +113,22 @@ EidosUiRect title_mods_flag(EidosUiCtx *c, int hot, int on)
         cwid = r.w - 16;
     }
 #define FLAG_X(row) (left + lean * (r.h - (row)) / r.h)
-    ui_text(c, FLAG_X(6) + (cwid - ui_text_w(ui_tr("MODS"), UI_FONT_SMALL)) / 2, r.y + 3, ui_tr("MODS"), UI_RAW(0xF8F8F8u),
+    ui_text(c, FLAG_X(6) + (cwid - ui_text_w(head, UI_FONT_SMALL)) / 2, r.y + 3, head, UI_RAW(0xF8F8F8u),
             (s32)UI_RAW(0x101014u), UI_FONT_SMALL, 1);
-    snprintf(line, sizeof line, ui_trf("%d ON"), on);
     ui_text(c, FLAG_X(19) + (cwid - ui_text_w(line, UI_FONT_SMALL)) / 2, r.y + 15, line, UI_RAW(0xBEC4D0u),
             (s32)UI_RAW(0x101014u), UI_FONT_SMALL, 1);
 #undef FLAG_X
+}
+
+/* The flag at the menu's top left: MODS over how many are on.  Returns its
+ * box for the pointer. */
+EidosUiRect title_mods_flag(EidosUiCtx *c, int hot, int on)
+{
+    const EidosUiRect r = { 24 + c->safe_l, 0, STYLE_FLAG_W, STYLE_FLAG_H };
+    char line[24];
+
+    snprintf(line, sizeof line, ui_trf("%d ON"), on);
+    title_flag_draw(c, r, hot, ui_tr("MODS"), line);
     return r;
 }
 

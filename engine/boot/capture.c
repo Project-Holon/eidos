@@ -126,6 +126,23 @@ u32 boot_screens_needed(BootRun *run, u32 n, int gpu_check)
     return need;
 }
 
+/* The main screen's graphics with the sentinel 3D layer into run->cap_a and with the 3D off into
+ * run->cap_behind: what the one-screen world is composed with when the frame's own compose had the real 3D
+ * (the display capture reads it).  0 when made. */
+int boot_sentinel_pair(BootRun *run)
+{
+    if (run->cap_a == NULL) {
+        run->cap_a = (u8 *)calloc(1, (size_t)256 * 192 * 4);
+    }
+    if (run->cap_behind == NULL) {
+        run->cap_behind = (u8 *)calloc(1, (size_t)256 * 192 * 4);
+    }
+    if (run->cap_a == NULL || run->cap_behind == NULL || boot_sentinel(run) == NULL) {
+        return -1;
+    }
+    return g2d_hw_main_graphics_pair_dsmem(run->sentinel, run->cap_a, run->cap_behind);
+}
+
 void boot_capture_plan(BootRun *run, BootCapture *c)
 {
     u32 cap = bw_io_read32(G2D_HW_DISPCAPCNT);
@@ -159,13 +176,10 @@ void boot_capture_plan(BootRun *run, BootCapture *c)
         c->plan = c->no2d = c->only = 1;
         return;
     }
-    if (run->cap_a == NULL) {
-        run->cap_a = (u8 *)calloc(1, (size_t)256 * 192 * 4);
-        run->cap_behind = (u8 *)calloc(1, (size_t)256 * 192 * 4);
+    if (run->cap_b == NULL) {
         run->cap_b = (u8 *)malloc((size_t)256 * 192 * 4);
     }
-    if (run->cap_a == NULL || run->cap_behind == NULL || run->cap_b == NULL
-        || boot_sentinel(run) == NULL) {
+    if (run->cap_b == NULL) {
         return;
     }
     c->blend = mode != 0u;
@@ -194,8 +208,7 @@ void boot_capture_plan(BootRun *run, BootCapture *c)
      * by nothing, so they are not made. */
     c->no2d = eidos_ui_enabled()
               && eidos_platform_world_2d_hidden(run->plat, (bw_io_read16(0x04000304u) & 0x8000u) != 0 ? 0 : 1);
-    if (c->no2d || g2d_hw_main_graphics_pair_dsmem(run->sentinel, run->cap_a,
-                                                   run->cap_behind) == 0) {
+    if (c->no2d || boot_sentinel_pair(run) == 0) {
         c->plan = 1;
     }
 }

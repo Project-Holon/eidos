@@ -129,6 +129,7 @@
 #include "dsmem.h"
 #include "g2d.h"
 #include "g2d_gpu.h"
+#include "plat_thread.h"
 #include "prof.h"
 
 #define SCREEN_W   G2D_SCREEN_WIDTH
@@ -315,7 +316,7 @@ static u32 reg32(const Engine *e, u32 off)
  */
 #define POOL_SETS 5
 static struct BufSet {
-    volatile int busy;
+    int busy;                   /* buf_set_take, buf_set_give */
     u8 *bgv, *objv, *obj_index, *obj_prio, *obj_src, *obj_semi, *objwin;
 } g_pool[POOL_SETS];
 
@@ -324,12 +325,33 @@ static struct BufSet {
  * off read the same VRAM): set by render_scaled_impl around them. */
 static const struct BufSet *g_shared_main;
 
+/* A set's flag, taken (1) when it was free, and given back.  Under
+ * bw_shared_lock: the compiler's atomics are a plain load and store in the
+ * wasm32 build, where two threads could take the same set. */
+static int buf_set_take(struct BufSet *b)
+{
+    int got;
+
+    bw_shared_lock();
+    got = !b->busy;
+    b->busy = 1;
+    bw_shared_unlock();
+    return got;
+}
+
+static void buf_set_give(struct BufSet *b)
+{
+    bw_shared_lock();
+    b->busy = 0;
+    bw_shared_unlock();
+}
+
 static struct BufSet *pool_take(void)
 {
     u32 i;
 
     for (i = 0; i < POOL_SETS; i++) {
-        if (__sync_lock_test_and_set(&g_pool[i].busy, 1) == 0) {
+        if (buf_set_take(&g_pool[i])) {
             struct BufSet *b = &g_pool[i];
 
             if (b->bgv == NULL) {
@@ -346,7 +368,7 @@ static struct BufSet *pool_take(void)
                     free(b->bgv); free(b->objv); free(b->obj_index); free(b->obj_prio);
                     free(b->obj_src); free(b->obj_semi); free(b->objwin);
                     b->bgv = NULL;
-                    __sync_lock_release(&b->busy);
+                    buf_set_give(b);
                     return NULL;
                 }
             }
@@ -361,7 +383,7 @@ static void engine_free(Engine *e)
     u32 i;
 
     if (e->bufs != NULL) {
-        __sync_lock_release(&e->bufs->busy);
+        buf_set_give(e->bufs);
         e->bufs = NULL;
     } else {
         free(e->bgv);
@@ -2602,7 +2624,7 @@ static int render_scaled_impl(const G2dHwState *hw, u32 scale, int adaptive,
             g2d_par_run(jobs.behind != NULL ? 3u : 2u, engine_task, &jobs);
             g_shared_main = NULL;
             if (sh != NULL) {
-                __sync_lock_release(&sh->busy);
+                buf_set_give(sh);
             }
         }
         if (jobs.main_rc != 0 || jobs.sub_rc != 0) {

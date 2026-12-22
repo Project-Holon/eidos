@@ -370,6 +370,7 @@ void boot_vblank(void *user);
 /* render.c */
 extern u64 g_boot_render_ns;
 u8 *boot_sentinel(BootRun *run);
+int boot_sentinel_pair(BootRun *run);
 void boot_render(void *user, u8 *top, u8 *bottom);
 
 /* capture.c */

@@ -150,6 +150,10 @@ enum {
     EIDOS_OPT_TOUCH_BARS,           /* 0 normal (the default), 1 large: the top
                                        and bottom bars a little taller, easier
                                        to tap */
+    EIDOS_OPT_UPDATE_CHECK,         /* 0 off, 1 on (the default): a game no
+                                       launcher manages asks once a run
+                                       whether a newer eidos is out
+                                       (sdk/update_check.h)                */
     /* The game's own five options (the Game tab of the settings opened from
      * inside the game).  They are the save's, not settings.ini's: the model
      * holds no value for them, eidos_settings_get and _set go to the save's

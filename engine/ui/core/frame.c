@@ -4,6 +4,7 @@
  */
 
 #include "core.h"
+#include "plat_thread.h"
 
 int eidos_ui_battle_right_free_y(void);     /* engine/ui/battle/ */
 
@@ -19,12 +20,10 @@ const char *ui_getenv(const char *name)
         const char *value;
     } seen[160];
     static int n_seen;
-    static volatile int lock;
     const char *value = NULL;
     int i, found = 0;
 
-    while (__sync_lock_test_and_set(&lock, 1)) {
-    }
+    bw_shared_lock();
     for (i = 0; i < n_seen; i++) {
         if (seen[i].name == name) {
             value = seen[i].value;
@@ -40,7 +39,7 @@ const char *ui_getenv(const char *name)
             n_seen++;
         }
     }
-    __sync_lock_release(&lock);
+    bw_shared_unlock();
     return value;
 }
 

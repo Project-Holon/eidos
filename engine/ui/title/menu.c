@@ -242,7 +242,7 @@ static int logo_over(int avail, int tot, int *lw, int *lh, int *ly, int min_w)
  * the MODS flag.) */
 static void logo_clear_flags(EidosUiCtx *c, int W, int H, int *x, int *y, int *w, int *h)
 {
-    EidosUiRect f[3];
+    EidosUiRect f[4];
     int nf = 0, i, foot = *y + *h, mid = *x + *w / 2;
 
     f[nf].x = W - STYLE_FLAG_W - 10 - c->safe_r;
@@ -258,10 +258,13 @@ static void logo_clear_flags(EidosUiCtx *c, int W, int H, int *x, int *y, int *w
     if (ver_on()) {
         f[nf++] = ver_flag_box(c, W, H);
     }
+    if (title_upd_on()) {
+        f[nf++] = title_upd_box(c, W, H);
+    }
     for (i = 0; i < nf; i++) {
         const int below = f[i].y + f[i].h + 2;
 
-        if (f[i].y == 0 && *y < below && *x < f[i].x + f[i].w && *x + *w > f[i].x && foot - below > 0) {
+        if (f[i].y < H / 2 && *y < below && *x < f[i].x + f[i].w && *x + *w > f[i].x && foot - below > 0) {
             int nh = foot - below;
 
             *w = *w * nh / *h;
@@ -544,6 +547,10 @@ static int menu_windows(MenuFrame *mf)
     }
     if (!g_title_style_open && !g_title_mods_open && !g_title_sv_open && eidos_ui_try_state() == 0
         && title_ver_screen(c, view, in, W, H, state == SM_STATE_SELECT)) {
+        return 1;
+    }
+    if (!g_title_style_open && !g_title_mods_open && !g_title_sv_open && !g_title_ver_open
+        && eidos_ui_try_state() == 0 && title_upd_screen(c, in, W, H, state == SM_STATE_SELECT)) {
         return 1;
     }
     if (!g_title_style_open && !g_title_mods_open && !g_title_ver_open && eidos_ui_try_state() == 0
@@ -874,8 +881,8 @@ static void menu_foot(MenuFrame *mf)
                                                       : hints_one;
     const u32 *bk = slots > 1 && card >= 0 ? keys_slots : keys_one;
     int bn = slots > 1 && card >= 0 ? 3 : 2, j;
-    const char *hp[14];
-    u32 hk[7];
+    const char *hp[16];
+    u32 hk[8];
     EidosUiRect fr;
     int hn;
 
@@ -933,6 +940,18 @@ static void menu_foot(MenuFrame *mf)
         hp[2 * hn] = "Y";
         hp[2 * hn + 1] = "Mods";
         hk[hn] = BW_KEY_Y;
+        hn++;
+    }
+    if (title_upd_on()) {
+        /* a newer eidos: its flag beside the mod manager's, and its key */
+        j = eidos_ui_hit(title_upd_box(c, W, H));
+        title_upd_flag(c, W, H, (j & EIDOS_UI_HOVER) != 0);
+        if ((j & EIDOS_UI_CLICK) && state == SM_STATE_SELECT && eidos_ui_try_state() == 0) {
+            title_upd_show();
+        }
+        hp[2 * hn] = "L";
+        hp[2 * hn + 1] = "Update";
+        hk[hn] = BW_KEY_L;
         hn++;
     }
     if (saves_on()) {

@@ -105,6 +105,9 @@ static const EdgeFill k_fills[] = {
  * put in (sdk/map_blocks.c "p"), in place of that block.  On the south stairs the camera looks east, and a wide
  * screen saw the sea under the band of trees north of the stairs, where the DS screen ends on land (#80).  The
  * rows are made by tools/map_edge_recipes_skyarrow.py, which says what each triangle is.
+ *
+ * Castelia City's harbour road (grid 132) has its sky in one block, as pieces that face the camera: a patch carries
+ * them on past both ends (tools/map_edge_recipes_castelia.py).
  */
 typedef struct {
     unsigned short matrix;      /* the map grid */
@@ -116,6 +119,7 @@ typedef struct {
 static const BuiltCell k_built[] = {
 #include "map_edges_recipes.inc"
 #include "map_edges_skyarrow.inc"
+#include "map_edges_castelia.inc"
 };
 
 /*

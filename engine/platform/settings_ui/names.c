@@ -67,6 +67,7 @@ const char *const k_sui_option_help[EIDOS_OPT_COUNT][2] = {
                                         "Waiting for sounds slows the game to 1x." },
     [EIDOS_OPT_EXTRAS_EV_IV]        = { "Show EV/IV pages and nature",
                                         "stat deltas in Pokemon Summary." },
+    [EIDOS_OPT_UPDATE_CHECK]        = { "Shows new eidos versions", "in the main menu." },
 };
 
 /* Row labels by option id (EIDOS_OPT_*); NULL for hidden options. */
@@ -101,6 +102,7 @@ const char *const k_sui_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_TOUCH_BARS]          = "Touch bar size",
     [EIDOS_OPT_FAST_SOUND]          = "Fast-forward sound",
     [EIDOS_OPT_EXTRAS_EV_IV]        = "EV / IV summary",
+    [EIDOS_OPT_UPDATE_CHECK]        = "Check for updates",
     /* (the game's own: shown in the game's own words, sui_game_option_text; these are for a program without them) */
     [EIDOS_OPT_GAME_TEXT_SPEED]     = "Text speed",
     [EIDOS_OPT_GAME_BATTLE_SCENE]   = "Battle scene",
@@ -199,6 +201,8 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_TOUCH_BARS,          1, "Large" },
     { EIDOS_OPT_EXTRAS_EV_IV,        0, "Off" },
     { EIDOS_OPT_EXTRAS_EV_IV,        1, "On" },
+    { EIDOS_OPT_UPDATE_CHECK,        0, "Off" },
+    { EIDOS_OPT_UPDATE_CHECK,        1, "On" },
 };
 
 /* Short names for the side-by-side choices (a choice has about 48 pixels). */
