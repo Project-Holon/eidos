@@ -693,13 +693,30 @@ static void mods_draw_chosen(ModsFrame *mf)
         ui_clip(c, tx, ptop + 2, tw, foot - ptop - 4);
         ui_text(c, tx, ty, name, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 2);
         ty += 34;
-        if (by[0] != '\0') {
-            snprintf(buf, sizeof buf, ui_trf("by %s"), by);
-            ui_text(c, tx, ty, buf, UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
-        }
-        if (ver[0] != '\0') {
-            snprintf(buf, sizeof buf, ui_trf("Version %s"), ver);
-            ui_text(c, tx + tw - ui_text_w(buf, UI_FONT_LARGE), ty, buf, UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+        {
+            int by_w = 0;
+
+            if (by[0] != '\0') {
+                char fit[200];
+
+                snprintf(buf, sizeof buf, ui_trf("by %s"), by);
+                by_w = ui_text_w(buf, UI_FONT_LARGE);
+                ui_text(c, tx, ty, title_mods_fit(buf, tw, UI_FONT_LARGE, fit, sizeof fit), UI_GREY, UI_EDGE,
+                        UI_FONT_LARGE, 1);
+            }
+            if (ver[0] != '\0') {
+                int vw;
+
+                snprintf(buf, sizeof buf, ui_trf("Version %s"), ver);
+                vw = ui_text_w(buf, UI_FONT_LARGE);
+                if (by_w > 0 && by_w + 12 + vw > tw) {
+                    /* (several authors: the version under them, not over them) */
+                    ty += 16;
+                    ui_text(c, tx, ty, buf, UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+                } else {
+                    ui_text(c, tx + tw - vw, ty, buf, UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+                }
+            }
         }
         ty += 20;
         ui_fill(c, tx, ty, tw, 1, UI_EDGE, 255);
