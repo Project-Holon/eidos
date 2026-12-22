@@ -8,11 +8,21 @@ This file records that revision.
 
 ## The pin
 
-- Revision: `4b68101e880fc0f8dae6565a4ebf6a8fc88bd491`
-- Date: 2026-12-11
-- Subject: Field camera: the host build gives the DS result when a yaw refine step has no change
+- Revision: `c020493bea2ef3659bd181583a186bfb600e4a7d`
+- Date: 2026-12-22
+- Subject: Argument order: the host build reads Metronome's exclusion count and the Wi-Fi map tile size after the calls that write them
 
-The step from `4fe353fe30`, three commits, all divides whose divisor can be 0.
+The step from `4b68101e88`, two commits.
+
+- `6e93a207e5`: names for field script commands 33, 200, 310, 416 and 417 (no
+  code change).
+- `c020493bea`: two calls passed a value by address to one argument and read it
+  in another. C leaves the order open. The DS compiler makes the inner call
+  first, GCC read the value first. Metronome took a stale word as the length of
+  its exclusion list, so it could call Struggle, Chatter or itself. The Wi-Fi
+  2D map drew each strip of tiles with the size of the strip before.
+
+The step before, from `4fe353fe30`, three commits, all divides whose divisor can be 0.
 The DS's runtime divide returns the dividend there. A PC build stopped with
 an integer divide exception. Each guard gives the DS result on the host.
 
