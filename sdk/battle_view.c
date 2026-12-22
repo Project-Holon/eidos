@@ -1779,6 +1779,30 @@ void bw_battle_prepare_stop(void)
     g_prep.stop = 1;
 }
 
+/*
+ * A game that starts while the models are made ahead (a multiplayer game takes the title away from that screen):
+ * the job ends after the model at work, and no map is built before that.  The builder keeps its state in statics and
+ * works on one map at a time, and the host has one thread for it: the field's build found that thread taken and ran
+ * on the game's own thread, beside the job, with the game standing still.  wait != 0: until it has ended (a battle
+ * needs its map now).  1 while the job still runs.
+ */
+static int prep_give_way(int wait)
+{
+    int done, total;
+
+    if (g_prep.thread == NULL) {
+        return 0;
+    }
+    g_prep.stop = 1;
+    if (wait) {
+        bw_thread_join(g_prep.thread);
+        g_prep.thread = NULL;
+        g_prep.state = g_prep.rc == 0 ? 2 : 3;
+        return 0;
+    }
+    return bw_battle_prepare_state(&done, &total) == 1;
+}
+
 /* The game's every frame (engine/ui/core/, eidos_ui_game_frame): in the field, the area's build ahead, and the
  * battle's own when an encounter starts (ahead_field). */
 static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm);
@@ -1800,6 +1824,9 @@ void bw_battle_view_game_frame(void)
     gs = (uintptr_t)*(void **)bw_dsref__GameSystemGlobal;
     fm = gs != 0 ? (uintptr_t)*(void **)(gs + 0x20) : 0;
     gd = gs != 0 ? (uintptr_t)*(void **)(gs + 0x1C) : 0;
+    if (fm != 0 && prep_give_way(0)) {
+        return;                         /* (the next frame asks again) */
+    }
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         /* research: the battle task's steps and the field, frame by frame */
         static int last = -2, last_fm = -1;
@@ -2121,6 +2148,7 @@ static void battle_begin(uintptr_t eff)
     if (eidos_map_edges_ahead_wait != NULL) {
         eidos_map_edges_ahead_wait();
     }
+    (void)prep_give_way(1);
     sprite_size_reset();
     j = (BvJob *)calloc(1, sizeof(*j));
     ok = j != NULL && read_place(setup, j) == 0;
