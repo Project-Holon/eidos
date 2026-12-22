@@ -324,9 +324,11 @@ void eidos_field_clouds_frame(void)
         for (k = 0; k < 4; k++) {
             clip[i][k] = (s32)(q[k] * 4096.0f);
         }
-        /* the depth: the far end, just short of it (z = w less one step), so the map is always in front
-         * and the far plane never cuts the layer; a corner behind the camera (w < 0) is still cut there */
-        clip[i][2] = clip[i][3] - 1;
+        /* the depth: the far end, just short of it, so the map is always in front and the far plane never
+         * cuts the layer; a corner behind the camera (w < 0) is still cut there.  Short by w / 2^18: less
+         * (one step of the fixed point was) is lost when a GPU works in 24-bit floats, and Vulkan and
+         * Direct3D then cut the whole layer for some places of the camera */
+        clip[i][2] = clip[i][3] - (abs(clip[i][3]) >> 18) - 1;
         st[i][0] = (s32)(((p[0] - ox) / rep + du) * (float)PIC * 16.0f);
         st[i][1] = (s32)((p[2] - oz) / rep * (float)PIC * 16.0f);
     }
