@@ -23,6 +23,7 @@ src/game/arm9/cw_runtime.c	_div_by_zero_check	90e56bedc9e8
 src/game/arm9/cw_runtime.c	_s32_div_f	9319ae78d4df
 src/game/arm9/cw_runtime.c	sqrt	a08400b375c5
 src/game/arm9/dgt_sha1.c	MATHi_SHA1Fill	812fc82670ae
+src/game/arm9/double3Ddisp.c	DOUBLE3DDISP_SetDrawDone	a38b86863bdd
 src/game/arm9/dwc_error.c	DWC_ClearError	833d9a3d40d1
 src/game/arm9/dwc_error.c	DWC_GetLastError	ae4231a5ed49
 src/game/arm9/dwc_error.c	DWC_GetLastErrorEx	2249190e85bf
@@ -588,6 +589,7 @@ src/game/ov180/hall_of_fame_sprites.c	HALL_OF_FAME_SpawnSparkles	bce12cf1a520
 src/game/ov194/namein_graphic_main.c	NAMEIN_GRAPHIC_Main	7971a3a91956
 src/game/ov198/b_plist_draw.c	B_PLIST_DRAW_CreateActors	01eb5a8bdf6e
 src/game/ov198/b_plist_draw.c	B_PLIST_DRAW_DeleteActors	8b39eef127f8
+src/game/ov203/demo3d_engine.c	DEMO3D_ENGINE_SetClipPlanes	6d3eb8ded891
 src/game/ov204/intro_cmd.c	INTRO_CMD_GetScenarioRow	a58625f44374
 src/game/ov206/zukan_info.c	ZUKAN_INFO_CreateIconActors	e0fc60a91ab4
 src/game/ov206/zukan_info.c	ZUKAN_INFO_CreateWindows	e50f9deee435

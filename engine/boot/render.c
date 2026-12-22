@@ -219,10 +219,26 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
             eidos_platform_set_3d_side(run->plat, NULL);
         }
         boot_slow_log("3D step: the wide view's side columns", &t_slow);
-        if (eidos_platform_set_3d(run->plat, screen, run->behind, snap,
+        const u8 *behind = run->behind;
+        int real = run->gpu_real;
+
+        if (real && eidos_ui_enabled() && eidos_platform_world_active(run->plat) && run->hi_n == 1u) {
+            /* The one-screen world of a frame the display capture reads (a story scene over both DS screens).
+             * Its compose had the real 3D frame, which the world's wide view squeezes into the DS screen: where
+             * that picture has no 3D is not where the window's has none, and the sky was black at the sides.
+             * The world is composed with the sentinel's screens, as in every other frame. */
+            u8 *dst = screen == 0 ? run->hi_top : run->hi_bottom;
+
+            if (dst != NULL && boot_sentinel_pair(run) == 0) {
+                memcpy(dst, run->cap_a, (size_t)256 * 192 * 4);
+                behind = run->cap_behind;
+                real = 0;
+            }
+        }
+        if (eidos_platform_set_3d(run->plat, screen, behind, snap,
                                   eidos_settings_internal_scale(),
                                   bmode == 1u || bmode == 2u ? (int)bmode : 0,
-                                  (float)f / 16.f, run->gpu_real) == 0) {
+                                  (float)f / 16.f, real) == 0) {
             run->gpu3d_ok = 1;
         } else {
             *why = "the GPU did not draw the frame (set_3d)";

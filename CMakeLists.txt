@@ -657,6 +657,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_box.c        # the PC boxes' proc hands over to the one-screen box program (#78)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_dressup.c    # the one-screen Musical dress-up's flag (stubs/ov/patch_ov133_dup_fitting.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_catch.c      # the one-screen catch card's flag (stubs/ov/patch_ov207_zukan_toroku_graphic.c)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_demo3d.c     # the story scenes over both DS screens, on one (stubs/ov/patch_ov203_demo3d_engine.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_hof.c        # the one-screen Hall of Fame's flag, camera and stage (stubs/ov/patch_ov180_hall_of_fame_scene.c, _sprites.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_fixed.c  # the place's move for an effect script's fixed points
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c  # the battle's yes / no answers kept for the one-screen interface
@@ -787,6 +788,7 @@ set(BW_ASMSDK_BOOT_SOURCES
 set(BW_STUB_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_02045A98.c  # end-of-string code unit
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_0204960C.c  # archive stream seek
+    ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_0204EA4C.c  # the double 3D display's screens, set up with their picture
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_vm_control.c  # the script VMs' dispatch, with the port's hook
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_fldmmdl_objcode.c  # object code rows, with the port's private codes
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/stub_02017E1C.c

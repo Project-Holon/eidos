@@ -15,7 +15,15 @@
  * its upper screen; the lower one holds nothing to read.  It fills the
  * window as the field does; before, no recipe knew it and the two DS
  * screens showed (#24).
+ *
+ * N's Castle rises and the dragons leave it over both screens: the 3D is on
+ * one screen a frame, and this layout shows one view of its own every frame
+ * (stubs/ov/patch_ov203_demo3d_engine.c).  Those scenes' only 2D is a black
+ * cover that keeps the upper screen dark until its part begins: left out.
  */
+extern void bw_ui_demo3d_mark(void) __attribute__((weak));         /* sdk/ui_demo3d.c */
+extern int  bw_ui_demo3d_double(void) __attribute__((weak));
+
 static int demo3d_match(void)
 {
     void *gs = ui_game_system(), *cur;
@@ -30,8 +38,15 @@ static void demo3d_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     (void)c;
     (void)in;
+    if (bw_ui_demo3d_mark != NULL) {
+        bw_ui_demo3d_mark();
+    }
     view->mode = EIDOS_VIEW_WORLD;
     view->world_screen = 0;
+    if (bw_ui_demo3d_double != NULL && bw_ui_demo3d_double()) {
+        view->follow_3d = 1;
+        view->hide_2d = 1;
+    }
 }
 
 const EidosUiRecipe menu_recipe_demo3d = {
