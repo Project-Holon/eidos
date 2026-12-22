@@ -74,7 +74,7 @@ extern "C" {
  * and the hash follows it; the test carries the other width's number, so a
  * change fails on every width the port is built at.
  */
-#define BW_MOD_API_HASH 0x6ED47D43u
+#define BW_MOD_API_HASH 0x1914F503u
 
 /* ------------------------------------------------------------------ */
 /* The event header                                                    */
@@ -242,7 +242,10 @@ enum {
     BW_EVENT_SETTING_BUTTON     = 128,
     BW_EVENT_CONFIRM_DONE       = 129,
     BW_EVENT_TRADE_LINK         = 130,     /* version 7 */
-    BW_EVENT_BATTLE_LINK        = 131      /* version 7 */
+    BW_EVENT_BATTLE_LINK        = 131,     /* version 7 */
+    BW_EVENT_BATTLE_GIMMICK     = 132,     /* version 7 */
+    BW_EVENT_BATTLE_GIMMICK_END = 133,     /* version 7 */
+    BW_EVENT_BATTLE_CODE        = 134      /* version 7 */
 };
 
 /* Version 6: where the game asks whether a Pokemon knows a move
@@ -686,7 +689,21 @@ typedef struct BwMonCreate {
     u8  shiny;      /* *mod */
     u8  nature;     /* *mod: the nature, or 0xFF to leave the roll */
     u32 personality; /* the personality value the game rolled */
+    /* Version 7.  A shiny lock reads BW_SHINY_NEVER, and BW_SHINY_ROLL
+     * lifts it; `shiny` 1 still forces a shiny one. */
+    u8  shiny_mode; /* *mod: BW_SHINY_*, the mode the game asked for */
+    /* The game's own roll is 1 in 8192; with N from 1 to 8191 here and the
+     * mode BW_SHINY_ROLL, the port adds a draw so the whole is 1 in N. */
+    u16 shiny_odds; /* *mod: 1 in N at this roll, 0 for the game's own */
 } BwMonCreate;
+
+/* mon.create's shiny_mode: the game's own modes of the personality roll
+ * (POKE_TOOL_CreatePersonalRnd's last argument). */
+enum {
+    BW_SHINY_NEVER  = 0,    /* never shiny: a shiny lock */
+    BW_SHINY_ALWAYS = 1,    /* always shiny */
+    BW_SHINY_ROLL   = 2     /* the game's own 1 in 8192 */
+};
 
 /*
  * mon.receive: the player gets a Pokemon (a catch, a gift, a static
@@ -1571,6 +1588,140 @@ typedef struct BwBattleLink {
     u8  pad[2];
 } BwBattleLink;
 
+/*
+ * battle.gimmick (version 7): a Pokemon is about to use a battle gimmick
+ * its trainer chose with its move (docs/battle-gimmicks.md).  `kind` is
+ * 1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's
+ * own.  `value` is what it gives: for Mega Evolution the form it takes.
+ * Refused, the Pokemon uses its move as it is and the trainer keeps the
+ * gimmick.  A changed `value` is the form taken.
+ *
+ * battle.gimmick_end (version 7): a gimmick that lasts ends (its turns are
+ * over or the Pokemon leaves the field).  The same payload.
+ */
+typedef struct BwBattleGimmick {
+    BwEvent  h;
+    BwMonRef mon;
+    u16 kind;
+    u16 species;
+    u16 value;
+    u8  side;
+    u8  pad;
+} BwBattleGimmick;
+
+/*
+ * battle.code (version 7): a battle event reached a move, an ability or a
+ * held item whose battle code is a mod's (docs/battle-code.md).  The mod's
+ * handler table line names the id with `code` and the points it answers
+ * (`300 = code entry turn_end`); the event goes to that mod only, the mod
+ * whose line it is.  A field or side effect a mod added with
+ * battle_field_add answers the same way, with `kind` BW_BC_FIELD or
+ * BW_BC_SIDE.
+ *
+ * During the handler the battle_* services read and change the event's
+ * values (BW_BVAR_*) and queue effects the game shows with its own text and
+ * animation, in the order they are called.
+ */
+typedef struct BwBattleCode {
+    BwEvent  h;
+    BwMonRef mon;       /* the Pokemon the move, ability or item belongs to */
+    u16 point;          /* the game's battle event: BW_BC_* */
+    u16 id;             /* the move, ability or item (or the effect's id) */
+    u8  kind;           /* BW_BC_MOVE, BW_BC_ABILITY, BW_BC_ITEM, BW_BC_FIELD, BW_BC_SIDE */
+    u8  owner;          /* the Pokemon's battle id (0 to 23), as the values name Pokemon */
+    u8  side;           /* the side of a side effect, else the Pokemon's */
+    u8  pad;
+} BwBattleCode;
+
+/* battle.code's kinds: the game's own factor types. */
+enum {
+    BW_BC_MOVE    = 0,
+    BW_BC_FIELD   = 1,
+    BW_BC_SIDE    = 2,
+    BW_BC_ABILITY = 4,
+    BW_BC_ITEM    = 5
+};
+
+/*
+ * battle.code's points: the game's own battle event ids, so any of them can
+ * be named by number in a table line (`0x5B`).  These have names because
+ * the game's own handlers answer them.
+ */
+enum {
+    BW_BC_PRIORITY        = 0x11,  /* a move's priority: ATTACKER, MOVE; PRIORITY */
+    BW_BC_SPEED           = 0x13,  /* a Pokemon's speed: POKE; RATIO */
+    BW_BC_ACCURACY        = 0x34,  /* ATTACKER, DEFENDER, MOVE; ACCURACY, RATIO */
+    BW_BC_HIT_COUNT       = 0x35,  /* a multi-hit move: ATTACKER; HIT_COUNT */
+    BW_BC_CRITICAL        = 0x36,  /* ATTACKER, DEFENDER; CRIT_RANK, BLOCK (no critical hit) */
+    BW_BC_POWER           = 0x37,  /* ATTACKER, DEFENDER, MOVE, MOVE_TYPE; POWER */
+    BW_BC_POWER_RATIO     = 0x38,  /* ATTACKER, DEFENDER, MOVE, MOVE_TYPE, CATEGORY; POWER_RATIO */
+    BW_BC_ATTACK_STAT     = 0x39,  /* ATTACKER, DEFENDER; RESULT (ignore the stat stages) */
+    BW_BC_DEFENSE_STAT    = 0x3A,  /* ATTACKER, DEFENDER; RESULT (ignore the stat stages) */
+    BW_BC_AFFINITY        = 0x3E,  /* DEFENDER, DEFENDER_TYPE, MOVE_TYPE; IMMUNITY_OFF */
+    BW_BC_SAME_TYPE       = 0x41,  /* POKE, SAME_TYPE; RATIO (the same-type bonus) */
+    BW_BC_HIT             = 0x45,  /* a move hit: ATTACKER, DEFENDER, MOVE, MOVE_TYPE */
+    BW_BC_FIXED_DAMAGE    = 0x46,  /* ATTACKER, DEFENDER, MOVE; FIXED_DAMAGE */
+    BW_BC_DAMAGE_RATIO    = 0x47,  /* ATTACKER, DEFENDER, MOVE_TYPE, AFFINITY; RATIO */
+    BW_BC_DAMAGED         = 0x4B,  /* the target's reaction to the damage: ATTACKER, DEFENDER, MOVE */
+    BW_BC_DAMAGE_DEALT    = 0x4D,  /* ATTACKER, MOVE, MOVE_TYPE, DAMAGE */
+    BW_BC_SWITCH_OUT      = 0x54,  /* POKE */
+    BW_BC_ENTRY           = 0x55,  /* POKE */
+    BW_BC_STAT_BLOCK      = 0x5B,  /* a stat change is about to happen: POKE, ATTACKER, STAT, STAGES; BLOCK */
+    BW_BC_STAT_CHANGED    = 0x5D,  /* POKE, ATTACKER, STAT, STAGES */
+    BW_BC_STATUS_BLOCK    = 0x65,  /* ATTACKER, DEFENDER, STATUS; BLOCK */
+    BW_BC_STATUS_ADDED    = 0x69,  /* ATTACKER, DEFENDER, STATUS */
+    BW_BC_FLINCH_CHANCE   = 0x6C,  /* ATTACKER; EFFECT_CHANCE */
+    BW_BC_ITEM_USE        = 0x72,  /* a held item is used: POKE */
+    BW_BC_ENDURE          = 0x74,  /* DEFENDER; ENDURE (1: keeps 1 HP) */
+    BW_BC_TURN_END        = 0x76,  /* POKE (the Leftovers step) */
+    BW_BC_TURN_END_LATE   = 0x77,  /* POKE (the Flame Orb and Speed Boost step) */
+    BW_BC_TURN_FORMS      = 0x78,  /* the last step of a turn's end (forms) */
+    BW_BC_MOVE_USED       = 0x81,  /* ATTACKER, MOVE, MOVE_TYPE */
+    BW_BC_MOVE_DONE       = 0x88,  /* ATTACKER, MOVE */
+    BW_BC_STATUS_MOVE     = 0xA0,  /* a move with no damage acts on its targets: ATTACKER, TARGET, DEFENDER_COUNT */
+    BW_BC_STATUS_MOVE_ALL = 0xA1,  /* the same for a move with no target (a side or the field): ATTACKER */
+    BW_BC_MOVE_TYPE       = 0xA2,  /* ATTACKER, MOVE; MOVE_TYPE */
+    BW_BC_LEAVE           = 0xA3   /* POKE: it leaves the field (a faint, a switch) */
+};
+
+/* The values of a battle event (battle_var): the game's own keys. */
+enum {
+    BW_BVAR_POKE          = 0x02,
+    BW_BVAR_ATTACKER      = 0x03,
+    BW_BVAR_DEFENDER      = 0x04,
+    BW_BVAR_DEFENDER_COUNT = 0x05,
+    BW_BVAR_TARGET        = 0x06,  /* the first target */
+    BW_BVAR_MOVE          = 0x12,
+    BW_BVAR_DEFENDER_TYPE = 0x15,
+    BW_BVAR_MOVE_TYPE     = 0x16,
+    BW_BVAR_PRIORITY      = 0x18,
+    BW_BVAR_CATEGORY      = 0x1A,  /* 0 status, 1 physical, 2 special */
+    BW_BVAR_STATUS        = 0x1D,
+    BW_BVAR_STATUS_TURNS  = 0x1E,
+    BW_BVAR_STAT          = 0x1F,  /* 1 attack .. 7 evasion */
+    BW_BVAR_STAGES        = 0x20,
+    BW_BVAR_EFFECT_CHANCE = 0x26,
+    BW_BVAR_HIT_COUNT     = 0x2A,
+    BW_BVAR_ACCURACY      = 0x2B,
+    BW_BVAR_CRIT_RANK     = 0x2C,
+    BW_BVAR_NEW_ITEM      = 0x2D,
+    BW_BVAR_POWER         = 0x30,
+    BW_BVAR_POWER_RATIO   = 0x31,
+    BW_BVAR_DAMAGE        = 0x32,
+    BW_BVAR_RATIO         = 0x35,  /* 4096 is 1 */
+    BW_BVAR_FIXED_DAMAGE  = 0x37,
+    BW_BVAR_AFFINITY      = 0x38,
+    BW_BVAR_WEATHER       = 0x39,
+    BW_BVAR_ENDURE        = 0x3A,
+    BW_BVAR_FAIL          = 0x40,  /* 1: the move fails */
+    BW_BVAR_BLOCK         = 0x41,  /* 1: the change, status or critical hit is blocked */
+    BW_BVAR_SAME_TYPE     = 0x44,
+    BW_BVAR_CRITICAL      = 0x45,
+    BW_BVAR_SUBSTITUTE    = 0x46,
+    BW_BVAR_IMMUNITY_OFF  = 0x4B,  /* 1: the type's immunity does not apply */
+    BW_BVAR_RESULT        = 0x51   /* the yes/no answer of many events */
+};
+
 /* game_hash (version 7): the hashes the port gives of the game in force. */
 enum {
     BW_GAME_HASH_RA = 1             /* RetroAchievements' hash of the cartridge */
@@ -1743,6 +1894,47 @@ static inline void bw_script_set_arg_u32(BwScriptCommand *cmd, u32 index,
  * command, valid only for the call.
  */
 typedef int (*BwScriptHandler)(void *mod_state, BwScriptCommand *cmd);
+
+/*
+ * A mod's own field script commands (version 7, docs/mod-events.md,
+ * "A mod's own commands").  The game's field VM has 609 commands; a script
+ * a mod ships calls the mod's own through two more, which the game's table
+ * does not have:
+ *
+ *   BW_SCRIPT_CMD_OPCODE (1000):  u16 1000 | u16 L | u32 key | u16 arg[argc]
+ *                                 L = 4 + 2 * argc, argc at most
+ *                                 BW_SCRIPT_CMD_ARGS_MAX
+ *   BW_SCRIPT_HAS_OPCODE (1001):  u16 1001 | u32 key | u16 var
+ *
+ * The key is the FNV-1a hash (seed 2166136261, multiplier 16777619) of
+ * "<namespace>:<name>": the mod's state namespace and the command's name,
+ * so two mods' commands never meet.  An argument under 0x4000 is a number,
+ * any other a variable, as the game reads its own commands' arguments.  A
+ * command no loaded mod binds is stepped over.  1001 writes 1 to `var`
+ * when a loaded mod binds the key, else 0.
+ */
+#define BW_SCRIPT_CMD_OPCODE   1000u
+#define BW_SCRIPT_HAS_OPCODE   1001u
+#define BW_SCRIPT_CMD_ARGS_MAX 32
+
+/* What a mod's command handler answers. */
+enum {
+    BW_SCRIPT_CMD_DONE  = 0,   /* done: the next command runs in this frame */
+    BW_SCRIPT_CMD_YIELD = 1,   /* done, and the frame ends here */
+    BW_SCRIPT_CMD_WAIT  = 2    /* not done: the command runs again next frame */
+};
+
+/* One call of a mod's command, valid only for the call. */
+typedef struct BwScriptCmd {
+    u32 key;                              /* the command's key */
+    u32 vm;                               /* the running script machine: the same on every call of a waiting command */
+    u16 argc;                             /* how many arguments the call carries */
+    u16 call;                             /* 0 at the first call, then the frames waited */
+    u16 args[BW_SCRIPT_CMD_ARGS_MAX];     /* the arguments as written */
+    u16 values[BW_SCRIPT_CMD_ARGS_MAX];   /* the same, variables read */
+} BwScriptCmd;
+
+typedef int (*BwScriptCmdHandler)(void *mod_state, BwScriptCmd *cmd);
 
 /* ------------------------------------------------------------------ */
 /* The host table and the entry points                                 */

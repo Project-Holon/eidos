@@ -87,6 +87,10 @@ BW_WASM_IMPORT(heap_unlock) void bw_host_heap_unlock(void);
 /* A console window for the program's messages (sdk/plat_crash.h,
  * bw_plat_console_open), where the platform has such a thing. */
 BW_WASM_IMPORT(console_open) void bw_host_console_open(void);
+/* Where the host writes a crash's report and its header (sdk/crash_log.h,
+ * bw_plat_crash_folder): a trap leaves nothing of the game's to run, so the
+ * host keeps them from the start.  NULL keeps what it was. */
+BW_WASM_IMPORT(crash_folder) void bw_host_crash_folder(const char *dir, const char *about);
 
 /* TCP sockets for the relay (sdk/mod_net.c): the host's own, all
  * non-blocking, named by small numbers.  sock_connect: 0 connected, 1 in

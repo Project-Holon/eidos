@@ -146,7 +146,7 @@ int  bw_mp_paused(void);
 
 /* The host: how many players' saves have not come in since the host last
  * saved (each joiner's game saves at its next quiet moment).  The window's
- * close waits for them a little (demo/eidos_boot.c). */
+ * close waits for them a little (engine/boot/). */
 int  bw_mp_saves_pending(void);
 
 /* The host's game saved: every player's game is asked to save (the frame
@@ -220,7 +220,7 @@ void bw_mp_reset(void);
 /*
  * How a joiner's game is started on the save the host sent: the port boots
  * the game again, on the save in force (new_game 0) or on a new game.  The
- * port sets it (demo/eidos_boot.c).
+ * port sets it (engine/boot/).
  */
 void bw_mp_set_boot(void (*fn)(int new_game));
 

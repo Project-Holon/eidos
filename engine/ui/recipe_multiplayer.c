@@ -3,7 +3,7 @@
  * Multiplayer screen the title menu's MULTIPLAYER row opens.
  *
  * The screen's model is the port's settings screen (its Multiplayer tab,
- * engine/platform/settings_ui.c) and the multiplayer layer (sdk/mp.h): this
+ * engine/platform/settings_ui/) and the multiplayer layer (sdk/mp.h): this
  * recipe only draws them its own way and asks the model for an action by
  * name (eidos_sui_mp_act), which the model does as a touch on that row, so
  * hosting, joining, the keyboards, the questions and the sounds are the
@@ -27,6 +27,7 @@
 #include "ui.h"
 #include "kit.h"
 #include "input.h"
+#include "key_move.h"
 #include "settings_ui.h"
 #include "mp.h"
 #include "theme.h"
@@ -174,40 +175,23 @@ static int lit(int focused)
     return focused && eidos_ui_keys_lit();
 }
 
-/* The next target from the focus in a direction (dx, dy): the nearest one
- * whose middle lies that way, the distance across the direction counting
- * twice. */
+/* The focus goes to the next target in a direction. */
 static void move_focus(int dx, int dy)
 {
-    const EidosUiRect *f;
-    int i, best = -1, best_d = 0x7FFFFFFF, fx, fy;
+    EidosUiRect at[sizeof g_t / sizeof g_t[0]];
+    int on[sizeof g_t / sizeof g_t[0]], i, to;
 
     if (g_focus < 0 || g_focus >= g_nt) {
         g_focus = 0;
         return;
     }
-    f = &g_t[g_focus].r;
-    fx = f->x + f->w / 2;
-    fy = f->y + f->h / 2;
     for (i = 0; i < g_nt; i++) {
-        int tx = g_t[i].r.x + g_t[i].r.w / 2, ty = g_t[i].r.y + g_t[i].r.h / 2;
-        int along = (tx - fx) * dx + (ty - fy) * dy;
-        int across = dx != 0 ? ty - fy : tx - fx, d;
-
-        if (i == g_focus || !g_t[i].on || along <= 0) {
-            continue;
-        }
-        if (across < 0) {
-            across = -across;
-        }
-        d = along + 2 * across;
-        if (d < best_d) {
-            best_d = d;
-            best = i;
-        }
+        at[i] = g_t[i].r;
+        on[i] = g_t[i].on;
     }
-    if (best >= 0) {
-        g_focus = best;
+    to = ui_key_nearest(at, on, g_nt, g_focus, dx, dy, 2, 0);
+    if (to >= 0) {
+        g_focus = to;
     }
 }
 
@@ -339,27 +323,6 @@ static void check_box(EidosUiCtx *c, int x, int y, int ok)
 static void label(EidosUiCtx *c, int x, int y, const char *s)
 {
     ui_text(c, x, y, s, UI_CYAN, -1, UI_FONT_SMALL, 1);
-}
-
-/* `s` cut to `maxw` pixels with "..." */
-static const char *fit(char *buf, size_t n, const char *s, int maxw, int font)
-{
-    size_t k;
-
-    if (ui_text_w(s, font) <= maxw || n < 5) {
-        return s;
-    }
-    for (k = strlen(s) < n - 4 ? strlen(s) : n - 4; k > 0; k--) {
-        if (((unsigned char)s[k] & 0xC0u) == 0x80u) {
-            continue;
-        }
-        memcpy(buf, s, k);
-        memcpy(buf + k, "...", 4);
-        if (ui_text_w(buf, font) <= maxw) {
-            return buf;
-        }
-    }
-    return "...";
 }
 
 /* A line of text that wraps at word boundaries in `w`, at most `lines`
@@ -566,7 +529,7 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
                 ui_fill(c, rx + 9, ry + 3, 2, rowh - 6, UI_RAW(kc), 255);
             }
             ui_text(c, rx + 8 + pad, ry + 3,
-                    fit(tmp, sizeof tmp, gm.title, rw - 36 - pad - ui_text_w(badge, UI_FONT_SMALL), UI_FONT_MEDIUM),
+                    ui_text_fit(tmp, sizeof tmp, gm.title, rw - 36 - pad - ui_text_w(badge, UI_FONT_SMALL), UI_FONT_MEDIUM),
                     gm.ok ? UI_WHITE : UI_GREY, UI_EDGE, UI_FONT_MEDIUM, 1);
             {
                 /* the badge: a filled tag in the kind's colour, readable on
@@ -586,7 +549,7 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
             } else {
                 snprintf(buf, sizeof buf, "%s", gm.kind == EIDOS_SUI_GAME_SOLO ? ui_tr("Solo: on this device") : ui_tr(kind));
             }
-            ui_text(c, rx + 8 + pad, ry + 17, fit(tmp, sizeof tmp, buf, rw - 32 - pad, UI_FONT_SMALL),
+            ui_text(c, rx + 8 + pad, ry + 17, ui_text_fit(tmp, sizeof tmp, buf, rw - 32 - pad, UI_FONT_SMALL),
                     gm.ok ? UI_GREY : 0x707070u, -1, UI_FONT_SMALL, 1);
         }
         /* where the list is, when it holds more than it shows */
@@ -703,7 +666,7 @@ static void host_list(EidosUiCtx *c, int x, int y, int w, int h)
 
         f = target(c, x, ry, lw, rowh, EIDOS_SUI_MP_ACT_GAME, i, 1, &hov);
         card(c, x, ry, lw, rowh, 1, lit(f), hov);
-        ui_text(c, x + card_pad(), ry + 4, fit(tmp, sizeof tmp, games[i], lw - 24, UI_FONT_LARGE), UI_WHITE,
+        ui_text(c, x + card_pad(), ry + 4, ui_text_fit(tmp, sizeof tmp, games[i], lw - 24, UI_FONT_LARGE), UI_WHITE,
                 UI_EDGE, UI_FONT_LARGE, 1);
         ui_text(c, x + card_pad(), ry + 20, ui_tr("Re-host with a new code"), UI_GREY, -1, UI_FONT_SMALL, 1);
     }
@@ -741,7 +704,7 @@ static void restore_list(EidosUiCtx *c, int x, int y, int w, int h)
 
         f = target(c, x, ry, lw, rowh, EIDOS_SUI_MP_ACT_RESTORE_GAME, i, 1, &hov);
         card(c, x, ry, lw, rowh, 1, lit(f), hov);
-        ui_text(c, x + card_pad(), ry + 4, fit(tmp, sizeof tmp, games[i], lw - 24, UI_FONT_LARGE), UI_WHITE,
+        ui_text(c, x + card_pad(), ry + 4, ui_text_fit(tmp, sizeof tmp, games[i], lw - 24, UI_FONT_LARGE), UI_WHITE,
                 UI_EDGE, UI_FONT_LARGE, 1);
         ui_text(c, x + card_pad(), ry + 20, ui_tr("Copy your save and host"), UI_GREY, -1, UI_FONT_SMALL, 1);
     }
@@ -881,7 +844,7 @@ static int row_list(EidosUiCtx *c, int x, int y, int w, int h, int rowh, int bh,
             foot_button(c, x, sy, w, bh, label_, ok, lit(f), hov);
             if (f) focus_row = i;
             if (value[0] != '\0') {
-                ui_text(c, x, sy + bh + 2, fit(tmp, sizeof tmp, value, w, UI_FONT_SMALL), 0xF2B33Du, -1,
+                ui_text(c, x, sy + bh + 2, ui_text_fit(tmp, sizeof tmp, value, w, UI_FONT_SMALL), 0xF2B33Du, -1,
                         UI_FONT_SMALL, 1);
             }
             continue;
@@ -907,9 +870,9 @@ static int row_list(EidosUiCtx *c, int x, int y, int w, int h, int rowh, int bh,
         if (cy >= top && cy + rh <= bottom) {
             if (kind == EIDOS_SUI_MP_ROW_INFO) {
                 ui_text(c, x + 4, cy + ui_text_y(rh, UI_FONT_MEDIUM),
-                        fit(tmp, sizeof tmp, label_, w / 2 - 8, UI_FONT_MEDIUM), UI_GREY, -1, UI_FONT_MEDIUM, 1);
+                        ui_text_fit(tmp, sizeof tmp, label_, w / 2 - 8, UI_FONT_MEDIUM), UI_GREY, -1, UI_FONT_MEDIUM, 1);
                 {
-                    const char *v = fit(tmp, sizeof tmp, value, w / 2, UI_FONT_MEDIUM);
+                    const char *v = ui_text_fit(tmp, sizeof tmp, value, w / 2, UI_FONT_MEDIUM);
 
                     ui_text(c, x + w - 4 - ui_text_w(v, UI_FONT_MEDIUM), cy + ui_text_y(rh, UI_FONT_MEDIUM), v,
                             UI_WHITE, -1, UI_FONT_MEDIUM, 1);
@@ -920,7 +883,7 @@ static int row_list(EidosUiCtx *c, int x, int y, int w, int h, int rowh, int bh,
                 if (f) focus_row = i;
                 card(c, x, cy, w - 6, rh, 1, lit(f), hov);
                 ui_text(c, x + pad, cy + ui_text_y(rh, UI_FONT_MEDIUM),
-                        fit(tmp, sizeof tmp, label_, w / 2 - pad, UI_FONT_MEDIUM), UI_WHITE, UI_EDGE,
+                        ui_text_fit(tmp, sizeof tmp, label_, w / 2 - pad, UI_FONT_MEDIUM), UI_WHITE, UI_EDGE,
                         UI_FONT_MEDIUM, 1);
                 row_value(c, x, cy, w - 6, rh, kind, value, lit(f) || hov);
             }
@@ -1045,7 +1008,7 @@ static void lobby(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
             ui_image(c, px + (slot - fig->w) / 2, y, fig, 1);
         }
         snprintf(buf, sizeof buf, "%s%s", p[i].name, p[i].peer == 1u ? ui_tr(" (host)") : "");
-        shown = fit(tmp, sizeof tmp, buf, slot - 4, UI_FONT_MEDIUM);
+        shown = ui_text_fit(tmp, sizeof tmp, buf, slot - 4, UI_FONT_MEDIUM);
         tw = ui_text_w(shown, UI_FONT_MEDIUM);
         ui_text(c, px + (slot - tw) / 2, y + 34, shown, UI_WHITE, UI_EDGE, UI_FONT_MEDIUM, 1);
         tw = ui_text_w(ui_tr(tag), UI_FONT_SMALL);
@@ -1102,7 +1065,7 @@ static void lobby(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
                 if (lit(f) || (hov && host)) {
                     ui_panel(c, bx + 4, ly, cw3 - 8, 15, UI_CUT_TL | UI_CUT_BR, 3, 0x0A283Cu, UI_CYAN, 255);
                 }
-                ui_text(c, bx + 8, ly + ui_text_y(15, UI_FONT_MEDIUM), fit(tmp, sizeof tmp, rl, cw3 / 2, UI_FONT_MEDIUM),
+                ui_text(c, bx + 8, ly + ui_text_y(15, UI_FONT_MEDIUM), ui_text_fit(tmp, sizeof tmp, rl, cw3 / 2, UI_FONT_MEDIUM),
                         UI_LIGHT, -1, UI_FONT_MEDIUM, 1);
                 if (rv[0] >= 'a' && rv[0] <= 'z') {
                     rv[0] = (char)(rv[0] - 'a' + 'A');     /* "on" as "On", beside "Off" */
@@ -1238,9 +1201,7 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (mh > 330) mh = 330;
     mx = (cw - mw) / 2;
     my = (ch - ui_bar_h(c) - mh) / 2;
-    if (!ui_app_window(c, "multiplayer", &mx, &my, &mw, &mh)) {
-        ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, 0x060E1Au, 0x103C5Au, 245);
-    }
+    (void)ui_window(c, "multiplayer", &mx, &my, &mw, &mh, NULL);
     if (in_game) {
         const char *game = bw_mp_game();
 

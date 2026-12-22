@@ -1,7 +1,7 @@
 /*
  * sdk/game_options.c -- the game's own five options, for the port's settings
  * screen (its Game tab, shown when the screen is opened from inside the game:
- * docs/settings-design.md).
+ * docs/archive/settings-design.md).
  *
  * The options live in the save: the Config block of the system data
  * (src/game/arm9/config.c), which the game's Options screen reads when it

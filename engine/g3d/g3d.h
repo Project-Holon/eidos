@@ -612,10 +612,14 @@ typedef struct G3dTarget {
      *              mode 2 plain modulate.  Borrowed.
      *   highlight  1: polygon mode 2 is highlight shading (DISP3DCNT
      *              bit 1), 0: toon.
+     *   no_blend   1: alpha blending is off (DISP3DCNT bit 3 clear): a
+     *              translucent pixel keeps its own colour where it lands
+     *              and only its alpha is merged; 0: it is blended.
      */
     u32       alpha_ref;
     const u8 *toon;
     u32       highlight;
+    u32       no_blend;
     /*
      *   wbuffer    1: the depth buffer holds w (SWAP_BUFFERS bit 1), 0: z.
      *   aa         1: record the coverage of span-end pixels of opaque

@@ -16,6 +16,8 @@
  *   - a release (an Egg, the last Pokemon, Mail, a refusal) and the marks;
  *   - items: two Pokemon trading items, Mail staying, a full bag, Arceus's
  *     form following its plate;
+ *   - a Bad Egg of the binding move fault (species 0, #84): shown, kept
+ *     where it is, and made the Pokemon the player names;
  *   - leaving (BoxParam.result, the current box, Tuck in's pick).
  */
 
@@ -214,6 +216,37 @@ u32 WIPE_SYS_EndCheck(void) { return 1; }
 u32 POKE_TOOL_GetBoxParamIndex(u32 item) { (void)item; return 0; }
 void bw_mod_event_push(unsigned int region, unsigned int addr) { (void)region; (void)addr; }
 void bw_mod_event_pop(void) { }
+/* sdk/egg_repair.c: such an egg is a record of species 0 with the Egg flag;
+ * Snivy's line fits it */
+int bw_zero_egg_read(const u8 *record, BwZeroEgg *out)
+{
+    const FakeMon *m = (const FakeMon *)(const void *)record;
+
+    (void)out;
+    return m != NULL && m->species == 0 && m->egg != 0;
+}
+int bw_egg_repair_fits(const void *record, u16 *species, int cap)
+{
+    int i;
+
+    for (i = 0; i < 3 && i < cap; i++) {
+        species[i] = (u16)(497 - i);
+    }
+    return bw_zero_egg_read(record, NULL) ? 3 : 0;
+}
+static int g_as_party;
+int bw_egg_repair_as(void *record, int party, u16 species)
+{
+    FakeMon *m = record;
+
+    if (!bw_zero_egg_read(record, NULL) || species < 495 || species > 497) {
+        return 0;
+    }
+    g_as_party = party;
+    m->species = species;
+    m->egg = 0;
+    return 1;
+}
 static int g_one_screen = 1;
 int eidos_ui_enabled(void) { return g_one_screen; }
 
@@ -422,6 +455,44 @@ static void test_items(void)
     BW_CHECK_EQ("nothing to take", pcbox_check_item(31, 0, 1), PCB_NO_ITEM);
 }
 
+static void test_bad_egg(void)
+{
+    const u16 *fit;
+
+    printf("a Bad Egg of the binding move fault\n");
+    start(PCB_MODE_MOVE, 0);
+    g_party[0] = mon(495, 20);
+    g_party[1] = mon(0, 20);
+    g_party[1].egg = 1;
+    g_party[2] = mon(498, 20);
+    g_party_n = 3;
+    g_box[3][0] = mon(150, 70);
+    memset(&g_box[3][1], 0, sizeof(FakeMon));
+    g_box[3][1].egg = 1;
+    memset(&g_box[3][2], 0, sizeof(FakeMon));
+    BW_CHECK_EQ("shown in the Box", pcbox_mon(1, 3) != NULL, 1);
+    BW_CHECK_EQ("an empty slot is empty", pcbox_mon(2, 3) == NULL, 1);
+    BW_CHECK_EQ("a Pokemon onto the party's", ask(PCB_REQ_MOVE, 0, 3, 31, 0), PCB_NO_EGG_BATTLE_BOX);
+    BW_CHECK_EQ("... the party is whole", g_party_n, 3);
+    BW_CHECK_EQ("... its last member too", g_party[2].species, 498);
+    BW_CHECK_EQ("... and the Pokemon stays", g_box[3][0].species, 150);
+    BW_CHECK_EQ("the party's into a Box", ask(PCB_REQ_MOVE, 31, 0, 2, 3), PCB_NO_EGG_BATTLE_BOX);
+    BW_CHECK_EQ("the Box's into the party", ask(PCB_REQ_MOVE, 1, 3, 35, 0), PCB_NO_EGG_BATTLE_BOX);
+    BW_CHECK_EQ("a party Pokemon onto the Box's", ask(PCB_REQ_MOVE, 32, 0, 1, 3), PCB_NO_EGG_BATTLE_BOX);
+    BW_CHECK_EQ("within the party it moves", pcbox_check_move(31, 0, 32, 0), PCB_OK);
+    BW_CHECK_EQ("not released", ask(PCB_REQ_RELEASE, 1, 3, 0, 0), PCB_NO_EGG);
+    BW_CHECK_EQ("a Pokemon has no such list", ask(PCB_REQ_EGG_FITS, 0, 3, 0, 0), PCB_NO_EGG);
+    BW_CHECK_EQ("its species", ask(PCB_REQ_EGG_FITS, 1, 3, 0, 0), PCB_OK);
+    BW_CHECK_EQ("... three", pcbox_egg_fits(&fit), 3);
+    BW_CHECK_EQ("... the first", fit[0], 497);
+    BW_CHECK_EQ("a species that does not fit", ask(PCB_REQ_EGG_AS, 1, 3, 25, 0), PCB_NO_EGG);
+    BW_CHECK_EQ("the one named", ask(PCB_REQ_EGG_AS, 1, 3, 496, 0), PCB_OK);
+    BW_CHECK_EQ("... is in the Box", g_box[3][1].species, 496);
+    BW_CHECK_EQ("... as a Box record", g_as_party, 0);
+    BW_CHECK_EQ("the party's", ask(PCB_REQ_EGG_AS, 31, 0, 495, 0), PCB_OK);
+    BW_CHECK_EQ("... as a party record", g_as_party, 1);
+}
+
 static void test_leave(void)
 {
     PcBoxView v;
@@ -457,6 +528,7 @@ int main(int argc, char **argv)
     test_moves();
     test_release();
     test_items();
+    test_bad_egg();
     test_leave();
     BW_REPORT("test_ui_pc");
 }

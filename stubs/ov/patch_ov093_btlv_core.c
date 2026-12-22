@@ -244,7 +244,7 @@ extern void BTLV_CORE_StartYesNoMenu(struct BtlvCore *core, struct BtlvMessage *
 /*
  * The game frees the two answers as soon as the choice screen has drawn
  * them, and the one-screen interface reads them while the choice is open
- * (engine/ui/recipe_battle.c, from this task work).  With the hook on, the
+ * (engine/ui/battle/, from this task work).  With the hook on, the
  * task work points at the port's own copies instead of the freed strings;
  * the game itself reads neither after the screen opened.
  */

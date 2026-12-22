@@ -386,7 +386,7 @@ extern struct PokemonParam *POKE_TOOL_CreateFromBoxParam(struct PokemonParam *sr
                                                          u16 heapId)
     __attribute__((weak));
 extern void POKE_TOOL_RecalcParam(struct PokemonParam *pp) __attribute__((weak));
-extern void GFL_HEAP_Free(void *memory) __attribute__((weak));
+extern u32 GFL_HEAP_Free(void *memory) __attribute__((weak));
 
 /* The battle in progress is wild (1), a trainer's (0), or none (-1). */
 static s32 g_battle_wild = -1;
@@ -2118,7 +2118,7 @@ void bw_mod_state_frame(void)
     if (!g_whiteout_pending) {
         return;
     }
-    /* the field map sits at +0x20 of the game system (engine/ui/ui.c's
+    /* the field map sits at +0x20 of the game system (engine/ui/core/'s
      * debug warp reads it the same way) */
     if (gs == NULL || *(void **)((u8 *)gs + 0x20) == NULL || g_battle_main != NULL ||
         GAMESYSTEM_GetEvent(gs) != NULL) {

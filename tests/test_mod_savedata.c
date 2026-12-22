@@ -74,6 +74,7 @@ int         bw_mod_savedata_in_step(void);
 s32         bw_mod_savedata_load(void *buf, u32 size);
 int         bw_mod_savedata_store(const void *buf, u32 size);
 int         bw_mod_savedata_clear(void);
+void        bw_mod_savedata_reset(void);
 int         bw_mod_savedata_info(BwModStateHeader *out);
 int         bw_mod_savedata_dir(char *out, u32 out_size);
 u32         bw_mod_savedata_crc(const void *data, u32 size);
@@ -212,6 +213,39 @@ static void clean_tree(void)
 /* The test                                                            */
 /* ------------------------------------------------------------------ */
 
+/* A mod uses up to four names; every one keeps its data. */
+static void test_many(void)
+{
+    char ns[32], path[128];
+    const char *first;
+    int i, bad = 0;
+
+    printf("many mods\n");
+    bw_mod_savedata_reset();
+    bw_mod_savedata_set_namespace("many-0");
+    first = bw_mod_savedata_namespace();
+    for (i = 0; i < 100; i++) {
+        snprintf(ns, sizeof ns, "many-%d", i);
+        bw_mod_savedata_set_namespace(ns);
+        bad += bw_mod_savedata_store(&i, sizeof i) != 0;
+    }
+    BW_CHECK_EQ("a hundred names store their data", bad, 0);
+    BW_CHECK_EQ("a name handed out before stays good", strcmp(first, "many-0"), 0);
+    for (i = 0; i < 100; i++) {
+        int v = -1;
+
+        snprintf(ns, sizeof ns, "many-%d", i);
+        bw_mod_savedata_set_namespace(ns);
+        bad += bw_mod_savedata_load(&v, sizeof v) != (s32)sizeof v || v != i;
+        (void)bw_mod_savedata_clear();
+        if (bw_mod_savedata_dir(path, sizeof path) == 0) {
+            BW_RMDIR(path);
+        }
+    }
+    BW_CHECK_EQ("and read it back", bad, 0);
+    bw_mod_savedata_reset();
+}
+
 int main(void)
 {
     BwModStateHeader h;
@@ -231,6 +265,9 @@ int main(void)
     bw_mod_savedata_set_namespace(T_NS);
     bw_mod_savedata_set_api(BW_MOD_API_VERSION);
     clean_tree();
+    test_many();
+    bw_mod_savedata_set_namespace(T_NS);
+    bw_mod_savedata_set_api(BW_MOD_API_VERSION);
 
     printf("no state yet\n");
     BW_CHECK_EQ("an absent file is an empty payload",

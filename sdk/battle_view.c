@@ -224,6 +224,12 @@ static uint32_t g_gen;
 static uint32_t g_last_frame;       /* the last frame a battle draw was seen */
 static int g_in_battle;            /* a battle was seen (stays set: battle_on() is now) */
 static int g_hooked;
+#ifdef EIDOS_PS4
+/* The battle whose map is on show, by the game's effect work and setup; 0 once the field is up again.  An attack
+ * that shows a backdrop of its own (Leaf Storm) leaves the field undrawn for over 8 frames: the same battle goes on
+ * after it, and its map with it (it was built again, 2.5 s on this console). */
+static uintptr_t g_battle_eff, g_battle_setup;
+#endif
 /* the one-screen battle on the game's own backdrop: no map, only the
  * effects' 2D sprites go into the 3D (effect_sprites) */
 static int g_sprites_only;
@@ -303,6 +309,14 @@ int bw_battle_view_active(void)
     return battle_on() && real_map() && !no_map();
 }
 
+#ifdef EIDOS_PS4
+/* 1 while a battle's map is being made (engine/platform/platform.c: no fast forward meanwhile). */
+int bw_battle_view_at_work(void)
+{
+    return g_job != NULL && !g_job->done;
+}
+
+#endif
 /* For scripted captures (EIDOS_UI_SCRIPT `wait battle_map`): 1 once this battle's map is built, placed and taken over
  * (the worker done, its scene current), so a picture never shows the battle before its map. */
 int bw_battle_view_ready(void)
@@ -590,6 +604,10 @@ static void backdrop_hook(G3dBackdrop *out)
         if (g_job != NULL && g_job->ahead && g_job->done && g_job->placed != NULL && !battle_on()) {
             out->warm = &g_job->placed->s;
             out->warm_gen = g_job->placed->gen;
+#ifdef EIDOS_PS4
+        } else if (g_battle_eff != 0 && g_cur != NULL) {
+            /* (an attack's own backdrop: the battle's pictures stay) */
+#endif
         } else if (g_area_have && !battle_on()) {
             out->warm_tex = &g_area;
         }
@@ -647,6 +665,12 @@ static void backdrop_hook(G3dBackdrop *out)
  * as the camera pulls away from it, and comes back once the camera has left
  * it a while (grass the intro's camera brushed past is back for the command
  * camera); a cut (more than CLEAR_CUT units in a frame) drops them all.
+ * So does a camera that stands still (the same place CLEAR_STILL frames
+ * running): the places passed are for a camera on its way, and a camera at
+ * rest shows the map whole but for where it stands.  A trainer's intro
+ * starts behind the trainer and flies round to the front; the places it
+ * passed among the cliffs behind him went on cutting them through the wide
+ * shot it ends on, and the cliffs came back two seconds later (#80).
  * EIDOS_NO_CAMCLEAR=1 leaves every wall drawn.
  *
  * A tree goes whole: a tree of the scene (BmapScene.trees) that one of those
@@ -657,6 +681,7 @@ static void backdrop_hook(G3dBackdrop *out)
  */
 #define CLEAR_CUT 3.0f
 #define CLEAR_KEEP 120u
+#define CLEAR_STILL 2u
 static float g_clr[G3D_BACKDROP_CLEAR][4], g_clr_eye[3];
 static uint32_t g_clr_when[G3D_BACKDROP_CLEAR], g_clr_now;
 /* The trees taken out so far this battle (bmap_clear_trees' entries: x, tag, z, -width): each stays out until the
@@ -698,6 +723,18 @@ static void camera_clearance(G3dBackdrop *out)
     }
     if (g_nclr > 0 && dist3(out->eye, g_clr_eye) > CLEAR_CUT) {
         g_nclr = 0;                     /* (a cut: a new shot) */
+    }
+    {
+        static unsigned still;          /* the frames the camera has stood where it stands */
+        static int no_rest = -1;        /* EIDOS_CAMCLEAR_NO_REST: the places passed stay their CLEAR_KEEP frames */
+
+        if (no_rest < 0) {
+            no_rest = getenv("EIDOS_CAMCLEAR_NO_REST") != NULL;
+        }
+        still = memcmp(out->eye, g_clr_eye, sizeof g_clr_eye) == 0 ? still + 1u : 0u;
+        if (still >= CLEAR_STILL && !no_rest) {
+            g_nclr = 0;                 /* (at rest: its way here is over) */
+        }
     }
     memcpy(g_clr_eye, out->eye, sizeof g_clr_eye);
     if (getenv("BMAP_CLEAR_LOG") != NULL) {
@@ -801,7 +838,7 @@ static void job_main(void *arg)
      * weather).  The battle's sprites take the fog with the setting Extras > Weather haze. */
     bmap_set_weather(getenv("BMAP_WEATHER_FOG") != NULL && atoi(getenv("BMAP_WEATHER_FOG")) == 0 ? -1 : j->weather);
     /* (test switch EIDOS_BMAP_FAIL=1: no map is built, as when a console has no memory for it; =grass: the
-     * map is built and its tall grass is not, bmap_place.c) */
+     * map is built and its tall grass is not, engine/world/place/grass.c) */
     j->rc = getenv("EIDOS_BMAP_FAIL") != NULL && strcmp(getenv("EIDOS_BMAP_FAIL"), "grass") != 0
                 ? -1 : bmap_build(&b->s, j->zone, j->px, j->pz, j->season, j->hour, j->minute);
     if (j->rc == 0 && b->s.weather >= 0 && eidos_settings_get(EIDOS_OPT_WEATHER_HAZE) != 0) {
@@ -1042,7 +1079,7 @@ static int read_place(uintptr_t setup, BvJob *j)
     uintptr_t gs = 0, gd = 0, pw = 0;
 
     /* the player's place: the game system's; a battle with none (the spot
-     * editor's battle only, engine/ui/ui.c) has its place in
+     * editor's battle only, engine/ui/core/) has its place in
      * EIDOS_DEBUG_BMAP_AT alone */
     if (&bw_dsref__GameSystemGlobal != NULL && bw_dsref__GameSystemGlobal != NULL) {
         gs = (uintptr_t)*(void **)bw_dsref__GameSystemGlobal;
@@ -1601,6 +1638,11 @@ typedef struct BvWarm {
 static BvWarm *g_warm;
 static unsigned g_warm_zone = 0xFFFFFFFFu;
 
+/* sdk/map_edges.c: the map blocks built ahead at the start of the run, on the same thread beside the game (one job
+ * at a time). */
+extern int eidos_map_edges_ahead_frame(int idle) WEAK;
+extern void eidos_map_edges_ahead_wait(void) WEAK;
+
 static void warm_main(void *arg)
 {
     BvWarm *w = (BvWarm *)arg;
@@ -1711,6 +1753,9 @@ void bw_battle_prepare_start(void)
         return;
     }
     warm_wait();                        /* (one build at a time) */
+    if (eidos_map_edges_ahead_wait != NULL) {
+        eidos_map_edges_ahead_wait();
+    }
     g_prep.done = g_prep.total = 0;
     g_prep.stop = g_prep.ended = 0;
     g_prep.state = 1;
@@ -1734,7 +1779,31 @@ void bw_battle_prepare_stop(void)
     g_prep.stop = 1;
 }
 
-/* The game's every frame (engine/ui/ui.c, eidos_ui_game_frame): in the field, the area's build ahead, and the
+/*
+ * A game that starts while the models are made ahead (a multiplayer game takes the title away from that screen):
+ * the job ends after the model at work, and no map is built before that.  The builder keeps its state in statics and
+ * works on one map at a time, and the host has one thread for it: the field's build found that thread taken and ran
+ * on the game's own thread, beside the job, with the game standing still.  wait != 0: until it has ended (a battle
+ * needs its map now).  1 while the job still runs.
+ */
+static int prep_give_way(int wait)
+{
+    int done, total;
+
+    if (g_prep.thread == NULL) {
+        return 0;
+    }
+    g_prep.stop = 1;
+    if (wait) {
+        bw_thread_join(g_prep.thread);
+        g_prep.thread = NULL;
+        g_prep.state = g_prep.rc == 0 ? 2 : 3;
+        return 0;
+    }
+    return bw_battle_prepare_state(&done, &total) == 1;
+}
+
+/* The game's every frame (engine/ui/core/, eidos_ui_game_frame): in the field, the area's build ahead, and the
  * battle's own when an encounter starts (ahead_field). */
 static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm);
 static uintptr_t battle_task(uintptr_t gs, int *seq);
@@ -1745,12 +1814,19 @@ void bw_battle_view_game_frame(void)
 {
     uintptr_t gs, fm, gd;
 
+    if (eidos_map_edges_ahead_frame != NULL &&
+        eidos_map_edges_ahead_frame(g_warm == NULL && g_job == NULL && g_prep.thread == NULL)) {
+        return;                         /* (the thread beside the game is taken: the next frame asks again) */
+    }
     if (&bw_dsref__GameSystemGlobal == NULL || bw_dsref__GameSystemGlobal == NULL || battle_on()) {
         return;
     }
     gs = (uintptr_t)*(void **)bw_dsref__GameSystemGlobal;
     fm = gs != 0 ? (uintptr_t)*(void **)(gs + 0x20) : 0;
     gd = gs != 0 ? (uintptr_t)*(void **)(gs + 0x1C) : 0;
+    if (fm != 0 && prep_give_way(0)) {
+        return;                         /* (the next frame asks again) */
+    }
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         /* research: the battle task's steps and the field, frame by frame */
         static int last = -2, last_fm = -1;
@@ -1764,6 +1840,11 @@ void bw_battle_view_game_frame(void)
             last_fm = fm != 0;
         }
     }
+#ifdef EIDOS_PS4
+    if (fm != 0 || !gptr_ok(gs)) {
+        g_battle_eff = g_battle_setup = 0;      /* (the battle is over) */
+    }
+#endif
     if (fm == 0 || !gptr_ok(gd)) {
         return;                         /* (not in the field) */
     }
@@ -2064,6 +2145,10 @@ static void battle_begin(uintptr_t eff)
     g_tree_seeded = 0;
     g_show = 0;                         /* (the map waits for the intro's first view) */
     g_begin_frame = bw_input_frame_number();
+    if (eidos_map_edges_ahead_wait != NULL) {
+        eidos_map_edges_ahead_wait();
+    }
+    (void)prep_give_way(1);
     sprite_size_reset();
     j = (BvJob *)calloc(1, sizeof(*j));
     ok = j != NULL && read_place(setup, j) == 0;
@@ -2411,6 +2496,8 @@ void __wrap_G3D_CAMERA_Reset(void *camera)
 #define MCSSW_SCALE  0xECu          /* VecFx32 scale                         */
 #define MCSSW_FLAGS 0x140u         /* bit 29: orthoBillboardFlag            */
 #define MCSSW_SHADOWSCALE 0x128u    /* VecFx32 shadowScale (the script's size) */
+#define MCSSW_SHADOWROT 0x178u      /* u16 shadowRotX: how far the shadow's sheet leans back */
+#define MCSSW_SHADOWOFS 0x17Cu      /* VecFx32 shadowOffset: the shadow's foot from the sprite's place */
 
 void __real_MCSS_Draw(void *sys);
 
@@ -2429,6 +2516,60 @@ static int sprite_pos(uintptr_t w)
         }
     }
     return -1;
+}
+
+static void draw_sized(void *sys);
+
+/*
+ * The sprites' shadows on the map, whichever way the sprites are drawn.  The game's numbers were made for its own
+ * empty ground:
+ *  - It lays a trainer's shadow a unit behind the trainer (MCSS_Add), which the battle's own camera hides.  An
+ *    intro's camera flies in from the side, close by: there that unit was a gap of a quarter of the trainer's height,
+ *    which closed as the camera turned, so the shadow slid over the floor.  It starts at the feet here.  (A Pokemon's
+ *    shadow keeps its place: the game has one for each species, and some fly.)
+ *  - A shadow's sheet rises by 5.6 degrees from the foot on, and its far end cut into what stands on the floor (the
+ *    rail of the stairs in the player's room).  It rises by 1.8 here: just enough to lie over the ground.
+ * The game's numbers are put back after the draw.
+ */
+#define SHADOW_ROT_X 0xC140u            /* (0xC000 is flat, the game's is 0xC400) */
+#define SHADOW_ROT_X_GAME 0xC400u
+
+void __wrap_MCSS_Draw(void *sys)
+{
+    const uintptr_t ms = (uintptr_t)sys, works = gptr_ok(ms) ? rd32(ms, MSYS_WORKS) : 0;
+    const int on = g_cur != NULL && gptr_ok(works) && bw_battle_view_active();
+    const int32_t max = on ? (int32_t)rd32(ms, MSYS_MAX) : 0, n = max > SPRITES_MAX ? SPRITES_MAX : max;
+    struct { int set; int32_t ofs; uint16_t rot; } keep[SPRITES_MAX];
+    int32_t i;
+
+    for (i = 0; i < n; i++) {
+        const uintptr_t w = rd32(works, 4u * (uint32_t)i);
+        const int pos = gptr_ok(w) ? sprite_pos(w) : -1;
+
+        keep[i].set = pos >= 0 && pos <= 13;
+        if (keep[i].set) {
+            const uint16_t rot = SHADOW_ROT_X;
+            const int32_t none = 0;
+
+            keep[i].ofs = (int32_t)rd32(w, MCSSW_SHADOWOFS + 8u);
+            keep[i].rot = (uint16_t)rd16(w, MCSSW_SHADOWROT);
+            if (pos >= 8) {
+                memcpy((void *)(w + MCSSW_SHADOWOFS + 8u), &none, 4);
+            }
+            if (keep[i].rot == SHADOW_ROT_X_GAME) {
+                memcpy((void *)(w + MCSSW_SHADOWROT), &rot, 2);
+            }
+        }
+    }
+    draw_sized(sys);
+    for (i = 0; i < n; i++) {
+        const uintptr_t w = rd32(works, 4u * (uint32_t)i);
+
+        if (keep[i].set && gptr_ok(w)) {
+            memcpy((void *)(w + MCSSW_SHADOWOFS + 8u), &keep[i].ofs, 4);
+            memcpy((void *)(w + MCSSW_SHADOWROT), &keep[i].rot, 2);
+        }
+    }
 }
 
 /* The battle draws its Pokemon and trainers flat (MCSS ortho billboards):
@@ -2452,7 +2593,7 @@ static int sprite_pos(uintptr_t w)
  * rest, bmap_rest_sprite) is taken out; a change with the camera still is
  * the script's own (a withdraw, a faint, a pop) and shows.  The scales are
  * put back after. */
-void __wrap_MCSS_Draw(void *sys)
+static void draw_sized(void *sys)
 {
     uintptr_t ms = (uintptr_t)sys, works, w;
     int32_t keep[SPRITES_MAX][2], keep_pos[SPRITES_MAX][3], v;
@@ -2862,6 +3003,18 @@ void __wrap_G3D_SYSTEM_DrawObject(void *obj, void *status)
             g3d_hw_set_snapshot_hook(snapshot_hook);
             g_hooked = 1;
         }
+#ifdef EIDOS_PS4
+        const uintptr_t bm = gptr_ok(eff) ? rd32(eff, EFF_MAIN) : 0, setup = gptr_ok(bm) ? rd32(bm, 0) : 0;
+        const int same = setup != 0 && eff == g_battle_eff && setup == g_battle_setup && !no_map();
+
+        if (same && now - g_last_frame > 8u) {
+            fprintf(stderr, "bmap: the battle goes on after %u frames without its field: its map is kept\n",
+                    (unsigned)(now - g_last_frame));
+        }
+        g_battle_eff = eff;
+        g_battle_setup = setup;
+        if (!same)
+#endif
         if (!g_in_battle || now - g_last_frame > 8u) {
             eidos_bv_fixed_move_set(NULL);  /* the last battle's move is not this one's */
             const clock_t t_hold = clock();

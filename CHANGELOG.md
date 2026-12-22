@@ -3,33 +3,77 @@
 Each release's notes on GitHub start with its section here
 (tools/release_notes.py). Newest first.
 
-## 0.2.10
+## 0.2.13
 
-Bad Egg fix and repair, rebuilt one-screen PC Boxes, Rotation Battle controls, and crash fixes.
+Fixes Bad Eggs unrecognized in 0.2.11 and repairs more of them automatically by assuming Pokémon evolved at their evolution level.
+
+### Fixes
+- **Unrecognized Bad Eggs**: Fixed automatic repair and `RESTORE` skipping Bad Eggs whose Pokémon helped win a battle after being trapped. EVs added to the corrupted data caused the validation check to reject them (#84).
+- **Evolved Bad Eggs**: Automatic Bad Egg repair now assumes a Pokémon evolved at its evolution level when the evolved species is registered as caught in the Pokédex (e.g., a level 19 Egg matching Oshawott and Dewott repairs as Dewott instead of prompting a choice). Stone, trade, and friendship evolutions, as well as Eggs holding an Everstone, still list every match under `RESTORE` (#84).
+
+## 0.2.11
+
+Fixes a 0.2.10 bug that skipped the player's turn in battle and adds a Restore option for Bad Eggs that automatic repair cannot recover.
 
 ### One-Screen Mode & UI
-- **Rotation Battles**: Rotate buttons now turn the player's three Pokémon around their circle using the game's native animation instead of swinging the camera, pressing Back rotates them back, and the chosen rotation no longer replays (#75). The buttons were redesigned per style: side Pokémon as icon buttons in Kosmos, side plates in Plasma, and arrow tabs beside the moves in Harmonia. Plates, moves, and buttons follow the displayed order, and side Pokémon on real maps keep their size while rotating. In one-screen mode the rotate buttons loop around, the plates turn as a carousel, and the moves slide in. Arrow keys on the battle menus wrap around.
-- **PC Boxes**: Rebuilt one-screen PC boxes as a dedicated screen instead of driving the DS box app (#78). Keyboard, controller, mouse, and touch share a single cursor and can be mixed freely. Side buttons always act on the selected Pokémon. Summary, marking, held items, box list, wallpapers, box names, and Game Sync's Tuck In all stay in one-screen mode. A first click selects a Pokémon and a second click picks it up, while a drag picks it up at once. Closing the box returns to the field without dark or zoomed frames, and the box menu and ribbon list use dark text on white rows in Plasma and Harmonia.
+- **Egg Icons in the PC**: Replaced the `Egg` text in one-screen PC Boxes with the game's Egg icon.
+- **Long Party Menus**: Fixed eight-entry party menus overflowing the bottom of the window in Kosmos, and the selected Pokémon's name bleeding through the menu entries in Plasma.
+
+### Fixes
+- **Skipped Turns in Battle**: Fixed a 0.2.10 regression in wild and Trainer battles that skipped the player's turn with no command menu while the opponent kept attacking. It started after several battles in one session and persisted until the game was restarted.
+- **Restore for Bad Eggs**: Added a `RESTORE` menu option for Bad Eggs caused by the binding move bug (#84) that automatic repair skips when multiple species match. It lists every species matching the Egg's moves, Exp., and caught Pokédex entries (most evolved first) and converts the Egg into the selected species after confirmation. Available in one-screen and two-screen party menus as well as one-screen PC Boxes, and hidden for normal Eggs.
+- **Bad Egg Species Matching**: Fixed automatic Bad Egg repair ignoring egg moves in 64-bit builds. Eggs with egg moves were left unrepaired or, rarely, rebuilt as the wrong species (#84).
+- **Bad Eggs in the PC**: Fixed a bug where dropping a Box Pokémon onto a party Bad Egg from the binding move bug moved the Egg into the Box (where no screen displayed it) and removed the last party member, while the PC showed the Egg's slot as empty. Both the one-screen and two-screen PC now block the move, and the one-screen PC displays these Bad Eggs.
+
+### Modding
+- **Mod Calls in 64-bit Builds**: Fixed `species_learns` never reporting egg moves, `mon_from_box` always failing, and mod-blocked catches not displaying the game's blocked-ball message.
+
+## 0.2.10
+
+Battle gimmick framework for mods, rebuilt one-screen PC Boxes, Rotation Battle controls, nature and Bad Egg fixes, and a PlayStation 4 port built from source.
+
+### One-Screen Mode & UI
+- **Rotation Battles**: Rotate buttons now turn the player's three Pokémon around their circle using the native animation instead of swinging the camera, pressing `Back` rotates them back, and the chosen rotation no longer replays (#75). Redesigned the buttons per style: side-Pokémon icon buttons in Kosmos, side plates in Plasma, and arrow tabs beside the moves in Harmonia. Plates, moves, and buttons follow the displayed order, and side Pokémon on real maps maintain their scale while rotating. In one-screen mode, rotate buttons wrap around, plates cycle as a carousel, and moves slide in. Arrow keys wrap around on battle menus.
+- **PC Boxes**: Rebuilt one-screen PC boxes as a dedicated screen instead of driving the DS box app (#78). Keyboard, controller, mouse, and touch share a single cursor and can be mixed freely, with side buttons always acting on the selected Pokémon. Clicking selects a Pokémon, a second click picks it up, and dragging picks it up immediately. Summary, marking, held items, box list, wallpapers, box names, and Game Sync's Tuck In all stay in one-screen mode. Closing the box returns to the field without dark or zoomed frames, and the box menu and ribbon list use dark text on white rows in Plasma and Harmonia.
 - **In-Game Trade Picker**: Fixed the in-game trade party list switching to dual-screen mode when picking a Pokémon (#77).
+- **Field Text Scaling**: Fixed the Dowsing Machine panel, fast-forward badge, and on-screen touch controller resizing and shifting while a message or speech balloon is visible, as well as scrolling choice lists changing width when a longer entry scrolls into view (#83).
+- **Battle Gimmick Control**: Added a move-screen toggle for a Pokémon's available battle gimmick (Mega Evolution, Z-Move, Dynamax, or Terastallization when added by a mod). The gimmick icon (gray when off, colored when active) appears as a button beside the moves in Kosmos, an icon at the HP plate in Plasma, a button between the HP plate and the moves in Harmonia, and an icon below the moves in two-screen mode. It toggles via click, tap, `R`, or `A` when highlighted.
+- **Skyarrow Bridge**: Extended the shore north of the south stairs on wide screens, replacing the open sea visible beneath the trees beyond the DS screen edge (#80). The grass, bank, shoreline foam, and tree rows continue to the new coastline, and the forested hill behind meets it. Two-screen mode is unchanged.
+- **EV and IV Pages**: Added EV and IV pages to the one-screen party Summary, marking stats raised and lowered by nature (by TbangIT, #90). Toggled via `Settings > Extras > EV / IV summary`.
 
 ### Real-Map Battles
 - **Wild Battle Placement**: Wild battles in areas without a hand-placed spot now start near the player's position and match their facing direction. Automatic placement keeps both Pokémon clear of walls, ledges, and raised ground, frames both Pokémon and the trainer within the battle camera's view, and limits camera rotation to 18 degrees.
-- **Trainer Battle Spots**: Added battle spots for 36 trainers that previously lacked them, including the three Pokémon Rangers in Pinwheel Forest whose Pokémon clipped into raised ground (#73). The update also covers trainers in Dreamyard, Chargestone Cave, Twist Mountain, Celestial Tower, and Routes 4 to 18.
+- **Trainer Battle Spots**: Added missing battle spots for 36 trainers, including the three Pokémon Rangers in Pinwheel Forest whose Pokémon clipped into raised ground (#73) and trainers in Dreamyard, Chargestone Cave, Twist Mountain, Celestial Tower, and Routes 4 to 18.
+- **Shorelines & Cliffs**: Fixed gaps along shorelines and the base of terraced cliffs, including the Route 4 Fishermen (#80). Added land-side back-face geometry to beach rims, grounded them onto the sand, and fixed their near-camera clipping so the sea no longer shows underneath or beside them. Backed the ragged bottom edges of cliff and cave rock walls with geometry matching the adjacent ground, preserving the original rock textures while closing the gaps that exposed the sky, sea, or black cave void behind each tier. Fixed the battle camera continuing to cut away walls along its previous path for two seconds after settling.
+- **Benches**: Replaced flat, single-sided legs on wooden benches across towns and routes with solid posts and added missing front and back faces.
+- **Ground Ledges**: Added missing vertical faces to low ground steps across all maps (such as the 2-unit step between the paving and grass in Lacunosa Town) using the upper ground texture, fixing gaps where low battle cameras saw through to distant cliffs and sea.
+
+### Consoles
+- **PlayStation 4 Port**: Added a PlayStation 4 port by trampitax (#82), built from source on Ubuntu 24.04 via `tools/build_ps4.py` (see `docs/consoles.md`), with no PS4 package in the release. Uses Vulkan through Mesa's RADV driver, with a CPU fallback when `nogpu.txt` is in `/data/eidos`, and loads the ROM from the root of a USB drive (requires GoldHEN) or `/data/eidos`. Tested by the author on a PS4 Slim (firmware 13.52 with GoldHEN). In the shadPS4 emulator, only the CPU fallback was tested.
 
 ### Modding
+- **Battle Gimmicks**: Added a battle gimmick framework supporting Mega Evolution, Z-Moves, Dynamax (including Gigantamax and Max Moves), and Terastallization, configured through mod tables (`mega.txt`, `z_moves.txt`, `max_moves.txt`, `tera.txt`, `gimmick_items.txt`) with no code required. Mechanics follow later-generation rules for the game's moves: Z-Power effects for 190 status moves, Max Move power derived from the base move, Dynamax immunities (flinching, weight-based moves, forced switches, one-hit KO moves, Disable, Encore, and Torment), and unrestricted move selection for Choice-locked Pokémon once Dynamax is toggled on. Trainers use gimmicks via `trainer_mons.txt` (`tera=`, `dynamax=`, `gigantamax=`, `gimmicks=`), AI mods choose them in `battle.ai`, rules read and write `tera_type[m]`, `dynamax_level[m]`, and `gigantamax[m]`, and the new `battle.gimmick` and `battle.gimmick_end` events fire when a gimmick starts and ends. Unmodded games are unchanged. See `docs/battle-gimmicks.md`.
 - **Starter Choices**: Mod `starter.choices` rules and code handlers can now place custom species (IDs `715` and above) on the starter screen, instead of ignoring IDs above `649` and leaving that Poké Ball with the base game's starter. The mod API schema (`sdk/api/v7/events.json` and `v6`) now includes the field's rule names (`species0` to `species2`) in `rule_names` so rule validators accept them.
 
 ### Fixes
 - **Bag Freeze with a Dubious Disc or Razor Claw**: Fixed the Bag freezing whenever the cursor was on a Dubious Disc or a Razor Claw, in every language. At startup the game mistook these two items' icon numbers for code addresses and overwrote them. The same fault corrupted one entry of the battle recording mode table.
-- **Special Move Icon**: Fixed the special move category icon using the physical icon's red and orange palette in the one-screen interface. It now uses its own blue palette.
+- **Special Move Icon**: Fixed the special move category icon in the one-screen interface using the physical icon's red and orange palette instead of its own blue palette.
 - **Binding Moves**: Fixed a bug on 64-bit builds since 0.2.8 where a Pokémon fainting while trapped by a binding move (Sand Tomb, Wrap, Bind, Fire Spin, Whirlpool, Clamp, or Magma Storm) crashed the game or turned into a Bad Egg in the party after battle (#84). Also fixed the end-of-turn trap damage message showing "-----" instead of the move's name.
-- **Bad Egg Repair**: Added save-load repair for the Bad Eggs that the binding move bug left in the party and PC Boxes, restoring each when its moves, Exp., and the Pokédex's caught list identify one species (#84). Eggs with zero or multiple matches stay unchanged. Restored Pokémon keep Exp. (and level), moves, PP, PP Ups, and held item. They get a new nature, ability, and IVs, with 0 EVs and you as trainer. Gender follows the Pokédex when it has seen only one gender.
-- **Italian Poké Mart**: Fixed a crash when opening Buy at any Poké Mart in Italian Black and White, caused by the shop's window templates and item lists missing from the Italian cartridge address maps.
-- **Easy Chat Word Input**: Fixed crashes in the Easy Chat word picker (interview answers, greetings and Mail) on French, Spanish and Italian Black. The word-group table was missing on French and Spanish, and word lists longer than their English counterparts were truncated on every European cartridge. Longer lists are now read in full from the cartridge.
-- **Post-Catch Nickname Prompt**: Fixed `NO` staying highlighted after pressing A or B while the "Give a nickname?" prompt was still printing (#74). The highlight now follows the cursor.
-- **Rotation Battles**: Added arrow-key navigation and selection highlighting to the `Rotate Left` and `Rotate Right` buttons in the one-screen layout (#75). Previously, both buttons could only be selected with a mouse.
+- **Sleep**: Fixed sleeping Pokémon still using moves on 64-bit builds (#81). This had the same root cause as the binding move bug.
+- **Natures**: Fixed natures not affecting stats (#88). Since 0.1.0, the nature table was never loaded at startup, so every stat calculation (on capture, level-up, after battle, or PC withdrawal) treated natures as neutral, and the two-screen summary did not highlight the raised stat in red or the lowered stat in blue. Every save load now runs the game's post-battle stat recalculation on party Pokémon to correct existing saves, preserving current HP and fainted status while skipping Bad Eggs.
+- **Summary Screen**: Fixed the two-screen summary screen's backdrop not scrolling and the Pokémon's shadow rendering solid black instead of light grey (#89). The port never incremented the ARM7 vblank counter that drives the backdrop scroll, and both the native and OpenGL 3D renderers drew translucent polygons as opaque when alpha blending was disabled.
+- **Bad Egg Repair**: Added save-load repair for Bad Eggs left in the party and PC Boxes by the binding move bug, restoring each when its moves, Exp., and the Pokédex caught list uniquely identify a species (#84). Eggs with zero or multiple matches remain unchanged. Restored Pokémon retain their Exp. (and level), moves, PP, PP Ups, and held item, with a new nature, ability, and IVs, 0 EVs, and the player as trainer. Gender follows the Pokédex when only one gender has been seen.
+- **Italian Poké Mart**: Fixed a crash when opening `Buy` at any Poké Mart in Italian Black and White, caused by the shop's window templates and item lists missing from the Italian cartridge address maps.
+- **Easy Chat Word Input**: Fixed crashes in the Easy Chat word picker (interview answers, greetings, and Mail) on French, Spanish, and Italian Black. The word-group table was missing on French and Spanish, and every European cartridge now reads word lists longer than their English counterparts in full from the cartridge instead of truncating them.
+- **Post-Catch Nickname Prompt**: Fixed `NO` staying highlighted instead of following the cursor after pressing `A` or `B` while the "Give a nickname?" prompt was still printing (#74).
+- **Rotation Battles**: Added arrow-key navigation and selection highlighting to the previously mouse-only `Rotate Left` and `Rotate Right` buttons in the one-screen layout (#75).
 - **Trainer Battle Intro Crash**: Fixed a crash at the start of trainer battles on 64-bit builds when "You are challenged by..." was skipped with A before the trainer's Poké Balls finished sliding in (#76). The intro freed the ball tray while its slide-in animation still ran.
 - **Frame Stuttering on Older Windows Systems**: Fixed frame stuttering on Windows systems without a high-resolution timer (#71). The game now requests a 1 ms system timer and keeps it active when the window is hidden, minimized, or covered.
+- **Level 100 Summary in Battle**: Fixed a crash when opening a level 100 Pokémon's summary from the battle party list.
+- **Gyro Ball & Electro Ball**: Fixed a crash when Gyro Ball is used by, or Electro Ball is used on, a paralyzed Pokémon with Speed 3 or less.
+- **Exp. After Destiny Bond**: Fixed a crash when a Pokémon faints after every Pokémon that faced it has already fainted (such as via Destiny Bond).
+- **Battle Subway**: Fixed a crash when a Battle Subway trainer sends out a Ferroseed, Trubbish, Gothorita, or Electrode with no EV spread.
+- **Other Crashes**: Fixed divide-by-zero crashes in the Musical (bonus split, score comparison, and dress-up pose), compatibility checker, survey research list, and field camera, as well as on spin tiles. Also fixed an action menu crash when a partner's position is empty.
 
 ## 0.2.9
 

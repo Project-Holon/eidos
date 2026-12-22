@@ -10,6 +10,7 @@
 
 #include "port_test.h"
 #include "battle_handlers.h"
+#include "battle_code.h"
 #include "move_kinds.h"
 
 /* ability 22 Intimidate (handler 0: one stat change: atk -1), ability 66
@@ -334,6 +335,45 @@ int main(void)
     BW_CHECK_EQ("Fling that is none", bw_move_kinds_parse_line("374 = none", why, sizeof why), 0);
     BW_CHECK_EQ("Fling hits twice then", bw_move_kinds(374), 0);
     bw_move_kinds_clear();
+
+    printf("battle code\n");
+    {
+        const u16 *points = NULL;
+        struct { int eventId; void *handler; } rows[24];
+        u32 count = 0;
+
+        bw_bh_clear();
+        BW_CHECK_EQ("an ability of code only", line(BW_BH_ABILITY, "300 = code entry turn_end"), 0);
+        BW_CHECK_EQ("its base is the code", bw_bh_base(BW_BH_ABILITY, 300), BW_BH_CODE);
+        BW_CHECK_EQ("two events", bw_bh_code_points(BW_BH_ABILITY, 300, &points), 2);
+        BW_CHECK_EQ("entry first", points != NULL ? points[0] : 0, BW_BC_ENTRY);
+        BW_CHECK_EQ("turn_end then", points != NULL ? points[1] : 0, BW_BC_TURN_END);
+        BW_CHECK_EQ("not breakable", bw_bh_code_breakable(BW_BH_ABILITY, 300), 0);
+        BW_CHECK_EQ("a test line names no mod", bw_bh_code_root(BW_BH_ABILITY, 300), -1);
+        BW_CHECK_EQ("its rows", bw_bc_rows(BW_BH_ABILITY, 300, rows, &count), 1);
+        BW_CHECK_EQ("one row per event", (long)count, 2);
+        BW_CHECK_EQ("a row's event", rows[1].eventId, BW_BC_TURN_END);
+        BW_CHECK_EQ("a row is the size of the game's", (long)bw_bc_row_size(), (long)sizeof rows[0]);
+
+        BW_CHECK_EQ("a base then code", line(BW_BH_ABILITY, "301 = 22 + code damaged 0x4d breakable"), 0);
+        BW_CHECK_EQ("two parts", bw_bh_parts(BW_BH_ABILITY, 301), 2);
+        BW_CHECK_EQ("the code part's events", bw_bh_code_points(BW_BH_ABILITY, 301, &points), 2);
+        BW_CHECK_EQ("by number", points != NULL ? points[1] : 0, 0x4D);
+        BW_CHECK_EQ("breakable", bw_bh_code_breakable(BW_BH_ABILITY, 301), 1);
+        BW_CHECK_EQ("a move's code", line(BW_BH_MOVE, "600 = code power move_used"), 0);
+        BW_CHECK_EQ("an item's code", line(BW_BH_ITEM, "700 = code turn_end"), 0);
+
+        BW_CHECK_EQ("code with no event", bw_bh_parse_line(BW_BH_ABILITY, "302 = code", why, sizeof why), -1);
+        BW_CHECK_EQ("an event that is none", bw_bh_parse_line(BW_BH_ABILITY, "302 = code sunrise", why, sizeof why), -1);
+        BW_CHECK_EQ("an event twice", bw_bh_parse_line(BW_BH_ABILITY, "302 = code entry entry", why, sizeof why), -1);
+        BW_CHECK_EQ("code twice", bw_bh_parse_line(BW_BH_ABILITY, "302 = code entry + code leave", why, sizeof why), -1);
+        BW_CHECK_EQ("an id with no code", bw_bh_code_points(BW_BH_ABILITY, 22, &points), 0);
+
+        /* the services refuse when no battle code runs */
+        BW_CHECK_EQ("no heal outside battle code", bw_bc_heal(0, 10), -1);
+        BW_CHECK_EQ("no value outside battle code", bw_bc_var(BW_BVAR_POWER, &v), -1);
+        BW_CHECK_EQ("no effect outside battle code", bw_bc_field_add(BW_BC_FIELD, 0, 1, points, 1), -1);
+    }
 
     (void)why;
     bw_bh_clear();

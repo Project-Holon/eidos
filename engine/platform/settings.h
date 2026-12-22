@@ -121,23 +121,35 @@ enum {
                                        default), 1 toggle: on from one press
                                        to the next (platform.h)            */
     EIDOS_OPT_FAST_SPEED,           /* fast forward's speed: 0 twice (the
-                                       default), 1 four times, 2 as fast as
-                                       the host can                        */
+                                       default), 1 three times, 2 four
+                                       times, 3 as fast as the host can    */
+    EIDOS_OPT_FAST_SOUND,           /* fast forward's sound: 0 normal (the
+                                       default): the sound plays at its own
+                                       speed, and the game's waits on a
+                                       sound take their real time; 1 sped
+                                       up: the sound moves with the game,
+                                       and what the device cannot play in
+                                       real time is dropped
+                                       (engine/boot/audio.c)              */
     EIDOS_OPT_BATTLE_PREPARE,       /* hidden: the title menu's question about the
-                                       battle models (engine/ui/recipe_title.c):
+                                       battle models (engine/ui/title/):
                                        0 not asked yet, 1 prepared, 2 skipped */
     EIDOS_OPT_EFFECT_COLOURS,       /* 0 off, 1 on: a battle's "super
                                        effective" and "not very effective"
                                        messages take a colour for the hit's
-                                       multiplier (engine/ui/recipe_battle.c) */
-    EIDOS_OPT_EXTRAS_FF_AUDIO,      /* 0 fast (the default), 1 smart 1x
-                                       (1x audio + 1x game lockstep on intros/
-                                       fanfares/cutscenes), 2 sync only
-                                       (fast audio, 1x game+audio on synced
-                                       events) */
-    EIDOS_OPT_TOUCH_BARS,           /* 0 normal (the default), 1 large:
-                                       slightly taller top and bottom bars
-                                       for easier touch tapping */
+                                       multiplier (engine/ui/battle/) */
+#ifdef EIDOS_PS4
+    EIDOS_OPT_AA,                   /* the 3D's edge anti-aliasing: 0 auto (the
+                                       default: not in a battle on the real map,
+                                       which the GPU has not the time for),
+                                       1 always, 2 never                   */
+    EIDOS_OPT_FPS,                  /* the frames shown a second, in the corner: 0 off (the default), 1 on */
+#endif
+    EIDOS_OPT_EXTRAS_EV_IV,         /* 0 off, 1 on: EV/IV pages and nature
+                                       stat/delta indicators in Summary */
+    EIDOS_OPT_TOUCH_BARS,           /* 0 normal (the default), 1 large: the top
+                                       and bottom bars a little taller, easier
+                                       to tap */
     /* The game's own five options (the Game tab of the settings opened from
      * inside the game).  They are the save's, not settings.ini's: the model
      * holds no value for them, eidos_settings_get and _set go to the save's
@@ -371,7 +383,7 @@ const char *eidos_settings_path(void);
 void eidos_settings_set_path(const char *path);
 /* A second file that every save of the settings also writes, so two places
  * keep the same settings: a standalone game's two game profiles (Pokemon
- * Black's and Pokemon White's, demo/eidos_boot.c), whose player has one set
+ * Black's and Pokemon White's, engine/boot/), whose player has one set
  * of settings whichever version is played.  Its folder is not made here.
  * NULL: none. */
 void eidos_settings_share_with(const char *path);

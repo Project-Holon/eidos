@@ -19,13 +19,14 @@ extern "C" {
 #endif
 
 /*
- * Battle (engine/ui/recipe_battle.c): where the screen's parts go.  The
+ * Battle (engine/ui/battle/): where the screen's parts go.  The
  * battle fills it with Kosmos's places, then lets the theme move them
  * (battle_layout); it draws and tests clicks at these places, so a theme's
  * layout takes the mouse and touch with it.  Canvas pixels.
  */
 typedef struct UiBattleLayout {
     int w, h;                   /* the canvas                               */
+    int bar;                    /* the hint bar's height at its bottom (ui_bar_h) */
     int n_own;                  /* the player's plates shown (1 to 3)       */
     EidosUiRect own[3];         /* the player's plates, top to bottom       */
     int foe_x, foe_y, foe_w, foe_step;   /* the foes' plates, a column      */
@@ -44,7 +45,7 @@ typedef struct UiBattleLayout {
 #define UI_BATTLE_MOVES    2
 
 /*
- * The field's X menu (engine/ui/recipe_field.c): where its buttons and the
+ * The field's X menu (engine/ui/field/): where its buttons and the
  * party stand.  The menu fills it with Kosmos's places (the party top left,
  * the buttons a column at the right), then the theme moves them; the keys
  * and the mouse follow the places.
@@ -60,7 +61,7 @@ typedef struct UiFieldMenuLayout {
 } UiFieldMenuLayout;
 
 /*
- * The title's menu (engine/ui/recipe_title.c): CONTINUE's card, the other
+ * The title's menu (engine/ui/title/): CONTINUE's card, the other
  * entries, the logo.  The theme is asked twice: first (phase 0) how the
  * menu is built, then (phase 1) with Kosmos's places filled in, to move
  * them.
@@ -82,7 +83,7 @@ typedef struct UiTitleMenuLayout {
 } UiTitleMenuLayout;
 
 /*
- * The party screen (engine/ui/recipe_party.c).  The screen fills the layout
+ * The party screen (engine/ui/party/).  The screen fills the layout
  * with Kosmos's places (a window in the middle: six rows in two columns, the
  * prompt under them, the menu at its lower right), then the theme moves
  * them; the mouse follows.
@@ -203,7 +204,7 @@ typedef struct UiMoveInfo {
 } UiMoveInfo;
 
 /*
- * The Hall of Fame (engine/ui/recipe_menus.c, the scene "ending"; the DS's
+ * The Hall of Fame (engine/ui/menus/, the scene "ending"; the DS's
  * screens: overlay 180).
  *
  * A Pokemon's turn: the type's effect is the window's world; the style
@@ -244,7 +245,7 @@ typedef struct UiHofChampion {
 } UiHofChampion;
 
 /*
- * The Tag Log (recipe_menus.c eidos_ui_taglog): the passers-by, newest
+ * The Tag Log (engine/ui/menus/ eidos_ui_taglog): the passers-by, newest
  * first, and the chosen one's profile, as one page between the field's bar
  * and the key hints.  The screen fills the model from the game; a style
  * draws the whole page (taglog below; NULL: eidos's own) and says where it
@@ -305,7 +306,7 @@ int ui_taglog_lines(EidosUiCtx *c, int x, int y, const char *s, u32 col, s32 sha
 void ui_taglog_value(EidosUiCtx *c, int right, int y, int room, const char *value, u32 col, s32 shadow);
 
 /*
- * The C-Gear's ONLINE page and GAME SYNC's scene (recipe_menus.c
+ * The C-Gear's ONLINE page and GAME SYNC's scene (engine/ui/menus/
  * recipe_online).  The screen fills the model from the game; a style draws
  * the page (online below; NULL: eidos's own) and says where it put the tile
  * and the answers (a pointer's targets).  Words the game prints in a window
@@ -351,6 +352,24 @@ void ui_online_stand(EidosUiCtx *c, const UiImage *im, int cx, int foot, int k);
  *   UI_ROT_TABS   small plates under the front one, the rotate buttons two
  *                 tabs with the game's arrows at the ends of the moves. */
 enum { UI_ROT_ICONS, UI_ROT_STACK, UI_ROT_TABS };
+
+/* The move screen's battle gimmick control (docs/battle-gimmicks.md): one
+ * control with the icon of the gimmick the Pokemon can use.  A click, a tap,
+ * A with the arrows' cursor on it, or R switches it:
+ *   UI_GIM_SIDE     a button of the sheet at the side of the four moves;
+ *   UI_GIM_PLATE    the icon alone, no frame, beside the Pokemon's own plate
+ *                   at its inner end (where a rotation battle's stack puts
+ *                   its rotate arrows; the plate keeps its width);
+ *   UI_GIM_BETWEEN  a button between the Pokemon's plate and the moves. */
+enum { UI_GIM_SIDE, UI_GIM_PLATE, UI_GIM_BETWEEN };
+
+/* The picked starter's stage (UiThemeOps.starter_stage). */
+typedef struct UiStarterStage {
+    u32 rgb;                /* in: the Pokemon's colour */
+    int type;               /* in: its first type */
+    int pic_w, pic_h;       /* in: its picture's size */
+    int x, foot, scale;     /* out: its middle, its feet, its scale (1 to 4) */
+} UiStarterStage;
 
 typedef struct UiThemeOps {
     const char *id;         /* settings.ini's value, lower case, no spaces */
@@ -449,7 +468,44 @@ typedef struct UiThemeOps {
     /* A screen's window (app: "summary"): a theme that returns 1 drew its
      * own ground and set the frame the screen lays itself out in; 0 (or
      * NULL): Kosmos's window. */
-    int (*app_frame)(EidosUiCtx *c, const char *app, EidosUiRect *frame);
+    int (*app_frame)(EidosUiCtx *c, const char *app, UiPart *p);
+    /* How some screens are arranged (0: Kosmos's arrangement).  The
+     * options: 1 the DS's order (the help, the rows, the pages at the
+     * foot), 2 the help as a pane at the right.  The Trainer Card: its
+     * picture at the left, the facts beside it.  The summary in a wide
+     * frame: the Pokemon's card at the right.  The battle Bag's pocket
+     * page: 1 Harmonia's, 2 Plasma's (bag.c). */
+    int options_arrangement;
+    int card_picture_left;
+    int summary_card_right;
+    int bag_pocket_page;
+    /* The Pokedex as a device of two screens: where screen 1 (the entry)
+     * or 2 (the list and the header) is, in *r; 0 or NULL: one window. */
+    int (*dex_screen)(EidosUiCtx *c, int screen, EidosUiRect *r);
+    /* That device drawn (open: 0 closed, 200 slid out, 256 its screens on). */
+    void (*dex_device)(EidosUiCtx *c, int open);
+    /* The C-Gear's rows under its button (x, y: the sheet's place under it,
+     * button_w wide): the sheet's ground, 1 when it is one piece with the
+     * button; a row's place; and the row: hover, its tile's colour (0: it
+     * has none), its state (0 not there, 1 off, 2 on).  It answers where the
+     * words start (out->r.x and y) and out->light, and 1 when it drew the
+     * colour's mark itself.  All three, or NULL: Kosmos's tiles. */
+    int (*cgear_sheet)(EidosUiCtx *c, int x, int y, int button_w, int rows);
+    void (*cgear_row_rect)(EidosUiCtx *c, int row, EidosUiRect *r);
+    int (*cgear_row)(EidosUiCtx *c, int row, int hover, u32 colour, int state, UiPart *out);
+    /* The choice of the starter (recipe_starter.c): the ground the picked
+     * Pokemon stands on; its caption (the game's line, its name); the
+     * question (over_case: none is picked yet), 0 for Kosmos's message box;
+     * its two answers' places, and an answer.  All, or NULL: Kosmos's. */
+    void (*starter_stage)(EidosUiCtx *c, UiStarterStage *s);
+    void (*starter_caption)(EidosUiCtx *c, const char *line, const char *name);
+    int (*starter_ask)(EidosUiCtx *c, const char *question, int over_case);
+    void (*starter_answer_rect)(EidosUiCtx *c, int n, EidosUiRect *r);
+    void (*starter_answer)(EidosUiCtx *c, const EidosUiRect *r, const char *label, int lit);
+    /* The Pokedex's counts, for a theme that shows them on its device (the
+     * seen, the owned, and the regional dex's owned of its whole; all 0 on
+     * the lid, before the counts); NULL: the screen writes them itself. */
+    void (*dex_counts)(int seen, int own, int part, int whole);
     /* Battle screens (UiBattleLayout above).  NULL: Kosmos's. */
     void (*battle_layout)(UiBattleLayout *l, int what);
     /* Drawn under the battle's parts (a dock, a band). */
@@ -475,6 +531,8 @@ typedef struct UiThemeOps {
     int (*battle_button)(EidosUiCtx *c, int x, int y, int w, int h, int sel);
     /* A rotation battle's side Pokemon and rotate buttons (UI_ROT_*). */
     int battle_rotation;
+    /* The move screen's battle gimmick control (UI_GIM_*). */
+    int battle_gimmick;
     /* The plate behind an Ability's words (tw x th pixels) for a side: t
      * frames after it came, or (leaving) after it went.  Sets where the
      * words go. */
@@ -532,13 +590,13 @@ typedef struct UiThemeOps {
     int (*item_row)(EidosUiCtx *c, int x, int y, int w, const UiImage *icon, const char *name, int count, int selected);
     void (*dex_row)(EidosUiCtx *c, int x, int y, int w, int number, const char *name, int state, int selected);
     void (*info_row)(EidosUiCtx *c, int x, int y, int w, const char *label, const char *value);
-    /* The Hall of Fame.  NULL: eidos's own (recipe_menus.c).  hof_champion
+    /* The Hall of Fame.  NULL: eidos's own (engine/ui/menus/).  hof_champion
      * with `measure` only fills m->top and m->foot. */
     void (*hof_mon)(EidosUiCtx *c, const UiHofMon *m);
     void (*hof_champion)(EidosUiCtx *c, UiHofChampion *m, int measure);
-    /* The Tag Log's page.  NULL: eidos's own (recipe_menus.c). */
+    /* The Tag Log's page.  NULL: eidos's own (engine/ui/menus/). */
     void (*taglog)(EidosUiCtx *c, UiTagLog *m);
-    /* The C-Gear's ONLINE page and GAME SYNC's scene.  NULL: eidos's own (recipe_menus.c). */
+    /* The C-Gear's ONLINE page and GAME SYNC's scene.  NULL: eidos's own (engine/ui/menus/). */
     void (*online)(EidosUiCtx *c, UiOnline *m);
 } UiThemeOps;
 
@@ -604,6 +662,22 @@ int ui_theme_add(const UiThemeOps *t);
 /* The theme in use; selecting an unknown id selects the default. */
 const UiThemeOps *ui_theme_active(void);
 void ui_theme_select(const char *id);
+
+/* A theme's screens by name, for its app_frame: a row names a screen (or,
+ * with prefix, every screen whose name starts so) and what draws it; a row
+ * with no function means the plain piece is right (app_frame returns 0). */
+typedef struct UiAppFrameRow {
+    const char *app;
+    int prefix;
+    int (*draw)(EidosUiCtx *c, UiPart *p);
+    int (*draw_named)(EidosUiCtx *c, const char *app, UiPart *p);   /* one for several names */
+} UiAppFrameRow;
+
+/* The row for `app` drawn: 1 when a row names it (*drawn: its answer),
+ * 0 when none does. */
+int ui_app_frame_rows(const UiAppFrameRow *rows, unsigned n, EidosUiCtx *c, const char *app, UiPart *p, int *drawn);
+/* The Trainer Card's stage in an app name ("card0" to "card5"), -1: not one. */
+int ui_card_stage(const char *app);
 
 #ifdef __cplusplus
 }

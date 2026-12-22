@@ -5,7 +5,7 @@
  *   rmrun IN_DIR OUT_DIR NAME...
  *
  * IN_DIR holds what the game gives each builder, written once by the game
- * with BMAP_REMADE_IN=dir (bmap_data.c, remade_make): NAME.rmi.  For each
+ * with BMAP_REMADE_IN=dir (engine/world/map/store.c): NAME.rmi.  For each
  * NAME the builder the table names (engine/world/bmap_remade.c) runs with its
  * settings, and what it made is written to OUT_DIR/NAME.bmc, the record the
  * game writes with BMAP_REMADE_DUMP=dir: the same bytes.

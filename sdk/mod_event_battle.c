@@ -71,6 +71,7 @@
 #include "mod_slot.h"
 #include "mod_manifest.h"
 #include "trainer_mons.h"
+#include "battle_gimmick.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -171,8 +172,9 @@ extern int BTL_SERVER_FLOW_GetBallCatchRate(struct BtlServerFlow *flow,
                                             int ballKind)
     BW_PORT_WEAK;                                        /* 0x021CBD48 */
 
-/* The battle command queue: the refusal of a catch pushes a command. */
-extern void BTL_SERVER_CMD_Push(void *queue, u32 id, ...)
+/* The battle command queue: the refusal of a catch pushes a command.  By
+ * its overlay's name: a trampoline cannot pass a `...` on. */
+extern void ov093_BTL_SERVER_CMD_Push(void *queue, u32 id, ...)
     BW_PORT_WEAK;
 
 /* The items and the moves. */
@@ -1125,7 +1127,7 @@ static u8           g_start_due;       /* created, battle.start not fired yet */
  */
 /*
  * The effectiveness messages' multipliers, for the one-screen battle's
- * colours (engine/ui/recipe_battle.c, the Effect colours option).
+ * colours (engine/ui/battle/, the Effect colours option).
  *
  * The battle server writes a turn's messages ahead of the screen: the
  * effectiveness message carries only "super effective" or "not very
@@ -1297,6 +1299,7 @@ static void apply_battle_create(const BwEventPayload *in, BwEventCall *call)
 {
     (void)in;
     eff_reset();
+    bw_gimmick_battle_reset();
     memset(&bw_mod_battle_context, 0, sizeof(bw_mod_battle_context));
     bw_mod_battle_context.active = 1u;
     g_battle_request.format = BW_PORT_FORMAT_UNKNOWN;
@@ -2209,7 +2212,7 @@ static void build_battle_end(const BwEventCall *call, BwEventPayload *out)
  * game's clear (EVENT_GAMECLEAR).
  */
 /* How many whiteouts this run has seen: the test switches'
- * EIDOS_DEBUG_WHEN=whiteout (engine/ui/ui.c). */
+ * EIDOS_DEBUG_WHEN=whiteout (engine/ui/core/). */
 u32 bw_debug_whiteouts;
 
 static void build_whiteout(const BwEventCall *call, BwEventPayload *out)
@@ -2711,8 +2714,8 @@ static void refuse_catch_attempt(BwEventCall *call)
      */
     (void)catch_target_of((struct BtlServerFlow *)flow, thrower, &position);
 
-    if (flow != NULL && flow->cmdQueue != NULL && BTL_SERVER_CMD_Push != NULL) {
-        BTL_SERVER_CMD_Push(flow->cmdQueue, 0x47u, (u32)position, (u32)ball);
+    if (flow != NULL && flow->cmdQueue != NULL && ov093_BTL_SERVER_CMD_Push != NULL) {
+        ov093_BTL_SERVER_CMD_Push(flow->cmdQueue, 0x47u, (u32)position, (u32)ball);
     }
     call->ret = 0;
 }
@@ -3140,6 +3143,70 @@ static const BwEventBinding g_battle_rows[] = {
     { BW_MOD_REGION_OVL(93), 0x021BBC44u, BW_EVENT_BATTLE_TURN,
       BW_EVENT_BEFORE, BW_SCOPE_ANY, 0u, 0u, build_battle_turn, NULL, NULL, NULL }
 };
+
+/*
+ * battle.gimmick and battle.gimmick_end (docs/battle-gimmicks.md): fired by
+ * the gimmick step itself (stubs/ov/patch_ov093_btl_server_flow_gimmick.c),
+ * not from a row: the step is eidos's own code.  `flow` is the server's
+ * flow, `poke` the Pokemon, `value` what the gimmick gives (the Mega form),
+ * which a handler may change.  Answers 1 when a handler refused (only
+ * battle.gimmick can be refused).
+ */
+int bw_mod_battle_gimmick(void *flow, void *poke, u32 kind, u32 *value, int ending)
+{
+    const BwPortFlowHead *head = (const BwPortFlowHead *)flow;
+    struct BtlPokeParam *mon = (struct BtlPokeParam *)poke;
+    BwEventPayload p;
+    int refused;
+
+    memset(&p, 0, sizeof p);
+    fill_battle_ref(&p.battle_gimmick.mon, mon, head != NULL ? (struct BtlMain *)head->mainModule : NULL,
+                    head != NULL ? head->pokeCon : NULL);
+    p.battle_gimmick.kind = (u16)kind;
+    if (mon != NULL && BTL_POKEPARAM_GetSpecies != NULL) {
+        p.battle_gimmick.species = BTL_POKEPARAM_GetSpecies(mon);
+    }
+    p.battle_gimmick.value = (u16)(value != NULL ? *value : 0u);
+    p.battle_gimmick.side = p.battle_gimmick.mon.side;
+    refused = bw_mod_event_fire(ending ? BW_EVENT_BATTLE_GIMMICK_END : BW_EVENT_BATTLE_GIMMICK, &p);
+    if (!ending && !refused && value != NULL) {
+        *value = p.battle_gimmick.value;
+    }
+    return ending ? 0 : refused;
+}
+
+/*
+ * battle.code (docs/battle-code.md): fired by a code row of a move, an
+ * ability or an item, or by a mod's own field or side effect
+ * (sdk/battle_code.c), to the one mod whose code it is: `owner` its code
+ * slot + 1 (0 for a mod with rules only), `ns` its namespace.  `poke` is
+ * the Pokemon whose code runs, `battle_id` its number in the battle.
+ */
+int bw_mod_battle_code(void *flow, void *poke, u32 battle_id, u32 point, u32 kind, u32 id, u32 side,
+                       u32 owner, const char *ns)
+{
+    const BwPortFlowHead *head = (const BwPortFlowHead *)flow;
+    BwEventPayload p;
+
+    memset(&p, 0, sizeof p);
+    fill_battle_ref(&p.battle_code.mon, (struct BtlPokeParam *)poke,
+                    head != NULL ? (struct BtlMain *)head->mainModule : NULL, head != NULL ? head->pokeCon : NULL);
+    p.battle_code.point = (u16)point;
+    p.battle_code.id = (u16)id;
+    p.battle_code.kind = (u8)kind;
+    p.battle_code.owner = (u8)battle_id;
+    p.battle_code.side = (u8)side;
+    return bw_mod_event_fire_owner(BW_EVENT_BATTLE_CODE, &p, owner, ns);
+}
+
+/* The reference of a Pokemon of the running battle (the battle_mon service). */
+void bw_mod_battle_ref(void *flow, void *poke, BwMonRef *out)
+{
+    const BwPortFlowHead *head = (const BwPortFlowHead *)flow;
+
+    fill_battle_ref(out, (struct BtlPokeParam *)poke, head != NULL ? (struct BtlMain *)head->mainModule : NULL,
+                    head != NULL ? head->pokeCon : NULL);
+}
 
 /* The rows of this area, for the dispatch core. */
 const BwEventBinding *bw_event_bindings_battle(u32 *count)

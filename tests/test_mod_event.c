@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include "mod_event.h"
+#include "mod_slot.h"
 #include "port_test.h"
 
 /* The pair the fake binding is registered for: a region and an address
@@ -209,6 +210,130 @@ static void forward(const void *payload, u32 size)
 
     g_forwarded = size;
     g_forwarded_delta = p->delta;
+}
+
+/* mon.create's shiny_mode at the personality roll (POKE_TOOL_CreatePersonalRnd
+ * 0x020186C8, the port's own row): the handler sees the caller's mode and
+ * what it leaves there is the mode the game rolls with. */
+static u8 g_shiny_seen, g_shiny_set;
+static u16 g_shiny_odds;
+
+static int handler_shiny_mode(void *mod_state, BwEvent *event)
+{
+    BwMonCreate *p = (BwMonCreate *)event;
+
+    (void)mod_state;
+    g_shiny_seen = p->shiny_mode;
+    p->shiny_mode = g_shiny_set;
+    p->shiny_odds = g_shiny_odds;
+    return BW_EVENT_CONTINUE;
+}
+
+static void test_shiny_mode(void)
+{
+    static const struct { u32 game; u8 set; u32 want; const char *what; } k[] = {
+        { 0u, BW_SHINY_ROLL,   2u, "a shiny lock lifted: the game rolls" },
+        { 0u, BW_SHINY_NEVER,  0u, "a lock left alone stays a lock" },
+        { 2u, BW_SHINY_NEVER,  0u, "a plain roll made a lock" },
+        { 2u, BW_SHINY_ALWAYS, 1u, "a plain roll made shiny" },
+        { 2u, 7u,              2u, "a mode the game does not have changes nothing" }
+    };
+    BwEventCall call;
+    BwEventPayload payload;
+    unsigned i;
+
+    printf("mon.create's shiny mode\n");
+    bw_mod_event_reset();
+    bw_mod_event_bind_all();
+    (void)bw_mod_event_register(BW_EVENT_MON_CREATE, handler_shiny_mode);
+    for (i = 0; i < sizeof k / sizeof k[0]; i++) {
+        memset(&call, 0, sizeof call);
+        memset(&payload, 0, sizeof payload);
+        call.nargs = 6;
+        call.a[1] = 495u;
+        call.a[5] = k[i].game;
+        g_shiny_seen = 0xEEu;
+        g_shiny_set = k[i].set;
+        (void)bw_mod_event_enter(BW_MOD_REGION_ARM9, 0x020186C8u, &call, &payload);
+        BW_CHECK_EQ("the handler sees the game's mode", (long)g_shiny_seen, (long)k[i].game);
+        BW_CHECK_EQ(k[i].what, (long)call.a[5], (long)k[i].want);
+    }
+    /* odds over a lock: a lock is not rolled, so the odds draw nothing */
+    memset(&call, 0, sizeof call);
+    memset(&payload, 0, sizeof payload);
+    call.nargs = 6;
+    call.a[1] = 495u;
+    g_shiny_set = BW_SHINY_NEVER;
+    g_shiny_odds = 1u;
+    (void)bw_mod_event_enter(BW_MOD_REGION_ARM9, 0x020186C8u, &call, &payload);
+    BW_CHECK_EQ("odds leave a shiny lock a lock", (long)call.a[5], 0L);
+    g_shiny_odds = 0u;
+    bw_mod_event_reset();
+}
+
+/* The port's own handler (a rule's): it sees the namespace the event is for. */
+static const char *g_owner_ns_seen;
+static int g_port_seen;
+
+static int handler_port(void *mod_state, BwEvent *event)
+{
+    (void)mod_state;
+    (void)event;
+    g_owner_ns_seen = bw_mod_event_target_ns();
+    g_port_seen++;
+    return BW_EVENT_CONTINUE;
+}
+
+/* battle.code goes to one mod: its own handlers and the port's (whose
+ * rules check the namespace), not the other mods'.  An event fired from
+ * inside it is for every mod again. */
+static int handler_nested(void *mod_state, BwEvent *event)
+{
+    BwEventPayload p;
+
+    (void)mod_state;
+    (void)event;
+    memset(&p, 0, sizeof p);
+    (void)bw_mod_event_fire(BW_EVENT_MONEY_CHANGE, &p);
+    return BW_EVENT_CONTINUE;
+}
+
+static void test_owner(void)
+{
+    BwEventPayload payload;
+
+    printf("an event for one mod\n");
+    bw_mod_event_reset();
+    bw_mod_event_set_registering_owner(1);
+    (void)bw_mod_event_register(BW_EVENT_BATTLE_CODE, handler_local);
+    bw_mod_event_set_registering_owner(2);
+    (void)bw_mod_event_register(BW_EVENT_BATTLE_CODE, handler_remote);
+    (void)bw_mod_event_register(BW_EVENT_MONEY_CHANGE, handler_remote);
+    bw_mod_event_set_registering_owner(0);
+    (void)bw_mod_event_register(BW_EVENT_BATTLE_CODE, handler_port);
+    bw_mod_event_set_registering_owner(1);
+    (void)bw_mod_event_register(BW_EVENT_BATTLE_CODE, handler_nested);
+    bw_mod_event_set_registering_owner(0);
+
+    memset(&payload, 0, sizeof payload);
+    g_seen_count[0] = g_seen_count[1] = 0;
+    g_port_seen = 0;
+    (void)bw_mod_event_fire_owner(BW_EVENT_BATTLE_CODE, &payload, 1, "first");
+    BW_CHECK_EQ("its mod's handler runs", g_seen_count[0], 1);
+    BW_CHECK_EQ("the port's runs", g_port_seen, 1);
+    BW_CHECK_EQ("and is told whose it is", g_owner_ns_seen != NULL && strcmp(g_owner_ns_seen, "first") == 0, 1);
+    BW_CHECK_EQ("another mod's money.change from inside it runs", g_seen_count[1], 1);
+    BW_CHECK_EQ("no target once it is done", bw_mod_event_target_ns() == NULL, 1);
+
+    g_seen_count[0] = g_seen_count[1] = 0;
+    (void)bw_mod_event_fire_owner(BW_EVENT_BATTLE_CODE, &payload, 0, "rules-only");
+    BW_CHECK_EQ("a mod with rules only: no code handler runs", g_seen_count[0] + g_seen_count[1], 0);
+
+    g_port_seen = 0;
+    (void)bw_mod_event_fire(BW_EVENT_BATTLE_CODE, &payload);
+    BW_CHECK_EQ("fired for every mod: every handler", g_seen_count[0] + g_seen_count[1], 3);
+    BW_CHECK_EQ("with no namespace", g_owner_ns_seen == NULL, 1);
+    bw_mod_event_reset();
 }
 
 /* The other players' events reach the multiplayer mods' handlers only,
@@ -443,5 +568,7 @@ int main(void)
     BW_CHECK_EQ("no handler ran", g_ran_count, 0);
 
     test_multiplayer();
+    test_shiny_mode();
+    test_owner();
     BW_REPORT("test_mod_event");
 }

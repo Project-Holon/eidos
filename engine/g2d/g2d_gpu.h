@@ -66,6 +66,7 @@ typedef struct G2dGpuFrame {
     G2dWindows windows;           /* obj_mask points nowhere: see obj       */
     G2dBlend blend;
     u32 master_bright;            /* MASTER_BRIGHT                          */
+    int unread;                   /* g2d_gpu_unread: no pixels back to the CPU */
 } G2dGpuFrame;
 
 /* Ask the next display compose of each engine (slot 0 main, 1 sub) to fill
@@ -82,6 +83,9 @@ const G2dGpuFrame *g2d_gpu_frame(int slot);
  * says whether the last compose of a slot left its pixels out. */
 void g2d_gpu_skip_cpu(int on);
 int g2d_gpu_cpu_skipped(int slot);
+/* Nothing reads this screen's pixels on the CPU (on != 0): the GPU composes
+ * and shows it, and does not send it back. */
+void g2d_gpu_unread(int slot, int on);
 /* Phase 3: the main engine's 3D layer comes from the GPU's own 3D frame
  * (the shader composes it), so a main screen showing the 3D can be left
  * to the GPU too, and its 3D layer is not copied. */

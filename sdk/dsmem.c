@@ -1074,7 +1074,20 @@ void *bw_ds_ptr(u32 addr)
                         "accesses there go nowhere, as on the DS\n",
                         (unsigned long)addr);
             }
+#ifdef EIDOS_PS4
+            {
+                /* (a DMA copy asks for each of its words in turn, and the block was cleared for each: a pause at
+                 * every such copy of the story's 3D scenes.  The next word of the same copy finds it clear.) */
+                static u32 last;
+
+                if (addr != last + 4u && addr != last + 2u) {
+                    memset(sink, 0, 2u * SINK);
+                }
+                last = addr;
+            }
+#else
             memset(sink, 0, 2u * SINK);
+#endif
             return sink + (addr & (SINK - 1u));
         }
     }

@@ -22,7 +22,14 @@
 #include "save.h"
 #include "save_slots.h"
 
+#include "plat_save.h"
 #include "port_test.h"
+
+#ifdef _WIN32
+#define T_RMDIR(p) _rmdir(p)
+#else
+#define T_RMDIR(p) rmdir(p)
+#endif
 
 /* What the layer sent. */
 static char g_sent[16][512];
@@ -509,6 +516,173 @@ static void test_saves(void)
     bw_mp_reset();
 }
 
+static u32 t_crc(const void *data, u32 size)
+{
+    const unsigned char *p = (const unsigned char *)data;
+    u32 crc = 0xFFFFFFFFu, i;
+    int k;
+
+    for (i = 0; i < size; i++) {
+        crc ^= p[i];
+        for (k = 0; k < 8; k++) {
+            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+    }
+    return ~crc;
+}
+
+static int t_write(const char *name, const void *data, size_t size)
+{
+    char path[256];
+    FILE *f;
+    int ok;
+
+    snprintf(path, sizeof path, "test_mp_tmp/multiplayer/%s", name);
+    if ((f = fopen(path, "wb")) == NULL) {
+        return -1;
+    }
+    ok = fwrite(data, 1, size, f) == size;
+    return fclose(f) == 0 && ok ? 0 : -1;
+}
+
+/* 1 when the file holds these bytes and no more. */
+static int t_holds(const char *name, const char *text)
+{
+    char path[256], buf[256];
+    FILE *f;
+    size_t n;
+
+    snprintf(path, sizeof path, "test_mp_tmp/multiplayer/%s", name);
+    if ((f = fopen(path, "rb")) == NULL) {
+        return 0;
+    }
+    n = fread(buf, 1, sizeof buf, f);
+    fclose(f);
+    return n == strlen(text) && memcmp(buf, text, n) == 0;
+}
+
+static void t_gone(const char *name)
+{
+    char path[256];
+
+    snprintf(path, sizeof path, "test_mp_tmp/multiplayer/%s", name);
+    (void)remove(path);
+    (void)T_RMDIR(path);
+}
+
+static void t_send_save(u32 peer, const char *text)
+{
+    char msg[300];
+    u32 size = (u32)strlen(text);
+    int n = snprintf(msg, sizeof msg, "save %u 0 %u\n%s", (unsigned)size, (unsigned)t_crc(text, size), text);
+
+    bw_mp_on_net(peer, (int)BW_SESSION_MESSAGE, msg, (u32)n);
+}
+
+#define T_FP  "aaaabbbbccccddddeeeeffff00001111"
+#define T_HA  "0123456789abcdef0123456789abcdef"
+#define T_HB  "fedcba9876543210fedcba9876543210"
+
+/* Saves a disk refuses, and a joiner that goes from one host to another. */
+static void test_save_safety(void)
+{
+    static const char *const old[] = {
+        T_FP ".sav", T_FP ".sav.1", T_FP ".sav.2", T_FP ".sav.3", T_FP ".sav.new", T_FP ".sav.tmp",
+        T_FP ".sav.new.tmp", "session.sav", "session.unsent", "unsent-" T_HA ".sav", "unsent-" T_HB ".sav"
+    };
+    char code[16], note[80];
+    int i;
+
+    printf("the saves a disk refuses\n");
+    for (i = 0; i < (int)(sizeof old / sizeof old[0]); i++) {
+        t_gone(old[i]);
+    }
+    bw_mp_reset();
+    bw_mp_set_net(&k_test_net);
+    bw_mp_set_local('B', "");
+    bw_mp_set_boot(t_boot);
+    (void)bw_mp_host(code, sizeof code);
+    bw_mp_frame_at(1000);
+    bw_mp_on_net(2, (int)BW_SESSION_JOIN, NULL, 0);
+    hello_as(2, "W -", T_FP, 0, NULL);
+    (void)bw_mp_start();
+    t_send_save(2, "first");
+    sent_reset();
+    t_send_save(2, "second");
+    BW_CHECK_EQ("a save that is written is answered", sent_has("savekept"), 1);
+    /* the write fails: a folder stands where the temporary file goes */
+    BW_CHECK_EQ("the way is blocked", bw_plat_mkdirs("test_mp_tmp/multiplayer/" T_FP ".sav.new.tmp")
+                | bw_plat_mkdirs("test_mp_tmp/multiplayer/" T_FP ".sav.tmp"), 0);
+    sent_reset();
+    for (i = 0; i < 4; i++) {
+        t_send_save(2, "third");
+    }
+    BW_CHECK_EQ("a save that is not written is not said to be kept", sent_has("savekept"), 0);
+    BW_CHECK_EQ("the last save stays", t_holds(T_FP ".sav", "second"), 1);
+    BW_CHECK_EQ("and the one before it", t_holds(T_FP ".sav.1", "first"), 1);
+    t_gone(T_FP ".sav.new.tmp");
+    t_gone(T_FP ".sav.tmp");
+    bw_mp_frame_at(2000);
+    BW_CHECK_EQ("the host waits before it asks again", sent_has("savefull"), 0);
+    bw_mp_frame_at(20000);
+    BW_CHECK_EQ("then it asks for the whole save", sent_has("savefull"), 1);
+    sent_reset();
+    t_send_save(2, "third");
+    BW_CHECK_EQ("which is kept now", sent_has("savekept") && t_holds(T_FP ".sav", "third"), 1);
+    /* the save itself is gone (a stop in the middle of the write) */
+    t_gone(T_FP ".sav");
+    sent_reset();
+    bw_mp_reset();
+    bw_mp_set_net(&k_test_net);
+    bw_mp_set_local('B', "");
+    bw_mp_set_boot(t_boot);
+    (void)bw_mp_host(code, sizeof code);
+    bw_mp_frame_at(30000);
+    bw_mp_on_net(2, (int)BW_SESSION_JOIN, NULL, 0);
+    hello_as(2, "W -", T_FP, 0, NULL);
+    (void)bw_mp_start();
+    bw_mp_frame_at(30100);
+    BW_CHECK_EQ("the copy beside it is sent, not a new game", sent_has("save 6 0 ") && !sent_has("save 0 0 0"), 1);
+    /* more than any save: no memory is taken for it, and no answer given */
+    sent_reset();
+    say(2, "save 4000000000 0 1\nx");
+    BW_CHECK_EQ("a save of 4 GB is not taken", sent_has("saveack"), 0);
+    /* two records of an event message, the second with a size that wraps */
+    {
+        unsigned char evs[5 + 16];
+        u32 n1 = 8, n2 = 0xFFFFFFF8u;
+
+        memcpy(evs, "evs ", 4);
+        memset(evs + 4, 0, sizeof evs - 4);
+        memcpy(evs + 4, &n1, 4);
+        memcpy(evs + 12, &n2, 4);
+        bw_mp_on_net(2, (int)BW_SESSION_MESSAGE, evs, 20);
+        BW_CHECK_EQ("an event message with a false size ends", 1, 1);
+    }
+    bw_mp_reset();
+
+    printf("a save the host has not kept, and another host\n");
+    snprintf(note, sizeof note, T_HA " %08x", (unsigned)t_crc("played at A", 11));
+    BW_CHECK_EQ("the save made in A's game", t_write("session.sav", "played at A", 11)
+                | t_write("session.unsent", note, strlen(note)), 0);
+    bw_mp_set_net(&k_test_net);
+    bw_mp_set_boot(t_boot);
+    (void)bw_mp_join("ABC234");
+    say(1, "hostid " T_HB);
+    t_send_save(1, "B's copy");
+    BW_CHECK_EQ("B's game plays B's copy", t_holds("session.sav", "B's copy"), 1);
+    bw_mp_leave();
+    bw_mp_reset();
+    bw_mp_set_net(&k_test_net);
+    bw_mp_set_boot(t_boot);
+    (void)bw_mp_join("ABC234");
+    say(1, "hostid " T_HA);
+    t_send_save(1, "A's older copy");
+    BW_CHECK_EQ("back at A, the save A never got is played", t_holds("session.sav", "played at A"), 1);
+    bw_mp_leave();
+    bw_mp_reset();
+}
+
 /* The host's games: a folder each, named from what the player typed, and
  * a taken name gets a number. */
 static void test_games(void)
@@ -812,6 +986,7 @@ int main(void)
     test_joiner();
     test_relay_restart();
     test_saves();
+    test_save_safety();
     test_games();
     test_restore();
     test_shared();

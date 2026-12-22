@@ -8,9 +8,51 @@ This file records that revision.
 
 ## The pin
 
-- Revision: `1e6de9cc409368e8d263aa623411f0e3fd37126a`
-- Date: 2026-12-06
-- Subject: Language maps: the arm9 easy chat tables are placed from code, and objects named only by position are dropped
+- Revision: `c020493bea2ef3659bd181583a186bfb600e4a7d`
+- Date: 2026-12-22
+- Subject: Argument order: the host build reads Metronome's exclusion count and the Wi-Fi map tile size after the calls that write them
+
+The step from `4b68101e88`, two commits.
+
+- `6e93a207e5`: names for field script commands 33, 200, 310, 416 and 417 (no
+  code change).
+- `c020493bea`: two calls passed a value by address to one argument and read it
+  in another. C leaves the order open. The DS compiler makes the inner call
+  first, GCC read the value first. Metronome took a stale word as the length of
+  its exclusion list, so it could call Struggle, Chatter or itself. The Wi-Fi
+  2D map drew each strip of tiles with the size of the strip before.
+
+The step before, from `4fe353fe30`, three commits, all divides whose divisor can be 0.
+The DS's runtime divide returns the dividend there. A PC build stopped with
+an integer divide exception. Each guard gives the DS result on the host.
+
+- `1583a53c0e`: the Battle Subway builds a trainer's Pokemon from a record
+  with an empty EV mask (Ferroseed, Trubbish and Gothorita of the first
+  trainers, and an Electrode): 510 was divided by 0.
+- `4b68101e88`: the field camera's yaw refine step
+  (`FIELD_CAMERA_RefineAngles`) with a yaw near a quarter turn and a vector
+  one rounding step off the axis.
+- `77bc6decdb`, eight sites. The first two were run on the 32-bit build:
+  both stopped the game before and pass now.
+  - the battle party list's summary page of a level 100 Pokemon (the exp
+    bar, `BGWINFRM_ScaleRatio`)
+  - Gyro Ball from a user with speed 0 and Electro Ball at a target with
+    speed 0 (a paralysed Pokemon with a speed of 3 or less)
+  - the Musical's bonus split and score comparison, the first tick of a
+    spin tile, the compatibility checker's floaters, the dress-up pose with
+    slot 0, and the research list's scroll of 0 frames
+
+The step before, from `1e6de9cc40`, four commits: three guards for the host build
+against original bugs the DS does not trap on, and a README line.
+
+- `e8c8efdfee`: the party ball bar's slide-in task ends before a trainer
+  intro frees the bar (the task ran on the freed bar).
+- `6759fab33a`: the action menu takes an empty partner position as
+  fainted (the DS reads the HP of a null Pokemon at address 0x10).
+- `4fe353fe30`: `BTL_SERVER_FLOW_CalcPartyExpShares` gives no share when
+  every Pokemon that fought the defeated one has fainted. Before, a
+  Destiny Bond that took the attacker down stopped the game (a division
+  by zero).
 
 The step from `1b81d55f7b`, four commits, all for the French, German,
 Italian and Spanish cartridges, which eidos lays out as English Black's
@@ -314,8 +356,8 @@ a row in aletheia's docs/ORIGINAL_BUGS.tsv, so tools/gamereturns.txt is
 empty and every variadic function takes the host <stdarg.h> through
 src/game/sdk_stdarg.h.
 
-The port compiles this revision's `src/game` (EIDOS_SOURCE_TREE=game, the
-default, docs/game-tree.md).  tools/gametree.py takes each function's
+The port compiles this revision's `src/game` (the only tree the build
+compiles, docs/game-tree.md).  tools/gametree.py takes each function's
 address from `layout/function_addrs.tsv`, so the manifest gaps that
 tools/gametree_extra.txt used to fill are gone.  The previous pin, `e06766e42c` (cleanup wave
 10), is the last one the `src/matched` build was run against; at the new pin
@@ -403,8 +445,8 @@ same name, so run it once for the new revision to make the clean copy.
 Nothing else reads the pin.
 
 This file is about the aletheia revision and the build's reproducibility.
-`docs/status.md` is the port's own status and is a separate document.
+`docs/archive/status.md` is the port's own status and is a separate document.
 
 Note: this file is named `docs/aletheia-pin.md`, not `docs/STATUS.md`.
 `docs/` is case-insensitive on Windows, so a `docs/STATUS.md` is the same
-file as the port's `docs/status.md`; the two cannot both exist.
+file as the port's `docs/archive/status.md`; the two cannot both exist.

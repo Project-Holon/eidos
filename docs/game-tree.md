@@ -51,6 +51,9 @@ the plan for that move and its state.
    (2026-10-20): 61 of 61 tests pass, and a NEW GAME run reaches the Nuvema
    Town scene at frame 10,900 as the src/matched build did.
 6. `stubs/` and `sdk/asm/` drop what src/game made unnecessary.
+7. The switch is gone (2026-12-20): the build compiles src/game only.  The
+   build tools still read `EIDOS_SOURCE_TREE=game`, which CMakeLists.txt
+   sets for them.
 
 ## What compiling src/game needed
 

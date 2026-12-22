@@ -151,7 +151,7 @@ All of them are built, and every call in the services table is bound: the
 run-status panel and the input injection included, and the mod settings with
 them. The mod menu's model is `sdk/mod_menu.c` and the screen that draws it is
 the port's own Mods section on the settings screen
-(`engine/platform/settings_ui.c`): the player enables, disables, reorders and
+(`engine/platform/settings_ui/`): the player enables, disables, reorders and
 clears the mods there, and the changes apply when the player leaves the menu.
 The section's last row restarts the run, after the player says yes.
 The Session section is the port's own, and it drives the peer session service

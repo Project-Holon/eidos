@@ -897,6 +897,64 @@ int ui_wrap(const char *utf8, int width, int font,
     return lines;
 }
 
+EidosUiRect ui_rect(int x, int y, int w, int h)
+{
+    const EidosUiRect r = { x, y, w, h };
+
+    return r;
+}
+
+typedef struct WrapOut {
+    EidosUiCtx *c;
+    int x, y, step, n, max, font;
+    u32 color;
+    s32 shadow;
+} WrapOut;
+
+static void wrap_out_line(void *user, const char *start, int len)
+{
+    WrapOut *w = (WrapOut *)user;
+    char tmp[256];
+
+    if (w->n >= w->max) {
+        return;
+    }
+    len = ui_min(len, (int)sizeof tmp - 1);
+    memcpy(tmp, start, (size_t)len);
+    tmp[len] = '\0';
+    ui_text(w->c, w->x, w->y + w->n * w->step, tmp, w->color, w->shadow, w->font, 1);
+    w->n++;
+}
+
+int ui_text_wrapped(EidosUiCtx *c, int x, int y, int width, int step, int max,
+                    const char *utf8, u32 color, s32 shadow, int font)
+{
+    WrapOut w = { c, x, y, step, 0, max, font, color, shadow };
+
+    (void)ui_wrap(utf8, width, font, wrap_out_line, &w);
+    return w.n;
+}
+
+const char *ui_text_fit(char *buf, size_t n, const char *utf8, int maxw, int font)
+{
+    size_t k;
+
+    if (ui_text_w(utf8, font) <= maxw || n < 5) {
+        return utf8;
+    }
+    for (k = strlen(utf8) < n - 4 ? strlen(utf8) : n - 4; k > 0; k--) {
+        if (((unsigned char)utf8[k] & 0xC0u) == 0x80u) {
+            continue;                           /* inside a character */
+        }
+        memcpy(buf, utf8, k);
+        memcpy(buf + k, "...", 4);
+        if (ui_text_w(buf, font) <= maxw) {
+            return buf;
+        }
+    }
+    return "...";
+}
+
 /* Draw `len` bytes of text (not NUL-terminated). */
 static int text_n(EidosUiCtx *c, int x, int y, const char *s, int len, u32 color,
                   s32 shadow, int font)
@@ -1181,11 +1239,21 @@ int ui_def_keycap(EidosUiCtx *c, int x, int y, const char *label)
     return w;
 }
 
-extern int eidos_ui_touch_bars(void) __attribute__((weak));
+extern int eidos_ui_touch_bars(void) __attribute__((weak));     /* core/input.c (not in the kit's own tests) */
+
+static int touch_bars(void)
+{
+    return eidos_ui_touch_bars != NULL && eidos_ui_touch_bars();
+}
 
 static int touch_bar_extra(void)
 {
-    return (eidos_ui_touch_bars != NULL && eidos_ui_touch_bars()) ? 10 : 0;
+    return touch_bars() ? 10 : 0;
+}
+
+int ui_top_bar_h(void)
+{
+    return touch_bars() ? 20 : 16;
 }
 
 int ui_bar_h(const EidosUiCtx *c)
@@ -1525,6 +1593,14 @@ void ui_def_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor)
     char label[8];
     int h = 20, tw, w;
 
+    if (factor < 0) {
+        /* off: the phone's button, the sign alone */
+        w = 10 + 10 + 10;
+        x -= centred ? w / 2 : w;
+        ui_panel(c, x, y, w, h, CUT_DEF, 5, UI_BODY, UI_EDGE2, 165);
+        ui_ff_glyph(c, x + 10, y + (h - 9) / 2, 9, UI_GREY, 255);
+        return;
+    }
     ui_speed_label(label, sizeof label, factor);
     tw = ui_text_w(label, UI_FONT_LARGE);
     w = 8 + 10 + 5 + tw + 9;

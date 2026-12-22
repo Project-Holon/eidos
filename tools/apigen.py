@@ -2,7 +2,7 @@
 """tools/apigen.py -- the language-neutral mod API description (sdk/api/v<N>/).
 
 Reads the mod ABI headers (sdk/mod_api.h, sdk/mod_state.h), the rule
-language's name tables (sdk/mod_rule.c), the hookable set
+language's name tables (sdk/mod_rule/), the hookable set
 (mod/declared_set.txt) and the settings grammar, and writes:
 
   sdk/api/v<N>/events.json     every event: id, name, refusable, where it
@@ -224,7 +224,7 @@ def parse_rules(rule_c):
     for m in re.finditer(r'\.kind = (\w+), \.name = "([\w.]+)",\s*\.refusable = (\d)', em.group(1)):
         events.append({'kind': m.group(1), 'name': m.group(2), 'refusable': m.group(3) == '1'})
     fields = []
-    fm = re.search(r'static const BwRuleStateField g_state_fields\[\] = \{(.*?)\n\};', rule_c, flags=re.S)
+    fm = re.search(r'const BwRuleStateField g_rule_state_fields\[\] = \{(.*?)\n\};', rule_c, flags=re.S)
     for m in re.finditer(r'\.name = "(\w+)", \.kind = BW_RULE_SK_(\w+),\s*\.writable = (\d),\s*'
                          r'\.readable = (\d), \.writable_ok = (\d)', fm.group(1)):
         fields.append({'name': m.group(1),
@@ -441,6 +441,10 @@ def wasm_header(api, enums, events, lay, state, services):
     w('    __attribute__((import_module("eidos"), import_name(name)))')
     w('#define EIDOS_EXPORT(name) __attribute__((export_name(name)))')
     w('')
+    # a mod's own script commands (sdk/mod_api.h, BW_SCRIPT_CMD_OPCODE)
+    for d in ('BW_SCRIPT_CMD_OPCODE', 'BW_SCRIPT_HAS_OPCODE', 'BW_SCRIPT_CMD_ARGS_MAX'):
+        w('#define EIDOS_%s %d' % (d[3:], parse_defines(read('sdk/mod_api.h'), [d])[d]))
+    w('')
     w('/* The constants of sdk/mod_api.h and sdk/mod_state.h, BW_ spelled EIDOS_. */')
     w('enum {')
     for i, (name, value) in enumerate(enums):
@@ -449,7 +453,7 @@ def wasm_header(api, enums, events, lay, state, services):
     w('};')
     w('')
     seen = set()
-    order = ['BwEvent', 'BwMonRef', 'BwModStateHeader', 'BwTypeChart'] + [e['c_struct'] for e in events]
+    order = ['BwEvent', 'BwMonRef', 'BwModStateHeader', 'BwTypeChart', 'BwScriptCmd'] + [e['c_struct'] for e in events]
     for sname in order:
         if sname in seen or sname not in lay:
             continue
@@ -467,6 +471,9 @@ def wasm_header(api, enums, events, lay, state, services):
         w('')
     w('/* A handler: return EIDOS_EVENT_CONTINUE or EIDOS_EVENT_REFUSE. */')
     w('typedef int32_t (*EidosHandler)(EidosEvent *event);')
+    w('/* A script command of the mod\'s own: return EIDOS_SCRIPT_CMD_DONE, _YIELD')
+    w(' * or _WAIT.  Its table index goes to eidos_script_command. */')
+    w('typedef int32_t (*EidosScriptCmdHandler)(EidosScriptCmd *cmd);')
     w('')
     w('/* The core imports (core.json). */')
     for c in CORE:
@@ -613,9 +620,9 @@ def wasm_natives(state, services):
 def generate():
     api_h = read('sdk/mod_api.h')
     state_h = read('sdk/mod_state.h')
-    rule_c = read('sdk/mod_rule.c')
+    rule_c = read('sdk/mod_rule/rule.h') + read('sdk/mod_rule/tables.c')
     api = parse_defines(api_h, ['BW_MOD_API_VERSION'])['BW_MOD_API_VERSION']
-    defines = parse_defines(api_h, ['BW_SCRIPT_ARGS_MAX', 'BW_TEXT_INPUT_MAX'])
+    defines = parse_defines(api_h, ['BW_SCRIPT_ARGS_MAX', 'BW_TEXT_INPUT_MAX', 'BW_SCRIPT_CMD_ARGS_MAX'])
     structs = parse_structs(api_h)
     structs.update(parse_structs(state_h))
     lay = layout(structs, defines)

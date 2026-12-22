@@ -482,6 +482,11 @@ int  eidos_platform_layout(const EidosPlatform *p);
 void eidos_platform_set_view(EidosPlatform *p, const struct EidosUiView *v);
 void eidos_platform_set_ui_canvas(EidosPlatform *p,
                                   const struct EidosUiCanvas *c);
+/* A second picture drawn over the canvas the same way, at its own k: the
+ * parts the interface keeps at its own scale while the canvas has the
+ * game's text scale (engine/ui/core/ eidos_ui_over).  NULL: none. */
+void eidos_platform_set_ui_over(EidosPlatform *p,
+                                const struct EidosUiCanvas *c);
 int  eidos_platform_world_active(const EidosPlatform *p);
 /* The DS screens (bit 0 top, bit 1 bottom) whose 2D pictures this frame's
  * window can show.  only3d_screen: the screen whose 3D the GPU draws at the
@@ -644,12 +649,13 @@ void eidos_platform_wait_frame(EidosPlatform *p);
 /* Fast forward: while its control is held (EIDOS_PAD_FAST: Tab and a pad's right stick click by default, bound
  * in Settings > Controls), or from one press of it to the next (the setting Controls > Fast-forward mode:
  * toggle), the game runs faster.  How much is the setting Controls > Fast-forward speed: EIDOS_FAST_FORWARD
- * frames in the time of one, EIDOS_FAST_FORWARD_X4, or as fast as the host can (EIDOS_FAST_FORWARD_MAX, a bound no
- * host reaches).  On the keyboard F held with it is at least EIDOS_FAST_FORWARD_X4 and left Shift is
- * EIDOS_FAST_FORWARD_MAX, whatever the setting.  Right Shift is not used: it is SELECT.  Returns the speed factor:
- * one of the three while fast forward is on, 1 otherwise (and with no window).  eidos_platform_wait_frame paces
- * by it. */
+ * frames in the time of one, EIDOS_FAST_FORWARD_X3, EIDOS_FAST_FORWARD_X4, or as fast as the host can
+ * (EIDOS_FAST_FORWARD_MAX, a bound no host reaches).  On the keyboard F held with it is at least
+ * EIDOS_FAST_FORWARD_X4 and left Shift is EIDOS_FAST_FORWARD_MAX, whatever the setting.  Right Shift is not used:
+ * it is SELECT.  Returns the speed factor: one of the four while fast forward is on, 1 otherwise (and with no
+ * window).  eidos_platform_wait_frame paces by it. */
 #define EIDOS_FAST_FORWARD     2
+#define EIDOS_FAST_FORWARD_X3  3
 #define EIDOS_FAST_FORWARD_X4  4
 #define EIDOS_FAST_FORWARD_MAX 1000
 int  eidos_platform_fast_forward(const EidosPlatform *p);
@@ -667,22 +673,31 @@ int  eidos_platform_fast_held(u32 keyboard, u32 pads);
  * answers 1 whatever keys are held.  The caller sets it every frame. */
 void eidos_platform_fast_forward_lock(int locked);
 
-/* Temporary 1x pause (encounter transitions, fanfares): forces
- * eidos_platform_fast_forward to return 1 without cancelling Toggle state. */
-void eidos_platform_fast_forward_pause(int paused);
+/* Locked right now (a multiplayer session): the interface shows no button for it. */
+int  eidos_platform_fast_forward_locked(void);
 
-/* Touch screen fast-forward toggle (mobile/Android): toggles fast-forward
- * independently of keyboard/gamepad controls. */
+/* The interface's fast-forward button was tapped: fast forward ends if it
+ * runs, whatever started it, and starts if it does not. */
 void eidos_platform_fast_touch_toggle(void);
 
-/* Active left-half touchscreen movement finger (output pixels), independent of
- * secondary multitouch fingers tapping UI or the right-half A action zone. */
+/* The finger that walks, in window pixels: where it went down on the left
+ * half of the window and where it is.  0 with none.  A scene that has the
+ * stick asks every frame: only then does a finger on the left half walk
+ * while a second one is the pointer. */
 int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy);
+/* Tests: a finger (`kind` 0 down, 1 moved, 2 up) at window pixel (x, y), through SDL's own event queue. */
+void eidos_platform_test_finger(int id, int kind, int x, int y);
 
 /* The interface covers the game while it jumps somewhere (the style
  * chooser's preview): eidos_platform_fast_forward answers
  * EIDOS_FAST_FORWARD_MAX meanwhile.  The caller sets it every frame. */
 void eidos_platform_fast_hidden(int hidden);
+
+/* Whether eidos_platform_fast_forward's last answer was the program's own
+ * jump (eidos_platform_fast_hidden, EIDOS_FAST_UNTIL_BATTLE), not the
+ * player's fast forward: its sound always plays at the jump's speed, since
+ * Controls > Fast-forward sound is the player's choice for their own. */
+int  eidos_platform_fast_forced(void);
 
 /* Monotonic nanoseconds since the platform was created. */
 u64  eidos_platform_now_ns(const EidosPlatform *p);

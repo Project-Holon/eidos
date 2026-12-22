@@ -137,7 +137,8 @@ set(_host_sources
     ${_root}/install/picker.c
     ${_root}/install/location.c
     ${_root}/sdk/plat_save.c
-    ${_root}/sdk/plat_dir.c)
+    ${_root}/sdk/plat_dir.c
+    ${_root}/sdk/crash_log.c)
 if(ANDROID OR IOS)
     # the ROM dialog on phones
     list(APPEND _host_sources ${CMAKE_CURRENT_SOURCE_DIR}/pick_mobile.c)

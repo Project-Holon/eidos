@@ -9,12 +9,7 @@
  * isa:      thumb
  * patches: src/game/ov088/startmenu.c STARTMENU_CreateRowWindows
  *
- * The src/game form of stubs/ov/reimpl_ov088_func_021BAD08.c (the same code, the
- * tree's names): the title menu's Settings row (docs/hooks.md,
- * "title_settings").  Written by tools/ov088_patches.py from
- * that file; a change goes into the reimpl, then this is
- * written again.
- * port hook "title_settings" (docs/hooks.md, docs/settings-design.md):
+ * port hook "title_settings" (docs/hooks.md, docs/archive/settings-design.md):
  * the title menu text. Window 7 reads message 6 (the game's conditional row); when
  * the SETTINGS row owns kind 7 it holds the string "SETTINGS" instead.
  * On the settings screen the row windows hold eidos_sui text: kind k (row k-1)

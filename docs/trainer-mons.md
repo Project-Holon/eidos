@@ -33,6 +33,15 @@ same slot overrides an earlier one. Invalid lines are logged
 | `shiny` | `1` shiny, `0` not |
 | `friendship` | 0 to 255 |
 | `ability` | `1` or `2` for the species' first or second ability, `hidden` for its hidden one |
+| `tera` | the member's Tera type, a type id 0 to 30 |
+| `dynamax` | the member's Dynamax level, 0 to 10 |
+| `gigantamax` | `1` the member can Gigantamax, `0` not |
+| `gimmicks` | the battle gimmicks the trainer may use with this member: `mega`, `z`, `dynamax`, `tera` or kind numbers 1 to 14, with commas (`gimmicks=mega,tera`); `none` for none |
+
+The last four are the battle gimmicks' (`docs/battle-gimmicks.md`). A
+member with no `gimmicks` key uses no gimmick. A trainer uses an allowed
+gimmick at the first chance: Mega Evolution, else Dynamax, else
+Terastallization, else a Z-Move, each once a battle.
 
 A species with no second or hidden ability falls back to its first.
 Shininess is controlled through the Pokemon's trainer ID, so its

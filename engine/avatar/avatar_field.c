@@ -5,7 +5,7 @@
  * The field keys a sprite's texture and palette by object code: every
  * figure with the player's code (1 Hilbert, 4 Hilda) shares one texture
  * and one palette, so all of them would show this game's own look.  So the
- * port adds private codes, 0x3000 and up, each with a sprite of its own:
+ * port adds private codes, 0x3F00 and up, each with a sprite of its own:
  *
  *   - a/0/4/9 gets copies of the walking sprite (member 6 Hilbert, 9 Hilda)
  *     past its last member, each with its palette's entry 0 set to a tag.
@@ -18,7 +18,8 @@
  *
  * Both go through the port's own file layer (sdk/vfs.h, root "") once, at
  * start-up, before any field opens the archives: a field keeps an archive
- * as it was when it opened it.  After that a slot only changes which look
+ * as it was when it opened it.  sdk/ow_sprites.c makes the two archives
+ * first (with the mods' sprites and codes), and these come after its.  After that a slot only changes which look
  * its tag stands for.  8 slots a body: the players a field can show at
  * once (more players share the slots of the looks they have in common).
  */
@@ -28,12 +29,13 @@
 
 #include "avatar.h"
 #include "avatar_int.h"
+#include "ow_sprites.h"
 #include "port.h"
 #include "vfs.h"
 
 #define SLOTS_PER_BODY 8
 #define SLOTS (2 * SLOTS_PER_BODY)
-#define PRIVATE_CODE 0x3000u
+#define PRIVATE_CODE 0x3F00u            /* (past the codes mods add, sdk/ow_sprites.h) */
 #define TAG_BASE 0x7FE0u            /* entry 0 of a copy: TAG_BASE + slot   */
 #define ROW 0x1Cu
 
@@ -120,18 +122,15 @@ int avatar_field_register(void)
     u32 tsize = 0, sprites = 0, rows, k;
     u8 *table, *grown;
 
-    if (seen != bw_data_generation()) {
-        /* The run went to the other version of the game (sdk/port.h,
-         * bw_data_generation).  The grown table and the copied sprites were
-         * made from the old game's archives and lie over the new game's:
-         * they are taken away, so the two are read as they are and made
-         * again, and no slot holds a look any more. */
-        seen = bw_data_generation();
+    /* The two archives are made again, with the mods' sprites, at each
+     * run's start and when the run goes to the other version of the game
+     * (sdk/ow_sprites.h): the copies and rows added here went with them, so
+     * they are added again after the new ones, and no slot holds a look any
+     * more. */
+    bw_ow_sprites_ready();
+    if (seen != bw_ow_sprites_builds()) {
+        seen = bw_ow_sprites_builds();
         if (g_registered != 0) {
-            (void)bw_vfs_mem_clear("", "a/0/4/8", BW_VFS_MEM_ALL);
-            (void)bw_vfs_mem_clear("", "a/0/4/9", BW_VFS_MEM_ALL);
-            bw_vfs_flush_path("a/0/4/8");
-            bw_vfs_flush_path("a/0/4/9");
             memset(g_slot, 0, sizeof g_slot);
             g_age = 0;
             g_registered = 0;

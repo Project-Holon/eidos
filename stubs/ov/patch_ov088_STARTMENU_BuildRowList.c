@@ -9,12 +9,7 @@
  * isa:      thumb
  * patches: src/game/ov088/startmenu.c STARTMENU_BuildRowList
  *
- * The src/game form of stubs/ov/reimpl_ov088_func_021BB4B4.c (the same code, the
- * tree's names): the title menu's Settings row (docs/hooks.md,
- * "title_settings").  Written by tools/ov088_patches.py from
- * that file; a change goes into the reimpl, then this is
- * written again.
- * port hook "title_settings" (docs/hooks.md, docs/settings-design.md):
+ * port hook "title_settings" (docs/hooks.md, docs/archive/settings-design.md):
  * the row list. The last row, kind 7, is always present: it is the game's
  * conditional row when its test holds, else the SETTINGS row. While the settings
  * screen is up the list holds one kind per settings row (kind 1 is the header,
@@ -70,7 +65,9 @@ void STARTMENU_BuildRowList(char *p)
     i++;
     if (hook) {
         /* MULTIPLAYER (kind 6, the game's Mic Test) and SETTINGS (kind 5,
-         * the dead Nintendo WFC Settings slot) are always listed. */
+         * the game's Nintendo WFC Settings: the service closed in 2014, and
+         * its screen mounts a memory archive, ov016 DWCi_ARClInit, that the
+         * port's file system does not carry) come third and fourth */
         (p + i)[0x120] = 6;
         i++;
         (p + i)[0x120] = BW_TITLE_ROW_SETTINGS;

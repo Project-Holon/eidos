@@ -1,5 +1,5 @@
 /*
- * tests/test_bmap.c -- the overworld map mesh (engine/world/bmap_data.c).
+ * tests/test_bmap.c -- the overworld map mesh (engine/world/map).
  *
  * Builds Route 1 (zone 317) and Accumula Town (zone 397) around the player
  * positions the battle probe measured, checks the mesh is sane (triangles,

@@ -24,6 +24,10 @@
     __attribute__((import_module("eidos"), import_name(name)))
 #define EIDOS_EXPORT(name) __attribute__((export_name(name)))
 
+#define EIDOS_SCRIPT_CMD_OPCODE 1000
+#define EIDOS_SCRIPT_HAS_OPCODE 1001
+#define EIDOS_SCRIPT_CMD_ARGS_MAX 32
+
 /* The constants of sdk/mod_api.h and sdk/mod_state.h, BW_ spelled EIDOS_. */
 enum {
     EIDOS_MON_PARTY = 0,
@@ -115,6 +119,9 @@ enum {
     EIDOS_EVENT_CONFIRM_DONE = 129,
     EIDOS_EVENT_TRADE_LINK = 130,
     EIDOS_EVENT_BATTLE_LINK = 131,
+    EIDOS_EVENT_BATTLE_GIMMICK = 132,
+    EIDOS_EVENT_BATTLE_GIMMICK_END = 133,
+    EIDOS_EVENT_BATTLE_CODE = 134,
     EIDOS_MOVE_SITE_FRONT_TILE = 0,
     EIDOS_MOVE_SITE_SCRIPT = 1,
     EIDOS_MOVE_SITE_PARTY_MENU = 2,
@@ -225,10 +232,86 @@ enum {
     EIDOS_HEAL_HP_FIELD = 0,
     EIDOS_HEAL_HP_BATTLE = 1,
     EIDOS_HEAL_HP_PARTY = 2,
+    EIDOS_SHINY_NEVER = 0,
+    EIDOS_SHINY_ALWAYS = 1,
+    EIDOS_SHINY_ROLL = 2,
     EIDOS_AI_ITEM = 0,
     EIDOS_AI_SWITCH = 1,
     EIDOS_AI_MOVE = 2,
     EIDOS_WEB_FAILED = -1,
+    EIDOS_BC_MOVE = 0,
+    EIDOS_BC_FIELD = 1,
+    EIDOS_BC_SIDE = 2,
+    EIDOS_BC_ABILITY = 4,
+    EIDOS_BC_ITEM = 5,
+    EIDOS_BC_PRIORITY = 17,
+    EIDOS_BC_SPEED = 19,
+    EIDOS_BC_ACCURACY = 52,
+    EIDOS_BC_HIT_COUNT = 53,
+    EIDOS_BC_CRITICAL = 54,
+    EIDOS_BC_POWER = 55,
+    EIDOS_BC_POWER_RATIO = 56,
+    EIDOS_BC_ATTACK_STAT = 57,
+    EIDOS_BC_DEFENSE_STAT = 58,
+    EIDOS_BC_AFFINITY = 62,
+    EIDOS_BC_SAME_TYPE = 65,
+    EIDOS_BC_HIT = 69,
+    EIDOS_BC_FIXED_DAMAGE = 70,
+    EIDOS_BC_DAMAGE_RATIO = 71,
+    EIDOS_BC_DAMAGED = 75,
+    EIDOS_BC_DAMAGE_DEALT = 77,
+    EIDOS_BC_SWITCH_OUT = 84,
+    EIDOS_BC_ENTRY = 85,
+    EIDOS_BC_STAT_BLOCK = 91,
+    EIDOS_BC_STAT_CHANGED = 93,
+    EIDOS_BC_STATUS_BLOCK = 101,
+    EIDOS_BC_STATUS_ADDED = 105,
+    EIDOS_BC_FLINCH_CHANCE = 108,
+    EIDOS_BC_ITEM_USE = 114,
+    EIDOS_BC_ENDURE = 116,
+    EIDOS_BC_TURN_END = 118,
+    EIDOS_BC_TURN_END_LATE = 119,
+    EIDOS_BC_TURN_FORMS = 120,
+    EIDOS_BC_MOVE_USED = 129,
+    EIDOS_BC_MOVE_DONE = 136,
+    EIDOS_BC_STATUS_MOVE = 160,
+    EIDOS_BC_STATUS_MOVE_ALL = 161,
+    EIDOS_BC_MOVE_TYPE = 162,
+    EIDOS_BC_LEAVE = 163,
+    EIDOS_BVAR_POKE = 2,
+    EIDOS_BVAR_ATTACKER = 3,
+    EIDOS_BVAR_DEFENDER = 4,
+    EIDOS_BVAR_DEFENDER_COUNT = 5,
+    EIDOS_BVAR_TARGET = 6,
+    EIDOS_BVAR_MOVE = 18,
+    EIDOS_BVAR_DEFENDER_TYPE = 21,
+    EIDOS_BVAR_MOVE_TYPE = 22,
+    EIDOS_BVAR_PRIORITY = 24,
+    EIDOS_BVAR_CATEGORY = 26,
+    EIDOS_BVAR_STATUS = 29,
+    EIDOS_BVAR_STATUS_TURNS = 30,
+    EIDOS_BVAR_STAT = 31,
+    EIDOS_BVAR_STAGES = 32,
+    EIDOS_BVAR_EFFECT_CHANCE = 38,
+    EIDOS_BVAR_HIT_COUNT = 42,
+    EIDOS_BVAR_ACCURACY = 43,
+    EIDOS_BVAR_CRIT_RANK = 44,
+    EIDOS_BVAR_NEW_ITEM = 45,
+    EIDOS_BVAR_POWER = 48,
+    EIDOS_BVAR_POWER_RATIO = 49,
+    EIDOS_BVAR_DAMAGE = 50,
+    EIDOS_BVAR_RATIO = 53,
+    EIDOS_BVAR_FIXED_DAMAGE = 55,
+    EIDOS_BVAR_AFFINITY = 56,
+    EIDOS_BVAR_WEATHER = 57,
+    EIDOS_BVAR_ENDURE = 58,
+    EIDOS_BVAR_FAIL = 64,
+    EIDOS_BVAR_BLOCK = 65,
+    EIDOS_BVAR_SAME_TYPE = 68,
+    EIDOS_BVAR_CRITICAL = 69,
+    EIDOS_BVAR_SUBSTITUTE = 70,
+    EIDOS_BVAR_IMMUNITY_OFF = 75,
+    EIDOS_BVAR_RESULT = 81,
     EIDOS_GAME_HASH_RA = 1,
     EIDOS_POPUP_NONE = 0,
     EIDOS_POPUP_TROPHY = 1,
@@ -238,6 +321,9 @@ enum {
     EIDOS_SCRIPT_VM_BATTLE = 1,
     EIDOS_SCRIPT_CONTINUE = 0,
     EIDOS_SCRIPT_REPLACE = 1,
+    EIDOS_SCRIPT_CMD_DONE = 0,
+    EIDOS_SCRIPT_CMD_YIELD = 1,
+    EIDOS_SCRIPT_CMD_WAIT = 2,
     EIDOS_MON_FIELD_SPECIES = 5,
     EIDOS_MON_FIELD_ITEM = 6,
     EIDOS_MON_FIELD_EXP = 8,
@@ -322,6 +408,15 @@ typedef struct EidosModStateHeader {
 typedef struct EidosTypeChart {
     uint8_t cell[289];
 } EidosTypeChart;  /* 289 bytes */
+
+typedef struct EidosScriptCmd {
+    uint32_t key;  /* the command's key */
+    uint32_t vm;  /* the running script machine: the same on every call of a waiting command */
+    uint16_t argc;  /* how many arguments the call carries */
+    uint16_t call;  /* 0 at the first call, then the frames waited */
+    uint16_t args[32];  /* the arguments as written */
+    uint16_t values[32];  /* the same, variables read */
+} EidosScriptCmd;  /* 140 bytes */
 
 typedef struct EidosGameNew {
     EidosEvent h;
@@ -449,7 +544,9 @@ typedef struct EidosMonCreate {
     uint8_t shiny;  /* *mod:  */
     uint8_t nature;  /* *mod: the nature, or 0xFF to leave the roll */
     uint32_t personality;  /* the personality value the game rolled */
-} EidosMonCreate;  /* 20 bytes */
+    uint8_t shiny_mode;  /* *mod: EIDOS_SHINY_*, the mode the game asked for */
+    uint16_t shiny_odds;  /* *mod: 1 in N at this roll, 0 for the game's own */
+} EidosMonCreate;  /* 24 bytes */
 
 typedef struct EidosMonReceive {
     EidosEvent h;
@@ -980,8 +1077,32 @@ typedef struct EidosBattleLink {
     uint8_t pad[2];
 } EidosBattleLink;  /* 12 bytes */
 
+typedef struct EidosBattleGimmick {
+    EidosEvent h;
+    EidosMonRef mon;
+    uint16_t kind;
+    uint16_t species;
+    uint16_t value;
+    uint8_t side;
+    uint8_t pad;
+} EidosBattleGimmick;  /* 24 bytes */
+
+typedef struct EidosBattleCode {
+    EidosEvent h;
+    EidosMonRef mon;  /* the Pokemon the move, ability or item belongs to */
+    uint16_t point;  /* the game's battle event: EIDOS_BC_* */
+    uint16_t id;  /* the move, ability or item (or the effect's id) */
+    uint8_t kind;  /* EIDOS_BC_MOVE, EIDOS_BC_ABILITY, EIDOS_BC_ITEM, EIDOS_BC_FIELD, EIDOS_BC_SIDE */
+    uint8_t owner;  /* the Pokemon's battle id (0 to 23), as the values name Pokemon */
+    uint8_t side;  /* the side of a side effect, else the Pokemon's */
+    uint8_t pad;
+} EidosBattleCode;  /* 24 bytes */
+
 /* A handler: return EIDOS_EVENT_CONTINUE or EIDOS_EVENT_REFUSE. */
 typedef int32_t (*EidosHandler)(EidosEvent *event);
+/* A script command of the mod's own: return EIDOS_SCRIPT_CMD_DONE, _YIELD
+ * or _WAIT.  Its table index goes to eidos_script_command. */
+typedef int32_t (*EidosScriptCmdHandler)(EidosScriptCmd *cmd);
 
 /* The core imports (core.json). */
 EIDOS_IMPORT("log") void eidos_log(const char *text, uint32_t len);  /* a line in the mod log */
@@ -1133,6 +1254,27 @@ EIDOS_IMPORT("hardcore_allowed") int32_t eidos_hardcore_allowed(char *why, uint3
 EIDOS_IMPORT("string_get") int32_t eidos_string_get(const char *key, char *out, uint32_t size);
 EIDOS_IMPORT("string_language") int32_t eidos_string_language(char *out, uint32_t size);
 EIDOS_IMPORT("confirm_ask") int32_t eidos_confirm_ask(const char *text, uint32_t tag, uint32_t *ticket);
+EIDOS_IMPORT("script_command") int32_t eidos_script_command(const char *name, uint32_t fn_index, int32_t argc);
+EIDOS_IMPORT("battle_var") int32_t eidos_battle_var(uint32_t key, int32_t *out);
+EIDOS_IMPORT("battle_var_set") int32_t eidos_battle_var_set(uint32_t key, int32_t value);
+EIDOS_IMPORT("battle_var_mul") int32_t eidos_battle_var_mul(uint32_t key, uint32_t ratio);
+EIDOS_IMPORT("battle_mon") int32_t eidos_battle_mon(uint32_t battle_id, EidosMonRef *out);
+EIDOS_IMPORT("battle_banner") int32_t eidos_battle_banner(uint32_t battle_id, uint32_t show);
+EIDOS_IMPORT("battle_line") int32_t eidos_battle_line(uint32_t set, uint32_t line, uint32_t battle_id);
+EIDOS_IMPORT("battle_heal") int32_t eidos_battle_heal(uint32_t battle_id, uint32_t amount);
+EIDOS_IMPORT("battle_damage") int32_t eidos_battle_damage(uint32_t battle_id, uint32_t amount);
+EIDOS_IMPORT("battle_stat") int32_t eidos_battle_stat(uint32_t battle_id, uint32_t stat, int32_t stages);
+EIDOS_IMPORT("battle_status") int32_t eidos_battle_status(uint32_t battle_id, uint32_t status, uint32_t turns);
+EIDOS_IMPORT("battle_cure") int32_t eidos_battle_cure(uint32_t battle_id, uint32_t status);
+EIDOS_IMPORT("battle_types") int32_t eidos_battle_types(uint32_t battle_id, uint32_t type1, uint32_t type2);
+EIDOS_IMPORT("battle_weather_set") int32_t eidos_battle_weather_set(uint32_t weather, uint32_t turns);
+EIDOS_IMPORT("battle_flinch") int32_t eidos_battle_flinch(uint32_t battle_id, uint32_t chance);
+EIDOS_IMPORT("battle_counter") int32_t eidos_battle_counter(uint32_t battle_id, uint32_t counter, uint32_t value);
+EIDOS_IMPORT("battle_item") int32_t eidos_battle_item(uint32_t battle_id, uint32_t item);
+EIDOS_IMPORT("battle_work") int32_t eidos_battle_work(uint32_t slot, int32_t *out);
+EIDOS_IMPORT("battle_work_set") int32_t eidos_battle_work_set(uint32_t slot, int32_t value);
+EIDOS_IMPORT("battle_field_add") int32_t eidos_battle_field_add(uint32_t kind, uint32_t side, uint32_t id, const uint16_t *points, uint32_t count);
+EIDOS_IMPORT("battle_field_remove") int32_t eidos_battle_field_remove(uint32_t kind, uint32_t side, uint32_t id);
 
 /* What the module must export. */
 EIDOS_EXPORT("eidos_mod_start") int32_t eidos_mod_start(void);

@@ -1,5 +1,5 @@
 /*
- * engine/platform/mod_panel.h -- the run-status panel: the port's own text
+ * engine/platform/mod_panel_draw.h -- the run-status panel: the port's own text
  * panel, drawn beside the DS screens (docs/mod-services.md, "Run-status
  * panel").
  *

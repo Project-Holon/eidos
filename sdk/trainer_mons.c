@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "trainer_mons.h"
+#include "battle_gimmick.h"
 #include "vfs.h"
 
 struct PokemonParam;
@@ -224,8 +225,62 @@ int bw_trmons_parse_line(const char *text, char *why, int why_size)
                 return fail(why, why_size, "ability is 1, 2 or hidden");
             }
             m.has |= BW_TRMON_HAS_ABILITY;
+        } else if (strncmp(s, "tera=", 5) == 0) {
+            if (number(s + 5, &e, 30, &v) != 0) {
+                return fail(why, why_size, "tera is a type id, 0 to 30");
+            }
+            m.tera = (u8)v;
+            m.has |= BW_TRMON_HAS_TERA;
+        } else if (strncmp(s, "dynamax=", 8) == 0) {
+            if (number(s + 8, &e, 10, &v) != 0) {
+                return fail(why, why_size, "dynamax is a level, 0 to 10");
+            }
+            m.dynamax = (u8)v;
+            m.has |= BW_TRMON_HAS_DYNAMAX;
+        } else if (strncmp(s, "gigantamax=", 11) == 0) {
+            if (number(s + 11, &e, 1, &v) != 0) {
+                return fail(why, why_size, "gigantamax is 0 or 1");
+            }
+            m.gigantamax = (u8)v;
+            m.has |= BW_TRMON_HAS_GIGANTAMAX;
+        } else if (strncmp(s, "gimmicks=", 9) == 0) {
+            /* names or kind numbers, with commas: mega,z,dynamax,tera or 1,5; `none` for none */
+            static const char *const names[] = { "mega", "z", "dynamax", "tera" };
+
+            e = s + 9;
+            m.gimmicks = 0;
+            if (strncmp(e, "none", 4) == 0) {
+                e += 4;
+            } else {
+                for (;;) {
+                    int k, kind = 0;
+
+                    for (k = 0; k < 4; k++) {
+                        size_t n = strlen(names[k]);
+
+                        if (strncmp(e, names[k], n) == 0 && !isalnum((unsigned char)e[n])) {
+                            kind = k + 1;
+                            e += n;
+                        }
+                    }
+                    if (kind == 0) {
+                        if (number(e, &e, 14, &v) != 0 || v < 1) {
+                            return fail(why, why_size,
+                                        "gimmicks lists mega, z, dynamax, tera or kind numbers 1 to 14, with commas");
+                        }
+                        kind = (int)v;
+                    }
+                    m.gimmicks |= (u16)(1u << (kind - 1));
+                    if (*e != ',') {
+                        break;
+                    }
+                    e++;
+                }
+            }
+            m.has |= BW_TRMON_HAS_GIMMICKS;
         } else {
-            return fail(why, why_size, "unknown key (ivs, evs, nature, shiny, friendship, ability)");
+            return fail(why, why_size, "unknown key (ivs, evs, nature, shiny, friendship, ability, tera, dynamax, "
+                                       "gigantamax, gimmicks)");
         }
         if (*e != '\0' && !isspace((unsigned char)*e)) {
             return fail(why, why_size, "expected a space between keys");
@@ -329,12 +384,32 @@ int bw_trmons_apply(u32 trainer, u32 slot, struct PokemonParam *mon)
             POKE_TOOL_SetPartyValue(mon, F_HIDDEN, 0);
         }
     }
+    if (m->has & (BW_TRMON_HAS_TERA | BW_TRMON_HAS_DYNAMAX | BW_TRMON_HAS_GIGANTAMAX | BW_TRMON_HAS_GIMMICKS)) {
+        /* the battle gimmicks' values, in the record's spare word (sdk/battle_gimmick.h) */
+        u32 word = POKE_TOOL_GetPartyValue(mon, BW_GIMMICK_SPARE_WORD, 0);
+
+        if (m->has & BW_TRMON_HAS_TERA) {
+            word = bw_gimmick_spare_set_tera(word, m->tera);
+        }
+        if (m->has & BW_TRMON_HAS_DYNAMAX) {
+            word = bw_gimmick_spare_set_dynamax(word, m->dynamax);
+        }
+        if (m->has & BW_TRMON_HAS_GIGANTAMAX) {
+            word = bw_gimmick_spare_set_gmax(word, m->gigantamax);
+        }
+        if (m->has & BW_TRMON_HAS_GIMMICKS) {
+            word = bw_gimmick_spare_set_allowed(word, m->gimmicks);
+        }
+        POKE_TOOL_SetPartyValue(mon, BW_GIMMICK_SPARE_WORD, word);
+    }
     if (POKE_TOOL_RecalcParam != NULL && (m->has & (BW_TRMON_HAS_IVS | BW_TRMON_HAS_EVS | BW_TRMON_HAS_NATURE))) {
         POKE_TOOL_RecalcParam(mon);     /* the stats from the new numbers */
     }
-    fprintf(stderr, "eidos: trainer %u slot %u: %s%s%s%s%s%s(eidos/tables)\n", (unsigned)trainer, (unsigned)slot,
-            m->has & BW_TRMON_HAS_IVS ? "ivs " : "", m->has & BW_TRMON_HAS_EVS ? "evs " : "",
+    fprintf(stderr, "eidos: trainer %u slot %u: %s%s%s%s%s%s%s%s%s%s(eidos/tables)\n", (unsigned)trainer,
+            (unsigned)slot, m->has & BW_TRMON_HAS_IVS ? "ivs " : "", m->has & BW_TRMON_HAS_EVS ? "evs " : "",
             m->has & BW_TRMON_HAS_NATURE ? "nature " : "", m->has & BW_TRMON_HAS_SHINY ? "shiny " : "",
-            m->has & BW_TRMON_HAS_FRIENDSHIP ? "friendship " : "", m->has & BW_TRMON_HAS_ABILITY ? "ability " : "");
+            m->has & BW_TRMON_HAS_FRIENDSHIP ? "friendship " : "", m->has & BW_TRMON_HAS_ABILITY ? "ability " : "",
+            m->has & BW_TRMON_HAS_TERA ? "tera " : "", m->has & BW_TRMON_HAS_DYNAMAX ? "dynamax " : "",
+            m->has & BW_TRMON_HAS_GIGANTAMAX ? "gigantamax " : "", m->has & BW_TRMON_HAS_GIMMICKS ? "gimmicks " : "");
     return 1;
 }

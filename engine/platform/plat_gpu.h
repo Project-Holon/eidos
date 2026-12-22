@@ -37,10 +37,11 @@ typedef struct EidosGpuOps {
     /* the one-screen layout */
     void (*one_set)(EidosGpu *g, int on, int world, int screen, const SDL_Rect *ds,
                     int hide_2d, int blur, int no_fade);
-    void (*one_canvas)(EidosGpu *g, const unsigned char *rgba, int w, int h,
+    /* layer 0: the interface canvas; layer 1: a second one drawn over it the same way
+     * (engine/ui/core/ steady_over: parts at the interface's own scale while the canvas has the
+     * game's text scale).  rect NULL: that layer is not drawn. */
+    void (*one_canvas)(EidosGpu *g, int layer, const unsigned char *rgba, int w, int h,
                        const SDL_Rect *rect);
-    void (*one_hud)(EidosGpu *g, const unsigned char *rgba, int w, int h,
-                    const SDL_Rect *rect);
     void (*one_bottom)(EidosGpu *g, int px);
     /* the world in this rectangle of the window (window pixels, y down),
      * not over all of it; NULL: the whole window (less one_bottom's rows).
@@ -133,12 +134,9 @@ static inline void eidos_gpu_present_panel(EidosGpu *g, int out_w, int out_h, co
 static inline void eidos_gpu_one_set(EidosGpu *g, int on, int world, int screen, const SDL_Rect *ds,
                                      int hide_2d, int blur, int no_fade)
 { g->ops->one_set(g, on, world, screen, ds, hide_2d, blur, no_fade); }
-static inline void eidos_gpu_one_canvas(EidosGpu *g, const unsigned char *rgba, int w, int h,
+static inline void eidos_gpu_one_canvas(EidosGpu *g, int layer, const unsigned char *rgba, int w, int h,
                                         const SDL_Rect *rect)
-{ g->ops->one_canvas(g, rgba, w, h, rect); }
-static inline void eidos_gpu_one_hud(EidosGpu *g, const unsigned char *rgba, int w, int h,
-                                     const SDL_Rect *rect)
-{ if (g->ops->one_hud != NULL) g->ops->one_hud(g, rgba, w, h, rect); }
+{ g->ops->one_canvas(g, layer, rgba, w, h, rect); }
 static inline void eidos_gpu_one_bottom(EidosGpu *g, int px) { g->ops->one_bottom(g, px); }
 static inline void eidos_gpu_one_box(EidosGpu *g, const SDL_Rect *box) { g->ops->one_box(g, box); }
 static inline int eidos_gpu_3d_matches(const EidosGpu *g, int screen, int out_w, int out_h)

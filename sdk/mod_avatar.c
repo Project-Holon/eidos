@@ -407,6 +407,10 @@ BW_PORT_STATIC_ASSERT(header_pos_y,
 /* engine/avatar/avatar.h: the private codes of the other players' looks
  * (weak: the tests link without the engine) */
 extern int avatar_field_is_code(u32 code) __attribute__((weak));
+/* The codes those looks had up to 0.2.13, before mods were given 0x3000 to
+ * 0x3EFF (sdk/ow_sprites.h): a save made then can still hold them. */
+#define BW_MOD_AVATAR_OLD_CODE_FIRST   0x3000u
+#define BW_MOD_AVATAR_OLD_CODE_COUNT   16u
 #define BW_MOD_AVATAR_OBJ_ID_PLAYER    0xFFu
 
 /* The directions (the game's own: 0 up, 1 down, 2 left, 3 right). */
@@ -1009,7 +1013,8 @@ u32 bw_mod_avatar_sweep(void)
 
         if ((code == BW_MOD_AVATAR_OBJ_CODE_HERO ||
              code == BW_MOD_AVATAR_OBJ_CODE_HEROINE ||
-             (avatar_field_is_code != NULL && avatar_field_is_code(code))) &&
+             (avatar_field_is_code != NULL && avatar_field_is_code(code)) ||
+             code - BW_MOD_AVATAR_OLD_CODE_FIRST < BW_MOD_AVATAR_OLD_CODE_COUNT) &&
             id != BW_MOD_AVATAR_OBJ_ID_PLAYER &&
             id < BW_MOD_AVATAR_OBJ_ID_BASE &&
             (FLDMMDL_GetEventId(mmdl) & 0xFFFFu) == BW_MOD_AVATAR_EVENT_ID_NONE &&

@@ -89,7 +89,14 @@ typedef struct BwEventHandlerRec {
     void         *state;   /* the mod's own state, the value it returned */
     u32           next;    /* the next handler of the kind, index + 1 */
     int           remote;  /* it takes the other players' events too */
+    u32           owner;   /* the loader's slot + 1 of its mod, 0 for the port's own */
 } BwEventHandlerRec;
+
+/* The mod that registers, and the one an event is for (bw_mod_event_fire_owner:
+ * g_target_owner + 1, 0 when it is for every mod). */
+static u32 g_registering_owner;
+static u32 g_target_owner;
+static const char *g_target_ns;
 
 /* Multiplayer: the registering mod takes the other players' events; the
  * player whose event runs (0: this game's); where this game's events go. */
@@ -268,6 +275,9 @@ static u32 payload_size(u32 kind)
     case BW_EVENT_CONFIRM_DONE: return (u32)sizeof(BwConfirmDone);
     case BW_EVENT_TRADE_LINK:   return (u32)sizeof(BwTradeLink);
     case BW_EVENT_BATTLE_LINK:  return (u32)sizeof(BwBattleLink);
+    case BW_EVENT_BATTLE_GIMMICK:
+    case BW_EVENT_BATTLE_GIMMICK_END: return (u32)sizeof(BwBattleGimmick);
+    case BW_EVENT_BATTLE_CODE:  return (u32)sizeof(BwBattleCode);
     case BW_EVENT_MOVE_KNOWN:   return (u32)sizeof(BwMoveKnown);
 
     default:                     return (u32)sizeof(BwEvent);
@@ -400,6 +410,7 @@ int bw_mod_event_register(u32 kind, BwEventHandler fn)
     rec->fn = fn;
     rec->state = g_registering_state;
     rec->remote = g_registering_remote;
+    rec->owner = g_registering_owner;
     rec->next = 0;
     g_handler_count++;
     if (g_kind_tail[kind] != 0) {
@@ -433,6 +444,11 @@ void bw_mod_event_set_registering_state(void *state)
 void bw_mod_event_set_registering_remote(int remote)
 {
     g_registering_remote = remote != 0;
+}
+
+void bw_mod_event_set_registering_owner(u32 owner)
+{
+    g_registering_owner = owner;
 }
 
 u32 bw_mod_event_player(void)
@@ -517,6 +533,9 @@ static int run_handlers(u32 kind, BwEventPayload *payload)
     }
 
     for (i = g_kind_head[kind]; i != 0; i = g_handlers[i - 1].next) {
+        if (g_target_owner != 0 && g_handlers[i - 1].owner != 0 && g_handlers[i - 1].owner != g_target_owner - 1) {
+            continue;       /* (an event for one mod: another mod's handler) */
+        }
         if (g_handlers[i - 1].fn(g_handlers[i - 1].state, &payload->h) ==
             BW_EVENT_REFUSE) {
             refused = 1;
@@ -566,6 +585,8 @@ int bw_mod_event_remote(u32 player, const void *buf, u32 size)
  * Returns 1 when a handler refused and the binding could refuse: the
  * refusal function has run and has set what the caller sees.
  */
+static int fire_for(u32 kind, BwEventPayload *payload, u32 target, const char *ns);
+
 static int dispatch(unsigned int region, unsigned int addr, BwEventCall *call,
                     BwEventPayload *payload, unsigned int point)
 {
@@ -593,15 +614,16 @@ static int dispatch(unsigned int region, unsigned int addr, BwEventCall *call,
                 memset(payload, 0, sizeof(*payload));
                 b->apply(payload, call);
             }
+            if (b->refuse != NULL) {
+                b->refuse(call);        /* (the port's row takes the call over) */
+                return 1;
+            }
             continue;
         }
         if (b->build != NULL) {
             b->build(call, payload);
         }
-        payload->h.size = payload_size(b->kind);
-        payload->h.kind = b->kind;
-
-        if (run_handlers(b->kind, payload)) {
+        if (fire_for(b->kind, payload, 0, NULL)) {
             if (b->refuse != NULL) {
                 b->refuse(call);
                 return 1;
@@ -635,15 +657,42 @@ void bw_mod_event_leave(unsigned int region, unsigned int addr,
     (void)dispatch(region, addr, call, payload, BW_EVENT_AFTER);
 }
 
-int bw_mod_event_fire(u32 kind, BwEventPayload *payload)
+/* Fires for `target` (0: every mod; else owner + 1), which an event the
+ * handlers fire in turn does not inherit. */
+static int fire_for(u32 kind, BwEventPayload *payload, u32 target, const char *ns)
 {
+    u32 owner_was = g_target_owner;
+    const char *ns_was = g_target_ns;
+    int refused;
+
     if (payload == NULL || kind == 0 || kind >= BW_MOD_EVENT_KINDS_MAX ||
         payload_size(kind) == 0) {
         return 0;
     }
     payload->h.size = payload_size(kind);
     payload->h.kind = kind;
-    return run_handlers(kind, payload);
+    g_target_owner = target;
+    g_target_ns = ns;
+    refused = run_handlers(kind, payload);
+    g_target_owner = owner_was;
+    g_target_ns = ns_was;
+    return refused;
+}
+
+int bw_mod_event_fire(u32 kind, BwEventPayload *payload)
+{
+    return fire_for(kind, payload, 0, NULL);
+}
+
+int bw_mod_event_fire_owner(u32 kind, BwEventPayload *payload, u32 owner, const char *ns)
+{
+    /* (owner + 1: a mod with no code, owner 0, still makes the event one mod's) */
+    return fire_for(kind, payload, owner + 1, ns != NULL ? ns : "");
+}
+
+const char *bw_mod_event_target_ns(void)
+{
+    return g_target_owner != 0 ? g_target_ns : NULL;
 }
 
 u32 bw_mod_event_ignored_refusals(void)
@@ -674,6 +723,9 @@ void bw_mod_event_reset(void)
 
     g_registering_state = NULL;
     g_registering_remote = 0;
+    g_registering_owner = 0;
+    g_target_owner = 0;
+    g_target_ns = NULL;
     g_event_player = 0;
 }
 

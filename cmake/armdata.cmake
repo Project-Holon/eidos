@@ -72,7 +72,7 @@ function(eidos_armdata prefix)
 
     # src/game: read each unit as its cut copy compiles (tools/gamecut.py).
     set(_armdata_cut_dep)
-    if(EIDOS_SOURCE_TREE STREQUAL "game" AND EIDOS_GAME_CUT_LIST)
+    if(EIDOS_GAME_CUT_LIST)
         list(APPEND bind_args --cut-list ${EIDOS_GAME_CUT_LIST})
         set(_armdata_cut_dep ${EIDOS_GAME_CUT_LIST})
     endif()

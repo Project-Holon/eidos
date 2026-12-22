@@ -1,26 +1,26 @@
 # Distribution: how players get and run eidos
 
-This is the plan for the public release: what a player downloads, where
-the files go, how updates, profiles, mods and invites work, and how the
-release pipeline is built and tested before the repositories go public.
-Nothing here is built yet unless it says so. The launcher is described in `docs/launcher.md`.
+What a player downloads, where the files go, and how profiles, mods, saves
+and invites work, with the launcher and without it. The launcher has its own
+page ([launcher.md](launcher.md)), as has the pipeline that makes the packages
+([release.md](release.md)).
 
 ## Decisions
 
 | Question | Decision |
 |---|---|
 | The game download | A portable zip: unzip anywhere, run `eidos`. No installer, no admin rights. |
-| Platforms | Windows (zip), Linux (AppImage), macOS (zip, unsigned at first). |
+| Platforms | Windows, macOS, Linux; Android, iOS, Switch and Vita without the launcher ([platforms.md](platforms.md)). The macOS and iOS packages are not signed by Apple. |
 | Game data, saves, settings | The user folder (`%APPDATA%\eidos` on Windows, the platform's equivalent elsewhere), never next to the program. |
 | First start | Only the ROM: pick it, it is checked and extracted. The multiplayer name is asked when Multiplayer is first opened. |
-| Updates of a plain eidos | eidos checks GitHub Releases at start; the title screen offers the new version (Update / Later). |
+| Updates | The launcher gets new versions. A plain eidos does not look for one: the player downloads the new file. |
 | Different versions in one session | Not allowed: the lobby names the versions, and the host cannot start until they match. |
 | The launcher | A separate app, part of the eidos repository and release. It is what most players install. |
 | Launcher technology | kenon's stack: Tauri 2, Svelte 5, Rust. The two apps share look and code. |
 | Launcher package | A small installer (Start menu entry, uninstaller, `eidos://` links registered). |
 | Profiles | Like Minecraft instances: an eidos version, a mod list, and its own saves and settings. The default profile uses the latest version. |
 | eidos versions in the launcher | Downloaded from GitHub Releases into the user folder; any older version can be installed and launched. |
-| Invite links | `eidos://join/<code>`. The launcher registers them at install; a plain eidos asks once on first run. |
+| Invite links | `eidos://join/<code>`. The launcher registers them at install. A plain eidos takes the code in Multiplayer, or the link as an argument. |
 | Joining a game with other versions or mods | The launcher offers to match: it gets that version and those mods into a profile for the session, then joins. |
 | Mods without the launcher | The game has its own mod manager for a game no launcher starts: a phone, a console (always on), or a plain eidos started without the launcher (the default; `--standalone` for a third-party launcher that passes a profile folder). A MODS button at the title menu's top left opens it: the installed mods with a switch each, and the mods of the official index that work with this game, to get, update and remove. It reads the index and downloads over https by itself (`sdk/mod_catalog.h`), with the launcher's own checks (size, SHA-256, the package limits) and the launcher's own folders, so the two agree on what is installed. A game the launcher starts does not show it: the launcher manages the mods of its profiles. |
 | Where mods come from | The official mods index: a public repository of mod entries. Authors add a mod or a new version by pull request; the maintainers merge it. |
@@ -53,7 +53,7 @@ With the launcher (the recommended way):
   profiles\<name>\
     profile.json                     version, mods, options
     mods\                            the profile's mods
-    saves\                           the profile's saves (8 slots, multiplayer)
+    saves\                           the profile's saves (any number, multiplayer)
     settings.ini
   launcher\                          the launcher's own settings and cache
 ```
@@ -62,9 +62,7 @@ A plain eidos without the launcher plays from the two game profiles,
 `profiles\Black` and `profiles\White`, so starting the launcher later finds
 the saves where they are ("A standalone game" below).
 
-## What eidos needs for this
-
-Built:
+## What the launcher uses
 
 - `--profile-dir <dir>`: saves in `<dir>/saves`, mods in `<dir>/mods`,
   settings in `<dir>/settings.ini` (the launcher passes it). (`--profile`
@@ -82,31 +80,16 @@ Built:
   time; a player's own relay setting wins.
 - The lobby's code row: A copies the code to the clipboard.
 
-Still to build:
+## The mods index
 
-- The update check (GitHub Releases API), off when the launcher started
-  eidos (the launcher updates it).
-- Registering `eidos://` links from a plain eidos on first run.
+The mods come from [katalogos](https://github.com/Project-Holon/katalogos):
+an `index.json` that lists official mods, kept there, and other mods by their
+repository. Each release of a mod carries `mod.bw` (the package) and
+`mod.json` (what it is, what it needs, its size and SHA-256). Its README has
+the format. The launcher and the game read the same index and make the same
+checks.
 
-## The official mods index
-
-A public repository, one folder per mod:
-
-```
-mods/<mod id>/
-  mod.json          name, author, description, links
-  versions/<v>.json download URL, SHA-256, eidos versions it runs on,
-                    multiplayer number, the mods it needs
-```
-
-- An author adds a mod or a version by pull request. A check runs on each
-  pull request: the JSON is valid, the download exists and its SHA-256
-  matches, the manifest inside agrees with the entry.
-- The maintainers merge it. The launcher reads the index (a generated
-  `index.json` on the repository's pages) and downloads from the URLs it
-  lists, checking every SHA-256.
-
-## A standalone game (built)
+## A standalone game
 
 A game no launcher manages: every start that is not given a profile folder
 (`--profile-dir`, which the eidos launcher always passes), and a start with
@@ -162,7 +145,7 @@ the other version of the game.
   writes a new file in the export folder. The window is the one-screen
   interface's, like the mod manager: a two-screen layout has none, and a
   desktop player there has the saves folder itself.
-- **The other version** (`demo/eidos_boot.c`, `eidos_boot_game_switch`). The
+- **The other version** (`engine/boot/profile.c`, `eidos_boot_game_switch`). The
   title menu has a VERSION flag between the mod manager's and the style's.
   With the other game's data in the install, the flag (or X) goes to that
   game without leaving the program: the save chip is written out, the
@@ -172,7 +155,7 @@ the other version of the game.
   that game's ROM, shows the check and the writing, and goes to the game
   when its data is made. Phones and consoles offer it too: their app folder is
   the eidos home and the user folder (`EIDOS_HOME`, `EIDOS_USER_DIR`,
-  `host/main.c` and `vita_args`), and the saves, mods and settings of the
+  `host/main.c`, `engine/boot/vita.c`), and the saves, mods and settings of the
   one `profile/` folder they had are copied into their game's profile once
   and left there (`EIDOS_OLD_PROFILE`).
 - **Starting it**: `--game black|white` picks the game, `--rom PATH` adds a
@@ -181,10 +164,10 @@ the other version of the game.
   start a tool's run: its window opens. Only a test or tool argument and
   `--no-window` keep it closed.
 
-## The game's own mod manager (built)
+## The game's own mod manager
 
 For a game that no launcher starts. The model is `sdk/mod_catalog.c`; the
-screen is the title menu's MODS window (`engine/ui/recipe_title.c`).
+screen is the title menu's MODS window (`engine/ui/title/mods.c`).
 
 - It reads the same index and the same release files as the launcher, and
   lists a mod only when the mod works with this game: the loaded game
@@ -212,28 +195,6 @@ screen is the title menu's MODS window (`engine/ui/recipe_title.c`).
 - Not done here: the launcher's way round a failing GitHub download service
   (the same file through GitHub's API), and a mod's own icon.
 
-## Release pipeline
-
-One workflow in the eidos repository, started by a version tag:
-
-1. Build eidos for Windows, Linux and macOS (the aletheia source at its
-   pinned commit; Mbed TLS and WAMR from their checked downloads).
-2. Run the tests that need no ROM.
-3. Package: the Windows zip, the Linux AppImage, the macOS zip.
-4. Build the launcher (Tauri) for the three systems: its installers.
-5. Publish a draft GitHub Release with every file and its SHA-256, and the
-   notice below. A person reviews it and publishes it.
-
-Before the repositories are public, the same workflow is tested on this
-computer:
-
-- A self-hosted GitHub Actions runner runs the real workflow file on the
-  private repositories (free for private repositories).
-- The Windows zip and the launcher installer are tried in Windows Sandbox:
-  a clean Windows with nothing installed (download, install, pick the ROM,
-  play, host and join).
-- The Linux AppImage is tried in WSL on a clean distribution.
-
 ## The notice
 
 At the top of the README and on every release:
@@ -243,15 +204,3 @@ At the top of the README and on every release:
 > It contains no game data: you need your own legally obtained copy of
 > Pokemon Black or White. Pokemon and Nintendo DS are trademarks of their
 > respective owners.
-
-## Order of work
-
-1. eidos: `--profile-dir`, `--join` and the invite link; the version
-   check in the lobby; the default relay slot; the copy-code row. (Built.)
-2. The release workflow and packaging, tested on the self-hosted runner and
-   in Windows Sandbox.
-3. The launcher: profiles, versions, Play, installer, invite links.
-4. The official mods index repository and its pull request check; the
-   launcher's mod pages and "get and join".
-5. eidos's own update check for the plain zip.
-6. The public relay address, once it is hosted.

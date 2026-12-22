@@ -1,0 +1,294 @@
+/*
+ * engine/ui/title/title.h -- what the files of engine/ui/title/ share.
+ *
+ * The title screen, its menu, and the screens the port opens from that menu
+ * (the interface style, the mods, the other version, the save files).
+ *
+ * Both scenes run on the global proc stack (g_ProcSys), overlay 88:
+ *
+ *   Title screen  ProcData 0x021BD574.  The attract loop: Reshiram's 3D on
+ *                 the screen that carries it (the loop swaps the two DS
+ *                 screens, so the recipe always shows the 3D screen as the
+ *                 world), the logo and PRESS START on the other screen.  The
+ *                 recipe fills the window with the 3D, draws the logo from
+ *                 the game's files (faded as the other screen fades it), and draws
+ *                 PRESS START on a dark plate that blinks like the game's.
+ *                 A click anywhere is START.
+ *   Title menu    ProcData 0x021BD66C.  The menu's rows are the proc's own
+ *                 list (StartMenuWork.rowIds), the cursor is its cursorIndex.
+ *                 The game has no touch here, so a click on a row is the
+ *                 presses the game wants: UP or DOWN until the cursor is on
+ *                 the row, then A.  The CONTINUE card shows the save (name,
+ *                 play time, badges, Pokedex, the party) and the player's
+ *                 overworld figure, which walks while the mouse is over the
+ *                 card.
+ *
+ * Everything shown is read from the game's own structs (32-bit layouts, the
+ * offsets are in the comments); a missing accessor leaves its part out.
+ */
+
+#ifndef EIDOS_ENGINE_UI_TITLE_H
+#define EIDOS_ENGINE_UI_TITLE_H
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../game_mem.h"
+#include "../game_text.h"
+#include "../game_state.h"
+#include "../ui.h"
+#include "../kit.h"
+#include "../ui_lang.h"
+#include "../theme.h"
+#include "input.h"
+#include "../choice_list.h"
+#include "../textbox.h"
+#include "g2d.h"
+#include "port.h"
+#include "settings.h"
+#include "avatar.h"
+
+#define TT_WEAK __attribute__((weak))
+
+#define CUT_DEF (UI_CUT_TL | UI_CUT_BR)
+
+/* The heroine's figure in the kit (assets_sprites.c); the hero is 0. */
+#define SPRITE_HERO     0
+
+#define SPRITE_HEROINE  33
+
+/* Proc (arm9/procsys.h): data 0x00, overlayId 0x04, seq 0x08, subSeq 0x0C,
+ * procWork 0x10, work 0x14.  ProcSys: current 0x08. */
+typedef struct TtProc {
+    const void *data;
+    u32 overlayId, seq, subSeq;
+    void *procWork, *work;
+} TtProc;
+
+#define TT_SCENE_NONE   0
+
+#define TT_SCENE_MENU   2
+
+/* StartMenuWork (ov088/startmenu_types.h) */
+#define SM_SAVE         0x00    /* void *saveData                          */
+
+#define SM_PLAYER       0x04    /* void *playerData (MyStatus)             */
+
+#define SM_UNLOCK       0x08    /* void *unlockData (the MISC block)       */
+
+#define SM_EVENT        0x10    /* void *eventWork                         */
+
+#define SM_ROWS         0x120   /* u8 rowIds[8]                            */
+
+#define SM_CURSOR       0x128   /* u8 cursorIndex                          */
+
+#define SM_STATE        0x13C   /* int state                               */
+
+/* The menu's states (docs/unified-view-recipes.md section 15). */
+#define SM_STATE_SELECT 5
+
+static inline TtProc *root_proc(void)
+{
+    void *sys;
+
+    sys = ui_root_procsys();
+    if (sys == NULL) {
+        return NULL;
+    }
+    return *(TtProc **)((char *)sys + 0x08);
+}
+
+static inline int addr_is(const void *p, void *const *ref, uintptr_t ds)
+{
+    if (p == NULL) {
+        return 0;
+    }
+    if (ref != NULL && *ref != NULL) {
+        return p == *ref;
+    }
+    return (uintptr_t)p == ds;
+}
+
+/* The logo, read from the game's files: the title's logo layer (overlay 88's
+ * STARTMENU_LogoInit) is archive a/0/2/6, member 0 the 256-colour tiles,
+ * member 1 the screen, member 2 the palette.  The layer sits at (0, 0) on
+ * its DS screen, so the picture lines up with that screen's pixels (the
+ * fade below compares the two).  Colour 0 is the backdrop. */
+#define LOGO_ARC "a/0/2/6"
+
+#define LOGO_W   256
+
+#define LOGO_H   192
+
+#define LOGO_BYTES ((size_t)LOGO_W * LOGO_H * 4)
+
+/* The title's scene is built for the DS's 4:3 frame: a window taller than
+ * that (an iPad held upright) would show past it, below Reshiram.  There
+ * the view zooms in until the frame's height fills the window, trimming
+ * the sides instead (2.0 at most, the world's largest zoom). */
+static inline float title_zoom(const EidosUiFrame *in)
+{
+    float a = in->win_h > 0 ? (float)in->win_w / (float)in->win_h : 0.0f;
+    float z = a > 0.0f && a < 4.0f / 3.0f ? (4.0f / 3.0f) / a : 1.0f;
+
+    return z > 2.0f ? 2.0f : z;
+}
+
+typedef struct SaveInfo {
+    int ok;
+    char name[40];
+    int hours, minutes, badges, seen, seen_on, sex;
+    int nmon;
+    struct { u16 species; u8 form, egg; } mon[6];
+} SaveInfo;
+
+#define ACT_LEFT  1
+
+#define ACT_RIGHT 2
+
+extern const char *bw_lang_gamecode(void) TT_WEAK;
+
+/* Whether the game is Pokemon White (the cartridge's game code, IRA?). */
+static inline int tt_white(void)
+{
+    const char *code = bw_lang_gamecode != NULL ? bw_lang_gamecode() : NULL;
+
+    return code != NULL && code[0] != '\0' && code[1] != '\0' && code[2] == 'A';
+}
+
+#define STYLE_FLAG_W 70
+
+#define STYLE_FLAG_H 30
+
+extern int         bw_mod_menu_manager(void) TT_WEAK;
+
+extern u32         bw_mod_menu_count(void) TT_WEAK;
+
+#define MODS_MAX 64
+
+static inline int mods_on(void)
+{
+    return bw_mod_menu_manager != NULL && bw_mod_menu_count != NULL && bw_mod_menu_manager();
+}
+
+extern int  eidos_boot_game(void) TT_WEAK;
+
+extern int  eidos_boot_other_game(void) TT_WEAK;
+
+extern int  eidos_boot_game_switch(void) TT_WEAK;
+
+extern int  eidos_boot_game_add(void) TT_WEAK;
+
+extern int  eidos_boot_game_add_state(int *permille, const char **text) TT_WEAK;
+
+extern void eidos_boot_game_add_cancel(void) TT_WEAK;
+
+#define VER_WHITE 2             /* install.h's BW_GAME_WHITE (1 is Black) */
+
+#define VER_FLAG_W 86
+
+static inline int ver_on(void)
+{
+    return eidos_boot_other_game != NULL && eidos_boot_game != NULL && eidos_boot_game_switch != NULL
+           && eidos_boot_game_add != NULL && eidos_boot_game_add_state != NULL
+           && eidos_boot_game_add_cancel != NULL && eidos_boot_other_game() != 0;
+}
+
+/* The flag's box: at the menu's top, in the middle, or at the window's
+ * foot on the hint bar in a style that asks for it (theme.h,
+ * title_version_flag_low). */
+static inline EidosUiRect ver_flag_box(EidosUiCtx *c, int W, int H)
+{
+    EidosUiRect r;
+
+    r.w = VER_FLAG_W;
+    r.h = STYLE_FLAG_H;
+    r.x = (W - r.w) / 2;
+    r.y = ui_theme_active()->title_version_flag_low ? H - ui_bar_h(c) - r.h : 0;
+    return r;
+}
+
+extern int  bw_saves_offered(void) TT_WEAK;
+
+extern int  bw_saves_import_file(const char *path, int *slot, char *note, size_t note_size) TT_WEAK;
+
+static inline int saves_on(void)
+{
+    return bw_saves_offered != NULL && bw_saves_import_file != NULL && bw_saves_offered();
+}
+
+/* The logo over a column `tot` tall, in a room `avail` tall that starts at
+ * y 6.  The logo keeps to the top and the column stands in the middle of the
+ * room under it, so the free room is under the logo and under the menu, not
+ * over the logo with the menu right against it.  The logo stands there only
+ * with LOGO_REST rows to spare, which leaves at least 12 between it and the
+ * column.  A logo too tall for that is made narrower, down to `min_w`,
+ * before it is left out.  Returns the column's top; *lh 0: no logo here. */
+#define LOGO_REST 28
+
+/* title.c */
+int title_scene(TtProc **out);
+extern int g_title_passed;
+
+/* logo.c */
+extern u8 *g_title_logo_px;
+extern int g_title_logo_have;
+void title_logo_load(void);
+int title_logo_bounds(int *x0, int *y0, int *x1, int *y1);
+int title_logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha);
+
+/* menu.c */
+extern SaveInfo g_title_info;
+void title_slots_label(char *out, u32 size);
+const SaveInfo *title_info_get(void *work, const EidosUiFrame *in, int state);
+int title_slot_count(void);
+extern int g_title_target, g_title_act, g_title_wait, g_title_age;
+extern int g_title_ver_open, g_title_ver_cool;
+extern const EidosUiRecipe title_recipe_menu;
+
+/* backdrop.c */
+void title_backdrop(EidosUiCtx *c, int W, int H, int frame);
+void title_row_draw(EidosUiCtx *c, int x, int y, int w, int h, const char *label,
+                     int selected, int hover);
+extern int g_title_card_lr;
+int title_card_draw(EidosUiCtx *c, int x, int y, int w, int h, const SaveInfo *info,
+                     int sel, int hov, const char *label, int slots,
+                     const EidosUiFrame *in);
+void title_request(int target, int act);
+void title_yes_no(EidosUiCtx *c, const EidosUiFrame *in, const u8 *menu, int right, int foot);
+
+/* style.c */
+int title_style_now(void);
+EidosUiRect title_style_flag(EidosUiCtx *c, int W, int hot);
+extern int g_title_style_open, g_title_style_first, g_title_style_before, g_title_style_cool, g_title_style_asked, g_title_style_demo, g_title_style_go;
+void title_style_show(void);
+int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready, int arriving);
+
+/* prepare.c */
+int title_prep_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int ready, int arriving);
+
+/* mods.c */
+extern int g_title_mods_open, g_title_mods_cur, g_title_mods_first, g_title_mods_cool;
+int title_mods_listed(u32 *idx, int *on);
+EidosUiRect title_mods_flag(EidosUiCtx *c, int hot, int on);
+void title_mods_show(void);
+const char *title_mods_fit(const char *text, int width, int font, char *buf, size_t size);
+int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready);
+
+/* version.c */
+EidosUiRect title_ver_flag(EidosUiCtx *c, int W, int H, int hot);
+void title_ver_press(void);
+int title_ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready);
+
+/* saves.c */
+extern int g_title_sv_open, g_title_sv_cool, g_title_sv_cur, g_title_sv_bad, g_title_sv_folders;
+void title_saves_show(void);
+int title_saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready,
+                        const void *work, int state);
+
+/* boot.c */
+u8 *title_intro_cmd_work(void);
+extern const EidosUiRecipe title_recipe_boot;
+
+#endif /* EIDOS_ENGINE_UI_TITLE_H */

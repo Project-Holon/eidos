@@ -54,14 +54,18 @@ static const char *const k_pad_icons[] = {
     "auto", "xbox360", "xboxone", "ps3", "ps4", "ps5", "switch", "gamecube", "steamdeck"
 };
 static const char *const k_fast_modes[] = { "hold", "toggle" };
-static const char *const k_fast_speeds[] = { "2x", "4x", "max" };
-static const char *const k_ff_audio[] = { "fast", "smart", "sync" };
+static const char *const k_fast_speeds[] = { "2x", "3x", "4x", "max" };
+static const char *const k_fast_sounds[] = { "normal", "sped up" };
 static const char *const k_touch_bars[] = { "normal", "large" };
 static const char *const k_game_speeds[] = { "slow", "mid", "fast" };
 static const char *const k_game_onoff[] = { "on", "off" };
 static const char *const k_game_styles[] = { "shift", "set" };
 static const char *const k_game_sounds[] = { "stereo", "mono" };
 static const char *const k_game_ir[] = { "save", "no save" };
+
+#ifdef EIDOS_PS4
+static const char *const k_aa[] = { "auto", "always", "never" };
+#endif
 
 static const EidosOption k_options[EIDOS_OPT_COUNT] = {
     { "Display", "mode", "Display mode", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
@@ -112,14 +116,22 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_offon, "", 0, NULL },
     { "Controls", "fast_forward_mode", "Fast-forward mode", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_fast_modes, "", 0, NULL },
-    { "Controls", "fast_forward_speed", "Fast-forward speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+    { "Controls", "fast_forward_speed", "Fast-forward speed", EIDOS_OPTKIND_CHOICE, 0, 3, 1,
       0, k_fast_speeds, "", 0, NULL },
+    { "Controls", "fast_forward_sound", "Fast-forward sound", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_fast_sounds, "", 0, NULL },
     { "Extras", "battle_models", "Battle models", EIDOS_OPTKIND_INT, 0, 2, 1,
       0, NULL, "", 1, NULL },
     { "Extras", "effect_colours", "Effect colours", EIDOS_OPTKIND_CHOICE, 0, 1,
       1, 1, k_offon, "", 0, NULL },
-    { "Extras", "ff_audio", "Fast-forward audio", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
-      1, k_ff_audio, "", 0, NULL },
+#ifdef EIDOS_PS4
+    { "Display", "antialiasing", "3D anti-aliasing", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+      0, k_aa, "", 0, NULL },
+    { "Display", "fps_counter", "FPS counter", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_offon, "", 0, NULL },
+#endif
+    { "Extras", "ev_iv_summary", "EV / IV summary", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      1, k_offon, "", 0, NULL },
     { "Controls", "touch_bars", "Touch bar size", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_touch_bars, "", 0, NULL },
     /* the game's own (the save's): the defaults are CONFIG_Init's */
@@ -150,7 +162,7 @@ _Static_assert(EIDOS_OPT_TRANSITIONS == 16, "sdk/field_fade.c's OPT_TRANSITIONS"
 _Static_assert(EIDOS_OPT_DISPLAY_MODE == 0 && EIDOS_OPT_DISPLAY_PIXEL_SCALE == 1 && EIDOS_OPT_DISPLAY_RESOLUTION == 2
                && EIDOS_OPT_LAYOUT_ARRANGEMENT == 6 && EIDOS_OPT_LAYOUT_SWAP == 7 && EIDOS_OPT_SOUND_VOLUME == 9
                && EIDOS_OPT_EXTRAS_INSTANT_TEXT == 10 && EIDOS_OPT_BATTLE_BACKDROP == 11 && EIDOS_OPT_UI_THEME == 20
-               && EIDOS_OPT_FAST_MODE == 22 && EIDOS_OPT_FAST_SPEED == 23,
+               && EIDOS_OPT_FAST_MODE == 22 && EIDOS_OPT_FAST_SPEED == 23 && EIDOS_OPT_FAST_SOUND == 24,
                "patch_ov068_option_menu.c's OPT_ numbers");
 
 static const EidosButtonInfo k_buttons[NBTN] = {
@@ -1613,7 +1625,7 @@ int bw_port_session_poll(BwPortSessionState *out)
 
 /* Leave the session.  The service's leave does not block.  In a game in
  * play the game saves first and then goes back to the title (sdk/mp.c
- * bw_mp_leave_saving, demo/eidos_boot.c). */
+ * bw_mp_leave_saving, engine/boot/). */
 void bw_port_session_leave(void)
 {
     bw_mp_leave_saving();
@@ -2078,11 +2090,6 @@ static int parse_value(int id, const char *text, int *out)
                 *out = i;
                 return 0;
             }
-        }
-        if (id == EIDOS_OPT_EXTRAS_FF_AUDIO &&
-            (strcmp(low, "fixed") == 0 || strcmp(low, "native") == 0)) {
-            *out = 1;
-            return 0;
         }
         if (o->max == 1 && o->min == 0) {
             if (!strcmp(low, "true") || !strcmp(low, "yes") ||

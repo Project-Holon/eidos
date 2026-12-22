@@ -57,7 +57,7 @@ static u32 handle_of(void *p)
         }
     }
     if (free_at == 0) {
-        fprintf(stderr, "eidos: out of SDL handles\n");
+        host_say("eidos: out of SDL handles\n");
         abort();
     }
     g_handle[free_at] = p;
@@ -351,7 +351,7 @@ u32 w2c_env_SDL_GetWindowSafeArea(struct w2c_env *e, u32 w, u32 rect)
     rc = SDL_GetWindowSafeArea((SDL_Window *)handle_ptr(w), r);     /* four ints */
     if (rc && (r->x != last.x || r->y != last.y || r->w != last.w || r->h != last.h)) {
         last = *r;
-        fprintf(stderr, "eidos: safe area now %d,%d %dx%d\n", r->x, r->y, r->w, r->h);
+        host_say("eidos: safe area now %d,%d %dx%d\n", r->x, r->y, r->w, r->h);
     }
     return rc;
 }
@@ -579,7 +579,7 @@ static void report_gl(void)
     const char *r = get != NULL ? (const char *)get(0x1F01u) : NULL;   /* GL_RENDERER */
     const char *v = get != NULL ? (const char *)get(0x1F02u) : NULL;   /* GL_VERSION */
 
-    fprintf(stderr, "eidos: OpenGL %s (%s)\n", r != NULL ? r : "?", v != NULL ? v : "?");
+    host_say("eidos: OpenGL %s (%s)\n", r != NULL ? r : "?", v != NULL ? v : "?");
     host_gl_es = v != NULL && strncmp(v, "OpenGL ES", 9) == 0;
     if (host_gl_es) {
         int major = 0, minor = 0;
@@ -591,7 +591,7 @@ static void report_gl(void)
     }
     if (r != NULL && (strstr(r, "llvmpipe") != NULL || strstr(r, "softpipe") != NULL ||
                       strstr(r, "Software") != NULL)) {
-        fprintf(stderr, "eidos: this OpenGL draws on the CPU, so the game runs slowly; "
+        host_say("eidos: this OpenGL draws on the CPU, so the game runs slowly; "
                 "install the graphics card's driver\n");
     }
 }
@@ -621,7 +621,7 @@ u32 w2c_env_SDL_GL_CreateContext(struct w2c_env *e, u32 w)
         if (SDL_GetWindowSafeArea((SDL_Window *)handle_ptr(w), &safe)
             && SDL_GetWindowSize((SDL_Window *)handle_ptr(w), &ww, &wh)
             && (safe.x != 0 || safe.y != 0 || safe.w != ww || safe.h != wh)) {
-            fprintf(stderr, "eidos: window %dx%d, safe area %d,%d %dx%d\n",
+            host_say("eidos: window %dx%d, safe area %d,%d %dx%d\n",
                     ww, wh, safe.x, safe.y, safe.w, safe.h);
         }
 #if defined(SDL_PLATFORM_IOS)
@@ -844,13 +844,13 @@ static void app_event(const SDL_Event *ev)
 {
     switch (ev->type) {
     case SDL_EVENT_WILL_ENTER_BACKGROUND:
-        fprintf(stderr, "eidos: app to the background\n");
+        host_say("eidos: app to the background\n");
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
-        fprintf(stderr, "eidos: app back in front; audio queued %d\n",
+        host_say("eidos: app back in front; audio queued %d\n",
                 g_audio != NULL ? SDL_GetAudioStreamQueued(g_audio) : -1);
         if (g_audio != NULL && !SDL_ResumeAudioStreamDevice(g_audio)) {
-            fprintf(stderr, "eidos: audio resume failed: %s\n", SDL_GetError());
+            host_say("eidos: audio resume failed: %s\n", SDL_GetError());
         }
         break;
     default:
@@ -918,7 +918,7 @@ u32 w2c_env_SDL_OpenAudioDeviceStream(struct w2c_env *e, u32 dev, u32 spec, u32 
     (void)e;
     (void)user;
     if (cb != 0) {
-        fprintf(stderr, "eidos: an audio callback cannot run in this build (push mode only)\n");
+        host_say("eidos: an audio callback cannot run in this build (push mode only)\n");
         return 0;
     }
     g_audio = SDL_OpenAudioDeviceStream(dev, (const SDL_AudioSpec *)M(spec), NULL, NULL);

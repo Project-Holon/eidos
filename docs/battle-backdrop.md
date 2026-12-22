@@ -11,11 +11,11 @@ camera.
 | File | Job |
 |---|---|
 | `sdk/battle_view.c` | Wraps the game's scenery draws. At the first battle frame it reads where the battle started (zone, position, facing, season, time) and starts a worker thread. It hands the camera and the scene to the renderer each frame. |
-| `engine/world/bmap_data.c` | Builds the scene: the ground chunks, buildings and placed objects around the player, with lit vertex colours and textures from the ROM archives. It also keeps the game's walk grid (which tiles are floor, wall, water or outside the map, and which have wild encounters) and a ground index for heights. |
+| `engine/world/map/` | Builds the scene: the ground chunks, buildings and placed objects around the player, with lit vertex colours and textures from the ROM archives. It also keeps the game's walk grid (which tiles are floor, wall, water or outside the map, and which have wild encounters) and a ground index for heights. |
 | `engine/world/bmap_gimmick.c` | Adds the gym puzzle models (doors, curtains and the like) that the field places through its gimmick code. A battle that starts from the field takes the field's own objects in their state instead (see The field's objects). |
 | `engine/world/bmap_remade.c`, `engine/world/remade/` | The remade models: a flat picture of the map (a rock, a seat, a bottle) built as a body (see Remade models). |
-| `engine/world/bmap_data.c` (Black City, White Forest) | Their buildings and trees are not in their maps: the game stamps 8x8-tile blocks chosen from the save into them (ov021 `field_wfbc.c`, `land_data_patch.c`). `bmap_wfbc_grid` chooses the blocks the same way (the residents, the player's id) and the build stamps them, buildings and walk tiles. A battle takes the save's; the spot editor shows the place full. |
-| `engine/world/bmap_place.c` | Moves the scene into battle space: the spot under the own Pokemon, the angle, one fixed scale. It can search near a start point for a clear spot. |
+| `engine/world/map/wfbc.c` (Black City, White Forest) | Their buildings and trees are not in their maps: the game stamps 8x8-tile blocks chosen from the save into them (ov021 `field_wfbc.c`, `land_data_patch.c`). `bmap_wfbc_grid` chooses the blocks the same way (the residents, the player's id) and the build stamps them, buildings and walk tiles. A battle takes the save's; the spot editor shows the place full. |
+| `engine/world/place/` | Moves the scene into battle space: the spot under the own Pokemon, the angle, one fixed scale. It can search near a start point for a clear spot. |
 | `engine/world/bmap_spots.c` | The spot table: one row for each place a battle can start, and how its battle is placed. |
 | `engine/platform/plat_gl3d.c` | Draws the scene behind the game's polygons. |
 | `tools/spot-editor/eidos_spots.c` | The spot editor, a program of its own (not built by default, not packaged). |
@@ -26,8 +26,9 @@ camera.
 A map point M goes to battle space by a rotation about the vertical axis
 and one scale (`BMAP_PLACE_K`, 0.18 battle units for each map unit). The
 spot goes to the own Pokemon's place, and the angle points the player's
-facing at the foe. The ground under the two Pokemon is levelled to the
-height the sprites stand on.
+facing at the foe. Each Pokemon stands on its own ground: the map's height
+under the own one is the battle's ground, and the foe is raised or lowered to
+the height under it.
 
 Rules that every placement keeps:
 
@@ -365,16 +366,22 @@ Then rebuild.
 The map draws many small things as one flat picture, or leaves out the sides the field's steep camera never
 sees. A battle camera low over the ground shows that. A remade model is such a thing built as a body.
 
-- `engine/world/remade/` holds one C file for each kind of thing (a builder): `rock.c` (rocks and a vase, with
-  the rocks' hand-drawn side faces in `rock_faces.c`), `cushion.c`, `bottles.c`, `disc.c`, `gate.c`, `floor.c`.
+- `engine/world/remade/` holds one C file for each kind of thing (a builder), or a folder where
+  the kind needs several: `rock/` (rocks and a vase, with the rocks' hand-drawn side faces), `box/`, `building/`,
+  `mesh/`, `tower/`, and `cushion.c`, `bottles.c`, `disc.c`, `gate.c`, `floor.c` and others.
   `remade.h` says what a builder gets and what it makes.
 - `engine/world/bmap_remade.c` is the table: one line a model, its builder and the builder's settings.
-- The first time a battle map holds a model of the table, `bmap_data.c` (`remade_make`) builds the model
+- A thing the maps draw into their own mesh with a picture of its own, the same in many chunks, is remade by the
+  picture's name (the table's second list). The towns' wooden bench (`nagaisu`, `bench.c`) is one: every chunk
+  whose mesh uses the picture gets the builder on that picture's triangles. It adds the faces a map left out (a
+  bench that looks north has no front, one that looks south has no back) and makes each leg a post.
+- The first time a battle map holds a model of the table, `map/make.c` builds the model
   standing alone, as the map makes it, gives its triangles and textures to the builder, and keeps what the
   builder made for every copy and every later battle. All of it is made in memory from the player's own game
-  data; nothing built is in this repository or written to disk.
+  data; nothing built is in this repository. The built models are kept on the player's disk (`map/store.c`,
+  [battle-map.md](battle-map.md)).
 - A builder can mark a body to rest on the floor. The map holds some pictures at a height over the floor that
-  differs by room; `bmap_place.c` (`rest_bodies`) moves such a body onto the highest level surface under it.
+  differs by room; `place/rest.c` moves such a body onto the highest level surface under it.
 - Chunks far from the player keep the map's own pictures.
 
 The status of every building model of the game is in `docs/remade-models.md`. To add a model: write or reuse
@@ -392,7 +399,7 @@ mechanism for every kind of object. A model made for the field's camera alone (C
 stones) is stood where that camera shows it. Texture and material animations of such objects are not played.
 
 One kind is left out: the marks the field draws over a character's head ("!", "?", the note, "...": the four
-models of `fldeff_gyoe.c`, `live_character_mark` in `engine/world/bmap_data.c`). The battle's map shows no
+models of `fldeff_gyoe.c`, `live_character_mark` in `engine/world/map/live.c`). The battle's map shows no
 characters, so a mark drawn for one (the rival's "!" in the cutscene before a battle) would hang in the air.
 
 The moment is the one the game's battle task is first seen among the running events (`enc_objects`): the last
@@ -438,10 +445,22 @@ Where water lies on the edge of everything loaded, the scene continues it outwar
 same texture, far past what a battle camera sees, with its bed. The scene no longer fades into the sky colour
 in the distance.
 
+## Ledges without a side
+
+The DS camera never sees the side of a low step that looks away from it, so the maps leave it out: in Lacunosa
+Town the paving ends 2 units under the grass with no face between them. A low battle camera on the paving saw
+through that slot to the cliff and the sea far behind. The scene gives each such edge a face straight down to
+the lower ground (`engine/world/map/repair/ledge.c`): an edge of the map's own solid level ground
+with solid level ground 0.5 to 4 units lower just outside it, no higher ground there, and no wall of the map
+or of a model at the edge. The face shows the higher ground's own picture folded down over the edge, in the
+edge's colours. A floor picture that lies over the ground (a drain grate, a tall-grass patch) gets no side: the
+ground goes on under it. Steps taller than 4 units are left as the map has them. `BMAP_NO_LEDGE_SIDE=1` turns
+the rule off (`docs/test-switches.md`).
+
 ## The clouds
 
-Outdoor battles have a layer of blocky clouds. A zone counts as outdoors when its header allows Fly or weather
-(word 0x1E, bits 12 and 13). Each zone has its own cloud picture, made from noise seeded by the zone. The layer
+Outdoor battles have a layer of blocky clouds. A zone counts as outdoors when its header allows Fly
+(word 0x1E, bit 13) and its area is an outer one. Each zone has its own cloud picture, made from noise seeded by the zone. The layer
 is fixed to the map and drifts by the real clock, so two battles at the same time see the same clouds, each
 from its own place. The clouds are lit by the zone's light at the battle's hour.
 

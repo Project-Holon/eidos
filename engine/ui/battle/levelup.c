@@ -1,0 +1,268 @@
+/*
+ * engine/ui/battle/levelup.c -- the stat panel after a level, and the plates' names.
+ */
+
+#include "battle.h"
+
+extern int ov093_BTLV_SCU_StepBallWindowOpen(int *state, void *scu) __attribute__((weak));
+extern int ov093_BTLV_SCU_StepBallWindowRefresh(int *state, void *scu) __attribute__((weak));
+extern int ov093_BTLV_SCU_StepBallWindowClose(int *state, void *scu) __attribute__((weak));
+PlateAt g_bt_plate[3];
+int g_bt_lv_anim, g_bt_lv_lift, g_bt_lv_vp = -1, g_bt_lv_shown;
+u32 g_bt_lv_frame;
+
+static int g_lv_phase;
+
+/* Follow the scene unit's step; returns the phase to draw. */
+int bt_levelup_phase(const Bt *b)
+{
+    const u8 *scu = b->core != NULL ? rdp(b->core, 0x17C) : NULL;
+    u32 proc;
+
+    if (scu == NULL) {
+        g_lv_phase = LV_NONE;
+        return LV_NONE;
+    }
+    proc = rd32(scu, 0xE4);
+    if (lv_is(proc, ov093_BTLV_SCU_StepBallWindowOpen)) {
+        g_lv_phase = LV_GAINS;
+    } else if (lv_is(proc, ov093_BTLV_SCU_StepBallWindowRefresh)) {
+        /* the step reads the new stats in its first run */
+        if (g_lv_phase != LV_TOTALS) {
+            g_lv_phase = (int)rd32(scu, 0xEC) >= 1 ? LV_TOTALS : LV_WAIT_TOTALS;
+        }
+    } else if (lv_is(proc, ov093_BTLV_SCU_StepBallWindowClose)) {
+        g_lv_phase = LV_NONE;
+    } else if (g_lv_phase == LV_WAIT_TOTALS) {
+        g_lv_phase = LV_TOTALS;
+    }
+    return g_lv_phase == LV_WAIT_TOTALS ? LV_GAINS : g_lv_phase;
+}
+
+void bt_levelup_draw(EidosUiCtx *c, const Bt *b, int phase)
+{
+    static const char *const names[6] = { "HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed" };
+    const u8 *scu = rdp(b->core, 0x17C);
+    const u8 *poke = scu != NULL ? rdp(scu, 0x16C) : NULL;
+    int px = c->canvas->w - 176, py = c->canvas->h - 107, pw = 170;
+    int themed = ui_theme_active_has_frame(), light = 0, font = themed ? UI_FONT_LARGE : UI_FONT_SMALL;
+    int plate_h = 0, clipped = 0;
+    EidosUiRect lv_clip;
+    int rh = themed ? 15 : 13, h = 6 * rh + 8, y, i, on_field = 0, head = 0;
+    int ty = ui_text_y(rh, font);
+
+    for (i = 0; i < 3; i++) {
+        if (g_bt_plate[i].poke != NULL && g_bt_plate[i].poke == poke) {
+            px = g_bt_plate[i].x;
+            py = g_bt_plate[i].y;
+            pw = g_bt_plate[i].w;
+            plate_h = g_bt_plate[i].h;
+            on_field = 1;
+        }
+    }
+    if (on_field) {
+        /* one piece with the plate: the box ends on the plate's top edge */
+        y = py - h + 1;
+        if (themed) {
+            /* under the plate, in the place it left: what shows is as tall
+             * as the plate has risen */
+            UiPart box;
+
+            y = py + plate_h;
+            box = (UiPart){ { px, y, pw, h }, 0, 0, 0, 0 };
+            ui_push(c, 0, 0, &lv_clip);
+            ui_clip(c, 0, y, c->canvas->w, g_bt_lv_lift);
+            clipped = 1;
+            (void)ui_part(c, "levelup", &box);
+            light = box.light;
+        } else {
+            ui_panel(c, px, y, pw, h, UI_CUT_TL, 6, UI_BODY, UI_EDGE, 225);
+        }
+    } else {
+        /* a Pokemon with no plate (benched, or Exp. Share): its own box
+         * at the top left, with the name, gender and level */
+        MonView m;
+        char lv[16];
+        int nx;
+
+        bt_mon_view(gptr_ok((u8 *)poke) ? (u8 *)poke : NULL, &m);
+        px = 8;
+        pw = 150;
+        head = 17;
+        h += head;
+        y = 26;
+        if (themed) {
+            UiPart box = { { px, y, pw, h }, 0, 0, 0, 0 };
+
+            (void)ui_part(c, "levelup", &box);
+            light = box.light;
+        } else {
+            ui_panel(c, px, y, pw, h, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY, UI_EDGE, 225);
+        }
+        /* (its own name, as the game's "X grew to Lv. N!" line) */
+        if (light) {
+            nx = ui_text(c, px + 10, y + 3, m.own, UI_RAW(0x202020u), (s32)UI_RAW(0xC4C4C4u), UI_FONT_LARGE, 1);
+        } else
+        nx = ui_text(c, px + 10, y + 3, m.own, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+        ui_gender(c, nx + 3, y + 3, m.gender, UI_FONT_LARGE);
+        snprintf(lv, sizeof(lv), "%s%d", ui_tr("Lv."), rd16(scu, 0x170) & 0xFF);
+        ui_text(c, px + pw - 10 - ui_text_w(lv, UI_FONT_SMALL), y + 5, lv, UI_LIGHT, UI_EDGE,
+                UI_FONT_SMALL, 1);
+        ui_fill(c, px + 8, y + head - 1, pw - 16, 1, UI_LIME, 255);
+    }
+    for (i = 0; i < 6; i++) {
+        char val[16];
+        int v = rd16(scu, 0x172 + i * 2);
+        int ry = y + 5 + head + i * rh;
+
+        snprintf(val, sizeof(val), phase == LV_GAINS ? "+%d" : "%d", v);
+        if (themed) {
+            /* a theme's box: the large letters, in its own colours */
+            u32 lab = light ? UI_RAW(0x40404Au) : UI_RAW(0xD8D8D8u), sh = light ? UI_RAW(0xC4C4C4u) : UI_RAW(0x0C0C0Cu);
+            u32 num = phase == LV_GAINS ? (light ? UI_RAW(0x008C3Cu) : UI_RAW(0x40F070u))
+                                        : (light ? UI_RAW(0x202020u) : UI_RAW(0xFFFFFFu));
+
+            ui_text(c, px + 10, ry + ty, ui_tr(names[i]), lab, (s32)sh, font, 1);
+            ui_text(c, px + pw - 10 - ui_text_w(val, font), ry + ty, val, num, (s32)sh, font, 1);
+            if (i > 0) {
+                ui_fill(c, px + 8, ry - 1, pw - 16, 1, light ? UI_RAW(0x000000u) : UI_RAW(0xFFFFFFu), 34);
+            }
+            continue;
+        }
+        ui_text(c, px + 10, ry + ty, ui_tr(names[i]), UI_GREY, UI_EDGE, UI_FONT_SMALL, 1);
+        ui_text(c, px + pw - 10 - ui_text_w(val, UI_FONT_SMALL), ry + ty, val,
+                phase == LV_GAINS ? UI_HP_G : UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
+        if (i > 0) {
+            ui_fill(c, px + 8, ry - 1, pw - 16, 1, UI_EDGE, 160);
+        }
+    }
+    if (clipped) {
+        ui_pop(c, 0, 0, &lv_clip);
+    }
+}
+u32 g_bt_msg_frame;                 /* the last frame with text          */
+
+/*
+ * The Ability plates (mock-up "ability_popup"): when a Pokemon's Ability
+ * shows (Intimidate, Drought, ...) the game slides a plate in with the
+ * Pokemon's name and the Ability (BTLV_SCU_StartNamePlate).  The game's
+ * plate is left out with the rest of its 2D; the interface draws its own,
+ * a dark tile with the blue edge and strip beside that Pokemon's side, with
+ * the game's own printed words.  The words are what the game printed over
+ * the plate's background: the pixels of the plate's bitmap that differ
+ * from the background it was copied from, its letters in colour 1 and
+ * their shadow in 2 (GF_FONT_SetTextColor(1, 2, 0)).
+ *
+ * BtlvScu (BtlvCore.sceneUnit +0x17C): namePlates[2] +0x090, 0x24 each:
+ * bmp +0x04 (18 x 4 tiles, 144 x 32), templatePixels +0x10, isShown bit 0
+ * of +0x22.  Plate 0 is the player's side, 1 the opponent's.
+ */
+/* The plates slide in from their side and out again, as the game's do: a
+ * plate's words are kept while it leaves. */
+#define ABILITY_SLIDE 8
+static struct {
+    u8 words[32][144];          /* 1 a letter's pixel, 2 its shadow's */
+    int x0, x1, y0, y1;
+    int live;
+    u32 since, gone, seen;
+} g_ability[2];
+
+void bt_draw_name_plates(EidosUiCtx *c, const Bt *b, const UiBattleLayout *l)
+{
+    const u8 *scu = b->core != NULL ? rdp(b->core, 0x17C) : NULL;
+    const UiThemeOps *theme = ui_theme_active();
+    int i, w = c->canvas->w, h = c->canvas->h;
+    u32 now = bw_input_frame_number();
+
+    if (scu == NULL) {
+        return;
+    }
+    for (i = 0; i < 2; i++) {
+        const u8 *pl = scu + 0x90 + 0x24 * i;
+        const u8 *bmp = rdp(pl, 0x04), *tpl = rdp(pl, 0x10), *px;
+        int x, y, xx, yy, pw, ph, tw, th, tx, ty, leaving = 0, shown;
+        u32 t;
+
+        if (now - g_ability[i].seen > 60u) {
+            g_ability[i].live = 0;          /* another battle: nothing leaves */
+            g_ability[i].gone = now - ABILITY_SLIDE;
+        }
+        g_ability[i].seen = now;
+        shown = (pl[0x22] & 1u) && bmp != NULL && tpl != NULL && (px = rdp(bmp, 0)) != NULL;
+        if (shown) {
+            int x0 = 144, x1 = 0, y0 = 32, y1 = 0;
+
+            for (yy = 0; yy < 32; yy++) {
+                for (xx = 0; xx < 144; xx++) {
+                    int v = ui_tile4_px(px, 144, xx, yy);
+
+                    v = (v == 1 || v == 2) && v != ui_tile4_px(tpl, 144, xx, yy) ? v : 0;
+                    g_ability[i].words[yy][xx] = (u8)v;
+                    if (v != 0) {
+                        if (xx < x0) x0 = xx;
+                        if (xx + 1 > x1) x1 = xx + 1;
+                        if (yy < y0) y0 = yy;
+                        if (yy + 1 > y1) y1 = yy + 1;
+                    }
+                }
+            }
+            if (x1 <= x0) {
+                continue;                   /* nothing printed yet         */
+            }
+            g_ability[i].x0 = x0;
+            g_ability[i].x1 = x1;
+            g_ability[i].y0 = y0;
+            g_ability[i].y1 = y1;
+            if (!g_ability[i].live) {
+                g_ability[i].live = 1;
+                g_ability[i].since = now;
+            }
+            t = now - g_ability[i].since;
+        } else {
+            if (g_ability[i].live) {
+                g_ability[i].live = 0;
+                g_ability[i].gone = now;
+            }
+            t = now - g_ability[i].gone;
+            if (t >= ABILITY_SLIDE) {
+                continue;
+            }
+            leaving = 1;
+        }
+        tw = g_ability[i].x1 - g_ability[i].x0;
+        th = g_ability[i].y1 - g_ability[i].y0;
+        if (theme->battle_ability != NULL) {
+            theme->battle_ability(c, l, i, tw, th, t, leaving, &tx, &ty);
+        } else {
+            /* Kosmos's: a dark tile with the blue edge and strip, from
+             * its side's edge */
+            int rr, off = t >= ABILITY_SLIDE ? 0 : (int)(ABILITY_SLIDE - t);
+
+            pw = tw + 26;
+            ph = th + 10;
+            off = (leaving ? (int)t : off) * (pw + 8) / ABILITY_SLIDE;
+            x = i == 0 ? 6 - off : w - 6 - pw + off;
+            y = i == 0 ? h / 2 - 10 : 44;
+            ui_panel(c, x, y, pw, ph, UI_CUT_TL | UI_CUT_BR, 6, 0x000000u, 0x008BACu, 240);
+            for (rr = 3; rr < ph - 3; rr++) {
+                int left = 3 + (rr < 8 ? 8 - rr : 0);
+
+                if (left < 6) {
+                    ui_fill(c, x + left, y + rr, 6 - left, 1, 0x008BACu, 255);
+                }
+            }
+            tx = x + 14;
+            ty = y + 5;
+        }
+        for (yy = g_ability[i].y0; yy < g_ability[i].y1; yy++) {
+            for (xx = g_ability[i].x0; xx < g_ability[i].x1; xx++) {
+                int v = g_ability[i].words[yy][xx];
+
+                if (v != 0) {
+                    ui_fill(c, tx + xx - g_ability[i].x0, ty + yy - g_ability[i].y0, 1, 1,
+                            v == 1 ? UI_WHITE : 0x464850u, 255);
+                }
+            }
+        }
+    }
+}

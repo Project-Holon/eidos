@@ -22,6 +22,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
+#include "game_text.h"
+#include "game_state.h"
 #include "ui.h"
 #include "kit.h"
 #include "ui_lang.h"
@@ -39,43 +42,18 @@
 #define SH_WEAK
 #endif
 
-extern void *bw_dsref__GameSystemGlobal SH_WEAK;
-
 extern void *GAMESYSTEM_GetGameData(const void *gs) SH_WEAK;
 extern void *GAME_DATA_GetMiscSave(void *gd) SH_WEAK;
 extern void *GAME_DATA_GetMyItem(void *gd) SH_WEAK;
 extern u32   MISC_GetMoney(void *misc) SH_WEAK;
 extern u32   BSUBWAY_SCOREDATA_GetBattlePoints(void *data) SH_WEAK;
 extern u32   MYITEM_SAVEDATA_GetItemQuantity(void *bag, u32 item, u32 heap) SH_WEAK;
-extern void  MSGDATA_ReadString(void *bank, u32 index, void *dest) SH_WEAK;
-extern void  FILE_UTIL_ReadString(void *dst, u32 entry, u32 heap) SH_WEAK;
-extern void  FILE_UTIL_ReadStringAlt(void *dst, u32 entry, u32 heap) SH_WEAK;
-extern u16   FILE_UTIL_GetMachineMove(u16 item) SH_WEAK;
 extern void  BMP_MENULIST_GetPos(void *menu, u16 *scroll, u16 *row) SH_WEAK;
 extern u8    UI_GetInputMode(void) SH_WEAK;
 extern void  UI_SetInputMode(u32 value) SH_WEAK;
 
 /* Reads at a DS byte offset of a game struct (the layout is the decomp's;
  * pointers are 32 bits in this build). */
-static u32 rd32(const void *p, u32 off)
-{
-    return *(const u32 *)((const u8 *)p + off);
-}
-
-static u32 rd16(const void *p, u32 off)
-{
-    return *(const u16 *)((const u8 *)p + off);
-}
-
-static u32 rd8(const void *p, u32 off)
-{
-    return *((const u8 *)p + off);
-}
-
-static void *rdp(const void *p, u32 off)
-{
-    return (void *)(uintptr_t)rd32(p, off);
-}
 
 /* ShopTask (ov021/scrcmd_proc_fld_types.h): state 0x00, shopKind 0x02,
  * ShopWork at 0x08.  The ShopWork offsets below are from the task start. */
@@ -93,6 +71,10 @@ static void *rdp(const void *p, u32 off)
 #define T_MSGBANK     0x190u    /* the shop's message bank                 */
 #define T_TEXT        0x1A0u    /* Strbuf*: the message the game prints    */
 #define T_LIST        0x1ACu    /* BmpMenuList*                            */
+#define ML_COUNT      0x10u     /* its entries, rows shown, first and row  */
+#define ML_ROWS       0x12u
+#define ML_SCROLL     0x40u
+#define ML_ROW        0x42u
 #define T_ITEMID      0x204u    /* u16: the picked item                    */
 #define T_PRICE       0x208u    /* u32                                     */
 #define T_MAXQTY      0x20Cu    /* u32                                     */
@@ -107,58 +89,6 @@ enum {
 
 #define MSG_QUIT      11        /* the shop's bank: the list's last row     */
 #define ITEM_ID_MAX   0x280
-#define STRBUF_MAGIC  0xB6F8D2ECu
-
-typedef struct ShopStr {        /* a Strbuf (arm9/strbuf_types.h)          */
-    u16 capacity;
-    u16 length;
-    u32 magic;
-    u16 chars[512];
-} ShopStr;
-
-static void shopstr_init(ShopStr *s)
-{
-    s->capacity = 512;
-    s->length = 0;
-    s->magic = STRBUF_MAGIC;
-    s->chars[0] = 0xFFFFu;
-}
-
-/* The game's 16-bit text as UTF-8; 0xFFFE, 0xE000 and 0x000A are line
- * breaks the kit wraps itself. */
-static void units_to_utf8(const u16 *u, char *out, int max)
-{
-    int n = 0, i;
-
-    for (i = 0; i < 511 && u[i] != 0xFFFFu; i++) {
-        u32 c = u[i];
-
-        if (c == 0xF000u && u[i + 1] != 0xFFFFu && u[i + 2] != 0xFFFFu) {
-            i += 2 + (int)u[i + 2];     /* a control code: F000, code, argument count, arguments */
-            continue;
-        }
-        if (c == 0xFFFEu || c == 0xE000u || c == 0x000Au) {
-            c = ' ';
-        } else if (c >= 0xD800u && c <= 0xF8FFu) {
-            continue;
-        }
-        if (c < 0x80u) {
-            if (n + 1 >= max) break;
-            out[n++] = (char)c;
-        } else if (c < 0x800u) {
-            if (n + 2 >= max) break;
-            out[n++] = (char)(0xC0u | (c >> 6));
-            out[n++] = (char)(0x80u | (c & 0x3Fu));
-        } else {
-            if (n + 3 >= max) break;
-            out[n++] = (char)(0xE0u | (c >> 12));
-            out[n++] = (char)(0x80u | ((c >> 6) & 0x3Fu));
-            out[n++] = (char)(0x80u | (c & 0x3Fu));
-        }
-    }
-    out[n] = '\0';
-}
-
 /* ------------------------------------------------------------------ */
 /* Finding the shop                                                    */
 /* ------------------------------------------------------------------ */
@@ -183,7 +113,6 @@ typedef struct Shop {
     int       tm;           /* a TM shop                                   */
 } Shop;
 
-
 /* The ShopTask while the shop screen runs, else NULL: the current event is
  * a script event whose script work keeps the task as its user work. */
 static const u8 *shop_task(void)
@@ -192,12 +121,11 @@ static const u8 *shop_task(void)
     const u8 *task;
     int i;
 
-    if (!bw_overlay_is_loaded(21) || &bw_dsref__GameSystemGlobal == NULL ||
-        bw_dsref__GameSystemGlobal == NULL || GAMESYSTEM_GetGameData == NULL ||
+    if (!bw_overlay_is_loaded(21) || ui_game_system() == NULL || GAMESYSTEM_GetGameData == NULL ||
         GAME_DATA_GetMiscSave == NULL || GAME_DATA_GetMyItem == NULL) {
         return NULL;
     }
-    gs = *(void **)bw_dsref__GameSystemGlobal;
+    gs = ui_game_system();
     if (!ds_ptr(gs)) {
         return NULL;
     }
@@ -273,133 +201,13 @@ static int match_shop(void)
 /* Text                                                                */
 /* ------------------------------------------------------------------ */
 
-/* The item caches grow to the highest item asked for (mods add items past
- * the game's 627, limit.items). */
-static char (*g_name)[40];
-static u8   *g_name_ok;
-static char (*g_full)[64];
-static u8   *g_full_ok;
-static char (*g_desc)[320];
-static u8   *g_desc_ok;
-static u32  g_item_cap;
 static char g_quit[32];
 static const void *g_seen;
 
-/* Room in the item caches for `id`: 1, or 0 (no memory, or no item). */
-static int item_room(u32 id)
-{
-    u32 cap;
-    void *a, *b, *c, *d, *e, *f;
-
-    if (id == 0 || id > 0xFFFEu) {
-        return 0;
-    }
-    if (id < g_item_cap) {
-        return 1;
-    }
-    cap = id < ITEM_ID_MAX ? ITEM_ID_MAX : id + 64u;
-    a = realloc(g_name, cap * sizeof *g_name);
-    if (a != NULL) g_name = (char (*)[40])a;
-    b = realloc(g_name_ok, cap);
-    if (b != NULL) g_name_ok = (u8 *)b;
-    c = realloc(g_desc, cap * sizeof *g_desc);
-    if (c != NULL) g_desc = (char (*)[320])c;
-    d = realloc(g_desc_ok, cap);
-    if (d != NULL) g_desc_ok = (u8 *)d;
-    e = realloc(g_full, cap * sizeof *g_full);
-    if (e != NULL) g_full = (char (*)[64])e;
-    f = realloc(g_full_ok, cap);
-    if (f != NULL) g_full_ok = (u8 *)f;
-    if (a == NULL || b == NULL || c == NULL || d == NULL || e == NULL || f == NULL) {
-        return 0;
-    }
-    memset(g_name_ok + g_item_cap, 0, cap - g_item_cap);
-    memset(g_desc_ok + g_item_cap, 0, cap - g_item_cap);
-    memset(g_full_ok + g_item_cap, 0, cap - g_item_cap);
-    g_item_cap = cap;
-    return 1;
-}
-
-static void caches_clear(void)
-{
-    if (g_item_cap != 0) {
-        memset(g_name_ok, 0, g_item_cap);
-        memset(g_desc_ok, 0, g_item_cap);
-        memset(g_full_ok, 0, g_item_cap);
-    }
-    g_quit[0] = '\0';
-}
-
-static const char *item_name(const Shop *s, u32 id)
-{
-    ShopStr b;
-
-    if (!item_room(id)) {
-        return "";
-    }
-    if (!g_name_ok[id]) {
-        g_name[id][0] = '\0';
-        if (FILE_UTIL_ReadString != NULL) {
-            shopstr_init(&b);
-            FILE_UTIL_ReadString(&b, id, rd16(s->t, T_HEAP));
-            units_to_utf8(b.chars, g_name[id], (int)sizeof g_name[id]);
-        }
-        g_name_ok[id] = 1;
-    }
-    return g_name[id];
-}
-
-/* TM/HM display name with move (e.g. "TM14 Blizzard"), matching recipe_bag.c. */
-static const char *row_name(const Shop *s, u32 id)
-{
-    int mv = (FILE_UTIL_GetMachineMove != NULL && item_room(id))
-             ? (int)FILE_UTIL_GetMachineMove((u16)id) : 0;
-
-    if (mv == 0) {
-        return item_name(s, id);
-    }
-    if (!g_full_ok[id]) {
-        const char *game = ui_game_text(2, 203, (u32)mv);
-        const char *nm = ui_move_name_modern(mv, game);
-
-        snprintf(g_full[id], sizeof g_full[id], "%s %s", item_name(s, id),
-                 nm != NULL ? nm : game != NULL ? game : "");
-        g_full_ok[id] = 1;
-    }
-    return g_full[id];
-}
-
-static const char *item_desc(const Shop *s, u32 id)
-{
-    ShopStr b;
-
-    if (!item_room(id)) {
-        return "";
-    }
-    if (!g_desc_ok[id]) {
-        g_desc[id][0] = '\0';
-        if (FILE_UTIL_ReadStringAlt != NULL) {
-            shopstr_init(&b);
-            FILE_UTIL_ReadStringAlt(&b, id, rd16(s->t, T_HEAP));
-            units_to_utf8(b.chars, g_desc[id], (int)sizeof g_desc[id]);
-        }
-        g_desc_ok[id] = 1;
-    }
-    return g_desc[id];
-}
-
 static const char *quit_label(const Shop *s)
 {
-    void *bank = rdp(s->t, T_MSGBANK);
-
     if (g_quit[0] == '\0') {
-        if (bank != NULL && MSGDATA_ReadString != NULL) {
-            ShopStr b;
-
-            shopstr_init(&b);
-            MSGDATA_ReadString(bank, MSG_QUIT, &b);
-            units_to_utf8(b.chars, g_quit, (int)sizeof g_quit);
-        }
+        (void)ui_open_bank_text(rdp(s->t, T_MSGBANK), MSG_QUIT, g_quit, (int)sizeof g_quit, 0);
         if (g_quit[0] == '\0') {
             snprintf(g_quit, sizeof g_quit, "%s", ui_tr("Quit"));
         }
@@ -410,33 +218,17 @@ static const char *quit_label(const Shop *s)
 /* The text of the message the game prints (its text buffer), as UTF-8. */
 static void message_text(const Shop *s, char *out, int max)
 {
-    const u8 *sb = (const u8 *)rdp(s->t, T_TEXT);
-    u16 buf[512];
-    int len, i;
-
-    out[0] = '\0';
-    if (sb == NULL || *(const u32 *)(sb + 4) != STRBUF_MAGIC) {
-        return;
-    }
-    len = *(const u16 *)(sb + 2);
-    if (len > 510) {
-        len = 510;
-    }
-    for (i = 0; i < len; i++) {
-        buf[i] = *(const u16 *)(sb + 8 + 2 * i);
-    }
-    buf[len] = 0xFFFFu;
-    units_to_utf8(buf, out, max);
+    (void)ui_strbuf_utf8(rdp(s->t, T_TEXT), out, max, 0);
 }
 
 static u32 currency(const Shop *s)
 {
     void *gd, *gs;
 
-    if (&bw_dsref__GameSystemGlobal == NULL || bw_dsref__GameSystemGlobal == NULL) {
+    if (ui_game_system() == NULL) {
         return 0;
     }
-    gs = *(void **)bw_dsref__GameSystemGlobal;
+    gs = ui_game_system();
     gd = gs != NULL && GAMESYSTEM_GetGameData != NULL ? GAMESYSTEM_GetGameData(gs) : NULL;
     (void)gd;
     if (s->bp) {
@@ -454,21 +246,12 @@ static u32 currency(const Shop *s)
 /* Input to the game                                                   */
 /* ------------------------------------------------------------------ */
 
-static void press_key(u32 key)
-{
-    if (UI_GetInputMode != NULL && UI_SetInputMode != NULL && UI_GetInputMode() != 0) {
-        UI_SetInputMode(0);
-    }
-    eidos_ui_press(key, 2);
-}
-
 /* The game's cursor walks to a goal row, one step every few frames; at the
  * goal A is pressed when `decide` is set.  One goal at a time: a new click
  * replaces the old.  The yes/no list has its own goal. */
 static int g_goal = -1, g_goal_a;
 static int g_yn_goal = -1;
 static u32 g_next;
-static int g_wheel;
 static int g_top;               /* the first list row shown                */
 static int g_scroll_px;         /* pixel-accurate direct touch scroll      */
 static int g_prev_cursor = -1;  /* last game cursor seen (follow on change)*/
@@ -492,12 +275,12 @@ static void walk_list(const Shop *s, u32 now)
     }
     if (s->cursor == g_goal) {
         if (g_goal_a) {
-            press_key(BW_KEY_A);
+            ui_game_key(BW_KEY_A);
         }
         g_goal = -1;
         g_next = now + 6;
     } else {
-        press_key(s->cursor > g_goal ? BW_KEY_UP : BW_KEY_DOWN);
+        ui_game_key(s->cursor > g_goal ? BW_KEY_UP : BW_KEY_DOWN);
         if (g_log == 1) fprintf(stderr, "ui: shop walk %d to %d" "\n", s->cursor, g_goal);
         g_next = now + 4;
     }
@@ -519,11 +302,11 @@ static void walk_yesno(const Shop *s, u32 now)
     }
     cur = (int)rd8(menu, 0x2D);
     if (cur == g_yn_goal) {
-        press_key(BW_KEY_A);
+        ui_game_key(BW_KEY_A);
         g_yn_goal = -1;
         g_next = now + 6;
     } else {
-        press_key(cur > g_yn_goal ? BW_KEY_UP : BW_KEY_DOWN);
+        ui_game_key(cur > g_yn_goal ? BW_KEY_UP : BW_KEY_DOWN);
         g_next = now + 4;
     }
 }
@@ -543,21 +326,6 @@ static void walk_yesno(const Shop *s, u32 now)
 #define SHADOW       0x041428u
 #define YEN          "\xEF\xBF\xA5"
 
-static int imin(int a, int b) { return a < b ? a : b; }
-static int imax(int a, int b) { return a > b ? a : b; }
-static int iclamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
-
-static EidosUiRect rect(int x, int y, int w, int h)
-{
-    EidosUiRect r;
-
-    r.x = x;
-    r.y = y;
-    r.w = w;
-    r.h = h;
-    return r;
-}
-
 typedef struct Hint {
     const char *key, *what;
     u32 keymask;
@@ -565,23 +333,24 @@ typedef struct Hint {
 
 static void hints_bar(EidosUiCtx *c, int y, int w, const Hint *h, int n)
 {
-    int i, x = 6;
+    int bh, top = ui_bottom_bar(c, y, 17, &bh), i, x = 6;
 
-    if (!ui_hint_ground(c, 0, y, w, 17)) {
-        ui_fill(c, 0, y, w, 17, UI_BODY2, 235);
-        ui_fill(c, 0, y, w, 1, UI_EDGE, 255);
+    if (!ui_hint_ground(c, 0, top, w, bh)) {
+        ui_fill(c, 0, top, w, bh, UI_BODY2, 235);
+        ui_fill(c, 0, top, w, 1, UI_EDGE, 255);
     }
+    y = top + (bh - 17) / 2;
     for (i = 0; i < n; i++) {
         int kw = ui_keycap_w(h[i].key);
         int aw = ui_text_w(ui_tr(h[i].what), UI_FONT_SMALL);
         int rw = kw + 4 + aw + 4;
-        int st = eidos_ui_hit(rect(x - 2, y, rw, 17));
+        int st = eidos_ui_hit(ui_rect(x - 2, top, rw, bh));
 
         if (st & EIDOS_UI_HOVER) {
             ui_fill(c, x - 2, y + 1, rw, 15, UI_EDGE, 255);
         }
         if (st & EIDOS_UI_CLICK) {
-            press_key(h[i].keymask);
+            ui_game_key(h[i].keymask);
         }
         ui_keycap(c, x, y + 2, h[i].key);
         x += kw + 4;
@@ -590,63 +359,18 @@ static void hints_bar(EidosUiCtx *c, int y, int w, const Hint *h, int n)
     }
 }
 
-typedef struct LinePaint {
-    EidosUiCtx *c;
-    int x, y, line_h, max_y, font;
-} LinePaint;
-
-static void paint_line(void *user, const char *s, int len)
-{
-    LinePaint *d = (LinePaint *)user;
-    char tmp[160];
-
-    if (len > (int)sizeof tmp - 1) {
-        len = (int)sizeof tmp - 1;
-    }
-    memcpy(tmp, s, (size_t)len);
-    tmp[len] = '\0';
-    if (d->y + d->line_h <= d->max_y) {
-        ui_text(d->c, d->x, d->y, tmp, UI_LIGHT, SHADOW, d->font, 1);
-    }
-    d->y += d->line_h;
-}
-
+/* The description, wrapped to the box, small when it is long. */
 static void draw_description(EidosUiCtx *c, int x, int y, int w, int h, const char *text)
 {
-    LinePaint d;
-    int lines;
+    const int small = ui_wrap(text, w, UI_FONT_MEDIUM, NULL, NULL) * 14 > h, step = small ? 12 : 14;
 
-    d.c = c;
-    d.x = x;
-    d.font = UI_FONT_MEDIUM;
-    d.line_h = 14;
-    lines = ui_wrap(text, w, UI_FONT_MEDIUM, NULL, NULL);
-    if (lines * 14 > h) {
-        d.font = UI_FONT_SMALL;
-        d.line_h = 12;
-    }
-    d.y = y;
-    d.max_y = y + h;
-    ui_wrap(text, w, d.font, paint_line, &d);
-}
-
-static void wrap_message(EidosUiCtx *c, int x, int y, int w, const char *text)
-{
-    LinePaint d;
-
-    d.c = c;
-    d.x = x;
-    d.y = y;
-    d.font = UI_FONT_LARGE;
-    d.line_h = 16;
-    d.max_y = y + 16 * 6;
-    ui_wrap(text, w, UI_FONT_LARGE, paint_line, &d);
+    (void)ui_text_wrapped(c, x, y, w, step, h / step, text, UI_LIGHT, SHADOW, small ? UI_FONT_SMALL : UI_FONT_MEDIUM);
 }
 
 /* A button with a word or a symbol; returns non-zero on a click. */
 static int small_button(EidosUiCtx *c, int x, int y, int w, int h, const char *label)
 {
-    int st = eidos_ui_hit(rect(x, y, w, h));
+    int st = eidos_ui_hit(ui_rect(x, y, w, h));
 
     ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 3, (st & EIDOS_UI_HOVER) ? ROW_HOVER : ROW_FILL,
              (st & EIDOS_UI_HOVER) ? UI_WHITE : EDGE_BLUE, 255);
@@ -674,7 +398,7 @@ static void list_row(EidosUiCtx *c, int x, int y, int w, int h, const UiImage *i
         room -= ui_text_w(price, UI_FONT_LARGE) + 8;
     }
     ui_push(c, 0, 0, &saved);
-    ui_clip(c, x + tx, y, imax(room, 8), h);
+    ui_clip(c, x + tx, y, ui_max(room, 8), h);
     ui_text(c, x + tx, y + ty, name, UI_WHITE, SHADOW, UI_FONT_LARGE, 1);
     ui_pop(c, 0, 0, &saved);
     if (price != NULL && price[0] != '\0') {
@@ -696,7 +420,7 @@ static void price_text(const Shop *s, u32 price, char *out, int max)
 static void draw_dialog(EidosUiCtx *c, const Shop *s, int mx, int my, int mw, int mh)
 {
     char msg[256];
-    int dw = imin(mw - 24, 320), lines, dh, dx, dy, i;
+    int dw = ui_min(mw - 24, 320), lines, dh, dx, dy, i;
     int row_h = 20;
     int qty = s->state == S_QTY, yn = s->state == S_YESNO;
     int wait = !qty && !yn;
@@ -713,11 +437,11 @@ static void draw_dialog(EidosUiCtx *c, const Shop *s, int mx, int my, int mw, in
     dx = mx + (mw - dw) / 2;
     dy = my + (mh - dh) / 2;
     ui_fill(c, mx + 6, my + 6, mw - 12, mh - 12, UI_INK, 120);
-    if (wait && (eidos_ui_hit(rect(0, 0, c->canvas->w, c->canvas->h)) & EIDOS_UI_CLICK)) {
-        press_key(BW_KEY_A);        /* a click anywhere moves a message on */
+    if (wait && (eidos_ui_hit(ui_rect(0, 0, c->canvas->w, c->canvas->h)) & EIDOS_UI_CLICK)) {
+        ui_game_key(BW_KEY_A);        /* a click anywhere moves a message on */
     }
     ui_panel(c, dx, dy, dw, dh, UI_CUT_TL | UI_CUT_BR, 8, MODAL_FILL2, ACCENT, 255);
-    wrap_message(c, dx + 12, dy + 10, dw - 24, msg);
+    (void)ui_text_wrapped(c, dx + 12, dy + 10, dw - 24, 16, 6, msg, UI_LIGHT, SHADOW, UI_FONT_LARGE);
     if (yn) {
         const void *menu = rdp(s->t, T_YESNO);
         int cur = menu != NULL ? (int)rd8(menu, 0x2D) : 0;
@@ -729,13 +453,13 @@ static void draw_dialog(EidosUiCtx *c, const Shop *s, int mx, int my, int mw, in
         for (i = 0; i < 2; i++) {
             int bx = dx + dw - 12 - (2 - i) * bw - (1 - i) * 6;
 
-            if (eidos_ui_hit(rect(bx, by, bw, row_h)) & EIDOS_UI_HOVER) {
+            if (eidos_ui_hit(ui_rect(bx, by, bw, row_h)) & EIDOS_UI_HOVER) {
                 hover = i;
             }
         }
         for (i = 0; i < 2; i++) {
             int bx = dx + dw - 12 - (2 - i) * bw - (1 - i) * 6;
-            int st = eidos_ui_hit(rect(bx, by, bw, row_h));
+            int st = eidos_ui_hit(ui_rect(bx, by, bw, row_h));
             int lit = hover >= 0 ? hover == i : (cur == i && eidos_ui_keys_lit());
 
             ui_panel(c, bx, by, bw, row_h, UI_CUT_TL | UI_CUT_BR, 4, lit ? ACCENT2 : ROW_FILL,
@@ -753,20 +477,20 @@ static void draw_dialog(EidosUiCtx *c, const Shop *s, int mx, int my, int mw, in
         int by = dy + dh - row_h * 2 - 14, bx = dx + 12, nw = 52, wh;
 
         if (small_button(c, bx, by, 28, row_h, "-10")) {
-            press_key(BW_KEY_LEFT);
+            ui_game_key(BW_KEY_LEFT);
         }
         if (small_button(c, bx + 32, by, 24, row_h, "-")) {
-            press_key(BW_KEY_DOWN);
+            ui_game_key(BW_KEY_DOWN);
         }
         snprintf(num, sizeof num, "\xC3\x97%u", n);
         ui_panel(c, bx + 60, by, nw, row_h, UI_CUT_TL | UI_CUT_BR, 3, ROW_EMPTY, EDGE_BLUE, 255);
         ui_text(c, bx + 60 + (nw - ui_text_w(num, UI_FONT_LARGE)) / 2,
                 by + ui_text_y(row_h, UI_FONT_LARGE), num, UI_WHITE, SHADOW, UI_FONT_LARGE, 1);
         if (small_button(c, bx + 60 + nw + 4, by, 24, row_h, "+")) {
-            press_key(BW_KEY_UP);
+            ui_game_key(BW_KEY_UP);
         }
         if (small_button(c, bx + 60 + nw + 32, by, 28, row_h, "+10")) {
-            press_key(BW_KEY_RIGHT);
+            ui_game_key(BW_KEY_RIGHT);
         }
         price_text(s, n * price, tot_price, (int)sizeof tot_price);
         snprintf(total, sizeof total, "%s", tot_price);
@@ -774,14 +498,14 @@ static void draw_dialog(EidosUiCtx *c, const Shop *s, int mx, int my, int mw, in
                 total, UI_WHITE, SHADOW, UI_FONT_LARGE, 1);
         by += row_h + 6;
         if (small_button(c, dx + dw - 12 - 56 * 2 - 6, by, 56, row_h, ui_tr("OK"))) {
-            press_key(BW_KEY_A);
+            ui_game_key(BW_KEY_A);
         }
         if (small_button(c, dx + dw - 12 - 56, by, 56, row_h, ui_tr("BACK"))) {
-            press_key(BW_KEY_B);
+            ui_game_key(BW_KEY_B);
         }
-        wh = eidos_ui_wheel(rect(mx, my, mw, mh));
+        wh = eidos_ui_wheel(ui_rect(mx, my, mw, mh));
         if (wh != 0) {
-            press_key(wh > 0 ? BW_KEY_UP : BW_KEY_DOWN);
+            ui_game_key(wh > 0 ? BW_KEY_UP : BW_KEY_DOWN);
         }
     }
 }
@@ -809,10 +533,9 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     if ((const void *)t != g_seen) {
         g_seen = t;
-        caches_clear();
+        g_quit[0] = '\0';
         g_goal = g_yn_goal = -1;
         g_top = 0;
-        g_wheel = 0;
     }
     if (g_log == 0) {
         g_log = getenv("EIDOS_UI_DEBUG") != NULL ? 1 : 2;
@@ -823,29 +546,27 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     browse = s.state == S_LIST || s.state == S_QTY_ENTER || s.state == S_LIST_RESUME;
 
-    mw = iclamp(cw * 90 / 100, 330, 520);
-    mw = imin(mw, cw - 8);
-    mh = iclamp(ch * 88 / 100, 200, 300);
-    mh = imin(mh, hints_y - 4);
+    mw = ui_clamp(cw * 90 / 100, 330, 520);
+    mw = ui_min(mw, cw - 8);
+    mh = ui_clamp(ch * 88 / 100, 200, 300);
+    mh = ui_min(mh, hints_y - 4);
     mx = (cw - mw) / 2;
     my = (hints_y - mh) / 2;
 
     /* outside the modal, or a right click: B */
     if (s.state == S_LIST) {
-        int st = eidos_ui_hit(rect(0, 0, cw, my)) | eidos_ui_hit(rect(0, my + mh, cw, hints_y - my - mh)) |
-                 eidos_ui_hit(rect(0, my, mx, mh)) | eidos_ui_hit(rect(mx + mw, my, cw - mx - mw, mh));
+        int st = eidos_ui_hit(ui_rect(0, 0, cw, my)) | eidos_ui_hit(ui_rect(0, my + mh, cw, hints_y - my - mh)) |
+                 eidos_ui_hit(ui_rect(0, my, mx, mh)) | eidos_ui_hit(ui_rect(mx + mw, my, cw - mx - mw, mh));
 
         if (st & EIDOS_UI_CLICK) {
-            press_key(BW_KEY_B);
+            ui_game_key(BW_KEY_B);
         }
     }
     if (eidos_ui_right_click() && (s.state == S_LIST || s.state == S_QTY || s.state == S_YESNO)) {
-        press_key(BW_KEY_B);
+        ui_game_key(BW_KEY_B);
     }
 
-    if (!ui_app_window(c, "shop", &mx, &my, &mw, &mh)) {
-        ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, MODAL_FILL, EDGE_BLUE, 245);
-    }
+    (void)ui_window(c, "shop", &mx, &my, &mw, &mh, &ui_look_shop);
     {
         int tx;
         char money[40];
@@ -871,18 +592,18 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
     body_y = my + 6 + hdr + 4;
     body_h = my + mh - 6 - body_y;
-    det_w = imax(mw < 360 ? 110 : 140, (mw - 2 * pad) * 40 / 100);
+    det_w = ui_max(mw < 360 ? 110 : 140, (mw - 2 * pad) * 40 / 100);
     det_x = mx + mw - pad - det_w;
     list_x = mx + pad;
     list_w = det_x - 6 - list_x;
     total = s.count + 1;
     rowh = 24;
-    rows = imax(1, imin(total, (body_h + 2) / (rowh + 2)));
-    rowh = iclamp((body_h - (rows - 1) * 2) / rows, 22, 30);
+    rows = ui_max(1, ui_min(total, (body_h + 2) / (rowh + 2)));
+    rowh = ui_clamp((body_h - (rows - 1) * 2) / rows, 22, 30);
     {
         int row_pitch = rowh + 2;
         int list_h = rows * row_pitch - 2;
-        int max_px = imax(0, (total - rows) * row_pitch);
+        int max_px = ui_max(0, (total - rows) * row_pitch);
         int dragging = 0, base_row, sub_px, vis_rows;
         EidosUiRect list_clip;
 
@@ -894,12 +615,11 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
             g_prev_cursor = s.cursor;
         }
-        g_scroll_px = iclamp(g_scroll_px, 0, max_px);
+        g_scroll_px = ui_clamp(g_scroll_px, 0, max_px);
         if (s.state == S_LIST && total > rows) {
-            dragging = eidos_ui_scroll_px(rect(list_x, body_y, list_w, list_h),
+            dragging = eidos_ui_scroll_px(ui_rect(list_x, body_y, list_w, list_h),
                                           row_pitch, &g_scroll_px, max_px);
         }
-        g_wheel = 0;
         base_row = g_scroll_px / row_pitch;
         sub_px = g_scroll_px % row_pitch;
         g_top = base_row;
@@ -914,8 +634,8 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         ui_clip(c, list_x - 2, body_y, rw + 4, list_h);
         for (i = 0; i < vis_rows; i++) {
             int idx = base_row + i, ry = body_y + i * row_pitch - sub_px;
-            int hy0 = imax(ry, body_y), hy1 = imin(ry + rowh, body_y + list_h);
-            int st = hy1 > hy0 ? eidos_ui_hit(rect(list_x, hy0, rw, hy1 - hy0)) : 0;
+            int hy0 = ui_max(ry, body_y), hy1 = ui_min(ry + rowh, body_y + list_h);
+            int st = hy1 > hy0 ? eidos_ui_hit(ui_rect(list_x, hy0, rw, hy1 - hy0)) : 0;
             int lit = idx == s.cursor && (eidos_ui_keys_lit() || eidos_ui_is_touch());
 
             if (idx >= total) {
@@ -927,12 +647,13 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             if (idx < s.count) {
                 u32 id = rd16(t, T_ITEMS + 8u * (u32)idx);
                 u32 price = rd32(t, T_ITEMS + 8u * (u32)idx + 4u);
+                char name[64];
 
                 if (st & EIDOS_UI_HOVER) {
                     hover_item = (int)id;
                 }
                 price_text(&s, price, buf, (int)sizeof buf);
-                list_row(c, list_x, ry, rw, rowh, ui_item_icon((u16)id), row_name(&s, id), buf,
+                list_row(c, list_x, ry, rw, rowh, ui_item_icon((u16)id), ui_item_full_name(id, name, (int)sizeof name), buf,
                          lit, (st & EIDOS_UI_HOVER) && browse && !dragging);
             } else {
                 list_row(c, list_x, ry, rw, rowh, NULL, quit_label(&s), NULL,
@@ -944,29 +665,29 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 int focus_only = eidos_ui_is_touch() && idx < s.count && idx != s.cursor;
 
                 if (list != NULL) {
-                    u16 l_cnt = (u16)rd16(list, 0x10u);
-                    u16 l_rows = (u16)rd16(list, 0x12u);
+                    u16 l_cnt = (u16)rd16(list, ML_COUNT);
+                    u16 l_rows = (u16)rd16(list, ML_ROWS);
                     u16 sc, rw_i;
                     int max_sc;
 
                     if (l_rows == 0) {
                         l_rows = 1;
                     }
-                    max_sc = imax(0, (int)l_cnt - (int)l_rows);
-                    sc = (u16)iclamp(base_row, 0, max_sc);
+                    max_sc = ui_max(0, (int)l_cnt - (int)l_rows);
+                    sc = (u16)ui_clamp(base_row, 0, max_sc);
                     if (idx < (int)sc || idx >= (int)sc + (int)l_rows) {
-                        sc = (u16)iclamp(idx, 0, max_sc);
+                        sc = (u16)ui_clamp(idx, 0, max_sc);
                     }
-                    rw_i = (u16)iclamp(idx - (int)sc, 0, (int)l_rows - 1);
-                    memcpy((u8 *)list + 0x40u, &sc, sizeof sc);
-                    memcpy((u8 *)list + 0x42u, &rw_i, sizeof rw_i);
+                    rw_i = (u16)ui_clamp(idx - (int)sc, 0, (int)l_rows - 1);
+                    memcpy((u8 *)list + ML_SCROLL, &sc, sizeof sc);
+                    memcpy((u8 *)list + ML_ROW, &rw_i, sizeof rw_i);
                     g_prev_cursor = idx;
                     g_goal = -1;
                     if (focus_only) {
                         sel_item = (int)rd16(t, T_ITEMS + 8u * (u32)idx);
                         eidos_ui_sound(0x548);
                     } else {
-                        press_key(BW_KEY_A);
+                        ui_game_key(BW_KEY_A);
                     }
                 } else {
                     set_goal(idx, focus_only ? 0 : 1);
@@ -990,7 +711,8 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
         ui_panel(c, det_x, body_y, det_w, body_h, UI_CUT_TR | UI_CUT_BL, 8, MODAL_FILL2, EDGE_BLUE, 255);
         if (shown != 0) {
-            const char *nm = row_name(&s, (u32)shown);
+            char name[64];
+            const char *nm = ui_item_full_name((u32)shown, name, (int)sizeof name);
             const UiImage *big = ui_item_icon((u16)shown);
             int ix = det_x + det_w / 2, iy = body_y + 8, ty0 = iy + 50, hav = 0, k;
             int nm_font = ui_text_w(nm, UI_FONT_LARGE) <= det_w - 12 ? UI_FONT_LARGE : UI_FONT_MEDIUM;
@@ -1018,7 +740,7 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
             (void)price;
             draw_description(c, det_x + 8, ty0 + 2, det_w - 16, body_y + body_h - 6 - (ty0 + 2),
-                             item_desc(&s, (u32)shown));
+                             ui_item_desc((u32)shown));
         }
     }
     (void)hover_row;
@@ -1056,9 +778,8 @@ static void reset_shop(void)
     g_top = 0;
     g_scroll_px = 0;
     g_prev_cursor = -1;
-    g_wheel = 0;
     g_next = 0;
-    caches_clear();
+    g_quit[0] = '\0';
 }
 
 static const EidosUiRecipe recipe_shop = { "shop", match_shop, run_shop, reset_shop, 0 };

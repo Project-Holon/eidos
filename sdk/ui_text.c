@@ -332,7 +332,7 @@ int bw_ui_battle_auto(void)
 
 /* The move the AI chose for the player's side this turn (0: none, or not a
  * move): the overlay patch sets it, the battle's menus pick it
- * (engine/ui/recipe_battle.c). */
+ * (engine/ui/battle/). */
 static volatile int g_auto_move;
 
 void bw_ui_battle_auto_set(int move)

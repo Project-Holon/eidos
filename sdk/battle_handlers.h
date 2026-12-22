@@ -147,6 +147,25 @@ const char *bw_bh_named_name(int base);
 /* The name of an eidos ability base ("pixilate"), NULL for any other id. */
 const char *bw_bh_ability_named_name(int base);
 
+/*
+ * A mod's own battle code (docs/battle-code.md): a part written `code` and
+ * the battle events it answers (`300 = code entry turn_end breakable`,
+ * `301 = 22 + code damage_ratio`).  Its rows call sdk/battle_code.c, which
+ * fires battle.code to the mod whose line it is.  The value is past every
+ * id and every eidos base, so no lookup of a base by id finds it.
+ */
+#define BW_BH_CODE 0x10400
+
+/* The battle events (game event ids) of an id's code part, and how many:
+ * 0 when its line has none. */
+int bw_bh_code_points(int type, int id, const u16 **points);
+/* Whether an ability's code part says `breakable` (Mold Breaker ignores it). */
+int bw_bh_code_breakable(int type, int id);
+/* The mod (bw_mod_root_at's index) whose line gives an id its code, -1 for none. */
+int bw_bh_code_root(int type, int id);
+/* A battle event's id by its name in a code part ("entry"), -1 for none. */
+int bw_bh_point_by_name(const char *s, size_t n);
+
 /* The running handler's value for `key` ("ratio", "type", "kind"; index 2
  * for `type.2`) from its id's line, or `fallback`: eidos's own ability
  * bases read their numbers so. */

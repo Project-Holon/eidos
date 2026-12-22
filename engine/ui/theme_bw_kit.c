@@ -215,6 +215,13 @@ u32 rx_color(u32 rgb)
 {
     int r = chan(rgb, 16), g = chan(rgb, 8), b = chan(rgb, 0);
 
+    /* the stat a nature raises and the one it lowers (kit.h): each style's own red and blue, as fills */
+    if (rgb == UI_NAT_UP) {
+        return style() ? 0xE63C50u : 0xFF7B63u;
+    }
+    if (rgb == UI_NAT_DN) {
+        return style() ? 0x3C6EE6u : 0x73ADFFu;
+    }
     if (style()) {
         return accent_swap(rgb);        /* Harmonia: the DS's own colours */
     }
@@ -236,6 +243,22 @@ u32 rx_color(u32 rgb)
 /* Light letters on the white surface turn to ink. */
 void rx_text(u32 *rgb, s32 *shadow, u32 behind)
 {
+    /* a nature's raised and lowered stat keep their colour on every surface: strong on a light one
+     * (no shadow), pale on a dark one */
+    if (*rgb == UI_NAT_UP || *rgb == UI_NAT_DN) {
+        const int up = *rgb == UI_NAT_UP;
+
+        if (luma(behind) > 150) {
+            *rgb = up ? 0xC82038u : 0x2058C8u;
+            *shadow = -1;
+        } else {
+            *rgb = style() ? (up ? 0xFF8C94u : 0x94A5FFu) : (up ? 0xFF7B63u : 0x73ADFFu);
+            if (*shadow >= 0) {
+                *shadow = (s32)rx_color((u32)*shadow);
+            }
+        }
+        return;
+    }
     /* on a tone the chosen part is bright blue or red, not white: letters stay light on it */
     if (luma(behind) > (rx_tone_now() != NULL ? 215 : 170) && luma(*rgb) > 120) {
         *rgb = RX_INK;
@@ -1110,31 +1133,36 @@ void rx_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor)
 {
     char label[8];
     int h = 17, tw, w, gx;
+    const int a = factor < 0 ? 165 : 245, sign = factor < 0 ? 190 : 255;
 
-    ui_speed_label(label, sizeof label, factor);
+    if (factor < 0) {
+        label[0] = '\0';           /* off: the phone's button, the sign alone */
+    } else {
+        ui_speed_label(label, sizeof label, factor);
+    }
     tw = ui_text_w(label, UI_FONT_LARGE);
-    w = 8 + 10 + 4 + tw + 8;
+    w = factor < 0 ? 10 + 10 + 10 : 8 + 10 + 4 + tw + 8;
     x -= centred ? w / 2 : w;
     if (style()) {
-        ui_fill(c, x, y, w, h, R(RX_OUTLINE), 245);
-        ui_fill(c, x + 1, y + 1, w - 2, h - 2, R(0x7B8B9Cu), 245);
-        ui_fill(c, x + 1, y + 2, w - 2, h - 3, R(0x4A5262u), 245);
-        ui_fill(c, x + 1, y + h - 2, w - 2, 1, R(0x313139u), 245);
-        ui_ff_glyph(c, x + 8, y + (h - 9) / 2 + 1, 9, R(RX_TEXT), 255);
+        ui_fill(c, x, y, w, h, R(RX_OUTLINE), a);
+        ui_fill(c, x + 1, y + 1, w - 2, h - 2, R(0x7B8B9Cu), a);
+        ui_fill(c, x + 1, y + 2, w - 2, h - 3, R(0x4A5262u), a);
+        ui_fill(c, x + 1, y + h - 2, w - 2, 1, R(0x313139u), a);
+        ui_ff_glyph(c, x + (factor < 0 ? 10 : 8), y + (h - 9) / 2 + 1, 9, R(RX_TEXT), sign);
         ui_text(c, x + 8 + 10 + 4, y + ui_text_y(h, UI_FONT_LARGE) + 1, label, R(RX_TEXT), (s32)R(0x202028u),
                 UI_FONT_LARGE, 1);
     } else {
         /* Plasma's chip leans: its sides take LEAN(h) each, and the sign and the factor stand in the middle of
          * what is left, 9 clear of each slanted side.  (Its width was a straight box's, so the factor ran into
          * the right side's slant, and the chip was 17 high around 12-high letters.) */
-        const int ph = 20, pad = 9, gap = 6, cwid = 10 + gap + tw;
+        const int ph = 20, pad = 9, gap = 6, cwid = factor < 0 ? 10 : 10 + gap + tw;
 
         x += centred ? w / 2 : w;           /* (back to the place asked for: this chip has its own width) */
         w = cwid + 2 * pad + 2 * LEAN(ph);
         x -= centred ? w / 2 : w;
-        lean_box(c, x, y, w, ph, RX_WHITE, RX_WHITE_LO, 245);
+        lean_box(c, x, y, w, ph, RX_WHITE, RX_WHITE_LO, a);
         gx = x + (w - cwid) / 2;
-        ui_ff_glyph(c, gx, y + (ph - 9) / 2, 9, R(RX_INK), 255);
+        ui_ff_glyph(c, gx, y + (ph - 9) / 2, 9, R(RX_INK), sign);
         ui_text(c, gx + 10 + gap, y + ui_text_y(ph, UI_FONT_LARGE), label, R(RX_INK), -1, UI_FONT_LARGE, 1);
     }
 }

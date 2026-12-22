@@ -89,6 +89,9 @@ struct EventWork;
 #define BW_PORT_WEAK
 #endif
 
+/* The game's random draw: 0 up to range - 1 (gfl_use.c). */
+extern u32 GFL_USE_GetRandom(u32 range) BW_PORT_WEAK;   /* 0x020056EC */
+
 /* The game data and the party of the running game. */
 extern void *GAME_DATA_GetMyParty(const struct GameData *gameData)
     BW_PORT_WEAK;                                        /* 0x02012934 */
@@ -1197,6 +1200,8 @@ static u8 evolve_method(u32 mode, const u32 *methodOut)
  *
  * The shiny flag is a request (1 forces a shiny Pokemon, 0 leaves the
  * roll), and the roll is the caller's: the port does not repeat it here.
+ * The shiny mode reads BW_SHINY_ROLL, and a change to it does nothing here:
+ * the personality was rolled already.
  * The nature is rolled inside the call as well (GFL_USE_GetRandom(0x19)
  * in POKE_TOOL_SetupBoxParamEx), so the payload carries the document's
  * sentinel 0xFF, "leave the roll".
@@ -1209,6 +1214,7 @@ static void build_mon_create(const BwEventCall *call, BwEventPayload *out)
     out->mon_create.personality = (u32)call->a[4];
     out->mon_create.shiny = 0u;
     out->mon_create.nature = 0xFFu;
+    out->mon_create.shiny_mode = (u8)BW_SHINY_ROLL;
 }
 
 /*
@@ -1226,6 +1232,12 @@ static void build_mon_create(const BwEventCall *call, BwEventPayload *out)
  * creation call, and the payload carries the document's sentinel 0xFF,
  * "leave the roll".
  */
+static u8 personal_shiny_mode(const BwEventCall *call)
+{
+    /* the game's modes are 0, 1 and 2; any other value leaves the roll, as 2 does */
+    return call->a[5] <= 2u ? (u8)call->a[5] : (u8)BW_SHINY_ROLL;
+}
+
 static void build_mon_create_personal(const BwEventCall *call,
                                       BwEventPayload *out)
 {
@@ -1235,6 +1247,8 @@ static void build_mon_create_personal(const BwEventCall *call,
     out->mon_create.personality = 0u;
     out->mon_create.shiny = (call->a[5] == 1u) ? 1u : 0u;
     out->mon_create.nature = 0xFFu;
+    out->mon_create.shiny_mode = personal_shiny_mode(call);
+    out->mon_create.shiny_odds = 0u;
 }
 
 /*
@@ -1253,12 +1267,36 @@ static void apply_mon_create(const BwEventPayload *in, BwEventCall *call)
  * game's own forced-shiny mode is the call's last argument (1 forces a
  * shiny Pokemon through the id key, 0 forces a dull one and 2 leaves the
  * roll), so the applier writes that argument.  A handler that leaves the
- * flag at 0 leaves the roll as the caller asked for it.
+ * flag at 0 leaves the roll as the caller asked for it, unless it changed
+ * the shiny mode: BW_SHINY_ROLL over a lock (mode 0) lifts the lock.
  */
+/*
+ * The odds a handler set: 1 in N, the game's own roll included.  The game
+ * rolls 1 in 8192 after this, so the port's draw hits with the chance
+ * (8192 - N) / (8191 * N), which is (8192 / N - 1) / 8191: a miss here and
+ * the game's roll together come to exactly 1 in N.  It draws from the game's
+ * own random source, as the roll does; 0 and 8192 or more draw nothing.
+ */
+static int shiny_odds_hit(u16 n)
+{
+    if (n == 0u || n >= 8192u || GFL_USE_GetRandom == NULL) {
+        return 0;
+    }
+    return GFL_USE_GetRandom(8191u * (u32)n) < 8192u - (u32)n;
+}
+
 static void apply_mon_create_personal(const BwEventPayload *in,
                                       BwEventCall *call)
 {
     if (in->mon_create.shiny == 1u) {
+        call->a[5] = 1u;
+        return;
+    }
+    if (in->mon_create.shiny_mode <= 2u
+        && in->mon_create.shiny_mode != personal_shiny_mode(call)) {
+        call->a[5] = in->mon_create.shiny_mode;    /* a lock lifted, or a mode a mod chose */
+    }
+    if (personal_shiny_mode(call) == (u8)BW_SHINY_ROLL && shiny_odds_hit(in->mon_create.shiny_odds)) {
         call->a[5] = 1u;
     }
 }

@@ -3,7 +3,7 @@
  * stood on it as it is: Cold Storage's boxes (2 units up), Chargestone
  * Cave's floor glows (8 units up).  The field's steep camera never shows the
  * gap; a battle camera low over the floor does.  Nothing of the model is
- * changed: the map builder moves it down as a whole (bmap_place.c
+ * changed: the map builder moves it down as a whole (place/grass.c
  * rest_bodies).
  */
 

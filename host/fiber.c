@@ -11,7 +11,8 @@
  *
  * Windows has fibers of its own; elsewhere ucontext does the same, except
  * on Android (bionic has no makecontext or swapcontext) and iOS (where they
- * are unavailable), where a few lines of arm64 assembly switch the stacks.
+ * are unavailable), where a few lines of arm64 assembly switch the stacks,
+ * and the PS4, where a few of x86-64 do.
  */
 
 /* Before every header: on macOS, ucontext_t holds the saved registers only
@@ -40,10 +41,13 @@
                              || defined(__SWITCH__))
 #define HOST_FIBER_ASM 1
 #endif
+#if defined(__PS4__)
+#define HOST_FIBER_ASM 1
+#endif
 
 #define FIBERS_MAX   64
-#if defined(__SWITCH__)
-/* Horizon's heap is committed when allocated (no pages made on first
+#if defined(__SWITCH__) || defined(__PS4__)
+/* Horizon's heap (and the PS4's) is committed when allocated (no pages made on first
  * touch), so each fiber's stack costs its whole size at once. */
 #define NATIVE_STACK (4u * 1024u * 1024u)
 #else
@@ -99,7 +103,7 @@ void host_fibers_init(void)
 {
     g_fib[0].fiber = ConvertThreadToFiber(NULL);
     if (g_fib[0].fiber == NULL) {
-        fprintf(stderr, "eidos_host: no fibers (%lu)\n", (unsigned long)GetLastError());
+        host_say("eidos_host: no fibers (%lu)\n", (unsigned long)GetLastError());
         exit(1);
     }
 }
@@ -121,13 +125,51 @@ static void native_free(NativeFiber f) { DeleteFiber(f); }
 #endif
 
 /* host_ctx_swap(&from->sp, to->sp): the registers a call must keep (x19 to
- * x30, d8 to d15) go on the stack being left, whose pointer is stored; the
+ * x30, d8 to d15; on x86-64 rbx, rbp, r12 to r15 and the floating point
+ * modes) go on the stack being left, whose pointer is stored; the
  * other stack's are loaded the same way, and its x30 is where it returns.
  * A new fiber's first frame returns into host_ctx_entry with its id in x19,
  * and a zero frame pointer ends its frame chain (a backtrace stops there). */
 void host_ctx_swap(void **save, void *load);
 void host_ctx_entry(void);
 
+#if defined(__PS4__)
+__asm__(".text\n"
+        ".p2align 4\n"
+        ".globl host_ctx_swap\n"
+        ".type host_ctx_swap, @function\n"
+        "host_ctx_swap:\n"
+        "    pushq %rbp\n"
+        "    pushq %rbx\n"
+        "    pushq %r12\n"
+        "    pushq %r13\n"
+        "    pushq %r14\n"
+        "    pushq %r15\n"
+        "    subq $8, %rsp\n"
+        "    stmxcsr (%rsp)\n"
+        "    fnstcw 4(%rsp)\n"
+        "    movq %rsp, (%rdi)\n"
+        "    movq %rsi, %rsp\n"
+        "    ldmxcsr (%rsp)\n"
+        "    fldcw 4(%rsp)\n"
+        "    addq $8, %rsp\n"
+        "    popq %r15\n"
+        "    popq %r14\n"
+        "    popq %r13\n"
+        "    popq %r12\n"
+        "    popq %rbx\n"
+        "    popq %rbp\n"
+        "    ret\n"
+        ".size host_ctx_swap, . - host_ctx_swap\n"
+        ".globl host_ctx_entry\n"
+        ".type host_ctx_entry, @function\n"
+        "host_ctx_entry:\n"
+        "    xorl %ebp, %ebp\n"
+        "    movl %r12d, %edi\n"
+        "    callq *%rbx\n"
+        "    ud2\n"
+        ".size host_ctx_entry, . - host_ctx_entry\n");
+#else
 __asm__(".text\n"
         ".p2align 2\n"
         ".globl " ASM_NAME(host_ctx_swap) "\n"
@@ -165,6 +207,7 @@ __asm__(".text\n"
         "    mov x0, x19\n"
         "    bl " ASM_NAME(fiber_run) "\n"
         "    brk #0\n");
+#endif
 
 static struct { void *sp; void *stack; } g_main_fiber;
 
@@ -213,8 +256,18 @@ static NativeFiber native_create(int id)
     }
     frame = (void **)((((uintptr_t)f->stack + NATIVE_STACK) & ~(uintptr_t)15) - 160u);
     memset(frame, 0, 160);
+#if defined(__PS4__)
+    /* 160 bytes under the stack's top; the swap's return leaves the pointer
+     * at a multiple of 16, as before a call. */
+    ((uint32_t *)frame)[0] = 0x1F80u;           /* mxcsr */
+    ((uint32_t *)frame)[1] = 0x037Fu;           /* the x87 control word */
+    frame[4] = (void *)(intptr_t)id;            /* r12 */
+    frame[5] = (void *)fiber_run;               /* rbx */
+    frame[7] = (void *)host_ctx_entry;          /* the return address */
+#else
     frame[0] = (void *)(intptr_t)id;            /* x19 */
     frame[11] = (void *)host_ctx_entry;         /* x30 */
+#endif
     f->sp = frame;
     return f;
 }
@@ -301,7 +354,7 @@ static void switch_to(int id)
     int from = g_cur;
 
     if (id < 0 || id >= FIBERS_MAX || g_fib[id].fiber == NULL) {
-        fprintf(stderr, "eidos_host: switch to fiber %d that does not exist\n", id);
+        host_say("eidos_host: switch to fiber %d that does not exist\n", id);
         abort();
     }
     g_fib[from].sp = *sp;
@@ -322,7 +375,7 @@ void w2c_eidos_fiber_create(struct w2c_eidos *e, u32 id, u32 stack_top)
 {
     (void)e;
     if (id == 0 || id >= FIBERS_MAX) {
-        fprintf(stderr, "eidos_host: bad fiber id %u\n", (unsigned)id);
+        host_say("eidos_host: bad fiber id %u\n", (unsigned)id);
         abort();
     }
     reap();
@@ -330,7 +383,7 @@ void w2c_eidos_fiber_create(struct w2c_eidos *e, u32 id, u32 stack_top)
     g_fib[id].sp = stack_top;
     g_fib[id].dead = 0;
     if (g_fib[id].fiber == NULL) {
-        fprintf(stderr, "eidos_host: no fiber for thread %u\n", (unsigned)id);
+        host_say("eidos_host: no fiber for thread %u\n", (unsigned)id);
         abort();
     }
 }
@@ -346,7 +399,7 @@ void w2c_eidos_fiber_exit(struct w2c_eidos *e, u32 id)
     (void)e;
     g_fib[g_cur].dead = 1;
     switch_to((int)id);
-    fprintf(stderr, "eidos_host: a finished fiber ran again\n");
+    host_say("eidos_host: a finished fiber ran again\n");
     abort();
 }
 
@@ -425,7 +478,7 @@ static void finer_tick(void)
     winmm = LoadLibraryA("winmm.dll");
     begin = winmm != NULL ? (TimeBeginPeriodFn)(void (*)(void))GetProcAddress(winmm, "timeBeginPeriod") : NULL;
     if (begin != NULL && begin(1) == 0) {
-        fprintf(stderr, "eidos: no high resolution timer: the system timer's tick set to 1 ms\n");
+        host_say("eidos: no high resolution timer: the system timer's tick set to 1 ms\n");
     }
     {
         /* Windows 11 keeps the coarse tick for a process whose window is hidden, minimized or covered unless the
@@ -437,7 +490,7 @@ static void finer_tick(void)
         SetInfoFn set = k32 != NULL ? (SetInfoFn)(void (*)(void))GetProcAddress(k32, "SetProcessInformation") : NULL;
 
         if (set != NULL && set(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &pt, (DWORD)sizeof pt)) {
-            fprintf(stderr, "eidos: the 1 ms tick kept while the window is hidden\n");
+            host_say("eidos: the 1 ms tick kept while the window is hidden\n");
         }
     }
 }

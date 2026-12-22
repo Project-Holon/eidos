@@ -50,6 +50,7 @@
 #include "mod_export.h"
 #include "mod_frame.h"
 #include "mod_handoff.h"
+#include "mod_loader.h"
 #include "mod_message.h"
 #include "mod_net.h"
 #include "mp.h"
@@ -57,6 +58,7 @@
 #include "mod_rule.h"
 #include "mod_table.h"
 #include "mod_script.h"
+#include "mod_script_cmd.h"
 #include "mod_state.h"
 #include "mod_text.h"
 #include "mod_timer.h"
@@ -123,6 +125,7 @@ void bw_port_reset(void)
     bw_mod_rule_reset();
     bw_mod_table_reset();
     bw_mod_script_reset();
+    bw_mod_script_cmd_reset();
     bw_mod_timer_reset();
     bw_mod_export_reset();
     /* A multiplayer game goes on through the reset: a joiner's game boots
@@ -154,10 +157,15 @@ void bw_port_reset(void)
  * bw_port_reset does the same thing, so this is the restart as the port's
  * own seam: the game stops, the machine is reset, and the caller carries
  * on.  The boot calls it from its frame loop, at the frame's safe point
- * (demo/eidos_boot.c), and then starts the run again.
+ * (engine/boot/), and then starts the run again.
  */
 void bw_port_restart(void)
 {
     bw_os_stop_threads();     /* the old game stops; the caller survives */
+    /* The running mods stop and unload, the last loaded first, as the mod
+     * menu's apply does: the reset drops their handlers, and the run's
+     * start-up loads them again.  Without this every restart loaded each
+     * mod once more into a new slot, with the old library still open. */
+    bw_mod_loader_stop_all();
     bw_port_reset();          /* the machine's power-on */
 }

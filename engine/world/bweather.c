@@ -57,6 +57,7 @@
  */
 
 #include <stdio.h>
+#include "game_addr.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -69,10 +70,10 @@
 #define P_MAX 32                /* WEATHER_PARTICLE_MAX */
 #define IMG_MAX 40
 #define SEQ_MAX 4
-#define OVL_BASE 0x021EE740u    /* overlays 24..28 load here */
-#define OV21_BASE 0x02187F00u   /* overlay 21 */
-#define OV21_KINDS 0x021D8868u  /* gWeatherTable: { kind def, overlay id } a weather id */
-#define OV21_SHEETS 0x021D8850u /* gWeatherBillboardDescs: { u16 width, u16 height, u32 distance, u8 id } x 2 */
+#define OVL_BASE GA_WEATHER_BASE    /* overlays 24..28 load here */
+#define OV21_BASE GA_OV021_BASE   /* overlay 21 */
+#define OV21_KINDS GA_OV021_WEATHER_KINDS  /* gWeatherTable: { kind def, overlay id } a weather id */
+#define OV21_SHEETS GA_OV021_WEATHER_SHEETS /* gWeatherBillboardDescs: { u16 width, u16 height, u32 distance, u8 id } x 2 */
 
 enum { KIND_NONE, KIND_SNOW, KIND_SAND, KIND_RAIN, KIND_BLIZZARD, KIND_DOWNPOUR, KIND_THUNDER, KIND_STORM, KIND_DUST };
 
@@ -1314,7 +1315,7 @@ static void start(int id)
         W.kind = kind;
         switch (kind) {
         case KIND_SNOW:                 /* WEATHER_SNOW_Begin, then _BeginPlain */
-            if ((t = TABLE(0x021EF790u, 337u)) == NULL) {
+            if ((t = TABLE(GA_OV025_SNOW_WOBBLE, 337u)) == NULL) {
                 ok = 0;
                 break;
             }
@@ -1325,8 +1326,8 @@ static void start(int id)
             prewarm(0x14, 1, 0x12);
             break;
         case KIND_SAND:                 /* WEATHER_SANDSTORM_Begin, then _BeginPlain */
-            t = TABLE(0x021EEB48u, 32u);
-            u = TABLE(0x021EEB68u, 32u);
+            t = TABLE(GA_OV027_SAND_GUST_X, 32u);
+            u = TABLE(GA_OV027_SAND_GUST_Y, 32u);
             if (t == NULL || u == NULL) {
                 ok = 0;
                 break;
@@ -1346,9 +1347,9 @@ static void start(int id)
             prewarm(0x14, 0xA, 1);
             break;
         case KIND_BLIZZARD:             /* WEATHER_BLIZZARD_Begin, then _BeginPlain */
-            t = TABLE(0x021EF770u, 16u);
-            u = TABLE(0x021EF780u, 16u);
-            v = TABLE(0x021EF75Cu, 18u);        /* (the Y steps, then the X steps at 0x021EF765) */
+            t = TABLE(GA_OV025_BLIZZARD_WIND_X, 16u);
+            u = TABLE(GA_OV025_BLIZZARD_WIND_Y, 16u);
+            v = TABLE(GA_OV025_BLIZZARD_STEP_Y, 18u);        /* (the Y steps, then the X steps at 0x021EF765) */
             if (t == NULL || u == NULL || v == NULL) {
                 ok = 0;
                 break;
@@ -1374,7 +1375,7 @@ static void start(int id)
             prewarm(0x14, 10, 1);
             break;
         case KIND_THUNDER:              /* WEATHER_THUNDERSTORM_Begin, then _BeginPlain */
-            if ((t = TABLE(0x021EFD08u, 20u)) == NULL) {
+            if ((t = TABLE(GA_OV026_THUNDER_SPEED, 20u)) == NULL) {
                 ok = 0;
                 break;
             }
@@ -1388,8 +1389,8 @@ static void start(int id)
             W.sheet[0].visible = 1;
             break;
         case KIND_STORM:                /* WEATHER_STORM_Begin, then _BeginPlain */
-            t = TABLE(0x021EFD74u, 6u * 12u);
-            u = TABLE(0x021EFD3Cu, 14u * 4u);
+            t = TABLE(GA_OV026_STORM_WIND, 6u * 12u);
+            u = TABLE(GA_OV026_STORM_LAYER, 14u * 4u);
             if (t == NULL || u == NULL) {
                 ok = 0;
                 break;

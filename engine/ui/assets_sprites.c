@@ -66,6 +66,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
 #include "assets.h"
 #include "kit.h"
 #include "avatar.h"            /* the player's figures in the player's look */
@@ -98,9 +99,6 @@ static int g_pal_tried;
 static int g_walk1_done, g_walk2_done, g_heroine_done;
 static u8 *g_pal_f;
 static u32 g_pal_f_size;
-
-static u32 rd16(const u8 *p) { return (u32)p[0] | ((u32)p[1] << 8); }
-static u32 rd32(const u8 *p) { return rd16(p) | (rd16(p + 2) << 16); }
 
 static void looks_reset(void);
 
@@ -140,8 +138,8 @@ static int block_at(const u8 *d, u32 size, const char *magic, u32 *body, u32 *bs
     if (size < 0x18) {
         return -1;
     }
-    for (pos = rd16(d + 0x0C); pos + 8 <= size;) {
-        u32 s = rd32(d + pos + 4);
+    for (pos = le16(d + 0x0C); pos + 8 <= size;) {
+        u32 s = le32(d + pos + 4);
 
         if (memcmp(d + pos, magic, 4) == 0) {
             *body = pos + 8;
@@ -164,14 +162,14 @@ static int sheet_parse(Sheet *s, const u8 *d, u32 size)
         block_at(d, size, "RAHC", &body, &bsize) != 0 || bsize < 24) {
         return -1;
     }
-    s->ty = (int)rd16(d + body);
-    s->tx = (int)rd16(d + body + 2);
-    if (rd32(d + body + 4) != 3) {          /* 4 bits per pixel only */
+    s->ty = (int)le16(d + body);
+    s->tx = (int)le16(d + body + 2);
+    if (le32(d + body + 4) != 3) {          /* 4 bits per pixel only */
         return -1;
     }
-    s->fmt = (int)rd32(d + body + 12);
-    dsize = rd32(d + body + 16);
-    dofs = rd32(d + body + 20);
+    s->fmt = (int)le32(d + body + 12);
+    dsize = le32(d + body + 16);
+    dofs = le32(d + body + 20);
     if (body + dofs + dsize > size) {
         return -1;
     }
@@ -220,9 +218,9 @@ static int cells_parse(Cell **out, int *count, int *mapping, const u8 *d, u32 si
         block_at(d, size, "KBEC", &body, &bsize) != 0) {
         return -1;
     }
-    n = rd16(d + body);
-    info = rd16(d + body + 2);
-    ofs = rd32(d + body + 4);
+    n = le16(d + body);
+    info = le16(d + body + 2);
+    ofs = le32(d + body + 4);
     arr = ofs + n * (info == 1 ? 16u : 8u);
     if (n == 0 || n > 512 || arr > bsize) {
         return -1;
@@ -233,7 +231,7 @@ static int cells_parse(Cell **out, int *count, int *mapping, const u8 *d, u32 si
     }
     for (i = 0; i < n; i++) {
         const u8 *rec = d + body + ofs + i * (info == 1 ? 16u : 8u);
-        u32 num = rd16(rec), oofs = rd32(rec + 4), j;
+        u32 num = le16(rec), oofs = le32(rec + 4), j;
 
         if (arr + oofs + num * 6 > bsize) {
             num = 0;
@@ -246,7 +244,7 @@ static int cells_parse(Cell **out, int *count, int *mapping, const u8 *d, u32 si
         }
         for (j = 0; j < num; j++) {
             const u8 *o = d + body + arr + oofs + j * 6;
-            u32 a0 = rd16(o), a1 = rd16(o + 2), a2 = rd16(o + 4);
+            u32 a0 = le16(o), a1 = le16(o + 2), a2 = le16(o + 4);
             Oam *m = &cells[i].oam[j];
             int y = (int)(a0 & 0xFF), x = (int)(a1 & 0x1FF);
             int rot = (int)((a0 >> 8) & 1);
@@ -275,7 +273,7 @@ static int cells_parse(Cell **out, int *count, int *mapping, const u8 *d, u32 si
     }
     *out = cells;
     *count = (int)n;
-    *mapping = (int)rd32(d + body + 8);
+    *mapping = (int)le32(d + body + 8);
     return 0;
 }
 
@@ -300,11 +298,11 @@ static int nanr_sequence(const u8 *d, u32 size, const char *name, u16 *cells, in
         block_at(d, size, "KNBA", &body, &bsize) != 0) {
         return 0;
     }
-    nseq = rd16(d + body);
-    nel = rd16(d + body + 2);
-    seq_ofs = rd32(d + body + 4);
-    el_ofs = rd32(d + body + 8);
-    el_end = rd32(d + body + 12);
+    nseq = le16(d + body);
+    nel = le16(d + body + 2);
+    seq_ofs = le32(d + body + 4);
+    el_ofs = le32(d + body + 8);
+    el_end = le32(d + body + 12);
     if (nseq == 0 || nseq > 64 || seq_ofs + nseq * 16 > bsize || el_ofs + nel * 8 > bsize ||
         el_end > bsize) {
         return 0;
@@ -328,22 +326,22 @@ static int nanr_sequence(const u8 *d, u32 size, const char *name, u16 *cells, in
     if (idx < 0) {
         return 0;
     }
-    start = rd32(d + body + seq_ofs + (u32)idx * 16 + 12) / 8;
+    start = le32(d + body + seq_ofs + (u32)idx * 16 + 12) / 8;
     end = nel;
     for (i = 0; i < nseq; i++) {
-        u32 s = rd32(d + body + seq_ofs + i * 16 + 12) / 8;
+        u32 s = le32(d + body + seq_ofs + i * 16 + 12) / 8;
 
         if (s > start && s < end) {
             end = s;
         }
     }
     for (k = start; k < end && n < max; k++) {
-        u32 fofs = rd32(d + body + el_ofs + k * 8);
+        u32 fofs = le32(d + body + el_ofs + k * 8);
 
         if (el_end + fofs + 2 > bsize) {
             break;
         }
-        cells[n++] = (u16)rd16(d + body + el_end + fofs);
+        cells[n++] = (u16)le16(d + body + el_end + fofs);
     }
     return n;
 }
@@ -503,8 +501,8 @@ static const u16 *nclr_colors(const u8 *d, u32 size, int *count)
         block_at(d, size, "TTLP", &body, &bsize) != 0 || bsize < 16) {
         return NULL;
     }
-    dsize = rd32(d + body + 8);
-    cofs = rd32(d + body + 12);
+    dsize = le32(d + body + 8);
+    cofs = le32(d + body + 12);
     if (body + cofs + dsize > size) {
         return NULL;
     }

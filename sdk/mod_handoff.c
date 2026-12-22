@@ -449,6 +449,21 @@ static void stream_drop(BwHandoffStream *st)
 /* The sending half                                                    */
 /* ------------------------------------------------------------------ */
 
+/* The file of a save slot; 0: the slot in force.  (Without the slots, a
+ * test's link, the one save file.) */
+extern int bw_slots_path(int n, char *out, u32 size) BW_PORT_WEAK;
+extern int bw_slots_current(void) BW_PORT_WEAK;
+extern int bw_slots_free(void) BW_PORT_WEAK;
+extern int bw_slots_take(int n) BW_PORT_WEAK;
+
+static int slot_path(char *out, size_t size, int slot)
+{
+    if (bw_slots_path == NULL || bw_slots_current == NULL) {
+        return bw_save_path(out, size, BW_MOD_HANDOFF_SAVE_NAME);
+    }
+    return bw_slots_path(slot != 0 ? slot : bw_slots_current(), out, (u32)size);
+}
+
 /*
  * The game save: the port's own file, the backup chip's image.  The chip
  * is flushed first, so the file is the save the game has, and the file is
@@ -470,7 +485,7 @@ static int read_game_save(u8 **out, u32 *out_len)
     if (bw_arm7_backup_flush != NULL) {
         (void)bw_arm7_backup_flush();
     }
-    if (bw_save_path(path, sizeof path, BW_MOD_HANDOFF_SAVE_NAME) != 0) {
+    if (slot_path(path, sizeof path, 0) != 0) {
         fprintf(stderr, "eidos: handoff: no save folder; there is no save to "
                         "send\n");
         return -1;
@@ -719,7 +734,8 @@ static u32 chip_size(void)
 }
 
 /*
- * The save is installed: the game save is written and the mod's own data
+ * The save is installed in a free slot, so none of the player's own is
+ * written over: the game save is written and the mod's own data
  * is written beside it, with the checksum of the save that was installed
  * (docs/mod-state.md, section 2).  The mod's own handler is told, and then
  * the port is asked to reload.
@@ -731,6 +747,7 @@ static void install_save(u32 peer, const char *name, const u8 *save,
     char saved_ns[BW_MOD_HANDOFF_NS_MAX + 1];
     BwSaveHandler fn;
     u32 chip;
+    int slot;
 
     /*
      * The chip's size is taken before the image goes: the save that is
@@ -747,15 +764,19 @@ static void install_save(u32 peer, const char *name, const u8 *save,
     if (bw_arm7_backup_set_path != NULL) {
         (void)bw_arm7_backup_set_path(NULL);
     }
-    if (bw_save_path(path, sizeof path, BW_MOD_HANDOFF_SAVE_NAME) != 0) {
+    slot = bw_slots_free != NULL ? bw_slots_free() : 0;
+    if (slot_path(path, sizeof path, slot) != 0) {
         fprintf(stderr, "eidos: handoff: no save folder; the save from peer "
                         "%u was not installed\n", (unsigned int)peer);
         return;
     }
     if (bw_save_write_atomic(path, save, save_len) != 0) {
         fprintf(stderr, "eidos: handoff: the save from peer %u could not be "
-                        "written; the old one is kept\n", (unsigned int)peer);
+                        "written\n", (unsigned int)peer);
         return;
+    }
+    if (bw_slots_take != NULL) {
+        (void)bw_slots_take(slot);      /* the restart below plays it */
     }
     /*
      * The mod's own data, with the checksum of the save now in force.  The

@@ -38,7 +38,7 @@ clock exactly as a paced one does.
 function writes reaches the renderer only through the vblank commit, that 32
 frames are exactly 280095 ticks, and the tick/millisecond conversions.
 
-**Under the game's own boot** (`demo/eidos_boot.c`, see "Running the game's
+**Under the game's own boot** (`engine/boot/`, see "Running the game's
 boot") the same loop is the driver, and NitroMain's own loop runs as
 written: the loop has no step hook, and a frame is one call of the OS
 layer's halt hook, made when every game thread waits (NitroMain in
@@ -362,10 +362,13 @@ layer's own and are not in the table. Fast forward has a row of its own in
 the table (`EIDOS_PAD_FAST`, not a DS button: the pump takes it out of the
 button word, so the game never sees it). Its defaults are Tab and a pad's
 right stick click, and it is bound in Settings > Controls like a button.
-Held, it runs the game twice as fast (the window keeps its frame rate, the
-sound keeps playing and skips ahead). `Fast-forward mode` makes it a
-toggle, on from one press to the next, and `Fast-forward speed` sets twice,
-four times, or as fast as the computer can. On the keyboard F held with it
+Held, it runs the game twice as fast (the window keeps its frame rate).
+`Fast-forward mode` makes it a toggle, on from one press to the next, and
+`Fast-forward speed` sets twice, three times, four times, or as fast as the
+computer can. `Fast-forward sound` sets how the sound follows: `Normal` (the
+default) plays it at its own speed while the game runs ahead, and the game's
+waits on a sound (a cry, a fanfare) take their real time; `Sped up` moves it
+with the game and drops what the device cannot play in time. On the keyboard F held with it
 is at least four times and left Shift as fast as the computer can, whatever
 the setting. The button word keeps the DS keypad's bit order
 (`KEYINPUT`, the SDK's `PAD_*`) but is active high, because every caller asks
@@ -489,7 +492,7 @@ business, against the Python renderers.
 `docs/boot.md` is the design for running the game's real start-up rather
 than a demo's: what runs, the three layers every SDK name falls into, how
 fixed DS addresses are rewritten at build time, the address space, and the
-thread and interrupt model. `docs/title-closure.md` lists what still blocks
+thread and interrupt model. `docs/archive/title-closure.md` lists what still blocks
 the title screen. The pieces in the tree:
 
 - `sdk/dsmem.c`, the DS address space every matched fixed-address access
@@ -516,9 +519,8 @@ the title screen. The pieces in the tree:
   the joins (PXI interrupt requests go to the OS layer's latch, and every
   `OS_RestoreInterrupts` gives the ARM7 its turn). The boot and every test
   that runs game code on the whole machine call it rather than the resets;
-- NitroMain (aletheia's `src/matched/arm9/func_02005124.c`, or
-  `stubs/reimpl_02005124.c` with an older checkout) and
-  `demo/eidos_boot.c`, its driver (headless, or `--window` with SDL3).
+- aletheia's `NitroMain` and
+  `engine/boot/`, its driver (headless, or `--window` with SDL3).
 
 ```sh
 cmake -S . -B build -G Ninja -DALETHEIA_ROOT=../bw_decomp -DEIDOS_BOOT=ON

@@ -15,6 +15,7 @@
  */
 
 #include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -74,6 +75,27 @@ typedef struct {
 } Fd;
 
 static Fd g_fd[FDS_MAX];
+
+void (*host_stderr_seen)(const char *text, size_t n);
+
+void host_say(const char *fmt, ...)
+{
+    char line[1024];
+    va_list ap;
+    int n;
+
+    va_start(ap, fmt);
+    n = vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    if (n < 0) {
+        return;
+    }
+    fputs(line, stderr);
+    fflush(stderr);
+    if (host_stderr_seen != NULL) {
+        host_stderr_seen(line, strlen(line));
+    }
+}
 static char **g_environ;
 
 static wasm_rt_memory_t *mem(void) { return w2c_game_memory(&g_game); }
@@ -177,11 +199,15 @@ static wchar_t *wide(const char *s)
 }
 #endif
 
-#if defined(__ANDROID__)
+#if defined(__PS4__)
+extern int ps4_rom_fd;      /* the ROM on a USB drive, held open (host/ps4/usb.c); never closed here */
+#endif
+#if defined(__ANDROID__) || defined(__PS4__)
 /* The ROM a player picks on Android is a descriptor the host already holds
  * (host/pick_mobile.c), named /proc/self/fd/<n>.  Reopening that path is
  * refused (the file belongs to another app's provider), so the host uses
- * the descriptor itself.  -1 for any other path. */
+ * the descriptor itself.  The PS4's ROM on a USB drive is one too: its path
+ * is outside the program's sandbox.  -1 for any other path. */
 static int held_fd(const char *p)
 {
     char *end;
@@ -258,9 +284,9 @@ static void sw_repair(const char *p)
         if (sw_exists(old)) {
             if (sw_exists(tmp) && rename(tmp, p) == 0) {
                 (void)remove(old);
-                fprintf(stderr, "eidos: %s: a replace had stopped; the new copy is in place\n", p);
+                host_say("eidos: %s: a replace had stopped; the new copy is in place\n", p);
             } else if (rename(old, p) == 0) {
-                fprintf(stderr, "eidos: %s: a replace had stopped; the old copy is back\n", p);
+                host_say("eidos: %s: a replace had stopped; the old copy is back\n", p);
             }
         }
     }
@@ -277,7 +303,7 @@ static int native_stat(const char *p, struct stat *st)
     }
     sw_repair(p);
 #endif
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(__PS4__)
     if (held_fd(p) >= 0) {
         return fstat(held_fd(p), st);
     }
@@ -693,6 +719,9 @@ u32 w2c_wasi__snapshot__preview1_fd_close(struct w2c_wasi__snapshot__preview1 *w
 #if defined(_WIN32)
         _close(g_fd[fd].native);
 #else
+#if defined(__PS4__)
+        if (g_fd[fd].native != ps4_rom_fd || ps4_rom_fd < 0)
+#endif
         close(g_fd[fd].native);
 #endif
     }
@@ -740,6 +769,9 @@ static long long io_rw_here(u32 fd, u32 iovs, u32 n, int wr, long long at)
             r = (long long)fwrite(P(b), 1, l, fd == 1 ? stdout : stderr);
             if (fd == 2) {
                 fflush(stderr);
+                if (host_stderr_seen != NULL) {
+                    host_stderr_seen((const char *)P(b), l);
+                }
             }
         } else if (fd == 0) {
             r = (long long)fread(P(b), 1, l, stdin);
@@ -1116,7 +1148,12 @@ u32 w2c_wasi__snapshot__preview1_path_open(struct w2c_wasi__snapshot__preview1 *
         free(wp);
     }
 #else
-#if defined(__ANDROID__)
+#if defined(__PS4__)
+    if (held_fd(p) >= 0 && (flags & (O_WRONLY | O_RDWR)) == 0) {
+        nfd = held_fd(p);       /* (read by one reader at a time) */
+        lseek(nfd, 0, SEEK_SET);
+    } else
+#elif defined(__ANDROID__)
     if (held_fd(p) >= 0 && (flags & (O_WRONLY | O_RDWR)) == 0) {
         nfd = dup(held_fd(p));
         if (nfd >= 0) {
@@ -1130,7 +1167,7 @@ u32 w2c_wasi__snapshot__preview1_path_open(struct w2c_wasi__snapshot__preview1 *
         int e = errno;
 
         if (getenv("EIDOS_WASI_TRACE")) {
-            fprintf(stderr, "wasi: path_open %s failed (errno %d)\n", p, e);
+            host_say("wasi: path_open %s failed (errno %d)\n", p, e);
         }
         free(p);
         return errno_wasi(e);
@@ -1290,7 +1327,7 @@ u32 w2c_wasi__snapshot__preview1_path_rename(struct w2c_wasi__snapshot__preview1
                 snprintf(fb, sizeof fb, "%s", pb);
                 r = fsFsRenameDirectory(fs, fa, fb);
             }
-            fprintf(stderr, "eidos: rename %s to %s: errno %d, the folder rename 0x%x\n",
+            host_say("eidos: rename %s to %s: errno %d, the folder rename 0x%x\n",
                     a, b, e, (unsigned)r);
             {
                 /* a folder with an open file in it is locked (0xE02) */
@@ -1300,7 +1337,7 @@ u32 w2c_wasi__snapshot__preview1_path_rename(struct w2c_wasi__snapshot__preview1
                 for (i = 0; i < FDS_MAX; i++) {
                     if (g_fd[i].used && g_fd[i].path != NULL
                         && strncmp(g_fd[i].path, a, al) == 0) {
-                        fprintf(stderr, "eidos:   still open: fd %d %s%s\n", i,
+                        host_say("eidos:   still open: fd %d %s%s\n", i,
                                 g_fd[i].path, g_fd[i].is_dir ? " (folder)" : "");
                     }
                 }

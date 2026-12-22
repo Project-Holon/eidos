@@ -45,7 +45,7 @@ void __real_PRINTSYS_PrintStreamSetSpeed(struct TextPrinter *printer, int32_t wa
 
 /* The window the game printed a message stream into last, and how many it
  * has printed: the one-screen evolution page reads the game's message from
- * that window (engine/ui/recipe_party.c). */
+ * that window (engine/ui/party/). */
 static struct BmpWin *g_last_window;
 static uint32_t g_print_count;
 

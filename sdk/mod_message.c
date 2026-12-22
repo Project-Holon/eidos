@@ -31,7 +31,7 @@
  * one unit is one character, 0xFFFF ends a string and 0xFFFE is a line
  * break.  The printable ASCII range is the same number as the byte, which
  * is what the port's own screens already do (engine/platform/mod_options_proc.c
- * and stubs/ov/reimpl_ov088_func_021BAD08.c build their string objects out
+ * and stubs/ov/patch_ov088_STARTMENU_CreateRowWindows.c build their string objects out
  * of plain ASCII code units and the 0xFFFF end code).
  *
  * The font's own table says which characters it has: the character map is

@@ -1,6 +1,6 @@
 # Unified view: scene recipes (detection, state, input)
 
-This document is the code-derived input for the recipes of the one-screen layout (`engine/ui/ui.h`). For each scene it says how the port can tell the scene is active, where the scene's state lives and which fields a recipe reads, and which bottom-screen rectangle the game tests for each control, so that a click can become a tap at the centre of that rectangle. It extends `docs/unified-view-inventory.md` with run-time facts. Where the two disagree, this document is the newer reading of the code; the disagreements are listed in section 0.7.
+This document is the code-derived input for the recipes of the one-screen layout (`engine/ui/ui.h`). For each scene it says how the port can tell the scene is active, where the scene's state lives and which fields a recipe reads, and which bottom-screen rectangle the game tests for each control, so that a click can become a tap at the centre of that rectangle. It extends `docs/archive/unified-view-inventory.md` with run-time facts. Where the two disagree, this document is the newer reading of the code; the disagreements are listed in section 0.7.
 
 Evidence is written `ovNNN/file.c:LINE` for C in the aletheia checkout (`src/game`), `arm9/file.c:LINE` for ARM9 code, or an overlay address plus the table name for ROM data. Tables that are not in matched C were read from the decompressed overlay images of the aletheia extract (`extract/overlays_dec/y9_NNNN.bin`, or `extract/overlays/y9_NNNN.bin` for overlays that are not compressed) with a small dump script; the DS address is quoted so the read can be repeated. "Unverified" means the code did not settle the point; it is not a guess.
 
@@ -126,7 +126,7 @@ So "event == 0" is not a test for "no app"; use `gsp->overlayId`.
 
 DS key bits as the game uses them: A 0x001, B 0x002, SELECT 0x004, START 0x008, RIGHT 0x010, LEFT 0x020, UP 0x040, DOWN 0x080, R 0x100, L 0x200, X 0x400, Y 0x800 (`ov021/field_menu.c:231-237`, `ov070/itemmenu_types.h:ITEMMENU_KEY_*`, `ov021/field_event_check.c:1037-1039`). The game also has an input mode flag: `UI_SetInputMode(1)` after a touch (hide the key cursor), `UI_SetInputMode(0)` after a key (show it) (`ov021/field_menu.c:1006-1032`, `ov068/option_menu.c:1135-1139`). A key press while the mode is touch mostly only brings the cursor back and does nothing else (bag: `ov070/itemmenu.c:1529-1542`, Battle: `ov094/btlv_input.c:3399-3402`), so a recipe that presses a button should press it twice, or use taps.
 
-### 0.7 Corrections to `docs/unified-view-inventory.md`
+### 0.7 Corrections to `docs/archive/unified-view-inventory.md`
 
 | Inventory statement | What the code says | Evidence |
 |---|---|---|
@@ -301,7 +301,7 @@ Which proc each button opens: button id to proc kind `sProcKindOfButton` (ov010 
 | 5 SAVE | 4 | none | none; the row's `start` (`0x02161351`) is `EVENT_FIELD_PROCLINK_StartConfigEvent` | save report event (section 10) |
 | 6 OPTIONS | 5 | 68 | ov068 `0x021BB5C8` | options (section 8) |
 
-Kind 6 (overlay 131, summary) and kind 7 (town map) are not reachable from the X menu's own buttons (they come from the Y shortcut/party flows; `docs/unified-view-inventory.md` section 0).
+Kind 6 (overlay 131, summary) and kind 7 (town map) are not reachable from the X menu's own buttons (they come from the Y shortcut/party flows; `docs/archive/unified-view-inventory.md` section 0).
 
 ---
 
@@ -311,7 +311,7 @@ Kind 6 (overlay 131, summary) and kind 7 (town map) are not reachable from the X
 
 * `G->procSys->current->overlayId == 70` (0x46); also `bw_overlay_is_loaded(70)`. Entry: X menu kind 2 (ov010 `0x021712CC` row 2: overlay `0x46`, ProcData ov070 `0x021BB96C`, section 2). The bag is also opened by the shortcut/Y flows and by other apps (give item, sell, use item from the party list) with different `bagMode` values.
 * The proc functions are `ITEMMENU_Init` / `ITEMMENU_Main` / `ITEMMENU_Exit` (`ov070/itemmenu.c:2338,2406,2429`). `ITEMMENU_Init` allocates the work with `PROCSYS_AllocProcWork(proc, 0x874, 0xe)` (`:2341`), so `Proc.work` is the `ItemMenuWork` (0x874 bytes, `ov070/itemmenu_types.h`) once `Proc.seq >= 2`. `Proc.procWork` is the caller's `ItemMenuArgs` (`saveData`, `myStatus`, `optionsSave`, `bagCursor`, `bag`, `actionPermissions`, `bagMode`, `bagFilter`; copied into the work at `:2350-2354`).
-* The screen is the main engine routed to the bottom with `GX_SetDispSelect(GX_DISP_SELECT_SUB_MAIN)` (`docs/unified-view-inventory.md` section 0, `ov070/itemmenu.c:2727,2772-2778`).
+* The screen is the main engine routed to the bottom with `GX_SetDispSelect(GX_DISP_SELECT_SUB_MAIN)` (`docs/archive/unified-view-inventory.md` section 0, `ov070/itemmenu.c:2727,2772-2778`).
 * Sub-state: `ItemMenuWork.taskFn` (+0x4F8) is the current task function. Compare it with:
 
 | `taskFn` | Meaning | Line |
@@ -1043,7 +1043,7 @@ the DS layouts still run.
 
 ### Detection
 
-- Overlay 170 loaded (`ov170/box2_main.c:442` `BOX2_MAIN_Init` runs as the proc init; the overlay is ov170 per `docs/unified-view-inventory.md` section 3.10). The proc is the PC box app, pushed on the game system's proc stack.
+- Overlay 170 loaded (`ov170/box2_main.c:442` `BOX2_MAIN_Init` runs as the proc init; the overlay is ov170 per `docs/archive/unified-view-inventory.md` section 3.10). The proc is the PC box app, pushed on the game system's proc stack.
 - The proc work is a `BoxTask`, 0x30 bytes, allocated with `PROCSYS_AllocProcWork(manager, 0x30, 75)` (`ov170/box2_main.c:448`). So `Proc.work` of the current proc is the `BoxTask` while `Proc.overlayId == 170`.
 - The app has its own nested `ProcSys` (`BoxTask.procSys`, `ov170/box2_main.c:466`) that runs the sub screens (summary, name entry, bag). When the summary (ov131), the name entry (ov194) or the bag (ov070) is on top, that nested stack's current proc is the visible scene, not the box grid (`ov170/box2_main.c:3099` starts name entry for a box rename: kind 2, max length 8).
 - Sub-state: `BoxTask.state` (+0x28, initial value 11, `ov170/box2_main.c:454`) is the row of a state table in `box2_seq.c` / `box2_main.c`; the meaning of the individual rows is not tabulated here (unverified). `BoxParam.mode` (`BoxTask.params->mode`) picks the entry mode: 0 normal PC, 1, 2, 3, 4, 5 (`ov170/box2_ui.c:761-768` maps modes 0..5 to cursor tables; mode 4 is the trade/link mode, `ov170/box2_main.c:1919`; the names of modes 1, 2, 3, 5 are unverified).

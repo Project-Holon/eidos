@@ -272,6 +272,15 @@ void rx_dex_stats(int seen, int own, int part, int whole)
     g_dex_whole = whole;
 }
 
+int rx_dex_screen(EidosUiCtx *c, int screen, EidosUiRect *r)
+{
+    RxDex g;
+
+    rx_dex_geom(c, 256, &g);
+    *r = screen == 1 ? g.s1 : g.s2;
+    return 1;
+}
+
 void rx_dex_geom(const EidosUiCtx *c, int open, RxDex *g)
 {
     int W = c->canvas->w, H = c->canvas->h - ui_bar_h(c);

@@ -55,8 +55,10 @@
  */
 
 #include <stdlib.h>
+#include "game_addr.h"
 #include <string.h>
 
+#include "game_mem.h"
 #include "assets.h"
 #include "kit.h"
 #include "port.h"
@@ -64,8 +66,8 @@
 #include "bw_limits.h"
 
 #define ITEM_MAX        627
-#define ITEM_TABLE_ADDR 0x0209EB6Cu
-#define ICON_PAL_ADDR   0x0209E474u
+#define ITEM_TABLE_ADDR GA_ITEM_GFX_MEMBER
+#define ICON_PAL_ADDR   GA_ICON_PALETTE
 #define ICON_PAL_BYTES  0x300u
 
 typedef struct UiOwned {
@@ -87,8 +89,6 @@ static int      g_mon_pal_tried;
 static void rig_drop(void);
 static void held_drop(void);
 static void cell_pictures_drop(void);
-
-static u32 rd16(const u8 *p) { return (u32)p[0] | ((u32)p[1] << 8); }
 
 static UiOwned *make_image(u8 *rgba, int w, int h)
 {
@@ -151,7 +151,7 @@ static int read_pal16(const u8 *nclr, u32 size, u32 bank, u16 *out)
         return -1;
     }
     for (i = 0; i < 16; i++) {
-        out[i] = (u16)rd16(nclr + off + i * 2);
+        out[i] = (u16)le16(nclr + off + i * 2);
     }
     return 0;
 }
@@ -195,8 +195,8 @@ const UiImage *ui_item_icon(u16 item)
     if (tab == NULL) {
         return NULL;
     }
-    lo = rd16(tab + item * 4u);
-    hi = rd16(tab + item * 4u + 2);
+    lo = le16(tab + item * 4u);
+    hi = le16(tab + item * 4u + 2);
     chr = ui_arc_member(UI_ARC_ITEM, lo, &chr_size);
     pal = ui_arc_member(UI_ARC_ITEM, hi, &pal_size);
     o = NULL;
@@ -342,7 +342,7 @@ static int personal_forms(u16 species, u32 *first, u32 *count, int *shared)
         free(rec);
         return -1;
     }
-    *first = rd16(rec + 0x1E);
+    *first = le16(rec + 0x1E);
     *count = rec[0x20];
     *shared = (rec[0x21] >> 7) & 1;
     free(rec);

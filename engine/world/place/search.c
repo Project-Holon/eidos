@@ -1,0 +1,1052 @@
+/*
+ * engine/world/place/search.c -- where on the map a battle stands: what a place
+ * costs, and the searches for the cheapest one.
+ */
+
+#include "place.h"
+
+/* The foe's slot as this placement has it: the game's, pushed back by the
+ * row's distance (bmap_place_spec sets it before the search; one placement
+ * runs at a time, on the worker). */
+float g_bmap_foe_z = FOE_SZ_GAME;
+/* BmapPlaceSpec.no_back: a facing is "back" when it is more than about 105
+ * degrees from north (the south half and the two diagonals beside it). */
+#define BACK_COS (-0.25)
+/* the most the ground under the two Pokemon may differ (map units, a
+ * little over a tile): a leader one step up on a stage is fine; more and
+ * the levelled ground leaves one in the air or in the floor */
+#define STEP_MAX 20.0f
+/* how far (tiles) the centring looks for a wall on each side of the line */
+#define CENTRE_TILES 12
+#define N_FEAT 15          /* what place_score measures apart (g_feat) */
+/* A wild area nobody placed (BmapPlaceSpec.by_player): the search's numbers (bmap_place_spec says what each is for). */
+#define NEAR_TILES 6        /* how far from the player the battle may stand (tiles) */
+#define NEAR_DIST 6.0f      /* a tile of that distance */
+#define NEAR_TURN 18.0f     /* 45 degrees between the battle's facing and the player's (3 tiles' worth: the rule
+                               between views placed by hand weighs the facing 60 and the distance 40 over 8 tiles) */
+#define NEAR_DIAG 1.0f      /* a diagonal facing (the straight four come first) */
+#define NEAR_NUDGE 0.5f     /* 5 degrees off the compass facing found, in the fine pass */
+/* What a place itself costs in that search: place_score's measurements (g_feat) with the weights that put the 322
+ * views placed by hand in 55 wild areas near the top of the places round them (fitted on six places and tested on
+ * the seventh, each in turn: a hand-placed view ranks at a median 4.5% of the 630 places round it, 12.3% with
+ * place_score's own sum; docs/battle-backdrop.md).  The scale: a sight line hidden from the command camera is 15,
+ * as in place_score.  Then: your Pokemon and the foe off the area's own tiles, and little open ground ahead of
+ * your Pokemon (under 6 tiles) and behind it (under 4).  A measurement at 0 did not matter to the views placed by
+ * hand (the intro camera's sight, clutter away from the Pokemon). */
+static const float k_near_w[N_FEAT] = {
+    30.23f,     /* 0 the step between the two (a battle unit) */
+    152.32f,    /* 1 the two on different levels */
+    0.0f,       /* 2 a wild Pokemon out of the grass ahead */
+    30.23f,     /* 3 off the player's level (not fitted: a view placed by hand has no player; the step's weight) */
+    0.28f,      /* 4 the tiles under the Pokemon */
+    1.60f,      /* 5 behind the foe */
+    0.69f,      /* 6 off the middle of a corridor */
+    16.74f,     /* 7 the field between them */
+    0.0f,       /* 8 the camera's space */
+    3.36f,      /* 9 a triangle in a footprint */
+    15.0f,      /* 10 a sight line hidden from the command camera */
+    0.0f,       /* 11 ... from the intro camera */
+    26.65f,     /* 12 something at the command camera's lens */
+    0.0f,       /* 13 ... at the intro camera's */
+    0.0f,       /* 14 the triangles in the camera's space */
+};
+/* (These two from the fit with the places compared kept within 2 tiles of the hand-placed view.  Among all the places
+ * within 6 tiles "on the area" also says "near the view", which NEAR_DIST charges apart: that fit gave 207 and 128,
+ * and in a patch too small for both Pokemon the 207 took a view with a tree across the second foe before one with
+ * your Pokemon beside the patch, Giant Chasm A232.7.) */
+#define NEAR_OWN_OFF 129.18f    /* your Pokemon off the area's own tiles */
+#define NEAR_FOE_OFF 119.96f    /* the foe off them */
+#define NEAR_AHEAD 89.50f       /* no open tile ahead of your Pokemon (6 or more: nothing) */
+#define NEAR_BEHIND 18.06f      /* none behind it (4 or more: nothing) */
+/* The ground a Pokemon is stood on (the surface nearest the player's height) away from the game's own height of
+ * the tile under it: the tile's floor is another one, over or under that ground (a ledge over a floor that runs on
+ * under it: the Pokemon stood inside the ledge).  The weights are the step's between the two Pokemon, set by hand:
+ * the views placed by hand have it on slopes and stairs only (15 and 19 of the 322, up to 1.5 battle units, none
+ * another level), and a fit with it among the measurements gives weights of that order (27 to 76 a unit, 83 to 175
+ * for another level). */
+#define NEAR_FLOOR 30.23f       /* a battle unit between the two heights */
+#define NEAR_FLOOR_LEVEL 152.32f /* more than STEP_MAX between them: another level */
+/* The command camera's sight of more than the middle of the two Pokemon (k_more).  A double battle's place hidden:
+ * fitted as k_near_w (18 of the 322 views placed by hand have one hidden, 16.5% of the places round them).  A
+ * side of a Pokemon hidden: set by hand, a sight line's 15.  The fit gives it nothing (57 of the 322 views have one
+ * hidden with the cameras nobody moved), but a tree close to the camera lay across a Pokemon's side or the
+ * second foe in the areas nobody placed (Route 18) while every line to a middle was clear, and the views
+ * placed by hand are as near the search's choice with it as without (79% within 2 tiles and 45 degrees). */
+#define NEAR_DOUBLE 38.13f      /* a double battle's place hidden */
+#define NEAR_SIDE 15.0f         /* a side of a Pokemon hidden */
+/* The player's trainer where it seems to stand in the intro (near_sum).  Its tile and its ground: fitted as k_near_w
+ * (the trainer's place and the intro camera as nobody moved them: 81 of the 322 views placed by hand have the tile,
+ * 29% of the places round them).  A line of the intro camera's to it crossed: set by hand, a sight line's 15.  The
+ * fit gives it nothing (the views placed by hand move the intro camera), but with that camera where nobody moved it
+ * a tree close to it filled the picture's left side, where the trainer is drawn (Route 6, Route 12). */
+#define NEAR_TR_TILE 38.07f     /* on a wall, a tree, outside the map, or on water in a battle on land */
+#define NEAR_TR_FLOOR 28.38f    /* a battle unit between its ground and your Pokemon's */
+#define NEAR_TR_HIDDEN 15.0f    /* one of the intro camera's three lines to it crossed */
+
+/* The battle's spaces, in battle units: each Pokemon's footprint (a disc
+ * of SLOT_R around its slot) and the camera's space (the box the camera
+ * and its view of the Pokemon move through in ordinary moves).  Anything
+ * rising more than CLEAR_H above the ground in them is in the way. */
+#define SLOT_R   2.2f
+#define CLEAR_H  1.0f
+#define CAM_X0 -17.0f
+#define CAM_X1  17.0f
+#define CAM_Z0 -13.0f
+#define CAM_Z1  34.0f
+#define CAM_TOP 14.0f
+
+/* A map point in battle space for the placement (px, pz, angle). */
+static void to_battle(float mx, float my, float mz, float px, float pz, float gy, float ca,
+                      float sa, float k, float out[3])
+{
+    float ux = mx - px, uz = mz - pz;
+
+    out[0] = k * (ca * ux - sa * uz) + PLACE_SX;
+    out[2] = k * (sa * ux + ca * uz) + PLACE_SZ;
+    out[1] = GROUND_Y + k * (my - gy);
+}
+
+/* A double battle's four places (ov094 gBtlvMcssSlotPosDouble): the
+ * player's two at +z, the foe's two at -z (pushed back with the foe's
+ * slot); they reach about 2.5 units either side of the single's line. */
+const float k_bmap_double[4][2] = {
+    { -1.69f, 6.38f }, { 2.5f, 7.62f }, { 2.43f, -10.38f }, { -2.2f, -11.56f },
+};
+#define DOUBLE_R 1.6f
+
+static int in_slot(float x, float z)
+{
+    float ax = x - 0.5f, az = z - PLACE_SZ, fx = x - FOE_SX, fz = z - FOE_SZ;
+    int i;
+
+    if (ax * ax + az * az < SLOT_R * SLOT_R || fx * fx + fz * fz < SLOT_R * SLOT_R) {
+        return 1;
+    }
+    for (i = 0; i < 4; i++) {
+        float dx = x - k_bmap_double[i][0], dz = z - k_bmap_double[i][1] - (i >= 2 ? FOE_SZ - FOE_SZ_GAME : 0.0f);
+
+        if (dx * dx + dz * dz < DOUBLE_R * DOUBLE_R) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The battle's cameras that hold longest (battle units, read from the
+ * game's camera in battles): the command menu's and the one the intro and
+ * the send-out start from, far behind the player's side. */
+#define N_EYE 2
+static float k_eyes[N_EYE][2][3] = {
+    { { 6.7f, 6.7f, 17.3f }, { 0.0f, 2.6f, 0.0f } },
+    { { 16.7f, 7.7f, 33.3f }, { 6.0f, 4.6f, 16.0f } },
+};
+const float k_bmap_intro_eye[3] = { 16.7f, 7.7f, 33.3f };
+const float k_bmap_intro_target[3] = { 6.0f, 4.6f, 16.0f };
+/* The sight lines: from each camera to the feet, the middle and the head
+ * of each Pokemon, and the box they span. */
+#define N_SIGHT 6
+static float k_sight[N_SIGHT][3] = {
+    { 0.5f, 0.6f, 7.0f }, { 0.5f, 1.8f, 7.0f }, { 0.5f, 3.2f, 7.0f },
+    { FOE_SX, 0.6f, FOE_SZ_GAME }, { FOE_SX, 1.8f, FOE_SZ_GAME }, { FOE_SX, 3.2f, FOE_SZ_GAME },
+};
+/* More sight lines, for the search of a wild area nobody placed alone (near_sum; g_more_on: how many are tested,
+ * 0 for every other search): from the command camera to the two sides of each Pokemon, then to the four places of
+ * a double battle.  g_more: how many of the sides and of the double places something hides. */
+#define N_MORE 8
+#define MORE_HALF 1.5f          /* from a Pokemon's middle to its side (battle units) */
+#define MORE_X0 -6.0f           /* the box they span reaches further left than SIGHT_X0 */
+static float k_more[N_MORE][3];
+static int g_more_on;
+static float g_more[3];
+/* ... and from the intro camera to the player's trainer where it seems to stand (near_sum): its feet, middle and
+ * head.  g_more[2]: how many of the three something crosses. */
+#define N_TRAINER 3
+static float k_trainer[N_TRAINER][3];
+#define SIGHT_X0 -0.5f
+#define SIGHT_X1 17.5f
+#define SIGHT_Z0 -26.0f
+#define SIGHT_Z1 34.0f
+/* In front of a camera's lens: closer than LENS_NEAR along its view and
+ * inside its picture, something fills the screen. */
+#define LENS_NEAR 5.0f
+
+static int near_lens(int e, const float p[3])
+{
+    const float *eye = k_eyes[e][0], *at = k_eyes[e][1];
+    float f[3], v[3], len = 0.0f, d = 0.0f, side2 = 0.0f;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        f[i] = at[i] - eye[i];
+        len += f[i] * f[i];
+    }
+    len = sqrtf(len);
+    for (i = 0; i < 3; i++) {
+        f[i] /= len;
+        v[i] = p[i] - eye[i];
+        d += v[i] * f[i];
+    }
+    if (d < 0.3f || d > LENS_NEAR) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        float o = v[i] - f[i] * d;
+
+        side2 += o * o;
+    }
+    return side2 < 0.36f * d * d;       /* inside the picture, about */
+}
+
+/* Whether the segment a..b crosses the triangle (p0, p1, p2), strictly
+ * between its ends (Moller and Trumbore). */
+static int seg_hits_tri(const float a[3], const float b[3], const float p0[3], const float p1[3],
+                        const float p2[3])
+{
+    float d[3], e1[3], e2[3], h[3], s[3], qv[3], det, f, u, v, t;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        d[i] = b[i] - a[i];
+        e1[i] = p1[i] - p0[i];
+        e2[i] = p2[i] - p0[i];
+    }
+    h[0] = d[1] * e2[2] - d[2] * e2[1];
+    h[1] = d[2] * e2[0] - d[0] * e2[2];
+    h[2] = d[0] * e2[1] - d[1] * e2[0];
+    det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+    if (fabsf(det) < 1e-6f) {
+        return 0;
+    }
+    f = 1.0f / det;
+    for (i = 0; i < 3; i++) {
+        s[i] = a[i] - p0[i];
+    }
+    u = f * (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]);
+    if (u < 0.0f || u > 1.0f) {
+        return 0;
+    }
+    qv[0] = s[1] * e1[2] - s[2] * e1[1];
+    qv[1] = s[2] * e1[0] - s[0] * e1[2];
+    qv[2] = s[0] * e1[1] - s[1] * e1[0];
+    v = f * (d[0] * qv[0] + d[1] * qv[1] + d[2] * qv[2]);
+    if (v < 0.0f || u + v > 1.0f) {
+        return 0;
+    }
+    t = f * (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]);
+    return t > 0.02f && t < 0.97f;
+}
+
+/* A map point for a battle point under the placement (px, pz, angle, k):
+ * to_battle inverted. */
+static void to_map(float bx, float bz, float px, float pz, float ca, float sa, float k, float *mx,
+                   float *mz)
+{
+    float x = (bx - PLACE_SX) / k, z = (bz - PLACE_SZ) / k;
+
+    *mx = px + ca * x + sa * z;
+    *mz = pz - sa * x + ca * z;
+}
+
+/* What a walk-grid tile costs: under a Pokemon, on the field between the
+ * two, in the camera's space near the Pokemon and further out.  Open floor
+ * is free; a blocked tile (a wall, a table, a tree, a rock) costs; a tile
+ * outside the map (beyond a room's walls) costs most.  Water is open for a
+ * battle on water and nearly so for the camera.  `home` is the player's own
+ * tile: on a map without a walk grid (rail maps) no tile has data, and none
+ * costs. */
+enum { AT_SLOT, AT_FIELD, AT_NEAR, AT_FAR };
+
+static float tile_cost(int cls, int where, int home)
+{
+    static const float cost[4][4] = {
+        /*            NONE   BLOCKED WATER  OPEN */
+        /* slot  */ { 40.0f, 30.0f,  8.0f,  0.0f },
+        /* field */ { 8.0f,  4.0f,   1.5f,  0.0f },
+        /* near  */ { 1.0f,  0.4f,   0.0f,  0.0f },
+        /* far   */ { 1.0f,  0.4f,   0.0f,  0.0f },
+    };
+
+    if ((cls == BMAP_TILE_WATER && home == BMAP_TILE_WATER) || (cls == BMAP_TILE_NONE && home == BMAP_TILE_NONE)) {
+        return 0.0f;    /* a battle on water; a map with no walk grid (rails) */
+    }
+    return cost[where][cls];
+}
+
+/* Tests (BMAP_PLACE_LOG): the running score after each part of place_score,
+ * printed with BMAP_PLACE_LOG for a spot used as given */
+static float g_part[7];
+/* ... and what it measured, each apart (research, BMAP_NEAR_DUMP): 0 the step between the two (battle units),
+ * 1 the two on different levels, 2 a wild Pokemon out of the grass ahead, 3 off the player's level, 4 the tiles
+ * under the Pokemon, 5 behind the foe, 6 off the middle of a corridor, 7 the field between them, 8 the camera's
+ * space, 9 triangles in a footprint, 10 and 11 sight lines hidden from the command and the intro camera, 12 and
+ * 13 something at their lenses, 14 the triangles in the camera's space (capped). */
+static float g_feat[N_FEAT];
+
+/* How much is in the way for one placement (lower is better):
+ *   - the game's walk grid under each Pokemon, on the field between them and
+ *     over the camera's space (the camera's share is a fraction, so a larger
+ *     scale, which covers fewer tiles, gains nothing by it);
+ *   - triangles rising out of the ground in a Pokemon's footprint (a tree,
+ *     a sign), between the camera and the Pokemon (nothing is left out of
+ *     the view: what stands there hides the battle) and, a little, in the
+ *     rest of the camera's space;
+ *   - a slope or a step between the two Pokemon, and the own Pokemon's
+ *     ground away from the player's own. */
+static float place_score(const BmapScene *s, const unsigned char *grass, float px, float pz,
+                         double a, float k, float gp, int home)
+{
+    float ca = (float)cos(a), sa = (float)sin(a);
+    float g0, g1, ox, oz, fx, fz, score = 0.0f, tris = 0.0f, near2, step;
+    float bad = 0.0f, wsum = 0.0f, bx, bz;
+    unsigned char hidden[N_EYE][N_SIGHT] = { { 0 } }, lens[N_EYE] = { 0 }, more[N_MORE] = { 0 }, tr[N_TRAINER] = { 0 };
+    unsigned i, j;
+    int q;
+
+    to_map(0.5f, PLACE_SZ, px, pz, ca, sa, k, &ox, &oz);
+    to_map(FOE_SX, FOE_SZ, px, pz, ca, sa, k, &fx, &fz);
+    g0 = bmap_ground_y(s, ox, oz);
+    g1 = bmap_ground_y(s, fx, fz);
+    memset(g_feat, 0, sizeof g_feat);
+    g_feat[0] = fabsf(g1 - g0) * k;
+    g_feat[1] = fabsf(g1 - g0) > STEP_MAX ? 1.0f : 0.0f;
+    g_feat[2] = bmap_tile_encounter(s, px, pz) && !bmap_tile_encounter(s, fx, fz) ? 1.0f : 0.0f;
+    g_feat[3] = fabsf(g0 - gp) * k;
+    score += 4.0f * fabsf(g1 - g0) * k;                 /* a slope or a step */
+    if (fabsf(g1 - g0) > STEP_MAX) {
+        score += 60.0f;     /* the two on different levels: one floats or sinks */
+    }
+    if (bmap_tile_encounter(s, px, pz) && !bmap_tile_encounter(s, fx, fz)) {
+        score += 3.0f;      /* a wild Pokemon comes out of the grass ahead      */
+    }
+    score += 2.0f * fabsf(g0 - gp) * k;                 /* off the player's level */
+    g_part[0] = score;
+    /* the footprints: the centre and four points around it */
+    for (q = 0; q < 5; q++) {
+        static const float o[5][2] = { { 0, 0 }, { 0.7f, 0 }, { -0.7f, 0 }, { 0, 0.7f }, { 0, -0.7f } };
+        float mx, mz;
+
+        to_map(0.5f + o[q][0] * SLOT_R, PLACE_SZ + o[q][1] * SLOT_R, px, pz, ca, sa, k, &mx, &mz);
+        score += tile_cost(bmap_tile(s, mx, mz), AT_SLOT, home) * (q == 0 ? 1.0f : 0.5f);
+        to_map(FOE_SX + o[q][0] * SLOT_R, FOE_SZ + o[q][1] * SLOT_R, px, pz, ca, sa, k, &mx, &mz);
+        score += tile_cost(bmap_tile(s, mx, mz), AT_SLOT, home) * (q == 0 ? 1.0f : 0.5f);
+    }
+    /* a double battle's four places: half the weight (most battles are
+     * single), but a wall there shows in every double battle here */
+    for (q = 0; q < 4; q++) {
+        float mx, mz;
+
+        to_map(k_bmap_double[q][0], k_bmap_double[q][1] + (q >= 2 ? FOE_SZ - FOE_SZ_GAME : 0.0f), px, pz, ca, sa, k, &mx, &mz);
+        score += 0.5f * tile_cost(bmap_tile(s, mx, mz), AT_SLOT, home);
+    }
+    g_part[1] = score;
+    g_feat[4] = g_part[1] - g_part[0];
+    /* the space behind the foe: the backdrop of the usual view, a wall right
+     * behind it costs most */
+    for (q = 0; q < 3; q++) {
+        static const float bzq[3] = { -13.0f, -17.0f, -21.0f }, wq[3] = { 1.5f, 0.75f, 0.4f };
+        float mx, mz;
+
+        to_map(FOE_SX, bzq[q] + FOE_SZ - FOE_SZ_GAME, px, pz, ca, sa, k, &mx, &mz);
+        score += wq[q] * tile_cost(bmap_tile(s, mx, mz), AT_FIELD, home);
+    }
+    g_part[2] = score;
+    g_feat[5] = g_part[2] - g_part[1];
+    /* In a room or a corridor (walls on both sides of the battle line), the
+     * line runs down the middle: at the own slot, the foe's slot and
+     * between them, the floor reaching left and right of the line should
+     * be the same.  Open on a side (outdoors), there is no middle. */
+    for (q = 0; q < 3; q++) {
+        const float lz[3] = { PLACE_SZ, 0.5f * (PLACE_SZ + FOE_SZ), FOE_SZ };
+        static const float lx[3] = { 0.5f, 0.4f, FOE_SX };
+        int side, reach_t[2];
+
+        for (side = 0; side < 2; side++) {
+            int d;
+
+            reach_t[side] = -1;
+            for (d = 1; d <= CENTRE_TILES; d++) {
+                float mx, mz;
+                int t;
+
+                to_map(lx[q] + (side ? 1.0f : -1.0f) * (float)d * 16.0f * k, lz[q], px, pz, ca, sa, k, &mx,
+                       &mz);
+                t = bmap_tile(s, mx, mz);
+                if (t == BMAP_TILE_BLOCKED || (t == BMAP_TILE_NONE && home != BMAP_TILE_NONE)) {
+                    reach_t[side] = d;
+                    break;
+                }
+            }
+        }
+        if (reach_t[0] > 0 && reach_t[1] > 0) {
+            score += 1.5f * (float)abs(reach_t[0] - reach_t[1]);
+        }
+    }
+    g_part[3] = score;
+    g_feat[6] = g_part[3] - g_part[2];
+    /* the field between them */
+    for (q = 1; q < 8; q++) {
+        float t = (float)q / 8.0f, mx, mz;
+
+        to_map(0.5f + (FOE_SX - 0.5f) * t, PLACE_SZ + (FOE_SZ - PLACE_SZ) * t, px, pz, ca, sa, k, &mx, &mz);
+        score += tile_cost(bmap_tile(s, mx, mz), AT_FIELD, home);
+    }
+    g_part[4] = score;
+    g_feat[7] = g_part[4] - g_part[3];
+    /* the camera's space, one sample a tile */
+    step = 16.0f * k;
+    for (bz = CAM_Z0 + 0.5f * step; bz < CAM_Z1; bz += step) {
+        for (bx = CAM_X0 + 0.5f * step; bx < CAM_X1; bx += step) {
+            int nearby = bx > -10.0f && bx < 10.0f && bz < 14.0f;
+            float w = nearby ? 1.0f : 0.3f, mx, mz;
+
+            to_map(bx, bz, px, pz, ca, sa, k, &mx, &mz);
+            bad += w * tile_cost(bmap_tile(s, mx, mz), nearby ? AT_NEAR : AT_FAR, home);
+            wsum += w;
+        }
+    }
+    if (wsum > 0.0f) {
+        score += 30.0f * bad / wsum;
+    }
+    g_part[5] = score;
+    g_feat[8] = g_part[5] - g_part[4];
+    /* what rises out of the ground */
+    near2 = (40.0f / k) * (40.0f / k);
+    for (i = 0; i < s->nd; i++) {
+        const BmapDraw *d = &s->d[i];
+
+        if (d->far || d->count == 0 || (grass != NULL && grass[i]) || d->first + d->count > s->nv) {
+            continue;
+        }
+        if ((s->v[d->first].obj & 0x80000000u) && (s->v[d->first + d->count - 3u].obj & 0x80000000u)) {
+            /* research: a draw of completed bodies' faces, passed over as a whole (the search runs this loop
+             * for every spot and angle it tries: face by face, thousands of faces a rock made it ten times
+             * slower, and the battle's map came on screen a second late) */
+            continue;
+        }
+        for (j = d->first; j + 2 < d->first + d->count; j += 3) {
+            const BmapVertex *v = &s->v[j];
+            float p[3][3], lo[3], hi[3];
+
+            if ((v->x - px) * (v->x - px) + (v->z - pz) * (v->z - pz) > near2) {
+                continue;
+            }
+            if (v->obj & 0x80000000u) {
+                /* research: a completed body's small faces (thousands a rock) are not weighed one by one;
+                 * the search does not see such a body yet (to do: a stand-in of a few faces) */
+                continue;
+            }
+            {
+                /* a floor (a stage, a raised walkway) is ground to stand on,
+                 * not something in the way, however high it is */
+                float ux = v[1].x - v[0].x, uy = v[1].y - v[0].y, uz = v[1].z - v[0].z;
+                float wx = v[2].x - v[0].x, wy = v[2].y - v[0].y, wz = v[2].z - v[0].z;
+                float nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+
+                if (ny * ny > 0.5f * (nx * nx + ny * ny + nz * nz)) {
+                    continue;
+                }
+            }
+            for (q = 0; q < 3; q++) {
+                to_battle(v[q].x, v[q].y, v[q].z, px, pz, g0, ca, sa, k, p[q]);
+            }
+            for (q = 0; q < 3; q++) {
+                lo[q] = place_minf(p[0][q], place_minf(p[1][q], p[2][q]));
+                hi[q] = place_maxf(p[0][q], place_maxf(p[1][q], p[2][q]));
+            }
+            if (hi[1] < GROUND_Y + CLEAR_H || lo[1] > GROUND_Y + CAM_TOP) {
+                continue;               /* the ground, or high above        */
+            }
+            if (hi[0] < CAM_X0 || lo[0] > CAM_X1 || hi[2] < CAM_Z0 || lo[2] > CAM_Z1) {
+                continue;
+            }
+            for (q = 0; q < 3; q++) {
+                if (in_slot(p[q][0], p[q][2])) {
+                    score += 20.0f;     /* in a Pokemon's footprint         */
+                    g_feat[9] += 1.0f;
+                    if (getenv("BMAP_FOOT_LOG")) fprintf(stderr, "foot obj %u draw %u map (%.0f %.0f %.0f) battle (%.1f %.1f %.1f)-(%.1f %.1f)\n", v->obj, i, v->x, v->y, v->z, lo[0], lo[1], lo[2], hi[1], hi[2]); /*DBG*/
+                    break;
+                }
+            }
+            tris += 0.03f;
+            /* the camera's sight of each Pokemon: whatever crosses a line from
+             * the camera to its feet, middle or head hides it (a wall near
+             * the camera hides the foe however far from the foe it stands) */
+            if (lo[2] < SIGHT_Z1 && hi[2] > SIGHT_Z0 && lo[0] < SIGHT_X1 && hi[0] > SIGHT_X0) {
+                int e;
+
+                for (e = 0; e < N_EYE; e++) {
+                    for (q = 0; q < N_SIGHT; q++) {
+                        if (!hidden[e][q] && seg_hits_tri(k_eyes[e][0], k_sight[q], p[0], p[1], p[2])) {
+                            hidden[e][q] = 1;
+                        }
+                    }
+                    if (!lens[e] && (near_lens(e, p[0]) || near_lens(e, p[1]) || near_lens(e, p[2]))) {
+                        lens[e] = 1;
+                    }
+                }
+            }
+            if (g_more_on > 0 && lo[2] < SIGHT_Z1 && hi[2] > SIGHT_Z0 && lo[0] < SIGHT_X1 && hi[0] > MORE_X0) {
+                for (q = 0; q < g_more_on; q++) {
+                    if (!more[q] && seg_hits_tri(k_eyes[0][0], k_more[q], p[0], p[1], p[2])) {
+                        more[q] = 1;
+                    }
+                }
+                for (q = 0; q < N_TRAINER; q++) {
+                    if (!tr[q] && seg_hits_tri(k_eyes[1][0], k_trainer[q], p[0], p[1], p[2])) {
+                        tr[q] = 1;
+                    }
+                }
+            }
+        }
+    }
+    g_more[0] = (float)(more[0] + more[1] + more[2] + more[3]);
+    g_more[1] = (float)(more[4] + more[5] + more[6] + more[7]);
+    g_more[2] = (float)(tr[0] + tr[1] + tr[2]);
+    for (q = 0; q < N_SIGHT; q++) {
+        score += hidden[0][q] ? 15.0f : 0.0f;   /* the command camera: most of the battle */
+        score += hidden[1][q] ? 6.0f : 0.0f;
+        g_feat[10] += hidden[0][q] ? 1.0f : 0.0f;
+        g_feat[11] += hidden[1][q] ? 1.0f : 0.0f;
+    }
+    g_feat[12] = lens[0] ? 1.0f : 0.0f;
+    g_feat[13] = lens[1] ? 1.0f : 0.0f;
+    g_feat[14] = place_minf(tris, 40.0f);
+    score += lens[0] ? 30.0f : 0.0f;
+    score += lens[1] ? 20.0f : 0.0f;
+    g_part[6] = place_minf(tris, 40.0f);
+    return score + place_minf(tris, 40.0f);
+}
+
+static FILE *g_near_dump;       /* (research, BMAP_NEAR_DUMP) */
+/* What near_sum measured last beside g_feat: the distance from the player (tiles), the turn from the player's
+ * facing (45-degree steps), your Pokemon and the foe off the area's own tiles, the open tiles ahead and behind,
+ * the ground under your Pokemon and under the foe off its tile's own height (battle units), and how many of the
+ * Pokemon's sides and of a double battle's places are hidden from the command camera (g_more), then the player's
+ * trainer where it seems to stand in the intro: on a tile it cannot stand on (0 or 1), its ground away from your
+ * Pokemon's (battle units) and how many of the intro camera's three lines to it something crosses. */
+#define N_NEAR_M 13
+static float g_near_m[N_NEAR_M];
+static float g_near_took[N_FEAT + N_NEAR_M];    /* ... and all of it at the place the last search took */
+static int g_near_took_n;
+static int g_near_case;
+
+/* A candidate of the search by the player: its place, its compass facing (0 to 7), its turn in the plain order of the
+ * search, and the least it can cost (its distance and its turn from the player's: near_sum's other parts are 0 or
+ * more). */
+typedef struct NearCand {
+    float x, z, lb;
+    int n, ix;
+} NearCand;
+
+static int near_cand_cmp(const void *a, const void *b)
+{
+    const NearCand *p = (const NearCand *)a, *q = (const NearCand *)b;
+
+    if (p->lb != q->lb) {
+        return p->lb < q->lb ? -1 : 1;
+    }
+    return p->ix - q->ix;
+}
+
+/* BmapPlaceSpec.by_player: what a place costs: the place itself (k_near_w on place_score's measurements, a Pokemon off
+ * the area's own tiles, the open ground ahead and behind), its distance from the player and the turn from the
+ * player's facing.  wild: the area has wild tiles (water has none: its rectangle alone).  w: NEAR_DIST, NEAR_TURN. */
+static float near_sum(const BmapScene *s, const unsigned char *grass, const BmapPlaceSpec *sp, int wild, float x, float z,
+                      double an, float k, float gp, int home, const float w[2])
+{
+    const double pi = 3.14159265358979323846;
+    const double a_player = (double)(sp->facing & 0xFFFFu) * 2.0 * pi / 65536.0;
+    const double da = fabs(fmod(an - a_player + 5.0 * pi, 2.0 * pi) - pi);      /* 0 to pi */
+    const float cca = (float)cos(an), csa = (float)sin(an);
+    const float dist = sqrtf((x - sp->px) * (x - sp->px) + (z - sp->pz) * (z - sp->pz)) / 16.0f;
+    float ox, oz, fx, fz, sc = 0.0f, off[2] = { 0.0f, 0.0f }, tgx, tgz, tmx, tmz, tr_tile, tr_floor;
+    int i, on_o, on_f, run[2] = { 0, 0 }, side;
+
+    to_map(0.5f, PLACE_SZ, x, z, cca, csa, k, &ox, &oz);
+    to_map(FOE_SX, FOE_SZ, x, z, cca, csa, k, &fx, &fz);
+    /* the sides of the two Pokemon, and a double battle's four places (as place_score's own double places) */
+    for (i = 0; i < 4; i++) {
+        k_more[i][0] = (i < 2 ? 0.5f : FOE_SX) + ((i & 1) ? MORE_HALF : -MORE_HALF);
+        k_more[i][1] = 1.8f;
+        k_more[i][2] = i < 2 ? PLACE_SZ : FOE_SZ;
+        k_more[4 + i][0] = k_bmap_double[i][0];
+        k_more[4 + i][1] = 1.8f;
+        k_more[4 + i][2] = k_bmap_double[i][1] + (i >= 2 ? FOE_SZ - FOE_SZ_GAME : 0.0f);
+    }
+    {
+        /* The player's trainer.  The intro draws it at the send-out's point with the place's offsets on it
+         * (sdk/battle_view.c, own_trainer_point: right, up, back), under the ground before the camera and over
+         * the map: it seems to stand where the intro camera's line through that point meets the ground. */
+        const float *eye = k_eyes[1][0];
+        const float tx = -15.0f + sp->trainer_own[0], ty = -11.0f + sp->trainer_own[1], tz = 0.0f - sp->trainer_own[2];
+        const float t = eye[1] - ty > 0.01f ? (eye[1] - GROUND_Y) / (eye[1] - ty) : 1.0f;
+        static const float up[N_TRAINER] = { 0.6f, 1.8f, 3.2f };
+
+        tgx = eye[0] + t * (tx - eye[0]);
+        tgz = eye[2] + t * (tz - eye[2]);
+        for (i = 0; i < N_TRAINER; i++) {
+            k_trainer[i][0] = tgx;
+            k_trainer[i][1] = up[i];
+            k_trainer[i][2] = tgz;
+        }
+        to_map(tgx, tgz, x, z, cca, csa, k, &tmx, &tmz);
+    }
+    g_more_on = g_bmap_place_doubles == 1 ? 8 : 4;
+    (void)place_score(s, grass, x, z, an, k, gp, home);     /* (for g_feat and g_more) */
+    g_more_on = 0;
+    {
+        /* its tile: a wall, a tree or outside the map; water for a battle on land.  Its ground against your
+         * Pokemon's (battle units): a ledge or a drop behind the battle */
+        const int cls = bmap_tile(s, tmx, tmz);
+
+        tr_tile = cls == BMAP_TILE_BLOCKED || (cls == BMAP_TILE_NONE && home != BMAP_TILE_NONE)
+                  || (cls == BMAP_TILE_WATER && home != BMAP_TILE_WATER) ? 1.0f : 0.0f;
+        tr_floor = fabsf(bmap_ground_y(s, tmx, tmz) - bmap_ground_y(s, ox, oz)) * k;
+    }
+    on_o = ox >= sp->area[0] && ox <= sp->area[2] && oz >= sp->area[1] && oz <= sp->area[3] && (!wild || bmap_tile_encounter(s, ox, oz));
+    on_f = fx >= sp->area[0] && fx <= sp->area[2] && fz >= sp->area[1] && fz <= sp->area[3] && (!wild || bmap_tile_encounter(s, fx, fz));
+    /* the ground under each Pokemon against the game's own height of its tile (a tile with no height: nothing;
+     * water: nothing, the water's surface is no tile's floor and lies off it the same everywhere) */
+    for (side = 0; side < 2; side++) {
+        float ty;
+
+        if (bmap_tile(s, side ? fx : ox, side ? fz : oz) != BMAP_TILE_WATER
+            && bmap_tile_height(s, side ? fx : ox, side ? fz : oz, &ty)) {
+            off[side] = fabsf(bmap_ground_y(s, side ? fx : ox, side ? fz : oz) - ty);
+        }
+    }
+    /* the open tiles straight ahead of your Pokemon (toward the foe and on) and straight behind it, up to 12 */
+    for (side = 0; side < 2; side++) {
+        for (i = 1; i <= 12; i++) {
+            float mx, mz;
+            int t;
+
+            to_map(0.5f, PLACE_SZ + (side ? 1.0f : -1.0f) * (float)i * 16.0f * k, x, z, cca, csa, k, &mx, &mz);
+            t = bmap_tile(s, mx, mz);
+            if (t == BMAP_TILE_BLOCKED || (t == BMAP_TILE_NONE && home != BMAP_TILE_NONE)) {
+                break;
+            }
+            run[side] = i;
+        }
+    }
+    if (g_near_dump != NULL) {
+        /* (research) the case, the place and facing, what place_score measured, the distance (tiles) and the turn
+         * (45-degree steps) from the player, each Pokemon off the area, and the open tiles ahead and behind */
+        fprintf(g_near_dump, "%d %.0f %.0f %.4f", g_near_case, x, z, an);
+        for (i = 0; i < N_FEAT; i++) {
+            fprintf(g_near_dump, " %.3f", g_feat[i]);
+        }
+        fprintf(g_near_dump, " %.3f %.3f %d %d %d %d %.3f %.3f %.0f %.0f %.0f %.3f %.0f\n", dist, da / (pi / 4.0), !on_o, !on_f,
+                run[0], run[1], off[0] * k, off[1] * k, g_more[0], g_more[1], tr_tile, tr_floor, g_more[2]);
+    }
+    g_near_m[0] = dist;
+    g_near_m[1] = (float)(da / (pi / 4.0));
+    g_near_m[2] = (float)!on_o;
+    g_near_m[3] = (float)!on_f;
+    g_near_m[4] = (float)run[0];
+    g_near_m[5] = (float)run[1];
+    g_near_m[6] = off[0] * k;
+    g_near_m[7] = off[1] * k;
+    g_near_m[8] = g_more[0];
+    g_near_m[9] = g_more[1];
+    g_near_m[10] = tr_tile;
+    g_near_m[11] = tr_floor;
+    g_near_m[12] = g_more[2];
+    for (i = 0; i < N_FEAT; i++) {
+        sc += k_near_w[i] * g_feat[i];
+    }
+    sc += on_o ? 0.0f : NEAR_OWN_OFF;
+    sc += on_f ? 0.0f : NEAR_FOE_OFF;
+    sc += run[0] < 6 ? NEAR_AHEAD * (float)(6 - run[0]) / 6.0f : 0.0f;
+    sc += run[1] < 4 ? NEAR_BEHIND * (float)(4 - run[1]) / 4.0f : 0.0f;
+    for (side = 0; side < 2; side++) {
+        sc += NEAR_FLOOR * off[side] * k + (off[side] > STEP_MAX ? NEAR_FLOOR_LEVEL : 0.0f);
+    }
+    sc += NEAR_SIDE * g_more[0] + NEAR_DOUBLE * g_more[1];
+    sc += NEAR_TR_TILE * tr_tile + NEAR_TR_FLOOR * tr_floor + NEAR_TR_HIDDEN * g_more[2];
+    return sc + w[0] * dist + w[1] * (float)(da / (pi / 4.0));
+}
+
+int bmap_place_near_measured(float *out, int n)
+{
+    int i;
+
+    for (i = 0; i < n && i < g_near_took_n; i++) {
+        out[i] = g_near_took[i];
+    }
+    return g_near_took_n;
+}
+
+/* What a search looks over, and from where. */
+typedef struct {
+    BmapScene *s;
+    const unsigned char *grass;     /* the scene's grass (BmapScene.prep); NULL when its memory ran out */
+    const BmapPlaceSpec *sp;
+    float px, pz, gp;               /* the start (map units) and the ground there    */
+    double a;                       /* the facing (radians)                          */
+    float k;                        /* battle units per map unit                     */
+    int home;                       /* the start's tile                              */
+    int turn, no_back;              /* the spec's, or none (BMAP_FREE_ANGLE)          */
+    int free_angle;
+} Search;
+
+#define PLACE_NONE 1e30f            /* no spot found yet                              */
+#define PLACE_PI 3.14159265358979323846
+
+/* Does the area of the spec hold a tile where wild Pokemon appear?  (Water has none: its rectangle alone counts.) */
+static int area_wild(const Search *q)
+{
+    const float *area = q->sp->area;
+    float x, z;
+
+    for (z = area[1] + 8.0f; z < area[3]; z += 16.0f) {
+        for (x = area[0] + 8.0f; x < area[2]; x += 16.0f) {
+            if (bmap_tile_encounter(q->s, x, z) != 0) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* The battle by the start.  Every tile within `reach` of it, the facing and
+ * up to `turn` 45-degree steps either side of it (the foe is where the
+ * player looks, never beside or behind them).  The world keeps one scale
+ * everywhere: a room is not shown larger, so the floor around the battle
+ * stays in view.  The lowest place_score wins; distance and turning each
+ * cost a little, so the start wins whenever it is as good.  With reach < 0
+ * the start and facing are used as given.  When no tile within reach can
+ * hold the battle (the start in a tree or on a wall, a trainer's row turned
+ * round to look away from the field camera), the reach grows a tile at a
+ * time, up to 6 more, until one can: the battle was left standing in the
+ * tree.  Where even that finds none (ground the game's tiles close off in
+ * this season: Dragonspiral Tower's garden outside winter), the closed tiles
+ * within the row's own reach are scored as the open ones are. */
+static Spot search_start(const Search *q)
+{
+    const BmapPlaceSpec *sp = q->sp;
+    const int reach0 = sp->reach;
+    Spot best = { q->px, q->pz, q->a, PLACE_NONE };
+    int closed, reach, dx, dz, n;
+
+    if (reach0 < 0) {
+        best.cost = place_score(q->s, q->grass, q->px, q->pz, q->a, q->k, q->gp, q->home);
+    }
+    for (closed = 0; closed < 2 && best.cost > 1e29f; closed++)
+    for (reach = reach0; reach >= 0 && reach <= reach0 + (closed ? 0 : 6) && best.cost > 1e29f; reach++)
+    for (dz = -reach; dz <= reach; dz++) {
+        for (dx = -reach; dx <= reach; dx++) {
+            const float dist = sqrtf((float)(dx * dx + dz * dz));
+
+            if (dist > (float)reach + 0.5f) {
+                continue;
+            }
+            for (n = 0; n <= 2 * q->turn && n < 8; n++) {
+                const double an = q->a + (double)((n + 1) / 2) * ((n & 1) ? 1.0 : -1.0) * PLACE_PI / 4.0;
+                const float cx = q->px + (float)dx * 16.0f, cz = q->pz + (float)dz * 16.0f;
+                float sc;
+
+                if (q->no_back && cos(an) < BACK_COS) {
+                    continue;           /* a turn toward the field camera */
+                }
+                if (!closed && bmap_tile(q->s, cx, cz) == BMAP_TILE_BLOCKED) {
+                    continue;           /* never on a wall or a table */
+                }
+                if (sp->has_rect && (cx < sp->x0 || cx > sp->x1 || cz < sp->z0 || cz > sp->z1)) {
+                    continue;
+                }
+                sc = place_score(q->s, q->grass, cx, cz, an, q->k, q->gp, q->home)
+                     + 0.8f * dist + 0.6f * (float)((n + 1) / 2);
+                if (sc < best.cost) {
+                    best.x = cx;
+                    best.z = cz;
+                    best.a = an;
+                    best.cost = sc;
+                }
+            }
+        }
+    }
+    return best;
+}
+
+/* Research (BMAP_NEAR_DUMP): every candidate's measurements, the player's own spot and facing first. */
+static void near_dump_begin(const Search *q, int wild, const float w[2])
+{
+    if (getenv("BMAP_NEAR_DUMP") == NULL) {
+        return;
+    }
+    if (g_near_dump == NULL) {
+        g_near_dump = fopen(getenv("BMAP_NEAR_DUMP"), "w");
+    }
+    g_near_case++;
+    if (g_near_dump != NULL) {
+        fprintf(g_near_dump, "# case %d\n", g_near_case);
+        (void)near_sum(q->s, q->grass, q->sp, wild, q->sp->px, q->sp->pz,
+                       (double)(q->sp->facing & 0xFFFFu) * 2.0 * PLACE_PI / 65536.0, q->k, q->gp, q->home, w);
+    }
+}
+
+/* A wild area nobody placed or checked.  The battle stays by the player and looks the player's way,
+ * as the views placed by hand do (the game picks the hand-placed view nearest the player's place and
+ * facing).  Every open tile within NEAR_TILES of the player is tried with each of the eight compass
+ * facings; the lowest sum wins (near_sum):
+ *   - the place's own cost, with the weights fitted to the views placed by hand (k_near_w: level
+ *     ground between the two, open ground between and ahead, a clear command camera, both on the
+ *     area's own tiles);
+ *   - NEAR_DIST a tile from the player;
+ *   - NEAR_TURN for each 45 degrees between the battle's facing and the player's (so the battle
+ *     turns only where the player's own way is walled in or hidden);
+ *   - NEAR_DIAG for a diagonal facing.
+ * Then the fine pass: that facing turned by up to 20 degrees either way in steps of 5, each step
+ * costing NEAR_NUDGE, so the facing leaves the compass only where that clears the picture.
+ * (Before, every spot of the area's whole rectangle and 6 tiles round it was tried and the lowest
+ * score won wherever the player stood and looked: a route's battle showed a place 10 or 30 tiles
+ * away, turned another way, and always the same one.)
+ * Every facing is tried, the one toward the field camera too (no_back is for the search of a
+ * trainer's row): the views placed by hand face south 27% of the time, where the player does. */
+static void search_near(const Search *q, Spot *best)
+{
+    const BmapPlaceSpec *sp = q->sp;
+    const double a_player = (double)(sp->facing & 0xFFFFu) * 2.0 * PLACE_PI / 65536.0;
+    const int wild = area_wild(q);
+    int near_tiles = NEAR_TILES, found = 0, side, dx, dz, n, nc = 0, c, best_ix = -1;
+    float w_diag = NEAR_DIAG, w_nudge = NEAR_NUDGE, diag;
+    float w[2] = { NEAR_DIST, NEAR_TURN };
+    Spot spot = { sp->px, sp->pz, q->a, PLACE_NONE };
+    const char *e = getenv("BMAP_NEAR");    /* (research: tiles,per tile,per turn,diagonal,nudge) */
+    NearCand *cand;
+    double a_compass;
+    FILE *dump;
+
+    if (e != NULL) {
+        (void)sscanf(e, "%d,%f,%f,%f,%f", &near_tiles, &w[0], &w[1], &w_diag, &w_nudge);
+    }
+    near_dump_begin(q, wild, w);
+
+    /* The candidates in order of what their distance and turn alone cost (near_cand): a place's own
+     * cost is never below 0, so once that alone is more than the best sum found, no later candidate
+     * can win, and the rest are not measured.  The result is the one trying every candidate gives: an
+     * equal sum goes to the candidate first in the plain order (rows of z, then x, then facing).
+     * A research dump measures every one. */
+    side = 2 * near_tiles + 1;
+    cand = (NearCand *)malloc((size_t)side * (size_t)side * 8u * sizeof(NearCand));
+    for (dz = -near_tiles; cand != NULL && dz <= near_tiles; dz++) {
+        for (dx = -near_tiles; dx <= near_tiles; dx++) {
+            float x, z, dist;
+
+            if (sqrtf((float)(dx * dx + dz * dz)) > (float)near_tiles + 0.5f) {
+                continue;
+            }
+            x = sp->px + (float)dx * 16.0f;
+            z = sp->pz + (float)dz * 16.0f;
+            if (bmap_tile(q->s, x, z) == BMAP_TILE_BLOCKED) {
+                continue;
+            }
+            dist = sqrtf((x - sp->px) * (x - sp->px) + (z - sp->pz) * (z - sp->pz)) / 16.0f;
+            for (n = 0; n < 8; n++) {
+                const double an = (double)n * PLACE_PI / 4.0;
+                const double da = fabs(fmod(an - a_player + 5.0 * PLACE_PI, 2.0 * PLACE_PI) - PLACE_PI);
+
+                cand[nc].x = x;
+                cand[nc].z = z;
+                cand[nc].n = n;
+                cand[nc].ix = nc;
+                cand[nc].lb = w[0] * dist + w[1] * (float)(da / (PLACE_PI / 4.0)) + ((n & 1) ? w_diag : 0.0f);
+                nc++;
+            }
+        }
+    }
+    if (cand != NULL && g_near_dump == NULL) {
+        qsort(cand, (size_t)nc, sizeof *cand, near_cand_cmp);
+    }
+    for (c = 0; c < nc; c++) {
+        const double an = (double)cand[c].n * PLACE_PI / 4.0;
+        float sc;
+
+        if (g_near_dump == NULL && best_ix >= 0 && cand[c].lb > spot.cost + 1e-3f + 1e-6f * spot.cost) {
+            break;          /* (a margin for the sum's rounding: never a candidate that could win) */
+        }
+        sc = near_sum(q->s, q->grass, sp, wild, cand[c].x, cand[c].z, an, q->k, q->gp, q->home, w)
+             + ((cand[c].n & 1) ? w_diag : 0.0f);
+        if (sc < spot.cost || (sc == spot.cost && best_ix >= 0 && cand[c].ix < best_ix)) {
+            spot.cost = sc;
+            spot.x = cand[c].x;
+            spot.z = cand[c].z;
+            spot.a = an;
+            best_ix = cand[c].ix;
+            found = 1 + (cand[c].n & 1);
+        }
+    }
+    free(cand);
+    if (!found) {
+        return;
+    }
+
+    /* the fine pass */
+    a_compass = spot.a;
+    diag = found == 2 ? w_diag : 0.0f;
+    for (n = -4; n <= 4; n++) {
+        const double an = a_compass + (double)n * PLACE_PI / 36.0;
+        float sc;
+
+        if (n == 0) {
+            continue;
+        }
+        sc = near_sum(q->s, q->grass, sp, wild, spot.x, spot.z, an, q->k, q->gp, q->home, w) + diag + w_nudge * (float)abs(n);
+        if (sc < spot.cost) {
+            spot.cost = sc;
+            spot.a = an;
+        }
+    }
+    *best = spot;
+    /* (for bmap_place_near_measured: the place taken, measured once more, out of the dump) */
+    dump = g_near_dump;
+    g_near_dump = NULL;
+    (void)near_sum(q->s, q->grass, sp, wild, spot.x, spot.z, spot.a, q->k, q->gp, q->home, w);
+    g_near_dump = dump;
+    memcpy(g_near_took, g_feat, sizeof g_feat);
+    memcpy(g_near_took + N_FEAT, g_near_m, sizeof g_near_m);
+    g_near_took_n = N_FEAT + N_NEAR_M;
+}
+
+/* A wild area checked with the search before search_near, which it keeps: both Pokemon in it, wherever in it (any
+ * spot of the area and a few tiles round, any of the eight angles); the most of the battle in it first (a patch too
+ * small for both keeps one), then the usual score.  In it: inside its rectangle, on its wild tiles (water: the
+ * rectangle alone).  `best` keeps the start's cost: the log's. */
+static void search_area(const Search *q, Spot *best)
+{
+    const float *area = q->sp->area;
+    const int wild = area_wild(q);
+    const int step = (area[2] - area[0]) * (area[3] - area[1]) > 400.0f * 256.0f ? 32 : 16;
+    Spot in_area = { q->px, q->pz, q->a, PLACE_NONE };
+    int best_n = -1, n;
+    float x, z;
+
+    for (z = area[1] - 96.0f + 8.0f; z < area[3] + 96.0f; z += (float)step) {
+        for (x = area[0] - 96.0f + 8.0f; x < area[2] + 96.0f; x += (float)step) {
+            if (bmap_tile(q->s, x, z) == BMAP_TILE_BLOCKED) {
+                continue;
+            }
+            for (n = 0; n < 8; n++) {
+                const double an = (double)n * PLACE_PI / 4.0;
+                const float ca = (float)cos(an), sa = (float)sin(an);
+                float ox, oz, fx, fz, sc;
+                int in = 0;
+
+                if (q->no_back && cos(an) < BACK_COS) {
+                    continue;       /* toward the field camera */
+                }
+                if (q->free_angle && getenv("BMAP_FORCE_FACING") != NULL && cos(an - q->a) < 0.99) {
+                    continue;       /* research: the forced facing alone */
+                }
+                to_map(0.5f, PLACE_SZ, x, z, ca, sa, q->k, &ox, &oz);
+                to_map(FOE_SX, FOE_SZ, x, z, ca, sa, q->k, &fx, &fz);
+                in += ox >= area[0] && ox <= area[2] && oz >= area[1] && oz <= area[3]
+                      && (!wild || bmap_tile_encounter(q->s, ox, oz));
+                in += fx >= area[0] && fx <= area[2] && fz >= area[1] && fz <= area[3]
+                      && (!wild || bmap_tile_encounter(q->s, fx, fz));
+                if (in < best_n) {
+                    continue;
+                }
+                sc = place_score(q->s, q->grass, x, z, an, q->k, q->gp, q->home);
+                if (in > best_n || sc < in_area.cost) {
+                    best_n = in;
+                    in_area.cost = sc;
+                    in_area.x = x;
+                    in_area.z = z;
+                    in_area.a = an;
+                }
+            }
+        }
+    }
+    if (best_n > 0) {
+        best->x = in_area.x;
+        best->z = in_area.z;
+        best->a = in_area.a;
+    }
+}
+
+/* The cameras' and the foe's places of this spec, where the scores read them (k_eyes, k_sight). */
+void bmap_set_eyes(const BmapPlaceSpec *sp)
+{
+    int i;
+
+    g_bmap_foe_z = FOE_SZ_GAME - sp->foe_dz;
+    g_bmap_place_doubles = sp->doubles;
+    for (i = 3; i < N_SIGHT; i++) {
+        k_sight[i][2] = g_bmap_foe_z;
+    }
+    /* the intro camera as this place turns, raises and zooms it */
+    memcpy(k_eyes[1][0], k_bmap_intro_eye, sizeof k_bmap_intro_eye);
+    memcpy(k_eyes[1][1], k_bmap_intro_target, sizeof k_bmap_intro_target);
+    memcpy(k_eyes[0][0], k_bmap_cmd_eye, sizeof k_bmap_cmd_eye);
+    memcpy(k_eyes[0][1], k_bmap_cmd_target, sizeof k_bmap_cmd_target);
+    bmap_camera_view(k_eyes[0][0], k_eyes[0][1], &sp->cam, 1.0f);
+    bmap_camera_intro(k_eyes[1][0], k_eyes[1][1], &sp->intro);
+}
+
+/* Where the battle of the spec stands on the prepared scene, and the start it was looked for from. */
+Spot bmap_find_spot(BmapScene *s, const BmapPlaceSpec *sp, float k, float start[2])
+{
+    const clock_t t0 = clock();
+    Search q;
+    Spot best;
+
+    memset(&q, 0, sizeof q);
+    q.s = s;
+    q.grass = s->prep;
+    q.sp = sp;
+    q.px = sp->px;
+    q.pz = sp->pz;
+    q.a = (double)(sp->facing & 0xFFFFu) * 2.0 * PLACE_PI / 65536.0;
+    q.k = k;
+    /* research (BMAP_FREE_ANGLE=1): the facing exactly as given, with the
+     * search for a clear spot still on: no turn, no turning round */
+    q.free_angle = getenv("BMAP_FREE_ANGLE") != NULL;
+    q.no_back = sp->no_back && !q.free_angle;
+    q.turn = q.free_angle ? 0 : sp->turn;
+    if (q.free_angle && getenv("BMAP_FORCE_FACING") != NULL) {
+        /* ... and that facing, whatever the row says (a trainer's row looks at the trainer) */
+        q.a = (double)((unsigned)atoi(getenv("BMAP_FORCE_FACING")) & 0xFFFFu) * 2.0 * PLACE_PI / 65536.0;
+    }
+    if (sp->has_rect) {                 /* the start inside the rectangle */
+        q.px = place_minf(place_maxf(q.px, sp->x0), sp->x1);
+        q.pz = place_minf(place_maxf(q.pz, sp->z0), sp->z1);
+    }
+    if (q.no_back && sp->reach >= 0 && cos(q.a) < BACK_COS) {
+        /* the battle would look toward the field camera: the same line from
+         * its other end, the own Pokemon where the foe would stand */
+        float fx, fz;
+
+        to_map(FOE_SX, FOE_SZ, q.px, q.pz, (float)cos(q.a), (float)sin(q.a), k, &fx, &fz);
+        q.px = fx;
+        q.pz = fz;
+        q.a += PLACE_PI;
+    }
+    q.gp = bmap_ground_y(s, q.px, q.pz);
+    q.home = bmap_tile(s, q.px, q.pz);
+    g_near_took_n = 0;
+
+    best = search_start(&q);
+    if (sp->has_area && sp->by_player && getenv("BMAP_NEAR_OFF") == NULL) {     /* (research: the search before) */
+        search_near(&q, &best);
+    } else if (sp->has_area) {
+        search_area(&q, &best);
+    }
+    start[0] = q.px;
+    start[1] = q.pz;
+    if (getenv("BMAP_PLACE_LOG") != NULL) {
+        if (sp->reach < 0) {
+            fprintf(stderr, "bmap: parts step %.1f slots %.1f behind %.1f centre %.1f field %.1f camera %.1f objects %.1f\n",
+                    g_part[0], g_part[1] - g_part[0], g_part[2] - g_part[1], g_part[3] - g_part[2],
+                    g_part[4] - g_part[3], g_part[5] - g_part[4], g_part[6]);
+        }
+        fprintf(stderr, "bmap: placed at %.0f %.0f angle %.0f scale %.2f score %.1f (%.0f ms)\n", best.x, best.z,
+                best.a * 180.0 / PLACE_PI, k, best.cost, 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC);
+        /* research: the sky colour and the fog, for the picture measurements */
+        fprintf(stderr, "bmap: sky %u %u %u fog %d %u %u %u %.0f %.0f draws %u verts %u\n", s->clear[0], s->clear[1],
+                s->clear[2], s->fog_on, s->fog[0], s->fog[1], s->fog[2], (double)s->fog_start, (double)s->fog_end,
+                s->nd, s->nv);
+    }
+    return best;
+}

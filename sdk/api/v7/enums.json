@@ -448,6 +448,21 @@
       "value": 131
     },
     {
+      "name": "EIDOS_EVENT_BATTLE_GIMMICK",
+      "c_name": "BW_EVENT_BATTLE_GIMMICK",
+      "value": 132
+    },
+    {
+      "name": "EIDOS_EVENT_BATTLE_GIMMICK_END",
+      "c_name": "BW_EVENT_BATTLE_GIMMICK_END",
+      "value": 133
+    },
+    {
+      "name": "EIDOS_EVENT_BATTLE_CODE",
+      "c_name": "BW_EVENT_BATTLE_CODE",
+      "value": 134
+    },
+    {
       "name": "EIDOS_MOVE_SITE_FRONT_TILE",
       "c_name": "BW_MOVE_SITE_FRONT_TILE",
       "value": 0
@@ -998,6 +1013,21 @@
       "value": 2
     },
     {
+      "name": "EIDOS_SHINY_NEVER",
+      "c_name": "BW_SHINY_NEVER",
+      "value": 0
+    },
+    {
+      "name": "EIDOS_SHINY_ALWAYS",
+      "c_name": "BW_SHINY_ALWAYS",
+      "value": 1
+    },
+    {
+      "name": "EIDOS_SHINY_ROLL",
+      "c_name": "BW_SHINY_ROLL",
+      "value": 2
+    },
+    {
       "name": "EIDOS_AI_ITEM",
       "c_name": "BW_AI_ITEM",
       "value": 0
@@ -1016,6 +1046,371 @@
       "name": "EIDOS_WEB_FAILED",
       "c_name": "BW_WEB_FAILED",
       "value": -1
+    },
+    {
+      "name": "EIDOS_BC_MOVE",
+      "c_name": "BW_BC_MOVE",
+      "value": 0
+    },
+    {
+      "name": "EIDOS_BC_FIELD",
+      "c_name": "BW_BC_FIELD",
+      "value": 1
+    },
+    {
+      "name": "EIDOS_BC_SIDE",
+      "c_name": "BW_BC_SIDE",
+      "value": 2
+    },
+    {
+      "name": "EIDOS_BC_ABILITY",
+      "c_name": "BW_BC_ABILITY",
+      "value": 4
+    },
+    {
+      "name": "EIDOS_BC_ITEM",
+      "c_name": "BW_BC_ITEM",
+      "value": 5
+    },
+    {
+      "name": "EIDOS_BC_PRIORITY",
+      "c_name": "BW_BC_PRIORITY",
+      "value": 17
+    },
+    {
+      "name": "EIDOS_BC_SPEED",
+      "c_name": "BW_BC_SPEED",
+      "value": 19
+    },
+    {
+      "name": "EIDOS_BC_ACCURACY",
+      "c_name": "BW_BC_ACCURACY",
+      "value": 52
+    },
+    {
+      "name": "EIDOS_BC_HIT_COUNT",
+      "c_name": "BW_BC_HIT_COUNT",
+      "value": 53
+    },
+    {
+      "name": "EIDOS_BC_CRITICAL",
+      "c_name": "BW_BC_CRITICAL",
+      "value": 54
+    },
+    {
+      "name": "EIDOS_BC_POWER",
+      "c_name": "BW_BC_POWER",
+      "value": 55
+    },
+    {
+      "name": "EIDOS_BC_POWER_RATIO",
+      "c_name": "BW_BC_POWER_RATIO",
+      "value": 56
+    },
+    {
+      "name": "EIDOS_BC_ATTACK_STAT",
+      "c_name": "BW_BC_ATTACK_STAT",
+      "value": 57
+    },
+    {
+      "name": "EIDOS_BC_DEFENSE_STAT",
+      "c_name": "BW_BC_DEFENSE_STAT",
+      "value": 58
+    },
+    {
+      "name": "EIDOS_BC_AFFINITY",
+      "c_name": "BW_BC_AFFINITY",
+      "value": 62
+    },
+    {
+      "name": "EIDOS_BC_SAME_TYPE",
+      "c_name": "BW_BC_SAME_TYPE",
+      "value": 65
+    },
+    {
+      "name": "EIDOS_BC_HIT",
+      "c_name": "BW_BC_HIT",
+      "value": 69
+    },
+    {
+      "name": "EIDOS_BC_FIXED_DAMAGE",
+      "c_name": "BW_BC_FIXED_DAMAGE",
+      "value": 70
+    },
+    {
+      "name": "EIDOS_BC_DAMAGE_RATIO",
+      "c_name": "BW_BC_DAMAGE_RATIO",
+      "value": 71
+    },
+    {
+      "name": "EIDOS_BC_DAMAGED",
+      "c_name": "BW_BC_DAMAGED",
+      "value": 75
+    },
+    {
+      "name": "EIDOS_BC_DAMAGE_DEALT",
+      "c_name": "BW_BC_DAMAGE_DEALT",
+      "value": 77
+    },
+    {
+      "name": "EIDOS_BC_SWITCH_OUT",
+      "c_name": "BW_BC_SWITCH_OUT",
+      "value": 84
+    },
+    {
+      "name": "EIDOS_BC_ENTRY",
+      "c_name": "BW_BC_ENTRY",
+      "value": 85
+    },
+    {
+      "name": "EIDOS_BC_STAT_BLOCK",
+      "c_name": "BW_BC_STAT_BLOCK",
+      "value": 91
+    },
+    {
+      "name": "EIDOS_BC_STAT_CHANGED",
+      "c_name": "BW_BC_STAT_CHANGED",
+      "value": 93
+    },
+    {
+      "name": "EIDOS_BC_STATUS_BLOCK",
+      "c_name": "BW_BC_STATUS_BLOCK",
+      "value": 101
+    },
+    {
+      "name": "EIDOS_BC_STATUS_ADDED",
+      "c_name": "BW_BC_STATUS_ADDED",
+      "value": 105
+    },
+    {
+      "name": "EIDOS_BC_FLINCH_CHANCE",
+      "c_name": "BW_BC_FLINCH_CHANCE",
+      "value": 108
+    },
+    {
+      "name": "EIDOS_BC_ITEM_USE",
+      "c_name": "BW_BC_ITEM_USE",
+      "value": 114
+    },
+    {
+      "name": "EIDOS_BC_ENDURE",
+      "c_name": "BW_BC_ENDURE",
+      "value": 116
+    },
+    {
+      "name": "EIDOS_BC_TURN_END",
+      "c_name": "BW_BC_TURN_END",
+      "value": 118
+    },
+    {
+      "name": "EIDOS_BC_TURN_END_LATE",
+      "c_name": "BW_BC_TURN_END_LATE",
+      "value": 119
+    },
+    {
+      "name": "EIDOS_BC_TURN_FORMS",
+      "c_name": "BW_BC_TURN_FORMS",
+      "value": 120
+    },
+    {
+      "name": "EIDOS_BC_MOVE_USED",
+      "c_name": "BW_BC_MOVE_USED",
+      "value": 129
+    },
+    {
+      "name": "EIDOS_BC_MOVE_DONE",
+      "c_name": "BW_BC_MOVE_DONE",
+      "value": 136
+    },
+    {
+      "name": "EIDOS_BC_STATUS_MOVE",
+      "c_name": "BW_BC_STATUS_MOVE",
+      "value": 160
+    },
+    {
+      "name": "EIDOS_BC_STATUS_MOVE_ALL",
+      "c_name": "BW_BC_STATUS_MOVE_ALL",
+      "value": 161
+    },
+    {
+      "name": "EIDOS_BC_MOVE_TYPE",
+      "c_name": "BW_BC_MOVE_TYPE",
+      "value": 162
+    },
+    {
+      "name": "EIDOS_BC_LEAVE",
+      "c_name": "BW_BC_LEAVE",
+      "value": 163
+    },
+    {
+      "name": "EIDOS_BVAR_POKE",
+      "c_name": "BW_BVAR_POKE",
+      "value": 2
+    },
+    {
+      "name": "EIDOS_BVAR_ATTACKER",
+      "c_name": "BW_BVAR_ATTACKER",
+      "value": 3
+    },
+    {
+      "name": "EIDOS_BVAR_DEFENDER",
+      "c_name": "BW_BVAR_DEFENDER",
+      "value": 4
+    },
+    {
+      "name": "EIDOS_BVAR_DEFENDER_COUNT",
+      "c_name": "BW_BVAR_DEFENDER_COUNT",
+      "value": 5
+    },
+    {
+      "name": "EIDOS_BVAR_TARGET",
+      "c_name": "BW_BVAR_TARGET",
+      "value": 6
+    },
+    {
+      "name": "EIDOS_BVAR_MOVE",
+      "c_name": "BW_BVAR_MOVE",
+      "value": 18
+    },
+    {
+      "name": "EIDOS_BVAR_DEFENDER_TYPE",
+      "c_name": "BW_BVAR_DEFENDER_TYPE",
+      "value": 21
+    },
+    {
+      "name": "EIDOS_BVAR_MOVE_TYPE",
+      "c_name": "BW_BVAR_MOVE_TYPE",
+      "value": 22
+    },
+    {
+      "name": "EIDOS_BVAR_PRIORITY",
+      "c_name": "BW_BVAR_PRIORITY",
+      "value": 24
+    },
+    {
+      "name": "EIDOS_BVAR_CATEGORY",
+      "c_name": "BW_BVAR_CATEGORY",
+      "value": 26
+    },
+    {
+      "name": "EIDOS_BVAR_STATUS",
+      "c_name": "BW_BVAR_STATUS",
+      "value": 29
+    },
+    {
+      "name": "EIDOS_BVAR_STATUS_TURNS",
+      "c_name": "BW_BVAR_STATUS_TURNS",
+      "value": 30
+    },
+    {
+      "name": "EIDOS_BVAR_STAT",
+      "c_name": "BW_BVAR_STAT",
+      "value": 31
+    },
+    {
+      "name": "EIDOS_BVAR_STAGES",
+      "c_name": "BW_BVAR_STAGES",
+      "value": 32
+    },
+    {
+      "name": "EIDOS_BVAR_EFFECT_CHANCE",
+      "c_name": "BW_BVAR_EFFECT_CHANCE",
+      "value": 38
+    },
+    {
+      "name": "EIDOS_BVAR_HIT_COUNT",
+      "c_name": "BW_BVAR_HIT_COUNT",
+      "value": 42
+    },
+    {
+      "name": "EIDOS_BVAR_ACCURACY",
+      "c_name": "BW_BVAR_ACCURACY",
+      "value": 43
+    },
+    {
+      "name": "EIDOS_BVAR_CRIT_RANK",
+      "c_name": "BW_BVAR_CRIT_RANK",
+      "value": 44
+    },
+    {
+      "name": "EIDOS_BVAR_NEW_ITEM",
+      "c_name": "BW_BVAR_NEW_ITEM",
+      "value": 45
+    },
+    {
+      "name": "EIDOS_BVAR_POWER",
+      "c_name": "BW_BVAR_POWER",
+      "value": 48
+    },
+    {
+      "name": "EIDOS_BVAR_POWER_RATIO",
+      "c_name": "BW_BVAR_POWER_RATIO",
+      "value": 49
+    },
+    {
+      "name": "EIDOS_BVAR_DAMAGE",
+      "c_name": "BW_BVAR_DAMAGE",
+      "value": 50
+    },
+    {
+      "name": "EIDOS_BVAR_RATIO",
+      "c_name": "BW_BVAR_RATIO",
+      "value": 53
+    },
+    {
+      "name": "EIDOS_BVAR_FIXED_DAMAGE",
+      "c_name": "BW_BVAR_FIXED_DAMAGE",
+      "value": 55
+    },
+    {
+      "name": "EIDOS_BVAR_AFFINITY",
+      "c_name": "BW_BVAR_AFFINITY",
+      "value": 56
+    },
+    {
+      "name": "EIDOS_BVAR_WEATHER",
+      "c_name": "BW_BVAR_WEATHER",
+      "value": 57
+    },
+    {
+      "name": "EIDOS_BVAR_ENDURE",
+      "c_name": "BW_BVAR_ENDURE",
+      "value": 58
+    },
+    {
+      "name": "EIDOS_BVAR_FAIL",
+      "c_name": "BW_BVAR_FAIL",
+      "value": 64
+    },
+    {
+      "name": "EIDOS_BVAR_BLOCK",
+      "c_name": "BW_BVAR_BLOCK",
+      "value": 65
+    },
+    {
+      "name": "EIDOS_BVAR_SAME_TYPE",
+      "c_name": "BW_BVAR_SAME_TYPE",
+      "value": 68
+    },
+    {
+      "name": "EIDOS_BVAR_CRITICAL",
+      "c_name": "BW_BVAR_CRITICAL",
+      "value": 69
+    },
+    {
+      "name": "EIDOS_BVAR_SUBSTITUTE",
+      "c_name": "BW_BVAR_SUBSTITUTE",
+      "value": 70
+    },
+    {
+      "name": "EIDOS_BVAR_IMMUNITY_OFF",
+      "c_name": "BW_BVAR_IMMUNITY_OFF",
+      "value": 75
+    },
+    {
+      "name": "EIDOS_BVAR_RESULT",
+      "c_name": "BW_BVAR_RESULT",
+      "value": 81
     },
     {
       "name": "EIDOS_GAME_HASH_RA",
@@ -1061,6 +1456,21 @@
       "name": "EIDOS_SCRIPT_REPLACE",
       "c_name": "BW_SCRIPT_REPLACE",
       "value": 1
+    },
+    {
+      "name": "EIDOS_SCRIPT_CMD_DONE",
+      "c_name": "BW_SCRIPT_CMD_DONE",
+      "value": 0
+    },
+    {
+      "name": "EIDOS_SCRIPT_CMD_YIELD",
+      "c_name": "BW_SCRIPT_CMD_YIELD",
+      "value": 1
+    },
+    {
+      "name": "EIDOS_SCRIPT_CMD_WAIT",
+      "c_name": "BW_SCRIPT_CMD_WAIT",
+      "value": 2
     },
     {
       "name": "EIDOS_MON_FIELD_SPECIES",

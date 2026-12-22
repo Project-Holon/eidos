@@ -23,12 +23,18 @@
 #ifndef EIDOS_UI_KIT_H
 #define EIDOS_UI_KIT_H
 
+#include <stddef.h>
+
 #include "types.h"
 #include "ui.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+static inline int ui_min(int a, int b) { return a < b ? a : b; }
+static inline int ui_max(int a, int b) { return a > b ? a : b; }
+static inline int ui_clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 /* ------------------------------------------------------------------ */
 /* Colours (docs/ui-kit.md, "Colours"; every one sampled from the game) */
@@ -67,6 +73,10 @@ extern "C" {
 #define UI_CARD       0x39FFBDu
 #define UI_CARD_L     0x9CFFD5u
 #define UI_CARD_D     0x00624Au
+/* the stat a nature raises and the stat it lowers (the summary's marks): red and blue as on the DS,
+ * in each style's own shades (a style's colour map and text hook give its own) */
+#define UI_NAT_UP     0xFF5A7Cu
+#define UI_NAT_DN     0x5A9CFEu
 
 /* "No colour" for an argument that takes a colour (a fill or an outline). */
 #define UI_NONE       0xFFFFFFFFu
@@ -94,21 +104,58 @@ int ui_bar_h(const EidosUiCtx *c);
 /* The ground of a bar of key hints a screen draws itself (x, y, w, h): 1
  * when the theme drew it, 0 for the screen to draw Kosmos's. */
 int ui_hint_ground(EidosUiCtx *c, int x, int y, int w, int h);
-/* A screen's window (app: "options", "save", ...): 1 when the theme drew it
- * (and its ground), and it may have moved the frame; 0 for the screen to
- * draw Kosmos's panel. */
-int ui_app_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h);
+/* A part of a screen the theme draws (a card, a plate, a cell): what the
+ * screen asks for and what the theme answers. */
+typedef struct UiPart {
+    EidosUiRect r;      /* in: where the screen puts it; out: where its content goes */
+    int lit;            /* in: chosen, or under the pointer */
+    u32 accent;         /* in: the part's own colour (a tile's strip), 0: none */
+    int light;          /* out: the part is light, so its words are dark */
+    int lean;           /* out: its slant across its height, in pixels */
+} UiPart;
 
-/* Words a recipe hands the theme's hook (ui_app_window carries numbers
- * only): slot 0 to 3, kept until set again.  Never NULL when read. */
-void        ui_app_text(int slot, const char *utf8);
-const char *ui_app_text_get(int slot);
+/* The part `name` ("item-card", "bag-plate", ...) at p->r: 1 when the theme
+ * drew it (and filled the answers), 0 for the screen to draw Kosmos's. */
+int ui_part(EidosUiCtx *c, const char *name, UiPart *p);
+
+/* The same for a part that is only a place: 1 when the theme drew it. */
+int ui_part_at(EidosUiCtx *c, const char *name, int x, int y, int w, int h);
+
+/* How Kosmos draws a window or a box: ui_panel's cut corners, colours and
+ * alpha, and a second panel two pixels inside it (NULL: none). */
+typedef struct UiWindowLook {
+    int cut, corner;
+    u32 fill, edge;
+    int a;
+    const struct UiWindowLook *inner;
+} UiWindowLook;
+
+/* The looks by name (theme.c): a screen names one and has no numbers of its
+ * own.  A look that depends on a state is filled in at the call. */
+extern const UiWindowLook ui_look_window;       /* a menu's window (NULL means this one) */
+extern const UiWindowLook ui_look_entry;        /* the naming screens and the Xtransceiver */
+extern const UiWindowLook ui_look_party;        /* the party and the summary */
+extern const UiWindowLook ui_look_shop, ui_look_catch, ui_look_card, ui_look_dex;
+extern const UiWindowLook ui_look_unfold;       /* a sheet that unfolds from the top bar */
+extern const UiWindowLook ui_look_trade_head, ui_look_card_row, ui_look_card_case, ui_look_summary_card,
+                          ui_look_dex_panel, ui_look_pc_detail, ui_look_pc_box, ui_look_press_start;
+
+/* The look alone, whatever the theme. */
+void ui_look_draw(EidosUiCtx *c, int x, int y, int w, int h, const UiWindowLook *look);
+/* A screen's window (app: "options", "save", ...): the theme's (1), which
+ * may move it, else Kosmos's in `look` (0; NULL: ui_look_window). */
+int ui_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h, const UiWindowLook *look);
+/* A box inside a screen, whose place stays: the same choice. */
+int ui_box(EidosUiCtx *c, const char *name, int x, int y, int w, int h, const UiWindowLook *look);
+
 /* 1 when the theme draws the screens' windows itself. */
 int ui_theme_active_has_frame(void);
 /* A bar of height h asked for at y: when it belongs on the bottom edge
  * (y at canvas height - h, or - ui_bar_h), the top of the bar that
  * reaches the edge, taller by safe_b, with its height in *bh; else y and
  * h.  The bar's contents sit in its middle. */
+/* The height of the field's top bar (16, more with the large touch bars). */
+int ui_top_bar_h(void);
 int ui_bottom_bar(const EidosUiCtx *c, int y, int h, int *bh);
 /* The left inset for a piece drawn from the canvas's left edge. */
 int ui_safe_left(const EidosUiCtx *c);
@@ -150,6 +197,22 @@ int  ui_text_y(int h, int font);
 /* Word-wrap utf8 to width; calls back each line.  Returns the line count. */
 int  ui_wrap(const char *utf8, int width, int font,
              void (*line)(void *user, const char *start, int len), void *user);
+/* The same drawn, `step` pixels a line, at most `max` lines; returns how
+ * many were drawn. */
+int  ui_text_wrapped(EidosUiCtx *c, int x, int y, int width, int step, int max,
+                     const char *utf8, u32 color, s32 shadow, int font);
+/* utf8, or as much of it as fits maxw pixels with "..." after it, in buf. */
+const char *ui_text_fit(char *buf, size_t n, const char *utf8, int maxw, int font);
+
+EidosUiRect ui_rect(int x, int y, int w, int h);
+
+/* One pixel of a game bitmap of 4-bit tiles (a text window's), bw wide. */
+static inline int ui_tile4_px(const u8 *px, int bw, int x, int y)
+{
+    const u8 v = px[((y >> 3) * (bw >> 3) + (x >> 3)) * 32 + (y & 7) * 4 + ((x & 7) >> 1)];
+
+    return (x & 1) != 0 ? v >> 4 : v & 15;
+}
 
 /* ------------------------------------------------------------------ */
 /* Images: the game's icons and sprites                                */
@@ -161,6 +224,13 @@ typedef struct UiImage {
 } UiImage;
 
 void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k);
+
+/* A battle gimmick's icon (engine/ui/gimmick_icons.c), 32 x 32: kind 1 Mega Evolution, 2 a Z-Move, 3 Dynamax,
+ * 4 Terastallization (sdk/battle_gimmick.h).  `on`: in its colours; else the grey form of a control that is off.
+ * NULL for a kind with no icon. */
+const UiImage *ui_gimmick_icon(u32 kind, int on);
+/* The colour a style lights that gimmick's control with. */
+u32 ui_gimmick_accent(u32 kind);
 
 /* The field's weather over a battle view at (x, y, w, h): the replayed sprites of engine/world/bweather.c, advanced
  * to frame60 (a count of 60 a second).  Nothing without a weather.  (engine/ui/weather_layer.c) */
@@ -193,14 +263,6 @@ void ui_blit_screen(EidosUiCtx *c, int x, int y, const u8 *screen,
  * picture of a whole pane (the Dowsing Machine's rods). */
 void ui_blit_screen_half(EidosUiCtx *c, int x, int y, const u8 *screen,
                          int sx, int sy, int w, int h);
-
-/* A text of the game's banks (a/0/0/<arc>, member, entry) as UTF-8, read
- * through the file layer; "" when it cannot be read (recipe_menus.c). */
-const char *ui_game_text(int arc, int member, u32 idx);
-/* The same into `out`, with the text's word tags filled as the game's word
- * set fills them: the tag of slot n becomes slots[n] (a name, an item's
- * name the caller read from another bank). */
-void ui_game_text_fill(int arc, int member, u32 idx, const char *const *slots, int nslots, char *out, int max);
 
 /* The game's own images, decoded on first use; NULL when unavailable. */
 const UiImage *ui_item_icon(u16 item);
@@ -331,6 +393,7 @@ int ui_mon_front_form_size(u16 species, u8 form, int shiny, int *w, int *h);
 #define UI_CUT_TR 2
 #define UI_CUT_BR 4
 #define UI_CUT_BL 8
+#define UI_CUT_DEF (UI_CUT_TL | UI_CUT_BR)     /* the interface's own pair */
 
 typedef struct UiTheme {    /* one app's colours                          */
     u32 accent;             /* rules, selected outline                    */
@@ -360,7 +423,7 @@ void ui_tracker_open(void);
 int  ui_tracker_run(EidosUiCtx *c, const struct EidosUiFrame *in, int cw, int ch, int top);
 /* The hint bar's top in canvas pixels, this frame's once drawn, else the
  * last frame's; -1 when neither drew one.  ui_hints_frame starts a frame
- * (engine/ui/ui.c). */
+ * (engine/ui/core/). */
 int  ui_hints_top(void);
 void ui_hints_frame(void);
 /* engine/ui/touchpad.c: the controller's button on the hint bar (top, bh:
@@ -400,7 +463,7 @@ void ui_popup(EidosUiCtx *c, int x, int y, int w, const char *title, const char 
  * middle; factor 0: as fast as the host can.  ui_ff_glyph: the fast-forward sign, two triangles
  * pointing right, h high (odd), at x; returns its width.  ui_speed_label:
  * "x2", "x4" or "MAX". */
-void ui_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor);
+void ui_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor);  /* factor < 0: the button while it is off */
 int  ui_ff_glyph(EidosUiCtx *c, int x, int y, int h, u32 color, int a);
 void ui_speed_label(char *out, int cap, int factor);
 void ui_cursor_corners(EidosUiCtx *c, int x, int y, int w, int h, u32 color);
@@ -434,7 +497,7 @@ int  ui_type_game_name(int type, char *out, int cap);
 void ui_species_types(int species, int *t1, int *t2);
 /* The same for a form: its own stats record's types (form 0: the species'). */
 void ui_species_form_types(int species, int form, int *t1, int *t2);
-/* recipe_dex.c: the style's Pokedex screen on one species, for the registration after a catch (recipe_menus.c, the
+/* recipe_dex.c: the style's Pokedex screen on one species, for the registration after a catch (engine/ui/menus/, the
  * scene "catch"), outside the Pokedex app.  open: how far the Pokedex is open, as the Pokedex itself counts it (0
  * shut, 200 slid open, 256 its screens on).  facts: the species' facts shown as known (1 category, 2 type, 4
  * height, 8 weight, 16 entry); the others keep the look of a species that was only seen.  owned: the Pokedex's

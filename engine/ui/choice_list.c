@@ -14,6 +14,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
+#include "game_text.h"
 #include "choice_list.h"
 #include "dsmem.h"
 #include "input.h"
@@ -23,14 +25,8 @@
 #define WEAK __attribute__((weak))
 
 extern void BMP_MENULIST_GetPos(void *menu, u16 *outScroll, u16 *outRow) WEAK;
-extern u16 *STRBUF_GetChars(void *strbuf) WEAK;
-extern u16  STRBUF_GetLength(void *strbuf) WEAK;
 
 #define CHOICE_MAX 32
-
-static u32 rd32(const u8 *p) { u32 v; memcpy(&v, p, 4); return v; }
-static u16 rd16(const u8 *p) { u16 v; memcpy(&v, p, 2); return v; }
-static u8 *rdp(const u8 *p) { return (u8 *)(uintptr_t)rd32(p); }
 
 static int g_target = -1;           /* the row asked for: >= 0 pick it,
                                        -2 - row: only move the cursor there */
@@ -42,38 +38,6 @@ static int g_pick;                  /* the press went down on the cursor's
                                        row, or on a row the mouse was already
                                        over: its click picks the row        */
 
-/* The game's 16-bit text as UTF-8; tags are left out. */
-static void units_utf8(const u16 *u, int max, char *out, int n)
-{
-    int i, o = 0;
-
-    for (i = 0; i < max && u[i] != 0xFFFFu && u[i] != 0 && o < n - 4; i++) {
-        u32 ch = u[i];
-
-        if (ch == 0xE000u) {
-            ch = ' ';
-        } else if (ch == 0xF000u) {
-            int argc = i + 2 < max ? (int)u[i + 2] : 0;
-
-            i += 2 + argc;
-            continue;
-        } else if (ch >= 0xD800u && ch < 0xE000u) {
-            continue;
-        }
-        if (ch < 0x80u) {
-            out[o++] = (char)ch;
-        } else if (ch < 0x800u) {
-            out[o++] = (char)(0xC0u | (ch >> 6));
-            out[o++] = (char)(0x80u | (ch & 0x3Fu));
-        } else {
-            out[o++] = (char)(0xE0u | (ch >> 12));
-            out[o++] = (char)(0x80u | ((ch >> 6) & 0x3Fu));
-            out[o++] = (char)(0x80u | (ch & 0x3Fu));
-        }
-    }
-    out[o] = '\0';
-}
-
 /* A game string still alive: in the game's memory, with the magic the game
  * clears when it deletes one (arm9/strbuf.c, STRBUF_Delete). */
 #define STRBUF_LIVE 0xB6F8D2ECu
@@ -81,7 +45,7 @@ static void units_utf8(const u16 *u, int max, char *out, int n)
 static int live_strbuf(const u8 *sb)
 {
     return sb != NULL && ((uintptr_t)sb & 3u) == 0 && bw_ds_game_ptr(sb) &&
-           rd32(sb + 4) == STRBUF_LIVE;
+           rd32(sb, 4) == STRBUF_LIVE;
 }
 
 /* Row i's text.  0 when the list is gone: B on a script's list frees its
@@ -89,28 +53,21 @@ static int live_strbuf(const u8 *sb)
  * School blackboard, #24); its strings are dead then. */
 static int item_text(const u8 *list, int i, char *out, int n)
 {
-    u8 *items = rdp(list), *sb;
+    u8 *items = rdp(list, 0), *sb;
 
     out[0] = '\0';
-    if (items == NULL || STRBUF_GetChars == NULL || STRBUF_GetLength == NULL) {
+    if (items == NULL) {
         return 1;
     }
     if (!bw_ds_game_ptr(items)) {
         return 0;
     }
-    sb = rdp(items + 8 * i);
+    sb = rdp(items, 8 * i);
     if (sb != NULL) {
-        u16 len;
-        const u16 *u;
-
         if (!live_strbuf(sb)) {
             return 0;
         }
-        len = STRBUF_GetLength(sb);
-        u = STRBUF_GetChars(sb);
-        if (u != NULL) {
-            units_utf8(u, len, out, n);
-        }
+        (void)ui_strbuf_utf8(sb, out, n, UI_TEXT_LINES);
     }
     return 1;
 }
@@ -153,7 +110,7 @@ static u32 mix16(u32 a, u32 b, int k)
 
 static int sheet_frame(EidosUiCtx *c, int x, int y, int w, int h)
 {
-    return ui_app_window(c, "sheet", &x, &y, &w, &h);
+    return ui_part_at(c, "sheet", x, y, w, h);
 }
 
 int ui_choice_list(EidosUiCtx *c, const EidosUiFrame *in, void *list_p, const void *win_p,
@@ -172,8 +129,8 @@ int ui_choice_list(EidosUiCtx *c, const EidosUiFrame *in, void *list_p, const vo
         g_target = -1;
         return 0;
     }
-    count = rd16(list + 0x10);
-    rows = rd16(list + 0x12);
+    count = rd16(list, 0x10);
+    rows = rd16(list, 0x12);
     if (count < 1 || count > CHOICE_MAX || rows < 1) {
         g_target = -1;
         return 0;
@@ -199,22 +156,25 @@ int ui_choice_list(EidosUiCtx *c, const EidosUiFrame *in, void *list_p, const vo
     indent = placed && g_pl_icon != NULL ? 28 : 0;
     bh = pitch;
     w = 0;
-    /* Measure ALL items in the list (not just the visible scroll window) so
-     * scrolling to a longer entry never widens/shrinks the box dynamically. */
     for (i = 0; i < count; i++) {
-        char tmp[48];
+        /* as wide as the longest entry of the whole list, not of the rows shown: the panel keeps its width
+         * while the list scrolls (#83: it grew when a longer name came into view and shrank again) */
+        char probe[48];
         int tw;
 
-        if (!item_text(list, i, tmp, (int)sizeof tmp)) {
+        if (!item_text(list, i, probe, (int)sizeof probe)) {
             g_target = -1;
             return 0;
         }
-        tw = ui_text_w(tmp, UI_FONT_LARGE) + 30 + indent;
+        tw = ui_text_w(probe, UI_FONT_LARGE) + 30 + indent;
         if (tw > w) {
             w = tw;
         }
-        if (i >= scroll && i < scroll + rows) {
-            memcpy(text[i - scroll], tmp, sizeof tmp);
+    }
+    for (i = 0; i < rows; i++) {
+        if (!item_text(list, scroll + i, text[i], (int)sizeof text[i])) {
+            g_target = -1;
+            return 0;
         }
     }
     h = 4 + rows * pitch + 4;
@@ -459,8 +419,8 @@ void ui_taskmenu_tap(const void *menu_p, int i)
     cy = m[0x31];
     w = m[0x32] != 0 ? m[0x32] : 13;
     h = m[0x33] != 0 ? m[0x33] : 3;
-    px = rd32(m + 0x2C) != 0 ? cx - w : cx;
-    py = rd32(m + 0x2C) != 0 ? cy - h * n : cy;
+    px = rd32(m, 0x2C) != 0 ? cx - w : cx;
+    py = rd32(m, 0x2C) != 0 ? cy - h * n : cy;
     eidos_ui_tap(px * 8 + w * 4, py * 8 + 8 * h * i + h * 4, 3);
 }
 
@@ -482,7 +442,7 @@ int ui_taskmenu_labels(EidosUiCtx *c, void *menu_p, int right, int bottom, int s
         return 0;
     }
     for (i = 0; i < n; i++) {
-        u8 *items = rdp(m + 0x1C), *sb = items != NULL ? rdp(items + 0x0C * i) : NULL;
+        u8 *items = rdp(m, 0x1C), *sb = items != NULL ? rdp(items, 0x0C * i) : NULL;
         int tw;
 
         text[i][0] = '\0';
@@ -491,8 +451,8 @@ int ui_taskmenu_labels(EidosUiCtx *c, void *menu_p, int right, int bottom, int s
                 strncpy(text[i], labels[i], sizeof text[i] - 1);
                 text[i][sizeof text[i] - 1] = '\0';
             }
-        } else if (sb != NULL && STRBUF_GetChars != NULL && STRBUF_GetLength != NULL && STRBUF_GetChars(sb) != NULL) {
-            units_utf8(STRBUF_GetChars(sb), STRBUF_GetLength(sb), text[i], (int)sizeof text[i]);
+        } else {
+            (void)ui_strbuf_utf8(sb, text[i], (int)sizeof text[i], UI_TEXT_LINES);
         }
         tw = ui_text_w(text[i], UI_FONT_LARGE) + 30;
         if (tw > w) w = tw;
@@ -507,7 +467,7 @@ int ui_taskmenu_labels(EidosUiCtx *c, void *menu_p, int right, int bottom, int s
     }
     /* the game moves its own cursor with the keys, unless it takes none
      * (then the keys move ours and A taps the row) */
-    keys_off = rd32(m + 0x10) != 0;
+    keys_off = rd32(m, 0x10) != 0;
     if (keys_off) {
         eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_A);
         if (k & BW_KEY_UP) g_tm_focus = (g_tm_focus + n - 1) % n;

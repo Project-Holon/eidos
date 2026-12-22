@@ -4,7 +4,7 @@
  *
  * A rule is a guarded action at one event, written in the rule language and
  * compiled by the port at load (docs/mod-rules-language.md, sections 2 and
- * 4).  The port's side of that is sdk/mod_rule.c; the contract it keeps is
+ * 4).  The port's side of that is sdk/mod_rule/; the contract it keeps is
  * the one of the document:
  *
  *   - a good rule file compiles, and the rule binds to the event it names;
@@ -168,6 +168,82 @@ static BwEncounterWild make_payload(u8 level)
 /* The test                                                            */
 /* ------------------------------------------------------------------ */
 
+/* The cells' file, in memory. */
+static u8 g_file[4096];
+static s32 g_file_size;
+static int g_stores;
+
+static s32 t_cells_load(const char *ns, void *buf, u32 size)
+{
+    (void)ns;
+    if (g_file_size > 0 && (u32)g_file_size <= size) {
+        memcpy(buf, g_file, (size_t)g_file_size);
+    }
+    return g_file_size;
+}
+
+static int t_cells_store(const char *ns, const void *buf, u32 size)
+{
+    (void)ns;
+    g_stores++;
+    if (size > sizeof g_file) {
+        return -1;
+    }
+    memcpy(g_file, buf, size);
+    g_file_size = (s32)size;
+    return 0;
+}
+
+/* The rule counts its firings in a cell and puts the count in the level. */
+static int t_count(void)
+{
+    BwEncounterWild payload;
+
+    memset(&payload, 0, sizeof payload);
+    (void)bw_mod_rule_run(BW_EVENT_ENCOUNTER_WILD, (BwEvent *)&payload);
+    return payload.level;
+}
+
+/* A cell goes to its file with the game's save, and a reset without saving
+ * takes it back (docs/mod-rules-language.md, section 5). */
+static int test_cells(void)
+{
+    printf("a mod's cells follow the game's save\n");
+    bw_mod_rule_reset();
+    bw_mod_rule_set_cells_io(t_cells_load, t_cells_store);
+    BW_REQUIRE("the counting rule is written",
+               write_rule(T_DIR, "count.rule",
+                   "language 1\n"
+                   "rule count on encounter.wild\n"
+                   "    do set state.n state.n + 1\n"
+                   "    do set event.level state.n\n") == 0);
+    BW_REQUIRE("it is bound", bw_mod_rule_bind(BW_EVENT_ENCOUNTER_WILD, T_DIR "/count.rule", T_NS, T_LABEL) == 0);
+    BW_CHECK_EQ("the first firing", t_count(), 1);
+    BW_CHECK_EQ("the second", t_count(), 2);
+    BW_CHECK_EQ("nothing is written before the game saves", g_stores, 0);
+    bw_mod_rule_save_cells();
+    BW_CHECK_EQ("the game's save writes the cells", g_stores, 1);
+    BW_CHECK_EQ("play goes on", t_count(), 3);
+    /* a reset without saving */
+    bw_mod_rule_reset();
+    BW_REQUIRE("the rule is bound again", bw_mod_rule_bind(BW_EVENT_ENCOUNTER_WILD, T_DIR "/count.rule", T_NS, T_LABEL) == 0);
+    BW_CHECK_EQ("the count is the saved one again", t_count(), 3);
+    /* a new game under the same name: an older game's file does not count */
+    bw_mod_rule_new_game();
+    BW_CHECK_EQ("a new game counts from the start", t_count(), 1);
+    bw_mod_rule_save_loaded();
+    BW_CHECK_EQ("loading the old save without saving the new game", t_count(), 3);
+    bw_mod_rule_new_game();
+    BW_CHECK_EQ("a new game again", t_count(), 1);
+    bw_mod_rule_save_cells();
+    bw_mod_rule_save_changed();
+    BW_CHECK_EQ("saved, its file is the new game's", t_count(), 2);
+    bw_mod_rule_reset();
+    bw_mod_rule_set_cells_io(NULL, NULL);
+    (void)remove(T_DIR "/count.rule");
+    return 0;
+}
+
 int main(void)
 {
     u32 kind;
@@ -178,6 +254,8 @@ int main(void)
     clean_rules();
     BW_REQUIRE("the rule directory is made", BW_MKDIR(T_DIR) == 0);
     BW_REQUIRE("the mod's own directory is made", BW_MKDIR(T_MOD_DIR) == 0);
+
+    BW_REQUIRE("the cells' test ran", test_cells() == 0);
 
     /* A good rule: a guard on the payload and two actions. */
     BW_REQUIRE("the good rule is written",
@@ -468,6 +546,72 @@ int main(void)
                 bw_mod_rule_bind(kind, T_DIR "/natdex_sub.rule", T_NS, T_LABEL), -1);
     remove(T_DIR "/natdex.rule");
     remove(T_DIR "/natdex_sub.rule");
+
+    /* Fields appended to a payload reach the rules too: each event's
+     * field count comes from its array. */
+    printf("appended fields\n");
+    BW_REQUIRE("the appended-field rules are written",
+               write_rule(T_DIR, "shiny_odds.rule",
+                   "language 1\n"
+                   "rule odds on mon.create\n"
+                   "    when event.shiny_mode == 2\n"
+                   "    do set event.shiny_odds 512\n") == 0 &&
+               write_rule(T_DIR, "item_source.rule",
+                   "language 1\n"
+                   "rule source on item.add\n"
+                   "    when event.source == 4\n"
+                   "    do add event.count 1\n") == 0);
+    bw_mod_rule_reset();
+    BW_CHECK_EQ("mon.create's shiny_mode and shiny_odds are fields",
+                bw_mod_rule_bind(BW_EVENT_MON_CREATE, T_DIR "/shiny_odds.rule", T_NS, T_LABEL), 0);
+    BW_CHECK_EQ("item.add's source is a field",
+                bw_mod_rule_bind(BW_EVENT_ITEM_ADD, T_DIR "/item_source.rule", T_NS, T_LABEL), 0);
+    remove(T_DIR "/shiny_odds.rule");
+    remove(T_DIR "/item_source.rule");
+
+    printf("battle code\n");
+    BW_REQUIRE("the battle code rules are written",
+               write_rule(T_DIR, "code.rule",
+                   "language 1\n"
+                   "rule blaze on battle.code\n"
+                   "    when event.point == 56 && event.kind == 4\n"
+                   "    do set battle_ratio[53] 6144\n"
+                   "    do battle heal event.owner 20\n"
+                   "    do battle stat event.owner, 1, -1\n"
+                   "    do battle field_add 1 0 900 turn_end entry\n"
+                   "    do set battle_work[0] battle_work[0] + 1\n") == 0 &&
+               write_rule(T_DIR, "code_elsewhere.rule",
+                   "language 1\n"
+                   "rule elsewhere on item.add\n"
+                   "    do battle heal 0 20\n") == 0 &&
+               write_rule(T_DIR, "code_verb.rule",
+                   "language 1\n"
+                   "rule verb on battle.code\n"
+                   "    do battle explode 0 20\n") == 0 &&
+               write_rule(T_DIR, "code_points.rule",
+                   "language 1\n"
+                   "rule points on battle.code\n"
+                   "    do battle field_add 1 0 900\n") == 0 &&
+               write_rule(T_DIR, "code_count.rule",
+                   "language 1\n"
+                   "rule count on battle.code\n"
+                   "    do battle stat 0 1\n") == 0);
+    bw_mod_rule_reset();
+    BW_CHECK_EQ("battle.code binds with its actions",
+                bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code.rule", T_NS, T_LABEL), 0);
+    BW_CHECK_EQ("'battle' is battle.code's only",
+                bw_mod_rule_bind(BW_EVENT_ITEM_ADD, T_DIR "/code_elsewhere.rule", T_NS, T_LABEL), -1);
+    BW_CHECK_EQ("a verb that is none",
+                bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_verb.rule", T_NS, T_LABEL), -1);
+    BW_CHECK_EQ("field_add names its events",
+                bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_points.rule", T_NS, T_LABEL), -1);
+    BW_CHECK_EQ("a verb's values are counted",
+                bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_count.rule", T_NS, T_LABEL), -1);
+    remove(T_DIR "/code.rule");
+    remove(T_DIR "/code_elsewhere.rule");
+    remove(T_DIR "/code_verb.rule");
+    remove(T_DIR "/code_points.rule");
+    remove(T_DIR "/code_count.rule");
 
     printf("the reset\n");
     bw_mod_rule_reset();

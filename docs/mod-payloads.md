@@ -302,6 +302,17 @@ from the game's own rule.
 | `shiny` | u8, *mod* | 1 forces shiny, 0 leaves the roll |
 | `nature` | u8, *mod* | the nature, or 0xFF to leave the roll |
 | `personality` | u32 | the personality value the game rolled |
+| `shiny_mode` | u8, *mod* | version 7: the mode the game asked for at the personality roll: `BW_SHINY_NEVER` (0, a shiny lock), `BW_SHINY_ALWAYS` (1) or `BW_SHINY_ROLL` (2, the game's 1 in 8192). Set it to `BW_SHINY_ROLL` to lift a lock, or to `BW_SHINY_NEVER` to forbid a shiny one. It acts at `POKE_TOOL_CreatePersonalRnd`; the `POKE_TOOL_CreateEx` row reads 2 and ignores a change, as its personality is rolled already. `shiny` 1 still forces a shiny one. |
+| `shiny_odds` | u16, *mod* | version 7: shinies 1 in N at this roll, from 1 to 8191; 0 (or 8192 and up) leaves the game's 1 in 8192. |
+
+**Shiny odds.** With `shiny_odds` at N and the mode at `BW_SHINY_ROLL`, the
+port draws once from the game's own random source before the game rolls, and
+makes the Pokemon shiny with the chance `(8192 / N - 1) / 8191`. A miss there
+and the game's own 1 in 8192 together come to exactly 1 in N, and every shiny
+the game would have rolled is still shiny. A shiny lock (mode 0) draws
+nothing: lift it with `BW_SHINY_ROLL` first. Unlike `mon.shiny`'s threshold,
+the odds change only Pokemon made from then on: the threshold is the game's
+question "is this one shiny", asked of every Pokemon already caught as well.
 
 **`mon.receive`**
 
@@ -664,6 +675,27 @@ then confusion and the battle's other conditions), `applied` (1 it took),
 
 **`battle.turn`** (version 5): a turn starts. `turn`, `weather` (the
 game's weather id, 0 none).
+
+**`battle.gimmick`** **`battle.gimmick_end`** (version 7)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mon` | BwMonRef | the Pokemon |
+| `kind` | u16 | 1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's own |
+| `species` | u16 | its species |
+| `value` | u16 | what the gimmick gives: for Mega Evolution the form taken (writable in `battle.gimmick`) |
+| `side` | u8 | 0 the player's side, 1 the opponent's |
+
+**`battle.code`** (version 7, `docs/battle-code.md`)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mon` | BwMonRef | the Pokemon the move, ability or item belongs to |
+| `point` | u16 | the battle event, `BW_BC_*` |
+| `id` | u16 | the move, ability or item, or the effect's id |
+| `kind` | u8 | 0 move, 1 field effect, 2 side effect, 4 ability, 5 item |
+| `owner` | u8 | the Pokemon's battle id, 0 to 23 |
+| `side` | u8 | a side effect's side, else 0 |
 
 **`battle.trainer_mon`** (version 4)
 

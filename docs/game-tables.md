@@ -37,8 +37,18 @@ mod's name in the game's language (bank 203 or 54, the `.<lang>.msg` line
 first). A move's source is the move it works like in `move_handlers.txt`,
 else Pound. An item's source is TM95 for a TM, the Flame Plate for a plate,
 the Douse Drive for a drive. A move or item a mod adds with no such line at
-all, in any language, gets one made the same way. `eidos/tables/text_from.txt`
-names a source:
+all, in any language, gets one made the same way.
+
+A Pokémon's Pokédex height and weight lines (banks 245 and 268, at its
+Pokédex record: `727 + slot - 715` for an added species or form slot) use
+the game language's units: `2'04"` and `15.2 lbs.` in English, `0,7 m` and
+`6,9 kg` in French, German, Italian and Spanish. In a game of another
+language than the mod's, eidos makes these lines for the mod's slots that
+have no line in the game's language, from the height and weight in the
+slot's stats record. A slot with no line at all gets one the same way.
+Inches and tenths of a pound are rounded to the nearest.
+
+`eidos/tables/text_from.txt` names a move's or an item's source:
 
     move.572 = 469        # Crafty Shield's lines from Quick Guard's
     item.630 = 17         # item 630's lines from the Potion's
@@ -68,6 +78,52 @@ alternate forms starting at 652 in the game's internal order. When
 omitted, the female palette defaults to the primary palette. The base game
 uses palettes 0 to 2 (values 0 to 15 are accepted). Rows beyond the base
 game's 712 are preserved for icons added by a later species limit.
+
+## overworld.txt
+
+Gives a field object code (a person or Pokémon in the overworld) a sprite
+from a PNG file in the mod, without editing a/0/4/8 or a/0/4/9.
+
+    <code> = <picture.png> [like <code>]
+
+    0x1001 = sprites/youngster.png          # replaces code 0x1001's sprite
+    0x3100 = sprites/guard.png like 0x0D    # a new code: 0x0D's row, this sprite
+
+A game code keeps its row (size, shadow, footprints, walking animation)
+and gets the new sprite. A new code from `0x3000` to `0x3EFF` needs
+`like <code>`: it copies that code's row and starts from its sprite.
+A zone's event data places a new code like any other. `like` also works on
+a game code, which then takes the other code's row. A later mod's line
+for the same code wins. A code no mod adds draws as the game's fallback
+code (row 10).
+
+A mod can also add codes in the same range as rows of its own a/0/4/8
+appended after the game's 799 (each row holds its code in its first two
+bytes), with its sprites in a/0/4/9. eidos finds those rows by that code.
+An `overworld.txt` line for such a code replaces its sprite and keeps its
+row. Codes from `0x3F00` are eidos's own, and codes from `0x4000` are read
+as variables by the game's scripts.
+
+Some zones load their people's sprites ahead from a/0/5/8, which holds a
+copy of each listed code's a/0/4/8 row. eidos rewrites those copies from
+the final table, so a changed row (from a line here or from a mod's own
+a/0/4/8) shows in those zones too. A mod does not need to edit a/0/5/8.
+
+The sprite is built from its template, the code's own or the `like`
+code's: the same number of frames of the same size (32 × 32, or 64 × 64
+for large ones) and 16 colours. The PNG holds those frames left to right,
+then top to bottom, in the order of the template's textures. Any number of
+frames per row works as long as the frame count matches. With palette
+colours, colour 0 is see-through and colours 0 to 15 are used. Without a
+palette, each pixel must be fully see-through or fully opaque, and the
+opaque colours (at most 15) are numbered in the order they appear.
+Colours are stored at the DS's 5 bits per channel.
+
+Only codes the field draws as flat sprites can be changed. Codes drawn as
+3D models or not at all are refused. A line that does not fit is left out
+with a message naming the file and line. `EIDOS_OW_EXPORT=<folder>`
+(docs/test-switches.md) writes every code's sprite as `<code>.png` in this
+layout, so a sheet can start from the game's.
 
 ## machine_moves.txt
 

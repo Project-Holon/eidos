@@ -9,6 +9,14 @@
  *     <trainer id>.<slot> = [ivs=h,a,d,sa,sd,s] [evs=h,a,d,sa,sd,s]
  *                           [nature=adamant] [shiny=0|1] [friendship=0..255]
  *                           [ability=1|2|hidden]
+ *                           [tera=<type id>] [dynamax=0..10] [gigantamax=0|1]
+ *                           [gimmicks=mega,z,dynamax,tera]
+ *
+ * The last four are the battle gimmicks' (docs/battle-gimmicks.md): the
+ * member's Tera type, Dynamax level and Gigantamax, and the gimmicks the
+ * trainer may use with this member.  A member with no `gimmicks` key uses
+ * none.  They go in the member's record (its spare word,
+ * sdk/battle_gimmick.h).
  *
  * The slot is the member's place in the party, 0 to 5.  Every key is
  * optional; a member with no line is the game's own.  A later mod's line
@@ -44,13 +52,17 @@ void bw_trmons_clear(void);
 typedef struct BwTrMon {
     u16 trainer;
     u8  slot;
-    u8  has;            /* BW_TRMON_HAS_* bits */
+    u16 has;            /* BW_TRMON_HAS_* bits */
     u8  ivs[6];         /* HP, Atk, Def, Sp. Atk, Sp. Def, Speed */
     u8  evs[6];         /* the same order */
     u8  nature;         /* 0 Hardy .. 24 Quirky */
     u8  shiny;
     u8  friendship;
     u8  ability;        /* 1, 2, or 3 for the hidden ability */
+    u8  tera;           /* the Tera type */
+    u8  dynamax;        /* the Dynamax level, 0 to 10 */
+    u8  gigantamax;     /* 1: it can Gigantamax */
+    u16 gimmicks;       /* the kinds the trainer may use with it, bit (kind - 1) */
 } BwTrMon;
 
 enum {
@@ -59,7 +71,11 @@ enum {
     BW_TRMON_HAS_NATURE = 1 << 2,
     BW_TRMON_HAS_SHINY = 1 << 3,
     BW_TRMON_HAS_FRIENDSHIP = 1 << 4,
-    BW_TRMON_HAS_ABILITY = 1 << 5
+    BW_TRMON_HAS_ABILITY = 1 << 5,
+    BW_TRMON_HAS_TERA = 1 << 6,
+    BW_TRMON_HAS_DYNAMAX = 1 << 7,
+    BW_TRMON_HAS_GIGANTAMAX = 1 << 8,
+    BW_TRMON_HAS_GIMMICKS = 1 << 9
 };
 
 const BwTrMon *bw_trmons_find(u32 trainer, u32 slot);

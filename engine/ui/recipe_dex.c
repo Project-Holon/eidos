@@ -30,6 +30,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
+#include "game_text.h"
+#include "game_state.h"
 #include "ui.h"
 #include "kit.h"
 #include "ui_lang.h"
@@ -53,7 +56,6 @@
 
 /* The game system global (src/game/arm9/gamesystem.c): its first word is the
  * running GameSystem (sdk/mp.c reads it the same way). */
-extern void *bw_dsref__GameSystemGlobal DEX_WEAK;
 extern void *GAMESYSTEM_GetGameData(const void *gs) DEX_WEAK;
 
 /* The Pokedex save (src/game/arm9/zukan_save.c). */
@@ -70,16 +72,9 @@ extern void  ZUKAN_SAVE_UpdateViewFlags(void *save, u16 species, u32 gender, u32
 extern u32   ZUKAN_SAVE_GetViewMode(void *save) DEX_WEAK;
 extern u32   bw_dex_view_form(void *save, u32 species, u32 *shiny) DEX_WEAK;   /* sdk/dex_save.c */
 /* The message file's language section (src/game/arm9/msgdata.c). */
-extern s32   MSGDATA_GetLanguageIndex(const void *file) DEX_WEAK;
 
 /* Layouts (the DS's 32-bit ones; eidos builds ILP32, docs/unified-view-recipes.md
  * sections 0.2 and 4). */
-#define GS_PROCSYS      0x08    /* GameSystem.procSys                        */
-#define PS_CURRENT      0x08    /* ProcSys.current                           */
-#define PR_OVERLAY      0x04    /* Proc.overlayId                            */
-#define PR_SEQ          0x08    /* Proc.seq                                  */
-#define PR_PROCWORK     0x10    /* Proc.procWork                             */
-#define PR_WORK         0x14    /* Proc.work                                 */
 #define ZW_PROC         0x04    /* ZukanWork.proc (the private ProcSys)      */
 #define ZL_ARGS         0x000   /* ZukanList.args                            */
 #define ZL_STATE        0x010   /* ZukanList.state: 4 is the idle input state */
@@ -96,19 +91,6 @@ extern s32   MSGDATA_GetLanguageIndex(const void *file) DEX_WEAK;
 #define ZD_IDS          0x08    /* ZukanDetailArgs.idList                    */
 #define ZD_COUNT        0x0C    /* ZukanDetailArgs.count (u16)               */
 #define ZD_INDEX        0x0E    /* ZukanDetailArgs.index (u16)               */
-
-static u32 rd32p(const void *base, u32 off)
-{
-    return *(const u32 *)((const u8 *)base + off);
-}
-static u32 rd16p(const void *base, u32 off)
-{
-    return *(const u16 *)((const u8 *)base + off);
-}
-static const void *rdptr(const void *base, u32 off)
-{
-    return *(const void *const *)((const u8 *)base + off);
-}
 
 /* ------------------------------------------------------------------ */
 /* What the Pokedex shows now                                          */
@@ -183,27 +165,24 @@ static const void *dex_wrapper(const void **child, int *child_overlay)
 
     *child = NULL;
     *child_overlay = 0;
-    if (&bw_dsref__GameSystemGlobal == NULL || bw_dsref__GameSystemGlobal == NULL) {
-        return NULL;
-    }
-    gs = *(void *const *)bw_dsref__GameSystemGlobal;
+    gs = ui_game_system();
     if (gs == NULL) {
         return NULL;
     }
-    ps = rdptr(gs, GS_PROCSYS);
-    cur = ps != NULL ? rdptr(ps, PS_CURRENT) : NULL;
-    if (cur == NULL || (s32)rd32p(cur, PR_OVERLAY) != 212 || rd32p(cur, PR_SEQ) < 2) {
+    ps = rdp(gs, GAMESYS_PROCSYS);
+    cur = ps != NULL ? rdp(ps, PROCSYS_CURRENT) : NULL;
+    if (cur == NULL || (s32)rd32(cur, PROC_OVERLAY) != 212 || rd32(cur, PROC_SEQ) < 2) {
         return NULL;
     }
-    zw = rdptr(cur, PR_WORK);
+    zw = rdp(cur, PROC_WORK);
     if (zw == NULL) {
         return cur;
     }
-    cps = rdptr(zw, ZW_PROC);
-    ccur = cps != NULL ? rdptr(cps, PS_CURRENT) : NULL;
+    cps = rdp(zw, ZW_PROC);
+    ccur = cps != NULL ? rdp(cps, PROCSYS_CURRENT) : NULL;
     if (ccur != NULL) {
         *child = ccur;
-        *child_overlay = (int)rd32p(ccur, PR_OVERLAY);
+        *child_overlay = (int)rd32(ccur, PROC_OVERLAY);
     }
     return cur;
 }
@@ -215,65 +194,65 @@ static int dex_probe(DexNow *v)
 
     memset(v, 0, sizeof(*v));
     wrap = dex_wrapper(&child, &ov);
-    zw = wrap != NULL ? rdptr(wrap, PR_WORK) : NULL;
+    zw = wrap != NULL ? rdp(wrap, PROC_WORK) : NULL;
     if (wrap == NULL) {
         return 0;
     }
-    if (child == NULL || rd32p(child, PR_SEQ) < 2) {
+    if (child == NULL || rd32(child, PROC_SEQ) < 2) {
         /* between two screens: an empty modal, never the DS screens */
         v->kind = DEX_LOADING;
         return 1;
     }
     if (ov == 211) {
         v->kind = DEX_SPLASH;
-        v->splash = (const u8 *)rdptr(child, PR_WORK);
+        v->splash = (const u8 *)rdp(child, PROC_WORK);
     } else if (ov == 209) {
         const void *args, *fl;
 
-        w = rdptr(child, PR_WORK);
-        args = w != NULL ? rdptr(w, ZL_ARGS) : NULL;
-        fl = w != NULL ? rdptr(w, ZL_FRAMELIST) : NULL;
-        if (args == NULL || fl == NULL || rdptr(args, ZA_IDS) == NULL) {
+        w = rdp(child, PROC_WORK);
+        args = w != NULL ? rdp(w, ZL_ARGS) : NULL;
+        fl = w != NULL ? rdp(w, ZL_FRAMELIST) : NULL;
+        if (args == NULL || fl == NULL || rdp(args, ZA_IDS) == NULL) {
             v->kind = DEX_LOADING;
         } else {
             v->kind = DEX_LIST;
-            v->ids = (const u16 *)rdptr(args, ZA_IDS);
-            v->count = (int)rd16p(args, ZA_COUNT);
-            v->mode = (int)rd16p(args, ZA_MODE);
-            v->save = (void *)rdptr(args, ZA_SAVE);
+            v->ids = (const u16 *)rdp(args, ZA_IDS);
+            v->count = (int)rd16(args, ZA_COUNT);
+            v->mode = (int)rd16(args, ZA_MODE);
+            v->save = (void *)rdp(args, ZA_SAVE);
             if (zw != NULL) {
                 /* the wrapper's id list starts with an entry the regional
                  * list leaves out (ZUKAN_StartProc209) */
-                g_skip = v->ids == (const u16 *)rdptr(zw, 0x0C) + 1;
+                g_skip = v->ids == (const u16 *)rdp(zw, 0x0C) + 1;
             }
-            v->scroll = (int)(s16)rd16p(fl, FL_SCROLLPOS);
-            v->sel = v->scroll + (int)(s16)rd16p(fl, FL_CURSOR);
-            v->idle = (int)rd32p(w, ZL_STATE) == 4;
+            v->scroll = (int)(s16)rd16(fl, FL_SCROLLPOS);
+            v->sel = v->scroll + (int)(s16)rd16(fl, FL_CURSOR);
+            v->idle = (int)rd32(w, ZL_STATE) == 4;
             v->fl = (void *)fl;
-            v->visible = (int)rd16p(fl, FL_VISIBLE);
+            v->visible = (int)rd16(fl, FL_VISIBLE);
             if (v->sel < 0 || v->sel >= v->count) {
                 v->sel = v->sel < 0 ? 0 : v->count - 1;
             }
         }
     } else if (ov == 208) {
-        const void *pw = rdptr(child, PR_PROCWORK);
+        const void *pw = rdp(child, PROC_ARG);
         const u16 *ids;
 
-        ids = pw != NULL ? (const u16 *)rdptr(pw, ZD_IDS) : NULL;
+        ids = pw != NULL ? (const u16 *)rdp(pw, ZD_IDS) : NULL;
         if (pw == NULL || ids == NULL) {
             v->kind = DEX_LOADING;
         } else {
             v->kind = DEX_ENTRY;
-            v->total = (int)rd16p(pw, ZD_COUNT);
-            v->index = (int)rd16p(pw, ZD_INDEX);
-            v->page = (int)rd32p(pw, ZD_MODE);
-            w = rdptr(child, PR_WORK);
+            v->total = (int)rd16(pw, ZD_COUNT);
+            v->index = (int)rd16(pw, ZD_INDEX);
+            v->page = (int)rd32(pw, ZD_MODE);
+            w = rdp(child, PROC_WORK);
             if (w != NULL && v->page == 2) {
                 /* Ov208Main.node (an Ov208Fsm: state 1 while the page runs, work 0x10) */
-                const void *node = rdptr(w, 0x20);
+                const void *node = rdp(w, 0x20);
 
-                if (node != NULL && rd32p(node, 0x04) == 1u && rd32p(node, 0x08) >= 2u) {
-                    v->area = (const u8 *)rdptr(node, 0x10);
+                if (node != NULL && rd32(node, 0x04) == 1u && rd32(node, 0x08) >= 2u) {
+                    v->area = (const u8 *)rdp(node, 0x10);
                 }
             }
             if (v->index >= v->total) {
@@ -282,12 +261,12 @@ static int dex_probe(DexNow *v)
             v->species = v->total > 0 ? (int)ids[v->index] : 0;
             v->eids = ids;
             if (ZUKAN_SAVE_GetFromGameData != NULL) {
-                v->save = ZUKAN_SAVE_GetFromGameData((void *)rdptr(pw, ZD_GAMEDATA));
+                v->save = ZUKAN_SAVE_GetFromGameData((void *)rdp(pw, ZD_GAMEDATA));
             }
             v->number = dex_number(v->save, v->species, v->index + (g_skip ? 0 : 1));
         }
     } else if (ov == 210) {
-        v->sw = (const u8 *)rdptr(child, PR_WORK);
+        v->sw = (const u8 *)rdp(child, PROC_WORK);
         v->kind = v->sw != NULL ? DEX_SEARCH : DEX_LOADING;
     } else {
         v->kind = DEX_NONE;
@@ -327,136 +306,10 @@ static int dex_state(const DexNow *v, int species)
 #define MSG_ENTRY     0xEC
 #define MSG_FORM_NAME 0xF4      /* one a dex record: the FORMS page's labels (ov208) */
 
-typedef struct MsgCache { u32 id; u8 *data; u32 size; } MsgCache;
-
-static BwArcFile g_msg_arc;
-static int       g_msg_state;       /* 0 not tried, 1 open, -1 failed        */
-static MsgCache  g_msgs[8];
-static int       g_msg_n;
-
-static const MsgCache *msg_file(u32 id)
-{
-    static u32 gen;
-    int i;
-    long n;
-    u8 *buf;
-
-    if (gen != eidos_ui_data_generation()) {
-        /* another game's data: its own text, from its own archive */
-        gen = eidos_ui_data_generation();
-        for (i = 0; i < g_msg_n; i++) {
-            free(g_msgs[i].data);
-        }
-        g_msg_n = 0;
-        if (g_msg_state == 1) {
-            bw_arc_close(&g_msg_arc);
-        }
-        g_msg_state = 0;
-    }
-    for (i = 0; i < g_msg_n; i++) {
-        if (g_msgs[i].id == id) {
-            return g_msgs[i].data != NULL ? &g_msgs[i] : NULL;
-        }
-    }
-    if (g_msg_n >= 8) {
-        return NULL;
-    }
-    if (g_msg_state == 0) {
-        g_msg_state = bw_arc_open(&g_msg_arc, "a/0/0/2") == 0 ? 1 : -1;
-    }
-    g_msgs[g_msg_n].id = id;
-    g_msgs[g_msg_n].data = NULL;
-    g_msgs[g_msg_n].size = 0;
-    if (g_msg_state == 1 && id < g_msg_arc.count &&
-        (n = bw_arc_member_size(&g_msg_arc, id)) > 0 &&
-        (buf = (u8 *)malloc((size_t)n)) != NULL) {
-        if (bw_arc_read_member(&g_msg_arc, id, buf, (u32)n) == n) {
-            g_msgs[g_msg_n].data = buf;
-            g_msgs[g_msg_n].size = (u32)n;
-        } else {
-            free(buf);
-        }
-    }
-    return g_msgs[g_msg_n++].data != NULL ? &g_msgs[g_msg_n - 1] : NULL;
-}
-
-static u32 le16(const u8 *p) { return (u32)p[0] | ((u32)p[1] << 8); }
-static u32 le32(const u8 *p) { return le16(p) | (le16(p + 2) << 16); }
-
-static int put_utf8(char *o, int at, int cap, u32 u)
-{
-    if (u < 0x80) {
-        if (at + 1 >= cap) { return at; }
-        o[at++] = (char)u;
-    } else if (u < 0x800) {
-        if (at + 2 >= cap) { return at; }
-        o[at++] = (char)(0xC0 | (u >> 6));
-        o[at++] = (char)(0x80 | (u & 63));
-    } else {
-        if (at + 3 >= cap) { return at; }
-        o[at++] = (char)(0xE0 | (u >> 12));
-        o[at++] = (char)(0x80 | ((u >> 6) & 63));
-        o[at++] = (char)(0x80 | (u & 63));
-    }
-    return at;
-}
-
-/* One string of a message file as UTF-8 (the game's own decryption,
- * MSGDATA_DecryptUnits: a key per string index, rotated 3 bits a unit). */
+/* One string of a message file as UTF-8; returns its length. */
 static int msg_get(u32 file, u32 idx, char *out, int cap)
 {
-    const MsgCache *m = msg_file(file);
-    const u8 *d, *sec, *e;
-    u32 count, langs, li = 0, off, len, i, key;
-    int at = 0;
-
-    out[0] = '\0';
-    if (m == NULL || m->size < 16) {
-        return 0;
-    }
-    d = m->data;
-    langs = le16(d);
-    count = le16(d + 2);
-    if (idx >= count || langs == 0) {
-        return 0;
-    }
-    if (langs > 1 && MSGDATA_GetLanguageIndex != NULL) {
-        s32 l = MSGDATA_GetLanguageIndex(d);
-
-        li = l > 0 && (u32)l < langs ? (u32)l : 0;
-    }
-    if (12 + 4 * li + 4 > m->size) {
-        return 0;
-    }
-    off = le32(d + 12 + 4 * li);
-    if (off + 4 + (idx + 1) * 8 > m->size) {
-        return 0;
-    }
-    sec = d + off;
-    e = sec + 4 + idx * 8;
-    off = le32(e);
-    len = le16(e + 4);
-    if ((u32)(sec - d) + off + len * 2 > m->size) {
-        return 0;
-    }
-    key = (u32)(((idx + 3) * 0x2983u) & 0xFFFFu);
-    for (i = 0; i < len; i++) {
-        u32 u = le16(sec + off + i * 2) ^ key;
-
-        key = ((key & 0xE000u) >> 13) | ((key << 3) & 0xFFFFu);
-        if (u == 0xFFFFu) {
-            break;
-        }
-        if (u == 0xFFFEu) {         /* the entry texts break their lines with this */
-            u = ' ';
-        }
-        if (u == 0xE000u || u == 0x25BCu || u == 0x25BDu) {
-            u = ' ';
-        }
-        at = put_utf8(out, at, cap, u);
-    }
-    out[at] = '\0';
-    return at;
+    return ui_bank_text(2, (int)file, idx, out, cap, 0, NULL);
 }
 
 /* ------------------------------------------------------------------ */
@@ -514,40 +367,51 @@ static int g_lit_on;            /* its screens are coming on, or on */
 static u32 g_lit_at;
 static int g_auto_wait;         /* frames until the next touch on the opening screen */
 
-static int imin(int a, int b) { return a < b ? a : b; }
-static int imax(int a, int b) { return a > b ? a : b; }
-static int iclamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+/* The theme's device of two screens (UiThemeOps.dex_screen): 1 with screen n's place in *r. */
+static int dex_screen(EidosUiCtx *c, int n, EidosUiRect *r)
+{
+    const UiThemeOps *t = ui_theme_active();
+
+    return t != NULL && t->dex_screen != NULL && t->dex_screen(c, n, r);
+}
+
+/* The counts to the theme's device (UiThemeOps.dex_counts): 1 when it shows them. */
+static int dex_counts(int seen, int own, int part, int whole)
+{
+    const UiThemeOps *t = ui_theme_active();
+
+    if (t == NULL || t->dex_counts == NULL) {
+        return 0;
+    }
+    t->dex_counts(seen, own, part, whole);
+    return 1;
+}
 
 static void dex_layout(EidosUiCtx *c, DexLayout *L)
 {
     int W = c->canvas->w, H = c->canvas->h - ui_bar_h(c);
 
-    {
-        int x = 0, y = 0, w = 0, h = 0;
+    L->dev = 0;
+    if (dex_screen(c, 1, &L->s1)) {
+        /* the list and the header stand on the second screen */
+        EidosUiRect *s = &L->s2;
 
-        L->dev = 0;
-        if (ui_app_window(c, "dex-screen1", &x, &y, &w, &h)) {
-            /* the list and the header stand on the second screen */
-            L->dev = 1;
-            L->s1 = (EidosUiRect){ x, y, w, h };
-            (void)ui_app_window(c, "dex-screen2", &x, &y, &w, &h);
-            L->s2 = (EidosUiRect){ x, y, w, h };
-            L->mx = x - 5;
-            L->my = y - 4;
-            L->mw = w + 10;
-            L->mh = h + 9;
-            L->bx = x;
-            L->by = y + 26;
-            L->bw = w;
-            L->bh = y + h - L->by;
-            return;
-        }
+        L->dev = 1;
+        (void)dex_screen(c, 2, s);
+        L->mx = s->x - 5;
+        L->my = s->y - 4;
+        L->mw = s->w + 10;
+        L->mh = s->h + 9;
+        L->bx = s->x;
+        L->by = s->y + 26;
+        L->bw = s->w;
+        L->bh = s->y + s->h - L->by;
+        return;
     }
-    L->mw = iclamp(W * 9 / 10, imin(W - 8, 300), 560);
-    L->mh = iclamp(H * 9 / 10, imin(H - 8, 170), 320);
+    L->mw = ui_clamp(W * 9 / 10, ui_min(W - 8, 300), 560);
+    L->mh = ui_clamp(H * 9 / 10, ui_min(H - 8, 170), 320);
     L->mx = (W - L->mw) / 2;
-    L->my = imax(2, (H - L->mh) / 2);
-    (void)ui_app_window(c, "dex-size", &L->mx, &L->my, &L->mw, &L->mh);
+    L->my = ui_max(2, (H - L->mh) / 2);
     L->bx = L->mx + 5;
     L->by = L->my + 4 + 22 + 4;
     L->bw = L->mw - 10;
@@ -567,26 +431,16 @@ static void dex_modal_titled(EidosUiCtx *c, DexLayout *L, const char *title, con
     if (L->dev) {
         /* the device; its second screen's head when it is open (sub NULL:
          * no head) */
-        int x = g_open, y = 0, w = 0, h = 0;
-
-        (void)ui_app_window(c, "dex", &x, &y, &w, &h);
+        if (ui_theme_active()->dex_device != NULL) {
+            ui_theme_active()->dex_device(c, g_open);
+        }
         if (g_open >= 256 && sub != NULL) {
-            int hx = L->s2.x, hy = L->s2.y, hw = L->s2.w, hh = 22;
-
-            (void)ui_app_window(c, "dex-head", &hx, &hy, &hw, &hh);
+            (void)ui_part_at(c, "dex-head", L->s2.x, L->s2.y, L->s2.w, 22);
             ui_header(c, L->s2.x, L->s2.y, L->s2.w, sub, "", right, UI_DEX);
         }
         return;
     }
-    {
-        int x = L->mx, y = L->my, w = L->mw, h = L->mh;
-
-        if (!ui_app_window(c, "dex", &x, &y, &w, &h)) {
-            ui_panel(c, L->mx, L->my, L->mw, L->mh, UI_CUT_TL | UI_CUT_BR, 9, DEX_PANEL, UI_DEX2, 246);
-            ui_panel(c, L->mx + 2, L->my + 2, L->mw - 4, L->mh - 4, UI_CUT_TL | UI_CUT_BR, 8,
-                     DEX_PANEL, UI_DEX3, 255);
-        }
-    }
+    (void)ui_box(c, "dex", L->mx, L->my, L->mw, L->mh, &ui_look_dex);
     ui_header(c, L->mx + 4, L->my + 4, L->mw - 8, title, sub, right, UI_DEX);
 }
 
@@ -600,16 +454,17 @@ typedef struct DexHint {
 
 static void dex_hints(EidosUiCtx *c, const DexHint *h, int n)
 {
-    int i, x = 6, y = c->canvas->h - ui_bar_h(c);
+    int i, x = 6, y, bh, top = ui_bottom_bar(c, c->canvas->h - ui_bar_h(c), 17, &bh);
 
-    if (!ui_hint_ground(c, 0, y, c->canvas->w, 17)) {
-        ui_fill(c, 0, y, c->canvas->w, 17, UI_BODY2, 235);
-        ui_fill(c, 0, y, c->canvas->w, 1, UI_DEX2, 255);
+    if (!ui_hint_ground(c, 0, top, c->canvas->w, bh)) {
+        ui_fill(c, 0, top, c->canvas->w, bh, UI_BODY2, 235);
+        ui_fill(c, 0, top, c->canvas->w, 1, UI_DEX2, 255);
     }
+    y = top + (bh - 17) / 2;
     for (i = 0; i < n; i++) {
         int kw = ui_keycap_w(h[i].key);
         int aw = ui_text_w(ui_tr(h[i].what), UI_FONT_SMALL);
-        EidosUiRect r = { x - 2, y, kw + 4 + aw + 4, 17 };
+        EidosUiRect r = { x - 2, top, kw + 4 + aw + 4, bh };
         int st = eidos_ui_hit(r);
 
         if (st & EIDOS_UI_HOVER) {
@@ -672,13 +527,11 @@ static void dex_row(EidosUiCtx *c, int x, int y, int w, int h, int number, int s
     const UiImage *ic;
 
     {
-        int fx = x, fy = y, fw = w, fh = h;
+        const UiWindowLook look = { UI_CUT_DEF, 4, fill, edge, 255, NULL };
+        int fy = y, fw = w, fh = h;
 
-        if (!ui_app_window(c, selected ? "dex-row-sel" : hover ? "dex-row-hot" : "dex-row", &fx, &fy, &fw, &fh)) {
-            ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 4, fill, edge, 255);
-        } else {
-            x = fx;                     /* a theme's chosen row may stand apart */
-        }
+        /* (a theme's chosen row may stand apart: its x moves) */
+        (void)ui_window(c, selected ? "dex-row-sel" : hover ? "dex-row-hot" : "dex-row", &x, &fy, &fw, &fh, &look);
     }
     if (state == 2) {
         u8 st = 0;
@@ -719,7 +572,7 @@ static void dex_picture(EidosUiCtx *c, int species, int form, int shiny, int x, 
     }
     ic = ui_mon_icon((u16)species, (u8)form, 0);
     if (ic != NULL) {
-        k = imax(1, imin(w / ic->w, (h - 8) / ic->h));
+        k = ui_max(1, ui_min(w / ic->w, (h - 8) / ic->h));
         ui_image(c, x + (w - ic->w * k) / 2, y + h - 8 - ic->h * k, ic, k);
     }
 }
@@ -777,13 +630,7 @@ static void dex_species_panel(EidosUiCtx *c, const DexNow *v,
     int t1 = UI_TYPE_UNKNOWN, t2 = UI_TYPE_UNKNOWN, tx, ty = y + 6, ih = 15, py, ph, shiny, form = shown_form(v, species, &shiny);
     int name_x, tags;
 
-    {
-        int fx = x, fy = y, fw = w, fh = h;
-
-        if (!ui_app_window(c, "dex-panel", &fx, &fy, &fw, &fh)) {
-            ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 6, DEX_PANEL2, UI_DEX2, 255);
-        }
-    }
+    (void)ui_box(c, "dex-panel", x, y, w, h, &ui_look_dex_panel);
     num3(s, number);
     ui_text(c, x + 8, y + 5, s, UI_PINK, UI_EDGE, UI_FONT_LARGE, 1);
     if (state != 0 && msg_get(MSG_NAME, (u32)species, name, sizeof(name)) > 0) {
@@ -833,11 +680,7 @@ static void dex_face(EidosUiCtx *c, const EidosUiRect *r, int species, int numbe
     char s[8], name[64], cat[64], ht[40], wt[40];
     int t1 = UI_TYPE_UNKNOWN, t2 = UI_TYPE_UNKNOWN, ih = 15, x = r->x, y = r->y, w = r->w, h = r->h, py, ph;
 
-    {
-        int fx = x, fy = y, fw = w, fh = h;
-
-        (void)ui_app_window(c, "dex-panel", &fx, &fy, &fw, &fh);
-    }
+    (void)ui_part_at(c, "dex-panel", x, y, w, h);
     num3(s, number);
     ui_text(c, x + 8, y + 5, s, UI_PINK, UI_EDGE, UI_FONT_LARGE, 1);
     if (state != 0 && msg_get(MSG_NAME, (u32)species, name, sizeof(name)) > 0) {
@@ -906,7 +749,7 @@ static int g_hover_sel = -1;    /* the row the hover moved the cursor to     */
  * the key cursor back after a touch). */
 static void list_open(const DexNow *v)
 {
-    int row = iclamp(v->sel - v->scroll, 0, 6);
+    int row = ui_clamp(v->sel - v->scroll, 0, 6);
 
     eidos_ui_tap(111, 24 * row + 12, 3);
 }
@@ -950,7 +793,6 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     char right[40];
     int i, seen = 0, own = 0, rowh = 36, gap = 2, vis, lw, lx, rx, rw, listh, sbx;
     EidosUiRect lr;
-    int wh;
     DexHint hints[6];
     int nh = 0;
 
@@ -983,11 +825,11 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         }
         if (dbg != NULL) {
             /* a test switch: this many owned (docs/test-switches.md) */
-            b = iclamp(atoi(dbg), 0, v->count);
-            a = imax(a, b);
-            part = imin(b, whole);
+            b = ui_clamp(atoi(dbg), 0, v->count);
+            a = ui_max(a, b);
+            part = ui_min(b, whole);
         }
-        if (ui_app_window(c, "dex-stats", &a, &b, &part, &whole)) {
+        if (dex_counts(a, b, part, whole)) {
             right[0] = '\0';
         }
     }
@@ -1012,12 +854,12 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         return;
     }
 
-    lw = iclamp(L.bw * 11 / 20, 200, L.bw - 140);
+    lw = ui_clamp(L.bw * 11 / 20, 200, L.bw - 140);
     lx = L.bx + (ui_theme_active_has_frame() ? 16 : 0);      /* room for a theme's leaning rows */
     rx = lx + lw + 6;
     rw = L.bx + L.bw - rx;
     listh = L.bh;
-    vis = imax(1, (listh + gap) / (rowh + gap));
+    vis = ui_max(1, (listh + gap) / (rowh + gap));
     if (vis > v->count) {
         vis = v->count;
     }
@@ -1027,16 +869,8 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         lw = L.s2.w - 2;
         rx = L.s1.x;
         rw = L.s1.w;
-        rowh = iclamp((L.bh + gap) / 7 - gap, 22, 40);
-        vis = imax(1, imin(v->count, (listh + gap) / (rowh + gap)));
-    } else {
-        int a = 0, b = 0, d = 0, e = 0;
-
-        if (ui_app_window(c, "dex-flip", &a, &b, &d, &e)) {
-            /* the DS's arrangement: the list at the right */
-            rx = L.bx;
-            lx = rx + rw + 6;
-        }
+        rowh = ui_clamp((L.bh + gap) / 7 - gap, 22, 40);
+        vis = ui_max(1, ui_min(v->count, (listh + gap) / (rowh + gap)));
     }
     sbx = lx + lw - 5;
 
@@ -1049,13 +883,13 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
 
     {
         int row_pitch = rowh + gap;
-        int max_px = imax(0, (v->count - vis) * row_pitch);
+        int max_px = ui_max(0, (v->count - vis) * row_pitch);
         int dragging = 0, base_row, sub_px, vis_rows;
         int is_touch = eidos_ui_is_touch();
         EidosUiRect list_clip;
 
         if (v->count != g_prev_count) {
-            g_dex_px = iclamp(v->sel * row_pitch, 0, max_px);
+            g_dex_px = ui_clamp(v->sel * row_pitch, 0, max_px);
             g_prev_count = v->count;
             g_prev_sel = v->sel;
         }
@@ -1064,11 +898,11 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             if (v->sel * row_pitch < g_dex_px) {
                 g_dex_px = v->sel * row_pitch;
             } else if ((v->sel + 1) * row_pitch - gap > g_dex_px + listh) {
-                g_dex_px = (v->sel + 1) * row_pitch - gap - listh;
+                g_dex_px = (v->sel - vis + 1) * row_pitch;      /* (whole rows from the top) */
             }
             g_prev_sel = v->sel;
         }
-        g_dex_px = iclamp(g_dex_px, 0, max_px);
+        g_dex_px = ui_clamp(g_dex_px, 0, max_px);
 
         lr.x = lx; lr.y = L.by; lr.w = lw; lr.h = listh;
         dragging = eidos_ui_scroll_px(lr, row_pitch, &g_dex_px, max_px);
@@ -1078,7 +912,7 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         }
         base_row = g_dex_px / row_pitch;
         sub_px = g_dex_px % row_pitch;
-        g_first = iclamp(base_row, 0, imax(0, v->count - vis));
+        g_first = ui_clamp(base_row, 0, ui_max(0, v->count - vis));
         vis_rows = sub_px > 0 ? vis + 1 : vis;
 
         ui_push(c, 0, 0, &list_clip);
@@ -1094,8 +928,8 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             }
             species = v->ids[row];
             state = dex_state(v, species);
-            hy0 = imax(y, L.by);
-            hy1 = imin(y + rowh, L.by + listh);
+            hy0 = ui_max(y, L.by);
+            hy1 = ui_min(y + rowh, L.by + listh);
             r.x = lx; r.y = hy0; r.w = lw - 8; r.h = hy1 - hy0;
             st = hy1 > hy0 ? eidos_ui_hit(r) : 0;
 
@@ -1113,13 +947,13 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                 if (row == v->sel) {
                     list_open(v);
                 } else if (v->fl != NULL && v->visible > 0) {
-                    int max_sc = imax(0, v->count - v->visible);
-                    int new_scroll = iclamp(base_row, 0, max_sc);
+                    int max_sc = ui_max(0, v->count - v->visible);
+                    int new_scroll = ui_clamp(base_row, 0, max_sc);
                     int new_cur = row - new_scroll;
 
                     if (new_cur < 0 || new_cur >= v->visible) {
-                        new_scroll = iclamp(row, 0, max_sc);
-                        new_cur = iclamp(row - new_scroll, 0, v->visible - 1);
+                        new_scroll = ui_clamp(row, 0, max_sc);
+                        new_cur = ui_clamp(row - new_scroll, 0, v->visible - 1);
                     }
                     *(s16 *)((u8 *)v->fl + FL_SCROLLPOS) = (s16)new_scroll;
                     *(s16 *)((u8 *)v->fl + FL_CURSOR) = (s16)new_cur;
@@ -1136,7 +970,6 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         }
         ui_pop(c, 0, 0, &list_clip);
         ui_scrollbar(c, sbx, L.by, listh, base_row, vis, v->count, UI_DEX);
-        (void)wh;
     }
     if (in->buttons & (BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT | BW_KEY_A)) {
         g_target = -1;          /* the player's own keys drive the list */
@@ -1163,7 +996,7 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         }
     }
 
-    hints[nh++] = (DexHint){ "A", "Info", 0, 111, 24 * iclamp(v->sel - v->scroll, 0, 6) + 12 };
+    hints[nh++] = (DexHint){ "A", "Info", 0, 111, 24 * ui_clamp(v->sel - v->scroll, 0, 6) + 12 };
     hints[nh++] = (DexHint){ "B", "Back", 0, 243, 179 };
     hints[nh++] = (DexHint){ "X", "Close", 0, 219, 179 };
     hints[nh++] = (DexHint){ "\xE2\x86\x91\xE2\x86\x93", "Move", 0, 0, 0 };
@@ -1187,24 +1020,6 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
 /* ------------------------------------------------------------------ */
 /* The entry                                                           */
 /* ------------------------------------------------------------------ */
-
-typedef struct WrapOut { EidosUiCtx *c; int x, y, lh; int max_y; } WrapOut;
-
-static void wrap_line(void *user, const char *start, int len)
-{
-    WrapOut *o = (WrapOut *)user;
-    char buf[160];
-
-    if (len >= (int)sizeof(buf)) {
-        len = (int)sizeof(buf) - 1;
-    }
-    memcpy(buf, start, (size_t)len);
-    buf[len] = '\0';
-    if (o->y + o->lh <= o->max_y) {
-        ui_text(o->c, o->x, o->y, buf, UI_WHITE, UI_EDGE, UI_FONT_MEDIUM, 1);
-    }
-    o->y += o->lh;
-}
 
 /* ---- the entry on a theme's device: its pages on one screen ---- */
 
@@ -1278,13 +1093,13 @@ static const UiImage *map_scaled(const u8 *scr, int tw, int th)
 {
     int x, y;
 
-    tw = iclamp(tw, 8, MAP_SW);
-    th = iclamp(th, 8, MAP_SH);
+    tw = ui_clamp(tw, 8, MAP_SW);
+    th = ui_clamp(th, 8, MAP_SH);
     for (y = 0; y < th; y++) {
-        int ya = y * MAP_SH / th, yb = imax(ya + 1, (y + 1) * MAP_SH / th);
+        int ya = y * MAP_SH / th, yb = ui_max(ya + 1, (y + 1) * MAP_SH / th);
 
         for (x = 0; x < tw; x++) {
-            int xa = x * MAP_SW / tw, xb = imax(xa + 1, (x + 1) * MAP_SW / tw);
+            int xa = x * MAP_SW / tw, xb = ui_max(xa + 1, (x + 1) * MAP_SW / tw);
             int r = 0, g = 0, b = 0, n = 0, sx, sy;
             u8 *d = g_map_px + ((size_t)y * (size_t)tw + (size_t)x) * 4u;
 
@@ -1339,24 +1154,24 @@ static const u8 *area_map(const DexNow *v)
         return NULL;
     }
     memcpy(g_area_px, map->rgba, (size_t)MAP_SW * MAP_SH * 4u);
-    eva = iclamp((int)rd32p(a, 0x1D8), 0, 16);
+    eva = ui_clamp((int)rd32(a, 0x1D8), 0, 16);
     evb = 16 - eva;
     for (i = AREA_PLACES - 1; i >= 0; i--) {
-        if (rd32p(a, 0x1E0u + 8u * (u32)i) == 2u) {
-            ui_dsmap_sprite(g_area_px, MAP_SW, MAP_SH, (void *)rdptr(a, 0x1E4u + 8u * (u32)i), &places, 16, 0);
+        if (rd32(a, 0x1E0u + 8u * (u32)i) == 2u) {
+            ui_dsmap_sprite(g_area_px, MAP_SW, MAP_SH, (void *)rdp(a, 0x1E4u + 8u * (u32)i), &places, 16, 0);
         }
     }
     for (i = AREA_PLACES - 1; i >= 0; i--) {
-        ui_dsmap_sprite(g_area_px, MAP_SW, MAP_SH, (void *)rdptr(a, 0xDCu + 4u * (u32)i), &homes, eva, evb);
+        ui_dsmap_sprite(g_area_px, MAP_SW, MAP_SH, (void *)rdp(a, 0xDCu + 4u * (u32)i), &homes, eva, evb);
     }
     for (i = 6; i >= 4; i--) {
-        ui_dsmap_sprite(g_area_px, MAP_SW, MAP_SH, (void *)rdptr(a, 0xBCu + 4u * (u32)i), &places, 16, 0);
+        ui_dsmap_sprite(g_area_px, MAP_SW, MAP_SH, (void *)rdp(a, 0xBCu + 4u * (u32)i), &places, 16, 0);
     }
     for (i = 3; i >= 0; i--) {
-        ui_dsmap_sprite(g_area_px, MAP_SW, MAP_SH, (void *)rdptr(a, 0xBCu + 4u * (u32)i), &plates, i == 3 ? 12 : 16, i == 3 ? 4 : 0);
+        ui_dsmap_sprite(g_area_px, MAP_SW, MAP_SH, (void *)rdp(a, 0xBCu + 4u * (u32)i), &plates, i == 3 ? 12 : 16, i == 3 ? 4 : 0);
     }
     for (i = 0; i < 4; i++) {
-        const u8 *win = (const u8 *)rdptr(a, 0x14u + 4u * (u32)i);
+        const u8 *win = (const u8 *)rdp(a, 0x14u + 4u * (u32)i);
 
         if (win != NULL && win[2] < 4) {
             ui_dsmap_words(g_area_px, MAP_SW, MAP_SH, win, 0, 0);       /* (the main engine's: the lower screen here) */
@@ -1387,9 +1202,7 @@ static void wrap_fit(void *user, const char *start, int len)
 #define SECT_HEAD 13
 static void dex_sect(EidosUiCtx *c, const char *id, const char *label, int x, int y, int w, int h)
 {
-    int fx = x, fy = y, fw = w, fh = h;
-
-    (void)ui_app_window(c, id, &fx, &fy, &fw, &fh);
+    (void)ui_part_at(c, id, x, y, w, h);
     ui_text(c, x + 18, y + ui_text_y(SECT_HEAD, UI_FONT_SMALL), label, UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
 }
 
@@ -1465,7 +1278,7 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
     cell = L->s2.h >= 280 ? 34 : 29;
     rowh = SECT_HEAD + cell + 2;
     yrow = y1 - rowh;
-    tw = imin(w - 6, MAP_SW);
+    tw = ui_min(w - 6, MAP_SW);
     th = tw * MAP_SH / MAP_SW;
     have_text = state == 2 && (g_facts & FACT_ENTRY) && msg_get(MSG_ENTRY, (u32)v->species, text, sizeof(text)) > 0;
     if (!g_reg) {
@@ -1481,7 +1294,7 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
             lh = 11;
             need = SECT_HEAD + 6 + (have_text ? ui_wrap(text, w - 12, UI_FONT_SMALL, wrap_fit, &o) : 1) * 11;
             if (need > room) {
-                th = imax(40, th - (need - room));
+                th = ui_max(40, th - (need - room));
                 tw = th * MAP_SW / MAP_SH;
             }
         }
@@ -1529,7 +1342,7 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
         }
     }
 
-    cryw = iclamp(w * 28 / 100, 44, 70);
+    cryw = ui_clamp(w * 28 / 100, 44, 70);
     dex_sect(c, "dex-sect-cry", ui_tr("CRY"), x, yrow, cryw, rowh);
     {
         EidosUiRect r = { x, yrow, cryw, rowh };
@@ -1567,8 +1380,8 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
         int fx = x + cryw + 4, fw = w - cryw - 4, nvis, first, cy0 = yrow + SECT_HEAD + 1;
 
         dex_sect(c, "dex-sect-form", ui_tr("FORMS"), fx, yrow, fw, rowh);
-        nvis = imax(1, (fw - 6) / (cell + 2));
-        first = iclamp(g_view - nvis / 2, 0, imax(0, nv - nvis));
+        nvis = ui_max(1, (fw - 6) / (cell + 2));
+        first = ui_clamp(g_view - nvis / 2, 0, ui_max(0, nv - nvis));
         for (i = 0; i < nvis && first + i < nv; i++) {
             const DexVar *dv = &vars[first + i];
             EidosUiRect r = { fx + 3 + i * (cell + 2), cy0, cell, cell };
@@ -1713,7 +1526,7 @@ static void run_entry(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     }
     dex_modal(c, &L, ui_tr("ENTRY"), right);
 
-    lw = iclamp(L.bw * 2 / 5, 130, L.bw - 120);
+    lw = ui_clamp(L.bw * 2 / 5, 130, L.bw - 120);
     dex_species_panel(c, v, L.bx, L.by, lw, L.bh, v->species, v->number, state);
     rx = L.bx + lw + 6;
     rw = L.bx + L.bw - rx;
@@ -1743,11 +1556,9 @@ static void run_entry(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     ui_fill(c, rx + 4, ty + 18, rw - 8, 1, UI_DEX2, 255);
 
     if (v->page == 1) {
-        WrapOut o;
-
         if (state == 2 && msg_get(MSG_ENTRY, (u32)v->species, text, sizeof(text)) > 0) {
-            o.c = c; o.x = rx + 8; o.y = ty + 24; o.lh = 15; o.max_y = L.by + L.bh - 4;
-            ui_wrap(text, rw - 16, UI_FONT_MEDIUM, wrap_line, &o);
+            (void)ui_text_wrapped(c, rx + 8, ty + 24, rw - 16, 15, (L.by + L.bh - 4 - (ty + 24)) / 15, text, UI_WHITE, UI_EDGE,
+                                  UI_FONT_MEDIUM);
         } else {
             ui_text(c, rx + 8, ty + 24, ui_tr("No data yet."), UI_GREY, UI_EDGE, UI_FONT_MEDIUM, 1);
         }
@@ -1763,17 +1574,17 @@ static void run_entry(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
          * leaves as it is.) */
         view->ds_only = 1;
         int aw = rw - 8, ah = L.by + L.bh - (ty + 22) - 4;
-        int sw = imin(256, aw), sh = imin(158, ah);
-        int sx = (256 - sw) / 2, sy = 10, k = imax(1, imin(aw / sw, ah / sh));
+        int sw = ui_min(256, aw), sh = ui_min(158, ah);
+        int sx = (256 - sw) / 2, sy = 10, k = ui_max(1, ui_min(aw / sw, ah / sh));
         const int area = v->page == 2;
         int px = rx + (rw - sw * k) / 2, py = ty + 22, gx, gy;
 
         if (scr != NULL && area) {
             /* the whole map, its season's plate too, as large as the page holds (whole pixels, or fitted) */
-            int mk = imin(aw / MAP_SW, ah / MAP_SH), tw = MAP_SW * mk, th = MAP_SH * mk, mx, my, cx, cy, pr, rl;
+            int mk = ui_min(aw / MAP_SW, ah / MAP_SH), tw = MAP_SW * mk, th = MAP_SH * mk, mx, my, cx, cy, pr, rl;
 
             if (mk < 1) {
-                tw = imin(aw, ah * MAP_SW / MAP_SH);
+                tw = ui_min(aw, ah * MAP_SW / MAP_SH);
                 th = tw * MAP_SH / MAP_SW;
             }
             mx = rx + (rw - tw) / 2;
@@ -1856,7 +1667,6 @@ static void run_splash(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
 /* The recipe                                                          */
 /* ------------------------------------------------------------------ */
 
-
 /* ------------------------------------------------------------------ */
 /* The search                                                          */
 /* ------------------------------------------------------------------ */
@@ -1895,45 +1705,24 @@ static void run_splash(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
  * one or none) shows while it runs and waits: without it a search that
  * found nothing went back to the page with no word (#64).
  */
-extern u16 *STRBUF_GetChars(void *strbuf) DEX_WEAK;
-extern u16  STRBUF_GetLength(void *strbuf) DEX_WEAK;
 
 static const void *zs_win(const u8 *sw, int i)
 {
-    const u8 *win = (const u8 *)rdptr(sw, 0x14C + 8u * (u32)i);
+    const u8 *win = (const u8 *)rdp(sw, 0x14C + 8u * (u32)i);
 
     return win != NULL ? ui_bmpwin_bmp(win) : NULL;
 }
 
 static void zs_text(const u8 *sw, int i, char *out, int cap)
 {
-    u8 *sb = (u8 *)rdptr(sw, 0x1E4 + 4u * (u32)i);
-    const u16 *u;
-    int n = 0, k, len;
-
-    out[0] = '\0';
-    if (sb == NULL || STRBUF_GetChars == NULL || STRBUF_GetLength == NULL || (u = STRBUF_GetChars(sb)) == NULL) {
-        return;
-    }
-    len = STRBUF_GetLength(sb);
-    for (k = 0; k < len && u[k] != 0xFFFFu; k++) {
-        if (u[k] == 0xF000u) {
-            k += 2 + (k + 2 < len ? u[k + 2] : 0);
-            continue;
-        }
-        if (u[k] >= 0xD800u && u[k] <= 0xF8FFu) {
-            continue;
-        }
-        n = put_utf8(out, n, cap, u[k]);
-    }
-    out[n] = '\0';
+    (void)ui_strbuf_utf8(rdp(sw, 0x1E4 + 4u * (u32)i), out, cap, 0);
 }
 
 /* The choice a row's list has marked (the search's record: 1 ORDER, 2 NAME,
  * 3 and 4 the two TYPEs, 5 COLOR, 6 FORM; 255 none). */
 static int zs_marked(const u8 *sw, int i)
 {
-    const u8 *save = (const u8 *)rdptr(sw, 0x000), *rec = save != NULL ? (const u8 *)rdptr(save, 0x08) : NULL;
+    const u8 *save = (const u8 *)rdp(sw, 0x000), *rec = save != NULL ? (const u8 *)rdp(save, 0x08) : NULL;
     int page = sw[0x2B9];
 
     if (rec == NULL || page > 4) {
@@ -1954,6 +1743,8 @@ static void zs_letters(EidosUiCtx *c, const void *win, int x, int y)
     ui_text_colours_at(c, x + 2, y + 6, &ink, &shadow);
     (void)ui_letters(c, win, x, y, UI_RAW(ink), shadow < 0 ? UI_RAW(0xC8C8C8u) : UI_RAW((u32)shadow), NULL, NULL);
 }
+
+typedef struct WrapOut { EidosUiCtx *c; int x, y, lh; int max_y; } WrapOut;
 
 /* A line of the prompt, its middle at o->x. */
 static void zs_prompt_line(void *user, const char *start, int len)
@@ -2004,11 +1795,12 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     static const DexHint hints[] = { { "A", "Choose", BW_KEY_A, 0, 0 }, { "START", "Search", BW_KEY_START, 0, 0 },
                                      { "B", "Back", 0, 244, 180 } };
     static const DexHint hints_list[] = { { "A", "Choose", BW_KEY_A, 0, 0 }, { "B", "Back", 0, 244, 180 } };
-    const u8 *sw = v->sw, *fl = (const u8 *)rdptr(sw, 0x1E0), *cm = (const u8 *)rdptr(sw, 0x2B0);
+    const u8 *sw = v->sw, *fl = (const u8 *)rdp(sw, 0x1E0), *cm = (const u8 *)rdp(sw, 0x2B0);
     DexLayout L;
     int i, x, y, w, rowh = 26, lit_row = eidos_ui_keys_lit() && cm != NULL ? cm[0x0D] : -1;
     int bw = 0, bh = 0;
 
+    (void)in;
     view->mode = EIDOS_VIEW_WORLD;
     view->blur = 1;
     view->hold_world = 1;
@@ -2018,13 +1810,12 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     if (L.dev) {
         /* the device: the game's title on the second screen's head; on the
          * first a search glass and the game's prompt */
-        int hx = L.s2.x, hy = L.s2.y, hw = L.s2.w, hh = 22;
-        int gx = L.s1.x + L.s1.w / 2, gy = L.s1.y + L.s1.h * 36 / 100, r = iclamp(L.s1.h / 8, 16, 34), k;
-        u32 state = rd32p(sw, 0x10);
+        int gx = L.s1.x + L.s1.w / 2, gy = L.s1.y + L.s1.h * 36 / 100, r = ui_clamp(L.s1.h / 8, 16, 34), k;
+        u32 state = rd32(sw, 0x10);
         const void *pwin = zs_win(sw, state == 7 || state == 8 ? 15 : 1);
         int pw2 = 0, ph2 = 0;
 
-        (void)ui_app_window(c, "dex-head", &hx, &hy, &hw, &hh);
+        (void)ui_part_at(c, "dex-head", L.s2.x, L.s2.y, L.s2.w, 22);
         if (ui_letters(NULL, zs_win(sw, 0), 0, 0, 0, 0, &bw, &bh)) {
             ui_letters(c, zs_win(sw, 0), L.s2.x + 6, L.s2.y + (24 - bh) / 2, UI_WHITE, UI_DEX3, NULL, NULL);
         }
@@ -2064,7 +1855,7 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     if (fl == NULL) {
         /* the rows, the values at their right */
         static const int row_y[5] = { 12, 36, 60, 84, 116 };
-        const u8 *pw = (const u8 *)rdptr(sw, 0x14C + 8u);
+        const u8 *pw = (const u8 *)rdp(sw, 0x14C + 8u);
         int ph = pw != NULL && !L.dev ? ui_textbox_h(pw) : 0;
 
         /* the six rows in the room above the game's prompt */
@@ -2082,7 +1873,7 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                 zs_letters(c, zs_win(sw, 7 + i), x + w - 14 - vw, y + i * (rowh + 3) + dy + (rowh - vh) / 2);
             } else if (i == 4) {
                 /* FORM's value is a picture of the chosen body shape; nothing when none is chosen */
-                const u8 *save = (const u8 *)rdptr(sw, 0x000), *rec = save != NULL ? (const u8 *)rdptr(save, 0x08) : NULL;
+                const u8 *save = (const u8 *)rdp(sw, 0x000), *rec = save != NULL ? (const u8 *)rdp(save, 0x08) : NULL;
                 const UiImage *im = rec != NULL ? zs_shape(rec[6]) : NULL;
 
                 if (im != NULL) {
@@ -2115,10 +1906,10 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         }
     } else {
         /* a row's list, one column as the game's: its choices (the form list's pictures), its marks, its cursor */
-        int vis = (int)rd16p(fl, 0x5E), cur = (int)(s16)rd16p(fl, 0x5C), scroll = (int)(s16)rd16p(fl, 0x62);
-        int total = (int)rd16p(fl, 0x4C), form = sw[0x2B9] == 4, pitch = form ? 40 : 24, top = form ? 20 : 12;
+        int vis = (int)rd16(fl, 0x5E), cur = (int)(s16)rd16(fl, 0x5C), scroll = (int)(s16)rd16(fl, 0x62);
+        int total = (int)rd16(fl, 0x4C), form = sw[0x2B9] == 4, pitch = form ? 40 : 24, top = form ? 20 : 12;
         int half = (w - 4) / 2, room, rh;
-        const u8 *pw = (const u8 *)rdptr(sw, 0x14C + 8u);
+        const u8 *pw = (const u8 *)rdp(sw, 0x14C + 8u);
         int ph = pw != NULL && !L.dev ? ui_textbox_h(pw) : 0;
         char t[48];
 
@@ -2178,9 +1969,9 @@ static void run_search(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
      * (bmpWin 15: "Searching...", then "Pokemon found!" or that none was found) with the search's progress
      * (searchProgress 0x2BB, 0 to 0x79) */
     {
-        u32 state = rd32p(sw, 0x10);
+        u32 state = rd32(sw, 0x10);
         int searching = state == 7 || state == 8;
-        const u8 *pw = (const u8 *)rdptr(sw, 0x14C + 8u * (searching ? 15u : 1u));
+        const u8 *pw = (const u8 *)rdp(sw, 0x14C + 8u * (searching ? 15u : 1u));
         int ph = pw != NULL && !L.dev ? ui_textbox_h(pw) : 0;
 
         if (ph > 0) {
@@ -2265,9 +2056,9 @@ static void dex_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     /* the splash, the list and an entry are one scene to the interface:
      * a change between them crossfades like a change of scene */
     {
-        int a = 0, b = 0, d = 0, e = 0;
+        EidosUiRect s1;
 
-        dev = ui_app_window(c, "dex-screen1", &a, &b, &d, &e);
+        dev = dex_screen(c, 1, &s1);
     }
     if (v.kind != g_last_kind) {
         if (g_from_splash && v.kind == DEX_LIST) {
@@ -2305,12 +2096,12 @@ static void dex_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
         eidos_ui_no_hold();
         if (v.kind == DEX_SPLASH && v.splash != NULL) {
-            u32 ps = rd32p(v.splash, 0x0C);
+            u32 ps = rd32(v.splash, 0x0C);
             int st = v.splash[0x0B], tm = v.splash[0x0A];
             int a = 0, b = 0, d = 0, e = 0;
 
             if (!g_slid) {
-                (void)ui_app_window(c, "dex-stats", &a, &b, &d, &e);       /* the lid: no counts yet */
+                (void)dex_counts(a, b, d, e);       /* the lid: no counts yet */
             }
             if (ps == 4) {
                 if (g_auto_wait > 0) {
@@ -2420,7 +2211,7 @@ static void reg_counts(const DexNow *v, int species, int owned, int *seen, int *
 }
 
 /*
- * kit.h.  The registration after a catch (recipe_menus.c, the scene "catch") is this screen: the Pokedex of the
+ * kit.h.  The registration after a catch (engine/ui/menus/, the scene "catch") is this screen: the Pokedex of the
  * style, open on the caught species.  It is not the Pokedex app: the species, its number and the counts come from
  * the save, the texts from the game's message files as in the app; the app's map (its own lower screen) and its
  * keys do not exist here.  A style with a device shows its two screens (the species; INFO, CRY and FORMS); the
@@ -2442,14 +2233,12 @@ void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
     v.caught = 1;
     v.caught_form = form;
     v.caught_shiny = shiny ? 1 : 0;
-    if (&bw_dsref__GameSystemGlobal != NULL && bw_dsref__GameSystemGlobal != NULL) {
-        gs = *(void *const *)bw_dsref__GameSystemGlobal;
-    }
+    gs = ui_game_system();
     if (gs != NULL && GAMESYSTEM_GetGameData != NULL && ZUKAN_SAVE_GetFromGameData != NULL) {
         v.save = ZUKAN_SAVE_GetFromGameData(GAMESYSTEM_GetGameData(gs));
     }
     v.number = dex_number(v.save, species, species);
-    open = iclamp(open, 0, 256);
+    open = ui_clamp(open, 0, 256);
     eidos_ui_no_hold();
     dex_layout(c, &L);
     g_facts = facts & FACT_ALL;
@@ -2460,7 +2249,7 @@ void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
         if (open >= 200) {
             reg_counts(&v, species, owned, &a, &b, &part, &whole);        /* (the lid shows no counts) */
         }
-        (void)ui_app_window(c, "dex-stats", &a, &b, &part, &whole);
+        (void)dex_counts(a, b, part, whole);
         g_open = open;
         if (open < 256) {
             dex_modal(c, &L, NULL, NULL);
@@ -2479,7 +2268,7 @@ void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
             ui_text(c, L.bx + (L.bw - ui_text_w(ui_tr("POK\xC3\x89" "DEX"), UI_FONT_LARGE) * 3) / 2,
                     L.by + L.bh / 2 - 22, ui_tr("POK\xC3\x89" "DEX"), UI_DEX, UI_DEX3, UI_FONT_LARGE, 3);
         } else {
-            int lw = iclamp(L.bw * 2 / 5, 130, L.bw - 120), rx = L.bx + lw + 6, rw = L.bx + L.bw - rx, ty = L.by + 5;
+            int lw = ui_clamp(L.bw * 2 / 5, 130, L.bw - 120), rx = L.bx + lw + 6, rw = L.bx + L.bw - rx, ty = L.by + 5;
 
             dex_modal(c, &L, ui_tr("ENTRY"), right);
             dex_species_panel(c, &v, L.bx, L.by, lw, L.bh, species, v.number, 2);
@@ -2487,10 +2276,8 @@ void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
             ui_tab(c, rx + 6, ty, ui_tr("INFO"), 1, UI_DEX, UI_DEX2);
             ui_fill(c, rx + 4, ty + 18, rw - 8, 1, UI_DEX2, 255);
             if ((g_facts & FACT_ENTRY) && msg_get(MSG_ENTRY, (u32)species, text, sizeof(text)) > 0) {
-                WrapOut o;
-
-                o.c = c; o.x = rx + 8; o.y = ty + 24; o.lh = 15; o.max_y = L.by + L.bh - 4;
-                ui_wrap(text, rw - 16, UI_FONT_MEDIUM, wrap_line, &o);
+                (void)ui_text_wrapped(c, rx + 8, ty + 24, rw - 16, 15, (L.by + L.bh - 4 - (ty + 24)) / 15, text, UI_WHITE, UI_EDGE,
+                                      UI_FONT_MEDIUM);
             } else {
                 ui_text(c, rx + 8, ty + 24, ui_tr("No data yet."), UI_GREY, UI_EDGE, UI_FONT_MEDIUM, 1);
             }

@@ -54,6 +54,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
+#include "game_text.h"
+#include "game_state.h"
 #include "ui.h"
 #include "kit.h"
 #include "assets.h"
@@ -122,7 +125,6 @@
 #define MU_ROWS_NEED  (192 + 17)
 #define MU_COLS_NEED  (240 + MU_PW_MIN + 6)
 
-extern void *bw_dsref__GameSystemGlobal MU_WEAK;
 /* engine/g2d/g2d.h: the main engine's screen at DS size, without the 3D */
 extern int g2d_hw_main_graphics_dsmem(const u8 *rgba3d, u8 *out) MU_WEAK;
 /* main-engine BGs (bit n) and OBJs (bit 4) left out of a compose */
@@ -143,32 +145,6 @@ extern void ov112_MUSICAL_MCSS_SetElemFlag(u8 *unused, void *elem, int flag) MU_
 extern u8 *MUSICAL_SAVE_GetOutfits(void *save) MU_WEAK;
 extern void CLACT_SetActorDrawEnable(void *actor, u32 value) MU_WEAK;
 extern void GFL_USE_PlaySeDefaultVolume(u32 se) MU_WEAK;
-
-static u32 rd32(const void *p, u32 off)
-{
-    u32 v;
-
-    memcpy(&v, (const u8 *)p + off, 4);
-    return v;
-}
-
-static u32 rd16(const void *p, u32 off)
-{
-    u16 v;
-
-    memcpy(&v, (const u8 *)p + off, 2);
-    return v;
-}
-
-static void wr32(void *p, u32 off, u32 v)
-{
-    memcpy((u8 *)p + off, &v, 4);
-}
-
-static void *rdp(const void *p, u32 off)
-{
-    return (void *)(uintptr_t)rd32(p, off);
-}
 
 static int gptr_ok(const void *p)
 {
@@ -195,11 +171,10 @@ static void *dressup_work(void)
 {
     void *gs, *ps, *cur, *mw, *dw;
 
-    if (!bw_overlay_is_loaded(OV_DRESSUP) || &bw_dsref__GameSystemGlobal == NULL
-        || bw_dsref__GameSystemGlobal == NULL) {
+    if (!bw_overlay_is_loaded(OV_DRESSUP) || ui_game_system() == NULL) {
         return NULL;
     }
-    memcpy(&gs, bw_dsref__GameSystemGlobal, sizeof gs);
+    gs = ui_game_system();
     if (!gptr_ok(gs) || !gptr_ok(ps = rdp(gs, 0x08)) || !gptr_ok(cur = rdp(ps, 0x08))
         || !gptr_ok(mw = rdp(cur, 0x14)) || !gptr_ok(dw = rdp(mw, 0x04))) {
         return NULL;
@@ -714,7 +689,7 @@ static const char *names_word(int group)
 static u8 *g_pat;
 static int g_pat_ok;
 
-/* The fade the world view gets (engine/ui/ui.c): the main engine's master
+/* The fade the world view gets (engine/ui/core/): the main engine's master
  * brightness, or its BLDY, down (dark > 0) or up (dark < 0), in 16ths.
  * From the registers as they are when the interface is drawn: the game's
  * frame is made from them right after, so a frame that is shown has the
@@ -986,23 +961,6 @@ static int musical_match(void)
     return 1;
 }
 
-typedef struct WrapPaint { EidosUiCtx *c; int x, y, n, max; u32 color; s32 shadow; } WrapPaint;
-
-static void wrap_paint(void *user, const char *s, int len)
-{
-    WrapPaint *w = (WrapPaint *)user;
-    char tmp[200];
-
-    if (w->n >= w->max) {
-        return;
-    }
-    len = len > (int)sizeof tmp - 1 ? (int)sizeof tmp - 1 : len;
-    memcpy(tmp, s, (size_t)len);
-    tmp[len] = '\0';
-    ui_text(w->c, w->x, w->y + w->n * 12, tmp, w->color, w->shadow, UI_FONT_MEDIUM, 1);
-    w->n++;
-}
-
 static void upper_ascii(const char *s, char *out, int max)
 {
     int n = 0;
@@ -1250,192 +1208,419 @@ static void parts_fade(EidosUiCtx *c, int fade, int w, int h, int x0, int y0, in
 /* The recipe                                                          */
 /* ------------------------------------------------------------------ */
 
-static void musical_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+static const char *const hints_grid[] = { "A", "Wear", "L R", "Body part", "START", "Done" };
+static const char *const hints_off[] = { "A", "Take off", "L R", "Body part", "START", "Done" };
+static const u32 keys_grid[] = { BW_KEY_A, BW_KEY_R, BW_KEY_START };
+static const char *const hints_place[] = { "LEFT RIGHT", "Place", "A", "Wear", "B", "Back" };
+static const u32 keys_place[] = { BW_KEY_RIGHT, BW_KEY_A, BW_KEY_B };
+static const char *const hints_ask[] = { "A", "Choose", "B", "No" };
+static const u32 keys_ask[] = { BW_KEY_A, BW_KEY_B };
+
+/* The six parts: the style's own, or Kosmos's. */
+typedef struct {
+    void (*layout)(UiDressupLayout *l);
+    void (*backdrop)(EidosUiCtx *c, const UiDressupLayout *l, const char *part, const char *note);
+    void (*part)(EidosUiCtx *c, const EidosUiRect *r, const char *name, int on, int over);
+    void (*tile)(EidosUiCtx *c, const EidosUiRect *r, const char *name, const char *group, int state, EidosUiRect *pic);
+    void (*info)(EidosUiCtx *c, const EidosUiRect *r, u32 *ink, s32 *shadow);
+    void (*done)(EidosUiCtx *c, const EidosUiRect *r, const char *label, int lit);
+} DressParts;
+
+/* 1: the style's. */
+static int dress_parts(DressParts *p)
 {
-    static const char *const hints_grid[] = { "A", "Wear", "L R", "Body part", "START", "Done" };
-    static const char *const hints_off[] = { "A", "Take off", "L R", "Body part", "START", "Done" };
-    static const u32 keys_grid[] = { BW_KEY_A, BW_KEY_R, BW_KEY_START };
-    static const char *const hints_place[] = { "LEFT RIGHT", "Place", "A", "Wear", "B", "Back" };
-    static const u32 keys_place[] = { BW_KEY_RIGHT, BW_KEY_A, BW_KEY_B };
-    static const char *const hints_ask[] = { "A", "Choose", "B", "No" };
-    static const u32 keys_ask[] = { BW_KEY_A, BW_KEY_B };
+    static const DressParts def = { def_layout, def_backdrop, def_part, def_tile, def_info, def_done };
     const UiThemeOps *th = ui_theme_active();
-    int own = th->dressup_layout != NULL && th->dressup_backdrop != NULL && th->dressup_part != NULL
-              && th->dressup_tile != NULL && th->dressup_info != NULL && th->dressup_done != NULL;
-    /* the six parts: the style's own, or Kosmos's */
-    void (*f_layout)(UiDressupLayout *) = own ? th->dressup_layout : def_layout;
-    void (*f_backdrop)(EidosUiCtx *, const UiDressupLayout *, const char *, const char *) = own ? th->dressup_backdrop : def_backdrop;
-    void (*f_part)(EidosUiCtx *, const EidosUiRect *, const char *, int, int) = own ? th->dressup_part : def_part;
-    void (*f_tile)(EidosUiCtx *, const EidosUiRect *, const char *, const char *, int, EidosUiRect *) = own ? th->dressup_tile : def_tile;
-    void (*f_info)(EidosUiCtx *, const EidosUiRect *, u32 *, s32 *) = own ? th->dressup_info : def_info;
-    void (*f_done)(EidosUiCtx *, const EidosUiRect *, const char *, int) = own ? th->dressup_done : def_done;
-    u8 *dw = dressup_work();
-    int cw = c->canvas->w, ch = c->canvas->h, k = c->canvas->k, bar = ui_bar_h(c);
-    int sx, sy, x0, y0, x1, y1, state, live, fade, pat_now, leaving;
-    u32 keys = eidos_ui_keys_pressed();
-    UiDressupLayout l;
-    EidosUiRect r;
 
-    if (dw == NULL) {
-        return;
+    *p = def;
+    if (th->dressup_layout == NULL || th->dressup_backdrop == NULL || th->dressup_part == NULL || th->dressup_tile == NULL
+        || th->dressup_info == NULL || th->dressup_done == NULL) {
+        return 0;
     }
-    bw_ui_dressup_mark();
-    {
-        /* the screen opened: another work, or the recipe did not run for a
-         * while (the game may give the next dress-up the same memory) */
-        static u32 last_frame;
+    p->layout = th->dressup_layout;
+    p->backdrop = th->dressup_backdrop;
+    p->part = th->dressup_part;
+    p->tile = th->dressup_tile;
+    p->info = th->dressup_info;
+    p->done = th->dressup_done;
+    return 1;
+}
 
-        if (g_seen_work != dw || in->frame - last_frame > 4u) {
-            g_seen_work = dw;
-            g_mode = MODE_GRID;
-            g_page = g_cur = g_top = 0;
-            g_ring_pos = 0;
-            g_restored = 0;
-            g_act = ACT_NONE;
-            if (getenv("EIDOS_DEBUG_DRESSUP_LOG") != NULL && MUSICAL_SAVE_GetOutfits != NULL) {
-                const u8 *owner = rdp(dw, W_PARENT);
-                const u8 *o = gptr_ok(owner) && gptr_ok(rdp(owner, 0x08)) ? MUSICAL_SAVE_GetOutfits(rdp(owner, 0x08)) : NULL;
-                char hex[8 * 6 * 2 + 16];
-                int j, m = 0;
 
-                for (j = 0; o != NULL && j < 48; j++) {
-                    m += snprintf(hex + m, sizeof hex - (size_t)m, "%02X%s", o[j], j % 6 == 5 ? " " : "");
+/* One frame of the screen: its places, the stage's box, what the list holds. */
+typedef struct {
+    EidosUiCtx *c;
+    EidosUiView *view;
+    const EidosUiFrame *in;
+    int n;                              /* how many props the page lists */
+    int hov;                            /* the one under the pointer, or -1 */
+    int step;                           /* pages to turn */
+    char names[MU_PARTS + 1][24];       /* every page's */
+    const MuProp *sel;                  /* the prop under the cursor */
+    const char *note;                   /* a line in the prop's place, or NULL */
+    const UiThemeOps *th;
+    DressParts parts;                   /* the style's six parts, or Kosmos's */
+    int own;                            /* the style's */
+    u8 *dw;                             /* the game's dress-up */
+    int sx;                             /* the stage's box on the canvas */
+    int x0;                             /* what shows of it */
+    int live;                           /* the screen takes a choice */
+    int fade;                           /* the game's fade, -16 (white) to 16 (black) */
+    int pat_now;                        /* the room's pattern is made */
+    int leaving;                        /* the props go */
+    u32 keys;                           /* the keys pressed this frame */
+    UiDressupLayout l;                  /* the places */
+    int cw, ch, k, bar, sy, y0, x1, y1, state;
+} DressFrame;
+
+static void dress_grid(DressFrame *df)
+{
+    EidosUiCtx *c = df->c;
+    const int n = df->n, own = df->own, live = df->live;
+    const u32 keys = df->keys;
+    int i;
+    EidosUiRect r;
+    /* the grid: rows that scroll */
+    int cols = df->l.cols < 1 ? 1 : df->l.cols, rows = df->l.rows < 1 ? 1 : df->l.rows, tw = df->l.tile_w + df->l.gap, thh = df->l.tile_h + df->l.gap;
+    int total = (n + cols - 1) / cols, wh;
+    EidosUiRect grid = { df->l.grid.x, df->l.grid.y, cols * tw, rows * thh };
+
+    if (g_mode == MODE_GRID && n > 0) {
+        int was = g_cur;
+
+        if ((keys & BW_KEY_RIGHT) && g_cur + 1 < n) g_cur++;
+        if ((keys & BW_KEY_LEFT) && g_cur > 0) g_cur--;
+        if ((keys & BW_KEY_DOWN) && g_cur + cols < n) g_cur += cols;
+        if ((keys & BW_KEY_UP) && g_cur - cols >= 0) g_cur -= cols;
+        if (g_cur != was) {
+            eidos_ui_sound(0x548);
+        }
+    }
+    wh = g_mode == MODE_GRID ? eidos_ui_wheel(grid) : 0;
+    if (wh != 0) {
+        g_top += wh > 0 ? -1 : 1;
+        g_top = g_top > total - rows ? total - rows : g_top;
+        g_top = g_top < 0 ? 0 : g_top;
+        /* (the cursor stays on a row that shows) */
+        while (g_cur / cols < g_top && g_cur + cols < n) g_cur += cols;
+        while (g_cur / cols >= g_top + rows && g_cur - cols >= 0) g_cur -= cols;
+    }
+    if (g_cur / cols < g_top) g_top = g_cur / cols;
+    if (g_cur / cols >= g_top + rows) g_top = g_cur / cols - rows + 1;
+    if (total > rows) {
+        ui_scrollbar(c, df->l.bar_x > 0 ? df->l.bar_x : df->l.grid.x + cols * tw - df->l.gap + 3, df->l.grid.y, rows * thh - df->l.gap, g_top, rows,
+                     total, UI_SKY);
+    }
+    for (i = 0; i < cols * rows; i++) {
+        int at = g_top * cols + i;
+
+        r.x = df->l.grid.x + (i % cols) * tw; r.y = df->l.grid.y + (i / cols) * thh; r.w = df->l.tile_w; r.h = df->l.tile_h;
+        if (at < n && g_mode == MODE_GRID && (eidos_ui_hit(r) & EIDOS_UI_HOVER)) {
+            df->hov = at;
+        }
+    }
+    if (df->hov >= 0) {
+        g_cur = df->hov;            /* (the cursor follows the pointer) */
+    }
+    for (i = 0; i < cols * rows; i++) {
+        int at = g_top * cols + i, st = 0;
+        EidosUiRect pic;
+        const MuProp *p;
+
+        r.x = df->l.grid.x + (i % cols) * tw; r.y = df->l.grid.y + (i / cols) * thh; r.w = df->l.tile_w; r.h = df->l.tile_h;
+        if (at >= n) {
+            df->parts.tile(c, &r, NULL, NULL, UI_DRESSUP_EMPTY, &pic);
+            continue;
+        }
+        p = &g_prop[g_list[at]];
+        st |= at == g_cur && (df->hov >= 0 || eidos_ui_keys_lit()) && g_mode == MODE_GRID ? UI_DRESSUP_LIT : 0;
+        st |= p->worn_at >= 0 ? UI_DRESSUP_WORN : 0;
+        st |= p->isnew ? UI_DRESSUP_NEW : 0;
+        /* (this Pokemon has no place for it, a hand's prop on a
+         * Pokemon with no hand; or a place is being chosen) */
+        st |= !prop_wearable(p) || g_mode == MODE_PLACE ? UI_DRESSUP_DIM : 0;
+        df->parts.tile(c, &r, ui_game_text(2, 79, (u32)p->id + 3u), names_word(p->group), st, &pic);
+        prop_draw_in(c, &pic, p->id);
+        if (st & UI_DRESSUP_DIM) {
+            ui_fill(c, pic.x, pic.y, pic.w, pic.h, UI_INK, own ? 110 : 150);
+        }
+        if (g_mode == MODE_GRID && live && (eidos_ui_hit(r) & EIDOS_UI_CLICK)) {
+            g_cur = at;
+            prop_act(g_list[at]);
+        }
+    }
+}
+
+static void dress_ring(DressFrame *df)
+{
+    EidosUiCtx *c = df->c;
+    const int n = df->n, x0 = df->x0, y0 = df->y0, x1 = df->x1, y1 = df->y1, live = df->live, fade = df->fade;
+    const u32 keys = df->keys;
+    EidosUiRect r;
+    /* the ring: the props round the Pokemon, the cursor's in front
+     * (the DS's ring; LEFT and RIGHT turn it) */
+    int vis = df->l.ring_n < 3 ? 3 : df->l.ring_n, half, slots = vis + 3, base, lo, hi, pass, wh;
+    EidosUiRect all = { df->l.ring_cx - df->l.ring_rx - 20, df->l.ring_cy - df->l.ring_ry - 20, 2 * df->l.ring_rx + 40, 2 * df->l.ring_ry + 40 };
+
+    if (g_mode == MODE_GRID && n > 0) {
+        wh = eidos_ui_wheel(all);
+        if ((keys & (BW_KEY_RIGHT | BW_KEY_DOWN)) != 0 || wh < 0) {
+            g_cur = (g_cur + 1) % n;
+            eidos_ui_sound(0x548);
+        }
+        if ((keys & (BW_KEY_LEFT | BW_KEY_UP)) != 0 || wh > 0) {
+            g_cur = (g_cur + n - 1) % n;
+            eidos_ui_sound(0x548);
+        }
+    }
+    if (n > 0) {
+        /* the ring eases to the cursor, the short way round */
+        int span = n * 16, d = g_cur * 16 - g_ring_pos;
+
+        if (d > span / 2) d -= span;
+        if (d < -span / 2) d += span;
+        g_ring_pos += d == 0 ? 0 : (d > 0 ? (d + 2) / 3 : (d - 2) / 3);
+        g_ring_pos = ((g_ring_pos % span) + span) % span;
+    }
+    half = vis / 2;
+    lo = n >= vis ? -half : -((n - 1) / 2);
+    hi = n >= vis ? half : n / 2;
+    base = (g_ring_pos + 8) / 16;
+    /* from the back to the front, so the front ones lie over the others */
+    for (pass = half; pass >= 0 && n > 0; pass--) {
+        int side;
+
+        for (side = -1; side <= 1; side += 2) {
+            int kk = side * pass, idx, f, px, py, size, st = 0;
+            EidosUiRect pic;
+            const MuProp *p;
+
+            if ((pass == 0 && side > 0) || kk < lo || kk > hi) {
+                continue;
+            }
+            idx = ((base + kk) % n + n) % n;
+            f = (base + kk) * 16 - g_ring_pos;         /* 16ths of a place from the front */
+            if (f > n * 8) f -= n * 16;
+            if (f < -n * 8) f += n * 16;
+            ring_point(df->l.ring_rx, df->l.ring_ry, f, slots, &px, &py);
+            size = 24 + 12 * (py + df->l.ring_ry) / (2 * df->l.ring_ry > 0 ? 2 * df->l.ring_ry : 1);    /* 36 in front, 24 at the back */
+            r.w = r.h = size;
+            r.x = df->l.ring_cx + px - size / 2;
+            r.y = df->l.ring_cy + py - size / 2;
+            p = &g_prop[g_list[idx]];
+            /* (the cursor and the mark of a new prop come when the
+             * room is up, as the hints do) */
+            st |= idx == g_cur && g_mode == MODE_GRID && fade == 0 ? UI_DRESSUP_LIT : 0;
+            st |= p->worn_at >= 0 ? UI_DRESSUP_WORN : 0;
+            st |= p->isnew && fade == 0 ? UI_DRESSUP_NEW : 0;
+            st |= !prop_wearable(p) || g_mode == MODE_PLACE ? UI_DRESSUP_DIM : 0;
+            df->parts.tile(c, &r, ui_game_text(2, 79, (u32)p->id + 3u), names_word(p->group), st, &pic);
+            prop_draw_in(c, &pic, p->id);
+            if (fade != 0) {
+                /* the ring lies over the stage, which fades by
+                 * itself: there a prop of the ring (a round tile,
+                 * the ellipse of its rectangle) takes the fade
+                 * here; outside it parts_fade does */
+                EidosUiRect saved;
+
+                ui_push(c, 0, 0, &saved);
+                ui_clip(c, x0, y0, x1 - x0, y1 - y0);
+                ui_ellipse(c, r.x, r.y, r.w, r.h, fade < 0 ? UI_WHITE : UI_INK, fade < 0 ? UI_WHITE : UI_INK,
+                           (fade < 0 ? -fade : fade) * 255 / 16);
+                ui_pop(c, 0, 0, &saved);
+            }
+            if (g_mode == MODE_GRID && live && (eidos_ui_hit(r) & EIDOS_UI_CLICK)) {
+                if (idx == g_cur) {
+                    prop_act(g_list[idx]);      /* the front one: on, or off */
+                } else {
+                    g_cur = idx;                /* another: it comes to the front */
+                    eidos_ui_sound(0x548);
                 }
-                hex[m] = '\0';
-                fprintf(stderr, "eidos: dress-up: opened, the saved outfit (8 records: place, -, prop id, turn): %s\n", hex);
             }
         }
-        last_frame = in->frame;
     }
-    state = (int)rd32(dw, W_STATE);
-    model_read(dw);
-    pages_build();
-    if (!g_tick_queued && eidos_ui_game_call(game_tick, NULL)) {
-        g_tick_queued = 1;
+}
+
+static void dress_place(DressFrame *df)
+{
+    EidosUiCtx *c = df->c;
+    const int cw = df->cw, ch = df->ch, bar = df->bar, sx = df->sx, sy = df->sy;
+    const u32 keys = df->keys;
+    int i;
+    EidosUiRect r;
+    /* the places the prop fits, marked on the Pokemon */
+    int pick = -1;
+
+    if ((keys & (BW_KEY_RIGHT | BW_KEY_DOWN)) != 0) {
+        g_cand_cur = (g_cand_cur + 1) % g_ncand;
+        eidos_ui_sound(0x548);
     }
-    live = state == 1 && g_restored && g_loose == 0 && act_free();
-    eidos_ui_take_keys(BW_KEY_GAME);
+    if ((keys & (BW_KEY_LEFT | BW_KEY_UP)) != 0) {
+        g_cand_cur = (g_cand_cur + g_ncand - 1) % g_ncand;
+        eidos_ui_sound(0x548);
+    }
+    for (i = 0; i < g_ncand; i++) {
+        const MuPlace *p = &g_place[g_cand[i]];
+        int st;
+
+        r.x = sx + p->x - 11; r.y = sy + p->y - 11; r.w = r.h = 22;
+        st = eidos_ui_hit(r);
+        if (st & EIDOS_UI_HOVER) {
+            g_cand_cur = i;
+        }
+        if (st & EIDOS_UI_CLICK) {
+            pick = i;
+        }
+    }
+    for (i = 0; i < g_ncand; i++) {
+        const MuPlace *p = &g_place[g_cand[i]];
+
+        /* light marks, so the Pokemon and what it wears stay in
+         * view: the chosen place in the cursor's corners, the
+         * others a dot (rings covered a worn prop under them) */
+        if (i == g_cand_cur) {
+            ui_cursor_corners(c, sx + p->x - 11, sy + p->y - 11, 22, 22, UI_SKY);
+        } else {
+            ui_fill(c, sx + p->x - 2, sy + p->y - 2, 5, 5, UI_INK, 255);
+            ui_fill(c, sx + p->x - 1, sy + p->y - 1, 3, 3, UI_WHITE, 255);
+        }
+    }
+    if ((keys & BW_KEY_A) != 0 && pick < 0) {
+        pick = g_cand_cur;
+    }
+    if (pick >= 0 && act_free() && g_cand_prop < g_nprop) {
+        act_ask(ACT_WEAR, g_prop[g_cand_prop].id, g_cand[pick]);
+        g_mode = MODE_GRID;
+    } else if ((keys & BW_KEY_B) != 0 || eidos_ui_right_click()) {
+        g_mode = MODE_GRID;
+        eidos_ui_sound(0x552);
+    }
+    ui_hints(c, ch - bar, cw, hints_place, 3, keys_place);
+}
+
+static void dress_opened(DressFrame *df)
+{
+    const EidosUiFrame *in = df->in;
+    u8 *dw = df->dw;
+    /* the screen opened: another work, or the recipe did not run for a
+     * while (the game may give the next dress-up the same memory) */
+    static u32 last_frame;
+
+    if (g_seen_work != dw || in->frame - last_frame > 4u) {
+        g_seen_work = dw;
+        g_mode = MODE_GRID;
+        g_page = g_cur = g_top = 0;
+        g_ring_pos = 0;
+        g_restored = 0;
+        g_act = ACT_NONE;
+        if (getenv("EIDOS_DEBUG_DRESSUP_LOG") != NULL && MUSICAL_SAVE_GetOutfits != NULL) {
+            const u8 *owner = rdp(dw, W_PARENT);
+            const u8 *o = gptr_ok(owner) && gptr_ok(rdp(owner, 0x08)) ? MUSICAL_SAVE_GetOutfits(rdp(owner, 0x08)) : NULL;
+            char hex[8 * 6 * 2 + 16];
+            int j, m = 0;
+
+            for (j = 0; o != NULL && j < 48; j++) {
+                m += snprintf(hex + m, sizeof hex - (size_t)m, "%02X%s", o[j], j % 6 == 5 ? " " : "");
+            }
+            hex[m] = '\0';
+            fprintf(stderr, "eidos: dress-up: opened, the saved outfit (8 records: place, -, prop id, turn): %s\n", hex);
+        }
+    }
+    last_frame = in->frame;
+}
+
+static void dress_places(DressFrame *df)
+{
+    EidosUiCtx *c = df->c;
+    const EidosUiFrame *in = df->in;
+    const int cw = df->cw, ch = df->ch, k = df->k, bar = df->bar, state = df->state;
 
     /* the places: the style's, or Kosmos's */
-    memset(&l, 0, sizeof l);
-    l.w = cw;
-    l.h = ch - bar;
-    l.safe_r = c->safe_r;
-    l.nparts = g_nparts + 1;
+    memset(&df->l, 0, sizeof df->l);
+    df->l.w = cw;
+    df->l.h = ch - bar;
+    df->l.safe_r = c->safe_r;
+    df->l.nparts = g_nparts + 1;
     /* the question and the leaving: the Pokemon stays where it stands, the
      * props go (the look is what is asked about) */
-    leaving = g_mode == MODE_LEAVE || state == 10 || state == 9;
-    l.asking = g_mode == MODE_ASK || leaving;
-    l.at = g_nlist > 0 ? g_cur + 1 : 0;
-    l.total = g_nlist;
-    f_layout(&l);
+    df->leaving = g_mode == MODE_LEAVE || state == 10 || state == 9;
+    df->l.asking = g_mode == MODE_ASK || df->leaving;
+    df->l.at = g_nlist > 0 ? g_cur + 1 : 0;
+    df->l.total = g_nlist;
+    df->parts.layout(&df->l);
     /* The stage's box is whole inside the window (the canvas may be a pixel
      * wider than the window: its size is rounded up), and what shows of it
      * is the place the layout asked for, less the stage's lace border. */
-    sx = l.stage_x > in->win_w / k - 256 ? in->win_w / k - 256 : l.stage_x;
-    sy = l.stage_y > in->win_h / k - 192 ? in->win_h / k - 192 : l.stage_y;
-    sx = sx < 0 ? 0 : sx;
-    sy = sy < 0 ? 0 : sy;
-    x0 = l.stage_x + l.show_x0;
-    y0 = l.stage_y + l.show_y0;
-    x1 = l.stage_x + l.show_x1;
-    y1 = l.stage_y + l.show_y1;
-    x0 = x0 < sx + MU_ST_X0 ? sx + MU_ST_X0 : x0;
-    x1 = x1 > sx + MU_ST_X1 ? sx + MU_ST_X1 : x1;
-    y0 = y0 < sy ? sy : y0;
-    y1 = y1 > sy + MU_ST_Y1 ? sy + MU_ST_Y1 : y1;
+    df->sx = df->l.stage_x > in->win_w / k - 256 ? in->win_w / k - 256 : df->l.stage_x;
+    df->sy = df->l.stage_y > in->win_h / k - 192 ? in->win_h / k - 192 : df->l.stage_y;
+    df->sx = df->sx < 0 ? 0 : df->sx;
+    df->sy = df->sy < 0 ? 0 : df->sy;
+    df->x0 = df->l.stage_x + df->l.show_x0;
+    df->y0 = df->l.stage_y + df->l.show_y0;
+    df->x1 = df->l.stage_x + df->l.show_x1;
+    df->y1 = df->l.stage_y + df->l.show_y1;
+    df->x0 = df->x0 < df->sx + MU_ST_X0 ? df->sx + MU_ST_X0 : df->x0;
+    df->x1 = df->x1 > df->sx + MU_ST_X1 ? df->sx + MU_ST_X1 : df->x1;
+    df->y0 = df->y0 < df->sy ? df->sy : df->y0;
+    df->y1 = df->y1 > df->sy + MU_ST_Y1 ? df->sy + MU_ST_Y1 : df->y1;
+}
 
-    {
-        /* EIDOS_DEBUG_DRESSUP_LOG: where the parts stand, each time that
-         * changes (canvas pixels: a scripted pointer's places) */
-        static int log_on = -1, was[10];
-        int now[10] = { sx, sy, l.grid.x, l.grid.y, l.part.x, l.part.y, l.done.x, l.info.x, l.info.w, g_mode };
+static void dress_log(DressFrame *df)
+{
+    const int cw = df->cw, ch = df->ch, sx = df->sx, sy = df->sy;
+    /* EIDOS_DEBUG_DRESSUP_LOG: where the parts stand, each time that
+     * changes (canvas pixels: a scripted pointer's places) */
+    static int log_on = -1, was[10];
+    int now[10] = { sx, sy, df->l.grid.x, df->l.grid.y, df->l.part.x, df->l.part.y, df->l.done.x, df->l.info.x, df->l.info.w, g_mode };
 
-        if (log_on < 0) {
-            log_on = getenv("EIDOS_DEBUG_DRESSUP_LOG") != NULL;
-        }
-        if (log_on && memcmp(was, now, sizeof now) != 0) {
-            int i;
+    if (log_on < 0) {
+        log_on = getenv("EIDOS_DEBUG_DRESSUP_LOG") != NULL;
+    }
+    if (log_on && memcmp(was, now, sizeof now) != 0) {
+        int i;
 
-            memcpy(was, now, sizeof now);
-            fprintf(stderr, "eidos: dress-up: layout: canvas %dx%d mode %d stage %d,%d grid %d,%d tile %dx%d gap %d cols %d rows %d"
-                            " part %d,%d %dx%d tabs %d (%d pages) info %d,%d %dx%d done %d,%d %dx%d\n",
-                    cw, ch, g_mode, sx, sy, l.grid.x, l.grid.y, l.tile_w, l.tile_h, l.gap, l.cols, l.rows, l.part.x, l.part.y,
-                    l.part.w, l.part.h, l.part_tabs, g_nparts + 1, l.info.x, l.info.y, l.info.w, l.info.h, l.done.x, l.done.y,
-                    l.done.w, l.done.h);
-            if (l.kind == 1) {
-                for (i = -(l.ring_n / 2); i <= l.ring_n / 2; i++) {
-                    int px, py;
+        memcpy(was, now, sizeof now);
+        fprintf(stderr, "eidos: dress-up: layout: canvas %dx%d mode %d stage %d,%d grid %d,%d tile %dx%d gap %d cols %d rows %d"
+                        " part %d,%d %dx%d tabs %d (%d pages) info %d,%d %dx%d done %d,%d %dx%d\n",
+                cw, ch, g_mode, sx, sy, df->l.grid.x, df->l.grid.y, df->l.tile_w, df->l.tile_h, df->l.gap, df->l.cols, df->l.rows, df->l.part.x, df->l.part.y,
+                df->l.part.w, df->l.part.h, df->l.part_tabs, g_nparts + 1, df->l.info.x, df->l.info.y, df->l.info.w, df->l.info.h, df->l.done.x, df->l.done.y,
+                df->l.done.w, df->l.done.h);
+        if (df->l.kind == 1) {
+            for (i = -(df->l.ring_n / 2); i <= df->l.ring_n / 2; i++) {
+                int px, py;
 
-                    ring_point(l.ring_rx, l.ring_ry, i * 16, l.ring_n + 3, &px, &py);
-                    fprintf(stderr, "eidos: dress-up: layout: ring place %d at %d,%d\n", i, l.ring_cx + px, l.ring_cy + py);
-                }
-            }
-            for (i = 0; g_mode == MODE_PLACE && i < g_ncand; i++) {
-                fprintf(stderr, "eidos: dress-up: layout: body place %d at %d,%d\n", g_cand[i], sx + g_place[g_cand[i]].x,
-                        sy + g_place[g_cand[i]].y);
+                ring_point(df->l.ring_rx, df->l.ring_ry, i * 16, df->l.ring_n + 3, &px, &py);
+                fprintf(stderr, "eidos: dress-up: layout: ring place %d at %d,%d\n", i, df->l.ring_cx + px, df->l.ring_cy + py);
             }
         }
+        for (i = 0; g_mode == MODE_PLACE && i < g_ncand; i++) {
+            fprintf(stderr, "eidos: dress-up: layout: body place %d at %d,%d\n", g_cand[i], sx + g_place[g_cand[i]].x,
+                    sy + g_place[g_cand[i]].y);
+        }
     }
+}
 
-    /* the stage: the game's lower screen as the world, in its box */
-    view->mode = EIDOS_VIEW_WORLD;
-    view->world_screen = 1;
-    view->ds_only = 1;
-    view->lower_only = 1;
-    view->box_x = sx * k;
-    view->box_y = sy * k;
-    view->box_w = 256 * k;
-    view->box_h = 192 * k;
-
-    /* the room: the pattern over everything but the part of the stage that shows */
-    if (g_pat == NULL) {
-        g_pat = (u8 *)calloc(1, MU_SCREEN_BYTES);
-    }
-    fade = main_fade();
-    pat_now = g_pat != NULL && pattern_make() == 0;
-    if (pat_now) {
-        /* (the pattern at full strength: parts_fade fades the room and
-         * all that lies on it, once) */
-        pattern_fill(c, sx, sy, 0, 0, cw, y0);
-        pattern_fill(c, sx, sy, 0, y0, x0, y1 - y0);
-        pattern_fill(c, sx, sy, x1, y0, cw - x1, y1 - y0);
-        pattern_fill(c, sx, sy, 0, y1, cw, ch - y1);
-    } else {
-        /* the game's screen is not up yet, or no more (its fade from and
-         * to white, the display off): the room is the fade's colour, as
-         * the stage is, and the rest waits */
-        u32 col = fade < 0 ? UI_WHITE : UI_INK;
-
-        ui_fill(c, 0, 0, cw, sy, col, 255);
-        ui_fill(c, 0, sy, sx, 192, col, 255);
-        ui_fill(c, sx + 256, sy, cw - (sx + 256), 192, col, 255);
-        ui_fill(c, 0, sy + 192, cw, ch - (sy + 192), col, 255);
-        ui_hints(c, ch - bar, cw, NULL, 0, NULL);
-        ui_fill(c, 0, ch - bar, cw, bar, col, 255);     /* (the hint bar too: the whole window is the fade's colour) */
-        return;
-    }
-
-    if (leaving) {
-        f_backdrop(c, &l, "", NULL);
-        ui_hints(c, ch - bar, cw, NULL, 0, NULL);
-        parts_fade(c, fade, cw, ch, x0, y0, x1, y1);
-        return;
-    }
+static int dress_ask(DressFrame *df)
+{
+    EidosUiCtx *c = df->c;
+    const UiThemeOps *th = df->th;
+    const int cw = df->cw, ch = df->ch, bar = df->bar;
+    const u32 keys = df->keys;
+    EidosUiRect r;
 
     if (g_mode == MODE_ASK) {
         /* the game's question (its bank 33, entry 1) where the style has
          * the prop's line, the answers the style's list over its right end */
         static const char *const yn[2] = { "YES", "NO" };
         const char *q = ui_game_text(2, 33, 1);
-        int bw, bh, bx, by, lw = 64, lx, ly, i, hov = -1, cstyle = l.white ? UI_CHOICE_WHITE : UI_CHOICE_SYSTEM;
+        int bw, bh, bx, by, lw = 64, lx, ly, i, hov = -1, cstyle = df->l.white ? UI_CHOICE_WHITE : UI_CHOICE_SYSTEM;
         u32 qink = UI_WHITE;
         s32 qsh = (s32)UI_EDGE;
 
-        f_backdrop(c, &l, "", NULL);
-        if (l.info.w > 0) {
-            bx = l.info.x; by = l.info.y; bw = l.info.w; bh = l.info.h;
-            f_info(c, &l.info, &qink, &qsh);
+        df->parts.backdrop(c, &df->l, "", NULL);
+        if (df->l.info.w > 0) {
+            bx = df->l.info.x; by = df->l.info.y; bw = df->l.info.w; bh = df->l.info.h;
+            df->parts.info(c, &df->l.info, &qink, &qsh);
         } else {
             u32 qfill = 0, qedge = 0, ink = UI_WHITE, sh = UI_EDGE;
 
@@ -1452,7 +1637,7 @@ static void musical_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
                 UI_FONT_LARGE, 1);
         lx = bx + bw - lw;
         ly = by - 4 - (2 * 18 + 8);
-        ui_textbox_frame(c, l.white ? UI_TEXTBOX_NARRATION : UI_TEXTBOX_SYSTEM, lx, ly, lw, 2 * 18 + 8);
+        ui_textbox_frame(c, df->l.white ? UI_TEXTBOX_NARRATION : UI_TEXTBOX_SYSTEM, lx, ly, lw, 2 * 18 + 8);
         if (keys & (BW_KEY_UP | BW_KEY_DOWN)) {
             g_ask_cur ^= 1;
             eidos_ui_sound(0x548);
@@ -1495,336 +1680,246 @@ static void musical_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             }
         }
         ui_hints(c, ch - bar, cw, hints_ask, 2, keys_ask);
+        return 1;
+    }
+    return 0;
+}
+
+static void dress_turn(DressFrame *df)
+{
+    const u32 keys = df->keys;
+    int i;
+    EidosUiRect r;
+
+    /* the body part: L and R, the label's arrows or its tabs (the page
+     * turns before anything of it is drawn) */
+    snprintf(df->names[0], sizeof df->names[0], "%s", ui_tr("ALL"));
+    for (i = 0; i < g_nparts && i < MU_PARTS; i++) {
+        upper_ascii(part_word(g_parts[i]), df->names[i + 1], (int)sizeof df->names[0]);
+    }
+    if (g_mode == MODE_GRID) {
+        if (keys & BW_KEY_L) {
+            df->step = -1;
+        }
+        if (keys & BW_KEY_R) {
+            df->step = 1;
+        }
+        if (df->l.part_tabs) {
+            for (i = 0; i <= g_nparts; i++) {
+                r.w = (df->l.part.w - g_nparts * 3) / (g_nparts + 1);
+                r.x = df->l.part.x + i * (r.w + 3);
+                r.y = df->l.part.y;
+                r.h = df->l.part.h;
+                if ((eidos_ui_hit(r) & EIDOS_UI_CLICK) != 0 && i != g_page) {
+                    df->step = i - g_page;
+                }
+            }
+        } else {
+            EidosUiRect la = { df->l.part.x, df->l.part.y, 18, df->l.part.h }, ra = { df->l.part.x + df->l.part.w - 18, df->l.part.y, 18, df->l.part.h };
+
+            if (eidos_ui_hit(la) & EIDOS_UI_CLICK) {
+                df->step = -1;
+            }
+            if (eidos_ui_hit(ra) & EIDOS_UI_CLICK) {
+                df->step = 1;
+            }
+        }
+    }
+    if (df->step != 0) {
+        g_page = ((g_page + df->step) % (g_nparts + 1) + g_nparts + 1) % (g_nparts + 1);
+        g_cur = g_top = 0;
+        g_ring_pos = 0;
+        eidos_ui_sound(0x548);
+        pages_build();
+    }
+}
+
+static void dress_page(DressFrame *df)
+{
+    EidosUiCtx *c = df->c;
+    const char *note = df->note;
+    int i;
+    char part[48];
+    EidosUiRect r;
+
+    df->n = g_nlist;
+    snprintf(part, sizeof part, "%s", df->names[g_page <= g_nparts ? g_page : 0]);
+
+    df->l.at = df->n > 0 ? g_cur + 1 : 0;
+    df->l.total = df->n;
+    df->parts.backdrop(c, &df->l, part, note);
+    if (df->l.part_tabs) {
+        for (i = 0; i <= g_nparts; i++) {
+            r.w = (df->l.part.w - g_nparts * 3) / (g_nparts + 1);
+            r.x = df->l.part.x + i * (r.w + 3);
+            r.y = df->l.part.y;
+            r.h = df->l.part.h;
+            df->parts.part(c, &r, df->names[i], i == g_page, (eidos_ui_hit(r) & EIDOS_UI_HOVER) != 0 && g_mode == MODE_GRID);
+        }
+    } else {
+        df->parts.part(c, &df->l.part, part, 1, 0);
+    }
+}
+
+static void dress_line(DressFrame *df)
+{
+    EidosUiCtx *c = df->c;
+    const int n = df->n;
+    const char *note = df->note;
+
+    /* the prop under the cursor: the game's own line for it */
+    df->sel = n > 0 ? &g_prop[g_list[g_cur]] : NULL;
+    if (df->l.info.w > 0) {
+        char line[300], flat[300];
+        const char *slots[2];
+        u32 ink = UI_LIGHT;
+        s32 shadow = (s32)UI_INK;
+        int j, m = 0;
+
+        df->parts.info(c, &df->l.info, &ink, &shadow);
+        line[0] = '\0';
+        if (note != NULL) {
+            snprintf(line, sizeof line, "%s", note);
+        } else if (df->sel != NULL) {
+            /* DUP_FITTING_SetTextItem: entry 3 of the dress-up's bank, its
+             * two words the prop's name and the part it looks nice on */
+            slots[0] = ui_game_text(2, 79, (u32)df->sel->id + 3u);
+            slots[1] = ui_game_text(2, 75, (u32)df->sel->group + 16u);
+            ui_game_text_fill(2, 33, 3, slots, 2, line, (int)sizeof line);
+        }
+        for (j = 0; line[j] != '\0' && m < (int)sizeof flat - 1; j++) {
+            flat[m++] = line[j] == '\n' ? ' ' : line[j];
+        }
+        flat[m] = '\0';
+        (void)ui_text_wrapped(c, df->l.info.x + 6, df->l.info.y + 5, df->l.info.w - 12, 12, (df->l.info.h - 6) / 12, flat, ink, shadow,
+                              UI_FONT_MEDIUM);
+    }
+}
+
+static void dress_done(DressFrame *df)
+{
+    EidosUiCtx *c = df->c;
+    const int live = df->live;
+    const u32 keys = df->keys;
+    /* DONE (START) */
+    int st = eidos_ui_hit(df->l.done), over = (st & EIDOS_UI_HOVER) != 0 && g_mode == MODE_GRID;
+
+    df->parts.done(c, &df->l.done, ui_tr("DONE"), over);
+    if (g_mode == MODE_GRID && live && ((st & EIDOS_UI_CLICK) != 0 || (keys & BW_KEY_START) != 0)) {
+        g_mode = MODE_ASK;
+        g_ask_cur = 0;
+        eidos_ui_sound(0x54D);
+    }
+}
+
+static void musical_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    DressFrame df;
+
+    memset(&df, 0, sizeof df);
+    df.c = c;
+    df.view = view;
+    df.in = in;
+    df.th = ui_theme_active();
+    df.own = dress_parts(&df.parts);
+    df.dw = dressup_work();
+    df.cw = c->canvas->w;
+    df.ch = c->canvas->h;
+    df.k = c->canvas->k;
+    df.bar = ui_bar_h(c);
+    df.keys = eidos_ui_keys_pressed();
+    if (df.dw == NULL) {
+        return;
+    }
+    bw_ui_dressup_mark();
+    dress_opened(&df);
+    df.state = (int)rd32(df.dw, W_STATE);
+    model_read(df.dw);
+    pages_build();
+    if (!g_tick_queued && eidos_ui_game_call(game_tick, NULL)) {
+        g_tick_queued = 1;
+    }
+    df.live = df.state == 1 && g_restored && g_loose == 0 && act_free();
+    eidos_ui_take_keys(BW_KEY_GAME);
+    dress_places(&df);
+    dress_log(&df);
+    /* the stage: the game's lower screen as the world, in its box */
+    df.view->mode = EIDOS_VIEW_WORLD;
+    df.view->world_screen = 1;
+    df.view->ds_only = 1;
+    df.view->lower_only = 1;
+    df.view->box_x = df.sx * df.k;
+    df.view->box_y = df.sy * df.k;
+    df.view->box_w = 256 * df.k;
+    df.view->box_h = 192 * df.k;
+
+    /* the room: the pattern over everything but the part of the stage that shows */
+    if (g_pat == NULL) {
+        g_pat = (u8 *)calloc(1, MU_SCREEN_BYTES);
+    }
+    df.fade = main_fade();
+    df.pat_now = g_pat != NULL && pattern_make() == 0;
+    if (df.pat_now) {
+        /* (the pattern at full strength: parts_fade fades the room and
+         * all that lies on it, once) */
+        pattern_fill(df.c, df.sx, df.sy, 0, 0, df.cw, df.y0);
+        pattern_fill(df.c, df.sx, df.sy, 0, df.y0, df.x0, df.y1 - df.y0);
+        pattern_fill(df.c, df.sx, df.sy, df.x1, df.y0, df.cw - df.x1, df.y1 - df.y0);
+        pattern_fill(df.c, df.sx, df.sy, 0, df.y1, df.cw, df.ch - df.y1);
+    } else {
+        /* the game's screen is not up yet, or no more (its fade from and
+         * to white, the display off): the room is the fade's colour, as
+         * the stage is, and the rest waits */
+        u32 col = df.fade < 0 ? UI_WHITE : UI_INK;
+
+        ui_fill(df.c, 0, 0, df.cw, df.sy, col, 255);
+        ui_fill(df.c, 0, df.sy, df.sx, 192, col, 255);
+        ui_fill(df.c, df.sx + 256, df.sy, df.cw - (df.sx + 256), 192, col, 255);
+        ui_fill(df.c, 0, df.sy + 192, df.cw, df.ch - (df.sy + 192), col, 255);
+        ui_hints(df.c, df.ch - df.bar, df.cw, NULL, 0, NULL);
+        ui_fill(df.c, 0, df.ch - df.bar, df.cw, df.bar, col, 255);     /* (the hint bar too: the whole window is the fade's colour) */
         return;
     }
 
-    /* the props */
-    {
-        int i, n, hov = -1, step = 0;
-        char part[48], names[MU_PARTS + 1][24];
-        const MuProp *sel;
-        const char *note = g_mode == MODE_PLACE ? ui_tr("Choose where to put it.") : NULL;
-
-        /* the body part: L and R, the label's arrows or its tabs (the page
-         * turns before anything of it is drawn) */
-        snprintf(names[0], sizeof names[0], "%s", ui_tr("ALL"));
-        for (i = 0; i < g_nparts && i < MU_PARTS; i++) {
-            upper_ascii(part_word(g_parts[i]), names[i + 1], (int)sizeof names[0]);
-        }
-        if (g_mode == MODE_GRID) {
-            if (keys & BW_KEY_L) {
-                step = -1;
-            }
-            if (keys & BW_KEY_R) {
-                step = 1;
-            }
-            if (l.part_tabs) {
-                for (i = 0; i <= g_nparts; i++) {
-                    r.w = (l.part.w - g_nparts * 3) / (g_nparts + 1);
-                    r.x = l.part.x + i * (r.w + 3);
-                    r.y = l.part.y;
-                    r.h = l.part.h;
-                    if ((eidos_ui_hit(r) & EIDOS_UI_CLICK) != 0 && i != g_page) {
-                        step = i - g_page;
-                    }
-                }
-            } else {
-                EidosUiRect la = { l.part.x, l.part.y, 18, l.part.h }, ra = { l.part.x + l.part.w - 18, l.part.y, 18, l.part.h };
-
-                if (eidos_ui_hit(la) & EIDOS_UI_CLICK) {
-                    step = -1;
-                }
-                if (eidos_ui_hit(ra) & EIDOS_UI_CLICK) {
-                    step = 1;
-                }
-            }
-        }
-        if (step != 0) {
-            g_page = ((g_page + step) % (g_nparts + 1) + g_nparts + 1) % (g_nparts + 1);
-            g_cur = g_top = 0;
-            g_ring_pos = 0;
-            eidos_ui_sound(0x548);
-            pages_build();
-        }
-        n = g_nlist;
-        snprintf(part, sizeof part, "%s", names[g_page <= g_nparts ? g_page : 0]);
-
-        l.at = n > 0 ? g_cur + 1 : 0;
-        l.total = n;
-        f_backdrop(c, &l, part, note);
-        if (l.part_tabs) {
-            for (i = 0; i <= g_nparts; i++) {
-                r.w = (l.part.w - g_nparts * 3) / (g_nparts + 1);
-                r.x = l.part.x + i * (r.w + 3);
-                r.y = l.part.y;
-                r.h = l.part.h;
-                f_part(c, &r, names[i], i == g_page, (eidos_ui_hit(r) & EIDOS_UI_HOVER) != 0 && g_mode == MODE_GRID);
-            }
-        } else {
-            f_part(c, &l.part, part, 1, 0);
-        }
-
-        if (l.kind == 0) {
-            /* the grid: rows that scroll */
-            int cols = l.cols < 1 ? 1 : l.cols, rows = l.rows < 1 ? 1 : l.rows, tw = l.tile_w + l.gap, thh = l.tile_h + l.gap;
-            int total = (n + cols - 1) / cols, wh;
-            EidosUiRect grid = { l.grid.x, l.grid.y, cols * tw, rows * thh };
-
-            if (g_mode == MODE_GRID && n > 0) {
-                int was = g_cur;
-
-                if ((keys & BW_KEY_RIGHT) && g_cur + 1 < n) g_cur++;
-                if ((keys & BW_KEY_LEFT) && g_cur > 0) g_cur--;
-                if ((keys & BW_KEY_DOWN) && g_cur + cols < n) g_cur += cols;
-                if ((keys & BW_KEY_UP) && g_cur - cols >= 0) g_cur -= cols;
-                if (g_cur != was) {
-                    eidos_ui_sound(0x548);
-                }
-            }
-            wh = g_mode == MODE_GRID ? eidos_ui_wheel(grid) : 0;
-            if (wh != 0) {
-                g_top += wh > 0 ? -1 : 1;
-                g_top = g_top > total - rows ? total - rows : g_top;
-                g_top = g_top < 0 ? 0 : g_top;
-                /* (the cursor stays on a row that shows) */
-                while (g_cur / cols < g_top && g_cur + cols < n) g_cur += cols;
-                while (g_cur / cols >= g_top + rows && g_cur - cols >= 0) g_cur -= cols;
-            }
-            if (g_cur / cols < g_top) g_top = g_cur / cols;
-            if (g_cur / cols >= g_top + rows) g_top = g_cur / cols - rows + 1;
-            if (total > rows) {
-                ui_scrollbar(c, l.bar_x > 0 ? l.bar_x : l.grid.x + cols * tw - l.gap + 3, l.grid.y, rows * thh - l.gap, g_top, rows,
-                             total, UI_SKY);
-            }
-            for (i = 0; i < cols * rows; i++) {
-                int at = g_top * cols + i;
-
-                r.x = l.grid.x + (i % cols) * tw; r.y = l.grid.y + (i / cols) * thh; r.w = l.tile_w; r.h = l.tile_h;
-                if (at < n && g_mode == MODE_GRID && (eidos_ui_hit(r) & EIDOS_UI_HOVER)) {
-                    hov = at;
-                }
-            }
-            if (hov >= 0) {
-                g_cur = hov;            /* (the cursor follows the pointer) */
-            }
-            for (i = 0; i < cols * rows; i++) {
-                int at = g_top * cols + i, st = 0;
-                EidosUiRect pic;
-                const MuProp *p;
-
-                r.x = l.grid.x + (i % cols) * tw; r.y = l.grid.y + (i / cols) * thh; r.w = l.tile_w; r.h = l.tile_h;
-                if (at >= n) {
-                    f_tile(c, &r, NULL, NULL, UI_DRESSUP_EMPTY, &pic);
-                    continue;
-                }
-                p = &g_prop[g_list[at]];
-                st |= at == g_cur && (hov >= 0 || eidos_ui_keys_lit()) && g_mode == MODE_GRID ? UI_DRESSUP_LIT : 0;
-                st |= p->worn_at >= 0 ? UI_DRESSUP_WORN : 0;
-                st |= p->isnew ? UI_DRESSUP_NEW : 0;
-                /* (this Pokemon has no place for it, a hand's prop on a
-                 * Pokemon with no hand; or a place is being chosen) */
-                st |= !prop_wearable(p) || g_mode == MODE_PLACE ? UI_DRESSUP_DIM : 0;
-                f_tile(c, &r, ui_game_text(2, 79, (u32)p->id + 3u), names_word(p->group), st, &pic);
-                prop_draw_in(c, &pic, p->id);
-                if (st & UI_DRESSUP_DIM) {
-                    ui_fill(c, pic.x, pic.y, pic.w, pic.h, UI_INK, own ? 110 : 150);
-                }
-                if (g_mode == MODE_GRID && live && (eidos_ui_hit(r) & EIDOS_UI_CLICK)) {
-                    g_cur = at;
-                    prop_act(g_list[at]);
-                }
-            }
-        } else {
-            /* the ring: the props round the Pokemon, the cursor's in front
-             * (the DS's ring; LEFT and RIGHT turn it) */
-            int vis = l.ring_n < 3 ? 3 : l.ring_n, half, slots = vis + 3, base, lo, hi, pass, wh;
-            EidosUiRect all = { l.ring_cx - l.ring_rx - 20, l.ring_cy - l.ring_ry - 20, 2 * l.ring_rx + 40, 2 * l.ring_ry + 40 };
-
-            if (g_mode == MODE_GRID && n > 0) {
-                wh = eidos_ui_wheel(all);
-                if ((keys & (BW_KEY_RIGHT | BW_KEY_DOWN)) != 0 || wh < 0) {
-                    g_cur = (g_cur + 1) % n;
-                    eidos_ui_sound(0x548);
-                }
-                if ((keys & (BW_KEY_LEFT | BW_KEY_UP)) != 0 || wh > 0) {
-                    g_cur = (g_cur + n - 1) % n;
-                    eidos_ui_sound(0x548);
-                }
-            }
-            if (n > 0) {
-                /* the ring eases to the cursor, the short way round */
-                int span = n * 16, d = g_cur * 16 - g_ring_pos;
-
-                if (d > span / 2) d -= span;
-                if (d < -span / 2) d += span;
-                g_ring_pos += d == 0 ? 0 : (d > 0 ? (d + 2) / 3 : (d - 2) / 3);
-                g_ring_pos = ((g_ring_pos % span) + span) % span;
-            }
-            half = vis / 2;
-            lo = n >= vis ? -half : -((n - 1) / 2);
-            hi = n >= vis ? half : n / 2;
-            base = (g_ring_pos + 8) / 16;
-            /* from the back to the front, so the front ones lie over the others */
-            for (pass = half; pass >= 0 && n > 0; pass--) {
-                int side;
-
-                for (side = -1; side <= 1; side += 2) {
-                    int kk = side * pass, idx, f, px, py, size, st = 0;
-                    EidosUiRect pic;
-                    const MuProp *p;
-
-                    if ((pass == 0 && side > 0) || kk < lo || kk > hi) {
-                        continue;
-                    }
-                    idx = ((base + kk) % n + n) % n;
-                    f = (base + kk) * 16 - g_ring_pos;         /* 16ths of a place from the front */
-                    if (f > n * 8) f -= n * 16;
-                    if (f < -n * 8) f += n * 16;
-                    ring_point(l.ring_rx, l.ring_ry, f, slots, &px, &py);
-                    size = 24 + 12 * (py + l.ring_ry) / (2 * l.ring_ry > 0 ? 2 * l.ring_ry : 1);    /* 36 in front, 24 at the back */
-                    r.w = r.h = size;
-                    r.x = l.ring_cx + px - size / 2;
-                    r.y = l.ring_cy + py - size / 2;
-                    p = &g_prop[g_list[idx]];
-                    /* (the cursor and the mark of a new prop come when the
-                     * room is up, as the hints do) */
-                    st |= idx == g_cur && g_mode == MODE_GRID && fade == 0 ? UI_DRESSUP_LIT : 0;
-                    st |= p->worn_at >= 0 ? UI_DRESSUP_WORN : 0;
-                    st |= p->isnew && fade == 0 ? UI_DRESSUP_NEW : 0;
-                    st |= !prop_wearable(p) || g_mode == MODE_PLACE ? UI_DRESSUP_DIM : 0;
-                    f_tile(c, &r, ui_game_text(2, 79, (u32)p->id + 3u), names_word(p->group), st, &pic);
-                    prop_draw_in(c, &pic, p->id);
-                    if (fade != 0) {
-                        /* the ring lies over the stage, which fades by
-                         * itself: there a prop of the ring (a round tile,
-                         * the ellipse of its rectangle) takes the fade
-                         * here; outside it parts_fade does */
-                        EidosUiRect saved;
-
-                        ui_push(c, 0, 0, &saved);
-                        ui_clip(c, x0, y0, x1 - x0, y1 - y0);
-                        ui_ellipse(c, r.x, r.y, r.w, r.h, fade < 0 ? UI_WHITE : UI_INK, fade < 0 ? UI_WHITE : UI_INK,
-                                   (fade < 0 ? -fade : fade) * 255 / 16);
-                        ui_pop(c, 0, 0, &saved);
-                    }
-                    if (g_mode == MODE_GRID && live && (eidos_ui_hit(r) & EIDOS_UI_CLICK)) {
-                        if (idx == g_cur) {
-                            prop_act(g_list[idx]);      /* the front one: on, or off */
-                        } else {
-                            g_cur = idx;                /* another: it comes to the front */
-                            eidos_ui_sound(0x548);
-                        }
-                    }
-                }
-            }
-        }
-        if (g_mode == MODE_GRID && live && n > 0 && (keys & BW_KEY_A) != 0 && hov < 0) {
-            prop_act(g_list[g_cur]);
-            keys &= ~(u32)BW_KEY_A;     /* (this A is spent: it does not also pick a place) */
-        }
-
-        /* the prop under the cursor: the game's own line for it */
-        sel = n > 0 ? &g_prop[g_list[g_cur]] : NULL;
-        if (l.info.w > 0) {
-            char line[300], flat[300];
-            const char *slots[2];
-            WrapPaint wp;
-            u32 ink = UI_LIGHT;
-            s32 shadow = (s32)UI_INK;
-            int j, m = 0;
-
-            f_info(c, &l.info, &ink, &shadow);
-            line[0] = '\0';
-            if (note != NULL) {
-                snprintf(line, sizeof line, "%s", note);
-            } else if (sel != NULL) {
-                /* DUP_FITTING_SetTextItem: entry 3 of the dress-up's bank, its
-                 * two words the prop's name and the part it looks nice on */
-                slots[0] = ui_game_text(2, 79, (u32)sel->id + 3u);
-                slots[1] = ui_game_text(2, 75, (u32)sel->group + 16u);
-                ui_game_text_fill(2, 33, 3, slots, 2, line, (int)sizeof line);
-            }
-            for (j = 0; line[j] != '\0' && m < (int)sizeof flat - 1; j++) {
-                flat[m++] = line[j] == '\n' ? ' ' : line[j];
-            }
-            flat[m] = '\0';
-            wp.c = c; wp.x = l.info.x + 6; wp.y = l.info.y + 5; wp.n = 0; wp.max = (l.info.h - 6) / 12;
-            wp.color = ink; wp.shadow = shadow;
-            ui_wrap(flat, l.info.w - 12, UI_FONT_MEDIUM, wrap_paint, &wp);
-        }
-
-        /* DONE (START) */
-        {
-            int st = eidos_ui_hit(l.done), over = (st & EIDOS_UI_HOVER) != 0 && g_mode == MODE_GRID;
-
-            f_done(c, &l.done, ui_tr("DONE"), over);
-            if (g_mode == MODE_GRID && live && ((st & EIDOS_UI_CLICK) != 0 || (keys & BW_KEY_START) != 0)) {
-                g_mode = MODE_ASK;
-                g_ask_cur = 0;
-                eidos_ui_sound(0x54D);
-            }
-        }
-        if (g_mode == MODE_PLACE) {
-            /* the places the prop fits, marked on the Pokemon */
-            int pick = -1;
-
-            if ((keys & (BW_KEY_RIGHT | BW_KEY_DOWN)) != 0) {
-                g_cand_cur = (g_cand_cur + 1) % g_ncand;
-                eidos_ui_sound(0x548);
-            }
-            if ((keys & (BW_KEY_LEFT | BW_KEY_UP)) != 0) {
-                g_cand_cur = (g_cand_cur + g_ncand - 1) % g_ncand;
-                eidos_ui_sound(0x548);
-            }
-            for (i = 0; i < g_ncand; i++) {
-                const MuPlace *p = &g_place[g_cand[i]];
-                int st;
-
-                r.x = sx + p->x - 11; r.y = sy + p->y - 11; r.w = r.h = 22;
-                st = eidos_ui_hit(r);
-                if (st & EIDOS_UI_HOVER) {
-                    g_cand_cur = i;
-                }
-                if (st & EIDOS_UI_CLICK) {
-                    pick = i;
-                }
-            }
-            for (i = 0; i < g_ncand; i++) {
-                const MuPlace *p = &g_place[g_cand[i]];
-
-                /* light marks, so the Pokemon and what it wears stay in
-                 * view: the chosen place in the cursor's corners, the
-                 * others a dot (rings covered a worn prop under them) */
-                if (i == g_cand_cur) {
-                    ui_cursor_corners(c, sx + p->x - 11, sy + p->y - 11, 22, 22, UI_SKY);
-                } else {
-                    ui_fill(c, sx + p->x - 2, sy + p->y - 2, 5, 5, UI_INK, 255);
-                    ui_fill(c, sx + p->x - 1, sy + p->y - 1, 3, 3, UI_WHITE, 255);
-                }
-            }
-            if ((keys & BW_KEY_A) != 0 && pick < 0) {
-                pick = g_cand_cur;
-            }
-            if (pick >= 0 && act_free() && g_cand_prop < g_nprop) {
-                act_ask(ACT_WEAR, g_prop[g_cand_prop].id, g_cand[pick]);
-                g_mode = MODE_GRID;
-            } else if ((keys & BW_KEY_B) != 0 || eidos_ui_right_click()) {
-                g_mode = MODE_GRID;
-                eidos_ui_sound(0x552);
-            }
-            ui_hints(c, ch - bar, cw, hints_place, 3, keys_place);
-        } else {
-            if (fade != 0) {
-                ui_hints(c, ch - bar, cw, NULL, 0, NULL);       /* (the keys come with the room) */
-            } else if (sel != NULL && sel->worn_at < 0 && !prop_wearable(sel)) {
-                ui_hints(c, ch - bar, cw, hints_grid + 2, 2, keys_grid + 1);    /* (no Wear: it has no place) */
-            } else {
-                ui_hints(c, ch - bar, cw, sel != NULL && sel->worn_at >= 0 ? hints_off : hints_grid, 3, keys_grid);
-            }
-        }
-        /* the room, the parts on it and the hint bar fade as one with the stage */
-        parts_fade(c, fade, cw, ch, x0, y0, x1, y1);
+    if (df.leaving) {
+        df.parts.backdrop(df.c, &df.l, "", NULL);
+        ui_hints(df.c, df.ch - df.bar, df.cw, NULL, 0, NULL);
+        parts_fade(df.c, df.fade, df.cw, df.ch, df.x0, df.y0, df.x1, df.y1);
+        return;
     }
+    if (dress_ask(&df)) {
+        return;
+    }
+    /* the props */
+    df.hov = -1;
+    df.step = 0;
+    df.note = g_mode == MODE_PLACE ? ui_tr("Choose where to put it.") : NULL;
+    dress_turn(&df);
+    dress_page(&df);
+    if (df.l.kind == 0) {
+        dress_grid(&df);
+    } else {
+        dress_ring(&df);
+    }
+    if (g_mode == MODE_GRID && df.live && df.n > 0 && (df.keys & BW_KEY_A) != 0 && df.hov < 0) {
+        prop_act(g_list[g_cur]);
+        df.keys &= ~(u32)BW_KEY_A;     /* (this A is spent: it does not also pick a place) */
+    }
+    dress_line(&df);
+    dress_done(&df);
+    if (g_mode == MODE_PLACE) {
+        dress_place(&df);
+    } else {
+        if (df.fade != 0) {
+            ui_hints(df.c, df.ch - df.bar, df.cw, NULL, 0, NULL);       /* (the keys come with the room) */
+        } else if (df.sel != NULL && df.sel->worn_at < 0 && !prop_wearable(df.sel)) {
+            ui_hints(df.c, df.ch - df.bar, df.cw, hints_grid + 2, 2, keys_grid + 1);    /* (no Wear: it has no place) */
+        } else {
+            ui_hints(df.c, df.ch - df.bar, df.cw, df.sel != NULL && df.sel->worn_at >= 0 ? hints_off : hints_grid, 3, keys_grid);
+        }
+    }
+    /* the room, the parts on it and the hint bar fade as one with the stage */
+    parts_fade(df.c, df.fade, df.cw, df.ch, df.x0, df.y0, df.x1, df.y1);
 }
 
 static void musical_reset(void)

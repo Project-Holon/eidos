@@ -9,11 +9,6 @@
  * isa:      thumb
  * patches: src/game/ov088/startmenu.c STARTMENU_StateWaitPrint
  *
- * The src/game form of stubs/ov/reimpl_ov088_func_021BA2C8.c (the same code, the
- * tree's names): the title menu's Settings row (docs/hooks.md,
- * "title_settings").  Written by tools/ov088_patches.py from
- * that file; a change goes into the reimpl, then this is
- * written again.
  * port hook "title_settings" (docs/hooks.md): when the settings screen has
  * rebuilt its rows (bw_mod_title_take_rebuild) the cursor state comes back at
  * once, with no fade. With the hook off this is the matched function,

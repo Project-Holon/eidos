@@ -3,7 +3,7 @@
 Status: agreed with kenon on 2026-10-21; the contract is mod API version 4
 (`sdk/api/v5`). The loader is built (`sdk/mod_wasm.c`, "The loader" below):
 a `.wasm` code mod loads and runs. Overrides, three service handlers and
-the per-instance limits are still to come (docs/mod-backlog.md).
+the per-instance limits are still to come (docs/archive/mod-backlog.md).
 
 ## Summary
 

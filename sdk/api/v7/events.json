@@ -857,7 +857,7 @@
       "refusable": false,
       "struct": "EidosMonCreate",
       "c_struct": "BwMonCreate",
-      "size": 20,
+      "size": 24,
       "doc": "The game creates a Pokemon (wild, gift, egg, a trainer's); species, level, shiny and nature can be changed.",
       "details": "",
       "where": "`POKE_TOOL_CreateEx` 0x02017430; personality `POKE_TOOL_CreatePersonalRnd` 0x020186C8",
@@ -918,6 +918,28 @@
           "rule_name": "personality",
           "doc": "the personality value the game rolled",
           "c_type": "u32"
+        },
+        {
+          "name": "shiny_mode",
+          "type": "uint8_t",
+          "offset": 20,
+          "size": 1,
+          "count": null,
+          "writable": true,
+          "rule_name": "shiny_mode",
+          "doc": "the mode the game asked for at the personality roll: `EIDOS_SHINY_NEVER` (0, a shiny lock), `EIDOS_SHINY_ALWAYS` (1) or `EIDOS_SHINY_ROLL` (2, the game's 1 in 8192). Set it to `EIDOS_SHINY_ROLL` to lift a lock, or to `EIDOS_SHINY_NEVER` to forbid a shiny one. It acts at `POKE_TOOL_CreatePersonalRnd`; the `POKE_TOOL_CreateEx` row reads 2 and ignores a change, as its personality is rolled already. `shiny` 1 still forces a shiny one.",
+          "c_type": "u8"
+        },
+        {
+          "name": "shiny_odds",
+          "type": "uint16_t",
+          "offset": 22,
+          "size": 2,
+          "count": null,
+          "writable": true,
+          "rule_name": "shiny_odds",
+          "doc": "shinies 1 in N at this roll, from 1 to 8191; 0 (or 8192 and up) leaves the game's 1 in 8192.",
+          "c_type": "u16"
         }
       ]
     },
@@ -4986,6 +5008,266 @@
           "writable": false,
           "rule_name": "pad",
           "doc": "0",
+          "c_type": "u8"
+        }
+      ]
+    },
+    {
+      "id": 132,
+      "name": "battle.gimmick",
+      "category": "progress",
+      "since": 7,
+      "refusable": true,
+      "struct": "EidosBattleGimmick",
+      "c_struct": "BwBattleGimmick",
+      "size": 24,
+      "doc": "A Pokemon is about to use a battle gimmick its trainer chose with its move (docs/battle-gimmicks.md).",
+      "details": "`kind` is 1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's own.  `value` is what it gives: for Mega Evolution the form it takes. Refused, the Pokemon uses its move as it is and the trainer keeps the gimmick.  A changed `value` is the form taken. battle.gimmick_end (version 7): a gimmick that lasts ends (its turns are over or the Pokemon leaves the field).  The same payload.",
+      "where": "the port's gimmick step before the turn's first move (`stubs/ov/patch_ov093_btl_server_flow_gimmick.c`, in place of `BTL_SERVER_FLOW_ProcPreTurnMoveCheck`), once per Pokemon whose trainer chose a gimmick",
+      "refuse": "the Pokemon uses its move as it is, and the trainer keeps the gimmick",
+      "modify": "`value` (the Mega form taken)",
+      "fields": [
+        {
+          "name": "mon",
+          "type": "EidosMonRef",
+          "offset": 8,
+          "size": 8,
+          "count": null,
+          "writable": false,
+          "rule_name": "mon",
+          "doc": "the Pokemon",
+          "c_type": "BwMonRef"
+        },
+        {
+          "name": "kind",
+          "type": "uint16_t",
+          "offset": 16,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "kind",
+          "doc": "1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's own",
+          "c_type": "u16"
+        },
+        {
+          "name": "species",
+          "type": "uint16_t",
+          "offset": 18,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "species",
+          "doc": "its species",
+          "c_type": "u16"
+        },
+        {
+          "name": "value",
+          "type": "uint16_t",
+          "offset": 20,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "value",
+          "doc": "what the gimmick gives: for Mega Evolution the form taken (writable in `battle.gimmick`)",
+          "c_type": "u16"
+        },
+        {
+          "name": "side",
+          "type": "uint8_t",
+          "offset": 22,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "side",
+          "doc": "0 the player's side, 1 the opponent's",
+          "c_type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "uint8_t",
+          "offset": 23,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "pad",
+          "doc": "",
+          "c_type": "u8"
+        }
+      ]
+    },
+    {
+      "id": 133,
+      "name": "battle.gimmick_end",
+      "category": "progress",
+      "since": 7,
+      "refusable": false,
+      "struct": "EidosBattleGimmick",
+      "c_struct": "BwBattleGimmick",
+      "size": 24,
+      "doc": "A Pokemon is about to use a battle gimmick its trainer chose with its move (docs/battle-gimmicks.md).",
+      "details": "`kind` is 1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's own.  `value` is what it gives: for Mega Evolution the form it takes. Refused, the Pokemon uses its move as it is and the trainer keeps the gimmick.  A changed `value` is the form taken. battle.gimmick_end (version 7): a gimmick that lasts ends (its turns are over or the Pokemon leaves the field).  The same payload.",
+      "where": "a gimmick that lasts ends: its turns are over or the Pokemon leaves the field",
+      "refuse": null,
+      "modify": null,
+      "fields": [
+        {
+          "name": "mon",
+          "type": "EidosMonRef",
+          "offset": 8,
+          "size": 8,
+          "count": null,
+          "writable": false,
+          "rule_name": "mon",
+          "doc": "the Pokemon",
+          "c_type": "BwMonRef"
+        },
+        {
+          "name": "kind",
+          "type": "uint16_t",
+          "offset": 16,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "kind",
+          "doc": "1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's own",
+          "c_type": "u16"
+        },
+        {
+          "name": "species",
+          "type": "uint16_t",
+          "offset": 18,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "species",
+          "doc": "its species",
+          "c_type": "u16"
+        },
+        {
+          "name": "value",
+          "type": "uint16_t",
+          "offset": 20,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "value",
+          "doc": "what the gimmick gives: for Mega Evolution the form taken (writable in `battle.gimmick`)",
+          "c_type": "u16"
+        },
+        {
+          "name": "side",
+          "type": "uint8_t",
+          "offset": 22,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "side",
+          "doc": "0 the player's side, 1 the opponent's",
+          "c_type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "uint8_t",
+          "offset": 23,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "pad",
+          "doc": "",
+          "c_type": "u8"
+        }
+      ]
+    },
+    {
+      "id": 134,
+      "name": "battle.code",
+      "category": "progress",
+      "since": 7,
+      "refusable": false,
+      "struct": "EidosBattleCode",
+      "c_struct": "BwBattleCode",
+      "size": 24,
+      "doc": "A battle event reached a move, an ability or a held item whose battle code is a mod's (docs/battle-code.md).",
+      "details": "The mod's handler table line names the id with `code` and the points it answers (`300 = code entry turn_end`); the event goes to that mod only, the mod whose line it is.  A field or side effect a mod added with battle_field_add answers the same way, with `kind` EIDOS_BC_FIELD or EIDOS_BC_SIDE. During the handler the battle_* services read and change the event's values (EIDOS_BVAR_*) and queue effects the game shows with its own text and animation, in the order they are called.",
+      "where": "a code row of the id's factor, at each battle event its line names (`BTL_EVENT_DispatchToFactors`, `stubs/ov/patch_ov093_btl_event.c`), or a mod's own field or side effect",
+      "refuse": null,
+      "modify": "the event's values, through the `battle_*` services",
+      "fields": [
+        {
+          "name": "mon",
+          "type": "EidosMonRef",
+          "offset": 8,
+          "size": 8,
+          "count": null,
+          "writable": false,
+          "rule_name": "mon",
+          "doc": "the Pokemon the move, ability or item belongs to",
+          "c_type": "BwMonRef"
+        },
+        {
+          "name": "point",
+          "type": "uint16_t",
+          "offset": 16,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "point",
+          "doc": "the battle event, `EIDOS_BC_*`",
+          "c_type": "u16"
+        },
+        {
+          "name": "id",
+          "type": "uint16_t",
+          "offset": 18,
+          "size": 2,
+          "count": null,
+          "writable": false,
+          "rule_name": "id",
+          "doc": "the move, ability or item, or the effect's id",
+          "c_type": "u16"
+        },
+        {
+          "name": "kind",
+          "type": "uint8_t",
+          "offset": 20,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "kind",
+          "doc": "0 move, 1 field effect, 2 side effect, 4 ability, 5 item",
+          "c_type": "u8"
+        },
+        {
+          "name": "owner",
+          "type": "uint8_t",
+          "offset": 21,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "owner",
+          "doc": "the Pokemon's battle id, 0 to 23",
+          "c_type": "u8"
+        },
+        {
+          "name": "side",
+          "type": "uint8_t",
+          "offset": 22,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "side",
+          "doc": "a side effect's side, else 0",
+          "c_type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "uint8_t",
+          "offset": 23,
+          "size": 1,
+          "count": null,
+          "writable": false,
+          "rule_name": "pad",
+          "doc": "",
           "c_type": "u8"
         }
       ]

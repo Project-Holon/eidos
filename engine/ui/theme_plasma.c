@@ -24,8 +24,7 @@
  * The plates, the balls, the Ability's plate and the move's facts are shared
  * with the other Black-and-White-styled themes (engine/ui/theme_bw.h).  A
  * second design of the same trial is built beside this one
- * (engine/ui/theme_harmonia.c); two more are kept as drafts in
- * engine/ui/theme_drafts/ (not built).
+ * (engine/ui/theme_harmonia.c).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -170,7 +169,7 @@ static void plasma_cmd_button(EidosUiCtx *c, int x, int y, int w, int h, const c
 
 static void plasma_battle_layout(UiBattleLayout *l, int what)
 {
-    int m = AT_LEAST(SX(12), 8), hb = l->h - 17, by = hb - BAND_H, i;
+    int m = AT_LEAST(SX(12), 8), hb = l->h - l->bar, by = hb - BAND_H, i;
     int ownw = AT_LEAST(SX(220), 190), foew = AT_LEAST(SX(210), 180);
     int text_w = AT_LEAST(SX(190), 142), lean = LEAN(CHIP_H);
     int cw = (l->w - m - lean - text_w - 3 * CHIP_GAP) / 4;
@@ -1054,11 +1053,6 @@ static void plasma_dex(EidosUiCtx *c, int open)
 /* The Trainer Card's stage colours: green, purple, red, silver, gold, black. */
 static const u32 k_card_stage[6] = { 0x58C058u, 0xA878E0u, 0xE85858u, 0xC8CCD8u, 0xF0C028u, 0x40404Cu };
 
-static int card_stage(const char *app)
-{
-    return strncmp(app, "card", 4) == 0 && app[4] >= '0' && app[4] <= '5' && app[5] == '\0' ? app[4] - '0' : -1;
-}
-
 /* A screen's own hue. */
 static u32 app_hue(const char *app)
 {
@@ -1091,589 +1085,699 @@ static u32 app_hue(const char *app)
  * carried on starts exactly there. */
 static int g_bb_l[8], g_bb_r[8], g_bb_at;
 
-static int plasma_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame)
+/* a thin band across the screen between two white rules */
+static int pf_press_start(EidosUiCtx *c, UiPart *p)
 {
-    int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c), l = LEAN(h) / 2;
-    int x0 = frame->x - 12, x1 = frame->x + frame->w + 12;
+    EidosUiRect *frame = &p->r;
+    const int w = c->canvas->w;
 
-    if (strcmp(app, "press-start") == 0) {
-        /* a thin band across the screen between two white rules */
-        ui_fill(c, 0, frame->y, w, frame->h, R(0x101010u), 200);
-        ui_fill(c, 0, frame->y, w, 1, R(RX_WHITE), 255);
-        ui_fill(c, 0, frame->y + frame->h - 1, w, 1, R(RX_WHITE), 255);
-        return 1;
-    }
-    if (strcmp(app, "card-row") == 0) {
-        return 0;
-    }
-    if (card_stage(app) >= 0) {
-        /* the glass card in its stage's colour: the colour along its top and
-         * in its accents, a pale ring across it */
-        u32 col = k_card_stage[card_stage(app)];
-        int cx = frame->x + frame->w * 70 / 100, cy = frame->y + frame->h / 2, r = frame->h * 60 / 100;
-        EidosUiRect saved;
+    ui_fill(c, 0, frame->y, w, frame->h, R(0x101010u), 200);
+    ui_fill(c, 0, frame->y, w, 1, R(RX_WHITE), 255);
+    ui_fill(c, 0, frame->y + frame->h - 1, w, 1, R(RX_WHITE), 255);
+    return 1;
+}
 
-        rx_accent(col);
-        ui_panel(c, frame->x, frame->y, frame->w, frame->h, UI_CUT_TL | UI_CUT_BR, 10, UI_BODY, UI_EDGE, 244);
-        ui_push(c, 0, 0, &saved);
-        ui_clip(c, frame->x + 3, frame->y + 3, frame->w - 6, frame->h - 6);
-        ui_ellipse(c, cx - r, cy - r, 2 * r, 2 * r, UI_NONE, R(col), 70);
-        ui_ellipse(c, cx - r + 6, cy - r + 6, 2 * r - 12, 2 * r - 12, UI_NONE, R(col), 40);
-        ui_pop(c, 0, 0, &saved);
-        ui_fill(c, frame->x + 12, frame->y + frame->h - 3, frame->w - 24, 2, R(col), 255);
-        return 1;
-    }
-    if (strcmp(app, "card-case") == 0) {
-        return 0;
-    }
-    if (strcmp(app, "card-arr") == 0) {
-        return 1;
-    }
-    if (strcmp(app, "options-arr") == 0) {
-        frame->w = 2;
-        return 1;
-    }
-    if (strcmp(app, "dex-flip") == 0 || strcmp(app, "dex-size") == 0) {
-        return 0;                       /* the device has its own two screens */
-    }
-    if (strcmp(app, "item-card") == 0) {
-        /* an item obtained: a leaning dark plate, the white strip along its
-         * top, a gold cap on its left end; white letters (the answer 0) */
-        int h = frame->h, lean = LEAN(h), x = frame->x - lean / 2, w = frame->w + 4;
+/* the glass card in its stage's colour: the colour along its top and
+ * in its accents, a pale ring across it */
+static int pf_card(EidosUiCtx *c, const char *app, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    u32 col = k_card_stage[ui_card_stage(app)];
+    int cx = frame->x + frame->w * 70 / 100, cy = frame->y + frame->h / 2, r = frame->h * 60 / 100;
+    EidosUiRect saved;
 
-        rx_slab(c, frame->y + 2, h, (x + lean + 2) * FP, (x + 2) * FP, (x + w + lean + 2) * FP, (x + w + 2) * FP, 0, h, 0, 0,
-                0x000000u, 0x000000u, 90);
-        rx_slab(c, frame->y, h, (x + lean) * FP, x * FP, (x + w + lean) * FP, (x + w) * FP, 0, h, 0, 0, RX_OUTLINE,
-                RX_OUTLINE, 255);
-        rx_slab(c, frame->y, h, (x + lean) * FP, x * FP, (x + w + lean) * FP, (x + w) * FP, 1, h - 1, INSET, INSET,
-                0x383838u, 0x1A1A1Au, 255);
-        rx_slab(c, frame->y, h, (x + lean) * FP, x * FP, (x + w + lean) * FP, (x + w) * FP, 1, 3, INSET, INSET, RX_WHITE,
-                RX_WHITE, 255);
-        rx_slab(c, frame->y, h, (x + lean) * FP, x * FP, (x + lean + 6) * FP, (x + 6) * FP, 1, h - 1, INSET, 0,
-                0xFFD060u, RX_ACCENT, 255);
-        frame->h = 0;
-        return 1;
-    }
-    if (strcmp(app, "item-well") == 0) {
-        return 1;                       /* the picture stands on the plate */
-    }
-    if (strncmp(app, "starter-", 8) == 0 && strcmp(app, "starter-pic") != 0) {
-        /* The DS's stage for the chosen Pokemon, remade with the theme's
-         * means: the ground is a leaning wall of the Pokemon's colour down
-         * the left edge behind a white rule, the DS's beam a leaning shaft
-         * of light in it; the caption a white strip that passes the wall's
-         * edge; the question in the message band, its answers in the band. */
-        static int foot, xf, type;
-        int W = w / 2 - 132 < 104 ? 104 : w / 2 - 132 > 190 ? 190 : w / 2 - 132;  /* to the ball's glow */
-        int bandh = 30, bandy = h - bandh;     /* the band stands on the key bar */
-#define WALL_X(yy) (xf + (foot - (yy)) / 4)     /* the wall's edge at a row: half the theme's lean */
+    rx_accent(col);
+    ui_panel(c, frame->x, frame->y, frame->w, frame->h, UI_CUT_TL | UI_CUT_BR, 10, UI_BODY, UI_EDGE, 244);
+    ui_push(c, 0, 0, &saved);
+    ui_clip(c, frame->x + 3, frame->y + 3, frame->w - 6, frame->h - 6);
+    ui_ellipse(c, cx - r, cy - r, 2 * r, 2 * r, UI_NONE, R(col), 70);
+    ui_ellipse(c, cx - r + 6, cy - r + 6, 2 * r - 12, 2 * r - 12, UI_NONE, R(col), 40);
+    ui_pop(c, 0, 0, &saved);
+    ui_fill(c, frame->x + 12, frame->y + frame->h - 3, frame->w - 24, 2, R(col), 255);
+    return 1;
+}
 
-        if (strcmp(app, "starter-stage") == 0) {
-            u32 rgb = (u32)frame->x & 0xFFFFFFu;
-            int cx, pw = frame->w > 0 ? frame->w : 64, ph = frame->h > 0 ? frame->h : 64, k = 4;
+/* an item obtained: a leaning dark plate, the white strip along its
+ * top, a gold cap on its left end; white letters (the answer 0) */
+static int pf_item_card(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int h = frame->h, lean = LEAN(h), x = frame->x - lean / 2, w = frame->w + 4;
 
-            type = frame->y;
-            foot = h - 94;
-            xf = W - 28;                        /* the leaning edge clear of the ball at its widest */
-            cx = xf / 2;
-            /* the wall: the colour at the feet, dark toward the top */
-            while (k > 1 && (pw * k > xf - 16 || ph * k > h / 2)) {
-                k--;
-            }
-            /* the wall stops at the band; a deep shade of the colour at the
-             * top (not black: orange went brown), the colour itself at the feet */
-            rx_slab(c, 0, h, 0, 0, WALL_X(0) * FP, WALL_X(h) * FP, 0, bandy, 0, 0, rx_mix(rgb, 0x000000u, 30, 100),
-                    rx_mix(rgb, 0xFFFFFFu, 8, 100), 255);
-            /* the shaft of light, parallel to the edge, on the Pokemon */
-            rx_slab(c, 0, h, (WALL_X(0) - xf + cx - xf / 5) * FP, (WALL_X(h) - xf + cx - xf / 5) * FP,
-                    (WALL_X(0) - xf + cx + xf / 5) * FP, (WALL_X(h) - xf + cx + xf / 5) * FP, 0, bandy, 0, 0, 0xFFFFFFu,
-                    0xFFFFFFu, 46);
-            /* the white rule down the edge, a dark line outside it */
-            rx_slab(c, 0, h, WALL_X(0) * FP, WALL_X(h) * FP, (WALL_X(0) + 4) * FP, (WALL_X(h) + 4) * FP, 0, bandy, 0, 0,
-                    RX_WHITE, RX_WHITE, 255);
-            rx_slab(c, 0, h, (WALL_X(0) + 4) * FP, (WALL_X(h) + 4) * FP, (WALL_X(0) + 6) * FP, (WALL_X(h) + 6) * FP, 0, bandy,
-                    0, 0, RX_OUTLINE, RX_OUTLINE, 150);
-            frame->x = cx;
-            frame->y = foot;
-            frame->w = k;
-            return 1;
+    rx_slab(c, frame->y + 2, h, (x + lean + 2) * FP, (x + 2) * FP, (x + w + lean + 2) * FP, (x + w + 2) * FP, 0, h, 0, 0,
+            0x000000u, 0x000000u, 90);
+    rx_slab(c, frame->y, h, (x + lean) * FP, x * FP, (x + w + lean) * FP, (x + w) * FP, 0, h, 0, 0, RX_OUTLINE,
+            RX_OUTLINE, 255);
+    rx_slab(c, frame->y, h, (x + lean) * FP, x * FP, (x + w + lean) * FP, (x + w) * FP, 1, h - 1, INSET, INSET,
+            0x383838u, 0x1A1A1Au, 255);
+    rx_slab(c, frame->y, h, (x + lean) * FP, x * FP, (x + w + lean) * FP, (x + w) * FP, 1, 3, INSET, INSET, RX_WHITE,
+            RX_WHITE, 255);
+    rx_slab(c, frame->y, h, (x + lean) * FP, x * FP, (x + lean + 6) * FP, (x + 6) * FP, 1, h - 1, INSET, 0,
+            0xFFD060u, RX_ACCENT, 255);
+    p->light = 0;
+    return 1;
+}
+
+static int pf_item_well(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    (void)frame;
+    (void)c;
+    return 1;                       /* the picture stands on the plate */
+}
+
+/* The DS's stage for the chosen Pokemon, remade with the theme's
+ * means: the ground is a leaning wall of the Pokemon's colour down
+ * the left edge behind a white rule, the DS's beam a leaning shaft
+ * of light in it; the caption a white strip that passes the wall's
+ * edge; the question in the message band, its answers in the band. */
+/* The choice of the starter. */
+#define ASK_H 30                       /* the question's band, on the key bar */
+static int g_stage_foot, g_stage_edge, g_stage_type;    /* the stage's: its feet, its edge there, the Pokemon's type */
+#define WALL_X(yy) (g_stage_edge + (g_stage_foot - (yy)) / 4)   /* the wall's edge at a row: half the theme's lean */
+
+static void plasma_starter_stage(EidosUiCtx *c, UiStarterStage *s)
+{
+    const int h = c->canvas->h - ui_bar_h(c), bandy = h - ASK_H, foot = h - 94;
+    u32 rgb = s->rgb;
+    int cx, xf, pw = s->pic_w > 0 ? s->pic_w : 64, ph = s->pic_h > 0 ? s->pic_h : 64, k = 4;
+
+    g_stage_type = s->type;
+    g_stage_foot = foot;
+    /* the leaning edge clear of the ball at its widest (its glow) */
+    g_stage_edge = xf = ui_clamp(c->canvas->w / 2 - 132, 104, 190) - 28;
+    cx = xf / 2;
+    /* the wall: the colour at the feet, dark toward the top */
+    while (k > 1 && (pw * k > xf - 16 || ph * k > h / 2)) {
+        k--;
+    }
+    /* the wall stops at the band; a deep shade of the colour at the
+     * top (not black: orange went brown), the colour itself at the feet */
+    rx_slab(c, 0, h, 0, 0, WALL_X(0) * FP, WALL_X(h) * FP, 0, bandy, 0, 0, rx_mix(rgb, 0x000000u, 30, 100),
+            rx_mix(rgb, 0xFFFFFFu, 8, 100), 255);
+    /* the shaft of light, parallel to the edge, on the Pokemon */
+    rx_slab(c, 0, h, (WALL_X(0) - xf + cx - xf / 5) * FP, (WALL_X(h) - xf + cx - xf / 5) * FP,
+            (WALL_X(0) - xf + cx + xf / 5) * FP, (WALL_X(h) - xf + cx + xf / 5) * FP, 0, bandy, 0, 0, 0xFFFFFFu,
+            0xFFFFFFu, 46);
+    /* the white rule down the edge, a dark line outside it */
+    rx_slab(c, 0, h, WALL_X(0) * FP, WALL_X(h) * FP, (WALL_X(0) + 4) * FP, (WALL_X(h) + 4) * FP, 0, bandy, 0, 0,
+            RX_WHITE, RX_WHITE, 255);
+    rx_slab(c, 0, h, (WALL_X(0) + 4) * FP, (WALL_X(h) + 4) * FP, (WALL_X(0) + 6) * FP, (WALL_X(h) + 6) * FP, 0, bandy,
+            0, 0, RX_OUTLINE, RX_OUTLINE, 150);
+    s->x = cx;
+    s->foot = foot;
+    s->scale = k;
+}
+
+static void plasma_starter_caption(EidosUiCtx *c, const char *line, const char *name)
+{
+    /* the name in ink on a white strip under the feet; the strip
+     * passes the wall's edge (the plates' strip); the type as its
+     * word in its colour, where the DS writes a sentence */
+    int y0 = g_stage_foot + 8, bh = 24, xa = WALL_X(y0) + 22, xb = xa - LEAN(bh);
+    int ty = y0 + ui_text_y(bh, UI_FONT_LARGE), nw = ui_text_w(name, UI_FONT_LARGE);
+
+    (void)line;                 /* (the DS's sentence: here the name, and the type's word) */
+    rx_slab(c, y0 + 2, bh, 0, 0, (xa + 2) * FP, (xb + 2) * FP, 0, bh, 0, 0, RX_OUTLINE, RX_OUTLINE, 140);
+    rx_slab(c, y0, bh, 0, 0, xa * FP, xb * FP, 0, bh, 0, 0, RX_WHITE, RX_WHITE, 255);
+    ui_text(c, 12, ty, name, R(0x181818u), -1, UI_FONT_LARGE, 1);
+    if (g_stage_type != UI_TYPE_UNKNOWN) {
+        /* at the strip's right end: the name and the type hold its two ends */
+        int tw = ui_text_w(ui_type_name(g_stage_type), UI_FONT_SMALL);
+
+        if (12 + nw + 10 + tw + 10 < xb) {
+            rx_type_word(c, xb - 10 - tw, y0 + ui_text_y(bh, UI_FONT_SMALL), g_stage_type, 1);
         }
-        if (strcmp(app, "starter-caption") == 0) {
-            /* the name in ink on a white strip under the feet; the strip
-             * passes the wall's edge (the plates' strip); the type as its
-             * word in its colour, where the DS writes a sentence */
-            const char *b = ui_app_text_get(1);
-            int y0 = foot + 8, bh = 24, xa = WALL_X(y0) + 22, xb = xa - LEAN(bh);
-            int ty = y0 + ui_text_y(bh, UI_FONT_LARGE), nw = ui_text_w(b, UI_FONT_LARGE);
+    }
+}
 
-            rx_slab(c, y0 + 2, bh, 0, 0, (xa + 2) * FP, (xb + 2) * FP, 0, bh, 0, 0, RX_OUTLINE, RX_OUTLINE, 140);
-            rx_slab(c, y0, bh, 0, 0, xa * FP, xb * FP, 0, bh, 0, 0, RX_WHITE, RX_WHITE, 255);
-            ui_text(c, 12, ty, b, R(0x181818u), -1, UI_FONT_LARGE, 1);
-            if (type != UI_TYPE_UNKNOWN) {
-                /* at the strip's right end: the name and the type hold its two ends */
-                int tw = ui_text_w(ui_type_name(type), UI_FONT_SMALL);
+static int plasma_starter_ask(EidosUiCtx *c, const char *q, int over_case)
+{
+    const int w = c->canvas->w, bandy = c->canvas->h - ui_bar_h(c) - ASK_H;
 
-                if (12 + nw + 10 + tw + 10 < xb) {
-                    rx_type_word(c, xb - 10 - tw, y0 + ui_text_y(bh, UI_FONT_SMALL), type, 1);
-                }
-            }
-            return 1;
-        }
-        if (strcmp(app, "starter-ask") == 0 && frame->x == 1) {
-            return 0;                   /* over the case: the band as it is */
-        }
-        if (strcmp(app, "starter-ask") == 0) {
-            /* the question in the message band, clear of the wall */
-            {
-                u32 tf, te, ti, ts;
+    if (over_case) {
+        return 0;               /* the band as it is */
+    }
+    /* the question in the message band, clear of the wall */
+    {
+        u32 tf, te, ti, ts;
 
-                rx_textbox(c, UI_TEXTBOX_SYSTEM | 16, 0, bandy, w, bandh, &tf, &te, &ti, &ts);
-            }
-            ui_text(c, WALL_X(bandy) + 28, bandy + ui_text_y(bandh, UI_FONT_LARGE), ui_app_text_get(2), R(0xF8F8F8u),
-                    (s32)R(0x101010u), UI_FONT_LARGE, 1);
-            return 1;
-        }
-        if (strcmp(app, "starter-answer-rect") == 0) {
-            /* the answers inside the band at its right end, side by side */
-            int n = frame->x, bw = 66, bh = 18;
+        rx_textbox(c, UI_TEXTBOX_SYSTEM | 16, 0, bandy, w, ASK_H, &tf, &te, &ti, &ts);
+    }
+    ui_text(c, WALL_X(bandy) + 28, bandy + ui_text_y(ASK_H, UI_FONT_LARGE), q, R(0xF8F8F8u),
+            (s32)R(0x101010u), UI_FONT_LARGE, 1);
+    return 1;
+}
 
-            frame->x = w - 18 - 2 * bw - 8 + n * (bw + 8);
-            frame->y = bandy + (bandh - bh) / 2 + 1;
-            frame->w = bw;
-            frame->h = bh;
-            return 1;
-        }
-        if (strcmp(app, "starter-answer") == 0) {
-            /* a leaning chip: white with ink letters when chosen, else dark
-             * glass under a white rule */
-            int hot = frame->h < 0, h2 = hot ? -frame->h : frame->h, lean = LEAN(h2) / 2;
-            int xl0 = (frame->x + lean) * FP, xl1 = (frame->x - lean) * FP;
-            int xr0 = (frame->x + frame->w + lean) * FP, xr1 = (frame->x + frame->w - lean) * FP;
-            const char *t = ui_app_text_get(3);
-            int tx = frame->x + (frame->w - ui_text_w(t, UI_FONT_LARGE)) / 2;
+static void plasma_starter_answer_rect(EidosUiCtx *c, int n, EidosUiRect *r)
+{
+    /* the answers inside the band at its right end, side by side */
+    const int bandy = c->canvas->h - ui_bar_h(c) - ASK_H, bw = 66, bh = 18;
 
-            if (hot) {
-                rx_slab(c, frame->y, h2, xl0, xl1, xr0, xr1, 0, h2, 0, 0, RX_WHITE, RX_WHITE, 255);
-                ui_text(c, tx, frame->y + ui_text_y(h2, UI_FONT_LARGE), t, R(0x181818u), -1, UI_FONT_LARGE, 1);
-            } else {
-                rx_slab(c, frame->y, h2, xl0, xl1, xr0, xr1, 0, h2, 0, 0, 0x000000u, 0x000000u, 150);
-                rx_slab(c, frame->y, h2, xl0, xl1, xr0, xr1, 0, 2, 0, 0, RX_WHITE, RX_WHITE, 200);
-                ui_text(c, tx, frame->y + ui_text_y(h2, UI_FONT_LARGE), t, R(0xF8F8F8u), (s32)R(0x101010u), UI_FONT_LARGE,
-                        1);
-            }
-            return 1;
-        }
+    *r = ui_rect(c->canvas->w - 18 - 2 * bw - 8 + n * (bw + 8), bandy + (ASK_H - bh) / 2 + 1, bw, bh);
+}
+
+static void plasma_starter_answer(EidosUiCtx *c, const EidosUiRect *r, const char *label, int lit)
+{
+    /* a leaning chip: white with ink letters when chosen, else dark
+     * glass under a white rule */
+    int hot = lit, h2 = r->h, lean = LEAN(h2) / 2;
+    int xl0 = (r->x + lean) * FP, xl1 = (r->x - lean) * FP;
+    int xr0 = (r->x + r->w + lean) * FP, xr1 = (r->x + r->w - lean) * FP;
+    int tx = r->x + (r->w - ui_text_w(label, UI_FONT_LARGE)) / 2;
+
+    if (hot) {
+        rx_slab(c, r->y, h2, xl0, xl1, xr0, xr1, 0, h2, 0, 0, RX_WHITE, RX_WHITE, 255);
+        ui_text(c, tx, r->y + ui_text_y(h2, UI_FONT_LARGE), label, R(0x181818u), -1, UI_FONT_LARGE, 1);
+    } else {
+        rx_slab(c, r->y, h2, xl0, xl1, xr0, xr1, 0, h2, 0, 0, 0x000000u, 0x000000u, 150);
+        rx_slab(c, r->y, h2, xl0, xl1, xr0, xr1, 0, 2, 0, 0, RX_WHITE, RX_WHITE, 200);
+        ui_text(c, tx, r->y + ui_text_y(h2, UI_FONT_LARGE), label, R(0xF8F8F8u), (s32)R(0x101010u), UI_FONT_LARGE,
+                1);
+    }
+}
 #undef WALL_X
-        return 0;
-    }
-    if (strcmp(app, "starter-pic") == 0) {
-        /* the chosen Pokemon's box: a dark plate under the white strip with
-         * its right edge leaning (the battle plates' shape), a white rule
-         * over the name; white letters (answer 0) */
-        int x = frame->x, y = frame->y - 40, fw = frame->w, fh = frame->h, lean = 10;
 
-        frame->y = y;                   /* on the message band, not under it */
-        rx_slab(c, y, fh, x * FP, x * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 0, fh, 0, 0, RX_OUTLINE, RX_OUTLINE,
-                255);
-        rx_slab(c, y, fh, x * FP, x * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 1, fh - 1, FP, INSET, 0x383838u,
-                0x1A1A1Au, 255);
-        rx_slab(c, y, fh, x * FP, x * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 1, 3, FP, INSET, RX_WHITE, RX_WHITE,
-                255);
-        ui_fill(c, x + 6, y + fh - 28, fw - 16, 1, R(RX_WHITE), 120);
-        frame->h = 0;
-        return 1;
-    }
-    if (strcmp(app, "catch-ground") == 0) {
-        /* a caught Pokemon: the theme's leaning field in the DS screen's
-         * teal across a dark ground, between two white rules, the Pokemon
-         * on it (its light is the field, not a disc) */
-        int cx = frame->x + frame->w / 2, fw = frame->w * 2, lean2 = LEAN(h) / 2, x0 = cx - fw / 2, x1 = cx + fw / 2;
+/* the chosen Pokemon's box: a dark plate under the white strip with
+ * its right edge leaning (the battle plates' shape), a white rule
+ * over the name; white letters (answer 0) */
+static int pf_starter_pic(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int x = frame->x, y = frame->y - 40, fw = frame->w, fh = frame->h, lean = 10;
 
-        ui_fill(c, 0, 0, w, h, R(0x101418u), 255);
-        rx_slab(c, 0, h, (x0 + lean2) * FP, (x0 - lean2) * FP, (x1 + lean2) * FP, (x1 - lean2) * FP, 0, h, 0, 0, 0x18B8A0u,
-                0x0C5860u, 255);
-        rx_slab(c, 0, h, (x0 + lean2) * FP, (x0 - lean2) * FP, (x0 + lean2 + 3) * FP, (x0 - lean2 + 3) * FP, 0, h, 0, 0,
-                RX_WHITE, RX_WHITE, 255);
-        rx_slab(c, 0, h, (x1 + lean2 - 3) * FP, (x1 - lean2 - 3) * FP, (x1 + lean2) * FP, (x1 - lean2) * FP, 0, h, 0, 0,
-                RX_WHITE, RX_WHITE, 255);
-        rx_slab(c, 0, h, (x1 + lean2 + 4) * FP, (x1 - lean2 + 4) * FP, (x1 + lean2 + 5) * FP, (x1 - lean2 + 5) * FP, 0, h, 0,
-                0, RX_WHITE, RX_WHITE, 110);
-        ui_ellipse(c, cx - frame->w * 34 / 100, frame->y + frame->h - 12, frame->w * 68 / 100, 12, R(0x000000u), UI_NONE, 70);
-        return 1;
-    }
-    if (strcmp(app, "target-mark") == 0) {
-        /* a target: leaning ticks at its four corners (the theme's lean, one
-         * across for two down), white with a gold foot pair when chosen,
-         * faint and short on the others */
-        int sel = frame->h < 0, h2 = sel ? -frame->h : frame->h, x = frame->x, y = frame->y, fw = frame->w;
-        int n = sel ? 24 : 10, t = sel ? 4 : 1, i;
+    frame->y = y;                   /* on the message band, not under it */
+    rx_slab(c, y, fh, x * FP, x * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 0, fh, 0, 0, RX_OUTLINE, RX_OUTLINE,
+            255);
+    rx_slab(c, y, fh, x * FP, x * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 1, fh - 1, FP, INSET, 0x383838u,
+            0x1A1A1Au, 255);
+    rx_slab(c, y, fh, x * FP, x * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 1, 3, FP, INSET, RX_WHITE, RX_WHITE,
+            255);
+    ui_fill(c, x + 6, y + fh - 28, fw - 16, 1, R(RX_WHITE), 120);
+    p->light = 0;
+    return 1;
+}
 
-        for (i = 0; i < 4; i++) {
-            int bx = (i & 1) ? x + fw + 3 - t : x - 3, by = (i & 2) ? y + h2 - n : y;
+/* a caught Pokemon: the theme's leaning field in the DS screen's
+ * teal across a dark ground, between two white rules, the Pokemon
+ * on it (its light is the field, not a disc) */
+static int pf_catch_ground(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
+    int cx = frame->x + frame->w / 2, fw = frame->w * 2, lean2 = LEAN(h) / 2, x0 = cx - fw / 2, x1 = cx + fw / 2;
 
-            if (sel) {
-                rx_slab(c, by - 1, n + 2, (bx + n / 2) * FP, (bx - 1) * FP, (bx + n / 2 + t + 2) * FP, (bx + t + 1) * FP, 0,
-                        n + 2, 0, 0, RX_OUTLINE, RX_OUTLINE, 255);
-            }
-            rx_slab(c, by, n, (bx + n / 2) * FP, bx * FP, (bx + n / 2 + t) * FP, (bx + t) * FP, 0, n, 0, 0,
-                    sel && (i & 2) ? RX_ACCENT : RX_WHITE, sel && (i & 2) ? RX_ACCENT : RX_WHITE, sel ? 255 : 130);
-        }
-        return 1;
-    }
-    if (strcmp(app, "levelup") == 0) {
-        /* the level-up box: the band's dark glass under a white rule, as
-         * the plate it stands on; white letters (the answer 0) */
-        int yy;
+    ui_fill(c, 0, 0, w, h, R(0x101418u), 255);
+    rx_slab(c, 0, h, (x0 + lean2) * FP, (x0 - lean2) * FP, (x1 + lean2) * FP, (x1 - lean2) * FP, 0, h, 0, 0, 0x18B8A0u,
+            0x0C5860u, 255);
+    rx_slab(c, 0, h, (x0 + lean2) * FP, (x0 - lean2) * FP, (x0 + lean2 + 3) * FP, (x0 - lean2 + 3) * FP, 0, h, 0, 0,
+            RX_WHITE, RX_WHITE, 255);
+    rx_slab(c, 0, h, (x1 + lean2 - 3) * FP, (x1 - lean2 - 3) * FP, (x1 + lean2) * FP, (x1 - lean2) * FP, 0, h, 0, 0,
+            RX_WHITE, RX_WHITE, 255);
+    rx_slab(c, 0, h, (x1 + lean2 + 4) * FP, (x1 - lean2 + 4) * FP, (x1 + lean2 + 5) * FP, (x1 - lean2 + 5) * FP, 0, h, 0,
+            0, RX_WHITE, RX_WHITE, 110);
+    ui_ellipse(c, cx - frame->w * 34 / 100, frame->y + frame->h - 12, frame->w * 68 / 100, 12, R(0x000000u), UI_NONE, 70);
+    return 1;
+}
 
-        for (yy = 0; yy < frame->h; yy++) {
-            ui_fill(c, frame->x, frame->y + yy, frame->w, 1, R(rx_mix(0x343434u, 0x1A1A1Au, yy, frame->h - 1)), 235);
-        }
-        ui_fill(c, frame->x, frame->y, frame->w, 1, R(RX_PLATE_OL), 255);
-        ui_fill(c, frame->x, frame->y + 1, frame->w, 2, R(RX_WHITE), 255);
-        frame->h = 0;
-        return 1;
-    }
-    if (strcmp(app, "trade-head") == 0) {
-        /* the trade's two Pokemon: a leaning dark plate under the white
-         * strip, a gold slash between the two */
-        int h2 = frame->h, lean = LEAN(h2) / 2, x = frame->x, fw = frame->w;
+/* a target: leaning ticks at its four corners (the theme's lean, one
+ * across for two down), white with a gold foot pair when chosen,
+ * faint and short on the others */
+static int pf_target_mark(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int sel = p->lit, h2 = frame->h, x = frame->x, y = frame->y, fw = frame->w;
+    int n = sel ? 24 : 10, t = sel ? 4 : 1, i;
 
-        rx_slab(c, frame->y, h2, (x + lean) * FP, (x - lean) * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 0, h2, 0, 0,
-                RX_OUTLINE, RX_OUTLINE, 255);
-        rx_slab(c, frame->y, h2, (x + lean) * FP, (x - lean) * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 1, h2 - 1,
-                INSET, INSET, 0x383838u, 0x1A1A1Au, 255);
-        rx_slab(c, frame->y, h2, (x + lean) * FP, (x - lean) * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 1, 3, INSET,
-                INSET, RX_WHITE, RX_WHITE, 255);
-        return 1;
-    }
-    if (strcmp(app, "save-pic") == 0) {
-        /* the trainer at the window's right: a leaning field in the theme's
-         * blue between two white rules, a shadow under the feet */
-        int t = LEAN(frame->h) / 2, x = frame->x, y = frame->y, fw = frame->w, fh = frame->h;
+    for (i = 0; i < 4; i++) {
+        int bx = (i & 1) ? x + fw + 3 - t : x - 3, by = (i & 2) ? y + h2 - n : y;
 
-        rx_slab(c, y, fh, (x + 2 * t) * FP, x * FP, (x + fw) * FP, (x + fw) * FP, 0, fh, 0, 0, RX_PLASMA_BLUE, 0x1060A0u,
-                120);
-        rx_slab(c, y, fh, (x + 2 * t) * FP, x * FP, (x + 2 * t + 2) * FP, (x + 2) * FP, 0, fh, 0, 0, RX_WHITE, RX_WHITE,
-                255);
-        rx_slab(c, y, fh, (x + 2 * t + 5) * FP, (x + 5) * FP, (x + 2 * t + 6) * FP, (x + 6) * FP, 0, fh, 0, 0, RX_WHITE,
-                RX_WHITE, 110);
-        ui_ellipse(c, x + fw / 2 - 26, y + fh - 14, 56, 10, R(0x000000u), UI_NONE, 90);
-        return 1;
-    }
-    if (strcmp(app, "bag-menu-row") == 0) {
-        /* the picked row holds its choices: a dark leaning plate, the
-         * screen's pink on its end */
-        int lean = LEAN(frame->h), x = frame->x + 6, w = frame->w - lean;
-
-        rx_slab(c, frame->y, frame->h, (x + lean) * FP, x * FP, (x + w + lean) * FP, (x + w) * FP, 0, frame->h, 0, 0,
-                RX_OUTLINE, RX_OUTLINE, 255);
-        rx_slab(c, frame->y, frame->h, (x + lean) * FP, x * FP, (x + w + lean) * FP, (x + w) * FP, 1, frame->h - 1, INSET,
-                INSET, 0x2A2A30u, 0x16161Au, 255);
-        rx_slab(c, frame->y, frame->h, (x + lean) * FP, x * FP, (x + lean + 8) * FP, (x + 8) * FP, 1, frame->h - 1, INSET, 0,
-                0xFF8AB0u, 0xF04878u, 255);
-        frame->x += lean / 2 + 4;
-        frame->w -= lean + 8;
-        return 1;
-    }
-    if (strcmp(app, "dex-stats") == 0) {
-        /* the lid shows the counts (frame: seen, own, the share owned) */
-        rx_dex_stats(frame->x, frame->y, frame->w, frame->h);
-        return 1;
-    }
-    if (strcmp(app, "dex-screen1") == 0 || strcmp(app, "dex-screen2") == 0) {
-        RxDex g;
-
-        rx_dex_geom(c, 256, &g);
-        *frame = app[10] == '1' ? g.s1 : g.s2;
-        return 1;
-    }
-    if (strcmp(app, "dex-head") == 0) {
-        return 1;                       /* the header stands on the glass */
-    }
-    if (strcmp(app, "dex-panel") == 0) {
-        /* no box: the Pokemon on the glass, a white rule under its head */
-        ui_fill(c, frame->x + 6, frame->y + 53, frame->w - 12, 1, R(RX_OUTLINE), 255);
-        ui_fill(c, frame->x + 6, frame->y + 54, frame->w - 12, 2, R(RX_WHITE), 255);
-        return 1;
-    }
-    if (strncmp(app, "dex-sect-", 9) == 0) {
-        /* a part of the entry: darker glass, a leaning cap in the hue on
-         * its head, a light line along its top */
-        int x = frame->x, y = frame->y, w = frame->w, h = frame->h;
-
-        ui_fill(c, x, y, w, h, R(0x08040Cu), 150);
-        ui_fill(c, x, y, w, 1, R(0xFFFFFFu), 46);
-        ui_fill(c, x, y + 13, w, 1, R(0xF04860u), 110);
-        rx_slab(c, y + 2, 10, (x + 9) * FP, (x + 4) * FP, (x + 14) * FP, (x + 9) * FP, 0, 10, 0, 0, 0xFF7890u, 0xF04860u,
-                255);
-        return 1;
-    }
-    if (strncmp(app, "dex-row", 7) == 0) {
-        /* a row: a leaning chip, the chosen one white with the screen's red
-         * on its end; its contents stand past the cap and move with it */
-        int sel = strcmp(app, "dex-row-sel") == 0, hot = strcmp(app, "dex-row-hot") == 0;
-        int lean = LEAN(frame->h);
-
-        chip(c, frame->x + (sel ? 4 : 0), frame->y, frame->w - lean - 6, frame->h, sel ? 0xF04860u : 0x8A8A8Au, sel || hot,
-             255);
-        frame->x += lean / 2 + 8 + (sel ? 4 : 0);
-        return 1;
-    }
-    if (strcmp(app, "summary-side") == 0) {
-        return 1;                       /* the Pokemon at the right, as in the party */
-    }
-    if (strcmp(app, "pc-detail") == 0) {
-        /* no box: the Pokemon stands on the ground's light field, a white
-         * rule under its name */
-        ui_fill(c, frame->x + 6, frame->y + 23, frame->w - 12, 1, R(RX_OUTLINE), 255);
-        ui_fill(c, frame->x + 6, frame->y + 24, frame->w - 12, 2, R(RX_WHITE), 255);
-        return 1;
-    }
-    if (strcmp(app, "pc-cell") == 0) {
-        /* a cell: a flat pane of light, no frame; under the pointer the
-         * white surface */
-        int hot = frame->h < 0, ph = hot ? -frame->h : frame->h;
-
-        if (hot) {
-            ui_fill(c, frame->x, frame->y, frame->w, ph, R(RX_OUTLINE), 255);
-            rx_slab(c, frame->y, ph, (frame->x + 1) * FP, (frame->x + 1) * FP, (frame->x + frame->w - 1) * FP,
-                    (frame->x + frame->w - 1) * FP, 1, ph - 1, 0, 0, RX_WHITE, RX_WHITE_LO, 255);
-        } else {
-            ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, ph - 2, R(0xFFFFFFu), 20);
-        }
-        return 1;
-    }
-    if (strcmp(app, "pc-box") == 0) {
-        /* the box: a darker field with the white rule at its head */
-        ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x000000u), 110);
-        ui_fill(c, frame->x, frame->y, frame->w, 1, R(RX_OUTLINE), 255);
-        ui_fill(c, frame->x, frame->y + 1, frame->w, 2, R(RX_WHITE), 255);
-        return 1;
-    }
-    if (strcmp(app, "summary-card") == 0) {
-        /* the Pokemon stands on the ground's light field, in no box */
-        (void)c;
-        return 1;
-    }
-    if (strcmp(app, "dex") == 0) {
-        /* the device (frame->x: how far open) */
-        plasma_dex(c, frame->x);
-        rx_accent(app_hue(app));
-        return 1;
-    }
-    if (strcmp(app, "pc") == 0) {
-        plasma_ground(c, w, h, 58, app_hue(app));
-        rx_accent(app_hue(app));
-        return 1;
-    }
-    if (strcmp(app, "style-flag") == 0) {
-        /* the title menu's flag: one of the menu's own plates, hanging from
-         * the screen's top (its top is off the screen); blue when under
-         * the pointer, as the chosen plate's rule */
-        int hot = frame->h < 0, fh = hot ? -frame->h : frame->h, lean = LEAN(fh + 4);
-
-        chip(c, frame->x - lean, frame->y - 4, frame->w, fh + 4, hot ? RX_PLASMA_BLUE : 0x8A8A8Au, 0, 255);
-        frame->x = frame->x - lean + 13;
-        frame->w = lean * fh / (fh + 4);
-        return 1;
-    }
-    if (strcmp(app, "sheet") == 0) {
-        /* a sheet hanging from the top bar: the bar's own glass, from the
-         * bar's foot rule down to a foot rule of its own; thin white rules
-         * down its sides */
-        int x = frame->x, y = frame->y, fw = frame->w, fh = frame->h, yy;
-
-        for (yy = 0; yy < fh - 2; yy++) {
-            ui_fill(c, x, y + yy, fw, 1, R(rx_mix(0x303030u, 0x1A1A1Au, yy, fh - 3)), 235);
-        }
-        ui_fill(c, x, y, 1, fh - 2, R(0xFFFFFFu), 130);
-        ui_fill(c, x + fw - 1, y, 1, fh - 2, R(0xFFFFFFu), 130);
-        ui_fill(c, x, y + fh - 2, fw, 2, R(RX_WHITE), 255);
-        ui_fill(c, x, y + fh, fw, 1, R(RX_PLATE_OL), 255);
-        return 1;
-    }
-    if (strcmp(app, "bag-pockets") == 0) {
-        /* the battle Bag's pockets: one row of leaning plates */
-        frame->x = 2;
-        return 1;
-    }
-    if (strcmp(app, "bag-plate") == 0) {
-        /* A plate of that row ( / / : its top to the right, a fifth of its
-         * height), drawn so that its right side is the next one's left:
-         * white when chosen (answer 1: dark letters), else dark under a
-         * white hairline.  Answers its lean in w. */
-        int sel = frame->h < 0, ph = sel ? -frame->h : frame->h, lean = ph / 5;
-        int xl0 = (frame->x + lean) * FP, xl1 = frame->x * FP, xr0 = xl0 + frame->w * FP, xr1 = xl1 + frame->w * FP;
-
-        rx_slab(c, frame->y, ph, xl0, xl1, xr0, xr1, 0, ph, 0, 0, RX_OUTLINE, RX_OUTLINE, 255);
         if (sel) {
-            rx_slab(c, frame->y, ph, xl0, xl1, xr0, xr1, 0, ph, INSET, INSET, 0xFCFCFEu, 0xDCDCE4u, 255);
-        } else {
-            rx_slab(c, frame->y, ph, xl0, xl1, xr0, xr1, 0, ph, INSET, INSET, 0x323236u, 0x1A1A1Cu, 255);
-            rx_slab(c, frame->y, ph, xl0, xl1, xr0, xr1, 0, 2, INSET, INSET, RX_WHITE, RX_WHITE, 220);
+            rx_slab(c, by - 1, n + 2, (bx + n / 2) * FP, (bx - 1) * FP, (bx + n / 2 + t + 2) * FP, (bx + t + 1) * FP, 0,
+                    n + 2, 0, 0, RX_OUTLINE, RX_OUTLINE, 255);
         }
-        frame->w = lean;
-        frame->h = sel;
-        return 1;
+        rx_slab(c, by, n, (bx + n / 2) * FP, bx * FP, (bx + n / 2 + t) * FP, (bx + t) * FP, 0, n, 0, 0,
+                sel && (i & 2) ? RX_ACCENT : RX_WHITE, sel && (i & 2) ? RX_ACCENT : RX_WHITE, sel ? 255 : 130);
     }
-    if (strncmp(app, "cgear-", 6) == 0) {
-        /* The C-Gear's sheet: the top bar itself, carried on downward from
-         * the C-GEAR button.  The bar's own paint at the bar's own alpha,
-         * from the shade the bar ends on back to the one it starts with; no
-         * line under the C-GEAR button (the bar leaves its rule out between
-         * the button's two leaning rules, cut along them; the rule stays
-         * under the Item button); the bar's foot rule at the sheet's foot.
-         * Its left side is the button's left rule carried on, its right side
-         * the clock notch's left edge carried on (both down to the right,
-         * one across for two down).  Plain rows, a hairline between them, a
-         * small square in the channel's colour; the row under the pointer
-         * is the white chip. */
-        static int lf, rt, sy;         /* the two sides at the sheet's top, in 1/256 of a pixel */
-        /* a row of two lines (a name and its state: the first `two` rows, recipe_field.c CG_STATE) and a
-         * row of one, which is shorter so the leaning sheet does not reach far over the world */
-        const int rh2 = 22, rh1 = 15, two = 4, neck = 3;
-        int rh = frame->x < two ? rh2 : rh1;
-        int d = neck + (frame->x < two ? frame->x * rh2 : two * rh2 + (frame->x - two) * rh1);
-#define CG_L(dd) (lf + (dd) * FP / 2)
-#define CG_R(dd) (rt + (dd) * FP / 2)
+    return 1;
+}
 
-        if (strcmp(app, "cgear-sheet") == 0) {
-            int hh = neck + (frame->w < two ? frame->w * rh2 : two * rh2 + (frame->w - two) * rh1) + 2, yy;
-            int a = rx_bar_alpha > 0 ? rx_bar_alpha : 205;
-            /* the C-GEAR button's two rules at the bar's foot, as "bar-button" drew them: the noted
-             * button whose left rule is nearest the place the screen gives */
-            int sep_l = frame->x, sep_r = frame->x + frame->h, best = 1 << 20, i;
-            int k = LEAN(frame->y + 3) / 2 + 1;     /* the notch's lean (rx_clock_tab) */
+/* the level-up box: the band's dark glass under a white rule, as
+ * the plate it stands on; white letters (the answer 0) */
+static int pf_levelup(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int yy;
 
-            for (i = 0; i < 8; i++) {
-                int far = g_bb_l[i] > frame->x ? g_bb_l[i] - frame->x : frame->x - g_bb_l[i];
+    for (yy = 0; yy < frame->h; yy++) {
+        ui_fill(c, frame->x, frame->y + yy, frame->w, 1, R(rx_mix(0x343434u, 0x1A1A1Au, yy, frame->h - 1)), 235);
+    }
+    ui_fill(c, frame->x, frame->y, frame->w, 1, R(RX_PLATE_OL), 255);
+    ui_fill(c, frame->x, frame->y + 1, frame->w, 2, R(RX_WHITE), 255);
+    p->light = 0;
+    return 1;
+}
 
-                if (g_bb_r[i] > g_bb_l[i] && far < best) {
-                    best = far;
-                    sep_l = g_bb_l[i];
-                    sep_r = g_bb_r[i];
-                }
-            }
+/* the trade's two Pokemon: a leaning dark plate under the white
+ * strip, a gold slash between the two */
+static int pf_trade_head(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int h2 = frame->h, lean = LEAN(h2) / 2, x = frame->x, fw = frame->w;
 
-            sy = frame->y;
-            lf = sep_l * FP;
-            /* the notch's left edge reaches rx_clock_x0 + k three rows under the bar's foot */
-            rt = rx_clock_x1 > rx_clock_x0 ? (rx_clock_x0 + k) * FP - 3 * FP / 2 : lf + 95 * FP;
-            if (rt < lf + 84 * FP) {
-                rt = lf + 84 * FP;
-            }
-            rx_bar_gap_x0 = lf + FP;
-            rx_bar_gap_x1 = sep_r * FP;
-            rx_bar_gap_ttl = 2;
-            for (yy = 0; yy < hh; yy++) {
-                rx_span(c, sy + yy, CG_L(yy), CG_R(yy), rx_mix(0x303030u, 0x1A1A1Au, yy, hh - 1), a);
-                ui_fill(c, CG_L(yy) / FP, sy + yy, 1, 1, R(0xFFFFFFu), 110);
-                ui_fill(c, (CG_R(yy) - 1) / FP, sy + yy, 1, 1, R(0xFFFFFFu), 110);
-            }
-            rx_span(c, sy + hh, CG_L(hh), CG_R(hh), RX_WHITE, 255);
-            rx_span(c, sy + hh + 1, CG_L(hh + 1), CG_R(hh + 1), RX_WHITE, 255);
-            rx_span(c, sy + hh + 2, CG_L(hh + 2), CG_R(hh + 2), RX_PLATE_OL, 255);
-            frame->h = 1;               /* the button stays the bar's glass: the sheet is the same piece */
-            return 1;
+    rx_slab(c, frame->y, h2, (x + lean) * FP, (x - lean) * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 0, h2, 0, 0,
+            RX_OUTLINE, RX_OUTLINE, 255);
+    rx_slab(c, frame->y, h2, (x + lean) * FP, (x - lean) * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 1, h2 - 1,
+            INSET, INSET, 0x383838u, 0x1A1A1Au, 255);
+    rx_slab(c, frame->y, h2, (x + lean) * FP, (x - lean) * FP, (x + fw + lean) * FP, (x + fw - lean) * FP, 1, 3, INSET,
+            INSET, RX_WHITE, RX_WHITE, 255);
+    return 1;
+}
+
+/* the trainer at the window's right: a leaning field in the theme's
+ * blue between two white rules, a shadow under the feet */
+static int pf_save_pic(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int t = LEAN(frame->h) / 2, x = frame->x, y = frame->y, fw = frame->w, fh = frame->h;
+
+    rx_slab(c, y, fh, (x + 2 * t) * FP, x * FP, (x + fw) * FP, (x + fw) * FP, 0, fh, 0, 0, RX_PLASMA_BLUE, 0x1060A0u,
+            120);
+    rx_slab(c, y, fh, (x + 2 * t) * FP, x * FP, (x + 2 * t + 2) * FP, (x + 2) * FP, 0, fh, 0, 0, RX_WHITE, RX_WHITE,
+            255);
+    rx_slab(c, y, fh, (x + 2 * t + 5) * FP, (x + 5) * FP, (x + 2 * t + 6) * FP, (x + 6) * FP, 0, fh, 0, 0, RX_WHITE,
+            RX_WHITE, 110);
+    ui_ellipse(c, x + fw / 2 - 26, y + fh - 14, 56, 10, R(0x000000u), UI_NONE, 90);
+    return 1;
+}
+
+/* the picked row holds its choices: a dark leaning plate, the
+ * screen's pink on its end */
+static int pf_bag_menu_row(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int lean = LEAN(frame->h), x = frame->x + 6, w = frame->w - lean;
+
+    rx_slab(c, frame->y, frame->h, (x + lean) * FP, x * FP, (x + w + lean) * FP, (x + w) * FP, 0, frame->h, 0, 0,
+            RX_OUTLINE, RX_OUTLINE, 255);
+    rx_slab(c, frame->y, frame->h, (x + lean) * FP, x * FP, (x + w + lean) * FP, (x + w) * FP, 1, frame->h - 1, INSET,
+            INSET, 0x2A2A30u, 0x16161Au, 255);
+    rx_slab(c, frame->y, frame->h, (x + lean) * FP, x * FP, (x + lean + 8) * FP, (x + 8) * FP, 1, frame->h - 1, INSET, 0,
+            0xFF8AB0u, 0xF04878u, 255);
+    frame->x += lean / 2 + 4;
+    frame->w -= lean + 8;
+    return 1;
+}
+
+/* the lid shows the counts (frame: seen, own, the share owned) */
+static int pf_dex_head(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    (void)frame;
+    (void)c;
+    return 1;                       /* the header stands on the glass */
+}
+
+/* no box: the Pokemon on the glass, a white rule under its head */
+static int pf_dex_panel(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    ui_fill(c, frame->x + 6, frame->y + 53, frame->w - 12, 1, R(RX_OUTLINE), 255);
+    ui_fill(c, frame->x + 6, frame->y + 54, frame->w - 12, 2, R(RX_WHITE), 255);
+    return 1;
+}
+
+/* a part of the entry: darker glass, a leaning cap in the hue on
+ * its head, a light line along its top */
+static int pf_dex_sect(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int x = frame->x, y = frame->y, w = frame->w, h = frame->h;
+
+    ui_fill(c, x, y, w, h, R(0x08040Cu), 150);
+    ui_fill(c, x, y, w, 1, R(0xFFFFFFu), 46);
+    ui_fill(c, x, y + 13, w, 1, R(0xF04860u), 110);
+    rx_slab(c, y + 2, 10, (x + 9) * FP, (x + 4) * FP, (x + 14) * FP, (x + 9) * FP, 0, 10, 0, 0, 0xFF7890u, 0xF04860u,
+            255);
+    return 1;
+}
+
+/* a row: a leaning chip, the chosen one white with the screen's red
+ * on its end; its contents stand past the cap and move with it */
+static int pf_dex_row(EidosUiCtx *c, const char *app, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int sel = strcmp(app, "dex-row-sel") == 0, hot = strcmp(app, "dex-row-hot") == 0;
+    int lean = LEAN(frame->h);
+
+    chip(c, frame->x + (sel ? 4 : 0), frame->y, frame->w - lean - 6, frame->h, sel ? 0xF04860u : 0x8A8A8Au, sel || hot,
+         255);
+    frame->x += lean / 2 + 8 + (sel ? 4 : 0);
+    return 1;
+}
+
+/* no box: the Pokemon stands on the ground's light field, a white
+ * rule under its name */
+static int pf_pc_detail(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    ui_fill(c, frame->x + 6, frame->y + 23, frame->w - 12, 1, R(RX_OUTLINE), 255);
+    ui_fill(c, frame->x + 6, frame->y + 24, frame->w - 12, 2, R(RX_WHITE), 255);
+    return 1;
+}
+
+/* a cell: a flat pane of light, no frame; under the pointer the
+ * white surface */
+static int pf_pc_cell(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int hot = p->lit, ph = frame->h;
+
+    if (hot) {
+        ui_fill(c, frame->x, frame->y, frame->w, ph, R(RX_OUTLINE), 255);
+        rx_slab(c, frame->y, ph, (frame->x + 1) * FP, (frame->x + 1) * FP, (frame->x + frame->w - 1) * FP,
+                (frame->x + frame->w - 1) * FP, 1, ph - 1, 0, 0, RX_WHITE, RX_WHITE_LO, 255);
+    } else {
+        ui_fill(c, frame->x + 1, frame->y + 1, frame->w - 2, ph - 2, R(0xFFFFFFu), 20);
+    }
+    return 1;
+}
+
+/* the box: a darker field with the white rule at its head */
+static int pf_pc_box(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    ui_fill(c, frame->x, frame->y, frame->w, frame->h, R(0x000000u), 110);
+    ui_fill(c, frame->x, frame->y, frame->w, 1, R(RX_OUTLINE), 255);
+    ui_fill(c, frame->x, frame->y + 1, frame->w, 2, R(RX_WHITE), 255);
+    return 1;
+}
+
+/* the Pokemon stands on the ground's light field, in no box */
+static int pf_summary_card(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    (void)frame;
+    (void)c;
+    return 1;
+}
+
+/* the device (frame->x: how far open) */
+static void plasma_dex_device(EidosUiCtx *c, int open)
+{
+    plasma_dex(c, open);
+    rx_accent(app_hue("dex"));
+}
+
+static int pf_pc(EidosUiCtx *c, const char *app, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
+
+    (void)frame;
+    plasma_ground(c, w, h, 58, app_hue(app));
+    rx_accent(app_hue(app));
+    return 1;
+}
+
+/* the title menu's flag: one of the menu's own plates, hanging from
+ * the screen's top (its top is off the screen); blue when under
+ * the pointer, as the chosen plate's rule */
+static int pf_style_flag(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int hot = p->lit, fh = frame->h, lean = LEAN(fh + 4);
+
+    chip(c, frame->x - lean, frame->y - 4, frame->w, fh + 4, hot ? RX_PLASMA_BLUE : 0x8A8A8Au, 0, 255);
+    frame->x = frame->x - lean + 13;
+    p->lean = lean * fh / (fh + 4);
+    return 1;
+}
+
+/* a sheet hanging from the top bar: the bar's own glass, from the
+ * bar's foot rule down to a foot rule of its own; thin white rules
+ * down its sides */
+static int pf_sheet(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int x = frame->x, y = frame->y, fw = frame->w, fh = frame->h, yy;
+
+    for (yy = 0; yy < fh - 2; yy++) {
+        ui_fill(c, x, y + yy, fw, 1, R(rx_mix(0x303030u, 0x1A1A1Au, yy, fh - 3)), 235);
+    }
+    ui_fill(c, x, y, 1, fh - 2, R(0xFFFFFFu), 130);
+    ui_fill(c, x + fw - 1, y, 1, fh - 2, R(0xFFFFFFu), 130);
+    ui_fill(c, x, y + fh - 2, fw, 2, R(RX_WHITE), 255);
+    ui_fill(c, x, y + fh, fw, 1, R(RX_PLATE_OL), 255);
+    return 1;
+}
+
+/* the battle Bag's pockets: one row of leaning plates */
+/* A plate of that row ( / / : its top to the right, a fifth of its
+ * height), drawn so that its right side is the next one's left:
+ * white when chosen (answer 1: dark letters), else dark under a
+ * white hairline.  Answers its lean in w. */
+static int pf_bag_plate(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int sel = p->lit, ph = frame->h, lean = ph / 5;
+    int xl0 = (frame->x + lean) * FP, xl1 = frame->x * FP, xr0 = xl0 + frame->w * FP, xr1 = xl1 + frame->w * FP;
+
+    rx_slab(c, frame->y, ph, xl0, xl1, xr0, xr1, 0, ph, 0, 0, RX_OUTLINE, RX_OUTLINE, 255);
+    if (sel) {
+        rx_slab(c, frame->y, ph, xl0, xl1, xr0, xr1, 0, ph, INSET, INSET, 0xFCFCFEu, 0xDCDCE4u, 255);
+    } else {
+        rx_slab(c, frame->y, ph, xl0, xl1, xr0, xr1, 0, ph, INSET, INSET, 0x323236u, 0x1A1A1Cu, 255);
+        rx_slab(c, frame->y, ph, xl0, xl1, xr0, xr1, 0, 2, INSET, INSET, RX_WHITE, RX_WHITE, 220);
+    }
+    p->lean = lean;
+    p->light = sel;
+    return 1;
+}
+
+/* The C-Gear's sheet: the top bar itself, carried on downward from
+ * the C-GEAR button.  The bar's own paint at the bar's own alpha,
+ * from the shade the bar ends on back to the one it starts with; no
+ * line under the C-GEAR button (the bar leaves its rule out between
+ * the button's two leaning rules, cut along them; the rule stays
+ * under the Item button); the bar's foot rule at the sheet's foot.
+ * Its left side is the button's left rule carried on, its right side
+ * the clock notch's left edge carried on (both down to the right,
+ * one across for two down).  Plain rows, a hairline between them, a
+ * small square in the channel's colour; the row under the pointer
+ * is the white chip. */
+/* The C-Gear's rows: a leaning sheet hung from the button.  The first rows
+ * have two lines (a name and its state: engine/ui/field/ CG_STATE); the
+ * others one, and are shorter so the sheet does not reach far over the
+ * world. */
+#define CG_TWO  4
+#define CG_NECK 3
+static int g_cg_l, g_cg_r, g_cg_y;      /* the two sides at the sheet's top, in 1/256 of a pixel; the top */
+#define CG_L(dd) (g_cg_l + (dd) * FP / 2)
+#define CG_R(dd) (g_cg_r + (dd) * FP / 2)
+
+static int cg_row_h(int row)
+{
+    return row < CG_TWO ? 22 : 15;
+}
+
+static int cg_top(int row)              /* a row's top, from the sheet's */
+{
+    return CG_NECK + (row < CG_TWO ? row : CG_TWO) * 22 + (row > CG_TWO ? row - CG_TWO : 0) * 15;
+}
+
+static int plasma_cgear_sheet(EidosUiCtx *c, int x, int y, int button_w, int rows)
+{
+    int hh = cg_top(rows) + 2, yy;
+    int a = rx_bar_alpha > 0 ? rx_bar_alpha : 205;
+    /* the C-GEAR button's two rules at the bar's foot, as "bar-button" drew them: the noted
+     * button whose left rule is nearest the place the screen gives */
+    int sep_l = x, sep_r = x + button_w, best = 1 << 20, i;
+    int k = LEAN(y + 3) / 2 + 1;     /* the notch's lean (rx_clock_tab) */
+
+    for (i = 0; i < 8; i++) {
+        int far = g_bb_l[i] > x ? g_bb_l[i] - x : x - g_bb_l[i];
+
+        if (g_bb_r[i] > g_bb_l[i] && far < best) {
+            best = far;
+            sep_l = g_bb_l[i];
+            sep_r = g_bb_r[i];
         }
-        if (strcmp(app, "cgear-row-rect") == 0) {
-            frame->x = CG_L(d) / FP + 2;
-            frame->y = sy + d;
-            frame->w = (CG_R(d + rh) - CG_L(d)) / FP - 4;
-            frame->h = rh;
-            return 1;
-        }
-        if (strcmp(app, "cgear-row") == 0) {
-            int hot = frame->y, row = frame->x, state = frame->h, tx = CG_L(d + rh / 2) / FP + 16;
-            u32 col = (u32)frame->w & 0xFFFFFFu;
+    }
 
-            if (hot) {
-                rx_slab(c, sy + d + 1, rh - 2, CG_L(d + 1) + 3 * FP, CG_L(d + rh - 1) + 3 * FP, CG_R(d + 1) - 3 * FP,
-                        CG_R(d + rh - 1) - 3 * FP, 0, rh - 2, 0, 0, RX_WHITE, RX_WHITE_LO, 255);
-            } else if (row > 0) {
-                ui_fill(c, CG_L(d) / FP + 6, sy + d, (CG_R(d) - CG_L(d)) / FP - 12, 1, R(0xFFFFFFu), 46);
-            }
-            if (col != 0) {             /* a tile with a mark (a channel, the power) */
-                ui_fill(c, tx - 9, sy + d + rh / 2 - 2, 4, 4, R(col), state == 0 ? 120 : state == 2 ? 255 : 210);
-            }
-            frame->x = tx;
-            frame->y = sy + d + 2;
-            frame->w = -1;              /* the mark is drawn here; upright words */
-            frame->h = hot;             /* dark letters on the white chip */
-            return 1;
-        }
+    g_cg_y = y;
+    g_cg_l = sep_l * FP;
+    /* the notch's left edge reaches rx_clock_x0 + k three rows under the bar's foot */
+    g_cg_r = rx_clock_x1 > rx_clock_x0 ? (rx_clock_x0 + k) * FP - 3 * FP / 2 : g_cg_l + 95 * FP;
+    if (g_cg_r < g_cg_l + 84 * FP) {
+        g_cg_r = g_cg_l + 84 * FP;
+    }
+    rx_bar_gap_x0 = g_cg_l + FP;
+    rx_bar_gap_x1 = sep_r * FP;
+    rx_bar_gap_ttl = 2;
+    for (yy = 0; yy < hh; yy++) {
+        rx_span(c, g_cg_y + yy, CG_L(yy), CG_R(yy), rx_mix(0x303030u, 0x1A1A1Au, yy, hh - 1), a);
+        ui_fill(c, CG_L(yy) / FP, g_cg_y + yy, 1, 1, R(0xFFFFFFu), 110);
+        ui_fill(c, (CG_R(yy) - 1) / FP, g_cg_y + yy, 1, 1, R(0xFFFFFFu), 110);
+    }
+    rx_span(c, g_cg_y + hh, CG_L(hh), CG_R(hh), RX_WHITE, 255);
+    rx_span(c, g_cg_y + hh + 1, CG_L(hh + 1), CG_R(hh + 1), RX_WHITE, 255);
+    rx_span(c, g_cg_y + hh + 2, CG_L(hh + 2), CG_R(hh + 2), RX_PLATE_OL, 255);
+    return 1;                   /* the button stays the bar's glass: the sheet is the same piece */
+}
+
+static void plasma_cgear_row_rect(EidosUiCtx *c, int row, EidosUiRect *r)
+{
+    const int rh = cg_row_h(row), d = cg_top(row);
+
+    (void)c;
+    *r = ui_rect(CG_L(d) / FP + 2, g_cg_y + d, (CG_R(d + rh) - CG_L(d)) / FP - 4, rh);
+}
+
+static int plasma_cgear_row(EidosUiCtx *c, int row, int hover, u32 colour, int state, UiPart *out)
+{
+    const int rh = cg_row_h(row), d = cg_top(row);
+    int tx = CG_L(d + rh / 2) / FP + 16;
+
+    if (hover) {
+        rx_slab(c, g_cg_y + d + 1, rh - 2, CG_L(d + 1) + 3 * FP, CG_L(d + rh - 1) + 3 * FP, CG_R(d + 1) - 3 * FP,
+                CG_R(d + rh - 1) - 3 * FP, 0, rh - 2, 0, 0, RX_WHITE, RX_WHITE_LO, 255);
+    } else if (row > 0) {
+        ui_fill(c, CG_L(d) / FP + 6, g_cg_y + d, (CG_R(d) - CG_L(d)) / FP - 12, 1, R(0xFFFFFFu), 46);
+    }
+    if (colour != 0) {             /* a tile with a mark (a channel, the power) */
+        ui_fill(c, tx - 9, g_cg_y + d + rh / 2 - 2, 4, 4, R(colour), state == 0 ? 120 : state == 2 ? 255 : 210);
+    }
+    out->r = ui_rect(tx, g_cg_y + d + 2, 0, 0);
+    out->light = hover;         /* dark letters on the white chip */
+    return 1;                   /* the mark is drawn here */
+}
 #undef CG_L
 #undef CG_R
-        return 0;
-    }
-    if (strcmp(app, "tile-strip") == 0) {
-        /* the colour inside a tile's left edge, along its leaning cut (in: w the colour) */
-        rx_edge_strip(c, frame->x, frame->y, frame->h, 8, 3, 4, (u32)frame->w & 0xFFFFFFu, 255);
-        return 1;
-    }
-    if (strcmp(app, "sheet-tile") == 0) {
-        /* a tile of a sheet: a leaning chip of glass (the X menu's), the
-         * white surface under the pointer */
-        int hot = frame->h < 0, h2 = hot ? -frame->h : frame->h, lean = LEAN(h2) / 2;
-        int xl0 = (frame->x + lean) * FP, xl1 = (frame->x - lean) * FP;
-        int xr0 = (frame->x + frame->w + lean) * FP, xr1 = (frame->x + frame->w - lean) * FP;
 
-        rx_slab(c, frame->y, h2, xl0, xl1, xr0, xr1, 0, h2, 0, 0, 0x000000u, 0x000000u, 140);
-        rx_slab(c, frame->y, h2, xl0, xl1, xr0, xr1, 1, h2 - 1, INSET, INSET, 0xFFFFFFu, 0xFFFFFFu, hot ? 70 : 30);
-        rx_slab(c, frame->y, h2, xl0, xl1, xr0, xr1, 1, 2, INSET, INSET, 0xFFFFFFu, 0xFFFFFFu, hot ? 255 : 90);
-        return 1;
-    }
-    if (strcmp(app, "bar-button") == 0) {
-        /* a button of the top bar: a segment of the bar between two leaning
-         * rules parallel to the clock's edge on its side ( \ \ at the
-         * clock's left, / / at its right); neighbours share a rule.  Lit
-         * (under the pointer or held open: a negative height): lighter glass,
-         * the bar's foot rule thicker under it. */
-        int hot = frame->h < 0, bh = hot ? -frame->h : frame->h, t = LEAN(bh) / 2;
-        int left = frame->x + frame->w / 2 < w / 2, d = left ? t : -t;
-        int xa = frame->x - 2, xb = frame->x + frame->w + 2, ra = 1, rb = 1;
+/* the colour inside a tile's left edge, along its leaning cut (in: accent) */
+static int pf_tile_strip(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    rx_edge_strip(c, frame->x, frame->y, frame->h, 8, 3, 4, p->accent, 255);
+    return 1;
+}
 
-        /* beside the clock, the clock's own edge is the segment's end */
-        if (left && rx_clock_x1 > rx_clock_x0 && xb >= rx_clock_x0 - 10) {
-            xb = rx_clock_x0;
-            rb = 0;
-        }
-        if (!left && rx_clock_x1 > rx_clock_x0 && xa <= rx_clock_x1 + 10) {
-            xa = rx_clock_x1;
-            ra = 0;
-        }
-        g_bb_l[g_bb_at & 7] = xa + d;
-        g_bb_r[g_bb_at & 7] = xb + d;
-        g_bb_at++;
-        if (hot) {
-            rx_slab(c, frame->y, bh, (xa - d) * FP, (xa + d) * FP, (xb - d) * FP, (xb + d) * FP, 0, bh - 2, 0, 0, 0xFFFFFFu,
-                    0xFFFFFFu, 56);
-            rx_slab(c, frame->y, bh, (xa - d) * FP, (xa + d) * FP, (xb - d) * FP, (xb + d) * FP, bh - 4, bh - 2, 0, 0,
-                    RX_WHITE, RX_WHITE, 255);
-        }
-        if (ra) {
-            rx_slab(c, frame->y, bh, (xa - d) * FP, (xa + d) * FP, (xa - d + 1) * FP, (xa + d + 1) * FP, 2, bh - 2, 0, 0,
-                    0xFFFFFFu, 0xFFFFFFu, hot ? 255 : 130);
-        }
-        if (rb) {
-            rx_slab(c, frame->y, bh, (xb - d) * FP, (xb + d) * FP, (xb - d + 1) * FP, (xb + d + 1) * FP, 2, bh - 2, 0, 0,
-                    0xFFFFFFu, 0xFFFFFFu, hot ? 255 : 130);
-        }
-        return 1;
+/* a tile of a sheet: a leaning chip of glass (the X menu's), the
+ * white surface under the pointer */
+static int pf_sheet_tile(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int hot = p->lit, h2 = frame->h, lean = LEAN(h2) / 2;
+    int xl0 = (frame->x + lean) * FP, xl1 = (frame->x - lean) * FP;
+    int xr0 = (frame->x + frame->w + lean) * FP, xr1 = (frame->x + frame->w - lean) * FP;
+
+    rx_slab(c, frame->y, h2, xl0, xl1, xr0, xr1, 0, h2, 0, 0, 0x000000u, 0x000000u, 140);
+    rx_slab(c, frame->y, h2, xl0, xl1, xr0, xr1, 1, h2 - 1, INSET, INSET, 0xFFFFFFu, 0xFFFFFFu, hot ? 70 : 30);
+    rx_slab(c, frame->y, h2, xl0, xl1, xr0, xr1, 1, 2, INSET, INSET, 0xFFFFFFu, 0xFFFFFFu, hot ? 255 : 90);
+    return 1;
+}
+
+/* a button of the top bar: a segment of the bar between two leaning
+ * rules parallel to the clock's edge on its side ( \ \ at the
+ * clock's left, / / at its right); neighbours share a rule.  Lit
+ * (under the pointer or held open): lighter glass,
+ * the bar's foot rule thicker under it. */
+static int pf_bar_button(EidosUiCtx *c, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    const int w = c->canvas->w;
+    int hot = p->lit, bh = frame->h, t = LEAN(bh) / 2;
+    int left = frame->x + frame->w / 2 < w / 2, d = left ? t : -t;
+    int xa = frame->x - 2, xb = frame->x + frame->w + 2, ra = 1, rb = 1;
+
+    /* beside the clock, the clock's own edge is the segment's end */
+    if (left && rx_clock_x1 > rx_clock_x0 && xb >= rx_clock_x0 - 10) {
+        xb = rx_clock_x0;
+        rb = 0;
     }
-    if (strcmp(app, "summary") == 0) {
-        plasma_ground(c, w, h, 46, app_hue(app));
-        rx_accent(app_hue(app));
-        frame->x = -4;
-        frame->y = -1;
-        frame->w = w + 8;
-        frame->h = h + 1;
-        return 1;
+    if (!left && rx_clock_x1 > rx_clock_x0 && xa <= rx_clock_x1 + 10) {
+        xa = rx_clock_x1;
+        ra = 0;
+    }
+    g_bb_l[g_bb_at & 7] = xa + d;
+    g_bb_r[g_bb_at & 7] = xb + d;
+    g_bb_at++;
+    if (hot) {
+        rx_slab(c, frame->y, bh, (xa - d) * FP, (xa + d) * FP, (xb - d) * FP, (xb + d) * FP, 0, bh - 2, 0, 0, 0xFFFFFFu,
+                0xFFFFFFu, 56);
+        rx_slab(c, frame->y, bh, (xa - d) * FP, (xa + d) * FP, (xb - d) * FP, (xb + d) * FP, bh - 4, bh - 2, 0, 0,
+                RX_WHITE, RX_WHITE, 255);
+    }
+    if (ra) {
+        rx_slab(c, frame->y, bh, (xa - d) * FP, (xa + d) * FP, (xa - d + 1) * FP, (xa + d + 1) * FP, 2, bh - 2, 0, 0,
+                0xFFFFFFu, 0xFFFFFFu, hot ? 255 : 130);
+    }
+    if (rb) {
+        rx_slab(c, frame->y, bh, (xb - d) * FP, (xb + d) * FP, (xb - d + 1) * FP, (xb + d + 1) * FP, 2, bh - 2, 0, 0,
+                0xFFFFFFu, 0xFFFFFFu, hot ? 255 : 130);
+    }
+    return 1;
+}
+
+static int pf_summary(EidosUiCtx *c, const char *app, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    const int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
+
+    plasma_ground(c, w, h, 46, app_hue(app));
+    rx_accent(app_hue(app));
+    frame->x = -4;
+    frame->y = -1;
+    frame->w = w + 8;
+    frame->h = h + 1;
+    return 1;
+}
+
+/* The pieces by name and what draws each, as app_frame (theme.h); no function: the plain piece is right. */
+static const UiAppFrameRow k_frame[] = {
+    { "press-start",  0, pf_press_start, NULL },
+    { "card-row",     0, NULL, NULL },
+    { "card-case",    0, NULL, NULL },
+    { "item-card",    0, pf_item_card, NULL },
+    { "item-well",    0, pf_item_well, NULL },
+    { "starter-pic",  0, pf_starter_pic, NULL },
+    { "catch-ground", 0, pf_catch_ground, NULL },
+    { "target-mark",  0, pf_target_mark, NULL },
+    { "levelup",      0, pf_levelup, NULL },
+    { "trade-head",   0, pf_trade_head, NULL },
+    { "save-pic",     0, pf_save_pic, NULL },
+    { "bag-menu-row", 0, pf_bag_menu_row, NULL },
+    { "dex-head",     0, pf_dex_head, NULL },
+    { "dex-panel",    0, pf_dex_panel, NULL },
+    { "pc-detail",    0, pf_pc_detail, NULL },
+    { "pc-cell",      0, pf_pc_cell, NULL },
+    { "pc-box",       0, pf_pc_box, NULL },
+    { "summary-card", 0, pf_summary_card, NULL },
+    { "pc",           0, NULL, pf_pc },
+    { "style-flag",   0, pf_style_flag, NULL },
+    { "sheet",        0, pf_sheet, NULL },
+    { "bag-plate",    0, pf_bag_plate, NULL },
+    { "tile-strip",   0, pf_tile_strip, NULL },
+    { "sheet-tile",   0, pf_sheet_tile, NULL },
+    { "bar-button",   0, pf_bar_button, NULL },
+    { "summary",      0, NULL, pf_summary },
+    { "dex-sect-",    1, pf_dex_sect, NULL },
+    { "dex-row",      1, NULL, pf_dex_row },
+};
+
+static int plasma_app_frame(EidosUiCtx *c, const char *app, UiPart *p)
+{
+    EidosUiRect *frame = &p->r;
+    int drawn;
+
+    if (ui_app_frame_rows(k_frame, sizeof(k_frame) / sizeof(k_frame[0]), c, app, p, &drawn)) {
+        return drawn;
+    }
+    if (ui_card_stage(app) >= 0) {
+        return pf_card(c, app, p);
     }
     /* a windowed screen: a glass card over the world, nothing behind it */
-    (void)l;
-    (void)x0;
-    (void)x1;
     rx_accent(app_hue(app));
     ui_panel(c, frame->x, frame->y, frame->w, frame->h, UI_CUT_TL | UI_CUT_BR, 10, UI_BODY, UI_EDGE, 244);
     return 1;
@@ -2412,6 +2516,21 @@ const UiThemeOps ui_theme_plasma = {
     .hints = rx_hints,
     .party_row = plasma_party_row,
     .app_frame = plasma_app_frame,
+    .options_arrangement = 2,
+    .card_picture_left = 1,
+    .summary_card_right = 1,
+    .bag_pocket_page = 2,
+    .dex_screen = rx_dex_screen,
+    .dex_device = plasma_dex_device,
+    .cgear_sheet = plasma_cgear_sheet,
+    .cgear_row_rect = plasma_cgear_row_rect,
+    .cgear_row = plasma_cgear_row,
+    .starter_stage = plasma_starter_stage,
+    .starter_caption = plasma_starter_caption,
+    .starter_ask = plasma_starter_ask,
+    .starter_answer_rect = plasma_starter_answer_rect,
+    .starter_answer = plasma_starter_answer,
+    .dex_counts = rx_dex_stats,
     .bag_detail_frame = plasma_bag_detail_frame,
     .bag_row = plasma_bag_row,
     .bag_pocket = plasma_bag_pocket,
@@ -2470,5 +2589,6 @@ const UiThemeOps ui_theme_plasma = {
     .battle_balls = rx_battle_balls,
     .battle_button = plasma_battle_button,
     .battle_rotation = UI_ROT_STACK,
+    .battle_gimmick = UI_GIM_PLATE,
     .battle_ability = rx_battle_ability,
 };

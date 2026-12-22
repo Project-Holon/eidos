@@ -12,7 +12,7 @@
  * turns on its upright axis, two bursts of stars, a gentle bob; then the
  * light squashes into a streak that runs down and becomes the item card's
  * panel while the item shrinks into the card's well, and the name and the
- * pocket slide in.  The card it ends as is the one recipe_field.c's
+ * pocket slide in.  The card it ends as is the one engine/ui/field/'s
  * item_card draws over the "obtained" message, at the same place, so the
  * message opens under a card that was already there.
  *
@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
 #include "theme.h"
 #include "item_show.h"
 #include "port.h"
@@ -201,10 +202,10 @@ static int g_card_mode;
 
 static void card_body(EidosUiCtx *c, int x, int y, int w, int a)
 {
-    int fx = x, fy = y, fw = w, fh = ITEM_CARD_H;
+    UiPart card = { { x, y, w, ITEM_CARD_H }, 0, 0, 0, 0 };
 
-    if (ui_app_window(c, "item-card", &fx, &fy, &fw, &fh)) {
-        g_card_mode = fh == 1 ? 1 : 2;
+    if (ui_part(c, "item-card", &card)) {
+        g_card_mode = card.light ? 1 : 2;
         return;
     }
     g_card_mode = 0;
@@ -213,11 +214,9 @@ static void card_body(EidosUiCtx *c, int x, int y, int w, int a)
 
 static void card_well(EidosUiCtx *c, int x, int y, int size, int a)
 {
-    int fx = x, fy = y, fw = size, fh = size;
+    const UiWindowLook look = { UI_CUT_DEF, 4, UI_BODY2, HL, a, NULL };
 
-    if (!ui_app_window(c, "item-well", &fx, &fy, &fw, &fh)) {
-        ui_panel(c, x, y, size, size, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY2, HL, a);
-    }
+    (void)ui_box(c, "item-well", x, y, size, size, &look);
 }
 
 static void card_name(EidosUiCtx *c, int x, int y, const char *name)
@@ -591,9 +590,6 @@ static const u8 *find_magic(const u8 *p, u32 n, const char *m)
     }
     return NULL;
 }
-
-static u32 le16(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8; }
-static u32 le32(const u8 *p) { return le16(p) | le16(p + 2) << 16; }
 
 static void badges_load(void)
 {

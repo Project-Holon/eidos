@@ -466,7 +466,9 @@ int eidos_gl2d_compose(EidosGl *g, const G2dGpuFrame *f, unsigned char *readback
     /* phase 3: the screen whose 3D the GPU drew takes it from there */
     g3 = to_screen >= 0 && to_screen == g->s3d2 && f->l3_on && g->fb[0].color != 0 && g->fb[0].w > 0
          && g->fb[0].h > 0;
-    if (f->l3_on && !g3) {
+    from2d = to_screen >= 0 && to_screen == g->s3d && g->s3d_from2d && f->l3_on;
+    if (f->l3_on && !g3 && !from2d) {
+        /* (the world's screens take a set colour for the 3D: g3m 3 to 5) */
         upload(s->l3, 256, 192, GL_RGBA_INTEGER, f->l3);
     }
     glBindTexture(GL_TEXTURE_2D, s->rast);
@@ -493,7 +495,6 @@ int eidos_gl2d_compose(EidosGl *g, const G2dGpuFrame *f, unsigned char *readback
     glBindTexture(GL_TEXTURE_2D, g3 ? g->fb[0].color : 0);
     g->glActiveTexture(GL_TEXTURE0);
     g->glUniform1i(s->u_g3d, 5);
-    from2d = to_screen >= 0 && to_screen == g->s3d && g->s3d_from2d && f->l3_on;
     g->glUniform1i(s->u_g3m, g3 ? 1 : from2d ? 3 : 0);
     g->glUniform2i(s->u_g3sz, g->fb[0].w, g->fb[0].h);
     g->glUniform2i(s->u_osz, 256, 192);
@@ -618,17 +619,20 @@ int eidos_gl2d_compose(EidosGl *g, const G2dGpuFrame *f, unsigned char *readback
         }
         glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, ow, oh);
         g->glBindFramebuffer(GL_FRAMEBUFFER, s->fbo);
-        /* and back to the CPU without waiting (eidos_gl2d_pixels) */
-        if (s->pbo[to_screen] == 0) {
-            g->glGenBuffers(1, &s->pbo[to_screen]);
+        s->pbo_full[to_screen] = 0;     /* (one never taken is out of date) */
+        if (!f->unread) {
+            /* and back to the CPU without waiting (eidos_gl2d_pixels) */
+            if (s->pbo[to_screen] == 0) {
+                g->glGenBuffers(1, &s->pbo[to_screen]);
+                g->glBindBuffer(GL_PIXEL_PACK_BUFFER, s->pbo[to_screen]);
+                g->glBufferData(GL_PIXEL_PACK_BUFFER, 256 * 192 * 4, NULL, GL_STREAM_READ);
+            }
             g->glBindBuffer(GL_PIXEL_PACK_BUFFER, s->pbo[to_screen]);
-            g->glBufferData(GL_PIXEL_PACK_BUFFER, 256 * 192 * 4, NULL, GL_STREAM_READ);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(0, 0, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, (void *)0);
+            g->glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            s->pbo_full[to_screen] = 1;
         }
-        g->glBindBuffer(GL_PIXEL_PACK_BUFFER, s->pbo[to_screen]);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, (void *)0);
-        g->glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-        s->pbo_full[to_screen] = 1;
         if (from2d) {
             /* the world composite's other two screens: the 3D off, and
              * (where a 2D layer can blend over the 3D) a black 3D */

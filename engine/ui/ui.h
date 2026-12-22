@@ -1,6 +1,6 @@
 /*
  * engine/ui/ui.h -- the one-screen layout: scenes, recipes, the interface
- * layer and the mouse (docs/unified-view-plan.md, docs/ui-kit.md).
+ * layer and the mouse (docs/archive/unified-view-plan.md, docs/ui-kit.md).
  *
  * What it is
  * ----------
@@ -134,6 +134,11 @@ typedef struct EidosUiView {
                                move's effect background in BG3) continue
                                past the DS screen's left and right edges, as
                                their maps wrap, instead of the 3D's ground */
+    int cover_2d;           /* non-zero: the world screen's 2D is drawn
+                               larger, so that the DS screen's width fills
+                               the window's (its top and bottom are cut): a
+                               move's effect background with nothing past
+                               the DS screen's sides                      */
     int dark;              /* how far the game has faded the world's
                                screen to black, 0..16 (filled by
                                eidos_ui_frame): the kept picture fades with
@@ -224,6 +229,28 @@ void eidos_ui_set_enabled(int on);
 void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
                     const EidosUiCanvas **canvas);
 
+/*
+ * The battle gimmick's control in the two-screen layouts, where the layer
+ * does not run and the game draws its own move menu (engine/ui/
+ * engine/ui/battle/; the port paints the icon and reads the keys).  Returns 1
+ * while that menu is up for a Pokemon that can use a gimmick, with the kind
+ * the control shows (sdk/battle_gimmick.h), whether it is on, and the
+ * battle's rule (0 single, 1 double, 2 triple, 3 rotation).  `press`: the
+ * control was pressed.
+ */
+int eidos_ui_ds_gimmick(int press, u32 *kind, int *on, int *rule);
+
+/*
+ * The steady parts of a frame whose canvas has the game's text size (engine/ui/core/
+ * steady_over): the Dowsing Machine's card asks to be drawn at the
+ * interface's own scale (its picture, a DS screen's), and the layer draws
+ * it with eidos_ui_dowsing_card_draw (engine/ui/field/).
+ */
+struct EidosUiCtx;
+void eidos_ui_steady_card(const u8 *pic);
+const struct EidosUiCanvas *eidos_ui_over(void);    /* this frame's second canvas, NULL: none (engine/ui/core/ steady_over) */
+void eidos_ui_dowsing_card_draw(struct EidosUiCtx *c, const u8 *pic);
+
 /* From a recipe's match: this frame's canvas takes the DS screen's own
  * scale (the window's height over 192), so text the recipe shows in the
  * game's letters is as big as the game shows it (engine/ui/textbox.c). */
@@ -259,7 +286,7 @@ void eidos_ui_set_speed(int speed);
  * style on show (once a preview, each style).  eidos_ui_card_shot: 1 when
  * the frame just shown is that picture, with the file to write (the boot
  * asks after each frame it shows); the interface then makes the card of it
- * (recipe_title.c). */
+ * (engine/ui/title/). */
 int  eidos_ui_card_shot(char *path, int cap);
 int  eidos_ui_style_card_tmp(char *out, int cap);
 void eidos_ui_style_card_from(const char *bmp, int style);
@@ -280,7 +307,7 @@ void eidos_ui_reset(void);
  * game's files (text banks, the fonts, icons, the title's logo) and the
  * archives it opened, for the whole run.  When the game data becomes
  * another game's while the program runs (the other version,
- * demo/eidos_boot.c), eidos_ui_data_changed closes the shared archives,
+ * engine/boot/), eidos_ui_data_changed closes the shared archives,
  * drops the shared pictures and gives the generation its next number; a
  * recipe's own cache keeps the number it was made at and is made again
  * when the number is another.
@@ -418,7 +445,7 @@ int  eidos_ui_objs_wanted(void);
 /* A DS screen's picture (EidosUiFrame.screen_rgba), for a recipe that reads
  * it: every read goes through here, so the interface knows which screens a
  * page reads (eidos_ui_screens_read, one bit each, the last frame's). */
-extern void eidos_ui_screen_note(int screen) __attribute__((weak));     /* (the tests link recipes without ui.c) */
+extern void eidos_ui_screen_note(int screen) __attribute__((weak));     /* (the tests link recipes without engine/ui/core/) */
 int eidos_ui_screens_read(void);
 /* The platform's: called before a read, makes the screen's picture now when the last frame left it out. */
 void eidos_ui_set_screen_maker(void (*make)(int screen));

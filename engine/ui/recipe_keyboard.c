@@ -25,8 +25,6 @@
 
 #define HEAD_IN (ui_theme_active_has_frame() ? 3 : 1)
 
-static int imax(int a, int b) { return a > b ? a : b; }
-
 static int hit(int x, int y, int w, int h, int *hover)
 {
     EidosUiRect r;
@@ -56,27 +54,6 @@ static int width_of(const char *s, int n)
     memcpy(buf, s, (size_t)n);
     buf[n] = '\0';
     return ui_text_w(buf, UI_FONT_LARGE);
-}
-
-/* `text` cut to `maxw` with "..." at its end. */
-static const char *fit(char *out, size_t n, const char *text, int maxw)
-{
-    size_t len;
-
-    snprintf(out, n, "%s", text);
-    if (ui_text_w(out, UI_FONT_LARGE) <= maxw) {
-        return out;
-    }
-    for (len = strlen(out); len > 0; len--) {
-        if (((unsigned char)out[len] & 0xC0) == 0x80) {
-            continue;
-        }
-        snprintf(out + len, n - len, "...");
-        if (ui_text_w(out, UI_FONT_LARGE) <= maxw) {
-            return out;
-        }
-    }
-    return out;
 }
 
 /*
@@ -150,9 +127,7 @@ static void kb_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (ph > 262) ph = 262;
     px = (cw - pw) / 2;
     py = (ch - ui_bar_h(c) - ph) / 2;
-    if (!ui_app_window(c, "namein", &px, &py, &pw, &ph)) {
-        ui_panel(c, px, py, pw, ph, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY, UI_EDGE2, 244);
-    }
+    (void)ui_window(c, "namein", &px, &py, &pw, &ph, &ui_look_entry);
     snprintf(cnt, sizeof cnt, "%d / %d", k->len, k->max);
     ui_header(c, px + HEAD_IN, py + HEAD_IN, pw - 2 * HEAD_IN, k->title, k->sub[0] != '\0' ? k->sub : NULL, cnt,
               acc);
@@ -185,7 +160,7 @@ static void kb_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         tx += tabw[i] + 3;
     }
     ui_text(c, x0, y + ui_text_y(15, UI_FONT_LARGE),
-            fit(line, sizeof line, k->prompt, (narrow ? x1 : x1 - total - 6) - x0), UI_LIGHT, UI_EDGE,
+            ui_text_fit(line, sizeof line, k->prompt, (narrow ? x1 : x1 - total - 6) - x0, UI_FONT_LARGE), UI_LIGHT, UI_EDGE,
             UI_FONT_LARGE, 1);
     if (narrow) {
         y += 18;
@@ -264,7 +239,6 @@ static void kb_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
         ui_hints(c, ch - ui_bar_h(c), cw, pairs, k->secret ? 6 : 5, k->secret ? with_show_keys : plain_keys);
     }
-    (void)imax;
 }
 
 static const EidosUiRecipe recipe_keyboard = { "port keyboard", kb_match, kb_run, NULL, 0 };

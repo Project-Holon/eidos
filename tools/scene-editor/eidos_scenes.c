@@ -86,7 +86,7 @@ static struct {
 static EidosUiCtx C;
 static float g_dens = 1.0f;
 
-/* the kit's hooks into the interface layer (engine/ui/ui.c is the game's) */
+/* the kit's hooks into the interface layer (engine/ui/core/ is the game's) */
 int eidos_ui_hit(EidosUiRect r) { (void)r; return 0; }
 void eidos_ui_press(u32 keys, u32 frames) { (void)keys; (void)frames; }
 void eidos_ui_hint_press(u32 keys) { (void)keys; }

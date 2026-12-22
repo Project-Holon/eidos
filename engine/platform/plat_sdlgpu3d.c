@@ -38,10 +38,13 @@
 #endif
 #include "bmap.h"
 #include "bmap_mips.h"
-#include "bmap_leaf.h"
+#ifdef EIDOS_PS4
+#include "settings.h"
+#endif
 #include "bmap_place.h"
 #include "g3d.h"
 #include "hw3d.h"
+#include "plat_g3d.h"
 #include "prof.h"
 #include "plat_thread.h"
 
@@ -60,40 +63,7 @@ static int sg_fail(int line)
 #define SG_FAIL() sg_fail(__LINE__)
 
 #define FLOATS_PER_VERTEX 9u
-#define STENCIL_GAME 0x80u
-#define STENCIL_IDS 0x7Fu
-#define ATTR_DEFAULT (((u32)1 << 6) | ((u32)1 << 7) | ((u32)31 << 16))
 #define AA_MAX_PIXELS (2048 * 1536)
-#define BD_CORE_CUT 0.99f
-#define BD_SOFT_ONLY(d) ((d)->alpha >= 31u)
-
-enum {
-    SG3D_ENV_ANIM_HOLD = 0, SG3D_ENV_EDGE = 1, SG3D_ENV_EDGE_WIDTH = 2, SG3D_ENV_HIDE_SPRITES = 3,
-    SG3D_ENV_GL_ES = 4
-};
-/* A test switch's value, read from the environment once (the 3D passes ask
- * every frame and for every sprite polygon; the switches are set before the
- * program starts). */
-static const char *sg3d_env(int which)
-{
-    static const char *const names[5] = {
-        "EIDOS_ANIM_HOLD", "EIDOS_EDGE", "EIDOS_EDGE_WIDTH", "EIDOS_HIDE_SPRITES", "EIDOS_GL_ES"
-    };
-    static const char *val[5];
-    static unsigned char done[5];
-
-    if (!done[which]) {
-        val[which] = getenv(names[which]);
-        done[which] = 1;
-    }
-    return val[which];
-}
-
-static u8 c5to8(u32 v)
-{
-    v &= 31u;
-    return (u8)((v << 3) | (v >> 2));
-}
 
 /* The uniforms, laid out as the shaders' cbuffers (16-byte rows). */
 typedef struct G3dUniforms {
@@ -157,6 +127,7 @@ typedef struct BdFragmentUniforms {
 #define PKG_XLU   0x1u          /* the translucent stencil rule, no ID write */
 #define PKG_DEQ   0x2u          /* the depth test passes equal              */
 #define PKG_DW    0x4u          /* the depth is written                     */
+#define PKG_OWN   0x8u          /* the shader writes none (gpu_own_depth)   */
 /* the backdrop's: */
 #define PKB_CULL  0x3u          /* 0 none, 1 back, 2 front                  */
 #define PKB_BLEND 0x4u          /* the see-through pass                     */
@@ -206,7 +177,7 @@ static SDL_GPUGraphicsPipeline *make_game(SdlGpu *s, Uint32 k)
     at[1].location = 1; at[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2; at[1].offset = 16;
     at[2].location = 2; at[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3; at[2].offset = 24;
     ci.vertex_shader = s->vs_g3d;
-    ci.fragment_shader = s->fs_g3d;
+    ci.fragment_shader = (k & PKG_OWN) && s->fs_g3d_own != NULL ? s->fs_g3d_own : s->fs_g3d;
     ci.vertex_input_state.vertex_buffer_descriptions = &vb;
     ci.vertex_input_state.num_vertex_buffers = 1;
     ci.vertex_input_state.vertex_attributes = at;
@@ -472,15 +443,6 @@ static int fb_resize(SdlGpu *s, SgFb *f, int w, int h)
 /* The battle backdrop (plat_gl3d.c's, on SDL's GPU)                    */
 /* ------------------------------------------------------------------ */
 
-typedef struct BdPiece {
-    unsigned draw, first, count;
-    float mid[3];
-} BdPiece;
-
-typedef struct BdBound {
-    float c[3], r;
-} BdBound;
-
 typedef struct SgBd {
     const void *scene;
     unsigned gen;
@@ -488,16 +450,7 @@ typedef struct SgBd {
     unsigned char *wrap;        /* per texture: repeat s, t, flip s, t bits */
     unsigned n_tex, tex_gen;
     SDL_GPUSampler *smp[16];    /* by wrap bits                              */
-    BdPiece *piece;
-    unsigned n_piece;
-    unsigned *order;
-    float *dist;
-    Uint32 *idx;
-    unsigned n_idx;
-    unsigned *at;
-    float idx_eye[3];
-    int idx_ok, idx_dirty;
-    BdBound *bound;
+    BdPieces pieces;            /* the draws' bounds and the see-through parts */
     SgBuf vbuf, ibuf;
     int vdirty;                 /* the scene's vertices wait to go up        */
     const void *up_scene;       /* a scene on its way up (bd_upload), or NULL */
@@ -533,90 +486,9 @@ static void bd_free_scene(SdlGpu *s, SgBd *b, int keep_tex)
     if (!keep_tex) {
         bd_free_tex(s, b);
     }
-    free(b->piece);
-    free(b->order);
-    free(b->dist);
-    free(b->idx);
-    free(b->at);
-    free(b->bound);
-    b->piece = NULL;
-    b->order = NULL;
-    b->dist = NULL;
-    b->idx = NULL;
-    b->at = NULL;
-    b->bound = NULL;
-    b->idx_ok = 0;
-    b->n_piece = 0;
+    bd_pieces_free(&b->pieces);
     b->scene = NULL;
     b->up_scene = NULL;
-}
-
-static void bd_pieces(SgBd *b, const BmapScene *sc)
-{
-    unsigned i, n = 0, cap = 0;
-
-    for (i = 0; i < sc->nd; i++) {
-        const BmapDraw *d = &sc->d[i];
-        unsigned a, e;
-
-        if (!d->translucent || d->count == 0 || d->first + d->count > sc->nv) {
-            continue;
-        }
-        for (a = d->first; a < d->first + d->count; a = e) {
-            BdPiece *pc;
-            unsigned j;
-
-            e = BD_SOFT_ONLY(d) ? d->first + d->count / 3u * 3u : a + 3;
-            if (e > d->first + d->count || e == a) {
-                break;
-            }
-            if (n == cap) {
-                unsigned ncap = cap ? cap * 2 : 64;
-                BdPiece *np = (BdPiece *)realloc(b->piece, ncap * sizeof *np);
-
-                if (np == NULL) {
-                    break;
-                }
-                b->piece = np;
-                cap = ncap;
-            }
-            pc = &b->piece[n++];
-            pc->draw = i;
-            pc->first = a;
-            pc->count = e - a;
-            pc->mid[0] = pc->mid[1] = pc->mid[2] = 0.0f;
-            for (j = a; j < e; j++) {
-                pc->mid[0] += sc->v[j].x / (float)(e - a);
-                pc->mid[1] += sc->v[j].y / (float)(e - a);
-                pc->mid[2] += sc->v[j].z / (float)(e - a);
-            }
-        }
-    }
-    b->n_piece = n;
-    b->order = (unsigned *)malloc((n > 0 ? n : 1) * sizeof *b->order);
-    b->dist = (float *)malloc((n > 0 ? n : 1) * sizeof *b->dist);
-    {
-        unsigned k, verts = 0;
-
-        for (k = 0; k < n; k++) {
-            verts += b->piece[k].count;
-        }
-        b->idx = (Uint32 *)malloc((verts > 0 ? verts : 1) * sizeof *b->idx);
-    }
-    b->at = (unsigned *)malloc((n > 0 ? n : 1) * sizeof *b->at);
-    b->idx_ok = 0;
-    if (b->order == NULL || b->dist == NULL || b->idx == NULL || b->at == NULL) {
-        b->n_piece = 0;
-    }
-}
-
-static const float *g_sort_dist;
-
-static int piece_far_first(const void *a, const void *b)
-{
-    float da = g_sort_dist[*(const unsigned *)a], db = g_sort_dist[*(const unsigned *)b];
-
-    return da < db ? 1 : da > db ? -1 : 0;
 }
 
 /*
@@ -779,21 +651,6 @@ static SDL_GPUTexture *bd_mips(SdlGpu *s, BdStage *st, const BmapScene *sc, unsi
     return tex;
 }
 
-/* research (EIDOS_SLOW_LOG=1): a step that took over 2 ms, by name */
-static void slow_log(const char *what, Uint64 *t)
-{
-    static int on = -1;
-    const Uint64 now = bw_clock_ns();
-
-    if (on < 0) {
-        on = getenv("EIDOS_SLOW_LOG") != NULL;
-    }
-    if (on && now - *t > 2000000u) {
-        fprintf(stderr, "slow: %s %.1f ms\n", what, (double)(now - *t) / 1e6);
-    }
-    *t = now;
-}
-
 /*
  * A new scene to the GPU: its textures (unless the same build's), its bounds, its see-through pieces, its vertices.
  * `gen` is the scene's generation.  Returns 1 when the scene is all there (b->scene is it), 0 when more is to come.
@@ -802,7 +659,7 @@ static void slow_log(const char *what, Uint64 *t)
  * the pieces (the one part that cannot be split: about 25 ms for a grassy route's 78 MB), then textures, as many a
  * call as the time allows.  A scene that is not shown yet goes up this way, over the blank frames before it shows
  * (G3dBackdrop.warm).  The whole of it in one frame
- * took 0.15 to 0.2 s, and the sound's queue holds 70 ms (demo/eidos_boot.c, AUDIO_LATENCY_FRAMES): the battle's
+ * took 0.15 to 0.2 s, and the sound's queue holds 70 ms (engine/boot/, AUDIO_LATENCY_FRAMES): the battle's
  * music would have had a gap.  What is sent is the same either way.
  */
 #define BD_WARM_NS 14000000u            /* a frame's share of an upload ahead: 14 ms (a route's 304 textures take
@@ -811,7 +668,7 @@ static void slow_log(const char *what, Uint64 *t)
 static int bd_upload(SdlGpu *s, SgBd *b, SDL_GPUCopyPass *cp, const BmapScene *sc, unsigned gen, Uint64 budget_ns)
 {
     const Uint64 t0 = bw_clock_ns();
-    Uint64 t_slow = t0;
+    unsigned long long t_slow = t0;
 
     if (b->up_scene != sc || b->up_gen != gen) {
         /* it begins */
@@ -834,27 +691,17 @@ static int bd_upload(SdlGpu *s, SgBd *b, SDL_GPUCopyPass *cp, const BmapScene *s
         b->up_verts = 0;
     }
     if (!b->up_verts) {
-        b->bound = sc->nd > 0 ? (BdBound *)malloc(sc->nd * sizeof *b->bound) : NULL;
-        if (b->bound != NULL) {
-            /* (BdBound is four floats: the scene's own when its placing made them, bmap.h) */
-            if (sc->bound != NULL && sc->n_bound == sc->nd) {
-                memcpy(b->bound, sc->bound, sc->nd * sizeof *b->bound);
-            } else {
-                bmap_draw_bounds(sc, (float (*)[4])b->bound);
-            }
-        }
-        slow_log("backdrop upload: the draws' bounds", &t_slow);
-        bd_pieces(b, sc);
-        slow_log("backdrop upload: the see-through pieces", &t_slow);
+        bd_pieces_make(&b->pieces, sc);
+        gpu_slow("backdrop upload: the see-through pieces", &t_slow);
         if (buf_reserve(s, &b->vbuf, SDL_GPU_BUFFERUSAGE_VERTEX,
                         (Uint32)((size_t)sc->nv * sizeof(BmapVertex))) == 0) {
-            slow_log("backdrop upload: the vertex buffer made", &t_slow);
+            gpu_slow("backdrop upload: the vertex buffer made", &t_slow);
             buf_upload(s, cp, &b->vbuf, sc->v, (Uint32)((size_t)sc->nv * sizeof(BmapVertex)));
         } else {
             fprintf(stderr, "eidos: backdrop: no vertex buffer of %u bytes, the map cannot be drawn: %s\n",
                     (unsigned)((size_t)sc->nv * sizeof(BmapVertex)), SDL_GetError());
         }
-        slow_log("backdrop upload: the vertices sent", &t_slow);
+        gpu_slow("backdrop upload: the vertices sent", &t_slow);
         b->up_verts = 1;
         if (budget_ns != 0 && b->up_tex < sc->nt) {
             return 0;                   /* (the textures in the calls after this one) */
@@ -873,9 +720,9 @@ static int bd_upload(SdlGpu *s, SgBd *b, SDL_GPUCopyPass *cp, const BmapScene *s
                                                  (t->flip_s ? 4 : 0) | (t->flip_t ? 8 : 0));
             b->up_tex++;
         }
-        slow_log("backdrop upload: textures made, their levels laid out", &t_slow);
+        gpu_slow("backdrop upload: textures made, their levels laid out", &t_slow);
         bd_stage_send(s, cp, &st);
-        slow_log("backdrop upload: the pictures sent", &t_slow);
+        gpu_slow("backdrop upload: the pictures sent", &t_slow);
         if (b->up_tex < sc->nt) {
             return 0;                   /* (more textures in the next call) */
         }
@@ -908,238 +755,35 @@ static SDL_GPUSampler *bd_sampler(SdlGpu *s, SgBd *b, unsigned wrap)
     return b->smp[wrap & 15u];
 }
 
-static void vcross(const float *a, const float *b, float *o)
-{
-    o[0] = a[1] * b[2] - a[2] * b[1];
-    o[1] = a[2] * b[0] - a[0] * b[2];
-    o[2] = a[0] * b[1] - a[1] * b[0];
-}
-
-static float vdot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-
-static void vnorm(float *v)
-{
-    float l = sqrtf(vdot(v, v));
-
-    if (l > 1e-6f) {
-        v[0] /= l; v[1] /= l; v[2] /= l;
-    }
-}
-
-/* clip = the game's perspective times its look-at, x and y scaled by the
- * view scale (plat_gl3d.c backdrop_matrix). */
-static void bd_matrix(const G3dBackdrop *b, float r[4][4])
-{
-    float f[3], rt[3], u[3], t, m0, m5, a, c, ex, ey, ef, kx, ky;
-    fx32 kxf, kyf;
-    int i;
-
-    g3d_mtx_view_scale(&kxf, &kyf);
-    kx = (float)kxf / 4096.0f;
-    ky = (float)kyf / 4096.0f;
-    for (i = 0; i < 3; i++) {
-        f[i] = b->target[i] - b->eye[i];
-    }
-    vnorm(f);
-    vcross(f, b->up, rt);
-    vnorm(rt);
-    vcross(rt, f, u);
-    t = b->fovy_sin / b->fovy_cos;
-    m5 = 1.0f / t;
-    m0 = m5 / b->aspect;
-    a = -(b->zfar + b->znear) / (b->zfar - b->znear);
-    c = -2.0f * b->zfar * b->znear / (b->zfar - b->znear);
-    ex = vdot(rt, b->eye);
-    ey = vdot(u, b->eye);
-    ef = vdot(f, b->eye);
-    for (i = 0; i < 3; i++) {
-        r[0][i] = m0 * kx * rt[i];
-        r[1][i] = m5 * ky * u[i];
-        r[2][i] = -a * f[i];
-        r[3][i] = f[i];
-    }
-    r[0][3] = -m0 * kx * ex;
-    r[1][3] = -m5 * ky * ey;
-    r[2][3] = a * ef + c;
-    r[3][3] = -ef;
-}
-
 /* The see-through pieces far to near from this camera, as one index buffer
  * (the back and the front pass share it), up in the copy pass. */
 static void bd_sort(SdlGpu *s, SgBd *b, SDL_GPUCopyPass *cp, const G3dBackdrop *g)
 {
-    unsigned i;
+    BdPieces *p = &b->pieces;
 
-    if (b->n_piece == 0 || (b->idx_ok && b->idx_eye[0] == g->eye[0] && b->idx_eye[1] == g->eye[1] &&
-                            b->idx_eye[2] == g->eye[2])) {
+    if (!bd_pieces_sort(p, g->eye) || p->n_idx == 0) {
         return;
     }
-    for (i = 0; i < b->n_piece; i++) {
-        const float *m = b->piece[i].mid;
-        float dx = m[0] - g->eye[0], dy = m[1] - g->eye[1], dz = m[2] - g->eye[2];
-
-        b->order[i] = i;
-        b->dist[i] = dx * dx + dy * dy + dz * dz;
-    }
-    g_sort_dist = b->dist;
-    qsort(b->order, b->n_piece, sizeof *b->order, piece_far_first);
-    b->n_idx = 0;
-    for (i = 0; i < b->n_piece; i++) {
-        const BdPiece *pc = &b->piece[b->order[i]];
-        unsigned k;
-
-        b->at[i] = b->n_idx;
-        for (k = 0; k < pc->count; k++) {
-            b->idx[b->n_idx++] = pc->first + k;
-        }
-    }
-    if (b->n_idx > 0 &&
-        buf_reserve(s, &b->ibuf, SDL_GPU_BUFFERUSAGE_INDEX, b->n_idx * (Uint32)sizeof(Uint32)) == 0) {
-        buf_upload(s, cp, &b->ibuf, b->idx, b->n_idx * (Uint32)sizeof(Uint32));
-    }
-    memcpy(b->idx_eye, g->eye, sizeof b->idx_eye);
-    b->idx_ok = 1;
-}
-
-/* The battle backdrop's sprites (G3dBackdrop.key): the depth each one's
- * polygons write, the depth of its place along the camera's line of sight
- * (0.3 units nearer, so the ground at its feet stays behind it), the near
- * plane for one with a negative height (the player's own trainer: nothing of
- * the map in front of it).  `r` is the backdrop's matrix; the depth is the
- * depth buffer's (0..1 from GL's -1..1). */
-static void sprite_depths(const G3dBackdrop *b, const float r[4][4], float out[G3D_BACKDROP_SPRITES])
-{
-    float fwd[3], l;
-    unsigned i, k;
-
-    for (k = 0; k < 3; k++) {
-        fwd[k] = b->target[k] - b->eye[k];
-    }
-    l = sqrtf(fwd[0] * fwd[0] + fwd[1] * fwd[1] + fwd[2] * fwd[2]);
-    for (i = 0; i < G3D_BACKDROP_SPRITES; i++) {
-        float d, p[3], c[4];
-
-        out[i] = 0.0f;
-        if (i >= b->n_poke || l < 1e-6f || b->key[i][0] == 0xFFFFFFFFu) {
-            continue;
-        }
-        if (b->poke[i][3] < 0.0f) {
-            out[i] = 1e-6f;
-            continue;
-        }
-        d = ((b->poke[i][0] - b->eye[0]) * fwd[0] + (b->poke[i][1] - b->eye[1]) * fwd[1] +
-             (b->poke[i][2] - b->eye[2]) * fwd[2]) / l - 0.3f;
-        if (d < b->znear * 1.01f) {
-            out[i] = 1e-6f;
-            continue;
-        }
-        for (k = 0; k < 3; k++) {
-            p[k] = b->eye[k] + fwd[k] / l * d;
-        }
-        for (k = 0; k < 4; k++) {
-            c[k] = r[k][0] * p[0] + r[k][1] * p[1] + r[k][2] * p[2] + r[k][3];
-        }
-        out[i] = c[3] > 1e-6f ? 0.5f * (c[2] / c[3]) + 0.5f : 1e-6f;
-        out[i] = out[i] < 1e-6f ? 1e-6f : out[i] > 1.0f ? 1.0f : out[i];
+    if (buf_reserve(s, &b->ibuf, SDL_GPU_BUFFERUSAGE_INDEX, p->n_idx * (Uint32)sizeof *p->idx) == 0) {
+        buf_upload(s, cp, &b->ibuf, p->idx, p->n_idx * (Uint32)sizeof *p->idx);
+    } else {
+        p->ok = 0;              /* (no buffer for them: drawn in the scene's order, tried again next frame) */
     }
 }
 
-/* The sprite a game polygon is (its texture and palette, as the battle lists
- * them: bw_battle_view's snapshot_hook), or -1. */
-static int sprite_of(const G3dBackdrop *b, const G3dPoly *p)
+/* The depth reset to the clear plane's over the Pokemon's boxes
+ * (bd_front_box; plat_gl3d.c does it with a scissored clear, whose rounding
+ * gave two pixels more). */
+static void bd_front_clear(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, BdView *v, int w, int h,
+                           float cdepth)
 {
-    unsigned i;
+    float rect[4], u[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
-    for (i = 0; i < b->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
-        const u32 tex = b->key[i][0], pl = b->key[i][1];
-
-        if (tex != 0xFFFFFFFFu && (p->teximage & 0xFFFFu) == ((tex >> 3) & 0xFFFFu) &&
-            (p->pltt_base == (pl >> 4) || p->pltt_base == (pl >> 3))) {
-            return (int)i;
-        }
-    }
-    return -1;
-}
-
-/* The depth reset to the clear plane's over the Pokemon's boxes, before the
- * front pass (plat_gl3d.c front_depth_clear: a scissored clear there). */
-static void bd_front_clear(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
-                           const G3dBackdrop *b, const float r[4][4], int w, int h, float cdepth, float *box)
-{
-    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, rect[4], u[4];
-    unsigned i, c;
-
-    if (box != NULL) {              /* (`box`: the rectangle cleared, a little wider, for bmap_view_misses; empty: none) */
-        box[0] = box[1] = 2.0f;
-        box[2] = box[3] = -2.0f;
-    }
-    for (i = 0; i < b->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
-        float d[3], L, n[3], side[3], sl;
-
-        for (c = 0; c < 3; c++) {
-            d[c] = b->poke[i][c] - b->eye[c];
-        }
-        L = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-        if (L < 1e-3f) {
-            continue;
-        }
-        for (c = 0; c < 3; c++) {
-            n[c] = d[c] / L;
-        }
-        side[0] = -n[2];
-        side[1] = 0.0f;
-        side[2] = n[0];
-        sl = sqrtf(side[0] * side[0] + side[2] * side[2]);
-        if (sl < 1e-3f) {
-            continue;
-        }
-        side[0] /= sl;
-        side[2] /= sl;
-        for (c = 0; c < 4; c++) {
-            float p[3], cl[4];
-            int k;
-            float hgt = fabsf(b->poke[i][3]);
-            float sx = (c & 1) ? 0.47f * hgt : -0.47f * hgt, uy = (c & 2) ? hgt : -1.0f;
-
-            p[0] = b->poke[i][0] + side[0] * sx;
-            p[1] = b->poke[i][1] + uy;
-            p[2] = b->poke[i][2] + side[2] * sx;
-            for (k = 0; k < 4; k++) {
-                cl[k] = r[k][0] * p[0] + r[k][1] * p[1] + r[k][2] * p[2] + r[k][3];
-            }
-            if (cl[3] < 0.05f) {
-                x0 = y0 = -1e9f;
-                x1 = y1 = 1e9f;
-                continue;
-            }
-            x0 = fminf(x0, cl[0] / cl[3]);
-            x1 = fmaxf(x1, cl[0] / cl[3]);
-            y0 = fminf(y0, cl[1] / cl[3]);
-            y1 = fmaxf(y1, cl[1] / cl[3]);
-        }
-    }
-    if (x1 < x0) {
+    if (!bd_front_box(v, w, h, rect) || s->p_dclear == NULL) {
         return;
     }
-    /* two pixels more, as the scissor's rounding gave */
-    x0 = fmaxf(x0, -1.0f);
-    y0 = fmaxf(y0, -1.0f);
-    x1 = fminf(x1 + 4.0f / (float)w, 1.0f);
-    y1 = fminf(y1 + 4.0f / (float)h, 1.0f);
-    if (x1 <= x0 || y1 <= y0 || s->p_dclear == NULL) {
-        return;
-    }
-    rect[0] = x0;
-    rect[1] = y0;
-    rect[2] = x1;
-    rect[3] = y1;
-    if (box != NULL) {
-        box[0] = x0 - 8.0f / (float)w;
-        box[1] = y0 - 8.0f / (float)h;
-        box[2] = x1 + 8.0f / (float)w;
-        box[3] = y1 + 8.0f / (float)h;
-    }
-    memset(u, 0, sizeof u);
+    rect[2] = fminf(rect[2] + 4.0f / (float)w, 1.0f);
+    rect[3] = fminf(rect[3] + 4.0f / (float)h, 1.0f);
     u[0] = cdepth;
     SDL_BindGPUGraphicsPipeline(pass, s->p_dclear);
     SDL_PushGPUVertexUniformData(cmd, 0, rect, sizeof rect);
@@ -1147,92 +791,44 @@ static void bd_front_clear(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPa
     SDL_DrawGPUPrimitives(pass, 4, 1, 0, 0);
 }
 
-/* (research, BMAP_GRASS_LEAFRULE) The hand-made grass is laid over a sprite leaf by leaf (bmap_leaf.h), not by the
- * flat cut at the sprite's depth: whether this frame's backdrop takes the rule. */
-static int bd_leaf_rule(const G3dBackdrop *bk)
+/* A range of a leaf pass's draw (bd_leaves), at its own depth or whole at one. */
+typedef struct LeafTo {
+    SDL_GPURenderPass *pass;
+    float w, h;
+} LeafTo;
+
+static void bd_leaf_range(void *ctx, unsigned first, unsigned count, float at)
 {
-    const BmapScene *sc = (const BmapScene *)bk->scene;
-
-    return bmap_leaf_rule() && !bk->front_only && bk->n_poke > 0 && sc != NULL && sc->n_leaf > 0u && sc->leaf != NULL;
-}
-
-/* The leaves the rule moves in depth for this frame's camera and sprites (bmap_leaf_plan). */
-static const BmapLeafItem *bd_leaf_items(const G3dBackdrop *bk, const float r[4][4], unsigned *n)
-{
-    BmapLeafView v;
-    unsigned i;
-
-    memset(&v, 0, sizeof v);
-    memcpy(v.eye, bk->eye, sizeof v.eye);
-    memcpy(v.target, bk->target, sizeof v.target);
-    v.znear = bk->znear;
-    v.np = bk->n_poke < G3D_BACKDROP_SPRITES ? bk->n_poke : G3D_BACKDROP_SPRITES;
-    v.np = v.np < BMAP_LEAF_SPRITES ? v.np : BMAP_LEAF_SPRITES;
-    for (i = 0; i < v.np; i++) {
-        memcpy(v.poke[i], bk->poke[i], sizeof v.poke[i]);
-        v.covered[i] = bk->key[i][0] != 0xFFFFFFFFu;
-    }
-    return bmap_leaf_plan((const BmapScene *)bk->scene, bk->scene_gen, &v, r, n);
-}
-
-/* One draw of hand-made grass in the depth passes round the game's sprites (bd_draw, front 4 and 5): its vertices
- * `first`..`first + count`, the pipeline and the uniforms bound.  Front 4: the draw at its own depth, but a leaf
- * the rule lays under a sprite whole at that depth alone, and a leaf it lays over a sprite a second time whole at
- * that depth.  `back` (front 5, after the sprites): only the leaves laid under a sprite, at their own depth again:
- * what the game draws after its sprites (their shadows) is hidden under them as under any leaf. */
-static void bd_leaf_draws(SDL_GPURenderPass *pass, const BmapScene *sc, const BmapDraw *d, unsigned first, unsigned count,
-                          const BmapLeafItem *it, unsigned n_it, int w, int h, int back)
-{
-    const unsigned l1 = d->leaf0 + d->nleaf;
-    unsigned k = it != NULL ? bmap_leaf_seek(it, n_it, d->leaf0) : 0u, run0 = first;
+    const LeafTo *to = (const LeafTo *)ctx;
     SDL_GPUViewport vp;
 
+    if (at < 0.0f) {
+        SDL_DrawGPUPrimitives(to->pass, count, 1, first, 0);
+        return;
+    }
     memset(&vp, 0, sizeof vp);
-    vp.w = (float)w;
-    vp.h = (float)h;
+    vp.w = to->w;
+    vp.h = to->h;
+    vp.min_depth = vp.max_depth = at;
+    SDL_SetGPUViewport(to->pass, &vp);
+    SDL_DrawGPUPrimitives(to->pass, count, 1, first, 0);
+    vp.min_depth = 0.0f;
     vp.max_depth = 1.0f;
-    for (; it != NULL && k < n_it && it[k].leaf < l1; k++) {
-        const BmapLeaf *lf = &sc->leaf[it[k].leaf];
-
-        if (lf->count == 0u || lf->first < run0 || lf->first + lf->count > first + count) {
-            continue;
-        }
-        if (it[k].under) {
-            if (back) {
-                SDL_DrawGPUPrimitives(pass, lf->count, 1, lf->first, 0);
-                continue;
-            }
-            if (lf->first > run0) {
-                SDL_DrawGPUPrimitives(pass, lf->first - run0, 1, run0, 0);
-            }
-            run0 = lf->first + lf->count;
-        } else if (back) {
-            continue;
-        }
-        vp.min_depth = vp.max_depth = it[k].at;
-        SDL_SetGPUViewport(pass, &vp);
-        SDL_DrawGPUPrimitives(pass, lf->count, 1, lf->first, 0);
-        vp.min_depth = 0.0f;
-        vp.max_depth = 1.0f;
-        SDL_SetGPUViewport(pass, &vp);
-    }
-    if (!back && first + count > run0) {
-        SDL_DrawGPUPrimitives(pass, first + count - run0, 1, run0, 0);
-    }
+    SDL_SetGPUViewport(to->pass, &vp);
 }
 
 static SDL_GPUTexture *g_dummy;   /* a 1x1 texture for an untextured draw */
 
+/* One pass over the map (plat_g3d.h's BD_ passes). */
 static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
-                    const G3dBackdrop *bk, int front, int w, int h, float cdepth)
+                    const G3dBackdrop *bk, int what, int w, int h, float cdepth)
 {
     SgBd *b = bd_of(s);
     const BmapScene *sc = (const BmapScene *)bk->scene;
-    float r[4][4], fwd[3];
-    unsigned pass_i, i;
-    /* (test switch EIDOS_ANIM_HOLD: the map's animations stand still, for captures that must be equal) */
-    const Uint64 ticks = sg3d_env(SG3D_ENV_ANIM_HOLD) != NULL ? 0u : SDL_GetTicks();
-    unsigned uv_frame = (unsigned)(ticks * 60u / 1000u);
+    BdView v;
+    BdWalk walk;
+    BdStep st;
+    float alpha;
     BdVertexUniforms vu, sent_vu;
     BdFragmentUniforms fu, sent_fu;
     /* What the map's draws last bound and pushed: a pipeline, texture or
@@ -1245,28 +841,17 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
     int have_tb = 0, have_vu = 0, have_fu = 0;
     SDL_GPUBufferBinding vb;
     Uint32 base = PK_BD;
-    /* (research, BMAP_GRASS_LEAFRULE) front 4: the depth over the sprites' boxes laid again after the map, the
-     * hand-made grass leaf by leaf (bd_leaf_draws); no colour, the first pass's draws and state */
-    const int leaf_back = front == 5;       /* (... and front 5: the leaves under a sprite back at their own depth) */
-    const int leaf_fix = front == 4 || leaf_back;
-    const BmapLeafItem *leaf_it = NULL;
-    unsigned n_leaf_it = 0;
-    /* (the part of the screen a draw must reach to be sent: all of it; in front 4 the rectangle cleared) */
-    float view_box[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
     /* research (EIDOS_BD_LOG=1): what the map's first pass sent, every 120th frame (a battle that showed the fog's
      * colour in place of its map, 2026-11-23) */
     static int bd_log = -1;
     static unsigned bd_log_n;
-    unsigned n_sent = 0, n_behind = 0, n_missed = 0, n_other = 0;
+    unsigned n_sent = 0, n_behind = 0, n_beside = 0, n_other = 0;
     int logging;
 
     if (bd_log < 0) {
         bd_log = getenv("EIDOS_BD_LOG") != NULL;
     }
-    logging = bd_log && front == 0 && (bd_log_n++ % 120u) == 0u;
-    if (leaf_fix) {
-        front = 0;
-    }
+    logging = bd_log && what == BD_BACK && (bd_log_n++ % 120u) == 0u;
     if (b == NULL || sc == NULL || sc->nv == 0 || b->scene != sc || b->vbuf.buf == NULL) {
         if (logging) {
             fprintf(stderr, "backdrop log: not drawn: scene %p (%u vertices), the one sent %p, on its way %p (%u of %u "
@@ -1276,71 +861,41 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
         }
         return;
     }
-    bd_matrix(bk, r);
-    for (i = 0; i < 3; i++) {
-        fwd[i] = bk->target[i] - bk->eye[i];
+    {
+        unsigned long long t_slow = bw_clock_ns();
+
+        bd_view(&v, bk, &b->pieces, what, SDL_GetTicks());
+        gpu_slow("backdrop: the view and the leaves' plan", &t_slow);
     }
-    vnorm(fwd);
     memset(&vu, 0, sizeof vu);
     memset(&fu, 0, sizeof fu);
-    memcpy(vu.r, r, sizeof vu.r);
-    for (i = 0; i < 3; i++) {
-        vu.eye[i] = bk->eye[i];
-        fu.eye[i] = bk->eye[i];
-    }
-    fu.flags[1] = front;
+    memcpy(vu.r, v.r, sizeof vu.r);
+    memcpy(vu.eye, bk->eye, 3 * sizeof(float));
+    memcpy(fu.eye, bk->eye, 3 * sizeof(float));
+    fu.flags[1] = v.front;
     fu.flags[2] = (int)(bk->n_poke > G3D_BACKDROP_SPRITES ? G3D_BACKDROP_SPRITES : bk->n_poke);
     fu.flags[3] = (int)(bk->n_clear > 32u ? 32u : bk->n_clear);
     memcpy(fu.clr, bk->clear, sizeof fu.clr);
     memcpy(fu.poke, bk->poke, sizeof fu.poke);
-    /* the zone's fog, or the weather's: by the depth along the field camera's line of sight past the battle's place
-     * (BmapScene.fog_k, bmap_place); the colour's fourth: 0 off, 1 even, else 1 + the fog's curve (BmapScene.fog_curve) */
-    if (sc->fog_on && sc->fog_end > sc->fog_start
-        && (sc->fog_k[0] != 0.0f || sc->fog_k[1] != 0.0f || sc->fog_k[2] != 0.0f)) {
-        bmap_fog_k(sc, bk->eye, fwd, fu.fog);
-        bmap_fog_k2(sc, bk->eye, fwd, fu.fog2);
-        fu.fogc[0] = (float)sc->fog[0] / 255.0f;
-        fu.fogc[1] = (float)sc->fog[1] / 255.0f;
-        fu.fogc[2] = (float)sc->fog[2] / 255.0f;
-        fu.fogc[3] = sc->fog_curve > 0.0f ? 1.0f + sc->fog_curve : 1.0f;
+    bd_fog(&v, fu.fog, fu.fog2, fu.fogc);
+    if (v.front == 1 || what == BD_LEAVES) {
+        bd_front_clear(s, cmd, pass, &v, w, h, cdepth);
     }
-    if (front && !bk->front_only) {
-        /* the game's sprites wrote the depth of their places (sprite_depths): the map nearer than a sprite
+    if (v.front == 3) {
+        /* the game's sprites wrote the depth of their places (bd_sprite_depths): the map nearer than a sprite
          * hid it in the ordinary test; this pass lays the see-through map again where it is nearer than what
          * the game drew, over the game's pixels only */
-        fu.flags[1] = 3;
         base |= PKB_STEN;
         SDL_SetGPUStencilReference(pass, (Uint8)STENCIL_GAME);
-    } else if (front) {
-        bd_front_clear(s, cmd, pass, bk, (const float (*)[4])r, w, h, cdepth, NULL);
-        if (!bk->front_only) {
-            base |= PKB_STEN;
-            SDL_SetGPUStencilReference(pass, (Uint8)STENCIL_GAME);
-        }
     }
-    if (bk->front_only && !front) {
+    if (v.leaf_fix || (bk->front_only && !v.front)) {
         base |= PKB_NOCOL;
-    }
-    if (leaf_fix) {
-        if (!leaf_back) {
-            bd_front_clear(s, cmd, pass, bk, (const float (*)[4])r, w, h, cdepth, view_box);
-        }
-        base |= PKB_NOCOL;
-        {
-            Uint64 t_slow = bw_clock_ns();
-
-            leaf_it = bd_leaf_items(bk, (const float (*)[4])r, &n_leaf_it);
-            slow_log("backdrop: the leaves' plan", &t_slow);
-        }
     }
     vb.buffer = b->vbuf.buf;
     vb.offset = 0;
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
-    if (!front && !leaf_fix && !bk->front_only && sc->sky_count > 0u && sc->sky_first + sc->sky_count <= sc->nv
-        && sc->sky_tex >= 0 && (unsigned)sc->sky_tex < b->n_tex && b->tex[sc->sky_tex] != NULL) {
-        /* the sky pass (plat_gl3d.c's): the cloud dome first, blended over the clear colour, writing no depth */
-        SDL_GPUGraphicsPipeline *p = pipe_get(s, base | PKB_BLEND);
-        const float k = sc->place_k > 0.0f ? sc->place_k : BMAP_PLACE_K;
+    if (bd_sky(&v, fu.skyu, fu.skyv, fu.sky, &alpha)) {
+        SDL_GPUGraphicsPipeline *p = b->tex[sc->sky_tex] != NULL ? pipe_get(s, base | PKB_BLEND) : NULL;
 
         if (p != NULL) {
             SDL_GPUTextureSamplerBinding tb;
@@ -1349,88 +904,32 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
             tb.texture = b->tex[sc->sky_tex];
             tb.sampler = bd_sampler(s, b, b->wrap[sc->sky_tex]);
             SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
-            vu.uv0[0] = 1.0f; vu.uv0[1] = 0.0f; vu.uv0[2] = 0.0f;
-            vu.uv1[0] = 0.0f; vu.uv1[1] = 1.0f; vu.uv1[2] = 0.0f;
-            bmap_sky_uv(sc, fu.skyu, fu.skyv);
-            if (sg3d_env(SG3D_ENV_ANIM_HOLD) != NULL) {     /* (the clouds' drift by the clock stands still too) */
-                fu.skyu[2] = sc->sky_u[2] - floorf(sc->sky_u[2]);
-            }
-            vu.bb[0] = 0;
+            vu.uv0[0] = 1.0f;
+            vu.uv1[1] = 1.0f;
             fu.flags[0] = 1;
-            fu.cut[0] = 26.0f / 31.0f;
-            fu.cut[1] = 0.0f;
+            fu.cut[0] = alpha;
             fu.cut[2] = 2.0f;
-            fu.cut[3] = 0.0f;
-            fu.sky[0] = 1.0f;
-            fu.sky[1] = sc->sky_h * k;
-            fu.sky[2] = 0.0f;
-            fu.sky[3] = sc->sky_tilt;
             SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof vu);
             SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof fu);
             SDL_DrawGPUPrimitives(pass, sc->sky_count, 1, sc->sky_first, 0);
-            fu.sky[0] = 0.0f;
         }
+        fu.sky[0] = 0.0f;
     }
-    for (pass_i = fu.flags[1] == 3 ? 1u : 0u; pass_i < (leaf_fix ? 1u : 2u); pass_i++) {
-        unsigned n = pass_i == 1 && b->n_piece > 0 ? b->n_piece : sc->nd;
-        int sorted = pass_i == 1 && b->n_piece > 0 && b->ibuf.buf != NULL && b->idx_ok;
+    if (b->pieces.ok && b->ibuf.buf != NULL) {
+        SDL_GPUBufferBinding ib;
 
-        if (sorted) {
-            SDL_GPUBufferBinding ib;
-
-            ib.buffer = b->ibuf.buf;
-            ib.offset = 0;
-            SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        }
-        for (i = 0; i < n; i++) {
-            const BmapDraw *d;
-            unsigned first, count, run = 1, di;
-            SDL_GPUGraphicsPipeline *p;
+        ib.buffer = b->ibuf.buf;
+        ib.offset = 0;
+        SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+    }
+    memset(&walk, 0, sizeof walk);
+    for (walk.pass = bd_first_pass(&v); walk.pass <= bd_last_pass(&v); walk.pass++) {
+        for (walk.i = 0; bd_next(&v, &walk, &st);) {
+            SDL_GPUGraphicsPipeline *p = pipe_get(s, base | (walk.pass == 1 ? PKB_BLEND : 0u) | (Uint32)st.cull);
             SDL_GPUTextureSamplerBinding tb;
 
-            if (sorted) {
-                const BdPiece *pc = &b->piece[b->order[i]];
-
-                di = pc->draw;
-                d = &sc->d[di];
-                first = pc->first;
-                count = pc->count;
-                while (i + run < n && b->piece[b->order[i + run]].draw == pc->draw) {
-                    run++;
-                }
-            } else {
-                di = i;
-                d = &sc->d[i];
-                first = d->first;
-                count = d->count;
-            }
-            if (b->bound != NULL && di < sc->nd) {
-                const BdBound *bb = &b->bound[di];
-                float depth = fwd[0] * (bb->c[0] - bk->eye[0]) + fwd[1] * (bb->c[1] - bk->eye[1])
-                              + fwd[2] * (bb->c[2] - bk->eye[2]);
-
-                if (depth < -bb->r || (!d->bob && bmap_view_misses((const float (*)[4])r, view_box, bb->c, bb->r))) {
-                    if (depth < -bb->r) {
-                        n_behind++;
-                    } else {
-                        n_missed++;
-                    }
-                    i += run - 1;
-                    continue;
-                }
-            }
-            if (((d->translucent != 0) != (pass_i == 1) &&
-                 !(pass_i == 0 && d->translucent && BD_SOFT_ONLY(d)))
-                || count == 0 || d->alpha == 0 || first + count > sc->nv
-                || (d->mount && bmap_mount_hidden())) {     /* (the surf mount while its Pokemon is out) */
-                i += run - 1;
-                continue;
-            }
-            p = pipe_get(s, base | (pass_i == 1 ? PKB_BLEND : 0u) |
-                                (d->cull == 0 ? 0u : d->cull == 1 ? 1u : 2u));
             if (p == NULL) {
                 n_other++;
-                i += run - 1;
                 continue;
             }
             n_sent++;
@@ -1439,43 +938,23 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
                 sent_p = p;
                 have_tb = have_vu = have_fu = 0;
             }
-            if (d->tex >= 0 && (unsigned)d->tex < b->n_tex && b->tex[d->tex] != NULL) {
-                tb.texture = b->tex[d->tex];
-                tb.sampler = bd_sampler(s, b, b->wrap[d->tex]);
-                fu.flags[0] = 1;
-            } else {
-                tb.texture = g_dummy;
-                tb.sampler = s->nearest;
-                fu.flags[0] = 0;
-            }
+            fu.flags[0] = st.tex >= 0 && b->tex[st.tex] != NULL;
+            tb.texture = fu.flags[0] ? b->tex[st.tex] : g_dummy;
+            tb.sampler = fu.flags[0] ? bd_sampler(s, b, b->wrap[st.tex]) : s->nearest;
             if (!have_tb || tb.texture != sent_tb.texture || tb.sampler != sent_tb.sampler) {
                 SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
                 sent_tb = tb;
                 have_tb = 1;
             }
-            if (d->uvanim != 0 && d->uvanim <= sc->nuva && sc->uva[d->uvanim - 1].frames > 0) {
-                const BmapUvAnim *ua = &sc->uva[d->uvanim - 1];
-                const float *m = ua->m + (size_t)(uv_frame % ua->frames) * 6u;
-
-                memcpy(vu.uv0, m, 3 * sizeof(float));
-                memcpy(vu.uv1, m + 3, 3 * sizeof(float));
-            } else {
-                vu.uv0[0] = 1.0f; vu.uv0[1] = 0.0f; vu.uv0[2] = 0.0f;
-                vu.uv1[0] = 0.0f; vu.uv1[1] = 1.0f; vu.uv1[2] = 0.0f;
-            }
-            vu.bb[0] = d->billboard == 3 ? 0 : d->billboard;    /* (3: placed as one, never turned) */
-            memcpy(vu.pivot, d->pivot, 3 * sizeof(float));
-            /* (the fourth: a moving object's rise this frame, as its animation in the field: 30 frames a second) */
-            vu.pivot[3] = d->bob && sc->bob_n > 0u ? sc->place_k * sc->bob_y[(ticks * 30u / 1000u) % sc->bob_n] : 0.0f;
-            fu.cut[0] = (float)d->alpha / 31.0f;
-            fu.cut[3] = d->grass ? 1.0f : 0.0f;     /* (tall grass: no camera clearance) */
-            if (pass_i == 0) {
-                fu.cut[1] = d->translucent ? BD_CORE_CUT : 0.5f;
-                fu.cut[2] = 2.0f;
-            } else {
-                fu.cut[1] = 0.02f;
-                fu.cut[2] = BD_SOFT_ONLY(d) ? BD_CORE_CUT : 2.0f;
-            }
+            memcpy(vu.uv0, st.uv, 3 * sizeof(float));
+            memcpy(vu.uv1, st.uv + 3, 3 * sizeof(float));
+            vu.bb[0] = st.billboard;
+            memcpy(vu.pivot, st.d->pivot, 3 * sizeof(float));
+            vu.pivot[3] = st.lift;
+            fu.cut[0] = st.alpha;
+            fu.cut[1] = st.cut;
+            fu.cut[2] = st.cut_hi;
+            fu.cut[3] = st.d->grass ? 1.0f : 0.0f;  /* (tall grass: no camera clearance) */
             if (!have_vu || memcmp(&vu, &sent_vu, sizeof vu) != 0) {
                 SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof vu);
                 sent_vu = vu;
@@ -1486,24 +965,26 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
                 sent_fu = fu;
                 have_fu = 1;
             }
-            if (sorted) {
-                unsigned end = i + run < b->n_piece ? b->at[i + run] : b->n_idx;
+            if (st.leaves) {
+                LeafTo to;
 
-                SDL_DrawGPUIndexedPrimitives(pass, end - b->at[i], 1, b->at[i], 0, 0);
-                i += run - 1;
-            } else if (leaf_fix && d->leafy) {
-                bd_leaf_draws(pass, sc, d, first, count, leaf_it, n_leaf_it, w, h, leaf_back);
-            } else if (leaf_back) {
-                /* (only the leaves) */
+                to.pass = pass;
+                to.w = (float)w;
+                to.h = (float)h;
+                bd_leaves(&v, &st, bd_leaf_range, &to);
+            } else if (st.sorted) {
+                SDL_DrawGPUIndexedPrimitives(pass, st.count, 1, st.first, 0, 0);
             } else {
-                SDL_DrawGPUPrimitives(pass, count, 1, first, 0);
+                SDL_DrawGPUPrimitives(pass, st.count, 1, st.first, 0);
             }
         }
     }
+    n_behind = walk.behind;
+    n_beside = walk.beside;
     if (logging) {
         fprintf(stderr, "backdrop log: %u draws sent of %u (%u behind the camera, %u beside the view, %u with no "
                 "pipeline); eye %.1f %.1f %.1f, target %.1f %.1f %.1f; fog %g %g %g %g colour's fourth %g; view %dx%d, "
-                "%u pictures, front only %d\n", n_sent, sc->nd, n_behind, n_missed, n_other, (double)bk->eye[0],
+                "%u pictures, front only %d\n", n_sent, sc->nd, n_behind, n_beside, n_other, (double)bk->eye[0],
                 (double)bk->eye[1], (double)bk->eye[2], (double)bk->target[0], (double)bk->target[1],
                 (double)bk->target[2], (double)fu.fog[0], (double)fu.fog[1], (double)fu.fog[2], (double)fu.fog[3],
                 (double)fu.fogc[3], w, h, b->n_tex, bk->front_only);
@@ -1513,26 +994,6 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
 /* ------------------------------------------------------------------ */
 /* The frame                                                           */
 /* ------------------------------------------------------------------ */
-
-/* What a snapshot texture holds (plat_gl3d.c tex_key: FNV-1a). */
-static unsigned tex_key(const G3dSnapTex *t)
-{
-    unsigned h = 2166136261u;
-    size_t i, n = (size_t)t->w * t->h * 4u;
-    const u32 *w = (const u32 *)t->rgba;
-
-    h = (h ^ t->w) * 16777619u;
-    h = (h ^ t->h) * 16777619u;
-    if (t->content != 0) {
-        h = (h ^ (unsigned)t->content) * 16777619u;
-        h = (h ^ (unsigned)(t->content >> 32)) * 16777619u;
-        return h != 0 ? h : 1u;
-    }
-    for (i = 0; t->rgba != NULL && i < n / 4u; i++) {
-        h = (h ^ w[i]) * 16777619u;
-    }
-    return h != 0 ? h : 1u;
-}
 
 /* The snapshot's textures that changed, up in the copy pass through one
  * staging buffer (offsets kept 512-aligned for Direct3D 12). */
@@ -1571,7 +1032,26 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
         return 0;
     }
     for (i = 0; i < snap->n_tex; i++) {
-        unsigned key = tex_key(&snap->tex[i]);
+        unsigned from;
+
+        if (s->gtex_key[i] != gpu_tex_key(&snap->tex[i]) &&
+            (from = gpu_tex_find(s->gtex_key, s->n_gtex, snap, i)) < s->n_gtex) {
+            SDL_GPUTexture *tex = s->gtex[i];
+            const unsigned key = s->gtex_key[i];
+            const int tw = s->gtex_w[i], th = s->gtex_h[i];
+
+            s->gtex[i] = s->gtex[from];
+            s->gtex_key[i] = s->gtex_key[from];
+            s->gtex_w[i] = s->gtex_w[from];
+            s->gtex_h[i] = s->gtex_h[from];
+            s->gtex[from] = tex;
+            s->gtex_key[from] = key;
+            s->gtex_w[from] = tw;
+            s->gtex_h[from] = th;
+        }
+    }
+    for (i = 0; i < snap->n_tex; i++) {
+        unsigned key = gpu_tex_key(&snap->tex[i]);
 
         if (s->gtex_key[i] == key && key != 0 && s->gtex[i] != NULL) {
             continue;
@@ -1605,7 +1085,7 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
         }
         for (i = 0; i < snap->n_tex; i++) {
             const G3dSnapTex *t = &snap->tex[i];
-            unsigned key = tex_key(t);
+            unsigned key = gpu_tex_key(t);
             Uint32 bytes;
 
             where[i] = 0xFFFFFFFFu;
@@ -1657,23 +1137,14 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
     return 0;
 }
 
-/* One run of polygons that share their state (plat_gl3d.c Gl3dRun). */
-typedef struct Run {
-    int deq, mask, xlu_depth, mode, toon, a5, front, back;
-    int textured, slot, wrap, id, two_pass, fog;
-    float zo;           /* a backdrop sprite's depth (sprite_depths), 0: the polygon's own */
-    float zref;         /* ... and the own depth of that sprite's first cell */
-    float sfog;         /* the map's fog at the sprite's place (BmapScene.fog_sprites) */
-} Run;
-
 static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
-                     const G3dSnapshot *snap, const Run *d, unsigned first, unsigned verts,
-                     G3dUniforms *u)
+                     const G3dSnapshot *snap, const GpuRun *d, unsigned first, unsigned verts,
+                     G3dUniforms *u, Uint32 own)
 {
     Uint8 xid = (Uint8)(0x40 | d->id);
     int uid = 0x80 | (d->fog ? 0x40 : 0) | d->id;
     SDL_GPUTextureSamplerBinding tb[2];
-    Uint32 deq = d->deq ? PKG_DEQ : 0u;
+    Uint32 deq = (d->deq ? PKG_DEQ : 0u) | own;     /* (own: PKG_OWN or 0, the same for the whole frame) */
     int capon = 0;
 
     u->a[0] = d->mode;
@@ -1685,6 +1156,13 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
     u->e[0] = d->zo;
     u->e[1] = d->zref;
     u->sfog[3] = d->sfog;
+    if (snap->backdrop.scene != NULL) {
+        const BmapScene *sc = (const BmapScene *)snap->backdrop.scene;
+
+        u->sfog[0] = (float)sc->fog[0] / 255.0f;
+        u->sfog[1] = (float)sc->fog[1] / 255.0f;
+        u->sfog[2] = (float)sc->fog[2] / 255.0f;
+    }
     if (d->textured && d->slot >= 0 && (unsigned)d->slot < s->n_gtex && s->gtex[d->slot] != NULL) {
         const G3dSnapTex *t = &snap->tex[d->slot];
 
@@ -1791,8 +1269,7 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
 {
     unsigned i, nv = 0;
     size_t need;
-    u32 cc, alpha;
-    u8 cr, cg, cb;
+    GpuClear clear;
     int edges, fog, backdrop;
     float cdepth;
     SDL_GPUCopyPass *cp;
@@ -1807,15 +1284,15 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
     }
     backdrop = snap->backdrop.valid && !snap->wbuffer;
     {
-        Uint64 t_slow = bw_clock_ns();
+        unsigned long long t_slow = bw_clock_ns();
 
         if (fb_resize(s, fb, w, h) != 0) {
             return SG_FAIL();
         }
-        slow_log("3D targets made at the frame's size", &t_slow);
+        gpu_slow("3D targets made at the frame's size", &t_slow);
     }
     t_dr = eidos_prof_begin();
-    Uint64 t_slow_v = bw_clock_ns();
+    unsigned long long t_slow_v = bw_clock_ns();
     /* the vertices: each polygon as a fan of triangles */
     need = (size_t)snap->n_polys * 6u * FLOATS_PER_VERTEX;
     if (need > s->cap_vtx) {
@@ -1848,14 +1325,14 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         }
     }
 
-    slow_log("3D vertices built", &t_slow_v);
+    gpu_slow("3D vertices built", &t_slow_v);
     /* the copy pass: textures, vertices, the backdrop's scene and order */
     cp = SDL_BeginGPUCopyPass(cmd);
     if (upload_textures(s, cp, snap) != 0) {
         SDL_EndGPUCopyPass(cp);
         return SG_FAIL();
     }
-    slow_log("3D textures sent", &t_slow_v);
+    gpu_slow("3D textures sent", &t_slow_v);
     if (nv > 0 && buf_reserve(s, &s->vbuf, SDL_GPU_BUFFERUSAGE_VERTEX,
                               (Uint32)(nv * FLOATS_PER_VERTEX * sizeof(float))) == 0) {
         buf_upload(s, cp, &s->vbuf, s->vtx, (Uint32)(nv * FLOATS_PER_VERTEX * sizeof(float)));
@@ -1865,62 +1342,46 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
     if (backdrop && snap->backdrop.scene != NULL) {
         const BmapScene *sc = (const BmapScene *)snap->backdrop.scene;
 
-        Uint64 t_slow = bw_clock_ns();
+        unsigned long long t_slow = bw_clock_ns();
 
         if (bd->scene != sc || bd->gen != snap->backdrop.scene_gen) {
             (void)bd_upload(s, bd, cp, sc, snap->backdrop.scene_gen, 0);
         }
-        slow_log("backdrop upload, what was left of it", &t_slow);
+        gpu_slow("backdrop upload, what was left of it", &t_slow);
         bd_sort(s, bd, cp, &snap->backdrop);
-        slow_log("backdrop: the see-through pieces sorted", &t_slow);
+        gpu_slow("backdrop: the see-through pieces sorted", &t_slow);
     } else if (backdrop && snap->backdrop.warm != NULL) {
         /* the battle's scene is not shown yet (the game's dark before the intro's first view): sent now, so
          * the frame it first shows only draws it */
         const BmapScene *sc = (const BmapScene *)snap->backdrop.warm;
-        Uint64 t_slow = bw_clock_ns();
+        unsigned long long t_slow = bw_clock_ns();
 
         if (bd->scene != sc || bd->gen != snap->backdrop.warm_gen) {
             (void)bd_upload(s, bd, cp, sc, snap->backdrop.warm_gen, BD_WARM_NS);
         }
-        slow_log("backdrop upload ahead of its first view, a frame's share", &t_slow);
+        gpu_slow("backdrop upload ahead of its first view, a frame's share", &t_slow);
     }
     {
-        Uint64 t_slow = bw_clock_ns();
+        unsigned long long t_slow = bw_clock_ns();
 
         SDL_EndGPUCopyPass(cp);
-        slow_log("the copy pass ended", &t_slow);
+        gpu_slow("the copy pass ended", &t_slow);
     }
 
     edges = (snap->disp3dcnt & 0x20u) != 0 && s->p_edge != NULL && s->edge_mode != 0 &&
-            !(sg3d_env(SG3D_ENV_EDGE) != NULL && sg3d_env(SG3D_ENV_EDGE)[0] == '0');
+            !(gpu_env(GPU_ENV_EDGE) != NULL && gpu_env(GPU_ENV_EDGE)[0] == '0');
     fog = (snap->disp3dcnt & 0x80u) != 0 && s->p_fog != NULL;
 
-    /* the clear plane: premultiplied colour, alpha as set */
-    cc = snap->clear_color;
-    alpha = ((cc >> 16) & 0x1Fu) * 255u / 31u;
-    cr = c5to8(cc);
-    cg = c5to8(cc >> 5);
-    cb = c5to8(cc >> 10);
-    if (backdrop) {
-        alpha = 255u;
-        cr = snap->backdrop.sky[0];
-        cg = snap->backdrop.sky[1];
-        cb = snap->backdrop.sky[2];
-    }
-    if (backdrop && snap->backdrop.front_only) {
-        alpha = 0u;
-    }
-    cdepth = snap->wbuffer ? (float)(snap->clear_depth & 0x7FFFu) / 32768.0f
-                           : ((snap->clear_depth & 0x7FFFu) == 0x7FFFu
-                              ? 1.0f : (float)(snap->clear_depth & 0x7FFFu) / 32767.0f);
+    gpu_clear_of(snap, backdrop, &clear);
+    cdepth = (float)clear.depth;
     memset(ct, 0, sizeof ct);
     ct[0].texture = fb->color;
-    ct[0].clear_color.r = (float)cr / 255.f * (float)alpha / 255.f;
-    ct[0].clear_color.g = (float)cg / 255.f * (float)alpha / 255.f;
-    ct[0].clear_color.b = (float)cb / 255.f * (float)alpha / 255.f;
-    ct[0].clear_color.a = (float)alpha / 255.f;
+    ct[0].clear_color.r = clear.rgba[0];
+    ct[0].clear_color.g = clear.rgba[1];
+    ct[0].clear_color.b = clear.rgba[2];
+    ct[0].clear_color.a = clear.rgba[3];
     ct[1].texture = fb->id;
-    ct[1].clear_color.r = (float)(((cc >> 24) & 0x3Fu) | ((cc & 0x8000u) ? 0x40u : 0u)) / 255.f;
+    ct[1].clear_color.r = (float)clear.id / 255.f;
     ct[2].texture = fb->depth;
     ct[2].clear_color.r = cdepth;
     for (i = 0; i < 3; i++) {
@@ -1936,47 +1397,23 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
     dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
     dt.clear_stencil = 0;
     {
-        Uint64 t_slow = bw_clock_ns();
+        unsigned long long t_slow = bw_clock_ns();
 
         pass = SDL_BeginGPURenderPass(cmd, ct, 3, &dt);
-        slow_log("3D pass begun", &t_slow);
+        gpu_slow("3D pass begun", &t_slow);
         if (pass == NULL) {
             return SG_FAIL();
         }
         if (backdrop) {
-            bd_draw(s, cmd, pass, &snap->backdrop, 0, w, h, cdepth);
+            bd_draw(s, cmd, pass, &snap->backdrop, BD_BACK, w, h, cdepth);
         }
-        slow_log("3D pass: the backdrop's first draw", &t_slow);
+        gpu_slow("3D pass: the backdrop's first draw", &t_slow);
     }
     if (nv > 0) {
         G3dUniforms u;
         SDL_GPUBufferBinding vb;
-        Run run, cur;
-        unsigned run_first = 0, run_verts = 0, first = 0;
-        int have = 0;
-        float sz[G3D_BACKDROP_SPRITES], zr[G3D_BACKDROP_SPRITES];
-        unsigned char zr_set[G3D_BACKDROP_SPRITES];
-        /* (research, BMAP_GRASS_LEAFRULE) 0: the map's own depth; 1: the leaf depth pass is laid (from the game's
-         * first sprite polygon on); 2: the leaves under a sprite are back at their own depth (from the first
-         * polygon after the sprites on) */
-        const int leaf_on = backdrop && bd_leaf_rule(&snap->backdrop);
-        int leaf_state = 0;
-        /* the attribute, texture parameters and texture slot of the polygon
-         * last added to the run (same_ok: no backdrop sprites, whose
-         * polygons take more state than these) */
-        const int same_ok = !(backdrop && snap->backdrop.n_poke > 0);
-        u32 same_attr = 0, same_ti = 0;
-        s32 same_slot = 0;
-
-        memset(sz, 0, sizeof sz);
-        memset(zr, 0, sizeof zr);
-        memset(zr_set, 0, sizeof zr_set);
-        if (backdrop && snap->backdrop.n_poke > 0) {
-            float br[4][4];
-
-            bd_matrix(&snap->backdrop, br);
-            sprite_depths(&snap->backdrop, (const float (*)[4])br, sz);
-        }
+        GpuRuns runs;
+        int kind;
 
         memset(&u, 0, sizeof u);
         for (i = 0; i < 32u; i++) {
@@ -1994,179 +1431,81 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         vb.buffer = s->vbuf.buf;
         vb.offset = 0;
         SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
-        memset(&run, 0, sizeof run);
-        memset(&cur, 0, sizeof cur);
-        for (i = 0; i < snap->n_polys; i++) {
-            const G3dPoly *p = &snap->polys[i];
-            u32 attr = p->attr, mode, a5, ti, verts;
-            s32 slot = snap->poly_tex[i];
+        const Uint32 own = gpu_own_depth(snap, backdrop) ? PKG_OWN : 0u;
 
-            if (p->count < 3u || p->count > 4u) {
-                continue;
-            }
-            verts = (p->count - 2u) * 3u;
-            if (attr == 0) {
-                attr = ATTR_DEFAULT;
-            }
-            mode = G3D_ATTR_MODE(attr);
-            a5 = G3D_ATTR_ALPHA(attr);
-            if (a5 == 0 || mode == G3D_POLY_MODE_SHADOW) {
-                first += verts;
-                continue;
-            }
-            ti = p->teximage;
-            if (same_ok && have && attr == same_attr && ti == same_ti && slot == same_slot
-                && run_first + run_verts == first) {
-                /* the state of the polygon just added to the run again: without
-                 * backdrop sprites `cur` depends on these three alone, so it
-                 * would equal the run's */
-                run_verts += verts;
-                first += verts;
-                continue;
-            }
-            cur.deq = G3D_ATTR_DEPTH_EQ(attr) != 0;
-            cur.mask = (a5 >= 31u) || G3D_ATTR_XLU_DEPTH(attr);
-            cur.xlu_depth = G3D_ATTR_XLU_DEPTH(attr) != 0;
-            cur.mode = mode == G3D_POLY_MODE_DECAL ? 1 : mode == G3D_POLY_MODE_TOON ? 2 : 0;
-            cur.toon = mode == G3D_POLY_MODE_TOON;
-            cur.a5 = (int)a5;
-            cur.front = G3D_ATTR_FRONT(attr) != 0;
-            cur.back = G3D_ATTR_BACK(attr) != 0;
-            cur.textured = slot >= 0 && (snap->disp3dcnt & 1u);
-            cur.slot = cur.textured ? slot : -1;
-            cur.wrap = cur.textured ? (int)(G3D_TEX_REPEAT_S(ti) | (G3D_TEX_REPEAT_T(ti) << 1)
-                                            | (G3D_TEX_FLIP_S(ti) << 2) | (G3D_TEX_FLIP_T(ti) << 3)) : 0;
-            cur.id = (int)G3D_ATTR_ID(attr);
-            cur.two_pass = a5 >= 31u && cur.textured && snap->tex[slot].partial;
-            cur.fog = G3D_ATTR_FOG(attr) != 0;
-            {
-                const int k = backdrop && snap->backdrop.n_poke > 0 ? sprite_of(&snap->backdrop, p) : -1;
-
-                if (leaf_on && ((k >= 0 && leaf_state == 0) || (k < 0 && leaf_state == 1))) {
-                    if (have) {
-                        draw_run(s, cmd, pass, snap, &run, run_first, run_verts, &u);
-                        have = 0;
-                    }
-                    leaf_state++;
-                    bd_draw(s, cmd, pass, &snap->backdrop, 3 + leaf_state, w, h, cdepth);
-                    SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
-                }
-                if (k >= 0 && sg3d_env(SG3D_ENV_HIDE_SPRITES) != NULL) {   /* (research: the map alone, to compare) */
-                    first += verts;
-                    continue;
-                }
-                cur.zo = k >= 0 ? sz[k] : 0.0f;
-                cur.zref = 0.0f;
-                cur.sfog = 0.0f;
-                if (k >= 0 && snap->backdrop.scene != NULL && ((const BmapScene *)snap->backdrop.scene)->fog_sprites) {
-                    const BmapScene *bsc = (const BmapScene *)snap->backdrop.scene;
-                    float fw[3];
-
-                    fw[0] = snap->backdrop.target[0] - snap->backdrop.eye[0];
-                    fw[1] = snap->backdrop.target[1] - snap->backdrop.eye[1];
-                    fw[2] = snap->backdrop.target[2] - snap->backdrop.eye[2];
-                    vnorm(fw);
-                    cur.sfog = bmap_fog_at(bsc, snap->backdrop.eye, fw, snap->backdrop.poke[k]);
-                    u.sfog[0] = (float)bsc->fog[0] / 255.0f;
-                    u.sfog[1] = (float)bsc->fog[1] / 255.0f;
-                    u.sfog[2] = (float)bsc->fog[2] / 255.0f;
-                }
-                if (k >= 0) {
-                    if (!zr_set[k]) {       /* (the sprite's first cell this frame: its own depth) */
-                        const G3dVertex *v0 = &snap->verts[snap->idx[p->first]];
-
-                        zr[k] = v0->w != 0 ? 0.5f * ((float)v0->z / (float)v0->w) + 0.5f : 0.0f;
-                        zr_set[k] = 1;
-                    }
-                    cur.zref = zr[k];
-                }
-            }
-            if (have && run_first + run_verts == first && memcmp(&run, &cur, sizeof run) == 0) {
-                run_verts += verts;
+        gpu_runs_begin(&runs, snap, backdrop, NULL, 0);
+        while ((kind = gpu_runs_next(&runs)) != GPU_RUNS_END) {
+            if (kind == GPU_RUNS_LEAVES) {
+                bd_draw(s, cmd, pass, &snap->backdrop, runs.pass, w, h, cdepth);
+                SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
             } else {
-                if (have) {
-                    draw_run(s, cmd, pass, snap, &run, run_first, run_verts, &u);
-                }
-                run = cur;
-                run_first = first;
-                run_verts = verts;
-                have = 1;
+                draw_run(s, cmd, pass, snap, &runs.run, runs.first, runs.verts, &u, own);
             }
-            same_attr = attr;
-            same_ti = ti;
-            same_slot = slot;
-            first += verts;
         }
-        if (have) {
-            draw_run(s, cmd, pass, snap, &run, run_first, run_verts, &u);
-        }
-        slow_log("3D pass: the game's polygons", &t_slow_v);
+        gpu_slow("3D pass: the game's polygons", &t_slow_v);
     }
     {
-        Uint64 t_slow = bw_clock_ns();
+        unsigned long long t_slow = bw_clock_ns();
 
         if (backdrop && snap->backdrop.n_poke > 0) {
-            bd_draw(s, cmd, pass, &snap->backdrop, 1, w, h, cdepth);
+            bd_draw(s, cmd, pass, &snap->backdrop, BD_FRONT, w, h, cdepth);
         }
-        slow_log("3D pass: the backdrop's front draw", &t_slow);
+        gpu_slow("3D pass: the backdrop's front draw", &t_slow);
         SDL_EndGPURenderPass(pass);
-        slow_log("3D pass ended", &t_slow);
+        gpu_slow("3D pass ended", &t_slow);
     }
 
     if (edges) {
         EdgeUniforms eu;
-        int k, step = w / 256, variant = s->edge_mode == 1 ? 1 : 3;
-        const char *e = sg3d_env(SG3D_ENV_EDGE), *ew = sg3d_env(SG3D_ENV_EDGE_WIDTH);
+        int k;
 
-        if (e != NULL && e[0] >= '0' && e[0] <= '7') {
-            variant = e[0] - '0';
-        }
-        if (variant == 5) {
-            step = (step + 1) / 2;
-        }
-        if (ew != NULL && atoi(ew) > 0) {
-            step = atoi(ew) + 1;
-        }
         memset(&eu, 0, sizeof eu);
-        eu.p0[0] = step < 1 ? 1 : step;
-        eu.p0[1] = variant;
+        gpu_edge_of(w, s->edge_mode, &eu.p0[0], &eu.p0[1]);
         eu.p0[2] = (int)((snap->clear_color >> 24) & 0x3Fu);
         eu.p1[0] = cdepth;
         for (k = 0; k < 8; k++) {
             u32 c = snap->edge[k];
 
-            eu.edge[k][0] = (float)c5to8(c) / 255.f;
-            eu.edge[k][1] = (float)c5to8(c >> 5) / 255.f;
-            eu.edge[k][2] = (float)c5to8(c >> 10) / 255.f;
+            eu.edge[k][0] = (float)gpu_c5to8(c) / 255.f;
+            eu.edge[k][1] = (float)gpu_c5to8(c >> 5) / 255.f;
+            eu.edge[k][2] = (float)gpu_c5to8(c >> 10) / 255.f;
         }
         post_pass(s, cmd, fb, s->p_edge, &eu, sizeof eu);
     }
     if (fog) {
         FogUniforms fu;
         u32 fc = snap->fog_color, ccl = snap->clear_color;
-        u32 shift = (snap->disp3dcnt >> 8) & 0xFu;
         int k;
 
         memset(&fu, 0, sizeof fu);
-        fu.fogc[0] = (float)c5to8(fc) / 255.f;
-        fu.fogc[1] = (float)c5to8(fc >> 5) / 255.f;
-        fu.fogc[2] = (float)c5to8(fc >> 10) / 255.f;
+        fu.fogc[0] = (float)gpu_c5to8(fc) / 255.f;
+        fu.fogc[1] = (float)gpu_c5to8(fc >> 5) / 255.f;
+        fu.fogc[2] = (float)gpu_c5to8(fc >> 10) / 255.f;
         fu.fogc[3] = (float)((fc >> 16) & 0x1Fu) / 31.f;
-        fu.p0[0] = (float)(snap->fog_offset & 0x7FFFu);
-        fu.p0[1] = shift > 10u ? 0.f : (float)(0x400u >> shift);
+        gpu_fog_of(snap, &fu.p0[0], &fu.p0[1]);
         fu.p0[2] = (snap->disp3dcnt & 0x40u) != 0 ? 1.f : 0.f;
-        fu.clearc[0] = (float)c5to8(ccl) / 255.f;
-        fu.clearc[1] = (float)c5to8(ccl >> 5) / 255.f;
-        fu.clearc[2] = (float)c5to8(ccl >> 10) / 255.f;
+        fu.clearc[0] = (float)gpu_c5to8(ccl) / 255.f;
+        fu.clearc[1] = (float)gpu_c5to8(ccl >> 5) / 255.f;
+        fu.clearc[2] = (float)gpu_c5to8(ccl >> 10) / 255.f;
         for (k = 0; k < 32; k++) {
             fu.table[k][0] = (float)snap->fog_table[k];
         }
         post_pass(s, cmd, fb, s->p_fog, &fu, sizeof fu);
     }
-    slow_log("3D pass ended, outlines and fog drawn", &t_slow_v);
+    gpu_slow("3D pass ended, outlines and fog drawn", &t_slow_v);
     eidos_prof_end(EIDOS_PROF_GLDRAW, t_dr);
     return 0;
 }
+
+#ifdef EIDOS_PS4
+/* Whether the player's setting leaves this frame without edge anti-aliasing (sg3d_render). */
+static int aa_off(const G3dSnapshot *snap)
+{
+    const int aa = eidos_settings_get(EIDOS_OPT_AA);
+
+    return aa == 2 || (aa == 0 && snap->backdrop.valid && snap->backdrop.scene != NULL);
+}
+#endif
 
 /* With DISP3DCNT bit 4 (the hardware's edge anti-aliasing): the frame at
  * twice the size, then shrunk (plat_gl3d.c render_with_aa's way for the
@@ -2190,7 +1529,10 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const G3dSnapshot
     static int aa_fail_w, aa_fail_h;
 
     if (snap != NULL && (snap->disp3dcnt & 0x10u) != 0 && (long)w * h <= AA_MAX_PIXELS &&
-        sg3d_env(SG3D_ENV_GL_ES) == NULL && !(w == aa_fail_w && h == aa_fail_h)) {
+#ifdef EIDOS_PS4
+        !aa_off(snap) &&
+#endif
+        gpu_env(GPU_ENV_GL_ES) == NULL && !(w == aa_fail_w && h == aa_fail_h)) {
         G3dSnapshot sample = *snap;
         SDL_GPUBlitInfo bi;
 
@@ -2228,17 +1570,17 @@ int sg3d_render3d(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
     SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(s->dev);
     int rc;
 
-    slow_log("3D command buffer acquired (a wait for the GPU)", &t_acq);
+    gpu_slow("3D command buffer acquired (a wait for the GPU)", &t_acq);
     if (cmd == NULL) {
         return SG_FAIL();
     }
     {
-        Uint64 t_slow = bw_clock_ns();
+        unsigned long long t_slow = bw_clock_ns();
 
         rc = sg3d_render(s, cmd, 0, snap, w, h);
-        slow_log("3D render (sg3d_render3d)", &t_slow);
+        gpu_slow("3D render (sg3d_render3d)", &t_slow);
         SDL_SubmitGPUCommandBuffer(cmd);
-        slow_log("3D commands submitted", &t_slow);
+        gpu_slow("3D commands submitted", &t_slow);
     }
     return rc;
 }
@@ -2246,44 +1588,6 @@ int sg3d_render3d(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
 /* ------------------------------------------------------------------ */
 /* Reading a frame back                                                */
 /* ------------------------------------------------------------------ */
-
-static unsigned char g_unpremul[256][256];
-static int g_unpremul_ready;
-
-/* Premultiplied to straight RGBA, rows as they are (top-down already). */
-static void unpremultiply(const unsigned char *raw, unsigned char *out, int w, int h)
-{
-    int i, n = w * h;
-
-    if (!g_unpremul_ready) {
-        unsigned a, c;
-
-        for (a = 1; a < 256u; a++) {
-            for (c = 0; c < 256u; c++) {
-                unsigned v = (c * 255u + a / 2u) / a;
-
-                g_unpremul[a][c] = (unsigned char)(v > 255u ? 255u : v);
-            }
-        }
-        g_unpremul_ready = 1;
-    }
-    for (i = 0; i < n; i++) {
-        const unsigned char *p = raw + (size_t)i * 4u;
-        unsigned char *d = out + (size_t)i * 4u;
-        unsigned a = p[3];
-
-        if (a == 255u) {
-            d[0] = p[0]; d[1] = p[1]; d[2] = p[2]; d[3] = 255;
-        } else if (a == 0) {
-            d[0] = d[1] = d[2] = d[3] = 0;
-        } else {
-            d[0] = g_unpremul[a][p[0]];
-            d[1] = g_unpremul[a][p[1]];
-            d[2] = g_unpremul[a][p[2]];
-            d[3] = (unsigned char)a;
-        }
-    }
-}
 
 /* The download of fb's colour into `down`, in its own copy pass. */
 static int start_read(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const SgFb *fb, int w, int h)
@@ -2331,7 +1635,7 @@ static int finish_read(SdlGpu *s, unsigned char *out, int w, int h)
     if (raw == NULL) {
         return SG_FAIL();
     }
-    unpremultiply(raw, out, w, h);
+    gpu_unpremultiply(raw, out, w, h, 0);
     SDL_UnmapGPUTransferBuffer(s->dev, s->down);
     return 0;
 }
@@ -2429,6 +1733,7 @@ int sg3d_init(SdlGpu *s)
     }
     s->vs_g3d = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_VERTEX, g3d_vs, G3D_VS);
     s->fs_g3d = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, g3d_fs, G3D_FS);
+    s->fs_g3d_own = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, g3d_own_fs, G3D_OWN_FS);
     s->vs_edge = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_VERTEX, edge_vs, EDGE_VS);
     s->fs_edge = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, edge_fs, EDGE_FS);
     s->fs_fog = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, fog_fs, FOG_FS);
@@ -2454,11 +1759,11 @@ int sg3d_init(SdlGpu *s)
         /* Every pipeline made now, at the start, not at its first draw:
          * made there they held the first field frame 56 to 78 ms and the
          * first battle's map 22 ms (Direct3D 12, 2026-12-05).  The game's
-         * 8 (translucent, depth equal, depth written) and the battle
-         * map's 24 (cull, see-through, stencil, no colour). */
+         * 16 (translucent, depth equal, depth written, the shader's
+         * depth or its own) and the battle map's 24 (cull, see-through, stencil, no colour). */
         Uint32 k;
 
-        for (k = 1u; k < 8u; k++) {
+        for (k = 1u; k < 16u; k++) {
             (void)pipe_get(s, PK_GAME | k);
         }
         for (k = 0u; s->vs_bd != NULL && s->fs_bd != NULL && k < 0x20u; k++) {
@@ -2497,6 +1802,7 @@ void sg3d_destroy(SdlGpu *s)
     if (s->p_dclear != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, s->p_dclear);
     if (s->vs_g3d != NULL) SDL_ReleaseGPUShader(s->dev, s->vs_g3d);
     if (s->fs_g3d != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_g3d);
+    if (s->fs_g3d_own != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_g3d_own);
     if (s->vs_edge != NULL) SDL_ReleaseGPUShader(s->dev, s->vs_edge);
     if (s->fs_edge != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_edge);
     if (s->fs_fog != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_fog);

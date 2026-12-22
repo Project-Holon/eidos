@@ -71,7 +71,7 @@ the Y shortcut menu read the slots: slot 0 is the bicycle; the other slots
 are zone and tile checks whose items are not mapped yet. The payload's
 `move` is the slot number, not a move id. The party screen's field moves
 (Cut, Surf, Fly, Dig, Teleport...) do not go through this check and do not
-fire it yet (`docs/mod-backlog.md`).
+fire it yet (`docs/archive/mod-backlog.md`).
 
 ### Encounters
 
@@ -351,6 +351,30 @@ inside a multiplayer game, where the game's own session is the radio's air:
   port keeps which player each console's radio frames came from
   (`sdk/link.c`). A Soul Link or Nuzlocke mod refuses a trade or a battle
   it does not allow, or allows only a pair it keeps in the shared table.
+
+Battle gimmicks (`docs/battle-gimmicks.md`): Mega Evolution, Z-Moves,
+Dynamax, Terastallization and a mod's own kinds.
+
+| Event | Game function | Region | Refuse | Modify |
+|---|---|---|---|---|
+| `battle.gimmick` | the port's gimmick step before the turn's first move (`stubs/ov/patch_ov093_btl_server_flow_gimmick.c`, in place of `BTL_SERVER_FLOW_ProcPreTurnMoveCheck`), once per Pokemon whose trainer chose a gimmick | port | the Pokemon uses its move as it is, and the trainer keeps the gimmick | `value` (the Mega form taken) |
+| `battle.gimmick_end` | a gimmick that lasts ends: its turns are over or the Pokemon leaves the field | port | - | - |
+
+- `battle.gimmick` fires on the machine that runs the battle's server (in a
+  link battle, one of the two). The step runs in speed order, so the
+  fastest Pokemon's event comes first.
+- Mega Evolution lasts to the battle's end, so it has no `battle.gimmick_end`.
+
+Battle code (`docs/battle-code.md`): a move, ability or item with a `code`
+part in its handler table line.
+
+| Event | Game function | Region | Refuse | Modify |
+|---|---|---|---|---|
+| `battle.code` | a code row of the id's factor, at each battle event its line names (`BTL_EVENT_DispatchToFactors`, `stubs/ov/patch_ov093_btl_event.c`), or a mod's own field or side effect | port | - | the event's values, through the `battle_*` services |
+
+- `battle.code` reaches only the mod whose table line it is: its handlers
+  and its rules. An event fired from inside its handler reaches every mod
+  as usual.
 
 ### What the builders fill, and what they cannot
 

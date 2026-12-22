@@ -262,8 +262,8 @@ typedef struct BwModState {
      * 0 when queued; a non-zero number with no field. */
     int (*whiteout)(void);
     /* Version 6. */
-    /* The script work variables: the saved ones (0x4000 to 0x40FF) at any
-     * time with a game loaded, the script's own ones (0x8000 to 0x80FF)
+    /* The script work variables: the saved ones (0x4000 to 0x413D) at any
+     * time with a game loaded, the script's own ones (0x8000 to 0x805F)
      * only while a field script runs a command (a flag.set handler, a
      * script command handler).  0, or -1 for a work the port cannot reach
      * now. */
@@ -620,6 +620,80 @@ typedef struct BwModServices {
      * number for the question).  0 with *ticket set, or -1 when the text
      * is empty or eight texts already wait. */
     int  (*confirm_ask)(const char *text, u32 tag, u32 *ticket);
+    /* Version 7, a field script command of the mod's own (sdk/mod_api.h,
+     * BW_SCRIPT_CMD_OPCODE): binds `name` in the calling mod's namespace.
+     * `argc` is the count a call must carry, or -1 for any; a call with
+     * another count is logged and stepped over.  0, or -1 when the name is
+     * empty or too long, the table is full, or another loaded mod has the
+     * same key already (the log names both). */
+    int  (*script_command)(const char *name, BwScriptCmdHandler fn, s32 argc);
+    /* Version 7, a wrap's way inward (docs/mod-overrides.md, "Modes"): the
+     * next function of the chain on (region, addr) for the wrap that is
+     * running, the next mod's hook or the game's own function, to be called
+     * with the game's own arguments.  Ask once per call: the chain does not
+     * know which link asks.  NULL when nothing is hooked there. */
+    void *(*slot_original)(u32 region, u32 addr);
+
+    /* Version 7: battle code (docs/battle-code.md).  These work inside a
+     * battle.code handler only and answer -1 anywhere else.  A Pokemon is
+     * named by its battle id, the way the event's values name it (`owner`,
+     * BW_BVAR_ATTACKER).  The effects are queued in call order and shown
+     * with the game's own text and animation once the handler returns. */
+
+    /* A value of the running event (BW_BVAR_*): 0 and *out, or -1 when the
+     * event has no such value. */
+    s32 (*battle_var)(u32 key, s32 *out);
+    /* Sets a value the event lets its handlers set: 0, or -1 when it has no
+     * such value or the value is not one to set (a multiplied value takes
+     * battle_var_mul). */
+    s32 (*battle_var_set)(u32 key, s32 value);
+    /* Multiplies a ratio value (BW_BVAR_RATIO and the like) by `ratio`
+     * 4096ths, within the event's own bounds: 0, or -1. */
+    s32 (*battle_var_mul)(u32 key, u32 ratio);
+    /* A reference to the Pokemon of a battle id, for battle_get and
+     * battle_set: 0, or -1 when no Pokemon has that id. */
+    s32 (*battle_mon)(u32 battle_id, BwMonRef *out);
+    /* The ability banner of a Pokemon: `show` 1 puts it up, 0 takes it
+     * down.  An ability's effect shows between the two, as the game's do. */
+    s32 (*battle_banner)(u32 battle_id, u32 show);
+    /* A battle message: line `line` of the battle's text, with the Pokemon
+     * of `battle_id` in it: bank 15 when `set` is 0 (one line), bank 14
+     * when 1 (a set of three lines: the player's, a wild and a foe's
+     * Pokemon, `line` the first).  A mod adds lines with `.msg` files
+     * (`a/0/0/2/15.msg`). */
+    s32 (*battle_line)(u32 set, u32 line, u32 battle_id);
+    /* HP back, up to the most it has; with the game's line. */
+    s32 (*battle_heal)(u32 battle_id, u32 amount);
+    /* Damage that is not a move's (a recoil, a trap); with the game's line. */
+    s32 (*battle_damage)(u32 battle_id, u32 amount);
+    /* A stat stage change (BW_BVAR_STAT's numbers, -6 to 6), through the
+     * abilities and items that turn or block it. */
+    s32 (*battle_stat)(u32 battle_id, u32 stat, s32 stages);
+    /* A status condition (the game's sick ids), through the abilities
+     * that block it; `turns` 0 for the game's own count. */
+    s32 (*battle_status)(u32 battle_id, u32 status, u32 turns);
+    /* Cures a status condition (0: the major one, whichever it is). */
+    s32 (*battle_cure)(u32 battle_id, u32 status);
+    /* The Pokemon's types (one type: the same twice). */
+    s32 (*battle_types)(u32 battle_id, u32 type1, u32 type2);
+    /* Starts a weather (the game's weather ids) for `turns` turns, 0 for
+     * good (the state table's battle_weather reads it). */
+    s32 (*battle_weather_set)(u32 weather, u32 turns);
+    /* The Pokemon flinches, `chance` percent. */
+    s32 (*battle_flinch)(u32 battle_id, u32 chance);
+    /* Sets one of the game's per-Pokemon battle counters. */
+    s32 (*battle_counter)(u32 battle_id, u32 counter, u32 value);
+    /* Gives the Pokemon a held item (0 takes its item away). */
+    s32 (*battle_item)(u32 battle_id, u32 item);
+    /* Four numbers the port keeps for the running move, ability, item or
+     * effect while it is on the field, zero when it comes in. */
+    s32 (*battle_work)(u32 slot, s32 *out);
+    s32 (*battle_work_set)(u32 slot, s32 value);
+    /* Adds a field effect (`kind` BW_BC_FIELD) or a side effect
+     * (BW_BC_SIDE, of `side`) answering `points` (count of BW_BC_*) with
+     * battle.code under `id`, until battle_field_remove: 0, or -1. */
+    s32 (*battle_field_add)(u32 kind, u32 side, u32 id, const u16 *points, u32 count);
+    s32 (*battle_field_remove)(u32 kind, u32 side, u32 id);
 } BwModServices;
 
 /* ------------------------------------------------------------------ */

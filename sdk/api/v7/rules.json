@@ -14,7 +14,8 @@
     "box <mon or party position> <box>",
     "withdraw <box> <slot>",
     "gift \"<card file>\"",
-    "ask <text> [<tag>]"
+    "ask <text> [<tag>]",
+    "battle <verb> <values> (docs/battle-code.md)"
   ],
   "state_fields": [
     {
@@ -204,7 +205,7 @@
       "writable": true,
       "writable_declared": true,
       "since": 6,
-      "doc": "script work variable `w`: the saved ones (0x4000 to 0x40FF), and the script's own (0x8000 to 0x80FF) while a field script runs a command"
+      "doc": "script work variable `w`: the saved ones (0x4000 to 0x413D), and the script's own (0x8000 to 0x805F) while a field script runs a command"
     },
     {
       "name": "personality",
@@ -610,6 +611,60 @@
       "writable_declared": false,
       "since": 3,
       "doc": "whether a battle is in progress"
+    },
+    {
+      "name": "tera_type",
+      "subscript": "mon",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the Tera type of a Pokemon in the party or a box, -1 when none is set; a rule writes a type id 0 to 30, or -1 to clear it (`docs/battle-gimmicks.md`)"
+    },
+    {
+      "name": "dynamax_level",
+      "subscript": "mon",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "its Dynamax level, 0 to 10"
+    },
+    {
+      "name": "gigantamax",
+      "subscript": "mon",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "whether it can Gigantamax, 0 or 1"
+    },
+    {
+      "name": "battle_value",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "in a `battle.code` rule: the running battle event's value of key `k` (`EIDOS_BVAR_*`, `docs/battle-code.md`)"
+    },
+    {
+      "name": "battle_ratio",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the same value; a write multiplies it by N / 4096"
+    },
+    {
+      "name": "battle_work",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "one of the four numbers (0 to 3) the code's factor keeps"
     }
   ],
   "names": [
@@ -719,6 +774,9 @@
     "setting.button",
     "confirm.done",
     "trade.link",
-    "battle.link"
+    "battle.link",
+    "battle.gimmick",
+    "battle.gimmick_end",
+    "battle.code"
   ]
 }

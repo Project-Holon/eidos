@@ -79,4 +79,4 @@ player is in the new zone.
 - `docs/mod-services.md`: peer sessions and the field avatar service.
 - `docs/mod-events.md`: `route.change`, `map.warp`, `player.step` and the state
   values.
-- `docs/field-plan.md`: the field overlays the avatar code runs in.
+- `docs/archive/field-plan.md`: the field overlays the avatar code runs in.

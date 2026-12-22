@@ -886,14 +886,14 @@ typedef struct G2dFrameDesc {
      * Optional: set non-zero when a 2D pixel is alpha blended over a 3D
      * pixel (the 3D layer is the second target beneath it).  A caller that
      * would compose the screen again to find such pixels skips that when
-     * none was (demo/eidos_boot.c, boot_gpu3d).
+     * none was (engine/boot/, boot_gpu3d).
      */
     int                    *blend_over_3d;
     /*
      * Optional, like out6 (scale 1 only): the 6-bit stage the same frame
      * has with its 3D layer's colours black, its alpha kept.  What a
      * second compose over an opaque black 3D layer gives, made in the same
-     * pass (demo/eidos_boot.c, boot_gpu3d: the 2D a GPU-drawn 3D shows
+     * pass (engine/boot/, boot_gpu3d: the 2D a GPU-drawn 3D shows
      * through).
      */
     u8                     *zero6;
@@ -1083,7 +1083,7 @@ void g2d_hw_state_from_dsmem(G2dHwState *hw);
 /*
  * A region of the main engine's screen past its own 256 x 192, for a scene
  * the one-screen interface lays out on a wider stage (the Hall of Fame's
- * champion, engine/ui/recipe_menus.c):
+ * champion, engine/ui/menus/):
  *   g2d_hw_main_bgs_dsmem  the BG layers alone (no OBJ, no 3D), as the
  *     screen would show them `sx` pixels further right and `sy` further
  *     down: text BGs scrolled, affine and bitmap BGs through their
@@ -1159,6 +1159,12 @@ int g2d_hw_main_blended_over_3d(void);
  * (the one-screen text boxes, engine/ui/textbox.c; the place-name banner's
  * letters). 0 shows all. */
 void g2d_hw_hide_main_bgs(u32 mask);
+/* The main engine's text BG `bg` (0..3) has a map 512 pixels wide whose right
+ * half holds a column of the screen's height with nothing drawn: its picture
+ * is one DS screen wide (some with a few pixels more for a shake), and past
+ * the screen's sides there is none.  From the registers and VRAM as they are
+ * now. */
+int g2d_hw_main_bg_one_screen(u32 bg);
 /* The next main-engine compose at DS size over a 3D layer also writes
  * `out` (256 x 192 RGBA8): the screen as g2d_hw_main_graphics_dsmem gives
  * it over an opaque black 3D layer, from the same pass.  NULL cancels.

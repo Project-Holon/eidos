@@ -1,5 +1,5 @@
 /*
- * engine/world/bmap_place.h -- the map in battle space (bmap_place.c).
+ * engine/world/bmap_place.h -- the map in battle space (place/).
  */
 
 #ifndef EIDOS_ENGINE_WORLD_BMAP_PLACE_H
@@ -193,7 +193,7 @@ void bmap_place_view_live(BmapScene *s, const BmapIntro *cam, const float traine
 int bmap_place_view_set(const BmapScene *s);
 
 /* (tests: eidos_spots --check-auto) What the search of a wild area nobody placed (BmapPlaceSpec.by_player) measured at
- * the place it last took: place_score's 15 measurements (bmap_place.c, g_feat), then the distance from the player
+ * the place it last took: place_score's 15 measurements (place/search.c, g_feat), then the distance from the player
  * (tiles), the turn from the player's facing (45-degree steps), your Pokemon and the foe off the area's own tiles
  * (0 or 1), the open tiles ahead of your Pokemon and behind it, and the ground under your Pokemon and under the
  * foe away from its tile's own height (battle units).  Writes up to n of them; returns how many there are (0: the

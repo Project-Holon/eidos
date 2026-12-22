@@ -26,6 +26,12 @@
  * change back in ChangeForm sets the base form to 0 there too.  Create's
  * gender ratio is the real form's.  For a form below 32 the three are the
  * game's own.
+ *
+ * A Mega form (sdk/battle_gimmick.h, a mod's mega.txt): ChangeForm notes it
+ * with the form's first ability, so the resets on switch-out keep it
+ * (stubs/ov/patch_ov093_btl_pokeparam_moves.c).  The party gets the
+ * Pokemon's own form back at the battle's end as for every battle form
+ * (BTL_SIDE_WriteBackPartyOrdered asks WriteBackToParam for the original).
  */
 
 typedef unsigned char u8;
@@ -190,6 +196,13 @@ extern int BTL_POKEPARAM_GetMajorStatusIndex(struct BtlPokeParam *bpp);
 extern void bw_bpp_base_form_set(const void *bpp, u32 form);
 extern u32 bw_bpp_base_form(const void *bpp, u32 bits);
 
+/* sdk/battle_gimmick.c */
+extern int bw_gimmick_is_battle_form(u32 species, u32 form);
+extern void bw_gimmick_keep(int pokeId, const void *poke, u32 form, u32 ability);
+extern int bw_gimmick_dyn(int pokeId, const void *poke, u32 *baseMax, u32 *mult, int *server);
+
+#define PERSONAL_ABILITY1 26
+
 BtlPokeParam *BTL_POKEPARAM_Create(struct PokemonParam *mon, u8 pokeId, u32 heapId)
 {
     BtlPokeParam *pp;
@@ -254,6 +267,12 @@ void BTL_POKEPARAM_ChangeForm(struct BtlPokeParam *poke, u32 form)
         bw_bpp_base_form_set(poke, 0);
         poke->ability = POKE_TOOL_GetPartyValue(poke->mon, POKE_PARAM_ABILITY, 0);
     }
+    if (bw_gimmick_is_battle_form(poke->species, form)) {
+        /* a Mega form: the battle keeps it, with the form's first ability,
+         * when the Pokemon switches out */
+        bw_gimmick_keep(poke->partyIndex, poke, form,
+                        POKE_TOOL_GetPersonalParam(poke->species, (u16)form, PERSONAL_ABILITY1));
+    }
     POKE_TOOL_EncodePartyParam(poke->mon, savedState);
 }
 
@@ -263,8 +282,13 @@ void BTL_POKEPARAM_WriteBackToParam(struct BtlPokeParam *poke, int useOriginalFo
     struct PokemonParam *pokeParam = poke->mon;
     u32 form;
 
+    u32 base, hp = poke->hp;
+
+    if (bw_gimmick_dyn(poke->partyIndex, poke, &base, 0, 0) && poke->maxHp != 0 && hp != 0) {
+        hp = (hp * base + poke->maxHp - 1) / poke->maxHp;  /* (a Dynamax: the record gets the Pokemon's own HP) */
+    }
     POKE_TOOL_SetPartyValue(pokeParam, POKE_PARAM_EXP, poke->exp);
-    POKE_TOOL_SetPartyValue(pokeParam, POKE_PARAM_HP, poke->hp);
+    POKE_TOOL_SetPartyValue(pokeParam, POKE_PARAM_HP, hp);
     if (poke->hp != 0)
         POKE_TOOL_SetStatusCondition(pokeParam, BTL_POKEPARAM_GetMajorStatusIndex(poke));
     else

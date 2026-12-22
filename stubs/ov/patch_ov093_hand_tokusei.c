@@ -75,6 +75,12 @@ extern const void *bw_bh_join(int type, int id, int n, const void *const *tables
                               u32 *total);
 extern int bw_bh_type(int type);
 
+/* sdk/battle_code.c: a mod's own code (`300 = code entry turn_end`) */
+#define BW_BH_CODE 0x10400
+extern int bw_bc_rows(int type, int id, void *out, u32 *count);
+extern void bw_bc_factor_added(struct BtlEventFactor *factor);
+extern int bw_bh_code_breakable(int type, int id);
+
 struct BtlServerFlow;
 typedef __INTPTR_TYPE__ sptr;   /* (types.h: an address-sized integer off the DS) */
 
@@ -106,10 +112,16 @@ static struct BtlEventFactor *add_joined_abilities(struct BtlPokeParam *bpp, u16
     u32 counts[4], total = 0, i;
     int k, priority = -1;
     const void *joined;
+    struct BtlEventFactor *factor;
+    static BtlEventHandler code[24];   /* (the code part's rows: bw_bh_join copies them) */
 
     for (k = 0; k < parts && k < 4; k++) {
         u32 base = (u32)bw_bh_part_base(BTL_EVENT_TYPE_ABILITY, abilityId, k);
 
+        if (base == BW_BH_CODE) {
+            tables[k] = bw_bc_rows(BTL_EVENT_TYPE_ABILITY, abilityId, code, &counts[k]) ? code : 0;
+            continue;
+        }
         tables[k] = named_ability_handlers(base, &counts[k]);
         if (tables[k] != 0) {
             if (priority < 0) {
@@ -134,14 +146,16 @@ static struct BtlEventFactor *add_joined_abilities(struct BtlPokeParam *bpp, u16
         }
     }
     if (priority < 0) {
-        return 0;
+        priority = NAMED_ABILITY_PRIORITY;  /* (only code: the default priority) */
     }
     joined = bw_bh_join(BTL_EVENT_TYPE_ABILITY, abilityId, k, tables, counts, sizeof(BtlEventHandler), &total);
     if (joined == 0 || total == 0) {
         return 0;
     }
-    return BTL_EVENT_AddFactor(BTL_EVENT_TYPE_ABILITY, abilityId, priority, HAND_TOKUSEI_GetPokeSpeed(bpp),
-                               BTL_POKEPARAM_GetPokeId(bpp), (const BtlEventHandler *)joined, (u16)total);
+    factor = BTL_EVENT_AddFactor(BTL_EVENT_TYPE_ABILITY, abilityId, priority, HAND_TOKUSEI_GetPokeSpeed(bpp),
+                                 BTL_POKEPARAM_GetPokeId(bpp), (const BtlEventHandler *)joined, (u16)total);
+    bw_bc_factor_added(factor);
+    return factor;
 }
 
 /* Adds the handler table of the ability that the poke holds to the event factor list. */
@@ -157,7 +171,7 @@ struct BtlEventFactor *HAND_TOKUSEI_AddAbilityHandlers(struct BtlPokeParam *bpp)
     u32 handlerCount;
     BtlEventHandler *handlers;
 
-    if (parts > 1) {
+    if (parts > 1 || base == BW_BH_CODE) {
         return add_joined_abilities(bpp, abilityId, parts);
     }
     if ((handlers = (BtlEventHandler *)named_ability_handlers(base, &handlerCount)) != 0) {
@@ -340,6 +354,8 @@ int HAND_TOKUSEI_MoldBreaker_SkipCheck(struct BtlEventFactor *other, void *conte
     if (factorType != BTL_EVENT_TYPE_ABILITY)
         return 0;
     base = (unsigned)bw_bh_checked_base(BTL_EVENT_TYPE_ABILITY, key);
+    if (base == BW_BH_CODE)     /* (a mod's code: its line says `breakable`) */
+        return bw_bh_code_breakable(BTL_EVENT_TYPE_ABILITY, key);
     if (named_ability_breakable(base) || BTL_ID_IsAbilityIgnoredByMoldBreaker(base))
         return 1;
     return 0;

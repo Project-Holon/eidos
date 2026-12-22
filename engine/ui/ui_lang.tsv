@@ -181,6 +181,7 @@ Prev	Préc.	Zurück	Prec.	Ant.
 Previous	Précédent	Vorherige	Precedente	Anterior
 Put back	Reposer	Zurücklegen	Rimetti	Devolver
 Put down	Poser	Ablegen	Posa	Dejar
+MORE	PLUS	MEHR	ALTRO	MÁS
 QUIT	QUITTER	BEENDEN	ESCI	SALIR
 Quit	Quitter	Beenden	Esci	Salir
 RECORDS	RECORDS	REKORDE	RECORD	RÉCORDS
@@ -211,6 +212,7 @@ STEEL	ACIER	STAHL	ACCIAIO	ACERO
 SUMMARY	RÉSUMÉ	BERICHT	INFO	DATOS
 SWAP SCREENS	INVERSER LES ÉCRANS	BILDSCHIRME TAUSCHEN	SCAMBIA SCHERMI	INTERCAMBIAR PANTALLAS
 SWITCH	CHANGER	TAUSCHEN	SCAMBIA	CAMBIAR
+SWAP SLOT	CHOISIR LA PLACE	PLATZ WÄHLEN	SCEGLI IL POSTO	ELEGIR LUGAR
 Save	Sauver	Sichern	Salva	Guardar
 Saving... Don't turn off the power.	Sauvegarde... N'éteignez pas la console.	Speichern... Nicht ausschalten.	Salvataggio... Non spegnere.	Guardando... No apagues la consola.
 Search	Rechercher	Suchen	Cerca	Buscar
@@ -498,7 +500,7 @@ Window, scale and resolution.	Fenêtre, échelle et résolution.	Fenster, Skalie
 Screen arrangement.	Disposition des écrans.	Anordnung der Bildschirme.	Disposizione degli schermi.	Disposición de las pantallas.
 Keyboard and gamepad.	Clavier et manette.	Tastatur und Gamepad.	Tastiera e controller.	Teclado y mando.
 Relay and player name.	Relais et nom du joueur.	Relay und Spielername.	Relay e nome del giocatore.	Relay y nombre del jugador.
-# The port's Settings screen (engine/platform/settings_ui.c, settings.c).
+# The port's Settings screen (engine/platform/settings_ui/, settings.c).
 Up	Haut	Oben	Su	Arriba
 Down	Bas	Unten	Giù	Abajo
 Left	Gauche	Links	Sinistra	Izquierda
@@ -520,9 +522,16 @@ Button icons	Icônes boutons	Knopfsymbole	Icone pulsanti	Iconos de botones
 Fast-forward	Avance rapide	Vorspulen	Avanti veloce	Avance rápido
 Fast-forward mode	Mode av. rapide	Vorspul-Modus	Modo av. veloce	Modo av. rápido
 Fast-forward speed	Vitesse d'avance	Vorspul-Tempo	Velocità avanti	Velocidad avance
+Fast-forward sound	Son d'avance	Vorspul-Ton	Suono avanti	Sonido avance
+Touch bar size	Taille des barres	Leistenhöhe	Altezza barre	Altura de barras
+Large	Grande	Groß	Grande	Grande
+Height of the top and	Hauteur des barres du	Höhe der oberen und	Altezza delle barre	Altura de las barras
+bottom bars.	haut et du bas.	unteren Leisten.	in alto e in basso.	superior e inferior.
 Hold	Maintenir	Halten	Tenere	Mantener
 Toggle	Bascule	Umschalten	Alterna	Alternar
 Max	Max	Max	Max	Máx
+Normal	Normal	Normal	Normale	Normal
+Sped up	Accéléré	Beschleunigt	Accelerato	Acelerado
 3D outlines	Contours 3D	3D-Umrisse	Contorni 3D	Contornos 3D
 Map transitions	Transitions carte	Kartenübergänge	Transizioni mappa	Transiciones mapa
 GPU drawing	Rendu GPU	GPU-Zeichnen	Disegno GPU	Dibujo por GPU
@@ -621,10 +630,12 @@ INTERFACE STYLE	STYLE D'INTERFACE	OBERFLÄCHENSTIL	STILE INTERFACCIA	ESTILO INTE
 BATTLE BACKDROP	DÉCOR DE COMBAT	KAMPFHINTERGRUND	SFONDO LOTTA	FONDO DE COMBATE
 FAST-FORWARD MODE	MODE AV. RAPIDE	VORSPUL-MODUS	MODO AV. VELOCE	MODO AV. RÁPIDO
 FAST-FORWARD SPEED	VITESSE D'AVANCE	VORSPUL-TEMPO	VELOCITÀ AVANTI	VELOCIDAD AVANCE
+FAST-FORWARD SOUND	SON D'AVANCE	VORSPUL-TON	SUONO AVANTI	SONIDO AVANCE
 CONTROLS	COMMANDES	STEUERUNG	COMANDI	CONTROLES
 HOLD	MAINTENIR	HALTEN	TENERE	MANTENER
 TOGGLE	BASCULE	UMSCHALTEN	ALTERNA	ALTERNAR
 MAX	MAX	MAX	MAX	MÁX
+SPED UP	ACCÉLÉRÉ	BESCHLEUNIGT	ACCELERATO	ACELERADO
 REAL MAP	CARTE	KARTE	MAPPA	MAPA
 Prepare Battle Assets	Préparer les combats	Kämpfe vorbereiten	Prepara le lotte	Preparar los combates
 The first battle in each place starts faster.	Le premier combat de chaque lieu démarre plus vite.	Der erste Kampf an jedem Ort startet schneller.	La prima lotta in ogni luogo inizia prima.	El primer combate en cada lugar empieza antes.
@@ -634,3 +645,7 @@ Skip	Passer	Überspringen	Salta	Omitir
 Choose a style	Choisissez un style	Wähle einen Stil	Scegli uno stile	Elige un estilo
 You can change it later from this menu.	Vous pourrez le changer plus tard depuis ce menu.	Du kannst ihn später in diesem Menü ändern.	Puoi cambiarlo più tardi da questo menu.	Puedes cambiarlo más tarde desde este menú.
 Applies instantly.	Effet immédiat.	Wird sofort angewendet.	Effetto immediato.	Se aplica al instante.
+Mega Evolution	Méga-Évolution	Mega-Entwicklung	Megaevoluzione	Megaevolución
+Z-Move	Capacité Z	Z-Attacke	Mossa Z	Movimiento Z
+Dynamax	Dynamax	Dynamax	Dynamax	Dinamax
+Terastallize	Téracristalliser	Terakristallisieren	Teracristallizza	Teracristalizar

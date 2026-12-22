@@ -15,7 +15,7 @@
  * game address is a DS address, read and written through the bounds-checked
  * memory imports.
  *
- * Not in this first version (docs/mod-backlog.md): overrides and `original`
+ * Not in this first version (docs/archive/mod-backlog.md): overrides and `original`
  * (the hooks of hooks.json), and the session, command and save-received
  * handlers.  The imports exist, answer -1 and say so once.
  */
@@ -33,6 +33,9 @@
 #include "dsmem.h"
 #include "mod_frame.h"
 #include "mod_state.h"
+#include "mod_script_cmd.h"
+
+extern const char *bw_mod_savedata_namespace(void) __attribute__((weak));
 
 /* The stack of one instance, and the pages the port adds to its memory for
  * payload copies.  WAMR's own app heap is not used: WAMR places it at the
@@ -56,8 +59,18 @@ typedef struct BwWasmScript {
     u32 index;
 } BwWasmScript;
 
+/* The script commands of its own one mod may bind (sdk/mod_script_cmd.c). */
+#define BW_WASM_COMMANDS 64u
+
+typedef struct BwWasmCommand {
+    u32 key;
+    u32 index;
+} BwWasmCommand;
+
 typedef struct BwWasmMod {
     char                label[96];
+    BwWasmCommand       commands[BW_WASM_COMMANDS];
+    u32                 command_count;
     u8                 *bytes;          /* the module file: WAMR keeps it */
     wasm_module_t       module;
     wasm_module_inst_t  inst;
@@ -101,7 +114,7 @@ static void say_unsupported(BwWasmMod *w, const char *what)
 {
     if (w != NULL && !w->said_unsupported) {
         fprintf(stderr, "eidos: mod %s: %s is not available to wasm mods yet "
-                "(docs/mod-backlog.md)\n", w->label, what);
+                "(docs/archive/mod-backlog.md)\n", w->label, what);
         w->said_unsupported = 1;
     }
 }
@@ -192,6 +205,50 @@ static int wasm_script(void *state, BwScriptCommand *cmd)
         }
     }
     return BW_SCRIPT_CONTINUE;
+}
+
+/* The handler the port runs for a script command of the mod's own. */
+static int wasm_script_command(void *state, BwScriptCmd *cmd)
+{
+    BwWasmMod *w = (BwWasmMod *)state;
+    u32 i;
+
+    for (i = 0; w != NULL && cmd != NULL && i < w->command_count; i++) {
+        if (w->commands[i].key == cmd->key) {
+            const s32 rc = wasm_call_on_copy(w, w->commands[i].index, cmd, (u32)sizeof(*cmd));
+
+            return rc == BW_SCRIPT_CMD_YIELD || rc == BW_SCRIPT_CMD_WAIT ? rc : BW_SCRIPT_CMD_DONE;
+        }
+    }
+    return BW_SCRIPT_CMD_DONE;
+}
+
+/* services.script_command from a wasm mod: the handler is a table index,
+ * kept by the command's key; the namespace is the one in force (the mod's
+ * own, the loader sets it around the start). */
+static int wasm_bind_script_command(BwWasmMod *w, const char *name, int32_t index, s32 argc)
+{
+    const char *ns = bw_mod_savedata_namespace != NULL ? bw_mod_savedata_namespace() : NULL;
+    u32 key, i;
+
+    if (w == NULL || name == NULL || ns == NULL) {
+        return -1;
+    }
+    key = bw_mod_script_cmd_key(ns, name);
+    for (i = 0; i < w->command_count && w->commands[i].key != key; i++) {
+    }
+    if (i == BW_WASM_COMMANDS) {
+        return -1;
+    }
+    if (bw_mod_script_cmd_bind_as(ns, name, wasm_script_command, w, 1, argc) != 0) {
+        return -1;
+    }
+    w->commands[i].key = key;
+    w->commands[i].index = (u32)index;
+    if (i == w->command_count) {
+        w->command_count++;
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */

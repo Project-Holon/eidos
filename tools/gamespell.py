@@ -20,7 +20,7 @@ A spelling gets a line when:
     for the tree's own callers to reach it.  A port source that defines the
     tree's name as well (the port has a function of its own by that name),
     that only forwards to it (sdk/aliases.c), or that stands in for another
-    function (stubs/unit_members.c) keeps its own spelling, and of the
+    function keeps its own spelling, and of the
     port's spellings of one address only one takes the tree's name;
   - src/game does not define it under that name;
   - its address is known (the spelling itself, a src/matched file's
@@ -218,7 +218,7 @@ def port_copies(sources, definer, pairs, game_at, game_names, compiled,
     its own by the tree's name, when the tree's own file for the address is
     compiled as well (it provides the name), when the port's source only
     forwards to the tree's name (sdk/aliases.c's aliases), or when it
-    stands in for another function (stubs/unit_members.c).  Of the port's
+    stands in for another function.  Of the port's
     spellings of one address only one takes the tree's name.
     """
     rows = {}

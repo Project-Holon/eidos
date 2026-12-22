@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
 #include "ui.h"
 #include "kit.h"
 #include "assets.h"
@@ -203,9 +204,6 @@ static int     g_map_tried;
 static u16    *g_places;            /* the place table: 27 u16 a row        */
 static int     g_nplaces;
 
-static u32 rd16(const u8 *p) { return (u32)p[0] | ((u32)p[1] << 8); }
-static u32 rd32(const u8 *p) { return rd16(p) | (rd16(p + 2) << 16); }
-
 /* A Nitro file's block by its magic: its payload (past the 8-byte head). */
 static const u8 *block(const u8 *f, u32 size, const char *magic, u32 *bsize)
 {
@@ -214,10 +212,10 @@ static const u8 *block(const u8 *f, u32 size, const char *magic, u32 *bsize)
     if (f == NULL || size < 16) {
         return NULL;
     }
-    off = rd16(f + 12);
-    n = rd16(f + 14);
+    off = le16(f + 12);
+    n = le16(f + 14);
     for (k = 0; k < n && off + 8 <= size; k++) {
-        u32 s = rd32(f + off + 4);
+        u32 s = le32(f + off + 4);
 
         if (memcmp(f + off, magic, 4) == 0) {
             if (bsize != NULL) *bsize = s > 8 ? s - 8 : 0;
@@ -241,11 +239,11 @@ static void draw_bg(u8 *rgba, const u8 *chr_f, u32 chr_n, const u8 *scr_f, u32 s
     if (ch == NULL || sc == NULL) {
         return;
     }
-    tiles_size = rd32(ch + 0x10);
-    sw = rd16(sc);
-    ents = rd32(sc + 8) / 2;
+    tiles_size = le32(ch + 0x10);
+    sw = le16(sc);
+    ents = le32(sc + 8) / 2;
     for (i = 0; i < ents; i++) {
-        u32 e = rd16(sc + 0xC + i * 2), t = e & 0x3FF, tx = (i % (sw / 8)) * 8, ty = (i / (sw / 8)) * 8;
+        u32 e = le16(sc + 0xC + i * 2), t = e & 0x3FF, tx = (i % (sw / 8)) * 8, ty = (i / (sw / 8)) * 8;
         int hf = (e >> 10) & 1, vf = (e >> 11) & 1, x, y;
 
         if (ty >= MAP_H || tx >= MAP_W) {
@@ -308,7 +306,7 @@ static void map_load(void)
     rgba = (u8 *)calloc((size_t)MAP_W * MAP_H, 4);
     if (tt != NULL && rgba != NULL) {
         for (i = 0; i < 256; i++) {
-            pal[i] = (u16)rd16(tt + 0x10 + i * 2);
+            pal[i] = (u16)le16(tt + 0x10 + i * 2);
         }
         draw_bg(rgba, c7, n7, s16, n16, pal);  /* the painting           */
         draw_bg(rgba, c5, n5, s17, n17, pal);  /* the routes and places  */
@@ -342,12 +340,12 @@ int ui_town_map_spot(u32 root_zone, int *x, int *y)
     for (i = 0; g_places != NULL && i < g_nplaces && i < 0x3D; i++) {
         const u8 *r = (const u8 *)g_places + (size_t)i * 54u;
 
-        if (rd16(r) == root_zone) {
-            if (rd16(r + 32) != 0xFFFFu) {
+        if (le16(r) == root_zone) {
+            if (le16(r + 32) != 0xFFFFu) {
                 return 0;
             }
-            *x = (int)rd16(r + 4);
-            *y = (int)rd16(r + 6);
+            *x = (int)le16(r + 4);
+            *y = (int)le16(r + 6);
             return 1;
         }
     }
@@ -364,9 +362,9 @@ static int zone_place(u32 zone, int *x, int *y)
     for (i = 0; g_places != NULL && i < g_nplaces; i++) {
         const u8 *r = (const u8 *)g_places + (size_t)i * 54u;
 
-        if (rd16(r) == z || rd16(r) == zone) {
-            *x = (int)rd16(r + 4);
-            *y = (int)rd16(r + 6);
+        if (le16(r) == z || le16(r) == zone) {
+            *x = (int)le16(r + 4);
+            *y = (int)le16(r + 6);
             return 1;
         }
     }
@@ -410,27 +408,6 @@ static int area_here(void)
 /* ------------------------------------------------------------------ */
 /* The panel                                                           */
 /* ------------------------------------------------------------------ */
-
-/* `s` cut to `maxw` pixels with "..." */
-static const char *fit_text(char *buf, size_t n, const char *s, int maxw, int font)
-{
-    size_t k;
-
-    if (ui_text_w(s, font) <= maxw || n < 5) {
-        return s;
-    }
-    for (k = strlen(s) < n - 4 ? strlen(s) : n - 4; k > 0; k--) {
-        if (((unsigned char)s[k] & 0xC0u) == 0x80u) {
-            continue;
-        }
-        memcpy(buf, s, k);
-        memcpy(buf + k, "...", 4);
-        if (ui_text_w(buf, font) <= maxw) {
-            return buf;
-        }
-    }
-    return "...";
-}
 
 /* The areas by their place on the Town Map: PopTracker's squares, one a
  * place, with every area there (a town and its gym and houses share one).
@@ -612,7 +589,7 @@ static void preview(EidosUiCtx *c, int gi, int ax, int ay, int vx, int vy, int v
             if (k < 0) {
                 /* the area: its name, how many found */
                 snprintf(buf, sizeof buf, "%d/%d", a->found, a->count);
-                ui_text(c, px + 8, ly, fit_text(tmp, sizeof tmp, ui_tr_mod(a->name), pw - 60, UI_FONT_MEDIUM), UI_CYAN, -1,
+                ui_text(c, px + 8, ly, ui_text_fit(tmp, sizeof tmp, ui_tr_mod(a->name), pw - 60, UI_FONT_MEDIUM), UI_CYAN, -1,
                         UI_FONT_MEDIUM, 1);
                 ui_text(c, px + pw - 12 - ui_text_w(buf, UI_FONT_SMALL), ly + 1, buf,
                         a->found == a->count && a->count > 0 ? SQ_DONE : UI_GREY, -1, UI_FONT_SMALL, 1);
@@ -626,7 +603,7 @@ static void preview(EidosUiCtx *c, int gi, int ax, int ay, int vx, int vy, int v
                 if (ck->state != CHK_FOUND) {
                     ui_fill(c, px + 13, ly + 4, 5, 5, UI_BODY, 255);     /* a ring: not found yet */
                 }
-                ui_text(c, px + 24, ly, fit_text(tmp, sizeof tmp, ui_tr_mod(ck->name), pw - 40, UI_FONT_MEDIUM),
+                ui_text(c, px + 24, ly, ui_text_fit(tmp, sizeof tmp, ui_tr_mod(ck->name), pw - 40, UI_FONT_MEDIUM),
                         ck->state == CHK_FOUND ? UI_GREY : UI_WHITE, -1, UI_FONT_MEDIUM, 1);
             }
         }
@@ -873,17 +850,15 @@ int ui_tracker_run(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, int to
     mx = (cw - mw) / 2;
     my = top;
     {
-        int full = mh, shown, fx = mx, fy = my, fw = mw, fh, themed;
+        int full = mh, shown, themed;
         EidosUiRect saved;
 
         if (g_unfold < 8) {
             g_unfold++;
         }
         shown = full * g_unfold / 8;
-        fh = shown;
-        themed = ui_theme_active_has_frame() && ui_app_window(c, "sheet", &fx, &fy, &fw, &fh);
+        themed = ui_box(c, "sheet", mx, my, mw, shown, &ui_look_unfold);
         if (!themed) {
-            ui_panel(c, mx, my, mw, shown, UI_CUT_BL | UI_CUT_BR, 6, UI_BODY, UI_EDGE, 240);
             ui_fill(c, mx + 6, my + shown - 1, mw - 12, 1, UI_CYAN, 255);
         }
         ui_push(c, 0, 0, &saved);

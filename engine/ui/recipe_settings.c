@@ -331,9 +331,7 @@ static void settings_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
     if (mh > 270) mh = 270;
     mx = (cw - mw) / 2;
     my = (ch - ui_bar_h(c) - mh) / 2;
-    if (!ui_app_window(c, "settings", &mx, &my, &mw, &mh)) {
-        ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, 0x060E1Au, 0x103C5Au, 245);
-    }
+    (void)ui_window(c, "settings", &mx, &my, &mw, &mh, NULL);
     {
         /* a mod's tab: the mod's name at the header's right, so two tabs
          * of one title (a mod's Display and the port's) are told apart */

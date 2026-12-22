@@ -207,7 +207,9 @@ int         bw_mod_loader_load_all(void);
 void        bw_mod_loader_stop_all(void);
 int         bw_mod_loader_stop(u32 index);
 u32         bw_mod_loader_count(void);
+const char *bw_mod_loader_port_version(void);
 const char *bw_mod_loader_name_at(u32 index);
+void        bw_port_restart(void);
 const char *bw_mod_loader_namespace_at(u32 index);
 
 /* The tree the test builds: one mod with the port's api, one with another. */
@@ -534,6 +536,24 @@ int main(int argc, char **argv)
     log_read();
     BW_CHECK_EQ("the handler does not run again",
                 (long)log_count("handler_kind="), 1);
+
+    printf("a restart\n");
+    /* The run's restart (a mod's run_restart, the boot's frame loop) stops
+     * the running mods before the reset, so the start-up that follows loads
+     * each one into its own slot again. */
+    BW_CHECK_EQ("the mod loads again", (long)bw_mod_loader_load_all(), 1);
+    bw_port_restart();
+    BW_CHECK_EQ("the restart leaves no mod loaded", (long)bw_mod_loader_count(), 0);
+    log_read();
+    BW_CHECK_EQ("the mod's stop ran again", (long)log_count("stop_calls="), 2);
+    BW_CHECK_EQ("the loads after it take one slot", (long)bw_mod_loader_load_all(), 1);
+    BW_CHECK_EQ("one mod is loaded", (long)bw_mod_loader_count(), 1);
+    bw_mod_loader_stop_all();
+
+    printf("the port's version\n");
+    /* the build gives the loader the release number (CMakeLists.txt) */
+    BW_CHECK_EQ("the pin a mod is checked against is not the default",
+                strcmp(bw_mod_loader_port_version(), "0.0.0-dev") != 0, 1);
 
     remove(T_LOG);
     clean_tree(library);

@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "battle_handlers.h"
+#include "mod_api.h"
 #include "move_kinds.h"
 #include "vfs.h"
 
@@ -15,17 +16,22 @@
 #define MAX_PARTS   4           /* bases on one line: `a + b + c + d` */
 #define MAX_DEPTH   32
 #define MAX_CHAIN   16
+#define MAX_POINTS  24          /* battle events one code part answers */
 
 typedef struct Param {
     u8  key, index;         /* index 1 for `stat`, 2 for `stat.2` */
     s32 value;
 } Param;
 
-/* One base of a line and the keys after it. */
+/* One base of a line and the keys after it.  A `code` part (BW_BH_CODE)
+ * holds the battle events its mod's code answers in place of keys. */
 typedef struct Part {
     int   base;             /* as written; its built-in end: chain_end */
     int   nparams;
     Param params[MAX_PARAMS];
+    u16   points[MAX_POINTS];   /* a code part: the game's event ids */
+    u8    npoints;
+    u8    breakable;        /* a code ability Mold Breaker ignores */
 } Part;
 
 typedef struct Entry {
@@ -289,6 +295,76 @@ const char *bw_bh_ability_named_name(int base)
         ? k_named_abilities[base - BW_BH_ABILITY_NAMED_FIRST] : NULL;
 }
 
+/* The battle events a code part names by word (mod_api.h, BW_BC_*). */
+static const struct {
+    const char *name;
+    u16 id;
+} k_points[] = {
+    { "priority", BW_BC_PRIORITY }, { "speed", BW_BC_SPEED }, { "accuracy", BW_BC_ACCURACY },
+    { "hit_count", BW_BC_HIT_COUNT }, { "critical", BW_BC_CRITICAL }, { "power", BW_BC_POWER },
+    { "power_ratio", BW_BC_POWER_RATIO }, { "attack_stat", BW_BC_ATTACK_STAT },
+    { "defense_stat", BW_BC_DEFENSE_STAT }, { "affinity", BW_BC_AFFINITY }, { "same_type", BW_BC_SAME_TYPE },
+    { "hit", BW_BC_HIT }, { "fixed_damage", BW_BC_FIXED_DAMAGE }, { "damage_ratio", BW_BC_DAMAGE_RATIO },
+    { "damaged", BW_BC_DAMAGED }, { "damage_dealt", BW_BC_DAMAGE_DEALT }, { "switch_out", BW_BC_SWITCH_OUT },
+    { "entry", BW_BC_ENTRY }, { "stat_block", BW_BC_STAT_BLOCK }, { "stat_changed", BW_BC_STAT_CHANGED },
+    { "status_block", BW_BC_STATUS_BLOCK }, { "status_added", BW_BC_STATUS_ADDED },
+    { "flinch_chance", BW_BC_FLINCH_CHANCE }, { "item_use", BW_BC_ITEM_USE }, { "endure", BW_BC_ENDURE },
+    { "turn_end", BW_BC_TURN_END }, { "turn_end_late", BW_BC_TURN_END_LATE }, { "turn_forms", BW_BC_TURN_FORMS },
+    { "move_used", BW_BC_MOVE_USED }, { "move_done", BW_BC_MOVE_DONE }, { "status_move", BW_BC_STATUS_MOVE },
+    { "status_move_all", BW_BC_STATUS_MOVE_ALL }, { "move_type", BW_BC_MOVE_TYPE }, { "leave", BW_BC_LEAVE }
+};
+
+int bw_bh_point_by_name(const char *s, size_t n)
+{
+    size_t k;
+
+    for (k = 0; k < sizeof k_points / sizeof k_points[0]; k++) {
+        if (n == strlen(k_points[k].name) && strncmp(k_points[k].name, s, n) == 0) {
+            return k_points[k].id;
+        }
+    }
+    return -1;
+}
+
+/* A word after `code`: a point by name or number (`0x5B`), or `breakable`. */
+static int parse_point(Part *part, const char *s, const char *e, char *why, int why_size)
+{
+    char msg[160];
+    int id = bw_bh_point_by_name(s, (size_t)(e - s));
+    u32 i;
+
+    if ((size_t)(e - s) == 9 && strncmp(s, "breakable", 9) == 0) {
+        part->breakable = 1;
+        return 0;
+    }
+    if (id < 0 && e - s > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+        char *end;
+        long v = strtol(s, &end, 16);
+
+        if (end == e && v > 0 && v <= 0xFF) {
+            id = (int)v;
+        }
+    }
+    if (id < 0) {
+        snprintf(msg, sizeof msg, "`%.*s` is not a battle event (a name or 0x01 to 0xFF)", (int)(e - s), s);
+        say(why, why_size, msg);
+        return -1;
+    }
+    for (i = 0; i < part->npoints; i++) {
+        if (part->points[i] == (u16)id) {   /* (one row per event: the dispatch runs a part's first) */
+            snprintf(msg, sizeof msg, "`%.*s` is named twice", (int)(e - s), s);
+            say(why, why_size, msg);
+            return -1;
+        }
+    }
+    if (part->npoints == MAX_POINTS) {
+        say(why, why_size, "more than 24 battle events for one code part");
+        return -1;
+    }
+    part->points[part->npoints++] = (u16)id;
+    return 0;
+}
+
 /* A base at p, a move's eidos base by name too: its value and the end, or -1. */
 static int parse_base(int type, const char **p, int *base)
 {
@@ -304,6 +380,10 @@ static int parse_base(int type, const char **p, int *base)
 
         while ((**p >= 'a' && **p <= 'z') || (**p >= '0' && **p <= '9') || **p == '_') {
             (*p)++;
+        }
+        if (*p - s == 4 && strncmp(s, "code", 4) == 0) {
+            *base = BW_BH_CODE;     /* the mod's own battle code (any type) */
+            return 0;
         }
         for (k = 0; type == BW_BH_MOVE && k < BW_BH_NAMED_END - BW_BH_NAMED_FIRST; k++) {
             if ((size_t)(*p - s) == strlen(k_named[k]) && strncmp(k_named[k], s, (size_t)(*p - s)) == 0) {
@@ -395,7 +475,24 @@ int bw_bh_parse_line(int type, const char *line, char *why, int why_size)
         while (*p != '\0' && !is_space(*p) && *p != '#' && *p != '+') {
             p++;
         }
-        if (parse_param(&e.parts[e.nparts - 1], s, p, why, why_size) != 0) {
+        if (e.parts[e.nparts - 1].base == BW_BH_CODE
+                ? parse_point(&e.parts[e.nparts - 1], s, p, why, why_size) != 0
+                : parse_param(&e.parts[e.nparts - 1], s, p, why, why_size) != 0) {
+            return -1;
+        }
+    }
+    {
+        int k, codes = 0;
+
+        for (k = 0; k < e.nparts; k++) {
+            if (e.parts[k].base == BW_BH_CODE && e.parts[k].npoints == 0) {
+                say(why, why_size, "`code` names no battle event (`code entry turn_end`)");
+                return -1;
+            }
+            codes += e.parts[k].base == BW_BH_CODE;
+        }
+        if (codes > 1) {    /* (one code part: its events in one list) */
+            say(why, why_size, "`code` twice on one line: name every event after one `code`");
             return -1;
         }
     }
@@ -772,6 +869,47 @@ int bw_bh_part_base(int type, int id, int part)
 int bw_bh_base(int type, int id)
 {
     return bw_bh_part_base(type, id, 0);
+}
+
+/* The code part of an id's line, or NULL. */
+static const Part *code_part(int type, int id)
+{
+    Entry *e = find(type, id);
+    int k;
+
+    for (k = 0; e != NULL && k < e->nparts; k++) {
+        if (e->parts[k].base == BW_BH_CODE) {
+            return &e->parts[k];
+        }
+    }
+    return NULL;
+}
+
+int bw_bh_code_points(int type, int id, const u16 **points)
+{
+    const Part *p = code_part(type, id);
+
+    if (p == NULL) {
+        return 0;
+    }
+    if (points != NULL) {
+        *points = p->points;
+    }
+    return p->npoints;
+}
+
+int bw_bh_code_breakable(int type, int id)
+{
+    const Part *p = code_part(type, id);
+
+    return p != NULL && p->breakable;
+}
+
+int bw_bh_code_root(int type, int id)
+{
+    Entry *e = find(type, id);
+
+    return e != NULL && code_part(type, id) != NULL ? e->root : -1;
 }
 
 /* The built-in move an eidos base counts as where the game tests a move by

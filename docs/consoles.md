@@ -1,4 +1,4 @@
-# Consoles: the Switch and the Vita
+# Consoles: the Switch, the Vita and the PS4
 
 Status (2026-11-07): the Switch program builds (`eidos.nro`) and runs in
 Ryubing through the opening; the Vita program builds (`eidos.vpk`) and
@@ -121,6 +121,54 @@ and `gl_imports.c`).  The pieces:
   (only the first 64 columns of each read back) to none.  A
   minimal SDL2 + Mesa program (clear, full-window quad, half-window
   viewport) drew the whole window as well.
+
+## The PS4 build
+
+The PS4 takes the 64-bit route (docs/lp64.md) with guard pages, as a desktop:
+its kernel gives the 8 GiB reservation. The game is played on a PS4 Slim
+(firmware 13.52 with GoldHEN); other models and firmwares are untried. It needs
+a console that runs unsigned packages.
+
+On Ubuntu 24.04:
+
+    sudo apt install clang-18 lld-18 cmake ninja-build pkg-config patch \
+        python3-venv bison flex glslang-tools
+    python3 tools/build_ps4.py --build-dir build-ps4 --aletheia-root <aletheia>
+
+makes `build-ps4/Eidos-PS4-v<version>.pkg` (the version: `host/ps4/version.txt`).
+There is no game data in it. The first start asks for the ROM: the only `.nds`
+file at the root of a USB drive or in `/data/eidos`, where the game data,
+settings, saves and log (`stderr.txt`) also go.
+
+**What comes from other projects.** The repository has none of their code.
+`tools/fetch_ps4.py` downloads it, with fixed versions and checked hashes:
+
+| What | From | Licence | In the package |
+|---|---|---|---|
+| PS4 toolchain 0.5.4 | OpenOrbis | GPL-3.0 | its C library, start code and modules |
+| Mesa 26.0.8 (RADV, the Vulkan driver) | Mesa | MIT, mostly | yes |
+| The PS4 changes to Mesa | dsxmello/TriAevumPS4, from DolphinPS4 and dusklight-ps4 | those projects are GPL; the two added files say MIT | yes |
+| libdrm 2.4.125 | freedesktop.org | MIT | headers only |
+| OpenSSL 1.1.1f | Ubuntu 20.04 | OpenSSL | no (OpenOrbis's PkgTool loads it) |
+
+Building for oneself asks nothing. Whoever gives the `.pkg` to others should
+settle first what these licences ask for.
+
+The pieces, in `host/ps4/`:
+
+- **The entry** (`main.c`). The game runs on a thread with a large stack; this
+  one shows messages on the television. A PS4 program must not exit, so the
+  end is caught and OPTIONS leaves.
+- **SDL3** (`sdl3.sh`, `sdl_ps4.c`). SDL3's own sources with drivers for the
+  window, the DualShock 4 and the sound.
+- **Vulkan** (`mesa.sh`). SDL3's GPU renderer over RADV, linked in.
+- **Memory** (`vmem.c`, `malloc.c`). Direct memory behind the guard pages, and
+  a lock around musl's malloc.
+- **USB drives** (`usb.c`). Outside a program's sandbox; GoldHEN's system call
+  opens the way.
+
+What differs on the PS4 outside that folder is under `EIDOS_PS4` in the game
+module and `__PS4__` in the host.
 
 ## The Vita build
 
@@ -336,7 +384,7 @@ another library with the same file names).
     pictures were the same.
   It is on by default since 2026-12-03 (`EIDOS_VITA_REALMAP=0` leaves it
   out).  What is known of it there:
-  - **Memory.**  The C heap is 240 MiB (`demo/eidos_boot.c`), and vitaGL's
+  - **Memory.**  The C heap is 240 MiB (`engine/boot/vita.c`), and vitaGL's
     video memory pool 100 MiB (`engine/platform/plat_gl.c`).  In use with
     the battle's map placed, in Vita3K: Nimbasa City 61 MiB, Pinwheel
     Forest 128, Route 3 with its tall grass (2.9 million vertices) 136, of
@@ -476,7 +524,7 @@ and neither hands a bad read to the port.  hyle's `bench-field.sav` stands on
 a gimmick map, whose tables the pin does not list yet, so the Vita's row is a
 save in Nimbasa City.  The frame time counts the game's steps: behind by two
 frames or more, the port shows one frame in up to four (`boot_frame`,
-`demo/eidos_boot.c`), so the pictures shown a second are the run's frames
+`engine/boot/frame.c`), so the pictures shown a second are the run's frames
 with a present.
 
 ### The Switch without the bounds checks (2026-11-09)

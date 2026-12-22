@@ -192,7 +192,7 @@ The four constraints are `docs/mod-rules.md`, section 2.
    state namespace is per mod, so a root rebuild does not move state. Enabling
    a mod adds its root and the load point reads its state. The menu's model
    is `sdk/mod_menu.c` and the screen that drives it is the Mods section of
-   the port's own settings screen (`engine/platform/settings_ui.c`;
+   the port's own settings screen (`engine/platform/settings_ui/`;
    `docs/mod-services.md`).
 2. Disabling a code mod reverts its slots before its library unloads. The
    registry holds the mod's handler, and a code pointer in data resolves
@@ -473,11 +473,11 @@ cover the whole of this document:
   bindings, the override installation and the way back down, in
   `sdk/mod_loader.c`.
 - **The cells' file.** The rule layer's own namespace and the two calls the
-  loader installs for it, in `sdk/mod_rule.c`.
+  loader installs for it, in `sdk/mod_rule/`.
 - **The menu.** The model's own list of mods, their switches, their order and
   the orphan report, in `sdk/mod_menu.c`, and the screen that draws it, the
   Mods section of the port's settings screen
-  (`engine/platform/settings_ui.c`).
+  (`engine/platform/settings_ui/`).
 
 The tests are `tests/test_mod_savedata.c` (the envelope, the versions and the
 write discipline), `tests/test_mod_manifest.c` (the parse, the namespace, the

@@ -189,7 +189,7 @@ function(eidos_overlays name)
     endif()
     # src/game: read the boot's units as their cut copies (cmake/boot.cmake).
     set(_ovl_cut_arg)
-    if(EIDOS_SOURCE_TREE STREQUAL "game" AND EIDOS_GAME_CUT_LIST)
+    if(EIDOS_GAME_CUT_LIST)
         set(_ovl_cut_arg --cut-list ${EIDOS_GAME_CUT_LIST})
     endif()
     # sdk/ decides some names with `#if EIDOS_HEAP_MATCHED`.

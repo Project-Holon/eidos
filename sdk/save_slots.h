@@ -143,6 +143,9 @@ int  bw_slots_take_changed(void);
  * read again by the chip and loaded by the game, the menu's rows again.  1
  * when it loads.  On the game's thread. */
 int  bw_slots_added(int n);
+/* The same before a restart (sdk/mod_handoff.c): slot n is the one in force
+ * and the chip's file; the game reads it when it starts again.  1 done. */
+int  bw_slots_take(int n);
 
 #ifdef __cplusplus
 }

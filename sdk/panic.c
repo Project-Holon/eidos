@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "crash_log.h"
 #include "plat_crash.h"
 #include "port.h"
 
@@ -31,20 +32,17 @@ void bw_panic(const char *what, u32 address, const char *detail)
                  what != NULL ? what : "?", sep, detail != NULL ? detail : "");
     }
     fprintf(stderr, "%s\n", msg);
-    if (bw_plat_crash_installed()) {
-        /* A double-clicked game's console closes with it: the report goes
-         * to eidos_crash.log beside the game, as a crash's report does
-         * (sdk/plat_crash.c), the message and then the call chain below. */
-        fflush(stderr);
-        if (freopen("eidos_crash.log", "w", stderr) != NULL) {
-            fprintf(stderr, "%s\n", msg);
-        }
-    }
+    /* A double-clicked game has no console: the report goes to the
+     * profile's crashes/ as well, as a crash's report does (sdk/crash_log.h),
+     * the message and then the call chain below.  (In the 64-bit program
+     * the game has no folder of its own: the abort below is a trap, and the
+     * host writes the file with this message among the run's lines.) */
+    (void)bw_crash_log_begin(msg);
     bw_plat_crash_context_run();
     if (bw_plat_crash_installed()) {
         bw_plat_backtrace();
     }
-    fflush(stderr);
+    bw_crash_log_end();
 #ifdef _MSC_VER
     /* The MSVC runtime's abort() opens a modal "Debug Error!" dialog in a
      * debug build and asks Windows Error Reporting for a dump in any build.

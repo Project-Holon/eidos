@@ -15,7 +15,7 @@
  * GX_LoadOAM and GXS_LoadOAM (0x0207E684, 0x0207E708) copying 0x20 bytes
  * of the ARM9 table at 0x020A0810 to the main and sub OAM.  The address is
  * an integer argument, which tools/dsaddr.py leaves alone
- * (docs/dsaddr-residue.md lists both sites as needing a port answer), so the
+ * (docs/archive/dsaddr-residue.md lists both sites as needing a port answer), so the
  * callee read the DS address as a host pointer: the boot crashed there,
  * in the net initialisation's display reset (func_020370C8, reached from
  * func_0203CB34 after ov009's set-up).  The port answer is the DS address

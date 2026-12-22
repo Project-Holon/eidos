@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes sdk/preview_save.c: the save the style chooser's preview plays on.
 
-The preview (engine/ui/ui.c, the title menu's style chooser) shows the real
+The preview (engine/ui/core/, the title menu's style chooser) shows the real
 game on a save of its own.  That save is not a file: it is in the program,
 packed (raw DEFLATE, sdk/inflate.h), unpacked into memory when the preview
 starts and given to the backup chip from memory (sdk/arm7/fs.c,
