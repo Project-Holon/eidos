@@ -105,10 +105,10 @@ static void lag_step(BootRun *run)
     if (shots < 0) {
         shots = g_boot_shot_count != 0 || getenv("EIDOS_SHOT_EVERY") != NULL;
     }
-    run->lag_skip = !run->ff_skip && !shots && run->plat != NULL
+    run->must_show = shots || eidos_ui_script_draw();
+    run->lag_skip = !run->ff_skip && !run->must_show && run->plat != NULL
         && eidos_platform_lag_frames(run->plat) >= 2u && run->skipped < 3u
-        && (bw_io_read32(0x04000064u) & 0x80000000u) == 0u
-        && !eidos_ui_script_draw();
+        && (bw_io_read32(0x04000064u) & 0x80000000u) == 0u;
 }
 
 
@@ -300,7 +300,7 @@ void boot_frame(void *user)
         if (run->ff_skip) {
             run->skipped = 0;
         } else if (run->lag_skip
-                   || (eidos_platform_lag_frames(run->plat) >= 2u && run->skipped < 3u)) {
+                   || (!run->must_show && eidos_platform_lag_frames(run->plat) >= 2u && run->skipped < 3u)) {
             run->skipped++;
         } else {
             run->skipped = 0;
