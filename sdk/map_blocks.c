@@ -49,6 +49,7 @@
  *                                          coordinates in texels)
  *   t TEX  X Y Z S T CMD:WORD  (3 corners) a triangle comes to that shape; CMD:WORD is the corner's normal (21)
  *                                          or colour (20) command and its word, in hex
+ *                                          TEX#1 is the second shape with that texture, TEX#2 the third (x too)
  *   B X Y Z W H D                          the model's box (the game draws a block only when its box is in view)
  * A patch takes a block of no tiles too ("NG": a place walked on rails).
  */
@@ -923,6 +924,7 @@ static int build_patch(const char *s, u8 **out, u32 *out_size)
         char op, tex[18];
         BVtx c[3];
         int k, done_part = 0;
+        unsigned nth;                   /* the shapes with this texture to pass over ("TEX#1": the second) */
 
         while (*s == ' ' || *s == ';') {
             s++;
@@ -931,6 +933,7 @@ static int build_patch(const char *s, u8 **out, u32 *out_size)
             break;
         }
         op = *s++;
+        nth = 0;
         if (op == 'B') {
             for (k = 0; k < 6; k++) {
                 if (next_num(&s, &box[k]) != 0) {
@@ -943,6 +946,14 @@ static int build_patch(const char *s, u8 **out, u32 *out_size)
         if ((op != 'x' && op != 't') || next_word(&s, tex) != 0) {
             FAIL;
         }
+        {
+            char *hash = strchr(tex, '#');
+
+            if (hash != NULL) {
+                nth = (unsigned)strtoul(hash + 1, NULL, 10);
+                *hash = '\0';
+            }
+        }
         for (k = 0; k < 3; k++) {
             if (next_corner(&s, &c[k], op == 't') != 0) {
                 FAIL;
@@ -953,6 +964,10 @@ static int build_patch(const char *s, u8 **out, u32 *out_size)
             unsigned n, rot;
 
             if (strcmp(src.tex[sh], tex) != 0) {
+                continue;
+            }
+            if (nth > 0u) {
+                nth--;
                 continue;
             }
             if (state[sh] == 0u) {

@@ -10,7 +10,7 @@ screens nothing changes.
 | A wider window | The overworld's window is 3 x 2 blocks, so the neighbouring map is loaded. The field's memory grows by the room of two blocks, taken at boot. |
 | Fills | An empty cell of the grid takes one of the game's own filler blocks (forest, sea), where that goes on with what the edge shows (`k_fills`). |
 | Built cells | Where no block of the game fits, a block is built from a recipe: copies of tile rectangles of the blocks beside it (`k_built`, `sdk/map_blocks.c`). |
-| Patched blocks | Where one of the game's own blocks ends its land just past the DS screen (Skyarrow Bridge's south stairs, issue #80), the block is loaded with triangles of its model taken out and put in (a patch recipe). Its walkable tiles stay the game's. |
+| Patched blocks | Where one of the game's own blocks ends its land just past the DS screen (Skyarrow Bridge's south stairs, issue #80), or its sky (Castelia City's harbour road), the block is loaded with triangles of its model taken out and put in (a patch recipe). Its walkable tiles stay the game's. |
 | Outside cells | A small map that is a grid of its own (Anville Town) gets two more slots and built blocks for the cells west and east of its grid (`k_outside`). |
 | A camera stop | At the Driftveil Drawbridge the map really ends: the camera stops at the edge instead (`k_stops`). |
 | Clouds | At the Pokémon League the map ends in the air: the sky past it gets the battles' cloud layer (`sdk/field_clouds.c`). |
@@ -31,7 +31,9 @@ triangle out, `t` puts one in, `B` sets the model's box (the game draws a block 
 Places are the model's own. Shapes without a change keep their bytes. `tools/map_edge_recipes_skyarrow.py`
 makes Skyarrow Bridge's two rows from the coast's rule (`sdk/map_edges_skyarrow.inc`): the coast north of the
 south stairs turns north-east 512 units further west, with its grass, bank, foam and tree columns, and the forest
-hill behind comes down to the new coast.
+hill behind comes down to the new coast. `tools/map_edge_recipes_castelia.py` carries the clouds and the haze of
+Castelia City's harbour road on past both ends (`sdk/map_edges_castelia.inc`). Where two shapes share a texture,
+`TEX#1` names the second.
 
 Rules the recipes keep, each learned from a fault seen in the game:
 
