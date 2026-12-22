@@ -99,6 +99,10 @@ static void build_net_rows(void)
     sui_add_row(ROW_NET_RELAY_PORT, 0, 0);
     sui_add_row(ROW_NET_CONTROL_PORT, 0, 0);
     sui_add_row(ROW_INJECT_MAX, 0, 0);
+    if (bw_mod_menu_manager()) {
+        /* (the launcher updates its own game) */
+        sui_add_row(ROW_OPTION, EIDOS_OPT_UPDATE_CHECK, 0);
+    }
     sui_add_row(ROW_NET_DEFAULTS, 0, 0);
 }
 

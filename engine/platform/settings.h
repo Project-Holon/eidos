@@ -147,6 +147,10 @@ enum {
 #endif
     EIDOS_OPT_EXTRAS_EV_IV,         /* 0 off, 1 on: EV/IV pages and nature
                                        stat/delta indicators in Summary */
+    EIDOS_OPT_UPDATE_CHECK,         /* 0 off, 1 on (the default): a game no
+                                       launcher manages asks once a run
+                                       whether a newer eidos is out
+                                       (sdk/update_check.h)                */
     /* The game's own five options (the Game tab of the settings opened from
      * inside the game).  They are the save's, not settings.ini's: the model
      * holds no value for them, eidos_settings_get and _set go to the save's

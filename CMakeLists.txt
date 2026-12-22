@@ -631,6 +631,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/net_https.c        # a file from an https address (the mods index, packages)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/json_read.c        # a small JSON reader (the mods index)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/sha256.c           # SHA-256, for a downloaded package's check
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/update_check.c     # whether a newer eidos is out
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_catalog.c      # the mods index: the list, the install, the removal
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_slots.c       # several single-player saves
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_games.c       # the saves the Multiplayer screen made
@@ -2270,6 +2271,12 @@ target_include_directories(test_mod_v7_host PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 target_link_libraries(test_mod_v7_host PRIVATE eidos)
 add_test(NAME test_mod_v7_host COMMAND test_mod_v7_host WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+# test_new_version: which releases count as newer (sdk/update_check.c).  (Windows takes a
+# 32-bit program with "update" in its name for an installer and asks for an administrator.)
+add_executable(test_new_version ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_new_version.c)
+target_include_directories(test_new_version PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_new_version PRIVATE eidos)
+add_test(NAME test_new_version COMMAND test_new_version)
 # The language-neutral API description (sdk/api/v7, tools/apigen.py): its
 # payload offsets compile against the headers, and the committed files are
 # the generator's current output.

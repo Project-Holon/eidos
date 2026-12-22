@@ -272,9 +272,18 @@ int title_prep_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int r
 extern int g_title_mods_open, g_title_mods_cur, g_title_mods_first, g_title_mods_cool;
 int title_mods_listed(u32 *idx, int *on);
 EidosUiRect title_mods_flag(EidosUiCtx *c, int hot, int on);
+void title_flag_draw(EidosUiCtx *c, EidosUiRect r, int hot, const char *head, const char *line);
 void title_mods_show(void);
 const char *title_mods_fit(const char *text, int width, int font, char *buf, size_t size);
 int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready);
+
+/* update.c */
+extern int g_title_upd_open;
+int title_upd_on(void);
+EidosUiRect title_upd_box(EidosUiCtx *c, int W, int H);
+void title_upd_flag(EidosUiCtx *c, int W, int H, int hot);
+void title_upd_show(void);
+int title_upd_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int ready);
 
 /* version.c */
 EidosUiRect title_ver_flag(EidosUiCtx *c, int W, int H, int hot);

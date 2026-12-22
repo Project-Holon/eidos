@@ -735,6 +735,9 @@ u64  eidos_platform_audio_frames(const EidosPlatform *p);
 void eidos_platform_queue_audio(EidosPlatform *p, const s16 *in, u32 frames);
 u32  eidos_platform_audio_queued(const EidosPlatform *p);
 
+/* A page in the system's browser: 0, or -1 when the system opened none. */
+int eidos_platform_open_url(const char *url);
+
 #ifdef __cplusplus
 }
 #endif

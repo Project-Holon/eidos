@@ -97,6 +97,15 @@ A game no launcher manages: every start that is not given a profile folder
 own. It offers what the launcher otherwise does: the mod manager below and
 the other version of the game.
 
+**New versions** (`sdk/update_check.h`). When the title menu first shows, the
+game reads the version number of the latest GitHub release (`latest.json`,
+the file the launcher's updater reads). It sends nothing about the player. If
+that version is newer, the menu shows an UPDATE flag beside MODS, and the flag
+or L opens a window with a button for the download page (on a console, which
+has no browser, the window only says that the version is out). Nothing is downloaded or installed. With no answer nothing shows.
+`Settings > Network > Check for updates` turns it off. A game the launcher
+started does not ask.
+
 - **The two game profiles** (`install/profiles.h`). A standalone game with
   no folder of its own plays Black from `profiles/Black` and White from
   `profiles/White` in the user folder: the launcher's own two. Each has its
