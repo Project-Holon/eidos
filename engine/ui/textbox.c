@@ -357,10 +357,12 @@ void ui_letters_dump(const void *bmp, const char *path)
 /* ------------------------------------------------------------------ */
 
 /* How far (x, y) lies inside the line through a and b, on the side of
- * the point o (pixels; negative outside). */
+ * the point o (pixels; negative outside).  Counted along the row for a
+ * steep line and along the column for a flat one, so the places 0 to 1 in
+ * are one pixel on every step of the line: a line of one even thickness. */
 static float side_in(float ax, float ay, float bx, float by, float ox, float oy, float x, float y)
 {
-    float nx = ay - by, ny = bx - ax, len = sqrtf(nx * nx + ny * ny);
+    float nx = ay - by, ny = bx - ax, len = fmaxf(fabsf(nx), fabsf(ny));
     float d;
 
     if (len <= 0.0f) {
@@ -370,13 +372,17 @@ static float side_in(float ax, float ay, float bx, float by, float ox, float oy,
     return nx * (ox - ax) + ny * (oy - ay) < 0.0f ? -d : d;
 }
 
+#define TAIL_RIM 2                      /* lines in a box's border (every theme's: at most two) */
+
 /* The game's balloon tail (TALKMSGWIN_DrawBalloonShape): a triangle from
  * two base points (a, b) on the box to the point the game aims it at (t).
- * Its two long sides take the box's edge colour; inside the box (bx, by,
- * bw, bh) it is the box's fill, so box and tail are one shape (the game's
- * frame has a notch there). */
+ * The box's border goes on along its two long sides, line by line, and
+ * opens where the tail leaves, so box and tail are one shape (the game's
+ * frame has a notch there); of the box itself (bx, by, bw, bh) only that
+ * opening is painted.  rim: the colours of the border's two lines from the
+ * outside in, then of the paper beside them. */
 static void tail(EidosUiCtx *c, int bx, int by, int bw, int bh, float ax, float ay,
-                 float b2x, float b2y, float tx, float ty, u32 fill, u32 edge)
+                 float b2x, float b2y, float tx, float ty, const u32 rim[TAIL_RIM + 1])
 {
     int x0 = (int)floorf(fminf(fminf(ax, b2x), tx)), x1 = (int)ceilf(fmaxf(fmaxf(ax, b2x), tx));
     int y0 = (int)floorf(fminf(fminf(ay, b2y), ty)), y1 = (int)ceilf(fmaxf(fmaxf(ay, b2y), ty));
@@ -395,11 +401,16 @@ static void tail(EidosUiCtx *c, int bx, int by, int bw, int bh, float ax, float 
                 float da = side_in(ax, ay, tx, ty, b2x, b2y, px, py);
                 float db = side_in(b2x, b2y, tx, ty, ax, ay, px, py);
                 float dc = side_in(ax, ay, b2x, b2y, tx, ty, px, py);
-                int in_box = x >= bx && x < bx + bw && y >= by && y < by + bh;
+                const float in = da < db ? da : db;             /* from the nearer long side */
+                const int line = in < 1.0f ? 0 : in < 2.0f ? 1 : TAIL_RIM;
 
-                if (da >= -0.5f && db >= -0.5f && dc >= -0.5f) {
-                    has = 1;
-                    col = in_box || (da >= 1.0f && db >= 1.0f) ? fill : edge;
+                if (in >= 0.0f && dc >= 0.0f) {
+                    const int dx = x - bx < bx + bw - 1 - x ? x - bx : bx + bw - 1 - x;
+                    const int dy = y - by < by + bh - 1 - y ? y - by : by + bh - 1 - y;
+                    const int deep = dx < dy ? dx : dy;         /* how deep in the box (< 0: outside it) */
+
+                    has = deep < 0 || (deep < TAIL_RIM && line > deep);
+                    col = rim[line];
                 }
             }
             if (run >= 0 && (!has || col != run_col)) {
@@ -410,6 +421,25 @@ static void tail(EidosUiCtx *c, int bx, int by, int bw, int bh, float ax, float 
                 run = x;
                 run_col = col;
             }
+        }
+    }
+}
+
+/* The box's border as it was just drawn, read from the picture at the middle of the tail's base (mx, my) inwards
+ * from the side it leaves: whatever a theme draws its box with, the tail continues it. */
+static void tail_rim(const EidosUiCtx *c, int side, int x, int y, int w, int h, int mx, int my,
+                     u32 rim[TAIL_RIM + 1])
+{
+    int i;
+
+    for (i = 0; i <= TAIL_RIM; i++) {
+        int px = c->ox + (side == 3 ? x + i : side == 4 ? x + w - 1 - i : mx);
+        int py = c->oy + (side == 3 || side == 4 ? my : side == 1 || side == 5 || side == 6 ? y + i : y + h - 1 - i);
+
+        if (px >= 0 && py >= 0 && px < c->canvas->w && py < c->canvas->h) {
+            const u8 *p = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)px) * 4u;
+
+            rim[i] = UI_RAW(((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2]);
         }
     }
 }
@@ -549,7 +579,10 @@ static void textbox_draw(EidosUiCtx *c, int kind, int x, int y, int w, const voi
 
         if (tail_base(tail_side, x, y, w, h, &ax, &ay, &bx, &by)
             && !(tail_x >= x && tail_x < x + w && tail_y >= y && tail_y < y + h)) {
-            tail(c, x, y, w, h, ax, ay, bx, by, (float)tail_x, (float)tail_y, fill, edge);
+            u32 rim[TAIL_RIM + 1] = { edge, fill, fill };
+
+            tail_rim(c, tail_side, x, y, w, h, (int)((ax + bx) * 0.5f), (int)((ay + by) * 0.5f), rim);
+            tail(c, x, y, w, h, ax, ay, bx, by, (float)tail_x, (float)tail_y, rim);
         }
     }
     if (kind == UI_TEXTBOX_SYSTEM && !themed) {
