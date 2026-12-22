@@ -127,6 +127,7 @@ typedef struct BdFragmentUniforms {
 #define PKG_XLU   0x1u          /* the translucent stencil rule, no ID write */
 #define PKG_DEQ   0x2u          /* the depth test passes equal              */
 #define PKG_DW    0x4u          /* the depth is written                     */
+#define PKG_OWN   0x8u          /* the shader writes none (gpu_own_depth)   */
 /* the backdrop's: */
 #define PKB_CULL  0x3u          /* 0 none, 1 back, 2 front                  */
 #define PKB_BLEND 0x4u          /* the see-through pass                     */
@@ -176,7 +177,7 @@ static SDL_GPUGraphicsPipeline *make_game(SdlGpu *s, Uint32 k)
     at[1].location = 1; at[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2; at[1].offset = 16;
     at[2].location = 2; at[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3; at[2].offset = 24;
     ci.vertex_shader = s->vs_g3d;
-    ci.fragment_shader = s->fs_g3d;
+    ci.fragment_shader = (k & PKG_OWN) && s->fs_g3d_own != NULL ? s->fs_g3d_own : s->fs_g3d;
     ci.vertex_input_state.vertex_buffer_descriptions = &vb;
     ci.vertex_input_state.num_vertex_buffers = 1;
     ci.vertex_input_state.vertex_attributes = at;
@@ -1119,12 +1120,12 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
 
 static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
                      const G3dSnapshot *snap, const GpuRun *d, unsigned first, unsigned verts,
-                     G3dUniforms *u)
+                     G3dUniforms *u, Uint32 own)
 {
     Uint8 xid = (Uint8)(0x40 | d->id);
     int uid = 0x80 | (d->fog ? 0x40 : 0) | d->id;
     SDL_GPUTextureSamplerBinding tb[2];
-    Uint32 deq = d->deq ? PKG_DEQ : 0u;
+    Uint32 deq = (d->deq ? PKG_DEQ : 0u) | own;     /* (own: PKG_OWN or 0, the same for the whole frame) */
     int capon = 0;
 
     u->a[0] = d->mode;
@@ -1411,13 +1412,15 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         vb.buffer = s->vbuf.buf;
         vb.offset = 0;
         SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
+        const Uint32 own = gpu_own_depth(snap, backdrop) ? PKG_OWN : 0u;
+
         gpu_runs_begin(&runs, snap, backdrop, NULL, 0);
         while ((kind = gpu_runs_next(&runs)) != GPU_RUNS_END) {
             if (kind == GPU_RUNS_LEAVES) {
                 bd_draw(s, cmd, pass, &snap->backdrop, runs.pass, w, h, cdepth);
                 SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
             } else {
-                draw_run(s, cmd, pass, snap, &runs.run, runs.first, runs.verts, &u);
+                draw_run(s, cmd, pass, snap, &runs.run, runs.first, runs.verts, &u, own);
             }
         }
         gpu_slow("3D pass: the game's polygons", &t_slow_v);
@@ -1711,6 +1714,7 @@ int sg3d_init(SdlGpu *s)
     }
     s->vs_g3d = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_VERTEX, g3d_vs, G3D_VS);
     s->fs_g3d = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, g3d_fs, G3D_FS);
+    s->fs_g3d_own = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, g3d_own_fs, G3D_OWN_FS);
     s->vs_edge = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_VERTEX, edge_vs, EDGE_VS);
     s->fs_edge = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, edge_fs, EDGE_FS);
     s->fs_fog = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, fog_fs, FOG_FS);
@@ -1736,11 +1740,11 @@ int sg3d_init(SdlGpu *s)
         /* Every pipeline made now, at the start, not at its first draw:
          * made there they held the first field frame 56 to 78 ms and the
          * first battle's map 22 ms (Direct3D 12, 2026-12-05).  The game's
-         * 8 (translucent, depth equal, depth written) and the battle
-         * map's 24 (cull, see-through, stencil, no colour). */
+         * 16 (translucent, depth equal, depth written, the shader's
+         * depth or its own) and the battle map's 24 (cull, see-through, stencil, no colour). */
         Uint32 k;
 
-        for (k = 1u; k < 8u; k++) {
+        for (k = 1u; k < 16u; k++) {
             (void)pipe_get(s, PK_GAME | k);
         }
         for (k = 0u; s->vs_bd != NULL && s->fs_bd != NULL && k < 0x20u; k++) {
@@ -1779,6 +1783,7 @@ void sg3d_destroy(SdlGpu *s)
     if (s->p_dclear != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, s->p_dclear);
     if (s->vs_g3d != NULL) SDL_ReleaseGPUShader(s->dev, s->vs_g3d);
     if (s->fs_g3d != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_g3d);
+    if (s->fs_g3d_own != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_g3d_own);
     if (s->vs_edge != NULL) SDL_ReleaseGPUShader(s->dev, s->vs_edge);
     if (s->fs_edge != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_edge);
     if (s->fs_fog != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_fog);

@@ -199,6 +199,11 @@ typedef struct GpuRun {
     float sfog;                 /* the map's fog at the sprite's place (BmapScene.fog_sprites) */
 } GpuRun;
 
+/* 1 when every polygon of the frame has its own z as its depth, so the shader
+ * need not write one: no battle sprites, which stand at the depth of their
+ * place, and no w-buffer.  (backdrop: the frame draws the battle's map.) */
+int gpu_own_depth(const G3dSnapshot *s, int backdrop);
+
 enum { GPU_RUNS_END, GPU_RUNS_DRAW, GPU_RUNS_LEAVES };
 
 /* Consecutive polygons with the same state are one draw: the hardware's
@@ -219,6 +224,8 @@ typedef struct GpuRuns {
     /* its own */
     unsigned i, at, cur_first, cur_verts;
     GpuRun cur;
+    int leaf_moves;             /* a leaf is laid over or under a sprite this frame */
+    int drew;                   /* a polygon that is no sprite was drawn */
     int have, leaf_on, leaf_state, same_ok, seen;
     u32 same_attr, same_ti;
     s32 same_slot;

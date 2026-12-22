@@ -205,11 +205,13 @@ static const char *k_fs3 =
     "    /* (a battle sprite under the map's fog: the fog's colour, and how much of it) */\n"
     "    o = vec4(mix(vec3(col) / 255.0, u_sfog.rgb, u_sfog.a) * a, a);\n"
     "    o_id = uint(u_id);\n"
+    "#ifndef OWN_DEPTH_ONLY\n"
     "    /* (a sprite at the depth of its place: its cells keep their own order, each\n"
     "       cell's depth against the sprite's first cell's carried on at a twentieth) */\n"
     "    gl_FragDepth = (u_zover > 0.0) ? clamp(u_zover + (gl_FragCoord.z - u_zref) * 0.05, 0.0, 1.0)\n"
     "                 : (u_wbuf == 1) ? clamp((1.0 / gl_FragCoord.w) / 16777216.0, 0.0, 1.0)\n"
     "                                 : gl_FragCoord.z;\n"
+    "#endif\n"
     "}\n";
 
 /* Edge marking, over the frame just drawn (see the file comment).  A pixel
@@ -1847,6 +1849,87 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int what)
 #endif
 }
 
+/*
+ * The program of the game's polygons, twice.  A shader that writes the depth
+ * keeps the GPU from leaving out hidden pixels before it runs, so only the
+ * frames that need the write have it (g_p3[0]): one with battle sprites, which
+ * stand at the depth of their place, and a w-buffered one.  The others take
+ * g_p3[1], whose depth is the polygon's own, the same value.  One program a
+ * frame, so its polygons' depths are all made the same way.  With 4 samples a
+ * pixel the depth is then each sample's own, not the pixel's middle: the edges
+ * where two surfaces meet are blended.  g_p3[1].prog is 0 on the Vita (its one
+ * program writes no depth) and where it did not compile.
+ */
+#define P3D_UNIFORMS(X) \
+    X(u_mode, "u_mode") \
+    X(u_alpha5, "u_alpha5") \
+    X(u_tex3, "u_tex") \
+    X(u_texture, "u_texture") \
+    X(u_texsize3, "u_texsize") \
+    X(u_wrap, "u_wrap") \
+    X(u_range, "u_range") \
+    X(u_alpharef, "u_alpharef") \
+    X(u_toon, "u_toon") \
+    X(u_highlight, "u_highlight") \
+    X(u_toontab, "u_toontab") \
+    X(u_front, "u_front") \
+    X(u_back, "u_back") \
+    X(u_wbuf, "u_wbuf") \
+    X(u_zover, "u_zover") \
+    X(u_zref, "u_zref") \
+    X(u_sfog, "u_sfog") \
+    X(u_pass, "u_pass") \
+    X(u_id, "u_id") \
+    X(u_cap, "u_cap") \
+    X(u_captex, "u_captex") \
+    X(u_capoff, "u_capoff") \
+    X(u_capmap, "u_capmap") \
+    X(u_capsx, "u_capsx")
+
+typedef struct P3dProgram {
+    GLuint prog;
+#define P3D_FIELD(field, name) GLint field;
+    P3D_UNIFORMS(P3D_FIELD)
+#undef P3D_FIELD
+} P3dProgram;
+
+static P3dProgram g_p3[2];
+
+static void p3d_take(EidosGl *g, P3dProgram *p, GLuint prog)
+{
+    memset(p, 0, sizeof *p);
+    p->prog = prog;
+    if (prog != 0) {
+#define P3D_FIELD(field, name) p->field = g->glGetUniformLocation(prog, name);
+        P3D_UNIFORMS(P3D_FIELD)
+#undef P3D_FIELD
+    }
+}
+
+/* The program for a frame; own_depth: none of its polygons needs the write. */
+static void p3d_use(EidosGl *g, int own_depth)
+{
+    const P3dProgram *p = &g_p3[own_depth && g_p3[1].prog != 0 ? 1 : 0];
+
+    g->p3d = p->prog;
+#define P3D_FIELD(field, name) g->field = p->field;
+    P3D_UNIFORMS(P3D_FIELD)
+#undef P3D_FIELD
+}
+
+#if !defined(__vita__)
+/* k_fs3 with OWN_DEPTH_ONLY said after its version line. */
+static const char *p3d_own_depth_source(void)
+{
+    static const char k_say[] = "#define OWN_DEPTH_ONLY 1\n";
+    static char text[16384];
+    const char *rest = strchr(k_fs3, '\n') + 1;
+    const int n = snprintf(text, sizeof text, "%.*s%s%s", (int)(rest - k_fs3), k_fs3, k_say, rest);
+
+    return n > 0 && n < (int)sizeof text ? text : k_fs3;
+}
+#endif
+
 int eidos_gl3d_init(EidosGl *g)
 {
 #if defined(__vita__)
@@ -1854,39 +1937,15 @@ int eidos_gl3d_init(EidosGl *g)
 
     (void)k_vs3;
     (void)k_fs3;
-    g->p3d = eidos_gl_compile_es2(g, k_vs3_es2, k_fs3_es2, k_attribs, 3u);
+    p3d_take(g, &g_p3[0], eidos_gl_compile_es2(g, k_vs3_es2, k_fs3_es2, k_attribs, 3u));
 #else
-    g->p3d = eidos_gl_compile_program(g, k_vs3, k_fs3);
+    p3d_take(g, &g_p3[0], eidos_gl_compile_program(g, k_vs3, k_fs3));
+    p3d_take(g, &g_p3[1], eidos_gl_compile_program(g, k_vs3, p3d_own_depth_source()));
 #endif
-    if (g->p3d == 0) {
+    if (g_p3[0].prog == 0) {
         return -1;
     }
-#define LOC(field, name) g->field = g->glGetUniformLocation(g->p3d, name)
-    LOC(u_mode, "u_mode");
-    LOC(u_alpha5, "u_alpha5");
-    LOC(u_tex3, "u_tex");
-    LOC(u_texture, "u_texture");
-    LOC(u_texsize3, "u_texsize");
-    LOC(u_wrap, "u_wrap");
-    LOC(u_range, "u_range");
-    LOC(u_alpharef, "u_alpharef");
-    LOC(u_toon, "u_toon");
-    LOC(u_highlight, "u_highlight");
-    LOC(u_toontab, "u_toontab");
-    LOC(u_front, "u_front");
-    LOC(u_back, "u_back");
-    LOC(u_wbuf, "u_wbuf");
-    LOC(u_zover, "u_zover");
-    LOC(u_zref, "u_zref");
-    LOC(u_sfog, "u_sfog");
-    LOC(u_pass, "u_pass");
-    LOC(u_id, "u_id");
-    LOC(u_cap, "u_cap");
-    LOC(u_captex, "u_captex");
-    LOC(u_capoff, "u_capoff");
-    LOC(u_capmap, "u_capmap");
-    LOC(u_capsx, "u_capsx");
-#undef LOC
+    p3d_use(g, 0);
 #if defined(__vita__)
     /* No polygon ID target, so neither pass that reads it; no backdrop
      * program yet.  A frame with the DS's edge marking on is still drawn
@@ -2045,8 +2104,16 @@ void eidos_gl3d_destroy(EidosGl *g)
         g->glDeleteVertexArrays(1, &g->vao3);
         g->glDeleteVertexArrays(1, &g->vao3n);
     }
-    if (g->p3d != 0) {
-        g->glDeleteProgram(g->p3d);
+    {
+        unsigned k;
+
+        for (k = 0; k < 2u; k++) {
+            if (g_p3[k].prog != 0) {
+                g->glDeleteProgram(g_p3[k].prog);
+            }
+        }
+        memset(g_p3, 0, sizeof g_p3);
+        g->p3d = 0;
     }
     if (g->pedge != 0) {
         g->glDeleteProgram(g->pedge);
@@ -3060,6 +3127,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         }
 #endif
 
+        p3d_use(g, gpu_own_depth(s, backdrop));
         g->glUseProgram(g->p3d);
 #if !defined(__vita__)
         g->glUniform1i(g->u_range, range);

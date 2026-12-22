@@ -644,6 +644,11 @@ int gpu_poly_drawn(const G3dPoly *p)
            && G3D_ATTR_MODE(attr) != G3D_POLY_MODE_SHADOW;
 }
 
+int gpu_own_depth(const G3dSnapshot *s, int backdrop)
+{
+    return !s->wbuffer && !(backdrop && s->backdrop.n_poke > 0);
+}
+
 void gpu_runs_begin(GpuRuns *q, const G3dSnapshot *s, int backdrop, const u8 *verts_of, int own_depth)
 {
     const G3dBackdrop *b = &s->backdrop;
@@ -656,6 +661,12 @@ void gpu_runs_begin(GpuRuns *q, const G3dSnapshot *s, int backdrop, const u8 *ve
     q->own_depth = own_depth;
     /* (the spot editor's views, front_only, take the rule in a pass of their own) */
     q->leaf_on = q->backdrop && bmap_leaf_rule() && !b->front_only && sc != NULL && sc->n_leaf > 0u && sc->leaf != NULL;
+    if (q->leaf_on) {
+        BdView v;
+
+        bd_view(&v, b, NULL, BD_LEAVES, 0);     /* (the plan is kept for the pass itself) */
+        q->leaf_moves = v.n_leaf > 0u;
+    }
     /* (no backdrop sprites, whose polygons take more state than the three below) */
     q->same_ok = !q->backdrop;
     if (q->backdrop) {
@@ -757,6 +768,14 @@ int gpu_runs_next(GpuRuns *q)
         }
         if (q->backdrop) {
             k = bd_sprite_of(&s->backdrop, p);
+            if (q->leaf_on && !q->leaf_moves && (q->leaf_state == 1 || (k >= 0 && !q->drew))) {
+                /* No leaf moves: the pass would lay the solid map's depth
+                 * again as it is, and the one after the sprites would lay
+                 * nothing.  (A polygon of the game before its first sprite
+                 * wrote depth the pass takes away, so then it runs.) */
+                q->leaf_on = 0;
+            }
+            q->drew |= k < 0;
             if (q->leaf_on && ((k >= 0 && q->leaf_state == 0) || (k < 0 && q->leaf_state == 1))) {
                 /* the game's first sprite, or the first polygon after them */
                 if (q->seen) {

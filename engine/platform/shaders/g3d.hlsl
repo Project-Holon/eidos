@@ -62,7 +62,9 @@ struct FSOut
     float4 color : SV_Target0;
     float id : SV_Target1;
     float depth : SV_Target2;
+#ifndef OWN_DEPTH_ONLY
     float z : SV_Depth;
+#endif
 };
 
 int wrapc(int v, int size, int rep, int flip)
@@ -133,10 +135,14 @@ FSOut fs_main(VSOut i, bool front : SV_IsFrontFace)
     float al = float(a5) / 31.0;
     o.color = float4(lerp(float3(colr) / 255.0, sfog.rgb, sfog.a) * al, al);
     o.id = float(b.w) / 255.0;
+#ifdef OWN_DEPTH_ONLY
+    o.depth = i.pos.z;      // (g3d_own.hlsl: the depth is the polygon's own, and no shader writes it)
+#else
     // (a sprite at the depth of its place: its cells keep their own order, each cell's depth against the sprite's
     // first cell's carried on at a twentieth)
     o.z = e.x > 0.0 ? clamp(e.x + (i.pos.z - e.y) * 0.05, 0.0, 1.0)
         : d.x == 1 ? clamp(i.cw / 16777216.0, 0.0, 1.0) : i.pos.z;
     o.depth = o.z;
+#endif
     return o;
 }
