@@ -388,7 +388,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
         p[3] = 255;
     }
     memcpy(map + obj_off, f->obj, PIC_BYTES);
-    if (f->l3_on && !g3) {
+    if (f->l3_on && !g3 && !from2d) {     /* (the world's screens take a set colour for the 3D: g3m 3 to 5) */
         memcpy(map + l3_off, f->l3, PIC_BYTES);
     }
     for (i = 0; i < 4; i++) {
@@ -419,7 +419,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
     t->vram_gen[vi] = f->bgv_gen;
     up(cp, t->stage, pal_off, t->pal, 0, 0, 256, 18, 256);
     up(cp, t->stage, obj_off, t->obj, 0, 0, 256, 192, 256);
-    if (f->l3_on && !g3) {
+    if (f->l3_on && !g3 && !from2d) {
         up(cp, t->stage, l3_off, t->l3, 0, 0, 256, 192, 256);
     }
     for (i = 0; i < 4; i++) {
@@ -519,8 +519,8 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
         }
         pass(s, cmd, tb, v, 2, s->screen[to_screen].tex, ow, oh);
     }
-    /* and back to the CPU without waiting (sg2d_pixels) */
-    if (t->dl[to_screen] == NULL) {
+    /* and back to the CPU without waiting (sg2d_pixels), when something reads it */
+    if (t->dl[to_screen] == NULL && !f->unread) {
         t->dl[to_screen] = download_buffer(s);
     }
     if (t->dl_fence[to_screen] != NULL) {
@@ -529,7 +529,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
         t->dl_fence[to_screen] = NULL;
     }
     t->dl_full[to_screen] = 0;
-    if (t->dl[to_screen] != NULL) {
+    if (t->dl[to_screen] != NULL && !f->unread) {
         download(cmd, first, t->dl[to_screen]);
     }
     if (from2d) {
@@ -560,7 +560,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
             s->has_side = 1;
         }
     }
-    if (t->dl[to_screen] != NULL) {
+    if (t->dl[to_screen] != NULL && !f->unread) {
         t->dl_fence[to_screen] = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
         t->dl_full[to_screen] = t->dl_fence[to_screen] != NULL;
     } else {

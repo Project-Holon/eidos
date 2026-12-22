@@ -687,10 +687,21 @@ void boot_render(void *user, u8 *top, u8 *bottom)
                 /* (the lower screen under the two-screen layouts' gimmick control is the CPU's:
                  * boot_ds_gimmick_paint) */
                 unsigned long long ts = bw_clock_ns();
+                /* shown, and read by nobody (the interface's last frame says): its pixels stay on the GPU, and a
+                 * reader that comes has them made (boot_screen_make) */
+                const int unread = run->remake && g2d_gpu_cpu_skipped(slot)
+                                   && ((u32)eidos_ui_screens_read() & (1u << f->screen)) == 0u
+                                   && !(f->screen == 0 && boot_flash_on());
 
+                g2d_gpu_unread(slot, unread);
                 (void)eidos_platform_gpu2d_show(run->plat, f, f->screen);
                 boot_slow_log("a 2D screen shown by the GPU", &ts);
-                if (g2d_gpu_cpu_skipped(slot)) {
+                if (unread) {
+                    run->stale |= 1u << f->screen;
+                    if (f->screen == 0) {
+                        top_fresh = 0;
+                    }
+                } else if (g2d_gpu_cpu_skipped(slot)) {
                     /* the readers of the pixels (the one-screen interface,
                      * the held screens) get the GPU's, a frame late; none
                      * when the last frame was not shown (fast forward) */
@@ -699,6 +710,9 @@ void boot_render(void *user, u8 *top, u8 *bottom)
 
                     boot_slow_log("a 2D screen's pixels read back from the GPU", &ts);
 
+                    if (!got && run->remake) {
+                        run->stale |= 1u << f->screen;      /* (the first frame read again: none on its way) */
+                    }
                     if (f->screen == 0) {
                         top_fresh = got;
                     }

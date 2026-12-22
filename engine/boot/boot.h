@@ -175,6 +175,7 @@ typedef struct BootRun {
     u64 ff_shown_ns;   /* fast forward: when a frame was last shown      */
     int ff_skip;       /* fast forward: this frame is neither drawn nor shown */
     int lag_skip;      /* badly behind: this frame is neither drawn nor shown */
+    int remake;        /* a DS screen marked stale is made again when something asks (boot_screen_make) */
     int must_show;     /* a test takes this frame's picture: it is shown, however late */
     u32 ff_since;      /* fast forward: frames since one was shown        */
     u64 audio_rem;     /* the output-frame remainder, in clock units     */

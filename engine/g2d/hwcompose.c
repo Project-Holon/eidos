@@ -1763,6 +1763,13 @@ int g2d_gpu_cpu_skipped(int slot)
     return (slot == 0 || slot == 1) && g_gpu_skipped[slot];
 }
 
+void g2d_gpu_unread(int slot, int on)
+{
+    if (slot == 0 || slot == 1) {
+        g_gpu_frames[slot].unread = on != 0;
+    }
+}
+
 void g2d_gpu_export(int on)
 {
     g_gpu_export = on;

@@ -97,11 +97,13 @@ u32 boot_screens_needed(BootRun *run, u32 n, int gpu_check)
     int main_screen = (bw_io_read16(0x04000304u) & 0x8000u) != 0 ? 0 : 1, only = -1;
 
     run->only3d = 0;
+    run->remake = 0;
     if (boot_screens_both() || gpu_check || n != 1u || run->plat == NULL || !eidos_ui_enabled() || !eidos_platform_world_active(run->plat)
         || !eidos_platform_gpu3d(run->plat)) {
         return 3u;
     }
     g_screen_run = run;
+    run->remake = 1;
     eidos_ui_set_screen_maker(boot_screen_make);
     snap = g3d_hw_snapshot();
     if (snap != NULL && snap->unsupported == 0u && run->gpu3d_ok && !run->gpu_real
