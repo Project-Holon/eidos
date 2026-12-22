@@ -49,6 +49,12 @@ u8 gpu_c5to8(u32 v);
 /* What a snapshot texture holds, for the upload cache: FNV-1a over its size
  * and texels (0 is kept for "nothing uploaded"). */
 unsigned gpu_tex_key(const G3dSnapTex *t);
+/* The slot whose texture on the GPU is snapshot texture i's (its key is not slot i's), or n: the renderers swap the
+ * two.  A frame's textures are in the order they are first drawn, so one that comes or goes (a person walking into
+ * view) moves all the ones after it by a slot, and each was sent again.  Every texture that is on the GPU is moved
+ * to its slot before a new one is sent: sent at once, the new one would take the place of one still wanted.  A slot
+ * past the frame's own still holds an older texture, which is found here when it comes back. */
+unsigned gpu_tex_find(const unsigned *keys, unsigned n, const G3dSnapshot *s, unsigned i);
 
 /* ------------------------------------------------------------------ */
 /* The map's see-through parts                                         */

@@ -2881,6 +2881,20 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
      * from can make the driver wait for that draw. */
     if (!g->tex_serial_valid || g->tex_serial != s->serial) {
         for (i = 0; i < s->n_tex; i++) {
+            unsigned at;
+
+            if (g->gtex_key[i] != gpu_tex_key(&s->tex[i]) &&
+                (at = gpu_tex_find(g->gtex_key, g->n_gtex, s, i)) < g->n_gtex) {
+                const GLuint name = g->gtex[i];
+                const unsigned key = g->gtex_key[i];
+
+                g->gtex[i] = g->gtex[at];
+                g->gtex_key[i] = g->gtex_key[at];
+                g->gtex[at] = name;
+                g->gtex_key[at] = key;
+            }
+        }
+        for (i = 0; i < s->n_tex; i++) {
             unsigned key = gpu_tex_key(&s->tex[i]);
 
             if (g->gtex_key[i] == key && key != 0) {

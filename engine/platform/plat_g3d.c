@@ -67,6 +67,20 @@ unsigned gpu_tex_key(const G3dSnapTex *t)
     return h != 0 ? h : 1u;
 }
 
+unsigned gpu_tex_find(const unsigned *keys, unsigned n, const G3dSnapshot *s, unsigned i)
+{
+    const unsigned key = gpu_tex_key(&s->tex[i]);
+    unsigned j;
+
+    for (j = 0; j < n; j++) {
+        /* (a slot that holds its own texture keeps it: the frame can have the same one twice) */
+        if (keys[j] == key && j != i && !(j < s->n_tex && gpu_tex_key(&s->tex[j]) == key)) {
+            return j;
+        }
+    }
+    return n;
+}
+
 /* ------------------------------------------------------------------ */
 /* The map's see-through parts                                         */
 /* ------------------------------------------------------------------ */

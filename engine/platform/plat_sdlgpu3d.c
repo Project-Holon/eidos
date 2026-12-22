@@ -1032,6 +1032,25 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
         return 0;
     }
     for (i = 0; i < snap->n_tex; i++) {
+        unsigned from;
+
+        if (s->gtex_key[i] != gpu_tex_key(&snap->tex[i]) &&
+            (from = gpu_tex_find(s->gtex_key, s->n_gtex, snap, i)) < s->n_gtex) {
+            SDL_GPUTexture *tex = s->gtex[i];
+            const unsigned key = s->gtex_key[i];
+            const int tw = s->gtex_w[i], th = s->gtex_h[i];
+
+            s->gtex[i] = s->gtex[from];
+            s->gtex_key[i] = s->gtex_key[from];
+            s->gtex_w[i] = s->gtex_w[from];
+            s->gtex_h[i] = s->gtex_h[from];
+            s->gtex[from] = tex;
+            s->gtex_key[from] = key;
+            s->gtex_w[from] = tw;
+            s->gtex_h[from] = th;
+        }
+    }
+    for (i = 0; i < snap->n_tex; i++) {
         unsigned key = gpu_tex_key(&snap->tex[i]);
 
         if (s->gtex_key[i] == key && key != 0 && s->gtex[i] != NULL) {
