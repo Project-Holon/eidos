@@ -42,6 +42,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "plat_thread.h"
 #include "port.h"
 #include "vfs.h"
 
@@ -389,14 +390,161 @@ static unsigned make_copy(unsigned src)
 
 extern int eidos_map_blocks_build(const char *recipe, u8 **out, u32 *out_size);   /* sdk/map_blocks.c */
 
-/* A new member built from a recipe (sdk/map_blocks.c). */
-static unsigned make_built(const char *recipe)
+/*
+ * The overworld's built cells made ahead.  Its grid takes them all at once when the field first opens there, and
+ * the game stood still for as long as that took (17 blocks, about 80 ms on a fast PC).  So a thread beside the game
+ * builds them from the run's first frames in the one-screen layout on, while the logos show.  It only builds: the
+ * blocks become members on the game's thread, in the table's order, when the grid asks for them, so each has the
+ * index it always had.  A field that opens before the thread is through stops it after its current block and builds
+ * the others itself.
+ *
+ * The new members make the archive's merged image out of date, and the next open packs it again (18 MB read, 20 MB
+ * written: sdk/vfs_narc.c).  The thread does that open too, once the members are in.  Not on the Vita, where the
+ * title screen has no 20 MB to spare for it: there the field's first open does it.
+ *
+ * The host has one thread for such work and the battle's maps need it too, so it is given back as soon as the work
+ * is done (eidos_map_edges_ahead_frame, each frame).  The builder keeps its state in statics: every build on the
+ * game's thread waits for this one first (ahead_take).
+ * EIDOS_MAP_EDGES_NO_AHEAD=1 turns it off.
+ */
+#define BUILT_N (sizeof k_built / sizeof k_built[0])
+
+static struct {
+    BwThread *thread;
+    volatile int stop, done;
+    int tried;                          /* started in this run, or not to be */
+    int opening;                        /* the members are in: the thread opens the archive */
+    u8 *b[BUILT_N];                     /* built, and not taken yet */
+    u32 size[BUILT_N];
+} g_ahead;
+static unsigned g_built_block[BUILT_N];         /* each built cell's member (NO_BLOCK: it built nothing) */
+static unsigned char g_built_made[BUILT_N];
+
+static void ahead_main(void *arg)
+{
+    unsigned i;
+
+    (void)arg;
+    for (i = 0; i < BUILT_N && !g_ahead.stop; i++) {
+        if (k_built[i].matrix == 0u && !g_built_made[i] &&
+            eidos_map_blocks_build(k_built[i].recipe, &g_ahead.b[i], &g_ahead.size[i]) != 0) {
+            g_ahead.b[i] = NULL;        /* (the grid's own try says so) */
+        }
+    }
+    g_ahead.done = 1;
+}
+
+/* The archive with the new members, packed and left in the cache. */
+static void ahead_open(void *arg)
+{
+    BwArcFile arc;
+
+    (void)arg;
+    if (bw_arc_open(&arc, "a/0/0/8") == 0) {
+        bw_arc_close(&arc);
+    }
+    g_ahead.done = 1;
+}
+
+static void read_tests(void);
+static unsigned make_built(const char *recipe, int at);
+
+/* The blocks built, as members.  The test cells' come first, as they do when the field makes them. */
+static void ahead_members(void)
+{
+    unsigned i, n = 0;
+
+    read_tests();
+    for (i = 0; i < BUILT_N; i++) {
+        if (g_ahead.b[i] != NULL) {
+            g_built_block[i] = make_built(k_built[i].recipe, (int)i);
+            g_built_made[i] = 1;
+            n++;
+        }
+    }
+    if (n == 0u) {
+        return;
+    }
+    bw_vfs_flush_path("a/0/0/8");
+#if !defined(__vita__)
+    g_ahead.stop = g_ahead.done = 0;
+    g_ahead.opening = 1;
+    g_ahead.thread = bw_thread_start_beside(ahead_open, NULL);
+#endif
+}
+
+/* The thread's end, waited for. */
+void eidos_map_edges_ahead_wait(void)
+{
+    if (g_ahead.thread != NULL) {
+        bw_thread_join(g_ahead.thread);
+        g_ahead.thread = NULL;
+    }
+}
+
+/* Each frame of the game: 1 while the thread works.  Once it is through, it is given back.  `idle`: no other work
+ * has the thread, so the build may start (once a run, and in the one-screen layout only: no other shows the cells). */
+int eidos_map_edges_ahead_frame(int idle)
+{
+    if (g_ahead.thread != NULL && g_ahead.done) {
+        eidos_map_edges_ahead_wait();
+        if (!g_ahead.opening && !g_ahead.stop) {
+            ahead_members();
+        }
+    }
+    if (idle && !g_ahead.tried && on()) {
+        g_ahead.tried = 1;
+        if (bw_thread_beside() && getenv("EIDOS_MAP_EDGES_NO_AHEAD") == NULL) {
+            g_ahead.stop = g_ahead.done = 0;
+            g_ahead.thread = bw_thread_start_beside(ahead_main, NULL);
+        }
+    }
+    return g_ahead.thread != NULL;
+}
+
+/* The run starts and its mods are known (engine/boot/run.c).  Blocks of a run before this one are dropped: its mods
+ * may have been others. */
+void eidos_map_edges_ahead_reset(void)
+{
+    unsigned i;
+
+    g_ahead.stop = 1;
+    eidos_map_edges_ahead_wait();
+    for (i = 0; i < BUILT_N; i++) {
+        free(g_ahead.b[i]);
+        g_ahead.b[i] = NULL;
+    }
+    g_ahead.tried = g_ahead.opening = 0;
+}
+
+/* The block of k_built[at] when it was built ahead (the caller frees it), or NULL (also for a recipe of no such cell,
+ * at = -1).  The builder is free afterwards. */
+static u8 *ahead_take(int at, u32 *size)
 {
     u8 *b = NULL;
+
+    if (at >= 0 && k_built[at].matrix == 0u) {
+        g_ahead.stop = 1;               /* (the grid wants them all now: no waiting for a thread of low priority) */
+        g_ahead.tried = 1;              /* (and builds the others itself: nothing is left for the thread) */
+    }
+    eidos_map_edges_ahead_wait();
+    if (at >= 0) {
+        b = g_ahead.b[at];
+        *size = g_ahead.size[at];
+        g_ahead.b[at] = NULL;
+    }
+    return b;
+}
+
+/* A new member built from a recipe (sdk/map_blocks.c), k_built[at]'s or (-1) another. */
+static unsigned make_built(const char *recipe, int at)
+{
     u32 size = 0;
+    u8 *b = ahead_take(at, &size);
+    const int ahead = b != NULL;
     unsigned id;
 
-    if (eidos_map_blocks_build(recipe, &b, &size) != 0) {
+    if (!ahead && eidos_map_blocks_build(recipe, &b, &size) != 0) {
         if (trace()) {
             fprintf(stderr, "map edges: the recipe \"%s\" built nothing\n", recipe);
         }
@@ -409,7 +557,7 @@ static unsigned make_built(const char *recipe)
         free(b);
         return NO_BLOCK;
     }
-    id = make_member(b, size, "built");
+    id = make_member(b, size, ahead ? "built ahead" : "built");
     {
         /* EIDOS_MAP_BLOCKS_DUMP=DIR: each built block also as DIR/<member>.bin, to look at outside the game */
         const char *dir = getenv("EIDOS_MAP_BLOCKS_DUMP");
@@ -519,7 +667,7 @@ static void read_tests(void)
                 *u = ' ';
             }
         }
-        t->block = make_built(recipe);
+        t->block = make_built(recipe, -1);
         g_test_n++;
         s = end != NULL ? end + 1 : NULL;
     }
@@ -670,7 +818,7 @@ static void outside_collect(unsigned matrix, unsigned w, unsigned h, u32 file_ma
             }
             if (!g_tab_made[j]) {
                 g_tab_made[j] = 1;
-                g_tab_block[j] = make_built(k_outside[j].recipe);
+                g_tab_block[j] = make_built(k_outside[j].recipe, -1);
                 made = 1;
             }
             b = g_tab_block[j];
@@ -801,12 +949,14 @@ unsigned eidos_map_edges_outside(unsigned matrix, int *cx, int *cz, unsigned *bl
 /* The built cells of this grid (k_built), each built once.  A cell a test switch names is the test's. */
 static void built_inside(unsigned matrix, unsigned *grid, unsigned w, unsigned h)
 {
-    static unsigned block[sizeof k_built / sizeof k_built[0]];
-    static unsigned char made[sizeof k_built / sizeof k_built[0]];
     unsigned i, j;
     int made_now = 0;
 
-    for (i = 0; i < sizeof k_built / sizeof k_built[0]; i++) {
+    if (g_ahead.opening) {
+        eidos_map_edges_ahead_wait();   /* (the archive is nearly packed: a second pack would take longer) */
+    }
+
+    for (i = 0; i < BUILT_N; i++) {
         const BuiltCell *c = &k_built[i];
         unsigned at = c->cz * w + c->cx;
 
@@ -819,18 +969,18 @@ static void built_inside(unsigned matrix, unsigned *grid, unsigned w, unsigned h
         if (j < g_test_n || (!c->replace && grid[at] != NO_BLOCK)) {
             continue;
         }
-        if (!made[i]) {
-            block[i] = make_built(c->recipe);
-            made[i] = 1;
+        if (!g_built_made[i]) {
+            g_built_block[i] = make_built(c->recipe, (int)i);
+            g_built_made[i] = 1;
             made_now = 1;
         }
-        if (block[i] == NO_BLOCK) {
+        if (g_built_block[i] == NO_BLOCK) {
             continue;                   /* (not built: the cell stays as it is) */
         }
-        grid[at] = block[i];
+        grid[at] = g_built_block[i];
         if (trace()) {
             fprintf(stderr, "map edges: grid %u cell %u,%u %s built block %u\n", matrix, c->cx, c->cz,
-                    c->replace ? "replaced by" : "gets", block[i]);
+                    c->replace ? "replaced by" : "gets", g_built_block[i]);
         }
     }
     if (made_now) {

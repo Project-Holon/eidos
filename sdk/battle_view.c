@@ -1638,6 +1638,11 @@ typedef struct BvWarm {
 static BvWarm *g_warm;
 static unsigned g_warm_zone = 0xFFFFFFFFu;
 
+/* sdk/map_edges.c: the map blocks built ahead at the start of the run, on the same thread beside the game (one job
+ * at a time). */
+extern int eidos_map_edges_ahead_frame(int idle) WEAK;
+extern void eidos_map_edges_ahead_wait(void) WEAK;
+
 static void warm_main(void *arg)
 {
     BvWarm *w = (BvWarm *)arg;
@@ -1748,6 +1753,9 @@ void bw_battle_prepare_start(void)
         return;
     }
     warm_wait();                        /* (one build at a time) */
+    if (eidos_map_edges_ahead_wait != NULL) {
+        eidos_map_edges_ahead_wait();
+    }
     g_prep.done = g_prep.total = 0;
     g_prep.stop = g_prep.ended = 0;
     g_prep.state = 1;
@@ -1782,6 +1790,10 @@ void bw_battle_view_game_frame(void)
 {
     uintptr_t gs, fm, gd;
 
+    if (eidos_map_edges_ahead_frame != NULL &&
+        eidos_map_edges_ahead_frame(g_warm == NULL && g_job == NULL && g_prep.thread == NULL)) {
+        return;                         /* (the thread beside the game is taken: the next frame asks again) */
+    }
     if (&bw_dsref__GameSystemGlobal == NULL || bw_dsref__GameSystemGlobal == NULL || battle_on()) {
         return;
     }
@@ -2106,6 +2118,9 @@ static void battle_begin(uintptr_t eff)
     g_tree_seeded = 0;
     g_show = 0;                         /* (the map waits for the intro's first view) */
     g_begin_frame = bw_input_frame_number();
+    if (eidos_map_edges_ahead_wait != NULL) {
+        eidos_map_edges_ahead_wait();
+    }
     sprite_size_reset();
     j = (BvJob *)calloc(1, sizeof(*j));
     ok = j != NULL && read_place(setup, j) == 0;
