@@ -289,10 +289,6 @@ void boot_frame(void *user)
     shots_step(run);
 
     if (run->plat != NULL) {
-        if (!eidos_platform_pump(run->plat)) {
-            boot_mp_wait_saves(run);
-            boot_finish(0, "window closed");
-        }
         speed = eidos_platform_fast_forward(run->plat);
         eidos_ui_set_speed(speed);
         t_ph = eidos_prof_begin();
@@ -351,6 +347,14 @@ void boot_frame(void *user)
         t_ph = eidos_prof_begin();
         eidos_platform_wait_frame(run->plat);
         eidos_prof_end(EIDOS_PROF_WAIT, t_ph);
+        /* The window's events after the wait, just before the game's next
+         * step reads the keys: taken before it, a key pressed while the
+         * frame waited (most of a frame's time) reached the game a frame
+         * later. */
+        if (!eidos_platform_pump(run->plat)) {
+            boot_mp_wait_saves(run);
+            boot_finish(0, "window closed");
+        }
     }
     if (!audio_device) {
         boot_audio_silent(boot_audio_frames(run), speed);
