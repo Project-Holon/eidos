@@ -1774,6 +1774,45 @@ static int one_bind_target(EidosGl *g, int i, int w, int h)
     return 0;
 }
 
+/* Make the kept picture (g_one.frozen) the size of the window's world and bind it to draw the world into: -1 when the
+ * driver cannot, and the world is then drawn in the window and copied from it (one_world). */
+static int one_bind_kept(EidosGl *g, int w, int h)
+{
+    static int bad;
+
+    if (bad || g->glBlitFramebuffer == NULL) {
+        return -1;
+    }
+    if (g_one.fbo == 0) {
+        g->glGenFramebuffers(1, &g_one.fbo);
+        glGenTextures(2, g_one.btex);
+    }
+    if (g_one.frozen == 0) {
+        glGenTextures(1, &g_one.frozen);
+        g_one.fw = g_one.fh = 0;
+    }
+    if (g_one.fw != w || g_one.fh != h) {
+        g->glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, g_one.frozen);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        g_one.fw = w;
+        g_one.fh = h;
+        g_one.frozen_ok = 0;
+    }
+    g->glBindFramebuffer(GL_FRAMEBUFFER, g_one.fbo);
+    g->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_one.frozen, 0);
+    if (g->glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        bad = 1;
+        return -1;
+    }
+    return 0;
+}
+
 /* The two blur passes: target 0 (the world) to target 1 horizontally, then
  * target 1 to the window vertically, darkened.  The tap spacing follows the
  * window's height so the blur looks the same at any size. */
@@ -1817,6 +1856,7 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
     int blur = g_one.blur && g_one.progb != 0;
     int frozen = g_one.frozen_ok && g_one.fw == out_w && g_one.fh == out_h;
     int dark = g->bmode != 0 && g->bfac > 0.f;
+    int kept = 0;                       /* the world is drawn into the kept picture first */
 
     (void)dst;
     if ((g_one.hold || (!use_w && g_one.no_fade)) && !blur && frozen) {
@@ -1874,7 +1914,12 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
     if (use_w) {
         static const GLfloat sent[3] = { 84.f / 255.f, 168.f / 255.f, 52.f / 255.f };
 
-        glViewport(blur ? 0 : g_vp_x, blur ? 0 : g_vp_y, out_w, out_h);
+        /* The field's world is kept each frame for a later modal.  It is drawn into the kept picture and that is copied
+         * to the window: a copy taken from the window in the middle of its frame made a phone's GPU write the window
+         * out and read it back in before the interface was drawn over it. */
+        kept = !blur && g_one.keep && !g_one.under && !g_one.has_box && !(g_one.mix > 0 && frozen) &&
+               (!dark || g_one.no_fade) && one_bind_kept(g, out_w, out_h) == 0;
+        glViewport(blur || kept ? 0 : g_vp_x, blur || kept ? 0 : g_vp_y, out_w, out_h);
         if (g_one.has_box && !blur && !g_one.no_fade) {
             /* round a boxed world, the window takes the screen's backdrop as
              * the brightness has it (the clear is the whole window's) */
@@ -1908,14 +1953,14 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g->glUniform3fv(g_one.w_sent, 1, sent);
         g->glUniform1i(g_one.w_held, 4);
         GL_SWITCH(g, g_one.w_under, (g_one.under && frozen && g_one.frozen != 0) ? g_one.under : 0);
-        g->glUniform1f(g_one.w_vpy, (float)(blur ? 0 : g_vp_y));
-        g->glUniform1f(g_one.w_vpx, (float)(blur ? 0 : g_vp_x));
+        g->glUniform1f(g_one.w_vpy, (float)(blur || kept ? 0 : g_vp_y));
+        g->glUniform1f(g_one.w_vpx, (float)(blur || kept ? 0 : g_vp_x));
         g->glUniform1i(g_one.w_side, 5);
         GL_SWITCH(g, g_one.w_wide, g->side_want && g->has_side);
         g->glActiveTexture(GL_TEXTURE5);
         glBindTexture(GL_TEXTURE_2D, g->side_tex);
         g->glActiveTexture(GL_TEXTURE4);
-        glBindTexture(GL_TEXTURE_2D, g_one.frozen != 0 ? g_one.frozen : g->behind_tex);
+        glBindTexture(GL_TEXTURE_2D, g_one.frozen != 0 && !kept ? g_one.frozen : g->behind_tex);
         g->glActiveTexture(GL_TEXTURE3);
         glBindTexture(GL_TEXTURE_2D, g->zero_tex);
         g->glActiveTexture(GL_TEXTURE2);
@@ -1925,7 +1970,16 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g->glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, g->tex[s]);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-        if (g_one.mix > 0 && frozen && !blur && g->glBlendColor != NULL) {
+        if (kept) {
+            g->glBindFramebuffer(GL_READ_FRAMEBUFFER, g_one.fbo);
+            g->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+            glClear(GL_COLOR_BUFFER_BIT);
+            g->glBlitFramebuffer(0, 0, out_w, out_h, g_vp_x, g_vp_y, g_vp_x + out_w, g_vp_y + out_h,
+                                 GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(g_vp_x, g_vp_y, out_w, out_h);
+            g_one.frozen_ok = 1;
+        } else if (g_one.mix > 0 && frozen && !blur && g->glBlendColor != NULL) {
             /* a scene change blends the old picture out over the new
              * world: the kept wide picture at the game's weight */
             float a = g_one.mix >= 16 ? 1.f : (float)g_one.mix / 16.f;
