@@ -2496,6 +2496,8 @@ void __wrap_G3D_CAMERA_Reset(void *camera)
 #define MCSSW_SCALE  0xECu          /* VecFx32 scale                         */
 #define MCSSW_FLAGS 0x140u         /* bit 29: orthoBillboardFlag            */
 #define MCSSW_SHADOWSCALE 0x128u    /* VecFx32 shadowScale (the script's size) */
+#define MCSSW_SHADOWROT 0x178u      /* u16 shadowRotX: how far the shadow's sheet leans back */
+#define MCSSW_SHADOWOFS 0x17Cu      /* VecFx32 shadowOffset: the shadow's foot from the sprite's place */
 
 void __real_MCSS_Draw(void *sys);
 
@@ -2514,6 +2516,60 @@ static int sprite_pos(uintptr_t w)
         }
     }
     return -1;
+}
+
+static void draw_sized(void *sys);
+
+/*
+ * The sprites' shadows on the map, whichever way the sprites are drawn.  The game's numbers were made for its own
+ * empty ground:
+ *  - It lays a trainer's shadow a unit behind the trainer (MCSS_Add), which the battle's own camera hides.  An
+ *    intro's camera flies in from the side, close by: there that unit was a gap of a quarter of the trainer's height,
+ *    which closed as the camera turned, so the shadow slid over the floor.  It starts at the feet here.  (A Pokemon's
+ *    shadow keeps its place: the game has one for each species, and some fly.)
+ *  - A shadow's sheet rises by 5.6 degrees from the foot on, and its far end cut into what stands on the floor (the
+ *    rail of the stairs in the player's room).  It rises by 1.8 here: just enough to lie over the ground.
+ * The game's numbers are put back after the draw.
+ */
+#define SHADOW_ROT_X 0xC140u            /* (0xC000 is flat, the game's is 0xC400) */
+#define SHADOW_ROT_X_GAME 0xC400u
+
+void __wrap_MCSS_Draw(void *sys)
+{
+    const uintptr_t ms = (uintptr_t)sys, works = gptr_ok(ms) ? rd32(ms, MSYS_WORKS) : 0;
+    const int on = g_cur != NULL && gptr_ok(works) && bw_battle_view_active();
+    const int32_t max = on ? (int32_t)rd32(ms, MSYS_MAX) : 0, n = max > SPRITES_MAX ? SPRITES_MAX : max;
+    struct { int set; int32_t ofs; uint16_t rot; } keep[SPRITES_MAX];
+    int32_t i;
+
+    for (i = 0; i < n; i++) {
+        const uintptr_t w = rd32(works, 4u * (uint32_t)i);
+        const int pos = gptr_ok(w) ? sprite_pos(w) : -1;
+
+        keep[i].set = pos >= 0 && pos <= 13;
+        if (keep[i].set) {
+            const uint16_t rot = SHADOW_ROT_X;
+            const int32_t none = 0;
+
+            keep[i].ofs = (int32_t)rd32(w, MCSSW_SHADOWOFS + 8u);
+            keep[i].rot = (uint16_t)rd16(w, MCSSW_SHADOWROT);
+            if (pos >= 8) {
+                memcpy((void *)(w + MCSSW_SHADOWOFS + 8u), &none, 4);
+            }
+            if (keep[i].rot == SHADOW_ROT_X_GAME) {
+                memcpy((void *)(w + MCSSW_SHADOWROT), &rot, 2);
+            }
+        }
+    }
+    draw_sized(sys);
+    for (i = 0; i < n; i++) {
+        const uintptr_t w = rd32(works, 4u * (uint32_t)i);
+
+        if (keep[i].set && gptr_ok(w)) {
+            memcpy((void *)(w + MCSSW_SHADOWOFS + 8u), &keep[i].ofs, 4);
+            memcpy((void *)(w + MCSSW_SHADOWROT), &keep[i].rot, 2);
+        }
+    }
 }
 
 /* The battle draws its Pokemon and trainers flat (MCSS ortho billboards):
@@ -2537,7 +2593,7 @@ static int sprite_pos(uintptr_t w)
  * rest, bmap_rest_sprite) is taken out; a change with the camera still is
  * the script's own (a withdraw, a faint, a pop) and shows.  The scales are
  * put back after. */
-void __wrap_MCSS_Draw(void *sys)
+static void draw_sized(void *sys)
 {
     uintptr_t ms = (uintptr_t)sys, works, w;
     int32_t keep[SPRITES_MAX][2], keep_pos[SPRITES_MAX][3], v;
