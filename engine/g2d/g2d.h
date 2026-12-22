@@ -1159,6 +1159,12 @@ int g2d_hw_main_blended_over_3d(void);
  * (the one-screen text boxes, engine/ui/textbox.c; the place-name banner's
  * letters). 0 shows all. */
 void g2d_hw_hide_main_bgs(u32 mask);
+/* The main engine's text BG `bg` (0..3) has a map 512 pixels wide whose right
+ * half holds a column of the screen's height with nothing drawn: its picture
+ * is one DS screen wide (some with a few pixels more for a shake), and past
+ * the screen's sides there is none.  From the registers and VRAM as they are
+ * now. */
+int g2d_hw_main_bg_one_screen(u32 bg);
 /* The next main-engine compose at DS size over a 3D layer also writes
  * `out` (256 x 192 RGBA8): the screen as g2d_hw_main_graphics_dsmem gives
  * it over an opaque black 3D layer, from the same pass.  NULL cancels.

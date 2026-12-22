@@ -6,6 +6,7 @@
 
 extern int bw_anim_effect_bg_shown(void) __attribute__((weak));     /* sdk/move_anims.c */
 extern void g2d_hw_hide_main_bgs(u32 mask) __attribute__((weak));
+extern int g2d_hw_main_bg_one_screen(u32 bg) __attribute__((weak));
 
 /*
  * A move's effect background (BG3 with an a/0/9/5 picture, the effect VM's
@@ -16,7 +17,14 @@ static void effect_background_view(EidosUiView *view)
 {
     if (bw_anim_effect_bg_shown != NULL && bw_anim_effect_bg_shown() && g2d_hw_hide_main_bgs != NULL) {
         view->hide_2d = 0;
-        view->wide_bg = 1;      /* BG3's map continues past the DS screen */
+        /* 15 of the game's 43 pictures go on round their map, 512 pixels wide: they continue past the DS screen.
+         * The other 28 (the bursts and most patterns) are one screen wide, and left black sides: those are drawn
+         * larger, to the window's width. */
+        if (g2d_hw_main_bg_one_screen != NULL && g2d_hw_main_bg_one_screen(3)) {
+            view->cover_2d = 1;
+        } else {
+            view->wide_bg = 1;
+        }
         g2d_hw_hide_main_bgs(0x2u | 0x4u | 0x10u);
     }
 }

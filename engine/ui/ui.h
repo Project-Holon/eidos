@@ -134,6 +134,11 @@ typedef struct EidosUiView {
                                move's effect background in BG3) continue
                                past the DS screen's left and right edges, as
                                their maps wrap, instead of the 3D's ground */
+    int cover_2d;           /* non-zero: the world screen's 2D is drawn
+                               larger, so that the DS screen's width fills
+                               the window's (its top and bottom are cut): a
+                               move's effect background with nothing past
+                               the DS screen's sides                      */
     int dark;              /* how far the game has faded the world's
                                screen to black, 0..16 (filled by
                                eidos_ui_frame): the kept picture fades with

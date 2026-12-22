@@ -1650,6 +1650,15 @@ static void one_state(EidosPlatform *p, int ow, int oh)
         ds.y = wg.ds.y;
         ds.w = wg.ds.w;
         ds.h = wg.ds.h;
+        if (p->ui_view.cover_2d && !p->ui_view.hide_2d && ds.w > 0 && ds.w < ww) {
+            /* the 2D to the window's width, about the same middle (EidosUiView.cover_2d) */
+            const int h = (int)((long)ds.h * ww / ds.w);
+
+            ds.y -= (h - ds.h) / 2;
+            ds.h = h;
+            ds.x = 0;
+            ds.w = ww;
+        }
         eidos_gpu_one_set(p->gl, 1, world_active(p), world_screen(p),
                          &ds, p->ui_view.hide_2d, p->ui_view.blur,
                          (p->ui_view.no_fade ? 1 : 0) | (p->ui_view.hold_world ? 2 : 0) |

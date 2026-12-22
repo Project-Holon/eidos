@@ -2028,6 +2028,45 @@ void g2d_hw_hide_main_bgs(u32 mask)
     g_hide_main_bgs = mask & 0x1Fu;     /* BG0..BG3 and the OBJs */
 }
 
+int g2d_hw_main_bg_one_screen(u32 bg)
+{
+    G2dHwState hw;
+    u32 dispcnt, map, chr, tile_size, col, row, k;
+    u16 cnt;
+
+    g2d_hw_state_from_dsmem(&hw);
+    if (bg > 3u || hw.io == NULL) {
+        return 0;
+    }
+    dispcnt = bw_rd32(hw.io + REG_DISPCNT);
+    cnt = bw_rd16(hw.io + REG_BG0CNT + bg * 2u);
+    if ((cnt & 0x4000u) == 0u) {
+        return 0;                       /* (256 wide: it repeats past the sides, as the hardware wraps it) */
+    }
+    map = ((u32)(cnt >> 8) & 0x1Fu) * 0x800u + ((dispcnt >> 27) & 7u) * 0x10000u + 0x800u;    /* the right half */
+    chr = ((u32)(cnt >> 2) & 0xFu) * 0x4000u + ((dispcnt >> 24) & 7u) * 0x10000u;
+    tile_size = (cnt & 0x80u) != 0u ? 64u : 32u;
+    for (col = 0; col < 32u; col++) {
+        for (row = 0; row < 24u; row++) {
+            const u32 at = map + (row * 32u + col) * 2u;
+            const u8 *page = at / G2D_HW_PAGE_SIZE < G2D_HW_BG_PAGES ? hw.bg_page[0][at / G2D_HW_PAGE_SIZE] : NULL;
+            const u32 entry = page != NULL ? bw_rd16(page + at % G2D_HW_PAGE_SIZE) : 0u;
+            const u32 tile = chr + (entry & 0x3FFu) * tile_size;
+            const u8 *t = tile / G2D_HW_PAGE_SIZE < G2D_HW_BG_PAGES ? hw.bg_page[0][tile / G2D_HW_PAGE_SIZE] : NULL;
+
+            for (k = 0; t != NULL && k < tile_size && t[tile % G2D_HW_PAGE_SIZE + k] == 0u; k++) {
+            }
+            if (t != NULL && k < tile_size) {
+                break;                  /* (something is drawn in this column) */
+            }
+        }
+        if (row == 24u) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static u32 shown_dispcnt(const Engine *e, u32 dispcnt)
 {
     u32 hide = g_hide_main_bgs;
