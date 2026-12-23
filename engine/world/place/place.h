@@ -183,5 +183,6 @@ void bmap_topview_dump(const BmapScene *s, unsigned nd0, int gone, const float h
 void bmap_debug_ids(BmapScene *s);
 void bmap_debug_backs(BmapScene *s);
 void bmap_scene_dump(const BmapScene *s, const float hdr[6]);
+void bmap_sight_log(const BmapScene *s);
 
 #endif /* EIDOS_ENGINE_WORLD_PLACE_H */

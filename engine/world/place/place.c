@@ -651,6 +651,7 @@ void bmap_place_spec(BmapScene *s, const BmapPlaceSpec *sp0)
     }
     bmap_topview_dump(s, nd0, 1, research);
     trees_and_grass(s, grass, nd0, k);
+    bmap_sight_log(s);
     g_bmap_tmask = NULL;                     /* the scene's own (prep) */
     log_edges(s);
 }
