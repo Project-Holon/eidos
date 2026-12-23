@@ -257,3 +257,8 @@ engine/ui/recipe_input.c	NW_MSGWIN	ov194/namein_graphic_main.c	NameinGraphicWork
 engine/ui/recipe_input.c	NW_ARGS	ov194/namein_graphic_main.c	NameinGraphicWork	args
 engine/ui/recipe_input.c	NW_CALLBACK	ov194/namein_graphic_main.c	NameinGraphicWork	callback.fn
 engine/ui/battle/battle.h	GAUGE_SLOT_FLAGS	ov094/btlv_gauge.c	BtlvGaugeSlot	flags
+engine/ui/recipe_shop.c	ML_COUNT	arm9/bmp_menulist.c	struct BmpMenuList	count
+engine/ui/recipe_shop.c	ML_ROWS	arm9/bmp_menulist.c	struct BmpMenuList	rows
+engine/ui/recipe_shop.c	ML_SCROLL	arm9/bmp_menulist.c	struct BmpMenuList	scroll
+engine/ui/recipe_shop.c	ML_ROW	arm9/bmp_menulist.c	struct BmpMenuList	row
+engine/ui/battle/party.c	PL_SWAP_FROM	ov198/b_plist_main.c	struct B_PlistWork	flag2498

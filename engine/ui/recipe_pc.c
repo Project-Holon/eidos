@@ -1645,7 +1645,7 @@ static int focus_slot(void)
 static void pc_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, const u32 *keys, int n,
                      const PcMouse *m)
 {
-    int i, x = 6, gap = 10, total = 0;
+    int bh, top = ui_bottom_bar(c, y, 17, &bh), i, x = 6, gap = 10, total = 0;
 
     for (i = 0; i < n; i++) {
         int kw = ui_keycap_w(pairs[2 * i]);
@@ -1656,10 +1656,11 @@ static void pc_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, cons
         gap -= (x + total - gap - w + n - 2) / (n - 1);
         gap = gap < 3 ? 3 : gap;
     }
-    if (!ui_hint_ground(c, 0, y, w, 17)) {
-        ui_fill(c, 0, y, w, 17, UI_BODY2, 235);
-        ui_fill(c, 0, y, w, 1, UI_EDGE, 255);
+    if (!ui_hint_ground(c, 0, top, w, bh)) {
+        ui_fill(c, 0, top, w, bh, UI_BODY2, 235);
+        ui_fill(c, 0, top, w, 1, UI_EDGE, 255);
     }
+    y = top + (bh - 17) / 2;
     for (i = 0; i < n; i++) {
         const char *key = pairs[2 * i], *what = ui_tr(pairs[2 * i + 1]);
         int kw = ui_keycap_w(key), aw = ui_text_w(what, UI_FONT_SMALL), rw;
@@ -1671,7 +1672,7 @@ static void pc_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, cons
             break;
         }
         rw = kw + 4 + aw + 4;
-        if (m->x >= 0 && in_rect(m->x, m->y, x - 2, y, rw, 17)) {
+        if (m->x >= 0 && in_rect(m->x, m->y, x - 2, top, rw, bh)) {
             ui_fill(c, x - 2, y + 1, rw, 15, UI_EDGE, 255);
             if (m->up && keys[i] != 0) {
                 g_vkey |= keys[i];

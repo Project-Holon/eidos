@@ -8,6 +8,7 @@
 
 #include "game_mem.h"
 #include "game_text.h"
+#include "kit.h"
 #include "port.h"
 #include "ui.h"
 
@@ -357,4 +358,22 @@ void ui_game_text_fill(int arc, int member, u32 index, const char *const *slots,
     const UiTextTags tags = { .slots = slots, .nslots = nslots };
 
     (void)ui_bank_text(arc, member, index, out, max, UI_TEXT_LINES, &tags);
+}
+
+/* A TM's or HM's move, 0 for any other item. */
+extern u16 FILE_UTIL_GetMachineMove(u16 item) __attribute__((weak));
+
+const char *ui_item_full_name(u32 id, char *out, int cap)
+{
+    const int move = FILE_UTIL_GetMachineMove != NULL && id != 0 ? (int)FILE_UTIL_GetMachineMove((u16)id) : 0;
+
+    if (move == 0) {
+        snprintf(out, (size_t)cap, "%s", ui_item_name(id));
+    } else {
+        const char *game = ui_game_text(2, 203, (u32)move);
+        const char *modern = ui_move_name_modern(move, game);
+
+        snprintf(out, (size_t)cap, "%s %s", ui_item_name(id), modern != NULL ? modern : game);
+    }
+    return out;
 }

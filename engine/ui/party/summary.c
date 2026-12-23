@@ -202,6 +202,33 @@ static void summary_step_page(const SummaryView *s, int one_screen, int dir)
  * entries and, on the ribbon page, Pokemon without ribbons); the screen's
  * own up and down handle it, so the recipe only presses the keys. */
 
+/* The front sprites of the party's other Pokemon, one every 12 frames while the
+ * page rests: an arrow to the next one then draws it at once, where decoding it
+ * in the frame of the change and its cry made the sound stop for a moment. */
+static void neighbours_ready(const SummaryView *s, u32 frame)
+{
+    static const void *work;
+    static u32 last;
+    static int next;
+    void *party = rdp(s->param, SP_PPD), *mon;
+
+    if (work != s->work) {
+        work = s->work;
+        last = frame;
+        next = 0;
+    }
+    if (s->max <= 1 || s->seq != 4 || !s->input_enabled || rd8(s->param, SP_PPT) != 1 || party == NULL
+        || next >= s->max || frame - last < 12u) {
+        return;
+    }
+    last = frame;
+    next++;
+    mon = POKEPARTY_GetMember(party, (u32)((s->pos + next) % s->max));
+    if (mon != NULL && pv(mon, P_IS_EGG) == 0) {
+        (void)ui_mon_front((u16)pv(mon, P_SPECIES), (u8)pv(mon, P_FORM), mon_shiny(mon));
+    }
+}
+
 static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     SummaryView s;
@@ -431,6 +458,9 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     }
     card_right = wide_frame && ui_theme_active() != NULL && ui_theme_active()->summary_card_right;
     party_draw_card(c, &s, card_right ? cx + cw - cardw : cx, cy, cardw, ch, in);
+    if (cardw > 130) {
+        neighbours_ready(&s, in->frame);        /* (a wide card shows the front sprite) */
+    }
     {
         int px = card_right ? cx : cx + cardw + 6, pw = cw - cardw - 6;
 

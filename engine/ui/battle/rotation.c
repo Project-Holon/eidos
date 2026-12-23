@@ -245,7 +245,7 @@ void bt_rot_place(UiBattleLayout *l, const Shell *s, int what, int themed)
     }
     if (n > 0) {
         int full_h = l->own[0].h, small_h = themed ? l->foe_step - 2 : 24, gap = themed ? 2 : PLATE_GAP;
-        int bottom = themed ? l->own[n - 1].y + l->own[n - 1].h : l->h - 23;
+        int bottom = themed ? l->own[n - 1].y + l->own[n - 1].h : l->h - l->bar - 6;
         int fx = l->own[0].x, fw = l->own[0].w, right = fx + fw / 2 > l->w / 2;
         int bx_off = l->own_balls_x - l->own[n - 1].x, by_off = l->own_balls_y - l->own[n - 1].y, y = bottom;
 
@@ -338,7 +338,7 @@ void bt_rot_place(UiBattleLayout *l, const Shell *s, int what, int themed)
             front = one.own[0];
         } else {
             front.x = s->px;
-            front.y = l->h - 23 - PLATE_H;
+            front.y = l->h - l->bar - 6 - PLATE_H;
             front.w = s->pw;
             front.h = PLATE_H;
         }

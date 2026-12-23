@@ -42,6 +42,7 @@
 #include "input.h"
 #include "../textbox.h"
 #include "settings.h"
+#include "platform.h"
 #include "overlay.h"
 #include "move_anims.h"
 
@@ -169,9 +170,13 @@ extern volatile u32 g_ui_cry;
 void ui_save_failing_notice(EidosUiCtx *c);
 extern int g_ui_speed;
 extern int g_ui_badge_kn;
+#define UI_SPEED_NONE (-2)              /* g_ui_st_speed: no badge asked for */
 extern int g_ui_st_speed;
 extern const u8 *g_ui_st_card;
 void ui_speed_note(EidosUiCtx *c, const char *scene);
+void ui_speed_button_input(void);
+void ui_speed_button_keep(void);
+int ui_speed_shown(const char *scene);
 void ui_steady_over(const EidosUiFrame *in, EidosUiCanvas *cv);
 
 /* preview.c */

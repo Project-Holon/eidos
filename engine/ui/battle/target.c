@@ -164,10 +164,19 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 pick = ci;
             }
             /* the mouse: of the targets under it, the one whose centre is
-             * nearest; hovering one selects it */
+             * nearest; hovering one selects it.  A finger: a tap lights the
+             * target, a tap on the one already lit takes it (their boxes
+             * overlap, and nothing shows before the finger is down) */
             {
-                int mx = -1, my = -1, clicked = 0;
-                long best = 0;
+                static int lit_vp;              /* the target lit when the finger went down */
+                const int touch = eidos_ui_is_touch();
+                int mx = -1, my = -1, clicked = -1, px, py, pressed, released;
+                long best = 0, best_click = 0;
+
+                (void)eidos_ui_pointer(&px, &py, &pressed, &released);
+                if (pressed) {
+                    lit_vp = sel_vp;
+                }
 
                 (void)eidos_ui_mouse_pos(&mx, &my);
                 for (i = 0; i < rows; i++) {
@@ -178,12 +187,15 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                         continue;
                     }
                     st = hit(c, mr[i].x, mr[i].y, mr[i].w, mr[i].h);
-                    clicked |= (st & EIDOS_UI_CLICK) != 0;
-                    if ((st & EIDOS_UI_HOVER) == 0) {
-                        continue;
-                    }
                     dx = (long)(mr[i].x + mr[i].w / 2 - mx);
                     dy = (long)(mr[i].y + mr[i].h / 2 - my);
+                    if ((st & EIDOS_UI_CLICK) && (clicked < 0 || dx * dx + dy * dy < best_click)) {
+                        clicked = i;
+                        best_click = dx * dx + dy * dy;
+                    }
+                    if ((st & EIDOS_UI_HOVER) == 0 || touch) {
+                        continue;
+                    }
                     if (hov < 0 || dx * dx + dy * dy < best) {
                         hov = i;
                         best = dx * dx + dy * dy;
@@ -193,8 +205,12 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                     sel_vp = vp_list[hov];
                     ci = hov;
                 }
-                if (clicked && hov >= 0) {
-                    pick = hov;
+                if (clicked >= 0 && touch && lit_vp != vp_list[clicked]) {
+                    eidos_ui_sound(0x552);     /* BTLV_INPUT_PlayCursorSe */
+                    sel_vp = vp_list[clicked];
+                    ci = clicked;
+                } else if (clicked >= 0) {
+                    pick = clicked;
                 }
             }
             if (pick >= 0) {

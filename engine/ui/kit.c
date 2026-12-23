@@ -1239,18 +1239,42 @@ int ui_def_keycap(EidosUiCtx *c, int x, int y, const char *label)
     return w;
 }
 
+extern int eidos_ui_touch_bars(void) __attribute__((weak));     /* core/input.c (not in the kit's own tests) */
+
+static int touch_bars(void)
+{
+    return eidos_ui_touch_bars != NULL && eidos_ui_touch_bars();
+}
+
+static int touch_bar_extra(void)
+{
+    return touch_bars() ? 10 : 0;
+}
+
+int ui_top_bar_h(void)
+{
+    return touch_bars() ? 20 : 16;
+}
+
 int ui_bar_h(const EidosUiCtx *c)
 {
-    return 17 + c->safe_b;
+    return 17 + touch_bar_extra() + c->safe_b;
 }
 
 int ui_bottom_bar(const EidosUiCtx *c, int y, int h, int *bh)
 {
-    if (c->safe_b > 0 && c->oy + y + h + c->safe_b >= c->canvas->h) {
-        *bh = h + c->safe_b;
+    int extra = h == 17 ? touch_bar_extra() : 0;
+    int th = h + extra;
+
+    if (c->safe_b > 0 && c->oy + y + th + c->safe_b >= c->canvas->h) {
+        *bh = th + c->safe_b;
         return c->canvas->h - c->oy - *bh;
     }
-    *bh = h;
+    if (extra > 0 && c->oy + y + th >= c->canvas->h) {
+        *bh = th;
+        return c->canvas->h - c->oy - *bh;
+    }
+    *bh = th;
     return y;
 }
 
@@ -1569,6 +1593,14 @@ void ui_def_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor)
     char label[8];
     int h = 20, tw, w;
 
+    if (factor < 0) {
+        /* off: the phone's button, the sign alone */
+        w = 10 + 10 + 10;
+        x -= centred ? w / 2 : w;
+        ui_panel(c, x, y, w, h, CUT_DEF, 5, UI_BODY, UI_EDGE2, 165);
+        ui_ff_glyph(c, x + 10, y + (h - 9) / 2, 9, UI_GREY, 255);
+        return;
+    }
     ui_speed_label(label, sizeof label, factor);
     tw = ui_text_w(label, UI_FONT_LARGE);
     w = 8 + 10 + 5 + tw + 9;

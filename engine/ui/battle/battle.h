@@ -369,7 +369,8 @@ static inline u32 bt_sig(const Bt *b, u32 kind)
     u32 s = (kind << 24) | ((u32)b->screen << 16);
 
     if (b->in != NULL) {
-        s ^= rd32(b->in, 0x68) & 0xFFFFu;
+        /* (with BtlvInput.flags.slotIndex, bits 19 and 20: a rotation done ends the tap that asked for it) */
+        s ^= rd32(b->in, 0x68) & 0x0018FFFFu;
     }
     return s;
 }

@@ -94,6 +94,8 @@ void STARTMENU_LayoutRows(char *p)
         if (v == 0) {
             obj = *(void **)(p + 0x1c);
         } else if (v == 5) {
+            if (bw_mod_title_settings_on())
+                goto next;      /* SETTINGS: without the Wi-Fi row's sprite */
             STARTMENU_SetRowActorY(p, 5, y * 8 + gStartMenuRowInfo[v].f2 * 8 / 2);
             obj = *(void **)(p + 0x30);
         } else if (v == 3) {

@@ -56,6 +56,7 @@ static const char *const k_pad_icons[] = {
 static const char *const k_fast_modes[] = { "hold", "toggle" };
 static const char *const k_fast_speeds[] = { "2x", "3x", "4x", "max" };
 static const char *const k_fast_sounds[] = { "normal", "sped up" };
+static const char *const k_touch_bars[] = { "normal", "large" };
 static const char *const k_game_speeds[] = { "slow", "mid", "fast" };
 static const char *const k_game_onoff[] = { "on", "off" };
 static const char *const k_game_styles[] = { "shift", "set" };
@@ -131,6 +132,8 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
 #endif
     { "Extras", "ev_iv_summary", "EV / IV summary", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       1, k_offon, "", 0, NULL },
+    { "Controls", "touch_bars", "Touch bar size", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_touch_bars, "", 0, NULL },
     /* (shown on the Network tab; [network] in the file is the relay's own) */
     { "Extras", "update_check", "Check for updates", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       1, k_offon, "", 0, NULL },

@@ -201,6 +201,7 @@ void sui_build_rows(void)
         sui_add_row(ROW_OPTION, EIDOS_OPT_FAST_MODE, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_FAST_SPEED, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_FAST_SOUND, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_TOUCH_BARS, 0);
         break;
     case 3:
         sui_add_row(ROW_OPTION, EIDOS_OPT_SOUND_VOLUME, 0);

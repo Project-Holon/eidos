@@ -97,22 +97,22 @@ const void *party_app_work(int overlay, const void **proc_out, const void **arg_
 void party_modal_rect(const EidosUiCtx *c, int *x, int *y, int *w, int *h)
 {
     int cw = c->canvas->w, ch = c->canvas->h;
-    int mw = cw - cw / 10, mh = ch - FOOTER_H - 12;
+    int mw = cw - cw / 10, mh = ch - ui_bar_h(c) - 12;
 
     if (mw > 460) mw = 460;
     if (mw < 280) mw = cw - 8;
     if (mh > 216) mh = 216;
-    if (mh < 150) mh = ch - FOOTER_H - 4;
+    if (mh < 150) mh = ch - ui_bar_h(c) - 4;
     *w = mw;
     *h = mh;
     *x = (cw - mw) / 2;
-    *y = (ch - FOOTER_H - mh) / 2;
+    *y = (ch - ui_bar_h(c) - mh) / 2;
 }
 
 /* A click (press and release) outside the modal, above the footer. */
 int party_click_outside(const EidosUiCtx *c, int x, int y, int w, int h)
 {
-    int cw = c->canvas->w, ch = c->canvas->h - FOOTER_H;
+    int cw = c->canvas->w, ch = c->canvas->h - ui_bar_h(c);
     EidosUiRect r[4];
     int i, hit = 0;
 

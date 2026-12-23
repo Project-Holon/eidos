@@ -169,7 +169,7 @@ static void plasma_cmd_button(EidosUiCtx *c, int x, int y, int w, int h, const c
 
 static void plasma_battle_layout(UiBattleLayout *l, int what)
 {
-    int m = AT_LEAST(SX(12), 8), hb = l->h - 17, by = hb - BAND_H, i;
+    int m = AT_LEAST(SX(12), 8), hb = l->h - l->bar, by = hb - BAND_H, i;
     int ownw = AT_LEAST(SX(220), 190), foew = AT_LEAST(SX(210), 180);
     int text_w = AT_LEAST(SX(190), 142), lean = LEAN(CHIP_H);
     int cw = (l->w - m - lean - text_w - 3 * CHIP_GAP) / 4;

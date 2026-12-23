@@ -366,8 +366,9 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     ui_hints_frame();
     set_safe(in);
     ui_read_mouse(in);
+    ui_speed_button_input();
     ui_touch_scroll_update();
-    g_ui_st_speed = -1;                 /* ui_steady_over: this frame's requests */
+    g_ui_st_speed = UI_SPEED_NONE;                 /* ui_steady_over: this frame's requests */
     g_ui_st_card = NULL;
     g_ui_want_text = 0;
     g_ui_want_objs = 0;
@@ -558,7 +559,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         if (strncmp(r->name, "title", 5) != 0 && strcmp(r->name, "boot") != 0) {
             const int battle = strncmp(r->name, "battle", 6) == 0;
 
-            int top = g_ui_speed > 1 ? 44 : 22;
+            int top = ui_top_bar_h() + (ui_speed_shown(r->name) ? 28 : 6);
 
             if (battle) {
                 /* the top right, or under the foes' plates when they stand

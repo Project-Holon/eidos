@@ -189,8 +189,6 @@ static inline int fit_scale(int w, int room)
 /* Shared drawing                                                      */
 /* ------------------------------------------------------------------ */
 
-#define FOOTER_H 17
-
 static inline void draw_modal(EidosUiCtx *c, int x, int y, int w, int h)
 {
     ui_look_draw(c, x, y, w, h, &ui_look_party);
@@ -199,7 +197,7 @@ static inline void draw_modal(EidosUiCtx *c, int x, int y, int w, int h)
 /* Footer: the key hints; each is a button. */
 static inline void draw_hints(EidosUiCtx *c, const char *const *pairs, const u32 *keys, int n)
 {
-    ui_hints(c, c->canvas->h - FOOTER_H, c->canvas->w, pairs, n, keys);
+    ui_hints(c, c->canvas->h - ui_bar_h(c), c->canvas->w, pairs, n, keys);
 }
 
 #define ARROWS "\xE2\x86\x91\xE2\x86\x93\xE2\x86\x90\xE2\x86\x92"

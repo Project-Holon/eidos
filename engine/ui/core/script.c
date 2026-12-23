@@ -5,6 +5,8 @@
 
 #include "core.h"
 
+extern void eidos_platform_test_finger(int id, int kind, int x, int y) __attribute__((weak));
+
 extern void GFL_USE_PlaySeDefaultVolume(u32 seqNo) __attribute__((weak));
 extern u32 PM_VOICE_Play(u32 species, u32 form, u32 pan, u32 dual, u32 volumeBiasB,
                          u32 frequencyOffsetB, u32 reverse, void **recordedVoice)
@@ -309,6 +311,20 @@ static void ui_script_step(void)
             g_us.need = 2;
             g_us.have = 0;
             g_us.waiting = 2;
+        } else if (strcmp(cmd, "finger") == 0) {
+            /* `finger ID down|move|up X Y`: a real finger event of the window system (two fingers at once; the
+             * steps above are one pointer), X from the canvas's middle */
+            int x = 0, y = 0;
+
+            if (eidos_platform_test_finger == NULL || sscanf(line, "finger %*s %*s %d %d", &x, &y) != 2) {
+                us_fail("finger: ID down|move|up X Y");
+                return;
+            }
+            eidos_platform_test_finger(atoi(a1), a2[0] == 'd' ? 0 : a2[0] == 'm' ? 1 : 2,
+                                       (g_ui_canvas.w / 2 + x) * g_ui_canvas.k, y * g_ui_canvas.k);
+            g_us.need = 2;
+            g_us.have = 0;
+            g_us.waiting = 2;
         } else if (strcmp(cmd, "mouse") == 0 || strcmp(cmd, "click") == 0) {
             us_mouse(atoi(a1), atoi(a2), cmd[0] == 'm' ? 1 : 0);
             g_us.need = 6;
@@ -552,6 +568,7 @@ static int script_mouse(u32 frame, EidosUiMouse *m)
     }
     kept_frame = frame;
     memset(m, 0, sizeof(*m));
+    m->touch = eidos_ui_touchpad_available();      /* (EIDOS_PHONE=1: the scripted pointer is a finger) */
     m->x = g_sx;
     m->y = g_sy;
     if (g_release_at != 0 && frame >= g_release_at) {
@@ -626,4 +643,5 @@ void ui_read_mouse(const EidosUiFrame *in)
     }
     g_ui_down_x = g_ui_down_wx < 0 ? -1 : g_ui_down_wx / g_ui_k;
     g_ui_down_y = g_ui_down_wy < 0 ? -1 : g_ui_down_wy / g_ui_k;
+    ui_speed_button_keep();         /* (a press on the fast-forward button is no scene's) */
 }

@@ -8,8 +8,44 @@ extern u32   POKE_TOOL_GetExpForLevel(u32 species, u32 form, u32 level) BW_WEAK;
 extern u32   WAZA_TOOL_GetParam(u32 move, u32 param) BW_WEAK;
 extern u32   WAZA_TOOL_IsAlwaysHit(u16 move) BW_WEAK;
 
+/*
+ * Outside a battle the game reads a move's record and a level's experience
+ * from its files at every call, some 25 reads a frame on the summary.  What a
+ * page read is kept while the page is up, and read again when one opens: a
+ * restart of the game or a mod's change shows then.
+ */
+#define KEPT_MOVES 16
+
+static int kept_stale(u32 *seen)
+{
+    const u32 now = bw_input_frame_number();
+    const int stale = now - *seen > 30u;
+
+    *seen = now;
+    return stale;
+}
+
+static u32 exp_for_level(u32 species, u32 form, u32 level)
+{
+    static struct { u32 key, exp; } kept[4];
+    static u32 seen;
+    const u32 key = species | form << 16 | level << 24;     /* (never 0: a level is 1 or more) */
+
+    if (kept_stale(&seen)) {
+        memset(kept, 0, sizeof kept);
+    }
+    if (kept[level & 3u].key != key) {
+        kept[level & 3u].key = key;
+        kept[level & 3u].exp = POKE_TOOL_GetExpForLevel(species, form, level);
+    }
+    return kept[level & 3u].exp;
+}
+
 void party_move_info(u32 move, MoveInfo *mi)
 {
+    static struct { u32 move; MoveInfo info; } kept[KEPT_MOVES];
+    static u32 seen;
+
     mi->type = UI_TYPE_UNKNOWN;
     mi->klass = 0;
     mi->power = 0;
@@ -18,11 +54,20 @@ void party_move_info(u32 move, MoveInfo *mi)
     if (WAZA_TOOL_GetParam == NULL || move == 0) {
         return;
     }
+    if (kept_stale(&seen)) {
+        memset(kept, 0, sizeof kept);
+    }
+    if (kept[move % KEPT_MOVES].move == move) {
+        *mi = kept[move % KEPT_MOVES].info;
+        return;
+    }
     mi->type = kit_type((int)WAZA_TOOL_GetParam(move, 0));
     mi->klass = (int)WAZA_TOOL_GetParam(move, 2);
     mi->power = (int)WAZA_TOOL_GetParam(move, 3);
     mi->accuracy = (int)WAZA_TOOL_GetParam(move, 4);
     mi->always = WAZA_TOOL_IsAlwaysHit != NULL ? (int)WAZA_TOOL_IsAlwaysHit((u16)move) : 0;
+    kept[move % KEPT_MOVES].move = move;
+    kept[move % KEPT_MOVES].info = *mi;
 }
 
 /* ---- the left card: name, picture, types, number, OT, item ---- */
@@ -235,8 +280,8 @@ void party_draw_info_page(EidosUiCtx *c, const SummaryView *s, int x, int y, int
     ui_info_row(c, x + 6, yy, w - 12, lab, val);
     yy += 17;
     if (POKE_TOOL_GetExpForLevel != NULL) {
-        cur = POKE_TOOL_GetExpForLevel(species, form, level);
-        next = POKE_TOOL_GetExpForLevel(species, form, level + 1);
+        cur = exp_for_level(species, form, level);
+        next = exp_for_level(species, form, level + 1);
     }
     (void)msg_text(BANK_SUMMARY, 19, lab, (int)sizeof lab, 0);
     snprintf(val, sizeof val, "%u", (unsigned)(next > exp ? next - exp : 0));

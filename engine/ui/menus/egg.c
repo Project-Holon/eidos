@@ -53,7 +53,7 @@ static void egg_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     bw = cw - 16 < 300 ? cw - 16 : 300;
     bx = (cw - bw) / 2;
     if (win != NULL && (bh = ui_textbox_h(win)) > 0) {
-        by = ch - 17 - 6 - bh;
+        by = ch - ui_bar_h(c) - 6 - bh;
         ui_textbox_draw(c, UI_TEXTBOX_NARRATION, bx, by, bw, win, -1, -1);
         if (menu != NULL && rd32(w, 0x20) == 1) {
             int cur = menu[0x2D] & 1, lw = 70, lh = 4 + 2 * 18 + 4, lx = bx + bw - lw, ly = by - 3 - lh;

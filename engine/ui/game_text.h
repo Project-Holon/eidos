@@ -57,6 +57,10 @@ const char *ui_game_line(int arc, int member, u32 index);
 /* ... with its word tags filled from `slots`, into `out`. */
 void ui_game_text_fill(int arc, int member, u32 index, const char *const *slots, int nslots, char *out, int max);
 
+/* An item's name as the game's Bag and Shops write it: a TM or HM with its
+ * move ("TM35 Flamethrower").  Writes into `out` and returns it. */
+const char *ui_item_full_name(u32 id, char *out, int cap);
+
 #ifdef __cplusplus
 }
 #endif

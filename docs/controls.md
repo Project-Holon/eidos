@@ -43,10 +43,24 @@ press on the world is a stick: hold and pull to walk, further to run, a short
 click is A.
 
 **Touch.** A finger is a pointer that points at nothing once it lifts, so
-nothing stays lit. A drag scrolls a list. Phones also have an on-screen
-controller (`engine/ui/touchpad.c`): a stick, A B X Y, L and R, START and
-SELECT. It is turned on at the right end of the hint bar, for battles and for
-the rest separately. Several fingers work at once.
+nothing stays lit. A drag scrolls a list. In the field the left half of the
+window is the stick (pull to walk, further to run) and the right half is the
+buttons: a tap is A, a held finger is B. Two fingers do both at once: the
+platform follows the walking finger, and the other one is the pointer
+(`eidos_platform_touch_world_stick`, `engine/ui/field/stick.c`). A tap on the
+left half that does not move is A too. Where a wrong tap costs something (a
+Shop's list, the target in a Double Battle) the first tap selects and the
+second takes it.
+
+Phones also have an on-screen controller (`engine/ui/touchpad.c`): a stick,
+A B X Y, L and R, START and SELECT. It is turned on at the right end of the
+hint bar, for battles and for the rest separately. Several fingers work at
+once. While it is on, the halves of the field do nothing.
+
+A phone also shows the fast-forward badge as a button, in the field and in
+battles (`engine/ui/core/notices.c`). Its tap reaches no scene, it ends a fast
+forward that a pad started, and it is not there in a multiplayer game. `Touch
+bar size` in `Settings > Controls` makes the top and bottom bars taller.
 
 **Typing.** Where a name is entered, the keyboard's letters are text and only
 the arrows move (`eidos_ui_want_text`).

@@ -673,6 +673,21 @@ int  eidos_platform_fast_held(u32 keyboard, u32 pads);
  * answers 1 whatever keys are held.  The caller sets it every frame. */
 void eidos_platform_fast_forward_lock(int locked);
 
+/* Locked right now (a multiplayer session): the interface shows no button for it. */
+int  eidos_platform_fast_forward_locked(void);
+
+/* The interface's fast-forward button was tapped: fast forward ends if it
+ * runs, whatever started it, and starts if it does not. */
+void eidos_platform_fast_touch_toggle(void);
+
+/* The finger that walks, in window pixels: where it went down on the left
+ * half of the window and where it is.  0 with none.  A scene that has the
+ * stick asks every frame: only then does a finger on the left half walk
+ * while a second one is the pointer. */
+int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy);
+/* Tests: a finger (`kind` 0 down, 1 moved, 2 up) at window pixel (x, y), through SDL's own event queue. */
+void eidos_platform_test_finger(int id, int kind, int x, int y);
+
 /* The interface covers the game while it jumps somewhere (the style
  * chooser's preview): eidos_platform_fast_forward answers
  * EIDOS_FAST_FORWARD_MAX meanwhile.  The caller sets it every frame. */

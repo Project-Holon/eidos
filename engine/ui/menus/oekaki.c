@@ -52,14 +52,14 @@ static void oekaki_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (w == NULL) {
         return;
     }
-    if (cvw * k + 24 + 120 > cw - 16 || cvh * k + 100 > ch - 17) {
+    if (cvw * k + 24 + 120 > cw - 16 || cvh * k + 100 > ch - ui_bar_h(c)) {
         k = 1;
     }
     mw = cvw * k + 24 + 120;
     if (mw < 8 * 28 + 8 + 3 * 28 + 120 + 24) mw = 8 * 28 + 8 + 3 * 28 + 120 + 24;
     mh = IN_HEAD + cvh * k + 8 + 30 + 10;
     mx = (cw - mw) / 2;
-    my = (ch - 17 - mh) / 2;
+    my = (ch - ui_bar_h(c) - mh) / 2;
     if (my < 2) my = 2;
     for (i = 0; i < 5; i++) {
         const u8 *sb = (const u8 *)rdp(w, 0x018 + 4u * (u32)i);

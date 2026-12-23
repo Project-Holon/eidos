@@ -66,7 +66,7 @@ void ui_save_failing_notice(EidosUiCtx *c)
  * passes the speed in every frame. */
 int g_ui_speed = 1;
 int g_ui_badge_kn;              /* the interface's own scale for this window (eidos_ui_scale), set each frame */
-int g_ui_st_speed = -1;         /* ui_steady_over: the fast-forward badge's factor asked for this frame (-1: none) */
+int g_ui_st_speed = UI_SPEED_NONE;  /* ui_steady_over: the fast-forward badge's factor asked for this frame */
 const u8 *g_ui_st_card;         /* ui_steady_over: the Dowsing Machine card's picture asked for this frame */
 
 void eidos_ui_set_speed(int speed)
@@ -74,21 +74,107 @@ void eidos_ui_set_speed(int speed)
     g_ui_speed = speed;
 }
 
+/*
+ * On a phone the badge is a button too: it stands in the field and in battles
+ * with no factor while the game runs at its own speed, and a tap on it starts
+ * or ends fast forward (elsewhere it shows, as on a computer, only while it
+ * runs, and a tap ends it).  The press is the button's alone: it is taken out
+ * of the pointer before any scene reads it, until it lifts.
+ */
+extern void eidos_platform_fast_touch_toggle(void) __attribute__((weak));
+extern int  eidos_platform_fast_forward_locked(void) __attribute__((weak));
+
+static EidosUiRect g_button;    /* the badge as last drawn, window pixels (w 0: none) */
+static int g_button_held;       /* the press went down on it (2: it ended this frame) */
+
+static int button_ready(void)
+{
+    return eidos_ui_touchpad_available() && eidos_platform_fast_touch_toggle != NULL
+           && eidos_platform_fast_forward_locked != NULL && !eidos_platform_fast_forward_locked();
+}
+
+int ui_speed_shown(const char *scene)
+{
+    return g_ui_speed > 1
+           || (scene != NULL && button_ready()
+               && (strncmp(scene, "battle", 6) == 0 || strcmp(scene, "field") == 0 || strcmp(scene, "field-lower") == 0));
+}
+
+static struct { int x, y, down, released; } g_taken;      /* the pointer while the button holds it */
+
+/* Once a frame, after the pointer is read and before any scene. */
+void ui_speed_button_input(void)
+{
+    /* a finger is down one frame before its press is told now and then: the field's stick starts with the first of
+     * the two, so the button does too */
+    static int was_down;
+    const int start = g_ui_pressed || (g_ui_down && !was_down);
+
+    if (g_button_held == 2) {
+        g_button_held = 0;
+    }
+    was_down = g_ui_down;
+    if (!g_button_held && start && button_ready() && g_button.w > 0
+        && g_ui_wx >= g_button.x && g_ui_wx < g_button.x + g_button.w
+        && g_ui_wy >= g_button.y && g_ui_wy < g_button.y + g_button.h) {
+        g_button_held = 1;
+        ui_speed_button_keep();
+    }
+    if (g_button_held && !g_taken.down) {
+        if (g_taken.released && g_taken.x >= g_button.x && g_taken.x < g_button.x + g_button.w
+            && g_taken.y >= g_button.y && g_taken.y < g_button.y + g_button.h) {
+            eidos_platform_fast_touch_toggle();
+        }
+        was_down = 0;
+        g_button_held = 2;          /* (over, but still no scene's for the rest of this frame) */
+    }
+    g_button.w = 0;                 /* (drawn again this frame, or not there) */
+}
+
+/* Each time the pointer is read: a press the button took is no scene's. */
+void ui_speed_button_keep(void)
+{
+    if (g_button_held) {
+        if (g_ui_wx >= 0) {
+            g_taken.x = g_ui_wx;
+            g_taken.y = g_ui_wy;
+        }
+        g_taken.down = g_ui_down;
+        g_taken.released = g_ui_released;
+        g_ui_mx = g_ui_my = g_ui_wx = g_ui_wy = -1;
+        g_ui_down = g_ui_pressed = g_ui_released = 0;
+        g_ui_down_x = g_ui_down_y = g_ui_down_wx = g_ui_down_wy = -1;
+    }
+}
+
+/* The badge at its place on `c`; `factor` as ui_speed_badge's. */
+static void badge(EidosUiCtx *c, int battle, int factor)
+{
+    const int x = battle ? c->canvas->w / 2 : c->canvas->w - 6 - c->safe_r;
+    const int y = battle ? 5 : ui_top_bar_h() + 4, k = c->canvas->k;
+    const int w = factor < 0 ? 40 : 64;             /* (the styles' badges are 26 to 56 wide) */
+
+    ui_speed_badge(c, x, y, battle, factor);
+    g_button.x = (battle ? x - w / 2 : x - w + 6) * k;
+    g_button.y = (y - 4) * k;
+    g_button.w = w * k;
+    g_button.h = 28 * k;
+}
+
 void ui_speed_note(EidosUiCtx *c, const char *scene)
 {
     const int battle = scene != NULL && strncmp(scene, "battle", 6) == 0;
+    const int factor = g_ui_speed <= 1 ? -1 : g_ui_speed >= 100 ? 0 : g_ui_speed;
 
-    if (g_ui_speed <= 1) {
+    if (!ui_speed_shown(scene)) {
         return;
     }
-    if (battle) {
-        ui_speed_badge(c, c->canvas->w / 2, 5, 1, g_ui_speed >= 100 ? 0 : g_ui_speed);
-    } else if (g_ui_badge_kn > 0 && c->canvas->k > g_ui_badge_kn) {
+    if (!battle && g_ui_badge_kn > 0 && c->canvas->k > g_ui_badge_kn) {
         /* the canvas at the game's text size (a message on the field): the badge is drawn at the interface's
          * own scale on the second canvas (ui_steady_over), so it does not grow and shrink with the text (#83) */
-        g_ui_st_speed = g_ui_speed >= 100 ? 0 : g_ui_speed;
+        g_ui_st_speed = factor;
     } else {
-        ui_speed_badge(c, c->canvas->w - 6, 20, 0, g_ui_speed >= 100 ? 0 : g_ui_speed);
+        badge(c, battle, factor);
     }
 }
 
@@ -134,10 +220,10 @@ void ui_steady_over(const EidosUiFrame *in, EidosUiCanvas *cv)
     int speed = g_ui_st_speed;
     const u8 *card = g_ui_st_card;
 
-    g_ui_st_speed = -1;
+    g_ui_st_speed = UI_SPEED_NONE;
     g_ui_st_card = NULL;
     g_over_on = 0;
-    if (cv->k <= kn || (speed < 0 && card == NULL && !eidos_ui_touchpad_on()) || in->win_w < 1 || in->win_h < 1) {
+    if (cv->k <= kn || (speed == UI_SPEED_NONE && card == NULL && !eidos_ui_touchpad_on()) || in->win_w < 1 || in->win_h < 1) {
         ui_touchpad_draw(&g_ui_ctx, in, cv);       /* (on the canvas, as it is at the interface's own scale) */
         return;
     }
@@ -168,8 +254,8 @@ void ui_steady_over(const EidosUiFrame *in, EidosUiCanvas *cv)
     oc.safe_t = in->safe_t > 0 ? (in->safe_t + kn - 1) / kn : 0;
     oc.safe_r = in->safe_r > 0 ? (in->safe_r + kn - 1) / kn : 0;
     oc.safe_b = in->safe_b > 0 ? (in->safe_b + kn - 1) / kn : 0;
-    if (speed >= 0) {
-        ui_speed_badge(&oc, ow - 6, 20, 0, speed);
+    if (speed != UI_SPEED_NONE) {
+        badge(&oc, 0, speed);
     }
     if (card != NULL) {
         eidos_ui_dowsing_card_draw(&oc, card);

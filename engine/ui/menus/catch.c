@@ -92,6 +92,14 @@ static int catch_takes_key(const u8 *tw)
     return rd32(tw, 0x10) != 0u || rd32(tw, 0x14) <= 1u;
 }
 
+/* A tap on the picture goes on, as the A of the bar does. */
+static void catch_tap_on(const u8 *tw, int w, int h)
+{
+    if (catch_takes_key(tw) && (eidos_ui_hit(ui_rect(0, 0, w, h)) & EIDOS_UI_CLICK)) {
+        eidos_ui_press(BW_KEY_A, 4);
+    }
+}
+
 /* The question's side (ZukanTorokuWork.state 1) shows one message after another in the game's window: the
  * question, then, after NO, "... was transferred to BOX 1".  Between two of them the game has no window for a
  * frame.  The box stays through that frame, empty, at its last height: it went for the frame, and the ground
@@ -260,7 +268,7 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         /* a theme's own screen (the DS's: the Pokemon in a light on the
          * screen's ground, its name under it, the question in the theme's
          * message box, the answers in its choice box) */
-        int sz = ch - 17 - 150 > 128 ? 128 : 96, sx = (cw - sz) / 2, sy = 14;
+        int sz = ch - ui_bar_h(c) - 150 > 128 ? 128 : 96, sx = (cw - sz) / 2, sy = 14;
 
         if (ui_part_at(c, "catch-ground", sx, sy, sz, sz)) {
             int ny = sy + sz + 6, tw2;
@@ -285,7 +293,7 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             bh = ui_textbox_h(rdp(nk, 0x24));
             gap = catch_box_gap(tw, &bh);
             bx = (cw - bw) / 2;
-            by = ch - 17 - 8 - (bh > 0 ? bh : 42);
+            by = ch - ui_bar_h(c) - 8 - (bh > 0 ? bh : 42);
             if (bh > 0) {
                 u32 fill = 0, edge = 0, ink = UI_RAW(0x202020u), shd = UI_RAW(0xC4C4C4u);
 
@@ -324,6 +332,7 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             if (bh > 0 && catch_asking(nk)) {
                 ui_hints(c, ch - ui_bar_h(c), cw, hints, 2, keys);
             } else {
+                catch_tap_on(tw, cw, ch - ui_bar_h(c));
                 ui_hints(c, ch - ui_bar_h(c), cw, hints_next, catch_takes_key(tw) ? 1 : 0, keys_next);
             }
             return;
@@ -331,7 +340,7 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     /* the card */
     px = (cw - pw) / 2;
-    py = (ch - 17 - 70 - ph) / 2;
+    py = (ch - ui_bar_h(c) - 70 - ph) / 2;
     if (py < 4) py = 4;
     (void)ui_window(c, "catch", &px, &py, &pw, &ph, &ui_look_catch);
     if (rd32(rw, 0x0C) == 0) {
@@ -353,7 +362,7 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     bh = ui_textbox_h(rdp(nk, 0x24));
     gap = catch_box_gap(tw, &bh);
     bx = (cw - bw) / 2;
-    by = ch - 17 - 6 - (bh > 0 ? bh : 42);
+    by = ch - ui_bar_h(c) - 6 - (bh > 0 ? bh : 42);
     if (bh > 0) {
         ui_panel(c, bx, by, bw, bh, UI_CUT_TL | UI_CUT_BR, 7, UI_BODY, UI_EDGE, 235);
         if (!gap) {
@@ -390,6 +399,7 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (bh > 0 && catch_asking(nk)) {
         ui_hints(c, ch - ui_bar_h(c), cw, hints, 2, keys);
     } else {
+        catch_tap_on(tw, cw, ch - ui_bar_h(c));
         ui_hints(c, ch - ui_bar_h(c), cw, hints_next, catch_takes_key(tw) ? 1 : 0, keys_next);
     }
 }

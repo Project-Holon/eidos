@@ -92,7 +92,7 @@ static void entree_title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFram
     (void)ui_bank_text(2, 69, 0, title, (int)sizeof title, UI_TEXT_LINES, &tags);
     mw = cw - 40 < 300 ? cw - 40 : 300;
     mx = (cw - mw) / 2;
-    my = (ch - 17 - mh) / 2;
+    my = (ch - ui_bar_h(c) - mh) / 2;
     (void)ui_window(c, "entree", &mx, &my, &mw, &mh, NULL);
     ui_text(c, mx + 12, my + 6, title[0] != '\0' ? title : ui_tr("ENTREE"), 0x62BEFFu, 0x313131u, UI_FONT_SMALL, 1);
     ui_fill(c, mx + 10, my + 19, mw - 20, 1, 0x103C5Au, 255);
@@ -289,7 +289,7 @@ static void pass_power_run(EidosUiCtx *c, const u8 *w)
     int cw = c->canvas->w, ch = c->canvas->h;
     int mw = cw - 24 < 460 ? cw - 24 : 460;
     int tw = 168, body = MONO_ROWS * 32 - 4, mh = IN_HEAD + body + 10;
-    int mx = (cw - mw) / 2, my = (ch - 17 - mh - 48) / 2;
+    int mx = (cw - mw) / 2, my = (ch - ui_bar_h(c) - mh - 48) / 2;
     int count, cur, i, msg, menu, rx, rw, y;
     EidosUiRect wheel;
 
@@ -427,7 +427,7 @@ static void entree_status_run(EidosUiCtx *c, const u8 *w)
     pb = 8 + hh[3] + 5 + hh[4] + 5 + hh[5] + 8;
     mh = IN_HEAD + pa + 6 + pb + 6 + 26 + 10;
     mx = (cw - mw) / 2;
-    my = (ch - 17 - mh) / 2;
+    my = (ch - ui_bar_h(c) - mh) / 2;
     menu_in_window(c, "entree", mx, my, mw, mh, b[0]);
     y = my + IN_HEAD;
     in_panel(c, mx + 12, y, mw - 24, pa);

@@ -709,11 +709,11 @@ static void mg_lists(EidosUiCtx *c, const EidosUiFrame *in, void *work, int kind
     void *tb = rdp(work, W_TEXTBOX);
 
     mh = kind == DLG_RECEIVE ? 120 : kind == DLG_GIFT ? 150 : 168;
-    if (mh > ch - 17 - 60) {
-        mh = ch - 17 - 60;
+    if (mh > ch - ui_bar_h(c) - 60) {
+        mh = ch - ui_bar_h(c) - 60;
     }
     mx = (cw - mw) / 2;
-    my = (ch - 17 - mh - 50) / 2;
+    my = (ch - ui_bar_h(c) - mh - 50) / 2;
     if (my < 4) {
         my = 4;
     }
@@ -911,7 +911,7 @@ static int mg_pick_list(EidosUiCtx *c, const EidosUiFrame *in, void *work)
     mw = cw - 24 < 380 ? cw - 24 : 380;
     mh = 30 + rows * 34;
     mx = (cw - mw) / 2;
-    my = (ch - 17 - mh - 50) / 2;
+    my = (ch - ui_bar_h(c) - mh - 50) / 2;
     if (my < 4) {
         my = 4;
     }
@@ -956,7 +956,7 @@ static int mg_pick_list(EidosUiCtx *c, const EidosUiFrame *in, void *work)
 static void mg_only_message(EidosUiCtx *c, const EidosUiFrame *in, void *work, int searching)
 {
     int cw = c->canvas->w, ch = c->canvas->h, mw = cw - 24 < 360 ? cw - 24 : 360;
-    int mx = (cw - mw) / 2, mh = 96, my = (ch - 17 - mh - 50) / 2;
+    int mx = (cw - mw) / 2, mh = 96, my = (ch - ui_bar_h(c) - mh - 50) / 2;
     void *tb = rdp(work, W_TEXTBOX);
 
     if (searching && mg_pick_list(c, in, work)) {
@@ -981,7 +981,7 @@ static void mg_only_message(EidosUiCtx *c, const EidosUiFrame *in, void *work, i
         return;
     }
     mg_message(c, in, work, tb != NULL ? rdp(tb, 0x10) : NULL, rdp(work, W_SAVEMENU), mx, mw,
-               (ch - 17) / 2 - 20);
+               (ch - ui_bar_h(c)) / 2 - 20);
 }
 
 /* A gift arriving (MYSTERY_TaskAlbum): the game shows the gift, saves it,
@@ -992,8 +992,8 @@ static void mg_only_message(EidosUiCtx *c, const EidosUiFrame *in, void *work, i
 static void mg_arrival(EidosUiCtx *c, const EidosUiFrame *in, void *work, int state)
 {
     int cw = c->canvas->w, ch = c->canvas->h;
-    int mw = cw - 16 < 460 ? cw - 16 : 460, mh = ch - 17 - 60 < 196 ? ch - 17 - 60 : 196;
-    int mx = (cw - mw) / 2, my = (ch - 17 - mh - 50) / 2, gw, t;
+    int mw = cw - 16 < 460 ? cw - 16 : 460, mh = ch - ui_bar_h(c) - 60 < 196 ? ch - ui_bar_h(c) - 60 : 196;
+    int mx = (cw - mw) / 2, my = (ch - ui_bar_h(c) - mh - 50) / 2, gw, t;
     const u8 *pk = (const u8 *)work + W_PACKET;
     void *tb = rdp(work, W_TEXTBOX);
     MgCard g;
@@ -1064,8 +1064,8 @@ static void mg_arrival(EidosUiCtx *c, const EidosUiFrame *in, void *work, int st
 static void mg_album(EidosUiCtx *c, const EidosUiFrame *in, void *work, void *aw)
 {
     int cw = c->canvas->w, ch = c->canvas->h;
-    int mw = cw - 16 < 460 ? cw - 16 : 460, mh = ch - 17 - 12 < 214 ? ch - 17 - 12 : 214;
-    int mx = (cw - mw) / 2, my = (ch - 17 - mh) / 2;
+    int mw = cw - 16 < 460 ? cw - 16 : 460, mh = ch - ui_bar_h(c) - 12 < 214 ? ch - ui_bar_h(c) - 12 : 214;
+    int mx = (cw - mw) / 2, my = (ch - ui_bar_h(c) - mh) / 2;
     void *data = rdp(work, W_DATA);
     int page = (int)rd32(aw, A_PAGE), pos = (int)rd32(aw, A_POS), sel = pos < 4 ? page * 4 + pos : -1;
     int cols, rows, gw, sw, sh, i, waiting = 0, n = mg_card_count(data, &waiting);

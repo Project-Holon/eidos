@@ -147,6 +147,9 @@ enum {
 #endif
     EIDOS_OPT_EXTRAS_EV_IV,         /* 0 off, 1 on: EV/IV pages and nature
                                        stat/delta indicators in Summary */
+    EIDOS_OPT_TOUCH_BARS,           /* 0 normal (the default), 1 large: the top
+                                       and bottom bars a little taller, easier
+                                       to tap */
     EIDOS_OPT_UPDATE_CHECK,         /* 0 off, 1 on (the default): a game no
                                        launcher manages asks once a run
                                        whether a newer eidos is out

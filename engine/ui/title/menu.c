@@ -10,7 +10,6 @@ extern u32    MYSTATUS_GetSex(const void *status) TT_WEAK;
 extern u16    PLAYTIME_GetHours(const void *t) TT_WEAK;
 extern u8     PLAYTIME_GetMinutes(const void *t) TT_WEAK;
 extern u32    MISC_CountBadges(void *misc) TT_WEAK;
-extern u8     MISC_GetSlotState(void *misc, unsigned slot) TT_WEAK;
 extern void  *ZUKAN_SAVE_GetBlock(void *save) TT_WEAK;
 extern u32    ZUKAN_SAVE_CountSeen(void *zukan, u32 heap) TT_WEAK;
 extern u32    ZONEDATA_CheckEventFlag(void *ev, s32 flag) TT_WEAK;
@@ -31,7 +30,7 @@ extern int  bw_slots_count(void) TT_WEAK;
 
 /* The row kinds (StartMenuWork.rowIds) and their labels; the game's own
  * list, in the order it built them, kind 8 is the blank. */
-static const char *kind_label(int kind, int hook, int settings_row)
+static const char *kind_label(int kind, int hook)
 {
     switch (kind) {
     case 0: return "CONTINUE";
@@ -39,9 +38,9 @@ static const char *kind_label(int kind, int hook, int settings_row)
     case 2: return "MYSTERY GIFT";
     case 3: return "BATTLE COMPETITION";
     case 4: return "GAME SYNC SETTINGS";
-    case 5: return "NINTENDO WFC SETTINGS";
+    case 5: return hook ? "SETTINGS" : "NINTENDO WFC SETTINGS";
     case 6: return hook ? "MULTIPLAYER" : "MIC TEST";
-    case 7: return hook && settings_row ? "SETTINGS" : "RELOCATOR";
+    case 7: return "RELOCATOR";
     default: return "";
     }
 }
@@ -298,7 +297,6 @@ typedef struct {
     int state;                          /* what the menu is doing (SM_STATE) */
     int card;                           /* the row that is the save's card, or -1 */
     int nrows;                          /* the rows without it */
-    int settings_row;                   /* kind 7 is the port's SETTINGS */
     int slots;                          /* how many saves */
     int wide;                           /* two columns */
     int W, H, hook, top, avail, row_h, card_h, left_x, left_w, right_x, right_w, y, logo_h, logo_w, logo_y;
@@ -632,9 +630,6 @@ static void menu_read(MenuFrame *mf)
     }
     mf->cursor = rd8(work, SM_CURSOR);
     mf->hook = bw_mod_title_settings_on != NULL && bw_mod_title_settings_on();
-    /* kind 7 is the port's SETTINGS row while the game's own use of it is off */
-    mf->settings_row = mf->hook && MISC_GetSlotState != NULL && rdp(work, SM_UNLOCK) != NULL &&
-                   !MISC_GetSlotState(rdp(work, SM_UNLOCK), 3);
     for (i = 0; i < mf->n; i++) {
         if (mf->kinds[i] == 0) {
             mf->card = i;
@@ -688,7 +683,7 @@ static void menu_layout(MenuFrame *mf)
 static void menu_places(MenuFrame *mf)
 {
     EidosUiCtx *c = mf->c;
-    const int W = mf->W, H = mf->H, n = mf->n, hook = mf->hook, settings_row = mf->settings_row, wide = mf->wide;
+    const int W = mf->W, H = mf->H, n = mf->n, hook = mf->hook, wide = mf->wide;
     const int row_h = mf->row_h, card_h = mf->card_h, left_x = mf->left_x, left_w = mf->left_w;
     const int right_x = mf->right_x, right_w = mf->right_w, y = mf->y, rows_y = mf->rows_y;
     const UiThemeOps *theme = mf->theme;
@@ -723,7 +718,7 @@ static void menu_places(MenuFrame *mf)
 
         for (i = 0; i < n && jj < 8; i++) {
             if (mf->kinds[i] != 0) {
-                mf->tl.label[jj++] = kind_label(mf->kinds[i], hook, settings_row);
+                mf->tl.label[jj++] = kind_label(mf->kinds[i], hook);
             }
         }
     }
@@ -788,7 +783,7 @@ static void menu_card(MenuFrame *mf)
 static void menu_rows(MenuFrame *mf)
 {
     EidosUiCtx *c = mf->c;
-    const int n = mf->n, cursor = mf->cursor, hook = mf->hook, settings_row = mf->settings_row;
+    const int n = mf->n, cursor = mf->cursor, hook = mf->hook;
     const UiThemeOps *theme = mf->theme;
     int i;
     /* the other rows */
@@ -807,10 +802,10 @@ static void menu_rows(MenuFrame *mf)
             title_request(i, ACT_A);
         }
         if (theme->title_menu_row != NULL) {
-            theme->title_menu_row(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(mf->kinds[i], hook, settings_row)),
+            theme->title_menu_row(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(mf->kinds[i], hook)),
                                   i == cursor && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
         } else {
-            title_row_draw(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(mf->kinds[i], hook, settings_row)),
+            title_row_draw(c, r.x, r.y, r.w, r.h, ui_tr(kind_label(mf->kinds[i], hook)),
                      i == cursor && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0);
         }
     }

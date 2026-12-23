@@ -502,7 +502,8 @@ static void settings_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
         whole.x = 0; whole.y = 0; whole.w = cw; whole.h = ch - ui_bar_h(c);
         panel.x = mx; panel.y = my; panel.w = mw; panel.h = mh;
         if (eidos_ui_right_click() ||
-            ((eidos_ui_hit(whole) & EIDOS_UI_CLICK) && !(eidos_ui_hit(panel) & EIDOS_UI_HOVER))) {
+            (target < 0 && (eidos_ui_hit(whole) & EIDOS_UI_CLICK) &&
+             !(eidos_ui_hit(panel) & (EIDOS_UI_HOVER | EIDOS_UI_CLICK)))) {
             q_clear();
             q_push(BW_KEY_B, 1);
         }

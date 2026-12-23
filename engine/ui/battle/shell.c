@@ -57,7 +57,7 @@ void bt_shell_layout(EidosUiCtx *c, const Bt *b, Shell *s)
      * attack on one Pokemon could seem to take the other's HP (#24). */
     (void)i;
     n = bt_rot_order(b, s, n);
-    room = (h - 17 - 6 - 120) / (PLATE_H + PLATE_GAP);
+    room = (h - ui_bar_h(c) - 6 - 120) / (PLATE_H + PLATE_GAP);
     if (room < 1) {
         room = 1;
     }
@@ -66,7 +66,7 @@ void bt_shell_layout(EidosUiCtx *c, const Bt *b, Shell *s)
         n = room;
     }
     s->n = n;
-    s->top = h - 17 - 6 - n * (PLATE_H + PLATE_GAP) + PLATE_GAP - 4;
+    s->top = h - ui_bar_h(c) - 6 - n * (PLATE_H + PLATE_GAP) + PLATE_GAP - 4;
     if (g_bt_rot) {
         int tot = 0;
 
@@ -76,7 +76,7 @@ void bt_shell_layout(EidosUiCtx *c, const Bt *b, Shell *s)
         if (rot_style() == UI_ROT_ICONS && n == 0) {
             tot = PLATE_H;      /* the front Pokemon fainted: its place stays, the icons beside it */
         }
-        s->top = h - 23 - tot - 4;
+        s->top = h - ui_bar_h(c) - 6 - tot - 4;
     }
     s->what = UI_BATTLE_MESSAGE;
 }
@@ -96,6 +96,7 @@ void bt_battle_place(EidosUiCtx *c, const Shell *s, UiBattleLayout *l, int what)
     memset(l, 0, sizeof(*l));
     l->w = w;
     l->h = h;
+    l->bar = ui_bar_h(c);
     l->n_own = s->n;
     for (i = 0; i < s->n && i < 3; i++) {
         l->own[i].x = s->px;
@@ -113,7 +114,7 @@ void bt_battle_place(EidosUiCtx *c, const Shell *s, UiBattleLayout *l, int what)
     l->own_balls_y = s->top - 22;
     l->own_balls_right = 1;
     l->msg.x = 6;
-    l->msg.y = h - 17 - 6 - 40;
+    l->msg.y = h - ui_bar_h(c) - 6 - 40;
     l->msg.w = s->px - 6 - 6;
     l->msg.h = 40;
     for (i = 0; i < 4; i++) {
@@ -286,7 +287,6 @@ void bt_shell_draw(EidosUiCtx *c, const Bt *b, const Shell *s, const char *promp
             poke = bt_gauge_poke(b, s->own_vp[i], poke);
         }
         bt_mon_view(poke, &m);
-        bt_own_exp(poke, &num, &den);
         if (gs > 0) {
             m.hp = gv.hp;
             m.maxhp = gv.maxhp;
@@ -297,6 +297,8 @@ void bt_shell_draw(EidosUiCtx *c, const Bt *b, const Shell *s, const char *promp
             if (gv.expmax <= 0) {
                 num = 0;
             }
+        } else {
+            bt_own_exp(poke, &num, &den);
         }
         if (g_bt_rot && g_bt_rot_role[i] != 0) {
             /* a side Pokemon's plate, small: the foe's form (no numbers, no experience) */

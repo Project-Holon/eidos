@@ -369,6 +369,7 @@ src/game/ov088/startmenu.c	STARTMENU_CreateRowWindows	2cb701069e3a
 src/game/ov088/startmenu.c	STARTMENU_LayoutRows	8027eecefbb2
 src/game/ov088/startmenu.c	STARTMENU_MenuExit	7d4702f8c54b
 src/game/ov088/startmenu.c	STARTMENU_NewGameIntroMain	976a674aa11e
+src/game/ov088/startmenu.c	STARTMENU_ShowRowActors	f429919d8fe7
 src/game/ov088/startmenu.c	STARTMENU_StateSelectRow	ac5d729279af
 src/game/ov088/startmenu.c	STARTMENU_StateWaitPrint	460442db318a
 src/game/ov091/plist_demo.c	PLIST_DEMO_UseItemOnMon	df0a12576475

@@ -281,6 +281,59 @@ static int move_match(void)
     return bt_read(&b) && b.in != NULL && (b.screen == 2 || b.screen == 5);
 }
 
+/*
+ * A finger on the move tiles: the move under it shows its details, and stays
+ * shown after it lifts.  Lifted on the tile it went down on it takes the move;
+ * one that slid to another tile was only reading, and takes none.
+ */
+typedef struct MoveTouch {
+    int on;                         /* the pointer is a finger              */
+    int shown, taken;               /* tiles, -1 none                       */
+} MoveTouch;
+
+static MoveTouch move_touch(const UiBattleLayout *l, const MoveV *mv, u32 frame, int slot)
+{
+    static int start = -1, slid, shown = -1, last_slot;
+    static u32 seen;
+    MoveTouch t = { eidos_ui_is_touch(), -1, -1 };
+    int x = -1, y = -1, px, py, pressed, released, held, i, over = -1;
+
+    if (!t.on || frame - seen > 10u || slot != last_slot) {
+        start = shown = -1;
+        slid = 0;
+    }
+    seen = frame;
+    last_slot = slot;
+    if (!t.on) {
+        return t;
+    }
+    held = eidos_ui_pointer(&px, &py, &pressed, &released);
+    (void)eidos_ui_mouse_pos(&x, &y);
+    for (i = 0; i < 4 && x >= 0; i++) {
+        const EidosUiRect *r = &l->move[i];
+
+        if (mv[i].id != 0 && x >= r->x && x < r->x + r->w && y >= r->y && y < r->y + r->h) {
+            over = i;
+        }
+    }
+    if (pressed) {
+        start = over;
+        slid = 0;
+    }
+    if ((held || released) && over >= 0) {
+        shown = over;
+    }
+    if (over != start) {
+        slid = 1;
+    }
+    if (released) {
+        t.taken = start >= 0 && !slid ? over : -1;
+        start = -1;
+    }
+    t.shown = shown;
+    return t;
+}
+
 static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const u32 keys[] = { BW_KEY_A, BW_KEY_B, BW_KEY_R };
@@ -372,16 +425,17 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     } else {
         int en[4], mv_clipped = 0;
         EidosUiRect mv_clip;
+        const MoveTouch touch = move_touch(&l, mv, in->frame, rot_slot);
 
         for (i = 0; i < 4; i++) {
             int usable = mv[i].id != 0 && mv[i].pp != 0 && b.in[0x25A + i] != 0;
             int st = hit(c, l.move[i].x, l.move[i].y, l.move[i].w, l.move[i].h);
 
             en[i] = mv[i].id != 0 && b.in[0x25A + i] != 0;
-            if (st & EIDOS_UI_HOVER) {
+            if (touch.on ? touch.shown == i : (st & EIDOS_UI_HOVER) != 0) {
                 hovered = i;
             }
-            if ((st & EIDOS_UI_CLICK) && usable) {
+            if ((touch.on ? touch.taken == i : (st & EIDOS_UI_CLICK) != 0) && usable) {
                 bt_tap_request(tap_x[i], tap_y[i], bt_sig(&b, 2), in->frame);
                 bt_note_click(&b, i);
                 cur = i;
@@ -573,7 +627,7 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
                 bt_rot_ring(c, g_bt_rot_scr, k, r->x + (r->w - s) / 2, r->y + (r->h - s) / 2 - lift, s, 255);
             }
-            if (st & EIDOS_UI_CLICK) {
+            if ((st & EIDOS_UI_CLICK) && b.in[0x25A + 5 + k] != 0) {
                 bt_tap_request(k == 0 ? 40 : 120, 172, bt_sig(&b, 2), in->frame);
             }
         }

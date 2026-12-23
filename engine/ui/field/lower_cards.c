@@ -93,7 +93,7 @@ static const u8 *dowsing_picture(const u8 *w)
 #define DOWSING_SY 30
 #define DOWSING_W  224
 #define DOWSING_H  130
-#define DOWSING_TOP (16 + 28)       /* under the fast-forward badge's place (engine/ui/core/ speed_badge; its frame ends at 40) */
+#define DOWSING_TOP (ui_top_bar_h() + 28)       /* under the fast-forward badge's place (engine/ui/core/ speed_badge; its frame ends at 40) */
 
 void eidos_ui_dowsing_card_draw(EidosUiCtx *c, const u8 *pic)
 {

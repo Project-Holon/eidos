@@ -386,7 +386,7 @@ void bt_draw_hint_strip_h(EidosUiCtx *c, int x, int w, const char *const *pairs,
 void bt_draw_hint_strip(EidosUiCtx *c, int x, int w, const char *const *pairs, int n,
                             const u32 *keys)
 {
-    bt_draw_hint_strip_h(c, x, w, pairs, n, keys, 17);
+    bt_draw_hint_strip_h(c, x, w, pairs, n, keys, ui_bar_h(c));
 }
 
 /* ------------------------------------------------------------------ */

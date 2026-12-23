@@ -26,6 +26,7 @@ extern "C" {
  */
 typedef struct UiBattleLayout {
     int w, h;                   /* the canvas                               */
+    int bar;                    /* the hint bar's height at its bottom (ui_bar_h) */
     int n_own;                  /* the player's plates shown (1 to 3)       */
     EidosUiRect own[3];         /* the player's plates, top to bottom       */
     int foe_x, foe_y, foe_w, foe_step;   /* the foes' plates, a column      */

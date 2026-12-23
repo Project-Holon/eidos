@@ -90,7 +90,7 @@ static void tile(EidosUiCtx *c, int x, int y, int w, int h, u32 tip, int tab, in
 
 static void harmonia_battle_layout(UiBattleLayout *l, int what)
 {
-    int m = AT_LEAST(SX(12), 8), hb = l->h - 17, base = hb - 7, i;
+    int m = AT_LEAST(SX(12), 8), hb = l->h - l->bar, base = hb - 7, i;
     int ownw = AT_LEAST(SX(220), 190), foew = AT_LEAST(SX(210), 180);
     int tw = AT_LEAST(SX(150), 132), bx = l->w - m - (2 * tw + TILE_GAP);
 

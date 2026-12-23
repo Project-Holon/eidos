@@ -220,10 +220,10 @@ static void evolution_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
         /* not while the list opens and closes (states 27 to 30): the
          * question stays in the window, under the game's fade */
         if (state < 27 || state > 30) {
-            (void)party_game_message(c, g_evo_since, (cw - bw) / 2, ch - FOOTER_H - 6 - 40, bw, 40);
+            (void)party_game_message(c, g_evo_since, (cw - bw) / 2, ch - ui_bar_h(c) - 6 - 40, bw, 40);
         }
         if (state == 22) {
-            evolution_yesno(c, sc, (cw - bw) / 2, ch - FOOTER_H - 6 - 40, bw);
+            evolution_yesno(c, sc, (cw - bw) / 2, ch - ui_bar_h(c) - 6 - 40, bw);
             draw_hints(c, hints_yn, keys_yn, 2);
             return;
         }

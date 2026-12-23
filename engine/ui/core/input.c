@@ -86,7 +86,9 @@ static int inside(EidosUiRect r, int x, int y)
  * dragged, or that went down on a bar, is no click when it lifts.
  */
 #define DRAG_STEP  16
+#define DRAG_STEP_TOUCH 24          /* a finger's: it moves further than a mouse for the same meaning */
 #define DRAG_SLOP  6
+#define DRAG_SLOP_TOUCH 12
 #define SB_MAX     8
 #define SB_GRIP    7               /* canvas pixels round a bar a finger takes */
 
@@ -105,6 +107,7 @@ static int g_sb_to = -1;           /* ... the place last asked for: each frame a
                                       so a list that takes its steps over several frames (the Bag) does not
                                       overshoot */
 static int g_drag_y, g_drag_acc, g_dragged, g_drag_steps;
+static int g_drag_dy;              /* this frame's part of the drag, canvas pixels (eidos_ui_scroll_px) */
 static int g_hover_off, g_hover_mx = -1, g_hover_my = -1;   /* no hover while a drag runs, nor after it lifts
                                                                 until the pointer moves (a list whose rows take
                                                                 the cursor on hover would follow the finger) */
@@ -158,6 +161,7 @@ void ui_touch_scroll_update(void)
     g_sb_n[1] = g_sb_n[0];
     g_sb_n[0] = 0;
     g_drag_steps = 0;
+    g_drag_dy = 0;
     if (g_ui_released && (g_dragged || g_sb_press >= 0 || g_ui_touch)) {
         g_hover_off = 1;
         g_hover_mx = g_ui_mx;
@@ -177,20 +181,28 @@ void ui_touch_scroll_update(void)
     if (!g_ui_down || g_ui_my < 0 || g_sb_press >= 0) {
         return;
     }
-    g_drag_acc += g_ui_my - g_drag_y;
-    g_drag_y = g_ui_my;
-    if (!g_dragged && (g_ui_my - g_ui_down_y > DRAG_SLOP || g_ui_down_y - g_ui_my > DRAG_SLOP)) {
-        g_dragged = 1;
-    }
-    if (g_dragged) {
-        /* the finger down: the list follows it down, the wheel's "up" */
-        while (g_drag_acc >= DRAG_STEP) {
-            g_drag_steps++;
-            g_drag_acc -= DRAG_STEP;
+    {
+        const int slop = g_ui_touch ? DRAG_SLOP_TOUCH : DRAG_SLOP, step = g_ui_touch ? DRAG_STEP_TOUCH : DRAG_STEP;
+
+        g_drag_dy = g_ui_my - g_drag_y;
+        g_drag_acc += g_drag_dy;
+        g_drag_y = g_ui_my;
+        if (!g_dragged) {
+            if (g_ui_my - g_ui_down_y <= slop && g_ui_down_y - g_ui_my <= slop) {
+                g_drag_dy = 0;
+                return;
+            }
+            g_dragged = 1;
+            g_drag_dy = 0;          /* (a list that follows the pixels starts from here: no jump of the slop) */
         }
-        while (g_drag_acc <= -DRAG_STEP) {
+        /* the finger down: the list follows it down, the wheel's "up" */
+        while (g_drag_acc >= step) {
+            g_drag_steps++;
+            g_drag_acc -= step;
+        }
+        while (g_drag_acc <= -step) {
             g_drag_steps--;
-            g_drag_acc += DRAG_STEP;
+            g_drag_acc += step;
         }
     }
 }
@@ -319,6 +331,17 @@ int eidos_ui_hover_live(void)
     return g_ui_mouse_live && !g_hover_off;
 }
 
+/* The setting "Touch bar size": the bars at the top and bottom are taller. */
+int eidos_ui_touch_bars(void)
+{
+    return eidos_settings_get(EIDOS_OPT_TOUCH_BARS) != 0;
+}
+
+int eidos_ui_is_touch(void)
+{
+    return g_ui_touch;
+}
+
 int eidos_ui_right_click(void)
 {
     return g_ui_right;
@@ -369,4 +392,36 @@ int eidos_ui_wheel(EidosUiRect r)
         }
     }
     return s;
+}
+
+int eidos_ui_scroll_px(EidosUiRect r, int row_pitch, int *scroll_px, int max_px)
+{
+    int active = 0;
+
+    if (max_px <= 0) {
+        *scroll_px = 0;
+        return 0;
+    }
+    r.x += g_ui_ctx.ox;
+    r.y += g_ui_ctx.oy;
+    if (g_ui_wheel != 0 && inside(r, g_ui_mx, g_ui_my)) {
+        *scroll_px -= g_ui_wheel * row_pitch;
+    }
+    if (g_dragged && g_sb_press < 0 && inside(r, g_ui_down_x, g_ui_down_y)) {
+        *scroll_px -= g_drag_dy;
+        active = 1;
+    }
+    if (g_sb_press >= 0 && g_ui_down && g_ui_my >= 0) {
+        /* the bar beside this list: to the place under the finger */
+        const ScrollBarSeen *b = &g_sb_seen[1][g_sb_press];
+
+        if (b->r.x >= r.x - 2 && b->r.x <= r.x + r.w + 16 && b->r.y < r.y + r.h && b->r.y + b->r.h > r.y) {
+            const int th = ui_max(8, b->r.h * b->shown / b->total), span = b->r.h - th;
+
+            *scroll_px = span > 0 ? (g_ui_my - b->r.y - th / 2) * max_px / span : 0;
+            active = 1;
+        }
+    }
+    *scroll_px = ui_clamp(*scroll_px, 0, max_px);
+    return active;
 }

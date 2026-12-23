@@ -197,6 +197,13 @@ static int banner_shown(const FieldNow *f)
     return pn != NULL && rd32(pn, 0x3C) != 0;
 }
 
+/* A text that holds the game (a talk, a scene, the Union Room's talks, which run with no event): not the
+ * balloon of a passer-by, under which the player walks on. */
+static int text_holds(const FieldNow *f)
+{
+    return f->mode != 0 || (GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f->gs) != 0);
+}
+
 static int field_match(void)
 {
     FieldNow f;
@@ -214,7 +221,7 @@ static int field_match(void)
         field_logf_scene("field");
         /* the game's text at the game's own size (not while the C-Gear's
          * start-up shows on the bar: the bar keeps its size until it goes) */
-        if (!field_intro_showing() && (ui_textbox_field_active(f.fm) || field_choices_now(&f, &list, &win)
+        if (!field_intro_showing() && ((ui_textbox_field_active(f.fm) && text_holds(&f)) || field_choices_now(&f, &list, &win)
                                  || field_item_show_active())) {
             eidos_ui_want_ds_scale();
         }
@@ -509,7 +516,7 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     FieldNow f;
     int cw = c->canvas->w, ch = c->canvas->h;
-    const int bh = 16;
+    const int bh = ui_top_bar_h();
     char place[64], clock[8], s_m[4];
     u32 zone = 0, t3[3] = { 0, 0, 0 };
     int have_time = 0, comm = 0, last_cmd = 0;
@@ -656,14 +663,14 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * on the world is A and a right click is B. */
         EidosUiRect all = { 0, 0, cw, ch };
 
-        if (eidos_ui_hit(all) & EIDOS_UI_CLICK) {
+        if ((eidos_ui_hit(all) & EIDOS_UI_CLICK) && !(g_field_stick.on && g_field_stick.moved)) {
             eidos_ui_press(BW_KEY_A, 4);
         } else if (field_right_click(in)) {
             eidos_ui_press(BW_KEY_B, 4);
         }
     }
-    field_stick(c, in, bh - g_bar_slide,
-                GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0);
+    /* an event with no text leaves the stick: some want a direction held (the honey walls of Castelia's Gym) */
+    field_stick(c, in, bh - g_bar_slide, choosing || (g_field_text_up && text_holds(&f)));
     /* Opening and closing the menu are events too: right after the menu
      * the bar is simply there, fading in with the menu fading out. */
     if (in->frame - g_field_menu_last_frame <= 90u || g_field_shortcut_open || field_shortcut_event(&f)) {
@@ -671,11 +678,11 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     } else if (field_intro_showing()) {
         /* the C-Gear's start-up comes down from the bar, scene or not */
         g_bar_slide = g_bar_slide > 3 ? g_bar_slide - 3 : 0;
-    } else if (choosing || g_field_text_up || (GAMESYSTEM_IsEventActive != NULL
-                                               && GAMESYSTEM_IsEventActive(f.gs) != 0)) {
+    } else if (choosing || (g_field_text_up && text_holds(&f)) || (GAMESYSTEM_IsEventActive != NULL
+                                                                   && GAMESYSTEM_IsEventActive(f.gs) != 0)) {
         /* a list or a text box (the Union Room's talks run with no
          * event; its battle rule card stands at the top of the screen):
-         * the bar makes room for them too */
+         * the bar makes room for them too, but stays for a passer-by's balloon */
         g_bar_slide = g_bar_slide + 3 < bh + 1 ? g_bar_slide + 3 : bh + 1;
     } else {
         g_bar_slide = g_bar_slide > 2 ? g_bar_slide - 2 : 0;

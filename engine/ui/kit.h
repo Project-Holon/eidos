@@ -154,6 +154,8 @@ int ui_theme_active_has_frame(void);
  * (y at canvas height - h, or - ui_bar_h), the top of the bar that
  * reaches the edge, taller by safe_b, with its height in *bh; else y and
  * h.  The bar's contents sit in its middle. */
+/* The height of the field's top bar (16, more with the large touch bars). */
+int ui_top_bar_h(void);
 int ui_bottom_bar(const EidosUiCtx *c, int y, int h, int *bh);
 /* The left inset for a piece drawn from the canvas's left edge. */
 int ui_safe_left(const EidosUiCtx *c);
@@ -461,7 +463,7 @@ void ui_popup(EidosUiCtx *c, int x, int y, int w, const char *title, const char 
  * middle; factor 0: as fast as the host can.  ui_ff_glyph: the fast-forward sign, two triangles
  * pointing right, h high (odd), at x; returns its width.  ui_speed_label:
  * "x2", "x4" or "MAX". */
-void ui_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor);
+void ui_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor);  /* factor < 0: the button while it is off */
 int  ui_ff_glyph(EidosUiCtx *c, int x, int y, int h, u32 color, int a);
 void ui_speed_label(char *out, int cap, int factor);
 void ui_cursor_corners(EidosUiCtx *c, int x, int y, int w, int h, u32 color);

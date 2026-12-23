@@ -76,7 +76,7 @@ Modal menu_modal_rect(const EidosUiCtx *c, int fw_pct, int wmin, int wmax,
     int avail = ch - ui_bar_h(c) - c->safe_t;
 
     m.w = ui_clamp(cw * fw_pct / 100, wmin, wmax);
-    m.h = ui_clamp(ch * fh_pct / 100 - 17, hmin, hmax);
+    m.h = ui_clamp(ch * fh_pct / 100 - ui_bar_h(c), hmin, hmax);
     if (m.h < hneed) {
         m.h = hneed;
     }

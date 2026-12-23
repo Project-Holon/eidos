@@ -72,7 +72,7 @@ static void survey_top_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame 
     labels[1] = ui_tr("Check Survey Results");
     mw = cw - 40 < 300 ? cw - 40 : 300;
     mx = (cw - mw) / 2;
-    my = (ch - 17 - mh) / 2;
+    my = (ch - ui_bar_h(c) - mh) / 2;
     (void)ui_window(c, "survey", &mx, &my, &mw, &mh, NULL);
     ui_text(c, mx + 12, my + 6, ui_tr("SURVEY RADAR"), 0x62BEFFu, 0x313131u, UI_FONT_SMALL, 1);
     ui_fill(c, mx + 10, my + 19, mw - 20, 1, 0x103C5Au, 255);
@@ -149,7 +149,7 @@ static void survey_list_run(EidosUiCtx *c, const u8 *l)
         }
         mh = IN_HEAD + 8 + th + 8 + dh + 10 + (qh[0] + qh[1] + qh[2] + 12) + 14;
         mx = (cw - mw) / 2;
-        my = (ch - 17 - mh - 4 - bh) / 2;
+        my = (ch - ui_bar_h(c) - mh - 4 - bh) / 2;
         if (my < 4) my = 4;
         menu_in_window(c, "entree", mx, my, mw, mh, label_bmp(rdp(labs, 0), 0));
         y = my + IN_HEAD + 6;
@@ -183,7 +183,7 @@ static void survey_list_run(EidosUiCtx *c, const u8 *l)
 
         mh = IN_HEAD + rows * 32 + 26 + 4 + 10;
         mx = (cw - mw) / 2;
-        my = (ch - 17 - mh - 4 - (bh > 0 ? bh : 44)) / 2;
+        my = (ch - ui_bar_h(c) - mh - 4 - (bh > 0 ? bh : 44)) / 2;
         if (my < 4) my = 4;
         menu_in_window(c, "entree", mx, my, mw, mh, label_bmp(rdp(labs, 0), 0));
         if (sel >= 0) {
@@ -348,8 +348,8 @@ static void survey_report_run(EidosUiCtx *c, const u8 *g, const EidosUiFrame *in
     static const u32 keys[] = { BW_KEY_LEFT, BW_KEY_B };
     int cw = c->canvas->w, ch = c->canvas->h;
     int mw = cw - 24 < 460 ? cw - 24 : 460;
-    int mh = ch - 17 - 8 < 240 ? ch - 17 - 8 : 240;
-    int mx = (cw - mw) / 2, my = (ch - 17 - mh) / 2;
+    int mh = ch - ui_bar_h(c) - 8 < 240 ? ch - ui_bar_h(c) - 8 : 240;
+    int mx = (cw - mw) / 2, my = (ch - ui_bar_h(c) - mh) / 2;
     int lw = mw / 2 + 10, state = (int)rd32(g, 0x20), cur = state == 3 ? (int)rd32(g, 0x34) : -1;
     int y, h1 = 0, h2 = 0, bw, dy, st, i;
     const u8 *labs = g + 0x344;

@@ -3,6 +3,7 @@
  */
 
 #include "party.h"
+#include "../choice_list.h"
 
 extern u32   POKEPARTY_GetCount(const void *party) BW_WEAK;
 extern u8    APP_TASKMENU_GetCursorPos(const void *menu) BW_WEAK;
@@ -121,17 +122,15 @@ static int party_match(void)
     if (!party_read(&v)) {
         return 0;
     }
-    /* The plain list, the use-an-item list and the give-an-item list; the
-     * list that teaches a move, the battle order list and the like keep
-     * the DS screens. */
+    /* The plain list, the lists that use an item, teach a move or give an
+     * item (10 to 12 and 14: back from the Bag to an item or a Mail given
+     * from the party's menu); the battle order list keeps the DS screens. */
     if (v.mode != 0 && v.mode != 1 && v.mode != 3 && v.mode != 5 && v.mode != 6 && v.mode != 7 && v.mode != 8
-        && v.mode != 9
+        && v.mode != 9 && v.mode != 10 && v.mode != 11 && v.mode != 12 && v.mode != 14
         && v.mode != 16
         && v.mode != 21 && v.mode != 22 && v.mode != 23 && v.mode != 25 && rds32(v.work, PL_RESTORE18) == 0) {
-        /* a mode with no screen here (POKELIST_StartMode has 3, 10 to 12,
-         * 14 and 18 besides; giving an item from the party's menu and
-         * from the Bag was tried and showed none of them): named in the log
-         * once, the two screens show */
+        /* a mode with no screen here (POKELIST_StartMode has 18 besides):
+         * named in the log once, the two screens show */
         static u32 told;
 
         if (v.mode >= 0 && v.mode < 32 && (told & (1u << v.mode)) == 0) {
@@ -231,7 +230,7 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
     }
     case 3: idx = 11; break;
     case 2:
-        idx = v->mode == 5 || v->mode == 16 ? 13 : v->mode == 9 ? 12 : v->mode == 6 ? 14
+        idx = v->mode == 5 || v->mode == 16 ? 13 : (v->mode == 9 || v->mode == 14) ? 12 : v->mode == 6 ? 14
               : (v->mode == 21 ? 0xA3 : 9);
         break;
     default:
@@ -396,7 +395,7 @@ static void party_places(PartyFrame *pf)
     y0 = pf->my + 4 + 22 + 7;
     memset(&pf->pl, 0, sizeof pf->pl);
     pf->pl.w = c->canvas->w;
-    pf->pl.h = c->canvas->h - FOOTER_H;
+    pf->pl.h = c->canvas->h - ui_bar_h(c);
     pf->pl.menu_n = menu_n;
     pf->pl.sel = pf->v.selected >= 0 && pf->v.selected <= 5 ? pf->v.selected : -1;
     pf->pl.frame.x = pf->mx;
@@ -426,6 +425,14 @@ static void party_places(PartyFrame *pf)
     pf->my = pf->pl.frame.y;
     pf->mw = pf->pl.frame.w;
     pf->mh = pf->pl.frame.h;
+}
+
+/* Whether the menu over the list takes an answer now: the context menu once it
+ * is open (stage 1), and the YES / NO after a TM or an item (phase 9), which
+ * has no stage of its own. */
+static int menu_takes(const PartyFrame *pf)
+{
+    return pf->v.phase == 9 || pf->v.stage == 1;
 }
 
 /* The arrows where the style's places are not the game's. */
@@ -476,7 +483,7 @@ static void party_keys(PartyFrame *pf)
         if (k & BW_KEY_RIGHT) to = cur + 1;
         if (k & BW_KEY_UP) to = cur - pf->pl.menu_cols;
         if (k & BW_KEY_DOWN) to = cur + pf->pl.menu_cols;
-        if (to != cur && to >= 0 && to < menu_n && tm != NULL && pf->v.stage == 1) {
+        if (to != cur && to >= 0 && to < menu_n && tm != NULL && menu_takes(pf)) {
             *((u8 *)tm + 0) = (u8)to;
             eidos_ui_sound(0x548);
         }
@@ -819,7 +826,7 @@ static void party_menu(PartyFrame *pf)
             }
             hit = eidos_ui_hit(rr);
             sel = (hit & EIDOS_UI_HOVER) || (i == cur && eidos_ui_keys_lit());
-            if ((hit & EIDOS_UI_HOVER) && i != cur && pf->v.stage == 1 && tm != NULL) {
+            if ((hit & EIDOS_UI_HOVER) && i != cur && menu_takes(pf) && tm != NULL) {
                 /* the game's cursor follows the mouse, so a key goes
                  * on from the entry the mouse was on */
                 *((u8 *)tm + 0) = (u8)i;
@@ -834,18 +841,17 @@ static void party_menu(PartyFrame *pf)
                         sel ? (s32)UI_NAVY : (s32)UI_EDGE, UI_FONT_LARGE, 1);
             }
             (void)ty;
-            if ((hit & EIDOS_UI_CLICK) && pf->v.stage == 1) {
-                /* the game's own rectangle of entry i of n (docs 0.5) */
-                eidos_ui_tap(203, (24 - 3 * menu_n) * 8 + 24 * i + 12, 3);
+            if ((hit & EIDOS_UI_CLICK) && menu_takes(pf) && tm != NULL) {
+                ui_taskmenu_tap(tm, i);
             }
-            if (i == cancel && eidos_ui_right_click() && pf->v.stage == 1) {
-                eidos_ui_tap(203, (24 - 3 * menu_n) * 8 + 24 * i + 12, 3);
+            if (i == cancel && eidos_ui_right_click() && menu_takes(pf) && tm != NULL) {
+                ui_taskmenu_tap(tm, i);
             }
             ey += pf->pl.menu_eh + 2;
         }
-        if (party_click_outside(c, mx, my, mw, mh) && pf->v.stage == 1) {
+        if (party_click_outside(c, mx, my, mw, mh) && menu_takes(pf) && tm != NULL) {
             /* a click outside the modal is B: the CANCEL entry */
-            eidos_ui_tap(203, (24 - 3 * menu_n) * 8 + 24 * cancel + 12, 3);
+            ui_taskmenu_tap(tm, cancel);
         }
     }
 }

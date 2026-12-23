@@ -93,7 +93,7 @@ static void townmap_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     right_h = ih + 16;
     mh = IN_HEAD + (left_h > right_h ? left_h : right_h) + 10;
     mx = (cw - mw) / 2;
-    my = (ch - 17 - mh) / 2;
+    my = (ch - ui_bar_h(c) - mh) / 2;
     if (my < 2) my = 2;
     menu_in_window(c, "townmap", mx, my, mw, mh, win_bmp_of(rdp(w, 0xC4)));
     /* the game's map */
@@ -111,11 +111,13 @@ static void townmap_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         }
     }
     r.x = mx + 12; r.y = my + IN_HEAD + 2; r.w = mapw; r.h = maph;
-    if (eidos_ui_held() && (eidos_ui_hit(r) & EIDOS_UI_HOVER)) {
+    {
+        /* held: the game's stylus; a quick tap too, which may go down and up between two frames */
+        const int hit = eidos_ui_hit(r), click = (hit & EIDOS_UI_CLICK) != 0;
         int px, py;
 
-        if (eidos_ui_mouse_pos(&px, &py)) {
-            eidos_ui_tap((px - r.x) * 4 / 3, (py - r.y) * 4 / 3, 2);
+        if ((click || (eidos_ui_held() && (hit & EIDOS_UI_HOVER))) && eidos_ui_mouse_pos(&px, &py)) {
+            eidos_ui_tap(ui_clamp((px - r.x) * 4 / 3, 0, 255), ui_clamp((py - r.y) * 4 / 3, 0, 167), click ? 4 : 2);
         }
     }
     /* Fly, Zoom and Back under the map */

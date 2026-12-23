@@ -212,6 +212,7 @@ STEEL	ACIER	STAHL	ACCIAIO	ACERO
 SUMMARY	RÉSUMÉ	BERICHT	INFO	DATOS
 SWAP SCREENS	INVERSER LES ÉCRANS	BILDSCHIRME TAUSCHEN	SCAMBIA SCHERMI	INTERCAMBIAR PANTALLAS
 SWITCH	CHANGER	TAUSCHEN	SCAMBIA	CAMBIAR
+SWAP SLOT	CHOISIR LA PLACE	PLATZ WÄHLEN	SCEGLI IL POSTO	ELEGIR LUGAR
 Save	Sauver	Sichern	Salva	Guardar
 Saving... Don't turn off the power.	Sauvegarde... N'éteignez pas la console.	Speichern... Nicht ausschalten.	Salvataggio... Non spegnere.	Guardando... No apagues la consola.
 Search	Rechercher	Suchen	Cerca	Buscar
@@ -528,6 +529,10 @@ Check for updates	Vérifier les mises à jour	Nach Updates suchen	Cerca aggiorna
 DOWNLOAD	OBTENIR	LADEN	SCARICA	BAJAR
 Download:	Téléchargement :	Download:	Download:	Descarga:
 Fast-forward sound	Son d'avance	Vorspul-Ton	Suono avanti	Sonido avance
+Touch bar size	Taille des barres	Leistenhöhe	Altezza barre	Altura de barras
+Large	Grande	Groß	Grande	Grande
+Height of the top and	Hauteur des barres du	Höhe der oberen und	Altezza delle barre	Altura de las barras
+bottom bars.	haut et du bas.	unteren Leisten.	in alto e in basso.	superior e inferior.
 Hold	Maintenir	Halten	Tenere	Mantener
 Toggle	Bascule	Umschalten	Alterna	Alternar
 Max	Max	Max	Max	Máx

@@ -540,7 +540,7 @@ static void ut_scene(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, c
 {
     static const char *const hints[] = { "A", "Next" };
     static const u32 keys[] = { BW_KEY_A };
-    int cw = c->canvas->w, ch = c->canvas->h, pw = 240, px = (cw - pw) / 2, py = 6, i, by = ch - 17 - 6;
+    int cw = c->canvas->w, ch = c->canvas->h, pw = 240, px = (cw - pw) / 2, py = 6, i, by = ch - ui_bar_h(c) - 6;
     const u8 *win = (const u8 *)rdp(w, UT_MSGWIN);
     void *tm = rdp(w, UT_TASKMENU);
     EidosUiRect all;
@@ -658,7 +658,7 @@ static void ut_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         bh = ui_textbox_h(msg);
     }
     mx = (cw - mw) / 2;
-    my = (ch - 17 - mh - (bh > 0 ? bh + 6 : 0)) / 2;
+    my = (ch - ui_bar_h(c) - mh - (bh > 0 ? bh + 6 : 0)) / 2;
     if (my < 4) {
         my = 4;
     }

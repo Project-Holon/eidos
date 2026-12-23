@@ -82,7 +82,7 @@ static void trade_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         int bh = ui_textbox_h(win), bw = cw - 16 < 300 ? cw - 16 : 300;
 
         if (bh > 0) {
-            ui_textbox_draw(c, UI_TEXTBOX_NARRATION, (cw - bw) / 2, ch - 17 - 6 - bh, bw, win, -1, -1);
+            ui_textbox_draw(c, UI_TEXTBOX_NARRATION, (cw - bw) / 2, ch - ui_bar_h(c) - 6 - bh, bw, win, -1, -1);
         }
     }
     all.x = 0; all.y = 0; all.w = cw; all.h = ch - ui_bar_h(c);

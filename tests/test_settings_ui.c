@@ -154,12 +154,12 @@ int main(void)
     eidos_sui_scroll(&first, &shown, &total);
     BW_CHECK_EQ("the scroll starts at the top", first, 0);
     BW_CHECK_EQ("six shown", shown, 6);
-    BW_CHECK_EQ("eighteen in all", total, 18);
+    BW_CHECK_EQ("nineteen in all", total, 19);
     press(UP);                                /* wraps to the last row */
     row(eidos_sui_cursor_row());
     BW_CHECK_EQ("last row", strcmp(g_label, "Restore defaults"), 0);
     eidos_sui_scroll(&first, &shown, &total);
-    BW_CHECK_EQ("scrolled to the bottom", first, 18 - 6);
+    BW_CHECK_EQ("scrolled to the bottom", first, 19 - 6);
     press(DOWN);                              /* wraps to the first row */
     row(eidos_sui_cursor_row());
     BW_CHECK_EQ("the button icons first", strcmp(g_label, "Button icons"), 0);
@@ -206,6 +206,13 @@ int main(void)
     BW_CHECK_EQ("sped up", eidos_settings_get(EIDOS_OPT_FAST_SOUND), 1);
     press(LEFT);
     BW_CHECK_EQ("normal again", eidos_settings_get(EIDOS_OPT_FAST_SOUND), 0);
+    press(DOWN);
+    row(eidos_sui_cursor_row());
+    BW_CHECK_EQ("the touch bars' size", strcmp(g_label, "Touch bar size"), 0);
+    BW_CHECK_EQ("normal by default", eidos_settings_get(EIDOS_OPT_TOUCH_BARS), 0);
+    press(RIGHT);
+    BW_CHECK_EQ("large", eidos_settings_get(EIDOS_OPT_TOUCH_BARS), 1);
+    press(LEFT);
     press(DOWN);                              /* the defaults */
     press(DOWN);                              /* back to the first row */
     press(DOWN);                              /* past the button icons */

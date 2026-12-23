@@ -510,7 +510,7 @@ static void mods_scroll(ModsFrame *mf)
     list.y = top;
     list.w = lw + 8;
     list.h = mf->list_h;
-    g_title_mods_first += eidos_ui_wheel(list) * (MODS_ROW + MODS_GAP);
+    (void)eidos_ui_scroll_px(list, MODS_ROW + MODS_GAP, &g_title_mods_first, ui_max(0, mf->all_h - mf->list_h));
     if (g_title_mods_cur >= 0) {
         cur_y = mf->line[g_title_mods_cur].y;
         cur_h = mf->line[g_title_mods_cur].h;

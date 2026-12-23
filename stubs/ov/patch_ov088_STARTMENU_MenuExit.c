@@ -51,7 +51,7 @@ extern int bw_mod_title_set_in_settings(int on);
 extern void eidos_sui_leave(void);
 extern void bw_mod_title_set_return(int overlay, const void *table);
 extern const void *eidos_opt_proc_table(void);
-#define BW_TITLE_ROW_SETTINGS 7
+#define BW_TITLE_ROW_SETTINGS 5
 #define BW_TITLE_SEL_SETTINGS 9
 typedef unsigned char u8;
 typedef unsigned int u32;
