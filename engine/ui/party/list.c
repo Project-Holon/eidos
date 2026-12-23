@@ -73,11 +73,19 @@ static int plate_is_mon(const void *work, int i, void **mon);
 
 static void party_labels_game(void *arg)
 {
-    const void *work = arg;
-    const void *pa = rdp(work, PL_ARG);
-    int mode = pa != NULL ? rds32(pa, PA_MODE) : -1;
-    int teach = mode == 6 || rds32(work, PL_RESTORE18) == 1;
-    int i;
+    const void *work = arg, *proc = NULL;
+    const void *pa;
+    int mode, teach, i;
+
+    /* Asked a frame ago: the list may have been left since.  Its heap is gone then, and the checks below, which
+     * allocate on it, would end the game (one time in thirty, on leaving the list of a TM or a stone). */
+    if (party_app_work(91, &proc, NULL) != work || rds32(proc, 0x08) != 2) {
+        g_pl_label_asked = 0;
+        return;
+    }
+    pa = rdp(work, PL_ARG);
+    mode = pa != NULL ? rds32(pa, PA_MODE) : -1;
+    teach = mode == 6 || rds32(work, PL_RESTORE18) == 1;
 
     for (i = 0; i < 6; i++) {
         void *mon = NULL;
