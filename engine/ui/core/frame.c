@@ -76,6 +76,7 @@ int eidos_ui_enabled(void)
 }
 
 extern void g2d_hw_hide_main_bgs(u32 mask) __attribute__((weak));
+extern void g2d_hw_stand_in_main_bgs(u32 mask) __attribute__((weak));
 extern void bw_ui_text_set_own(int on) __attribute__((weak));
 extern void eidos_ui_field_weather_release(void) __attribute__((weak));     /* engine/ui/field/weather.c */
 
@@ -86,6 +87,9 @@ void eidos_ui_set_enabled(int on)
         /* the game draws its own text windows again (engine/ui/textbox.c) */
         if (g2d_hw_hide_main_bgs != NULL) {
             g2d_hw_hide_main_bgs(0);
+        }
+        if (g2d_hw_stand_in_main_bgs != NULL) {
+            g2d_hw_stand_in_main_bgs(0);
         }
         if (bw_ui_text_set_own != NULL) {
             bw_ui_text_set_own(0);
@@ -468,6 +472,9 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
      * of the screen again this frame (engine/ui/textbox.c) */
     if (g2d_hw_hide_main_bgs != NULL) {
         g2d_hw_hide_main_bgs(0);
+    }
+    if (g2d_hw_stand_in_main_bgs != NULL) {
+        g2d_hw_stand_in_main_bgs(0);
     }
     if (eidos_ui_field_weather_release != NULL) {
         eidos_ui_field_weather_release();

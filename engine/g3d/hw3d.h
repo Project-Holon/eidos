@@ -228,6 +228,9 @@ int g3d_hw_snapshot_add_quad(const s32 clip[4][4], const u8 *rgba, u32 w, u32 h)
  * to the GPU once); partial says some texel's alpha lies between 0 and 255. */
 int g3d_hw_snapshot_add_quad_tiled(const s32 clip[4][4], const s32 st[4][2], const u8 *rgba, u32 w, u32 h,
                                    u64 content, int partial, const u8 rgb[3]);
+/* From a backdrop hook only: the game's polygons of this frame are left out of the snapshot (a picture the hook adds
+ * after this is all of it). */
+void g3d_hw_snapshot_drop_polygons(void);
 /* The colour of light i (0 to 3) as the game last set it (LIGHT_COLOR,
  * BGR555), and the clear colour of the snapshot being built (from a
  * backdrop hook: CLEAR_COLOR, BGR555 in bits 0 to 14). */

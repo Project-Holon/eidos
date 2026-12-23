@@ -1137,6 +1137,12 @@ int g3d_hw_snapshot_add_quad_tiled(const s32 clip[4][4], const s32 st[4][2], con
     return add_quad(clip, st, rgba, w, h, (1u << 16) | (1u << 17), 1, content, partial, rgb);
 }
 
+void g3d_hw_snapshot_drop_polygons(void)
+{
+    /* (their pictures stay the snapshot's, for the next frame that uses them) */
+    g_snap.n_polys = g_snap.n_idx = g_snap.n_verts = 0;
+}
+
 u16 g3d_hw_light_color(u32 i)
 {
     return i < 4u ? g_hw.light.color[i] : 0u;

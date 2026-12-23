@@ -1159,6 +1159,9 @@ int g2d_hw_main_blended_over_3d(void);
  * (the one-screen text boxes, engine/ui/textbox.c; the place-name banner's
  * letters). 0 shows all. */
 void g2d_hw_hide_main_bgs(u32 mask);
+/* Main-engine BGs (bit n: BGn, 1 to 3) the 3D layer stands in for: the port shows a picture of its own as the 3D, in
+ * place of the BG's.  They are left out as above, and what the game blends over them blends over the 3D. */
+void g2d_hw_stand_in_main_bgs(u32 mask);
 /* The main engine's text BG `bg` (0..3) has a map 512 pixels wide whose right
  * half holds a column of the screen's height with nothing drawn: its picture
  * is one DS screen wide (some with a few pixels more for a shake), and past

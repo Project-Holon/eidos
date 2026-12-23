@@ -82,6 +82,7 @@ set(EIDOS_WORLD_SOURCES
     ${_world}/map/chunk.c
     ${_world}/map/clouds.c
     ${_world}/map/finish.c
+    ${_world}/map/closeup.c
     ${_world}/map/ground.c
     ${_world}/map/light.c
     ${_world}/map/live.c

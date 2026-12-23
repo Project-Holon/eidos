@@ -490,6 +490,18 @@ void bmap_set_weather(int weather_id);
  * EIDOS_NO_REMADE_STORE=1 turns it off. */
 void bmap_set_remade_store(const char *dir, const char *stamp);
 
+/* The wide backgrounds of N's close-up (map/closeup.c, #99): 0 the Ferris Wheel, 1 the hall of N's Castle, 2 the hall
+ * in white light.  Each is made once, with the remade models (bmap_prepare), and kept in their store.  The picture
+ * holds BMAP_CLOSEUP_H rows for the DS screen's height and four times that across, its middle the DS screen's.
+ * Making one builds a map: on the map builder's thread, with no other build at work. */
+#define BMAP_CLOSEUPS 3
+#define BMAP_CLOSEUP_W 1024
+#define BMAP_CLOSEUP_H 256
+unsigned char *bmap_closeup_draw(int which);    /* RGBA, the caller's to free; NULL: it could not be made */
+int  bmap_closeup_make(int which);              /* made and kept, unless it is there; 0 when it is there after */
+int  bmap_closeup_kept(int which);
+unsigned char *bmap_closeup_load(int which);    /* the kept one, RGBA, the caller's to free; NULL: none */
+
 #ifdef __cplusplus
 }
 #endif

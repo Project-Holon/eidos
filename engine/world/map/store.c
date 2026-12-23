@@ -321,6 +321,15 @@ static void store_save(const Done *d, const BmapRemade *e, const Model *md)
     }
 }
 
+int bmap_store_file(const char *name, char *path, size_t n)
+{
+    if (g_store_dir[0] == '\0') {
+        return -1;
+    }
+    snprintf(path, n, "%s/%s", g_store_dir, name);
+    return 0;
+}
+
 /* All the models of this stamp are in the store (bmap_prepare went through): its mark, a file beside them. */
 static void prepared_path(char *path, size_t n)
 {
@@ -372,7 +381,7 @@ int bmap_prepare(volatile int *done, volatile int *total, volatile int *stop)
         n++;
     }
     *done = 0;
-    *total = (int)n;
+    *total = (int)n + BMAP_CLOSEUPS;
     if (c == NULL || g_store_dir[0] == '\0' || bmap_read_flat("a/0/1/3", &c->area_file) != 0
         || bmap_arc_load(c, "a/0/1/2", 0, &headers) != 0) {
         goto out;
@@ -457,6 +466,17 @@ out:
         free(c);
     }
     blob_free(&headers);
+    /* the close-ups' backgrounds (closeup.c).  One that cannot be made is no fault of the models': the close-up has
+     * black sides then */
+    for (i = 0; rc == 0 && i < BMAP_CLOSEUPS; i++) {
+        if (*stop) {
+            rc = 1;
+        } else {
+            (void)bmap_closeup_make((int)i);
+            dones_drop();
+            ++*done;
+        }
+    }
     if (rc == 0) {
         char path[720];
         FILE *f;

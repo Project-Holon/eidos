@@ -1697,6 +1697,14 @@ static void build_windows(const Engine *e, G2dWindows *w)
     w->mask_height = SCREEN_H;
 }
 
+/* Main-engine BGs the 3D layer stands in for (g2d_hw_stand_in_main_bgs). */
+static volatile u32 g_stand_in_bgs;
+
+void g2d_hw_stand_in_main_bgs(u32 mask)
+{
+    g_stand_in_bgs = mask & 0xEu;
+}
+
 static void build_blend(const Engine *e, G2dBlend *b)
 {
     u16 cnt = reg16(e, REG_BLDCNT);
@@ -1705,6 +1713,9 @@ static void build_blend(const Engine *e, G2dBlend *b)
     b->effect = ((u32)cnt >> 6) & 3u;
     b->first = cnt & 0x3Fu;
     b->second = ((u32)cnt >> 8) & 0x3Fu;
+    if (e->main && (b->second & g_stand_in_bgs) != 0u) {
+        b->second |= 1u;                /* (BG0, the 3D) */
+    }
     b->eva = alpha & 0x1Fu;
     b->evb = ((u32)alpha >> 8) & 0x1Fu;
     b->evy = reg16(e, REG_BLDY) & 0x1Fu;
@@ -2091,7 +2102,7 @@ int g2d_hw_main_bg_one_screen(u32 bg)
 
 static u32 shown_dispcnt(const Engine *e, u32 dispcnt)
 {
-    u32 hide = g_hide_main_bgs;
+    u32 hide = g_hide_main_bgs | g_stand_in_bgs;
 
     if (dispcnt & 8u) {
         hide &= ~1u;                    /* BG0 is the 3D layer: never taken */

@@ -594,9 +594,14 @@ static void effect_sprites(void)
 
 /* The renderer's side: the frame's camera and the scene. */
 extern void eidos_field_clouds_frame(void);     /* sdk/field_clouds.c */
+extern int  eidos_closeup_frame(void);          /* sdk/closeup.c */
+extern int  eidos_closeup_zone(int which, unsigned zone);
 
 static void backdrop_hook(G3dBackdrop *out)
 {
+    if (eidos_closeup_frame()) {
+        return;                         /* (a character's close-up: its background is the whole frame) */
+    }
     eidos_field_clouds_frame();         /* (a field frame: the sea of clouds, where the zone has one) */
     if (!g_frame.valid) {
         /* no battle frame: the map made at the encounter goes to the GPU while the field and the encounter's effect
@@ -1635,6 +1640,7 @@ typedef struct BvWarm {
     unsigned zone;
     float px, pz;
     int season;
+    int map;                        /* the battle's map too, not N's close-up alone */
     volatile int done;
     BwThread *thread;
     BmapScene sc;                   /* what was built: its pictures alone once done */
@@ -1657,7 +1663,7 @@ static void warm_main(void *arg)
     bmap_set_field_matrix(NULL);
     bmap_set_rider(0.0f, 0.0f, 0.0f, 0);
     bmap_set_weather(-1);
-    if (bmap_build(&w->sc, w->zone, w->px, w->pz, w->season, 12, 0) == 0) {
+    if (w->map && bmap_build(&w->sc, w->zone, w->px, w->pz, w->season, 12, 0) == 0) {
 #if defined(__vita__)           /* (its video memory is the battle's) */
         bmap_free(&w->sc);
 #else
@@ -1666,10 +1672,28 @@ static void warm_main(void *arg)
         w->have = 1;
 #endif
     }
+    {
+        /* a zone with N's close-up: its background is there before the scene is, when the models were never made
+         * ahead (bmap_prepare) */
+        int i;
+
+        for (i = 0; i < BMAP_CLOSEUPS; i++) {
+            if (eidos_closeup_zone(i, w->zone)) {
+                (void)bmap_closeup_make(i);
+            }
+        }
+    }
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         fprintf(stderr, "bmap: zone %u made ahead in %.0f ms\n", w->zone, 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC);
     }
     w->done = 1;
+}
+
+/* The hook on the snapshot, for what is not a battle's (sdk/closeup.c). */
+void eidos_backdrop_hook_on(void);
+void eidos_backdrop_hook_on(void)
+{
+    g3d_hw_set_backdrop_hook(backdrop_hook);
 }
 
 /* The build ahead, when one runs: waited for and put away. */
@@ -1690,6 +1714,19 @@ static void warm_wait(void)
     }
 }
 
+/* A zone with N's close-up: its background is made there if it is missing (warm_main). */
+static int closeup_zone(unsigned zone)
+{
+    int i;
+
+    for (i = 0; i < BMAP_CLOSEUPS; i++) {
+        if (eidos_closeup_zone(i, zone)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Each field frame: a finished build ahead is put away; a new zone starts one. */
 static void warm_field(uintptr_t gd, unsigned zone)
 {
@@ -1701,8 +1738,8 @@ static void warm_field(uintptr_t gd, unsigned zone)
     if (g_warm != NULL && g_warm->done) {
         warm_wait();
     }
-    if (off || zone == g_warm_zone || g_warm != NULL || g_job != NULL || !real_map() || !gptr_ok(gd)
-        || !bw_thread_beside()) {
+    if (off || zone == g_warm_zone || g_warm != NULL || g_job != NULL || !gptr_ok(gd) || !bw_thread_beside()
+        || (!real_map() && !closeup_zone(zone))) {
         return;
     }
     /* (the pictures of the area and the first battle's map are offered to the renderer from here on: set at the first
@@ -1714,6 +1751,7 @@ static void warm_field(uintptr_t gd, unsigned zone)
         return;
     }
     g_warm->zone = zone;
+    g_warm->map = real_map();
     g_warm->px = rdfx(gd + GD_PLAYER, PW_X);
     g_warm->pz = rdfx(gd + GD_PLAYER, PW_Z);
     g_warm->season = GAME_DATA_GetSeason != NULL ? (int)(GAME_DATA_GetSeason((const void *)gd) & 3u) : 0;

@@ -901,6 +901,8 @@ void ui_debug_script(void)
  *                 them: 0 organize, 1 withdraw, 2 deposit, ...)
  *   "pokesel"     the party list a script opens to take a Pokemon (list
  *                 mode 3, an in-game trade's: EVENT_POKE_STATUS_CreatePokeSelectEvent)
+ *   "face N"      a character's close-up over the field (picture N, 0 to 2, as
+ *                 FLD_FACEUP_ScrCmdStart opens it), taken down after 5 seconds
  *   "dowsing"     the Dowsing Machine on the lower screen, as using the
  *                 item does (FIELD_SUBSCREEN_RequestMode, mode 6)
  *   "union"       into the Union Room, as its receptionist's script does
@@ -960,9 +962,13 @@ extern u32 GAME_DATA_GetPlayerDirectionType(const void *playerWork) __attribute_
 extern void ZONEDATA_SetDirectLocation(void *loc, s32 zoneId, s16 dir, u32 x, u32 y, u32 z) __attribute__((weak));
 extern void GAME_DATA_SetSpecialLocation(void *gameData, const void *location) __attribute__((weak));
 
+extern int GF_OVERLAY_Load(s32 handle) __attribute__((weak));
+extern void *ov082_FLD_FACEUP_Create(int face, int variant, int fadeBoth, void *gsys, void *cmdWork) __attribute__((weak));
+extern void *ov082_FLD_FACEUP_StartClose(void *gsys) __attribute__((weak));
+
 void ui_debug_open(void)
 {
-    static int done, wait;
+    static int done, wait, face_left;
     static struct { u16 value; u16 pad; void *gameData; } tvt;
     struct BoxParamDbg {
         void *gameData, *boxSave, *party, *myItem, *myStatus;
@@ -979,6 +985,9 @@ void ui_debug_open(void)
     u8 *gs, *fm, *gd;
     void *ev = NULL;
 
+    if (face_left > 0 && --face_left == 0 && GAMESYSTEM_GetEvent(ui_game_system()) == NULL) {
+        GAMESYSTEM_SetEvent(ui_game_system(), ov082_FLD_FACEUP_StartClose(ui_game_system()));
+    }
     if (done || what == NULL || ui_game_system() == NULL || GAMESYSTEM_SetEvent == NULL
         || GAMESYSTEM_GetEvent == NULL) {
         return;
@@ -1103,6 +1112,11 @@ void ui_debug_open(void)
         ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 110, (void *)(uintptr_t)GA_OV110_PROC_PMS,
                                                      PMSI_PARAM_Create(a, 0, NULL, 0, GAME_DATA_GetSaveControl(gd), 1),
                                                      debug_open_done, NULL);
+    } else if (sscanf(what, "face %u", &a) == 1 && ov082_FLD_FACEUP_Create != NULL && ov082_FLD_FACEUP_StartClose != NULL
+               && GF_OVERLAY_Load != NULL) {
+        GF_OVERLAY_Load(82);
+        ev = ov082_FLD_FACEUP_Create((int)a, 0, 0, gs, NULL);
+        face_left = 300;
     } else if (strcmp(what, "namein") == 0 && ov021_EVENT_NAMEIN_Create != NULL) {
         /* the game's free-text name entry (the beacon message, mode 7) */
         static u16 result;

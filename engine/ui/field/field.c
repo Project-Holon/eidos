@@ -173,6 +173,9 @@ static int g_bar_slide = BAR_HIDDEN;
  * top of the screen when the player enters a town or a route.  Its state
  * (+0x3C) is 0 while it is idle. */
 extern void *FIELDMAP_GetPlaceName(void *fieldMap) __attribute__((weak));
+/* A character's close-up is up (N's, in story scenes): 0 no, 1 yes, 2 yes with its wide background (sdk/closeup.c). */
+extern int eidos_closeup_up(void) __attribute__((weak));
+extern void g2d_hw_stand_in_main_bgs(u32 mask) __attribute__((weak));
 /* An event runs (a script, the season card when a save is loaded): the
  * player has no menu then, and the bar keeps out of the way. */
 extern int GAMESYSTEM_IsEventActive(void *gameSystem) __attribute__((weak));
@@ -625,6 +628,11 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
     view->mode = EIDOS_VIEW_WORLD;
     view->keep_world = 1;
+    if (eidos_closeup_up != NULL && eidos_closeup_up() == 2 && g2d_hw_stand_in_main_bgs != NULL) {
+        g2d_hw_stand_in_main_bgs(1u << 2);      /* the game's background, one DS screen wide: ours is the 3D (#99) */
+    } else {
+        view->ds_only = eidos_closeup_up != NULL && eidos_closeup_up() != 0;    /* black beside it, not the map */
+    }
     view->hide_2d = capture_bg_shown();
     view->cap_mix = capture_mix();
     view->stretch = encounter_effect() && !g3d_hw_wide_capture();
