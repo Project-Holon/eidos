@@ -112,6 +112,7 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_GL_DUMP=FILE.bmp:N` (or `:N-M`, or `:N,M,...`) | Writes the OpenGL presenter's window at the Nth present (or every present from N to M, or each listed present in rising order, as FILE.N.bmp), in the two-screen and the one-screen layout (`engine/platform/plat_gl.c`). |
 | `EIDOS_GL_STATE=N` | At the Nth present, logs the presenter's GL state (viewport, scissor, framebuffer, the screens' rectangles), how far a full-window clear reaches and which columns the frame lights (`engine/platform/plat_gl.c`). |
 | `EIDOS_GL_NO3D=1` | The OpenGL presenter (`renderer = opengl`) starts without its 3D renderer, as when its setup fails: the one-screen layout takes its fallback (`engine/platform/plat_gl.c`). |
+| `EIDOS_GL_TOO_OLD=1` | The 64-bit program refuses every OpenGL context, as on a PC whose OpenGL is older than 3.3: the native renderer takes over, then SDL's (`host/sdl.c`). |
 | `EIDOS_EVENT_LOG=1` | Logs the running game event's chain whenever it changes, as offsets from `GAMESYSTEM_GetEvent`: add the offset to that function's address in `nm` of the program to name each event. Finds which code runs a scene. |
 | `EIDOS_OVERLAY_LOG=1` | Logs each overlay load and unload with its frame (`sdk/overlay.c`). |
 | `EIDOS_LIVE_LOG=1` | Logs the field's moving objects (id, object code, place) once in each zone, and each 3D object the field draws that the battle map takes over (`engine/ui/core/debug_game.c`, `sdk/battle_view.c`). |

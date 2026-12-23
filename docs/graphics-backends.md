@@ -11,8 +11,9 @@ section rewritten 2026-11-06.
   tested against them (`tests/test_gpu3d.c` draws the same polygons both ways).
 - The presenter (`engine/platform/plat_gl.c`) is the GPU part. It uploads each
   screen as a texture and scales it to the window with one OpenGL 3.3 core
-  shader. SDL's own renderer is the fallback when OpenGL 3.3 is not available
-  (also used by the dummy video driver in the headless tests, or with
+  shader. When OpenGL 3.3 is not available (Windows without a graphics driver
+  only has its own OpenGL 1.1), the SDL3 GPU backend is tried, then SDL's own
+  renderer (also used by the dummy video driver in the headless tests, or with
   `EIDOS_RENDERER=sdl`).
 - The 3D engine runs on the GPU too (`engine/platform/plat_gl3d.c`). Every
   SWAP_BUFFERS also copies what the CPU rasteriser was given (polygons, decoded

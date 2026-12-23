@@ -2119,6 +2119,22 @@ int eidos_platform_set_bindings(EidosPlatform *p, const EidosKeyBinding *keys,
     return 0;
 }
 
+/* The window with the SDL3 GPU backend (plat_sdlgpu.c) over it; p->window
+ * stays NULL when that does not come up. */
+static void window_native(EidosPlatform *p, const char *title, int w, int h,
+                          SDL_WindowFlags flags, const char *driver)
+{
+    p->window = SDL_CreateWindow(title, w, h, flags);
+    if (p->window == NULL) {
+        return;
+    }
+    p->gl = eidos_gpu_create_sdl(p->window, driver);
+    if (p->gl == NULL) {
+        SDL_DestroyWindow(p->window);
+        p->window = NULL;
+    }
+}
+
 int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
 {
     EidosPlatformConfig defaults;
@@ -2220,8 +2236,9 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
 
     /*
      * The GPU presenter is the default: the CPU hands over small images and
-     * the GPU scales them.  SDL's renderer is the fallback (no OpenGL 3.3, the
-     * dummy video driver the headless tests use, or EIDOS_RENDERER=sdl).
+     * the GPU scales them.  Without OpenGL 3.3 the native renderer is tried,
+     * then SDL's renderer (also the dummy video driver the headless tests
+     * use, or EIDOS_RENDERER=sdl).
      */
     {
         const char *drv = SDL_GetCurrentVideoDriver();
@@ -2250,14 +2267,7 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
             want = "gpu";
         }
         if (want != NULL && strncmp(want, "gpu", 3) == 0 && try_gl) {
-            p->window = SDL_CreateWindow(title, init_w, init_h, flags);
-            if (p->window != NULL) {
-                p->gl = eidos_gpu_create_sdl(p->window, want[3] == ':' ? want + 4 : NULL);
-                if (p->gl == NULL) {
-                    SDL_DestroyWindow(p->window);
-                    p->window = NULL;
-                }
-            }
+            window_native(p, title, init_w, init_h, flags, want[3] == ':' ? want + 4 : NULL);
         }
         if (try_gl && p->window == NULL) {
 #if defined(__vita__)
@@ -2273,6 +2283,14 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
                     SDL_DestroyWindow(p->window);   /* an OpenGL window cannot take SDL's renderer back */
                     p->window = NULL;
                 }
+            }
+        }
+        /* No OpenGL 3.3 (a PC without its graphics driver, an old card):
+         * the native renderer, unless a test asked for one of the two */
+        if (try_gl && p->window == NULL && want == NULL) {
+            window_native(p, title, init_w, init_h, flags, NULL);
+            if (p->window != NULL) {
+                fprintf(stderr, "eidos: no OpenGL 3.3: the native renderer is used\n");
             }
         }
         if (p->window == NULL) {

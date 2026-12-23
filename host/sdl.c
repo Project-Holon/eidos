@@ -602,6 +602,30 @@ static void report_gl(void)
     }
 }
 
+/* Whether the context has what the module draws with: OpenGL 3.3, or
+ * OpenGL ES 3.0.  Windows without a graphics driver gives its own OpenGL 1.1
+ * ("GDI Generic") whatever version was asked for, and the module's first
+ * call into it has no entry point (gl_proc: the program ends there).
+ * EIDOS_GL_TOO_OLD refuses every context, a test of what comes next. */
+static int gl_new_enough(void)
+{
+    typedef const unsigned char *(SDLCALL *GetString)(unsigned name);
+    GetString get = (GetString)SDL_GL_GetProcAddress("glGetString");
+    const char *v = get != NULL ? (const char *)get(0x1F02u) : NULL;   /* GL_VERSION */
+    int major = 0, minor = 0;
+
+    if (getenv("EIDOS_GL_TOO_OLD") != NULL) {
+        return 0;
+    }
+    if (v == NULL) {
+        return 0;
+    }
+    if (strncmp(v, "OpenGL ES", 9) == 0) {
+        return sscanf(v + 9, " %d", &major) != 1 || major >= 3;
+    }
+    return sscanf(v, "%d.%d", &major, &minor) != 2 || major * 10 + minor >= 33;
+}
+
 u32 w2c_env_SDL_GL_CreateContext(struct w2c_env *e, u32 w)
 {
     SDL_GLContext c;
@@ -624,6 +648,13 @@ u32 w2c_env_SDL_GL_CreateContext(struct w2c_env *e, u32 w)
         int ww = 0, wh = 0;
 
         report_gl();
+        if (!gl_new_enough()) {
+            host_say("eidos: this OpenGL is older than the 3.3 the game draws with; "
+                     "install the graphics card's driver\n");
+            SDL_GL_DestroyContext(c);
+            SDL_SetError("OpenGL is older than 3.3");
+            return 0;
+        }
         if (SDL_GetWindowSafeArea((SDL_Window *)handle_ptr(w), &safe)
             && SDL_GetWindowSize((SDL_Window *)handle_ptr(w), &ww, &wh)
             && (safe.x != 0 || safe.y != 0 || safe.w != ww || safe.h != wh)) {
