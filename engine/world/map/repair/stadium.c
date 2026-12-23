@@ -20,6 +20,9 @@
  * outside leaves the panes clear).  The roof: four slopes that rise 129 over 219, and a level middle.  A room is
  * square as its floor is; the faces look into the room only (a camera beyond a wall sees the floor).  The walls are
  * lit as the builders light a thing's sides: the north full, the east and west 0.86, the south 0.78.
+ * The game ends the turf in nothing: its corners are cut, up to 48 units off, and its rim is shaded to black.  Under a
+ * wall that reads as a gap, with the wall hanging over it.  In these rooms the turf goes on to the walls as it is
+ * inside, and the corners are filled with it (turf_to_walls, #98).
  *
  * k_shell_kinds: a building: its model in the pack, its pictures (the wall, the row over it or none, the roof), the
  * wall's and the row's heights outside, and how the wall's picture goes on (0: the siding, its left half stretched
@@ -52,22 +55,47 @@ typedef struct {
     int fail;
 } ShellMesh;
 
-static void shell_quad(ShellMesh *m, const float p[4][3], const float uv[4][2], float bmap_shade)
+static int shell_room(ShellMesh *m)
 {
-    static const int ix[6] = { 0, 1, 2, 0, 2, 3 };
-    const unsigned char c = (unsigned char)(255.0f * bmap_shade);
-    int k;
-
     if (m->n + 6u > m->cap) {
         const unsigned nc = m->cap ? m->cap * 2u : 96u;
         BmapVertex *nv = (BmapVertex *)realloc(m->v, nc * sizeof *nv);
 
         if (nv == NULL) {
             m->fail = 1;
-            return;
+            return 0;
         }
         m->v = nv;
         m->cap = nc;
+    }
+    return 1;
+}
+
+static void shell_triangle(ShellMesh *m, const BmapVertex q[3], const unsigned char lit[3])
+{
+    int k;
+
+    if (!shell_room(m)) {
+        return;
+    }
+    for (k = 0; k < 3; k++) {
+        BmapVertex *d = &m->v[m->n++];
+
+        *d = q[k];
+        d->r = lit[0];
+        d->g = lit[1];
+        d->b = lit[2];
+    }
+}
+
+static void shell_quad(ShellMesh *m, const float p[4][3], const float uv[4][2], float bmap_shade)
+{
+    static const int ix[6] = { 0, 1, 2, 0, 2, 3 };
+    const unsigned char c = (unsigned char)(255.0f * bmap_shade);
+    int k;
+
+    if (!shell_room(m)) {
+        return;
     }
     for (k = 0; k < 6; k++) {
         BmapVertex *q = &m->v[m->n++];
@@ -92,6 +120,85 @@ static void shell_band(ShellMesh *m, float ax, float az, float bx, float bz, flo
     shell_quad(m, p, uv, bmap_shade);
 }
 
+static int turf_rim(const BmapVertex *v, float y)
+{
+    return fabsf(v->y - y) < 0.5f && v->r == 0 && v->g == 0 && v->b == 0;
+}
+
+/* The turf up to the walls: its rim (the black vertices at the floor's height) takes the light of the turf next to it,
+ * and between a cut corner's edge and the walls' corner stands a triangle that goes on with the picture of the turf
+ * triangle on the edge's other side.  Returns the turf's draw, or -1 when the room has none. */
+static int turf_to_walls(BmapScene *s, ShellMesh *m, float x0, float x1, float z0, float z1, float y)
+{
+    unsigned i, k, j;
+    int turf = -1;
+
+    for (i = 0; i < s->nd && turf < 0; i++) {
+        for (k = 0; k < s->d[i].count && turf < 0; k++) {
+            if (!s->d[i].translucent && !s->d[i].billboard && turf_rim(&s->v[s->d[i].first + k], y)) {
+                turf = (int)i;
+            }
+        }
+    }
+    if (turf < 0) {
+        return -1;
+    }
+    {
+        BmapVertex *v = &s->v[s->d[turf].first];
+        const unsigned n = s->d[turf].count / 3u * 3u;
+        unsigned char lit[3] = { 0, 0, 0 };
+
+        for (k = 0; k < n; k += 3u) {           /* the darkest of the vertices next to the rim */
+            if (!turf_rim(&v[k], y) && !turf_rim(&v[k + 1u], y) && !turf_rim(&v[k + 2u], y)) {
+                continue;
+            }
+            for (j = 0; j < 3u; j++) {
+                const BmapVertex *a = &v[k + j];
+
+                if (fabsf(a->y - y) < 0.5f && !turf_rim(a, y) && (lit[1] == 0 || a->g < lit[1])) {
+                    lit[0] = a->r;
+                    lit[1] = a->g;
+                    lit[2] = a->b;
+                }
+            }
+        }
+        if (lit[1] == 0) {
+            return -1;
+        }
+        for (k = 0; k < n; k += 3u) {
+            for (j = 0; j < 3u; j++) {
+                const BmapVertex *a = &v[k + j], *b = &v[k + (j + 1u) % 3u], *c = &v[k + (j + 2u) % 3u];
+                const float det = (b->x - a->x) * (c->z - a->z) - (c->x - a->x) * (b->z - a->z);
+                const float cx = a->x + b->x < x0 + x1 ? x0 : x1, cz = a->z + b->z < z0 + z1 ? z0 : z1;
+                float s1, s2;
+                BmapVertex q[3];
+
+                if (!turf_rim(a, y) || !turf_rim(b, y) || fabsf(a->x - b->x) < 1.0f || fabsf(a->z - b->z) < 1.0f || fabsf(det) < 1.0f) {
+                    continue;                   /* not on the rim, or an edge along a wall */
+                }
+                q[0] = *b;
+                q[1] = *a;
+                q[2] = *a;
+                q[2].x = cx;
+                q[2].z = cz;
+                s1 = ((cx - a->x) * (c->z - a->z) - (c->x - a->x) * (cz - a->z)) / det;
+                s2 = ((b->x - a->x) * (cz - a->z) - (cx - a->x) * (b->z - a->z)) / det;
+                q[2].u = a->u + s1 * (b->u - a->u) + s2 * (c->u - a->u);
+                q[2].v = a->v + s1 * (b->v - a->v) + s2 * (c->v - a->v);
+                shell_triangle(m, q, lit);
+            }
+        }
+        for (k = 0; k < n; k++) {
+            if (turf_rim(&v[k], y)) {
+                v[k].r = lit[0];
+                v[k].g = lit[1];
+                v[k].b = lit[2];
+            }
+        }
+    }
+    return turf;
+}
+
 void bmap_stadium_shell(BmapScene *s, unsigned zone)
 {
     static const float bmap_shade[4] = { 1.0f, 0.86f, 0.78f, 0.86f };                   /* north, east, south, west */
@@ -103,13 +210,13 @@ void bmap_stadium_shell(BmapScene *s, unsigned zone)
     Model md;
     BmapScene t;
     Aff base = aff_identity();
-    ShellMesh mesh[3];
+    ShellMesh mesh[4];                  /* the wall, the row, the roof; the turf's corners */
     BmapTexture pic[3], made[3];
     BmapVertex *nv;
     BmapTexture *nt;
     BmapDraw *nd;
-    unsigned room, kind, n, k, i, first_tr, o, total = 0, ndraw = 0, slot[3];
-    int have = 0, parsed = 0;
+    unsigned room, kind, n, k, i, first_tr, o, total = 0, ndraw = 0, npic = 0, slot[4];
+    int have = 0, parsed = 0, turf = -1;
 
     for (room = 0; room < sizeof k_stadium_rooms / sizeof k_stadium_rooms[0] && k_stadium_rooms[room].zone != zone; room++) {
     }
@@ -228,20 +335,27 @@ void bmap_stadium_shell(BmapScene *s, unsigned zone)
             shell_quad(&mesh[2], p, uv, 1.0f);
         }
     }
-    for (k = 0; k < 3u; k++) {
+    turf = turf_to_walls(s, &mesh[3], k_stadium_rooms[room].x0, k_stadium_rooms[room].x1, k_stadium_rooms[room].z0,
+                         k_stadium_rooms[room].z1, k_stadium_rooms[room].y);
+    for (k = 0; k < 4u; k++) {
         if (mesh[k].fail) {
             goto out;
         }
         if (mesh[k].n > 0u) {
             slot[ndraw++] = k;
             total += mesh[k].n;
+            npic += k < 3u;
         }
+    }
+    if (getenv("BMAP_SHELL_LOG") != NULL) {
+        fprintf(stderr, "bmap: shell: the turf is draw %d, %u corner triangles, edge light %d\n", turf, mesh[3].n / 3u,
+                mesh[3].n > 0u ? mesh[3].v[0].g : 0);
     }
     nv = (BmapVertex *)realloc(s->v, (s->nv + total) * sizeof *nv);
     if (nv != NULL) {
         s->v = nv;
     }
-    nt = (BmapTexture *)realloc(s->t, (s->nt + ndraw) * sizeof *nt);
+    nt = (BmapTexture *)realloc(s->t, (s->nt + npic) * sizeof *nt);
     if (nt != NULL) {
         s->t = nt;
     }
@@ -260,6 +374,13 @@ void bmap_stadium_shell(BmapScene *s, unsigned zone)
 
         k = slot[i];
         memcpy(s->v + o, mesh[k].v, mesh[k].n * sizeof *nv);
+        if (k == 3u) {                          /* the turf's own draw, over the corners */
+            *d = s->d[turf];
+            d->first = o;
+            d->count = mesh[k].n;
+            o += mesh[k].n;
+            continue;
+        }
         memset(d, 0, sizeof *d);
         d->tex = (int)(s->nt + i);
         d->first = o;
@@ -275,12 +396,14 @@ void bmap_stadium_shell(BmapScene *s, unsigned zone)
     s->d = nd;
     s->nd += ndraw;
     s->nv += total;
-    s->nt += ndraw;
+    s->nt += npic;
     s->tex_gen = bmap_tex_gen();
 out:
     for (k = 0; k < 3u; k++) {
-        free(mesh[k].v);
         free(made[k].rgba);
+    }
+    for (k = 0; k < 4u; k++) {
+        free(mesh[k].v);
     }
     free(t.v);
     free(t.d);
