@@ -47,6 +47,7 @@ static const char *const k_arrangements[] = { "vertical", "horizontal", "one" };
 static const char *const k_offon[] = { "off", "on" };
 static const char *const k_backdrops[] = { "real map", "original" };
 static const char *const k_outlines[] = { "off", "thin" };
+static const char *const k_shadows[] = { "soft", "sharp", "original" };
 static const char *const k_ui_themes[] = { "kosmos", "plasma", "harmonia" };
 static const char *const k_renderers[] = { "opengl", "native" };
 static const char *const k_transitions[] = { "original", "fast", "seamless" };
@@ -124,6 +125,8 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, NULL, "", 1, NULL },
     { "Extras", "effect_colours", "Effect colours", EIDOS_OPTKIND_CHOICE, 0, 1,
       1, 1, k_offon, "", 0, NULL },
+    { "Display", "shadows", "Shadows", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+      EIDOS_SHADOWS_SOFT, k_shadows, "", 0, NULL },
 #ifdef EIDOS_PS4
     { "Display", "antialiasing", "3D anti-aliasing", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       0, k_aa, "", 0, NULL },
@@ -161,6 +164,8 @@ int eidos_settings_option_is_game(int id)
 
 /* sdk/field_fade.c reads this option by number */
 _Static_assert(EIDOS_OPT_TRANSITIONS == 16, "sdk/field_fade.c's OPT_TRANSITIONS");
+_Static_assert(EIDOS_OPT_SHADOWS == 27 && EIDOS_SHADOWS_SHARP == 1 && EIDOS_SHADOWS_ORIGINAL == 2,
+               "sdk/field_sun.c's OPT_SHADOWS and its values");
 /* stubs/ov/patch_ov068_option_menu.c (the game's Options screen) names its options by number too */
 _Static_assert(EIDOS_OPT_DISPLAY_MODE == 0 && EIDOS_OPT_DISPLAY_PIXEL_SCALE == 1 && EIDOS_OPT_DISPLAY_RESOLUTION == 2
                && EIDOS_OPT_LAYOUT_ARRANGEMENT == 6 && EIDOS_OPT_LAYOUT_SWAP == 7 && EIDOS_OPT_SOUND_VOLUME == 9

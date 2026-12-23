@@ -237,6 +237,42 @@ void g3d_hw_snapshot_drop_polygons(void);
 u16 g3d_hw_light_color(u32 i);
 u32 g3d_hw_snapshot_clear_color(void);
 
+/*
+ * The sun or the moon over the field (sdk/field_sun.c), for a renderer that
+ * draws the shadows it casts (G3D_SNAP_SUN).  `world` takes a vertex of the
+ * frame back to the map: each coordinate is a row times (clip x, clip y,
+ * clip w, 1), in units.  Clip z is not used, so the projections the field
+ * shifts in depth (FIELDMAP_Draw3dNormal) all give the same place.
+ */
+typedef struct G3dSun {
+    u32 valid;
+    float world[3][4];
+    float dir[3];           /* toward the light as the shadows have it, one long */
+    float disc[3];          /* toward where the sun or the moon stands: for anything that shows it */
+    float tint[3];          /* what a whole shadow leaves of the ground's red, green and blue */
+    float strength;         /* how much of a whole shadow there is, 0..1   */
+    float lit[3];           /* what the light makes of the colours it falls on (1: as they are) */
+    float foot;             /* a little shadow at the foot of what stands on level ground, as a share of the shadow */
+    float edge[4];          /* half the width of a shadow's edge at what casts it, what each unit off adds, the most of
+                             * it (units); the side of the map's squares the edge is made of, 0: smooth */
+    float faint[2];         /* what is left of the shadow far from what casts it, and how far that is */
+    float painted;          /* how much of the painted shadows stays, 0..1 */
+    float eye[3], target[3];
+    u32 n_up;               /* the people in the air (a jump): where each is drawn, on x and z, and how far up */
+    float up[8][3];
+} G3dSun;
+
+/* On the game's thread, while a frame is drawn: the light of this frame's
+ * snapshot (it holds for one swap), and what the next polygons are
+ * (G3dPoly.tag; the caller sends what the game has queued before it). */
+void g3d_hw_set_sun(const G3dSun *sun);
+void g3d_hw_set_tag(u32 tag);
+u32  g3d_hw_tag(void);
+/* While it is on the game's BOX_TEST also passes a box whose
+ * shadow is in view: the box swept from the light, down to the foot of the
+ * box.  `clip` is the camera's clip matrix and dir as in G3dSun. */
+void g3d_hw_set_sun_sweep(const G3dMtx *clip, const float world[3][4], const float dir[3], int on);
+
 typedef struct G3dSnapshot {
     u32 serial;             /* g3d_hw_frame_count() when it was taken     */
     G3dVertex *verts;  u32 n_verts;
@@ -260,6 +296,7 @@ typedef struct G3dSnapshot {
     G3dBackdrop backdrop;   /* what to draw behind the polygons           */
     u32 cap_serial;         /* g2d_hw_last_capture's number at the frame  */
     s32 cap_sx;             /* g3d_hw_set_cap_scale's factor at the frame */
+    G3dSun sun;             /* the field's light (valid 0: none)          */
 } G3dSnapshot;
 
 /*
@@ -302,6 +339,10 @@ int g3d_hw_wide_capture(void);
                                  * names it (g3d_hw_gpu_draws), and keeps
                                  * the game's own battle background where it
                                  * does not (the Vita)                    */
+
+#define G3D_SNAP_SUN     0x40u  /* the shadows of G3dSun.  No frame is marked
+                                 * with it: the field gives a light only
+                                 * where the renderer names it             */
 
 /* The G3D_SNAP_* features the GPU renderer draws itself (its platform
  * layer says so once its shaders are up).  A frame that uses a feature

@@ -513,6 +513,89 @@ static u32 box_clip(s64 (*out)[4], s64 (*in)[4], u32 n, int axis, int sgn)
  * no face and reads as outside; the public description of the hardware
  * test is face clipping, and that case is not pinned down by it.
  */
+static struct {
+    int on;
+    float delta[3];             /* clip x, y and w... of one unit along the shadow */
+    float delta_z;
+    float up[4];                /* the world's height of a clip place (G3dSun.world, row 1) */
+    float rise;                 /* dir[1] */
+} g_sweep;
+static u32 g_sweep_added, g_sweep_tests;
+
+void g3d_hw_set_sun_sweep(const G3dMtx *clip, const float world[3][4], const float dir[3], int on)
+{
+    u32 i;
+
+    g_sweep.on = on && dir[1] > 0.1f;
+    if (!g_sweep.on) {
+        return;
+    }
+    for (i = 0; i < 4u; i++) {
+        const float d = -(dir[0] * (float)clip->m[i] + dir[1] * (float)clip->m[4u + i] + dir[2] * (float)clip->m[8u + i]);
+
+        if (i == 2u) {
+            g_sweep.delta_z = d;
+        } else {
+            g_sweep.delta[i == 3u ? 2u : i] = d;
+        }
+    }
+    for (i = 0; i < 4u; i++) {
+        g_sweep.up[i] = world[1][i];
+    }
+    g_sweep.rise = dir[1];
+}
+
+static int box_face_in(s64 (*c)[4], const u8 *f)
+{
+    s64 a[BOX_MAXV][4], b[BOX_MAXV][4];
+    u32 n = 4, axis, i;
+
+    for (i = 0; i < 4u; i++) {
+        memcpy(a[i], c[f[i]], sizeof(a[0]));
+    }
+    for (axis = 0; axis < 3u && n > 0; axis++) {
+        n = box_clip(b, a, n, (int)axis, 1);
+        n = box_clip(a, b, n, (int)axis, -1);
+    }
+    return n > 0;
+}
+
+/* The box's corners c, out of view: is any of its shadow in view?  The box moved along the light until its top is at
+ * the height of its foot: the faces it passes through on the way are its shadow's hull. */
+static int box_shadow_in(s64 (*c)[4])
+{
+    /* the moved box is corners 8 to 15; an edge and the same edge moved make a face each */
+    static const u8 faces[18][4] = {
+        { 8, 9, 11, 10 }, { 12, 14, 15, 13 }, { 8, 12, 13, 9 }, { 10, 11, 15, 14 }, { 8, 10, 14, 12 }, { 9, 13, 15, 11 },
+        { 0, 1, 9, 8 }, { 2, 3, 11, 10 }, { 4, 5, 13, 12 }, { 6, 7, 15, 14 },
+        { 0, 2, 10, 8 }, { 1, 3, 11, 9 }, { 4, 6, 14, 12 }, { 5, 7, 15, 13 },
+        { 0, 4, 12, 8 }, { 1, 5, 13, 9 }, { 2, 6, 14, 10 }, { 3, 7, 15, 11 },
+    };
+    float lo = 0.0f, hi = 0.0f, len;
+    u32 i;
+
+    for (i = 0; i < 8u; i++) {
+        const float y = (g_sweep.up[0] * (float)c[i][0] + g_sweep.up[1] * (float)c[i][1]
+                         + g_sweep.up[2] * (float)c[i][3]) / 4096.0f + g_sweep.up[3];
+
+        lo = i == 0u || y < lo ? y : lo;
+        hi = i == 0u || y > hi ? y : hi;
+    }
+    len = (hi - lo) / g_sweep.rise;
+    for (i = 0; i < 8u; i++) {
+        c[8u + i][0] = c[i][0] + (s64)(g_sweep.delta[0] * len);
+        c[8u + i][1] = c[i][1] + (s64)(g_sweep.delta[1] * len);
+        c[8u + i][2] = c[i][2] + (s64)(g_sweep.delta_z * len);
+        c[8u + i][3] = c[i][3] + (s64)(g_sweep.delta[2] * len);
+    }
+    for (i = 0; i < 18u; i++) {
+        if (box_face_in(c, faces[i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void box_test(const u32 *par)
 {
     static const u8 faces[6][4] = {
@@ -522,7 +605,7 @@ static void box_test(const u32 *par)
     const G3dMtx *clip = g3d_mtx_stack_clip(&g_hw.gx.mtx);
     fx32 bx = sx16(par[0]), by = sx16(par[0] >> 16), bz = sx16(par[1]);
     fx32 bw = sx16(par[1] >> 16), bh = sx16(par[2]), bd = sx16(par[2] >> 16);
-    s64 c[8][4];
+    s64 c[16][4];               /* (8 to 15: box_shadow_in's) */
     u32 i, f;
 
     for (i = 0; i < 8u; i++) {
@@ -545,6 +628,13 @@ static void box_test(const u32 *par)
         }
         if (n > 0) {
             g_hw.box_result = 1;
+        }
+    }
+    if (g_sweep.on && g_hw.gx.tag != 0u) {      /* (only while the field draws its own things) */
+        g_sweep_tests++;
+        if (!g_hw.box_result && box_shadow_in(c)) {
+            g_hw.box_result = 1;
+            g_sweep_added++;
         }
     }
 }
@@ -1115,6 +1205,7 @@ static int add_quad(const s32 clip[4][4], const s32 st[4][2], const u8 *rgba, u3
     p->attr = (31u << 16) | (1u << 7) | (1u << 6);
     p->teximage = teximage;             /* (only its repeat bits count: the picture is the snapshot's own) */
     p->pltt_base = 0;
+    p->tag = 0;
     s->poly_tex[s->n_polys] = (s32)s->n_tex;
     s->n_verts += 4u;
     s->n_idx += 4u;
@@ -1151,6 +1242,67 @@ u16 g3d_hw_light_color(u32 i)
 u32 g3d_hw_snapshot_clear_color(void)
 {
     return g_snap.clear_color;
+}
+
+static G3dSun g_sun;            /* the frame's light, for the next snapshot */
+
+void g3d_hw_set_sun(const G3dSun *sun)
+{
+    if (sun != NULL) {
+        g_sun = *sun;
+    } else {
+        g_sun.valid = 0;
+    }
+}
+
+void g3d_hw_set_tag(u32 tag)
+{
+    g_hw.gx.tag = tag;
+}
+
+u32 g3d_hw_tag(void)
+{
+    return g_hw.gx.tag;
+}
+
+/* The painted shadows of a frame whose shadows the renderer draws: only a see-through one is a shadow laid over the
+ * map (a material of that name that is opaque is part of the model), and it is thinned to sun->painted of itself. */
+static void thin_painted(G3dSnapshot *s)
+{
+    u32 i;
+
+    for (i = 0; i < s->n_polys; i++) {
+        G3dPoly *p = &s->polys[i];
+        const u32 fmt = G3D_TEX_FORMAT(p->teximage), a5 = G3D_ATTR_ALPHA(p->attr);
+
+        if ((p->tag & G3D_TAG_PAINTED) != 0u && (a5 < 31u || fmt == G3D_TEXFMT_A3I5 || fmt == G3D_TEXFMT_A5I3)) {
+            const u32 left = (u32)((float)a5 * s->sun.painted + 0.5f);
+
+            p->attr = (p->attr & ~((u32)0x1F << 16)) | left << 16;
+        }
+    }
+}
+
+/* EIDOS_SUN_TRACE=1: once a second, the frame's polygons of each kind. */
+static void sun_trace(const G3dSnapshot *s)
+{
+    static int on = -1;
+    static u32 frames;
+    u32 n[16] = { 0 }, painted = 0, i;
+
+    if (on < 0) {
+        on = getenv("EIDOS_SUN_TRACE") != NULL;
+    }
+    if (on && ++frames % 60u == 0) {
+        for (i = 0; i < s->n_polys; i++) {
+            n[s->polys[i].tag & G3D_TAG_KIND]++;
+            painted += (s->polys[i].tag & G3D_TAG_PAINTED) != 0u;
+        }
+        fprintf(stderr, "sun: polygons %u: other %u map %u objects %u boards %u ground %u effects %u, painted %u;"
+                " box tests %u, added for their shadow %u\n", s->n_polys, n[0], n[G3D_TAG_MAP], n[G3D_TAG_OBJECT],
+                n[G3D_TAG_BOARD], n[G3D_TAG_GROUND], n[G3D_TAG_EFFECT], painted, g_sweep_tests, g_sweep_added);
+    }
+    g_sweep_tests = g_sweep_added = 0;
 }
 
 static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
@@ -1329,6 +1481,12 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
         s->unsupported |= G3D_SNAP_WBUF;
     }
     s->unsupported &= ~g_gpu_features;
+    s->sun = g_sun;
+    g_sun.valid = 0;
+    if (s->sun.valid) {
+        thin_painted(s);
+        sun_trace(s);
+    }
     memset(&s->backdrop, 0, sizeof(s->backdrop));
     if (g_backdrop_hook != NULL) {
         g_backdrop_hook(&s->backdrop);

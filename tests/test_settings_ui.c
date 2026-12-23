@@ -8,6 +8,8 @@
 #include <string.h>
 
 #include "port_test.h"
+#include "g3d.h"
+#include "hw3d.h"
 #include "settings.h"
 #include "settings_ui.h"
 
@@ -135,6 +137,35 @@ int main(void)
     BW_CHECK_EQ("L wraps to Extras", eidos_sui_tab(), 6);
     press(R);
     BW_CHECK_EQ("R wraps to Display", eidos_sui_tab(), 0);
+
+    /* The shadows have a row only where the renderer draws them. */
+    row(5);
+    BW_CHECK_EQ("no shadows row", strcmp(g_label, "Shadows") != 0, 1);
+    g3d_hw_gpu_features(G3D_SNAP_SUN);
+    press(L);
+    press(R);
+    row(5);
+    BW_CHECK_EQ("shadows label", strcmp(g_label, "Shadows"), 0);
+    BW_CHECK_EQ("soft by default", strcmp(g_value, "Soft"), 0);
+    press(DOWN);
+    press(DOWN);
+    press(DOWN);
+    press(DOWN);
+    BW_CHECK_EQ("on the shadows row", eidos_sui_cursor_row(), 5);
+    press(RIGHT);
+    BW_CHECK_EQ("sharp", eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_SHARP);
+    press(RIGHT);
+    BW_CHECK_EQ("original", eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_ORIGINAL);
+    row(5);
+    BW_CHECK_EQ("original text", strcmp(g_value, "Original"), 0);
+    press(LEFT);
+    press(LEFT);
+    BW_CHECK_EQ("soft again", eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_SOFT);
+    g3d_hw_gpu_features(0u);
+    press(L);
+    press(R);
+    row(5);
+    BW_CHECK_EQ("no shadows row again", strcmp(g_label, "Shadows") != 0, 1);
 
     /* Sound: volume steps of 5. */
     press(R);

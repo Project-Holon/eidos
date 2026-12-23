@@ -67,6 +67,8 @@ const char *const k_sui_option_help[EIDOS_OPT_COUNT][2] = {
                                         "Waiting for sounds slows the game to 1x." },
     [EIDOS_OPT_EXTRAS_EV_IV]        = { "Show EV/IV pages and nature",
                                         "stat deltas in Pokemon Summary." },
+    [EIDOS_OPT_SHADOWS]             = { "Soft and Sharp cast outdoor shadows",
+                                        "that follow the sun and moon." },
     [EIDOS_OPT_UPDATE_CHECK]        = { "Shows new eidos versions", "in the main menu." },
 };
 
@@ -88,6 +90,7 @@ const char *const k_sui_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_WEATHER_HAZE]        = "Weather haze",
     [EIDOS_OPT_PAD_ICONS]           = "Button icons",
     [EIDOS_OPT_OUTLINES]            = "3D outlines",
+    [EIDOS_OPT_SHADOWS]             = "Shadows",
 #ifdef EIDOS_PS4
     [EIDOS_OPT_AA]                  = "3D anti-aliasing",
     [EIDOS_OPT_FPS]                 = "FPS counter",
@@ -186,6 +189,9 @@ static const ValueName k_value_names[] = {
 #endif
     { EIDOS_OPT_OUTLINES,            0, "Off" },
     { EIDOS_OPT_OUTLINES,            1, "Thin" },
+    { EIDOS_OPT_SHADOWS,             0, "Soft" },
+    { EIDOS_OPT_SHADOWS,             1, "Sharp" },
+    { EIDOS_OPT_SHADOWS,             2, "Original" },
     { EIDOS_OPT_TRANSITIONS,         0, "Original" },
     { EIDOS_OPT_TRANSITIONS,         1, "Fast" },
     { EIDOS_OPT_TRANSITIONS,         2, "Seamless" },

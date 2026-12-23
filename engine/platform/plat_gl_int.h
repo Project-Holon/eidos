@@ -67,6 +67,7 @@
     X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers) \
     X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer) \
     X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray) \
+    X(PFNGLDISABLEVERTEXATTRIBARRAYPROC, glDisableVertexAttribArray) \
     X(PFNGLMAPBUFFERPROC, glMapBuffer) \
     X(PFNGLUNMAPBUFFERPROC, glUnmapBuffer) \
     X(PFNGLBLENDFUNCSEPARATEPROC, glBlendFuncSeparate)
@@ -152,6 +153,7 @@ struct EidosGl {
           u_toon, u_highlight, u_toontab, u_front, u_back, u_wbuf, u_pass, u_zover, u_zref, u_sfog,
           u_id;
     GLint u_cap, u_captex, u_capoff, u_capmap, u_capsx;
+    GLint u_sunmap, u_sunwho, u_shade, u_lit, u_unit, u_edge, u_mapx, u_mapz, u_faint, u_painted;       /* the sun's shadows (plat_sun.h): only in the programs that draw them */
     /* the wide picture of the field for an effect made from a capture of
      * the screen (eidos_gl_wide_take, plat_gl.c) */
     GLuint wide_tex, wide_fbo;

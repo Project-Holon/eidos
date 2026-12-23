@@ -664,6 +664,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c  # the battle's yes / no answers kept for the one-screen interface
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_fade.c  # the door fade-in's step (stubs/ov/patch_ov021_event_fieldmap_control.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/scene_walks.c  # the scenes changed for wide screens (docs/scene-walks.md)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_sun.c  # the sun and the moon over the field, for the shadows they cast
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/zone_people.c  # the people of the zone next door, for wide screens (docs/zone-people.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/map_edges.c  # the map past the DS screen's edge, for wide screens (#70)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/map_blocks.c  # map blocks built from parts of the game's own (#70)
@@ -1262,6 +1263,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_replace.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_gl.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_g3d.c         # what the two GPU 3D renderers share
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sun.c         # ... the sun's and the moon's shadows of a frame
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_gl3d.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_gl2d.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_gl_view.c

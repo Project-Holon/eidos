@@ -218,6 +218,7 @@ static void add_poly(G3dGx *gx, const u32 *vi, u32 n)
     p->attr = gx->poly_attr;
     p->teximage = gx->teximage;
     p->pltt_base = gx->pltt_base;
+    p->tag = gx->tag;
     for (i = 0; i < n; i++) {
         g->idx[g->n_idx++] = vi[i];
     }

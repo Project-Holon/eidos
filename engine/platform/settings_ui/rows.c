@@ -150,6 +150,15 @@ u32 sui_modtab_sig(void)
     return h;
 }
 
+/* The renderer in use draws the sun's and the moon's shadows (engine/g3d/hw3d.h): no row where it does not. */
+extern int g3d_hw_gpu_draws(u32 snap_mask) __attribute__((weak));
+#define SNAP_SUN 0x40u          /* hw3d.h's G3D_SNAP_SUN */
+
+static int sui_shadows_drawn(void)
+{
+    return g3d_hw_gpu_draws != NULL && g3d_hw_gpu_draws(SNAP_SUN);
+}
+
 void sui_build_rows(void)
 {
     int i;
@@ -176,6 +185,9 @@ void sui_build_rows(void)
         sui_add_row(ROW_OPTION, EIDOS_OPT_DISPLAY_PIXEL_SCALE, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_DISPLAY_RESOLUTION, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_OUTLINES, 0);
+        if (sui_shadows_drawn()) {
+            sui_add_row(ROW_OPTION, EIDOS_OPT_SHADOWS, 0);
+        }
 #ifdef EIDOS_PS4
         sui_add_row(ROW_OPTION, EIDOS_OPT_AA, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_FPS, 0);

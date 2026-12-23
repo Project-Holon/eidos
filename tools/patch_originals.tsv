@@ -165,6 +165,7 @@ src/game/arm9/nns_fnd_expheap.c	NNSi_FndRemoveMBlock	283ebc89a330
 src/game/arm9/nns_fnd_expheap.c	NNSi_FndSetFirstObject	458bfae6ca15
 src/game/arm9/nns_g2d_multi_cell_animation.c	NNS_G2dSetCellAnimationSequence	48957d216bde
 src/game/arm9/nns_g2d_oam_manager.c	MI_CpuFill32	7ba354ba5c0c
+src/game/arm9/nns_g3d_sbc.c	NNSi_G3dFuncSbc_MAT	ad12bcbcfa93
 src/game/arm9/nns_g3d_sbc.c	NNSi_G3dFuncSbc_NODEMIX	268ebad2e67d
 src/game/arm9/os_alarm.c	OS_CancelAlarm	77d557fbd225
 src/game/arm9/os_alarm.c	OS_CreateAlarm	193c47eec691
@@ -333,10 +334,12 @@ src/game/ov021/field_msgbg.c	FIELD_MSGBG_DeleteSysFrameWindow	184a79e04466
 src/game/ov021/field_msgbg.c	FIELD_MSGBG_DeleteWindow	68ce8e2d4275
 src/game/ov021/field_msgbg.c	FIELD_MSGBG_MenuFuncMain	d192cfd1b951
 src/game/ov021/fieldmap.c	FIELDMAP_AddZoneNpcs	61940005de77
+src/game/ov021/fieldmap.c	FIELDMAP_Draw3dNormal	fb026a7834bc
 src/game/ov021/fieldmap.c	FIELDMAP_ProcMain	447b8488ffc5
 src/game/ov021/fieldmap.c	FIELDMAP_SetupMapperParam	f51378275442
 src/game/ov021/fld3d_ci.c	FLD3D_CI_DrawEffect	bce5f4167f5f
 src/game/ov021/fld_wipe_3dobj.c	SCRCMD_StartFld3dCiByTable	cf21d3f8e216
+src/game/ov021/fldeff_shadow.c	FLDEFF_SHADOW_Update	509433ee77a9
 src/game/ov021/scrcmd_msgwin.c	SCRCMD_MSGWIN_CmdAddMenuItem	16598739f06f
 src/game/ov021/scrcmd_proc_fld.c	SCRCMD_PROC_FLD_BuildItemListByBadges	f34adeca19ae
 src/game/ov021/scrcmd_proc_fld.c	SCRCMD_PROC_FLD_BuildItemListFixed	8c87e524280f

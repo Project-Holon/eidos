@@ -138,6 +138,10 @@ enum {
                                        effective" and "not very effective"
                                        messages take a colour for the hit's
                                        multiplier (engine/ui/battle/) */
+    EIDOS_OPT_SHADOWS,              /* the shadows outdoors: 0 soft (the
+                                       default) and 1 sharp, cast by the sun
+                                       and the moon, 2 the game's own painted
+                                       ones (sdk/field_sun.c)              */
 #ifdef EIDOS_PS4
     EIDOS_OPT_AA,                   /* the 3D's edge anti-aliasing: 0 auto (the
                                        default: not in a battle on the real map,
@@ -176,6 +180,11 @@ int eidos_settings_option_is_game(int id);
  * its own options ("no save" before IR on a new game that would overwrite an
  * older save: sdk/game_options.c). */
 #define EIDOS_SETTINGS_REFUSED (-2)
+
+/* EIDOS_OPT_SHADOWS */
+#define EIDOS_SHADOWS_SOFT     0
+#define EIDOS_SHADOWS_SHARP    1
+#define EIDOS_SHADOWS_ORIGINAL 2
 
 #define EIDOS_OPTKIND_CHOICE 0   /* value indexes `choices`; all of them shown */
 #define EIDOS_OPTKIND_INT    1   /* value in [min, max], adjusted by `step`    */
