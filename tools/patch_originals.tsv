@@ -324,6 +324,7 @@ src/game/ov021/field_event_check.c	FIELDMAP_GetHeapSizeForMapType	0d66e422c553
 src/game/ov021/field_event_check.c	FIELD_EVENT_CHECK_FindPartyMemberWithMove	8f85bfe514ca
 src/game/ov021/field_event_check.c	FIELD_EVENT_CHECK_GetEggCycleDecrement	efdd18c83191
 src/game/ov021/field_g3d_mapper.c	FIELD_G3D_MAPPER_LayoutLinear	4cd8fd82444c
+src/game/ov021/field_g3d_mapper.c	FIELD_G3D_MAPPER_LayoutWindowClipped	0efa1586662f
 src/game/ov021/field_ground_anime.c	FIELD_GROUND_ANIME_CreateB	8e56620c07f7
 src/game/ov021/field_ground_anime.c	FIELD_GROUND_ANIME_MainA	9961ac6feaee
 src/game/ov021/field_msgbg.c	FIELD_MSGBG_CreateSysFrameWindow	7d4147953fb6

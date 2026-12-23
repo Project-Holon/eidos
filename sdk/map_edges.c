@@ -138,6 +138,8 @@ typedef struct {
 static const OutsideCell k_outside[] = {
     /* Anville Town (matrix 128, 2 x 2 cells: blocks 157 158 / 159 160) */
 #include "map_edges_anville.inc"
+    /* Desert Resort (matrix 103, 3 x 3 cells: blocks 347 350 353 / 348 351 354 / 349 352 355) */
+#include "map_edges_desert.inc"
 };
 
 #define BLOCK_ROOM (2u * (0x1B008u + 0x1000u))   /* two block buffers of map type 0, and their slot records */
@@ -263,6 +265,7 @@ static int widened(unsigned cols, unsigned rows, unsigned layout)
     return g_granted && on() && layout == 1u && cols == 2u && rows == 2u;
 }
 
+static unsigned g_window_file_max;      /* the field runs in the sliding window: the biggest block file its buffers hold */
 static int outside_room(unsigned zone, unsigned cols, unsigned rows, unsigned layout, unsigned block_buffer);
 static unsigned outside_window(unsigned cols, unsigned rows, unsigned layout);
 
@@ -281,7 +284,9 @@ unsigned eidos_map_edges_cols(unsigned cols, unsigned rows, unsigned layout)
  * (stubs/ov/patch_ov021_field_event_check.c). */
 unsigned eidos_map_edges_heap(unsigned cols, unsigned rows, unsigned layout, unsigned block_buffer, unsigned zone)
 {
+    g_window_file_max = 0;
     if (widened(cols, rows, layout)) {
+        g_window_file_max = block_buffer > 8u ? block_buffer - 8u : 0u;
         return 2u * (block_buffer + 0x1000u) <= BLOCK_ROOM ? BLOCK_ROOM : 0u;
     }
     return outside_room(zone, cols, rows, layout, block_buffer) ? BLOCK_ROOM : 0u;
@@ -718,6 +723,9 @@ static void test_inside(unsigned matrix, unsigned *grid, unsigned w, unsigned h)
  * (eidos_map_edges_layout) the cells on the player's side of the map go into the spare slots.  One side at a time is
  * enough: from the middle of the map the 32:9 view (26 tiles to each side) reaches neither edge of a map two cells
  * (64 tiles) wide, so the cells change sides there unseen.
+ *
+ * A map that loads as the sliding window (layout 1: the Desert Resort, 3 x 3 cells) needs no more slots: the game
+ * leaves the window's slots past the grid's edge empty, and the outside cells go there (eidos_map_edges_window).
  */
 #define OUT_MAX 8u
 
@@ -728,9 +736,10 @@ typedef struct {
     unsigned block[OUT_MAX];
     unsigned side;                      /* the most cells on one side: the spare slots they take */
     unsigned slots;                     /* the window's slots when it was widened for them, else 0 */
+    int window;                         /* the map loads as the sliding window (layout 1) */
 } Outside;
 
-static Outside g_cur = { NO_BLOCK, 0, 0, 0, { 0 }, { 0 }, { 0 }, 0, 0 };    /* the grid the field set up last */
+static Outside g_cur = { NO_BLOCK, 0, 0, 0, { 0 }, { 0 }, { 0 }, 0, 0, 0 };    /* the grid the field set up last */
 static unsigned g_tab_block[sizeof k_outside / sizeof k_outside[0]];        /* k_outside's blocks, built once */
 static unsigned char g_tab_made[sizeof k_outside / sizeof k_outside[0]];
 
@@ -901,16 +910,17 @@ static unsigned outside_window(unsigned cols, unsigned rows, unsigned layout)
     return g_room.cols;
 }
 
+typedef struct {        /* FieldG3dMapperCell */
+    u32 gridIndex;
+    s32 x, y, z;
+} EdgeCell;
+
 /* stubs/ov/patch_ov021_field_g3d_mapper.c: after the game's layout of a whole map (layout 0), the outside cells on
  * the player's side into the spare slots.  `cells` are FieldG3dMapperCell (the grid index, then the position). */
 void eidos_map_edges_layout(void *cells, unsigned slotCount, unsigned blockCount, unsigned gridWidth,
                             unsigned gridDepth, int cellSize, int focusX)
 {
-    typedef struct {
-        u32 gridIndex;
-        s32 x, y, z;
-    } Cell;
-    Cell *c = (Cell *)cells;
+    EdgeCell *c = (EdgeCell *)cells;
     unsigned k, at = blockCount;
     int west;
 
@@ -931,13 +941,38 @@ void eidos_map_edges_layout(void *cells, unsigned slotCount, unsigned blockCount
     }
 }
 
+/* stubs/ov/patch_ov021_field_g3d_mapper.c: after the game's layout of the sliding window (layout 1), whose first cell
+ * is (firstCol, firstRow) of the grid: the outside cells into the slots it left empty there. */
+void eidos_map_edges_window(void *cells, unsigned cols, unsigned rows, int firstCol, int firstRow, unsigned gridWidth,
+                            unsigned gridDepth, int cellSize)
+{
+    EdgeCell *c = (EdgeCell *)cells;
+    unsigned k;
+
+    if (!g_cur.window || gridWidth != g_cur.w || gridDepth != g_cur.h) {
+        return;
+    }
+    for (k = 0; k < g_cur.n; k++) {
+        const int col = g_cur.cx[k] - firstCol, row = g_cur.cz[k] - firstRow;
+
+        if (col >= 0 && col < (int)cols && row >= 0 && row < (int)rows) {
+            EdgeCell *at = &c[(unsigned)col + (unsigned)row * cols];
+
+            at->gridIndex = gridWidth * gridDepth + k;
+            at->x = cellSize / 2 + g_cur.cx[k] * cellSize;
+            at->y = 0;
+            at->z = cellSize / 2 + g_cur.cz[k] * cellSize;
+        }
+    }
+}
+
 /* sdk/battle_view.c: the outside cells of grid `matrix` the field shows (all of them, both sides), for a battle on
  * the real map.  The count. */
 unsigned eidos_map_edges_outside(unsigned matrix, int *cx, int *cz, unsigned *block, unsigned max)
 {
     unsigned k;
 
-    if (g_cur.slots == 0u || g_cur.matrix != matrix) {
+    if ((g_cur.slots == 0u && !g_cur.window) || g_cur.matrix != matrix) {
         return 0;
     }
     for (k = 0; k < g_cur.n && k < max; k++) {
@@ -1014,8 +1049,9 @@ void eidos_map_edges_fill(unsigned matrix, unsigned *grid, unsigned w, unsigned 
     while ((s = test_fill(s, &f)) != NULL) {
         put(grid, w, h, matrix, &f);
     }
-    if (matrix == g_room.matrix) {
-        outside_collect(matrix, w, h, g_room.file_max, &g_cur);
+    if (matrix == g_room.matrix || g_window_file_max != 0u) {
+        outside_collect(matrix, w, h, matrix == g_room.matrix ? g_room.file_max : g_window_file_max, &g_cur);
+        g_cur.window = matrix != g_room.matrix && g_cur.n > 0u;
         for (i = 0; i < g_cur.n; i++) {
             grid[w * h + i] = g_cur.block[i];
             if (trace()) {

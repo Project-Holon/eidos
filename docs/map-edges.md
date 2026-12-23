@@ -11,7 +11,7 @@ screens nothing changes.
 | Fills | An empty cell of the grid takes one of the game's own filler blocks (forest, sea), where that goes on with what the edge shows (`k_fills`). |
 | Built cells | Where no block of the game fits, a block is built from a recipe: copies of tile rectangles of the blocks beside it (`k_built`, `sdk/map_blocks.c`). |
 | Patched blocks | Where one of the game's own blocks ends its land just past the DS screen (Skyarrow Bridge's south stairs, issue #80), or its sky (Castelia City's harbour road), the block is loaded with triangles of its model taken out and put in (a patch recipe). Its walkable tiles stay the game's. |
-| Outside cells | A small map that is a grid of its own (Anville Town) gets two more slots and built blocks for the cells west and east of its grid (`k_outside`). |
+| Outside cells | A small map that is a grid of its own (Anville Town) gets two more slots and built blocks for the cells west and east of its grid (`k_outside`). On a bigger grid with an edge of its own (Desert Resort) the window's slots past the edge, which the game leaves empty, load the built blocks. |
 | A camera stop | At the Driftveil Drawbridge the map really ends: the camera stops at the edge instead (`k_stops`). |
 | Clouds | At the Pokémon League the map ends in the air: the sky past it gets the battles' cloud layer (`sdk/field_clouds.c`). |
 
@@ -24,7 +24,8 @@ cells.
 A recipe is a list of parts, each a rectangle of tiles of a source block copied to a place in the new block
 (`sdk/map_blocks.c` lists the parts). The recipes are written by hand in `tools/map_edge_recipes.py` and
 `tools/map_edge_recipes_anville.py`, which say why each part was chosen, and are built into the game through
-`sdk/map_edges_recipes.inc` and `sdk/map_edges_anville.inc` (`--c`).
+`sdk/map_edges_recipes.inc` and `sdk/map_edges_anville.inc` (`--c`). `tools/map_edge_recipes_desert.py` does the same
+for Desert Resort's west and east edges (`sdk/map_edges_desert.inc`).
 
 A patch recipe (`p SRC;x ...;t ...;B ...`) keeps one block of the game and changes its model: `x` takes a
 triangle out, `t` puts one in, `B` sets the model's box (the game draws a block only when its box is in view).

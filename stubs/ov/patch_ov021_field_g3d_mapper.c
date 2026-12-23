@@ -1,5 +1,5 @@
 /*
- * patches: src/game/ov021/field_g3d_mapper.c FIELD_G3D_MAPPER_LayoutLinear
+ * patches: src/game/ov021/field_g3d_mapper.c FIELD_G3D_MAPPER_LayoutLinear FIELD_G3D_MAPPER_LayoutWindowClipped
  * keeps declarations
  *
  * FIELD_G3D_MAPPER_LayoutLinear lays out a small map that the mapper loads
@@ -16,8 +16,15 @@
  * still cannot walk there (FIELD_G3D_MAPPER_IsOutsideGrid).  In the
  * two-screen layout the window is the game's and the step does nothing.
  *
+ * FIELD_G3D_MAPPER_LayoutWindowClipped lays out the sliding window (layout 1).
+ * It leaves the slots past the grid's edge empty.  The game's function,
+ * and then those slots get the map's outside cells, when it has any (the
+ * Desert Resort: eidos_map_edges_window).
+ *
  * symbols:
  *   FX_Div  0x0207C768  arm
+ *   FIELD_G3D_MAPPER_GetWindowStartEven  0x0218D934  thumb  ov021
+ *   FIELD_G3D_MAPPER_GetWindowStartOdd  0x0218D970  thumb  ov021
  *   FIELD_G3D_MAPPER_SetCellGridIndex  0x0218DD80  thumb  ov021
  *   FIELD_G3D_MAPPER_SetCellPos  0x0218DD9C  thumb  ov021
  */
@@ -63,6 +70,11 @@ extern void FIELD_G3D_MAPPER_SetCellPos(FieldG3dMapperCell *cell, s32 x, s32 y, 
 extern void eidos_map_edges_layout(void *cells, unsigned slotCount, unsigned blockCount, unsigned gridWidth,
                                    unsigned gridDepth, int cellSize, int focusX);
 
+extern void eidos_map_edges_window(void *cells, unsigned cols, unsigned rows, int firstCol, int firstRow,
+                                   unsigned gridWidth, unsigned gridDepth, int cellSize);
+extern int FIELD_G3D_MAPPER_GetWindowStartEven(u32 count, int cellSize, int pos);
+extern int FIELD_G3D_MAPPER_GetWindowStartOdd(u32 count, int cellSize, int pos);
+
 static s32 FX_Mul(s32 a, s32 b)
 {
     return (s32)(((fx64)a * b + 0x800) >> 12);
@@ -104,4 +116,53 @@ void FIELD_G3D_MAPPER_LayoutLinear(FieldG3dMapper *mapper, const VecFx32 *focusP
     }
     eidos_map_edges_layout(cells, mapper->slotCount, mapper->blockCount, mapper->gridWidth, mapper->gridDepth,
                            mapper->cellSize, focusPos->x);
+}
+
+void FIELD_G3D_MAPPER_LayoutWindowClipped(FieldG3dMapper *mapper, const VecFx32 *focusPos, FieldG3dMapperCell *cells)
+{
+    int firstCol;
+    int firstRow;
+    int x;
+    int y;
+    int base;
+    int cellSize;
+    int winRow;
+    int gridDepth;
+    int gridWidth;
+    int winCol;
+    int gridRow;
+    int gridCol;
+    int cellIndex;
+
+    gridWidth = mapper->gridWidth;
+    gridDepth = mapper->gridDepth;
+    cellSize = mapper->cellSize;
+    base = FX_Div(mapper->cellSize, 0x2000);
+    if (mapper->cols % 2 == 0)
+        firstCol = FIELD_G3D_MAPPER_GetWindowStartEven(mapper->cols, cellSize, focusPos->x);
+    else
+        firstCol = FIELD_G3D_MAPPER_GetWindowStartOdd(mapper->cols, cellSize, focusPos->x);
+    if (mapper->rows % 2 == 0)
+        firstRow = FIELD_G3D_MAPPER_GetWindowStartEven(mapper->rows, cellSize, focusPos->z);
+    else
+        firstRow = FIELD_G3D_MAPPER_GetWindowStartOdd(mapper->rows, cellSize, focusPos->z);
+    for (winRow = 0; winRow < mapper->rows; winRow++) {
+        gridRow = firstRow + winRow;
+        if (gridRow < 0 || gridRow >= gridDepth)
+            continue;
+        winCol = 0;
+        if (winCol >= mapper->cols)
+            continue;
+        y = FX_Mul(gridRow << 12, cellSize);
+        do {
+            gridCol = firstCol + winCol;
+            if (gridCol < 0 || gridCol >= gridWidth)
+                continue;
+            cellIndex = winCol + winRow * mapper->cols;
+            FIELD_G3D_MAPPER_SetCellGridIndex(cells + cellIndex, gridCol + gridRow * gridWidth);
+            x = FX_Mul(gridCol << 12, cellSize);
+            FIELD_G3D_MAPPER_SetCellPos(cells + cellIndex, base + x, 0, base + y);
+        } while (++winCol < mapper->cols);
+    }
+    eidos_map_edges_window(cells, mapper->cols, mapper->rows, firstCol, firstRow, gridWidth, gridDepth, cellSize);
 }
