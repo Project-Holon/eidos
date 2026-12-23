@@ -5,6 +5,7 @@
 #include "party.h"
 
 extern void *POKEPARTY_GetMember(void *party, u32 pos) BW_WEAK;
+extern void *ov131_P_STATUS_GetPokePara(void *wk) BW_WEAK;       /* the stored record of the Pokemon shown */
 extern void ov131_P_STATUS_RequestRefresh(void *wk) BW_WEAK;     /* the summary shows its page again */
 
 static int summary_read(SummaryView *s)
@@ -32,7 +33,11 @@ static int summary_read(SummaryView *s)
     } else {
         mon = rdp(w, SW_TEMPPP);
     }
-    if (mon == NULL) {
+    if (mon == NULL || ov131_P_STATUS_GetPokePara == NULL || POKE_TOOL_GetBoxValue == NULL) {
+        return 0;
+    }
+    s->box = ov131_P_STATUS_GetPokePara((void *)(uintptr_t)w);
+    if (s->box == NULL) {
         return 0;
     }
     s->work = w;

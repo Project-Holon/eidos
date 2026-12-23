@@ -45,6 +45,7 @@
 #define BW_WEAK __attribute__((weak))
 
 extern u32   POKE_TOOL_GetPartyValue(void *mon, u32 paramId, u32 arg) BW_WEAK;
+extern u32   POKE_TOOL_GetBoxValue(void *box, u32 paramId, u32 arg) BW_WEAK;
 
 extern u32   POKE_TOOL_IsShiny(void *mon) BW_WEAK;
 
@@ -122,6 +123,14 @@ enum {
     P_MAXHP = 0xA1, P_ATK = 0xA2, P_DEF = 0xA3, P_SPE = 0xA4, P_SPA = 0xA5, P_SPD = 0xA6,
     P_TYPE1 = 0xAE, P_TYPE2 = 0xAF, P_HAS_RIBBON_FIRST = 0x19
 };
+
+/* A value of the stored (box) record. For a Pokemon in a box `mon` is a copy
+ * the game made when the page opened: what the page changes since, the order
+ * of the moves, is only in the record. */
+static inline u32 bv(void *box, u32 id)
+{
+    return POKE_TOOL_GetBoxValue(box, id, 0);
+}
 
 static inline u32 pv(void *mon, u32 id)
 {
@@ -321,6 +330,7 @@ static inline void draw_hints(EidosUiCtx *c, const char *const *pairs, const u32
 typedef struct SummaryView {
     const void *work, *param;
     void *mon;
+    void *box;                  /* its stored record, which a move swap changes: read the moves from this one */
     int pos, max, page, mode, egg, has_ribbon, input_enabled, seq, can_use;
     int cursor, slot_count;
 } SummaryView;

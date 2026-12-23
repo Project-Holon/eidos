@@ -115,7 +115,7 @@ void party_forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int 
                 UI_FONT_SMALL, 1);
     }
     for (i = 0; i < 5; i++) {
-        u32 mv = i < 4 ? pv(s->mon, P_MOVE1 + (u32)i) : newmove;
+        u32 mv = i < 4 ? bv(s->box, P_MOVE1 + (u32)i) : newmove;
         int x2 = i < 4 ? ix + 8 + (i % 2) * (mw2 + 8) : ix + 8 + (iw - 16 - mw2) / 2;
         int y2 = iy + 34 + (i / 2) * 26;
         EidosUiRect r;
@@ -152,8 +152,8 @@ void party_forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int 
         sel = (picking && i == held) || hov == i ||
               (!picking && (g_party_forget_to >= 0 ? g_party_forget_to : s->cursor) == i && eidos_ui_keys_lit());
         ui_move_row(c, x2, y2, mw2, m.type, name,
-                    i < 4 ? (int)pv(s->mon, P_PP1 + (u32)i) : move_pp_max(mv),
-                    i < 4 ? (int)pv(s->mon, P_MAXPP1 + (u32)i) : move_pp_max(mv), sel);
+                    i < 4 ? (int)bv(s->box, P_PP1 + (u32)i) : move_pp_max(mv),
+                    i < 4 ? (int)bv(s->box, P_MAXPP1 + (u32)i) : move_pp_max(mv), sel);
         if (i == 4) {
             ui_text(c, x2 + mw2 + 8, y2 + ui_text_y(22, UI_FONT_SMALL), ui_tr("NEW"), UI_CYAN, UI_NAVY,
                     UI_FONT_SMALL, 1);
@@ -166,7 +166,7 @@ void party_forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int 
         g_party_forget_refused = -1;
     }
     {
-        u32 mv = shown < 4 ? pv(s->mon, P_MOVE1 + (u32)shown) : newmove;
+        u32 mv = shown < 4 ? bv(s->box, P_MOVE1 + (u32)shown) : newmove;
         int dy = iy + 34 + 3 * 26, dh = nav_y - 4 - 4 - dy;
         MoveInfo m;
         char lab[24], info[48], d[300];

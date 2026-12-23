@@ -331,7 +331,7 @@ void party_draw_moves(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
     (void)eidos_ui_pointer(&px, &py, &pressed, &released);
     g_party_move_hover = -1;
     for (i = 0; i < n; i++) {
-        u32 mv = i < 4 ? pv(s->mon, P_MOVE1 + (u32)i) : newmove;
+        u32 mv = i < 4 ? bv(s->box, P_MOVE1 + (u32)i) : newmove;
         EidosUiRect r;
         int hit, sel, over;
 
@@ -365,8 +365,8 @@ void party_draw_moves(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
                 snprintf(name, sizeof name, "%s", ui_move_name_modern((int)mv, name));
             }
             ui_move_row(c, x, yy, w, m2.type, name,
-                        i < 4 ? (int)pv(s->mon, P_PP1 + (u32)i) : 0,
-                        i < 4 ? (int)pv(s->mon, P_MAXPP1 + (u32)i) : 0, sel || hov == i);
+                        i < 4 ? (int)bv(s->box, P_PP1 + (u32)i) : 0,
+                        i < 4 ? (int)bv(s->box, P_MAXPP1 + (u32)i) : 0, sel || hov == i);
             if (i == 4) {
                 ui_text(c, x + w - 44, yy + ui_text_y(rowh, UI_FONT_SMALL), ui_tr("NEW"), UI_CYAN,
                         UI_NAVY, UI_FONT_SMALL, 1);
@@ -388,7 +388,7 @@ void party_draw_moves(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
         shown_move = s->cursor;
     }
     {
-        u32 mv = shown_move < 4 ? pv(s->mon, P_MOVE1 + (u32)shown_move) : newmove;
+        u32 mv = shown_move < 4 ? bv(s->box, P_MOVE1 + (u32)shown_move) : newmove;
 
         detail_y = yy + 1;
         if (mv == 0 || detail_y + 30 > y + h) {
