@@ -5,6 +5,19 @@ image (tools/changelog_images.py). CHANGELOG.md has every change. Newest
 first. A release's section: a tagline of a few words, then six to eight
 lines. The image refuses more than fits.
 
+## 0.3.0
+
+Touch controls, wider cutscenes, and more mod support.
+
+- **Touch Controls**: Walk with the left thumb, tap with the right, and drag lists directly.
+- **Fast-Forward**: Adds an on-screen touch button. Music stays at normal speed.
+- **Widescreen Cutscenes**: Castle cutscenes and the Hall of Fame fill wide windows.
+- **Freeze Fix**: Fixes rare freezes with recolored avatars.
+- **Saves**: Handles full disks, locked files, and co-op host changes safely.
+- **Update Notice**: The title menu shows when a new version is out, without a launcher.
+- **Performance**: Over a third less GPU pixel work in real-map battles.
+- **Modding**: Custom battle code, field script commands, and overworld sprites.
+
 ## 0.2.13
 
 More Bad Eggs recognized and repaired.

@@ -3,6 +3,56 @@
 Each release's notes on GitHub start with its section here
 (tools/release_notes.py). Newest first.
 
+## 0.3.0
+
+Reworks touch controls and one-screen menus on phones, fixes a rare 64-bit freeze, fills wide windows in castle cutscenes and Castelia City, adds an update notice, and lets mods run custom battle code and field script commands.
+
+### Touch & One-Screen Mode
+- **Touch Controls**: Reworked touch input with full multitouch, a movement stick on the left half of the screen, taps for `A`, a held finger on the right half for `B`, and direct drag scrolling with row snapping in the Bag, Shop, and Pokédex (by TbangIT, #87).
+- **Fast-Forward Button**: Added an on-screen `>>` button to toggle fast-forward on touch devices (by TbangIT, #87).
+- **Touch Bar Size**: Added `Settings > Controls > Touch bar size` with an option for larger top and bottom bars (by TbangIT, #87).
+- **Settings on the Title Menu**: Moved `SETTINGS` below `MULTIPLAYER` on the title menu (by TbangIT, #87).
+- **Speech Boxes**: Speech pointers now continue the box border and fill in every theme.
+- **Move Backgrounds**: Extended the 28 move backgrounds that were one DS screen wide to fill wide windows without black bars.
+
+### Cutscenes & Locations
+- **Castle Cutscenes & Hall of Fame**: The 3D castle cutscenes and Hall of Fame now fill wide windows.
+- **Castelia City**: Filled the empty sky past the map edge on the main street in wide windows.
+- **Pokémon League**: Fixed clouds vanishing for single frames on Vulkan and Direct3D.
+
+### Real-Map Battles
+- **Trainer Shadows**: Shadows now start at each Trainer's feet and no longer slide or clip into floor objects.
+- **Shadow Z-Fighting**: Fixed striped flickering on floor-level shadows, such as the cabinet shadow in the player's room.
+- **Prepare Battle Assets**: Asset preparation now yields when a game starts, so two maps are never built at once.
+
+### Fast-Forward
+- **Sound & 3x Speed**: Music and sound effects now play at normal speed during fast-forward by default. `Settings > Controls > Fast-forward sound` restores sped-up sound. Added a 3x speed.
+
+### Performance
+- **3D Rendering**: Reduced per-pixel GPU work by a fifth in the field and by over a third in real-map battles.
+- **Mobile GPUs**: Reduced redundant render passes and texture uploads on OpenGL.
+- **Loading**: Extended map edges are now built during the opening logos instead of when entering the field.
+- **Input Lag**: Reduced keyboard and controller latency by up to one frame.
+
+### Updates & Crash Reports
+- **Update Notice**: Games started without the launcher now show an `UPDATE` flag on the title menu when a new version is out. Turn it off in `Settings > Network > Check for updates`.
+- **Crash Reports**: Crashes and hangs now write `crashes/crash-<date>.txt` in the profile folder, listing the eidos version, active mods, and recent log lines.
+
+### Fixes
+- **Freeze with Recolored Avatars**: Fixed a rare permanent freeze in 64-bit builds when a recolored player avatar is drawn on both screens.
+- **Save Protection**: Fixed save loss from a full disk, a locked file, a co-op host change, or a reset.
+- **Reset Without Saving**: Mod rule values, such as Nuzlocke state, now revert with the save after a reset without saving.
+- **Egg-Only Parties**: Fixed battles with only an Egg in the party halting on the game's error screen. They now count as a loss (#84).
+- **Metronome**: Fixed Metronome picking excluded moves.
+
+### Modding
+- **Custom Battle Code**: Moves, abilities, and items can run custom code on battle events.
+- **Field Script Commands**: Mods can register custom field script commands (opcodes 1000 and 1001).
+- **Overworld Sprites**: Mods can replace or add NPC sprites with a table and PNG files.
+- **Hooks & Shiny Odds**: Wrap hooks can call the original function, and `mon.create` can set the shiny mode and odds. Added hooks for five party and Trainer functions.
+- **Species Past 699**: Custom species now show their number, name, and types on catch and Mystery Gift cards, with height and weight in the game's units.
+- **Mod Restarts**: Fixed mods not being stopped before a run restart reloads them.
+
 ## 0.2.13
 
 Fixes Bad Eggs unrecognized in 0.2.11 and repairs more of them automatically by assuming Pokémon evolved at their evolution level.

@@ -112,7 +112,7 @@ the port takes the mod's own hook out of the chain, so the hooks of the other
 mods stay where they are.
 
 **The way inward.** A native mod asks with the services table's
-`slot_original(region, addr)` (API 7, eidos 0.2.14), which answers the next
+`slot_original(region, addr)` (API 7, eidos 0.3.0), which answers the next
 function to call with the game's own arguments: the next mod's wrap, or the
 game's function. A wasm mod has no raw hooks, so it has no way inward either.
 
@@ -134,7 +134,7 @@ the port refuses to load it on another version. The stable tier has no such
 pin (`docs/mod-abi.md`, section 4).
 
 The port's own version is a build setting, `-DBW_MOD_PORT_VERSION`. The
-CMake build sets it to the release number (`0.2.14`, with no commit), and a
+CMake build sets it to the release number (`0.3.0`, with no commit), and a
 build that does not set it says `0.0.0-dev`. The pin is checked for a mod that
 has raw hooks and states one: a mod that states no pin is loaded, and a port
 that does not know its own version reports the pin and does not check it.
