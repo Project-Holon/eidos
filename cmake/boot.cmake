@@ -833,11 +833,13 @@ set_tests_properties(test_boot_run PROPERTIES
 # The same run with --window, through SDL's dummy video and audio drivers:
 # the window, its pump and the audio queue live on the frame thread, and a
 # run that stalls there (it froze a real window once) fails on the
-# watchdog.  300 frames is past the first screens, at the paced 60 Hz.
+# watchdog.  300 frames is past the first screens, at the paced 60 Hz.  The
+# graphics driver alone can take over 20 seconds to start on a busy PC, so
+# the watchdog waits 60 as above.
 if(TARGET eidos_platform AND CMAKE_SIZEOF_VOID_P EQUAL 4)
     add_test(NAME test_boot_window
         COMMAND ${CMAKE_COMMAND} -DBOOT=$<TARGET_FILE:eidos_boot>
-                -DDATA=${BW_DATA_ROOT_ABS} -DFRAMES=300 -DWATCHDOG=20 -DWINDOW=1
+                -DDATA=${BW_DATA_ROOT_ABS} -DFRAMES=300 -DWATCHDOG=60 -DWINDOW=1
                 -DLP64=0 "-DKNOWN_STOP=${_boot_known_stop}"
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/boot_run.cmake)
     set_tests_properties(test_boot_window PROPERTIES
