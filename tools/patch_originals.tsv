@@ -315,6 +315,7 @@ src/game/ov021/event_fieldmap_control.c	EVENT_FIELDMAP_CONTROL_GetEntranceEffect
 src/game/ov021/event_fieldmap_control.c	EVENT_FIELDMAP_CONTROL_GetExitEffect	d3ee1d19f398
 src/game/ov021/event_fieldmap_control.c	EVENT_FIELDMAP_CONTROL_RunDefaultFadeIn	9ede6a09a09d
 src/game/ov021/event_fieldmap_control.c	EVENT_FIELDMAP_CONTROL_StartFadeIn	c0282565ddbb
+src/game/ov021/field_3dbg.c	FIELD_3DBG_CalcQuadGeometry	4ec4ecdbf14c
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_ApplyLeadAbility	59fded10fb3a
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_LoadSlots	35454f562561
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_PickSlotByType	065b77fda1e1

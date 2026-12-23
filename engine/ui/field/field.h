@@ -216,6 +216,8 @@ extern int g_field_show_cgear;
 int field_choices_now(const FieldNow *f, u8 **list, u8 **win);
 extern int g_field_text_up;
 void field_world_place(const EidosUiCtx *c, float *s, float *ox, float *oy);
+/* engine/ui/field/weather.c */
+void field_weather(EidosUiCtx *c, const FieldNow *f);
 int field_text(EidosUiCtx *c, const FieldNow *f);
 void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
 

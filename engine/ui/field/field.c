@@ -634,6 +634,9 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
      * changes instead. */
     g_field_text_up = 0;
     g_field_item_card_drawn = 0;
+    if (!view->hide_2d) {
+        field_weather(c, &f);           /* (under everything of ours) */
+    }
     if (!plain_field()) {
         g_field_text_up = field_text(c, &f);
     }

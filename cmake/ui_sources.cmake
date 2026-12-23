@@ -62,7 +62,8 @@ set(EIDOS_FIELD_UI_SOURCES
     ${_ui}/field/lower.c
     ${_ui}/field/lower_cards.c
     ${_ui}/field/menu.c
-    ${_ui}/field/stick.c)
+    ${_ui}/field/stick.c
+    ${_ui}/field/weather.c)
 
 # the battle (engine/ui/battle/battle.h)
 set(EIDOS_BATTLE_UI_SOURCES
