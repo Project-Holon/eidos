@@ -35,6 +35,7 @@
 #define STEEP 0.35f          /* ... and under this it is a wall, which has a shadow at its foot */
 #define SUNK 32.0f           /* the drawn ground is looked for this far under a person's feet */
 #define BURIED 1.6f          /* the game draws a person this much under the height they stand at */
+#define OVER 2.5f            /* a floor may be drawn this far over the feet (Nacrene City's terrace: 1) */
 #define FACING_FROM 0.10f   /* the surface's turn to the light: from where it can be shaded, */
 #define FACING_TO 0.25f     /* ... and where wholly */
 
@@ -250,7 +251,7 @@ static V3 on_ground(const G3dSnapshot *s, V3 eye, V3 foot, float *drop)
         }
         t = dot(nrm, sub(at[0], foot)) / dot(nrm, ray);
         d = -ray.y * t;
-        if (d < -BURIED - 0.5f || d >= best) {
+        if (d < -BURIED - OVER || d >= best) {
             continue;
         }
         {
@@ -362,6 +363,8 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
             const float w = len(sub(at[2], at[1])), h = len(sub(at[0], at[1]));
             const float ahead = w * 0.5f + 2.0f;
             const V3 top = v3(0.0f, h, 0.0f);
+            /* with the light behind the person the board shows it its back: left stays left */
+            const float half = dot(side, sub(at[2], at[1])) < 0.0f ? -0.5f * w : 0.5f * w;
 
             if (trace) {
                 fprintf(stderr, "sun: board %ux%u at %.1f %.1f %.1f, the ground %.2f lower\n", (unsigned)(w + 0.5f), (unsigned)(h + 0.5f),
@@ -372,7 +375,7 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
                 const V3 base = add(foot, mul(flat, ahead));
 
                 look[k] = k == 0u || k == 3u ? add(base, top) : base;
-                at[k] = add(foot, mul(side, k < 2u ? -0.5f * w : 0.5f * w));
+                at[k] = add(foot, mul(side, k < 2u ? -half : half));
                 at[k] = k == 0u || k == 3u ? add(at[k], top) : at[k];
                 /* (nearer the light by what a shaded place is looked up off its surface: the same shadow, from the
                  * very feet on) */
