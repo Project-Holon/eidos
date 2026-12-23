@@ -105,10 +105,16 @@ static struct { int x, y, down, released; } g_taken;      /* the pointer while t
 /* Once a frame, after the pointer is read and before any scene. */
 void ui_speed_button_input(void)
 {
+    /* a finger is down one frame before its press is told now and then: the field's stick starts with the first of
+     * the two, so the button does too */
+    static int was_down;
+    const int start = g_ui_pressed || (g_ui_down && !was_down);
+
     if (g_button_held == 2) {
         g_button_held = 0;
     }
-    if (!g_button_held && g_ui_pressed && button_ready() && g_button.w > 0
+    was_down = g_ui_down;
+    if (!g_button_held && start && button_ready() && g_button.w > 0
         && g_ui_wx >= g_button.x && g_ui_wx < g_button.x + g_button.w
         && g_ui_wy >= g_button.y && g_ui_wy < g_button.y + g_button.h) {
         g_button_held = 1;
@@ -119,6 +125,7 @@ void ui_speed_button_input(void)
             && g_taken.y >= g_button.y && g_taken.y < g_button.y + g_button.h) {
             eidos_platform_fast_touch_toggle();
         }
+        was_down = 0;
         g_button_held = 2;          /* (over, but still no scene's for the rest of this frame) */
     }
     g_button.w = 0;                 /* (drawn again this frame, or not there) */
