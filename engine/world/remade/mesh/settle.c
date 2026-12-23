@@ -271,6 +271,18 @@ static void set_down(Settle *st, double maxd, int base)
     }
 }
 
+/* Is triangle i the skirt of a body: a level face that looks up at the body's own foot (the shadow painted round a
+ * partition, joined to it at its corners)?  Set down with the body it would lie in the plane of the floor, and the two
+ * would flicker through one another: it keeps the 0.15 a flat sheet keeps. */
+static int skirt(const Settle *st, unsigned i)
+{
+    const Piece *p = &st->pc[st->lab[i]];
+    const RmTri *t = st->tri[i];
+    const double foot = p->lo[1] + 0.05;
+
+    return !p->flat && !p->sheet && st->up[i] && t->p[0][1] <= foot && t->p[1][1] <= foot && t->p[2][1] <= foot;
+}
+
 /* The moved pieces' triangles again, lower. */
 static void move_pieces(Settle *st)
 {
@@ -279,7 +291,7 @@ static void move_pieces(Settle *st)
     int a;
 
     for (i = 0; i < st->n; i++) {
-        const double shift = st->pc[st->lab[i]].shift;
+        const double down = st->pc[st->lab[i]].shift, shift = down != 0.0 && skirt(st, i) ? down - 0.15 : down;
         const RmTri *t = st->tri[i];
         const unsigned first = out->ntri;
         int cull = st->b[st->bat[i]].cull;

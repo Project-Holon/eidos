@@ -176,6 +176,17 @@ static unsigned cell_at(const Lay *l, float x, float z)
     return (unsigned)((int)((z - l->z0) / DECAL_CELL) * l->gw + (int)((x - l->x0) / DECAL_CELL));
 }
 
+/* Has triangle t a corner of a wall or a slope? */
+static int on_upright(const Lay *l, unsigned t)
+{
+    int k, on = 0;
+
+    for (k = 0; !on && k < 3; k++) {
+        on = keys_has(l->keys, l->nk, pos_key(&l->s->v[t * 3u + (unsigned)k]));
+    }
+    return on;
+}
+
 /* Whether one candidate triangle may be laid, and on what: 1 with *best the height of the level surface under its
  * middle (the highest at most DECAL_MAX_H under it) and *water set when that surface is a water sheet; 0 when it
  * stays where the map has it. */
@@ -185,7 +196,7 @@ static int decal_target(const Lay *l, unsigned t, float *best_out, int *water)
     const BmapVertex *v = &s->v[t * 3u];
     float cx, cz, y, best = -1e30f;
     unsigned c, j;
-    int k, on_water = 0;
+    int on_water = 0;
 
     if (v[0].obj & 0x80000000u) {
         /* research: a completed body's own flat pieces (its shadow) keep the height they were made at */
@@ -200,12 +211,8 @@ static int decal_target(const Lay *l, unsigned t, float *best_out, int *water)
     if (bmap_tile_encounter(s, cx, cz) && (bmap_tile(s, cx, cz) != BMAP_TILE_WATER || getenv("BMAP_NO_WATER_LAY") != NULL)) {
         return 0;
     }
-    for (k = 0; k < 3; k++) {
-        const long long key = pos_key(&v[k]);
-
-        if (keys_has(l->keys, l->nk, key)) {
-            return 0;                   /* (a corner of a wall or a slope: part of the ground's own shape) */
-        }
+    if (on_upright(l, t)) {
+        return 0;                       /* (a corner of a wall or a slope: part of the ground's own shape) */
     }
     y = v[0].y;
     c = cell_at(l, cx, cz);
@@ -367,7 +374,8 @@ static void lay_at(BmapScene *s, unsigned t, float y)
  * triangle, each on the ground under it, as it lies over ground of several heights; a gap between two of them does not
  * show.  A solid picture is laid as one piece or not at all: it is ground or a floor, and laid a triangle at a time the
  * triangles of one piece ended at different heights and the far ground showed through the slit between them (Route 5's
- * path by the gate). */
+ * path by the gate).  A placed model's sheet joined to its upright faces is a part of a body, whatever its picture: it
+ * stays whole (an office chair's seat, whose two middle triangles were laid on the floor under it). */
 static void lay_sheet(const Lay *l, const BySheet *m, unsigned n)
 {
     BmapScene *s = l->s;
@@ -376,6 +384,16 @@ static void lay_sheet(const Lay *l, const BySheet *m, unsigned n)
     unsigned i, nok = 0;
     int water = 0;
 
+    if (cut && s->v[m[0].tri * 3u].obj != 0u) {
+        for (i = 0; i < n; i++) {
+            if (on_upright(l, m[i].tri)) {
+                if (l->log) {
+                    fprintf(stderr, "bmap: name body-kept %s tris %u\n", decal_name(s, m[0].tri), n);
+                }
+                return;
+            }
+        }
+    }
     for (i = 0; i < n; i++) {
         int w = 0;
 
