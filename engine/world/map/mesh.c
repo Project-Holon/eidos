@@ -69,7 +69,7 @@ typedef struct {
     int tw, th;                         /* its texture's size */
     int cutout;                         /* its picture has clear pixels, and is nothing the player walks on */
     int lit;                            /* its vertices with a normal take the map's light */
-    int shaded;                         /* and one of them had a normal */
+    int shaded;                         /* and one of them had a normal, drawn or left out */
 } Draw;
 
 static int has_normal(const Vtx *v)
@@ -369,6 +369,8 @@ static int add_draw(Draw *d)
             const DoneTurn *turn = d->dc->bb == 0 ? turn_of(dn, id) : NULL;
 
             if (done_has(dn->drop, dn->ndrop, id)) {
+                /* (a draw whose every triangle is replaced: the new ones take the light as those did) */
+                d->shaded |= d->lit && (has_normal(&tl.v[ti]) || has_normal(&tl.v[ti + 1u]) || has_normal(&tl.v[ti + 2u]));
                 continue;
             }
             if (done_has(dn->two, dn->ntwo, id)) {

@@ -240,38 +240,39 @@ static int picture_of(const Thick *w, const Ft *pic, double m[2][3])
     return 1;
 }
 
-/* The wall's other side under the band's far edge pa..pb, an edge of its face u. */
+/* The wall's other side under the band's far edge pa..pb, an edge of its face u.  Two layers of one wall have the same
+ * far edge: where the other side stands already, none is built (tw_edge_left). */
 static void thick_side(const Tower *tw, const Thick *w, const RmTri *u, const float *pa, const float *pb)
 {
-    double q[4][3], uv[4][2], c[3], m[2][3], out_n[3], e1[3], e2[3], fn[3];
+    double c[3], m[2][3], out_n[3], p0[3], ed[3], len;
     const unsigned first = tw->out->ntri;
     const unsigned char *rgb;
+    TwSpan left[TW_SPANS];
     const Ft *pic;
-    int j, k;
+    unsigned ti;
+    int j, k, n;
 
-    /* (looking out of the band: across the edge, away from the face's middle) */
-    out_n[0] = -((double)pb[2] - pa[2]);
-    out_n[1] = 0.0;
-    out_n[2] = (double)pb[0] - pa[0];
-    if (rm_norm(out_n) < 1e-9) {
+    for (k = 0; k < 3; k++) {
+        p0[k] = pa[k];
+        ed[k] = (double)pb[k] - pa[k];
+        c[k] = ((double)u->p[0][k] + u->p[1][k] + u->p[2][k]) / 3.0;
+    }
+    ed[1] = 0.0;
+    len = rm_norm(ed);
+    if (len < 1e-9) {
         return;
     }
-    for (k = 0; k < 3; k++) {
-        c[k] = ((double)u->p[0][k] + u->p[1][k] + u->p[2][k]) / 3.0;
-        q[0][k] = q[3][k] = pa[k];
-        q[1][k] = q[2][k] = pb[k];
-    }
-    if (((double)pa[0] - c[0]) * out_n[0] + ((double)pa[2] - c[2]) * out_n[2] < 0.0) {
+    /* (looking out of the band: across the edge, away from the face's middle) */
+    out_n[0] = -ed[2];
+    out_n[1] = 0.0;
+    out_n[2] = ed[0];
+    if ((p0[0] - c[0]) * out_n[0] + (p0[2] - c[2]) * out_n[2] < 0.0) {
         out_n[0] = -out_n[0];
         out_n[2] = -out_n[2];
     }
-    q[0][1] = q[1][1] = w->ytop;
-    q[2][1] = q[3][1] = w->ybot;
-    for (k = 0; k < 3; k++) {
-        c[k] = (q[0][k] + q[2][k]) / 2.0;
-        e1[k] = q[1][k] - q[0][k];
-        e2[k] = q[2][k] - q[0][k];
-    }
+    c[0] = ((double)pa[0] + pb[0]) / 2.0;
+    c[1] = (w->ytop + w->ybot) / 2.0;
+    c[2] = ((double)pa[2] + pb[2]) / 2.0;
     if (drawn_at(tw, c, out_n)) {
         return;
     }
@@ -280,22 +281,38 @@ static void thick_side(const Tower *tw, const Thick *w, const RmTri *u, const fl
     if (!picture_of(w, pic, m)) {
         return;
     }
-    for (j = 0; j < 4; j++) {
-        const double s = along(w, q[j][0], q[j][2]);
-
-        uv[j][0] = m[0][0] * s + m[0][1] * q[j][1] + m[0][2];
-        uv[j][1] = m[1][0] * s + m[1][1] * q[j][1] + m[1][2];
-    }
     rgb = pic != w->face ? tw_wall_rgb(tw->f, tw->nf, pic) : pic->t->rgb;
-    rm_cross(e1, e2, fn);
-    if (rm_dot(fn, out_n) >= 0.0) {
-        rm_tri(tw->out, pic->t->id, -1, 1, rgb, q[0], q[1], q[2], uv[0], uv[1], uv[2], 0, 0);
-        rm_tri(tw->out, pic->t->id, -1, 1, rgb, q[0], q[2], q[3], uv[0], uv[2], uv[3], 0, 0);
-    } else {
-        rm_tri(tw->out, pic->t->id, -1, 1, rgb, q[0], q[2], q[1], uv[0], uv[2], uv[1], 0, 0);
-        rm_tri(tw->out, pic->t->id, -1, 1, rgb, q[0], q[3], q[2], uv[0], uv[3], uv[2], 0, 0);
+    for (n = tw_edge_left(tw->out, p0, ed, len, out_n, w->ybot, w->ytop, left) - 1; n >= 0; n--) {
+        double q[4][3], uv[4][2], e1[3], e2[3], fn[3];
+
+        for (j = 0; j < 4; j++) {
+            const double s = j == 0 || j == 3 ? left[n].a : left[n].b;
+            double at;
+
+            q[j][0] = p0[0] + ed[0] * s;
+            q[j][1] = j < 2 ? w->ytop : w->ybot;
+            q[j][2] = p0[2] + ed[2] * s;
+            at = along(w, q[j][0], q[j][2]);
+            uv[j][0] = m[0][0] * at + m[0][1] * q[j][1] + m[0][2];
+            uv[j][1] = m[1][0] * at + m[1][1] * q[j][1] + m[1][2];
+        }
+        for (k = 0; k < 3; k++) {
+            e1[k] = q[1][k] - q[0][k];
+            e2[k] = q[2][k] - q[0][k];
+        }
+        rm_cross(e1, e2, fn);
+        if (rm_dot(fn, out_n) >= 0.0) {
+            rm_tri(tw->out, pic->t->id, -1, 1, rgb, q[0], q[1], q[2], uv[0], uv[1], uv[2], 0, 0);
+            rm_tri(tw->out, pic->t->id, -1, 1, rgb, q[0], q[2], q[3], uv[0], uv[2], uv[3], 0, 0);
+        } else {
+            rm_tri(tw->out, pic->t->id, -1, 1, rgb, q[0], q[2], q[1], uv[0], uv[2], uv[1], 0, 0);
+            rm_tri(tw->out, pic->t->id, -1, 1, rgb, q[0], q[3], q[2], uv[0], uv[3], uv[2], 0, 0);
+        }
     }
     tw_lit_as(tw->out, first, pic->t);     /* (the picture's wall's own light) */
+    for (ti = first; ti < tw->out->ntri; ti++) {
+        tw->out->tri[ti].kind = 3;          /* (as run_passes does after the pass: tw_edge_left looks for it) */
+    }
 }
 
 /* `thick=TMIN:TMAX`: a thick wall the model draws from one side: an upright face whose top edge is an edge of a level

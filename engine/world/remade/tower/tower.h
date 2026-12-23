@@ -54,6 +54,7 @@ void tower_retex(const Tower *tw, const double r[9]);
 void tower_cutx(const Tower *tw, const double c[4]);
 void tower_clip(const Tower *tw, const double v[3]);
 void tower_uclamp(const Tower *tw, const double uc[7]);
+void tower_picin(const Tower *tw, const double v[2]);
 void tower_hide(const Tower *tw, const double h[7]);
 void tower_twoback(const Tower *tw, const double z[1]);
 
@@ -103,6 +104,10 @@ void tower_decal(const Tower *tw, const double d[10]);
 void tower_thick(const Tower *tw, const double v[2]);
 
 /* room.c */
+typedef struct { double a, b; } TwSpan;     /* a stretch of an edge, from its first corner */
+#define TW_SPANS 16                         /* the most tw_edge_left gives */
+int tw_edge_left(const RmOut *out, const double p0[3], const double ed[3], double len, const double look[3], double y0,
+                 double y1, TwSpan *left);
 int tw_draw_is_floor(const Ft *f, unsigned nf, const RmBatch *b);
 const Ft *tw_near_wall(const Ft *f, unsigned nf, const double mid[3], double ym);
 const unsigned char *tw_wall_rgb(const Ft *f, unsigned nf, const Ft *pic);

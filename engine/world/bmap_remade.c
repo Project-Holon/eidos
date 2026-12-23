@@ -856,6 +856,8 @@ static const BmapRemade k_remade[] = {
       "mirror=-41:41:31:41:-31.1:-13:-11,panel=40:-30:15:-40:40:-50:4:31.2,two=-124:124:40.5:256,"
       "panelz=-12.2:0:15:-34:34:8.2:4:31.2+-12.2:-37:15:-40:-34:8.2:4:31.2+-12.2:37:15:34:40:8.2:4:31.2+"
       "-12.2:0:35:-34:34:8.2:31.2:40" },
+    /* tree stump: its top's round picture is see-through along two of the top's edges */
+    { "b1_00019", rm_tower, "picin=17.435:0.87,seal=0" },
     /* pergola with vines: each wooden frame and slat closed, the vines as they are (both sides) */
     { "b1_00105", rm_tower, "snap=-20:32:-58:-54,props=2.5:110:1" },
     /* light blue shop, roof terrace: its back wall in its sides, the parapet inside, the furniture closed */

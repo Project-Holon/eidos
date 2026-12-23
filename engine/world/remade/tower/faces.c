@@ -275,6 +275,34 @@ void tower_uclamp(const Tower *tw, const double uc[7])
     }
 }
 
+/* `picin=Y:S+..`: the level faces that look up at height Y read their picture S times as wide about its middle: a round
+ * picture's see-through edge that shows as a slit along the face's own edge is left out. */
+void tower_picin(const Tower *tw, const double v[2])
+{
+    unsigned i;
+    int j, k;
+
+    for (i = 0; i < tw->nf; i++) {
+        const RmTri *t = tw->f[i].t;
+        double p[3][3], uv[3][2];
+        int in = tw->f[i].n[1] > 0.95;
+
+        for (j = 0; j < 3; j++) {
+            in &= fabs(t->p[j][1] - v[0]) < 0.1;
+            for (k = 0; k < 3; k++) {
+                p[j][k] = t->p[j][k];
+            }
+            uv[j][0] = 0.5 + (t->uv[j][0] - 0.5) * v[1];
+            uv[j][1] = 0.5 + (t->uv[j][1] - 0.5) * v[1];
+        }
+        if (in) {
+            rm_drop(tw->out, t->id);
+            rm_tri(tw->out, t->id, -1, tw->f[i].b->cull, t->rgb, p[0], p[1], p[2], uv[0], uv[1], uv[2], 0, 0);
+            tw->out->tri[tw->out->ntri - 1].lit = 1;
+        }
+    }
+}
+
 /* `hide=X0:X1:Y0:Y1:Z0:Z1:TEX+..`: the model's faces of texture TEX (-1: any) whose middle lies in the box are left
  * out. */
 void tower_hide(const Tower *tw, const double h[7])

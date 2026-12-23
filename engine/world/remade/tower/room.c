@@ -275,6 +275,78 @@ static void wall_quad(const Ft *f, unsigned nf, RmOut *out, const double p0[3], 
     }
 }
 
+/* What is left of the edge p0..p1 (its direction `ed`, its length `len`) for a wall from y0 to y1 looking along `look`:
+ * a floor drawn in layers (sand over stone, a mound's foot over the floor) has an edge for each layer in the same
+ * line, and each had its own wall there, two pictures in one plane that flickered through one another.  The stretches
+ * where a new wall already stands in that plane, looking the same way and as high, are left out.  Returns how many
+ * stretches there are. */
+int tw_edge_left(const RmOut *out, const double p0[3], const double ed[3], double len, const double look[3], double y0,
+                 double y1, TwSpan *left)
+{
+    unsigned i;
+    int n = 1;
+
+    left[0].a = 0.0;
+    left[0].b = len;
+    for (i = 0; i < out->ntri && n > 0; i++) {
+        const RmNew *t = &out->tri[i];
+        double e1[3], e2[3], fn[3], lo = 1e30, hi = -1e30, ylo = 1e30, yhi = -1e30, d;
+        int k, m;
+
+        if (t->kind != 3) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            e1[k] = (double)t->p[1][k] - t->p[0][k];
+            e2[k] = (double)t->p[2][k] - t->p[0][k];
+        }
+        rm_cross(e1, e2, fn);
+        d = ((double)t->p[0][0] - p0[0]) * look[0] + ((double)t->p[0][2] - p0[2]) * look[2];
+        if (rm_norm(fn) < 1e-9 || rm_dot(fn, look) < 0.999 || fabs(d) > 0.3) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {       /* (a triangle of a level wall is as wide and as high as the wall) */
+            const double s = ((double)t->p[k][0] - p0[0]) * ed[0] + ((double)t->p[k][2] - p0[2]) * ed[2];
+
+            lo = fmin(lo, s);
+            hi = fmax(hi, s);
+            ylo = fmin(ylo, t->p[k][1]);
+            yhi = fmax(yhi, t->p[k][1]);
+        }
+        if (ylo > y0 + 0.6 || yhi < y1 - 0.6) {
+            continue;
+        }
+        for (m = 0; m < n;) {
+            const TwSpan s = left[m];
+
+            if (hi <= s.a + 0.05 || lo >= s.b - 0.05) {
+                m++;
+                continue;
+            }
+            left[m] = left[--n];
+            if (lo > s.a + 0.5 && n < TW_SPANS) {
+                left[n].a = s.a;
+                left[n++].b = lo;
+            }
+            if (hi < s.b - 0.5 && n < TW_SPANS) {
+                left[n].a = hi;
+                left[n++].b = s.b;
+            }
+        }
+    }
+    return n;
+}
+
+/* The point `s` along the edge from p0. */
+static void along(const double p0[3], const double p1[3], double len, double s, double q[3])
+{
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        q[k] = p0[k] + (p1[k] - p0[k]) * s / len;
+    }
+}
+
 /* The raised blocks' open sides over the floor y0 (see `edgewalls`). */
 void tower_blockwalls(const Tower *tw, double y0)
 {
@@ -390,7 +462,18 @@ void tower_blockwalls(const Tower *tw, double y0)
                     continue;
                 }
             }
-            wall_quad(f, nf, out, pa, pb, y0, ty, outn);
+            {
+                TwSpan left[TW_SPANS];
+                int s;
+
+                for (s = tw_edge_left(out, pa, ed, len, outn, y0, ty, left) - 1; s >= 0; s--) {
+                    double qa[3], qb[3];
+
+                    along(pa, pb, len, left[s].a, qa);
+                    along(pa, pb, len, left[s].b, qb);
+                    wall_quad(f, nf, out, qa, qb, y0, ty, outn);
+                }
+            }
         }
     }
 }
@@ -470,7 +553,7 @@ static int wall_stands(const Ft *f, unsigned nf, const double mid[3], const doub
 }
 
 /* The wall on the edge p0..p1, h high, looking along `in`, in the picture of face `pic` carried on along it. */
-static void edge_wall(const Tower *tw, const Ft *pic, const float *p0, const float *p1, const double in[3], double y0, double h)
+static void edge_wall(const Tower *tw, const Ft *pic, const double p0[3], const double p1[3], const double in[3], double y0, double h)
 {
     const unsigned char *rgb = tw_wall_rgb(tw->f, tw->nf, pic);
     const RmTri *t = pic->t;
@@ -530,20 +613,40 @@ static void edge_wall(const Tower *tw, const Ft *pic, const float *p0, const flo
     }
 }
 
+typedef struct {
+    double p0[3], p1[3], ed[3], in[3], len;
+    unsigned at;                /* its place in the model */
+} Edge;
+
+/* The longest first (its picture then runs along the whole wall), then as the model has them. */
+static int longer(const void *a, const void *b)
+{
+    const Edge *x = (const Edge *)a, *y = (const Edge *)b;
+
+    if (fabs(x->len - y->len) > 0.01) {
+        return x->len > y->len ? -1 : 1;
+    }
+    return x->at < y->at ? -1 : x->at > y->at;
+}
+
 /* `edgewalls=Y:H`, `edgekeep=X0:X1:Z0:Z1+..`: see the settings above. */
 void tower_edgewalls(const Tower *tw, const double v[2])
 {
     const Ft *f = tw->f;
     const unsigned nf = tw->nf;
     const double y0 = v[0], h = v[1];
-    unsigned i;
+    Edge *edge = (Edge *)malloc((size_t)(nf > 0 ? nf : 1u) * 3u * sizeof *edge);
+    unsigned i, n = 0;
     int a, k;
 
+    if (edge == NULL) {
+        tw->out->fail = 1;
+        return;
+    }
     for (i = 0; i < nf; i++) {
         for (a = 0; f[i].n[1] >= 0.5 && a < 3; a++) {       /* (the faces that look up: the floor and its mounds) */
             const float *p0 = f[i].t->p[a], *p1 = f[i].t->p[(a + 1) % 3];
-            double mid[3], ed[3], in[3];
-            const Ft *pic;
+            double mid[3], ed[3], in[3], len;
 
             if (fabs(p0[1] - y0) > 0.6 || fabs(p1[1] - y0) > 0.6 || edge_shared(f, nf, i, p0, p1)) {
                 continue;               /* (an edge of the floor at Y, and an outer one) */
@@ -553,7 +656,8 @@ void tower_edgewalls(const Tower *tw, const double v[2])
                 ed[k] = (double)p1[k] - p0[k];
             }
             ed[1] = 0.0;
-            if (rm_norm(ed) < 0.5 || !into_room(f, nf, mid, ed, y0, in)) {
+            len = rm_norm(ed);
+            if (len < 0.5 || !into_room(f, nf, mid, ed, y0, in)) {
                 continue;
             }
             if (floor_far(f, nf, mid, in, y0) && in_keep(tw->keep, mid[0], mid[2], 32.0)) {
@@ -562,12 +666,39 @@ void tower_edgewalls(const Tower *tw, const double v[2])
             if (wall_stands(f, nf, mid, in, y0, h) || in_keep(tw->keep, mid[0], mid[2], 0.0)) {
                 continue;
             }
+            for (k = 0; k < 3; k++) {
+                edge[n].p0[k] = p0[k];
+                edge[n].p1[k] = p1[k];
+                edge[n].ed[k] = ed[k];
+                edge[n].in[k] = in[k];
+            }
+            edge[n].len = len;
+            edge[n].at = n;
+            n++;
+        }
+    }
+    qsort(edge, n, sizeof *edge, longer);
+    for (i = 0; i < n; i++) {
+        const Edge *e = &edge[i];
+        TwSpan left[TW_SPANS];
+        int s;
+
+        for (s = tw_edge_left(tw->out, e->p0, e->ed, e->len, e->in, y0, y0 + h, left) - 1; s >= 0; s--) {
+            double qa[3], qb[3], mid[3];
+            const Ft *pic;
+
+            along(e->p0, e->p1, e->len, left[s].a, qa);
+            along(e->p0, e->p1, e->len, left[s].b, qb);
+            for (k = 0; k < 3; k++) {
+                mid[k] = (e->p0[k] + e->p1[k]) / 2.0;       /* (the whole edge's picture) */
+            }
             pic = tw_near_wall(f, nf, mid, y0 + h * 0.5);
             if (pic != NULL) {
-                edge_wall(tw, pic, p0, p1, in, y0, h);
+                edge_wall(tw, pic, qa, qb, e->in, y0, h);
             }
         }
     }
+    free(edge);
 }
 
 /* `rimwalls=Y0:X0:X1:Z0:Z1`: a hole in a level floor (a pool in a roof) whose walls the map has only where the field's

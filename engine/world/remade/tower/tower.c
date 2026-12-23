@@ -34,6 +34,8 @@
  *       model face holding (SX, SY), read DX along x (a band's plain stretch).
  *   uclamp=X0:X1:Y0:Y1:ZMAX:UMIN:UMAX+..  new faces in that box: u held within
  *       UMIN..UMAX (a picture's edge column left out).
+ *   picin=Y:S+..  the level faces at height Y read their picture S times as wide (a round picture's see-through
+ *       edge left out).
  *   shell=X0:X1:Y0:Y1:Z0:Z1:D:U+..  a wall the map has only as its inner lining: an
  *       outer skin D behind it, in the outer faces' texture column u = U, v by height.
  *   pane=GTEX:D  a window the map draws as a see-through hole in a wall's picture with its glass set back
@@ -199,6 +201,8 @@ static const Pass k_passes[] = {
     { "mirror", 5, 10, tower_mirror, 0, { 0, 0, 0, 0, 0, 0, 0, 0, -FAR, FAR } },
     { "wall", 6, 6, tower_wall, 0, { 0 } },
     { "reside", 4, 4, tower_reside, 0, { 0 } },
+    /* (before edgewalls, which leaves out a stretch that has a new wall: both build at a raised block's edge) */
+    { "thick", 0, 2, tower_thick, 1, { 3, 24 } },
     { "edgewalls", 1, 2, tower_room, 0, { 0, 46 } },
     { "rimwalls", 5, 5, tower_rimwalls, 0, { 0 } },
     { "two", 4, 4, tower_two_later, 0, { 0 } },
@@ -209,6 +213,7 @@ static const Pass k_passes[] = {
     { "panelz", 8, 11, tower_panelz, 0, { 0 } },
     { "retex", 8, 9, tower_retex, 0, { 0 } },
     { "uclamp", 7, 7, tower_uclamp, 0, { 0 } },
+    { "picin", 2, 2, tower_picin, 0, { 0 } },
     { "shell", 8, 8, tower_shell, 0, { 0 } },
     { "bankdown", 6, 6, tower_bankdown, 0, { 0 } },
     { "backof", 3, 3, tower_backof, 0, { 0 } },
@@ -219,7 +224,6 @@ static const Pass k_passes[] = {
     { "band", 10, 11, tower_bandz, 1, { 0 } },
     { "darkz", 5, 5, tower_darkz, 1, { 0 } },
     { "darky", 5, 5, tower_darky, 1, { 0 } },
-    { "thick", 0, 2, tower_thick, 1, { 3, 24 } },
     { "bandw", 10, 11, tower_bandw, 1, { 0 } },
     { "decal", 10, 10, tower_decal, 0, { 0 } },
     { "backz", 5, 5, tower_backz, 0, { 0 } },
