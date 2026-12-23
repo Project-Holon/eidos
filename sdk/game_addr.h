@@ -75,6 +75,9 @@
 #define GA_OV194_PROC_NAME         0x021F5580u   /* gNameInProcData ov194 */
 #define GA_OV223_PROC_STARTER      0x021BC8C4u   /* gPselProcData ov223 */
 
+/* Overlay 93: the battle */
+#define GA_OV093_MSG_STATE         0x021F6398u   /* gBtlMsgState ov093: the battle's message builder */
+
 /* Overlay 94: the battle's picture */
 #define GA_OV094_BASE              0x021F6560u   /* load ov094: the place the overlay loads at */
 #define GA_OV094_SLOT_SINGLE       0x0220A050u   /* gBtlvMcssSlotPosSingle ov094: VecFx32 a place */

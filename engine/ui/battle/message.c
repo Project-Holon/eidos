@@ -3,6 +3,7 @@
  */
 
 #include "battle.h"
+#include "game_addr.h"
 
 extern u32 WAZA_TOOL_GetParam(u32 move, u32 param)
     __attribute__((weak));                                    /* 0x0201BD28 */
@@ -79,15 +80,92 @@ static int mv_word_char(char ch)
     return b >= 0x80 || (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z');
 }
 
+/*
+ * The words the game put in the message that are no move: a Trainer's class
+ * and name, a Pokemon's name, an item.  "Psychic" is a move and a Trainer
+ * class, and a Pokemon can be named after a move.  The message builder
+ * (gBtlMsgState, ov093 btl_msg.c) keeps the message as the file has it, with
+ * a tag for each word, and the words by their slot; a tag of kind 7 is a
+ * move's (BTL_MSG_ExpandTags).  The words stand in the text in the tags' order.
+ */
+#define MV_WORDS      8
+#define MSG_WORDSET   0x08      /* BtlMsgState.wordSet */
+#define MSG_TEMPLATE  0x0C      /* BtlMsgState.msgBuf */
+#define TAG_MARK      0xF000u
+#define TAG_KIND_MOVE 0x0107u
+
+typedef struct {
+    int n;
+    short from[MV_WORDS], to[MV_WORDS];     /* in the text, `to` past the last byte */
+} MvWords;
+
+static void mv_words(const char *text, MvWords *w)
+{
+    const u8 *state, *set, *slots, *tmpl;
+    u32 i, count, len;
+    int at = 0;
+
+    w->n = 0;
+    if (!bw_overlay_is_loaded(93) || (state = bw_ds_try_ptr(GA_OV093_MSG_STATE)) == NULL) {
+        return;
+    }
+    set = rdp(state, MSG_WORDSET);
+    tmpl = rdp(state, MSG_TEMPLATE);
+    if (!gptr_ok(set) || !gptr_ok(tmpl)) {
+        return;
+    }
+    count = rd32(set, 0x00);
+    slots = rdp(set, 0x08);
+    len = rd16(tmpl, 0x02);
+    if (!gptr_ok(slots) || count > 16u || len > 0x400u) {
+        return;
+    }
+    for (i = 0; i < len && w->n < MV_WORDS; i++) {
+        char word[64];
+        u32 kind, slot;
+
+        if (rd16(tmpl, 0x08 + i * 2u) != TAG_MARK || i + 3u >= len) {
+            continue;
+        }
+        kind = rd16(tmpl, 0x08 + (i + 1u) * 2u);
+        slot = rd16(tmpl, 0x08 + (i + 3u) * 2u);
+        i += 2u + rd16(tmpl, 0x08 + (i + 2u) * 2u);
+        if ((kind >> 8 != 1u && kind >> 8 != 2u) || slot >= count) {
+            continue;
+        }
+        if (strbuf_text(rdp(slots, slot * 12u + 8u), word, sizeof word)) {
+            const char *p = strstr(text + at, word);
+
+            if (p == NULL) {
+                w->n = 0;               /* another message's words */
+                return;
+            }
+            at = (int)(p - text) + (int)strlen(word);
+            if (kind != TAG_KIND_MOVE) {
+                w->from[w->n] = (short)(p - text);
+                w->to[w->n] = (short)at;
+                w->n++;
+            }
+        }
+    }
+}
+
 /* Where is the name in the text as a word of its own (-1: nowhere)?  Charm
- * is not in "Charmander", nor Growl in "Growlithe". */
-static int mv_in_text(const char *text, const char *name, size_t l)
+ * is not in "Charmander", nor Growl in "Growlithe".  A word the game put
+ * there as another thing than a move does not count. */
+static int mv_in_text(const char *text, const char *name, size_t l, const MvWords *w)
 {
     const char *at = text;
 
     while ((at = strstr(at, name)) != NULL) {
-        if ((at == text || !mv_word_char(at[-1])) && !mv_word_char(at[l])) {
-            return (int)(at - text);
+        const int pos = (int)(at - text);
+        int i, other = 0;
+
+        for (i = 0; i < w->n; i++) {
+            other |= pos >= w->from[i] && pos < w->to[i];
+        }
+        if (!other && (at == text || !mv_word_char(at[-1])) && !mv_word_char(at[l])) {
+            return pos;
         }
         at++;
     }
@@ -98,12 +176,14 @@ static int mv_in_text(const char *text, const char *name, size_t l)
  * and where it stands in the text. */
 static int mv_find(const char *text, int *at)
 {
+    MvWords words;
     int id, best = 0;
     size_t bl = 0;
 
+    mv_words(text, &words);
     for (id = 1; id < MV_MAX; id++) {
         size_t l = strlen(g_mv_name[id]);
-        int pos = l > bl ? mv_in_text(text, g_mv_name[id], l) : -1;
+        int pos = l > bl ? mv_in_text(text, g_mv_name[id], l, &words) : -1;
 
         if (pos >= 0) {
             best = id;

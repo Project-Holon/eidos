@@ -2023,9 +2023,9 @@ void ui_def_icon_well(EidosUiCtx *c, int x, int y, int size, const UiImage *icon
 void ui_def_gender(EidosUiCtx *c, int x, int y, int gender, int font)
 {
     if (gender == 0) {
-        ui_text(c, x, y, "\xE2\x99\x82", 0x63B4FFu, SHADOW_DARK, font, 1);
+        ui_text(c, x, y, "\xE2\x99\x82", UI_MALE, SHADOW_DARK, font, 1);
     } else if (gender == 1) {
-        ui_text(c, x, y, "\xE2\x99\x80", 0xFF6363u, SHADOW_DARK, font, 1);
+        ui_text(c, x, y, "\xE2\x99\x80", UI_FEMALE, SHADOW_DARK, font, 1);
     }
 }
 

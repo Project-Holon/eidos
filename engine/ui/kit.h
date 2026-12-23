@@ -78,6 +78,10 @@ static inline int ui_clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi 
 #define UI_NAT_UP     0xFF5A7Cu
 #define UI_NAT_DN     0x5A9CFEu
 
+/* The male and the female sign. */
+#define UI_MALE       0x63B4FFu
+#define UI_FEMALE     0xFF6363u
+
 /* "No colour" for an argument that takes a colour (a fill or an outline). */
 #define UI_NONE       0xFFFFFFFFu
 

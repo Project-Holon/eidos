@@ -151,7 +151,7 @@ static u32 accent_swap(u32 rgb)
 {
     u32 a = rx_accent_now();
 
-    if (a == 0 || rgb == 0xE6283Cu || rgb == 0xFF6363u) {  /* (a Poke Ball's red and the female sign stay) */
+    if (a == 0 || rgb == 0xE6283Cu || rgb == UI_FEMALE) {  /* (a Poke Ball's red and the female sign stay) */
         return rgb;
     }
     if (rgb == UI_DEX || rgb == UI_CARD || rgb == UI_CARD_L) {
