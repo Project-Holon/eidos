@@ -1141,7 +1141,7 @@ class Model:
     # -- relocations ---------------------------------------------------------
 
     # ARM9 data pointers data_objects.json types as numbers (aletheia
-    # 1b81d55f7b): every word of the ARM9's data that holds the address of a
+    # b80ccc4b0c): every word of the ARM9's data that holds the address of a
     # data object and is not listed, found by going through all the words in
     # main RAM's range (docs/armdata.md).
     UNLISTED_DATA_POINTERS = {

@@ -47,7 +47,7 @@ the plan for that move and its state.
    while both work.
 5. The pin moves to an aletheia revision with src/game, the tests run, the
    title and NEW GAME runs reach at least where they do from src/matched, and
-   the switch's default becomes `game`.  Done at aletheia `25c15c1610`
+   the switch's default becomes `game`.  Done at aletheia `c83b7b91d2`
    (2026-10-20): 61 of 61 tests pass, and a NEW GAME run reaches the Nuvema
    Town scene at frame 10,900 as the src/matched build did.
 6. `stubs/` and `sdk/asm/` drop what src/game made unnecessary.

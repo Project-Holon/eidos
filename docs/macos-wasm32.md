@@ -24,7 +24,7 @@ python3 tools/lp64/layouts.py --build build-macos \
 ```
 
 The initial audit, before the native scalar and pointer layout fixes,
-used Aletheia `751566854b4e3974969a78f046b9d78d4436a8b0` and generated
+used Aletheia `469cae7756e901cbb17d12cdee97e50db8f1347b` and generated
 source copies from that checkpoint:
 
 | Comparison | Compared records | Different layouts | Units with differences |

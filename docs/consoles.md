@@ -296,7 +296,7 @@ another library with the same file names).
   - vitaGL halves a viewport's width as an integer, so a target with an
     odd width loses its last column.  The window's size and the DS sizes
     are even.  `EIDOS_3D_ROWS` can give an odd width.
-  Until aletheia `1bbe027609` (docs/aletheia-pin.md) the Bag and the party
+  Until aletheia `ec440a717a` (docs/aletheia-pin.md) the Bag and the party
   screen stopped in Vita3K with either 3D path: PROCSYS_StepProc read the
   proc's data at its DS address in the overlay it had just loaded
   (0x021BB96C for the Bag in overlay 70, 0x021BED00 for the party in
@@ -316,19 +316,19 @@ another library with the same file names).
   renderer names it (`G3D_SNAP_BACKDROP`, sdk/battle_view.c `real_map`).
   Before that rule a Vita battle was drawn on black, with either 3D path.
   In Vita3K a battle did not get past its first lines at aletheia
-  `1bbe027609`: the battle overlay's data held function addresses that the
+  `ec440a717a`: the battle overlay's data held function addresses that the
   data registry typed as numbers (its proc data, then a table of about a
   hundred handlers), and the first call through one stopped the game.  A
   scan of every overlay for such words (a word of the data range that is a
   function's address and has no row in the overlay's relocation table)
-  counted 240 in 32 overlays.  Aletheia typed them (`329f89c88e`), and at
-  the pin `1b81d55f7b` the scan counts none in an overlay's own functions
+  counted 240 in 32 overlays.  Aletheia typed them (`94992ec984`), and at
+  the pin `b80ccc4b0c` the scan counts none in an overlay's own functions
   and a whole wild battle runs in Vita3K, from the encounter to the field
   again, with no invalid access in the emulator's log.  Two more faults of
   that battle went on the way: the gauges' OBJ VRAM base and the lower
   screen's move buttons' (33,312 and 1,024 invalid writes a battle), each
   an enum constant the port's rewrite could not see, each a byte pointer
-  on the host now (`f81b271dd7`, `1b81d55f7b`).
+  on the host now (`da326ccb56`, `b80ccc4b0c`).
 - **Real-map battles on the Vita** (2026-12-01).  The battle backdrop's renderer (the placed map
   behind a one-screen battle, `plat_gl3d.c` `backdrop_draw`) has one GLSL
   3.30 fragment shader for the map, the cloud dome and the pass drawn again

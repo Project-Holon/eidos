@@ -38,7 +38,7 @@ get_filename_component(EIDOS_GAMERETURNS "${CMAKE_CURRENT_LIST_DIR}/../tools/gam
 # _rewrite_local_headers), and the unit compiles against those copies.  The
 # rewrite depended on the unit and on the tool alone, so a revision of the
 # game tree that changed such a header and not the unit left the old copy in
-# every build tree: aletheia f81b271dd7 made the battle gauges' OBJ VRAM base
+# every build tree: aletheia da326ccb56 made the battle gauges' OBJ VRAM base
 # a pointer in btlv_gauge_types.h, and the build still compiled the number of
 # the revision before (a write to the DS address 0x06401B60 in every battle
 # of the Vita build).  Every rewrite of a src/game unit depends on this stamp

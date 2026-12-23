@@ -12,7 +12,7 @@ src/game/arm9/arc_tool.c	ARC_TOOL_ReadMember	1f0d3c5ad483
 src/game/arm9/arc_tool.c	ARC_TOOL_ReadMemberRangeImpl	0722e00591d1
 src/game/arm9/arc_tool.c	ARC_TOOL_SeekHandle	8812cdd16a77
 src/game/arm9/arc_tool.c	ARC_TOOL_SeekMember	56aa2b5f1c1f
-src/game/arm9/card_backup.c	CARDi_IdentifyBackupCore2	b761f5f9e105
+src/game/arm9/card_backup.c	CARDi_IdentifyBackupCore2	def904cfc60c
 src/game/arm9/clact.c	CLACT_SetCellAnimSeq	6116131a70ba
 src/game/arm9/clact.c	CLACT_SetMultiCellAnimSeq	f860e5776dbc
 src/game/arm9/clact.c	CLACT_SetVramAnimSeq	94ee48d577b6
@@ -265,7 +265,7 @@ src/game/arm9/poke_tool_ext.c	POKE_TOOL_CalcGraphicIndex	da6870c03a28
 src/game/arm9/poke_tool_ext.c	POKE_TOOL_CalcIconPalette	e91c472fe161
 src/game/arm9/pokegra.c	POKEGRA_CalcArcIndex	a5314e00c059
 src/game/arm9/pxi_fifo.c	PXI_InitFifo	acbd09a4a6d9
-src/game/arm9/pxi_fifo.c	PXIi_HandlerRecvFifoNotEmpty	e3ecfaf0ff12
+src/game/arm9/pxi_fifo.c	PXIi_HandlerRecvFifoNotEmpty	4fe14d3206d5
 src/game/arm9/strbuf.c	STRBUF_GetEosChar	33e334074f70
 src/game/arm9/tcbl.c	TCBL_AddTask	77683693dd83
 src/game/arm9/tcbl.c	TCBL_BuildFreeList	119bd578d9e4

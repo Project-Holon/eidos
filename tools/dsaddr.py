@@ -1820,7 +1820,7 @@ def main(argv=None) -> int:
             # another unit's run did): the unit's copy is made newer too.  The
             # header copies are not outputs the build knows, and _write keeps
             # a copy whose text is the same, so the unit's object stayed as it
-            # was until a second build (aletheia f81b271dd7 changed
+            # was until a second build (aletheia da326ccb56 changed
             # btlv_gauge_types.h alone, and the first build after it still
             # linked the old btlv_gauge.o).
             try:

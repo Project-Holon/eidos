@@ -8,7 +8,7 @@ This list covers every screen, field window and lower-screen mode in the game co
 Sources:
 - the aletheia tree (`src/game`, paths below are relative to it);
 - the recipes in `engine/ui/recipe_*.c`;
-- the older code survey in [`unified-view-inventory.md`](unified-view-inventory.md), which is the place for screen-by-screen layer details. Some file names in it are older than the aletheia file renames of ae14c2cc42 (for example `br_pokesearch` is now `ov185/br_musicallook_proc.c`).
+- the older code survey in [`unified-view-inventory.md`](unified-view-inventory.md), which is the place for screen-by-screen layer details. Some file names in it are older than the aletheia file renames of b137ffc2b3 (for example `br_pokesearch` is now `ov185/br_musicallook_proc.c`).
 
 ## Coverage key
 

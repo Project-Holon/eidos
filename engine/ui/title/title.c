@@ -10,7 +10,7 @@
 /* ------------------------------------------------------------------ */
 
 /* the global proc system: a variable of the game's own since aletheia
- * 6c2aae879f defines it, the image's word through its pointer before */
+ * af30cc5499 defines it, the image's word through its pointer before */
 
 extern void *bw_dsref_ov088_d_021BD574 TT_WEAK;     /* title ProcData      */
 extern void *bw_dsref_ov088_d_021BD66C TT_WEAK;     /* menu ProcData       */

@@ -614,7 +614,7 @@ manifest, so the port leaves them. The party screen's move row at
 
 ### The rows the newer corpus renamed under the port
 
-The corpus aletheia builds from now (src/game at 4ee960765e) has renamed
+The corpus aletheia builds from now (src/game at d49277b170) has renamed
 twelve of the declared set's functions.  The declared set keeps the port's
 spelling, because the spelling is the port's vocabulary for the hook
 switch a row carries; the generators resolve a row by its address, so the
