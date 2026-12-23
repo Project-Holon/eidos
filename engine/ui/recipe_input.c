@@ -722,7 +722,8 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
      * the keys that would move it are taken: right returns, A leaves, any
      * other move (or the pointer) gives the focus back to the game. */
     {
-        u32 k = eidos_ui_keys_pressed();
+        static u32 last;
+        u32 k = eidos_ui_keys_pressed() | (eidos_ui_keys_seen(&last) & (BW_KEY_START | BW_KEY_SELECT));
         int left_cell = s.page == 3 ? 1 : 0;
 
         if (!ours || on_bar != left_cell) {

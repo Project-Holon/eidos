@@ -136,6 +136,16 @@ void bw_input_current(BwInputState *out);
  */
 void bw_input_publish(void);
 
+/*
+ * The newest state, written just before the game's step reads it: the host's
+ * keys as they are when the frame's wait has ended, and the buttons injected
+ * since bw_input_frame, by the interface or a mod.  Call it once a frame,
+ * after the pump.  An injected button is held for as many of these calls as
+ * the frames it was asked for.  The touch panel's samples are not taken
+ * again.
+ */
+void bw_input_publish_late(void);
+
 /* ------------------------------------------------------------------ */
 /* The host                                                            */
 /* ------------------------------------------------------------------ */

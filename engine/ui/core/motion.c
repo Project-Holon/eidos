@@ -75,7 +75,15 @@ void eidos_ui_take_keys(u32 mask)
 
 u32 eidos_ui_keys_pressed(void)
 {
-    return g_ui_keys_edge;
+    return g_ui_keys_edge & (g_ui_take_last | g_ui_tapped_keys);
+}
+
+u32 eidos_ui_keys_seen(u32 *last)
+{
+    const u32 now = bw_input_frame_number(), before = *last;
+
+    *last = now;
+    return now - before <= 1u ? g_ui_keys_edge : 0u;
 }
 
 /*

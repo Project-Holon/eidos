@@ -123,7 +123,7 @@ extern int g_ui_want_objs, g_ui_objs_wanted;
 extern int g_ui_want_3d, g_ui_3d_wanted;
 extern u32 g_ui_keys_prev, g_ui_keys_now, g_ui_keys_edge, g_ui_take;
 extern u32 g_ui_take_last;
-extern u32 g_ui_tap_keys;
+extern u32 g_ui_tap_keys, g_ui_tapped_keys;
 extern int g_ui_k;
 
 /* input.c */

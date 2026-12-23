@@ -145,7 +145,8 @@ static void wireless_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
 
     /* keys: A takes the Entralink, B goes back */
     {
-        u32 edge = eidos_ui_keys_pressed();
+        static u32 last;
+        u32 edge = eidos_ui_keys_seen(&last);
 
         g_wl_sel = 0;           /* the Entralink is the one tile that works */
         if (edge & BW_KEY_A) {

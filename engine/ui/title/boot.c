@@ -250,6 +250,8 @@ static void boot_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
      * text waits for A, and a touch screen has no A to press. */
     {
         TtProc *p = root_proc();
+        static u32 last;
+        const u32 seen = eidos_ui_keys_seen(&last);
         int skip = !g_title_passed || (p != NULL && p->overlayId == 179);
         EidosUiRect all = { 0, 0, c->canvas->w, c->canvas->h };
 
@@ -260,7 +262,7 @@ static void boot_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             /* a choice is up: the taps go to it (intro_choices) */
         } else if (eidos_ui_hit(all) & EIDOS_UI_CLICK) {
             eidos_ui_press(skip ? BW_KEY_START : BW_KEY_A, 2);
-        } else if (skip && (eidos_ui_keys_pressed() & BW_KEY_A) != 0u) {
+        } else if (skip && (seen & BW_KEY_A) != 0u) {
             eidos_ui_press(BW_KEY_START, 2);
         }
     }

@@ -65,6 +65,8 @@ static struct {
 
     /* What the injection holds: the frames each button is still held for. */
     u32 i_hold[INPUT_N_HOLD];
+    u32 i_late;             /* what the last bw_input_publish_late showed of it */
+    int late;               /* the host publishes late: the injection ages there */
 
     /* Events not yet applied, sorted by (frame, seq).                     */
     InputEvent *ev;
@@ -173,11 +175,11 @@ u32 bw_input_player_buttons(void)
     return (g_in.host.buttons | g_in.s_buttons) & BW_KEY_ALL;
 }
 
-static void merge(void)
+static void merge(u32 injected)
 {
     BwInputState *c = &g_in.current;
 
-    c->buttons = (((g_in.host.buttons | g_in.s_buttons) & ~g_host_mask) | inject_mask()) &
+    c->buttons = (((g_in.host.buttons | g_in.s_buttons) & ~g_host_mask) | injected) &
                  BW_KEY_ALL;
     if (g_in.s_touch) {
         c->touch = 1;
@@ -217,9 +219,20 @@ static void write_hardware(void)
     bw_arm7_pad_frame();
 }
 
+static void age_injection(void);
+
+void bw_input_publish_late(void)
+{
+    g_in.late = 1;
+    g_in.i_late = inject_mask();
+    merge(g_in.i_late);
+    write_hardware();
+    age_injection();        /* (the game's step that follows is the one that counts) */
+}
+
 void bw_input_publish(void)
 {
-    merge();
+    merge(inject_mask());
     write_hardware();
 }
 
@@ -633,6 +646,7 @@ u32 bw_input_injected(void)
 void bw_input_inject_clear(void)
 {
     memset(g_in.i_hold, 0, sizeof g_in.i_hold);
+    g_in.i_late = 0;
 }
 
 void bw_input_set_max_press(u32 frames)
@@ -679,6 +693,7 @@ void bw_input_restart(void)
     g_in.s_buttons = 0;
     g_in.s_touch = 0;
     memset(g_in.i_hold, 0, sizeof g_in.i_hold);
+    g_in.i_late = 0;
 }
 
 u32 bw_input_frame_number(void)
@@ -697,12 +712,13 @@ void bw_input_frame(void)
             g_in.ev[i - done] = g_in.ev[i];
         g_in.ev_count -= done;
     }
-    merge();
+    merge(inject_mask() | g_in.i_late);
     write_hardware();
     bw_arm7_tp_frame();
     /* The injection ages: the frame that was just published counted, so a
      * button asked for N frames is gone after N frames, whether the mod
-     * asks again or not. */
-    age_injection();
+     * asks again or not.  With a late publish it ages there. */
+    if (!g_in.late)
+        age_injection();
     g_in.frame++;
 }

@@ -358,7 +358,8 @@ static void online_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     const UiThemeOps *th = ui_theme_active();
     int program = online_program();
     void *lp = program >= 3 ? login_proc() : NULL, *w = lp != NULL ? rdp(lp, 0x14) : app_work(GS_OVERLAY);
-    u32 edge = eidos_ui_keys_pressed();
+    static u32 last;
+    u32 edge = eidos_ui_keys_seen(&last);
     UiOnline m;
     int i, hit, scene = program >= 2, px, py, pressed = 0, released;
 

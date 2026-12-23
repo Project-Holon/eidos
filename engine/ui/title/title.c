@@ -219,9 +219,10 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         g_ps_last = (int)in->frame + 1;
     }
     {
+        static u32 last;
         int on;
 
-        if ((eidos_ui_keys_pressed() & (BW_KEY_START | BW_KEY_A)) != 0u) {
+        if ((eidos_ui_keys_seen(&last) & (BW_KEY_START | BW_KEY_A)) != 0u) {
             g_started = 1;
             g_started_at = in->frame;
         }

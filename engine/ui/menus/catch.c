@@ -126,7 +126,9 @@ static int catch_box_gap(const u8 *tw, int *bh)
 
 static int catch_lit(const u8 *nk)
 {
+    static u32 last;
     int cur = catch_cursor(nk);
+    u32 k;
 
     if (!catch_asking(nk)) {
         g_catch_taken = -1;
@@ -135,9 +137,8 @@ static int catch_lit(const u8 *nk)
     if (g_catch_taken >= 0 && bw_input_frame_number() - g_catch_taken_at > CATCH_TAKEN_FRAMES) {
         g_catch_taken = -1;             /* (the game did not take it: its cursor again) */
     }
+    k = eidos_ui_keys_seen(&last);
     if (g_catch_taken < 0) {
-        u32 k = eidos_ui_keys_pressed();
-
         if (k & BW_KEY_B) {
             catch_take(1);
         } else if ((k & BW_KEY_A) && cur >= 0) {
@@ -246,8 +247,8 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     if (getenv("EIDOS_CATCH_LOG") != NULL) {
         /* (research: the registration's state, step and fade level as they change, and each A or B pressed) */
-        static u32 last = 0xFFFFFFFFu;
-        const u32 now = (rd32(tw, 0x10) << 16) | (rd32(tw, 0x14) << 8) | (rd32(tw, 0x18) & 0xFFu), k = eidos_ui_keys_pressed();
+        static u32 last = 0xFFFFFFFFu, seen;
+        const u32 now = (rd32(tw, 0x10) << 16) | (rd32(tw, 0x14) << 8) | (rd32(tw, 0x18) & 0xFFu), k = eidos_ui_keys_seen(&seen);
 
         if (now != last || (k & (BW_KEY_A | BW_KEY_B)) != 0u) {
             fprintf(stderr, "eidos: catch: frame %u state %u step %u fade %u asking %d%s\n", (unsigned)in->frame, (unsigned)rd32(tw, 0x10),

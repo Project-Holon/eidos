@@ -126,11 +126,12 @@ static struct {
 
 static void slots_look(void)
 {
+    static u32 last;
     const u32 now = bw_input_frame_number();
     const int slot = bw_slots_current != NULL ? bw_slots_current() : 0;
     const int hid = bw_slots_current_hidden != NULL ? bw_slots_current_hidden() : 0;
 
-    if (eidos_ui_keys_pressed() != 0u) {
+    if (eidos_ui_keys_seen(&last) != 0u) {
         g_slots.pressed = now;
     }
     if (g_slots.ok && g_slots.slot == slot && g_slots.hidden == hid && now - g_slots.asked < 20u

@@ -377,14 +377,13 @@ static inline u32 bt_sig(const Bt *b, u32 kind)
 
 /* The game's key cursor is hidden after a touch, and the first key then
  * only shows it again (BtlvInput.cursorVisible, +0x274): with the mouse and
- * the keys mixed freely, the cursor is kept shown, so a key acts at once. */
+ * the keys mixed freely, the cursor is kept shown, so a key acts at once.
+ * Always, not at a press: the game has read the press before this runs. */
 static inline void keys_live(const Bt *b)
 {
     u8 *vis = rdp(b->in, 0x274);
 
-    if (vis != NULL && *vis == 0 && (eidos_ui_keys_pressed() & (BW_KEY_A | BW_KEY_B | BW_KEY_UP |
-                                                               BW_KEY_DOWN | BW_KEY_LEFT |
-                                                               BW_KEY_RIGHT)) != 0) {
+    if (vis != NULL && *vis == 0) {
         *vis = 1;
     }
 }
@@ -456,9 +455,7 @@ static inline int back_w(void)
  * whatever menu is open. */
 static inline void cursor_wake(u8 *cm)
 {
-    if (gptr_ok(cm) && rd32(cm, 4) == 0 && cm[0x0C] == 1 &&
-        (eidos_ui_keys_pressed() & (BW_KEY_A | BW_KEY_B | BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT |
-                                    BW_KEY_RIGHT)) != 0) {
+    if (gptr_ok(cm) && rd32(cm, 4) == 0 && cm[0x0C] == 1) {
         u32 one = 1;
 
         memcpy(cm + 4, &one, 4);

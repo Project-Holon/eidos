@@ -68,6 +68,7 @@ int g_ui_want_3d, g_ui_3d_wanted;           /* the 3D frame at DS size asked */
 u32 g_ui_keys_prev, g_ui_keys_now, g_ui_keys_edge, g_ui_take;   /* the player's keys    */
 u32 g_ui_take_last;             /* the keys the screen took on the frame before */
 u32 g_ui_tap_keys;              /* tapped hints of taken keys: presses of the next frame */
+u32 g_ui_tapped_keys;           /* those tapped on the frame before: presses of this one */
 int g_ui_k = 2;
 
 int eidos_ui_enabled(void)
@@ -383,6 +384,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     g_ui_want_3d = 0;
     g_ui_keys_now = bw_input_player_buttons();
     g_ui_keys_edge = (g_ui_keys_now & ~g_ui_keys_prev) | g_ui_tap_keys;     /* (with the hints tapped last frame) */
+    g_ui_tapped_keys = g_ui_tap_keys;
     g_ui_tap_keys = 0;
     if (g_ui_keys_edge & BW_KEY_B) {
         g_ui_b_frame = bw_input_frame_number();

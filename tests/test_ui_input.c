@@ -126,6 +126,12 @@ u32 eidos_ui_keys_pressed(void)
     return g_keys;
 }
 
+u32 eidos_ui_keys_seen(u32 *last)
+{
+    (void)last;
+    return g_keys;
+}
+
 /* ------------------------------------------------------------------ */
 /* The fake game                                                       */
 /* ------------------------------------------------------------------ */

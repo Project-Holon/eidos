@@ -159,7 +159,7 @@ void ui_try_overlay(EidosUiCtx *c)
     static const char *const *const ids = k_try_ids;
     static const char *const lab[6] = { "SELECT", "Style", "Y", "Next screen", "START", "Exit preview" };
     static const u32 key[3] = { BW_KEY_SELECT, BW_KEY_Y, BW_KEY_START };
-    u32 k = g_ui_keys_edge;
+    u32 k = eidos_ui_keys_pressed();
     int n = 3, i, w = 0, x, bh, top, act = -1;
 
     if (g_ui_try != 2 || g_ui_try_moving) {

@@ -219,7 +219,10 @@ int bt_input_cursor(const Bt *b)
 /* A taken with the keys: the entry under the game's cursor is the choice. */
 void bt_note_key_choice(const Bt *b, int cur)
 {
-    if (g_bt_click_cur < 0 && cur >= 0 && cur < 4 && (eidos_ui_keys_pressed() & BW_KEY_A) != 0) {
+    static u32 last[8];
+    const u32 k = eidos_ui_keys_seen(&last[b->screen & 7]);     /* (the A that opened a screen chose nothing on it) */
+
+    if (g_bt_click_cur < 0 && cur >= 0 && cur < 4 && (k & BW_KEY_A) != 0) {
         bt_note_click(b, cur);
     }
 }

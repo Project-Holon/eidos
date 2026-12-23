@@ -355,6 +355,7 @@ void boot_frame(void *user)
             boot_mp_wait_saves(run);
             boot_finish(0, "window closed");
         }
+        bw_input_publish_late();    /* without it the game reads the keys of the pump before this one */
     }
     if (!audio_device) {
         boot_audio_silent(boot_audio_frames(run), speed);

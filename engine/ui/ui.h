@@ -407,11 +407,17 @@ u32  eidos_ui_scene_age(void);
  * Keys a recipe means differently from the game (up and down along a
  * column the game lays out as a square): take_keys hides them from the
  * game for as long as the recipe asks, every frame; keys_pressed gives the
- * player's presses this frame (taken or not), so the recipe presses what it
- * means with eidos_ui_press or moves the game's own cursor.
+ * player's presses this frame of the keys that were taken when they were
+ * pressed, so the recipe presses what it means with eidos_ui_press or moves
+ * the game's own cursor.  A press of any other key went to the game, which
+ * has acted on it already: the press that opened a menu is not one in it.
  */
 void eidos_ui_take_keys(u32 mask);
 u32  eidos_ui_keys_pressed(void);
+
+/* For a screen that only watches the game's keys: every press this frame,
+ * none on the first frame of the screen (`last`: its own, 0 at first). */
+u32  eidos_ui_keys_seen(u32 *last);
 
 /*
  * Intents: one recipe asks the next scene to go on with a step (the start
