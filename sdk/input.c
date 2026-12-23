@@ -220,13 +220,16 @@ static void write_hardware(void)
 }
 
 static void age_injection(void);
+static void apply_due(void);
 
 void bw_input_publish_late(void)
 {
     g_in.late = 1;
+    apply_due();
     g_in.i_late = inject_mask();
     merge(g_in.i_late);
     write_hardware();
+    bw_arm7_tp_frame();
     age_injection();        /* (the game's step that follows is the one that counts) */
 }
 
@@ -701,7 +704,8 @@ u32 bw_input_frame_number(void)
     return g_in.frame;
 }
 
-void bw_input_frame(void)
+/* The script's events up to this frame. */
+static void apply_due(void)
 {
     u32 done = 0, i;
 
@@ -712,13 +716,20 @@ void bw_input_frame(void)
             g_in.ev[i - done] = g_in.ev[i];
         g_in.ev_count -= done;
     }
+}
+
+void bw_input_frame(void)
+{
+    apply_due();
     merge(inject_mask() | g_in.i_late);
     write_hardware();
-    bw_arm7_tp_frame();
     /* The injection ages: the frame that was just published counted, so a
      * button asked for N frames is gone after N frames, whether the mod
-     * asks again or not.  With a late publish it ages there. */
-    if (!g_in.late)
+     * asks again or not.  With a late publish it ages there, and the touch
+     * panel is sampled there: once a frame, with the newest touch. */
+    if (!g_in.late) {
+        bw_arm7_tp_frame();
         age_injection();
+    }
     g_in.frame++;
 }
