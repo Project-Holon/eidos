@@ -1331,12 +1331,14 @@ void eidos_platform_wait_frame(EidosPlatform *p)
         p->next_ns += 1;
     }
 
+#if defined(EIDOS_PS4) || defined(__wasm__)
+    /* The threads take turns (sdk/plat_thread.c), and only a wait here gives the others theirs.  A pace that never
+     * waits starves them: at full fast forward, and with VSync on at any speed, where the present is the wait.  A game
+     * started again (the game's own reset, the title after the ending, "back to the title", the style chooser's
+     * preview) runs on a new thread, and without this its screen stays black. */
+    bw_thread_sleep_ns(1u);
+#endif
 #ifdef EIDOS_PS4
-    if (ff >= EIDOS_FAST_FORWARD_MAX) {
-        /* The threads take turns (sdk/plat_thread.c), and this pace never waits: a game started again (the style
-         * chooser's preview) has its thread run only in a wait of this one, so it never began. */
-        bw_thread_sleep_ns(1u);
-    }
     /* The vblank is the last wait, and the clock above runs 0.5% short of it: the schedule would fall behind by that
      * much a frame, and a frame be dropped every two or three seconds to catch up.  So it follows the vblank, by at
      * most 1% of a frame; a frame that is truly late still counts. */
