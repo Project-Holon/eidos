@@ -316,7 +316,7 @@ static void party_mon_fill(const PartyView *v, int i, const EidosUiFrame *in, in
         }
         m->name = nick;
         m->icon = ui_mon_icon(egg ? (u16)(species == 490 ? 651 : 650) : species, egg ? 0 : (u8)pv(mon, P_FORM),
-                              sel ? (int)((in->frame / 24) & 1) : 0);
+                              egg ? 2 : (int)pv(mon, P_GENDER), sel ? (int)((in->frame / 24) & 1) : 0);
         m->gender = egg ? 2 : gender_of(mon);
         m->moving = v->phase == 3 && i == v->swap_src;
         if (egg) {
@@ -328,7 +328,7 @@ static void party_mon_fill(const PartyView *v, int i, const EidosUiFrame *in, in
         m->status = mon_status(mon, hp);
         m->item = ui_held_kind(pv(mon, P_ITEM));
         m->shiny = mon_shiny(mon);
-        m->front = ui_mon_front(species, (u8)pv(mon, P_FORM), m->shiny);
+        m->front = ui_mon_front(species, (u8)pv(mon, P_FORM), m->gender, m->shiny);
         m->species = species;
         m->form = (int)pv(mon, P_FORM);
         m->type1 = kit_type((int)pv(mon, P_TYPE1));
@@ -578,7 +578,7 @@ static void party_plates(PartyFrame *pf)
             u16 species = (u16)pv(mon, P_SPECIES);
             int egg = pv(mon, P_IS_EGG) != 0;
             const UiImage *icon = ui_mon_icon(egg ? (u16)(species == 490 ? 651 : 650) : species,
-                                              egg ? 0 : (u8)pv(mon, P_FORM),
+                                              egg ? 0 : (u8)pv(mon, P_FORM), egg ? 2 : (int)pv(mon, P_GENDER),
                                               sel ? (int)((in->frame / 24) & 1) : 0);
 
             if (egg) {

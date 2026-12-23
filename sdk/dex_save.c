@@ -931,6 +931,17 @@ u32 bw_dex_view_form(void *save, u32 species, u32 *shiny)
     return form;
 }
 
+/* The gender it is shown in (0 male, 1 female), read as ZUKAN_SAVE_GetViewGenderAndForm reads it. */
+u32 bw_dex_view_gender(void *save, u32 species)
+{
+    struct ZukanSave *z = (struct ZukanSave *)save;
+
+    if (z == NULL || ZUKAN_SAVE_IsInvalidSpecies(species) != 0) {
+        return 0;
+    }
+    return test_species(z, ROW_VIEW, 1, species) || test_species(z, ROW_VIEW, 3, species) ? 1u : 0u;
+}
+
 void ZUKAN_SAVE_GetViewGenderAndForm(struct ZukanSave *pZukan, u16 species, u32 *outGender, u32 *outShiny, u32 *outForm,
                                      u16 language)
 {

@@ -97,9 +97,9 @@ void party_draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, i
 
     /* the picture: the game's 3D model cannot be copied, so the party icon
      * grows by a whole number */
-    img = ui_mon_icon((u16)species, (u8)form, (int)((in->frame / 24) & 1));
-    if (w > 130 && !s->egg && ui_mon_front((u16)species, (u8)form, mon_shiny(s->mon)) != NULL) {
-        img = ui_mon_front((u16)species, (u8)form, mon_shiny(s->mon));     /* a wide card: its picture */
+    img = ui_mon_icon((u16)species, (u8)form, gender, (int)((in->frame / 24) & 1));
+    if (w > 130 && !s->egg && ui_mon_front((u16)species, (u8)form, gender, mon_shiny(s->mon)) != NULL) {
+        img = ui_mon_front((u16)species, (u8)form, gender, mon_shiny(s->mon));     /* a wide card: its picture */
     }
     picw = w - 12;
     k = fit_scale(img != NULL ? img->w : 32, picw);

@@ -44,7 +44,7 @@ void menu_trade_mon(EidosUiCtx *c, void *mon, int x, int y, u32 frame)
     sp = (int)POKE_TOOL_GetPartyValue(mon, 5, 0);
     lv = (int)POKE_TOOL_GetPartyValue(mon, 0x9E, 0);
     fm = (int)POKE_TOOL_GetPartyValue(mon, 0x6F, 0);
-    ic = ui_mon_icon((u16)sp, (u8)fm, (frame / 16) & 1);
+    ic = ui_mon_icon((u16)sp, (u8)fm, (int)POKE_TOOL_GetPartyValue(mon, PARAM_GENDER, 0), (frame / 16) & 1);
     if (ic != NULL) {
         ui_image(c, x, y, ic, 1);
     }

@@ -163,6 +163,19 @@ int g2d_rig_load_palette(G2dRig *rig, BwArcFile *arc, u32 index)
     return g2d_palette_append_nclr(&rig->palette, data, size);
 }
 
+int g2d_rig_load_sheet(G2dRig *rig, BwArcFile *arc, u32 index)
+{
+    u32 size = 0;
+    const u8 *data = index < arc->count ? rig_member(rig, arc, index, &size) : NULL;
+    G2dNcgr sheet;
+
+    if (data == NULL || size < 4 || g2d_ncgr_parse(&sheet, data, size) != 0) {
+        return -1;
+    }
+    rig->ncgr = sheet;
+    return 0;
+}
+
 void g2d_rig_free(G2dRig *rig)
 {
     u32 i;

@@ -92,6 +92,7 @@ extern int   bw_mod_net_gift_chosen(void) MG_WEAK;
 #define C_MSG           0xB2u
 #define C_KIND          0xB3u
 #define C_FLAGS         0xB4u
+#define C_GENDER        0x35u   /* 0 male, 1 female, 2 either or none       */
 #define C_SHINY         0x37u   /* 2: always shiny                          */
 #define MG_P_TEXT       0xD0u   /* the gift's text (u16[253]) in the packet */
 
@@ -291,7 +292,7 @@ typedef struct MgCard {
     const u8 *raw;
     char title[80];
     int kind;               /* 1 Pokemon, 2 item, 3 power                */
-    int species, form, item;
+    int species, form, gender, item;
     int picked;             /* the gift was picked up                    */
     int year, month, day;
 } MgCard;
@@ -352,6 +353,7 @@ static int mg_card(void *data, int slot, MgCard *out)
     out->kind = (int)rd8(raw, C_KIND);
     out->species = (int)rd16(raw, C_SPECIES);
     out->form = (int)rd8(raw, C_FORM);
+    out->gender = (int)rd8(raw, C_GENDER);
     out->item = (int)rd16(raw, C_ITEM);
     out->picked = (rd8(raw, C_FLAGS) & 2u) != 0;   /* picked up from the deliveryman */
     /* the date the game wrote when the card came: (year << 16) |
@@ -365,7 +367,7 @@ static int mg_card(void *data, int slot, MgCard *out)
 static const UiImage *mg_card_icon(const MgCard *cd)
 {
     if (cd->kind == 1 && bw_dex_species_exists((u32)cd->species)) {
-        return ui_mon_icon((u16)cd->species, (u8)cd->form, 0);
+        return ui_mon_icon((u16)cd->species, (u8)cd->form, cd->gender, 0);
     }
     if (cd->kind == 2 && cd->item > 0 && cd->item < 0x280) {
         return ui_item_icon((u16)cd->item);
@@ -846,6 +848,7 @@ static void mg_lists(EidosUiCtx *c, const EidosUiFrame *in, void *work, int kind
         g.kind = (int)rd8(pk, C_KIND);
         g.species = (int)rd16(pk, C_SPECIES);
         g.form = (int)rd8(pk, C_FORM);
+        g.gender = (int)rd8(pk, C_GENDER);
         g.item = (int)rd16(pk, C_ITEM);
         (void)ui_utf8((const u16 *)(pk + C_TITLE), 37, name, (int)sizeof name, 0);
         st = mg_tile(c, mx + 10, my + 26, mw - 20, 34, eidos_ui_keys_lit(), 0, &dy);
@@ -1007,6 +1010,7 @@ static void mg_arrival(EidosUiCtx *c, const EidosUiFrame *in, void *work, int st
     g.kind = (int)rd8(pk, C_KIND);
     g.species = (int)rd16(pk, C_SPECIES);
     g.form = (int)rd8(pk, C_FORM);
+    g.gender = (int)rd8(pk, C_GENDER);
     g.item = (int)rd16(pk, C_ITEM);
     g.picked = 0;
     (void)ui_utf8((const u16 *)(pk + C_TITLE), 37, g.title, (int)sizeof g.title, 0);
@@ -1034,8 +1038,8 @@ static void mg_arrival(EidosUiCtx *c, const EidosUiFrame *in, void *work, int st
         }
         if (t > 20) {
             if (g.kind == 1 && bw_dex_species_exists((u32)g.species)) {
-                ui_mon_front_draw(c, (u16)g.species, rd8(pk, C_SHINY) == 2, in->frame, mx + 10, my + 26, gw,
-                                  mh - 36);
+                ui_mon_front_form_draw(c, (u16)g.species, (u8)g.form, g.gender, rd8(pk, C_SHINY) == 2, in->frame, mx + 10,
+                                       my + 26, gw, mh - 36);
             } else {
                 const UiImage *ic = mg_card_icon(&g);
 

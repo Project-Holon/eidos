@@ -539,22 +539,29 @@ static const char *const k_arc_path[UI_ARC_COUNT] = {
 static BwArcFile g_arc[UI_ARC_COUNT];
 static int       g_arc_state[UI_ARC_COUNT];     /* 0 not tried, 1 open, -1 failed */
 
-u8 *ui_arc_member(int slot, u32 member, u32 *size)
+u32 ui_arc_member_size(int slot, u32 member)
 {
     long n;
-    u8 *buf;
 
     if (slot < 0 || slot >= UI_ARC_COUNT) {
-        return NULL;
+        return 0;
     }
     if (g_arc_state[slot] == 0) {
         g_arc_state[slot] = bw_arc_open(&g_arc[slot], k_arc_path[slot]) == 0 ? 1 : -1;
     }
     if (g_arc_state[slot] != 1 || member >= g_arc[slot].count) {
-        return NULL;
+        return 0;
     }
     n = bw_arc_member_size(&g_arc[slot], member);
-    if (n <= 0) {
+    return n > 0 ? (u32)n : 0u;
+}
+
+u8 *ui_arc_member(int slot, u32 member, u32 *size)
+{
+    long n = (long)ui_arc_member_size(slot, member);
+    u8 *buf;
+
+    if (n == 0) {
         return NULL;
     }
     buf = (u8 *)malloc((size_t)n);

@@ -377,12 +377,12 @@ static void fmt_int(char *d, const char *pre, int v)
 static const UiImage *icon_of(const PcMon *m, int frame)
 {
     if (m->exists && m->egg) {
-        return ui_mon_icon(m->species == 490 ? 651 : 650, 0, frame);    /* the game's Egg icons, as the party list */
+        return ui_mon_icon(m->species == 490 ? 651 : 650, 0, 2, frame);    /* the game's Egg icons, as the party list */
     }
     if (!m->exists || m->species <= 0) {
         return NULL;
     }
-    return ui_mon_icon((u16)m->species, (u8)m->form, frame);
+    return ui_mon_icon((u16)m->species, (u8)m->form, m->gender, frame);
 }
 
 static void rect_outline(EidosUiCtx *c, int x, int y, int w, int h, u32 col, int a)
@@ -578,7 +578,7 @@ static void details_wide(EidosUiCtx *c, int x, int y, int w, int h, const PcMon 
     foot = m->egg ? 0 : 18 + 2 * 17 + 2 * 14 + 6;
     room = y + h - foot - iy;
     if (!m->egg && m->species > 0) {
-        pic = ui_mon_front((u16)m->species, (u8)m->form, m->shiny);
+        pic = ui_mon_front((u16)m->species, (u8)m->form, m->gender, m->shiny);
     }
     if (pic == NULL) {
         pic = icon_of(m, (frame / 24) & 1);

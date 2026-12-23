@@ -404,10 +404,11 @@ void bt_rot_draw(EidosUiCtx *c, const Bt *b, const UiBattleLayout *l)
                 bt_mon_view(bt_gauge_poke(b, g_rot_side_vp[k], poke), &m);
                 m.hp = gv.hp;
                 m.maxhp = gv.maxhp;
+                m.gender = gv.gender;       /* (the shown Pokemon's under Illusion) */
             }
             lift = rot_button_face(c, r, g_bt_rot_hot[k]);
             /* lit, its icon hops as the party list's chosen Pokemon's does */
-            im = ui_mon_icon((u16)m.species, (u8)m.form, g_bt_rot_hot[k] ? (int)((bw_input_frame_number() / 10u) & 1u) : 0);
+            im = ui_mon_icon((u16)m.species, (u8)m.form, m.gender, g_bt_rot_hot[k] ? (int)((bw_input_frame_number() / 10u) & 1u) : 0);
             if (im != NULL) {
                 ui_image(c, r->x + (r->w - im->w) / 2, r->y + r->h - im->h - 5 - lift, im, 1);
             }

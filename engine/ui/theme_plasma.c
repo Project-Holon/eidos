@@ -760,7 +760,7 @@ static void plasma_party_detail(EidosUiCtx *c, const EidosUiRect *r, const UiPar
     rx_slab(c, py + phh * k - 10, 8, (x + w / 2 - 30 * k) * FP, (x + w / 2 - 30 * k - 4) * FP,
             (x + w / 2 + 30 * k + 4) * FP, (x + w / 2 + 30 * k) * FP, 0, 8, 0, 0, 0xFFFFFFu, 0xFFFFFFu, 40);
     if (m->front != NULL) {
-        ui_mon_front_form_draw(c, (u16)m->species, (u8)m->form, m->shiny, frame, x + (w - pw * k) / 2, py, pw * k,
+        ui_mon_front_form_draw(c, (u16)m->species, (u8)m->form, m->gender, m->shiny, frame, x + (w - pw * k) / 2, py, pw * k,
                                phh * k);
     } else if (m->icon != NULL) {
         ui_image(c, x + (w - m->icon->w * 2) / 2, py + 16, m->icon, 2);
@@ -2386,7 +2386,7 @@ static void plasma_hof_mon(EidosUiCtx *c, const UiHofMon *m)
 
         x0 = x0 < least ? least : x0;
         x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
-        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, m->k);
+        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->gender, m->shiny, m->frame, x, y, sz, sz, m->k);
     }
     if (m->p_name > 0) {
         int h = HOF_PLATE_H, lean = LEAN(h), wa = name_w, wb = level_w, cap = 9;

@@ -171,7 +171,7 @@ static void hof_mon_kosmos(EidosUiCtx *c, const UiHofMon *m)
 
         x0 = x0 < least ? least : x0;
         x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
-        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, m->k);
+        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->gender, m->shiny, m->frame, x, y, sz, sz, m->k);
     }
     if (m->part == 1 && m->p_title > 0) {
         int w = ui_text_w(m->title, UI_FONT_LARGE) * 2 + 44, h = 42, x0 = 20, y = 18 + m->jy[0];
@@ -253,7 +253,7 @@ static void hof_champion_kosmos(EidosUiCtx *c, UiHofChampion *m, int measure)
 #define HOF_PAIR_GAP      6     /* between the trainer and the starter */
 
 typedef struct HofParty {
-    struct { u16 species; u8 form; int shiny, w, h; } mon[6];
+    struct { u16 species; u8 form, gender; int shiny, w, h; } mon[6];
     int n;
     int starter;            /* its place in mon[]; -1: none */
     int trainer_dx;         /* the trainer's middle from the window's, DS pixels */
@@ -277,8 +277,10 @@ static void hof_party(const u8 *hw, HofParty *pt)
         }
         pt->mon[k].species = (u16)POKE_TOOL_GetPartyValue(pp, 5, 0);
         pt->mon[k].form = (u8)POKE_TOOL_GetPartyValue(pp, 0x6F, 0);
+        pt->mon[k].gender = (u8)POKE_TOOL_GetPartyValue(pp, PARAM_GENDER, 0);
         pt->mon[k].shiny = mon_shiny_box(pp);
-        if (ui_mon_front_form_size(pt->mon[k].species, pt->mon[k].form, pt->mon[k].shiny, &pt->mon[k].w, &pt->mon[k].h) != 0) {
+        if (ui_mon_front_form_size(pt->mon[k].species, pt->mon[k].form, pt->mon[k].gender, pt->mon[k].shiny, &pt->mon[k].w,
+                                   &pt->mon[k].h) != 0) {
             continue;
         }
         if (pt->starter < 0 && pt->mon[k].species >= HOF_STARTER_FIRST && pt->mon[k].species <= HOF_STARTER_LAST) {
@@ -358,6 +360,7 @@ static void hof_mon(EidosUiCtx *c, const EidosUiFrame *in, const u8 *hw, int fad
     memset(&m, 0, sizeof m);
     m.species = (int)POKE_TOOL_GetPartyValue(mon, 5, 0);
     m.form = (int)POKE_TOOL_GetPartyValue(mon, 0x6F, 0);
+    m.gender = (int)POKE_TOOL_GetPartyValue(mon, PARAM_GENDER, 0);
     m.shiny = mon_shiny_box(mon);
     m.type1 = (int)POKE_TOOL_GetPartyValue(mon, 0xAE, 0);       /* the type the effect is of */
     m.type2 = (int)POKE_TOOL_GetPartyValue(mon, 0xAF, 0);
@@ -375,7 +378,7 @@ static void hof_mon(EidosUiCtx *c, const EidosUiFrame *in, const u8 *hw, int fad
          * for a picture too tall for the window at that size */
         int ch = c->canvas->h, bw = 96, bh = 96, k = ch * 110 / 100 / 96;
 
-        (void)ui_mon_front_form_size((u16)m.species, (u8)m.form, m.shiny, &bw, &bh);
+        (void)ui_mon_front_form_size((u16)m.species, (u8)m.form, m.gender, m.shiny, &bw, &bh);
         k = k < 1 ? 1 : k;
         while (k > 1 && bh * k > ch - 8) {
             k--;
@@ -600,7 +603,8 @@ static void hof_team(EidosUiCtx *c, const u8 *hw, u32 t, int s, int feet, int to
             cx = cw / 2 + pl[i].x;
             away = (cw / 2 + 96 * s) * (256 - p) / 256;        /* from past its edge of the window */
             cx += pl[i].right ? away : -away;
-            ui_mon_front_form_draw_at(c, pt.mon[i].species, pt.mon[i].form, pt.mon[i].shiny, p < 256 ? 0u : clock + 1u,
+            ui_mon_front_form_draw_at(c, pt.mon[i].species, pt.mon[i].form, pt.mon[i].gender, pt.mon[i].shiny,
+                                      p < 256 ? 0u : clock + 1u,
                                       cx - 48 * k, feet - pl[i].up - 96 * k, 96 * k, 96 * k, k);
         }
     }

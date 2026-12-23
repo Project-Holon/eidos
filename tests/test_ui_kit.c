@@ -797,12 +797,12 @@ static void draw_sheet(EidosUiCtx *c)
     label(c, x, y, "PARTY ROWS: lead / plain / empty");
     y += 14;
     ui_party_row(c, x, y, 150, 0, party[0].name, party[0].g, party[0].lv, party[0].hp,
-                 party[0].mhp, ui_mon_icon((u16)(party[0].species), 0, 0), 1);
+                 party[0].mhp, ui_mon_icon((u16)(party[0].species), 0, 0, 0), 1);
     ui_party_row(c, x + 156, y, 150, 1, party[1].name, party[1].g, party[1].lv, party[1].hp,
-                 party[1].mhp, ui_mon_icon((u16)(party[1].species), 0, 0), 0);
+                 party[1].mhp, ui_mon_icon((u16)(party[1].species), 0, 0, 0), 0);
     y += 32;
     ui_party_row(c, x, y, 150, 2, party[2].name, party[2].g, party[2].lv, party[2].hp,
-                 party[2].mhp, ui_mon_icon((u16)(party[2].species), 0, 1), 0);
+                 party[2].mhp, ui_mon_icon((u16)(party[2].species), 0, 0, 1), 0);
     ui_party_row(c, x + 156, y, 150, 3, NULL, 0, 0, 0, 0, NULL, 0);
     y += 34;
     label(c, x, y, "BATTLE PLATES: foe / player");
@@ -920,8 +920,8 @@ static void draw_sheet(EidosUiCtx *c)
     label(c, x, y, "POK\xC3\x89MON ICONS #495-#503, frames 0 and 1");
     y += 14;
     for (i = 0; i < 9; i++) {
-        ui_image(c, x + (i % 5) * 70, y + (i / 5) * 34, ui_mon_icon((u16)(495 + i), 0, 0), 1);
-        ui_image(c, x + (i % 5) * 70 + 33, y + (i / 5) * 34, ui_mon_icon((u16)(495 + i), 0, 1), 1);
+        ui_image(c, x + (i % 5) * 70, y + (i / 5) * 34, ui_mon_icon((u16)(495 + i), 0, 0, 0), 1);
+        ui_image(c, x + (i % 5) * 70 + 33, y + (i / 5) * 34, ui_mon_icon((u16)(495 + i), 0, 0, 1), 1);
     }
     y += 72;
     label(c, x, y, "FIGURES: trainer, 4 directions, standing + walk");
@@ -994,24 +994,27 @@ static int test_data(const char *root)
     BW_REQUIRE("icons are cached", ui_item_icon(4) == ui_item_icon(4));
 
     for (i = 495; i <= 503; i++) {
-        const UiImage *f0 = ui_mon_icon((u16)i, 0, 0), *f1 = ui_mon_icon((u16)i, 0, 1);
+        const UiImage *f0 = ui_mon_icon((u16)i, 0, 0, 0), *f1 = ui_mon_icon((u16)i, 0, 0, 1);
 
         BW_REQUIRE("mon icon frame 0", f0 != NULL && image_pixels(f0) > 100);
         BW_REQUIRE("mon icon frame 1", f1 != NULL && image_pixels(f1) > 100);
         BW_REQUIRE("mon icon is 32x32", f0->w == 32 && f0->h == 32);
         BW_REQUIRE("frames differ", images_differ(f0, f1));
     }
-    BW_REQUIRE("mon 0 has none", ui_mon_icon(0, 0, 0) == NULL);
-    BW_REQUIRE("mon frame 2 has none", ui_mon_icon(495, 0, 2) == NULL);
-    BW_REQUIRE("snivy and tepig differ", images_differ(ui_mon_icon(495, 0, 0), ui_mon_icon(498, 0, 0)));
+    BW_REQUIRE("mon 0 has none", ui_mon_icon(0, 0, 0, 0) == NULL);
+    BW_REQUIRE("mon frame 2 has none", ui_mon_icon(495, 0, 0, 2) == NULL);
+    BW_REQUIRE("snivy and tepig differ", images_differ(ui_mon_icon(495, 0, 0, 0), ui_mon_icon(498, 0, 0, 0)));
     n = 0;
     for (i = 1; i <= 649; i++) {
-        n += image_pixels(ui_mon_icon((u16)i, 0, 0)) > 50;
+        n += image_pixels(ui_mon_icon((u16)i, 0, 0, 0)) > 50;
     }
     BW_CHECK_EQ("every species has an icon", n, 649);
     /* an alternate form has its own picture (Deerling, Basculin, Unfezant) */
-    BW_REQUIRE("a form icon decodes", ui_mon_icon(550, 1, 0) != NULL);
-    BW_REQUIRE("the form differs", images_differ(ui_mon_icon(550, 0, 0), ui_mon_icon(550, 1, 0)));
+    /* Unfezant's hen has pictures of her own; Snivy's female is drawn as the male */
+    BW_REQUIRE("a female icon differs", images_differ(ui_mon_icon(521, 0, 0, 0), ui_mon_icon(521, 0, 1, 0)));
+    BW_REQUIRE("a female without one: the male's", ui_mon_icon(495, 0, 1, 0) == ui_mon_icon(495, 0, 0, 0));
+    BW_REQUIRE("a form icon decodes", ui_mon_icon(550, 1, 0, 0) != NULL);
+    BW_REQUIRE("the form differs", images_differ(ui_mon_icon(550, 0, 0, 0), ui_mon_icon(550, 1, 0, 0)));
 
     /* the walking figures */
     BW_REQUIRE("trainer stands", image_pixels(ui_overworld(0, 0, -1)) > 60);
@@ -1037,7 +1040,10 @@ static int test_data(const char *root)
     BW_REQUIRE("no figure 34", ui_overworld(34, 0, 0) == NULL);
     BW_REQUIRE("no direction 4", ui_overworld(0, 4, 0) == NULL);
     /* a Pokemon's front comes from its animated sprite; trainers' are not decoded */
-    BW_REQUIRE("Pokemon front", image_pixels(ui_mon_front(495, 0, 0)) > 100);
+    BW_REQUIRE("a female front differs", images_differ(ui_mon_front(521, 0, 0, 0), ui_mon_front(521, 0, 1, 0)));
+    BW_REQUIRE("a female front without one: the male's",
+               !images_differ(ui_mon_front(495, 0, 0, 0), ui_mon_front(495, 0, 1, 0)));
+    BW_REQUIRE("Pokemon front", image_pixels(ui_mon_front(495, 0, 0, 0)) > 100);
     BW_REQUIRE("trainer fronts are not decoded", ui_trainer_front(1) == NULL);
 
     /* the contact sheet, in UI_KIT_THEME's theme when set (plasma, or the

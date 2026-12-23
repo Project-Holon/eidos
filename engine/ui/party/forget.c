@@ -96,7 +96,7 @@ void party_forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int 
     }
     ui_panel(c, ix, iy, iw, nav_y - iy - 4, UI_CUT_TL | UI_CUT_BR, 5, UI_NAVY, 0x084A73u, 245);
     {
-        const UiImage *icon = ui_mon_icon((u16)pv(s->mon, P_SPECIES), (u8)pv(s->mon, P_FORM), 0);
+        const UiImage *icon = ui_mon_icon((u16)pv(s->mon, P_SPECIES), (u8)pv(s->mon, P_FORM), (int)pv(s->mon, P_GENDER), 0);
         u32 hp = pv(s->mon, P_HP), maxhp = pv(s->mon, P_MAXHP);
         int nx;
 

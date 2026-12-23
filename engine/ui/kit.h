@@ -270,7 +270,9 @@ void ui_blit_screen_half(EidosUiCtx *c, int x, int y, const u8 *screen,
 
 /* The game's own images, decoded on first use; NULL when unavailable. */
 const UiImage *ui_item_icon(u16 item);
-const UiImage *ui_mon_icon(u16 species, u8 form, int frame);
+/* gender (here and for the fronts): 0 male, 1 female, 2 none, as the game
+ * gives it; a female has her own picture where the game has one. */
+const UiImage *ui_mon_icon(u16 species, u8 form, int gender, int frame);
 /* One of the game's small pictures: frame `frame` of sequence `seq` of an
  * archive's characters, colours, cells and sequences (its members), `zoom`
  * times its size (4096: its own), with where its top left corner lies from
@@ -370,24 +372,23 @@ int ui_party_row_take_held(void);
  * style that draws its own rows takes it where its room is short. */
 void ui_party_row_height(int h);
 int  ui_party_row_height_now(void);
-const UiImage *ui_mon_front(u16 species, u8 form, int shiny);
+const UiImage *ui_mon_front(u16 species, u8 form, int gender, int shiny);
 /* The front as the game animates it: the idle loop at `t` frames, and
  * where the rig's origin (the point its frames line up on) falls in the
  * image.  The image lasts until the next call. */
 const UiImage *ui_mon_front_anim(u16 species, int shiny, u32 t, int *ox, int *oy);
 /* That loop drawn in a box: the largest whole scale that fits, standing on
  * the box's bottom, centred. */
-void ui_mon_front_draw(EidosUiCtx *c, u16 species, int shiny, u32 t, int x, int y, int w, int h);
 /* The same two for a form of the species (form 0: the two above). */
-const UiImage *ui_mon_front_form_anim(u16 species, u8 form, int shiny, u32 t, int *ox, int *oy);
-void ui_mon_front_form_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h);
+const UiImage *ui_mon_front_form_anim(u16 species, u8 form, int gender, int shiny, u32 t, int *ox, int *oy);
+void ui_mon_front_form_draw(EidosUiCtx *c, u16 species, u8 form, int gender, int shiny, u32 t, int x, int y, int w, int h);
 /* The same at `k` canvas pixels a pixel of the picture, whatever the box
  * (the box places it: the picture stands on its bottom, centred).  For a
  * scene that shows the Pokemon large (the Hall of Fame). */
-void ui_mon_front_form_draw_at(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h, int k);
+void ui_mon_front_form_draw_at(EidosUiCtx *c, u16 species, u8 form, int gender, int shiny, u32 t, int x, int y, int w, int h, int k);
 /* The standing picture's drawn box in its own pixels (what the draw calls
  * centre in their box and stand on its bottom).  0 when there is one. */
-int ui_mon_front_form_size(u16 species, u8 form, int shiny, int *w, int *h);
+int ui_mon_front_form_size(u16 species, u8 form, int gender, int shiny, int *w, int *h);
 
 /* ------------------------------------------------------------------ */
 /* Pieces (docs/ui-kit.md, "Pieces")                                   */
@@ -507,7 +508,7 @@ void ui_species_form_types(int species, int form, int *t1, int *t2);
  * height, 8 weight, 16 entry); the others keep the look of a species that was only seen.  owned: the Pokedex's
  * counter counts the species (0: one less, as before the catch).  next: the hint bar offers A.  form, shiny: the
  * caught Pokemon's, which the screen shows (not the form the Pokedex shows for the species). */
-void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int species, int form, int shiny,
+void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int species, int form, int gender, int shiny,
                          int open, int facts, int owned, int next);
 
 /* Each returns the width it drew, where that depends on the text. */

@@ -225,7 +225,7 @@ static void neighbours_ready(const SummaryView *s, u32 frame)
     next++;
     mon = POKEPARTY_GetMember(party, (u32)((s->pos + next) % s->max));
     if (mon != NULL && pv(mon, P_IS_EGG) == 0) {
-        (void)ui_mon_front((u16)pv(mon, P_SPECIES), (u8)pv(mon, P_FORM), mon_shiny(mon));
+        (void)ui_mon_front((u16)pv(mon, P_SPECIES), (u8)pv(mon, P_FORM), gender_of(mon), mon_shiny(mon));
     }
 }
 

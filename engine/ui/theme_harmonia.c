@@ -524,7 +524,7 @@ static void harmonia_party_detail(EidosUiCtx *c, const EidosUiRect *r, const UiP
 
         ui_push(c, 0, 0, &saved);
         ui_clip(c, x + 3, y + 3, w - 6, h - 6);
-        ui_mon_front_form_draw(c, (u16)m->species, (u8)m->form, m->shiny, frame, x + (w - pw * k) / 2, py, pw * k,
+        ui_mon_front_form_draw(c, (u16)m->species, (u8)m->form, m->gender, m->shiny, frame, x + (w - pw * k) / 2, py, pw * k,
                                phh * k);
         ui_pop(c, 0, 0, &saved);
     } else if (m->icon != NULL) {
@@ -2349,7 +2349,7 @@ static void harmonia_hof_mon(EidosUiCtx *c, const UiHofMon *m)
 
         x0 = x0 < least ? least : x0;
         x = -sz + (x0 + sz) * m->p_mon / 256 + m->jx[2];
-        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->shiny, m->frame, x, y, sz, sz, m->k);
+        ui_mon_front_form_draw_at(c, (u16)m->species, (u8)m->form, m->gender, m->shiny, m->frame, x, y, sz, sz, m->k);
     }
     if (m->p_name > 0) {
         /* the DS's: 173 DS pixels long, 16 DS rows above the foot; the name

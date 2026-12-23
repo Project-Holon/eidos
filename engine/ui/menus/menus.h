@@ -59,6 +59,8 @@ extern void  *GAMESYSTEM_GetGameData(const void *gs) MN_WEAK;
 
 #define PARAM_FORM    0x6Fu
 
+#define PARAM_GENDER  0x6Eu
+
 #define PARAM_LEVEL   0x9Eu
 
 /* Reads at a DS byte offset of a game struct. */

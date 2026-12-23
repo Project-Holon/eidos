@@ -140,7 +140,7 @@ typedef struct SaveInfo {
     char name[40];
     int hours, minutes, badges, seen, seen_on, sex;
     int nmon;
-    struct { u16 species; u8 form, egg; } mon[6];
+    struct { u16 species; u8 form, gender, egg; } mon[6];
 } SaveInfo;
 
 #define ACT_LEFT  1

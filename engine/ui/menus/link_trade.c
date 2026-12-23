@@ -222,9 +222,9 @@ static int ut_slot_mon(const u8 *w, int box, int slot, UtMon *m)
 static const UiImage *ut_icon(const UtMon *m, u32 frame)
 {
     if (m->egg) {
-        return ui_mon_icon(m->species == 490 ? 651 : 650, 0, (frame / 16) & 1);
+        return ui_mon_icon(m->species == 490 ? 651 : 650, 0, 2, (frame / 16) & 1);
     }
-    return ui_mon_icon((u16)m->species, (u8)m->form, (frame / 16) & 1);
+    return ui_mon_icon((u16)m->species, (u8)m->form, m->gender, (frame / 16) & 1);
 }
 
 /* The box the strip shows most of (its middle): -1 the party, else the
@@ -377,7 +377,7 @@ static void ut_card(EidosUiCtx *c, int x, int y, int w, int h, const UtMon *m, i
 
         ui_push(c, 0, 0, &saved);
         ui_clip(c, ix + 1, iy + 1, 62, 62);
-        ui_mon_front_form_draw(c, (u16)m->species, (u8)m->form, m->shiny, frame, ix + 1, iy + 1, 62, 62);
+        ui_mon_front_form_draw(c, (u16)m->species, (u8)m->form, m->gender, m->shiny, frame, ix + 1, iy + 1, 62, 62);
         ui_pop(c, 0, 0, &saved);
     }
     {
@@ -479,8 +479,8 @@ static void ut_box(EidosUiCtx *c, const u8 *w, int gx, int gy, u32 frame)
             ui_panel(c, cx + 1, cy + 1, 28, 24, UI_CUT_TL | UI_CUT_BR, 4, off ? 0x05343Eu : UI_BODY2,
                      (lit || (st & EIDOS_UI_HOVER)) ? UI_WHITE : IN_HL, 255);
         }
-        ic = sp == 650 ? ui_mon_icon(650, 0, 0)
-                       : ui_mon_icon((u16)sp, rec[2], (lit || (st & EIDOS_UI_HOVER)) ? (int)((frame / 8) & 1) : 0);
+        ic = sp == 650 ? ui_mon_icon(650, 0, 2, 0)
+                       : ui_mon_icon((u16)sp, rec[2], rec[3], (lit || (st & EIDOS_UI_HOVER)) ? (int)((frame / 8) & 1) : 0);
         if (ic != NULL) {
             ui_image(c, cx - 1, cy - 6, ic, 1);
         }

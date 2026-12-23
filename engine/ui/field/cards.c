@@ -235,7 +235,7 @@ extern void *ov021_FIELDMAP_GetFld3dCi(void *fieldMap) WEAK;
 static struct {
     int on;
     u32 start;              /* the game frame the cut-in began at           */
-    int species, shiny;
+    int species, form, gender, shiny;
 } g_mon_show;
 
 /* The running cut-in's sequence id, -1 when none. */
@@ -274,6 +274,8 @@ int field_mon_show(EidosUiCtx *c, const FieldNow *f)
         g_mon_show.on = 1;
         g_mon_show.start = now;
         g_mon_show.species = (int)rd32(ci, 0x9C);
+        g_mon_show.form = (int)rd32(ci, 0xA0);
+        g_mon_show.gender = (int)rd32(ci, 0xA4);
         g_mon_show.shiny = rd32(ci, 0xA8) != 0;
     }
     t = (int)(now - g_mon_show.start);
@@ -321,7 +323,7 @@ int field_mon_show(EidosUiCtx *c, const FieldNow *f)
         int mx = (int)((float)cw - k * (float)(cw + size)) ;
         int my = ch / 2 - size / 2;
 
-        ui_mon_front_draw(c, (u16)g_mon_show.species, g_mon_show.shiny, now, mx, my, size, size);
+        ui_mon_front_form_draw(c, (u16)g_mon_show.species, (u8)g_mon_show.form, g_mon_show.gender, g_mon_show.shiny, now, mx, my, size, size);
     }
     return 1;
 }

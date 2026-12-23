@@ -71,6 +71,7 @@ extern u32   ZUKAN_SAVE_HasSeenGenderForm(void *save, u16 species, u32 gender, u
 extern void  ZUKAN_SAVE_UpdateViewFlags(void *save, u16 species, u32 gender, u32 shiny, u32 form) DEX_WEAK;
 extern u32   ZUKAN_SAVE_GetViewMode(void *save) DEX_WEAK;
 extern u32   bw_dex_view_form(void *save, u32 species, u32 *shiny) DEX_WEAK;   /* sdk/dex_save.c */
+extern u32   bw_dex_view_gender(void *save, u32 species) DEX_WEAK;
 /* The message file's language section (src/game/arm9/msgdata.c). */
 
 /* Layouts (the DS's 32-bit ones; eidos builds ILP32, docs/unified-view-recipes.md
@@ -118,7 +119,7 @@ typedef struct DexNow {
     int index, total, number;
     const u16 *eids;
     /* the registration after a catch: the caught Pokemon's form and colour */
-    int caught, caught_form, caught_shiny;
+    int caught, caught_form, caught_gender, caught_shiny;
     const u8 *area;             /* the AREA page's work (Ov208AreaWork) while it runs, or NULL */
 } DexNow;
 
@@ -518,7 +519,7 @@ static void num3(char *s, int n)
 
 /* One list row: mark, number, icon, name. */
 static void dex_row(EidosUiCtx *c, int x, int y, int w, int h, int number, int species,
-                    int state, int selected, int hover)
+                    int form, int gender, int state, int selected, int hover)
 {
     char s[8], name[64];
     u32 fill = selected ? DEX_ROWSEL : hover ? 0x241018u : UI_BODY2;
@@ -542,7 +543,7 @@ static void dex_row(EidosUiCtx *c, int x, int y, int w, int h, int number, int s
     }
     num3(s, number);
     ui_text(c, x + 22, y + ty, s, selected ? UI_PINK : UI_LIGHT, UI_EDGE, UI_FONT_LARGE, 1);
-    if (state != 0 && (ic = ui_mon_icon((u16)species, 0, 0)) != NULL) {
+    if (state != 0 && (ic = ui_mon_icon((u16)species, (u8)form, gender, 0)) != NULL) {
         ui_image(c, x + 46, y + (h - ic->h) / 2, ic, 1);
     }
     if (state != 0 && msg_get(MSG_NAME, (u32)species, name, sizeof(name)) > 0) {
@@ -556,7 +557,8 @@ static void dex_row(EidosUiCtx *c, int x, int y, int w, int h, int number, int s
  * playing its idle loop (the game's own sprite data,
  * ui_mon_front_form_draw), or its icon, scaled, when the sprite cannot be
  * read. */
-static void dex_picture(EidosUiCtx *c, int species, int form, int shiny, int x, int y, int w, int h, int visible)
+static void dex_picture(EidosUiCtx *c, int species, int form, int gender, int shiny, int x, int y, int w, int h,
+                        int visible)
 {
     int k;
     const UiImage *ic;
@@ -566,11 +568,11 @@ static void dex_picture(EidosUiCtx *c, int species, int form, int shiny, int x, 
     if (!visible) {
         return;
     }
-    if (ui_mon_front_form_anim((u16)species, (u8)form, shiny, 0, NULL, NULL) != NULL) {
-        ui_mon_front_form_draw(c, (u16)species, (u8)form, shiny, bw_input_frame_number(), x, y, w, h - 8);
+    if (ui_mon_front_form_anim((u16)species, (u8)form, gender, shiny, 0, NULL, NULL) != NULL) {
+        ui_mon_front_form_draw(c, (u16)species, (u8)form, gender, shiny, bw_input_frame_number(), x, y, w, h - 8);
         return;
     }
-    ic = ui_mon_icon((u16)species, (u8)form, 0);
+    ic = ui_mon_icon((u16)species, (u8)form, gender, 0);
     if (ic != NULL) {
         k = ui_max(1, ui_min(w / ic->w, (h - 8) / ic->h));
         ui_image(c, x + (w - ic->w * k) / 2, y + h - 8 - ic->h * k, ic, k);
@@ -606,18 +608,23 @@ static void hw_strings(int species, int form, int caught, char *ht, int htn, cha
 
 /* The species block: number, name, category, types, picture, height and
  * weight, into the panel (x, y, w, h). */
-/* The form and colour the Pokedex shows for a species (its list and page
- * show the one the player chose on the FORMS page, as the game's do). */
-static int shown_form(const DexNow *v, int species, int *shiny)
+/* The form, gender and colour the Pokedex shows for a species (its list and
+ * page show the one the player chose on the FORMS page, as the game's do). */
+static int shown_form(const DexNow *v, int species, int *gender, int *shiny)
 {
-    u32 sh = 0;
+    u32 sh = 0, g = 0;
     int form;
 
     if (v->caught && species == v->species) {
+        *gender = v->caught_gender;
         *shiny = v->caught_shiny;       /* (the registration: the caught Pokemon) */
         return v->caught_form;
     }
     form = v->save != NULL && bw_dex_view_form != NULL ? (int)bw_dex_view_form(v->save, (u32)species, &sh) : 0;
+    if (v->save != NULL && bw_dex_view_gender != NULL) {
+        g = bw_dex_view_gender(v->save, (u32)species);
+    }
+    *gender = (int)g;
     *shiny = (int)sh;
     return form;
 }
@@ -627,7 +634,8 @@ static void dex_species_panel(EidosUiCtx *c, const DexNow *v,
                               int state)
 {
     char s[8], name[64], cat[64], ht[40], wt[40];
-    int t1 = UI_TYPE_UNKNOWN, t2 = UI_TYPE_UNKNOWN, tx, ty = y + 6, ih = 15, py, ph, shiny, form = shown_form(v, species, &shiny);
+    int t1 = UI_TYPE_UNKNOWN, t2 = UI_TYPE_UNKNOWN, tx, ty = y + 6, ih = 15, py, ph, gender, shiny,
+        form = shown_form(v, species, &gender, &shiny);
     int name_x, tags;
 
     (void)ui_box(c, "dex-panel", x, y, w, h, &ui_look_dex_panel);
@@ -667,7 +675,7 @@ static void dex_species_panel(EidosUiCtx *c, const DexNow *v,
     py = ty != y + 6 ? y + 52 : y + 38;
     ph = h - (py - y) - 2 * (ih + 3) - 6;
     if (ph > 20) {
-        dex_picture(c, species, form, shiny, x + 6, py, w - 12, ph, state != 0);
+        dex_picture(c, species, form, gender, shiny, x + 6, py, w - 12, ph, state != 0);
     }
     ui_info_row(c, x + 6, y + h - 2 * (ih + 3) - 3, w - 12, ui_tr("HT"), ht);
     ui_info_row(c, x + 6, y + h - (ih + 3) - 1, w - 12, ui_tr("WT"), wt);
@@ -675,7 +683,8 @@ static void dex_species_panel(EidosUiCtx *c, const DexNow *v,
 
 /* The device's first screen: number, name, category, types, the picture
  * (of this form, shiny or not), height and weight. */
-static void dex_face(EidosUiCtx *c, const EidosUiRect *r, int species, int number, int state, int form, int shiny)
+static void dex_face(EidosUiCtx *c, const EidosUiRect *r, int species, int number, int state, int form, int gender,
+                     int shiny)
 {
     char s[8], name[64], cat[64], ht[40], wt[40];
     int t1 = UI_TYPE_UNKNOWN, t2 = UI_TYPE_UNKNOWN, ih = 15, x = r->x, y = r->y, w = r->w, h = r->h, py, ph;
@@ -716,7 +725,7 @@ static void dex_face(EidosUiCtx *c, const EidosUiRect *r, int species, int numbe
     py = y + 56;
     ph = h - 56 - 2 * (ih + 3) - 8;
     if (ph > 20) {
-        dex_picture(c, species, form, shiny, x + 6, py, w - 12, ph, state != 0);
+        dex_picture(c, species, form, gender, shiny, x + 6, py, w - 12, ph, state != 0);
     }
     ui_info_row(c, x + 6, y + h - 2 * (ih + 3) - 4, w - 12, ui_tr("HT"), ht);
     ui_info_row(c, x + 6, y + h - (ih + 3) - 2, w - 12, ui_tr("WT"), wt);
@@ -920,7 +929,7 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         for (i = 0; i < vis_rows; i++) {
             int row = base_row + i;
             int y = L.by + i * row_pitch - sub_px;
-            int hy0, hy1, species, state, st;
+            int hy0, hy1, species, state, st, form, gender, shiny;
             EidosUiRect r;
 
             if (row < 0 || row >= v->count) {
@@ -941,7 +950,8 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                 *(s16 *)((u8 *)v->fl + FL_CURSOR) = (s16)(row - v->scroll);
                 g_hover_sel = row;
             }
-            dex_row(c, lx, y, lw - 8, rowh, dex_number(v->save, species, row + 1), species, state,
+            form = shown_form(v, species, &gender, &shiny);
+            dex_row(c, lx, y, lw - 8, rowh, dex_number(v->save, species, row + 1), species, form, gender, state,
                     row == v->sel && eidos_ui_keys_lit(), (st & EIDOS_UI_HOVER) != 0 && !dragging);
             if (!dragging && (st & EIDOS_UI_CLICK)) {
                 if (row == v->sel) {
@@ -983,9 +993,9 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
 
         if (L.dev) {
             pr = L.s1;
-            int shiny, form = shown_form(v, sp, &shiny);
+            int gender, shiny, form = shown_form(v, sp, &gender, &shiny);
 
-            dex_face(c, &L.s1, sp, dex_number(v->save, sp, psel + 1), state, form, shiny);
+            dex_face(c, &L.s1, sp, dex_number(v->save, sp, psel + 1), state, form, gender, shiny);
         } else {
             dex_species_panel(c, v, rx, L.by, rw, L.bh, sp, dex_number(v->save, sp, psel + 1), state);
         }
@@ -1233,22 +1243,33 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
     dex_modal(c, L, NULL, NULL);
     nv = dex_variants(v, vars, DEX_VARS);
     if (v->species != g_view_species) {
+        int gender, shiny, form = shown_form(v, v->species, &gender, &shiny);
+
+        /* the page opens on the form the list shows */
         g_view_species = v->species;
         g_view = 0;
-    }
-    if (g_view >= nv) {
-        g_view = 0;
-    }
-    if (v->caught) {
-        /* the registration shows the caught Pokemon's form and colour */
         for (i = 0; i < nv; i++) {
-            if (vars[i].form == v->caught_form && vars[i].shiny == v->caught_shiny) {
+            if (vars[i].form == form && vars[i].shiny == shiny && (vars[i].gender == 2 || vars[i].gender == gender)) {
                 g_view = i;
                 break;
             }
         }
     }
-    dex_face(c, &L->s1, v->species, v->number, state, vars[g_view].form, vars[g_view].shiny);
+    if (g_view >= nv) {
+        g_view = 0;
+    }
+    if (v->caught) {
+        /* the registration shows the caught Pokemon's form, gender and colour */
+        for (i = 0; i < nv; i++) {
+            if (vars[i].form == v->caught_form && vars[i].shiny == v->caught_shiny &&
+                (vars[i].gender == 2 || vars[i].gender == (v->caught_gender == 1 ? 1 : 0))) {
+                g_view = i;
+                break;
+            }
+        }
+    }
+    dex_face(c, &L->s1, v->species, v->number, state, vars[g_view].form,
+             v->caught ? v->caught_gender : vars[g_view].gender, vars[g_view].shiny);
 
     /* the keys: the game's own page keys are not offered (its pages are one
      * screen here); up and down step through the Pokemon as its arrows do.
@@ -1386,7 +1407,7 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
             const DexVar *dv = &vars[first + i];
             EidosUiRect r = { fx + 3 + i * (cell + 2), cy0, cell, cell };
             int hit = eidos_ui_hit(r), sel = first + i == g_view;
-            const UiImage *ic = ui_mon_icon((u16)v->species, dv->form, 0);
+            const UiImage *ic = ui_mon_icon((u16)v->species, dv->form, dv->gender, 0);
             EidosUiRect saved;
 
             ui_fill(c, r.x, r.y, r.w, r.h, sel ? UI_DEX : (hit & EIDOS_UI_HOVER) ? UI_LIGHT : UI_EDGE2, 255);
@@ -2219,7 +2240,7 @@ static void reg_counts(const DexNow *v, int species, int owned, int *seen, int *
  * are known; the device slides and its screens come on as they do when the Pokedex opens from the menu, and a
  * window opens with the Pokedex's doors.
  */
-void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int species, int form, int shiny,
+void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int species, int form, int gender, int shiny,
                          int open, int facts, int owned, int next)
 {
     static const DexHint hint = { "A", "Next", BW_KEY_A, 0, 0 };
@@ -2232,6 +2253,7 @@ void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
     v.species = species;
     v.caught = 1;
     v.caught_form = form;
+    v.caught_gender = gender;
     v.caught_shiny = shiny ? 1 : 0;
     gs = ui_game_system();
     if (gs != NULL && GAMESYSTEM_GetGameData != NULL && ZUKAN_SAVE_GetFromGameData != NULL) {

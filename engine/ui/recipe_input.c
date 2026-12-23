@@ -589,14 +589,14 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     row_a_h = 40;
     img = NULL;
     if (s.kind == 1) {
-        img = ui_mon_icon((u16)s.species, (u8)s.form, (int)((in->frame / 24) & 1));
+        img = ui_mon_icon((u16)s.species, (u8)s.form, s.gender, (int)((in->frame / 24) & 1));
     } else if (s.kind == 0) {
         img = ui_overworld(s.species == 1 ? 33 : 0, 0, (int)((in->frame / 10) & 3));
     }
-    if (s.kind == 1 && ui_mon_front_form_anim((u16)s.species, (u8)s.form, 0, 0, NULL, NULL) != NULL) {
+    if (s.kind == 1 && ui_mon_front_form_anim((u16)s.species, (u8)s.form, s.gender, 0, 0, NULL, NULL) != NULL) {
         /* the Pokemon being named, as its summary shows it (in its form) */
         ui_panel(c, x0, y, icon, icon, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY2, UI_EDGE, 255);
-        ui_mon_front_form_draw(c, (u16)s.species, (u8)s.form, 0, in->frame, x0, y, icon, icon);
+        ui_mon_front_form_draw(c, (u16)s.species, (u8)s.form, s.gender, 0, in->frame, x0, y, icon, icon);
         field_x = x0 + icon + 8;
     } else if (img != NULL) {
         int ik = ui_min(3, ui_max(1, (icon - 4) / ui_max(ui_max(img->w, img->h), 1)));

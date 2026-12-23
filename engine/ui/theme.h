@@ -221,7 +221,7 @@ typedef struct UiMoveInfo {
 typedef struct UiHofMon {
     const char *title, *name, *level;
     int type1, type2;
-    int species, form, shiny;
+    int species, form, gender, shiny;
     u32 frame;                  /* the picture's animation clock (0: it stands still) */
     int k, w;                   /* the picture's size (canvas pixels a picture
                                    pixel: 4 at the canvas's 360 rows) and its

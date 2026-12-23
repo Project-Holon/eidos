@@ -35,8 +35,8 @@
  * species limit) has its icon at id * 2 + 7 like the game's, and a mod's
  * form, whose first value is 715 or more, the icon of the slot first + form
  * - 1 (sdk/form_gfx.c).  The second member of a pair is the
- * female graphic and is empty for most species; the kit asks for the male
- * (or only) one.  The character member is 0x400 bytes of data from +0x30:
+ * female graphic and is empty for most species: a female Pokemon has it where it
+ * exists, else the first (or only) one (POKE_TOOL_CalcGraphicIndex).  The character member is 0x400 bytes of data from +0x30:
  * two animation frames of 512 bytes, each 4x4 tiles in row-major order, a
  * 32x32 picture.
  *
@@ -349,10 +349,10 @@ static int personal_forms(u16 species, u32 *first, u32 *count, int *shared)
     return 0;
 }
 
-const UiImage *ui_mon_icon(u16 species, u8 form, int frame)
+const UiImage *ui_mon_icon(u16 species, u8 form, int gender, int frame)
 {
     u32 member, pal_index, first, count;
-    int shared;
+    int shared, female;
     const u8 *ptab;
     u8 *chr;
     u32 chr_size = 0, bank;
@@ -380,6 +380,8 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int frame)
             pal_index = first + form + 651u;
         }
     }
+    female = gender == 1 && ui_arc_member_size(UI_ARC_MON, member + 1u) != 0u;
+    member += female ? 1u : 0u;
     if (member * 2u + 2u > g_mon_n) {
         u32 n = member * 2u + 64u;
         UiOwned **grown = (UiOwned **)realloc(g_mon, n * sizeof *grown);
@@ -411,7 +413,7 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int frame)
             ptab = (const u8 *)bw_arm9_rodata(ICON_PAL_ADDR, ICON_PAL_BYTES);
             rows = ICON_PAL_BYTES;
         }
-        bank = (ptab != NULL && pal_index < rows) ? (u32)(ptab[pal_index] & 15) : 0;
+        bank = (ptab != NULL && pal_index < rows) ? (u32)(female ? ptab[pal_index] >> 4 : ptab[pal_index] & 15) : 0;
     }
     if (read_pal16(g_mon_pal, g_mon_pal_size, bank < 3 ? bank : 0, p16) != 0) {
         return NULL;
@@ -447,6 +449,10 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int frame)
  * stays good until its rig makes room (eight other fronts asked for) or
  * its own animation is asked for again.
  *
+ * A female that looks different has its own sheets, each after the one it
+ * takes the place of (member 3 for the front's member 2); the cells, the
+ * animation and the palettes are shared (POKEGRA_CalcArcIndex).
+ *
  * A form's pictures are where the game's POKEGRA_CalcArcIndex puts them
  * (arm9 pokegra.c, sdk/form_gfx.c): the game's forms count from the slot
  * after the eggs, 652 + k for picture k = formSpriteIndex + form - 1
@@ -458,6 +464,7 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int frame)
 #define RIG_ARCHIVE  "a/0/0/4"
 #define RIG_BLOCK    20u
 #define RIG_FRONT    9u
+#define RIG_FEMALE   3u             /* the front's sheet of a female that looks different (empty for most) */
 #define RIG_PAL      18u
 #define RIG_FORMS    0x32F0u        /* the game's first form picture: slot 652 */
 #define RIG_FORM_PAL 0x37ADu        /* the game's palettes of colour-only forms */
@@ -479,7 +486,7 @@ typedef struct FrontPic {
  * (mon_front_draw). */
 typedef struct FrontSlot {
     G2dRig     rig;
-    int        species, form, shiny, ok;    /* species -1: free */
+    int        species, form, gender, shiny, ok;    /* species -1: free */
     FrontPic   front, rest;
     G2dRigPlay play;
     int        play_on;
@@ -541,7 +548,7 @@ static void rig_members(u16 species, u8 form, int shiny, u32 *block, u32 *pal)
 /* The slot of a form's front, loaded if it is not kept (NULL: no such
  * picture; the slot remembers that, so a missing one is not tried again
  * every frame). */
-static FrontSlot *rig_use_form(u16 species, u8 form, int shiny)
+static FrontSlot *rig_use_form(u16 species, u8 form, int gender, int shiny)
 {
     static u32 gen;
     FrontSlot *sl = NULL;
@@ -570,7 +577,7 @@ static FrontSlot *rig_use_form(u16 species, u8 form, int shiny)
     for (i = 0; i < FRONT_SLOTS; i++) {
         FrontSlot *q = &g_slots[i];
 
-        if (q->species == (int)species && q->form == (int)form && q->shiny == shiny) {
+        if (q->species == (int)species && q->form == (int)form && q->gender == gender && q->shiny == shiny) {
             q->used = g_front_clock;
             return q->ok ? q : NULL;
         }
@@ -581,6 +588,7 @@ static FrontSlot *rig_use_form(u16 species, u8 form, int shiny)
     slot_drop(sl);
     sl->species = species;
     sl->form = form;
+    sl->gender = gender;
     sl->shiny = shiny;
     sl->used = g_front_clock;
     if (g_rig_arc_state == 0) {
@@ -593,6 +601,10 @@ static FrontSlot *rig_use_form(u16 species, u8 form, int shiny)
     if (g2d_rig_load(&sl->rig, &g_rig_arc, block, RIG_FRONT) != 0) {
         memset(&sl->rig, 0, sizeof sl->rig);
         return NULL;
+    }
+    if (gender == 1) {
+        /* (none for most species: the sheet both share stays) */
+        (void)g2d_rig_load_sheet(&sl->rig, &g_rig_arc, block + RIG_FEMALE);
     }
     if (g2d_rig_load_palette(&sl->rig, &g_rig_arc, pal) != 0 || sl->rig.nmcr.num_multi_cell == 0) {
         g2d_rig_free(&sl->rig);
@@ -682,9 +694,9 @@ static const FrontPic *slot_pic(FrontSlot *sl, u32 t)
     return f->px != NULL ? f : NULL;
 }
 
-const UiImage *ui_mon_front_form_anim(u16 species, u8 form, int shiny, u32 t, int *ox, int *oy)
+const UiImage *ui_mon_front_form_anim(u16 species, u8 form, int gender, int shiny, u32 t, int *ox, int *oy)
 {
-    FrontSlot *sl = rig_use_form(species, form, shiny);
+    FrontSlot *sl = rig_use_form(species, form, gender, shiny);
     const FrontPic *f = sl != NULL ? slot_pic(sl, t) : NULL;
 
     if (f == NULL) {
@@ -697,7 +709,7 @@ const UiImage *ui_mon_front_form_anim(u16 species, u8 form, int shiny, u32 t, in
 
 const UiImage *ui_mon_front_anim(u16 species, int shiny, u32 t, int *ox, int *oy)
 {
-    return ui_mon_front_form_anim(species, 0, shiny, t, ox, oy);
+    return ui_mon_front_form_anim(species, 0, 0, shiny, t, ox, oy);
 }
 
 /* The front in its idle loop in the box (x, y, w, h): the largest whole
@@ -743,9 +755,9 @@ static int slot_measure(FrontSlot *sl)
     return 0;
 }
 
-int ui_mon_front_form_size(u16 species, u8 form, int shiny, int *w, int *h)
+int ui_mon_front_form_size(u16 species, u8 form, int gender, int shiny, int *w, int *h)
 {
-    FrontSlot *sl = rig_use_form(species, form, shiny);
+    FrontSlot *sl = rig_use_form(species, form, gender, shiny);
 
     if (sl == NULL || slot_measure(sl) != 0) {
         return -1;
@@ -756,9 +768,9 @@ int ui_mon_front_form_size(u16 species, u8 form, int shiny, int *w, int *h)
 }
 
 /* scale 0: the largest whole one that fits, 2 at most */
-static void mon_front_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h, int scale)
+static void mon_front_draw(EidosUiCtx *c, u16 species, u8 form, int gender, int shiny, u32 t, int x, int y, int w, int h, int scale)
 {
-    FrontSlot *sl = rig_use_form(species, form, shiny);
+    FrontSlot *sl = rig_use_form(species, form, gender, shiny);
     const FrontPic *f;
     int k;
 
@@ -784,19 +796,14 @@ static void mon_front_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t
     }
 }
 
-void ui_mon_front_form_draw(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h)
+void ui_mon_front_form_draw(EidosUiCtx *c, u16 species, u8 form, int gender, int shiny, u32 t, int x, int y, int w, int h)
 {
-    mon_front_draw(c, species, form, shiny, t, x, y, w, h, 0);
+    mon_front_draw(c, species, form, gender, shiny, t, x, y, w, h, 0);
 }
 
-void ui_mon_front_form_draw_at(EidosUiCtx *c, u16 species, u8 form, int shiny, u32 t, int x, int y, int w, int h, int k)
+void ui_mon_front_form_draw_at(EidosUiCtx *c, u16 species, u8 form, int gender, int shiny, u32 t, int x, int y, int w, int h, int k)
 {
-    mon_front_draw(c, species, form, shiny, t, x, y, w, h, k < 1 ? 1 : k);
-}
-
-void ui_mon_front_draw(EidosUiCtx *c, u16 species, int shiny, u32 t, int x, int y, int w, int h)
-{
-    ui_mon_front_form_draw(c, species, 0, shiny, t, x, y, w, h);
+    mon_front_draw(c, species, form, gender, shiny, t, x, y, w, h, k < 1 ? 1 : k);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1274,7 +1281,7 @@ static void cell_pictures_drop(void)
     memset(g_beacon_mark_tried, 0, sizeof g_beacon_mark_tried);
 }
 
-const UiImage *ui_mon_front(u16 species, u8 form, int shiny)
+const UiImage *ui_mon_front(u16 species, u8 form, int gender, int shiny)
 {
-    return ui_mon_front_form_anim(species, form, shiny, 0, NULL, NULL);
+    return ui_mon_front_form_anim(species, form, gender, shiny, 0, NULL, NULL);
 }

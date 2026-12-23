@@ -395,14 +395,16 @@ static void online_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
         if (disp != NULL && mon != NULL && rdp(disp, 0x74u + 13u * 4u) != NULL && POKE_TOOL_GetPartyValue != NULL) {
             m.mon = ui_mon_icon((u16)POKE_TOOL_GetPartyValue((void *)(uintptr_t)mon, PARAM_SPECIES, 0),
-                                (u8)POKE_TOOL_GetPartyValue((void *)(uintptr_t)mon, PARAM_FORM, 0), (int)(in->frame / 24u) & 1);
+                                (u8)POKE_TOOL_GetPartyValue((void *)(uintptr_t)mon, PARAM_FORM, 0),
+                                (int)POKE_TOOL_GetPartyValue((void *)(uintptr_t)mon, PARAM_GENDER, 0), (int)(in->frame / 24u) & 1);
         }
         for (k = 0; disp != NULL && k < 30; k++) {
             const u8 *p = disp + GS_PARTICLES + (size_t)k * 0x18u;
             int slot = k < 20 ? 0 : 1;
 
             if (rd16(p, 0x0E) != 0 && rd16(p, 0x16) == 0 && rdp(p, 0x00) != NULL && rd16(p, 0x10) != 0) {
-                m.drift[slot].im = slot == 0 ? ui_item_icon((u16)rd16(p, 0x10)) : ui_mon_icon((u16)rd16(p, 0x10), (u8)rd16(p, 0x12), 0);
+                m.drift[slot].im = slot == 0 ? ui_item_icon((u16)rd16(p, 0x10))
+                                             : ui_mon_icon((u16)rd16(p, 0x10), (u8)rd16(p, 0x12), rd16(p, 0x14), 0);
                 m.drift[slot].x = (int)rd16(p, 0x04);
                 m.drift[slot].y = (int)((rd16(p, 0x06) + rd16(p, 0x0C)) >> 2);
                 m.drift[slot].size = 256;

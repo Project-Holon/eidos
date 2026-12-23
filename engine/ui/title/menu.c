@@ -99,6 +99,7 @@ static void info_read(void *work)
                 }
                 s->mon[i].species = (u16)POKE_TOOL_GetPartyValue(pp, 0x05, 0);
                 s->mon[i].form = (u8)POKE_TOOL_GetPartyValue(pp, 0x6F, 0);
+                s->mon[i].gender = (u8)POKE_TOOL_GetPartyValue(pp, 0x6E, 0);
                 s->mon[i].egg = (u8)(POKE_TOOL_GetPartyValue(pp, 0x4C, 0) != 0);
                 s->nmon++;
             }

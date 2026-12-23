@@ -127,7 +127,7 @@ static void pl_summary(EidosUiCtx *c, const PlV *v, int ix, int iy, int iw, int 
         if (!bt_nickname(rdp(s, 0), mon.name, sizeof(mon.name))) {
             species_name(species, mon.name, sizeof(mon.name));
         }
-        icon = ui_mon_icon((u16)species, s[0x15], 0);
+        icon = ui_mon_icon((u16)species, s[0x15], s[0x17] & 7, 0);
         ui_panel(c, ix, iy, iw, nav_y - iy - 4, UI_CUT_TL | UI_CUT_BR, 5, UI_NAVY, 0x084A73u, 245);
         if (icon != NULL) {
             ui_image(c, ix + 8, iy + 6, icon, 1);
@@ -448,7 +448,7 @@ static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8
                 species_name((int)rd16(s, 4), name, sizeof(name));
             }
             sel = menu_open ? (v.row == i) : (hov >= 0 ? hov == i : v.cursor == i) || i == swap_from;
-            icon = ui_mon_icon((u16)rd16(s, 4), s[0x15], 0);
+            icon = ui_mon_icon((u16)rd16(s, 4), s[0x15], s[0x17] & 7, 0);
             /* what it holds (B_PlistSlot.heldItem, +0x1A): the mark the DS's
              * battle list has on the plate, on the row's icon here */
             ui_party_row_held((s[0x16] >> 7) != 0 ? 0 : ui_held_kind(rd16(s, 0x1A)));

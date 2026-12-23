@@ -300,7 +300,7 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         sel = hovered >= 0 ? hovered == i : cur == vp - 2;
         ui_panel(c, x, ry, cw, 22, UI_CUT_TL | UI_CUT_BR, 5, own ? UI_NAVY : UI_BODY,
                  sel && legal[i] ? UI_CURSOR : UI_EDGE, 235);
-        icon = ui_mon_icon((u16)mvw.species, (u8)mvw.form, 0);
+        icon = ui_mon_icon((u16)mvw.species, (u8)mvw.form, mvw.gender, 0);
         if (icon != NULL) {
             ui_image(c, x + 4, ry + (22 - icon->h) / 2, icon, 1);
         }

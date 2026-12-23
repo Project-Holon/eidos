@@ -1210,6 +1210,10 @@ int  g2d_rig_load(G2dRig *rig, BwArcFile *arc, u32 block_start, u32 block_size);
  * loaded by parts (one of a species' two sprite sets) and its palette
  * apart.  Returns 0 on success. */
 int  g2d_rig_load_palette(G2dRig *rig, BwArcFile *arc, u32 index);
+/* The tile sheet member `index` in place of the one a loaded rig has (a
+ * female's own pictures on the cells she shares).  Returns 0 on success; the
+ * rig keeps its sheet when there is none there. */
+int  g2d_rig_load_sheet(G2dRig *rig, BwArcFile *arc, u32 index);
 void g2d_rig_free(G2dRig *rig);
 
 /*

@@ -688,8 +688,8 @@ static void menu_party(MenuFrame *mf)
         const PartyLine *l = &mf->party[i];
         EidosUiRect r;
         int st;
-        const UiImage *ic = l->egg ? ui_mon_icon(l->species == 490 ? 651 : 650, 0, 0)
-                                    : ui_mon_icon((u16)l->species, (u8)l->form, 0);
+        const UiImage *ic = l->egg ? ui_mon_icon(l->species == 490 ? 651 : 650, 0, 2, 0)
+                                    : ui_mon_icon((u16)l->species, (u8)l->form, l->gender, 0);
 
         r.x = px;
         r.y = py + (mf->fl.party_pitch < 32 ? 23 : 24) + i * mf->fl.party_pitch;

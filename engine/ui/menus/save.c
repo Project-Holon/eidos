@@ -227,7 +227,8 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 continue;
             }
             im = ui_mon_icon((u16)POKE_TOOL_GetPartyValue(pp, PARAM_SPECIES, 0),
-                             (u8)POKE_TOOL_GetPartyValue(pp, PARAM_FORM, 0), frame);
+                             (u8)POKE_TOOL_GetPartyValue(pp, PARAM_FORM, 0),
+                             (int)POKE_TOOL_GetPartyValue(pp, PARAM_GENDER, 0), frame);
             if (im != NULL) {
                 ui_image(c, x + 2 + i * 34, y + (32 - im->h) / 2, im, 1);
             }

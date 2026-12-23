@@ -355,7 +355,7 @@ int title_card_draw(EidosUiCtx *c, int x, int y, int w, int h, const SaveInfo *i
         int sx = px + k * slot_w;
 
         if (k < info->nmon && !info->mon[k].egg) {
-            const UiImage *ic = ui_mon_icon(info->mon[k].species, info->mon[k].form,
+            const UiImage *ic = ui_mon_icon(info->mon[k].species, info->mon[k].form, info->mon[k].gender,
                                             (int)(in->frame / 20) & 1);
 
             if (ic != NULL) {
