@@ -1,10 +1,14 @@
 // Moving around the launcher without a mouse (#31): with a game controller
 // (src-tauri/src/pad.rs sends its presses as `pad` events) or the keyboard.
 //
+// On a number or a date, confirm starts changing it: left and right by one,
+// up and down by ten, confirm again keeps it and back puts it back.
+//
 // The arrows and the D-pad move the focus to the nearest control in that
 // direction; confirm (A, Enter) presses it; back (B, Escape) closes an open
 // dialog, or goes to the first page; prev and next (the shoulder buttons)
-// change the page.  Inside an open dialog only its controls are reachable.
+// change the page.  Inside an open dialog only its controls are reachable, and
+// prev and next go through a long list ten rows at a time.
 //
 // One device at a time: some systems send a pad's presses as keys as well
 // (Steam's desktop layout turns a Steam Deck's D-pad into the arrow keys), so
@@ -98,6 +102,7 @@ function confirm() {
     }
     if (cur instanceof HTMLInputElement && cur.type !== "checkbox" && cur.type !== "radio") {
       cur.focus();
+      if (cur.type === "number" || cur.type === "date") startTurning(cur);
       return;
     }
     cur.click();
@@ -106,7 +111,58 @@ function confirm() {
   }
 }
 
+/** The number or date being changed with the pad, and what it was. */
+let turning: { el: HTMLInputElement; was: string } | null = null;
+const STEPS: Partial<Record<PadAction, number>> = { left: -1, right: 1, down: -10, up: 10 };
+
+function stopTurning(keep: boolean) {
+  if (!turning) return;
+  const { el, was } = turning;
+  turning = null;
+  delete el.dataset.turning;
+  if (!keep) el.value = was;
+  // the field takes the value as it does when it is left
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  el.dispatchEvent(new Event("blur"));
+}
+
+function turn(what: PadAction) {
+  const el = turning!.el;
+  const step = STEPS[what];
+  if (step === undefined) {
+    if (what === "confirm" || what === "back") stopTurning(what === "confirm");
+    return;
+  }
+  if (!el.value && el.type === "date") el.valueAsDate = new Date();
+  // stepUp stops at the last value that fits, so ten past the end is the end
+  const before = el.value;
+  if (step > 0) el.stepUp(step);
+  else el.stepDown(-step);
+  const past = step > 0 ? el.max : el.min;
+  if (el.value === before && past !== "") el.value = past;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function startTurning(el: HTMLInputElement) {
+  turning = { el, was: el.value };
+  el.dataset.turning = "";
+  el.addEventListener("blur", () => turning?.el === el && stopTurning(true), { once: true });
+}
+
+/** Ten rows on or back in the open dialog's list. */
+function leap(step: number) {
+  const open = document.querySelectorAll<HTMLDialogElement>("dialog[open]");
+  const rows = Array.from(open[open.length - 1].querySelectorAll<HTMLElement>('[role="option"]'));
+  if (rows.length === 0) return;
+  const now = rows.indexOf(document.activeElement as HTMLElement);
+  focus(rows[now < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, now + 10 * step))]);
+}
+
 function act(what: PadAction, hooks: PadNavHooks) {
+  if (turning && document.activeElement === turning.el) {
+    turn(what);
+    return;
+  }
   switch (what) {
     case "up":
     case "down":
@@ -126,6 +182,7 @@ function act(what: PadAction, hooks: PadNavHooks) {
     case "prev":
     case "next":
       if (document.querySelector("dialog[open]") === null) hooks.page(what === "next" ? 1 : -1);
+      else leap(what === "next" ? 1 : -1);
       break;
   }
 }

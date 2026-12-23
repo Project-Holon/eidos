@@ -12,7 +12,9 @@
     openFolder,
     removeRom,
     romLibrary,
+    saveEditorOn,
     saveSettings,
+    setSaveEditor,
     type Overview,
     type RomView,
   } from "../lib/backend";
@@ -33,6 +35,8 @@
   autoUpdate().then((on) => (auto = on));
   let pre = $state(false);
   preReleases().then((on) => (pre = on));
+  let editor = $state(false);
+  saveEditorOn().then((on) => (editor = on));
   let roms = $state<RomView[]>([]);
   let adding = $state(false);
   let dropping = $state(false);
@@ -148,8 +152,8 @@
   </header>
 
   <div class="sec-appearance">
-    <h2 class="section-label">Appearance</h2>
-    <div class="window block">
+    <h2 class="section-label">General</h2>
+    <div class="window block general">
       <label class="theme-picker">
         <span class="muted">Theme</span>
         <select
@@ -161,6 +165,18 @@
         >
           {#each LAUNCHER_THEMES as [value, label]}<option {value}>{label}</option>{/each}
         </select>
+      </label>
+      <label class="inline check">
+        <input
+          type="checkbox"
+          bind:checked={editor}
+          onchange={() =>
+            setSaveEditor(editor).catch((e) => {
+              editor = !editor;
+              toast(message(e), true);
+            })}
+        />
+        Save editor
       </label>
     </div>
   </div>
@@ -309,6 +325,12 @@
     gap: 1rem;
     --pad-x: 1.2rem;
     padding: 1.1rem var(--pad-x);
+  }
+  .general {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.8rem 2rem;
   }
   .title {
     font-weight: 600;

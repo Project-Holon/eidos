@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
   import { toast } from "morphe/menu.svelte";
   import {
     gamesOf,
@@ -26,8 +27,10 @@
   import Versions from "./pages/Versions.svelte";
   import Mods from "./pages/Mods.svelte";
   import Settings from "./pages/Settings.svelte";
+  import Editor from "./pages/Editor.svelte";
+  import { closeEditor, editor, leaveEditor, openEditor, save as saveEdits, unsaved } from "./lib/editor.svelte";
 
-  type Page = "home" | "profiles" | "versions" | "mods" | "settings";
+  type Page = "home" | "profiles" | "versions" | "mods" | "settings" | "editor";
   const PAGES: [Page, string, string][] = [
     ["home", "Play", "play"],
     ["profiles", "Profiles", "profiles"],
@@ -86,6 +89,15 @@
 
   async function join() {
     if (!inviteCode) return;
+    // the game about to start may write the save the editor has open
+    if (editor.view && editor.profile === inviteProfile) {
+      inviteDialog?.close();
+      leaveEditor(() => {
+        page = "home";
+        inviteDialog?.showModal();
+      });
+      return;
+    }
     try {
       await play(inviteProfile, inviteCode);
       inviteDialog?.close();
@@ -93,6 +105,43 @@
     } catch (e) {
       toast(message(e), true);
     }
+  }
+
+  // The save editor (Settings, off until turned on) takes the page's place.
+  // Every way out of it asks about changes that are not saved.
+  function goTo(p: Page) {
+    if (page === "editor" && p !== "editor") leaveEditor(() => (page = p));
+    else page = p;
+  }
+
+  async function edit(slot: number) {
+    try {
+      await openEditor(selected, slot);
+      page = "editor";
+    } catch (e) {
+      toast(message(e), true);
+    }
+  }
+
+  let leaveDialog = $state<HTMLDialogElement>();
+  let leavingNow = $state(false);
+  $effect(() => {
+    if (editor.leaving && !leaveDialog?.open) leaveDialog?.showModal();
+  });
+
+  function leave() {
+    const go = editor.leaving;
+    leaveDialog?.close();
+    closeEditor();
+    go?.();
+  }
+
+  async function saveAndLeave() {
+    leavingNow = true;
+    const done = await saveEdits();
+    leavingNow = false;
+    if (done) leave();
+    else leaveDialog?.close();
   }
 
   // The saves of a plain eidos from before the game profiles: imported
@@ -139,11 +188,19 @@
     const stopNav = startPadNav({
       page: (step) => {
         const ids = shownPages.map(([id]) => id);
-        page = ids[(ids.indexOf(page) + step + ids.length) % ids.length];
+        const now = ids.indexOf(page === "editor" ? "home" : page);
+        goTo(ids[(now + step + ids.length) % ids.length]);
       },
-      back: () => (page = "home"),
+      back: () => goTo("home"),
+    });
+    // closing the window asks too
+    const stopClose = getCurrentWindow().onCloseRequested((e) => {
+      if (!unsaved()) return;
+      e.preventDefault();
+      leaveEditor(() => void getCurrentWindow().destroy());
     });
     return () => {
+      stopClose.then((stop) => stop());
       stops.forEach((s) => s.then((stop) => stop()));
       stopNav();
     };
@@ -180,6 +237,13 @@
   // The switch always selects the profile; Play asks for the ROM when that
   // game has none yet (needRom).
   function pickGame(g: Game) {
+    if (page === "editor" && PROFILE_OF[g] !== editor.profile) {
+      leaveEditor(() => {
+        page = "home";
+        select(PROFILE_OF[g]);
+      });
+      return;
+    }
     select(PROFILE_OF[g]);
   }
 
@@ -207,7 +271,7 @@
       <h1 class="brand">eidos</h1>
       <div class="links">
         {#each shownPages as [id, label, icon]}
-          <button class="row-item" aria-current={page === id} onclick={() => (page = id)}>
+          <button class="row-item" aria-current={page === id || (page === "editor" && id === "home")} onclick={() => goTo(id)}>
             <Icon name={icon} />
             <span>{label}</span>
           </button>
@@ -238,7 +302,9 @@
       {#if !ov}
         <div aria-busy="true"></div>
       {:else if page === "home"}
-        <Home {ov} {selected} {current} onSelect={select} onRefresh={refresh} onGoto={(p: Page) => (page = p)} onNeedRom={needRom} />
+        <Home {ov} {selected} {current} onSelect={select} onRefresh={refresh} onGoto={goTo} onNeedRom={needRom} onEdit={edit} />
+      {:else if page === "editor"}
+        <Editor onDone={() => (page = "home")} />
       {:else if page === "profiles"}
         <Profiles {ov} {selected} onSelect={select} onRefresh={refresh} />
       {:else if page === "versions"}
@@ -287,6 +353,16 @@
   <div class="buttons">
     <button class="quiet" onclick={() => askDialog?.close()}>Not now</button>
     <button class="primary" onclick={addRom}>Go to ROMs</button>
+  </div>
+</dialog>
+
+<dialog bind:this={leaveDialog} class="modal" onclose={() => (editor.leaving = null)}>
+  <h2>Save your changes?</h2>
+  <p class="muted">Save {editor.slot} has unsaved changes.</p>
+  <div class="buttons">
+    <button class="quiet" onclick={() => leaveDialog?.close()}>Keep editing</button>
+    <button class="danger" disabled={leavingNow} onclick={leave}>Discard</button>
+    <button class="primary" disabled={leavingNow} onclick={saveAndLeave}>Save</button>
   </div>
 </dialog>
 

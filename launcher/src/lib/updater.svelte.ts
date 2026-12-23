@@ -11,6 +11,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { editor } from "./editor.svelte";
 
 const AUTO_KEY = "eidos-launcher.auto-update";
 const FAIL_KEY = "eidos-launcher.update-failures";
@@ -153,6 +154,12 @@ export async function checkForUpdate(manual = false): Promise<void> {
   const f = readFailures();
   if (!manual && f && f.version === update.version && f.count >= 2 && Date.now() - f.at < RETRY_AFTER_MS) {
     updates.state = { kind: "failed", message: `Update to ${update.version} failed twice. Try again in Settings.` };
+    return;
+  }
+  // the installer closes the launcher: not over an open save, the next
+  // launch updates
+  if (!manual && editor.view) {
+    updates.state = { kind: "idle" };
     return;
   }
   await install(update);

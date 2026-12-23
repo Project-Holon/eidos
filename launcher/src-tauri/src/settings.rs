@@ -30,6 +30,8 @@ pub struct Settings {
     /// Whether test builds (GitHub pre-releases) are listed with the
     /// releases.  Off: the launcher never shows or offers them.
     pub pre_releases: bool,
+    /// Whether a save on the Home page can be edited (save_edit.rs).
+    pub save_editor: bool,
     /// The Black and White ROMs of launchers before the library: read once
     /// into `roms` (`take_old_roms`), then no longer written.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -48,6 +50,7 @@ impl Default for Settings {
             roms: Vec::new(),
             auto_update: true,
             pre_releases: false,
+            save_editor: false,
             rom_black: None,
             rom_white: None,
         }

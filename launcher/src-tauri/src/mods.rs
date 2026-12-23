@@ -102,7 +102,7 @@ pub struct PackageInfo {
 /// bw_mod_lang_code), for a profile's language: "fr", "de", "it" or "es";
 /// anything else is "en" (eidos plays a Japanese cartridge's text as
 /// English for now).
-fn lang_code(language: &str) -> &'static str {
+pub fn lang_code(language: &str) -> &'static str {
     match language {
         "fr" => "fr",
         "de" => "de",

@@ -324,6 +324,218 @@ export const removeRom = (path: string) => invoke<RomView[]>("remove_rom", { pat
 export const locateRom = (path: string, to: string) => invoke<RomView[]>("locate_rom", { path, to });
 export const takePendingJoin = () => invoke<string | null>("take_pending_join");
 
+// The save editor (src-tauri/src/save_edit.rs).  The backend holds the open
+// save and its rules; the page sends one change at a time and shows what
+// comes back.
+export type Place =
+  | { kind: "party" | "battle" | "daycare"; index: number }
+  | { kind: "box"; number: number; index: number };
+export type EditSlot = {
+  species: number;
+  form: number;
+  female: boolean;
+  egg: boolean;
+  shiny: boolean;
+  bad: boolean;
+  name: string;
+  level: number;
+};
+export type EditView = {
+  dirty: boolean;
+  game: "black" | "white";
+  trainer: {
+    name: string;
+    female: boolean;
+    id: number;
+    secret: number;
+    money: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+    /** One bit per badge. */
+    badges: number;
+    /** How many Pokemon have this trainer as their Original Trainer. */
+    own: number;
+  };
+  party: (EditSlot | null)[];
+  boxes: { name: string; slots: (EditSlot | null)[] }[];
+  battle: (EditSlot | null)[];
+  battleLocked: boolean;
+  daycare: (EditSlot | null)[];
+  bag: { pocket: number; room: number; rows: { item: number; name: string; count: number }[] }[];
+};
+export type EditDate = { year: number; month: number; day: number };
+export type EditMon = {
+  bad: boolean;
+  species: number;
+  speciesName: string;
+  /** False: a species of a mod that is off. */
+  known: boolean;
+  form: number;
+  forms: string[];
+  nickname: string;
+  nicknamed: boolean;
+  egg: boolean;
+  /** 0 male, 1 female, 2 none. */
+  gender: number;
+  genders: number[];
+  shiny: boolean;
+  level: number;
+  exp: number;
+  levelExp: [number, number];
+  nature: number;
+  ability: number;
+  abilityName: string;
+  abilitySlot: number | null;
+  abilities: { slot: number; id: number; name: string }[];
+  item: number;
+  itemName: string;
+  friendship: number;
+  ball: number;
+  moves: { id: number; name: string; pp: number; maxPp: number; ups: number }[];
+  /** HP, Attack, Defense, Speed, Special Attack, Special Defense. */
+  ivs: number[];
+  evs: number[];
+  stats: number[];
+  otName: string;
+  otId: number;
+  otSecret: number;
+  otFemale: boolean;
+  metPlace: number;
+  metPlaceName: string;
+  metDate: EditDate | null;
+  metLevel: number;
+  eggPlace: number;
+  eggPlaceName: string;
+  eggDate: EditDate | null;
+};
+export type Named = { id: number; name: string };
+export type EditLists = {
+  species: Named[];
+  items: { id: number; name: string; pocket: number }[];
+  moves: { id: number; name: string; pp: number }[];
+  abilities: Named[];
+  /** The stats a nature raises and lowers, as numbers of the stat arrays; the same: neither. */
+  natures: { id: number; name: string; up: number; down: number }[];
+  balls: { id: number; item: number; name: string }[];
+  places: Named[];
+  /** The player characters' names in the ROM's language, the boy's first. */
+  players: [string, string];
+};
+export type EditDex = { national: boolean; species: { id: number; name: string; seen: boolean; caught: boolean }[] };
+export type EditDexDetail = {
+  id: number;
+  name: string;
+  caught: boolean;
+  /** Male (or no gender), female, shiny male, shiny female. */
+  seen: boolean[];
+  genders: number[];
+  forms: { form: number; name: string; seen: boolean; shiny: boolean }[];
+  languages: number[] | null;
+};
+export type MonSet = Partial<{
+  species: number;
+  form: number;
+  nickname: string;
+  egg: boolean;
+  gender: number;
+  shiny: boolean;
+  level: number;
+  exp: number;
+  nature: number;
+  ability: number;
+  abilitySlot: number;
+  item: number;
+  friendship: number;
+  ball: number;
+  move: { slot: number; id?: number; pp?: number; ups?: number };
+  ivs: number[];
+  evs: number[];
+  otName: string;
+  otId: number;
+  otSecret: number;
+  otFemale: boolean;
+  metPlace: number;
+  metDate: EditDate;
+  metLevel: number;
+  eggPlace: number;
+  eggDate: EditDate;
+  noEggMet: boolean;
+}>;
+export type TrainerSet = Partial<{
+  name: string;
+  female: boolean;
+  id: number;
+  secret: number;
+  money: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+  badges: number;
+  follow: boolean;
+}>;
+export type DexSet = Partial<{
+  seen: boolean;
+  caught: boolean;
+  row: [number, boolean];
+  form: [number, boolean, boolean];
+  language: [number, boolean];
+}>;
+export type EditChange =
+  | { do: "trainer"; set: TrainerSet }
+  | { do: "mon"; at: Place; set: MonSet }
+  | { do: "add"; at: Place; species: number; level: number }
+  | { do: "remove"; at: Place }
+  | { do: "move"; from: Place; to: Place }
+  | { do: "item"; item: number; count: number }
+  | { do: "dex"; species: number; set: DexSet }
+  | { do: "dexAll"; caught: boolean }
+  | { do: "dexNone" }
+  | { do: "national"; on: boolean };
+
+export const saveEditorOn = () => invoke<boolean>("get_save_editor");
+export const setSaveEditor = (on: boolean) => invoke<void>("set_save_editor", { on });
+export const editOpen = (profile: string, slot: number) =>
+  invoke<{ view: EditView; lists: EditLists }>("edit_open", {
+    profile,
+    slot,
+    clock: -new Date().getTimezoneOffset(),
+  });
+export const editChange = (change: EditChange) => invoke<EditView>("edit_change", { change });
+export const editMon = (at: Place) => invoke<EditMon | null>("edit_mon", { at });
+export const editDex = () => invoke<EditDex>("edit_dex");
+export const editDexDetail = (species: number) => invoke<EditDexDetail>("edit_dex_detail", { species });
+export const editSave = () => invoke<EditView>("edit_save");
+export const editClose = () => invoke<void>("edit_close");
+
+/// A picture of the open save's game: its ROM and its mods.
+export type EditArt = {
+  kind: "icon" | "front" | "item";
+  id: number;
+  form?: number;
+  female?: boolean;
+  shiny?: boolean;
+  egg?: boolean;
+};
+let editPictures = new Map<string, Promise<string | null>>();
+export function editArt(a: EditArt): Promise<string | null> {
+  const args = { kind: a.kind, id: a.id, form: a.form ?? 0, female: !!a.female, shiny: !!a.shiny, egg: !!a.egg };
+  const key = JSON.stringify(args);
+  let p = editPictures.get(key);
+  if (!p) {
+    p = invoke<number[] | null>("edit_art", args)
+      .then((b) => (b ? URL.createObjectURL(new Blob([new Uint8Array(b)], { type: "image/png" })) : null))
+      .catch(() => null);
+    editPictures.set(key, p);
+  }
+  return p;
+}
+/// Another save can have other mods: its pictures are drawn anew.
+export function forgetEditArt() {
+  for (const p of editPictures.values()) p.then((url) => url && URL.revokeObjectURL(url));
+  editPictures = new Map();
+}
+
 /** The text of a failed command. */
 export const message = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 

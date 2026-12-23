@@ -9,6 +9,7 @@
 
 mod catalog;
 mod datamove;
+mod gamedata;
 mod ghdownload;
 mod launch;
 mod layout;
@@ -19,6 +20,7 @@ mod pad;
 mod profile;
 mod remote;
 mod rom;
+mod save_edit;
 mod saves;
 mod settings;
 mod versions;
@@ -41,6 +43,8 @@ struct App {
     running: Arc<Mutex<HashMap<String, u32>>>,
     /// An invite link that arrived before the page asked for it.
     pending_join: Mutex<Option<String>>,
+    /// The save open in the editor, and its profile.
+    editor: Mutex<Option<(String, save_edit::Session)>>,
 }
 
 impl App {
@@ -669,6 +673,129 @@ fn set_current_save(app: State<App>, profile: String, slot: u32) -> R<()> {
     saves::set_current(&profile_dir(&app, &profile)?.join("saves"), slot)
 }
 
+/// Whether saves can be edited (Settings, off until turned on).
+#[tauri::command]
+fn get_save_editor(app: State<App>) -> bool {
+    app.settings().save_editor
+}
+
+#[tauri::command]
+fn set_save_editor(app: State<App>, on: bool) -> R<()> {
+    let mut s = app.settings.lock().unwrap();
+    s.save_editor = on;
+    s.save(&app.layout.settings_file())
+        .map_err(|e| format!("Could not save the settings: {e}"))
+}
+
+#[derive(Serialize)]
+struct EditOpen {
+    view: save_edit::View,
+    lists: gamedata::Lists,
+}
+
+/// The game data a profile plays with: its ROM and its enabled mods.
+fn game_data(app: &App, p: &profile::Profile) -> R<gamedata::GameData> {
+    let code = rom::code_for(&p.game, &p.language).ok_or("eidos does not play that language yet.")?;
+    let roms = app.settings().roms;
+    let entry = rom::with_code(&roms, &code).ok_or_else(|| {
+        format!("The save editor requires a ROM of {}. Add one in Settings > ROMs.", rom::describe(&code))
+    })?;
+    let dir = app.layout.profile(&p.name);
+    let game = if p.game == "white" { "white" } else { "black" };
+    let layers = gamedata::layers(&dir, &dir.join("saves"), game);
+    gamedata::GameData::open(&entry.path, layers, mods::lang_code(&p.language))
+}
+
+/// Opens a save in the editor (save_edit.rs). Nothing is written until
+/// `edit_save`. `clock` is the player's time zone, in minutes ahead of UTC.
+#[tauri::command]
+async fn edit_open(app: State<'_, App>, profile: String, slot: u32, clock: i32) -> R<EditOpen> {
+    if !app.settings().save_editor {
+        return Err("The save editor is disabled. Enable it in Settings.".into());
+    }
+    app.refuse_if_running(&profile)?;
+    let p = profile::get(&app.layout, &profile)?;
+    let saves = app.layout.profile(&profile).join("saves");
+    if !saves::list(&saves).iter().any(|s| s.slot == slot) {
+        return Err(format!("Slot {slot} has no save."));
+    }
+    let data = Arc::new(game_data(&app, &p)?);
+    let mut session = save_edit::Session::open(&saves, &saves::slot_path(&saves, slot), data)?;
+    session.set_clock(clock);
+    let out = EditOpen { view: session.view(), lists: session.data.lists() };
+    *app.editor.lock().unwrap() = Some((profile, session));
+    Ok(out)
+}
+
+/// Runs something on the open save.
+fn with_editor<T>(app: &App, f: impl FnOnce(&mut save_edit::Session) -> R<T>) -> R<T> {
+    let mut e = app.editor.lock().unwrap();
+    f(&mut e.as_mut().ok_or("No save is open in the editor.")?.1)
+}
+
+/// Makes one change in memory and returns the save as it is then.
+#[tauri::command]
+async fn edit_change(app: State<'_, App>, change: save_edit::Change) -> R<save_edit::View> {
+    with_editor(&app, |s| {
+        s.change(&change)?;
+        Ok(s.view())
+    })
+}
+
+#[tauri::command]
+async fn edit_mon(app: State<'_, App>, at: save_edit::Place) -> R<Option<save_edit::MonView>> {
+    with_editor(&app, |s| s.mon_view(at))
+}
+
+#[tauri::command]
+async fn edit_dex(app: State<'_, App>) -> R<save_edit::DexView> {
+    with_editor(&app, |s| Ok(s.dex()))
+}
+
+#[tauri::command]
+async fn edit_dex_detail(app: State<'_, App>, species: u16) -> R<save_edit::DexDetail> {
+    with_editor(&app, |s| s.dex_detail(species))
+}
+
+/// Writes the edits: a backup first, then the save. The game must not run
+/// with the profile.
+#[tauri::command]
+async fn edit_save(app: State<'_, App>) -> R<save_edit::View> {
+    let profile = app.editor.lock().unwrap().as_ref().map(|e| e.0.clone());
+    app.refuse_if_running(&profile.unwrap_or_default())?;
+    with_editor(&app, |s| {
+        s.save()?;
+        Ok(s.view())
+    })
+}
+
+/// Closes the save; edits not saved are gone (the page asks first).
+#[tauri::command]
+fn edit_close(app: State<App>) {
+    *app.editor.lock().unwrap() = None;
+}
+
+/// A picture of the open save's game data: `icon` and `front` of a species,
+/// `item` of an item. None when the ROM and the mods have none.
+#[tauri::command]
+async fn edit_art(
+    app: State<'_, App>,
+    kind: String,
+    id: u16,
+    form: u8,
+    female: bool,
+    shiny: bool,
+    egg: bool,
+) -> R<Option<Vec<u8>>> {
+    let data = with_editor(&app, |s| Ok(s.data.clone()))?;
+    let img = match kind.as_str() {
+        "icon" => data.icon(id, form, female, egg),
+        "front" => data.front(id, form, female, shiny, egg).map(|i| square_crop(&i)),
+        _ => data.item_icon(id).map(|i| centre(&i)),
+    };
+    Ok(img.filter(|i| i.width > 0).map(|i| nds::image::encode_png(&i)))
+}
+
 /// A species' battle sprite from a ROM of the game, cut to the square
 /// around the Pokemon so it fills the card's frame. None without a ROM.
 #[tauri::command]
@@ -1028,6 +1155,7 @@ pub fn run() {
                 settings: Mutex::new(settings),
                 running: Arc::new(Mutex::new(HashMap::new())),
                 pending_join: Mutex::new(None),
+                editor: Mutex::new(None),
             });
             // Game controllers move the page's focus (#31).
             #[cfg(desktop)]
@@ -1060,6 +1188,16 @@ pub fn run() {
             cover_art,
             saves,
             set_current_save,
+            get_save_editor,
+            set_save_editor,
+            edit_open,
+            edit_change,
+            edit_mon,
+            edit_dex,
+            edit_dex_detail,
+            edit_save,
+            edit_close,
+            edit_art,
             species_art,
             item_art,
             badge_art,

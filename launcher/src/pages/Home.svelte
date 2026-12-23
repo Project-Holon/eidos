@@ -13,6 +13,7 @@
     speciesArt,
     badgeArt,
     playerArt,
+    saveEditorOn,
     type BadgeArt,
     type Save,
     listRemote,
@@ -43,6 +44,7 @@
     onRefresh,
     onGoto,
     onNeedRom,
+    onEdit,
   }: {
     ov: Overview;
     selected: string;
@@ -51,6 +53,7 @@
     onRefresh: () => void;
     onGoto: (page: "versions" | "profiles") => void;
     onNeedRom: (game: "black" | "white") => void;
+    onEdit: (slot: number) => void;
   } = $props();
 
   let error = $state<string | null>(null);
@@ -199,6 +202,14 @@
       },
     };
   }
+
+  // The save editor, when Settings has it on: the chosen save's Edit button.
+  let canEdit = $state(false);
+  onMount(() => {
+    saveEditorOn()
+      .then((on) => (canEdit = on))
+      .catch(() => {});
+  });
 
   async function chooseSave(s: Save) {
     if (s.current) return;
@@ -371,6 +382,7 @@
           <p class="faint small">No saves yet.</p>
         {/if}
         {#each shown as s (s.slot)}
+          <div class="card">
           <button
             class="save"
             class:current={s.current}
@@ -409,9 +421,13 @@
                 {#each Array(8) as _, i}<i class:on={((s.badgeBits >> i) & 1) === 1}></i>{/each}
               </span>
             {/if}
-            <span class="where faint small">{s.place || "Unknown location"} · {ago(s.saved)}</span>
+            <span class="where faint small" class:beside={canEdit && s.current}>{s.place || "Unknown location"} · {ago(s.saved)}</span>
             </span>
           </button>
+          {#if canEdit && s.current}
+            <button class="edit" disabled={running} aria-label="Edit save {s.slot}" onclick={() => onEdit(s.slot)}><Icon name="edit" size={14} />Edit</button>
+          {/if}
+          </div>
         {/each}
       </div>
     <footer>
@@ -630,6 +646,24 @@
     margin-top: auto;
     padding-top: 0.75rem;
     border-top: 2px solid var(--panel-3);
+  }
+  .card {
+    position: relative;
+    display: grid;
+    min-width: 0;
+  }
+  /* on the save's last line, at its right end */
+  .edit {
+    position: absolute;
+    right: 0.7rem;
+    bottom: 0.55rem;
+    padding: 0.1rem 0.6rem;
+    font-size: 0.85rem;
+  }
+  .where.beside {
+    padding-right: 4.6rem;
+    min-height: 1.5rem;
+    align-content: end;
   }
   /* the player's picture down the left, the save's facts beside it */
   .save {

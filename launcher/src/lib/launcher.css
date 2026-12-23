@@ -54,6 +54,12 @@ select:hover:not(:disabled) {
   border-color: var(--accent);
 }
 
+/* A number being changed with a controller (padnav.ts) */
+input[data-turning] {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 18%, var(--bg));
+}
+
 input[type="checkbox"] {
   accent-color: var(--accent);
   width: 1rem;

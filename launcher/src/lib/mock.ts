@@ -87,6 +87,7 @@ const answers: Record<string, unknown> = {
 };
 
 let next = 1;
+let saveEditor = false;
 
 export function installMock() {
   const w = window as unknown as Record<string, unknown>;
@@ -141,6 +142,17 @@ export function installMock() {
         const r = await fetch(`/mock/${n}.png`).catch(() => null);
         if (!r || !r.ok) return null;
         return Array.from(new Uint8Array(await r.arrayBuffer()));
+      }
+      if (cmd === "get_save_editor") return saveEditor;
+      if (cmd === "set_save_editor") return void (saveEditor = !!args?.on);
+      // The save editor's real backend on a copy of a save: the test
+      // preview_server (src-tauri/src/save_edit_tests.rs) on port 1431.
+      if (cmd.startsWith("edit_")) {
+        const r = await fetch("http://127.0.0.1:1431/", { method: "POST", body: JSON.stringify({ cmd, args }) }).catch(() => null);
+        if (!r) throw "The save editor's preview server is not running.";
+        const a = await r.json();
+        if ("err" in a) throw a.err;
+        return a.ok;
       }
       if (cmd.startsWith("plugin:updater|")) return null;
       if (cmd in answers) return structuredClone(answers[cmd]);

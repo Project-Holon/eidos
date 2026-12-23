@@ -28,6 +28,25 @@ shared Rust code come from morphe (tag `v0.1.0`).
   with none set the page says "No index yet."
 - Settings: theme, the releases repository, a GitHub token (only for a
   private repository), a local build folder and the mods index address.
+  "Save editor" (off by default) puts an Edit button on each save.
+
+## Save editor
+
+`src-tauri/src/save_edit.rs` reads and writes the save, `gamedata.rs` reads
+the names, pictures and limits from the profile's ROM and enabled mods, and
+`src/pages/Editor.svelte` shows them: Trainer, Pokémon (party and Boxes), Bag
+and Pokédex. Data the save cannot hold (added species, added TMs) is in the
+mods' own files beside it, and those are edited too.
+
+- Edits stay in memory until Save. The launcher refuses to open or write a
+  save while a game it started runs with that profile. It does not know of a
+  game started another way.
+- The first Save after opening copies the save and the mods' files of that
+  slot to `saves/backups/<date time> <slot>/`.
+- The new files are written beside the old ones, read back, and only then
+  put in their place. If that fails, the old files go back.
+- A save the game would not accept is refused: a value out of range, a party
+  with only Eggs, or a file that changed since it was opened.
 
 ## Controller and keyboard
 
