@@ -275,8 +275,13 @@ The left column:
 
 - the place: its name and number, Prev and Next, Mark checked, a count of
   the rows checked;
-- the place list: All, Trainers, Wild, To check and Changed; type to search
-  (Esc clears); a green dot is a row checked, a blue one a row changed;
+- the place list: All, Trainers, Story, Legendary, Wild, To check, Changed and
+  Loser hidden; type to search (Esc clears); a green dot is a row checked, a
+  blue one a row changed;
+- Loser hidden: the places where the map hides the trainer who comes back
+  after losing (`k_loser_hidden`, found with `BMAP_SIGHT`).  The command
+  camera's view shows the trainer there (Trainers on); Mark loser fixed takes
+  the place off the list (`loser_fixed.txt` beside the spot file);
 - the map from above: the walk grid (floor, walls, water, encounter tiles),
   the trainer and its sight line, the wild area, the safe area, the player
   and their facing, the two Pokemon, the two cameras and the camera space;

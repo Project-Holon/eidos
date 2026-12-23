@@ -190,8 +190,8 @@ typedef struct View3d {
     float eye[3], at[3], fsin, fcos;
 } View3d;
 
-enum { F_ALL, F_TRAINERS, F_STORY, F_LEGEND, F_WILD, F_TODO, F_CHANGED, F_COUNT };
-static const char *k_filters[F_COUNT] = { "All", "Trainers", "Story", "Legendary", "Wild", "To check", "Changed" };
+enum { F_ALL, F_TRAINERS, F_STORY, F_LEGEND, F_WILD, F_TODO, F_CHANGED, F_LOSER, F_COUNT };
+static const char *k_filters[F_COUNT] = { "All", "Trainers", "Story", "Legendary", "Wild", "To check", "Changed", "Loser hidden" };
 
 typedef struct App {
     SDL_Window *win, *glwin;
@@ -451,6 +451,86 @@ static int by_story(const void *a, const void *b)
     return ra != rb ? (ra < rb ? -1 : 1) : (ia < ib ? -1 : ia > ib);
 }
 
+/* The places where the map hides the trainer who comes back after losing (the shot that ends the fight: eye 7.50 6.63
+ * 16.91, the trainer at x 4.24): found with the game's BMAP_SIGHT switch over every trainer and looked at in won
+ * fights, 2026-12-23.  A place marked fixed leaves the "Loser hidden" list; those are kept in loser_fixed.txt beside
+ * the spot file. */
+static const char *const k_loser_hidden[] = {
+    /* not to be seen */
+    "T387.2", "T355.2", "T201.3", "T383.2", "T383.1", "T370.5", "T341.0", "T340.0", "T340.1", "T340.2", "T153.1", "T153.2",
+    "T0.r7", "T155.9", "T155.12",
+    /* mostly or partly hidden */
+    "T197.5b", "T339.0", "T339.2", "T153.6", "T341.1", "T201.0", "T383.0",
+};
+#define N_LOSER ((int)(sizeof k_loser_hidden / sizeof k_loser_hidden[0]))
+static u8 g_loser_fixed[sizeof k_loser_hidden / sizeof k_loser_hidden[0]];
+
+static void loser_path(char *out, size_t n)
+{
+    const char *u = bmap_spots_user_path(), *slash = strrchr(u, '/'), *bs = strrchr(u, '\\');
+
+    slash = bs != NULL && (slash == NULL || bs > slash) ? bs : slash;
+    snprintf(out, n, "%.*sloser_fixed.txt", slash != NULL ? (int)(slash - u) + 1 : 0, u);
+}
+
+/* The place's number in the list, -1 when it is not on it. */
+static int loser_index(const char *id)
+{
+    int i;
+
+    for (i = 0; i < N_LOSER; i++) {
+        if (strcmp(k_loser_hidden[i], id) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void loser_read(void)
+{
+    char path[1024], line[64];
+    FILE *f;
+
+    loser_path(path, sizeof path);
+    f = fopen(path, "r");
+    if (f == NULL) {
+        return;
+    }
+    while (fgets(line, sizeof line, f) != NULL) {
+        int i;
+
+        line[strcspn(line, "\r\n")] = '\0';
+        i = loser_index(line);
+        if (i >= 0) {
+            g_loser_fixed[i] = 1;
+        }
+    }
+    fclose(f);
+}
+
+/* The place's mark turned and the marks written. */
+static void loser_mark(int k)
+{
+    char path[1024];
+    FILE *f;
+    int i;
+
+    g_loser_fixed[k] = !g_loser_fixed[k];
+    loser_path(path, sizeof path);
+    f = fopen(path, "w");
+    if (f == NULL) {
+        say("Could not save to %s", path);
+        return;
+    }
+    for (i = 0; i < N_LOSER; i++) {
+        if (g_loser_fixed[i]) {
+            fprintf(f, "%s\n", k_loser_hidden[i]);
+        }
+    }
+    fclose(f);
+    say(g_loser_fixed[k] ? "Loser marked fixed" : "Loser marked hidden");
+}
+
 static void refilter(void)
 {
     int n = bmap_spots_count(), i;
@@ -471,6 +551,7 @@ static void refilter(void)
         case F_STORY: keep = strstr(r->label, "(story)") != NULL; break;
         case F_WILD: keep = r->kind == 'A'; break;
         case F_TODO: keep = !r->ok; break;
+        case F_LOSER: k = loser_index(r->id); keep = k >= 0 && !g_loser_fixed[k]; break;
         case F_CHANGED:
             /* any of its views changed, or a view added */
             keep = bmap_spots_view_count(i) > 1;
@@ -3527,6 +3608,18 @@ static void draw_top(int LW, int IW)
             save_now();
             refilter();
         }
+        {
+            const int k = loser_index(b->id);
+
+            if (k >= 0) {
+                rx -= chip_w("Mark loser fixed") + U(8);
+                if (button(rx, U(15), chip_w("Mark loser fixed"), U(30), g_loser_fixed[k] ? "Loser fixed" : "Mark loser fixed",
+                           g_loser_fixed[k])) {
+                    loser_mark(k);
+                    refilter();
+                }
+            }
+        }
     }
     /* the Progress sheet: every place in story order, checked out of all */
     rx -= chip_w("Progress") + U(8);
@@ -3657,6 +3750,10 @@ static void draw_places(int x0, int y0, int w0, int h0)
             if (chip(fx, y, k_filters[i], A.filter == i)) {
                 A.filter = i;
                 A.scroll = 0;
+                if (i == F_LOSER && !A.show_tr) {
+                    A.show_tr = 1;          /* (the command camera's view shows where the loser stands) */
+                    A.battle[0].dirty = A.battle[1].dirty = 1;
+                }
                 refilter();
             }
             fx += bw + U(6);
@@ -5911,6 +6008,7 @@ int main(int argc, char **argv)
             A.standin_h = wh;
         }
     }
+    loser_read();
     refilter();
     last_place_read();
     if (place == NULL && g_last_place[0] != '\0') {
