@@ -108,6 +108,7 @@ extern void  ov010_FLDMMDL_UpdateDraw(void *mmdl) WEAK;
 extern void  ov010_FLDMMDL_OnMoveBitMovePause(void *mmdl) WEAK;
 extern void  ov010_FLDMMDL_SetMoveBitAttrEffectOff(void *mmdl, int flag) WEAK;
 extern void  ov010_FLDMMDL_InitGridPosition(void *mmdl, u32 x, u32 y, u32 z, u16 dir) WEAK;
+extern int   ov010_FLDMMDL_MOVE_UpdateHeight(void *mmdl) WEAK;
 extern void *ov021_FIELDMAP_GetMmdlSys(void *fieldMap) WEAK;
 extern u16   ov021_FIELDMAP_GetZoneId(void *fieldMap) WEAK;
 extern int   ov021_FIELDMAP_IsReady(void *fieldMap) WEAK;
@@ -465,6 +466,16 @@ static struct { int obj, row, event, own; } g_early[16];        /* there already
 static struct { int row, on; } g_once[64];                      /* rows done in this zone */
 static int g_nearly, g_nonce;
 static int g_fly[8], g_nfly;
+
+/* A character on a tile, at the height of the ground there.  (The game places it at the height it is given and
+ * finds the ground when it next steps: off the DS screen, where nobody sees it wait.) */
+static void put_on(void *m, u32 x, u32 z, u16 dir)
+{
+    ov010_FLDMMDL_InitGridPosition(m, x, (u32)GridY(m), z, dir);
+    if (ov010_FLDMMDL_MOVE_UpdateHeight != NULL) {
+        (void)ov010_FLDMMDL_MOVE_UpdateHeight(m);
+    }
+}
 
 static Walk *walk_of(int obj)
 {
@@ -867,7 +878,7 @@ static int do_add(SceneVm *vm, int op, int file, int off, u8 *ops)
         return answer;
     }
     if (h != NULL) {
-        ov010_FLDMMDL_InitGridPosition(m, (u32)h->sx, (u32)GridY(m), (u32)h->sz, ov010_FLDMMDL_GetDirDisp(m));
+        put_on(m, (u32)h->sx, (u32)h->sz, ov010_FLDMMDL_GetDirDisp(m));
     }
     if (f != NULL && g_nfly < 8) {
         ov010_FLDMMDL_SetStatusBitVanish(m, 1);
@@ -924,7 +935,7 @@ static int do_add(SceneVm *vm, int op, int file, int off, u8 *ops)
             }
         }
         w->dir = op == OP_ADD ? a[2] : ov010_FLDMMDL_GetDirDisp(m);
-        ov010_FLDMMDL_InitGridPosition(m, (u32)sx, (u32)GridY(m), (u32)sz, (u16)w->dir);
+        put_on(m, (u32)sx, (u32)sz, (u16)w->dir);
         add_way(w, e, t);
         trace("%d walks in from %d,%d: %d steps", obj, sx, sz, w->n, 0);
     }
@@ -997,9 +1008,16 @@ static int do_place(SceneVm *vm, int file, int off, u8 *ops)
     r = row_of('i', file, off, obj, ANYWHERE, 0);
     if (r != NULL && r->npts > 1) {
         Vec pos;
-        int n, best = 0, k, x, z;
+        int n, best = 0, k, x, z, dx, dz;
 
         answer = run_own(vm, OP_PLACE, ops);
+        /* the script may place it by the player's tile (Bianca in Nimbasa City comes along the player's row): the
+         * way ends where the script has put it, whatever tile the way was drawn for */
+        if (ov010_FLDMMDL_MOVE_UpdateHeight != NULL) {
+            (void)ov010_FLDMMDL_MOVE_UpdateHeight(m);
+        }
+        dx = GridX(m) - r->pts[r->npts - 1][0];
+        dz = GridZ(m) - r->pts[r->npts - 1][1];
         w = walk_new(obj, 'i');
         if (w == NULL) {
             return answer;
@@ -1007,8 +1025,8 @@ static int do_place(SceneVm *vm, int file, int off, u8 *ops)
         ov010_FLDMMDL_GetPos(m, &pos);
         w->dir = ov010_FLDMMDL_GetDirDisp(m);
         add_way(w, r, 0);
-        x = r->pts[0][0];
-        z = r->pts[0][1];
+        x = r->pts[0][0] + dx;
+        z = r->pts[0][1] + dz;
         for (n = 0; n < w->n; n++) {    /* (the last tile the screen does not show, and one before it) */
             best = tile_shown(x, z, pos.y) ? best : n;
             k = w->code[n] - r->up;
@@ -1016,15 +1034,15 @@ static int do_place(SceneVm *vm, int file, int off, u8 *ops)
             z += k == 1 ? 1 : k == 0 ? -1 : 0;
         }
         best = best > 1 ? best - 1 : 0;
-        x = r->pts[0][0];
-        z = r->pts[0][1];
+        x = r->pts[0][0] + dx;
+        z = r->pts[0][1] + dz;
         for (n = 0; n < best; n++) {
             k = w->code[n] - r->up;
             x += k == 3 ? 1 : k == 2 ? -1 : 0;
             z += k == 1 ? 1 : k == 0 ? -1 : 0;
         }
         w->at = best;
-        ov010_FLDMMDL_InitGridPosition(m, (u32)x, (u32)GridY(m), (u32)z, (u16)w->dir);
+        put_on(m, (u32)x, (u32)z, (u16)w->dir);
         g_wait_obj = obj;
         return wait_until(vm, wait_walk, NULL);
     }
@@ -1167,8 +1185,7 @@ static void stand_early(int k, void *gameData, void *eventWork)
             }
         }
         if (m != NULL) {
-            ov010_FLDMMDL_InitGridPosition(m, (u32)r->sx, (u32)GridY(m), (u32)r->sz,
-                                           r->dir >= 0 ? (u16)r->dir : ov010_FLDMMDL_GetDirDisp(m));
+            put_on(m, (u32)r->sx, (u32)r->sz, r->dir >= 0 ? (u16)r->dir : ov010_FLDMMDL_GetDirDisp(m));
         }
     }
     if (m == NULL) {
@@ -1281,7 +1298,7 @@ void eidos_scene_field(void *gameSystem, void *fieldMap)
         if (m != NULL && r->kind == 't') {
             ov010_FLDMMDL_SetStatusBitVanish(m, 1);
         } else if (m != NULL && GridX(m) == r->x && GridZ(m) == r->z) {
-            ov010_FLDMMDL_InitGridPosition(m, (u32)r->sx, (u32)GridY(m), (u32)r->sz, ov010_FLDMMDL_GetDirDisp(m));
+            put_on(m, (u32)r->sx, (u32)r->sz, ov010_FLDMMDL_GetDirDisp(m));
         }
     }
     for (i = g_nearly - 1; i >= 0; i--) {       /* (the scene cannot start any more: it goes) */
