@@ -181,6 +181,22 @@ static SDL_Mutex *g_jm;
 static SDL_Condition *g_jc;
 static u32 g_job_fn, g_job_ctx;
 static int g_job_state;             /* 0 none, 1 given or running, 2 done     */
+static int g_job_waited;            /* the game stands still until it is done */
+
+/* The low priority is for beside the game.  Once the game waits for the job it goes to normal: on a busy PC a low thread
+ * got no turn, and the battle stood still until the watchdog ended the program.  SDL sets only the priority of the thread
+ * that asks, so the raise is for Windows, where the low one was seen to starve. */
+static void job_raise(void)
+{
+#if defined(_WIN32)
+    HANDLE h = OpenThread(THREAD_SET_INFORMATION, FALSE, (DWORD)SDL_GetThreadID(g_jw.thread));
+
+    if (h != NULL) {
+        SetThreadPriority(h, THREAD_PRIORITY_NORMAL);
+        CloseHandle(h);
+    }
+#endif
+}
 
 static int SDLCALL job_main(void *arg)
 {
@@ -188,9 +204,6 @@ static int SDLCALL job_main(void *arg)
 
     SDL_SetTLS(&g_self, w, NULL);
     wasm_rt_init_thread();
-#if !defined(__SWITCH__)            /* (its SDL3-on-SDL2 layer has no such call: host/switch/sdl3_on_sdl2.c) */
-    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
-#endif
     for (;;) {
         u32 fn, ctx;
 
@@ -200,6 +213,11 @@ static int SDLCALL job_main(void *arg)
         }
         fn = g_job_fn;
         ctx = g_job_ctx;
+#if !defined(__SWITCH__)            /* (its SDL3-on-SDL2 layer has no such call: host/switch/sdl3_on_sdl2.c) */
+        if (!g_job_waited) {
+            SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+        }
+#endif
         SDL_UnlockMutex(g_jm);
         w2c_game_bw_par_task(&w->inst, fn, ctx, 0);
         SDL_LockMutex(g_jm);
@@ -249,9 +267,14 @@ void w2c_eidos_job_join(struct w2c_eidos *e)
         return;
     }
     SDL_LockMutex(g_jm);
+    if (g_job_state == 1) {
+        g_job_waited = 1;
+        job_raise();
+    }
     while (g_job_state == 1) {
         SDL_WaitCondition(g_jc, g_jm);
     }
+    g_job_waited = 0;
     g_job_state = 0;
     SDL_UnlockMutex(g_jm);
 }

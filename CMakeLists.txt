@@ -2647,7 +2647,7 @@ set_tests_properties(test_tp PROPERTIES TIMEOUT 30)
 # matched OS_GetIrqFunction.c as written, the table reader beside the
 # library's OS_SetIrqFunction.c that the shim's dispatcher has to agree
 # with.
-foreach(t test_os_thread test_os_irq test_os_alarm)
+foreach(t test_os_thread test_os_irq test_os_alarm test_thread_wait)
     add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
     target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_link_libraries(${t} PRIVATE eidos)

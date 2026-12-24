@@ -136,6 +136,8 @@ void bw_shared_unlock(void)
 void bw_thread_join(BwThread *t)
 {
     if (t != NULL) {
+        /* now somebody waits for it: one started beside the game would get no turn on a busy PC */
+        SetThreadPriority(t->h, THREAD_PRIORITY_NORMAL);
         WaitForSingleObject(t->h, INFINITE);
         CloseHandle(t->h);
         free(t);
