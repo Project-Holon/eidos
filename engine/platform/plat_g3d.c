@@ -528,10 +528,10 @@ int bd_next(const BdView *v, BdWalk *w, BdStep *s)
         s->tex = d->tex >= 0 && (unsigned)d->tex < sc->nt ? d->tex : -1;
         s->uv = same;
         if (d->uvanim != 0 && d->uvanim <= sc->nuva && sc->uva[d->uvanim - 1].frames > 0) {
-            /* the field plays its animations a frame a field frame (60 a second) */
+            /* the field moves its animations a frame each time it runs (30 a second) */
             const BmapUvAnim *ua = &sc->uva[d->uvanim - 1];
 
-            s->uv = ua->m + (size_t)((unsigned)(v->ms * 60u / 1000u) % ua->frames) * 6u;
+            s->uv = ua->m + (size_t)((unsigned)(v->ms * 30u / 1000u) % ua->frames) * 6u;
         }
         s->billboard = d->billboard == 3 ? 0 : d->billboard;    /* (3: placed as one, never turned) */
         /* a moving object rises and falls as its animation does in the field (30 frames a second) */
