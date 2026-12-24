@@ -679,6 +679,93 @@ static void test_gain(void)
     BW_CHECK_EQ("saturate lo", eidos_audio_gain(-30000, 200), -32768);
 }
 
+/* A made-up pad of a maker, plugged in and pressed once, so it is the one in use. */
+static SDL_Joystick *g_stick;
+static SDL_JoystickID g_stick_id;
+
+static u32 press(EidosPlatform *p, int button)
+{
+    u32 now;
+
+    SDL_SetJoystickVirtualButton(g_stick, button, true);
+    (void)eidos_platform_pump(p);
+    now = eidos_platform_buttons(p);
+    SDL_SetJoystickVirtualButton(g_stick, button, false);
+    (void)eidos_platform_pump(p);
+    return now;
+}
+
+static int plug(EidosPlatform *p, int vendor, int product)
+{
+    SDL_VirtualJoystickDesc d;
+
+    if (g_stick != NULL) {
+        SDL_CloseJoystick(g_stick);
+        SDL_DetachVirtualJoystick(g_stick_id);
+    }
+    SDL_INIT_INTERFACE(&d);
+    d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    d.vendor_id = (Uint16)vendor;
+    d.product_id = (Uint16)product;
+    d.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    d.nbuttons = SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1;
+    g_stick_id = SDL_AttachVirtualJoystick(&d);
+    g_stick = g_stick_id != 0 ? SDL_OpenJoystick(g_stick_id) : NULL;
+    if (g_stick == NULL) {
+        return 0;
+    }
+    SDL_SetJoystickVirtualAxis(g_stick, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
+    SDL_SetJoystickVirtualAxis(g_stick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
+    (void)eidos_platform_pump(p);
+    return press(p, SDL_GAMEPAD_BUTTON_DPAD_UP) == EIDOS_PAD_UP;
+}
+
+#define SWITCH p, 0x057e, 0x2009
+#define XBOX   p, 0x045e, 0x0b12
+
+static int button_of(u32 mask)
+{
+    int b;
+
+    for (b = 0; b < eidos_settings_button_count() && eidos_settings_button(b)->mask != mask; b++) {
+    }
+    return b;
+}
+
+/* Which button confirms, on each maker's pad, after the player bound something. */
+static void test_face_buttons(EidosPlatform *p)
+{
+    eidos_settings_reset_bindings();
+    if (!plug(SWITCH)) {
+        printf("test_settings: SDL makes no pad here: %s\n", SDL_GetError());
+        return;
+    }
+    BW_CHECK_EQ("Switch: A is on the right", press(p, SDL_GAMEPAD_BUTTON_EAST), EIDOS_PAD_A);
+    (void)eidos_settings_set_pad(button_of(EIDOS_PAD_FAST), 0, EIDOS_PADBIND_AXIS_POS, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+    BW_CHECK_EQ("and stays there with fast forward on a trigger", press(p, SDL_GAMEPAD_BUTTON_EAST), EIDOS_PAD_A);
+    BW_CHECK_EQ("A, B, X and Y are not the player's by that", eidos_settings_pad_custom(), 0);
+    BW_CHECK_EQ("an Xbox pad", plug(XBOX), 1);
+    BW_CHECK_EQ("its lower button confirms all the same", press(p, SDL_GAMEPAD_BUTTON_SOUTH), EIDOS_PAD_A);
+    BW_CHECK_EQ("its right one is back", press(p, SDL_GAMEPAD_BUTTON_EAST), EIDOS_PAD_B);
+    (void)eidos_settings_set_pad(button_of(EIDOS_PAD_SELECT), 0, EIDOS_PADBIND_BUTTON, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    BW_CHECK_EQ("bound there: the Switch's keeps its own", plug(SWITCH) && press(p, SDL_GAMEPAD_BUTTON_EAST) == EIDOS_PAD_A, 1);
+
+    /* a face button bound: all four are the player's, as this pad showed them */
+    BW_CHECK_EQ("the Xbox pad again", plug(XBOX), 1);
+    (void)eidos_settings_set_pad(button_of(EIDOS_PAD_START), 0, EIDOS_PADBIND_BUTTON, SDL_GAMEPAD_BUTTON_NORTH);
+    BW_CHECK_EQ("START on the upper one", press(p, SDL_GAMEPAD_BUTTON_NORTH), EIDOS_PAD_START);
+    BW_CHECK_EQ("the lower one still confirms", press(p, SDL_GAMEPAD_BUTTON_SOUTH), EIDOS_PAD_A);
+    BW_CHECK_EQ("the player's now", eidos_settings_pad_custom(), 1);
+    /* the DS's own places by hand, then another button: they stay (#28) */
+    eidos_settings_reset_bindings();
+    (void)eidos_settings_set_pad(button_of(EIDOS_PAD_A), 0, EIDOS_PADBIND_BUTTON, SDL_GAMEPAD_BUTTON_EAST);
+    (void)eidos_settings_set_pad(button_of(EIDOS_PAD_X), 0, EIDOS_PADBIND_BUTTON, SDL_GAMEPAD_BUTTON_NORTH);
+    (void)eidos_settings_set_pad(button_of(EIDOS_PAD_FAST), 0, EIDOS_PADBIND_AXIS_POS, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+    BW_CHECK_EQ("A set to the right by hand stays", press(p, SDL_GAMEPAD_BUTTON_EAST), EIDOS_PAD_A);
+    BW_CHECK_EQ("and B below", press(p, SDL_GAMEPAD_BUTTON_SOUTH), EIDOS_PAD_B);
+    eidos_settings_reset_bindings();
+}
+
 int main(void)
 {
     EidosPlatformConfig cfg;
@@ -686,6 +773,10 @@ int main(void)
 
     SDL_setenv_unsafe("SDL_VIDEODRIVER", "dummy", 0);
     SDL_setenv_unsafe("SDL_AUDIODRIVER", "dummy", 0);
+    /* the pads made up here alone, whatever is plugged into the computer */
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT, "0x045e/0x0b12,0x057e/0x2009");
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     test_geometry();
     test_reshape();
     test_gain();
@@ -740,6 +831,7 @@ int main(void)
         eidos_platform_queue_audio(p, frames, 32);   /* runs with a gain */
     }
     test_bindings(p);
+    test_face_buttons(p);
     eidos_settings_detach();
     eidos_platform_quit(p);
     test_file();

@@ -1742,9 +1742,15 @@ int eidos_settings_get_pad(int button, int slot, int *kind, int *index)
     return 0;
 }
 
+/* A, B, X or Y, or one of the four buttons they are on as shipped. */
+static int is_face(int kind, int index)
+{
+    return kind == EIDOS_PADBIND_BUTTON && index >= 0 && index < 4;
+}
+
 int eidos_settings_set_pad(int button, int slot, int kind, int index)
 {
-    int b, s;
+    int b, s, face;
 
     ensure_init();
     if (button < 0 || button >= NBTN) {
@@ -1754,7 +1760,15 @@ int eidos_settings_set_pad(int button, int slot, int kind, int index)
     if (slot < 0) {
         return -1;
     }
-    if (g_plat != NULL && eidos_platform_face_swap(g_plat)) {
+    if (kind > EIDOS_PADBIND_AXIS_NEG || (kind >= 0 && index < 0)) {
+        return -1;
+    }
+    /* Another button leaves A, B, X and Y as shipped, each pad in its own places.  Fixed as
+     * the pad in use has them, fast forward put on a trigger with a Switch's pad would make the
+     * lower button "back" on every other one. */
+    face = (k_buttons[button].mask & (EIDOS_PAD_A | EIDOS_PAD_B | EIDOS_PAD_X | EIDOS_PAD_Y)) != 0u
+           || is_face(kind, index) || is_face(g_cur.pad[button][slot].kind, g_cur.pad[button][slot].index);
+    if (face && g_plat != NULL && eidos_platform_face_swap(g_plat)) {
         /* the shipped face buttons as the pad in use reads them become the
          * bindings, so the ones not set now stay where the player saw them */
         for (b = 0; b < NBTN; b++) {
@@ -1767,9 +1781,6 @@ int eidos_settings_set_pad(int button, int slot, int kind, int index)
         }
     }
     if (kind >= 0) {
-        if (kind > EIDOS_PADBIND_AXIS_NEG || index < 0) {
-            return -1;
-        }
         for (b = 0; b < NBTN; b++) {
             for (s = 0; s < EIDOS_BIND_SLOTS; s++) {
                 if (g_cur.pad[b][s].kind == kind &&
@@ -1788,9 +1799,11 @@ int eidos_settings_set_pad(int button, int slot, int kind, int index)
     }
     g_cur.pad[button][slot].kind = kind < 0 ? -1 : kind;
     g_cur.pad[button][slot].index = index;
-    /* the bindings are the player's now (the swap above baked in what the
-     * pad showed): no swap later, even when they equal the shipped ones */
-    g_cur.pad_custom = 1;
+    if (face) {
+        /* A, B, X and Y are the player's now (the swap above baked in what the
+         * pad showed): no swap later, even when they equal the shipped ones */
+        g_cur.pad_custom = 1;
+    }
     if (g_plat != NULL) {
         (void)apply_bindings();
     }
