@@ -54,9 +54,15 @@ impl Layout {
 /// The arguments for eidos: the profile folder, `--window` (eidos runs
 /// headless when it gets arguments other than the profile and the invite),
 /// the game data folder when the profile sets one, `--two-screens` or
-/// `--layout one`, and for a join the invite link (eidos opens Multiplayer
-/// and joins).
-pub fn eidos_args(profile_dir: &Path, data_root: &str, join: Option<&str>, layout: Layout) -> Vec<OsString> {
+/// `--layout one`, `--speech on` or `off` for a version that knows it, and
+/// for a join the invite link (eidos opens Multiplayer and joins).
+pub fn eidos_args(
+    profile_dir: &Path,
+    data_root: &str,
+    join: Option<&str>,
+    layout: Layout,
+    speech: Option<bool>,
+) -> Vec<OsString> {
     let mut args = vec![
         OsString::from("--profile-dir"),
         profile_dir.into(),
@@ -73,6 +79,10 @@ pub fn eidos_args(profile_dir: &Path, data_root: &str, join: Option<&str>, layou
             args.push("one".into());
         }
     }
+    if let Some(on) = speech {
+        args.push("--speech".into());
+        args.push(if on { "on" } else { "off" }.into());
+    }
     if let Some(code) = join {
         args.push(invite_url(code).into());
     }
@@ -80,9 +90,13 @@ pub fn eidos_args(profile_dir: &Path, data_root: &str, join: Option<&str>, layou
 }
 
 /// Starts the program in its own folder (its libraries are beside it).
-pub fn spawn(exe: &Path, args: &[OsString]) -> io::Result<Child> {
+/// `prism`: the speech library, for a game that is to speak (src/speech.rs).
+pub fn spawn(exe: &Path, args: &[OsString], prism: Option<&Path>) -> io::Result<Child> {
     let mut cmd = Command::new(exe);
     cmd.args(args);
+    if let Some(file) = prism {
+        cmd.env(crate::speech::PRISM_ENV, file);
+    }
     if let Some(dir) = exe.parent() {
         cmd.current_dir(dir);
     }
@@ -112,7 +126,7 @@ mod tests {
     #[test]
     fn play_arguments() {
         let dir = PathBuf::from("/u/profiles/Default");
-        let a = eidos_args(&dir, "", None, Layout::Classic);
+        let a = eidos_args(&dir, "", None, Layout::Classic, None);
         assert_eq!(
             a,
             [
@@ -122,7 +136,7 @@ mod tests {
                 OsString::from("--two-screens")
             ]
         );
-        let j = eidos_args(&dir, "", Some("ABC123"), Layout::Classic);
+        let j = eidos_args(&dir, "", Some("ABC123"), Layout::Classic, None);
         assert_eq!(
             j,
             [
@@ -138,7 +152,7 @@ mod tests {
     #[test]
     fn data_root_goes_before_the_invite() {
         let dir = PathBuf::from("/u/profiles/Default");
-        let a = eidos_args(&dir, "/games/eidos", Some("ABC123"), Layout::Classic);
+        let a = eidos_args(&dir, "/games/eidos", Some("ABC123"), Layout::Classic, None);
         assert_eq!(
             a,
             [
@@ -156,7 +170,7 @@ mod tests {
     #[test]
     fn one_screen_layout() {
         let dir = PathBuf::from("/u/profiles/Default");
-        let a = eidos_args(&dir, "/games/eidos", Some("ABC123"), Layout::One);
+        let a = eidos_args(&dir, "/games/eidos", Some("ABC123"), Layout::One, None);
         assert_eq!(
             a,
             [
@@ -170,9 +184,19 @@ mod tests {
                 OsString::from("eidos://join/ABC123")
             ]
         );
-        let b = eidos_args(&dir, "", None, Layout::One);
+        let b = eidos_args(&dir, "", None, Layout::One, None);
         assert_eq!(b.len(), 5);
-        assert!(!eidos_args(&dir, "", None, Layout::Classic).iter().any(|x| x == "--layout"));
+        assert!(!eidos_args(&dir, "", None, Layout::Classic, None).iter().any(|x| x == "--layout"));
+    }
+
+    #[test]
+    fn speech_goes_before_the_invite() {
+        let dir = PathBuf::from("/u/profiles/Default");
+        let a = eidos_args(&dir, "", Some("ABC123"), Layout::One, Some(true));
+        assert_eq!(a[a.len() - 3..], ["--speech", "on", "eidos://join/ABC123"].map(OsString::from));
+        let b = eidos_args(&dir, "", None, Layout::One, Some(false));
+        assert_eq!(b[b.len() - 2..], ["--speech", "off"].map(OsString::from));
+        assert!(!eidos_args(&dir, "", None, Layout::One, None).iter().any(|x| x == "--speech"));
     }
 
     #[test]
@@ -194,10 +218,10 @@ mod tests {
         };
         let scratch = tempfile::tempdir().unwrap();
         let dir = scratch.path().join("profile");
-        let mut args = eidos_args(&dir, "", Some("TEST42"), Layout::Classic);
+        let mut args = eidos_args(&dir, "", Some("TEST42"), Layout::Classic, None);
         args.extend(["--frames".into(), "300".into()]);
         std::env::set_var("EIDOS_WINDOW_HIDDEN", "1");
-        let status = spawn(Path::new(&exe), &args).unwrap().wait().unwrap();
+        let status = spawn(Path::new(&exe), &args, None).unwrap().wait().unwrap();
         println!("exit: {status}");
         assert!(dir.join("saves").is_dir() && dir.join("mods").is_dir());
     }

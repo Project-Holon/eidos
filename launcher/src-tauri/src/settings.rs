@@ -30,6 +30,13 @@ pub struct Settings {
     /// Whether test builds (GitHub pre-releases) are listed with the
     /// releases.  Off: the launcher never shows or offers them.
     pub pre_releases: bool,
+    /// Whether the game speaks through the player's screen reader, in every
+    /// profile (src/speech.rs).
+    pub speech: bool,
+    /// The player has used that switch.
+    pub speech_chosen: bool,
+    /// The line on the Play page that leads there was put away.
+    pub speech_hint_done: bool,
     /// Whether a save on the Home page can be edited (save_edit.rs).
     pub save_editor: bool,
     /// The Black and White ROMs of launchers before the library: read once
@@ -50,6 +57,9 @@ impl Default for Settings {
             roms: Vec::new(),
             auto_update: true,
             pre_releases: false,
+            speech: false,
+            speech_chosen: false,
+            speech_hint_done: false,
             save_editor: false,
             rom_black: None,
             rom_white: None,
@@ -94,7 +104,9 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let p = t.path().join("launcher/settings.json");
         assert_eq!(Settings::load(&p), Settings::default());
+        assert!(!Settings::default().speech);
         let s = Settings {
+            speech: true,
             token: "abc".into(),
             local_build: Some(PathBuf::from("/x")),
             ..Settings::default()

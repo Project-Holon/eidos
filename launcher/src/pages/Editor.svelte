@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { toast } from "morphe/menu.svelte";
+  import { toast } from "../lib/announce";
   import { closeEditor, editor, leaveEditor, save, unsaved } from "../lib/editor.svelte";
   import Choice from "../lib/Choice.svelte";
   import Icon from "../lib/Icon.svelte";

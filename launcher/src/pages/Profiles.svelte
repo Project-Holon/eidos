@@ -1,7 +1,8 @@
 <script lang="ts">
   import { MOBILE } from "../lib/platform";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { toast } from "morphe/menu.svelte";
+  import { tick } from "svelte";
+  import { announce, focused, keepFocus, toast } from "../lib/announce";
   import {
     LATEST,
     LOCAL,
@@ -107,7 +108,8 @@
       await renameProfile(from, renameTo);
       if (selected === from) onSelect(renameTo.trim());
       renaming = null;
-    });
+      announce(`${from} renamed to ${renameTo.trim()}`);
+    }).then(() => keepFocus(listHead));
 
   const duplicate = (name: string) => run(() => duplicateProfile(name), "Profile copied.");
 
@@ -121,11 +123,23 @@
     if (typeof path === "string") moveAsk = { name, path };
   }
 
+  function stopRename() {
+    renaming = null;
+    keepFocus(listHead);
+  }
+
+  function stopMove() {
+    moveAsk = null;
+    keepFocus(listHead);
+  }
+
   async function doMove() {
     const ask = moveAsk;
     if (!ask) return;
     moveAsk = null;
     moving = ask.name;
+    announce("Moving the game data");
+    keepFocus(listHead);
     try {
       toast(await moveProfileData(ask.name, ask.path));
       await onRefresh();
@@ -136,17 +150,22 @@
     }
   }
 
-  function askDelete(name: string) {
+  let listHead = $state<HTMLElement>();
+
+  async function askDelete(name: string) {
     deleting = name;
+    await tick();
     deleteDialog?.showModal();
   }
 
   const confirmDelete = () =>
     run(async () => {
       if (deleting) await deleteProfile(deleting);
+      const gone = deleting;
       deleting = null;
       deleteDialog?.close();
-    });
+      announce(`${gone} deleted`);
+    }).then(() => keepFocus(listHead));
 </script>
 
 <section class="page">
@@ -155,18 +174,18 @@
   </header>
 
   <div>
-    <h2 class="section-label">Profiles</h2>
+    <h2 class="section-label" bind:this={listHead}>Profiles</h2>
     <ul class="rows window">
       {#each ov.profiles as p (p.name)}
         <li class:chosen={selected === p.name}>
           {#if renaming === p.name}
-            <input class="grow" bind:value={renameTo} onkeydown={(e) => e.key === "Enter" && rename(p.name)} />
+            <input class="grow" aria-label={`New name for ${p.name}`} use:focused bind:value={renameTo} onkeydown={(e) => e.key === "Enter" && rename(p.name)} />
             <div class="actions">
               <button class="primary" onclick={() => rename(p.name)}>Save</button>
-              <button class="quiet" onclick={() => (renaming = null)}>Cancel</button>
+              <button class="quiet" onclick={stopRename}>Cancel</button>
             </div>
           {:else}
-            <button class="pick" onclick={() => onSelect(p.name)} title="Select profile">
+            <button class="pick" aria-pressed={selected === p.name} aria-label={`${p.name}, profile`} onclick={() => onSelect(p.name)} title="Select profile">
               <span class="dot" aria-hidden="true"></span>
               <span class="main">
                 <span class="title">{p.name}</span>
@@ -183,26 +202,26 @@
             </select>
             {/if}
             <div class="actions">
-              {#if !MOBILE}<button class="quiet outlined" title="Open profile folder" onclick={() => openFolder("profile", p.name)}><Icon name="folder" size={15} />Folder</button>{/if}
-              <button class="quiet outlined" title="Copy profile" onclick={() => duplicate(p.name)}><Icon name="copy" size={15} />Copy</button>
+              {#if !MOBILE}<button class="quiet outlined" title="Open profile folder" aria-label={`Open folder of ${p.name}`} onclick={() => openFolder("profile", p.name)}><Icon name="folder" size={15} />Folder</button>{/if}
+              <button class="quiet outlined" title="Copy profile" aria-label={`Copy ${p.name}`} onclick={() => duplicate(p.name)}><Icon name="copy" size={15} />Copy</button>
               {#if p.name !== "Black" && p.name !== "White"}
-                <button class="quiet" title="Rename" onclick={() => ((renaming = p.name), (renameTo = p.name))}><Icon name="edit" size={15} /></button>
-                <button class="quiet danger" title="Delete" onclick={() => askDelete(p.name)}><Icon name="trash" size={15} /></button>
+                <button class="quiet" title="Rename" aria-label={`Rename ${p.name}`} onclick={() => ((renaming = p.name), (renameTo = p.name))}><Icon name="edit" size={15} /></button>
+                <button class="quiet danger" title="Delete" aria-label={`Delete ${p.name}`} onclick={() => askDelete(p.name)}><Icon name="trash" size={15} /></button>
               {/if}
             </div>
             {#if !MOBILE}
             <div class="data">
               {#if moveAsk?.name === p.name}
                 <span class="path" title={moveAsk.path}>Move game data to {moveAsk.path}?</span>
-                <button class="primary" onclick={doMove}>Move</button>
-                <button class="quiet outlined" onclick={() => (moveAsk = null)}>Cancel</button>
+                <button class="primary" aria-label={`Move the game data of ${p.name} to ${moveAsk.path}`} use:focused onclick={doMove}>Move</button>
+                <button class="quiet outlined" onclick={stopMove}>Cancel</button>
               {:else}
                 {@const busy = moving === p.name || ov.running.includes(p.name)}
                 <span class="label">Game data folder</span>
                 <span class="path" class:faint={!p.dataRoot} title={p.dataRoot}>{moving === p.name ? "Moving..." : p.dataRoot || "Default"}</span>
-                <button class="quiet outlined" disabled={busy} onclick={() => pickData(p.name)}><Icon name="folder" size={15} />Choose...</button>
-                <button class="quiet outlined" disabled={busy} title="Move existing game data to another folder" onclick={() => askMove(p.name)}>Move...</button>
-                <button class="quiet outlined" disabled={!p.dataRoot || busy} onclick={() => run(() => setProfileDataRoot(p.name, ""))}>Use default</button>
+                <button class="quiet outlined" disabled={busy} aria-label={`Choose game data folder of ${p.name}: ${p.dataRoot || "Default"}`} onclick={() => pickData(p.name)}><Icon name="folder" size={15} />Choose...</button>
+                <button class="quiet outlined" disabled={busy} title="Move existing game data to another folder" aria-label={`Move game data of ${p.name}`} onclick={() => askMove(p.name)}>Move...</button>
+                <button class="quiet outlined" disabled={!p.dataRoot || busy} aria-label={`Use default game data folder for ${p.name}`} onclick={() => run(() => setProfileDataRoot(p.name, ""))}>Use default</button>
               {/if}
             </div>
             {/if}
@@ -213,7 +232,7 @@
                 <select
                   class="lang-select"
                   value={p.game || "black"}
-                  aria-label="{p.name} game"
+                  aria-label={gameWhy(p) ? `${p.name} game. ${gameWhy(p)}` : `${p.name} game`}
                   disabled={gameWhy(p) !== ""}
                   onchange={(e) => run(() => setProfileGame(p.name, e.currentTarget.value))}>
                   {#each gameChoices as g (g)}<option value={g}>{g === "black" ? "Pokémon Black" : "Pokémon White"}</option>{/each}
@@ -227,7 +246,7 @@
                 <select
                   class="lang-select"
                   value={p.language || "en"}
-                  aria-label="{p.name} language"
+                  aria-label={langWhy(p) ? `${p.name} language. ${langWhy(p)}` : `${p.name} language`}
                   disabled={langWhy(p) !== ""}
                   onchange={(e) => run(() => setProfileLanguage(p.name, e.currentTarget.value))}>
                   {#each langChoices as l (l.code)}<option value={l.code}>{langLabel(l)}</option>{/each}
@@ -263,9 +282,9 @@
   </div>
 </section>
 
-<dialog bind:this={deleteDialog} class="modal" onclose={() => (deleting = null)}>
-  <h2>Delete {deleting}?</h2>
-  <p class="muted">Deletes this profile's mods, saves, and settings. This cannot be undone.</p>
+<dialog bind:this={deleteDialog} class="modal" aria-labelledby="delete-title" aria-describedby="delete-text" onclose={() => (deleting = null)}>
+  <h2 id="delete-title">Delete {deleting}?</h2>
+  <p class="muted" id="delete-text">Deletes this profile's mods, saves, and settings. This cannot be undone.</p>
   <div class="buttons">
     <button class="quiet" onclick={() => deleteDialog?.close()}>Cancel</button>
     <button class="primary danger" onclick={confirmDelete}>Delete</button>

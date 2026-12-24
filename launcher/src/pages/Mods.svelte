@@ -8,10 +8,10 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { MOBILE } from "../lib/platform";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { toast } from "morphe/menu.svelte";
+  import { announce, keepFocus, toast } from "../lib/announce";
   import {
     message,
     modsAdd,
@@ -106,6 +106,7 @@
     try {
       catalog = await catalogList();
       cachedCatalog = catalog;
+      announce(catalog.mods.length === 1 ? "1 mod in the mod list" : `${catalog.mods.length} mods in the mod list`);
     } catch (e) {
       catalogError = message(e);
     } finally {
@@ -126,11 +127,13 @@
     return m.version === c.version ? "installed" : "update";
   }
 
-  async function install(c: CatalogMod) {
+  async function install(c: CatalogMod, row: HTMLElement | null) {
     installing = c.id;
     const s = modState(c);
+    announce(`${s === "update" ? "Updating" : "Installing"} ${nameOf(c)}`);
     await run(() => catalogInstall(selected, c.index), s === "update" ? `${nameOf(c)} updated.` : `${nameOf(c)} installed.`);
     installing = null;
+    keepFocus(row); // the button became the word "Installed"
   }
 
   const size = (b: number) => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
@@ -151,6 +154,7 @@
     try {
       const info = await modsInspect(path);
       adding = { path, label: `${info.name}: ${info.files} files, ${(info.bytes / 1048576).toFixed(1)} MB` };
+      await tick();
       addDialog?.showModal();
     } catch (e) {
       toast(message(e), true);
@@ -168,8 +172,11 @@
       addDialog?.close();
     }, "Mod added.");
 
-  function askRemove(m: ModInfo) {
+  let modsHead = $state<HTMLElement>();
+
+  async function askRemove(m: ModInfo) {
     removing = m;
+    await tick();
     removeDialog?.showModal();
   }
 
@@ -177,7 +184,8 @@
     run(async () => {
       if (removing) await modsRemove(selected, removing.folder);
       removeDialog?.close();
-    });
+      if (removing) announce(`${removing.name} removed`);
+    }).then(() => keepFocus(modsHead));
 </script>
 
 <section class="page">
@@ -202,7 +210,7 @@
   {#if running}<p class="muted">Close the game to change mods.</p>{/if}
 
   <div>
-    <h2 class="section-label">{mods.length} {mods.length === 1 ? "mod" : "mods"} · {enabled} on</h2>
+    <h2 class="section-label" bind:this={modsHead}>{mods.length} {mods.length === 1 ? "mod" : "mods"} · {enabled} on</h2>
     <ul class="rows window">
       {#each mods as m (m.folder)}
         {@const need = needs(m.games, m.eidos)}
@@ -212,6 +220,7 @@
               type="checkbox"
               checked={m.enabled && need === ""}
               disabled={running || need !== ""}
+              aria-label={need !== "" ? `${m.name}, unavailable: ${need}` : m.name}
               onchange={(e) => run(() => modsSetEnabled(selected, m.folder, e.currentTarget.checked))} />
             <span class="track" aria-hidden="true"></span>
           </label>
@@ -223,7 +232,7 @@
           {#if !m.hasManifest}<span class="badge">No manifest</span>{/if}
           {#if need !== ""}<span class="badge" title={need}>Unavailable</span>{/if}
           <div class="actions">
-            <button class="quiet danger" disabled={running} title="Remove" onclick={() => askRemove(m)}><Icon name="trash" size={15} /></button>
+            <button class="quiet danger" disabled={running} title="Remove" aria-label={`Remove ${m.name}`} onclick={() => askRemove(m)}><Icon name="trash" size={15} /></button>
           </div>
         </li>
       {:else}
@@ -235,13 +244,13 @@
   <div>
     <div class="catalog-head">
       <h2 class="section-label">Get mods</h2>
-      <button class="quiet" disabled={loadingCatalog} title="Refresh" onclick={loadCatalog}><Icon name="refresh" size={15} /></button>
+      <button class="quiet" disabled={loadingCatalog} title="Refresh" aria-label="Refresh mod list" onclick={loadCatalog}><Icon name="refresh" size={15} /></button>
     </div>
     {#if indexUrl}<p class="muted">From {indexUrl}</p>{/if}
     {#if catalogError}
-      <p class="muted">Could not load mod list: {catalogError}</p>
+      <p class="muted" role="alert">Could not load mod list: {catalogError}</p>
     {/if}
-    <ul class="rows window">
+    <ul class="rows window" aria-busy={loadingCatalog}>
       {#if catalog}
         {#each catalog.mods as c (c.id)}
           {@const st = modState(c)}
@@ -262,9 +271,11 @@
               {#if st === "installed"}
                 <span class="badge"><Icon name="check" size={13} />Installed</span>
               {:else if need !== ""}
-                <span class="unavailable" title={need}><button disabled>Unavailable</button></span>
+                <span class="unavailable" title={need}><button disabled aria-label={`${nameOf(c)}, unavailable: ${need}`}>Unavailable</button></span>
               {:else}
-                <button class={st === "update" ? "primary" : ""} disabled={running || installing !== null} onclick={() => install(c)}>
+                <button class={st === "update" ? "primary" : ""} disabled={running || installing !== null}
+                  aria-label={`${installing === c.id ? "Installing" : st === "update" ? "Update" : "Install"} ${nameOf(c)}`}
+                  onclick={(e) => install(c, e.currentTarget.closest("li"))}>
                   <Icon name="download" size={15} />{installing === c.id ? "Installing" : st === "update" ? "Update" : "Install"}
                 </button>
               {/if}
@@ -283,18 +294,18 @@
   </div>
 </section>
 
-<dialog bind:this={addDialog} class="modal">
-  <h2>Add mod?</h2>
-  <p class="muted">{adding?.label}</p>
+<dialog bind:this={addDialog} class="modal" aria-labelledby="add-title" aria-describedby="add-text">
+  <h2 id="add-title">Add mod?</h2>
+  <p class="muted" id="add-text">{adding?.label}</p>
   <div class="buttons">
     <button class="quiet" onclick={() => addDialog?.close()}>Cancel</button>
     <button class="primary" onclick={confirmAdd}>Add</button>
   </div>
 </dialog>
 
-<dialog bind:this={removeDialog} class="modal">
-  <h2>Remove {removing?.name}?</h2>
-  <p class="muted">Deletes the mod folder from this profile.</p>
+<dialog bind:this={removeDialog} class="modal" aria-labelledby="remove-title" aria-describedby="remove-text">
+  <h2 id="remove-title">Remove {removing?.name}?</h2>
+  <p class="muted" id="remove-text">Deletes the mod folder from this profile.</p>
   <div class="buttons">
     <button class="quiet" onclick={() => removeDialog?.close()}>Cancel</button>
     <button class="primary danger" onclick={confirmRemove}>Remove</button>

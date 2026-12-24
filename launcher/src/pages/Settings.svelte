@@ -3,10 +3,11 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { LAUNCHER_THEMES, launcherTheme, setLauncherTheme, type LauncherTheme } from "../lib/theme";
-  import { toast } from "morphe/menu.svelte";
+  import { announce, keepFocus, movesFocus, toast } from "../lib/announce";
   import {
     addRoms,
     getSettings,
+    getSpeech,
     locateRom,
     message,
     openFolder,
@@ -14,8 +15,10 @@
     romLibrary,
     saveEditorOn,
     saveSettings,
+    setSpeech,
     setSaveEditor,
     type Overview,
+    type SpeechView,
     type RomView,
   } from "../lib/backend";
   import Icon from "../lib/Icon.svelte";
@@ -35,6 +38,8 @@
   autoUpdate().then((on) => (auto = on));
   let pre = $state(false);
   preReleases().then((on) => (pre = on));
+  let speech = $state<SpeechView | null>(null);
+  getSpeech().then((s) => (speech = s)).catch(() => {});
   let editor = $state(false);
   saveEditorOn().then((on) => (editor = on));
   let roms = $state<RomView[]>([]);
@@ -74,6 +79,7 @@
   async function add(paths: string[]) {
     if (paths.length === 0) return;
     adding = true;
+    announce("Verifying ROMs");
     try {
       const r = await addRoms(paths);
       roms = r.library;
@@ -109,10 +115,20 @@
   async function remove(r: RomView) {
     try {
       roms = await removeRom(r.path);
+      announce(`${fileName(r.path)} removed from the list`);
+      keepFocus(romsHead);
     } catch (e) {
       toast(message(e), true);
     }
   }
+
+  // Why a ROM is not "Verified": the badge says it only when the mouse rests on it.
+  const STATUS_WHY: Record<string, string> = {
+    modified: "Not a known dump (a hack, a translation or another revision). It plays, but some things may not work.",
+    damaged: "Damaged or trimmed dump. Dump the cartridge again.",
+    unsupported: "eidos does not play this language yet.",
+  };
+  let romsHead = $state<HTMLElement>();
 
   const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
@@ -139,7 +155,22 @@
     }
   }
 
+  async function switchSpeech(on: boolean) {
+    try {
+      await setSpeech(on);
+    } catch (e) {
+      toast(message(e), true);
+    }
+    speech = await getSpeech();
+    movesFocus(speech.on);
+    if (speech.on && !speech.library) announce(speechMissing);
+  }
+  const speechMissing = $derived(
+    speech ? `The speech library is missing. Get Prism and put ${speech.file} in the eidos folder, ${speech.folder}.` : "",
+  );
+
   async function checkNow() {
+    announce("Checking for updates");
     await checkForUpdate(true);
     if (updates.state.kind === "current") toast("Launcher is up to date.");
     else if (updates.state.kind === "failed") toast(updates.state.message, true);
@@ -150,6 +181,34 @@
   <header class="page-head">
     <h1>Settings</h1>
   </header>
+
+  {#if !MOBILE && speech}
+  <!-- first on the page: whoever needs it hears it before anything else -->
+  <div class="sec-access">
+    <h2 class="section-label">Accessibility</h2>
+    <div class="window block">
+      <div>
+        <label class="inline check">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-describedby="speech-help"
+            checked={speech.on}
+            onchange={(e) => switchSpeech(e.currentTarget.checked)}
+          />
+          Speak the game through my screen reader
+        </label>
+        <p class="muted small help" id="speech-help">For blind players: menus, battles and the map are read aloud. For all profiles, from the next start.</p>
+      </div>
+      {#if speech.on && !speech.library}
+        <div class="inline missing">
+          <p class="bad small grow">{speechMissing}</p>
+          <button aria-label="Open the eidos folder for the speech library" onclick={() => openFolder("root")}><Icon name="folder" size={15} />Open folder</button>
+        </div>
+      {/if}
+    </div>
+  </div>
+  {/if}
 
   <div class="sec-appearance">
     <h2 class="section-label">General</h2>
@@ -182,15 +241,15 @@
   </div>
 
   <div class="sec-roms">
-    <h2 class="section-label">ROMs</h2>
+    <h2 class="section-label" bind:this={romsHead}>ROMs</h2>
     <div class="window block" class:dropping>
       {#if roms.length === 0}
         <div class="empty muted">No ROMs yet. Add your own dumps of Pokémon Black or White, or drop them here.</div>
       {:else}
-        <div class="roms scroll">
+        <div class="roms scroll" role="list">
           {#each roms as r (r.path)}
-            <div class="inline rom">
-              <span class="cart {r.game ?? ''}"></span>
+            <div class="inline rom" role="listitem">
+              <span class="cart {r.game ?? ''}" aria-hidden="true"></span>
               <div class="grow">
                 <div class="inline head">
                   <span class="title">{gameName(r)}</span>
@@ -202,16 +261,16 @@
               {#if r.status === "verified"}
                 <span class="badge ok" title={r.name ?? ""}>Verified</span>
               {:else if r.status === "modified"}
-                <span class="badge bad" title="Not a known dump (a hack, a translation or another revision). It plays, but some things may not work.">Modified</span>
+                <span class="badge bad" title={STATUS_WHY.modified}>Modified<span class="sr-only">. {STATUS_WHY.modified}</span></span>
               {:else if r.status === "damaged"}
-                <span class="badge bad" title="Damaged or trimmed dump. Dump the cartridge again.">Damaged</span>
+                <span class="badge bad" title={STATUS_WHY.damaged}>Damaged<span class="sr-only">. {STATUS_WHY.damaged}</span></span>
               {:else if r.status === "unsupported"}
-                <span class="badge bad" title="eidos does not play this language yet.">Unsupported</span>
+                <span class="badge bad" title={STATUS_WHY.unsupported}>Unsupported<span class="sr-only">. {STATUS_WHY.unsupported}</span></span>
               {:else}
                 <span class="badge bad">Missing</span>
-                <button onclick={() => locate(r)}><Icon name="folder" size={15} />Locate</button>
+                <button aria-label={`Locate ${fileName(r.path)}`} onclick={() => locate(r)}><Icon name="folder" size={15} />Locate</button>
               {/if}
-              <button class="quiet" onclick={() => remove(r)} title="Remove from list"><Icon name="trash" size={15} /></button>
+              <button class="quiet" onclick={() => remove(r)} title="Remove from list" aria-label={`Remove ${fileName(r.path)} from list`}><Icon name="trash" size={15} /></button>
             </div>
           {/each}
         </div>
@@ -260,17 +319,17 @@
       </label>
       <label class="field">
         <span>GitHub token {tokenSet ? "(saved)" : ""}</span>
-        <input type="password" bind:value={token} placeholder="Private repositories only" autocomplete="off" />
+        <input type="password" aria-label={tokenSet ? "GitHub token (saved)" : "GitHub token"} aria-describedby="token-hint" bind:value={token} placeholder="Private repositories only" autocomplete="off" />
         {#if tokenSet}
-          <span class="inline check"><input type="checkbox" bind:checked={clearToken} /> Remove saved token</span>
+          <span class="inline check"><input type="checkbox" aria-label="Remove saved token" bind:checked={clearToken} /> Remove saved token</span>
         {/if}
-        <span class="hint">Stored in plain text in the launcher settings file.</span>
+        <span class="hint" id="token-hint">Stored in plain text in the launcher settings file.</span>
       </label>
       <label class="field">
         <span>Local build folder</span>
         <span class="inline">
-          <input class="grow" bind:value={localBuild} placeholder="Folder containing eidos.exe or eidos_boot.exe" />
-          <button onclick={pickBuild}><Icon name="folder" size={15} />Choose</button>
+          <input class="grow" aria-label="Local build folder" bind:value={localBuild} placeholder="Folder containing eidos.exe or eidos_boot.exe" />
+          <button aria-label="Choose local build folder" onclick={pickBuild}><Icon name="folder" size={15} />Choose</button>
         </span>
       </label>
       <label class="field">
@@ -310,6 +369,14 @@
       grid-column: 1;
       grid-row: 2 / 5;
     }
+    /* (with the switch over the ROMs, the right side stays as it is) */
+    .sec-access {
+      grid-column: 1;
+      grid-row: 2;
+    }
+    .sec-access ~ .sec-roms {
+      grid-row: 3 / 5;
+    }
     .sec-appearance,
     .sec-updates,
     .sec-downloads {
@@ -325,6 +392,11 @@
     gap: 1rem;
     --pad-x: 1.2rem;
     padding: 1.1rem var(--pad-x);
+  }
+  .help,
+  .missing p {
+    margin: 0.35rem 0 0;
+    overflow-wrap: anywhere;
   }
   .general {
     flex-direction: row;

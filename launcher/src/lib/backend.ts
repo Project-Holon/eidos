@@ -273,6 +273,15 @@ export const openFolder = (what: "root" | "profile" | "mods" | "saves", profile?
 export const getSettings = () => invoke<SettingsView>("get_settings");
 export const saveSettings = (s: { repo: string; token: string | null; indexUrl: string; localBuild: string | null }) =>
   invoke<SettingsView>("save_settings", s);
+/** Speech in the game: the switch, and whether the speech library is there. */
+export type SpeechView = { on: boolean; library: boolean; file: string; folder: string };
+export const getSpeech = () => invoke<SpeechView>("get_speech");
+export const setSpeech = (on: boolean) => invoke<void>("set_speech", { on });
+/** The switch is on, or a screen reader runs. */
+export const speechWanted = () => invoke<boolean>("speech_wanted");
+/** Whether the Play page shows the way to it: only to a screen reader. */
+export const speechHint = () => invoke<boolean>("speech_hint");
+export const dismissSpeechHint = () => invoke<void>("dismiss_speech_hint");
 export const romLibrary = () => invoke<RomView[]>("rom_library");
 export const setProfileLanguage = (name: string, language: string) =>
   invoke<void>("set_profile_language", { name, language });

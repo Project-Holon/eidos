@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { listen } from "@tauri-apps/api/event";
+  import { announce, keepFocus, toast } from "./lib/announce";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { toast } from "morphe/menu.svelte";
   import {
     gamesOf,
     importOldSaves,
@@ -81,9 +81,10 @@
     }
   }
 
-  function showInvite(code: string) {
+  async function showInvite(code: string) {
     inviteCode = code;
     inviteProfile = selected;
+    await tick(); // the dialog is filled before it takes the focus
     inviteDialog?.showModal();
   }
 
@@ -110,14 +111,14 @@
   // The save editor (Settings, off until turned on) takes the page's place.
   // Every way out of it asks about changes that are not saved.
   function goTo(p: Page) {
-    if (page === "editor" && p !== "editor") leaveEditor(() => (page = p));
-    else page = p;
+    if (page === "editor" && p !== "editor") leaveEditor(() => void goto(p));
+    else void goto(p);
   }
 
   async function edit(slot: number) {
     try {
       await openEditor(selected, slot);
-      page = "editor";
+      await goto("editor");
     } catch (e) {
       toast(message(e), true);
     }
@@ -154,6 +155,7 @@
     try {
       if (await oldSavesPending()) {
         importing = true;
+        announce("Importing saves from your previous eidos install");
         const note = await importOldSaves();
         importing = false;
         if (note) toast(note);
@@ -165,6 +167,46 @@
       toast(message(e), true);
     }
   }
+
+  // Another page: its name is said, and the focus goes to its heading when
+  // the control that had it went with the page before (a controller's
+  // shoulder buttons, a button that leads to another page).  A press on the
+  // page list keeps its place there.
+  let main = $state<HTMLElement>();
+  async function goto(to: Page) {
+    if (to === page) return;
+    page = to;
+    announce(`${to === "editor" ? "Save editor" : PAGES.find(([id]) => id === to)?.[1]} page`);
+    await tick();
+    await keepFocus(main?.querySelector<HTMLElement>("h1"));
+  }
+
+  // A game that starts or closes: the page only shows it in a corner.
+  let wasRunning: string[] | null = null;
+  $effect(() => {
+    if (!ov) return;
+    const now = ov.running;
+    for (const name of now) if (wasRunning && !wasRunning.includes(name)) announce(`${name} is running`);
+    for (const name of wasRunning ?? []) if (!now.includes(name)) announce(`${name} closed`);
+    wasRunning = [...now];
+  });
+
+  // The launcher's own update, over everything: its steps, and each quarter
+  // of the download.
+  let saidUpdate = "";
+  $effect(() => {
+    const s = updates.state;
+    if (!updates.overlay || (s.kind !== "downloading" && s.kind !== "installing")) return;
+    const part = percent === null ? 0 : Math.floor(percent / 25) * 25;
+    const say =
+      s.kind === "installing"
+        ? `Installing launcher ${s.version}`
+        : part > 0
+          ? `${part}%`
+          : `Updating launcher: downloading version ${s.version}`;
+    if (say !== saidUpdate) announce(say);
+    saidUpdate = say;
+  });
 
   onMount(() => {
     refresh();
@@ -183,7 +225,9 @@
         showInvite(e.payload);
       }),
     ];
-    takePendingJoin().then((code) => code && showInvite(code));
+    takePendingJoin().then((code) => {
+      if (code) showInvite(code);
+    });
     // a controller or the keyboard moves through the page (#31)
     const stopNav = startPadNav({
       page: (step) => {
@@ -247,14 +291,15 @@
     select(PROFILE_OF[g]);
   }
 
-  function needRom(g: Game) {
+  async function needRom(g: Game) {
     askRom = g;
+    await tick();
     askDialog?.showModal();
   }
 
   function addRom() {
     askDialog?.close();
-    page = "settings";
+    goto("settings");
   }
   const percent = $derived.by(() => {
     const s = updates.state;
@@ -268,7 +313,7 @@
   <!-- The frame shows at once; the page fills in when the overview comes. -->
   <div class="shell">
     <nav aria-label="Pages">
-      <h1 class="brand">eidos</h1>
+      <h1 class="brand" role="presentation">eidos</h1>
       <div class="links">
         {#each shownPages as [id, label, icon]}
           <button class="row-item" aria-current={page === id || (page === "editor" && id === "home")} onclick={() => goTo(id)}>
@@ -277,13 +322,12 @@
           </button>
         {/each}
       </div>
-      <div class="game-toggle" class:white={game === "white"} role="radiogroup" aria-label="Game">
+      <div class="game-toggle" class:white={game === "white"} role="group" aria-label="Game">
         <span class="knob" aria-hidden="true"></span>
         {#each [["black", "Black"], ["white", "White"]] as [g, label] (g)}
           <button
-            role="radio"
             class={g}
-            aria-checked={game === g}
+            aria-pressed={game === g}
             class:on={game === g}
             title={`Pokémon ${label}`}
             onclick={() => pickGame(g as Game)}>{label}</button>
@@ -298,13 +342,13 @@
         {/if}
       </div>
     </nav>
-    <main class:ready={ov !== null}>
+    <main class:ready={ov !== null} bind:this={main}>
       {#if !ov}
         <div aria-busy="true"></div>
       {:else if page === "home"}
         <Home {ov} {selected} {current} onSelect={select} onRefresh={refresh} onGoto={goTo} onNeedRom={needRom} onEdit={edit} />
       {:else if page === "editor"}
-        <Editor onDone={() => (page = "home")} />
+        <Editor onDone={() => goto("home")} />
       {:else if page === "profiles"}
         <Profiles {ov} {selected} onSelect={select} onRefresh={refresh} />
       {:else if page === "versions"}
@@ -319,12 +363,12 @@
 {/if}
 
 {#if updates.overlay}
-  <div class="updating" role="status">
+  <div class="updating">
     <div class="window box">
       {#if updates.state.kind === "downloading"}
         <h2>Updating launcher</h2>
         <p class="muted">Downloading version {updates.state.version}</p>
-        <div class="bar"><div class="fill" style:width="{percent ?? 30}%" class:moving={percent === null}></div></div>
+        <div class="bar" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent ?? undefined}><div class="fill" style:width="{percent ?? 30}%" class:moving={percent === null}></div></div>
       {:else if updates.state.kind === "installing"}
         <h2>Updating launcher</h2>
         <p class="muted">Installing version {updates.state.version}</p>
@@ -335,7 +379,7 @@
 {/if}
 
 {#if importing}
-  <div class="updating" role="status">
+  <div class="updating">
     <div class="window box">
       <h2>Importing saves</h2>
       <p class="muted">Copying saves from your previous eidos install into profiles</p>
@@ -344,9 +388,9 @@
   </div>
 {/if}
 
-<dialog bind:this={askDialog} class="modal">
-  <h2>Add Pokémon {askRom === "white" ? "White" : "Black"}</h2>
-  <p class="muted">
+<dialog bind:this={askDialog} class="modal" aria-labelledby="ask-title" aria-describedby="ask-text">
+  <h2 id="ask-title">Add Pokémon {askRom === "white" ? "White" : "Black"}</h2>
+  <p class="muted" id="ask-text">
     The {askRom === "white" ? "White" : "Black"} profile needs your own Pokémon {askRom === "white" ? "White" : "Black"} ROM.
     Add it in Settings > ROMs.
   </p>
@@ -356,9 +400,9 @@
   </div>
 </dialog>
 
-<dialog bind:this={leaveDialog} class="modal" onclose={() => (editor.leaving = null)}>
-  <h2>Save your changes?</h2>
-  <p class="muted">Save {editor.slot} has unsaved changes.</p>
+<dialog bind:this={leaveDialog} class="modal" aria-labelledby="leave-title" aria-describedby="leave-text" onclose={() => (editor.leaving = null)}>
+  <h2 id="leave-title">Save your changes?</h2>
+  <p class="muted" id="leave-text">Save {editor.slot} has unsaved changes.</p>
   <div class="buttons">
     <button class="quiet" onclick={() => leaveDialog?.close()}>Keep editing</button>
     <button class="danger" disabled={leavingNow} onclick={leave}>Discard</button>
@@ -366,10 +410,10 @@
   </div>
 </dialog>
 
-<dialog bind:this={inviteDialog} class="modal">
+<dialog bind:this={inviteDialog} class="modal" aria-labelledby="invite-title" aria-describedby="invite-text">
   {#if ov && inviteCode}
-    <h2>Join game {inviteCode}</h2>
-    <p class="muted">Both players need the same version.</p>
+    <h2 id="invite-title">Join game {inviteCode}</h2>
+    <p class="muted" id="invite-text">Both players need the same version.</p>
     <label class="field" style="margin-top: 1rem">
       <span>Profile</span>
       <select bind:value={inviteProfile}>

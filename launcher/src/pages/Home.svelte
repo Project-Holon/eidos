@@ -2,11 +2,13 @@
   import { MOBILE } from "../lib/platform";
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
-  import { toast } from "morphe/menu.svelte";
+  import { announce, keepFocus, stageAnnouncer, toast } from "../lib/announce";
   import {
     LATEST,
     LOCAL,
     coverArt,
+    dismissSpeechHint,
+    speechHint,
     installVersion,
     saves as listSaves,
     setCurrentSave,
@@ -51,7 +53,7 @@
     current: Profile | undefined;
     onSelect: (name: string) => void;
     onRefresh: () => void;
-    onGoto: (page: "versions" | "profiles") => void;
+    onGoto: (page: "versions" | "profiles" | "settings") => void;
     onNeedRom: (game: "black" | "white") => void;
     onEdit: (slot: number) => void;
   } = $props();
@@ -109,8 +111,11 @@
       : "",
   );
 
+  const sayStage = stageAnnouncer();
+
   async function installUpdate(r: Remote) {
     updating = true;
+    announce(`Installing eidos ${r.id ?? r.tag}`);
     try {
       await installVersion(r.tag);
       toast(`eidos ${r.id ?? r.tag} installed.`);
@@ -123,6 +128,14 @@
       stage = "";
     }
   }
+
+  // The panel for a new version comes a while after the page.
+  let saidUpdate = "";
+  $effect(() => {
+    const id = update ? (update.id ?? update.tag) : "";
+    if (id && id !== saidUpdate && !updating) announce(`eidos ${id} is available`);
+    saidUpdate = id;
+  });
 
   // A first start (no version installed, none built here, the profile
   // following the latest): the latest release installs by itself, once.
@@ -137,7 +150,10 @@
     listRemote()
       .then((r) => (remote = r))
       .catch(() => (remoteFailed = remote === null));
-    const stop = listen<[string, string]>("install-progress", (e) => (stage = e.payload[1]));
+    const stop = listen<[string, string]>("install-progress", (e) => {
+      stage = e.payload[1];
+      sayStage(stage);
+    });
     return () => {
       stop.then((f) => f());
     };
@@ -203,6 +219,27 @@
     };
   }
 
+  // Speech in the game is a switch in Settings, off for a new player.  Who
+  // runs a screen reader is told so, here and once in words; nobody else
+  // sees the line.
+  let hint = $state(false);
+  let head = $state<HTMLElement>();
+  onMount(() => {
+    if (MOBILE) return;
+    speechHint()
+      .then((on) => {
+        hint = on;
+        if (on) announce(HINT);
+      })
+      .catch(() => {});
+  });
+  const HINT = "eidos can speak the game through your screen reader. The switch is in Settings, Accessibility.";
+  async function putAway() {
+    hint = false;
+    dismissSpeechHint().catch((e) => toast(message(e), true));
+    await keepFocus(head);
+  }
+
   // The save editor, when Settings has it on: the chosen save's Edit button.
   let canEdit = $state(false);
   onMount(() => {
@@ -219,6 +256,24 @@
     } catch (e) {
       toast(message(e), true);
     }
+  }
+
+  /** A save card in words: what its pictures, colours and badges show. */
+  function saveWords(s: Save): string {
+    const party = s.party.map((m) => (m.egg ? "Egg" : `${m.name} level ${m.level}, ${m.hp} of ${m.maxHp} HP`));
+    return [
+      s.trainer,
+      s.female ? "girl" : "boy",
+      `Save ${s.slot}`,
+      s.current ? "Active, loads on next launch" : "",
+      `${playTime(s.seconds)} played`,
+      `${s.badges} of 8 badges`,
+      s.place || "Unknown location",
+      `saved ${ago(s.saved)}`,
+      party.length ? `Party: ${party.join("; ")}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
   }
 
   const playTime = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, "0")}`;
@@ -243,6 +298,7 @@
       /* the launch below reports what is missing */
     }
     starting = true;
+    announce("Starting eidos");
     try {
       await play(selected, undefined, layout);
       await onRefresh();
@@ -256,7 +312,15 @@
 </script>
 
 <section class="home">
+  <h1 class="sr-only" bind:this={head}>Play</h1>
   <div class="main-col">
+  {#if hint}
+    <div class="note" role="group" aria-label="Speech in the game">
+      <span>{HINT}</span>
+      <button class="quiet outlined" onclick={() => onGoto("settings")}>Go to Settings</button>
+      <button class="quiet" aria-label="Dismiss, do not show this again" onclick={putAway}>Dismiss</button>
+    </div>
+  {/if}
   <div class="hero window">
     <div class="stage">
     <div class="intro">
@@ -299,6 +363,7 @@
             <button
               class="play"
               class:primary={layout === "one"}
+              aria-label={layout === "one" ? (label === "Play" ? "Play" : `Play ${label}, one screen`) : `Play ${label}, the two DS screens`}
               disabled={!version || running || starting}
               onclick={() => start(layout as Layout)}
             >
@@ -317,7 +382,7 @@
   </div>
 
   {#if update}
-    <div class="update window" role="status">
+    <div class="update window" role="group" aria-label="New eidos version">
       <Icon name="download" size={20} />
       <div class="what">
         <span class="headline">eidos {update.id ?? update.tag} is available</span>
@@ -358,7 +423,7 @@
   {:else if latest}
     <section class="news window" aria-label="Release notes">
       <header>
-        <span class="section-label">What's new in eidos {latest.id ?? latest.tag}</span>
+        <span class="section-label" role="heading" aria-level="2">What's new in eidos {latest.id ?? latest.tag}</span>
         <span class="faint small">{released}{latest.installed ? " · installed" : ""}</span>
       </header>
       {#if notes}
@@ -374,7 +439,7 @@
 
   <aside class="saves window" aria-label="Saves">
     <header>
-      <span class="section-label">Saves in {selected}</span>
+      <span class="section-label" role="heading" aria-level="2">Saves in {selected}</span>
       <span class="faint small">{saveList.length} {saveList.length === 1 ? "save" : "saves"}{#if hidden > 0} · {hidden} {game === "black" ? "White" : "Black"} hidden{/if}</span>
     </header>
       <div class="list">
@@ -387,6 +452,8 @@
             class="save"
             class:current={s.current}
             disabled={running}
+            aria-pressed={s.current}
+            aria-label={saveWords(s)}
             onclick={() => chooseSave(s)}
             title={s.current ? "Loads on next launch" : "Load this save on next launch"}
           >
