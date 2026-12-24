@@ -1224,12 +1224,25 @@ static u16 state_zone(void)
     return GAME_DATA_GetPlayerZoneId(player);
 }
 
+/* The field map now, NULL without one.  It sits at +0x20 of the game system (GAMESYSTEM_SetFieldMap). */
+static void *field_map_now(void)
+{
+    struct GameSystem *gs;
+
+    if (&bw_dsref__GameSystemGlobal == NULL || bw_dsref__GameSystemGlobal == NULL) {
+        return NULL;
+    }
+    gs = *(struct GameSystem **)bw_dsref__GameSystemGlobal;
+    return gs != NULL ? *(void **)((u8 *)gs + 0x20) : NULL;
+}
+
 static int state_player_pos(s16 *x, s16 *y, s16 *z)
 {
     struct BwVecFx32 pos;
 
+    /* (the player is bound once a frame, and the field and its overlay can go within one) */
     if (x == NULL || y == NULL || z == NULL || FIELD_PLAYER_GetPos == NULL ||
-        g_field_player == NULL) {
+        g_field_player == NULL || field_map_now() == NULL) {
         return -1;
     }
     pos.x = 0;
