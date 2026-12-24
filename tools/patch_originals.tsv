@@ -12,6 +12,7 @@ src/game/arm9/arc_tool.c	ARC_TOOL_ReadMember	1f0d3c5ad483
 src/game/arm9/arc_tool.c	ARC_TOOL_ReadMemberRangeImpl	0722e00591d1
 src/game/arm9/arc_tool.c	ARC_TOOL_SeekHandle	8812cdd16a77
 src/game/arm9/arc_tool.c	ARC_TOOL_SeekMember	56aa2b5f1c1f
+src/game/arm9/bg_sys.c	BG_SYS_LoadTileLayer	3ebdeeab7c63
 src/game/arm9/card_backup.c	CARDi_IdentifyBackupCore2	def904cfc60c
 src/game/arm9/clact.c	CLACT_SetCellAnimSeq	6116131a70ba
 src/game/arm9/clact.c	CLACT_SetMultiCellAnimSeq	f860e5776dbc

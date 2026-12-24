@@ -791,6 +791,7 @@ set(BW_STUB_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_02045A98.c  # end-of-string code unit
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_0204960C.c  # archive stream seek
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_0204EA4C.c  # the double 3D display's screens, set up with their picture
+    ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_bg_load_layer.c  # a background layer sent, none when it has no screen
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_vm_control.c  # the script VMs' dispatch, with the port's hook
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_fldmmdl_objcode.c  # object code rows, with the port's private codes
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/stub_02017E1C.c
