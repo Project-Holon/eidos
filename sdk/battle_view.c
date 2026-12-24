@@ -683,6 +683,47 @@ extern void eidos_field_clouds_frame(void);     /* sdk/field_clouds.c */
 extern int  eidos_closeup_frame(void);          /* sdk/closeup.c */
 extern int  eidos_closeup_zone(int which, unsigned zone);
 
+/*
+ * The sun or the moon in the battle's sky: the one the shadows are from, the same way round.  Its height is pressed: the
+ * battle's cameras look down 12.5 degrees and see 13 up from there, so while a move is chosen the sky ends half a degree
+ * over the level, and the sea and the far land begin some 1.4 under it.  The whole way from the horizon to right overhead
+ * lies between those two (SKY_LOW, SKY_TOP: the disc's middle; it is about 1.2 degrees wide).
+ */
+#define SKY_LOW (-1.4f)             /* degrees over the level: the sun as it rises or sets, */
+#define SKY_TOP (-0.1f)             /* ... and at 73 degrees, New York's highest */
+
+static void sky_disc(G3dBackdrop *out)
+{
+    /* the high sun, the sun half-way down, the low sun, the moon */
+    static const float k_core[4][3] = { { 1.0f, 1.0f, 0.965f }, { 1.0f, 0.90f, 0.52f }, { 1.0f, 0.45f, 0.22f }, { 0.98f, 0.98f, 0.925f } };
+    static const float k_rim[4][3] = { { 1.0f, 0.957f, 0.69f }, { 1.0f, 0.76f, 0.33f }, { 0.89f, 0.31f, 0.14f }, { 0.81f, 0.82f, 0.886f } };
+    const BmapScene *s = (const BmapScene *)out->scene;
+    const float deg = 3.14159265f / 180.0f;
+    const float height = asinf(g_sun.disc[1]) / deg, level = sqrtf(1.0f - g_sun.disc[1] * g_sun.disc[1]);
+    const float up = (SKY_LOW + (SKY_TOP - SKY_LOW) * (height > 73.0f ? 73.0f : height) / 73.0f) * deg;
+    float day = (height - 20.0f) / 18.0f;   /* red-orange low down, white from 38 degrees on */
+    int i;
+
+    if (s->sky_count == 0u || g_sun.clear <= 0.0f || level <= 0.0f) {
+        return;                         /* (no clouds: a weather that hides the sky) */
+    }
+    out->disc.dir[0] = cosf(up) * g_sun.disc[0] / level;
+    out->disc.dir[1] = sinf(up);
+    out->disc.dir[2] = cosf(up) * g_sun.disc[2] / level;
+    day = day > 1.0f ? 1.0f : day < 0.0f ? 0.0f : day;
+    for (i = 0; i < 3; i++) {
+        const int n = day < 0.5f ? 1 : 0;   /* red-orange, yellow, white: never the pink between the ends */
+        const float t = day < 0.5f ? 2.0f * day : 2.0f * day - 1.0f;
+
+        out->disc.core[i] = g_sun.moon ? k_core[3][i] : k_core[n + 1][i] + (k_core[n][i] - k_core[n + 1][i]) * t;
+        out->disc.rim[i] = g_sun.moon ? k_rim[3][i] : k_rim[n + 1][i] + (k_rim[n][i] - k_rim[n + 1][i]) * t;
+    }
+    out->disc.moon = g_sun.moon;
+    out->disc.cells = !g_sun.moon && day < 0.5f ? 11u : 9u;
+    out->disc.cell = 2.0f * out->fovy_sin / out->fovy_cos / 192.0f;
+    out->disc.alpha = g_sun.clear;
+}
+
 static void backdrop_hook(G3dBackdrop *out)
 {
     if (eidos_closeup_frame()) {
@@ -743,6 +784,7 @@ static void backdrop_hook(G3dBackdrop *out)
     if (g_cur != NULL && out->scene != NULL) {
         memcpy(out->sky, g_cur->s.clear, sizeof(out->sky));
         if (g_sun.valid) {
+            sky_disc(out);
             g3d_hw_snapshot_set_sun(&g_sun);
         }
     }

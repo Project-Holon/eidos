@@ -308,6 +308,8 @@ static int set_light(G3dSun *l, unsigned season, float hour, const float north[2
     l->strength = *share;
     l->painted = 0.0f;
     l->own[1] = 1.0f - weak;
+    l->moon = (u32)moon;
+    l->clear = 1.0f - weak;
     return moon;
 }
 

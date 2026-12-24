@@ -864,6 +864,35 @@ static const char *k_fsb =
     "    o = vec4(c.rgb * a, a);\n"
     "}\n";
 
+/* The sun or the moon in the sky (G3dBackdrop.disc), on the dome's triangles: square cells of a DS pixel each. */
+static const char *k_fsdisc =
+    "#version 330 core\n"
+    "in vec3 v_pos;\n"
+    "layout(location = 0) out vec4 o;\n"
+    "uniform vec3 u_eye;\n"
+    "uniform vec3 u_dir;\n"
+    "uniform vec4 u_core;\n"            /* a: how much of it shows */
+    "uniform vec3 u_rim;\n"
+    "uniform vec3 u_look;\n"            /* the cell, how many across, 1 the moon */
+    "void main() {\n"
+    "    vec3 d = normalize(v_pos - u_eye);\n"
+    "    float along = dot(d, u_dir);\n"
+    "    if (along < 0.5) { discard; }\n"
+    "    vec3 r = normalize(cross(u_dir, vec3(0.0, 1.0, 0.0)));\n"
+    "    vec2 k = floor(vec2(dot(d, r), -dot(d, cross(r, u_dir))) / (along * u_look.x) + 0.5);\n"
+    "    float l = length(k), rim = 0.5 * u_look.y;\n"
+    "    if (l > rim + 0.15) { discard; }\n"
+    "    vec3 c = l > rim - 0.6 ? u_rim : u_core.rgb;\n"
+    "    if (u_look.z > 0.5 && l <= rim - 0.6) {\n"
+    "        /* the moon's dark plains */\n"
+    "        ivec2 p = ivec2(k);\n"
+    "        if ((p.x >= -2 && p.x <= -1 && p.y >= -2 && p.y <= 0) || (p.x == 0 && p.y == -1) || (p.x >= 1 && p.x <= 2 && p.y == 2)) {\n"
+    "            c *= vec3(0.86, 0.87, 0.94);\n"
+    "        }\n"
+    "    }\n"
+    "    o = vec4(c * u_core.a, u_core.a);\n"
+    "}\n";
+
 /* An array of triangles, drawn.  vitaGL draws arrays through one shared list of 16-bit indices, 0xC000 long (its
  * MAX_IDX_NUMBER): a longer draw reads past the list's end, and the battle's map, whose draws have up to hundreds
  * of thousands of vertices, came out as random triangles (Vita3K, 2026-12-01).  There a draw goes in parts of that
@@ -1874,6 +1903,65 @@ static void bd_pieces_sort_up(EidosGl *g, const BmapScene *sc, const float eye[3
 #endif
 }
 
+static struct {
+    GLuint prog;
+    int tried;
+    GLint u_r[4], u_eye, u_uv0, u_dir, u_core, u_rim, u_look;
+} g_disc;
+
+/* The sun or the moon, before the clouds, which lie over it, and all of the map; it writes no depth. */
+static void backdrop_disc(EidosGl *g, const BdView *v)
+{
+    static const float m[3] = { 1.0f, 0.0f, 0.0f };
+    const G3dBackdrop *b = v->b;
+    int i;
+
+    if (b->disc.cells == 0u || g_bd.es2) {
+        return;
+    }
+    if (!g_disc.tried) {
+        g_disc.tried = 1;
+        g_disc.prog = eidos_gl_compile_program(g, k_vsb, k_fsdisc);
+        for (i = 0; g_disc.prog != 0 && i < 4; i++) {
+            char nm[8];
+
+            snprintf(nm, sizeof nm, "u_r%d", i);
+            g_disc.u_r[i] = g->glGetUniformLocation(g_disc.prog, nm);
+        }
+        if (g_disc.prog != 0) {
+            g_disc.u_eye = g->glGetUniformLocation(g_disc.prog, "u_eye");
+            g_disc.u_uv0 = g->glGetUniformLocation(g_disc.prog, "u_uv0");
+            g_disc.u_dir = g->glGetUniformLocation(g_disc.prog, "u_dir");
+            g_disc.u_core = g->glGetUniformLocation(g_disc.prog, "u_core");
+            g_disc.u_rim = g->glGetUniformLocation(g_disc.prog, "u_rim");
+            g_disc.u_look = g->glGetUniformLocation(g_disc.prog, "u_look");
+        }
+    }
+    if (g_disc.prog == 0) {
+        return;
+    }
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    g->glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    g->glUseProgram(g_disc.prog);
+    for (i = 0; i < 4; i++) {
+        g->glUniform4f(g_disc.u_r[i], v->r[i][0], v->r[i][1], v->r[i][2], v->r[i][3]);
+    }
+    g->glUniform3fv(g_disc.u_uv0, 1, m);
+    g->glUniform3fv(g_disc.u_eye, 1, b->eye);
+    g->glUniform3fv(g_disc.u_dir, 1, b->disc.dir);
+    g->glUniform4f(g_disc.u_core, b->disc.core[0], b->disc.core[1], b->disc.core[2], b->disc.alpha);
+    g->glUniform3fv(g_disc.u_rim, 1, b->disc.rim);
+    {
+        const float look[3] = { b->disc.cell, (float)b->disc.cells, b->disc.moon ? 1.0f : 0.0f };
+
+        g->glUniform3fv(g_disc.u_look, 1, look);
+    }
+    draw_tris((GLint)v->sc->sky_first, (GLsizei)v->sc->sky_count);
+    g->glUseProgram(g_bd.prog);
+}
+
 /* One pass over the map (plat_g3d.h's BD_ passes).  The frame's framebuffer is bound and cleared. */
 static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int what)
 {
@@ -1989,6 +2077,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int what)
         float su[3], sv[3], sky[4], alpha;
 
         if (bd_sky(&v, su, sv, sky, &alpha)) {
+            backdrop_disc(g, &v);
             backdrop_sky(g, &v, su, sv, sky, alpha);
         }
     }

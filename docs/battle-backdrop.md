@@ -495,6 +495,11 @@ A thrown ball is too small for the squares a soft edge is made of, so its
 shadow comes straight from its own picture, with the grain of that picture.
 It falls on the map only, not on a Pokemon.
 
+The sun or the moon stands in the sky behind the clouds, on the side the
+shadows come from (`sky_disc`, `sdk/battle_view.c`). The battle's cameras see
+almost no sky, so its height is pressed into the strip that shows. It goes
+with the shadows in rain and snow, and is not there on Original.
+
 ## Test switches
 
 These are for tests only and come out before release:

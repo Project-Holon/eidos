@@ -208,6 +208,15 @@ typedef struct G3dBackdrop {
     /* the spot editor (tools/spot-editor): draw only what stands in front of
      * the Pokemon, over a transparent clear, to lay over its own sprites */
     u32 front_only;
+    /* the sun or the moon in the scene's sky, behind its clouds (sdk/battle_view.c sky_disc) */
+    struct {
+        u32 cells;              /* how wide it is, in pixels of the DS's 192 lines; 0: none */
+        float dir[3];           /* toward it (battle space, one long) */
+        float cell;             /* the tangent of one such pixel */
+        float core[3], rim[3];  /* its colours */
+        float alpha;
+        u32 moon;
+    } disc;
 } G3dBackdrop;
 
 /* Called on the game's thread while a snapshot is built; fills `out`
@@ -266,6 +275,8 @@ typedef struct G3dSun {
     float world[3][4];
     float dir[3];           /* toward the light as the shadows have it, one long */
     float disc[3];          /* toward where the sun or the moon stands: for anything that shows it */
+    u32 moon;               /* 1: it is the moon */
+    float clear;            /* how much of it shows, 0..1: less in weather, and near the horizon */
     float tint[3];          /* what a whole shadow leaves of the ground's red, green and blue */
     float strength;         /* how much of a whole shadow there is, 0..1   */
     float lit[3];           /* what the light makes of the colours it falls on (1: as they are) */
