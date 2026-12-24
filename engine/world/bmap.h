@@ -109,6 +109,9 @@ typedef struct BmapDraw {
                                   strips): the camera's clearance leaves it whole, as it
                                   leaves a floor (its vertices carry the tag 254)        */
     unsigned leaf0, nleaf;     /* ... its leaves there: the first, and how many       */
+    unsigned char painted;     /* 1: a shadow the map's artist painted (shadow_names.h), or one a completion made; 2: a
+                                  tree's root in its painted shadow (the see-through part); 3: leaves aloft, which cast nothing */
+    unsigned char holes;       /* 1: its picture has clear pixels (leaves, a rail, a fence)  */
 } BmapDraw;
 
 /* One hand-made grass leaf of a placed scene (bmap_grass, research): the pass that lays the
@@ -140,6 +143,7 @@ typedef struct BmapIntro {
 typedef struct BmapScene {
     float bob_y[BMAP_BOB_MAX]; unsigned bob_n;  /* the rise of the `bob` draws at each frame of their animation
                                                    (map units; 30 frames a second, as the field plays it) */
+    int outdoors;           /* the zone's area is an outer one (the area record's innerOuter): it has a sun and a moon */
     int has_mount;          /* the player surfed: the `mount` draws, the field's place of the mount and where its
                                front pointed (map units; bmap_place moves them under the own Pokemon) */
     float mount_t[3], mount_fwd[2];

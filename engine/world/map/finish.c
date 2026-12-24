@@ -30,6 +30,8 @@ static int key_cmp(const TriTag *x, const TriTag *y)
             if (x->pivot[k] != y->pivot[k]) return x->pivot[k] < y->pivot[k] ? -1 : 1;
         }
     }
+    if (x->painted != y->painted) return (int)x->painted - (int)y->painted;
+    if (x->holes != y->holes) return (int)x->holes - (int)y->holes;
     return 0;
 }
 
@@ -145,6 +147,8 @@ int bmap_finish(Ctx *c, BmapScene *s)
             d->bob = t->bob;
             d->mount = t->mount;
             d->keep = t->keep;
+            d->painted = t->painted;
+            d->holes = t->holes;
             memcpy(d->pivot, t->pivot, sizeof d->pivot);
         }
         d->count += 3u;

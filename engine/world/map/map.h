@@ -318,7 +318,7 @@ typedef struct { float p[3][3]; u8 water, placed, made; } GTri;
 
 typedef struct { int cx, cz; u8 cls[32 * 32]; float y[2][32 * 32]; u8 enc[2][32 * 32]; } WalkChunk;
 
-typedef struct { int tex; u8 alpha, cull, translucent; int bb; float pivot[3]; u8 far; unsigned short uvanim; u8 bob; u8 mount; u8 keep; } TriTag;
+typedef struct { int tex; u8 alpha, cull, translucent; int bb; float pivot[3]; u8 far; unsigned short uvanim; u8 bob; u8 mount; u8 keep; u8 painted; u8 holes; } TriTag;
 
 typedef struct {
     ArcSlot arcs[16];

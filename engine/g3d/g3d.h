@@ -327,6 +327,7 @@ typedef struct G3dPoly {
 #define G3D_TAG_BOARD   3u      /* the people and Pokemon, one quad each   */
 #define G3D_TAG_GROUND  4u      /* the boards laid on the ground           */
 #define G3D_TAG_EFFECT  5u      /* the field's effects                     */
+#define G3D_TAG_BALL    6u      /* a battle's thrown ball                  */
 #define G3D_TAG_KIND    0xFu
 #define G3D_TAG_PAINTED 0x10u   /* the model's artist named the material or
                                  * its texture a shadow                    */

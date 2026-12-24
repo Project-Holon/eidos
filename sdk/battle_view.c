@@ -47,6 +47,7 @@
 #include "hw3d.h"
 #include "input.h"
 #include "mod_state.h"
+#include "move_anims.h"
 #include "overlay.h"
 #include "plat_thread.h"
 #include "settings.h"
@@ -184,11 +185,21 @@ typedef struct BvFrame {
     float fsin, fcos, aspect, znear, zfar;
     float poke[G3D_BACKDROP_SPRITES][4]; /* the Pokemon's and trainers' sprites:
                                        where, and their box's height       */
+    float rest[G3D_BACKDROP_SPRITES];   /* ... their slots' heights */
     uint32_t key[G3D_BACKDROP_SPRITES][2];  /* their texture and palette (G3dBackdrop.key) */
     uint32_t n_poke;
 } BvFrame;
 
 static BvFrame g_frame;
+/* The battle's place and time, for its sun or moon (sdk/field_sun.c): its zone, season and field weather; the hour, or
+ * -1: the clock's as it goes on.  g_sun: the light of the frame. */
+static struct { unsigned zone; int season; float hour; int weather, begins, have; } g_sky_at;
+static G3dSun g_sun;
+/* The battle g_sun was last given to, by the game's effect work and setup; 0 once the field is up again.  An attack that
+ * shows a backdrop of its own (Self-Destruct) leaves the map undrawn for a while: the same battle goes on after it. */
+static uintptr_t g_sun_battle[2];
+extern void eidos_sun_battle(G3dSun *l, unsigned zone, unsigned season, float hour, float turn, int weather,
+                             unsigned spell, int begins) WEAK;
 static void camera_clearance(G3dBackdrop *out);
 
 /*
@@ -502,6 +513,57 @@ static void project_clip(const float p[3], float kx, float ky, float out[4])
     out[3] = zf;
 }
 
+/*
+ * The ball of a throw and its shadow under the light of the sun or the moon.  What is the ball is what the game says:
+ *  - In the air, opening and closing it is a particle, from the four files a ball has (BTLV_EFFVM_ResolveParticleKey turns
+ *    the keys 0x2E to 0x31 of a script into them: 0x2E on, four for each of the 25 balls), in the effects of a throw
+ *    (BTLV_EFFECT_StartBallThrowEffect and StartBallBlockedEffect).
+ *  - Falling and lying it is a 2D picture that a script loads with the command for the picture of the ball thrown
+ *    (BTLV_EFFVM_CmdLoadClactFromPoke, 69).  The game's shade under it is the same picture again, which the script paints
+ *    over whole with one colour as it loads it (CmdFadeClactPalette, 49, from 16 to 16 of 16): it is not drawn beside ours.
+ * The game moves the picture over the screen alone (CmdStartClactPosTween, 46): the end of the first move down is where the
+ * ball lies, the hops go up from there and back.
+ */
+#define EFF_EFFVM      0x188u           /* BtlvEffect.effvm */
+#define EFFVM_EMITTERS 0x00Cu  /* BtlvEffVmWork: emitters[16], */
+#define EFFVM_KEYS     0x04Cu           /* the key of each, */
+#define EFFVM_EFFECT   0x258u           /* u16 effectId */
+#define EFFVM_FILES    16u
+#define EFFECT_THROW   (0x231u + 9u)    /* BTLV_EFFECT_MOVE_END + 9: a throw; + 12: one a trainer blocks */
+#define EFFECT_BLOCKED (0x231u + 12u)
+#define BALL_KEYS      0x2Eu
+#define BALL_KINDS     25u
+#define SPL_TEXTURES   0x2Cu            /* the particle system's textures, 0x14 bytes each: the file's record, then where */
+#define SPL_N_TEXTURES 0x32u            /* its picture and its palette are (arm9 spl_emitter.c) */
+#define SPL_TEXTURE    0x14u
+
+static int16_t g_ball_from[CLACT_SLOT_COUNT];    /* the row it falls from */
+static int g_ball_lies[CLACT_SLOT_COUNT];
+extern void *VM_GetContext(void *vm) __attribute__((weak));
+
+/* The particles of this frame that are the ball are marked. */
+static void ball_particles(uintptr_t eff)
+{
+    const uintptr_t vm = rd32(eff, EFF_EFFVM);
+    const uintptr_t work = gptr_ok(vm) && VM_GetContext != NULL ? (uintptr_t)VM_GetContext((void *)vm) : 0;
+    uint32_t i, j;
+
+    if (!gptr_ok(work) || (rd16(work, EFFVM_EFFECT) != EFFECT_THROW && rd16(work, EFFVM_EFFECT) != EFFECT_BLOCKED)) {
+        return;
+    }
+    for (i = 0; i < EFFVM_FILES; i++) {
+        const uintptr_t sys = rd32(work, EFFVM_EMITTERS + 4u * i), engine = gptr_ok(sys) ? rd32(sys, 0) : 0;
+        const uintptr_t tex = gptr_ok(engine) ? rd32(engine, SPL_TEXTURES) : 0;
+
+        if (!gptr_ok(tex) || rd32(work, EFFVM_KEYS + 4u * i) - BALL_KEYS >= 4u * BALL_KINDS) {
+            continue;
+        }
+        for (j = 0; j < rd16(engine, SPL_N_TEXTURES); j++) {
+            g3d_hw_snapshot_tag(rd32(tex, SPL_TEXTURE * j + 4u), rd32(tex, SPL_TEXTURE * j + 8u), G3D_TAG_BALL);
+        }
+    }
+}
+
 static void effect_sprites(void)
 {
     static uint8_t objs[256 * 192 * 4], img[EFFECT_SPRITE_BOX * EFFECT_SPRITE_BOX * 4];
@@ -510,6 +572,7 @@ static void effect_sprites(void)
     s32 kxf, kyf;
     float kx, ky;
     int have = 0;
+    const int sun = !g_sprites_only && g_sun.valid;
     uint32_t i;
 
     if (!gptr_ok(eff) || CLACT_GetActorPos == NULL || g_frame.n_poke == 0) {
@@ -522,16 +585,22 @@ static void effect_sprites(void)
     g3d_hw_view_scale(&kxf, &kyf);
     kx = (float)kxf / 4096.0f;
     ky = (float)kyf / 4096.0f;
+    if (sun) {
+        ball_particles(eff);
+    }
     for (i = 0; i < CLACT_SLOT_COUNT; i++) {
         uintptr_t actor = rd32(cl, CLACT_SLOT0 + CLACT_SLOT_STRIDE * i);
         BvPt16 pt;
         float sx, sy, best = 1e30f, at[4] = { 0, 0, 0, 1 };
-        int x, y, any = 0, x0, y0;
-        uint32_t k;
+        int x, y, any = 0, low = 0, x0, y0;
+        uint32_t k, beside = 0;
         s32 q[4][4];
 
         if (!gptr_ok(actor)) {
             continue;
+        }
+        if (sun && bw_anim_ball[i].ball && bw_anim_ball[i].shade) {
+            continue;                   /* (the ball's shade: ours falls instead) */
         }
         if (!have) {
             if (g2d_hw_objs_dsmem(0, objs) != 0) {
@@ -554,6 +623,7 @@ static void effect_sprites(void)
                 memcpy(o, objs + (Y * 256 + X) * 4, 4);
                 o[3] = 255;
                 any = 1;
+                low = y + 1;
             }
         }
         if (!any) {
@@ -573,6 +643,7 @@ static void effect_sprites(void)
             dy = c[1] / c[3] - sy;
             if (dx * dx + dy * dy < best) {
                 best = dx * dx + dy * dy;
+                beside = k;
                 memcpy(at, c, sizeof at);
             }
         }
@@ -588,7 +659,22 @@ static void effect_sprites(void)
             q[k][2] = (s32)(at[2] * 4096.0f);
             q[k][3] = (s32)(at[3] * 4096.0f);
         }
-        (void)g3d_hw_snapshot_add_quad(q, img, EFFECT_SPRITE_BOX, EFFECT_SPRITE_BOX);
+        if (g3d_hw_snapshot_add_quad(q, img, EFFECT_SPRITE_BOX, EFFECT_SPRITE_BOX) == 0 && sun && bw_anim_ball[i].ball) {
+            const int fall = bw_anim_ball[i].fall;
+
+            if (fall == 0) {
+                g_ball_from[i] = pt.y;
+                g_ball_lies[i] = 0;
+            }
+            g_ball_lies[i] |= fall > 0 && pt.y >= g_ball_from[i] + fall;
+            g_sun.ball.on = 1;
+            g_sun.ball.poke = beside;
+            g_sun.ball.lies[0] = sx;
+            g_sun.ball.lies[1] = (96.0f - (float)(g_ball_from[i] + fall + low - EFFECT_SPRITE_BOX / 2)) / 96.0f * ky;
+            g_sun.ball.fallen = g_ball_lies[i] ? 1.0f : fall > 0 ? (float)(pt.y - g_ball_from[i]) / (float)fall : 0.0f;
+            g3d_hw_snapshot_tag_last(G3D_TAG_BALL | 1u << G3D_TAG_NTH);
+            g3d_hw_snapshot_set_sun(&g_sun);
+        }
     }
 }
 
@@ -650,11 +736,15 @@ static void backdrop_hook(G3dBackdrop *out)
         }
     }
     memcpy(out->poke, g_frame.poke, sizeof(out->poke));
+    memcpy(out->rest, g_frame.rest, sizeof(out->rest));
     memcpy(out->key, g_frame.key, sizeof(out->key));
     out->n_poke = g_frame.n_poke;
     camera_clearance(out);
     if (g_cur != NULL && out->scene != NULL) {
         memcpy(out->sky, g_cur->s.clear, sizeof(out->sky));
+        if (g_sun.valid) {
+            g3d_hw_snapshot_set_sun(&g_sun);
+        }
     }
     effect_sprites();
 }
@@ -1612,6 +1702,13 @@ static void job_finish(void)
             retire();
         }
         g_cur = j->placed;
+        g_sky_at.zone = j->zone;
+        g_sky_at.season = j->season;
+        /* (a battle staged at an hour of its own keeps it: read_place) */
+        g_sky_at.hour = getenv("EIDOS_DEBUG_BMAP_AT") != NULL ? (float)j->hour + (float)j->minute / 60.0f : -1.0f;
+        g_sky_at.weather = j->weather;
+        g_sky_at.begins = 1;
+        g_sky_at.have = 1;
         g_gen++;
         slot_move_of(&g_cur->s, &mv);
         slot_shift(&mv);
@@ -1883,11 +1980,12 @@ void bw_battle_view_game_frame(void)
             last_fm = fm != 0;
         }
     }
+    if (fm != 0 || !gptr_ok(gs)) {              /* (the battle is over) */
 #ifdef EIDOS_PS4
-    if (fm != 0 || !gptr_ok(gs)) {
-        g_battle_eff = g_battle_setup = 0;      /* (the battle is over) */
-    }
+        g_battle_eff = g_battle_setup = 0;
 #endif
+        g_sun_battle[0] = g_sun_battle[1] = 0;
+    }
     if (fm == 0 || !gptr_ok(gd)) {
         return;                         /* (not in the field) */
     }
@@ -2288,6 +2386,74 @@ static void record_camera(uintptr_t eff, uintptr_t gc)
     fflush(f);
 }
 
+/* The weather a move or an ability has made, as the battle shows it now (its message and its picture): the own client's
+ * field state (BtlMain ownClientId and clients, BtlClient.battleField, whose first word is the weather). */
+#define MAIN_CLIENTS    0x010u          /* struct BtlClient *clients[4] */
+#define MAIN_OWN_CLIENT 0x46Cu          /* u8 ownClientId */
+#define CLIENT_FIELD    0x034u          /* BtlFieldState *battleField */
+
+static unsigned battle_spell(uintptr_t eff)
+{
+    const uintptr_t bm = rd32(eff, EFF_MAIN);
+    const uintptr_t cl = gptr_ok(bm) ? rd32(bm, MAIN_CLIENTS + 4u * (rd8(bm, MAIN_OWN_CLIENT) & 3u)) : 0;
+    const uintptr_t field = gptr_ok(cl) ? rd32(cl, CLIENT_FIELD) : 0;
+
+    return gptr_ok(field) ? rd32(field, 0) : 0u;
+}
+
+/* The battle of the effect work `eff` is the one g_sun was last given to. */
+static int sun_battle_same(uintptr_t eff)
+{
+    const uintptr_t bm = gptr_ok(eff) ? rd32(eff, EFF_MAIN) : 0;
+
+    return g_sun_battle[0] != 0 && eff == g_sun_battle[0] && gptr_ok(bm) && rd32(bm, 0) == g_sun_battle[1];
+}
+
+/* The light of the sun or the moon over this frame of the battle: outdoors on the real map alone. */
+static void battle_sun(uintptr_t eff)
+{
+    const uintptr_t bm = rd32(eff, EFF_MAIN);
+
+    memset(&g_sun, 0, sizeof g_sun);
+    if (g_cur == NULL || !g_cur->s.outdoors || !g_sky_at.have || eidos_sun_battle == NULL) {
+        return;
+    }
+    memcpy(g_sun.eye, g_frame.eye, sizeof g_sun.eye);
+    memcpy(g_sun.target, g_frame.target, sizeof g_sun.target);
+    eidos_sun_battle(&g_sun, g_sky_at.zone, (unsigned)g_sky_at.season, g_sky_at.hour, g_cur->s.place_a, g_sky_at.weather,
+                     battle_spell(eff), g_sky_at.begins && !sun_battle_same(eff));
+    g_sky_at.begins = 0;
+    if (g_sun.valid) {
+        g_sun_battle[0] = eff;
+        g_sun_battle[1] = gptr_ok(bm) ? rd32(bm, 0) : 0;
+    }
+}
+
+/* The height a sprite at position `pos` stands at where it is now (`at`, battle space): its slot's, and on its way to the
+ * other side the height that lies between the two.  What it is over that is a jump, under it a dive. */
+static float slot_height(uintptr_t eff, int pos, const float at[3])
+{
+    const int e = pos >= 8 ? 18 + pos - 8 : slot_entry(rd32(eff, EFF_MODE), pos);
+    float q[3];
+
+    if (!g_slot_base_have || g_cur == NULL || e < 0 || e >= (int)SLOT_ENTRIES) {
+        return at[1];
+    }
+    if (pos >= 8) {
+        SlotMove m;
+        int32_t d[3];
+
+        slot_move_of(&g_cur->s, &m);
+        slot_delta(&m, 1, (uint32_t)(pos - 8), d);
+        return (float)(g_slot_base[e][1] + d[1]) / 4096.0f;
+    }
+    memcpy(q, at, sizeof q);
+    bmap_battle_unwarp(q, g_cur->s.foe_dy, g_cur->s.foe_dz);
+    q[1] = (float)g_slot_base[e][1] / 4096.0f;
+    bmap_battle_warp(q, g_cur->s.foe_dy, g_cur->s.foe_dz);
+    return q[1];
+}
+
 static void capture(uintptr_t eff, int warp)
 {
     uintptr_t cam = rd32(eff, EFF_CAMERA), gc;
@@ -2340,6 +2506,7 @@ static void capture(uintptr_t eff, int warp)
              * only over the game's own pixels (plat_gl3d.c's stencil), so the
              * box may be loose: twice a Pokemon's size, a trainer taller */
             g_frame.poke[g_frame.n_poke][3] = pos <= 7u ? 12.0f : 18.0f;
+            g_frame.rest[g_frame.n_poke] = slot_height(eff, (int)pos, g_frame.poke[g_frame.n_poke]);
             g_frame.key[g_frame.n_poke][0] = rd32(mc, MCSSW_TEX);
             g_frame.key[g_frame.n_poke][1] = rd32(mc, MCSSW_PLTT);
             if (pos <= 7u && g_n_sprites < 8u) {
@@ -2363,6 +2530,7 @@ static void capture(uintptr_t eff, int warp)
             g_frame.n_poke++;
         }
     }
+    battle_sun(eff);
     g_frame.valid = g_frame.fcos > 0.0f && g_frame.zfar > g_frame.znear;
     if (log_on()) {
         static uint32_t n;
@@ -2572,17 +2740,24 @@ static void draw_sized(void *sys);
  *    shadow keeps its place: the game has one for each species, and some fly.)
  *  - A shadow's sheet rises by 5.6 degrees from the foot on, and its far end cut into what stands on the floor (the
  *    rail of the stairs in the player's room).  It rises by 1.8 here: just enough to lie over the ground.
+ * Beside the shadows of the sun or the moon (sdk/field_sun.c) the game's, which always falls the same way, is not drawn, as
+ * the round one under the field's people is not; nor over the backdrop of an attack's own that hides the map meanwhile,
+ * where there is no ground (it came up there for a moment, to the other side).
  * The game's numbers are put back after the draw.
  */
 #define SHADOW_ROT_X 0xC140u            /* (0xC000 is flat, the game's is 0xC400) */
 #define SHADOW_ROT_X_GAME 0xC400u
+#define SHADOW_ALPHA_AT 14u             /* McssFlags.shadowAlpha: 9 bits from here, 0: no shadow */
+#define SHADOW_ALPHA_BITS 0x1FFu
 
 void __wrap_MCSS_Draw(void *sys)
 {
     const uintptr_t ms = (uintptr_t)sys, works = gptr_ok(ms) ? rd32(ms, MSYS_WORKS) : 0;
     const int on = g_cur != NULL && gptr_ok(works) && bw_battle_view_active();
-    const int32_t max = on ? (int32_t)rd32(ms, MSYS_MAX) : 0, n = max > SPRITES_MAX ? SPRITES_MAX : max;
-    struct { int set; int32_t ofs; uint16_t rot; } keep[SPRITES_MAX];
+    const uint32_t *const slot = (const uint32_t *)bw_ds_try_ptr(DS_GBTLVEFF);
+    const int sun = g_sun.valid && gptr_ok(works) && slot != NULL && real_map() && sun_battle_same(*slot);
+    const int32_t max = on || sun ? (int32_t)rd32(ms, MSYS_MAX) : 0, n = max > SPRITES_MAX ? SPRITES_MAX : max;
+    struct { int set; int32_t ofs; uint16_t rot; uint32_t alpha; } keep[SPRITES_MAX];
     int32_t i;
 
     for (i = 0; i < n; i++) {
@@ -2596,11 +2771,18 @@ void __wrap_MCSS_Draw(void *sys)
 
             keep[i].ofs = (int32_t)rd32(w, MCSSW_SHADOWOFS + 8u);
             keep[i].rot = (uint16_t)rd16(w, MCSSW_SHADOWROT);
-            if (pos >= 8) {
+            if (on && pos >= 8) {
                 memcpy((void *)(w + MCSSW_SHADOWOFS + 8u), &none, 4);
             }
-            if (keep[i].rot == SHADOW_ROT_X_GAME) {
+            if (on && keep[i].rot == SHADOW_ROT_X_GAME) {
                 memcpy((void *)(w + MCSSW_SHADOWROT), &rot, 2);
+            }
+            if (sun) {
+                uint32_t f = rd32(w, MCSSW_FLAGS);
+
+                keep[i].alpha = f >> SHADOW_ALPHA_AT & SHADOW_ALPHA_BITS;
+                f &= ~(SHADOW_ALPHA_BITS << SHADOW_ALPHA_AT);
+                memcpy((void *)(w + MCSSW_FLAGS), &f, 4);
             }
         }
     }
@@ -2611,6 +2793,11 @@ void __wrap_MCSS_Draw(void *sys)
         if (keep[i].set && gptr_ok(w)) {
             memcpy((void *)(w + MCSSW_SHADOWOFS + 8u), &keep[i].ofs, 4);
             memcpy((void *)(w + MCSSW_SHADOWROT), &keep[i].rot, 2);
+            if (sun) {
+                const uint32_t f = (rd32(w, MCSSW_FLAGS) & ~(SHADOW_ALPHA_BITS << SHADOW_ALPHA_AT)) | keep[i].alpha << SHADOW_ALPHA_AT;
+
+                memcpy((void *)(w + MCSSW_FLAGS), &f, 4);
+            }
         }
     }
 }

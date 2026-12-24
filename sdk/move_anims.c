@@ -630,6 +630,30 @@ u16 bw_anim_type_color(u32 type)
 
 /* A script's cell actor slot past the six the battle holds (the effect VM's
  * patch refuses it). */
+BwAnimBall bw_anim_ball[BW_ANIM_CLACTS];
+
+/* A script's command `cmd` (45 to 50, 69) on the cell actor `actor` has run; args as the script has them: slot, ... */
+void bw_anim_clact_command(int cmd, int actor, const unsigned char *args)
+{
+    BwAnimBall *b = actor >= 0 && actor < BW_ANIM_CLACTS ? &bw_anim_ball[actor] : NULL;
+    int a[5];
+
+    if (b == NULL) {
+        return;
+    }
+    if (cmd == 45 || cmd == 50 || cmd == 69) {      /* another picture, none, the ball's */
+        memset(b, 0, sizeof *b);
+        b->ball = cmd == 69;
+        return;
+    }
+    memcpy(a, args, sizeof a);
+    if (cmd == 49 && a[1] == 16 && a[2] == 16) {    /* painted: from, to */
+        b->shade = 1;
+    } else if (cmd == 46 && a[1] == 1 && a[3] > 0 && b->fall == 0) {    /* moved: mode 1 (by so much), x, y */
+        b->fall = a[3];
+    }
+}
+
 void bw_anim_log_clact_slot(int slot)
 {
     static int said;

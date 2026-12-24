@@ -46,7 +46,7 @@ static inline float place_maxf(float a, float b)
 }
 
 #define PLACE_SX 0.0f
-#define PLACE_SZ 7.0f
+#define PLACE_SZ BMAP_SLOT_Z
 #define GROUND_Y 0.4f
 #define GROUND_LIFT 0.02f
 

@@ -17,6 +17,9 @@
  * the light (snow) or hides it (rain), and around sunrise and sunset, the shadows are fainter and a little softer, never
  * gone (LEAST).  As the moon takes over from the sun they go for a moment and come back from its side (TURN).
  *
+ * A battle on the real map has the same light (eidos_sun_battle, called by sdk/battle_view.c): the same place on the
+ * compass, turned as the map is turned under the battle, and the light of the battle's first frame until its end.
+ *
  * Test switches, in the place of the setting: EIDOS_SUN=0 the game's own, 1 soft, 2 sharp.  EIDOS_SUN_LENGTH=N:
  * another LONGEST (0: the real lengths).  EIDOS_SUN_FOOT=0: no shadow at the foot of things.
  * EIDOS_SUN_TRACE=1 logs the light and the polygons of each kind once a second.
@@ -30,6 +33,7 @@
 #include "dsmem.h"
 #include "g3d.h"
 #include "hw3d.h"
+#include "../engine/world/shadow_names.h"
 
 #define WEAK __attribute__((weak))
 
@@ -87,6 +91,10 @@ static const float k_foot[2] = { 1.0f, 0.88f };
 #define LEAST 0.62f                     /* what is always left of a shadow: in rain, and as the sun or the moon rises or sets */
 #define WEAK_EDGE 0.35f                 /* a soft edge is this much wider then, units */
 #define TURN (1.0f / 30.0f)             /* the shadows go and come back by this a frame as the moon takes over from the sun */
+/* A Pokemon's shadow in a battle is as dark as the game's own there: DEEP, of a whole shadow of the map; under the field's
+ * weather THROUGH_FOG more, for the fog that lies over it.  (A move's or an ability's weather has none.) */
+#define DEEP 1.8f
+#define THROUGH_FOG 1.7f
 
 /* The zones whose map is turned to the compass: where the map's up (-z) points, in quarter turns clockwise from
  * north (1: up is east, 3: up is west).  FOLLOW: up on the screen is north, whatever way the camera looks. */
@@ -100,6 +108,7 @@ static const struct { u16 zone; u8 turn; } k_turned[] = {
 static int g_on;                        /* this frame has a light */
 static G3dSun g_light;
 static float g_share;                   /* how much of the whole shadow there is now, 0..1 */
+static struct { unsigned zone; float north[2]; int have; } g_north;     /* the field's last north */
 static float g_weather = -1.0f;         /* the weather's part of it, moving */
 static const void *g_field;
 static int g_moon;                      /* the light is the moon's; */
@@ -237,6 +246,91 @@ static int light_at(float hour, float rise, float set, unsigned season, const fl
     return moon;
 }
 
+/* Where north is on the map's x and z in `zone`.  A zone that turns with the camera (FOLLOW) goes by the field's camera;
+ * a battle there has none and takes the field's last north, or the map's up. */
+static void north_of(unsigned zone, const float *eye, const float *target, float north[2])
+{
+    static const float quarter[4][2] = { { 0, -1 }, { -1, 0 }, { 0, 1 }, { 1, 0 } };
+    unsigned i;
+
+    north[0] = 0.0f;
+    north[1] = -1.0f;
+    for (i = 0; i < sizeof k_turned / sizeof k_turned[0]; i++) {
+        if (k_turned[i].zone != zone) {
+            continue;
+        }
+        if (k_turned[i].turn != FOLLOW) {
+            north[0] = quarter[k_turned[i].turn][0];
+            north[1] = quarter[k_turned[i].turn][1];
+        } else if (eye != NULL) {
+            const float x = target[0] - eye[0], z = target[2] - eye[2];
+            const float len = sqrtf(x * x + z * z);
+
+            if (len > 0.0f) {
+                north[0] = x / len;
+                north[1] = z / len;
+            }
+        } else if (g_north.have && g_north.zone == zone) {
+            north[0] = g_north.north[0];
+            north[1] = g_north.north[1];
+        }
+    }
+}
+
+/* The light of a frame, in the field or in a battle: everything but the camera.  `weather`: how much of it the weather
+ * lets through.  *share: how strong its shadows are, LEAST to 1.  Returns 1 for the moon. */
+static int set_light(G3dSun *l, unsigned season, float hour, const float north[2], float weather, int look, float *share)
+{
+    float shade, shorter, weak;
+    const int moon = light_at(hour, (float)TIMEZONE_GetLight((int)season, 0), (float)TIMEZONE_GetLight((int)season, 3),
+                              season, north, l->dir, l->disc, share, &shade, &shorter);
+    int i;
+
+    *share *= weather;
+    weak = 1.0f - *share;
+    *share = fmaxf(LEAST, *share * shade);
+    for (i = 0; i < 3; i++) {
+        l->tint[i] = k_shade[moon][i];
+        l->lit[i] = moon && g_test.moonlight ? 1.0f + (k_moonlight[i] - 1.0f) * *share : 1.0f;
+    }
+    memcpy(l->edge, k_edge, sizeof l->edge);
+    if (look == SHARP) {
+        l->edge[1] = 0.0f;
+        l->edge[2] = l->edge[0];
+        l->edge[3] = 0.0f;
+    } else {
+        l->edge[0] += WEAK_EDGE * weak;
+    }
+    l->faint[0] = FAINT;
+    l->faint[1] = FAR_OFF * shorter;            /* (as soft as at the light's own height) */
+    l->edge[1] /= shorter;
+    l->foot = g_test.foot ? k_foot[moon] : 0.0f;
+    l->strength = *share;
+    l->painted = 0.0f;
+    l->own[1] = 1.0f - weak;
+    return moon;
+}
+
+static float clock_hour(void)
+{
+    SunClock now;
+
+    GF_STANDARD_GetCachedTime(&now);
+    return (float)now.hour + (float)now.minute / 60.0f + (float)now.second / 3600.0f;
+}
+
+/* The weather's part of the light, a step a frame toward `want`; at once when `from` holds none. */
+static void weather_step(float *from, float want)
+{
+    const float step = 1.0f / 30.0f;
+
+    if (*from < 0.0f) {
+        *from = want;
+    } else {
+        *from += want > *from + step ? step : want < *from - step ? -step : want - *from;
+    }
+}
+
 /* Clip x, y, w to the map: the camera's place plus the inverse of the three columns of its clip matrix.  (The matrix's
  * own last row is the camera's place through the same columns, rounded: far from the map's corner that is half a unit
  * off, so the place itself is used.) */
@@ -277,9 +371,8 @@ static int invert(const G3dMtx *clip, const float eye[3], float out[3][4])
 void eidos_sun_begin(void *fieldMap)
 {
     unsigned zone, season, i, id;
-    float north[2] = { 0.0f, -1.0f }, share, shade, shorter, want, hour, rise, set;
     uintptr_t cam;
-    SunClock now;
+    float hour, rise, set;
     const int look = style();
     int moon;
 
@@ -300,29 +393,13 @@ void eidos_sun_begin(void *fieldMap)
         g_light.target[i] = fx(cam, G3C_TARGET + 4u * i);
     }
     zone = (unsigned)(word(fieldMap, FM_ZONE) & 0xFFFFu);
-    for (i = 0; i < sizeof k_turned / sizeof k_turned[0]; i++) {
-        if (k_turned[i].zone == zone) {
-            static const float quarter[4][2] = { { 0, -1 }, { -1, 0 }, { 0, 1 }, { 1, 0 } };
-
-            if (k_turned[i].turn == FOLLOW) {
-                const float x = g_light.target[0] - g_light.eye[0], z = g_light.target[2] - g_light.eye[2];
-                const float len = sqrtf(x * x + z * z);
-
-                if (len > 0.0f) {
-                    north[0] = x / len;
-                    north[1] = z / len;
-                }
-            } else {
-                north[0] = quarter[k_turned[i].turn][0];
-                north[1] = quarter[k_turned[i].turn][1];
-            }
-        }
-    }
-    GF_STANDARD_GetCachedTime(&now);
+    north_of(zone, g_light.eye, g_light.target, g_north.north);
+    g_north.zone = zone;
+    g_north.have = 1;
+    hour = clock_hour();
     season = GAME_DATA_GetSeason((const void *)word(fieldMap, FM_GAMEDATA)) & 3u;
     rise = (float)TIMEZONE_GetLight((int)season, 0);
     set = (float)TIMEZONE_GetLight((int)season, 3);
-    hour = (float)now.hour + (float)now.minute / 60.0f + (float)now.second / 3600.0f;
     moon = hour < rise || hour >= set;
     if (g_field != fieldMap) {
         g_moon = moon;
@@ -338,50 +415,75 @@ void eidos_sun_begin(void *fieldMap)
     } else if (g_turn < 1.0f) {
         g_turn = g_turn + TURN < 1.0f ? g_turn + TURN : 1.0f;
     }
-    moon = light_at(hour, rise, set, season, north, g_light.dir, g_light.disc, &share, &shade, &shorter);
     id = word(fieldMap, FM_WEATHER) != 0 ? ov021_WEATHER_GetWeatherId((void *)word(fieldMap, FM_WEATHER)) : 0u;
-    want = weather_share(id == 0xFFFFu ? 0u : id);
-    if (g_field != fieldMap || g_weather < 0.0f) {
-        g_weather = want;               /* (a field just built: nothing to fade from) */
+    if (g_field != fieldMap) {
+        g_weather = -1.0f;              /* (a field just built: nothing to fade from) */
         g_field = fieldMap;
-    } else {
-        const float step = 1.0f / 30.0f;
-
-        g_weather += want > g_weather + step ? step : want < g_weather - step ? -step : want - g_weather;
-    }
-    share *= g_weather;
-    g_share = fmaxf(LEAST, share * shade);
-    for (i = 0; i < 3; i++) {
-        g_light.tint[i] = k_shade[moon][i];
-        g_light.lit[i] = moon && g_test.moonlight ? 1.0f + (k_moonlight[i] - 1.0f) * g_share : 1.0f;
     }
     g_light.n_up = g_up.n;
     memcpy(g_light.up, g_up.at, sizeof g_light.up);
-    memcpy(g_light.edge, k_edge, sizeof g_light.edge);
-    if (look == SHARP) {
-        g_light.edge[1] = 0.0f;
-        g_light.edge[2] = g_light.edge[0];
-        g_light.edge[3] = 0.0f;
-    } else {
-        g_light.edge[0] += WEAK_EDGE * (1.0f - share);
-    }
-    g_light.faint[0] = FAINT;
-    g_light.faint[1] = FAR_OFF * shorter;       /* (as soft as at the light's own height) */
-    g_light.edge[1] /= shorter;
-    g_light.foot = g_test.foot ? k_foot[moon] : 0.0f;
-    g_light.strength = g_share * g_turn;
-    g_light.painted = 0.0f;
+    weather_step(&g_weather, weather_share(id == 0xFFFFu ? 0u : id));
+    moon = set_light(&g_light, season, hour, g_north.north, g_weather, look, &g_share);
+    g_light.strength *= g_turn;
     g_on = g_used = 1;
     if (g_test.trace) {
         static unsigned frames;
 
         if (++frames % 20u == 1u) {
-            fprintf(stderr, "sun: zone %u season %u %02u:%02u %s dir %.3f %.3f %.3f share %.2f weather %u eye %.1f %.1f %.1f"
-                    " target %.1f %.1f %.1f rise %.0f set %.0f disc %.3f %.3f %.3f\n", zone, season, now.hour, now.minute, moon ? "moon" : "sun",
+            fprintf(stderr, "sun: zone %u season %u %05.2f %s dir %.3f %.3f %.3f share %.2f weather %u eye %.1f %.1f %.1f"
+                    " target %.1f %.1f %.1f disc %.3f %.3f %.3f\n", zone, season, (double)hour, moon ? "moon" : "sun",
                     (double)g_light.dir[0], (double)g_light.dir[1], (double)g_light.dir[2], (double)g_share, id,
                     (double)g_light.eye[0], (double)g_light.eye[1], (double)g_light.eye[2],
-                    (double)g_light.target[0], (double)g_light.target[1], (double)g_light.target[2], (double)rise, (double)set,
+                    (double)g_light.target[0], (double)g_light.target[1], (double)g_light.target[2],
                     (double)g_light.disc[0], (double)g_light.disc[1], (double)g_light.disc[2]);
+        }
+    }
+}
+
+/* A battle on the real map (sdk/battle_view.c, every frame): its light, with the directions in the battle's space, where
+ * the map is turned by `turn` (BmapScene.place_a), and its lengths in the map's units.  l->eye and l->target are the
+ * battle camera's.  hour below 0: by the clock.  `weather` is the field's; `spell` the one a move or an ability made
+ * (BTL_WEATHER_*: 0 none, 1 sun, 2 rain, 3 hail, 4 sand), which goes before it.  `begins`: the battle's first frame.
+ * No l->valid: the frame has no light, and the battle the game's own shadows. */
+void eidos_sun_battle(G3dSun *l, unsigned zone, unsigned season, float hour, float turn, int weather, unsigned spell,
+                      int begins)
+{
+    static float let = -1.0f;           /* what the weather lets through; below 0: no light yet */
+    static float at;                    /* the battle's hour: its light stays where it is */
+    const int look = style();
+    float north[2], share, clear, *v[2];
+    int i, moon;
+
+    l->valid = 0;
+    if (look == ORIGINAL || !g3d_hw_gpu_draws(G3D_SNAP_SUN | G3D_SNAP_SUNMAP) || GF_STANDARD_GetCachedTime == NULL || TIMEZONE_GetLight == NULL) {
+        let = -1.0f;
+        return;
+    }
+    if (begins || let < 0.0f) {         /* (or the setting has just been turned on) */
+        let = -1.0f;
+        at = hour < 0.0f ? clock_hour() : hour;
+    }
+    clear = weather_share(weather < 0 || weather == 0xFFFF ? 0u : (unsigned)weather);
+    weather_step(&let, spell == 1u ? 1.0f : spell != 0u ? 0.0f : clear);
+    north_of(zone, NULL, NULL, north);
+    moon = set_light(l, season & 3u, at, north, let, look, &share);
+    v[0] = l->dir;
+    v[1] = l->disc;
+    for (i = 0; i < 2; i++) {
+        const float x = v[i][0], z = v[i][2];
+
+        v[i][0] = cosf(turn) * x - sinf(turn) * z;
+        v[i][2] = sinf(turn) * x + cosf(turn) * z;
+    }
+    l->own[0] = DEEP * (THROUGH_FOG + (1.0f - THROUGH_FOG) * clear);
+    l->valid = 1;
+    if (g_test.trace) {
+        static unsigned frames;
+
+        if (begins || ++frames % 60u == 1u) {
+            fprintf(stderr, "sun: battle in zone %u season %u %05.2f %s dir %.3f %.3f %.3f turned by %.1f share %.2f weather %d spell %u\n",
+                    zone, season, (double)at, moon ? "moon" : "sun", (double)l->dir[0], (double)l->dir[1], (double)l->dir[2],
+                    (double)(turn * 180.0f / PI), (double)share, weather, spell);
         }
     }
 }
@@ -567,46 +669,13 @@ static const u8 *dict_entry(const u8 *dict, u32 idx, const u8 **name)
     return e + 4 + rd16(e) * idx;
 }
 
-static int is_name(const u8 *name, const char *want)
-{
-    return strncmp((const char *)name, want, 16) == 0;
-}
-
-/* "kage" (Japanese for shadow) or "shadow" anywhere in a resource's name, or the shadow under White Forest's trees */
-static int says_shadow(const u8 *name)
-{
-    char t[17];
-    int i;
-
-    for (i = 0; i < 16; i++) {
-        t[i] = (char)(name[i] >= 'A' && name[i] <= 'Z' ? name[i] + 32 : name[i]);
-    }
-    t[16] = '\0';
-    return strstr(t, "kage") != NULL || strstr(t, "shadow") != NULL || strcmp(t, "wf_tree_k") == 0;
-}
-
-/* The pictures laid under a tree: its root, opaque, in a see-through round shadow.  They do not say so in their names:
- * these are all there are in the outdoor models (looked up one by one). */
-static int tree_foot(const u8 *name)
-{
-    static const char *const k_names[] = { "ki02c", "ki00c2", "out25_ki04", "g_ki04" };
-    u32 i;
-
-    for (i = 0; i < sizeof k_names / sizeof k_names[0]; i++) {
-        if (is_name(name, k_names[i])) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 /* The marks of a material (G3dPoly.tag). */
 static u32 material_marks(const u8 *res, u32 idx)
 {
     const u8 *tex = res + rd16(res), *name;
     u32 i, k;
 
-    if (dict_entry(res + 4, idx, &name) != NULL && says_shadow(name)) {
+    if (dict_entry(res + 4, idx, &name) != NULL && says_shadow((const char *)name)) {
         return G3D_TAG_PAINTED;
     }
     for (i = 0; i < tex[1]; i++) {      /* the textures, each with the list of the materials that use it */
@@ -614,10 +683,10 @@ static u32 material_marks(const u8 *res, u32 idx)
 
         for (k = 0; k < e[2]; k++) {
             if (res[rd16(e) + k] == idx) {
-                if (says_shadow(name)) {
+                if (says_shadow((const char *)name)) {
                     return G3D_TAG_PAINTED;
                 }
-                return tree_foot(name) ? G3D_TAG_ROOTED : is_name(name, "bc_ha01") ? G3D_TAG_ALOFT : 0u;
+                return tree_foot((const char *)name) ? G3D_TAG_ROOTED : leaves_aloft((const char *)name) ? G3D_TAG_ALOFT : 0u;
             }
         }
     }

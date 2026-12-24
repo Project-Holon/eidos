@@ -873,6 +873,8 @@ static int clact_args(int cmd)
 
 extern void bw_anim_log_clact_slot(int slot);
 
+extern void bw_anim_clact_command(int cmd, int actor, const u8 *args);
+
 static int clact_window(struct ScriptVm *vm, void *work, int cmd)
 {
     u8 *pc = VM_PC(vm);             /* the command's first argument, the slot */
@@ -880,7 +882,9 @@ static int clact_window(struct ScriptVm *vm, void *work, int cmd)
     int *word, lent, rc;
 
     if (slot >= 0 && slot < GAME_CLACTS) {
-        return s_game[cmd](vm, work);
+        rc = s_game[cmd](vm, work);
+        bw_anim_clact_command(cmd, W_RESOURCE_AT(work, slot), pc);
+        return rc;
     }
     if (slot < 0 || slot >= GAME_CLACTS + MORE_CLACTS) {
         bw_anim_log_clact_slot(slot);
@@ -894,6 +898,7 @@ static int clact_window(struct ScriptVm *vm, void *work, int cmd)
     }
     rc = s_game[cmd](vm, work);
     s_more_clacts[slot - GAME_CLACTS] = *word;
+    bw_anim_clact_command(cmd, *word, pc);
     *word = lent;
     return rc;
 }

@@ -153,4 +153,13 @@ void bw_move_anims_clear(void);
 }
 #endif
 
+/* What a battle's effect script has done with each of its cell actors (BtlvClact.slot): whether the picture is that of the
+ * ball thrown (command 69), painted over whole with one colour (its shade on the ground), and how far its first move down
+ * goes, in rows of the screen.  For the ball's shadow (sdk/battle_view.c). */
+#define BW_ANIM_CLACTS 7
+typedef struct BwAnimBall {
+    int ball, shade, fall;
+} BwAnimBall;
+extern BwAnimBall bw_anim_ball[BW_ANIM_CLACTS];
+
 #endif /* BW_PORT_MOVE_ANIMS_H */

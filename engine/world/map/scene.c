@@ -544,6 +544,7 @@ int bmap_build(BmapScene *s, unsigned zone, float px, float pz, int season, int 
     c->tag = NULL;
     take_clouds(s, cloud_tex);
     hand_over(c, s);
+    s->outdoors = player_area->indoor;       /* (the innerOuter byte, 1 for an outer area) */
     bmap_scene_wall_colours(zone, s);        /* (the scene's vertices are made: finish) */
     bmap_stadium_shell(s, zone);             /* (the scene has its pictures now) */
     set_room_sky(s, px, pz);

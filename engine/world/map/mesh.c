@@ -4,6 +4,7 @@
  */
 
 #include "map.h"
+#include "../shadow_names.h"
 
 int bmap_add_tri(Ctx *c, const BmapVertex t[3], const TriTag *tag, const float pos[3][3], int ground, int level_ok)
 {
@@ -234,11 +235,13 @@ static void made_tag(const Draw *d, const DoneTri *x, TriTag *t)
     if (x->tex >= 0) {
         t->tex = bmap_done_tex(c, d->dn, x->tex);
         t->translucent = 0;
+        t->painted = 0;
     }
     if (x->alpha != 0) {
         /* a see-through piece (a shadow, as the game draws a Pokemon's: half see-through) */
         t->alpha = x->alpha;
         t->translucent = 1;
+        t->painted = 1;
     }
 }
 
@@ -342,6 +345,8 @@ static void read_material(Draw *d, const char *setkey, Buf set, const BldAnim *a
     d->tag.translucent = (u8)(mt->alpha < 31u || (ent >= 0 && c->ents[ent].partial));
     d->tag.bb = d->dc->bb;
     d->tag.far = c->cur_far;
+    d->tag.holes = (u8)(ent >= 0 && c->ents[ent].cutout);
+    d->tag.painted = (u8)(says_shadow(mt->name) || (mt->has_tex && says_shadow(mt->tex)) ? 1 : !mt->has_tex ? 0 : tree_foot(mt->tex) ? 2 : leaves_aloft(mt->tex) ? 3 : 0);
     d->tag.uvanim = anim != NULL ? bmap_uv_anim(c, anim, mt->name) : 0;
 }
 

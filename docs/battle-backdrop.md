@@ -476,6 +476,25 @@ layer over the camera, with the layer's horizon bent about 10 degrees under the 
 that point's place on the map (`bmap_sky_uv`). The clouds fade out toward that horizon, and the map draws over
 them.
 
+## The shadows
+
+Outdoors, with `Settings > Display > Shadows` on Soft or Sharp and the
+desktop OpenGL renderer, the light is the field's (`sdk/field_sun.c`): the
+same sun or moon, strength and edge, held for the whole battle. On
+Original, indoors and on the other renderers the game's own shadows stay.
+
+The map's shadows are looked up in depth pictures seen from the light, drawn
+again only when the light or the scene is another
+(`engine/platform/plat_sun.c`). The Pokemon and trainers have a depth picture
+of their own: there is one light, so theirs shows only where that light
+falls. It is as dark as the game's own shadow there (`DEEP`,
+`THROUGH_FOG`). The map's painted shadows and the game's shadow under a
+Pokemon are not drawn (`engine/world/shadow_names.h`).
+
+A thrown ball is too small for the squares a soft edge is made of, so its
+shadow comes straight from its own picture, with the grain of that picture.
+It falls on the map only, not on a Pokemon.
+
 ## Test switches
 
 These are for tests only and come out before release:

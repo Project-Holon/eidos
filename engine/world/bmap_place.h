@@ -14,6 +14,8 @@ extern "C" {
 /* Battle units per map unit: one tile (16 map units) is 2.88 battle units,
  * so the world is at about the size of the Pokemon (chosen by eye). */
 #define BMAP_PLACE_K 0.18f
+/* The own slot, where the player's place on the map lands, stands this far along z (and at x 0). */
+#define BMAP_SLOT_Z 7.0f
 
 /* Turn a built scene into battle space, in place.  (px, pz) is the player's
  * position (map units) and `facing` the game's 16-bit angle (0 north, 0x4000

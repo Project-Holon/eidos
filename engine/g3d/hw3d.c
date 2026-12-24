@@ -1321,6 +1321,31 @@ static void add_sides(G3dSnapshot *s)
     }
 }
 
+void g3d_hw_snapshot_set_sun(const G3dSun *sun)
+{
+    g_snap.sun = *sun;
+}
+
+void g3d_hw_snapshot_tag(u32 tex, u32 pltt, u32 tag)
+{
+    u32 i;
+
+    for (i = 0; i < g_snap.n_polys; i++) {
+        G3dPoly *p = &g_snap.polys[i];
+
+        if ((p->teximage & 0xFFFFu) == (tex >> 3 & 0xFFFFu) && (p->pltt_base == pltt >> 4 || p->pltt_base == pltt >> 3)) {
+            p->tag = tag;
+        }
+    }
+}
+
+void g3d_hw_snapshot_tag_last(u32 tag)
+{
+    if (g_snap.n_polys != 0u) {
+        g_snap.polys[g_snap.n_polys - 1u].tag = tag;
+    }
+}
+
 void g3d_hw_set_tag(u32 tag)
 {
     g_hw.gx.tag = tag;

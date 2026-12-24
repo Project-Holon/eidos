@@ -191,6 +191,7 @@ typedef struct G3dBackdrop {
      * over it at all, the player's own trainer) */
 #define G3D_BACKDROP_SPRITES 32
     float poke[G3D_BACKDROP_SPRITES][4];
+    float rest[G3D_BACKDROP_SPRITES];   /* the height of each one's slot: over it, it jumps; under it, it sinks */
     u32 n_poke;
     /* each one's sprite: its texture and palette as the game sets them
      * (MCSS texImage.vramAddr[0], plttBase; 0xFFFFFFFF: none): the game's
@@ -256,6 +257,9 @@ typedef struct G3dSide {
  * frame back to the map: each coordinate is a row times (clip x, clip y,
  * clip w, 1), in units.  Clip z is not used, so the projections the field
  * shifts in depth (FIELDMAP_Draw3dNormal) all give the same place.
+ * In a frame with a backdrop it is the light of the battle's map: no `world`,
+ * the directions and the camera in the battle's space, the lengths still in
+ * the map's units (BmapScene.place_k battle units each).
  */
 typedef struct G3dSun {
     u32 valid;
@@ -265,6 +269,8 @@ typedef struct G3dSun {
     float tint[3];          /* what a whole shadow leaves of the ground's red, green and blue */
     float strength;         /* how much of a whole shadow there is, 0..1   */
     float lit[3];           /* what the light makes of the colours it falls on (1: as they are) */
+    float own[2];           /* a battle's: how much of a whole shadow a Pokemon's is; how much of `faint` it has (none in a
+                             * weak light: its shape is to be read) */
     float foot;             /* a little shadow at the foot of what stands on level ground, as a share of the shadow */
     float edge[4];          /* half the width of a shadow's edge at what casts it, what each unit off adds, the most of
                              * it (units); the side of the map's squares the edge is made of, 0: smooth */
@@ -275,6 +281,10 @@ typedef struct G3dSun {
     float up[8][3];
     u32 n_side;
     G3dSide side[G3D_SIDES];
+    /* the ball a battle's Pokemon has gone into (the polygon G3D_TAG_BALL | 1 << G3D_TAG_NTH): the game moves it over the
+     * screen alone, down to where it comes to lie; that place on the screen (its lowest point, from -1 to 1), how far it has
+     * fallen (0..1), and the sprite of the backdrop it falls beside */
+    struct { u32 on, poke; float lies[2], fallen; } ball;
 } G3dSun;
 
 /* On the game's thread, while a frame is drawn: the light of this frame's
@@ -283,6 +293,12 @@ typedef struct G3dSun {
 void g3d_hw_set_sun(const G3dSun *sun);
 /* One person's picture more for the light just set; NULL: none. */
 void g3d_hw_set_sun_side(const G3dSide *side);
+/* From a backdrop hook only: the light of the snapshot being built. */
+void g3d_hw_snapshot_set_sun(const G3dSun *sun);
+/* From a backdrop hook only: `tag` for the game's polygons that carry this texture and palette (as G3dBackdrop.key), and
+ * for the quad added last. */
+void g3d_hw_snapshot_tag(u32 tex, u32 pltt, u32 tag);
+void g3d_hw_snapshot_tag_last(u32 tag);
 void g3d_hw_set_tag(u32 tag);
 u32  g3d_hw_tag(void);
 /* While it is on the game's BOX_TEST also passes a box whose
@@ -360,6 +376,13 @@ int g3d_hw_wide_capture(void);
 #define G3D_SNAP_SUN     0x40u  /* the shadows of G3dSun.  No frame is marked
                                  * with it: the field gives a light only
                                  * where the renderer names it             */
+
+#define G3D_SNAP_SUNMAP  0x80u  /* the same in a battle on the real map: the
+                                 * battle gives a light only where the
+                                 * renderer names this too, and keeps the
+                                 * game's own shadows where it does not.  A
+                                 * renderer may take it back later, when it
+                                 * finds no memory for the pictures        */
 
 /* The G3D_SNAP_* features the GPU renderer draws itself (its platform
  * layer says so once its shaders are up).  A frame that uses a feature
