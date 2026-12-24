@@ -26,7 +26,7 @@ shared Rust code come from morphe (tag `v0.1.0`).
 - Mods: the mods of one profile. A mod can be switched off, added from a
   `.bw` file or a folder, and removed. The index address is set in Settings;
   with none set the page says "No index yet."
-- Settings: theme, the releases repository, a GitHub token (only for a
+- Settings: speech in the game (below), theme, the releases repository, a GitHub token (only for a
   private repository), a local build folder and the mods index address.
   "Save editor" (off by default) puts an Edit button on each save.
 
@@ -111,6 +111,9 @@ folder. Any failure leaves the old data and the setting as they were.
 A join adds the invite link last. Nothing else. eidos opens its window,
 asks for the ROM on its first run and keeps the extracted data in its own folder. The launcher never reads ROMs.
 
+A version that knows it (`speech.rs`, `FIRST`, and every Local build) also gets
+`--speech on` or `--speech off`, before the invite link.
+
 The program looked for in a version folder (or one folder below it):
 `eidos.exe`, `eidos`, `eidos.AppImage`, `eidos_boot.exe`, `eidos_boot`.
 
@@ -123,6 +126,43 @@ finds them by the patterns `eidos-*-windows.zip`, `eidos-*-macos.zip` and
 the launcher itself may fit one of them: the launcher's files are
 `eidos-setup-windows.exe`, `eidos-macos.dmg` and
 `eidos-linux-x86_64.AppImage`.
+
+## Speech in the game
+
+This switch is the wall between those who use speech and everybody else: off, the
+game is started with `--speech off` and is the same as without the speech
+([accessibility.md](accessibility.md), "The wall"). In the launcher itself only
+this section and what a screen reader alone hears are new; the focus is moved for
+a screen reader only when the switch is on or one runs (`speech_wanted`).
+
+Settings begins with Accessibility: one switch, "Speak the game through my screen
+reader", for all profiles (`speech` in `launcher/settings.json`, off for a new
+player). Once the player has used it, on or off is told to the game at every start, so
+what lies beside the program, or a profile's own setting, does not decide it
+([accessibility.md](accessibility.md)). Before that the game is started without a word
+of it, as by a launcher that knows no speech. `FIRST` in `speech.rs` is the first
+released version that takes the option: set it to the release this goes into, an older
+one refuses to start with it.
+
+With the switch on, the game gets the place of the speech library, Prism, in
+`EIDOS_PRISM`. The first of these is taken (`src-tauri/src/speech.rs`): the file
+the player's own `EIDOS_PRISM` names; `prism.dll`, `libprism.so` or
+`libprism.dylib` in the eidos folder; in its `launcher` folder; beside the
+launcher (beside its AppImage); beside the game. No update touches the eidos
+folder. The launcher neither has nor downloads Prism; when it finds none, a line
+under the switch names the file and the folder.
+
+The Play page has one line that leads to the switch. It shows only when a screen
+reader runs, the switch is off, and the line was not dismissed
+(`speech_hint_done`):
+
+- Linux: `org.a11y.Status ScreenReaderEnabled` on the session bus. at-spi2-core
+  2.62 has that no more, and a reader the desktop did not start never set it. Then
+  it asks the accessibility registry whether one program listens both to the text
+  caret and to state changes everywhere, as a screen reader does. A screen
+  magnifier that follows the caret would count too.
+- Windows: `SPI_GETSCREENREADER`. Written, not run.
+- macOS: never. The switch is there all the same.
 
 ## Local build
 

@@ -41,6 +41,8 @@ is changed with it. A finished plan moves to `archive/`.
 | [ui-kit.md](ui-kit.md), [ui-themes.md](ui-themes.md) | its pieces and its three styles |
 | [unified-view-recipes.md](unified-view-recipes.md) | for each of the game's screens, how to tell it is up and what its record holds |
 | [controls.md](controls.md) | keys, pads, mouse, touch, the settings |
+| [accessibility-sweep.md](accessibility-sweep.md) | the test that walks everywhere by speech alone: how to run it, the last results |
+| [accessibility.md](accessibility.md), [accessibility-players.md](accessibility-players.md), [accessibility-screens.md](accessibility-screens.md) | speech and navigation for players who cannot see the screen: the code, the player's page, and every screen with what speaks there |
 | [platforms.md](platforms.md) | each system: what it runs, what differs |
 | [consoles.md](consoles.md) | the Switch, the Vita and the PS4 |
 | [installer.md](installer.md) | the first run and the ROM |

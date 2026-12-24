@@ -34,6 +34,7 @@ on the real map, mods, multiplayer).
  engine/audio      (the reference every GPU path is compared with)
  engine/world      the real map behind a battle
  engine/ui         the one-screen interface
+ engine/access     speech and navigation for players who cannot see the screen
  engine/boot       the program: start, the frame, the pictures, the end
  engine/platform   SDL3: window, GPU, sound device, keys, pads, touch,
                    settings
@@ -96,6 +97,7 @@ The game's data has four-byte pointers. That fixes the two ways to build:
 |---|---|---|
 | The one-screen interface, its three styles | `engine/ui` | [one-screen-ui.md](one-screen-ui.md) |
 | Keys, pads, mouse, touch, hints | `engine/platform`, `engine/ui/core/input.c`, `sdk/input.c` | [controls.md](controls.md) |
+| Speech through a screen reader, navigation | `engine/access`, `host/speech.c` | [accessibility.md](accessibility.md) |
 | Battles on the real map | `engine/world`, `sdk/battle_view.c` | [battle-map.md](battle-map.md) |
 | Drawing on the GPU | `engine/platform/plat_gl*.c`, `plat_sdlgpu*.c` | [graphics-backends.md](graphics-backends.md) |
 | The settings | `engine/platform/settings.c`, `settings_ui/` | [controls.md](controls.md#the-settings) |
