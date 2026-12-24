@@ -170,16 +170,69 @@ void bw_input_set_host_mask(u32 mask)
     g_host_mask = mask;
 }
 
-u32 bw_input_player_buttons(void)
+/* The accessibility layer's filter, and what it hid and added this frame. */
+static BwInputFilter g_filter;
+static u32 g_filter_hide, g_filter_add;
+/* What the filter was asked last, and whether that was in bw_input_frame. */
+static struct { u32 raw, pad, flags, ctl[2]; int early; } g_filter_was;
+
+void bw_input_set_filter(BwInputFilter fn)
+{
+    g_filter = fn;
+    if (fn == NULL)
+        g_filter_hide = g_filter_add = 0;
+    g_filter_was.early = 0;
+}
+
+u32 bw_input_filtered(u32 buttons)
+{
+    return (buttons & ~g_filter_hide) | g_filter_add;
+}
+
+u32 bw_input_raw_buttons(void)
 {
     return (g_in.host.buttons | g_in.s_buttons) & BW_KEY_ALL;
+}
+
+u32 bw_input_player_buttons(void)
+{
+    return bw_input_filtered(bw_input_raw_buttons());
+}
+
+/* The filter counts frames and presses, so it is asked once a frame: with a late
+ * publish there, with the newest keys.  Only what the script presses is there
+ * before, and the interface reads it before too: then it is asked at once, and
+ * the late publish asks again when something changed since. */
+static void run_filter(int late)
+{
+    const u32 raw = bw_input_raw_buttons(), pad = (g_in.host.pad | g_in.s_buttons) & BW_KEY_ALL;
+    const u32 *ctl = g_in.host.pad_ctl, flags = g_in.host.pad_flags;
+    const int same = raw == g_filter_was.raw && pad == g_filter_was.pad && flags == g_filter_was.flags
+                     && ctl[0] == g_filter_was.ctl[0] && ctl[1] == g_filter_was.ctl[1];
+    const int early = g_filter_was.early;
+    u32 out;
+
+    if (g_filter == NULL)
+        return;
+    g_filter_was.early = 0;
+    if (same && (late ? early : g_in.late))
+        return;
+    g_filter_was.raw = raw;
+    g_filter_was.pad = pad;
+    g_filter_was.flags = flags;
+    g_filter_was.ctl[0] = ctl[0];
+    g_filter_was.ctl[1] = ctl[1];
+    g_filter_was.early = !late && g_in.late;
+    out = g_filter(raw, pad, flags, ctl) & BW_KEY_ALL;
+    g_filter_hide = raw & ~out;
+    g_filter_add = out & ~raw;
 }
 
 static void merge(u32 injected)
 {
     BwInputState *c = &g_in.current;
 
-    c->buttons = (((g_in.host.buttons | g_in.s_buttons) & ~g_host_mask) | injected) &
+    c->buttons = ((bw_input_player_buttons() & ~g_host_mask) | injected) &
                  BW_KEY_ALL;
     if (g_in.s_touch) {
         c->touch = 1;
@@ -226,6 +279,7 @@ void bw_input_publish_late(void)
 {
     g_in.late = 1;
     apply_due();
+    run_filter(1);
     g_in.i_late = inject_mask();
     merge(g_in.i_late);
     write_hardware();
@@ -721,6 +775,7 @@ static void apply_due(void)
 void bw_input_frame(void)
 {
     apply_due();
+    run_filter(0);
     merge(inject_mask() | g_in.i_late);
     write_hardware();
     /* The injection ages: the frame that was just published counted, so a

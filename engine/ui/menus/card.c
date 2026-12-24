@@ -3,6 +3,7 @@
  */
 
 #include "menus.h"
+#include "spoken.h"
 
 extern void  *GAME_DATA_GetMyStatus(void *gd) MN_WEAK;
 extern u16    PLAYTIME_GetHours(const void *t) MN_WEAK;
@@ -1119,6 +1120,32 @@ static void card_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         fprintf(stderr, "ui: card kind %d back %d stable %d pic %d sil %d\n", ci.kind, ci.back,
                 ci.stable, g_menu_pic_ok, g_sil_n);
     }
+}
+
+/* The card, for speech (spoken.h). */
+int card_ui_now(const void **profile, int *back)
+{
+    CardInfo ci;
+
+    if (!card_read(&ci) || ci.prof == NULL) {
+        return 0;
+    }
+    *profile = ci.prof;
+    *back = ci.kind == CK_CARD && (eidos_ui_enabled() ? g_card_show > 0 : ci.back);     /* (the DS layouts: the game's own) */
+    return 1;
+}
+
+int card_ui_record(int i, const char **label, char *value, int cap)
+{
+    BackRow rows[CARD_ROW_MAX];
+    CardInfo ci;
+
+    if (!card_read(&ci) || ci.prof == NULL || i < 0 || i >= back_rows(&ci, rows)) {
+        return 0;
+    }
+    *label = rows[i].label;
+    snprintf(value, (size_t)cap, "%s", rows[i].value);
+    return 1;
 }
 
 const EidosUiRecipe menu_recipe_card = { "card", card_match, card_run, card_reset, 0 };

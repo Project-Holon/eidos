@@ -3,6 +3,8 @@
  */
 
 #include "field.h"
+#include "spoken.h"
+#include "input.h"
 
 extern u32 ov021_FIELDMAP_GetHeapId(void *fieldMap) WEAK;
 
@@ -344,6 +346,15 @@ static void union_line_text(void *fm, const u8 *e, s32 index, int slot, char *ou
     }
 }
 
+static UnionUiNow g_union_now;      /* the card as last drawn, for speech */
+static u32 g_union_now_at;
+
+int union_ui_now(UnionUiNow *out)
+{
+    *out = g_union_now;
+    return g_union_now_at != 0u && bw_input_frame_number() - g_union_now_at <= 2u;
+}
+
 /* Wraps s into lines of at most w pixels; returns the count. */
 static int union_wrap(const char *s, int w, char lines[][96], int max)
 {
@@ -430,6 +441,23 @@ int field_union_card(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f)
         } else {
             g_union_shown = 0;
             g_union_keys = 0;
+        }
+    }
+    g_union_now_at = bw_input_frame_number();
+    g_union_now.shown = g_union_shown;
+    g_union_now.keys = g_union_keys;
+    g_union_now.focus = g_union_focus;
+    g_union_now.button = ui_tr(names[g_union_focus]);
+    g_union_now.newest = (int)newest;
+    g_union_now.text[0] = '\0';
+    if (newest >= 0 && ACC_ASK(acc_on)) {
+        const u8 *e = log + 0x24 * (u32)(newest % 30);
+        char *p;
+
+        (void)ui_utf8((const u16 *)e, 8, g_union_now.name, (int)sizeof g_union_now.name, 0);
+        union_line_text(f->fm, e, newest, 0, g_union_now.text, (int)sizeof g_union_now.text);
+        for (p = g_union_now.text; *p != '\0'; p++) {
+            *p = *p == '\n' ? ' ' : *p;
         }
     }
     if (!g_union_shown) {

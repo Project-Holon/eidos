@@ -151,6 +151,19 @@ enum {
 #endif
     EIDOS_OPT_EXTRAS_EV_IV,         /* 0 off, 1 on: EV/IV pages and nature
                                        stat/delta indicators in Summary */
+    EIDOS_OPT_SPEECH,               /* 1: the game speaks through the player's
+                                       screen reader (engine/access/); 0 (the
+                                       default) not: see
+                                       eidos_settings_speech_from          */
+    EIDOS_OPT_WALK_SOUNDS,          /* with a screen reader, walls, doors and
+                                       ledges beside the player: 0 in words,
+                                       1 short tones (the default;
+                                       engine/access/nav_tone.c)           */
+    EIDOS_OPT_FOOTSTEPS,            /* with a screen reader, a sound for each step:
+                                       0 off, 1 on (the default)           */
+    EIDOS_OPT_PROGRESS,             /* with a screen reader, how a progress bar is
+                                       told: 0 speech (the default), 1 beeps
+                                       that rise, 2 both, 3 not            */
     EIDOS_OPT_TOUCH_BARS,           /* 0 normal (the default), 1 large: the top
                                        and bottom bars a little taller, easier
                                        to tap */
@@ -211,6 +224,14 @@ int eidos_settings_set(int id, int value);
 /* Whether the player has chosen an interface style (EIDOS_OPT_UI_THEME was
  * in the file, or was set since): until then the title menu asks. */
 int eidos_settings_style_chosen(void);
+/* Who gave EIDOS_OPT_SPEECH its value: nobody yet (engine/access/speech.c then
+ * looks whether a screen reader runs), the player in the settings or their
+ * file, or the command line for this run (--speech, the launcher's switch). */
+enum { EIDOS_SPEECH_OPEN, EIDOS_SPEECH_CHOSEN, EIDOS_SPEECH_TOLD };
+int eidos_settings_speech_from(void);
+/* A screen reader runs: speech is on as long as nobody chose, and the file
+ * does not say so. */
+void eidos_settings_speech_found(void);
 /* The value as text for the screen: a choice's name or "3x", "80%". */
 const char *eidos_settings_value_text(int id, char *buf, size_t n);
 
@@ -345,6 +366,20 @@ typedef struct EidosButtonInfo {
     const char *label;           /* "A", "Start", "D-Pad Up"                 */
 } EidosButtonInfo;
 
+/* 1: "Speech commands" is on nothing, and the left trigger does it (eidos_platform_speech_trigger). */
+int eidos_settings_speech_trigger(void);
+/* Controllers the player set up by ear, each a mapping of SDL's kind (engine/access/
+ * pad_learn.c); "" past the last.  One more, in place of an older one of the same make. */
+#define EIDOS_CONTROLLERS 4
+const char *eidos_settings_controller(int i);
+void eidos_settings_controller_add(const char *mapping);
+/* 1: button `b` is the one that holds the speech commands, and what was
+ * pressed for it is the game's A, B or a direction, which nobody can do without. */
+int  eidos_settings_speech_takes_needed(int b, int is_key, const EidosCaptured *c);
+/* 1: button `b` is that one and Delete or Backspace was pressed for it: it is on nothing
+ * now, and the game has back what was taken from it. */
+int  eidos_settings_speech_cleared(int b, const EidosCaptured *c);
+int eidos_settings_pads(void);                      /* the gamepads plugged in                  */
 int eidos_settings_button_count(void);              /* the twelve DS buttons, then fast forward's control */
 const EidosButtonInfo *eidos_settings_button(int index);
 
@@ -365,6 +400,7 @@ int  eidos_settings_pad_custom(void);
 
 /* Bindings (keyboard and gamepad) back to the defaults, applied. */
 void eidos_settings_reset_bindings(void);
+void eidos_settings_reset_speech_binds(void);     /* "Speech commands" alone */
 
 /* ASCII names for display.  Always NUL-terminated in buf. */
 const char *eidos_scancode_name(int scancode, char *buf, size_t n);

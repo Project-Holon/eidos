@@ -328,7 +328,7 @@ static void boot_ui_frame(BootRun *run)
         }
         (void)eidos_platform_mouse(run->plat, &in.mouse);
     }
-    in.buttons = eidos_platform_buttons(run->plat);
+    in.buttons = bw_input_filtered(eidos_platform_buttons(run->plat));
     in.frame = bw_input_frame_number();
     /* The two screens as the game composed them last frame, at 1x (a
      * GPU-drawn 3D area holds the compositor's placeholder colour). */

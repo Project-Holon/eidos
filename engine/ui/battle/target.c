@@ -9,6 +9,17 @@
 /* Target menu (double and triple battles)                             */
 /* ------------------------------------------------------------------ */
 
+/* The target the corners stand on, and its frame (bt_target_lit). */
+static int g_lit_vp = -1;
+static u32 g_lit_frame;
+
+/* The view position lit on the target menu while the interface keeps the
+ * choice itself (the corners on the Pokemon), else -1: the game's cursor. */
+int bt_target_lit(void)
+{
+    return bw_input_frame_number() - g_lit_frame <= 1u ? g_lit_vp : -1;
+}
+
 static int target_match(void)
 {
     Bt b;
@@ -163,6 +174,8 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             if (k & BW_KEY_A) {
                 pick = ci;
             }
+            g_lit_vp = sel_vp;
+            g_lit_frame = bw_input_frame_number();
             /* the mouse: of the targets under it, the one whose centre is
              * nearest; hovering one selects it.  A finger: a tap lights the
              * target, a tap on the one already lit takes it (their boxes

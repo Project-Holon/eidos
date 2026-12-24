@@ -246,6 +246,8 @@ int title_slot_count(void);
 extern int g_title_target, g_title_act, g_title_wait, g_title_age;
 extern int g_title_ver_open, g_title_ver_cool;
 extern const EidosUiRecipe title_recipe_menu;
+extern int g_title_keys;
+const char *title_menu_label(int kind);
 
 /* backdrop.c */
 void title_backdrop(EidosUiCtx *c, int W, int H, int frame);
@@ -263,10 +265,13 @@ int title_style_now(void);
 EidosUiRect title_style_flag(EidosUiCtx *c, int W, int hot);
 extern int g_title_style_open, g_title_style_first, g_title_style_before, g_title_style_cool, g_title_style_asked, g_title_style_demo, g_title_style_go;
 void title_style_show(void);
+const char *title_style_text(int style, int what);
 int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready, int arriving);
 
 /* prepare.c */
 int title_prep_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int ready, int arriving);
+
+int title_prep_now(int *run, int *cur, int *done, int *total);
 
 /* mods.c */
 extern int g_title_mods_open, g_title_mods_cur, g_title_mods_first, g_title_mods_cool;
@@ -276,6 +281,19 @@ void title_flag_draw(EidosUiCtx *c, EidosUiRect r, int hot, const char *head, co
 void title_mods_show(void);
 const char *title_mods_fit(const char *text, int width, int font, char *buf, size_t size);
 int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready);
+
+/* The window as last drawn, for engine/access: the tab (0 installed, 1
+ * available), the line the choice is on (kind 0 an installed mod, 1 one of
+ * the index, 2 "could not load", -1 none; ref its index), its place among
+ * the lines that can be chosen, and what the index and an install do. */
+typedef struct TitleModsLook {
+    int tabs, tab, on, listed, kind, ref, pos, count;
+    int update;                 /* the index's newer version of it, or -1 */
+    int removable, cat_state, job, job_cat, busy, ask, ask_cur;
+    unsigned long long got, total;
+    const char *note, *ask_name;
+} TitleModsLook;
+const TitleModsLook *title_mods_look(void);
 
 /* update.c */
 extern int g_title_upd_open;
@@ -293,11 +311,14 @@ int title_ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, i
 /* saves.c */
 extern int g_title_sv_open, g_title_sv_cool, g_title_sv_cur, g_title_sv_bad, g_title_sv_folders;
 void title_saves_show(void);
+int title_saves_look(const char **note);
+const char *title_saves_folder(int out);
 int title_saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready,
                         const void *work, int state);
 
 /* boot.c */
 u8 *title_intro_cmd_work(void);
+const u32 *title_intro_gender(void);
 extern const EidosUiRecipe title_recipe_boot;
 
 #endif /* EIDOS_ENGINE_UI_TITLE_H */

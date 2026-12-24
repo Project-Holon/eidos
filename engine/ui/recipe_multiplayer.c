@@ -282,6 +282,27 @@ static void keys_step(void)
     }
 }
 
+/* For engine/access: what the focus is on (EIDOS_SUI_MP_ACT_*, or this
+ * file's own TR_* and MP_ROW + a row), its place among what the frame drew
+ * and how many of those can be chosen.  0: nothing. */
+int eidos_ui_mp_focus(int *act, int *arg, int *pos, int *count, int *trainer)
+{
+    int i;
+
+    *trainer = g_trainer;
+    *pos = *count = 0;
+    if (g_focus < 0 || g_focus >= g_nt || !g_t[g_focus].on) {
+        return 0;
+    }
+    *act = g_t[g_focus].act;
+    *arg = g_t[g_focus].arg;
+    for (i = 0; i < g_nt; i++) {
+        *count += g_t[i].on != 0;
+        *pos += i <= g_focus && g_t[i].on;
+    }
+    return 1;
+}
+
 /* ------------------------------------------------------------------ */
 /* Pieces                                                              */
 /* ------------------------------------------------------------------ */

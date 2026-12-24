@@ -99,11 +99,16 @@ void ui_debug_preview(void)
 void ui_debug_battle(void)
 {
     static int done, wait, fade_back;
+    static u32 round;
     const char *what = ui_getenv("EIDOS_DEBUG_BATTLE");
     unsigned a1 = 0, a2 = 5;
     u8 *gs;
     void *fm, *enc, *ev = NULL;
 
+    if (round != g_ui_debug_round) {
+        round = g_ui_debug_round;
+        done = wait = fade_back = 0;
+    }
     /* the style chooser's preview: the same start, asked for by its way to
      * the battle screen (again each time; not once the way is over) */
     if (g_ui_try == 0) {

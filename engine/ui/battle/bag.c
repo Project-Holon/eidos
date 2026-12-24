@@ -159,7 +159,7 @@ static int g_bag_hist[4];           /* the last items used in battle, newest fir
 static int g_bag_pick;              /* an item of that list being fetched: its pocket, its page, its place */
 static u32 g_bag_pick_since;
 static int g_bagp_cur, g_bagp_back; /* the interface's cursor on a theme's page (0-3 pockets, 4-7 list, 8 BACK) */
-static u32 g_bagp_frame;
+static u32 g_bagp_frame, g_bagp_seen;
 
 /* Where an item is: its pocket and its place in it; its count (0: none left). */
 static int bag_find(const BagV *v, int item, int *pocket, int *index)
@@ -196,6 +196,41 @@ static void bag_hist_note(int item)
     g_bag_hist[0] = item;
 }
 
+/* A theme's pocket page: what its own cursor is on.  -1: the page is not up
+ * (the game's cursor counts), 0 pocket *which, 1 item *which, 2 BACK. */
+int bt_bag_theme_focus(int *which)
+{
+    static const int of_row[4] = { 0, 2, 1, 3 };
+    const UiThemeOps *t = ui_theme_active();
+    int kind = t != NULL ? t->bag_pocket_page : 0;
+    Bt b;
+    BagV v;
+    int i, n = 0, pk, at;
+
+    *which = 0;
+    if ((kind != 1 && kind != 2) || bw_input_frame_number() - g_bagp_seen > 2u || !bt_read(&b) || b.bag == NULL) {
+        return -1;
+    }
+    if (g_bagp_cur < 4) {
+        *which = kind == 2 ? of_row[g_bagp_cur] : g_bagp_cur;
+        return 0;
+    }
+    if (g_bagp_cur == 8) {
+        return 2;
+    }
+    bag_read(b.bag, &v);
+    if (kind == 2) {
+        *which = v.key_item;
+        return 1;
+    }
+    for (i = 0; i < 4; i++) {
+        if (g_bag_hist[i] != 0 && bag_find(&v, g_bag_hist[i], &pk, &at) > 0 && n++ == g_bagp_cur - 4) {
+            *which = g_bag_hist[i];
+        }
+    }
+    return 1;
+}
+
 static int bag_pockets_theme(EidosUiCtx *c, const EidosUiFrame *in, const BagV *v, u32 sig, int ix, int iy, int iw,
                              int ih, const int *pocket_x, const int *pocket_y)
 {
@@ -213,6 +248,7 @@ static int bag_pockets_theme(EidosUiCtx *c, const EidosUiFrame *in, const BagV *
         g_bagp_cur = 0;                 /* the page opens on the first pocket */
     }
     g_bagp_frame = in->frame;
+    g_bagp_seen = bw_input_frame_number();
     memset(r, 0, sizeof r);
     if (kind == 1) {
         int ph = (ih - 3 * 5) / 4, cwid = iw * 47 / 100, lx = ix + cwid + 8, lw = iw - cwid - 8, lh = ih - 24;

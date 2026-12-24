@@ -3,6 +3,7 @@
  */
 
 #include "boot.h"
+#include "../access/hooks.h"
 
 /* Frames passed, for the watchdog's thread (a 32-bit word: no tearing). */
 static volatile u32 g_frames_seen;
@@ -284,6 +285,7 @@ void boot_frame(void *user)
     if (!eidos_ui_script_frozen()) {
         bw_mod_frame_tick();
     }
+    ACC_ALWAYS(acc_frame);
     g_frames_seen++;
     boot_capture_step(run);
     shots_step(run);

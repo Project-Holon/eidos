@@ -151,6 +151,8 @@ def main():
                          "1-2 GB to compile")
     ap.add_argument("--generate", action="store_true",
                     help="stage two writes the generated C and compiles none of it")
+    ap.add_argument("--access-tests", action="store_true",
+                    help="build the test tools of the speech in (EIDOS_ACCESS_TESTS, docs/test-switches.md)")
     ap.add_argument("--define", action="append", default=[], metavar="NAME=VALUE",
                     help="a macro for the module's C")
     a = ap.parse_args()
@@ -177,6 +179,7 @@ def main():
         # (cmake/wamr/wasi) are in the module
         "-DEIDOS_TLS=ON", "-DEIDOS_WASM=ON",
         "-DEIDOS_RELEASE=%s" % ("ON" if a.release else "OFF"),
+        "-DEIDOS_ACCESS_TESTS=%s" % ("ON" if a.access_tests else "OFF"),
         # SDL3's headers (the module's SDL calls are the host's imports):
         # cmake/sdl3.cmake takes them from fetch_sdl.py's MinGW package
         "-DEIDOS_SDL_FETCH=ON"]

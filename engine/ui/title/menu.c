@@ -1019,6 +1019,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
     menu_read(&mf);
+    g_title_keys = mf.across ? 2 : mf.card >= 0 && mf.W * 10 >= mf.H * 15 && !mf.stacked ? 1 : 0;
     if (mf.across) {
         keys_across(&mf);
     } else
@@ -1048,3 +1049,14 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 const EidosUiRecipe title_recipe_menu = {
     "title_menu", menu_match, menu_run, menu_reset, 0
 };
+
+/* ---- for the speech (engine/access/front_title.c) ---- */
+
+/* How the arrows move here: 0 as the game does (up and down), 1 two columns
+ * (the card, the rows), 2 the rows side by side under the card. */
+int g_title_keys;
+
+const char *title_menu_label(int kind)
+{
+    return ui_tr(kind_label(kind, bw_mod_title_settings_on != NULL && bw_mod_title_settings_on()));
+}

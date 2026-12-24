@@ -67,13 +67,18 @@
 #define GA_OV070_PROC_BAG          0x021BB96Cu   /* gItemMenuProcData ov070 */
 #define GA_OV091_STAT_IDS          0x021BECE4u   /* gPlistStatParamIds ov091: the six stats of the level-up window */
 #define GA_OV110_PROC_PMS          0x021C39B8u   /* gPmsSelectProcData ov110 */
+#define GA_OV136_PROC_MAILBOX      0x021C78A4u   /* gMbSeqProcData ov136 */
 #define GA_OV119_PROC_TRADE        0x021E7608u   /* gPokemonTradeProcData ov119 */
 #define GA_OV131_PROC_SUMMARY      0x021DC800u   /* gPokeStatusProcData ov131 */
 #define GA_OV131_RIBBONS           0x021DC2F8u   /* P_STA_RIBBON_InfoTable ov131 */
 #define GA_OV170_UPDATE_SLOTS      0x021DD530u   /* BOX2_MAIN_UpdateBoxSlots ov170: a function */
 #define GA_OV170_STATE_USE_ITEM    0x021E9010u   /* BOX2_SEQ_StateUseItem ov170: a function */
 #define GA_OV194_PROC_NAME         0x021F5580u   /* gNameInProcData ov194 */
+#define GA_OV221_PROC_AWARD        0x021BA1A4u   /* gChihouZukanAwardProcData ov221 */
+#define GA_OV222_PROC_AWARD        0x021BA250u   /* gZenkokuZukanAwardProcData ov222 */
 #define GA_OV223_PROC_STARTER      0x021BC8C4u   /* gPselProcData ov223 */
+#define GA_OV224_PROC_SUBWAY_MAP   0x021B9BF8u   /* gSubwayMapProcData ov224 */
+#define GA_OV225_PROC_MANUAL       0x021BBDE4u   /* d_021BBDE4 ov225: ProcData: the game manual */
 
 /* Overlay 93: the battle */
 #define GA_OV093_MSG_STATE         0x021F6398u   /* gBtlMsgState ov093: the battle's message builder */

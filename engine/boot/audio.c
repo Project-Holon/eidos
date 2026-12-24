@@ -3,6 +3,14 @@
  */
 
 #include "boot.h"
+#include "../access/hooks.h"
+
+/* The game's sound, and with speech on the walk's tones over it. */
+static void sound_render(s16 *buf, u32 n)
+{
+    bw_snd_render(buf, n);
+    ACC_HOOK(acc_tone_mix, buf, n);
+}
 
 /*
  * The sound of a frame with no audio device (EIDOS_NO_AUDIO, a hidden
@@ -46,14 +54,14 @@ static void audio_model(u32 n, int speed)
     u32 drain;
 
     if (speed > 1 && audio_sped_up()) {
-        bw_snd_render(buf, n);
+        sound_render(buf, n);
         if (queued < AUDIO_LATENCY_FRAMES && !eidos_ui_quiet()) {
             wav_append(buf, n);
             queued += n;
         }
     } else {
         while (queued < AUDIO_LATENCY_FRAMES) {
-            bw_snd_render(buf, AUDIO_CHUNK_FRAMES);
+            sound_render(buf, AUDIO_CHUNK_FRAMES);
             wav_append(buf, AUDIO_CHUNK_FRAMES);
             queued += AUDIO_CHUNK_FRAMES;
         }
@@ -86,7 +94,7 @@ void boot_audio_silent(u32 n, int speed)
         bw_snd_render(NULL, n);
         return;
     }
-    bw_snd_render(buf, n);
+    sound_render(buf, n);
     wav_append(buf, n);
 }
 
@@ -163,7 +171,7 @@ void boot_audio_push(BootRun *run)
     u32 done = 0;
 
     while (queued < AUDIO_LATENCY_FRAMES && done < AUDIO_MAX_PER_CALL) {
-        bw_snd_render(buf, AUDIO_CHUNK_FRAMES);
+        sound_render(buf, AUDIO_CHUNK_FRAMES);
         eidos_platform_queue_audio(run->plat, buf, AUDIO_CHUNK_FRAMES);
         queued += AUDIO_CHUNK_FRAMES;
         done += AUDIO_CHUNK_FRAMES;
@@ -201,7 +209,7 @@ void boot_audio_fast(BootRun *run)
     if (n > 1024u) {
         n = 1024u;
     }
-    bw_snd_render(buf, n);
+    sound_render(buf, n);
     if (eidos_ui_quiet()) {
         return;         /* the interface covers a jump in the game: not heard */
     }

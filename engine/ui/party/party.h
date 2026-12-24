@@ -425,10 +425,14 @@ int party_click_outside(const EidosUiCtx *c, int x, int y, int w, int h);
 
 /* list.c */
 extern const EidosUiRecipe party_recipe_list;
+void party_prompt_now(void *sel_mon, char *out, int cap);
+int  party_label_now(int i, u32 frame);
 
 /* summary.c */
 extern int g_party_move_hover;
 extern const EidosUiRecipe party_recipe_summary;
+int  party_summary_now(SummaryView *s);
+extern int g_party_one_screen;
 
 /* pages.c */
 void party_move_info(u32 move, MoveInfo *mi);

@@ -64,6 +64,10 @@ static int summary_read(SummaryView *s)
     return 1;
 }
 
+/* For the spoken summary (engine/access/menus_summary.c). */
+int party_summary_now(SummaryView *s) { return summary_read(s); }
+int g_party_one_screen;          /* INFO and SKILLS stand on one page */
+
 static int summary_match(void)
 {
     SummaryView s;
@@ -261,6 +265,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     /* a theme's wide screen holds INFO and SKILLS together when it has the
      * width for both */
     one_screen = wide_frame && c->canvas->w >= 600;
+    g_party_one_screen = one_screen;
     {
         int eviv_on = ev_iv_enabled() && !s.egg && s.mode != 2;
 

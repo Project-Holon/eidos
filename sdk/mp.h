@@ -261,6 +261,15 @@ int  bw_mp_game_create(const char *name, char *out, u32 size);
 int  bw_mp_game_restore(const char *name, char *why, u32 size);
 const char *bw_mp_game(void);
 
+/* Where a player's game last said it is (the "pos" message every game sends
+ * every other): 1, or 0 for this game's own player, one who is not connected
+ * and one whose game has not said it yet.  Cells of 16 map units. */
+typedef struct BwMpPlace {
+    int zone, x, y, z;
+    int shown;                       /* drawn on this game's map now */
+} BwMpPlace;
+int  bw_mp_player_place(u32 peer, BwMpPlace *out);
+
 /* The network calls the layer makes (sdk/mod_net.h by default); the tests
  * put their own in.  NULL puts the default back. */
 typedef struct BwMpNet {

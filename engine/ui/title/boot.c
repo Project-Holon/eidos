@@ -133,6 +133,12 @@ static u32 *intro_gender(u8 *cmd)
     return NULL;
 }
 
+/* The boy or girl choice's step and choice (0 boy, 1 girl), or NULL. */
+const u32 *title_intro_gender(void)
+{
+    return intro_gender(title_intro_cmd_work());
+}
+
 /*
  * The intro's choices by touch.  Returns 1 when a choice is up (the tap is
  * not A then).  The professor's yes/no and name lists are the game's own

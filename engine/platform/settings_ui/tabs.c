@@ -6,7 +6,7 @@
 
 static const char *const k_tab_names[] = {
     "Display", "Layout", "Controls", "Sound", "Mods", "Network", "Extras",
-    "Multiplayer", "Game"
+    "Multiplayer", "Game", "Accessibility"
 };
 
 ModTab *g_sui_modtab;

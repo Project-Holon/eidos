@@ -148,6 +148,26 @@ static int catch_lit(const u8 *nk)
     return g_catch_taken >= 0 ? g_catch_taken : cur;
 }
 
+/* For the speech (engine/access/battle_catch.c): 0 the screen is not up; 1 the
+ * Pokedex registration, 2 the question's side.  `mon`: the caught Pokemon;
+ * `answer`: 0 YES, 1 NO, -1 while the game does not ask. */
+int eidos_ui_catch_now(const void **mon, int *answer)
+{
+    const u8 *rw, *tw = catch_work(&rw), *nk = tw != NULL ? rdp(tw, 0x24) : NULL;
+
+    *mon = NULL;
+    *answer = -1;
+    if (nk == NULL) {
+        return 0;
+    }
+    *mon = rdp(rw, 0x08);
+    if (rd32(tw, 0x10) == 0u) {
+        return 1;
+    }
+    *answer = catch_lit(nk);
+    return 2;
+}
+
 /*
  * The registration (ZukanTorokuWork.state 0): the style's own Pokedex screen (recipe_dex.c, ui_dex_registration).
  * On the DS it is the Pokedex page of the caught Pokemon (ov206 zukan_info.c, the widget at ZukanTorokuWork +0x20);

@@ -89,6 +89,16 @@ static int save_read(SaveInfo *s)
     return 1;
 }
 
+/* The game's own bar (ReportWork barPiecesLit 0x124): it lights ten pieces for
+ * twice the data a save writes, so the write is done at the fifth piece. */
+static int pieces_lit(const SaveInfo *s)
+{
+    const void *rw = rdp(s->sub, 0x20);
+    const int lit = bw_ds_game_ptr(rw) ? (int)rd16(rw, 0x124) : 0;
+
+    return lit > 5 ? 5 : lit;
+}
+
 static int save_match(void)
 {
     SaveInfo s;
@@ -342,16 +352,10 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
         y += 22;
     } else if (busy) {
-        /* the game's own bar: ten pieces light as the write advances
-         * (ReportWork barPiecesLit 0x124); the fill eases toward it */
-        void *rw = rdp(s.sub, 0x20);
-        int lit = bw_ds_game_ptr(rw) ? (int)rd16(rw, 0x124) : 0;
-        int goal;
+        /* the game's own bar: the fill eases toward it */
+        const int lit = pieces_lit(&s);
+        const int goal = s.state > RS_SAVE ? 1000 : lit * 200;
 
-        /* the game lights ten pieces for twice the data a save writes, so
-         * the write is done at the fifth piece */
-        if (lit > 5) lit = 5;
-        goal = s.state > RS_SAVE ? 1000 : lit * 200;
         if (s_save_disp < goal) {
             s_save_disp += (goal - s_save_disp + 7) / 8;
         } else if (s_save_disp > goal) {
@@ -438,3 +442,29 @@ static void save_reset(void)
 const EidosUiRecipe menu_recipe_save = {
     "save", save_match, save_run, save_reset, 0
 };
+
+/* For the speech (engine/access/front_save.c): how far the bar is meant to be, in
+ * percent; -1 while there is none. */
+int eidos_ui_save_percent(void)
+{
+    SaveInfo s;
+
+    if (!save_read(&s) || s.state < RS_SAVING_PRINT || s.state > RS_SAVED + 1) {
+        return -1;
+    }
+    return s.state > RS_SAVE ? 100 : pieces_lit(&s) * 20;
+}
+
+/* And the event's work (its records
+ * stand above), its step (RS_*) and the place's name; NULL when it is not up. */
+const void *eidos_ui_save_now(int *state, char *place, int max)
+{
+    SaveInfo s;
+
+    if (!save_read(&s)) {
+        return NULL;
+    }
+    *state = s.state;
+    (void)place_name(ui_game_system(), place, max);
+    return s.rew;
+}

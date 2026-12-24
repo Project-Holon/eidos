@@ -296,6 +296,7 @@ int ui_letters(EidosUiCtx *c, const void *bmp, int x, int y, u32 ink, u32 shadow
     if (h != NULL) *h = b.bottom - b.top;
     if (c != NULL) {
         draw_letters(c, &b, x - b.left, y - b.top, ink, shadow);
+        ACC_HOOK(acc_drawn_bmp, c->ox + x, c->oy + y, bmp);
     }
     return 1;
 }
@@ -599,6 +600,7 @@ static void textbox_draw(EidosUiCtx *c, int kind, int x, int y, int w, const voi
     } else {
         draw_letters(c, &b, tx, ty, ink, shadow);
     }
+    ACC_HOOK(acc_drawn_bmp, c->ox + tx, c->oy + ty, ui_bmpwin_bmp(bmpwin));
 }
 
 void ui_textbox_draw(EidosUiCtx *c, int kind, int x, int y, int w, const void *bmpwin,

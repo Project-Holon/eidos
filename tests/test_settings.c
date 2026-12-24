@@ -320,8 +320,13 @@ static void test_bindings(EidosPlatform *p)
     SDL_Event ev;
 
     eidos_settings_reset_bindings();
-    /* Defaults: every button has a key and a pad control. */
+    /* Defaults: every button has a key and a pad control, but the speech commands' own. */
     for (b = 0; b < eidos_settings_button_count(); b++) {
+        if (eidos_settings_button(b)->mask == EIDOS_PAD_SPEECH) {
+            eidos_settings_get_pad(b, 0, &kind, &index);
+            BW_CHECK_EQ("speech commands: on nothing", eidos_settings_get_key(b, 0) == 0 && kind < 0, 1);
+            continue;
+        }
         BW_CHECK_EQ("default key", eidos_settings_get_key(b, 0) != 0, 1);
         eidos_settings_get_pad(b, 0, &kind, &index);
         BW_CHECK_EQ("default pad", kind >= 0, 1);
@@ -388,6 +393,23 @@ static void test_bindings(EidosPlatform *p)
     BW_CHECK_EQ("escape cancels, no quit", eidos_platform_pump(p), 1);
     BW_CHECK_EQ("cancelled", eidos_settings_capture_poll(&cap),
                 EIDOS_CAPTURE_CANCELLED);
+    /* The speech's button may not be the game's A, B or a direction. */
+    {
+        int a = -1, start = -1, speech = -1, b;
+
+        for (b = 0; b < eidos_settings_button_count(); b++) {
+            const unsigned mask = eidos_settings_button(b)->mask;
+
+            a = mask == EIDOS_PAD_A ? b : a;
+            start = mask == EIDOS_PAD_START ? b : start;
+            speech = mask == EIDOS_PAD_SPEECH ? b : speech;
+        }
+        cap.scancode = eidos_settings_get_key(a, 0);
+        BW_CHECK_EQ("speech on A's key", eidos_settings_speech_takes_needed(speech, 1, &cap), 1);
+        BW_CHECK_EQ("another button may", eidos_settings_speech_takes_needed(start, 1, &cap), 0);
+        cap.scancode = eidos_settings_get_key(start, 0);
+        BW_CHECK_EQ("speech on START's key", eidos_settings_speech_takes_needed(speech, 1, &cap), 0);
+    }
     /* A pad button and an axis. */
     eidos_settings_capture_begin();
     memset(&ev, 0, sizeof(ev));
@@ -448,15 +470,32 @@ static void snapshot(int *o, int *k, int *pk, int *pi)
     }
 }
 
+/* A line of the settings file starts with `what`. */
+static int file_has(const char *what)
+{
+    char line[256];
+    FILE *fp = fopen(INI, "rb");
+    int found = 0;
+
+    while (fp != NULL && fgets(line, sizeof line, fp) != NULL) {
+        found |= strncmp(line, what, strlen(what)) == 0;
+    }
+    if (fp != NULL) {
+        fclose(fp);
+    }
+    return found;
+}
+
 static void test_file(void)
 {
-    enum { NBUTTONS = 13, N = NBUTTONS * EIDOS_BIND_SLOTS };     /* (the DS's twelve and fast forward) */
+    enum { NBUTTONS = 14, N = NBUTTONS * EIDOS_BIND_SLOTS };     /* (the DS's twelve, fast forward and speech) */
     int o1[EIDOS_OPT_COUNT], o2[EIDOS_OPT_COUNT];
     int k1[N], k2[N], pk1[N], pk2[N], pi1[N], pi2[N];
     FILE *fp;
     char *argv_a[] = { "x", "--fullscreen", "--resolution", "3", "--volume", "40",
                        "--layout", "horizontal", "--swap-screens" };
     char *argv_bad[] = { "x", "--volume", "loud" };
+    char *argv_speech[] = { "x", "--speech", "off", "--speech", "on" };
     int i;
 
     BW_CHECK_EQ("the snapshots hold every button", eidos_settings_button_count(), NBUTTONS);
@@ -579,6 +618,46 @@ static void test_file(void)
     BW_CHECK_EQ("real change saved", eidos_settings_get(EIDOS_OPT_LAYOUT_GAP), 6);
     i = 1;
     BW_CHECK_EQ("bad value", eidos_settings_parse_arg(3, argv_bad, &i), -1);
+    /* speech: nobody chose, and nothing of it is in the file */
+    eidos_settings_load();
+    BW_CHECK_EQ("speech: nobody chose", eidos_settings_speech_from(), EIDOS_SPEECH_OPEN);
+    BW_CHECK_EQ("and it is off", eidos_settings_get(EIDOS_OPT_SPEECH), 0);
+    BW_CHECK_EQ("commit", eidos_settings_commit(), 0);
+    BW_CHECK_EQ("the file does not know it", file_has("speech") || file_has("walking_sounds") || file_has("footsteps") || file_has("progress_bars"), 0);
+    /* the launcher's switch: for this run, not written, and no reader found changes it */
+    for (i = 1; i < 3; i++) {
+        BW_CHECK_EQ("--speech off", eidos_settings_parse_arg(3, argv_speech, &i), 1);
+    }
+    eidos_settings_speech_found();
+    BW_CHECK_EQ("told off", eidos_settings_get(EIDOS_OPT_SPEECH), 0);
+    BW_CHECK_EQ("by the command line", eidos_settings_speech_from(), EIDOS_SPEECH_TOLD);
+    for (i = 3; i < 5; i++) {
+        BW_CHECK_EQ("--speech on", eidos_settings_parse_arg(5, argv_speech, &i), 1);
+    }
+    BW_CHECK_EQ("told on", eidos_settings_get(EIDOS_OPT_SPEECH), 1);
+    eidos_settings_defaults();
+    BW_CHECK_EQ("a reset leaves the voice", eidos_settings_get(EIDOS_OPT_SPEECH), 1);
+    BW_CHECK_EQ("commit with it", eidos_settings_commit(), 0);
+    BW_CHECK_EQ("not in the file either", file_has("speech"), 0);
+    /* a screen reader was found: on for now, still nobody's choice */
+    eidos_settings_load();
+    eidos_settings_speech_found();
+    BW_CHECK_EQ("a reader found", eidos_settings_get(EIDOS_OPT_SPEECH), 1);
+    BW_CHECK_EQ("nothing to save", eidos_settings_dirty(), 0);
+    BW_CHECK_EQ("commit then", eidos_settings_commit(), 0);
+    BW_CHECK_EQ("nor in the file", file_has("speech"), 0);
+    /* the player's choice counts before a reader, and is kept */
+    eidos_settings_set(EIDOS_OPT_SPEECH, 0);
+    BW_CHECK_EQ("commit a choice", eidos_settings_commit(), 0);
+    BW_CHECK_EQ("it is in the file", file_has("speech = off"), 1);
+    eidos_settings_load();
+    eidos_settings_speech_found();
+    BW_CHECK_EQ("chosen off", eidos_settings_get(EIDOS_OPT_SPEECH), 0);
+    BW_CHECK_EQ("by the player", eidos_settings_speech_from(), EIDOS_SPEECH_CHOSEN);
+    eidos_settings_set(EIDOS_OPT_SPEECH, 1);
+    BW_CHECK_EQ("commit on", eidos_settings_commit(), 0);
+    eidos_settings_load();
+    BW_CHECK_EQ("chosen on", eidos_settings_get(EIDOS_OPT_SPEECH), 1);
     i = 1;
     BW_CHECK_EQ("not ours", eidos_settings_parse_arg(2, (char *[]){ "x", "--frames" }, &i), 0);
 
@@ -766,6 +845,87 @@ static void test_face_buttons(EidosPlatform *p)
     eidos_settings_reset_bindings();
 }
 
+
+/* Whether `button` is on that control of the pad, as the pad in use reads it. */
+static int is_on(u32 mask, int kind, int index)
+{
+    int s, k, n, yes = 0;
+
+    for (s = 0; s < EIDOS_BIND_SLOTS; s++) {
+        yes |= eidos_settings_get_pad(button_of(mask), s, &k, &n) == 0 && k == kind && n == index;
+    }
+    return yes;
+}
+
+/* "Speech commands" and the two "Restore defaults". */
+static void test_speech_button(EidosPlatform *p)
+{
+    const int speech = button_of(EIDOS_PAD_SPEECH);
+    const int LT = SDL_GAMEPAD_AXIS_LEFT_TRIGGER, POS = EIDOS_PADBIND_AXIS_POS, BTN = EIDOS_PADBIND_BUTTON;
+    EidosCaptured c;
+
+    eidos_settings_reset_speech_binds();
+    eidos_settings_reset_bindings();
+    if (!plug(XBOX)) {
+        return;
+    }
+    /* Controls: the game's buttons back, the speech's where it is, and nothing on both */
+    (void)eidos_settings_set_pad(speech, 0, POS, LT);
+    BW_CHECK_EQ("L gave the trigger", is_on(EIDOS_PAD_L, POS, LT), 0);
+    eidos_settings_reset_bindings();
+    BW_CHECK_EQ("Controls restored: the speech keeps the trigger", is_on(EIDOS_PAD_SPEECH, POS, LT), 1);
+    BW_CHECK_EQ("and L is not on it too", is_on(EIDOS_PAD_L, POS, LT), 0);
+    /* the next start: as it was */
+    BW_CHECK_EQ("saved", eidos_settings_commit(), 0);
+    eidos_settings_defaults();
+    BW_CHECK_EQ("read again", eidos_settings_load(), 0);
+    BW_CHECK_EQ("the speech still has the trigger", is_on(EIDOS_PAD_SPEECH, POS, LT), 1);
+    /* Accessibility: what it had goes back */
+    eidos_settings_reset_speech_binds();
+    BW_CHECK_EQ("Accessibility restored: the speech is on nothing", is_on(EIDOS_PAD_SPEECH, POS, LT), 0);
+    BW_CHECK_EQ("L has the trigger again", is_on(EIDOS_PAD_L, POS, LT), 1);
+    /* moved on: what it was on before is the game's again, on the pad and on the keyboard */
+    (void)eidos_settings_set_pad(speech, 0, POS, LT);
+    (void)eidos_settings_set_pad(speech, 0, BTN, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    BW_CHECK_EQ("moved: L has the trigger again", is_on(EIDOS_PAD_L, POS, LT), 1);
+    BW_CHECK_EQ("the speech is on the stick", is_on(EIDOS_PAD_SPEECH, BTN, SDL_GAMEPAD_BUTTON_LEFT_STICK), 1);
+    (void)eidos_settings_set_key(speech, 0, SDL_SCANCODE_RETURN);
+    (void)eidos_settings_set_key(speech, 0, SDL_SCANCODE_F);
+    BW_CHECK_EQ("START has Enter again", eidos_settings_get_key(button_of(EIDOS_PAD_START), 0), SDL_SCANCODE_RETURN);
+    BW_CHECK_EQ("the pad's is untouched by the key", is_on(EIDOS_PAD_SPEECH, BTN, SDL_GAMEPAD_BUTTON_LEFT_STICK), 1);
+    eidos_settings_reset_speech_binds();
+    /* a face button keeps its place through the reset, and the others theirs */
+    (void)eidos_settings_set_pad(speech, 0, BTN, SDL_GAMEPAD_BUTTON_WEST);
+    eidos_settings_reset_bindings();
+    BW_CHECK_EQ("the left button is still the speech's", is_on(EIDOS_PAD_SPEECH, BTN, SDL_GAMEPAD_BUTTON_WEST), 1);
+    BW_CHECK_EQ("and nothing of the game's", press(p, SDL_GAMEPAD_BUTTON_WEST) & 0xFFFu, 0u);
+    BW_CHECK_EQ("the upper one is Y", press(p, SDL_GAMEPAD_BUTTON_NORTH), EIDOS_PAD_Y);
+    BW_CHECK_EQ("the lower one confirms", press(p, SDL_GAMEPAD_BUTTON_SOUTH), EIDOS_PAD_A);
+    /* Delete: on nothing, and X is back */
+    memset(&c, 0, sizeof c);
+    c.scancode = SDL_SCANCODE_K;
+    BW_CHECK_EQ("K is no Delete", eidos_settings_speech_cleared(speech, &c), 0);
+    c.scancode = SDL_SCANCODE_DELETE;
+    BW_CHECK_EQ("Delete on another button is a key", eidos_settings_speech_cleared(0, &c), 0);
+    BW_CHECK_EQ("Delete", eidos_settings_speech_cleared(speech, &c), 1);
+    BW_CHECK_EQ("the left button is X again", press(p, SDL_GAMEPAD_BUTTON_WEST), EIDOS_PAD_X);
+    /* on a control the game has as shipped and needs: not after a reset */
+    eidos_settings_reset_bindings();
+    (void)eidos_settings_set_pad(button_of(EIDOS_PAD_A), 0, POS, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+    (void)eidos_settings_set_pad(speech, 0, BTN, SDL_GAMEPAD_BUTTON_SOUTH);
+    eidos_settings_reset_bindings();
+    BW_CHECK_EQ("A has its button back", press(p, SDL_GAMEPAD_BUTTON_SOUTH), EIDOS_PAD_A);
+    BW_CHECK_EQ("the speech let it go", is_on(EIDOS_PAD_SPEECH, BTN, SDL_GAMEPAD_BUTTON_SOUTH), 0);
+    /* a key, the same way */
+    (void)eidos_settings_set_key(speech, 0, eidos_settings_get_key(button_of(EIDOS_PAD_START), 0));
+    eidos_settings_reset_bindings();
+    BW_CHECK_EQ("START's key stays the speech's", eidos_settings_get_key(speech, 0) != 0, 1);
+    BW_CHECK_EQ("and is not START's too", eidos_settings_get_key(speech, 0) != eidos_settings_get_key(button_of(EIDOS_PAD_START), 0), 1);
+    eidos_settings_reset_speech_binds();
+    BW_CHECK_EQ("until Accessibility is restored", eidos_settings_get_key(button_of(EIDOS_PAD_START), 0) != 0, 1);
+    eidos_settings_reset_bindings();
+}
+
 int main(void)
 {
     EidosPlatformConfig cfg;
@@ -832,6 +992,7 @@ int main(void)
     }
     test_bindings(p);
     test_face_buttons(p);
+    test_speech_button(p);
     eidos_settings_detach();
     eidos_platform_quit(p);
     test_file();

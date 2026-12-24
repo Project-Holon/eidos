@@ -68,6 +68,10 @@ extern "C" {
 /* Not a DS button: the port's fast forward, bound like one (a key, a pad's control).  The game never sees it:
  * eidos_platform_pump takes it out of the button word (eidos_platform_fast_forward). */
 #define EIDOS_PAD_FAST   0x4000u
+/* Nor this one: held with another button it gives a speech command (engine/access/pad.c).  Bound to nothing as
+ * shipped: L does it then. */
+#define EIDOS_PAD_SPEECH 0x8000u
+#define EIDOS_PAD_OWN    (EIDOS_PAD_FAST | EIDOS_PAD_SPEECH)
 
 /*
  * One keyboard binding.  `scancode` is an SDL_Scancode value, a physical key
@@ -400,6 +404,10 @@ int  eidos_platform_capture_poll(EidosPlatform *p, EidosCaptured *out);
 int  eidos_platform_test_key(EidosPlatform *p, const char *name);
 
 /* Gamepads currently open.                                                */
+/* 1: with speech on, the left trigger holds the speech's commands: "Speech commands" is on
+ * nothing, the trigger is on no button but the game's L, and a pad that has one is plugged in
+ * (or none is).  It is not L then; the shoulder button is. */
+int eidos_platform_speech_trigger(const EidosPlatform *p);
 int  eidos_platform_pads(const EidosPlatform *p);
 
 /* Non-zero once F12 has been pressed since the last call; clears the flag. */

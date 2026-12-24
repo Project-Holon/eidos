@@ -43,6 +43,10 @@ void eidos_sui_leave(void);     /* commit; cancels a capture                  */
  * the buttons down now (used for repeat).  Returns EIDOS_SUI_* flags. */
 int eidos_sui_input(unsigned pressed, unsigned held);
 
+/* For engine/access: a count that grows with each press that did or refused
+ * something, and that press's EIDOS_SUI_* flags. */
+unsigned eidos_sui_done(int *res);
+
 /* What to draw.  Row 0 is the header; rows 1..eidos_sui_row_count()-2 are the
  * visible option rows and the last row, eidos_sui_row_count()-1, is the grey
  * bar ("Done" on the list of sections, "Back" inside one).  `label` and `value` are ASCII; value may be "". */

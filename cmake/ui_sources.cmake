@@ -106,3 +106,14 @@ set(EIDOS_SETTINGS_UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/session_rows.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/tabs.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/text.c)
+
+# speech and navigation for players who cannot see the screen (engine/access/access.h)
+file(GLOB EIDOS_ACCESS_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/*.c)
+# its test tools: the trace of the map, the walks to everything (docs/test-switches.md); -DEIDOS_ACCESS_TESTS=ON builds them in
+option(EIDOS_ACCESS_TESTS "Build the test tools of the speech and navigation (engine/access/test)" OFF)
+if(EIDOS_ACCESS_TESTS)
+    file(GLOB EIDOS_ACCESS_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/test/*.c)
+    list(APPEND EIDOS_ACCESS_SOURCES ${EIDOS_ACCESS_TEST_SOURCES})
+endif()
+# heard.c goes with its wrap options (CMakeLists.txt)
+list(FILTER EIDOS_ACCESS_SOURCES EXCLUDE REGEX "/heard\\.c$")

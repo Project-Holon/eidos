@@ -22,12 +22,15 @@
 #include <string.h>
 
 #include "ui_lang.h"
+#include "../access/hooks.h"
 
 typedef struct UiLangRow {
     u32 hash;                   /* FNV-1a of the English                    */
     const char *en;
     const char *tr[4];          /* French, German, Italian, Spanish; NULL:
                                    the English                              */
+    int spoken;                 /* a word of the speech's: only known while
+                                   it is on                                 */
 } UiLangRow;
 
 #include "ui_lang_table.h"
@@ -379,7 +382,7 @@ static const char *table_lookup(u32 h, const char *en)
     }
     for (; lo < sizeof(k_ui_lang) / sizeof(k_ui_lang[0]) && k_ui_lang[lo].hash == h; lo++) {
         if (strcmp(k_ui_lang[lo].en, en) == 0) {
-            return k_ui_lang[lo].tr[g_col];
+            return k_ui_lang[lo].spoken && !ACC_ASK(acc_on) ? NULL : k_ui_lang[lo].tr[g_col];
         }
     }
 #ifdef EIDOS_PS4

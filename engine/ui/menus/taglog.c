@@ -744,6 +744,7 @@ static void taglog_kosmos(EidosUiCtx *c, UiTagLog *m)
             r->box.y = y + 24 + i * (rh + gap);
             r->box.w = lw - 12 - (m->count > m->shown ? 5 : 0);
             r->box.h = rh;
+            ACC_HOOK(acc_drawn_row, c->ox + r->box.x, c->oy + r->box.y, r->box.w, rh, sel);
             ui_panel(c, r->box.x, r->box.y, r->box.w, rh, CUT_DEF, 3, sel ? UI_CYAN2 : UI_BODY2,
                      sel ? UI_CYAN : (i == m->hover ? UI_EDGE2 : UI_EDGE), 255);
             ui_fill(c, r->box.x + 3, r->box.y + 3, 26, rh - 6, UI_RAW(r->colour), 255);

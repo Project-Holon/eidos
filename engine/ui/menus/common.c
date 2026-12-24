@@ -99,6 +99,7 @@ void menu_pill(EidosUiCtx *c, int x, int y, int w, int h, const char *label,
     u32 fill = UI_BODY, edge = UI_EDGE, col = UI_EDGE2;
     s32 sh = -1;
 
+    ACC_HOOK(acc_drawn_row, c->ox + x, c->oy + y, w, h, state == 1);
     if (state == 1) {
         fill = accent2;
         edge = accent;

@@ -259,6 +259,29 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
     snprintf(out, (size_t)cap, "%s", tmp);
 }
 
+/* For the spoken list (engine/access/menus_party.c): the prompt, and plate
+ * i's label as a message of bank 157 (0: none, -1: the game was asked). */
+void party_prompt_now(void *sel_mon, char *out, int cap)
+{
+    PartyView v;
+
+    out[0] = '\0';
+    if (party_read(&v)) {
+        party_prompt(&v, sel_mon, out, cap);
+    }
+}
+
+int party_label_now(int i, u32 frame)
+{
+    PartyView v;
+
+    if (!party_read(&v) || (v.mode != 6 && v.mode != 16 && rds32(v.work, PL_RESTORE18) != 1)) {
+        return 0;
+    }
+    (void)party_label(&v, i, frame);
+    return g_pl_label_work == v.work ? (int)g_pl_label[i] : -1;
+}
+
 static int g_party_hover = -1;
 
 /* The stats window after a Rare Candy (PLIST_MENU_UpdateLevelUp, phase 13):

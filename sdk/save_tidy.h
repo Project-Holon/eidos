@@ -59,6 +59,8 @@ int bw_save_bytes_loadable(const u8 *image, size_t size);
  * why.  `note` (may be NULL) gets one line for the player.
  */
 int bw_saves_tidy(const char *saves, char *note, size_t note_size);
+/* How many files the last one that did something put into unreadable/. */
+int bw_saves_tidy_aside(void);
 
 /* The name a save's per-save mod files take (sdk/mod_savedata.c,
  * mods/<namespace>/<name>.bin), from the save file's path in the saves

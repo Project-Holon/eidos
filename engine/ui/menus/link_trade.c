@@ -2,6 +2,7 @@
  * engine/ui/menus/link_trade.c -- the link trades.
  */
 
+#include "spoken.h"
 #include "menus.h"
 
 extern u8     UI_GetInputMode(void) MN_WEAK;
@@ -196,27 +197,28 @@ static int ut_mon(void *mon, int party, UtMon *m)
     return 1;
 }
 
-/* The Pokemon in a slot of a box (box == partyBoxId: the party). */
-static int ut_slot_mon(const u8 *w, int box, int slot, UtMon *m)
+/* The Pokemon in a slot of a box (box == partyBoxId: the party, a party Pokemon). */
+static void *ut_slot_ptr(const u8 *w, int box, int slot, int *party_mon)
 {
-    void *mon = NULL;
-
+    *party_mon = box == (int)rd32(w, UT_PARTY_BOX);
     if (box < 0 || slot < 0) {
-        return ut_mon(NULL, 0, m);
+        return NULL;
     }
-    if (box == (int)rd32(w, UT_PARTY_BOX)) {
+    if (*party_mon) {
         void *party = rdp(w, UT_PARTY);
 
-        if (party != NULL && POKEPARTY_GetCount != NULL && POKEPARTY_GetMember != NULL
-            && slot < (int)POKEPARTY_GetCount(party)) {
-            return ut_mon(POKEPARTY_GetMember(party, (u32)slot), 1, m);
-        }
-        return ut_mon(NULL, 0, m);
+        return party != NULL && POKEPARTY_GetCount != NULL && POKEPARTY_GetMember != NULL
+               && slot < (int)POKEPARTY_GetCount(party) ? POKEPARTY_GetMember(party, (u32)slot) : NULL;
     }
-    if (BOX_SAVEDATA_GetPokemon != NULL && slot < 30) {
-        mon = BOX_SAVEDATA_GetPokemon(rdp(w, UT_BOXES), (u32)box, (u32)slot);
-    }
-    return ut_mon(mon, 0, m);
+    return BOX_SAVEDATA_GetPokemon != NULL && slot < 30 ? BOX_SAVEDATA_GetPokemon(rdp(w, UT_BOXES), (u32)box, (u32)slot) : NULL;
+}
+
+static int ut_slot_mon(const u8 *w, int box, int slot, UtMon *m)
+{
+    int party;
+    void *mon = ut_slot_ptr(w, box, slot, &party);
+
+    return ut_mon(mon, party, m);
 }
 
 static const UiImage *ut_icon(const UtMon *m, u32 frame)
@@ -414,18 +416,12 @@ static void ut_card(EidosUiCtx *c, int x, int y, int w, int h, const UtMon *m, i
     }
 }
 
-/* The box pane: the page's name with its arrows, and its Pokemon. */
-static void ut_box(EidosUiCtx *c, const u8 *w, int gx, int gy, u32 frame)
+/* "PARTY" or the box's name. */
+static void ut_page_name(const u8 *w, int page, char *name, int cap)
 {
-    int page = ut_page(w), i, nslot = page < 0 ? 6 : 30, cols = page < 0 ? 2 : 6;
-    int box = page < 0 ? (int)rd32(w, UT_PARTY_BOX) : page;
-    int cur_slot = (int)rd32(w, UT_CUR_SLOT), cur_row = (int)rd32(w, UT_CUR_ROW);
-    char name[48];
-    EidosUiRect r;
-
     name[0] = '\0';
     if (page < 0) {
-        snprintf(name, sizeof name, "%s", ui_tr("PARTY"));
+        snprintf(name, (size_t)cap, "%s", ui_tr("PARTY"));
     } else if (BOX_SAVEDATA_GetHeader != NULL) {
         const u8 *h = (const u8 *)BOX_SAVEDATA_GetHeader(rdp(w, UT_BOXES));
         u16 u[21];
@@ -436,9 +432,21 @@ static void ut_box(EidosUiCtx *c, const u8 *w, int gx, int gy, u32 frame)
                 u[k] = (u16)rd16(h, 4u + (u32)page * 40u + 2u * (u32)k);
             }
             u[20] = 0xFFFF;
-            (void)ui_utf8(u, 20, name, (int)sizeof name, 0);
+            (void)ui_utf8(u, 20, name, cap, 0);
         }
     }
+}
+
+/* The box pane: the page's name with its arrows, and its Pokemon. */
+static void ut_box(EidosUiCtx *c, const u8 *w, int gx, int gy, u32 frame)
+{
+    int page = ut_page(w), i, nslot = page < 0 ? 6 : 30, cols = page < 0 ? 2 : 6;
+    int box = page < 0 ? (int)rd32(w, UT_PARTY_BOX) : page;
+    int cur_slot = (int)rd32(w, UT_CUR_SLOT), cur_row = (int)rd32(w, UT_CUR_ROW);
+    char name[48];
+    EidosUiRect r;
+
+    ut_page_name(w, page, name, (int)sizeof name);
     ui_panel(c, gx, gy, 180, 14, UI_CUT_TL | UI_CUT_BR, 3, UI_BODY2, UI_EDGE, 255);
     ui_text(c, gx + (180 - ui_text_w(name, UI_FONT_SMALL)) / 2, gy + 2, name, UI_WHITE, IN_SHADOW, UI_FONT_SMALL, 1);
     for (i = 0; i < 2; i++) {
@@ -755,6 +763,60 @@ static void ut_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
 static void ut_reset(void)
 {
+}
+
+/* ---- for speech (engine/ui/spoken.h) ---- */
+
+extern void *POKE_TOOL_GetBoxParam(void *pp) MN_WEAK;
+
+static void *ut_spoken_mon(void *mon, int party)
+{
+    if (mon != NULL && party) {
+        mon = POKE_TOOL_GetBoxParam != NULL ? POKE_TOOL_GetBoxParam(mon) : NULL;
+    }
+    return mon != NULL && POKE_TOOL_GetBoxValue != NULL && POKE_TOOL_GetBoxValue(mon, 0xA9, 0) != 0u ? mon : NULL;
+}
+
+int trade_ui_now(TradeUiNow *out)
+{
+    const u8 *w = ut_work();
+    int i, party, page, slot, row, index;
+
+    memset(out, 0, sizeof *out);
+    if (w == NULL) {
+        return 0;
+    }
+    out->phase = ut_phase(w);
+    out->list = rdp(w, UT_TASKMENU) != NULL;
+    if (rdp(w, UT_PEER) != NULL && MYSTATUS_GetName != NULL) {
+        (void)ui_utf8(MYSTATUS_GetName(rdp(w, UT_PEER)), 8, out->who, (int)sizeof out->who, 0);
+    }
+    for (i = 0; i < 6; i++) {
+        const u32 o = (u32)i * 4u;
+
+        out->offer[i / 3][i % 3] = (int)rd32(w, UT_OFFER_SLOT + o) != -1 ? ut_spoken_mon(rdp(w, UT_OFFER_MON + o), 1) : NULL;
+    }
+    if (out->phase == UT_BROWSE) {
+        slot = (int)rd32(w, UT_CUR_SLOT);
+        row = (int)rd32(w, UT_CUR_ROW);
+        page = slot < 2 ? -1 : (slot - 2) / 6;
+        out->places = page < 0 ? 6 : 30;
+        out->place = page < 0 ? slot + row * 2 : (slot - 2) % 6 + row * 6;
+        ut_page_name(w, page, out->page, (int)sizeof out->page);
+        out->mon = ut_slot_ptr(w, page < 0 ? (int)rd32(w, UT_PARTY_BOX) : page, out->place, &party);
+        out->mon = ut_spoken_mon(out->mon, party);
+    } else if (out->phase == UT_SUMMARY) {
+        out->mon = ut_slot_ptr(w, (int)rd32(w, UT_SEL_BOX), (int)rd32(w, UT_SEL_SLOT), &party);
+        out->mon = ut_spoken_mon(out->mon, party);
+    } else if (out->phase == UT_CHOOSE) {
+        index = (int)rd32(w, UT_CUR_INDEX);
+        index = index >= 0 && index < 6 ? index : 0;
+        out->side = 1 - index / 3;
+        out->place = index % 3;
+        out->places = 3;
+        out->mon = out->offer[out->side][out->place];
+    }
+    return 1;
 }
 
 const EidosUiRecipe menu_recipe_union_trade = {

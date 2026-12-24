@@ -206,6 +206,19 @@ static int saves_lines(EidosUiCtx *c, int x, int y, int w, int max_y, const char
     return y;
 }
 
+/* For engine/access: what the window is doing (0 nothing, 1 and 3 the file
+ * dialog, 2 an import) and what it last said. */
+int title_saves_look(const char **note)
+{
+    *note = g_sv_note;
+    return g_sv_job;
+}
+
+const char *title_saves_folder(int out)
+{
+    return out ? g_sv_out : g_sv_in;
+}
+
 /* The window in the menu's place.  1 while it is up. */
 int title_saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready,
                         const void *work, int state)

@@ -165,6 +165,7 @@ static int mg_tile(EidosUiCtx *c, int x, int y, int w, int h, int lit, int dim, 
     int st = 0, rr, lift;
     u32 col;
 
+    ACC_HOOK(acc_drawn_row, c->ox + x, c->oy + y, w, h, lit);
     r.x = x; r.y = y; r.w = w; r.h = h;
     if (!dim) {
         st = eidos_ui_hit(r);

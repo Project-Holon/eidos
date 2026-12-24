@@ -162,6 +162,9 @@ static const u8 *shop_task(void)
     return task;
 }
 
+/* For the spoken shop (engine/access/menus_shop.c). */
+const u8 *ui_shop_task_now(void) { return shop_task(); }
+
 static int shop_read(Shop *s, const u8 *t)
 {
     u16 scroll = 0, row = 0;
@@ -196,6 +199,9 @@ static int match_shop(void)
 
     return t != NULL && rd8(t, T_STATE) <= 6u;
 }
+
+/* A shop is up (engine/access/front_choice.c leaves its lists to the shop's reader). */
+int eidos_ui_shop_up(void) { return match_shop(); }
 
 /* ------------------------------------------------------------------ */
 /* Text                                                                */

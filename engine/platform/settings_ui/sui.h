@@ -26,6 +26,7 @@
 #include "ui_lang.h"
 #include <ctype.h>
 #include "../port_keyboard.h"
+#include "../../access/hooks.h"
 
 extern int         eidos_settings_net_relay_port(void);
 
@@ -53,19 +54,25 @@ static inline int in_game(void)
     return bw_settings_in_game != NULL && bw_settings_in_game();
 }
 
+/* The Accessibility tab is there where the game can speak (engine/access/hooks.h). */
+static inline int strip_speaks(void)
+{
+    return ACC_ASK(acc_offered);
+}
+
 /* The port's own sections on the strip, and their order. */
 static inline int strip_fixed(void)
 {
-    return in_game() ? TAB_STRIP_GAME : TAB_STRIP;
+    return (in_game() ? TAB_STRIP_GAME : TAB_STRIP) + strip_speaks();
 }
 
 /* The order of the tabs.  Multiplayer is a screen of its own, opened
  * from the title menu. */
-static const int k_tab_order[] = { 0, 1, 2, 3, 4, 5, 6 };
+static const int k_tab_order[] = { 0, 1, 2, 3, 4, 5, 6, 9 };      /* (9: TAB_ACCESS, the last, counted by strip_fixed) */
 /* From inside the game (the field menu's OPTIONS, sdk/mod_title.h bw_settings_in_game): no Mods (a mod's switch
  * restarts the run), no Network (its rows ask for the game's keyboard, which this screen cannot push from there),
  * no tabs of the mods' own. */
-static const int k_tab_order_game[] = { 8, 0, 1, 2, 3, 6 };     /* (8: TAB_GAME, the game's own options first) */
+static const int k_tab_order_game[] = { 8, 0, 1, 2, 3, 6, 9 };     /* (8: TAB_GAME, the game's own options first) */
 
 static inline const int *strip_order(void)
 {
@@ -92,6 +99,10 @@ static inline int strip_tab(int pos)
 #define HELP_BIND1     "Bind a key or gamepad button."
 
 #define HELP_BIND2     ""
+
+#define HELP_SPEECH1   "Hold it and press a button."
+
+#define HELP_SPEECH2   "On nothing, the left trigger does it."
 
 #define HELP_DEFAULTS1 "Reset this page."
 
@@ -120,6 +131,8 @@ static inline int strip_tab(int pos)
 #define HELP_SECTION_EXTRAS   ""
 
 #define HELP_SECTION_GAME     ""
+
+#define HELP_SECTION_ACCESS   "Speech for a screen reader."
 
 #define HELP_KEYS_L0   "A: open"
 
@@ -529,13 +542,16 @@ enum {
 
 typedef struct Row { int type; int arg; int arg2; } Row;
 
-#define TAB_COUNT 9
+#define TAB_COUNT 10
+
+#define TAB_ACCESS 9        /* speech and what belongs to it */
 
 #define TAB_GAME 8          /* the game's own options: only from inside the game */
 
 #define TAB_MODS 4
 
 #define TAB_SESSION 7
+
 
 typedef struct SuiState {
     int level;        /* 0 section list, 1 inside a section      */

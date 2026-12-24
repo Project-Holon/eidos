@@ -765,6 +765,7 @@ SDL_JoystickID SDL_GetGamepadID(SDL_Gamepad *pad) { return (SDL_JoystickID)sw2_p
 
 /* SDL3 numbers the buttons and axes as SDL2 did (south/A is 0, and on) */
 bool SDL_GetGamepadButton(SDL_Gamepad *pad, SDL_GamepadButton b) { return sw2_pad_button(pad, (int)b) != 0; }
+bool SDL_GamepadHasAxis(SDL_Gamepad *pad, SDL_GamepadAxis a) { return pad != NULL && a >= 0 && a < SDL_GAMEPAD_AXIS_COUNT; }
 Sint16 SDL_GetGamepadAxis(SDL_Gamepad *pad, SDL_GamepadAxis a) { return (Sint16)sw2_pad_axis(pad, (int)a); }
 
 SDL_GamepadType SDL_GetGamepadTypeForID(SDL_JoystickID id)
