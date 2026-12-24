@@ -265,8 +265,11 @@ static void tell_state_layer(void)
 }
 
 /* The chip is on a file outside the player's slots (a multiplayer game's,
- * bw_slots_load_file) instead of the slot in force. */
+ * bw_slots_load_file) instead of the slot in force.  It stays there until
+ * bw_slots_own: nothing the title does with the player's saves may put one
+ * of them in its place, or the multiplayer game saves over it. */
 static int g_outside;
+static char g_outside_path[512];
 
 static void apply(int live)
 {
@@ -600,6 +603,9 @@ void bw_slots_settle(void)
     int cur = bw_slots_current(), i;
 
     bw_slots_try_end();             /* back at the title menu: the player's own save */
+    if (g_outside) {
+        return;                     /* (a new multiplayer game's file holds no save yet) */
+    }
     judge_all();
     if (hidden(cur) && bw_slots_used(cur) && g_pending == 0 &&
         !(bw_mod_title_autostart_pending != NULL && bw_mod_title_autostart_pending())) {
@@ -684,6 +690,9 @@ int bw_slots_load_file(const char *path)
     if (bw_arm7_backup_switch_path != NULL) {
         bw_arm7_backup_switch_path(path);
     }
+    if (path != g_outside_path) {
+        snprintf(g_outside_path, sizeof g_outside_path, "%s", path != NULL ? path : "");
+    }
     g_outside = 1;
     reload(have);
     return have;
@@ -705,7 +714,7 @@ int bw_slots_flip(int d)
     int cur = bw_slots_current(), last = last_slot();
     int i;
 
-    if (last < 1) {
+    if (last < 1 || g_outside) {
         return 0;
     }
     if (cur < 1) {
@@ -866,8 +875,12 @@ int bw_slots_judge_bytes(const unsigned char *data, u32 size, int *rom_code)
 
         *rom_code = st != NULL ? (int)MYSTATUS_GetRomCode(st) : -1;
     }
-    apply(1);                       /* the slot in force's file again: a path ends the memory */
-    (void)reload(bw_slots_used(bw_slots_current()));
+    if (g_outside) {                /* the file in force again: a path ends the memory */
+        (void)bw_slots_load_file(g_outside_path);
+    } else {
+        apply(1);
+        (void)reload(bw_slots_used(bw_slots_current()));
+    }
     fprintf(stderr, "eidos: save: a file to import was read by the game: %s\n", ok ? "it loads" : "it does not load");
     return ok;
 }
@@ -882,6 +895,10 @@ int bw_slots_added(int n)
         return 0;
     }
     set_current(n);
+    if (g_outside) {                /* the title shows it once the multiplayer game is over */
+        g_changed = 1;
+        return 1;
+    }
     apply(1);                       /* the chip reads the new file (it may have read the slot before it was there) */
     ok = reload(1);
     if (!ok) {
@@ -943,7 +960,7 @@ void bw_slots_label(char *out, u32 size)
             }
         }
     }
-    if (used == 0 || at == 0) {
+    if (used == 0 || at == 0 || g_outside) {
         out[0] = '\0';
         return;
     }

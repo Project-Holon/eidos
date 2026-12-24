@@ -121,6 +121,56 @@ static void test_handoff(void)
     BW_CHECK_EQ("the game starts again on it", g_reloads == 1 && bw_slots_current() == 2, 1);
 }
 
+/* The game's save control, for the part of the test that needs one. */
+static unsigned char g_control[64];
+static int g_have_control;
+
+void *SAVE_CONTROL_Get(void)
+{
+    return g_have_control ? g_control : NULL;
+}
+
+int SAVE_CONTROL_Reload(void *control)
+{
+    (void)control;
+    return 1;
+}
+
+/* A multiplayer game's file stays in force whatever the title does with
+ * the player's own saves: put back, one of them would be written over. */
+static void test_multiplayer_file(void)
+{
+    char label[32];
+    int rom;
+
+    printf("a multiplayer game's file\n");
+    (void)put(T_DIR "/pokeblack.sav", "own 1", 5);
+    (void)put(T_DIR "/slots/save2.sav", "own 2", 5);
+    (void)put(T_DIR "/slots/save3.sav", "own 3", 5);
+    bw_slots_forget();
+    g_have_control = 1;
+    BW_CHECK_EQ("the player's own slot is in force", bw_slots_outside(), 0);
+    BW_CHECK_EQ("a new game's file holds no save", bw_slots_load_file(T_DIR "/new.sav"), 0);
+    BW_CHECK_EQ("it is in force", bw_slots_outside(), 1);
+    bw_slots_settle();
+    BW_CHECK_EQ("after the title listed its rows", bw_slots_outside(), 1);
+    BW_CHECK_EQ("Left and Right change nothing", bw_slots_flip(1) || bw_slots_flip(-1), 0);
+    BW_CHECK_EQ("and it is in force", bw_slots_outside(), 1);
+    bw_slots_label(label, sizeof label);
+    BW_CHECK_EQ("no count of the player's saves beside it", label[0], 0);
+    (void)bw_slots_judge_bytes((const unsigned char *)"file", 4, &rom);
+    BW_CHECK_EQ("after a file to import was read", bw_slots_outside(), 1);
+    BW_CHECK_EQ("the save imported", bw_slots_added(3), 1);
+    BW_CHECK_EQ("does not take its place", bw_slots_outside(), 1);
+    bw_slots_own();
+    BW_CHECK_EQ("the game over, the player's own is back", bw_slots_outside(), 0);
+    BW_CHECK_EQ("the one imported", bw_slots_current(), 3);
+    BW_CHECK_EQ("Left and Right work again", bw_slots_flip(1), 1);
+    g_have_control = 0;
+    (void)remove(T_DIR "/slots/save2.sav");
+    (void)remove(T_DIR "/slots/save3.sav");
+}
+
 int main(void)
 {
     static const char save[] = "200 hours";
@@ -155,6 +205,8 @@ int main(void)
     BW_REQUIRE("an empty file", put(T_DIR "/slots/save2.sav", "", 0) == 0);
     BW_CHECK_EQ("a file with nothing in it is free", bw_slots_free(), 2);
 
+    test_multiplayer_file();
+    bw_slots_forget();
     test_handoff();
     BW_REQUIRE("slot 1 again", put(T_DIR "/pokeblack.sav", save, sizeof save) == 0);
 
