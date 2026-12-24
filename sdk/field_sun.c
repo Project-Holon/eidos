@@ -2,8 +2,7 @@
  * sdk/field_sun.c -- the sun and the moon over the field, for the shadows they cast.
  *
  * The setting is EIDOS_OPT_SHADOWS: soft, sharp, or the game's own.  Each frame the field draws outdoors this file
- * gives the renderer a light
- * (G3dSun, engine/g3d/hw3d.h): where it stands, how strong its shadows are, and the matrix that takes
+ * gives the renderer a light (G3dSun, engine/g3d/hw3d.h): where it stands, how strong its shadows are, and the matrix that takes
  * the frame's vertices back to the map.  It also names what each polygon is (G3dPoly.tag), and the
  * parts of a model whose artist named the material or its texture a shadow, so the renderer can leave
  * the painted shadows out.  The renderer does the rest from the frame itself (engine/platform/plat_sun.c).
@@ -12,10 +11,11 @@
  * same from sunset to sunrise, south at midnight.  The hours of sunrise and sunset are the game's own
  * (_TimeZoneLightTable: where the morning and the night begin, by season).  The directions are real.  The
  * length of the shadows is not: it bends toward LONGEST, or a low light would throw them across the whole
- * screen.  Near the horizon they fade out.
+ * screen.
  *
- * Where there is no light, or a weaker one (rain, the minutes around sunset), the painted shadows and
- * the round ones under the people come back by as much.
+ * The map's painted shadows and the round ones under the people are never drawn beside these.  In weather that weakens
+ * the light (snow) or hides it (rain), and around sunrise and sunset, the shadows are fainter and a little softer, never
+ * gone (LEAST).  As the moon takes over from the sun they go for a moment and come back from its side (TURN).
  *
  * Test switches, in the place of the setting: EIDOS_SUN=0 the game's own, 1 soft, 2 sharp.  EIDOS_SUN_LENGTH=N:
  * another LONGEST (0: the real lengths).  EIDOS_SUN_FOOT=0: no shadow at the foot of things.
@@ -66,7 +66,7 @@ extern u16 ov021_WEATHER_GetWeatherId(void *weather) WEAK;
                                          * were too much.  Where it rises and sets, and every direction, stay real. */
 #define LONGEST     2.0f                /* the longest shadow there can be, over the height of what casts it */
 #define MIN_HEIGHT  7.0f                /* degrees: the light is never lower, or its shadows had no end */
-#define FADE_FROM   4.0f                /* degrees over the horizon: no shadow yet */
+#define FADE_FROM   4.0f                /* degrees over the horizon: the least shadow (LEAST) */
 #define FADE_TO     9.0f                /* ... all of it that so low a light has: */
 #define LOW_SHADE   0.65f               /* this much of a whole one, */
 #define FULL_SHADE  45.0f               /* and a whole one from this height on */
@@ -84,11 +84,9 @@ static const float k_edge[4] = { 0.4f, 0.03f, 3.5f, 1.0f };
 /* The shadow at the foot of things: this share of the whole, by the sun and by the moon (whose whole one is deeper than
  * the painted shadows). */
 static const float k_foot[2] = { 1.0f, 0.88f };
-/* The round shadow under a person comes back by this much, where the person's own shadow does not show beside or before
- * them: up to HIDDEN times their height to the side it does not, from SHOWN on it does. */
-#define ROUND 0.6f
-#define HIDDEN 0.15f
-#define SHOWN 0.60f
+#define LEAST 0.62f                     /* what is always left of a shadow: in rain, and as the sun or the moon rises or sets */
+#define WEAK_EDGE 0.35f                 /* a soft edge is this much wider then, units */
+#define TURN (1.0f / 30.0f)             /* the shadows go and come back by this a frame as the moon takes over from the sun */
 
 /* The zones whose map is turned to the compass: where the map's up (-z) points, in quarter turns clockwise from
  * north (1: up is east, 3: up is west).  FOLLOW: up on the screen is north, whatever way the camera looks. */
@@ -102,9 +100,10 @@ static const struct { u16 zone; u8 turn; } k_turned[] = {
 static int g_on;                        /* this frame has a light */
 static G3dSun g_light;
 static float g_share;                   /* how much of the whole shadow there is now, 0..1 */
-static float g_round;                   /* how much of the round shadow stays under a person beside their own, 0..1 */
 static float g_weather = -1.0f;         /* the weather's part of it, moving */
 static const void *g_field;
+static int g_moon;                      /* the light is the moon's; */
+static float g_turn = 1.0f;             /* ... how much of it there is as the one takes over from the other, 0..1 */
 static struct { u32 n; float at[8][3]; int stale; } g_up;    /* the people in the air (G3dSun.up) */
 static int g_used;                      /* there was a light since the start: the round shadows have been changed */
 
@@ -274,24 +273,6 @@ static int invert(const G3dMtx *clip, const float eye[3], float out[3][4])
     return 0;
 }
 
-/* How much of a person's round shadow stays under their own: the picture of a person hides a shadow that falls away
- * from the camera, and one that is short.  What shows is its part to the side and its part toward the camera. */
-static float round_part(void)
-{
-    const float x = g_light.target[0] - g_light.eye[0], z = g_light.target[2] - g_light.eye[2];
-    const float len = sqrtf(x * x + z * z);
-    float side, near, shows;
-
-    if (len <= 0.0f) {
-        return 0.0f;                    /* (seen from right above: all of it shows) */
-    }
-    side = (g_light.dir[0] * -z + g_light.dir[2] * x) / (len * g_light.dir[1]);
-    near = (g_light.dir[0] * x + g_light.dir[2] * z) / (len * g_light.dir[1]);   /* (a light behind the scene) */
-    near = near > 0.0f ? near : 0.0f;
-    shows = clamp01((sqrtf(side * side + near * near) - HIDDEN) / (SHOWN - HIDDEN));
-    return ROUND * (1.0f - shows * shows * (3.0f - 2.0f * shows));
-}
-
 /* The field's draw begins (stubs/ov/patch_ov021_fieldmap_draw.c). */
 void eidos_sun_begin(void *fieldMap)
 {
@@ -342,6 +323,21 @@ void eidos_sun_begin(void *fieldMap)
     rise = (float)TIMEZONE_GetLight((int)season, 0);
     set = (float)TIMEZONE_GetLight((int)season, 3);
     hour = (float)now.hour + (float)now.minute / 60.0f + (float)now.second / 3600.0f;
+    moon = hour < rise || hour >= set;
+    if (g_field != fieldMap) {
+        g_moon = moon;
+        g_turn = 1.0f;
+    } else if (moon != g_moon) {
+        g_turn -= TURN;                 /* (the last of the light that goes, until its shadows are gone) */
+        if (g_turn <= 0.0f) {
+            g_moon = moon;
+            g_turn = 0.0f;
+        } else {
+            hour = (g_moon ? rise : set) - 0.001f;
+        }
+    } else if (g_turn < 1.0f) {
+        g_turn = g_turn + TURN < 1.0f ? g_turn + TURN : 1.0f;
+    }
     moon = light_at(hour, rise, set, season, north, g_light.dir, g_light.disc, &share, &shade, &shorter);
     id = word(fieldMap, FM_WEATHER) != 0 ? ov021_WEATHER_GetWeatherId((void *)word(fieldMap, FM_WEATHER)) : 0u;
     want = weather_share(id == 0xFFFFu ? 0u : id);
@@ -353,7 +349,8 @@ void eidos_sun_begin(void *fieldMap)
 
         g_weather += want > g_weather + step ? step : want < g_weather - step ? -step : want - g_weather;
     }
-    g_share = share * g_weather;
+    share *= g_weather;
+    g_share = fmaxf(LEAST, share * shade);
     for (i = 0; i < 3; i++) {
         g_light.tint[i] = k_shade[moon][i];
         g_light.lit[i] = moon && g_test.moonlight ? 1.0f + (k_moonlight[i] - 1.0f) * g_share : 1.0f;
@@ -365,14 +362,15 @@ void eidos_sun_begin(void *fieldMap)
         g_light.edge[1] = 0.0f;
         g_light.edge[2] = g_light.edge[0];
         g_light.edge[3] = 0.0f;
+    } else {
+        g_light.edge[0] += WEAK_EDGE * (1.0f - share);
     }
     g_light.faint[0] = FAINT;
     g_light.faint[1] = FAR_OFF * shorter;       /* (as soft as at the light's own height) */
     g_light.edge[1] /= shorter;
     g_light.foot = g_test.foot ? k_foot[moon] : 0.0f;
-    g_round = g_test.foot ? round_part() : 0.0f;
-    g_light.strength = g_share * shade;
-    g_light.painted = 1.0f - g_share;
+    g_light.strength = g_share * g_turn;
+    g_light.painted = 0.0f;
     g_on = g_used = 1;
     if (g_test.trace) {
         static unsigned frames;
@@ -449,13 +447,82 @@ void eidos_sun_person(const s32 drawn[3], s32 jump)
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* The people's bodies                                                 */
+/* ------------------------------------------------------------------ */
+
+/* The people's pictures from their side are wanted (eidos_sun_side): there is a light. */
+int eidos_sun_sides(void)
+{
+    return g_on && g_light.strength > 0.0f;
+}
+
+/* The nth board drawn as one sees it who stands at the right end of it, for the depth of its body: at s, t of the
+ * texture it is drawn with, or `texels` (a texture of the DS format fmt, w x h, whose colour 0 is see-through).
+ * flip: G3dSide.flip. */
+void eidos_sun_side(u32 nth, u32 flip, const u8 *texels, u32 fmt, s32 s, s32 t, u32 w, u32 h)
+{
+    static struct { u8 *rgba; u32 size; } held[G3D_SIDES];
+    static u32 at;
+    const u32 bits = fmt == G3D_TEXFMT_PAL4 ? 2u : fmt == G3D_TEXFMT_PAL16 ? 4u : fmt == G3D_TEXFMT_PAL256 ? 8u : 0u;
+    G3dSide a;
+    u32 i;
+
+    if (!g_on || bits == 0u || w == 0u || h == 0u || w > 255u || h > 255u) {
+        return;                         /* (the see-through formats: no person has one) */
+    }
+    memset(&a, 0, sizeof a);
+    a.nth = nth;
+    a.flip = (u8)flip;
+    a.tex = -1;
+    a.s = (s16)s;
+    a.t = (s16)t;
+    a.w = (u8)w;
+    a.h = (u8)h;
+    if (texels != NULL) {
+        u64 hash = 0xCBF29CE484222325ull ^ (w << 8 | h);
+        u8 *out;
+
+        at = (at + 1u) % G3D_SIDES;
+        if (held[at].size < w * h * 4u) {
+            u8 *more = (u8 *)realloc(held[at].rgba, w * h * 4u);
+
+            if (more == NULL) {
+                return;
+            }
+            held[at].rgba = more;
+            held[at].size = w * h * 4u;
+        }
+        out = held[at].rgba;
+        memset(out, 0, w * h * 4u);
+        for (i = 0; i < w * h; i++) {
+            const u32 solid = (texels[i * bits / 8u] >> (i * bits % 8u) & ((1u << bits) - 1u)) != 0u;
+
+            out[i * 4u + 3u] = solid ? 255u : 0u;
+            hash = (hash ^ solid) * 0x100000001B3ull;
+        }
+        a.rgba = out;
+        a.content[0] = (u32)hash | 1u;
+        a.content[1] = (u32)(hash >> 32);
+    }
+    if (g_test.trace) {
+        u32 on = 0;
+
+        for (i = 0; a.rgba != NULL && i < w * h; i++) {
+            on += a.rgba[i * 4u + 3u] != 0u;
+        }
+        fprintf(stderr, "sun: side of board %u: flip %u, %s %d %d, %u x %u, %u solid\n", nth, flip, texels != NULL ? "own" : "sheet", s, t, w, h, on);
+    }
+    g3d_hw_set_sun_side(&a);
+}
+
 /* The alpha of the round shadow under a person (stubs/ov/patch_ov021_fldeff_shadow.c); -1: the game's own. */
 int eidos_sun_blob_alpha(int alpha)
 {
     if (!g_used) {
         return -1;
     }
-    return (int)((float)alpha * (1.0f - g_share + g_share * g_round) + 0.5f);
+    return g_on ? 0 : alpha;
 }
 
 /* ------------------------------------------------------------------ */

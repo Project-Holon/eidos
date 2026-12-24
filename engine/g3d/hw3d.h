@@ -237,6 +237,19 @@ void g3d_hw_snapshot_drop_polygons(void);
 u16 g3d_hw_light_color(u32 i);
 u32 g3d_hw_snapshot_clear_color(void);
 
+/* A person from the right end of the board they are drawn on: with the picture drawn it makes the body that casts their
+ * shadow (engine/platform/plat_sun.c). */
+typedef struct G3dSide {
+    u32 nth;                /* the board it is for (G3D_TAG_NTH)           */
+    const u8 *rgba;         /* the picture, its owner's until the next frame; NULL: in the texture of the board */
+    u32 content[2];         /* names the picture (not both 0; halves: the platform's files align a u64 as the game's do not) */
+    s32 tex;                /* the snapshot's: its texture of the picture, -1: the board's own */
+    s16 s, t;               /* where in the texture it starts, texels      */
+    u8 w, h;
+    u8 flip;                /* bit 0: left to right, bit 1: top to bottom  */
+} G3dSide;
+#define G3D_SIDES 64u
+
 /*
  * The sun or the moon over the field (sdk/field_sun.c), for a renderer that
  * draws the shadows it casts (G3D_SNAP_SUN).  `world` takes a vertex of the
@@ -260,12 +273,16 @@ typedef struct G3dSun {
     float eye[3], target[3];
     u32 n_up;               /* the people in the air (a jump): where each is drawn, on x and z, and how far up */
     float up[8][3];
+    u32 n_side;
+    G3dSide side[G3D_SIDES];
 } G3dSun;
 
 /* On the game's thread, while a frame is drawn: the light of this frame's
  * snapshot (it holds for one swap), and what the next polygons are
  * (G3dPoly.tag; the caller sends what the game has queued before it). */
 void g3d_hw_set_sun(const G3dSun *sun);
+/* One person's picture more for the light just set; NULL: none. */
+void g3d_hw_set_sun_side(const G3dSide *side);
 void g3d_hw_set_tag(u32 tag);
 u32  g3d_hw_tag(void);
 /* While it is on the game's BOX_TEST also passes a box whose

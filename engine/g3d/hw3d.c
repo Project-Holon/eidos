@@ -1255,6 +1255,72 @@ void g3d_hw_set_sun(const G3dSun *sun)
     }
 }
 
+void g3d_hw_set_sun_side(const G3dSide *side)
+{
+    if (side == NULL) {
+        g_sun.n_side = 0;
+    } else if (g_sun.n_side < G3D_SIDES) {
+        g_sun.side[g_sun.n_side++] = *side;
+    }
+}
+
+/* The people's pictures as the light sees them, as textures of the snapshot: the frame before's where they are the same. */
+static void add_sides(G3dSnapshot *s)
+{
+    u32 i, q;
+
+    for (i = 0; i < s->sun.n_side; i++) {
+        G3dSide *a = &s->sun.side[i];
+        const size_t bytes = (size_t)a->w * a->h * 4u;
+        const u64 content = (u64)a->content[1] << 32 | a->content[0];
+        G3dSnapTex *tx;
+
+        a->tex = -1;
+        if (a->rgba == NULL) {
+            continue;
+        }
+        for (q = 0; q < i; q++) {
+            if (s->sun.side[q].rgba != NULL && s->sun.side[q].content[0] == a->content[0]
+                && s->sun.side[q].content[1] == a->content[1]) {
+                break;
+            }
+        }
+        if (q < i) {
+            a->tex = s->sun.side[q].tex;
+        } else if (snap_grow((void **)&s->tex, &s->cap_tex, s->n_tex + 1u, sizeof(*s->tex)) == 0) {
+            tx = &s->tex[s->n_tex];
+            for (q = 0; q < g_snap_n_pool; q++) {
+                if (g_snap_pool[q].rgba != NULL && g_snap_pool[q].content == content && g_snap_pool[q].w == a->w
+                    && g_snap_pool[q].h == a->h) {
+                    break;
+                }
+            }
+            if (q < g_snap_n_pool) {
+                *tx = g_snap_pool[q];
+                g_snap_pool[q].rgba = NULL;
+            } else {
+                memset(tx, 0, sizeof *tx);
+                tx->rgba = (u8 *)malloc(bytes);
+                if (tx->rgba != NULL) {
+                    memcpy(tx->rgba, a->rgba, bytes);
+                    tx->w = a->w;
+                    tx->h = a->h;
+                    tx->content = content;
+                }
+            }
+            if (tx->rgba != NULL) {
+                a->tex = (s32)s->n_tex++;
+            }
+        }
+        if (a->tex < 0) {
+            a->nth = 0;                 /* (no memory: the picture drawn does) */
+        }
+    }
+    for (i = 0; i < s->sun.n_side; i++) {
+        s->sun.side[i].rgba = NULL;
+    }
+}
+
 void g3d_hw_set_tag(u32 tag)
 {
     g_hw.gx.tag = tag;
@@ -1439,6 +1505,10 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
             mark_capture(&s->tex[s->poly_tex[i]], g->polys[i].teximage);
         }
     }
+    s->sun = g_sun;
+    if (s->sun.valid) {
+        add_sides(s);
+    }
     s->cap_serial = g2d_hw_last_capture != NULL ? g2d_hw_last_capture(NULL, NULL, NULL, NULL) : 0u;
     s->cap_sx = g_cap_sx;
     g_cap_sx = 0x1000;
@@ -1481,7 +1551,6 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
         s->unsupported |= G3D_SNAP_WBUF;
     }
     s->unsupported &= ~g_gpu_features;
-    s->sun = g_sun;
     g_sun.valid = 0;
     if (s->sun.valid) {
         thin_painted(s);

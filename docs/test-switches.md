@@ -119,7 +119,7 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_NO_REMADE=1` | The battle map keeps every model as the map has it: no remade models (`docs/battle-backdrop.md`). For comparing. |
 | `EIDOS_SUN=N` | In place of the Shadows setting: 0 the game's own, 1 soft, 2 sharp (`sdk/field_sun.c`, `engine/platform/plat_sun.c`). OpenGL drawing only. |
 | `EIDOS_SUN_LENGTH=N` | The longest shadow, over the height of what casts it (default 2; `0` for the real lengths). |
-| `EIDOS_SUN_FOOT=0` | No soft shadow where things meet the ground, and no part of the round shadow under a person whose own shadow does not show. |
+| `EIDOS_SUN_FOOT=0` | No soft shadow where things meet the ground. |
 | `EIDOS_MOONLIGHT=1` | The ground the moon reaches is a little brighter. |
 | `EIDOS_SUN_TRACE=1` | Logs the light, how many polygons of each kind there are, the time the shadow programs took to make, and for each person how far under their feet the drawn ground is. |
 | `EIDOS_NO_CLOUDS=1` | Outdoor battles have no cloud layer (`docs/battle-backdrop.md`). For comparing. |

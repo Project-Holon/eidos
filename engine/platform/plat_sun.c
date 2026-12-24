@@ -154,6 +154,13 @@ static int cut_out(const G3dPoly *p)
     return fmt == G3D_TEXFMT_COMP || (fmt >= G3D_TEXFMT_PAL4 && fmt <= G3D_TEXFMT_PAL256 && (p->teximage >> 29 & 1u) != 0u);
 }
 
+/* A person's reflection, on the bottom of the water: the game marks it by turning its board upside down
+ * (FLDEFF_REFLECT_UpdateActor).  It stops no light. */
+static int reflected(const G3dSnapshot *s, const G3dPoly *p)
+{
+    return s->verts[s->idx[p->first]].t > s->verts[s->idx[p->first + 1u]].t;
+}
+
 static int add_cast(SunFrame *f, const G3dSnapshot *s, unsigned i, const LightView *l, const V3 *at, int free)
 {
     static const unsigned fan[6] = { 0, 1, 2, 0, 2, 3 };
@@ -276,6 +283,220 @@ static V3 on_ground(const G3dSnapshot *s, V3 eye, V3 foot, float *drop)
     return ray.y != 0.0f ? add(foot, mul(ray, *drop / -ray.y)) : foot;
 }
 
+/* The other picture of the person of board i, NULL: they have one only. */
+static const G3dSide *side_of(const G3dSnapshot *s, unsigned i)
+{
+    const u32 nth = s->polys[i].tag >> G3D_TAG_NTH;
+    u32 k;
+
+    for (k = 0; nth != 0u && k < s->sun.n_side; k++) {
+        if (s->sun.side[k].nth == nth) {
+            return &s->sun.side[k];
+        }
+    }
+    return NULL;
+}
+
+/* The body of a person for the light.
+ *
+ * The game has flat pictures of them, one to a side, and the light comes from anywhere.  Two of the pictures, at the same
+ * step of the walk, make a body: the one drawn says how wide it is at each height, the one from the person's side how
+ * deep.  Each foot is then where it is seen, and the shadow starts there, whatever way the light falls.  Who has one
+ * picture only is as deep as wide.
+ *
+ * From the knees up the body is thinner along the light than it is: the big round head of the pictures would hide the
+ * rest of the shadow, and with it whose it is.  Its outline as the light sees it stays the same. */
+#define BODY_THIN 0.3f                  /* what is left of it that way, */
+#define BODY_FEET 3.0f                  /* ... from full at this height, */
+#define BODY_KNEES 8.0f                 /* ... to that at this one, texels */
+#define BODY_SIDE 64u                   /* the widest and highest picture that is made one of, texels */
+#define BODY_ROUND 0.29f                /* what is cut off the corners seen from above, as a share of the narrower side */
+#define BODY_BACK 2.5f                  /* the lowest foot drawn stands this far before the body's middle, texels */
+
+/* The solid texels of a picture w x h: a bit each, the lowest solid row first.  Gives the rows, *under: how many empty
+ * ones it has below. */
+static unsigned solid_rows(const G3dSnapTex *tex, int s0, int t0, int ds, int dt, unsigned w, unsigned h, u64 *row, unsigned *under)
+{
+    unsigned n = 0, x, y;
+
+    *under = 0;
+    for (y = 0; y < h; y++) {
+        const int t = t0 + dt * (int)(h - 1u - y);
+        u64 bits = 0;
+
+        for (x = 0; x < w; x++) {
+            const int u = s0 + ds * (int)x;
+
+            if (u >= 0 && t >= 0 && (u32)u < tex->w && (u32)t < tex->h && tex->rgba[((size_t)t * tex->w + (size_t)u) * 4u + 3u] >= 128u) {
+                bits |= (u64)1 << x;
+            }
+        }
+        if (n == 0u && bits == 0u) {
+            ++*under;
+        } else {
+            row[n++] = bits;
+        }
+    }
+    while (n > 0u && row[n - 1u] == 0u) {
+        n--;
+    }
+    return n;
+}
+
+/* The next run of set bits from *at on: 1 and its ends, 0: none. */
+static int next_run(u64 bits, unsigned w, unsigned *at, float ends[2])
+{
+    unsigned x = *at;
+
+    while (x < w && (bits >> x & 1u) == 0u) {
+        x++;
+    }
+    if (x >= w) {
+        return 0;
+    }
+    ends[0] = (float)x;
+    while (x < w && (bits >> x & 1u) != 0u) {
+        x++;
+    }
+    ends[1] = (float)x;
+    *at = x;
+    return 1;
+}
+
+static void cast_corner(SunFrame *f, const LightView *l, V3 p)
+{
+    float *o = f->cast + (size_t)f->n_cast++ * SUN_CAST_FLOATS;
+
+    in_view(l, p, o);
+    memset(o + 3, 0, (SUN_CAST_FLOATS - 3u) * sizeof(float));
+}
+
+/* An upright block, a..b along `right` and c..d along `back`, its corners cut: the faces the light falls on. */
+static int cast_block(SunFrame *f, const LightView *l, V3 at, V3 right, V3 back, const float x[2], const float z[2], float y0, float y1, float thin)
+{
+    const float cut = BODY_ROUND * fminf(x[1] - x[0], z[1] - z[0]);
+    const float px[8] = { x[0] + cut, x[1] - cut, x[1], x[1], x[1] - cut, x[0] + cut, x[0], x[0] };
+    const float pz[8] = { z[0], z[0], z[0] + cut, z[1] - cut, z[1], z[1], z[1] - cut, z[0] + cut };
+    const V3 way = unit(v3(l->light.x, 0.0f, l->light.z));
+    V3 lo[8], hi[8];
+    unsigned k, first;
+    SunRun *r;
+
+    if (room((void **)&f->cast, &f->cap_cast, f->n_cast + 66u, SUN_CAST_FLOATS * sizeof(float)) != 0
+        || room((void **)&f->run, &f->cap_run, f->n_run + 1u, sizeof(SunRun)) != 0) {
+        return -1;
+    }
+    r = f->n_run > 0u ? &f->run[f->n_run - 1u] : NULL;
+    if (r == NULL || r->slot != -1 || r->wrap != 0 || !r->free) {
+        r = &f->run[f->n_run++];
+        r->slot = -1;
+        r->wrap = 0;
+        r->free = 1;
+        r->first = f->n_cast;
+        r->count = 0;
+    }
+    first = f->n_cast;
+    for (k = 0; k < 8u; k++) {
+        V3 q = add(mul(right, px[k]), mul(back, pz[k]));
+
+        q = sub(q, mul(way, dot(q, way) * (1.0f - thin)));
+        lo[k] = add(at, add(q, v3(0.0f, y0, 0.0f)));
+        hi[k] = add(lo[k], v3(0.0f, y1 - y0, 0.0f));
+    }
+    for (k = 1; k < 7u; k++) {
+        cast_corner(f, l, hi[0]);
+        cast_corner(f, l, hi[k]);
+        cast_corner(f, l, hi[k + 1u]);
+    }
+    for (k = 0; k < 8u; k++) {
+        const unsigned q = (k + 1u) % 8u;
+        const V3 out = add(mul(right, pz[q] - pz[k]), mul(back, px[k] - px[q]));
+
+        if (dot(out, l->light) > 0.0f) {    /* (thinner along the light, a face stays on the side it is) */
+            cast_corner(f, l, lo[k]);
+            cast_corner(f, l, lo[q]);
+            cast_corner(f, l, hi[q]);
+            cast_corner(f, l, lo[k]);
+            cast_corner(f, l, hi[q]);
+            cast_corner(f, l, hi[k]);
+        }
+    }
+    r->count += f->n_cast - first;
+    return 0;
+}
+
+/* Casts the body of board i, whose corners are `at` and whose foot is on the ground at `foot`.  1: done, 0: it has no
+ * picture that can be made one of, -1: no memory. */
+static int cast_body(SunFrame *f, const G3dSnapshot *s, unsigned i, const LightView *l, const V3 *at, V3 foot, V3 eye)
+{
+    const G3dPoly *p = &s->polys[i];
+    const G3dVertex *tl = &s->verts[s->idx[p->first]], *br = &s->verts[s->idx[p->first + 2u]];
+    const int s0 = tl->s / 16, s1 = br->s / 16, t0 = tl->t / 16, t1 = br->t / 16;
+    const unsigned w = (unsigned)abs(s1 - s0), h = (unsigned)abs(t1 - t0);
+    const float wide = len(sub(at[2], at[1])) / (float)(w != 0u ? w : 1u), high = len(sub(at[0], at[1])) / (float)(h != 0u ? h : 1u);
+    const V3 right = unit(sub(at[2], at[1])), rise = mul(unit(sub(at[0], at[1])), high);
+    const G3dSide *side = side_of(s, i);
+    u64 seen[BODY_SIDE], deep[BODY_SIDE];
+    unsigned n, m, under, y, top, dw = w;
+    V3 back = v3(-right.z, 0.0f, right.x), ray, base;
+
+    if (w == 0u || h == 0u || w > BODY_SIDE || h > BODY_SIDE || s->poly_tex[i] < 0) {
+        return 0;
+    }
+    n = solid_rows(&s->tex[s->poly_tex[i]], s1 > s0 ? s0 : s0 - 1, t1 > t0 ? t0 : t0 - 1, s1 > s0 ? 1 : -1, t1 > t0 ? 1 : -1, w, h, seen, &under);
+    if (n == 0u) {
+        return 1;                       /* (an empty picture) */
+    }
+    if (dot(back, sub(eye, foot)) > 0.0f) {
+        back = mul(back, -1.0f);
+    }
+    /* where the lowest texels that show stand on the ground, on the line of sight */
+    base = add(foot, mul(rise, (float)under));
+    ray = sub(base, eye);
+    if (ray.y < 0.0f) {
+        base = add(base, mul(ray, (foot.y - base.y) / ray.y));
+    }
+    m = 0;
+    if (side != NULL && side->w <= BODY_SIDE && side->h <= BODY_SIDE) {
+        const int fx = side->flip & 1u, fy = side->flip >> 1 & 1u;
+
+        dw = side->w;
+        m = solid_rows(&s->tex[side->tex >= 0 ? side->tex : s->poly_tex[i]], side->s + (fx ? side->w - 1 : 0), side->t + (fy ? side->h - 1 : 0),
+                       fx ? -1 : 1, fy ? -1 : 1, side->w, side->h, deep, &under);
+    }
+    if (m == 0u) {
+        dw = w;
+        m = n;
+        memcpy(deep, seen, sizeof deep);
+    }
+    base = add(add(base, mul(back, BODY_BACK * wide)), mul(l->light, TOWARD));
+    for (y = 0; y < n; y = top) {
+        const u64 d = deep[y < m ? y : m - 1u];
+        const float up = ((float)y - BODY_FEET) / (BODY_KNEES - BODY_FEET);
+        const float thin = up <= 0.0f ? 1.0f : up >= 1.0f ? BODY_THIN : 1.0f + (BODY_THIN - 1.0f) * up;
+        unsigned a = 0;
+        float x[2];
+
+        for (top = y + 1u; top < n && (float)y >= BODY_KNEES && seen[top] == seen[y] && deep[top < m ? top : m - 1u] == d; top++) {
+        }
+        while (next_run(seen[y], w, &a, x)) {
+            unsigned c = 0;
+            float z[2];
+
+            x[0] = (x[0] - 0.5f * (float)w) * wide;
+            x[1] = (x[1] - 0.5f * (float)w) * wide;
+            while (next_run(d, dw, &c, z)) {
+                z[0] = (z[0] - 0.5f * (float)dw) * wide;
+                z[1] = (z[1] - 0.5f * (float)dw) * wide;
+                if (cast_block(f, l, base, right, back, x, z, (float)y * high, (float)top * high, thin) != 0) {
+                    return -1;
+                }
+            }
+        }
+    }
+    return 1;
+}
+
 int sun_frame(SunFrame *f, const G3dSnapshot *s)
 {
     static const unsigned fan[6] = { 0, 1, 2, 0, 2, 3 };
@@ -293,7 +514,7 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
     f->serial = s->serial;
     f->on = 0;
     f->n_recv = f->n_cast = f->n_run = 0;
-    if (!sun->valid || sun->strength <= 0.0f || s->backdrop.valid) {
+    if (!sun->valid || (sun->strength <= 0.0f && sun->painted >= 1.0f) || s->backdrop.valid) {
         return 0;
     }
     light_view(&l, sun);
@@ -365,7 +586,12 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
             const V3 top = v3(0.0f, h, 0.0f);
             /* with the light behind the person the board shows it its back: left stays left */
             const float half = dot(side, sub(at[2], at[1])) < 0.0f ? -0.5f * w : 0.5f * w;
+            const int person = kind == G3D_TAG_BOARD && casts(p) && !reflected(s, p);
+            int body = 0;
 
+            if (person && (body = cast_body(f, s, i, &l, at, foot, eye)) < 0) {
+                return 0;
+            }
             if (trace) {
                 fprintf(stderr, "sun: board %ux%u at %.1f %.1f %.1f, the ground %.2f lower\n", (unsigned)(w + 0.5f), (unsigned)(h + 0.5f),
                         (double)foot.x, (double)foot.y, (double)foot.z, (double)drop);
@@ -381,7 +607,7 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
                  * very feet on) */
                 at[k] = add(at[k], mul(l.light, TOWARD));
             }
-            if (kind == G3D_TAG_BOARD && casts(p) && add_cast(f, s, i, &l, at, 1) != 0) {
+            if (person && !body && add_cast(f, s, i, &l, at, 1) != 0) {
                 return 0;
             }
         }

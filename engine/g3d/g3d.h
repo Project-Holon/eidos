@@ -334,6 +334,8 @@ typedef struct G3dPoly {
                                  * see-through part is the shadow          */
 #define G3D_TAG_ALOFT   0x40u   /* leaves adrift high in the air: they cast
                                  * nothing                                 */
+#define G3D_TAG_NTH     8       /* BOARD: from this bit on, which quad of the
+                                 * boards' draw it is, from 1              */
 
 typedef struct G3dGeom {
     G3dVertex *verts; u32 n_verts, cap_verts;

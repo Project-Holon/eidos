@@ -4,9 +4,7 @@
  *
  * The small round shadow under each person.  While the renderer draws the
  * shadows of the sun or the moon (sdk/field_sun.c) the person has one of
- * those, so the round one is thinned away with it: gone while the new one
- * is whole, back where there is none (indoors, in the rain, for the minutes
- * between sun and moon).  With the shadows off it is the game's.
+ * those, and the round one is not drawn.  Indoors and with the shadows off it is the game's.
  *
  * symbols:
  *   FLDMMDL_CheckCheckInfo  0x0216E1C4  thumb  ov010
