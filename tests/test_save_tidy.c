@@ -520,6 +520,48 @@ int main(int argc, char **argv)
     BW_CHECK_EQ("slot 2", is_file("slots/save2.sav", SAVE, "y"), 1);
     BW_CHECK_EQ("slot.txt", text_is("slot.txt", "2\n"), 1);
 
+    printf("the save in force was deleted: the newest one left\n");
+    (void)bw_plat_remove_tree(T_DIR);
+    (void)bw_plat_mkdirs(T_DIR);
+    put_file("slots/save2.sav", SAVE, "x");
+    put_file("slots/save3.sav", SAVE, "y");
+    put_text("slot.txt", "1\n");
+    BW_CHECK_EQ("moved", bw_saves_tidy(T_DIR, note, sizeof note), 1);
+    BW_CHECK_EQ("slot 1", is_file("pokeblack.sav", SAVE, "x"), 1);
+    BW_CHECK_EQ("slot 2", is_file("slots/save2.sav", SAVE, "y"), 1);
+    BW_CHECK_EQ("a save is in force", text_is("slot.txt", "1\n") || text_is("slot.txt", "2\n"), 1);
+    put_text("slot.txt", "3\n");       /* the last one deleted: nothing else moves */
+    BW_CHECK_EQ("slot.txt alone", bw_saves_tidy(T_DIR, note, sizeof note), 1);
+    BW_CHECK_EQ("a save is in force again", text_is("slot.txt", "1\n") || text_is("slot.txt", "2\n"), 1);
+    put_text("slot.txt", "-4\n");      /* a game of games/ that is gone */
+    BW_CHECK_EQ("the same for a game of games/", bw_saves_tidy(T_DIR, note, sizeof note), 1);
+    BW_CHECK_EQ("one of the player's own", text_is("slot.txt", "1\n") || text_is("slot.txt", "2\n"), 1);
+    BW_CHECK_EQ("then in order", bw_saves_tidy(T_DIR, note, sizeof note), 0);
+
+    printf("slots/save1.sav: a save the player put there\n");
+    put_file("slots/save1.sav", SAVE, "z");
+    put_text("slot.txt", "1\n");
+    BW_CHECK_EQ("moved", bw_saves_tidy(T_DIR, note, sizeof note), 1);
+    BW_CHECK_EQ("slot 1 stays", is_file("pokeblack.sav", SAVE, "x"), 1);
+    BW_CHECK_EQ("slot 2 stays", is_file("slots/save2.sav", SAVE, "y"), 1);
+    BW_CHECK_EQ("it is slot 3", is_file("slots/save3.sav", SAVE, "z") && gone("slots/save1.sav"), 1);
+    BW_CHECK_EQ("slot.txt as it was", text_is("slot.txt", "1\n"), 1);
+    (void)bw_plat_remove_tree(T_DIR);
+    (void)bw_plat_mkdirs(T_DIR);
+    put_file("slots/save1.sav", SAVE, "z");
+    put_file("slots/save2.sav", SAVE, "y");
+    put_text("slot.txt", "1\n");
+    BW_CHECK_EQ("slot 1 free: moved", bw_saves_tidy(T_DIR, note, sizeof note), 1);
+    BW_CHECK_EQ("it is slot 1", is_file("pokeblack.sav", SAVE, "z") && gone("slots/save1.sav"), 1);
+    BW_CHECK_EQ("slot 2 keeps its place", is_file("slots/save2.sav", SAVE, "y"), 1);
+    BW_CHECK_EQ("in force", text_is("slot.txt", "1\n"), 1);
+    (void)bw_plat_remove_tree(T_DIR);
+    (void)bw_plat_mkdirs(T_DIR);
+    put_file("pokeblack.sav", SAVE, "x");
+    put_file("slots/save1.sav", GARBAGE, "no save");
+    BW_CHECK_EQ("no save in it: left alone", bw_saves_tidy(T_DIR, note, sizeof note), 0);
+    BW_CHECK_EQ("where it was", is_file("slots/save1.sav", GARBAGE, "no save"), 1);
+
     printf("a folder in order is left alone\n");
     (void)bw_plat_remove_tree(T_DIR);
     (void)bw_plat_mkdirs(T_DIR);

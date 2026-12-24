@@ -768,7 +768,7 @@ static int make_plan(const char *saves, Plan *p)
 {
     Ints solo = {0}, pool = {0}, keep = {0}, gone = {0};
     Rec *old = NULL, *have = NULL;
-    int nold = 0, nhave = 0, i, k_next = 0, cur, cur_to = 0, newest = 0;
+    int nold = 0, nhave = 0, i, k_next = 0, cur, cur_to = 0, newest = 0, stray = 0, first = 0;
     long newest_t = -1;
     char rel[96], to[96], line[LINE_MAX_LEN + 16];
 
@@ -777,7 +777,11 @@ static int make_plan(const char *saves, Plan *p)
     scan_numbers(saves, "slots", "save", ".sav", &solo);
     for (i = 0; i < solo.n; i++) {
         if (solo.v[i] == 1) {
-            solo.v[i] = solo.v[--solo.n];   /* (slots/save1.sav is not slot 1's) */
+            char abs_path[PATH_MAX_LEN];
+
+            /* slots/save1.sav is no slot's file: a save the player put there */
+            stray = join(abs_path, sizeof abs_path, saves, "slots/save1.sav") == 0 && bw_save_image_loadable(abs_path) == 1;
+            solo.v[i] = solo.v[--solo.n];
             i--;
         }
     }
@@ -849,9 +853,20 @@ static int make_plan(const char *saves, Plan *p)
         }
         p->set_aside++;
     }
-    /* 3. the saves left close up in their order */
+    /* 3. the player's slots/save1.sav: slot 1 when that is free, else after the others (4) */
+    if (stray && !ints_has(&keep, 1)) {
+        if (plan_move(p, "slots/save1.sav", "pokeblack.sav") != 0) {
+            goto fail;
+        }
+        first = 1;
+        newest = 1;
+        newest_t = mtime_of(saves, "slots/save1.sav");
+        cur_to = cur == 1 ? 1 : cur_to;
+        p->renumbered++;
+    }
+    /* the saves left close up in their order */
     for (i = 0; i < keep.n; i++) {
-        int n = keep.v[i], t = i + 1;
+        int n = keep.v[i], t = i + 1 + first;
         long mt;
 
         slot_rel(n, rel, sizeof rel);
@@ -872,13 +887,24 @@ static int make_plan(const char *saves, Plan *p)
         }
         p->renumbered++;
     }
+    /* 4. */
+    if (stray && !first) {
+        slot_rel(keep.n + 1, to, sizeof to);
+        if (plan_move(p, "slots/save1.sav", to) != 0) {
+            goto fail;
+        }
+        if (mtime_of(saves, "slots/save1.sav") > newest_t) {
+            newest = keep.n + 1;
+        }
+        p->renumbered++;
+    }
     /* slot.txt: the save it named, where it went */
     if (cur_to != 0) {
         p->slot = cur_to;
     } else if (ints_has(&gone, cur)) {
         p->slot = newest != 0 ? newest : 1;     /* its file was set aside */
-    } else if (cur > 0 && !ints_has(&solo, cur) && p->nmoves > 0) {
-        p->slot = keep.n + 1;           /* a free slot stays a free slot */
+    } else if (newest != 0 && (cur > 0 ? !ints_has(&solo, cur) : !ints_has(&pool, -cur))) {
+        p->slot = newest;               /* its file is gone (the player deleted it) */
     }
     if (p->slot == cur) {
         p->slot = 0;

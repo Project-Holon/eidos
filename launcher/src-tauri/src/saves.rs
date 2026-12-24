@@ -170,13 +170,12 @@ pub fn list(saves: &Path) -> Vec<SaveView> {
             Some(view(n, save, modified(&path)))
         })
         .collect();
-    // The slot the game opens on: slot.txt's, or when that slot holds a
-    // file the game cannot load or a mode's save (or names a game of
-    // games/), the newest save (bw_slots_settle; the Continue card offers
-    // no mode save).
+    // The slot the game opens on: slot.txt's, or when that slot has no save
+    // the Continue card offers (its file deleted or not loadable, a mode's
+    // save, a game of games/), the newest save (sdk/save_tidy.h,
+    // bw_slots_settle).
     let in_file = slot_in_file(saves);
-    let used = in_file.is_none_or(|n| slot_path(saves, n).is_file() || modes.contains(&n));
-    let current = if out.iter().any(|s| Some(s.slot) == in_file) || !used {
+    let current = if out.iter().any(|s| Some(s.slot) == in_file) {
         in_file
     } else {
         out.iter().max_by_key(|s| s.saved).map(|s| s.slot)

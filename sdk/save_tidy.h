@@ -13,7 +13,11 @@
  *   moves to unreadable/, under a name that says which slot it was.  It is
  *   kept, never deleted.
  * - The saves left close up in their order: the lowest goes to slot 1, the
- *   next to slot 2, and so on.  slot.txt follows the save it named.
+ *   next to slot 2, and so on.  slot.txt follows the save it named, and
+ *   names the newest save when that one is gone (the player deleted it).
+ * - slots/save1.sav is no slot's file (slot 1 is pokeblack.sav), but a
+ *   player may name a save so: it goes to slot 1 when that is free, else
+ *   to the slot after the others.
  * - games.ini is kept as games.ini.moved once its lines are in games/.
  *
  * A file is never written over: each move fails when its new name is taken
