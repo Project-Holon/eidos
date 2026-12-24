@@ -18,7 +18,8 @@
  * gone (LEAST).  As the moon takes over from the sun they go for a moment and come back from its side (TURN).
  *
  * A battle on the real map has the same light (eidos_sun_battle, called by sdk/battle_view.c): the same place on the
- * compass, turned as the map is turned under the battle, and the light of the battle's first frame until its end.
+ * compass, turned as the map is turned under the battle, and the light of the battle's first frame until its end.  Its
+ * Pokemon's shadows are always LONGEST: its camera is too low for shorter ones.
  *
  * Test switches, in the place of the setting: EIDOS_SUN=0 the game's own, 1 soft, 2 sharp.  EIDOS_SUN_LENGTH=N:
  * another LONGEST (0: the real lengths).  EIDOS_SUN_FOOT=0: no shadow at the foot of things.
@@ -477,6 +478,7 @@ void eidos_sun_battle(G3dSun *l, unsigned zone, unsigned season, float hour, flo
         v[i][0] = cosf(turn) * x - sinf(turn) * z;
         v[i][2] = sinf(turn) * x + cosf(turn) * z;
     }
+    l->longest = g_test.longest;
     l->own[0] = DEEP * (THROUGH_FOG + (1.0f - THROUGH_FOG) * clear);
     l->valid = 1;
     if (g_test.trace) {

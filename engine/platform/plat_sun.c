@@ -721,9 +721,6 @@ static const float k_right[2] = { 0.932f, -0.361f };
 #define FEET_TURN 2.0f
 /* What is that close over the lowest part of a picture is its feet. */
 #define FEET_HIGH 3.0f
-/* The camera is so low that it sees a fifth of the ground's depth, and a shadow by a high sun would be a line under the
- * feet: a shadow is at least this many times as long as its Pokemon is high. */
-#define LEAST_LONG 1.0f
 #define BOX_BELOW 64.0f
 #define BOX_ABOVE 128.0f
 #define SEEN 512.0f
@@ -772,6 +769,7 @@ typedef struct {
     float cx, cy, ux, uy;               /* its place on the screen, and a unit there */
     float left, right_;                 /* how far it goes */
     float feet[2];                      /* how far its feet go */
+    float low;                          /* how high its lowest texel is: over 0 it hovers or jumps */
     float start;                        /* where its shadow starts: at the foot nearest the light, so far toward it */
 } Stand;
 
@@ -927,6 +925,7 @@ static void find_feet(Stand stand[G3D_BACKDROP_SPRITES], const G3dSnapshot *s)
     for (i = 0; i < G3D_BACKDROP_SPRITES; i++) {
         if (ends[i][0] <= ends[i][1]) {
             memcpy(stand[i].feet, ends[i], sizeof ends[i]);
+            stand[i].low = fmaxf(low[i], 0.0f);
         }
     }
 }
@@ -1152,7 +1151,9 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
 
     flat = unit(v3(sun->dir[0], 0.0f, sun->dir[2]));
     stand_up(f, stand, s, bound, k, flat);
-    lean = fmaxf(LEAST_LONG - sqrtf(sun->dir[0] * sun->dir[0] + sun->dir[2] * sun->dir[2]) / sun->dir[1], 0.0f);
+    /* The camera is so low that it sees a fifth of the ground's depth, and a shadow by a high sun would be a line under
+     * the feet: a battle's are as long as the field's ever are, at every hour. */
+    lean = fmaxf(sun->longest - sqrtf(sun->dir[0] * sun->dir[0] + sun->dir[2] * sun->dir[2]) / sun->dir[1], 0.0f);
     side = board_side(flat, v3(k_right[0], 0.0f, k_right[1]));
     for (i = 0; i < s->n_polys; i++) {
         flies |= s->polys[i].tag == G3D_TAG_BALL && gpu_poly_drawn(&s->polys[i]);
@@ -1188,8 +1189,9 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
                 corner(t, q, &x, &y);
                 up = fmaxf(y, 0.0f);
                 /* the picture as a board across the light, from the foot nearest the light; it leans toward the light by
-                 * what a high sun's shadow is short of LEAST_LONG */
-                at[j] = add(t->place, add(mul(side, x), mul(flat, t->start - lean * up)));
+                 * what the light's own shadow is short of sun->longest, from its lowest part up: the shadow of one in the
+                 * air stays where the light puts it */
+                at[j] = add(t->place, add(mul(side, x), mul(flat, t->start - lean * (up - t->low))));
                 at[j] = add(at[j], add(v3(0.0f, y, 0.0f), mul(l[0].light, TOWARD)));
                 look[j] = add(add(t->place, mul(flat, ahead)), v3(0.0f, up, 0.0f));
                 in_view(&l[0], look[j], uv[j]);
