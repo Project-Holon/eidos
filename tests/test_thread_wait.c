@@ -16,10 +16,10 @@
 
 static volatile LONG g_low, g_raised;
 
-/* Works until its priority was low and is normal again, five seconds at most. */
+/* Works until its priority was low and is normal again, a minute at most (a busy PC gives a low thread few turns). */
 static void work(void *arg)
 {
-    const ULONGLONG end = GetTickCount64() + 5000u;
+    const ULONGLONG end = GetTickCount64() + 60000u;
 
     (void)arg;
     while (GetTickCount64() < end) {
@@ -39,6 +39,11 @@ int main(void)
 {
     BwThread *t = bw_thread_start_beside(work, NULL);
 
+    int i;
+
+    for (i = 0; i < 3000 && !g_low; i++) {
+        Sleep(10);          /* until it had its first turn */
+    }
     Sleep(100);             /* it runs beside the game for a while, still low */
     if (!g_low || g_raised) {
         printf("FAIL: the thread was not low before anybody waited\n");
