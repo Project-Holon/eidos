@@ -8,11 +8,13 @@
  * pixel worked out by hand, in both layouts, at a scale, with a gap, and
  * after the window changes size.  A pump with nothing held hands the input
  * layer an idle state.  A pad in use holds the keyboard back (one device at
- * a time).
+ * a time).  A press let go before the pump is a press all the same.
  */
 
 #include <stdio.h>
 #include <string.h>
+
+#include <SDL3/SDL.h>
 
 #include "input.h"
 #include "platform.h"
@@ -204,11 +206,118 @@ static void test_fast_forward(void)
     }
 }
 
+static void send_key(int down, SDL_Scancode sc, SDL_Keymod mod)
+{
+    SDL_Event ev;
+
+    memset(&ev, 0, sizeof ev);
+    ev.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    ev.key.scancode = sc;
+    ev.key.mod = mod;
+    ev.key.down = down != 0;
+    (void)SDL_PushEvent(&ev);
+}
+
+/* A press and its release between two pumps: held for one pump, then not (#101). */
+static void test_quick_press(void)
+{
+    const u32 A = 0x1u, B = 0x2u, START = 0x8u, R = 0x100u, RIGHT = 0x10u;
+    SDL_VirtualJoystickDesc desc;
+    SDL_Joystick *joy;
+    SDL_JoystickID id;
+    EidosPlatformConfig cfg;
+    EidosPlatform *p = NULL;
+
+    memset(&cfg, 0, sizeof cfg);
+    cfg.win_w = 512; cfg.win_h = 768;
+    if (eidos_platform_init(&p, &cfg) != 0) {
+        BW_CHECK_EQ("quick: init", 0, 1);
+        return;
+    }
+    (void)eidos_platform_pump(p);
+
+    send_key(1, SDL_SCANCODE_X, SDL_KMOD_NONE);
+    send_key(0, SDL_SCANCODE_X, SDL_KMOD_NONE);
+    (void)eidos_platform_pump(p);
+    BW_CHECK_EQ("quick: a key", eidos_platform_buttons(p), A);
+    (void)eidos_platform_pump(p);
+    BW_CHECK_EQ("quick: let go", eidos_platform_buttons(p), 0u);
+    send_key(1, SDL_SCANCODE_RETURN, SDL_KMOD_LALT);
+    send_key(0, SDL_SCANCODE_RETURN, SDL_KMOD_LALT);
+    (void)eidos_platform_pump(p);
+    BW_CHECK_EQ("quick: Alt+Enter is no Start", eidos_platform_buttons(p) & START, 0u);
+    eidos_platform_text_mode(p, 1);
+    send_key(1, SDL_SCANCODE_X, SDL_KMOD_NONE);
+    send_key(0, SDL_SCANCODE_X, SDL_KMOD_NONE);
+    (void)eidos_platform_pump(p);
+    BW_CHECK_EQ("quick: a letter typed is no button", eidos_platform_buttons(p), 0u);
+    eidos_platform_text_mode(p, 0);
+
+    /* a pad with every button and axis of a gamepad */
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    desc.name = "test pad";
+    id = SDL_AttachVirtualJoystick(&desc);
+    joy = id != 0 ? SDL_OpenJoystick(id) : NULL;
+    BW_CHECK_EQ("quick: the pad", joy != NULL, 1);
+    if (joy == NULL) {
+        eidos_platform_quit(p);
+        return;
+    }
+    (void)SDL_SetJoystickVirtualAxis(joy, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
+    (void)SDL_SetJoystickVirtualAxis(joy, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
+    SDL_UpdateJoysticks();
+    (void)eidos_platform_pump(p);
+    (void)eidos_platform_pump(p);
+    BW_CHECK_EQ("quick: the pad is in use", eidos_platform_pads(p) >= 1, 1);
+    BW_CHECK_EQ("quick: at rest", eidos_platform_buttons(p), 0u);
+    {
+        const int face = eidos_platform_face_swap(p) ? SDL_GAMEPAD_BUTTON_SOUTH : SDL_GAMEPAD_BUTTON_EAST;
+        u32 got;
+
+        (void)SDL_SetJoystickVirtualButton(joy, face, true);
+        SDL_UpdateJoysticks();
+        (void)SDL_SetJoystickVirtualButton(joy, face, false);
+        SDL_UpdateJoysticks();
+        (void)eidos_platform_pump(p);
+        got = eidos_platform_buttons(p);
+        BW_CHECK_EQ("quick: a pad's button", got == A || got == B, 1);
+        (void)eidos_platform_pump(p);
+        BW_CHECK_EQ("quick: let go too", eidos_platform_buttons(p), 0u);
+    }
+    /* a trigger that is a button to the pad, all the way and back */
+    (void)SDL_SetJoystickVirtualAxis(joy, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_JOYSTICK_AXIS_MAX);
+    SDL_UpdateJoysticks();
+    (void)SDL_SetJoystickVirtualAxis(joy, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
+    SDL_UpdateJoysticks();
+    (void)eidos_platform_pump(p);
+    BW_CHECK_EQ("quick: a trigger", eidos_platform_buttons(p) & R, R);
+    (void)eidos_platform_pump(p);
+    BW_CHECK_EQ("quick: let go as well", eidos_platform_buttons(p), 0u);
+    /* a stick let go passes half way: no longer held for it */
+    (void)SDL_SetJoystickVirtualAxis(joy, SDL_GAMEPAD_AXIS_LEFTX, SDL_JOYSTICK_AXIS_MAX);
+    SDL_UpdateJoysticks();
+    (void)eidos_platform_pump(p);
+    BW_CHECK_EQ("quick: the stick held", eidos_platform_buttons(p), RIGHT);
+    (void)SDL_SetJoystickVirtualAxis(joy, SDL_GAMEPAD_AXIS_LEFTX, 24000);
+    SDL_UpdateJoysticks();
+    (void)SDL_SetJoystickVirtualAxis(joy, SDL_GAMEPAD_AXIS_LEFTX, 0);
+    SDL_UpdateJoysticks();
+    (void)eidos_platform_pump(p);
+    BW_CHECK_EQ("quick: the stick let go", eidos_platform_buttons(p), 0u);
+    SDL_CloseJoystick(joy);
+    (void)SDL_DetachVirtualJoystick(id);
+    eidos_platform_quit(p);
+}
+
 int main(void)
 {
     test_tables();
     test_mapping();
     test_one_device();
     test_fast_forward();
+    test_quick_press();
     BW_REPORT("test_platform_input");
 }

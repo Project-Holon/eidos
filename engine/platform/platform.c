@@ -120,6 +120,9 @@ struct EidosPlatform {
     int touch_down;                 /* the stylus, bottom-screen pixels      */
     int touch_x, touch_y;
 
+    u32 kb_tapped, pad_tapped;      /* buttons that went down since the last pump, by device: one let go again before
+                                     * the pump is held for it, or the game would never see the press */
+    u32 pad_word;                   /* the pads' buttons at the last pump    */
     u32 buttons;
     u32 buttons_prev;
     u32 buttons_pressed;
@@ -191,6 +194,13 @@ const EidosKeyBinding *eidos_default_keymap(u32 *count)
     return k_default_keymap;
 }
 
+/* The key is a button now: not the Return of Alt+Enter, and while the player types only the arrows. */
+static int key_plays(const EidosPlatform *p, int sc)
+{
+    return sc != p->swallow_sc && (!p->text_mode || sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_DOWN ||
+                                   sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT);
+}
+
 /*
  * The word is rebuilt from the whole table on every pump rather than toggled
  * per key event, so a binding table may name several keys for one button
@@ -208,14 +218,21 @@ static u32 read_keyboard(const EidosPlatform *p)
     }
     for (i = 0; i < p->keymap_count; i++) {
         int sc = p->keymap[i].scancode;
-        if (sc == p->swallow_sc) {
-            continue;
+        if (sc > 0 && sc < SDL_SCANCODE_COUNT && key_plays(p, sc) && (keys[sc] || eidos_embed_key(sc))) {
+            word |= p->keymap[i].button;
         }
-        if (p->text_mode && sc != SDL_SCANCODE_UP && sc != SDL_SCANCODE_DOWN &&
-            sc != SDL_SCANCODE_LEFT && sc != SDL_SCANCODE_RIGHT) {
-            continue;               /* typing: the letters are text */
-        }
-        if (sc > 0 && sc < SDL_SCANCODE_COUNT && (keys[sc] || eidos_embed_key(sc))) {
+    }
+    return word;
+}
+
+/* The buttons of one key, for its press (kb_tapped). */
+static u32 key_buttons(const EidosPlatform *p, int sc)
+{
+    u32 word = 0;
+    u32 i;
+
+    for (i = 0; i < p->keymap_count && key_plays(p, sc); i++) {
+        if (p->keymap[i].scancode == sc) {
             word |= p->keymap[i].button;
         }
     }
@@ -474,6 +491,23 @@ static u32 read_pads(const EidosPlatform *p)
             if (pad_binding_held(p->pads[k], &b)) {
                 word |= p->padmap[i].button;
             }
+        }
+    }
+    return word;
+}
+
+/* The buttons of one pad control, for its press (pad_tapped). */
+static u32 pad_buttons(const EidosPlatform *p, SDL_JoystickID id, int kind, int index)
+{
+    const int type = (int)SDL_GetGamepadTypeForID(id);
+    u32 word = 0;
+    u32 i;
+
+    for (i = 0; i < p->padmap_count; i++) {
+        const EidosPadBinding b = pad_binding_for(p, &p->padmap[i], type);
+
+        if (b.kind == kind && b.index == index) {
+            word |= p->padmap[i].button;
         }
     }
     return word;
@@ -2571,6 +2605,7 @@ int eidos_platform_pump(EidosPlatform *p)
                  * The window's close button quits. */
                 p->shot_request = 1;
             }
+            p->kb_tapped |= key_buttons(p, (int)ev.key.scancode);
             break;
         case SDL_EVENT_KEY_UP:
             if ((int)ev.key.scancode == p->swallow_sc) {
@@ -2586,6 +2621,7 @@ int eidos_platform_pump(EidosPlatform *p)
             p->pad_last = 1;
             p->touch_last = 0;
             p->pad_type = (int)SDL_GetGamepadTypeForID(ev.gbutton.which);
+            p->pad_tapped |= pad_buttons(p, ev.gbutton.which, EIDOS_PADBIND_BUTTON, ev.gbutton.button);
             if (p->cap_state == EIDOS_CAPTURE_PENDING) {
                 p->cap.pad_kind = EIDOS_PADBIND_BUTTON;
                 p->cap.pad_index = ev.gbutton.button;
@@ -2595,6 +2631,8 @@ int eidos_platform_pump(EidosPlatform *p)
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
             if (ev.gaxis.value >= PAD_AXIS_THRESHOLD || ev.gaxis.value <= -PAD_AXIS_THRESHOLD) {
                 p->pad_owns_until = SDL_GetTicks() + PAD_OWNS_MS;
+                p->pad_tapped |= pad_buttons(p, ev.gaxis.which, ev.gaxis.value > 0 ? EIDOS_PADBIND_AXIS_POS
+                                                                                  : EIDOS_PADBIND_AXIS_NEG, ev.gaxis.axis);
             }
             if (p->cap_state == EIDOS_CAPTURE_PENDING &&
                 (ev.gaxis.value >= PAD_AXIS_THRESHOLD ||
@@ -2664,13 +2702,16 @@ int eidos_platform_pump(EidosPlatform *p)
     p->buttons_prev = p->buttons;
     {
         const int was_held = p->fast_held;
+        /* (a stick on its way back passes the values that count as pressed: only what was not held before is a press) */
+        const u32 kb = read_keyboard(p) | p->kb_tapped, pd = read_pads(p) | (p->pad_tapped & ~p->pad_word);
+
+        p->kb_tapped = p->pad_tapped = 0;
+        p->pad_word = pd;
 
         if (p->cap_state != EIDOS_CAPTURE_NONE) {
             p->buttons = 0u;
             p->fast_held = 0;
         } else {
-            const u32 kb = read_keyboard(p), pd = read_pads(p);
-
             /* fast forward's control is the port's own: out of the words before they are merged, so the game
              * and the interface never read it, and a pad in use does not hold its key back (one device at a
              * time is for the game's buttons: Tab with a stick held speeds up, as it always did) */
