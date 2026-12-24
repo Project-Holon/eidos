@@ -693,8 +693,11 @@ static const char *k_fsb =
     "#define SUN_WHO(q) (s_box == 0 ? textureLod(u_sunwho, q, 0.0).r : textureLod(u_farwho, sun_far(q), 0.0).r)\n"
     SUN_LOOK
     "vec3 sun_box(vec4 p) { return vec3(dot(u_box[s_box * 3], p), dot(u_box[s_box * 3 + 1], p), dot(u_box[s_box * 3 + 2], p)); }\n"
+    /* How the place changes from this pixel to the next.  Taken at the start of main: after a `discard` a derivative is
+     * undefined, and the pixels at the edge of a cut-out picture showed as white specks. */
+    "vec3 s_px, s_py;\n"
     "void sun_place() {\n"
-    "    vec3 px = dFdx(v_pos), py = dFdy(v_pos), n = cross(px, py);\n"
+    "    vec3 px = s_px, py = s_py, n = cross(px, py);\n"
     "    float ln = length(n), take = 1.0;\n"
     "    n = ln > 0.0 ? n / ln : vec3(0.0, 1.0, 0.0);\n"
     "    if (dot(n, u_eye - v_pos) < 0.0) { n = -n; }\n"
@@ -739,6 +742,10 @@ static const char *k_fsb =
     "}\n"
     "#endif\n"
     "void main() {\n"
+    "#ifdef SUN\n"
+    "    s_px = dFdx(v_pos);\n"
+    "    s_py = dFdy(v_pos);\n"
+    "#endif\n"
     "    if (u_sky.x > 0.0) {\n"
     "        /* the cloud dome: where this pixel's line of sight meets the layer u_sky.y\n"
     "           over the camera (its horizon u_sky.w under the level), the picture at\n"
@@ -2390,9 +2397,9 @@ static const char *k_fcast =
     "uniform vec4 u_unit;\n"
     "out vec4 o_who;\n"
     "void main() {\n"
+    "    vec3 n = cross(dFdx(v_pos), dFdy(v_pos));\n"      /* (before any `discard`, as s_px) */
     BD_TREES_OUT
     "    if (u_tex == 1 && texture(u_texture, v_st).a < 0.5) { discard; }\n"
-    "    vec3 n = cross(dFdx(v_pos), dFdy(v_pos));\n"
     "    float up = abs(n.y) / max(length(n), 1e-20);\n"
     "    o_who = vec4(up > 0.35 && up < 0.985 ? 0.7 : 0.0);\n"
     "    gl_FragDepth = clamp(gl_FragCoord.z + (up > 0.9 ? 2.0 / u_unit.w * u_unit.z : 0.0), 0.0, 1.0);\n"
