@@ -369,6 +369,7 @@ static const G3dSide *side_of(const G3dSnapshot *s, unsigned i)
 #define BODY_KNEES 8.0f                 /* ... to that at this one, texels */
 #define BODY_SIDE 64u                   /* the widest and highest picture that is made one of, texels */
 #define BODY_ROUND 0.29f                /* what is cut off the corners seen from above, as a share of the narrower side */
+#define BODY_STEP 0.5f                  /* the boards of a battle's body are this far apart, units */
 #define BODY_BACK 2.5f                  /* the lowest foot drawn stands this far before the body's middle, texels */
 
 /* The solid texels of a picture w x h: a bit each, the lowest solid row first.  Gives the rows, *under: how many empty
@@ -554,6 +555,29 @@ static int cast_body(SunFrame *f, const G3dSnapshot *s, unsigned i, const LightV
         }
     }
     return 1;
+}
+
+/* Casts polygon i of a Pokemon's or trainer's picture, `at` being its corners as a board across the light, as a body
+ * `deep` along the light: the board again and again behind itself.  One board is a line on the ground when the light
+ * is high and comes from the side.  It is as deep as the people of the field are (BODY_THIN), and its outline as the
+ * light sees it stays the same.  0, or -1: no memory. */
+static int cast_deep(SunFrame *f, const G3dSnapshot *s, unsigned i, const LightView *l, const V3 *at, V3 flat, float deep)
+{
+    const unsigned n = (unsigned)ceilf(fmaxf(deep, 0.0f) / BODY_STEP);
+    unsigned k, j;
+
+    for (k = 0; k <= n; k++) {
+        const V3 back = mul(flat, n != 0u ? -deep * (float)k / (float)n : 0.0f);
+        V3 q[4];
+
+        for (j = 0; j < s->polys[i].count; j++) {
+            q[j] = add(at[j], back);
+        }
+        if (add_cast(f, s, i, l, q, 1) != 0) {
+            return -1;
+        }
+    }
+    return 0;
 }
 
 /* The room for the corners of the frame's polygons (as fans); 0 when there is. */
@@ -1189,7 +1213,7 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
                 look[j] = add(add(t->place, mul(flat, ahead)), v3(0.0f, up, 0.0f));
                 in_view(&l[0], look[j], uv[j]);
             }
-            if (take > 0.0f && gpu_poly_drawn(p) && add_cast(f, s, i, &l[0], at, 1) != 0) {
+            if (take > 0.0f && gpu_poly_drawn(p) && cast_deep(f, s, i, &l[0], at, flat, BODY_THIN * (t->right_ - t->left)) != 0) {
                 return 0;
             }
         } else if ((p->tag & G3D_TAG_KIND) == G3D_TAG_BALL && p->count == 4u && gpu_poly_drawn(p)
