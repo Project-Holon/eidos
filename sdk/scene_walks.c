@@ -34,6 +34,7 @@
  * the script removed it is not written into a save.
  */
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -71,7 +72,7 @@ typedef struct { int x, y, z; } Vec;
 
 extern int   eidos_ui_enabled(void) WEAK;
 extern void  g3d_mtx_view_scale(int *kx, int *ky) WEAK;
-extern int   NNS_G3dWorldPosToScrPos(const Vec *world, int *px, int *py) WEAK;
+extern int   g3d_mtx_view_shift(void) WEAK;
 extern void *GAMESYSTEM_GetGameData(const void *gameSystem) WEAK;
 extern void *GAME_DATA_GetEventWork(const void *gameData) WEAK;
 extern void *GAME_DATA_GetEventData(const void *gameData) WEAK;
@@ -407,29 +408,103 @@ static const Row *row_of(char kind, int file, int off, int obj, int x, int z)
 
 /* ---- what the screen shows -------------------------------------------- */
 
+/* The field's view after its last step.  Not the 3D system's own camera: the field draws one picture in two ticks, and after
+ * the second the cut-in effects have left theirs there (FLD3D_CI_DrawEffect), so every other answer was wrong. */
+static struct {
+    int on;
+    float eye[3], right[3], up[3], ahead[3];
+    float k;                            /* 1 / tan of half the height */
+    float aspect;
+} g_view;
+
+static float cam_fx(const void *cam, unsigned at)
+{
+    int v;
+
+    memcpy(&v, (const char *)cam + at, sizeof v);
+    return (float)v / 4096.0f;
+}
+
+static void cross(float *o, const float *a, const float *b)
+{
+    float l;
+
+    o[0] = a[1] * b[2] - a[2] * b[1];
+    o[1] = a[2] * b[0] - a[0] * b[2];
+    o[2] = a[0] * b[1] - a[1] * b[0];
+    l = sqrtf(o[0] * o[0] + o[1] * o[1] + o[2] * o[2]);
+    if (l > 0.0f) {
+        o[0] /= l;
+        o[1] /= l;
+        o[2] /= l;
+    }
+}
+
+/* FieldMap.g3dCamera (src/game/arm9/g3d_camera.c): kind 0x00 (0: by an angle), sine and cosine of half the height 0x04,
+ * width to height 0x0C, eye 0x20, up 0x2C, target 0x38. */
+static void view_of(const void *fieldMap)
+{
+    enum { FM_G3DCAMERA = 0xA4 };
+    u32 at = 0, kind = 1;
+    const void *cam;
+    float up[3], ahead[3];
+    int i;
+
+    g_view.on = 0;
+    memcpy(&at, (const char *)fieldMap + FM_G3DCAMERA, sizeof at);
+    cam = (const void *)(uintptr_t)at;
+    if (cam == NULL) {
+        return;
+    }
+    memcpy(&kind, cam, sizeof kind);
+    if (kind != 0 || cam_fx(cam, 0x04) <= 0.0f) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        g_view.eye[i] = cam_fx(cam, 0x20u + 4u * (unsigned)i);
+        up[i] = cam_fx(cam, 0x2Cu + 4u * (unsigned)i);
+        ahead[i] = cam_fx(cam, 0x38u + 4u * (unsigned)i) - g_view.eye[i];
+    }
+    cross(g_view.right, ahead, up);
+    cross(g_view.up, g_view.right, ahead);
+    cross(g_view.ahead, g_view.up, g_view.right);
+    g_view.k = cam_fx(cam, 0x08) / cam_fx(cam, 0x04);
+    g_view.aspect = cam_fx(cam, 0x0C);
+    g_view.on = g_view.aspect > 0.0f;
+}
+
+/* Where a point falls: across and up, -1 to 1 on the screen.  0: it is behind the camera. */
+static int seen_at(float x, float y, float z, float *across, float *high)
+{
+    const float d[3] = { x - g_view.eye[0], y - g_view.eye[1], z - g_view.eye[2] };
+    const float w = d[0] * g_view.ahead[0] + d[1] * g_view.ahead[1] + d[2] * g_view.ahead[2];
+    int kx = 4096, ky = 4096;
+
+    if (w < 1.0f) {
+        return 0;
+    }
+    g3d_mtx_view_scale(&kx, &ky);
+    *across = (d[0] * g_view.right[0] + d[1] * g_view.right[1] + d[2] * g_view.right[2]) * g_view.k / g_view.aspect / w
+              * ((float)kx / 4096.0f) + (g3d_mtx_view_shift != NULL ? (float)g3d_mtx_view_shift() / 4096.0f : 0.0f);
+    *high = (d[0] * g_view.up[0] + d[1] * g_view.up[1] + d[2] * g_view.up[2]) * g_view.k / w * ((float)ky / 4096.0f);
+    return 1;
+}
+
 /* Does the screen show a character (two tiles tall, a tile and a half wide) on a tile?  Through the field's camera, with
  * the one-screen layout's wider view. */
 static int tile_shown(int x, int z, int height)
 {
-    Vec w;
-    int kx = 4096, ky = 4096, lx, rx, fy, hx, hy, px;
+    const float cx = (float)(x * 16 + 8), cy = (float)height / 4096.0f, cz = (float)(z * 16 + 8);
+    float left, right, feet, head, a;
 
-    if (NNS_G3dWorldPosToScrPos == NULL || g3d_mtx_view_scale == NULL) {
+    if (!g_view.on || g3d_mtx_view_scale == NULL) {
         return 1;
     }
-    g3d_mtx_view_scale(&kx, &ky);
-    w.y = height;
-    w.z = (z * 16 + 8) << 12;
-    w.x = (x * 16 + 8 - 12) << 12;
-    (void)NNS_G3dWorldPosToScrPos(&w, &lx, &fy);
-    w.x = (x * 16 + 8 + 12) << 12;
-    (void)NNS_G3dWorldPosToScrPos(&w, &rx, &fy);
-    w.x = (x * 16 + 8) << 12;
-    (void)NNS_G3dWorldPosToScrPos(&w, &px, &fy);
-    w.y = height + (32 << 12);
-    (void)NNS_G3dWorldPosToScrPos(&w, &hx, &hy);
-    return (rx - 128) * kx / 4096 > -128 && (lx - 128) * kx / 4096 < 128 && (fy - 96) * ky / 4096 > -96
-           && (hy - 96) * ky / 4096 < 96;
+    if (!seen_at(cx - 12.0f, cy, cz, &left, &feet) || !seen_at(cx + 12.0f, cy, cz, &right, &feet)
+        || !seen_at(cx, cy + 32.0f, cz, &a, &head)) {
+        return 0;
+    }
+    return right > -1.0f && left < 1.0f && feet < 1.0f && head > -1.0f;
 }
 
 /* The same for sdk/zone_people.c. */
@@ -1238,6 +1313,7 @@ void eidos_scene_field(void *gameSystem, void *fieldMap)
     if (ov021_FIELDMAP_GetMmdlSys == NULL || ov010_FLDMMDL_SysSearchObjId == NULL || fieldMap == NULL) {
         return;
     }
+    view_of(fieldMap);
     sys = ov021_FIELDMAP_GetMmdlSys(fieldMap);
     if (ov021_FIELDMAP_IsReady(fieldMap) == 0) {
         if (g_sys != NULL && sys == g_sys) {
