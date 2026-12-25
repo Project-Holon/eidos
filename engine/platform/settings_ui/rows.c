@@ -3,6 +3,7 @@
  */
 
 #include "sui.h"
+#include "discord_ipc.h"
 
 #define TAB_NETWORK 5
 #define TAB_EXTRAS 6
@@ -102,6 +103,9 @@ static void build_net_rows(void)
     if (bw_mod_menu_manager()) {
         /* (the launcher updates its own game) */
         sui_add_row(ROW_OPTION, EIDOS_OPT_UPDATE_CHECK, 0);
+    }
+    if (bw_discord_available()) {
+        sui_add_row(ROW_OPTION, EIDOS_OPT_DISCORD, 0);
     }
     sui_add_row(ROW_NET_DEFAULTS, 0, 0);
 }

@@ -239,6 +239,7 @@ both games, and start each test from those saves.
 | `EIDOS_USER_DIR=<folder>` | The user folder a standalone game uses: `profiles/Black`, `profiles/White` and a plain start's old `saves/` and `mods/` are looked for there, not in the player's own folder. With `EIDOS_HOME` (the game data and `config.txt`) a test touches nothing of the player's. |
 | `EIDOS_NO_BUILT_DATA=1` | A development build leaves out the data root compiled into it, as a release build has none: the install's own folders are used. |
 | `EIDOS_GAME_SWITCH_AT=<frame>[,<frame>...]` | The other version of the game at those frames (the frame count starts again at each switch). |
+| `EIDOS_DISCORD_TEST_ENDPOINT=NAME` | The player's status goes to the pipe `NAME` (on Linux and macOS the socket of that name in the runtime folder) and never to Discord, with or without an application id. A name with `discord-ipc` or a slash in it is not taken. Code: `sdk/discord_ipc.c`. |
 | `EIDOS_DEBUG_UPDATE=<x.y.z>` | Stands for the update check's answer: the title menu shows that version as out, and nothing is asked. |
 | `EIDOS_GAME_ADD_ROM=<file>` | The file the title menu's add-a-version window takes, with no file dialog. |
 

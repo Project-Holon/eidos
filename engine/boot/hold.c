@@ -159,6 +159,7 @@ void boot_mp_hold(BootRun *run)
     while (bw_mp_paused()) {
         bw_mod_net_frame();
         bw_mp_frame();
+        boot_discord_frame();
         if (run->plat != NULL) {
             if (!eidos_platform_pump(run->plat)) {
                 boot_finish(0, "window closed");

@@ -641,6 +641,8 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/json_read.c        # a small JSON reader (the mods index)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/sha256.c           # SHA-256, for a downloaded package's check
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/update_check.c     # whether a newer eidos is out
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/discord_ipc.c      # the player's status in Discord: the connection
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/discord_status.c   # ... and its words
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_catalog.c      # the mods index: the list, the install, the removal
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_slots.c       # several single-player saves
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_games.c       # the saves the Multiplayer screen made
@@ -1157,6 +1159,11 @@ set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_loader.c APPEND PROPERTY
 set(EIDOS_DEFAULT_RELAY "" CACHE STRING "The public relay (tls://name:port), empty for none")
 set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings.c APPEND PROPERTY
     COMPILE_DEFINITIONS "EIDOS_DEFAULT_RELAY=\"${EIDOS_DEFAULT_RELAY}\"")
+# The application Discord shows the player's status under
+# (docs/discord-status.md).  Empty: no status, no setting, nothing opened.
+set(EIDOS_DISCORD_APP_ID "" CACHE STRING "The Discord application id for the player's status, empty for none")
+set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/discord_ipc.c APPEND PROPERTY
+    COMPILE_DEFINITIONS "EIDOS_DISCORD_APP_ID=\"${EIDOS_DISCORD_APP_ID}\"")
 
 if(EIDOS_HEAP_MATCHED)
     target_compile_definitions(eidos PUBLIC EIDOS_HEAP_MATCHED=1)
@@ -2275,6 +2282,12 @@ add_executable(test_mod_world ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mod_world.c
 target_include_directories(test_mod_world PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 target_link_libraries(test_mod_world PRIVATE eidos)
 add_test(NAME test_mod_world COMMAND test_mod_world WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+
+# test_discord_status: the words and the timing of the status in Discord.
+add_executable(test_discord_status ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_discord_status.c)
+target_include_directories(test_discord_status PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_discord_status PRIVATE eidos)
+add_test(NAME test_discord_status COMMAND test_discord_status)
 # test_mod_v7_host: the version 7 services for online mods (sdk/mod_web.c,
 # sdk/mod_popup.c, sdk/md5.c and the clock and game hash in sdk/mod_v7.c),
 # web requests over a made-up server.
@@ -3194,6 +3207,7 @@ if(EIDOS_BOOT)
     add_executable(eidos_boot
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/audio.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/capture.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/discord.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/flash.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/frame.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/scripted.c

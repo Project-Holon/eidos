@@ -125,6 +125,11 @@ int  bw_mod_world_owner(const char *code, const char *owner_key, u32 action);
 int  bw_mod_world_join(const char *code, const char *name_or_key, u32 *ticket);
 int  bw_mod_world_checks(const u32 *location_ids, u32 count);
 void bw_mod_world_leave(void);
+/* Whether a world session is open, and whether its Archipelago room answered. */
+#define BW_WORLD_NONE        0
+#define BW_WORLD_OPEN        1
+#define BW_WORLD_ARCHIPELAGO 2
+int  bw_mod_world_session(void);
 int  bw_mod_world_read(void *out, u32 size);
 int  bw_mod_ap_link(const char *room, const char *slot, const char *password, u32 *ticket);
 int  bw_mod_ap_send(const char *json, u32 size);

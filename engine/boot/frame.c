@@ -293,6 +293,7 @@ void boot_frame(void *user)
     if (!eidos_ui_script_frozen()) {
         bw_mod_frame_tick();
     }
+    boot_discord_frame();
     g_frames_seen++;
     boot_capture_step(run);
     shots_step(run);

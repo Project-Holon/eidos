@@ -137,6 +137,7 @@ def main():
     ap.add_argument("--sdl3-prefix")
     ap.add_argument("--cc", help="the host's C compiler for stage two")
     ap.add_argument("--relay", default=None, help="EIDOS_DEFAULT_RELAY")
+    ap.add_argument("--discord-app-id", default=None, help="EIDOS_DISCORD_APP_ID")
     ap.add_argument("--host-opt", default="-O2", help="wasm-opt's level (EIDOS_HOST_OPT)")
     ap.add_argument("--fetch", action="store_true", help="fetch the toolchain first")
     ap.add_argument("--fast", action="store_true",
@@ -211,6 +212,8 @@ def main():
         "-DCMAKE_C_FLAGS=%s" % ("-O1" if a.fast else "-O2"),
         "-DEIDOS_HOST_PARTS=%d" % parts,
         "-DEIDOS_HOST_WINDOWED=%s" % ("ON" if a.release else "OFF")]
+    if a.discord_app_id is not None:
+        args.append("-DEIDOS_DISCORD_APP_ID=%s" % a.discord_app_id)
     if a.cc:
         args.append("-DCMAKE_C_COMPILER=%s" % a.cc)
     run(args)

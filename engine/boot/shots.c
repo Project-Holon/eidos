@@ -380,6 +380,7 @@ void boot_finish(int status, const char *why)
            (unsigned long long)g_boot_run.vblanks);
     boot_print_resident();
     eidos_bench_finish();
+    bw_discord_stop();
     fflush(stdout);
     if (g_boot_run.plat != NULL) {
         eidos_platform_quit(g_boot_run.plat);

@@ -39,7 +39,7 @@ cc "$WABT/wasm-rt-mem-impl.c" -Dmmap=ps4_mmap -Dmprotect=ps4_mprotect -Dmunmap=p
 cc "$ROOT/host/main.c" -Dmain=eidos_main
 for f in "$SRC/gl_imports.c" "$WABT/wasm-rt-impl.c" "$WABT/wasm-rt-exceptions-impl.c" \
          "$ROOT"/host/{fiber,par,net,wasi,sdl,sdl_gpu}.c "$ROOT"/install/{picker,location}.c \
-         "$ROOT"/sdk/{plat_save,plat_dir,crash_log}.c "$ROOT/engine/platform/font.c" "$HERE"/{main,screen,vmem,malloc,usb,cxx}.c; do
+         "$ROOT"/sdk/{plat_save,plat_dir,crash_log,discord_ipc}.c "$ROOT/engine/platform/font.c" "$HERE"/{main,screen,vmem,malloc,usb,cxx}.c; do
     cc "$f" "-DEIDOS_PS4_VERSION=\"$(cat "$HERE/version.txt")\""
 done
 

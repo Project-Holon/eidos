@@ -138,7 +138,11 @@ set(_host_sources
     ${_root}/install/location.c
     ${_root}/sdk/plat_save.c
     ${_root}/sdk/plat_dir.c
-    ${_root}/sdk/crash_log.c)
+    ${_root}/sdk/crash_log.c
+    ${_root}/sdk/discord_ipc.c)
+set(EIDOS_DISCORD_APP_ID "" CACHE STRING "The Discord application id for the player's status, empty for none")
+set_property(SOURCE ${_root}/sdk/discord_ipc.c APPEND PROPERTY
+    COMPILE_DEFINITIONS "EIDOS_DISCORD_APP_ID=\"${EIDOS_DISCORD_APP_ID}\"")
 if(ANDROID OR IOS)
     # the ROM dialog on phones
     list(APPEND _host_sources ${CMAKE_CURRENT_SOURCE_DIR}/pick_mobile.c)

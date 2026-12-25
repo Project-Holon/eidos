@@ -51,6 +51,9 @@ permissions:
 env:
   # The relay the release builds talk to by default.  Empty: none.
   EIDOS_DEFAULT_RELAY: ${{ vars.EIDOS_DEFAULT_RELAY }}
+  # The Discord application of the player's status (docs/discord-status.md).
+  # The number is public: Discord shows it to every client.
+  EIDOS_DISCORD_APP_ID: "1585808048927146128"
   LINUXDEPLOY_URL: https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20250213-2/linuxdeploy-x86_64.AppImage
   LINUXDEPLOY_SHA256: 4648f278ab3ef31f819e67c30d50f462640e5365a77637d7e6f2ad9fd0b4522a
 
@@ -216,7 +219,8 @@ jobs:
             --aletheia-root "$(cygpath -m "$PWD/aletheia")" \
             --data-root "$(cygpath -m "$PWD/no-game-data/extract/data")" \
             --cc "$gcc_bin/x86_64-w64-mingw32-gcc.exe" \
-            --relay "$EIDOS_DEFAULT_RELAY"
+            --relay "$EIDOS_DEFAULT_RELAY" \
+            --discord-app-id "$EIDOS_DISCORD_APP_ID"
       - name: Package
         if: steps.reuse.outputs.cache-hit != 'true'
         run: |
@@ -322,7 +326,8 @@ jobs:
             --aletheia-root "$PWD/aletheia" \
             --data-root "$PWD/no-game-data/extract/data" \
             --sdl3-prefix "$(python3 tools/fetch_sdl.py --locate source --tag linux-x64)" \
-            --relay "$EIDOS_DEFAULT_RELAY"
+            --relay "$EIDOS_DEFAULT_RELAY" \
+            --discord-app-id "$EIDOS_DISCORD_APP_ID"
       - name: linuxdeploy (pinned, checked)
         if: steps.reuse.outputs.cache-hit != 'true'
         run: |
@@ -418,7 +423,8 @@ jobs:
             --aletheia-root "$PWD/aletheia" \
             --data-root "$PWD/no-game-data/extract/data" \
             --sdl3-prefix "$(brew --prefix sdl3)" \
-            --relay "$EIDOS_DEFAULT_RELAY"
+            --relay "$EIDOS_DEFAULT_RELAY" \
+            --discord-app-id "$EIDOS_DISCORD_APP_ID"
       - name: Package
         if: steps.reuse.outputs.cache-hit != 'true'
         run: |
