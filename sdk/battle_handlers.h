@@ -22,6 +22,8 @@
 #ifndef BW_PORT_BATTLE_HANDLERS_H
 #define BW_PORT_BATTLE_HANDLERS_H
 
+#include <stddef.h>
+
 #include "types.h"
 
 #ifdef __cplusplus
