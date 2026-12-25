@@ -85,6 +85,12 @@ typedef struct BmapUvAnim {
     float *m;               /* 6 floats a frame                                  */
 } BmapUvAnim;
 
+/* A pattern animation (map/pattern.c): the picture a surface shows at each frame, `rate` frames a second. */
+typedef struct BmapPatAnim {
+    unsigned frames, rate;
+    int *tex;               /* a frame: its texture in the scene                 */
+} BmapPatAnim;
+
 typedef struct BmapDraw {
     int tex;                /* index into textures, -1 untextured                */
     unsigned first, count;  /* triangles: vertices [first, first+count), 3 per tri */
@@ -99,6 +105,7 @@ typedef struct BmapDraw {
     unsigned char grass;       /* a tall-grass tuft (bmap_place): drawn again over the
                                   Pokemon it stands in front of                     */
     unsigned short uvanim;     /* 1 + its index in BmapScene.uva; 0 none            */
+    unsigned short patanim;    /* 1 + its index in BmapScene.pat; 0 none            */
     unsigned char mount;       /* 1: the surf mount (a live object): under the own Pokemon,
                                   left out while bmap_mount_hidden()                    */
     unsigned char bob;         /* 1: rises and falls by BmapScene.bob_y (a moving object
@@ -202,6 +209,7 @@ typedef struct BmapScene {
                                units: right, up, back)                         */
     int view_set;           /* bmap_place: cam and the offsets are a battle's  */
     BmapUvAnim *uva; unsigned nuva; /* the texture-coordinate animations     */
+    BmapPatAnim *pat; unsigned npat; /* the pattern animations               */
     unsigned sky_first, sky_count; /* the cloud dome (map/clouds.c): vertices of v that
                                no draw holds, drawn first by the renderers' sky pass; 0 none */
     int sky_tex;            /* ... its cloud picture (the zone's own pattern)  */
@@ -239,6 +247,8 @@ typedef struct BmapScene {
     unsigned n_mips;        /* nt when they were made */
     unsigned long long *tex_key;    /* each picture's fingerprint (its size, its wrapping, its pixels), made with the
                                mip levels; 0: none.  A renderer keeps a picture it has by this number */
+    float (*wet)[2];        /* the remade rocks that stand in water: the middle (x, z); a copy has the original's */
+    unsigned *wet_obj, n_wet;   /* ... and the number their vertices carry (BmapVertex.obj) */
     int shared;             /* a copy (bmap_copy): textures, the animations and
                                the ground index belong to the original, which
                                must outlive it                                */
@@ -416,6 +426,10 @@ unsigned bmap_tex_gen(void);
  * After bmap_set_ref, where several surfaces lie under (x, z) (a floor and
  * the wall tops, a road and a bridge), the one nearest that height. */
 float bmap_ground_y(const BmapScene *s, float x, float z);
+/* The same for what stands there: the shallows and the waves on the sand count, at the height they are drawn at.
+ * bmap_ground_shoal gives their triangles (n of nine floats; the scene frees them). */
+float bmap_stand_y(const BmapScene *s, float x, float z);
+void  bmap_ground_shoal(BmapScene *s, float (*tri)[9], unsigned n);
 void  bmap_set_ref(BmapScene *s, float y);
 /* The highest solid surface under (x, z) at height y or below (a sheet's
  * own ground); *hit 0 when there is none. */

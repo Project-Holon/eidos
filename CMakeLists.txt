@@ -3595,6 +3595,13 @@ if(BW_HAVE_LIBM)
 endif()
 add_test(NAME test_bmap_spots COMMAND test_bmap_spots)
 
+# The map's pattern animations read from damaged files
+# (engine/world/map/pattern.c).  No game data.
+add_executable(test_bmap_pattern ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_bmap_pattern.c)
+target_include_directories(test_bmap_pattern PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_bmap_pattern PRIVATE eidos)
+add_test(NAME test_bmap_pattern COMMAND test_bmap_pattern)
+
 # The interface kit's test (engine/ui/kit.c, assets.c, assets_icons.c, assets_sprites.c): the
 # synthetic checks need no game data; the data test needs the data root and
 # writes a contact sheet.  The kit's sources are compiled into the test

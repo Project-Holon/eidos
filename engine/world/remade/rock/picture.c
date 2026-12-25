@@ -72,6 +72,21 @@ static int read_picture(Rk *r)
             r->mask[j][c] = (unsigned char)(p[3] >= 128 && !rm_has_colour(r->keys, r->nkey, p));
         }
     }
+    for (c = 0; c < (int)r->tx->npat; c++) {
+        r->pat[c] = (unsigned char *)malloc((size_t)r->H * r->W * 4u);
+        if (r->pat[c] == NULL) {
+            return 0;
+        }
+        for (j = 0; j < r->H; j++) {
+            int x;
+
+            for (x = 0; x < r->W; x++) {
+                memcpy(r->pat[c] + ((size_t)j * r->W + (size_t)x) * 4u,
+                       r->tx->pat[c] + ((size_t)(j0 + (flip_y ? r->H - 1 - j : j)) * (size_t)w + (size_t)(i0 + (flip_x ? r->W - 1 - x : x))) * 4u, 4u);
+            }
+        }
+        r->npat = (unsigned)c + 1u;
+    }
     return 1;
 }
 

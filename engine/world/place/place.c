@@ -621,7 +621,7 @@ void bmap_place_spec(BmapScene *s, const BmapPlaceSpec *sp0)
     p.ca = (float)cos(at.a);
     p.sa = (float)sin(at.a);
     p.k = k;
-    p.gy = bmap_ground_y(s, at.x, at.z);
+    p.gy = bmap_stand_y(s, at.x, at.z);
     {
         /* the map point under the foe slot: invert the rotation */
         const float bx = (FOE_SX - PLACE_SX) / k, bz = (FOE_SZ - PLACE_SZ) / k;
@@ -633,7 +633,7 @@ void bmap_place_spec(BmapScene *s, const BmapPlaceSpec *sp0)
     s->place_z = p.pz;
     s->place_a = (float)at.a;
     s->place_g[0] = p.gy;
-    s->place_g[1] = bmap_ground_y(s, p.fx, p.fz);
+    s->place_g[1] = bmap_stand_y(s, p.fx, p.fz);
     s->foe_dz = sp->foe_dz;
     /* each Pokemon on its own ground: the own one where the map is
      * placed, the foe raised or lowered onto its own (battle_view.c

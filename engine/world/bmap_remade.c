@@ -926,6 +926,7 @@ static const BmapRemade k_remade[] = {
  * itself, above, runs first.)
  */
 static const BmapRemade k_pictures[] = {
+    { "plant01", rm_bush, "" },     /* the towns' flower hedge: leaves on a closed core */
     { "nagaisu", rm_bench, "" },    /* the wooden bench of towns and routes: the faces the map left out, its legs posts */
 };
 

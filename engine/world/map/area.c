@@ -66,6 +66,10 @@ Area *bmap_area_get(Ctx *c, unsigned area)
             a->ita.bta[0] = bb_of(&a->ita_file);
             a->ita.n = 1u;
         }
+        if (index < AREA_RECORDS && (size_t)(index + 1u) * 10u <= f.n && f.p[index * 10u + 5u] != 0xFFu &&
+            bmap_arc_load(c, "a/0/7/0", f.p[index * 10u + 5u], &a->itp_file) == 0 && a->itp_file.n >= 12u) {
+            a->ita.itp = bb_of(&a->itp_file);
+        }
     }
     arc = a->indoor ? "a/2/2/9" : "a/2/3/0";
     tarc = a->indoor ? "a/1/7/6" : "a/1/7/7";
@@ -113,6 +117,9 @@ Area *bmap_area_get(Ctx *c, unsigned area)
                         memcmp(m.p + at + off, "BTA0", 4) == 0) {
                         an->bta[an->n++] = sub(m, at + (size_t)off);
                     }
+                    if (off != -1 && at + (size_t)off + 4u <= m.n && memcmp(m.p + at + off, "BTP0", 4) == 0) {
+                        an->btp[an->nbtp++] = sub(m, at + (size_t)off);
+                    }
                 }
             }
             a->nb++;
@@ -136,6 +143,7 @@ void bmap_area_free(Area *a)
     blob_free(&a->btex);
     blob_free(&a->bfile);
     blob_free(&a->ita_file);
+    blob_free(&a->itp_file);
 }
 
 /* ------------------------------------------------------------------ */

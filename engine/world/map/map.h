@@ -270,7 +270,25 @@ static inline void blob_free(Blob *b)
 
 /* A building's looping texture animations (BTA0 files, up to four).  fixed[i] >= 0: file i held at that frame (a
  * live object's, at the frame the field had it on), one frame long; -1 (or a building's, fixed unset): looping. */
-typedef struct { Buf bta[4]; unsigned n; int fixed[4]; unsigned has_fixed; } BldAnim;
+typedef struct {
+    Buf bta[4];
+    unsigned n;
+    int fixed[4];
+    unsigned has_fixed;
+    Buf btp[4];                 /* the looping pattern animations (BTP0 files) */
+    unsigned nbtp;
+    Buf itp;                    /* the ground's own pattern animations (a member of a/0/7/0) */
+} BldAnim;
+
+/* The pictures a material shows in turn, and which of them at each frame (pattern.c). */
+#define PAT_PICS 8
+typedef struct {
+    unsigned frames, rate, npic;
+    char tex[PAT_PICS][17], pal[PAT_PICS][17];
+    Buf set;                    /* where the pictures are; p NULL: the model's own texture set */
+    char setkey[24];
+    u8 at[512];
+} PatPlay;
 
 typedef struct Area {
     unsigned id;
@@ -285,7 +303,8 @@ typedef struct Area {
     float (*boff)[3];           /* ... placed this far from the building (map units x, y, z; not turned) */
     unsigned nb;
     Blob ita_file;              /* the area's ground animation (a/0/6/9, the record's itaAnime) */
-    BldAnim ita;                /* ... as the ground chunks' looping texture animation: the water */
+    Blob itp_file;              /* ... and its pattern animation (a/0/7/0, the record's itpAnime) */
+    BldAnim ita;                /* ... both as the ground chunks' looping animations: the water */
 } Area;
 
 typedef struct {
@@ -318,7 +337,7 @@ typedef struct { float p[3][3]; u8 water, placed, made; } GTri;
 
 typedef struct { int cx, cz; u8 cls[32 * 32]; float y[2][32 * 32]; u8 enc[2][32 * 32]; } WalkChunk;
 
-typedef struct { int tex; u8 alpha, cull, translucent; int bb; float pivot[3]; u8 far; unsigned short uvanim; u8 bob; u8 mount; u8 keep; u8 painted; u8 holes; } TriTag;
+typedef struct { int tex; u8 alpha, cull, translucent; int bb; float pivot[3]; u8 far; unsigned short uvanim, patanim; u8 bob; u8 mount; u8 keep; u8 painted; u8 holes; } TriTag;
 
 typedef struct {
     ArcSlot arcs[16];
@@ -345,6 +364,8 @@ typedef struct {
     WalkChunk *walk;            /* the near chunks' walk grids               */
     size_t nwalk, walk_cap;
     unsigned obj;           /* the object bmap_add_model is adding (0: ground)  */
+    struct Wet { size_t tri, end; float at[3]; unsigned obj; } *wet;    /* the remade rocks that stand in water: their triangles tri .. end - 1 */
+    size_t nwet, wetcap;
     u8 cur_bob;             /* the triangles being added rise and fall (a live object) */
     u8 cur_mount;           /* the triangles being added are the surf mount (a live object) */
     int has_mount;          /* the surf mount was among the live objects: its place and heading */
@@ -354,6 +375,9 @@ typedef struct {
     BmapUvAnim *uva;        /* the texture animations, and what each is of */
     const u8 **uva_key;
     size_t nuva, uva_cap;
+    BmapPatAnim *pat;       /* the pattern animations, and what each is of */
+    char (*pat_key)[96];
+    size_t npat, pat_cap;
 } Ctx;
 
 static inline Buf bb_of(const Blob *b)
@@ -443,6 +467,8 @@ typedef struct {
     u8 *walk;
     float *wy[2];               /* the game's height of each tile, a plane section each (TILE_NO_Y: none) */
     u8 *wenc[2];                /* ... and whether wild Pokemon appear on it there */
+    float (*shoal)[9];          /* the shallows and the waves on the sand as they are drawn (bmap_ground_shoal) */
+    unsigned nshoal;
 } Priv;
 
 /* Water over the ground: a Pokemon stands on the water, never under it.  A
@@ -533,6 +559,12 @@ int bmap_tex_ref(Ctx *c, int ent, const Mat *mt);
 unsigned short bmap_uv_anim(Ctx *c, const BldAnim *an, const char *name);
 int bmap_model_pose(Model *md, Buf bca, int frame);
 
+/* pattern.c */
+extern const BldAnim *g_bmap_made_anim;      /* the animations of the model bmap_done_get is asked for */
+int bmap_pat_play(const BldAnim *an, const Mat *mt, PatPlay *out);
+unsigned short bmap_pat_add(Ctx *c, const char *key, const PatPlay *p, const int *tex);
+unsigned short bmap_pat_anim(Ctx *c, const PatPlay *p, const Mat *mt, const char *setkey, Buf set);
+
 /* store.c */
 extern Done g_bmap_dones[512];
 extern unsigned g_bmap_ndones;
@@ -590,6 +622,9 @@ void bmap_research_models(const char *dir);
 /* repair/coast.c */
 int bmap_close_coast(Ctx *c);
 int bmap_extend_sea(Ctx *c);
+
+/* repair/rock_water.c */
+int bmap_rocks_to_water(Ctx *c);
 
 /* repair/water_pictures.c */
 int bmap_spread_water_pictures(Ctx *c);

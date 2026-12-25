@@ -133,6 +133,8 @@ typedef struct BdView {
     unsigned long long ms;      /* the animations' clock */
 } BdView;
 
+/* EIDOS_ANIM_FRAMES=1: the map's animations run by the game's frames, `frames` of them so far, not by the clock. */
+void bd_anim_frames(unsigned long long frames);
 void bd_matrix(const G3dBackdrop *b, float r[4][4]);
 void bd_view(BdView *v, const G3dBackdrop *b, const BdPieces *p, int pass, unsigned long long ms);
 

@@ -210,6 +210,7 @@ static int (*const k_repairs[])(Ctx *c) = {
     bmap_lower_shore_lips,           /* a beach's foam strips lie on the sand, seen from both sides */
     bmap_back_cliff_feet,            /* the ragged foot of a rock wall has a ground behind it */
     bmap_side_open_ledges,           /* a low ledge gets the side the map left out */
+    bmap_rocks_to_water,             /* a rock in water stands in it, not over it */
     bmap_spread_water_pictures,      /* the picture under a pond reaches its banks */
 };
 
@@ -387,12 +388,18 @@ void bmap_ctx_free(Ctx *c)
     free(c->v);
     free(c->tag);
     free(c->gt);
+    free(c->wet);
     free(c->walk);
     for (i = 0; i < c->nuva; i++) {
         free(c->uva[i].m);
     }
     free(c->uva);
     free((void *)c->uva_key);
+    for (i = 0; i < c->npat; i++) {
+        free(c->pat[i].tex);
+    }
+    free(c->pat);
+    free(c->pat_key);
     blob_free(&c->area_file);
     free(c);
 }
@@ -416,6 +423,17 @@ static void hand_over(Ctx *c, BmapScene *s)
     s->nuva = (unsigned)c->nuva;
     c->uva = NULL;
     c->nuva = 0;
+    s->pat = c->pat;
+    s->npat = (unsigned)c->npat;
+    s->wet = c->nwet > 0u ? (float (*)[2])malloc(c->nwet * sizeof *s->wet) : NULL;
+    s->wet_obj = c->nwet > 0u ? (unsigned *)malloc(c->nwet * sizeof *s->wet_obj) : NULL;
+    for (s->n_wet = 0; s->wet != NULL && s->wet_obj != NULL && s->n_wet < c->nwet; s->n_wet++) {
+        s->wet[s->n_wet][0] = c->wet[s->n_wet].at[0];
+        s->wet[s->n_wet][1] = c->wet[s->n_wet].at[2];
+        s->wet_obj[s->n_wet] = c->wet[s->n_wet].obj;
+    }
+    c->pat = NULL;
+    c->npat = 0;
 }
 
 int bmap_build(BmapScene *s, unsigned zone, float px, float pz, int season, int hour, int minute)
@@ -617,10 +635,17 @@ void bmap_free(BmapScene *s)
         free(s->uva[i].m);
     }
     free(s->uva);
+    free(s->wet);
+    free(s->wet_obj);
+    for (i = 0; i < s->npat; i++) {
+        free(s->pat[i].tex);
+    }
+    free(s->pat);
     if (g != NULL) {
         free(g->tri);
         free(g->start);
         free(g->idx);
+        free(g->shoal);
         free(g->walk);
         free(g->wy[0]);
         free(g->wy[1]);

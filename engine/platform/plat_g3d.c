@@ -299,6 +299,13 @@ void bd_matrix(const G3dBackdrop *b, float r[4][4])
     r[3][3] = -ef;
 }
 
+static unsigned long long g_anim_frames;        /* (bd_anim_frames; 0: by the clock) */
+
+void bd_anim_frames(unsigned long long frames)
+{
+    g_anim_frames = frames;
+}
+
 void bd_view(BdView *v, const G3dBackdrop *b, const BdPieces *p, int pass, unsigned long long ms)
 {
     unsigned i;
@@ -307,6 +314,9 @@ void bd_view(BdView *v, const G3dBackdrop *b, const BdPieces *p, int pass, unsig
     v->b = b;
     v->sc = (const BmapScene *)b->scene;
     v->p = p;
+    if (g_anim_frames != 0u) {
+        ms = (g_anim_frames * 1000u + 59u) / 60u;       /* (rounded up, so that a step of the animations is two frames) */
+    }
     v->ms = gpu_env(GPU_ENV_ANIM_HOLD) != NULL ? 0u : ms;
     bd_matrix(b, v->r);
     for (i = 0; i < 3; i++) {
@@ -526,6 +536,12 @@ int bd_next(const BdView *v, BdWalk *w, BdStep *s)
         s->sorted = sorted;
         s->cull = d->cull == 0 ? 0 : d->cull == 1 ? 1 : 2;
         s->tex = d->tex >= 0 && (unsigned)d->tex < sc->nt ? d->tex : -1;
+        if (d->patanim != 0 && d->patanim <= sc->npat && sc->pat[d->patanim - 1].frames > 0) {
+            const BmapPatAnim *pa = &sc->pat[d->patanim - 1];
+            const int t = pa->tex[(unsigned)(v->ms * pa->rate / 1000u) % pa->frames];
+
+            s->tex = t >= 0 && (unsigned)t < sc->nt ? t : s->tex;
+        }
         s->uv = same;
         if (d->uvanim != 0 && d->uvanim <= sc->nuva && sc->uva[d->uvanim - 1].frames > 0) {
             /* the field moves its animations a frame each time it runs (30 a second) */

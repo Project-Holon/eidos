@@ -70,6 +70,7 @@ typedef struct {
     int tw, th;                         /* its texture's size */
     int cutout;                         /* its picture has clear pixels, and is nothing the player walks on */
     int lit;                            /* its vertices with a normal take the map's light */
+    unsigned short made_pat;            /* the pattern animation of the completion's own pictures; 0: none */
     int shaded;                         /* and one of them had a normal, drawn or left out */
 } Draw;
 
@@ -235,6 +236,7 @@ static void made_tag(const Draw *d, const DoneTri *x, TriTag *t)
     if (x->tex >= 0) {
         t->tex = bmap_done_tex(c, d->dn, x->tex);
         t->translucent = 0;
+        t->patanim = x->alpha == 0 ? d->made_pat : 0;
         t->painted = 0;
     }
     if (x->alpha != 0) {
@@ -348,6 +350,23 @@ static void read_material(Draw *d, const char *setkey, Buf set, const BldAnim *a
     d->tag.holes = (u8)(ent >= 0 && c->ents[ent].cutout);
     d->tag.painted = (u8)(says_shadow(mt->name) || (mt->has_tex && says_shadow(mt->tex)) ? 1 : !mt->has_tex ? 0 : tree_foot(mt->tex) ? 2 : leaves_aloft(mt->tex) ? 3 : 0);
     d->tag.uvanim = anim != NULL ? bmap_uv_anim(c, anim, mt->name) : 0;
+    {
+        PatPlay p;
+
+        if (bmap_pat_play(anim, mt, &p)) {
+            if (d->dn != NULL && (d->dn->flags & RM_FLAG_PAT) && (unsigned)d->dn->ntex >= p.npic) {
+                int made[PAT_PICS];
+                unsigned i;
+
+                for (i = 0; i < p.npic; i++) {
+                    made[i] = bmap_done_tex(c, d->dn, (int)i);
+                }
+                d->made_pat = bmap_pat_add(c, d->dn->key, &p, made);
+            } else {
+                d->tag.patanim = bmap_pat_anim(c, &p, mt, setkey, set);
+            }
+        }
+    }
 }
 
 /* The draw command's triangles: the map's own, less those the completion leaves out, with the turned copies it asks for; then
@@ -397,6 +416,8 @@ static int add_draw(Draw *d)
 int bmap_add_model(Ctx *c, Model *md, const char *setkey, Buf set, const Aff *base, int ground, const BldAnim *anim)
 {
     unsigned di;
+    const size_t tri0 = c->ntag;
+    float at[3] = { 0, 0, 0 };
 
     for (di = 0; di < md->ndraws; di++) {
         Draw d;
@@ -417,10 +438,26 @@ int bmap_add_model(Ctx *c, Model *md, const char *setkey, Buf set, const Aff *ba
         read_material(&d, setkey, set, anim);
         if (d.dc->bb) {
             set_pivot(&d);
+            memcpy(at, d.tag.pivot, sizeof at);
         }
         if (add_draw(&d) != 0) {
             return -1;
         }
+    }
+    if (g_bmap_done != NULL && (((Done *)g_bmap_done)->flags & RM_FLAG_FLOAT) && c->ntag > tri0) {
+        if (c->nwet == c->wetcap) {
+            const size_t cap = c->wetcap ? c->wetcap * 2u : 64u;
+            struct Wet *nw = (struct Wet *)realloc(c->wet, cap * sizeof *nw);
+
+            if (nw == NULL) {
+                return -1;
+            }
+            c->wet = nw;
+            c->wetcap = cap;
+        }
+        c->wet[c->nwet].tri = tri0;
+        c->wet[c->nwet].end = c->ntag;
+        memcpy(c->wet[c->nwet++].at, at, sizeof at);
     }
     return 0;
 }

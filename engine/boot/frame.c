@@ -3,6 +3,7 @@
  */
 
 #include "boot.h"
+#include "plat_g3d.h"
 
 /* Frames passed, for the watchdog's thread (a 32-bit word: no tearing). */
 static volatile u32 g_frames_seen;
@@ -114,8 +115,16 @@ static void lag_step(BootRun *run)
 
 static void shots_step(BootRun *run)
 {
+    static int by_frames = -1;
     u64 n = eidos_frame_count(&run->loop);
     int i;
+
+    if (by_frames < 0) {
+        by_frames = getenv("EIDOS_ANIM_FRAMES") != NULL;
+    }
+    if (by_frames) {
+        bd_anim_frames(n + 1u);
+    }
     for (i = 0; i < g_boot_shot_count; i++) {
         if (g_boot_shots[i] == n) {
             boot_screenshot(run, n);

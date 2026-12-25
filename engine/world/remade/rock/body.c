@@ -580,6 +580,117 @@ static void coarsen(Rk *r)
     }
 }
 
+/* A rock in water (`ripple`): from its widest row down the body keeps that width, through the water's surface and on until
+ * it is lost in the water, in the pixels of k_rock_side_water (drawn.c).  The surface is the foot's height:
+ * ../../map/repair/rock_water.c sets every such body down to the water under it.  0: no memory. */
+static int go_under(Rk *r)
+{
+    static const struct { char letter; unsigned rgb; } k_ink[5] = { { 'a', 0x8B8B83 }, { 'e', 0x62625A }, { 'f', 0x4A414A }, { 'i', 0 }, { 'j', 0 } };
+    const int first = r->jlast + 1 - (int)floor(r->sink / r->sv + 1e-6);   /* the first row wholly under water */
+    int ink[5][2], wide = r->jtop, last, j, k, c, q, n, up, lone[8][2];
+    unsigned char *vox;
+    short *colp;
+
+    for (j = r->jtop; j <= r->jlast; j++) {
+        if (r->has[j] && r->se[j] - r->sa[j] >= r->se[wide] - r->sa[wide]) {
+            wide = j;
+        }
+    }
+    last = wide + ROCK_SIDE_ROWS;
+    /* a row with an odd number of pixels makes a ring with one lone block at its front and at its back: those go, and
+     * the widest rows take the outline of the row over them, so the side under them is one run from there down */
+    for (j = r->jtop; j <= r->jlast; j++) {
+        for (n = 0, k = 0; k < r->D; k++) {
+            for (c = 0; c < r->W; c++) {
+                if (VOX(j, k, c) && FILLED(j, k - 1, c) + FILLED(j, k + 1, c) + FILLED(j, k, c - 1) + FILLED(j, k, c + 1) == 1) {
+                    lone[n][0] = k;
+                    lone[n++][1] = c;
+                    n = n < 8 ? n : 7;
+                }
+            }
+        }
+        while (n > 0) {
+            n--;
+            VOX(j, lone[n][0], lone[n][1]) = 0;
+        }
+    }
+    for (up = wide; up > r->jtop && r->se[up] - r->sa[up] == r->se[wide] - r->sa[wide]; up--) {
+    }
+    for (j = up + 1; j <= wide; j++) {
+        for (k = 0; k < r->D; k++) {
+            for (c = 0; c < r->W; c++) {
+                VOX(j, k, c) = (unsigned char)(VOX(j, k, c) && VOX(up, k, c));
+            }
+        }
+    }
+    for (q = 0; q < 5; q++) {           /* each letter's pixel in the picture: the season's own colour of it is kept */
+        const unsigned want = q == 3 ? r->keys[3] : q == 4 ? r->keys[2] : k_ink[q].rgb;
+
+        ink[q][0] = ink[q][1] = -1;
+        for (j = 0; j < r->H && ink[q][0] < 0; j++) {
+            for (c = 0; c < r->W; c++) {
+                if (pp(r, c, j)[3] >= 128 && rgb_of(pp(r, c, j)) == want) {
+                    ink[q][0] = c;
+                    ink[q][1] = j;
+                    break;
+                }
+            }
+        }
+        if (ink[q][0] < 0) {
+            return 1;                   /* (another picture: the body stays as it is) */
+        }
+    }
+    if (last >= r->H) {
+        const size_t layer = (size_t)r->D * r->W;
+
+        vox = (unsigned char *)calloc(layer * (size_t)(last + 1), 1);
+        colp = (short *)calloc(layer * (size_t)(last + 1) * 2u, sizeof *colp);
+        if (vox == NULL || colp == NULL) {
+            free(vox);
+            free(colp);
+            return 0;
+        }
+        memcpy(vox, r->vox, layer * (size_t)r->H);
+        memcpy(colp, r->colp, layer * (size_t)r->H * 2u * sizeof *colp);
+        free(r->vox);
+        free(r->colp);
+        r->vox = vox;
+        r->colp = colp;
+        r->H = last + 1;
+    }
+    r->water_row = first;
+    r->out->flags |= RM_FLAG_FLOAT;
+    for (j = wide + 1; j <= last; j++) {
+        const char *const *side_rows;
+
+        for (k = 0; k < r->D; k++) {
+            for (c = 0; c < r->W; c++) {
+                const double ii = c + 0.5 - r->cen[wide], kk = k + 0.5 - r->R;
+                const int side = fabs(kk) >= fabs(ii) ? (kk > 0 ? 0 : 2) : (ii > 0 ? 1 : 3);
+                const double off = side == 0 ? ii : side == 2 ? -ii : side == 1 ? kk : -kk;
+                short *cp = &r->colp[(((size_t)j * r->D + (size_t)k) * r->W + (size_t)c) * 2u];
+                int row = j - wide - 1, x = (int)floor(off + 10.5);
+
+                VOX(j, k, c) = VOX(wide, k, c);
+                if (!VOX(j, k, c)) {
+                    continue;
+                }
+                x = x < 0 ? 0 : x > 20 ? 20 : x;
+                side_rows = k_rock_side_water[side];
+                if (side_rows[row][x] == '.') {
+                    cp[0] = -1;         /* (no face: layers.c) */
+                    continue;
+                }
+                for (q = 0; q < 4 && k_ink[q].letter != side_rows[row][x]; q++) {
+                }
+                cp[0] = (short)ink[q][0];
+                cp[1] = (short)ink[q][1];
+            }
+        }
+    }
+    return 1;
+}
+
 /* The body made of the picture.  0: no memory. */
 int rk_body(Rk *r)
 {
@@ -593,6 +704,9 @@ int rk_body(Rk *r)
     block_colours(r);
     bunch_colours(r);
     sink_in(r);
+    if (rm_optf(r->opt, "ripple", 0) != 0.0 && r->nkey > 3u && r->face_row[1] && !r->lathe && !go_under(r)) {
+        return 0;
+    }
     coarsen(r);
     return 1;
 }

@@ -29,6 +29,7 @@ set(EIDOS_REMADE_MODEL_SOURCES
     ${_world}/remade/building/picture.c
     ${_world}/remade/building/roof.c
     ${_world}/remade/building/wall.c
+    ${_world}/remade/bush.c
     ${_world}/remade/candle.c
     ${_world}/remade/chandelier.c
     ${_world}/remade/common.c
@@ -91,10 +92,12 @@ set(EIDOS_WORLD_SOURCES
     ${_world}/map/repair/cliff_foot.c
     ${_world}/map/repair/coast.c
     ${_world}/map/repair/ledge.c
+    ${_world}/map/repair/rock_water.c
     ${_world}/map/repair/shore_lip.c
     ${_world}/map/repair/stadium.c
     ${_world}/map/repair/sunk_ground.c
     ${_world}/map/repair/water_pictures.c
+    ${_world}/map/pattern.c
     ${_world}/map/research.c
     ${_world}/map/scene.c
     ${_world}/map/walk.c
@@ -106,12 +109,15 @@ set(EIDOS_PLACE_SOURCES
     ${_world}/place/camera.c
     ${_world}/place/cards.c
     ${_world}/place/decals.c
+    ${_world}/place/decals.h
     ${_world}/place/drift.c
     ${_world}/place/forest.c
     ${_world}/place/grass.c
     ${_world}/place/place.c
     ${_world}/place/research.c
     ${_world}/place/rest.c
+    ${_world}/place/rock_foam.c
     ${_world}/place/search.c
+    ${_world}/place/shallows.c
     ${_world}/place/trees.c
 )

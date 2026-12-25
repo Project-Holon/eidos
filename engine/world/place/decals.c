@@ -3,7 +3,7 @@
  * on the surface under them.
  */
 
-#include "place.h"
+#include "decals.h"
 
 /* The field's floor pictures: a gym's emblem, a button's icon, a flower,
  * a flat sheet the map lays a few units over the surface under it.  The
@@ -18,14 +18,6 @@
  * sides and stays), with a level surface under its middle at most
  * DECAL_MAX_H below it (the highest such: an icon lies on its button's top,
  * not on the floor under the button). */
-#define DECAL_MAX_H 6.0f            /* map units                            */
-#define DECAL_CELL  32.0f
-
-/* (a triangle whose corners turn so that its front looks up: the ground's own winding) */
-static int up_tri(const BmapVertex *v)
-{
-    return (v[1].z - v[0].z) * (v[2].x - v[0].x) - (v[1].x - v[0].x) * (v[2].z - v[0].z) > 0.0f;
-}
 
 static int key_cmp(const void *a, const void *b)
 {
@@ -37,7 +29,7 @@ static int key_cmp(const void *a, const void *b)
 /* The corners' keys in increasing order.  They are plain numbers, so every sort gives the same array; this one
  * compares them in place, where qsort called key_cmp through a pointer for each comparison (in the 64-bit build a
  * checked call, a tenth of a grassy route's build). */
-static void sort_keys(long long *k, size_t n)
+void bmap_sort_keys(long long *k, size_t n)
 {
     long long *tmp = (long long *)malloc((n ? n : 1u) * sizeof *tmp), *src = k, *dst = tmp;
     size_t w, i;
@@ -89,7 +81,7 @@ static void sort_keys(long long *k, size_t n)
 }
 
 /* Whether the sorted keys hold `key` (what bsearch with key_cmp answered, with the comparison in place). */
-static int keys_has(const long long *keys, unsigned nk, long long key)
+int bmap_keys_have(const long long *keys, unsigned nk, long long key)
 {
     unsigned lo = 0, hi = nk;
 
@@ -107,56 +99,62 @@ static int keys_has(const long long *keys, unsigned nk, long long key)
     return 0;
 }
 
-static long long pos_key(const BmapVertex *v)
+/* A number that sorts as (y, n) does. */
+static long long height_key(float y, unsigned n)
 {
-    long long qx = (long long)lroundf(v->x * 4.0f) & 0xFFFFF, qy = (long long)lroundf(v->y * 4.0f) & 0xFFFFF;
-    long long qz = (long long)lroundf(v->z * 4.0f) & 0xFFFFF;
+    int bits;
 
-    return (qx << 40) | (qy << 20) | qz;
+    y += 0.0f;                          /* (-0 is 0) */
+    memcpy(&bits, &y, sizeof bits);
+    return (long long)(bits < 0 ? -(bits & 0x7FFFFFFF) : bits) * 0x100000000LL + n;
 }
 
-/* The candidates, sorted: by height, the lowest first (one height: the scene's own order, not the sort's); by sheet. */
-typedef struct { float y; unsigned tri; } ByHeight;
-typedef struct { unsigned sheet, at; unsigned tri; } BySheet;
-
-static int height_cmp(const void *a, const void *b)
+/* A number that sorts as (a, b) does. */
+static long long pair_key(unsigned a, unsigned b)
 {
-    const ByHeight *x = (const ByHeight *)a, *y = (const ByHeight *)b;
-
-    return x->y != y->y ? (x->y < y->y ? -1 : 1) : x->tri < y->tri ? -1 : x->tri > y->tri;
+    return (long long)a * 0x100000000LL + b;
 }
 
-static int sheet_cmp(const void *a, const void *b)
+/* par: the n triangles tri[] joined by shared corners.  0: no memory. */
+int bmap_join_corners(const BmapScene *s, const unsigned *tri, unsigned n, unsigned *par)
 {
-    const BySheet *x = (const BySheet *)a, *y = (const BySheet *)b;
+    const unsigned nk = n * 3u;
+    long long *key = (long long *)malloc((nk * 2u + 1u) * sizeof *key), *sorted = key != NULL ? key + nk : NULL;
+    unsigned *first = (unsigned *)calloc(nk + 1u, sizeof *first);       /* by place in sorted[]: the first triangle there, plus 1 */
+    unsigned i;
 
-    return x->sheet != y->sheet ? (x->sheet < y->sheet ? -1 : 1) : x->at < y->at ? -1 : x->at > y->at;
+    if (key == NULL || first == NULL) {
+        free(key);
+        free(first);
+        return 0;
+    }
+    for (i = 0; i < nk; i++) {
+        key[i] = pos_key(&s->v[tri[i / 3u] * 3u + i % 3u]);
+    }
+    memcpy(sorted, key, nk * sizeof *key);
+    bmap_sort_keys(sorted, nk);
+    for (i = 0; i < nk; i++) {
+        unsigned lo = 0, hi = nk;
+
+        while (lo < hi) {
+            const unsigned mid = lo + (hi - lo) / 2u;
+
+            if (sorted[mid] < key[i]) {
+                lo = mid + 1u;
+            } else {
+                hi = mid;
+            }
+        }
+        if (first[lo] == 0u) {
+            first[lo] = tri[i / 3u] + 1u;
+        } else {
+            par[tree_root(par, tri[i / 3u])] = tree_root(par, first[lo] - 1u);
+        }
+    }
+    free(key);
+    free(first);
+    return 1;
 }
-
-typedef struct { long long key; unsigned tri; } CornerOf;
-
-static int corner_cmp(const void *a, const void *b)
-{
-    const CornerOf *x = (const CornerOf *)a, *y = (const CornerOf *)b;
-
-    return x->key < y->key ? -1 : x->key > y->key;
-}
-
-/* What bmap_lay_decals knows of the scene's triangles. */
-typedef struct {
-    BmapScene *s;
-    unsigned ntri;
-    unsigned char *level;               /* by triangle: it lies level */
-    unsigned char *textured;            /* 1: a picture that may be laid; 2: a moving one, only onto a water sheet */
-    unsigned char *wsheet;              /* it is of a water sheet */
-    unsigned char *cutc;                /* it wears a cut-out picture */
-    long long *keys;                    /* the corners of walls and slopes, sorted */
-    unsigned nk;
-    float x0, z0, x1, z1;               /* the ground the level triangles cover, in cells of DECAL_CELL */
-    int gw, gh;
-    unsigned *start, *idx;              /* the level triangles of cell c: idx[start[c]..start[c + 1]) */
-    int log;                            /* BMAP_NAME_LOG */
-} Lay;
 
 /* (research) the name of the picture of triangle t's draw */
 static const char *decal_name(const BmapScene *s, unsigned t)
@@ -171,18 +169,13 @@ static const char *decal_name(const BmapScene *s, unsigned t)
     return "-";
 }
 
-static unsigned cell_at(const Lay *l, float x, float z)
-{
-    return (unsigned)((int)((z - l->z0) / DECAL_CELL) * l->gw + (int)((x - l->x0) / DECAL_CELL));
-}
-
 /* Has triangle t a corner of a wall or a slope? */
 static int on_upright(const Lay *l, unsigned t)
 {
     int k, on = 0;
 
     for (k = 0; !on && k < 3; k++) {
-        on = keys_has(l->keys, l->nk, pos_key(&l->s->v[t * 3u + (unsigned)k]));
+        on = bmap_keys_have(l->keys, l->nk, pos_key(&l->s->v[t * 3u + (unsigned)k]));
     }
     return on;
 }
@@ -215,13 +208,13 @@ static int decal_target(const Lay *l, unsigned t, float *best_out, int *water)
         return 0;                       /* (a corner of a wall or a slope: part of the ground's own shape) */
     }
     y = v[0].y;
-    c = cell_at(l, cx, cz);
-    for (j = l->start[c]; j < l->start[c + 1]; j++) {
-        const BmapVertex *u = &s->v[l->idx[j] * 3u];
+    c = cell_at(&l->at, cx, cz);
+    for (j = l->at.start[c]; j < l->at.start[c + 1]; j++) {
+        const BmapVertex *u = &s->v[l->at.idx[j] * 3u];
 
-        if (l->idx[j] != t && u[0].y < y - 0.05f && u[0].y >= y - DECAL_MAX_H && u[0].y > best && in_tri_xz(u, cx, cz)) {
+        if (l->at.idx[j] != t && u[0].y < y - 0.05f && u[0].y >= y - DECAL_MAX_H && u[0].y > best && in_tri_xz(u, cx, cz)) {
             best = u[0].y;
-            on_water = l->wsheet[l->idx[j]];
+            on_water = l->wsheet[l->at.idx[j]];
         }
     }
     if (best < -1e29f) {
@@ -283,15 +276,13 @@ static void look_at_draws(Lay *l, const unsigned char *grass, unsigned ngrass)
     }
 }
 
-/* By triangle: which lie level, and the ground those cover; the corners of the others.  A completed body is neither:
+/* By triangle: which lie level; the corners of the others.  A completed body is neither:
  * nothing is laid on it, and it has thousands of faces. */
 static void look_at_triangles(Lay *l)
 {
     unsigned t;
     int k;
 
-    l->x0 = l->z0 = 1e9f;
-    l->x1 = l->z1 = -1e9f;
     for (t = 0; t < l->ntri; t++) {
         const BmapVertex *v = &l->s->v[t * 3];
 
@@ -299,66 +290,83 @@ static void look_at_triangles(Lay *l)
             continue;
         }
         l->level[t] = (unsigned char)level_tri(v);
-        for (k = 0; k < 3; k++) {
-            if (l->level[t]) {
-                l->x0 = place_minf(l->x0, v[k].x);
-                l->x1 = place_maxf(l->x1, v[k].x);
-                l->z0 = place_minf(l->z0, v[k].z);
-                l->z1 = place_maxf(l->z1, v[k].z);
-            } else {
-                l->keys[l->nk++] = pos_key(&v[k]);
-            }
+        for (k = 0; k < 3 && !l->level[t]; k++) {
+            l->keys[l->nk++] = pos_key(&v[k]);
         }
     }
-    sort_keys(l->keys, l->nk);
+    bmap_sort_keys(l->keys, l->nk);
 }
 
-/* The level triangles by the cells they cover.  0: no memory. */
-static int bin_level(Lay *l)
+/* The triangles t with want[t] by the cells they cover, each with `room` more on every side.  0: there is none, or no
+ * memory. */
+int bmap_cells_make(const BmapScene *s, const unsigned char *want, unsigned ntri, float room, TriCells *g)
 {
     unsigned *fill, t, c, cells;
     int pass, cx, cz;
 
-    l->gw = (int)((l->x1 - l->x0) / DECAL_CELL) + 1;
-    l->gh = (int)((l->z1 - l->z0) / DECAL_CELL) + 1;
-    cells = (unsigned)l->gw * (unsigned)l->gh;
-    l->start = (unsigned *)calloc((size_t)cells + 1, sizeof *l->start);
+    memset(g, 0, sizeof *g);
+    g->x0 = g->z0 = 1e9f;
+    g->x1 = g->z1 = -1e9f;
+    for (t = 0; t < ntri; t++) {
+        if (want[t]) {
+            const Box b = tri_box(&s->v[t * 3u]);
+
+            g->x0 = place_minf(g->x0, b.x0 - room);
+            g->x1 = place_maxf(g->x1, b.x1 + room);
+            g->z0 = place_minf(g->z0, b.z0 - room);
+            g->z1 = place_maxf(g->z1, b.z1 + room);
+        }
+    }
+    if (g->x1 < g->x0) {
+        return 0;
+    }
+    g->gw = (int)((g->x1 - g->x0) / DECAL_CELL) + 1;
+    g->gh = (int)((g->z1 - g->z0) / DECAL_CELL) + 1;
+    cells = (unsigned)g->gw * (unsigned)g->gh;
+    g->start = (unsigned *)calloc((size_t)cells + 1, sizeof *g->start);
     fill = (unsigned *)calloc((size_t)cells + 1, sizeof *fill);
-    for (pass = 0; l->start != NULL && fill != NULL && pass < 2; pass++) {      /* (counted, then listed) */
-        for (t = 0; t < l->ntri; t++) {
-            const BmapVertex *v = &l->s->v[t * 3];
+    for (pass = 0; g->start != NULL && fill != NULL && pass < 2; pass++) {      /* (counted, then listed) */
+        for (t = 0; t < ntri; t++) {
+            Box b;
             int cx0, cx1, cz0, cz1;
 
-            if (!l->level[t]) {
+            if (!want[t]) {
                 continue;
             }
-            cx0 = (int)((place_minf(v[0].x, place_minf(v[1].x, v[2].x)) - l->x0) / DECAL_CELL);
-            cx1 = (int)((place_maxf(v[0].x, place_maxf(v[1].x, v[2].x)) - l->x0) / DECAL_CELL);
-            cz0 = (int)((place_minf(v[0].z, place_minf(v[1].z, v[2].z)) - l->z0) / DECAL_CELL);
-            cz1 = (int)((place_maxf(v[0].z, place_maxf(v[1].z, v[2].z)) - l->z0) / DECAL_CELL);
+            b = tri_box(&s->v[t * 3u]);
+            cx0 = (int)((b.x0 - room - g->x0) / DECAL_CELL);
+            cx1 = (int)((b.x1 + room - g->x0) / DECAL_CELL);
+            cz0 = (int)((b.z0 - room - g->z0) / DECAL_CELL);
+            cz1 = (int)((b.z1 + room - g->z0) / DECAL_CELL);
             for (cz = cz0; cz <= cz1; cz++) {
                 for (cx = cx0; cx <= cx1; cx++) {
-                    c = (unsigned)(cz * l->gw + cx);
+                    c = (unsigned)(cz * g->gw + cx);
                     if (pass == 0) {
-                        l->start[c + 1]++;
+                        g->start[c + 1]++;
                     } else {
-                        l->idx[l->start[c] + fill[c]++] = t;
+                        g->idx[g->start[c] + fill[c]++] = t;
                     }
                 }
             }
         }
         if (pass == 0) {
             for (c = 0; c < cells; c++) {
-                l->start[c + 1] += l->start[c];
+                g->start[c + 1] += g->start[c];
             }
-            l->idx = (unsigned *)malloc((l->start[cells] > 0 ? l->start[cells] : 1) * sizeof *l->idx);
-            if (l->idx == NULL) {
+            g->idx = (unsigned *)malloc((g->start[cells] > 0 ? g->start[cells] : 1) * sizeof *g->idx);
+            if (g->idx == NULL) {
                 break;
             }
         }
     }
     free(fill);
-    return l->idx != NULL;
+    return g->idx != NULL;
+}
+
+void bmap_cells_free(TriCells *g)
+{
+    free(g->start);
+    free(g->idx);
 }
 
 static void lay_at(BmapScene *s, unsigned t, float y)
@@ -376,19 +384,19 @@ static void lay_at(BmapScene *s, unsigned t, float y)
  * triangles of one piece ended at different heights and the far ground showed through the slit between them (Route 5's
  * path by the gate).  A placed model's sheet joined to its upright faces is a part of a body, whatever its picture: it
  * stays whole (an office chair's seat, whose two middle triangles were laid on the floor under it). */
-static void lay_sheet(const Lay *l, const BySheet *m, unsigned n)
+static void lay_sheet(const Lay *l, const unsigned *m, unsigned n)
 {
     BmapScene *s = l->s;
-    const int cut = l->cutc[m[0].tri];
+    const int cut = l->cutc[m[0]];
     float lo = 1e30f, hi = -1e30f, best;
     unsigned i, nok = 0;
     int water = 0;
 
-    if (cut && s->v[m[0].tri * 3u].obj != 0u) {
+    if (cut && s->v[m[0] * 3u].obj != 0u) {
         for (i = 0; i < n; i++) {
-            if (on_upright(l, m[i].tri)) {
+            if (on_upright(l, m[i])) {
                 if (l->log) {
-                    fprintf(stderr, "bmap: name body-kept %s tris %u\n", decal_name(s, m[0].tri), n);
+                    fprintf(stderr, "bmap: name body-kept %s tris %u\n", decal_name(s, m[0]), n);
                 }
                 return;
             }
@@ -397,7 +405,7 @@ static void lay_sheet(const Lay *l, const BySheet *m, unsigned n)
     for (i = 0; i < n; i++) {
         int w = 0;
 
-        if (!decal_target(l, m[i].tri, &best, &w)) {
+        if (!decal_target(l, m[i], &best, &w)) {
             continue;
         }
         nok++;
@@ -406,10 +414,10 @@ static void lay_sheet(const Lay *l, const BySheet *m, unsigned n)
         water |= w;
         if (cut) {
             if (l->log && w) {
-                fprintf(stderr, "bmap: name on-water %s class %d tris 1 from %.1f onto %.1f\n", decal_name(s, m[i].tri),
-                        l->textured[m[i].tri], (double)s->v[m[i].tri * 3u].y, (double)best);
+                fprintf(stderr, "bmap: name on-water %s class %d tris 1 from %.1f onto %.1f\n", decal_name(s, m[i]),
+                        l->textured[m[i]], (double)s->v[m[i] * 3u].y, (double)best);
             }
-            lay_at(s, m[i].tri, best);
+            lay_at(s, m[i], best);
         }
     }
     if (cut) {
@@ -417,88 +425,72 @@ static void lay_sheet(const Lay *l, const BySheet *m, unsigned n)
     }
     if (nok == n && hi - lo <= 0.05f) {
         if (l->log && water) {
-            fprintf(stderr, "bmap: name on-water %s class %d tris %u from %.1f onto %.1f\n", decal_name(s, m[0].tri),
-                    l->textured[m[0].tri], n, (double)s->v[m[0].tri * 3u].y, (double)lo);
+            fprintf(stderr, "bmap: name on-water %s class %d tris %u from %.1f onto %.1f\n", decal_name(s, m[0]),
+                    l->textured[m[0]], n, (double)s->v[m[0] * 3u].y, (double)lo);
         }
         for (i = 0; i < n; i++) {
-            lay_at(s, m[i].tri, lo);
+            lay_at(s, m[i], lo);
         }
     } else if (nok > 0u && l->log) {    /* (a sheet the old rule tore) */
-        const BmapVertex *v = &s->v[m[0].tri * 3u];
+        const BmapVertex *v = &s->v[m[0] * 3u];
 
         fprintf(stderr, "bmap: name sheet-kept %s tris %u of them %u had a surface under them (%.1f..%.1f), at %.0f %.1f %.0f\n",
-                decal_name(s, m[0].tri), n, nok, (double)lo, (double)hi, (double)v->x, (double)v->y, (double)v->z);
+                decal_name(s, m[0]), n, nok, (double)lo, (double)hi, (double)v->x, (double)v->y, (double)v->z);
     }
 }
 
-/* par: the candidates joined by shared corners into sheets (the triangles of one flat piece of the mesh: a path's edge
- * strip, a rug). */
-static void join_sheets(const Lay *l, const ByHeight *order, unsigned n, CornerOf *co, unsigned *par)
-{
-    unsigned i, nco = 0;
-    int k;
-
-    for (i = 0; i < l->ntri; i++) {
-        par[i] = i;
-    }
-    for (i = 0; i < n; i++) {
-        for (k = 0; k < 3; k++) {
-            co[nco].key = pos_key(&l->s->v[order[i].tri * 3u + (unsigned)k]);
-            co[nco++].tri = order[i].tri;
-        }
-    }
-    qsort(co, nco, sizeof *co, corner_cmp);
-    for (i = 1; i < nco; i++) {
-        if (co[i].key == co[i - 1u].key) {
-            par[tree_root(par, co[i].tri)] = tree_root(par, co[i - 1u].tri);
-        }
-    }
-}
-
-/* Lays the candidates, sheet by sheet, the sheet with the lowest triangle first: a picture laid on another picture
- * finds it laid already. */
+/* Lays the candidates, sheet by sheet (the triangles of one flat piece of the mesh, joined by shared corners: a path's edge
+ * strip, a rug), the sheet with the lowest triangle first: a picture laid on another picture finds it laid already. */
 static void lay_candidates(const Lay *l)
 {
-    ByHeight *order = (ByHeight *)malloc((l->ntri + 1u) * sizeof *order);
-    BySheet *mem = (BySheet *)malloc((l->ntri + 1u) * sizeof *mem);
-    CornerOf *co = (CornerOf *)malloc((l->ntri * 3u + 1u) * sizeof *co);
-    unsigned *par = (unsigned *)malloc((l->ntri + 1u) * sizeof *par);
-    unsigned *first = (unsigned *)malloc((l->ntri + 1u) * sizeof *first);      /* by sheet: where it begins in mem, plus 1 */
     unsigned i, j, n = 0;
+    long long *order;                   /* the candidates by height, the lowest first (one height: the scene's own order) */
+    long long *mem;                     /* by sheet, then in that order */
+    unsigned *tri;                      /* the triangles of order[], then of mem[] */
+    unsigned *par, *first;              /* by triangle: its sheet; by sheet: where it begins in mem, plus 1 */
 
-    if (order != NULL && mem != NULL && co != NULL && par != NULL && first != NULL) {
-        for (i = 0; i < l->ntri; i++) {
-            first[i] = 0;
+    for (i = 0; i < l->ntri; i++) {
+        n += l->level[i] && l->textured[i];
+    }
+    order = (long long *)malloc((n * 2u + 1u) * sizeof *order);
+    tri = (unsigned *)malloc((n * 2u + 1u) * sizeof *tri);
+    par = (unsigned *)malloc((l->ntri + 1u) * sizeof *par);
+    first = (unsigned *)calloc(l->ntri + 1u, sizeof *first);
+    if (order != NULL && tri != NULL && par != NULL && first != NULL) {
+        mem = order + n;
+        for (i = j = 0; i < l->ntri; i++) {
+            par[i] = i;
             if (l->level[i] && l->textured[i]) {
-                order[n].y = l->s->v[i * 3u].y;
-                order[n++].tri = i;
+                order[j++] = height_key(l->s->v[i * 3u].y, i);
             }
         }
-        qsort(order, n, sizeof *order, height_cmp);
-        join_sheets(l, order, n, co, par);
+        bmap_sort_keys(order, n);
         for (i = 0; i < n; i++) {
-            mem[i].sheet = tree_root(par, order[i].tri);
-            mem[i].at = i;
-            mem[i].tri = order[i].tri;
+            tri[i] = (unsigned)(order[i] & 0xFFFFFFFFLL);
         }
-        qsort(mem, n, sizeof *mem, sheet_cmp);
-        for (i = n; i-- > 0; ) {
-            first[mem[i].sheet] = i + 1u;
-        }
-        for (i = 0; i < n; i++) {
-            const unsigned sheet = tree_root(par, order[i].tri), m0 = first[sheet];
+        if (bmap_join_corners(l->s, tri, n, par)) {
+            for (i = 0; i < n; i++) {
+                mem[i] = pair_key(tree_root(par, tri[i]), i);
+            }
+            bmap_sort_keys(mem, n);
+            for (i = n; i-- > 0; ) {
+                first[mem[i] >> 32] = i + 1u;
+                tri[n + i] = tri[mem[i] & 0xFFFFFFFFLL];
+            }
+            for (i = 0; i < n; i++) {
+                const unsigned sheet = tree_root(par, tri[i]), m0 = first[sheet];
 
-            if (m0 != 0) {              /* (not laid yet) */
-                first[sheet] = 0;
-                for (j = m0; j < n && mem[j].sheet == sheet; j++) {
+                if (m0 != 0) {          /* (not laid yet) */
+                    first[sheet] = 0;
+                    for (j = m0; j < n && (unsigned)(mem[j] >> 32) == sheet; j++) {
+                    }
+                    lay_sheet(l, &tri[n + m0 - 1u], j - (m0 - 1u));
                 }
-                lay_sheet(l, &mem[m0 - 1u], j - (m0 - 1u));
             }
         }
     }
     free(order);
-    free(mem);
-    free(co);
+    free(tri);
     free(par);
     free(first);
 }
@@ -532,11 +524,11 @@ static void lift_floors(const Lay *l)
         if (!l->level[t] || !solid[t] || (v[0].obj & 0x3FFFFFFFu) == 0u || (v[0].obj & 0x80000000u) || !up_tri(v)) {
             continue;
         }
-        c = cell_at(l, cx, cz);
-        for (j = l->start[c]; !on && j < l->start[c + 1]; j++) {
-            const BmapVertex *u = &s->v[l->idx[j] * 3u];
+        c = cell_at(&l->at, cx, cz);
+        for (j = l->at.start[c]; !on && j < l->at.start[c + 1]; j++) {
+            const BmapVertex *u = &s->v[l->at.idx[j] * 3u];
 
-            on = l->idx[j] != t && solid[l->idx[j]] == 1 && u[0].obj == 0u && fabsf(u[0].y - v[0].y) <= 0.05f && up_tri(u)
+            on = l->at.idx[j] != t && solid[l->at.idx[j]] == 1 && u[0].obj == 0u && fabsf(u[0].y - v[0].y) <= 0.05f && up_tri(u)
                  && in_tri_xz(u, cx, cz);
         }
         if (on) {
@@ -586,14 +578,14 @@ static void lift_shadows(const Lay *l)
         float best = -1e30f;
         unsigned c;
 
-        if (kind[t] != 2 || hi - lo > SHADOW_NEAR || !up_tri(v) || cx < l->x0 || cx >= l->x1 || cz < l->z0 || cz >= l->z1) {
+        if (kind[t] != 2 || hi - lo > SHADOW_NEAR || !up_tri(v) || cx < l->at.x0 || cx >= l->at.x1 || cz < l->at.z0 || cz >= l->at.z1) {
             continue;
         }
-        c = cell_at(l, cx, cz);
-        for (j = l->start[c]; j < l->start[c + 1]; j++) {
-            const BmapVertex *u = &s->v[l->idx[j] * 3u];
+        c = cell_at(&l->at, cx, cz);
+        for (j = l->at.start[c]; j < l->at.start[c + 1]; j++) {
+            const BmapVertex *u = &s->v[l->at.idx[j] * 3u];
 
-            if (kind[l->idx[j]] == 1 && u[0].obj == 0u && fabsf(u[0].y - lo) <= SHADOW_NEAR && u[0].y > best && up_tri(u)
+            if (kind[l->at.idx[j]] == 1 && u[0].obj == 0u && fabsf(u[0].y - lo) <= SHADOW_NEAR && u[0].y > best && up_tri(u)
                 && in_tri_xz(u, cx, cz)) {
                 best = u[0].y;
             }
@@ -636,11 +628,39 @@ static void log_over_water(const Lay *l)
     }
 }
 
+/* One draw more at the scene's end, like `like`, of the vertices from `first` on.  NULL: no memory (those vertices go). */
+BmapDraw *bmap_draw_more(BmapScene *s, BmapDraw like, unsigned first)
+{
+    BmapDraw *d = (BmapDraw *)realloc(s->d, (s->nd + 1u) * sizeof *d);
+    unsigned char *prep = d != NULL && s->prep != NULL ? (unsigned char *)calloc(s->nd + 1u + s->nv / 3u + 2u, 1) : NULL;
+
+    s->d = d != NULL ? d : s->d;
+    if (d == NULL || (s->prep != NULL && prep == NULL)) {
+        s->nv = first;
+        return NULL;
+    }
+    if (prep != NULL) {                         /* (the grass marks: by draw, then by triangle) */
+        memcpy(prep, s->prep, s->prep_nd0);
+        memcpy(prep + s->prep_nd0 + 1u, s->prep + s->prep_nd0, s->prep_ntri);
+        free(s->prep);
+        s->prep = prep;
+        s->prep_nd0++;
+        s->prep_ntri = s->nv / 3u + 1u;
+    }
+    like.first = first;
+    like.count = s->nv - first;
+    like.grass = 0;
+    d[s->nd] = like;
+    return &d[s->nd++];
+}
+
 void bmap_lay_decals(BmapScene *s, const unsigned char *grass, unsigned ngrass)
 {
     Lay l;
+    SeaWater w;
     size_t n;
 
+    memset(&w, 0, sizeof w);
     memset(&l, 0, sizeof l);
     l.s = s;
     l.ntri = s->nv / 3;
@@ -653,8 +673,9 @@ void bmap_lay_decals(BmapScene *s, const unsigned char *grass, unsigned ngrass)
     l.cutc = (unsigned char *)calloc(n, 1);
     if (l.keys != NULL && l.level != NULL && l.textured != NULL && l.wsheet != NULL && l.cutc != NULL) {
         look_at_draws(&l, grass, ngrass);
+        bmap_lay_shallows(&l, &w);
         look_at_triangles(&l);
-        if (l.x1 >= l.x0 && bin_level(&l)) {
+        if (bmap_cells_make(s, l.level, l.ntri, 0.0f, &l.at)) {
             lay_candidates(&l);
             lift_floors(&l);
             lift_shadows(&l);
@@ -668,6 +689,11 @@ void bmap_lay_decals(BmapScene *s, const unsigned char *grass, unsigned ngrass)
     free(l.textured);
     free(l.wsheet);
     free(l.cutc);
-    free(l.start);
-    free(l.idx);
+    bmap_cells_free(&l.at);
+    if (w.kind != NULL) {
+        bmap_rock_foam(s, &w);
+        bmap_floor_under_shallows(s, &w);
+    }
+    free(w.kind);
+    free(w.shore);
 }

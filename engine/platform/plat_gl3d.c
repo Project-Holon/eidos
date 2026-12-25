@@ -2138,10 +2138,10 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int what)
                 }
             }
             if (step.tex >= 0) {
-                if (!(sent.have & BD_SENT_TEX) || sent.tex != g_bd.tex[d->tex]) {
+                if (!(sent.have & BD_SENT_TEX) || sent.tex != g_bd.tex[step.tex]) {
                     bd_flush(&sent);
-                    glBindTexture(GL_TEXTURE_2D, g_bd.tex[d->tex]);
-                    sent.tex = g_bd.tex[d->tex];
+                    glBindTexture(GL_TEXTURE_2D, g_bd.tex[step.tex]);
+                    sent.tex = g_bd.tex[step.tex];
                     sent.have |= BD_SENT_TEX;
                 }
                 bd_send_1i(g, &sent, BD_SENT_TEX_ON, g_bd.u_tex, &sent.tex_on, 1);

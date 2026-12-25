@@ -127,6 +127,39 @@ static int read_input(const Ctx *c, const BmapScene *t, Input *in)
     return 1;
 }
 
+/* The other pictures of a material with a pattern animation (g_bmap_made_anim), when all have the first one's size. */
+static void read_pats(const Ctx *c, const Model *md, Buf set, Input *in)
+{
+    unsigned mi, i, k;
+
+    for (mi = 0; mi < md->nmats; mi++) {
+        const Mat *mt = &md->mats[mi];
+        PatPlay p;
+
+        if (!mt->has_tex || !bmap_pat_play(g_bmap_made_anim, mt, &p) || p.set.p != NULL) {
+            continue;
+        }
+        for (i = 0; i < in->ntex; i++) {
+            RmTex *t = &in->tex[i];
+
+            if (t->npat != 0u || strcmp(c->tex[i].name, mt->tex) != 0) {
+                continue;
+            }
+            for (k = 0; k < p.npic; k++) {
+                Image img;
+
+                memset(&img, 0, sizeof img);
+                if (bmap_decode_in(set, p.tex[k], p.pal[k], &img) != 0 || img.w != t->w || img.h != t->h) {
+                    free(img.rgba);
+                    break;
+                }
+                t->pat[k] = img.rgba;
+            }
+            t->npat = k == p.npic ? k : 0u;
+        }
+    }
+}
+
 static FILE *log_open(const char *env, const char *key, const char *ext)
 {
     char path[600];
@@ -321,6 +354,7 @@ int bmap_remade_make(Done *d, const BmapRemade *e, Model *md, const char *setkey
     BmapScene t;
     Input in;
     RmOut o;
+    unsigned i, k;
     int ok = 0;
 
     if (c == NULL) {
@@ -333,6 +367,7 @@ int bmap_remade_make(Done *d, const BmapRemade *e, Model *md, const char *setkey
         if (getenv("BMAP_REMADE_IN") != NULL) {
             write_input(&in, d->key);
         }
+        read_pats(c, md, set, &in);
         if (e != NULL) {
             e->build(in.b, in.nb, in.tex, in.ntex, e->opt, &o);
         }
@@ -351,6 +386,11 @@ int bmap_remade_make(Done *d, const BmapRemade *e, Model *md, const char *setkey
     out_free(&o);
     free(in.b);
     free(in.tri);
+    for (i = 0; in.tex != NULL && i < in.ntex; i++) {
+        for (k = 0; k < 8u; k++) {
+            free(in.tex[i].pat[k]);
+        }
+    }
     free(in.tex);
     free(t.v);
     free(t.d);

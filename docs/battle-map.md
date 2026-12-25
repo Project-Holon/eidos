@@ -31,6 +31,7 @@ folder (`map.h`, `place.h`, `remade.h`) is for that folder only.
 | `files.c` | the archives, kept open |
 | `area.c`, `texture.c` | an area's buildings and pictures |
 | `model.c`, `anim.c` | a model file and its moving parts |
+| `pattern.c` | the pictures that change: a placed model's and the ground's |
 | `mesh.c` | a model added to the scene, triangle by triangle |
 | `chunk.c`, `walk.c` | one cell of the map: ground, objects, the tiles one can walk on |
 | `wfbc.c` | Black City and White Forest, whose blocks come from the save |
@@ -56,6 +57,7 @@ file says which maps it is for:
 | `shore_lip.c` | foam strips of a beach that float |
 | `cliff_foot.c` | a ragged see-through foot of a rock wall |
 | `ledge.c` | a low ledge with no side |
+| `rock_water.c` | rocks in the sea whose water hangs over it |
 | `water_pictures.c` | the picture under a pond, carried to its banks |
 
 `stadium.c` comes after the map is finished: it gives Nimbasa City's sports
@@ -91,7 +93,8 @@ in memory and in a folder, so it is made once.
 stands; a row of `bmap_spots.c` can fix it. `camera.c` has the battle's
 cameras, `trees.c` the trees and objects and which of them a camera stands
 in, `grass.c` the tall grass, `cards.c` the leaning pictures stood up,
-`decals.c` the flat pictures laid on the floor, `rest.c` objects that hang set
+`decals.c` the flat pictures laid on the floor, `shallows.c` the shallow water
+and the waves on a beach, `rock_foam.c` the water round the rocks in the sea, `rest.c` objects that hang set
 down, `drift.c` and `forest.c` fog sheets and a forest's light.
 
 Nothing is cut away for a camera. An object goes as a whole, and only when a
