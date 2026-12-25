@@ -154,6 +154,7 @@ void bw_input_publish(void);
  * here, not in bw_input_frame.
  */
 void bw_input_publish_late(void);
+void bw_input_publish_refresh(void);     /* the keys between two ticks of the game */
 
 /* ------------------------------------------------------------------ */
 /* The host                                                            */

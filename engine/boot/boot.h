@@ -177,6 +177,7 @@ typedef struct BootRun {
     int ff_skip;       /* fast forward: this frame is neither drawn nor shown */
     int lag_skip;      /* badly behind: this frame is neither drawn nor shown */
     int remake;        /* a DS screen marked stale is made again when something asks (boot_screen_make) */
+    int refresh;       /* this tick's pictures are made between it and the next (refresh.c) */
     int must_show;     /* a test takes this frame's picture: it is shown, however late */
     u32 ff_since;      /* fast forward: frames since one was shown        */
     u64 audio_rem;     /* the output-frame remainder, in clock units     */
@@ -343,6 +344,16 @@ extern char g_boot_input_script[262144];
 /* run.c */
 void *boot_resolve_code(unsigned int ds_addr, const char **name);
 extern BootRun g_boot_run;
+
+/* frame.c and render.c, for refresh.c: the picture's own part of a frame */
+void boot_render_screens(BootRun *run);
+void boot_present(BootRun *run);
+void boot_shots(BootRun *run);
+void boot_script_shots(BootRun *run);
+int  boot_refresh_step(BootRun *run);
+void boot_refresh_take(const BootRun *run);
+void boot_refresh_plan(BootRun *run);
+void boot_refresh_wait(BootRun *run);
 extern BootRunNext g_boot_run_next;
 extern int g_boot_restart_pending;
 extern int g_boot_game_switch_pending;

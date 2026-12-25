@@ -26,6 +26,8 @@ typedef short s16;
 typedef unsigned int u32;
 typedef int fx32;
 
+extern int eidos_field_shown_fx(const int *at);     /* sdk/field_time.c */
+
 typedef struct MtxFx33 {
     fx32 m[9];
 } MtxFx33;
@@ -103,8 +105,8 @@ void FIELD_3DBG_CalcQuadGeometry(QuadGeometry *out, const BillboardHead *in, con
     out->halfWidth = FX_Div(out->halfWidth, out->scale);
     out->halfHeight = FX_Div(out->halfHeight, out->scale);
     out->depth = FX_Div(out->depth, out->scale);
-    x = in->texOffsetX << 12;
-    y = in->texOffsetY << 12;
+    x = eidos_field_shown_fx(&in->texOffsetX);      /* (the offset in 1/4096 of a texel, between two updates of the field too) */
+    y = eidos_field_shown_fx(&in->texOffsetY);
     /* (the texels the larger quad shows beyond the DS screen's, on each side) */
     moreS = (grown(in->width << 12, kx, g3d_mtx_view_shift()) - (in->width << 12)) / 2;
     moreT = (grown(in->height << 12, ky, 0) - (in->height << 12)) / 2;

@@ -190,6 +190,8 @@ typedef struct BvFrame {
     uint32_t n_poke;
 } BvFrame;
 
+extern int eidos_field_draw_counts(void);      /* sdk/field_time.c: false in a picture that is drawn again within its tick */
+
 static BvFrame g_frame;
 /* The battle's place and time, for its sun or moon (sdk/field_sun.c): its zone, season and field weather; the hour, or
  * -1: the clock's as it goes on.  g_sun: the light of the frame. */
@@ -853,7 +855,7 @@ static void camera_clearance(G3dBackdrop *out)
     if (g_clr_off) {
         return;
     }
-    g_clr_now++;
+    g_clr_now += (uint32_t)eidos_field_draw_counts();
     for (i = 0; i < out->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
         if (out->poke[i][3] > 0.0f) {
             const float d = dist3(out->poke[i], out->eye);
@@ -871,7 +873,7 @@ static void camera_clearance(G3dBackdrop *out)
         if (no_rest < 0) {
             no_rest = getenv("EIDOS_CAMCLEAR_NO_REST") != NULL;
         }
-        still = memcmp(out->eye, g_clr_eye, sizeof g_clr_eye) == 0 ? still + 1u : 0u;
+        still = memcmp(out->eye, g_clr_eye, sizeof g_clr_eye) == 0 ? still + (unsigned)eidos_field_draw_counts() : 0u;
         if (still >= CLEAR_STILL && !no_rest) {
             g_nclr = 0;                 /* (at rest: its way here is over) */
         }
@@ -2782,6 +2784,20 @@ static int sprite_pos(uintptr_t w)
 
 static void draw_sized(void *sys);
 
+/* The sizes at rest go by how many ticks the camera has stood: with a frame rate set (sdk/field_time.c) only a tick's
+ * first picture counts. */
+static void rest_frame(void)
+{
+    const int still = g_rest.still, far_still = g_rest.far_still;
+
+    bmap_rest_frame(&g_rest, g_cam_game[0]);
+    if (!eidos_field_draw_counts()) {
+        g_rest.still = g_rest.still != 0 ? still : 0;
+        g_rest.far_still = g_rest.far_still != 0 ? far_still : 0;
+        g_rest.moving = g_rest.still < BMAP_REST_STILL;
+    }
+}
+
 /*
  * The sprites' shadows on the map, whichever way the sprites are drawn.  The game's numbers were made for its own
  * empty ground:
@@ -2881,7 +2897,9 @@ static void draw_sized(void *sys)
     int32_t n, i;
     int pinned[SPRITES_MAX];
 
-    rotation_preview_step();
+    if (eidos_field_draw_counts()) {
+        rotation_preview_step();
+    }
     if (!g_cam_on || g_cur == NULL || !gptr_ok(ms) || !bw_battle_view_active() || !(rd32(ms, MSYS_FLAGS) & 1u)) {
         __real_MCSS_Draw(sys);
         return;
@@ -2895,7 +2913,7 @@ static void draw_sized(void *sys)
     if (n > SPRITES_MAX) {
         n = SPRITES_MAX;
     }
-    bmap_rest_frame(&g_rest, g_cam_game[0]);
+    rest_frame();
     for (i = 0; i < n; i++) {
         float p[3], q[3], dg, dd, f, rest;
         uint32_t k;

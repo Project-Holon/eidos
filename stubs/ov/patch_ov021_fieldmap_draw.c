@@ -1,11 +1,15 @@
 /*
- * patches: src/game/ov021/fieldmap.c FIELDMAP_Draw3dNormal
+ * patches: src/game/ov021/fieldmap.c FIELDMAP_Draw3dNormal FIELDMAP_DrawStart FIELDMAP_DrawEnd
  * keeps declarations
  *
  * The field's 3D draw.  The port says what each part of it is and gives the
  * camera (sdk/field_sun.c), for the shadows of the sun and the moon.  The
  * same things are drawn in the same order as by the game's function, and
  * with the shadows off the calls do nothing.
+ *
+ * The game draws one half of a picture in each of the two ticks of the
+ * field's update.  With a frame rate set (sdk/field_time.c) the halves leave
+ * it to the pictures made between the ticks, which draw both.
  *
  * symbols:
  *   FIELD_G3D_MAPPER_Draw  0x0218CC64  thumb  ov021
@@ -21,8 +25,12 @@
  *   FIELD_SUBPROC_MGR_RunDraw  0x021BB954  thumb  ov021
  *   WEATHER_Draw  0x021A1B38  thumb  ov021
  *   FLD_EXP_OBJ_Draw  0x021BE4F8  thumb  ov021
- *   FLD_PARTICLE_Exit  0x021C1AEC  thumb  ov021
  *   FLD3D_CI_DrawEffect  0x021C1C4C  thumb  ov021
+ *   G3D_SYSTEM_DrawStart  0x02047964  arm
+ *   G3D_SYSTEM_ApplyLookAt  0x020479D8  arm
+ *   G3D_SYSTEM_DrawEnd  0x02047970  arm
+ *   sDrawStartFuncs  0x021D35D8  data
+ *   sDrawEndFuncs  0x021D35B4  data
  *   FLDMMDL_SysSearchUseMmdl  0x0216DD1C  thumb  ov010
  *   FLDMMDL_GetObjCodeParam  0x0216E3C4  thumb  ov010
  *   FLDMMDL_CallDrawGetProc  0x0216D7A8  thumb  ov010
@@ -100,7 +108,7 @@ extern void *G3D_SYSTEM_GetTexDataAddr(void *res);
 enum {
     FM_WEATHER = 0x020, FM_MSGBG = 0x028, FM_EXPOBJ = 0x034, FM_MMDLSYS = 0x038, FM_MAPPER = 0x048, FM_EFFECT = 0x094, FM_UNIONEFF = 0x098,
     FM_MAPEFF = 0x0A0, FM_CAMERA = 0x0A4, FM_LIGHT = 0x0A8, FM_BBD_MMDL = 0x0B0, FM_BBD_EFFECT = 0x0B4,
-    FM_BBD_GROUND = 0x0B8, FM_MAPFUNC = 0x0BC, FM_PROJ_OFFSET = 0x104, FM_FLD3DCI = 0x124, FM_G3DOBJ = 0x130
+    FM_BBD_GROUND = 0x0B8, FM_MAPFUNC = 0x0BC, FM_PROJ_OFFSET = 0x104, FM_FLD3DCI = 0x124, FM_DRAWMODE = 0x12C, FM_G3DOBJ = 0x130
 };
 #define FM(at) (*(void **)((char *)fieldMap + (at)))
 
@@ -120,7 +128,6 @@ extern void UNION_EFF_Draw(void *unionEff);
 extern void FIELD_SUBPROC_MGR_RunDraw(void *mgr);
 extern void WEATHER_Draw(void *weather);
 extern void FLD_EXP_OBJ_Draw(void *expObj);
-extern void FLD_PARTICLE_Exit(void);
 extern void FLD3D_CI_DrawEffect(void *ci);
 
 /* sdk/field_sun.c; the tags are G3D_TAG_* (engine/g3d/g3d.h) */
@@ -130,6 +137,20 @@ extern void eidos_sun_tag(u32 tag);
 extern int eidos_sun_sides(void);
 extern void eidos_sun_side(u32 nth, u32 flip, const u8 *texels, u32 fmt, int s, int t, u32 w, u32 h);
 enum { TAG_NONE = 0, TAG_MAP = 1, TAG_OBJECT = 2, TAG_BOARD = 3, TAG_GROUND = 4, TAG_EFFECT = 5 };
+
+extern void G3D_SYSTEM_DrawStart(void);
+extern void G3D_SYSTEM_ApplyLookAt(void);
+extern void G3D_SYSTEM_DrawEnd(void);
+typedef void (*DrawFunc)(struct FieldMap *fieldMap);
+extern DrawFunc sDrawStartFuncs[];
+extern DrawFunc sDrawEndFuncs[];
+
+/* sdk/field_time.c */
+extern int eidos_field_draw_start(void *fieldMap, int normal);
+extern int eidos_field_draw_end(void *fieldMap);
+extern void eidos_field_draw_leave(void);
+extern void eidos_field_particles(void);
+extern void eidos_field_drawn(void *fieldMap);
 
 static void shift_projection(const MtxFx44 *saved, fx32 offset)
 {
@@ -266,6 +287,48 @@ void FIELDMAP_Draw3dNormal(struct FieldMap *fieldMap)
     FIELD_SUBPROC_MGR_RunDraw(FM(FM_MAPFUNC));
     WEATHER_Draw(FM(FM_WEATHER));
     FLD_EXP_OBJ_Draw(FM(FM_EXPOBJ));
-    FLD_PARTICLE_Exit();
+    eidos_field_particles();
     FLD3D_CI_DrawEffect(FM(FM_FLD3DCI));
+    eidos_field_drawn(fieldMap);
+}
+
+static int draw_mode(const struct FieldMap *fieldMap)
+{
+    return *(const int *)((const char *)fieldMap + FM_DRAWMODE);
+}
+
+static void draw_start(struct FieldMap *fieldMap, int mode)
+{
+    G3D_SYSTEM_DrawStart();
+    G3D_SYSTEM_ApplyLookAt();
+    if (sDrawStartFuncs[mode] != 0) {
+        sDrawStartFuncs[mode](fieldMap);
+    }
+}
+
+void FIELDMAP_DrawStart(struct FieldMap *fieldMap)
+{
+    const int mode = draw_mode(fieldMap);
+
+    if (!eidos_field_draw_start(fieldMap, mode == 0)) {
+        draw_start(fieldMap, mode);
+    }
+}
+
+void FIELDMAP_DrawEnd(struct FieldMap *fieldMap)
+{
+    const int mode = draw_mode(fieldMap);
+
+    const int left = eidos_field_draw_end(fieldMap);
+
+    if (left != 0) {
+        if (mode == 0 && left == 1) {
+            return;
+        }
+        /* the first half now: both belong to this tick, or the field changed its way of drawing since */
+        eidos_field_draw_leave();
+        draw_start(fieldMap, 0);
+    }
+    sDrawEndFuncs[mode](fieldMap);
+    G3D_SYSTEM_DrawEnd();
 }

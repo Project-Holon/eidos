@@ -31,6 +31,7 @@ is changed with it. A finished plan moves to `archive/`.
 | [battle-map.md](battle-map.md) | battles on the real map: from the game's files to the picture |
 | [battle-backdrop.md](battle-backdrop.md) | the same, in detail: placement, cameras, shadows, the spot editor |
 | [remade-models.md](remade-models.md) | the flat objects rebuilt as bodies |
+| [frame-rate.md](frame-rate.md) | the field at any frame rate: what counts, what moves, and which side new code is on |
 | [map-edges.md](map-edges.md), [zone-people.md](zone-people.md), [scene-walks.md](scene-walks.md) | what a wide view shows past the DS's screen: ground, people, scenes |
 
 ## Playing it

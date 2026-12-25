@@ -48,6 +48,7 @@ static const char *const k_offon[] = { "off", "on" };
 static const char *const k_discord[] = { "off", "on", "on, with name" };
 static const char *const k_backdrops[] = { "real map", "original" };
 static const char *const k_outlines[] = { "off", "thin" };
+static const char *const k_frame_rates[] = { "original", "display" };
 static const char *const k_shadows[] = { "soft", "sharp", "original" };
 static const char *const k_intensities[] = { "light", "dark" };
 static const char *const k_ui_themes[] = { "kosmos", "plasma", "harmonia" };
@@ -132,6 +133,8 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       EIDOS_SHADOWS_SOFT, k_shadows, "", 0, NULL },
     { "Display", "shadow_intensity", "Shadow intensity", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_intensities, "", 0, NULL },
+    { "Display", "frame_rate", "Frame rate", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_frame_rates, "", 0, NULL },
 #ifdef EIDOS_PS4
     { "Display", "antialiasing", "3D anti-aliasing", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       0, k_aa, "", 0, NULL },

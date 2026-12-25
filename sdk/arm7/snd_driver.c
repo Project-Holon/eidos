@@ -86,6 +86,7 @@
  */
 
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -331,6 +332,12 @@ static int player_no(u64 v)
     return v < PLAYERS ? (int)v : -1;
 }
 
+/* a test's record (sdk/rate_log.c); none in a program without it */
+extern void eidos_rate_sequence(int player, u32 seq) __attribute__((weak));
+extern void eidos_rate_sound_command(u32 id, const u64 *arg) __attribute__((weak));
+extern void eidos_rate_sound_frame(void) __attribute__((weak));
+extern void eidos_rate_sound_commanded(void) __attribute__((weak));
+
 static void cmd_prepare(const BwSndCommand *c, int start)
 {
     int n = player_no(c->arg[0]);
@@ -344,6 +351,21 @@ static void cmd_prepare(const BwSndCommand *c, int start)
         g.stats.bad_address++;
         bw_sndseq_stop(n);
         return;
+    }
+    if (eidos_rate_sequence != NULL) {
+        u32 name = (u32)c->arg[2] ^ (u32)bank.sbnk.size << 8, i;
+
+        for (i = 0; i < seq.size; i++) {        /* (the same sound: the same bytes) */
+            name = (name ^ seq.data[i]) * 16777619u;
+        }
+        if (getenv("EIDOS_RATE_SEQ") != NULL) {
+            fprintf(stderr, "seq %u:", (unsigned)name);
+            for (i = 0; i < seq.size && i < 200u; i++) {
+                fprintf(stderr, " %02X", seq.data[i]);
+            }
+            fputc('\n', stderr);
+        }
+        eidos_rate_sequence(n, name);
     }
     bw_sndseq_prepare(n, seq, (u32)c->arg[2], &bank);
     if (start)
@@ -532,6 +554,9 @@ static void drv_reset(void)
 static void execute(const BwSndCommand *c)
 {
     int i;
+    if (eidos_rate_sound_command != NULL) {
+        eidos_rate_sound_command((u32)c->id, c->arg);
+    }
     switch (c->id) {
     case BW_SND_CMD_START_SEQ:
         cmd_prepare(c, 1);
@@ -672,6 +697,9 @@ static void drv_command(const BwSndCommand *c)
     if (c->id < BW_SND_CMD_COUNT)
         g.stats.by_id[c->id]++;
     execute(c);
+    if (eidos_rate_sound_commanded != NULL) {
+        eidos_rate_sound_commanded();
+    }
     unlock();
 }
 
@@ -770,6 +798,9 @@ void bw_snd_render(s16 *out, u32 frames)
         if (g.seq_units >= FRAME_UNITS) {
             g.seq_units -= FRAME_UNITS;
             bw_sndseq_frame();
+            if (eidos_rate_sound_frame != NULL) {
+                eidos_rate_sound_frame();
+            }
         }
         /* Frames until the next sequencer frame is due. */
         need = (FRAME_UNITS - g.seq_units + BUS_HZ - 1) / BUS_HZ;

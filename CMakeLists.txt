@@ -600,6 +600,8 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/poke_value.c  # the record getters, with a mod's Multitype
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/item_heal.c  # how much HP items heal (item_heal.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/balls.c  # the Poke Balls mods add or tune (balls.txt)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_time.c  # the field at any frame rate (docs/frame-rate.md)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/rate_log.c  # tests: the record of a field run (EIDOS_RATE_LOG)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/text_from.c  # a mod's move and item lines in the game's language
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/png.c        # a mod's PNG pictures
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ow_sprites.c # the field's sprites a mod gives as PNGs
@@ -3222,6 +3224,7 @@ if(EIDOS_BOOT)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/launcher.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/main.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/profile.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/refresh.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/render.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/run.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/shots.c

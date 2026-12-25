@@ -68,6 +68,9 @@
  * do). */
 extern void        bw_mod_savedata_reset(void);
 
+/* sdk/field_time.c, only in a program with the field */
+extern void eidos_field_time_reset(void) __attribute__((weak));
+
 /* src/game/arm9/os_spinlock.c's host flag; weak, so a link without the
  * game's units still succeeds. */
 #if defined(__GNUC__) || defined(__clang__)
@@ -105,6 +108,9 @@ void bw_port_reset(void)
     bw_pxi_reset();
     bw_cp_reset();
     bw_card_spi_reset();
+    if (eidos_field_time_reset != NULL) {
+        eidos_field_time_reset();       /* no part of an update is done, nothing moves */
+    }
 
     /* The mod layer: no mod is loaded, no context carries over a run, no
      * game object stays bound, no message is waiting, no rule and no script

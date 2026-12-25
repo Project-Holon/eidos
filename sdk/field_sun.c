@@ -327,10 +327,19 @@ static float clock_hour(void)
     return (float)now.hour + (float)now.minute / 60.0f + (float)now.second / 3600.0f;
 }
 
-/* The weather's part of the light, a step a frame toward `want`; at once when `from` holds none. */
+/* sdk/field_time.c: false in a picture that is drawn again within its update; none in a program without it */
+extern int eidos_field_draw_counts(void) WEAK;
+
+/* The light's own changes go by the game's updates, not by the pictures drawn of one. */
+static int counts(void)
+{
+    return eidos_field_draw_counts == NULL || eidos_field_draw_counts();
+}
+
+/* The weather's part of the light, a step an update toward `want`; at once when `from` holds none. */
 static void weather_step(float *from, float want)
 {
-    const float step = 1.0f / 30.0f;
+    const float step = counts() ? 1.0f / 30.0f : 0.0f;
 
     if (*from < 0.0f) {
         *from = want;
@@ -413,7 +422,7 @@ void eidos_sun_begin(void *fieldMap)
         g_moon = moon;
         g_turn = 1.0f;
     } else if (moon != g_moon) {
-        g_turn -= TURN;                 /* (the last of the light that goes, until its shadows are gone) */
+        g_turn -= counts() ? TURN : 0.0f;       /* (the last of the light that goes, until its shadows are gone) */
         if (g_turn <= 0.0f) {
             g_moon = moon;
             g_turn = 0.0f;
@@ -421,7 +430,7 @@ void eidos_sun_begin(void *fieldMap)
             hour = (g_moon ? rise : set) - 0.001f;
         }
     } else if (g_turn < 1.0f) {
-        g_turn = g_turn + TURN < 1.0f ? g_turn + TURN : 1.0f;
+        g_turn += !counts() ? 0.0f : g_turn + TURN < 1.0f ? TURN : 1.0f - g_turn;
     }
     id = word(fieldMap, FM_WEATHER) != 0 ? ov021_WEATHER_GetWeatherId((void *)word(fieldMap, FM_WEATHER)) : 0u;
     if (g_field != fieldMap) {

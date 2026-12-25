@@ -148,6 +148,9 @@ static int clampi(int v, int lo, int hi)
 /*
  * The buttons the injection holds now: the ones whose counter is not zero.
  */
+/* a test's keys by time (sdk/rate_log.c); none in a program without it */
+extern u32 eidos_rate_keys(void) __attribute__((weak));
+
 static u32 inject_mask(void)
 {
     u32 mask = 0;
@@ -157,7 +160,7 @@ static u32 inject_mask(void)
         if (g_in.i_hold[i] != 0)
             mask |= 1u << i;
     }
-    return mask;
+    return eidos_rate_keys != NULL ? mask | eidos_rate_keys() : mask;
 }
 
 /* The player's buttons the one-screen interface takes for itself this
@@ -285,6 +288,18 @@ void bw_input_publish_late(void)
     write_hardware();
     bw_arm7_tp_frame();
     age_injection();        /* (the game's step that follows is the one that counts) */
+}
+
+/* The keys between two ticks of the game (sdk/field_time.c): nothing ages.
+ * The filter counts frames and presses, so it is asked in the tick only: a
+ * press it has not judged yet waits for the tick, or a command of the speech
+ * would reach the game as a button. */
+void bw_input_publish_refresh(void)
+{
+    if (g_filter != NULL && bw_input_raw_buttons() != g_filter_was.raw)
+        return;
+    merge(inject_mask());
+    write_hardware();
 }
 
 void bw_input_publish(void)

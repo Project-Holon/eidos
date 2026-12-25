@@ -609,7 +609,10 @@ Off renders on the CPU.	Non: rendu par le processeur.	Aus: Zeichnen auf der CPU.
 Native: Direct3D, Metal or	Natif: Direct3D, Metal ou	Nativ: Direct3D, Metal oder	Nativo: Direct3D, Metal o	Nativo: Direct3D, Metal o
 Vulkan. Applies on restart.	Vulkan. Effet au redémarrage.	Vulkan. Gilt nach Neustart.	Vulkan. Vale dal riavvio.	Vulkan. Se aplica al reiniciar.
 Syncs frames to display.	Synchronise les images et l'écran.	Synchronisiert Bilder mit dem Monitor.	Sincronizza i fotogrammi con lo schermo.	Sincroniza los fotogramas con la pantalla.
-Off uses native DS frame rate.	Non: fréquence d'images de la DS.	Aus: Bildrate der DS.	No: frequenza di fotogrammi della DS.	No: fotogramas por segundo de la DS.
+Off can show torn frames.	Non: images parfois déchirées.	Aus: Bilder können zerreißen.	No: possibile tearing.	No: puede cortar la imagen.
+Display matches your screen.	Affichage: celles de votre écran.	Anzeige: wie dein Monitor.	Schermo: come il tuo schermo.	Pantalla: la de tu pantalla.
+Game speed stays the same.	La vitesse du jeu ne change pas.	Das Spieltempo bleibt gleich.	La velocità di gioco non cambia.	La velocidad del juego no cambia.
+Frame rate	Images par seconde	Bildrate	Fotogrammi al secondo	Fotogramas por segundo
 Applies to one-screen	S'applique aux menus et aux combats	Gilt für Menüs und Kämpfe	Vale per menu e lotte	Se aplica a los menús y combates
 menus and battles.	sur un écran.	auf einem Bildschirm.	su uno schermo.	en una pantalla.
 Bind a key or gamepad button.	Associer une touche ou un bouton.	Taste oder Gamepad-Knopf zuweisen.	Assegna un tasto o un pulsante.	Asignar una tecla o un botón del mando.

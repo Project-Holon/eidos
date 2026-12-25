@@ -131,6 +131,7 @@ struct EidosPlatform {
     u32 kb_tapped, pad_tapped;      /* buttons that went down since the last pump, by device: one let go again before
                                      * the pump is held for it, or the game would never see the press */
     u32 pad_word;                   /* the pads' buttons at the last pump    */
+    int between;                    /* this pump is not a tick's (eidos_platform_pump_between) */
     u32 buttons;
     u32 buttons_prev;
     u32 pad_buttons;                /* those a pad holds, and BW_PAD_* (input.h) */
@@ -150,6 +151,8 @@ struct EidosPlatform {
     float refresh_hz;    /* the window's display, 0 when not read yet      */
     int vsync_k;         /* refresh / 60 when it is a whole multiple, or 0  */
     int vsync_on;        /* what the backend was last told                  */
+    int vsync_free;      /* the field shows a picture for each refresh of a display
+                            whose rate is no multiple of the tick (boot/refresh.c) */
 
     /* audio */
     SDL_AudioStream  *audio_dev;    /* the stream bound to the device        */
@@ -1390,7 +1393,7 @@ static void pacer_vsync(EidosPlatform *p, int ff)
             eidos_bench_note("refresh_hz", hz);
         }
     }
-    want = p->gl != NULL && ff == 1 && p->vsync_k > 0
+    want = p->gl != NULL && ff == 1 && (p->vsync_k > 0 || p->vsync_free)
            && eidos_settings_get(EIDOS_OPT_VSYNC) != 0;
     if (want != p->vsync_on) {
         p->vsync_on = want;
@@ -1404,7 +1407,22 @@ static void pacer_vsync(EidosPlatform *p, int ff)
     }
 }
 
-void eidos_platform_wait_frame(EidosPlatform *p)
+static int pace_off(void)
+{
+    /* EIDOS_NOWAIT=1: no pacing at all, every frame drawn and shown,
+     * so a run's wall time is what its frames cost (a benchmark). */
+    static int nowait = -1;
+
+    if (nowait < 0) {
+        const char *v = getenv("EIDOS_NOWAIT");
+
+        nowait = v != NULL && *v != '\0' && strcmp(v, "0") != 0;
+    }
+    return nowait;
+}
+
+/* The schedule goes on by one frame: when the next one is due.  0: now. */
+static u64 pace_next(EidosPlatform *p)
 {
     u64 now;
     u64 period;
@@ -1412,28 +1430,11 @@ void eidos_platform_wait_frame(EidosPlatform *p)
     u64 rem_step;
     int ff;
 
-    if (p == NULL) {
-        return;
-    }
-    {
-        /* EIDOS_NOWAIT=1: no pacing at all, every frame drawn and shown,
-         * so a run's wall time is what its frames cost (a benchmark). */
-        static int nowait = -1;
-
-        if (nowait < 0) {
-            const char *v = getenv("EIDOS_NOWAIT");
-
-            nowait = v != NULL && *v != '\0' && strcmp(v, "0") != 0;
-        }
-        if (nowait) {
-            return;
-        }
-    }
     /* Fast forward: the period is the factor times shorter (with
      * EIDOS_FAST_FORWARD_MAX the host is always behind, so it never waits). */
     ff = eidos_platform_fast_forward(p);
     pacer_vsync(p, ff);
-    if (p->vsync_on) {
+    if (p->vsync_on && p->vsync_k > 0) {
         /* k vblanks a frame; the present's own wait keeps the phase, the
          * clock only stops a 120 Hz display from showing 120 frames.  The
          * clock runs 0.5% short so the vblank, never the clock, is the
@@ -1486,16 +1487,66 @@ void eidos_platform_wait_frame(EidosPlatform *p)
         p->late_frames++;
         p->next_ns = now;
         p->period_rem = 0;
+        return 0;
+    }
+    return p->next_ns;
+}
+
+void eidos_platform_wait_frame(EidosPlatform *p)
+{
+    if (p != NULL && !pace_off()) {
+        eidos_platform_wait_until(p, pace_next(p));
+    }
+}
+
+u64 eidos_platform_plan_frame(EidosPlatform *p, u64 frame)
+{
+    if (p == NULL || pace_off()) {
+        /* a run with no waits has the game's own clock */
+        return (u64)((double)frame * 1e9 * (double)EIDOS_DS_FRAME_CLOCKS / (double)EIDOS_DS_SYSTEM_CLOCK);
+    }
+    (void)pace_next(p);
+    return p->next_ns;
+}
+
+/* The refresh rate of the window's display, 0 when it is not known. */
+double eidos_platform_refresh_hz(EidosPlatform *p)
+{
+    if (p == NULL) {
+        return 0.0;
+    }
+    if (p->refresh_hz == 0.0f) {
+        pacer_vsync(p, eidos_platform_fast_forward(p));
+    }
+    return p->refresh_hz > 0.0f ? (double)p->refresh_hz : 0.0;
+}
+
+/* The pictures follow the display's refreshes though its rate is no multiple
+ * of the tick: true when the backend waits for them. */
+int eidos_platform_follow_refresh(EidosPlatform *p, int on)
+{
+    p->vsync_free = on;
+    return on && p->vsync_on == 1;
+}
+
+int eidos_platform_paced(EidosPlatform *p)
+{
+    return p != NULL && !pace_off();
+}
+
+void eidos_platform_wait_until(EidosPlatform *p, u64 until)
+{
+    if (p == NULL || pace_off()) {
         return;
     }
-
     for (;;) {
+        u64 now = now_ns(p);
         u64 left;
-        now = now_ns(p);
-        if (now >= p->next_ns) {
+
+        if (now >= until) {
             return;
         }
-        left = p->next_ns - now;
+        left = until - now;
         if (left > 2500000ull) {
             /* Sleep the bulk, but leave about 2 ms: SDL_Delay may overshoot
              * by the host scheduler's resolution (1 ms at best). */
@@ -2612,6 +2663,24 @@ void eidos_platform_quit(EidosPlatform *p)
  * fast forward the game steps several times for one frame shown, and a click between two of them was lost. */
 static int g_edges_seen = 1;
 
+int eidos_platform_clicked(const EidosPlatform *p)
+{
+    return p != NULL && !g_edges_seen && (p->m_pressed || p->m_rpressed || p->ui_f.pressed);
+}
+
+int eidos_platform_pump_between(EidosPlatform *p)
+{
+    int r;
+
+    if (p == NULL) {
+        return 0;
+    }
+    p->between = 1;
+    r = eidos_platform_pump(p);
+    p->between = 0;
+    return r;
+}
+
 int eidos_platform_pump(EidosPlatform *p)
 {
     SDL_Event ev;
@@ -2842,7 +2911,7 @@ int eidos_platform_pump(EidosPlatform *p)
     p->buttons_prev = p->buttons;
     p->pad_buttons = p->pad_flags = p->pad_ctl[0] = p->pad_ctl[1] = 0u;
     if (p->pad_gone) {
-        p->pad_gone = 0;
+        p->pad_gone = p->between;       /* (told at the pump the game's tick reads) */
         p->pad_flags |= BW_PAD_GONE;
     }
     if (SDL_GetTicks() < p->pad_new) {
@@ -2853,8 +2922,10 @@ int eidos_platform_pump(EidosPlatform *p)
         /* (a stick on its way back passes the values that count as pressed: only what was not held before is a press) */
         const u32 kb = read_keyboard(p) | p->kb_tapped, pd = read_pads(p) | (p->pad_tapped & ~p->pad_word);
 
-        p->kb_tapped = p->pad_tapped = 0;
-        p->pad_word = pd;
+        if (!p->between) {              /* (a press is held up to the pump whose keys the game's tick reads) */
+            p->kb_tapped = p->pad_tapped = 0;
+            p->pad_word = pd;
+        }
 
         if (p->cap_state != EIDOS_CAPTURE_NONE) {
             p->pad_flags |= BW_PAD_GONE;        /* what is held is the press being bound */
@@ -2887,7 +2958,7 @@ int eidos_platform_pump(EidosPlatform *p)
                     p->touch_keys |= p->finger[i].keys;
                 }
             }
-            p->touch_pump++;
+            p->touch_pump += !p->between;   /* (a tap's least hold is in ticks) */
             if (g_world_asked != 0) {
                 g_world_asked--;
             }

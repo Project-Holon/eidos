@@ -313,6 +313,10 @@ void eidos_platform_quit(EidosPlatform *p);
  * Escape was pressed), non-zero to keep running.
  */
 int  eidos_platform_pump(EidosPlatform *p);
+
+/* The same between two ticks of the game (engine/boot/refresh.c): a button
+ * pressed and let go stays held up to the tick's own pump. */
+int  eidos_platform_pump_between(EidosPlatform *p);
 /* The buttons currently held, as EIDOS_PAD_* bits. */
 u32  eidos_platform_buttons(const EidosPlatform *p);
 /* One device at a time (docs/input.md): the DS buttons of a pump from the
@@ -653,6 +657,17 @@ u64 eidos_frame_period_ns(void);
  * suspended laptop) is resynchronised rather than made to run the backlog.
  */
 void eidos_platform_wait_frame(EidosPlatform *p);
+
+/* The same in two steps, for a frame that shows several pictures: when the
+ * next frame is due (nanoseconds of eidos_platform_now_ns), and a wait until
+ * a time.  With EIDOS_NOWAIT the times are those of frame `frame` at the DS's
+ * rate, and nothing waits. */
+u64  eidos_platform_plan_frame(EidosPlatform *p, u64 frame);
+void eidos_platform_wait_until(EidosPlatform *p, u64 until);
+double eidos_platform_refresh_hz(EidosPlatform *p);             /* the display's rate; 0: not known */
+int  eidos_platform_follow_refresh(EidosPlatform *p, int on);   /* a picture for each refresh; true: the present waits for it */
+int  eidos_platform_paced(EidosPlatform *p);                    /* false: EIDOS_NOWAIT */
+int  eidos_platform_clicked(const EidosPlatform *p);            /* a mouse button or a finger went down, and the interface has not seen it yet */
 
 /* Fast forward: while its control is held (EIDOS_PAD_FAST: Tab and a pad's right stick click by default, bound
  * in Settings > Controls), or from one press of it to the next (the setting Controls > Fast-forward mode:

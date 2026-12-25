@@ -257,6 +257,11 @@ static int bw_vm_game_handler(void *ctx, BwModScriptCommand *cmd)
  * One command through the port's registry.  Answers the game's own
  * answer: 1 ends the frame, as the game's handler's 1 does.
  */
+/* a test's record (sdk/rate_log.c); none in a program without it */
+extern void eidos_rate_script(int vm, u32 op, u32 at) __attribute__((weak));
+extern void eidos_rate_script_wait_end(int vm) __attribute__((weak));
+extern int  eidos_rate_script_wait_fault(void) __attribute__((weak));
+
 static int bw_vm_dispatch(BwPortScriptVm *vm, u32 op)
 {
     int kind;
@@ -292,6 +297,9 @@ static int bw_vm_dispatch(BwPortScriptVm *vm, u32 op)
     memset(&view, 0, sizeof(view));
     view.opcode = (u16)op;
     view.pc = (u32)(start - bw_vm_count_origin(vm, start));
+    if (eidos_rate_script != NULL) {
+        eidos_rate_script(kind, op, view.pc);
+    }
     nargs = width;
     if (nargs > (u32)BW_MOD_SCRIPT_ARGS_MAX) {
         nargs = (u32)BW_MOD_SCRIPT_ARGS_MAX;
@@ -462,6 +470,12 @@ int VM_Control(BwPortScriptVm *vm)
         wait = vm->wait;
         if (wait != 0) {
             if (wait(vm, vm->user) == 1) {
+                if (eidos_rate_script_wait_fault != NULL && eidos_rate_script_wait_fault()) {
+                    return 1;
+                }
+                if (eidos_rate_script_wait_end != NULL) {
+                    eidos_rate_script_wait_end(bw_mod_script_vm_of(vm->params.cmd_count));
+                }
                 vm->wait = 0;
                 vm->state = 1;
             }

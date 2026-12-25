@@ -5,6 +5,7 @@
 #include "boot.h"
 #include "../access/hooks.h"
 #include "plat_g3d.h"
+#include "../../sdk/field_time.h"
 
 /* Frames passed, for the watchdog's thread (a 32-bit word: no tearing). */
 static volatile u32 g_frames_seen;
@@ -14,6 +15,11 @@ unsigned long long boot_progress(void)
     return g_frames_seen;
 }
 int  bw_mod_restart_take(u32 *flags);
+
+/* tests: the record of a field run (sdk/rate_log.h) */
+void eidos_rate_log_tick(void);
+void eidos_rate_log_present(void);
+int  eidos_rate_quit(void);
 
 /* The game's save control (weak: declared again below with the boot's
  * other game calls). */
@@ -186,12 +192,66 @@ static void debug_crash_step(BootRun *run)
     __builtin_trap();
 }
 
+/* The window shows what the last frame drew (sdk/field_time.c's pictures
+ * between two ticks use it too, refresh.c). */
+void boot_present(BootRun *run)
+{
+    run->skipped = 0;
+    run->ff_shown_ns = eidos_platform_now_ns(run->plat);
+    if (run->hi_n != 0u) {
+        eidos_platform_present_nn(run->plat, (run->stale & 1u) != 0u ? NULL : run->hi_top,
+                                  (int)run->hi_sn[0], (run->stale & 2u) != 0u ? NULL : run->hi_bottom,
+                                  (int)run->hi_sn[1]);
+    }
+}
+
+/* The pictures a test or the interface asked for: the window as just shown. */
+void boot_script_shots(BootRun *run)
+{
+    {
+        /* EIDOS_UI_SCRIPT's "shot NAME" */
+        char name[80], path[1024];
+
+        if (eidos_ui_script_shot(name, (int)sizeof name)) {
+            snprintf(path, sizeof(path), "%s/%s.bmp", g_boot_shot_dir, name);
+            if (eidos_platform_screenshot(run->plat, path) == 0) {
+                printf("eidos_boot: script shot %s (frame %llu)\n", path,
+                       (unsigned long long)eidos_frame_count(&run->loop));
+            } else {
+                fprintf(stderr, "eidos_boot: cannot write %s\n", path);
+            }
+            fflush(stdout);
+        }
+    }
+    {
+        /* the style chooser's card, when the interface asks for it (ui.h,
+         * eidos_ui_card_shot) */
+        char path[1024];
+
+        if (eidos_ui_card_shot(path, (int)sizeof path)) {
+            (void)eidos_platform_screenshot(run->plat, path);
+        }
+    }
+}
+
+void boot_shots(BootRun *run)
+{
+    boot_capture_step(run);
+    shots_step(run);
+}
+
 void boot_frame(void *user)
 {
     BootRun *run = (BootRun *)user;
     int audio_device = 0;
     int speed = 1;   /* fast forward factor (Tab), eidos_platform_fast_forward */
     u64 t_step, t_ph;
+
+    if (boot_refresh_step(run)) {
+        return;                 /* a picture between two ticks (refresh.c) */
+    }
+    run->refresh = eidos_field_refresh_tick != NULL && eidos_field_refresh_tick();
+    boot_refresh_take(run);
 
     restart_step(run);
     debug_crash_step(run);
@@ -286,6 +346,10 @@ void boot_frame(void *user)
      * are composed and the interface drawn from what it left) */
     if (!eidos_ui_script_frozen()) {
         eidos_frame_run_one(&run->loop);
+        eidos_rate_log_tick();
+    }
+    if (eidos_rate_quit()) {
+        boot_finish(0, "the test's record is complete");
     }
     eidos_prof_end(EIDOS_PROF_STEP, t_step + g_boot_render_ns);
     /* The mod layer's frame tick: the mods' own frame handlers and the
@@ -297,8 +361,9 @@ void boot_frame(void *user)
     ACC_ALWAYS(acc_frame);
     boot_discord_frame();
     g_frames_seen++;
-    boot_capture_step(run);
-    shots_step(run);
+    if (!run->refresh) {
+        boot_shots(run);
+    }
 
     if (run->plat != NULL) {
         speed = eidos_platform_fast_forward(run->plat);
@@ -309,44 +374,20 @@ void boot_frame(void *user)
          * forward (Tab) shows a frame whenever a display period has passed
          * since the last one, so the window keeps its frame rate whatever
          * speed the host reaches. */
-        if (run->ff_skip) {
+        if (run->refresh) {
+            ;       /* shown between this tick and the next (refresh.c) */
+        } else if (run->ff_skip) {
             run->skipped = 0;
         } else if (run->lag_skip
                    || (!run->must_show && eidos_platform_lag_frames(run->plat) >= 2u && run->skipped < 3u)) {
             run->skipped++;
         } else {
-            run->skipped = 0;
-            run->ff_shown_ns = eidos_platform_now_ns(run->plat);
-            if (run->hi_n != 0u) {
-                eidos_platform_present_nn(run->plat, (run->stale & 1u) != 0u ? NULL : run->hi_top,
-                                          (int)run->hi_sn[0], (run->stale & 2u) != 0u ? NULL : run->hi_bottom,
-                                          (int)run->hi_sn[1]);
-            }
+            boot_present(run);
+            eidos_rate_log_present();
         }
         eidos_prof_end(EIDOS_PROF_PRESENT, t_ph);
-        {
-            /* EIDOS_UI_SCRIPT's "shot NAME": the window as just shown */
-            char name[80], path[1024];
-
-            if (eidos_ui_script_shot(name, (int)sizeof name)) {
-                snprintf(path, sizeof(path), "%s/%s.bmp", g_boot_shot_dir, name);
-                if (eidos_platform_screenshot(run->plat, path) == 0) {
-                    printf("eidos_boot: script shot %s (frame %llu)\n", path,
-                           (unsigned long long)eidos_frame_count(&run->loop));
-                } else {
-                    fprintf(stderr, "eidos_boot: cannot write %s\n", path);
-                }
-                fflush(stdout);
-            }
-        }
-        {
-            /* the style chooser's card: the window as just shown, when the
-             * interface asks for it (ui.h, eidos_ui_card_shot) */
-            char path[1024];
-
-            if (eidos_ui_card_shot(path, (int)sizeof path)) {
-                (void)eidos_platform_screenshot(run->plat, path);
-            }
+        if (!run->refresh) {
+            boot_script_shots(run);
         }
         audio_device = eidos_platform_audio_open(run->plat);
         t_ph = eidos_prof_begin();
@@ -356,18 +397,13 @@ void boot_frame(void *user)
             boot_audio_push(run);
         }
         eidos_prof_end(EIDOS_PROF_AUDIO, t_ph);
-        t_ph = eidos_prof_begin();
-        eidos_platform_wait_frame(run->plat);
-        eidos_prof_end(EIDOS_PROF_WAIT, t_ph);
-        /* The window's events after the wait, just before the game's next
-         * step reads the keys: taken before it, a key pressed while the
-         * frame waited (most of a frame's time) reached the game a frame
-         * later. */
-        if (!eidos_platform_pump(run->plat)) {
-            boot_mp_wait_saves(run);
-            boot_finish(0, "window closed");
+        if (run->refresh) {
+            boot_refresh_plan(run);     /* the wait and the keys come with the pictures */
+        } else {
+            t_ph = eidos_prof_begin();
+            boot_refresh_wait(run);
+            eidos_prof_end(EIDOS_PROF_WAIT, t_ph);
         }
-        bw_input_publish_late();    /* without it the game reads the keys of the pump before this one */
     }
     if (!audio_device) {
         boot_audio_silent(boot_audio_frames(run), speed);

@@ -253,6 +253,19 @@ static void test_quick_press(void)
     BW_CHECK_EQ("quick: a key", eidos_platform_buttons(p), A);
     (void)eidos_platform_pump(p);
     BW_CHECK_EQ("quick: let go", eidos_platform_buttons(p), 0u);
+    /* between two ticks: held up to the tick's own pump, however many pumps there are (Frame rate on Display) */
+    send_key(1, SDL_SCANCODE_X, SDL_KMOD_NONE);
+    send_key(0, SDL_SCANCODE_X, SDL_KMOD_NONE);
+    (void)eidos_platform_pump_between(p);
+    BW_CHECK_EQ("between: a key", eidos_platform_buttons(p), A);
+    (void)eidos_platform_pump_between(p);
+    BW_CHECK_EQ("between: held on", eidos_platform_buttons(p), A);
+    (void)eidos_platform_pump(p);
+    BW_CHECK_EQ("between: the tick has it", eidos_platform_buttons(p), A);
+    (void)eidos_platform_pump_between(p);
+    BW_CHECK_EQ("between: let go", eidos_platform_buttons(p), 0u);
+    (void)eidos_platform_pump(p);
+    BW_CHECK_EQ("between: and stays so", eidos_platform_buttons(p), 0u);
     send_key(1, SDL_SCANCODE_RETURN, SDL_KMOD_LALT);
     send_key(0, SDL_SCANCODE_RETURN, SDL_KMOD_LALT);
     (void)eidos_platform_pump(p);
@@ -425,9 +438,32 @@ static void test_virtual_pad(void)
     (void)pump(p);
     BW_CHECK_EQ("T is a command at once", g_keys, 1);
 
-    /* unplugged with both held */
+    /* between two ticks (Frame rate on Display) a press the filter has not judged stays out of the game */
+    {
+        BwInputState in;
+
+        bw_input_publish_late();
+        SDL_SetJoystickVirtualButton(stick, SDL_GAMEPAD_BUTTON_DPAD_UP, true);
+        SDL_UpdateJoysticks();
+        (void)eidos_platform_pump_between(p);
+        BW_CHECK_EQ("between: the pad has it", bw_input_raw_buttons() & EIDOS_PAD_UP, EIDOS_PAD_UP);
+        bw_input_publish_refresh();
+        bw_input_current(&in);
+        BW_CHECK_EQ("between: not the game yet", in.buttons & EIDOS_PAD_UP, 0u);
+        (void)eidos_platform_pump(p);
+        bw_input_publish_late();
+        bw_input_publish_refresh();
+        bw_input_current(&in);
+        BW_CHECK_EQ("between: the tick has it", in.buttons & EIDOS_PAD_UP, EIDOS_PAD_UP);
+        SDL_SetJoystickVirtualButton(stick, SDL_GAMEPAD_BUTTON_DPAD_UP, false);
+        (void)pump(p);
+    }
+
+    /* unplugged with both held, seen first between two ticks */
     SDL_CloseJoystick(stick);
     SDL_DetachVirtualJoystick(id);
+    SDL_UpdateJoysticks();
+    (void)eidos_platform_pump_between(p);
     BW_CHECK_EQ("unplugged: nothing is held", pump(p), 0u);
     BW_CHECK_EQ("and it is told", g_flags & BW_PAD_GONE, BW_PAD_GONE);
     (void)pump(p);

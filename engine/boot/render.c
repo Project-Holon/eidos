@@ -514,14 +514,7 @@ static BootSwitch g_gpu_check;     /* EIDOS_G2D_GPU_CHECK */
 
 void boot_render(void *user, u8 *top, u8 *bottom)
 {
-    u32 unsupported[2];
-    u64 t0 = eidos_prof_begin();
     BootRun *run = (BootRun *)user;
-    const u8 *rgba3d;
-    u32 n;
-    int top_fresh;              /* run->hi_top holds a new picture (the flash watch) */
-    u32 need;                   /* the screens made this frame (boot_screens_needed) */
-    int gpu_check;              /* EIDOS_G2D_GPU_CHECK: the GPU 2D check mode */
 
     (void)top;
     (void)bottom;
@@ -535,6 +528,23 @@ void boot_render(void *user, u8 *top, u8 *bottom)
     if (run->ff_skip || run->lag_skip) {
         return;     /* fast forward, or badly behind: this frame is not shown (boot_frame) */
     }
+    if (run->refresh) {
+        return;     /* the field's pictures are made between the ticks (refresh.c) */
+    }
+    boot_render_screens(run);
+}
+
+/* The game's screens, 2D and 3D, as they stand now. */
+void boot_render_screens(BootRun *run)
+{
+    u32 unsupported[2];
+    u64 t0 = eidos_prof_begin();
+    const u8 *rgba3d;
+    u32 n;
+    int top_fresh;              /* run->hi_top holds a new picture (the flash watch) */
+    u32 need;                   /* the screens made this frame (boot_screens_needed) */
+    int gpu_check;              /* EIDOS_G2D_GPU_CHECK: the GPU 2D check mode */
+
     if (eidos_ui_quiet() && (bw_io_read32(0x04000064u) & 0x80000000u) == 0u) {
         /* the preview's cut covers the whole window: the game's screens and
          * its 3D are not drawn for it (the frame shown is the cut over the

@@ -199,6 +199,7 @@ void sui_build_rows(void)
 #endif
         sui_add_row(ROW_OPTION, EIDOS_OPT_GPU_2D, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_RENDERER, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_FRAME_RATE, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_VSYNC, 0);
         break;
     case 1:

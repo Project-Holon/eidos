@@ -353,6 +353,8 @@ static void add_zone(int zone, int px, int pz, void *matrix, void *eventWork, in
 }
 
 /* stubs/ov/patch_ov021_fieldmap.c: after each step of the field. */
+extern void eidos_field_player_was(int *x, int *z) __attribute__((weak));     /* sdk/field_time.c */
+
 void eidos_zone_people_field(void *gameSystem, void *fieldMap)
 {
     enum { ZONES = 16 };
@@ -398,6 +400,9 @@ void eidos_zone_people_field(void *gameSystem, void *fieldMap)
     }
     px = ov010_FLDMMDL_GetGridNowX(me);
     pz = ov010_FLDMMDL_GetGridNowZ(me);
+    if (eidos_field_player_was != NULL) {
+        eidos_field_player_was(&px, &pz);       /* (these people are the world's: they come and go with its updates) */
+    }
     zone = ov021_FIELDMAP_GetZoneId(fieldMap);
 
     /* the copies that are far away and off screen go, and the ones the story has taken away */

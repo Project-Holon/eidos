@@ -204,9 +204,10 @@ extern void g3d_mtx_set_view_shift(int sx);
 extern void g3d_mtx_view_scale(int *kx, int *ky);
 
 static void *g_field;                   /* the field, while it runs */
-static unsigned g_field_steps;          /* its steps so far */
+static unsigned g_field_steps;          /* its steps and pictures so far */
 
-/* The field while it runs (NULL: none), and how many steps it has taken: a count that moved since
+/* The field while it runs (NULL: none), and a count of its steps and of its pictures between two
+ * ticks (sdk/field_time.c): one that moved since
  * the last frame says the field drew that frame (sdk/field_clouds.c). */
 void *eidos_map_edges_field(unsigned *steps)
 {
@@ -217,16 +218,22 @@ void *eidos_map_edges_field(unsigned *steps)
 }
 
 /* stubs/ov/patch_ov021_fieldmap.c: after each step of the field (NULL: the field has ended). */
+void eidos_map_edges_shift(void *fieldMap);
 void eidos_map_edges_camera(void *fieldMap)
+{
+    g_field = fieldMap;
+    eidos_map_edges_shift(fieldMap);
+}
+
+/* Where the view stops, from the player's place now: also for each picture between two ticks (sdk/field_time.c). */
+void eidos_map_edges_shift(void *fieldMap)
 {
     float shift = 0.0f;
     unsigned i;
 
-    g_field = fieldMap;
     if (fieldMap != NULL) {
         g_field_steps++;
     }
-
     if (fieldMap != NULL && on() && ov021_FIELDMAP_GetMmdlSys != NULL && ov010_FLDMMDL_GetPos != NULL) {
         void *sys = ov021_FIELDMAP_GetMmdlSys(fieldMap);
         void *me = sys != NULL ? ov010_FLDMMDL_SysSearchPlayer(sys) : NULL;
