@@ -48,6 +48,7 @@
 #include "bmap_spots.h"
 #include "g2d.h"
 #include "hw3d.h"
+#include "sprite_relight.h"
 #include "kit.h"
 #include "plat_gl.h"
 #include "port.h"
@@ -2582,9 +2583,10 @@ static void fit_view(View3d *v, int x, int y, int w, int h)
  * clear hole where a view shows (gpu_hole). */
 typedef struct GpuOp {
     unsigned tex;
-    int mode, x, y, w, h, flip;     /* mode 3: a sprite faded and blended (fx, alpha) */
+    int mode, x, y, w, h, flip;     /* mode 3: faded/blended; mode 5: V4 sprite relighting */
     int clip[4];
     float fx[4], alpha;
+    const EidosSpriteRelightAsset *relight;
 } GpuOp;
 static GpuOp g_ops[1024];
 static const char *g_shot_path;     /* frame_shot: where this frame is written */
@@ -2758,6 +2760,25 @@ static void draw_sprite(const View3d *v, const u8 *rgba, int w, int h, float ax,
         o->fx[3] = (float)(fade > 16 ? 16 : fade) / 16.0f;
         o->alpha = (float)(alpha > 31 ? 31 : alpha) / 31.0f;
     }
+}
+
+static int g_relight_on = 1;        /* --relight 0|1: V4 normal-map & AO cel-shading on compatible Pokemon */
+
+static void draw_sprite_relight(const View3d *v, const Sprite *s, int species, int is_back, const float p[3],
+                                float upx, int alpha, int fade, int fade_color)
+{
+    const EidosSpriteRelightAsset *rl = (g_relight_on && fade == 0 && alpha >= 31)
+                                        ? eidos_relight_find_by_species(species, is_back) : NULL;
+    if (rl != NULL) {
+        draw_sprite(v, rl->asm_albedo, rl->asm_w, rl->asm_h, (float)rl->asm_w * 0.5f, (float)rl->asm_h, p, upx,
+                    alpha, 0, 0);
+        if (g_nops > 0) {
+            g_ops[g_nops - 1].mode = 5;
+            g_ops[g_nops - 1].relight = rl;
+        }
+        return;
+    }
+    draw_sprite(v, s->rgba, s->w, s->h, (float)s->w * 0.5f, (float)s->h, p, upx, alpha, fade, fade_color);
 }
 
 /* A picture standing at p (its bottom centre) through the view, `bh` battle
@@ -3046,8 +3067,14 @@ static void draw_battle_view(int i)
             draw_sprite(v, tf->rgba, tf->w, tf->h, tf->ax, tf->ay, p[far], upx, fx_alpha[far], fx_fade[far],
                         fx_color[far]);
         } else if (sp[far]->h > 0) {
-            draw_sprite(v, sp[far]->rgba, sp[far]->w, sp[far]->h, (float)sp[far]->w * 0.5f, (float)sp[far]->h, p[far],
-                        upx, fx_alpha[far], fx_fade[far], fx_color[far]);
+            if (kind[far] == 0 && (sp[far] == &A.foe || sp[far] == &A.own)) {
+                int is_own = (sp[far] == &A.own);
+                draw_sprite_relight(v, sp[far], A.species[is_own ? 1 : 0], is_own, p[far], upx,
+                                    fx_alpha[far], fx_fade[far], fx_color[far]);
+            } else {
+                draw_sprite(v, sp[far]->rgba, sp[far]->w, sp[far]->h, (float)sp[far]->w * 0.5f, (float)sp[far]->h, p[far],
+                            upx, fx_alpha[far], fx_fade[far], fx_color[far]);
+            }
         }
         /* the map standing in front of this one, before the nearer ones
          * (the game's second backdrop pass, plat_gl3d.c) */
@@ -4674,13 +4701,19 @@ static void gpu_flush(const char *shot)
     for (i = 0; i < g_nops; i++) {
         const GpuOp *o = &g_ops[i];
 
-        if (o->mode == 3) {
+        if (o->mode == 5 && o->relight != NULL) {
+            EidosRelightParams rp;
+            unsigned nrm = sprite_tex(o->relight->asm_nrm_ao, o->relight->asm_w, o->relight->asm_h);
+            eidos_relight_fill_preset(eidos_relight_mode_from_hour(k_hours[A.hour]), o->relight->l_cal, &rp);
+            eidos_gl_view_draw_relight(A.gl, o->tex, nrm, o->x, o->y, o->w, o->h, o->clip,
+                                       rp.ldyn, rp.lcal, rp.light, rp.shadow, rp.deep, rp.rim);
+        } else if (o->mode == 3) {
             eidos_gl_view_draw_fx(A.gl, o->tex, o->x, o->y, o->w, o->h, o->clip, o->fx, o->alpha);
         } else if (o->mode == 4) {
             /* the map in front of a Pokemon: its see-through pieces (a shadow strip, a water sheet) blended over
              * the sprite queued right before it, as the game's second pass lays them over its own sprite (shown
              * opaque they were solid bars of the piece's colour) */
-            const GpuOp *sp = i > 0 && (g_ops[i - 1].mode == 1 || g_ops[i - 1].mode == 3) ? &g_ops[i - 1] : NULL;
+            const GpuOp *sp = i > 0 && (g_ops[i - 1].mode == 1 || g_ops[i - 1].mode == 3 || g_ops[i - 1].mode == 5) ? &g_ops[i - 1] : NULL;
 
             eidos_gl_view_draw_front(A.gl, o->tex, o->x, o->y, o->w, o->h, o->clip, sp != NULL ? sp->tex : 0u,
                                      sp != NULL ? sp->x : 0, sp != NULL ? sp->y : 0, sp != NULL ? sp->w : 0, sp != NULL ? sp->h : 0);
@@ -5909,6 +5942,14 @@ int main(int argc, char **argv)
             check_floors = 2;
         } else if (strcmp(argv[i], "--check-auto") == 0 && i + 1 < argc) {
             check_auto = argv[++i];
+        } else if (strcmp(argv[i], "--foe") == 0 && i + 1 < argc) {
+            A.species[0] = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--own") == 0 && i + 1 < argc) {
+            A.species[1] = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--hour") == 0 && i + 1 < argc) {
+            A.hour = atoi(argv[++i]) & 3;
+        } else if (strcmp(argv[i], "--relight") == 0 && i + 1 < argc) {
+            g_relight_on = atoi(argv[++i]) != 0;
         } else {
             usage();
             return 2;
@@ -5979,16 +6020,15 @@ int main(int argc, char **argv)
     SDL_StartTextInput(A.win);
     A.zoom = 10.0f;
     A.follow = 1;
-    A.hour = 1;
-    A.species[0] = SPECIES_FOE;
-    A.species[1] = SPECIES_OWN;
+    if (A.species[0] <= 0) A.species[0] = SPECIES_FOE;
+    if (A.species[1] <= 0) A.species[1] = SPECIES_OWN;
     A.tr_foe_id = -2;
     A.tr_own_gender = -2;
     A.tr_ally_id = -2;
     A.an_foe.key = A.an_own.key = -1;
     A.gender = -1;
-    sprite_load(&A.foe, SPECIES_FOE, 0);
-    sprite_load(&A.own, SPECIES_OWN, 1);
+    sprite_load(&A.foe, A.species[0], 0);
+    sprite_load(&A.own, A.species[1], 1);
     for (i = 0; i < 4; i++) {
         float ww = 0.0f, wh = 0.0f;
         unsigned char *px = NULL;

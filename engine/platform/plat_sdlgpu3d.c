@@ -38,11 +38,10 @@
 #endif
 #include "bmap.h"
 #include "bmap_mips.h"
-#ifdef EIDOS_PS4
 #include "settings.h"
-#endif
 #include "bmap_place.h"
 #include "g3d.h"
+#include "sprite_relight.h"
 #include "hw3d.h"
 #include "plat_g3d.h"
 #include "prof.h"
@@ -78,6 +77,13 @@ typedef struct G3dUniforms {
     float cap[4];       /* a texture read from the display capture: its first texel's place in the capture (x, y),
                            the horizontal factor (G3dSnapshot.cap_sx), 1 to read it from the wide picture */
     float capmap[4];    /* a capture pixel to the wide picture's coordinates (SdlGpu.wide_map) */
+    int rl_flags[4];    /* x: 1 when V4 sprite relighting is active */
+    float rl_ldyn[4];
+    float rl_lcal[4];
+    float rl_light[4];
+    float rl_shadow[4];
+    float rl_deep[4];
+    float rl_rim[4];
 } G3dUniforms;
 
 typedef struct EdgeUniforms {
@@ -1126,7 +1132,7 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
             to.w = snap->tex[i].w;
             to.h = snap->tex[i].h;
             to.d = 1;
-            SDL_UploadToGPUTexture(cp, &from, &to, false);
+            SDL_UploadToGPUTexture(cp, &from, &to, true);
             any = 1;
         }
         free(where);
@@ -1137,13 +1143,175 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
     return 0;
 }
 
+#define RL_SG_TEX_CACHE 16u
+#define RL_SG_CONTENT_CACHE 64u
+typedef struct RlSgTexSlot {
+    SDL_GPUDevice *dev;
+    const EidosSpriteRelightAsset *asset;
+    SDL_GPUTexture *alb_tex;
+    SDL_GPUTexture *nrm_tex;
+} RlSgTexSlot;
+typedef struct RlSgContentSlot {
+    SDL_GPUDevice *dev;
+    u64 content;
+    int checked;
+    const EidosSpriteRelightAsset *asset;
+} RlSgContentSlot;
+static RlSgTexSlot g_rl_sg_tex[RL_SG_TEX_CACHE];
+static u32 g_rl_sg_tex_next = 0;
+static RlSgContentSlot g_rl_sg_content[RL_SG_CONTENT_CACHE];
+static u32 g_rl_sg_content_next = 0;
+
+static void rl_sg_free(SDL_GPUDevice *dev)
+{
+    u32 i;
+    for (i = 0; i < RL_SG_TEX_CACHE; i++) {
+        if (g_rl_sg_tex[i].alb_tex != NULL && (dev == NULL || g_rl_sg_tex[i].dev == dev)) {
+            SDL_ReleaseGPUTexture(g_rl_sg_tex[i].dev, g_rl_sg_tex[i].alb_tex);
+        }
+        if (g_rl_sg_tex[i].nrm_tex != NULL && (dev == NULL || g_rl_sg_tex[i].dev == dev)) {
+            SDL_ReleaseGPUTexture(g_rl_sg_tex[i].dev, g_rl_sg_tex[i].nrm_tex);
+        }
+    }
+    memset(g_rl_sg_tex, 0, sizeof g_rl_sg_tex);
+    memset(g_rl_sg_content, 0, sizeof g_rl_sg_content);
+    g_rl_sg_tex_next = 0;
+    g_rl_sg_content_next = 0;
+}
+
+static void rl_sg_upload_one(SdlGpu *s, SDL_GPUCopyPass *cp, SDL_GPUTexture *tex,
+                             const u8 *rgba, int w, int h)
+{
+    SDL_GPUTransferBufferCreateInfo ti;
+    SDL_GPUTransferBuffer *tb;
+    void *dst;
+    SDL_GPUTextureTransferInfo from;
+    SDL_GPUTextureRegion to;
+    Uint32 bytes = (Uint32)(w * h * 4);
+
+    memset(&ti, 0, sizeof ti);
+    ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    ti.size = bytes;
+    tb = SDL_CreateGPUTransferBuffer(s->dev, &ti);
+    if (tb == NULL) {
+        return;
+    }
+    dst = SDL_MapGPUTransferBuffer(s->dev, tb, false);
+    if (dst != NULL) {
+        memcpy(dst, rgba, bytes);
+        SDL_UnmapGPUTransferBuffer(s->dev, tb);
+        memset(&from, 0, sizeof from);
+        memset(&to, 0, sizeof to);
+        from.transfer_buffer = tb;
+        from.pixels_per_row = (Uint32)w;
+        from.rows_per_layer = (Uint32)h;
+        to.texture = tex;
+        to.w = (Uint32)w;
+        to.h = (Uint32)h;
+        to.d = 1;
+        SDL_UploadToGPUTexture(cp, &from, &to, false);
+    }
+    SDL_ReleaseGPUTransferBuffer(s->dev, tb);
+}
+
+static void rl_sg_prepare_frame(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *snap)
+{
+    unsigned i;
+    if (eidos_settings_get(EIDOS_OPT_SPRITE_RELIGHT) == 0) {
+        return;
+    }
+    for (i = 0; i < snap->n_tex; i++) {
+        const G3dSnapTex *t = &snap->tex[i];
+        u32 k;
+        RlSgContentSlot *cslot = NULL;
+        const EidosSpriteRelightAsset *asset;
+        int tex_found = 0;
+        RlSgTexSlot *tslot;
+
+        if (t->cap || t->w != 256u || t->h != 128u || t->rgba == NULL || t->content == 0u) {
+            continue;
+        }
+        for (k = 0; k < RL_SG_CONTENT_CACHE; k++) {
+            if (g_rl_sg_content[k].checked && g_rl_sg_content[k].dev == s->dev &&
+                g_rl_sg_content[k].content == t->content) {
+                cslot = &g_rl_sg_content[k];
+                break;
+            }
+        }
+        if (cslot == NULL) {
+            cslot = &g_rl_sg_content[g_rl_sg_content_next++ % RL_SG_CONTENT_CACHE];
+            cslot->dev = s->dev;
+            cslot->content = t->content;
+            cslot->checked = 1;
+            cslot->asset = eidos_relight_find_by_atlas(t->rgba, t->w, t->h);
+        }
+        asset = cslot->asset;
+        if (asset == NULL || asset->atlas_albedo == NULL || asset->atlas_nrm_ao == NULL) {
+            continue;
+        }
+        for (k = 0; k < RL_SG_TEX_CACHE; k++) {
+            if (g_rl_sg_tex[k].dev == s->dev && g_rl_sg_tex[k].asset == asset &&
+                g_rl_sg_tex[k].alb_tex != NULL && g_rl_sg_tex[k].nrm_tex != NULL) {
+                tex_found = 1;
+                break;
+            }
+        }
+        if (tex_found) {
+            continue;
+        }
+        tslot = &g_rl_sg_tex[g_rl_sg_tex_next++ % RL_SG_TEX_CACHE];
+        if (tslot->alb_tex != NULL) { SDL_ReleaseGPUTexture(tslot->dev, tslot->alb_tex); tslot->alb_tex = NULL; }
+        if (tslot->nrm_tex != NULL) { SDL_ReleaseGPUTexture(tslot->dev, tslot->nrm_tex); tslot->nrm_tex = NULL; }
+        tslot->dev = s->dev;
+        tslot->asset = asset;
+        tslot->alb_tex = sg_texture(s, SG_RGBA, (int)asset->atlas_w, (int)asset->atlas_h, 1, 0);
+        tslot->nrm_tex = sg_texture(s, SG_RGBA, (int)asset->atlas_w, (int)asset->atlas_h, 1, 0);
+        if (tslot->alb_tex != NULL && tslot->nrm_tex != NULL) {
+            rl_sg_upload_one(s, cp, tslot->alb_tex, asset->atlas_albedo,
+                             (int)asset->atlas_w, (int)asset->atlas_h);
+            rl_sg_upload_one(s, cp, tslot->nrm_tex, asset->atlas_nrm_ao,
+                             (int)asset->atlas_w, (int)asset->atlas_h);
+        } else {
+            if (tslot->alb_tex != NULL) { SDL_ReleaseGPUTexture(s->dev, tslot->alb_tex); tslot->alb_tex = NULL; }
+            if (tslot->nrm_tex != NULL) { SDL_ReleaseGPUTexture(s->dev, tslot->nrm_tex); tslot->nrm_tex = NULL; }
+            tslot->asset = NULL;
+        }
+    }
+}
+
+static const RlSgTexSlot *rl_sg_lookup(const SdlGpu *s, const G3dSnapTex *t)
+{
+    u32 k;
+    const EidosSpriteRelightAsset *asset = NULL;
+    if (t == NULL || t->w != 256u || t->h != 128u || t->content == 0u) {
+        return NULL;
+    }
+    for (k = 0; k < RL_SG_CONTENT_CACHE; k++) {
+        if (g_rl_sg_content[k].checked && g_rl_sg_content[k].dev == s->dev &&
+            g_rl_sg_content[k].content == t->content) {
+            asset = g_rl_sg_content[k].asset;
+            break;
+        }
+    }
+    if (asset == NULL) {
+        return NULL;
+    }
+    for (k = 0; k < RL_SG_TEX_CACHE; k++) {
+        if (g_rl_sg_tex[k].dev == s->dev && g_rl_sg_tex[k].asset == asset &&
+            g_rl_sg_tex[k].alb_tex != NULL && g_rl_sg_tex[k].nrm_tex != NULL) {
+            return &g_rl_sg_tex[k];
+        }
+    }
+    return NULL;
+}
+
 static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
                      const G3dSnapshot *snap, const GpuRun *d, unsigned first, unsigned verts,
                      G3dUniforms *u, Uint32 own)
 {
     Uint8 xid = (Uint8)(0x40 | d->id);
     int uid = 0x80 | (d->fog ? 0x40 : 0) | d->id;
-    SDL_GPUTextureSamplerBinding tb[2];
+    SDL_GPUTextureSamplerBinding tb[4];
     Uint32 deq = (d->deq ? PKG_DEQ : 0u) | own;     /* (own: PKG_OWN or 0, the same for the whole frame) */
     int capon = 0;
 
@@ -1187,10 +1355,35 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
         u->a[2] = 0;
     }
     u->cap[3] = capon ? 1.0f : 0.0f;
+    u->rl_flags[0] = 0;
     tb[0].sampler = s->nearest;
     tb[1].texture = capon ? s->wide : g_dummy;
     tb[1].sampler = s->linear;
-    SDL_BindGPUFragmentSamplers(pass, 0, tb, 2);
+    tb[2].texture = g_dummy;
+    tb[2].sampler = s->nearest;
+    tb[3].texture = g_dummy;
+    tb[3].sampler = s->nearest;
+    if (u->a[2] == 1 && !capon && eidos_settings_get(EIDOS_OPT_SPRITE_RELIGHT) != 0) {
+        const RlSgTexSlot *rl = rl_sg_lookup(s, &snap->tex[d->slot]);
+        if (rl != NULL) {
+            EidosRelightParams rp;
+            int rl_ov = eidos_settings_get(EIDOS_OPT_SPRITE_RELIGHT_TIME);
+            int rl_mode = (rl_ov >= 1 && rl_ov <= 3)
+                ? (rl_ov - 1)
+                : eidos_relight_mode_from_sun(&snap->sun);
+            eidos_relight_fill_preset(rl_mode, rl->asset->l_cal, &rp);
+            tb[2].texture = rl->alb_tex;
+            tb[3].texture = rl->nrm_tex;
+            memcpy(u->rl_ldyn, rp.ldyn, sizeof u->rl_ldyn);
+            memcpy(u->rl_lcal, rp.lcal, sizeof u->rl_lcal);
+            memcpy(u->rl_light, rp.light, sizeof u->rl_light);
+            memcpy(u->rl_shadow, rp.shadow, sizeof u->rl_shadow);
+            memcpy(u->rl_deep, rp.deep, sizeof u->rl_deep);
+            memcpy(u->rl_rim, rp.rim, sizeof u->rl_rim);
+            u->rl_flags[0] = 1;
+        }
+    }
+    SDL_BindGPUFragmentSamplers(pass, 0, tb, 4);
     if (d->two_pass) {
         /* an opaque polygon whose texture has partly transparent texels:
          * the opaque texels write depth and the ID, the translucent ones
@@ -1246,6 +1439,7 @@ static void post_pass(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *f, SDL_GPUGrap
     ct.texture = f->color2;
     ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
     ct.store_op = SDL_GPU_STOREOP_STORE;
+    ct.cycle = true;
     pass = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
     if (pass == NULL) {
         return;
@@ -1332,6 +1526,7 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         SDL_EndGPUCopyPass(cp);
         return SG_FAIL();
     }
+    rl_sg_prepare_frame(s, cp, snap);
     gpu_slow("3D textures sent", &t_slow_v);
     if (nv > 0 && buf_reserve(s, &s->vbuf, SDL_GPU_BUFFERUSAGE_VERTEX,
                               (Uint32)(nv * FLOATS_PER_VERTEX * sizeof(float))) == 0) {
@@ -1386,8 +1581,11 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
     ct[2].clear_color.r = cdepth;
     for (i = 0; i < 3; i++) {
         ct[i].load_op = SDL_GPU_LOADOP_CLEAR;
-        ct[i].store_op = SDL_GPU_STOREOP_STORE;
+        ct[i].cycle = true;
     }
+    ct[0].store_op = SDL_GPU_STOREOP_STORE;
+    ct[1].store_op = (edges || fog) ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
+    ct[2].store_op = (edges || fog) ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
     memset(&dt, 0, sizeof dt);
     dt.texture = fb->ds;
     dt.clear_depth = cdepth;
@@ -1396,6 +1594,7 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
     dt.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
     dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
     dt.clear_stencil = 0;
+    dt.cycle = true;
     {
         unsigned long long t_slow = bw_clock_ns();
 
@@ -1514,6 +1713,7 @@ static int aa_off(const G3dSnapshot *snap)
 int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const G3dSnapshot *snap, int w, int h)
 {
     SgFb *fb = &s->fb[fbi];
+    int rc;
 
     /* (a capture texture is drawn from the wide picture of the field: the
      * effects over a capture may widen themselves, g3d_hw_wide_capture) */
@@ -1544,31 +1744,37 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const G3dSnapshot
                     SDL_GetError());
             aa_fail_w = w;
             aa_fail_h = h;
-            return render_into(s, cmd, fb, snap, w, h);
+            rc = render_into(s, cmd, fb, snap, w, h);
+        } else if (fb_resize(s, fb, w, h) != 0) {
+            rc = SG_FAIL();
+        } else {
+            memset(&bi, 0, sizeof bi);
+            bi.source.texture = s->fb[2].color;
+            bi.source.w = (Uint32)(w * 2);
+            bi.source.h = (Uint32)(h * 2);
+            bi.destination.texture = fb->color;
+            bi.destination.w = (Uint32)w;
+            bi.destination.h = (Uint32)h;
+            bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
+            bi.filter = SDL_GPU_FILTER_LINEAR;
+            bi.cycle = true;
+            SDL_BlitGPUTexture(cmd, &bi);
+            rc = 0;
         }
-        if (fb_resize(s, fb, w, h) != 0) {
-            return SG_FAIL();
-        }
-        memset(&bi, 0, sizeof bi);
-        bi.source.texture = s->fb[2].color;
-        bi.source.w = (Uint32)(w * 2);
-        bi.source.h = (Uint32)(h * 2);
-        bi.destination.texture = fb->color;
-        bi.destination.w = (Uint32)w;
-        bi.destination.h = (Uint32)h;
-        bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
-        bi.filter = SDL_GPU_FILTER_LINEAR;
-        SDL_BlitGPUTexture(cmd, &bi);
-        return 0;
+    } else {
+        rc = render_into(s, cmd, fb, snap, w, h);
     }
-    return render_into(s, cmd, fb, snap, w, h);
+    return rc;
 }
 
 int sg3d_render3d(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
 {
-    Uint64 t_acq = bw_clock_ns();
-    SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    unsigned long long t_acq;
+    SDL_GPUCommandBuffer *cmd;
     int rc;
+
+    t_acq = bw_clock_ns();
+    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
 
     gpu_slow("3D command buffer acquired (a wait for the GPU)", &t_acq);
     if (cmd == NULL) {
@@ -1831,6 +2037,7 @@ void sg3d_destroy(SdlGpu *s)
         free(b);
         s->bdrop = NULL;
     }
+    rl_sg_free(s->dev);
     if (g_dummy != NULL) {
         SDL_ReleaseGPUTexture(s->dev, g_dummy);
         g_dummy = NULL;

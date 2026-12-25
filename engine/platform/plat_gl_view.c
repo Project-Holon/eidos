@@ -40,12 +40,54 @@ static const char *k_fs_view =
     "uniform vec4 mrect;\n"
     "uniform float winh;\n"
     "uniform int strict;\n"
+    "uniform vec4 rl_ldyn;\n"
+    "uniform vec4 rl_lcal;\n"
+    "uniform vec4 rl_light;\n"
+    "uniform vec4 rl_shadow;\n"
+    "uniform vec4 rl_deep;\n"
+    "uniform vec4 rl_rim;\n"
     "in vec2 uv;\n"
     "out vec4 color;\n"
     "void main() {\n"
     "    vec4 c = texture(tex, uv);\n"
     "    if (mode == 2) { color = c; return; }\n"
     "    if (c.a <= 0.0) discard;\n"
+    "    if (mode == 5) {\n"
+    "        vec4 nrm_ao = texture(mask, uv);\n"
+    "        int mc = int(nrm_ao.a * 255.0 + 0.5);\n"
+    "        if (mc >= 220) { color = vec4(c.rgb, 1.0); return; }\n"
+    "        if (mc >= 144) { color = vec4(c.rgb * mix(vec3(1.0), rl_light.rgb, 0.35), 1.0); return; }\n"
+    "        float luma = dot(c.rgb, vec3(0.299, 0.587, 0.114));\n"
+    "        if (luma < 0.14) { color = vec4(c.rgb * mix(vec3(1.0), rl_light.rgb, 0.25), 1.0); return; }\n"
+    "        vec2 nxy = nrm_ao.rg * 2.0 - 1.0;\n"
+    "        float nz = sqrt(max(0.0, 1.0 - dot(nxy, nxy)));\n"
+    "        vec3 N = normalize(vec3(nxy, nz));\n"
+    "        float ao = nrm_ao.b;\n"
+    "        float w_match = rl_ldyn.w;\n"
+    "        float ao_w = rl_lcal.w;\n"
+    "        float s_hyb = w_match * dot(N, rl_lcal.xyz) + (1.0 - w_match) * dot(N, rl_ldyn.xyz);\n"
+    "        float shade = s_hyb * ((1.0 - ao_w) + ao_w * ao);\n"
+    "        vec3 l_eff = normalize(w_match * rl_lcal.xyz + (1.0 - w_match) * rl_ldyn.xyz);\n"
+    "        float t_mid = 0.02 + 0.76 * l_eff.z;\n"
+    "        float t_deep = max(0.06, t_mid - 0.25);\n"
+    "        float t_catch = min(0.93, t_mid + 0.22);\n"
+    "        vec3 tint = shade >= t_mid ? (rl_light.rgb * rl_light.w)\n"
+    "                  : (shade >= t_deep ? rl_shadow.rgb : rl_deep.rgb);\n"
+    "        if (mc >= 80 && shade >= t_catch) { tint *= 1.08; }\n"
+    "        vec3 res = c.rgb * tint;\n"
+    "        if (rl_rim.w > 0.001) {\n"
+    "            ivec2 tsz = textureSize(tex, 0);\n"
+    "            ivec2 tc = clamp(ivec2(floor(uv * vec2(tsz))), ivec2(0), tsz - ivec2(1));\n"
+    "            bool sil = (tc.x < 2 || tc.y < 2 || tc.x >= tsz.x - 2 || tc.y >= tsz.y - 2)\n"
+    "                || texelFetch(tex, tc + ivec2(2, 0), 0).a <= 0.0\n"
+    "                || texelFetch(tex, tc - ivec2(2, 0), 0).a <= 0.0\n"
+    "                || texelFetch(tex, tc + ivec2(0, 2), 0).a <= 0.0\n"
+    "                || texelFetch(tex, tc - ivec2(0, 2), 0).a <= 0.0;\n"
+    "            if (sil) { res = mix(res, res * rl_rim.rgb + rl_rim.rgb * 0.18, rl_rim.w); }\n"
+    "        }\n"
+    "        color = vec4(clamp(res, 0.0, 1.0), 1.0);\n"
+    "        return;\n"
+    "    }\n"
     "    if (mode == 4) {\n"
     "        /* (strict: the opaque pixels too only on the sprite's own pixels, as the game lays the map over a\n"
     "           sprite only where the sprite is; BMAP_FRONT_SPRITE_ONLY=0: over the sprite's whole box) */\n"
@@ -64,6 +106,7 @@ static const char *k_fs_view =
 typedef struct GlView {
     GLuint prog, vao;
     GLint u_rect, u_uvr, u_tex, u_mode, u_fx, u_alpha, u_mask, u_mrect, u_winh, u_strict;
+    GLint u_rl_ldyn, u_rl_lcal, u_rl_light, u_rl_shadow, u_rl_deep, u_rl_rim;
     int win_w, win_h;
     int failed;
 } GlView;
@@ -92,6 +135,12 @@ static int view_init(EidosGl *g)
     v->u_mrect = g->glGetUniformLocation(v->prog, "mrect");
     v->u_winh = g->glGetUniformLocation(v->prog, "winh");
     v->u_strict = g->glGetUniformLocation(v->prog, "strict");
+    v->u_rl_ldyn = g->glGetUniformLocation(v->prog, "rl_ldyn");
+    v->u_rl_lcal = g->glGetUniformLocation(v->prog, "rl_lcal");
+    v->u_rl_light = g->glGetUniformLocation(v->prog, "rl_light");
+    v->u_rl_shadow = g->glGetUniformLocation(v->prog, "rl_shadow");
+    v->u_rl_deep = g->glGetUniformLocation(v->prog, "rl_deep");
+    v->u_rl_rim = g->glGetUniformLocation(v->prog, "rl_rim");
     eidos_gl_quad_vao(g, &v->vao);
     return 0;
 }
@@ -180,6 +229,22 @@ void eidos_gl_view_begin(EidosGl *g, int win_w, int win_h, unsigned rgb)
 static float g_fx[4], g_alpha = 1.0f;
 static unsigned g_mask_tex;         /* mode 4: the sprite's picture, 0 none */
 static float g_mrect[4];            /* ... and its rectangle of the window (x0 y0 x1 y1, top down) */
+static float g_rl_ldyn[4], g_rl_lcal[4], g_rl_light[4], g_rl_shadow[4], g_rl_deep[4], g_rl_rim[4];
+
+void eidos_gl_view_draw_relight(EidosGl *g, unsigned alb_tex, unsigned nrm_tex, int x, int y, int w, int h,
+                                const int *clip, const float ldyn[4], const float lcal[4], const float light[4],
+                                const float shadow[4], const float deep[4], const float rim[4])
+{
+    memcpy(g_rl_ldyn, ldyn, sizeof g_rl_ldyn);
+    memcpy(g_rl_lcal, lcal, sizeof g_rl_lcal);
+    memcpy(g_rl_light, light, sizeof g_rl_light);
+    memcpy(g_rl_shadow, shadow, sizeof g_rl_shadow);
+    memcpy(g_rl_deep, deep, sizeof g_rl_deep);
+    memcpy(g_rl_rim, rim, sizeof g_rl_rim);
+    g_mask_tex = nrm_tex;
+    eidos_gl_view_draw(g, alb_tex, 5, x, y, w, h, 0, clip);
+    g_mask_tex = 0;
+}
 
 void eidos_gl_view_draw_front(EidosGl *g, unsigned tex, int x, int y, int w, int h, const int *clip, unsigned sprite_tex,
                               int sx, int sy, int sw, int sh)
@@ -242,6 +307,17 @@ void eidos_gl_view_draw(EidosGl *g, unsigned tex, int mode, int x, int y, int w,
     if (mode == 3) {
         g->glUniform4f(v->u_fx, g_fx[0], g_fx[1], g_fx[2], g_fx[3]);
         g->glUniform1f(v->u_alpha, g_alpha);
+    }
+    if (mode == 5) {
+        g->glUniform4fv(v->u_rl_ldyn, 1, g_rl_ldyn);
+        g->glUniform4fv(v->u_rl_lcal, 1, g_rl_lcal);
+        g->glUniform4fv(v->u_rl_light, 1, g_rl_light);
+        g->glUniform4fv(v->u_rl_shadow, 1, g_rl_shadow);
+        g->glUniform4fv(v->u_rl_deep, 1, g_rl_deep);
+        g->glUniform4fv(v->u_rl_rim, 1, g_rl_rim);
+        g->glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, (GLuint)(g_mask_tex != 0 ? g_mask_tex : tex));
+        g->glUniform1i(v->u_mask, 1);
     }
     if (mode == 4) {
         g->glUniform4f(v->u_mrect, g_mrect[0], g_mrect[1], g_mrect[2], g_mrect[3]);

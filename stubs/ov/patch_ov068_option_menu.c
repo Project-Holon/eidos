@@ -282,6 +282,11 @@ extern int eidos_settings_commit(void);
 #define OPT_FAST_MODE           22
 #define OPT_FAST_SPEED          23
 #define OPT_FAST_SOUND          24
+#ifdef EIDOS_PS4
+#define OPT_SPRITE_RELIGHT      31
+#else
+#define OPT_SPRITE_RELIGHT      29
+#endif
 
 /* ------------------------------------------------------------------ */
 /* The pages                                                           */
@@ -366,6 +371,9 @@ static const PortRow k_extras_rows[] = {
       0, 2, 1, 0, 0 },
     { "BATTLE BACKDROP", "Overworld map or original\nbattle backgrounds.",
       OPT_BATTLE_BACKDROP, ROW_CHOICE, 2, { "REAL MAP", "ORIGINAL", 0 }, { 0, 1, 0 },
+      0, 0, 0, 0, 0 },
+    { "SPRITE RELIGHT", "Dynamic normal-map and AO cel-shading\non remastered Pokemon sprites.",
+      OPT_SPRITE_RELIGHT, ROW_CHOICE, 2, { "ON", "OFF", 0 }, { 1, 0, 0 },
       0, 0, 0, 0, 0 },
 };
 

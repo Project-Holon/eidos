@@ -85,6 +85,8 @@ static const OptRow k_extras[] = {
       EIDOS_OPT_UI_THEME, OPT_CHOICE, 3, { "KOSMOS", "PLASMA", "HARMONIA" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
     { "BATTLE BACKDROP", "Overworld map or original\nbattle backgrounds.",
       EIDOS_OPT_BATTLE_BACKDROP, OPT_CHOICE, 2, { "REAL MAP", "ORIGINAL", 0 }, { 0, 1, 0 }, 0, 0, 0, 0, 0, 0 },
+    { "SPRITE RELIGHT", "Dynamic normal-map and AO cel-shading\non remastered Pokemon sprites.",
+      EIDOS_OPT_SPRITE_RELIGHT, OPT_CHOICE, 2, { "ON", "OFF", 0 }, { 1, 0, 0 }, 0, 0, 0, 0, 0, 0 },
 };
 
 static const char *const k_page_name[PAGE_COUNT] = { "GAME", "DISPLAY", "CONTROLS", "SOUND", "EXTRAS" };

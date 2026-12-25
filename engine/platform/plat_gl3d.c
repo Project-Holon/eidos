@@ -60,6 +60,8 @@
 #include "bmap_place.h"
 #include "g3d.h"
 #include "hw3d.h"
+#include "settings.h"
+#include "sprite_relight.h"
 #include "plat_g3d.h"
 #include "plat_sun.h"
 #include "prof.h"
@@ -236,6 +238,15 @@ static const char *k_fs3 =
     "uniform vec2 u_capoff;\n"
     "uniform vec4 u_capmap;\n"
     "uniform float u_capsx;\n"
+    "uniform int u_rl_on;\n"
+    "uniform sampler2D u_rl_alb;\n"
+    "uniform sampler2D u_rl_nrm;\n"
+    "uniform vec4 u_rl_ldyn;\n"
+    "uniform vec4 u_rl_lcal;\n"
+    "uniform vec4 u_rl_light;\n"
+    "uniform vec4 u_rl_shadow;\n"
+    "uniform vec4 u_rl_deep;\n"
+    "uniform vec4 u_rl_rim;\n"
     "#ifdef SUN\n"
     "in vec4 v_sun;\n"
     "in vec2 v_map;\n"
@@ -304,6 +315,42 @@ static const char *k_fs3 =
     "            int x = wrapc(int(floor(st.x / 16.0)), u_texsize.x, u_wrap.x, u_wrap.z);\n"
     "            int y = wrapc(int(floor(st.y / 16.0)), u_texsize.y, u_wrap.y, u_wrap.w);\n"
     "            tc = ivec4(texelFetch(u_texture, ivec2(x, y), 0) * 255.0 + 0.5);\n"
+    "            if (u_rl_on == 1 && tc.a > 0) {\n"
+    "                vec3 alb = texelFetch(u_rl_alb, ivec2(x, y), 0).rgb;\n"
+    "                vec4 nrm_ao = texelFetch(u_rl_nrm, ivec2(x, y), 0);\n"
+    "                int mc = int(nrm_ao.a * 255.0 + 0.5);\n"
+    "                vec3 lit_rgb;\n"
+    "                float luma = dot(alb, vec3(0.299, 0.587, 0.114));\n"
+    "                if (mc >= 220) {\n"
+    "                    lit_rgb = alb;\n"
+    "                } else if (mc >= 144) {\n"
+    "                    lit_rgb = alb * mix(vec3(1.0), u_rl_light.rgb, 0.35);\n"
+    "                } else if ((mc >= 32 && mc < 80) || luma < 0.14) {\n"
+    "                    lit_rgb = alb * mix(vec3(1.0), u_rl_light.rgb, 0.25);\n"
+    "                } else {\n"
+    "                    vec2 nxy = nrm_ao.rg * 2.0 - 1.0;\n"
+    "                    float nz = sqrt(max(0.0, 1.0 - dot(nxy, nxy)));\n"
+    "                    vec3 N = normalize(vec3(nxy, nz));\n"
+    "                    float ao = nrm_ao.b;\n"
+    "                    float w_m = u_rl_ldyn.w;\n"
+    "                    float ao_w = u_rl_lcal.w;\n"
+    "                    float s_hyb = w_m * dot(N, u_rl_lcal.xyz) + (1.0 - w_m) * dot(N, u_rl_ldyn.xyz);\n"
+    "                    float shade = s_hyb * ((1.0 - ao_w) + ao_w * ao);\n"
+    "                    vec3 l_eff = normalize(w_m * u_rl_lcal.xyz + (1.0 - w_m) * u_rl_ldyn.xyz);\n"
+    "                    float t_mid = 0.02 + 0.76 * l_eff.z;\n"
+    "                    float t_deep = max(0.06, t_mid - 0.25);\n"
+    "                    float t_catch = min(0.93, t_mid + 0.22);\n"
+    "                    vec3 tint = shade >= t_mid ? (u_rl_light.rgb * u_rl_light.w)\n"
+    "                              : (shade >= t_deep ? u_rl_shadow.rgb : u_rl_deep.rgb);\n"
+    "                    if (mc >= 80 && shade >= t_catch) { tint *= 1.08; }\n"
+    "                    lit_rgb = alb * tint;\n"
+    "                    if (u_rl_rim.w > 0.001) {\n"
+    "                        float rim_f = smoothstep(0.55, 0.20, nz) * max(0.0, dot(N, u_rl_ldyn.xyz));\n"
+    "                        if (rim_f > 0.01) { lit_rgb = mix(lit_rgb, lit_rgb * u_rl_rim.rgb + u_rl_rim.rgb * 0.18, u_rl_rim.w * rim_f); }\n"
+    "                    }\n"
+    "                }\n"
+    "                tc.rgb = clamp(ivec3(lit_rgb * 255.0 + 0.5), ivec3(0), ivec3(255));\n"
+    "            }\n"
     "        }\n"
     "        if (u_mode == 1) {\n"
     "            int ta = tc.a >> 3;\n"
@@ -2233,6 +2280,15 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int what)
     X(u_capoff, "u_capoff") \
     X(u_capmap, "u_capmap") \
     X(u_capsx, "u_capsx") \
+    X(u_rl_on, "u_rl_on") \
+    X(u_rl_alb, "u_rl_alb") \
+    X(u_rl_nrm, "u_rl_nrm") \
+    X(u_rl_ldyn, "u_rl_ldyn") \
+    X(u_rl_lcal, "u_rl_lcal") \
+    X(u_rl_light, "u_rl_light") \
+    X(u_rl_shadow, "u_rl_shadow") \
+    X(u_rl_deep, "u_rl_deep") \
+    X(u_rl_rim, "u_rl_rim") \
     X(u_sunmap, "u_sunmap") \
     X(u_sunwho, "u_sunwho") \
     X(u_shade, "u_shade") \
@@ -3052,6 +3108,8 @@ int eidos_gl3d_init(EidosGl *g)
 #endif
 }
 
+static void rl_gl_free(void);
+
 void eidos_gl3d_destroy(EidosGl *g)
 {
     unsigned i;
@@ -3111,6 +3169,7 @@ void eidos_gl3d_destroy(EidosGl *g)
     backdrop_destroy(g);
 #if !defined(__vita__)
     sun_free(g);
+    rl_gl_free();
 #endif
     g3d_hw_gpu_features(0u);
     for (i = 0; i < g->n_gtex; i++) {
@@ -3398,7 +3457,7 @@ static int msaa_target(EidosGl *g, GlFb *f, int w, int h)
 /* What the runs of one pass last sent (draw_run): a value that stays is not
  * sent again.  -1: not sent yet in this pass. */
 typedef struct RunSent {
-    GLint mode, toon, a5, front, back, tex3, tw, th, wrap, id, cap;
+    GLint mode, toon, a5, front, back, tex3, tw, th, wrap, id, cap, rl_on;
     GLint stencil;      /* the stencil function: 0 always, else the reference of "not equal" */
     float zo;           /* u_zover (-1: not sent) */
     float zref;
@@ -3406,10 +3465,98 @@ typedef struct RunSent {
     GLint cmask;        /* colour mask of target 1 */
 } RunSent;
 
+#define RL_GL_TEX_CACHE 16u
+#define RL_GL_CONTENT_CACHE 64u
+typedef struct RlGlTexSlot {
+    const EidosSpriteRelightAsset *asset;
+    GLuint alb_tex, nrm_tex;
+} RlGlTexSlot;
+typedef struct RlGlContentSlot {
+    u64 content;
+    int checked;
+    const EidosSpriteRelightAsset *asset;
+} RlGlContentSlot;
+static RlGlTexSlot g_rl_tex[RL_GL_TEX_CACHE];
+static u32 g_rl_tex_next = 0;
+static RlGlContentSlot g_rl_content[RL_GL_CONTENT_CACHE];
+static u32 g_rl_content_next = 0;
+
+static void rl_gl_free(void)
+{
+    u32 i;
+    for (i = 0; i < RL_GL_TEX_CACHE; i++) {
+        if (g_rl_tex[i].alb_tex != 0u) {
+            glDeleteTextures(1, &g_rl_tex[i].alb_tex);
+        }
+        if (g_rl_tex[i].nrm_tex != 0u) {
+            glDeleteTextures(1, &g_rl_tex[i].nrm_tex);
+        }
+    }
+    memset(g_rl_tex, 0, sizeof g_rl_tex);
+    memset(g_rl_content, 0, sizeof g_rl_content);
+    g_rl_tex_next = 0;
+    g_rl_content_next = 0;
+}
+
+static GLuint rl_upload_tex(const u8 *rgba, int w, int h)
+{
+    GLuint t = 0;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    return t;
+}
+
+static const RlGlTexSlot *rl_lookup_tex(const G3dSnapTex *t)
+{
+    u32 i;
+    RlGlContentSlot *cslot = NULL;
+    const EidosSpriteRelightAsset *asset;
+    RlGlTexSlot *tslot;
+
+    if (t == NULL || t->w != 256u || t->h != 128u || t->rgba == NULL || t->content == 0u) {
+        return NULL;
+    }
+    for (i = 0; i < RL_GL_CONTENT_CACHE; i++) {
+        if (g_rl_content[i].checked && g_rl_content[i].content == t->content) {
+            cslot = &g_rl_content[i];
+            break;
+        }
+    }
+    if (cslot == NULL) {
+        cslot = &g_rl_content[g_rl_content_next++ % RL_GL_CONTENT_CACHE];
+        cslot->content = t->content;
+        cslot->checked = 1;
+        cslot->asset = eidos_relight_find_by_atlas(t->rgba, t->w, t->h);
+    }
+    asset = cslot->asset;
+    if (asset == NULL || asset->atlas_albedo == NULL || asset->atlas_nrm_ao == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < RL_GL_TEX_CACHE; i++) {
+        if (g_rl_tex[i].asset == asset && g_rl_tex[i].alb_tex != 0u && g_rl_tex[i].nrm_tex != 0u) {
+            return &g_rl_tex[i];
+        }
+    }
+    tslot = &g_rl_tex[g_rl_tex_next++ % RL_GL_TEX_CACHE];
+    if (tslot->alb_tex != 0u) { glDeleteTextures(1, &tslot->alb_tex); tslot->alb_tex = 0u; }
+    if (tslot->nrm_tex != 0u) { glDeleteTextures(1, &tslot->nrm_tex); tslot->nrm_tex = 0u; }
+    tslot->asset = asset;
+    tslot->alb_tex = rl_upload_tex(asset->atlas_albedo, (int)asset->atlas_w, (int)asset->atlas_h);
+    tslot->nrm_tex = rl_upload_tex(asset->atlas_nrm_ao, (int)asset->atlas_w, (int)asset->atlas_h);
+    return tslot;
+}
+
 static void run_sent_reset(RunSent *st)
 {
     st->mode = st->toon = st->a5 = st->front = st->back = st->tex3 = st->tw = st->th = st->wrap = st->id = -1;
     st->cap = -1;
+    st->rl_on = -1;
     st->stencil = -1;
     st->cmask = -1;
     st->zo = -1.0f;
@@ -3508,6 +3655,38 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const GpuRun *d,
             if (capon) {
                 g->glUniform2f(g->u_capoff, (GLfloat)t->cap_x, (GLfloat)t->cap_y);
             }
+#if !defined(__vita__)
+            if (!capon && g->u_rl_on >= 0 && eidos_settings_get(EIDOS_OPT_SPRITE_RELIGHT) != 0) {
+                const RlGlTexSlot *rl = rl_lookup_tex(t);
+                if (rl != NULL) {
+                    EidosRelightParams rp;
+                    int rl_ov = eidos_settings_get(EIDOS_OPT_SPRITE_RELIGHT_TIME);
+                    int rl_mode = (rl_ov >= 1 && rl_ov <= 3)
+                        ? (rl_ov - 1)
+                        : eidos_relight_mode_from_sun(&s->sun);
+                    eidos_relight_fill_preset(rl_mode, rl->asset->l_cal, &rp);
+                    g->glActiveTexture(GL_TEXTURE13);
+                    glBindTexture(GL_TEXTURE_2D, rl->alb_tex);
+                    g->glUniform1i(g->u_rl_alb, 13);
+                    g->glActiveTexture(GL_TEXTURE14);
+                    glBindTexture(GL_TEXTURE_2D, rl->nrm_tex);
+                    g->glUniform1i(g->u_rl_nrm, 14);
+                    g->glActiveTexture(GL_TEXTURE0);
+                    glBindTexture(GL_TEXTURE_2D, g->gtex[d->slot]);
+                    g->glUniform4fv(g->u_rl_ldyn, 1, rp.ldyn);
+                    g->glUniform4fv(g->u_rl_lcal, 1, rp.lcal);
+                    g->glUniform4fv(g->u_rl_light, 1, rp.light);
+                    g->glUniform4fv(g->u_rl_shadow, 1, rp.shadow);
+                    g->glUniform4fv(g->u_rl_deep, 1, rp.deep);
+                    g->glUniform4fv(g->u_rl_rim, 1, rp.rim);
+                    RUN_UNIFORM(rl_on, g->u_rl_on, 1);
+                } else {
+                    RUN_UNIFORM(rl_on, g->u_rl_on, 0);
+                }
+            } else if (g->u_rl_on >= 0) {
+                RUN_UNIFORM(rl_on, g->u_rl_on, 0);
+            }
+#endif
         }
         /* (the Vita's shader takes the two as floats, plat_gl3d_es2.h) */
         if (st->tw != tw || st->th != th) {
@@ -3532,6 +3711,11 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const GpuRun *d,
     } else {
         RUN_UNIFORM(tex3, g->u_tex3, 0);
         RUN_UNIFORM(cap, g->u_cap, 0);
+#if !defined(__vita__)
+        if (g->u_rl_on >= 0) {
+            RUN_UNIFORM(rl_on, g->u_rl_on, 0);
+        }
+#endif
     }
 #if defined(__vita__)
     (void)uid;              /* no polygon ID target */

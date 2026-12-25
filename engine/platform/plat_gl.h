@@ -113,6 +113,10 @@ void eidos_gl_view_draw(EidosGl *gl, unsigned tex, int mode, int x, int y, int w
  * way to fade[0..2] and blended at `alpha` (0..1). */
 void eidos_gl_view_draw_fx(EidosGl *gl, unsigned tex, int x, int y, int w, int h, const int *clip,
                            const float fade[4], float alpha);
+/* Draw a remastered Pokemon sprite with V4 hybrid normal-map & AO cel-shading (mode 5). */
+void eidos_gl_view_draw_relight(EidosGl *gl, unsigned alb_tex, unsigned nrm_tex, int x, int y, int w, int h,
+                                const int *clip, const float ldyn[4], const float lcal[4], const float light[4],
+                                const float shadow[4], const float deep[4], const float rim[4]);
 /* A kept 3D picture laid over the sprite just drawn (the map standing in front of a Pokemon): its opaque pixels
  * shown as mode 0; its see-through ones blended, and only where the sprite (its texture and its rectangle of the
  * window) has a pixel.  sprite_tex 0: no sprite, the opaque pixels alone. */

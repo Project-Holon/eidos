@@ -57,6 +57,7 @@ static const char *const k_pad_icons[] = {
 static const char *const k_fast_modes[] = { "hold", "toggle" };
 static const char *const k_fast_speeds[] = { "2x", "3x", "4x", "max" };
 static const char *const k_fast_sounds[] = { "normal", "sped up" };
+static const char *const k_relight_time[] = { "auto", "day", "sunset", "night" };
 static const char *const k_touch_bars[] = { "normal", "large" };
 static const char *const k_game_speeds[] = { "slow", "mid", "fast" };
 static const char *const k_game_onoff[] = { "on", "off" };
@@ -135,6 +136,10 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
 #endif
     { "Extras", "ev_iv_summary", "EV / IV summary", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       1, k_offon, "", 0, NULL },
+    { "Extras", "sprite_relight", "Sprite relighting", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      1, k_offon, "", 0, NULL },
+    { "Extras", "sprite_relight_time", "Sprite lighting", EIDOS_OPTKIND_CHOICE, 0, 3, 1,
+      0, k_relight_time, "", 0, NULL },
     { "Controls", "touch_bars", "Touch bar size", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_touch_bars, "", 0, NULL },
     /* (shown on the Network tab; [network] in the file is the relay's own) */
@@ -166,11 +171,21 @@ int eidos_settings_option_is_game(int id)
 _Static_assert(EIDOS_OPT_TRANSITIONS == 16, "sdk/field_fade.c's OPT_TRANSITIONS");
 _Static_assert(EIDOS_OPT_SHADOWS == 27 && EIDOS_SHADOWS_SHARP == 1 && EIDOS_SHADOWS_ORIGINAL == 2,
                "sdk/field_sun.c's OPT_SHADOWS and its values");
+#ifdef EIDOS_PS4
+_Static_assert(EIDOS_OPT_SPRITE_RELIGHT_TIME == 32, "sdk/field_sun.c's OPT_SPRITE_RELIGHT_TIME");
+#else
+_Static_assert(EIDOS_OPT_SPRITE_RELIGHT_TIME == 30, "sdk/field_sun.c's OPT_SPRITE_RELIGHT_TIME");
+#endif
 /* stubs/ov/patch_ov068_option_menu.c (the game's Options screen) names its options by number too */
 _Static_assert(EIDOS_OPT_DISPLAY_MODE == 0 && EIDOS_OPT_DISPLAY_PIXEL_SCALE == 1 && EIDOS_OPT_DISPLAY_RESOLUTION == 2
                && EIDOS_OPT_LAYOUT_ARRANGEMENT == 6 && EIDOS_OPT_LAYOUT_SWAP == 7 && EIDOS_OPT_SOUND_VOLUME == 9
                && EIDOS_OPT_EXTRAS_INSTANT_TEXT == 10 && EIDOS_OPT_BATTLE_BACKDROP == 11 && EIDOS_OPT_UI_THEME == 20
-               && EIDOS_OPT_FAST_MODE == 22 && EIDOS_OPT_FAST_SPEED == 23 && EIDOS_OPT_FAST_SOUND == 24,
+               && EIDOS_OPT_FAST_MODE == 22 && EIDOS_OPT_FAST_SPEED == 23 && EIDOS_OPT_FAST_SOUND == 24
+#ifdef EIDOS_PS4
+               && EIDOS_OPT_SPRITE_RELIGHT == 31,
+#else
+               && EIDOS_OPT_SPRITE_RELIGHT == 29,
+#endif
                "patch_ov068_option_menu.c's OPT_ numbers");
 
 static const EidosButtonInfo k_buttons[NBTN] = {

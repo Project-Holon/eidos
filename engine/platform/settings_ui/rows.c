@@ -226,6 +226,10 @@ void sui_build_rows(void)
     case TAB_EXTRAS:
         sui_add_row(ROW_OPTION, EIDOS_OPT_EXTRAS_INSTANT_TEXT, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_TRANSITIONS, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_SPRITE_RELIGHT, 0);
+        if (eidos_settings_get(EIDOS_OPT_SPRITE_RELIGHT) != 0) {
+            sui_add_row(ROW_OPTION, EIDOS_OPT_SPRITE_RELIGHT_TIME, 0);
+        }
         if (eidos_settings_get(EIDOS_OPT_LAYOUT_ARRANGEMENT) == EIDOS_LAYOUT_ONE) {
             /* the battle backdrop is the one-screen layout's own */
             sui_add_row(ROW_OPTION, EIDOS_OPT_BATTLE_BACKDROP, 0);

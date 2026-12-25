@@ -40,6 +40,11 @@ VSOut vs_main(VSIn i)
 // the wide picture of the field, for a texture read from the display capture
 [[vk::combinedImageSampler]] Texture2D<float4> captex : register(t1, space2);
 [[vk::combinedImageSampler]] SamplerState capsmp : register(s1, space2);
+// V4 sprite relighting textures (de-shaded albedo & packed normal/AO/mat)
+[[vk::combinedImageSampler]] Texture2D<float4> rl_alb : register(t2, space2);
+[[vk::combinedImageSampler]] SamplerState rl_alb_smp : register(s2, space2);
+[[vk::combinedImageSampler]] Texture2D<float4> rl_nrm : register(t3, space2);
+[[vk::combinedImageSampler]] SamplerState rl_nrm_smp : register(s3, space2);
 
 cbuffer FragmentUniforms : register(b0, space3)
 {
@@ -55,6 +60,13 @@ cbuffer FragmentUniforms : register(b0, space3)
                     // z the horizontal factor, w 1 to read it from the wide picture (a texel past the
                     // capture's edges is the window's side)
     float4 capmap;  // a capture pixel to the wide picture: xy + p * zw
+    int4 rl_flags;  // x: 1 when V4 sprite relighting is active
+    float4 rl_ldyn; // xyz = L_dyn (unit), w = w_match
+    float4 rl_lcal; // xyz = L_cal (unit), w = ao_weight
+    float4 rl_light;// rgb = lit tint,     w = brightness
+    float4 rl_shadow;// rgb = mid shadow,  w = flame_strength
+    float4 rl_deep; // rgb = deep shadow
+    float4 rl_rim;  // rgb = rim tint,     w = rim_strength
 };
 
 struct FSOut
@@ -119,6 +131,42 @@ FSOut fs_main(VSOut i, bool front : SV_IsFrontFace)
             int x = wrapc(int(floor(i.st.x / 16.0)), b.x, wrap.x, wrap.z);
             int y = wrapc(int(floor(i.st.y / 16.0)), b.y, wrap.y, wrap.w);
             tc = int4(tex.Load(int3(x, y, 0)) * 255.0 + 0.5);
+            if (rl_flags.x == 1 && tc.a > 0) {
+                float3 alb = rl_alb.Load(int3(x, y, 0)).rgb;
+                float4 nrm_ao = rl_nrm.Load(int3(x, y, 0));
+                int mc = int(nrm_ao.a * 255.0 + 0.5);
+                float3 lit_rgb;
+                float luma = dot(alb, float3(0.299, 0.587, 0.114));
+                if (mc >= 220) {
+                    lit_rgb = alb;
+                } else if (mc >= 144) {
+                    lit_rgb = alb * lerp(float3(1.0, 1.0, 1.0), rl_light.rgb, 0.35);
+                } else if ((mc >= 32 && mc < 80) || luma < 0.14) {
+                    lit_rgb = alb * lerp(float3(1.0, 1.0, 1.0), rl_light.rgb, 0.25);
+                } else {
+                    float2 nxy = nrm_ao.rg * 2.0 - 1.0;
+                    float nz = sqrt(max(0.0, 1.0 - dot(nxy, nxy)));
+                    float3 N = normalize(float3(nxy, nz));
+                    float ao = nrm_ao.b;
+                    float w_m = rl_ldyn.w;
+                    float ao_w = rl_lcal.w;
+                    float s_hyb = w_m * dot(N, rl_lcal.xyz) + (1.0 - w_m) * dot(N, rl_ldyn.xyz);
+                    float shade = s_hyb * ((1.0 - ao_w) + ao_w * ao);
+                    float3 l_eff = normalize(w_m * rl_lcal.xyz + (1.0 - w_m) * rl_ldyn.xyz);
+                    float t_mid = 0.02 + 0.76 * l_eff.z;
+                    float t_deep = max(0.06, t_mid - 0.25);
+                    float t_catch = min(0.93, t_mid + 0.22);
+                    float3 tint = shade >= t_mid ? (rl_light.rgb * rl_light.w)
+                                : (shade >= t_deep ? rl_shadow.rgb : rl_deep.rgb);
+                    if (mc >= 80 && shade >= t_catch) { tint *= 1.08; }
+                    lit_rgb = alb * tint;
+                    if (rl_rim.w > 0.001) {
+                        float rim_f = smoothstep(0.55, 0.20, nz) * max(0.0, dot(N, rl_ldyn.xyz));
+                        if (rim_f > 0.01) { lit_rgb = lerp(lit_rgb, lit_rgb * rl_rim.rgb + rl_rim.rgb * 0.18, rl_rim.w * rim_f); }
+                    }
+                }
+                tc.rgb = clamp(int3(lit_rgb * 255.0 + 0.5), int3(0, 0, 0), int3(255, 255, 255));
+            }
         }
         if (a.x == 1) {
             int ta = tc.a >> 3;
