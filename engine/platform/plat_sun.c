@@ -842,7 +842,6 @@ typedef struct {
     V3 place;
     float drop;                         /* how much lower the ground under it is drawn */
     float cx, cy, ux, uy;               /* its place on the screen, and a unit there */
-    float left, right_;                 /* how far it goes */
 } Stand;
 
 static void corner(const Stand *t, const G3dVertex *q, float *x, float *y)
@@ -965,29 +964,6 @@ static void stand_up(SunFrame *f, Stand stand[G3D_BACKDROP_SPRITES], const G3dSn
             if (ray.y < 0.0f) {
                 t->place = add(t->place, mul(ray, t->drop / -ray.y));
             }
-        }
-    }
-    for (i = 0; i < s->n_polys; i++) {
-        const G3dPoly *p = &s->polys[i];
-        const int of = p->count == 3u || p->count == 4u ? bd_sprite_of(b, p) : -1;
-
-        float left = 0.0f, right_ = 0.0f;
-
-        /* a part shrunk to nothing is not there: the game keeps a closed eyelid so, far off the picture, until it shuts */
-        for (j = 0; of >= 0 && stand[of].on && gpu_poly_drawn(p) && j < p->count; j++) {
-            const G3dVertex *q = &s->verts[s->idx[p->first + j]];
-            float x, y;
-
-            if (q->w <= 0) {
-                break;
-            }
-            corner(&stand[of], q, &x, &y);
-            left = j == 0u ? x : fminf(left, x);
-            right_ = j == 0u ? x : fmaxf(right_, x);
-        }
-        if (j == p->count && right_ > left) {
-            stand[of].left = fminf(stand[of].left, left);
-            stand[of].right_ = fmaxf(stand[of].right_, right_);
         }
     }
 }
@@ -1164,7 +1140,6 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
         memset(look, 0, sizeof look);
         if (of >= 0 && stand[of].on) {
             const Stand *t = &stand[of];
-            const float ahead = 0.5f * (t->right_ - t->left) + 2.0f;
 
             take = 1.0f;
             for (j = 0; j < p->count; j++) {
@@ -1178,7 +1153,7 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
                 corner(t, q, &x, &y);
                 up = fmaxf(y, 0.0f);
                 at[j] = add(add(t->place, over), add(mul(laid.across, x), mul(laid.up, y)));
-                look[j] = add(add(t->place, mul(flat, ahead)), v3(0.0f, up, 0.0f));
+                look[j] = add(t->place, v3(0.0f, up, 0.0f));     /* the map's shade where it stands (its own is not in there) */
                 in_view(&l[0], look[j], uv[j]);
             }
             if (take > 0.0f && gpu_poly_drawn(p) && add_cast(f, s, i, &l[0], at) != 0) {
@@ -1197,9 +1172,9 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
         static unsigned frames;
 
         for (i = 0; frames % 60u == 0u && i < b->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
-            fprintf(stderr, "sun: battle sprite %u %s at %.2f %.2f %.2f, its slot %.2f, the ground %.2f units lower; %.1f wide\n", i,
+            fprintf(stderr, "sun: battle sprite %u %s at %.2f %.2f %.2f, its slot %.2f, the ground %.2f units lower\n", i,
                     stand[i].on ? "stands" : "is left out", (double)b->poke[i][0], (double)b->poke[i][1], (double)b->poke[i][2],
-                    (double)b->rest[i], (double)stand[i].drop, (double)(stand[i].right_ - stand[i].left));
+                    (double)b->rest[i], (double)stand[i].drop);
         }
         frames++;
     }
