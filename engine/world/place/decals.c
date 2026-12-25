@@ -19,6 +19,10 @@
  * DECAL_MAX_H below it (the highest such: an icon lies on its button's top,
  * not on the floor under the button). */
 
+/* The wind: pale streaks that run over the ground and go out again, a sheet 3 units over it.  It moves, and is laid all the
+ * same, on whatever is under it: seen from the side it ran through the air, before trees and Pokemon. */
+static const char *const k_wind_names[] = { "ue_grass01" };
+
 static int key_cmp(const void *a, const void *b)
 {
     const long long *x = (const long long *)a, *y = (const long long *)b;
@@ -201,7 +205,7 @@ static int decal_target(const Lay *l, unsigned t, float *best_out, int *water)
      * appear on land; on a water tile (the game's own terrain of the tile) there is no grass, and what the map
      * holds a little over the water (floating leaves, lily pads) is laid on the water like any other picture on
      * its surface: it hung in the air over a pond with wild Pokemon, and lay on the water of a pond without */
-    if (bmap_tile_encounter(s, cx, cz) && (bmap_tile(s, cx, cz) != BMAP_TILE_WATER || getenv("BMAP_NO_WATER_LAY") != NULL)) {
+    if (l->textured[t] != 3 && bmap_tile_encounter(s, cx, cz) && (bmap_tile(s, cx, cz) != BMAP_TILE_WATER || getenv("BMAP_NO_WATER_LAY") != NULL)) {
         return 0;
     }
     if (on_upright(l, t)) {
@@ -265,7 +269,7 @@ static void look_at_draws(Lay *l, const unsigned char *grass, unsigned ngrass)
             memset(&l->wsheet[t], 1, n);        /* (the map's water as it draws it: a see-through, moving sheet) */
         }
         if (d->tex >= 0 && !d->translucent && !gr) {
-            kind = still ? 1 : own ? 2 : 0;     /* (2: what floats on a pond) */
+            kind = still ? 1 : NAMED(s, d, k_wind_names) ? 3 : own ? 2 : 0;     /* (2: what floats on a pond) */
         }
         if (kind != 0) {
             memset(&l->textured[t], kind, n);

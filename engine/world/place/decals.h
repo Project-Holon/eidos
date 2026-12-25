@@ -54,7 +54,8 @@ typedef struct {
     BmapScene *s;
     unsigned ntri;
     unsigned char *level;               /* by triangle: it lies level */
-    unsigned char *textured;            /* 1: a picture that may be laid; 2: a moving one, only onto a water sheet */
+    unsigned char *textured;            /* 1: a picture that may be laid; 2: a moving one, only onto a water sheet; 3: the wind,
+                                         * onto any ground */
     unsigned char *wsheet;              /* it is of a water sheet */
     unsigned char *cutc;                /* it wears a cut-out picture */
     long long *keys;                    /* the corners of walls and slopes, sorted */

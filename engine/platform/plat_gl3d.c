@@ -654,7 +654,7 @@ static const char *k_fsb =
     "uniform vec4 u_ballends;\n"
     "uniform vec4 u_ballhow;\n"
     "uniform float u_fade;\n"               /* what is left of a painted shadow */
-    "uniform int u_sort;\n"                 /* 1 grass, 2 a picture with holes */
+    "uniform int u_sort;\n"                 /* 1 grass, 2 a picture with holes, 3 loose grass */
     "vec4 v_sun, s_unit;\n"
     "vec3 s_mapx, s_mapz;\n"
     "vec2 v_map;\n"
@@ -673,14 +673,15 @@ static const char *k_fsb =
     "    float ln = length(n), take = 1.0;\n"
     "    n = ln > 0.0 ? n / ln : vec3(0.0, 1.0, 0.0);\n"
     "    if (dot(n, u_eye - v_pos) < 0.0) { n = -n; }\n"
-    "    bool level = u_sort != 1 && n.y > 0.9;\n"
-    "    if (!level && u_sort != 1) { take = u_sort == 2 ? 0.0 : clamp((dot(n, u_way.xyz) - 0.10) / 0.15, 0.0, 1.0); }\n"
+    "    bool grass = u_sort == 1 || u_sort == 3, level = !grass && n.y > 0.9;\n"
+    "    if (!level && !grass) { take = u_sort == 2 ? 0.0 : clamp((dot(n, u_way.xyz) - 0.10) / 0.15, 0.0, 1.0); }\n"
     "    for (s_box = 0; s_box < 2; s_box++) {\n"
     "        vec3 c = sun_box(vec4(v_pos, 1.0));\n"
     "        if (min(min(c.x, 1.0 - c.x), min(c.y, 1.0 - c.y)) > 0.05) { break; }\n"
     "    }\n"
-    "    vec3 off = u_way.xyz * u_way.w * (u_sort == 1 ? 2.0 : 1.0);\n"  /* (grass casts from a unit higher: k_fcast) */
-    "    if (!level && u_sort != 1) { off += n * 1.5 * u_way.w; }\n"
+    "    vec3 off = u_way.xyz * u_way.w * (u_sort == 1 ? 2.0 : u_sort == 3 ? 14.0 : 1.0);\n"  /* (grass casts from a unit higher: k_fcast;
+                                                      * the blades of a loose tuft do not shade each other) */
+    "    if (!level && !grass) { off += n * 1.5 * u_way.w; }\n"
     "    if (s_box == 2) { off *= 3.0; }\n"  /* (its texels are that much wider) */
     "    v_sun = vec4(sun_box(vec4(v_pos + off, 1.0)), take + (level ? 2.0 : 0.0));\n"
     "    v_sun.z = min(v_sun.z, 0.9999);\n"
@@ -1695,10 +1696,10 @@ static void front_depth_clear(BdView *v)
 static int backdrop_light(EidosGl *g, const G3dBackdrop *b);
 static void sun_sort(EidosGl *g, int sort);
 
-/* How a draw is shaded: 1 grass, 2 a picture with holes, 0 all else. */
+/* How a draw is shaded: 1 grass, 3 loose grass, 2 a picture with holes, 0 all else. */
 static int sun_sort_of(const BmapDraw *d)
 {
-    return d->grass || d->leafy ? 1 : d->holes || d->billboard ? 2 : 0;
+    return d->tall > 0.0f ? 3 : d->grass || d->leafy ? 1 : d->holes || d->billboard ? 2 : 0;
 }
 #endif
 
@@ -2342,7 +2343,8 @@ static const char *k_fsun =
  * A battle's map as the light sees it: the scene's own vertices, once, and again only when the light has moved or the
  * scene is another.  A level surface casts from a little lower, as in plat_sun.c, but not a leaf of the grass: the
  * lowest lie almost on the ground, which would hide them, so they cast from a little higher; a picture that turns to the
- * camera is turned to the light.
+ * camera is turned to the light.  The shadow of a tuft of loose grass, flat as a Pokemon, goes by the same
+ * rule as a Pokemon's (plat_sun.c lay): never shorter than it is tall, and turned by the light but never to a line.
  */
 static const char *k_vcast =
     "#version 330 core\n"
@@ -2353,11 +2355,21 @@ static const char *k_vcast =
     "uniform vec4 u_way;\n"
     "uniform vec3 u_pivot;\n"
     "uniform int u_bb;\n"
+    "uniform vec2 u_foot;\n"           /* BmapDraw.foot, tall */
+    "uniform vec2 u_east;\n"           /* the map's east in the battle: the way a tuft is wide */
     "out vec2 v_st;\n"
     "out float v_tag;\n"
     "out vec3 v_pos;\n"
     "void main() {\n"
     "    vec4 p = vec4(a_pos, 1.0);\n"
+    "    if (u_foot.y > 0.0) {\n"      /* (leaned so that its shadow lies where the rule wants it) */
+    "        vec2 along = u_way.xz / max(u_way.y, 0.01), off = -along / max(length(along), 0.001), north = vec2(u_east.y, -u_east.x);\n"
+    "        float turn = 0.49 * dot(off, u_east);\n"     /* (LAID_TURN) */
+    "        vec2 lies = u_east * sin(turn) + north * (dot(off, north) < 0.0 ? -cos(turn) : cos(turn));\n"
+    "        p.xz += (lies * max(length(along), 1.0) + along) * max(u_foot.x - a_st.y, 0.0) * u_foot.y;\n"
+    "        p.xyz += u_way.xyz * u_way.w * 1.5;\n"     /* (a place on the ground looks from a unit up its ray, k_fsb off: the
+                                                      * foot of a blade was under that and had no shadow) */
+    "    }\n"
     "    if (u_bb > 0) {\n"
     "        vec3 z = normalize(vec3(u_way.x, 0.0, u_way.z)), o = a_pos - u_pivot;\n"
     "        p.xyz = u_pivot + vec3(z.z, 0.0, -z.x) * o.x + vec3(0.0, o.y, 0.0) + z * o.z + u_way.xyz * u_way.w;\n"
@@ -2413,7 +2425,7 @@ static struct {
     /* a battle on the real map: */
     int battle;                         /* the frame is one, with a light */
     GLuint cast;                        /* what draws the map's casters, */
-    struct { GLint box, way, pivot, bb, tex, texture, clr, nclr, unit, leaf; } uc;
+    struct { GLint box, way, pivot, bb, tex, texture, clr, nclr, unit, leaf, foot, east; } uc;
     SunPicture near_, far_;             /* ... into the near box's, and the other two boxes' (side by side) */
     SunPicture own;                     /* the Pokemon and trainers alone, in the near box */
     int tried;
@@ -2463,7 +2475,7 @@ static int sun_battle_init(EidosGl *g)
     }
 #define AT(field, name) g_sun.uc.field = g->glGetUniformLocation(g_sun.cast, name)
     AT(box, "u_box"); AT(way, "u_way"); AT(pivot, "u_pivot"); AT(bb, "u_bb"); AT(tex, "u_tex"); AT(texture, "u_texture");
-    AT(clr, "u_clr"); AT(nclr, "u_nclr"); AT(unit, "u_unit"); AT(leaf, "u_leaf");
+    AT(clr, "u_clr"); AT(nclr, "u_nclr"); AT(unit, "u_unit"); AT(leaf, "u_leaf"); AT(foot, "u_foot"); AT(east, "u_east");
 #undef AT
 #define AT(field, name) g_sun.um.field = g->glGetUniformLocation(g_bd.prog_sun, name)
     AT(sunmap, "u_sunmap"); AT(farmap, "u_farmap"); AT(box, "u_box");
@@ -2608,8 +2620,10 @@ static void sun_cast_map(EidosGl *g, const BmapScene *sc, const SunCast *c, cons
 {
     unsigned i;
     int bb = -1, tex = -1, leaf = -1;
+    float foot[2] = { -1.0f, -1.0f };
     GLuint bound = 0;
 
+    g->glUniform2f(g_sun.uc.east, cosf(sc->place_a), sinf(sc->place_a));
     g->glUniform4fv(g_sun.uc.box, 3, &box->row[0][0]);
     g->glUniform4fv(g_sun.uc.unit, 1, box->unit);
     g->glUniform4f(g_sun.uc.way, c->dir[0], c->dir[1], c->dir[2], scale);
@@ -2637,6 +2651,11 @@ static void sun_cast_map(EidosGl *g, const BmapScene *sc, const SunCast *c, cons
         if (tex != textured) {
             g->glUniform1i(g_sun.uc.tex, textured);
             tex = textured;
+        }
+        if (foot[0] != d->foot || foot[1] != d->tall) {
+            foot[0] = d->foot;
+            foot[1] = d->tall;
+            g->glUniform2f(g_sun.uc.foot, foot[0], foot[1]);
         }
         if (textured && bound != g_bd.tex[d->tex]) {
             bound = g_bd.tex[d->tex];

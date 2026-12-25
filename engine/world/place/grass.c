@@ -32,9 +32,10 @@ static void quad(BmapVertex *v, const float p[4][3], const BmapVertex *src)
  *
  * k_tuft_names: the sheets that stand as tufts where they lie just over the ground: the tall grass and the dark
  * tall grass (kusa_ec1, kusa_ec2 and their "s"), the flowers (hana01.1, the season's kisetu_hana), the loose grass
- * blades and weeds (ue_grass00, ue_grass01, ou40_kusa01, t02kusa), the flower bushes (plant01, out40_pla01..03). */
+ * blades and weeds (ue_grass00, ou40_kusa01, t02kusa), the flower bushes (plant01, out40_pla01..03).  Not ue_grass01: that is
+ * the wind, pale streaks that run over the ground and go out again. */
 static const char *const k_tuft_names[] = {
-    "kusa_ec1", "kusa_ec1s", "kusa_ec2", "kusa_ec2s", "hana01.1", "kisetu_hana", "ue_grass00", "ue_grass01",
+    "kusa_ec1", "kusa_ec1s", "kusa_ec2", "kusa_ec2s", "hana01.1", "kisetu_hana", "ue_grass00",
     "ou40_kusa01", "t02kusa", "plant01", "out40_pla01", "out40_pla02", "out40_pla03",
 };
 
@@ -270,6 +271,12 @@ static const BmapTexture *grass_atlas(const BmapScene *s, const BmapGrassKind *g
     return NULL;
 }
 
+
+#define BLADES_MOST 64u
+/* A run of a blade's pixels: its column, its first row, the row under its last, and the row under the blade's lowest: its
+ * foot.  The picture shows the blades from above, so a foot lower in the picture is one nearer. */
+typedef struct { short x, top, end, foot; } Blade;
+
 /* The grass of one placement being grown. */
 typedef struct {
     BmapScene *s;
@@ -278,11 +285,20 @@ typedef struct {
     const unsigned char *mask;          /* by triangle: it is grass (NULL: all are) */
     float ca, sa, pk;                   /* the placement: the map turned and scaled about the own Pokemon's place */
     float tile;                         /* a tile of the map in battle units */
+    float empty;                        /* the sheet's picture: empty_under */
     int tx0, tz0;                       /* the map tile in the middle of `used` */
     unsigned char *used;                /* by map tile round the battle: 1: it has its tufts; 2: this hand-made sheet has it */
-    unsigned need;                      /* the most vertices the tufts can take */
+    unsigned need;                      /* the vertices the tufts take */
+    int counting;                       /* the sheets are walked to find `need`: nothing is made */
     unsigned nv, nd;                    /* the scene's vertices and draws with the grass so far */
     GmBuf *made;                        /* by draw: the tiles of a sheet of hand-made grass, or NULL: none at all */
+    Blade blade[BLADES_MOST];           /* its blades' runs */
+    unsigned n_blade;
+    int row;                            /* the blades being made: those with their foot at this row */
+    float tall;                         /* the height of a whole picture */
+    unsigned need_d;                    /* the draws the tufts take */
+    int box[4];                         /* the sheet's picture, whole: its first and last column and row (find_picture) */
+    float right[2], away[2];            /* the map's east and north on the battle's ground */
     unsigned tufts_all, tufts_ok;       /* BMAP_TUFT_LOG */
 } Grow;
 
@@ -313,37 +329,6 @@ static void grass_lost(BmapScene *s, const char *what, size_t verts)
     fprintf(stderr, "bmap: %s is left out: no memory for it (%u vertices, %u MiB)\n", what, (unsigned)verts,
             (unsigned)(verts * sizeof *s->v >> 20));
     s->grass_lost = 1;
-}
-
-/* Room for the tufts: the most they can take, 288 vertices a grass triangle (a console's memory does not have it for a
- * route). */
-static void make_room(Grow *g)
-{
-    BmapScene *s = g->s;
-    /* (test switch EIDOS_BMAP_FAIL=grass: the room is not given, as on a console with no memory for it) */
-    const char *fail = getenv("EIDOS_BMAP_FAIL");
-    BmapVertex *v;
-    BmapDraw *d;
-    unsigned i;
-
-    for (i = 0; i < g->nd0; i++) {
-        g->need += g->grass[i] ? s->d[i].count / 3 * 8 * 36 : 0u;
-    }
-    if (g->need == 0) {
-        return;
-    }
-    v = fail != NULL && strcmp(fail, "grass") == 0 ? NULL : (BmapVertex *)realloc(s->v, (s->nv + g->need) * sizeof *v);
-    d = v != NULL ? (BmapDraw *)realloc(s->d, (s->nd + g->nd0) * sizeof *d) : NULL;
-    if (v != NULL) {
-        s->v = v;
-    }
-    if (d != NULL) {
-        s->d = d;
-        g->used = (unsigned char *)calloc((size_t)TUFT_SPAN * TUFT_SPAN, 1);
-    }
-    if (g->used == NULL) {
-        grass_lost(s, "the tall grass", g->need);
-    }
 }
 
 /* The hand-made kind of draw i's grass, or NULL. */
@@ -379,12 +364,187 @@ static void begin_made(Grow *g)
     }
 }
 
+/* How much of a picture is empty under its lowest pixels, of its height: a tuft of it stands that much lower, or it
+ * would hang over the ground, away from its own shadow. */
+static float empty_under(const BmapScene *s, const BmapDraw *d)
+{
+    const BmapTexture *t = d->tex >= 0 && (unsigned)d->tex < s->nt ? &s->t[d->tex] : NULL;
+    int x, y;
+
+    if (t == NULL || t->rgba == NULL) {
+        return 0.0f;
+    }
+    for (y = t->h; y > 0; y--) {
+        for (x = 0; x < t->w; x++) {
+            if (t->rgba[((size_t)(y - 1) * (size_t)t->w + (size_t)x) * 4u + 3u] >= 128u) {
+                return (float)(t->h - y) / (float)t->h;
+            }
+        }
+    }
+    return 0.0f;
+}
+
+/* The loose blades: the field shows the whole picture once wherever the sheet repeats, and so does the battle. */
+static const char *const k_whole_names[] = { "ue_grass00" };
+
+/* Which blade each pixel of ue_grass00 is of, told apart by eye (rows 3 to 11; the picture's shape is the same all year):
+ * they lean, cross no other and touch at their sides. */
+static const char k_blades_of[9][17] = {
+    "........C.......",
+    "........C.......",
+    ".....B.CC...D...",
+    ".A..BB.CC..DD..E",
+    ".AA.BBCCCDDD..EE",
+    "..AABB.CC.DDEEE.",
+    "..AA.B.C..D.EE..",
+    "...A.B.....EE...",
+    "...........E....",
+};
+
+/* The blade the pixel is of ('.': the table does not know the pixel). */
+static char blade_of(const BmapTexture *t, int x, int y)
+{
+    return t->h == 16 && x < 16 && y >= 3 && y < 12 ? k_blades_of[y - 3][x] : '.';
+}
+
+/* The part of sheet d's picture that is drawn, if it is one of those (else the box is empty). */
+static void find_picture(Grow *g, const BmapDraw *d)
+{
+    const BmapTexture *t = d->tex >= 0 && (unsigned)d->tex < g->s->nt ? &g->s->t[d->tex] : NULL;
+    int x, y, top = -1;
+
+    g->n_blade = 0;
+    g->box[0] = g->box[2] = 0x7FFF;
+    g->box[1] = g->box[3] = 0;
+    if (t == NULL || t->rgba == NULL || !NAMED(g->s, d, k_whole_names)) {
+        return;
+    }
+    for (x = 0; x < t->w; x++) {
+        for (y = 0; y <= t->h; y++) {
+            const int on = y < t->h && t->rgba[((size_t)y * (size_t)t->w + (size_t)x) * 4u + 3u] >= 128u;
+
+            if (top >= 0 && (!on || blade_of(t, x, y) != blade_of(t, x, y - 1))) {
+                if (g->n_blade < BLADES_MOST) {
+                    Blade *b = &g->blade[g->n_blade++];
+                    const char of = blade_of(t, x, top);
+                    int row;
+
+                    b->x = (short)x;
+                    b->top = (short)top;
+                    b->end = b->foot = (short)y;
+                    for (row = 0; of != '.' && row < 9; row++) {
+                        if (strchr(k_blades_of[row], of) != NULL && row + 4 > b->foot) {
+                            b->foot = (short)(row + 4);
+                        }
+                    }
+                }
+                top = -1;
+            }
+            if (on && top < 0) {
+                top = y;
+            }
+            if (on) {
+                g->box[0] = x < g->box[0] ? x : g->box[0];
+                g->box[1] = x + 1 > g->box[1] ? x + 1 : g->box[1];
+                g->box[2] = y < g->box[2] ? y : g->box[2];
+                g->box[3] = y + 1 > g->box[3] ? y + 1 : g->box[3];
+            }
+        }
+    }
+}
+
+/* How deep a tuft is put into its sheet (map units, a pixel of the picture is one): the sheet lies 0.15 over the ground,
+ * and a tuft that stood on it floated, with a gap before its shadow. */
+#define PLANTED 0.7f
+
+/* A run of a blade, straight up over the blade's foot, which is as far back as the picture has it; at: the picture's middle, w, high: half its
+ * width and its length, y: the ground. */
+static void blade_on(Grow *g, const Blade *b, const float at[2], float w, float high, float y, const BmapVertex *like,
+                     const BmapTexture *t)
+{
+    const float px = high / (float)(g->box[3] - g->box[2]);
+    const float back = (0.5f * (float)(g->box[2] + g->box[3]) - (float)b->foot) * px;
+    const float top = y + (float)(b->foot - b->top) * px, low = y + (float)(b->foot - b->end) * px;
+    BmapVertex *o = &g->s->v[g->nv];
+    float c[2][2];
+    int k;
+
+    for (k = 0; k < 2; k++) {
+        const float a = w * (2.0f * (float)(b->x + k - g->box[0]) / (float)(g->box[1] - g->box[0]) - 1.0f);
+
+        c[k][0] = at[0] + a * g->right[0] + back * g->away[0];
+        c[k][1] = at[1] + a * g->right[1] + back * g->away[1];
+    }
+    {
+        const float q[4][3] = { { c[0][0], low, c[0][1] }, { c[1][0], low, c[1][1] }, { c[1][0], top, c[1][1] }, { c[0][0], top, c[0][1] } };
+
+        quad(o, q, like);
+    }
+    for (k = 0; k < 6; k++) {
+        o[k].u = ((float)b->x + o[k].u) / (float)t->w;
+        o[k].v = (float)(o[k].v > 0.5f ? b->end : b->top) / (float)t->h;
+    }
+    g->nv += 6;
+}
+
+/* The pictures the field shows in a triangle of the sheet (m: its corners on the map): each whose middle lies in it is
+ * there once, and faces the way it does in the field.  Only counted while g->counting. */
+static void pictures_on(Grow *g, unsigned j, const float m[3][2], const BmapTexture *t)
+{
+    const BmapVertex v[3] = { g->s->v[j], g->s->v[j + 1u], g->s->v[j + 2u] };
+    const float ax = m[1][0] - m[0][0], az = m[1][1] - m[0][1], bx = m[2][0] - m[0][0], bz = m[2][1] - m[0][1];
+    const float au = v[1].u - v[0].u, av = v[1].v - v[0].v, bu = v[2].u - v[0].u, bv = v[2].v - v[0].v;
+    const float det = au * bv - av * bu;
+    const float pu = 0.5f * (float)(g->box[0] + g->box[1]) / (float)t->w, pv = 0.5f * (float)(g->box[2] + g->box[3]) / (float)t->h;
+    float ux, uz, vx, vz, high, w;
+    unsigned i;
+    int ku, kv;
+
+    if (det == 0.0f) {
+        return;
+    }
+    ux = (ax * bv - bx * av) / det;     /* (the map's way for one whole picture along u, and along v) */
+    uz = (az * bv - bz * av) / det;
+    vx = (bx * au - ax * bu) / det;
+    vz = (bz * au - az * bu) / det;
+    g->tall = sqrtf(vx * vx + vz * vz) * g->pk;
+    high = g->tall * (float)(g->box[3] - g->box[2]) / (float)t->h;
+    w = 0.5f * sqrtf(ux * ux + uz * uz) * g->pk * (float)(g->box[1] - g->box[0]) / (float)t->w;
+    for (ku = (int)floorf(place_minf(v[0].u, place_minf(v[1].u, v[2].u))); (float)ku < place_maxf(v[0].u, place_maxf(v[1].u, v[2].u)); ku++) {
+        for (kv = (int)floorf(place_minf(v[0].v, place_minf(v[1].v, v[2].v))); (float)kv < place_maxf(v[0].v, place_maxf(v[1].v, v[2].v)); kv++) {
+            const int fu = t->flip_s && (ku & 1) != 0, fv = t->flip_t && (kv & 1) != 0;
+            const float du = (float)ku + (fu ? 1.0f - pu : pu) - v[0].u, dv = (float)kv + (fv ? 1.0f - pv : pv) - v[0].v;
+            const float x0 = m[0][0] + du * ux + dv * vx, z0 = m[0][1] + du * uz + dv * vz;
+            float at[2];
+
+            /* (looked for a little beside its middle: that of a whole picture lies on the line between a square's two
+             * triangles, where neither had it or both) */
+            if (!in_tri(m, x0 + 0.013f * ux + 0.007f * vx, z0 + 0.013f * uz + 0.007f * vz, 0.0f)) {
+                continue;
+            }
+            if (g->counting) {
+                for (i = 0; i < g->n_blade; i++) {
+                    g->need += g->blade[i].foot == g->row ? 6u : 0u;
+                }
+                continue;
+            }
+            to_battle(g, x0, z0, at);
+            for (i = 0; i < g->n_blade; i++) {
+                if (g->blade[i].foot != g->row || g->nv + 6u > g->s->nv + g->need) {
+                    continue;
+                }
+                blade_on(g, &g->blade[i], at, w, high, v[0].y - PLANTED * g->pk, &v[0], t);
+            }
+        }
+    }
+}
+
 /* The three tufts of the map tile whose middle is (mx, mz), each two crossed cards along the map's diagonals, turned with
  * the map; `a`: the vertex their triangles are copied from. */
 static void tufts_on(Grow *g, const BmapVertex *a, float mx, float mz)
 {
     static const float spot[3][2] = { { -0.25f, -0.2f }, { 0.25f, -0.2f }, { 0.0f, 0.25f } };
-    const float w = 0.3f * g->tile * 0.7071f, y = a->y, top = y + 0.5f * g->tile;
+    const float w = 0.3f * g->tile * 0.7071f, y = a->y - 0.5f * g->tile * g->empty, top = y + 0.5f * g->tile;
     const float way[2][2] = { { w * (g->ca - g->sa), w * (g->sa + g->ca) },     /* the map's (1, 1) way */
                               { w * (g->ca + g->sa), w * (g->sa - g->ca) } };   /* the map's (1, -1) way */
     int t, c;
@@ -420,6 +580,10 @@ static void grow_triangle(Grow *g, unsigned i, unsigned j, const BmapGrassKind *
         in_battle[q][0] = v[q].x;
         in_battle[q][1] = v[q].z;
     }
+    if (kind == NULL && g->box[1] > g->box[0]) {
+        pictures_on(g, j, (const float (*)[2])m, &g->s->t[g->s->d[i].tex]);
+        return;
+    }
     x0 = place_minf(m[0][0], place_minf(m[1][0], m[2][0]));
     x1 = place_maxf(m[0][0], place_maxf(m[1][0], m[2][0]));
     z0 = place_minf(m[0][1], place_minf(m[1][1], m[2][1]));
@@ -439,6 +603,12 @@ static void grow_triangle(Grow *g, unsigned i, unsigned j, const BmapGrassKind *
                 continue;
             }
             *used |= bit;
+            if (g->counting) {
+                if (kind == NULL || grass_atlas(g->s, kind) == NULL) {
+                    g->need += 36u;
+                }
+                continue;
+            }
             to_battle(g, mx, mz, at);                   /* (the way there and the way back agree) */
             g->tufts_ok += (unsigned)in_tri((const float (*)[2])in_battle, at[0], at[1], 1e-3f);
             g->tufts_all++;
@@ -451,6 +621,24 @@ static void grow_triangle(Grow *g, unsigned i, unsigned j, const BmapGrassKind *
     }
 }
 
+/* The next row of the picture, after `row`, that blades have their foot at (0: no more).  A sheet that is not of
+ * loose blades is gone through once. */
+static int next_row(const Grow *g, int row)
+{
+    int next = 0;
+    unsigned i;
+
+    if (g->n_blade == 0u) {
+        return row == 0;
+    }
+    for (i = 0; i < g->n_blade; i++) {
+        if (g->blade[i].foot > row && (next == 0 || g->blade[i].foot < next)) {
+            next = g->blade[i].foot;
+        }
+    }
+    return next;
+}
+
 /* The grass sheets, one after the other: the tufts of each a draw of its own, its hand-made tiles listed. */
 static void grow_sheets(Grow *g)
 {
@@ -458,7 +646,7 @@ static void grow_sheets(Grow *g)
 
     for (i = 0; i < g->nd0; i++) {
         const BmapGrassKind *kind = g->made != NULL ? made_kind(g, i) : NULL;
-        const unsigned first = g->s->d[i].first, end = first + g->s->d[i].count, start = g->nv;
+        const unsigned first = g->s->d[i].first, end = first + g->s->d[i].count;
 
         if (!g->grass[i]) {
             continue;
@@ -466,21 +654,66 @@ static void grow_sheets(Grow *g)
         for (q = 0; kind != NULL && q < (unsigned)TUFT_SPAN * TUFT_SPAN; q++) {
             g->used[q] &= (unsigned char)~2u;           /* (a hand-made sheet begins: no tile is its own yet) */
         }
-        for (j = first; j + 2 < end; j += 3) {
-            if (g->mask == NULL || g->mask[j / 3]) {    /* (else: a rug, a path in the same draw) */
-                grow_triangle(g, i, j, kind);
+        g->empty = empty_under(g->s, &g->s->d[i]);
+        find_picture(g, &g->s->d[i]);
+        for (g->row = 0; (g->row = next_row(g, g->row)) > 0;) {
+            const unsigned start = g->nv, need = g->need;
+
+            for (j = first; j + 2 < end; j += 3) {
+                if (g->mask == NULL || g->mask[j / 3]) {    /* (else: a rug, a path in the same draw) */
+                    grow_triangle(g, i, j, kind);
+                }
+            }
+            g->need_d += g->need > need;
+            if (g->nv > start) {
+                BmapDraw n = g->s->d[i];
+
+                n.first = start;
+                n.count = g->nv - start;
+                n.cull = 0;
+                n.billboard = 0;
+                n.grass = 1;
+                if (g->n_blade > 0u) {
+                    n.foot = (float)g->row / (float)g->s->t[n.tex].h;
+                    n.tall = g->tall;
+                }
+                g->s->d[g->nd++] = n;
             }
         }
-        if (g->nv > start) {
-            BmapDraw n = g->s->d[i];
+    }
+}
 
-            n.first = start;
-            n.count = g->nv - start;
-            n.cull = 0;
-            n.billboard = 0;
-            n.grass = 1;
-            g->s->d[g->nd++] = n;
-        }
+/* Room for the tufts, to the vertex: the sheets are walked once before, only counting.  (`any`: there is grass) */
+static void make_room(Grow *g, int any)
+{
+    BmapScene *s = g->s;
+    /* (test switch EIDOS_BMAP_FAIL=grass: the room is not given, as on a console with no memory for it) */
+    const char *fail = getenv("EIDOS_BMAP_FAIL");
+    const int no = fail != NULL && strcmp(fail, "grass") == 0;
+    BmapVertex *v = NULL;
+    BmapDraw *d;
+
+    if (!any) {
+        return;
+    }
+    g->used = no ? NULL : (unsigned char *)calloc((size_t)TUFT_SPAN * TUFT_SPAN, 1);
+    if (g->used != NULL) {
+        g->counting = 1;
+        grow_sheets(g);
+        g->counting = 0;
+        memset(g->used, 0, (size_t)TUFT_SPAN * TUFT_SPAN);
+        v = (BmapVertex *)realloc(s->v, ((size_t)s->nv + g->need + 1u) * sizeof *v);
+    }
+    d = v != NULL ? (BmapDraw *)realloc(s->d, (s->nd + g->need_d) * sizeof *d) : NULL;
+    if (v != NULL) {
+        s->v = v;
+    }
+    if (d != NULL) {
+        s->d = d;
+    } else {
+        free(g->used);
+        g->used = NULL;
+        grass_lost(s, "the tall grass", g->need);
     }
 }
 
@@ -633,6 +866,10 @@ void bmap_grass_grow_fixed(BmapScene *s, const unsigned char *grass, unsigned nd
     g.sa = sinf(s->place_a);
     g.pk = s->place_k > 0.0f ? s->place_k : tile / 16.0f;
     g.tile = tile;
+    g.right[0] = g.ca;                  /* (the map's east and north in the battle) */
+    g.right[1] = g.sa;
+    g.away[0] = g.sa;
+    g.away[1] = -g.ca;
     g.tx0 = (int)floorf(s->place_x / 16.0f);
     g.tz0 = (int)floorf(s->place_z / 16.0f);
     free(s->leaf);                      /* (the leaves of an earlier placement) */
@@ -640,10 +877,12 @@ void bmap_grass_grow_fixed(BmapScene *s, const unsigned char *grass, unsigned nd
     s->n_leaf = 0u;
     s->grass_lost = 0;
 
-    make_room(&g);
     g.nv = s->nv;
     g.nd = s->nd;
     begin_made(&g);
+    for (i = 0; i < nd0 && !(grass[i] && s->d[i].count > 0u); i++) {
+    }
+    make_room(&g, i < nd0);
     if (g.used != NULL) {
         grow_sheets(&g);
     }

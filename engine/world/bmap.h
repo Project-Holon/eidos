@@ -119,6 +119,8 @@ typedef struct BmapDraw {
     unsigned char painted;     /* 1: a shadow the map's artist painted (shadow_names.h), or one a completion made; 2: a
                                   tree's root in its painted shadow (the see-through part); 3: leaves aloft, which cast nothing */
     unsigned char holes;       /* 1: its picture has clear pixels (leaves, a rail, a fence)  */
+    float foot, tall;          /* tufts of loose grass: the v of the picture at the ground, and the height of a whole
+                                  v (0: none): their shadow goes by a rule of its own (plat_gl3d.c k_vcast) */
 } BmapDraw;
 
 /* One hand-made grass leaf of a placed scene (bmap_grass, research): the pass that lays the
