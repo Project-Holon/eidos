@@ -32,9 +32,7 @@
 #define TOWARD 1.0f         /* ... and this far toward the light */
 #define FLAT_DROP 2.0f      /* a level polygon casts from this much lower: the pictures of pebbles and tufts that lie
                              * just over the ground do not shade it, nor the ground itself */
-#define FLAT 0.985f          /* a surface leans by its normal's height: from here on it is flat, */
-#define SLOPED 0.7f          /* ... from here on it can be walked, and has the shadow of what stands on it, */
-#define STEEP 0.35f          /* ... and under this it is a wall, which has a shadow at its foot */
+#define SLOPED 0.7f          /* a surface leans by its normal's height: from here on it can be walked */
 #define SUNK 32.0f           /* the drawn ground is looked for this far under a person's feet */
 #define BURIED 1.6f          /* the game draws a person this much under the height they stand at */
 #define OVER 2.5f            /* a floor may be drawn this far over the feet (Nacrene City's terrace: 1) */
@@ -177,7 +175,7 @@ static int reflected(const G3dSnapshot *s, const G3dPoly *p)
     return s->verts[s->idx[p->first]].t > s->verts[s->idx[p->first + 1u]].t;
 }
 
-static int add_cast(SunFrame *f, const G3dSnapshot *s, unsigned i, const LightView *l, const V3 *at, int free)
+static int add_cast(SunFrame *f, const G3dSnapshot *s, unsigned i, const LightView *l, const V3 *at)
 {
     static const unsigned fan[6] = { 0, 1, 2, 0, 2, 3 };
     const G3dPoly *p = &s->polys[i];
@@ -217,11 +215,10 @@ static int add_cast(SunFrame *f, const G3dSnapshot *s, unsigned i, const LightVi
         rng[3] = k == 0 || vt > rng[3] ? vt : rng[3];
     }
     r = f->n_run > 0u ? &f->run[f->n_run - 1u] : NULL;
-    if (r == NULL || r->slot != slot || r->wrap != wrap || r->free != free || r->alpha != alpha) {
+    if (r == NULL || r->slot != slot || r->wrap != wrap || r->alpha != alpha) {
         r = &f->run[f->n_run++];
         r->slot = slot;
         r->wrap = wrap;
-        r->free = free;
         r->alpha = alpha;
         r->first = f->n_cast;
         r->count = 0;
@@ -258,7 +255,7 @@ static void take_light(SunFrame *f, const G3dSun *sun)
     memcpy(f->shade, sun->tint, sizeof sun->tint);
     f->shade[3] = sun->strength;
     memcpy(f->lit, sun->lit, sizeof sun->lit);
-    f->lit[3] = sun->foot;
+    f->lit[3] = 0.0f;
     f->painted = sun->painted;
     memcpy(f->own, sun->own, sizeof f->own);
     memcpy(f->edge, sun->edge, sizeof f->edge);
@@ -445,11 +442,10 @@ static int cast_block(SunFrame *f, const LightView *l, V3 at, V3 right, V3 back,
         return -1;
     }
     r = f->n_run > 0u ? &f->run[f->n_run - 1u] : NULL;
-    if (r == NULL || r->slot != -1 || r->wrap != 0 || !r->free || r->alpha != 31u) {
+    if (r == NULL || r->slot != -1 || r->wrap != 0 || r->alpha != 31u) {
         r = &f->run[f->n_run++];
         r->slot = -1;
         r->wrap = 0;
-        r->free = 1;
         r->alpha = 31u;
         r->first = f->n_cast;
         r->count = 0;
@@ -607,7 +603,7 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
         const u32 kind = p->tag & G3D_TAG_KIND;
         V3 at[4], look[4], world[4];
         float take = 0.0f, uv[4][3];
-        int level = 0, footed = 0;
+        int level = 0;
 
         if (p->count != 3u && p->count != 4u) {
             continue;
@@ -623,7 +619,6 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
         if (kind == G3D_TAG_MAP || kind == G3D_TAG_OBJECT) {
             V3 nrm = unit(cross(sub(at[1], at[0]), sub(at[2], at[0])));
             float face;
-            int slope;
 
             if (dot(nrm, sub(eye, at[0])) < 0.0f) {
                 nrm = mul(nrm, -1.0f);  /* (the side the camera sees) */
@@ -631,8 +626,6 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
             face = (dot(nrm, l.light) - FACING_FROM) / (FACING_TO - FACING_FROM);
             take = face < 0.0f ? 0.0f : face > 1.0f ? 1.0f : face;
             level = nrm.y > 0.9f;
-            footed = level || (nrm.y > SLOPED && !cut_out(p));
-            slope = nrm.y > STEEP && nrm.y < FLAT;
             if (level) {                /* the ground: shaded whole, looked up where it is */
                 take = 1.0f;
             } else if (cut_out(p)) {
@@ -648,7 +641,7 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
                         at[k].y -= FLAT_DROP;
                     }
                 }
-                if (add_cast(f, s, i, &l, at, slope) != 0) {
+                if (add_cast(f, s, i, &l, at) != 0) {
                     return 0;
                 }
             }
@@ -680,7 +673,7 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
                  * very feet on) */
                 at[k] = add(at[k], mul(l.light, TOWARD));
             }
-            if (person && !body && add_cast(f, s, i, &l, at, 1) != 0) {
+            if (person && !body && add_cast(f, s, i, &l, at) != 0) {
                 return 0;
             }
         }
@@ -688,7 +681,7 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
             in_view(&l, look[k], uv[k]);
         }
         for (k = 0; k < n; k++) {
-            const float mark = take + (level ? 2.0f : 0.0f) + (footed ? 8.0f : 0.0f) + ((p->tag & G3D_TAG_ROOTED) != 0u ? 4.0f : 0.0f);
+            const float mark = take + (level ? 2.0f : 0.0f) + ((p->tag & G3D_TAG_ROOTED) != 0u ? 4.0f : 0.0f);
 
             put_recv(f, uv[fan[k]], mark, world[fan[k]]);
         }
@@ -1104,7 +1097,7 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
                 look[j] = add(add(t->place, mul(flat, ahead)), v3(0.0f, up, 0.0f));
                 in_view(&l[0], look[j], uv[j]);
             }
-            if (take > 0.0f && gpu_poly_drawn(p) && add_cast(f, s, i, &l[0], at, 1) != 0) {
+            if (take > 0.0f && gpu_poly_drawn(p) && add_cast(f, s, i, &l[0], at) != 0) {
                 return 0;
             }
         } else if ((p->tag & G3D_TAG_KIND) == G3D_TAG_BALL && p->count == 4u && gpu_poly_drawn(p)

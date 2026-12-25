@@ -282,7 +282,6 @@ typedef struct G3dSun {
     float lit[3];           /* what the light makes of the colours it falls on (1: as they are) */
     float own[2];           /* a battle's: how much of a whole shadow a Pokemon's is; how much of `faint` it has (none in a
                              * weak light: its shape is to be read) */
-    float foot;             /* a little shadow at the foot of what stands on level ground, as a share of the shadow */
     float edge[4];          /* half the width of a shadow's edge at what casts it, what each unit off adds, the most of
                              * it (units); the side of the map's squares the edge is made of, 0: smooth */
     float faint[2];         /* what is left of the shadow far from what casts it, and how far that is */

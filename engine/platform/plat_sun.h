@@ -19,14 +19,11 @@
 #define SUN_MAP_SIZE 2048u          /* the depth picture, texels a side */
 #define SUN_CAST_FLOATS 9u          /* x, y, z (-1..1), s, t, the polygon's range of s and t (4) */
 #define SUN_RECV_FLOATS 6u          /* u, v, depth (0..1), how much it can be shaded (0..1), 2 more: level, 4 more: ROOTED,
-                                     * 8 more: it can have the shadow at the foot of things;
                                      * the map's x and z */
 
 typedef struct SunRun {
     s32 slot;                       /* the snapshot's texture, -1: none */
     int wrap;                       /* as GpuRun.wrap */
-    int free;                       /* it leaves no shadow at its foot: a person (who has the round one in the field), a
-                                     * Pokemon, and a slope */
     unsigned alpha;                 /* 31: whole; under it, that much of its shadow */
     unsigned first, count;          /* vertices */
 } SunRun;
@@ -61,7 +58,7 @@ typedef struct SunFrame {
     SunRun *run;
     unsigned n_run, cap_run;
     float shade[4];                 /* what a whole shadow leaves of each colour, and how much of it there is */
-    float lit[4];                   /* what the light makes of each colour, and the share of the foot's shadow */
+    float lit[4];                   /* what the light makes of each colour (the fourth: 0) */
     float own[2];                   /* G3dSun.own */
     float painted;                  /* what is left of a painted shadow */
     float unit[4];                  /* a unit in u, v and depth, and the height of the light (sine) */
