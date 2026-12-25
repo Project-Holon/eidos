@@ -53,6 +53,10 @@ extern u8 TIMEZONE_GetLight(int season, int timeZone) WEAK;
 extern u8 ZONEDATA_GetAreaInnerOuter(const void *areaData) WEAK;
 extern void NNS_G3dGeFlushBuffer(void) WEAK;
 extern u16 ov021_WEATHER_GetWeatherId(void *weather) WEAK;
+/* FieldG3dMapHit (src/game/ov010/field_g3d_map_types.h) */
+typedef struct { u16 kind, index, flags; s32 attr, height; } SunMapHit;
+extern void *ov021_FIELDMAP_GetG3dMapper(void *fieldMap) WEAK;
+extern int ov021_FIELD_G3D_MAPPER_QueryNearestHit(void *mapper, const s32 pos[3], SunMapHit *hit) WEAK;
 
 /* FieldMap (src/game/ov021/fieldmap_types.h) */
 #define FM_GAMEDATA 0x008u
@@ -384,6 +388,45 @@ static int invert(const G3dMtx *clip, const float eye[3], float out[3][4])
     return 0;
 }
 
+/*
+ * The heights people stand at round the player (G3dSun.stand), as the game's own collision tiles have them.  A tile is
+ * asked for as it comes into the square, and again when its row's turn comes, one row a picture: its map may not have
+ * been loaded, and a lift moves.  Where floors lie over each other it is the one nearest the player's height.
+ */
+static void stand_heights(G3dSun *l, void *fieldMap)
+{
+    static struct { s32 x, z; s16 y; } held[G3D_STAND][G3D_STAND];
+    static const void *of;
+    static u32 turn;
+    void *mapper = ov021_FIELDMAP_GetG3dMapper != NULL ? ov021_FIELDMAP_GetG3dMapper(fieldMap) : NULL;
+    const int fresh = of != fieldMap, can = mapper != NULL && ov021_FIELD_G3D_MAPPER_QueryNearestHit != NULL;
+    s32 i, k;
+
+    of = fieldMap;
+    turn = (turn + 1u) % G3D_STAND;
+    l->stand_x = (s32)floorf(l->target[0] / 16.0f) - G3D_STAND / 2;
+    l->stand_z = (s32)floorf(l->target[2] / 16.0f) - G3D_STAND / 2;
+    for (i = 0; i < G3D_STAND; i++) {
+        const s32 z = l->stand_z + i;
+
+        for (k = 0; k < G3D_STAND; k++) {
+            const s32 x = l->stand_x + k;
+            const u32 r = (u32)z % G3D_STAND, c = (u32)x % G3D_STAND;
+
+            if (fresh || held[r][c].x != x || held[r][c].z != z || r == turn) {
+                const s32 pos[3] = { (x * 16 + 8) * 4096, (s32)(l->target[1] * 4096.0f), (z * 16 + 8) * 4096 };
+                SunMapHit hit;
+
+                held[r][c].x = x;
+                held[r][c].z = z;
+                held[r][c].y = can && ov021_FIELD_G3D_MAPPER_QueryNearestHit(mapper, pos, &hit) != 0
+                               && hit.height > -2000 * 4096 && hit.height < 2000 * 4096 ? (s16)(hit.height / 256) : G3D_NO_STAND;
+            }
+            l->stand[i][k] = held[r][c].y;
+        }
+    }
+}
+
 /* The field's draw begins (stubs/ov/patch_ov021_fieldmap_draw.c). */
 void eidos_sun_begin(void *fieldMap)
 {
@@ -439,6 +482,7 @@ void eidos_sun_begin(void *fieldMap)
     }
     g_light.n_up = g_up.n;
     memcpy(g_light.up, g_up.at, sizeof g_light.up);
+    stand_heights(&g_light, fieldMap);
     weather_step(&g_weather, weather_share(id == 0xFFFFu ? 0u : id));
     moon = set_light(&g_light, season, hour, g_north.north, g_weather, look, &g_share);
     g_light.strength *= g_turn;

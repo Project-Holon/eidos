@@ -259,6 +259,8 @@ typedef struct G3dSide {
     u8 flip;                /* bit 0: left to right, bit 1: top to bottom  */
 } G3dSide;
 #define G3D_SIDES 64u
+#define G3D_STAND 64
+#define G3D_NO_STAND (-32768)
 
 /*
  * The sun or the moon over the field (sdk/field_sun.c), for a renderer that
@@ -287,6 +289,10 @@ typedef struct G3dSun {
     float eye[3], target[3];
     u32 n_up;               /* the people in the air (a jump): where each is drawn, on x and z, and how far up */
     float up[8][3];
+    /* the height people stand at, tile by tile (16 units) round the player, from the tile (stand_x, stand_z) on: 1/16
+     * units, [z][x], G3D_NO_STAND where the map gives none */
+    s32 stand_x, stand_z;
+    s16 stand[G3D_STAND][G3D_STAND];
     u32 n_side;
     G3dSide side[G3D_SIDES];
     /* the ball a battle's Pokemon has gone into (the polygon G3D_TAG_BALL | 1 << G3D_TAG_NTH): the game moves it over the

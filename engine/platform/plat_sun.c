@@ -37,6 +37,7 @@
 #define FLAT_DROP 4.0f      /* a level polygon casts from this much lower: the pictures of pebbles and tufts that lie
                              * just over the ground do not shade it, nor the ground itself, nor a street that runs on
                              * under the edge of a plaza (Castelia City's lies 3 units over its street) */
+#define STAND_MAX 5.5f      /* ground drawn up to this much under the height people stand at is shaded as if it lay there */
 #define SLOPED 0.7f          /* a surface leans by its normal's height: from here on it can be walked */
 #define SUNK 32.0f           /* the drawn ground is looked for this far under a person's feet */
 #define BURIED 1.6f          /* the game draws a person this much under the height they stand at */
@@ -280,6 +281,56 @@ static void take_view(const LightView *l, V3 mx, V3 mz, float size[4], float map
     map[1][0] = dot(l->right, mz) * size[0];
     map[1][1] = dot(l->up, mz) * size[1];
     map[1][2] = -dot(l->light, mz) * size[2];
+}
+
+/*
+ * How much higher than it is drawn a place of the ground is looked up in the light's view.  Some maps lay their ground in
+ * sheets, one a little over the other, all of them for people who stand at one height (Castelia City: the street 5 units
+ * under it, the plaza 2, the ring round the fountain at it).  Each by its own height, a shadow would break at a sheet's
+ * edge; so all of them take it at the height people stand at (raised()).  `known`: 0 where the map gives none.
+ */
+static float under_stand(const G3dSun *sun, V3 at, int *known)
+{
+    const s32 x = (s32)floorf(at.x / 16.0f) - sun->stand_x, z = (s32)floorf(at.z / 16.0f) - sun->stand_z;
+    float d;
+
+    *known = x >= 0 && z >= 0 && x < G3D_STAND && z < G3D_STAND && sun->stand[z][x] != G3D_NO_STAND;
+    if (!*known) {
+        return 0.0f;
+    }
+    d = (float)sun->stand[z][x] / 16.0f - at.y;
+    return d > 0.0f && d <= STAND_MAX ? d : 0.0f;
+}
+
+/* The place `up` over `at` that the camera sees at the same spot of the screen: a sheet that lies lower is also drawn
+ * lower down, and straight over it the shadow would still break at the edge. */
+static V3 raised(V3 eye, V3 at, float up)
+{
+    return up > 0.0f && eye.y > at.y + 2.0f * up ? add(at, mul(sub(eye, at), up / (eye.y - at.y))) : at;
+}
+
+/* The same for each corner of a level polygon, looked for a little inside it (a corner lies on the edge of a tile).  One
+ * whose tile is not known goes by one that is. */
+static void corners_under(const G3dSun *sun, const V3 *at, unsigned n, float *lift)
+{
+    V3 mid = v3(0.0f, 0.0f, 0.0f);
+    float some = 0.0f;
+    int known[4];
+    unsigned k;
+
+    for (k = 0; k < n; k++) {
+        mid = add(mid, mul(at[k], 1.0f / (float)n));
+    }
+    for (k = 0; k < n; k++) {
+        const V3 in = sub(mid, at[k]);
+        const float l = len(in);
+
+        lift[k] = under_stand(sun, l > 1.0f ? add(at[k], mul(in, 1.0f / l)) : mid, &known[k]);
+        some = known[k] ? lift[k] : some;
+    }
+    for (k = 0; k < n; k++) {
+        lift[k] = known[k] ? lift[k] : some;
+    }
 }
 
 /* The person's foot on the ground as it is drawn.  Some maps draw their ground lower than the height people stand at
@@ -606,7 +657,7 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
         const G3dPoly *p = &s->polys[i];
         const u32 kind = p->tag & G3D_TAG_KIND;
         V3 at[4], look[4], world[4];
-        float take = 0.0f, uv[4][3];
+        float take = 0.0f, uv[4][3], lift[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
         int level = 0;
 
         if (p->count != 3u && p->count != 4u) {
@@ -635,8 +686,11 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
             } else if (cut_out(p)) {
                 take = 0.0f;            /* leaves stand through each other: a shade on them would show the planes */
             }
+            if (level) {
+                corners_under(sun, at, p->count, lift);
+            }
             for (k = 0; k < p->count; k++) {
-                look[k] = level ? add(at[k], mul(l.light, TOWARD))
+                look[k] = level ? add(raised(eye, at[k], lift[k]), mul(l.light, TOWARD))
                                 : add(at[k], add(mul(nrm, LIFT), mul(l.light, TOWARD)));
             }
             if (casts(p)) {
@@ -646,7 +700,10 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
                     for (k = 0; k < p->count; k++) {
                         const V3 ray = sub(at[k], eye);
 
+                        int known;
+
                         at[k] = add(at[k], mul(ray, TUFT_HIGH / -ray.y));
+                        at[k] = raised(eye, at[k], under_stand(sun, at[k], &known));
                         foot[k] = add(at[k], mul(l.light, TUFT_CAST));
                         at[k].y += TUFT_TALL;
                     }
@@ -665,7 +722,9 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
         } else if ((kind == G3D_TAG_BOARD || kind == G3D_TAG_GROUND) && p->count == 4u) {
             /* BILLBOARD_Draw's order: top left, bottom left, bottom right, top right */
             float drop;
-            const V3 foot = on_ground(s, eye, mul(add(at[1], at[2]), 0.5f), &drop);
+            int known;
+            const V3 drawn = on_ground(s, eye, mul(add(at[1], at[2]), 0.5f), &drop);
+            const V3 foot = raised(eye, drawn, under_stand(sun, drawn, &known));
             const float w = len(sub(at[2], at[1])), h = len(sub(at[0], at[1]));
             const float ahead = w * 0.5f + 2.0f;
             const V3 top = v3(0.0f, h, 0.0f), side = board_side(flat, sub(at[2], at[1]));
