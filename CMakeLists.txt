@@ -3216,8 +3216,8 @@ if(EIDOS_BOOT)
         # speech for players who cannot see the screen (docs/accessibility.md):
         # the game's own program only, the viewer and the tests have none
         ${EIDOS_ACCESS_SOURCES})
-    set_source_files_properties(${EIDOS_ACCESS_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/heard.c
-        PROPERTIES COMPILE_DEFINITIONS ACC_HOOKS_HERE=1)
+    set_property(SOURCE ${EIDOS_ACCESS_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/heard.c
+        APPEND PROPERTY COMPILE_DEFINITIONS ACC_HOOKS_HERE=1)
 else()
     add_executable(eidos_boot ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/boot_off.c)
 endif()

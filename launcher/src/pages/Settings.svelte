@@ -198,7 +198,7 @@
           />
           Speak the game through my screen reader
         </label>
-        <p class="muted small help" id="speech-help">For blind players: menus, battles and the map are read aloud. For all profiles, from the next start.</p>
+        <p class="muted small help" id="speech-help">Menus, battles and the map are read aloud. Applies to all profiles from the next launch.</p>
       </div>
       {#if speech.on && !speech.library}
         <div class="inline missing">
