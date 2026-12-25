@@ -74,6 +74,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
+#include "discord_ipc.h"
 #include "mod_frame.h"
 #include "mod_handoff.h"
 #include "mod_hooks.h"
@@ -414,6 +415,8 @@ void boot_audio_fast(BootRun *run);
 /* hold.c */
 void boot_mp_hold(BootRun *run);
 void boot_mp_wait_saves(BootRun *run);
+/* discord.c: the player's status in Discord, once a frame */
+void boot_discord_frame(void);
 
 /* profile.c */
 extern int g_boot_profile_given;

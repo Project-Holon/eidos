@@ -47,6 +47,7 @@
 unsigned host_memory_budget_mb(void);       /* host/switch/vmem.c */
 #endif
 #include "crash_log.h"
+#include "discord_ipc.h"
 #include "picker.h"
 #include "plat_save.h"
 #include "setup.h"
@@ -143,6 +144,25 @@ void w2c_eidos_console_open(struct w2c_eidos *e)
     (void)freopen("CONOUT$", "w", stdout);
     (void)freopen("CONOUT$", "w", stderr);
 #endif
+}
+
+/* The player's status in Discord (sdk/discord_ipc.c). */
+uint32_t w2c_eidos_discord_available(struct w2c_eidos *e)
+{
+    (void)e;
+    return (uint32_t)bw_discord_available();
+}
+
+void w2c_eidos_discord_set(struct w2c_eidos *e, uint32_t activity)
+{
+    (void)e;
+    bw_discord_set((const char *)host_ptr(activity, 0));
+}
+
+void w2c_eidos_discord_stop(struct w2c_eidos *e)
+{
+    (void)e;
+    bw_discord_stop();
 }
 
 /* The heap's lock (sdk/wasm_heap.c): one recursive mutex for the module's

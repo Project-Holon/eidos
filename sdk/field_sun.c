@@ -21,7 +21,7 @@
  * compass, turned as the map is turned under the battle, and the light of the battle's first frame until its end.
  *
  * Test switches, in the place of the setting: EIDOS_SUN=0 the game's own, 1 soft, 2 sharp.  EIDOS_SUN_LENGTH=N:
- * another LONGEST (0: the real lengths).  EIDOS_SUN_FOOT=0: no shadow at the foot of things.
+ * another LONGEST (0: the real lengths).
  * EIDOS_SUN_TRACE=1 logs the light and the polygons of each kind once a second.
  */
 #include <math.h>
@@ -85,9 +85,6 @@ static const float k_moonlight[3] = { 1.06f, 1.10f, 1.16f };
 static const float k_edge[4] = { 0.4f, 0.03f, 3.5f, 1.0f };
 #define FAINT 0.65f                     /* what is left of the shadow this far along the light from what casts it: */
 #define FAR_OFF 150.0f
-/* The shadow at the foot of things: this share of the whole, by the sun and by the moon (whose whole one is deeper than
- * the painted shadows). */
-static const float k_foot[2] = { 1.0f, 0.88f };
 #define LEAST 0.62f                     /* what is always left of a shadow: in rain, and as the sun or the moon rises or sets */
 #define WEAK_EDGE 0.35f                 /* a soft edge is this much wider then, units */
 #define TURN (1.0f / 30.0f)             /* the shadows go and come back by this a frame as the moon takes over from the sun */
@@ -118,7 +115,7 @@ static int g_used;                      /* there was a light since the start: th
 
 /* The test switches, read once. */
 static struct {
-    int read, style, moonlight, foot, trace;
+    int read, style, moonlight, trace;
     float longest;
 } g_test;
 
@@ -136,7 +133,6 @@ static int style(void)
         g_test.read = 1;
         g_test.style = (int)switched("EIDOS_SUN", -1.0f);
         g_test.moonlight = switched("EIDOS_MOONLIGHT", 0.0f) != 0.0f;
-        g_test.foot = switched("EIDOS_SUN_FOOT", 1.0f) != 0.0f;
         g_test.trace = getenv("EIDOS_SUN_TRACE") != NULL;
         g_test.longest = switched("EIDOS_SUN_LENGTH", LONGEST);
     }
@@ -304,7 +300,6 @@ static int set_light(G3dSun *l, unsigned season, float hour, const float north[2
     l->faint[0] = FAINT;
     l->faint[1] = FAR_OFF * shorter;            /* (as soft as at the light's own height) */
     l->edge[1] /= shorter;
-    l->foot = g_test.foot ? k_foot[moon] : 0.0f;
     l->strength = *share;
     l->painted = 0.0f;
     l->own[1] = 1.0f - weak;

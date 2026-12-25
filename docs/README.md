@@ -69,6 +69,7 @@ is changed with it. A finished plan moves to `archive/`.
 | [multiplayer.md](multiplayer.md) | playing together through the relay |
 | [mod-coop.md](mod-coop.md) | the co-op mode |
 | [link-play.md](link-play.md) | the game's own link features: trades, the Union Room |
+| [discord-status.md](discord-status.md) | the player's status in Discord |
 
 ## Building and testing
 

@@ -118,6 +118,12 @@ BW_WASM_IMPORT(console_open) void bw_host_console_open(void);
  * host keeps them from the start.  NULL keeps what it was. */
 BW_WASM_IMPORT(crash_folder) void bw_host_crash_folder(const char *dir, const char *about);
 
+/* The player's status in Discord (sdk/discord_ipc.h): the host's copy of
+ * sdk/discord_ipc.c talks to Discord on a thread of the system's. */
+BW_WASM_IMPORT(discord_available) int bw_host_discord_available(void);
+BW_WASM_IMPORT(discord_set) void bw_host_discord_set(const char *activity);
+BW_WASM_IMPORT(discord_stop) void bw_host_discord_stop(void);
+
 /* TCP sockets for the relay (sdk/mod_net.c): the host's own, all
  * non-blocking, named by small numbers.  sock_connect: 0 connected, 1 in
  * progress, -1 failed; sock_poll (no wait): 1 ready, 0 not yet, -1 failed;

@@ -171,6 +171,9 @@ enum {
                                        launcher manages asks once a run
                                        whether a newer eidos is out
                                        (sdk/update_check.h)                */
+    EIDOS_OPT_DISCORD,              /* the status in Discord: 0 off, 1 on (the
+                                       default), 2 on, with the player's name
+                                       (engine/boot/discord.c)             */
     /* The game's own five options (the Game tab of the settings opened from
      * inside the game).  They are the save's, not settings.ini's: the model
      * holds no value for them, eidos_settings_get and _set go to the save's
@@ -193,6 +196,9 @@ int eidos_settings_option_is_game(int id);
  * its own options ("no save" before IR on a new game that would overwrite an
  * older save: sdk/game_options.c). */
 #define EIDOS_SETTINGS_REFUSED (-2)
+
+/* EIDOS_OPT_DISCORD */
+#define EIDOS_DISCORD_NAME 2
 
 /* EIDOS_OPT_SHADOWS */
 #define EIDOS_SHADOWS_SOFT     0

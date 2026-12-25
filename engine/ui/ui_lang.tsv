@@ -679,6 +679,47 @@ Mega Evolution	Méga-Évolution	Mega-Entwicklung	Megaevoluzione	Megaevolución
 Z-Move	Capacité Z	Z-Attacke	Mossa Z	Movimiento Z
 Dynamax	Dynamax	Dynamax	Dynamax	Dinamax
 Terastallize	Téracristalliser	Terakristallisieren	Teracristallizza	Teracristalizar
+Discord status	Statut Discord	Discord-Status	Stato Discord	Estado de Discord
+On, with name	Oui, avec le nom	An, mit Namen	Sì, con il nome	Sí, con nombre
++ Name	+ Nom	+ Name	+ Nome	+ Nombre
+Shows your game on your profile:	Affiche la partie sur le profil :	Zeigt dein Spiel im Profil:	Mostra la partita sul profilo:	Muestra la partida en tu perfil:
+version, place, badges and battles.	version, lieu, badges et combats.	Edition, Ort, Orden und Kämpfe.	versione, luogo, medaglie e lotte.	edición, lugar, medallas y combates.
+Union Room	Salle Union	Konnex-Klub	Sala Contatto	Sala Unión
+On the title screen	À l'écran titre	Im Titelbildschirm	Nella schermata del titolo	En la pantalla de título
+Starting a new game	Commence une nouvelle partie	Beginnt ein neues Spiel	Inizia una nuova partita	Empieza una partida nueva
+In a co-op lobby	Dans un salon coop	In einer Koop-Lobby	In una sala co-op	En una sala cooperativa
+Exploring Unova	Explore Unys	Erkundet Einall	Esplora Unima	Explora Teselia
+Trading Pokémon	Échange des Pokémon	Tauscht Pokémon	Scambia Pokémon	Intercambia Pokémon
+At the Global Trade Station	À la Global Trade Station	In der Global Trade Station	Alla Global Trade Station	En la Global Trade Station
+Dressing up for a Musical	Se costume pour un Pokémusical	Verkleidet sich fürs Musical	Si prepara per un Musical	Se viste para un Musical
+Sorting PC Boxes	Range les Boîtes du PC	Sortiert die PC-Boxen	Riordina i Box del PC	Ordena las Cajas del PC
+Entering the Hall of Fame	Entre au Panthéon	Betritt die Ruhmeshalle	Entra nella Sala d'Onore	Entra en el Hall de la Fama
+Watching the credits	Regarde le générique	Sieht den Abspann	Guarda i titoli di coda	Ve los créditos
+A Pokémon is evolving	Un Pokémon évolue	Ein Pokémon entwickelt sich	Un Pokémon si sta evolvendo	Un Pokémon está evolucionando
+Checking the Pokédex	Consulte le Pokédex	Liest im Pokédex	Consulta il Pokédex	Consulta la Pokédex
+An Egg is hatching	Un Œuf éclot	Ein Ei schlüpft	Un Uovo si schiude	Un Huevo se abre
+Choosing a first Pokémon	Choisit son premier Pokémon	Wählt das erste Pokémon	Sceglie il primo Pokémon	Elige su primer Pokémon
+In a battle	En combat	In einem Kampf	In una lotta	En un combate
+Link battle	Combat en communication	Verbindungskampf	Lotta in collegamento	Combate por conexión
+Battle Subway battle	Combat du Métro de Combat	Kampf in der Kampfmetro	Lotta alla Metrò Lotta	Combate en el Metro Batalla
+Wild battle: %s	Combat sauvage : %s	Wilder Kampf: %s	Lotta selvatica: %s	Combate salvaje: %s
+Trainer battle: %s	Combat de Dresseurs : %s	Trainerkampf: %s	Lotta con Allenatore: %s	Combate Entrenador: %s
+Double battle: %s	Combat duo : %s	Doppelkampf: %s	Lotta in doppio: %s	Combate doble: %s
+Triple battle: %s	Combat trio : %s	Dreierkampf: %s	Lotta in triplo: %s	Combate triple: %s
+Rotation battle: %s	Combat rotatif : %s	Reihumkampf: %s	Lotta a rotazione: %s	Combate rotatorio: %s
+Gym battle: %s	Combat d'Arène : %s	Arenakampf: %s	Lotta in Palestra: %s	Combate de Gimnasio: %s
+Elite Four battle: %s	Combat du Conseil 4 : %s	Kampf gegen die Top Vier: %s	Lotta con i Superquattro: %s	Combate Alto Mando: %s
+Champion battle: %s	Combat du Maître : %s	Kampf gegen den Champ: %s	Lotta con il Campione: %s	Combate Campeón: %s
+%s and %s	%s et %s	%s und %s	%s e %s	%s y %s
+Waiting for players	En attente de joueurs	Wartet auf Spieler	In attesa di giocatori	Espera a otros jugadores
+%d players	%d joueurs	%d Spieler	%d giocatori	%d jugadores
+1 badge	1 badge	1 Orden	1 medaglia	1 medalla
+%d badges	%d badges	%d Orden	%d medaglie	%d medallas
+hosting co-op	héberge en coop	leitet Koop	ospita co-op	anfitrión cooperativo
+co-op	coop	Koop	co-op	cooperativo
+hosting co-op, %d players	héberge en coop, %d joueurs	leitet Koop, %d Spieler	ospita co-op, %d giocatori	anfitrión cooperativo, %d jugadores
+co-op, %d players	coop, %d joueurs	Koop, %d Spieler	co-op, %d giocatori	cooperativo, %d jugadores
+co-op paused	coop en pause	Koop pausiert	co-op in pausa	cooperativo en pausa
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is

@@ -295,6 +295,7 @@ void boot_frame(void *user)
         bw_mod_frame_tick();
     }
     ACC_ALWAYS(acc_frame);
+    boot_discord_frame();
     g_frames_seen++;
     boot_capture_step(run);
     shots_step(run);

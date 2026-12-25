@@ -13,7 +13,7 @@ overrides ([mod-overrides.md](mod-overrides.md)).
 
 | The function is in | The replacement is in | How it takes the place |
 |---|---|---|
-| an overlay | `stubs/ov/patch_ovNNN_<name>.c` (118 files) | `tools/ovlink.py` cuts the named functions out of the game's file and compiles the patch beside it |
+| an overlay | `stubs/ov/patch_ovNNN_<name>.c` (125 files) | `tools/ovlink.py` cuts the named functions out of the game's file and compiles the patch beside it |
 | the ARM9 program, game code | `stubs/reimpl_*.c`, or the `sdk/` file the feature is in | the boot plan (`tools/bootlink.py`) leaves out a function eidos defines; `boot_cuts.txt` in the build lists them |
 | the Nintendo libraries | `sdk/` (files, threads, heap, graphics, the DS address space) | the same; most talk to hardware a host does not have ([boot.md](boot.md)) |
 

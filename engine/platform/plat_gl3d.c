@@ -126,31 +126,18 @@ static const char *k_vs3 =
  * whole and clear at the foot of its caster, soft and lighter far from it.  On level ground each place is a small square
  * of the map (u_edge.w), so the edge has the grain of the map's own pictures and stands still when the camera moves.
  *
- * What it needs: v_sun (u, v, depth, and the marks of plat_sun.h's recv), SUN_DX and SUN_DY (its first three a pixel
- * aside), v_map (the place on the map), SUN_AT and SUN_WHO (the two pictures), s_unit (a unit in u, v and depth; v's
+ * What it needs: v_sun (u, v, depth, and the marks of plat_sun.h's recv), v_map (the place on the map), SUN_AT (the
+ * depth picture), s_unit (a unit in u, v and depth; v's
  * slope of level ground), s_mapx and s_mapz (a step along the map's x and z in u, v, depth), u_edge (the least half
  * width, how much wider a unit off, the most; the square), u_faint and u_lit.
  */
 #define SUN_LOOK \
-    /* how much it can be shaded, and its marks: 2 level, 4 a tree's foot, 8 it can have the shadow at the foot */ \
+    /* how much it can be shaded, and its marks: 2 level, 4 a tree's foot */ \
     "float sun_w() { return v_sun.w - 2.0 * floor((v_sun.w + 0.5) / 2.0); }\n" \
     "bool sun_mark(int m) { return (int(v_sun.w + 0.5) & m) != 0; }\n" \
     /* what is over the place `at` that many units aside, in units along the light (below 0: nothing) */ \
     "float sun_over(vec3 at, vec2 d, float slope) {\n" \
     "    return (at.z - SUN_AT(at.xy + d * s_unit.xy)) / s_unit.z + d.y * slope;\n" \
-    "}\n" \
-    /* the foot's shadow: what stands 2 to 24 units over the ground around, the near counting more; a thin post, a small \
-     * part of what is around, has none, nor has a person or a slope.  lean: how \
-     * the surface's own depth goes with u and v */ \
-    "float sun_foot(vec3 at, vec2 lean) {\n" \
-    "    float n = 0.0, up = s_unit.w;\n" \
-    "    for (int i = 0; i < 28; i++) {\n" \
-    "        float a = float(i) * 2.399963, q = sqrt((float(i) + 0.5) / 28.0), r = q * 16.0;\n" \
-    "        vec2 d = vec2(cos(a), sin(a) * up) * r;\n" \
-    "        float h = (sun_over(at, d, 0.0) + dot(d * s_unit.xy, lean) / s_unit.z) * up;\n" \
-    "        if (h > 2.0 && h < 24.0 && SUN_WHO(at.xy + d * s_unit.xy) < 0.5) { n += 1.4 - 0.6 * q; }\n" \
-    "    }\n" \
-    "    return smoothstep(0.09, 0.36, n / 28.0);\n" \
     "}\n" \
     /* the middle of the place's square, the light's slope over it and the widest edge there */ \
     "vec3 sun_square(out float slope, out float most) {\n" \
@@ -189,17 +176,10 @@ static const char *k_vs3 =
     "float sun_dark() {\n" \
     "    vec2 e = min(v_sun.xy, 1.0 - v_sun.xy);\n" \
     "    float in_view = clamp(min(e.x, e.y) * 20.0, 0.0, 1.0);\n" \
-    "    vec3 dx = SUN_DX, dy = SUN_DY;\n" \
     "    if (sun_w() <= 0.0 || in_view <= 0.0) { return 0.0; }\n" \
     "    float slope, most;\n" \
     "    vec3 at = sun_square(slope, most);\n" \
-    "    float dark = sun_shadow(at, slope, most, 1.0);\n" \
-    "    float det = dx.x * dy.y - dx.y * dy.x;\n" \
-    "    if (sun_mark(8) && u_lit.a > 0.0 && det != 0.0) {\n" \
-    "        vec2 lean = vec2(dx.z * dy.y - dy.z * dx.y, dy.z * dx.x - dx.z * dy.x) / det;\n" \
-    "        dark = max(dark, u_lit.a * sun_foot(at, lean));\n" \
-    "    }\n" \
-    "    return dark * in_view * sun_w();\n" \
+    "    return sun_shadow(at, slope, most, 1.0) * in_view * sun_w();\n" \
     "}\n"
 
 static const char *k_fs3 =
@@ -240,7 +220,6 @@ static const char *k_fs3 =
     "in vec4 v_sun;\n"
     "in vec2 v_map;\n"
     "uniform highp sampler2D u_sunmap;\n"
-    "uniform sampler2D u_sunwho;\n"
     "uniform vec4 u_shade;\n"
     "uniform vec4 u_lit;\n"
     "uniform vec4 u_unit;\n"             /* a unit in u, v and depth; v's slope of level ground */
@@ -252,10 +231,7 @@ static const char *k_fs3 =
     "#define s_unit u_unit\n"
     "#define s_mapx u_mapx\n"
     "#define s_mapz u_mapz\n"
-    "#define SUN_DX dFdx(v_sun.xyz)\n"
-    "#define SUN_DY dFdy(v_sun.xyz)\n"
     "#define SUN_AT(q) textureLod(u_sunmap, q, 0.0).r\n"
-    "#define SUN_WHO(q) textureLod(u_sunwho, q, 0.0).r\n"
     SUN_LOOK
     "#endif\n"
     "int wrapc(int v, int size, int rep, int flip) {\n"
@@ -660,9 +636,7 @@ static const char *k_fsb =
      * holds it (SunFrame.box), then goes by the same rules as the field's polygons (plat_sun.c sun_frame). */
     "#ifdef SUN\n"
     "uniform highp sampler2D u_sunmap;\n"   /* the near box */
-    "uniform sampler2D u_sunwho;\n"
     "uniform highp sampler2D u_farmap;\n"   /* the other two, side by side */
-    "uniform sampler2D u_farwho;\n"
     "uniform vec4 u_box[9];\n"
     "uniform vec4 u_unit[3];\n"
     "uniform vec3 u_mapx[3];\n"
@@ -682,18 +656,15 @@ static const char *k_fsb =
     "uniform float u_fade;\n"               /* what is left of a painted shadow */
     "uniform int u_sort;\n"                 /* 1 grass, 2 a picture with holes */
     "vec4 v_sun, s_unit;\n"
-    "vec3 s_dx, s_dy, s_mapx, s_mapz;\n"
+    "vec3 s_mapx, s_mapz;\n"
     "vec2 v_map;\n"
     "int s_box;\n"
     "bool s_own = false;\n"
     "vec2 sun_far(vec2 q) { return vec2((clamp(q.x, 0.0, 1.0) + float(s_box - 1)) * 0.5, q.y); }\n"
-    "#define SUN_DX s_dx\n"
-    "#define SUN_DY s_dy\n"
     "#define SUN_AT(q) (s_own ? textureLod(u_ownmap, q, 0.0).r : s_box == 0 ? textureLod(u_sunmap, q, 0.0).r : textureLod(u_farmap, sun_far(q), 0.0).r)\n"
-    "#define SUN_WHO(q) (s_box == 0 ? textureLod(u_sunwho, q, 0.0).r : textureLod(u_farwho, sun_far(q), 0.0).r)\n"
     SUN_LOOK
     "vec3 sun_box(vec4 p) { return vec3(dot(u_box[s_box * 3], p), dot(u_box[s_box * 3 + 1], p), dot(u_box[s_box * 3 + 2], p)); }\n"
-    /* How the place changes from this pixel to the next.  Taken at the start of main: after a `discard` a derivative is
+    /* How the pixel's place changes to the next.  Taken at the start of main: after a `discard` a derivative is
      * undefined, and the pixels at the edge of a cut-out picture showed as white specks. */
     "vec3 s_px, s_py;\n"
     "void sun_place() {\n"
@@ -702,7 +673,6 @@ static const char *k_fsb =
     "    n = ln > 0.0 ? n / ln : vec3(0.0, 1.0, 0.0);\n"
     "    if (dot(n, u_eye - v_pos) < 0.0) { n = -n; }\n"
     "    bool level = u_sort != 1 && n.y > 0.9;\n"
-    "    bool footed = level || (u_sort == 0 && n.y > 0.7);\n"
     "    if (!level && u_sort != 1) { take = u_sort == 2 ? 0.0 : clamp((dot(n, u_way.xyz) - 0.10) / 0.15, 0.0, 1.0); }\n"
     "    for (s_box = 0; s_box < 2; s_box++) {\n"
     "        vec3 c = sun_box(vec4(v_pos, 1.0));\n"
@@ -711,10 +681,8 @@ static const char *k_fsb =
     "    vec3 off = u_way.xyz * u_way.w;\n"
     "    if (!level && u_sort != 1) { off += n * 1.5 * u_way.w; }\n"
     "    if (s_box == 2) { off *= 3.0; }\n"  /* (its texels are that much wider) */
-    "    v_sun = vec4(sun_box(vec4(v_pos + off, 1.0)), take + (level ? 2.0 : 0.0) + (footed ? 8.0 : 0.0));\n"
+    "    v_sun = vec4(sun_box(vec4(v_pos + off, 1.0)), take + (level ? 2.0 : 0.0));\n"
     "    v_sun.z = min(v_sun.z, 0.9999);\n"
-    "    s_dx = sun_box(vec4(px, 0.0));\n"
-    "    s_dy = sun_box(vec4(py, 0.0));\n"
     "    s_unit = u_unit[s_box];\n"
     "    s_mapx = u_mapx[s_box];\n"
     "    s_mapz = u_mapz[s_box];\n"
@@ -2262,7 +2230,6 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int what)
     X(u_capmap, "u_capmap") \
     X(u_capsx, "u_capsx") \
     X(u_sunmap, "u_sunmap") \
-    X(u_sunwho, "u_sunwho") \
     X(u_shade, "u_shade") \
     X(u_lit, "u_lit") \
     X(u_unit, "u_unit") \
@@ -2352,9 +2319,7 @@ static const char *k_fsun =
     "uniform int u_tex;\n"
     "uniform sampler2D u_texture;\n"
     "uniform ivec4 u_wrap;\n"
-    "uniform float u_who;\n"
     "uniform float u_part;\n"           /* under 1: that part of its texels cast (a sprite that fades) */
-    "out vec4 o_who;\n"
     "int wrapc(int v, int size, int rep, int flip) {\n"
     "    if (rep == 0) { return clamp(v, 0, size - 1); }\n"
     "    if (flip != 0) {\n"
@@ -2364,7 +2329,6 @@ static const char *k_fsun =
     "    return v & (size - 1);\n"
     "}\n"
     "void main() {\n"
-    "    o_who = vec4(u_who);\n"
     "    ivec2 g = ivec2(gl_FragCoord.xy) & 3;\n"
     "    if (float((g.x * 5 + g.y * 11 + (g.x & g.y) * 4) & 15) + 0.5 > u_part * 16.0) { discard; }\n"
     "    if (u_tex == 1) {\n"
@@ -2378,9 +2342,8 @@ static const char *k_fsun =
 
 /*
  * A battle's map as the light sees it: the scene's own vertices, once, and again only when the light has moved or the
- * scene is another.  A level surface casts from a little lower and a slope has no foot, as in plat_sun.c; a picture
- * that turns to the camera is turned to the light.  What it writes beside the depth is as sun_foot reads it (over 0.5: no
- * foot).
+ * scene is another.  A level surface casts from a little lower, as in plat_sun.c; a picture that turns to the
+ * camera is turned to the light.
  */
 static const char *k_vcast =
     "#version 330 core\n"
@@ -2416,13 +2379,11 @@ static const char *k_fcast =
     "uniform vec4 u_clr[32];\n"
     "uniform int u_nclr;\n"
     "uniform vec4 u_unit;\n"
-    "out vec4 o_who;\n"
     "void main() {\n"
     "    vec3 n = cross(dFdx(v_pos), dFdy(v_pos));\n"      /* (before any `discard`, as s_px) */
     BD_TREES_OUT
     "    if (u_tex == 1 && texture(u_texture, v_st).a < 0.5) { discard; }\n"
     "    float up = abs(n.y) / max(length(n), 1e-20);\n"
-    "    o_who = vec4(up > 0.35 && up < 0.985 ? 0.7 : 0.0);\n"
     "    gl_FragDepth = clamp(gl_FragCoord.z + (up > 0.9 ? 2.0 / u_unit.w * u_unit.z : 0.0), 0.0, 1.0);\n"
     "}\n";
 
@@ -2438,13 +2399,12 @@ typedef struct SunCast {
 
 /* A depth picture and its framebuffer. */
 typedef struct SunPicture {
-    GLuint fbo, map, who;
+    GLuint fbo, map;
 } SunPicture;
 
 static struct {
-    GLuint prog, fbo, map, who, vao, vbo;   /* the light's picture, where what has no foot is the nearest (0 or 1), and
-                                             * what draws them */
-    GLint u_tex, u_texture, u_wrap, u_who, u_part;
+    GLuint prog, fbo, map, vao, vbo;    /* the light's picture, and what draws it */
+    GLint u_tex, u_texture, u_wrap, u_part;
     GLuint vao3, vbo_recv;              /* the frame's polygons with their places in it */
     unsigned recv_serial;
     int recv_ok;
@@ -2460,7 +2420,7 @@ static struct {
     float reach[6];                     /* the scene's ends */
     unsigned reach_gen;
     struct {                            /* the map's program (g_bd.prog_sun) */
-        GLint sunmap, sunwho, farmap, farwho, box, unit, mapx, mapz, tomap, way, shade, lit, edge, faint, ownmap, own, fade, sort,
+        GLint sunmap, farmap, box, unit, mapx, mapz, tomap, way, shade, lit, edge, faint, ownmap, own, fade, sort,
               ball, ballst, ballends, ballhow;
     } um;
 } g_sun;
@@ -2468,26 +2428,22 @@ static struct {
 /* A depth picture `w` wide, SUN_MAP_SIZE high; 0: it cannot be drawn into. */
 static int sun_picture(EidosGl *g, SunPicture *p, GLsizei w)
 {
-    static const GLenum who[1] = { GL_COLOR_ATTACHMENT0 };
-    int ok, i;
+    static const GLenum none[1] = { GL_NONE };
+    int ok;
 
     glGenTextures(1, &p->map);
-    glGenTextures(1, &p->who);
-    for (i = 0; i < 2; i++) {
-        glBindTexture(GL_TEXTURE_2D, i ? p->who : p->map);
-        glTexImage2D(GL_TEXTURE_2D, 0, i ? GL_R8 : GL_DEPTH_COMPONENT24, w, SUN_MAP_SIZE, 0,
-                     i ? GL_RED : GL_DEPTH_COMPONENT, i ? GL_UNSIGNED_BYTE : GL_UNSIGNED_INT, NULL);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    }
+    glBindTexture(GL_TEXTURE_2D, p->map);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, SUN_MAP_SIZE, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture(GL_TEXTURE_2D, 0);
     g->glGenFramebuffers(1, &p->fbo);
     g->glBindFramebuffer(GL_FRAMEBUFFER, p->fbo);
     g->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, p->map, 0);
-    g->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, p->who, 0);
-    g->glDrawBuffers(1, who);
+    g->glDrawBuffers(1, none);
+    glReadBuffer(GL_NONE);              /* (OpenGL 3.3 calls it incomplete without) */
     ok = g->glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
     return ok;
@@ -2509,7 +2465,7 @@ static int sun_battle_init(EidosGl *g)
     AT(clr, "u_clr"); AT(nclr, "u_nclr"); AT(unit, "u_unit");
 #undef AT
 #define AT(field, name) g_sun.um.field = g->glGetUniformLocation(g_bd.prog_sun, name)
-    AT(sunmap, "u_sunmap"); AT(sunwho, "u_sunwho"); AT(farmap, "u_farmap"); AT(farwho, "u_farwho"); AT(box, "u_box");
+    AT(sunmap, "u_sunmap"); AT(farmap, "u_farmap"); AT(box, "u_box");
     AT(unit, "u_unit"); AT(mapx, "u_mapx"); AT(mapz, "u_mapz"); AT(tomap, "u_tomap"); AT(way, "u_way"); AT(shade, "u_shade");
     AT(lit, "u_lit"); AT(edge, "u_edge"); AT(faint, "u_faint"); AT(ownmap, "u_ownmap");
     AT(own, "u_own"); AT(fade, "u_fade"); AT(sort, "u_sort"); AT(ball, "u_ball"); AT(ballst, "u_ballst"); AT(ballends, "u_ballends");
@@ -2525,7 +2481,7 @@ static int sun_init(EidosGl *g)
     SunPicture one;
     int ok;
 
-    /* Not on OpenGL ES (the phones, the Switch): never run there, and the soft edge reads up to 97 places a pixel. */
+    /* Not on OpenGL ES (the phones, the Switch): never run there, and the soft edge reads up to 41 places a pixel. */
     glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
     if (profile == 0) {                 /* (OpenGL ES 3.0 has no such number and leaves it) */
         return 0;
@@ -2541,12 +2497,10 @@ static int sun_init(EidosGl *g)
     g_sun.u_tex = g->glGetUniformLocation(g_sun.prog, "u_tex");
     g_sun.u_texture = g->glGetUniformLocation(g_sun.prog, "u_texture");
     g_sun.u_wrap = g->glGetUniformLocation(g_sun.prog, "u_wrap");
-    g_sun.u_who = g->glGetUniformLocation(g_sun.prog, "u_who");
     g_sun.u_part = g->glGetUniformLocation(g_sun.prog, "u_part");
     ok = sun_picture(g, &one, SUN_MAP_SIZE);
     g_sun.fbo = one.fbo;
     g_sun.map = one.map;
-    g_sun.who = one.who;
     g->glGenVertexArrays(1, &g_sun.vao);
     g->glGenVertexArrays(1, &g_sun.vao3);
     g->glGenBuffers(1, &g_sun.vbo);
@@ -2607,7 +2561,6 @@ static void sun_polygons(EidosGl *g, const G3dSnapshot *s)
         const SunRun *r = &f->run[i];
         const int textured = r->slot >= 0 && (s->disp3dcnt & 1u) != 0u;
 
-        g->glUniform1f(g_sun.u_who, r->free ? 1.0f : 0.0f);
         g->glUniform1f(g_sun.u_part, (float)r->alpha / 31.0f);
         if (tex != textured) {
             g->glUniform1i(g_sun.u_tex, textured);
@@ -2693,7 +2646,6 @@ static void sun_picture_free(EidosGl *g, SunPicture *p)
     if (p->fbo != 0) {
         g->glDeleteFramebuffers(1, &p->fbo);
         glDeleteTextures(1, &p->map);
-        glDeleteTextures(1, &p->who);
     }
     memset(p, 0, sizeof *p);
 }
@@ -2803,7 +2755,7 @@ static int sun_battle(EidosGl *g, const G3dSnapshot *s)
     g->glBindFramebuffer(GL_READ_FRAMEBUFFER, g_sun.near_.fbo);
     g->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_sun.fbo);
     g->glBlitFramebuffer(0, 0, SUN_MAP_SIZE, SUN_MAP_SIZE, 0, 0, SUN_MAP_SIZE, SUN_MAP_SIZE,
-                         GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+                         GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     g->glBindFramebuffer(GL_FRAMEBUFFER, g_sun.fbo);
     glViewport(0, 0, SUN_MAP_SIZE, SUN_MAP_SIZE);
     sun_send(g);
@@ -2853,9 +2805,8 @@ static int backdrop_light(EidosGl *g, const G3dBackdrop *b)
     const int on = g_sun.battle && !g_bd.es2 && !b->front_only;
     const GLuint want = on ? g_bd.prog_sun : g_bd.prog_plain;
     const float no_ball[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-    const struct { GLenum unit; GLuint tex; GLint at; } pic[6] = {
-        { GL_TEXTURE6, g_sun.near_.map, g_sun.um.sunmap }, { GL_TEXTURE8, g_sun.near_.who, g_sun.um.sunwho },
-        { GL_TEXTURE9, g_sun.far_.map, g_sun.um.farmap }, { GL_TEXTURE10, g_sun.far_.who, g_sun.um.farwho },
+    const struct { GLenum unit; GLuint tex; GLint at; } pic[4] = {
+        { GL_TEXTURE6, g_sun.near_.map, g_sun.um.sunmap }, { GL_TEXTURE9, g_sun.far_.map, g_sun.um.farmap },
         { GL_TEXTURE11, g_sun.own.map, g_sun.um.ownmap },
         { GL_TEXTURE12, f->thrown.on ? g->gtex[f->thrown.slot] : 0u, g_sun.um.ball }
     };
@@ -2873,7 +2824,7 @@ static int backdrop_light(EidosGl *g, const G3dBackdrop *b)
         return 0;
     }
     g->glUseProgram(want);
-    for (i = 0; i < 6u; i++) {
+    for (i = 0; i < sizeof pic / sizeof pic[0]; i++) {
         g->glActiveTexture(pic[i].unit);
         glBindTexture(GL_TEXTURE_2D, pic[i].tex);
         g->glUniform1i(pic[i].at, (GLint)(pic[i].unit - GL_TEXTURE0));
@@ -2912,7 +2863,6 @@ static void sun_free(EidosGl *g)
     if (g_sun.fbo != 0) {
         g->glDeleteFramebuffers(1, &g_sun.fbo);
         glDeleteTextures(1, &g_sun.map);
-        glDeleteTextures(1, &g_sun.who);
         g->glDeleteVertexArrays(1, &g_sun.vao);
         g->glDeleteVertexArrays(1, &g_sun.vao3);
         g->glDeleteBuffers(1, &g_sun.vbo);
@@ -4187,9 +4137,6 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
             g->glActiveTexture(GL_TEXTURE6);
             glBindTexture(GL_TEXTURE_2D, g_sun.map);
             g->glUniform1i(g->u_sunmap, 6);
-            g->glActiveTexture(GL_TEXTURE8);
-            glBindTexture(GL_TEXTURE_2D, g_sun.who);
-            g->glUniform1i(g->u_sunwho, 8);
             g->glUniform4fv(g->u_shade, 1, g_sun.frame.shade);
             g->glUniform4fv(g->u_lit, 1, g_sun.frame.lit);
             g->glUniform4fv(g->u_unit, 1, g_sun.frame.unit);

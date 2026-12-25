@@ -18,7 +18,9 @@ static inline int says_shadow(const char *name)
         t[i] = (char)(name[i] >= 'A' && name[i] <= 'Z' ? name[i] + 32 : name[i]);
     }
     t[i] = '\0';
-    return strstr(t, "kage") != NULL || strstr(t, "shadow") != NULL || strcmp(t, "wf_tree_k") == 0;
+    /* (two do not say so: the shade under White Forest's trees, and the one under a tuft of tall grass) */
+    return strstr(t, "kage") != NULL || strstr(t, "shadow") != NULL || strcmp(t, "wf_tree_k") == 0
+           || strcmp(t, "kusa_ec3") == 0;
 }
 
 /* The pictures laid under a tree: its root, opaque, in a see-through round shadow.  They do not say so in their names:

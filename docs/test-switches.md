@@ -137,7 +137,6 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_NO_REMADE=1` | The battle map keeps every model as the map has it: no remade models (`docs/battle-backdrop.md`). For comparing. |
 | `EIDOS_SUN=N` | In place of the Shadows setting: 0 the game's own, 1 soft, 2 sharp, in the field and in real-map battles outdoors (`sdk/field_sun.c`, `sdk/battle_view.c`, `engine/platform/plat_sun.c`). OpenGL drawing only. |
 | `EIDOS_SUN_LENGTH=N` | The longest shadow, over the height of what casts it (default 2; `0` for the real lengths). |
-| `EIDOS_SUN_FOOT=0` | No soft shadow where things meet the ground. |
 | `EIDOS_MOONLIGHT=1` | The ground the moon reaches is a little brighter. |
 | `EIDOS_SUN_TRACE=1` | Logs the light, how many polygons of each kind there are, the time the shadow programs took to make, and for each person how far under their feet the drawn ground is. In a battle: the battle's light, once a second. |
 | `EIDOS_NO_CLOUDS=1` | Outdoor battles have no cloud layer (`docs/battle-backdrop.md`). For comparing. |
@@ -258,6 +257,7 @@ both games, and start each test from those saves.
 | `EIDOS_USER_DIR=<folder>` | The user folder a standalone game uses: `profiles/Black`, `profiles/White` and a plain start's old `saves/` and `mods/` are looked for there, not in the player's own folder. With `EIDOS_HOME` (the game data and `config.txt`) a test touches nothing of the player's. |
 | `EIDOS_NO_BUILT_DATA=1` | A development build leaves out the data root compiled into it, as a release build has none: the install's own folders are used. |
 | `EIDOS_GAME_SWITCH_AT=<frame>[,<frame>...]` | The other version of the game at those frames (the frame count starts again at each switch). |
+| `EIDOS_DISCORD_TEST_ENDPOINT=NAME` | The player's status goes to the pipe `NAME` (on Linux and macOS the socket of that name in the runtime folder) and never to Discord, with or without an application id. A name with `discord-ipc` or a slash in it is not taken. Code: `sdk/discord_ipc.c`. |
 | `EIDOS_DEBUG_UPDATE=<x.y.z>` | Stands for the update check's answer: the title menu shows that version as out, and nothing is asked. |
 | `EIDOS_GAME_ADD_ROM=<file>` | The file the title menu's add-a-version window takes, with no file dialog. |
 

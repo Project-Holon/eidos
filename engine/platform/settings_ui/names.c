@@ -78,6 +78,8 @@ const char *const k_sui_option_help[EIDOS_OPT_COUNT][2] = {
     [EIDOS_OPT_SHADOWS]             = { "Soft and Sharp cast outdoor shadows",
                                         "that follow the sun and moon." },
     [EIDOS_OPT_UPDATE_CHECK]        = { "Shows new eidos versions", "in the main menu." },
+    [EIDOS_OPT_DISCORD]             = { "Shows your game on your profile:",
+                                        "version, place, badges and battles." },
 };
 
 /* Row labels by option id (EIDOS_OPT_*); NULL for hidden options. */
@@ -118,6 +120,7 @@ const char *const k_sui_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_FOOTSTEPS]           = "Footsteps",
     [EIDOS_OPT_PROGRESS]            = "Progress bars",
     [EIDOS_OPT_UPDATE_CHECK]        = "Check for updates",
+    [EIDOS_OPT_DISCORD]             = "Discord status",
     /* (the game's own: shown in the game's own words, sui_game_option_text; these are for a program without them) */
     [EIDOS_OPT_GAME_TEXT_SPEED]     = "Text speed",
     [EIDOS_OPT_GAME_BATTLE_SCENE]   = "Battle scene",
@@ -231,10 +234,14 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_PROGRESS,            3, "Off" },
     { EIDOS_OPT_UPDATE_CHECK,        0, "Off" },
     { EIDOS_OPT_UPDATE_CHECK,        1, "On" },
+    { EIDOS_OPT_DISCORD,             0, "Off" },
+    { EIDOS_OPT_DISCORD,             1, "On" },
+    { EIDOS_OPT_DISCORD,             2, "On, with name" },
 };
 
 /* Short names for the side-by-side choices (a choice has about 48 pixels). */
 static const ValueName k_choice_names[] = {
+    { EIDOS_OPT_DISCORD,             2, "+ Name" },
     { EIDOS_OPT_DISPLAY_MODE,        0, "Window" },
     { EIDOS_OPT_DISPLAY_MODE,        1, "Full" },
     { EIDOS_OPT_DISPLAY_MODE,        2, "Border" },
