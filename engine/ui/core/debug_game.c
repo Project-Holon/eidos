@@ -28,7 +28,7 @@ extern u32 POKEPARTY_Add(void *party, const void *member) __attribute__((weak));
 extern u32 POKEPARTY_RemoveMember(void *party, s32 pos) __attribute__((weak));
 extern void *GAME_DATA_GetMyItem(const void *gd) __attribute__((weak));
 extern void GAME_DATA_SetSubscreenType(void *gd, u32 type) __attribute__((weak));
-extern void *BLOCK20_SAVEDATA_GetBlockFromSys(void *gd) __attribute__((weak));
+extern void *CGEAR_SAVE_GetBlockFromGameData(void *gd) __attribute__((weak));
 extern void CGEAR_SAVE_SetObtained(void *cgearSave, u8 value) __attribute__((weak));
 extern u32 MYITEM_SAVEDATA_AddItem(void *bag, u16 itemId, u16 quantity, u16 heapId) __attribute__((weak));
 #define DEBUG_PARAM_EXP 0x08u           /* POKE_TOOL_PARAM_EXP                  */
@@ -482,8 +482,8 @@ void ui_debug_party(void)
     /* EIDOS_DEBUG_CGEAR: the C-Gear obtained and on the bottom screen of
      * the next field (a warp after it shows it) */
     if (ui_getenv("EIDOS_DEBUG_CGEAR") != NULL && GAME_DATA_SetSubscreenType != NULL
-        && CGEAR_SAVE_SetObtained != NULL && BLOCK20_SAVEDATA_GetBlockFromSys != NULL) {
-        CGEAR_SAVE_SetObtained(BLOCK20_SAVEDATA_GetBlockFromSys(gd), 1);
+        && CGEAR_SAVE_SetObtained != NULL && CGEAR_SAVE_GetBlockFromGameData != NULL) {
+        CGEAR_SAVE_SetObtained(CGEAR_SAVE_GetBlockFromGameData(gd), 1);
         GAME_DATA_SetSubscreenType(gd, 0);
         fprintf(stderr, "eidos: debug C-Gear\n");
     }

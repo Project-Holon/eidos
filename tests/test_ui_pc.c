@@ -206,7 +206,7 @@ void *MISC_GetBlock(void *save) { return save; }
 void *GAME_DATA_GetSaveControl(void *gd) { return gd; }
 void *GAME_DATA_GetPerapVoiceSave(void *gd) { return gd; }
 void PERAPVOICE_ClearIfNoChatot(void *v, void *party) { (void)v; (void)party; }
-u32 BLOCK20_SAVEDATA_TestBit(const u8 *bits, int n) { (void)bits; return n == 25; }
+u32 DREAM_WORLD_SAVE_TestBit(const u8 *bits, int n) { (void)bits; return n == 25; }
 void *STRBUF_Create(u32 cap, u16 heap) { (void)heap; return calloc(1, cap * 2 + 16); }
 void STRBUF_Delete(void *s) { free(s); }
 void BOX_SAVEDATA_GetBoxName(void *bs, u32 box, void *s) { (void)bs; (void)box; (void)s; }

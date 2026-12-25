@@ -8,15 +8,22 @@ This file records that revision.
 
 ## The pin
 
-- Revision: `0e405aba9e5312903a51c5c81198a2f195c1daa9`
-- Date: 2026-12-23
-- Subject: STD_TVSScanf: format flags named SCAN_*, like the printf's OPT_* flags
+- Revision: `ef95029cbe28ea91a485103ecfdd3cfbdbd6289a`
+- Date: 2026-12-25
+- Subject: Dream World save: BLOCK20_SAVEDATA_ split into CGEAR_SAVE_ and DREAM_WORLD_SAVE_
 
 On 2026-12-23 aletheia's history was rewritten, and every commit got a new
 hash. The hashes in this repository's files are the new ones. Commit messages
 before that day still name the old ones.
 
-The step from `68b42c9c90`, two commits. The rewrite also changed that
+The step from `0e405aba9e`, two commits, names and comments only.
+
+- `486f975bf0`: the Dream World's save block, the Game Sync downloads and
+  Loblolly's script commands.
+- `ef95029cbe`: the functions named `BLOCK20_SAVEDATA_` are `CGEAR_SAVE_` (the
+  C-Gear's block) and `DREAM_WORLD_SAVE_` now. eidos used two of them.
+
+The step before, from `68b42c9c90`, two commits. The rewrite also changed that
 commit's own files, so against the revision eidos was pinned to before
 (`c020493bea` in the old history) the step holds both.
 
