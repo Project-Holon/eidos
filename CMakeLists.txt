@@ -342,6 +342,15 @@ else()
     if(WIN32)
         add_compile_options(-mno-ms-bitfields)
     endif()
+    # No unwind tables (.eh_frame) in the 32-bit Windows program.  They were
+    # 2.2 MB of the image, which must end below 0x02000000
+    # (cmake/check_image.cmake).  Only C++ exceptions and outside debuggers
+    # read them: the port is C, and its crash report follows the frame
+    # pointers (sdk/plat_crash.c).  A 64-bit Windows build keeps its own:
+    # StackWalk64 reads them (host/main.c).
+    if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+        add_compile_options(-fno-unwind-tables -fno-asynchronous-unwind-tables)
+    endif()
     # The same for a 64-bit member's alignment: MinGW aligns long long and
     # double to 8 in a struct, mwccarm to 4 (aletheia's src/game size checks:
     # BattleRecSave is 0x18A4 on the DS, 0x18A8 under MinGW's default).  The
