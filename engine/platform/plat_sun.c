@@ -34,8 +34,9 @@
                              * the eye sees it on (as on_ground), TUFT_CAST along the light, and from TUFT_TALL over it */
 #define TUFT_CAST 2.0f
 #define TUFT_TALL 4.0f
-#define FLAT_DROP 2.0f      /* a level polygon casts from this much lower: the pictures of pebbles and tufts that lie
-                             * just over the ground do not shade it, nor the ground itself */
+#define FLAT_DROP 4.0f      /* a level polygon casts from this much lower: the pictures of pebbles and tufts that lie
+                             * just over the ground do not shade it, nor the ground itself, nor a street that runs on
+                             * under the edge of a plaza (Castelia City's lies 3 units over its street) */
 #define SLOPED 0.7f          /* a surface leans by its normal's height: from here on it can be walked */
 #define SUNK 32.0f           /* the drawn ground is looked for this far under a person's feet */
 #define BURIED 1.6f          /* the game draws a person this much under the height they stand at */
@@ -630,7 +631,7 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
             take = face < 0.0f ? 0.0f : face > 1.0f ? 1.0f : face;
             level = nrm.y > 0.9f;
             if (level) {                /* the ground: shaded whole, looked up where it is */
-                take = 1.0f;
+                take = (p->tag & G3D_TAG_LEAVES) != 0u ? 0.0f : 1.0f;
             } else if (cut_out(p)) {
                 take = 0.0f;            /* leaves stand through each other: a shade on them would show the planes */
             }

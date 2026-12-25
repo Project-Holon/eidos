@@ -709,7 +709,8 @@ static u32 material_marks(const u8 *res, u32 idx)
                 }
                 return tree_foot((const char *)name) ? G3D_TAG_ROOTED : leaves_aloft((const char *)name)
                        || tuft_top((const char *)name) ? G3D_TAG_ALOFT
-                       : tuft_sheet((const char *)name) ? G3D_TAG_TUFT : 0u;
+                       : tuft_sheet((const char *)name) ? G3D_TAG_TUFT
+                       : leaf_sheet((const char *)name) ? G3D_TAG_LEAVES : 0u;
             }
         }
     }

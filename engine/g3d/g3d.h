@@ -337,6 +337,8 @@ typedef struct G3dPoly {
                                  * nothing                                 */
 #define G3D_TAG_TUFT    0x80u   /* the lower sheet of the tall grass, which
                                  * hangs over the ground it stands on      */
+#define G3D_TAG_LEAVES  0x80000000u /* MAP, OBJECT: a tree's level leaves:
+                                 * they cast, and are not shaded          */
 #define G3D_TAG_NTH     8       /* BOARD: from this bit on, which quad of the
                                  * boards' draw it is, from 1              */
 
