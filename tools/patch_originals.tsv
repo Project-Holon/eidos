@@ -317,6 +317,7 @@ src/game/ov021/event_fieldmap_control.c	EVENT_FIELDMAP_CONTROL_GetEntranceEffect
 src/game/ov021/event_fieldmap_control.c	EVENT_FIELDMAP_CONTROL_GetExitEffect	d3ee1d19f398
 src/game/ov021/event_fieldmap_control.c	EVENT_FIELDMAP_CONTROL_RunDefaultFadeIn	9ede6a09a09d
 src/game/ov021/event_fieldmap_control.c	EVENT_FIELDMAP_CONTROL_StartFadeIn	c0282565ddbb
+src/game/ov021/event_trainer_eye.c	EVENT_TRAINER_EYE_Check	0538affd7e7c
 src/game/ov021/field_3dbg.c	FIELD_3DBG_CalcQuadGeometry	4ec4ecdbf14c
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_ApplyLeadAbility	59fded10fb3a
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_LoadSlots	35454f562561
@@ -347,6 +348,7 @@ src/game/ov021/scrcmd_proc_fld.c	SCRCMD_PROC_FLD_BuildItemListFixed	8c87e524280f
 src/game/ov021/scrcmd_proc_fld.c	SCRCMD_PROC_FLD_SetItemSlot	2c979cb1371e
 src/game/ov021/scrcmd_proc_fld.c	SCRCMD_PROC_FLD_ShowTmBuyConfirm	56f6c5c2d587
 src/game/ov021/scrcmd_trainer_audio_item.c	SCRCMD_AddItem	27ac72858ffa
+src/game/ov021/scrcmd_trainer_audio_item.c	SCRCMD_GetTrainerMessageIds	9e75da029a1f
 src/game/ov021/talkmsgwin.c	TALKMSGWIN_AddFrameWindow	3317cc33d08b
 src/game/ov021/talkmsgwin.c	TALKMSGWIN_DeleteFrameWindow	c7c73af52ad8
 src/game/ov021/talkmsgwin.c	TALKMSGWIN_DrawEntry	c8e0921c63be
