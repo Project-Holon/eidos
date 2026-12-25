@@ -204,7 +204,7 @@ void sg_pic_flush(SDL_GPUCopyPass *cp, SgPic *p)
     dst.w = (Uint32)p->w;
     dst.h = (Uint32)p->h;
     dst.d = 1;
-    SDL_UploadToGPUTexture(cp, &src, &dst, false);
+    SDL_UploadToGPUTexture(cp, &src, &dst, true);
     p->dirty = 0;
 }
 
@@ -337,6 +337,7 @@ static SDL_GPURenderPass *begin(SDL_GPUCommandBuffer *cmd, Target t, int clear, 
     ct.clear_color.a = 1.f;
     ct.load_op = clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
     ct.store_op = SDL_GPU_STOREOP_STORE;
+    ct.cycle = clear != 0;
     return SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
 }
 
@@ -640,6 +641,7 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
                     bi.destination.h = (Uint32)wh;
                     bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
                     bi.filter = SDL_GPU_FILTER_NEAREST;
+                    bi.cycle = true;
                     SDL_BlitGPUTexture(cmd, &bi);
                     s->frozen_ok = 1;
                 }
@@ -717,6 +719,7 @@ static void keep_screens(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     bi.destination.h = (Uint32)t.h;
     bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
     bi.filter = SDL_GPU_FILTER_NEAREST;
+    bi.cycle = true;
     SDL_BlitGPUTexture(cmd, &bi);
     s->frozen_ok = 1;
 }
@@ -753,6 +756,7 @@ int sg_wide_take(SdlGpu *s, SDL_GPUCommandBuffer *cmd)
     bi.destination.h = (Uint32)s->wide_h;
     bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
     bi.filter = SDL_GPU_FILTER_NEAREST;
+    bi.cycle = true;
     SDL_BlitGPUTexture(cmd, &bi);
     W = (float)s->wide_w;
     H = (float)s->wide_h;
@@ -802,16 +806,28 @@ static void draw_held(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     }
 }
 
-/* The interface canvas over the scene. */
-static void draw_canvas(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t, int n)
+/* The interface canvases over the scene, combined into one LOADOP_LOAD pass
+ * to avoid a second full-screen tile DRAM load+store on mobile GPUs. */
+static void draw_canvases(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
 {
+    int show0, show1;
     SDL_GPURenderPass *pass;
 
-    if (s->canvas[n].tex == NULL || s->crect[n].w <= 0 || s->crect[n].h <= 0 || s->p_canvas == NULL) {
+    if (s->p_canvas == NULL) {
+        return;
+    }
+    show0 = s->canvas[0].tex != NULL && s->crect[0].w > 0 && s->crect[0].h > 0;
+    show1 = s->canvas[1].tex != NULL && s->crect[1].w > 0 && s->crect[1].h > 0;
+    if (!show0 && !show1) {
         return;
     }
     pass = begin(cmd, t, 0, 0, 0, 0);
-    quad(cmd, pass, s->p_canvas, s->canvas[n].tex, s->nearest, s->crect[n], t.w, t.h, NULL, 0);
+    if (show0) {
+        quad(cmd, pass, s->p_canvas, s->canvas[0].tex, s->nearest, s->crect[0], t.w, t.h, NULL, 0);
+    }
+    if (show1) {
+        quad(cmd, pass, s->p_canvas, s->canvas[1].tex, s->nearest, s->crect[1], t.w, t.h, NULL, 0);
+    }
     SDL_EndGPURenderPass(pass);
 }
 
@@ -820,20 +836,24 @@ static void draw_canvas(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t, int n)
 static Target draw_scene(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int out_w, int out_h,
                          const SDL_Rect dst[2])
 {
-    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
     Target t;
     int i;
 
-    for (i = 0; i < 2; i++) {
-        sg_pic_flush(cp, &s->screen[i]);
+    if (s->screen[0].dirty || s->screen[1].dirty || s->canvas[0].dirty || s->canvas[1].dirty
+        || s->panel.dirty || s->behind.dirty || s->zero.dirty || s->side.dirty) {
+        SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
+
+        for (i = 0; i < 2; i++) {
+            sg_pic_flush(cp, &s->screen[i]);
+        }
+        sg_pic_flush(cp, &s->canvas[0]);
+        sg_pic_flush(cp, &s->canvas[1]);
+        sg_pic_flush(cp, &s->panel);
+        sg_pic_flush(cp, &s->behind);
+        sg_pic_flush(cp, &s->zero);
+        sg_pic_flush(cp, &s->side);
+        SDL_EndGPUCopyPass(cp);
     }
-    sg_pic_flush(cp, &s->canvas[0]);
-    sg_pic_flush(cp, &s->canvas[1]);
-    sg_pic_flush(cp, &s->panel);
-    sg_pic_flush(cp, &s->behind);
-    sg_pic_flush(cp, &s->zero);
-    sg_pic_flush(cp, &s->side);
-    SDL_EndGPUCopyPass(cp);
     sg_ensure_target(s, &s->scene, &s->scene_w, &s->scene_h, out_w, out_h);
     t.tex = s->scene;
     t.w = out_w;
@@ -849,8 +869,7 @@ static Target draw_scene(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int out_w, int ou
         }
     }
     if (s->on) {
-        draw_canvas(s, cmd, t, 0);
-        draw_canvas(s, cmd, t, 1);
+        draw_canvases(s, cmd, t);
     }
     return t;
 }
@@ -1147,29 +1166,41 @@ static int op_render3d(EidosGpu *g, const struct G3dSnapshot *snap, int w, int h
 }
 static int op_read3d(EidosGpu *g, unsigned char *out, int w, int h) { return sg3d_read3d(sg(g), out, w, h); }
 
-/* The swapchain: VSYNC with one frame in flight (the least latency the
- * vblank allows), or the first of IMMEDIATE and MAILBOX the window takes. */
-static void op_set_vsync(EidosGpu *g, int on)
+/* Pick the best non-blocking present mode: on mobile hosts (EIDOS_GL_ES),
+ * prefer MAILBOX over IMMEDIATE (SurfaceFlinger tear-free triple buffering);
+ * elsewhere prefer IMMEDIATE then MAILBOX, falling back to VSYNC. */
+static void set_present_unlocked(SDL_GPUDevice *dev, SDL_Window *window)
 {
-    SdlGpu *s = sg(g);
-    static const SDL_GPUPresentMode modes[3] = {
+    static const SDL_GPUPresentMode desktop_modes[3] = {
         SDL_GPU_PRESENTMODE_IMMEDIATE, SDL_GPU_PRESENTMODE_MAILBOX, SDL_GPU_PRESENTMODE_VSYNC
     };
+    static const SDL_GPUPresentMode mobile_modes[3] = {
+        SDL_GPU_PRESENTMODE_MAILBOX, SDL_GPU_PRESENTMODE_IMMEDIATE, SDL_GPU_PRESENTMODE_VSYNC
+    };
+    const SDL_GPUPresentMode *modes = getenv("EIDOS_GL_ES") != NULL ? mobile_modes : desktop_modes;
     int i;
 
-    if (on) {
-        SDL_SetGPUSwapchainParameters(s->dev, s->window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
-                                      SDL_GPU_PRESENTMODE_VSYNC);
-        SDL_SetGPUAllowedFramesInFlight(s->dev, 1);
-        return;
-    }
-    SDL_SetGPUAllowedFramesInFlight(s->dev, 2);
     for (i = 0; i < 3; i++) {
-        if (SDL_WindowSupportsGPUPresentMode(s->dev, s->window, modes[i])) {
-            SDL_SetGPUSwapchainParameters(s->dev, s->window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, modes[i]);
+        if (SDL_WindowSupportsGPUPresentMode(dev, window, modes[i])) {
+            SDL_SetGPUSwapchainParameters(dev, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, modes[i]);
             break;
         }
     }
+}
+
+/* The swapchain: VSYNC with one frame in flight (the least latency the
+ * vblank allows), or the best unlocked mode the window takes. */
+static void op_set_vsync(EidosGpu *g, int on)
+{
+    SdlGpu *s = sg(g);
+
+    SDL_SetGPUAllowedFramesInFlight(s->dev, on ? 1 : 2);
+    if (on) {
+        SDL_SetGPUSwapchainParameters(s->dev, s->window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
+                                      SDL_GPU_PRESENTMODE_VSYNC);
+        return;
+    }
+    set_present_unlocked(s->dev, s->window);
 }
 static int op_read3d_1x(EidosGpu *g, const struct G3dSnapshot *snap, unsigned char *out, int async)
 {
@@ -1363,10 +1394,6 @@ EidosGpu *eidos_gpu_create_sdl(SDL_Window *window, const char *driver)
 {
     SdlGpu *s = (SdlGpu *)calloc(1, sizeof *s);
     SDL_GPUShader *fs_present, *fs_blur, *fs_canvas, *fs_comp3d, *fs_world, *fs_capture;
-    static const SDL_GPUPresentMode modes[3] = {
-        SDL_GPU_PRESENTMODE_IMMEDIATE, SDL_GPU_PRESENTMODE_MAILBOX, SDL_GPU_PRESENTMODE_VSYNC
-    };
-    int i;
 
     if (s == NULL) {
         return NULL;
@@ -1392,12 +1419,7 @@ EidosGpu *eidos_gpu_create_sdl(SDL_Window *window, const char *driver)
         free(s);
         return NULL;
     }
-    for (i = 0; i < 3; i++) {
-        if (SDL_WindowSupportsGPUPresentMode(s->dev, window, modes[i])) {
-            SDL_SetGPUSwapchainParameters(s->dev, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, modes[i]);
-            break;
-        }
-    }
+    set_present_unlocked(s->dev, window);
     snprintf(s->driver, sizeof s->driver, "%s", SDL_GetGPUDeviceDriver(s->dev));
     s->vs = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_VERTEX, present_vs, PRESENT_VS);
     fs_present = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, present_fs, PRESENT_FS);

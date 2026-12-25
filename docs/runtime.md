@@ -368,7 +368,11 @@ Held, it runs the game twice as fast (the window keeps its frame rate).
 computer can. `Fast-forward sound` sets how the sound follows: `Normal` (the
 default) plays it at its own speed while the game runs ahead, and the game's
 waits on a sound (a cry, a fanfare) take their real time; `Sped up` moves it
-with the game and drops what the device cannot play in time. On the keyboard F held with it
+with the game and drops what the device cannot play in time. With `Normal` the
+game itself runs at 1x while its picture belongs to a sound: a battle's opening
+(from the battle music to the closed field), the way back to the field (at most
+90 frames), the Pokemon Center's healing machine, and a cry outside a battle
+(`boot_audio_sync_step`, `engine/boot/audio.c`). On the keyboard F held with it
 is at least four times and left Shift as fast as the computer can, whatever
 the setting. The button word keeps the DS keypad's bit order
 (`KEYINPUT`, the SDK's `PAD_*`) but is active high, because every caller asks

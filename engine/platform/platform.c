@@ -1260,6 +1260,12 @@ void eidos_platform_fast_hidden(int hidden)
 }
 
 static int g_fast_forced;        /* the last answer was the program's own jump */
+static int g_fast_sync;          /* 1x for a moment whose sound must fit the picture */
+
+void eidos_platform_fast_sync(int hold)
+{
+    g_fast_sync = hold != 0;
+}
 
 int eidos_platform_fast_forced(void)
 {
@@ -1295,6 +1301,9 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
         int f = speed == 3 ? EIDOS_FAST_FORWARD_MAX : speed == 2 ? EIDOS_FAST_FORWARD_X4
               : speed == 1 ? EIDOS_FAST_FORWARD_X3 : EIDOS_FAST_FORWARD;
 
+        if (g_fast_sync) {
+            return 1;
+        }
         keys = SDL_GetKeyboardState(NULL);
         if (keys != NULL && (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS)) {
             if (keys[SDL_SCANCODE_LSHIFT]) {
@@ -1340,7 +1349,7 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
                 : strcmp(v, "3") == 0 ? EIDOS_FAST_FORWARD_X3
                 : EIDOS_FAST_FORWARD;
         }
-        return env;
+        return env > 1 && g_fast_sync ? 1 : env;
     }
 }
 
@@ -1393,7 +1402,9 @@ static void pacer_vsync(EidosPlatform *p, int ff)
             eidos_bench_note("refresh_hz", hz);
         }
     }
-    want = p->gl != NULL && ff == 1 && (p->vsync_k > 0 || p->vsync_free)
+    /* (off while the player's fast forward is on, in its 1x moments too: the swapchain is not made again for each) */
+    want = p->gl != NULL && ff == 1 && (g_fast_forward_locked || !(p->fast_on || g_fast_touch_on))
+           && (p->vsync_k > 0 || p->vsync_free)
            && eidos_settings_get(EIDOS_OPT_VSYNC) != 0;
     if (want != p->vsync_on) {
         p->vsync_on = want;

@@ -1126,7 +1126,7 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
             to.w = snap->tex[i].w;
             to.h = snap->tex[i].h;
             to.d = 1;
-            SDL_UploadToGPUTexture(cp, &from, &to, false);
+            SDL_UploadToGPUTexture(cp, &from, &to, true);
             any = 1;
         }
         free(where);
@@ -1246,6 +1246,7 @@ static void post_pass(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *f, SDL_GPUGrap
     ct.texture = f->color2;
     ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
     ct.store_op = SDL_GPU_STOREOP_STORE;
+    ct.cycle = true;
     pass = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
     if (pass == NULL) {
         return;
@@ -1386,8 +1387,11 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
     ct[2].clear_color.r = cdepth;
     for (i = 0; i < 3; i++) {
         ct[i].load_op = SDL_GPU_LOADOP_CLEAR;
-        ct[i].store_op = SDL_GPU_STOREOP_STORE;
+        ct[i].cycle = true;
     }
+    ct[0].store_op = SDL_GPU_STOREOP_STORE;
+    ct[1].store_op = (edges || fog) ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
+    ct[2].store_op = (edges || fog) ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
     memset(&dt, 0, sizeof dt);
     dt.texture = fb->ds;
     dt.clear_depth = cdepth;
@@ -1396,6 +1400,7 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
     dt.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
     dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
     dt.clear_stencil = 0;
+    dt.cycle = true;
     {
         unsigned long long t_slow = bw_clock_ns();
 
@@ -1507,6 +1512,16 @@ static int aa_off(const G3dSnapshot *snap)
 }
 #endif
 
+static int sg3d_fb0_cached(const SdlGpu *s, const G3dSnapshot *snap, int w, int h)
+{
+    return s->have3d && s->fb0_valid && snap != NULL && snap->serial != 0u
+        && s->fb0_serial == snap->serial && s->fb0_w == w && s->fb0_h == h
+        && s->fb0_edge == s->edge_mode
+        && s->fb[0].color != NULL && s->fb[0].w == w && s->fb[0].h == h
+        && !snap->backdrop.valid
+        && !(snap->cap_serial != 0u && snap->cap_serial != s->wide_serial);
+}
+
 /* With DISP3DCNT bit 4 (the hardware's edge anti-aliasing): the frame at
  * twice the size, then shrunk (plat_gl3d.c render_with_aa's way for the
  * drivers that cannot multisample their ID target).  Not on a phone, where
@@ -1514,10 +1529,14 @@ static int aa_off(const G3dSnapshot *snap)
 int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const G3dSnapshot *snap, int w, int h)
 {
     SgFb *fb = &s->fb[fbi];
+    int rc;
 
     /* (a capture texture is drawn from the wide picture of the field: the
      * effects over a capture may widen themselves, g3d_hw_wide_capture) */
     g3d_hw_set_wide_capture(s->have3d);
+    if (fbi == 0 && sg3d_fb0_cached(s, snap, w, h)) {
+        return 0;
+    }
     if (s->have3d && snap != NULL && snap->cap_serial != 0u && snap->cap_serial != s->wide_serial) {
         /* a new capture: the wide picture of the field it was taken of */
         s->wide_serial = snap->cap_serial;
@@ -1544,31 +1563,55 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const G3dSnapshot
                     SDL_GetError());
             aa_fail_w = w;
             aa_fail_h = h;
-            return render_into(s, cmd, fb, snap, w, h);
+            rc = render_into(s, cmd, fb, snap, w, h);
+        } else if (fb_resize(s, fb, w, h) != 0) {
+            rc = SG_FAIL();
+        } else {
+            memset(&bi, 0, sizeof bi);
+            bi.source.texture = s->fb[2].color;
+            bi.source.w = (Uint32)(w * 2);
+            bi.source.h = (Uint32)(h * 2);
+            bi.destination.texture = fb->color;
+            bi.destination.w = (Uint32)w;
+            bi.destination.h = (Uint32)h;
+            bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
+            bi.filter = SDL_GPU_FILTER_LINEAR;
+            bi.cycle = true;
+            SDL_BlitGPUTexture(cmd, &bi);
+            rc = 0;
         }
-        if (fb_resize(s, fb, w, h) != 0) {
-            return SG_FAIL();
-        }
-        memset(&bi, 0, sizeof bi);
-        bi.source.texture = s->fb[2].color;
-        bi.source.w = (Uint32)(w * 2);
-        bi.source.h = (Uint32)(h * 2);
-        bi.destination.texture = fb->color;
-        bi.destination.w = (Uint32)w;
-        bi.destination.h = (Uint32)h;
-        bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
-        bi.filter = SDL_GPU_FILTER_LINEAR;
-        SDL_BlitGPUTexture(cmd, &bi);
-        return 0;
+    } else {
+        rc = render_into(s, cmd, fb, snap, w, h);
     }
-    return render_into(s, cmd, fb, snap, w, h);
+    if (fbi == 0) {
+        if (rc == 0 && snap != NULL && snap->serial != 0u && !snap->backdrop.valid) {
+            s->fb0_valid = 1;
+            s->fb0_serial = snap->serial;
+            s->fb0_w = w;
+            s->fb0_h = h;
+            s->fb0_edge = s->edge_mode;
+        } else {
+            s->fb0_valid = 0;
+        }
+    }
+    return rc;
 }
 
 int sg3d_render3d(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
 {
-    Uint64 t_acq = bw_clock_ns();
-    SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    unsigned long long t_acq;
+    SDL_GPUCommandBuffer *cmd;
     int rc;
+
+    /* 30 fps scenes (field, Pokemon Center) present the same 3D snapshot on
+     * two consecutive vblanks: reuse fb[0] without acquiring a command buffer
+     * or rebuilding/re-rasterising identical geometry. */
+    if (sg3d_fb0_cached(s, snap, w, h)) {
+        g3d_hw_set_wide_capture(s->have3d);
+        return 0;
+    }
+    t_acq = bw_clock_ns();
+    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
 
     gpu_slow("3D command buffer acquired (a wait for the GPU)", &t_acq);
     if (cmd == NULL) {

@@ -86,6 +86,8 @@ static void restart_step(BootRun *run)
 static void ff_step(BootRun *run)
 {
     int ff;
+    u32 want;
+    u64 limit_ns;
 
     /* No fast forward in a multiplayer session (host or joiner): the
      * other players run at the game's own speed. */
@@ -93,11 +95,37 @@ static void ff_step(BootRun *run)
                                      bw_mp_state() != BW_MP_ENDED);
     ff = run->plat != NULL ? eidos_platform_fast_forward(run->plat) : 1;
 
-    run->ff_skip = ff > 1 && run->ff_since + 1u < (u32)ff
-        && eidos_platform_now_ns(run->plat) - run->ff_shown_ns < 16666667ull
+    /* For even bounded speeds (2x, 4x), showing strictly 1 in every ff frames
+     * locks presented frames to one parity (all even or all odd) and flips
+     * randomly on timing jitter, causing 60 Hz alternating flame/glow sprites
+     * (e.g. Darmanitan) to flicker.  Alternating odd strides (ff-1, ff+1)
+     * keeps the exact average rate while alternating frame parity every show. */
+    if (ff <= 1) {
+        run->ff_alt = 0u;
+        want = 1u;
+        limit_ns = 16666667ull;
+    } else if (ff < EIDOS_FAST_FORWARD_MAX && (ff & 1) == 0) {
+        want = run->ff_alt ? (u32)(ff + 1) : (u32)(ff - 1);
+        limit_ns = want > (u32)ff
+            ? (16666667ull * (u64)want) / (u64)ff + 2000000ull
+            : 16666667ull;
+    } else {
+        want = (u32)ff;
+        limit_ns = 16666667ull;
+    }
+
+    run->ff_skip = ff > 1 && run->ff_since + 1u < want
+        && eidos_platform_now_ns(run->plat) - run->ff_shown_ns < limit_ns
         && (bw_io_read32(0x04000064u) & 0x80000000u) == 0u
         && !eidos_ui_script_draw();     /* a test's picture is about to be taken */
-    run->ff_since = run->ff_skip ? run->ff_since + 1u : 0u;
+    if (run->ff_skip) {
+        run->ff_since++;
+    } else {
+        run->ff_since = 0u;
+        if (ff > 1 && ff < EIDOS_FAST_FORWARD_MAX && (ff & 1) == 0) {
+            run->ff_alt ^= 1u;
+        }
+    }
 }
 
 /* Badly behind (two frames or more): this frame will not be shown (the
@@ -366,8 +394,19 @@ void boot_frame(void *user)
     }
 
     if (run->plat != NULL) {
+        boot_audio_sync_step();
         speed = eidos_platform_fast_forward(run->plat);
         eidos_ui_set_speed(speed);
+        audio_device = eidos_platform_audio_open(run->plat);
+        /* Top up audio before presenting so a slow GPU upload frame (battle
+         * backdrop, opponent sprite) enters present with a full queue. */
+        t_ph = eidos_prof_begin();
+        if (audio_device && speed > 1) {
+            boot_audio_fast(run);
+        } else if (audio_device) {
+            boot_audio_push(run);
+        }
+        eidos_prof_end(EIDOS_PROF_AUDIO, t_ph);
         t_ph = eidos_prof_begin();
         /* Badly behind (two frames or more): skip showing this frame, at
          * most three in a row; the game's steps are never skipped.  Fast
@@ -389,14 +428,13 @@ void boot_frame(void *user)
         if (!run->refresh) {
             boot_script_shots(run);
         }
-        audio_device = eidos_platform_audio_open(run->plat);
-        t_ph = eidos_prof_begin();
-        if (audio_device && speed > 1) {
-            boot_audio_fast(run);
-        } else if (audio_device) {
+        /* If present stalled, top up the 1x queue again before wait_frame
+         * (no-op when the queue is already full). */
+        if (audio_device && (speed <= 1 || !boot_audio_is_sped_up())) {
+            t_ph = eidos_prof_begin();
             boot_audio_push(run);
+            eidos_prof_end(EIDOS_PROF_AUDIO, t_ph);
         }
-        eidos_prof_end(EIDOS_PROF_AUDIO, t_ph);
         if (run->refresh) {
             boot_refresh_plan(run);     /* the wait and the keys come with the pictures */
         } else {

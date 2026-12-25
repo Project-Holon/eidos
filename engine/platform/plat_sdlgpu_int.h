@@ -114,6 +114,8 @@ typedef struct SdlGpu {
     unsigned n_gtex, cap_gtex;
     unsigned tex_serial;
     int tex_serial_valid;
+    unsigned fb0_serial;        /* snapshot already rendered into fb[0]  */
+    int fb0_valid, fb0_w, fb0_h, fb0_edge;
     SDL_GPUTransferBuffer *stage;   /* the frame's texture uploads       */
     Uint32 stage_size;
     SgBuf vbuf;                 /* the polygons' vertices                */

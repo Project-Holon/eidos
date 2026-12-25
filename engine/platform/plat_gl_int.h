@@ -182,6 +182,8 @@ struct EidosGl {
                                       texture is not uploaded again          */
     unsigned tex_serial;           /* snapshot whose textures are uploaded   */
     int tex_serial_valid;
+    unsigned fb0_serial;           /* snapshot already rendered into fb[0]   */
+    int fb0_valid, fb0_w, fb0_h, fb0_edge, fb0_look;
     float *vtx;
     size_t cap_vtx;
 };

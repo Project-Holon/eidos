@@ -60,6 +60,7 @@
 #include "bmap_place.h"
 #include "g3d.h"
 #include "hw3d.h"
+#include "settings.h"
 #include "plat_g3d.h"
 #include "plat_sun.h"
 #include "prof.h"
@@ -4308,8 +4309,34 @@ void eidos_gl_set_edges(EidosGl *g, int mode)
 
 int eidos_gl_render3d(EidosGl *g, const G3dSnapshot *s, int w, int h)
 {
+    int look, rc;
+
     if (g == NULL) return -1;
-    return render_with_aa(g, &g->fb[0], s, w, h);
+    look = eidos_settings_get(EIDOS_OPT_SHADOWS) | (eidos_settings_get(EIDOS_OPT_SHADOW_INTENSITY) << 4);
+    /* 30 fps scenes (field, Pokemon Center) present the same 3D snapshot on
+     * two consecutive vblanks: reuse fb[0] without rebuilding/re-uploading
+     * vertices or re-running the shadow/3D/post passes. */
+    if (g->have3d && g->fb0_valid && s != NULL && s->serial != 0u
+        && g->fb0_serial == s->serial && g->fb0_w == w && g->fb0_h == h
+        && g->fb0_edge == g->edge_mode && g->fb0_look == look
+        && g->fb[0].color != 0 && g->fb[0].w == w && g->fb[0].h == h
+        && !s->backdrop.valid
+        && !(s->cap_serial != 0u && s->cap_serial != g->wide_serial)) {
+        g3d_hw_set_wide_capture(g->u_cap >= 0);
+        return 0;
+    }
+    rc = render_with_aa(g, &g->fb[0], s, w, h);
+    if (rc == 0 && s != NULL && s->serial != 0u && !s->backdrop.valid) {
+        g->fb0_valid = 1;
+        g->fb0_serial = s->serial;
+        g->fb0_w = w;
+        g->fb0_h = h;
+        g->fb0_edge = g->edge_mode;
+        g->fb0_look = look;
+    } else {
+        g->fb0_valid = 0;
+    }
+    return rc;
 }
 
 static int read_fb(EidosGl *g, const GlFb *fb, unsigned char *out, int w, int h)

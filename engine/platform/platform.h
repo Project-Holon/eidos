@@ -722,6 +722,9 @@ void eidos_platform_fast_hidden(int hidden);
  * Controls > Fast-forward sound is the player's choice for their own. */
 int  eidos_platform_fast_forced(void);
 
+/* A 1x hold for moments whose sound must fit the picture (engine/boot/audio.c); a toggled fast forward stays on. */
+void eidos_platform_fast_sync(int hold);
+
 /* Monotonic nanoseconds since the platform was created. */
 u64  eidos_platform_now_ns(const EidosPlatform *p);
 
