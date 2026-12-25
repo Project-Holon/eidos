@@ -41,6 +41,11 @@
  * settings.c checks the numbers. */
 extern int eidos_settings_get(int id) WEAK;
 #define OPT_SHADOWS 27          /* EIDOS_OPT_SHADOWS */
+#ifdef EIDOS_PS4
+#define OPT_SPRITE_RELIGHT_TIME 32      /* EIDOS_OPT_SPRITE_RELIGHT_TIME */
+#else
+#define OPT_SPRITE_RELIGHT_TIME 30      /* EIDOS_OPT_SPRITE_RELIGHT_TIME */
+#endif
 enum { SOFT = 0, SHARP = 1, ORIGINAL = 2 };     /* EIDOS_SHADOWS_* */
 
 typedef struct { u32 hour, minute, second; } SunClock;
@@ -440,6 +445,53 @@ void eidos_sun_begin(void *fieldMap)
                     (double)g_light.disc[0], (double)g_light.disc[1], (double)g_light.disc[2]);
         }
     }
+}
+
+/* Override battle (hour, minute) when Extras > Sprite lighting (EIDOS_OPT_SPRITE_RELIGHT_TIME) is set to
+ * 1 (Day), 2 (Sunset), or 3 (Night), so the 3D battle arena's ambient light, sky, fog, and sun/moon match
+ * the Pokemon sprites.  Returns the active override mode (0 = Auto, leaving *hour / *minute untouched). */
+int eidos_sun_battle_override_hm(unsigned season, int *hour, int *minute)
+{
+    static const u8 k_tz2[4] = { 17, 19, 17, 17 };  /* _TimeZoneLightTable evening start per season */
+    static const u8 k_tz3[4] = { 20, 21, 20, 19 };  /* _TimeZoneLightTable night start per season */
+    const int mode = eidos_settings_get != NULL ? eidos_settings_get(OPT_SPRITE_RELIGHT_TIME) : 0;
+    const unsigned s = season & 3u;
+    int h, m;
+
+    if (mode < 1 || mode > 3) {
+        return 0;
+    }
+    if (mode == 1) {
+        /* Day: solar noon, squarely inside daytime [tz1, tz2) in all 4 seasons */
+        h = 12;
+        m = 0;
+    } else if (mode == 2) {
+        /* Sunset: midpoint of the season's evening window [tz2, tz3) so bmap_build's light table
+         * and the sun elevation hit warm sunset in all 4 seasons (Spring 18:30, Summer 20:00,
+         * Autumn 18:30, Winter 18:00). */
+        int tz2 = TIMEZONE_GetLight != NULL ? (int)TIMEZONE_GetLight((int)s, 2) : (int)k_tz2[s];
+        int tz3 = TIMEZONE_GetLight != NULL ? (int)TIMEZONE_GetLight((int)s, 3) : (int)k_tz3[s];
+        int total_min;
+
+        if (tz2 <= 0 || tz3 <= tz2 || tz3 > 23) {
+            tz2 = (int)k_tz2[s];
+            tz3 = (int)k_tz3[s];
+        }
+        total_min = (tz2 + tz3) * 30;
+        h = total_min / 60;
+        m = total_min % 60;
+    } else {
+        /* Night: 22:00, strictly after night start (tz3 <= 21) in all 4 seasons */
+        h = 22;
+        m = 0;
+    }
+    if (hour != NULL) {
+        *hour = h;
+    }
+    if (minute != NULL) {
+        *minute = m;
+    }
+    return mode;
 }
 
 /* A battle on the real map (sdk/battle_view.c, every frame): its light, with the directions in the battle's space, where

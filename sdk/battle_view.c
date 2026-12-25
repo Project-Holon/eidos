@@ -160,6 +160,7 @@ typedef struct BvJob {
     float px, py, pz;
     int has_py;                     /* py is known (the ground nearest it) */
     int season, hour, minute;
+    int relight_time;               /* EIDOS_OPT_SPRITE_RELIGHT_TIME used for this build (0=Auto, 1..3 override) */
     int weather;                    /* the field's weather (the game's id), -1 none */
     int trainer;                    /* a trainer battle (the setup's competitor) */
     int doubles;                    /* the setup's rule: 0 single, 1 double, 2 triple, 3 rotation */
@@ -198,8 +199,10 @@ static G3dSun g_sun;
 /* The battle g_sun was last given to, by the game's effect work and setup; 0 once the field is up again.  An attack that
  * shows a backdrop of its own (Self-Destruct) leaves the map undrawn for a while: the same battle goes on after it. */
 static uintptr_t g_sun_battle[2];
+static int g_relight_time;          /* EIDOS_OPT_SPRITE_RELIGHT_TIME active in g_cur / pending rebuild */
 extern void eidos_sun_battle(G3dSun *l, unsigned zone, unsigned season, float hour, float turn, int weather,
                              unsigned spell, int begins) WEAK;
+extern int eidos_sun_battle_override_hm(unsigned season, int *hour, int *minute) WEAK;
 static void camera_clearance(G3dBackdrop *out);
 
 /*
@@ -1285,6 +1288,9 @@ static int read_place(uintptr_t setup, BvJob *j)
         j->hour = (int)rd8(setup, SIT_HOUR);
         j->minute = (int)rd8(setup, SIT_MINUTE);
     }
+    j->relight_time = eidos_sun_battle_override_hm != NULL
+                          ? eidos_sun_battle_override_hm((unsigned)j->season, &j->hour, &j->minute)
+                          : 0;
     j->has_wfbc = read_wfbc(gd, j->zone, &j->wfbc) == 0;
     j->has_fmat = g_fmap_ok;           /* the field's last frame's maps (note_field_maps) */
     if (g_fmap_ok) {
@@ -1308,6 +1314,8 @@ static int read_place(uintptr_t setup, BvJob *j)
             j->facing = (int)f;
             j->season = (int)se;
             j->hour = (int)h;
+            j->minute = 0;
+            j->relight_time = 0;
         }
     }
     return 0;
@@ -1744,10 +1752,13 @@ static void job_finish(void)
             retire();
         }
         g_cur = j->placed;
+        g_relight_time = j->relight_time;
         g_sky_at.zone = j->zone;
         g_sky_at.season = j->season;
-        /* (a battle staged at an hour of its own keeps it: read_place) */
-        g_sky_at.hour = getenv("EIDOS_DEBUG_BMAP_AT") != NULL ? (float)j->hour + (float)j->minute / 60.0f : -1.0f;
+        /* (a battle staged at an hour of its own, or with Extras > Sprite lighting override, keeps it: read_place) */
+        g_sky_at.hour = (getenv("EIDOS_DEBUG_BMAP_AT") != NULL || j->relight_time != 0)
+                            ? (float)j->hour + (float)j->minute / 60.0f
+                            : -1.0f;
         g_sky_at.weather = j->weather;
         g_sky_at.begins = 1;
         g_sky_at.have = 1;
@@ -2211,6 +2222,7 @@ static const char *job_same(const BvJob *a, const BvJob *b)
     if (a->px != b->px || a->pz != b->pz || a->facing != b->facing) return "the player's place";
     if (a->has_py != b->has_py || a->py != b->py) return "the player's height";
     if (a->season != b->season || a->hour != b->hour || a->minute != b->minute) return "the season or the time";
+    if (a->relight_time != b->relight_time) return "the lighting setting";
     if (a->weather != b->weather) return "the weather";
     if (a->trainer != b->trainer || a->trainer_id != b->trainer_id || a->doubles != b->doubles || a->lesson != b->lesson) {
         return "the opponent or the rule";
@@ -3280,6 +3292,53 @@ int __wrap_G3D_SYSTEM_DrawObjectCulling(void *obj, void *status)
     return __real_G3D_SYSTEM_DrawObjectCulling(obj, status);
 }
 
+/* Detect mid-battle changes to Extras > Sprite lighting (EIDOS_OPT_SPRITE_RELIGHT_TIME):
+ * immediately refresh the battle sun/moon and asynchronously rebuild the 3D battle arena
+ * backdrop with the new time-of-day lighting, skybox, and fog. */
+static void battle_relight_check(uintptr_t eff)
+{
+    int rt;
+    uintptr_t bm, setup;
+    BvJob *j;
+
+    if (g_cur == NULL || g_job != NULL || getenv("EIDOS_DEBUG_BMAP_AT") != NULL) {
+        return;
+    }
+    rt = eidos_settings_get(EIDOS_OPT_SPRITE_RELIGHT_TIME);
+    if (rt == g_relight_time) {
+        return;
+    }
+    g_relight_time = rt;
+    if (g_sky_at.have) {
+        int h = 12, m = 0;
+
+        if (eidos_sun_battle_override_hm != NULL && eidos_sun_battle_override_hm((unsigned)g_sky_at.season, &h, &m) != 0) {
+            g_sky_at.hour = (float)h + (float)m / 60.0f;
+        } else {
+            g_sky_at.hour = -1.0f;
+        }
+        g_sky_at.begins = 1;
+        g_sun_battle[0] = 0;
+        g_sun_battle[1] = 0;
+    }
+    bm = gptr_ok(eff) ? rd32(eff, EFF_MAIN) : 0;
+    setup = gptr_ok(bm) ? rd32(bm, 0) : 0;
+    j = (BvJob *)calloc(1, sizeof(*j));
+    if (j == NULL || read_place(setup, j) != 0) {
+        free(j);
+        return;
+    }
+    job_spec(j);
+    warm_wait();
+#if defined(__vita__) || defined(EIDOS_PS4)
+    if (g_cur != NULL) {
+        retire();
+    }
+#endif
+    j->thread = bw_thread_beside() ? bw_thread_start_beside(job_main, j) : bw_thread_start(job_main, j);
+    g_job = j;
+}
+
 void __wrap_G3D_SYSTEM_DrawObject(void *obj, void *status)
 {
     uintptr_t eff = 0;
@@ -3336,6 +3395,7 @@ void __wrap_G3D_SYSTEM_DrawObject(void *obj, void *status)
         if (g_job != NULL && g_job->done) {
             job_finish();
         }
+        battle_relight_check(eff);
         if (no_map()) {
             /* (the game's own backdrop and its other models drawn, the frame's camera kept for the effects'
              * sprites: the branch below for the setting on Original) */
