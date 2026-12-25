@@ -513,7 +513,12 @@ again only when the light or the scene is another
 (`engine/platform/plat_sun.c`). The Pokemon and trainers have a depth picture
 of their own: there is one light, so theirs shows only where that light
 falls. It is as dark as the game's own shadow there (`DEEP`,
-`THROUGH_FOG`). The map's painted shadows and the game's shadow under a
+`THROUGH_FOG`). It is made as the game makes it: the Pokemon's own picture laid
+flat on the ground (`Laid`, `plat_sun.c`). The light turns it by up to 28
+degrees, lays it before or behind the feet, and makes it longer when the sun is
+low. Sharp keeps the picture's pixels, Soft has an even edge (`sun_laid`,
+`plat_gl3d.c`). Only ground close under the feet has it, so there is no second
+one on the bottom of the water. The map's painted shadows and the game's shadow under a
 Pokemon are not drawn (`engine/world/shadow_names.h`).
 
 A thrown ball is too small for the squares a soft edge is made of, so its
