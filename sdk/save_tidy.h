@@ -70,6 +70,11 @@ int bw_saves_tidy_aside(void);
  * fit. */
 int bw_save_state_name(const char *rel, char *out, size_t size);
 
+/* A multiplayer game's save used the mods' files of the player's own save until it had its own.  Each mod's file that
+ * was written with the save `rel` (its save_check says so) is copied to the save's own name, where it has none.
+ * Returns how many were copied. */
+int bw_save_state_claim(const char *saves, const char *rel);
+
 #ifdef __cplusplus
 }
 #endif

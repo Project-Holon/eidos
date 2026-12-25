@@ -127,6 +127,7 @@ void bw_mod_savedata_set_api(u32 api);
 
 /* The game save the state belongs to, and its checksum. */
 void bw_mod_savedata_set_save(const char *name);
+const char *bw_mod_savedata_save_name(void);
 void bw_mod_savedata_set_save_check(u32 check);
 u32  bw_mod_savedata_save_check(void);
 int  bw_mod_savedata_in_step(void);
@@ -939,6 +940,11 @@ void bw_mod_savedata_set_save(const char *name)
             bw_mod_rule_save_changed();     /* (another save: the rules' cells are its own) */
         }
     }
+}
+
+const char *bw_mod_savedata_save_name(void)
+{
+    return g_save_name;
 }
 
 /*

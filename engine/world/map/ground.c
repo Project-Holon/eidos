@@ -262,6 +262,53 @@ float bmap_ground_y(const BmapScene *s, float x, float z)
     return hit ? h : g->fallback;
 }
 
+void bmap_ground_shoal(BmapScene *s, float (*tri)[9], unsigned n)
+{
+    Priv *g = (Priv *)s->priv;
+
+    if (g == NULL) {
+        free(tri);
+        return;
+    }
+    free(g->shoal);
+    g->shoal = tri;
+    g->nshoal = n;
+}
+
+/* The index has the sea there, and not the sheet over it (a cut-out picture is no floor) nor its slope up to the sand; the
+ * waves it has where the map does. */
+float bmap_stand_y(const BmapScene *s, float x, float z)
+{
+    const Priv *g = (const Priv *)s->priv;
+    const float y = bmap_ground_y(s, x, z);
+    float best = -1e30f, solid;
+    unsigned i;
+    int hit;
+
+    for (i = 0; g != NULL && i < g->nshoal; i++) {
+        const float *a = g->shoal[i], *b = a + 3, *c = a + 6;
+        const float area = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
+        float w0, w1, w2;
+
+        if (area == 0.0f) {
+            continue;
+        }
+        w0 = ((b[0] - x) * (c[2] - z) - (b[2] - z) * (c[0] - x)) / area;
+        w1 = ((c[0] - x) * (a[2] - z) - (c[2] - z) * (a[0] - x)) / area;
+        w2 = 1.0f - w0 - w1;
+        if (w0 >= -1e-4f && w1 >= -1e-4f && w2 >= -1e-4f) {
+            const float h = w0 * a[1] + w1 * b[1] + w2 * c[1];
+
+            best = h > best && fabsf(h - y) <= MAX_STEP ? h : best;
+        }
+    }
+    if (best < -1e29f) {
+        return y;
+    }
+    solid = bmap_ground_below(s, x, z, y, &hit);
+    return hit && solid > best ? solid : best;
+}
+
 void bmap_set_ref(BmapScene *s, float y)
 {
     Priv *g = (Priv *)s->priv;

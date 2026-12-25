@@ -183,6 +183,7 @@ int bmap_add_bmd(BmapScene *s, const unsigned char *bmd, size_t bmd_n,
     free(c->v);
     free(c->tag);
     free(c->gt);
+    free(c->wet);
     free(c->walk);
     free(c);
     return rc;

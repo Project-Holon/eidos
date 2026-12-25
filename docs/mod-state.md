@@ -51,7 +51,12 @@ name of the game save file the port is running (`pokeblack` for
 `pokeblack.sav`). The save directory is `bw_save_dir()`, first match:
 `bw_set_save_dir`, then `BW_SAVE_DIR`, then the platform default (`sdk/save.c`;
 `sdk/save.h`). A player who keeps several game saves gets one state file per
-save, and switching saves switches the mod's data with it.
+save, and switching saves switches the mod's data with it. A multiplayer game
+is a save of its own (`multiplayer-games-<name>-host` for the host,
+`multiplayer-session` for a joiner). Until 0.3.0 it used the file of the
+player's own save: data written with the game's save (its `save_check`) is
+copied to the game's own name the first time the game is loaded
+(`bw_save_state_claim`, `sdk/save_tidy.c`).
 
 A save's state files go with the save: the tidy step moves them when it
 renumbers the save (`sdk/save_tidy.c`), and the SAVES window's export puts

@@ -49,6 +49,8 @@ typedef struct RmBatch {
 typedef struct RmTex {
     int w, h;
     const unsigned char *rgba;  /* w*h*4, straight alpha; NULL: not decoded     */
+    unsigned npat;              /* its pattern animation's pictures, of its own size; 0: none */
+    unsigned char *pat[8];
 } RmTex;
 
 /* A new triangle.  kind 1: it keeps the battle's own directions (a shadow
@@ -64,6 +66,8 @@ typedef struct RmNew {
 } RmNew;
 
 #define RM_FLAG_REST 1u         /* the model as a whole rests on the floor under it */
+#define RM_FLAG_FLOAT 2u        /* its foot is the water's surface: it is set down to the water under it */
+#define RM_FLAG_PAT 4u          /* its textures are one for each picture of the material's pattern animation */
 
 /* A copy of a triangle of the model, turned half round about the upright through (cx, cz). */
 typedef struct RmTurn {
@@ -116,6 +120,7 @@ RmBuild rm_boardwalk;           /* boardwalk.c: a plank walkway on posts: posts 
 RmBuild rm_stake;               /* stake.c: a stake in a pond drawn as a lying card: a round post, its ring on the water */
 RmBuild rm_driftwood;           /* driftwood.c: a trunk in a pond drawn as a lying card: a lying body, its branch, its ring */
 RmBuild rm_bench;               /* bench.c: the wooden bench of the maps' own mesh: the faces the map left out, its legs posts */
+RmBuild rm_bush;                /* bush.c: the towns' flower hedge, made of leaves */
 RmBuild rm_skirt;             /* skirt.c: walkways over a pit: a wall under every walk surface's edge that ends in the air */
 
 /* --- helpers (common.c) --- */

@@ -156,6 +156,7 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_CLOSEUP_LOG=1` | One-screen: logs each close-up of N that opens, and whether its wide background was there. |
 | `EIDOS_HIDE_SPRITES=1` | Native renderer: the battle's sprites are not drawn (the map and the shadows alone). For comparing what covers a sprite. |
 | `EIDOS_ANIM_HOLD=1` | Native and OpenGL renderers: the battle map's texture animations, its bobbing objects and the clouds' drift stand still, so two captures of one scene are equal pixel for pixel. |
+| `EIDOS_ANIM_FRAMES=1` | Native and OpenGL renderers: the battle map's animations run by the game's frames and not by the clock, so two runs show them at the same step at the same frame (the clouds still drift by the clock), and a recording that runs slowly shows them at their own speed. |
 | `BMAP_DEBUG_BACK=1` | Research: paints the never-drawn side of every one-sided draw magenta. |
 | `BMAP_NO_SHELL=1` | Real-map battles leave Nimbasa City's sports floors without their walls and roof (`stadium_shell`, `engine/world/map/repair/stadium.c`). `BMAP_SHELL_LOG=1` lists the building's pictures by name and size. |
 | `EIDOS_BMAP_NO_AHEAD=1` | A real-map battle's map is not started when the encounter starts (`ahead_field`, `sdk/battle_view.c`): it is built at the battle's first frame, and the game stands still for it. With `BMAP_PLACE_LOG=1` each battle says which way its map went, and which input changed when a map started ahead was not taken. |
@@ -417,7 +418,7 @@ All off unless set. Most print with `BMAP_PLACE_LOG`'s other lines.
 | `BMAP_ALL_CELLS=1` | Builds every cell of an outside map, not only those joined to the player's. |
 | `BMAP_DROP=<n>` | Furniture is lowered onto the room's floor up to n units, in place of 6 (`engine/world/map/chunk.c`). |
 | `BMAP_MAT_LOG=1` | Each material's name, texture and palette (`engine/world/map/mesh.c`). |
-| `BMAP_NAME_LOG=1`, `BMAP_NO_WATER_LAY=1` | The floor pictures laid on the ground, and leaves pictures over water where the map has them (`engine/world/place/decals.c`). |
+| `BMAP_NAME_LOG=1`, `BMAP_NO_WATER_LAY=1` | The floor pictures laid on the ground (`engine/world/place/decals.c`), the pictures that change (`map/pattern.c`) and the rocks with foam round them (`place/rock_foam.c`), and leaves pictures over water where the map has them. |
 | `BMAP_ENC_LOG=1` | Level pictures on tiles where wild Pokemon appear (`engine/world/place/place.c`). |
 | `BMAP_TREE_LOG=1`, `BMAP_DEBUG_TREES=1` | The objects and trees found, and the trees painted in colours (`engine/world/place/trees.c`). |
 | `BMAP_TUFT_LOG=1` | The tall grass tufts placed (`engine/world/place/grass.c`). |

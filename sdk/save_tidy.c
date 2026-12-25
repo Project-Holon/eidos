@@ -648,6 +648,48 @@ static u32 state_file_check(const char *saves, const char *ns, const char *name)
     return check;
 }
 
+int bw_save_state_claim(const char *saves, const char *rel)
+{
+    StateFiles l = {0};
+    StateDirs d;
+    char path[PATH_MAX_LEN], own[80];
+    u32 check = 0;
+    int i, copied = 0;
+
+    if (bw_save_state_name(rel, own, sizeof own - 4) != 0 || join(path, sizeof path, saves, "mods") != 0
+        || bw_plat_path_kind(path) != BW_PATH_DIR || (check = save_file_check(saves, rel)) == 0) {
+        return 0;
+    }
+    strcat(own, ".bin");
+    d.saves = saves;
+    d.files = &l;
+    (void)bw_plat_list_dir(path, list_state_dir, &d);
+    for (i = 0; i < l.n; i++) {
+        const size_t len = strlen(l.v[i].name);
+        u8 *data = NULL;
+        long size = 0;
+        FILE *f;
+
+        if (len < 4 || strcmp(l.v[i].name + len - 4, ".bin") != 0 || state_file_at(&l, l.v[i].ns, own) >= 0
+            || state_file_check(saves, l.v[i].ns, l.v[i].name) != check
+            || snprintf(path, sizeof path, "%s/mods/%s/%s", saves, l.v[i].ns, l.v[i].name) >= (int)sizeof path
+            || (f = fopen(path, "rb")) == NULL) {
+            continue;
+        }
+        if (fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) > 0 && fseek(f, 0, SEEK_SET) == 0
+            && (data = (u8 *)malloc((size_t)size)) != NULL && fread(data, 1, (size_t)size, f) == (size_t)size
+            && snprintf(path, sizeof path, "%s/mods/%s/%s", saves, l.v[i].ns, own) < (int)sizeof path
+            && bw_save_write_atomic(path, data, (u32)size) == 0) {
+            (void)state_file_add(&l, l.v[i].ns, own);
+            copied++;
+        }
+        fclose(f);
+        free(data);
+    }
+    free(l.v);
+    return copied;
+}
+
 static int plan_state_files(const char *saves, Plan *p, const Ints *solo, const Ints *pool)
 {
     StateFiles l = {0};

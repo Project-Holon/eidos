@@ -215,7 +215,7 @@ int bmap_add_chunk(Ctx *c, Area *ar, unsigned chunk, int cx, int cz)
     Blob *gs;
     u32 bmd, from, to, a, e;
     unsigned count, k;
-    size_t gm0, gm1, v0, g0;
+    size_t gm0, gm1, v0, g0, nwet;
     int rc = 0;
     Placed *pl = NULL;
     unsigned npl = 0;
@@ -236,14 +236,15 @@ int bmap_add_chunk(Ctx *c, Area *ar, unsigned chunk, int cx, int cz)
     if (bmd < bb.n && gs != NULL && bmap_model_parse(sub(bb, bmd), &md) == 0) {
         char mkey[24];
 
-        /* (a chunk's mesh can be remade too: "m" and the chunk's number) */
+        /* (a chunk's mesh can be remade too: "m" and the chunk's number.  A far one keeps the hedges and benches the map
+         * drew, which are remade by their picture: 40 tiles away they are a few pixels) */
         snprintf(mkey, sizeof mkey, "m%05u", chunk);
-        g_bmap_done = bmap_done_get_key(c, mkey, &md, setkey, bb_of(gs));
+        g_bmap_done = c->cur_far && bmap_remade_find(mkey) == NULL ? NULL : bmap_done_get_key(c, mkey, &md, setkey, bb_of(gs));
         if (getenv("BMAP_MODEL_LOG") != NULL && !c->cur_far) {
             fprintf(stderr, "bmap: mesh %s at %.0f %.0f%s\n", mkey, (double)center[0], (double)center[2],
                     g_bmap_done != NULL ? " completed" : "");
         }
-        rc = bmap_add_model(c, &md, setkey, bb_of(gs), &base, 1, ar->ita.n > 0u ? &ar->ita : NULL);
+        rc = bmap_add_model(c, &md, setkey, bb_of(gs), &base, 1, ar->ita.n > 0u || ar->ita.itp.p != NULL ? &ar->ita : NULL);
         g_bmap_done = NULL;
         model_free(&md);
     }
@@ -295,7 +296,9 @@ int bmap_add_chunk(Ctx *c, Area *ar, unsigned chunk, int cx, int cz)
             place = aff_yaw((float)rd16(bb, at + 12) / 65536.0f, t);
             c->obj++;
             /* (far chunks keep the picture: 40 tiles away it is a few pixels) */
+            g_bmap_made_anim = &ar->banims[mi];
             g_bmap_done = bmap_done_get(c, ar->indoor, (unsigned)id, &ar->bmodels[mi], bkey, bb_of(&ar->btex));
+            g_bmap_made_anim = NULL;
             if (getenv("BMAP_MODEL_LOG") != NULL && (!c->cur_far || strcmp(getenv("BMAP_MODEL_LOG"), "all") == 0)) {
                 /* ("all": the far ones too: a census of what a zone places) */
                 fprintf(stderr, "bmap: model b%d_%05u at %.0f %.0f y %.0f turn %u%s\n", ar->indoor, (unsigned)id, (double)t[0],
@@ -303,10 +306,11 @@ int bmap_add_chunk(Ctx *c, Area *ar, unsigned chunk, int cx, int cz)
             }
             v0 = c->nv;
             g0 = c->ngt;
+            nwet = c->nwet;
             rc = bmap_add_model(c, &ar->bmodels[mi], bkey, bb_of(&ar->btex), &place, 2,
                            &ar->banims[mi]);   /* placed */
             g_bmap_done = NULL;
-            if (rc == 0) {
+            if (rc == 0 && c->nwet == nwet) {   /* (a rock in water is set down by repair/rock_water.c: it goes on under it) */
                 const float dropped = drop_to_floor(c, v0, g0, gm0, gm1);
 
                 if (pl != NULL && c->nv > v0) {

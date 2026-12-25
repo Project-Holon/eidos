@@ -379,7 +379,9 @@ sees. A battle camera low over the ground shows that. A remade model is such a t
 - A thing the maps draw into their own mesh with a picture of its own, the same in many chunks, is remade by the
   picture's name (the table's second list). The towns' wooden bench (`nagaisu`, `bench.c`) is one: every chunk
   whose mesh uses the picture gets the builder on that picture's triangles. It adds the faces a map left out (a
-  bench that looks north has no front, one that looks south has no back) and makes each leg a post.
+  bench that looks north has no front, one that looks south has no back) and makes each leg a post. The towns'
+  flower hedge (`plant01`, `bush.c`) is the other: the map draws a hollow box under a tent, and the builder lays
+  solid leaves over a closed core, with the flowers the season's picture has.
 - The first time a battle map holds a model of the table, `map/make.c` builds the model
   standing alone, as the map makes it, gives its triangles and textures to the builder, and keeps what the
   builder made for every copy and every later battle. All of it is made in memory from the player's own game
@@ -450,6 +452,29 @@ Where water lies on the edge of everything loaded, the scene continues it outwar
 same texture, far past what a battle camera sees, with its bed. The scene no longer fades into the sky colour
 in the distance.
 
+## The shallows
+
+On a beach the map holds the shallow water as a moving picture on a level sheet up to 6 units over the sea, and
+the waves as a moving picture that slopes from the sheet's edge up over the sand. The field looks down on them.
+A battle's camera looked in under them, and a rock stood in the sea with its water hanging round it.
+
+- **The sheet and the waves** (`engine/world/place/shallows.c`). The sheet comes down to the sea, the waves to
+  the sand, and the cliffs' feet with the sheet. They are a floor: who stands there stands on them, with a shadow.
+  The sea's own floor goes on under the sheet's outer edge.
+- **The rocks** (`engine/world/map/repair/rock_water.c`, `engine/world/remade/rock/`). A rock in the sea
+  stands with its water line on the sea and goes on under it, with hand-drawn rows. One where the shallows meet the
+  beach stands on the waves or the sand.
+- **The water round a rock** (`engine/world/place/rock_foam.c`). The game's own foam at the foot of a cliff
+  (`sea_gake02`) goes round the rock instead of the ring its picture had. On a beach it ends where the waves do
+  not always reach. A rock keeps its ring when the ground under its middle is not the sea's water (a river's
+  is a painted floor), and on the maps that have no such foam.
+
+## Pictures that change
+
+The field changes some pictures by a list in the game's files: a placed model's (BTP0, a flag, a rock's water) and
+the ground's (area archive a/0/7/0, a river's bank). The battle's map plays them too, 30 steps a second as the
+field does (`engine/world/map/pattern.c`, `bd_next` in `engine/platform/plat_g3d.c`).
+
 ## Ledges without a side
 
 The DS camera never sees the side of a low step that looks away from it, so the maps leave it out: in Lacunosa
@@ -488,7 +513,12 @@ again only when the light or the scene is another
 (`engine/platform/plat_sun.c`). The Pokemon and trainers have a depth picture
 of their own: there is one light, so theirs shows only where that light
 falls. It is as dark as the game's own shadow there (`DEEP`,
-`THROUGH_FOG`). The map's painted shadows and the game's shadow under a
+`THROUGH_FOG`). It is made as the game makes it: the Pokemon's own picture laid
+flat on the ground (`Laid`, `plat_sun.c`). The light turns it by up to 28
+degrees, lays it before or behind the feet, and makes it longer when the sun is
+low. Sharp keeps the picture's pixels, Soft has an even edge (`sun_laid`,
+`plat_gl3d.c`). Only ground close under the feet has it, so there is no second
+one on the bottom of the water. The map's painted shadows and the game's shadow under a
 Pokemon are not drawn (`engine/world/shadow_names.h`).
 
 A thrown ball is too small for the squares a soft edge is made of, so its

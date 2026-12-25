@@ -21,6 +21,7 @@ static int key_cmp(const TriTag *x, const TriTag *y)
     if (x->far != y->far) return (int)x->far - (int)y->far;
     if (x->bb != y->bb) return x->bb - y->bb;
     if (x->uvanim != y->uvanim) return (int)x->uvanim - (int)y->uvanim;
+    if (x->patanim != y->patanim) return (int)x->patanim - (int)y->patanim;
     if (x->bob != y->bob) return (int)x->bob - (int)y->bob;
     if (x->mount != y->mount) return (int)x->mount - (int)y->mount;
     if (x->bb) {
@@ -144,6 +145,7 @@ int bmap_finish(Ctx *c, BmapScene *s)
             d->billboard = (unsigned char)t->bb;
             d->far = t->far;
             d->uvanim = t->uvanim;
+            d->patanim = t->patanim;
             d->bob = t->bob;
             d->mount = t->mount;
             d->keep = t->keep;

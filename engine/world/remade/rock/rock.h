@@ -29,6 +29,8 @@ typedef struct Rk {
     /* the picture (picture.c): columns left to right, rows top to bottom */
     int W, H, HH;               /* its size; HH: its rows with the faces under it */
     unsigned char *pic;         /* HH * W * 4 */
+    unsigned npat;              /* the pictures of its pattern animation, H * W * 4 each (the first is `pic`) */
+    unsigned char *pat[8];
     unsigned char mask[MAXPX][MAXPX], mmask[MAXPX][MAXPX];      /* the thing's pixels: the body's side; with the mouth */
     unsigned char hmask[MAXPX][MAXPX];  /* `handle`: the handle's pixels        */
     int handle_c;
@@ -52,6 +54,7 @@ typedef struct Rk {
     double per, reach, bump;
     int has_reach, has_bump, fat;
     int face_row[4];            /* the first row of each side's picture         */
+    int water_row;              /* the first row under the water; 0: none        */
     double sink;                /* how deep it stands in the ground             */
 
     /* its faces (layers.c) */
@@ -97,6 +100,10 @@ extern const char *const k_rock_faces_cave[];
 extern const char *const k_rock_faces_open[];
 extern const char *const k_rock_faces_water[];
 extern const char *const k_rock_faces_plant[];
+
+/* The side of a rock in water from its widest row down (body.c, go_under). */
+#define ROCK_SIDE_ROWS 15
+extern const char *const k_rock_side_water[4][ROCK_SIDE_ROWS];
 
 /* A bloom of a bunch of flowers, set on the body: `angle` degrees round it (0 south, 90 east), at the picture's row
  * `row`, `out` of the body's radius there from its middle (1: on its side; less: on its top); its kind ('O' orange,

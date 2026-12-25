@@ -115,7 +115,7 @@ static void find_faces(Rk *r)
             for (c = 0; c < r->W; c++) {
                 const short *cp = &r->colp[(((size_t)j * r->D + (size_t)k) * r->W + (size_t)c) * 2u];
 
-                if (!VOX(j, k, c)) {
+                if (!VOX(j, k, c) || cp[0] < 0) {       /* (cp: a gap where the rock is lost in the water) */
                     continue;
                 }
                 /* (`trim=1`: no face of a row that lies wholly in the ground: never seen) */
@@ -144,7 +144,7 @@ static void find_faces(Rk *r)
                     top_face(r, j, k, c, cp);
                 }
                 /* (`trim=1`: no undersides: a battle's camera is never under a rock) */
-                if (!trim && j != r->jlast && !FILLED(j + 1, k, c)) {
+                if (!trim && j != r->jlast && !(r->water_row && j >= r->water_row) && !FILLED(j + 1, k, c)) {
                     put_face(r, UNDER, j, c, k, cp[0], cp[1]);
                 }
             }
@@ -184,7 +184,7 @@ static void ripple(Rk *r, int spx, int spy)
     int j, k, c;
     int n;
     double bw = rm_optf(r->opt, "ripple", 1), rb = r->rmax / 2.0;
-    int kp[8][2], rch = (int)(rb + bw * r->nkey) + 2;
+    int kp[8][2], rch = (int)(rb + bw * r->nkey) + 4;
     unsigned q;
 
     for (q = 0; q < r->nkey; q++) {
@@ -205,6 +205,27 @@ static void ripple(Rk *r, int spx, int spy)
             double dist = hypot(c + 0.5 - r->shc, k + 0.5 - r->R);
             int band = (int)floor((dist - rb) / bw);
 
+            if (r->water_row) {
+                /* laid round the body's own outline where the water meets it, the same width all round: two pixels of
+                 * foam, then a pixel of each of the water's blues, as the picture has them */
+                static const int k_out[4] = { 5, 10, 17, 26 };      /* each band's reach from the body, squared */
+                int x, y, near_ = 1 << 30;
+
+                for (y = -5; y <= 5; y++) {
+                    for (x = -5; x <= 5; x++) {
+                        if (x * x + y * y < near_ && FILLED(r->water_row - 1, k + y, c + x)) {
+                            near_ = x * x + y * y;
+                        }
+                    }
+                }
+                for (band = 0; band < 4 && near_ > k_out[band]; band++) {
+                }
+                /* (a ring that moves is the foam and its edge: the two dark blues are the rock's own foot seen
+                 * through the water, which the body has) */
+                if (r->npat > 1u && band > 1) {
+                    continue;
+                }
+            }
             if (band >= -2 && band < (int)r->nkey) {
                 cell_add(r, RING, 0, c, k, kp[band > 0 ? band : 0][0], kp[band > 0 ? band : 0][1]);
             }
@@ -471,6 +492,105 @@ static void clear_flat(Rk *r)
     }
 }
 
+static int key_of(const Rk *r, const unsigned char *px)
+{
+    unsigned q;
+
+    for (q = 0; px[3] >= 128 && q < r->nkey; q++) {
+        if (rgb_of(px) == r->keys[q]) {
+            return (int)q;
+        }
+    }
+    return -1;
+}
+
+/* Picture p's foam along the middle half of the rock's front, in the picture's lower half: where it begins (the mean of
+ * the columns' rows) and how many pixels it is thick.  0: a column has none. */
+static int foam_line(const Rk *r, unsigned p, double *top, double *thick)
+{
+    int c, j, n = 0;
+
+    *top = *thick = 0.0;
+    for (c = r->W / 4; c < r->W - r->W / 4; c++) {
+        int first = -1;
+
+        for (j = r->H * 2 / 5; j < r->H; j++) {
+            if (key_of(r, r->pat[p] + ((size_t)j * (size_t)r->W + (size_t)c) * 4u) == 0) {
+                first = first < 0 ? j : first;
+                *thick += 1.0;
+            }
+        }
+        if (first < 0) {
+            return 0;
+        }
+        *top += first;
+        n++;
+    }
+    *top /= n;
+    *thick /= n;
+    return n > 0;
+}
+
+static void ink(unsigned char *at, unsigned rgb)
+{
+    at[0] = (unsigned char)(rgb >> 16);
+    at[1] = (unsigned char)(rgb >> 8);
+    at[2] = (unsigned char)rgb;
+}
+
+/* A rock in water changes its picture (searock1.1 to searock1.4): the water rises and falls round its foot.  The texture
+ * of picture p, from the first one's: the foam stands as many pixels up the wall as it stands in picture p over the first
+ * picture's, as thick as there, the water's colours under it; the ring on the water is foam while the foam reaches down to
+ * it, and the water's light blue while it does not. */
+static unsigned char *paint_pat(const Rk *r, unsigned p)
+{
+    unsigned char *o = (unsigned char *)malloc((size_t)AW * r->AH * 4u);
+    double top0, thick0, top, thick;
+    int n, a, b, up, deep, low;
+
+    if (o == NULL) {
+        return NULL;
+    }
+    memcpy(o, r->atlas, (size_t)AW * r->AH * 4u);
+    if (!foam_line(r, 0, &top0, &thick0) || !foam_line(r, p, &top, &thick)) {
+        return o;
+    }
+    /* (the wall's first rows lie under the ring's own height) */
+    for (low = 0; r->water_row - 1 - low > 0 && (Y_OF(r->water_row - 1 - low) + Y_OF(r->water_row - low)) * 0.5 < r->foot[1] + 0.3; low++) {
+    }
+    up = (int)floor(top0 - top + 0.5);
+    deep = (int)floor(thick + 0.5);
+    for (n = 0; n < r->nlay; n++) {
+        const Layer *l = &r->lay[n];
+
+        if (l->kind > WEST && l->kind != RING) {
+            continue;
+        }
+        for (b = 0; b < l->bh; b++) {
+            for (a = 0; a < l->bw; a++) {
+                unsigned char *at = &o[((size_t)(l->oy + b) * AW + (size_t)(l->ox + a)) * 4u];
+                const int over = r->water_row - low - (l->b0 + b);      /* the wall's row over the water: 1, 2 .. */
+
+                if (l->grid[(size_t)b * l->bw + a] == 0) {
+                    continue;
+                }
+                if (l->kind == RING) {
+                    if (up >= deep) {
+                        if (rgb_of(at) == r->keys[0]) {
+                            ink(at, r->keys[1]);
+                        } else {
+                            at[3] = 0;
+                        }
+                    }
+                } else if (over > -low && over <= up) {
+                    ink(at, r->keys[over > up - deep ? 0 : over == up - deep ? 1 : 2]);
+                }
+            }
+        }
+    }
+    return o;
+}
+
 /* One new triangle of the body. */
 static void emit(RmOut *o, unsigned src, const unsigned char rgb[3], const double c0[3], const double c1[3],
                  const double c2[3], const double t0[2], const double t1[2], const double t2[2], int cast)
@@ -583,7 +703,7 @@ static void put_layers(Rk *r)
                     a1++;
                 }
                 for (;;) {
-                    all = b1 + 1 < l->bh;
+                    all = b1 + 1 < l->bh && !(r->water_row && l->kind <= WEST && l->b0 + b1 + 1 == r->water_row);
                     for (x = a; all && x <= a1; x++) {
                         all = l->grid[(size_t)(b1 + 1) * l->bw + x] != 0;
                     }
@@ -608,6 +728,7 @@ int rk_layers(Rk *r)
 {
     const unsigned first = r->out->ntri;
     RmOut *out = r->out;
+    unsigned char *pats[8] = { NULL };
     unsigned i;
 
     find_faces(r);
@@ -624,8 +745,19 @@ int rk_layers(Rk *r)
         return 0;
     }
     clear_flat(r);
+    if (r->npat > 1u && r->water_row && r->ring_layer >= 0 && out->ntex == 0) {
+        for (i = 1; i < r->npat; i++) {
+            pats[i] = paint_pat(r, i);
+            if (pats[i] == NULL) {
+                out->fail = 1;          /* (the pictures made so far go with the output) */
+            }
+        }
+    }
     put_layers(r);
     if (out->fail || out->ntri == first) {
+        for (i = 1; i < 8u; i++) {
+            free(pats[i]);
+        }
         return 0;
     }
     out->tex[out->ntex].w = AW;
@@ -636,6 +768,12 @@ int rk_layers(Rk *r)
         out->tri[i].tex = out->ntex;
     }
     out->ntex++;
+    for (i = 1; i < 8u && pats[i] != NULL; i++) {
+        out->tex[out->ntex].w = AW;
+        out->tex[out->ntex].h = r->AH;
+        out->tex[out->ntex++].rgba = pats[i];
+        out->flags |= RM_FLAG_PAT;
+    }
     return 1;
 }
 
@@ -652,6 +790,9 @@ void rk_free(Rk *r)
     free(r->vox);
     free(r->colp);
     free(r->pic);
+    for (n = 0; n < 8; n++) {
+        free(r->pat[n]);
+    }
     free(r->cell);
     free(r);
 }

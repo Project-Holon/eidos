@@ -719,8 +719,14 @@ static const float k_right[2] = { 0.932f, -0.361f };
  * falls away. */
 #define FEET_BACK 4.0f
 #define FEET_TURN 2.0f
-/* What is that close over the lowest part of a picture is its feet. */
-#define FEET_HIGH 3.0f
+/* A Pokemon's or trainer's shadow is made as the game makes it in a battle: its own picture laid flat behind it, turned a
+ * little and as long as it is high.  Cast along the light, a flat picture seen by the low camera is a strip or a round
+ * patch at most hours.  The light turns it by up to LAID_TURN to either side, lays it before or behind the feet, and
+ * makes it longer once its own shadows are longer than what casts them. */
+#define LAID_TURN 0.49f                 /* 28 degrees */
+/* The sheet that casts it lies this high over the feet, along the light, and only ground less than twice that far under the
+ * sheet has the shadow (k_fsb's sun_laid): not the bottom of the water they stand on, nor what lies under a ledge. */
+#define LAID_HIGH 12.0f
 #define BOX_BELOW 64.0f
 #define BOX_ABOVE 128.0f
 #define SEEN 512.0f
@@ -760,16 +766,14 @@ static void box_rows(const LightView *l, float k, float row[3][4])
 
 /* One Pokemon or trainer of the frame: where its corners are over its place, in the map's units, by its picture on the
  * screen.  Its polygons lie flat before the camera at the depth of its place, so a step on the screen is a step beside
- * and over that place: it is stood up there and turned to the light, as the people of the field are.  One that jumps,
- * sinks, shrinks or fades is all in the polygons and the place themselves. */
+ * and over that place, and its shadow is laid out from there (Laid).  One that jumps, sinks, shrinks or fades is all in
+ * the polygons and the place themselves. */
 typedef struct {
     int on;
     V3 place;
     float drop;                         /* how much lower the ground under it is drawn */
     float cx, cy, ux, uy;               /* its place on the screen, and a unit there */
     float left, right_;                 /* how far it goes */
-    float feet[2];                      /* how far its feet go */
-    float start;                        /* where its shadow starts: at the foot nearest the light, so far toward it */
 } Stand;
 
 static void corner(const Stand *t, const G3dVertex *q, float *x, float *y)
@@ -828,117 +832,33 @@ static float under(const BmapScene *sc, const float (*bound)[4], float x, float 
     return found && y - best > 0.25f * k ? (y - best) / k : 0.0f;
 }
 
-/* One picture of the frame by its texels: those of a row are over the place by at + s * across. */
+/* How a frame's shadows lie: a unit across the picture and a unit up it, on the ground. */
 typedef struct {
-    const G3dSnapTex *tex;
-    float x, y, sx, sy, tx, ty;         /* the texel 0,0, a step along s and a step along t */
-    int s0, s1, t0, t1;                 /* the texels it shows */
-} Shown;
+    V3 across, up;
+} Laid;
 
-static int shown(Shown *o, const Stand *t, const G3dSnapshot *s, unsigned i)
+static Laid lay(const V3 dir, const V3 flat)
 {
-    const G3dPoly *p = &s->polys[i];
-    const G3dVertex *v[4];
-    float x[4], y[4], ds, dt;
-    unsigned j;
+    const V3 right = v3(k_right[0], 0.0f, k_right[1]), back = v3(k_right[1], 0.0f, -k_right[0]);
+    const float turn = -LAID_TURN * dot(flat, right), c = cosf(turn), s = sinf(turn), way = dot(flat, back) > 0.0f ? -1.0f : 1.0f;
+    const float length = fmaxf(hypotf(dir.x, dir.z) / fmaxf(dir.y, 0.01f), 1.0f);
+    Laid o;
 
-    if (p->count != 4u || s->poly_tex[i] < 0 || !gpu_poly_drawn(p)) {
-        return 0;
-    }
-    for (j = 0; j < 4u; j++) {
-        v[j] = &s->verts[s->idx[p->first + j]];
-        if (v[j]->w <= 0) {
-            return 0;
-        }
-        corner(t, v[j], &x[j], &y[j]);
-    }
-    /* (its corners go round it: s runs from the second to the third, t from the first to the second, or the other way) */
-    ds = (float)(v[2]->s - v[0]->s) / 16.0f;
-    dt = (float)(v[2]->t - v[0]->t) / 16.0f;
-    o->tex = &s->tex[s->poly_tex[i]];
-    if (ds == 0.0f || dt == 0.0f || o->tex->rgba == NULL) {
-        return 0;
-    }
-    j = v[1]->s == v[0]->s ? 1u : 3u;   /* the corner that is beside the first along t */
-    o->tx = (x[j] - x[0]) / dt;
-    o->ty = (y[j] - y[0]) / dt;
-    o->sx = (x[4u - j] - x[0]) / ds;
-    o->sy = (y[4u - j] - y[0]) / ds;
-    o->x = x[0] - (float)v[0]->s / 16.0f * o->sx - (float)v[0]->t / 16.0f * o->tx;
-    o->y = y[0] - (float)v[0]->s / 16.0f * o->sy - (float)v[0]->t / 16.0f * o->ty;
-    o->s0 = (int)fmaxf(fminf((float)v[0]->s, (float)v[2]->s) / 16.0f, 0.0f);
-    o->s1 = (int)fminf(fmaxf((float)v[0]->s, (float)v[2]->s) / 16.0f, (float)o->tex->w);
-    o->t0 = (int)fmaxf(fminf((float)v[0]->t, (float)v[2]->t) / 16.0f, 0.0f);
-    o->t1 = (int)fminf(fmaxf((float)v[0]->t, (float)v[2]->t) / 16.0f, (float)o->tex->h);
-    return 1;
-}
-
-/* Takes the texels under `under` into the lowest height and the ends at that height. */
-static void texels(const Shown *o, float under, float *low, float ends[2])
-{
-    int s, t;
-
-    for (t = o->t1 - 1; t >= o->t0; t--) {      /* (the feet are at the bottom, so the first rows found end most of it) */
-        const float y0 = o->y + ((float)t + 0.5f) * o->ty;
-
-        if (fminf(y0 + (float)o->s0 * o->sy, y0 + (float)o->s1 * o->sy) >= (ends != NULL ? under : *low)) {
-            continue;
-        }
-        for (s = o->s0; s < o->s1; s++) {
-            const float y = y0 + ((float)s + 0.5f) * o->sy, x = o->x + ((float)s + 0.5f) * o->sx + ((float)t + 0.5f) * o->tx;
-
-            if (y >= under || o->tex->rgba[((size_t)t * o->tex->w + (size_t)s) * 4u + 3u] < 128u) {
-                continue;
-            }
-            if (ends == NULL) {
-                *low = fminf(*low, y);
-            } else {
-                ends[0] = fminf(ends[0], x);
-                ends[1] = fmaxf(ends[1], x);
-            }
-        }
-    }
-}
-
-/* Where the feet of each are, by the texels that are drawn; the middle when none are. */
-static void find_feet(Stand stand[G3D_BACKDROP_SPRITES], const G3dSnapshot *s)
-{
-    float low[G3D_BACKDROP_SPRITES], ends[G3D_BACKDROP_SPRITES][2];
-    unsigned i;
-    int pass;
-
-    for (i = 0; i < G3D_BACKDROP_SPRITES; i++) {
-        low[i] = ends[i][0] = 1e9f;
-        ends[i][1] = -1e9f;
-    }
-    for (pass = 0; pass < 2; pass++) {
-        for (i = 0; i < s->n_polys; i++) {
-            const int of = bd_sprite_of(&s->backdrop, &s->polys[i]);
-            Shown o;
-
-            if (of >= 0 && stand[of].on && shown(&o, &stand[of], s, i)) {
-                texels(&o, pass == 0 ? 1e9f : low[of] + FEET_HIGH, &low[of], pass == 0 ? NULL : ends[of]);
-            }
-        }
-    }
-    for (i = 0; i < G3D_BACKDROP_SPRITES; i++) {
-        if (ends[i][0] <= ends[i][1]) {
-            memcpy(stand[i].feet, ends[i], sizeof ends[i]);
-        }
-    }
+    o.across = add(mul(right, c), mul(back, -way * s));
+    o.up = mul(add(mul(right, s), mul(back, way * c)), length);
+    return o;
 }
 
 static void stand_up(SunFrame *f, Stand stand[G3D_BACKDROP_SPRITES], const G3dSnapshot *s, const float (*bound)[4], float k, V3 flat)
 {
     const G3dBackdrop *b = &s->backdrop;
     float r[4][4], kx, ky;
-    V3 along, away;
+    V3 away;
     unsigned i, j;
 
     bd_matrix(b, r);
     kx = sqrtf(r[0][0] * r[0][0] + r[0][1] * r[0][1] + r[0][2] * r[0][2]);
     ky = sqrtf(r[1][0] * r[1][0] + r[1][1] * r[1][1] + r[1][2] * r[1][2]);
-    along = unit(v3(r[0][0], 0.0f, r[0][2]));
     away = unit(v3(b->target[0] - b->eye[0], 0.0f, b->target[2] - b->eye[2]));
     for (i = 0; i < G3D_BACKDROP_SPRITES; i++) {
         Stand *t = &stand[i];
@@ -992,12 +912,6 @@ static void stand_up(SunFrame *f, Stand stand[G3D_BACKDROP_SPRITES], const G3dSn
                 stand[of].right_ = fmaxf(stand[of].right_, x);
             }
         }
-    }
-    find_feet(stand, s);
-    for (i = 0; i < G3D_BACKDROP_SPRITES; i++) {
-        const float turn = dot(along, flat);
-
-        stand[i].start = turn * stand[i].feet[turn > 0.0f ? 1 : 0];
     }
 }
 
@@ -1108,7 +1022,8 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
     Stand stand[G3D_BACKDROP_SPRITES];
     LightView l[SUN_BOXES];
     float k, ca, sa;
-    V3 flat, side;
+    V3 flat, side, over;
+    Laid laid;
     unsigned i, j, n;
     int flies = 0;                      /* (the ball is a particle of the game's) */
 
@@ -1150,6 +1065,8 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
     flat = unit(v3(sun->dir[0], 0.0f, sun->dir[2]));
     stand_up(f, stand, s, bound, k, flat);
     side = board_side(flat, v3(k_right[0], 0.0f, k_right[1]));
+    laid = lay(l[0].light, flat);
+    over = mul(l[0].light, LAID_HIGH / fmaxf(l[0].light.y, 0.01f));
     for (i = 0; i < s->n_polys; i++) {
         flies |= s->polys[i].tag == G3D_TAG_BALL && gpu_poly_drawn(&s->polys[i]);
     }
@@ -1183,9 +1100,7 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
                 }
                 corner(t, q, &x, &y);
                 up = fmaxf(y, 0.0f);
-                /* the picture as a board across the light, from the foot nearest the light */
-                at[j] = add(t->place, add(mul(side, x), mul(flat, t->start)));
-                at[j] = add(at[j], add(v3(0.0f, y, 0.0f), mul(l[0].light, TOWARD)));
+                at[j] = add(add(t->place, over), add(mul(laid.across, x), mul(laid.up, y)));
                 look[j] = add(add(t->place, mul(flat, ahead)), v3(0.0f, up, 0.0f));
                 in_view(&l[0], look[j], uv[j]);
             }
@@ -1205,9 +1120,9 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
         static unsigned frames;
 
         for (i = 0; frames % 60u == 0u && i < b->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
-            fprintf(stderr, "sun: battle sprite %u %s at %.2f %.2f %.2f, its slot %.2f, the ground %.2f units lower; %.1f wide, feet %.1f to %.1f\n", i,
+            fprintf(stderr, "sun: battle sprite %u %s at %.2f %.2f %.2f, its slot %.2f, the ground %.2f units lower; %.1f wide\n", i,
                     stand[i].on ? "stands" : "is left out", (double)b->poke[i][0], (double)b->poke[i][1], (double)b->poke[i][2],
-                    (double)b->rest[i], (double)stand[i].drop, (double)(stand[i].right_ - stand[i].left), (double)stand[i].feet[0], (double)stand[i].feet[1]);
+                    (double)b->rest[i], (double)stand[i].drop, (double)(stand[i].right_ - stand[i].left));
         }
         frames++;
     }
