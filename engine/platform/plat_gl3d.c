@@ -2730,7 +2730,8 @@ static int sun_map(EidosGl *g, const G3dBackdrop *b, const BmapScene *sc)
     return 1;
 }
 
-/* A battle's frame on the real map: the map as the light sees it, and its Pokemon and trainers over a copy of that. */
+/* A battle's frame on the real map: the map as the light sees it, and its Pokemon and trainers alone.  Their pictures are
+ * laid flat for the ground only (plat_sun.c, LAID_HIGH): a sprite looks up the map's, or its own would shade its head. */
 static int sun_battle(EidosGl *g, const G3dSnapshot *s)
 {
     const G3dBackdrop *b = &s->backdrop;
@@ -2756,15 +2757,9 @@ static int sun_battle(EidosGl *g, const G3dSnapshot *s)
         f->on = 0;
         return 0;
     }
-    g->glBindFramebuffer(GL_READ_FRAMEBUFFER, g_sun.near_.fbo);
-    g->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_sun.fbo);
-    g->glBlitFramebuffer(0, 0, SUN_MAP_SIZE, SUN_MAP_SIZE, 0, 0, SUN_MAP_SIZE, SUN_MAP_SIZE,
-                         GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-    g->glBindFramebuffer(GL_FRAMEBUFFER, g_sun.fbo);
-    glViewport(0, 0, SUN_MAP_SIZE, SUN_MAP_SIZE);
     sun_send(g);
-    sun_polygons(g, s);
     g->glBindFramebuffer(GL_FRAMEBUFFER, g_sun.own.fbo);
+    glViewport(0, 0, SUN_MAP_SIZE, SUN_MAP_SIZE);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     sun_polygons(g, s);
     glDisable(GL_DEPTH_CLAMP);
@@ -4138,7 +4133,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         g->glUniform1i(g->u_range, range);
         if (sun) {
             g->glActiveTexture(GL_TEXTURE6);
-            glBindTexture(GL_TEXTURE_2D, g_sun.map);
+            glBindTexture(GL_TEXTURE_2D, g_sun.battle ? g_sun.near_.map : g_sun.map);
             g->glUniform1i(g->u_sunmap, 6);
             g->glUniform4fv(g->u_shade, 1, g_sun.frame.shade);
             g->glUniform4fv(g->u_lit, 1, g_sun.frame.lit);
