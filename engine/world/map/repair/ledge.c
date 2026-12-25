@@ -27,7 +27,9 @@
  * open on a part of its length is closed on that part.
  * A sheet the map lays over the ground is no higher ground and gets no side: ground lies under its middle (a
  * drain's grate 4 units over Lacunosa's paving: with sides it was a stone box).  It is a floor picture, and
- * the battle sets it down onto the ground (place/decals.c).
+ * the battle sets it down onto the ground (place/decals.c).  One that a solid face goes down from is no picture
+ * but the top step of a stair, and gets its side: in Undella Town the stairs' top step lies 2 units over the
+ * ledge's ground, and the lit gate behind them showed through under it.
  * BMAP_NO_LEDGE_SIDE=1: the map as it is.
  */
 #define LEDGE_MIN 0.5f
@@ -44,6 +46,82 @@ typedef struct { BmapVertex t[3]; TriTag tag; } LedgeFace;
 static int ledge_key_cmp(const void *pa, const void *pb)
 {
     return memcmp(pa, pb, offsetof(LedgeKey, edge));
+}
+
+/* The level edge p-q as a key: its two ends in one order, and its height. */
+static LedgeKey ledge_key(const BmapVertex *p, const BmapVertex *q, unsigned edge)
+{
+    const int px = (int)lroundf(p->x * 4.0f), pz = (int)lroundf(p->z * 4.0f);
+    const int qx = (int)lroundf(q->x * 4.0f), qz = (int)lroundf(q->z * 4.0f);
+    const int first = px < qx || (px == qx && pz <= qz);
+    LedgeKey e;
+
+    memset(&e, 0, sizeof e);
+    e.ax = first ? px : qx; e.az = first ? pz : qz;
+    e.bx = first ? qx : px; e.bz = first ? qz : pz;
+    e.y = (int)lroundf(p->y * 4.0f);
+    e.edge = edge;
+    return e;
+}
+
+/* The sheets (over[i]) that are a stair's top step: a solid face (kind 2) goes down from one of their edges, or from
+ * one of a sheet's they share an edge with.  They are no sheets any more.  -1: no memory. */
+static int ledge_steps(const Ctx *c, const u8 *kind, u8 *over, size_t ntag)
+{
+    LedgeKey *keys;
+    size_t i, n = 0, m = 0;
+    int k, more = 1;
+
+    for (i = 0; i < ntag; i++) {
+        n += over[i] != 0u;
+    }
+    if (n == 0u) {
+        return 0;
+    }
+    keys = (LedgeKey *)malloc(n * 3u * sizeof *keys);
+    if (keys == NULL) {
+        return -1;
+    }
+    for (i = 0; i < ntag; i++) {
+        for (k = 0; over[i] != 0u && k < 3; k++) {
+            keys[m++] = ledge_key(&c->v[i * 3u + (size_t)k], &c->v[i * 3u + (size_t)((k + 1) % 3)], (unsigned)i);
+        }
+    }
+    qsort(keys, m, sizeof *keys, ledge_key_cmp);
+    for (i = 0; i < ntag; i++) {
+        const BmapVertex *v = &c->v[i * 3u];
+
+        for (k = 0; kind[i] == 2u && k < 3; k++) {
+            const BmapVertex *p = &v[k], *q = &v[(k + 1) % 3], *r = &v[(k + 2) % 3];
+
+            if (fabsf(p->y - q->y) < 0.01f && r->y < p->y - LEDGE_MIN) {
+                const LedgeKey want = ledge_key(p, q, 0u);
+                LedgeKey *hit = (LedgeKey *)bsearch(&want, keys, m, sizeof *keys, ledge_key_cmp);
+
+                if (hit != NULL) {
+                    while (hit > keys && ledge_key_cmp(hit - 1, &want) == 0) {
+                        hit--;
+                    }
+                    for (; hit < keys + m && ledge_key_cmp(hit, &want) == 0; hit++) {
+                        over[hit->edge] = 0u;
+                    }
+                }
+            }
+        }
+    }
+    while (more) {
+        more = 0;
+        for (i = 1; i < m; i++) {
+            u8 *a = &over[keys[i - 1u].edge], *b = &over[keys[i].edge];
+
+            if (*a != *b && ledge_key_cmp(&keys[i - 1u], &keys[i]) == 0) {
+                *a = *b = 0u;
+                more = 1;
+            }
+        }
+    }
+    free(keys);
+    return 0;
 }
 
 /* A corner of a ledge's side: the place (x, y, z), with the ground triangle g's picture at (ux, uz) and its colour
@@ -72,6 +150,7 @@ int bmap_side_open_ledges(Ctx *c)
 {
     const size_t ntag = c->ntag;
     u8 *kind = NULL;                /* a triangle: 1 the map's solid level ground, 2 another solid face */
+    u8 *over = NULL;                /* a ground triangle: a sheet laid over the ground */
     u8 *shared = NULL;              /* an edge (triangle * 3 + corner) that another ground triangle at its height has too */
     LedgeKey *keys = NULL;
     unsigned *start = NULL, *gend = NULL, *idx = NULL;
@@ -86,8 +165,9 @@ int bmap_side_open_ledges(Ctx *c)
         return 0;
     }
     kind = (u8 *)calloc(ntag, 1);
+    over = (u8 *)calloc(ntag, 1);
     shared = (u8 *)calloc(ntag, 3);
-    if (kind == NULL || shared == NULL) {
+    if (kind == NULL || over == NULL || shared == NULL) {
         rc = -1;
         goto done;
     }
@@ -131,17 +211,7 @@ int bmap_side_open_ledges(Ctx *c)
         const BmapVertex *v = &c->v[i * 3u];
 
         for (k = 0; kind[i] == 1u && k < 3; k++) {
-            const BmapVertex *p = &v[k], *q = &v[(k + 1) % 3];
-            const int px = (int)lroundf(p->x * 4.0f), pz = (int)lroundf(p->z * 4.0f);
-            const int qx = (int)lroundf(q->x * 4.0f), qz = (int)lroundf(q->z * 4.0f);
-            const int first = px < qx || (px == qx && pz <= qz);
-            LedgeKey *e = &keys[nkeys++];
-
-            memset(e, 0, sizeof *e);
-            e->ax = first ? px : qx; e->az = first ? pz : qz;
-            e->bx = first ? qx : px; e->bz = first ? qz : pz;
-            e->y = (int)lroundf(p->y * 4.0f);
-            e->edge = (unsigned)(i * 3u + (size_t)k);
+            keys[nkeys++] = ledge_key(&v[k], &v[(k + 1) % 3], (unsigned)(i * 3u + (size_t)k));
         }
     }
     qsort(keys, nkeys, sizeof *keys, ledge_key_cmp);
@@ -204,11 +274,9 @@ int bmap_side_open_ledges(Ctx *c)
             start[0] = 0u;
         }
     }
-    /* the ledges */
     for (i = 0; i < ntag; i++) {
         const BmapVertex *v = &c->v[i * 3u];
         const float y = v[0].y;
-        const float gd = (v[1].x - v[0].x) * (v[2].z - v[0].z) - (v[2].x - v[0].x) * (v[1].z - v[0].z);
         int sheet = 0;
 
         if (kind[i] == 1u) {
@@ -225,7 +293,19 @@ int bmap_side_open_ledges(Ctx *c)
                         && level_over(g[0].x, g[0].z, g[1].x, g[1].z, g[2].x, g[2].z, mx, mz);
             }
         }
-        for (k = 0; kind[i] == 1u && !sheet && k < 3; k++) {
+        over[i] = (u8)sheet;
+    }
+    if (ledge_steps(c, kind, over, ntag) != 0) {
+        rc = -1;
+        goto done;
+    }
+    /* the ledges */
+    for (i = 0; i < ntag; i++) {
+        const BmapVertex *v = &c->v[i * 3u];
+        const float y = v[0].y;
+        const float gd = (v[1].x - v[0].x) * (v[2].z - v[0].z) - (v[2].x - v[0].x) * (v[1].z - v[0].z);
+
+        for (k = 0; kind[i] == 1u && over[i] == 0u && k < 3; k++) {
             const BmapVertex *p = &v[k], *q = &v[(k + 1) % 3], *r = &v[(k + 2) % 3];
             const float ex = q->x - p->x, ez = q->z - p->z, len = sqrtf(ex * ex + ez * ez);
             float ox, oz, run_h = 0.0f;
@@ -336,6 +416,7 @@ int bmap_side_open_ledges(Ctx *c)
     }
 done:
     free(kind);
+    free(over);
     free(shared);
     free(keys);
     free(start);
