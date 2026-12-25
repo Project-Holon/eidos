@@ -18,7 +18,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if defined(__GNUC__) || defined(__clang__)
+/* (The files that define them see them strong, ACC_HOOKS_HERE from CMakeLists.txt: a weak definition is not found by a weak
+ * reference in a 32-bit Windows program, and every hook would stay empty there.) */
+#if defined(ACC_HOOKS_HERE)
+#define ACC_HOOK_WEAK
+#elif defined(__GNUC__) || defined(__clang__)
 #define ACC_HOOK_WEAK __attribute__((weak))
 #else
 #define ACC_HOOK_WEAK

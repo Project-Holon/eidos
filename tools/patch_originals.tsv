@@ -606,6 +606,7 @@ src/game/ov206/zukan_info.c	ZUKAN_INFO_DrawPage	6e9a55354939
 src/game/ov206/zukan_info.c	ZUKAN_INFO_LayoutFormPairEx	66d3db1e0995
 src/game/ov206/zukan_info.c	ZUKAN_INFO_ShowFormPair	f207d9662882
 src/game/ov207/zukan_toroku_graphic.c	ZUKAN_TOROKU_GRAPHIC_Main	6636d039ae29
+src/game/ov208/zukan_detail_area.c	ZUKAN_DETAIL_AREA_LoadAreaEntryData	c8594fa22926
 src/game/ov208/zukan_detail_form.c	ZUKAN_DETAIL_FORM_BuildFormEntries	796febc6421c
 src/game/ov208/zukan_detail_form.c	ZUKAN_DETAIL_FORM_BuildFormLabelText	66eb14be2b71
 src/game/ov208/zukan_detail_form.c	ZUKAN_DETAIL_FORM_CreateTextWindows	bc623455ab83

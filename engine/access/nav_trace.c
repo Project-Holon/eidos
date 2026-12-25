@@ -5,7 +5,11 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#if defined(_WIN32)
+#include <windows.h>
+#else
 #include <time.h>
+#endif
 
 #include "nav_int.h"
 
@@ -35,10 +39,19 @@ void nav_trace(const char *fmt, ...)
 
 double nav_ms(void)
 {
+#if defined(_WIN32)
+    LARGE_INTEGER now, rate;
+
+    if (!QueryPerformanceCounter(&now) || !QueryPerformanceFrequency(&rate)) {
+        return 0.0;
+    }
+    return (double)now.QuadPart * 1000.0 / (double)rate.QuadPart;
+#else
     struct timespec t;
 
     if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) {
         return 0.0;
     }
     return (double)t.tv_sec * 1000.0 + (double)t.tv_nsec / 1e6;
+#endif
 }

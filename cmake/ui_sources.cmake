@@ -117,3 +117,8 @@ if(EIDOS_ACCESS_TESTS)
 endif()
 # heard.c goes with its wrap options (CMakeLists.txt)
 list(FILTER EIDOS_ACCESS_SOURCES EXCLUDE REGEX "/heard\\.c$")
+# The Vita has no voice, and speech keeps about 0.5 MB of memory: its hooks
+# (engine/access/hooks.h) stay empty there.
+if(VITA)
+    set(EIDOS_ACCESS_SOURCES)
+endif()

@@ -3216,6 +3216,8 @@ if(EIDOS_BOOT)
         # speech for players who cannot see the screen (docs/accessibility.md):
         # the game's own program only, the viewer and the tests have none
         ${EIDOS_ACCESS_SOURCES})
+    set_source_files_properties(${EIDOS_ACCESS_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/heard.c
+        PROPERTIES COMPILE_DEFINITIONS ACC_HOOKS_HERE=1)
 else()
     add_executable(eidos_boot ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/boot_off.c)
 endif()
@@ -3392,8 +3394,9 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
 endif()
 
 # What the speech hears of the game (engine/access/heard.c): its lists and
-# yes/no menus, the signs, the texts it prints at once.  As above.
-if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
+# yes/no menus, the signs, the texts it prints at once.  As above, but not on
+# the Vita, which has no voice (cmake/ui_sources.cmake).
+if(NOT MSVC AND NOT APPLE AND NOT VITA AND EIDOS_BOOT AND TARGET eidos_platform)
     target_sources(eidos_boot PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/heard.c)
     target_link_options(eidos_boot PRIVATE
@@ -3741,6 +3744,7 @@ add_executable(test_access_words ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_access_w
 target_include_directories(test_access_words PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk
     ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/access
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui)
+target_compile_definitions(test_access_words PRIVATE ACC_HOOKS_HERE=1)
 add_test(NAME test_access_words COMMAND test_access_words)
 
 # The name entry and Xtransceiver recipes (engine/ui/recipe_input.c): the test

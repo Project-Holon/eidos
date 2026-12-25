@@ -114,7 +114,7 @@ def main():
                 new[unit, name] = old
     if a.accept or a.accept_all:
         if not a.cuts:          # (no build at hand: its rows stay)
-            new = dict(table, **new)
+            new = {**table, **new}
         with open(TABLE, "w", encoding="utf-8", newline="\n") as f:
             f.write("# The game functions the port replaced, with a fingerprint of each original\n"
                     "# (tools/patch_originals.py writes it): file, function, fingerprint.\n")

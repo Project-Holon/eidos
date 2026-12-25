@@ -155,17 +155,12 @@ void title_slots_label(char *out, u32 size)
     snprintf(out, size, "%s", g_slots.label);
 }
 
-/* The card's facts, read again when the save slot or the menu changes or the menu comes back (only
- * while the menu waits for input: its heap is alive then). */
+/* The card's facts, read again when the save slot or the menu changes or the menu starts (menu_run), and only
+ * while the menu waits for input: its heap is alive then. */
 const SaveInfo *title_info_get(void *work, const EidosUiFrame *in, int state)
 {
-    static u32 asked;
     char key[32] = "";
 
-    if (in->frame - asked > 30u) {
-        g_title_info.ok = 0;        /* the menu was gone, and is back in the same memory: after a save, a reset */
-    }
-    asked = in->frame;
     if (bw_slots_label != NULL) {
         title_slots_label(key, sizeof key);
     }
@@ -991,6 +986,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     title_scene(&mf.p);
     mf.work = mf.p != NULL ? mf.p->work : NULL;
     if (mf.work == NULL || mf.p->seq < 2) {
+        g_title_info.ok = 0;        /* the menu starts, maybe in the memory of the one before: after a save, a reset */
         title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
         return;
     }
