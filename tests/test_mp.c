@@ -15,6 +15,7 @@
 #include <unistd.h>
 #endif
 
+#include "langmap.h"
 #include "mod_event.h"
 #include "mod_net.h"
 #include "mp.h"
@@ -23,6 +24,7 @@
 #include "save_slots.h"
 
 #include "plat_save.h"
+#include "port.h"
 #include "port_test.h"
 
 #ifdef _WIN32
@@ -423,6 +425,64 @@ static int file_size(const char *name)
     return (int)n;
 }
 
+/* The save's game: a player on the other one keeps the lobby from starting.
+ * 0.3.0 and before wrote B for every game, with no line end: no word. */
+static int letter_start(const char *mark)
+{
+    static const char path[] = "test_mp_tmp/multiplayer/11112222333344445555666677778888.sav.game";
+    char code[16];
+    int kind;
+    FILE *f;
+
+    bw_mp_reset();
+    bw_mp_set_net(&k_test_net);
+    bw_mp_set_local('W', "");
+    (void)bw_mp_host(code, sizeof code);
+    bw_mp_frame_at(1000);
+    bw_mp_on_net(2, (int)BW_SESSION_JOIN, NULL, 0);
+    f = fopen(path, "wb");
+    if (f == NULL) {
+        return -1;
+    }
+    fputs(mark, f);
+    fclose(f);
+    hello_as(2, "W -", "11112222333344445555666677778888", 0, NULL);
+    (void)bw_mp_start_blocker();
+    kind = bw_mp_start_blocker_kind();
+    remove(path);
+    bw_mp_reset();
+    return kind;
+}
+
+static void test_letter(void)
+{
+    printf("the save's game\n");
+    BW_CHECK_EQ("a save of White starts on White", letter_start("W\n"), BW_MP_BLOCK_NONE);
+    BW_CHECK_EQ("a save of Black does not", letter_start("B\n"), BW_MP_BLOCK_SAVE_GAME);
+    BW_CHECK_EQ("an old file's B says nothing", letter_start("B"), BW_MP_BLOCK_NONE);
+    bw_mp_set_local(0, "");
+    BW_CHECK_EQ("the letter is the cartridge's: Black", bw_mp_local_game(), 'B');
+    {
+        /* a data folder beside White's header */
+        static const char head[16] = "POKEMON W\0\0\0IRAO";
+        const char *was = bw_data_root();
+        FILE *f;
+
+        (void)bw_plat_mkdirs("test_mp_tmp/white/data");
+        f = fopen("test_mp_tmp/white/header.bin", "wb");
+        BW_CHECK_EQ("a header", f != NULL && fwrite(head, 1, sizeof head, f) == sizeof head, 1);
+        if (f != NULL) {
+            fclose(f);
+        }
+        bw_set_data_root("test_mp_tmp/white/data");
+        bw_lang_init();
+        BW_CHECK_EQ("the letter is the cartridge's: White", bw_mp_local_game(), 'W');
+        bw_set_data_root(was);
+        bw_lang_init();
+        remove("test_mp_tmp/white/header.bin");
+    }
+}
+
 /* The saves: the host sends a joiner its save at the start (none: a new
  * game), and keeps what a joiner's game uploads. */
 static void test_saves(void)
@@ -497,6 +557,8 @@ static void test_saves(void)
     snprintf(msg, sizeof msg, "%s.sav", fp);
     BW_CHECK_EQ("the host keeps the joiner's save", file_size(msg),
                 (int)sizeof data);
+    snprintf(msg, sizeof msg, "%s.sav.game", fp);
+    BW_CHECK_EQ("with its game", file_size(msg), 2);
     BW_CHECK_EQ("every save is in", bw_mp_saves_pending(), 0);
     bw_mp_reset();
 
@@ -985,6 +1047,7 @@ int main(void)
     test_host();
     test_joiner();
     test_relay_restart();
+    test_letter();
     test_saves();
     test_save_safety();
     test_games();

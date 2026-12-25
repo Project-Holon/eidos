@@ -257,8 +257,9 @@ use multiplayer for now (SPEC section 17).
   new one.
 - The pause screen shows the game's code again.
 - A save belongs to one game: the host keeps `<fingerprint>.sav.game`
-  (`B` or `W`), and the lobby will not start while a player plays the
-  other game than their save's.
+  (`B` or `W` and a line end), and the lobby will not start while a player
+  plays the other game than their save's. A file without the line end is from
+  0.3.0 or before, which wrote `B` for every game, and is not looked at.
 
 ## Save slots (built)
 

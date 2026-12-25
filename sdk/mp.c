@@ -64,6 +64,10 @@ extern const char *ui_trf(const char *fmt) __attribute__((weak, format_arg(1)));
  * without the engine; the game's own Hilbert then). */
 extern void avatar_look_bytes(u8 out[5]) __attribute__((weak));
 
+/* sdk/langmap.c: the running cartridge's code, "IRB?" Black, "IRA?" White
+ * (weak: the tests link without it). */
+extern const char *bw_lang_gamecode(void) __attribute__((weak));
+
 static void local_look(u8 out[5])
 {
     memset(out, 0, 5);
@@ -341,7 +345,10 @@ static const char *local_mods(void)
 
 static char local_game(void)
 {
-    return g_mp.game != 0 ? g_mp.game : 'B';
+    if (g_mp.game != 0) {
+        return g_mp.game;               /* (a test's) */
+    }
+    return bw_lang_gamecode != NULL && strncmp(bw_lang_gamecode(), "IRA", 3) == 0 ? 'W' : 'B';
 }
 
 /* Whether `mods` names the same multiplayer mods with the same numbers as
@@ -1059,11 +1066,14 @@ static int host_store(const BwMpPlayer *p, const u8 *buf, u32 size)
         return -1;
     }
     {
-        /* the game the save belongs to */
+        /* the game the save belongs to: its letter and a line end.  A file
+         * of the letter alone is from 0.3.0 or before, which wrote B for
+         * every game */
         char gpath[520];
+        const char mark[2] = { p->game, '\n' };
 
         snprintf(gpath, sizeof(gpath), "%s.game", path);
-        (void)bw_save_write_atomic(gpath, &p->game, 1);
+        (void)bw_save_write_atomic(gpath, mark, sizeof(mark));
     }
     fprintf(stderr, "eidos: multiplayer: %s's save is kept (%u bytes)\n",
             p->name, (unsigned)size);
@@ -1859,10 +1869,14 @@ static int host_ready(void)
             FILE *f;
             int c = 0;
 
+            /* (a file with no line end says nothing: see where it is written) */
             snprintf(name, sizeof(name), "%s.sav.game", p->fp);
             if (game_path(gpath, sizeof(gpath), name) == 0 &&
                 (f = fopen(gpath, "rb")) != NULL) {
                 c = fgetc(f);
+                if (fgetc(f) != '\n') {
+                    c = 0;
+                }
                 fclose(f);
             }
             if ((c == 'B' || c == 'W') && c != p->game) {
