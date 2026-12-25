@@ -161,6 +161,15 @@ int main(void)
     press(LEFT);
     press(LEFT);
     BW_CHECK_EQ("soft again", eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_SOFT);
+    row(6);
+    BW_CHECK_EQ("intensity label", strcmp(g_label, "Shadow intensity"), 0);
+    BW_CHECK_EQ("light by default", strcmp(g_value, "Light"), 0);
+    press(DOWN);
+    press(RIGHT);
+    BW_CHECK_EQ("dark", eidos_settings_get(EIDOS_OPT_SHADOW_INTENSITY), 1);
+    press(LEFT);
+    BW_CHECK_EQ("light again", eidos_settings_get(EIDOS_OPT_SHADOW_INTENSITY), 0);
+    press(UP);
     g3d_hw_gpu_features(0u);
     press(L);
     press(R);

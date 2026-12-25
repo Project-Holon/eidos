@@ -30,6 +30,10 @@
 #define DEPTH_HALF 1024.0f  /* how far along the light things may stand from the middle */
 #define LIFT 1.5f           /* a shaded place is looked up this far off its surface */
 #define TOWARD 1.0f         /* ... and this far toward the light */
+#define TUFT_HIGH 6.0f       /* the tall grass's lower sheet hangs this far over the ground: a tuft casts from the ground
+                             * the eye sees it on (as on_ground), TUFT_CAST along the light, and from TUFT_TALL over it */
+#define TUFT_CAST 2.0f
+#define TUFT_TALL 4.0f
 #define FLAT_DROP 2.0f      /* a level polygon casts from this much lower: the pictures of pebbles and tufts that lie
                              * just over the ground do not shade it, nor the ground itself */
 #define SLOPED 0.7f          /* a surface leans by its normal's height: from here on it can be walked */
@@ -257,7 +261,6 @@ static void take_light(SunFrame *f, const G3dSun *sun)
     memcpy(f->lit, sun->lit, sizeof sun->lit);
     f->lit[3] = 0.0f;
     f->painted = sun->painted;
-    memcpy(f->own, sun->own, sizeof f->own);
     memcpy(f->edge, sun->edge, sizeof f->edge);
     f->faint[0] = sun->faint[0];
     f->faint[1] = sun->faint[1];
@@ -636,7 +639,20 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
                                 : add(at[k], add(mul(nrm, LIFT), mul(l.light, TOWARD)));
             }
             if (casts(p)) {
-                if (level) {
+                if ((p->tag & G3D_TAG_TUFT) != 0u && level && eye.y > at[0].y + 1.0f) {
+                    V3 foot[4];
+
+                    for (k = 0; k < p->count; k++) {
+                        const V3 ray = sub(at[k], eye);
+
+                        at[k] = add(at[k], mul(ray, TUFT_HIGH / -ray.y));
+                        foot[k] = add(at[k], mul(l.light, TUFT_CAST));
+                        at[k].y += TUFT_TALL;
+                    }
+                    if (add_cast(f, s, i, &l, foot) != 0) {
+                        return 0;
+                    }
+                } else if (level) {
                     for (k = 0; k < p->count; k++) {
                         at[k].y -= FLAT_DROP;
                     }

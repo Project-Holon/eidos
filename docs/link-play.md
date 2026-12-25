@@ -9,6 +9,8 @@ other player ("C-Gear Detected: YES" in its Wireless app).
 Status (2026-11-29): two players of one multiplayer game meet in the Union
 Room, trade a Pokemon (the game's link save on both sides) and fight a
 Single Battle in the Colosseum to its end, in scripted runs of two games.
+Status (2026-12-25): the same battle works between two games that met over the
+public air, with no multiplayer game.
 Not run yet: more than two players in the room, Double, Triple, Rotation
 and Multi Battles, the Japanese game.
 
@@ -112,10 +114,16 @@ While a relay is set, the game is told it has wireless
 initialised: the C-Gear on, the Union Room, the Entralink) `sdk/link.c`
 joins metaxy's shared air in the background with an `A` frame
 (metaxy `docs/SPEC.md`, section 4a). metaxy puts the player in the fullest
-public room of the key `bw:<eidos version>:radio`, up to `air_room` players
+public room of the key `bw:<eidos version>:<activity>`, up to `air_room` players
 (8), which stands for the radio's range; everyone in the room hears
 everyone else's beacons. When the game turns its radio off, the player
 leaves. `EIDOS_NO_LINK=1` keeps the radio off.
+
+The activity is `union`, `entralink` or `radio` (everywhere else), by the
+player's place (`air_activity`), so a player meets others who do the same
+thing. The Colosseum (zones 150 and 151) counts as the Union Room: two players
+who battle walk there connected, one a moment before the other, and a room of
+its own would part them.
 
 A session with a code (`bw_link_host`, `bw_link_join`) still exists for
 tests (`EIDOS_LINK_TEST`) and private play.
@@ -142,8 +150,7 @@ player whose radio is off does not hear the others' frames.
   the host as any save does, and the joiner keeps a note until the host
   says it has kept it (`docs/multiplayer.md`, "The saves").
 
-Next: the activity in the key (the Union Room, the Entralink, the field),
-so a player meets others doing the same thing; IR paired the same way.
+Next: IR paired the same way.
 
 ## Phases
 

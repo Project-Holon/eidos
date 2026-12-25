@@ -234,6 +234,7 @@ extern void *bw_dsref__GameSystemGlobal LINK_WEAK;
 extern void *GAMESYSTEM_GetMyPlayerWork(const void *gs) LINK_WEAK;
 extern u16   GAME_DATA_GetPlayerZoneId(const void *pw) LINK_WEAK;
 extern u32   ZONEDATA_IsUnionRoom(u32 id) LINK_WEAK;
+extern u32   ZONEDATA_IsZone96Pair(u32 id) LINK_WEAK;
 extern u32   ZONEDATA_IsEntralink(u32 id) LINK_WEAK;
 
 /* The activity: players meet others doing the same thing, as on a DS
@@ -252,6 +253,10 @@ static const char *air_activity(void)
         return "radio";
     zone = GAME_DATA_GetPlayerZoneId(pw);
     if (ZONEDATA_IsUnionRoom != NULL && ZONEDATA_IsUnionRoom(zone))
+        return "union";
+    /* the Colosseum: two players who battle walk there from the Union Room, connected, one a moment before the
+     * other, and a room of its own on the relay would part them */
+    if (ZONEDATA_IsZone96Pair != NULL && ZONEDATA_IsZone96Pair(zone))
         return "union";
     if (ZONEDATA_IsEntralink != NULL && ZONEDATA_IsEntralink(zone))
         return "entralink";

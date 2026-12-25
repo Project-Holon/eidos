@@ -136,6 +136,7 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_LIVE_LOG=1` | Logs the field's moving objects (id, object code, place) once in each zone, and each 3D object the field draws that the battle map takes over (`engine/ui/core/debug_game.c`, `sdk/battle_view.c`). |
 | `EIDOS_NO_REMADE=1` | The battle map keeps every model as the map has it: no remade models (`docs/battle-backdrop.md`). For comparing. |
 | `EIDOS_SUN=N` | In place of the Shadows setting: 0 the game's own, 1 soft, 2 sharp, in the field and in real-map battles outdoors (`sdk/field_sun.c`, `sdk/battle_view.c`, `engine/platform/plat_sun.c`). OpenGL drawing only. |
+| `EIDOS_SUN_DARK=N` | In place of the Shadow intensity setting: 0 light, 1 dark. |
 | `EIDOS_SUN_LENGTH=N` | The longest shadow, over the height of what casts it (default 2; `0` for the real lengths). |
 | `EIDOS_MOONLIGHT=1` | The ground the moon reaches is a little brighter. |
 | `EIDOS_SUN_TRACE=1` | Logs the light, how many polygons of each kind there are, the time the shadow programs took to make, and for each person how far under their feet the drawn ground is. In a battle: the battle's light, once a second. |

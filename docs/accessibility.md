@@ -393,7 +393,7 @@ hour (`light_follows`): not indoors, not in caves.
   game shows the eight tiles around the player and nothing else until Flash is used, so
   the list has only what lies there, the way out too. Directions and the auto-walk say
   "Too dark. Use Flash.", and so does an empty list. A walk from outside ends where the
-  cave begins, with "Dark"; where one is says "dark" too. Flash holds over all floors of
+  cave begins, with "It is dark"; where one is says "dark" too. Flash holds over all floors of
   a cave, so a walk goes on through them.
   Walking by hand, the tones, what is ahead and where one is go on as everywhere. The
   Dowsing Machine has a screen of its own: its side is told, the walk after it is not.

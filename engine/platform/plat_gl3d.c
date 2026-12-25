@@ -147,16 +147,15 @@ static const char *k_vs3 =
     "    if (sun_mark(2)) {\n" \
     "        slope = sqrt(1.0 - s_unit.w * s_unit.w) / s_unit.w;\n" \
     "        most = u_edge.z;\n" \
-    "        if (u_edge.w > 0.0) {\n" \
+    "        if (SUN_SQUARES && u_edge.w > 0.0) {\n" \
     "            vec2 d = (floor(v_map / u_edge.w) + 0.5) * u_edge.w - v_map;\n" \
     "            at += s_mapx * d.x + s_mapz * d.y;\n" \
     "        }\n" \
     "    }\n" \
     "    return at;\n" \
     "}\n" \
-    /* how much of a whole shadow falls there; far: how much fainter it is far from its caster, of u_faint */ \
-    "float s_covered = 0.0;\n"                /* how much of the light is stopped there, near or far: of the last looked up */ \
-    "float sun_shadow(vec3 at, float slope, float most, float far) {\n" \
+    /* how much of a whole shadow falls there */ \
+    "float sun_shadow(vec3 at, float slope, float most) {\n" \
     "    float n = 0.0, off = 0.0, dark = 0.0;\n" \
     "    for (int i = 0; i < 16; i++) {\n" \
     "        float h = sun_over(at, (vec2(float(i & 3), float(i >> 2)) - 1.5) * most / 1.5, slope);\n" \
@@ -166,10 +165,10 @@ static const char *k_vs3 =
     "        off /= n;\n" \
     "        float wide = min(u_edge.x + u_edge.y * off, most);\n" \
     "        for (int i = 0; i < 25; i++) {\n" \
-    "            dark += sun_over(at, (vec2(float(i % 5), float(i / 5)) - 2.0) * wide / 2.0, slope) > 0.0 ? 0.04 : 0.0;\n" \
+    "            float h = sun_over(at, (vec2(float(i % 5), float(i / 5)) - 2.0) * wide / 2.0, slope);\n" \
+    "            dark += h > 0.0 ? 0.04 : 0.0;\n" \
     "        }\n" \
-    "        s_covered = dark;\n" \
-    "        dark *= mix(1.0, u_faint.x, far * clamp(off / u_faint.y, 0.0, 1.0));\n" \
+    "        dark *= mix(1.0, u_faint.x, clamp(off / u_faint.y, 0.0, 1.0));\n" \
     "    }\n" \
     "    return dark;\n" \
     "}\n" \
@@ -179,7 +178,7 @@ static const char *k_vs3 =
     "    if (sun_w() <= 0.0 || in_view <= 0.0) { return 0.0; }\n" \
     "    float slope, most;\n" \
     "    vec3 at = sun_square(slope, most);\n" \
-    "    return sun_shadow(at, slope, most, 1.0) * in_view * sun_w();\n" \
+    "    return sun_shadow(at, slope, most) * in_view * sun_w();\n" \
     "}\n"
 
 static const char *k_fs3 =
@@ -232,6 +231,7 @@ static const char *k_fs3 =
     "#define s_mapx u_mapx\n"
     "#define s_mapz u_mapz\n"
     "#define SUN_AT(q) textureLod(u_sunmap, q, 0.0).r\n"
+    "#define SUN_SQUARES true\n"
     SUN_LOOK
     "#endif\n"
     "int wrapc(int v, int size, int rep, int flip) {\n"
@@ -647,8 +647,7 @@ static const char *k_fsb =
     "uniform vec4 u_lit;\n"
     "uniform vec4 u_edge;\n"
     "uniform vec2 u_faint;\n"
-    "uniform highp sampler2D u_ownmap;\n"   /* the near box with the Pokemon alone, */
-    "uniform vec2 u_own;\n"                 /* ... how much of a whole shadow theirs is, and of u_faint */
+    "uniform highp sampler2D u_ownmap;\n"   /* the near box with the Pokemon alone */
     "uniform sampler2D u_ball;\n"           /* the thrown ball (SunFrame.thrown) */
     "uniform vec3 u_ballst[2];\n"
     "uniform vec4 u_ballends;\n"
@@ -662,6 +661,7 @@ static const char *k_fsb =
     "bool s_own = false;\n"
     "vec2 sun_far(vec2 q) { return vec2((clamp(q.x, 0.0, 1.0) + float(s_box - 1)) * 0.5, q.y); }\n"
     "#define SUN_AT(q) (s_own ? textureLod(u_ownmap, q, 0.0).r : s_box == 0 ? textureLod(u_sunmap, q, 0.0).r : textureLod(u_farmap, sun_far(q), 0.0).r)\n"
+    "#define SUN_SQUARES false\n"         /* (a battle's camera is close: the squares show as blocks) */
     SUN_LOOK
     "vec3 sun_box(vec4 p) { return vec3(dot(u_box[s_box * 3], p), dot(u_box[s_box * 3 + 1], p), dot(u_box[s_box * 3 + 2], p)); }\n"
     /* How the pixel's place changes to the next.  Taken at the start of main: after a `discard` a derivative is
@@ -678,7 +678,7 @@ static const char *k_fsb =
     "        vec3 c = sun_box(vec4(v_pos, 1.0));\n"
     "        if (min(min(c.x, 1.0 - c.x), min(c.y, 1.0 - c.y)) > 0.05) { break; }\n"
     "    }\n"
-    "    vec3 off = u_way.xyz * u_way.w;\n"
+    "    vec3 off = u_way.xyz * u_way.w * (u_sort == 1 ? 2.0 : 1.0);\n"  /* (grass casts from a unit higher: k_fcast) */
     "    if (!level && u_sort != 1) { off += n * 1.5 * u_way.w; }\n"
     "    if (s_box == 2) { off *= 3.0; }\n"  /* (its texels are that much wider) */
     "    v_sun = vec4(sun_box(vec4(v_pos + off, 1.0)), take + (level ? 2.0 : 0.0));\n"
@@ -728,7 +728,7 @@ static const char *k_fsb =
     "                && texelFetch(u_ball, ivec2(q), 0).a >= 0.5) { dark += w; }\n"
     "        }\n"
     "    }\n"
-    "    return dark / sum * u_ballhow.y * mix(1.0, u_faint.x, u_own.y * clamp(off / u_faint.y, 0.0, 1.0));\n"
+    "    return dark / sum * u_ballhow.y;\n"
     "}\n"
     "#endif\n"
     "void main() {\n"
@@ -832,15 +832,12 @@ static const char *k_fsb =
     "    a *= u_fade;\n"
     "    sun_place();\n"
     "    float dark = sun_dark();\n"
-    /* There is one light: a Pokemon's shadow shows only where that light falls, not in the shade of a house.  It is
-     * looked up by itself because it is as dark as the game's own (u_own goes over 1). */
+    /* (one light: a Pokemon's shadow is as dark as a house's, and no darker where the two meet) */
     "    if (s_box == 0 && sun_w() > 0.0) {\n"
-    "        float lit = 1.0 - s_covered;\n"
     "        s_own = true;\n"
-    "        float own = sun_laid() * sun_w() * u_own.x;\n"
-    "        dark = max(max(dark, own * lit), sun_ball() * sun_w() * u_own.x * lit);\n"
+    "        dark = max(dark, max(sun_laid(), sun_ball()) * sun_w());\n"
     "    }\n"
-    "    c.rgb *= mix(vec3(1.0), u_lit.rgb, sun_w() * (1.0 - min(dark, 1.0)));\n"
+    "    c.rgb *= mix(vec3(1.0), u_lit.rgb, sun_w() * (1.0 - dark));\n"
     "    c.rgb *= mix(vec3(1.0), u_shade.rgb, u_shade.a * dark);\n"
     "    c.rgb = clamp(c.rgb, 0.0, 1.0);\n"
     "#endif\n"
@@ -2342,7 +2339,8 @@ static const char *k_fsun =
 
 /*
  * A battle's map as the light sees it: the scene's own vertices, once, and again only when the light has moved or the
- * scene is another.  A level surface casts from a little lower, as in plat_sun.c; a picture that turns to the
+ * scene is another.  A level surface casts from a little lower, as in plat_sun.c, but not a leaf of the grass: the
+ * lowest lie almost on the ground, which would hide them, so they cast from a little higher; a picture that turns to the
  * camera is turned to the light.
  */
 static const char *k_vcast =
@@ -2379,12 +2377,14 @@ static const char *k_fcast =
     "uniform vec4 u_clr[32];\n"
     "uniform int u_nclr;\n"
     "uniform vec4 u_unit;\n"
+    "uniform vec4 u_way;\n"
+    "uniform int u_leaf;\n"
     "void main() {\n"
     "    vec3 n = cross(dFdx(v_pos), dFdy(v_pos));\n"      /* (before any `discard`, as s_px) */
     BD_TREES_OUT
     "    if (u_tex == 1 && texture(u_texture, v_st).a < 0.5) { discard; }\n"
     "    float up = abs(n.y) / max(length(n), 1e-20);\n"
-    "    gl_FragDepth = clamp(gl_FragCoord.z + (up > 0.9 ? 2.0 / u_unit.w * u_unit.z : 0.0), 0.0, 1.0);\n"
+    "    gl_FragDepth = clamp(gl_FragCoord.z + (u_leaf == 1 ? -u_way.w * u_unit.z : up > 0.9 ? 2.0 / u_unit.w * u_unit.z : 0.0), 0.0, 1.0);\n"
     "}\n";
 
 /* What the static pictures were drawn with: the same again needs no drawing. */
@@ -2412,7 +2412,7 @@ static struct {
     /* a battle on the real map: */
     int battle;                         /* the frame is one, with a light */
     GLuint cast;                        /* what draws the map's casters, */
-    struct { GLint box, way, pivot, bb, tex, texture, clr, nclr, unit; } uc;
+    struct { GLint box, way, pivot, bb, tex, texture, clr, nclr, unit, leaf; } uc;
     SunPicture near_, far_;             /* ... into the near box's, and the other two boxes' (side by side) */
     SunPicture own;                     /* the Pokemon and trainers alone, in the near box */
     int tried;
@@ -2420,7 +2420,7 @@ static struct {
     float reach[6];                     /* the scene's ends */
     unsigned reach_gen;
     struct {                            /* the map's program (g_bd.prog_sun) */
-        GLint sunmap, farmap, box, unit, mapx, mapz, tomap, way, shade, lit, edge, faint, ownmap, own, fade, sort,
+        GLint sunmap, farmap, box, unit, mapx, mapz, tomap, way, shade, lit, edge, faint, ownmap, fade, sort,
               ball, ballst, ballends, ballhow;
     } um;
 } g_sun;
@@ -2462,13 +2462,13 @@ static int sun_battle_init(EidosGl *g)
     }
 #define AT(field, name) g_sun.uc.field = g->glGetUniformLocation(g_sun.cast, name)
     AT(box, "u_box"); AT(way, "u_way"); AT(pivot, "u_pivot"); AT(bb, "u_bb"); AT(tex, "u_tex"); AT(texture, "u_texture");
-    AT(clr, "u_clr"); AT(nclr, "u_nclr"); AT(unit, "u_unit");
+    AT(clr, "u_clr"); AT(nclr, "u_nclr"); AT(unit, "u_unit"); AT(leaf, "u_leaf");
 #undef AT
 #define AT(field, name) g_sun.um.field = g->glGetUniformLocation(g_bd.prog_sun, name)
     AT(sunmap, "u_sunmap"); AT(farmap, "u_farmap"); AT(box, "u_box");
     AT(unit, "u_unit"); AT(mapx, "u_mapx"); AT(mapz, "u_mapz"); AT(tomap, "u_tomap"); AT(way, "u_way"); AT(shade, "u_shade");
     AT(lit, "u_lit"); AT(edge, "u_edge"); AT(faint, "u_faint"); AT(ownmap, "u_ownmap");
-    AT(own, "u_own"); AT(fade, "u_fade"); AT(sort, "u_sort"); AT(ball, "u_ball"); AT(ballst, "u_ballst"); AT(ballends, "u_ballends");
+    AT(fade, "u_fade"); AT(sort, "u_sort"); AT(ball, "u_ball"); AT(ballst, "u_ballst"); AT(ballends, "u_ballends");
     AT(ballhow, "u_ballhow");
 #undef AT
     return 1;
@@ -2606,7 +2606,7 @@ static void sun_reach(const BmapScene *sc, unsigned gen)
 static void sun_cast_map(EidosGl *g, const BmapScene *sc, const SunCast *c, const SunBox *box, float scale)
 {
     unsigned i;
-    int bb = -1, tex = -1;
+    int bb = -1, tex = -1, leaf = -1;
     GLuint bound = 0;
 
     g->glUniform4fv(g_sun.uc.box, 3, &box->row[0][0]);
@@ -2616,9 +2616,9 @@ static void sun_cast_map(EidosGl *g, const BmapScene *sc, const SunCast *c, cons
         const BmapDraw *d = &sc->d[i];
         const int textured = d->tex >= 0 && (unsigned)d->tex < g_bd.n_tex, turned = d->billboard != 0 && d->billboard != 3;
 
-        /* (not what is see-through, nor grass, nor a painted shadow; nor a picture with holes that runs over its
+        /* (not what is see-through, nor a painted shadow; nor a picture with holes that runs over its
          * polygons, falling leaves: they would hang still here) */
-        if (d->count == 0u || d->first + d->count > sc->nv || d->alpha < 31u || d->grass || d->leafy || (d->painted & 1u) != 0u
+        if (d->count == 0u || d->first + d->count > sc->nv || d->alpha < 31u || (d->painted & 1u) != 0u
             || (d->uvanim != 0u && d->holes) || (d->mount && c->mount)) {
             continue;
         }
@@ -2628,6 +2628,10 @@ static void sun_cast_map(EidosGl *g, const BmapScene *sc, const SunCast *c, cons
         }
         if (turned) {
             g->glUniform3fv(g_sun.uc.pivot, 1, d->pivot);
+        }
+        if (leaf != (d->grass || d->leafy)) {
+            leaf = d->grass || d->leafy;
+            g->glUniform1i(g_sun.uc.leaf, leaf);
         }
         if (tex != textured) {
             g->glUniform1i(g_sun.uc.tex, textured);
@@ -2844,7 +2848,6 @@ static int backdrop_light(EidosGl *g, const G3dBackdrop *b)
     g->glUniform4f(g_sun.um.way, f->dir[0], f->dir[1], f->dir[2], f->scale);
     g->glUniform4fv(g_sun.um.shade, 1, f->shade);
     g->glUniform4fv(g_sun.um.lit, 1, f->lit);
-    g->glUniform2f(g_sun.um.own, f->own[0], f->own[1]);
     g->glUniform4fv(g_sun.um.edge, 1, f->edge);
     g->glUniform2f(g_sun.um.faint, f->faint[0], f->faint[1]);
     g->glUniform3fv(g_sun.um.ballst, 2, f->thrown.st[0]);

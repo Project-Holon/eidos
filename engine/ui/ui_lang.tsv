@@ -562,6 +562,10 @@ Shadows	Ombres	Schatten	Ombre	Sombras
 Soft	Douces	Weich	Morbide	Suaves
 Sharp	Nettes	Scharf	Nitide	Nítidas
 Soft and Sharp cast outdoor shadows	Douces et Nettes projettent des ombres	Weich und Scharf werfen im Freien	Morbide e Nitide proiettano ombre	Suaves y Nítidas proyectan sombras
+Shadow intensity	Intensité des ombres	Schattenintensität	Intensità ombre	Intensidad de sombras
+Light	Claires	Hell	Chiare	Claras
+Dark	Foncées	Dunkel	Scure	Oscuras
+How dark Soft and Sharp shadows are.	Noirceur des ombres Douces et Nettes.	Wie dunkel weiche und scharfe Schatten sind.	Quanto sono scure le ombre Morbide e Nitide.	Oscuridad de las sombras Suaves y Nítidas.
 that follow the sun and moon.	en extérieur selon le soleil et la lune.	Schatten nach Sonne und Mond.	all'aperto seguendo il sole e la luna.	en exteriores según el sol y la luna.
 Map transitions	Transitions carte	Kartenübergänge	Transizioni mappa	Transiciones mapa
 GPU drawing	Rendu GPU	GPU-Zeichnen	Disegno GPU	Dibujo por GPU
@@ -1551,4 +1555,4 @@ three dots	trois points	drei Punkte	tre puntini	tres puntos
 you	toi	du	tu	tú
 Pokémon statue	statue de Pokémon	Pokémon-Statue	statua di Pokémon	estatua de Pokémon
 dark	sombre	dunkel	buio	oscuro
-Dark	Il fait sombre	Es ist dunkel	È buio	Está oscuro
+It is dark	Il fait sombre	Es ist dunkel	È buio	Está oscuro

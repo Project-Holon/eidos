@@ -564,6 +564,10 @@ Shadows =
 Soft = 
 Sharp = 
 Soft and Sharp cast outdoor shadows = 
+Shadow intensity = 
+Light = 
+Dark = 
+How dark Soft and Sharp shadows are. = 
 that follow the sun and moon. = 
 Map transitions = 
 GPU drawing = 
@@ -1547,7 +1551,7 @@ three dots =
 you = 
 Pokémon statue = 
 dark = 
-Dark = 
+It is dark = 
 
 # Labels the interface draws that have no translation of its own yet.
 

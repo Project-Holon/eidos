@@ -466,7 +466,7 @@ static void field_poll(int entering)
         /* a cave that wants Flash; a way that led in here says it with the move */
         g_was_dark = !g_was_dark;
         if (!nav_dark_told() && g_was_dark && nav_route_mode() == NAV_OFF) {
-            acc_say(ACC_QUEUE, ui_tr("Dark"));
+            acc_say(ACC_QUEUE, ui_tr("It is dark"));
         }
     }
 }
