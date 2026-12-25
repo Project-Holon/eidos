@@ -108,7 +108,7 @@ extern void *MISC_GetBlock(void *save);
 extern void *GAME_DATA_GetSaveControl(void *gameData);
 extern void *GAME_DATA_GetPerapVoiceSave(void *gameData);
 extern void  PERAPVOICE_ClearIfNoChatot(void *voice, void *party);
-extern u32   BLOCK20_SAVEDATA_TestBit(const u8 *bits, int n);
+extern u32   DREAM_WORLD_SAVE_TestBit(const u8 *bits, int n);
 extern void *STRBUF_Create(u32 capacity, u16 heapId);
 extern void  STRBUF_Delete(void *str);
 extern void  PROCSYS_Push(void *sys, u32 overlayId, const void *data, void *procWork);
@@ -447,7 +447,7 @@ int pcbox_sleepy(int slot, int box)
     PcBoxParam *p = params();
 
     return p != NULL && p->pickerBuffer != NULL &&
-           BLOCK20_SAVEDATA_TestBit(p->pickerBuffer, (int)value_at(slot, box, P_SPECIES)) == 1;
+           DREAM_WORLD_SAVE_TestBit(p->pickerBuffer, (int)value_at(slot, box, P_SPECIES)) == 1;
 }
 
 void pcbox_view(PcBoxView *v)
