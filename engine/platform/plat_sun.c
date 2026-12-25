@@ -971,15 +971,23 @@ static void stand_up(SunFrame *f, Stand stand[G3D_BACKDROP_SPRITES], const G3dSn
         const G3dPoly *p = &s->polys[i];
         const int of = p->count == 3u || p->count == 4u ? bd_sprite_of(b, p) : -1;
 
+        float left = 0.0f, right_ = 0.0f;
+
+        /* a part shrunk to nothing is not there: the game keeps a closed eyelid so, far off the picture, until it shuts */
         for (j = 0; of >= 0 && stand[of].on && gpu_poly_drawn(p) && j < p->count; j++) {
             const G3dVertex *q = &s->verts[s->idx[p->first + j]];
             float x, y;
 
-            if (q->w > 0) {
-                corner(&stand[of], q, &x, &y);
-                stand[of].left = fminf(stand[of].left, x);
-                stand[of].right_ = fmaxf(stand[of].right_, x);
+            if (q->w <= 0) {
+                break;
             }
+            corner(&stand[of], q, &x, &y);
+            left = j == 0u ? x : fminf(left, x);
+            right_ = j == 0u ? x : fmaxf(right_, x);
+        }
+        if (j == p->count && right_ > left) {
+            stand[of].left = fminf(stand[of].left, left);
+            stand[of].right_ = fmaxf(stand[of].right_, right_);
         }
     }
 }
