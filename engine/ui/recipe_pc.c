@@ -62,6 +62,7 @@
 #include "input.h"
 #include "port.h"
 #include "pc_box.h"
+#include "spoken.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define PC_WEAK __attribute__((weak))
@@ -754,6 +755,9 @@ static int g_egg_first, g_egg_pick;         /* a Bad Egg's species: the first li
 static char g_msg[160], g_msg_next[160];
 static u32 g_msg_until, g_msg_next_at;
 static int g_msg_bad;
+static u32 g_msg_count;              /* for speech: a message said twice is two */
+static char g_carry[160];            /* what the hand would do, as last drawn */
+static int g_carry_bad;
 
 /* the request sent and what it was for */
 static u32 g_req_seq;
@@ -792,6 +796,7 @@ static void pc_say(const char *text, int bad, u32 frame)
     g_msg_until = frame + 200;
     g_msg_bad = bad;
     g_msg_next[0] = '\0';
+    g_msg_count++;
     if (pc_debug_on()) {
         fprintf(stderr, "pc: say \"%s\"%s\n", text, bad ? " (refused)" : "");
     }
@@ -1384,6 +1389,7 @@ static void poll_answers(u32 frame)
         g_msg_until = frame + 200;
         g_msg_bad = 0;
         g_msg_next[0] = '\0';
+        g_msg_count++;
     }
     /* back from the game's own screen (the summary, the bag, the name
      * entry): the program counts the ones that ended, as this recipe does
@@ -2629,6 +2635,10 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (g_hand >= 0) {
         carry_line(&pf);
     }
+    if (ACC_ASK(acc_on)) {
+        snprintf(g_carry, sizeof g_carry, "%s", pf.carry != NULL ? pf.carry : "");
+        g_carry_bad = pf.tgt_bad;
+    }
     draw_party(&pf);
     draw_box_head(&pf);
     draw_cells(&pf);
@@ -2648,6 +2658,46 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         panel_mark(&pf);
     }
     draw_footer(&pf);
+}
+
+/* What the screen is on, for speech (spoken.h). */
+int pc_ui_now(PcUiNow *o)
+{
+    const int entry = g_ov == OV_LIST && g_ov_cur >= 0 && g_ov_cur < g_list_n ? g_ov_cur : -1;
+    const int button = g_focus >= FOC_CHIP0 && g_focus < FOC_CHIP0 + 4 ? chip_act(g_focus - FOC_CHIP0) : LA_NONE;
+
+    memset(o, 0, sizeof *o);
+    if (!pc_match()) {
+        return 0;
+    }
+    o->mode = g_v.mode;
+    o->box = cur_box();
+    o->boxes = g_v.box_limit;
+    o->focus = g_focus;
+    o->sel = g_sel;
+    o->hand = g_hand;
+    o->hand_box = g_hand_box;
+    o->hand_item = g_hand_item;
+    o->hand_name = g_hand >= 0 ? mon_name(&g_hand_mon) : "";
+    o->hand_item_name = g_hand >= 0 && g_hand_item ? pc_text(TXT_ITEM, (u32)g_hand_mon.item) : "";
+    o->open = g_ov;
+    o->cur = g_ov_cur;
+    o->boxes_place = g_hand >= 0 && g_boxes_place;
+    o->list_title = g_list_title;
+    o->list_label = entry >= 0 ? g_list_label[entry] : "";
+    o->list_n = g_list_n;
+    o->list_enabled = entry >= 0 && g_list_en[entry];
+    o->list_marked = entry >= 0 && g_list_act[entry] >= LA_WALL0 && g_list_act[entry] < LA_MON0
+                     && g_list_act[entry] - LA_WALL0 == pcbox_wallpaper(g_list_box);
+    o->list_slot = g_list_slot;
+    o->list_box = g_list_box;
+    o->button = button != LA_NONE ? act_label(button) : "";
+    o->button_on = button != LA_NONE && g_hand < 0 && act_enabled(button, g_sel);
+    o->messages = g_msg_count;
+    o->message = g_msg;
+    o->carry = g_carry;
+    o->carry_bad = g_carry_bad;
+    return 1;
 }
 
 static const EidosUiRecipe recipe_pc = {

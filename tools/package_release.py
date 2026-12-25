@@ -15,6 +15,7 @@ What each platform makes (names are fixed; the launcher downloads by them):
   windows  eidos-standalone-<version>-windows.zip
            eidos.exe (the build's eidos_boot.exe), SDL3.dll, LICENSE,
            LEGAL.md, README.txt.  The files sit at the top of the zip.
+           With --prism: prism.dll and its licences (licenses/).
   macos    eidos-standalone-<version>-macos.zip
            eidos (the build's eidos_boot), libSDL3 beside it with the load
            path rewritten to @executable_path, LICENSE, LEGAL.md,
@@ -22,7 +23,9 @@ What each platform makes (names are fixed; the launcher downloads by them):
   linux    eidos-standalone-<version>-linux-x86_64.AppImage
            An AppDir (eidos, desktop file, icon, AppRun) turned into an
            AppImage by linuxdeploy (--linuxdeploy PATH), which also bundles
-           the shared libraries.  Without --linuxdeploy the AppDir is left in
+           the shared libraries.  With --prism: usr/share/eidos/libprism.so
+           and its licences in usr/share/doc/eidos/licenses.
+           Without --linuxdeploy the AppDir is left in
            the output folder and the script says so.
 
 placeholders: the src/game tree includes a few generated files (aletheia's
@@ -211,6 +214,17 @@ def common(pkg, version, run, userdir, scratch, extra_note=""):
         scratch=scratch)
 
 
+def prism(folder, library):
+    """What tools/fetch_prism.py made: the speech library, and its licences as
+    (path in the package, file)."""
+    lib, top = os.path.join(folder, library), os.path.join(folder, "licenses")
+    texts = [os.path.join(d, f) for d, _, files in os.walk(top) for f in files]
+    texts = [(os.path.relpath(t, folder).replace(os.sep, "/"), t) for t in sorted(texts)]
+    if not os.path.isfile(lib) or not {"licenses/SOURCE.txt", "licenses/NOTICE.txt"} <= {a for a, _ in texts}:
+        raise Refused("--prism %s: not a folder of tools/fetch_prism.py" % folder)
+    return lib, texts
+
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -232,6 +246,11 @@ def package_windows(args, scratch):
             raise Refused("SDL3.dll not found in %s (pass --lib PATH)"
                           % args.build_dir)
         pkg.add("SDL3.dll", sdl)
+    if args.prism:
+        lib, texts = prism(args.prism, "prism.dll")
+        pkg.add("prism.dll", lib)
+        for at, src in texts:
+            pkg.add(at, src)
     common(pkg, args.version, "eidos.exe", "%APPDATA%\\eidos", scratch)
     out = os.path.join(args.out, "eidos-standalone-%s-windows.zip" % args.version)
     pkg.write_zip(out)
@@ -332,6 +351,16 @@ def package_linux(args, scratch):
     for lib in args.lib:
         if os.path.isfile(lib):
             shutil.copy2(lib, os.path.join(appdir, "usr/lib"))
+    if args.prism:
+        # Not in usr/lib: what it needs (D-Bus, GLib) must be the system's own,
+        # and linuxdeploy would bring copies for a library there.
+        lib, texts = prism(args.prism, "libprism.so")
+        os.makedirs(os.path.join(appdir, "usr/share/eidos"))
+        shutil.copy2(lib, os.path.join(appdir, "usr/share/eidos"))
+        for at, src in texts:
+            to = os.path.join(share, *at.split("/"))
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            shutil.copy2(src, to)
     check_tree(appdir)
     out = os.path.join(args.out, "eidos-standalone-%s-linux-x86_64.AppImage" % args.version)
     if not args.linuxdeploy:
@@ -434,6 +463,8 @@ def main(argv):
                     help="a shared library to include (repeat); SDL3.dll "
                          "is found in the build directory when not given")
     ap.add_argument("--linuxdeploy", help="path to linuxdeploy (linux)")
+    ap.add_argument("--prism", help="the speech library's folder, from "
+                    "tools/fetch_prism.py (windows, linux)")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args(argv)
     if args.self_test:

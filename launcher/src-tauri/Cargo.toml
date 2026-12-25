@@ -35,5 +35,9 @@ tauri-plugin-process = "2"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 gilrs = "0.11"
 
+# Whether a screen reader runs (src/speech.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+
 [dev-dependencies]
 tempfile = "3"

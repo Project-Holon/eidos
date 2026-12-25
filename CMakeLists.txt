@@ -1878,6 +1878,12 @@ if(EIDOS_BOOT AND CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_SIZEOF_VOID_P EQU
 endif()
 add_test(NAME check_game_layout COMMAND ${Python3_EXECUTABLE}
          ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_game_layout.py ${ALETHEIA_ROOT} ${_eidos_layout_cc})
+# With speech off the program is as without engine/access: nothing goes round
+# engine/access/hooks.h (tools/access_wall.py, docs/accessibility.md "The wall")
+add_test(NAME check_access_wall COMMAND ${Python3_EXECUTABLE} -I
+         ${CMAKE_CURRENT_SOURCE_DIR}/tools/access_wall.py source)
+add_test(NAME test_access_wall COMMAND ${Python3_EXECUTABLE}
+         ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_access_wall.py)
 # sdk/features.json lists every table file and limit key the code reads
 # (kenon writes a mod's `eidos` line from it)
 add_test(NAME check_features COMMAND ${Python3_EXECUTABLE} -I
@@ -3220,7 +3226,12 @@ if(EIDOS_BOOT)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/run.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/shots.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/test_saves.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/vita.c)
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/vita.c
+        # speech for players who cannot see the screen (docs/accessibility.md):
+        # the game's own program only, the viewer and the tests have none
+        ${EIDOS_ACCESS_SOURCES})
+    set_property(SOURCE ${EIDOS_ACCESS_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/heard.c
+        APPEND PROPERTY COMPILE_DEFINITIONS ACC_HOOKS_HERE=1)
 else()
     add_executable(eidos_boot ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/boot_off.c)
 endif()
@@ -3373,6 +3384,15 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
     target_compile_definitions(eidos_platform PRIVATE EIDOS_WRAP_PMVOICE=1)
 endif()
 
+# The game's waits that never sleep, the error screens' (sdk/busy_wait.c): a
+# frame passes in them.  GNU ld only, and only with the game's boot.
+if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
+    target_sources(eidos_boot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/busy_wait.c)
+    target_link_options(eidos_boot PRIVATE
+        "-Wl,--wrap=WIH_DWC_PollSystem"
+        "-Wl,--wrap=GFL_USE_PollPowerExit")
+endif()
+
 # Instant text (Extras): the game's text streams start, and change speed,
 # through the port first (engine/platform/text_instant.c).  GNU ld only, and
 # only with the game's boot and the settings in the link.
@@ -3385,6 +3405,42 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
         "-Wl,--wrap=PRINTSYS_PrintStream"
         "-Wl,--wrap=PRINTSYS_PrintStreamCallBack"
         "-Wl,--wrap=PRINTSYS_PrintStreamSetSpeed")
+endif()
+
+# What the speech hears of the game (engine/access/heard.c): its lists and
+# yes/no menus, the signs, the texts it prints at once.  As above, but not on
+# the Vita, which has no voice (cmake/ui_sources.cmake).
+if(NOT MSVC AND NOT APPLE AND NOT VITA AND EIDOS_BOOT AND TARGET eidos_platform)
+    target_sources(eidos_boot PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/heard.c)
+    target_link_options(eidos_boot PRIVATE
+        "-Wl,--wrap=BMP_MENULIST_Main"
+        "-Wl,--wrap=BMP_MENU_ProcessYesNo"
+        "-Wl,--wrap=BMP_MENU_ProcessInput"
+        "-Wl,--wrap=APP_TASKMENU_UpdateMenu"
+        "-Wl,--wrap=ov021_FIELD_MSGBG_BgWinMain"
+        "-Wl,--wrap=ov021_FIELD_MSGBG_SpWinPrintStr"
+        "-Wl,--wrap=ov021_FIELD_MSGBG_MsgWinPrintMsg"
+        "-Wl,--wrap=ov021_FIELD_MSGBG_MsgWinPrintStr"
+        # the game's single buttons, for speech (engine/access/apps_words.h)
+        "-Wl,--wrap=APP_TASKMENU_WIN_Create"
+        "-Wl,--wrap=APP_TASKMENU_WIN_CreateEx"
+        "-Wl,--wrap=APP_TASKMENU_WIN_SetActive"
+        # the news board in a gate (engine/access/apps_show.c)
+        "-Wl,--wrap=ov020_EL_SCOREBOARD_CreateLamp"
+        "-Wl,--wrap=ov020_EL_SCOREBOARD_DeleteLamp"
+        # the buttons of a screen that takes touch alone (engine/access/apps_touch.c)
+        "-Wl,--wrap=BMP_OAM_Create"
+        "-Wl,--wrap=BMP_OAM_Delete"
+        "-Wl,--wrap=TOUCHPANEL_HitTrg"
+        "-Wl,--wrap=BMP_WIN_Create"
+        "-Wl,--wrap=PRINTSYS_PrintQue"
+        "-Wl,--wrap=PRINTSYS_PrintQueColor"
+        "-Wl,--wrap=PRINTSYS_Print"
+        "-Wl,--wrap=PRINTSYS_PrintColor"
+        "-Wl,--wrap=BMP_Clear"
+        "-Wl,--wrap=BMP_FillRect"
+        "-Wl,--wrap=BMP_Delete")
 endif()
 
 # The one-screen layout's battle backdrop (docs/battle-backdrop.md): the
@@ -3651,6 +3707,59 @@ target_include_directories(test_ui_kit PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar)
 target_link_libraries(test_ui_kit PRIVATE eidos)
 add_test(NAME test_ui_kit COMMAND test_ui_kit ${BW_DATA_ROOT_ABS})
+
+# The accessibility layer's navigation (engine/access/nav*.c, field.c) in small
+# worlds of the tests' own: the pathfinder, then the list, the directions and
+# the auto-walk.  No game data and no port.
+add_executable(test_nav_path ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_nav_path.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/nav_path.c)
+target_include_directories(test_nav_path PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
+add_test(NAME test_nav_path COMMAND test_nav_path)
+# Which way a boulder is pushed into its hole (engine/access/world_boulder.c).
+add_executable(test_nav_push ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_nav_push.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/world_boulder.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/nav_path.c)
+target_include_directories(test_nav_push PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform)
+add_test(NAME test_nav_push COMMAND test_nav_push)
+add_executable(test_nav ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_nav.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/lines.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/words.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/field.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/nav.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/nav_route.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/nav_path.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/nav_tone.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/nav_trace.c)
+target_include_directories(test_nav PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform)
+add_test(NAME test_nav COMMAND test_nav)
+# The tables behind the way to a Gym's Leader: from every state there is a way.
+add_executable(test_world_lead ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_world_lead.c)
+target_include_directories(test_world_lead PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform)
+add_test(NAME test_world_lead COMMAND test_world_lead)
+# The gamepad's commands (engine/access/pad.c) with the input layer: L alone, L held, L let go, a pad unplugged.
+add_executable(test_access_pad ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_access_pad.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/binds.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/pad.c)
+target_include_directories(test_access_pad PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/access
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform)
+target_link_libraries(test_access_pad PRIVATE eidos)
+add_test(NAME test_access_pad COMMAND test_access_pad)
+# Its text side: lines, the game's texts by pages, names of people and things.
+add_executable(test_access_words ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_access_words.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/words.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/message.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/lines.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/world_cast.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/access/world_names.c)
+target_include_directories(test_access_words PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/access
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui)
+target_compile_definitions(test_access_words PRIVATE ACC_HOOKS_HERE=1)
+add_test(NAME test_access_words COMMAND test_access_words)
 
 # The name entry and Xtransceiver recipes (engine/ui/recipe_input.c): the test
 # builds stand-ins for the game's structs, runs the recipes at several canvas

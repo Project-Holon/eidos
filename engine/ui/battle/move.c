@@ -74,6 +74,12 @@ static void move_read(const u8 *poke, int i, MoveV *m)
 static EidosUiRect g_gim_at;        /* the control's place this frame (h 0: none) */
 static int g_gim_focus;             /* the arrows' cursor stands on it */
 
+/* Whether the arrows' cursor stands on the control. */
+int bt_gimmick_focus(void)
+{
+    return g_gim_focus;
+}
+
 static const char *const gim_names[GIM_KINDS + 1] = { NULL, "Mega Evolution", "Z-Move", "Dynamax", "Terastallize" };
 
 /* What the move screen offers the Pokemon (a bit a kind), and the kind chosen (0: none). */
@@ -273,6 +279,15 @@ int eidos_ui_ds_gimmick(int press, u32 *kind, int *on, int *rule)
     return 1;
 }
 
+/* A triple battle's Pokemon at the side can change places with the one in
+ * the middle, as its turn (BTLV_SCD_WaitMoveTouchStep: rule 2, not the
+ * middle's view position 4).  This screen has no tile for it; with speech on
+ * SELECT does it. */
+int bt_can_shift(const Bt *b)
+{
+    return ACC_ASK(acc_on) && b->screen == 2 && b->rule == 2 && bt_chooser_vp(b) != 4;
+}
+
 static int move_match(void)
 {
     Bt b;
@@ -336,7 +351,7 @@ static MoveTouch move_touch(const UiBattleLayout *l, const MoveV *mv, u32 frame,
 
 static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
-    static const u32 keys[] = { BW_KEY_A, BW_KEY_B, BW_KEY_R };
+    u32 keys[4] = { BW_KEY_A, BW_KEY_B, 0, 0 };
     static const int tap_x[5] = { 64, 191, 64, 191, 215 };
     static const int tap_y[5] = { 56, 56, 104, 104, 167 };
     static u32 gim_seen;        /* the last frame the gimmick control was up */
@@ -344,7 +359,8 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     Shell sh;
     UiBattleLayout l;
     const UiThemeOps *theme = ui_theme_active();
-    const char *hints[6] = { "A", "Use", "B", "Back", "R", NULL };
+    const char *hints[8] = { "A", "Use", "B", "Back" };
+    int nhints = 2;
     int i, hovered = -1, cur, struggle, th, x0, info_y, rot, rot_slot = 0, gim_hot = 0;
     u32 gim_offer = 0, gim_chosen = 0;
     u8 *poke;
@@ -632,6 +648,13 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
         }
     }
+    if (bt_can_shift(&b)) {
+        /* the DS's Shift button (region 5 of gBtlvScdMoveRegionsDoubleA) */
+        eidos_ui_take_keys(BW_KEY_SELECT);
+        if (eidos_ui_keys_pressed() & BW_KEY_SELECT) {
+            bt_tap_request(40, 167, bt_sig(&b, 2), in->frame);
+        }
+    }
     bt_tap_service(bt_sig(&b, 2), in->frame);
     if (eidos_ui_right_click()) {
         eidos_ui_press(BW_KEY_B, 2);
@@ -643,9 +666,16 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         u32 kind = gim_chosen != 0 ? gim_chosen : gimmick_next(gim_offer, 0);
 
         gimmick_draw(c, kind, gim_chosen != 0, gim_hot || (g_gim_focus && eidos_ui_keys_lit()));
-        hints[5] = gim_names[kind];
+        hints[2 * nhints] = "R";
+        hints[2 * nhints + 1] = gim_names[kind];
+        keys[nhints++] = BW_KEY_R;
     }
-    bt_draw_hint_strip(c, 0, c->canvas->w, hints, g_gim_at.h > 0 ? 3 : 2, keys);
+    if (bt_can_shift(&b)) {
+        hints[2 * nhints] = "SELECT";
+        hints[2 * nhints + 1] = "Shift";
+        keys[nhints++] = BW_KEY_SELECT;
+    }
+    bt_draw_hint_strip(c, 0, c->canvas->w, hints, nhints, keys);
 }
 
 const EidosUiRecipe bt_recipe_move = { "battle_move", move_match, move_run, NULL, 0 };

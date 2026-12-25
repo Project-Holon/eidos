@@ -55,6 +55,7 @@ int menu_sheet_tile_hit(EidosUiCtx *c, int x, int y, int w, int h, const char *l
 
     r.x = x; r.y = y; r.w = w; r.h = h;
     st = eidos_ui_hit(r);
+    ACC_HOOK(acc_drawn_row, c->ox + x, c->oy + y, w, h, lit);
     lit = lit || (st & EIDOS_UI_HOVER);
     col = lit ? 0x008BACu : UI_EDGE2;
     ui_panel(c, x, y - (lit ? 1 : 0), w, h, UI_CUT_TL | UI_CUT_BR, 5, lit ? 0x05343Eu : UI_BODY,
@@ -152,6 +153,7 @@ int menu_in_tile(EidosUiCtx *c, int x, int y, int w, int h, int lit, int *dy)
 
     r.x = x; r.y = y; r.w = w; r.h = h;
     st = eidos_ui_hit(r);
+    ACC_HOOK(acc_drawn_row, c->ox + x, c->oy + y, w, h, lit);
     lit = lit || (st & EIDOS_UI_HOVER);
     lift = lit ? -1 : 0;
     col = lit ? IN_HL : UI_EDGE2;

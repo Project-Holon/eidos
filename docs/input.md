@@ -122,6 +122,11 @@ overflow results. `bw_port_reset` installs it.
   The two copies of a press come a few milliseconds apart, and the game saw
   the press twice (#30, #32). The keyboard works again as soon as the pad
   rests. The launcher keeps the same rule (`launcher/src/lib/padnav.ts`).
+- **Speech** (only while the game speaks, [accessibility.md](accessibility.md),
+  "A gamepad"): L held on a pad gives commands, so a pad's L reaches the game as
+  it comes up. The platform says which buttons a pad holds (`BwInputState.pad`),
+  and the filter in `sdk/input.c` decides what the game sees. The right stick,
+  bound to nothing, gives the same commands as L with the D-pad.
 - **Stylus**: the left mouse button (SDL turns touches into the mouse) on
   the bottom screen, mapped through the window's current size. A press
   starts only on the panel; a drag off it is held to the edge.

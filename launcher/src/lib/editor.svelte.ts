@@ -1,7 +1,7 @@
 // The save open in the editor.  The backend holds it (src-tauri/src/
 // save_edit.rs); this keeps the last answer, sends the changes one after
 // another, and says whether something would be lost by leaving.
-import { toast } from "morphe/menu.svelte";
+import { toast } from "./announce";
 import {
   editChange,
   editClose,

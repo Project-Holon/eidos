@@ -23,6 +23,7 @@ mod rom;
 mod save_edit;
 mod saves;
 mod settings;
+mod speech;
 mod versions;
 
 use std::collections::HashMap;
@@ -396,8 +397,14 @@ fn play(
         }
     }
     let dir = app.layout.profile(&name);
-    let args = launch::eidos_args(&dir, &data_root, join.as_deref(), layout);
-    let mut child = launch::spawn(&v.exe, &args).map_err(|e| format!("Could not start eidos: {e}"))?;
+    // speech: once the switch was used, said to the game each time, on or off, so
+    // what lies beside the program or stands in a profile's settings does not
+    // decide it.  Who never touched it starts the game as before.
+    let speech = (s.speech || s.speech_chosen) && speech::knows(&v.id);
+    let speech = speech.then_some(s.speech);
+    let prism = speech.filter(|&on| on).and_then(|_| speech::library(&app.layout, &v.exe));
+    let args = launch::eidos_args(&dir, &data_root, join.as_deref(), layout, speech);
+    let mut child = launch::spawn(&v.exe, &args, prism.as_deref()).map_err(|e| format!("Could not start eidos: {e}"))?;
     app.running.lock().unwrap().insert(name.clone(), child.id());
     let running = app.running.clone();
     std::thread::spawn(move || {
@@ -1101,6 +1108,68 @@ fn set_auto_update(app: State<App>, on: bool) -> R<()> {
         .map_err(|e| format!("Could not save the settings: {e}"))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SpeechView {
+    /// Settings shows the switch: a screen reader runs, or it was used before.
+    shown: bool,
+    /// The switch: the game speaks through the screen reader.
+    on: bool,
+    /// The speech library was found.
+    library: bool,
+    /// Its name on this system, and the folder to put it in.
+    file: &'static str,
+    folder: String,
+}
+
+#[tauri::command(async)]
+fn get_speech(app: State<App>) -> SpeechView {
+    let s = app.settings();
+    // (the newest version's folder counts too: the game looks there itself)
+    let (exe, inside) = versions::resolve(&app.layout, s.local_build.as_deref(), profile::LATEST)
+        .map(|v| (v.exe, speech::inside(&v.id)))
+        .unwrap_or_default();
+    SpeechView {
+        shown: s.speech || s.speech_chosen || speech::screen_reader(),
+        on: s.speech,
+        library: inside || speech::library(&app.layout, &exe).is_some(),
+        file: speech::PRISM_FILE,
+        folder: app.layout.root.to_string_lossy().into_owned(),
+    }
+}
+
+#[tauri::command]
+fn set_speech(app: State<App>, on: bool) -> R<()> {
+    let mut s = app.settings.lock().unwrap();
+    s.speech = on;
+    s.speech_chosen = true;
+    s.save(&app.layout.settings_file())
+        .map_err(|e| format!("Could not save the settings: {e}"))
+}
+
+/// Whether the page moves the focus for a screen reader: the switch is on, or
+/// one runs.
+#[tauri::command(async)]
+fn speech_wanted(app: State<App>) -> bool {
+    app.settings().speech || speech::screen_reader()
+}
+
+/// Whether the Play page shows the line that leads to the speech switch: a
+/// screen reader runs, the switch is off and the line was not put away.
+#[tauri::command(async)]
+fn speech_hint(app: State<App>) -> bool {
+    let s = app.settings();
+    !s.speech && !s.speech_hint_done && speech::screen_reader()
+}
+
+#[tauri::command]
+fn dismiss_speech_hint(app: State<App>) -> R<()> {
+    let mut s = app.settings.lock().unwrap();
+    s.speech_hint_done = true;
+    s.save(&app.layout.settings_file())
+        .map_err(|e| format!("Could not save the settings: {e}"))
+}
+
 /// The invite code that arrived before the page was ready, once.
 #[tauri::command]
 fn take_pending_join(app: State<App>) -> Option<String> {
@@ -1206,6 +1275,11 @@ pub fn run() {
             set_auto_update,
             get_pre_releases,
             set_pre_releases,
+            get_speech,
+            set_speech,
+            speech_wanted,
+            speech_hint,
+            dismiss_speech_hint,
             set_profile_language,
             set_profile_game,
             add_roms,

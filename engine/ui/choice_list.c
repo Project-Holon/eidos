@@ -240,6 +240,7 @@ int ui_choice_list(EidosUiCtx *c, const EidosUiFrame *in, void *list_p, const vo
         int ry = y + 4 + head + i * pitch, st, lit = row == i;
         u32 ink, shadow;
 
+        ACC_HOOK(acc_drawn_row, c->ox + x + 3, c->oy + ry, w - 6, bh, lit);
         r.x = x + 3; r.y = ry; r.w = w - 6; r.h = bh;
         st = eidos_ui_hit(r);
         if (ui_theme_active()->choice_row != NULL) {
@@ -496,6 +497,7 @@ int ui_taskmenu_labels(EidosUiCtx *c, void *menu_p, int right, int bottom, int s
             g_tm_focus = i;
         }
         lit = (st & EIDOS_UI_HOVER) || (eidos_ui_keys_lit() && i == cur);
+        ACC_HOOK(acc_drawn_row, c->ox + r.x, c->oy + ry, r.w, 18, lit);
         if (ui_theme_active()->choice_row != NULL) {
             ui_theme_active()->choice_row(c, style, r.x, ry, r.w, 18, text[i], lit);
             if (st & EIDOS_UI_CLICK) {

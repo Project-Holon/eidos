@@ -92,6 +92,7 @@ static inline void debug_setup_mon(void *pp, u16 species, u16 level, u32 otId, i
 }
 
 #define DEBUG_PARAM_FORM 0x6Fu          /* the form                             */
+#define DEBUG_PARAM_OT_NAME 0x8Eu       /* the first trainer's name             */
 
 #define SAVE_NOTICE_FRAMES 480u
 
@@ -109,6 +110,7 @@ enum { TRY_XMENU, TRY_PARTY, TRY_BAG, TRY_BATTLE, TRY_SCREENS };
 
 /* frame.c */
 const char *ui_getenv(const char *name);
+void ui_getenv_forget(void);     /* a test script changed a switch */
 extern int g_ui_enabled;
 extern EidosUiCanvas g_ui_canvas;
 extern EidosUiCtx g_ui_ctx;
@@ -196,6 +198,11 @@ void ui_debug_spare(void);
 void ui_debug_held(void);
 void ui_debug_party(void);
 void ui_debug_warp(void);
+/* A script's `debug go`: counts up, and each switch that acts once acts again. */
+extern u32 g_ui_debug_round;
+void ui_debug_warp_to(u32 zone, int x, int height, int z);
+void ui_debug_event(int flag, u32 id, u32 value);
+void ui_debug_gimmick(u32 id, u32 word, u32 value);
 void ui_debug_beacons(void);
 void ui_debug_cutin(void);
 void ui_debug_where(void);

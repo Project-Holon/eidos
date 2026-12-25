@@ -27,6 +27,7 @@
 
 #include "types.h"
 #include "ui.h"
+#include "../access/hooks.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -425,6 +426,8 @@ int  ui_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n,
 struct EidosUiFrame;
 int  ui_tracker_available(void);
 void ui_tracker_open(void);
+int  ui_tracker_look(u32 frame, int *tab, int *place);
+int  ui_tracker_words(int what, int i, char *out, int n);
 int  ui_tracker_run(EidosUiCtx *c, const struct EidosUiFrame *in, int cw, int ch, int top);
 /* The hint bar's top in canvas pixels, this frame's once drawn, else the
  * last frame's; -1 when neither drew one.  ui_hints_frame starts a frame

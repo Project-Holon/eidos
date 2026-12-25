@@ -163,6 +163,7 @@ int field_hint_bar(EidosUiCtx *c, int y, int w, const char *const *pairs, int n)
 /* ------------------------------------------------------------------ */
 
 int g_field_show_cgear;            /* the C-Gear's sheet is open          */
+int g_ui_tracker_want;                  /* engine/access asks for the Tracker, which has only a mouse button */
 static int g_show_tracker;          /* the Tracker panel is up (engine/ui/tracker.c) */
 /* pixels the bar is slid up; it starts out of sight, so a field that opens
  * with an event (the season card after loading a save) never shows it */
@@ -617,10 +618,11 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * that frame (scripted runs have no pointer) */
         const char *e = getenv("EIDOS_UI_FIELD_TRACKER");
 
-        if (e != NULL && in->frame == (u32)atoi(e) && ui_tracker_available()) {
+        if ((g_ui_tracker_want || (e != NULL && in->frame == (u32)atoi(e))) && ui_tracker_available()) {
             g_show_tracker = 1;
             ui_tracker_open();
         }
+        g_ui_tracker_want = 0;
     }
     if (g_show_tracker && !ui_tracker_available()) {
         g_show_tracker = 0;                 /* the mod's data went away     */

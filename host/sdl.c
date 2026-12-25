@@ -806,6 +806,12 @@ u32 w2c_env_SDL_GetGamepadAxis(struct w2c_env *e, u32 g, u32 a)
     return (u32)(s32)SDL_GetGamepadAxis((SDL_Gamepad *)handle_ptr(g), (SDL_GamepadAxis)a);
 }
 
+u32 w2c_env_SDL_GamepadHasAxis(struct w2c_env *e, u32 g, u32 a)
+{
+    (void)e;
+    return SDL_GamepadHasAxis((SDL_Gamepad *)handle_ptr(g), (SDL_GamepadAxis)a);
+}
+
 u32 w2c_env_SDL_GetGamepadStringForButton(struct w2c_env *e, u32 b)
 {
     (void)e;
@@ -1001,3 +1007,233 @@ u32 w2c_env_SDL_UnlockAudioStream(struct w2c_env *e, u32 s)
     (void)e;
     return SDL_UnlockAudioStream((SDL_AudioStream *)handle_ptr(s));
 }
+
+/* ------------------------------------------------------------------ */
+/* A test's gamepad (docs/test-switches.md, the script's `pad` steps)  */
+/* ------------------------------------------------------------------ */
+
+#if defined(__SWITCH__) || defined(__PS4__)
+u32 w2c_eidos_test_pad(struct w2c_eidos *e, u32 step)
+{
+    (void)e;
+    (void)step;
+    return (u32)-1;
+}
+#else
+/* SDL makes the pad up, so its presses are SDL's own events, as a real
+ * pad's are: add TYPE, down BUTTON, up BUTTON, axis AXIS VALUE, gone. */
+u32 w2c_eidos_test_pad(struct w2c_eidos *e, u32 step)
+{
+    static const struct { const char *name; Uint16 vendor, product; } k[] = {
+        { "xbox", 0x045e, 0x0b12 }, { "xbox360", 0x045e, 0x028e }, { "ps4", 0x054c, 0x09cc },
+        { "ps5", 0x054c, 0x0df2 }, { "switch", 0x057e, 0x2009 },
+        { "deck", 0x28de, 0x11ff },             /* what Steam Input shows a game on a Steam Deck */
+        { "raw", 0x1234, 0x5678 },              /* a controller SDL has no mapping for: a joystick, no gamepad */
+    };
+    static SDL_JoystickID id;
+    static SDL_Joystick *stick;
+    char cmd[16] = "", what[24] = "";
+    int value = 0;
+    size_t i;
+
+    (void)e;
+    if (sscanf((const char *)M(step), "%15s %23s %d", cmd, what, &value) < 1) {
+        return (u32)-1;
+    }
+    if (strcmp(cmd, "add") == 0) {
+        SDL_VirtualJoystickDesc d;
+
+        for (i = 0; i < SDL_arraysize(k) && strcmp(k[i].name, what) != 0; i++) {
+        }
+        if (stick != NULL || i == SDL_arraysize(k)) {
+            return (u32)-1;
+        }
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");    /* the test's window is hidden */
+        SDL_INIT_INTERFACE(&d);
+        d.type = strcmp(what, "raw") == 0 ? SDL_JOYSTICK_TYPE_UNKNOWN : SDL_JOYSTICK_TYPE_GAMEPAD;
+        d.vendor_id = k[i].vendor;
+        d.product_id = k[i].product;
+        d.naxes = SDL_GAMEPAD_AXIS_COUNT;
+        d.nbuttons = SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1;
+        d.name = "eidos test pad";
+        id = SDL_AttachVirtualJoystick(&d);
+        stick = id != 0 ? SDL_OpenJoystick(id) : NULL;
+        host_say("eidos: test pad %s, type %s%s\n", what, SDL_GetGamepadStringForType(SDL_GetGamepadTypeForID(id)),
+                 stick != NULL ? "" : ": not made");
+        if (stick != NULL) {                    /* the triggers rest at the far end of their axis */
+            SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
+            SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
+        }
+        return stick != NULL ? 0 : (u32)-1;
+    }
+    if (stick == NULL) {
+        return (u32)-1;
+    }
+    if (strcmp(cmd, "gone") == 0) {
+        SDL_CloseJoystick(stick);
+        stick = NULL;
+        return SDL_DetachVirtualJoystick(id) ? 0 : (u32)-1;
+    }
+    if (strcmp(cmd, "axis") == 0) {
+        const SDL_GamepadAxis a = SDL_GetGamepadAxisFromString(what);
+
+        return a != SDL_GAMEPAD_AXIS_INVALID && SDL_SetJoystickVirtualAxis(stick, a, (Sint16)value) ? 0 : (u32)-1;
+    }
+    if (strcmp(cmd, "down") == 0 || strcmp(cmd, "up") == 0) {
+        const SDL_GamepadButton b = SDL_GetGamepadButtonFromString(what);
+
+        return b != SDL_GAMEPAD_BUTTON_INVALID && SDL_SetJoystickVirtualButton(stick, b, cmd[0] == 'd') ? 0 : (u32)-1;
+    }
+    return (u32)-1;
+}
+#endif
+
+/* ------------------------------------------------------------------ */
+/* A controller SDL has no mapping for (sdk/wasm_host.h, pad_learn)     */
+/* ------------------------------------------------------------------ */
+
+#if defined(__SWITCH__) || defined(__PS4__)
+u32 w2c_eidos_pad_learn(struct w2c_eidos *e, u32 what, u32 buf, u32 n)
+{
+    (void)e; (void)what; (void)buf; (void)n;
+    return 0;
+}
+#else
+#define LEARN_AXES 16
+
+static struct {
+    SDL_JoystickID id;
+    SDL_Joystick *stick;
+    Sint16 rest[LEARN_AXES];
+} g_learn;
+
+/* The first that is no gamepad and has buttons enough to be one, opened. */
+static int learn_look(char *name, size_t n)
+{
+    int count = 0, i;
+    SDL_JoystickID *ids = SDL_GetJoysticks(&count), found = 0;
+
+    for (i = 0; i < count && found == 0; i++) {
+        if (SDL_IsGamepad(ids[i])) {
+            continue;
+        }
+        if (ids[i] != g_learn.id) {
+            SDL_Joystick *j = SDL_OpenJoystick(ids[i]);
+
+            if (j == NULL || SDL_GetNumJoystickButtons(j) < 4) {
+                SDL_CloseJoystick(j);
+                continue;
+            }
+            SDL_CloseJoystick(g_learn.stick);
+            g_learn.stick = j;
+            g_learn.id = ids[i];
+        }
+        found = ids[i];
+    }
+    SDL_free(ids);
+    if (found == 0) {
+        if (g_learn.stick != NULL) {
+            SDL_CloseJoystick(g_learn.stick);
+            g_learn.stick = NULL;
+            g_learn.id = 0;
+        }
+        return 0;
+    }
+    SDL_strlcpy(name, SDL_GetJoystickName(g_learn.stick) != NULL ? SDL_GetJoystickName(g_learn.stick) : "?", n);
+    for (i = 0; i < SDL_GetNumJoystickButtons(g_learn.stick); i++) {
+        if (SDL_GetJoystickButton(g_learn.stick, i)) {
+            return 2;
+        }
+    }
+    return 1;
+}
+
+static int learn_pressed(char *out, size_t n)
+{
+    int i, a;
+
+    for (i = 0; i < SDL_GetNumJoystickButtons(g_learn.stick); i++) {
+        if (SDL_GetJoystickButton(g_learn.stick, i)) {
+            SDL_snprintf(out, n, "b%d", i);
+            return 1;
+        }
+    }
+    for (i = 0; i < SDL_GetNumJoystickHats(g_learn.stick); i++) {
+        a = SDL_GetJoystickHat(g_learn.stick, i);
+        if (a == SDL_HAT_UP || a == SDL_HAT_RIGHT || a == SDL_HAT_DOWN || a == SDL_HAT_LEFT) {
+            SDL_snprintf(out, n, "h%d.%d", i, a);
+            return 1;
+        }
+    }
+    for (i = 0; i < SDL_GetNumJoystickAxes(g_learn.stick) && i < LEARN_AXES; i++) {
+        a = SDL_GetJoystickAxis(g_learn.stick, i) - g_learn.rest[i];
+        if (a > 20000 || a < -20000) {
+            /* a trigger rests at the end of its axis: it is the whole of it */
+            SDL_snprintf(out, n, "%sa%d", g_learn.rest[i] < -20000 ? "" : a > 0 ? "+" : "-", i);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+u32 w2c_eidos_pad_learn(struct w2c_eidos *e, u32 what, u32 buf, u32 n)
+{
+    char *b = buf != 0 ? (char *)M(buf) : NULL, control[16], guid[40], *whole = NULL;
+    int i, ok;
+
+    (void)e;
+    if (what == 0) {
+        return (u32)learn_look(b, n);
+    }
+    if (what == 5) {
+        SDL_JoystickID *ids;
+
+        if (SDL_AddGamepadMapping(b) != 1) {
+            return 0;
+        }
+        ids = SDL_GetJoysticks(&ok);            /* one that was plugged in before it is one now */
+        for (i = 0; ids != NULL && i < ok; i++) {
+            SDL_Event ev;
+
+            if (SDL_IsGamepad(ids[i])) {
+                SDL_zero(ev);
+                ev.type = SDL_EVENT_GAMEPAD_ADDED;
+                ev.gdevice.which = ids[i];
+                SDL_PushEvent(&ev);             /* (one already open is left as it is) */
+            }
+        }
+        SDL_free(ids);
+        return 1;
+    }
+    if (g_learn.stick == NULL) {
+        return 0;
+    }
+    switch (what) {
+    case 1:
+        for (i = 0; i < SDL_GetNumJoystickAxes(g_learn.stick) && i < LEARN_AXES; i++) {
+            g_learn.rest[i] = SDL_GetJoystickAxis(g_learn.stick, i);
+        }
+        return !learn_pressed(control, sizeof control);
+    case 2:
+        return !learn_pressed(control, sizeof control);
+    case 3:
+        return (u32)learn_pressed(b, n);
+    case 4:
+        SDL_GUIDToString(SDL_GetJoystickGUID(g_learn.stick), guid, sizeof guid);
+        SDL_asprintf(&whole, "%s,eidos controller,%splatform:%s,", guid, b, SDL_GetPlatform());
+        SDL_strlcpy(b, whole, n);
+        SDL_free(whole);
+        host_say("eidos: a controller's mapping: %s\n", b);
+        (void)w2c_eidos_pad_learn(e, 5, buf, n);
+        ok = SDL_IsGamepad(g_learn.id);
+        if (ok) {
+            SDL_CloseJoystick(g_learn.stick);
+            g_learn.stick = NULL;
+            g_learn.id = 0;
+        }
+        return (u32)ok;
+    default:
+        return 0;
+    }
+}
+#endif

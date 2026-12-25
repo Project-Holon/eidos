@@ -131,7 +131,11 @@ int ui_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n, const
         /* the phone's controller button at the bar's right end, over
          * whatever the style drew (engine/ui/touchpad.c) */
         int bh, top = ui_bottom_bar(c, y, 17, &bh);
-        int h = (g_active->hints != NULL ? g_active->hints : ui_def_hints)(c, y, w, words, n, keys);
+        int h;
+
+        ACC_HOOK(acc_drawn_quiet, 1);
+        h = (g_active->hints != NULL ? g_active->hints : ui_def_hints)(c, y, w, words, n, keys);
+        ACC_HOOK(acc_drawn_quiet, 0);
 
         (void)ui_touchpad_hint_button(c, w - (c->ox + w >= c->canvas->w ? c->safe_r : 0) - 4, top, bh);
         return h;
@@ -172,6 +176,7 @@ void ui_scrollbar(EidosUiCtx *c, int x, int y, int h, int first, int shown, int 
 
 void ui_row(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hover, const UiTheme *t)
 {
+    ACC_HOOK(acc_drawn_row, c->ox + x, c->oy + y, w, h, selected);
     (g_active->row != NULL ? g_active->row : ui_def_row)(c, x, y, w, h, selected, hover, t);
 }
 
@@ -202,12 +207,15 @@ int ui_popup_w(const char *title, const char *text)
 
 void ui_cursor_corners(EidosUiCtx *c, int x, int y, int w, int h, u32 color)
 {
+    ACC_HOOK(acc_drawn_row, c->ox + x, c->oy + y, w, h, 1);
     (g_active->cursor_corners != NULL ? g_active->cursor_corners : ui_def_cursor_corners)(c, x, y, w, h, color);
 }
 
 void ui_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor)
 {
+    ACC_HOOK(acc_drawn_quiet, 1);
     (g_active->speed_badge != NULL ? g_active->speed_badge : ui_def_speed_badge)(c, x, y, centred, factor);
+    ACC_HOOK(acc_drawn_quiet, 0);
 }
 
 int ui_keycap(EidosUiCtx *c, int x, int y, const char *label)
@@ -252,6 +260,7 @@ void ui_key(EidosUiCtx *c, int x, int y, int w, const char *label, int selected,
 
 int ui_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg, const char *const *choices, int n, int cur, u32 accent)
 {
+    ACC_HOOK(acc_drawn_dialog, msg, choices, n, cur);
     return (g_active->dialog != NULL ? g_active->dialog : ui_def_dialog)(c, x, y, w, msg, choices, n, cur, accent);
 }
 
@@ -307,6 +316,7 @@ void ui_gender(EidosUiCtx *c, int x, int y, int gender, int font)
 
 void ui_menu_row(EidosUiCtx *c, int x, int y, int w, const char *label, const UiImage *icon, int selected, int hover)
 {
+    ACC_HOOK(acc_drawn_row, c->ox + x, c->oy + y, w, 26, selected);
     (g_active->menu_row != NULL ? g_active->menu_row : ui_def_menu_row)(c, x, y, w, label, icon, selected, hover);
 }
 

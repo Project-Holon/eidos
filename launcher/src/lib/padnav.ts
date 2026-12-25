@@ -57,7 +57,9 @@ function move(dir: "up" | "down" | "left" | "right") {
   const all = reachable();
   if (all.length === 0) return;
   const cur = document.activeElement as HTMLElement | null;
-  if (!cur || !all.includes(cur)) {
+  // (a heading or a row that was given the focus, lib/announce.ts, is no
+  // control, but it is a place to go on from)
+  if (!cur || (!all.includes(cur) && !cur.matches('main [tabindex="-1"]'))) {
     focus(all[0]);
     return;
   }

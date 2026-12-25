@@ -35,7 +35,7 @@
 #include "wasm_host.h"          /* the clipboard's text (bw_host_clipboard_get) */
 #endif
 
-#define NBTN 13
+#define NBTN 14
 #define PATH_MAX_LEN BW_SETUP_PATH_MAX
 
 /* ------------------------------------------------------------------ */
@@ -59,6 +59,7 @@ static const char *const k_pad_icons[] = {
 static const char *const k_fast_modes[] = { "hold", "toggle" };
 static const char *const k_fast_speeds[] = { "2x", "3x", "4x", "max" };
 static const char *const k_fast_sounds[] = { "normal", "sped up" };
+static const char *const k_progress[] = { "speech", "beeps", "both", "off" };
 static const char *const k_touch_bars[] = { "normal", "large" };
 static const char *const k_game_speeds[] = { "slow", "mid", "fast" };
 static const char *const k_game_onoff[] = { "on", "off" };
@@ -139,6 +140,14 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
 #endif
     { "Extras", "ev_iv_summary", "EV / IV summary", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       1, k_offon, "", 0, NULL },
+    { "Sound", "speech", "Speech", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_offon, "", 0, NULL },
+    { "Sound", "walking_sounds", "Wall and door sounds", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      1, k_offon, "", 0, NULL },
+    { "Sound", "footsteps", "Footsteps", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      1, k_offon, "", 0, NULL },
+    { "Sound", "progress_bars", "Progress bars", EIDOS_OPTKIND_CHOICE, 0, 3, 1,
+      0, k_progress, "", 0, NULL },
     { "Controls", "touch_bars", "Touch bar size", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_touch_bars, "", 0, NULL },
     /* (shown on the Network tab; [network] in the file is the relay's own) */
@@ -194,6 +203,7 @@ static const EidosButtonInfo k_buttons[NBTN] = {
     { EIDOS_PAD_LEFT,   "left",   "D-Pad Left" },
     { EIDOS_PAD_RIGHT,  "right",  "D-Pad Right" },
     { EIDOS_PAD_FAST,   "fast_forward", "Fast-forward" },     /* the port's own (platform.h) */
+    { EIDOS_PAD_SPEECH, "speech", "Speech commands" },       /* and this one; its row shows where the game can speak */
 };
 
 typedef struct PadCtl {
@@ -269,6 +279,9 @@ typedef struct Model {
     SessionModel session;            /* the session's code                */
     int style_chosen;                /* the player has chosen an interface style:
                                         ui_theme is in the file only then  */
+    int speech_chosen;               /* speech too: in the file only when the
+                                        player turned it on or off         */
+    char controller[EIDOS_CONTROLLERS][600];            /* controllers set up by ear */
     int avatar[5];                   /* [avatar]: body (0 Hilbert, 1 Hilda), hair,
                                         accent, pants, skin (0: the game's own) */
 } Model;
@@ -611,6 +624,9 @@ int eidos_settings_set(int id, int value)
     if (id == EIDOS_OPT_UI_THEME) {
         g_cur.style_chosen = 1;
     }
+    if (id == EIDOS_OPT_SPEECH) {
+        g_cur.speech_chosen = 1;
+    }
     return 0;
 }
 
@@ -618,6 +634,20 @@ int eidos_settings_style_chosen(void)
 {
     ensure_init();
     return g_cur.style_chosen;
+}
+
+int eidos_settings_speech_from(void)
+{
+    ensure_init();
+    return g_ovr[EIDOS_OPT_SPEECH] ? EIDOS_SPEECH_TOLD
+           : g_cur.speech_chosen ? EIDOS_SPEECH_CHOSEN : EIDOS_SPEECH_OPEN;
+}
+
+void eidos_settings_speech_found(void)
+{
+    if (eidos_settings_speech_from() == EIDOS_SPEECH_OPEN) {
+        g_cur.v[EIDOS_OPT_SPEECH] = g_saved.v[EIDOS_OPT_SPEECH] = 1;
+    }
 }
 
 const char *eidos_settings_value_text(int id, char *buf, size_t n)
@@ -1676,6 +1706,8 @@ int eidos_settings_get_key(int button, int slot)
     return g_cur.key[button][slot];
 }
 
+static void clear_speech_button(int keys, int pads);
+
 static int pick_slot(int button, int slot, int is_pad)
 {
     int s;
@@ -1709,6 +1741,9 @@ int eidos_settings_set_key(int button, int slot, int scancode)
     }
     if (scancode == SDL_SCANCODE_ESCAPE || scancode == SDL_SCANCODE_F12) {
         return -2;
+    }
+    if (k_buttons[button].mask == EIDOS_PAD_SPEECH && g_cur.key[button][slot] != 0) {
+        clear_speech_button(1, 0);      /* moved: the game has the key it was on again */
     }
     if (scancode != 0) {
         for (b = 0; b < NBTN; b++) {
@@ -1749,9 +1784,15 @@ int eidos_settings_get_pad(int button, int slot, int *kind, int *index)
     return 0;
 }
 
+/* A, B, X or Y, or one of the four buttons they are on as shipped. */
+static int is_face(int kind, int index)
+{
+    return kind == EIDOS_PADBIND_BUTTON && index >= 0 && index < 4;
+}
+
 int eidos_settings_set_pad(int button, int slot, int kind, int index)
 {
-    int b, s;
+    int b, s, face;
 
     ensure_init();
     if (button < 0 || button >= NBTN) {
@@ -1761,7 +1802,18 @@ int eidos_settings_set_pad(int button, int slot, int kind, int index)
     if (slot < 0) {
         return -1;
     }
-    if (g_plat != NULL && eidos_platform_face_swap(g_plat)) {
+    if (kind > EIDOS_PADBIND_AXIS_NEG || (kind >= 0 && index < 0)) {
+        return -1;
+    }
+    if (k_buttons[button].mask == EIDOS_PAD_SPEECH && g_cur.pad[button][slot].kind >= 0) {
+        clear_speech_button(0, 1);      /* moved: the game has the control it was on again */
+    }
+    /* Another button leaves A, B, X and Y as shipped, each pad in its own places.  Fixed as
+     * the pad in use has them, fast forward put on a trigger with a Switch's pad would make the
+     * lower button "back" on every other one. */
+    face = (k_buttons[button].mask & (EIDOS_PAD_A | EIDOS_PAD_B | EIDOS_PAD_X | EIDOS_PAD_Y)) != 0u
+           || is_face(kind, index) || is_face(g_cur.pad[button][slot].kind, g_cur.pad[button][slot].index);
+    if (face && g_plat != NULL && eidos_platform_face_swap(g_plat)) {
         /* the shipped face buttons as the pad in use reads them become the
          * bindings, so the ones not set now stay where the player saw them */
         for (b = 0; b < NBTN; b++) {
@@ -1774,9 +1826,6 @@ int eidos_settings_set_pad(int button, int slot, int kind, int index)
         }
     }
     if (kind >= 0) {
-        if (kind > EIDOS_PADBIND_AXIS_NEG || index < 0) {
-            return -1;
-        }
         for (b = 0; b < NBTN; b++) {
             for (s = 0; s < EIDOS_BIND_SLOTS; s++) {
                 if (g_cur.pad[b][s].kind == kind &&
@@ -1795,11 +1844,61 @@ int eidos_settings_set_pad(int button, int slot, int kind, int index)
     }
     g_cur.pad[button][slot].kind = kind < 0 ? -1 : kind;
     g_cur.pad[button][slot].index = index;
-    /* the bindings are the player's now (the swap above baked in what the
-     * pad showed): no swap later, even when they equal the shipped ones */
-    g_cur.pad_custom = 1;
+    if (face) {
+        /* A, B, X and Y are the player's now (the swap above baked in what the
+         * pad showed): no swap later, even when they equal the shipped ones */
+        g_cur.pad_custom = 1;
+    }
     if (g_plat != NULL) {
         (void)apply_bindings();
+    }
+    return 0;
+}
+
+const char *eidos_settings_controller(int i)
+{
+    ensure_init();
+    return i >= 0 && i < EIDOS_CONTROLLERS ? g_cur.controller[i] : "";
+}
+
+static void controller_add(Model *m, const char *mapping)
+{
+    int i;
+
+    for (i = 0; i < EIDOS_CONTROLLERS - 1 && m->controller[i][0] != '\0'
+                && strncmp(m->controller[i], mapping, 32) != 0; i++) {      /* (its GUID) */
+    }
+    snprintf(m->controller[i], sizeof m->controller[i], "%s", mapping);
+}
+
+void eidos_settings_controller_add(const char *mapping)
+{
+    ensure_init();
+    controller_add(&g_cur, mapping);
+}
+
+/* The left trigger holds the speech's commands as shipped. */
+int eidos_settings_speech_trigger(void)
+{
+    return eidos_platform_speech_trigger(g_plat);
+}
+
+int eidos_settings_speech_takes_needed(int b, int is_key, const EidosCaptured *c)
+{
+    const u32 needed = EIDOS_PAD_A | EIDOS_PAD_B | EIDOS_PAD_UP | EIDOS_PAD_DOWN | EIDOS_PAD_LEFT | EIDOS_PAD_RIGHT;
+    int i, k;
+
+    ensure_init();
+    if (b != button_index(EIDOS_PAD_SPEECH)) {
+        return 0;
+    }
+    for (i = 0; i < NBTN; i++) {
+        for (k = 0; (k_buttons[i].mask & needed) != 0u && k < EIDOS_BIND_SLOTS; k++) {
+            if (is_key ? g_cur.key[i][k] == c->scancode
+                       : g_cur.pad[i][k].kind == c->pad_kind && g_cur.pad[i][k].index == c->pad_index) {
+                return 1;
+            }
+        }
     }
     return 0;
 }
@@ -1812,11 +1911,155 @@ int eidos_settings_pad_custom(void)
 
 void eidos_settings_reset_bindings(void)
 {
+    const int b = button_index(EIDOS_PAD_SPEECH);
+    EidosCaptured own[EIDOS_BIND_SLOTS];
+    int i;
+
     ensure_init();
+    memset(own, 0, sizeof own);
+    for (i = 0; i < EIDOS_BIND_SLOTS; i++) {
+        own[i].scancode = eidos_settings_get_key(b, i);
+        (void)eidos_settings_get_pad(b, i, &own[i].pad_kind, &own[i].pad_index);
+    }
     model_reset_bindings(&g_cur);
     if (g_plat != NULL) {
         (void)apply_bindings();
     }
+    /* "Speech commands" stays where it is, taken from the shipped bindings as the player took it:
+     * one control on two buttons would lose the second at the next load.  Not on one the game
+     * needs again. */
+    for (i = 0; i < EIDOS_BIND_SLOTS; i++) {
+        if (own[i].scancode != 0 && !eidos_settings_speech_takes_needed(b, 1, &own[i])) {
+            (void)eidos_settings_set_key(b, i, own[i].scancode);
+        }
+        if (own[i].pad_kind >= 0 && !eidos_settings_speech_takes_needed(b, 0, &own[i])) {
+            (void)eidos_settings_set_pad(b, i, own[i].pad_kind, own[i].pad_index);
+        }
+    }
+}
+
+static void give_key(int button, int scancode)
+{
+    int b, s, free_slot = -1;
+
+    for (b = 0; b < NBTN; b++) {
+        for (s = 0; s < EIDOS_BIND_SLOTS; s++) {
+            if (g_cur.key[b][s] == scancode) {
+                return;                 /* another button has it by now */
+            }
+        }
+    }
+    for (s = EIDOS_BIND_SLOTS - 1; s >= 0; s--) {
+        free_slot = g_cur.key[button][s] == 0 ? s : free_slot;
+    }
+    if (free_slot >= 0) {
+        g_cur.key[button][free_slot] = scancode;
+    }
+}
+
+static void give_pad(int button, PadCtl c)
+{
+    int b, s, free_slot = -1;
+
+    for (b = 0; b < NBTN; b++) {
+        for (s = 0; s < EIDOS_BIND_SLOTS; s++) {
+            if (g_cur.pad[b][s].kind == c.kind && g_cur.pad[b][s].index == c.index) {
+                return;
+            }
+        }
+    }
+    for (s = EIDOS_BIND_SLOTS - 1; s >= 0; s--) {
+        free_slot = g_cur.pad[button][s].kind < 0 ? s : free_slot;
+    }
+    if (free_slot >= 0) {
+        g_cur.pad[button][free_slot] = c;
+    }
+}
+
+/* The button of the game's that has a face button as shipped: the one of A, B, X and Y that is on
+ * nothing, whichever way round the others are; -1 if that is not one alone. */
+static int faceless(void)
+{
+    static const u32 face[4] = { EIDOS_PAD_A, EIDOS_PAD_B, EIDOS_PAD_X, EIDOS_PAD_Y };
+    int f, s, found = -1;
+
+    for (f = 0; f < 4; f++) {
+        const int b = button_index(face[f]);
+        int on = 0;
+
+        for (s = 0; s < EIDOS_BIND_SLOTS; s++) {
+            on |= g_cur.pad[b][s].kind >= 0;
+        }
+        if (!on) {
+            if (found >= 0) {
+                return -1;
+            }
+            found = b;
+        }
+    }
+    return found;
+}
+
+static void clear_speech_button(int keys, int pads)
+{
+    const int b = button_index(EIDOS_PAD_SPEECH);
+    const EidosKeyBinding *kb;
+    const EidosPadBinding *pb;
+    u32 nk, np, i;
+    int s;
+
+    ensure_init();
+    kb = eidos_default_keymap(&nk);
+    pb = eidos_default_padmap(&np);
+    for (s = 0; s < EIDOS_BIND_SLOTS; s++) {
+        static const PadCtl none = { -1, 0 };
+        const int key = keys ? g_cur.key[b][s] : 0;
+        const PadCtl c = pads ? g_cur.pad[b][s] : none;
+
+        if (keys) {
+            g_cur.key[b][s] = 0;
+        }
+        if (pads) {
+            g_cur.pad[b][s] = none;
+        }
+        /* the game's button that was there as shipped has it again */
+        for (i = 0; key != 0 && i < nk; i++) {
+            if (kb[i].scancode == key) {
+                give_key(button_index(kb[i].button), key);
+            }
+        }
+        if (is_face(c.kind, c.index)) {
+            if (faceless() >= 0) {
+                give_pad(faceless(), c);
+            }
+            continue;
+        }
+        for (i = 0; c.kind >= 0 && i < np; i++) {
+            if (pb[i].kind == c.kind && pb[i].index == c.index) {
+                give_pad(button_index(pb[i].button), c);
+            }
+        }
+    }
+    if (g_plat != NULL) {
+        (void)apply_bindings();
+    }
+}
+
+void eidos_settings_reset_speech_binds(void)
+{
+    ensure_init();
+    clear_speech_button(1, 1);
+}
+
+int eidos_settings_speech_cleared(int b, const EidosCaptured *c)
+{
+    ensure_init();
+    if (b != button_index(EIDOS_PAD_SPEECH)
+        || (c->scancode != SDL_SCANCODE_DELETE && c->scancode != SDL_SCANCODE_BACKSPACE)) {
+        return 0;
+    }
+    clear_speech_button(1, 1);
+    return 1;
 }
 
 static int is_ascii_name(const char *s)
@@ -1910,6 +2153,11 @@ int eidos_settings_capture_poll(EidosCaptured *out)
 int eidos_settings_test_key(const char *name)
 {
     return eidos_platform_test_key(g_plat, name);
+}
+
+int eidos_settings_pads(void)
+{
+    return eidos_platform_pads(g_plat);
 }
 
 u32 eidos_settings_host_buttons(void)
@@ -2375,6 +2623,12 @@ static void parse_file(FILE *fp, Model *m)
             m->pad_custom = strcmp(val, "1") == 0;
             continue;
         }
+        if (strcmp(section, "speech_commands") == 0) {
+            if (strcmp(key, "controller") == 0) {
+                controller_add(m, val);
+            }
+            continue;
+        }
         if (strcmp(section, "keys") == 0 || strcmp(section, "pad") == 0) {
             int b;
 
@@ -2406,6 +2660,9 @@ static void parse_file(FILE *fp, Model *m)
                 found = 1;
                 if (id == EIDOS_OPT_UI_THEME) {
                     m->style_chosen = 1;        /* in the file: chosen */
+                }
+                if (id == EIDOS_OPT_SPEECH) {
+                    m->speech_chosen = 1;
                 }
                 if (parse_value(id, val, &v) == 0) {
                     m->v[id] = v;
@@ -2442,6 +2699,10 @@ static int write_file(FILE *fp, const Model *m)
         if (id == EIDOS_OPT_UI_THEME && !m->style_chosen) {
             continue;                   /* not chosen yet: the game asks at its title menu */
         }
+        if ((id == EIDOS_OPT_SPEECH && !m->speech_chosen)
+            || ((id == EIDOS_OPT_WALK_SOUNDS || id == EIDOS_OPT_FOOTSTEPS || id == EIDOS_OPT_PROGRESS) && m->v[id] == o->def)) {
+            continue;                   /* the file of a player without speech knows nothing of it */
+        }
         if (eidos_settings_option_is_game(id)) {
             continue;                   /* the save's, never the file's */
         }
@@ -2463,6 +2724,10 @@ static int write_file(FILE *fp, const Model *m)
             fprintf(fp, "custom = 1\n");
         }
         for (b = 0; b < NBTN; b++) {
+            if (k_buttons[b].mask == EIDOS_PAD_SPEECH && m->key[b][0] == 0 && m->key[b][1] == 0
+                && m->pad[b][0].kind < 0 && m->pad[b][1].kind < 0) {
+                continue;               /* as shipped: only who binds it has it in the file */
+            }
             fprintf(fp, "%s = ", k_buttons[b].key);
             first = 1;
             for (s = 0; s < EIDOS_BIND_SLOTS; s++) {
@@ -2478,6 +2743,10 @@ static int write_file(FILE *fp, const Model *m)
             }
             fprintf(fp, "\n");
         }
+    }
+    for (b = 0, first = 1; b < EIDOS_CONTROLLERS && m->controller[b][0] != '\0'; b++) {
+        fprintf(fp, "%scontroller = %s\n", first ? "\n[speech_commands]\n" : "", m->controller[b]);
+        first = 0;
     }
     /* The port's own network settings: the relay, the two ports and the
      * player's name. */
@@ -2680,12 +2949,18 @@ void eidos_settings_defaults(void)
     ensure_init();
     {
         int chosen = g_cur.style_chosen;    /* a reset does not ask for the style again */
+        /* nor does it take the voice from who cannot see that it did */
+        int speech = g_cur.v[EIDOS_OPT_SPEECH], speech_chosen = g_cur.speech_chosen;
+        const Model was = g_cur;
 
         model_defaults(&g_cur);
+        memcpy(g_cur.controller, was.controller, sizeof g_cur.controller);     /* set up by ear */
         g_cur.style_chosen = chosen;
+        g_cur.v[EIDOS_OPT_SPEECH] = speech;
+        g_cur.speech_chosen = speech_chosen;
     }
     for (i = 0; i < EIDOS_OPT_COUNT; i++) {
-        g_ovr[i] = 0;
+        g_ovr[i] = i == EIDOS_OPT_SPEECH ? g_ovr[i] : 0;
     }
     apply_input();
     apply_all();
@@ -2750,6 +3025,8 @@ int eidos_settings_parse_arg(int argc, char **argv, int *i)
         id = EIDOS_OPT_LAYOUT_GAP;
     } else if (strcmp(a, "--volume") == 0) {
         id = EIDOS_OPT_SOUND_VOLUME;
+    } else if (strcmp(a, "--speech") == 0) {
+        id = EIDOS_OPT_SPEECH;          /* on, off: the launcher's switch (docs/launcher.md) */
     }
     if (id < 0) {
         return 0;

@@ -132,6 +132,12 @@ static void style_sign_big(EidosUiCtx *c, int x, int y, int which, int lit, int 
     }
 }
 
+/* A style's name (what 0) and its line (1). */
+const char *title_style_text(int style, int what)
+{
+    return what == 0 ? k_style_name[style] : ui_tr(k_style_line[style]);
+}
+
 /* The style in use, as the settings number them (0 Kosmos, 1 Plasma, 2 Harmonia). */
 int title_style_now(void)
 {

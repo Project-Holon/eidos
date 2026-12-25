@@ -3014,6 +3014,23 @@ int bw_mp_peer_visible(u32 peer)
     return pos_visible(peer);
 }
 
+int bw_mp_player_place(u32 peer, BwMpPlace *out)
+{
+    const BwMpPos *p;
+
+    if (peer < 1u || peer > BW_MP_PLAYERS_MAX || g_mp.state == BW_MP_OFF || g_mp.state == BW_MP_ENDED || !g_pos[peer - 1u].have
+        || !pos_visible(peer)) {
+        return 0;
+    }
+    p = &g_pos[peer - 1u];
+    out->zone = p->zone;
+    out->x = p->x;
+    out->y = p->y;
+    out->z = p->z;
+    out->shown = p->avatar != 0;
+    return 1;
+}
+
 /* ------------------------------------------------------------------ */
 /* The network's events                                                */
 /* ------------------------------------------------------------------ */

@@ -334,6 +334,12 @@ int bw_battle_view_ready(void)
     return battle_on() && g_job == NULL && g_cur != NULL;
 }
 
+/* The field weather the battle's map shows (the game's id), -1 none or no map. */
+int bw_battle_view_weather(void)
+{
+    return bw_battle_view_ready() ? g_cur->s.weather : -1;
+}
+
 /*
  * The part of a sprite polygon its texture fills (alpha above 0), on screen
  * (NDC): the texels' box in s, t, carried to the screen by the affine map

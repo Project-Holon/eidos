@@ -9,6 +9,7 @@
 extern void *GAME_DATA_GetMyParty(const void *gd) __attribute__((weak));
 extern void *GAME_DATA_GetMyStatus(void *gd) __attribute__((weak));
 extern u32 MYSTATUS_GetId(const void *ms) __attribute__((weak));
+extern const u16 *MYSTATUS_GetName(const void *ms) __attribute__((weak));
 extern u32 POKEPARTY_GetCount(const void *party) __attribute__((weak));
 extern void *POKEPARTY_GetMember(void *party, u32 pos) __attribute__((weak));
 extern void POKE_TOOL_SetMoveSlot(void *pp, u16 move, u32 slot) __attribute__((weak));
@@ -186,11 +187,16 @@ void ui_debug_spare(void)
 void ui_debug_held(void)
 {
     static int done;
+    static u32 round;
     const char *list = ui_getenv("EIDOS_DEBUG_HELD");
     u8 *gs, *gd;
     void *party;
     u32 n, i;
 
+    if (round != g_ui_debug_round) {
+        round = g_ui_debug_round;
+        done = 0;
+    }
     if (done || list == NULL || ui_game_system() == NULL || GAME_DATA_GetMyParty == NULL
         || POKE_TOOL_SetPartyValue == NULL || POKEPARTY_GetMember == NULL || POKEPARTY_GetCount == NULL
         || !ui_debug_when("EIDOS_DEBUG_WHEN")) {
@@ -235,18 +241,146 @@ void ui_debug_held(void)
     fprintf(stderr, "eidos: debug held items\n");
 }
 
+/* EIDOS_DEBUG_MON="slot:param:value,...": any value of a party member's record (aletheia's PokeToolParam): 0xA0 the
+ * HP, 0x9D the condition, 0x3A to 0x3D the PP, 0x4C an Egg, 0x19 on the ribbons, 0x09 the friendship. */
+static void debug_mon(void *party)
+{
+    const char *m = ui_getenv("EIDOS_DEBUG_MON");
+
+    while (m != NULL && *m != '\0' && POKE_TOOL_SetPartyValue != NULL) {
+        u32 slot = (u32)strtoul(m, (char **)&m, 0), param, value;
+
+        if (*m != ':') {
+            break;
+        }
+        param = (u32)strtoul(m + 1, (char **)&m, 0);
+        if (*m != ':') {
+            break;
+        }
+        value = (u32)strtoul(m + 1, (char **)&m, 0);
+        if (slot < POKEPARTY_GetCount(party)) {
+            POKE_TOOL_SetPartyValue(POKEPARTY_GetMember(party, slot), param, (uintptr_t)value);
+            fprintf(stderr, "eidos: debug mon: member %u value 0x%x = %u\n", (unsigned)slot, (unsigned)param, (unsigned)value);
+        }
+        if (*m != ',') {
+            break;
+        }
+        m++;
+    }
+}
+
+/* EIDOS_DEBUG_BADEGG=slot: that party member becomes the Bad Egg a player reported (tests/test_egg_repair.c), a
+ * Pansage by its moves: the party menu's RESTORE needs one, and a species caught that fits. */
+static void debug_bad_egg(void *party)
+{
+    static const char k_report[] =
+        "00000000040019d0"
+    "168cd4087a5a2186a593cb9ad5840a9eea4bedba45a6282443fcb815ea1c7b0c"
+    "0d1eeff16fddc39fbbae82d50a9d010167d095a2f2eb96fef4499e58586c7b38"
+    "5fe837594139c82cae3715f56e591fbabf9dfc050433ebce80deb1729722ef18"
+    "3a84392a21229d0b4d61305344bc22ec2327e483bb5042e188427164b3435b2f";
+    const char *v = ui_getenv("EIDOS_DEBUG_BADEGG");
+    const u32 slot = v != NULL ? (u32)strtoul(v, NULL, 10) : 6u;
+    u8 *rec = slot < POKEPARTY_GetCount(party) ? (u8 *)POKEPARTY_GetMember(party, slot) : NULL;
+    u32 i;
+
+    for (i = 0; rec != NULL && i < 0x88u; i++) {
+        unsigned b = 0;
+
+        (void)sscanf(k_report + i * 2u, "%2x", &b);
+        rec[i] = (u8)b;
+    }
+    if (rec != NULL) {
+        fprintf(stderr, "eidos: debug Bad Egg in slot %u\n", (unsigned)slot);
+    }
+}
+
+/* EIDOS_DEBUG_BOXES=N: Pokemon go into the PC's boxes until only N places are free. */
+extern int BOX_SAVEDATA_CountFreeSlots(void *gameData) __attribute__((weak));
+extern int BOX_SAVEDATA_AddPokemon(void *gameData, const void *mon) __attribute__((weak));
+extern void *POKE_TOOL_GetBoxParam(void *pp) __attribute__((weak));
+extern u32 GFL_HEAP_Free(void *block) __attribute__((weak));
+extern void *GAME_DATA_GetBoxManager(void *gd) __attribute__((weak));
+
+static void debug_boxes(void *gd)
+{
+    const char *v = ui_getenv("EIDOS_DEBUG_BOXES");
+    void *mon, *boxes = GAME_DATA_GetBoxManager != NULL ? GAME_DATA_GetBoxManager(gd) : NULL;
+    int left = 0;
+
+    if (v == NULL || boxes == NULL || BOX_SAVEDATA_CountFreeSlots == NULL || BOX_SAVEDATA_AddPokemon == NULL
+        || POKE_TOOL_GetBoxParam == NULL || POKE_TOOL_Create == NULL || GFL_HEAP_Free == NULL) {
+        return;
+    }
+    mon = POKE_TOOL_Create(506, 5, 0, DEBUG_FIELD_HEAP);
+    while (mon != NULL && (left = BOX_SAVEDATA_CountFreeSlots(boxes)) > atoi(v)
+           && BOX_SAVEDATA_AddPokemon(boxes, POKE_TOOL_GetBoxParam(mon))) {
+    }
+    GFL_HEAP_Free(mon);
+    fprintf(stderr, "eidos: debug boxes: %d places free\n", left);
+}
+
+/* EIDOS_DEBUG_ERROR=net: the error screen of a connection that broke; =halt: the one the game stops on for good. */
+extern void GFL_NET_ERR_RaiseFatal(unsigned int messageId) __attribute__((weak));
+extern void GFL_NET_ERR_ExitAndHalt(void) __attribute__((weak));
+
+static void debug_error(void)
+{
+    const char *v = ui_getenv("EIDOS_DEBUG_ERROR");
+
+    if (v != NULL && strcmp(v, "net") == 0 && GFL_NET_ERR_RaiseFatal != NULL) {
+        GFL_NET_ERR_RaiseFatal(0);
+    } else if (v != NULL && strcmp(v, "halt") == 0 && GFL_NET_ERR_ExitAndHalt != NULL) {
+        GFL_NET_ERR_ExitAndHalt();
+    }
+}
+
+/* EIDOS_DEBUG_MONEY=N, EIDOS_DEBUG_BP=N: that much money, that many Battle Points more. */
+extern u32 MISC_AddMoney(void *misc, u32 add) __attribute__((weak));
+extern u32 MISC_SubMoney(void *misc, u32 sub) __attribute__((weak));
+extern u32 MISC_GetMoney(void *misc) __attribute__((weak));
+extern void *SAVE_CONTROL_GetBlock(void *save, u32 block) __attribute__((weak));
+extern void BSUBWAY_SCOREDATA_AddBattlePoints(void *score, s32 add) __attribute__((weak));
+extern void *GAME_DATA_GetSaveControl(void *gd) __attribute__((weak));
+
+static void debug_purse(void *gd)
+{
+    const char *v = ui_getenv("EIDOS_DEBUG_MONEY");
+
+    if (v != NULL && GAME_DATA_GetMiscSave != NULL && MISC_AddMoney != NULL && MISC_SubMoney != NULL && MISC_GetMoney != NULL) {
+        void *misc = GAME_DATA_GetMiscSave(gd);
+
+        (void)MISC_SubMoney(misc, MISC_GetMoney(misc));
+        (void)MISC_AddMoney(misc, (u32)atoi(v));
+        fprintf(stderr, "eidos: debug money: %u\n", (unsigned)MISC_GetMoney(misc));
+    }
+    v = ui_getenv("EIDOS_DEBUG_BP");
+    if (v != NULL && GAME_DATA_GetSaveControl != NULL && SAVE_CONTROL_GetBlock != NULL && BSUBWAY_SCOREDATA_AddBattlePoints != NULL) {
+        BSUBWAY_SCOREDATA_AddBattlePoints(SAVE_CONTROL_GetBlock(GAME_DATA_GetSaveControl(gd), 0x3A), atoi(v));
+        fprintf(stderr, "eidos: debug Battle Points: %s more\n", v);
+    }
+}
+
 void ui_debug_party(void)
 {
     static int done;
+    static u32 round;
     const char *list = ui_getenv("EIDOS_DEBUG_PARTY");
     u8 *gs, *gd;
     void *party;
     u32 n, i, id;
     u16 lv;
 
+    if (round != g_ui_debug_round) {
+        round = g_ui_debug_round;
+        done = 0;
+    }
     if (list == NULL && (ui_getenv("EIDOS_DEBUG_ITEMS") != NULL || ui_getenv("EIDOS_DEBUG_PARTY_COUNT") != NULL
                          || ui_getenv("EIDOS_DEBUG_PROPS") != NULL || ui_getenv("EIDOS_DEBUG_DEX_NATIONAL") != NULL
-                         || ui_getenv("EIDOS_DEBUG_DEX_AT") != NULL || ui_getenv("EIDOS_DEBUG_PARTY_FORM") != NULL)) {
+                         || ui_getenv("EIDOS_DEBUG_DEX_AT") != NULL || ui_getenv("EIDOS_DEBUG_PARTY_FORM") != NULL
+                         || ui_getenv("EIDOS_DEBUG_MOVES") != NULL || ui_getenv("EIDOS_DEBUG_FLAGS") != NULL
+                         || ui_getenv("EIDOS_DEBUG_MON") != NULL || ui_getenv("EIDOS_DEBUG_BOXES") != NULL || ui_getenv("EIDOS_DEBUG_BADEGG") != NULL || ui_getenv("EIDOS_DEBUG_ERROR") != NULL
+                         || ui_getenv("EIDOS_DEBUG_MONEY") != NULL || ui_getenv("EIDOS_DEBUG_BP") != NULL)) {
         list = "";                      /* items or the count alone */
     }
     if (done || list == NULL || ui_game_system() == NULL || GAME_DATA_GetMyParty == NULL
@@ -296,6 +430,10 @@ void ui_debug_party(void)
             }
             pp = POKEPARTY_GetMember(party, i);
             debug_setup_mon(pp, sp, mlv, id, shiny);
+            if (ui_getenv("EIDOS_DEBUG_PARTY_OWN") != NULL && MYSTATUS_GetName != NULL && POKE_TOOL_SetPartyValue != NULL) {
+                /* the player's own by name too, so a strong one obeys without badges */
+                POKE_TOOL_SetPartyValue(pp, DEBUG_PARAM_OT_NAME, (uintptr_t)MYSTATUS_GetName(GAME_DATA_GetMyStatus(gd)));
+            }
             if (form != 0 && POKE_TOOL_SetPartyValue != NULL && POKE_TOOL_CalcParam != NULL) {
                 POKE_TOOL_SetPartyValue(pp, DEBUG_PARAM_FORM, (uintptr_t)form);
                 POKE_TOOL_CalcParam(pp);
@@ -404,12 +542,16 @@ void ui_debug_party(void)
         extern void *ZUKAN_SAVE_GetFromGameData(void *gameData) __attribute__((weak));
         extern void *ZUKAN_SAVE_EnableNationalDex(void *pZukan) __attribute__((weak));
         extern void ZUKAN_SAVE_SetViewMode(void *pZukan, u32 value) __attribute__((weak));
+        extern void *ZUKAN_SAVE_SetDexObtained(void *pZukan) __attribute__((weak));
 
         if (ZUKAN_SAVE_GetFromGameData != NULL && ZUKAN_SAVE_EnableNationalDex != NULL && ZUKAN_SAVE_SetViewMode != NULL) {
             void *z = ZUKAN_SAVE_GetFromGameData(gd);
 
             (void)ZUKAN_SAVE_EnableNationalDex(z);
             ZUKAN_SAVE_SetViewMode(z, 1);
+            if (ZUKAN_SAVE_SetDexObtained != NULL) {
+                (void)ZUKAN_SAVE_SetDexObtained(z);     /* the list's Search */
+            }
             fprintf(stderr, "eidos: debug dex: the National Pokedex\n");
         }
     }
@@ -503,6 +645,11 @@ void ui_debug_party(void)
             m++;
         }
     }
+    debug_mon(party);
+    debug_bad_egg(party);
+    debug_boxes(gd);
+    debug_purse(gd);
+    debug_error();
     /* EIDOS_DEBUG_UNLOCK: the eight badges and every fly destination (the
      * arrival flags of ov010's warp table d_02170FEC, 17 entries of 0x14
      * bytes: u16 flag, u16 bits (bit 0: a fly destination)) */
@@ -544,6 +691,7 @@ extern void COMM_PLAYER_SUPPORT_SetSeason(void *gameData, s32 season) __attribut
 void ui_debug_warp(void)
 {
     static int done, wait, after;
+    static u32 round;
     const char *at = ui_getenv("EIDOS_DEBUG_WARP");
     unsigned z, d;
     float x, y, zz;
@@ -551,6 +699,10 @@ void ui_debug_warp(void)
     u8 *gs;
     void *ev;
 
+    if (round != g_ui_debug_round) {
+        round = g_ui_debug_round;
+        done = wait = after = 0;
+    }
     if (done && at != NULL && ++after == 240) {
         /* where the player stands once the new map runs: the height the
          * battle tests use (GameData's player work, fx32 x y z at +4) */
@@ -592,6 +744,70 @@ void ui_debug_warp(void)
         GAMESYSTEM_SetEvent(gs, ev);
         fprintf(stderr, "eidos: debug warp to zone %u (%.0f, %.0f, %.0f)\n", z, (double)x, (double)y, (double)zz);
     }
+}
+
+u32 g_ui_debug_round;
+
+/* The test script's `warp`, as often as it likes, and its `work` and `flag`. */
+extern void ZONEDATA_ResetEventFlag(void *ev, int flagId) __attribute__((weak));
+extern u16 *ZONEDATA_GetEventWorkAddress(void *ev, u32 id) __attribute__((weak));
+
+void ui_debug_warp_to(u32 zone, int x, int height, int z)
+{
+    u8 *gs = (u8 *)ui_game_system();
+    s32 pos[3];
+    void *ev;
+
+    if (gs == NULL || *(void **)(gs + 0x20) == NULL || EVENT_MAPCHANGE_CreateWarpEventPlain == NULL || GAMESYSTEM_SetEvent == NULL
+        || GAMESYSTEM_GetEvent == NULL || GAMESYSTEM_GetEvent(gs) != NULL) {
+        fprintf(stderr, "eidos: debug warp: not now\n");
+        return;
+    }
+    pos[0] = x * 0x10000 + 0x8000;
+    pos[1] = height * 0x1000;
+    pos[2] = z * 0x10000 + 0x8000;
+    ev = EVENT_MAPCHANGE_CreateWarpEventPlain(gs, *(void **)(gs + 0x20), (u16)zone, pos, 0);
+    if (ev != NULL) {
+        GAMESYSTEM_SetEvent(gs, ev);
+    }
+}
+
+void ui_debug_event(int flag, u32 id, u32 value)
+{
+    u8 *gs = (u8 *)ui_game_system();
+    void *work = gs != NULL && GAME_DATA_GetEventWork != NULL ? GAME_DATA_GetEventWork(*(void **)(gs + 0x1C)) : NULL;
+
+    if (work == NULL) {
+        return;
+    }
+    if (flag && value != 0u && ZONEDATA_SetEventFlag != NULL) {
+        ZONEDATA_SetEventFlag(work, (int)id);
+    } else if (flag && value == 0u && ZONEDATA_ResetEventFlag != NULL) {
+        ZONEDATA_ResetEventFlag(work, (int)id);
+    } else if (!flag && ZONEDATA_GetEventWorkAddress != NULL) {
+        u16 *at = ZONEDATA_GetEventWorkAddress(work, id);
+
+        if (at != NULL) {
+            *at = (u16)value;
+        }
+    }
+}
+
+extern void *GAME_DATA_GetFieldSave(const void *gameData) __attribute__((weak));
+extern s32  *GIMMICK_WORK_GetWork(void *gimmick, u32 id) __attribute__((weak));
+extern s32   GIMMICK_WORK_GetId(void *gimmick) __attribute__((weak));
+
+/* Only the state of the map that is up; the models follow at the next way in. */
+void ui_debug_gimmick(u32 id, u32 word, u32 value)
+{
+    u8 *gs = (u8 *)ui_game_system();
+    void *save = gs != NULL && GAME_DATA_GetFieldSave != NULL ? GAME_DATA_GetFieldSave(*(void **)(gs + 0x1C)) : NULL;
+
+    if (save == NULL || GIMMICK_WORK_GetWork == NULL || GIMMICK_WORK_GetId == NULL || GIMMICK_WORK_GetId(save) != (s32)id || word >= 32u) {
+        fprintf(stderr, "eidos: debug gimmick: not here\n");
+        return;
+    }
+    GIMMICK_WORK_GetWork(save, id)[word] = (s32)value;
 }
 
 /*
@@ -914,6 +1130,12 @@ void ui_debug_script(void)
  *   "pms N"       the easy chat input in mode N (0 one word, 1 two words,
  *                 2 a sentence), as the field's interview scripts start it
  *                 (Black)
+ *   "mailbox", "award N", "subway", "manual"
+ *                 the PC's mailbox, the diploma for the regional (0) or the
+ *                 National Pokedex (1), the Battle Subway's map, the game's
+ *                 manual, as the script commands open them (Black)
+ *   "survey"      the C-Gear's Survey Radar
+ *   "musical P"   the Musical with party slot P, from the dress-up to the show
  *   "ltrade"      the Union Room's link trade with no partner (its own
  *                 offline path: the game takes the first offer as the
  *                 partner's), for the trade screen's tests
@@ -949,6 +1171,27 @@ extern void *POKEPARTY_Create(u32 heap) __attribute__((weak));
 extern void *ov020_EVENT_MAPCHANGE_CreateFixedZoneEvent(void *gsys, void *fieldMap) __attribute__((weak));
 extern void *ov010_TRCARD_SYS_CreateViewWork(void *gameData, u32 heapId, void *canFly) __attribute__((weak));
 
+static void debug_open_done(void *arg);
+struct MusicalLink;
+extern struct GameEvent *ov010_MUSICAL_EVENT_Create(void *gameSys, void *gameData, u8 partyIndex, u32 linkMode,
+                                                    struct MusicalLink *link) __attribute__((weak));
+
+extern int GF_OVERLAY_Load(s32 handle) __attribute__((weak));
+extern void *ov010_EVENT_RESEARCH_RADAR_CreateTopTask(void *gameSystem, void *transitionArg) __attribute__((weak));
+
+/* A program that takes the game data and a number, or one pointer. */
+static void *open_program(void *gs, void *fm, u32 overlay, u32 proc, void *first, u32 value)
+{
+    u32 *param = GFL_HEAP_Alloc != NULL ? (u32 *)GFL_HEAP_Alloc(4, 16, 1, "debug_open", 0) : NULL;
+
+    if (param == NULL || FIELD_STATUS_CreateSubProcCallbackEvent == NULL) {
+        return NULL;
+    }
+    param[0] = (u32)(uintptr_t)first;
+    param[1] = value;
+    return FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, overlay, (void *)(uintptr_t)proc, param, debug_open_done, NULL);
+}
+
 static void debug_open_done(void *arg)
 {
     (void)arg;
@@ -969,6 +1212,7 @@ extern void *ov082_FLD_FACEUP_StartClose(void *gsys) __attribute__((weak));
 void ui_debug_open(void)
 {
     static int done, wait, face_left;
+    static u32 round;
     static struct { u16 value; u16 pad; void *gameData; } tvt;
     struct BoxParamDbg {
         void *gameData, *boxSave, *party, *myItem, *myStatus;
@@ -985,6 +1229,10 @@ void ui_debug_open(void)
     u8 *gs, *fm, *gd;
     void *ev = NULL;
 
+    if (round != g_ui_debug_round) {
+        round = g_ui_debug_round;
+        done = wait = 0;
+    }
     if (face_left > 0 && --face_left == 0 && GAMESYSTEM_GetEvent(ui_game_system()) == NULL) {
         GAMESYSTEM_SetEvent(ui_game_system(), ov082_FLD_FACEUP_StartClose(ui_game_system()));
     }
@@ -1112,6 +1360,21 @@ void ui_debug_open(void)
         ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 110, (void *)(uintptr_t)GA_OV110_PROC_PMS,
                                                      PMSI_PARAM_Create(a, 0, NULL, 0, GAME_DATA_GetSaveControl(gd), 1),
                                                      debug_open_done, NULL);
+    } else if (strcmp(what, "mailbox") == 0) {
+        ev = open_program(gs, fm, 136, GA_OV136_PROC_MAILBOX, gd, 0);
+    } else if (sscanf(what, "award %u", &a) == 1) {
+        ev = open_program(gs, fm, a != 0u ? 222 : 221, a != 0u ? GA_OV222_PROC_AWARD : GA_OV221_PROC_AWARD, gd, 0);
+    } else if (strcmp(what, "subway") == 0 && GAME_DATA_GetMyStatus != NULL) {
+        ev = open_program(gs, fm, 224, GA_OV224_PROC_SUBWAY_MAP, GAME_DATA_GetMyStatus(gd), 0);
+    } else if (strcmp(what, "survey") == 0 && ov010_EVENT_RESEARCH_RADAR_CreateTopTask != NULL) {
+        ev = ov010_EVENT_RESEARCH_RADAR_CreateTopTask(gs, fm);
+    } else if (strcmp(what, "manual") == 0) {
+        ev = open_program(gs, fm, 225, GA_OV225_PROC_MANUAL, gd, 0);
+    } else if (sscanf(what, "musical %u", &a) == 1 && ov010_MUSICAL_EVENT_Create != NULL && GF_OVERLAY_Load != NULL) {
+        (void)GF_OVERLAY_Load(132);         /* (as SCRCMD_MUSICAL_CreateLinkWork) */
+        (void)GF_OVERLAY_Load(112);
+        /* MusicalLink: the game takes a blank one for a show alone */
+        ev = ov010_MUSICAL_EVENT_Create(gs, gd, (u8)a, 0, (struct MusicalLink *)GFL_HEAP_Alloc(4, 0x80, 1, "debug_open", 0));
     } else if (sscanf(what, "face %u", &a) == 1 && ov082_FLD_FACEUP_Create != NULL && ov082_FLD_FACEUP_StartClose != NULL
                && GF_OVERLAY_Load != NULL) {
         GF_OVERLAY_Load(82);

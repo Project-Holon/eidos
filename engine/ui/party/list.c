@@ -73,11 +73,19 @@ static int plate_is_mon(const void *work, int i, void **mon);
 
 static void party_labels_game(void *arg)
 {
-    const void *work = arg;
-    const void *pa = rdp(work, PL_ARG);
-    int mode = pa != NULL ? rds32(pa, PA_MODE) : -1;
-    int teach = mode == 6 || rds32(work, PL_RESTORE18) == 1;
-    int i;
+    const void *work = arg, *proc = NULL;
+    const void *pa;
+    int mode, teach, i;
+
+    /* Asked a frame ago: the list may have been left since.  Its heap is gone then, and the checks below, which
+     * allocate on it, would end the game (one time in thirty, on leaving the list of a TM or a stone). */
+    if (party_app_work(91, &proc, NULL) != work || rds32(proc, 0x08) != 2) {
+        g_pl_label_asked = 0;
+        return;
+    }
+    pa = rdp(work, PL_ARG);
+    mode = pa != NULL ? rds32(pa, PA_MODE) : -1;
+    teach = mode == 6 || rds32(work, PL_RESTORE18) == 1;
 
     for (i = 0; i < 6; i++) {
         void *mon = NULL;
@@ -249,6 +257,29 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
         return;
     }
     snprintf(out, (size_t)cap, "%s", tmp);
+}
+
+/* For the spoken list (engine/access/menus_party.c): the prompt, and plate
+ * i's label as a message of bank 157 (0: none, -1: the game was asked). */
+void party_prompt_now(void *sel_mon, char *out, int cap)
+{
+    PartyView v;
+
+    out[0] = '\0';
+    if (party_read(&v)) {
+        party_prompt(&v, sel_mon, out, cap);
+    }
+}
+
+int party_label_now(int i, u32 frame)
+{
+    PartyView v;
+
+    if (!party_read(&v) || (v.mode != 6 && v.mode != 16 && rds32(v.work, PL_RESTORE18) != 1)) {
+        return 0;
+    }
+    (void)party_label(&v, i, frame);
+    return g_pl_label_work == v.work ? (int)g_pl_label[i] : -1;
 }
 
 static int g_party_hover = -1;

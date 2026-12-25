@@ -11,6 +11,18 @@ extern void bw_battle_prepare_stop(void) TT_WEAK;
 
 static int g_prep_open, g_prep_asked, g_prep_run, g_prep_cur, g_prep_cool;
 
+/* 1 while the question or its bar is up: `run` 1 the bar, `cur` the choice (0 Prepare). */
+int title_prep_now(int *run, int *cur, int *done, int *total)
+{
+    *run = g_prep_run;
+    *cur = g_prep_cur;
+    *done = *total = 0;
+    if (g_prep_open && g_prep_run) {
+        (void)bw_battle_prepare_state(done, total);
+    }
+    return g_prep_open;
+}
+
 static void prep_close(int answer)
 {
     (void)eidos_settings_set(EIDOS_OPT_BATTLE_PREPARE, answer);

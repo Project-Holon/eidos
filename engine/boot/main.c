@@ -121,7 +121,7 @@ static void usage(void)
                     "[--input SCRIPT] [--fullscreen|--borderless|--windowed] "
                     "[--resolution N|auto] [--pixel-scale N|auto] "
                     "[--layout vertical|horizontal|one] [--two-screens] [--swap-screens] "
-                    "[--gap N] [--volume N] [--mod FOLDER] [--mod-log FILE] [--standalone]\n");
+                    "[--gap N] [--volume N] [--speech on|off] [--mod FOLDER] [--mod-log FILE] [--standalone]\n");
     fputs(bw_setup_usage(), stderr);
 }
 
@@ -355,8 +355,9 @@ int main(int argc, char **argv)
 
         setup.data_root = data_root[0] != '\0' ? data_root : NULL;
         /* a hidden run (EIDOS_WINDOW_HIDDEN: a test) never shows the setup
-         * window either: it says what is missing, as --no-window does */
-        setup.no_window = !window || getenv("EIDOS_WINDOW_HIDDEN") != NULL;
+         * window either: it says what is missing, as --no-window does (but
+         * for the test of that window itself) */
+        setup.no_window = !window || (getenv("EIDOS_WINDOW_HIDDEN") != NULL && getenv("EIDOS_SETUP_KEYS") == NULL);
         setup.follow_last = g_boot_profiles;     /* a standalone game: the game played last */
         if (!eidos_firstrun(&setup, setup_data, sizeof setup_data, &status)) {
             return status;

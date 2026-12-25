@@ -169,6 +169,18 @@ static int name_read(NameState *s)
     return 1;
 }
 
+/* For the speech (engine/access/front_name.c): the screen's work, and
+ * whether the port keyboard's BACK has the focus. */
+const void *eidos_ui_name_work(void)
+{
+    return find_scene_work(OV_NAMEIN);
+}
+
+int eidos_ui_name_back(void)
+{
+    return g_back_focus;
+}
+
 static int name_match(void)
 {
     NameState s;

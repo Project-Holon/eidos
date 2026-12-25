@@ -890,6 +890,55 @@ static void mods_act(ModsFrame *mf)
     }
 }
 
+/* The window as last drawn, for engine/access. */
+static TitleModsLook g_mods_look;
+
+const TitleModsLook *title_mods_look(void)
+{
+    return &g_mods_look;
+}
+
+static void mods_look_fill(const ModsFrame *mf)
+{
+    TitleModsLook *l = &g_mods_look;
+    int i, ci = -1;
+
+    memset(l, 0, sizeof *l);
+    l->tabs = mf->tabs;
+    l->tab = mf->tabs ? g_mods_tab : 0;
+    l->on = mf->on;
+    l->listed = mf->counts[l->tab];
+    l->kind = l->ref = -1;
+    l->cat_state = mf->cat_state;
+    l->job = mf->job;
+    l->job_cat = mf->job_cat;
+    l->got = mf->job_got;
+    l->total = mf->job_total;
+    l->busy = mf->busy;
+    l->ask = g_mods_ask;
+    l->ask_cur = g_mods_ask_cur;
+    l->ask_name = g_mods_ask_name;
+    for (i = 0; i < mf->nl; i++) {
+        l->count += mods_can_choose(&mf->line[i]);
+        if (i == g_title_mods_cur) {
+            l->pos = l->count;
+            l->kind = mf->line[i].kind;
+            l->ref = mf->line[i].ref;
+        }
+    }
+    if (l->kind == MROW_MOD) {
+        ci = mods_cat_of(bw_mod_menu_root_at((u32)l->ref));
+        l->update = ci >= 0 && bw_mod_catalog_installed_at((u32)ci) == 2 ? ci : -1;
+        l->removable = bw_mod_catalog_can_remove != NULL
+                       && bw_mod_catalog_can_remove(bw_mod_menu_root_at((u32)l->ref));
+    } else {
+        ci = l->kind == MROW_GET ? l->ref : -1;
+        l->update = -1;
+    }
+    l->note = g_mods_note_id[0] == '\0'
+              || (ci >= 0 && strcmp(g_mods_note_id, bw_mod_catalog_id_at((u32)ci)) == 0) ? g_mods_note : "";
+}
+
 static int mods_ask(ModsFrame *mf)
 {
     EidosUiCtx *c = mf->c;
@@ -1071,6 +1120,9 @@ int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
     ui_panel(mf.c, mf.px, mf.y0 + 4 + 22 + 6, mf.pw, mf.foot - (mf.y0 + 4 + 22 + 6), UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_EDGE, 255);
     mods_draw_chosen(&mf);
     mods_act(&mf);
+    if (ACC_ASK(acc_on)) {
+        mods_look_fill(&mf);
+    }
     if (mods_ask(&mf)) {
         return mf.ret;
     }

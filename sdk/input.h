@@ -84,7 +84,16 @@ typedef struct BwInputState {
     int touch_x;        /* bottom-screen pixel, 0..255                      */
     int touch_y;        /* bottom-screen pixel, 0..191                      */
     int lid_closed;     /* non-zero: the hinge reads closed                 */
+    u32 pad;            /* those of `buttons` a gamepad holds               */
+    u32 pad_flags;      /* BW_PAD_*                                         */
+    u32 pad_ctl[2];     /* a gamepad's own controls held: its buttons by SDL's
+                         * numbers; bits 2n and 2n + 1: its axis n to its
+                         * positive and its negative end                    */
 } BwInputState;
+#define BW_PAD_SPEECH 1u    /* the button bound to "Speech commands" is held */
+#define BW_PAD_GONE   2u    /* a gamepad was unplugged, or its press went to a rebind: what
+                             * was held did not end by the player's hand    */
+#define BW_PAD_NEW    4u    /* a gamepad was plugged in: what it holds now nobody pressed */
 
 /* ------------------------------------------------------------------ */
 /* Life cycle and the frame                                            */
@@ -165,7 +174,21 @@ void bw_input_set_host(const BwInputState *s);
  * moved with up and down, say).  0 gives every button back.
  */
 void bw_input_set_host_mask(u32 mask);
+/* What the player holds, as the game and the interface may see it: the
+ * host's and the script's buttons, after the filter below. */
 u32  bw_input_player_buttons(void);
+/* The same as held, before the filter. */
+u32  bw_input_raw_buttons(void);
+/*
+ * The accessibility layer's filter (engine/access/pad.c), NULL for none:
+ * asked once a frame, before the game and the interface read the buttons.
+ * It gets what is held, which of it a gamepad (or the script) holds, BW_PAD_*
+ * and the gamepad's own controls, and gives back what they may see.
+ */
+typedef u32 (*BwInputFilter)(u32 held, u32 pad, u32 flags, const u32 ctl[2]);
+void bw_input_set_filter(BwInputFilter fn);
+/* `buttons` as this frame's filter left them, for a reader of the host's own word. */
+u32  bw_input_filtered(u32 buttons);
 
 /* ------------------------------------------------------------------ */
 /* The script                                                          */

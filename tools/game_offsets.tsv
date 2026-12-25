@@ -262,3 +262,396 @@ engine/ui/recipe_shop.c	ML_ROWS	arm9/bmp_menulist.c	struct BmpMenuList	rows
 engine/ui/recipe_shop.c	ML_SCROLL	arm9/bmp_menulist.c	struct BmpMenuList	scroll
 engine/ui/recipe_shop.c	ML_ROW	arm9/bmp_menulist.c	struct BmpMenuList	row
 engine/ui/battle/party.c	PL_SWAP_FROM	ov198/b_plist_main.c	struct B_PlistWork	flag2498
+engine/access/apps_map.c	TM_ARGS	ov072/townmap.c	TownMapWork	args
+engine/access/apps_map.c	TM_HOVER	ov072/townmap.c	TownMapWork	hoverTown
+engine/access/apps_map.c	TM_ZOOMED	ov072/townmap.c	TownMapWork	zooming
+engine/access/front_name.c	NW_TEXT	ov194/namein_graphic.c	NameinGraphicWork	inputField
+engine/access/front_name.c	NW_MEMBERS	ov194/namein_graphic.c	NameinGraphicWork	members
+engine/access/front_name.c	NW_STEP	ov194/namein_graphic.c	NameinGraphicWork	callback
+engine/access/front_name.c	NW_ARGS	ov194/namein_graphic.c	NameinGraphicWork	args
+engine/access/front_save.c	REW_HEAP	ov010/report_event.c	ReportEventWork	heapId
+engine/access/front_save.c	REW_RES	ov010/report_event.c	ReportEventWork	res
+engine/access/front_save.c	RES_MENU	ov010/report_event.c	ReportEventRes	taskMenu
+engine/access/front_title.c	SM_SUBSTATE	ov088/startmenu.c	StartMenuWork	subState
+engine/access/front_title.c	SM_YESNO	ov088/startmenu.c	StartMenuWork	yesNoMenu
+engine/access/menus_bag.c	W_SAVEDATA	ov070/itemmenu.c	ItemMenuWork	saveData
+engine/access/menus_bag.c	W_BAGMODE	ov070/itemmenu.c	ItemMenuWork	bagMode
+engine/access/menus_bag.c	W_BAG	ov070/itemmenu.c	ItemMenuWork	bag
+engine/access/menus_bag.c	W_ITEMS	ov070/itemmenu.c	ItemMenuWork	items
+engine/access/menus_bag.c	W_TASKFN	ov070/itemmenu.c	ItemMenuWork	taskFn
+engine/access/menus_bag.c	W_PRINTER	ov070/itemmenu.c	ItemMenuWork	messageWindow
+engine/access/menus_bag.c	W_MESSAGE	ov070/itemmenu.c	ItemMenuWork	messageString
+engine/access/menus_bag.c	W_HEAP	ov070/itemmenu.c	ItemMenuWork	heapId
+engine/access/menus_bag.c	W_MENULIST	ov070/itemmenu.c	ItemMenuWork	menuList
+engine/access/menus_bag.c	W_LISTMODE	ov070/itemmenu.c	ItemMenuWork	listMode
+engine/access/menus_bag.c	W_QUANTITY	ov070/itemmenu.c	ItemMenuWork	listCount
+engine/access/menus_bag.c	W_POCKET	ov070/itemmenu.c	ItemMenuWork	currentPocket
+engine/access/menus_bag.c	W_CURSORROW	ov070/itemmenu.c	ItemMenuWork	cursorRow
+engine/access/menus_bag.c	W_SCROLL	ov070/itemmenu.c	ItemMenuWork	scrollOffset
+engine/access/menus_bag.c	W_WORKCOPY	ov070/itemmenu.c	ItemMenuWork	usingWorkCopy
+engine/access/menus_bag.c	W_ACTIONS	ov070/itemmenu.c	ItemMenuWork	menuActionTable
+engine/access/menus_bag.c	W_PICKED	ov070/itemmenu.c	ItemMenuWork	selectedItemId
+engine/access/menus_x.c	FM_STATE	ov021/field_menu.c	FieldMenu	state
+engine/access/menus_x.c	FM_STATUS	ov021/field_menu.c	FieldMenu	myStatus
+engine/access/menus_x.c	FM_COL	ov021/field_menu.c	FieldMenu	cursorCol
+engine/access/menus_x.c	FM_ROW	ov021/field_menu.c	FieldMenu	cursorRow
+engine/access/menus_x.c	FM_ITEMS	ov021/field_menu.c	FieldMenu	items
+engine/access/menus_x.c	SM_LIST	ov021/shortcut_menu.c	ShortcutMenu	list
+engine/access/menus_x.c	SM_MOVING	ov021/shortcut_menu.c	ShortcutMenu	moveMode
+engine/access/menus_x.c	SM_WRAPPED	ov021/shortcut_menu.c	ShortcutMenu	cursorWrapped
+engine/access/menus_x.c	SM_STATE	ov021/shortcut_menu.c	ShortcutMenu	state
+engine/access/message.c	TP_STATE	arm9/printsys.c	struct TextPrinter	state
+engine/access/message.c	TP_WIN	arm9/printsys.c	struct TextPrinter	bmpWin
+engine/access/message.c	TP_TASK	arm9/printsys.c	struct TextPrinter	task
+engine/access/message.c	TP_CURSOR	arm9/printsys.c	struct TextPrinter	cursor
+engine/access/season.c	GEV_FUNC	arm9/field_status.c	GameEvent	func
+engine/access/world_int.h	MS_MAX	ov010/fldmmdl.c	MmdlSys	mmdlMax
+engine/access/world_int.h	MS_BUF	ov010/fldmmdl.c	MmdlSys	mmdlBuf
+engine/access/world_int.h	MM_STATUS	ov010/fldmmdl.c	Mmdl	statusBit
+engine/access/world_int.h	MM_OBJID	ov010/fldmmdl.c	Mmdl	objId
+engine/access/world_int.h	MM_ZONE	ov010/fldmmdl.c	Mmdl	zoneId
+engine/access/world_int.h	MM_CODE	ov010/fldmmdl.c	Mmdl	objCode
+engine/access/world_int.h	MM_TYPE	ov010/fldmmdl.c	Mmdl	eventType
+engine/access/world_int.h	MM_EVENT	ov010/fldmmdl.c	Mmdl	eventId
+engine/access/world_int.h	MM_DIR	ov010/fldmmdl.c	Mmdl	dirDisp
+engine/access/world_int.h	MM_OLDX	ov010/fldmmdl.c	Mmdl	gridOldX
+engine/access/world_int.h	MM_NOWX	ov010/fldmmdl.c	Mmdl	gridNowX
+engine/access/world_int.h	MM_POS	ov010/fldmmdl.c	Mmdl	pos
+engine/access/world_int.h	MM_WIDE	ov010/fldmmdl.c	Mmdl	sizeWidth
+engine/access/world_int.h	MM_DEEP	ov010/fldmmdl.c	Mmdl	sizeDepth
+engine/access/world_int.h	MH_ID	ov010/fldmmdl.c	MmdlHeader	objId
+engine/access/world_int.h	MH_CODE	ov010/fldmmdl.c	MmdlHeader	objCode
+engine/access/world_int.h	MH_FLAG	ov010/fldmmdl.c	MmdlHeader	eventFlag
+engine/access/world_int.h	MH_EVENT	ov010/fldmmdl.c	MmdlHeader	eventId
+engine/access/world_int.h	MH_POSTYPE	ov010/fldmmdl.c	MmdlHeader	posType
+engine/access/world_int.h	MH_X	ov010/fldmmdl.c	MmdlHeader	pos
+engine/access/world_int.h	BG_SCRIPT	ov010/eventdata_system.c	BgEventData	scriptId
+engine/access/world_int.h	BG_TYPE	ov010/eventdata_system.c	BgEventData	type
+engine/access/world_int.h	BG_DIR	ov010/eventdata_system.c	BgEventData	dir
+engine/access/world_int.h	BG_POSTYPE	ov010/eventdata_system.c	BgEventData	posType
+engine/access/world_int.h	BG_X	ov010/eventdata_system.c	BgEventData	pos
+engine/access/menus_shop.c	T_STATE	ov021/scrcmd_proc_fld.c	ShopTask	state
+engine/access/menus_shop.c	T_SHOPSTATE	ov021/scrcmd_proc_fld.c	ShopTask	shop.state
+engine/access/menus_shop.c	T_HEAP	ov021/scrcmd_proc_fld.c	ShopTask	shop.heapId
+engine/access/menus_shop.c	T_MONEY	ov021/scrcmd_proc_fld.c	ShopTask	shop.moneyData
+engine/access/menus_shop.c	T_BAG	ov021/scrcmd_proc_fld.c	ShopTask	shop.bagData
+engine/access/menus_shop.c	T_POINTS	ov021/scrcmd_proc_fld.c	ShopTask	shop.battlePointData
+engine/access/menus_shop.c	T_ITEMS	ov021/scrcmd_proc_fld.c	ShopTask	shop.items[0].itemId
+engine/access/menus_shop.c	T_COUNT	ov021/scrcmd_proc_fld.c	ShopTask	shop.itemCount
+engine/access/menus_shop.c	T_USESBP	ov021/scrcmd_proc_fld.c	ShopTask	shop.usesBattlePoints
+engine/access/menus_shop.c	T_YESNO	ov021/scrcmd_proc_fld.c	ShopTask	shop.yesNoMenu
+engine/access/menus_shop.c	T_MSGBANK	ov021/scrcmd_proc_fld.c	ShopTask	shop.shopMsgBank
+engine/access/menus_shop.c	T_LIST	ov021/scrcmd_proc_fld.c	ShopTask	shop.listMenu
+engine/access/menus_shop.c	T_PRICE	ov021/scrcmd_proc_fld.c	ShopTask	shop.price
+engine/access/menus_shop.c	T_MAXQTY	ov021/scrcmd_proc_fld.c	ShopTask	shop.maxQuantity
+engine/access/menus_shop.c	T_QTY	ov021/scrcmd_proc_fld.c	ShopTask	shop.quantity
+engine/access/apps_starter.c	PW_TOUCH	ov223/psel.c	struct PselWork	fadeSpeed
+engine/access/apps_starter.c	PW_SUBSTATE	ov223/psel.c	struct PselWork	subState
+engine/access/apps_starter.c	PW_SELECTED	ov223/psel.c	struct PselWork	menuSelected
+engine/access/apps_starter.c	PW_MSGBANK	ov223/psel.c	struct PselWork	msgBank
+engine/access/apps_starter.c	PW_TASKMENU	ov223/psel.c	struct PselWork	taskMenu
+engine/access/apps_map.c	TM_CURSOR_X	ov072/townmap.c	TownMapWork	cursor.x
+engine/access/apps_map.c	TM_CURSOR_Y	ov072/townmap.c	TownMapWork	cursor.y
+engine/access/apps_map.c	TM_TOWNS	ov072/townmap.c	TownMapWork	map.towns
+engine/access/apps_map.c	TM_COUNT	ov072/townmap.c	TownMapWork	map.townCount
+engine/access/apps_map.c	TM_SCROLL_X	ov072/townmap.c	TownMapWork	map.scrollX
+engine/access/apps_map.c	TM_SCROLL_Y	ov072/townmap.c	TownMapWork	map.scrollY
+engine/access/apps_map.c	TM_ZOOMING	ov072/townmap.c	TownMapWork	scroll.zooming
+engine/access/apps_map.c	TT_INFO	ov072/townmap.c	TownMapTown	info
+engine/access/apps_map.c	TT_INDEX	ov072/townmap.c	TownMapTown	index
+engine/access/apps_map.c	TT_CENTER_X	ov072/townmap.c	TownMapTown	values[2]
+engine/access/apps_map.c	TT_CENTER_Y	ov072/townmap.c	TownMapTown	values[3]
+engine/access/apps_map.c	TT_VISITED	ov072/townmap.c	TownMapTown	visited
+engine/access/apps_map.c	TT_SELECT	ov072/townmap.c	TownMapTown	selectable
+engine/access/apps_map.c	TT_LOCKED	ov072/townmap.c	TownMapTown	locked
+engine/access/front_name.c	NW_LENGTH	ov194/namein_graphic.c	NameinGraphicWork	inputField.primaryLength
+engine/access/front_name.c	NW_CURSOR	ov194/namein_graphic.c	NameinGraphicWork	grid.selectionX
+engine/access/front_name.c	NW_PAGE	ov194/namein_graphic.c	NameinGraphicWork	grid.mode
+engine/access/front_name.c	NW_SHIFT	ov194/namein_graphic.c	NameinGraphicWork	grid.index
+engine/access/front_name.c	NW_PROMPT	ov194/namein_graphic.c	NameinGraphicWork	msgBox.strbuf
+engine/access/world_wild.c	SPOT_ZONE	ov021/effect_encount.c	EncountGimmickWork	spot.zoneId
+engine/access/world_wild.c	SPOT_X	ov021/effect_encount.c	EncountGimmickWork	spot.gridX
+engine/access/world_wild.c	SPOT_Z	ov021/effect_encount.c	EncountGimmickWork	spot.gridZ
+engine/access/world_wild.c	SPOT_Y	ov021/effect_encount.c	EncountGimmickWork	spot.heightFx
+engine/access/world_wild.c	SPOT_KIND	ov021/effect_encount.c	EncountGimmickWork	spot.kind
+engine/access/world_rail.c	RM_LOADED	ov021/field_rail.c	RailManager	dataLoaded
+engine/access/world_rail.c	RM_NLINE	ov021/field_rail.c	RailManager	setting.lineCount
+engine/access/world_rail.c	RM_LINES	ov021/field_rail.c	RailManager	setting.lines
+engine/access/world_rail.c	RM_CLOSED	ov021/field_rail.c	RailManager	closedLines.lineIndex[0]
+engine/access/menus_learn.c	RL_COUNT	ov173/poke_summary_main.c	struct PokeSummaryWork	moveCount
+engine/access/menus_learn.c	RL_MENU	ov173/poke_summary_main.c	struct PokeSummaryWork	taskMenu
+engine/access/menus_summary.c	SK_MOVING	ov131/p_sta_skill.c	PStaSkillWork	isMoveHeld
+engine/access/world_int.h	MH_Z	ov010/fldmmdl.c	MmdlHeader	pos[1]
+engine/access/world_int.h	BG_Z	ov010/eventdata_system.c	BgEventData	pos.word[1]
+engine/access/world_int.h	BG_Y	ov010/eventdata_system.c	BgEventData	pos.word[2]
+engine/access/test/world_audit.c	MH_CODE	ov010/fldmmdl.c	MmdlHeader	objCode
+engine/access/test/world_audit.c	MH_FLAG	ov010/fldmmdl.c	MmdlHeader	eventFlag
+engine/access/test/world_audit.c	MH_POSTYPE	ov010/fldmmdl.c	MmdlHeader	posType
+engine/access/test/world_audit.c	MH_X	ov010/fldmmdl.c	MmdlHeader	pos[0]
+engine/access/test/world_audit.c	MH_Z	ov010/fldmmdl.c	MmdlHeader	pos[1]
+engine/access/test/world_audit.c	MH_Y	ov010/fldmmdl.c	MmdlHeader	pos[2]
+engine/access/offsets.h	TASK_CURSOR	arm9/app_taskmenu.c	TaskMenuWork	cursorPos
+engine/access/offsets.h	TASK_WINS	arm9/app_taskmenu.c	TaskMenuWork	winWork
+engine/access/offsets.h	TASK_ITEMS	arm9/app_taskmenu.c	TaskMenuWork	itemWork
+engine/access/offsets.h	TASK_COUNT	arm9/app_taskmenu.c	TaskMenuWork	init.itemNum
+engine/access/offsets.h	MENU_COLUMNS	arm9/bmp_menu.c	struct BmpMenu	header.numColumns
+engine/access/offsets.h	MENU_ROWS	arm9/bmp_menu.c	struct BmpMenu	header.itemsPerColumn
+engine/access/offsets.h	MENU_SELECTED	arm9/bmp_menu.c	struct BmpMenu	selected
+engine/access/offsets.h	LIST_ITEMS	arm9/bmp_menulist.c	struct BmpMenuList	items
+engine/access/offsets.h	LIST_COUNT	arm9/bmp_menulist.c	struct BmpMenuList	count
+engine/access/offsets.h	CM_CUR	arm9/cursor_move.c	struct Cursor	cur
+engine/access/offsets.h	FL_TOTAL	ov067/frame_list.c	struct FrameList	totalItems
+engine/access/offsets.h	FL_CURSOR	ov067/frame_list.c	struct FrameList	cursor
+engine/access/offsets.h	FL_SCROLL	ov067/frame_list.c	struct FrameList	scrollPos
+engine/access/offsets.h	PWS_BANKS	arm9/pms_word.c	struct PmsWordSys	msg[0]
+engine/access/offsets.h	STR_LENGTH	arm9/strbuf.c	struct Strbuf	length
+engine/access/offsets.h	STR_MAGIC	arm9/strbuf.c	struct Strbuf	magic
+engine/access/offsets.h	STR_CHARS	arm9/strbuf.c	struct Strbuf	chars[0]
+engine/access/offsets.h	YN_STATE	ov067/yesno_menu.c	YesNoMenu	state
+engine/access/offsets.h	YN_CURSOR	ov067/yesno_menu.c	YesNoMenu	cursorIndex
+engine/access/offsets.h	FIELD_SUBSCREEN	ov021/fieldmap.c	struct FieldMap	subscreen
+engine/access/offsets.h	FIELD_MAPEFF	ov021/fieldmap.c	struct FieldMap	mapEff
+engine/access/offsets.h	FLASH_STATE	ov021/field_flash.c	FieldFlash	state
+engine/access/offsets.h	SUB_MODE	ov021/field_subscreen.c	struct FieldSubscreen	mode
+engine/access/offsets.h	SUB_WORK	ov021/field_subscreen.c	struct FieldSubscreen	cgear
+engine/access/offsets.h	DOWSING_GRID	ov033/dowsing.c	DowsingWork	levelGrid
+engine/access/offsets.h	DOWSING_LEVEL	ov033/dowsing.c	DowsingWork	level
+engine/access/offsets.h	DOWSING_X	ov033/dowsing.c	DowsingWork	gridX
+engine/access/offsets.h	DOWSING_SEARCHED	ov033/dowsing.c	DowsingWork	hasSearched
+engine/access/offsets.h	SIGN_SEQ	ov021/field_msgbg.c	FieldBgWin	seq
+engine/access/offsets.h	RAIL_LINE_KEY	ov021/field_rail.c	RailLine	key
+engine/access/offsets.h	RAIL_LINE_LENGTH	ov021/field_rail.c	RailLine	length
+engine/access/offsets.h	TRADE_GIVE	ov021/fld_trade.c	FldTradeEvent	demoParam.sentMon
+engine/access/offsets.h	TRADE_GET	ov021/fld_trade.c	FldTradeEvent	demoParam.receivedMon
+engine/access/offsets.h	NAMEIN_MOST	ov010/namein_setup.c	NameInArgs	maxLen
+engine/access/offsets.h	CORE_CLIENT	ov093/btlv_core.c	struct BtlvCore	client
+engine/access/offsets.h	CORE_YES	ov093/btlv_core.c	struct BtlvCore	task.work[0]
+engine/access/offsets.h	CORE_NO	ov093/btlv_core.c	struct BtlvCore	task.work[4]
+engine/access/offsets.h	CORE_POKE	ov093/btlv_core.c	struct BtlvCore	pokeParam
+engine/access/offsets.h	CORE_SCU	ov093/btlv_core.c	struct BtlvCore	sceneUnit
+engine/access/offsets.h	CLIENT_PREV_SLOT	ov093/btl_client.c	struct BtlClient	prevSlotIndex
+engine/access/offsets.h	SCU_WORDS	ov093/btlv_scu.c	struct BtlvScu	wordBuf0
+engine/access/offsets.h	SCU_PLATES	ov093/btlv_scu.c	struct BtlvScu	namePlates[0]
+engine/access/offsets.h	SCU_LEVEL_POKE	ov093/btlv_scu.c	struct BtlvScu	partySource
+engine/access/offsets.h	SCU_LEVEL_STATS	ov093/btlv_scu.c	struct BtlvScu	ballStates.ball[0]
+engine/access/offsets.h	PLATE_SPECIES	ov093/btlv_scu.c	BtlvScuNamePlate	speciesId
+engine/access/offsets.h	PLATE_POKE	ov093/btlv_scu.c	BtlvScuNamePlate	pokeId
+engine/access/offsets.h	EFFECT_MCSS	ov094/btlv_effect.c	BtlvEff	mcss
+engine/access/offsets.h	MCSS_SPRITES	ov094/btlv_mcss.c	BtlvMcssWork	sprites[0]
+engine/access/offsets.h	SPRITE_MCSS	ov094/btlv_mcss.c	BtlvMcssSprite	mcss
+engine/access/offsets.h	SPRITE_PALETTE	ov094/btlv_mcss.c	BtlvMcssSprite	addWork.paletteMember
+engine/access/offsets.h	SPRITE_SPECIES	ov094/btlv_mcss.c	BtlvMcssSprite	identity.species
+engine/access/offsets.h	SPRITE_FORM	ov094/btlv_mcss.c	BtlvMcssSprite	identity.form
+engine/access/offsets.h	SPRITE_ARCHIVE	ov094/btlv_mcss.c	BtlvMcssSprite	addWork.arcId
+engine/access/offsets.h	SPRITE_POS	ov094/btlv_mcss.c	BtlvMcssSprite	pos
+engine/access/offsets.h	EFFECT_GAUGE	ov094/btlv_effect.c	BtlvEff	gauge
+engine/access/offsets.h	GAUGE_HP	ov094/btlv_gauge.c	struct BtlvGaugeSlot	hp
+engine/access/offsets.h	GAUGE_MAX_HP	ov094/btlv_gauge.c	struct BtlvGaugeSlot	maxHp
+engine/access/offsets.h	GAUGE_HP_DELTA	ov094/btlv_gauge.c	struct BtlvGaugeSlot	hpDelta
+engine/access/offsets.h	IN_FLAGS	ov094/btlv_input.c	BtlvInput	flags
+engine/access/offsets.h	IN_STRUGGLE	ov094/btlv_input.c	BtlvInput	struggle
+engine/access/offsets.h	IN_ENABLED	ov094/btlv_input.c	BtlvInput	enabled
+engine/access/offsets.h	IN_POKES	ov094/btlv_input.c	BtlvInput	pokeParam[0]
+engine/access/offsets.h	AUX_ACTION	ov095/btlv_scd.c	BtlvAuxView	action
+engine/access/offsets.h	AUX_CAN_BACK	ov095/btlv_scd.c	BtlvAuxView	canBack
+engine/access/offsets.h	BPP_HP	ov093/btl_pokeparam.c	struct BtlPokeParam	hp
+engine/access/offsets.h	BPP_ID	ov093/btl_pokeparam.c	struct BtlPokeParam	partyIndex
+engine/access/offsets.h	BAG_MENU	ov197/b_bag_main.c	struct BagWork	itemData
+engine/access/offsets.h	BAG_CURSOR	ov197/b_bag_main.c	struct BagWork	cursor
+engine/access/offsets.h	BAG_ROWS	ov197/b_bag_main.c	struct BagWork	rows[0]
+engine/access/offsets.h	BAG_STATE	ov197/b_bag_main.c	struct BagWork	state
+engine/access/offsets.h	BAG_PAGE	ov197/b_bag_main.c	struct BagWork	page
+engine/access/offsets.h	BAG_POCKET	ov197/b_bag_main.c	struct BagWork	pocket
+engine/access/offsets.h	BAG_COUNTS	ov197/b_bag_main.c	struct BagWork	countPerPocket[0]
+engine/access/offsets.h	BAG_PAGES	ov197/b_bag_main.c	struct BagWork	pagePerPocket[0]
+engine/access/offsets.h	BAG_KEY_ITEM	ov197/b_bag_main.c	struct BagWork	keyItem
+engine/access/offsets.h	BM_POCKET_SLOT	ov093/btlv_core.c	BtlvBagWork	pocketCursorPos[0]
+engine/access/offsets.h	BM_POCKET_PAGE	ov093/btlv_core.c	BtlvBagWork	pocketScrollPos[0]
+engine/access/offsets.h	BPL_HOST	ov198/b_plist_main.c	struct B_PlistWork	owner
+engine/access/offsets.h	BPL_SLOTS	ov198/b_plist_main.c	struct B_PlistWork	slot[0]
+engine/access/offsets.h	BPL_ORDER	ov198/b_plist_main.c	struct B_PlistWork	order[0]
+engine/access/offsets.h	BPL_STATE	ov198/b_plist_main.c	struct B_PlistWork	state
+engine/access/offsets.h	BPL_PAGE	ov198/b_plist_main.c	struct B_PlistWork	mode
+engine/access/offsets.h	BPL_CURSOR	ov198/b_plist_main.c	struct B_PlistWork	cursorMove
+engine/access/offsets.h	BPH_KIND	ov198/b_plist_main.c	struct B_PlistHost	listType
+engine/access/offsets.h	BPH_ROW	ov198/b_plist_main.c	struct B_PlistHost	orderIndex
+engine/access/offsets.h	BPH_BATTLING	ov198/b_plist_main.c	struct B_PlistHost	partyCount
+engine/access/offsets.h	BPH_MOVE	ov198/b_plist_main.c	struct B_PlistHost	moveId
+engine/access/offsets.h	BPH_SHOWN	ov198/b_plist_main.c	struct B_PlistHost	order[3]
+engine/access/offsets.h	BPS_ATTACK	ov198/b_plist_main.c	struct B_PlistSlot	attack
+engine/access/offsets.h	BPS_DEFENSE	ov198/b_plist_main.c	struct B_PlistSlot	active
+engine/access/offsets.h	BPS_SPEED	ov198/b_plist_main.c	struct B_PlistSlot	speed
+engine/access/offsets.h	BPS_SP_ATTACK	ov198/b_plist_main.c	struct B_PlistSlot	spAttack
+engine/access/offsets.h	BPS_SP_DEFENSE	ov198/b_plist_main.c	struct B_PlistSlot	spDefense
+engine/access/offsets.h	BPS_HP	ov198/b_plist_main.c	struct B_PlistSlot	hp
+engine/access/offsets.h	BPS_MAX_HP	ov198/b_plist_main.c	struct B_PlistSlot	maxHp
+engine/access/offsets.h	BPS_LEVEL	ov198/b_plist_main.c	struct B_PlistSlot	levelBits
+engine/access/offsets.h	BPS_STATUS	ov198/b_plist_main.c	struct B_PlistSlot	statusFlags
+engine/access/offsets.h	BPS_ITEM	ov198/b_plist_main.c	struct B_PlistSlot	u1A.heldItem
+engine/access/offsets.h	BPS_MOVES	ov198/b_plist_main.c	struct B_PlistSlot	move[0]
+engine/access/offsets.h	CARD_BADGES	ov010/trcard_sys.c	TrainerCardProfile	badgeMask
+engine/access/offsets.h	CARD_TIME	ov010/trcard_sys.c	TrainerCardProfile	playTimeSource
+engine/access/offsets.h	CARD_MONEY	ov010/trcard_sys.c	TrainerCardProfile	money
+engine/access/offsets.h	CARD_POKEDEX	ov010/trcard_sys.c	TrainerCardProfile	pokedexCount
+engine/access/offsets.h	CARD_ID	ov010/trcard_sys.c	TrainerCardProfile	trainerId
+engine/access/offsets.h	CARD_NATURE	ov010/trcard_sys.c	TrainerCardProfile	signatureColor
+engine/access/offsets.h	AREA_MODE	ov208/zukan_detail_area.c	struct Ov208AreaWork	uiMode
+engine/access/offsets.h	AREA_SEASON	ov208/zukan_detail_area.c	struct Ov208AreaWork	season
+engine/access/offsets.h	AREA_TOWN	ov208/zukan_detail_area.c	struct Ov208AreaWork	selectedTown
+engine/access/offsets.h	AREA_SEASONAL	ov208/zukan_detail_area.c	struct Ov208AreaWork	seasonal
+engine/access/offsets.h	AREA_KNOWN	ov208/zukan_detail_area.c	struct Ov208AreaWork	hasAreaData
+engine/access/offsets.h	AREA_ENTRIES	ov208/zukan_detail_area.c	struct Ov208AreaWork	areaEntries
+engine/access/offsets.h	AREA_MARKERS	ov208/zukan_detail_area.c	struct Ov208AreaWork	markers[0]
+engine/access/offsets.h	AREA_INFO	ov208/zukan_detail_area.c	struct Ov208AreaWork	townInfo
+engine/access/offsets.h	AREA_ORDER	ov208/zukan_detail_area.c	struct Ov208AreaWork	townOrder[0]
+engine/access/offsets.h	ZS_SAVE	ov210/zknsearch_main.c	ZknSearchWork	save
+engine/access/offsets.h	ZS_STATE	ov210/zknsearch_main.c	ZknSearchWork	state
+engine/access/offsets.h	ZS_WINS	ov210/zknsearch_main.c	ZknSearchWork	bmpWin[0]
+engine/access/offsets.h	ZS_LIST	ov210/zknsearch_main.c	ZknSearchWork	frameList
+engine/access/offsets.h	ZS_ENTRIES	ov210/zknsearch_main.c	ZknSearchWork	entries[0]
+engine/access/offsets.h	ZS_CURSOR	ov210/zknsearch_main.c	ZknSearchWork	cursorMove
+engine/access/offsets.h	ZS_PAGE	ov210/zknsearch_main.c	ZknSearchWork	listPage
+engine/access/offsets.h	ZSS_RECORD	ov210/zknsearch_main.c	ZknSearchSave	record
+engine/access/offsets.h	CGHELP_PAGE	ov124/cg_help.c	CgHelpWork	pageIndex
+engine/access/offsets.h	PSW_MON	ov173/poke_summary_main.c	struct PokeSummaryWork	mon
+engine/access/offsets.h	ROLL_TABLE	ov181/staff_roll.c	StaffRoll	entryTable
+engine/access/offsets.h	ROLL_AT	ov181/staff_roll.c	StaffRoll	scriptIndex
+engine/access/offsets.h	RE_TEXT	ov181/staff_roll.c	StaffRollEntry	text
+engine/access/offsets.h	RE_KIND	ov181/staff_roll.c	StaffRollEntry	opcode
+engine/access/offsets.h	HOF_ARGS	ov180/hall_of_fame_proc.c	HallOfFameWork	args
+engine/access/offsets.h	HOF_MODE	ov180/hall_of_fame_proc.c	HallOfFameWork	renderMode
+engine/access/offsets.h	HOF_MONS	ov180/hall_of_fame_proc.c	HallOfFameWork	partyMons[0]
+engine/access/offsets.h	HOF_AT	ov180/hall_of_fame_proc.c	HallOfFameWork	monIndex
+engine/access/offsets.h	HOF_COUNT	ov180/hall_of_fame_proc.c	HallOfFameWork	monCount
+engine/access/offsets.h	HOF_STEP	ov180/hall_of_fame_proc.c	HallOfFameWork	step
+engine/access/offsets.h	HOFA_STATUS	ov180/hall_of_fame_proc.c	HallOfFameArgs	myStatus
+engine/access/offsets.h	HOFA_TIME	ov180/hall_of_fame_proc.c	HallOfFameArgs	playTime
+engine/access/offsets.h	TVT_CHARAS	ov174/local_tvt_sys.c	struct LocalTvtSys	chara[0]
+engine/access/offsets.h	TVT_WINDOW	ov174/local_tvt_sys.c	struct LocalTvtSys	window
+engine/access/offsets.h	TVT_WHO	ov174/local_tvt_sys.c	struct LocalTvtSys	charaIndex
+engine/access/offsets.h	TVTC_WINDOW	ov174/local_tvt_chara.c	struct LocalTvtChara	window
+engine/access/offsets.h	STAGE_UI	ov010/musical_stage_sys.c	MusicalStageWork	ui
+engine/access/offsets.h	SCENE_BUTTON	ov132/sta_acting.c	struct ActingScene	button
+engine/access/offsets.h	PROP_SCENE	ov132/sta_act_button.c	struct StaActTaskObj	scene
+engine/access/offsets.h	PROP_ENABLED	ov132/sta_act_button.c	struct StaActTaskObj	enabled
+engine/access/offsets.h	PROP_USED	ov132/sta_act_button.c	struct StaActTaskObj	pressed[0]
+engine/access/offsets.h	PROP_IDS	ov132/sta_act_button.c	struct StaActTaskObj	actorIds[0]
+engine/access/offsets.h	PSM_MOVES	ov173/poke_summary_main.c	struct PokeSummaryMon	moveList
+engine/access/offsets.h	PSM_ROW	ov173/poke_summary_main.c	struct PokeSummaryMon	selectedIndex
+engine/access/offsets.h	PSM_SCROLL	ov173/poke_summary_main.c	struct PokeSummaryMon	scrollIndex
+engine/access/offsets.h	EGG_ASKS	ov215/egg_demo_main.c	struct EggDemoWork	dialogState
+engine/access/offsets.h	EGG_MENU	ov215/egg_demo_main.c	struct EggDemoWork	bmpMenu
+engine/access/offsets.h	PI_MODE	ov110/pms_input.c	struct PmsInput	inputMode
+engine/access/offsets.h	PI_SENTENCE	ov110/pms_input.c	struct PmsInput	sentence
+engine/access/offsets.h	PI_WORDS	ov110/pms_input.c	struct PmsInput	words[0]
+engine/access/offsets.h	PI_DATA	ov110/pms_input.c	struct PmsInput	data
+engine/access/offsets.h	PI_SEARCH	ov110/pms_input.c	struct PmsInput	search
+engine/access/offsets.h	PI_STATE	ov110/pms_input.c	struct PmsInput	handlerState
+engine/access/offsets.h	PI_HANDLER	ov110/pms_input.c	struct PmsInput	handler
+engine/access/offsets.h	PI_SUBHANDLER	ov110/pms_input.c	struct PmsInput	subHandler
+engine/access/offsets.h	PI_CANCEL	ov110/pms_input.c	struct PmsInput	cancelSelected
+engine/access/offsets.h	PI_SLOT	ov110/pms_input.c	struct PmsInput	wordSlot
+engine/access/offsets.h	PI_CURSOR	ov110/pms_input.c	struct PmsInput	cursorPos
+engine/access/offsets.h	PI_LIST_ROW	ov110/pms_input.c	struct PmsInput	wordList.topRow
+engine/access/offsets.h	PI_LIST_CELLS	ov110/pms_input.c	struct PmsInput	wordList.itemCount
+engine/access/offsets.h	PI_LIST_X	ov110/pms_input.c	struct PmsInput	wordList.column
+engine/access/offsets.h	PI_LIST_Y	ov110/pms_input.c	struct PmsInput	wordList.row
+engine/access/offsets.h	PI_LIST_BACK	ov110/pms_input.c	struct PmsInput	wordList.barFocused
+engine/access/offsets.h	PI_SLOTS	ov110/pms_input.c	struct PmsInput	wordSlotCount
+engine/access/offsets.h	PI_BROWSE	ov110/pms_input.c	struct PmsInput	browseMode
+engine/access/offsets.h	PID_WORDSYS	ov110/pms_input_data.c	struct PmsInputData	wordSys
+engine/access/offsets.h	PID_COUNTS	ov110/pms_input_data.c	struct PmsInputData	categoryCount[0]
+engine/access/offsets.h	PID_STARTS	ov110/pms_input_data.c	struct PmsInputData	categoryStart[0]
+engine/access/offsets.h	PID_WORDS	ov110/pms_input_data.c	struct PmsInputData	categoryWords[0]
+engine/access/offsets.h	ME_STEP	ov136/mailsys.c	struct MailEditProc	step
+engine/access/offsets.h	ME_MODE	ov136/mailsys.c	struct MailEditProc	mode
+engine/access/offsets.h	ME_CURSOR	ov136/mailsys.c	struct MailEditProc	cursor
+engine/access/offsets.h	ME_DRAFT	ov136/mailsys.c	struct MailEditProc	draft
+engine/access/offsets.h	MD_WRITER	ov136/mailsys.c	struct MailDraft	writerName
+engine/access/offsets.h	MD_MESSAGE	ov136/mailsys.c	struct MailDraft	message[0]
+engine/access/offsets.h	MD_CLOSING	ov136/mailsys.c	struct MailDraft	messageId
+engine/access/offsets.h	MTP_PROCSYS	ov136/mailsys.c	struct MailToolProc	procSys
+engine/access/offsets.h	MB_VIEW	ov136/mailsys.c	struct MailBoxProc	view
+engine/access/offsets.h	MB_PAGE	ov136/mailsys.c	struct MailBoxProc	page
+engine/access/offsets.h	MB_PROCSYS	ov136/mailsys.c	struct MailBoxProc	procSys
+engine/access/offsets.h	MBV_WINS	ov136/mailsys.c	struct MailBoxView	win[0]
+engine/access/offsets.h	MBV_SELECT	ov136/mailsys.c	struct MailBoxView	select
+engine/access/offsets.h	MBV_COUNT	ov136/mailsys.c	struct MailBoxView	mailCount
+engine/access/world_gimmick.c	CART_POINTS	ov039/field_gimmick_cart_lanes.c	FieldGimmickCartLanesSave	laneState[0]
+engine/access/world_gimmick.c	CART_RIDING	ov039/field_gimmick_cart_lanes.c	FieldGimmickCartLanesWork	rideActive
+engine/access/world_gimmick.c	CART_CHOSEN	ov039/field_gimmick_cart_lanes.c	FieldGimmickCartLanesWork	selectedCart
+engine/access/world_gimmick.c	CART_PARKED	ov039/field_gimmick_cart_lanes.c	FieldGimmickCartLanesWork	parkedDock[0]
+engine/access/apps_touch.c	BO_BMP	arm9/bmp_oam.c	struct BmpOam	bmp
+engine/access/apps_touch.c	BO_ENGINE	arm9/bmp_oam.c	struct BmpOam	engine
+engine/access/apps_touch.c	BO_COLUMNS	arm9/bmp_oam.c	struct BmpOam	cols
+engine/access/apps_touch.c	BO_ROWS	arm9/bmp_oam.c	struct BmpOam	rows
+engine/access/apps_show.c	GEV_PARENT	arm9/field_status.c	GameEvent	parent
+engine/access/apps_show.c	GEV_FUNC	arm9/field_status.c	GameEvent	func
+engine/access/apps_show.c	GEV_SEQ	arm9/field_status.c	GameEvent	seq
+engine/access/menus_party.c	PA_ITEM	ov091/pokelist.c	PokelistArg	itemId
+engine/access/apps_touch.c	LM_COUNT	ov186/br_util.c	BrUtilListMenu	cfg.count
+engine/access/apps_touch.c	LM_START	ov186/br_util.c	BrUtilListMenu	start
+engine/access/apps_touch.c	LM_VISIBLE	ov186/br_util.c	BrUtilListMenu	visible
+engine/access/apps_touch.c	LM_AREAS	ov186/br_util.c	BrUtilListMenu	areas[0]
+engine/access/apps_touch.c	LM_BITMAPS	ov186/br_util.c	BrUtilListMenu	bitmaps[0]
+engine/access/apps_touch.c	BW_LAYER	arm9/bmp_win.c	struct BmpWin	bgLayer
+engine/access/apps_touch.c	BW_X	arm9/bmp_win.c	struct BmpWin	posX
+engine/access/apps_touch.c	BW_Y	arm9/bmp_win.c	struct BmpWin	posY
+engine/access/apps_touch.c	BW_W	arm9/bmp_win.c	struct BmpWin	width
+engine/access/apps_touch.c	BW_H	arm9/bmp_win.c	struct BmpWin	height
+engine/access/world_others.c	UR_BEACON	ov012/union_main.c	UnionRoomWork	beaconPc
+engine/access/world_others.c	UB_MAC	ov012/union_main.c	UnionBeaconPc	mac
+engine/access/world_others.c	UB_NAME	ov012/union_main.c	UnionBeacon	name
+engine/access/world_others.c	UB_GROUP	ov012/union_main.c	UnionBeacon	group
+engine/access/apps_show.c	IS_INFO	ov018/intrude_subdisp.c	IntrudeSubdispWork	infoWin
+engine/access/world_zone.c	ED_ZONE	ov010/eventdata_system.c	EventDataSystem	zoneId
+engine/access/world_zone.c	ED_NBG	ov010/eventdata_system.c	EventDataSystem	bgCount
+engine/access/world_zone.c	ED_NNPC	ov010/eventdata_system.c	EventDataSystem	npcCount
+engine/access/world_zone.c	ED_NCON	ov010/eventdata_system.c	EventDataSystem	connectCount
+engine/access/world_zone.c	ED_BG	ov010/eventdata_system.c	EventDataSystem	bgEvents
+engine/access/world_zone.c	ED_NPC	ov010/eventdata_system.c	EventDataSystem	npcHeaders
+engine/access/world_zone.c	ED_CON	ov010/eventdata_system.c	EventDataSystem	connects
+engine/access/world_zone.c	ED_NPOS	ov010/eventdata_system.c	EventDataSystem	posCount
+engine/access/world_zone.c	ED_POS	ov010/eventdata_system.c	EventDataSystem	posEvents
+engine/access/world_map.c	MP_CELL	ov021/field_g3d_mapper.c	FieldG3dMapper	cellSize
+engine/access/world_map.c	MP_LAYERH	ov021/field_g3d_mapper.c	FieldG3dMapper	layerHeight
+engine/access/world_map.c	MP_LAYOUT	ov021/field_g3d_mapper.c	FieldG3dMapper	layout
+engine/access/world_map.c	MP_ARC	ov021/field_g3d_mapper.c	FieldG3dMapper	mapArchiveId
+engine/access/world_map.c	MP_W	ov021/field_g3d_mapper.c	FieldG3dMapper	gridWidth
+engine/access/world_map.c	MP_D	ov021/field_g3d_mapper.c	FieldG3dMapper	gridDepth
+engine/access/world_map.c	MP_COUNT	ov021/field_g3d_mapper.c	FieldG3dMapper	blockCount
+engine/access/world_map.c	MP_GRID	ov021/field_g3d_mapper.c	FieldG3dMapper	blockGrid
+engine/access/world_map.c	MP_SLOTS	ov021/field_g3d_mapper.c	FieldG3dMapper	slots
+engine/access/world_map.c	MP_NSLOT	ov021/field_g3d_mapper.c	FieldG3dMapper	slotCount
+engine/access/world_map.c	MP_HEIGHTS	ov021/field_g3d_mapper.c	FieldG3dMapper	heightEx
+engine/access/world_map.c	SLOT_CELL	ov021/field_g3d_mapper.c	FieldG3dMapperSlot	cell
+engine/access/world_map.c	GM_MEMBER	ov010/field_g3d_map.c	FieldG3dMap	memberIndex
+engine/access/world_map.c	GM_READY	ov010/field_g3d_map.c	FieldG3dMap	dataReady
+engine/access/world_map.c	GM_BUFFER	ov010/field_g3d_map.c	FieldG3dMap	buffer
+engine/access/world_map.c	MX_W	ov010/map_matrix.c	struct MapMatrix	width
+engine/access/world_map.c	MX_MODE	ov010/map_matrix.c	struct MapMatrix	mode
+engine/access/world_map.c	MX_ZONES	ov010/map_matrix.c	struct MapMatrix	zoneGrid[0]
+engine/access/apps_show.c	NE_CODE	arm9/net_err.c	NetErrWork	errorInfo
+engine/access/apps_show.c	NE_FLAG	arm9/net_err.c	NetErrWork	netErrorFlag
+engine/access/apps_show.c	NE_TYPE	arm9/net_err.c	NetErrWork	netType
+engine/access/apps_show.c	NE_MESSAGE	arm9/net_err.c	NetErrWork	messageId
+engine/access/offsets.h	GAUGE_SLOTS	ov094/btlv_gauge.c	struct BtlvGaugeWork	slots[0]
+engine/access/offsets.h	BPP_MOVES	ov093/btl_pokeparam.c	struct BtlPokeParam	moves[0]
+engine/access/world_gimmick.c	CANNON_FLYING	ov041/field_gimmick_cannons.c	FieldGimmickCannonsWork	flying
+engine/access/offsets.h	AUX_TARGETS	ov095/btlv_scd.c	BtlvAuxView	targets
+engine/access/offsets.h	CARD_NAME	ov010/trcard_sys.c	TrainerCardProfile	name
+engine/access/season.c	FL_COUNT	ov021/field_light.c	FieldLight	keyframeCount
+engine/access/season.c	FL_KEYS	ov021/field_light.c	FieldLight	keyframes[0]
+engine/access/season.c	FK_USED	ov021/field_light.c	FieldLightKeyframe	slotUsed[0]
+engine/access/season.c	FK_COLOR	ov021/field_light.c	FieldLightKeyframe	slotColor[0]
+engine/access/world_marks.c	ES_MANAGER	ov021/field_effect.c	FieldEffectSys	objMgr
+engine/access/world_marks.c	EM_COUNT	ov021/field_effect.c	FieldEffectObjMgr	count
+engine/access/world_marks.c	EM_OBJECTS	ov021/field_effect.c	FieldEffectObjMgr	objs
+engine/access/world_marks.c	EO_ACTIVE	ov021/field_effect.c	FieldEffectObj	active
+engine/access/world_marks.c	EO_WORK	ov021/field_effect.c	FieldEffectObj	work[0]
+engine/access/world_marks.c	EO_DRAW	ov021/field_effect.c	FieldEffectObj	funcs.draw
+engine/access/world_marks.c	GW_TYPE	ov021/fldeff_gyoe.c	FldeffGyoeTaskWork	param.type
+engine/access/world_marks.c	GW_MMDL	ov021/fldeff_gyoe.c	FldeffGyoeTaskWork	param.mmdl
+engine/access/world_marks.c	GW_STATE	ov021/fldeff_gyoe.c	FldeffGyoeTaskWork	state
+engine/access/world_marks.c	GW_TIMER	ov021/fldeff_gyoe.c	FldeffGyoeTaskWork	timer
+engine/access/offsets.h	BPS_FORM	ov198/b_plist_main.c	struct B_PlistSlot	form

@@ -940,6 +940,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "ureq",
+ "zbus",
  "zip 2.6.1",
 ]
 

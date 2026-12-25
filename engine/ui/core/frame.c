@@ -13,13 +13,21 @@ int eidos_ui_battle_right_free_y(void);     /* engine/ui/battle/ */
  * (host/main.c sets its few before the start), and getenv walks all of it
  * at every call, about a hundred calls a frame here.  Keyed by the name's
  * address: every call site passes a string literal. */
+static struct {
+    const char *name;
+    const char *value;
+} seen[160];
+static int n_seen;
+
+void ui_getenv_forget(void)
+{
+    bw_shared_lock();
+    n_seen = 0;
+    bw_shared_unlock();
+}
+
 const char *ui_getenv(const char *name)
 {
-    static struct {
-        const char *name;
-        const char *value;
-    } seen[160];
-    static int n_seen;
     const char *value = NULL;
     int i, found = 0;
 

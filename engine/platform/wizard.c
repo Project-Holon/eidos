@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../access/hooks.h"
 #include "font.h"
 #include "picker.h"
 #include "plat_thread.h"
@@ -911,8 +912,11 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
         draw(&z);
         present(&z);
         shot(&z);
-        if (cfg->script != NULL) {
+        if (cfg->script != NULL || ACC_ASK(acc_on)) {
             view_of(&z, &v);
+        }
+        ACC_HOOK(acc_wizard_seen, &v);
+        if (cfg->script != NULL) {
             cfg->script(cfg->user, &v);
         }
         z.frame++;
@@ -964,6 +968,57 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
     }
     free(z.fb);
     return z.result;
+}
+
+/*
+ * A test's keys (docs/test-switches.md): EIDOS_SETUP_KEYS="Right,Return,file:PATH,Escape", one every second and a
+ * half, once the step before has ended its work.  The file is the one dragged onto the window or, for the step after
+ * it, the one the dialog gives ("pick:PATH").
+ */
+static char g_test_pick[BW_SETUP_PATH_MAX];
+
+static int test_pick(void *user, char *path, size_t n)
+{
+    (void)user;
+    snprintf(path, n, "%s", g_test_pick);
+    return g_test_pick[0] != '\0' ? BW_PICK_OK : BW_PICK_CANCELLED;
+}
+
+static void test_keys(void *user, const EidosWizardView *v)
+{
+    static const char *at;
+    static char file[BW_SETUP_PATH_MAX];
+    static int frame;
+    char step[BW_SETUP_PATH_MAX];
+    const char *end;
+    SDL_Event e;
+
+    (void)user;
+    if (at == NULL) {
+        at = getenv("EIDOS_SETUP_KEYS");
+    }
+    if (*at == '\0' || v->screen == EIDOS_WIZARD_CHECKING || v->screen == EIDOS_WIZARD_WRITING || ++frame % 50 != 0) {
+        return;
+    }
+    end = strchr(at, ',');
+    snprintf(step, sizeof step, "%.*s", end != NULL ? (int)(end - at) : (int)strlen(at), at);
+    at = end != NULL ? end + 1 : at + strlen(at);
+    memset(&e, 0, sizeof e);
+    if (strncmp(step, "pick:", 5) == 0) {
+        snprintf(g_test_pick, sizeof g_test_pick, "%s", step + 5);
+        return;
+    }
+    if (strncmp(step, "file:", 5) == 0) {
+        snprintf(file, sizeof file, "%s", step + 5);
+        e.type = SDL_EVENT_DROP_FILE;
+        e.drop.data = file;
+    } else {
+        e.type = SDL_EVENT_KEY_DOWN;
+        e.key.key = strcmp(step, "Return") == 0 ? SDLK_RETURN : strcmp(step, "Escape") == 0 ? SDLK_ESCAPE
+                    : strcmp(step, "Left") == 0 ? SDLK_LEFT : strcmp(step, "Right") == 0 ? SDLK_RIGHT
+                    : strcmp(step, "O") == 0 ? SDLK_O : SDLK_TAB;
+    }
+    (void)SDL_PushEvent(&e);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1021,6 +1076,10 @@ int eidos_firstrun(const BwSetupRequest *req, char *data_dir, size_t n,
     /* no folder was named for this run: each cartridge's data in its own */
     cfg.by_cartridge = r.source != BW_SOURCE_FLAG && r.source != BW_SOURCE_ENV;
     cfg.game = req->game;
+    if (getenv("EIDOS_SETUP_KEYS") != NULL) {
+        cfg.script = test_keys;
+        cfg.pick = test_pick;
+    }
     cfg.dir_out = made_in;
     cfg.dir_len = sizeof(made_in);
     snprintf(made_in, sizeof(made_in), "%s", r.extract_dir);

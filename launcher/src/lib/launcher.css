@@ -361,3 +361,23 @@ dialog.modal .buttons {
   flex: 1;
   min-width: 0;
 }
+
+/* For a screen reader alone (lib/announce.ts, a page's hidden heading) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A heading takes the focus when its page opens (App.svelte): no ring, it
+   is no control. */
+h1[tabindex="-1"]:focus,
+h2[tabindex="-1"]:focus {
+  outline: none;
+}

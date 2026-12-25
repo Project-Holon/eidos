@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
-  import { toast } from "morphe/menu.svelte";
+  import { announce, keepFocus, stageAnnouncer, toast } from "../lib/announce";
   import { installVersion, knownRemote, listRemote, message, removeVersion, type Overview, type Remote } from "../lib/backend";
   import Icon from "../lib/Icon.svelte";
 
@@ -25,8 +25,12 @@
     }
   }
 
-  async function install(tag: string) {
+  const sayStage = stageAnnouncer();
+  let installedHead = $state<HTMLElement>();
+
+  async function install(tag: string, name: string, row: HTMLElement | null) {
     busy = tag;
+    announce(`Installing ${name}`);
     try {
       await installVersion(tag);
       toast("Installed.");
@@ -37,13 +41,16 @@
     } finally {
       busy = null;
       stage = "";
+      keepFocus(row); // the button became the word "Installed"
     }
   }
 
   async function remove(id: string) {
     try {
       await removeVersion(id);
+      announce(`eidos ${id} removed`);
       await onRefresh();
+      keepFocus(installedHead);
       await load(true);
     } catch (e) {
       toast(message(e), true);
@@ -57,7 +64,10 @@
 
   onMount(() => {
     load();
-    const stop = listen<[string, string]>("install-progress", (e) => (stage = e.payload[1]));
+    const stop = listen<[string, string]>("install-progress", (e) => {
+      stage = e.payload[1];
+      sayStage(stage);
+    });
     return () => {
       stop.then((f) => f());
     };
@@ -70,7 +80,7 @@
   </header>
 
   <div>
-    <h2 class="section-label">Installed</h2>
+    <h2 class="section-label" bind:this={installedHead}>Installed</h2>
     <ul class="rows window">
       {#if ov.localBuild}
         <li>
@@ -88,7 +98,7 @@
           </div>
           {#if i === 0}<span class="badge">Newest</span>{/if}
           <div class="actions">
-            <button class="quiet outlined danger" onclick={() => remove(id)}><Icon name="trash" size={15} />Remove</button>
+            <button class="quiet outlined danger" aria-label={`Remove eidos ${id}`} onclick={() => remove(id)}><Icon name="trash" size={15} />Remove</button>
           </div>
         </li>
       {/each}
@@ -99,7 +109,7 @@
   <div>
     <h2 class="section-label">
       Releases
-      <button class="quiet small refresh" disabled={loading} onclick={() => load(true)} title="Refresh releases">
+      <button class="quiet small refresh" disabled={loading} onclick={() => load(true)} title="Refresh releases" aria-label={loading ? "Loading releases" : "Refresh releases"}>
         <Icon name="refresh" size={14} />{loading ? "Loading" : "Refresh"}
       </button>
     </h2>
@@ -123,7 +133,9 @@
               {:else if !r.available}
                 <span class="badge">Unsupported platform</span>
               {:else}
-                <button class={r.tag === newest && busy !== r.tag ? "primary" : ""} disabled={busy !== null} onclick={() => install(r.tag)}>
+                <button class={r.tag === newest && busy !== r.tag ? "primary" : ""} disabled={busy !== null}
+                  aria-label={`${busy === r.tag ? stage || "Installing" : "Install"} ${r.name}`}
+                  onclick={(e) => install(r.tag, r.name, e.currentTarget.closest("li"))}>
                   <Icon name="download" size={15} />{busy === r.tag ? stage || "Installing" : "Install"}
                 </button>
               {/if}

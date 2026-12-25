@@ -3,6 +3,7 @@
  */
 
 #include "boot.h"
+#include "../access/hooks.h"
 
 /* ------------------------------------------------------------------ */
 /* Multiplayer: the held game                                          */
@@ -168,6 +169,7 @@ void boot_mp_hold(BootRun *run)
                 (eidos_platform_buttons_pressed(run->plat) & EIDOS_PAD_START)) {
                 (void)bw_mp_start();
             }
+            ACC_HOOK(acc_port_held);
             if (top != NULL && bottom != NULL && work != NULL) {
                 /* the code again, in case the players forgot it */
                 char code_line[64];
@@ -251,6 +253,7 @@ void boot_mp_wait_saves(BootRun *run)
         (void)eidos_platform_pump(run->plat);   /* a second close: still waits */
         snprintf(line, sizeof line, "%d of the players' saves to come",
                  bw_mp_saves_pending());
+        ACC_HOOK(acc_port_notice, line);
         if (work != NULL) {
             u8 *top = (u8 *)malloc(bytes);
             u8 *bottom = (u8 *)malloc(bytes);

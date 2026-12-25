@@ -43,6 +43,7 @@
 #include "theme.h"
 #include "dex_data.h"
 #include "bw_limits.h"
+#include "spoken.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define DEX_WEAK __attribute__((weak))
@@ -2359,6 +2360,59 @@ void ui_species_types(int species, int *t1, int *t2)
 void ui_species_form_types(int species, int form, int *t1, int *t2)
 {
     species_types(species, form, t1, t2);
+}
+
+/* What the Pokedex shows, for speech (spoken.h). */
+int dex_ui_now(DexUiNow *o)
+{
+    int gender = 0;
+    const UiThemeOps *t = ui_theme_active();
+    DexNow v;
+
+    memset(o, 0, sizeof *o);
+    if (!dex_probe(&v)) {
+        return 0;
+    }
+    o->kind = v.kind;           /* (the two enums are the same) */
+    o->save = v.save;
+    o->sel = v.sel;
+    o->idle = v.idle;
+    o->count = v.kind == DEX_LIST ? v.count : v.total;
+    o->results = v.mode == 1;
+    o->national = dex_national(&v);
+    o->species = v.kind == DEX_LIST ? (v.count > 0 ? v.ids[v.sel] : 0) : v.species;
+    o->number = v.kind == DEX_LIST ? dex_number(v.save, o->species, v.sel + 1) : v.number;
+    o->state = dex_state(&v, o->species);
+    o->page = v.page;
+    o->device = t != NULL && t->dex_screen != NULL;
+    o->area = v.area;
+    o->search = v.sw;
+    o->form = o->species > 0 ? shown_form(&v, o->species, &gender, &o->shiny) : 0;
+    if (v.kind == DEX_ENTRY && o->device) {
+        DexVar vars[DEX_VARS];
+
+        o->forms = dex_variants(&v, vars, DEX_VARS);
+        o->view = g_view;
+    }
+    return 1;
+}
+
+int dex_ui_counts(int *seen, int *own)
+{
+    DexNow v;
+    int i;
+
+    *seen = *own = 0;
+    if (!dex_probe(&v) || v.kind != DEX_LIST) {
+        return 0;
+    }
+    for (i = 0; i < v.count; i++) {
+        const int s = dex_state(&v, v.ids[i]);
+
+        *seen += s != 0;
+        *own += s == 2;
+    }
+    return 1;
 }
 
 static const EidosUiRecipe recipe_dex = { "pokedex", dex_match, dex_run, dex_reset, 0 };

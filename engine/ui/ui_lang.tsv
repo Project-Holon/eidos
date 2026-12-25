@@ -501,6 +501,25 @@ Screen arrangement.	Disposition des écrans.	Anordnung der Bildschirme.	Disposiz
 Keyboard and gamepad.	Clavier et manette.	Tastatur und Gamepad.	Tastiera e controller.	Teclado y mando.
 Relay and player name.	Relais et nom du joueur.	Relay und Spielername.	Relay e nome del giocatore.	Relay y nombre del jugador.
 # The port's Settings screen (engine/platform/settings_ui/, settings.c).
+a screen reader.	un lecteur d'écran.	Screenreader vor.	uno screen reader.	un lector de pantalla.
+for walls, doors and ledges.	pour murs, portes et rebords.	Wände, Türen und Vorsprünge.	per muri, porte e sporgenze.	para muros, puertas y desniveles.
+Hold it and press a button.	Maintenez-la et appuyez sur un bouton.	Halten und dazu einen Knopf drücken.	Tienilo premuto e premi un pulsante.	Mantenlo y pulsa un botón.
+On nothing, the left trigger does it.	Sur rien, la gâchette gauche le fait.	Ohne Belegung macht es der linke Trigger.	Senza nulla, lo fa il grilletto sinistro.	Sin nada, lo hace el gatillo izquierdo.
+Reads the game aloud through	Lit le jeu à voix haute avec	Liest das Spiel über einen	Legge il gioco ad alta voce con	Lee el juego en voz alta con
+Speech	Synthèse vocale	Sprachausgabe	Sintesi vocale	Voz
+Speech commands	Commandes vocales	Sprachbefehle	Comandi vocali	Comandos de voz
+Accessibility	Accessibilité	Barrierefreiheit	Accessibilità	Accesibilidad
+Speech for a screen reader.	Synthèse vocale pour lecteur d'écran.	Sprachausgabe für Screenreader.	Sintesi vocale per screen reader.	Voz para lector de pantalla.
+Wall and door sounds	Sons des murs et portes	Töne für Wände und Türen	Suoni di muri e porte	Sonidos de muros y puertas
+Footsteps	Bruits de pas	Schrittgeräusche	Passi	Pasos
+With a screen reader: a sound for each	Avec un lecteur d'écran: un son à chaque	Mit Screenreader: ein Geräusch je	Con uno screen reader: un suono a ogni	Con lector de pantalla: un sonido por
+step, by the ground: grass, water...	pas, selon le sol: herbe, eau...	Schritt, je nach Boden: Gras, Wasser...	passo, secondo il suolo: erba, acqua...	paso, según el suelo: hierba, agua...
+Progress bars	Barres de progression	Fortschrittsbalken	Barre di avanzamento	Barras de progreso
+With a screen reader: beeps rise	Avec un lecteur d'écran: des bips montent	Mit Screenreader: Pieptöne steigen,	Con uno screen reader: i bip salgono	Con lector de pantalla: los pitidos suben
+as saving goes on.	pendant la sauvegarde.	während gespeichert wird.	durante il salvataggio.	mientras se guarda.
+Beeps	Bips	Pieptöne	Bip	Pitidos
+Speech and beeps	Voix et bips	Sprache und Pieptöne	Voce e bip	Voz y pitidos
+With a screen reader: short tones	Avec un lecteur d'écran: sons brefs	Mit Screenreader: kurze Töne für	Con uno screen reader: suoni brevi	Con lector de pantalla: tonos breves
 Up	Haut	Oben	Su	Arriba
 Down	Bas	Unten	Giù	Abajo
 Left	Gauche	Links	Sinistra	Izquierda
@@ -705,3 +724,835 @@ co-op	coop	Koop	co-op	cooperativo
 hosting co-op, %d players	héberge en coop, %d joueurs	leitet Koop, %d Spieler	ospita co-op, %d giocatori	anfitrión cooperativo, %d jugadores
 co-op, %d players	coop, %d joueurs	Koop, %d Spieler	co-op, %d giocatori	cooperativo, %d jugadores
 co-op paused	coop en pause	Koop pausiert	co-op in pausa	cooperativo en pausa
+# [spoken] From here on: words only the speech says (engine/access/,
+# docs/accessibility.md): names of things on the map, conditions, places in a
+# list, help.  With speech off ui_tr does not know them, so a label that is
+# drawn in English and happens to be one of them stays as it was.  Translated
+# by machine: a native reader's corrections are welcome.
+ by fishing	 en pêchant	 beim Angeln	 pescando	 pescando
+ in grass or caves	 dans l'herbe ou les grottes	 im Gras oder in Höhlen	 nell'erba o nelle grotte	 en la hierba o en cuevas
+ On a mod, %s and %s: earlier or later in the load order.	 Sur un mod, %s et %s: plus tôt ou plus tard dans l'ordre de chargement.	 Auf einer Mod, %s und %s: früher oder später in der Ladereihenfolge.	 Su una mod, %s e %s: prima o dopo nell'ordine di caricamento.	 En un mod, %s y %s: antes o después en el orden de carga.
+ on water	 sur l'eau	 auf dem Wasser	 sull'acqua	 en el agua
+ or %s	 ou %s	 oder %s	 o %s	 o %s
+%d characters typed	%d caractères saisis	%d Zeichen eingegeben	%d caratteri inseriti	%d caracteres escritos
+%d feet %d inches	%d pieds %d pouces	%d Fuß %d Zoll	%d piedi %d pollici	%d pies %d pulgadas
+%d foot %d inches	%d pied %d pouces	%d Fuß %d Zoll	%d piede %d pollici	%d pie %d pulgadas
+%d free of %d	%d libres sur %d	%d frei von %d	%d liberi su %d	%d libres de %d
+%d in the Bag	%d dans le Sac	%d im Beutel	%d nella Borsa	%d en la Mochila
+%d item	%d objet	%d Item	%d strumento	%d objeto
+%d items	%d objets	%d Items	%d strumenti	%d objetos
+%d mails	%d lettres	%d Briefe	%d messaggi	%d cartas
+%d mod	%d mod	%d Mod	%d mod	%d mod
+%d mods	%d mods	%d Mods	%d mod	%d mods
+%d of %d	%d sur %d	%d von %d	%d di %d	%d de %d
+%d of %d HP	%d PV sur %d	%d von %d KP	%d PS su %d	%d PS de %d
+%d of %d PP	%d PP sur %d	%d von %d AP	%d PP su %d	%d PP de %d
+%d of 30 Pokemon	%d Pokémon sur 30	%d von 30 Pokémon	%d Pokémon su 30	%d Pokémon de 30
+%d of 8 badges	%d badges sur 8	%d von 8 Orden	%d medaglie su 8	%d medallas de 8
+%d on	%d activés	%d an	%d attive	%d activados
+%d place	%d lieu	%d Ort	%d luogo	%d lugar
+%d places	%d lieux	%d Orte	%d luoghi	%d lugares
+%d PP	%d PP	%d AP	%d PP	%d PP
+%d to %d	de %d à %d	%d bis %d	da %d a %d	de %d a %d
+%d typed	%d saisis	%d eingegeben	%d inseriti	%d escritos
+%d words found	%d mots trouvés	%d Wörter gefunden	%d parole trovate	%d palabras encontradas
+%d%% HP	%d%% des PV	%d%% KP	%d%% dei PS	%d%% de los PS
+%d%% of the way to the next level	%d%% du chemin vers le niveau suivant	%d%% bis zum nächsten Level	%d%% verso il prossimo livello	%d%% del camino al siguiente nivel
+%s %d of %d HP	%s %d PV sur %d	%s %d von %d KP	%s %d PS su %d	%s %d PS de %d
+%s %d%% HP	%s %d%% des PV	%s %d%% KP	%s %d%% dei PS	%s %d%% de los PS
+%s and %s type	types %s et %s	Typen %s und %s	tipi %s e %s	tipos %s y %s
+%s and %s: the tab before and after.	%s et %s: l'onglet précédent et suivant.	%s und %s: der Reiter davor und danach.	%s e %s: la scheda prima e dopo.	%s y %s: la pestaña anterior y la siguiente.
+%s button	bouton %s	%s-Knopf	pulsante %s	botón %s
+%s button is now %s	le bouton %s est maintenant %s	%s-Knopf ist jetzt %s	il pulsante %s ora è %s	el botón %s ahora es %s
+%s deleted	%s effacé	%s gelöscht	%s cancellato	%s borrado
+%s hits all of these:	%s touche tous ceux-ci:	%s trifft alle diese:	%s colpisce tutti questi:	%s golpea a todos estos:
+%s installed	%s installé	%s installiert	%s installata	%s instalado
+%s is also a key of the speech, and does both	%s est aussi une touche de la voix et fait les deux	%s ist auch eine Taste der Sprachausgabe und tut beides	%s è anche un tasto della voce e fa entrambe le cose	%s es también una tecla de la voz y hace las dos cosas
+%s is now %s	%s est maintenant %s	%s ist jetzt %s	%s ora è %s	%s ahora es %s
+%s is off	%s est désactivé	%s ist aus	%s non è attivo	%s está desactivado
+%s is on	%s est activé	%s ist an	%s è attivo	%s está activado
+%s is put back.	%s est remis à sa place.	%s ist wieder an seinem Platz.	%s è di nuovo al suo posto.	%s vuelve a su sitio.
+%s joined	%s a rejoint la partie	%s ist beigetreten	%s si è unito	%s se ha unido
+%s left	%s est parti	%s ist gegangen	%s è uscito	%s se ha ido
+%s pocket	poche %s	Tasche %s	tasca %s	bolsillo %s
+%s tab	onglet %s	Reiter %s	scheda %s	pestaña %s
+%s type	type %s	Typ %s	tipo %s	tipo %s
+%s, %d of %d found	%s, %d sur %d trouvés	%s, %d von %d gefunden	%s, %d di %d trovati	%s, %d de %d encontrados
+%s, %s, %d of %d PP	%s, %s, %d PP sur %d	%s, %s, %d von %d AP	%s, %s, %d PP su %d	%s, %s, %d PP de %d
+%s, in reach	%s, accessible	%s, erreichbar	%s, raggiungibile	%s, al alcance
+%s, inside	%s, intérieur	%s, innen	%s, interno	%s, interior
+%s, not in reach yet	%s, pas encore accessible	%s, noch nicht erreichbar	%s, non ancora raggiungibile	%s, aún no al alcance
+%s, outside	%s, extérieur	%s, außen	%s, esterno	%s, exterior
+%s, then %s	%s, puis %s	%s, dann %s	%s, poi %s	%s y luego %s
+A bite!	Ça mord !	Ein Biss!	Ha abboccato!	¡Ha picado!
+a ball	une boule	eine Kugel	una sfera	una bola
+A drawing board. Drawing needs a mouse or a touch screen.	Une planche à dessin. Dessiner demande une souris ou un écran tactile.	Ein Zeichenbrett. Zum Zeichnen braucht es eine Maus oder einen Touchscreen.	Una lavagna da disegno. Per disegnare serve un mouse o uno schermo tattile.	Un tablero de dibujo. Para dibujar hace falta un ratón o una pantalla táctil.
+A file in the saves folder holds no save that can be read. It was moved to the folder unreadable, beside the saves.	Un fichier du dossier des sauvegardes ne contient aucune sauvegarde lisible. Il a été déplacé dans le dossier unreadable, à côté des sauvegardes.	Eine Datei im Ordner der Spielstände enthält keinen lesbaren Spielstand. Sie wurde in den Ordner unreadable neben den Spielständen verschoben.	Un file nella cartella dei salvataggi non contiene un salvataggio leggibile. È stato spostato nella cartella unreadable, accanto ai salvataggi.	Un archivo de la carpeta de partidas no contiene ninguna partida legible. Se ha movido a la carpeta unreadable, junto a las partidas.
+a mod's Tracker	le Tracker d'un mod	der Tracker eines Mods	il Tracker di una mod	el Tracker de un mod
+A new season: %s	Nouvelle saison: %s	Neue Jahreszeit: %s	Nuova stagione: %s	Nueva estación: %s
+A screen without words.	Un écran sans texte.	Ein Bildschirm ohne Text.	Una schermata senza testo.	Una pantalla sin texto.
+A trade. You give %s. You get %s.	Un échange. Vous donnez %s. Vous recevez %s.	Ein Tausch. Du gibst %s. Du bekommst %s.	Uno scambio. Dai %s. Ricevi %s.	Un intercambio. Das %s. Recibes %s.
+ability %s	talent %s	Fähigkeit %s	abilità %s	habilidad %s
+accuracy %d	précision %d	Genauigkeit %d	precisione %d	precisión %d
+after %s	après %s	nach %s	dopo %s	después de %s
+ahead	devant	voraus	davanti	delante
+All props	Tous les accessoires	Alle Accessoires	Tutti gli accessori	Todos los accesorios
+and sign	et commercial	Und-Zeichen	e commerciale	signo et
+apostrophe	apostrophe	Apostroph	apostrofo	apóstrofo
+Archipelago	Archipelago	Archipelago	Archipelago	Archipelago
+arms, no legs	des bras, pas de jambes	Arme, keine Beine	braccia, niente gambe	brazos, sin piernas
+Arrived	Arrivé	Angekommen	Arrivato	Has llegado
+arrow curving down	flèche courbée vers le bas	nach unten gebogener Pfeil	freccia curva verso il basso	flecha curvada hacia abajo
+arrow curving up	flèche courbée vers le haut	nach oben gebogener Pfeil	freccia curva verso l'alto	flecha curvada hacia arriba
+asleep	endormi	schläft	addormentato	dormido
+at sign	arobase	At-Zeichen	chiocciola	arroba
+at the end	à la fin	am Ende	alla fine	al final
+Available tab	onglet Disponibles	Reiter Verfügbar	scheda Disponibili	pestaña Disponibles
+Back to the room	Retour à la salle	Zurück in den Raum	Ritorno alla sala	Vuelta a la sala
+Back to the title screen? Unsaved progress is lost. Do that again for yes.	Retour à l'écran titre? La progression non sauvegardée sera perdue. Refaites-le pour oui.	Zurück zum Titelbildschirm? Nicht gespeicherter Fortschritt geht verloren. Noch einmal dasselbe für Ja.	Tornare allo schermo del titolo? I progressi non salvati andranno persi. Rifallo per sì.	¿Volver a la pantalla del título? Se perderá lo no guardado. Hazlo otra vez para sí.
+backquote	accent grave	Gravis	accento grave	acento grave
+backslash	barre oblique inverse	Rückstrich	barra rovesciata	barra invertida
+badly poisoned	gravement empoisonné	schwer vergiftet	iperavvelenato	gravemente envenenado
+Bag	Sac	Beutel	Borsa	Mochila
+baker	boulanger	Bäcker	fornaio	panadero
+ball %d of 3	Ball %d sur 3	Ball %d von 3	Ball %d di 3	Ball %d de 3
+banner	bannière	Banner	striscione	estandarte
+baseball player	joueur de baseball	Baseballspieler	giocatore di baseball	jugador de béisbol
+Battle Box %d	Boîte de Combat %d	Kampfbox %d	Box Lotta %d	Caja de Combate %d
+before %s	avant %s	vor %s	prima di %s	antes de %s
+blank	vide	leer	vuoto	vacío
+blizzard	blizzard	Schneesturm	bufera di neve	ventisca
+bookshelf	bibliothèque	Bücherregal	libreria	estantería
+boulder	rocher	Felsbrocken	masso	roca
+box menu	menu de la boîte	Boxmenü	menu del box	menú de la caja
+Boy	Garçon	Junge	Ragazzo	Chico
+boy	garçon	Junge	ragazzo	chico
+building	bâtiment	Gebäude	edificio	edificio
+burned	brûlé	verbrannt	scottato	quemado
+button	bouton	Knopf	pulsante	botón
+by water	près de l'eau	am Wasser	vicino all'acqua	junto al agua
+Cancelled	Annulé	Abgebrochen	Annullato	Cancelado
+cannot be used now	inutilisable pour le moment	jetzt nicht einsetzbar	ora non utilizzabile	ahora no se puede usar
+caret	accent circonflexe	Zirkumflex	accento circonflesso	acento circunflejo
+caught	capturé	gefangen	catturato	atrapado
+caught before	déjà capturé	schon gefangen	già catturato	ya atrapado
+cave floor	sol de grotte	Höhlenboden	suolo della grotta	suelo de cueva
+center	centre	Mitte	centro	centro
+certificate	certificat	Urkunde	attestato	certificado
+Changes reverted	Changements annulés	Änderungen verworfen	Modifiche annullate	Cambios deshechos
+Chat closed	Discussion fermée	Chat geschlossen	Chat chiusa	Chat cerrado
+choose a move to forget	choisissez une capacité à oublier	wähle eine Attacke zum Vergessen	scegli una mossa da dimenticare	elige un movimiento para olvidar
+choose an item	choisissez un objet	wähle ein Item	scegli uno strumento	elige un objeto
+choose an item to hold	choisissez un objet à tenir	wähle ein Item zum Tragen	scegli uno strumento da tenere	elige un objeto para llevar
+choose an item to sell	choisissez un objet à vendre	wähle ein Item zum Verkaufen	scegli uno strumento da vendere	elige un objeto para vender
+chosen	choisi	gewählt	scelto	elegido
+circle	cercle	Kreis	cerchio	círculo
+clear weather	temps clair	klares Wetter	tempo sereno	tiempo despejado
+clerk	vendeur	Verkäufer	commesso	dependiente
+closing quote	guillemet fermant	schließendes Anführungszeichen	virgolette chiuse	comilla de cierre
+closing word	mot de la fin	Schlusswort	parola finale	palabra final
+cloud	nuage	Wolke	nuvola	nube
+clown	clown	Clown	clown	payaso
+club	trèfle	Kreuz	fiori	trébol
+colon	deux-points	Doppelpunkt	due punti	dos puntos
+comma	virgule	Komma	virgola	coma
+Command keys off	Touches de commande désactivées	Befehlstasten aus	Tasti di comando disattivati	Teclas de comando desactivadas
+Command keys on	Touches de commande activées	Befehlstasten an	Tasti di comando attivati	Teclas de comando activadas
+Connections	Passages	Verbindungen	Collegamenti	Conexiones
+counter	comptoir	Theke	bancone	mostrador
+cyclist	cycliste	Radfahrer	ciclista	ciclista
+D-pad down	croix bas	Steuerkreuz unten	croce giù	cruceta abajo
+D-pad left	croix gauche	Steuerkreuz links	croce sinistra	cruceta izquierda
+D-pad right	croix droite	Steuerkreuz rechts	croce destra	cruceta derecha
+D-pad up	croix haut	Steuerkreuz oben	croce su	cruceta arriba
+Dark grass	Herbe sombre	Dunkles Gras	Erba scura	Hierba oscura
+dark grass	herbe sombre	dunkles Gras	erba scura	hierba oscura
+dash	tiret	Strich	trattino	guion
+Defaults restored	Réglages par défaut rétablis	Standardwerte wiederhergestellt	Valori predefiniti ripristinati	Valores predeterminados restaurados
+Delete: on nothing	Suppr: sur aucun	Entf: auf nichts	Canc: su nessuno	Suprimir: en ninguno
+diamond	carreau	Karo	quadri	diamante
+diamond dust	poussière de diamant	Diamantstaub	polvere di diamanti	polvo de diamantes
+Directions off	Guidage arrêté	Wegbeschreibung aus	Indicazioni disattivate	Indicaciones desactivadas
+directions to it, and again to stop	le chemin pour y aller, et encore pour arrêter	der Weg dorthin, noch einmal zum Beenden	le indicazioni, e di nuovo per fermarle	cómo llegar, y otra vez para parar
+dollar	dollar	Dollar	dollaro	dólar
+door	porte	Tür	porta	puerta
+Doors	Portes	Türen	Porte	Puertas
+dot	point	Punkt	punto	punto
+double circle	double cercle	Doppelkreis	doppio cerchio	círculo doble
+down	bas	unten	giù	abajo
+down and left	bas et gauche	unten und links	giù e a sinistra	abajo y a la izquierda
+down and right	bas et droite	unten und rechts	giù e a destra	abajo y a la derecha
+Downloading %s	Téléchargement de %s	%s wird heruntergeladen	Download di %s	Descargando %s
+Dress-up	Habillage	Verkleiden	Travestimento	Disfraces
+dust cloud	nuage de poussière	Staubwolke	nuvola di polvere	nube de polvo
+elevator panel	panneau d'ascenseur	Aufzugtafel	pannello dell'ascensore	panel del ascensor
+ellipsis	points de suspension	Auslassungspunkte	puntini di sospensione	puntos suspensivos
+empty	vide	leer	vuoto	vacío
+end	fin	Ende	fine	fin
+equals	égal	Gleichheitszeichen	uguale	igual
+erase a letter	effacer une lettre	einen Buchstaben löschen	cancella una lettera	borrar una letra
+Escape: cancel	Échap: annuler	Escape: abbrechen	Esc: annulla	Escape: cancelar
+EV, IV	EV, IV	EV, IV	EV, IV	EV, IV
+Everything	Tout	Alles	Tutto	Todo
+exclamation mark	point d'exclamation	Ausrufezeichen	punto esclamativo	signo de exclamación
+exit	sortie	Ausgang	uscita	salida
+F8 for help	F8 pour l'aide	F8 für Hilfe	F8 per l'aiuto	F8 para la ayuda
+F9: game speed, multiplayer and mod status. F10: a mod's Tracker.	F9: vitesse du jeu, multijoueur et état des mods. F10: le Tracker d'un mod.	F9: Spieltempo, Mehrspieler und Mod-Status. F10: der Tracker einer Mod.	F9: velocità di gioco, multigiocatore e stato delle mod. F10: il Tracker di una mod.	F9: velocidad del juego, multijugador y estado de los mods. F10: el Tracker de un mod.
+face	tournez-vous vers	dreh dich nach	girati verso	mira hacia
+facing	face vers	Blick nach	rivolto verso	mirando hacia
+fainted	K.O.	besiegt	esausto	debilitado
+farther in	plus loin à l'intérieur	weiter hinein	più all'interno	más adentro
+Fast forward, %d times	Avance rapide, %d fois	Vorspulen, %d-fach	Avanti veloce, %d volte	Avance rápido, %d veces
+Fast forward, maximum speed	Avance rapide, vitesse maximale	Vorspulen, höchstes Tempo	Avanti veloce, velocità massima	Avance rápido, velocidad máxima
+female	femelle	weiblich	femmina	hembra
+female sign	signe femelle	Zeichen weiblich	simbolo femmina	signo de hembra
+first	en premier	an erster Stelle	per primo	primero
+flying shadow	ombre volante	fliegender Schatten	ombra in volo	sombra voladora
+Foe %s	%s ennemi	Gegner %s	%s nemico	%s rival
+Foe's team: %d of %d can battle	Équipe adverse: %d sur %d peuvent combattre	Gegnerisches Team: %d von %d können kämpfen	Squadra nemica: %d su %d possono lottare	Equipo rival: %d de %d pueden combatir
+fog	brouillard	Nebel	nebbia	niebla
+football player	footballeur	Footballspieler	giocatore di football	jugador de fútbol americano
+for %s	pour %s	für %s	per %s	para %s
+for the %s	pour: %s	für: %s	per: %s	para: %s
+Forget %s?	Oublier %s?	%s vergessen?	Dimenticare %s?	¿Olvidar %s?
+form %d of %d	forme %d sur %d	Form %d von %d	forma %d di %d	forma %d de %d
+four legs	quatre pattes	vier Beine	quattro zampe	cuatro patas
+free	libre	frei	libero	libre
+from %s	de %s	von %s	da %s	de %s
+frowning face	visage triste	trauriges Gesicht	faccina triste	cara triste
+frozen	gelé	gefroren	congelato	congelado
+G chooses a part of the C-Gear first.	Choisissez d'abord une partie du C-Gear avec G.	Wähle zuerst mit G einen Teil des C-Gear.	Prima scegli una parte del C-Gear con G.	Primero elige con G una parte del C-Gear.
+G: the C-Gear's parts, Shift G back, Control G opens one. N: the news board of a gate.	G: les parties du C-Gear, Maj G en arrière, Contrôle G en ouvre une. N: le panneau d'informations d'une porte.	G: die Teile des C-Gear, Umschalt G zurück, Strg G öffnet einen. N: die Anzeigetafel eines Durchgangs.	G: le parti del C-Gear, Maiusc G indietro, Ctrl G ne apre una. N: il tabellone di un varco.	G: las partes del C-Gear, Mayús G atrás, Control G abre una. N: el tablero de noticias de un control.
+game speed, multiplayer and mod status	vitesse du jeu, multijoueur et état des mods	Spieltempo, Mehrspieler und Stand der Mods	velocità del gioco, multigiocatore e stato delle mod	velocidad del juego, multijugador y estado de los mods
+gift box	boîte cadeau	Geschenkbox	pacco regalo	caja de regalo
+Girl	Fille	Mädchen	Ragazza	Chica
+girl	fille	Mädchen	ragazza	chica
+globe	globe	Globus	mappamondo	globo terráqueo
+Go through this first:	Passez d'abord par ici:	Geh zuerst hier durch:	Prima passa di qui:	Primero pasa por aquí:
+Go to box	Aller à la boîte	Gehe zu Box	Vai al box	Ir a la caja
+greater than	supérieur à	größer als	maggiore di	mayor que
+Ground	Sol	Boden	Terreno	Suelo
+guitarist	guitariste	Gitarrist	chitarrista	guitarrista
+Gym	Arène	Arena	Palestra	Gimnasio
+gym statue	statue d'Arène	Arenastatue	statua della Palestra	estatua del Gimnasio
+heart	cœur	Herz	cuore	corazón
+heavy rain	forte pluie	starker Regen	pioggia forte	lluvia fuerte
+height %s	taille %s	Größe %s	altezza %s	altura %s
+here	ici	hier	qui	aquí
+Hidden	Masqué	Verborgen	Nascosto	Oculto
+hiker	randonneur	Wanderer	escursionista	montañero
+hiker with a red hat	randonneur au chapeau rouge	Wanderer mit rotem Hut	escursionista con cappello rosso	montañero con sombrero rojo
+hold %s and press %s	maintenez %s et appuyez sur %s	%s halten und %s drücken	tieni premuto %s e premi %s	mantén %s y pulsa %s
+Hold %s, and press:	Maintenez %s et appuyez sur:	%s halten und dazu drücken:	Tieni premuto %s e premi:	Mantén %s y pulsa:
+holding %s	tient %s	trägt %s	tiene %s	lleva %s
+holds %s	tient %s	trägt %s	tiene %s	lleva %s
+hollow diamond	losange vide	leere Raute	rombo vuoto	rombo vacío
+house	maison	Haus	casa	casa
+How others see you	Comment les autres vous voient	Wie andere dich sehen	Come ti vedono gli altri	Cómo te ven los demás
+ice	glace	Eis	ghiaccio	hielo
+In a battle: H: your side's HP and condition. Shift H: the foe's side.	En combat: H: les PV et l'état de votre côté. Maj H: le côté adverse.	Im Kampf: H: KP und Zustand deiner Seite. Umschalt H: die Seite des Gegners.	In lotta: H: PS e stato della tua parte. Maiusc H: la parte del nemico.	En combate: H: los PS y el estado de tu lado. Mayús H: el lado del rival.
+in front	devant	vorne	davanti	delante
+In this menu, {SELECT}: style.	Dans ce menu, {SELECT}: style.	In diesem Menü, {SELECT}: Stil.	In questo menu, {SELECT}: stile.	En este menú, {SELECT}: estilo.
+in use	utilisé	in Gebrauch	in uso	en uso
+Installed tab	onglet Installés	Reiter Installiert	scheda Installate	pestaña Instalados
+in the hole	dans le trou	im Loch	nel buco	en el agujero
+is in the way	bloque le passage	ist im Weg	blocca la strada	bloquea el paso
+It is too far away	C'est trop loin	Es ist zu weit weg	È troppo lontano	Está demasiado lejos
+item	objet	Item	strumento	objeto
+Items: %s	Objets: %s	Items: %s	Strumenti: %s	Objetos: %s
+Join code: %s	Code pour rejoindre: %s	Beitrittscode: %s	Codice di accesso: %s	Código para unirse: %s
+Join with the code on the clipboard	Rejoindre avec le code du presse-papiers	Mit dem Code aus der Zwischenablage beitreten	Unisciti con il codice negli appunti	Unirse con el código del portapapeles
+Left out.	Laissé de côté.	Ausgelassen.	Saltato.	Omitido.
+left stick down	stick gauche vers le bas	linker Stick nach unten	levetta sinistra in basso	stick izquierdo abajo
+left stick left	stick gauche vers la gauche	linker Stick nach links	levetta sinistra a sinistra	stick izquierdo a la izquierda
+left stick right	stick gauche vers la droite	linker Stick nach rechts	levetta sinistra a destra	stick izquierdo a la derecha
+left stick up	stick gauche vers le haut	linker Stick nach oben	levetta sinistra in alto	stick izquierdo arriba
+mossy mound	butte moussue	moosbedeckter Hügel	monticello muschioso	montículo con musgo
+Moves	Capacités	Attacken	Mosse	Movimientos
+purple block with writing	bloc violet avec une inscription	lila Block mit Schrift	blocco viola con una scritta	bloque morado con escritura
+Story	Histoire	Geschichte	Storia	Historia
+story event	événement de l'histoire	Storyereignis	evento della storia	evento de la historia
+way up	passage vers le haut	Weg nach oben	via verso l'alto	camino hacia arriba
+take the way up	prenez le passage vers le haut	den Weg nach oben nehmen	prendi la via verso l'alto	toma el camino hacia arriba
+slope, you slide down	pente, vous glissez vers le bas	Abhang, du rutschst hinunter	pendio, scivoli giù	pendiente, te deslizas hacia abajo
+waterfall	cascade	Wasserfall	cascata	cascada
+not in this season	pas en cette saison	nicht in dieser Jahreszeit	non in questa stagione	no en esta estación
+heap of earth	tas de terre	Erdhaufen	mucchio di terra	montón de tierra
+walks about here, wait	se promène ici, attendez	läuft hier herum, warten	cammina qui intorno, aspetta	pasea por aquí, espera
+keeps moving	n'arrête pas de bouger	bewegt sich ständig	continua a muoversi	no deja de moverse
+key %s	touche %s	Taste %s	tasto %s	tecla %s
+key %s, or %s	touche %s, ou %s	Taste %s oder %s	tasto %s, o %s	tecla %s, o %s
+large	grand	groß	grande	grande
+large patch	grande zone	große Fläche	zona grande	zona grande
+large skeleton	grand squelette	großes Skelett	grande scheletro	esqueleto grande
+laughing face	visage qui rit	lachendes Gesicht	faccina che ride	cara que ríe
+ledge	rebord	Vorsprung	sporgenza	desnivel
+left	gauche	links	sinistra	izquierda
+left brace	accolade ouvrante	geschweifte Klammer auf	parentesi graffa aperta	llave de apertura
+left bracket	crochet ouvrant	eckige Klammer auf	parentesi quadra aperta	corchete de apertura
+left parenthesis	parenthèse ouvrante	Klammer auf	parentesi aperta	paréntesis de apertura
+left shoulder button	bouton d'épaule gauche	linker Schulterknopf	pulsante dorsale sinistro	botón superior izquierdo
+left stick click	clic du stick gauche	linker Stick gedrückt	clic della levetta sinistra	clic de la palanca izquierda
+left trigger	gâchette gauche	linker Trigger	grilletto sinistro	gatillo izquierdo
+legs, no arms	des jambes, pas de bras	Beine, keine Arme	gambe, niente braccia	piernas, sin brazos
+less than	inférieur à	kleiner als	minore di	menor que
+level %d	niveau %d	Level %d	livello %d	nivel %d
+like a fish	comme un poisson	wie ein Fisch	come un pesce	como un pez
+like a snake	comme un serpent	wie eine Schlange	come un serpente	como una serpiente
+little boy	petit garçon	kleiner Junge	bambino	niño
+little girl	petite fille	kleines Mädchen	bambina	niña
+Lobby	Salon	Lobby	Lobby	Sala de espera
+Mail	Lettre	Brief	Messaggio	Carta
+Main menu	Menu principal	Hauptmenü	Menu principale	Menú principal
+male	mâle	männlich	maschio	macho
+male sign	signe mâle	Zeichen männlich	simbolo maschio	signo de macho
+man	homme	Mann	uomo	hombre
+man in a suit	homme en costume	Mann im Anzug	uomo in giacca e cravatta	hombre con traje
+many legs	beaucoup de pattes	viele Beine	molte zampe	muchas patas
+Map tab	onglet Carte	Reiter Karte	scheda Mappa	pestaña Mapa
+marked %s	marqué %s	markiert mit %s	segnato con %s	marcado con %s
+marsh	marais	Sumpf	palude	pantano
+martial artist	karatéka	Kampfsportler	esperto di arti marziali	artista marcial
+medium	moyen	mittel	medio	mediano
+medium patch	zone moyenne	mittlere Fläche	zona media	zona mediana
+middle dot	point médian	Mittelpunkt	punto centrale	punto medio
+Mods reloaded, %d mods	Mods rechargés, %d mods	Mods neu geladen, %d Mods	Mod ricaricate, %d mod	Mods recargados, %d mods
+Money %s	Argent %s	Geld %s	Soldi %s	Dinero %s
+money %s	argent %s	Geld %s	soldi %s	dinero %s
+moved to %d of %d	déplacé en %d sur %d	verschoben auf %d von %d	spostato a %d di %d	movido a %d de %d
+moves %s	capacités %s	Attacken %s	mosse %s	movimientos %s
+Moving %s	Déplacement de %s	%s wird verschoben	Sposti %s	Moviendo %s
+music note	note de musique	Musiknote	nota musicale	nota musical
+nature %s	nature %s	Wesen %s	natura %s	naturaleza %s
+new	nouveau	neu	nuovo	nuevo
+new code each time	nouveau code à chaque fois	jedes Mal ein neuer Code	nuovo codice ogni volta	código nuevo cada vez
+New in the Pokédex: %s	Nouveau dans le Pokédex: %s	Neu im Pokédex: %s	Nuovo nel Pokédex: %s	Nuevo en la Pokédex: %s
+New move	Nouvelle capacité	Neue Attacke	Nuova mossa	Movimiento nuevo
+new move	nouvelle capacité	neue Attacke	nuova mossa	movimiento nuevo
+news board	panneau d'informations	Nachrichtentafel	pannello delle notizie	panel de noticias
+News board. N reads it.	Panneau d'informations. N le lit.	Anzeigetafel. N liest sie vor.	Tabellone. N lo legge.	Tablero de noticias. N lo lee.
+News board: %s.	Panneau d'informations: %s.	Nachrichtentafel: %s.	Tabellone delle notizie: %s.	Panel de noticias: %s.
+Next box	Boîte suivante	Nächste Box	Box successivo	Caja siguiente
+Next page	Page suivante	Nächste Seite	Pagina successiva	Página siguiente
+Next Pokémon	Pokémon suivant	Nächstes Pokémon	Pokémon successivo	Pokémon siguiente
+no arms and no legs	ni bras ni jambes	weder Arme noch Beine	né braccia né gambe	sin brazos ni piernas
+no badges	aucun badge	keine Orden	nessuna medaglia	sin medallas
+No directions in this place	Pas de guidage dans ce lieu	Keine Wegbeschreibung an diesem Ort	Nessuna indicazione in questo luogo	Sin indicaciones en este lugar
+no flight here	pas de vol vers ici	kein Flug hierher	non puoi volare qui	no se puede volar aquí
+no item	pas d'objet	kein Item	nessuno strumento	sin objeto
+no longer registered	n'est plus enregistré	nicht mehr registriert	non più registrato	ya no está registrado
+no more room	plus de place	kein Platz mehr	non c'è più spazio	no queda sitio
+No news board here.	Pas de panneau d'informations ici.	Hier ist keine Anzeigetafel.	Qui non c'è un tabellone.	Aquí no hay tablero de noticias.
+no PP left	plus de PP	keine AP mehr	PP esauriti	sin PP
+no props	aucun accessoire	keine Accessoires	nessun accessorio	sin accesorios
+No tracker in this game	Pas de Tracker dans cette partie	Kein Tracker in diesem Spiel	Nessun Tracker in questa partita	No hay Tracker en esta partida
+no way around the wild Pokémon, a battle would end it	impossible d'éviter les Pokémon sauvages, un combat y mettrait fin	kein Weg an den wilden Pokémon vorbei, ein Kampf würde es beenden	impossibile evitare i Pokémon selvatici, una lotta lo farebbe sparire	no se puede evitar a los Pokémon salvajes, un combate lo terminaría
+No way there	Aucun chemin	Kein Weg dorthin	Nessuna strada	No hay camino
+no words to fill in	aucun mot à choisir	keine Wörter einzusetzen	nessuna parola da scegliere	ninguna palabra que elegir
+none	aucun	nichts	nessuno	ninguno
+Normal speed	Vitesse normale	Normales Tempo	Velocità normale	Velocidad normal
+not available	non disponible	nicht verfügbar	non disponibile	no disponible
+Not possible now	Impossible pour le moment	Jetzt nicht möglich	Ora non è possibile	Ahora no es posible
+not seen	pas vu	nicht gesehen	non visto	no visto
+Nothing here	Rien ici	Hier ist nichts	Qui non c'è niente	Aquí no hay nada
+Now %s	Maintenant %s	Jetzt %s	Ora %s	Ahora %s
+number	numéro	Nummer	numero	número
+number sign	dièse	Raute	cancelletto	almohadilla
+nurse	infirmière	Krankenschwester	infermiera	enfermera
+Obstacles	Obstacles	Hindernisse	Ostacoli	Obstáculos
+off	désactivé	aus	disattivato	desactivado
+Off the ice	Hors de la glace	Vom Eis herunter	Fuori dal ghiaccio	Fuera del hielo
+old man	vieil homme	alter Mann	anziano	anciano
+old woman	vieille dame	alte Frau	anziana	anciana
+on	activé	an	attivato	activado
+On ice	Sur la glace	Auf Eis	Sul ghiaccio	Sobre hielo
+On land	Sur la terre ferme	An Land	Sulla terraferma	En tierra
+on the gamepad hold %s and press %s	à la manette, maintenez %s et appuyez sur %s	auf dem Gamepad %s halten und %s drücken	sul gamepad tieni premuto %s e premi %s	en el mando mantén %s y pulsa %s
+On the gamepad, hold %s and press %s for its commands.	À la manette, maintenez %s et appuyez sur %s pour ses commandes.	Auf dem Gamepad %s halten und %s drücken für seine Befehle.	Sul gamepad, tieni premuto %s e premi %s per i suoi comandi.	En el mando, mantén %s y pulsa %s para sus comandos.
+On the map: J and L, previous and next thing. Shift J and Shift L, the kind of thing. K, directions to it, K again to stop. Shift K, walk there, any key stops it. P, where you are.	Sur la carte: J et L, élément précédent et suivant. Maj J et Maj L, le genre d'élément. K, le chemin pour y aller, encore K pour arrêter. Maj K, y marcher, une touche quelconque arrête. P, où vous êtes.	Auf der Karte: J und L, voriges und nächstes Ding. Umschalt J und Umschalt L, die Art. K, der Weg dorthin, noch einmal K zum Beenden. Umschalt K, dorthin laufen, jede Taste hält an. P, wo du bist.	Sulla mappa: J e L, elemento precedente e successivo. Maiusc J e Maiusc L, il tipo. K, la strada per arrivarci, di nuovo K per smettere. Maiusc K, vai lì a piedi, un tasto qualsiasi ferma. P, dove sei.	En el mapa: J y L, elemento anterior y siguiente. Mayús J y Mayús L, el tipo. K, el camino hasta él, otra vez K para parar. Mayús K, caminar hasta allí, cualquier tecla lo para. P, dónde estás.
+On the water	Sur l'eau	Auf dem Wasser	Sull'acqua	En el agua
+one pair of wings	une paire d'ailes	ein Flügelpaar	un paio d'ali	un par de alas
+open floor	sol dégagé	offener Boden	pavimento libero	suelo despejado
+open now	ouvert maintenant	jetzt offen	aperto ora	abierto ahora
+Opening movie	Film d'introduction	Eröffnungsfilm	Filmato iniziale	Vídeo inicial
+opening quote	guillemet ouvrant	öffnendes Anführungszeichen	virgolette aperte	comilla de apertura
+opening single quote	guillemet simple ouvrant	öffnendes einfaches Anführungszeichen	virgoletta singola aperta	comilla simple de apertura
+opens the C-Gear's part	ouvre la partie du C-Gear	öffnet den Teil des C-Gears	apre la parte del C-Gear	abre la parte del C-Gear
+Out of the grass	Hors de l'herbe	Aus dem Gras heraus	Fuori dall'erba	Fuera de la hierba
+out of this place, which ends it	hors de ce lieu, ce qui y met fin	aus diesem Ort heraus, was es beendet	fuori da questo luogo, e sparisce	fuera de este lugar, lo que lo termina
+over the ledge	par-dessus le rebord	über den Vorsprung	oltre la sporgenza	por el desnivel
+pad %s	manette %s	Controller %s	controller %s	mando %s
+page %d of %d	page %d sur %d	Seite %d von %d	pagina %d di %d	página %d de %d
+page %s	page %s	Seite %s	pagina %s	página %s
+paralyzed	paralysé	paralysiert	paralizzato	paralizado
+Party	Équipe	Team	Squadra	Equipo
+party %d	équipe %d	Team %d	squadra %d	equipo %d
+passage	passage	Durchgang	passaggio	pasadizo
+past a trainer	devant un Dresseur	an einem Trainer vorbei	davanti a un Allenatore	pasando ante un Entrenador
+PC	PC	PC	PC	PC
+PC: {A} picks up and puts down, {X} the menu, {Y} the summary, {L} and {R} the boxes, {SELECT} the box list.	PC: {A} prend et pose, {X} le menu, {Y} le résumé, {L} et {R} les boîtes, {SELECT} la liste des boîtes.	PC: {A} nimmt und legt ab, {X} das Menü, {Y} der Bericht, {L} und {R} die Boxen, {SELECT} die Boxenliste.	PC: {A} prende e posa, {X} il menu, {Y} le info, {L} e {R} i box, {SELECT} l'elenco dei box.	PC: {A} coge y deja, {X} el menú, {Y} los datos, {L} y {R} las cajas, {SELECT} la lista de cajas.
+People	Personnes	Leute	Persone	Personas
+percent	pour cent	Prozent	percento	por ciento
+period	point	Punkt	punto	punto
+Period: the next line.	Point: la ligne suivante.	Punkt: die nächste Zeile.	Punto: la riga seguente.	Punto: la línea siguiente.
+person	personne	Person	persona	persona
+physical	physique	physisch	fisica	físico
+pier	jetée	Pier	molo	muelle
+plaza	place	Platz	piazza	plaza
+plus	plus	Plus	più	más
+poisoned	empoisonné	vergiftet	avvelenato	envenenado
+Pokedex: {LEFT} and {RIGHT} turn the entry's pages, {L} and {R} the season of the area page.	Pokédex: {LEFT} et {RIGHT} tournent les pages de la fiche, {L} et {R} la saison de la page des zones.	Pokédex: {LEFT} und {RIGHT} blättern im Eintrag, {L} und {R} wechseln die Jahreszeit auf der Gebietsseite.	Pokédex: {LEFT} e {RIGHT} sfogliano la scheda, {L} e {R} la stagione della pagina delle zone.	Pokédex: {LEFT} y {RIGHT} pasan las páginas de la ficha, {L} y {R} la estación de la página de zonas.
+policeman	policier	Polizist	poliziotto	policía
+power %d	puissance %d	Stärke %d	potenza %d	potencia %d
+Press each control as it is asked for. For one it does not have, wait.	Appuyez sur chaque commande demandée. Si elle n'existe pas, attendez.	Drücke jedes Element, wenn danach gefragt wird. Wenn es fehlt, warte.	Premi ogni comando quando viene chiesto. Se non c'è, aspetta.	Pulsa cada control cuando se pida. Si no lo tiene, espera.
+press {A}	appuyez sur {A}	drücke {A}	premi {A}	pulsa {A}
+Press {A} to open the gift box.	Appuyez sur {A} pour ouvrir la boîte cadeau.	Drücke {A}, um die Geschenkbox zu öffnen.	Premi {A} per aprire il pacco regalo.	Pulsa {A} para abrir la caja de regalo.
+Pressed	Appuyé	Gedrückt	Premuto	Pulsado
+Previous box	Boîte précédente	Vorige Box	Box precedente	Caja anterior
+Previous page	Page précédente	Vorige Seite	Pagina precedente	Página anterior
+Previous Pokémon	Pokémon précédent	Voriges Pokémon	Pokémon precedente	Pokémon anterior
+question mark	point d'interrogation	Fragezeichen	punto interrogativo	signo de interrogación
+quote	guillemet	Anführungszeichen	virgolette	comillas
+rain	pluie	Regen	pioggia	lluvia
+Ready to start	Prêt à commencer	Bereit zum Start	Pronto a iniziare	Listo para empezar
+receptionist	réceptionniste	Empfangsdame	receptionist	recepcionista
+registered	enregistré	registriert	registrato	registrado
+Registered items	Objets enregistrés	Registrierte Items	Strumenti registrati	Objetos registrados
+Remember a move	Se rappeler une capacité	An eine Attacke erinnern	Ricorda una mossa	Recordar un movimiento
+Restore the Bad Egg as %s?	Restaurer le Mauvais Œuf en %s?	Das Schlechte Ei als %s wiederherstellen?	Ripristinare l'Uovo Peste come %s?	¿Restaurar el Huevo Malo como %s?
+Restore the Bad Egg: which Pokemon was it?	Restaurer le Mauvais Œuf: quel Pokémon était-ce?	Schlechtes Ei wiederherstellen: Welches Pokémon war es?	Ripristina l'Uovo Peste: che Pokémon era?	Restaurar el Huevo Malo: ¿qué Pokémon era?
+Restore which move?	Restaurer quelle capacité?	Welche Attacke auffüllen?	Quale mossa ripristinare?	¿Qué movimiento restaurar?
+right	droite	rechts	destra	derecha
+right brace	accolade fermante	geschweifte Klammer zu	parentesi graffa chiusa	llave de cierre
+right bracket	crochet fermant	eckige Klammer zu	parentesi quadra chiusa	corchete de cierre
+right parenthesis	parenthèse fermante	Klammer zu	parentesi chiusa	paréntesis de cierre
+right shoulder button	bouton d'épaule droit	rechter Schulterknopf	pulsante dorsale destro	botón superior derecho
+right stick click	clic du stick droit	rechter Stick gedrückt	clic della levetta destra	clic de la palanca derecha
+right stick down	stick droit vers le bas	rechter Stick nach unten	levetta destra in basso	stick derecho abajo
+Right stick down: the next line.	Stick droit vers le bas: la ligne suivante.	Rechter Stick nach unten: die nächste Zeile.	Levetta destra in basso: la riga seguente.	Stick derecho hacia abajo: la línea siguiente.
+right stick left	stick droit vers la gauche	rechter Stick nach links	levetta destra a sinistra	stick derecho a la izquierda
+right stick right	stick droit vers la droite	rechter Stick nach rechts	levetta destra a destra	stick derecho a la derecha
+right stick up	stick droit vers le haut	rechter Stick nach oben	levetta destra in alto	stick derecho arriba
+right trigger	gâchette droite	rechter Trigger	grilletto destro	gatillo derecho
+rippling water	eau agitée	kräuselndes Wasser	acqua increspata	agua agitada
+room port %s	port de salle %s	Raum-Port %s	porta stanza %s	puerto de sala %s
+Rotate left	Tourner à gauche	Nach links drehen	Ruota a sinistra	Girar a la izquierda
+Rotate right	Tourner à droite	Nach rechts drehen	Ruota a destra	Girar a la derecha
+round stone	pierre ronde	runder Stein	pietra rotonda	piedra redonda
+row %d column %d	rangée %d colonne %d	Reihe %d Spalte %d	riga %d colonna %d	fila %d columna %d
+sand	sable	Sand	sabbia	arena
+sandstorm	tempête de sable	Sandsturm	tempesta di sabbia	tormenta de arena
+save %d of %d	sauvegarde %d sur %d	Spielstand %d von %d	salvataggio %d di %d	partida %d de %d
+Saved data deleted	Données sauvegardées effacées	Gespeicherte Daten gelöscht	Dati salvati cancellati	Datos guardados borrados
+Scene	Scène	Szene	Scena	Escena
+scientist	scientifique	Forscher	scienziato	científico
+seen	vu	gesehen	visto	visto
+semicolon	point-virgule	Semikolon	punto e virgola	punto y coma
+sentence	phrase	Satz	frase	frase
+several bodies	plusieurs corps	mehrere Körper	più corpi	varios cuerpos
+shaking grass	herbe qui bouge	raschelndes Gras	erba che si muove	hierba que se mueve
+shelf	étagère	Regal	scaffale	estante
+Shift M: your money. Shift T twice: back to the title screen without saving.	Maj M: votre argent. Maj T deux fois: retour à l'écran titre sans sauvegarder.	Umschalt M: dein Geld. Zweimal Umschalt T: zurück zum Titelbildschirm ohne zu speichern.	Maiusc M: i tuoi soldi. Maiusc T due volte: allo schermo del titolo senza salvare.	Mayús M: tu dinero. Mayús T dos veces: a la pantalla del título sin guardar.
+Shift M: your money.	Maj M: votre argent.	Umschalt M: dein Geld.	Maiusc M: i tuoi soldi.	Mayús M: tu dinero.
+your money	votre argent	dein Geld	i tuoi soldi	tu dinero
+Shift to the middle	Aller au centre	Zur Mitte wechseln	Spostati al centro	Mover al centro
+shiny	chromatique	schillernd	cromatico	variocolor
+Shop	Boutique	Laden	Negozio	Tienda
+Show off a prop, once each. %s	Montrez un accessoire, une fois chacun. %s	Zeig ein Accessoire, jedes einmal. %s	Mostra un accessorio, una volta ciascuno. %s	Luce un accesorio, una vez cada uno. %s
+Shown	Affiché	Sichtbar	Visibile	Visible
+side street	petite rue	Seitenstraße	strada laterale	calle lateral
+sign	panneau	Schild	cartello	cartel
+Signs and things	Panneaux et objets	Schilder und Dinge	Cartelli e oggetti	Carteles y cosas
+slash	barre oblique	Schrägstrich	barra	barra
+sleeping sign	signe de sommeil	Schlafzeichen	simbolo del sonno	signo de sueño
+small	petit	klein	piccolo	pequeño
+small patch	petite zone	kleine Fläche	zona piccola	zona pequeña
+small tree	petit arbre	kleiner Baum	alberello	arbolito
+smiling face	visage souriant	lächelndes Gesicht	faccina sorridente	cara sonriente
+snow	neige	Schnee	neve	nieve
+snowman	bonhomme de neige	Schneemann	pupazzo di neve	muñeco de nieve
+somebody	quelqu'un	jemand	qualcuno	alguien
+something in the way	quelque chose bloque	etwas im Weg	qualcosa in mezzo	algo en medio
+Something is hidden right here.	Quelque chose est caché juste ici.	Genau hier ist etwas versteckt.	Qualcosa è nascosto proprio qui.	Hay algo escondido justo aquí.
+something is in the way	quelque chose bloque le passage	etwas ist im Weg	qualcosa blocca la strada	algo bloquea el paso
+something to look at	quelque chose à examiner	etwas zum Ansehen	qualcosa da esaminare	algo que mirar
+space	espace	Leerzeichen	spazio	espacio
+spade	pique	Pik	picche	pica
+special	spéciale	speziell	speciale	especial
+spider web	toile d'araignée	Spinnennetz	ragnatela	telaraña
+square	carré	Quadrat	quadrato	cuadrado
+stairs	escalier	Treppe	scale	escaleras
+stairs down	escalier descendant	Treppe nach unten	scale in discesa	escaleras de bajada
+stairs up	escalier montant	Treppe nach oben	scale in salita	escaleras de subida
+star	étoile	Stern	asterisco	asterisco
+star sign	signe étoile	Sternzeichen	simbolo stella	signo de estrella
+START is %s	START est %s	START ist %s	START è %s	START es %s
+status	statut	Status	stato	estado
+step	pas	Schritt	passo	paso
+steps	pas	Schritte	passi	pasos
+stop speaking	arrêter la lecture	Sprache anhalten	ferma la voce	callar la voz
+Stopped	Arrêté	Angehalten	Fermo	Parado
+storm	tempête	Sturm	burrasca	tormenta
+sun	soleil	Sonne	sole	sol
+swimmer	nageur	Schwimmer	nuotatore	nadador
+switch with %s	échanger avec %s	mit %s tauschen	scambia con %s	cambiar por %s
+Switched	Échangés	Getauscht	Scambiati	Intercambiados
+Symbols	Symboles	Symbole	Simboli	Símbolos
+T: the last line again. Period and Comma: what the screen shows, a line at a time. F7: command keys on or off.	T: la dernière phrase encore une fois. Point et virgule: ce que montre l'écran, ligne par ligne. F7: activer ou désactiver les touches de commande.	T: die letzte Zeile noch einmal. Punkt und Komma: was der Bildschirm zeigt, Zeile für Zeile. F7: Befehlstasten an oder aus.	T: di nuovo l'ultima riga. Punto e virgola: ciò che mostra lo schermo, una riga alla volta. F7: attiva o disattiva i tasti di comando.	T: la última línea otra vez. Punto y coma: lo que muestra la pantalla, línea a línea. F7: activar o desactivar las teclas de comando.
+Speech off. Turn it on again on this row, or in the launcher.	Synthèse vocale désactivée. Réactivez-la sur cette ligne ou dans le lanceur.	Sprachausgabe aus. In dieser Zeile oder im Launcher schaltest du sie wieder ein.	Sintesi vocale disattivata. Riattivala in questa riga o nel launcher.	Voz desactivada. Actívala de nuevo en esta línea o en el lanzador.
+taken	pris	belegt	occupato	ocupado
+Tall grass	Hautes herbes	Hohes Gras	Erba alta	Hierba alta
+tall grass	hautes herbes	hohes Gras	erba alta	hierba alta
+television	télévision	Fernseher	televisore	televisión
+tentacles	des tentacules	Tentakel	tentacoli	tentáculos
+text field	champ de texte	Textfeld	campo di testo	campo de texto
+That one is taken.	Celui-là est déjà pris.	Der ist schon vergeben.	Quello è già preso.	Ese ya está usado.
+The %s is gone	Disparu: %s	Verschwunden: %s	Sparito: %s	Ha desaparecido: %s
+The Battle Subway's map, a picture of its lines.	Le plan du Métro de Combat, une image de ses lignes.	Der Plan der Kampfmetro, ein Bild ihrer Linien.	La mappa della Metrò Lotta, un'immagine delle linee.	El mapa del Metro Batalla, una imagen de sus líneas.
+The C-Gear is off.	Le C-Gear est éteint.	Der C-Gear ist aus.	Il C-Gear è spento.	El C-Gear está apagado.
+the C-Gear's next part	la partie suivante du C-Gear	der nächste Teil des C-Gears	la parte seguente del C-Gear	la parte siguiente del C-Gear
+the C-Gear's part before	la partie précédente du C-Gear	der vorige Teil des C-Gears	la parte precedente del C-Gear	la parte anterior del C-Gear
+The code could not be copied	Impossible de copier le code	Der Code konnte nicht kopiert werden	Impossibile copiare il codice	No se pudo copiar el código
+The controller is set up.	La manette est configurée.	Der Controller ist eingerichtet.	Il controller è configurato.	El mando está configurado.
+The controller was not set up.	La manette n'a pas été configurée.	Der Controller wurde nicht eingerichtet.	Il controller non è stato configurato.	El mando no se ha configurado.
+The Dowsing Machine finds nothing near.	Le Cherch'Objet ne trouve rien à proximité.	Der Itemradar findet nichts in der Nähe.	Il Ricerca Strumenti non trova niente qui vicino.	El Zahorí no encuentra nada cerca.
+The End	Fin	Ende	Fine	Fin
+The foe's side	Le côté adverse	Die Seite des Gegners	La parte del nemico	El lado del rival
+the foe's side	le côté adverse	die Seite des Gegners	la parte del nemico	el lado del rival
+The game does not know this controller: %s. Hold one of its buttons for two seconds to set it up.	Le jeu ne connaît pas cette manette: %s. Maintenez un de ses boutons pendant deux secondes pour la configurer.	Das Spiel kennt diesen Controller nicht: %s. Halte einen seiner Knöpfe zwei Sekunden, um ihn einzurichten.	Il gioco non conosce questo controller: %s. Tieni premuto un suo pulsante per due secondi per configurarlo.	El juego no conoce este mando: %s. Mantén uno de sus botones dos segundos para configurarlo.
+The game goes on	Le jeu reprend	Das Spiel geht weiter	Il gioco riprende	El juego continúa
+The game pauses in %d seconds	Le jeu se met en pause dans %d secondes	Das Spiel hält in %d Sekunden an	Il gioco va in pausa tra %d secondi	El juego se pausa en %d segundos
+The game starts	Le jeu commence	Das Spiel beginnt	Il gioco inizia	El juego empieza
+The game's buttons on the keyboard:	Les boutons du jeu sur le clavier:	Die Knöpfe des Spiels auf der Tastatur:	I pulsanti del gioco sulla tastiera:	Los botones del juego en el teclado:
+the kind of thing before	le genre précédent	die vorige Art	il tipo precedente	el tipo anterior
+the last line again	la dernière phrase encore une fois	die letzte Zeile noch einmal	di nuovo l'ultima riga	la última línea otra vez
+the left one	celui de gauche	links	a sinistra	el de la izquierda
+the line before	la ligne précédente	die Zeile davor	la riga precedente	la línea anterior
+the lower left one	celui en bas à gauche	unten links	in basso a sinistra	el de abajo a la izquierda
+the lower one	celui du bas	unten	in basso	el de abajo
+the lower right one	celui en bas à droite	unten rechts	in basso a destra	el de abajo a la derecha
+the middle one	celui du milieu	in der Mitte	al centro	el del centro
+The mods could not be reloaded	Impossible de recharger les mods	Die Mods konnten nicht neu geladen werden	Impossibile ricaricare le mod	No se pudieron recargar los mods
+The names are not read.	Les noms ne sont pas lus.	Die Namen werden nicht vorgelesen.	I nomi non vengono letti.	Los nombres no se leen.
+The names are read.	Les noms sont lus.	Die Namen werden vorgelesen.	I nomi vengono letti.	Los nombres se leen.
+the news board of a gate	le panneau d'informations d'un poste	die Anzeigetafel eines Durchgangs	il tabellone di un varco	el tablero de noticias de un control
+the next town	la ville suivante	die nächste Stadt	la città successiva	la ciudad siguiente
+the town before	la ville précédente	die vorige Stadt	la città precedente	la ciudad anterior
+flies there	s'y envole	fliegt dorthin	vola lì	vuela allí
+the next kind	le genre suivant	die nächste Art	il tipo seguente	el tipo siguiente
+the next line of what the screen shows	la ligne suivante de ce que montre l'écran	die nächste Zeile von dem, was der Bildschirm zeigt	la riga seguente di ciò che mostra lo schermo	la línea siguiente de lo que muestra la pantalla
+the next section	la section suivante	der nächste Abschnitt	la sezione seguente	la sección siguiente
+the next thing	l'élément suivant	das nächste Ding	la cosa seguente	la cosa siguiente
+the place %s came from	la place d'où vient %s	der Platz, von dem %s kommt	il posto da cui viene %s	el sitio de donde viene %s
+the right one	celui de droite	rechts	a destra	el de la derecha
+The save is written now.	La sauvegarde est maintenant écrite.	Der Spielstand ist jetzt geschrieben.	Ora il salvataggio è scritto.	La partida ya está escrita.
+The saved data could not be deleted	Impossible d'effacer les données sauvegardées	Die gespeicherten Daten konnten nicht gelöscht werden	Impossibile cancellare i dati salvati	No se pudieron borrar los datos guardados
+the section before	la section précédente	der Abschnitt davor	la sezione precedente	la sección anterior
+The show	Le spectacle	Die Vorstellung	Lo spettacolo	El espectáculo
+The staff roll	Le générique	Der Abspann	I titoli di coda	Los créditos
+the thing before	l'élément précédent	das vorige Ding	la cosa precedente	la cosa anterior
+the upper left one	celui en haut à gauche	oben links	in alto a sinistra	el de arriba a la izquierda
+the upper one	celui du haut	oben	in alto	el de arriba
+the upper right one	celui en haut à droite	oben rechts	in alto a destra	el de arriba a la derecha
+the way out	la sortie	nach draußen	verso l'uscita	hacia la salida
+the words found	les mots trouvés	die gefundenen Wörter	le parole trovate	las palabras encontradas
+There is no wireless link in this game now: choose NO, then YES. The C-Gear stays off with either answer.	Il n'y a pas de liaison sans fil pour l'instant: choisissez NON, puis OUI. Le C-Gear reste éteint avec l'une ou l'autre réponse.	Zurzeit gibt es keine drahtlose Verbindung: wähle NEIN, dann JA. Der C-Gear bleibt bei beiden Antworten aus.	Al momento non c'è un collegamento wireless: scegli NO, poi SÌ. Il C-Gear resta spento con entrambe le risposte.	Ahora no hay conexión inalámbrica: elige NO y luego SÍ. El C-Gear sigue apagado con cualquier respuesta.
+this help	cette aide	diese Hilfe	questo aiuto	esta ayuda
+this Pokemon cannot wear it, for the %s	ce Pokémon ne peut pas le porter, pour: %s	dieses Pokémon kann es nicht tragen, für: %s	questo Pokémon non può indossarlo, per: %s	este Pokémon no puede llevarlo, para: %s
+Three Poke Balls. {LEFT} and {RIGHT} choose one, {A} picks it.	Trois Poké Balls. {LEFT} et {RIGHT} pour en choisir une, {A} pour la prendre.	Drei Pokébälle. {LEFT} und {RIGHT} wählen einen aus, {A} nimmt ihn.	Tre Poké Ball. {LEFT} e {RIGHT} per sceglierne una, {A} per prenderla.	Tres Poké Balls. {LEFT} y {RIGHT} para elegir una, {A} para cogerla.
+through tall grass	à travers les hautes herbes	durch hohes Gras	nell'erba alta	por la hierba alta
+thunderstorm	orage	Gewitter	temporale	tormenta eléctrica
+tilde	tilde	Tilde	tilde	virgulilla
+tile	case	Feld	casella	casilla
+to %s	vers %s	nach %s	verso %s	hacia %s
+Total %u of %u	Total %u sur %u	Gesamt %u von %u	Totale %u su %u	Total %u de %u
+Town Map	Carte	Karte	Mappa Città	Mapa
+Town Map: {L} and {R} go from place to place.	Carte: {L} et {R} vont d'un lieu à l'autre.	Karte: {L} und {R} gehen von Ort zu Ort.	Mappa Città: {L} e {R} passano da un luogo all'altro.	Mapa: {L} y {R} van de un lugar a otro.
+traffic cone	cône de signalisation	Verkehrshütchen	cono stradale	cono de tráfico
+Trainer Card	Carte Dresseur	Trainerpass	Scheda Allenatore	Ficha de Entrenador
+trash can	poubelle	Mülleimer	cestino	papelera
+triangle	triangle	Dreieck	triangolo	triángulo
+trophy	trophée	Pokal	trofeo	trofeo
+two legs and a tail	deux jambes et une queue	zwei Beine und ein Schwanz	due gambe e una coda	dos piernas y una cola
+two legs, no tail	deux jambes, sans queue	zwei Beine, kein Schwanz	due gambe, senza coda	dos piernas, sin cola
+two pairs of wings	deux paires d'ailes	zwei Flügelpaare	due paia d'ali	dos pares de alas
+Type on the keyboard, or choose keys with the arrows. Enter: OK. Backspace: delete	Tapez au clavier, ou choisissez les touches avec les flèches. Entrée: OK. Retour arrière: effacer	Tippe auf der Tastatur oder wähle Tasten mit den Pfeilen. Eingabe: OK. Rücktaste: löschen	Scrivi con la tastiera o scegli i tasti con le frecce. Invio: OK. Backspace: cancella	Escribe con el teclado o elige teclas con las flechas. Intro: OK. Retroceso: borrar
+umbrella	parapluie	Regenschirm	ombrello	paraguas
+underscore	tiret bas	Unterstrich	trattino basso	guion bajo
+up	haut	oben	su	arriba
+up and left	haut et gauche	oben und links	su e a sinistra	arriba y a la izquierda
+up and right	haut et droite	oben und rechts	su e a destra	arriba y a la derecha
+up to %d	jusqu'à %d	bis zu %d	fino a %d	hasta %d
+up to %d letters	jusqu'à %d lettres	bis zu %d Buchstaben	fino a %d lettere	hasta %d letras
+upset face	visage contrarié	verärgertes Gesicht	faccina seccata	cara enfadada
+vending machine	distributeur	Automat	distributore automatico	máquina expendedora
+vertical bar	barre verticale	senkrechter Strich	barra verticale	barra vertical
+waiter	serveur	Kellner	cameriere	camarero
+waitress	serveuse	Kellnerin	cameriera	camarera
+walk there, any button stops it	y marcher, un bouton quelconque arrête	dorthin laufen, jeder Knopf hält an	vai lì, un pulsante qualsiasi ferma	andar hasta allí, cualquier botón lo para
+Walking on	La marche reprend	Es geht weiter	Riprendi il cammino	Sigues caminando
+Too dark.	Trop sombre.	Zu dunkel.	Troppo buio.	Demasiado oscuro.
+Use %s.	Utilise %s.	Setze %s ein.	Usa %s.	Usa %s.
+a boulder has to be pushed	il faut pousser un rocher	ein Fels muss verschoben werden	bisogna spingere un masso	hay que empujar una roca
+push	pousse	schieb	spingi	empuja
+needs %s	il faut %s	braucht %s	serve %s	necesita %s
+The hole is filled	Le trou est comblé	Das Loch ist gefüllt	Il buco è riempito	El agujero está lleno
+Walking to	En marche vers	Auf dem Weg zu	In cammino verso	Caminando hacia
+Walking where the rods point	En marche là où pointent les baguettes	Auf dem Weg, wohin die Ruten zeigen	In cammino dove puntano le bacchette	Caminando hacia donde apuntan las varillas
+hidden item	objet caché	verstecktes Item	strumento nascosto	objeto oculto
+wall	mur	Wand	muro	pared
+Warning	Attention	Warnung	Attenzione	Aviso
+water	eau	Wasser	acqua	agua
+water is in the way	l'eau bloque le passage	Wasser ist im Weg	l'acqua blocca la strada	el agua bloquea el paso
+weight %s	poids %s	Gewicht %s	peso %s	peso %s
+where you are	où vous êtes	wo du bist	dove sei	dónde estás
+Wild Pokémon	Pokémon sauvages	Wilde Pokémon	Pokémon selvatici	Pokémon salvajes
+wild Pokémon	Pokémon sauvage	wildes Pokémon	Pokémon selvatico	Pokémon salvaje
+woman	femme	Frau	donna	mujer
+word %d of %d	mot %d sur %d	Wort %d von %d	parola %d di %d	palabra %d de %d
+worker	ouvrier	Arbeiter	operaio	obrero
+world %s	monde %s	Welt %s	mondo %s	mundo %s
+worn	porté	angelegt	indossato	puesto
+Writing a mail	Écrire une lettre	Einen Brief schreiben	Scrivi un messaggio	Escribir una carta
+Xtransceiver call	Appel Vokit	Viso-Caster-Anruf	Chiamata Interpoké	Llamada por Videomisor
+You have %s	Vous avez %s	Du hast %s	Hai %s	Tienes %s
+you have %s	vous avez %s	du hast %s	hai %s	tienes %s
+You can walk again.	Tu peux de nouveau marcher.	Du kannst wieder gehen.	Puoi di nuovo camminare.	Ya puedes volver a caminar.
+You have no C-Gear yet.	Vous n'avez pas encore de C-Gear.	Du hast noch keinen C-Gear.	Non hai ancora un C-Gear.	Aún no tienes un C-Gear.
+you slide	vous glissez	du rutschst	scivoli	te deslizas
+You tab	onglet Vous	Reiter Du	scheda Tu	pestaña Tú
+your side's HP and condition	les PV et l'état de votre côté	KP und Zustand deiner Seite	PS e stato della tua squadra	los PS y el estado de tu lado
+Your team: %d of %d can battle	Votre équipe: %d sur %d peuvent combattre	Dein Team: %d von %d können kämpfen	La tua squadra: %d su %d possono lottare	Tu equipo: %d de %d pueden combatir
+Your trainer	Votre Dresseur	Dein Trainer	Il tuo Allenatore	Tu Entrenador
+a hole is in the way	un trou bloque le passage	ein Loch ist im Weg	un buco blocca la strada	un agujero bloquea el paso
+a hole is in the way, a boulder can fill it	un trou bloque le passage, un rocher peut le combler	ein Loch ist im Weg, ein Felsen kann es füllen	un buco blocca la strada, un masso può riempirlo	un agujero bloquea el paso, una roca puede taparlo
+a hole is in the way, a boulder can be pushed in from the other side	un trou bloque le passage, un rocher peut y être poussé depuis l'autre côté	ein Loch ist im Weg, von der anderen Seite kann ein Felsen hineingeschoben werden	un buco blocca la strada, dall'altro lato vi si può spingere un masso	un agujero bloquea el paso, desde el otro lado se puede empujar una roca dentro
+a waterfall is in the way	une cascade bloque le passage	ein Wasserfall ist im Weg	una cascata blocca la strada	una cascada bloquea el paso
+art panel	panneau décoratif	Kunsttafel	pannello artistico	panel decorativo
+basketball	ballon de basket	Basketball	pallone da basket	balón de baloncesto
+basketball hoop	panier de basket	Basketballkorb	canestro	canasta de baloncesto
+bed	lit	Bett	letto	cama
+bell	cloche	Glocke	campana	campana
+blackboard	tableau noir	Schultafel	lavagna	pizarra
+bones	ossements	Knochen	ossa	huesos
+book	livre	Buch	libro	libro
+cardboard boxes	cartons	Kartons	scatole di cartone	cajas de cartón
+challenge rock	rocher du défi	Herausforderungsstein	roccia della sfida	roca del desafío
+closed platform	quai fermé	gesperrter Bahnsteig	binario chiuso	andén cerrado
+company board	panneau de l'entreprise	Firmentafel	insegna dell'azienda	cartel de la empresa
+computer	ordinateur	Computer	computer	ordenador
+dartboard	cible de fléchettes	Dartscheibe	bersaglio per freccette	diana de dardos
+elevator, down button	ascenseur, bouton bas	Aufzug, Knopf nach unten	ascensore, pulsante giù	ascensor, botón de bajar
+elevator, up button	ascenseur, bouton haut	Aufzug, Knopf nach oben	ascensore, pulsante su	ascensor, botón de subir
+Firm ground	Sol ferme	Fester Boden	Terreno solido	Suelo firme
+floating stone	pierre flottante	schwebender Stein	pietra fluttuante	piedra flotante
+Fossil	Fossile	Fossil	Fossile	Fósil
+game console	console de jeu	Spielkonsole	console	consola
+glass case	vitrine	Glasvitrine	teca di vetro	vitrina
+halfpipe	halfpipe	Halfpipe	halfpipe	halfpipe
+has walked off	est parti	ist weggegangen	se n'è andato	se ha marchado
+icy rock	rocher gelé	vereister Felsen	roccia ghiacciata	roca helada
+main street, by the piers	rue principale, près des quais	Hauptstraße, an den Piers	strada principale, vicino ai moli	calle principal, junto a los muelles
+mask	masque	Maske	maschera	máscara
+meteorite	météorite	Meteorit	meteorite	meteorito
+mossy rock	rocher couvert de mousse	bemooster Felsen	roccia muschiosa	roca con musgo
+north street, to Route 4	rue nord, vers la Route 4	Nordstraße, zur Route 4	strada nord, verso il Percorso 4	calle norte, a la Ruta 4
+over other floors	par d'autres étages	über andere Ebenen	attraverso altri piani	por otros pisos
+photo	photo	Foto	foto	foto
+poster	affiche	Plakat	poster	cartel
+Quicksand, do not run	Sables mouvants, ne cours pas	Treibsand, nicht rennen	Sabbie mobili, non correre	Arenas movedizas, no corras
+The line is out. {A} when it bites.	La ligne est à l'eau. {A} quand ça mord.	Die Angel ist ausgeworfen. {A}, wenn einer anbeißt.	La lenza è in acqua. {A} quando abbocca.	La caña está echada. {A} cuando pique.
+quicksand, down to the next floor	sables mouvants, vers l'étage du dessous	Treibsand, hinab zur nächsten Ebene	sabbie mobili, giù al piano di sotto	arenas movedizas, al piso de abajo
+shrine	sanctuaire	Schrein	santuario	santuario
+skateboard	skateboard	Skateboard	skateboard	monopatín
+skeleton	squelette	Skelett	scheletro	esqueleto
+statue	statue	Statue	statua	estatua
+stone plate	plaque de pierre	Steintafel	lastra di pietra	placa de piedra
+fairground, with the Ferris wheel and the Pokémon Gym	parc d'attractions, avec la grande roue et l'Arène Pokémon	Freizeitpark, mit dem Riesenrad und der Pokémon-Arena	luna park, con la ruota panoramica e la Palestra Pokémon	parque de atracciones, con la noria y el Gimnasio Pokémon
+street with the Pokémon Gym	rue de l'Arène Pokémon	Straße mit der Pokémon-Arena	strada della Palestra Pokémon	calle del Gimnasio Pokémon
+subway map	plan du métro	U-Bahn-Plan	mappa della metropolitana	plano del metro
+thermometer	thermomètre	Thermometer	termometro	termómetro
+the boulder cannot be pushed in any more. Leave this place and come back: then it is back where it was	le rocher ne peut plus y être poussé. Quitte ce lieu et reviens : il sera de nouveau à sa place	der Felsen lässt sich nicht mehr hineinschieben. Verlasse den Ort und komm zurück: dann liegt er wieder an seinem Platz	il masso non può più esservi spinto. Esci da qui e torna: sarà di nuovo al suo posto	la roca ya no se puede empujar dentro. Sal de aquí y vuelve: estará otra vez en su sitio
+through	par	durch	attraverso	por
+through quicksand, walk, do not run	à travers les sables mouvants, marche, ne cours pas	durch Treibsand, gehen, nicht rennen	attraverso le sabbie mobili, cammina, non correre	por arenas movedizas, camina, no corras
+toy box	coffre à jouets	Spielzeugkiste	scatola dei giocattoli	caja de juguetes
+toy trains	petits trains	Spielzeugeisenbahn	trenini	trenes de juguete
+walk into the floating stone, it flies on	avance contre la pierre flottante, elle s'envole plus loin	gegen den schwebenden Stein laufen, er fliegt weiter	cammina contro la pietra fluttuante, vola via	camina contra la piedra flotante, saldrá volando
+{A} flies here	{A} pour voler ici	{A}: hierher fliegen	{A} per volare qui	{A} para volar aquí
+{A} for yes, {B} for back	{A} pour oui, {B} pour revenir	{A} für Ja, {B} für Zurück	{A} per sì, {B} per tornare	{A} para sí, {B} para volver
+{A} plays the cry	{A} joue le cri	{A} spielt den Ruf ab	{A} fa sentire il verso	{A} reproduce el grito
+{A}: choose the word. {START}: to the buttons.	{A}: choisir le mot. {START}: aux boutons.	{A}: das Wort wählen. {START}: zu den Knöpfen.	{A}: scegli la parola. {START}: ai pulsanti.	{A}: elegir la palabra. {START}: a los botones.
+{A}: go on.	{A}: continuer.	{A}: weiter.	{A}: avanti.	{A}: seguir.
+{A}: put it on or take it off. {L} and {R}: the body part. {START}: done.	{A}: mettre ou enlever. {L} et {R}: la partie du corps. {START}: terminé.	{A}: anlegen oder abnehmen. {L} und {R}: die Körperstelle. {START}: fertig.	{A}: metti o togli. {L} e {R}: la parte del corpo. {START}: fatto.	{A}: poner o quitar. {L} y {R}: la parte del cuerpo. {START}: listo.
+{A}: the entry.	{A}: la fiche.	{A}: der Eintrag.	{A}: la scheda.	{A}: la ficha.
+{A}: this letter. {B}: delete. {START}: to OK.	{A}: cette lettre. {B}: effacer. {START}: vers OK.	{A}: dieser Buchstabe. {B}: löschen. {START}: zu OK.	{A}: questa lettera. {B}: cancella. {START}: a OK.	{A}: esta letra. {B}: borrar. {START}: ir a OK.
+{B}: leave it.	{B}: quitter.	{B}: verlassen.	{B}: esci.	{B}: salir.
+{B}: put it away.	{B}: ranger.	{B}: weglegen.	{B}: mettilo via.	{B}: guardar.
+{DOWN} for more choices	{DOWN} pour d'autres choix	{DOWN} für weitere Auswahl	{DOWN} per altre scelte	{DOWN} para más opciones
+{LEFT} and {RIGHT} for other saves	{LEFT} et {RIGHT} pour d'autres sauvegardes	{LEFT} und {RIGHT} für andere Spielstände	{LEFT} e {RIGHT} per altri salvataggi	{LEFT} y {RIGHT} para otras partidas
+{LEFT} and {RIGHT} for other saves, {DOWN} for more choices	{LEFT} et {RIGHT} pour d'autres sauvegardes, {DOWN} pour d'autres choix	{LEFT} und {RIGHT} für andere Spielstände, {DOWN} für weitere Auswahl	{LEFT} e {RIGHT} per altri salvataggi, {DOWN} per altre scelte	{LEFT} y {RIGHT} para otras partidas, {DOWN} para más opciones
+{LEFT} and {RIGHT} to change, {A} to choose	{LEFT} et {RIGHT} pour changer, {A} pour choisir	{LEFT} und {RIGHT} zum Wechseln, {A} zum Wählen	{LEFT} e {RIGHT} per cambiare, {A} per scegliere	{LEFT} y {RIGHT} para cambiar, {A} para elegir
+{LEFT} and {RIGHT}: another save	{LEFT} et {RIGHT}: une autre sauvegarde	{LEFT} und {RIGHT}: ein anderer Spielstand	{LEFT} e {RIGHT}: un altro salvataggio	{LEFT} y {RIGHT}: otra partida
+{LEFT} and {RIGHT}: another sentence. {A}: choose the word. {START}: to the buttons.	{LEFT} et {RIGHT}: une autre phrase. {A}: choisir le mot. {START}: aux boutons.	{LEFT} und {RIGHT}: ein anderer Satz. {A}: das Wort wählen. {START}: zu den Knöpfen.	{LEFT} e {RIGHT}: un'altra frase. {A}: scegli la parola. {START}: ai pulsanti.	{LEFT} y {RIGHT}: otra frase. {A}: elegir la palabra. {START}: a los botones.
+{LEFT} and {RIGHT}: choose	{LEFT} et {RIGHT}: choisir	{LEFT} und {RIGHT}: wählen	{LEFT} e {RIGHT}: scegli	{LEFT} y {RIGHT}: elegir
+{LEFT} and {RIGHT}: tabs	{LEFT} et {RIGHT}: onglets	{LEFT} und {RIGHT}: Reiter	{LEFT} e {RIGHT}: schede	{LEFT} y {RIGHT}: pestañas
+{L} and {R} go from place to place.	{L} et {R} vont d'un lieu à l'autre.	{L} und {R} gehen von Ort zu Ort.	{L} e {R} passano da un luogo all'altro.	{L} y {R} van de un lugar a otro.
+{L} and {R}: change page. {UP} and {DOWN}: change Pokemon.	{L} et {R}: changer de page. {UP} et {DOWN}: changer de Pokémon.	{L} und {R}: Seite wechseln. {UP} und {DOWN}: Pokémon wechseln.	{L} e {R}: cambia pagina. {UP} e {DOWN}: cambia Pokémon.	{L} y {R}: cambiar de página. {UP} y {DOWN}: cambiar de Pokémon.
+{RIGHT} for more choices	{RIGHT} pour d'autres choix	{RIGHT} für weitere Auswahl	{RIGHT} per altre scelte	{RIGHT} para más opciones
+{SELECT}: find a word by its letters.	{SELECT}: chercher un mot par ses lettres.	{SELECT}: ein Wort nach Buchstaben suchen.	{SELECT}: cerca una parola per lettere.	{SELECT}: buscar una palabra por sus letras.
+{SELECT}: the chat and its buttons.	{SELECT}: la discussion et ses boutons.	{SELECT}: der Chat und seine Knöpfe.	{SELECT}: la chat e i suoi pulsanti.	{SELECT}: el chat y sus botones.
+{SELECT}: the other order.	{SELECT}: l'autre ordre.	{SELECT}: die andere Reihenfolge.	{SELECT}: l'altro ordine.	{SELECT}: el otro orden.
+{START}: search.	{START}: recherche.	{START}: Suche.	{START}: ricerca.	{START}: buscar.
+{UP} and {DOWN} for other saves, {RIGHT} for more choices	{UP} et {DOWN} pour d'autres sauvegardes, {RIGHT} pour d'autres choix	{UP} und {DOWN} für andere Spielstände, {RIGHT} für weitere Auswahl	{UP} e {DOWN} per altri salvataggi, {RIGHT} per altre scelte	{UP} y {DOWN} para otras partidas, {RIGHT} para más opciones
+{X}: read the names or not.	{X}: lire les noms ou non.	{X}: Namen vorlesen oder nicht.	{X}: leggere i nomi o no.	{X}: leer los nombres o no.
+floor switch	interrupteur au sol	Bodenschalter	interruttore a terra	interruptor del suelo
+floor switch with a leaf	interrupteur au sol avec une feuille	Bodenschalter mit einem Blatt	interruttore a terra con una foglia	interruptor del suelo con una hoja
+floor switch with a flame	interrupteur au sol avec une flamme	Bodenschalter mit einer Flamme	interruttore a terra con una fiamma	interruptor del suelo con una llama
+floor switch with a water drop	interrupteur au sol avec une goutte d'eau	Bodenschalter mit einem Wassertropfen	interruttore a terra con una goccia d'acqua	interruptor del suelo con una gota de agua
+curtain with a leaf	rideau avec une feuille	Vorhang mit einem Blatt	tenda con una foglia	cortina con una hoja
+curtain with a flame	rideau avec une flamme	Vorhang mit einer Flamme	tenda con una fiamma	cortina con una llama
+curtain with a water drop	rideau avec une goutte d'eau	Vorhang mit einem Wassertropfen	tenda con una goccia d'acqua	cortina con una gota de agua
+closed	fermé	zu	chiuso	cerrado
+open	ouvert	offen	aperto	abierto
+not pressed	pas enfoncé	nicht gedrückt	non premuto	sin pulsar
+pressed	enfoncé	gedrückt	premuto	pulsado
+honey wall	mur de miel	Honigwand	muro di miele	muro de miel
+behind bars	derrière des barreaux	hinter Gittern	dietro le sbarre	tras unos barrotes
+push through	à traverser en poussant	zum Durchdrücken	da attraversare spingendo	se cruza empujando
+behind bars, its lamp is off	derrière des barreaux, sa lampe est éteinte	hinter Gittern, die Lampe ist aus	dietro le sbarre, la lampada è spenta	tras unos barrotes, su lámpara está apagada
+behind bars, both lamps off	derrière des barreaux, les deux lampes éteintes	hinter Gittern, beide Lampen aus	dietro le sbarre, entrambe le lampade spente	tras unos barrotes, las dos lámparas apagadas
+behind bars, one of two lamps lit	derrière des barreaux, une lampe sur deux allumée	hinter Gittern, eine von zwei Lampen an	dietro le sbarre, una lampada su due accesa	tras unos barrotes, una de las dos lámparas encendida
+hold on to push through the wall	continue de pousser pour traverser le mur	weiter drücken, um durch die Wand zu kommen	continua a spingere per attraversare il muro	sigue empujando para cruzar el muro
+platform of roller coaster 1	quai des montagnes russes 1	Bahnsteig von Achterbahn 1	banchina delle montagne russe 1	andén de la montaña rusa 1
+platform of roller coaster 2	quai des montagnes russes 2	Bahnsteig von Achterbahn 2	banchina delle montagne russe 2	andén de la montaña rusa 2
+platform of roller coaster 3	quai des montagnes russes 3	Bahnsteig von Achterbahn 3	banchina delle montagne russe 3	andén de la montaña rusa 3
+platform of roller coaster 4	quai des montagnes russes 4	Bahnsteig von Achterbahn 4	banchina delle montagne russe 4	andén de la montaña rusa 4
+switch of track 1	aiguillage de la voie 1	Weiche von Gleis 1	scambio del binario 1	cambio de la vía 1
+switch of track 2	aiguillage de la voie 2	Weiche von Gleis 2	scambio del binario 2	cambio de la vía 2
+switch of track 3	aiguillage de la voie 3	Weiche von Gleis 3	scambio del binario 3	cambio de la vía 3
+switch of track 4	aiguillage de la voie 4	Weiche von Gleis 4	scambio del binario 4	cambio de la vía 4
+set to way 1	sur le trajet 1	auf Weg 1	sul percorso 1	en el recorrido 1
+set to way 2	sur le trajet 2	auf Weg 2	sul percorso 2	en el recorrido 2
+the cart is here	le wagon est là	der Wagen ist hier	il vagone è qui	el vagón está aquí
+no cart now	pas de wagon pour l'instant	gerade kein Wagen	nessun vagone ora	ahora no hay vagón
+push on to get in	continue de pousser pour monter	weiter drücken, um einzusteigen	continua a spingere per salire	sigue empujando para subir
+The cart is moving	Le wagon roule	Der Wagen fährt	Il vagone è in movimento	El vagón se mueve
+Out of the cart	Descendu du wagon	Ausgestiegen	Sceso dal vagone	Fuera del vagón
+lift	ascenseur	Aufzug	ascensore	ascensor
+at floor 1	à l'étage 1	auf Ebene 1	al piano 1	en el piso 1
+at floor 2	à l'étage 2	auf Ebene 2	al piano 2	en el piso 2
+at floor 3	à l'étage 3	auf Ebene 3	al piano 3	en el piso 3
+at floor 4	à l'étage 4	auf Ebene 4	al piano 4	en el piso 4
+elevator lever, up	levier du monte-charge, montée	Fahrstuhlhebel, nach oben	leva del montacarichi, su	palanca del montacargas, subir
+elevator lever, down	levier du monte-charge, descente	Fahrstuhlhebel, nach unten	leva del montacarichi, giù	palanca del montacargas, bajar
+lift lever, up	levier de l'ascenseur, montée	Aufzughebel, nach oben	leva dell'ascensore, su	palanca del ascensor, subir
+lift lever, down	levier de l'ascenseur, descente	Aufzughebel, nach unten	leva dell'ascensore, giù	palanca del ascensor, bajar
+cannon, shoots up	canon, tire vers le haut	Kanone, schießt nach oben	cannone, spara in su	cañón, dispara hacia arriba
+cannon, shoots down	canon, tire vers le bas	Kanone, schießt nach unten	cannone, spara in giù	cañón, dispara hacia abajo
+cannon, shoots left	canon, tire vers la gauche	Kanone, schießt nach links	cannone, spara a sinistra	cañón, dispara a la izquierda
+cannon, shoots right	canon, tire vers la droite	Kanone, schießt nach rechts	cannone, spara a destra	cañón, dispara a la derecha
+The cannon fires	Le canon tire	Die Kanone feuert	Il cannone spara	El cañón dispara
+You land	Tu atterris	Du landest	Atterri	Aterrizas
+foot of a ramp, goes up	pied d'une rampe, vers le haut	Anfang einer Rampe, nach oben	inizio di una rampa, verso l'alto	pie de una rampa, hacia arriba
+foot of a ramp, goes down	pied d'une rampe, vers le bas	Anfang einer Rampe, nach unten	inizio di una rampa, verso il basso	pie de una rampa, hacia abajo
+foot of a ramp, goes left	pied d'une rampe, vers la gauche	Anfang einer Rampe, nach links	inizio di una rampa, verso sinistra	pie de una rampa, hacia la izquierda
+foot of a ramp, goes right	pied d'une rampe, vers la droite	Anfang einer Rampe, nach rechts	inizio di una rampa, verso destra	pie de una rampa, hacia la derecha
+arrow left, onto a paw of dragon 1	flèche à gauche, vers une patte du dragon 1	Pfeil nach links, auf eine Pranke von Drache 1	freccia a sinistra, su una zampa del drago 1	flecha a la izquierda, a una pata del dragón 1
+arrow left, onto a paw of dragon 2	flèche à gauche, vers une patte du dragon 2	Pfeil nach links, auf eine Pranke von Drache 2	freccia a sinistra, su una zampa del drago 2	flecha a la izquierda, a una pata del dragón 2
+arrow left, onto a paw of dragon 3	flèche à gauche, vers une patte du dragon 3	Pfeil nach links, auf eine Pranke von Drache 3	freccia a sinistra, su una zampa del drago 3	flecha a la izquierda, a una pata del dragón 3
+arrow right, onto a paw of dragon 1	flèche à droite, vers une patte du dragon 1	Pfeil nach rechts, auf eine Pranke von Drache 1	freccia a destra, su una zampa del drago 1	flecha a la derecha, a una pata del dragón 1
+arrow right, onto a paw of dragon 2	flèche à droite, vers une patte du dragon 2	Pfeil nach rechts, auf eine Pranke von Drache 2	freccia a destra, su una zampa del drago 2	flecha a la derecha, a una pata del dragón 2
+arrow right, onto a paw of dragon 3	flèche à droite, vers une patte du dragon 3	Pfeil nach rechts, auf eine Pranke von Drache 3	freccia a destra, su una zampa del drago 3	flecha a la derecha, a una pata del dragón 3
+walk on to jump	continue d'avancer pour sauter	weitergehen, um zu springen	continua a camminare per saltare	sigue andando para saltar
+its arm is raised	son bras est levé	sein Arm ist oben	il braccio è alzato	su brazo está levantado
+its arm is lowered	son bras est baissé	sein Arm ist unten	il braccio è abbassato	su brazo está bajado
+dragon 1	dragon 1	Drache 1	drago 1	dragón 1
+dragon 2	dragon 2	Drache 2	drago 2	dragón 2
+dragon 3	dragon 3	Drache 3	drago 3	dragón 3
+its neck leads up	son cou mène vers le haut	sein Hals führt nach oben	il collo porta in alto	su cuello lleva hacia arriba
+its neck leads down	son cou mène vers le bas	sein Hals führt nach unten	il collo porta in basso	su cuello lleva hacia abajo
+its neck leads left	son cou mène à gauche	sein Hals führt nach links	il collo porta a sinistra	su cuello lleva a la izquierda
+its neck leads right	son cou mène à droite	sein Hals führt nach rechts	il collo porta a destra	su cuello lleva a la derecha
+its neck leads nowhere	son cou ne mène nulle part	sein Hals führt nirgendwohin	il collo non porta da nessuna parte	su cuello no lleva a ninguna parte
+its lamp is lit	sa lampe est allumée	die Lampe brennt	la lampada è accesa	su lámpara está encendida
+its lamp is dark	sa lampe est éteinte	die Lampe ist aus	la lampada è spenta	su lámpara está apagada
+look for a floor switch that opens a curtain	cherche un interrupteur au sol qui ouvre un rideau	such einen Bodenschalter, der einen Vorhang öffnet	cerca un interruttore a terra che apra una tenda	busca un interruptor del suelo que abra una cortina
+look for a floor switch that opens a honey wall	cherche un interrupteur au sol qui libère un mur de miel	such einen Bodenschalter, der eine Honigwand freigibt	cerca un interruttore a terra che liberi un muro di miele	busca un interruptor del suelo que abra un muro de miel
+look for a roller coaster or a track switch	cherche des montagnes russes ou un aiguillage	such eine Achterbahn oder eine Weiche	cerca una montagna russa o uno scambio	busca una montaña rusa o un cambio de vía
+look for a lift lever	cherche un levier d'ascenseur	such einen Aufzughebel	cerca una leva dell'ascensore	busca una palanca de ascensor
+look for a cannon	cherche un canon	such eine Kanone	cerca un cannone	busca un cañón
+look for a floor switch	cherche un interrupteur au sol	such einen Bodenschalter	cerca un interruttore a terra	busca un interruptor del suelo
+look for an arrow onto a dragon's paw	cherche une flèche vers la patte d'un dragon	such einen Pfeil zu einer Drachenpranke	cerca una freccia verso la zampa di un drago	busca una flecha hacia la pata de un dragón
+higher up	plus haut	weiter oben	più in alto	más arriba
+lower down	plus bas	weiter unten	più in basso	más abajo
+no way there now	pas de chemin pour l'instant	gerade kein Weg dorthin	ora non ci si arriva	ahora no se puede llegar
+Not now	Pas maintenant	Nicht jetzt	Non ora	Ahora no
+Wi-Fi Club	Club Wi-Fi	Wi-Fi Club	Wi-Fi Club	Club Wi-Fi
+Global Terminal	Terminal Mondial	Global Terminal	Terminale Globale	Terminal Global
+The game has stopped on an error. Close it and start it again.	Le jeu s'est arrêté sur une erreur. Fermez-le et relancez-le.	Das Spiel ist wegen eines Fehlers stehen geblieben. Schließe es und starte es neu.	Il gioco si è fermato per un errore. Chiudilo e riavvialo.	El juego se ha detenido por un error. Ciérralo y vuelve a iniciarlo.
+Trade with %s	Échange avec %s	Tausch mit %s	Scambio con %s	Intercambio con %s
+nothing yet	rien pour l'instant	noch nichts	ancora niente	nada todavía
+Your side	Votre côté	Deine Seite	La tua parte	Tu lado
+{LEFT} and {RIGHT}: change pocket. {START}: sort the pocket. {SELECT}: move an item. {Y}: register for the {Y} menu. Shift M: your money.	{LEFT} et {RIGHT}: changer de poche. {START}: trier la poche. {SELECT}: déplacer un objet. {Y}: enregistrer pour le menu {Y}. Maj M: votre argent.	{LEFT} und {RIGHT}: Tasche wechseln. {START}: Tasche sortieren. {SELECT}: ein Item verschieben. {Y}: für das {Y}-Menü registrieren. Umschalt M: dein Geld.	{LEFT} e {RIGHT}: cambia tasca. {START}: ordina la tasca. {SELECT}: sposta uno strumento. {Y}: registra per il menu {Y}. Maiusc M: i tuoi soldi.	{LEFT} y {RIGHT}: cambiar de bolsillo. {START}: ordenar el bolsillo. {SELECT}: mover un objeto. {Y}: registrar para el menú {Y}. Mayús M: tu dinero.
+{L} and {R}: the other boxes. {START}: your offer is complete.	{L} et {R}: les autres boîtes. {START}: ton offre est complète.	{L} und {R}: die anderen Boxen. {START}: dein Angebot ist vollständig.	{L} e {R}: gli altri box. {START}: la tua offerta è completa.	{L} y {R}: las otras cajas. {START}: tu oferta está completa.
+battle room	salle de combat	Kampfraum	sala lotta	sala de combate
+place to battle from, on the left	place pour le combat, à gauche	Kampfplatz links	posto per la lotta, a sinistra	puesto de combate, a la izquierda
+place to battle from, on the right	place pour le combat, à droite	Kampfplatz rechts	posto per la lotta, a destra	puesto de combate, a la derecha
+way out	sortie	Ausgang	uscita	salida
+row %d, bookshelf %d of %d	rangée %d, bibliothèque %d sur %d	Reihe %d, Bücherregal %d von %d	fila %d, libreria %d di %d	fila %d, estantería %d de %d
+read	lu	gelesen	letto	leído
+player	joueur	Mitspieler	giocatore	jugador
+following	je suis	folgt	seguo	siguiendo
+%s is here	%s est ici	%s ist hier	%s è qui	%s está aquí
+%s went to %s	%s est allé ailleurs : %s	%s ist weitergegangen: %s	%s è andato altrove: %s	%s se ha ido: %s
+%s is in %s	%s est ici : %s	%s ist hier: %s	%s è qui: %s	%s está en %s
+in %s	lieu : %s	Ort: %s	luogo: %s	en %s
+%s is back	%s est de retour	%s ist wieder da	%s è tornato	%s ha vuelto
+Here: %s	Ici : %s	Hier: %s	Qui: %s	Aquí: %s
+{START}: play	{START}: jouer	{START}: spielen	{START}: gioca	{START}: jugar
+%s has another version of eidos: %s. You have %s. Everybody needs the same one.	%s a une autre version d'eidos : %s. Tu as %s. Tout le monde doit avoir la même.	%s hat eine andere Version von eidos: %s. Du hast %s. Alle brauchen dieselbe.	%s ha un'altra versione di eidos: %s. Tu hai %s. Serve la stessa a tutti.	%s tiene otra versión de eidos: %s. Tú tienes %s. Todos necesitan la misma.
+your version of eidos is %s	ta version d'eidos est %s	deine Version von eidos ist %s	la tua versione di eidos è %s	tu versión de eidos es %s
+The host's game sent you away: your version of eidos or your multiplayer mods are not the host's.	Le jeu de l'hôte t'a renvoyé : ta version d'eidos ou tes mods multijoueurs ne sont pas ceux de l'hôte.	Das Spiel des Hosts hat dich entfernt: Deine Version von eidos oder deine Mehrspieler-Mods sind andere als beim Host.	Il gioco dell'host ti ha rimosso: la tua versione di eidos o le tue mod multigiocatore non sono quelle dell'host.	El juego del anfitrión te ha expulsado: tu versión de eidos o tus mods multijugador no son los del anfitrión.
+the game is running, CONTINUE on the title menu goes back to it	la partie est en cours, CONTINUER dans le menu principal y retourne	das Spiel läuft, WEITER im Hauptmenü führt zurück	la partita è in corso, CONTINUA nel menu principale ci riporta	la partida está en marcha, CONTINUAR en el menú principal vuelve a ella
+%s went away	%s est parti	%s ist weggegangen	%s se n'è andato	%s se ha ido
+place to battle from, upper left	place pour le combat, en haut à gauche	Kampfplatz oben links	posto per la lotta, in alto a sinistra	puesto de combate, arriba a la izquierda
+place to battle from, lower left	place pour le combat, en bas à gauche	Kampfplatz unten links	posto per la lotta, in basso a sinistra	puesto de combate, abajo a la izquierda
+place to battle from, upper right	place pour le combat, en haut à droite	Kampfplatz oben rechts	posto per la lotta, in alto a destra	puesto de combate, arriba a la derecha
+place to battle from, lower right	place pour le combat, en bas à droite	Kampfplatz unten rechts	posto per la lotta, in basso a destra	puesto de combate, abajo a la derecha
+on another floor	à un autre étage	auf einer anderen Etage	su un altro piano	en otro piso
+not here now	absent pour l'instant	gerade nicht hier	ora non è qui	ahora no está aquí
+next:	ensuite :	als Nächstes:	poi:	siguiente:
+off the switch, and onto it again	descends de l'interrupteur, puis remonte dessus	vom Schalter herunter und wieder darauf	giù dall'interruttore, e poi di nuovo sopra	fuera del interruptor y otra vez encima
+press {A} to pull it	appuie sur {A} pour le tirer	drück {A}, um ihn umzulegen	premi {A} per tirarla	pulsa {A} para accionarla
+press {A} and read the book	appuie sur {A} et lis le livre	drück {A} und lies das Buch	premi {A} e leggi il libro	pulsa {A} y lee el libro
+press {A} to talk, the answer is up to you	appuie sur {A} pour parler, la réponse est à toi	drück {A} zum Reden, die Antwort gibst du	premi {A} per parlare, la risposta sta a te	pulsa {A} para hablar, la respuesta es cosa tuya
+The wrong platform, stay in	Mauvais quai, reste dedans	Der falsche Bahnsteig, bleib sitzen	La banchina sbagliata, resta dentro	El andén equivocado, quédate dentro
+The cart stops	Le wagon s'arrête	Der Wagen hält	Il vagone si ferma	El vagón se detiene
+The cart is moving, hold {DOWN} to get out at the next stop	Le wagon roule, maintiens {DOWN} pour descendre au prochain arrêt	Der Wagen fährt, halte {DOWN}, um beim nächsten Halt auszusteigen	Il vagone si muove, tieni premuto {DOWN} per scendere alla prossima fermata	El vagón se mueve, mantén {DOWN} para bajar en la próxima parada
+The cart is moving, hold {DOWN} until you are out	Le wagon roule, maintiens {DOWN} jusqu'à ce que tu sois sorti	Der Wagen fährt, halte {DOWN}, bis du draußen bist	Il vagone si muove, tieni premuto {DOWN} finché non sei uscito	El vagón se mueve, mantén {DOWN} hasta que hayas salido
+Gym guide	guide de l'Arène	Arena-Berater	guida della Palestra	guía del Gimnasio
+when the ship is back in port	quand le bateau sera de retour au port	wenn das Schiff wieder im Hafen ist	quando la nave sarà tornata in porto	cuando el barco vuelva a puerto
+when the battles are over	quand les combats seront finis	wenn die Kämpfe vorbei sind	quando le lotte saranno finite	cuando terminen los combates
+when the show is over	quand le spectacle sera fini	wenn die Vorstellung vorbei ist	quando lo spettacolo sarà finito	cuando termine la función
+only once you have won or lost here	seulement quand tu auras gagné ou perdu ici	erst wenn du hier gewonnen oder verloren hast	solo dopo aver vinto o perso qui	solo cuando hayas ganado o perdido aquí
+# Names that the game has inside sentences only: English until they are looked up in the other games
+Shadow Triad				
+Anthea				
+Concordia				
+The game needs that button. Nothing is changed	Le jeu a besoin de ce bouton. Rien n'est changé	Das Spiel braucht diese Taste. Nichts geändert	Il gioco ha bisogno di quel pulsante. Nessuna modifica	El juego necesita ese botón. No se ha cambiado nada
+takes you to the Champion	mène au Maître	führt zum Champ	porta dal Campione	lleva hasta el Campeón
+dark water	eau sombre	dunkles Wasser	acqua scura	agua oscura
+morning	matin	Morgen	mattina	mañana
+day	jour	Tag	giorno	día
+evening	soir	Abend	sera	atardecer
+night	nuit	Nacht	notte	noche
+Weather	Météo	Wetter	Meteo	Clima
+faces up	regarde vers le haut	schaut nach oben	guarda verso l'alto	mira hacia arriba
+faces down	regarde vers le bas	schaut nach unten	guarda verso il basso	mira hacia abajo
+faces left	regarde vers la gauche	schaut nach links	guarda verso sinistra	mira hacia la izquierda
+faces right	regarde vers la droite	schaut nach rechts	guarda verso destra	mira hacia la derecha
+three dots	trois points	drei Punkte	tre puntini	tres puntos
+you	toi	du	tu	tú
+Pokémon statue	statue de Pokémon	Pokémon-Statue	statua di Pokémon	estatua de Pokémon
+dark	sombre	dunkel	buio	oscuro
+It is dark	Il fait sombre	Es ist dunkel	È buio	Está oscuro

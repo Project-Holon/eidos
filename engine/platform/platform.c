@@ -18,8 +18,12 @@
 #include <string.h>
 #include <stdlib.h>
 
+#include "../access/hooks.h"
 #include "icon_rgba.h"
 #include "input.h"
+#if defined(__wasm__)
+#include "wasm_host.h"
+#endif
 #include "mod_panel_draw.h"
 #include "platform.h"
 #include "plat_embed.h"
@@ -116,6 +120,10 @@ struct EidosPlatform {
     u32   padmap_count;
     SDL_Gamepad *pads[MAX_PADS];
     int   pad_subsystem;            /* SDL_INIT_GAMEPAD is up                */
+    int   pad_gone;                 /* one was unplugged at this pump        */
+    unsigned long long pad_new;     /* one was plugged in: until when it is told (SDL_GetTicks) */
+    int   rs_way[MAX_PADS];         /* the way each right stick is out, 0 none */
+    u32   pad_ctl[2];               /* the pads' own controls (input.h)      */
 
     int touch_down;                 /* the stylus, bottom-screen pixels      */
     int touch_x, touch_y;
@@ -125,6 +133,8 @@ struct EidosPlatform {
     u32 pad_word;                   /* the pads' buttons at the last pump    */
     u32 buttons;
     u32 buttons_prev;
+    u32 pad_buttons;                /* those a pad holds, and BW_PAD_* (input.h) */
+    u32 pad_flags;
     u32 buttons_pressed;
     int quit;
     int shot_request;
@@ -286,6 +296,7 @@ static const EidosPadBinding k_default_padmap[] = {
  * pad down and types gets the keyboard back at once after the pause.
  */
 #define PAD_OWNS_MS 400
+#define PAD_NEW_MS  250             /* for a frame of the game to see it, whatever its pace */
 
 u32 eidos_platform_merge_input(u32 keyboard, u32 pads, unsigned long long now_ms,
                                unsigned long long *pad_owns_until)
@@ -334,7 +345,25 @@ static void pad_open(EidosPlatform *p, SDL_JoystickID id)
     gc = SDL_OpenGamepad(id);
     if (gc != NULL) {
         p->pads[slot] = gc;
+        p->pad_new = SDL_GetTicks() + PAD_NEW_MS;
+        if (!p->pad_last && ACC_ASK(acc_on)) {
+            p->pad_type = (int)SDL_GetGamepadTypeForID(id);     /* its names are said before its first press */
+        }
     }
+}
+
+/* A key of the game's that a pad in use holds back (PAD_OWNS_MS) is no command either: it may be the pad's own
+ * press, sent a second time as a key. */
+static int key_held_back(const EidosPlatform *p, int scancode)
+{
+    u32 i;
+
+    for (i = 0; i < p->keymap_count && SDL_GetTicks() < p->pad_owns_until; i++) {
+        if (p->keymap[i].scancode == scancode) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static void pad_close(EidosPlatform *p, SDL_JoystickID id)
@@ -345,6 +374,7 @@ static void pad_close(EidosPlatform *p, SDL_JoystickID id)
         if (p->pads[i] != NULL && pad_id(p->pads[i]) == id) {
             SDL_CloseGamepad(p->pads[i]);
             p->pads[i] = NULL;
+            p->pad_gone = 1;
         }
     }
 }
@@ -471,9 +501,42 @@ void eidos_platform_set_pad_custom(EidosPlatform *p, int on)
     note_face_default(p);
 }
 
+static int is_left_trigger(const EidosPadBinding *b)
+{
+    return b->kind == EIDOS_PADBIND_AXIS_POS && b->index == SDL_GAMEPAD_AXIS_LEFT_TRIGGER;
+}
+
+int eidos_platform_speech_trigger(const EidosPlatform *p)
+{
+    int k, pads = 0, with = 0;
+    u32 i;
+
+    if (p == NULL || !ACC_ASK(acc_on)) {
+        return 0;
+    }
+    for (i = 0; i < p->keymap_count; i++) {
+        if (p->keymap[i].button == EIDOS_PAD_SPEECH) {
+            return 0;
+        }
+    }
+    for (i = 0; i < p->padmap_count; i++) {
+        if (p->padmap[i].button == EIDOS_PAD_SPEECH
+            || (is_left_trigger(&p->padmap[i]) && p->padmap[i].button != EIDOS_PAD_L)) {
+            return 0;
+        }
+    }
+    for (k = 0; k < MAX_PADS; k++) {
+        pads += p->pads[k] != NULL;
+        with += p->pads[k] != NULL && SDL_GamepadHasAxis(p->pads[k], SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+    }
+    return pads == 0 || with > 0;
+}
+
 /* Rebuilt from the whole table on every pump, as the keyboard is.         */
 static u32 read_pads(const EidosPlatform *p)
 {
+    static const EidosPadBinding trigger = { EIDOS_PADBIND_AXIS_POS, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, EIDOS_PAD_SPEECH };
+    const int speech = eidos_platform_speech_trigger(p);
     u32 word = 0;
     u32 i;
     int k;
@@ -485,9 +548,15 @@ static u32 read_pads(const EidosPlatform *p)
             continue;
         }
         type = (int)SDL_GetGamepadTypeForID(pad_id(p->pads[k]));
+        if (speech && pad_binding_held(p->pads[k], &trigger)) {
+            word |= trigger.button;
+        }
         for (i = 0; i < p->padmap_count; i++) {
             EidosPadBinding b = pad_binding_for(p, &p->padmap[i], type);
 
+            if (speech && is_left_trigger(&b)) {
+                continue;               /* the speech's now, not L */
+            }
             if (pad_binding_held(p->pads[k], &b)) {
                 word |= p->padmap[i].button;
             }
@@ -503,6 +572,9 @@ static u32 pad_buttons(const EidosPlatform *p, SDL_JoystickID id, int kind, int 
     u32 word = 0;
     u32 i;
 
+    if (kind == EIDOS_PADBIND_AXIS_POS && index == SDL_GAMEPAD_AXIS_LEFT_TRIGGER && eidos_platform_speech_trigger(p)) {
+        return EIDOS_PAD_SPEECH;    /* the speech's now, not L (read_pads) */
+    }
     for (i = 0; i < p->padmap_count; i++) {
         const EidosPadBinding b = pad_binding_for(p, &p->padmap[i], type);
 
@@ -511,6 +583,55 @@ static u32 pad_buttons(const EidosPlatform *p, SDL_JoystickID id, int kind, int 
         }
     }
     return word;
+}
+
+/* The right stick is not the game's.  For the speech (engine/access/pad.c) it is out one way at a time, and that way
+ * until it comes back: one flick, one press. */
+#define FLICK_OUT  20000
+#define FLICK_BACK 10000
+
+static int right_stick_way(SDL_Gamepad *gc, int was)
+{
+    const int x = SDL_GetGamepadAxis(gc, SDL_GAMEPAD_AXIS_RIGHTX), y = SDL_GetGamepadAxis(gc, SDL_GAMEPAD_AXIS_RIGHTY);
+    const int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, far = ax > ay ? ax : ay;
+
+    if (was != 0) {
+        return far > FLICK_BACK ? was : 0;
+    }
+    if (far < FLICK_OUT) {
+        return 0;
+    }
+    return ax > ay ? 1 << (2 * SDL_GAMEPAD_AXIS_RIGHTX + (x < 0)) : 1 << (2 * SDL_GAMEPAD_AXIS_RIGHTY + (y < 0));
+}
+
+/* With speech on (the caller asks): the pads' own controls, whatever they are bound to (BwInputState.pad_ctl). */
+static void read_controls(EidosPlatform *p, u32 ctl[2])
+{
+    int k, i;
+
+    for (k = 0; k < MAX_PADS; k++) {
+        if (p->pads[k] == NULL) {
+            p->rs_way[k] = 0;
+            continue;
+        }
+        for (i = 0; i < SDL_GAMEPAD_BUTTON_COUNT && i < 32; i++) {
+            ctl[0] |= SDL_GetGamepadButton(p->pads[k], (SDL_GamepadButton)i) ? 1u << i : 0u;
+        }
+        for (i = 0; i < SDL_GAMEPAD_AXIS_COUNT; i++) {
+            const int v = i == SDL_GAMEPAD_AXIS_RIGHTX || i == SDL_GAMEPAD_AXIS_RIGHTY
+                          ? 0 : SDL_GetGamepadAxis(p->pads[k], (SDL_GamepadAxis)i);
+
+            ctl[1] |= v >= PAD_AXIS_THRESHOLD ? 1u << (2 * i) : v <= -PAD_AXIS_THRESHOLD ? 2u << (2 * i) : 0u;
+        }
+        i = right_stick_way(p->pads[k], p->rs_way[k]);
+        if (i != 0 && p->rs_way[k] == 0) {
+            p->pad_last = 1;            /* its names in the hints, as after a button */
+            p->touch_last = 0;
+            p->pad_type = (int)SDL_GetGamepadTypeForID(pad_id(p->pads[k]));
+        }
+        p->rs_way[k] = i;
+        ctl[1] |= (u32)i;
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -811,6 +932,17 @@ void eidos_platform_test_finger(int id, int kind, int x, int y)
     e.tfinger.x = ((float)x + 0.5f) / (float)ow;
     e.tfinger.y = ((float)y + 0.5f) / (float)oh;
     SDL_PushEvent(&e);
+}
+
+/* The `pad` steps of a script: a gamepad SDL makes up, whose presses are SDL's own events (host/sdl.c). */
+int eidos_platform_test_pad(const char *step)
+{
+#if defined(__wasm__)
+    return bw_host_test_pad(step);
+#else
+    (void)step;
+    return -1;
+#endif
 }
 
 /* A finger went down, moved or lifted (SDL_EVENT_FINGER_*). */
@@ -1331,12 +1463,14 @@ void eidos_platform_wait_frame(EidosPlatform *p)
         p->next_ns += 1;
     }
 
+#if defined(EIDOS_PS4) || defined(__wasm__)
+    /* The threads take turns (sdk/plat_thread.c), and only a wait here gives the others theirs.  A pace that never
+     * waits starves them: at full fast forward, and with VSync on at any speed, where the present is the wait.  A game
+     * started again (the game's own reset, the title after the ending, "back to the title", the style chooser's
+     * preview) runs on a new thread, and without this its screen stays black. */
+    bw_thread_sleep_ns(1u);
+#endif
 #ifdef EIDOS_PS4
-    if (ff >= EIDOS_FAST_FORWARD_MAX) {
-        /* The threads take turns (sdk/plat_thread.c), and this pace never waits: a game started again (the style
-         * chooser's preview) has its thread run only in a wait of this one, so it never began. */
-        bw_thread_sleep_ns(1u);
-    }
     /* The vblank is the last wait, and the clock above runs 0.5% short of it: the schedule would fall behind by that
      * much a frame, and a frame be dropped every two or three seconds to catch up.  So it follows the vblank, by at
      * most 1% of a frame; a frame that is truly late still counts. */
@@ -2580,6 +2714,12 @@ int eidos_platform_pump(EidosPlatform *p)
             if (ev.key.repeat) {
                 break;
             }
+            if (!p->text_mode && p->cap_state != EIDOS_CAPTURE_PENDING && !key_held_back(p, (int)ev.key.scancode)) {
+                ACC_HOOK(acc_key_event, (int)ev.key.scancode,
+                           ((ev.key.mod & SDL_KMOD_SHIFT) != 0 ? ACC_MOD_SHIFT : 0u)
+                             | ((ev.key.mod & SDL_KMOD_CTRL) != 0 ? ACC_MOD_CTRL : 0u)
+                             | ((ev.key.mod & SDL_KMOD_ALT) != 0 ? ACC_MOD_ALT : 0u));
+            }
             if (ev.key.scancode == SDL_SCANCODE_RETURN &&
                 (ev.key.mod & SDL_KMOD_ALT)) {
                 /* Alt+Enter: windowed <-> borderless.  The Return that
@@ -2700,6 +2840,14 @@ int eidos_platform_pump(EidosPlatform *p)
         p->m_swallow = 0;               /* its release went elsewhere */
     }
     p->buttons_prev = p->buttons;
+    p->pad_buttons = p->pad_flags = p->pad_ctl[0] = p->pad_ctl[1] = 0u;
+    if (p->pad_gone) {
+        p->pad_gone = 0;
+        p->pad_flags |= BW_PAD_GONE;
+    }
+    if (SDL_GetTicks() < p->pad_new) {
+        p->pad_flags |= BW_PAD_NEW;
+    }
     {
         const int was_held = p->fast_held;
         /* (a stick on its way back passes the values that count as pressed: only what was not held before is a press) */
@@ -2709,6 +2857,7 @@ int eidos_platform_pump(EidosPlatform *p)
         p->pad_word = pd;
 
         if (p->cap_state != EIDOS_CAPTURE_NONE) {
+            p->pad_flags |= BW_PAD_GONE;        /* what is held is the press being bound */
             p->buttons = 0u;
             p->fast_held = 0;
         } else {
@@ -2716,7 +2865,12 @@ int eidos_platform_pump(EidosPlatform *p)
              * and the interface never read it, and a pad in use does not hold its key back (one device at a
              * time is for the game's buttons: Tab with a stick held speeds up, as it always did) */
             p->fast_held = eidos_platform_fast_held(kb, pd) && fast_keys_free(p);
-            p->buttons = eidos_platform_merge_input(kb & ~EIDOS_PAD_FAST, pd & ~EIDOS_PAD_FAST, SDL_GetTicks(),
+            p->pad_buttons = pd & ~EIDOS_PAD_OWN;
+            if (ACC_ASK(acc_on)) {
+                read_controls(p, p->pad_ctl);
+            }
+            p->pad_flags |= ((kb | pd) & EIDOS_PAD_SPEECH) != 0u ? BW_PAD_SPEECH : 0u;
+            p->buttons = eidos_platform_merge_input(kb & ~EIDOS_PAD_OWN, pd & ~EIDOS_PAD_OWN, SDL_GetTicks(),
                                                     &p->pad_owns_until);
         }
         {
@@ -2761,6 +2915,10 @@ int eidos_platform_pump(EidosPlatform *p)
 
         memset(&in, 0, sizeof(in));
         in.buttons = p->buttons;
+        in.pad = p->pad_buttons;
+        in.pad_flags = p->pad_flags;
+        in.pad_ctl[0] = p->pad_ctl[0];
+        in.pad_ctl[1] = p->pad_ctl[1];
         in.touch = p->touch_down;
         in.touch_x = p->touch_x;
         in.touch_y = p->touch_y;
@@ -3560,10 +3718,12 @@ int eidos_platform_capture_poll(EidosPlatform *p, EidosCaptured *out)
 
 /* A test's key of the PC's keyboard (the UI script's `pckey`): the key's down and up events, put in SDL's own
  * queue, so the event pump takes them as it takes a real key (a rebind's capture, F12, Alt+Enter).  The keyboard's
- * held state is SDL's and does not change: such a key never holds a game button.  0, or -1 for an unknown name. */
+ * held state is SDL's and does not change: such a key never holds a game button.  "Shift+H" is H with Shift
+ * held, "Ctrl+H" with Ctrl.  0, or -1 for an unknown name. */
 int eidos_platform_test_key(EidosPlatform *p, const char *name)
 {
-    SDL_Scancode sc = name != NULL ? SDL_GetScancodeFromName(name) : SDL_SCANCODE_UNKNOWN;
+    const int shift = name != NULL && strncmp(name, "Shift+", 6) == 0, ctrl = name != NULL && strncmp(name, "Ctrl+", 5) == 0;
+    SDL_Scancode sc = name != NULL ? SDL_GetScancodeFromName(name + (shift ? 6 : ctrl ? 5 : 0)) : SDL_SCANCODE_UNKNOWN;
     SDL_Event ev;
 
     if (p == NULL || sc == SDL_SCANCODE_UNKNOWN) {
@@ -3572,6 +3732,7 @@ int eidos_platform_test_key(EidosPlatform *p, const char *name)
     memset(&ev, 0, sizeof ev);
     ev.type = SDL_EVENT_KEY_DOWN;
     ev.key.scancode = sc;
+    ev.key.mod = shift ? SDL_KMOD_LSHIFT : ctrl ? SDL_KMOD_LCTRL : SDL_KMOD_NONE;
     ev.key.down = true;
     (void)SDL_PushEvent(&ev);
     ev.type = SDL_EVENT_KEY_UP;

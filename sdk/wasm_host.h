@@ -56,6 +56,32 @@ BW_WASM_IMPORT(os_path) int bw_host_os_path(int kind, char *out, unsigned n);
  * no text (SDL hands the text back in memory of its own, which the module
  * cannot read). */
 BW_WASM_IMPORT(clipboard_get) int bw_host_clipboard_get(char *out, unsigned n);
+/* Speech for players who cannot see the screen (host/speech.c): 1 when the
+ * speech library lies beside the program, with nothing opened; 1 when a
+ * screen reader runs or EIDOS_PRISM names the library, without the library;
+ * 1 when, asked through it, a screen reader or a voice is there; a line of UTF-8, `now` cutting off what
+ * is being said; and silence. */
+BW_WASM_IMPORT(speech_there) int bw_host_speech_there(void);
+BW_WASM_IMPORT(speech_asked) int bw_host_speech_asked(void);
+BW_WASM_IMPORT(speech_open) int bw_host_speech_open(void);
+BW_WASM_IMPORT(speech_say) void bw_host_speech_say(const char *utf8, int now);
+BW_WASM_IMPORT(speech_hush) void bw_host_speech_hush(void);
+/* A test script's gamepad, made up by SDL (host/sdl.c, docs/test-switches.md): 0, or -1. */
+BW_WASM_IMPORT(test_pad) int bw_host_test_pad(const char *step);
+/* A controller SDL has no mapping for (host/sdl.c, engine/access/pad_learn.c):
+ *   LOOK     0: none; 1: one is there, its name in `buf`; 2: and a button is down
+ *   REST     1: no button is down, and where its sticks are now is their rest
+ *   FREE     1: nothing is pressed
+ *   PRESSED  1: something is, in `buf` as SDL's mappings have it: "b3", "h0.1", "+a2"
+ *   ADD      `buf`, "a:b0,b:b1,": becomes its mapping, whole in `buf`; 1: a gamepad now
+ *   KNOWN    the same for a whole mapping kept from before */
+#define BW_PAD_LEARN_LOOK    0
+#define BW_PAD_LEARN_REST    1
+#define BW_PAD_LEARN_FREE    2
+#define BW_PAD_LEARN_PRESSED 3
+#define BW_PAD_LEARN_ADD     4
+#define BW_PAD_LEARN_KNOWN   5
+BW_WASM_IMPORT(pad_learn) int bw_host_pad_learn(int what, char *buf, unsigned n);
 /* The player's time zone: local time minus UTC at time `t`, in seconds
  * (daylight saving time included). */
 BW_WASM_IMPORT(tz_offset) long long bw_host_tz_offset(long long t);

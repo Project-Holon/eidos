@@ -751,6 +751,7 @@ int ui_text(EidosUiCtx *c, int x, int y, const char *utf8, u32 color,
     if (utf8 == NULL) {
         return x;
     }
+    ACC_HOOK(acc_drawn_text, c->ox + x, c->oy + y, utf8);
     ui_text_colours_at(c, x + 2, y + 6 * k, &color, &shadow);
     if (k < 1) {
         k = 1;

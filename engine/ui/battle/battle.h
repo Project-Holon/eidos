@@ -573,9 +573,12 @@ extern const EidosUiRecipe bt_recipe_action;
 
 /* move.c */
 int bt_move_name(int id, char *out, int cap);
+int bt_gimmick_focus(void);
+int bt_can_shift(const Bt *b);      /* a triple battle's Shift button: SELECT, with speech on */
 extern const EidosUiRecipe bt_recipe_move;
 
 /* target.c */
+int bt_target_lit(void);
 extern const EidosUiRecipe bt_recipe_target;
 
 /* modal.c */
@@ -585,6 +588,7 @@ void bt_modal_frame(EidosUiCtx *c, const Modal *m, const char *title, const char
                         const char *right, u32 accent, u32 fill, u32 edge);
 
 /* bag.c */
+int bt_bag_theme_focus(int *which);
 extern const EidosUiRecipe bt_recipe_bag;
 
 /* party.c */

@@ -247,6 +247,9 @@ static void bind_value(int button, char *out, int n)
             break;
         }
     }
+    if (pad[0] == '\0' && eidos_settings_button(button)->mask == EIDOS_PAD_SPEECH && eidos_settings_speech_trigger()) {
+        pad_short(EIDOS_PADBIND_AXIS_POS, 4 /* SDL's left trigger */, pad, sizeof pad);
+    }
     if (key[0] == '\0' && pad[0] == '\0') {
         put(out, n, ui_tr(STR_UNBOUND));
     } else if (pad[0] == '\0') {
@@ -757,7 +760,7 @@ void eidos_sui_help_line(int i, char *out, int n)
         static const char *const sec[] = {
             HELP_SECTION_DISPLAY, HELP_SECTION_LAYOUT, HELP_SECTION_CONTROLS,
             HELP_SECTION_SOUND, HELP_SECTION_MODS, HELP_SECTION_NETWORK,
-            HELP_SECTION_EXTRAS, HELP_SECTION_SESSION, HELP_SECTION_GAME };
+            HELP_SECTION_EXTRAS, HELP_SECTION_SESSION, HELP_SECTION_GAME, HELP_SECTION_ACCESS };
         l[0] = r->arg >= TAB_MOD_BASE ? HELP_SECTION_MOD_TAB : sec[r->arg];
         l[2] = HELP_KEYS_L0;
         l[3] = HELP_KEYS_L0B;
@@ -788,6 +791,10 @@ void eidos_sui_help_line(int i, char *out, int n)
         case ROW_BIND:
             l[0] = HELP_BIND1;
             l[1] = HELP_BIND2;
+            if (eidos_settings_button(r->arg) != NULL && eidos_settings_button(r->arg)->mask == EIDOS_PAD_SPEECH) {
+                l[0] = HELP_SPEECH1;
+                l[1] = HELP_SPEECH2;
+            }
             break;
         case ROW_PANEL:
             l[0] = HELP_PANEL1;

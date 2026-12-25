@@ -782,6 +782,69 @@ static void map_view(EidosUiCtx *c, int x, int y, int w, int h, u32 frame, int y
     }
 }
 
+static u32 g_ran;                   /* the interface's frame the sheet last ran at */
+
+/* For engine/access: 1 while the sheet is up; what is chosen on it. */
+int ui_tracker_look(u32 frame, int *tab, int *place)
+{
+    *tab = g_tab;
+    *place = g_sel >= 0 && g_sel < g_narea ? g_grp_of[g_sel] : -1;
+    return g_ran != 0 && frame - g_ran <= 2u;
+}
+
+/* The next piece of the tracker in words, `i` from 0; 0 past the last.
+ * what: 0 the totals; 1 the chosen place (each area, its checks in reach,
+ * then the ones not yet); 2 the items held; 3 the other players. */
+int ui_tracker_words(int what, int i, char *out, int n)
+{
+    int a, k, st, at = 0;
+
+    out[0] = '\0';
+    if (g_area == NULL || g_grp == NULL) {
+        return 0;
+    }
+    if (what == 0) {
+        snprintf(out, (size_t)n, ui_trf("%d of %d checks found"), g_found, g_total);
+        return i == 0;
+    }
+    if (what == 1) {
+        const TrGroup *g = g_sel >= 0 && g_sel < g_narea ? &g_grp[g_grp_of[g_sel]] : NULL;
+
+        for (a = 0; g != NULL && a < g->n; a++) {
+            const TrArea *ar = &g_area[g->area[a]];
+
+            if (at++ == i) {
+                snprintf(out, (size_t)n, ui_trf("%s, %d of %d found"), ui_tr_mod(ar->name), ar->found, ar->count);
+                return 1;
+            }
+            for (st = CHK_OPEN; st <= CHK_LOCKED; st++) {
+                for (k = 0; k < ar->count; k++) {
+                    if (g_chk[ar->first + k].state == st && at++ == i) {
+                        snprintf(out, (size_t)n, st == CHK_OPEN ? ui_trf("%s, in reach") : ui_trf("%s, not in reach yet"),
+                                 ui_tr_mod(g_chk[ar->first + k].name));
+                        return 1;
+                    }
+                }
+            }
+        }
+    } else if (what == 2) {
+        for (k = 0; k < g_nitem; k++) {
+            if (g_item[k].count > 0 && at++ == i) {
+                snprintf(out, (size_t)n, g_item[k].count > 1 ? "%s x%d" : "%s", ui_tr_mod(g_item[k].name), g_item[k].count);
+                return 1;
+            }
+        }
+    } else {
+        const BwTownmapMarker *m = bw_mod_townmap_marker_at((u32)i);
+
+        if (m != NULL) {
+            snprintf(out, (size_t)n, "%s", ui_tr_mod(m->name));
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* The sheet under the top bar (its bottom edge at `top`); 1 when it
  * closes (B). */
 int ui_tracker_run(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, int top)
@@ -792,6 +855,7 @@ int ui_tracker_run(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, int to
     u32 k = eidos_ui_keys_pressed();
     char sub[96];
 
+    g_ran = in->frame;
     debug_text();
     if (bw_mod_tracker_stamp() != g_stamp) {
         g_stamp = bw_mod_tracker_stamp();

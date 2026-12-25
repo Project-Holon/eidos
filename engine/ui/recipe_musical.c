@@ -54,6 +54,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "spoken.h"
 #include "game_mem.h"
 #include "game_text.h"
 #include "game_state.h"
@@ -1920,6 +1921,42 @@ static void musical_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     }
     /* the room, the parts on it and the hint bar fade as one with the stage */
     parts_fade(df.c, df.fade, df.cw, df.ch, df.x0, df.y0, df.x1, df.y1);
+}
+
+/* What the dress-up is on, for speech (spoken.h). */
+int dress_ui_now(DressUiNow *o)
+{
+    memset(o, 0, sizeof *o);
+    if (!musical_match() || dressup_work() == NULL) {
+        return 0;
+    }
+    o->mode = g_mode;
+    o->page = g_page;
+    if (g_page > 0 && g_page <= g_nparts) {
+        snprintf(o->part, sizeof o->part, "%s", part_word(g_parts[g_page - 1]));
+    }
+    o->cur = g_cur;
+    o->count = g_nlist;
+    o->prop = -1;
+    if (g_cur >= 0 && g_cur < g_nlist) {
+        const MuProp *p = &g_prop[g_list[g_cur]];
+
+        o->prop = p->id;
+        o->name = ui_game_line(2, 79, (u32)p->id + 3u);
+        o->looks = ui_game_line(2, 75, (u32)p->group + 16u);
+        o->worn = p->worn_at >= 0;
+        o->isnew = p->isnew;
+        o->wearable = prop_wearable(p);
+    }
+    if (g_mode == MODE_PLACE && g_cand_cur < g_ncand) {
+        o->place = g_cand_cur;
+        o->places = g_ncand;
+        o->place_name = part_word(place_part(g_cand[g_cand_cur]));
+        o->place_taken = g_place[g_cand[g_cand_cur]].prop >= 0;
+    }
+    o->question = ui_game_line(2, 33, 1);
+    o->answer = g_ask_cur;
+    return 1;
 }
 
 static void musical_reset(void)

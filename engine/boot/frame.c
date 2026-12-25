@@ -3,6 +3,7 @@
  */
 
 #include "boot.h"
+#include "../access/hooks.h"
 #include "plat_g3d.h"
 
 /* Frames passed, for the watchdog's thread (a 32-bit word: no tearing). */
@@ -293,6 +294,7 @@ void boot_frame(void *user)
     if (!eidos_ui_script_frozen()) {
         bw_mod_frame_tick();
     }
+    ACC_ALWAYS(acc_frame);
     boot_discord_frame();
     g_frames_seen++;
     boot_capture_step(run);

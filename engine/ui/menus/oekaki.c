@@ -118,7 +118,9 @@ static void oekaki_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             eidos_ui_tap(20 + 16 * i, 7, 3);
         }
     }
-    if (menu_in_tile_words(c, mx + mw - 12 - 108, y, 108, 24, NULL, ui_tr("Done"), 0, 0) & EIDOS_UI_CLICK) {
+    if ((menu_in_tile_words(c, mx + mw - 12 - 108, y, 108, 24, NULL, ui_tr("Done"), 0, 0) & EIDOS_UI_CLICK)
+        || ((eidos_ui_keys_pressed() & BW_KEY_B) && rdp(w, 0x178) == NULL)) {
+        /* (B too, as the bar says: the game itself has the stylus alone for it, and no key left the board) */
         eidos_ui_tap(224, 170, 3);
     }
 

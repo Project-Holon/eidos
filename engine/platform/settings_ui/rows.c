@@ -212,7 +212,9 @@ void sui_build_rows(void)
     case 2:
         sui_add_row(ROW_OPTION, EIDOS_OPT_PAD_ICONS, 0);
         for (i = 0; i < eidos_settings_button_count(); i++) {
-            sui_add_row(ROW_BIND, i, 0);
+            if (eidos_settings_button(i)->mask != EIDOS_PAD_SPEECH) {
+                sui_add_row(ROW_BIND, i, 0);
+            }
         }
         /* (fast forward's control is the last of them: its three settings under it) */
         sui_add_row(ROW_OPTION, EIDOS_OPT_FAST_MODE, 0);
@@ -222,6 +224,20 @@ void sui_build_rows(void)
         break;
     case 3:
         sui_add_row(ROW_OPTION, EIDOS_OPT_SOUND_VOLUME, 0);
+        break;
+    case TAB_ACCESS:
+        sui_add_row(ROW_OPTION, EIDOS_OPT_SPEECH, 0);
+        if (!ACC_ASK(acc_on)) {
+            return;                 /* nothing to restore */
+        }
+        sui_add_row(ROW_OPTION, EIDOS_OPT_FOOTSTEPS, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_WALK_SOUNDS, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_PROGRESS, 0);
+        for (i = 0; i < eidos_settings_button_count(); i++) {
+            if (eidos_settings_button(i)->mask == EIDOS_PAD_SPEECH) {
+                sui_add_row(ROW_BIND, i, 0);
+            }
+        }
         break;
     case TAB_GAME:
         for (i = EIDOS_OPT_GAME_TEXT_SPEED; i <= EIDOS_OPT_GAME_BUTTON_MODE; i++) {

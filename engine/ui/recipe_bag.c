@@ -258,6 +258,9 @@ static void *bag_work(void)
     return work;
 }
 
+/* For the spoken Bag (engine/access/menus_bag.c). */
+void *ui_bag_work_now(void) { return bag_work(); }
+
 static const u16 *bag_slot(const BagView *v, int index)
 {
     if (index < 0 || index >= v->count) {

@@ -19,6 +19,7 @@
  * has no __real_ names.
  */
 
+#include "../access/hooks.h"
 #include "settings.h"
 
 #include <stdint.h>
@@ -67,10 +68,14 @@ struct TextPrinter *__wrap_PRINTSYS_PrintStream(
     struct GfFont *font, int32_t wait, struct Tcbl *tcbl, uint32_t priority,
     uint16_t heap, uint16_t fillColor)
 {
+    struct TextPrinter *printer;
+
     g_last_window = win;
     g_print_count++;
-    return __real_PRINTSYS_PrintStream(win, x, y, str, font, instant(wait), tcbl,
-                                       priority, heap, fillColor);
+    printer = __real_PRINTSYS_PrintStream(win, x, y, str, font, instant(wait), tcbl,
+                                          priority, heap, fillColor);
+    ACC_HOOK(acc_text_started, printer, win, str);
+    return printer;
 }
 
 struct TextPrinter *__wrap_PRINTSYS_PrintStreamCallBack(
@@ -78,11 +83,15 @@ struct TextPrinter *__wrap_PRINTSYS_PrintStreamCallBack(
     struct GfFont *font, int32_t wait, struct Tcbl *tcbl, uint32_t priority,
     uint32_t heap, uint16_t fillColor, PrintCallback callback)
 {
+    struct TextPrinter *printer;
+
     g_last_window = win;
     g_print_count++;
-    return __real_PRINTSYS_PrintStreamCallBack(win, x, y, str, font, instant(wait),
-                                               tcbl, priority, heap, fillColor,
-                                               callback);
+    printer = __real_PRINTSYS_PrintStreamCallBack(win, x, y, str, font, instant(wait),
+                                                  tcbl, priority, heap, fillColor,
+                                                  callback);
+    ACC_HOOK(acc_text_started, printer, win, str);
+    return printer;
 }
 
 void __wrap_PRINTSYS_PrintStreamSetSpeed(struct TextPrinter *printer, int32_t wait)

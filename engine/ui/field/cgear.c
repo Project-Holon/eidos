@@ -3,6 +3,7 @@
  */
 
 #include "field.h"
+#include "spoken.h"
 
 static int g_cgear_plain;           /* the theme's C-Gear sheet is the bar carried on: its button is not lit */
 static int small_button_w(const char *label, const char *key);
@@ -332,6 +333,31 @@ static void cgear_tap(int tile)
         return;
     }
     eidos_ui_tap(x, y, 3);
+}
+
+/* The sheet's tiles for the keys of engine/access (spoken.h). */
+int cgear_ui_tile(int i, const char **name, int *state)
+{
+    const int on = g_field_cgear_panel != NULL && rd8(g_field_cgear_panel, 0x45A) != 0;    /* (field_run: comm) */
+
+    if (i < 0 || i >= CG_TILES || g_field_cgear_panel == NULL) {
+        return 0;
+    }
+    *name = ui_tr(k_cg[i].name);
+    *state = i == 0 || (i > 3 && !on) ? -2 : i < CG_STATE ? on : -1;
+    return 1;
+}
+
+int cgear_ui_press(int i)
+{
+    const char *name;
+    int state;
+
+    if (!cgear_ui_tile(i, &name, &state) || state == -2) {
+        return 0;
+    }
+    cgear_tap(i);
+    return 1;
 }
 
 int field_cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,

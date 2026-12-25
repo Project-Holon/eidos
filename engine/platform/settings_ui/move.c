@@ -158,7 +158,11 @@ void eidos_sui_enter(void)
         return;
     }
     /* the screen opens on the tab it was left on (the title menu's and the game's, each its own) */
-    sui_enter_section(in_game() ? g_last_tab_game : g_last_tab);
+    {
+        const int t = in_game() ? g_last_tab_game : g_last_tab;
+
+        sui_enter_section(t == TAB_ACCESS && !strip_speaks() ? strip_order()[0] : t);
+    }
 }
 
 void eidos_sui_leave(void)
@@ -210,7 +214,7 @@ void sui_enter_section(int t)
     g_sui.tab = t;
     if (in_game()) {
         g_last_tab_game = t;
-    } else if (t < TAB_STRIP) {
+    } else if (t < TAB_STRIP || t == TAB_ACCESS) {
         g_last_tab = t;
     }
     g_sui.level = 1;

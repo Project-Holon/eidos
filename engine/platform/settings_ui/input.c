@@ -15,7 +15,15 @@ static int poll_capture(void)
     int r;
     memset(&c, 0, sizeof c);
     r = eidos_settings_capture_poll(&c);
-    if (r == EIDOS_CAPTURE_KEY) {
+    if (r == EIDOS_CAPTURE_KEY && eidos_settings_speech_cleared(g_sui.capturing - 1, &c)) {
+        /* on nothing: the left trigger does it */
+    } else if ((r == EIDOS_CAPTURE_KEY || r == EIDOS_CAPTURE_PAD)
+        && eidos_settings_speech_takes_needed(g_sui.capturing - 1, r == EIDOS_CAPTURE_KEY, &c)) {
+        ACC_HOOK(acc_bind_refused);
+        g_sui.capturing = 0;
+        g_sui.wait_release = 1;
+        return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_BACK;
+    } else if (r == EIDOS_CAPTURE_KEY) {
         eidos_settings_set_key(g_sui.capturing - 1, 0, c.scancode);
     } else if (r == EIDOS_CAPTURE_PAD) {
         eidos_settings_set_pad(g_sui.capturing - 1, 0, c.pad_kind, c.pad_index);
@@ -150,7 +158,30 @@ void eidos_sui_request_tab(int tab)
     g_req_tab = tab;
 }
 
+/* What the last press that did or refused something answered, for engine/access. */
+static int g_done_res;
+static unsigned g_done_n;
+
+unsigned eidos_sui_done(int *res)
+{
+    *res = g_done_res;
+    return g_done_n;
+}
+
+static int input_step(unsigned pressed, unsigned held);
+
 int eidos_sui_input(unsigned pressed, unsigned held)
+{
+    int res = input_step(pressed, held);
+
+    if (res & (EIDOS_SUI_SFX_SELECT | EIDOS_SUI_SFX_BACK)) {
+        g_done_res = res;
+        g_done_n++;
+    }
+    return res;
+}
+
+static int input_step(unsigned pressed, unsigned held)
 {
     int res;
 
@@ -549,12 +580,15 @@ static int sui_input(unsigned pressed, unsigned held)
             /* the tab's own settings back to their defaults (Controls: the bindings, and its options too) */
             if (g_sui.tab == 2) {
                 eidos_settings_reset_bindings();
+            } else if (g_sui.tab == TAB_ACCESS) {
+                eidos_settings_reset_speech_binds();
             }
             {
                 int i;
 
                 for (i = 0; i < g_sui.nrows; i++) {
-                    if (g_sui.rows[i].type == ROW_OPTION) {
+                    /* (not the voice: who needs it would not see that it went) */
+                    if (g_sui.rows[i].type == ROW_OPTION && g_sui.rows[i].arg != EIDOS_OPT_SPEECH) {
                         const EidosOption *o = eidos_settings_option(g_sui.rows[i].arg);
 
                         if (o != NULL) {

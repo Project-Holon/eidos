@@ -155,8 +155,8 @@ void title_slots_label(char *out, u32 size)
     snprintf(out, size, "%s", g_slots.label);
 }
 
-/* The card's facts, read again when the save slot or the menu changes (only
- * while the menu waits for input: its heap is alive then). */
+/* The card's facts, read again when the save slot or the menu changes or the menu starts (menu_run), and only
+ * while the menu waits for input: its heap is alive then. */
 const SaveInfo *title_info_get(void *work, const EidosUiFrame *in, int state)
 {
     char key[32] = "";
@@ -986,6 +986,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     title_scene(&mf.p);
     mf.work = mf.p != NULL ? mf.p->work : NULL;
     if (mf.work == NULL || mf.p->seq < 2) {
+        g_title_info.ok = 0;        /* the menu starts, maybe in the memory of the one before: after a save, a reset */
         title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
         return;
     }
@@ -1014,6 +1015,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
     menu_read(&mf);
+    g_title_keys = mf.across ? 2 : mf.card >= 0 && mf.W * 10 >= mf.H * 15 && !mf.stacked ? 1 : 0;
     if (mf.across) {
         keys_across(&mf);
     } else
@@ -1043,3 +1045,14 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 const EidosUiRecipe title_recipe_menu = {
     "title_menu", menu_match, menu_run, menu_reset, 0
 };
+
+/* ---- for the speech (engine/access/front_title.c) ---- */
+
+/* How the arrows move here: 0 as the game does (up and down), 1 two columns
+ * (the card, the rows), 2 the rows side by side under the card. */
+int g_title_keys;
+
+const char *title_menu_label(int kind)
+{
+    return ui_tr(kind_label(kind, bw_mod_title_settings_on != NULL && bw_mod_title_settings_on()));
+}

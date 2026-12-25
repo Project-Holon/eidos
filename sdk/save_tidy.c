@@ -1186,6 +1186,8 @@ static int plan_run(const char *saves, const Plan *p, char *note, size_t note_si
     return 0;
 }
 
+static int g_aside;             /* files the last tidying put into unreadable/ */
+
 static int tidy_locked(const char *saves, char *note, size_t note_size)
 {
     char path[PATH_MAX_LEN];
@@ -1230,8 +1232,14 @@ static int tidy_locked(const char *saves, char *note, size_t note_size)
         "The saves in %s were put in order: %d Multiplayer screen game(s) to games/, %d file(s) with no save "
         "set aside in unreadable/, %d save(s) numbered again.",
         saves, p.to_pool, p.set_aside, p.renumbered);
+    g_aside = p.set_aside;
     plan_free(&p);
     return 1;
+}
+
+int bw_saves_tidy_aside(void)
+{
+    return g_aside;
 }
 
 int bw_saves_tidy(const char *saves, char *note, size_t note_size)
