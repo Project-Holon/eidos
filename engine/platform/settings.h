@@ -142,6 +142,9 @@ enum {
                                        default) and 1 sharp, cast by the sun
                                        and the moon, 2 the game's own painted
                                        ones (sdk/field_sun.c)              */
+    EIDOS_OPT_SHADOW_INTENSITY,     /* how dark the soft and the sharp ones
+                                       are, in the field and in a battle:
+                                       0 light (the default), 1 dark       */
 #ifdef EIDOS_PS4
     EIDOS_OPT_AA,                   /* the 3D's edge anti-aliasing: 0 auto (the
                                        default: not in a battle on the real map,

@@ -191,6 +191,7 @@ void sui_build_rows(void)
         sui_add_row(ROW_OPTION, EIDOS_OPT_OUTLINES, 0);
         if (sui_shadows_drawn()) {
             sui_add_row(ROW_OPTION, EIDOS_OPT_SHADOWS, 0);
+            sui_add_row(ROW_OPTION, EIDOS_OPT_SHADOW_INTENSITY, 0);
         }
 #ifdef EIDOS_PS4
         sui_add_row(ROW_OPTION, EIDOS_OPT_AA, 0);

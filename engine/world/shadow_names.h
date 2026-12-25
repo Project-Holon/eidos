@@ -37,4 +37,16 @@ static inline int leaves_aloft(const char *name)
     return strncmp(name, "bc_ha01", 16) == 0;
 }
 
+/* The tall grass of the field is two level sheets, 6 and 8 or 10 units over the ground.  The lower one casts for the
+ * tuft, the upper one nothing (in a battle the grass stands up, and is no sheet). */
+static inline int tuft_top(const char *name)
+{
+    return strncmp(name, "kusa_ec1", 16) == 0 || strncmp(name, "kusa_ec1s", 16) == 0;
+}
+
+static inline int tuft_sheet(const char *name)
+{
+    return strncmp(name, "kusa_ec2", 16) == 0 || strncmp(name, "kusa_ec2s", 16) == 0;
+}
+
 #endif /* EIDOS_ENGINE_WORLD_SHADOW_NAMES_H */

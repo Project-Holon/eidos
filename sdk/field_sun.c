@@ -1,9 +1,10 @@
 /*
  * sdk/field_sun.c -- the sun and the moon over the field, for the shadows they cast.
  *
- * The setting is EIDOS_OPT_SHADOWS: soft, sharp, or the game's own.  Each frame the field draws outdoors this file
- * gives the renderer a light (G3dSun, engine/g3d/hw3d.h): where it stands, how strong its shadows are, and the matrix that takes
- * the frame's vertices back to the map.  It also names what each polygon is (G3dPoly.tag), and the
+ * The setting is EIDOS_OPT_SHADOWS: soft, sharp, or the game's own; EIDOS_OPT_SHADOW_INTENSITY says how dark the first
+ * two are.  Each frame the field draws outdoors this file gives the renderer a light
+ * (G3dSun, engine/g3d/hw3d.h): where it stands, how strong its shadows are, and the matrix that takes the
+ * frame's vertices back to the map.  It also names what each polygon is (G3dPoly.tag), and the
  * parts of a model whose artist named the material or its texture a shadow, so the renderer can leave
  * the painted shadows out.  The renderer does the rest from the frame itself (engine/platform/plat_sun.c).
  *
@@ -21,7 +22,7 @@
  * compass, turned as the map is turned under the battle, and the light of the battle's first frame until its end.
  *
  * Test switches, in the place of the setting: EIDOS_SUN=0 the game's own, 1 soft, 2 sharp.  EIDOS_SUN_LENGTH=N:
- * another LONGEST (0: the real lengths).
+ * another LONGEST (0: the real lengths).  EIDOS_SUN_DARK=0 light shadows, 1 dark ones.
  * EIDOS_SUN_TRACE=1 logs the light and the polygons of each kind once a second.
  */
 #include <math.h>
@@ -41,6 +42,7 @@
  * settings.c checks the numbers. */
 extern int eidos_settings_get(int id) WEAK;
 #define OPT_SHADOWS 27          /* EIDOS_OPT_SHADOWS */
+#define OPT_INTENSITY 28        /* EIDOS_OPT_SHADOW_INTENSITY: 0 light, 1 dark */
 enum { SOFT = 0, SHARP = 1, ORIGINAL = 2 };     /* EIDOS_SHADOWS_* */
 
 typedef struct { u32 hour, minute, second; } SunClock;
@@ -87,11 +89,12 @@ static const float k_edge[4] = { 0.4f, 0.03f, 3.5f, 1.0f };
 #define FAR_OFF 150.0f
 #define LEAST 0.62f                     /* what is always left of a shadow: in rain, and as the sun or the moon rises or sets */
 #define WEAK_EDGE 0.35f                 /* a soft edge is this much wider then, units */
+/* The shadows of a battle's map, whose camera is close to the ground: the edge is as wide at any distance, in Sharp this. */
+#define BATTLE_SHARP 0.1f
 #define TURN (1.0f / 30.0f)             /* the shadows go and come back by this a frame as the moon takes over from the sun */
-/* A Pokemon's shadow in a battle is as dark as the game's own there: DEEP, of a whole shadow of the map; under the field's
- * weather THROUGH_FOG more, for the fog that lies over it.  (A move's or an ability's weather has none.) */
-#define DEEP 1.8f
-#define THROUGH_FOG 1.7f
+/* A light shadow is as dark as those the maps have painted (k_shade); a dark one this many times that, as dark as the
+ * game's own under a Pokemon in a battle. */
+#define DARK 1.8f
 
 /* The zones whose map is turned to the compass: where the map's up (-z) points, in quarter turns clockwise from
  * north (1: up is east, 3: up is west).  FOLLOW: up on the screen is north, whatever way the camera looks. */
@@ -115,7 +118,7 @@ static int g_used;                      /* there was a light since the start: th
 
 /* The test switches, read once. */
 static struct {
-    int read, style, moonlight, trace;
+    int read, style, dark, moonlight, trace;
     float longest;
 } g_test;
 
@@ -132,6 +135,7 @@ static int style(void)
     if (!g_test.read) {
         g_test.read = 1;
         g_test.style = (int)switched("EIDOS_SUN", -1.0f);
+        g_test.dark = (int)switched("EIDOS_SUN_DARK", -1.0f);
         g_test.moonlight = switched("EIDOS_MOONLIGHT", 0.0f) != 0.0f;
         g_test.trace = getenv("EIDOS_SUN_TRACE") != NULL;
         g_test.longest = switched("EIDOS_SUN_LENGTH", LONGEST);
@@ -140,6 +144,14 @@ static int style(void)
         return g_test.style == 0 ? ORIGINAL : g_test.style == 2 ? SHARP : SOFT;
     }
     return eidos_settings_get != NULL ? eidos_settings_get(OPT_SHADOWS) : ORIGINAL;
+}
+
+/* How dark every shadow is, of k_shade: one strength for the field and the battles. */
+static float intensity(void)
+{
+    const int dark = g_test.dark >= 0 ? g_test.dark : eidos_settings_get != NULL ? eidos_settings_get(OPT_INTENSITY) : 0;
+
+    return dark != 0 ? DARK : 1.0f;
 }
 
 static float clamp01(float v)
@@ -300,9 +312,8 @@ static int set_light(G3dSun *l, unsigned season, float hour, const float north[2
     l->faint[0] = FAINT;
     l->faint[1] = FAR_OFF * shorter;            /* (as soft as at the light's own height) */
     l->edge[1] /= shorter;
-    l->strength = *share;
+    l->strength = *share * intensity();
     l->painted = 0.0f;
-    l->own[1] = 1.0f - weak;
     l->moon = (u32)moon;
     l->clear = 1.0f - weak;
     return moon;
@@ -464,6 +475,11 @@ void eidos_sun_battle(G3dSun *l, unsigned zone, unsigned season, float hour, flo
     weather_step(&let, spell == 1u ? 1.0f : spell != 0u ? 0.0f : clear);
     north_of(zone, NULL, NULL, north);
     moon = set_light(l, season & 3u, at, north, let, look, &share);
+    if (look == SHARP) {
+        l->edge[0] = BATTLE_SHARP;
+    }
+    l->edge[2] = l->edge[0];
+    l->faint[0] = 1.0f;                 /* (the camera is close: a shadow is as dark at any distance) */
     v[0] = l->dir;
     v[1] = l->disc;
     for (i = 0; i < 2; i++) {
@@ -472,7 +488,6 @@ void eidos_sun_battle(G3dSun *l, unsigned zone, unsigned season, float hour, flo
         v[i][0] = cosf(turn) * x - sinf(turn) * z;
         v[i][2] = sinf(turn) * x + cosf(turn) * z;
     }
-    l->own[0] = DEEP * (THROUGH_FOG + (1.0f - THROUGH_FOG) * clear);
     l->valid = 1;
     if (g_test.trace) {
         static unsigned frames;
@@ -683,7 +698,9 @@ static u32 material_marks(const u8 *res, u32 idx)
                 if (says_shadow((const char *)name)) {
                     return G3D_TAG_PAINTED;
                 }
-                return tree_foot((const char *)name) ? G3D_TAG_ROOTED : leaves_aloft((const char *)name) ? G3D_TAG_ALOFT : 0u;
+                return tree_foot((const char *)name) ? G3D_TAG_ROOTED : leaves_aloft((const char *)name)
+                       || tuft_top((const char *)name) ? G3D_TAG_ALOFT
+                       : tuft_sheet((const char *)name) ? G3D_TAG_TUFT : 0u;
             }
         }
     }

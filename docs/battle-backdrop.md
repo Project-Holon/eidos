@@ -511,9 +511,11 @@ Original, indoors and on the other renderers the game's own shadows stay.
 The map's shadows are looked up in depth pictures seen from the light, drawn
 again only when the light or the scene is another
 (`engine/platform/plat_sun.c`). The Pokemon and trainers have a depth picture
-of their own: there is one light, so theirs shows only where that light
-falls. It is as dark as the game's own shadow there (`DEEP`,
-`THROUGH_FOG`). It is made as the game makes it: the Pokemon's own picture laid
+of their own. There is one light, so every shadow is equally dark, in the
+field and in a battle, and two that meet get no darker.
+`Settings > Display > Shadow intensity` sets how dark: Light, as the maps'
+painted shadows, or Dark, as the game's own shadow under a Pokemon (`DARK`,
+`sdk/field_sun.c`). A Pokemon's is made as the game makes it: the Pokemon's own picture laid
 flat on the ground (`Laid`, `plat_sun.c`). The light turns it by up to 28
 degrees, lays it before or behind the feet, and makes it longer when the sun is
 low. Sharp keeps the picture's pixels, Soft has an even edge (`sun_laid`,

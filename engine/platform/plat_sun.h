@@ -59,7 +59,6 @@ typedef struct SunFrame {
     unsigned n_run, cap_run;
     float shade[4];                 /* what a whole shadow leaves of each colour, and how much of it there is */
     float lit[4];                   /* what the light makes of each colour (the fourth: 0) */
-    float own[2];                   /* G3dSun.own */
     float painted;                  /* what is left of a painted shadow */
     float unit[4];                  /* a unit in u, v and depth, and the height of the light (sine) */
     float edge[4];                  /* the edge's half width at the caster, its growth with each unit away from it, its
