@@ -8,6 +8,12 @@ root certificates, as curl publishes it (https://curl.se/ca/cacert.pem), under
 the Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/). Downloads check
 servers against it. `tools/ca_roots.py` makes the file from a newer list.
 
+The Windows and Linux downloads also hold one library of another project,
+unchanged: Prism (https://github.com/ethindp/prism), which passes text to a
+screen reader. It is under the Mozilla Public License 2.0. Its licence, the
+licences of the parts inside it and the place of its source code are in the
+`licenses` folder of the download.
+
 This repository contains no game data and no reverse-engineered game source.
 At build time it compiles the decompiled source from aletheia
 (https://github.com/Project-Holon/aletheia); at run time it reads the data

@@ -93,9 +93,9 @@ the games keep the version, which installed launchers look for
 | `eidos-linux-x86_64.AppImage` | The launcher for Linux. |
 | `eidos-macos.app.tar.gz` | The macOS launcher packed for its own updates (`latest.json` points at it); players do not open it. |
 | `latest.json` | What a running launcher reads to update itself: the version and, per platform, the file and its signature. |
-| `eidos-standalone-<version>-windows.zip` | `eidos.exe` (`tools/build64.py`'s program), `SDL3.dll`, `LICENSE`, `LEGAL.md`, `README.txt`. Files sit at the top of the zip. |
+| `eidos-standalone-<version>-windows.zip` | `eidos.exe` (`tools/build64.py`'s program), `SDL3.dll`, `prism.dll` with its `licenses` folder (`tools/fetch_prism.py`), `LICENSE`, `LEGAL.md`, `README.txt`. Files sit at the top of the zip. |
 | `eidos-standalone-<version>-macos.zip` | `eidos`, `libSDL3.0.dylib` (its load path points at the executable's folder), `LICENSE`, `LEGAL.md`, `README.txt`. Not signed by Apple: `README.txt` tells the player to run `xattr -dr com.apple.quarantine .` in the folder. |
-| `eidos-standalone-<version>-linux-x86_64.AppImage` | One file: `eidos`, the shared libraries linuxdeploy found, a desktop file and the icon. License files are under `usr/share/doc/eidos`. |
+| `eidos-standalone-<version>-linux-x86_64.AppImage` | One file: `eidos`, the shared libraries linuxdeploy found, a desktop file and the icon. The speech library, `libprism.so` (`tools/fetch_prism.py`), is in `usr/share/eidos`. License files are under `usr/share/doc/eidos`. |
 | `SHA256SUMS` | The SHA-256 of each `eidos-*` file. The launcher checks each game it installs against it. |
 
 The Windows program needs nothing else at run time: its other imports are

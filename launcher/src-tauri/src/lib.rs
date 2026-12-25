@@ -1111,6 +1111,8 @@ fn set_auto_update(app: State<App>, on: bool) -> R<()> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SpeechView {
+    /// Settings shows the switch: a screen reader runs, or it was used before.
+    shown: bool,
     /// The switch: the game speaks through the screen reader.
     on: bool,
     /// The speech library was found.
@@ -1120,16 +1122,17 @@ struct SpeechView {
     folder: String,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_speech(app: State<App>) -> SpeechView {
     let s = app.settings();
     // (the newest version's folder counts too: the game looks there itself)
-    let exe = versions::resolve(&app.layout, s.local_build.as_deref(), profile::LATEST)
-        .map(|v| v.exe)
+    let (exe, inside) = versions::resolve(&app.layout, s.local_build.as_deref(), profile::LATEST)
+        .map(|v| (v.exe, speech::inside(&v.id)))
         .unwrap_or_default();
     SpeechView {
+        shown: s.speech || s.speech_chosen || speech::screen_reader(),
         on: s.speech,
-        library: speech::library(&app.layout, &exe).is_some(),
+        library: inside || speech::library(&app.layout, &exe).is_some(),
         file: speech::PRISM_FILE,
         folder: app.layout.root.to_string_lossy().into_owned(),
     }

@@ -182,7 +182,7 @@
     <h1>Settings</h1>
   </header>
 
-  {#if !MOBILE && speech}
+  {#if !MOBILE && speech?.shown}
   <!-- first on the page: whoever needs it hears it before anything else -->
   <div class="sec-access">
     <h2 class="section-label">Accessibility</h2>

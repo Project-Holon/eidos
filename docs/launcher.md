@@ -137,7 +137,8 @@ a screen reader only when the switch is on or one runs (`speech_wanted`).
 
 Settings begins with Accessibility: one switch, "Speak the game through my screen
 reader", for all profiles (`speech` in `launcher/settings.json`, off for a new
-player). Once the player has used it, on or off is told to the game at every start, so
+player). The section is shown only while a screen reader runs, or once the switch was
+used (`shown` in `get_speech`). Once the player has used it, on or off is told to the game at every start, so
 what lies beside the program, or a profile's own setting, does not decide it
 ([accessibility.md](accessibility.md)). Before that the game is started without a word
 of it, as by a launcher that knows no speech. `FIRST` in `speech.rs` is the first
@@ -149,8 +150,11 @@ With the switch on, the game gets the place of the speech library, Prism, in
 the player's own `EIDOS_PRISM` names; `prism.dll`, `libprism.so` or
 `libprism.dylib` in the eidos folder; in its `launcher` folder; beside the
 launcher (beside its AppImage); beside the game. No update touches the eidos
-folder. The launcher neither has nor downloads Prism; when it finds none, a line
-under the switch names the file and the folder.
+folder. The Windows and Linux releases bring Prism themselves
+([accessibility.md](accessibility.md), "Prism in the releases"); inside an AppImage only the game
+finds it, so the launcher goes by the version there. When there is none, as on
+macOS or with a program built from source, a line under the switch names the file
+and the folder.
 
 The Play page has one line that leads to the switch. It shows only when a screen
 reader runs, the switch is off, and the line was not dismissed

@@ -27,6 +27,13 @@ pub fn knows(id: &str) -> bool {
     id == versions::LOCAL || versions::compare(id, FIRST) != Ordering::Less
 }
 
+/// Whether the version brings the library inside its AppImage, where only the
+/// game itself finds it (tools/package_release.py). A Windows version has it
+/// beside the program: `library` finds that one.
+pub fn inside(id: &str) -> bool {
+    cfg!(target_os = "linux") && id != versions::LOCAL && knows(id)
+}
+
 /// The library: the file the player's own EIDOS_PRISM names, else in the
 /// eidos folder or its `launcher` folder (an update of the game or of the
 /// launcher leaves both alone), else beside the launcher, else beside the

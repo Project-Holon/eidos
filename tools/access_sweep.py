@@ -36,7 +36,7 @@ WORDS = {
     "water is in the way", "a waterfall is in the way", "a hole is in the way", "a boulder can fill it",
     "a boulder can be pushed in from the other side", "a boulder has to be pushed", "push up", "push down", "push left", "push right",
     "The hole is filled", "in the hole", "Surf", "Waterfall", "Cut", "Strength", "needs Surf", "needs Waterfall", "needs Cut", "needs Strength", "needs Dive",
-    "Go through this first: NAME", "Too dark. Use Flash.", "Dark", "Stopped", "Not now", "Walking on",
+    "Go through this first: NAME", "Too dark. Use Flash.", "It is dark", "Stopped", "Not now", "Walking on",
     "NAME walks about here", "wait", "It is too far away", "only once you have won or lost here", "take the way up",
     "when the ship is back in port", "when the battles are over", "walk into the floating stone", "it flies on",
     # what a thing is: heard with it, nothing to do

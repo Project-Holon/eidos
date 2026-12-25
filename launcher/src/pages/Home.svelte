@@ -233,7 +233,7 @@
       })
       .catch(() => {});
   });
-  const HINT = "eidos can speak the game through your screen reader. The switch is in Settings, Accessibility.";
+  const HINT = "eidos can read the game aloud through your screen reader. Turn it on in Settings.";
   async function putAway() {
     hint = false;
     dismissSpeechHint().catch((e) => toast(message(e), true));
@@ -982,5 +982,9 @@
     gap: 0.75rem;
     color: var(--muted);
     margin: 0;
+  }
+  .note button {
+    flex: none;
+    white-space: nowrap;
   }
 </style>

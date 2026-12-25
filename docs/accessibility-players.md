@@ -6,44 +6,30 @@ to each, or an automatic walk there. It plays like the game everybody plays.
 
 ## Turning speech on
 
-Speech goes through [Prism](https://github.com/ethindp/prism), a free library
-that talks to the screen reader you already use. It is made by other people, is
-under the Mozilla Public License 2.0, and does not come with eidos. You need
-version 0.17 or newer. Put its file beside the eidos program:
+Speech works on Windows and Linux with nothing else to download. It goes through
+[Prism](https://github.com/ethindp/prism), a free library that talks to the screen
+reader you already use. It is made by other people and comes with eidos.
 
-| System | The file | Where |
-|---|---|---|
-| Windows | `prism.dll` (64-bit) | the folder with `eidos.exe` |
-| Linux | `libprism.so` (x86-64) | the folder with the eidos AppImage, or with the `eidos` program |
-| macOS | `libprism.dylib` | not tried yet: name the file with `EIDOS_PRISM`, below |
-| Android, iOS, Switch, PS Vita, PS4 | | no speech there |
+There is no speech on Android, iOS, Switch, PS Vita and PS4. On macOS it was not
+tried, and Prism does not come with eidos there: "Your own Prism file", below.
 
-To get the file, open [Prism 0.18.4's page](https://github.com/ethindp/prism/releases/tag/v0.18.4).
-Under Assets, download `prism-windows-x64.zip` or `prism-linux-x64.zip` and unpack it.
-Take the one file from `dynamic/release/bin` (Windows) or `dynamic/release/lib` (Linux).
-You do not need the rest.
+**With the launcher**, start your screen reader before the launcher, then open
+Settings. The first section is Accessibility, with one switch, "Speak the game
+through my screen reader". The section is there only while a screen reader runs, or
+once the switch has been used. It counts for all profiles, and needs an eidos newer
+than 0.3.0. If the section is missing, turn speech on in the game: Settings >
+Accessibility.
 
-**With the launcher**, turn speech on first: open Settings. The first section is
-Accessibility, with one switch, "Speak the game through my screen reader". It is
-off until you turn it on, and counts for all profiles. Put Prism's file in the
-eidos folder, the one with `versions` and `profiles` in it: the launcher finds it
-there, and an update does not remove it. If it is missing, the launcher says so
-next to the switch and opens the folder for you. This needs an eidos newer than
-0.3.0.
-
-**Without the launcher**, the file beside the program is enough when your screen
-reader runs: eidos looks for one as it starts, and speaks. If it stays silent, start
-it with `--speech on`, or use the launcher. On macOS it cannot tell whether VoiceOver
-runs, so there it is always one of the two.
+**Without the launcher**, eidos looks for a running screen reader as it starts, and
+speaks if there is one. If it stays silent, start it with `--speech on`, or use the
+launcher.
 
 Start your screen reader first, then eidos. The first thing you hear is the
 setup window or the title.
 
-- The environment variable `EIDOS_PRISM`, set to the file's full path, works in
-  both cases.
+- On Windows, when Prism finds no screen reader it can talk to, it speaks with
+  Windows' own voice.
 - On Linux Prism speaks through Orca or Speech Dispatcher.
-- Nothing is said, with speech on too? eidos looks for the file once, when it
-  starts. Check the file's name and folder, and start eidos again.
 
 In the game, all of it is in Settings > Accessibility, the last tab: speech on or off,
 footsteps, wall and door sounds, the progress bars, and the button that holds the commands on a gamepad. The
@@ -51,6 +37,21 @@ launcher's switch decides again at the next start.
 
 Progress bars, as when you save, can be speech, beeps that rise, both, or off. The
 first-run setup window always speaks.
+
+## Your own Prism file
+
+You need this only for another version of Prism, on macOS, or for an eidos you built
+yourself. Take version 0.17 or newer from
+[Prism's releases](https://github.com/ethindp/prism/releases). The file is
+`prism.dll` (64-bit), `libprism.so` (x86-64) or `libprism.dylib`.
+
+- With the launcher, put it in the eidos folder, the one with `versions` and
+  `profiles` in it. An update does not remove it.
+- Without the launcher, put it beside the eidos program.
+- Or set the environment variable `EIDOS_PRISM` to the file's full path.
+
+On macOS eidos cannot tell whether VoiceOver runs: turn speech on in the launcher or
+start eidos with `--speech on`. eidos looks for the file once, when it starts.
 
 ## Keys that work everywhere
 

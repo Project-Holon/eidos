@@ -224,7 +224,7 @@ jobs:
       - name: Package
         if: steps.reuse.outputs.cache-hit != 'true'
         run: |
-          python tools/package_release.py windows --build-dir build64/host --version "${{ needs.meta.outputs.version }}" --out dist
+          python tools/package_release.py windows --build-dir build64/host --version "${{ needs.meta.outputs.version }}" --out dist --prism "$(python tools/fetch_prism.py windows)"
       # keep the package for a later run with the same inputs
       - name: Keep the package for a run that builds the same inputs
         if: steps.reuse.outputs.cache-hit != 'true'
@@ -337,7 +337,7 @@ jobs:
       - name: Package
         if: steps.reuse.outputs.cache-hit != 'true'
         run: |
-          python3 tools/package_release.py linux --build-dir build64/host --version "${{ needs.meta.outputs.version }}" --out dist --linuxdeploy "$PWD/linuxdeploy"
+          python3 tools/package_release.py linux --build-dir build64/host --version "${{ needs.meta.outputs.version }}" --out dist --linuxdeploy "$PWD/linuxdeploy" --prism "$(python3 tools/fetch_prism.py linux)"
       # keep the package for a later run with the same inputs
       - name: Keep the package for a run that builds the same inputs
         if: steps.reuse.outputs.cache-hit != 'true'

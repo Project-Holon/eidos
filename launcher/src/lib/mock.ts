@@ -76,7 +76,7 @@ const answers: Record<string, unknown> = {
   get_auto_update: true,
   get_pre_releases: false,
   // ?reader: a screen reader is running
-  get_speech: { on: false, library: false, file: "prism.dll", folder: "C:\\Users\\player\\AppData\\Roaming\\eidos" },
+  get_speech: { shown: new URLSearchParams(location.search).has("reader"), on: false, library: false, file: "prism.dll", folder: "C:\\Users\\player\\AppData\\Roaming\\eidos" },
   speech_wanted: new URLSearchParams(location.search).has("reader"),
   speech_hint: new URLSearchParams(location.search).has("reader"),
   rom_library: new URLSearchParams(location.search).has("onelang") ? roms.slice(0, 1) : roms,

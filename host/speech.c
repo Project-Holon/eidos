@@ -148,7 +148,12 @@ static int speech_path(char *out, size_t n)
         return 1;
     }
 #if defined(__linux__)
-    /* an AppImage's own folder cannot be written to */
+    /* the one an AppImage brings (tools/package_release.py) */
+    snprintf(out, n, "%s../share/eidos/%s", base != NULL ? base : "", PRISM_FILE);
+    if (base != NULL && SDL_GetPathInfo(out, NULL)) {
+        return 1;
+    }
+    /* beside the AppImage: its own folder cannot be written to */
     path = getenv("APPIMAGE");
     if (path != NULL && strrchr(path, '/') != NULL) {
         snprintf(out, n, "%.*s/%s", (int)(strrchr(path, '/') - path), path, PRISM_FILE);

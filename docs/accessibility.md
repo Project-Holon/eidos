@@ -18,7 +18,7 @@ Speech off is what a player has who never asked for it.
 
 | | Speech |
 |---|---|
-| no library ([Prism](https://github.com/ethindp/prism)) beside the program; eidos does not ship it | off. No row in the settings, no key |
+| no library ([Prism](https://github.com/ethindp/prism)) with the program (the Windows and Linux releases bring it) | off. No row in the settings, no key |
 | `--speech on` or `off` (the launcher gives one of the two at every start once its switch was used, [launcher.md](launcher.md)) | that, for this run. It is not written to `settings.ini`. Told off, the settings show no row |
 | the player turned it on or off (Settings > Accessibility > Speech) | that, kept in `settings.ini` |
 | nobody chose, and `EIDOS_PRISM` names the library's file | on |
@@ -26,8 +26,8 @@ Speech off is what a player has who never asked for it.
 | nobody chose, and none is found | off |
 
 So a release could put the library beside every copy and speak only to those who
-asked. A player whose screen reader is not found uses the launcher's switch, or
-`--speech on`. There is no key for it: speech is a setting.
+asked. A player whose screen reader is not found uses Settings > Accessibility in the
+game, or `--speech on`. There is no key for it: speech is a setting.
 
 - The search for a screen reader (`host/speech.c`, `reader_runs`) is made once
   and only when the library is there and nobody chose. It asks the system and
@@ -760,24 +760,22 @@ move between controls, also on a closed list; Space or Alt and Down opens it.
 The switch for speech in the game is the first thing in its Settings
 ([launcher.md](launcher.md), "Speech in the game").
 
-## If Prism were to come with eidos
+## Prism in the releases
 
-It does not: nothing here downloads or contains it. Whoever wants to package it
-would have to:
+The Windows and Linux releases bring Prism, unchanged, from its official release:
+`tools/fetch_prism.py` names the version and the SHA-256 of both archives and takes
+out the one library file and the licences, `tools/package_release.py --prism` puts
+them in the package. In the Windows zip the library is beside `eidos.exe`. In the
+AppImage it is in `usr/share/eidos`, not in `usr/lib`, so that it uses the system's
+own D-Bus and GLib. A file the player puts in the eidos folder goes first in a game
+started by the launcher. The macOS release does not bring it: speech was not tried there.
 
-- build it for Windows (x86-64), Linux (x86-64) and macOS from a named release,
-  0.17 or newer, and check the file's SHA-256 at every release build, as the
-  other fetched parts are;
-- put it in the launcher's package, beside the program, where the launcher looks
-  (`speech.rs`), or beside the game; an AppImage must have it inside, beside the
-  program (`host/speech.c` looks there first);
-- meet its licence, the Mozilla Public License 2.0. It may be shipped with a
-  program under another licence, eidos's MIT included, and stays under its own.
-  The licence asks that who gets the binary is told where to get the source of
-  that very version, at no more than the cost of sending it (section 3.2), that
-  its licence text and notices stay with it (3.1, 3.4), and that changes to
-  Prism's own files are published under the same licence. So: its licence in the
-  package, a line in the notices with the version and the link to its source, and
-  a copy of that source kept in case the link goes;
-- go through what that build of Prism itself contains: parts by others have
-  licences of their own, and notices of their own. This was not looked into.
+Prism is under the Mozilla Public License 2.0, beside eidos's MIT:
+
+- its licence, its notice and the licences of the parts inside it are in the
+  package's `licenses` folder. `SOURCE.txt` there names the version and the place
+  of its source;
+- its notice says that the part that talks to NVDA, once under the LGPL 2.1, is
+  under the MPL 2.0 with its owner's permission;
+- a change to Prism's own files would have to be published under the same licence.
+  There is none.
