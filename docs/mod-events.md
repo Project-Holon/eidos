@@ -178,7 +178,9 @@ Notes from the callers:
   mod refuses only the side it means.
 - **`catch.attempt`** uses the trainer-battle path of the same function:
   `BTL_SERVER_FLOW_TryThrowBall` returns 0 and pushes the block command
-  (0x47), and its caller only takes the ball from the bag on 1. A mod that
+  (0x47), and its caller only takes the ball from the bag on 1. In a wild
+  battle the ball is knocked away without the trainer battle's two lines
+  (`stubs/ov/patch_ov093_btl_client_ball.c`): the mod's message says why. A mod that
   wants the ball and the turn kept refuses `battle.item` for balls instead.
 - **`battle.switch`** fires for every send-out, including after a faint and
   forced switches; it cannot be refused there, because the server has already

@@ -430,6 +430,7 @@ src/game/ov093/btl_client.c	BTL_CLIENT_ShouldSwitchVsWonderGuard	bf55dc8b5e9a
 src/game/ov093/btl_client.c	BTL_CLIENT_ShouldSwitchWhileLocked	94a2f78ab10f
 src/game/ov093/btl_client.c	BTL_CLIENT_SortMonsByMovePower	3a165a5a594c
 src/game/ov093/btl_client.c	BTL_CLIENT_StepRunServerCommands	07ce92331c59
+src/game/ov093/btl_client.c	BTL_CLIENT_StepShowBallBlocked	498f898ee0f6
 src/game/ov093/btl_event.c	BTL_EVENT_DispatchToFactors	de80479a9535
 src/game/ov093/btl_event.c	BTL_EVENT_MultiplyVar	b0972a0cc9a6
 src/game/ov093/btl_event.c	BTL_EVENT_OverwriteVar	8cea00d1493e
