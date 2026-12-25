@@ -11,10 +11,13 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.Settings;
+import android.view.Display;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLSurface;
@@ -65,12 +68,29 @@ public class EidosActivity extends SDLActivity {
             return out;
         }
 
+        private void applyFrameRate(SurfaceHolder holder) {
+            Surface s = holder != null ? holder.getSurface() : null;
+            if (s == null || !s.isValid()) {
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 31 /* Android 12 (S) */) {
+                s.setFrameRate(60.0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                               Surface.CHANGE_FRAME_RATE_ALWAYS);
+            } else if (Build.VERSION.SDK_INT >= 30 /* Android 11 (R) */) {
+                s.setFrameRate(60.0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+            }
+        }
+
         @Override
         public void surfaceCreated(SurfaceHolder holder) {
             super.surfaceCreated(holder);
-            if (Build.VERSION.SDK_INT >= 30 /* Android 11 (R) */) {
-                holder.getSurface().setFrameRate(60.0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
-            }
+            applyFrameRate(holder);
+        }
+
+        @Override
+        public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+            super.surfaceChanged(holder, format, width, height);
+            applyFrameRate(holder);
         }
     }
 
@@ -98,6 +118,38 @@ public class EidosActivity extends SDLActivity {
         }
     }
 
+    private void lockDisplay60Hz() {
+        Window w = getWindow();
+        if (w == null) {
+            return;
+        }
+        WindowManager.LayoutParams lp = w.getAttributes();
+        lp.preferredRefreshRate = 60.0f;
+        if (Build.VERSION.SDK_INT >= 23) {
+            Display d = Build.VERSION.SDK_INT >= 30 ? getDisplay()
+                : getWindowManager().getDefaultDisplay();
+            if (d != null) {
+                Display.Mode cur = d.getMode();
+                Display.Mode best = null;
+                float bestDiff = 1000.0f;
+                for (Display.Mode m : d.getSupportedModes()) {
+                    if (m.getPhysicalWidth() == cur.getPhysicalWidth()
+                        && m.getPhysicalHeight() == cur.getPhysicalHeight()) {
+                        float diff = Math.abs(m.getRefreshRate() - 60.0f);
+                        if (diff < bestDiff) {
+                            bestDiff = diff;
+                            best = m;
+                        }
+                    }
+                }
+                if (best != null && bestDiff < 3.0f) {
+                    lp.preferredDisplayModeId = best.getModeId();
+                }
+            }
+        }
+        w.setAttributes(lp);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         SharedPreferences prefs = getSharedPreferences("eidos", MODE_PRIVATE);
@@ -109,6 +161,7 @@ public class EidosActivity extends SDLActivity {
             }
         }
         super.onCreate(savedInstanceState);
+        lockDisplay60Hz();
         if (ask) {
             prefs.edit().putBoolean("asked_file_access", true).apply();
             try {
@@ -146,6 +199,7 @@ public class EidosActivity extends SDLActivity {
             askDone();          /* back from the access page, with whatever the player chose */
         }
         super.onResume();
+        lockDisplay60Hz();
     }
 
     @Override

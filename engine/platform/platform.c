@@ -132,6 +132,7 @@ struct EidosPlatform {
     u64 next_ns;
     u64 period_rem;     /* accumulated 1/EIDOS_DS_SYSTEM_CLOCK-ths of a ns */
     int paced;          /* has the first boundary been set                 */
+    int pace_ff;        /* fast-forward factor the pacer last ran at       */
     u32 late_frames;
     u32 lag_frames;      /* whole frames the schedule lagged at the last wait */
     float refresh_hz;    /* the window's display, 0 when not read yet      */
@@ -827,14 +828,21 @@ static void touch_finger(EidosPlatform *p, const SDL_TouchFingerEvent *f, int ki
             }
             p->pad_last = 0;
             p->touch_last = 1;
-            if (g_world_asked != 0 && !p->world_f.on && ow > 0 && x < ow / 2 && !any_ctl_down && !p->ui_f.on) {
-                p->world_f.on = 1;
-                p->world_f.id = f->fingerID;
-                p->world_f.ax = x;
-                p->world_f.ay = y;
-                p->world_f.x = x;
-                p->world_f.y = y;
-            } else if ((p->world_f.on || any_ctl_down) && !p->ui_f.on) {
+            if (g_world_asked != 0 && !any_ctl_down && ow > 0 && x < ow / 2) {
+                /* Left half in simplified touch mode: dedicated strictly to the
+                 * analog walking stick, independent of right-half button touches. */
+                if (!p->world_f.on) {
+                    p->world_f.on = 1;
+                    p->world_f.id = f->fingerID;
+                    p->world_f.ax = x;
+                    p->world_f.ay = y;
+                    p->world_f.x = x;
+                    p->world_f.y = y;
+                }
+            } else if ((p->world_f.on || any_ctl_down || (g_world_asked != 0 && ow > 0 && x >= ow / 2))
+                       && !p->ui_f.on) {
+                /* Right half in simplified touch mode (or secondary pointer):
+                 * dedicated strictly to touch action buttons / UI. */
                 p->ui_f.on = 1;
                 p->ui_f.id = f->fingerID;
                 p->ui_f.x = x;
@@ -1091,10 +1099,16 @@ void eidos_platform_fast_hidden(int hidden)
 }
 
 static int g_fast_forced;        /* the last answer was the program's own jump */
+static int g_fast_sync;          /* temporary 1x hold for audio-synced moments */
 
 int eidos_platform_fast_forced(void)
 {
     return g_fast_forced;
+}
+
+void eidos_platform_fast_sync(int hold)
+{
+    g_fast_sync = hold != 0;
 }
 
 int eidos_platform_fast_forward(const EidosPlatform *p)
@@ -1126,6 +1140,9 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
         int f = speed == 3 ? EIDOS_FAST_FORWARD_MAX : speed == 2 ? EIDOS_FAST_FORWARD_X4
               : speed == 1 ? EIDOS_FAST_FORWARD_X3 : EIDOS_FAST_FORWARD;
 
+        if (g_fast_sync) {
+            return 1;
+        }
         keys = SDL_GetKeyboardState(NULL);
         if (keys != NULL && (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS)) {
             if (keys[SDL_SCANCODE_LSHIFT]) {
@@ -1171,7 +1188,7 @@ int eidos_platform_fast_forward(const EidosPlatform *p)
                 : strcmp(v, "3") == 0 ? EIDOS_FAST_FORWARD_X3
                 : EIDOS_FAST_FORWARD;
         }
-        return env;
+        return (env > 1 && g_fast_sync) ? 1 : env;
     }
 }
 
@@ -1224,7 +1241,10 @@ static void pacer_vsync(EidosPlatform *p, int ff)
             eidos_bench_note("refresh_hz", hz);
         }
     }
-    want = p->gl != NULL && ff == 1 && p->vsync_k > 0
+    /* Keep GPU VSync off while the player's fast-forward is active even during
+     * temporary 1x audio-sync holds, so 1x <-> fast transitions never recreate
+     * the swapchain or stall the GPU/audio pipeline. */
+    want = p->gl != NULL && ff == 1 && !(p->fast_on || g_fast_touch_on) && p->vsync_k > 0
            && eidos_settings_get(EIDOS_OPT_VSYNC) != 0;
     if (want != p->vsync_on) {
         p->vsync_on = want;
@@ -1235,6 +1255,7 @@ static void pacer_vsync(EidosPlatform *p, int ff)
             eidos_bench_note("vsync", want ? "on" : "off");   /* the run's last pacing */
         }
         p->paced = 0;   /* a new period: the schedule restarts from now */
+        p->lag_frames = 0;
     }
 }
 
@@ -1266,14 +1287,29 @@ void eidos_platform_wait_frame(EidosPlatform *p)
     /* Fast forward: the period is the factor times shorter (with
      * EIDOS_FAST_FORWARD_MAX the host is always behind, so it never waits). */
     ff = eidos_platform_fast_forward(p);
+    if (ff != p->pace_ff) {
+        p->pace_ff = ff;
+        p->paced = 0;
+        p->lag_frames = 0;
+    }
     pacer_vsync(p, ff);
     if (p->vsync_on) {
         /* k vblanks a frame; the present's own wait keeps the phase, the
-         * clock only stops a 120 Hz display from showing 120 frames.  The
-         * clock runs 0.5% short so the vblank, never the clock, is the
-         * last wait: a clock a little slow would skip a vblank now and
-         * then, the very stutter VSync is for. */
-        period = (u64)((double)p->vsync_k * 1e9 * 0.995 / (double)p->refresh_hz
+         * clock only stops a 120 Hz display from showing 120 frames.  At
+         * 60 Hz (k == 1) the clock runs 0.5% short so the vblank, never
+         * the clock, is the last wait; at 120+ Hz (k > 1) the clock paces
+         * the full k-vblank period so it does not drift into 1-vblank frames. */
+        const double scale = p->vsync_k == 1 ? 0.995 : 1.0;
+
+        period = (u64)((double)p->vsync_k * 1e9 * scale / (double)p->refresh_hz
+                       * (double)EIDOS_DS_SYSTEM_CLOCK);
+    } else if (eidos_settings_get(EIDOS_OPT_VSYNC) != 0 && p->vsync_k > 0
+               && p->refresh_hz > 0.0f && ff > 1 && ff < EIDOS_FAST_FORWARD_MAX) {
+        /* Bounded fast-forward (2x/3x/4x) with VSync enabled: lock the game
+         * step rate to an exact multiple of the display's 60 Hz cadence so
+         * presented frames (1 in every ff steps) match SurfaceFlinger/VSync
+         * 1:1 without the 5.7-second 59.826 vs 60.000 Hz beat stutter. */
+        period = (u64)((double)p->vsync_k * 1e9 / ((double)p->refresh_hz * (double)ff)
                        * (double)EIDOS_DS_SYSTEM_CLOCK);
     } else {
         period = (u64)EIDOS_DS_FRAME_CLOCKS * 1000000000ull / (u64)ff;
@@ -1303,13 +1339,35 @@ void eidos_platform_wait_frame(EidosPlatform *p)
          * chooser's preview) has its thread run only in a wait of this one, so it never began. */
         bw_thread_sleep_ns(1u);
     }
-    /* The vblank is the last wait, and the clock above runs 0.5% short of it: the schedule would fall behind by that
-     * much a frame, and a frame be dropped every two or three seconds to catch up.  So it follows the vblank, by at
-     * most 1% of a frame; a frame that is truly late still counts. */
-    if (p->vsync_on && now > p->next_ns) {
-        p->next_ns += now - p->next_ns < step / 100u ? now - p->next_ns : step / 100u;
-    }
 #endif
+    /* The vblank is the last wait, and at 60 Hz the clock above runs 0.5%
+     * short of it (or the display crystal differs slightly from the monotonic
+     * clock): without following the vblank, the schedule falls behind and
+     * drops a frame every few seconds forever.  Follow by at most 6.25% of a
+     * frame (~1 ms) so normal vblank drift is absorbed immediately and a
+     * single transition hitch recovers quickly instead of hovering near the
+     * lag_skip threshold, while a genuinely slow host still counts as
+     * lagging. */
+    if (now > p->next_ns) {
+        const u64 behind = now - p->next_ns;
+        const u64 nudge = step / 16u;
+
+        if (behind >= 2 * step) {
+            /* A brief transition hitch (item pickup, door transition, app
+             * resume): re-anchor immediately instead of lingering near the
+             * lag_frames >= 2 threshold and dropping presents. */
+            p->next_ns = now;
+            p->period_rem = 0;
+            p->lag_frames = 0;
+        } else if (p->vsync_on) {
+            if (behind <= nudge) {
+                p->next_ns = now;
+                p->period_rem = 0;
+            } else {
+                p->next_ns += nudge;
+            }
+        }
+    }
     p->lag_frames = now > p->next_ns ? (u32)((now - p->next_ns) / step) : 0;
     if (now > p->next_ns + 4 * step) {
         /* More than four frames behind: a breakpoint, a suspended machine or
@@ -2606,7 +2664,14 @@ int eidos_platform_pump(EidosPlatform *p)
             }
             break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
+        case SDL_EVENT_WILL_ENTER_BACKGROUND:
             touch_free_drop(p);
+            break;
+        case SDL_EVENT_DID_ENTER_FOREGROUND:
+            p->refresh_hz = 0.0f;
+            p->vsync_on = -1;
+            p->paced = 0;
+            p->lag_frames = 0;
             break;
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
         case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
@@ -2617,6 +2682,12 @@ int eidos_platform_pump(EidosPlatform *p)
         case SDL_EVENT_WINDOW_RESIZED:
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         case SDL_EVENT_WINDOW_EXPOSED:
+            if (ev.type == SDL_EVENT_WINDOW_RESTORED) {
+                p->refresh_hz = 0.0f;
+                p->vsync_on = -1;
+                p->paced = 0;
+                p->lag_frames = 0;
+            }
             if ((ev.type == SDL_EVENT_WINDOW_MAXIMIZED ||
                  ev.type == SDL_EVENT_WINDOW_RESTORED) &&
                 p->display_mode == EIDOS_DISPLAY_WINDOWED &&
@@ -2708,6 +2779,10 @@ int eidos_platform_pump(EidosPlatform *p)
         }
         p->fast_on = eidos_platform_fast_step(p->fast_on, p->fast_held, was_held,
                                               eidos_settings_get(EIDOS_OPT_FAST_MODE) == 1, g_fast_forward_locked);
+        if (p->pace_ff != 0 && eidos_platform_fast_forward(p) != p->pace_ff) {
+            p->paced = 0;
+            p->lag_frames = 0;
+        }
     }
     p->buttons_pressed = p->buttons & ~p->buttons_prev;
     read_stylus(p);

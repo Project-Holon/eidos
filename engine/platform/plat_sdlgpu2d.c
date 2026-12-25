@@ -142,7 +142,7 @@ void sg2d_destroy(SdlGpu *s)
 
 /* A region of the staging buffer into a texture. */
 static void up(SDL_GPUCopyPass *cp, SDL_GPUTransferBuffer *tb, Uint32 offset, SDL_GPUTexture *dst,
-               int x, int y, int w, int h, int row_px)
+               int x, int y, int w, int h, int row_px, bool cycle)
 {
     SDL_GPUTextureTransferInfo src;
     SDL_GPUTextureRegion r;
@@ -159,7 +159,7 @@ static void up(SDL_GPUCopyPass *cp, SDL_GPUTransferBuffer *tb, Uint32 offset, SD
     r.w = (Uint32)w;
     r.h = (Uint32)h;
     r.d = 1;
-    SDL_UploadToGPUTexture(cp, &src, &r, false);
+    SDL_UploadToGPUTexture(cp, &src, &r, cycle);
 }
 
 /* The frame's parameters as g2d.hlsl reads them. */
@@ -239,6 +239,7 @@ static void pass(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const SDL_GPUTextureSampl
     ct.texture = dst;
     ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
     ct.store_op = SDL_GPU_STOREOP_STORE;
+    ct.cycle = true;
     v[U_G3M] = g3m;
     v[U_OSZ] = w;
     v[U_OSZ + 1] = h;
@@ -404,7 +405,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
     }
     cp = SDL_BeginGPUCopyPass(cmd);
     if (!same && f->bgv_size >= 1024u) {
-        up(cp, t->stage, vram_off, t->vram[vi], 0, 0, 1024, (int)(f->bgv_size / 1024u), 1024);
+        up(cp, t->stage, vram_off, t->vram[vi], 0, 0, 1024, (int)(f->bgv_size / 1024u), 1024, false);
     }
     if (!same && f->bgv_size % 1024u != 0u) {
         /* the last part row: its own copy, from its own aligned place */
@@ -412,19 +413,19 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
 
         if (tail % 512u == 0u) {
             up(cp, t->stage, vram_off + tail, t->vram[vi], 0, (int)(f->bgv_size / 1024u),
-               (int)(f->bgv_size % 1024u), 1, 1024);
+               (int)(f->bgv_size % 1024u), 1, 1024, false);
         }
     }
     t->vram_from[vi] = f;
     t->vram_gen[vi] = f->bgv_gen;
-    up(cp, t->stage, pal_off, t->pal, 0, 0, 256, 18, 256);
-    up(cp, t->stage, obj_off, t->obj, 0, 0, 256, 192, 256);
+    up(cp, t->stage, pal_off, t->pal, 0, 0, 256, 18, 256, true);
+    up(cp, t->stage, obj_off, t->obj, 0, 0, 256, 192, 256, true);
     if (f->l3_on && !g3 && !from2d) {
-        up(cp, t->stage, l3_off, t->l3, 0, 0, 256, 192, 256);
+        up(cp, t->stage, l3_off, t->l3, 0, 0, 256, 192, 256, true);
     }
     for (i = 0; i < 4; i++) {
         if (f->raster[i].enabled) {
-            up(cp, t->stage, rast_off + (Uint32)i * PIC_BYTES, t->rast, 0, i * 192, 256, 192, 256);
+            up(cp, t->stage, rast_off + (Uint32)i * PIC_BYTES, t->rast, 0, i * 192, 256, 192, 256, false);
         }
     }
     SDL_EndGPUCopyPass(cp);

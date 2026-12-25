@@ -178,6 +178,7 @@ typedef struct BootRun {
     int remake;        /* a DS screen marked stale is made again when something asks (boot_screen_make) */
     int must_show;     /* a test takes this frame's picture: it is shown, however late */
     u32 ff_since;      /* fast forward: frames since one was shown        */
+    u32 ff_alt;        /* fast forward: odd-stride toggle for even speeds */
     u64 audio_rem;     /* the output-frame remainder, in clock units     */
     u8 *top;
     u8 *bottom;
@@ -410,6 +411,8 @@ void boot_audio_silent(u32 n, int speed);
 void boot_window_open(BootRun *run);
 void boot_audio_push(BootRun *run);
 void boot_audio_fast(BootRun *run);
+int  boot_audio_is_sped_up(void);
+void boot_audio_sync_step(void);
 
 /* hold.c */
 void boot_mp_hold(BootRun *run);

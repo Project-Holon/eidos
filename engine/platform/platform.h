@@ -699,6 +699,12 @@ void eidos_platform_fast_hidden(int hidden);
  * Controls > Fast-forward sound is the player's choice for their own. */
 int  eidos_platform_fast_forced(void);
 
+/* Temporary 1x hold for audio-synced moments (battle entry/exit, Pokemon
+ * cries) when Controls > Fast-forward sound is Normal.  Unlike
+ * fast_forward_lock, it does not cancel a toggled fast forward and does not
+ * toggle GPU VSync on/off across 1x <-> fast transitions. */
+void eidos_platform_fast_sync(int hold);
+
 /* Monotonic nanoseconds since the platform was created. */
 u64  eidos_platform_now_ns(const EidosPlatform *p);
 

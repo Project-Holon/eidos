@@ -17,9 +17,11 @@ static u32 g_wav_bytes;
 
 static void wav_append(const s16 *buf, u32 n);
 
-/* The device's own latency and chunk (boot_audio_push), for the model below */
+/* The device's own latency and chunk (boot_audio_push), for the model below.
+ * 2816 frames (~86 ms at 32768 Hz) keeps ~55 ms of margin after each 1024-frame
+ * SDL device callback so battle-scene/sprite upload frames never underrun. */
 #define AUDIO_CHUNK_FRAMES   256u
-#define AUDIO_LATENCY_FRAMES 2304u     /* 70 ms at 32768 Hz */
+#define AUDIO_LATENCY_FRAMES 2816u     /* 86 ms at 32768 Hz */
 
 /* Whether fast forward's sound advances with the game (boot_audio_fast):
  * the setting's Sped up, or one of the program's own jumps. */
@@ -27,6 +29,193 @@ static int audio_sped_up(void)
 {
     return eidos_settings_get(EIDOS_OPT_FAST_SOUND) != 0 || eidos_ui_quiet()
         || eidos_platform_fast_forced();
+}
+
+int boot_audio_is_sped_up(void)
+{
+    return audio_sped_up();
+}
+
+/*
+ * Audio-sync 1x hold for Controls > Fast-forward sound = Normal:
+ *
+ *   1. Battle entry (ov010_EVENT_BATTLE_ProcBattleTask, seq 0..2): the
+ *      encounter animation and battle intro BGM stay in sync at 1x instead of
+ *      the animation running fast ahead of 1x music.
+ *      Note: in EVENT_BATTLE_ProcBattleTask, case 3 launches the ov093 battle
+ *      proc and immediately advances seq to 4, so active battle runs at
+ *      seq == 4 (at full fast-forward, including player Pokemon send-out and
+ *      battle cries).
+ *   2. Battle exit (seq >= 7, capped at 90 frames): the field BGM pop, field
+ *      reopen, and fade-in stay cleanly in sync and immediately hand back to
+ *      fast forward once the battle task closes.
+ *   3. Pokemon Center healing jingle + machine animation (SEQ_ME_ASA = 0x514 /
+ *      1300): played via FIELD_SOUND_SYSTEM_StartPushAndPlayTask(gs, 0x514) by
+ *      EVENT_RECOVERY_RunBalls (and GFL_USE_PlayFanfare/PlayBgm elsewhere).
+ *      Checking both GFL_USE_GetCurrentBgmId() and
+ *      FIELD_SOUND_SYSTEM_GetFinalValue() holds 1x from the first frame the
+ *      healing animation and jingle start until the jingle pops back to the
+ *      Pokemon Center BGM.
+ *   4. Direct one-shot PCM voices (overworld / Pokedex Pokemon cries via
+ *      NNS_SndWaveOut / PM_VOICE) outside active battle (seq != 4).
+ */
+extern void *bw_dsref__GameSystemGlobal __attribute__((weak));
+extern void *GAMESYSTEM_GetEvent(const void *gameSystem) __attribute__((weak));
+extern void *GAMESYSTEM_GetGameData(const void *gameSystem) __attribute__((weak));
+extern void *GAME_DATA_GetBgmInfo(const void *gameData) __attribute__((weak));
+extern u32 FIELD_SOUND_SYSTEM_GetFinalValue(const void *fieldSound) __attribute__((weak));
+extern u16 GFL_USE_GetCurrentBgmId(void) __attribute__((weak));
+extern int ov010_EVENT_BATTLE_ProcBattleTask(void *event, int *state, void *work) __attribute__((weak));
+
+#define AUDIO_SYNC_EXIT_MAX_FRAMES 90u
+#define AUDIO_SYNC_RELEASE_FRAMES   6u
+#define AUDIO_SYNC_SEQ_ME_ASA   0x514u  /* 1300: Pokemon Center healing jingle */
+
+static uintptr_t game_system_ptr(void)
+{
+    uintptr_t gs;
+
+    if (&bw_dsref__GameSystemGlobal == NULL || bw_dsref__GameSystemGlobal == NULL) {
+        return 0u;
+    }
+    gs = (uintptr_t)*(void **)bw_dsref__GameSystemGlobal;
+    if (!bw_ds_game_ptr((const void *)gs) || (gs & 3u) != 0u) {
+        return 0u;
+    }
+    return gs;
+}
+
+static int battle_task_seq(void)
+{
+    uintptr_t gs, ev;
+    int k;
+
+    if (GAMESYSTEM_GetEvent == NULL || ov010_EVENT_BATTLE_ProcBattleTask == NULL) {
+        return -1;
+    }
+    gs = game_system_ptr();
+    if (gs == 0u) {
+        return -1;
+    }
+    ev = (uintptr_t)GAMESYSTEM_GetEvent((const void *)gs);
+    for (k = 0; k < 8 && bw_ds_game_ptr((const void *)ev) && (ev & 3u) == 0u; k++) {
+        u32 func = 0u, parent = 0u, seq = 0u;
+
+        memcpy(&func, (const u8 *)ev + 0x04u, sizeof func);
+        if (func == (u32)(uintptr_t)ov010_EVENT_BATTLE_ProcBattleTask) {
+            memcpy(&seq, (const u8 *)ev + 0x08u, sizeof seq);
+            return (int)seq;
+        }
+        memcpy(&parent, (const u8 *)ev + 0x00u, sizeof parent);
+        if (parent == 0u) {
+            break;
+        }
+        ev = sizeof(void *) > 4 ? (uintptr_t)bw_ds_try_ptr(parent) : (uintptr_t)parent;
+    }
+    return -1;
+}
+
+static int healing_jingle_active(void)
+{
+    uintptr_t gs, gd, fs;
+
+    if (GFL_USE_GetCurrentBgmId != NULL
+        && GFL_USE_GetCurrentBgmId() == AUDIO_SYNC_SEQ_ME_ASA) {
+        return 1;
+    }
+    if (GAMESYSTEM_GetGameData == NULL || GAME_DATA_GetBgmInfo == NULL
+        || FIELD_SOUND_SYSTEM_GetFinalValue == NULL) {
+        return 0;
+    }
+    gs = game_system_ptr();
+    if (gs == 0u) {
+        return 0;
+    }
+    gd = (uintptr_t)GAMESYSTEM_GetGameData((const void *)gs);
+    if (!bw_ds_game_ptr((const void *)gd) || (gd & 3u) != 0u) {
+        return 0;
+    }
+    fs = (uintptr_t)GAME_DATA_GetBgmInfo((const void *)gd);
+    if (!bw_ds_game_ptr((const void *)fs) || (fs & 3u) != 0u) {
+        return 0;
+    }
+    return FIELD_SOUND_SYSTEM_GetFinalValue((const void *)fs) == AUDIO_SYNC_SEQ_ME_ASA;
+}
+
+static int snd_oneshot_busy(void)
+{
+    u32 locked = bw_snd_locked_channels();
+    int ch;
+
+    if (locked == 0u) {
+        return 0;
+    }
+    for (ch = 0; ch < 16; ch++) {
+        if ((locked & (1u << ch)) != 0u) {
+            u32 cnt = bw_snd_channel_cnt(ch);
+            /* Bit 31 = busy, bits 27..28 = repeat (1 = looping stream). */
+            if ((cnt & 0x80000000u) != 0u && ((cnt >> 27) & 3u) != 1u) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+void boot_audio_sync_step(void)
+{
+    static u32 exit_frames;
+    static u32 release_left;
+    int seq, want = 0;
+
+    if (audio_sped_up()) {
+        exit_frames = 0u;
+        release_left = 0u;
+        eidos_platform_fast_sync(0);
+        return;
+    }
+
+    seq = battle_task_seq();
+    if (seq >= 0 && seq < 3) {
+        /* Battle entry transition (encounter effect + battle intro BGM). */
+        exit_frames = 0u;
+        want = 1;
+    } else if (seq >= 7) {
+        /* Battle exit (field BGM pop, field reopen, fade-in). */
+        if (exit_frames < AUDIO_SYNC_EXIT_MAX_FRAMES) {
+            exit_frames++;
+            want = 1;
+        }
+    } else {
+        exit_frames = 0u;
+    }
+
+    if (!want && healing_jingle_active()) {
+        /* Pokemon Center healing jingle + Pokeball machine animation. */
+        want = 1;
+    }
+
+    if (!want && seq != 4 && snd_oneshot_busy()) {
+        /* Direct one-shot PCM voice outside active battle (e.g. overworld/Pokedex cry). */
+        want = 1;
+    }
+
+    if (want) {
+        release_left = AUDIO_SYNC_RELEASE_FRAMES;
+        eidos_platform_fast_sync(1);
+    } else if (release_left > 0u) {
+        /* On battle exit or healing completion (seq < 0), release immediately
+         * so overworld movement resumes without delay. */
+        if (seq < 0) {
+            release_left = 0u;
+            eidos_platform_fast_sync(0);
+        } else {
+            release_left--;
+            eidos_platform_fast_sync(1);
+        }
+    } else {
+        eidos_platform_fast_sync(0);
+    }
 }
 
 /*
