@@ -358,12 +358,16 @@ int bw_mod_catalog_parse_mod(const char *text, size_t size, const BwCatalogEntry
     for (i = 0; i < count; i++) {
         char game[16];
 
-        if (!bw_json_item(v, i, &item) || bw_json_string(item, game, sizeof(game)) != 0 ||
-            (strcmp(game, "black") != 0 && strcmp(game, "white") != 0)) {
-            set_err(err, err_size, "mod.json games must be black or white");
+        if (!bw_json_item(v, i, &item) || bw_json_kind(item) != BW_JSON_STRING) {
+            set_err(err, err_size, "invalid games in mod.json");
             return -1;
         }
-        out->games |= strcmp(game, "black") == 0 ? BW_MOD_GAME_BLACK : BW_MOD_GAME_WHITE;
+        /* a game this eidos does not know (a later one's mod) is passed
+         * over; with no game left the mod fits none */
+        if (bw_json_string(item, game, sizeof(game)) == 0) {
+            out->games |= strcmp(game, "black") == 0 ? BW_MOD_GAME_BLACK
+                : strcmp(game, "white") == 0 ? BW_MOD_GAME_WHITE : 0;
+        }
     }
     if (bw_json_member(root, "api", &v) && bw_json_kind(v) != BW_JSON_NULL) {
         if (bw_json_u64(v, &n) != 0 || n > 100000ull) {
@@ -414,8 +418,8 @@ int bw_mod_catalog_parse_mod(const char *text, size_t size, const BwCatalogEntry
 
 int bw_mod_catalog_fits(const BwCatalogMod *m, int game, int api, int code)
 {
-    if (game != 0 && (m->games & game) == 0) {
-        return 0;                       /* made for the other game */
+    if (m->games == 0 || (game != 0 && (m->games & game) == 0)) {
+        return 0;                       /* made for another game */
     }
     if (m->api > api) {
         return 0;                       /* a newer mod interface   */

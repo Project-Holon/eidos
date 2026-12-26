@@ -652,6 +652,14 @@ BwRootState bw_setup_check(const char *path, int trusted,
 
     bw_setup_split(path, ex, sizeof(ex), data, sizeof(data));
     if (has(data, "a", BW_PATH_DIR) && trusted) {
+        char code[5];
+
+        /* (a folder with no header.bin is taken at its word) */
+        if (bw_setup_game_of(ex, code) == BW_GAME_UNKNOWN && code[0] != '\0') {
+            say(why, why_len, "The game data in %s is of another game (game code %s). "
+                "eidos needs Pokemon Black or White.", ex, code);
+            return BW_ROOT_OTHER_IMAGE;
+        }
         return BW_ROOT_OK;
     }
     kind = bw_path_kind_utf8(ex);

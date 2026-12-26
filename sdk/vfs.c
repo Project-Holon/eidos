@@ -292,7 +292,7 @@ int bw_mod_game_loaded(void)
     if (!ok) {
         return 0;
     }
-    return code[2] == 'A' ? BW_MOD_GAME_WHITE : BW_MOD_GAME_BLACK;
+    return bw_mod_games_of(code, 4);
 }
 
 static void read_manifest(BwMod *m);

@@ -226,8 +226,16 @@ static void test_mod_json(void)
                                                       &eo, &m, err, sizeof(err)), -1);
     BW_CHECK_EQ("no description", parse_with(official, "Fainted Pok\\u00e9mon are released.", "  ", &eo, &m,
                                              err, sizeof(err)), -1);
-    BW_CHECK_EQ("a game that is neither", parse_with(official, "\"white\"]", "\"black2\"]", &eo, &m,
-                                                     err, sizeof(err)), -1);
+    BW_CHECK_EQ("a game not known yet, beside Black", parse_with(official, "\"white\"]", "\"black2\"]", &eo, &m,
+                                                                 err, sizeof(err)), 0);
+    BW_CHECK_EQ("it is passed over", m.games, BW_MOD_GAME_BLACK);
+    BW_CHECK_EQ("only games not known yet", parse_with(official, "[\"black\", \"white\"]",
+                                                       "[\"black2\", \"a name longer than any game's\"]", &eo, &m,
+                                                       err, sizeof(err)), 0);
+    BW_CHECK_EQ("it fits no game", m.games, 0);
+    BW_CHECK_EQ("not Black", bw_mod_catalog_fits(&m, BW_MOD_GAME_BLACK, 7, 1), 0);
+    BW_CHECK_EQ("nor a game that is not known", bw_mod_catalog_fits(&m, 0, 7, 1), 0);
+    BW_CHECK_EQ("a game that is a number", parse_with(official, "\"white\"]", "2]", &eo, &m, err, sizeof(err)), -1);
     BW_CHECK_EQ("no game", parse_with(official, "[\"black\", \"white\"]", "[]", &eo, &m, err, sizeof(err)), -1);
     BW_CHECK_EQ("a package that is not mod.bw", parse_with(official, "\"mod.bw\"", "\"mod.zip\"", &eo, &m,
                                                            err, sizeof(err)), -1);

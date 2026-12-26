@@ -480,6 +480,11 @@ BwRomVerdict bw_rom_verdict(const BwRomInfo *info, char *msg, size_t msg_len)
                 "of your Pokemon Black or White dump.");
             return BW_VERDICT_NOT_DS;
         }
+        if (memcmp(info->gamecode, "IRE", 3) == 0 || memcmp(info->gamecode, "IRD", 3) == 0) {
+            say(msg, msg_len, "This is Pokemon %s 2 (game code %s). eidos plays Pokemon Black and "
+                "White, not Black 2 and White 2.", info->gamecode[2] == 'E' ? "Black" : "White", info->gamecode);
+            return BW_VERDICT_OTHER_GAME;
+        }
         say(msg, msg_len, "This is a DS game, but not Pokemon Black or White: its "
             "title is \"%s\" and its game code %s. eidos needs Pokemon Black "
             "or White (game codes IRB and IRA).", info->title, info->gamecode);

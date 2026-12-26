@@ -162,6 +162,13 @@ pub fn read(path: &Path) -> Result<Entry, String> {
         return Err(format!("{} is not a file.", path.display()));
     }
     let code = game_code(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    if let Some(sequel) = match &code[..3] {
+        b"IRE" => Some("Black 2"),
+        b"IRD" => Some("White 2"),
+        _ => None,
+    } {
+        return Err(format!("That is Pokemon {sequel}. eidos plays Pokemon Black and White."));
+    }
     if Game::from_code(&code).is_none() {
         return Err("That file is not Pokemon Black or White.".to_string());
     }
@@ -433,6 +440,10 @@ mod tests {
         let e = read(&b).unwrap();
         assert_eq!(e.code, "IRBF");
         assert_eq!(read(&x).unwrap_err(), "That file is not Pokemon Black or White.");
+        let b2 = whole_rom(t.path(), "b2.nds", b"IREO", 0);
+        assert_eq!(read(&b2).unwrap_err(), "That is Pokemon Black 2. eidos plays Pokemon Black and White.");
+        let w2 = whole_rom(t.path(), "w2.nds", b"IRDO", 0);
+        assert_eq!(read(&w2).unwrap_err(), "That is Pokemon White 2. eidos plays Pokemon Black and White.");
         assert!(read(&t.path().join("none.nds")).is_err());
         let v = views(&[e.clone()]);
         assert_eq!(v[0].game, Some(Game::Black));
