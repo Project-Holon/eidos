@@ -630,6 +630,27 @@ static int wanted(const char *tex)
     return strcmp(g_only, tex) == 0;
 }
 
+/* A triangle with no width: narrower than half a step of the model's corners (a sixteenth of a map unit).  Cutting at
+ * a tile's edge leaves such ones on the edge.  They draw nothing, but a battle takes them for ground that is not
+ * level, and left the whole shore of Route 13 where it was because of twelve of them. */
+static int is_sliver(const BVtx *a, const BVtx *b, const BVtx *c)
+{
+    float u[3], v[3], w[3], x, y, z, len = 0.0f;
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        u[k] = b->p[k] - a->p[k];
+        v[k] = c->p[k] - a->p[k];
+        w[k] = c->p[k] - b->p[k];
+    }
+    x = u[1] * v[2] - u[2] * v[1];
+    y = u[2] * v[0] - u[0] * v[2];
+    z = u[0] * v[1] - u[1] * v[0];
+    len = fmaxf(u[0] * u[0] + u[1] * u[1] + u[2] * u[2],
+                fmaxf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2], w[0] * w[0] + w[1] * w[1] + w[2] * w[2]));
+    return x * x + y * y + z * z <= len / (32.0f * 32.0f);
+}
+
 /* The part being copied is a 'G': its texture is kept as the source shows it, not carried on. */
 static int g_keep;
 
@@ -734,6 +755,9 @@ static int copy_part(BTris *shapes, const int *map, unsigned nshapes, BTris *src
                 /* (a flipped copy's corners go the other way round, so its faces still face out) */
                 const BVtx *p1 = mirror ? &a[k + 1u] : &a[k], *p2 = mirror ? &a[k] : &a[k + 1u];
 
+                if (is_sliver(&a[0], p1, p2)) {
+                    continue;
+                }
                 if (tris_add(to, &a[0]) || tris_add(to, p1) || tris_add(to, p2)) {
                     return -1;
                 }
