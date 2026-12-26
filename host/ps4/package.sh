@@ -22,6 +22,7 @@ mkdir -p "$OUT/pkg/sce_sys/about" "$OUT/pkg/sce_module"
 cd "$OUT/pkg"
 cp "$HERE"/sce_sys/*.png sce_sys/
 cp "$MODULES/right.sprx" sce_sys/about/
+cp "$HERE/../../GAMESPY-LICENSE.txt" .
 cp "$MODULES/libSceFios2.prx" "$MODULES/libc.prx" sce_module/
 "$T/create-fself" -in="$ELF" -out=eidos.oelf --eboot eboot.bin --paid 0x3800000000000011
 
@@ -40,7 +41,7 @@ text TITLE_ID 12 "$ID"
 text VERSION 8 "$SFOV"
 
 "$T/create-gp4" -out pkg.gp4 --content-id="$CONTENT" --files "eboot.bin sce_sys/about/right.sprx sce_sys/param.sfo \
-sce_sys/icon0.png sce_sys/pic1.png sce_module/libSceFios2.prx sce_module/libc.prx"
+sce_sys/icon0.png sce_sys/pic1.png sce_module/libSceFios2.prx sce_module/libc.prx GAMESPY-LICENSE.txt"
 python3 "$HERE/gp4_dirs.py" pkg.gp4
 pkgtool pkg_build pkg.gp4 .
 mv "$CONTENT.pkg" "$OUT/Eidos-PS4-v$V.pkg"

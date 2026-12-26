@@ -20,6 +20,7 @@ extract/
 # Android (android/build.py) and iOS (ios/build.py) builds
 android/.gradle/
 android/app/build/
+android/app/src/main/assets/
 android/build/
 android/local.properties
 build-android/

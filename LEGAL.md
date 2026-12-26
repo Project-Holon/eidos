@@ -14,6 +14,12 @@ screen reader. It is under the Mozilla Public License 2.0. Its licence, the
 licences of the parts inside it and the place of its source code are in the
 `licenses` folder of the download.
 
+The game's own online code uses the GameSpy library, and aletheia's source
+for it follows the source GameSpy's owner published
+(https://github.com/nitrocaster/GameSpy) in places. That source is under the
+BSD 3-Clause license. Its notice is in `GAMESPY-LICENSE.txt`, here and in the
+downloads.
+
 This repository contains no game data and no reverse-engineered game source.
 At build time it compiles the decompiled source from aletheia
 (https://github.com/Project-Holon/aletheia); at run time it reads the data

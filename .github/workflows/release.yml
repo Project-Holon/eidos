@@ -834,6 +834,7 @@ jobs:
         run: |
           mkdir -p dist stage/Payload
           ditto build-ios/eidos.app stage/Payload/eidos.app
+          cp GAMESPY-LICENSE.txt stage/Payload/eidos.app/
           (cd stage && zip -qry "../dist/eidos-ios.ipa" Payload)
           ls -l dist
       # keep the package for a later run with the same inputs
@@ -921,7 +922,7 @@ jobs:
         if: steps.reuse.outputs.cache-hit != 'true'
         run: |
           mkdir -p dist stage/switch/eidos
-          cp out/eidos.nro stage/switch/eidos/
+          cp out/eidos.nro GAMESPY-LICENSE.txt stage/switch/eidos/
           (cd stage && zip -qr "../dist/eidos-nintendo-switch.zip" switch)
           ls -l dist
       # keep the package for a later run with the same inputs

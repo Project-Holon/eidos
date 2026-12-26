@@ -183,6 +183,10 @@ Join the [Project Holon Discord](https://discord.gg/5s46T9XbZm) for troubleshoot
 | [`docs/multiplayer.md`](docs/multiplayer.md) | Relay-based multiplayer architecture |
 | [`docs/test-switches.md`](docs/test-switches.md) | Debug and test flags |
 
+## Acknowledgments
+
+Development of this project is assisted by Anthropic's Claude (via Claude Code); tooling and documentation are produced with its help under human direction and review.
+
 ## Legal
 
 Code in this repository is licensed under the MIT License (`LICENSE`). This repository contains no game assets or decompiled game source code; it compiles source from aletheia and loads assets extracted from your own ROM at runtime. Release builds contain only the compiled engine binary. See `LEGAL.md` for details.

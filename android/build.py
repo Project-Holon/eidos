@@ -109,6 +109,10 @@ def main():
 
     genv = dict(os.environ, ANDROID_HOME=sdk, JAVA_HOME=java_home())
     here = os.path.dirname(os.path.abspath(__file__))
+    # The notice the BSD license asks for, in the APK's assets.
+    assets = os.path.join(here, "app", "src", "main", "assets")
+    os.makedirs(assets, exist_ok=True)
+    shutil.copyfile(os.path.join(here, "..", "GAMESPY-LICENSE.txt"), os.path.join(assets, "GAMESPY-LICENSE.txt"))
     run([os.path.join(here, "gradlew"), "--no-daemon",
          "assembleRelease" if a.release else "assembleDebug",
          "-Peidos.sdl=" + sdl, "-Peidos.jniLibs=" + os.path.join(build, "jniLibs")],
