@@ -404,13 +404,19 @@ fn play(
     let speech = speech.then_some(s.speech);
     let prism = speech.filter(|&on| on).and_then(|_| speech::library(&app.layout, &v.exe));
     let args = launch::eidos_args(&dir, &data_root, join.as_deref(), layout, speech);
-    let mut child = launch::spawn(&v.exe, &args, prism.as_deref()).map_err(|e| format!("Could not start eidos: {e}"))?;
+    let log = app.layout.launcher().join("last-start.txt");
+    let mut child = launch::spawn(&v.exe, &args, prism.as_deref(), Some(&log))
+        .map_err(|e| format!("Could not start eidos: {e}"))?;
+    let began = std::time::Instant::now();
     app.running.lock().unwrap().insert(name.clone(), child.id());
     let running = app.running.clone();
     std::thread::spawn(move || {
-        let _ = child.wait();
+        let ended = child.wait();
         running.lock().unwrap().remove(&name);
         let _ = handle.emit("running-changed", ());
+        if let Some(text) = ended.ok().and_then(|s| launch::start_failure(s, began.elapsed(), Some(&log))) {
+            let _ = handle.emit("start-failed", text);
+        }
     });
     Ok(Started { version: v.id })
 }
@@ -548,7 +554,7 @@ fn open_folder(app: State<App>, what: String, profile: Option<String>) -> R<()> 
         "macos" => "open",
         _ => "xdg-open",
     };
-    std::process::Command::new(opener)
+    launch::command(opener)
         .arg(&path)
         .spawn()
         .map(|_| ())

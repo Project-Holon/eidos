@@ -1,9 +1,11 @@
 //! Starting eidos: the arguments for a normal start and for an invite link.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::fs::{self, File};
 use std::io;
 use std::path::Path;
-use std::process::{Child, Command};
+use std::process::{Child, Command, ExitStatus};
+use std::time::Duration;
 
 const INVITE_PREFIX: &str = "eidos://join/";
 const CODE_MAX: usize = 64;
@@ -89,11 +91,81 @@ pub fn eidos_args(
     args
 }
 
+/// Variables an AppImage's start script sets for its own program, whatever
+/// their value was before.
+const APPIMAGE_VARS: [&str; 6] =
+    ["APPDIR", "APPIMAGE", "ARGV0", "OWD", "GTK_THEME", "PYTHONDONTWRITEBYTECODE"];
+
+/// What a variable is outside the AppImage mounted at `appdir`: None leaves
+/// it alone, Some(None) unsets it, Some(Some(v)) sets it to `v`. A list keeps
+/// the entries that are not the AppImage's (LD_LIBRARY_PATH, PATH,
+/// XDG_DATA_DIRS and the like).
+fn outside_appimage(key: &str, value: &str, appdir: &str) -> Option<Option<String>> {
+    if APPIMAGE_VARS.contains(&key) {
+        return Some(None);
+    }
+    let ours = |p: &str| p == appdir || p.strip_prefix(appdir).is_some_and(|r| r.starts_with('/'));
+    if !value.split(':').any(ours) {
+        return None;
+    }
+    let kept: Vec<&str> = value.split(':').filter(|p| !p.is_empty() && !ours(p)).collect();
+    Some((!kept.is_empty()).then(|| kept.join(":")))
+}
+
+/// A command for a program that is not the launcher's own. The launcher's
+/// AppImage points the library, GTK and Python paths at the files it brings,
+/// which are older than the system's: another program must not load those.
+pub fn command(program: impl AsRef<OsStr>) -> Command {
+    let mut cmd = Command::new(program);
+    if cfg!(target_os = "linux") {
+        if let Some(appdir) = std::env::var("APPDIR").ok().filter(|d| d.starts_with('/')) {
+            for (key, value) in std::env::vars_os() {
+                let (Some(k), Some(v)) = (key.to_str(), value.to_str()) else {
+                    continue;
+                };
+                match outside_appimage(k, v, appdir.trim_end_matches('/')) {
+                    None => {}
+                    Some(None) => {
+                        cmd.env_remove(k);
+                    }
+                    Some(Some(new)) => {
+                        cmd.env(k, new);
+                    }
+                }
+            }
+        }
+    }
+    cmd
+}
+
+/// How soon an end with an error counts as a start that failed.
+const START_TIME: Duration = Duration::from_secs(20);
+
+/// What to tell the player when the game ended by itself with an error right
+/// after its start. `log`: what the game wrote, its last line is the reason.
+pub fn start_failure(status: ExitStatus, after: Duration, log: Option<&Path>) -> Option<String> {
+    if status.success() || after > START_TIME {
+        return None;
+    }
+    let text = log.and_then(|f| fs::read(f).ok()).unwrap_or_default();
+    let text = String::from_utf8_lossy(&text);
+    let last = text.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("");
+    Some(if last.is_empty() {
+        format!("eidos closed right after the start ({status}).")
+    } else {
+        format!("eidos closed right after the start ({status}): {last}")
+    })
+}
+
 /// Starts the program in its own folder (its libraries are beside it).
 /// `prism`: the speech library, for a game that is to speak (src/speech.rs).
-pub fn spawn(exe: &Path, args: &[OsString], prism: Option<&Path>) -> io::Result<Child> {
-    let mut cmd = Command::new(exe);
+/// `log`: the file that takes what the game writes to its error output.
+pub fn spawn(exe: &Path, args: &[OsString], prism: Option<&Path>, log: Option<&Path>) -> io::Result<Child> {
+    let mut cmd = command(exe);
     cmd.args(args);
+    if let Some(file) = log.and_then(|f| File::create(f).ok()) {
+        cmd.stderr(file);
+    }
     if let Some(file) = prism {
         cmd.env(crate::speech::PRISM_ENV, file);
     }
@@ -121,6 +193,41 @@ mod tests {
         assert_eq!(parse_invite("eidos://join/--x y"), None);
         assert_eq!(parse_invite(&format!("eidos://join/{}", "a".repeat(65))), None);
         assert_eq!(parse_invite("é"), None);
+    }
+
+    #[test]
+    fn appimage_variables_stay_inside() {
+        let out = |k: &str, v: &str| outside_appimage(k, v, "/tmp/.mount_eidosX");
+        let list = "/tmp/.mount_eidosX/usr/lib/:/tmp/.mount_eidosX/lib/:";
+        assert_eq!(out("LD_LIBRARY_PATH", list), Some(None));
+        assert_eq!(out("LD_LIBRARY_PATH", &format!("{list}/opt/x")), Some(Some("/opt/x".into())));
+        assert_eq!(out("PATH", "/tmp/.mount_eidosX/usr/bin/:/usr/bin:/bin"), Some(Some("/usr/bin:/bin".into())));
+        assert_eq!(out("GTK_PATH", "/tmp/.mount_eidosX//usr/lib/gtk-3.0"), Some(None));
+        assert_eq!(out("APPIMAGE", "/home/a/eidos.AppImage"), Some(None));
+        // another AppImage's folder, and what has nothing to do with it
+        assert_eq!(out("PATH", "/tmp/.mount_eidosXY/bin:/bin"), None);
+        assert_eq!(out("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus"), None);
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn a_start_that_fails_is_told() {
+        #[cfg(unix)]
+        use std::os::unix::process::ExitStatusExt;
+        #[cfg(windows)]
+        use std::os::windows::process::ExitStatusExt;
+        #[cfg(unix)]
+        let bad = ExitStatus::from_raw(127 << 8);
+        #[cfg(windows)]
+        let bad = ExitStatus::from_raw(127);
+        let t = tempfile::tempdir().unwrap();
+        let log = t.path().join("last-start.txt");
+        fs::write(&log, "eidos: one\nlibX.so: not found\n\n").unwrap();
+        let soon = Duration::from_secs(1);
+        assert!(start_failure(bad, soon, Some(&log)).unwrap().ends_with(": libX.so: not found"));
+        assert!(start_failure(bad, soon, None).unwrap().ends_with("127)."));
+        assert_eq!(start_failure(bad, Duration::from_secs(60), Some(&log)), None);
+        assert_eq!(start_failure(ExitStatus::from_raw(0), soon, Some(&log)), None);
     }
 
     #[test]
@@ -221,7 +328,7 @@ mod tests {
         let mut args = eidos_args(&dir, "", Some("TEST42"), Layout::Classic, None);
         args.extend(["--frames".into(), "300".into()]);
         std::env::set_var("EIDOS_WINDOW_HIDDEN", "1");
-        let status = spawn(Path::new(&exe), &args, None).unwrap().wait().unwrap();
+        let status = spawn(Path::new(&exe), &args, None, None).unwrap().wait().unwrap();
         println!("exit: {status}");
         assert!(dir.join("saves").is_dir() && dir.join("mods").is_dir());
     }

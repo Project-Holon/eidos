@@ -219,6 +219,7 @@
     const stops: Promise<() => void>[] = [
       listen("running-changed", refresh),
       listen("version-installed", saveChores),
+      listen<string>("start-failed", (e) => toast(e.payload, true)),
       listen<string>("invite", async (e) => {
         await takePendingJoin();
         await refresh();
