@@ -521,9 +521,9 @@ c	517	SCRCMD_TRIALHOUSE_GetSaveState	p
 c	518	SCRCMD_TRIALHOUSE_StartSaveEvent	v
 c	519	SCRCMD_TRIALHOUSE_StartAward	vv
 c	520	SCRCMD_TRIALHOUSE_GetClearFlags	p
-c	521	SCRCMD_CheckWifiListFlags	vvvp
-c	522	SCRCMD_WifiListOperation	vvvp
-c	523	SCRCMD_SetWifiFriendNameWord	vv
+c	521	SCRCMD_CheckDreamWorldAccount	vvvp
+c	522	SCRCMD_DreamWorldDecorOperation	vvvp
+c	523	SCRCMD_SetDreamWorldDecorNameWord	vv
 c	524	SCRCMD_CheckPmsWordPair	vvvp
 c	525	SCRCMD_GetBirthdayMessageIds	vppp
 c	526	SCRCMD_POKEMON_FLD_CheckTableItemInBag	vp
