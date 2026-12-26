@@ -28,8 +28,9 @@
  *                                  clockwise seen from above (a turned copy's texture turns with it); ROT 4
  *                                  to 7: flipped west to east first, then turned ROT - 4 quarter turns.  The first
  *                                  g's SRC gives the new block its materials; a part of another block goes
- *                                  into the shape drawn with the same texture, and is left out where there is
- *                                  none (EIDOS_MAP_BLOCKS_LOG=1 lists each source's shapes and textures).
+ *                                  into the shape drawn with the same texture (and as see-through, where the
+ *                                  sea's bed and surface share one), and is left out where there is none
+ *                                  (EIDOS_MAP_BLOCKS_LOG=1 lists each source's shapes and textures).
  *   G ...                          as g, but the tiles keep their texture exactly as the source shows them
  *                                  (a shadow, a picture that does not repeat)
  *   c CX CZ                        the source block sits CX, CZ cells from the new one on the grid (east and
@@ -174,6 +175,8 @@ typedef struct {
     char tex[MAX_SHAPES][17];           /* the texture each shape is drawn with ("" when none or not known) */
     u8 rep[MAX_SHAPES];                 /* which way that texture repeats: bit 0 along s, bit 1 along t (3 when
                                            not known) */
+    u8 alpha[MAX_SHAPES];               /* its material's alpha, 31 solid: the sea's bed and its surface are drawn
+                                           with one texture, and only this tells them apart */
 } BSrc;
 
 /* A NNS dictionary at `at`: its count, its records' start and size, and its names' start. */
@@ -195,19 +198,23 @@ static void shape_textures(BSrc *s)
     u32 mb = rd32(m + 8), rec, esize, names, i, at, guard = 0;
     unsigned n, k, mat = 0;
     char mat_tex[256][17];
-    u8 shape_mat[MAX_SHAPES], mat_rep[256];
+    u8 shape_mat[MAX_SHAPES], mat_rep[256], mat_alpha[256];
 
     memset(mat_tex, 0, sizeof mat_tex);
     memset(shape_mat, 0xFF, sizeof shape_mat);
     memset(mat_rep, 3, sizeof mat_rep);
+    memset(mat_alpha, 31, sizeof mat_alpha);
     memset(s->rep, 3, sizeof s->rep);
-    /* each material's TEXIMAGE_PARAM (its record + 0x14): bit 16 the texture repeats along s, bit 17 along t */
+    memset(s->alpha, 31, sizeof s->alpha);
+    /* each material's TEXIMAGE_PARAM (its record + 0x14): bit 16 the texture repeats along s, bit 17 along t;
+     * its POLYGON_ATTR (+ 0x0C): bits 16 to 20 the alpha */
     n = dict_at(m + mb, 4u, &rec, &esize, &names);
     for (i = 0; i < n && i < 256u; i++) {
         const u32 at_mat = mb + rd32(m + mb + rec + i * esize);
 
         if (s->bmd + s->model + at_mat + 0x18u <= s->size) {
             mat_rep[i] = (u8)(rd32(m + at_mat + 0x14u) >> 16 & 3u);
+            mat_alpha[i] = (u8)(rd32(m + at_mat + 0x0Cu) >> 16 & 31u);
         }
     }
     n = dict_at(m + mb, rd16(m + mb), &rec, &esize, &names);
@@ -253,6 +260,7 @@ static void shape_textures(BSrc *s)
         if (shape_mat[i] != 0xFFu) {
             memcpy(s->tex[i], mat_tex[shape_mat[i]], 17);
             s->rep[i] = mat_rep[shape_mat[i]];
+            s->alpha[i] = mat_alpha[shape_mat[i]];
         }
     }
 }
@@ -305,7 +313,8 @@ static int src_open(BSrc *s, unsigned member, int patch)
     shape_textures(s);
     if (getenv("EIDOS_MAP_BLOCKS_LOG") != NULL) {
         for (i = 0; i < s->nshapes; i++) {
-            fprintf(stderr, "map blocks: block %u shape %u: texture \"%s\"\n", member, (unsigned)i, s->tex[i]);
+            fprintf(stderr, "map blocks: block %u shape %u: texture \"%s\", alpha %u\n", member, (unsigned)i, s->tex[i],
+                    s->alpha[i]);
         }
     }
     return 0;
@@ -1225,8 +1234,8 @@ int eidos_map_blocks_build(const char *recipe, u8 **out, u32 *out_size)
                 }
             } else {
                 /* another block's part: each of its shapes goes into the first source's shape drawn with the
-                 * same texture (the new block has the first source's materials); one with no such shape is
-                 * left out */
+                 * same texture and as solid, else with the same texture (the new block has the first source's
+                 * materials); one with no such shape is left out */
                 BSrc o;
                 BTris *ot;
                 int map[MAX_SHAPES], bad = 0;
@@ -1242,9 +1251,11 @@ int eidos_map_blocks_build(const char *recipe, u8 **out, u32 *out_size)
                     map[sh] = -1;
                     for (j = 0; o.tex[sh][0] != '\0' && j < src.nshapes &&
                                 wanted(o.tex[sh]); j++) {
-                        if (strcmp(o.tex[sh], src.tex[j]) == 0) {
+                        if (strcmp(o.tex[sh], src.tex[j]) == 0 && (map[sh] < 0 || o.alpha[sh] == src.alpha[j])) {
                             map[sh] = (int)j;
-                            break;
+                            if (o.alpha[sh] == src.alpha[j]) {
+                                break;
+                            }
                         }
                     }
                     bad = decode_dl(r + rd32(r + 8), rd32(r + 12), o.scale, &ot[sh], NULL) != 0;
