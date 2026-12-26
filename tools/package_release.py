@@ -312,7 +312,8 @@ Terminal=false
 """
 
 APPRUN = """#!/bin/sh
-HERE="$(dirname "$(readlink -f "$0")")"
+# the system's tools must not load the libraries of the AppImage that started this one
+HERE="$(unset LD_LIBRARY_PATH; dirname "$(readlink -f "$0")")"
 export LD_LIBRARY_PATH="$HERE/usr/lib:$LD_LIBRARY_PATH"
 exec "$HERE/usr/bin/eidos" "$@"
 """
