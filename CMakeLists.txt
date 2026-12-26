@@ -3465,7 +3465,8 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
         "-Wl,--wrap=G3D_SYSTEM_DrawObject"
         "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
         "-Wl,--wrap=G3D_CAMERA_Reset"
-        "-Wl,--wrap=MCSS_Draw")
+        "-Wl,--wrap=MCSS_Draw"
+        "-Wl,--wrap=ov094_BTLV_MCSS_GetSlotPosition")
     # The game's own five options for the settings screen's Game tab (sdk/game_options.c).  A source of the
     # program, not of the library: the settings reach it through weak names, which pull no library member in.
     target_sources(eidos_boot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c)

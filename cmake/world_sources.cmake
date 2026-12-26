@@ -102,6 +102,10 @@ set(EIDOS_WORLD_SOURCES
     ${_world}/map/scene.c
     ${_world}/map/walk.c
     ${_world}/map/wfbc.c
+    ${_world}/sunk/depth.c
+    ${_world}/sunk/effects.c
+    ${_world}/sunk/sunk.c
+    ${_world}/sunk/terrain.c
     ${EIDOS_REMADE_MODEL_SOURCES})
 
 # the built map stood under a battle (bmap_place.h)

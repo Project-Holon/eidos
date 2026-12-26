@@ -22,6 +22,7 @@
 #include "g3d.h"
 #include "plat_g3d.h"
 #include "plat_sun.h"
+#include "../world/sunk/sunk.h"
 
 #define BELOW 48.0f         /* the heights under and over the camera's target the view covers, in units */
 #define ABOVE 96.0f
@@ -1066,6 +1067,123 @@ static void ball_cast(SunFrame *f, const G3dSnapshot *s, unsigned i, const Light
     o->on++;
 }
 
+/* The shadow of a sprite that stands under the surface: of what is over it alone, from the surface on (sunk.h).  The
+ * polygon is cut at that line, and its shadow starts on the ground right there, not where its hidden feet would throw it. */
+static int sunk_cast(SunFrame *f, const G3dSnapshot *s, unsigned i, const LightView *l, const Stand *t, const Laid *laid, V3 over, float low)
+{
+    const G3dPoly *p = &s->polys[i];
+    G3dVertex v[8];
+    G3dSnapshot one = *s;
+    G3dPoly poly = *p;
+    V3 at[8];
+    u32 idx[8];
+    s32 slot = s->poly_tex[i];
+    const V3 from = add(add(t->place, over), v3(0.0f, low, 0.0f));
+    unsigned j, n = 0;
+
+    for (j = 0; j < p->count; j++) {
+        const G3dVertex *a = &s->verts[s->idx[p->first + j]], *b = &s->verts[s->idx[p->first + (j + 1u) % p->count]];
+        float ax, ay, bx, by;
+
+        corner(t, a, &ax, &ay);
+        corner(t, b, &bx, &by);
+        if (ay >= low) {
+            v[n] = *a;
+            at[n++] = add(from, add(mul(laid->across, ax), mul(laid->up, ay - low)));
+        }
+        if ((ay >= low) != (by >= low)) {
+            const float q = (low - ay) / (by - ay);
+
+            v[n] = *a;
+            v[n].s = (s32)((float)a->s + ((float)b->s - (float)a->s) * q);
+            v[n].t = (s32)((float)a->t + ((float)b->t - (float)a->t) * q);
+            at[n++] = add(from, mul(laid->across, ax + (bx - ax) * q));
+        }
+    }
+    if (n < 3u) {
+        return 0;
+    }
+    one.polys = &poly;
+    one.verts = v;
+    one.idx = idx;
+    one.poly_tex = &slot;
+    one.n_polys = 1;
+    poly.first = 0;
+    for (j = 0; j < n; j++) {
+        idx[j] = j;
+    }
+    poly.count = n > 4u ? 4u : n;
+    if (add_cast(f, &one, 0, l, at) != 0) {
+        return -1;
+    }
+    if (n > 4u) {                       /* (five corners: the last piece) */
+        idx[1] = 3u;
+        idx[2] = 4u;
+        at[1] = at[3];
+        at[2] = at[4];
+        poly.count = 3u;
+        return add_cast(f, &one, 0, l, at);
+    }
+    return 0;
+}
+
+/* ... and of a picture whose depth is known: a part farther back goes under higher up, so each cell of its sheet (sunk.h)
+ * is cut at its own line.  One before the body still starts at the body's: its shadow does not run toward the camera. */
+static int sunk_cast_cells(SunFrame *f, const G3dSnapshot *s, unsigned i, const LightView *l, const Stand *t, const Laid *laid, V3 over, float low,
+                           const SunkLine *under, float texel)
+{
+    static const unsigned char k_at[4][2] = { { 0, 0 }, { 0, 1 }, { 1, 1 }, { 1, 0 } };     /* (top left, bottom left, bottom right, top right) */
+    const G3dPoly *p = &s->polys[i];
+    const G3dVertex *a = &s->verts[s->idx[p->first]], *b = &s->verts[s->idx[p->first + 1u]], *d = &s->verts[s->idx[p->first + 3u]];
+    const s32 side[2] = { d->s - a->s, b->t - a->t };
+    const int cell = 8 * 16;
+    G3dVertex v[4];
+    G3dSnapshot one = *s;
+    G3dPoly poly = *p;
+    u32 idx[4] = { 0, 1, 2, 3 };
+    s32 slot = s->poly_tex[i];
+    int x, y, x0, x1, y0, y1, j;
+
+    if (p->count != 4u || side[0] == 0 || side[1] == 0) {
+        return sunk_cast(f, s, i, l, t, laid, over, low);
+    }
+    one.polys = &poly;
+    one.verts = v;
+    one.idx = idx;
+    one.poly_tex = &slot;
+    one.n_polys = 1;
+    poly.first = 0;
+    x0 = side[0] > 0 ? a->s : d->s;
+    x1 = side[0] > 0 ? d->s : a->s;
+    y0 = side[1] > 0 ? a->t : b->t;
+    y1 = side[1] > 0 ? b->t : a->t;
+    for (y = y0 / cell; y0 >= 0 && y * cell < y1; y++) {
+        for (x = x0 / cell; x0 >= 0 && x * cell < x1; x++) {
+            const int e[2][2] = { { x * cell > x0 ? x * cell : x0, (x + 1) * cell < x1 ? (x + 1) * cell : x1 },
+                                  { y * cell > y0 ? y * cell : y0, (y + 1) * cell < y1 ? (y + 1) * cell : y1 } };
+            const int level = x < 32 && y < 16 ? under->deep[y * 32 + x] : 0;
+
+            if (level == 0) {
+                continue;
+            }
+            for (j = 0; j < 4; j++) {
+                const s32 vs = e[0][k_at[j][0]], vt = e[1][k_at[j][1]];
+                const float q = (float)(vs - a->s) / (float)side[0], w = (float)(vt - a->t) / (float)side[1];
+
+                v[j] = *a;
+                v[j].s = vs;
+                v[j].t = vt;
+                v[j].x = (s32)((float)a->x + (float)(d->x - a->x) * q + (float)(b->x - a->x) * w);
+                v[j].y = (s32)((float)a->y + (float)(d->y - a->y) * q + (float)(b->y - a->y) * w);
+            }
+            if (sunk_cast(f, &one, 0, l, t, laid, over, low + fmaxf(-under->slope * sunk_forward(level), 0.0f) * texel) != 0) {
+                return -1;
+            }
+        }
+    }
+    return 0;
+}
+
 int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4], const float reach[6])
 {
     static const unsigned fan[6] = { 0, 1, 2, 0, 2, 3 };
@@ -1156,8 +1274,33 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
                 look[j] = add(t->place, v3(0.0f, up, 0.0f));     /* the map's shade where it stands (its own is not in there) */
                 in_view(&l[0], look[j], uv[j]);
             }
-            if (take > 0.0f && gpu_poly_drawn(p) && add_cast(f, s, i, &l[0], at) != 0) {
-                return 0;
+            {
+                const SunkLine *under = sunk_line_of(b->key[of][0], b->key[of][1]);
+
+                if (under != NULL && take > 0.0f) {
+                    Stand on = *t;
+                    Laid from = laid;
+
+                    if (!under->feet) {         /* (no foot before the other: all along the body where it goes in) */
+                        const V3 away = unit(v3(b->target[0] - b->eye[0], 0.0f, b->target[2] - b->eye[2]));
+                        const V3 look = v3(b->target[0] - b->eye[0], b->target[1] - b->eye[1], b->target[2] - b->eye[2]);
+                        /* (as far behind the line as the heap of snow or sand hides, and a texel) */
+                        const float behind = (fmaxf(-under->clear, 0.0f) + 1.0f) * under->unit / k / fmaxf(fabsf(unit(look).y), 0.12f);
+
+                        on.place = add(on.place, mul(away, behind - FEET_BACK - FEET_TURN * dot(away, flat)));
+                        from.across = v3(k_right[0], 0.0f, k_right[1]);
+                    }
+                    if (gpu_poly_drawn(p)) {
+                        const float low = (under->at[1] - b->poke[of][1]) / k;
+
+                        if ((under->deep != NULL ? sunk_cast_cells(f, s, i, &l[0], &on, &from, over, low, under, under->unit / k)
+                                                 : sunk_cast(f, s, i, &l[0], &on, &from, over, low)) != 0) {
+                            return 0;
+                        }
+                    }
+                } else if (take > 0.0f && gpu_poly_drawn(p) && add_cast(f, s, i, &l[0], at) != 0) {
+                    return 0;
+                }
             }
         } else if ((p->tag & G3D_TAG_KIND) == G3D_TAG_BALL && p->count == 4u && gpu_poly_drawn(p)
                    && (p->tag >> G3D_TAG_NTH == 0u || !flies) && ball_faces(f, s, stand, i, &l[0], k, side, at)) {

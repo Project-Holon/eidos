@@ -3,6 +3,8 @@
  */
 #include "plat_g3d.h"
 
+#include "../world/sunk/sunk.h"
+
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -475,13 +477,21 @@ int bd_last_pass(const BdView *v)
     return v->leaf_fix ? 0 : 1;
 }
 
+/* The streaks of a river (its picture kawa_nose) hang 8 units over the water on the map: the field's high camera does
+ * not show it, a low one saw them cross the body of what swims there.  With a sprite in the water they are a part of
+ * the water: drawn after the solid map without a depth of their own, and never laid over a sprite again. */
+int bd_streaks(const BmapScene *sc, const BmapDraw *d)
+{
+    return d->tex >= 0 && (unsigned)d->tex < sc->nt && sunk_in_water() && strncmp(sc->t[d->tex].name, "kawa_nose", 9) == 0;
+}
+
 int bd_next(const BdView *v, BdWalk *w, BdStep *s)
 {
     static const float same[6] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
     const BmapScene *sc = v->sc;
     const BdPieces *p = v->p;
     const int sorted = w->pass == 1 && p->n_piece > 0 && p->ok;
-    const unsigned n = sorted ? p->n_piece : sc->nd;
+    const unsigned n = sorted ? p->n_piece : w->pass == 0 && sunk_in_water() ? 2u * sc->nd : sc->nd;
 
     while (w->i < n) {
         const unsigned i = w->i;
@@ -504,9 +514,13 @@ int bd_next(const BdView *v, BdWalk *w, BdStep *s)
             d = &sc->d[di];
         } else {
             w->i = i + 1u;
-            d = &sc->d[i];
+            di = i % sc->nd;
+            d = &sc->d[di];
             s->first = d->first;
             s->count = d->count;
+        }
+        if (bd_streaks(sc, d) ? v->front != 0 || i < sc->nd : !sorted && i >= sc->nd) {
+            continue;                   /* (the second round of the solid pass: the streaks alone) */
         }
         /* the surf mount while the Pokemon surfed on is out itself */
         if ((d->mount && bmap_mount_hidden()) || (v->skip_leafy && d->leafy) || (v->leaf_back && !d->leafy)) {

@@ -176,6 +176,7 @@ typedef struct BdStep {
 int bd_first_pass(const BdView *v);
 int bd_last_pass(const BdView *v);
 int bd_next(const BdView *v, BdWalk *w, BdStep *s);
+int bd_streaks(const BmapScene *sc, const BmapDraw *d);     /* a river's streaks while a sprite stands in it: drawn with no depth */
 
 /* A draw of hand-made grass in the two leaf passes.  `draw` gets each range
  * of its vertices with the depth it is laid at whole, or -1: its own. */

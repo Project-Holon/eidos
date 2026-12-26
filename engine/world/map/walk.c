@@ -4,6 +4,7 @@
  */
 
 #include "map.h"
+#include "../sunk/sunk.h"
 #include "game_addr.h"
 
 /* Overlay 21's two tables the game's tile planes index (field_g3d_tile_plane.c: gTileNormalTable at 0x021DB9A0,
@@ -112,6 +113,8 @@ void bmap_add_walk(Ctx *c, Buf bb, unsigned planes, int cx, int cz)
             u8 k = water_terrain(t) ? BMAP_TILE_WATER
                  : (attr >> 16) & 1u ? BMAP_TILE_BLOCKED : BMAP_TILE_OPEN;
             u8 enc = (attr >> 16) & 4u ? BMAP_TILE_ENCOUNTER : 0u;
+
+            sunk_tiles_note(c, (unsigned)c->nwalk, (int)pl, i, t);
 
             if ((w->cls[i] & 3u) == BMAP_TILE_NONE || k > (w->cls[i] & 3u)) {
                 w->cls[i] = (u8)((w->cls[i] & BMAP_TILE_ENCOUNTER) | k);

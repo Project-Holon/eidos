@@ -34,6 +34,8 @@
 #include <string.h>
 #include <time.h>
 
+#include "../engine/world/sunk/rule.h"
+#include "../engine/world/sunk/sunk.h"
 #include "battle_view.h"
 #if defined(__vita__)
 #include <malloc.h>
@@ -221,6 +223,7 @@ static uint32_t g_n_sprites;
 static float g_box[8][4];
 static uint32_t g_box_frame[8];
 static int g_cam_on;                /* the battle camera is known (G3D_CAMERA_Reset) */
+static float g_cam_low;                 /* how much lower the drawn camera is for a sunk Pokemon (sunk_camera) */
 static float g_cam_game[2][3], g_cam_drawn[2][3];
 /* The map is shown from the battle's intro on: g_show 0 until the game's camera first leaves its place of rest (the
  * intro's first view), or SHOW_AFTER frames have passed since the battle began (a battle whose intro starts at rest). */
@@ -422,9 +425,352 @@ static int poly_opaque(const G3dSnapshot *s, uint32_t pi, float *x0, float *y0, 
 
 static void field_maps_frame(void);
 
+static void project_clip(const float p[3], float kx, float ky, float out[4]);
+
+/* The rows under the eye in the part of the picture that blinks: the texture has the closed eye right under the open one
+ * (MCSS_Draw, rec->eye.t + rec->eye.h), so what differs between the two is the eye; a fish that never blinks has the
+ * same picture twice, and what is not empty counts. */
+#define EYE_CELLS 64u
+static struct { uintptr_t head; uint32_t key; int known; uint8_t under[EYE_CELLS]; } g_eyes[8];
+
+static void eyes_measure(int pos, const G3dSnapTex *t)
+{
+    const uintptr_t head = g_eyes[pos].head;
+    uint32_t i;
+
+    if (g_eyes[pos].known || t->rgba == NULL || !gptr_ok(head)) {
+        return;
+    }
+    for (i = 0; i < rd32(head, 0) && i < EYE_CELLS; i++) {
+        const uintptr_t rec = head + 0xCu + 0x30u * i + 0x18u;
+        const int wide = (int)rd32(rec, 8) >> 12, high = (int)rd32(rec, 0xCu) >> 12, s = (int)rd32(rec, 0x10u) >> 12, top = (int)rd32(rec, 0x14u) >> 12;
+        int x, y, changes = 0, solid = 0;
+
+        g_eyes[pos].under[i] = 0;
+        if (wide <= 0 || high <= 0 || s < 0 || top < 0 || s + wide > (int)t->w || top + 2 * high > (int)t->h) {
+            continue;
+        }
+        for (y = 0; y < high; y++) {
+            for (x = 0; x < wide; x++) {
+                const uint8_t *open = t->rgba + ((size_t)(top + y) * t->w + (size_t)(s + x)) * 4u, *shut = open + (size_t)high * t->w * 4u;
+
+                changes = memcmp(open, shut, 4) != 0 ? y + 1 : changes;
+                solid = open[3] != 0 ? y + 1 : solid;
+            }
+        }
+        changes = changes > 0 ? changes : solid;
+        g_eyes[pos].under[i] = (uint8_t)(changes > 0 ? high - changes : 0);
+    }
+    g_eyes[pos].known = 1;
+}
+
+/* The parts of the picture over snow or sand: one of a few texels alone, cut from its body by the ground (a tail's tip),
+ * would lie there as crumbs.  It goes under whole.  Parts a texel apart count as one: the pictures are turned. */
+#define PART_HIGH 144
+typedef struct { short x0, x1, y, part, size; } PartRun;     /* the texels x0 to x1 of row y, with gaps of one at most */
+#define PART_RUNS (PART_HIGH * 86)
+static int run_part(PartRun *run, int i)
+{
+    while (run[i].part != i) {
+        i = run[i].part = run[run[i].part].part;
+    }
+    return i;
+}
+
+static void loose_parts(int n, const SunkLine *l, unsigned char pic[PART_HIGH][256], PartRun *run, unsigned char at[256])
+{
+    int first[3] = { 0, 0, 0 }, n_run = 0, x, y, i, j;      /* (first: where the runs of this row and the two under it begin) */
+
+    for (y = 0; y < PART_HIGH; y++) {
+        const int start = n_run;
+
+        for (x = 0; x < 256; x++) {
+            if (!pic[y][x]) {
+                continue;
+            }
+            if (n_run > start && x - run[n_run - 1].x1 <= 2) {
+                run[n_run - 1].x1 = (short)x;
+                run[n_run - 1].size++;
+                continue;
+            }
+            run[n_run].x0 = run[n_run].x1 = (short)x;
+            run[n_run].y = (short)y;
+            run[n_run].part = (short)n_run;
+            run[n_run++].size = 1;
+        }
+        first[2] = first[1];
+        first[1] = first[0];
+        first[0] = start;
+        for (i = start; i < n_run; i++) {
+            for (j = first[2]; j < start; j++) {
+                if (run[j].x0 <= run[i].x1 + 2 && run[i].x0 <= run[j].x1 + 2) {
+                    const int a = run_part(run, i), b = run_part(run, j);
+
+                    run[a > b ? a : b].part = (short)(a < b ? a : b);
+                }
+            }
+        }
+    }
+    for (i = 0; i < n_run; i++) {       /* (a part's number is that of its first run) */
+        if (run_part(run, i) != i) {
+            run[run[i].part].size = (short)(run[run[i].part].size < SUNK_LOOSE_SIZE ? run[run[i].part].size + run[i].size : SUNK_LOOSE_SIZE);
+        }
+    }
+    for (i = 0; i < n_run; i++) {
+        int x0 = 256, x1 = 0, y1 = 0, low = 0, other = 0;
+
+        if (run[i].part != i || run[i].size >= SUNK_LOOSE_SIZE) {
+            continue;
+        }
+        for (j = i; j < n_run; j++) {
+            if (run[j].part != i) {
+                continue;
+            }
+            x0 = run[j].x0 < x0 ? run[j].x0 : x0;
+            x1 = run[j].x1 > x1 ? run[j].x1 : x1;
+            y1 = run[j].y;
+            for (x = run[j].x0; x <= run[j].x1; x++) {
+                low |= pic[y1][x] && (l->edge != NULL ? l->edge[x] != SUNK_NO_EDGE && y1 - 16 <= l->edge[x] + 2
+                                                      : (float)(y1 - 16) <= sunk_heap(-l->clear, l->mid, l->half, l->arc, l->wave, l->clock, (float)(x - 128) + 0.5f) + 2.0f);
+            }
+        }
+        for (j = 0; low && j < n_run && run[j].y <= y1; j++) {
+            for (x = run[j].x0 > x0 ? run[j].x0 : x0; run[j].part != i && x <= run[j].x1 && x <= x1; x++) {
+                other |= pic[run[j].y][x];
+            }
+        }
+        if (low && !other) {
+            sunk_loose(n, (float)(x0 - 128), (float)(x1 - 127), (float)(y1 - 15));
+            memset(at + x0, 0, (size_t)(x1 - x0 + 1));
+        }
+    }
+}
+
+/* The columns c, of c0 to c1, where 0 <= a + b c < 1. */
+static void within(float a, float b, int *c0, int *c1)
+{
+    if (fabsf(b) < 1e-7f) {
+        *c1 = a >= 0.0f && a < 1.0f ? *c1 : *c0 - 1;
+        return;
+    }
+    *c0 = (int)fmaxf((float)*c0, ceilf((b > 0.0f ? -a : 1.0f - a) / b));
+    *c1 = (int)fminf((float)*c1, floorf((b > 0.0f ? 1.0f - a : -a) / b));
+}
+
+/* What a polygon with corners a (top left, bottom left, bottom right, top right; texels from the line's place) shows of its
+ * picture round the line: the texel under the middle of each quarter column, row by row from row `from` (sunk.h).
+ * `columns`: how many of a texel's four are wanted, 4, the middle two or the first of these. */
+static void picture_rows(const float a[4][2], const G3dSnapTex *t, int s0, int t0, int s1, int t1, const unsigned char *deep,
+                         int from, int columns, unsigned char (*solid)[SUNK_COLS])
+{
+    const float ex = a[3][0] - a[0][0], ey = a[3][1] - a[0][1], fx = a[1][0] - a[0][0], fy = a[1][1] - a[0][1], det = ex * fy - ey * fx;
+    const int x0 = s0 < s1 ? s0 : s1, x1 = (s0 < s1 ? s1 : s0) - 1, y0 = t0 < t1 ? t0 : t1, y1 = (t0 < t1 ? t1 : t0) - 1;
+    const unsigned char *rgba = t->rgba;
+    const int wide = (int)t->w, known = deep != NULL;
+    float low, high;
+    int r, end;
+
+    if (fabsf(det) < 1e-4f) {
+        return;
+    }
+    low = fminf(fminf(a[0][1], a[1][1]), fminf(a[2][1], a[3][1])) + (float)SUNK_LOW;
+    high = fmaxf(fmaxf(a[0][1], a[1][1]), fmaxf(a[2][1], a[3][1])) + (float)SUNK_LOW;
+    end = (int)fminf(ceilf(high), (float)SUNK_ROWS);
+    for (r = (int)fmaxf(floorf(low), (float)from); r < end; r++) {
+        /* (q across and w down the picture, 0 to 1, at column 0; both go evenly along the row) */
+        const float px = 0.125f - 128.0f - a[0][0], py = (float)(r - SUNK_LOW) + 0.5f - a[0][1];
+        const float q = (px * fy - py * fx) / det, w = (ex * py - ey * px) / det, dq = 0.25f * fy / det, dw = -0.25f * ey / det;
+        unsigned char *out = solid[r];
+        int c0 = 0, c1 = SUNK_COLS - 1, c, s, u, ds, du, pass;
+
+        within(q, dq, &c0, &c1);
+        within(w, dw, &c0, &c1);
+        if (c0 > c1) {
+            continue;
+        }
+        s = (int)(((float)s0 + (q + dq * (float)c0) * (float)(s1 - s0)) * 65536.0f);
+        u = (int)(((float)t0 + (w + dw * (float)c0) * (float)(t1 - t0)) * 65536.0f);
+        ds = (int)(dq * (float)(s1 - s0) * 65536.0f);
+        du = (int)(dw * (float)(t1 - t0) * 65536.0f);
+        for (pass = 0; pass < (columns == 4 ? 1 : columns); pass++) {
+            const int step = columns == 4 ? 1 : 4, skip = columns == 4 ? 0 : (1 + pass - c0) & 3;
+            int m = s + skip * ds, k = u + skip * du;
+
+            for (c = c0 + skip; c <= c1; c += step, m += step * ds, k += step * du) {
+                int x = m >> 16, y = k >> 16;
+
+                x = x < x0 ? x0 : x > x1 ? x1 : x;
+                y = y < y0 ? y0 : y > y1 ? y1 : y;
+                if (rgba[(y * wide + x) * 4 + 3] != 0) {
+                    out[c] = (unsigned char)(known && x < 256 && y < 128 ? 1 + deep[(y >> 3) * 32 + (x >> 3)] : 1);
+                }
+            }
+        }
+    }
+}
+
+/* The room to measure in, asked for with the first sunk sprite and kept. */
+typedef struct {
+    unsigned char solid[SUNK_ROWS][SUNK_COLS];      /* (sunk.h) */
+    unsigned char pic[PART_HIGH][256];              /* its pixels over the line, texels */
+    PartRun run[PART_RUNS];
+    signed char row[256][SUNK_LEVELS];
+} SunkWork;
+
+/* How wide each sunk sprite is where the surface cuts it: the opaque texels of its polygons in the rows at that line. */
+static void sunk_measure(const G3dSnapshot *s)
+{
+    static SunkWork *w;
+    const SunkFrame *f = sunk_frame();
+    fx32 kxf, kyf;
+    float kx, ky;
+    int n;
+
+    if (f->n_line == 0 || g_frame.fcos <= 0.0f || (w == NULL && (w = (SunkWork *)malloc(sizeof *w)) == NULL)) {
+        return;
+    }
+    g3d_mtx_view_scale(&kxf, &kyf);
+    kx = (float)kxf / 4096.0f;
+    ky = (float)kyf / 4096.0f;
+    for (n = 0; n < f->n_line; n++) {
+        const SunkLine *l = &f->line[n];
+        unsigned char at[256];          /* the columns -128..127 where the picture crosses the line */
+        float c[4], ux, uy, span[SUNK_SPANS][2];
+        struct { const G3dSnapTex *t; float a[4][2], z; int s0, t0, s1, t1; } part[64], one;
+        uint32_t i;
+        int k, n_span = 0, from = -1, gap = 0, n_part = 0, low = 0;
+
+        project_clip(l->at, kx, ky, c);
+        if (c[3] <= 0.05f) {
+            continue;
+        }
+        memset(w->solid, 0, sizeof w->solid);
+        memset(w->pic, 0, sizeof w->pic);
+        memset(at, 0, sizeof at);
+        sunk_rows(l, w->row);
+        uy = l->unit * g_frame.fcos / g_frame.fsin * ky / c[3];
+        ux = l->unit * g_frame.fcos / g_frame.fsin / g_frame.aspect * kx / c[3];
+        for (i = 0; i < s->n_polys; i++) {
+            const G3dPoly *p = &s->polys[i];
+            const G3dVertex *v[4];
+            const G3dSnapTex *t;
+            float a[4][2];
+            int j, x, y, s0, s1, t0, t1;
+
+            if (p->count != 4u || s->poly_tex[i] < 0 || (p->teximage & 0xFFFFu) != ((l->key[0] >> 3) & 0xFFFFu)
+                || (p->pltt_base != (l->key[1] >> 4) && p->pltt_base != (l->key[1] >> 3))) {
+                continue;
+            }
+            t = &s->tex[s->poly_tex[i]];
+            eyes_measure(l->pos & 7, t);
+            for (j = 0; j < 4; j++) {
+                v[j] = &s->verts[s->idx[p->first + (uint32_t)j]];
+                if (v[j]->w <= 0) {
+                    break;
+                }
+                a[j][0] = ((float)v[j]->x / (float)v[j]->w - c[0] / c[3]) / ux;
+                a[j][1] = ((float)v[j]->y / (float)v[j]->w - c[1] / c[3]) / uy;
+            }
+            if (j < 4) {
+                continue;               /* (a corner of it is behind the camera) */
+            }
+            /* (MCSS_DrawShadow's corners: top left, bottom left, bottom right, top right) */
+            s0 = v[0]->s / 16; t0 = v[0]->t / 16;
+            s1 = v[2]->s / 16; t1 = v[2]->t / 16;
+            if (t->rgba == NULL || s0 == s1 || t0 == t1 || s0 < 0 || t0 < 0 || s1 < 0 || t1 < 0 || s0 > (int)t->w
+                || s1 > (int)t->w || t0 > (int)t->h || t1 > (int)t->h) {
+                continue;
+            }
+            if (l->water || l->deep != NULL) {      /* (the farthest first: the picture shows the nearest) */
+                one.t = t;
+                memcpy(one.a, a, sizeof a);
+                one.z = (float)v[0]->z / (float)v[0]->w;
+                one.s0 = s0; one.t0 = t0; one.s1 = s1; one.t1 = t1;
+                for (k = n_part < 64 ? n_part++ : 63; k > 0 && part[k - 1].z < one.z; k--) {
+                    part[k] = part[k - 1];
+                }
+                part[k] = one;
+                continue;
+            }
+            for (y = t0 < t1 ? t0 : t1; y < (t0 < t1 ? t1 : t0); y++) {
+                for (x = s0 < s1 ? s0 : s1; x < (s0 < s1 ? s1 : s0); x++) {
+                    const float q = ((float)x + 0.5f - (float)s0) / (float)(s1 - s0), h = ((float)y + 0.5f - (float)t0) / (float)(t1 - t0);
+                    const float px = a[0][0] + (a[3][0] - a[0][0]) * q + (a[1][0] - a[0][0]) * h;
+                    const float py = a[0][1] + (a[3][1] - a[0][1]) * q + (a[1][1] - a[0][1]) * h;
+
+                    const int col = (int)(px + 256.0f) - 128, row = (int)(py + 256.0f) - 256;      /* (from the floor of both) */
+
+                    if (px > -128.0f && col < 256 && row >= -16 && row < PART_HIGH - 16 && row >= w->row[col][0]
+                        && t->rgba[((size_t)y * t->w + (size_t)x) * 4u + 3u] != 0) {
+                        w->pic[row + 16][col] = 1;
+                    }
+                }
+            }
+        }
+        if (l->deep != NULL && !l->feet) {      /* (no row is read under that of the parts farthest forward, less one) */
+            for (low = SUNK_ROWS, k = 0; k < 256; k++) {
+                low = w->row[k][SUNK_LEVELS - 1] + SUNK_LOW - 1 < low ? w->row[k][SUNK_LEVELS - 1] + SUNK_LOW - 1 : low;
+            }
+            low = low > 0 ? low : 0;
+        }
+        for (k = 0; k < n_part; k++) {
+            picture_rows((const float (*)[2])part[k].a, part[k].t, part[k].s0, part[k].t0, part[k].s1, part[k].t1, l->deep, low,
+                         l->deep == NULL || l->feet ? 4 : l->water ? 2 : 1, w->solid);
+        }
+        if (l->water) {
+            sunk_cut(n, w->solid, w->row);
+            continue;
+        }
+        if (l->deep != NULL) {
+            int row;
+
+            sunk_edges(n, w->solid, w->row);
+            for (row = 0; row < SUNK_ROWS; row++) {
+                for (k = 0; k < 256 && row - SUNK_LOW >= -16; k++) {
+                    w->pic[row - SUNK_LOW + 16][k] = (unsigned char)(w->solid[row][4 * k + 1] != 0 && row - SUNK_LOW >= w->row[k][w->solid[row][4 * k + 1] - 1]);
+                }
+            }
+            for (k = 0; k < 256; k++) {
+                at[k] = (unsigned char)(l->edge[k] != SUNK_NO_EDGE || (k > 0 && l->edge[k - 1] != SUNK_NO_EDGE) || (k < 255 && l->edge[k + 1] != SUNK_NO_EDGE));
+            }
+            loose_parts(n, l, w->pic, w->run, at);
+        } else {
+            for (k = 0; k < 256; k++) {     /* (the heap lies where the picture that is left stands on it, and nowhere else) */
+                const int foot = (int)ceilf(sunk_heap(-l->clear, l->mid, l->half, l->arc, l->wave, l->clock, (float)(k - 128) + 0.5f)) + 16;
+                int row, col, any = 0;
+
+                for (row = foot; row <= foot + 1; row++) {
+                    for (col = k - 1; col <= k + 1; col++) {
+                        any |= row >= 0 && row < PART_HIGH && col >= 0 && col < 256 && w->pic[row][col] != 0;
+                    }
+                }
+                at[k] = (unsigned char)any;
+            }
+            loose_parts(n, l, w->pic, w->run, at);
+        }
+        for (k = 0; k <= 256; k++) {    /* (a gap of less than four texels is none) */
+            if (k < 256 && at[k]) {
+                from = from < 0 ? k : from;
+                gap = 0;
+            } else if (from >= 0 && (++gap > 3 || k == 256)) {
+                if (n_span < SUNK_SPANS && k + 1 - gap - from >= 3) {
+                    span[n_span][0] = (float)(from - 128);
+                    span[n_span++][1] = (float)(k + 1 - gap - 128);
+                }
+                from = -1;
+                gap = 0;
+            }
+        }
+        sunk_spans(l->pos, n_span, (const float (*)[2])span);
+    }
+}
+
 static void snapshot_hook(const G3dSnapshot *s)
 {
     uint32_t k, i, now = bw_input_frame_number();
+
+    sunk_measure(s);
+    sunk_ready();
 
     field_maps_frame();                 /* (the field's maps, every frame it draws: note_field_maps) */
 
@@ -2527,6 +2873,8 @@ static void capture(uintptr_t eff, int warp)
     record_camera(eff, gc);
     if (warp && g_cur != NULL) {
         bmap_battle_camera(g_frame.eye, g_frame.target, &g_cur->s);     /* as the game drew */
+        g_frame.eye[1] -= g_cam_low;
+        g_frame.target[1] -= g_cam_low;
     }
     g_frame.fsin = rdfx(gc, G3C_SIN);
     g_frame.fcos = rdfx(gc, G3C_COS);
@@ -2706,9 +3054,9 @@ void __wrap_G3D_CAMERA_Reset(void *camera)
 
     if (g_cur != NULL && gptr_ok(gc) && bw_battle_view_active() && gc == battle_camera()
         && (!bmap_intro_none(&g_cur->s.intro) || g_cur->s.foe_dy != 0.0f || g_cur->s.foe_dz != 0.0f
-            || bmap_place_view_set(&g_cur->s))) {
+            || bmap_place_view_set(&g_cur->s) || sunk_on())) {
         int32_t keep[6], v;
-        float eye[3], target[3];
+        float eye[3], target[3], low;
         uint32_t i;
 
         memcpy(keep, (const void *)(gc + G3C_EYE), 3 * sizeof keep[0]);
@@ -2724,6 +3072,9 @@ void __wrap_G3D_CAMERA_Reset(void *camera)
         memcpy(g_cam_game[0], eye, sizeof eye);
         memcpy(g_cam_game[1], target, sizeof target);
         bmap_battle_camera(eye, target, &g_cur->s);
+        g_cam_low = low = sunk_camera(target);      /* (as low as the one it looks at stands in the water, sunk.h) */
+        eye[1] -= low;
+        target[1] -= low;
         memcpy(g_cam_drawn[0], eye, sizeof eye);
         memcpy(g_cam_drawn[1], target, sizeof target);
         g_cam_on = 1;
@@ -2749,6 +3100,7 @@ void __wrap_G3D_CAMERA_Reset(void *camera)
             g_cam_game[1][i] = g_cam_drawn[1][i] = rdfx(gc, G3C_TARGET + 4u * i);
         }
         g_cam_on = 1;
+        g_cam_low = 0.0f;
     }
     __real_G3D_CAMERA_Reset(camera);
 }
@@ -2782,6 +3134,7 @@ static int sprite_pos(uintptr_t w)
     return -1;
 }
 
+static void sink_shadows_back(void);
 static void draw_sized(void *sys);
 
 /* The sizes at rest go by how many ticks the camera has stood: with a frame rate set (sdk/field_time.c) only a tick's
@@ -2854,6 +3207,7 @@ void __wrap_MCSS_Draw(void *sys)
         }
     }
     draw_sized(sys);
+    sink_shadows_back();
     for (i = 0; i < n; i++) {
         const uintptr_t w = rd32(works, 4u * (uint32_t)i);
 
@@ -2890,18 +3244,255 @@ void __wrap_MCSS_Draw(void *sys)
  * rest, bmap_rest_sprite) is taken out; a change with the camera still is
  * the script's own (a withdraw, a faint, a pop) and shows.  The scales are
  * put back after. */
+/* The lowest edge of the eyes (the picture's part that blinks) over the sprite's place, in its texels, in the pose it is
+ * in now: MCSS_Draw's own walk over the parts (aletheia arm9 mcss.c); 0: no eyes marked. */
+static float eyes_low(uintptr_t w, int pos, int known)
+{
+    const uintptr_t seq = rd32(w, 0x34u + 0x1Cu), cur = rd32(w, 0x34u), nodes = rd32(w, 0x68u + 0xCu), anim = rd32(w, 0x68u + 0x10u);
+    const uintptr_t head = rd32(w, 0x2Cu);
+    float low = 1e9f;
+    uint32_t i, index = 0, count;
+    uintptr_t pose, frame, cells;
+
+    if (!gptr_ok(seq) || !gptr_ok(cur) || !gptr_ok(nodes) || !gptr_ok(anim) || !gptr_ok(head)) {
+        return 0.0f;
+    }
+    pose = rd32(cur, 0);
+    if (!gptr_ok(pose) || !gptr_ok(rd32(anim, 4))) {
+        return 0.0f;
+    }
+    index = rd16(pose, 0);
+    if (index >= rd32(anim, 0)) {
+        return 0.0f;
+    }
+    frame = rd32(anim, 4) + 8u * index;
+    count = rd16(frame, 0);
+    cells = rd32(frame, 4);
+    if (!gptr_ok(cells)) {
+        return 0.0f;
+    }
+    for (i = 0; i < count && i < 64u; i++) {
+        const uintptr_t cell = cells + 8u * i, node = nodes + 0x5Cu * (uint32_t)(rd16(cell, 6) >> 8);
+        const uintptr_t nseq = rd32(node, 0x1Cu), ncur = rd32(node, 0);
+        uintptr_t part;
+        uint32_t kind, at;
+        float up, e, under;
+
+        if (!gptr_ok(nseq) || !gptr_ok(ncur) || !gptr_ok(part = rd32(ncur, 0))) {
+            continue;
+        }
+        kind = rd32(nseq, 4) & 0xFFFFu;
+        at = rd16(part, 0);
+        if (at >= rd32(head, 0)) {
+            continue;
+        }
+        under = known && at < EYE_CELLS ? (float)g_eyes[pos].under[at] : 0.0f;
+        at = 0xCu + 0x30u * at + 0x18u;         /* (the cell's record: the body, then the eyes) */
+        if (rd32(head, at + 8u) == 0) {
+            continue;
+        }
+        up = -(float)(int16_t)rd16(cell, 4) - (kind == 1u ? (float)(int16_t)rd16(part, 0xEu) : kind == 2u ? (float)(int16_t)rd16(part, 6u) : 0.0f);
+        e = up + (float)(int32_t)rd32(head, at + 4u) / 256.0f - (float)(int32_t)rd32(head, at + 0xCu) / 4096.0f + under;
+        e += sunk_eye(pos, (int)rd32(head, at + 0x10u) >> 12, ((int)rd32(head, at + 0x14u) + ((int)rd32(head, at + 0xCu) >> 1)) >> 12);
+        low = e < low ? e : low;
+    }
+    return low < 1e8f ? low : 0.0f;
+}
+
+/* The game lays the shadow of a sprite as its own picture, foot at its place (MCSS_Draw).  One that is sunk has it start
+ * where the body meets the surface: the sheet slides back by the `under` texels that are hidden, for this draw, and the
+ * renderer leaves out what is before that place. */
+static struct { uintptr_t w; int32_t ofs[3]; } g_cast_was[8];
+
+static void sink_shadow(uintptr_t w, int pos, float under)
+{
+    const float ax = (float)(uint16_t)rd16(w, MCSSW_SHADOWROT) * 6.2831853f / 65536.0f;
+    const float az = (float)(uint16_t)rd16(w, MCSSW_SHADOWROT + 2u) * 6.2831853f / 65536.0f;
+    const float texel = rdfx(w, 0x108u) * rdfx(w, 0x114u) * fabsf(rdfx(w, MCSSW_SHADOWSCALE + 4u)) / 16.0f;     /* (ofsScale, drawScale) */
+    const float back[3] = { sinf(az), cosf(az) * cosf(ax), cosf(az) * sinf(ax) }, side[3] = { cosf(az), -sinf(az) * cosf(ax), -sinf(az) * sinf(ax) };
+    float from[3];
+    uint32_t k;
+
+    g_cast_was[pos].w = w;
+    for (k = 0; k < 3u; k++) {
+        /* (the species' own step from its feet to its shadow is for one that stands or hovers) */
+        const float was = k == 1u ? rdfx(w, MCSSW_SHADOWOFS + 4u) : 0.0f;
+        const int32_t v = (int32_t)((was - under * texel * back[k]) * 4096.0f);
+
+        from[k] = rdfx(w, MCSSW_POS + 4u * k) + (k == 1u ? was : rdfx(w, MCSSW_OFSPOS + 4u * k));
+        g_cast_was[pos].ofs[k] = (int32_t)rd32(w, MCSSW_SHADOWOFS + 4u * k);
+        memcpy((void *)(w + MCSSW_SHADOWOFS + 4u * k), &v, 4);
+    }
+    sunk_shadow(pos, from, side, back, texel);
+}
+
+static void sink_shadows_back(void)
+{
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        if (g_cast_was[i].w != 0) {
+            memcpy((void *)(g_cast_was[i].w + MCSSW_SHADOWOFS), g_cast_was[i].ofs, sizeof g_cast_was[i].ofs);
+            g_cast_was[i].w = 0;
+        }
+    }
+}
+
+/* The species' personal data for sunk.c's rule. */
+extern unsigned POKE_TOOL_GetPersonalParam(unsigned short species, unsigned short form, unsigned field);
+
+static void sunk_about(int species, int form, SunkMon *m)
+{
+    const unsigned short sp = (unsigned short)species, fo = (unsigned short)form;
+
+    m->type1 = (int)POKE_TOOL_GetPersonalParam(sp, fo, 6);
+    m->type2 = (int)POKE_TOOL_GetPersonalParam(sp, fo, 7);
+    m->rooted = (int)POKE_TOOL_GetPersonalParam(sp, fo, 16);
+    m->egg1 = (int)POKE_TOOL_GetPersonalParam(sp, fo, 24);
+    m->egg2 = (int)POKE_TOOL_GetPersonalParam(sp, fo, 25);
+    m->ability = (int)POKE_TOOL_GetPersonalParam(sp, fo, 26);
+    m->height = (float)POKE_TOOL_GetPersonalParam(sp, fo, 37) / 10.0f;
+    m->weight = (float)POKE_TOOL_GetPersonalParam(sp, fo, 38) / 10.0f;
+}
+
+/* What a move plays on a Pokemon, and the camera that turns to it, ask for its slot's place and aim at the middle of the
+ * whole body from there: the middle of what is over the surface is half of the sunk part lower. */
+void __real_ov094_BTLV_MCSS_GetSlotPosition(void *work, int *out, int pos);
+void __wrap_ov094_BTLV_MCSS_GetSlotPosition(void *work, int *out, int pos);
+
+void __wrap_ov094_BTLV_MCSS_GetSlotPosition(void *work, int *out, int pos)
+{
+    __real_ov094_BTLV_MCSS_GetSlotPosition(work, out, pos);
+    out[1] -= (int)(0.5f * sunk_low(pos) * 4096.0f);
+}
+
+/* The sprite `w` at `pos`, whose place is p and whose scale on this frame is `size` (a texel's 16 parts), handed to
+ * sunk.c; returns how much lower it is drawn. */
+static float sink(uintptr_t w, int pos, const float p[3], float unit, float grown)
+{
+    const uint32_t *const slot = (const uint32_t *)bw_ds_try_ptr(DS_GBTLVEFF);
+    const uintptr_t eff = slot != NULL ? *slot : 0, bm = gptr_ok(eff) ? rd32(eff, EFF_MCSS) : 0, head = rd32(w, 0x2Cu);
+    SunkIn in;
+    float q[3], up[3], f[3], l;
+    uint32_t i, k;
+
+    if (!sunk_on() || !real_map() || !gptr_ok(bm) || !gptr_ok(head) || g_frame.fcos <= 0.0f) {
+        return 0.0f;
+    }
+    memset(&in, 0, sizeof in);
+    in.pos = pos;
+    for (i = 0; i < MCSS_COUNT; i++) {
+        const uintptr_t sp = bm + MCSS_SPRITES + MCSS_STRIDE * i;
+
+        if (rd32(sp, 0) == w) {
+            in.species = (int)rd32(sp, 0x2Cu);
+            in.form = (int)rd32(sp, 0x30u);
+            in.doll = (rd32(sp, 0x40u) & 4u) != 0;
+        }
+    }
+    in.key[0] = rd32(w, MCSSW_TEX);
+    in.key[1] = rd32(w, MCSSW_PLTT);
+    in.header = (const void *)head;
+    if (g_eyes[pos & 7].head != head || g_eyes[pos & 7].key != in.key[0]) {
+        g_eyes[pos & 7].head = head;
+        g_eyes[pos & 7].key = in.key[0];
+        g_eyes[pos & 7].known = 0;
+    }
+    in.eye_sure = g_eyes[pos & 7].known;
+    in.eye = eyes_low(w, pos & 7, in.eye_sure);
+    for (k = 0; k < 3; k++) {
+        in.place[k] = p[k];
+        in.ofs[k] = rdfx(w, MCSSW_OFSPOS + 4u * k);
+        q[k] = p[k] - in.ofs[k];
+    }
+    in.rest = slot_height(eff, pos, q);
+    memcpy(up, p, sizeof up);
+    in.at_slot = slot_game_point(pos, w, up);
+    in.season = g_sky_at.have ? g_sky_at.season & 3 : 0;
+    in.unit = unit;
+    in.grown = grown;
+    in.alpha = (int)(rd32(w, MCSSW_FLAGS) & 0xFFu);
+    in.shown = (rd32(w, MCSSW_FLAGS) >> 11 & 1u) == 0;
+    for (k = 0, l = 0.0f; k < 3; k++) {
+        f[k] = g_cam_drawn[1][k] - g_cam_drawn[0][k];
+        l += f[k] * f[k];
+    }
+    in.about = sunk_about;
+    in.lift = l > 0.0f ? sqrtf(1.0f - f[1] * f[1] / l) : 1.0f;
+    l = sunk_sprite(&g_cur->s, &in);
+    if (l > 0.0f && unit > 0.0f) {
+        sink_shadow(w, pos & 7, fmaxf(l - (in.place[1] - in.rest), 0.0f) * in.lift / unit);
+    }
+    return l;
+}
+
+static int32_t sink_low(uintptr_t w, int pos, const float p[3], float unit, float grown)
+{
+    const int32_t low = (int32_t)(sink(w, pos, p, unit, grown) * 4096.0f);
+
+    if (low != 0) {
+        const int32_t v = (int32_t)rd32(w, MCSSW_OFSPOS + 4u) - low;
+
+        memcpy((void *)(w + MCSSW_OFSPOS + 4u), &v, 4);
+    }
+    return low;
+}
+
+/* A sprite the game draws in perspective (an intro's flight; a move that takes its billboard off): a texel is a 16th of
+ * its scale there (MCSS_Draw's vertices). */
+static int32_t sink_perspective(uintptr_t w)
+{
+    static struct { uintptr_t head; float most; } whole[8];
+    const int pos = sprite_pos(w);
+    const float now = fabsf(rdfx(w, MCSSW_SHADOWSCALE + 4u));
+    float p[3];
+    uint32_t k;
+
+    if (pos < 0 || pos > 7) {
+        return 0;
+    }
+    for (k = 0; k < 3; k++) {
+        p[k] = rdfx(w, MCSSW_POS + 4u * k) + rdfx(w, MCSSW_OFSPOS + 4u * k);
+    }
+    if (whole[pos].head != rd32(w, 0x2Cu)) {
+        whole[pos].head = rd32(w, 0x2Cu);
+        whole[pos].most = 0.0f;
+    }
+    whole[pos].most = fmaxf(whole[pos].most, now);
+    return sink_low(w, pos, p, fabsf(rdfx(w, MCSSW_SCALE + 4u)) * now / 16.0f, now / fmaxf(whole[pos].most, 0.05f));
+}
+
 static void draw_sized(void *sys)
 {
     uintptr_t ms = (uintptr_t)sys, works, w;
     int32_t keep[SPRITES_MAX][2], keep_pos[SPRITES_MAX][3], v;
-    int32_t n, i;
+    int32_t n, i, keep_low[SPRITES_MAX];
     int pinned[SPRITES_MAX];
 
     if (eidos_field_draw_counts()) {
         rotation_preview_step();
     }
     if (!g_cam_on || g_cur == NULL || !gptr_ok(ms) || !bw_battle_view_active() || !(rd32(ms, MSYS_FLAGS) & 1u)) {
+        const int32_t max = g_cam_on && gptr_ok(ms) && g_cur != NULL && bw_battle_view_active() && sunk_on() ? (int32_t)rd32(ms, MSYS_MAX) : 0;
+
+        works = max > 0 ? rd32(ms, MSYS_WORKS) : 0;
+        n = max > SPRITES_MAX ? SPRITES_MAX : gptr_ok(works) ? max : 0;
+        if (n > 0) {
+            sunk_tick(&g_cur->s, eidos_field_draw_counts(), g_cam_drawn[0], g_cam_drawn[1]);
+            for (i = 0; i < n; i++) {
+                w = rd32(works, 4u * (uint32_t)i);
+                keep_low[i] = gptr_ok(w) ? sink_perspective(w) : 0;
+            }
+            sunk_done();
+        }
         __real_MCSS_Draw(sys);
+        for (i = 0; i < n; i++) {
+            w = rd32(works, 4u * (uint32_t)i);
+            if (gptr_ok(w) && keep_low[i] != 0) {
+                v = (int32_t)rd32(w, MCSSW_OFSPOS + 4u) + keep_low[i];
+                memcpy((void *)(w + MCSSW_OFSPOS + 4u), &v, 4);
+            }
+        }
         return;
     }
     works = rd32(ms, MSYS_WORKS);
@@ -2914,12 +3505,14 @@ static void draw_sized(void *sys)
         n = SPRITES_MAX;
     }
     rest_frame();
+    sunk_tick(&g_cur->s, eidos_field_draw_counts(), g_cam_drawn[0], g_cam_drawn[1]);
     for (i = 0; i < n; i++) {
         float p[3], q[3], dg, dd, f, rest;
         uint32_t k;
         int pos;
 
         keep[i][0] = keep[i][1] = 0;
+        keep_low[i] = 0;
         pinned[i] = 0;
         w = rd32(works, 4u * (uint32_t)i);
         if (!gptr_ok(w)) {
@@ -2948,6 +3541,7 @@ static void draw_sized(void *sys)
         }
         rest = bmap_rest_sprite(&g_rest, i, rdfx(w, MCSSW_SHADOWSCALE));
         if (!(rd32(w, MCSSW_FLAGS) & (1u << 29))) {
+            keep_low[i] = sink_perspective(w);
             continue;
         }
         for (k = 0; k < 3; k++) {
@@ -3022,10 +3616,21 @@ static void draw_sized(void *sys)
         memcpy((void *)(w + MCSSW_SCALE), &v, 4);
         v = (int32_t)((float)keep[i][1] * f);
         memcpy((void *)(w + MCSSW_SCALE + 4u), &v, 4);
+        if (pos >= 0 && pos < 8) {
+            const float size = fabsf(rdfx(w, MCSSW_SCALE + 4u) * rdfx(w, MCSSW_SHADOWSCALE + 4u)) / 16.0f;
+
+            /* lower by what is under the surface: its own offset, for this draw */
+            keep_low[i] = sink_low(w, pos, p, size / 96.0f * dd * g_frame.fsin / g_frame.fcos, fabsf(rdfx(w, MCSSW_SHADOWSCALE + 4u)) / (rest > 0.05f ? rest : 1.0f));
+        }
     }
+    sunk_done();
     __real_MCSS_Draw(sys);
     for (i = 0; i < n; i++) {
         w = rd32(works, 4u * (uint32_t)i);
+        if (gptr_ok(w) && keep_low[i] != 0) {
+            v = (int32_t)rd32(w, MCSSW_OFSPOS + 4u) + keep_low[i];
+            memcpy((void *)(w + MCSSW_OFSPOS + 4u), &v, 4);
+        }
         if (gptr_ok(w) && pinned[i]) {
             memcpy((void *)(w + MCSSW_POS), keep_pos[i], sizeof keep_pos[i]);
         }

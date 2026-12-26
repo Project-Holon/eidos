@@ -4,6 +4,7 @@
  */
 
 #include "map.h"
+#include "../sunk/sunk.h"
 
 static float ground_at(const Priv *g, float x, float z, int *hit)
 {
@@ -132,6 +133,18 @@ static void build_walk(Ctx *c, Priv *g)
                 }
             }
         }
+    }
+    if (sunk_on()) {
+        int (*at)[2] = (int (*)[2])malloc(c->nwalk * sizeof *at);
+
+        for (i = 0; at != NULL && i < c->nwalk; i++) {
+            at[i][0] = (c->walk[i].cx - x0) * 32;
+            at[i][1] = (c->walk[i].cz - z0) * 32;
+        }
+        if (at != NULL) {
+            sunk_tiles_done(c, g, (unsigned)c->nwalk, (const int (*)[2])at, g->ww, g->wh);
+        }
+        free(at);
     }
 }
 
@@ -462,4 +475,28 @@ int bmap_tile_encounter(const BmapScene *s, float x, float z)
         return 0;
     }
     return (g->walk[(size_t)tz * (size_t)g->ww + (size_t)tx] & BMAP_TILE_ENCOUNTER) != 0;
+}
+
+/* The terrain id of the tile at (x, z), of the plane whose height is nearest `y`; -1: not known (sunk/sunk.c). */
+int bmap_terrain_at(const BmapScene *s, float x, float z, float y)
+{
+    const Priv *g = s != NULL ? (const Priv *)s->priv : NULL;
+    int tx, tz, pl, pick = -1;
+    size_t at;
+
+    if (g == NULL || g->walk == NULL || g->wy[0] == NULL || g->wy[1] == NULL) {
+        return -1;
+    }
+    tx = (int)floorf(x / TILE) - g->wx0;
+    tz = (int)floorf(z / TILE) - g->wz0;
+    if (tx < 0 || tz < 0 || tx >= g->ww || tz >= g->wh) {
+        return -1;
+    }
+    at = (size_t)tz * (size_t)g->ww + (size_t)tx;
+    for (pl = 0; pl < 2; pl++) {
+        if (g->wy[pl][at] > TILE_NO_Y * 0.5f && (pick < 0 || fabsf(g->wy[pl][at] - y) < fabsf(g->wy[pick][at] - y))) {
+            pick = pl;
+        }
+    }
+    return pick < 0 ? -1 : sunk_terrain(g, pick, (int)at);
 }

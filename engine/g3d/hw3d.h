@@ -398,6 +398,13 @@ int g3d_hw_wide_capture(void);
                                  * renderer may take it back later, when it
                                  * finds no memory for the pictures        */
 
+#define G3D_SNAP_SUNK    0x100u /* a battle's sprite that ends at the water,
+                                 * the snow or the sand it stands in, and
+                                 * what it does to them (docs/sunk-sprites.md).
+                                 * No frame is marked with it: the battle
+                                 * draws them so only where the renderer
+                                 * names it                                */
+
 /* The G3D_SNAP_* features the GPU renderer draws itself (its platform
  * layer says so once its shaders are up).  A frame that uses a feature
  * outside this set is marked unsupported and drawn by the CPU rasteriser. */

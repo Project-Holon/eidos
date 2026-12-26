@@ -108,6 +108,9 @@ Both GPU renderers take the placed scene and the same rules from
 in the calls they make. `sdk/battle_view.c` gives them the battle's camera for
 the frame.
 
+A Pokémon on water, snow or sand stands a little under it (`sunk/`):
+[sunk-sprites.md](sunk-sprites.md).
+
 ## Checking a change
 
 A change that should not change the picture is checked over every battle place
