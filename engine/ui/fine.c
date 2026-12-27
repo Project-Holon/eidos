@@ -293,14 +293,39 @@ static void poly_soft(EidosUiCtx *c, const Px *p, const FxPoint *q, int n, float
     for (py = py0; py < py1; py++) {
         const float my = (float)py + 0.5f, t = (my / s - y0) / (y1 - y0);
         const u32 rgb = shade ? between(top, foot, t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t) : t < 0.5f ? top : foot;
-        int run = 0, run_a = 0;
+        float in0 = (float)px0, in1 = (float)px1, on0 = (float)px0, on1 = (float)px1;
+        int run = 0, run_a = 0, full0, full1, row0, row1;
 
-        for (px = px0; px <= px1; px++) {
+        /* where the row is touched at all (every edge's k over 0) and where
+         * it is covered whole (every k at 1 or more): k is a line along it */
+        for (i = 0; i < n; i++) {
+            const float at = ny[i] * my + nd[i];        /* k = nx * mx + at */
+
+            if (nx[i] > 1e-4f) {
+                on0 = fmaxf(on0, -at / nx[i] - 0.5f);
+                in0 = fmaxf(in0, (1.0f - at) / nx[i] - 0.5f);
+            } else if (nx[i] < -1e-4f) {
+                on1 = fminf(on1, -at / nx[i] - 0.5f);
+                in1 = fminf(in1, (1.0f - at) / nx[i] - 0.5f);
+            } else if (at <= 0.0f) {
+                on1 = on0 - 4.0f;
+            } else if (at < 1.0f) {
+                in1 = in0 - 4.0f;
+            }
+        }
+        row0 = ui_max((int)floorf(on0) - 1, px0);
+        row1 = ui_min((int)ceilf(on1) + 2, px1);
+        full0 = (int)ceilf(in0) + 1;
+        full1 = (int)floorf(in1);                       /* a pixel kept back on both sides */
+        for (px = row0; px <= row1; px++) {
+            if (px > full0 && px < full1 && run_a == a) {
+                px = full1;                             /* the whole ones in one go */
+            }
             const float mx = (float)px + 0.5f;
             float cover = 1.0f, over = 0.0f;
             int pa = 0;
 
-            if (px < px1) {
+            if (px < row1) {
                 for (i = 0; i < n; i++) {
                     const float k = nx[i] * mx + ny[i] * my + nd[i];
 
@@ -313,7 +338,7 @@ static void poly_soft(EidosUiCtx *c, const Px *p, const FxPoint *q, int n, float
                 cover = over >= 1.0f ? 0.0f : 1.0f - over;
                 pa = (int)(cover * (float)a + 0.5f);
             }
-            if (pa != run_a || px == px1) {
+            if (pa != run_a || px == row1) {
                 if (run_a > 0) {
                     span(c, p, p->ox + run, p->ox + px, p->oy + py, rgb, run_a);
                 }
@@ -464,6 +489,23 @@ int fx_letters(EidosUiCtx *c, const void *bmp, int line, float x, float y, u32 i
     } else {
         (void)ui_letters_line(c, bmp, line, 0, 0, UI_RAW(ink), UI_RAW(shadow), NULL);
     }
+    fx_sheet_end(c, &sheet, x, y, thirds, 255);
+    return 1;
+}
+
+int fx_said(EidosUiCtx *c, const void *bmp, int line, float x, float y, u32 ink, u32 accent, u32 shadow, int thirds, float *w)
+{
+    int lw = 0;
+    FxSheet sheet;
+
+    if (!ui_letters_said(NULL, bmp, line, 0, 0, ink, accent, shadow, &lw)) {
+        lw = 0;
+    }
+    if (w != NULL) *w = (float)lw * (c != NULL ? fx_dot(c, thirds) : 1.0f);
+    if (lw == 0 || c == NULL || !fx_sheet_begin(c, &sheet, lw, 16)) {
+        return lw != 0;
+    }
+    (void)ui_letters_said(c, bmp, line, 0, 0, UI_RAW(ink), UI_RAW(accent), UI_RAW(shadow), NULL);
     fx_sheet_end(c, &sheet, x, y, thirds, 255);
     return 1;
 }

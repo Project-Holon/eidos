@@ -340,6 +340,59 @@ void field_world_place(const EidosUiCtx *c, float *s, float *ox, float *oy)
     }
 }
 
+/* The bar a theme draws (theme_pages.h).  Its spots are the last frame's
+ * until it is drawn again: the pointer's light comes from them. */
+static UiFieldBar g_bar_page;
+static char g_bar_clock[8];
+
+static int page_bar_h(void)
+{
+    return g_bar_page.height > 0 ? g_bar_page.height : ui_top_bar_h();
+}
+
+/* What is said, when the theme draws it (theme_pages.h's field_talk):
+ * field_text reads the windows, field_talk_page draws them with the answers. */
+static UiFieldTalk g_talk;
+static u32 g_talk_open, g_talk_seen;
+static int g_talk_hint;                 /* the key hint tapped on it, -1 none  */
+
+/* `keys`: it waits for the player (a passer-by's words do not). */
+void field_talk_page(EidosUiCtx *c, const EidosUiFrame *in, int keys)
+{
+    UiPageHints *h = &g_talk.hints;
+
+    g_talk_hint = -1;
+    if (g_talk.n == 0 && g_talk.ask.n == 0 && g_talk.money == NULL) {
+        return;
+    }
+    if (in->frame - g_talk_seen > 2u) {
+        g_talk_open = in->frame;
+    }
+    g_talk_seen = in->frame;
+    ui_page_in(c, in, &g_talk.in);
+    g_talk.in.age = in->frame - g_talk_open;
+    g_talk.in.closing = UI_NEVER;
+    g_talk.bar = g_bar_slide > page_bar_h() ? 0 : page_bar_h() - g_bar_slide;
+    h->n = 0;
+    h->right = "";
+    h->right_button = 0;
+    if (g_talk.ask.n > 0) {
+        h->hint[0].key = "A";
+        h->hint[0].what = ui_tr("Choose");
+        h->hint[1].key = "B";
+        h->hint[1].what = ui_tr("Back");
+        h->hint[2].key = "Up Down";
+        h->hint[2].what = ui_tr("Move");
+        h->n = 3;
+    } else if (keys) {
+        h->hint[0].key = "A";
+        h->hint[0].what = ui_tr("Next");
+        h->n = 1;
+    }
+    ui_theme_pages()->field_talk(c, &g_talk);
+    g_talk_hint = ui_page_hints_input(h);
+}
+
 int field_text(EidosUiCtx *c, const FieldNow *f)
 {
     u8 *list = NULL, *win = NULL;
@@ -352,7 +405,11 @@ int field_text(EidosUiCtx *c, const FieldNow *f)
         bw_ui_text_set_own(1);
     }
     (void)field_choices_now(f, &list, &win);
-    hide = ui_textbox_field(c, f->fm, ox, oy, s, win);
+    if (UI_THEME_PAGE(field_talk)) {
+        hide = ui_textbox_field_said(f->fm, ox, oy, s, win, g_talk.said, UI_SAID_MAX, &g_talk.n, &g_talk.money);
+    } else {
+        hide = ui_textbox_field(c, f->fm, ox, oy, s, win);
+    }
     if (win != NULL && win[2] < 4) {
         hide |= 1u << win[2];           /* an open list's window: ours shows */
     }
@@ -393,6 +450,38 @@ int field_text(EidosUiCtx *c, const FieldNow *f)
  * that moment until the message closes.
  */
 
+/* The registered items as the theme's page; 0: there is no list yet. */
+static int items_page(EidosUiCtx *c, const EidosUiFrame *in, const void *list, u32 age)
+{
+    static UiFieldList m;
+    int i;
+
+    if (!ui_answers_read(list, in, &m.list)) {
+        return 0;
+    }
+    for (i = 0; i < m.list.n; i++) {
+        m.list.icon[i] = field_shortcut_icon(m.list.label[i]);
+    }
+    ui_page_in(c, in, &m.in);
+    m.in.age = age;
+    m.in.closing = UI_NEVER;
+    m.title = ui_tr("REGISTERED");
+    m.from = g_bar_page.button[UI_BAR_ITEM].spot;
+    m.bar = page_bar_h();
+    m.hints.hint[0].key = "A";
+    m.hints.hint[0].what = ui_tr("Use");
+    m.hints.hint[1].key = "B";
+    m.hints.hint[1].what = ui_tr("Close");
+    m.hints.hint[2].key = "SELECT";
+    m.hints.hint[2].what = ui_tr("Reorder");
+    m.hints.n = 3;
+    m.hints.right = "";
+    ui_theme_pages()->field_list(c, &m);
+    (void)ui_page_hints_input(&m.hints);
+    ui_answers_input(list, in, &m.list);
+    return 1;
+}
+
 static int field_choices(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f)
 {
     u8 *list, *win;
@@ -416,6 +505,16 @@ static int field_choices(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *
                 g_field_shortcut_since = in->frame;
             }
             age = in->frame - g_field_shortcut_since;
+            if (UI_THEME_PAGE(field_list)) {
+                if (items_page(c, in, rdp(sm, 4), age)) {
+                    g_field_shortcut_open = 1;
+                    if (field_right_click(in)) {
+                        eidos_ui_press(BW_KEY_B, 2);
+                    }
+                    return 1;
+                }
+                return 0;
+            }
             ui_push(c, 0, 0, &saved);
             if (age < 8u) {
                 /* a sheet that grows down from the button: its foot comes
@@ -437,6 +536,22 @@ static int field_choices(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *
                 return 1;
             }
         }
+    }
+    if (UI_THEME_PAGE(field_talk)) {
+        const int open = field_choices_now(f, &list, &win) && ui_answers_read(list, in, &g_talk.ask);
+
+        if (!open) {
+            g_talk.ask.n = 0;
+            ui_choice_list_idle();
+        }
+        field_talk_page(c, in, open || text_holds(f));
+        if (open) {
+            ui_answers_input(list, in, &g_talk.ask);
+            if (field_right_click(in)) {
+                eidos_ui_press(BW_KEY_B, 2);
+            }
+        }
+        return open;
     }
     if (!field_choices_now(f, &list, &win)) {
         ui_choice_list_idle();
@@ -584,16 +699,6 @@ static void bar_name(const char *place)
         }
         snprintf(g_bar_name, sizeof g_bar_name, "%s", place);
     }
-}
-
-/* The bar a theme draws (theme_pages.h).  Its spots are the last frame's
- * until it is drawn again: the pointer's light comes from them. */
-static UiFieldBar g_bar_page;
-static char g_bar_clock[8];
-
-static int page_bar_h(void)
-{
-    return g_bar_page.height > 0 ? g_bar_page.height : ui_top_bar_h();
 }
 
 const UiFieldBar *field_bar_page(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f, int slide, FieldBarHits *hit)
@@ -798,6 +903,7 @@ static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
      * changes instead. */
     g_field_text_up = 0;
     g_field_item_card_drawn = 0;
+    g_talk_hint = -1;
     if (!view->hide_2d) {
         field_weather(c, &f);           /* (under everything of ours) */
     }
@@ -822,8 +928,8 @@ static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * list slides in before ours shows, out after B, and while the field fades to a chosen screen (#72) */
         view->hide_2d = 1;
     }
-    if (choosing) {
-        /* a choice list is open: its own clicks (field_choices) */
+    if (choosing || g_talk_hint != -1) {
+        /* a choice list is open: its own clicks (field_choices); or a key hint was tapped */
     } else if (GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0) {
         /* An event (a talk, a scene): the game's speech bubbles go on
          * with A or B only (FIELD_MSGBG_KeyWaitCheckAdvance), so a click
