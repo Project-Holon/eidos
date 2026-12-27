@@ -361,6 +361,13 @@ static void model_defaults(Model *m)
     for (o = 0; o < EIDOS_OPT_COUNT; o++) {
         m->v[o] = k_options[o].def;
     }
+    /* Switch uses the original 3D scale by default; the video menu can override it. */
+    {
+        const char *console = getenv("EIDOS_CONSOLE");
+        if (console != NULL && strcmp(console, "Switch") == 0) {
+            m->v[EIDOS_OPT_DISPLAY_RESOLUTION] = 1;
+        }
+    }
     for (b = 0; b < NBTN; b++) {
         for (s = 0; s < EIDOS_BIND_SLOTS; s++) {
             m->key[b][s] = 0;
