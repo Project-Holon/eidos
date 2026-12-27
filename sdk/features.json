@@ -195,6 +195,8 @@
   "api battle terrain services": "0.3.1",
   "rules battle_terrain": "0.3.1",
   "rules battle terrain action": "0.3.1",
-  "a/0/0/4 pages": "0.3.1"
+  "a/0/0/4 pages": "0.3.1",
+  "tables/move_handlers.txt background": "0.3.1",
+  "tables/ability_handlers.txt background": "0.3.1"
  }
 }

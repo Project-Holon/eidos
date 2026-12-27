@@ -29,6 +29,7 @@ static void choice_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     view->mode = EIDOS_VIEW_WORLD;
     view->hide_2d = 1;
+    (void)bt_held_view(view);
     /* the two answers: the choice's own strings (the core's task work) */
     if (!strbuf_text(rdp(b.core, 0x2C), text[0], sizeof(text[0]))) {
         snprintf(text[0], sizeof(text[0]), "%s", ui_tr("YES"));

@@ -1166,6 +1166,29 @@ void g2d_hw_hide_main_bgs(u32 mask);
 /* Main-engine BGs (bit n: BGn, 1 to 3) the 3D layer stands in for: the port shows a picture of its own as the 3D, in
  * place of the BG's.  They are left out as above, and what the game blends over them blends over the 3D. */
 void g2d_hw_stand_in_main_bgs(u32 mask);
+/*
+ * A picture held behind the main engine's 3D layer (a battle terrain's
+ * background, sdk/battle_held_bg.h): 16-colour tiles, a map of 64 x 64
+ * entries in the hardware's order (four blocks of 32 x 32) and the colours of
+ * palettes 8 to 15.  It has the 3D layer's priority, windows and place in the
+ * colour effects, directly under it, and it covers every BG the 3D covers.
+ * The composer keeps no pointer to it.  None of the hardware's BGs is taken:
+ * all of them show in front of the 3D as before.
+ */
+#define G2D_HELD_TILES_SIZE 0x8000u     /* a map entry names 1024 tiles     */
+#define G2D_HELD_MAP_SIZE   0x2000u
+typedef struct G2dHeldBg {
+    const u8  *tiles;                   /* G2D_HELD_TILES_SIZE bytes        */
+    const u16 *map;                     /* 4096 entries                     */
+    const u16 *colors;                  /* 128, BGR555                      */
+    s32        hofs, vofs;
+    u32        fade;                    /* 0..16: blended towards ...       */
+    u16        fade_color;              /* ... this colour                  */
+} G2dHeldBg;
+/* `fn` fills the picture in and returns non-zero while one is held.  It is
+ * asked once for each main-engine compose, on whatever thread composes. */
+void g2d_hw_set_held_bg_hook(int (*fn)(G2dHeldBg *out));
+
 /* The main engine's text BG `bg` (0..3) has a map 512 pixels wide whose right
  * half holds a column of the screen's height with nothing drawn: its picture
  * is one DS screen wide (some with a few pixels more for a shake), and past

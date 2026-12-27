@@ -287,6 +287,48 @@ terrain has no start line in the game's language, the log says so once at
 the start. A mod can write the line: `15.fr.msg`, lines 400, 403, 405 and
 407.
 
+### A terrain's background
+
+A terrain can hold a background of its own until it ends, as in the later
+games:
+
+    571 = electric_terrain background=60
+    165 = start_terrain terrain=electric background=60
+    572 = grassy_terrain background=12 scroll=20     # drifts to the left
+
+`background` is the first of a picture's three files in `a/0/9/5`, the
+archive of the moves' effect backgrounds: the map (NSCR, 256 or 512 pixels
+wide and high), the tiles (NCGR, 16 colours a tile) and the colours (NCLR,
+the map's palettes 8 to 15). The game's pictures are 0, 3, 6 and so on up to
+123, the same numbers as `EffectBackground` in a move's effect script takes.
+A mod can replace one (`a/0/9/5/60.bin`, `61.bin`, `62.bin`) or add its own
+after the last file, 164.
+
+- The picture stands in for the battle's scenery, the real map's or the
+  game's own, in the one-screen and the two-screen layout. The Pokemon, the
+  camera, the plates and the messages stay as they are.
+- It stands still, or moves with `scroll` (to the left) and `scroll.2` (up),
+  -120 to 120 pixels a second. A picture one DS screen wide goes round that
+  screen as it moves.
+- A move that shows a background of its own shows it; the terrain's is back
+  when the move's effect ends. Darkening and colouring of the scenery by a
+  move (`TintStage`) works on the held picture too.
+- When another terrain takes its place, that terrain's background shows, or
+  the battle's own view when it has none. The battle's own view is back when
+  the terrain ends.
+- The change goes through black. With battle animations off it happens at
+  once.
+- An ability line with no `background`, and battle code
+  (`docs/battle-code.md`), take the keys of the first move in the tables with
+  that terrain's base. `background=none` on the ability's line: none.
+- A file that is not there or is no such picture is said in the log, and the
+  battle keeps its own view.
+- No `background`: the battle looks as it does today.
+
+It is a matter of the view alone. The server says when it changes, so both
+machines of a link battle, a co-op partner and a recording show it at the same
+point, and nothing in the battle reads it.
+
 ## eidos's own ability bases
 
 Some later abilities have no Black and White ability to work like, and
@@ -400,6 +442,8 @@ kind: their move records say so. Code: `sdk/move_kinds.c`.
 | `priority` | -6 to 6 | priority an eidos ability base adds |
 | `form` | 0 to 31 | a form an eidos ability base gives the holder (`stance_change`) |
 | `terrain` | `electric`, `grassy`, `misty`, `psychic` | the terrain an eidos ability base starts (`start_terrain`) |
+| `background` | a file of `a/0/9/5`, or `none` | the background the view holds while a terrain is up ("A terrain's background") |
+| `scroll`, `scroll.2` | -120 to 120 | that background's movement, pixels a second to the left and up |
 | `while` | a state (Conditions, above) | not a number of the base's: when its handlers run |
 
 `ratio` also takes the power doubling of Gust, Pursuit, Revenge, Payback,

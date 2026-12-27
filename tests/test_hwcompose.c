@@ -756,6 +756,106 @@ static void test_3d_alpha(void)
     BW_CHECK_EQ("3D BG0 not mosaicked", rgb_of(g_top, 5, 5), C_RED);
 }
 
+/* The picture held behind the 3D (g2d_hw_set_held_bg_hook): tile 1 in colour
+ * 1 of palette 8 (red), tile 2 in colour 1 of palette 9 (yellow) in column 32
+ * and on, nothing (tile 0) in row 1. */
+static u8 g_held_tiles[G2D_HELD_TILES_SIZE];
+static u16 g_held_map[4096], g_held_colors[128];
+static G2dHeldBg g_held;
+
+static int held_hook(G2dHeldBg *out)
+{
+    *out = g_held;
+    return 1;
+}
+
+static void test_held(void)
+{
+    static u8 g3d[W * H * 4];
+    static u8 with[W * H * 4];
+    u32 i;
+
+    for (i = 0; i < W * H; i++) {
+        g3d[i * 4u + 0u] = 10;
+        g3d[i * 4u + 1u] = 20;
+        g3d[i * 4u + 2u] = 30;
+        g3d[i * 4u + 3u] = i / W < 100u ? 0 : 255;    /* the lower part is drawn */
+    }
+    g3d[(7u * W + 20u) * 4u + 0u] = 252;               /* (20, 7): translucent, as in test_3d_alpha */
+    g3d[(7u * W + 20u) * 4u + 1u] = 0;
+    g3d[(7u * W + 20u) * 4u + 2u] = 0;
+    g3d[(7u * W + 20u) * 4u + 3u] = 123;
+    memset(g_held_tiles + 32, 0x11, 64);
+    for (i = 0; i < 4096u; i++) {
+        const u32 right = i / 1024u & 1u, row = i % 1024u / 32u;
+
+        g_held_map[i] = row == 1u && i < 2048u ? 0x8000u : right ? 0x9002u : 0x8001u;
+    }
+    g_held_colors[1] = RED;
+    g_held_colors[17] = YELLOW;
+    g_held.tiles = g_held_tiles;
+    g_held.map = g_held_map;
+    g_held.colors = g_held_colors;
+
+    reset();
+    tile4(0x06000000u + 32u, 1);
+    pal_set(0, 0, 0, BLUE);
+    pal_set(0, 0, 1, GREEN);
+    vram16(0x06004800u, 0x0001);                  /* BG1 (0,0), in front */
+    map_fill(0x06005000u, 0x0001);                /* BG2 green everywhere, behind the 3D */
+    vram16(0x06005800u + 2u, 0x0001);             /* BG3 (1,0), in front */
+    io16(0x04000008u, 1);
+    io16(0x0400000Au, (u16)(9u << 8));
+    io16(0x0400000Cu, (u16)((10u << 8) | 1u));
+    io16(0x0400000Eu, (u16)(11u << 8));
+    io32(0x04000000u, 0x10000u | 0x8u | 0x0F00u);
+    render(g3d);
+    BW_CHECK_EQ("none held: BG2 behind the 3D", rgb_of(g_top, 100, 50), C_GREEN);
+    memcpy(with, g_top, sizeof with);
+    g2d_hw_set_held_bg_hook(held_hook);
+    render(g3d);
+    BW_CHECK_EQ("held, where the 3D has nothing", rgb_of(g_top, 100, 50), C_RED);
+    BW_CHECK_EQ("the 3D over it", rgb_of(g_top, 100, 120), 0x0A141Eu);
+    BW_CHECK_EQ("BG1 in front stays", rgb_of(g_top, 0, 0), C_GREEN);
+    BW_CHECK_EQ("BG3 in front stays", rgb_of(g_top, 8, 0), C_GREEN);
+    BW_CHECK_EQ("where it has nothing: the backdrop, not BG2", rgb_of(g_top, 100, 10), C_BLUE);
+    BW_CHECK_EQ("the 3D's soft edge over it", rgb_of(g_top, 20, 7), 250u << 16);
+
+    io16(0x0400000Cu, (u16)(10u << 8));           /* BG2 in front: its own layer goes on */
+    render(g3d);
+    BW_CHECK_EQ("BG2 in front stays", rgb_of(g_top, 100, 120), C_GREEN);
+    io16(0x0400000Cu, (u16)((10u << 8) | 1u));
+
+    g_held.hofs = 256;
+    render(g3d);
+    BW_CHECK_EQ("its right half", rgb_of(g_top, 100, 50), C_YELLOW);
+    g_held.hofs = -8;
+    render(g3d);
+    BW_CHECK_EQ("it goes round", rgb_of(g_top, 3, 50), C_YELLOW);
+    BW_CHECK_EQ("and on", rgb_of(g_top, 8, 50), C_RED);
+    g_held.hofs = 0;
+    g_held.fade = 16;
+    render(g3d);
+    BW_CHECK_EQ("faded to black", rgb_of(g_top, 100, 50), 0);
+    BW_CHECK_EQ("the 3D is not", rgb_of(g_top, 100, 120), 0x0A141Eu);
+    g_held.fade = 0;
+
+    /* window 0 leaves the 3D out of x 40 to 80: the picture too */
+    io16(0x04000040u, (40u << 8) | 80u);
+    io16(0x04000044u, 192u);
+    io16(0x04000048u, 0x3Eu);
+    io16(0x0400004Au, 0x3Fu);
+    io32(0x04000000u, 0x10000u | 0x8u | 0x0F00u | 0x2000u);
+    render(g3d);
+    BW_CHECK_EQ("a window without the 3D", rgb_of(g_top, 60, 50), C_BLUE);
+    BW_CHECK_EQ("beside it", rgb_of(g_top, 100, 50), C_RED);
+    io32(0x04000000u, 0x10000u | 0x8u | 0x0F00u);
+
+    g2d_hw_set_held_bg_hook(NULL);
+    render(g3d);
+    BW_CHECK_EQ("none held again: as before", memcmp(with, g_top, sizeof with), 0);
+}
+
 /* A 4bpp tile: row 0 alternates indices 1 and 2, every other row is 3. */
 static void tile_rows(u32 addr)
 {
@@ -1380,6 +1480,7 @@ int main(int argc, char **argv)
     test_extpal();
     test_3d();
     test_3d_alpha();
+    test_held();
     test_mosaic();
     test_capture();
     if (test_against_assets() != 0) {

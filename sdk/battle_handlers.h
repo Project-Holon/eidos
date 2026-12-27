@@ -54,6 +54,8 @@ enum {
     BW_BH_KEY_PRIORITY,     /* priority it adds, -6..6 (ability bases)    */
     BW_BH_KEY_FORM,         /* a form it takes, 0..31 (ability bases)     */
     BW_BH_KEY_TERRAIN,      /* the terrain it starts, BW_TERRAIN_* (ability bases) */
+    BW_BH_KEY_BACKGROUND,   /* the background while it lasts: a file of a/0/9/5, -1 none */
+    BW_BH_KEY_SCROLL,       /* that background's movement, pixels a second */
     BW_BH_KEY_COUNT
 };
 
@@ -278,6 +280,8 @@ enum {
     BW_BH_SITE_FORM,        /* eidos's ability bases only: form          */
     BW_BH_SITE_STAT,        /* eidos's ability bases only: a stat alone  */
     BW_BH_SITE_TERRAIN,     /* eidos's ability bases only: terrain       */
+    BW_BH_SITE_BACKGROUND,  /* eidos's terrain bases only: background    */
+    BW_BH_SITE_SCROLL,      /* eidos's terrain bases only: scroll        */
     BW_BH_SITE_COUNT
 };
 

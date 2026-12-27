@@ -166,7 +166,7 @@ Effects are queued in call order and shown as the game shows its own.
 | `battle_terrain_get(&terrain, &turns)` | the terrain that is up (`BW_TERRAIN_*`, 0 none) and its turns left |
 | `battle_weather_get(&weather, &turns)` | the weather that counts (0 none, 1 sun, 2 rain, 3 hail, 4 sand; Cloud Nine and Air Lock make it 0) and its turns left, 0 for a weather with no end |
 | `battle_grounded(id, &out)` | 1 when the Pokemon is on the ground, as the terrains count it |
-| `battle_terrain_start(terrain, turns, ratio, hp)` | starts a terrain with its line. 0 for the last three gives its normal values: 5 turns, its own ratio (4096 is 1) and heal (`hp` 16 is 1/16). -1 when that terrain is up already. Another one is replaced |
+| `battle_terrain_start(terrain, turns, ratio, hp)` | starts a terrain with its line. 0 for the last three gives its normal values: 5 turns, its own ratio (4096 is 1) and heal (`hp` 16 is 1/16). -1 when that terrain is up already. Another one is replaced. It shows the `background` of that terrain's move, if its line has one (`docs/battle-handlers.md`) |
 | `battle_terrain_end()` | ends the terrain with its line; -1 when none is up |
 
 A field or side effect fires battle.code with its own `kind` and `id`, for

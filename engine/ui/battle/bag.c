@@ -558,6 +558,7 @@ static void bag_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     view->mode = EIDOS_VIEW_WORLD;
     view->blur = 1;
+    (void)bt_held_view(view);
     m = bt_modal_rect(c, 80, 300, 440, 82, 180, 250);
     bt_modal_frame(c, &m, ui_tr("BAG"), ui_tr("BATTLE"), "", UI_PINK, 0x3C0A1Au, UI_RED);
     ui_push(c, m.x, m.y, &saved);

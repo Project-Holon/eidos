@@ -52,6 +52,7 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         return;
     }
     view->hide_2d = 1;
+    (void)bt_held_view(view);
     view->mode = EIDOS_VIEW_WORLD;
     bt_shell_layout(c, &b, &sh);
     cw = sh.pw;

@@ -36,6 +36,17 @@ enum {
     BW_GIMMICK_KINDS = 256
 };
 
+/*
+ * eidos's own server command, past the game's last (docs/battle-gimmicks.md,
+ * "The server's command"): the packing (a byte, a byte, two halfwords) and
+ * the sub-op the terrains use, 6: the view holds the background whose first
+ * file of a/0/9/5 is the first value - 1 (0: none), with the movement in the
+ * second, a signed byte across and one down (sdk/battle_held_bg.h).
+ */
+#define BW_GIMMICK_CMD        0x60
+#define BW_GIMMICK_CMD_LAYOUT 0x54
+#define BW_GIMMICK_BACKGROUND 6
+
 #define BW_GIMMICK_CLIENTS 4    /* the battle's clients (BTL_CLIENT_MAX) */
 #define BW_GIMMICK_POKES 24     /* battle ids 0..23 */
 

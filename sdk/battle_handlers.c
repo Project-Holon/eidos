@@ -100,7 +100,7 @@ static const Word k_while[] = {
 
 static const char *const k_keys[BW_BH_KEY_COUNT] = {
     "stat", "stages", "status", "chance", "type", "ratio", "hp", "weather", "turns", "damage", "power", "accuracy",
-    "kind", "priority", "form", "terrain"
+    "kind", "priority", "form", "terrain", "background", "scroll"
 };
 
 /* the kinds of move eidos's ability bases test (patch_ov093_hand_tokusei.c
@@ -188,6 +188,15 @@ static int type_value(const char *s, size_t n, int *out)
     return int_value(s, n, 0, (int)count - 1, out);
 }
 
+/* The first file of a background in a/0/9/5, or `none`.  Its number alone:
+ * what is in the archive is known when it shows (sdk/battle_held_bg.c). */
+static int background_value(const char *s, size_t n, int *out)
+{
+    static const Word k_none[] = { { "none", -1 }, { NULL, 0 } };
+
+    return word_value(k_none, s, n, out) == 0 ? 0 : int_value(s, n, 0, 65532, out);
+}
+
 static int key_value(int key, const char *s, size_t n, int *out)
 {
     switch (key) {
@@ -207,6 +216,8 @@ static int key_value(int key, const char *s, size_t n, int *out)
     case BW_BH_KEY_PRIORITY: return int_value(s, n, -6, 6, out);
     case BW_BH_KEY_FORM:    return int_value(s, n, 0, 31, out);
     case BW_BH_KEY_TERRAIN: return word_value(k_terrain, s, n, out);
+    case BW_BH_KEY_BACKGROUND: return background_value(s, n, out);
+    case BW_BH_KEY_SCROLL:  return int_value(s, n, -120, 120, out); /* (a byte of the server command) */
     }
     return -1;
 }
@@ -711,6 +722,19 @@ static const NamedSite k_named_sites[] = {
     { BW_BH_ELECTRIC_TERRAIN, 0, BW_BH_SITE_RATIO, 1 },
     { BW_BH_PSYCHIC_TERRAIN, 0, BW_BH_SITE_TURNS, 1 },
     { BW_BH_PSYCHIC_TERRAIN, 0, BW_BH_SITE_RATIO, 1 },
+    /* ... and the background the view holds meanwhile */
+    { BW_BH_MISTY_TERRAIN, 0, BW_BH_SITE_BACKGROUND, 1 },
+    { BW_BH_MISTY_TERRAIN, 0, BW_BH_SITE_SCROLL, 1 },
+    { BW_BH_MISTY_TERRAIN, 0, BW_BH_SITE_SCROLL, 2 },
+    { BW_BH_GRASSY_TERRAIN, 0, BW_BH_SITE_BACKGROUND, 1 },
+    { BW_BH_GRASSY_TERRAIN, 0, BW_BH_SITE_SCROLL, 1 },
+    { BW_BH_GRASSY_TERRAIN, 0, BW_BH_SITE_SCROLL, 2 },
+    { BW_BH_ELECTRIC_TERRAIN, 0, BW_BH_SITE_BACKGROUND, 1 },
+    { BW_BH_ELECTRIC_TERRAIN, 0, BW_BH_SITE_SCROLL, 1 },
+    { BW_BH_ELECTRIC_TERRAIN, 0, BW_BH_SITE_SCROLL, 2 },
+    { BW_BH_PSYCHIC_TERRAIN, 0, BW_BH_SITE_BACKGROUND, 1 },
+    { BW_BH_PSYCHIC_TERRAIN, 0, BW_BH_SITE_SCROLL, 1 },
+    { BW_BH_PSYCHIC_TERRAIN, 0, BW_BH_SITE_SCROLL, 2 },
     /* the later moves of one handler (read with bw_bh_arg) */
     { BW_BH_PARTING_SHOT, 0, BW_BH_SITE_RANK, 1 },
     { BW_BH_PARTING_SHOT, 0, BW_BH_SITE_RANK, 2 },
@@ -775,6 +799,8 @@ static const NamedKey k_named_ability_keys[] = {
     { BW_BH_STAT_RATIO, BW_BH_SITE_STAT, 1 }, { BW_BH_STAT_RATIO, BW_BH_SITE_RATIO, 1 },
     { BW_BH_START_TERRAIN, BW_BH_SITE_TERRAIN, 1 }, { BW_BH_START_TERRAIN, BW_BH_SITE_TURNS, 1 },
     { BW_BH_START_TERRAIN, BW_BH_SITE_RATIO, 1 }, { BW_BH_START_TERRAIN, BW_BH_SITE_HP, 1 },
+    { BW_BH_START_TERRAIN, BW_BH_SITE_BACKGROUND, 1 }, { BW_BH_START_TERRAIN, BW_BH_SITE_SCROLL, 1 },
+    { BW_BH_START_TERRAIN, BW_BH_SITE_SCROLL, 2 },
 };
 
 #define NAMED_ABILITY_KEY_COUNT ((int)(sizeof(k_named_ability_keys) / sizeof(k_named_ability_keys[0])))
@@ -838,6 +864,8 @@ static int site_of_key(int key)
     case BW_BH_KEY_PRIORITY: return BW_BH_SITE_PRIORITY;
     case BW_BH_KEY_FORM:    return BW_BH_SITE_FORM;
     case BW_BH_KEY_TERRAIN: return BW_BH_SITE_TERRAIN;
+    case BW_BH_KEY_BACKGROUND: return BW_BH_SITE_BACKGROUND;
+    case BW_BH_KEY_SCROLL:  return BW_BH_SITE_SCROLL;
     }
     return -1;
 }

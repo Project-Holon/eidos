@@ -32,6 +32,7 @@
  *   BTL_MAIN_IsPokeSamePair              0x021B9A24  thumb  ov093
  *   BTL_POKEPARAM_IsFainted              0x021D5B68  thumb  ov093
  *   BTL_POKEPARAM_IsHpFull               0x021D5B48  thumb  ov093
+ *   BTL_SERVER_CMD_WriteCommand          0x021CCC0C  thumb  ov093
  *   BTL_SERVER_FLOW_AllocCmdRecord       0x021C88A4  thumb  ov093
  *   BTL_SERVER_FLOW_AppendMsgRecordArg   0x021C8860  thumb  ov093
  *   BTL_SERVER_FLOW_CalcMovePriority     0x021BC8EC  thumb  ov093
@@ -45,6 +46,7 @@
 #include <stdio.h>
 
 #include "battle_terrain.h"
+#include "battle_gimmick.h"
 #include "battle_handlers.h"
 #include "mod_api.h"
 
@@ -138,6 +140,7 @@ extern void BTL_EVENT_PushVarFrame(int line) BW_PORT_WEAK;
 extern void BTL_EVENT_PopVarFrame(int line) BW_PORT_WEAK;
 extern void BTL_EVENT_SetVarReadOnly(int key, __UINTPTR_TYPE__ value) BW_PORT_WEAK;
 extern void BTL_EVENT_DispatchEventChecked(struct BtlServerFlow *context, int eventId) BW_PORT_WEAK;
+extern void BTL_SERVER_CMD_WriteCommand(void *queue, u32 id, int layout, int *args) BW_PORT_WEAK;
 extern void *BTL_SERVER_FLOW_AllocCmdRecord(struct BtlServerFlow *flow, int kind, int pokeId) BW_PORT_WEAK;
 extern void BTL_SERVER_FLOW_CommitCmdRecord(struct BtlServerFlow *flow, void *record) BW_PORT_WEAK;
 extern void BTL_SERVER_FLOW_PushCmdRecord(struct BtlServerFlow *flow, int kind, int pokeId) BW_PORT_WEAK;
@@ -175,6 +178,7 @@ extern int BTL_FIELD_IsStaticSlotInUse(int slot) BW_PORT_WEAK;
 #define WORK_KIND     2                 /* BW_TERRAIN_* */
 #define WORK_RATIO    3                 /* Misty: Dragon damage; the others: their type's power, in 4096ths */
 #define WORK_HP       4                 /* Grassy: the heal's divisor */
+#define WORK_PICTURE  5                 /* the background the view holds: its first file + 1, 0 none */
 
 /* Each kind's lines (bank 15: start, end; bank 14, a set of three: the
  * notice and the one that names no move; 0 none) and the type it
@@ -191,6 +195,34 @@ static const struct {
     { BW_BH_LINE_PSYCHIC_START, BW_BH_LINE_PSYCHIC_END, BW_BH_LINE_PSYCHIC_BLOCK, BW_BH_LINE_PSYCHIC_BLOCK_PLAIN,
       POKETYPE_PSYCHIC },
 };
+
+/* sdk/battle_held_bg.c and sdk/battle_view.c, in a program with the one-screen battle's view */
+extern int bw_held_bg_ready(int file) BW_PORT_WEAK;
+extern int bw_held_bg_set(int file, int scroll_x, int scroll_y) BW_PORT_WEAK;
+extern int bw_held_bg_file(void) BW_PORT_WEAK;
+extern int bw_battle_view_active(void) BW_PORT_WEAK;
+
+int bw_bt_picture_ready(int file)
+{
+    return bw_held_bg_ready != NULL && bw_held_bg_ready(file);
+}
+
+void bw_bt_picture_show(int file, int scroll_x, int scroll_y)
+{
+    if (bw_held_bg_set != NULL) {
+        (void)bw_held_bg_set(file, scroll_x, scroll_y);
+    }
+}
+
+int bw_bt_picture(void)
+{
+    return bw_held_bg_file != NULL ? bw_held_bg_file() : -1;
+}
+
+int bw_bt_real_map(void)
+{
+    return bw_battle_view_active != NULL && bw_battle_view_active();
+}
 
 static struct BtlEventFactor *terrain_factor(void)
 {
@@ -253,6 +285,45 @@ static void show_line(struct BtlServerFlow *flow, int pokeId, int kind, u32 line
         BTL_SERVER_FLOW_AppendMsgRecordArg(&msg->message, move);
     }
     BTL_SERVER_FLOW_CommitCmdRecord(flow, msg);
+}
+
+/* ------------------------------------------------------------------ */
+/* The background                                                      */
+/* ------------------------------------------------------------------ */
+
+#define FLOW_CMD_QUEUE(flow) (*(void **)((u8 *)(flow) + 0x00C))
+
+/* A key of the running line's part, or of the terrain's own move line for an
+ * ability with none and for battle code; `fallback` when neither has it. */
+static int view_key(const char *name, int key, int index, int kind, int fallback)
+{
+    static const int k_bases[BW_TERRAIN_PSYCHIC + 1] = {
+        0, BW_BH_MISTY_TERRAIN, BW_BH_GRASSY_TERRAIN, BW_BH_ELECTRIC_TERRAIN, BW_BH_PSYCHIC_TERRAIN
+    };
+    int move, v = bw_bh_arg(name, index, BW_BT_NO_KEY);
+
+    if (v == BW_BT_NO_KEY && (move = bw_bh_terrain_move(kind)) != 0) {
+        (void)bw_bh_move_named(move, k_bases[kind], key, index, &v);
+    }
+    return v != BW_BT_NO_KEY ? v : fallback;
+}
+
+/* The battle's view holds picture `picture` (its first file + 1, 0 for none)
+ * from here on, in the order of the battle's commands: a command of eidos's
+ * own to every client (stubs/ov/patch_ov093_btl_client_gimmick.c), which
+ * nothing of the battle reads.  `was` is the one held before. */
+static void send_picture(struct BtlServerFlow *flow, u32 picture, u32 was, int scroll_x, int scroll_y)
+{
+    int args[4];
+
+    if (picture == was || BTL_SERVER_CMD_WriteCommand == NULL) {
+        return;
+    }
+    args[0] = BW_GIMMICK_BACKGROUND;
+    args[1] = 0;
+    args[2] = (int)picture;
+    args[3] = (scroll_x & 0xFF) | (scroll_y & 0xFF) << 8;
+    BTL_SERVER_CMD_WriteCommand(FLOW_CMD_QUEUE(flow), BW_GIMMICK_CMD, BW_GIMMICK_CMD_LAYOUT, args);
 }
 
 /* ------------------------------------------------------------------ */
@@ -422,6 +493,7 @@ static void terrain_block_priority(struct BtlEventFactor *factor, void *context,
 /* The terrain goes with its line and the event. */
 static void terrain_leave(struct BtlServerFlow *flow, struct BtlEventFactor *factor, int kind)
 {
+    send_picture(flow, 0, BTL_EVENT_GetFactorWork(factor, WORK_PICTURE), 0, 0);
     show_line(flow, 0, BTL_STRTYPE_STD, k_terrains[kind].end, 0, BTL_EVENT_GetFactorKey(factor));
     BTL_EVENT_RemoveFactor(factor);
     terrain_event(flow, BW_TERRAIN_NONE, kind);
@@ -484,6 +556,7 @@ int bw_bt_start(void *context, int pokeId, int kind, u32 turns, u32 ratio, u32 h
 {
     struct BtlServerFlow *flow = (struct BtlServerFlow *)context;
     struct BtlEventFactor *f;
+    u32 picture, held = 0;
     int was;
 
     if (kind < BW_TERRAIN_MISTY || kind > BW_TERRAIN_PSYCHIC || BTL_EVENT_AddFactor == NULL) {
@@ -493,7 +566,9 @@ int bw_bt_start(void *context, int pokeId, int kind, u32 turns, u32 ratio, u32 h
     if (was == kind) {
         return 0;
     }
+    picture = (u32)(view_key("background", BW_BH_KEY_BACKGROUND, 1, kind, -1) + 1);
     if ((f = terrain_factor()) != NULL) {
+        held = BTL_EVENT_GetFactorWork(f, WORK_PICTURE);
         BTL_EVENT_RemoveFactor(f);      /* (the later games' terrains replace each other) */
     }
     if (move == 0) {
@@ -502,6 +577,7 @@ int bw_bt_start(void *context, int pokeId, int kind, u32 turns, u32 ratio, u32 h
     f = BTL_EVENT_AddFactor(BTL_EVENT_TYPE_FIELD, move, FIELD_PRIORITY, 0, OWNER_TERRAIN, k_terrain_rows,
                             (u16)(sizeof k_terrain_rows / sizeof k_terrain_rows[0]));
     if (f == NULL) {                    /* (the game's event list is full) */
+        send_picture(flow, 0, held, 0, 0);
         if (was != BW_TERRAIN_NONE) {
             terrain_event(flow, BW_TERRAIN_NONE, was);
         }
@@ -512,6 +588,9 @@ int bw_bt_start(void *context, int pokeId, int kind, u32 turns, u32 ratio, u32 h
     BTL_EVENT_SetFactorWork(f, WORK_RATIO, ratio != 0 ? ratio
                             : kind == BW_TERRAIN_MISTY ? BTL_RATIO_HALF : TERRAIN_POWER_RATIO);
     BTL_EVENT_SetFactorWork(f, WORK_HP, hp != 0 ? hp : GRASSY_HEAL_HP);
+    BTL_EVENT_SetFactorWork(f, WORK_PICTURE, picture);
+    send_picture(flow, picture, held, view_key("scroll", BW_BH_KEY_SCROLL, 1, kind, 0),
+                 view_key("scroll", BW_BH_KEY_SCROLL, 2, kind, 0));
     if (popup) {
         BTL_SERVER_FLOW_PushCmdRecord(flow, HANDEX_KIND_ABILITY_WINDOW_IN, pokeId);
     }

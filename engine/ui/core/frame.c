@@ -195,6 +195,9 @@ static int g_kept_zone = -1;            /* the map the platform's kept world pic
 extern int eidos_ui_field_zone(void) __attribute__((weak));     /* engine/ui/field/ */
 static EidosUiView g_last_view;
 static int g_last_view_ok;
+/* The main engine's layers a recipe left out for a view that shows the 2D
+ * (engine/ui/battle/plain.c bt_held_view): kept through a gap with no recipe. */
+u32 g_ui_hidden_bgs;
 static int g_gap;
 static int g_hide_tail;          /* frames the game's 2D stays hidden after */
 
@@ -572,6 +575,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             fprintf(stderr, "eidos: ui trace %u run %s\n", (unsigned)in->frame, r->name);
             fflush(stderr);
         }
+        g_ui_hidden_bgs = 0;
         r->run(&g_ui_ctx, view, &f);
         ui_try_overlay(&g_ui_ctx);
         ui_save_failing_notice(&g_ui_ctx);
@@ -629,6 +633,9 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         if (g_last_view_ok && g_gap < GAP_FRAMES) {
             *view = g_last_view;
             g_gap++;
+            if (g_ui_hidden_bgs != 0u && g2d_hw_hide_main_bgs != NULL) {
+                g2d_hw_hide_main_bgs(g_ui_hidden_bgs);
+            }
             /* the last picture of the interface too: an empty canvas would
              * show the game's own DS screen under it for those frames */
             if (g_ui_prev != NULL && g_ui_prev_w == g_ui_canvas.w && g_ui_prev_h == g_ui_canvas.h) {

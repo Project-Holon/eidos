@@ -510,8 +510,13 @@ def struct_slots(func, at=3, depth=0, seen=None):
 # stubs/ov/patch_ov093_hand_waza.c), keyed by the name a line writes.  By
 # hand: the code is eidos's, not the game's, so there is nothing to read.
 # Their keys are the rows of k_named_sites in sdk/battle_handlers.c.
+TERRAIN_BACKGROUND = (
+    "`background`: the view shows this picture behind the Pokemon while the terrain is up, in place of the battle's "
+    "scenery: the first of its three files in a/0/9/5 (map, tiles, colours; the game's are 0, 3, 6 to 123), or `none`. "
+    "`scroll` and `scroll.2`: its movement, pixels a second to the left and up (below 0: right and down). "
+    "Left out: the battle's own view.")
 NAMED_MOVE_BASES = {
-    "misty_terrain": {"keys": {"turns": 5, "ratio": 0.5}, "notes": [
+    "misty_terrain": {"keys": {"turns": 5, "ratio": 0.5, "background": None, "scroll": 0, "scroll.2": 0}, "notes": [
         "eidos base: for five turns (turns), grounded Pokemon get no major status, confusion or Yawn, Rest fails for "
         "them, and Dragon moves do half damage (ratio) to them. One terrain is up at a time: another kind replaces "
         "it, the same kind fails.",
@@ -585,17 +590,17 @@ NAMED_MOVE_BASES = {
     "forests_curse": {"keys": {"type": "grass"}, "notes": [
         "eidos base: add_type Grass (Forest's Curse).",
         "Move record: as Soak, Grass."]},
-    "grassy_terrain": {"keys": {"turns": 5, "ratio": 1.5, "hp": "1/16"}, "notes": [
+    "grassy_terrain": {"keys": {"turns": 5, "ratio": 1.5, "hp": "1/16", "background": None, "scroll": 0, "scroll.2": 0}, "notes": [
         "eidos base: for five turns, grounded Pokemon heal an HP fraction at each turn end, their Grass moves have "
         "more power (1.5, Generation VII; 1.3 for VIII), and Earthquake, Magnitude and Bulldoze do half damage to them.",
         "Move record: as Gravity.",
         "Lines: bank 15 lines 403 (start), 404 (end); the heal uses the game's \"HP was restored\" line."]},
-    "electric_terrain": {"keys": {"turns": 5, "ratio": 1.5}, "notes": [
+    "electric_terrain": {"keys": {"turns": 5, "ratio": 1.5, "background": None, "scroll": 0, "scroll.2": 0}, "notes": [
         "eidos base: for five turns, grounded Pokemon cannot fall asleep or get drowsy (Rest fails), and their "
         "Electric moves have more power.",
         "Move record: as Gravity.",
         "Lines: bank 15 lines 405, 406; bank 14 lines 2012 to 2014 (sleep blocked)."]},
-    "psychic_terrain": {"keys": {"turns": 5, "ratio": 1.5}, "notes": [
+    "psychic_terrain": {"keys": {"turns": 5, "ratio": 1.5, "background": None, "scroll": 0, "scroll.2": 0}, "notes": [
         "eidos base: for five turns, grounded Pokemon are safe from other sides' moves of raised priority (the move "
         "record's, or an ability's: Prankster), and their Psychic moves have more power.",
         "Move record: as Gravity.",
@@ -774,11 +779,14 @@ NAMED_ABILITY_BASES = {
         "evasion). With `while` it follows a terrain, a weather or a room (`stat=speed ratio=2.0 "
         "while=electric_terrain`: Surge Surfer).",
         "Mold Breaker ignores it when the stat is def, spdef or evasion."]},
-    "start_terrain": {"keys": {"terrain": "electric", "turns": 5, "ratio": None, "hp": None}, "notes": [
+    "start_terrain": {"keys": {"terrain": "electric", "turns": 5, "ratio": None, "hp": None, "background": None,
+                               "scroll": 0, "scroll.2": 0}, "notes": [
         "eidos base: the holder starts the terrain when it enters the battle or gains the ability, with its pop-up "
         "and the terrain's line. The same terrain up already: nothing. Another one is replaced.",
         "`ratio` and `hp` are the terrain's own numbers (Misty: the damage of Dragon moves, 0.5; the others: the "
         "power of their type's moves, 1.5; Grassy's heal, 1/16); left out, the terrain's normal ones.",
+        "`background`, `scroll` and `scroll.2`: as the terrain moves' (TERRAIN_BACKGROUND); left out, those of the "
+        "move line that names this terrain.",
         "Lines: the terrain moves' (bank 15 lines 400, 401, 403 to 408; bank 14 lines 2003 to 2005, 2012 to 2017), "
         "and bank 14 lines 2048 to 2053 (sleep or move blocked, naming no move)."]},
 }
@@ -991,7 +999,7 @@ if __name__ == "__main__":
     doc = {"format": 1, "aletheia": pin, "keys": {
         "stat": sorted(STAT.values()), "stages": [-6, 6], "status": sorted(STATUS.values()), "chance": [0, 100],
         "type": TYPES, "ratio": [0.1, 4.0], "hp": ["1/1", "1/16"], "weather": sorted(WEATHER_NAMES.values()),
-        "turns": [1, 63], "damage": [1, 999], "power": [1, 255], "accuracy": [1, 100],
+        "turns": [1, 63], "background": [0, 65532], "scroll": [-120, 120], "damage": [1, 999], "power": [1, 255], "accuracy": [1, 100],
         "kind": KINDS_OF_MOVE, "priority": [-6, 6], "form": [0, 31], "terrain": TERRAINS, "while": WHILE_STATES}}
     inc = ["/* sdk/battle_handler_sites.inc: generated by tools/handler_params.py from aletheia's",
            " * overlay 93 handler tables and hand_*.c; do not edit.  One row a place a handler",
@@ -1010,6 +1018,8 @@ if __name__ == "__main__":
     def named(kind_doc, bases, ftype, repeats):
         for name, e in bases.items():
             e, why = dict(e), NAMED_NO_WHILE.get(name)
+            if kind == "move" and "background" in e["keys"]:
+                e["notes"] = e["notes"] + [TERRAIN_BACKGROUND]
             if why is not None:
                 e["notes"] = e["notes"] + ["No `while`: %s." % why]
                 e["no_while"] = True

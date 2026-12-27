@@ -119,6 +119,7 @@ static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     view->mode = EIDOS_VIEW_WORLD;
     view->hide_2d = 1;
+    (void)bt_held_view(view);
     bt_shell_layout(c, &b, &sh);
     bt_battle_begin(c, &sh, &l, UI_BATTLE_COMMANDS);
     bt_chooser_corners(c, &b);

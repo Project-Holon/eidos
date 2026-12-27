@@ -1,6 +1,6 @@
 {
  "format": 1,
- "aletheia": "1ac0ea601c",
+ "aletheia": "",
  "keys": {
   "stat": [
    "accuracy",
@@ -64,6 +64,14 @@
   "turns": [
    1,
    63
+  ],
+  "background": [
+   0,
+   65532
+  ],
+  "scroll": [
+   -120,
+   120
   ],
   "damage": [
    1,
@@ -1869,12 +1877,16 @@
   "misty_terrain": {
    "keys": {
     "turns": 5,
-    "ratio": 0.5
+    "ratio": 0.5,
+    "background": null,
+    "scroll": 0,
+    "scroll.2": 0
    },
    "notes": [
     "eidos base: for five turns (turns), grounded Pokemon get no major status, confusion or Yawn, Rest fails for them, and Dragon moves do half damage (ratio) to them. One terrain is up at a time: another kind replaces it, the same kind fails.",
     "Move record: category 10, target 10 (as Gravity).",
-    "Lines: a/0/0/2 bank 15 lines 400 (start) and 401 (end), bank 14 lines 2003 to 2005 (status blocked)."
+    "Lines: a/0/0/2 bank 15 lines 400 (start) and 401 (end), bank 14 lines 2003 to 2005 (status blocked).",
+    "`background`: the view shows this picture behind the Pokemon while the terrain is up, in place of the battle's scenery: the first of its three files in a/0/9/5 (map, tiles, colours; the game's are 0, 3, 6 to 123), or `none`. `scroll` and `scroll.2`: its movement, pixels a second to the left and up (below 0: right and down). Left out: the battle's own view."
    ],
    "repeat": true
   },
@@ -2061,36 +2073,48 @@
    "keys": {
     "turns": 5,
     "ratio": 1.5,
-    "hp": "1/16"
+    "hp": "1/16",
+    "background": null,
+    "scroll": 0,
+    "scroll.2": 0
    },
    "notes": [
     "eidos base: for five turns, grounded Pokemon heal an HP fraction at each turn end, their Grass moves have more power (1.5, Generation VII; 1.3 for VIII), and Earthquake, Magnitude and Bulldoze do half damage to them.",
     "Move record: as Gravity.",
-    "Lines: bank 15 lines 403 (start), 404 (end); the heal uses the game's \"HP was restored\" line."
+    "Lines: bank 15 lines 403 (start), 404 (end); the heal uses the game's \"HP was restored\" line.",
+    "`background`: the view shows this picture behind the Pokemon while the terrain is up, in place of the battle's scenery: the first of its three files in a/0/9/5 (map, tiles, colours; the game's are 0, 3, 6 to 123), or `none`. `scroll` and `scroll.2`: its movement, pixels a second to the left and up (below 0: right and down). Left out: the battle's own view."
    ],
    "repeat": true
   },
   "electric_terrain": {
    "keys": {
     "turns": 5,
-    "ratio": 1.5
+    "ratio": 1.5,
+    "background": null,
+    "scroll": 0,
+    "scroll.2": 0
    },
    "notes": [
     "eidos base: for five turns, grounded Pokemon cannot fall asleep or get drowsy (Rest fails), and their Electric moves have more power.",
     "Move record: as Gravity.",
-    "Lines: bank 15 lines 405, 406; bank 14 lines 2012 to 2014 (sleep blocked)."
+    "Lines: bank 15 lines 405, 406; bank 14 lines 2012 to 2014 (sleep blocked).",
+    "`background`: the view shows this picture behind the Pokemon while the terrain is up, in place of the battle's scenery: the first of its three files in a/0/9/5 (map, tiles, colours; the game's are 0, 3, 6 to 123), or `none`. `scroll` and `scroll.2`: its movement, pixels a second to the left and up (below 0: right and down). Left out: the battle's own view."
    ],
    "repeat": true
   },
   "psychic_terrain": {
    "keys": {
     "turns": 5,
-    "ratio": 1.5
+    "ratio": 1.5,
+    "background": null,
+    "scroll": 0,
+    "scroll.2": 0
    },
    "notes": [
     "eidos base: for five turns, grounded Pokemon are safe from other sides' moves of raised priority (the move record's, or an ability's: Prankster), and their Psychic moves have more power.",
     "Move record: as Gravity.",
-    "Lines: bank 15 lines 407, 408; bank 14 lines 2015 to 2017 (move blocked)."
+    "Lines: bank 15 lines 407, 408; bank 14 lines 2015 to 2017 (move blocked).",
+    "`background`: the view shows this picture behind the Pokemon while the terrain is up, in place of the battle's scenery: the first of its three files in a/0/9/5 (map, tiles, colours; the game's are 0, 3, 6 to 123), or `none`. `scroll` and `scroll.2`: its movement, pixels a second to the left and up (below 0: right and down). Left out: the battle's own view."
    ],
    "repeat": true
   },
@@ -3743,11 +3767,15 @@
     "terrain": "electric",
     "turns": 5,
     "ratio": null,
-    "hp": null
+    "hp": null,
+    "background": null,
+    "scroll": 0,
+    "scroll.2": 0
    },
    "notes": [
     "eidos base: the holder starts the terrain when it enters the battle or gains the ability, with its pop-up and the terrain's line. The same terrain up already: nothing. Another one is replaced.",
     "`ratio` and `hp` are the terrain's own numbers (Misty: the damage of Dragon moves, 0.5; the others: the power of their type's moves, 1.5; Grassy's heal, 1/16); left out, the terrain's normal ones.",
+    "`background`, `scroll` and `scroll.2`: as the terrain moves' (TERRAIN_BACKGROUND); left out, those of the move line that names this terrain.",
     "Lines: the terrain moves' (bank 15 lines 400, 401, 403 to 408; bank 14 lines 2003 to 2005, 2012 to 2017), and bank 14 lines 2048 to 2053 (sleep or move blocked, naming no move)."
    ],
    "repeat": true

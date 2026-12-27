@@ -29,6 +29,29 @@ static void effect_background_view(EidosUiView *view)
     }
 }
 
+extern int bw_held_bg_shown(void) __attribute__((weak));            /* sdk/battle_held_bg.c */
+extern int bw_held_bg_one_screen(void) __attribute__((weak));
+
+int bt_held_view(EidosUiView *view)
+{
+    if (bw_held_bg_shown == NULL || !bw_held_bg_shown() || g2d_hw_hide_main_bgs == NULL) {
+        return 0;
+    }
+    /* as a move's effect background: the 2D stays on, without the game's
+     * windows, plates and OBJs.  BG3 stays while a script has a picture of
+     * its own in it. */
+    view->hide_2d = 0;
+    if (bw_held_bg_one_screen()) {
+        view->cover_2d = 1;
+    } else {
+        view->wide_bg = 1;
+    }
+    g_ui_hidden_bgs = 0x2u | 0x4u | 0x10u
+                    | (bw_anim_effect_bg_shown != NULL && bw_anim_effect_bg_shown() ? 0u : 0x8u);
+    g2d_hw_hide_main_bgs(g_ui_hidden_bgs);
+    return 1;
+}
+
 static void plain_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints[] = { "A", "Next" };
@@ -50,7 +73,9 @@ static void plain_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         u32 now = bw_input_frame_number(), since;
 
         view->hide_2d = 1;
-        effect_background_view(view);
+        if (!bt_held_view(view)) {
+            effect_background_view(view);
+        }
         lv = bt_levelup_phase(&b);
         if (ui_theme_active_has_frame()) {
             /* the plate rises while the stats show and comes back after */
@@ -103,6 +128,7 @@ static void plain_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         /* a frame the battle's state is not readable (a screen changing):
          * the last picture stays, and the game's own plates stay hidden */
         view->hide_2d = 1;
+        (void)bt_held_view(view);
         eidos_ui_hold_canvas();
         return;
     }

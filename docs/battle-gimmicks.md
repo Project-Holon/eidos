@@ -101,6 +101,7 @@ replay changes nothing.
 | 3 ended | kind | (none yet) |
 | 4 Dynamax | max HP ratio (4096ths), HP | scales the copy's max HP by the ratio, sets its HP and notes the ratio |
 | 5 Dynamax over | max HP, HP | sets the copy's and drops the ratio |
+| 6 background | the first file in `a/0/9/5` + 1 (0: none), the movement (a signed byte to the left, one up) | the view holds the picture, or none (no gimmick: a terrain's `background`, `docs/battle-handlers.md`). The scenery goes to black, the picture changes, the scenery comes back; at once with battle animations off |
 
 The move screen offers a kind until the server's "started" arrives, so a
 gimmick a mod refused can be chosen again.

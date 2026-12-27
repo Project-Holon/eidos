@@ -357,6 +357,7 @@ static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8
     }
     view->mode = EIDOS_VIEW_WORLD;
     view->blur = 1;
+    (void)bt_held_view(view);
     m = bt_modal_rect(c, 84, 320, 460, 84, 190, 260);
     if (ui_theme_active_has_frame() && !(v.mode >= 2 && v.mode <= 7) && m.h > 218) {
         /* a theme's window: as tall as the list, the message and the

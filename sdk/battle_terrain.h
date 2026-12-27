@@ -31,10 +31,21 @@ int  bw_bt_turns(void);
  * divisor); 0 for any of the three is the terrain's normal value.  Another
  * kind that is up goes.  `pokeId` starts it; `popup` shows that Pokemon's
  * ability pop-up around the line; `move` is the move that starts it, 0 for
- * none (bw_bh_terrain_move names one for the lines then).
+ * none (bw_bh_terrain_move names one for the lines then).  The background
+ * the view holds meanwhile is the running line's `background` key, or the
+ * terrain's move's (docs/battle-handlers.md).
  * 1 when it started, 0 when it was up already (nothing is shown).
  */
 int  bw_bt_start(void *flow, int pokeId, int kind, u32 turns, u32 ratio, u32 hp, u32 move, int popup);
+
+/* The background the battle's view holds (sdk/battle_held_bg.h), for the
+ * client that shows it: whether the picture `file` of a/0/9/5 is there, the
+ * picture shown (-1: the battle's own view), the one up now, and whether the
+ * battle stands on the real map.  A program without that view has none. */
+int  bw_bt_picture_ready(int file);
+void bw_bt_picture_show(int file, int scroll_x, int scroll_y);
+int  bw_bt_picture(void);
+int  bw_bt_real_map(void);
 
 /* Ends the terrain that is up, with its line: 1, or 0 when none is. */
 int  bw_bt_end(void *flow);
@@ -57,6 +68,9 @@ int  bw_bt_holds(void *flow, int cond, int event);
  * a terrain from the event fires it again; past this many the terrain still
  * changes, with no further event until the first one is done. */
 #define BW_BT_EVENT_DEPTH 4
+
+/* (no value of a key) */
+#define BW_BT_NO_KEY (-0x10000)
 
 #ifdef __cplusplus
 }

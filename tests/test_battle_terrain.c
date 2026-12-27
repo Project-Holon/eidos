@@ -10,6 +10,8 @@
  *   Cloud Nine switches off, with Trick Room;
  *   start_terrain on entry, on gaining the ability, twice, over another
  *   terrain; a terrain that runs out;
+ *   the background a terrain's line names, as the server's command of each
+ *   start, change and end;
  *   the terrain's event, once a change, and its limit when a handler starts
  *   a terrain from it.
  */
@@ -66,6 +68,19 @@ static int count_cmd(int kind)
         n += g_cmd[i] == kind;
     }
     return n;
+}
+
+/* eidos's own command (sub-op 6: the view's background), in place of the game's writer */
+static int g_pictures[32][3], g_n_pictures;     /* the picture, the movement, the commands before it */
+
+void BTL_SERVER_CMD_WriteCommand(void *queue, u32 id, int layout, int *args)
+{
+    (void)queue;
+    if (id == 0x60 && layout == 0x54 && args[0] == 6 && g_n_pictures < 32) {
+        g_pictures[g_n_pictures][0] = args[2];
+        g_pictures[g_n_pictures][1] = args[3];
+        g_pictures[g_n_pictures++][2] = g_cmds;
+    }
 }
 
 static int g_record_kind;
@@ -224,7 +239,7 @@ static void reset(void)
     for (i = 0; i < 6; i++) {
         g_poke[i].id = i;
     }
-    g_weather = g_weather_left = g_trick_room = g_gravity = g_cmds = g_left = 0;
+    g_weather = g_weather_left = g_trick_room = g_gravity = g_cmds = g_left = g_n_pictures = 0;
 }
 
 static struct BtlEventFactor *hold(int pokeId, int ability)
@@ -468,6 +483,8 @@ int main(void)
     BW_CHECK_EQ("in Trick Room: started", bw_bt_kind(), BW_TERRAIN_PSYCHIC);
     BW_CHECK_EQ("one factor for them all", fake_event_factors(), 6);
 
+    BW_CHECK_EQ("no `background`: no command for one", g_n_pictures, 0);
+
     printf("a terrain runs out\n");
     g_heard = 0;
     for (i = 0; i < 4; i++) {
@@ -481,6 +498,36 @@ int main(void)
     BW_CHECK_EQ("its factor is gone", fake_event_factors(), 5);
     BW_CHECK_EQ("nothing to end", bw_bt_end(g_flow), 0);
     BW_CHECK_EQ("a kind that is none", bw_bt_start(g_flow, 0, 5, 0, 0, 0, 0, 0), 0);
+
+    printf("a terrain's background\n");
+    reset();
+    line(BW_BH_MOVE, "600 = electric_terrain background=60 scroll=-3 scroll.2=20");
+    line(BW_BH_MOVE, "601 = psychic_terrain");
+    line(BW_BH_ABILITY, "300 = start_terrain");
+    line(BW_BH_ABILITY, "301 = start_terrain terrain=grassy background=0");
+    line(BW_BH_ABILITY, "302 = start_terrain terrain=psychic");
+    line(BW_BH_ABILITY, "303 = start_terrain background=none");
+    bw_bh_check();
+    hold(0, 300);
+    hold(1, 301);
+    hold(2, 302);
+    hold(3, 303);
+    enter(0);
+    BW_CHECK_EQ("an ability with no key: the move's", g_n_pictures == 1 && g_pictures[0][0] == 61, 1);
+    BW_CHECK_EQ("and its movement", g_pictures[0][1], (-3 & 0xFF) | 20 << 8);
+    BW_CHECK_EQ("before the pop-up and the line", g_pictures[0][2], 0);
+    enter(1);
+    BW_CHECK_EQ("its own, file 0", g_n_pictures == 2 && g_pictures[1][0] == 1 && g_pictures[1][1] == 0, 1);
+    enter(2);
+    BW_CHECK_EQ("a terrain with none: the view's own", g_n_pictures == 3 && g_pictures[2][0] == 0, 1);
+    enter(3);
+    BW_CHECK_EQ("`none` over the move's: no command", g_n_pictures, 3);
+    bw_bt_end(g_flow);
+    BW_CHECK_EQ("nothing to take away", g_n_pictures, 3);
+    bw_bt_start(g_flow, 0, BW_TERRAIN_ELECTRIC, 1, 0, 0, 0, 0);
+    BW_CHECK_EQ("battle code: the move's", g_n_pictures == 4 && g_pictures[3][0] == 61, 1);
+    turn_end();
+    BW_CHECK_EQ("its last turn: taken away", g_n_pictures == 5 && g_pictures[4][0] == 0, 1);
 
     printf("the ground\n");
     g_poke[2].floating = 1;

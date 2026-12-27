@@ -72,6 +72,8 @@ extern void        bw_mod_savedata_reset(void);
 extern void eidos_field_time_reset(void) __attribute__((weak));
 /* sdk/mcss_pages.c, only in the game */
 extern void bw_mcss_pages_reset(void) __attribute__((weak));
+/* sdk/battle_held_bg.c, only in the game */
+extern void bw_held_bg_clear(void) __attribute__((weak));
 
 /* src/game/arm9/os_spinlock.c's host flag; weak, so a link without the
  * game's units still succeeds. */
@@ -115,6 +117,9 @@ void bw_port_reset(void)
     }
     if (bw_mcss_pages_reset != NULL) {
         bw_mcss_pages_reset();          /* no sprite is left with a long sheet */
+    }
+    if (bw_held_bg_clear != NULL) {
+        bw_held_bg_clear();             /* no battle holds a background */
     }
 
     /* The mod layer: no mod is loaded, no context carries over a run, no

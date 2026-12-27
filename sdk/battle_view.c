@@ -37,6 +37,7 @@
 #include "../engine/world/sunk/rule.h"
 #include "../engine/world/sunk/sunk.h"
 #include "battle_view.h"
+#include "battle_held_bg.h"
 #if defined(__vita__)
 #include <malloc.h>
 #endif
@@ -3974,7 +3975,17 @@ void __wrap_G3D_SYSTEM_DrawObject(void *obj, void *status)
                 g_sprites_only = 1;
                 capture(eff, 0);
             }
-            __real_G3D_SYSTEM_DrawObject(obj, status);
+            if (!bw_held_bg_shown()) {
+                __real_G3D_SYSTEM_DrawObject(obj, status);
+            }
+            return;
+        }
+        if (bw_held_bg_shown()) {
+            /* (the picture a terrain holds stands in for the map; the camera is the map's, for the effects' sprites) */
+            if (kind == OBJ_FIELD) {
+                g_sprites_only = 1;
+                capture(eff, 1);
+            }
             return;
         }
         if (kind == OBJ_FIELD) {
@@ -3996,6 +4007,9 @@ void __wrap_G3D_SYSTEM_DrawObject(void *obj, void *status)
         }
         g_sprites_only = 1;
         capture(eff, 0);
+    }
+    if (kind != OBJ_OTHER && bw_held_bg_shown()) {
+        return;                         /* (the game's own scenery: the picture a terrain holds stands in for it) */
     }
     __real_G3D_SYSTEM_DrawObject(obj, status);
 }

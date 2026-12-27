@@ -20,10 +20,19 @@
  *     and notes the ratio (bw_gimmick_dyn_set) for the record's crossings.
  *     A copy already in Dynamax is left as it is (a second replay).
  *   5 Dynamax over: the copy's max HP and HP are `a` and `b` again.
+ *   6 background: the view holds the picture whose first file of a/0/9/5 is
+ *     `a` - 1 behind the Pokemon, or none for 0 (a terrain's `background`,
+ *     sdk/battle_held_bg.h), with the movement in `b`.  The scenery goes to
+ *     black, the picture changes and the scenery comes back; with battle
+ *     animations off it changes at once.  A client with no view does nothing.
  *
  * Every other command runs as the game's.
  *
  * symbols:
+ *   BTL_CLIENT_IsRemoteStepActive 0x021CD9E0  thumb  ov093
+ *   BTL_MAIN_CheckSceneOff        0x021B8590  thumb  ov093
+ *   BTLV_EFFECT_IsStageFieldBusy  0x021F8324  thumb  ov094
+ *   BTLV_EFFECT_SetStageFieldTint 0x021F8298  thumb  ov094
  *   gServerCommandHandlers  0x021F00DC  data  a4
  */
 
@@ -80,6 +89,7 @@ typedef struct {
 #define GIMMICK_TERA        4u          /* sdk/battle_gimmick.h BW_GIMMICK_TERA (a kind) */
 #define GIMMICK_DYN_START   4
 #define GIMMICK_DYN_END     5
+#define GIMMICK_BACKGROUND  6           /* sdk/battle_gimmick.h BW_GIMMICK_BACKGROUND */
 
 /* BtlPokeParam: max HP +0x0E, HP +0x10 */
 #define BPP_MAX_HP(pp)      (*(u16 *)((u8 *)(pp) + 0x0E))
@@ -107,6 +117,61 @@ extern void bw_gimmick_dyn_clear(int pokeId, const void *poke);
 extern int bw_gimmick_dyn(int pokeId, const void *poke, u32 *baseMax, u32 *mult, int *server);
 extern void bw_gimmick_tera_set(int pokeId, const void *poke, u32 type, u32 orig1, u32 orig2);
 extern void BTL_POKEPARAM_GetTypes(struct BtlPokeParam *pp, u8 *type1, u8 *type2);
+
+extern unsigned int BTL_MAIN_CheckSceneOff(struct BtlMain *main);     /* 0: battle animations are off */
+extern u32 BTL_CLIENT_IsRemoteStepActive(BtlClient *client);          /* the turn runs on without its pictures */
+extern void BTLV_EFFECT_SetStageFieldTint(u32 scope, u8 startLevel, u8 targetLevel, u8 interval, u16 color);
+extern int BTLV_EFFECT_IsStageFieldBusy(u32 scope);
+
+/* sdk/battle_terrain.c: the background the battle's view holds */
+extern int bw_bt_picture_ready(int file);
+extern void bw_bt_picture_show(int file, int scroll_x, int scroll_y);
+extern int bw_bt_picture(void);
+extern int bw_bt_real_map(void);
+
+#define TINT_BOTH  2u       /* BTLV_EFFECT_SetStageFieldTint's scope: the platforms and the field */
+#define TINT_FULL  16u
+#define TINT_BLACK 0u
+
+/* Sub-op 6, as a sequence of the client's: 1 when it is over. */
+static int step_background(BtlClient *client, int *state, int *args)
+{
+    u8 *cl = (u8 *)client;
+    int file = args[2] - 1;
+
+    switch (*state) {
+    case 0:
+        if (CL_VIEW(cl) == 0) {
+            return 1;
+        }
+        if (file >= 0 && !bw_bt_picture_ready(file)) {
+            file = -1;                      /* (said on stderr: the battle's own view) */
+        }
+        if (BTL_CLIENT_IsRemoteStepActive(client) != 0 || BTL_MAIN_CheckSceneOff(CL_MAIN(cl)) == 0 || file == bw_bt_picture()) {
+            bw_bt_picture_show(file, (signed char)args[3], (signed char)(args[3] >> 8));
+            return 1;
+        }
+        if (bw_bt_picture() < 0 && bw_bt_real_map()) {
+            *state = 2;                     /* (the real map takes no tint: nothing would show for its time) */
+            return 0;
+        }
+        BTLV_EFFECT_SetStageFieldTint(TINT_BOTH, 0, TINT_FULL, 1, TINT_BLACK);
+        *state = 1;
+        return 0;
+    case 1:
+        if (BTLV_EFFECT_IsStageFieldBusy(TINT_BOTH)) {
+            return 0;
+        }
+        *state = 2;
+        /* falls through */
+    case 2:
+        bw_bt_picture_show(file, (signed char)args[3], (signed char)(args[3] >> 8));
+        BTLV_EFFECT_SetStageFieldTint(TINT_BOTH, TINT_FULL, 0, 1, TINT_BLACK);
+        *state = 3;
+        return 0;
+    }
+    return !BTLV_EFFECT_IsStageFieldBusy(TINT_BOTH);
+}
 
 /* The gimmick command on this client's copies. */
 static void run_gimmick_cmd(u8 *cl, const int *args)
@@ -207,6 +272,12 @@ again:
         CL_SEQ_CODE(cl) = commandCode;
         if (commandCode == CMD_NONE) {
             return 1;
+        }
+        if (commandCode == GIMMICK_CMD && CL_SEQ_ARGS(cl)[0] == GIMMICK_BACKGROUND) {
+            CL_SEQ_FN(cl) = step_background;
+            CL_SEQ_STATE(cl) = 0;
+            *state = 3;
+            goto again;
         }
         if (commandCode == GIMMICK_CMD) {
             run_gimmick_cmd(cl, CL_SEQ_ARGS(cl));

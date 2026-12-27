@@ -711,8 +711,13 @@ int bw_anim_particle_free(void *buffer)
 
 static const volatile u32 *g_effvm_flags;
 
+extern void bw_held_bg_clear(void) __attribute__((weak));   /* sdk/battle_held_bg.c, in the game */
+
 void bw_anim_effvm_flags(const u32 *flags)
 {
+    if (flags == NULL && bw_held_bg_clear != NULL) {
+        bw_held_bg_clear();                 /* (the battle's view goes) */
+    }
     g_effvm_flags = flags;
 }
 

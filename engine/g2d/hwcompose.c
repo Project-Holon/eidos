@@ -160,6 +160,11 @@
  * starts near the end of the window reads its wrapped continuation. */
 #define BG_GUARD 0x10000u
 
+/* Past the main engine's guard: the held picture's tiles and its map
+ * (G2dHeldBg), so that it is read as any other text BG, by the shaders too. */
+#define BG_HELD  (G2D_HELD_TILES_SIZE + G2D_HELD_MAP_SIZE)
+#define HELD_BG  2u         /* the text BG slot it is built in (apply_held) */
+
 /* What one hardware BG is under the current BG mode. */
 enum { KIND_NONE, KIND_TEXT, KIND_AFFINE, KIND_EXT, KIND_LARGE };
 
@@ -272,6 +277,8 @@ typedef struct Engine {
     u32        n_rasters;
     G2dLayer3d layer3d;
     u32        mosaic_bgs;  /* BGxCNT bit 6, one bit per BG             */
+    G2dHeldBg  held;        /* the picture behind the 3D ...            */
+    int        held_on;     /* ... 1 there is one, 2 it is in BG slot HELD_BG */
 
     /* The OBJ line buffer. */
     u8  *obj_index;        /* palette index, 0 = no OBJ pixel           */
@@ -356,7 +363,7 @@ static struct BufSet *pool_take(void)
 
             if (b->bgv == NULL) {
                 /* the largest sizes (the main engine's), once */
-                b->bgv = (u8 *)malloc(0x80000u + BG_GUARD);
+                b->bgv = (u8 *)malloc(0x80000u + BG_GUARD + BG_HELD);
                 b->objv = (u8 *)malloc(0x40000u);
                 b->obj_index = (u8 *)malloc(SCREEN_PX);
                 b->obj_prio = (u8 *)malloc(SCREEN_PX);
@@ -507,6 +514,113 @@ static int build_text(Engine *e, u32 n, u16 cnt)
     layer->wrap = 1;
     layer->enabled = 1;
     return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* The picture held behind the 3D layer (G2dHeldBg)                    */
+/* ------------------------------------------------------------------ */
+
+static int (*g_held_hook)(G2dHeldBg *out);
+
+void g2d_hw_set_held_bg_hook(int (*fn)(G2dHeldBg *out))
+{
+    g_held_hook = fn;
+}
+
+static u32 held_offset(const Engine *e)
+{
+    return e->bg_size + BG_GUARD;
+}
+
+/* Its tiles and map after the BG window, at `at`. */
+static void held_append(u8 *bgv, u32 at, const G2dHeldBg *h)
+{
+    memcpy(bgv + at, h->tiles, G2D_HELD_TILES_SIZE);
+    memcpy(bgv + at + G2D_HELD_TILES_SIZE, h->map, G2D_HELD_MAP_SIZE);
+}
+
+static u32 fade5(u32 c, u32 to, u32 level)
+{
+    return (u32)((s32)c + (((s32)to - (s32)c) * (s32)level) / 16);
+}
+
+/* Its colours are palettes 8 to 15, as its map's entries name them. */
+static void held_colors(Engine *e)
+{
+    const u32 level = e->held.fade > 16u ? 16u : e->held.fade, to = e->held.fade_color;
+    u32 i;
+
+    for (i = 0; i < 128u; i++) {
+        const u32 c = e->held.colors[i];
+
+        e->bg_colors[128u + i] = bgr555((u16)(fade5(c & 0x1Fu, to & 0x1Fu, level)
+                                              | fade5((c >> 5) & 0x1Fu, (to >> 5) & 0x1Fu, level) << 5
+                                              | fade5((c >> 10) & 0x1Fu, (to >> 10) & 0x1Fu, level) << 10));
+    }
+}
+
+static int raster_of_layer(Engine *e, u32 n);
+
+/*
+ * After the hardware's BGs are built: the held picture becomes a text BG
+ * layer in slot HELD_BG with the 3D layer's priority, so it stands directly
+ * under the 3D (BG0).  The hardware's own BG of that slot goes on as a
+ * raster when it is in front of the 3D and shows anything.  A BG behind the
+ * 3D is not drawn: the picture covers what the 3D's scenery covered.
+ */
+static int apply_held(Engine *e)
+{
+    const u32 prio = reg16(e, REG_BG0CNT) & 3u, at = held_offset(e);
+    G2dBgLayer *layer = &e->bgs[HELD_BG];
+    G2dNscr *nscr = &e->nscr[HELD_BG];
+    u32 n;
+
+    if (!e->held_on || (e->dispcnt & 0x8u) == 0 || k_bg_kind[e->dispcnt & 7u][HELD_BG] != KIND_TEXT) {
+        return 0;
+    }
+    for (n = 1; n < 4u; n++) {
+        if (e->bgs[n].enabled && e->bgs[n].priority >= prio) {
+            e->bgs[n].enabled = 0;
+        }
+    }
+    n = e->n_rasters;
+    if (layer->enabled && raster_of_layer(e, HELD_BG) != 0) {
+        return -1;
+    }
+    if (e->n_rasters == n) {
+        e->mosaic_bgs &= ~(1u << HELD_BG);      /* (the slot's mosaic bit is the hardware's BG's, not the picture's) */
+    }
+    free(nscr->entries);
+    memset(nscr, 0, sizeof *nscr);
+    memset(layer, 0, sizeof *layer);
+    nscr->entries = (u16 *)malloc(G2D_HELD_MAP_SIZE);
+    if (nscr->entries == NULL) {
+        return -1;
+    }
+    memcpy(nscr->entries, e->bgv + at + G2D_HELD_TILES_SIZE, G2D_HELD_MAP_SIZE);
+    nscr->tiles_wide = nscr->tiles_high = 64;
+    nscr->width = nscr->height = 512;
+    nscr->count = 4096;
+    char_view(e, at, 0, &e->ncgr[HELD_BG]);
+    e->ncgr[HELD_BG].tile_data_size = BG_HELD;
+    layer->nscr = nscr;
+    layer->ncgr = &e->ncgr[HELD_BG];
+    layer->pal = &e->bg_pal;
+    layer->screen_size = G2D_BG_SIZE_512x512;
+    layer->screen_order = G2D_BG_ORDER_VRAM;
+    layer->priority = prio;
+    layer->hofs = (e->held.hofs + g_shift_x) & 0x1FF;
+    layer->vofs = (e->held.vofs + g_shift_y) & 0x1FF;
+    layer->wrap = 1;
+    layer->enabled = 1;
+    e->held_on = 2;
+    return 0;
+}
+
+/* The bit of the 3D layer (BG0) copied to the held picture's. */
+static u32 held_bits(u32 layers)
+{
+    return (layers & ~(1u << HELD_BG)) | (layers & 1u) << HELD_BG;
 }
 
 static void read_affine(const Engine *e, u32 n, G2dAffine *m, s32 *rx, s32 *ry)
@@ -1076,6 +1190,43 @@ static void layer_pixel(const Engine *e, u32 n, s32 x, s32 y, u8 *out)
     }
 }
 
+/* A raster of BG n's own pixels takes its layer's place: 0, or -1 without
+ * memory.  A layer with no pixel on the screen gets none. */
+static int raster_of_layer(Engine *e, u32 n)
+{
+    const u32 slot = e->n_rasters;
+    G2dLayerRaster *r = &e->rasters[slot];
+    u8 *px = (u8 *)malloc((size_t)SCREEN_PX * 4u);
+    u32 x, y, any = 0;
+
+    if (px == NULL) {
+        return -1;
+    }
+    for (y = 0; y < SCREEN_H; y++) {
+        for (x = 0; x < SCREEN_W; x++) {
+            u8 *p = px + ((size_t)y * SCREEN_W + x) * 4u;
+
+            layer_pixel(e, n, (s32)x, (s32)y, p);
+            any |= p[3];
+        }
+    }
+    e->bgs[n].enabled = 0;
+    if (any == 0u) {
+        free(px);
+        return 0;
+    }
+    e->raster_px[slot] = px;
+    memset(r, 0, sizeof(*r));
+    r->rgba = px;
+    r->width = SCREEN_W;
+    r->height = SCREEN_H;
+    r->priority = e->bgs[n].priority;
+    r->bg_index = n;
+    r->enabled = 1;
+    e->n_rasters++;
+    return 0;
+}
+
 /*
  * Every BG with its mosaic bit set, resampled through the MOSAIC grid into
  * a raster that takes the BG's slot (the text or affine description it
@@ -1616,7 +1767,7 @@ static int alloc_engine(Engine *e)
         memset(e->obj_semi, 0, SCREEN_PX);
         memset(e->objwin, 0, SCREEN_PX);
     } else {
-        e->bgv = (u8 *)malloc(e->bg_size + BG_GUARD);
+        e->bgv = (u8 *)malloc(e->bg_size + BG_GUARD + BG_HELD);
         e->objv = (u8 *)malloc(e->obj_size);
         e->obj_index = (u8 *)calloc(SCREEN_PX, 1);
         e->obj_prio = (u8 *)calloc(SCREEN_PX, 1);
@@ -1639,6 +1790,11 @@ static int alloc_engine(Engine *e)
         memcpy(e->bgv + e->bg_size, e->bgv, BG_GUARD);
         gather(e->objv, hw->obj_page[en], e->obj_size / G2D_HW_PAGE_SIZE);
     }
+    /* (the shared window has the picture already) */
+    e->held_on = e->main && g_held_hook != NULL && g_held_hook(&e->held);
+    if (e->held_on && !(e->bufs != NULL && g_shared_main != NULL)) {
+        held_append(e->bgv, held_offset(e), &e->held);
+    }
 
     for (i = 0; i < 256u; i++) {
         e->bg_colors[i] = bgr555(bw_rd16(pal + i * 2u));
@@ -1648,6 +1804,9 @@ static int alloc_engine(Engine *e)
     e->bg_pal.count = 256;
     e->obj_pal.colors = e->obj_colors;
     e->obj_pal.count = 256;
+    if (e->held_on) {
+        held_colors(e);
+    }
     e->obj_pal_raw = pal + 0x200u;
     e->bg_pal_raw = pal;
 
@@ -1695,6 +1854,12 @@ static void build_windows(const Engine *e, G2dWindows *w)
     w->obj_mask = e->objwin;
     w->mask_width = SCREEN_W;
     w->mask_height = SCREEN_H;
+    if (e->held_on == 2) {
+        w->win0.layers = held_bits(w->win0.layers);
+        w->win1.layers = held_bits(w->win1.layers);
+        w->obj_layers = held_bits(w->obj_layers);
+        w->outside_layers = held_bits(w->outside_layers);
+    }
 }
 
 /* Main-engine BGs the 3D layer stands in for (g2d_hw_stand_in_main_bgs). */
@@ -1715,6 +1880,10 @@ static void build_blend(const Engine *e, G2dBlend *b)
     b->second = ((u32)cnt >> 8) & 0x3Fu;
     if (e->main && (b->second & g_stand_in_bgs) != 0u) {
         b->second |= 1u;                /* (BG0, the 3D) */
+    }
+    if (e->held_on == 2) {
+        b->first = held_bits(b->first);
+        b->second = held_bits(b->second) | 1u << HELD_BG;   /* (the 3D's own soft edges over it) */
     }
     b->eva = alpha & 0x1Fu;
     b->evb = ((u32)alpha >> 8) & 0x1Fu;
@@ -1891,7 +2060,7 @@ static void gpu_direct(Engine *e)
 static void gpu_fill(Engine *e, const G2dWindows *windows, const G2dBlend *blend)
 {
     G2dGpuFrame *f = &g_gpu_frames[e->exp_slot];
-    u32 i, need = e->bg_size + BG_GUARD;
+    u32 i, need = e->bg_size + BG_GUARD + (e->held_on == 2 ? BG_HELD : 0u);
     int main_on_top = (bw_rd16(e->hw->io + REG_POWCNT1) & 0x8000u) != 0;
 
     f->valid = 0;
@@ -1944,6 +2113,9 @@ static void gpu_fill(Engine *e, const G2dWindows *windows, const G2dBlend *blend
         t->map_ofs = screen_base(e, reg16(e, REG_BG0CNT + i * 2u));
         t->char_ofs = (u32)(l->ncgr->tile_data - e->bgv);
         t->bpp8 = l->ncgr->bytes_per_tile == 64u;
+        if (e->held_on == 2 && i == HELD_BG) {
+            t->map_ofs = held_offset(e) + G2D_HELD_TILES_SIZE;
+        }
     }
     for (i = 0; i < 2u; i++) {
         G2dGpuAffine *a = &f->affine[i];
@@ -2147,7 +2319,7 @@ static int compose_graphics(Engine *e, const u8 *rgba3d, u8 *rgba, u8 *out6)
         return 0;
     }
     if (alloc_engine(e) != 0 || build_bgs(e, e->main ? rgba3d : NULL) != 0
-        || apply_mosaic(e) != 0) {
+        || apply_held(e) != 0 || apply_mosaic(e) != 0) {
         return -1;
     }
     if ((e->dispcnt & 0x1000u) && !g_bg_only) {
@@ -2629,6 +2801,13 @@ static int render_scaled_impl(const G2dHwState *hw, u32 scale, int adaptive,
             if (sh != NULL) {
                 gather(sh->bgv, hw->bg_page[0], 0x80000u / G2D_HW_PAGE_SIZE);
                 memcpy(sh->bgv + 0x80000u, sh->bgv, BG_GUARD);
+                {
+                    G2dHeldBg held;
+
+                    if (g_held_hook != NULL && g_held_hook(&held)) {
+                        held_append(sh->bgv, 0x80000u + BG_GUARD, &held);
+                    }
+                }
                 gather(sh->objv, hw->obj_page[0], 0x40000u / G2D_HW_PAGE_SIZE);
                 g_shared_main = sh;
             }
