@@ -249,6 +249,18 @@ u32 bw_move_anim(u32 move)
     return 1;                               /* Pound's, not another effect */
 }
 
+int bw_move_anim_has(u32 move)
+{
+    u32 i;
+
+    for (i = 0; i < g_count; i++) {
+        if (g_lines[i].move == move) {
+            return 1;
+        }
+    }
+    return (move >= 1 && move <= BW_ANIM_LAST) || has_own_script(move);
+}
+
 u32 bw_move_anim_treated(u32 move)
 {
     u32 base, anim;

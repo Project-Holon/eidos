@@ -102,6 +102,8 @@ replay changes nothing.
 | 4 Dynamax | max HP ratio (4096ths), HP | scales the copy's max HP by the ratio, sets its HP and notes the ratio |
 | 5 Dynamax over | max HP, HP | sets the copy's and drops the ratio |
 | 6 background | the first file in `a/0/9/5` + 1 (0: none), the movement (a signed byte to the left, one up) | the view holds the picture, or none (no gimmick: a terrain's `background`, `docs/battle-handlers.md`). The scenery goes to black, the picture changes, the scenery comes back; at once with battle animations off |
+| 7 animation next | the move, 1 to keep the message on screen | holds the sprite and the HP box back until sub-op 8; empties the message window unless told to keep it |
+| 8 animation | the move (0: none), the size from its end on (4096ths, 0: no change) | plays it and shows the changes |
 
 The move screen offers a kind until the server's "started" arrives, so a
 gimmick a mod refused can be chosen again.
@@ -117,7 +119,8 @@ one:
 1. checks again that the gimmick is allowed (the AI or a link partner
    cannot force one the rules refuse),
 2. sends the event `battle.gimmick` (a mod can refuse it),
-3. runs the kind's start: battler changes, a message and an animation,
+3. runs the kind's start: battler changes, a message, and the animation
+   its table names ("The start animation"),
 4. marks the kind used for the trainer.
 
 The step is the same code on every machine of a link battle and in a
@@ -149,6 +152,37 @@ battle and the recordings stay in step:
   (`CalcTypeMatchMultiplier`). Each copy notes its Tera type (the server's
   at the step, a client's with sub-op 1) and takes it again when it comes
   back in (`ReloadAndResetEffects`).
+
+### The start animation
+
+A gimmick has no animation of its own: a Mega Evolution and a Gigantamax
+show the game's own change of form (the mosaic of Transform), a Z-Move its
+line, a Dynamax its HP box, a Terastallization nothing. A table's `anim`
+names a move whose script plays in place of that ("anim, anim_end and
+size" below).
+
+The server sends sub-op 7, then the changes as always, then sub-op 8, then
+the line. A client that can play the animation holds the picture back from
+7 on: its copies change, the sprite and the HP box do not. Sub-op 8 plays
+the script on the Pokemon as its own move's (a Substitute steps aside
+first), and the sprite and the HP box change where the script says so:
+
+- at **ShowNewForm** (80, `docs/game-tables.md`), a command of eidos's
+  own. The game's Transform (144) uses CopyDefenderLookToAttacker (66),
+  which takes the picture from the move's target. A gimmick has no target,
+  and the command would turn the user into its foe where the script plays as
+  a move, so it stays the game's.
+- at the script's end where it has no ShowNewForm.
+
+A tint the script has left on the Pokemon (TintPokemon) stays on the new
+sprite. (The game's change of sprite drops it: it loads the new palette
+plain.)
+
+Each client decides for itself. With battle animations off, with no script
+for the move (said once in the log) or in a turn it catches up on, it shows
+the gimmick as without `anim`. So partners in a link battle with other
+settings or files stay in step, and so does a recording: only the picture
+differs.
 
 ### Battler handlers
 
@@ -242,6 +276,35 @@ uses its gimmick on the first turn it can.
 eidos reads these tables and ships none (decided 2026-12-10). Each table
 is a mod file, `<mod>/eidos/tables/<name>.txt`. `#` starts a
 comment. Species and forms are `<species>` or `<species>.<form>`.
+
+### anim, anim_end and size
+
+    anim <move>             # mega.txt, z_moves.txt, max_moves.txt, tera.txt
+    anim_end <move>         # max_moves.txt
+    size <4096ths>          # max_moves.txt
+
+`anim` is the start animation of the table's gimmick, `anim_end` the one
+when a Dynamax ends after its turns. The value is a move with a script, as
+in `move_anims.txt`: a base-game move, or a script the mod ships at
+`a/0/6/6/<move>`. Without the line, eidos plays none ("The start
+animation"). The later line wins, also between mods.
+
+`size` is the size a Dynamaxed Pokemon has for as long as it lasts, 1 to
+16384 (4096 is its own size, 6144 one and a half times). Moves that scale
+the Pokemon scale it from there. Without it the Pokemon keeps its size.
+A start animation ends with `ScalePokemon 14 1 <size> <size> ...`, the same
+value, and there is no jump. An end animation starts at the held size, so
+it shrinks the Pokemon to `4096 * 4096 / size` (2731 for 6144). With no
+animation the Pokemon grows and shrinks in 16 frames, and with battle
+animations off at once.
+
+A line of the table can have its own, `anim=<move>`, which wins: a
+`mega.txt` line, a Z-Move's line, a Gigantamax line (also `anim_end=` and
+`size=`) and a `tera.txt` line.
+
+    anim 900
+    6.0 = form=1 item=641
+    6.0 = form=2 item=642 anim=901
 
 ### mega.txt
 

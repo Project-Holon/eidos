@@ -82,6 +82,7 @@ extern void bw_gimmick_keep_clear(int pokeId, const void *poke);
 
 extern int bw_gimmick_dyn(int pokeId, const void *poke, u32 *baseMax, u32 *mult, int *server);
 extern void bw_gimmick_dyn_clear(int pokeId, const void *poke);
+extern void bw_gimmick_size_leave(int pokeId, const void *poke);
 extern void bw_gimmick_dyn_turns_set(int pokeId, u32 turns);
 extern void bw_gimmick_gmax_set(int pokeId, int baseForm);
 extern int bw_gimmick_tera(int pokeId, const void *poke, u32 *type, u32 *orig1, u32 *orig2);
@@ -100,6 +101,7 @@ static void end_dynamax(struct BtlPokeParam *bpp)
     u32 base, mult, value = 0;
     int server, id = BTL_POKEPARAM_GetPokeId(bpp);
 
+    bw_gimmick_size_leave(id, bpp);     /* (shown at its own size when it comes back) */
     if (!bw_gimmick_dyn(id, bpp, &base, &mult, &server)) {
         return;
     }

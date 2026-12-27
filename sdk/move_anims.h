@@ -55,6 +55,11 @@ void bw_move_anims_load(void);
 /* The move whose animation script `move` plays (a member of a/0/6/6). */
 u32 bw_move_anim(u32 move);
 
+/* 1 when `move` has an animation of its own to play: a script of the game's or
+ * a mod's, or a move_anims.txt line (bw_move_anim answers Pound's for one
+ * that has none). */
+int bw_move_anim_has(u32 move);
+
 /* The game move whose special cases the animation of `move` gets (above),
  * or BW_ANIM_NO_MOVE. */
 u32 bw_move_anim_treated(u32 move);

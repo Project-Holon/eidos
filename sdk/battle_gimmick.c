@@ -54,7 +54,17 @@ typedef struct Line {
     u16 move;           /* the move it knows (mega.txt) or uses (z_moves.txt), 0 none */
     u16 zmove;          /* z_moves.txt: the Z-Move */
     u16 power;          /* z_moves.txt: the Z-Move's power, 0 from the later games' table */
+    u16 anim, anim_end; /* the start and end animations, 0 the kind's */
+    u16 size;           /* max_moves.txt: the size of the Pokemon, 4096ths, 0 the kind's */
 } Line;
+
+/* The kinds' own lines: `anim <move>`, and in max_moves.txt `anim_end <move>`
+ * and `size <4096ths>`; a later line (a later mod's) wins. */
+typedef struct Look {
+    u16 anim, anim_end, size;
+} Look;
+
+static Look g_look[BW_GIMMICK_TERA + 1];
 
 typedef struct Table {
     Line *rows;
@@ -75,7 +85,12 @@ static ItemLine *g_items;
 static u32 g_item_count, g_item_room;
 static int g_tera_on;           /* a mod has a tera.txt (empty or not) */
 
-enum { KEY_FORM = 1, KEY_ITEM = 2, KEY_MOVE = 4, KEY_ZMOVE = 8, KEY_POWER = 16, KEY_GMAX = 32, KEY_TYPE = 64 };
+enum {
+    KEY_FORM = 1, KEY_ITEM = 2, KEY_MOVE = 4, KEY_ZMOVE = 8, KEY_POWER = 16, KEY_GMAX = 32, KEY_TYPE = 64,
+    KEY_ANIM = 128, KEY_ANIM_END = 256, KEY_SIZE = 512
+};
+
+#define SIZE_LAST 16384u        /* four times its size */
 
 #define BY_GUARD 2
 #define BY_STATUS 3     /* z_moves.txt `status <move>`: move the move, target the effect, type the stat, power the stages */
@@ -109,7 +124,8 @@ static int parse_line(const char *line, int types, int allowed, Line *m, int *ha
     static const struct { const char *name; int key; u32 hi; } keys[] = {
         { "form", KEY_FORM, 255 }, { "item", KEY_ITEM, 0xFFFF }, { "move", KEY_MOVE, 0xFFFF },
         { "zmove", KEY_ZMOVE, 0xFFFF }, { "power", KEY_POWER, 999 }, { "gmax", KEY_GMAX, 255 },
-        { "type", KEY_TYPE, 255 },
+        { "type", KEY_TYPE, 255 }, { "anim", KEY_ANIM, 0x7FFF }, { "anim_end", KEY_ANIM_END, 0x7FFF },
+        { "size", KEY_SIZE, SIZE_LAST },
     };
     const char *p = skip_space(line);
     u32 v, k;
@@ -163,9 +179,10 @@ static int parse_line(const char *line, int types, int allowed, Line *m, int *ha
             }
         }
         if (k == sizeof keys / sizeof keys[0] || *p != '=') {
-            *why = (allowed & KEY_GMAX)    ? "the keys are move, gmax and type"
-                   : (allowed & KEY_ZMOVE) ? "the keys are item, move, zmove and power"
-                                           : "the keys are form, item and move";
+            *why = (allowed & KEY_GMAX)    ? "the keys are move, gmax, type, anim, anim_end and size"
+                   : (allowed & KEY_ZMOVE) ? "the keys are item, move, zmove, power and anim"
+                   : (allowed & KEY_FORM)  ? "the keys are form, item, move and anim"
+                                           : "the keys are type and anim";
             return -1;
         }
         p++;
@@ -181,6 +198,9 @@ static int parse_line(const char *line, int types, int allowed, Line *m, int *ha
         case KEY_ZMOVE: m->zmove = (u16)v; break;
         case KEY_GMAX:  m->gmax = (u16)v; break;
         case KEY_TYPE:  m->type = (u8)v; break;
+        case KEY_ANIM:  m->anim = (u16)v; break;
+        case KEY_ANIM_END: m->anim_end = (u16)v; break;
+        case KEY_SIZE:  m->size = (u16)v; break;
         default:        m->power = (u16)v; break;
         }
         p = skip_space(p);
@@ -192,7 +212,7 @@ static int parse_mega(const char *line, Line *m, const char **why)
 {
     int have;
 
-    if (parse_line(line, 0, KEY_FORM | KEY_ITEM | KEY_MOVE, m, &have, why) < 0) {
+    if (parse_line(line, 0, KEY_FORM | KEY_ITEM | KEY_MOVE | KEY_ANIM, m, &have, why) < 0) {
         return -1;
     }
     if (!(have & KEY_FORM)) {
@@ -262,7 +282,7 @@ static int parse_z(const char *line, Line *m, const char **why)
     if (strncmp(p, "status", 6) == 0 && (p[6] == ' ' || p[6] == '\t')) {
         return parse_z_status(p + 6, m, why);
     }
-    if (parse_line(line, 1, KEY_ITEM | KEY_MOVE | KEY_ZMOVE | KEY_POWER, m, &have, why) < 0) {
+    if (parse_line(line, 1, KEY_ITEM | KEY_MOVE | KEY_ZMOVE | KEY_POWER | KEY_ANIM, m, &have, why) < 0) {
         return -1;
     }
     if (!(have & KEY_ITEM) || !(have & KEY_ZMOVE) || m->item == 0 || m->zmove == 0) {
@@ -280,7 +300,7 @@ static int parse_tera(const char *line, Line *m, const char **why)
 {
     int have;
 
-    if (parse_line(line, 0, KEY_TYPE, m, &have, why) < 0) {
+    if (parse_line(line, 0, KEY_TYPE | KEY_ANIM, m, &have, why) < 0) {
         return -1;
     }
     if (!(have & KEY_TYPE)) {
@@ -294,7 +314,7 @@ static int parse_max(const char *line, Line *m, const char **why)
 {
     int have;
 
-    if (parse_line(line, 2, KEY_MOVE | KEY_GMAX | KEY_TYPE, m, &have, why) < 0) {
+    if (parse_line(line, 2, KEY_MOVE | KEY_GMAX | KEY_TYPE | KEY_ANIM | KEY_ANIM_END | KEY_SIZE, m, &have, why) < 0) {
         return -1;
     }
     if (!(have & KEY_MOVE) || m->move == 0) {
@@ -305,7 +325,7 @@ static int parse_max(const char *line, Line *m, const char **why)
         *why = "a species line gives gmax=<form> and type=<type>";
         return -1;
     }
-    if (m->by_type != 0 && (have & (KEY_GMAX | KEY_TYPE))) {
+    if (m->by_type != 0 && (have & (KEY_GMAX | KEY_TYPE | KEY_ANIM | KEY_ANIM_END | KEY_SIZE))) {
         *why = "a type or guard line takes move= alone";
         return -1;
     }
@@ -327,8 +347,42 @@ static void add_line(Table *t, const Line *m)
     t->rows[t->count++] = *m;
 }
 
-/* Reads the table file `name` of mod `root`; answers 1 when the mod has it. */
-static int load_table(const char *root, const char *name, Table *t,
+/* A kind's own line, `anim <move>`, `anim_end <move>` or `size <4096ths>`
+ * (the last two in max_moves.txt); 0 when the line is no such line. */
+static int parse_look(const char *p, u32 kind, const char **why)
+{
+    static const struct { const char *name; u32 hi; } words[3] = { { "anim", 0x7FFF }, { "anim_end", 0x7FFF },
+                                                                   { "size", SIZE_LAST } };
+    u16 *at[3];
+    u32 k, v;
+
+    at[0] = &g_look[kind].anim;
+    at[1] = &g_look[kind].anim_end;
+    at[2] = &g_look[kind].size;
+    for (k = 0; k < (kind == BW_GIMMICK_DYNAMAX ? 3u : 1u); k++) {
+        size_t n = strlen(words[k].name);
+
+        if (strncmp(p, words[k].name, n) == 0 && (p[n] == ' ' || p[n] == '\t')) {
+            p = skip_space(p + n);
+            if (read_number(&p, words[k].hi, &v) < 0 || v == 0) {
+                *why = k == 2 ? "size is the Pokemon's size in 4096ths, 1 to 16384" : "a move with a script follows";
+                return -1;
+            }
+            p = skip_space(p);
+            if (*p != '\0' && *p != '#' && *p != '\r' && *p != '\n') {
+                *why = "one value on the line";
+                return -1;
+            }
+            *at[k] = (u16)v;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Reads the table file `name` of mod `root`, of the gimmick `kind`; answers 1
+ * when the mod has it. */
+static int load_table(const char *root, const char *name, Table *t, u32 kind,
                       int (*parse)(const char *, Line *, const char **))
 {
     char path[1200], line[512];
@@ -345,12 +399,16 @@ static int load_table(const char *root, const char *name, Table *t,
     while (fgets(line, sizeof line, f) != NULL) {
         const char *p = skip_space(line), *why = NULL;
         Line m;
+        int look;
 
         n++;
         if (*p == '#' || *p == '\r' || *p == '\n' || *p == '\0') {
             continue;
         }
-        if (parse(line, &m, &why) < 0) {
+        if ((look = parse_look(p, kind, &why)) > 0) {
+            continue;
+        }
+        if (look < 0 || parse(line, &m, &why) < 0) {
             fprintf(stderr, "eidos: %s:%d: %s; the line is left out\n", path, n, why);
             continue;
         }
@@ -840,19 +898,21 @@ void bw_gimmick_load(void)
     g_zs.count = 0;
     g_maxes.count = 0;
     g_teras.count = 0;
+    memset(g_look, 0, sizeof g_look);
     g_tera_on = 0;
     g_item_count = 0;
     for (m = 0; m < bw_mod_count(); m++) {
         load_items(bw_mod_root_at(m));
-        (void)load_table(bw_mod_root_at(m), "mega.txt", &g_megas, parse_mega);
-        (void)load_table(bw_mod_root_at(m), "z_moves.txt", &g_zs, parse_z);
-        (void)load_table(bw_mod_root_at(m), "max_moves.txt", &g_maxes, parse_max);
-        g_tera_on |= load_table(bw_mod_root_at(m), "tera.txt", &g_teras, parse_tera);
+        (void)load_table(bw_mod_root_at(m), "mega.txt", &g_megas, BW_GIMMICK_MEGA, parse_mega);
+        (void)load_table(bw_mod_root_at(m), "z_moves.txt", &g_zs, BW_GIMMICK_Z, parse_z);
+        (void)load_table(bw_mod_root_at(m), "max_moves.txt", &g_maxes, BW_GIMMICK_DYNAMAX, parse_max);
+        g_tera_on |= load_table(bw_mod_root_at(m), "tera.txt", &g_teras, BW_GIMMICK_TERA, parse_tera);
     }
     add_battle_lines();
 }
 
-int bw_gimmick_mega_form(u32 species, u32 form, u32 item, const u16 *moves, u32 count)
+/* The mega.txt line of a Pokemon, or NULL. */
+static const Line *mega_line(u32 species, u32 form, u32 item, const u16 *moves, u32 count)
 {
     u32 i, k;
 
@@ -863,17 +923,31 @@ int bw_gimmick_mega_form(u32 species, u32 form, u32 item, const u16 *moves, u32 
             continue;
         }
         if (m->item != 0 && m->item == item) {
-            return m->target;
+            return m;
         }
         if (m->move != 0) {
             for (k = 0; k < count; k++) {
                 if (moves[k] == m->move) {
-                    return m->target;
+                    return m;
                 }
             }
         }
     }
-    return -1;
+    return NULL;
+}
+
+int bw_gimmick_mega_form(u32 species, u32 form, u32 item, const u16 *moves, u32 count)
+{
+    const Line *m = mega_line(species, form, item, moves, count);
+
+    return m != NULL ? m->target : -1;
+}
+
+u32 bw_gimmick_mega_anim(u32 species, u32 form, u32 item, const u16 *moves, u32 count)
+{
+    const Line *m = mega_line(species, form, item, moves, count);
+
+    return m != NULL && m->anim != 0 ? m->anim : g_look[BW_GIMMICK_MEGA].anim;
 }
 
 int bw_gimmick_is_battle_form(u32 species, u32 form)
@@ -888,18 +962,13 @@ int bw_gimmick_is_battle_form(u32 species, u32 form)
     return 0;
 }
 
-u32 bw_gimmick_z_for(u32 species, u32 form, u32 item, u32 move, u32 type, int damaging, u32 *power)
+/* The z_moves.txt line of a Pokemon's move, or NULL: a species line first,
+ * then a type line (a type line takes damaging moves only). */
+static const Line *z_line(u32 species, u32 form, u32 item, u32 move, u32 type, int damaging)
 {
     u32 i, pass;
 
-    if (power != NULL) {
-        *power = 0;
-    }
-    if (item == 0 || move == 0) {
-        return 0;
-    }
-    /* a species line first, then a type line (a type line takes damaging moves only) */
-    for (pass = 0; pass < 2; pass++) {
+    for (pass = 0; pass < 2 && item != 0 && move != 0; pass++) {
         for (i = 0; i < g_zs.count; i++) {
             const Line *z = &g_zs.rows[i];
 
@@ -908,18 +977,38 @@ u32 bw_gimmick_z_for(u32 species, u32 form, u32 item, u32 move, u32 type, int da
             }
             if (pass == 0 && !z->by_type && z->species == species && (z->form == ANY_FORM || z->form == form) &&
                 z->move == move) {
-                if (power != NULL) {
-                    *power = z->power;
-                }
-                return z->zmove;
+                return z;
             }
             if (pass == 1 && z->by_type == 1 && damaging && z->type == type) {
-                if (power != NULL) {
-                    *power = z->power;
-                }
-                return z->zmove;
+                return z;
             }
         }
+    }
+    return NULL;
+}
+
+u32 bw_gimmick_z_anim_for(u32 species, u32 form, u32 item, u32 move, u32 type, int damaging)
+{
+    const Line *z = z_line(species, form, item, move, type, damaging);
+
+    return z != NULL && z->anim != 0 ? z->anim : g_look[BW_GIMMICK_Z].anim;
+}
+
+u32 bw_gimmick_z_for(u32 species, u32 form, u32 item, u32 move, u32 type, int damaging, u32 *power)
+{
+    const Line *z = z_line(species, form, item, move, type, damaging);
+
+    if (power != NULL) {
+        *power = 0;
+    }
+    if (item == 0 || move == 0) {
+        return 0;
+    }
+    if (z != NULL) {
+        if (power != NULL) {
+            *power = z->power;
+        }
+        return z->zmove;
     }
     /* a status move with its type's Z-Crystal: the move itself, with its Z-Power effect */
     if (!damaging && bw_gimmick_z_status(item, type)) {
@@ -1238,18 +1327,48 @@ int bw_gimmick_tera_on(void)
     return g_tera_on;
 }
 
-u32 bw_gimmick_tera_type(u32 species, u32 form, u32 firstType)
+/* The line of a species (and form) in tera.txt, or a species line of max_moves.txt, or NULL. */
+static const Line *species_line(const Table *t, u32 species, u32 form)
 {
     u32 i;
 
-    for (i = 0; i < g_teras.count; i++) {
-        const Line *t = &g_teras.rows[i];
+    for (i = 0; i < t->count; i++) {
+        const Line *x = &t->rows[i];
 
-        if (t->species == species && (t->form == ANY_FORM || t->form == form)) {
-            return t->type;
+        if (x->by_type == 0 && x->species == species && (x->form == ANY_FORM || x->form == form)) {
+            return x;
         }
     }
-    return firstType;
+    return NULL;
+}
+
+u32 bw_gimmick_tera_type(u32 species, u32 form, u32 firstType)
+{
+    const Line *t = species_line(&g_teras, species, form);
+
+    return t != NULL ? t->type : firstType;
+}
+
+u32 bw_gimmick_tera_anim(u32 species, u32 form)
+{
+    const Line *t = species_line(&g_teras, species, form);
+
+    return t != NULL && t->anim != 0 ? t->anim : g_look[BW_GIMMICK_TERA].anim;
+}
+
+u32 bw_gimmick_max_look(u32 species, u32 form, int gmax, int which)
+{
+    const Line *x = gmax ? species_line(&g_maxes, species, form) : NULL;
+    const Look *kind = &g_look[BW_GIMMICK_DYNAMAX];
+
+    switch (which) {
+    case BW_GIMMICK_LOOK_ANIM:
+        return x != NULL && x->anim != 0 ? x->anim : kind->anim;
+    case BW_GIMMICK_LOOK_ANIM_END:
+        return x != NULL && x->anim_end != 0 ? x->anim_end : kind->anim_end;
+    default:
+        return x != NULL && x->size != 0 ? x->size : kind->size;
+    }
 }
 
 int bw_gimmick_dynamax_on(void)
@@ -1266,16 +1385,9 @@ int bw_gimmick_dynamax_on(void)
 
 u32 bw_gimmick_gmax_form(u32 species, u32 form)
 {
-    u32 i;
+    const Line *x = species_line(&g_maxes, species, form);
 
-    for (i = 0; i < g_maxes.count; i++) {
-        const Line *x = &g_maxes.rows[i];
-
-        if (x->by_type == 0 && x->species == species && (x->form == ANY_FORM || x->form == form)) {
-            return x->gmax;
-        }
-    }
-    return 0;
+    return x != NULL ? x->gmax : 0;
 }
 
 u32 bw_gimmick_max_for(u32 species, u32 form, int gmax, u32 type, int damaging)
@@ -1379,6 +1491,7 @@ typedef struct ZTurn {
     u16 power;
     u8  pending;
     u8  active;
+    u16 anim;           /* its start animation, 0 none */
 } ZTurn;
 
 static ZTurn g_z[BW_GIMMICK_POKES];
@@ -1399,6 +1512,16 @@ typedef struct Tera {
     const void *poke;
     u8 type, orig1, orig2;
 } Tera;
+
+/* The size a client's copy is shown at (4096ths, 0 its own), bw_gimmick_size_set. */
+typedef struct Size {
+    const void *poke;
+    u32 size;
+} Size;
+
+static Size g_size[BW_GIMMICK_POKES];
+static void *g_size_main, *g_size_side; /* bw_gimmick_size_battle_set */
+static int (*g_change)(void);           /* bw_gimmick_change_set */
 
 static Tera g_tera[BW_GIMMICK_POKES][KEEP_COPIES];
 
@@ -1429,6 +1552,9 @@ void bw_gimmick_battle_reset(void)
     memset(g_z, 0, sizeof g_z);
     memset(g_dyn, 0, sizeof g_dyn);
     memset(g_dyn_turns, 0, sizeof g_dyn_turns);
+    memset(g_size, 0, sizeof g_size);
+    g_size_main = g_size_side = NULL;
+    g_change = NULL;
     memset(g_tera, 0, sizeof g_tera);
     memset(g_gmax_base, 0, sizeof g_gmax_base);
     g_flow = NULL;
@@ -1640,6 +1766,94 @@ int bw_gimmick_swap_quiet(int pokeId, u32 move, int done)
         g_quiet[pokeId] = 0;
     }
     return 1;
+}
+
+void bw_gimmick_size_set(int pokeId, const void *poke, u32 size)
+{
+    if (pokeId >= 0 && pokeId < BW_GIMMICK_POKES) {
+        g_size[pokeId].poke = poke;
+        g_size[pokeId].size = size == 4096u ? 0 : size;
+    }
+}
+
+u32 bw_gimmick_size(int pokeId, const void *poke)
+{
+    if (pokeId < 0 || pokeId >= BW_GIMMICK_POKES || g_size[pokeId].size == 0 || g_size[pokeId].poke != poke) {
+        return 4096u;
+    }
+    return g_size[pokeId].size;
+}
+
+void bw_gimmick_size_battle_set(void *main, void *side)
+{
+    g_size_main = main;
+    g_size_side = side;
+}
+
+int bw_gimmick_size_battle(void **main, void **side)
+{
+    int i;
+
+    for (i = 0; i < BW_GIMMICK_POKES; i++) {
+        if (g_size[i].size != 0) {
+            *main = g_size_main;
+            *side = g_size_side;
+            return g_size_main != NULL;
+        }
+    }
+    return 0;
+}
+
+void bw_gimmick_size_reset(void)
+{
+    memset(g_size, 0, sizeof g_size);
+    g_size_main = g_size_side = NULL;
+    g_change = NULL;
+}
+
+void bw_gimmick_size_leave(int pokeId, const void *poke)
+{
+    if (pokeId >= 0 && pokeId < BW_GIMMICK_POKES && g_size[pokeId].poke == poke) {
+        g_size[pokeId].size = 0;
+    }
+}
+
+void bw_gimmick_change_set(int (*change)(void))
+{
+    g_change = change;
+}
+
+void bw_gimmick_change_now(void)
+{
+    int (*change)(void) = g_change;
+
+    g_change = NULL;                    /* (once an animation) */
+    if (change != NULL) {
+        (void)change();
+    }
+}
+
+void bw_gimmick_anim_missing(u32 move)
+{
+    static u32 said;
+
+    if (said != move) {
+        said = move;
+        fprintf(stderr, "eidos: gimmick animation: move %u has no script (a/0/6/6/%u); the gimmick shows as without one\n",
+                (unsigned)move, (unsigned)move);
+    }
+}
+
+void bw_gimmick_z_anim_set(int pokeId, u32 anim)
+{
+    if (pokeId >= 0 && pokeId < BW_GIMMICK_POKES) {
+        g_z[pokeId].anim = (u16)anim;
+    }
+}
+
+u32 bw_gimmick_z_anim(int pokeId)
+{
+    return pokeId >= 0 && pokeId < BW_GIMMICK_POKES ? g_z[pokeId].anim : 0;
 }
 
 void bw_gimmick_z_set(int pokeId, u32 zmove, u32 power)

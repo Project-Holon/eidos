@@ -25,27 +25,60 @@
  *     sdk/battle_held_bg.h), with the movement in `b`.  The scenery goes to
  *     black, the picture changes and the scenery comes back; with battle
  *     animations off it changes at once.  A client with no view does nothing.
+ *   7 an animation is coming: the start (or end) animation of the
+ *     Pokemon's gimmick, the one the move `a` plays.  What the commands up
+ *     to sub-op 8 change is not shown yet: the copy takes the form of the
+ *     game's form change command and the HP of sub-ops 4 and 5, the sprite
+ *     and the HP box stay.  The message before it goes, unless `b` is 1.
+ *   8 play it: the move's animation on the Pokemon, as in its own move.  The
+ *     sprite and the HP box change where the script says so (its command 80,
+ *     ShowNewForm), else at its end.  From then on the Pokemon is shown at
+ *     `b` 4096ths of its size (0: no change).  `a` 0 plays nothing.
+ *     A client that cannot play it (battle animations off, the script is not
+ *     there, no view, a turn caught up on) shows the changes of 7 as the
+ *     game does, each at its own command.
  *
  * Every other command runs as the game's.
  *
  * symbols:
  *   BTL_CLIENT_IsRemoteStepActive 0x021CD9E0  thumb  ov093
  *   BTL_MAIN_CheckSceneOff        0x021B8590  thumb  ov093
+ *   BTL_MAIN_GetTrainerSlotOfPoke 0x021B8D8C  thumb  ov093
+ *   BTL_POKEPARAM_ChangeForm      0x021D66D8  thumb  ov093
+ *   BTL_POKEPARAM_GetMon          0x021D5844  thumb  ov093
+ *   BTLV_CORE_StartSceneEffect    0x021EA0A0  thumb  ov093
+ *   BTLV_CORE_WaitSceneEffect     0x021EA0E4  thumb  ov093
+ *   BTLV_EFFECT_GetMcss           0x021F8694  thumb  ov094
  *   BTLV_EFFECT_IsStageFieldBusy  0x021F8324  thumb  ov094
+ *   BTLV_EFFECT_ResetPokeSprite   0x021F7E38  thumb  ov094
  *   BTLV_EFFECT_SetStageFieldTint 0x021F8298  thumb  ov094
+ *   BTLV_MCSS_ApplySlotScale      0x022006B4  thumb  ov094
+ *   BTLV_MCSS_FindSpriteIndex     0x022019F4  thumb  ov094
+ *   BTLV_MCSS_StartShadowScaleTween 0x021FF5B0 thumb  ov094
+ *   MCSS_GetScale                 0x02015C94  thumb
+ *   MCSS_GetShadowScale           0x02015CC4  thumb
+ *   MCSS_SetShadowScale           0x02015CDC  thumb
  *   gServerCommandHandlers  0x021F00DC  data  a4
+ *   BTLV_CORE_PrintMessageNow     0x021EA758  thumb  ov093
+ *   PALANM_BlendColors            0x02021F64  thumb
+ *   STRBUF_Create                 0x020457B0  arm
+ *   STRBUF_Delete                 0x02045808  arm
+ *   TCBL_GetOwnedWork             0x02030EE8  arm
  */
 
 typedef unsigned char u8;
+typedef signed char s8;
 typedef unsigned short u16;
 typedef unsigned int u32;
 typedef int s32;
+typedef long long s64;
 
 typedef struct BtlClient BtlClient;
 struct BtlMain;
 struct BtlSide;
 struct BtlServer;
 struct BtlPokeParam;
+struct McssWork;
 
 typedef int (*BtlClientSeqFn)(BtlClient *, int *, int *);
 
@@ -90,6 +123,12 @@ typedef struct {
 #define GIMMICK_DYN_START   4
 #define GIMMICK_DYN_END     5
 #define GIMMICK_BACKGROUND  6           /* sdk/battle_gimmick.h BW_GIMMICK_BACKGROUND */
+#define GIMMICK_ANIM_ARM    7           /* BW_GIMMICK_ANIM_ARM */
+#define GIMMICK_ANIM_PLAY   8           /* BW_GIMMICK_ANIM_PLAY */
+#define CMD_FORM_CHANGED    0x4F        /* the game's form change command: Pokemon, form */
+#define VIEW_POS_NONE       0xFFu
+#define SLOT_NONE           6u          /* BTLV_CORE_StartSceneEffect: no target */
+#define TARGET_USER         7u          /* ... and the target kind of a move on its user (BTL_CALC_GetCurseTargetKind) */
 
 /* BtlPokeParam: max HP +0x0E, HP +0x10 */
 #define BPP_MAX_HP(pp)      (*(u16 *)((u8 *)(pp) + 0x0E))
@@ -173,6 +212,237 @@ static int step_background(BtlClient *client, int *state, int *args)
     return !BTLV_EFFECT_IsStageFieldBusy(TINT_BOTH);
 }
 
+/* ------------------------------------------------------------------ */
+/* A gimmick's animation (sub-ops 7 and 8)                              */
+/* ------------------------------------------------------------------ */
+
+extern int bw_move_anim_has(u32 move);                                  /* sdk/move_anims.c */
+extern void bw_gimmick_change_set(int (*change)(void));                 /* sdk/battle_gimmick.c */
+extern void bw_gimmick_change_now(void);
+extern void bw_gimmick_size_set(int pokeId, const void *poke, u32 size);
+extern void bw_gimmick_size_battle_set(void *main, void *side);
+extern u8 BTL_MAIN_GetTrainerSlotOfPoke(struct BtlMain *main, struct BtlSide *side, u8 pokeId);
+extern void BTL_POKEPARAM_ChangeForm(struct BtlPokeParam *poke, u32 form);
+extern void *BTL_POKEPARAM_GetMon(struct BtlPokeParam *poke);
+extern void BTLV_CORE_StartSceneEffect(void *view, u32 slotFrom, u32 slotTo, u32 sceneId, u32 argA, u32 argB, u8 flags);
+extern int BTLV_CORE_WaitSceneEffect(void *view);
+extern void bw_gimmick_anim_missing(u32 move);
+struct Strbuf;
+extern struct Strbuf *STRBUF_Create(u32 capacity, u32 heapId);
+extern void STRBUF_Delete(struct Strbuf *str);
+extern void BTLV_CORE_PrintMessageNow(void *view, struct Strbuf *str);
+
+/* src/game/ov094/btlv_mcss_shared_types.h: the members used here at the DS's
+ * offsets (pointers are four bytes in every build that runs the overlays) */
+typedef struct BtlvMcssVec { int x, y, z; } BtlvMcssVec;
+typedef struct BtlvMcssSprite { struct McssWork *mcss; u32 rest[22]; } BtlvMcssSprite;
+typedef struct BtlvMcssWork {
+    void *taskOwner;
+    void *mcss;
+    BtlvMcssSprite sprites[14];
+    struct { unsigned int triple : 1, rotation : 1, rotating : 1, reserved3 : 29; } flags;
+} BtlvMcssWork;
+_Static_assert(sizeof(BtlvMcssSprite) == 0x5C && __builtin_offsetof(BtlvMcssWork, flags) == 0x510, "the DS's layout");
+
+/* src/game/arm9/mcss.c McssWork: the palette fade */
+#define MCSS_FADE_LEVEL(m)  (*(s8 *)((u8 *)(m) + 0x134))
+#define MCSS_FADE_COLOR(m)  (*(u32 *)((u8 *)(m) + 0x13C))
+/* ... its colours as loaded, and the task that sends its new files to the
+ * video memory (McssTransTask: the colours it sends are a copy of its own) */
+#define MCSS_COLOURS(m)     (*(u16 **)((u8 *)(m) + 0x0D4))
+#define MCSS_LOAD_TASK(m)   (*(void **)(m))
+typedef struct McssPlttData { u32 fmt, extended, byteSize; u16 *data; } McssPlttData;
+typedef struct McssTransTask { void *texData; McssPlttData *plttData; } McssTransTask;
+
+#define OWN_SIZE            4096
+#define TWEEN_ABSOLUTE      1       /* BTLV_MCSS_TWEEN_ABSOLUTE */
+
+extern void *BTLV_EFFECT_GetMcss(void);
+extern void BTLV_EFFECT_ResetPokeSprite(void *mon, int pos);
+extern void BTLV_MCSS_ApplySlotScale(BtlvMcssWork *work, int pos);
+extern int BTLV_MCSS_FindSpriteIndex(BtlvMcssWork *work, int pos);
+extern void BTLV_MCSS_StartShadowScaleTween(BtlvMcssWork *work, int pos, int kind, BtlvMcssVec *target, int frames,
+                                            int waitFrames, int repeat);
+extern void MCSS_GetScale(struct McssWork *work, u32 *vec);
+extern void MCSS_GetShadowScale(struct McssWork *work, u32 *vec);
+extern void MCSS_SetShadowScale(struct McssWork *work, u32 *vec);
+extern void *TCBL_GetOwnedWork(void *task);
+extern void PALANM_BlendColors(u16 *src, u16 *dst, u32 count, int weight, u16 color);
+
+/* The Pokemon at a place takes its held size: at once, or in `frames` ticks
+ * from the size it is seen at. */
+static void apply_size(int pos, int frames)
+{
+    BtlvMcssWork *work = (BtlvMcssWork *)BTLV_EFFECT_GetMcss();
+    int i = BTLV_MCSS_FindSpriteIndex(work, pos);
+    BtlvMcssVec was, now, rel, rest = { OWN_SIZE, OWN_SIZE, OWN_SIZE };
+
+    if (i < 0) {
+        return;                             /* (the place's scale is asked for when its sprite comes) */
+    }
+    MCSS_GetScale(work->sprites[i].mcss, (u32 *)&was);
+    MCSS_GetShadowScale(work->sprites[i].mcss, (u32 *)&rel);
+    BTLV_MCSS_ApplySlotScale(work, pos);
+    MCSS_GetScale(work->sprites[i].mcss, (u32 *)&now);
+    if (frames > 0 && now.x != 0 && now.y != 0) {
+        /* seen as large as before, then to its own rest value */
+        rel.x = (int)((s64)was.x * rel.x / now.x);
+        rel.y = (int)((s64)was.y * rel.y / now.y);
+        rel.z = OWN_SIZE;
+        MCSS_SetShadowScale(work->sprites[i].mcss, (u32 *)&rel);
+    }
+    /* (the tween also ends one that still runs; with no frames it sets the value) */
+    BTLV_MCSS_StartShadowScaleTween(work, pos, frames > 0 ? TWEEN_ABSOLUTE : 0, &rest, frames, 0, 0);
+    if (frames <= 0) {
+        MCSS_SetShadowScale(work->sprites[i].mcss, (u32 *)&rest);
+    }
+}
+
+/* The sprite becomes the one of `mon` as it is now.  A tint an effect script
+ * has put on it (TintPokemon) stays: the game loads the new colours plain, so
+ * they get the tint before they are sent. */
+static void show_mon(void *mon, int pos)
+{
+    BtlvMcssWork *work = (BtlvMcssWork *)BTLV_EFFECT_GetMcss();
+    int i = BTLV_MCSS_FindSpriteIndex(work, pos);
+    struct McssWork *m;
+
+    if (i < 0) {
+        return;
+    }
+    m = work->sprites[i].mcss;
+    BTLV_EFFECT_ResetPokeSprite(mon, pos);
+    if (MCSS_FADE_LEVEL(m) != 0 && MCSS_LOAD_TASK(m) != 0) {
+        McssPlttData *sent = ((McssTransTask *)TCBL_GetOwnedWork(MCSS_LOAD_TASK(m)))->plttData;
+
+        PALANM_BlendColors(MCSS_COLOURS(m), sent->data, sent->byteSize / 2, MCSS_FADE_LEVEL(m), (u16)MCSS_FADE_COLOR(m));
+    }
+}
+
+/* The animation sub-op 7 announced, until sub-op 8 has played it. */
+static struct {
+    struct BtlMain *main;
+    struct BtlSide *side;
+    int pokeId;         /* its Pokemon + 1, 0 none */
+    int form, box;      /* the sprite, the HP box change with it */
+} s_anim;
+
+static void refresh_box(struct BtlMain *main, struct BtlSide *side, u32 pokeId)
+{
+    struct BtlPokeParam *pp = BTL_SIDE_GetPokeByIdThunk(side, (int)pokeId);
+    u32 slot = BTL_MAIN_GetViewPosOfPoke(main, side, pokeId);
+
+    if (pp != 0 && slot != VIEW_POS_NONE && BTLV_EFFECT_GaugeIsSlotOccupied((int)slot)) {
+        BTLV_EFFECT_GaugeInitSlotFromBattlePoke(main, pp, slot);
+    }
+}
+
+/* What the animation changes, at its script's command or its end. */
+static int show_change(void)
+{
+    u32 pokeId = (u32)s_anim.pokeId - 1u;
+    struct BtlPokeParam *pp = BTL_SIDE_GetPokeByIdThunk(s_anim.side, (int)pokeId);
+    u32 pos = BTL_MAIN_GetViewPosOfPoke(s_anim.main, s_anim.side, pokeId);
+
+    if (s_anim.form && pp != 0 && pos != VIEW_POS_NONE) {
+        show_mon(BTL_POKEPARAM_GetMon(pp), (int)pos);
+    }
+    if (s_anim.box) {
+        refresh_box(s_anim.main, s_anim.side, pokeId);
+    }
+    s_anim.form = s_anim.box = 0;
+    return 1;
+}
+
+#define HEAP_BATTLE 0x12u       /* the heap btl_main.c makes its names in */
+
+/* The message window is empty: "What will X do?" would stand there for the
+ * whole animation. */
+static void clear_message(void *view)
+{
+    struct Strbuf *none = STRBUF_Create(2, HEAP_BATTLE);
+
+    BTLV_CORE_PrintMessageNow(view, none);
+    STRBUF_Delete(none);
+}
+
+/* Sub-op 7. */
+static void arm_anim(u8 *cl, const int *args)
+{
+    u32 pokeId = (u32)args[1];
+
+    s_anim.pokeId = s_anim.form = s_anim.box = 0;
+    if (CL_VIEW(cl) == 0 || BTL_CLIENT_IsRemoteStepActive((BtlClient *)cl) != 0 ||
+        BTL_MAIN_CheckSceneOff(CL_MAIN(cl)) == 0 ||
+        BTL_MAIN_GetViewPosOfPoke(CL_MAIN(cl), CL_SIDE(cl), pokeId) == VIEW_POS_NONE) {
+        return;
+    }
+    if (!bw_move_anim_has((u32)args[2])) {
+        bw_gimmick_anim_missing((u32)args[2]);
+        return;
+    }
+    s_anim.main = CL_MAIN(cl);
+    s_anim.side = CL_SIDE(cl);
+    s_anim.pokeId = (int)pokeId + 1;
+    if (args[3] == 0) {
+        clear_message(CL_VIEW(cl));
+    }
+}
+
+/* Whether the change of this Pokemon waits for its animation. */
+static int anim_waits(u32 pokeId)
+{
+    return s_anim.pokeId != 0 && (u32)s_anim.pokeId == pokeId + 1u;
+}
+
+/* The Pokemon is shown at the size of sub-op 8 from now on, in `frames` ticks. */
+static void hold_size(u8 *cl, const int *args, int frames)
+{
+    u32 pokeId = (u32)args[1], pos;
+    struct BtlPokeParam *pp = BTL_SIDE_GetPokeByIdThunk(CL_SIDE(cl), (int)pokeId);
+
+    if (args[3] == 0 || pp == 0) {
+        return;
+    }
+    bw_gimmick_size_set((int)pokeId, pp, (u32)args[3]);
+    bw_gimmick_size_battle_set(CL_MAIN(cl), CL_SIDE(cl));
+    pos = BTL_MAIN_GetViewPosOfPoke(CL_MAIN(cl), CL_SIDE(cl), pokeId);
+    if (CL_VIEW(cl) != 0 && pos != VIEW_POS_NONE) {
+        apply_size((int)pos, frames);
+    }
+}
+
+#define SIZE_FRAMES 16      /* a size with no animation grows in as many ticks as the game's own scales (a/0/6/7 33) */
+
+/* Sub-op 8, as a sequence of the client's: 1 when it is over. */
+static int step_anim(BtlClient *client, int *state, int *args)
+{
+    u8 *cl = (u8 *)client;
+    u32 pokeId = (u32)args[1];
+    u32 slot;
+
+    if (*state == 0) {
+        if (!anim_waits(pokeId) || args[2] == 0) {
+            s_anim.pokeId = 0;
+            hold_size(cl, args, BTL_CLIENT_IsRemoteStepActive(client) != 0 || BTL_MAIN_CheckSceneOff(CL_MAIN(cl)) == 0
+                                    ? 0 : SIZE_FRAMES);
+            return 1;
+        }
+        slot = BTL_MAIN_GetTrainerSlotOfPoke(CL_MAIN(cl), CL_SIDE(cl), (u8)pokeId);
+        bw_gimmick_change_set(show_change);
+        BTLV_CORE_StartSceneEffect(CL_VIEW(cl), slot, SLOT_NONE, (u32)args[2], TARGET_USER, 0, 0);
+        *state = 1;
+        return 0;
+    }
+    if (!BTLV_CORE_WaitSceneEffect(CL_VIEW(cl))) {
+        return 0;
+    }
+    bw_gimmick_change_now();            /* (a script that never came to its end) */
+    s_anim.pokeId = 0;
+    hold_size(cl, args, 0);
+    return 1;
+}
+
 /* The gimmick command on this client's copies. */
 static void run_gimmick_cmd(u8 *cl, const int *args)
 {
@@ -212,15 +482,18 @@ static void run_gimmick_cmd(u8 *cl, const int *args)
             BPP_HP(pp) = (u16)(b < a ? b : a);
         }
         break;
+    case GIMMICK_ANIM_ARM:
+        arm_anim(cl, args);
+        break;
     default:
         break;
     }
-    if ((sub == GIMMICK_DYN_START || sub == GIMMICK_DYN_END) && pp != 0) {
+    if (sub == GIMMICK_DYN_START || sub == GIMMICK_DYN_END) {
         /* the HP box shows the new max HP: set up again from the copy */
-        u32 slot = BTL_MAIN_GetViewPosOfPoke(CL_MAIN(cl), CL_SIDE(cl), pokeId);
-
-        if (slot != 0xFFu && BTLV_EFFECT_GaugeIsSlotOccupied((int)slot)) {
-            BTLV_EFFECT_GaugeInitSlotFromBattlePoke(CL_MAIN(cl), pp, slot);
+        if (anim_waits(pokeId)) {
+            s_anim.box = 1;
+        } else {
+            refresh_box(CL_MAIN(cl), CL_SIDE(cl), pokeId);
         }
     }
 }
@@ -277,6 +550,23 @@ again:
             CL_SEQ_FN(cl) = step_background;
             CL_SEQ_STATE(cl) = 0;
             *state = 3;
+            goto again;
+        }
+        if (commandCode == GIMMICK_CMD && CL_SEQ_ARGS(cl)[0] == GIMMICK_ANIM_PLAY) {
+            CL_SEQ_FN(cl) = step_anim;
+            CL_SEQ_STATE(cl) = 0;
+            *state = 3;
+            goto again;
+        }
+        if (commandCode == CMD_FORM_CHANGED && anim_waits((u32)CL_SEQ_ARGS(cl)[0])) {
+            /* the game's, less its own change of the sprite (BTL_CLIENT_CmdChangeForm) */
+            struct BtlPokeParam *pp = BTL_SIDE_GetPokeByIdThunk(CL_SIDE(cl), CL_SEQ_ARGS(cl)[0]);
+
+            if (pp != 0) {
+                BTL_POKEPARAM_ChangeForm(pp, (u8)CL_SEQ_ARGS(cl)[1]);
+                s_anim.form = 1;
+            }
+            *state = 1;
             goto again;
         }
         if (commandCode == GIMMICK_CMD) {

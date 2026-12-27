@@ -383,9 +383,25 @@ int BTLV_EFFVM_CmdPlaySoundByName(struct ScriptVm *vm, void *work);
 extern void bw_anim_effvm_flags(const u32 *flags);
 
 #define GAME_CMDS 78u
-#define PORT_CMDS 2u                /* PlaySoundByName (78), ParticleColor (79) */
+#define PORT_CMDS 3u                /* PlaySoundByName (78), ParticleColor (79), ShowNewForm (80) */
 
 int BTLV_EFFVM_CmdParticleColor(struct ScriptVm *vm, void *work);
+
+/*
+ * 80 ShowNewForm, no arguments: in a gimmick's animation the Pokemon takes
+ * its new look here (sprite and HP box, sdk/battle_gimmick.h
+ * bw_gimmick_change_now); the script's end does it where the command did
+ * not run.  In any other animation it does nothing.
+ */
+extern void bw_gimmick_change_now(void);
+extern void bw_gimmick_size_reset(void);
+
+static int CmdShowNewForm(struct ScriptVm *vm, void *work)
+{
+    (void)vm;
+    bw_gimmick_change_now();
+    return W_RESULT(work);
+}
 
 static ScriptCmdFn s_cmds[GAME_CMDS + PORT_CMDS];
 static ScriptCmdFn s_game[GAME_CMDS];   /* the game's own, for the wrappers below */
@@ -435,11 +451,13 @@ struct ScriptVm *BTLV_EFFVM_Create(void *owner, u32 heapId)
         }
         s_cmds[GAME_CMDS + 0] = BTLV_EFFVM_CmdPlaySoundByName;
         s_cmds[GAME_CMDS + 1] = BTLV_EFFVM_CmdParticleColor;
+        s_cmds[GAME_CMDS + 2] = CmdShowNewForm;
         s_params.stackCap = d_02209DCC.stackCap;
         s_params.ringCap = d_02209DCC.ringCap;
         s_params.cmds = s_cmds;
         s_params.cmdCount = d_02209DCC.cmdCount == GAME_CMDS ? GAME_CMDS + PORT_CMDS : d_02209DCC.cmdCount;
     }
+    bw_gimmick_size_reset();
     work = GFL_HEAP_Alloc((u16)heapId, WORK_SIZE, 1, d_0220AE68, 0x27D);
     W_HEAP(work) = (u16)heapId;
     W_OWNER(work) = owner;
@@ -470,6 +488,7 @@ void BTLV_EFFVM_Destroy(void *vm)
     void *work = VM_GetContext((struct ScriptVm *)vm);
 
     bw_anim_effvm_flags(0);
+    bw_gimmick_size_reset();
     BTLV_EFFVM_StopScript(vm);
     GFL_HEAP_Free(work);
     VM_Delete((struct ScriptVm *)vm);
@@ -968,6 +987,9 @@ static void release_more(void)
 static int CmdEndMore(struct ScriptVm *vm, void *work)
 {
     release_more();
+    if (W_PENDINGBUF(work) == 0) {
+        bw_gimmick_change_now();        /* (not at the end of the Substitute's leaving, which comes first) */
+    }
     return s_game[CMD_END](vm, work);
 }
 

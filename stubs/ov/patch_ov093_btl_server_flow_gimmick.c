@@ -188,6 +188,7 @@ extern u32 BTL_SERVER_FLOW_BeginHandExScope(void *scope, int callerLine);
 extern void BTL_SERVER_FLOW_EndHandExScope(u32 *scope, u32 saved, int callerLine);
 extern void *BTL_SERVER_FLOW_AllocCmdRecord(struct BtlServerFlow *flow, int kind, int pokeId);
 extern void BTL_SERVER_FLOW_InitMsgRecord(BtlStrParam *record, int kind, int stringId);
+extern int BTL_SERVER_FLOW_PushMsgRecord(struct BtlServerFlow *flow, const BtlStrParam *msg);
 extern void BTL_SERVER_FLOW_AppendMsgRecordArg(BtlStrParam *message, u32 arg);
 extern void BTL_SERVER_FLOW_CommitCmdRecord(struct BtlServerFlow *flow, void *record);
 extern void BTL_SERVER_FLOW_NotifyMoveEvent(struct BtlServerFlow *flow, struct BtlPokeParam *pp, u16 moveId);
@@ -272,6 +273,8 @@ extern int bw_mod_battle_gimmick(void *flow, void *poke, u32 kind, u32 *value, i
 #define GIMMICK_CMD_LAYOUT          0x54
 #define GIMMICK_STARTED             1
 #define GIMMICK_DYN_START           4
+#define GIMMICK_ANIM_ARM            7       /* BW_GIMMICK_ANIM_ARM */
+#define GIMMICK_ANIM_PLAY           8       /* BW_GIMMICK_ANIM_PLAY */
 
 extern void BTL_SERVER_CMD_WriteCommand(void *queue, u32 id, int layout, int *args);
 
@@ -284,6 +287,34 @@ static void push_gimmick_cmd(struct BtlServerFlow *flow, u32 sub, u32 pokeId, u3
     args[2] = (int)a;
     args[3] = (int)b;
     BTL_SERVER_CMD_WriteCommand(FLOW_CMD_QUEUE(flow), GIMMICK_CMD, GIMMICK_CMD_LAYOUT, args);
+}
+
+/* A gimmick's start animation (docs/battle-gimmicks.md, "The start
+ * animation"): what the commands between the two change is shown when the
+ * animation says so.  A table without an `anim` sends neither. */
+extern u32 bw_gimmick_mega_anim(u32 species, u32 form, u32 item, const u16 *moves, u32 count);
+extern u32 bw_gimmick_z_anim_for(u32 species, u32 form, u32 item, u32 move, u32 type, int damaging);
+extern u32 bw_gimmick_max_look(u32 species, u32 form, int gmax, int which);
+extern u32 bw_gimmick_tera_anim(u32 species, u32 form);
+extern void bw_gimmick_z_anim_set(int pokeId, u32 anim);
+extern u32 bw_gimmick_z_anim(int pokeId);
+#define LOOK_ANIM                   0       /* BW_GIMMICK_LOOK_ANIM */
+#define LOOK_SIZE                   2       /* BW_GIMMICK_LOOK_SIZE */
+
+/* `line`: a message of the gimmick was shown just before and stays. */
+static void anim_arm(struct BtlServerFlow *flow, u32 pokeId, u32 anim, int line)
+{
+    if (anim != 0) {
+        push_gimmick_cmd(flow, GIMMICK_ANIM_ARM, pokeId, anim, (u32)line);
+    }
+}
+
+/* `size`: the size the Pokemon holds from the end of the animation on (4096ths), 0 for no change. */
+static void anim_play(struct BtlServerFlow *flow, u32 pokeId, u32 anim, u32 size)
+{
+    if (anim != 0 || size != 0) {
+        push_gimmick_cmd(flow, GIMMICK_ANIM_PLAY, pokeId, anim, size);
+    }
 }
 
 /* A line that names the Pokemon (sdk/battle_gimmick.h, bw_gimmick_battle_line;
@@ -303,8 +334,8 @@ static void push_poke_line(struct BtlServerFlow *flow, u32 row, u32 pokeId)
     }
 }
 
-/* The Mega form `pp` can take now, or -1. */
-static int mega_form_of(struct BtlPokeParam *pp)
+/* The Mega form `pp` can take now, or -1, and its line's start animation. */
+static int mega_form_of(struct BtlPokeParam *pp, u32 *anim)
 {
     u16 moves[4];
     u32 i, count = BTL_POKEPARAM_GetMoveCount(pp);
@@ -315,6 +346,8 @@ static int mega_form_of(struct BtlPokeParam *pp)
     for (i = 0; i < count; i++) {
         moves[i] = BTL_POKEPARAM_GetMoveId(pp, (int)i);
     }
+    *anim = bw_gimmick_mega_anim(BTL_POKEPARAM_GetSpecies(pp), (u32)BTL_POKEPARAM_GetValue(pp, BTL_VALUE_FORM),
+                                 BTL_POKEPARAM_GetItem(pp), moves, count);
     return bw_gimmick_mega_form(BTL_POKEPARAM_GetSpecies(pp), (u32)BTL_POKEPARAM_GetValue(pp, BTL_VALUE_FORM),
                                 BTL_POKEPARAM_GetItem(pp), moves, count);
 }
@@ -324,9 +357,10 @@ static void run_mega(struct BtlServerFlow *flow, BtlServerEntry *e)
     struct BtlPokeParam *pp = e->pokeParam;
     u8 pokeId = BTL_POKEPARAM_GetPokeId(pp);
     u16 species = BTL_POKEPARAM_GetSpecies(pp);
-    int form = mega_form_of(pp);
-    u32 ability, value, line;
+    u32 ability, value, line, anim;
+    int form = mega_form_of(pp, &anim);
     FormChangeCmd *fc;
+    BtlStrParam words;
 
     if (form < 0 || bw_gimmick_used(e->clientId, GIMMICK_MEGA) || BTL_POKEPARAM_IsTransformed(pp)) {
         return;
@@ -336,18 +370,29 @@ static void run_mega(struct BtlServerFlow *flow, BtlServerEntry *e)
         return;                         /* refused: the trainer keeps it */
     }
     form = (int)(value & 0xFFu);
+    anim_arm(flow, pokeId, anim, 0);
     fc = BTL_SERVER_FLOW_AllocCmdRecord(flow, CMD_FORM_CHANGE, pokeId);
     fc->pokeId = pokeId;
     fc->form = (u8)form;
     line = bw_gimmick_battle_line(GIMMICK_LINE_MEGA);
-    BTL_SERVER_FLOW_InitMsgRecord(&fc->strParam, BTL_STR_TYPE_WITH_POKE_NAME, line != 0 ? line : MSG_TRANSFORMED);
-    BTL_SERVER_FLOW_AppendMsgRecordArg(&fc->strParam, pokeId);
+    BTL_SERVER_FLOW_InitMsgRecord(&words, BTL_STR_TYPE_WITH_POKE_NAME, line != 0 ? line : MSG_TRANSFORMED);
+    BTL_SERVER_FLOW_AppendMsgRecordArg(&words, pokeId);
     if (line != 0) {
-        BTL_SERVER_FLOW_AppendMsgRecordArg(&fc->strParam, pokeId);  /* (its species' name) */
+        BTL_SERVER_FLOW_AppendMsgRecordArg(&words, pokeId);     /* (its species' name) */
+    }
+    if (anim == 0) {
+        fc->strParam = words;           /* (with an animation the line comes after it) */
     }
     BTL_SERVER_FLOW_CommitCmdRecord(flow, fc);
     if ((int)BTL_POKEPARAM_GetValue(pp, BTL_VALUE_FORM) != form) {
+        if (anim != 0) {
+            push_gimmick_cmd(flow, GIMMICK_ANIM_PLAY, pokeId, 0, 0);    /* nothing plays */
+        }
         return;                         /* the form change did not happen (mon.form refused it) */
+    }
+    if (anim != 0) {
+        anim_play(flow, pokeId, anim, 0);
+        BTL_SERVER_FLOW_PushMsgRecord(flow, &words);
     }
     bw_gimmick_mark_used(e->clientId, GIMMICK_MEGA);
     push_gimmick_cmd(flow, GIMMICK_STARTED, pokeId, GIMMICK_MEGA, 0);
@@ -384,6 +429,11 @@ static void run_z(struct BtlServerFlow *flow, BtlServerEntry *e)
         power = bw_gimmick_z_power(WAZA_TOOL_GetPower(move));
     }
     bw_gimmick_z_set(pokeId, value, power);
+    bw_gimmick_z_anim_set(pokeId, bw_gimmick_z_anim_for(BTL_POKEPARAM_GetSpecies(pp),
+                                                        (u32)BTL_POKEPARAM_GetValue(pp, BTL_VALUE_FORM),
+                                                        BTL_POKEPARAM_GetItem(pp), move,
+                                                        WAZA_TOOL_GetParam(move, WAZA_PARAM_TYPE),
+                                                        WAZA_TOOL_GetParam(move, WAZA_PARAM_DAMAGE_TYPE) != 0));
 }
 
 /* hand_common_types.h HandExCureSick (command 11): cure a condition of the
@@ -428,6 +478,8 @@ static void run_dynamax(struct BtlServerFlow *flow, BtlServerEntry *e)
     u8 pokeId = BTL_POKEPARAM_GetPokeId(pp);
     u32 value = 0, base, hp, max, scaled, mult = bw_gimmick_dynamax_mult(spare_of(pp)), gform;
     int form = BTL_POKEPARAM_GetValue(pp, BTL_VALUE_FORM);
+    u16 species = BTL_POKEPARAM_GetSpecies(pp);
+    u32 anim, size;
 
     if (bw_gimmick_used(e->clientId, GIMMICK_DYNAMAX) || BTL_POKEPARAM_IsTransformed(pp) ||
         bw_gimmick_dynamaxed(pokeId)) {
@@ -448,7 +500,11 @@ static void run_dynamax(struct BtlServerFlow *flow, BtlServerEntry *e)
     BPP_HP(pp) = (u16)scaled;
     bw_gimmick_dyn_set(pokeId, pp, base, mult, 1);
     bw_gimmick_dyn_turns_set(pokeId, DYNAMAX_TURNS);
+    gform = bw_gimmick_mon_gmax(spare_of(pp)) ? bw_gimmick_gmax_form(species, (u32)form) : 0;
+    anim = bw_gimmick_max_look(species, (u32)form, gform != 0, LOOK_ANIM);
+    size = bw_gimmick_max_look(species, (u32)form, gform != 0, LOOK_SIZE);
     push_gimmick_cmd(flow, GIMMICK_STARTED, pokeId, GIMMICK_DYNAMAX, 0);
+    anim_arm(flow, pokeId, anim, 0);
     /* (the ratio, not the max HP: a client that worked the ratio out of the
      * rounded max HP got another one, 6328 for 6348, and a max HP one point
      * off the server's after its next reload) */
@@ -458,7 +514,6 @@ static void run_dynamax(struct BtlServerFlow *flow, BtlServerEntry *e)
     end_sick(flow, pp, pokeId, BTL_SICK_CHOICE_LOCK);
     end_sick(flow, pp, pokeId, BTL_SICK_ENCORE);
     end_sick(flow, pp, pokeId, BTL_SICK_TORMENT);
-    gform = bw_gimmick_mon_gmax(spare_of(pp)) ? bw_gimmick_gmax_form(BTL_POKEPARAM_GetSpecies(pp), (u32)form) : 0;
     if (gform != 0 && (int)gform != form) {
         /* Gigantamax: its form (back when the Dynamax ends) and its G-Max Moves */
         FormChangeCmd *fc = BTL_SERVER_FLOW_AllocCmdRecord(flow, CMD_FORM_CHANGE, pokeId);
@@ -470,6 +525,7 @@ static void run_dynamax(struct BtlServerFlow *flow, BtlServerEntry *e)
             bw_gimmick_gmax_set(pokeId, form);
         }
     }
+    anim_play(flow, pokeId, anim, size);
 }
 
 static void run_tera(struct BtlServerFlow *flow, BtlServerEntry *e)
@@ -493,8 +549,10 @@ static void run_tera(struct BtlServerFlow *flow, BtlServerEntry *e)
     bw_gimmick_mark_used(e->clientId, GIMMICK_TERA);
     BTL_POKEPARAM_GetTypes(pp, &t1, &t2);
     bw_gimmick_tera_set(pokeId, pp, value, t1, t2);
+    anim_arm(flow, pokeId, bw_gimmick_tera_anim(species, form), 0);
     /* (the clients note the types before the command changes them) */
     push_gimmick_cmd(flow, GIMMICK_STARTED, pokeId, GIMMICK_TERA, value);
+    anim_play(flow, pokeId, bw_gimmick_tera_anim(species, form), 0);
     ct = BTL_SERVER_FLOW_AllocCmdRecord(flow, CMD_CHANGE_TYPE, pokeId);
     ct->typePair = (u16)BTL_TYPEPAIR_MakeSingle((int)value);
     ct->pokeId = pokeId;
@@ -819,6 +877,8 @@ int BTL_SERVER_FLOW_QueryForcedMoveEvent(struct BtlServerFlow *flow, struct BtlP
         bw_gimmick_mark_used(BTL_MAIN_PokeIdToClientId(BTL_POKEPARAM_GetPokeId(poke)), GIMMICK_Z);
         push_gimmick_cmd(flow, GIMMICK_STARTED, BTL_POKEPARAM_GetPokeId(poke), GIMMICK_Z, 0);
         push_poke_line(flow, bw_gimmick_battle_line(GIMMICK_LINE_Z_POWER), BTL_POKEPARAM_GetPokeId(poke));
+        anim_arm(flow, BTL_POKEPARAM_GetPokeId(poke), bw_gimmick_z_anim(BTL_POKEPARAM_GetPokeId(poke)), 1);
+        anim_play(flow, BTL_POKEPARAM_GetPokeId(poke), bw_gimmick_z_anim(BTL_POKEPARAM_GetPokeId(poke)), 0);
         if (zmove != unused) {
             push_poke_line(flow, bw_gimmick_battle_line(GIMMICK_LINE_Z_MOVE), BTL_POKEPARAM_GetPokeId(poke));
             bw_gimmick_swap_quiet_set(BTL_POKEPARAM_GetPokeId(poke), unused);

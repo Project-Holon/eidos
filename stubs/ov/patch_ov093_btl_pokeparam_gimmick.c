@@ -76,6 +76,11 @@ struct BtlLevelUpResult {
 #define GIMMICK_CMD             0x60    /* BW_GIMMICK_CMD */
 #define GIMMICK_CMD_LAYOUT      0x54
 #define GIMMICK_DYN_END         5
+#define GIMMICK_ANIM_ARM        7       /* BW_GIMMICK_ANIM_ARM */
+#define GIMMICK_ANIM_PLAY       8       /* BW_GIMMICK_ANIM_PLAY */
+#define LOOK_ANIM_END           1       /* BW_GIMMICK_LOOK_ANIM_END */
+#define LOOK_SIZE               2       /* BW_GIMMICK_LOOK_SIZE */
+#define OWN_SIZE                4096
 #define FLOW_CMD_QUEUE(flow)    (*(void **)((u8 *)(flow) + 0x00C))
 
 extern void MI_CpuFill8(void *dest, u8 value, u32 size);
@@ -101,6 +106,10 @@ extern void bw_gimmick_dyn_clear(int pokeId, const void *poke);
 extern int bw_gimmick_dyn_tick(int pokeId);
 extern void *bw_gimmick_flow(void);
 extern int bw_gimmick_gmax_base(int pokeId);
+extern u32 bw_gimmick_max_look(u32 species, u32 form, int gmax, int which);
+extern u16 BTL_POKEPARAM_GetSpecies(struct BtlPokeParam *poke);
+extern int BTL_POKEPARAM_GetValue(struct BtlPokeParam *poke, u32 valueId);
+#define BTL_VALUE_FORM          0x13
 extern void bw_gimmick_gmax_set(int pokeId, int baseForm);
 extern void BTL_POKEPARAM_ChangeForm(struct BtlPokeParam *poke, u32 form);
 extern void BTL_SERVER_CMD_Push(void *queue, u32 id, ...);
@@ -108,6 +117,18 @@ extern void BTL_SERVER_CMD_Push(void *queue, u32 id, ...);
 #define CMD_FORM_CHANGED        0x4F    /* the server's form change command (BTL_SERVER_FLOW_ProcHandExChangeForm) */
 /* sdk/mod_event_battle.c */
 extern int bw_mod_battle_gimmick(void *flow, void *poke, u32 kind, u32 *value, int ending);
+
+/* eidos's command for the clients (sdk/battle_gimmick.h BW_GIMMICK_CMD). */
+static void push_gimmick_cmd(void *flow, int sub, int pokeId, int a, int b)
+{
+    int args[4];
+
+    args[0] = sub;
+    args[1] = pokeId;
+    args[2] = a;
+    args[3] = b;
+    BTL_SERVER_CMD_WriteCommand(FLOW_CMD_QUEUE(flow), GIMMICK_CMD, GIMMICK_CMD_LAYOUT, args);
+}
 
 /* The copy's HP as the Pokemon's own (the max HP before the Dynamax). */
 static u32 own_hp(struct BtlPokeParam *pp, u32 base)
@@ -164,13 +185,16 @@ void BTL_POKEPARAM_AdvanceTurn(struct BtlPokeParam *bpp)
         unscale(bpp, &mult, &server);
         bw_gimmick_dyn_clear(BTL_POKEPARAM_GetPokeId(bpp), bpp);
         if (flow != 0) {
-            int args[4];
+            int id = BTL_POKEPARAM_GetPokeId(bpp), gbase = bw_gimmick_gmax_base(id);
+            u32 own = gbase >= 0 ? (u32)gbase : (u32)BTL_POKEPARAM_GetValue(bpp, BTL_VALUE_FORM);
+            u32 species = BTL_POKEPARAM_GetSpecies(bpp);
+            u32 anim = bw_gimmick_max_look(species, own, gbase >= 0, LOOK_ANIM_END);
+            u32 size = bw_gimmick_max_look(species, own, gbase >= 0, LOOK_SIZE);
 
-            args[0] = GIMMICK_DYN_END;
-            args[1] = BTL_POKEPARAM_GetPokeId(bpp);
-            args[2] = BPP_MAX_HP(bpp);
-            args[3] = BPP_HP(bpp);
-            BTL_SERVER_CMD_WriteCommand(FLOW_CMD_QUEUE(flow), GIMMICK_CMD, GIMMICK_CMD_LAYOUT, args);
+            if (anim != 0) {
+                push_gimmick_cmd(flow, GIMMICK_ANIM_ARM, id, (int)anim, 0);
+            }
+            push_gimmick_cmd(flow, GIMMICK_DYN_END, id, BPP_MAX_HP(bpp), BPP_HP(bpp));
             if (bw_gimmick_gmax_base(BTL_POKEPARAM_GetPokeId(bpp)) >= 0) {
                 /* Gigantamax: back to its form (the game's form change command 0x4F for the clients) */
                 u32 form = (u32)bw_gimmick_gmax_base(BTL_POKEPARAM_GetPokeId(bpp));
@@ -178,6 +202,9 @@ void BTL_POKEPARAM_AdvanceTurn(struct BtlPokeParam *bpp)
                 BTL_POKEPARAM_ChangeForm(bpp, form);
                 BTL_SERVER_CMD_Push(FLOW_CMD_QUEUE(flow), CMD_FORM_CHANGED, BTL_POKEPARAM_GetPokeId(bpp), form);
                 bw_gimmick_gmax_set(BTL_POKEPARAM_GetPokeId(bpp), -1);
+            }
+            if (anim != 0 || size != 0) {
+                push_gimmick_cmd(flow, GIMMICK_ANIM_PLAY, id, (int)anim, size != 0 ? OWN_SIZE : 0);
             }
             (void)bw_mod_battle_gimmick(flow, bpp, GIMMICK_DYNAMAX, &value, 1);
         }

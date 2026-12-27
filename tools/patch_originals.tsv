@@ -561,6 +561,7 @@ src/game/ov094/btlv_input.c	BTLV_INPUT_InitButtonState	a24d82028a9f
 src/game/ov094/btlv_input.c	BTLV_INPUT_LoadCommonGraphics	26abc166f724
 src/game/ov094/btlv_input.c	BTLV_INPUT_StartScreenTransition	487a27695ace
 src/game/ov094/btlv_mcss.c	BTLV_MCSS_BounceTaskMain	c22d1e4a11fe
+src/game/ov094/btlv_mcss.c	BTLV_MCSS_CalcSlotScale	4be92bd5b77a
 src/game/ov094/btlv_mcss.c	BTLV_MCSS_DrawScaleTweenTaskMain	fc14eb218337
 src/game/ov094/btlv_mcss.c	BTLV_MCSS_PositionTweenTaskMain	6992df5ff681
 src/game/ov094/btlv_mcss.c	BTLV_MCSS_RotateTweenTaskMain	185ec81a6ba5

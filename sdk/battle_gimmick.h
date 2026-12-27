@@ -41,11 +41,15 @@ enum {
  * "The server's command"): the packing (a byte, a byte, two halfwords) and
  * the sub-op the terrains use, 6: the view holds the background whose first
  * file of a/0/9/5 is the first value - 1 (0: none), with the movement in the
- * second, a signed byte across and one down (sdk/battle_held_bg.h).
+ * second, a signed byte across and one down (sdk/battle_held_bg.h).  Sub-ops
+ * 7 and 8 are a gimmick's animation (docs/battle-gimmicks.md, "The start
+ * animation").
  */
 #define BW_GIMMICK_CMD        0x60
 #define BW_GIMMICK_CMD_LAYOUT 0x54
 #define BW_GIMMICK_BACKGROUND 6
+#define BW_GIMMICK_ANIM_ARM   7
+#define BW_GIMMICK_ANIM_PLAY  8
 
 #define BW_GIMMICK_CLIENTS 4    /* the battle's clients (BTL_CLIENT_MAX) */
 #define BW_GIMMICK_POKES 24     /* battle ids 0..23 */
@@ -249,6 +253,45 @@ int  bw_gimmick_tera(int pokeId, const void *poke, u32 *type, u32 *orig1, u32 *o
  * Dynamax ends (-1 clears; bw_gimmick_gmax_base answers -1 for none). */
 void bw_gimmick_gmax_set(int pokeId, int baseForm);
 int  bw_gimmick_gmax_base(int pokeId);
+
+/*
+ * The animations of the gimmicks (the tables' `anim` and `anim_end`, a move
+ * whose script plays; 0 none) and the size a Dynamax holds (`size`, 4096ths;
+ * 0 none): a line's own value, else its table's.
+ */
+#define BW_GIMMICK_LOOK_ANIM      0
+#define BW_GIMMICK_LOOK_ANIM_END  1
+#define BW_GIMMICK_LOOK_SIZE      2
+u32 bw_gimmick_mega_anim(u32 species, u32 form, u32 item, const u16 *moves, u32 count);
+u32 bw_gimmick_z_anim_for(u32 species, u32 form, u32 item, u32 move, u32 type, int damaging);
+u32 bw_gimmick_max_look(u32 species, u32 form, int gmax, int which);
+u32 bw_gimmick_tera_anim(u32 species, u32 form);
+
+/* The start animation of the Z-Move noted for the turn (bw_gimmick_z_set). */
+void bw_gimmick_z_anim_set(int pokeId, u32 anim);
+u32  bw_gimmick_z_anim(int pokeId);
+
+/*
+ * On a client.  bw_gimmick_size_set: the copy `poke` is shown at `size`
+ * 4096ths of its own size until it is set again (4096) or leaves the field
+ * (bw_gimmick_size_leave); bw_gimmick_size answers it, 4096 for none.
+ * bw_gimmick_change_set: what an animation changes (sprite, HP box);
+ * bw_gimmick_change_now runs it, once: the effect script's command
+ * ShowNewForm (80), else the script's end.
+ */
+void bw_gimmick_size_set(int pokeId, const void *poke, u32 size);
+u32  bw_gimmick_size(int pokeId, const void *poke);
+/* The client's battle the sizes are of (its BtlMain and BtlSide): 0 when no
+ * size is held. */
+void bw_gimmick_size_battle_set(void *main, void *side);
+int  bw_gimmick_size_battle(void **main, void **side);
+void bw_gimmick_size_reset(void);       /* a battle view begins or ends: no size is held */
+void bw_gimmick_size_leave(int pokeId, const void *poke);
+void bw_gimmick_change_set(int (*change)(void));
+void bw_gimmick_change_now(void);
+
+/* A gimmick's animation has no script: said once a move on stderr. */
+void bw_gimmick_anim_missing(u32 move);
 
 #define BW_GIMMICK_SPARE_WORD 0x72u
 int bw_gimmick_mon_tera(u32 spare);
