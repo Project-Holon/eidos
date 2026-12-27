@@ -1212,6 +1212,15 @@ class Model:
                 if loc not in relocs:
                     relocs[loc] = tgt
                     source[loc] = "port"
+        # A word of an overlay pointer table that goes into an overlay window
+        # is the run-time scan's, listed or not: a relocation has no function
+        # of this image for it and would write a trap.  (No listed word of
+        # Black's tables does.)
+        self.ovl_tables = games.table("OVERLAY_POINTER_TABLES", self.OVERLAY_POINTER_TABLES)
+        if self.region == "arm9":
+            for loc in [a for a, tgt in relocs.items() if tgt & 1 and self.layout.section(tgt) == "overlay"
+                        and any(s <= a < e for s, e in self.ovl_tables)]:
+                del relocs[loc]
         self.reloc_skipped_port = []
         self.relocs = []
         for loc in sorted(relocs):
@@ -1656,7 +1665,7 @@ def write_c(m: Model, path: str):
         w("    { 0, 0, 0, 0 }")
     w("};")
     w("")
-    ovl_tables = [t for t in games.table("OVERLAY_POINTER_TABLES", m.OVERLAY_POINTER_TABLES)
+    ovl_tables = [t for t in m.ovl_tables
                   if any(s_ <= t[0] and t[1] <= e_ for s_, e_ in m.scan_ranges)]
     w("/* The tables there that hold overlay functions' entries. */")
     w("static const BwDataRange k_ovl_scan[] = {")

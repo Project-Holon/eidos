@@ -81,6 +81,8 @@ list(APPEND BW_SDK_SOURCES ${_bw2}/port.c)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/tools/portcopy.py ${_bw2}/port_sources.txt
     ${_bw2}/port_addrs.txt ${_bw2}/tables.py)
+# (tables.py changed: the configure writes armdata_exclusions.txt again, which
+# is what tools/armdata.py's rule waits for)
 
 set(_e ${CMAKE_CURRENT_SOURCE_DIR}/engine)
 set(_bw2_engine

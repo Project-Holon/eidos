@@ -14,7 +14,10 @@ UNLISTED_DATA_POINTERS = {}
 
 # tools/armdata.py: the ARM9's tables whose words are overlay functions'
 # entries.  EIDOS_SCAN_LOG=1 names words that look like one.
-OVERLAY_POINTER_TABLES = ()
+OVERLAY_POINTER_TABLES = (
+    (0x0208F3C8, 0x0208F3D0),   # the save block table's row whose functions are overlay 12's
+    (0x02091DF8, 0x02091EA0),   # GAME_COMM_KindTable (overlays 12, 27, 28, 101, 117, ...)
+)
 
 # tools/overlay_table.py: static initialisers of the overlays with no C.
 # Overlay 165's five are read from its own initialiser table, which a zero
