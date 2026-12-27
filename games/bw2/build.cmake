@@ -383,7 +383,10 @@ add_executable(eidos_bw2 ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_b
 target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)
 # (as in CMakeLists.txt: the interface's sounds play on the game's own thread,
 # and the game's text streams go through the instant text setting)
+# The game's interface styles are asked for by weak names, which bring no file
+# out of a library.
 target_link_options(eidos_bw2 PRIVATE
+    "-Wl,-u,_eidos_ui_game_themes"
     "-Wl,--wrap=PM_VOICE_StopFinished"
     "-Wl,--wrap=PRINTSYS_PrintStream"
     "-Wl,--wrap=PRINTSYS_PrintStreamCallBack"
