@@ -25,6 +25,7 @@ set(EIDOS_MENU_SOURCES
     ${_ui}/menus/taglog.c
     ${_ui}/menus/townmap.c
     ${_ui}/menus/trade.c
+    ${_ui}/menus/trainer_picture.c
     ${_ui}/menus/tvt.c
     ${_ui}/menus/vs.c
     ${_ui}/menus/wireless.c)
