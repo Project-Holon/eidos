@@ -173,6 +173,18 @@ How the pieces combine (`sdk/vfs.c`, `bw_vfs_build_merged` and `collect`):
 - The base file must be a NARC. Members over a file that is not a NARC are
   an error, reported on stderr (`parse_narc`).
 
+The sprite files a mod brings are checked at the merge, because the game
+follows their offsets without a check (`sdk/vfs_pokegra.c`):
+
+- A cell bank (NCER) whose cells begin at 16 has no string and extended data
+  offsets in its head. It gets the whole 24-byte head, both offsets 0, and
+  one line on stderr. Kenon 0.2.6 to 0.2.8 wrote such files.
+- In `a/0/0/4` the NCER, NANR, NMCR, NMAR and NCEC of each Pokemon a mod
+  touches are checked: every offset inside its file, every index inside the
+  file it points into. When one is wrong, stderr names the member and the
+  fault, and the Pokemon keeps the game's own 20 members. A Pokemon a mod
+  adds gets those of slot 0.
+
 Every reader sees the same archive. The port synthesises the merged archive
 as a whole NARC in memory, laid out the way the cartridge's are (header,
 BTAF, BTNF, GMIF, 4-byte member alignment padded with `0xFF`), and the FS
@@ -298,6 +310,10 @@ checks:
 - `bw_data_exists` agrees, absent file included;
 - clearing the mod root restores base-only resolution;
 - a trailing separator on a root is stripped, so no doubled slash appears.
+
+`tests/test_vfs_pokegra.c` (the sprite checks): made files with one offset
+or index wrong, every set of the game accepted, and a mod folder with a
+short head and broken sets.
 
 `tests/test_vfs_members.c` (member overrides and the mod list; the
 synthetic half needs no game data, the data half runs when a data root is

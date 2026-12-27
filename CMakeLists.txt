@@ -572,6 +572,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/tcbl.c          # the port's helper over tcbl.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/vfs.c           # data root, mod list, path resolution
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/vfs_narc.c      # member-level NARC overrides, the merged archive
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/vfs_pokegra.c   # a mod's sprite files, checked at the merge
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/vfs_msg.c       # text bank line files (`<bank>.msg`)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/vfs_sdat.c      # the sound archive append merge
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/inflate.c       # DEFLATE, for packaged mods
@@ -2256,7 +2257,7 @@ add_test(NAME test_hires COMMAND test_hires)
 # The FS shim, the overlay registry and member-level mod overrides:
 # synthetic checks always, and the real-data half when the data root's
 # parent holds the extract's tables.
-foreach(t test_fs test_overlay test_vfs_members)
+foreach(t test_fs test_overlay test_vfs_members test_vfs_pokegra)
     add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
     target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_link_libraries(${t} PRIVATE eidos)

@@ -25,8 +25,9 @@
  * pointer, per the 0x48-byte FSFile rule), and dropped on any change to the
  * roots or the mod list.
  *
- * Framing only: no member's contents are interpreted, and no game bytes are
- * in this file.
+ * Framing only, but for the sprite files a mod brings: those are looked at
+ * before they go in (sdk/vfs_pokegra.h), because the game follows their
+ * offsets without a check.  No game bytes are in this file.
  */
 
 #include <stdio.h>
@@ -38,6 +39,7 @@
 #include "plat_dir.h"
 #include "plat_thread.h"
 #include "vfs_msg.h"
+#include "vfs_pokegra.h"
 #include "vfs_sdat.h"
 
 #define FOURCC(a, b, c, d) \
@@ -1252,6 +1254,62 @@ done:
     return rc;
 }
 
+/*
+ * The sprite files the mods bring, before the game sees them.  A cell bank
+ * (NCER) with a short head gets the whole one: Kenon 0.2.6 to 0.2.8 wrote
+ * such files.  In the archive of the battle sprites, a Pokemon whose
+ * animation files do not hold together keeps the game's own set, all 20
+ * members of it, and one a mod added past the game's shows the game's first,
+ * the picture for no Pokemon.
+ */
+static void check_sprites(const char *rel, const Collect *c, const u8 *base, const Narc *narc, const u8 **data,
+                          u32 *sizes, u8 **owned, u32 count)
+{
+    u32 i, k, done = 0xFFFFFFFFu;
+
+    for (i = 0; i < c->count; i++) {
+        const u32 at = c->list[i].index;
+        u32 n = 0;
+        u8 *whole = bw_ncer_whole_head(data[at], sizes[at], &n);
+
+        if (whole != NULL) {
+            fprintf(stderr, "vfs: %s member %u: a cell bank with a short head, read with the missing offsets as 0%s%s\n",
+                    rel, at, c->list[i].path != NULL ? ": " : "", c->list[i].path != NULL ? c->list[i].path : "");
+            free(owned[i]);
+            owned[i] = whole;
+            data[at] = whole;
+            sizes[at] = n;
+        }
+    }
+    if (strcmp(rel, BW_POKEGRA_REL) != 0) {
+        return;
+    }
+    for (i = 0; i < c->count; i++) {
+        const u32 set = c->list[i].index / BW_POKEGRA_SET, first = set * BW_POKEGRA_SET;
+        const char *why = NULL;
+        u32 bad = 0;
+
+        /* (the slots between the game's last set and a mod's first hold the
+         * palettes of the forms that change only their colour) */
+        if (set == done || (set >= BW_POKEGRA_SETS && set < BW_POKEGRA_MOD_SET) || first + BW_POKEGRA_SET > count) {
+            continue;
+        }
+        done = set;
+        if (bw_pokegra_check(data + first, sizes + first, &bad, &why) == 0) {
+            continue;
+        }
+        fprintf(stderr, "vfs: %s member %u: %s; Pokemon %u keeps the game's own sprites\n", rel, first + bad, why, set);
+        for (k = 0; k < BW_POKEGRA_SET; k++) {
+            const u32 from = (set < BW_POKEGRA_SETS ? first : 0u) + k;
+            const u32 start = from < narc->count ? bw_rd32(base + narc->fat + 12 + from * 8) : 0;
+            const u32 end = from < narc->count ? bw_rd32(base + narc->fat + 16 + from * 8) : 0;
+
+            data[first + k] = base + narc->gmif + 8 + start;
+            sizes[first + k] = end - start;
+        }
+    }
+}
+
 int bw_vfs_build_merged(const char *rel, u8 **out, u32 *out_size)
 {
     char base_path[1200];
@@ -1349,6 +1407,7 @@ int bw_vfs_build_merged(const char *rel, u8 **out, u32 *out_size)
         data[c.list[i].index] = owned[i];
         sizes[c.list[i].index] = sz;
     }
+    check_sprites(rel, &c, base, &narc, data, sizes, owned, count);
     /* The text lines, on top of every whole-member layer. */
     if (c.msg_count > 0 && apply_msg(rel, &c, data, sizes, count, msg_merged) != 0) {
         goto done;
