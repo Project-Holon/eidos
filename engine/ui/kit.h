@@ -173,6 +173,10 @@ int ui_safe_left(const EidosUiCtx *c);
 void ui_begin(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k);
 /* The same with `sub` buffer pixels a canvas pixel, each way (fine.h). */
 void ui_begin_fine(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k, int sub);
+/* For fine.c: one colour blended over n of the buffer's pixels at d, and the
+ * next code point of a UTF-8 text. */
+void ui_blend_run(u8 *d, int n, u32 rgb, int a);
+u32  ui_code_next(const char **sp);
 /* Move the origin by (dx, dy), saving the clip into *saved_clip (may be
  * NULL).  ui_pop moves the origin back and restores the saved clip.  Between
  * them ui_clip narrows the clip to a box in the current origin's pixels. */
@@ -396,6 +400,15 @@ void ui_mon_front_form_draw_at(EidosUiCtx *c, u16 species, u8 form, int gender, 
 /* The standing picture's drawn box in its own pixels (what the draw calls
  * centre in their box and stand on its bottom).  0 when there is one. */
 int ui_mon_front_form_size(u16 species, u8 form, int gender, int shiny, int *w, int *h);
+/* A picture made of one cell of a cell bank, or of a run of tiles `wide`
+ * across, from the members of the archive at `path` (the palette's row
+ * `row` first).  The caller keeps it and frees it.  NULL: not there. */
+const UiImage *ui_member_cell(const char *path, u32 chr, u32 pal, u32 bank, u32 cell, u32 row);
+const UiImage *ui_member_tiles(const char *path, u32 chr, u32 pal, u32 row, u32 first, int wide, int high);
+void ui_picture_free(const UiImage *im);
+/* The front at t with its corner's place from the middle of the standing
+ * picture's feet (*dx, *dy) and that picture's drawn size (*w, *h). */
+const UiImage *ui_mon_front_form_stand(u16 species, u8 form, int gender, int shiny, u32 t, int *dx, int *dy, int *w, int *h);
 
 /* ------------------------------------------------------------------ */
 /* Pieces (docs/ui-kit.md, "Pieces")                                   */

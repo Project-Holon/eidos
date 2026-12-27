@@ -1326,6 +1326,8 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/game_state.c        # which program the game runs
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/game_text.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_pages.c     # pages a theme draws whole
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/fine.c            # drawing at the window's own pixels
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_debug.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_plasma.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c

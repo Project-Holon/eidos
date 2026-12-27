@@ -106,13 +106,18 @@ void fx_clip_open(EidosUiCtx *c);
  *
  * begin returns 0 when it laid the kept picture down.  The box (dots) holds
  * all of the part.  The key is made of everything its look depends on
- * (fx_key); the canvas's size and the theme's look are in it already. */
-typedef struct FxPart { EidosUiCtx saved; void *slot; } FxPart;
+ * (fx_key); the canvas's scale and the theme's look are in it already.
+ * Between them c->canvas is the part's own: a drawing that asks for the
+ * page's width asks its model.  While the game speaks to a screen reader
+ * every part is drawn each frame, as the words are told by the drawing. */
+typedef struct FxPart { EidosUiCtx saved; void *slot; int x, y; } FxPart;
 int  fx_part_begin(EidosUiCtx *c, FxPart *p, const char *name, u32 key, int x, int y, int w, int h);
 void fx_part_end(EidosUiCtx *c, FxPart *p);
 /* `n` bytes added to a key (0 to begin with). */
 u32 fx_key(u32 key, const void *data, size_t n);
 u32 fx_key_text(u32 key, const char *utf8);
+/* Forgets every kept part (the player's data changed). */
+void fx_forget(void);
 
 #ifdef __cplusplus
 }

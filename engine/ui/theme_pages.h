@@ -95,6 +95,7 @@ typedef struct UiFieldBar {
     const char *place, *place_before;   /* the place's name, and the one it comes from */
     int place_mix;              /* 0 to 256: how far the name has changed (256: it is `place`) */
     const char *clock;          /* "20:45"                                     */
+    int colon;                  /* its colon shows in this second (it blinks)  */
     UiFieldBarButton button[UI_BAR_BUTTONS];
     struct { const char *name; int on; } lamp[UI_BAR_LAMPS];
     int battery;                /* 0 to 3 of its cells                         */
@@ -108,7 +109,7 @@ typedef struct UiPageMon {
     int species, form, gender, shiny;   /* gender 0 male, 1 female, 2 none     */
     int egg;                    /* no level, HP, gender then                   */
     int level, hp, maxhp;
-    int status;                 /* kit.h's status badge, UI_NO_VALUE: none     */
+    int status;                 /* 0 poisoned, 1 paralysed, 2 burned, 3 asleep, 4 frozen, 5 fainted, UI_NO_VALUE: none */
     int held;                   /* 0 nothing, 1 an item, 2 a letter            */
     const UiImage *icon;        /* two pictures, the first at rest             */
     const UiImage *icon2;
@@ -144,6 +145,8 @@ typedef struct UiFieldMenu {
     UiPageHints hints;
     int by_place;               /* out: 1 when the entries stand as on the DS (two columns, three rows):
                                    the arrows are the game's own then.  0: the arrows go to the nearest entry */
+    UiSpot panel;               /* out: the page's own ground: a click there closes nothing, one beside it closes
+                                   the menu.  w 0: only the things on it are kept from that */
 } UiFieldMenu;
 
 /* ---- the table ---- */
@@ -167,11 +170,19 @@ int ui_theme_page_missing(const char *name);
 /* The pointer on a spot: EIDOS_UI_HOVER, EIDOS_UI_CLICK, as eidos_ui_hit,
  * against the leaning sides. */
 int ui_spot_hit(const UiSpot *s);
+/* The smallest box round a spot. */
+EidosUiRect ui_spot_box(const UiSpot *s);
 /* Fills the part every page is given; age and closing stay the recipe's. */
 void ui_page_in(const EidosUiCtx *c, const struct EidosUiFrame *f, UiPageIn *in);
-/* The hint pressed or tapped this frame does what its key does; returns the
- * number of a tapped hint or -1. */
-int ui_page_hints_input(UiPageHints *h);
+/* The number of the hint tapped this frame, or -1; UI_HINT_RIGHT the button
+ * at the bar's right end.  The controller's button does its work here. */
+#define UI_HINT_RIGHT (-2)
+int ui_page_hints_tapped(const UiPageHints *h);
+/* The same, and the tapped hint does what its key does. */
+int ui_page_hints_input(const UiPageHints *h);
+/* The theme draws the way from page to page itself: the frame's crossfade is
+ * not laid over this frame. */
+void ui_page_own_motion(void);
 
 #ifdef __cplusplus
 }
