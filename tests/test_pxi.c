@@ -287,6 +287,15 @@ static void test_rtc(void)
     RTCTime time;
 
     bw_arm7_rtc_fix_time(&t);
+
+    /* The start leaves the date and time in the block: the game's random
+     * seed is made from it before the first read of the clock (#105).       */
+    *(volatile u32 *)bw_ds_ptr(0x02FFFDE8u) = 0;
+    *(volatile u32 *)bw_ds_ptr(0x02FFFDECu) = 0;
+    bw_arm7_rtc_init();
+    BW_CHECK_EQ("rtc: date at the start", rd32(0x02FFFDE8u), 0x04011026u);
+    BW_CHECK_EQ("rtc: time at the start", rd32(0x02FFFDECu), 0x00304553u);
+
     RTC_Init();
     memset(&date, 0, sizeof date);
     memset(&time, 0, sizeof time);
