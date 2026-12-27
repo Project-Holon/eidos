@@ -4990,7 +4990,7 @@ static int read_fb_start(EidosGl *g, const GlFb *fb, int w, int h)
     }
     g->glBindBuffer(GL_PIXEL_PACK_BUFFER, g->pbo);
     g->glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)((size_t)w * (size_t)h * 4u),
-                    NULL, GL_STREAM_READ);
+                    NULL, GL_DYNAMIC_READ);      /* never served late (host/switch/gl_read.c) */
     g->glBindFramebuffer(GL_FRAMEBUFFER, fb->fbo);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, (void *)0);
