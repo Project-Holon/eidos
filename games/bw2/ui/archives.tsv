@@ -1,7 +1,7 @@
 # Archives the interface reads: Black's, this game's, members, the interface's word for it, reason.
 # `same`: equal member numbers, or the game itself gives them.  `read`: each use has a row in bare.tsv.
-a/0/0/4	a/0/0/4	same	-	Pokemon pictures: 20 a species in both, then the forms, whose number the species table gives
-a/0/0/7	a/0/0/7	same	UI_ARC_MON	Pokemon icons, by the species table
+a/0/0/4	a/0/0/4	same	-	Pokemon pictures: 20 a species in both, the forms and palettes counted from other members (lines.tsv, RIG_*)
+a/0/0/7	a/0/0/7	same	UI_ARC_MON	Pokemon icons, one member later than Black's, eggs and forms further on (lines.tsv, MON_*)
 a/0/0/8	a/0/0/8	same	-	map blocks, by the game's map grids
 a/0/0/9	a/0/0/9	same	-	map grids, by the zone table
 a/0/1/6	a/0/1/6	same	UI_ARC_PERSONAL	the species table this game reads, 76 bytes a species (a/3/0/2 is Black's, unused)

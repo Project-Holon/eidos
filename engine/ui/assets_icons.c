@@ -27,7 +27,7 @@
  * from +0x28), members 1 to 6 are the cell and animation data of the
  * icons (not needed here: the kit draws the frames itself), and from member
  * 7 the characters, two members per icon.  The member of an icon is the
- * game's POKE_TOOL_CalcGraphicIndex: species * 2 + 7, or for an alternate
+ * game's POKE_TOOL_CalcGraphicIndex (MON_ICON_* below): species * 2 + 7, or for an alternate
  * form (first + form - 1) * 2 + 1311, with first the u16 at +0x1E of the
  * species' personal record (a/0/1/6) and the form count the byte at +0x20
  * (a form past the count is form 0; bit 7 of the byte at +0x21 says the
@@ -332,6 +332,15 @@ const UiImage *ui_held_icon(int kind, const u32 *swap)
 /* Pokemon icons                                                       */
 /* ------------------------------------------------------------------ */
 
+/* Where the game's counting puts them: an icon is the pair of members
+ * FIRST + slot * 2, its palette a row of the table. */
+#define MON_ICON_FIRST      7u      /* the member of slot 0 */
+#define MON_ICON_LAST       651u    /* the last species number with an icon (650, 651: the eggs) */
+#define MON_ICON_EGG        650u    /* the slot of the Egg, Manaphy's Egg behind it */
+#define MON_ICON_FORMS      652u    /* the slot of the game's first form */
+#define MON_PALETTE_EGG     650u    /* the palette rows of the same */
+#define MON_PALETTE_FORMS   652u
+
 /* The form block of a species: first index, count, shared flag. */
 static int personal_forms(u16 species, u32 *first, u32 *count, int *shared)
 {
@@ -360,24 +369,28 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int gender, int frame)
     UiOwned *o;
     int slot;
 
-    /* 650 and 651: the Egg and Manaphy's Egg (members 1307, 1309); from
-     * 715 to the species limit a mod's species */
+    /* 650 and 651: the Egg and Manaphy's Egg; from 715 to the species
+     * limit a mod's species */
     if (species == 0 || frame < 0 || frame > 1
-        || (species > 651 && (species < 715 || species > bw_limit_get(BW_PORT_LIMIT_SPECIES_LAST)))) {
+        || (species > MON_ICON_LAST && (species < 715 || species > bw_limit_get(BW_PORT_LIMIT_SPECIES_LAST)))) {
         return NULL;
     }
-    member = (u32)species * 2 + 7;
+    member = (u32)species * 2 + MON_ICON_FIRST;
     pal_index = species;
+    if (species == 650 || species == 651) {
+        member = (MON_ICON_EGG + species - 650u) * 2 + MON_ICON_FIRST;
+        pal_index = MON_PALETTE_EGG + species - 650u;
+    }
     if (form != 0 && personal_forms(species, &first, &count, &shared) == 0) {
         if (form >= count) {
             form = 0;
         }
         if (!shared && form != 0 && first >= 715u) {
-            member = (first + form - 1u) * 2 + 7;      /* (a mod's form: its slot's icon) */
+            member = (first + form - 1u) * 2 + MON_ICON_FIRST;      /* (a mod's form: its slot's icon) */
             pal_index = first + form - 1u;
         } else if (!shared && form != 0) {
-            member = (first + form - 1u) * 2 + 1311;
-            pal_index = first + form + 651u;
+            member = (MON_ICON_FORMS + first + form - 1u) * 2 + MON_ICON_FIRST;
+            pal_index = MON_PALETTE_FORMS + first + form - 1u;
         }
     }
     female = gender == 1 && ui_arc_member_size(UI_ARC_MON, member + 1u) != 0u;
