@@ -13,10 +13,6 @@ What is known to be missing or worth adding, written 2026-10-04. Items marked
   A vsync option needs the pacer and the audio to follow the display (dynamic
   audio rate control, as emulators do) so a 59 Hz or 144 Hz display does not
   change the game speed. (prior art)
-- **Fullscreen and Borderless are the same.** Both use desktop-resolution
-  fullscreen, which never changes the OS video mode. Either merge them into one
-  setting or give Borderless a real meaning (a borderless window that is not
-  fullscreen, for window managers that treat them differently).
 - **Saved window size.** `display.width` and `display.height` are stored but the
   window always opens at the DS size for the layout. Decide: remember the last
   non-maximized size (never a maximized one), or drop the two options.

@@ -431,6 +431,8 @@ const SDL_DisplayMode *SDL_GetCurrentDisplayMode(SDL_DisplayID id)
     return &mode;
 }
 
+const SDL_DisplayMode *SDL_GetDesktopDisplayMode(SDL_DisplayID id) { return SDL_GetCurrentDisplayMode(id); }
+
 bool SDL_GetDisplayUsableBounds(SDL_DisplayID id, SDL_Rect *rect)
 {
     int rate;
