@@ -63,7 +63,6 @@ static int party_read(PartyView *v)
 extern int ov091_POKELIST_GetMoveLearnStatus(const void *work, void *mon, u8 slot) BW_WEAK;
 extern u32 ov091_POKELIST_CheckEvolution(const void *work, void *mon, u32 item) BW_WEAK;
 
-#define PA_ITEM 0x44            /* PokelistArg.itemId (u16)                  */
 
 static volatile u16 g_pl_label[6];
 static const void *volatile g_pl_label_work;
@@ -965,6 +964,372 @@ static void party_bottom(PartyFrame *pf)
     }
 }
 
+/* ---- the list as a theme's page (theme_pages.h's party) ---- */
+
+static u16 move_word(u32 mv, char *name, int name_n, char *text, int text_n)
+{
+    const char *modern;
+
+    (void)msg_text(BANK_MOVE, mv, name, name_n, 0);
+    modern = ui_move_name_modern((int)mv, name);
+    if (modern != NULL) {
+        snprintf(name, (size_t)name_n, "%s", modern);
+    }
+    text[0] = '\0';
+    (void)msg_text(BANK_MOVE_DESC, mv, text, text_n, 0);
+    return (u16)mv;
+}
+
+/* One move as a page takes it; `mv` 0: none. */
+void party_page_move(UiPageMove *m, u32 mv, int pp, int maxpp, PartyMoveWords *w)
+{
+    const UiSpot spot = m->spot;
+    MoveInfo mi;
+
+    memset(m, 0, sizeof *m);
+    m->spot = spot;
+    m->name = m->text = "";
+    if (mv == 0) {
+        return;
+    }
+    if (w->move != mv) {
+        w->move = move_word(mv, w->name, (int)sizeof w->name, w->text, (int)sizeof w->text);
+    }
+    party_move_info(mv, &mi);
+    m->there = 1;
+    m->name = w->name;
+    m->text = w->text;
+    m->type = mi.type;
+    m->kind = kit_class(mi.klass);
+    m->pp = pp;
+    m->maxpp = maxpp;
+    m->power = mi.power > 1 ? mi.power : UI_NO_VALUE;
+    m->accuracy = mi.accuracy == 0 || mi.always ? UI_NO_VALUE : mi.accuracy;
+}
+
+static void party_page_mon(const PartyView *v, int i, const EidosUiFrame *in, int lit, int entry, UiPartyPlace *p,
+                           char *name, int name_n, char *note, int note_n)
+{
+    void *mon = plate_mon(v, i);
+    UiPartyMon pm;
+    int species, egg;
+
+    party_mon_fill(v, i, in, lit, entry, &pm, name, name_n, note, note_n);
+    p->there = mon != NULL;
+    p->moving = v->phase == 3 && i == v->swap_src;
+    p->note = UI_NOTE_NONE;
+    p->note_text = "";
+    p->mon.name = mon != NULL ? name : "";
+    if (mon == NULL) {
+        return;
+    }
+    species = (int)pv(mon, P_SPECIES);
+    egg = pv(mon, P_IS_EGG) != 0;
+    p->mon.species = species;
+    p->mon.form = (int)pv(mon, P_FORM);
+    p->mon.gender = pm.gender;
+    p->mon.shiny = pm.shiny;
+    p->mon.egg = egg;
+    p->mon.level = pm.level;
+    p->mon.hp = pm.hp;
+    p->mon.maxhp = pm.maxhp;
+    p->mon.status = pm.status < 0 ? UI_NO_VALUE : pm.status;
+    p->mon.held = pm.item;
+    {
+        const u16 pic = egg ? (u16)(species == 490 ? 651 : 650) : (u16)species;
+        const u8 form = egg ? 0 : (u8)p->mon.form;
+        const int g = egg ? 2 : (int)pv(mon, P_GENDER);
+
+        p->mon.icon = ui_mon_icon(pic, form, g, 0);
+        p->mon.icon2 = ui_mon_icon(pic, form, g, 1);
+    }
+    if (pm.note != NULL) {
+        const u16 lm = party_label(v, i, in->frame);
+        const void *pl = rdp(v->work, PL_PLATES + 4u * (u32)i);
+        const int order = entry && pl != NULL ? rds32(pl, PP_LABEL) : 8;
+
+        p->note_text = pm.note;
+        p->note = order <= 5 ? UI_NOTE_ORDER : order == 6 ? UI_NOTE_OUT : order == 7 ? UI_NOTE_BANNED
+                  : lm == 0x89 || lm == 0x8C ? UI_NOTE_ABLE : lm == 0x8B ? UI_NOTE_LEARNED : UI_NOTE_UNABLE;
+    }
+}
+
+static void party_page_stats(const PartyView *v, void *mon, UiPartyPage *m, char (*name)[32])
+{
+    const u16 *ids = (const u16 *)bw_ds_try_ptr(PLIST_STAT_IDS);
+    int i;
+
+    m->stats = 0;
+    if (v->phase != 13 || v->stage < 1 || v->stage > 5 || mon == NULL || ids == NULL || rdp(v->work, PL_LVWINDOW) == NULL) {
+        return;
+    }
+    m->stats = v->stage >= 3 ? 2 : 1;
+    for (i = 0; i < UI_PARTY_STATS; i++) {
+        const u32 now = pv(mon, ids[i]);
+
+        (void)msg_text(BANK_PARTY, 0x95 + (u32)i, name[i], (int)sizeof name[i], 0);
+        m->stat[i].name = name[i];
+        m->stat[i].value = (int)(m->stats == 2 ? now : now - rd16(v->work, PL_LVSTATS + 2u * (u32)i));
+    }
+}
+
+static void party_page(PartyFrame *pf)
+{
+    static UiPartyPage m;
+    static const void *work;
+    static u32 seen, opened, cur_at, act_at;
+    static char name[6][40], note[6][32], prompt[256], label[UI_ANSWERS_MAX][48], held[48], clock[8], stat[UI_PARTY_STATS][32],
+        item_name[64], b_ok[32], b_no[32];
+    static PartyMoveWords words[4], item_words;
+    static int act_n;
+    const EidosUiFrame *in = pf->in;
+    const PartyView *v = &pf->v;
+    const int pick = pf->phase_pick;
+    const void *tm = pf->menu != NULL ? rdp(pf->menu, PM_TASKMENU) : NULL;
+    const int yesno = v->phase == 9;
+    int i, cur, hint, over = -1;
+    void *mon;
+
+    if (work != v->work || in->frame - seen > 2u) {
+        memset(&m, 0, sizeof m);
+        work = v->work;
+        opened = cur_at = in->frame;
+        m.cur = -1;
+        g_detail_at = -1;
+        act_n = 0;
+    }
+    seen = in->frame;
+    ui_page_in(pf->c, in, &m.in);
+    m.in.age = in->frame - opened;
+    m.in.closing = UI_NEVER;
+    ui_page_top(&m.top, pf->entry ? ui_tr("ENTRY") : ui_tr("POK\xC3\x89MON"), pf->right, clock, (int)sizeof clock);
+
+    /* the pointer on the last frame's places: the game's cursor follows it */
+    for (i = 0; pick && i < 6; i++) {
+        if (m.place[i].there && plate_mon(v, i) != NULL && (ui_spot_hit(&m.place[i].mon.spot) & EIDOS_UI_HOVER)) {
+            const s32 slot = i, key_mode = 0;
+
+            over = i;
+            if (i != v->selected || v->touch_mode != 0) {
+                memcpy((u8 *)(uintptr_t)v->work + PL_SELECTED, &slot, sizeof slot);
+                memcpy((u8 *)(uintptr_t)v->work + PL_TOUCHMODE, &key_mode, sizeof key_mode);
+                pf->v.selected = i;
+            }
+        }
+    }
+    g_party_hover = over;
+    pf->pl.column = m.column;
+    party_keys(pf);
+    cur = v->selected >= 0 && v->selected <= 5 ? v->selected : -1;
+    if (cur != m.cur) {
+        cur_at = in->frame;
+    }
+    m.cur = cur;
+    m.cur_age = in->frame - cur_at;
+    m.from = v->phase == 3 ? v->swap_src : -1;
+    for (i = 0; i < 6; i++) {
+        party_page_mon(v, i, in, i == cur, pf->entry, &m.place[i], name[i], (int)sizeof name[i], note[i], (int)sizeof note[i]);
+        m.place[i].mon.hover = i == over;
+    }
+
+    /* the side: the chosen Pokemon */
+    if (cur >= 0 && m.place[cur].there) {
+        m.detail = cur;
+    } else if (m.detail < 0 || !m.place[m.detail].there) {
+        m.detail = m.place[0].there ? 0 : -1;
+    }
+    m.front = NULL;
+    m.type1 = m.type2 = UI_NO_VALUE;
+    (void)msg_text(BANK_SUMMARY, 6, held, (int)sizeof held, 0);
+    m.held = held;
+    mon = m.detail >= 0 ? plate_mon(v, m.detail) : NULL;
+    if (mon != NULL && !m.place[m.detail].mon.egg) {
+        const UiPageMon *pm = &m.place[m.detail].mon;
+        const u32 item = pv(mon, P_ITEM);
+
+        if (g_detail_at >= 0 && g_detail_at != m.detail && pm->level > 0) {
+            eidos_ui_cry((u32)pm->species);
+        }
+        m.front = ui_mon_front_form_anim((u16)pm->species, (u8)pm->form, pm->gender, pm->shiny, m.cur_age, &m.front_ox, &m.front_oy);
+        if (item != 0) {
+            m.held = ui_item_full_name(item, held, (int)sizeof held);
+        }
+        m.type1 = kit_type((int)pv(mon, P_TYPE1));
+        m.type2 = pv(mon, P_TYPE2) != pv(mon, P_TYPE1) ? kit_type((int)pv(mon, P_TYPE2)) : UI_NO_VALUE;
+    }
+    g_detail_at = m.detail;
+    for (i = 0; i < 4; i++) {
+        const int there = mon != NULL && !m.place[m.detail].mon.egg;
+
+        party_page_move(&m.move[i], there ? pv(mon, P_MOVE1 + (u32)i) : 0, there ? (int)pv(mon, P_PP1 + (u32)i) : 0,
+                        there ? (int)pv(mon, P_MAXPP1 + (u32)i) : 0, &words[i]);
+    }
+
+    /* what is used, given or taught */
+    {
+        const u32 item = v->mode == 5 || v->mode == 6 || v->mode == 9 || v->mode == 14 || v->mode == 16 ? rd16(v->arg, PA_ITEM) : 0;
+        const u32 mv = v->mode == 6 ? rd16(v->arg, PA_MOVE) : 0;
+
+        m.item.id = (int)item;
+        m.item.name = m.item.text = "";
+        m.item.icon = NULL;
+        m.item.count = UI_NO_VALUE;
+        if (item != 0) {
+            m.item.name = ui_item_full_name(item, item_name, (int)sizeof item_name);
+            m.item.icon = ui_item_icon((u16)item);
+            m.item.text = ui_item_desc(item);
+        }
+        party_page_move(&m.item.move, mv, party_move_pp(mv), party_move_pp(mv), &item_words);
+    }
+
+    /* entering a battle */
+    m.n_order = m.order_max = 0;
+    if (pf->entry) {
+        const void *reg = rdp(v->arg, PA_REGULATION);
+
+        m.order_max = reg != NULL ? (int)rd8(reg, 3) : 6;
+        for (i = 0; i < 6; i++) {
+            const void *pl = rdp(v->work, PL_PLATES + 4u * (u32)i);
+            const int at = pl != NULL ? rds32(pl, PP_LABEL) : 8;
+
+            if (m.place[i].there && at >= 0 && at <= 5) {
+                m.order[at] = i;
+                m.n_order = at + 1 > m.n_order ? at + 1 : m.n_order;
+            }
+        }
+    }
+    {
+        const int ask = pf->entry && v->phase == 2;
+
+        (void)msg_text(BANK_PARTY, 0, b_ok, (int)sizeof b_ok, 0);
+        (void)msg_text(BANK_PARTY, 1, b_no, (int)sizeof b_no, 0);
+        m.confirm.label = b_ok;
+        m.cancel.label = b_no;
+        m.leave.label = ui_tr("EXIT");
+        m.confirm.lit = (ui_spot_hit(&m.confirm.spot) & EIDOS_UI_HOVER) != 0 || v->selected == 6;
+        m.cancel.lit = (ui_spot_hit(&m.cancel.spot) & EIDOS_UI_HOVER) != 0 || v->selected == 7;
+        m.leave.lit = (ui_spot_hit(&m.leave.spot) & EIDOS_UI_HOVER) != 0;
+        m.confirm.shown = ask;
+        m.cancel.shown = ask && v->mode != 1;       /* (a link battle has CONFIRM alone) */
+        m.leave.shown = !ask && v->switch_enabled && v->phase == 2;
+    }
+
+    /* the words at the foot */
+    party_prompt(v, pf->sel_mon, prompt, (int)sizeof prompt);
+    m.said.text = NULL;
+    if (v->phase == 7 || v->phase == 9 || v->phase == 10 || v->phase == 11) {
+        int lines = 0;
+
+        m.said.text = party_message_picture(0xFFFFFFFFu, &lines);
+        m.said.lines = lines;
+        m.said.kind = UI_SAID_SYSTEM;
+        m.said.more = pf->msg_open;
+        m.said.who_x = m.said.who_y = UI_NO_VALUE;
+        prompt[0] = '\0';
+    }
+    m.prompt = prompt;
+
+    /* the menu */
+    m.act.n = m.act.total = pf->menu != NULL ? pf->menu_n : 0;
+    m.act.first = 0;
+    m.act.longest = "";
+    if (m.act.n != act_n) {
+        act_n = m.act.n;
+        act_at = in->frame;
+    }
+    for (i = 0; i < m.act.n; i++) {
+        const int id = (int)rd16(pf->menu, PM_IDS + 2u * (u32)i);
+
+        (void)strbuf_text(rdp((const u8 *)pf->menu + PM_ENTRIES + 12u * (u32)i, 0), label[i], (int)sizeof label[i], 0);
+        m.act.label[i] = label[i];
+        m.act.icon[i] = NULL;
+        if (ui_text_w(label[i], UI_FONT_LARGE) > ui_text_w(m.act.longest, UI_FONT_LARGE)) {
+            m.act.longest = label[i];
+        }
+        m.act_kind[i] = id == 6 ? UI_ACT_BACK : id >= 16 && id <= 19 && v->mode != 5 ? UI_ACT_FIELD_MOVE : UI_ACT_PLAIN;
+        if (tm != NULL && menu_takes(pf) && (ui_spot_hit(&m.act.spot[i]) & EIDOS_UI_HOVER)) {
+            *((u8 *)(uintptr_t)tm + 0) = (u8)i;         /* the game's cursor follows the pointer */
+        }
+    }
+    i = m.act.n > 0 && tm != NULL && APP_TASKMENU_GetCursorPos != NULL ? (int)APP_TASKMENU_GetCursorPos(tm) : -1;
+    if (i != m.act.cur) {
+        act_at = in->frame;
+    }
+    m.act.cur = i;
+    m.act.cur_age = in->frame - act_at;
+    m.act.press_age = UI_NEVER;
+    party_page_stats(v, pf->sel_mon, &m, stat);
+
+    {
+        static const char *const keys[3] = { "A", "B", "Arrows" };
+        const char *go = v->phase == 3 ? "Switch" : v->mode == 6 ? "Teach" : v->mode == 9 || v->mode == 14 ? "Give"
+                         : v->mode == 5 || v->mode == 16 ? "Use" : "Choose";
+        const int speaks = pf->msg_open || m.stats != 0;
+
+        for (i = 0; i < 3; i++) {
+            m.hints.hint[i].key = keys[i];
+        }
+        m.hints.hint[0].what = ui_tr(speaks ? "Next" : pf->menu != NULL ? "Choose" : go);
+        m.hints.hint[1].what = ui_tr("Back");
+        m.hints.hint[2].what = ui_tr("Move");
+        m.hints.n = speaks ? 1 : pick || pf->menu != NULL ? 3 : 0;
+        m.hints.right = "";
+    }
+    ui_theme_pages()->party(pf->c, &m);
+    hint = ui_page_hints_input(&m.hints);
+
+    /* what was clicked */
+    if (m.stats != 0 || pf->msg_open) {
+        const EidosUiRect whole = { 0, 0, m.in.w, m.in.h };
+
+        if (hint < 0 && ((eidos_ui_hit(whole) & EIDOS_UI_CLICK) || (pf->msg_open && eidos_ui_right_click()))) {
+            eidos_ui_press(BW_KEY_A, 3);
+        }
+        return;
+    }
+    if (pf->menu != NULL && tm != NULL && menu_takes(pf)) {
+        int cancel = m.act.n - 1, on = -1;
+
+        for (i = 0; i < m.act.n; i++) {
+            if (m.act_kind[i] == UI_ACT_BACK) cancel = i;
+            if (ui_spot_hit(&m.act.spot[i]) & EIDOS_UI_CLICK) on = i;
+        }
+        if (on < 0 && (eidos_ui_right_click() || (!yesno && ui_page_beside(&m.in, &m.panel, &m.hints)))) {
+            on = cancel;
+        }
+        if (on >= 0) {
+            ui_taskmenu_tap((void *)(uintptr_t)tm, on);
+        }
+        return;
+    }
+    if (!pick) {
+        return;
+    }
+    for (i = 0; i < 6; i++) {
+        if (m.place[i].there && (ui_spot_hit(&m.place[i].mon.spot) & EIDOS_UI_CLICK)) {
+            pf->click_slot = i;
+        }
+    }
+    if (pf->click_slot < 0 && eidos_ui_scene_age() >= 20) {
+        int want;
+
+        if (eidos_ui_take_intent(EIDOS_UI_INTENT_PARTY_PICK, &want) && want >= 0 && want < 6) {
+            pf->click_slot = want;          /* the X menu's party: this one */
+        }
+    }
+    if (pf->click_slot >= 0) {
+        eidos_ui_tap(k_plate_tap[pf->click_slot][0], k_plate_tap[pf->click_slot][1], 3);
+    } else if (m.confirm.shown && (ui_spot_hit(&m.confirm.spot) & EIDOS_UI_CLICK)) {
+        eidos_ui_tap(m.cancel.shown ? 136 : 216, 180, 3);
+    } else if (m.cancel.shown && (ui_spot_hit(&m.cancel.spot) & EIDOS_UI_CLICK)) {
+        eidos_ui_tap(216, 180, 3);
+    } else if (m.leave.shown && (ui_spot_hit(&m.leave.spot) & EIDOS_UI_CLICK)) {
+        eidos_ui_tap(212, 180, 3);
+    } else if (v->mode != 21 && (eidos_ui_right_click() || ui_page_beside(&m.in, &m.panel, &m.hints))) {
+        eidos_ui_tap(236, 180, 3);
+    }
+}
+
 static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     PartyFrame pf;
@@ -1010,6 +1375,11 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     } else {
         snprintf(pf.right, sizeof pf.right, "%d/6", pf.v.count);
     }
+    if (UI_THEME_PAGE(party)) {
+        view->blur = 0;
+        party_page(&pf);
+        return;
+    }
     party_places(&pf);
     if (pf.pl.header) {
         draw_modal(pf.c, pf.mx, pf.my, pf.mw, pf.mh);
@@ -1040,6 +1410,3 @@ static void party_reset(void)
 const EidosUiRecipe party_recipe_list = {
     "party list", party_match, party_run, party_reset, 0
 };
-#define SP_CONFIG      0x08
-/* PStaSkillWork */
-#define SK_ISMOVEHELD  0x14

@@ -6,10 +6,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "core/core.h"
 #include "input.h"
 #include "padglyph.h"
+#include "plat_thread.h"
 #include "settings.h"
 #include "theme.h"
 #include "theme_pages.h"
@@ -117,6 +119,38 @@ void ui_page_in(const EidosUiCtx *c, const struct EidosUiFrame *f, UiPageIn *in)
     in->fps = UI_NO_VALUE;
 #endif
     in->frame = f->frame;
+}
+
+void ui_page_top(UiPageTop *t, const char *title, const char *right, char *clock, int n)
+{
+    const time_t now = time(NULL);
+    struct tm tm;
+
+    t->title = title;
+    t->right = right;
+    t->clock = clock;
+    clock[0] = '\0';
+    if (bw_localtime((long long)now, &tm) == 0) {
+        snprintf(clock, (size_t)n, "%02d:%02d", tm.tm_hour, tm.tm_min);
+        t->colon = (tm.tm_sec & 1) == 0;
+    }
+}
+
+int ui_page_beside(const UiPageIn *in, const UiSpot *panel, const UiPageHints *h)
+{
+    const EidosUiRect whole = { 0, 0, in->w, in->h };
+    int i;
+
+    if (panel->r.w <= 0 || (eidos_ui_hit(whole) & EIDOS_UI_CLICK) == 0 || ui_spot_hit(panel) != 0
+        || ui_spot_hit(&h->pad_spot) != 0 || ui_spot_hit(&h->right_spot) != 0) {
+        return 0;
+    }
+    for (i = 0; i < h->n; i++) {
+        if (ui_spot_hit(&h->hint[i].spot) != 0) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 int ui_page_hints_tapped(const UiPageHints *h)

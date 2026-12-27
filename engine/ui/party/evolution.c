@@ -71,15 +71,15 @@ extern u8 BMP_WIN_GetBgLayer(void *win) __attribute__((weak));
  * 11 of the screen the window is on; the text stays in the bitmap after the
  * box is hidden), and only a window printed into after `since`.  Returns
  * whether a message is on show. */
-int party_game_message(EidosUiCtx *c, u32 since, int x, int y, int w, int h)
+static const u8 *message_bitmap(u32 since)
 {
     u32 count = 0;
     void *win = eidos_text_last_window != NULL ? eidos_text_last_window(&count) : NULL;
-    const u8 *bmp, *px;
-    int bw, bh, cnt[16] = { 0 }, ground = 0, ink = -1, xx, yy, i;
+    const u8 *bmp;
+    int bw, bh;
 
     if (win == NULL || count == since || BMP_WIN_GetBmp == NULL || BMP_WIN_GetBgLayer == NULL) {
-        return 0;
+        return NULL;
     }
     /* The game may have deleted that window since it printed into it (after
      * an item is used the party screen deletes its message window and makes
@@ -94,18 +94,18 @@ int party_game_message(EidosUiCtx *c, u32 since, int x, int y, int w, int h)
 
         if (((uintptr_t)wp & 1u) != 0 || !bw_ds_game_ptr(wp) || !bw_ds_game_ptr(wp + 0x0F)
             || (rd16(wp, 0) & 0x7FFFu) != 0x7FB2u) {
-            return 0;
+            return NULL;
         }
         bp = (const u8 *)rdp(wp, 0x0C);
         if (bp == NULL || ((uintptr_t)bp & 3u) != 0 || !bw_ds_game_ptr(bp) || !bw_ds_game_ptr(bp + 7)) {
-            return 0;
+            return NULL;
         }
         pp = (const u8 *)rdp(bp, 0x00);
         tw = wp[5];
         th = wp[6];
         if (pp == NULL || tw <= 0 || th <= 0 || (int)rd16(bp, 0x04) != tw * 8 || (int)rd16(bp, 0x06) != th * 8
             || !bw_ds_game_ptr(pp) || !bw_ds_game_ptr(pp + (size_t)tw * (size_t)th * 32u - 1u)) {
-            return 0;
+            return NULL;
         }
     }
     {
@@ -113,18 +113,41 @@ int party_game_message(EidosUiCtx *c, u32 since, int x, int y, int w, int h)
         u32 dispcnt = bw_io_read32(layer < 4u ? 0x04000000u : 0x04001000u);
 
         if ((dispcnt & (0x100u << (layer & 3u))) == 0) {
-            return 0;
+            return NULL;
         }
     }
     bmp = (const u8 *)BMP_WIN_GetBmp(win);
-    if (bmp == NULL || (px = rdp(bmp, 0x00)) == NULL) {
-        return 0;
+    if (bmp == NULL || rdp(bmp, 0x00) == NULL) {
+        return NULL;
     }
     bw = (int)rd16(bmp, 0x04);
     bh = (int)rd16(bmp, 0x06);
     if (bw <= 0 || bh <= 0 || bw > 256 || bh > 64) {
+        return NULL;
+    }
+    return bmp;
+}
+
+/* The same as a picture for a theme's page, and its lines of 16 rows. */
+const void *party_message_picture(u32 since, int *lines)
+{
+    const u8 *bmp = message_bitmap(since);
+
+    *lines = bmp != NULL ? (int)rd16(bmp, 0x06) / 16 : 0;
+    return bmp;
+}
+
+int party_game_message(EidosUiCtx *c, u32 since, int x, int y, int w, int h)
+{
+    const u8 *bmp = message_bitmap(since), *px;
+    int bw, bh, cnt[16] = { 0 }, ground = 0, ink = -1, xx, yy, i;
+
+    if (bmp == NULL) {
         return 0;
     }
+    px = rdp(bmp, 0x00);
+    bw = (int)rd16(bmp, 0x04);
+    bh = (int)rd16(bmp, 0x06);
     for (yy = 0; yy < bh; yy++) {
         for (xx = 0; xx < bw; xx++) {
             cnt[ui_tile4_px(px, bw, xx, yy)]++;
