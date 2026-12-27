@@ -2,10 +2,9 @@
 # games/bw2/build.cmake -- the build of Black 2 and White 2 (EIDOS_GAME=bw2).
 #
 # CMakeLists.txt includes this file and stops: the machine (sdk/), the
-# renderer (engine/g2d, engine/g3d), the frame loop and the sound are
-# compiled with the game's own boot and overlays, and nothing else.  No mod
-# layer, no interface over the game, no window yet: games/bw2/boot.c is the
-# program.  docs/bw2.md says what the parts are.
+# renderer (engine/g2d, engine/g3d), the frame loop, the sound and the window
+# are compiled with the game's own boot and overlays, and nothing else.  No
+# mod layer, no interface over the game: games/bw2/boot.c is the program.  docs/bw2.md says what the parts are.
 #
 #   ALETHEIA_ROOT       the game's source tree (src/game, layout/)
 #   BW_DATA_ROOT        the player's extracted data of that game
@@ -276,8 +275,39 @@ set_property(SOURCE ${_game_wrappers} APPEND PROPERTY COMPILE_DEFINITIONS ${_msl
 
 # --- the program -------------------------------------------------------------
 
+# The window: the platform layer and the picture path of Black's program,
+# without the settings and the interface (games/bw2/window_off.c).  Their
+# headers name parts this build has not, so the shared sdk/ folder comes
+# last, after this game's copies.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl3.cmake)
+if(NOT EIDOS_SDL_FOUND)
+    message(FATAL_ERROR "EIDOS_GAME=bw2 needs SDL3 (tools/fetch_sdl.py)")
+endif()
+add_library(eidos_window STATIC
+    ${_bw2}/window.c ${_bw2}/window_off.c
+    ${_e}/boot/render.c ${_e}/boot/capture.c
+    ${_e}/platform/platform.c ${_e}/platform/plat_embed.c ${_e}/platform/geometry.c
+    ${_e}/platform/font.c ${_e}/platform/plat_gl.c ${_e}/platform/plat_g3d.c
+    ${_e}/platform/plat_sun.c ${_e}/platform/plat_gl3d.c ${_e}/platform/plat_gl2d.c
+    ${_e}/platform/plat_gl_view.c ${_e}/platform/plat_gl_ops.c)
+target_include_directories(eidos_window PRIVATE
+    ${_bw2} $<TARGET_PROPERTY:eidos,INTERFACE_INCLUDE_DIRECTORIES>
+    ${_e}/boot ${_e}/platform ${_e}/ui ${_e}/world ${_e}/avatar ${CMAKE_CURRENT_SOURCE_DIR}/install
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
+target_compile_definitions(eidos_window PRIVATE EIDOS_DEFAULT_DATA_ROOT="${BW_DATA_ROOT_ABS}")
+target_compile_options(eidos_window PRIVATE -O2)
+# (as in CMakeLists.txt: the files that hand structs to SDL and Win32)
+file(GLOB _bw2_native ${_e}/platform/*.c)
+set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
+target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3 opengl32)
+
 add_executable(eidos_bw2 ${_bw2}/boot.c ${_bw2}/readlog.c $<TARGET_OBJECTS:eidos_boot_game>)
-target_link_libraries(eidos_bw2 PRIVATE eidos)
+target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)
+if(EIDOS_SDL_RUNTIME)
+    add_custom_command(TARGET eidos_bw2 POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${EIDOS_SDL_RUNTIME}" "$<TARGET_FILE_DIR:eidos_bw2>"
+        COMMENT "Copying SDL3.dll next to eidos_bw2")
+endif()
 target_compile_definitions(eidos_bw2 PRIVATE EIDOS_DEFAULT_DATA_ROOT="${BW_DATA_ROOT_ABS}")
 eidos_overlays(boot
     TARGET eidos_bw2

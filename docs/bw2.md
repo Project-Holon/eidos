@@ -1,8 +1,8 @@
 # Black 2 and White 2
 
 `EIDOS_GAME=bw2` builds a second program, `eidos_bw2`, from another game tree.
-It is a first boot: 32-bit Windows, USA Black 2, no window, no mods, no
-one-screen interface. Without the option nothing in Black's build changes.
+It is a test build: 32-bit Windows, USA Black 2, both DS screens in a window, no
+mods, no one-screen interface. Without the option nothing in Black's build changes.
 
     cmake -G Ninja -S . -B build-bw2 -DEIDOS_GAME=bw2 \
           -DCMAKE_TOOLCHAIN_FILE=cmake/ilp32-toolchain.cmake \
@@ -10,6 +10,7 @@ one-screen interface. Without the option nothing in Black's build changes.
           -DEIDOS_BLACK_ROOT=<Black's source tree> \
           -DBW_DATA_ROOT=<extract>/data
     eidos_bw2 --save-dir DIR --frames 1200 --shot-every 300 --shot-dir DIR
+    eidos_bw2 --save-dir DIR --window on
 
 ## The parts
 
@@ -22,6 +23,8 @@ one-screen interface. Without the option nothing in Black's build changes.
 | `games/bw2/port.c` | the port's answers that differ: reset, languages, mods, limits, wireless |
 | `games/bw2/asm.c` | C for functions the tree has only as assembly |
 | `games/bw2/boot.c` | the program: frames, input script, pictures |
+| `games/bw2/window.c` | `--window on`: the platform layer and Black's picture path |
+| `games/bw2/window_off.c` | the answers of the parts the window code asks for and this build has not |
 | `games/bw2/readlog.c` | `--read-log`: which unproven pointer words the game reads |
 
 `tools/portcopy.py` makes the copies of `sdk/` that are compiled. The port's C

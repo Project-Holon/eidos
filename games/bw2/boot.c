@@ -4,13 +4,15 @@
  * It installs the player's ARM9 image and overlays, resets the machine and
  * calls the game's NitroMain, as engine/boot/ does for Black.  A frame
  * passes each time every thread of the game waits (the OS layer's halt
- * hook).  There is no window and no sound output here: the run is timed
- * input in, pictures out.
+ * hook).  With --window on it is a game to play (games/bw2/window.c);
+ * without it the run is timed input in, pictures out.
  *
  *     eidos_bw2 --save-dir DIR [--data-root DIR] [--frames N] [--watchdog S]
  *               [--press BUTTONS@FRAME[:HOLD]] [--input FILE]
  *               [--shot N[,N...]] [--shot-every N] [--shot-dir DIR]
  *               [--read-log FILE] [--ram-dump N] [--g3d-trace N]
+ *               [--window on] [--layout vertical|horizontal]
+ *               [--outlines 0|1] [--scale 0..6]
  *
  * --save-dir is required: a run never falls back to the player's own saves.
  * The run keeps the console's 59.83 frames a second.
@@ -47,6 +49,7 @@
 #include "save.h"
 
 #include "readlog.h"
+#include "window.h"
 
 extern const BwOvlImageSet bw_ovl_set_boot;     /* tools/ovlink.py */
 extern const BwDataImage bw_arm9_data;          /* tools/armdata.py */
@@ -88,6 +91,8 @@ static struct {
     unsigned long long wav_frames, loud;
     int peak, compose_all;
     unsigned long long work_ns, work_max, work_from, work_at, work_n;
+    Bw2WindowConfig wincfg;
+    int window;                 /* 1 asked for, 2 open */
     u32 unsupported[2];         /* what the compositor could not draw, so far */
     u8 top[SCREEN_BYTES], bottom[SCREEN_BYTES];
 } g_run;
@@ -219,6 +224,7 @@ static void time_frame(unsigned long long n, unsigned long long now)
 
 static void finish(int status)
 {
+    bw2_window_close();
     if (g_run.wav != NULL) {
         wav_header();
         printf("eidos_bw2: sound: %llu frames, highest sample %d, %llu samples above 64\n",
@@ -362,6 +368,14 @@ static void on_halt(void *user)
     if (n >= g_run.limit) {
         finish(0);
     }
+    if (g_run.window == 1) {
+        /* here, and not in main: a window belongs to the thread that made it */
+        if (bw2_window_open(&g_run.wincfg) != 0) {
+            fprintf(stderr, "eidos_bw2: no window\n");
+            finish(1);
+        }
+        g_run.window = 2;
+    }
     reg_write(REG_DISPSTAT, 2, reg_read(REG_DISPSTAT, 2) & ~FLAG_VBLANK);
     reg_write(REG_VCOUNT, 2, 0);
     bw_input_frame();
@@ -372,7 +386,9 @@ static void on_halt(void *user)
     n++;
     /* The display capture writes the drawn frame into VRAM, so a frame with
      * it on is composed whether or not a picture is wanted. */
-    if (shot_wanted(n) || (bw_io_read32(REG_DISPCAPCNT) & 0x80000000u) != 0u) {
+    if (g_run.window == 2) {
+        ;                       /* the window composes, and takes the pictures */
+    } else if (shot_wanted(n) || (bw_io_read32(REG_DISPCAPCNT) & 0x80000000u) != 0u) {
         compose();
         if (shot_wanted(n)) {
             write_shot(n);
@@ -385,12 +401,26 @@ static void on_halt(void *user)
     clocks = FRAME_CLOCKS * BW_AUDIO_RATE + g_run.sound_rem;
     frames = (u32)(clocks / CLOCK_HZ);
     g_run.sound_rem = clocks % CLOCK_HZ;
-    sound(frames);
+    if (!bw2_window_sound()) {
+        sound(frames);
+    }
     g_run.seen++;
     if (n % 600u == 0u) {
         printf("eidos_bw2: frame %llu\n", n);
         print_resident();
         fflush(stdout);
+    }
+    if (g_run.window == 2) {
+        char path[1024];
+
+        snprintf(path, sizeof path, "%s/window%06llu.bmp", g_run.shot_dir, n);
+        time_frame(n, bw_clock_ns());   /* (the game's part and the sound's) */
+        if (!bw2_window_frame(&g_run.loop, shot_wanted(n) ? path : NULL)) {
+            printf("eidos_bw2: the window was closed\n");
+            finish(0);
+        }
+        g_run.work_from = bw_clock_ns();
+        return;
     }
     if (g_run.compose_all) {
         compose();              /* as a window would, for the time it takes */
@@ -407,7 +437,8 @@ static int usage(void)
     fprintf(stderr, "usage: eidos_bw2 --save-dir DIR [--data-root DIR] [--frames N] [--watchdog S]\n"
                     "                 [--press BUTTONS@FRAME[:HOLD]] [--input FILE] [--shot N[,N...]]\n"
                     "                 [--shot-every N] [--shot-dir DIR] [--read-log FILE] [--ram-dump N] [--g3d-trace N]\n"
-                    "                 [--wav FILE] [--compose all]\n");
+                    "                 [--wav FILE] [--compose all]\n"
+                    "                 [--window on] [--layout vertical|horizontal] [--outlines 0|1] [--scale 0..6]\n");
     return 2;
 }
 
@@ -500,6 +531,15 @@ int main(int argc, char **argv)
             g_run.trace_at = strtoull(v, NULL, 10);
         } else if (strcmp(a, "--ram-dump") == 0) {
             g_run.ram_at = strtoull(v, NULL, 10);
+        } else if (strcmp(a, "--window") == 0) {
+            g_run.window = strcmp(v, "on") == 0;
+            g_run.limit = ~0ull;    /* (--frames after it still counts) */
+        } else if (strcmp(a, "--layout") == 0) {
+            g_run.wincfg.layout = v;
+        } else if (strcmp(a, "--outlines") == 0) {
+            g_run.wincfg.outlines = atoi(v);
+        } else if (strcmp(a, "--scale") == 0) {
+            g_run.wincfg.scale = atoi(v);
         } else if (strcmp(a, "--compose") == 0) {
             g_run.compose_all = strcmp(v, "all") == 0;
         } else if (strcmp(a, "--wav") == 0) {
