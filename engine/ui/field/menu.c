@@ -1182,8 +1182,6 @@ static void page_run(MenuFrame *mf)
 {
     FieldBarHits bar;
 
-    /* the bar stays over the field while the menu is up */
-    (void)field_bar_page(mf->c, mf->in, &mf->f, 0, &bar);
     if (mf->in->frame - g_page_last > 90u || g_page_going) {
         if (rd32(mf->menu, 0x0C) < 4u) {
             g_page_open = mf->in->frame;          /* opened from the field */
@@ -1196,6 +1194,7 @@ static void page_run(MenuFrame *mf)
         }
     }
     if (page_leaving(mf)) {
+        (void)field_bar_page(mf->c, mf->in, &mf->f, 0, &bar);
         return;
     }
     menu_slots(mf);
@@ -1207,6 +1206,8 @@ static void page_run(MenuFrame *mf)
     menu_icons(mf);
     page_fill(mf);
     page_draw(mf->c, mf->in);
+    /* the bar stays while the menu is up, over the darkened field */
+    (void)field_bar_page(mf->c, mf->in, &mf->f, 0, &bar);
     page_clicks(mf, &bar);
 }
 
