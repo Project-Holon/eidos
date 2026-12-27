@@ -23,3 +23,9 @@ patch_ov021_fld_wipe_3dobj.c	~	i < 17; => i < 31;	the table's length
 patch_ov021_scrcmd_msgwin.c
 patch_ov021_scrcmd_trainer_audio_item.c
 patch_ov021_talkmsgwin.c
+#
+# the battle: what the interface's plates and ball bars read
+patch_ov094_btlv_ballbar.c	BTLV_EFFECT_CreatePartyBallBar	+4:241F=247E +8:0124=00A4 +1A:3C48=3C50	BtlvEff.heap is at 0x1F8; partyBallBar stays at 0x1A8
+patch_ov094_btlv_ballbar.c	~	gBtlvEff + 0x1F0 => gBtlvEff + 0x1F8	the same
+patch_ov094_btlv_effect.c
+patch_ov094_btlv_effect.c	BTLV_EFFECT_StartPokeSpriteTransitionTask	-	the rotate buttons' own turn (sdk/battle_view.c) is not here yet
