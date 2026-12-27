@@ -1,0 +1,454 @@
+/*
+ * games/bw2/debug.c -- test steps that put Black 2 in a state: a place, a
+ * party, a battle.  The switches of Black's program with the same names
+ * (engine/ui/core/debug_game.c, debug_battle.c) over this game's functions.
+ *
+ * As lines of a --live file (games/bw2/live.c):
+ *
+ *     say TEXT                    prints the text
+ *     state                       prints where the game is
+ *     quiet N                     waits until the field takes the player's
+ *                                 keys, N frames at most, then prints `state`
+ *     warp ZONE [EXIT]            to an exit of the zone (its first; the
+ *                                 zone's start position if it has none)
+ *     warp ZONE X Y Z DIR         to a place in map units, 16 per tile
+ *     exits                       prints the zone's exits
+ *     party SPECIES[.FORM]:LEVEL,...    the party becomes these
+ *     moves MEMBER M,M,M,M        a member's moves
+ *     item ID COUNT
+ *     flag ID [0]                 sets (resets) an event flag
+ *     work ID VALUE               an event work word
+ *     battle wild SPECIES LEVEL [FLAGS]
+ *     battle trainer ID [RULE]    0 single, 1 double, 2 triple, 3 rotation;
+ *                                 the trainer's own if left out
+ *     script ID [VAR=VALUE ...]   a script of the zone or a common one, with
+ *                                 script variables set first (hex)
+ *     open N [ARG]                program N of the field's menu programs
+ *                                 (sShortcutProcs of event_shortcut_menu.c)
+ *
+ * EIDOS_DEBUG_PARTY, EIDOS_DEBUG_WARP and EIDOS_DEBUG_BATTLE hold the same
+ * words after the step's name and run in this order, each once the field is
+ * quiet.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "armdata.h"
+#include "dsmem.h"
+#include "overlay.h"
+#include "port.h"
+
+#include "debug.h"
+
+#define OV_EVENTS    12     /* event_battle.c, eventdata_system.c */
+#define OV_MAPCHANGE 35     /* event_mapchange.c */
+#define OV_FIELD     36     /* fieldmap.c, field_encount.c */
+#define QUIET_FRAMES 20
+
+/* arm9/gamesystem.c's _GameSystemGlobal; its first word is the GameSystem. */
+#define DS_GAME_SYSTEM 0x021410F4u
+
+/* arm9/zonedata_types.h */
+typedef struct {
+    u32 type;
+    u16 zone;
+    s16 exit, dir;
+    u16 exit_offset;
+    u32 pos_type;
+    s32 x, y, z;
+} Location;
+
+void *GAMESYSTEM_GetGameData(const void *gs);
+void *GAMESYSTEM_GetFieldMap(const void *gs);
+void *GAMESYSTEM_GetEvent(const void *gs);
+void  GAMESYSTEM_SetEvent(void *gs, void *event);
+void *GAME_EVENT_GetWork(void *event);
+void *GAME_DATA_GetMyPlayerWork(void *gd);
+const s32 *GAME_DATA_GetPlayerPosition(void *player);
+u16   GAME_DATA_GetPlayerZoneId(const void *player);
+u32   GAME_DATA_GetPlayerDirectionType(const void *player);
+void *GAME_DATA_GetMyParty(const void *gd);
+void *GAME_DATA_GetMyStatus(void *gd);
+void *GAME_DATA_GetMyItem(const void *gd);
+void *GAME_DATA_GetEventWork(const void *gd);
+void *GAME_DATA_GetEventData(const void *gd);
+u32   MYSTATUS_GetId(const void *status);
+u32   MYITEM_SAVEDATA_AddItem(void *bag, u16 item, u16 count, u16 heap);
+void  ZONEDATA_SetExitLocationIdOnly(void *loc, u16 zone, u16 exit, int offset);
+void  ZONEDATA_SetDirectLocation(void *loc, s32 zone, s16 dir, u32 x, u32 y, u32 z);
+u32   ZONEDATA_DirToExitDir(u32 dir);
+void  ZONEDATA_SetEventFlag(void *ev, int flag);
+void  ZONEDATA_ResetEventFlag(void *ev, int flag);
+u16  *ZONEDATA_GetEventWorkAddress(void *ev, u32 id);
+void  POKEPARTY_Init(void *party);
+u32   POKEPARTY_Add(void *party, const void *mon);
+int   POKEPARTY_GetCount(const void *party);
+void *POKEPARTY_GetMember(void *party, u32 pos);
+void *POKE_TOOL_Create(u16 species, u16 level, u64 ot, int heap);
+u32   POKE_TOOL_ChangeForm(void *mon, u32 form);
+void  POKE_TOOL_CalcParam(void *mon);
+void  POKE_TOOL_SetMoveSlot(void *mon, u16 move, u32 slot);
+u32   GFL_HEAP_Free(void *block);
+void *ov012_SCRIPT_SYS_CreateScriptEventSimple(void *gs, int script, void *target, int heap);
+void *ov012_SCRIPT_SYS_GetEventScriptWork(void *event);
+int   ov012_SCRIPT_WORK_SetWorkValue(void *work, u32 id, int value);
+void *ov012_EVENT_SHORTCUT_MENU_CreateProcEvent(void *link, u16 id);
+int   ov012_EVENT_TRAINER_GetBattleType(int trainer);
+void *ov012_EVENT_BATTLE_CreateEncounterTask(void *gs, void *fm, u32 rule, u32 partner, u32 trainer,
+                                             u32 trainer2, u32 options);
+u16   ov012_EVENTDATA_SYSTEM_GetConnectCount(void *ed);
+void *ov012_EVENTDATA_SYSTEM_GetConnectData(const void *ed, unsigned i);
+int   ov012_EVENTDATA_SYSTEM_IsSpecialExitConnect(void *connect);
+void  ov012_EVENTDATA_SYSTEM_SetConnectExitLocationIdOnly(void *connect, void *loc, int offset);
+void  ov012_EVENTDATA_SYSTEM_GetConnectExitGridPos(void *connect, int offset, s32 *pos);
+int   ov012_EVENTDATA_SYSTEM_ConnectExitDirToDir(void *connect);
+void *ov035_EVENT_MAPCHANGE_CreateWarpEventToLocation(void *gs, void *fm, u32 unused, const void *loc, u16 dir);
+void *ov035_EVENT_MAPCHANGE_CreateWarpEventPlain(void *gs, void *fm, u16 zone, const s32 *pos, u16 dir);
+int   ov036_FIELDMAP_IsReady(void *fm);
+u16   ov036_FIELDMAP_GetHeapId(void *fm);
+u16   ov036_FIELDMAP_GetZoneId(void *fm);
+void *ov036_FIELDMAP_GetEncount(void *fm);
+void *ov036_FIELD_ENCOUNT_StartScriptedWild(void *encount, u16 species, u8 level, u8 form, u16 flags);
+void *ov036_EVENT_FIELDMAP_CONTROL_StartFadeIn(void *gs, void *fm, int effect, int skip_wait, int restore_bg,
+                                               u8 season_shown, u8 season_target);
+
+static unsigned g_wait, g_waited, g_still;
+static int g_fade_back;         /* a scripted wild battle ends on a black screen */
+
+static void *game_system(void)
+{
+    return *(void **)bw_ds_ptr(DS_GAME_SYSTEM);
+}
+
+/* The field map, once it runs and nothing else has the game. */
+static void *quiet_field(void)
+{
+    void *gs = game_system(), *fm;
+
+    if (gs == NULL || !bw_overlay_is_loaded(OV_FIELD) || !bw_overlay_is_loaded(OV_MAPCHANGE)) {
+        return NULL;
+    }
+    fm = GAMESYSTEM_GetFieldMap(gs);
+    return fm != NULL && GAMESYSTEM_GetEvent(gs) == NULL && ov036_FIELDMAP_IsReady(fm) ? fm : NULL;
+}
+
+static void say_state(const char *what)
+{
+    void *gs = game_system(), *gd, *player, *fm, *ev;
+    const s32 *p;
+
+    if (gs == NULL || !bw_overlay_is_loaded(OV_EVENTS)) {
+        printf("live: %s: no game\n", what);
+        return;
+    }
+    gd = GAMESYSTEM_GetGameData(gs);
+    player = GAME_DATA_GetMyPlayerWork(gd);
+    p = GAME_DATA_GetPlayerPosition(player);
+    fm = GAMESYSTEM_GetFieldMap(gs);
+    ev = GAMESYSTEM_GetEvent(gs);
+    printf("live: %s: zone %u at %ld %ld %ld dir %u field %d event 0x%08lX\n", what,
+           (unsigned)GAME_DATA_GetPlayerZoneId(player), (long)(p[0] >> 12), (long)(p[1] >> 12), (long)(p[2] >> 12),
+           (unsigned)GAME_DATA_GetPlayerDirectionType(player),
+           fm != NULL && bw_overlay_is_loaded(OV_FIELD) ? (int)ov036_FIELDMAP_GetZoneId(fm) : -1,
+           ev != NULL ? (unsigned long)((u32 *)ev)[1] : 0ul);
+}
+
+static void refuse(const char *what)
+{
+    printf("live: %s: the field is not quiet\n", what);
+}
+
+static void warp(const char *s)
+{
+    void *fm = quiet_field(), *gs = game_system(), *ev;
+    unsigned zone, exit = 0, dir = 1;
+    float x, y, z;
+    Location loc;
+
+    if (fm == NULL) {
+        refuse("warp");
+        return;
+    }
+    if (sscanf(s, "%u %f %f %f %u", &zone, &x, &y, &z, &dir) == 5) {
+        s32 pos[3];
+
+        pos[0] = (s32)(x * 4096.0f);
+        pos[1] = (s32)(y * 4096.0f);
+        pos[2] = (s32)(z * 4096.0f);
+        ev = ov035_EVENT_MAPCHANGE_CreateWarpEventPlain(gs, fm, (u16)zone, pos, (u16)dir);
+    } else if (sscanf(s, "%u %u", &zone, &exit) >= 1) {
+        memset(&loc, 0, sizeof loc);
+        ZONEDATA_SetExitLocationIdOnly(&loc, (u16)zone, (u16)exit, 0);
+        ev = ov035_EVENT_MAPCHANGE_CreateWarpEventToLocation(gs, fm, 0, &loc, (u16)ZONEDATA_DirToExitDir(dir));
+    } else {
+        printf("live: warp: not a place: %s\n", s);
+        return;
+    }
+    GAMESYSTEM_SetEvent(gs, ev);
+    printf("live: warp: zone %u\n", zone);
+}
+
+static void exits(void)
+{
+    void *gs = game_system(), *ed, *c;
+    unsigned i, n;
+    Location loc;
+    s32 pos[3];
+
+    if (quiet_field() == NULL) {
+        refuse("exits");
+        return;
+    }
+    ed = GAME_DATA_GetEventData(GAMESYSTEM_GetGameData(gs));
+    n = ov012_EVENTDATA_SYSTEM_GetConnectCount(ed);
+    for (i = 0; i < n; i++) {
+        c = ov012_EVENTDATA_SYSTEM_GetConnectData(ed, i);
+        memset(&loc, 0, sizeof loc);
+        memset(pos, 0, sizeof pos);
+        ov012_EVENTDATA_SYSTEM_SetConnectExitLocationIdOnly(c, &loc, 0);
+        ov012_EVENTDATA_SYSTEM_GetConnectExitGridPos(c, 0, pos);
+        printf("live: exit %u: to zone %u exit %d, at %ld %ld %ld dir %d%s\n", i, (unsigned)loc.zone, loc.exit,
+               (long)(pos[0] >> 12), (long)(pos[1] >> 12), (long)(pos[2] >> 12),
+               ov012_EVENTDATA_SYSTEM_ConnectExitDirToDir(c),
+               ov012_EVENTDATA_SYSTEM_IsSpecialExitConnect(c) ? " (back)" : "");
+    }
+}
+
+static void party(const char *s)
+{
+    void *gd, *members, *mon;
+    u64 ot;
+
+    if (quiet_field() == NULL) {
+        refuse("party");
+        return;
+    }
+    gd = GAMESYSTEM_GetGameData(game_system());
+    members = GAME_DATA_GetMyParty(gd);
+    ot = MYSTATUS_GetId(GAME_DATA_GetMyStatus(gd));
+    POKEPARTY_Init(members);
+    while (*s != '\0' && POKEPARTY_GetCount(members) < 6) {
+        unsigned species = (unsigned)strtoul(s, (char **)&s, 10), form = 0, level = 50;
+
+        if (*s == '.') {
+            form = (unsigned)strtoul(s + 1, (char **)&s, 10);
+        }
+        if (*s == ':') {
+            level = (unsigned)strtoul(s + 1, (char **)&s, 10);
+        }
+        if (species == 0) {
+            break;
+        }
+        mon = POKE_TOOL_Create((u16)species, (u16)level, ot, 4);
+        if (form != 0) {
+            (void)POKE_TOOL_ChangeForm(mon, form);
+            POKE_TOOL_CalcParam(mon);
+        }
+        (void)POKEPARTY_Add(members, mon);
+        (void)GFL_HEAP_Free(mon);
+        s += *s == ',';
+    }
+    printf("live: party: %d members\n", POKEPARTY_GetCount(members));
+}
+
+static void moves(const char *s)
+{
+    unsigned member, m[4] = { 0, 0, 0, 0 }, i;
+    void *mon;
+
+    if (sscanf(s, "%u %u,%u,%u,%u", &member, &m[0], &m[1], &m[2], &m[3]) < 2 || quiet_field() == NULL) {
+        refuse("moves");
+        return;
+    }
+    mon = POKEPARTY_GetMember(GAME_DATA_GetMyParty(GAMESYSTEM_GetGameData(game_system())), member);
+    for (i = 0; i < 4; i++) {
+        if (m[i] != 0) {
+            POKE_TOOL_SetMoveSlot(mon, (u16)m[i], i);
+        }
+    }
+}
+
+static void battle(const char *s)
+{
+    void *fm = quiet_field(), *gs = game_system(), *ev = NULL;
+    unsigned a = 0, b = 5, c = 0;
+    int n;
+
+    if (fm == NULL) {
+        refuse("battle");
+        return;
+    }
+    if (sscanf(s, "wild %u %u %u", &a, &b, &c) >= 1) {
+        ev = ov036_FIELD_ENCOUNT_StartScriptedWild(ov036_FIELDMAP_GetEncount(fm), (u16)a, (u8)b, 0, (u16)c);
+        g_fade_back = 1;
+    } else if ((n = sscanf(s, "trainer %u %u", &a, &b)) >= 1) {
+        if (n == 1) {
+            b = (unsigned)ov012_EVENT_TRAINER_GetBattleType((int)a);
+        }
+        ev = ov012_EVENT_BATTLE_CreateEncounterTask(gs, fm, b, 0, a, 0, 0);
+        /* No script waits for the result, so the task handles a loss itself
+         * (BattleTask.isScripted, ov012/event_battle.c). */
+        ((u32 *)GAME_EVENT_GetWork(ev))[0x14 / 4] = 0;
+    }
+    if (ev != NULL) {
+        GAMESYSTEM_SetEvent(gs, ev);
+    }
+    printf("live: battle: %s%s\n", s, ev != NULL ? "" : ": not a battle");
+}
+
+static void script(const char *s)
+{
+    void *fm = quiet_field(), *gs = game_system(), *ev, *work;
+    unsigned id = 0, var, val;
+    int n = 0;
+
+    if (fm == NULL || sscanf(s, "%u%n", &id, &n) != 1) {
+        refuse("script");
+        return;
+    }
+    ev = ov012_SCRIPT_SYS_CreateScriptEventSimple(gs, (int)id, NULL, ov036_FIELDMAP_GetHeapId(fm));
+    work = ov012_SCRIPT_SYS_GetEventScriptWork(ev);
+    for (s += n; sscanf(s, " %x=%x%n", &var, &val, &n) == 2; s += n) {
+        (void)ov012_SCRIPT_WORK_SetWorkValue(work, var, (int)val);
+    }
+    GAMESYSTEM_SetEvent(gs, ev);
+    printf("live: script %u\n", id);
+}
+
+/* One of the programs the field menu and the registered shortcuts start,
+ * the way they start it (ShortcutLink of ov012/event_shortcut_menu.c). */
+static void open_program(const char *s)
+{
+    static struct {
+        void *gs, *fm, *event;
+        u32 link_mode, proc;
+        s32 arg;
+        void *hooks[4];
+        u32 result, next, slot, target, rest[3];
+    } link;
+    void *fm = quiet_field();
+
+    if (fm == NULL) {
+        refuse("open");
+        return;
+    }
+    memset(&link, 0, sizeof link);
+    link.gs = game_system();
+    link.fm = fm;
+    link.arg = -1;
+    (void)sscanf(s, "%lu %ld", (unsigned long *)&link.proc, (long *)&link.arg);
+    link.event = ov012_EVENT_SHORTCUT_MENU_CreateProcEvent(&link, ov036_FIELDMAP_GetHeapId(fm));
+    GAMESYSTEM_SetEvent(link.gs, link.event);
+    printf("live: open %lu\n", (unsigned long)link.proc);
+}
+
+int bw2_debug_line(const char *line)
+{
+    char word[16] = "";
+    int at = 0;
+    const char *s;
+    void *gd, *gs = game_system();
+    unsigned a = 0, b = 1;
+
+    if (sscanf(line, "%15s%n", word, &at) != 1) {
+        return 0;
+    }
+    s = line + at;
+    s += *s == ' ';
+    if (strcmp(word, "say") == 0) {
+        printf("live: %s\n", s);
+    } else if (strcmp(word, "state") == 0) {
+        say_state("state");
+    } else if (strcmp(word, "quiet") == 0) {
+        g_wait = (unsigned)strtoul(s, NULL, 10);
+        g_waited = g_still = 0;
+    } else if (strcmp(word, "warp") == 0) {
+        warp(s);
+    } else if (strcmp(word, "exits") == 0) {
+        exits();
+    } else if (strcmp(word, "party") == 0) {
+        party(s);
+    } else if (strcmp(word, "moves") == 0) {
+        moves(s);
+    } else if (strcmp(word, "battle") == 0) {
+        battle(s);
+    } else if (strcmp(word, "script") == 0) {
+        script(s);
+    } else if (strcmp(word, "open") == 0) {
+        open_program(s);
+    } else if (gs == NULL && (strcmp(word, "item") == 0 || strcmp(word, "flag") == 0 || strcmp(word, "work") == 0)) {
+        refuse(word);
+    } else if (strcmp(word, "item") == 0) {
+        gd = GAMESYSTEM_GetGameData(gs);
+        (void)sscanf(s, "%u %u", &a, &b);
+        printf("live: item %u: %s\n", a,
+               MYITEM_SAVEDATA_AddItem(GAME_DATA_GetMyItem(gd), (u16)a, (u16)b, 4) ? "added" : "no room");
+    } else if (strcmp(word, "flag") == 0) {
+        gd = GAMESYSTEM_GetGameData(gs);
+        (void)sscanf(s, "%u %u", &a, &b);
+        (b != 0 ? ZONEDATA_SetEventFlag : ZONEDATA_ResetEventFlag)(GAME_DATA_GetEventWork(gd), (int)a);
+    } else if (strcmp(word, "work") == 0 && sscanf(s, "%u %u", &a, &b) == 2) {
+        gd = GAMESYSTEM_GetGameData(gs);
+        *ZONEDATA_GetEventWorkAddress(GAME_DATA_GetEventWork(gd), a) = (u16)b;
+    } else {
+        return 0;
+    }
+    fflush(stdout);
+    return 1;
+}
+
+int bw2_debug_waiting(void)
+{
+    char what[64];
+    void *fm;
+
+    if (g_wait == 0) {
+        return 0;
+    }
+    fm = quiet_field();
+    if (fm != NULL && g_fade_back) {
+        /* What the script that starts such a battle does after it. */
+        g_fade_back = 0;
+        GAMESYSTEM_SetEvent(game_system(),
+                            ov036_EVENT_FIELDMAP_CONTROL_StartFadeIn(game_system(), fm, 0, 0, 1, 0, 0));
+        fm = NULL;
+    }
+    g_still = fm != NULL ? g_still + 1u : 0u;
+    g_waited++;
+    if (g_still < QUIET_FRAMES && g_waited < g_wait) {
+        return 1;
+    }
+    snprintf(what, sizeof what, "%s after %u", g_still >= QUIET_FRAMES ? "quiet" : "not quiet", g_waited);
+    say_state(what);
+    fflush(stdout);
+    g_wait = 0;
+    return 0;
+}
+
+void bw2_debug_env(void)
+{
+    static const char *const names[] = { "PARTY", "WARP", "BATTLE" };
+    static unsigned at, still;
+    char env[32], line[256];
+    const char *v;
+
+    if (at >= sizeof names / sizeof names[0]) {
+        return;
+    }
+    snprintf(env, sizeof env, "EIDOS_DEBUG_%s", names[at]);
+    v = getenv(env);
+    if (v == NULL) {
+        at++;
+        return;
+    }
+    still = quiet_field() != NULL ? still + 1u : 0u;
+    if (still < 60u) {
+        return;
+    }
+    still = 0;
+    snprintf(line, sizeof line, "%s %s", at == 0 ? "party" : at == 1 ? "warp" : "battle", v);
+    (void)bw2_debug_line(line);
+    at++;
+}

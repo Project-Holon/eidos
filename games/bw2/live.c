@@ -11,7 +11,8 @@
  *     shot NAME           a picture, NAME.bmp in the --shot-dir
  *     quit
  *
- * and the steps of live_field.c, which read the map.
+ * and the steps of live_field.c, which read the map, and of debug.c (a warp,
+ * a party, a battle).
  */
 
 #include <stdio.h>
@@ -29,6 +30,7 @@ static void nap(void) { struct timespec t = { 0, 20000000 }; nanosleep(&t, NULL)
 
 #include "input.h"
 
+#include "debug.h"
 #include "live.h"
 
 static FILE *g_file;
@@ -95,7 +97,9 @@ static int start_step(void)
     if (strcmp(g_line, "quit") == 0) {
         return 0;
     }
-    if (sscanf(g_line, "press %79s %u", a, &n) == 2) {
+    if (bw2_debug_line(g_line)) {
+        ;
+    } else if (sscanf(g_line, "press %79s %u", a, &n) == 2) {
         (void)bw_input_script_press(now, keys_of(a), n);
         g_left = n + 2u;
     } else if (sscanf(g_line, "mash %79s %u", a, &n) == 2) {
@@ -128,6 +132,9 @@ int bw2_live_step(void (*idle)(void))
         g_left = 2;
     }
     while (g_left == 0) {
+        if (bw2_debug_waiting()) {
+            return 1;
+        }
         g_mash = 0;
         if (!read_line()) {
             idle();
