@@ -38,7 +38,8 @@ typedef struct Version {            /* the scene from one tile, one way through 
 typedef struct Trig { int x, z, w, h, work, val; } Trig;
 typedef struct Edit {               /* a change of one act (the act and where it happens) */
     int met;                        /* made by itself: the walk of one that appears at another spot */
-    char kind;                      /* w another way to the same place, e walks in, h already there,
+    char kind;                      /* w another way to the same place, e walks in as it appears, a comes in with its own first
+                                       walk (h: "already there", an old file's, made one of the two as the editor starts),
                                        l walks on (glued to its last walk), L walks off when the scene removes it,
                                        j one walk to the new place (glued), J walks there when the scene moves it,
                                        d walks into a door (its last point) and vanishes there, k kept as it is */
@@ -441,7 +442,7 @@ static void walks_write(void)
         return;
     }
     fprintf(fp, "# W script file, its CRC, script, command, character, its tile, change, walk\n"
-                "#   change: w another way, e walks in, h already there, l walks on, L walks off later, j joined, J later, d into a door, f appears when it flies, s stands elsewhere from the start, k kept\n"
+                "#   change: w another way, e walks in as it appears, a comes in with its own first walk, l walks on, L walks off later, j joined, J later, d into a door, f appears when it flies, s stands elsewhere from the start, k kept\n"
                 "# C script file, its CRC, script, trigger, moved by (tiles): the trigger's copy\n"
                 "# L script file, script, version, step: the scene changed last\n");
     if (g_changed[0] >= 0) {
@@ -594,6 +595,12 @@ static int code_of(const Scene *s, const Version *v, int obj)
         code = a->kind == 'N' && a->obj == obj && a->p[0].f > 0 ? a->p[0].f : code;
     }
     return code;
+}
+
+/* Does a change let its character walk into view? */
+static int walks_in(char kind)
+{
+    return kind == 'e' || kind == 'a';
 }
 
 /* A character removed (act i) and added again later as another one with the same picture, or the other way round (an
@@ -819,7 +826,7 @@ static void moved_by(Scene *s, const Version *v, int i, int *dx, int *dz)
         const Edit *e = a->obj == obj && (a->kind == 'W' || a->kind == 'N') ? edit_of(s, a) : NULL;
 
         if (a->obj == obj && a->kind != 'W') {
-            const int own = a->kind == 'N' && e != NULL && (e->kind == 'e' || e->kind == 'h') && e->npts > 0;
+            const int own = a->kind == 'N' && e != NULL && walks_in(e->kind) && e->npts > 0;
 
             *dx = own ? e->pts[e->npts - 1][0] - a->p[0].x : 0;
             *dz = own ? e->pts[e->npts - 1][1] - a->p[0].z : 0;
@@ -830,8 +837,84 @@ static void moved_by(Scene *s, const Version *v, int i, int *dx, int *dz)
     }
 }
 
-/* When each act starts, with the changes (newer) or without.  A walk glued to another holds nothing up; a character
- * that is still on its way when the scene walks it again is waited for. */
+static int flight_next(const Scene *s, const Version *v, int i);
+
+/* The first walk of its own of an arrival that comes in with it (change a), -1 none. */
+static int own_walk(Scene *s, const Version *v, int i)
+{
+    const Act *a = &s->act[v->act0 + i];
+    const Edit *e = a->kind == 'N' ? edit_of(s, a) : NULL;
+
+    return e != NULL && e->kind == 'a' && e->npts > 1 && flight_next(s, v, i) < 0 ? walk_beside(s, v, i, 1) : -1;
+}
+
+/* The arrival that comes in with walk i, -1 none. */
+static int comes_with(Scene *s, const Version *v, int i)
+{
+    int k;
+
+    if (s->act[v->act0 + i].kind != 'W' || moves_for(&s->act[v->act0 + i]) == 0) {
+        return -1;
+    }
+    for (k = i - 1; k >= 0; k--) {
+        if (s->act[v->act0 + k].obj == s->act[v->act0 + i].obj && s->act[v->act0 + k].kind == 'N') {
+            return own_walk(s, v, k) == i ? k : -1;
+        }
+    }
+    return -1;
+}
+
+/* The frames a walk only waits before its first step (nobody sees them of one that comes in: it uses them to come);
+ * 0 when it turns, or shows a mark, there. */
+static int head_free(const Act *a)
+{
+    int k, t = 0;
+
+    for (k = 1; k < a->n && a->p[k].x == a->p[k - 1].x && a->p[k].z == a->p[k - 1].z; k++) {
+        if (a->p[k].pose != '-' || a->p[k].dir >= 0 || a->p[k].hide != 0 || a->p[k].f == 0) {
+            return 0;
+        }
+        t += a->p[k].f;
+    }
+    return t;
+}
+
+/* Those who come in with their own first walks at the moment of walk i: each starts out of the plan's screen, and all
+ * of them as much further out as the one with the farthest to come, so they keep their distances.  Answers how much
+ * later their own walks begin (the frames they only wait for there count). */
+static int come_in(Scene *s, const Version *v, Plan *p, int i, int t)
+{
+    static int q[400][2];
+    int j, late = 0;
+
+    for (j = i; j < v->nact && s->act[v->act0 + j].t == s->act[v->act0 + i].t; j++) {
+        const Act *a = &s->act[v->act0 + j];
+        const int k = comes_with(s, v, j);
+        int n, m, last = 0;
+
+        if (k < 0) {
+            continue;
+        }
+        n = tiles_of(edit_of(s, &s->act[v->act0 + k]), q, 400);
+        for (m = 0; m < n && p->aspect > 0.0f; m++) {
+            last = shown(s, v, p, i, t, (float)a->px, (float)a->pz, q[m][0], q[m][1]) ? last : m;
+        }
+        m = (n - 1 - (last > 1 ? last - 1 : 0)) * p->step[k] - head_free(a);
+        late = m > late ? m : late;
+    }
+    for (j = i; j < v->nact && s->act[v->act0 + j].t == s->act[v->act0 + i].t; j++) {
+        const int k = comes_with(s, v, j);
+
+        if (k >= 0) {
+            const int whole = p->len[k], len = (late + head_free(&s->act[v->act0 + j])) / p->step[k] * p->step[k];
+
+            p->len[k] = len < whole ? len : whole;
+            p->skip[k] = whole - p->len[k];
+        }
+    }
+    return late;
+}
+
 /* The tile a walk in starts on, on the plan's screen. */
 static int start_tile(Scene *s, const Version *v, const Plan *p, int i, int out[2])
 {
@@ -935,13 +1018,15 @@ static int comes_in(Scene *s, const Act *a, int newer)
 {
     const Edit *e = newer && a->kind == 'J' ? edit_of(s, a) : NULL;
 
-    return e != NULL && (e->kind == 'e' || e->kind == 'h');
+    return e != NULL && e->kind == 'e';
 }
 
+/* When each act starts, with the changes (newer) or without.  A walk glued to another holds nothing up; a character
+ * that is still on its way when the scene walks it again is waited for. */
 static int plan(Scene *s, const Version *v, int newer, Plan *p)
 {
     struct { int obj, until; } busy[PEOPLE];
-    int i, k, shift = 0, nbusy = 0;
+    int i, k, shift = 0, nbusy = 0, late = 0, late_t = -1;
 
     p->total = 0;
     for (i = 0; i < v->nact; i++) {
@@ -962,7 +1047,7 @@ static int plan(Scene *s, const Version *v, int newer, Plan *p)
                 p->glue[k] = i;
             }
         } else {
-            k = a->kind == 'N' || (a->kind == 'J' && (e->kind == 'e' || e->kind == 'h')) ? walk_beside(s, v, i, 1) : a->kind == 'W' ? i : walk_beside(s, v, i, -1);
+            k = a->kind == 'N' || (a->kind == 'J' && e->kind == 'e') ? walk_beside(s, v, i, 1) : a->kind == 'W' ? i : walk_beside(s, v, i, -1);
         }
         p->step[i] = pace(k >= 0 ? &s->act[v->act0 + k] : NULL, &p->speed[i]);
         p->len[i] = walk_tiles((const int (*)[2])e->pts, e->npts) * p->step[i] + (a->kind == 'W' ? head_of(a) : 0);
@@ -980,8 +1065,12 @@ static int plan(Scene *s, const Version *v, int newer, Plan *p)
     }
     for (i = 0; i < v->nact; i++) {
         const Act *a = &s->act[v->act0 + i];
-        int b, end;
+        int b, end, with = -1;
 
+        if (late > 0 && a->t > late_t) {        /* (the scene waited for those who came in) */
+            shift += late;
+            late = 0;
+        }
         if (a->kind == 'N' || comes_in(s, a, newer)) {
             /* those added at the same moment walk in together, each to be there when its own walk starts */
             int hold = 0, j;
@@ -996,7 +1085,9 @@ static int plan(Scene *s, const Version *v, int newer, Plan *p)
                     cut(s, v, p, j, p->at[j], 1);
                     apart(s, v, p, j);
                 }
-                hold = p->len[j] - room > hold ? p->len[j] - room : hold;
+                if (o == NULL || o->kind != 'a') {
+                    hold = p->len[j] - room > hold ? p->len[j] - room : hold;
+                }
             }
             shift += hold;
             p->total = a->t + shift > p->total ? a->t + shift : p->total;
@@ -1006,6 +1097,14 @@ static int plan(Scene *s, const Version *v, int newer, Plan *p)
         for (b = 0; b < nbusy && busy[b].obj != a->obj; b++) {
         }
         p->at[i] = a->t + shift;
+        if (newer && a->kind == 'W') {
+            with = comes_with(s, v, i);
+        }
+        if (with >= 0 && a->t != late_t) {
+            late = come_in(s, v, p, i, p->at[i]);
+            late_t = a->t;
+        }
+        p->at[i] += with >= 0 ? late : 0;
         if (a->kind == 'W' && b < nbusy && moves_for(a) > 0 && busy[b].until > p->at[i]) {
             shift += busy[b].until - p->at[i];
             p->at[i] = a->t + shift;
@@ -1055,6 +1154,9 @@ static int plan(Scene *s, const Version *v, int newer, Plan *p)
             int w = walk_beside(s, v, i, 1);
 
             p->from[i] = p->len[i] > 0 && w >= 0 ? p->at[w] - p->len[i] : p->at[i];
+            if (newer && own_walk(s, v, i) >= 0) {
+                p->from[i] += head_of(&s->act[v->act0 + w]);
+            }
         }
     }
     return p->total;
@@ -1213,26 +1315,12 @@ static int stand_all(Scene *s, const Version *v, int t, int newer, const Plan *p
         if (a->kind == 'N' && a->p[0].f > 0) {
             w->code = a->p[0].f;
         }
-        if (a->kind == 'J' && e != NULL && e->kind == 'h' && e->npts > 0 && t < pl->from[i] && f < 0) {
-            int moved = 0, m;               /* (there from the start, when the scene has not walked it elsewhere) */
-
-            for (m = 0; m < i; m++) {
-                moved |= s->act[v->act0 + m].obj == a->obj && s->act[v->act0 + m].kind != 'C';
-            }
-            if (!moved) {
-                w->x = (float)pts[0][0];
-                w->z = (float)pts[0][1];
-                w->dir = a->p[a->n - 1].dir >= 0 ? a->p[a->n - 1].dir : w->dir;
-            }
-            continue;
+        if (newer && a->kind == 'W' && (j = comes_with(s, v, i)) >= 0 && t < pl->from[j] + pl->len[j]) {
+            continue;                   /* (it is still on its way in) */
         }
-        if (a->kind == 'J' && e != NULL && (e->kind == 'e' || e->kind == 'h') && e->npts > 1 && f >= 0) {
+        if (a->kind == 'J' && e != NULL && e->kind == 'e' && e->npts > 1 && f >= 0) {
             /* teleported into view: it walks in instead */
             if (t < pl->from[i]) {
-                if (e->kind == 'h') {
-                    w->x = (float)pts[0][0];
-                    w->z = (float)pts[0][1];
-                }
                 continue;
             }
             w->x = (float)a->p[a->n - 1].x;
@@ -1246,7 +1334,7 @@ static int stand_all(Scene *s, const Version *v, int t, int newer, const Plan *p
             }
             continue;
         }
-        if (a->kind == 'N' && e != NULL && (e->kind == 'f' || e->kind == 'e')) {
+        if (a->kind == 'N' && e != NULL && (e->kind == 'f' || walks_in(e->kind))) {
             const int w2 = flight_next(s, v, i);     /* (one that flies does not walk in: it appears as it flies) */
 
             if (w2 >= 0 && t < pl->at[w2]) {
@@ -1254,17 +1342,8 @@ static int stand_all(Scene *s, const Version *v, int t, int newer, const Plan *p
                 continue;
             }
         }
-        if (a->kind == 'N' && e != NULL && e->npts > 0 && (e->kind == 'h' || (f >= 0 && t < pl->from[i]))) {
-            /* already there, or not in yet: it starts in when its way fits before its own walk */
-            if (e->kind == 'h' && t < pl->from[i]) {
-                w->on = 1;
-                w->x = (float)pts[0][0];
-                w->z = (float)pts[0][1];
-                w->dir = a->p[0].dir >= 0 ? a->p[0].dir : w->dir;
-            }
-            if (t < pl->from[i] || f < 0) {
-                continue;
-            }
+        if (a->kind == 'N' && e != NULL && e->npts > 0 && f >= 0 && t < pl->from[i]) {
+            continue;                   /* (not in yet: it starts in when its way fits before its own walk) */
         }
         if (f < 0) {
             continue;
@@ -1320,7 +1399,7 @@ static int stand_all(Scene *s, const Version *v, int t, int newer, const Plan *p
             w->dir = a->p[0].dir >= 0 ? a->p[0].dir : w->dir;
             w->x = (float)a->p[0].x;
             w->z = (float)a->p[0].z;
-            if (e != NULL && (e->kind == 'e' || e->kind == 'h') && e->npts > 0) {
+            if (e != NULL && walks_in(e->kind) && e->npts > 0) {
                 w->x = (float)pts[e->npts - 1][0];
                 w->z = (float)pts[e->npts - 1][1];
             }
@@ -1363,7 +1442,7 @@ static int stand_all(Scene *s, const Version *v, int t, int newer, const Plan *p
         if (a->kind != 'W') {
             w->ox = w->oz = 0;
         }
-        if (a->kind == 'N' && e != NULL && (e->kind == 'e' || e->kind == 'h') && e->npts > 0) {
+        if (a->kind == 'N' && e != NULL && walks_in(e->kind) && e->npts > 0) {
             w->ox = pts[e->npts - 1][0] - a->p[0].x;
             w->oz = pts[e->npts - 1][1] - a->p[0].z;
         }

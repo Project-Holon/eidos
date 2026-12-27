@@ -4,7 +4,7 @@
  * The DS shows 4:3.  A wide screen shows more to the left and the right, so it shows what a scene hid there: a
  * character that walks off the DS screen and is removed, one that is placed just off it and walks in, one that is
  * moved from one place to another.  tools/scene_walks.py lists the game's scenes (scenes.tsv); here a character can
- * be given another walk, stand there from the start, or go on until no screen shows it.
+ * be given another walk, come in from off screen, or go on until no screen shows it.
  *
  *   left     the scenes
  *   centre   the place through the field's own camera, with the frame of each screen over it (or one screen alone);
@@ -767,9 +767,29 @@ static int tile_taken(int x, int z)
     for (i = 0; i < s->nedit; i++) {
         const Edit *e = &s->edit[i];
 
-        if (e->npts > 0 && (e->kind == 'e' || e->kind == 'h') && e->pts[0][0] == x && e->pts[0][1] == z
+        if (e->npts > 0 && walks_in(e->kind) && e->pts[0][0] == x && e->pts[0][1] == z
             && (g_taking == NULL || e->obj != g_taking->obj)) {
             return 1;
+        }
+    }
+    return 0;
+}
+
+/* Does somebody stand on a tile whom the scene never moves? */
+static int tile_occupied(int x, int z)
+{
+    const Scene *s = cur();
+    int i, k;
+
+    for (i = 0; i < ver()->nwho; i++) {
+        const Who *w = &s->who[ver()->who0 + i];
+
+        if (w->x == x && w->z == z) {
+            for (k = 0; k < ver()->nact && (s->act[ver()->act0 + k].kind == 'C' || s->act[ver()->act0 + k].obj != w->obj); k++) {
+            }
+            if (k == ver()->nact) {
+                return 1;
+            }
         }
     }
     return 0;
@@ -780,7 +800,8 @@ static int goes(int x, int z, int tx, int tz)
 {
     const int at = bmap_tile(&A.base, (float)tx * 16.0f + 8.0f, (float)tz * 16.0f + 8.0f);
 
-    return at == BMAP_TILE_OPEN || (at == BMAP_TILE_WATER && bmap_tile(&A.base, (float)x * 16.0f + 8.0f, (float)z * 16.0f + 8.0f) == at);
+    return !tile_occupied(tx, tz)
+        && (at == BMAP_TILE_OPEN || (at == BMAP_TILE_WATER && bmap_tile(&A.base, (float)x * 16.0f + 8.0f, (float)z * 16.0f + 8.0f) == at));
 }
 
 /* A way off screen: the side it has to leave by (-1, 0, 1 each; 0, 0 any) and how wide the screen is. */
@@ -1456,15 +1477,6 @@ static void walks_meet(void)
     Scene *s = cur();
     int vi, i, dx, dz;
 
-    for (i = 0; i < s->nact; i++) {
-        Edit *e = s->act[i].kind == 'N' ? edit_of(s, &s->act[i]) : NULL;
-
-        if (e != NULL && e->kind == 'h' && e->npts > 1) {   /* (it stands on one tile: a way drawn before is its first) */
-            e->npts = 2;
-            e->pts[1][0] = e->pts[0][0];
-            e->pts[1][1] = e->pts[0][1];
-        }
-    }
     for (vi = 0; vi < s->nver; vi++) {
         const Version *v = &s->ver[vi];
 
@@ -1528,10 +1540,6 @@ static void drag_point(Edit *e, int k, int x, int z)
             continue;
         }
         if (e->pts[n][0] == e->pts[k][0] && e->pts[n][1] == e->pts[k][1]) {
-            if (e->kind == 'h' && e->npts == 2) {       /* (it stands there: both its points are the spot) */
-                e->pts[n][0] = x;
-                e->pts[n][1] = z;
-            }
             continue;
         }
         if (e->pts[n][0] == e->pts[k][0]) {
@@ -1548,15 +1556,16 @@ static void drag_point(Edit *e, int k, int x, int z)
 static int point_fixed(const Edit *e, int k)
 {
     const int last = k == e->npts - 1;
-    const Act *a = e->kind == 'e' || e->kind == 'h' || (e->kind == 'w' && k == 0) ? act_of(e) : NULL;
+    const Act *a = walks_in(e->kind) || (e->kind == 'w' && k == 0) ? act_of(e) : NULL;
 
     if (a != NULL && a->kind == 'W') {  /* (where one that is there from the start stands is free too) */
         return first_of(cur(), ver(), (int)(a - &cur()->act[ver()->act0])) == NULL;
     }
     if (a != NULL && a->kind == 'N') {
-        return 0;                       /* (where one that appears stands is free: its next walk starts there) */
+        return e->kind == 'a' && last;  /* (where one that appears stands is free: its next walk starts there; one that
+                                         * comes in with that walk never stands there) */
     }
-    return e->kind == 'l' || e->kind == 'L' || e->kind == 'd' || e->kind == 'w' ? k == 0 : e->kind == 'e' || e->kind == 'h' ? last : k == 0 || last;
+    return e->kind == 'l' || e->kind == 'L' || e->kind == 'd' || e->kind == 'w' ? k == 0 : walks_in(e->kind) ? last : k == 0 || last;
 }
 
 static void edit_walk(const View3d *v, Edit *e, const Stand *me)
@@ -1599,7 +1608,7 @@ static void edit_walk(const View3d *v, Edit *e, const Stand *me)
         if (A.screen >= 0 && edit_of(cur(), a) == e && g_plan.len[k] > 0) {
             static int q[400][2];
             const int n = tiles_of(e, q, 400), step = g_plan.step[k];
-            int at = e->kind == 'e' ? g_plan.skip[k] / step : e->kind == 'l' || e->kind == 'L' ? g_plan.len[k] / step : -1;
+            int at = walks_in(e->kind) ? g_plan.skip[k] / step : e->kind == 'l' || e->kind == 'L' ? g_plan.len[k] / step : -1;
 
             if (at > 0 && at < n && tile_px(v, (float)q[at][0], (float)q[at][1], &sx, &sy)) {
                 ring(sx, sy, U(11), 0xFFFFFFu);
@@ -1619,10 +1628,10 @@ static void edit_walk(const View3d *v, Edit *e, const Stand *me)
         return;
     }
     if (hit < 0 && A.drag == 0 && A.pressed && hover(v->x, v->y, v->w, v->h) && e->npts > 0 && e->npts < WALK_MAX
-        && !(e->kind == 'h' && act_of(e) != NULL && act_of(e)->kind == 'N') && (SDL_GetModState() & SDL_KMOD_SHIFT) != 0 && px_tile(v, A.mx, A.my, (int)me->x, (int)me->z, &tx, &tz)) {
+        && (SDL_GetModState() & SDL_KMOD_SHIFT) != 0 && px_tile(v, A.mx, A.my, (int)me->x, (int)me->z, &tx, &tz)) {
         /* after the point before it: the last one touched or added (by its tile: the corners in between come and
          * go), else the walk's free end; a walk in grows at its start, a walk with both ends fixed before its last */
-        const int in = e->kind == 'e' || e->kind == 'h', both = e->kind == 'j' || e->kind == 'J';
+        const int in = walks_in(e->kind), both = e->kind == 'j' || e->kind == 'J';
         int at = in ? 0 : both ? e->npts - 1 : e->npts;
 
         for (k = 0; k < e->npts; k++) {
@@ -2058,11 +2067,19 @@ static void edit_shift(Act *a, int dx, int dz)
 /* A change begun on the selected act. */
 static void edit_start(Act *a, char kind);
 
+/* The act whose moment and camera a walk in starts at: the arrival itself, or the first walk it comes in with. */
+static int in_at(int act)
+{
+    const int w = own_walk(cur(), ver(), act);
+
+    return w >= 0 ? w : act;
+}
+
 /* The first screen a walk's free end is still seen on when the walk gets there (or starts there), -1 none. */
 static int end_seen(int act, const Edit *e)
 {
-    const Act *a = &cur()->act[ver()->act0 + act];
-    const int in = e->kind == 'e', k = in ? 0 : e->npts - 1;
+    const int in = walks_in(e->kind), k = in ? 0 : e->npts - 1, from = in ? in_at(act) : act;
+    const Act *a = &cur()->act[ver()->act0 + from];
     int i, first = -1;
 
     for (i = VIEWS - 1; i >= 0; i--) {
@@ -2078,7 +2095,7 @@ static int end_seen(int act, const Edit *e)
         if (in) {
             px = (float)a->px;
             pz = (float)a->pz;
-            t = p.at[act];
+            t = p.at[from];
         }
         if (shown(cur(), ver(), &p, ver()->nact, t, px, pz, e->pts[k][0], e->pts[k][1])) {
             first = i;
@@ -2092,25 +2109,25 @@ static int end_extend(int act, Edit *e)
 {
     static int more[WALK_MAX * 4][2];
     static Plan p;
-    const Act *a = &cur()->act[ver()->act0 + act];
-    const int k = e->kind == 'e' ? 0 : e->npts - 1;
+    const int in = walks_in(e->kind), k = in ? 0 : e->npts - 1, from = in ? in_at(act) : act;
+    const Act *a = &cur()->act[ver()->act0 + act], *b = &cur()->act[ver()->act0 + from];
     float px, pz;
     int n, j, t;
     Cam cam;
 
     p.aspect = 0.0f;
     (void)plan(cur(), ver(), 1, &p);
-    t = e->kind == 'e' ? p.at[act] : p.from[act] + p.len[act];
+    t = in ? p.at[from] : p.from[act] + p.len[act];
     player_at(cur(), ver(), &p, t, &px, &pz);
-    if (e->kind == 'e') {
-        px = (float)a->px;
-        pz = (float)a->pz;
+    if (in) {
+        px = (float)b->px;
+        pz = (float)b->pz;
     }
     cam_at(ver(), &p, ver()->nact, t, px, pz, &cam);
     g_taking = a;
-    n = way_off(a, e->kind == 'e', e->pts[k][0], e->pts[k][1], &cam, more);
+    n = way_off(a, in, e->pts[k][0], e->pts[k][1], &cam, more);
     for (j = 1; j < n && e->npts < WALK_MAX; j++) {
-        if (e->kind == 'e') {
+        if (in) {
             memmove(e->pts[1], e->pts[0], (size_t)e->npts * sizeof e->pts[0]);
             e->pts[0][0] = more[j][0];
             e->pts[0][1] = more[j][1];
@@ -2139,29 +2156,33 @@ static void edit_start(Act *a, char kind)
     lx = a->p[a->n - 1].x;
     lz = a->p[a->n - 1].z;
 
-    if (kind == 'l' || kind == 'L' || kind == 'e') {
+    if (kind == 'l' || kind == 'L' || walks_in(kind)) {
+        const Act *at = a;
         Cam cam;
         Stand me;
         const int keep_t = A.t;         /* (the timeline stays where it stands) */
 
         memset(&me, 0, sizeof me);
-        me.x = (float)a->px;
-        me.z = (float)a->pz;
         for (i = 0; i < ver()->nact; i++) {
             if (&s->act[ver()->act0 + i] == a) {
-                A.t = g_at[i];
+                k = kind == 'a' ? walk_beside(s, ver(), i, 1) : i;
+                k = k < 0 ? i : k;
+                at = &s->act[ver()->act0 + k];
+                A.t = g_at[k];
             }
         }
+        me.x = (float)at->px;
+        me.z = (float)at->pz;
         cam_now(&g_plan, &me, &cam);
         {
             /* (a teleport's walk in ends where it teleports to) */
             const Pt *to = kind == 'e' && a->kind == 'J' ? &a->p[a->n - 1] : &a->p[0];
 
             g_taking = a;
-            n = way_off(a, kind == 'e', to->x, to->z, &cam, pts);
+            n = way_off(a, walks_in(kind), to->x, to->z, &cam, pts);
         }
         A.t = keep_t;
-        for (i = 0; kind == 'e' && i < n / 2; i++) {    /* (in: the other way round) */
+        for (i = 0; walks_in(kind) && i < n / 2; i++) {    /* (in: the other way round) */
             for (k = 0; k < 2; k++) {
                 int t = pts[i][k];
 
@@ -2178,8 +2199,8 @@ static void edit_start(Act *a, char kind)
             int out = to->x > a->px ? 4 : -4;
 
             n = 2;
-            pts[0][0] = kind == 'e' ? to->x + out : to->x;
-            pts[1][0] = kind == 'e' ? to->x : to->x + out;
+            pts[0][0] = walks_in(kind) ? to->x + out : to->x;
+            pts[1][0] = walks_in(kind) ? to->x : to->x + out;
             pts[0][1] = pts[1][1] = to->z;
         }
     } else if (kind == 'd') {
@@ -2237,30 +2258,6 @@ static void edit_start(Act *a, char kind)
             say_text = "No door near";
             edit_shift(a, -dx, -dz);
             return;
-        }
-    } else if (kind == 'h') {
-        n = 2;
-        pts[0][0] = pts[1][0] = a->p[a->n - 1].x;
-        pts[0][1] = pts[1][1] = a->p[a->n - 1].z;
-        g_taking = a;
-        if (tile_taken(pts[1][0], pts[1][1])) {
-            int best = 1 << 20, x, z;
-
-            for (z = -6; z <= 6; z++) {
-                for (x = -6; x <= 6; x++) {
-                    const int d = abs(x) + abs(z);
-
-                    if (d < best && open_tile(pts[1][0] + x, pts[1][1] + z) && !tile_taken(pts[1][0] + x, pts[1][1] + z)) {
-                        best = d;
-                        pts[0][0] = pts[1][0] + x;
-                        pts[0][1] = pts[1][1] + z;
-                    }
-                }
-            }
-            if (a->kind == 'N') {
-                pts[1][0] = pts[0][0];
-                pts[1][1] = pts[0][1];
-            }
         }
     } else if (kind == 'j' || kind == 'J') {
         for (i = 0; a->kind == 'D' && i < ver()->nact; i++) {
@@ -2363,11 +2360,11 @@ static int fill_versions(int make)
             if (e == NULL) {
                 e = edit_make(s, a, src.kind);
             }
-            if (src.npts > 1 && (strchr("lLd", src.kind) != NULL || (src.kind == 'e' && src.pts[0][0] != e->pts[0][0]))) {
+            if (src.npts > 1 && (strchr("lLd", src.kind) != NULL || (walks_in(src.kind) && src.pts[0][0] != e->pts[0][0]))) {
                 /* from its own tile to where the other version's walk ends (a walk in: the other way round) */
-                const int *end = src.pts[src.kind == 'e' ? 0 : src.npts - 1];
+                const int *end = src.pts[walks_in(src.kind) ? 0 : src.npts - 1];
                 int pts[WALK_MAX][2], k;
-                const int m = src.kind == 'e' ? same_way(a->p[a->n - 1].x, a->p[a->n - 1].z, end[0], end[1], pts)
+                const int m = walks_in(src.kind) ? same_way(a->p[a->n - 1].x, a->p[a->n - 1].z, end[0], end[1], pts)
                                               : same_way(end[0], end[1], a->p[0].x, a->p[0].z, pts);
 
                 for (k = 0; k < m; k++) {
@@ -2375,9 +2372,6 @@ static int fill_versions(int make)
                     e->pts[k][1] = pts[k][1];
                 }
                 e->npts = m > 0 ? m : e->npts;
-            } else if (src.kind == 'h' && a->kind == 'N') {
-                memcpy(e->pts, src.pts, sizeof e->pts);
-                e->npts = src.npts;
             }
             if (src.kind == 'd' && e->npts < 2) {
                 e->npts = 2;
@@ -2419,10 +2413,12 @@ static int draw_actions(int x, int y, int w)
                 b[n++].name = "Appear when it flies";
             } else {
                 b[n].kind = 'e';
-                b[n++].name = "Walk in from off screen";
+                b[n++].name = "Walk in as it appears";
+                if (walk_beside(s, ver(), A.step, 1) >= 0) {
+                    b[n].kind = 'a';
+                    b[n++].name = "Come in with its first walk";
+                }
             }
-            b[n].kind = 'h';
-            b[n++].name = "Already there";
             if (same_person(s, ver(), A.step) >= 0) {
                 b[n].kind = 'j';
                 b[n++].name = "Join into one walk";
@@ -2445,8 +2441,6 @@ static int draw_actions(int x, int y, int w)
         } else if (a->kind == 'J') {
             b[n].kind = 'e';
             b[n++].name = "Walk in from off screen";
-            b[n].kind = 'h';
-            b[n++].name = "Already there";
             b[n].kind = 'j';
             b[n++].name = "Join into one walk";
             b[n].kind = 'J';
@@ -2527,7 +2521,7 @@ static int draw_actions(int x, int y, int w)
         text_fit(x + U(6), y + U(2), w - U(12), C_WARN, say_text);
         y += U(24);
     }
-    if (e != NULL && e->npts > 1 && (e->kind == 'e' || e->kind == 'l' || e->kind == 'L') && A.step < ver()->nact) {
+    if (e != NULL && e->npts > 1 && (walks_in(e->kind) || e->kind == 'l' || e->kind == 'L') && A.step < ver()->nact) {
         /* its free end in view on a screen: it pops in or out there */
         const int first = end_seen(A.step, e);
 
@@ -2973,7 +2967,8 @@ static const char *out_points(const Edit *e)
  *   p command, character, command, character: a removal and the arrival it is joined with
  *   t command, character, character: a removal joined with one that stands there
  *   e command, character, its tile, pace, status, hold, points: an arrival walks in
- *   h command, character, its tile, facing, picture, spot: an arrival is there already
+ *   a its first walk's command, character, its tile, pace, status, the first command of those who come in at that moment,
+ *     the frames the walk only waits before its first step, the arrival's command, points: it comes in with that walk
  *   f command, character: an arrival is not seen before it flies
  *   i command, character, pace, status, facing, points: a move into view walks in
  *   j command, character, its tile, pace, status, points: a move is walked
@@ -3083,9 +3078,15 @@ static void export_rows(const char *path)
                     }
                     snprintf(b, sizeof b, "%s\te\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%s", at, a->off, a->obj, a->p[0].x, a->p[0].z, p.step[i],
                              p.speed[i], hold && last == i, out_points(e));
-                } else if (a->kind == 'N' && e->kind == 'h') {
-                    snprintf(b, sizeof b, "%s\th\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d", at, a->off, a->obj, a->p[0].x, a->p[0].z,
-                             a->p[0].dir, a->p[0].f, e->pts[e->npts - 1][0], e->pts[e->npts - 1][1]);
+                } else if (a->kind == 'N' && own_walk(q, u, i) >= 0) {
+                    const int w = own_walk(q, u, i);
+                    int m = 0;
+
+                    while (q->act[u->act0 + m].t != q->act[u->act0 + w].t || comes_with(q, u, m) < 0) {
+                        m++;
+                    }
+                    snprintf(b, sizeof b, "%s\ta\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%s", at, q->act[u->act0 + w].off, a->obj, a->p[0].x,
+                             a->p[0].z, p.step[i], p.speed[i], q->act[u->act0 + m].off, head_free(&q->act[u->act0 + w]), a->off, out_points(e));
                 } else if (a->kind == 'J' && e->kind == 'e') {
                     snprintf(b, sizeof b, "%s\ti\t%d\t%d\t%d\t%d\t%d\t%s", at, a->off, a->obj, p.step[i], p.speed[i],
                              a->p[a->n - 1].dir, out_points(e));
@@ -3109,6 +3110,61 @@ static void export_rows(const char *path)
         fclose(fp);
     }
     printf("exported %d lines\n", g_nout);
+}
+
+/* A file from before had arrivals "already there", standing in view until the scene moved them, where the player walked
+ * into them before it started: now they come in with their own first walk, or as they appear when they have none. */
+static void there_no_more(void)
+{
+    int k, i, n = 0;
+
+    for (k = 0; k < g_ns; k++) {
+        int v, old = 0;
+
+        for (i = 0; i < g_s[k].nedit; i++) {
+            old |= g_s[k].edit[i].kind == 'h';
+        }
+        if (!old) {
+            continue;
+        }
+        select_scene(k);
+        for (v = 0; v < cur()->nver; v++) {
+            select_version(v);
+            for (i = 0; i < ver()->nact; i++) {
+                Act *a = &cur()->act[ver()->act0 + i];
+                const Edit *e = a->kind != 'C' ? edit_of(cur(), a) : NULL;
+
+                if (e == NULL || e->kind != 'h') {
+                    continue;
+                }
+                edit_drop(cur(), a);
+                frame(NULL);            /* (its place, its camera) */
+                A.step = i;
+                edit_start(a, a->kind == 'N' && walk_beside(cur(), ver(), i, 1) >= 0 ? 'a' : 'e');
+                n++;
+            }
+        }
+        for (v = 0; v < cur()->nver; v++) {     /* (one way serves every start tile, and each has its own camera) */
+            select_version(v);
+            frame(NULL);
+            for (i = 0; i < ver()->nact; i++) {
+                const Act *a = &cur()->act[ver()->act0 + i];
+                Edit *e = a->kind == 'N' ? edit_of(cur(), a) : NULL;
+                int m;
+
+                for (m = 0; e != NULL && e->kind == 'a' && m < 4 && e->npts < WALK_MAX && end_seen(i, e) >= 0 && end_extend(i, e); m++) {
+                    changed();
+                }
+            }
+        }
+        frame(NULL);
+    }
+    if (n > 0) {
+        printf("%d arrivals that were already there come in now\n", n);
+    }
+    while (g_nundo > 0) {
+        free(g_undo[--g_nundo].edit);
+    }
 }
 
 static void run_script(const char *path)
@@ -3243,7 +3299,7 @@ static void run_script(const char *path)
                 const Edit *o = edit_of(cur(), q);
                 int was = 0, gap = 0;
 
-                if (o == NULL || (o->kind != 'h' && o->kind != 'e')) {
+                if (o == NULL || !walks_in(o->kind)) {
                     continue;
                 }
                 for (t = -PRE_ROLL; t < g_at[k] + 200; t++) {
@@ -3434,6 +3490,16 @@ int main(int argc, char **argv)
     A.newer = 1;
     for (i = 0; first < 0 && i < g_ns; i++) {
         first = g_s[i].hidden ? i : -1;
+    }
+    {
+        int was[4];                     /* (the scene changed last stays that) */
+
+        memcpy(was, g_changed, sizeof was);
+        there_no_more();
+        if (memcmp(was, g_changed, sizeof was) != 0) {
+            memcpy(g_changed, was, sizeof was);
+            walks_write();
+        }
     }
     {
         int last = -1;
