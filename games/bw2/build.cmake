@@ -1,0 +1,292 @@
+#
+# games/bw2/build.cmake -- the build of Black 2 and White 2 (EIDOS_GAME=bw2).
+#
+# CMakeLists.txt includes this file and stops: the machine (sdk/), the
+# renderer (engine/g2d, engine/g3d), the frame loop and the sound are
+# compiled with the game's own boot and overlays, and nothing else.  No mod
+# layer, no interface over the game, no window yet: games/bw2/boot.c is the
+# program.  docs/bw2.md says what the parts are.
+#
+#   ALETHEIA_ROOT       the game's source tree (src/game, layout/)
+#   BW_DATA_ROOT        the player's extracted data of that game
+#   EIDOS_BLACK_ROOT    Black's tree, whose names tools/portcopy.py reads to
+#                       carry the port's sources over
+#   EIDOS_OVERLAYS      the overlays to compile (ids, or ALL)
+#
+
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+    message(FATAL_ERROR "EIDOS_GAME=bw2 builds with 32-bit pointers only (cmake/ilp32-toolchain.cmake)")
+endif()
+if(MSVC)
+    message(FATAL_ERROR "EIDOS_GAME=bw2 builds with GCC only")
+endif()
+
+set(_bw2 ${CMAKE_CURRENT_SOURCE_DIR}/games/bw2)
+set(ALETHEIA_ROOT "" CACHE PATH "The game's source tree")
+set(EIDOS_BLACK_ROOT "" CACHE PATH "Black's source tree, for the names (tools/portcopy.py)")
+set(BW_DATA_ROOT "" CACHE STRING "The player's extracted NitroFS tree")
+# The boot path: net, field events, the save's subscreens, wireless set-up,
+# logo and title, opening, save set-up.
+set(EIDOS_OVERLAYS "11;12;27;29;32;162;264;331" CACHE STRING
+    "Overlays compiled into the program: ids separated by ';', or ALL")
+get_filename_component(ALETHEIA_ROOT "${ALETHEIA_ROOT}" ABSOLUTE)
+foreach(_d ${ALETHEIA_ROOT}/src/game ${ALETHEIA_ROOT}/layout ${EIDOS_BLACK_ROOT}/src/game ${BW_DATA_ROOT}/a)
+    if(NOT IS_DIRECTORY "${_d}")
+        message(FATAL_ERROR "EIDOS_GAME=bw2: no folder ${_d}")
+    endif()
+endforeach()
+file(TO_CMAKE_PATH "${BW_DATA_ROOT}" BW_DATA_ROOT_ABS)
+get_filename_component(_bw2_extract "${BW_DATA_ROOT_ABS}" DIRECTORY)
+
+# Every generator runs with the game named, at configure and at build time
+# (tools/games.py).
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+set(Python3_EXECUTABLE ${CMAKE_COMMAND} -E env EIDOS_GAME=bw2 EIDOS_SOURCE_TREE=game
+    PYTHONDONTWRITEBYTECODE=1 ${Python3_EXECUTABLE})
+set(ENV{EIDOS_GAME} bw2)
+set(ENV{EIDOS_SOURCE_TREE} game)
+
+# --- compiler settings: CMakeLists.txt's for the 32-bit Windows build --------
+
+add_compile_options(-Wall -Wextra -fsigned-char -ftrivial-auto-var-init=zero -mno-align-double)
+if(WIN32)
+    add_compile_options(-mno-ms-bitfields -fno-unwind-tables -fno-asynchronous-unwind-tables)
+endif()
+set(EIDOS_HEAP_MATCHED ON)
+
+# --- the port's sources, with this game's names and addresses ----------------
+
+set(_bw2_port ${CMAKE_BINARY_DIR}/port)
+message(STATUS "EIDOS_GAME=bw2: the port's sources (tools/portcopy.py)")
+execute_process(
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/portcopy.py
+            --black-root ${EIDOS_BLACK_ROOT} --root ${ALETHEIA_ROOT}
+            --files ${_bw2}/port_sources.txt --table ${_bw2}/port_addrs.txt
+            --exclusions ${CMAKE_CURRENT_SOURCE_DIR}/tools/armdata_exclusions.txt
+                         ${CMAKE_BINARY_DIR}/armdata_exclusions.txt
+            --out-dir ${_bw2_port}
+    RESULT_VARIABLE _rc)
+if(NOT _rc EQUAL 0)
+    message(FATAL_ERROR "tools/portcopy.py failed (${_rc}); see ${_bw2_port}/portcopy_report.txt")
+endif()
+file(STRINGS ${_bw2}/port_sources.txt _bw2_files REGEX "^[^#]*[.]c$")
+set(BW_SDK_SOURCES)
+foreach(_f ${_bw2_files})
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${_f})
+    if(NOT _f MATCHES "^sdk/asm/")      # (taken by the boot's plan, --asm-dir)
+        list(APPEND BW_SDK_SOURCES ${_bw2_port}/${_f})
+    endif()
+endforeach()
+list(APPEND BW_SDK_SOURCES ${_bw2}/port.c)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/portcopy.py ${_bw2}/port_sources.txt
+    ${_bw2}/port_addrs.txt ${_bw2}/tables.py)
+
+set(_e ${CMAKE_CURRENT_SOURCE_DIR}/engine)
+set(_bw2_engine
+    ${_e}/g2d/bg.c ${_e}/g2d/bg_affine.c ${_e}/g2d/window.c ${_e}/g2d/hwcompose.c
+    ${_e}/g2d/compose.c ${_e}/g2d/affine.c ${_e}/g2d/par.c ${_e}/g2d/lzss.c
+    ${_e}/g2d/resources.c ${_e}/g2d/rig.c ${_e}/g2d/sheet_pages.c
+    ${_e}/g3d/mtx.c ${_e}/g3d/texture.c ${_e}/g3d/nsbmd.c ${_e}/g3d/gx.c
+    ${_e}/g3d/raster.c ${_e}/g3d/light.c ${_e}/g3d/hw3d.c
+    ${_e}/frame/frame.c ${_e}/frame/prof.c)
+set(_bw2_audio
+    ${_e}/audio/sdat.c ${_e}/audio/sbnk.c ${_e}/audio/swav.c ${_e}/audio/sseq.c
+    ${_e}/audio/mixer.c ${_e}/audio/player.c)
+
+set(BW_OVERLAY_TABLE ${CMAKE_BINARY_DIR}/overlay_table.c)
+add_library(eidos STATIC ${BW_SDK_SOURCES} ${_bw2_engine} ${_bw2_audio} ${BW_OVERLAY_TABLE})
+target_include_directories(eidos PUBLIC
+    ${_bw2_port}/sdk ${_e}/g2d ${_e}/g3d ${_e}/frame ${_e}/audio)
+target_compile_definitions(eidos PUBLIC
+    EIDOS_HEAP_MATCHED=1 EIDOS_TCBL_MATCHED=1 EIDOS_NATIVE_CARD_STATE=1)
+target_compile_definitions(eidos PRIVATE BW_ARM7_SND_DRIVER=1)
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
+target_link_libraries(eidos PUBLIC Threads::Threads)
+# (the renderer and the sound at -O2 in every build type; the sound's sums
+# in SSE, as tests/test_audio.c needs them)
+set_property(SOURCE ${_bw2_engine} APPEND PROPERTY COMPILE_OPTIONS -O2)
+set_property(SOURCE ${_bw2_audio} APPEND PROPERTY COMPILE_OPTIONS -O2 -msse2 -mfpmath=sse)
+set_property(SOURCE ${_bw2_port}/sdk/mem_fast.c APPEND PROPERTY COMPILE_OPTIONS
+    -O2 -fno-builtin -fno-tree-loop-distribute-patterns)
+# (the files that hand structs to Win32 and the C library)
+file(GLOB _bw2_native ${_bw2_port}/sdk/plat_*.c)
+set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
+
+set(BW_BUILD_SOURCE_LIST ${CMAKE_BINARY_DIR}/eidos_sources.txt)
+file(GENERATE OUTPUT ${BW_BUILD_SOURCE_LIST}
+     CONTENT "$<JOIN:$<TARGET_PROPERTY:eidos,SOURCES>,\n>\n")
+add_custom_command(
+    OUTPUT ${BW_OVERLAY_TABLE}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/overlay_table.py
+            --aletheia-root ${ALETHEIA_ROOT} --sources ${BW_BUILD_SOURCE_LIST}
+            --out ${BW_OVERLAY_TABLE}
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/overlay_table.py ${_bw2}/tables.py
+            ${ALETHEIA_ROOT}/layout/layout.json ${ALETHEIA_ROOT}/layout/symbols_sdk.txt
+            ${BW_BUILD_SOURCE_LIST}
+    COMMENT "Generating the overlay table"
+    VERBATIM)
+
+# --- the shared generators ---------------------------------------------------
+
+set(EIDOS_ALETHEIA_PIN_CHECKED TRUE)    # (docs/aletheia-pin.md is Black's tree)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dsaddr.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/armdata.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/overlays.cmake)
+set(EIDOS_ARMDATA_EXCLUSIONS ${CMAKE_BINARY_DIR}/armdata_exclusions.txt)
+# Black's overlay patches, exclusions and asm bodies are not this game's.
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/none)
+file(WRITE ${CMAKE_BINARY_DIR}/none.txt "# none\n")
+list(APPEND EIDOS_OVLINK_PLATFORM_ARGS --no-platform-ui
+    --port-ov-dir ${CMAKE_BINARY_DIR}/none --asm-dir ${CMAKE_BINARY_DIR}/none
+    --ov-exclusions ${CMAKE_BINARY_DIR}/none.txt
+    --exclusions ${EIDOS_ARMDATA_EXCLUSIONS})
+# A function that ends without a value gives the DS caller what r0 holds and
+# the host's garbage: the build says which.
+list(REMOVE_ITEM EIDOS_OVL_MATCHED_OPTIONS -Wno-return-type)
+set(EIDOS_OVL_ARM9_IMAGE ${_bw2_extract}/arm9_dec.bin)
+
+# --- the ARM9's program ------------------------------------------------------
+
+set(_boot ${CMAKE_BINARY_DIR}/boot)
+set(_gen ${_boot}/gen)
+file(MAKE_DIRECTORY ${_boot})
+# The port's C whose data names are the game's, and two functions this tree
+# has no body for (the plan takes sdk/asm/ only in the place of an asm body).
+set(_bw2_boot_port ${_bw2}/asm.c ${_bw2_port}/sdk/asm/func_02081E7C.c ${_bw2_port}/sdk/asm/func_020834B8.c)
+
+file(GLOB _seeds RELATIVE ${ALETHEIA_ROOT}
+     ${ALETHEIA_ROOT}/src/game/arm9/*.c ${ALETHEIA_ROOT}/src/game/arm9_autoload0_ITCM/*.c)
+string(REPLACE ";" "\n" _t "${_seeds}")
+file(WRITE ${_boot}/boot_seeds.txt "${_t}\n")
+# crt0.c is the DS's start-up; the port starts the game itself.
+file(WRITE ${_boot}/shim_replaced.txt "src/game/arm9/crt0.c\n")
+string(REPLACE ";" "\n" _t "${BW_SDK_SOURCES}")
+file(WRITE ${_boot}/shim_sources.txt "${_t}\n")
+file(WRITE ${_boot}/shim_sources_gen.txt
+    "${_t}\n${CMAKE_BINARY_DIR}/ovl/boot/ovl_dispatch.c\n${CMAKE_BINARY_DIR}/ovl/boot/ovl_arm9_stubs.c\n")
+string(REPLACE ";" "\n" _t "${_bw2_boot_port}")
+file(WRITE ${_boot}/port_sources.txt "${_t}\n")
+file(WRITE ${_boot}/library_matched.txt "\n")
+
+message(STATUS "EIDOS_GAME=bw2: planning the boot (tools/bootlink.py plan)")
+execute_process(
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bootlink.py plan
+            --aletheia-root ${ALETHEIA_ROOT} --seed-file ${_boot}/boot_seeds.txt
+            --exclude-file ${_boot}/shim_replaced.txt
+            --shim-sources ${_boot}/shim_sources.txt
+            --shim-sources ${_boot}/port_sources.txt
+            --port-sources ${_boot}/port_sources.txt
+            --define EIDOS_HEAP_MATCHED=1
+            --library-matched ${_boot}/library_matched.txt
+            --asm-dir ${_bw2_port}/sdk/asm
+            --arm9-image ${EIDOS_OVL_ARM9_IMAGE}
+            --out-dir ${_boot}
+    RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
+string(REPLACE "\n" "\n   " _out "${_out}")
+message(STATUS "boot:\n   ${_out}")
+if(NOT _rc EQUAL 0)
+    message(FATAL_ERROR "tools/bootlink.py plan failed (${_rc}):\n${_err}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/bootlink.py ${CMAKE_CURRENT_SOURCE_DIR}/tools/closure.py)
+file(STRINGS ${_boot}/boot_matched.txt _game)
+file(STRINGS ${_boot}/boot_asm_subst.txt _asm)
+set(EIDOS_GAME_CUT_LIST ${_boot}/boot_cuts.txt)
+
+eidos_dsaddr(_copies ${_game})
+string(REPLACE ";" "\n" _t "${_game}")
+file(GENERATE OUTPUT ${_boot}/armdata_sources.txt
+     CONTENT "$<JOIN:$<TARGET_PROPERTY:eidos,SOURCES>,\n>\n${_t}\n")
+eidos_armdata(bw_arm9_data CODE_SCAN
+    SOURCES_LIST ${_boot}/armdata_sources.txt
+    BIND ${_bw2_boot_port} ${_asm})
+
+# One wrapper per unit: its link header, then the unit (cmake/boot.cmake).
+set(_wrappers)
+set(_game_wrappers)
+set(_headers)
+foreach(_src ${_game} ${_bw2_boot_port} ${_asm})
+    file(RELATIVE_PATH _rel "${ALETHEIA_ROOT}" "${_src}")
+    if(_rel MATCHES "^\\.\\./" OR IS_ABSOLUTE "${_rel}")
+        get_filename_component(_rel "${_src}" NAME)
+        set(_rel "port/${_rel}")
+        set(_inner ${_src})
+        set(_is_game OFF)
+    else()
+        eidos_dsaddr_path(_inner ${_src})
+        set(_is_game ON)
+    endif()
+    string(REGEX REPLACE "\\.c$" "" _n "${_rel}")
+    string(REGEX REPLACE "[^A-Za-z0-9_]" "_" _n "${_n}")
+    set(_hdr ${_gen}/include/${_n}.h)
+    set(_wrap ${_boot}/unit/${_n}.c)
+    file(GENERATE OUTPUT ${_wrap} CONTENT "#include \"${_hdr}\"\n#include \"${_inner}\"\n")
+    get_filename_component(_dir "${_src}" DIRECTORY)
+    set_source_files_properties(${_wrap} PROPERTIES INCLUDE_DIRECTORIES "${_dir}")
+    set_property(SOURCE ${_wrap} APPEND PROPERTY OBJECT_DEPENDS ${_hdr} ${_inner})
+    list(APPEND _headers ${_hdr})
+    list(APPEND _wrappers ${_wrap})
+    if(_is_game)
+        list(APPEND _game_wrappers ${_wrap})
+    endif()
+endforeach()
+add_custom_target(eidos_boot_copies DEPENDS ${_copies})
+add_custom_command(
+    OUTPUT ${_headers} ${_gen}/boot_link.c ${_gen}/boot_link_report.txt
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bootlink.py generate
+            --aletheia-root ${ALETHEIA_ROOT} --plan-dir ${_boot}
+            --shim-sources ${_boot}/shim_sources_gen.txt
+            --port-sources ${_boot}/port_sources.txt
+            --armdata-header ${bw_arm9_data_H}
+            --arm9-image ${EIDOS_OVL_ARM9_IMAGE}
+            --define EIDOS_HEAP_MATCHED=1 --out-dir ${_gen}
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bootlink.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/closure.py
+            ${_boot}/boot_matched.txt ${bw_arm9_data_H} ${BW_SDK_SOURCES} ${_bw2_boot_port}
+            ${CMAKE_BINARY_DIR}/ovl/boot/ovl_dispatch.c
+            ${CMAKE_BINARY_DIR}/ovl/boot/ovl_arm9_stubs.c
+    COMMENT "Generating the boot's link headers, constants and stubs"
+    VERBATIM)
+
+add_library(eidos_boot_game OBJECT ${_wrappers} ${_gen}/boot_link.c ${bw_arm9_data_C})
+add_dependencies(eidos_boot_game eidos_boot_copies)
+target_include_directories(eidos_boot_game PRIVATE
+    $<TARGET_PROPERTY:eidos,INTERFACE_INCLUDE_DIRECTORIES>
+    ${ALETHEIA_ROOT}/src/game/arm9)
+target_compile_definitions(eidos_boot_game PRIVATE
+    $<TARGET_PROPERTY:eidos,INTERFACE_COMPILE_DEFINITIONS>)
+# The game's warnings are its own (cmake/overlays.cmake), and its C library
+# keeps its own names beside the host's (CMakeLists.txt, "The game's own C
+# library").
+set(_msl)
+foreach(_f atof atoi atoll copysign cos fabs fclose floor fread frexp fseek ftell fwide
+        ldexp memchr memmove nan pow qsort rand rewind scalbn sin sprintf srand strcat
+        strchr strcmp strcpy strcspn strlen strncmp strncpy strstr strtod strtol strtoll
+        strtoul vsnprintf wcscpy wcslen)
+    list(APPEND _msl ${_f}=MSL_${_f})
+endforeach()
+set_property(SOURCE ${_game_wrappers} APPEND PROPERTY COMPILE_OPTIONS
+    ${EIDOS_OVL_MATCHED_OPTIONS} -Wno-missing-field-initializers -Wno-sizeof-array-div
+    -Wno-shift-negative-value -Wno-misleading-indentation)
+set_property(SOURCE ${_game_wrappers} APPEND PROPERTY COMPILE_DEFINITIONS ${_msl})
+
+# --- the program -------------------------------------------------------------
+
+add_executable(eidos_bw2 ${_bw2}/boot.c ${_bw2}/readlog.c $<TARGET_OBJECTS:eidos_boot_game>)
+target_link_libraries(eidos_bw2 PRIVATE eidos)
+target_compile_definitions(eidos_bw2 PRIVATE EIDOS_DEFAULT_DATA_ROOT="${BW_DATA_ROOT_ABS}")
+eidos_overlays(boot
+    TARGET eidos_bw2
+    OVERLAYS ${EIDOS_OVERLAYS}
+    LINK_SOURCES ${BW_SDK_SOURCES} ${_bw2_engine} ${_bw2_audio} ${_game} ${_bw2_boot_port} ${_asm}
+    ARM9_STUBS)
+if(WIN32)
+    target_link_options(eidos_bw2 PRIVATE "-Wl,--disable-dynamicbase"
+        "-Wl,-Map,${CMAKE_BINARY_DIR}/eidos_bw2.map")
+    add_custom_command(TARGET eidos_bw2 POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -DOBJDUMP=${CMAKE_OBJDUMP} -DEXE=$<TARGET_FILE:eidos_bw2>
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/check_image.cmake
+        COMMENT "Checking the program ends below the DS memory")
+endif()

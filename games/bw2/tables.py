@@ -1,0 +1,31 @@
+"""Black 2's values of the tables the tools keep by hand (tools/games.py)."""
+
+import os
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+
+# tools/closure.py: linker veneers that no listing names.  None known; the
+# ones in the player's own arm9_dec.bin are read from it (--arm9-image).
+VENEERS = {}
+
+# tools/armdata.py: pointer words the metadata leaves out.  Black 2's are in
+# layout/open_pointers.tsv; a word joins this table when a run proves it.
+UNLISTED_DATA_POINTERS = {}
+
+# tools/armdata.py: the ARM9's tables whose words are overlay functions'
+# entries.  EIDOS_SCAN_LOG=1 names words that look like one.
+OVERLAY_POINTER_TABLES = ()
+
+# tools/overlay_table.py: static initialisers of the overlays with no C.
+# Overlay 165's five are read from its own initialiser table, which a zero
+# word ends.
+KNOWN_SINIT = {
+    165: [0x021A33D4, 0x021A378C, 0x021A3A84, 0x021A4458, 0x021A4990],
+}
+
+# tools/dsaddr.py: the copies' patches for 8-byte pointers.  This game has a
+# 32-bit build only, where its own code is right as it is.
+WIDTH_PATCHES = False
+
+# The functions a mod may hook: none, Black 2 has no mod layer yet.
+DECLARED_SET = os.path.join(_HERE, "declared_set.txt")

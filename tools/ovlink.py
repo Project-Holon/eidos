@@ -104,6 +104,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import armdata          # noqa: E402  (name_address, SourceFile, exclusions)
 import overlay_table    # noqa: E402  (KNOWN_SINIT)
+import games            # noqa: E402  (the hand-kept tables of the game built)
 import closure          # noqa: E402  (listing_veneers)
 import gametree         # noqa: E402  (pair_members)
 
@@ -800,7 +801,7 @@ def hx(v):
 # The declared hookable set: mod/declared_set.txt (docs/mod-interface.md,
 # section 1).  The overlay rows get a slot here; the arm9 rows are
 # tools/bootlink.py's.
-DECLARED_SET = os.path.join(EIDOS_ROOT, "mod", "declared_set.txt")
+DECLARED_SET = games.table("DECLARED_SET", os.path.join(EIDOS_ROOT, "mod", "declared_set.txt"))
 
 
 def read_declared_set():

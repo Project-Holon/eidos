@@ -36,6 +36,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import games  # noqa: E402  (the hand-kept tables of the game built)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_ALETHEIA = os.path.normpath(os.path.join(ROOT, "..", "bw_decomp"))
 
@@ -59,6 +62,7 @@ OPEN, MATCHED, PRESENT = 0, 1, 2
 KNOWN_SINIT = {
     230: [0x02188408, 0x021889B0, 0x02188CB0, 0x02189448, 0x02189908],
 }
+KNOWN_SINIT = games.table("KNOWN_SINIT", KNOWN_SINIT)
 
 
 def norm(path):

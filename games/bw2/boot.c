@@ -1,0 +1,440 @@
+/*
+ * games/bw2/boot.c -- the program of the Black 2/White 2 build.
+ *
+ * It installs the player's ARM9 image and overlays, resets the machine and
+ * calls the game's NitroMain, as engine/boot/ does for Black.  A frame
+ * passes each time every thread of the game waits (the OS layer's halt
+ * hook).  There is no window and no sound output here: the run is timed
+ * input in, pictures out.
+ *
+ *     eidos_bw2 --save-dir DIR [--data-root DIR] [--frames N] [--watchdog S]
+ *               [--press BUTTONS@FRAME[:HOLD]] [--input FILE]
+ *               [--shot N[,N...]] [--shot-every N] [--shot-dir DIR]
+ *               [--read-log FILE]
+ *
+ * --save-dir is required: a run never falls back to the player's own saves.
+ * The run keeps the console's 59.83 frames a second.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <time.h>
+#endif
+
+#include "arm7/arm7.h"
+#include "arm7/snd.h"
+#include "armdata.h"
+#include "audio.h"
+#include "dsmem.h"
+#include "firmware.h"
+#include "frame.h"
+#include "g2d.h"
+#include "hw3d.h"
+#include "input.h"
+#include "os.h"
+#include "overlay.h"
+#include "overlay_image.h"
+#include "plat_crash.h"
+#include "plat_thread.h"
+#include "port.h"
+#include "save.h"
+
+#include "readlog.h"
+
+extern const BwOvlImageSet bw_ovl_set_boot;     /* tools/ovlink.py */
+extern const BwDataImage bw_arm9_data;          /* tools/armdata.py */
+void bw_boot_link_init(void);                   /* tools/bootlink.py */
+void NitroMain(void);                           /* the game's */
+
+#define REG_DISPSTAT   0x04000004u
+#define REG_VCOUNT     0x04000006u
+#define REG_DISPCAPCNT 0x04000064u
+#define FLAG_VBLANK    0x0001u
+#define IRQ_VBLANK     0x0008u
+#define VBLANK_LINE    192u
+#define FRAME_CLOCKS   560190ull
+#define CLOCK_HZ       33513982ull
+
+#define SCREEN_BYTES (256u * 192u * 4u)
+#define SHOTS_MAX    1024
+
+static struct {
+    EidosFrameLoop loop;
+    EidosFrameHooks hooks;
+    unsigned long long limit;
+    unsigned long long sound_rem;
+    unsigned long long start_ns;
+    unsigned long long shots[SHOTS_MAX];
+    int shot_count;
+    unsigned long long shot_every;
+    const char *shot_dir;
+    volatile unsigned seen;     /* frames passed, for the watchdog's thread */
+    u32 unsupported[2];         /* what the compositor could not draw, so far */
+    u8 top[SCREEN_BYTES], bottom[SCREEN_BYTES];
+} g_run;
+
+/* The hardware's own changes to a register, without the write hooks. */
+static u32 reg_read(u32 addr, u32 width)
+{
+    u32 v = 0;
+
+    memcpy(&v, (const void *)bw_io(addr), width);
+    return v;
+}
+
+static void reg_write(u32 addr, u32 width, u32 v)
+{
+    memcpy((void *)bw_io(addr), &v, width);
+}
+
+static unsigned long long progress(void)
+{
+    return g_run.seen;
+}
+
+static void print_resident(void)
+{
+    const BwOverlayTable *t = bw_overlay_table();
+    u32 i;
+
+    printf("eidos_bw2: resident overlays:");
+    for (i = 0; i < t->overlay_count; i++) {
+        if (bw_overlay_is_loaded(t->overlays[i].id)) {
+            printf(" %lu", (unsigned long)t->overlays[i].id);
+        }
+    }
+    printf("\n");
+}
+
+static void report_context(void)
+{
+    printf("eidos_bw2: stopped at frame %llu\n", (unsigned long long)eidos_frame_count(&g_run.loop));
+    print_resident();
+    fflush(stdout);
+}
+
+/* The host function of a DS code address: the ARM9's table, then the overlay
+ * resident over it. */
+static void *resolve_code(unsigned int ds_addr, const char **name)
+{
+    const BwDataImage *img = bw_data_installed();
+    BwDataFn fn;
+    u32 i;
+
+    for (i = 0; img != NULL && i < img->func_count; i++) {
+        if (img->funcs[i].addr == ds_addr) {
+            *name = img->funcs[i].name;
+            return (void *)img->funcs[i].fn;
+        }
+    }
+    fn = bw_ovl_code_entry(ds_addr);
+    *name = "overlay code";
+    return (void *)fn;
+}
+
+static void finish(int status)
+{
+    printf("eidos_bw2: ran %llu frames\n", (unsigned long long)eidos_frame_count(&g_run.loop));
+    if ((g_run.unsupported[0] | g_run.unsupported[1]) != 0u) {
+        printf("eidos_bw2: not drawn by the compositor: top 0x%02X, bottom 0x%02X (G2D_HW_UNSUP_*)\n",
+               (unsigned)g_run.unsupported[0], (unsigned)g_run.unsupported[1]);
+    }
+    print_resident();
+    fflush(NULL);
+    _Exit(status);
+}
+
+/* ---- pictures ------------------------------------------------------------ */
+
+static void compose(void)
+{
+    u32 un[2] = { 0u, 0u };
+
+    (void)g2d_hw_render_dsmem(g3d_hw_frame(), g_run.top, g_run.bottom, un);
+    g_run.unsupported[0] |= un[0];
+    g_run.unsupported[1] |= un[1];
+}
+
+static int shot_wanted(unsigned long long n)
+{
+    int i;
+
+    for (i = 0; i < g_run.shot_count; i++) {
+        if (g_run.shots[i] == n) {
+            return 1;
+        }
+    }
+    return g_run.shot_every != 0 && n % g_run.shot_every == 0;
+}
+
+/* Both screens, one over the other, as a 24-bit BMP. */
+static void write_shot(unsigned long long n)
+{
+    static u8 row[256 * 3];
+    u8 h[54] = { 'B', 'M' };
+    u32 size = 256u * 384u * 3u, total = size + (u32)sizeof h;
+    char path[1024];
+    FILE *f;
+    int x, y;
+
+    snprintf(path, sizeof path, "%s/frame%06llu.bmp", g_run.shot_dir, n);
+    f = fopen(path, "wb");
+    if (f == NULL) {
+        fprintf(stderr, "eidos_bw2: cannot write %s\n", path);
+        return;
+    }
+    memcpy(h + 2, &total, 4);
+    h[10] = 54;
+    h[14] = 40;
+    h[19] = 1;                  /* 256 wide */
+    h[22] = 0x80;               /* 384 high, bottom row first */
+    h[23] = 1;
+    h[26] = 1;
+    h[28] = 24;
+    memcpy(h + 34, &size, 4);
+    fwrite(h, 1, sizeof h, f);
+    for (y = 383; y >= 0; y--) {
+        const u8 *s = (y < 192 ? g_run.top : g_run.bottom) + (size_t)(y % 192) * 256u * 4u;
+
+        for (x = 0; x < 256; x++) {
+            row[x * 3 + 0] = s[x * 4 + 2];
+            row[x * 3 + 1] = s[x * 4 + 1];
+            row[x * 3 + 2] = s[x * 4 + 0];
+        }
+        fwrite(row, 1, sizeof row, f);
+    }
+    fclose(f);
+    printf("eidos_bw2: frame %llu saved to %s\n", n, path);
+    fflush(stdout);
+}
+
+/* ---- the frame ----------------------------------------------------------- */
+
+static void on_vblank(void *user)
+{
+    u32 dispstat = reg_read(REG_DISPSTAT, 2);
+
+    (void)user;
+    bw_arm7_vblank();
+    reg_write(REG_DISPSTAT, 2, dispstat | FLAG_VBLANK);
+    reg_write(REG_VCOUNT, 2, VBLANK_LINE);
+    bw_io_sync();
+    if ((dispstat & IRQ_VBLANK) != 0u) {
+        bw_os_raise_irq(OS_IE_V_BLANK);
+    }
+}
+
+static void sleep_ns(unsigned long long ns)
+{
+#if defined(_WIN32)
+    Sleep((DWORD)(ns / 1000000ull));
+#else
+    struct timespec t = { (time_t)(ns / 1000000000ull), (long)(ns % 1000000000ull) };
+
+    nanosleep(&t, NULL);
+#endif
+}
+
+/* Never faster than the console: wait for this frame's time. */
+static void keep_pace(unsigned long long frame)
+{
+    unsigned long long due = g_run.start_ns + frame * (FRAME_CLOCKS * 1000000ull / CLOCK_HZ) * 1000ull
+                             + frame * (FRAME_CLOCKS * 1000000ull % CLOCK_HZ) * 1000ull / CLOCK_HZ;
+    unsigned long long now = bw_clock_ns();
+
+    if (now < due) {
+        sleep_ns(due - now + 999999ull);
+    } else if (now - due > 100000000ull) {
+        g_run.start_ns += now - due;    /* far behind: no hurry to catch up */
+    }
+}
+
+static void on_halt(void *user)
+{
+    unsigned long long n = eidos_frame_count(&g_run.loop), clocks;
+    u32 frames;
+
+    (void)user;
+    if (n >= g_run.limit) {
+        finish(0);
+    }
+    reg_write(REG_DISPSTAT, 2, reg_read(REG_DISPSTAT, 2) & ~FLAG_VBLANK);
+    reg_write(REG_VCOUNT, 2, 0);
+    bw_input_frame();
+    eidos_frame_run_one(&g_run.loop);
+    n++;
+    /* The display capture writes the drawn frame into VRAM, so a frame with
+     * it on is composed whether or not a picture is wanted. */
+    if (shot_wanted(n) || (bw_io_read32(REG_DISPCAPCNT) & 0x80000000u) != 0u) {
+        compose();
+        if (shot_wanted(n)) {
+            write_shot(n);
+        }
+    }
+    /* The sound driver's clock, with no output. */
+    clocks = FRAME_CLOCKS * BW_AUDIO_RATE + g_run.sound_rem;
+    frames = (u32)(clocks / CLOCK_HZ);
+    g_run.sound_rem = clocks % CLOCK_HZ;
+    bw_snd_render(NULL, frames);
+    g_run.seen++;
+    if (n % 600u == 0u) {
+        printf("eidos_bw2: frame %llu\n", n);
+        print_resident();
+        fflush(stdout);
+    }
+    keep_pace(n);
+}
+
+/* ---- the start ----------------------------------------------------------- */
+
+static int usage(void)
+{
+    fprintf(stderr, "usage: eidos_bw2 --save-dir DIR [--data-root DIR] [--frames N] [--watchdog S]\n"
+                    "                 [--press BUTTONS@FRAME[:HOLD]] [--input FILE] [--shot N[,N...]]\n"
+                    "                 [--shot-every N] [--shot-dir DIR] [--read-log FILE]\n");
+    return 2;
+}
+
+/* "START@4800:4" as a line of the input script. */
+static int add_press(const char *s, char *script, size_t size)
+{
+    const char *at = strchr(s, '@'), *hold;
+    size_t used = strlen(script);
+
+    if (at == NULL) {
+        return -1;
+    }
+    hold = strchr(at, ':');
+    snprintf(script + used, size - used, "%lu press %.*s %s\n", strtoul(at + 1, NULL, 10),
+             (int)(at - s), s, hold != NULL ? hold + 1 : "4");
+    return 0;
+}
+
+static int read_script(const char *path, char *script, size_t size)
+{
+    FILE *f = fopen(path, "rb");
+    size_t used = strlen(script), n;
+
+    if (f == NULL) {
+        return -1;
+    }
+    n = fread(script + used, 1, size - used - 2, f);
+    script[used + n] = '\n';
+    script[used + n + 1] = '\0';
+    fclose(f);
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    static char script[1 << 16];
+    const char *data_root = EIDOS_DEFAULT_DATA_ROOT, *save_dir = NULL, *read_log = NULL;
+    unsigned watchdog = 30;
+    char err[160];
+    int i, status = 0;
+    u32 addr;
+
+    /* Main RAM at its own address first, before anything takes the range
+     * (this may start the program again: sdk/dsmem.h). */
+    if (bw_ds_identity_prepare(&status)) {
+        return status;
+    }
+    setvbuf(stderr, NULL, _IONBF, 0);
+    g_run.limit = 600;
+    g_run.shot_dir = ".";
+    for (i = 1; i < argc; i++) {
+        const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
+
+        if (v == NULL) {
+            return usage();
+        }
+        i++;
+        if (strcmp(a, "--save-dir") == 0) {
+            save_dir = v;
+        } else if (strcmp(a, "--data-root") == 0) {
+            data_root = v;
+        } else if (strcmp(a, "--frames") == 0) {
+            g_run.limit = strtoull(v, NULL, 10);
+        } else if (strcmp(a, "--watchdog") == 0) {
+            watchdog = (unsigned)strtoul(v, NULL, 10);
+        } else if (strcmp(a, "--press") == 0) {
+            if (add_press(v, script, sizeof script) != 0) {
+                return usage();
+            }
+        } else if (strcmp(a, "--input") == 0) {
+            if (read_script(v, script, sizeof script) != 0) {
+                fprintf(stderr, "eidos_bw2: cannot read %s\n", v);
+                return 2;
+            }
+        } else if (strcmp(a, "--shot") == 0) {
+            while (*v != '\0' && g_run.shot_count < SHOTS_MAX) {
+                char *end;
+
+                g_run.shots[g_run.shot_count++] = strtoull(v, &end, 10);
+                if (end == v) {
+                    return usage();
+                }
+                v = *end == ',' ? end + 1 : end;
+            }
+        } else if (strcmp(a, "--shot-every") == 0) {
+            g_run.shot_every = strtoull(v, NULL, 10);
+        } else if (strcmp(a, "--read-log") == 0) {
+            read_log = v;       /* games/bw2/readlog.c */
+        } else if (strcmp(a, "--shot-dir") == 0) {
+            g_run.shot_dir = v;
+        } else {
+            return usage();
+        }
+    }
+    if (save_dir == NULL) {
+        fprintf(stderr, "eidos_bw2: --save-dir is needed: this program does not touch the player's saves\n");
+        return usage();
+    }
+    bw_set_save_dir(save_dir);
+    bw_set_data_root(data_root);
+    bw_plat_crash_install();
+    bw_plat_crash_code_resolver(resolve_code);
+
+    /* The images before the first reset, which copies, binds and relocates. */
+    bw_data_install(&bw_arm9_data, 0);
+    bw_ovl_install(&bw_ovl_set_boot, 0);
+    bw_port_reset();
+    bw_plat_crash_context(report_context);
+    if (watchdog != 0) {
+        bw_plat_watchdog(watchdog, progress);
+    }
+    bw_input_reset();
+    if (script[0] != '\0' && bw_input_script_load(script, err, sizeof err) != 0) {
+        fprintf(stderr, "eidos_bw2: input: %s\n", err);
+        return 2;
+    }
+    g3d_hw_reset();
+    printf("eidos_bw2: DS address space %s; %lu code pointers relocated by the scan\n",
+           bw_ds_identity() ? "identity-mapped" : "on movable host blocks", (unsigned long)bw_data_scanned());
+    fflush(stdout);
+    bw_boot_link_init();
+    /* The game carves its heaps out of main RAM by arithmetic alone: all of
+     * it is there before it runs (engine/boot/run.c, commit_main_ram). */
+    for (addr = 0x02000000u; addr < 0x03000000u; addr += 0x10000u) {
+        (void)bw_ds_ptr(addr);
+    }
+    if (read_log != NULL && bw_readlog_start(read_log) != 0) {
+        fprintf(stderr, "eidos_bw2: no read log from %s\n", read_log);
+        return 2;
+    }
+    g_run.hooks.vblank = on_vblank;
+    g_run.start_ns = bw_clock_ns();
+    eidos_frame_init(&g_run.loop, &g_run.hooks, NULL, NULL);
+    eidos_frame_set_current(&g_run.loop);
+    bw_os_set_halt_hook(on_halt, NULL);
+    NitroMain();
+    bw_panic("NitroMain returned", 0, "its loop has no exit");
+    return 3;
+}

@@ -77,6 +77,9 @@ import sys
 import time
 from collections import Counter, defaultdict
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import games
+
 DS_LO = 0x02000000
 DS_HI = 0x07FFFFFF
 
@@ -1626,10 +1629,16 @@ def build_report(root: str) -> str:
     return "\n".join(out)
 
 
+WIDTH_PATCHES = games.table("WIDTH_PATCHES", True)
+
+
 def _need(source: str, old: str, new: str) -> str:
     """A patch of aletheia's text that must find that text.  Without it the
     copy keeps the DS layout silently, so a change in aletheia stops the
-    build here instead."""
+    build here instead.  (These patches are for 8-byte pointers; another
+    game that has only a 32-bit build takes none: WIDTH_PATCHES.)"""
+    if not WIDTH_PATCHES:
+        return source
     if old not in source:
         raise SystemExit("dsaddr.py: the text to patch is gone; review the "
                          "patch against aletheia: %r" % old)
@@ -1638,6 +1647,8 @@ def _need(source: str, old: str, new: str) -> str:
 
 def _need_re(pattern, repl, source: str, flags: int = 0) -> str:
     """_need for a pattern."""
+    if not WIDTH_PATCHES:
+        return source
     out, count = re.subn(pattern, repl, source, flags=flags)
     if count == 0:
         raise SystemExit("dsaddr.py: the text to patch is gone; review the "
@@ -1763,7 +1774,8 @@ def main(argv=None) -> int:
                                 "(((workSize + sizeof(void *) - 1) & ~(sizeof(void *) - 1)) + sizeof(struct TcblTask))")
         source = _need(source, "tcbl->workSize = workSize;",
                                 "tcbl->workSize = (workSize + sizeof(void *) - 1) & ~(sizeof(void *) - 1);")
-        source = "#define tcbl_File sub_0203101C_File\n" + source
+        if WIDTH_PATCHES:
+            source = "#define tcbl_File sub_0203101C_File\n" + source
     if a.cut_list or a.cut_asm:
         import gamecut
         drop = set()

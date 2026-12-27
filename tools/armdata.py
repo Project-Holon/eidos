@@ -72,6 +72,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import games     # noqa: E402  (the hand-kept tables of the game built)
 import gametree  # noqa: E402  (pair_members)
 import alcache   # noqa: E402  (parse cache)
 
@@ -85,7 +86,7 @@ DEFAULT_EXCLUSIONS = os.path.join(EIDOS_ROOT, "tools", "armdata_exclusions.txt")
 # override.  The ARM9's rows are the addresses the code entries table
 # carries, so a code pointer stored in the data reaches the registry for
 # them (sdk/armdata.c, bw_arm9_code_entry).
-DECLARED_SET = os.path.join(EIDOS_ROOT, "mod", "declared_set.txt")
+DECLARED_SET = games.table("DECLARED_SET", os.path.join(EIDOS_ROOT, "mod", "declared_set.txt"))
 
 # --------------------------------------------------------------------------
 # Small helpers
@@ -1204,8 +1205,10 @@ class Model:
                 continue
             relocs[loc] = tgt
             source[loc] = "listing"
-        if self.region == "arm9" and lo == 0x0209D86C:
-            for loc, tgt in self.UNLISTED_DATA_POINTERS.items():
+        unlisted = games.table("UNLISTED_DATA_POINTERS",
+                               self.UNLISTED_DATA_POINTERS if lo == 0x0209D86C else {})
+        if self.region == "arm9":
+            for loc, tgt in unlisted.items():
                 if loc not in relocs:
                     relocs[loc] = tgt
                     source[loc] = "port"
@@ -1653,7 +1656,7 @@ def write_c(m: Model, path: str):
         w("    { 0, 0, 0, 0 }")
     w("};")
     w("")
-    ovl_tables = [t for t in m.OVERLAY_POINTER_TABLES
+    ovl_tables = [t for t in games.table("OVERLAY_POINTER_TABLES", m.OVERLAY_POINTER_TABLES)
                   if any(s_ <= t[0] and t[1] <= e_ for s_, e_ in m.scan_ranges)]
     w("/* The tables there that hold overlay functions' entries. */")
     w("static const BwDataRange k_ovl_scan[] = {")

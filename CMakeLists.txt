@@ -48,6 +48,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_compile_definitions(_DEFAULT_SOURCE)
 endif()
 
+# Another game than Black and White has a build of its own on the same
+# machine and tools (games/<game>/build.cmake, docs/bw2.md).
+set(EIDOS_GAME "" CACHE STRING "The game: empty for Black and White, or bw2 for Black 2 and White 2")
+if(EIDOS_GAME)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/games/${EIDOS_GAME}/build.cmake)
+    return()
+endif()
+
 # Where the aletheia decompilation checkout lives.  eidos consumes matched
 # sources, layout/ manifests and tools/assets/ scripts from it as an external
 # checkout; nothing from aletheia is copied into this repository.  The
