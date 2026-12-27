@@ -14,9 +14,11 @@
  */
 
 #include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 
 #include <SDL3/SDL.h>
@@ -41,6 +43,16 @@ const char *SDL_GetError(void)
         return g_error;
     }
     return sw2_error();
+}
+
+bool SDL_SetError(const char *fmt, ...)
+{
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsnprintf(g_error, sizeof g_error, fmt, ap);
+    va_end(ap);
+    return false;
 }
 
 /* ------------------------------------------------------------------ */
@@ -763,7 +775,13 @@ SDL_Gamepad *SDL_OpenGamepad(SDL_JoystickID id) { return (SDL_Gamepad *)sw2_pad_
 void SDL_CloseGamepad(SDL_Gamepad *pad) { if (pad != NULL) sw2_pad_close(pad); }
 SDL_JoystickID SDL_GetGamepadID(SDL_Gamepad *pad) { return (SDL_JoystickID)sw2_pad_id(pad); }
 
-/* SDL3 numbers the buttons and axes as SDL2 did (south/A is 0, and on) */
+/* On Switch's SDL2 driver the GameController mapping ("Switch Controller")
+ * already reports positional indices matching SDL3's SDL_GamepadButton
+ * numbers: 0 is bottom (Nintendo B), 1 right (Nintendo A), 2 left (Nintendo Y),
+ * 3 top (Nintendo X), and 4..20 match as well (verified on hardware with
+ * EIDOS_PAD_DEBUG).  SDL2's enum *names* differ (SDL_CONTROLLER_BUTTON_A is
+ * index 0), but the numbers the bridge passes are already SDL3's.  Axes also
+ * share their numbers. */
 bool SDL_GetGamepadButton(SDL_Gamepad *pad, SDL_GamepadButton b) { return sw2_pad_button(pad, (int)b) != 0; }
 bool SDL_GamepadHasAxis(SDL_Gamepad *pad, SDL_GamepadAxis a) { return pad != NULL && a >= 0 && a < SDL_GAMEPAD_AXIS_COUNT; }
 Sint16 SDL_GetGamepadAxis(SDL_Gamepad *pad, SDL_GamepadAxis a) { return (Sint16)sw2_pad_axis(pad, (int)a); }
@@ -774,15 +792,28 @@ SDL_GamepadType SDL_GetGamepadTypeForID(SDL_JoystickID id)
     return SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO;
 }
 
-/* SDL's own names for the buttons and axes (its mapping strings) */
+/* SDL3's own names for the buttons and axes (SDL3's mapping strings: "a" is
+ * index 0, SOUTH, and "b" is index 1, EAST, as in SDL3's SDL_gamepad.c) */
 static const char *const k_buttons[] = {
     "a", "b", "x", "y", "back", "guide", "start", "leftstick", "rightstick",
     "leftshoulder", "rightshoulder", "dpup", "dpdown", "dpleft", "dpright",
     "misc1", "paddle1", "paddle2", "paddle3", "paddle4", "touchpad",
+    "misc2", "misc3", "misc4", "misc5", "misc6",
 };
 static const char *const k_axes[] = {
     "leftx", "lefty", "rightx", "righty", "lefttrigger", "righttrigger",
 };
+
+_Static_assert(SDL_GAMEPAD_BUTTON_SOUTH == 0 && SDL_GAMEPAD_BUTTON_EAST == 1 &&
+               SDL_GAMEPAD_BUTTON_WEST == 2 && SDL_GAMEPAD_BUTTON_NORTH == 3 &&
+               SDL_GAMEPAD_BUTTON_BACK == 4 && SDL_GAMEPAD_BUTTON_DPAD_UP == 11 &&
+               SDL_GAMEPAD_BUTTON_DPAD_RIGHT == 14 && SDL_GAMEPAD_BUTTON_MISC1 == 15 &&
+               SDL_GAMEPAD_BUTTON_TOUCHPAD == 20 && SDL_GAMEPAD_BUTTON_COUNT == 26,
+               "k_buttons matches SDL3's gamepad button numbers");
+_Static_assert(sizeof k_buttons / sizeof k_buttons[0] == SDL_GAMEPAD_BUTTON_COUNT,
+               "one string per SDL3 gamepad button");
+_Static_assert(SDL_GAMEPAD_AXIS_LEFTX == 0 && SDL_GAMEPAD_AXIS_RIGHT_TRIGGER == 5 &&
+               SDL_GAMEPAD_AXIS_COUNT == 6, "k_axes matches SDL3's gamepad axis numbers");
 
 const char *SDL_GetGamepadStringForButton(SDL_GamepadButton b)
 {
@@ -799,7 +830,7 @@ SDL_GamepadButton SDL_GetGamepadButtonFromString(const char *s)
     size_t i;
 
     for (i = 0; s != NULL && i < sizeof k_buttons / sizeof k_buttons[0]; i++) {
-        if (strcmp(s, k_buttons[i]) == 0) {
+        if (strcasecmp(s, k_buttons[i]) == 0) {
             return (SDL_GamepadButton)i;
         }
     }

@@ -18,6 +18,41 @@
 /* Init, errors, time                                                  */
 /* ------------------------------------------------------------------ */
 
+static int pad_debug_on(void)
+{
+    static int on = -1;
+
+    if (on < 0) {
+        on = getenv("EIDOS_PAD_DEBUG") != NULL;
+    }
+    return on;
+}
+
+static void pad_debug_log(const char *tag, SDL_JoystickID id, int btn, int down)
+{
+    SDL_GameController *gc = SDL_GameControllerFromInstanceID(id);
+    SDL_Joystick *joy = gc != NULL ? SDL_GameControllerGetJoystick(gc) : SDL_JoystickFromInstanceID(id);
+    uint32_t gc_mask = 0, joy_mask = 0;
+    int i;
+
+    if (gc != NULL) {
+        for (i = 0; i < SDL_CONTROLLER_BUTTON_MAX && i < 32; i++) {
+            if (SDL_GameControllerGetButton(gc, (SDL_GameControllerButton)i)) {
+                gc_mask |= 1u << i;
+            }
+        }
+    }
+    if (joy != NULL) {
+        for (i = 0; i < SDL_JoystickNumButtons(joy) && i < 32; i++) {
+            if (SDL_JoystickGetButton(joy, i)) {
+                joy_mask |= 1u << i;
+            }
+        }
+    }
+    fprintf(stderr, "pad_dbg %s id=%d btn=%d down=%d gc=[%x] joy=[%x]\n",
+            tag, (int)id, btn, down, (unsigned)gc_mask, (unsigned)joy_mask);
+}
+
 int sw2_init(void)
 {
     static int sockets;
@@ -31,8 +66,23 @@ int sw2_init(void)
         sockets = 1;
         socketInitializeDefault();
     }
-    return SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER |
-                    SDL_INIT_JOYSTICK | SDL_INIT_EVENTS | SDL_INIT_TIMER) == 0;
+    {
+        int ok = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER |
+                          SDL_INIT_JOYSTICK | SDL_INIT_EVENTS | SDL_INIT_TIMER) == 0;
+
+        if (pad_debug_on()) {
+            int i, n = SDL_NumJoysticks();
+
+            fprintf(stderr, "pad_dbg init ok=%d joysticks=%d\n", ok, n);
+            for (i = 0; i < n; i++) {
+                fprintf(stderr, "pad_dbg pad[%d] id=%d name='%s' is_gc=%d\n", i,
+                        SDL_JoystickGetDeviceInstanceID(i),
+                        SDL_JoystickNameForIndex(i) != NULL ? SDL_JoystickNameForIndex(i) : "?",
+                        SDL_IsGameController(i));
+            }
+        }
+        return ok;
+    }
 }
 
 void sw2_quit(void) { SDL_Quit(); }
@@ -216,6 +266,10 @@ int sw2_poll(Sw2Event *out)
             /* SDL2 names a new pad by its device index, SDL3 by its id */
             out->type = SW2_EV_PAD_ADDED;
             out->a = SDL_JoystickGetDeviceInstanceID(e.cdevice.which);
+            if (pad_debug_on()) {
+                fprintf(stderr, "pad_dbg added devidx=%d instance_id=%d is_gc=%d\n",
+                        e.cdevice.which, (int)out->a, SDL_IsGameController(e.cdevice.which));
+            }
             return 1;
         case SDL_CONTROLLERDEVICEREMOVED:
             out->type = SW2_EV_PAD_REMOVED;
@@ -223,11 +277,20 @@ int sw2_poll(Sw2Event *out)
             return 1;
         case SDL_CONTROLLERBUTTONDOWN:
         case SDL_CONTROLLERBUTTONUP:
+            if (pad_debug_on()) {
+                pad_debug_log("cbtn", e.cbutton.which, e.cbutton.button, e.cbutton.state == SDL_PRESSED);
+            }
             out->type = SW2_EV_PAD_BUTTON;
             out->a = e.cbutton.which;
             out->b = e.cbutton.button;
             out->c = e.cbutton.state == SDL_PRESSED;
             return 1;
+        case SDL_JOYBUTTONDOWN:
+        case SDL_JOYBUTTONUP:
+            if (pad_debug_on()) {
+                pad_debug_log("jbtn", e.jbutton.which, e.jbutton.button, e.jbutton.state == SDL_PRESSED);
+            }
+            break;
         case SDL_CONTROLLERAXISMOTION:
             out->type = SW2_EV_PAD_AXIS;
             out->a = e.caxis.which;
@@ -321,25 +384,42 @@ int sw2_pad_is_gamepad(int32_t id)
 void *sw2_pad_open(int32_t id)
 {
     int i = index_of(id);
+    void *p = i >= 0 ? SDL_GameControllerOpen(i) : NULL;
 
-    return i >= 0 ? SDL_GameControllerOpen(i) : NULL;
+    if (pad_debug_on()) {
+        fprintf(stderr, "pad_dbg open id=%d devidx=%d ok=%d\n", (int)id, i, p != NULL);
+    }
+    return p;
 }
 
-void sw2_pad_close(void *pad) { SDL_GameControllerClose((SDL_GameController *)pad); }
+void sw2_pad_close(void *pad)
+{
+    if (pad_debug_on()) {
+        fprintf(stderr, "pad_dbg close ok=%d\n", pad != NULL);
+    }
+    SDL_GameControllerClose((SDL_GameController *)pad);
+}
 
 int32_t sw2_pad_id(void *pad)
 {
     return SDL_JoystickInstanceID(SDL_GameControllerGetJoystick((SDL_GameController *)pad));
 }
 
+/* SDL2 GameController button/axis numbers (which on Switch equal SDL3's) */
 int sw2_pad_button(void *pad, int button)
 {
+    if (button < 0 || button >= SDL_CONTROLLER_BUTTON_MAX) {
+        return 0;
+    }
     return SDL_GameControllerGetButton((SDL_GameController *)pad,
                                        (SDL_GameControllerButton)button);
 }
 
 int sw2_pad_axis(void *pad, int axis)
 {
+    if (axis < 0 || axis >= SDL_CONTROLLER_AXIS_MAX) {
+        return 0;
+    }
     return SDL_GameControllerGetAxis((SDL_GameController *)pad, (SDL_GameControllerAxis)axis);
 }
 
