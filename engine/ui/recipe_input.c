@@ -18,6 +18,7 @@
 #include "game_state.h"
 #include "ui.h"
 #include "kit.h"
+#include "keyboard_parts.h"
 #include "textbox.h"
 #include "theme.h"
 #include "ui_lang.h"
@@ -246,74 +247,10 @@ static int hit_box(EidosUiCtx *c, int x, int y, int w, int h, int *hover)
     return (st & EIDOS_UI_CLICK) != 0;
 }
 
-/* A key of any size: label centred both ways, one pixel-doubling step up
- * when the key is large. */
-static void draw_key(EidosUiCtx *c, int x, int y, int w, int h, const char *label,
-                     int cursor, int hover, int down, u32 accent)
-{
-    int font = UI_FONT_LARGE;
-    int k = (h >= 30 && w >= 26) ? 2 : 1;
-    int tw = ui_text_w(label, font) * k;
-    int th = 15 * k;
-    u32 fill = cursor ? UI_CYAN2 : (hover ? 0x242424u : UI_BODY2);
-    u32 edge = cursor ? accent : (hover ? UI_EDGE2 : UI_EDGE);
-
-    ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 3, fill, edge, 255);
-    if (down) {
-        ui_fill(c, x + 2, y + 2, w - 4, h - 4, 0xFFFFFF, 40);
-    }
-    ui_text(c, x + (w - tw) / 2, y + (h - th) / 2 + k - 1 + (k == 1 ? 0 : 0), label, UI_WHITE,
-            cursor ? 0x003C50 : (s32)UI_EDGE, font, k);
-}
-
 static int g_pressed_key = -1;
 /* The keys' column the arrows left for the bottom row: up or down from the
  * row comes back to it. */
 static int g_bar_col = -1;
-
-/* Pick the column count that makes the keys closest to the wanted shape. */
-static int pick_cols(int n, int aw, int ah, int gap)
-{
-    int cols, best = 1;
-    long best_score = -1;
-
-    for (cols = 1; cols <= n; cols++) {
-        int rows = (n + cols - 1) / cols;
-        int kw = (aw - (cols - 1) * gap) / cols;
-        int kh = (ah - (rows - 1) * gap) / rows;
-        long s;
-
-        if (kw < 12 || kh < 12) {
-            continue;
-        }
-        /* the key size, penalising a shape far from 1.15 : 1 */
-        s = (long)ui_min(kw, kh * 12 / 10) * 100;
-        if (kw > kh * 15 / 10) {
-            s -= (long)(kw - kh * 15 / 10) * 60;
-        }
-        if (kh > kw * 12 / 10) {
-            s -= (long)(kh - kw * 12 / 10) * 60;
-        }
-        if (s > best_score) {
-            best_score = s;
-            best = cols;
-        }
-    }
-    return best;
-}
-
-/* The keys' look and their columns, for the port's own keyboard too
- * (engine/ui/recipe_keyboard.c): one keyboard look in the interface. */
-void ui_kb_key(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int cursor, int hover, int down,
-               u32 accent)
-{
-    draw_key(c, x, y, w, h, label, cursor, hover, down, accent);
-}
-
-int ui_kb_cols(int n, int aw, int ah, int gap)
-{
-    return pick_cols(n, aw, ah, gap);
-}
 
 static const char *kind_sub(int kind)
 {
@@ -763,7 +700,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (s.page < 3) {
         int aw = x1 - x0;
 
-        cols = pick_cols(n, aw, keys_h, gap);
+        cols = ui_kb_cols(n, aw, keys_h, gap);
         rows = (n + cols - 1) / cols;
         kw = (aw - (cols - 1) * gap) / cols;
         kh = (keys_h - (rows - 1) * gap) / rows;
@@ -854,7 +791,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             lab[ui_utf8_put(lab, 0, (int)sizeof lab, (u32)keys[i].code)] = '\0';
             clicked = hit_box(c, x, yy, kw, kh, &hh);
             cur = keys[i].cx == s.gx && keys[i].cy == s.gy;
-            draw_key(c, x, yy, kw, kh, lab, cur, hh, g_pressed_key == i && hh, acc);
+            ui_kb_key(c, x, yy, kw, kh, lab, cur, hh, g_pressed_key == i && hh, acc);
             if (clicked && allow) {
                 eidos_ui_tap(keys[i].tx, keys[i].ty, 3);
             }
@@ -882,7 +819,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 tapy = 8 * qwerty_ty[r] + 12;
                 lab[ui_utf8_put(lab, 0, (int)sizeof lab, (u32)code)] = '\0';
                 clicked = hit_box(c, x + 1, yy, unit - 2, rowh, &hh);
-                draw_key(c, x + 1, yy, unit - 2, rowh, lab,
+                ui_kb_key(c, x + 1, yy, unit - 2, rowh, lab,
                          s.gy == r && s.gx == (r == 2 ? cidx + 1 : cidx), hh, 0, acc);
                 if (clicked && allow) {
                     eidos_ui_tap(tapx, tapy, 3);
@@ -908,7 +845,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 eidos_opt_keyboard_back();
                 eidos_ui_tap(bt[bn - 1].tx, bt[bn - 1].ty, 3);
             }
-            draw_key(c, bx, by, bw2, bar_h, ui_tr("BACK"), g_back_focus, hh, 0, acc);
+            ui_kb_key(c, bx, by, bw2, bar_h, ui_tr("BACK"), g_back_focus, hh, 0, acc);
             bx += bw2 + gap;
         }
         for (b = 0; b < bn; b++) {
@@ -916,7 +853,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
             wgt = b == bn - 1 ? x1 - bx : bw2;
             clicked = hit_box(c, bx, by, wgt, bar_h, &hh);
-            draw_key(c, bx, by, wgt, bar_h, ui_tr(bt[b].lab), b == on_bar && !g_back_focus, hh, 0, acc);
+            ui_kb_key(c, bx, by, wgt, bar_h, ui_tr(bt[b].lab), b == on_bar && !g_back_focus, hh, 0, acc);
             if (clicked && allow) {
                 eidos_ui_tap(bt[b].tx, bt[b].ty, 3);
             }
