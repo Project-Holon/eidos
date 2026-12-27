@@ -630,15 +630,27 @@ What was wrong, each found by test:
 
 ### The Switch, the sun's shadows (2026-12-27)
 
-A console in handheld mode (SDL2 opens a 1920x1080 window there too), the same save outdoors, standing still, the 3D capped at 720 rows, `--profile 60`:
+A console in handheld mode (SDL2 opens a 1920x1080 window there too), the same save outdoors, the 3D capped at 720 rows,
+`--profile 60`, pictures a second. "Before" is the desktop's way of drawing them; docked mode was not measured:
 
-| Shadows | Pictures a second | A step | Present |
+| Shadows | Field, standing still, before | Field now | Wild battle outdoors, the action menu, now |
 |---|---|---|---|
-| Soft (the default elsewhere) | 6.6 | 75 ms | 46 ms |
-| Sharp | 6.8 | 73 ms | 44 ms |
-| Original | 30 | 16 to 19 ms | 5 to 7 ms |
+| Soft (the default elsewhere) | 6.6 | 19 to 20 | 8 to 9 |
+| Sharp | 6.8 | 20 | not measured |
+| Original | 30 | 28 to 30 | 16 to 26 |
 
-The game's own work (4 ms) and the 3D geometry (2.6 ms) are the same in the three: the time is the GPU's, for the sun's
-map and its look-ups at each pixel. With 192 rows instead of 720, Soft still showed only 10 to 14 pictures a second. So
-`host/main.c` sets `EIDOS_LIGHT_SHADOWS`, which makes Original the default here, under a key of its own in the settings
-file (`outdoor_shadows`). Soft and Sharp stay in the settings.
+The time is the GPU's, for the sun's map and its look-ups at each pixel, and about 7 ms of the CPU's. `host/main.c` sets
+`EIDOS_LIGHT_SHADOWS` (`sun_light`, `engine/platform/plat_sun.c`), and with it:
+
+- the sun's map is 1024 texels a side with 16 bits, not 2048 with 24;
+- a pixel takes 4 or 8 reads of four texels each (`textureGather`), not 16 or 41 of one. The shadows are the same but for
+  their edges, a little rougher;
+- Original is the default, under a key of its own in the settings file (`outdoor_shadows`). Soft and Sharp stay in the
+  settings.
+
+Every platform also draws the casters without holes with an empty shader, looks for the ground under people once a frame,
+and looks no shadow up for a pixel it does not draw. The pictures are the same.
+
+Tried on the console and left out, as they gave nothing: a small map of the highest casters to skip the lit pixels (even
+with every look-up skipped the longer shader took about 5 ms more a frame), the CPU's part on four threads, and a 720-row
+window. `glFinish` times for Soft: the sun's map 5 to 6 ms, the scene 33 (21 without the look-ups).
