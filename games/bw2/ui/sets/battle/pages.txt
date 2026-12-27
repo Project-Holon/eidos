@@ -14,5 +14,3 @@ engine/ui/battle/scene.c
 engine/ui/battle/shell.c
 engine/ui/battle/target.c
 engine/ui/battle/tiles.c
-# the weather over the battle, in dots of its own
-engine/ui/weather_layer.c
