@@ -22,6 +22,7 @@
 
 typedef struct { s32 x, y, z; } Vec;
 
+/* (x, z of a way out: its middle in sixteenths of a cell) */
 struct ConnectRow { u16 zone, exit; u8 dir, type; u16 rail; s16 x, y, z; u16 w, d; u16 pad; };
 struct EventRow { u16 script, value, work, check, rail; s16 x, z; u16 w, d; s16 y; u16 spare; };
 struct BgRow { u16 script, type, dir, rail; s32 x, z, y; };
@@ -38,6 +39,7 @@ struct EventData {
 #define g_system (*(void **)0x021410F4u)
 
 /* The game's functions this file asks (none changes anything). */
+extern u32 GFL_HEAP_GetTotalFreeSizeChecked(u32 heap);
 extern void *GAMESYSTEM_GetFieldMap(const void *system);
 extern void *GAMESYSTEM_GetGameData(const void *system);
 extern int GAMESYSTEM_IsEventActive(void *system);
@@ -59,6 +61,8 @@ extern s16 ov012_FLDMMDL_GetGridNowX(const void *mmdl);
 extern s16 ov012_FLDMMDL_GetGridNowZ(const void *mmdl);
 extern u16 ov012_FLDMMDL_GetObjId(const void *mmdl);
 extern u16 ov012_FLDMMDL_GetObjCode(const void *mmdl);
+extern u32 ov012_FLDMMDL_GetNowAttr(const void *mmdl);
+extern void ov012_FLDMMDL_SetNowAttr(void *mmdl, u32 attr);
 extern u16 ov012_FLDMMDL_GetEventId(const void *mmdl);
 
 #define SPAN 96                 /* cells each way the search looks at */
@@ -81,6 +85,9 @@ static struct {
     void *map;
 } g_go;
 
+static int cx(const struct ConnectRow *r) { return r->x >> 4; }
+static int cz(const struct ConnectRow *r) { return r->z >> 4; }
+
 static void *field(void)
 {
     void *map = g_system == NULL ? NULL : GAMESYSTEM_GetFieldMap(g_system);
@@ -100,13 +107,30 @@ static Cell *cell_at(int x, int z)
     return x < 0 || z < 0 || x >= SIDE || z >= SIDE ? NULL : &g_cell[z * SIDE + x];
 }
 
+/* 1: a script stands on the cell (so a way round it is taken). */
+static int scripted(const struct EventData *e, int x, int z)
+{
+    int i;
+
+    for (i = 0; i < e->events; i++) {
+        const struct EventRow *r = &e->event[i];
+
+        if (r->rail == 0 && x >= r->x && z >= r->z && x < r->x + r->w && z < r->z + r->d) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Every cell that can be walked to, with its cost (grass costs more, so that
  * a way round it is taken) and the cell before it. */
 static void search(void *map)
 {
     static int queue[SIDE * SIDE * 8];
     void *me = hero(map), *mapper = ov036_FIELDMAP_GetG3dMapper(map);
+    const struct EventData *e = GAME_DATA_GetEventData(GAMESYSTEM_GetGameData(g_system));
     int head = 0, tail = 0, level, i;
+    u32 stands_on = ov012_FLDMMDL_GetNowAttr(me);
     Vec pos;
     Cell *c;
 
@@ -127,6 +151,14 @@ static void search(void *map)
         int d, at = queue[head++], x = at % SIDE + g_x0, z = at / SIDE + g_z0;
 
         c = &g_cell[at];
+        {   /* The test asks what the player stands on; put back below. */
+            Vec here;
+
+            here.x = (x << 16) + 0x8000;
+            here.y = c->y;
+            here.z = (z << 16) + 0x8000;
+            ov012_FLDMMDL_SetNowAttr(me, (u32)ov036_MAP_ATTR_GetAt(mapper, &here));
+        }
         for (d = 0; d < 4; d++) {
             int nx = x + DX[d], nz = z + DZ[d], attr, terrain, cost;
             s32 y;
@@ -158,7 +190,7 @@ static void search(void *map)
             if (n == NULL) {
                 continue;
             }
-            cost = c->cost + ((terrain >= 4 && terrain <= 9) ? 6 : 1);
+            cost = c->cost + ((terrain >= 4 && terrain <= 9) ? 6 : 1) + (scripted(e, nx, nz) ? 30 : 0);
             if (cost >= n->cost || tail >= (int)(sizeof queue / sizeof queue[0])) {
                 continue;
             }
@@ -172,6 +204,7 @@ static void search(void *map)
             queue[tail++] = (nz - g_z0) * SIDE + nx - g_x0;
         }
     }
+    ov012_FLDMMDL_SetNowAttr(me, stands_on);
 }
 
 static void hold(u32 keys)
@@ -225,7 +258,7 @@ static int first_step(void)
 int bw2_live_walk(void)
 {
     void *map = field();
-    int x, z, d;
+    int x, z, d, moved;
 
     if (!g_go.on) {
         return 0;
@@ -244,7 +277,10 @@ int bw2_live_walk(void)
     }
     x = ov012_FLDMMDL_GetGridNowX(hero(map));
     z = ov012_FLDMMDL_GetGridNowZ(hero(map));
-    g_go.still = x == g_go.lastx && z == g_go.lastz ? g_go.still + 1 : 0;
+    moved = x != g_go.lastx || z != g_go.lastz;
+    g_go.still = moved ? 0 : g_go.still + 1;
+    g_go.lastx = x;
+    g_go.lastz = z;
     if (g_go.still > 90 && !(x == g_go.x && z == g_go.z)) {
         return stop("stuck");
     }
@@ -262,7 +298,7 @@ int bw2_live_walk(void)
         }
         return g_go.still > 18 ? stop("there") : 1;
     }
-    if (g_go.held == 0 || x != g_go.lastx || z != g_go.lastz || g_go.still % 16 == 15) {
+    if (g_go.held == 0 || moved || g_go.still % 16 == 15) {
         search(map);            /* (people move, so the way is found again) */
         d = first_step();
         if (d == NONE) {
@@ -274,8 +310,6 @@ int bw2_live_walk(void)
             hold(KEY[d] | g_go.run);
         }
     }
-    g_go.lastx = x;
-    g_go.lastz = z;
     return 1;
 }
 
@@ -333,9 +367,10 @@ static void write_where(void *map, const char *dir)
     if (f == NULL) {
         return;
     }
-    fprintf(f, "zone %u at %d %d facing %c event %d rail %u\n", ov036_FIELDMAP_GetZoneId(map), ov012_FLDMMDL_GetGridNowX(me),
+    fprintf(f, "zone %u at %d %d facing %c event %d rail %u heap4 %u\n", ov036_FIELDMAP_GetZoneId(map), ov012_FLDMMDL_GetGridNowX(me),
             ov012_FLDMMDL_GetGridNowZ(me), ARROW[ov036_FIELD_PLAYER_GetDirDisp(ov036_FIELDMAP_GetFieldPlayer(map)) & 3],
-            GAMESYSTEM_IsEventActive(g_system), ov036_FIELDMAP_GetMoveKind(map));
+            GAMESYSTEM_IsEventActive(g_system), ov036_FIELDMAP_GetMoveKind(map),
+            GFL_HEAP_GetTotalFreeSizeChecked(4));      /* (what a map change leaves behind) */
     search(map);
     for (z = 0; z < SIDE; z++) {
         for (x = 0; x < SIDE; x++) {
@@ -376,13 +411,13 @@ static void write_where(void *map, const char *dir)
     for (i = 0; i < e->connects; i++) {
         struct ConnectRow *r = &e->connect[i];
         int bx = 0, bz = 0, bd = NONE;
-        int way = r->rail == 0 && beside(r->x, r->z, r->w, r->d, NONE, &bx, &bz, &bd);
+        int way = r->rail == 0 && beside(cx(r), cz(r), r->w, r->d, NONE, &bx, &bz, &bd);
 
-        fprintf(f, "exit %d to zone %u at %d %d size %u %u dir %u rail %u %s\n", i, r->zone, r->x, r->z, r->w, r->d, r->dir,
+        fprintf(f, "exit %d to zone %u at %d %d size %u %u dir %u rail %u %s\n", i, r->zone, cx(r), cz(r), r->w, r->d, r->dir,
                 r->rail, way ? "open" : "-");
         for (x = 0; r->rail == 0 && x < r->w; x++) {
             for (z = 0; z < r->d; z++) {
-                PUT(r->x + x, r->z + z, (char)('0' + i % 10));
+                PUT(cx(r) + x, cz(r) + z, (char)('0' + i % 10));
             }
         }
     }
@@ -432,7 +467,7 @@ int bw2_live_field(const char *line, const char *dir)
         int x, z;
 
         search(map);
-        if (r != NULL && r->rail == 0 && beside(r->x, r->z, r->w, r->d, NONE, &x, &z, &face)) {
+        if (r != NULL && r->rail == 0 && beside(cx(r), cz(r), r->w, r->d, NONE, &x, &z, &face)) {
             Cell *in = cell_at(x + DX[face], z + DZ[face]);
 
             /* A mat that can be stood on is left in its own direction. */
