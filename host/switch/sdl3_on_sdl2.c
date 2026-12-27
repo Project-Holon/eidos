@@ -888,3 +888,14 @@ bool SDL_PutAudioStreamData(SDL_AudioStream *s, const void *buf, int len) { retu
 int SDL_GetAudioStreamQueued(SDL_AudioStream *s) { return sw2_audio_queued(s->dev); }
 bool SDL_LockAudioStream(SDL_AudioStream *s) { sw2_audio_lock(s->dev); return true; }
 bool SDL_UnlockAudioStream(SDL_AudioStream *s) { sw2_audio_unlock(s->dev); return true; }
+
+/* SDL3 error reporting: store the formatted message and return false. */
+#include <stdarg.h>
+bool SDL_SetError(const char *fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(g_error, sizeof g_error, fmt, args);
+    va_end(args);
+    return false;
+}
