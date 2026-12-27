@@ -10,7 +10,7 @@
  *     eidos_bw2 --save-dir DIR [--data-root DIR] [--frames N] [--watchdog S]
  *               [--press BUTTONS@FRAME[:HOLD]] [--input FILE]
  *               [--shot N[,N...]] [--shot-every N] [--shot-dir DIR]
- *               [--read-log FILE]
+ *               [--read-log FILE] [--ram-dump N] [--g3d-trace N]
  *
  * --save-dir is required: a run never falls back to the player's own saves.
  * The run keeps the console's 59.83 frames a second.
@@ -73,7 +73,7 @@ static struct {
     unsigned long long start_ns;
     unsigned long long shots[SHOTS_MAX];
     int shot_count;
-    unsigned long long shot_every;
+    unsigned long long shot_every, ram_at, trace_at;
     const char *shot_dir;
     volatile unsigned seen;     /* frames passed, for the watchdog's thread */
     u32 unsupported[2];         /* what the compositor could not draw, so far */
@@ -215,6 +215,20 @@ static void write_shot(unsigned long long n)
     fflush(stdout);
 }
 
+/* The game's main RAM as it is after a frame, for a look at its objects. */
+static void write_ram(unsigned long long n)
+{
+    char path[1024];
+    FILE *f;
+
+    snprintf(path, sizeof path, "%s/ram%06llu.bin", g_run.shot_dir, n);
+    f = fopen(path, "wb");
+    if (f != NULL) {
+        fwrite(bw_ds_ptr(0x02000000u), 1, 0x400000u, f);
+        fclose(f);
+    }
+}
+
 /* ---- the frame ----------------------------------------------------------- */
 
 static void on_vblank(void *user)
@@ -268,6 +282,9 @@ static void on_halt(void *user)
     reg_write(REG_DISPSTAT, 2, reg_read(REG_DISPSTAT, 2) & ~FLAG_VBLANK);
     reg_write(REG_VCOUNT, 2, 0);
     bw_input_frame();
+    if (g_run.trace_at != 0) {
+        g3d_hw_trace(n + 1u == g_run.trace_at);
+    }
     eidos_frame_run_one(&g_run.loop);
     n++;
     /* The display capture writes the drawn frame into VRAM, so a frame with
@@ -277,6 +294,9 @@ static void on_halt(void *user)
         if (shot_wanted(n)) {
             write_shot(n);
         }
+    }
+    if (n == g_run.ram_at) {
+        write_ram(n);
     }
     /* The sound driver's clock, with no output. */
     clocks = FRAME_CLOCKS * BW_AUDIO_RATE + g_run.sound_rem;
@@ -298,7 +318,7 @@ static int usage(void)
 {
     fprintf(stderr, "usage: eidos_bw2 --save-dir DIR [--data-root DIR] [--frames N] [--watchdog S]\n"
                     "                 [--press BUTTONS@FRAME[:HOLD]] [--input FILE] [--shot N[,N...]]\n"
-                    "                 [--shot-every N] [--shot-dir DIR] [--read-log FILE]\n");
+                    "                 [--shot-every N] [--shot-dir DIR] [--read-log FILE] [--ram-dump N] [--g3d-trace N]\n");
     return 2;
 }
 
@@ -387,6 +407,10 @@ int main(int argc, char **argv)
             g_run.shot_every = strtoull(v, NULL, 10);
         } else if (strcmp(a, "--read-log") == 0) {
             read_log = v;       /* games/bw2/readlog.c */
+        } else if (strcmp(a, "--g3d-trace") == 0) {
+            g_run.trace_at = strtoull(v, NULL, 10);
+        } else if (strcmp(a, "--ram-dump") == 0) {
+            g_run.ram_at = strtoull(v, NULL, 10);
         } else if (strcmp(a, "--shot-dir") == 0) {
             g_run.shot_dir = v;
         } else {
