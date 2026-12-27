@@ -110,11 +110,12 @@ ENUMERATOR = re.compile(r"(\b([A-Z]\w*)\s*=\s*)(0x[0-9A-Fa-f]+|\d+)[uU]?(?=\s*(?
 READER = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\((\w+), *(\w+)\)[^\n]*\*[^\n]*\(\2\)[^\n]*\+ *\(\3\)", re.M)
 NUMBER = re.compile(r"(?<![\w.])(0x[0-9A-Fa-f]+|\d+)[uU]?(?![\w.])")
 READ = re.compile(r"\b(rds?(?:8|16|32)|rdp|rdp_ds|wr32)\(")
-ADDED = re.compile(r"(?<![\w.>])[a-z]\w*(?:->\w+)*\s*\+\s*0x[0-9A-Fa-f]+u?\b(?:\s*\+\s*[^,;()]+(?=\)))?")
+ADDED = re.compile(r"(?<![\w.>])[a-z]\w*(?:(?:->|\.)\w+)*\s*\+\s*0x[0-9A-Fa-f]+u?\b(?:\s*\+\s*[^,;()]+(?=\)))?")
+STRIDE = re.compile(r"(?<![\w.>])[a-z]\w*(?:(?:->|\.)\w+)*\s*\+\s*(?:\(\w+\)\s*)?\w+\s*\*\s*0x[0-9A-Fa-f]+u?\b")
 ADDED_NAME = re.compile(r"(?<![\w.>])[a-z]\w*(?:->\w+)*\s*\+\s*([A-Z]\w*)\b")
 DEREF = re.compile(r"\*\s*\(\s*(?:const\s+)?\w+\s*(?:\*\s*(?:const\s*)?)+\)\s*\(")
 CASTS = re.compile(r"^(?:rds?(?:8|16|32)|rdp|rdp_ds|wr32)\(|\*\s*\(\s*(?:const\s+)?\w+\s*(?:\*\s*(?:const\s*)?)+\)\s*\(|\((?:const )?\w+ \*+(?:const \*)?\)")
-INDEXED = re.compile(r"\b[A-Za-z_]\w*\[0x[0-9A-Fa-f]+u?\]")
+INDEXED = re.compile(r"\b[A-Za-z_]\w*\[0x[0-9A-Fa-f]+u?(?:\s*\+[^\]\[]*)?\]")
 OVERLAY_CALLS = {"ui_game_app": 0, "app_work": 0, "bw_overlay_is_loaded": 0, "ui_proc_work": 1,
                  "GF_OVERLAY_Load": 0, "PROCSYS_PushGlobal": 0, "FIELD_STATUS_CreateSubProcCallbackEvent": 2}
 OVERLAY_DEFINE = re.compile(r"^(?:\w+_)?(?:OVERLAY|OV)(?:_\w+)?$")
@@ -640,7 +641,7 @@ class Binder:
                            for w in IDENT.findall(plain[span[0]:span[1]]))):
                 spots.append((m.start(), span[1] + 1))
         given = {n for _, n, _, _ in enumerators(plain) if (rel, n) not in self.table_names}
-        for find in (ADDED, INDEXED, ADDED_NAME):
+        for find in (ADDED, INDEXED, ADDED_NAME, STRIDE):
             for m in find.finditer(plain):
                 if find is ADDED_NAME and m.group(1) not in given:
                     continue
