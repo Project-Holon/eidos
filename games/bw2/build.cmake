@@ -380,7 +380,7 @@ file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c)
 set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
 target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3 opengl32)
 
-add_executable(eidos_bw2 ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/readlog.c $<TARGET_OBJECTS:eidos_boot_game>)
+add_executable(eidos_bw2 ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c $<TARGET_OBJECTS:eidos_boot_game>)
 target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)
 # (as in CMakeLists.txt: the interface's sounds play on the game's own thread,
 # and the game's text streams go through the instant text setting)
