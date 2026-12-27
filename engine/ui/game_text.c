@@ -306,7 +306,17 @@ static int bank_units(const Bank *b, u32 index, u16 *units, int max)
     return (int)len;
 }
 
-int ui_bank_text(int arc, int member, u32 index, char *out, int cap, unsigned flags, const UiTextTags *tags)
+/* The pages name a text by Black's numbers.  The program of another game
+ * has this function (games/), which gives the place of the same text there;
+ * 0: that game has no such text. */
+extern int ui_text_place(int *arc, int *member, u32 *index) __attribute__((weak));
+
+static int text_place(int *arc, int *member, u32 *index)
+{
+    return ui_text_place == NULL || ui_text_place(arc, member, index);
+}
+
+static int text_at(int arc, int member, u32 index, char *out, int cap, unsigned flags, const UiTextTags *tags)
 {
     u16 units[TEXT_MAX];
     const int n = bank_units(bank_get(arc, member), index, units, TEXT_MAX);
@@ -315,13 +325,19 @@ int ui_bank_text(int arc, int member, u32 index, char *out, int cap, unsigned fl
     return n > 0 ? ui_utf8_tags(units, n, out, cap, flags, tags) : 0;
 }
 
+int ui_bank_text(int arc, int member, u32 index, char *out, int cap, unsigned flags, const UiTextTags *tags)
+{
+    out[0] = '\0';
+    return text_place(&arc, &member, &index) ? text_at(arc, member, index, out, cap, flags, tags) : 0;
+}
+
 static const char *kept_text(int arc, int member, u32 index, unsigned flags)
 {
-    Bank *b = bank_get(arc, member);
+    Bank *b;
     char text[3 * TEXT_MAX + 1], **at;
     int n;
 
-    if (b == NULL || index >= b->count) {
+    if (!text_place(&arc, &member, &index) || (b = bank_get(arc, member)) == NULL || index >= b->count) {
         return "";
     }
     if (b->lang != (s32)bank_lang(b)) {
@@ -333,7 +349,7 @@ static const char *kept_text(int arc, int member, u32 index, unsigned flags)
     }
     at = &b->kept[2u * index + ((flags & UI_TEXT_LINES) != 0 ? 1u : 0u)];
     if (*at == NULL) {
-        n = ui_bank_text(arc, member, index, text, (int)sizeof text, flags, NULL);
+        n = text_at(arc, member, index, text, (int)sizeof text, flags, NULL);
         *at = (char *)malloc((size_t)n + 1u);
         if (*at == NULL) {
             return "";
