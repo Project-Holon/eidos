@@ -222,6 +222,11 @@ static void hold(u32 keys)
     }
 }
 
+int bw2_live_busy(void)
+{
+    return field() == NULL || GAMESYSTEM_IsEventActive(g_system);
+}
+
 static int stop(const char *why)
 {
     void *map = field();

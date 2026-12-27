@@ -8,11 +8,19 @@
  * nothing to open and they do nothing, as overlay 230's do in Black
  * (stubs/ov/ov230_sealed_calls.c).
  *
- * What the library's check answers is in games/bw2/cartridge_check.c.
+ * func_021A3328 is DSPROT_CallRunChecks, which the party screen asks when it
+ * closes.  Its answer is in games/bw2/cartridge_check.c.
  */
+
+#include "../cartridge_check.h"
 
 void func_021A33D4(void) {}
 void func_021A378C(void) {}
 void func_021A3A84(void) {}
 void func_021A4458(void) {}
 void func_021A4990(void) {}
+
+FOLDED_ENTRY void *func_021A3328(void *(*done)(void *arg0, void *arg1), void *arg0, void *arg1)
+{
+    FOLDED_WORDS(bw2_check_overlay165);
+}
