@@ -454,7 +454,7 @@ int bt_draw_battle_message(EidosUiCtx *c, const Bt *b, int x, int y, int w, int 
         u32 behind = 0;
 
         if (bx >= 0 && by >= 0 && bx < c->canvas->w && by < c->canvas->h) {
-            const u8 *cp = c->canvas->rgba + ((size_t)by * (size_t)c->canvas->w + (size_t)bx) * 4u;
+            const u8 *cp = ui_canvas_at(c->canvas, bx, by);
 
             behind = ((u32)cp[0] << 16) | ((u32)cp[1] << 8) | cp[2];
         }

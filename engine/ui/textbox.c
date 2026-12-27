@@ -438,7 +438,7 @@ static void tail_rim(const EidosUiCtx *c, int side, int x, int y, int w, int h, 
         int py = c->oy + (side == 3 || side == 4 ? my : side == 1 || side == 5 || side == 6 ? y + i : y + h - 1 - i);
 
         if (px >= 0 && py >= 0 && px < c->canvas->w && py < c->canvas->h) {
-            const u8 *p = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)px) * 4u;
+            const u8 *p = ui_canvas_at(c->canvas, px, py);
 
             rim[i] = UI_RAW(((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2]);
         }

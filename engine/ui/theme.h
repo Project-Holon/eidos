@@ -598,6 +598,14 @@ typedef struct UiThemeOps {
     void (*taglog)(EidosUiCtx *c, UiTagLog *m);
     /* The C-Gear's ONLINE page and GAME SYNC's scene.  NULL: eidos's own (engine/ui/menus/). */
     void (*online)(EidosUiCtx *c, UiOnline *m);
+    /* 1: it draws at the window's own pixels (fine.h): the canvas's buffer
+     * has them, where the window leaves 640 x 360 canvas pixels. */
+    int fine;
+    /* The pages it draws whole (theme_pages.h).  NULL: none. */
+    const struct UiThemePages *pages;
+    /* Its version looks' names (Settings shows them after "as the game"),
+     * ended by NULL; NULL: it has one look. */
+    const char *const *looks;
 } UiThemeOps;
 
 /* The default pieces (eidos's look); a theme may call them. */

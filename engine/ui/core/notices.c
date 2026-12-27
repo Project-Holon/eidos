@@ -242,6 +242,7 @@ void ui_steady_over(const EidosUiFrame *in, EidosUiCanvas *cv)
         g_over.h = oh;
     }
     g_over.k = kn;
+    g_over.sub = 1;
     memset(g_over.rgba, 0, (size_t)ow * (size_t)oh * 4);
     /* (not ui_begin: it starts a frame, with the style's own hook) */
     oc = g_ui_ctx;

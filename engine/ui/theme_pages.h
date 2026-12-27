@@ -24,10 +24,13 @@ extern "C" {
 
 /* Where a thing is: a box whose left and right side may lean.  The box's x
  * and w are those of its top row; a side goes lean dots to the left on
- * every row down.  w 0: it is not there. */
+ * every row down.  With `turn` both sides change their direction that many
+ * dots below the top (a row that ends in a point); 0: they do not.  w 0: it
+ * is not there. */
 typedef struct UiSpot {
     EidosUiRect r;
     float lean_l, lean_r;
+    int turn;
 } UiSpot;
 
 /* What the player holds (the key pictures follow it). */
@@ -146,11 +149,12 @@ typedef struct UiFieldMenu {
 /* ---- the table ---- */
 
 /* A new page goes in at the end. */
-typedef struct UiThemePages {
+struct UiThemePages {
     void (*hints)(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent);
     void (*field_bar)(EidosUiCtx *c, UiFieldBar *m);
     void (*field_menu)(EidosUiCtx *c, UiFieldMenu *m);
-} UiThemePages;
+};
+typedef struct UiThemePages UiThemePages;
 
 /* The theme's page, when it draws it and the canvas has room for it (a fine
  * canvas of 640 x 360 dots at least); else 0, and the plain arrangement is

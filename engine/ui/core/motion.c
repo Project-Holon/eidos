@@ -20,6 +20,7 @@
 #define SLIDE_PIXELS  0
 #define RING_FRAMES   10
 
+/* (Their sizes are in the buffer's pixels: a fine canvas has several a canvas pixel, EidosUiCanvas.sub.) */
 u8 *g_ui_prev;               /* the last frame's canvas               */
 int g_ui_prev_w, g_ui_prev_h;
 u8 *g_ui_fade_from;          /* the old scene's last picture          */
@@ -161,12 +162,12 @@ int ui_before_due(void)
 
 int ui_leave_picture(EidosUiView *view)
 {
-    if (ui_before_due() && g_ui_before_w == g_ui_canvas.w && g_ui_before_h == g_ui_canvas.h) {
+    if (ui_before_due() && g_ui_before_w == ui_canvas_pw(&g_ui_canvas) && g_ui_before_h == ui_canvas_ph(&g_ui_canvas)) {
         if (!g_ui_before_shown) {
             g_ui_before_shown = 1;
             ui_fade_start();
         }
-        memcpy(g_ui_canvas.rgba, g_ui_before, (size_t)g_ui_canvas.w * (size_t)g_ui_canvas.h * 4);
+        memcpy(g_ui_canvas.rgba, g_ui_before, (size_t)g_ui_before_w * (size_t)g_ui_before_h * 4);
         view->blur = 0;
         return 1;
     }
@@ -205,7 +206,7 @@ int eidos_ui_holding(void)
 
 void eidos_ui_hold_canvas(void)
 {
-    if (g_ui_prev != NULL && g_ui_prev_w == g_ui_canvas.w && g_ui_prev_h == g_ui_canvas.h) {
+    if (g_ui_prev != NULL && g_ui_prev_w == ui_canvas_pw(&g_ui_canvas) && g_ui_prev_h == ui_canvas_ph(&g_ui_canvas)) {
         memcpy(g_ui_canvas.rgba, g_ui_prev, (size_t)g_ui_prev_w * (size_t)g_ui_prev_h * 4);
     }
 }
@@ -403,7 +404,7 @@ void ui_leave_check(EidosUiView *view)
         u32 d = view->mode == EIDOS_VIEW_WORLD ? (u32)view->dark : (dark > 16u ? 16u : dark);
 
         if (d > 0u) {
-            u8 *p = g_ui_canvas.rgba, *end = p + (size_t)g_ui_canvas.w * (size_t)g_ui_canvas.h * 4;
+            u8 *p = g_ui_canvas.rgba, *end = p + (size_t)ui_canvas_pw(&g_ui_canvas) * (size_t)ui_canvas_ph(&g_ui_canvas) * 4;
             u32 k = 16u - d;
 
             for (; p < end; p += 4) {
@@ -494,7 +495,7 @@ static int ease(int left, int total)
 /* The canvas laid on black (EidosUiView.black_world): what is see-through while it fades in shows no game. */
 void ui_black_under(EidosUiCanvas *cv)
 {
-    u8 *p = cv->rgba, *end = p + (size_t)cv->w * (size_t)cv->h * 4u;
+    u8 *p = cv->rgba, *end = p + (size_t)ui_canvas_pw(cv) * (size_t)ui_canvas_ph(cv) * 4u;
     int changed = 0;
 
     for (; p < end; p += 4) {
@@ -511,6 +512,7 @@ void ui_black_under(EidosUiCanvas *cv)
 
 void ui_fade_apply(EidosUiCanvas *cv)
 {
+    const int pw = ui_canvas_pw(cv), ph = ui_canvas_ph(cv);
     int t, slide, x, y;
     u8 *d = cv->rgba;
 
@@ -518,15 +520,15 @@ void ui_fade_apply(EidosUiCanvas *cv)
         return;
     }
     t = ease(g_ui_fade_left, FADE_FRAMES);
-    slide = SLIDE_PIXELS * (256 - t) / 256;
+    slide = SLIDE_PIXELS * ui_canvas_sub(cv) * (256 - t) / 256;
     if (slide > 0) {
         /* the new picture settles from below: move it down slide rows */
-        memmove(d + (size_t)slide * cv->w * 4, d, (size_t)(cv->h - slide) * cv->w * 4);
-        memset(d, 0, (size_t)slide * cv->w * 4);
+        memmove(d + (size_t)slide * pw * 4, d, (size_t)(ph - slide) * pw * 4);
+        memset(d, 0, (size_t)slide * pw * 4);
     }
-    for (y = 0; y < cv->h; y++) {
-        for (x = 0; x < cv->w; x++) {
-            u8 *n = d + ((size_t)y * cv->w + x) * 4;
+    for (y = 0; y < ph; y++) {
+        for (x = 0; x < pw; x++) {
+            u8 *n = d + ((size_t)y * pw + x) * 4;
             int na = n[3] * t / 256, oa = 0, a, k;
             const u8 *o = NULL;
 
@@ -597,13 +599,14 @@ void ui_keep_prev(EidosUiCanvas *cv)
 {
     static u32 shown_gen;
     static int shown_ok;
-    size_t n = (size_t)cv->w * (size_t)cv->h * 4;
+    const int pw = ui_canvas_pw(cv), ph = ui_canvas_ph(cv);
+    size_t n = (size_t)pw * (size_t)ph * 4;
 
-    if (g_ui_prev == NULL || g_ui_prev_w != cv->w || g_ui_prev_h != cv->h) {
+    if (g_ui_prev == NULL || g_ui_prev_w != pw || g_ui_prev_h != ph) {
         free(g_ui_prev);
         g_ui_prev = (u8 *)malloc(n);
-        g_ui_prev_w = g_ui_prev != NULL ? cv->w : 0;
-        g_ui_prev_h = g_ui_prev != NULL ? cv->h : 0;
+        g_ui_prev_w = g_ui_prev != NULL ? pw : 0;
+        g_ui_prev_h = g_ui_prev != NULL ? ph : 0;
         shown_ok = 0;
     }
     g_prev_k = g_ui_k;
@@ -614,7 +617,7 @@ void ui_keep_prev(EidosUiCanvas *cv)
         /* The first and the last rows that differ: the rows around them
          * are the same in both, so only the band between is copied (most
          * frames change a small part of the interface). */
-        size_t row = (size_t)cv->w * 4, first, last, h = (size_t)cv->h;
+        size_t row = (size_t)pw * 4, first, last, h = (size_t)ph;
 
         for (first = 0; first < h && memcmp(g_ui_prev + first * row, cv->rgba + first * row, row) == 0; first++) {
         }

@@ -64,9 +64,26 @@ typedef struct EidosUiCanvas {
     int k;                  /* window pixels per canvas pixel              */
     u8 *rgba;               /* w * h * 4, R G B A, premultiplied: no       */
     u32 generation;         /* bumped when the picture changed             */
+    int sub;                /* the buffer's pixels a canvas pixel, each way:
+                               1 (or 0), or more with a theme that draws
+                               finer (engine/ui/fine.h); rgba then has
+                               w * sub x h * sub pixels                     */
 } EidosUiCanvas;
 
-/* The interface scale for a window: max(1, min(floor(h / 270), floor(w / 360))). */
+static inline int ui_canvas_sub(const EidosUiCanvas *cv) { return cv->sub > 1 ? cv->sub : 1; }
+/* The buffer's size in pixels. */
+static inline int ui_canvas_pw(const EidosUiCanvas *cv) { return cv->w * ui_canvas_sub(cv); }
+static inline int ui_canvas_ph(const EidosUiCanvas *cv) { return cv->h * ui_canvas_sub(cv); }
+/* The first pixel of canvas pixel (x, y). */
+static inline u8 *ui_canvas_at(const EidosUiCanvas *cv, int x, int y)
+{
+    const size_t s = (size_t)ui_canvas_sub(cv);
+
+    return cv->rgba + ((size_t)y * s * ((size_t)cv->w * s) + (size_t)x * s) * 4u;
+}
+
+/* The interface scale for a window: max(1, min(floor(h / 270), floor(w / 360))).
+ * With a theme that draws finer it is the largest that leaves 640 x 360. */
 int eidos_ui_scale(int win_w, int win_h);
 
 /* ------------------------------------------------------------------ */
