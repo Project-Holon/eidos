@@ -111,13 +111,27 @@ static u8 *read_whole(const char *path, u32 *size_out)
     return buf;
 }
 
-static void load_file(u32 id)
+/* An overlay's file: unpacked in overlays_dec/, or in overlays/ when the cartridge does not store it packed. */
+static u8 *read_overlay(u32 id, u32 *size)
 {
     static const char *const dirs[] = { "overlays_dec/", "overlays/" };
-    OvlFile *f = &g_files[id];
     char rel[64];
     char path[1100];
+    u8 *b = NULL;
     u32 k;
+
+    for (k = 0; k < 2 && b == NULL; k++) {
+        snprintf(rel, sizeof(rel), "%sy9_%04lu.bin", dirs[k], (unsigned long)id);
+        if (extract_path(path, sizeof(path), rel) == 0) {
+            b = read_whole(path, size);
+        }
+    }
+    return b;
+}
+
+static void load_file(u32 id)
+{
+    OvlFile *f = &g_files[id];
 
     /* EIDOS_LANG_AUDIT (sdk/langmap.c): every overlay laid out once, so
      * the audit sees them all, not only the ones this run loads */
@@ -132,9 +146,7 @@ static void load_file(u32 id)
                 const BwOverlayDesc *d = bw_overlay_desc(i);
                 u8 *b, *eng;
 
-                snprintf(rel, sizeof(rel), "overlays_dec/y9_%04lu.bin", (unsigned long)i);
-                if (d == NULL || extract_path(path, sizeof(path), rel) != 0
-                    || (b = read_whole(path, &n)) == NULL) {
+                if (d == NULL || (b = read_overlay(i, &n)) == NULL) {
                     continue;
                 }
                 eng = bw_lang_relayout_overlay(i, d->ram_address, d->ram_size, b, n, &sz);
@@ -145,11 +157,8 @@ static void load_file(u32 id)
     }
 
     f->tried = 1;
-    for (k = 0; k < 2 && f->bytes == NULL; k++) {
-        snprintf(rel, sizeof(rel), "%sy9_%04lu.bin", dirs[k], (unsigned long)id);
-        if (extract_path(path, sizeof(path), rel) == 0) {
-            f->bytes = read_whole(path, &f->size);
-        }
+    if (f->bytes == NULL) {
+        f->bytes = read_overlay(id, &f->size);
     }
     /* another cartridge than English Black: the file laid out as English
      * Black's, at its English place (sdk/langmap.h) */

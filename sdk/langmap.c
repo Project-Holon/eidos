@@ -465,6 +465,14 @@ static void audit_load(int region)
         snprintf(path, sizeof path, "%s/overlays_dec/y9_%04d.bin", root, region);
     }
     g_audit_eng = read_file(path, &g_audit_size);
+    if (g_audit_eng == NULL && region >= 0) {
+        /* (one the cartridge does not store packed) */
+        snprintf(path, sizeof path, "%s/overlays/y9_%04d.bin", root, region);
+        g_audit_eng = read_file(path, &g_audit_size);
+    }
+    if (g_audit_eng == NULL) {
+        fprintf(stderr, "langaudit-missing %s %d\n", g_code, region);
+    }
 }
 
 /* Whether the word at English address `addr` of `region` is one of the
