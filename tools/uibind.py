@@ -10,7 +10,9 @@ of Black's unseen.
     uibind.py --black-root DIR --root DIR --tables DIR --out-dir DIR
               --cc GCC [--scan]
 
---tables is the game's folder (games/bw2/ui):
+--tables is the game's folder (games/bw2/ui).  Each folder sets/NAME below it
+(a set of pages one person works on) can have the same files, and they count
+together; two different rows for one place are an error:
 
   pages.txt     the files to copy, one path below the port's root a line; the
                 headers they include come along
@@ -25,7 +27,8 @@ of Black's unseen.
                                                  .tsv under its other names,
                                                  or one whose member has
                                                  another type and was read
-                FILE DEFINE = VALUE     REASON   a number given by hand
+                FILE DEFINE = VALUE     REASON   a number given by hand; DEFINE can be an enumerator, whose row
+                                                 stands only here, and MEMBER can be sizeof
   bare.tsv      FILE BLACK OTHER        MEMBER   an offset without a name, as
                                                  the source writes the read;
                                                  `=`: the same.  FILE `*`: this
@@ -44,8 +47,25 @@ of Black's unseen.
   cuts.tsv      FILE FUNCTION           REASON   a function without a result that
                                                  is not taken over: its copy
                                                  only says so, once
+  own.tsv       FILE FUNCTION           REASON   a function left out of the copy:
+                                                 the game's folder has its own
+                                                 of that name, or nobody calls it
+  lines.tsv     FILE BLACK OTHER        REASON   one line of the source, as this
+                                                 game has it (a table's row, a
+                                                 step's number); it must stand
+                                                 in the file exactly once, or
+                                                 as often as `1 of 2: ` before
+                                                 it says
   calls.tsv     NAME OTHER              REASON   a function of the port the
                                                  copies call another one for
+  structs.tsv   FILE NAME own           REASON   a struct of a sdk/ file: the port's own,
+                FILE NAME SOURCE STRUCT MEMBERS REASON
+                                                 or a copy of the game's: the compiler compares
+                                                 the sizes and the offsets of MEMBERS (`a b=c`:
+                                                 the port's b is the game's c; `first: a b` when
+                                                 the port knows only its first members)
+  own/NAME.inc  a table of the game's numbers that a page includes, for this
+                game: a page's .inc without one here is an error
 
 The named offsets are asked of the other game's own source with the compiler
 (offsetof), beside the size and the kind of the member in both games: a
@@ -62,6 +82,7 @@ from __future__ import annotations
 import argparse
 import collections
 import concurrent.futures
+import glob
 import hashlib
 import json
 import os
@@ -83,16 +104,69 @@ REGION = re.compile(r"^\s*\*\s+region:\s+(\S+)", re.M)
 OVNAME = re.compile(r"^(bw_dsref_)?ov(\d{3})_(\w+)$")
 GAME_STYLE = re.compile(r"^(?:[A-Z][A-Z0-9]*(?:_\w+)+|g[A-Z_]\w*|_[A-Z]\w+|s[A-Z]\w+|(?:func|sub|d|g|unit)_0[0-9A-F]{7})$")
 DEFINE = re.compile(r"^([ \t]*#[ \t]*define[ \t]+(\w+)[ \t]+)(\(?(?:0x[0-9A-Fa-f]+|\d+)[uU]?\)?)(?=\s|$)", re.M)
+ENUM = re.compile(r"\benum\s*(?:\w+\s*)?\{([^{}]*)\}")
+ENUMERATOR = re.compile(r"(\b([A-Z]\w*)\s*=\s*)(0x[0-9A-Fa-f]+|\d+)[uU]?(?=\s*(?:,|$))")
+# a file's own macro that reads at an offset: #define PTR(p, at) (*(u8 **)((u8 *)(p) + (at)))
+READER = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\((\w+), *(\w+)\)[^\n]*\*[^\n]*\(\2\)[^\n]*\+ *\(\3\)", re.M)
 NUMBER = re.compile(r"(?<![\w.])(0x[0-9A-Fa-f]+|\d+)[uU]?(?![\w.])")
 READ = re.compile(r"\b(rds?(?:8|16|32)|rdp|rdp_ds|wr32)\(")
 ADDED = re.compile(r"(?<![\w.>])[a-z]\w*(?:->\w+)*\s*\+\s*0x[0-9A-Fa-f]+u?\b(?:\s*\+\s*[^,;()]+(?=\)))?")
+ADDED_NAME = re.compile(r"(?<![\w.>])[a-z]\w*(?:->\w+)*\s*\+\s*([A-Z]\w*)\b")
 DEREF = re.compile(r"\*\s*\(\s*(?:const\s+)?\w+\s*(?:\*\s*(?:const\s*)?)+\)\s*\(")
+CASTS = re.compile(r"^(?:rds?(?:8|16|32)|rdp|rdp_ds|wr32)\(|\*\s*\(\s*(?:const\s+)?\w+\s*(?:\*\s*(?:const\s*)?)+\)\s*\(|\((?:const )?\w+ \*+(?:const \*)?\)")
 INDEXED = re.compile(r"\b[A-Za-z_]\w*\[0x[0-9A-Fa-f]+u?\]")
 OVERLAY_CALLS = {"ui_game_app": 0, "app_work": 0, "bw_overlay_is_loaded": 0, "ui_proc_work": 1,
                  "GF_OVERLAY_Load": 0, "PROCSYS_PushGlobal": 0, "FIELD_STATUS_CreateSubProcCallbackEvent": 2}
 OVERLAY_DEFINE = re.compile(r"^(?:\w+_)?(?:OVERLAY|OV)(?:_\w+)?$")
 OVERLAY_TEST = re.compile(r"((?:PROC_OVERLAY|\+ 0x04u?|, 0x04u?)\s*\)\s*[!=]=\s*)(\d{2,3})(?=u?\b)")
 ADDR_ROW = re.compile(r"^(#define\s+(GA_\w+)\s+)0x([0-9A-F]{8})u(\s+/\*\s(\w+) (\w+))", re.M)
+
+
+def folders(tables):
+    """The game's folder and those of its page sets."""
+    return [tables] + sorted(p for p in glob.glob(os.path.join(tables, "sets", "*")) if os.path.isdir(p))
+
+
+def table_rows(tables, name, least, keys):
+    """The rows of a table in all folders; `keys` columns name a row's place."""
+    out, at = [], {}
+    for d in folders(tables):
+        for r in rows(os.path.join(d, name), least):
+            k = tuple(r[:keys])
+            if at.get(k, r[:-1]) != r[:-1]:
+                raise SystemExit("%s: another row for %s stands in another folder" % (os.path.join(d, name), " ".join(k)))
+            if k not in at:
+                out.append(r)
+            at[k] = r[:-1]
+    return out
+
+
+# a struct's definition, with its text up to the `;`
+STRUCT = re.compile(r"^(?:typedef[ \t]+)?struct\b[ \t]*(\w*)[ \t]*\{", re.M)
+
+
+def structs(text):
+    """(name, from, to) of each struct a file defines."""
+    for m in STRUCT.finditer(text):
+        depth, i = 0, m.end() - 1
+        while i < len(text):
+            depth += (text[i] == "{") - (text[i] == "}")
+            if depth == 0:
+                break
+            i += 1
+        end = text.index(";", i) + 1
+        name = re.match(r"\s*(\w+)\s*;", text[i + 1:end])
+        if text.startswith("typedef", m.start()) and name:
+            yield name.group(1), m.start(), end
+        elif m.group(1):
+            yield "struct " + m.group(1), m.start(), end
+
+
+def enumerators(text):
+    """(from, name, number's from, number's end) of each enumerator with a number."""
+    for e in ENUM.finditer(text):
+        for m in ENUMERATOR.finditer(text, e.start(1), e.end(1)):
+            yield m.start(1), m.group(2), m.start(3), m.end(3)
 
 
 def read(path):
@@ -162,26 +236,41 @@ class Binder:
         t = args.tables
         self.b, self.o = Game(args.black_root), Game(args.root)
         self.cc = args.cc
-        self.names = {r[0]: r[1] for r in rows(os.path.join(t, "names.tsv"), 3)}
-        self.calls = {r[0]: r[1] for r in rows(os.path.join(t, "calls.tsv"), 3)}
-        self.bare = {(r[0], self.squeeze(r[1])): r[2] for r in rows(os.path.join(t, "bare.tsv"), 4)}
+        self.names = {r[0]: r[1] for r in table_rows(t, "names.tsv", 3, 1)}
+        self.calls = {r[0]: r[1] for r in table_rows(t, "calls.tsv", 3, 1)}
+        self.bare = {(r[0], self.squeeze(r[1])): r[2] for r in table_rows(t, "bare.tsv", 4, 2)}
         self.over = {}
-        for r in rows(os.path.join(t, "offsets.tsv"), 5):
+        for r in table_rows(t, "offsets.tsv", 5, 2):
             self.over[(r[0], r[1])] = r[2:]
         self.cuts = collections.defaultdict(set)
-        for r in rows(os.path.join(t, "cuts.tsv"), 3):
+        for r in table_rows(t, "cuts.tsv", 3, 2):
             self.cuts[r[0]].add(r[1])
-        self.arc = {r[0]: r[1:4] for r in rows(os.path.join(t, "archives.tsv"), 5)}
+        self.own = collections.defaultdict(set)
+        for r in table_rows(t, "own.tsv", 3, 2):
+            self.own[r[0]].add(r[1])
+        self.lines = collections.defaultdict(list)
+        for r in table_rows(t, "lines.tsv", 4, 2):
+            self.lines[r[0]].append((r[1], r[2]))
+        self.arc = {r[0]: r[1:4] for r in table_rows(t, "archives.tsv", 5, 1)}
         self.words = {r[2]: k for k, r in self.arc.items() if r[1] == "read" and r[2] != "-"}
+        self.structs = {(r[0], r[1]): r[2:] for r in table_rows(t, "structs.tsv", 4, 2)}
         self.used = set()
         self.errors = []
-        self.overlay = self.overlays({int(r[0]): int(r[1]) for r in rows(os.path.join(t, "overlays.tsv"), 3)})
+        self.overlay = self.overlays({int(r[0]): int(r[1]) for r in table_rows(t, "overlays.tsv", 3, 1)})
         self.offsets = {}
         self.port_names = None
 
     @staticmethod
     def squeeze(s):
         return re.sub(r"\s+", " ", s).strip()
+
+    def said(self, *keys):
+        """The row of bare.tsv for a read, by the first key that has one."""
+        for k in keys:
+            if k in self.bare:
+                self.used.add(k)
+                return self.bare[k]
+        return None
 
     def fail(self, where, text):
         self.errors.append("%s: %s" % (where, text))
@@ -205,6 +294,9 @@ class Binder:
             top = votes.most_common(2)
             if top and top[0][0].startswith("ov") and top[0][1] * 10 >= 6 * sum(votes.values()) and top[0][1] >= 3:
                 out[int(m.group(1))] = int(top[0][0][2:])
+        for n, other in given.items():
+            if out.get(n, other) != other:
+                self.fail("overlays.tsv", "overlay %d is said to be %d, but its functions are in %d" % (n, other, out[n]))
         out.update(given)
         return out
 
@@ -220,7 +312,7 @@ class Binder:
         """The other game's spelling of a word of the port's code."""
         if w in self.calls:
             return self.calls[w]
-        if w in self.names:
+        if w in self.names and not w.startswith("GA_"):    # (those: addresses())
             self.used.add(w)
             if self.names[w] == "-":
                 if w not in weak:
@@ -272,6 +364,9 @@ class Binder:
                     f.write('#include <stddef.h>\n#include "%s"\n' % source)
                     for i in todo:
                         s, m = asked[i]
+                        if m == "sizeof":
+                            f.write('#line 1 "ROW%d"\nconst unsigned uib_%d[] = { sizeof(%s) + 1, 1, 1 };\n' % (i, i, s))
+                            continue
                         f.write('#line 1 "ROW%d"\nconst unsigned uib_%d[] = { offsetof(%s, %s) + 1, '
                                 'sizeof(((%s *)0)->%s), %s + 1 };\n' % (i, i, s, m, s, m, self.KIND % (s, m)))
                 run = subprocess.run(
@@ -318,13 +413,17 @@ class Binder:
                 self.offsets = {tuple(k.split("\t")): v for k, v in kept["offsets"].items()}
                 self.errors += kept["errors"]
                 return
+        # (offsets only the other game's table names: an enumerator of a file in sdk/)
+        known = {(r[0], r[1]) for r in table}
+        table += [[port, define, None, None, None] for (port, define), own in sorted(self.over.items())
+                  if port in files and (port, define) not in known]
         jobs = collections.defaultdict(list)    # (which, source path) -> [(row, struct, member)]
         errors = []
         for r in table:
             port, define, source, struct, member = r
             own = self.over.get((port, define))
             read_by_hand = own is not None
-            if own and own[0] == "=":
+            if own and own[0] == "=" and own[1] != "=":
                 self.offsets[(port, define)] = int(own[1], 0)
                 continue
             if own:
@@ -345,7 +444,8 @@ class Binder:
                 errors.append("%s: %s: no file %s" % (port, define, path))
                 continue
             row = (port, define, read_by_hand)
-            jobs[(0, os.path.join(self.b.root, "src", "game", source).replace("\\", "/"))].append((row, struct, member))
+            if source is not None:
+                jobs[(0, os.path.join(self.b.root, "src", "game", source).replace("\\", "/"))].append((row, struct, member))
             jobs[(1, path)].append((row, ostruct, omember))
 
         def one(item):
@@ -359,7 +459,7 @@ class Binder:
                     got[which][row] = (a, s, m)
         for row, (a, s, m) in got[1].items():
             port, define, by_hand = row
-            black = got[0][row][0]
+            black = got[0][row][0] if row in got[0] else a
             if isinstance(a, str):
                 errors.append("%s: %s: %s.%s: %s (offsets.tsv)" % (port, define, s, m, a))
             elif isinstance(black, str):
@@ -375,6 +475,36 @@ class Binder:
             with open(cache, "w", encoding="utf-8") as f:
                 json.dump({"key": key, "offsets": {"\t".join(k): v for k, v in self.offsets.items()},
                            "errors": errors}, f)
+
+    def check_structs(self, rel, text):
+        """The structs of a sdk/ file's copy against the game's."""
+        found = {name: text[a:b] for name, a, b in structs(text)}
+        for name in found:
+            if (rel, name) not in self.structs and rel.startswith("sdk/"):
+                self.fail(rel, "%s: the port's own, or a copy of one of the game's? (structs.tsv)" % name)
+        for (at, name), row in self.structs.items():
+            if at != rel:
+                continue
+            if name not in found:
+                self.fail("structs.tsv", "%s has no %s" % (rel, name))
+                continue
+            if row[0] == "own":
+                continue
+            source = os.path.join(self.o.root, "src", "game", row[0]).replace("\\", "/")
+            members = row[2].split()
+            check = [] if members[0] == "first:" else [
+                '_Static_assert(sizeof(%s) == sizeof(%s), "its size");' % (name, row[1])]
+            for pair in [x for x in members if x != "first:"]:
+                a, b = (pair.split("=") * 2)[:2]
+                check.append('_Static_assert(offsetof(%s, %s) == offsetof(%s, %s), "%s");' % (name, a, row[1], b, a))
+            body = '#include <stddef.h>\n#include "%s"\n%s\n%s\n' % (source, found[name], "\n".join(check))
+            run = subprocess.run([self.cc, "-fsyntax-only", "-xc", "-std=gnu11", "-w", "-mno-ms-bitfields",
+                                  "-mno-align-double", "-DBW_GAME_TYPE_LIMIT=1", "-I" + os.path.dirname(source),
+                                  "-I" + os.path.join(PORT, "sdk"),
+                                  "-I" + os.path.join(self.o.root, "src", "game", "arm9"), "-"],
+                                 input=body, capture_output=True, text=True, errors="replace")
+            for m in re.finditer(r"error: (.*)", run.stderr):
+                self.fail(rel, "%s is not %s of %s: %s" % (name, row[1], row[0], m.group(1)))
 
     # -- a file -----------------------------------------------------------
 
@@ -399,6 +529,24 @@ class Binder:
     def file(self, rel, text, defines):
         """`text` for the other game.  `defines`: name -> file, of every
         number defined in the copied files."""
+        for old, new in self.lines.get(rel, ()):
+            at = [m for m in re.finditer(r"^[ \t]*(\S[^\n]*?)[ \t]*$", text, re.M) if self.squeeze(m.group(1)) == self.squeeze(old)]
+            n = re.match(r"(\d) of (\d): ", old)
+            if n:
+                old = old[n.end():]
+                at = [m for m in re.finditer(r"^[ \t]*(\S[^\n]*?)[ \t]*$", text, re.M) if self.squeeze(m.group(1)) == self.squeeze(old)]
+                at = at[int(n.group(1)) - 1:][:1] if len(at) == int(n.group(2)) else at
+            if len(at) != 1:
+                self.fail(rel, "lines.tsv: %d lines are `%s`" % (len(at), old))
+                continue
+            text = text[:at[0].start(1)] + new + text[at[0].end(1):]
+        for name in sorted(self.own.get(rel, ())):
+            plain = CODE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+            m = re.search(r"^(?:static )?[a-z][\w *]*?\b%s\([^;{]*\)\n\{\n.*?^\}[^\n]*" % name, plain, re.M | re.S)
+            if m is None:
+                self.fail(rel, "own.tsv: no function %s" % name)
+                continue
+            text = text[:m.start()] + "\n" * text.count("\n", m.start(), m.end()) + text[m.end():]
         for name in sorted(self.cuts.get(rel, ())):
             plain = CODE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
             m = re.search(r"^(?:static )?void %s\([^;{]*\)\n\{\n(.*?)^\}" % name, plain, re.M | re.S)
@@ -426,6 +574,9 @@ class Binder:
                 put(m.start(1), m.end(3), "#pragma GCC poison %s" % name)
             elif OVERLAY_DEFINE.match(name) and int(m.group(3).strip("()uU"), 0) < 400:
                 put(m.start(3), m.end(3), str(self.overlay_of(int(m.group(3).strip("()uU"), 0), line(m.start()))))
+        for start, name, at, end in enumerators(plain):
+            if (rel, name) in self.offsets:
+                put(at, end, "0x%02X" % self.offsets[(rel, name)])
         for call, nth in OVERLAY_CALLS.items():
             for m in re.finditer(r"\b%s\(" % call, plain):
                 span = self.argument(plain, m.end(), nth)
@@ -457,7 +608,7 @@ class Binder:
                 whole.append(said_line(m.start()))
         for start, end in sorted(set(whole)):
             said = self.squeeze(text[start:end])
-            new = self.bare.get((rel, said))
+            new = self.said((rel, said))
             if new is None:
                 self.fail(line(start), "bare\t%s\t%s" % (rel, said))
             elif new != "=":
@@ -465,7 +616,11 @@ class Binder:
                 edits[start] = (end, new)
 
         # Offsets without a name.
-        for m in READ.finditer(plain):
+        reads = list(READ.finditer(plain))
+        for name in {m.group(1) for m in READER.finditer(plain)}:
+            reads += [m for m in re.finditer(r"\b%s\(" % name, plain)
+                      if not re.search(r"#[ \t]*define[ \t]+$", plain[:m.start()])]
+        for m in reads:
             span = self.argument(plain, m.end(), 1)
             if span is None:
                 continue
@@ -484,24 +639,24 @@ class Binder:
                     or any(w in defines and (defines[w], w) not in self.table_names
                            for w in IDENT.findall(plain[span[0]:span[1]]))):
                 spots.append((m.start(), span[1] + 1))
-        for find in (ADDED, INDEXED):
+        given = {n for _, n, _, _ in enumerators(plain) if (rel, n) not in self.table_names}
+        for find in (ADDED, INDEXED, ADDED_NAME):
             for m in find.finditer(plain):
+                if find is ADDED_NAME and m.group(1) not in given:
+                    continue
                 if not any(s <= m.start() < e for s, e in spots):
                     spots.append((m.start(), m.end()))
         for start, end in spots:
             said = self.squeeze(plain[start:end])
-            new = self.bare.get((rel, said), self.bare.get(("*", said)))
-            if new is None:
-                new = self.bare.get((rel, IDENT.search(DEREF.sub("", said)).group(0) + " *"))
+            new = self.said((rel, said), ("*", said), (rel, IDENT.search(CASTS.sub("", said)).group(0) + " *"))
             if new is None:
                 self.fail(line(start), "bare\t%s\t%s" % (rel, said))
             else:
-                self.used.add((rel, said))
                 if new != "=":
                     put(start, end, new)
 
         # Names.
-        weak = set(re.findall(r"(\w+)\s*(?:\([^;]*?\)|\[[^;]*?\])?\s*(?:__attribute__\(\(weak\)\)|\b[A-Z]{2}_WEAK\b)\s*;", plain))
+        weak = set(re.findall(r"(\w+)\s*(?:\([^;]*?\)|\[[^;]*?\])?\s*(?:__attribute__\(\(weak\)\)|\b(?:[A-Z]{2}_)?WEAK\b)\s*;", plain))
         taken = sorted((s, e) for s, (e, _) in edits.items())
         for m in IDENT.finditer(plain):
             if any(s <= m.start() < e for s, e in taken):
@@ -544,8 +699,9 @@ class Binder:
         return ADDR_ROW.sub(one, text)
 
 
-def closure(files, dirs):
-    """The files and the interface's headers they include."""
+def closure(files, dirs, tables):
+    """The files and the interface's headers they include; the tables of
+    numbers they include go to `tables`."""
     todo, seen = list(files), {}
     while todo:
         rel = todo.pop()
@@ -556,7 +712,9 @@ def closure(files, dirs):
             for d in [os.path.dirname(rel)] + dirs:
                 r = os.path.normpath(os.path.join(d, inc)).replace("\\", "/")
                 if os.path.exists(os.path.join(PORT, r)):
-                    if r.startswith("engine/ui/") and os.path.basename(r) not in SKIP_SCAN:
+                    if r.endswith(".inc") and not r.startswith("engine/ui/"):
+                        tables[r] = rel
+                    elif r.startswith("engine/ui/") and os.path.basename(r) not in SKIP_SCAN:
                         todo.append(r)
                     break
     return seen
@@ -585,20 +743,36 @@ def main():
     ap.add_argument("--scan", nargs="*")
     args = ap.parse_args()
 
-    listed = [l.split("#")[0].strip() for l in read(os.path.join(args.tables, "pages.txt")).split("\n")]
+    listed = [l.split("#")[0].strip() for d in folders(args.tables) if os.path.exists(os.path.join(d, "pages.txt"))
+              for l in read(os.path.join(d, "pages.txt")).split("\n")]
     files = args.scan or [l for l in listed if l]
-    seen = closure(files, ["engine/ui"])
+    tables = {}
+    seen = closure(files, ["engine/ui"], tables)
     b = Binder(args)
     b.port_names = port_names()
     b.table_names = {tuple(r.split("\t")[:2]) for r in read(os.path.join(HERE, "game_offsets.tsv")).split("\n")
-                     if r and not r.startswith("#")}
+                     if r and not r.startswith("#")} | set(b.over)
     b.bind_offsets(seen, os.path.join(args.out_dir, "offsets.json"))
     defines = {}
     for rel, text in seen.items():
         for m in DEFINE.finditer(CODE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)):
             defines.setdefault(m.group(2), rel)
+        for _, name, _, _ in enumerators(text):
+            defines.setdefault(name, rel)
     texts = {rel: b.file(rel, text, defines) for rel, text in seen.items()}
+    for rel, text in list(texts.items()):
+        b.check_structs(rel, text)
     texts["sdk/game_addr.h"] = b.addresses(read(os.path.join(PORT, "sdk", "game_addr.h")))
+    for rel, by in sorted(tables.items()):
+        own = next((p for p in (os.path.join(d, "own", os.path.basename(rel)) for d in folders(args.tables))
+                    if os.path.exists(p)), "")
+        if own:
+            texts[rel] = read(own)
+        else:
+            b.fail(by, "%s holds Black's numbers (own/%s)" % (rel, os.path.basename(rel)))
+    if args.scan is None:       # (a row nothing matches is a mistake, or its place has changed)
+        for rel, said in sorted(set(b.bare) - b.used):
+            b.fail("bare.tsv", "no such read in the pages: %s\t%s" % (rel, said))
     errors = sorted(set(b.errors))
     if args.scan is not None:
         print("\n".join(errors))
@@ -617,6 +791,8 @@ def main():
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(out)
             wrote += 1
+    with open(os.path.join(args.out_dir, "files.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.writelines("%s\n" % x for x in sorted(texts))
     with open(os.path.join(args.out_dir, "overlays.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.writelines("%d %d\n" % x for x in sorted(b.overlay.items()))
     print("uibind: %d files, %d written, %d offsets" % (len(seen), wrote, len(b.offsets)))
