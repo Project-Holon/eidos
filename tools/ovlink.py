@@ -2321,8 +2321,11 @@ class Link:
                         canon = canon or n
                         if canon != n:
                             st.renames[n] = canon
-                        self.arm9_needs.setdefault(n, (addr, False))
-                        if addr is None or (addr & ~1) not in self.link_open_at:
+                        # (An alias of a function the link does define,
+                        # _ull_mul for _ll_mul, needs the name and no stub.)
+                        defined = canon in self.link_defs
+                        self.arm9_needs.setdefault(n, (addr, defined))
+                        if not defined and (addr is None or (addr & ~1) not in self.link_open_at):
                             self.arm9_stub.setdefault(canon, addr)
                         tgt = canon
                     if n in implicit:

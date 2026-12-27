@@ -3,7 +3,7 @@
  *
  * Each was read from the player's own arm9_dec.bin at the address given.
  * They are compiled into the boot beside the game's own files
- * (cmake/bw2.cmake), so the names of the game's data are bound to its
+ * (games/bw2/build.cmake), so the names of the game's data are bound to its
  * memory (docs/armdata.md).
  *
  * symbols:
@@ -90,4 +90,15 @@ void OSi_AlarmHandler(void *arg)
 {
     (void)arg;
     OSi_ArrangeTimer();
+}
+
+/* 0x0208DB98: the compiler's double square root, correctly rounded.  The
+ * camera's zoom and the 3D tasks of the field call it by name. */
+double _dsqrt(double x);
+
+double _dsqrt(double x)
+{
+    volatile double r = __builtin_sqrt(x);
+
+    return r;
 }

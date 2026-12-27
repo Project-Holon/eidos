@@ -25,9 +25,8 @@ set(_bw2 ${CMAKE_CURRENT_SOURCE_DIR}/games/bw2)
 set(ALETHEIA_ROOT "" CACHE PATH "The game's source tree")
 set(EIDOS_BLACK_ROOT "" CACHE PATH "Black's source tree, for the names (tools/portcopy.py)")
 set(BW_DATA_ROOT "" CACHE STRING "The player's extracted NitroFS tree")
-# The boot path: net, field events, the save's subscreens, wireless set-up,
-# logo and title, opening, save set-up.
-set(EIDOS_OVERLAYS "11;12;27;29;32;162;264;331" CACHE STRING
+# (the title alone needs 11;12;27;29;32;162;264;331)
+set(EIDOS_OVERLAYS ALL CACHE STRING
     "Overlays compiled into the program: ids separated by ';', or ALL")
 get_filename_component(ALETHEIA_ROOT "${ALETHEIA_ROOT}" ABSOLUTE)
 foreach(_d ${ALETHEIA_ROOT}/src/game ${ALETHEIA_ROOT}/layout ${EIDOS_BLACK_ROOT}/src/game ${BW_DATA_ROOT}/a)
@@ -137,12 +136,13 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dsaddr.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/armdata.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/overlays.cmake)
 set(EIDOS_ARMDATA_EXCLUSIONS ${CMAKE_BINARY_DIR}/armdata_exclusions.txt)
-# Black's overlay patches, exclusions and asm bodies are not this game's.
+# Black's overlay patches, exclusions and asm bodies are not this game's: it
+# has its own in games/bw2/ov and games/bw2/ovlink_exclusions.txt.
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/none)
 file(WRITE ${CMAKE_BINARY_DIR}/none.txt "# none\n")
 list(APPEND EIDOS_OVLINK_PLATFORM_ARGS --no-platform-ui
-    --port-ov-dir ${CMAKE_BINARY_DIR}/none --asm-dir ${CMAKE_BINARY_DIR}/none
-    --ov-exclusions ${CMAKE_BINARY_DIR}/none.txt
+    --port-ov-dir ${_bw2}/ov --asm-dir ${CMAKE_BINARY_DIR}/none
+    --ov-exclusions ${_bw2}/ovlink_exclusions.txt
     --exclusions ${EIDOS_ARMDATA_EXCLUSIONS})
 # A function that ends without a value gives the DS caller what r0 holds and
 # the host's garbage: the build says which.

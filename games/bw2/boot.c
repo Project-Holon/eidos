@@ -65,6 +65,14 @@ void NitroMain(void);                           /* the game's */
 #define SCREEN_BYTES (256u * 192u * 4u)
 #define SHOTS_MAX    1024
 
+/* The sine table (0x020946BC, 4096 pairs of sine and cosine).  The overlays
+ * read it through a header's inline function, where the name is not bound to
+ * its DS address, so the program has it under its own name too: a copy of
+ * the player's, taken before the game starts. */
+#define DS_SIN_COS 0x020946BCu
+extern s16 FX_SinCosTable_[4096 * 2];
+s16 FX_SinCosTable_[4096 * 2];
+
 static struct {
     EidosFrameLoop loop;
     EidosFrameHooks hooks;
@@ -76,6 +84,10 @@ static struct {
     unsigned long long shot_every, ram_at, trace_at;
     const char *shot_dir;
     volatile unsigned seen;     /* frames passed, for the watchdog's thread */
+    FILE *wav;                  /* the sound, written at the end's sizes */
+    unsigned long long wav_frames, loud;
+    int peak, compose_all;
+    unsigned long long work_ns, work_max, work_from, work_at, work_n;
     u32 unsupported[2];         /* what the compositor could not draw, so far */
     u8 top[SCREEN_BYTES], bottom[SCREEN_BYTES];
 } g_run;
@@ -139,8 +151,79 @@ static void *resolve_code(unsigned int ds_addr, const char **name)
     return (void *)fn;
 }
 
+static void put32(FILE *f, u32 v)
+{
+    fputc((int)(v & 255u), f);
+    fputc((int)(v >> 8 & 255u), f);
+    fputc((int)(v >> 16 & 255u), f);
+    fputc((int)(v >> 24), f);
+}
+
+/* 16-bit stereo; the sizes are right once it is written a second time. */
+static void wav_header(void)
+{
+    u32 bytes = (u32)(g_run.wav_frames * 4u);
+
+    rewind(g_run.wav);
+    fwrite("RIFF", 1, 4, g_run.wav);
+    put32(g_run.wav, 36u + bytes);
+    fwrite("WAVEfmt ", 1, 8, g_run.wav);
+    put32(g_run.wav, 16u);
+    put32(g_run.wav, 0x00020001u);
+    put32(g_run.wav, BW_AUDIO_RATE);
+    put32(g_run.wav, BW_AUDIO_RATE * 4u);
+    put32(g_run.wav, 0x00100004u);
+    fwrite("data", 1, 4, g_run.wav);
+    put32(g_run.wav, bytes);
+}
+
+static void sound(u32 frames)
+{
+    static s16 out[4096 * 2];
+    u32 i;
+
+    if (g_run.wav == NULL || frames > 4096u) {
+        bw_snd_render(NULL, frames);
+        return;
+    }
+    bw_snd_render(out, frames);
+    for (i = 0; i < frames * 2u; i++) {
+        int v = out[i] < 0 ? -out[i] : out[i];
+
+        g_run.loud += v > 64;
+        g_run.peak = v > g_run.peak ? v : g_run.peak;
+    }
+    fwrite(out, 4, frames, g_run.wav);
+    g_run.wav_frames += frames;
+}
+
+/* What a frame costs: from the end of one wait to the start of the next. */
+static void time_frame(unsigned long long n, unsigned long long now)
+{
+    unsigned long long d = now - g_run.work_from;
+
+    if (g_run.work_from != 0) {
+        g_run.work_ns += d;
+        g_run.work_n++;
+        if (d > g_run.work_max) {
+            g_run.work_max = d;
+            g_run.work_at = n;
+        }
+    }
+    if (n % 600u == 0u && g_run.work_n != 0) {
+        printf("eidos_bw2: work per frame: mean %.2f ms, longest %.2f ms (frame %llu)\n",
+               (double)g_run.work_ns / 1e6 / (double)g_run.work_n, (double)g_run.work_max / 1e6, g_run.work_at);
+        g_run.work_ns = g_run.work_n = g_run.work_max = 0;
+    }
+}
+
 static void finish(int status)
 {
+    if (g_run.wav != NULL) {
+        wav_header();
+        printf("eidos_bw2: sound: %llu frames, highest sample %d, %llu samples above 64\n",
+               g_run.wav_frames, g_run.peak, g_run.loud);
+    }
     printf("eidos_bw2: ran %llu frames\n", (unsigned long long)eidos_frame_count(&g_run.loop));
     if ((g_run.unsupported[0] | g_run.unsupported[1]) != 0u) {
         printf("eidos_bw2: not drawn by the compositor: top 0x%02X, bottom 0x%02X (G2D_HW_UNSUP_*)\n",
@@ -298,18 +381,23 @@ static void on_halt(void *user)
     if (n == g_run.ram_at) {
         write_ram(n);
     }
-    /* The sound driver's clock, with no output. */
+    /* The sound driver's clock; the samples go to the --wav file, or nowhere. */
     clocks = FRAME_CLOCKS * BW_AUDIO_RATE + g_run.sound_rem;
     frames = (u32)(clocks / CLOCK_HZ);
     g_run.sound_rem = clocks % CLOCK_HZ;
-    bw_snd_render(NULL, frames);
+    sound(frames);
     g_run.seen++;
     if (n % 600u == 0u) {
         printf("eidos_bw2: frame %llu\n", n);
         print_resident();
         fflush(stdout);
     }
+    if (g_run.compose_all) {
+        compose();              /* as a window would, for the time it takes */
+    }
+    time_frame(n, bw_clock_ns());
     keep_pace(n);
+    g_run.work_from = bw_clock_ns();
 }
 
 /* ---- the start ----------------------------------------------------------- */
@@ -318,7 +406,8 @@ static int usage(void)
 {
     fprintf(stderr, "usage: eidos_bw2 --save-dir DIR [--data-root DIR] [--frames N] [--watchdog S]\n"
                     "                 [--press BUTTONS@FRAME[:HOLD]] [--input FILE] [--shot N[,N...]]\n"
-                    "                 [--shot-every N] [--shot-dir DIR] [--read-log FILE] [--ram-dump N] [--g3d-trace N]\n");
+                    "                 [--shot-every N] [--shot-dir DIR] [--read-log FILE] [--ram-dump N] [--g3d-trace N]\n"
+                    "                 [--wav FILE] [--compose all]\n");
     return 2;
 }
 
@@ -411,6 +500,15 @@ int main(int argc, char **argv)
             g_run.trace_at = strtoull(v, NULL, 10);
         } else if (strcmp(a, "--ram-dump") == 0) {
             g_run.ram_at = strtoull(v, NULL, 10);
+        } else if (strcmp(a, "--compose") == 0) {
+            g_run.compose_all = strcmp(v, "all") == 0;
+        } else if (strcmp(a, "--wav") == 0) {
+            g_run.wav = fopen(v, "wb");
+            if (g_run.wav == NULL) {
+                fprintf(stderr, "eidos_bw2: cannot write %s\n", v);
+                return 2;
+            }
+            wav_header();
         } else if (strcmp(a, "--shot-dir") == 0) {
             g_run.shot_dir = v;
         } else {
@@ -430,6 +528,7 @@ int main(int argc, char **argv)
     bw_data_install(&bw_arm9_data, 0);
     bw_ovl_install(&bw_ovl_set_boot, 0);
     bw_port_reset();
+    memcpy(FX_SinCosTable_, bw_ds_ptr(DS_SIN_COS), sizeof FX_SinCosTable_);
     bw_plat_crash_context(report_context);
     if (watchdog != 0) {
         bw_plat_watchdog(watchdog, progress);
