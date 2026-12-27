@@ -6,7 +6,8 @@
  * As lines of a --live file (games/bw2/live.c):
  *
  *     say TEXT                    prints the text
- *     state                       prints where the game is
+ *     state                       prints where the game is, and the bytes free
+ *                                 in the heap that lasts as long as the game (4)
  *     quiet N                     waits until the field takes the player's
  *                                 keys, N frames at most, then prints `state`
  *     warp ZONE [EXIT]            to an exit of the zone (its first; the
@@ -91,6 +92,7 @@ u32   POKE_TOOL_ChangeForm(void *mon, u32 form);
 void  POKE_TOOL_CalcParam(void *mon);
 void  POKE_TOOL_SetMoveSlot(void *mon, u16 move, u32 slot);
 u32   GFL_HEAP_Free(void *block);
+u32   GFL_HEAP_GetTotalFreeSizeChecked(u32 heap);
 void *ov012_SCRIPT_SYS_CreateScriptEventSimple(void *gs, int script, void *target, int heap);
 void *ov012_SCRIPT_SYS_GetEventScriptWork(void *event);
 int   ov012_SCRIPT_WORK_SetWorkValue(void *work, u32 id, int value);
@@ -98,7 +100,6 @@ void *ov012_EVENT_SHORTCUT_MENU_CreateProcEvent(void *link, u16 id);
 int   ov012_EVENT_TRAINER_GetBattleType(int trainer);
 void *ov012_EVENT_BATTLE_CreateEncounterTask(void *gs, void *fm, u32 rule, u32 partner, u32 trainer,
                                              u32 trainer2, u32 options);
-u16   ov012_EVENTDATA_SYSTEM_GetConnectCount(void *ed);
 void *ov012_EVENTDATA_SYSTEM_GetConnectData(const void *ed, unsigned i);
 int   ov012_EVENTDATA_SYSTEM_IsSpecialExitConnect(void *connect);
 void  ov012_EVENTDATA_SYSTEM_SetConnectExitLocationIdOnly(void *connect, void *loc, int offset);
@@ -148,11 +149,12 @@ static void say_state(const char *what)
     p = GAME_DATA_GetPlayerPosition(player);
     fm = GAMESYSTEM_GetFieldMap(gs);
     ev = GAMESYSTEM_GetEvent(gs);
-    printf("live: %s: zone %u at %ld %ld %ld dir %u field %d event 0x%08lX\n", what,
+    printf("live: %s: zone %u at %ld %ld %ld dir %u field %d event 0x%08lX free %lu\n", what,
            (unsigned)GAME_DATA_GetPlayerZoneId(player), (long)(p[0] >> 12), (long)(p[1] >> 12), (long)(p[2] >> 12),
            (unsigned)GAME_DATA_GetPlayerDirectionType(player),
            fm != NULL && bw_overlay_is_loaded(OV_FIELD) ? (int)ov036_FIELDMAP_GetZoneId(fm) : -1,
-           ev != NULL ? (unsigned long)((u32 *)ev)[1] : 0ul);
+           ev != NULL ? (unsigned long)((u32 *)ev)[1] : 0ul,
+           (unsigned long)GFL_HEAP_GetTotalFreeSizeChecked(4));
 }
 
 static void refuse(const char *what)
@@ -193,7 +195,7 @@ static void warp(const char *s)
 static void exits(void)
 {
     void *gs = game_system(), *ed, *c;
-    unsigned i, n;
+    unsigned i;
     Location loc;
     s32 pos[3];
 
@@ -202,9 +204,7 @@ static void exits(void)
         return;
     }
     ed = GAME_DATA_GetEventData(GAMESYSTEM_GetGameData(gs));
-    n = ov012_EVENTDATA_SYSTEM_GetConnectCount(ed);
-    for (i = 0; i < n; i++) {
-        c = ov012_EVENTDATA_SYSTEM_GetConnectData(ed, i);
+    for (i = 0; (c = ov012_EVENTDATA_SYSTEM_GetConnectData(ed, i)) != NULL; i++) {
         memset(&loc, 0, sizeof loc);
         memset(pos, 0, sizeof pos);
         ov012_EVENTDATA_SYSTEM_SetConnectExitLocationIdOnly(c, &loc, 0);
