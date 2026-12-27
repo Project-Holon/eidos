@@ -93,7 +93,8 @@ set(EIDOS_PARTY_UI_SOURCES
     ${_ui}/party/forget.c
     ${_ui}/party/list.c
     ${_ui}/party/pages.c
-    ${_ui}/party/summary.c)
+    ${_ui}/party/summary.c
+    ${_ui}/party/summary_page.c)
 
 # the settings screen's model (engine/platform/settings_ui/sui.h)
 set(EIDOS_SETTINGS_UI_SOURCES

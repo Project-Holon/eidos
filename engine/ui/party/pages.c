@@ -25,7 +25,7 @@ static int kept_stale(u32 *seen)
     return stale;
 }
 
-static u32 exp_for_level(u32 species, u32 form, u32 level)
+u32 party_exp_for_level(u32 species, u32 form, u32 level)
 {
     static struct { u32 key, exp; } kept[4];
     static u32 seen;
@@ -221,7 +221,7 @@ int party_nature_stat_sign(u32 nature, int stat_slot)
 }
 
 /* Neutral (pre-nature) stat value and absolute delta from nature. */
-static u32 nature_stat_base(u32 val, int sign)
+u32 party_nature_stat_base(u32 val, int sign)
 {
     if (sign > 0) return (val * 10u + 10u) / 11u;
     if (sign < 0) return (val * 10u + 8u) / 9u;
@@ -241,7 +241,7 @@ int party_nature_delta_text(void *mon, int stat_slot, char *out, int size)
         return 0;
     }
     v = pv(mon, k_id[stat_slot]);
-    base = nature_stat_base(v, sign);
+    base = party_nature_stat_base(v, sign);
     if (sign > 0) {
         snprintf(out, (size_t)size, "+%d", v > base ? (int)(v - base) : 0);
     } else {
@@ -280,8 +280,8 @@ void party_draw_info_page(EidosUiCtx *c, const SummaryView *s, int x, int y, int
     ui_info_row(c, x + 6, yy, w - 12, lab, val);
     yy += 17;
     if (POKE_TOOL_GetExpForLevel != NULL) {
-        cur = exp_for_level(species, form, level);
-        next = exp_for_level(species, form, level + 1);
+        cur = party_exp_for_level(species, form, level);
+        next = party_exp_for_level(species, form, level + 1);
     }
     (void)msg_text(BANK_SUMMARY, 19, lab, (int)sizeof lab, 0);
     snprintf(val, sizeof val, "%u", (unsigned)(next > exp ? next - exp : 0));
@@ -459,7 +459,7 @@ int party_draw_stats(EidosUiCtx *c, const SummaryView *s, int x, int y, int colw
         for (i = 0; i < 5; i++) {
             u32 v = pv(s->mon, stat_id[i]);
             int sign = show_nat ? party_nature_stat_sign(nature, i + 1) : 0;
-            u32 base = nature_stat_base(v, sign);
+            u32 base = party_nature_stat_base(v, sign);
             int bar_num = sign > 0 ? (int)base : (int)v;
 
             (void)msg_text(BANK_SUMMARY, 111 + (u32)i, lab, (int)sizeof lab, 0);
