@@ -16,3 +16,12 @@ engine/ui/menus/save.c	rd32(ev, 0x08	=	GameEvent.seq
 engine/ui/menus/save.c	rew *	=	ReportEventWork.gameSystem and fieldMap
 engine/ui/menus/save.c	rdp(s->sub, 0x20	=	FieldSubscreen.cgear: the ReportWork in mode 7
 engine/ui/menus/save.c	rd16(rw, 0x124	=	ReportWork.barPiecesLit
+engine/ui/menus/trainer_picture.c	d *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/trainer_picture.c	chr *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/trainer_picture.c	scr *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/trainer_picture.c	pal *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/trainer_picture.c	map *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/trainer_picture.c	cols *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/trainer_picture.c	u8 *cf = ui_arc_member(UI_ARC_CARD, PIC_CHARS, &cs);	=	the picture's members, given in lines.tsv
+engine/ui/menus/trainer_picture.c	u8 *sf = ui_arc_member(UI_ARC_CARD, PIC_SCREEN + (sex == 1), &ss);	=	the picture's members, given in lines.tsv
+engine/ui/menus/trainer_picture.c	u8 *pf = ui_arc_member(UI_ARC_CARD, PIC_PALETTE, &ps);	=	the picture's members, given in lines.tsv
