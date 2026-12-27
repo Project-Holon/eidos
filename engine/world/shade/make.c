@@ -1,0 +1,312 @@
+/*
+ * engine/world/shade/make.c -- the shading of one sheet, from its recipe and the sprite's own files.
+ *
+ * The recipes are text (recipes.txt, people.txt), packed into the program by tools/shade_recipes.py with the sum of the
+ * files each was drawn for (sums.txt).  A mod that changes the picture, its cells or its animation changes the sum, and
+ * the sprite then keeps its own drawing: a recipe names places on the sheet, and on another picture they mean nothing.
+ */
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "figure.h"
+#include "inflate.h"
+#include "record.h"
+#define SHADE_RECIPES
+#include "shade_recipes.inc"
+
+#define PI 3.14159265358979323846
+
+static const u8 k_glow_level[2] = { 23, 48 };       /* the two strengths of a glow beside the flame */
+
+static u64 fnv(u64 h, const void *p, size_t n)
+{
+    const u8 *b = (const u8 *)p;
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        h = (h ^ b[i]) * 0x100000001B3ull;
+    }
+    return h;
+}
+
+u64 shade_key(const u8 *texels)
+{
+    u64 h = 0xCBF29CE484222325ull, v;
+    u32 i;
+
+    for (i = 0; i < SHADE_TEXELS / 2u; i += 8u) {
+        memcpy(&v, texels + i, 8);
+        h = (h ^ v) * 0x9E3779B97F4A7C15ull;
+        h ^= h >> 29;
+    }
+    return h;
+}
+
+u64 shade_files_sum(const ShadeFiles *f)
+{
+    u64 h = 0xCBF29CE484222325ull;
+    int i;
+
+    /* (not the palette: a sprite with other colours is still the same drawing) */
+    for (i = 0; i < SHADE_FIGURE; i++) {
+        h = fnv(h, &f->f[i].n, sizeof f->f[i].n);
+        h = fnv(h, f->f[i].p, f->f[i].n);
+    }
+    return h;
+}
+
+static const ShadeRecipe *find(const ShadeWho *w)
+{
+    u32 i;
+
+    for (i = 0; i < SHADE_RECIPE_COUNT; i++) {
+        const ShadeRecipe *r = &k_shade_recipes[i];
+
+        if (r->kind == w->kind && r->num == w->num && r->back == w->back && r->female == w->female) {
+            return r;
+        }
+    }
+    return NULL;
+}
+
+int shade_has_recipe(const ShadeWho *who)
+{
+    return find(who) != NULL;
+}
+
+int shade_recipe_at(unsigned i, ShadeWho *who)
+{
+    if (i >= SHADE_RECIPE_COUNT) {
+        return 0;
+    }
+    who->kind = k_shade_recipes[i].kind;
+    who->back = k_shade_recipes[i].back;
+    who->female = k_shade_recipes[i].female;
+    who->num = k_shade_recipes[i].num;
+    return 1;
+}
+
+u64 shade_recipe_sum(const ShadeWho *who)
+{
+    const ShadeRecipe *r = find(who);
+
+    return r != NULL ? r->sum : 0;
+}
+
+u32 shade_recipe_space(const ShadeWho *who)
+{
+    const ShadeRecipe *r = find(who);
+
+    return r != NULL ? r->space * 65536u : 0u;
+}
+
+/* The 64 directions: four heights, sixteen turns.  In the battle's space (x right, y up, z towards the camera's side). */
+static const double k_height[SHADE_DIRS / 16] = { 30, 42, 55, 70 };
+
+static void direction(int k, double d[3])
+{
+    const double e = k_height[k / 16] * (PI / 180), a = 2 * PI * (k % 16) / 16;
+
+    d[0] = shade_cos(e) * shade_sin(a);
+    d[1] = shade_sin(e);
+    d[2] = shade_cos(e) * shade_cos(a);
+}
+
+int shade_dir(const float d[3])
+{
+    double most = -2.0;
+    int k, best = 0;
+
+    for (k = 0; k < SHADE_DIRS; k++) {
+        double v[3], dot;
+
+        direction(k, v);
+        dot = v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
+        if (dot > most) {
+            most = dot;
+            best = k;
+        }
+    }
+    return best;
+}
+
+/* The direction as the sprite has it: it stands square to the battle's camera (the camera at rest, from its target). */
+static void seen(int k, double out[3])
+{
+    static const double at[3] = { 0x6b33 / 4096., 0x6b33 / 4096. - 0x299a / 4096., 0x114cd / 4096. };
+    double view[3][3], d[3], l = sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]);
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        view[2][i] = at[i] / l;
+    }
+    l = sqrt(view[2][2] * view[2][2] + view[2][0] * view[2][0]);
+    view[0][0] = view[2][2] / l;
+    view[0][1] = 0;
+    view[0][2] = -view[2][0] / l;
+    for (i = 0; i < 3; i++) {
+        view[1][i] = view[2][(i + 1) % 3] * view[0][(i + 2) % 3] - view[2][(i + 2) % 3] * view[0][(i + 1) % 3];
+    }
+    direction(k, d);
+    for (i = 0; i < 3; i++) {
+        out[i] = view[i][0] * d[0] + view[i][1] * d[1] + view[i][2] * d[2];
+    }
+}
+
+static void packed(const u8 *one, u8 *half)
+{
+    u32 k;
+
+    for (k = 0; k < SHADE_TEXELS / 2u; k++) {
+        half[k] = (u8)(one[2u * k] | one[2u * k + 1u] << 4);
+    }
+}
+
+int shade_texels(const ShadeFiles *files, u8 *out)
+{
+    Arena *a = shade_arena_new(512u * 1024u, NULL);
+
+    if (a == NULL) {
+        return -1;
+    }
+    {
+        Side *side = (Side *)shade_arena_get(&a, sizeof *side);
+
+        shade_side_read(side, files, &a);
+        packed(side->atlas, out);
+    }
+    shade_arena_free(a);
+    return 0;
+}
+
+/* The recipe's line, ending in 0, out of the packed text. */
+static char *recipe_line(const ShadeRecipe *r)
+{
+    u8 *all = (u8 *)malloc(SHADE_TEXT_SIZE);
+    char *line = (char *)malloc(r->size + 1u);
+    const ShadeRecipe *q;
+    u32 at = 0;
+
+    if (all == NULL || line == NULL || bw_inflate(k_shade_text, sizeof k_shade_text, all, SHADE_TEXT_SIZE, NULL) != 0) {
+        free(all);
+        free(line);
+        return NULL;
+    }
+    for (q = k_shade_recipes; q < r; q++) {     /* (a line each, with its end) */
+        at += q->size + 1u;
+    }
+    memcpy(line, all + at, r->size);
+    line[r->size] = '\0';
+    free(all);
+    return line;
+}
+
+int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, u32 space, u32 *used,
+                  u8 **rec, u32 *n)
+{
+    const ShadeRecipe *r = find(who);
+    const int dirs = dir < 0 ? SHADE_DIRS : 1;
+    char *line = NULL;
+    const char *at;
+    Arena *a = NULL;
+    Recipe recipe;
+    Side *side;
+    const Side *sheet;
+    People *p = NULL;
+    Maps *m;
+    ShadeDraft d;
+    u16 *pens = NULL;
+    u8 *one, *half;
+    int rc = SHADE_NO_MEMORY, k;
+
+    if (r == NULL) {
+        return SHADE_NO_RECIPE;
+    }
+    line = recipe_line(r);
+    a = shade_arena_new(space, stop);
+    pens = (u16 *)malloc(sizeof(u16) * SHADE_TEXELS * (size_t)dirs);
+    if (line == NULL || a == NULL || pens == NULL) {
+        goto out;
+    }
+    at = line;
+    side = (Side *)shade_arena_get(&a, sizeof *side);
+    shade_side_read(side, files, &a);
+    sheet = side;
+    memset(&recipe, 0, sizeof recipe);
+    if (who->kind == 0) {
+        (void)shade_recipe_read(&at, &recipe, &a);
+    } else {
+        Side *parts = (Side *)shade_arena_get(&a, sizeof *parts);
+
+        p = (People *)shade_arena_get(&a, sizeof *p);
+        (void)shade_people_read(&at, p, &a);
+        shade_people_apart(p, side, parts, &recipe, &a);
+        sheet = parts;
+    }
+    m = shade_maps_new(&recipe, sheet, a);
+    if (m == NULL) {
+        rc = SHADE_STOPPED;
+        goto out;
+    }
+    for (k = 0; k < dirs; k++) {
+        double l[3];
+
+        seen(dir < 0 ? k : dir, l);
+        shade_maps_light(m, l, pens + (size_t)k * SHADE_TEXELS);
+        if (stop != NULL && *stop) {
+            rc = SHADE_STOPPED;
+            goto out;
+        }
+    }
+    memset(&d, 0, sizeof d);
+    one = side->atlas;
+    half = (u8 *)shade_arena_get(&a, SHADE_TEXELS / 2u);
+    packed(one, half);
+    d.files_sum = shade_files_sum(files);
+    d.key = shade_key(half);
+    d.dir = dir < 0 ? -1 : dir;
+    d.dirs = dirs;
+    d.texels = one;
+    d.pens = pens;
+    if (recipe.nglow != 0 && who->kind == 0 && files->f[SHADE_PALETTE].p != NULL) {
+        People *q = (People *)shade_arena_get(&a, sizeof *q);
+        u8 *glow = (u8 *)shade_arena_get(&a, NTEX);
+        double pal[16][3], hue[3];
+
+        shade_people_pictures(q, sheet, &a);
+        if (stop != NULL && *stop) {
+            rc = SHADE_STOPPED;
+            goto out;
+        }
+        shade_side_colours(files, pal, &a);
+        d.glow_most = (u32)shade_maps_glow(m, q->pic, q->npic, (const double (*)[3])pal, k_glow_level, glow, hue);
+        for (k = 0; k < 3; k++) {
+            d.hue[k] = (float)hue[k];
+        }
+        d.glow = glow;
+    }
+    rc = shade_record(&d, rec, n) == 0 ? 0 : SHADE_NO_MEMORY;
+out:
+    if (used != NULL && a != NULL) {
+        *used = (u32)(a->most + a->over);
+    }
+    shade_arena_free(a);
+    free(pens);
+    free(line);
+    return rc;
+}
+
+int shade_make(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, u8 **rec, u32 *n)
+{
+    const ShadeRecipe *r = find(who);
+
+    if (r == NULL) {
+        return SHADE_NO_RECIPE;
+    }
+    if (shade_files_sum(files) != r->sum) {
+        return SHADE_CHANGED;
+    }
+    return shade_make_in(who, files, dir, stop, r->space * 65536u, NULL, rec, n);
+}

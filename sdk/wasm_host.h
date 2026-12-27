@@ -106,6 +106,16 @@ BW_WASM_IMPORT(read_ahead) void bw_host_read_ahead(const char *dir);
 BW_WASM_IMPORT(job_ready) int bw_host_job_ready(void);
 BW_WASM_IMPORT(job_start) int bw_host_job_start(unsigned fn, void *ctx);
 BW_WASM_IMPORT(job_join) void bw_host_job_join(void);
+/* The host's crew (sdk/plat_crew.h): threads for many small jobs beside the
+ * game, as the job thread, each started when it is first given one.
+ * crew_give: `fn(ctx, 0)` to thread i (below 8); 0 when it is busy or
+ * there is none.  soon: not at the low priority. */
+BW_WASM_IMPORT(crew_give) int bw_host_crew_give(unsigned i, unsigned fn, void *ctx, int soon);
+/* The PC's logical cores, at least 1. */
+BW_WASM_IMPORT(cores) unsigned bw_host_cores(void);
+/* 1 on a device that is carried about (a phone, the Switch): no long work
+ * there that nobody asked for. */
+BW_WASM_IMPORT(carried) int bw_host_carried(void);
 /* The heap's lock (sdk/wasm_heap.c): the C library's malloc has none, and
  * the host's threads run module code that allocates.  Recursive. */
 BW_WASM_IMPORT(heap_lock) void bw_host_heap_lock(void);

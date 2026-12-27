@@ -149,6 +149,14 @@ enum {
                                        picture changes 30 times a second, as
                                        on the DS; 1 display: a picture for
                                        each refresh (docs/frame-rate.md)   */
+    EIDOS_OPT_LIGHT_COLOUR,         /* how much of the hour's colour the
+                                       sprites of a battle take from the real
+                                       map: 0 full (the default), 1 half
+                                       (docs/sprite-shading.md)            */
+    EIDOS_OPT_GLOW,                 /* the light a Pokemon's own flames and
+                                       lamps throw on it in a battle: 0 off,
+                                       1 gentle, 2 stronger (the default)
+                                       (docs/sprite-shading.md)            */
 #ifdef EIDOS_PS4
     EIDOS_OPT_AA,                   /* the 3D's edge anti-aliasing: 0 auto (the
                                        default: not in a battle on the real map,

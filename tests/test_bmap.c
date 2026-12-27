@@ -470,6 +470,31 @@ static int run_case(const char *name, unsigned zone, float px, float pz, int sea
     return 0;
 }
 
+/* The hour's colour is the map's own: the first build of a place, which remakes its models, says the same as the next. */
+static void hour_case(void)
+{
+    BmapScene s;
+    float hour[2][2][3];
+    int i, k;
+
+    for (i = 0; i < 2; i++) {
+        const int rc = bmap_build(&s, 321u, 11784.0f, 8904.0f, 1, 22, 0);
+
+        BW_CHECK_EQ("the place at night builds", rc == 0, 1);
+        memcpy(hour[i], s.hour, sizeof hour[i]);
+        if (rc == 0) {
+            bmap_free(&s);
+        }
+    }
+    printf("  the hour's colour: %.3f %.3f %.3f and %.3f %.3f %.3f\n", hour[0][0][0], hour[0][0][1], hour[0][0][2],
+           hour[0][1][0], hour[0][1][1], hour[0][1][2]);
+    for (k = 0; k < 3; k++) {
+        BW_CHECK_EQ("lit sides, first build and second", fabsf(hour[0][0][k] - hour[1][0][k]) < 0.0005f, 1);
+        BW_CHECK_EQ("shade sides, first build and second", fabsf(hour[0][1][k] - hour[1][1][k]) < 0.0005f, 1);
+    }
+    BW_CHECK_EQ("a night is blue", hour[0][0][2] > hour[0][0][0] && hour[0][0][2] <= 1.0f, 1);
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 2 ? argv[2] : ".";
@@ -491,6 +516,7 @@ int main(int argc, char **argv)
             return run_case(name, zone, x, z, season, hour, minute, dir);
         }
     }
+    hour_case();
     if (run_case("route1", 317u, 12664.0f, 11000.0f, 1, 12, 0, dir) != 0 ||
         run_case("route1_dusk", 317u, 12664.0f, 11000.0f, 1, 19, 0, dir) != 0 ||
         run_case("accumula", 397u, 12664.0f, 10584.0f, 1, 12, 0, dir) != 0 ||

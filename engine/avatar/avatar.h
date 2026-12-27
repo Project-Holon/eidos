@@ -87,6 +87,15 @@ u32 avatar_version(void);
 int avatar_recolor(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, const AvatarLook *look, u8 *rgba);
 
 /*
+ * The same look as palettes, for a drawing that takes other entries of the
+ * palette than the picture does (light and shade, engine/world/shade): rows
+ * of 16 colours, and for each pixel which row it takes.  0 when the picture
+ * keeps the game's own colours.
+ */
+#define AVATAR_ROWS 6
+int avatar_rows(const u8 *idx, int w, int h, const u16 *pal, u16 rows[AVATAR_ROWS * 16], u8 *row);
+
+/*
  * One 8 x 8 tile (4bpp, 32 bytes, the OBJ's own pixel order) of a 2D picture
  * of the player drawn with `pal` (the OBJ's 16 colours, BGR555).  When the
  * palette is the battle front's and the tile is a window of one of the

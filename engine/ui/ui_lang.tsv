@@ -571,6 +571,16 @@ Light	Claires	Hell	Chiare	Claras
 Dark	Foncées	Dunkel	Scure	Oscuras
 How dark Soft and Sharp shadows are.	Noirceur des ombres Douces et Nettes.	Wie dunkel weiche und scharfe Schatten sind.	Quanto sono scure le ombre Morbide e Nitide.	Oscuridad de las sombras Suaves y Nítidas.
 that follow the sun and moon.	en extérieur selon le soleil et la lune.	Schatten nach Sonne und Mond.	all'aperto seguendo il sole e la luna.	en exteriores según el sol y la luna.
+Light colour	Couleur de la lumière	Lichtfarbe	Colore della luce	Color de la luz
+Tints battle sprites with the light	Teinte les sprites avec la lumière	Färbt Kampfsprites mit dem Licht	Colora gli sprite con la luce	Tiñe los sprites con la luz
+of the hour: all of it, or half.	de l'heure: en entier ou à moitié.	der Tageszeit: ganz oder halb.	dell'ora: tutta o a metà.	de la hora: toda o la mitad.
+Full colour	Pleine couleur	Volle Farbe	Colore pieno	Color completo
+Half colour	Demi-couleur	Halbe Farbe	Colore a metà	Medio color
+Glow	Lueur	Leuchten	Bagliore	Resplandor
+Flames and lamps light up the Pokémon	Flammes et lampes éclairent le Pokémon	Flammen und Lampen beleuchten das	Fiamme e lampade illuminano il Pokémon	Llamas y lámparas iluminan al Pokémon
+that carries them. Clearest at night.	qui les porte, surtout la nuit.	Pokémon, das sie trägt. Vor allem nachts.	che le porta, soprattutto di notte.	que las lleva, sobre todo de noche.
+Gentle	Douce	Sanft	Lieve	Suave
+Stronger	Plus forte	Stärker	Più forte	Más fuerte
 Map transitions	Transitions carte	Kartenübergänge	Transizioni mappa	Transiciones mapa
 GPU drawing	Rendu GPU	GPU-Zeichnen	Disegno GPU	Dibujo por GPU
 Renderer	Moteur de rendu	Renderer	Renderer	Renderizador

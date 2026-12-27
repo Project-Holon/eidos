@@ -405,6 +405,54 @@ static int recolor_masked(const u8 *idx, int w, int h, const u16 *pal, int c0_cl
     return 1;
 }
 
+int avatar_rows(const u8 *idx, int w, int h, const u16 *pal, u16 rows[AVATAR_ROWS * 16], u8 *row)
+{
+    const AvatarSetSpec *spec;
+    AvatarLook look;
+    u16 ext[16 + 16];
+    u8 part_of[16];
+    int set, i, p, k;
+
+    if (avatar_init() != 0 || (set = set_of(pal)) < 0) {
+        return 0;
+    }
+    if (pal[0] == g_pal[set][0] || !avatar_field_tag_look(pal[0], &look)) {
+        avatar_look_now(&look);
+    }
+    if (look.hair == 0 && look.accent == 0 && look.pants == 0 && look.skin == 0) {
+        return 0;
+    }
+    spec = avatar_set_spec(set);
+    (void)avatar_extended_palette(ext, pal,
+                                  g_pal[set == AVATAR_SET_HEROINE_FIELD || set == AVATAR_SET_HEROINE_BACK ||
+                                        set == AVATAR_SET_HEROINE_FRONT ? AVATAR_SET_HEROINE_FIELD
+                                                                        : AVATAR_SET_HERO_FIELD],
+                                  set, &look);
+    memset(part_of, 0, sizeof part_of);
+    for (p = 0; p < AVATAR_PARTS; p++) {
+        for (k = 0; k < spec->part[p].nidx; k++) {
+            part_of[spec->part[p].idx[k]] = (u8)(p + 1);
+        }
+    }
+    /* row 0: no part's; 1 to AVATAR_PARTS: the parts'; the last: the dots that shade the hair */
+    for (p = 0; p < AVATAR_ROWS; p++) {
+        for (i = 0; i < 16; i++) {
+            const int dot = p == AVATAR_PARTS + 1;
+            const int s = dot ? avatar_split_slot(set, 8, AVATAR_PART_HAIR)
+                              : p > 0 && part_of[i] == 0 ? avatar_split_slot(set, i, p - 1) : -1;
+
+            rows[p * 16 + i] = ext[s >= 0 ? s : i];
+        }
+    }
+    avatar_mask(set, idx, w, h, 1, row);
+    for (i = 0; i < w * h; i++) {
+        if (row[i] == AVATAR_MASK_HAIR_DARK) {
+            row[i] = AVATAR_PARTS + 1;
+        }
+    }
+    return 1;
+}
+
 /* ------------------------------------------------------------------ */
 /* The player's 2D pictures                                            */
 /* ------------------------------------------------------------------ */

@@ -738,6 +738,12 @@ static void store_clear(void)
  * texture depends on (the shared decoder draws the player in the look).
  * Weak: the 3D module's own tests link without it. */
 extern u32 avatar_version(void) __attribute__((weak));
+/* sdk/battle_shade.h: light and shade on the battle's sprites, whose sheets
+ * are 256 x 128 of 16 colours.  _look: what the picture depends on besides
+ * its bytes, 0 when it is the game's own drawing; _paint: the last picture
+ * asked about, drawn over its decoded colours. */
+extern u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *geom) __attribute__((weak));
+extern void eidos_shade_paint(const u8 *texel, const u8 *pal, u8 *rgba) __attribute__((weak));
 
 /* engine/g2d/hwcompose.c: the last display capture.  Weak: the 3D
  * module's own tests link without the 2D one. */
@@ -803,7 +809,7 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
     u8 *texel, *pal = NULL;
     u64 hash;
     u32 i;
-    int rc;
+    int rc, shade;
 
     texel = (u8 *)malloc(bytes ? bytes : 1u);
     if (texel == NULL) {
@@ -843,6 +849,13 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
     if (avatar_version != NULL) {
         hash ^= (u64)avatar_version() * 0x9E3779B97F4A7C15ull;
     }
+    shade = eidos_shade_look != NULL && eidos_shade_paint != NULL && fmt == G3D_TEXFMT_PAL16 && w == 256u && h == 128u;
+    if (shade) {
+        const u64 look = eidos_shade_look(key_tex, key_pal, texel, &g_hw.geom);
+
+        shade = look != 0u;
+        hash ^= look;
+    }
     *hash_out = hash;
     for (i = 0; i < g_n_store; i++) {
         TexStore *s = &g_store[i];
@@ -858,6 +871,9 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
             memset(&s->tex, 0, sizeof(s->tex));
             rc = g3d_texture_decode(&s->tex, fmt, w, h, texel, bytes, pal,
                                     pbytes, (int)((tp >> 29) & 1u));
+            if (rc == 0 && shade) {
+                eidos_shade_paint(texel, pal, s->tex.rgba);
+            }
             s->hash = hash;
             s->ok = rc == 0;
             *out = s->tex;
@@ -887,6 +903,9 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
         s->hash = hash;
         rc = g3d_texture_decode(&s->tex, fmt, w, h, texel, bytes, pal, pbytes,
                                 (int)((tp >> 29) & 1u));
+        if (rc == 0 && shade) {
+            eidos_shade_paint(texel, pal, s->tex.rgba);
+        }
         s->ok = rc == 0;
         *out = s->tex;
     }
