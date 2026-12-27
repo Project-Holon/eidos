@@ -66,6 +66,7 @@ int sw2_init(void)
         sockets = 1;
         socketInitializeDefault();
     }
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");      /* (touch_mouse.c makes them) */
     {
         int ok = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER |
                           SDL_INIT_JOYSTICK | SDL_INIT_EVENTS | SDL_INIT_TIMER) == 0;

@@ -3744,6 +3744,12 @@ if(TARGET SDL3::Headers)
         ${CMAKE_CURRENT_SOURCE_DIR}/host/switch ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_link_libraries(test_switch_gl_read PRIVATE SDL3::Headers)
     add_test(NAME test_switch_gl_read COMMAND test_switch_gl_read)
+    add_executable(test_switch_touch_mouse ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_switch_touch_mouse.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/host/switch/touch_mouse.c)
+    target_include_directories(test_switch_touch_mouse PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/host/switch ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    target_link_libraries(test_switch_touch_mouse PRIVATE SDL3::Headers)
+    add_test(NAME test_switch_touch_mouse COMMAND test_switch_touch_mouse)
 endif()
 
 # The accessibility layer's navigation (engine/access/nav*.c, field.c) in small

@@ -24,6 +24,7 @@
 #include <SDL3/SDL.h>
 
 #include "sw2.h"
+#include "touch_mouse.h"
 
 #define SWITCH_DIR "sdmc:/switch/eidos/"
 
@@ -724,6 +725,32 @@ static int convert(const Sw2Event *s, SDL_Event *ev)
     }
 }
 
+/* A finger's mouse events, then the finger's own, as SDL3 orders them. */
+static SDL_Event g_finger[SWITCH_TOUCH_MOUSE_MAX + 1];
+static int g_finger_at, g_finger_n;
+
+/* The first event that `ev` is given to the host as; the others wait in g_finger. */
+static void with_mouse(SDL_Event *ev)
+{
+    int w = 0, h = 0, n;
+
+    if (ev->type == SDL_EVENT_MOUSE_MOTION) {
+        switch_touch_mouse_moved();
+    }
+    if (g_window == NULL || ev->type < SDL_EVENT_FINGER_DOWN || ev->type > SDL_EVENT_FINGER_CANCELED) {
+        return;
+    }
+    SDL_GetWindowSize((SDL_Window *)g_window, &w, &h);
+    n = switch_touch_mouse(ev, w, h, g_finger);
+    if (n == 0) {
+        return;
+    }
+    g_finger[n] = *ev;
+    *ev = g_finger[0];
+    g_finger_at = 1;
+    g_finger_n = n + 1;
+}
+
 bool SDL_PollEvent(SDL_Event *ev)
 {
     Sw2Event s;
@@ -743,8 +770,13 @@ bool SDL_PollEvent(SDL_Event *ev)
         }
         sw2_unlock(g_event_lock);
     }
+    if (g_finger_at < g_finger_n) {
+        *ev = g_finger[g_finger_at++];
+        return true;
+    }
     while (sw2_poll(&s)) {
         if (convert(&s, ev)) {
+            with_mouse(ev);
             return true;
         }
     }
@@ -856,7 +888,23 @@ SDL_GamepadAxis SDL_GetGamepadAxisFromString(const char *s)
 const bool *SDL_GetKeyboardState(int *n) { return (const bool *)sw2_keys(n); }
 const char *SDL_GetScancodeName(SDL_Scancode sc) { return sw2_scancode_name((int)sc); }
 SDL_Scancode SDL_GetScancodeFromName(const char *name) { return (SDL_Scancode)sw2_scancode_from_name(name); }
-SDL_MouseButtonFlags SDL_GetMouseState(float *x, float *y) { return (SDL_MouseButtonFlags)sw2_mouse(x, y); }
+SDL_MouseButtonFlags SDL_GetMouseState(float *x, float *y)
+{
+    float tx, ty;
+    SDL_MouseButtonFlags held;
+
+    if (!switch_touch_mouse_state(&tx, &ty, &held)) {
+        return (SDL_MouseButtonFlags)sw2_mouse(x, y);
+    }
+    if (x != NULL) {
+        *x = tx;
+    }
+    if (y != NULL) {
+        *y = ty;
+    }
+    return held;
+}
+
 SDL_Window *SDL_GetMouseFocus(void) { return (SDL_Window *)g_window; }
 
 /* ------------------------------------------------------------------ */
