@@ -114,7 +114,8 @@ def header_renames(text, pair=False):
 # LANGUAGE_ENGLISH unless the build says otherwise) and the values of the
 # names an `#if LANGUAGE ...` line compares it with.
 _LANGUAGES = {"LANGUAGE_JAPANESE": 1, "LANGUAGE_ENGLISH": 2, "LANGUAGE_FRENCH": 3,
-              "LANGUAGE_ITALIAN": 4, "LANGUAGE_GERMAN": 5, "LANGUAGE_SPANISH": 7}
+              "LANGUAGE_ITALIAN": 4, "LANGUAGE_GERMAN": 5, "LANGUAGE_SPANISH": 7,
+              "LANGUAGE_KOREAN": 8}
 _BUILD_LANGUAGE = "LANGUAGE_ENGLISH"
 
 
@@ -139,6 +140,10 @@ def _language_condition(rest):
             py.append(" and ")
         elif t == "!":
             py.append(" not ")
+        elif t.startswith("LANGUAGE_"):
+            # Read as an unknown condition it would keep every branch, and
+            # the reader would miscount the braces of the whole unit.
+            raise ValueError("a language this tool does not know: %s" % t)
         else:
             return None
     return bool(eval("".join(py), {"__builtins__": {}}))

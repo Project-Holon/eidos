@@ -12,7 +12,7 @@
  *               [--shot N[,N...]] [--shot-every N] [--shot-dir DIR]
  *               [--read-log FILE] [--ram-dump N] [--g3d-trace N]
  *               [--window on] [--layout vertical|horizontal]
- *               [--outlines 0|1] [--scale 0..6]
+ *               [--outlines 0|1] [--scale 0..6] [--live FILE]
  *
  * --save-dir is required: a run never falls back to the player's own saves.
  * The run keeps the console's 59.83 frames a second.
@@ -48,6 +48,7 @@
 #include "port.h"
 #include "save.h"
 
+#include "live.h"
 #include "readlog.h"
 #include "window.h"
 
@@ -89,7 +90,7 @@ static struct {
     volatile unsigned seen;     /* frames passed, for the watchdog's thread */
     FILE *wav;                  /* the sound, written at the end's sizes */
     unsigned long long wav_frames, loud;
-    int peak, compose_all;
+    int peak, compose_all, live;
     unsigned long long work_ns, work_max, work_from, work_at, work_n;
     Bw2WindowConfig wincfg;
     int window;                 /* 1 asked for, 2 open */
@@ -255,6 +256,9 @@ static int shot_wanted(unsigned long long n)
 {
     int i;
 
+    if (bw2_live_shot() != NULL) {
+        return 1;
+    }
     for (i = 0; i < g_run.shot_count; i++) {
         if (g_run.shots[i] == n) {
             return 1;
@@ -359,6 +363,11 @@ static void keep_pace(unsigned long long frame)
     }
 }
 
+static void still_here(void)
+{
+    g_run.seen++;
+}
+
 static void on_halt(void *user)
 {
     unsigned long long n = eidos_frame_count(&g_run.loop), clocks;
@@ -375,6 +384,9 @@ static void on_halt(void *user)
             finish(1);
         }
         g_run.window = 2;
+    }
+    if (g_run.live && !bw2_live_step(still_here)) {
+        finish(0);
     }
     reg_write(REG_DISPSTAT, 2, reg_read(REG_DISPSTAT, 2) & ~FLAG_VBLANK);
     reg_write(REG_VCOUNT, 2, 0);
@@ -413,7 +425,11 @@ static void on_halt(void *user)
     if (g_run.window == 2) {
         char path[1024];
 
-        snprintf(path, sizeof path, "%s/window%06llu.bmp", g_run.shot_dir, n);
+        if (bw2_live_shot() != NULL) {
+            snprintf(path, sizeof path, "%s/%s.bmp", g_run.shot_dir, bw2_live_shot());
+        } else {
+            snprintf(path, sizeof path, "%s/window%06llu.bmp", g_run.shot_dir, n);
+        }
         time_frame(n, bw_clock_ns());   /* (the game's part and the sound's) */
         if (!bw2_window_frame(&g_run.loop, shot_wanted(n) ? path : NULL)) {
             printf("eidos_bw2: the window was closed\n");
@@ -438,7 +454,8 @@ static int usage(void)
                     "                 [--press BUTTONS@FRAME[:HOLD]] [--input FILE] [--shot N[,N...]]\n"
                     "                 [--shot-every N] [--shot-dir DIR] [--read-log FILE] [--ram-dump N] [--g3d-trace N]\n"
                     "                 [--wav FILE] [--compose all]\n"
-                    "                 [--window on] [--layout vertical|horizontal] [--outlines 0|1] [--scale 0..6]\n");
+                    "                 [--window on] [--layout vertical|horizontal] [--outlines 0|1] [--scale 0..6]\n"
+                    "                 [--live FILE]\n");
     return 2;
 }
 
@@ -534,6 +551,9 @@ int main(int argc, char **argv)
         } else if (strcmp(a, "--window") == 0) {
             g_run.window = strcmp(v, "on") == 0;
             g_run.limit = ~0ull;    /* (--frames after it still counts) */
+        } else if (strcmp(a, "--live") == 0) {
+            g_run.live = bw2_live_open(v, g_run.shot_dir) == 0;     /* live.c; after --shot-dir */
+            g_run.limit = ~0ull;
         } else if (strcmp(a, "--layout") == 0) {
             g_run.wincfg.layout = v;
         } else if (strcmp(a, "--outlines") == 0) {

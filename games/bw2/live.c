@@ -1,0 +1,146 @@
+/*
+ * games/bw2/live.c -- --live FILE: a test played step by step.
+ *
+ * The game does what the lines of the file say and stands still at its end
+ * until a line is added, so whoever plays can look at a picture first:
+ *
+ *     press KEYS N        hold (A, UP, L+R) for N frames, then 2 frames of rest
+ *     mash KEYS N         press every 20 frames for N frames
+ *     touch X Y N         the stylus on the lower screen for N frames
+ *     wait N              N frames
+ *     shot NAME           a picture, NAME.bmp in the --shot-dir
+ *     quit
+ *
+ * and the steps of live_field.c, which read the map.
+ */
+
+#include <stdio.h>
+#include <string.h>
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#define nap() Sleep(20)
+#else
+#include <time.h>
+static void nap(void) { struct timespec t = { 0, 20000000 }; nanosleep(&t, NULL); }
+#endif
+
+#include "input.h"
+
+#include "live.h"
+
+static FILE *g_file;
+static const char *g_dir;
+static int g_walking;
+static char g_line[256], g_shot[80];
+static size_t g_used;
+static unsigned g_left, g_mash;     /* frames of the step in hand */
+static u32 g_mash_keys;
+
+int bw2_live_open(const char *path, const char *out_dir)
+{
+    g_dir = out_dir;
+    g_file = fopen(path, "rb");
+    return g_file != NULL ? 0 : -1;
+}
+
+const char *bw2_live_shot(void)
+{
+    return g_shot[0] != '\0' ? g_shot : NULL;
+}
+
+/* 1: a whole line is in g_line. */
+static int read_line(void)
+{
+    int c;
+
+    clearerr(g_file);
+    while ((c = fgetc(g_file)) != EOF) {
+        if (c == '\n') {
+            g_line[g_used] = '\0';
+            g_used = 0;
+            return 1;
+        }
+        if (c != '\r' && g_used + 1 < sizeof g_line) {
+            g_line[g_used++] = (char)c;
+        }
+    }
+    return 0;
+}
+
+static u32 keys_of(char *names)
+{
+    u32 keys = 0;
+    char *k;
+
+    for (k = strtok(names, "+"); k != NULL; k = strtok(NULL, "+")) {
+        u32 b = bw_input_button_by_name(k);
+
+        if (b == 0) {
+            fprintf(stderr, "eidos_bw2: live: no key %s\n", k);
+        }
+        keys |= b;
+    }
+    return keys;
+}
+
+static int start_step(void)
+{
+    char a[80] = "";
+    unsigned n = 0, x, y;
+    u32 now = bw_input_frame_number();
+
+    if (strcmp(g_line, "quit") == 0) {
+        return 0;
+    }
+    if (sscanf(g_line, "press %79s %u", a, &n) == 2) {
+        (void)bw_input_script_press(now, keys_of(a), n);
+        g_left = n + 2u;
+    } else if (sscanf(g_line, "mash %79s %u", a, &n) == 2) {
+        g_mash_keys = keys_of(a);
+        g_mash = g_left = n;
+    } else if (sscanf(g_line, "touch %u %u %u", &x, &y, &n) == 3) {
+        (void)bw_input_script_touch(now, (int)x, (int)y, n);
+        g_left = n + 2u;
+    } else if (sscanf(g_line, "wait %u", &n) == 1) {
+        g_left = n;
+    } else if (sscanf(g_line, "shot %79s", a) == 1) {
+        memcpy(g_shot, a, sizeof g_shot);
+        g_left = 1;
+    } else if (bw2_live_field(g_line, g_dir)) {
+        g_walking = 1;
+    } else if (g_line[0] != '\0') {
+        fprintf(stderr, "eidos_bw2: live: not a step: %s\n", g_line);
+    }
+    return 1;
+}
+
+int bw2_live_step(void (*idle)(void))
+{
+    g_shot[0] = '\0';
+    if (g_walking) {
+        g_walking = bw2_live_walk();
+        if (g_walking) {
+            return 1;
+        }
+        g_left = 2;
+    }
+    while (g_left == 0) {
+        g_mash = 0;
+        if (!read_line()) {
+            idle();
+            nap();
+        } else if (!start_step()) {
+            return 0;
+        } else if (g_walking) {
+            return 1;
+        }
+    }
+    if (g_mash != 0 && (g_mash - g_left) % 20u == 0u) {
+        (void)bw_input_script_press(bw_input_frame_number(), g_mash_keys, 4);
+    }
+    g_left--;
+    return 1;
+}
