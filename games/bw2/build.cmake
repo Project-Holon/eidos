@@ -2,9 +2,10 @@
 # games/bw2/build.cmake -- the build of Black 2 and White 2 (EIDOS_GAME=bw2).
 #
 # CMakeLists.txt includes this file and stops: the machine (sdk/), the
-# renderer (engine/g2d, engine/g3d), the frame loop, the sound and the window
-# are compiled with the game's own boot and overlays, and nothing else.  No
-# mod layer, no interface over the game: games/bw2/boot.c is the program.  docs/bw2.md says what the parts are.
+# renderer (engine/g2d, engine/g3d), the frame loop, the sound, the window and
+# the interface (engine/ui, bound to this game by tools/uibind.py) are compiled
+# with the game's own boot and overlays, and nothing else.  No mod layer:
+# games/bw2/boot.c is the program.  docs/bw2.md says what the parts are.
 #
 #   ALETHEIA_ROOT       the game's source tree (src/game, layout/)
 #   BW_DATA_ROOT        the player's extracted data of that game
@@ -23,6 +24,7 @@ endif()
 set(_bw2 ${CMAKE_CURRENT_SOURCE_DIR}/games/bw2)
 set(ALETHEIA_ROOT "" CACHE PATH "The game's source tree")
 set(EIDOS_BLACK_ROOT "" CACHE PATH "Black's source tree, for the names (tools/portcopy.py)")
+set(EIDOS_BLACK_EXTRACT "" CACHE PATH "Black's extracted programs (arm9_dec.bin, overlays_dec/), to compare functions")
 set(BW_DATA_ROOT "" CACHE STRING "The player's extracted NitroFS tree")
 # (the title alone needs 11;12;27;29;32;162;264;331)
 set(EIDOS_OVERLAYS ALL CACHE STRING
@@ -134,19 +136,97 @@ set(EIDOS_ALETHEIA_PIN_CHECKED TRUE)    # (docs/aletheia-pin.md is Black's tree)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dsaddr.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/armdata.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/overlays.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/ui_sources.cmake)
 set(EIDOS_ARMDATA_EXCLUSIONS ${CMAKE_BINARY_DIR}/armdata_exclusions.txt)
 # Black's overlay patches, exclusions and asm bodies are not this game's: it
 # has its own in games/bw2/ov and games/bw2/ovlink_exclusions.txt.
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/none)
 file(WRITE ${CMAKE_BINARY_DIR}/none.txt "# none\n")
+# (Black's patches of functions that are the same here come along:
+# tools/patchport.py, games/bw2/ov/black.tsv)
+set(_bw2_ov ${CMAKE_BINARY_DIR}/ov)
+execute_process(
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/patchport.py
+            --black-root ${EIDOS_BLACK_ROOT} --black-extract ${EIDOS_BLACK_EXTRACT}
+            --root ${ALETHEIA_ROOT} --extract ${_bw2_extract}
+            --names ${_bw2}/ui/names.tsv --list ${_bw2}/ov/black.tsv
+            --own ${_bw2}/ov --out-dir ${_bw2_ov}
+    RESULT_VARIABLE _rc)
+if(NOT _rc EQUAL 0)
+    message(FATAL_ERROR "tools/patchport.py failed (${_rc})")
+endif()
+file(GLOB _bw2_ov_files ${_bw2}/ov/*)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/patchport.py ${_bw2_ov_files})
 list(APPEND EIDOS_OVLINK_PLATFORM_ARGS --no-platform-ui
-    --port-ov-dir ${_bw2}/ov --asm-dir ${CMAKE_BINARY_DIR}/none
+    --port-ov-dir ${_bw2_ov} --asm-dir ${CMAKE_BINARY_DIR}/none
     --ov-exclusions ${_bw2}/ovlink_exclusions.txt
     --exclusions ${EIDOS_ARMDATA_EXCLUSIONS})
 # A function that ends without a value gives the DS caller what r0 holds and
 # the host's garbage: the build says which.
 list(REMOVE_ITEM EIDOS_OVL_MATCHED_OPTIONS -Wno-return-type)
 set(EIDOS_OVL_ARM9_IMAGE ${_bw2_extract}/arm9_dec.bin)
+
+# The interface: the pages of ui/pages.txt with this game's names, offsets,
+# overlays and archives in the place of Black's (tools/uibind.py, which stops
+# the configure at anything it cannot place).
+set(_bw2_ui ${CMAKE_BINARY_DIR}/ui)
+message(STATUS "EIDOS_GAME=bw2: the interface's sources (tools/uibind.py)")
+set(_bw2_uibind ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/uibind.py
+    --black-root ${EIDOS_BLACK_ROOT} --root ${ALETHEIA_ROOT} --tables ${_bw2}/ui
+    --out-dir ${_bw2_ui} --cc ${CMAKE_C_COMPILER})
+execute_process(COMMAND ${_bw2_uibind} RESULT_VARIABLE _rc)
+if(NOT _rc EQUAL 0)
+    message(FATAL_ERROR "tools/uibind.py failed (${_rc})")
+endif()
+file(GLOB _bw2_page_lists CONFIGURE_DEPENDS ${_bw2}/ui/pages.txt ${_bw2}/ui/sets/*/pages.txt)
+set(_bw2_pages)
+foreach(_f ${_bw2_page_lists})
+    file(STRINGS ${_f} _t REGEX "^[^#]*[.]c$")
+    list(APPEND _bw2_pages ${_t})
+endforeach()
+list(REMOVE_DUPLICATES _bw2_pages)
+set(_bw2_ui_sources)
+foreach(_f ${_bw2_pages})
+    list(APPEND _bw2_ui_sources ${_bw2_ui}/${_f})
+endforeach()
+# A changed page or table is bound again by the build; the configure runs again
+# only for another list of pages or tables.
+file(STRINGS ${_bw2_ui}/files.txt _bw2_bound)
+set(_bw2_bound_in ${_bw2_bound})
+list(FILTER _bw2_bound_in EXCLUDE REGEX "[.]inc$")
+list(TRANSFORM _bw2_bound_in PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
+list(TRANSFORM _bw2_bound PREPEND ${_bw2_ui}/)
+file(GLOB _bw2_ui_tables CONFIGURE_DEPENDS ${_bw2}/ui/*.tsv ${_bw2}/ui/own/*.inc
+    ${_bw2}/ui/sets/*/*.tsv ${_bw2}/ui/sets/*/own/*.inc)
+add_custom_command(
+    OUTPUT ${_bw2_ui}/bound.stamp
+    BYPRODUCTS ${_bw2_bound}
+    COMMAND ${_bw2_uibind}
+    COMMAND ${CMAKE_COMMAND} -E touch ${_bw2_ui}/bound.stamp
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/uibind.py ${CMAKE_CURRENT_SOURCE_DIR}/tools/game_offsets.tsv
+            ${_bw2_bound_in} ${_bw2_page_lists} ${_bw2_ui_tables}
+    COMMENT "Binding the interface's pages (tools/uibind.py)"
+    VERBATIM)
+add_custom_target(eidos_bw2_ui DEPENDS ${_bw2_ui}/bound.stamp)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_bw2_page_lists})
+set(_bw2_settings
+    ${_e}/platform/settings.c ${EIDOS_SETTINGS_UI_SOURCES} ${_e}/platform/port_keyboard.c
+    ${_e}/platform/plat_replace.c ${_e}/platform/text_instant.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/install/fsutil.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_popup.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_tracker.c)
+
+file(GLOB _bw2_set_sources CONFIGURE_DEPENDS ${_bw2}/ui/sets/*/*.c)
+set(_bw2_window
+    ${_bw2_set_sources}
+    ${_bw2}/window.c ${_bw2}/window_off.c ${_bw2}/nomods.c ${_bw2}/norate.c
+    ${_bw2_ui_sources} ${_bw2}/ui/recipes.c ${_bw2}/ui/cgear.c ${_bw2}/ui/unbound.c
+    ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
+    ${_e}/boot/render.c ${_e}/boot/capture.c
+    ${_e}/platform/platform.c ${_e}/platform/plat_embed.c ${_e}/platform/geometry.c
+    ${_e}/platform/font.c ${_e}/platform/plat_gl.c ${_e}/platform/plat_g3d.c
+    ${_e}/platform/plat_sun.c ${_e}/platform/plat_gl3d.c ${_e}/platform/plat_gl2d.c
+    ${_e}/platform/plat_gl_view.c ${_e}/platform/plat_gl_ops.c)
 
 # --- the ARM9's program ------------------------------------------------------
 
@@ -163,7 +243,8 @@ string(REPLACE ";" "\n" _t "${_seeds}")
 file(WRITE ${_boot}/boot_seeds.txt "${_t}\n")
 # crt0.c is the DS's start-up; the port starts the game itself.
 file(WRITE ${_boot}/shim_replaced.txt "src/game/arm9/crt0.c\n")
-string(REPLACE ";" "\n" _t "${BW_SDK_SOURCES}")
+# (the window's sources too: sdk/field_time.c has functions of the game's own)
+string(REPLACE ";" "\n" _t "${BW_SDK_SOURCES};${_bw2_window}")
 file(WRITE ${_boot}/shim_sources.txt "${_t}\n")
 file(WRITE ${_boot}/shim_sources_gen.txt
     "${_t}\n${CMAKE_BINARY_DIR}/ovl/boot/ovl_dispatch.c\n${CMAKE_BINARY_DIR}/ovl/boot/ovl_arm9_stubs.c\n")
@@ -275,34 +356,36 @@ set_property(SOURCE ${_game_wrappers} APPEND PROPERTY COMPILE_DEFINITIONS ${_msl
 
 # --- the program -------------------------------------------------------------
 
-# The window: the platform layer and the picture path of Black's program,
-# without the settings and the interface (games/bw2/window_off.c).  Their
+# The window: the platform layer, the picture path and the settings of Black's
+# program; what is not here answers in window_off.c and nomods.c.  Their
 # headers name parts this build has not, so the shared sdk/ folder comes
 # last, after this game's copies.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl3.cmake)
 if(NOT EIDOS_SDL_FOUND)
     message(FATAL_ERROR "EIDOS_GAME=bw2 needs SDL3 (tools/fetch_sdl.py)")
 endif()
-add_library(eidos_window STATIC
-    ${_bw2}/window.c ${_bw2}/window_off.c
-    ${_e}/boot/render.c ${_e}/boot/capture.c
-    ${_e}/platform/platform.c ${_e}/platform/plat_embed.c ${_e}/platform/geometry.c
-    ${_e}/platform/font.c ${_e}/platform/plat_gl.c ${_e}/platform/plat_g3d.c
-    ${_e}/platform/plat_sun.c ${_e}/platform/plat_gl3d.c ${_e}/platform/plat_gl2d.c
-    ${_e}/platform/plat_gl_view.c ${_e}/platform/plat_gl_ops.c)
+add_library(eidos_window STATIC ${_bw2_window})
+add_dependencies(eidos_window eidos_bw2_ui)
 target_include_directories(eidos_window PRIVATE
-    ${_bw2} $<TARGET_PROPERTY:eidos,INTERFACE_INCLUDE_DIRECTORIES>
+    ${_bw2_ui}/sdk ${_bw2_ui}/engine/ui ${_bw2} $<TARGET_PROPERTY:eidos,INTERFACE_INCLUDE_DIRECTORIES>
     ${_e}/boot ${_e}/platform ${_e}/ui ${_e}/world ${_e}/avatar ${CMAKE_CURRENT_SOURCE_DIR}/install
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
-target_compile_definitions(eidos_window PRIVATE EIDOS_DEFAULT_DATA_ROOT="${BW_DATA_ROOT_ABS}")
+target_compile_definitions(eidos_window PRIVATE EIDOS_DEFAULT_DATA_ROOT="${BW_DATA_ROOT_ABS}" EIDOS_WRAP_PMVOICE=1)
 target_compile_options(eidos_window PRIVATE -O2)
 # (as in CMakeLists.txt: the files that hand structs to SDL and Win32)
-file(GLOB _bw2_native ${_e}/platform/*.c)
+file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c)
 set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
 target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3 opengl32)
 
 add_executable(eidos_bw2 ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/readlog.c $<TARGET_OBJECTS:eidos_boot_game>)
 target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)
+# (as in CMakeLists.txt: the interface's sounds play on the game's own thread,
+# and the game's text streams go through the instant text setting)
+target_link_options(eidos_bw2 PRIVATE
+    "-Wl,--wrap=PM_VOICE_StopFinished"
+    "-Wl,--wrap=PRINTSYS_PrintStream"
+    "-Wl,--wrap=PRINTSYS_PrintStreamCallBack"
+    "-Wl,--wrap=PRINTSYS_PrintStreamSetSpeed")
 if(EIDOS_SDL_RUNTIME)
     add_custom_command(TARGET eidos_bw2 POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${EIDOS_SDL_RUNTIME}" "$<TARGET_FILE_DIR:eidos_bw2>"
@@ -312,8 +395,15 @@ target_compile_definitions(eidos_bw2 PRIVATE EIDOS_DEFAULT_DATA_ROOT="${BW_DATA_
 eidos_overlays(boot
     TARGET eidos_bw2
     OVERLAYS ${EIDOS_OVERLAYS}
-    LINK_SOURCES ${BW_SDK_SOURCES} ${_bw2_engine} ${_bw2_audio} ${_game} ${_bw2_boot_port} ${_asm}
+    LINK_SOURCES ${BW_SDK_SOURCES} ${_bw2_engine} ${_bw2_audio} ${_game} ${_bw2_boot_port} ${_asm} ${_bw2_window}
     ARM9_STUBS)
+# A stub is for what the game has and this build has not.  One with a name of
+# the port would take the place of the port's own function without a word.
+file(STRINGS ${CMAKE_BINARY_DIR}/ovl/boot/ovl_arm9_stubs.c _port_stubs REGEX "^void (bw|eidos)_")
+if(_port_stubs)
+    list(JOIN _port_stubs "\n  " _port_stubs)
+    message(FATAL_ERROR "games/bw2: patches call port functions no source of this build has:\n  ${_port_stubs}")
+endif()
 if(WIN32)
     target_link_options(eidos_bw2 PRIVATE "-Wl,--disable-dynamicbase"
         "-Wl,-Map,${CMAKE_BINARY_DIR}/eidos_bw2.map")
@@ -322,3 +412,5 @@ if(WIN32)
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/check_image.cmake
         COMMENT "Checking the program ends below the DS memory")
 endif()
+# (Black's patches name the port's headers, sdk/)
+target_include_directories(boot_ovl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk)

@@ -5,9 +5,9 @@
 #include "frame.h"
 
 typedef struct Bw2WindowConfig {
-    const char *layout;     /* "vertical" (NULL too) or "horizontal" */
-    int outlines;           /* the 3D's outlines: 0 none, as for Black; 1 thin */
-    int scale;              /* the 3D's resolution, 1 to 6; 0: what fits the window */
+    const char *layout;     /* "one", "vertical", "horizontal"; NULL: the settings' */
+    int outlines;           /* the 3D's outlines: 0 none, 1 thin; -1: the settings' */
+    int scale;              /* the 3D's resolution, 1 to 6; 0: the settings' */
 } Bw2WindowConfig;
 
 /* On the thread that runs the frames.  0: the window is open. */

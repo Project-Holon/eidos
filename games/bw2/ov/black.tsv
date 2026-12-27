@@ -1,0 +1,25 @@
+# Black's overlay patches (stubs/ov) that are right in this game too
+# (tools/patchport.py, which compares the functions' machine code).
+# PATCH, or PATCH FUNCTION WHAT REASON (tab-separated).
+=	FX_SinCosTable_	arm9:020946BC	the start of the table (sin 0, cos 0); the other row is inside it
+#
+# the map, its people and its camera on wide screens
+patch_ov010_fldmmdl.c
+patch_ov010_fldmmdl.c	FLDMMDL_SysDeleteZoneChangeMmdl	-	ov/patch_ov012_fldmmdl_zone.c: this game's loop is another
+patch_ov020_event_mapchange.c
+patch_ov021_field_3dbg.c
+patch_ov021_field_camera.c
+patch_ov021_field_event_check.c
+patch_ov021_field_g3d_mapper.c
+patch_ov021_fieldmap.c
+patch_ov021_fieldmap.c	FIELDMAP_AddZoneNpcs	-	ov/patch_ov036_fieldmap_people.c: this game's takes the field too
+patch_ov021_weather_task_scroll.c
+#
+# the texts, menus and items the interface draws
+patch_ov021_field_msgbg.c
+patch_ov021_fld3d_ci.c
+patch_ov021_fld_wipe_3dobj.c	SCRCMD_StartFld3dCiByTable	+3C:2E11=2E1F +3E:DBF4=D3F4	the table has 31 rows, not 17
+patch_ov021_fld_wipe_3dobj.c	~	i < 17; => i < 31;	the table's length
+patch_ov021_scrcmd_msgwin.c
+patch_ov021_scrcmd_trainer_audio_item.c
+patch_ov021_talkmsgwin.c

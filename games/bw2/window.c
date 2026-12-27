@@ -2,10 +2,10 @@
  * games/bw2/window.c -- the window, its sound and its input.
  *
  * The platform layer (engine/platform/) and the picture path of Black's
- * program (engine/boot/render.c, capture.c) as they are: both DS screens,
- * drawn by the GPU where it can.  What Black's program has over that (the
- * settings, the one-screen interface, mods) answers "off" here
- * (games/bw2/window_off.c).
+ * program (engine/boot/render.c, capture.c) as they are, with the settings
+ * (engine/platform/settings.c) and the one-screen interface (engine/ui, bound
+ * to this game by tools/uibind.py).  The other parts of Black's program answer
+ * "off" (games/bw2/window_off.c, nomods.c).
  */
 
 #include "boot.h"
@@ -17,40 +17,48 @@
 #define CATCH_UP_MAX   8192u
 
 static BootRun g_win;
-static int g_scale;
 
-int eidos_settings_internal_scale(void)
+/* A start option of the program as the settings' own option, for this run. */
+static void option(const char *name, const char *value)
 {
-    EidosViewport vp;
+    char n[24], v[24];
+    char *arg[2] = { n, v };
+    int i = 0;
 
-    if (g_scale > 0 || g_win.plat == NULL) {
-        return g_scale > 0 ? g_scale : 1;
+    if (value != NULL) {
+        snprintf(n, sizeof n, "%s", name);
+        snprintf(v, sizeof v, "%s", value);
+        (void)eidos_settings_parse_arg(2, arg, &i);
     }
-    eidos_platform_viewport(g_win.plat, &vp);
-    return eidos_resolution_fit_cap(&vp, EIDOS_RESOLUTION_MAX,
-                                    eidos_platform_gpu3d(g_win.plat) ? EIDOS_RESOLUTION_MAX : EIDOS_RESOLUTION_FIT_CAP);
 }
 
 int bw2_window_open(const Bw2WindowConfig *cfg)
 {
     EidosPlatformConfig c;
-    EidosScreenPlacement pl;
+    char file[1024], scale[16];
 
+    /* the settings lie with the saves of this run, never the player's own */
+    snprintf(file, sizeof file, "%s/settings.ini", bw_save_dir());
+    eidos_settings_set_path(file);
+    eidos_settings_load();
+    option("--layout", cfg->layout);
+    if (cfg->scale > 0) {
+        snprintf(scale, sizeof scale, "%d", cfg->scale);
+        option("--resolution", scale);
+    }
     memset(&c, 0, sizeof c);
     c.title = "eidos: Pokemon Black 2 (test build)";
-    c.layout = cfg->layout != NULL && strcmp(cfg->layout, "horizontal") == 0 ? EIDOS_LAYOUT_SIDE_BY_SIDE
-                                                                              : EIDOS_LAYOUT_STACKED;
-    eidos_layout_place(c.layout, 0, 0, &pl);
-    c.win_w = pl.width * 2;
-    c.win_h = pl.height * 2;
+    eidos_settings_fill_config(&c);
     c.audio = 1;
     c.audio_push = 1;
-    g_scale = cfg->scale;
     if (eidos_platform_init(&g_win.plat, &c) != 0) {
         g_win.plat = NULL;
         return -1;
     }
-    eidos_platform_set_outlines(g_win.plat, cfg->outlines);
+    eidos_settings_attach(g_win.plat);
+    if (cfg->outlines >= 0) {
+        eidos_platform_set_outlines(g_win.plat, cfg->outlines);
+    }
     eidos_platform_fast_forward_lock(1);
     printf("eidos_bw2: window open; 3D by %s; sound device %s\n",
            eidos_platform_gpu3d(g_win.plat) ? "OpenGL" : "the CPU",
@@ -86,9 +94,8 @@ int bw2_window_frame(const EidosFrameLoop *loop, const char *shot)
                && (bw_io_read32(G2D_HW_DISPCAPCNT) & 0x80000000u) == 0u;
 
     g_win.loop = *loop;
-    if (!late) {
-        boot_render_screens(&g_win);
-    }
+    g_win.lag_skip = late;
+    boot_render(&g_win, NULL, NULL);    /* the interface each frame, the screens unless it is late */
     if (bw2_window_sound()) {
         push_sound();
     }

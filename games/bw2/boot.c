@@ -11,7 +11,7 @@
  *               [--press BUTTONS@FRAME[:HOLD]] [--input FILE]
  *               [--shot N[,N...]] [--shot-every N] [--shot-dir DIR]
  *               [--read-log FILE] [--ram-dump N] [--g3d-trace N]
- *               [--window on] [--layout vertical|horizontal]
+ *               [--window on] [--layout one|vertical|horizontal]
  *               [--outlines 0|1] [--scale 0..6] [--live FILE]
  *
  * --save-dir is required: a run never falls back to the player's own saves.
@@ -454,7 +454,7 @@ static int usage(void)
                     "                 [--press BUTTONS@FRAME[:HOLD]] [--input FILE] [--shot N[,N...]]\n"
                     "                 [--shot-every N] [--shot-dir DIR] [--read-log FILE] [--ram-dump N] [--g3d-trace N]\n"
                     "                 [--wav FILE] [--compose all]\n"
-                    "                 [--window on] [--layout vertical|horizontal] [--outlines 0|1] [--scale 0..6]\n"
+                    "                 [--window on] [--layout one|vertical|horizontal] [--outlines 0|1] [--scale 0..6]\n"
                     "                 [--live FILE]\n");
     return 2;
 }
@@ -506,6 +506,7 @@ int main(int argc, char **argv)
     setvbuf(stderr, NULL, _IONBF, 0);
     g_run.limit = 600;
     g_run.shot_dir = ".";
+    g_run.wincfg.outlines = -1;
     for (i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
 

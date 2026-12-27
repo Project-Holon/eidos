@@ -29,3 +29,29 @@ engine/ui/tracker.c
 engine/ui/gimmick_icons.c
 engine/ui/core/debug_game.c
 engine/ui/core/debug_battle.c
+#
+# the field
+engine/ui/field/cards.c
+engine/ui/field/cgear.c
+engine/ui/field/dark.c
+engine/ui/field/field.c
+engine/ui/field/lower.c
+engine/ui/field/menu.c
+engine/ui/field/stick.c
+engine/ui/field/weather.c
+engine/ui/textbox.c
+engine/ui/choice_list.c
+engine/ui/item_show.c
+#
+# the settings and the port's keyboard
+engine/ui/recipe_settings.c
+engine/ui/recipe_keyboard.c
+#
+# the field on wide screens (sdk/, with this game's tables in own/)
+sdk/ui_text.c
+sdk/field_fade.c
+sdk/field_time.c
+sdk/map_blocks.c
+sdk/map_edges.c
+sdk/scene_walks.c
+sdk/zone_people.c

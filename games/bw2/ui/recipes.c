@@ -1,0 +1,25 @@
+/*
+ * games/bw2/ui/recipes.c -- the interface's screens in this game, in priority
+ * order (engine/ui/ui.h, "Recipes"; Black's list is engine/ui/recipes.c).
+ *
+ * A group stands here once its files are in pages.txt.  A scene no group
+ * takes shows both DS screens side by side.
+ */
+
+#include "ui.h"
+
+#define GROUP(name) extern const EidosUiRecipe *const ui_recipes_##name[]; extern const u32 ui_recipes_##name##_count
+
+GROUP(keyboard);
+GROUP(settings);
+GROUP(field);
+GROUP(lower);
+
+const EidosUiRecipeGroup eidos_ui_groups[] = {
+    { ui_recipes_keyboard, &ui_recipes_keyboard_count },
+    { ui_recipes_settings, &ui_recipes_settings_count },
+    { ui_recipes_field, &ui_recipes_field_count },
+    { ui_recipes_lower, &ui_recipes_lower_count },
+};
+
+const u32 eidos_ui_group_count = sizeof eidos_ui_groups / sizeof eidos_ui_groups[0];

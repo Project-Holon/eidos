@@ -2,6 +2,8 @@
 # `same`: equal member numbers, or the game itself gives them.  `read`: each use has a row in bare.tsv.
 a/0/0/4	a/0/0/4	same	-	Pokemon pictures: 20 a species in both, then the forms, whose number the species table gives
 a/0/0/7	a/0/0/7	same	UI_ARC_MON	Pokemon icons, by the species table
+a/0/0/8	a/0/0/8	same	-	map blocks, by the game's map grids
+a/0/0/9	a/0/0/9	same	-	map grids, by the zone table
 a/0/1/6	a/0/1/6	same	UI_ARC_PERSONAL	the species table this game reads, 76 bytes a species (a/3/0/2 is Black's, unused)
 a/0/2/3	a/0/2/3	same	UI_ARC_FONT	fonts, the same bytes
 a/0/2/5	a/0/2/5	same	UI_ARC_ITEM	item icons, by the game's table (item_gfx_member)
@@ -21,3 +23,4 @@ a/1/4/3	a/1/4/3	same	-	online menus
 a/1/5/9	a/1/5/7	read	-	Pokedex, members moved
 a/1/7/3	a/1/7/1	same	-	battle menus
 a/1/9/5	a/1/9/2	same	-	Dowsing Machine, the same bytes
+a/1/2/5	a/1/2/6	same	-	the zones' event files, by ZONEDATA_GetEventDataId (arc 0x7E)

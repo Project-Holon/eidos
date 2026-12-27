@@ -1,3 +1,4 @@
 engine/ui/core/debug_game.c	ui_debug_ltrade	the link trade's test steps, not bound yet
 engine/ui/core/debug_game.c	ui_debug_beacons	made-up passers-by, not bound yet
 engine/ui/core/debug_game.c	ui_debug_open	opens single programs, not bound yet
+engine/ui/item_show.c	badges_load	the badge case's pictures, not bound yet

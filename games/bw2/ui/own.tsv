@@ -1,0 +1,7 @@
+# Functions this game has its own of, in games/bw2/ui/: file, function, reason.
+engine/ui/field/cgear.c	cgear_channel	the C-Gear of Black 2 has panels in place of tiles: games/bw2/ui/cgear.c
+engine/ui/field/cgear.c	cgear_tap	the C-Gear of Black 2 has panels in place of tiles: games/bw2/ui/cgear.c
+engine/ui/field/cgear.c	cgear_ui_tile	the C-Gear of Black 2 has panels in place of tiles: games/bw2/ui/cgear.c
+engine/ui/field/cgear.c	cgear_ui_press	the C-Gear of Black 2 has panels in place of tiles: games/bw2/ui/cgear.c
+engine/ui/field/cgear.c	field_cgear_drop	the C-Gear of Black 2 has panels in place of tiles: games/bw2/ui/cgear.c
+engine/ui/field/cgear.c	field_cgear_intro_sheet	the C-Gear of Black 2 has panels in place of tiles: games/bw2/ui/cgear.c
