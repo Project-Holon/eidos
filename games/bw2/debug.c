@@ -78,10 +78,12 @@ void *GAME_DATA_GetMyItem(const void *gd);
 void *GAME_DATA_GetEventWork(const void *gd);
 void *GAME_DATA_GetEventData(const void *gd);
 u32   MYSTATUS_GetId(const void *status);
+const u16 *MYSTATUS_GetName(const void *status);
+u32   MYSTATUS_GetSex(const void *status);
+void  POKE_TOOL_SetPartyValue(void *mon, u32 param, u32 value);
 u32   MYITEM_SAVEDATA_AddItem(void *bag, u16 item, u16 count, u16 heap);
 void  ZONEDATA_SetExitLocationIdOnly(void *loc, u16 zone, u16 exit, int offset);
 void  ZONEDATA_SetDirectLocation(void *loc, s32 zone, s16 dir, u32 x, u32 y, u32 z);
-u32   ZONEDATA_DirToExitDir(u32 dir);
 void  ZONEDATA_SetEventFlag(void *ev, int flag);
 void  ZONEDATA_ResetEventFlag(void *ev, int flag);
 u16  *ZONEDATA_GetEventWorkAddress(void *ev, u32 id);
@@ -110,7 +112,6 @@ int   ov012_EVENTDATA_SYSTEM_IsSpecialExitConnect(void *connect);
 void  ov012_EVENTDATA_SYSTEM_SetConnectExitLocationIdOnly(void *connect, void *loc, int offset);
 void  ov012_EVENTDATA_SYSTEM_GetConnectExitGridPos(void *connect, int offset, s32 *pos);
 int   ov012_EVENTDATA_SYSTEM_ConnectExitDirToDir(void *connect);
-void *ov035_EVENT_MAPCHANGE_CreateWarpEventToLocation(void *gs, void *fm, u32 unused, const void *loc, u16 dir);
 void *ov035_EVENT_MAPCHANGE_CreateWarpEventPlain(void *gs, void *fm, u16 zone, const s32 *pos, u16 dir);
 int   ov036_FIELDMAP_IsReady(void *fm);
 u16   ov036_FIELDMAP_GetHeapId(void *fm);
@@ -171,6 +172,7 @@ static void warp(const char *s)
 {
     void *fm = quiet_field(), *gs = game_system(), *ev;
     unsigned zone, exit = 0, dir = 1;
+    static const s32 none[3];
     float x, y, z;
     Location loc;
 
@@ -188,7 +190,10 @@ static void warp(const char *s)
     } else if (sscanf(s, "%u %u", &zone, &exit) >= 1) {
         memset(&loc, 0, sizeof loc);
         ZONEDATA_SetExitLocationIdOnly(&loc, (u16)zone, (u16)exit, 0);
-        ev = ov035_EVENT_MAPCHANGE_CreateWarpEventToLocation(gs, fm, 0, &loc, (u16)ZONEDATA_DirToExitDir(dir));
+        /* The script's map change with a fade, its destination
+         * (MapChangeWork + 0x10) an exit instead of a place. */
+        ev = ov035_EVENT_MAPCHANGE_CreateWarpEventPlain(gs, fm, (u16)zone, none, (u16)dir);
+        *(Location *)((u8 *)GAME_EVENT_GetWork(ev) + 0x10) = loc;
     } else {
         printf("live: warp: not a place: %s\n", s);
         return;
@@ -251,6 +256,9 @@ static void party(const char *s)
             (void)POKE_TOOL_ChangeForm(mon, form);
             POKE_TOOL_CalcParam(mon);
         }
+        /* The player's own, so that they obey (poke_tool_param.h). */
+        POKE_TOOL_SetPartyValue(mon, 0x8E, (u32)(size_t)MYSTATUS_GetName(GAME_DATA_GetMyStatus(gd)));
+        POKE_TOOL_SetPartyValue(mon, 0x9A, MYSTATUS_GetSex(GAME_DATA_GetMyStatus(gd)));
         (void)POKEPARTY_Add(members, mon);
         (void)GFL_HEAP_Free(mon);
         s += *s == ',';
