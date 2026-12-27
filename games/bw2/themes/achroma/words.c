@@ -3,6 +3,7 @@
  * the theme's two grounds.
  */
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "achroma.h"
@@ -216,13 +217,23 @@ u32 ac_on_light(u32 rgb)
     return hi > 0xE0 ? AC_INK : hi > 0x90 ? 0x484850u : 0x686868u;
 }
 
+/* A line of the plain size stands on whole dots, a larger one on pixels. */
+static float at(const EidosUiCtx *c, float v, int thirds)
+{
+    return thirds == 3 ? floorf(v) : ac_floor(c, v);
+}
+
 float ac_text(EidosUiCtx *c, float x, float y, const char *utf8, u32 rgb, int light, int font, int thirds)
 {
+    x = at(c, x, thirds);
+    y = at(c, y, thirds);
     return fx_text(c, x, y, utf8, light ? ac_on_light(rgb) : rgb, light ? 0xB8B8B0 : (s32)AC_BLACK, font, thirds);
 }
 
 float ac_ink(EidosUiCtx *c, const AcPaper *p, float x, float y, const char *utf8, int font, int thirds)
 {
+    x = at(c, x, thirds);
+    y = at(c, y, thirds);
     return fx_text(c, x, y, utf8, p->ink, (s32)p->ink_shadow, font, thirds);
 }
 
@@ -235,6 +246,33 @@ void ac_title(EidosUiCtx *c, float x, float mid, const char *utf8, u32 rgb, int 
     } else {
         ac_text(c, x, mid - 7.0f * fx_dot(c, 4), utf8, rgb, light, UI_FONT_LARGE, 4);
     }
+}
+
+typedef struct Wrapped {
+    EidosUiCtx *c;
+    float x, y;
+    int step, n, max, light, thirds;
+    u32 rgb;
+} Wrapped;
+
+static void wrapped_line(void *user, const char *line, int len)
+{
+    Wrapped *w = (Wrapped *)user;
+    char t[256];
+
+    if (w->n < w->max) {
+        snprintf(t, sizeof t, "%.*s", len, line);
+        ac_text(w->c, w->x, w->y + (float)(w->n * w->step), t, w->rgb, w->light, UI_FONT_LARGE, w->thirds);
+    }
+    w->n++;
+}
+
+int ac_text_wrapped(EidosUiCtx *c, float x, float y, float wide, int step, int max, const char *utf8, u32 rgb, int light, int thirds)
+{
+    Wrapped w = { c, x, y, step, 0, max, light, thirds, rgb };
+
+    (void)ui_wrap(utf8, (int)(wide / fx_dot(c, thirds)), UI_FONT_LARGE, wrapped_line, &w);
+    return w.n < max ? w.n : max;
 }
 
 int ac_text_drop(const char *utf8)

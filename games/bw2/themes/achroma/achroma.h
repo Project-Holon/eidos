@@ -39,6 +39,7 @@ typedef struct AcPaper {
 /* What every page has, and the X menu's. */
 extern const AcPaper ac_paper;
 extern const AcPaper ac_paper_menu[2];
+extern const AcPaper ac_paper_save[2];
 
 /* ---- pieces.c ---- */
 
@@ -108,6 +109,8 @@ u32   ac_on_light(u32 rgb);
 /* A line on the black side (light: White 2's, which is light) and on paper; returns its right end. */
 float ac_text(EidosUiCtx *c, float x, float y, const char *utf8, u32 rgb, int light, int font, int thirds);
 float ac_ink(EidosUiCtx *c, const AcPaper *p, float x, float y, const char *utf8, int font, int thirds);
+/* The same over several lines, `step` dots apart, at most `max`; returns how many. */
+int   ac_text_wrapped(EidosUiCtx *c, float x, float y, float wide, int step, int max, const char *utf8, u32 rgb, int light, int thirds);
 /* How much lower a line in the large font stands in a bar: 1 for one with an accented capital and no tail, else 0. */
 int   ac_text_drop(const char *utf8);
 
@@ -116,11 +119,41 @@ int   ac_text_drop(const char *utf8);
 #define AC_BAR_H(large) ((large) ? 25 : 21)             /* the top bar with its lines */
 #define AC_FOOT_H(large) ((large) ? 30 : 20)            /* the key hints' bar */
 void ac_field_bar(EidosUiCtx *c, UiFieldBar *m);
+/* A page's: its title in `word`, the lines in `rgb`. */
+void ac_page_top(EidosUiCtx *c, const UiPageIn *in, const UiPageTop *t, u32 rgb, u32 word);
 /* A key's cap (the keyboard's or the pad's own picture) 12 dots high; its width, drawn when c is set.
  * narrow: the top bar's, a dot narrower. */
 int  ac_key(EidosUiCtx *c, int x, int y, const char *key, int light, int narrow);
 /* accent 0: white; light: the strip is light */
 void ac_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent, int light);
+
+/* ---- sheets.c: what the pages share ---- */
+
+/* The full black side: everything left of a leaning edge that is at x on the canvas's foot row. */
+void  ac_black_side(EidosUiCtx *c, float x, int foot, int light);
+/* A card from the sheet's edge to the canvas's right end, its middle on `my`; returns where it begins. */
+float ac_line_card(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const UiPageIn *in, float my, float h, float tab, int chosen,
+                   u32 rgb, UiSpot *spot);
+/* A small triangle: how 0 up, 1 down, 2 left, 3 right. */
+void  ac_arrow(EidosUiCtx *c, float x, float y, float r, int how, u32 rgb);
+/* A sheet whose pages are folder tabs on its upper edge (s->y is the edge under the tabs). */
+#define AC_TAB_RISE 18
+void  ac_tabs(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const UiPageIn *in, int n, const char *const *name, int cur);
+void  ac_tab_spots(const AcSheet *s, const UiPageIn *in, int n, const char *const *name, UiSpot *spot);
+/* What is said, on the black strip that stands on the foot bar: `lines` lines from row ac_say_top on. */
+float ac_say_top(const UiPageIn *in, int lines);
+void  ac_say_strip(EidosUiCtx *c, const UiPageIn *in, float top);
+#define AC_SAY_LINE 20
+/* The answers as a sheet that stands on row `foot`. */
+void  ac_answers(EidosUiCtx *c, const UiPageIn *in, UiAnswers *a, float foot);
+/* Black 2's blue, White 2's red. */
+#define AC_ACCENT(look) ((look) == AC_LOOK_WHITE2 ? 0xD82020u : 0x28A0F8u)
+
+/* ---- talk.c, save.c, options.c ---- */
+void ac_field_talk(EidosUiCtx *c, UiFieldTalk *m);
+void ac_field_list(EidosUiCtx *c, UiFieldList *m);
+void ac_save(EidosUiCtx *c, UiSavePage *m);
+void ac_options(EidosUiCtx *c, UiOptionsPage *m);
 
 /* ---- menu.c ---- */
 

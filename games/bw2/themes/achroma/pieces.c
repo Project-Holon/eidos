@@ -333,6 +333,207 @@ void ac_mesh_row(EidosUiCtx *c, int x0, int x1, int y, int rule, const int turn[
     }
 }
 
+void ac_black_side(EidosUiCtx *c, float x, int foot, int light)
+{
+    const int sub = fx_sub(c);
+    const AcSheet s = { .light = light, .edge = 0xF8F8F8u };
+    u32 cell, line, col[3][2];
+    int x0, y0, x1, y1, px, y, band;
+
+    if (!fx_bounds_px(c, &x0, &y0, &x1, &y1)) {
+        return;
+    }
+    for (band = 0; band < 3; band++) {
+        ground_colours(&s, NULL, 2 - band, &cell, &line);
+        col[band][0] = cell;
+        col[band][1] = line;
+    }
+    for (y = y0; y < y1; y++) {
+        const float edge = (x + ((float)foot - ((float)y + 0.5f) / (float)sub) * AC_LEAN) * (float)sub;
+        const float across1 = AC_ACROSS / (float)sub;
+        const int near = (int)(edge - 11.0f * (float)sub), end = (int)(edge + 6.0f * (float)sub);
+        /* the bands, from the far one on: a pixel belongs to the one its middle is in */
+        const int turn[2] = { (int)floorf(edge - 130.0f / across1 - 0.5f) + 1, (int)floorf(edge - 56.0f / across1 - 0.5f) + 1 };
+
+        ac_mesh_row(c, x0, near < x1 ? near : x1, y, mod(dot_of(y, sub), 3) == 0, turn, (const u32 (*)[2])col);
+        for (px = near < x0 ? x0 : near; px < end && px < x1; px++) {
+            const float in = (edge - (float)px - 0.5f) * across1;
+            const float cover = in * 3.0f + 0.5f;
+
+            if (in < -0.17f) {
+                const float a = (in + 4.0f) * 3.0f;
+
+                fx_run_px(c, px, px + 1, y, SHADOW, a <= 0.0f ? 0 : a >= 1.0f ? 97 : (int)(97.0f * a));
+                continue;
+            }
+            if (in > 6.7f) {
+                fx_run_px(c, px, px + 1, y, col[2][mod(dot_of(px, sub), 3) == 0 || mod(dot_of(y, sub), 3) == 0], 255);
+            } else {
+                fx_run_px(c, px, px + 1, y, ac_mix(edge_line(&s, NULL, in - 0.11f), edge_line(&s, NULL, in + 0.11f), 0.5f),
+                          cover >= 1.0f ? 255 : (int)(cover * 255.0f + 0.5f));
+            }
+        }
+    }
+}
+
+/* ---- folder tabs ---- */
+
+#define TABS 9
+#define TABS_END 2              /* the last one ends this far from the canvas's right end */
+
+typedef struct TabRow {
+    float edge0;                /* the sheet's edge on the row under the tabs */
+    float at[TABS + 1];         /* where each begins, from the edge */
+    int n;
+} TabRow;
+
+/* How far a place is inside tab i: its left side leans, its right one falls back. */
+static float in_tab(const TabRow *t, int i, float l, float x, float under)
+{
+    return fminf(fminf(l - t->at[i] * AC_ACROSS, under + (float)AC_TAB_RISE), (t->edge0 + t->at[i + 1] - 2.0f - x + under) * 0.7071f);
+}
+
+static void tab_pixel(EidosUiCtx *c, const SheetRow *r, const TabRow *t, int x, int cur, int open)
+{
+    const float l = across(r, x), at = ((float)x + 0.5f) / (float)r->sub;
+    const int light = r->s->light;
+    float k = open ? fminf(l, r->under) : -99.0f, cover;
+    u32 col;
+    int i;
+
+    if (l < -4.0f) {
+        return;
+    }
+    for (i = 0; i < t->n; i++) {
+        if ((i == cur) == open) {
+            k = fmaxf(k, in_tab(t, i, l, at, r->under));
+        }
+    }
+    if (k < -3.0f) {
+        return;
+    }
+    if (k < -0.17f) {
+        fx_run_px(c, x, x + 1, r->y, SHADOW, 77);
+        return;
+    }
+    cover = k * 3.0f + 0.5f;
+    if (open) {
+        col = k > 6.7f ? ground_at(r, x, k > 7.0f ? l : k)
+                       : ac_mix(edge_line(r->s, r->p, k - 0.11f), edge_line(r->s, r->p, k + 0.11f), 0.5f);
+    } else if (k < 3.0f) {
+        col = k < 1.0f ? AC_BLACK : k < 2.0f ? (light ? 0xF0F0E8u : 0x909090u) : light ? 0xA0A098u : AC_BLACK;
+    } else {
+        const int mesh = mod(dot_of(x, r->sub), 3) == 0 || mod(dot_of(r->y, r->sub), 3) == 0;
+
+        col = light ? (mesh ? 0xB8B8B0u : 0xC4C4BCu) : mesh ? 0x404040u : 0x303030u;
+    }
+    fx_run_px(c, x, x + 1, r->y, col, cover >= 1.0f ? 255 : (int)(cover * 255.0f + 0.5f));
+}
+
+/* The closed tabs' line of names: the middle of what the letters take goes to the middle of the face. */
+static int tab_names_y(int n, const char *const *name)
+{
+    int i, top = 2, end = 13;
+    const u8 *p;
+
+    for (i = 0; i < n; i++) {
+        for (p = (const u8 *)name[i]; *p != 0; p++) {
+            if (*p == 0xC3u && p[1] >= 0x80u && p[1] <= 0x9Du && p[1] != 0x87u) {
+                top = 0;
+            }
+            if (strchr("gjpqyQ,;", *p) != NULL || (*p == 0xC3u && (p[1] == 0x87u || p[1] == 0xA7u))) {
+                end = 15;
+            }
+        }
+    }
+    return (int)floorf(11.0f - (float)(top + end) / 2.0f);
+}
+
+static void tab_places(const AcSheet *s, const UiPageIn *in, int n, const char *const *name, TabRow *t)
+{
+    float sum = 0.0f;
+    int i;
+
+    memset(t, 0, sizeof *t);
+    t->n = n > TABS ? TABS : n;
+    t->edge0 = ac_edge(s, s->y);
+    for (i = 0; i < t->n; i++) {
+        sum += (float)ui_text_w(name[i], UI_FONT_LARGE);
+    }
+    /* every tab as wide as its word, all of them together to the canvas's right end */
+    for (i = 0; i < t->n; i++) {
+        t->at[i + 1] = t->at[i] + (float)ui_text_w(name[i], UI_FONT_LARGE) + ((float)(in->w - TABS_END) - t->edge0 - sum) / (float)t->n;
+    }
+}
+
+void ac_tab_spots(const AcSheet *s, const UiPageIn *in, int n, const char *const *name, UiSpot *spot)
+{
+    TabRow t;
+    int i;
+
+    tab_places(s, in, n, name, &t);
+    for (i = 0; i < t.n; i++) {
+        spot[i].r.x = (int)(t.edge0 + t.at[i] + (float)AC_TAB_RISE * AC_LEAN);
+        spot[i].r.y = (int)s->y - AC_TAB_RISE;
+        spot[i].r.w = (int)(t.at[i + 1] - t.at[i] - (float)AC_TAB_RISE - (float)AC_TAB_RISE * AC_LEAN);
+        spot[i].r.h = AC_TAB_RISE;
+        spot[i].lean_l = AC_LEAN;
+        spot[i].lean_r = -1.0f;
+        spot[i].turn = 0;
+    }
+}
+
+void ac_tabs(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const UiPageIn *in, int n, const char *const *name, int cur)
+{
+    const int sub = fx_sub(c), top = (int)s->y - AC_TAB_RISE;
+    AcSheet body = *s;
+    EidosUiRect saved;
+    TabRow t;
+    SheetRow r;
+    int left, up, w, h, x, y, i, open;
+
+    if (!fx_bounds_px(c, &left, &up, &w, &h)) {
+        return;
+    }
+    tab_places(s, in, n, name, &t);
+    memset(&r, 0, sizeof r);
+    r.s = s;
+    r.p = paper;
+    r.sub = sub;
+    r.ox = (int)s->x;
+    r.oy = s->foot - 360;
+    for (open = 0; open < 2; open++) {
+        const int from = (top - 3) * sub, end = ((int)s->y + (open ? 8 : 4)) * sub;
+
+        for (y = from < up ? up : from; y < end && y < h; y++) {
+            const float row = ((float)y + 0.5f) / (float)sub;
+
+            r.y = y;
+            r.edge = ac_edge(s, row);
+            r.under = row - s->y;
+            x = (int)((r.edge - 6.0f) * (float)sub);
+            for (x = x < left ? left : x; x < w; x++) {
+                tab_pixel(c, &r, &t, x, cur, open);
+            }
+        }
+    }
+    ui_push(c, 0, 0, &saved);
+    ui_clip(c, 0, (int)s->y + 8, in->w, in->h);
+    body.tab = 0.0f;
+    ac_sheet(c, &body, paper);
+    ui_pop(c, 0, 0, &saved);
+    for (i = 0; i < t.n; i++) {
+        const float mid = t.edge0 + (t.at[i] + t.at[i + 1] + 10.0f * AC_LEAN) / 2.0f - 5.6f - (i != cur ? 1.8f : 0.0f);
+        const float a = mid - (float)ui_text_w(name[i], UI_FONT_LARGE) / 2.0f;
+
+        if (i == cur) {
+            ac_ink(c, paper, a, (float)(top + 6), name[i], UI_FONT_LARGE, 3);
+        } else {
+            ac_text(c, a, (float)(top + tab_names_y(n, name)), name[i], s->light ? 0xF0F0F0u : 0xB0B0B0u, s->light, UI_FONT_LARGE, 3);
+        }
+    }
+}
+
 /* ---- shapes ---- */
 
 static int inside(const FxPoint *p, int n, float x, float y)

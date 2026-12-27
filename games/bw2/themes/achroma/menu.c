@@ -210,7 +210,7 @@ static void draw_entry(EidosUiCtx *c, const UiFieldMenu *m, UiFieldMenuEntry *e,
     if (icon != NULL) {
         entry_icon(c, icon, x0 - (foot - mid) * AC_LEAN, mid + 1.0f, foot);
     }
-    ac_text(c, ac_floor(c, x0 + 50.0f), ac_floor(c, mid - (thirds == 4 ? 7.0f : 5.0f)), e->label, AC_WHITE, light && !chosen, UI_FONT_LARGE, thirds);
+    ac_text(c, x0 + 50.0f, mid - (thirds == 4 ? 7.0f : 5.0f), e->label, AC_WHITE, light && !chosen, UI_FONT_LARGE, thirds);
     e->spot.r.x = (int)(x0 + (float)ROW_H / 2.0f * AC_LEAN);
     e->spot.r.y = (int)y - RISE;
     e->spot.r.w = (int)(x1 - x0);
