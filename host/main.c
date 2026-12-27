@@ -722,6 +722,9 @@ static char **mobile_args(int *argc)
      * that size drops to 12-24 fps on the title's 3D scenes; a 720-row cap
      * measured 33-58 fps (handheld). env.txt can still override it. */
     setenv("EIDOS_3D_ROWS", "720", 1);
+    /* The sun's shadows take the field to 7 fps on the console's GPU, and the
+     * game's own keep it at 30: they are the default (engine/platform/settings.c). */
+    setenv("EIDOS_LIGHT_SHADOWS", "1", 1);
 #endif
     snprintf(file, sizeof file, "%senv.txt", pref);
     if ((f = fopen(file, "r")) != NULL) {

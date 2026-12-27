@@ -141,7 +141,8 @@ enum {
     EIDOS_OPT_SHADOWS,              /* the shadows outdoors: 0 soft (the
                                        default) and 1 sharp, cast by the sun
                                        and the moon, 2 the game's own painted
-                                       ones (sdk/field_sun.c)              */
+                                       ones (sdk/field_sun.c), the default
+                                       with EIDOS_LIGHT_SHADOWS (the Switch) */
     EIDOS_OPT_SHADOW_INTENSITY,     /* how dark the soft and the sharp ones
                                        are, in the field and in a battle:
                                        0 light (the default), 1 dark       */

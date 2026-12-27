@@ -627,3 +627,18 @@ What was wrong, each found by test:
   `main`, the code after it went on in the Switch's OpenGL (seen in an
   emulator): the sides of the wide view got the backdrop colour added to the
   3D.  It has one exit now, and the desktop's pictures did not change.
+
+### The Switch, the sun's shadows (2026-12-27)
+
+A console in handheld mode (SDL2 opens a 1920x1080 window there too), the same save outdoors, standing still, the 3D capped at 720 rows, `--profile 60`:
+
+| Shadows | Pictures a second | A step | Present |
+|---|---|---|---|
+| Soft (the default elsewhere) | 6.6 | 75 ms | 46 ms |
+| Sharp | 6.8 | 73 ms | 44 ms |
+| Original | 30 | 16 to 19 ms | 5 to 7 ms |
+
+The game's own work (4 ms) and the 3D geometry (2.6 ms) are the same in the three: the time is the GPU's, for the sun's
+map and its look-ups at each pixel. With 192 rows instead of 720, Soft still showed only 10 to 14 pictures a second. So
+`host/main.c` sets `EIDOS_LIGHT_SHADOWS`, which makes Original the default here, under a key of its own in the settings
+file (`outdoor_shadows`). Soft and Sharp stay in the settings.
