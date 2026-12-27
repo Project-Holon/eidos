@@ -16,7 +16,9 @@
  * Before a call the game folds the function's first 37 words into one and
  * goes on only when that is 0x9F75A8D6, the value of every entry of the
  * library.  So the functions here begin with 37 words that fold to the same
- * value: two jumps over them, and words that are never run.
+ * value: two jumps over them, and words that are never run
+ * (cartridge_check.h).  Overlay 165's function is in ov/ov165_sealed_init.c,
+ * where that overlay's own code finds it, and it asks here.
  *
  * EIDOS_BW2_CARTRIDGE_CHECK=changed gives the other answer, for the test
  * that shows the game's reaction.  docs/bw2.md, "The cartridge check".
@@ -25,6 +27,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "cartridge_check.h"
 
 typedef unsigned int u32;
 typedef void *(*Answer)(void *arg0, void *arg1);
@@ -67,53 +71,27 @@ __attribute__((used)) void *bw2_check_overlay165(Answer done, void *arg0, void *
     return done != NULL ? done(arg0, arg1) : NULL;
 }
 
-#if defined(__i386__) && defined(__GNUC__)
-/*
- * The 37 words.  Word n is turned right by 37 - n bits and all are folded
- * with exclusive or.
- *   word 0      jmp +126, to word 32
- *   word 1      cancels word 0 (word 0 turned right by one bit)
- *   word 32     jmp +18, behind word 36
- *   word 36     the rest of the sum
- */
-#define FOLDED_WORDS(target)                             \
-    __asm__(".long 0x00007EEB, 0x80003F75\n\t"           \
-            ".fill 30, 4, 0\n\t"                         \
-            ".long 0x000012EB, 0, 0, 0\n\t"              \
-            ".long 0x8EEB5083\n\t"                       \
-            "jmp _" #target)
-#define ENTRY __attribute__((naked, aligned(16)))
-
 void *SEALED_CHECK_RunFirst(void *arg0, void *arg1);
 void *SEALED_CHECK_RunSecond(void *arg0, void *arg1);
 void *SEALED_CHECK_RunThird(void *arg0, void *arg1);
 void *SEALED_CHECK_RunFourth(void *arg0, void *arg1);
-void *DSPROT_CallRunChecks(Answer done, void *arg0, void *arg1);
 
-ENTRY void *SEALED_CHECK_RunFirst(void *arg0, void *arg1)
+FOLDED_ENTRY void *SEALED_CHECK_RunFirst(void *arg0, void *arg1)
 {
     FOLDED_WORDS(bw2_check_overlay337);
 }
 
-ENTRY void *SEALED_CHECK_RunSecond(void *arg0, void *arg1)
+FOLDED_ENTRY void *SEALED_CHECK_RunSecond(void *arg0, void *arg1)
 {
     FOLDED_WORDS(bw2_check_overlay337);
 }
 
-ENTRY void *SEALED_CHECK_RunThird(void *arg0, void *arg1)
+FOLDED_ENTRY void *SEALED_CHECK_RunThird(void *arg0, void *arg1)
 {
     FOLDED_WORDS(bw2_check_overlay337);
 }
 
-ENTRY void *SEALED_CHECK_RunFourth(void *arg0, void *arg1)
+FOLDED_ENTRY void *SEALED_CHECK_RunFourth(void *arg0, void *arg1)
 {
     FOLDED_WORDS(bw2_check_overlay337);
 }
-
-ENTRY void *DSPROT_CallRunChecks(Answer done, void *arg0, void *arg1)
-{
-    FOLDED_WORDS(bw2_check_overlay165);
-}
-#else
-#error "the entry words of this processor are not written yet"
-#endif

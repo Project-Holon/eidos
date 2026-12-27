@@ -6,6 +6,7 @@
  *
  *     press KEYS N        hold (A, UP, L+R) for N frames, then 2 frames of rest
  *     mash KEYS N         press every 20 frames for N frames
+ *     talk N              A every 20 frames until no event runs, N at most
  *     touch X Y N         the stylus on the lower screen for N frames
  *     wait N              N frames
  *     shot NAME           a picture, NAME.bmp in the --shot-dir
@@ -37,6 +38,7 @@ static int g_walking;
 static char g_line[256], g_shot[80];
 static size_t g_used;
 static unsigned g_left, g_mash;     /* frames of the step in hand */
+static unsigned g_quiet;            /* talk: frames without an event, plus one */
 static u32 g_mash_keys;
 
 int bw2_live_open(const char *path, const char *out_dir)
@@ -101,6 +103,10 @@ static int start_step(void)
     } else if (sscanf(g_line, "mash %79s %u", a, &n) == 2) {
         g_mash_keys = keys_of(a);
         g_mash = g_left = n;
+    } else if (sscanf(g_line, "talk %u", &n) == 1) {
+        g_mash_keys = BW_KEY_A;
+        g_mash = g_left = n;
+        g_quiet = 1;
     } else if (sscanf(g_line, "touch %u %u %u", &x, &y, &n) == 3) {
         (void)bw_input_script_touch(now, (int)x, (int)y, n);
         g_left = n + 2u;
@@ -129,6 +135,7 @@ int bw2_live_step(void (*idle)(void))
     }
     while (g_left == 0) {
         g_mash = 0;
+        g_quiet = 0;
         if (!read_line()) {
             idle();
             nap();
@@ -138,7 +145,13 @@ int bw2_live_step(void (*idle)(void))
             return 1;
         }
     }
-    if (g_mash != 0 && (g_mash - g_left) % 20u == 0u) {
+    if (g_quiet != 0) {
+        g_quiet = bw2_live_busy() ? 1 : g_quiet + 1;
+        if (g_quiet > 30 && g_left > 2) {
+            g_left = 2;
+        }
+    }
+    if (g_mash != 0 && g_quiet < 2 && (g_mash - g_left) % 20u == 0u) {
         (void)bw_input_script_press(bw_input_frame_number(), g_mash_keys, 4);
     }
     g_left--;
