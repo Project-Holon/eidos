@@ -16,6 +16,8 @@
  *     exits                       prints the zone's exits
  *     party SPECIES[.FORM]:LEVEL,...    the party becomes these
  *     moves MEMBER M,M,M,M        a member's moves
+ *     dex FIRST LAST              these species count as caught (the Pokedex
+ *                                 lists cannot be opened with none seen)
  *     item ID COUNT
  *     flag ID [0]                 sets (resets) an event flag
  *     work ID VALUE               an event work word
@@ -83,6 +85,9 @@ u32   ZONEDATA_DirToExitDir(u32 dir);
 void  ZONEDATA_SetEventFlag(void *ev, int flag);
 void  ZONEDATA_ResetEventFlag(void *ev, int flag);
 u16  *ZONEDATA_GetEventWorkAddress(void *ev, u32 id);
+void *GAME_DATA_GetSaveControl(const void *gd);
+void *ZUKAN_SAVE_GetBlock(void *save);
+void  ZUKAN_SAVE_RegisterCaught(void *dex, void *mon);
 void  POKEPARTY_Init(void *party);
 u32   POKEPARTY_Add(void *party, const void *mon);
 int   POKEPARTY_GetCount(const void *party);
@@ -253,6 +258,23 @@ static void party(const char *s)
     printf("live: party: %d members\n", POKEPARTY_GetCount(members));
 }
 
+static void dex(const char *s)
+{
+    void *gd, *mon;
+    unsigned a = 0, b = 0;
+
+    if (quiet_field() == NULL || sscanf(s, "%u %u", &a, &b) != 2 || a == 0 || b > 649) {
+        refuse("dex");
+        return;
+    }
+    gd = GAMESYSTEM_GetGameData(game_system());
+    for (; a <= b; a++) {
+        mon = POKE_TOOL_Create((u16)a, 5, 0, 4);
+        ZUKAN_SAVE_RegisterCaught(ZUKAN_SAVE_GetBlock(GAME_DATA_GetSaveControl(gd)), mon);
+        (void)GFL_HEAP_Free(mon);
+    }
+}
+
 static void moves(const char *s)
 {
     unsigned member, m[4] = { 0, 0, 0, 0 }, i;
@@ -370,6 +392,8 @@ int bw2_debug_line(const char *line)
         exits();
     } else if (strcmp(word, "party") == 0) {
         party(s);
+    } else if (strcmp(word, "dex") == 0) {
+        dex(s);
     } else if (strcmp(word, "moves") == 0) {
         moves(s);
     } else if (strcmp(word, "battle") == 0) {
