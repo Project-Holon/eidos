@@ -7,7 +7,6 @@
 
 extern u32   ZONEDATA_GetPlaceNameId(u32 id) WEAK;
 extern void  GF_STANDARD_GetCachedTime(u32 *time) WEAK;
-#define P_STATUS     0x9Du
 
 int field_now(FieldNow *f)
 {
@@ -516,14 +515,169 @@ static int encounter_effect(void)
     return fm != NULL && ov021_FIELDMAP_GetDrawMode != NULL && ov021_FIELDMAP_GetDrawMode(fm) == 2;
 }
 
-void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+/* The button unfolds the Tracker's sheet, and folds it again. */
+static void tracker_button(void)
+{
+    g_show_tracker = !g_show_tracker;
+    if (g_show_tracker) {
+        g_field_show_cgear = 0;
+        ui_tracker_open();
+        eidos_ui_sound(0x54C);
+    } else {
+        eidos_ui_sound(0x551);
+    }
+}
+
+/* What the bar tells: the place, the time, the links. */
+typedef struct BarNow {
+    char place[64];
+    int hour, minute, second;
+    int comm, last_cmd;             /* the C-Gear's radio is on, its last command */
+} BarNow;
+
+static void bar_read(const FieldNow *f, const EidosUiFrame *in, BarNow *b)
+{
+    const u32 zone = rd16(f->fm, 0xD8);
+    u32 t3[3] = { 0, 0, 0 };
+    int have_time = 0;
+
+    memset(b, 0, sizeof *b);
+    if (ZONEDATA_GetPlaceNameId != NULL) {
+        msg_text(0x59, ZONEDATA_GetPlaceNameId(zone), b->place, (int)sizeof(b->place));
+        if (getenv("EIDOS_UI_FIELD_DEBUG") != NULL && (in->frame % 100) == 0) {
+            fprintf(stderr, "eidos: ui field: zone %u place id %u '%s'\n", zone,
+                    ZONEDATA_GetPlaceNameId(zone), b->place);
+        }
+    }
+    if (GF_STANDARD_GetCachedTime != NULL) {
+        GF_STANDARD_GetCachedTime(t3);
+        have_time = t3[0] < 24 && t3[1] < 60;
+    }
+    if (!have_time) {
+        time_t tt = time(NULL);
+        struct tm tmb;
+        struct tm *tmv = bw_localtime((long long)tt, &tmb) == 0 ? &tmb : NULL;
+
+        if (tmv != NULL) {
+            t3[0] = (u32)tmv->tm_hour;
+            t3[1] = (u32)tmv->tm_min;
+            t3[2] = (u32)tmv->tm_sec;
+        }
+    }
+    b->hour = (int)(t3[0] % 100u);
+    b->minute = (int)(t3[1] % 100u);
+    b->second = (int)t3[2];
+    g_field_cgear_panel = f->mode == 0 ? (void *)f->panel : NULL;
+    if (f->panel != NULL && (f->mode == 0 || f->mode == 8)) {
+        b->comm = f->panel[0x45A] != 0;
+        b->last_cmd = (int)rd32(f->panel, 0x218);
+    }
+}
+
+/* The bar's name is `place` from now on: another one than before fades in. */
+static void bar_name(const char *place)
+{
+    if (strcmp(place, g_bar_name) != 0) {
+        if (g_bar_name[0] != '\0') {
+            snprintf(g_bar_prev, sizeof g_bar_prev, "%s", g_bar_name);
+            g_bar_fade = 0;
+        }
+        snprintf(g_bar_name, sizeof g_bar_name, "%s", place);
+    }
+}
+
+/* The bar a theme draws (theme_pages.h).  Its spots are the last frame's
+ * until it is drawn again: the pointer's light comes from them. */
+static UiFieldBar g_bar_page;
+static char g_bar_clock[8];
+
+static int page_bar_h(void)
+{
+    return g_bar_page.height > 0 ? g_bar_page.height : ui_top_bar_h();
+}
+
+const UiFieldBar *field_bar_page(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f, int slide, FieldBarHits *hit)
+{
+    UiFieldBar *m = &g_bar_page;
+    static const char *const lamps[UI_BAR_LAMPS] = { "IR", "ONLINE", "WIRELESS" };
+    static u32 since, last;
+    EidosUiRect whole = { 0, 0, 0, 0 };
+    UiSpot was[UI_BAR_BUTTONS];
+    BarNow now;
+    int i;
+
+    bar_read(f, in, &now);
+    bar_name(now.place);
+    if (in->frame - last > 2u) {
+        since = in->frame;
+    }
+    last = in->frame;
+    snprintf(g_bar_clock, sizeof g_bar_clock, "%02d:%02d", now.hour, now.minute);
+    ui_page_in(c, in, &m->in);
+    m->in.age = in->frame - since;
+    m->in.closing = UI_NEVER;
+    m->away = slide * 256 / (page_bar_h() + 1);
+    m->bare = g_field_bar_bare;
+    m->place = g_bar_name;
+    m->place_before = g_bar_prev;
+    m->place_mix = (int)(g_bar_fade * 256u / (NAME_OUT + NAME_IN));
+    if (g_bar_fade < NAME_OUT + NAME_IN) {
+        g_bar_fade++;
+    }
+    m->clock = g_bar_clock;
+    m->colon = (now.second & 1) == 0;
+    for (i = 0; i < UI_BAR_BUTTONS; i++) {
+        UiFieldBarButton *b = &m->button[i];
+
+        was[i] = b->spot;
+        memset(b, 0, sizeof *b);
+        b->key = "";
+        b->shown = !g_field_bar_bare;
+        b->lit = b->shown && (ui_spot_hit(&was[i]) & EIDOS_UI_HOVER) != 0;
+    }
+    m->button[UI_BAR_GEAR].label = ui_tr("C-GEAR");
+    m->button[UI_BAR_GEAR].shown = !g_field_bar_bare && (f->mode == 0 || f->mode == 8);     /* this save has a C-Gear */
+    m->button[UI_BAR_GEAR].lit |= g_field_show_cgear != 0;
+    m->button[UI_BAR_ITEM].label = ui_tr("Item");
+    m->button[UI_BAR_ITEM].key = "Y";
+    /* with the Dowsing Machine on, X puts it away and no menu opens */
+    m->button[UI_BAR_MENU].label = ui_tr(f->mode == 6 ? "Close" : "Menu");
+    m->button[UI_BAR_MENU].key = "X";
+    m->button[UI_BAR_TRACKER].label = ui_tr("Tracker");
+    m->button[UI_BAR_TRACKER].shown = !g_field_bar_bare && ui_tracker_available();
+    m->button[UI_BAR_TRACKER].lit |= g_show_tracker != 0;
+    for (i = 0; i < UI_BAR_LAMPS; i++) {
+        m->lamp[i].name = ui_tr(lamps[i]);
+    }
+    m->lamp[UI_LAMP_WIRELESS].on = now.comm;
+    m->lamp[UI_LAMP_ONLINE].on = now.comm && now.last_cmd == 5;
+    m->lamp[UI_LAMP_INFRARED].on = now.comm && now.last_cmd == 1;
+    m->battery = 3;
+    ui_theme_pages()->field_bar(c, m);
+
+    memset(hit, 0, sizeof *hit);
+    whole.w = m->in.w;
+    whole.h = m->height;
+    hit->bar = slide == 0 && !g_field_bar_bare ? eidos_ui_hit(whole) : 0;
+    for (i = 0; i < UI_BAR_BUTTONS && hit->bar != 0; i++) {
+        hit->button[i] = m->button[i].shown && !m->button[i].off ? ui_spot_hit(&m->button[i].spot) : 0;
+    }
+    for (i = 0; i < UI_BAR_BUTTONS; i++) {
+        if (hit->button[i] != 0) {
+            hit->bar = 0;               /* a click on a button is not one on the bar */
+        }
+    }
+    return m;
+}
+
+static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     FieldNow f;
     int cw = c->canvas->w, ch = c->canvas->h;
-    const int bh = ui_top_bar_h();
+    const int paged = UI_THEME_PAGE(field_bar), bh = paged ? page_bar_h() : ui_top_bar_h();
     char place[64], clock[8], s_m[4];
-    u32 zone = 0, t3[3] = { 0, 0, 0 };
-    int have_time = 0, comm = 0, last_cmd = 0;
+    BarNow now;
+    int comm, last_cmd;
     EidosUiRect bar;
     int st_bar, x, open_menu = 0, use_item = 0, st, choosing;
     int wide = cw >= 400, tab_w, tab_l, tab_r, tracker_w = 0;
@@ -704,37 +858,35 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         return;
     }
 
-    /* The place and the time, from the game. */
-    zone = rd16(f.fm, 0xD8);
-    place[0] = '\0';
-    if (ZONEDATA_GetPlaceNameId != NULL) {
-        msg_text(0x59, ZONEDATA_GetPlaceNameId(zone), place, (int)sizeof(place));
-        if (getenv("EIDOS_UI_FIELD_DEBUG") != NULL && (in->frame % 100) == 0) {
-            fprintf(stderr, "eidos: ui field: zone %u place id %u '%s'\n", zone,
-                    ZONEDATA_GetPlaceNameId(zone), place);
-        }
-    }
-    if (GF_STANDARD_GetCachedTime != NULL) {
-        GF_STANDARD_GetCachedTime(t3);
-        have_time = t3[0] < 24 && t3[1] < 60;
-    }
-    if (!have_time) {
-        time_t tt = time(NULL);
-        struct tm tmb;
-        struct tm *tmv = bw_localtime((long long)tt, &tmb) == 0 ? &tmb : NULL;
+    bar_read(&f, in, &now);
+    snprintf(place, sizeof place, "%s", now.place);
+    snprintf(clock, sizeof(clock), "%02d", now.hour);
+    snprintf(s_m, sizeof(s_m), "%02d", now.minute);
+    comm = now.comm;
+    last_cmd = now.last_cmd;
+    if (paged) {
+        /* the theme draws the bar: what was pressed on it */
+        FieldBarHits hit;
+        const UiFieldBar *m = field_bar_page(c, in, &f, g_bar_slide, &hit);
 
-        if (tmv != NULL) {
-            t3[0] = (u32)tmv->tm_hour;
-            t3[1] = (u32)tmv->tm_min;
-            t3[2] = (u32)tmv->tm_sec;
+        g_field_item_btn_x = m->button[UI_BAR_ITEM].spot.r.x;
+        g_field_item_btn_bh = bh;
+        g_field_cgear_btn_x = m->button[UI_BAR_GEAR].spot.r.x;
+        st_bar = hit.bar;
+        if (g_field_bar_bare) {
+            g_field_show_cgear = 0;
+            g_show_tracker = 0;
         }
-    }
-    snprintf(clock, sizeof(clock), "%02u", t3[0] % 100u);
-    snprintf(s_m, sizeof(s_m), "%02u", t3[1] % 100u);
-    g_field_cgear_panel = f.mode == 0 ? (void *)f.panel : NULL;
-    if (f.panel != NULL && (f.mode == 0 || f.mode == 8)) {
-        comm = f.panel[0x45A] != 0;
-        last_cmd = (int)rd32(f.panel, 0x218);
+        open_menu = (hit.button[UI_BAR_MENU] & EIDOS_UI_CLICK) != 0;
+        use_item = (hit.button[UI_BAR_ITEM] & EIDOS_UI_CLICK) != 0;
+        if (hit.button[UI_BAR_TRACKER] & EIDOS_UI_CLICK) {
+            tracker_button();
+        }
+        if (hit.button[UI_BAR_GEAR] & EIDOS_UI_CLICK) {
+            g_field_show_cgear = !g_field_show_cgear;
+            g_show_tracker = 0;             /* one sheet at a time */
+        }
+        goto drawn;
     }
 
     /* The bar. */
@@ -785,15 +937,7 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         x = tab_r + 6 + small_button_w("Menu", "X") + tracker_w;
         tst = field_small_button(c, &x, 0, "Tracker", bh, NULL);
         if (tst & EIDOS_UI_CLICK) {
-            /* the button unfolds the sheet, and folds it again */
-            g_show_tracker = !g_show_tracker;
-            if (g_show_tracker) {
-                g_field_show_cgear = 0;
-                ui_tracker_open();
-                eidos_ui_sound(0x54C);
-            } else {
-                eidos_ui_sound(0x551);
-            }
+            tracker_button();
         }
         if (tst & EIDOS_UI_HOVER) {
             st_bar = 0;
@@ -874,13 +1018,7 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         for (i = 0; i < 4; i++) {
             ui_fill(c, 5 + c->safe_l + i, 4 + i, 1, 9 - 2 * i, UI_CYAN, 255);
         }
-        if (strcmp(place, g_bar_name) != 0) {
-            if (g_bar_name[0] != '\0') {
-                snprintf(g_bar_prev, sizeof g_bar_prev, "%s", g_bar_name);
-                g_bar_fade = 0;
-            }
-            snprintf(g_bar_name, sizeof g_bar_name, "%s", place);
-        }
+        bar_name(place);
         if (x - 2 > px) {
             const char *shown = place;
             int a = 255;
@@ -916,11 +1054,12 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
         ui_text(c, h_x, cy, clock, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
         ui_text(c, m_x, cy, s_m,   UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
-        if ((t3[2] & 1u) == 0) {
+        if ((now.second & 1) == 0) {
             ui_text(c, colon_x, cy, ":", UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
         }
     }
     ui_pop(c, 0, -g_bar_slide, &saved_clip);
+drawn:
     if (g_bar_slide > 0) {
         return;                             /* no clicks while it moves     */
     }
@@ -956,6 +1095,12 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (use_item) {
         eidos_ui_press(BW_KEY_Y, 10);
     }
+}
+
+void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    field_draw(c, view, in);
+    field_menu_tail(c, in);
 }
 
 static void field_reset(void)

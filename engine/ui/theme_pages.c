@@ -1,0 +1,160 @@
+/*
+ * engine/ui/theme_pages.c -- what the recipes of the pages a theme draws
+ * whole share (theme_pages.h).
+ */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "core/core.h"
+#include "input.h"
+#include "padglyph.h"
+#include "settings.h"
+#include "theme.h"
+#include "theme_pages.h"
+
+/* The version of the game that runs, for a game that has two looks
+ * (games/bw2): 0 or 1. */
+extern int eidos_ui_game_look(void) __attribute__((weak));
+
+int ui_theme_look(void)
+{
+    const char *e = ui_getenv("EIDOS_UI_THEME_LOOK");       /* for checks: 1 the first look, 2 the second */
+
+    if (e != NULL && (e[0] == '1' || e[0] == '2')) {
+        return e[0] - '1';
+    }
+    return eidos_ui_game_look != NULL && eidos_ui_game_look() != 0;
+}
+
+const UiThemePages *ui_theme_pages(void)
+{
+    const UiThemeOps *t = ui_theme_active();
+
+    return t != NULL && t->fine && g_ui_canvas.w >= 640 && g_ui_canvas.h >= 360 ? t->pages : NULL;
+}
+
+int ui_theme_page_missing(const char *name)
+{
+    /* (the theme and the page's word by address: both are constants) */
+    static struct { const void *theme, *name; } said[64];
+    static int n;
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (said[i].theme == (const void *)ui_theme_active() && said[i].name == (const void *)name) {
+            return 0;
+        }
+    }
+    if (n < (int)(sizeof said / sizeof said[0])) {
+        said[n].theme = ui_theme_active();
+        said[n].name = name;
+        n++;
+        fprintf(stderr, "eidos: theme %s: page %s not drawn yet, plain arrangement\n", ui_theme_active()->id, name);
+    }
+    return 0;
+}
+
+/* How far a spot's sides have gone to the left on the row dy below its top. */
+static float spot_shift(const UiSpot *s, float lean, float dy)
+{
+    if (s->turn > 0 && dy > (float)s->turn) {
+        dy = 2.0f * (float)s->turn - dy;
+    }
+    return lean * dy;
+}
+
+EidosUiRect ui_spot_box(const UiSpot *s)
+{
+    const float h = (float)s->r.h, t = s->turn > 0 && s->turn < s->r.h ? (float)s->turn : h;
+    const float l0 = 0.0f, l1 = -spot_shift(s, s->lean_l, t), l2 = -spot_shift(s, s->lean_l, h);
+    const float r1 = -spot_shift(s, s->lean_r, t), r2 = -spot_shift(s, s->lean_r, h);
+    const float l = fminf(l0, fminf(l1, l2)), r = fmaxf(0.0f, fmaxf(r1, r2));
+    EidosUiRect b = s->r;
+
+    b.x += (int)floorf(l);
+    b.w = (int)ceilf((float)s->r.w + r - floorf(l));
+    return b;
+}
+
+int ui_spot_hit(const UiSpot *s)
+{
+    int x, y, st;
+
+    if (s->r.w <= 0 || s->r.h <= 0) {
+        return 0;
+    }
+    st = eidos_ui_hit(ui_spot_box(s));
+    if (st != 0 && (s->lean_l != 0.0f || s->lean_r != 0.0f) && eidos_ui_mouse_pos(&x, &y)) {
+        const float dy = (float)(y - s->r.y) + 0.5f, mx = (float)x + 0.5f;
+
+        if (mx < (float)s->r.x - spot_shift(s, s->lean_l, dy) || mx >= (float)(s->r.x + s->r.w) - spot_shift(s, s->lean_r, dy)) {
+            return 0;
+        }
+    }
+    return st;
+}
+
+void ui_page_in(const EidosUiCtx *c, const struct EidosUiFrame *f, UiPageIn *in)
+{
+    const char *a = ui_key_label("A");
+
+    in->w = c->canvas->w;
+    in->h = c->canvas->h;
+    in->safe_l = c->safe_l;
+    in->safe_t = c->safe_t;
+    in->safe_r = c->safe_r;
+    in->safe_b = c->safe_b;
+    in->look = ui_theme_look();
+    in->device = a[0] == UI_PAD_TOKEN ? UI_DEV_PAD : eidos_ui_touchpad_available() ? UI_DEV_TOUCH : UI_DEV_KEYS;
+    in->pad_family = ui_pad_family();
+    in->large_bars = eidos_settings_get(EIDOS_OPT_TOUCH_BARS) != 0;
+    in->pad_button = eidos_ui_touchpad_available() ? 1 + eidos_ui_touchpad_on() : 0;
+#ifdef EIDOS_PS4
+    in->fps = eidos_settings_get(EIDOS_OPT_FPS) != 0 ? eidos_ps4_fps() : UI_NO_VALUE;
+#else
+    in->fps = UI_NO_VALUE;
+#endif
+    in->frame = f->frame;
+}
+
+int ui_page_hints_tapped(const UiPageHints *h)
+{
+    int i;
+
+    if ((ui_spot_hit(&h->pad_spot) & EIDOS_UI_CLICK) != 0) {
+        eidos_ui_touchpad_set(!eidos_ui_touchpad_on());
+    }
+    if (h->right_button && (ui_spot_hit(&h->right_spot) & EIDOS_UI_CLICK) != 0) {
+        return UI_HINT_RIGHT;
+    }
+    for (i = 0; i < h->n; i++) {
+        if (!h->hint[i].off && (ui_spot_hit(&h->hint[i].spot) & EIDOS_UI_CLICK) != 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int ui_page_hints_input(const UiPageHints *h)
+{
+    static const struct { const char *name; u32 key; } keys[] = {
+        { "A", BW_KEY_A }, { "B", BW_KEY_B }, { "X", BW_KEY_X }, { "Y", BW_KEY_Y }, { "START", BW_KEY_START },
+        { "SELECT", BW_KEY_SELECT }, { "L", BW_KEY_L }, { "R", BW_KEY_R },
+    };
+    const int i = ui_page_hints_tapped(h);
+    size_t k;
+
+    for (k = 0; i >= 0 && k < sizeof keys / sizeof keys[0]; k++) {
+        if (strcmp(h->hint[i].key, keys[k].name) == 0) {
+            eidos_ui_hint_press(keys[k].key);
+        }
+    }
+    return i;
+}
+
+void ui_page_own_motion(void)
+{
+    g_ui_fade_left = 0;
+}

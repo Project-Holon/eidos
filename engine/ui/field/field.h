@@ -52,6 +52,7 @@
 #include "../ui.h"
 #include "../kit.h"
 #include "../theme.h"
+#include "../theme_pages.h"
 #include "plat_thread.h"
 #include "port.h"
 #include "dsmem.h"
@@ -76,6 +77,8 @@ static inline void title_restart(void *arg)
 
 #define P_SPECIES    0x05u
 
+#define P_ITEM       0x06u
+
 #define P_IS_EGG     0x4Cu
 
 #define P_GENDER     0x6Eu
@@ -83,6 +86,8 @@ static inline void title_restart(void *arg)
 #define P_FORM       0x6Fu
 
 #define P_NICKNAME   0x74u
+
+#define P_STATUS     0x9Du
 
 #define P_LEVEL      0x9Eu
 
@@ -220,10 +225,19 @@ void field_world_place(const EidosUiCtx *c, float *s, float *ox, float *oy);
 void field_weather(EidosUiCtx *c, const FieldNow *f);
 int field_text(EidosUiCtx *c, const FieldNow *f);
 void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
+/* The top bar as a theme's page (theme_pages.h's field_bar): drawn, `slide`
+ * rows out of sight, and what the pointer did on it. */
+typedef struct FieldBarHits {
+    int button[UI_BAR_BUTTONS];         /* eidos_ui_hit's answer for each */
+    int bar;                            /* ... and for the bar beside them */
+} FieldBarHits;
+const UiFieldBar *field_bar_page(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f, int slide, FieldBarHits *hit);
 
 /* menu.c */
 extern u32 g_field_menu_last_frame;
 extern const EidosUiRecipe field_recipe_menu;
+/* The theme's X menu on its way out, over the field. */
+void field_menu_tail(EidosUiCtx *c, const EidosUiFrame *in);
 
 /* cards.c */
 extern int g_field_item_card_drawn;
