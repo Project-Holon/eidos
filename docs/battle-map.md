@@ -53,6 +53,7 @@ file says which maps it is for:
 | File | What it mends |
 |---|---|
 | `coast.c` | the sea in empty cells and out to the horizon, cliffs under the open edge of a far coast |
+| `sea_bed.c` | the sea's bed where it ends under a shore: it stands up to the water, so no sky shows through |
 | `sunk_ground.c` | ground drawn lower than people walk on it |
 | `shore_lip.c` | foam strips of a beach that float |
 | `cliff_foot.c` | a ragged see-through foot of a rock wall |
