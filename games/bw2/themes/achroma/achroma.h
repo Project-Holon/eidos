@@ -1,0 +1,134 @@
+/*
+ * games/bw2/themes/achroma/achroma.h -- Achroma: black for what is said,
+ * paper for what can be done, and one lean for every edge.
+ *
+ * Places are dots (one DS pixel).  An edge that stands at x on one row
+ * stands AC_LEAN further right on the row above.  No piece knows the
+ * window's shape: a page hands the places in.
+ */
+#ifndef BW2_THEME_ACHROMA_H
+#define BW2_THEME_ACHROMA_H
+
+#include "fine.h"
+#include "theme_pages.h"
+
+#define AC_LEAN 0.36f           /* dots to the left for each row down */
+#define AC_ACROSS 0.9409f       /* a step along a row, measured across an edge */
+
+#define AC_WHITE  0xF8F8F8u
+#define AC_INK    0x202020u
+#define AC_BLACK  0x101010u
+#define AC_ORANGE 0xF88020u     /* the pages' colours: Pokemon, */
+#define AC_RED    0xF83848u     /* Pokedex, */
+#define AC_BLUE   0x28A8F8u     /* Bag, */
+#define AC_GOLD   0xF0C020u     /* Trainer card, */
+#define AC_VIOLET 0xD048F0u     /* save, */
+#define AC_GREEN  0x30C860u     /* options */
+
+/* The version looks (UiPageIn.look). */
+enum { AC_LOOK_BLACK2, AC_LOOK_WHITE2 };
+
+/* The paper's colours; each of the two looks has its own on some pages. */
+typedef struct AcPaper {
+    u32 cell[3], line[3];       /* the ground: near the edge, further in, far in */
+    u32 rim;                    /* the thin line inside the coloured edge */
+    u32 ink, ink_shadow;
+    u32 card[8];                /* a card at rest: four lines inwards, its two halves twice */
+} AcPaper;
+
+/* What every page has, and the X menu's. */
+extern const AcPaper ac_paper;
+extern const AcPaper ac_paper_menu[2];
+
+/* ---- pieces.c ---- */
+
+/* A sheet: everything right of a leaning edge and below a level one. */
+typedef struct AcSheet {
+    float x;                    /* the edge on the canvas's foot row */
+    float y;                    /* its top */
+    float tab;                  /* > 0: a folder's tab this wide stands on its top at the left */
+    float wide;                 /* > 0: it ends again after this many dots, with the same lean */
+    float down;                 /* still this far below its place */
+    int   foot;                 /* the row the lean is counted from (the canvas's height) */
+    int   paper;                /* 1 paper, 0 the black side */
+    int   light;                /* the black side is light */
+    u32   edge;                 /* the coloured line */
+    u32   inner;                /* the black side's inner line, 0: grey */
+} AcSheet;
+
+/* How a card is painted. */
+enum { AC_REST, AC_CHOSEN, AC_FAINTED, AC_EMPTY, AC_PARTY, AC_PARTY_CHOSEN };
+
+typedef struct AcCard {
+    float x0, x1;               /* its ends on its middle row */
+    float y, h;
+    float tab;                  /* the folder's tab, 0: none */
+    float cap;                  /* the coloured end's width */
+    u32   cap_rgb;              /* 0: none */
+    int   paint;                /* AC_REST .. */
+    int   upright0, upright1;   /* an end that does not lean */
+    int   light;                /* the light variant */
+    int   flash;                /* 0 to 255: the key that was just pressed */
+} AcCard;
+
+/* The edge's column on a row. */
+float ac_edge(const AcSheet *s, float row);
+void ac_sheet(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper);
+/* A filled shape of straight sides on whole dots, clockwise; its upper half in `top`, its lower in `low`. */
+void ac_shape(EidosUiCtx *c, const FxPoint *p, int n, u32 top, u32 low, int alpha, int carbon);
+void ac_card(EidosUiCtx *c, const AcCard *k, const AcPaper *paper);
+/* A strip h high whose two sides lean; x0 and x1 are its ends on the row under it, `in` dots smaller all round. */
+void ac_strip(EidosUiCtx *c, float x0, float x1, float y, float h, float in, u32 top, u32 low);
+/* The bars' small dark card with a coloured end (rgb 0: none). */
+void ac_small_card(EidosUiCtx *c, float x, float w, float y, float h, u32 rgb, u32 face);
+/* A row of the black side's mesh, in pixels: `cell` with a line every third dot, both changing at the two
+ * columns of `turn`. */
+void ac_mesh_row(EidosUiCtx *c, int x0, int x1, int y, int rule, const int turn[2], const u32 col[3][2]);
+/* A box of whole dots. */
+void ac_box(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb);
+/* A place on the pixel at its left (above it). */
+float ac_floor(const EidosUiCtx *c, float v);
+/* `b` over `a`, t of 1. */
+u32  ac_mix(u32 a, u32 b, float t);
+/* A coloured end's upper and lower half. */
+#define AC_CAP_TOP(rgb) ac_mix((rgb), 0xFFFFFFu, 0.15f)
+#define AC_CAP_LOW(rgb) ac_mix((rgb), 0u, 0.28f)
+
+/* ---- words.c: letters ---- */
+
+/* 1: every letter of it is there in the wide ones (else the page writes it in the game's font). */
+int   ac_word_known(const char *utf8);
+float ac_word_w(const EidosUiCtx *c, const char *utf8, int attack, int thirds);
+/* The wide letters, their middle on row `mid`; `attack`: the attack command's own, taller ones. */
+void  ac_word(EidosUiCtx *c, float x, float mid, const char *utf8, u32 full, u32 half, int attack, int thirds);
+/* A page's title in its colour: wide letters, or the game's where one is missing. */
+void  ac_title(EidosUiCtx *c, float x, float mid, const char *utf8, u32 rgb, int light);
+/* A colour that is made for the black side, as it reads on the light one. */
+u32   ac_on_light(u32 rgb);
+/* A line on the black side (light: White 2's, which is light) and on paper; returns its right end. */
+float ac_text(EidosUiCtx *c, float x, float y, const char *utf8, u32 rgb, int light, int font, int thirds);
+float ac_ink(EidosUiCtx *c, const AcPaper *p, float x, float y, const char *utf8, int font, int thirds);
+/* How much lower a line in the large font stands in a bar: 1 for one with an accented capital and no tail, else 0. */
+int   ac_text_drop(const char *utf8);
+
+/* ---- bars.c ---- */
+
+#define AC_BAR_H(large) ((large) ? 25 : 21)             /* the top bar with its lines */
+#define AC_FOOT_H(large) ((large) ? 30 : 20)            /* the key hints' bar */
+void ac_field_bar(EidosUiCtx *c, UiFieldBar *m);
+/* A key's cap (the keyboard's or the pad's own picture) 12 dots high; its width, drawn when c is set.
+ * narrow: the top bar's, a dot narrower. */
+int  ac_key(EidosUiCtx *c, int x, int y, const char *key, int light, int narrow);
+/* accent 0: white; light: the strip is light */
+void ac_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent, int light);
+
+/* ---- menu.c ---- */
+
+/* A Pokemon on its card, between x0 and x1 on the card's middle row. */
+void ac_mon_card(EidosUiCtx *c, const UiPageMon *m, float x0, float x1, float y, float h, int upright0, int light);
+void ac_field_menu(EidosUiCtx *c, UiFieldMenu *m);
+
+/* ---- the game's small pictures, by name (../pictures.tsv); NULL: not there ---- */
+const UiImage *ac_picture(const char *name);
+
+#endif /* BW2_THEME_ACHROMA_H */
