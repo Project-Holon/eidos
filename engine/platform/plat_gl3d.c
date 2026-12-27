@@ -4367,6 +4367,12 @@ static void sunk_effects_draw(EidosGl *g, const G3dBackdrop *b, int w, int h, in
     g->glBindVertexArray(0);
 }
 
+#else
+/* Nothing on the Vita: its sprites are drawn as before (docs/sunk-sprites.md). */
+static void sunk_effects_draw(EidosGl *g, const G3dBackdrop *b, int w, int h, int under)
+{
+    (void)g, (void)b, (void)w, (void)h, (void)under;
+}
 #endif
 
 static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
