@@ -95,6 +95,7 @@ typedef struct UiFieldBar {
     const char *place, *place_before;   /* the place's name, and the one it comes from */
     int place_mix;              /* 0 to 256: how far the name has changed (256: it is `place`) */
     const char *clock;          /* "20:45"                                     */
+    int colon;                  /* its colon shows in this second (it blinks)  */
     UiFieldBarButton button[UI_BAR_BUTTONS];
     struct { const char *name; int on; } lamp[UI_BAR_LAMPS];
     int battery;                /* 0 to 3 of its cells                         */
@@ -108,7 +109,7 @@ typedef struct UiPageMon {
     int species, form, gender, shiny;   /* gender 0 male, 1 female, 2 none     */
     int egg;                    /* no level, HP, gender then                   */
     int level, hp, maxhp;
-    int status;                 /* kit.h's status badge, UI_NO_VALUE: none     */
+    int status;                 /* 0 poisoned, 1 paralysed, 2 burned, 3 asleep, 4 frozen, 5 fainted, UI_NO_VALUE: none */
     int held;                   /* 0 nothing, 1 an item, 2 a letter            */
     const UiImage *icon;        /* two pictures, the first at rest             */
     const UiImage *icon2;
@@ -144,7 +145,125 @@ typedef struct UiFieldMenu {
     UiPageHints hints;
     int by_place;               /* out: 1 when the entries stand as on the DS (two columns, three rows):
                                    the arrows are the game's own then.  0: the arrows go to the nearest entry */
+    UiSpot panel;               /* out: the page's own ground: a click there closes nothing, one beside it closes
+                                   the menu.  w 0: only the things on it are kept from that */
 } UiFieldMenu;
+
+/* ---- the top bar of a page ---- */
+
+typedef struct UiPageTop {
+    const char *title;          /* "SAVE"                                      */
+    const char *clock;
+    int colon;                  /* as UiFieldBar's                             */
+    const char *right;          /* what stands at its right end                */
+} UiPageTop;
+
+/* ---- answers to choose from ---- */
+
+#define UI_ANSWERS_MAX 12
+typedef struct UiAnswers {
+    int n;                      /* rows in view, 0: there are none             */
+    int first, total;           /* the first of them in the whole list, and how long that is */
+    int cur;                    /* the chosen one of the rows in view, or -1   */
+    u32 cur_age, press_age;     /* as UiFieldMenu's                            */
+    const char *label[UI_ANSWERS_MAX];
+    const UiImage *icon[UI_ANSWERS_MAX];    /* the registered items'; else NULL */
+    const char *longest;        /* the longest words of the whole list: the sheet keeps its width while it scrolls */
+    UiSpot spot[UI_ANSWERS_MAX];            /* out */
+    UiSpot up, down;            /* out: the arrows of a longer list            */
+    UiSpot panel;               /* out: the sheet                              */
+} UiAnswers;
+
+/* ---- what is said in the field ---- */
+
+enum { UI_SAID_PERSON, UI_SAID_PLAIN, UI_SAID_SYSTEM };     /* who: a person, a sign or the story, the machine or eidos */
+
+typedef struct UiSaid {
+    const void *text;           /* the game's window as it prints it now: fx_letters draws it */
+    int lines;                  /* the window's lines of 16 rows               */
+    int kind;                   /* UI_SAID_*                                   */
+    int more;                   /* it waits for a key                          */
+    int who_x, who_y;           /* where the speaker stands, in dots; who_x UI_NO_VALUE: nobody in sight */
+} UiSaid;
+
+#define UI_SAID_MAX 4
+typedef struct UiFieldTalk {
+    UiPageIn in;
+    int bar;                    /* the rows the top bar takes now              */
+    int n;                      /* windows with words in them, the newest last */
+    UiSaid said[UI_SAID_MAX];
+    const void *money;          /* the shop's window with the money (its picture), or NULL */
+    UiAnswers ask;
+    UiPageHints hints;
+    int top;                    /* out: the first row it covers at the foot    */
+} UiFieldTalk;
+
+/* The registered items: a list under the top bar's button. */
+typedef struct UiFieldList {
+    UiPageIn in;
+    const char *title;          /* "REGISTERED"                                */
+    UiSpot from;                /* the button it hangs from                    */
+    int bar;                    /* as UiFieldTalk's                            */
+    UiAnswers list;
+    UiPageHints hints;
+} UiFieldList;
+
+/* ---- save ---- */
+
+enum { UI_SAVE_ASK, UI_SAVE_BUSY, UI_SAVE_DONE, UI_SAVE_FAILED };
+
+typedef struct UiSavePage {
+    UiPageIn in;
+    UiPageTop top;
+    int step;                   /* UI_SAVE_*                                   */
+    const char *message;        /* the question, "Saving...", what came of it: one or more lines ('\n' between) */
+    const char *place, *date;
+    int n_mon;
+    UiPageMon mon[6];           /* the party: only the pictures are asked for  */
+    int n_fact;
+    struct { const char *name, *value; } fact[3];       /* the badges, the Pokedex (not before there is one), the time */
+    const char *last_saved;     /* "Last saved: ...", "": never                */
+    UiAnswers ask;              /* n 0 while there is nothing to answer        */
+    int done;                   /* how far the bar is, 0 to 1000               */
+    UiPageHints hints;
+    UiSpot panel;               /* out: a click beside it (and beside the bars) is "back" while it asks */
+} UiSavePage;
+
+/* ---- options ---- */
+
+#define UI_OPTION_ROWS   12
+#define UI_OPTION_VALUES 12
+#define UI_OPTION_TABS   8
+
+typedef struct UiOptionRow {
+    const char *label;
+    int n;                      /* its values, side by side; 1: a stepper, the one value it has now */
+    const char *value[UI_OPTION_VALUES];
+    int cur;                    /* the value that is set                       */
+    int hover;                  /* the value under the pointer, or -1          */
+    UiSpot spot;                /* out: the row                                */
+    UiSpot value_spot[UI_OPTION_VALUES];    /* out                             */
+    UiSpot less, more;          /* out: a stepper's arrows                     */
+} UiOptionRow;
+
+typedef struct UiOptionsPage {
+    UiPageIn in;
+    UiPageTop top;
+    int n_tab, tab;             /* the tabs, the one that is open              */
+    const char *tab_label[UI_OPTION_TABS];
+    UiSpot tab_spot[UI_OPTION_TABS];        /* out                             */
+    int n_row;
+    int cur;                    /* the chosen row; n_row: "Confirm", n_row + 1: "Quit" */
+    u32 cur_age;
+    UiOptionRow row[UI_OPTION_ROWS];
+    const char *help_title, *help;          /* of the chosen row               */
+    const char *confirm, *quit;
+    UiSpot confirm_spot, quit_spot;         /* out                             */
+    const char *question;       /* "": none.  Else it lies over the page, with */
+    UiAnswers ask;              /* ... its answers (n 0: a message, a key ends it) */
+    UiPageHints hints;
+    UiSpot panel;               /* out: as UiSavePage's                        */
+} UiOptionsPage;
 
 /* ---- the table ---- */
 
@@ -153,6 +272,10 @@ struct UiThemePages {
     void (*hints)(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent);
     void (*field_bar)(EidosUiCtx *c, UiFieldBar *m);
     void (*field_menu)(EidosUiCtx *c, UiFieldMenu *m);
+    void (*field_talk)(EidosUiCtx *c, UiFieldTalk *m);
+    void (*field_list)(EidosUiCtx *c, UiFieldList *m);
+    void (*save)(EidosUiCtx *c, UiSavePage *m);
+    void (*options)(EidosUiCtx *c, UiOptionsPage *m);
 };
 typedef struct UiThemePages UiThemePages;
 
@@ -167,11 +290,19 @@ int ui_theme_page_missing(const char *name);
 /* The pointer on a spot: EIDOS_UI_HOVER, EIDOS_UI_CLICK, as eidos_ui_hit,
  * against the leaning sides. */
 int ui_spot_hit(const UiSpot *s);
+/* The smallest box round a spot. */
+EidosUiRect ui_spot_box(const UiSpot *s);
 /* Fills the part every page is given; age and closing stay the recipe's. */
 void ui_page_in(const EidosUiCtx *c, const struct EidosUiFrame *f, UiPageIn *in);
-/* The hint pressed or tapped this frame does what its key does; returns the
- * number of a tapped hint or -1. */
-int ui_page_hints_input(UiPageHints *h);
+/* The number of the hint tapped this frame, or -1; UI_HINT_RIGHT the button
+ * at the bar's right end.  The controller's button does its work here. */
+#define UI_HINT_RIGHT (-2)
+int ui_page_hints_tapped(const UiPageHints *h);
+/* The same, and the tapped hint does what its key does. */
+int ui_page_hints_input(const UiPageHints *h);
+/* The theme draws the way from page to page itself: the frame's crossfade is
+ * not laid over this frame. */
+void ui_page_own_motion(void);
 
 #ifdef __cplusplus
 }

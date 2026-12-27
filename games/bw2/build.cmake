@@ -217,8 +217,10 @@ set(_bw2_settings
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_popup.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_tracker.c)
 
 file(GLOB _bw2_set_sources CONFIGURE_DEPENDS ${_bw2}/ui/sets/*/*.c)
+# the game's own interface styles
+file(GLOB _bw2_themes CONFIGURE_DEPENDS ${_bw2}/themes/*.c ${_bw2}/themes/*/*.c)
 set(_bw2_window
-    ${_bw2_set_sources}
+    ${_bw2_set_sources} ${_bw2_themes}
     ${_bw2}/window.c ${_bw2}/window_off.c ${_bw2}/nomods.c ${_bw2}/norate.c
     ${_bw2_ui_sources} ${_bw2}/ui/recipes.c ${_bw2}/ui/cgear.c ${_bw2}/ui/unbound.c
     ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
@@ -381,7 +383,10 @@ add_executable(eidos_bw2 ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_b
 target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)
 # (as in CMakeLists.txt: the interface's sounds play on the game's own thread,
 # and the game's text streams go through the instant text setting)
+# The game's interface styles are asked for by weak names, which bring no file
+# out of a library.
 target_link_options(eidos_bw2 PRIVATE
+    "-Wl,-u,_eidos_ui_game_themes"
     "-Wl,--wrap=PM_VOICE_StopFinished"
     "-Wl,--wrap=PRINTSYS_PrintStream"
     "-Wl,--wrap=PRINTSYS_PrintStreamCallBack"

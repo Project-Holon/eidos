@@ -775,6 +775,11 @@ static u32 next_code(const char **sp)
     return c;
 }
 
+u32 ui_code_next(const char **sp)
+{
+    return next_code(sp);
+}
+
 /* By the colour on the canvas there, under the text's middle, for the theme
  * (a light theme's dark ink on a light fill, light on a dark one). */
 void ui_text_colours_at(const EidosUiCtx *c, int x, int y, u32 *color, s32 *shadow)

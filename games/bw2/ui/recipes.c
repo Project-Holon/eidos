@@ -16,9 +16,15 @@ GROUP(battle);
 GROUP(field);
 GROUP(lower);
 
+/* the menus this game has so far */
+extern const EidosUiRecipe menu_recipe_options, menu_recipe_save;
+static const EidosUiRecipe *const k_menus[] = { &menu_recipe_options, &menu_recipe_save };
+static const u32 k_menu_count = sizeof k_menus / sizeof k_menus[0];
+
 const EidosUiRecipeGroup eidos_ui_groups[] = {
     { ui_recipes_keyboard, &ui_recipes_keyboard_count },
     { ui_recipes_settings, &ui_recipes_settings_count },
+    { k_menus, &k_menu_count },
     { ui_recipes_battle, &ui_recipes_battle_count },
     { ui_recipes_field, &ui_recipes_field_count },
     { ui_recipes_lower, &ui_recipes_lower_count },

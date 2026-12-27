@@ -180,12 +180,16 @@ u32 eidos_ui_data_generation(void)
 }
 
 extern void ui_assets_reset(void) __attribute__((weak));
+extern void fx_forget(void) __attribute__((weak));     /* engine/ui/fine.c */
 
 void eidos_ui_data_changed(void)
 {
     g_data_generation++;
     if (ui_assets_reset != NULL) {
         ui_assets_reset();      /* the fonts, the shared archives, the icons and the figures */
+    }
+    if (fx_forget != NULL) {
+        fx_forget();
     }
 }
 
@@ -324,6 +328,9 @@ static int screen_with_3d(void)
 
 static const EidosUiFrame *g_in;
 
+/* The game's own themes added (games/bw2/themes). */
+extern void eidos_ui_game_themes(void) __attribute__((weak));
+
 /* Set by a recipe's match for this frame: the canvas takes the DS scale. */
 static int g_ds_scale_req, g_ds_scale_rows = 192, g_ds_scale_cols = 256;
 
@@ -399,6 +406,9 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             (void)ui_theme_add(&ui_theme_plasma);
             (void)ui_theme_add(&ui_theme_harmonia);
             (void)ui_theme_add(&ui_theme_debug_outline);
+            if (eidos_ui_game_themes != NULL) {
+                eidos_ui_game_themes();
+            }
             if (ui_getenv("EIDOS_UI_THEME") != NULL) {
                 ui_theme_select(ui_getenv("EIDOS_UI_THEME"));
             }

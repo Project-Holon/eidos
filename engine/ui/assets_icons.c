@@ -780,6 +780,21 @@ int ui_mon_front_form_size(u16 species, u8 form, int gender, int shiny, int *w, 
     return 0;
 }
 
+const UiImage *ui_mon_front_form_stand(u16 species, u8 form, int gender, int shiny, u32 t, int *dx, int *dy, int *w, int *h)
+{
+    FrontSlot *sl = rig_use_form(species, form, gender, shiny);
+    const FrontPic *f;
+
+    if (sl == NULL || slot_measure(sl) != 0 || (f = slot_pic(sl, t)) == NULL) {
+        return NULL;
+    }
+    *w = sl->m_w;
+    *h = sl->m_h;
+    *dx = sl->m_ox - sl->m_x0 - sl->m_w / 2 - f->ox;
+    *dy = sl->m_oy - sl->m_y0 - sl->m_h - f->oy;
+    return &f->im;
+}
+
 /* scale 0: the largest whole one that fits, 2 at most */
 static void mon_front_draw(EidosUiCtx *c, u16 species, u8 form, int gender, int shiny, u32 t, int x, int y, int w, int h, int scale)
 {
@@ -957,6 +972,58 @@ static UiOwned *members_image(const u8 *chr, u32 cs, const u8 *cer, u32 es, cons
     }
     g2d_palette_free(&pal);
     return o;
+}
+
+const UiImage *ui_member_cell(const char *path, u32 chr, u32 pal, u32 bank, u32 cell, u32 row)
+{
+    u32 cs, ps, es;
+    u8 *c = path_member(path, chr, &cs), *p = path_member(path, pal, &ps), *e = path_member(path, bank, &es);
+    UiOwned *o = members_image(c, cs, e, es, p, ps, NULL, 0, 0, cell, row);
+
+    free(c);
+    free(p);
+    free(e);
+    return o != NULL ? &o->im : NULL;
+}
+
+const UiImage *ui_member_tiles(const char *path, u32 chr, u32 pal, u32 row, u32 first, int wide, int high)
+{
+    u32 cs, ps, i;
+    u8 *c = path_member(path, chr, &cs), *p = path_member(path, pal, &ps), *px = NULL;
+    G2dNcgr g;
+    G2dPalette colours;
+
+    memset(&colours, 0, sizeof colours);
+    if (c != NULL && p != NULL && g2d_ncgr_parse(&g, c, cs) == 0) {
+        const u32 need = (first + (u32)wide * (u32)high) * 32u;
+
+        if (g2d_palette_append_nclr(&colours, p, ps) == 0 && g.tile_data_size >= need && colours.count >= row * 16u + 16u) {
+            u16 pal16[16];
+
+            for (i = 0; i < 16u; i++) {
+                pal16[i] = (u16)((colours.colors[row * 16u + i].r >> 3) | ((colours.colors[row * 16u + i].g >> 3) << 5)
+                                 | ((colours.colors[row * 16u + i].b >> 3) << 10));
+            }
+            px = ui_decode_4bpp(g.tile_data + first * 32u, wide, high, pal16, wide * 8, high * 8);
+        }
+        g2d_ncgr_free(&g);
+    }
+    g2d_palette_free(&colours);
+    free(c);
+    free(p);
+    {
+        UiOwned *o = px != NULL ? make_image(px, wide * 8, high * 8) : NULL;
+
+        return o != NULL ? &o->im : NULL;
+    }
+}
+
+void ui_picture_free(const UiImage *im)
+{
+    if (im != NULL) {
+        free((void *)im->rgba);
+        free((void *)im);               /* (UiOwned's first field) */
+    }
 }
 
 /*

@@ -669,6 +669,9 @@ const UiThemeOps *ui_theme_at(int i);
 int ui_theme_add(const UiThemeOps *t);
 /* The theme in use; selecting an unknown id selects the default. */
 const UiThemeOps *ui_theme_active(void);
+/* Its version look: 0 or 1 (UiThemeOps.looks), the player's choice or the
+ * game's own version. */
+int ui_theme_look(void);
 void ui_theme_select(const char *id);
 
 /* A theme's screens by name, for its app_frame: a row names a screen (or,
