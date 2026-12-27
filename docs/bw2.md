@@ -23,6 +23,8 @@ mods, no one-screen interface. Without the option nothing in Black's build chang
 | `games/bw2/port.c` | the port's answers that differ: reset, languages, mods, limits, wireless |
 | `games/bw2/asm.c` | C for functions the tree has only as assembly |
 | `games/bw2/boot.c` | the program: frames, input script, pictures |
+| `games/bw2/cartridge_check.c` | the answer to the game's cartridge check, see below |
+| `games/bw2/live.c`, `live_field.c` | `--live FILE`: a test played step by step, and walking on the map |
 | `games/bw2/window.c` | `--window on`: the platform layer and Black's picture path |
 | `games/bw2/window_off.c` | the answers of the parts the window code asks for and this build has not |
 | `games/bw2/readlog.c` | `--read-log`: which unproven pointer words the game reads |
@@ -34,6 +36,36 @@ joins stops the configure.
 
 The game's own C is used wherever a 32-bit host can run it. Black's stand-ins
 for its heap, arena, scheduler and graphics state are left out.
+
+## The cartridge check
+
+Black 2 asks its protection library whether the cartridge is genuine. The port
+has no cartridge: the game was read from the player's own ROM file before. So
+the library's five entries answer as a genuine cartridge does, all in
+`games/bw2/cartridge_check.c`, as `stubs/ov/ov230_sealed_calls.c` does for
+Black. The game's code that asks is unchanged. The log says it once.
+
+| who asks | what a changed copy gets |
+|---|---|
+| `arm9/gamesystem.c`, start of the game | extra random numbers each frame, once more per Badge |
+| `ov012/event_battle.c`, after a battle | extra random numbers each frame |
+| `ov035/event_mapchange.c`, each map change | 8 KB of memory lost, the game ends after some 10 to 25 maps |
+| `ov165/pokelist.c`, the party screen closes | the game hangs |
+
+Before each call the game also checks the first 37 machine words of the
+library's function. The functions here begin with words that pass it. They are
+written for 32-bit x86, another processor needs its own.
+`EIDOS_BW2_CARTRIDGE_CHECK=changed` gives the other answer, for tests.
+
+## Stand-ins
+
+Parts that give a fixed answer instead of doing the work:
+
+| where | what |
+|---|---|
+| `games/bw2/cartridge_check.c` | the cartridge check, above |
+| `games/bw2/ov/ov165_sealed_init.c`, `ov337_sealed_init.c` | opening the library's encrypted code: nothing to open |
+| `games/bw2/window_off.c` | mods, one-screen mode and online parts of the window code: off |
 
 ## Shared files that look at the game
 

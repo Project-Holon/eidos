@@ -155,7 +155,7 @@ set(_gen ${_boot}/gen)
 file(MAKE_DIRECTORY ${_boot})
 # The port's C whose data names are the game's, and two functions this tree
 # has no body for (the plan takes sdk/asm/ only in the place of an asm body).
-set(_bw2_boot_port ${_bw2}/asm.c ${_bw2_port}/sdk/asm/func_02081E7C.c ${_bw2_port}/sdk/asm/func_020834B8.c)
+set(_bw2_boot_port ${_bw2}/asm.c ${_bw2}/cartridge_check.c ${_bw2_port}/sdk/asm/func_02081E7C.c ${_bw2_port}/sdk/asm/func_020834B8.c)
 
 file(GLOB _seeds RELATIVE ${ALETHEIA_ROOT}
      ${ALETHEIA_ROOT}/src/game/arm9/*.c ${ALETHEIA_ROOT}/src/game/arm9_autoload0_ITCM/*.c)
