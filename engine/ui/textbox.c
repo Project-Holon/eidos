@@ -758,6 +758,12 @@ u32 ui_textbox_field(EidosUiCtx *c, void *fm, float ox, float oy, float s, const
         y = gy;
         if (x + bwid > cw - 4) x = cw - 4 - bwid;
         if (x < 4) x = 4;
+        if (bwid > cw - 8) {
+            /* about as wide as the canvas (the DS's 256 columns fill a 4:3
+             * or a 5:4 window): no room for the margins, and the left one
+             * pushed the box's right end off the window */
+            x = (cw - bwid) / 2;
+        }
         if (y + bw[6] * 8 + 10 > ch - 4) y = ch - 4 - (bw[6] * 8 + 10);
         if (y < 4) y = 4;
         if (bw == info) {

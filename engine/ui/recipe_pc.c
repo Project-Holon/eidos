@@ -1742,10 +1742,23 @@ static void list_geom(const PcLay *l, int *x, int *y, int *w, int *bh, int *cols
 /* The recipe                                                           */
 /* ------------------------------------------------------------------ */
 
+/* The party, the box and the details side by side (pc_layout) need 360
+ * columns; a theme's own frame has a narrower party column and is whole on
+ * 320.  The scale of this page is rounded up (round_scale), which left a
+ * 4:3 or a 5:4 window fewer. */
+static int pc_fits(EidosUiCtx *c)
+{
+    return c->canvas->w >= (ui_theme_active_has_frame() ? 320 : 360);
+}
+
 static int pc_match(void)
 {
     pcbox_view(&g_v);
-    return g_v.active && !g_v.sub;
+    if (!g_v.active || g_v.sub) {
+        return 0;
+    }
+    eidos_ui_want_fit(pc_fits);
+    return 1;
 }
 
 /* One frame of the screen: the pointer, the keys, what is under the pointer. */

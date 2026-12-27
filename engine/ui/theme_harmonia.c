@@ -92,7 +92,7 @@ static void harmonia_battle_layout(UiBattleLayout *l, int what)
 {
     int m = AT_LEAST(SX(12), 8), hb = l->h - l->bar, base = hb - 7, i;
     int ownw = AT_LEAST(SX(220), 190), foew = AT_LEAST(SX(210), 180);
-    int tw = AT_LEAST(SX(150), 132), bx = l->w - m - (2 * tw + TILE_GAP);
+    int tw = AT_LEAST(SX(150), 132), bx = l->w - m - (2 * tw + TILE_GAP), foot;
 
     /* the block in the corner: the commands and the moves in the same four
      * places */
@@ -112,18 +112,24 @@ static void harmonia_battle_layout(UiBattleLayout *l, int what)
     l->msg.w = (what == UI_BATTLE_MESSAGE ? l->w - m : bx - 2 * TILE_GAP) - m;
     l->info_x = l->msg.x + 10;
     l->info_y = l->msg.y + 8;
-    /* your plates above the message, the foe's top right */
+    /* your plates above the message, the foe's top right; without room for
+     * a plate beside the four tiles, above the tiles too, in every phase,
+     * so the plates do not jump when the commands come */
+    foot = l->msg.y - 7;
+    if (m + ownw > bx - TILE_GAP) {
+        foot = l->cmd[0].y - TAB_H - TILE_GAP;
+    }
     for (i = 0; i < l->n_own && i < 3; i++) {
         l->own[i].x = m;
         l->own[i].w = ownw;
         l->own[i].h = OWN_H;
-        l->own[i].y = l->msg.y - 7 - OWN_H - (l->n_own - 1 - i) * (OWN_H + 2);
+        l->own[i].y = foot - OWN_H - (l->n_own - 1 - i) * (OWN_H + 2);
     }
     l->foe_x = l->w - m - foew;
     l->foe_y = m;
     l->foe_w = foew;
     l->foe_step = FOE_H + 2;
-    rx_place_balls(l, m, l->msg.y - 7 - OWN_H, l->foe_x);
+    rx_place_balls(l, m, foot - OWN_H, l->foe_x);
 }
 
 /* ---------------------------------------------------------------- */
