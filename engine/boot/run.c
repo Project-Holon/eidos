@@ -4,6 +4,7 @@
  */
 
 #include "boot.h"
+#include "vita_step.h"
 #include "game_addr.h"
 
 /*
@@ -602,6 +603,7 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
     eidos_map_edges_ahead_reset();  /* (the overworld's blocks built ahead, with this run's mods) */
     commit_main_ram();
 
+    VITA_STEP("game: its own start");
     eidos_frame_init(&g_boot_run.loop, hooks, g_boot_run.top, g_boot_run.bottom);
     eidos_frame_set_current(&g_boot_run.loop);
     bw_os_set_halt_hook(boot_frame, &g_boot_run);
@@ -667,6 +669,7 @@ int boot_run_game(u64 frames, int window, unsigned watchdog)
     g_boot_run.hooks.user = &g_boot_run;
     boot_window(&g_boot_run.hooks, window);
 
+    VITA_STEP("game: its program and memory");
     /* The image is installed before the first reset, which copies it into
      * main RAM, binds the names and relocates the pointers. */
     bw_data_install(&bw_arm9_data, sizeof(void *) > 4 ? BW_DATA_ALLOW_UNRELOCATED : 0);
@@ -681,6 +684,7 @@ int boot_run_game(u64 frames, int window, unsigned watchdog)
     /* The run's start-up: the input, the 3D, the link-time constants, the
      * mods, the frame loop and the game.  A restart does the same again,
      * after the port's own reset (boot_run_restart). */
+    VITA_STEP("game: saves and mods");
     if (boot_run_start(&g_boot_run.hooks, 0) != 0) {
         return 2;
     }

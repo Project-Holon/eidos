@@ -40,7 +40,7 @@ The desktop launcher installs and updates eidos, manages your ROMs, and installs
 Experimental builds are available on the [Releases page](https://github.com/Project-Holon/eidos/releases) for consoles running custom firmware (currently tested in emulators; see `docs/consoles.md`):
 
 - **Nintendo Switch:** Extract `eidos-nintendo-switch.zip` to the root of your SD card, place your `.nds` ROM in `sdmc:/switch/eidos/`, and launch eidos from the Homebrew Menu using title takeover (hold **R** while launching a game) for full memory access.
-- **PlayStation Vita:** Install `eidos-psvita.vpk` with VitaShell and copy your `.nds` ROM to `ux0:data/eidos/`. GPU rendering requires `libshacccg.suprx` in `ur0:data/`.
+- **PlayStation Vita:** Install `eidos-psvita.vpk` with VitaShell and copy your `.nds` ROM to `ux0:data/eidos/`. eidos needs the kernel plugin [kubridge](https://github.com/bythos14/kubridge/releases) 0.3 or later: copy `kubridge.skprx` to `ur0:tai/`, add the line `ur0:tai/kubridge.skprx` under `*KERNEL` in `ur0:tai/config.txt` (or in `ux0:tai/config.txt` if that file exists, since it is read first), and restart the console. GPU rendering also requires `libshacccg.suprx` in `ur0:data/`.
 - **On both:** Touch input works in menus. Import and export saves through the title menu's `SAVES` window using the `import` and `export` folders next to the ROM (`sdmc:/switch/eidos/` or `ux0:data/eidos/`). The in-game Mod Manager installs mods from the mod index (excluding code mods on Vita).
 
 On first launch, eidos verifies the ROM in that directory and extracts the required game data.

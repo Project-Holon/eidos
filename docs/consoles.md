@@ -195,6 +195,48 @@ another library with the same file names).
   C heap is 160 MiB.  The package asks for the extended memory budget
   (`ATTRIBUTE2=12` in param.sfo: about 365 MiB in place of an application's
   256), which the heap beside the GPU's memory and vitaGL's pools needs.
+- **What the player installs.** The kernel plugin `kubridge.skprx`, 0.3
+  or later: in `ur0:tai/`, with the line `ur0:tai/kubridge.skprx` under
+  `*KERNEL` in `ur0:tai/config.txt`, then a restart of the console.
+  taiHEN reads `ux0:tai/config.txt` first and the `ur0:` file only when
+  that one is not there.  The game does not run without the plugin
+  (below, "Calls to DS code addresses" and the two layers).  Versions 0.1
+  and 0.2 have no exception handlers.  Without it, or with one of those,
+  the first call jumps to address 0 and the system ends the program, and
+  no system call tells a program about it beforehand.  So the program
+  writes `ux0:data/eidos/kubridge_check`
+  before that call and deletes it when both handlers have answered.  A
+  start that finds the file does not call: the system's message box says
+  what to install, stderr.txt says the same, the file is deleted and the
+  program ends (`bw_plat_crash_code_resolver`, `sdk/plat_crash.c`, and
+  `boot_vita_kubridge_ok`, `engine/boot/vita.c`).  The first start
+  crashes, the second explains it.  Before the call, stderr.txt says
+  whether the system has a module named kubridge, which of the two
+  config.txt files is there, each line of them that names kubridge with
+  its section, and the size of the file that line names (0.3.1_hotfix has
+  11,630 bytes).  An error code from kubridge gives the
+  message at once.  `libshacccg.suprx` is for the OpenGL presenter only
+  (below).
+- **The start-up log.** Every build writes a line to stderr.txt before each
+  step of the start, from the DS memory to the game's first picture:
+  `eidos: start 1.234: setup window: renderer` (the seconds since the
+  program started).  Each line is on the card before the step begins, so
+  after a crash the last line names the step that did not end
+  (`VITA_STEP`, `sdk/vita_step.h`).
+- **After a crash on a console.** A fault that is not a DS address writes
+  one line to stderr.txt (`eidos: vita: crash: data abort, address ... pc
+  ... lr ... status ... start ...`) and gives the handler back, so the
+  system ends the program and writes its dump to `ux0:data/`
+  (`psp2core-*.psp2dmp`).  Until 0.3.0 the handler only returned, and
+  kubridge ran the same instruction again for ever: a frozen console and
+  no dump.  An invalid instruction and a GPU fault are the system's alone:
+  a dump and no line.  To find the code of an address, take the
+  unstripped `eidos_boot` of the same build:
+  `arm-vita-eabi-addr2line -f -e eidos_boot (pc - start + _start)`, where
+  `_start` is its address in `arm-vita-eabi-nm eidos_boot`.  A dump is
+  read with `vita-parse-core` and the same file.  A dump holds the
+  program's memory: it is private to the player who sent it.  SDL writes
+  its own errors to `ux0:data/SDL_Log.txt`.
 - **Clocks and cores.** At start the program sets the CPU to 444 MHz (an
   application starts at 333), the bus and the GPU to 222 and the GPU's
   crossbar to 166, and says the clocks and the free memory once in

@@ -464,5 +464,6 @@ int boot_launcher_arg(int argc, char **argv, int *i, int apply);
 
 /* vita.c */
 char **boot_vita_args(int *argc);
+int boot_vita_kubridge_ok(void);
 
 #endif /* EIDOS_ENGINE_BOOT_H */

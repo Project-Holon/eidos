@@ -3,6 +3,7 @@
  */
 
 #include "boot.h"
+#include "vita_step.h"
 #include "../access/hooks.h"
 #include "plat_g3d.h"
 #include "../../sdk/field_time.h"
@@ -227,9 +228,22 @@ void boot_present(BootRun *run)
     run->skipped = 0;
     run->ff_shown_ns = eidos_platform_now_ns(run->plat);
     if (run->hi_n != 0u) {
+#if defined(__vita__)
+        static int shown;       /* (the start-up log ends with the game's first picture) */
+
+        if (!shown) {
+            VITA_STEP("game: first picture");
+        }
+#endif
         eidos_platform_present_nn(run->plat, (run->stale & 1u) != 0u ? NULL : run->hi_top,
                                   (int)run->hi_sn[0], (run->stale & 2u) != 0u ? NULL : run->hi_bottom,
                                   (int)run->hi_sn[1]);
+#if defined(__vita__)
+        if (!shown) {
+            shown = 1;
+            VITA_STEP("game: first picture shown");
+        }
+#endif
     }
 }
 

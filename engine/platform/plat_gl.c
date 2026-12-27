@@ -15,6 +15,7 @@
 #if defined(__vita__)
 #include <stdint.h>
 #include "plat_gl_es2.h"
+#include "vita_step.h"
 /* vitaGL (VitaSDK): its own header would declare the GL calls a second
  * time beside SDL_opengl.h, so the few calls used here are declared. */
 GLboolean vglInitWithCustomSizes(int pool_size, int width, int height, int ram_pool_size,
@@ -868,8 +869,10 @@ EidosGl *eidos_gl_create(SDL_Window *window)
      * window-size targets need a few MiB, a battle's real map up to 80 MiB of
      * vertices.  The value vglInit* returns says the resolution fell back,
      * not that it failed. */
+    VITA_STEP("vitaGL");
     (void)vglInitWithCustomSizes(0, 960, 544, 32 * 1024 * 1024, 100 * 1024 * 1024,
                                  16 * 1024 * 1024, 0, 0);
+    VITA_STEP("vitaGL is up: functions and the first shader");
     g->ctx = (SDL_GLContext)(uintptr_t)1;    /* "made", for eidos_gl_destroy */
 #else
     g->ctx = SDL_GL_CreateContext(window);
@@ -950,6 +953,7 @@ EidosGl *eidos_gl_create(SDL_Window *window)
 #if defined(__vita__)
     (void)k_fs3;
     (void)k_fsw;
+    VITA_STEP("vitaGL: 3D shaders");
     g->prog3 = 0;
     if (getenv("EIDOS_VITA_GPU3D") == NULL || getenv("EIDOS_VITA_GPU3D")[0] != '0') {
         static const char *const k_corner[1] = { "vgl_corner" };
@@ -1014,6 +1018,7 @@ EidosGl *eidos_gl_create(SDL_Window *window)
 
     /* The one-screen layout's programs: optional like the panel's. */
 #if defined(__vita__)
+    VITA_STEP("vitaGL: one-screen shaders (GPU 3D %s)", g->have3d ? "on" : "off");
     g_one.progw = 0;
     if (g->have3d) {
         static const char *const k_corner[1] = { "vgl_corner" };

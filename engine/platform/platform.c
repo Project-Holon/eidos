@@ -29,6 +29,7 @@
 #include "plat_embed.h"
 #include "plat_gpu.h"
 #include "plat_thread.h"
+#include "vita_step.h"
 #include "prof.h"
 #include "settings.h"
 #include "ui.h"
@@ -2423,6 +2424,7 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
      * picture the presenter draws); the presenter draws at the window's
      * real pixels (SDL_GetWindowSizeInPixels).
      */
+    VITA_STEP("game window: SDL video");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "eidos: SDL_Init failed: %s\n", SDL_GetError());
         free(p);
@@ -2502,6 +2504,7 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
         if (try_gl && p->window == NULL) {
 #if defined(__vita__)
             /* vitaGL is the OpenGL there, not SDL's own GLES (plat_gl.c) */
+            VITA_STEP("game window: window, for OpenGL");
             p->window = SDL_CreateWindow(title, init_w, init_h, flags);
 #else
             p->window = SDL_CreateWindow(title, init_w, init_h,
@@ -2524,6 +2527,7 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
             }
         }
         if (p->window == NULL) {
+            VITA_STEP("game window: window, for SDL's renderer");
             p->window = SDL_CreateWindow(title, init_w, init_h, flags);
         }
         if (p->window != NULL) {
@@ -2578,6 +2582,7 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
      * it falls back to the software renderer.
      */
     if (p->gl == NULL) {
+        VITA_STEP("game window: SDL's renderer");
         p->renderer = SDL_CreateRenderer(p->window, NULL);
         if (p->renderer == NULL) {
             fprintf(stderr, "eidos: SDL_CreateRenderer failed: %s\n",
@@ -2604,6 +2609,7 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
      * the subsystem cannot start still runs, on the keyboard.  Pads already
      * plugged in arrive as SDL_EVENT_GAMEPAD_ADDED events at the first
      * pump. */
+    VITA_STEP("game window: controller");
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
         p->pad_subsystem = 1;
     } else {
@@ -2616,6 +2622,7 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
     if (cfg->audio && getenv("EIDOS_WINDOW_HIDDEN") == NULL
         && getenv("EIDOS_NO_AUDIO") == NULL) {
         p->audio_push = cfg->audio_push;
+        VITA_STEP("game window: sound");
         open_audio(p);
     }
 

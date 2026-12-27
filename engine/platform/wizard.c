@@ -31,6 +31,7 @@
 #include "font.h"
 #include "picker.h"
 #include "plat_thread.h"
+#include "vita_step.h"
 #include "wizard.h"
 
 #define W EIDOS_WIZARD_WIDTH
@@ -493,6 +494,7 @@ static void start_job(Wiz *z, const char *rom)
     snprintf(z->dest, sizeof(z->dest), "%s", j->dest);
     SDL_SetAtomicInt(&j->hashing, 1);
     z->job = j;
+    VITA_STEP("setup window: ROM check, on its own thread");
     z->thread = bw_thread_start(job_main, j);
     z->screen = EIDOS_WIZARD_CHECKING;
     snprintf(z->heading, sizeof(z->heading), "Checking ROM");
@@ -503,6 +505,7 @@ static void start_job(Wiz *z, const char *rom)
 
 static void show_writing(Wiz *z)
 {
+    VITA_STEP("setup window: the ROM is good, extraction");
     z->screen = EIDOS_WIZARD_WRITING;
     snprintf(z->heading, sizeof(z->heading), "Extracting game data");
     snprintf(z->body, sizeof(z->body), "Writing to\n>%s", z->dest);
@@ -618,8 +621,10 @@ static void choose(Wiz *z)
     if (z->cfg->pick != NULL) {
         rc = z->cfg->pick(z->cfg->user, path, sizeof(path));
     } else {
+        VITA_STEP("setup window: ROM search");
         rc = bw_pick_rom(native_parent(z), "Choose your Pokemon Black or White ROM",
                          path, sizeof(path));
+        VITA_STEP("setup window: %s", rc == BW_PICK_OK ? "a .nds file is there" : "no .nds file");
     }
     if (rc == BW_PICK_OK) {
         start_job(z, path);
@@ -846,6 +851,7 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
     }
 
     SDL_SetMainReady();
+    VITA_STEP("setup window: SDL video");
     if (!SDL_WasInit(SDL_INIT_VIDEO)) {
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
             fprintf(stderr, "eidos: no window for setup: %s\n", SDL_GetError());
@@ -855,6 +861,7 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
         own_video = 1;
     }
     z.scale = pick_scale(cfg);
+    VITA_STEP("setup window: window");
     z.win = SDL_CreateWindow("eidos setup", W * z.scale, H * z.scale, 0);
     if (z.win == NULL) {
         fprintf(stderr, "eidos: no window for setup: %s\n", SDL_GetError());
@@ -864,8 +871,10 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
         free(z.fb);
         return EIDOS_WIZARD_NO_WINDOW;
     }
+    VITA_STEP("setup window: renderer");
     z.ren = SDL_CreateRenderer(z.win, NULL);
     if (z.ren != NULL) {
+        VITA_STEP("setup window: texture (renderer %s)", SDL_GetRendererName(z.ren));
         z.tex = SDL_CreateTexture(z.ren, SDL_PIXELFORMAT_ARGB8888,
                                   SDL_TEXTUREACCESS_STREAMING, W, H);
         if (z.tex != NULL) {
@@ -881,6 +890,7 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
     SDL_SetEventEnabled(SDL_EVENT_DROP_FILE, true);
     /* the controllers: a console's only buttons (each one connected comes as
      * SDL_EVENT_GAMEPAD_ADDED, and handle() opens it) */
+    VITA_STEP("setup window: controller");
     if (!SDL_WasInit(SDL_INIT_GAMEPAD)) {
         own_pad = SDL_InitSubSystem(SDL_INIT_GAMEPAD) ? 1 : 0;
     }
@@ -909,8 +919,18 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
                 show_writing(&z);
             }
         }
+#if defined(__vita__)
+        if (z.frame == 0) {
+            VITA_STEP("setup window: first picture");
+        }
+#endif
         draw(&z);
         present(&z);
+#if defined(__vita__)
+        if (z.frame == 0) {
+            VITA_STEP("setup window: first picture shown");
+        }
+#endif
         shot(&z);
         if (cfg->script != NULL || ACC_ASK(acc_on)) {
             view_of(&z, &v);
@@ -956,6 +976,7 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
     if (own_pad) {
         SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     }
+    VITA_STEP("setup window: closing (result %d)", z.result);
     if (z.tex != NULL) {
         SDL_DestroyTexture(z.tex);
     }
@@ -967,6 +988,7 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
     free(z.fb);
+    VITA_STEP("setup window: closed");
     return z.result;
 }
 

@@ -3,6 +3,7 @@
  */
 
 #include "boot.h"
+#include "vita_step.h"
 
 u64         g_boot_shots[BOOT_MAX_SHOTS];
 int         g_boot_shot_count;
@@ -164,14 +165,22 @@ int main(int argc, char **argv)
         /* The DS address space at its own addresses (docs/boot.md,
          * "Identity mapping"), before anything else maps memory. */
         int status = 0;
+
+        VITA_STEP("DS memory");
         if (bw_ds_identity_prepare(&status)) {
             return status;
         }
     }
     bw_plat_crash_install();
+    VITA_STEP("folders");
     boot_crash_folder(0);           /* (the user folder until the profile is known) */
     bw_plat_sampler_start();
     bw_plat_crash_code_resolver(boot_resolve_code);
+#if defined(__vita__)
+    if (!boot_vita_kubridge_ok()) {
+        return 1;
+    }
+#endif
     /* the launcher's arguments first: they say where the settings are */
     for (i = 1; i < argc; i++) {
         (void)boot_launcher_arg(argc, argv, &i, 1);
@@ -186,6 +195,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "eidos: %s\n", r == 0 ? "The saves are in order already." : note);
         return r < 0 ? 1 : 0;
     }
+    VITA_STEP("profile");
     boot_profile_first(argc, argv);
     boot_last_layout_find(argc, argv);      /* (the profile's settings, before a preview's copy of them) */
     boot_preview_setup();
@@ -198,6 +208,7 @@ int main(int argc, char **argv)
         }
         return 0;
     }
+    VITA_STEP("settings");
     eidos_settings_load();      /* settings.ini; the flags below override it */
     boot_crash_folder(1);       /* a crash's report: beside settings.ini */
     for (i = 1; i < argc; i++) {
@@ -359,6 +370,7 @@ int main(int argc, char **argv)
          * for the test of that window itself) */
         setup.no_window = !window || (getenv("EIDOS_WINDOW_HIDDEN") != NULL && getenv("EIDOS_SETUP_KEYS") == NULL);
         setup.follow_last = g_boot_profiles;     /* a standalone game: the game played last */
+        VITA_STEP("is the game data there");
         if (!eidos_firstrun(&setup, setup_data, sizeof setup_data, &status)) {
             return status;
         }
@@ -388,5 +400,6 @@ int main(int argc, char **argv)
         bw_set_data_root(data_root);
     }
 
+    VITA_STEP("game");
     return boot_run_game((u64)frames, window, (unsigned)watchdog);
 }

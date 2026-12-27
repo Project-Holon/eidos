@@ -3254,7 +3254,7 @@ target_include_directories(eidos_boot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/engine
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar)
 if(VITA)
     # sdk/plat_crash.c catches calls to DS code addresses through kubridge
-    target_link_libraries(eidos PUBLIC kubridge_stub)
+    target_link_libraries(eidos PUBLIC kubridge_stub SceVshBridge_stub)
     # VitaSDK's libdl (the native mod loader's dlsym, and SDL3's) needs the
     # hash call of SceSblSsMgr, after it: the line's very end
     set(CMAKE_C_STANDARD_LIBRARIES "${CMAKE_C_STANDARD_LIBRARIES} -lSceSblSsMgr_stub")

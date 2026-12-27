@@ -4,11 +4,13 @@
  */
 
 #include "boot.h"
+#include "vita_step.h"
 
 #if defined(__vita__)
 #include <sys/stat.h>
 #include <psp2/kernel/sysmem.h>
 #include <psp2/power.h>
+#include <SDL3/SDL.h>
 
 /* VitaSDK's C library takes these from the program: the heap the game's
  * malloc may use (the DS memory, the decoded assets, SDL) and the main
@@ -132,6 +134,44 @@ __attribute__((noreturn)) void abort(void)
         (void)sceIoClose(fd);
     }
     __builtin_trap();
+}
+
+/* The kernel plugin kubridge sends the game's calls and accesses at DS
+ * addresses to the right place (sdk/plat_crash.c), and the game cannot run
+ * without it.  Not there, too old, or refused: the system's own message box
+ * says what to do, and the program ends.  1 when it is ready. */
+int boot_vita_kubridge_ok(void)
+{
+    const int state = bw_vita_kubridge();
+    const char *why = state == BW_KUBRIDGE_OLD ? "The kernel plugin kubridge may be too old."
+                      : state == BW_KUBRIDGE_MISSING ? "The kernel plugin kubridge is not loaded."
+                                                     : "The kernel plugin kubridge did not accept eidos.";
+    SDL_Window *win = NULL;
+    SDL_Renderer *ren = NULL;
+    char text[480];
+
+    if (state == BW_KUBRIDGE_READY) {
+        return 1;
+    }
+    snprintf(text, sizeof text, "%s eidos needs version 0.3 or later.\n\n"
+             "1. Copy kubridge.skprx (0.3.1_hotfix) to ur0:tai/.\n"
+             "2. In ur0:tai/config.txt, add the line ur0:tai/kubridge.skprx under *KERNEL. "
+             "If ux0:tai/config.txt exists, add it there: that file is read first.\n"
+             "3. Restart the console.\n\nMore in ux0:data/eidos/stderr.txt.", why);
+    fprintf(stderr, "eidos: %s\n", text);
+    /* (the box needs the GPU started, which the window's renderer does: on its own SDL starts it only when the system
+     * says so, and Vita3K does not) */
+    VITA_STEP("message box: window");
+    if (SDL_Init(SDL_INIT_VIDEO) && (win = SDL_CreateWindow("eidos", 960, 544, 0)) != NULL) {
+        ren = SDL_CreateRenderer(win, NULL);
+    }
+    VITA_STEP("message box%s", ren != NULL ? "" : ": no renderer, stderr.txt alone has the message");
+    if (ren != NULL && !SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "eidos", text, win)) {
+        fprintf(stderr, "eidos: no message box: %s\n", SDL_GetError());
+    }
+    VITA_STEP("message box closed, the program ends");
+    SDL_Quit();
+    return 0;
 }
 
 /* A Vita app has no command line: its arguments are made as the phones'
