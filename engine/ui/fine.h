@@ -1,0 +1,111 @@
+/*
+ * engine/ui/fine.h -- drawing at the window's own pixels, for a theme whose
+ * shapes and letters are finer than a dot (UiThemeOps.fine).
+ *
+ * The canvas counts dots (kit.h).  With a fine theme its buffer has
+ * `sub` x `sub` pixels a dot: a kit call fills whole dots as always, and the
+ * calls here reach the pixels between them.  Both draw into the same buffer,
+ * so what is drawn later lies on top, whichever call drew it.
+ *
+ * Places are dots, as floats, from the context's origin; the calls named
+ * _px count pixels from it.  Colours are the theme's own: they do not pass
+ * its colour map.  Everything keeps to the context's clip and to the two
+ * leaning edges of fx_clip_left and fx_clip_right.
+ *
+ * Sizes of letters and pictures are given in thirds of a dot: 3 is the plain
+ * size, 4 a third larger.  A letter's dot is always a whole number of
+ * pixels, thirds * sub / 3 rounded: 4 thirds are 4 pixels where a dot has
+ * three (1080 lines), 3 where it has two (720), 5 where it has four (1440).
+ */
+#ifndef EIDOS_UI_FINE_H
+#define EIDOS_UI_FINE_H
+
+#include "kit.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The buffer's pixels a dot: 1 when the canvas is not fine. */
+int fx_sub(const EidosUiCtx *c);
+/* The pixels a dot of `thirds` takes, and the same in dots. */
+int fx_px(const EidosUiCtx *c, int thirds);
+float fx_dot(const EidosUiCtx *c, int thirds);
+
+/* ---- pixels ---- */
+
+/* The pixels x0 to x1 - 1 of row y. */
+void fx_run_px(EidosUiCtx *c, int x0, int x1, int y, u32 rgb, int a);
+void fx_put_px(EidosUiCtx *c, int x, int y, u32 rgb, int a);
+/* The pixels a drawing loop has to visit, from the origin: the clip's box.  0: nothing shows. */
+int fx_bounds_px(const EidosUiCtx *c, int *x0, int *y0, int *x1, int *y1);
+
+/* ---- shapes ---- */
+
+typedef struct FxPoint { float x, y; } FxPoint;
+
+/* A shape by its corners, clockwise and without a dent; `top` its upper
+ * half's colour, `foot` its lower half's. */
+#define FX_DOTS   0     /* on whole dots, no soft edge                    */
+#define FX_SOFT   1     /* on pixels, its edge soft                       */
+#define FX_SHADE  2     /* with FX_SOFT: the colour runs from top to foot */
+void fx_poly(EidosUiCtx *c, const FxPoint *p, int n, u32 top, u32 foot, int a, int how);
+
+/* ---- letters and pictures ---- */
+
+/* UTF-8 text with its corner at (x, y); shadow < 0: none.  Returns its right end. */
+float fx_text(EidosUiCtx *c, float x, float y, const char *utf8, u32 rgb, s32 shadow, int font, int thirds);
+/* Its width in dots, rounded as fx_text rounds the dot. */
+float fx_text_w(const EidosUiCtx *c, const char *utf8, int font, int thirds);
+/* A picture with its corner at (x, y), at alpha a. */
+void fx_image(EidosUiCtx *c, float x, float y, const UiImage *im, int thirds, int a);
+/* A Pokemon's front with its feet's middle at (x, foot): its standing
+ * picture (t 0) or its animation's at t; 0: there is none (yet). */
+int fx_mon(EidosUiCtx *c, float x, float foot, u16 species, u8 form, int gender, int shiny, u32 t, int thirds);
+/* The words the game prints in a window (textbox.h's ui_letters), one line
+ * of them or all (line -1); w and h: their size in dots.  c NULL: no
+ * drawing, measured for `thirds` 3. */
+int fx_letters(EidosUiCtx *c, const void *bmp, int line, float x, float y, u32 ink, u32 shadow, int thirds,
+               float *w, float *h);
+
+/* A drawing in dots of its own laid down at another size: between begin and
+ * end the context is an empty sheet w x h dots large, its corner the origin
+ * (any kit call may draw on it); end lays it at (x, y).  They do not nest. */
+typedef struct FxSheet { EidosUiCtx saved; int w, h; } FxSheet;
+int  fx_sheet_begin(EidosUiCtx *c, FxSheet *s, int w, int h);       /* 0: no memory, draw nothing */
+void fx_sheet_end(EidosUiCtx *c, FxSheet *s, float x, float y, int thirds, int a);
+
+/* ---- leaning edges ---- */
+
+/* From here on fx_ calls keep to the right (left) of the line that is at x
+ * on row y and goes `lean` dots to the left on every row down.  fx_clip_open
+ * takes both away.  Kit calls do not know them. */
+void fx_clip_left(EidosUiCtx *c, float x, float y, float lean);
+void fx_clip_right(EidosUiCtx *c, float x, float y, float lean);
+void fx_clip_open(EidosUiCtx *c);
+
+/* ---- what stands still ---- */
+
+/* A part that is drawn again only when its key changed.
+ *
+ *     FxPart p;
+ *     if (fx_part_begin(c, &p, "sheet", key, x, y, w, h)) {
+ *         ... draw it, in the places it has on the page ...
+ *         fx_part_end(c, &p);
+ *     }
+ *
+ * begin returns 0 when it laid the kept picture down.  The box (dots) holds
+ * all of the part.  The key is made of everything its look depends on
+ * (fx_key); the canvas's size and the theme's look are in it already. */
+typedef struct FxPart { EidosUiCtx saved; void *slot; } FxPart;
+int  fx_part_begin(EidosUiCtx *c, FxPart *p, const char *name, u32 key, int x, int y, int w, int h);
+void fx_part_end(EidosUiCtx *c, FxPart *p);
+/* `n` bytes added to a key (0 to begin with). */
+u32 fx_key(u32 key, const void *data, size_t n);
+u32 fx_key_text(u32 key, const char *utf8);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* EIDOS_UI_FINE_H */
