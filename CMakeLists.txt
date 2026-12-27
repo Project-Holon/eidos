@@ -945,6 +945,7 @@ set(BW_ENGINE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/affine.c     # PA..PD, the per-pixel resample
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/compose.c    # the OBJ compositor
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/rig.c        # rig block loading
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/sheet_pages.c  # a mod's battle sheet of more than one page
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/bg.c         # BG layers, the frame compositor
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/bg_affine.c  # rotation/scaling BG layers
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/window.c     # windows, alpha and brightness
@@ -2045,7 +2046,7 @@ endif()
 # expected pixel in them is computed on paper from the hardware rule under
 # test.  They are the counterweight to the oracle comparisons, which can
 # only ever show that two implementations agree.
-foreach(t test_affine test_bg_affine test_window test_frame test_tcbl test_heap test_vfs test_arcid test_compose3d test_dsmem)
+foreach(t test_affine test_sheet_pages test_bg_affine test_window test_frame test_tcbl test_heap test_vfs test_arcid test_compose3d test_dsmem)
     add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
     target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_link_libraries(${t} PRIVATE eidos)
@@ -3466,6 +3467,7 @@ endif()
 if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
     target_sources(eidos_boot PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_view.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mcss_pages.c  # battle sprite sheets of more than one page (docs/battle-sheets.md)
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/closeup.c  # N's close-up on wide screens (#99)
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_clouds.c  # the sea of clouds under the Pokemon League, for wide screens (#70)
         ${EIDOS_PLACE_SOURCES}
@@ -3479,6 +3481,14 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
         "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
         "-Wl,--wrap=G3D_CAMERA_Reset"
         "-Wl,--wrap=MCSS_Draw"
+        "-Wl,--wrap=MCSS_Add"
+        "-Wl,--wrap=MCSS_TOOL_AddPokeMcss"
+        "-Wl,--wrap=MCSS_ReloadResource"
+        "-Wl,--wrap=MCSS_SetMosaic"
+        "-Wl,--wrap=MCSS_Del"
+        "-Wl,--wrap=MCSS_Exit"
+        "-Wl,--wrap=ARC_UTIL_LoadBgCharDataFromArchive"
+        "-Wl,--wrap=ARC_UTIL_LoadBgCharDataFromHandle"
         "-Wl,--wrap=ov094_BTLV_MCSS_GetSlotPosition")
     # The game's own five options for the settings screen's Game tab (sdk/game_options.c).  A source of the
     # program, not of the library: the settings reach it through weak names, which pull no library member in.

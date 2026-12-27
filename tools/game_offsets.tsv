@@ -436,6 +436,13 @@ engine/access/offsets.h	SCU_LEVEL_POKE	ov093/btlv_scu.c	struct BtlvScu	partySour
 engine/access/offsets.h	SCU_LEVEL_STATS	ov093/btlv_scu.c	struct BtlvScu	ballStates.ball[0]
 engine/access/offsets.h	PLATE_SPECIES	ov093/btlv_scu.c	BtlvScuNamePlate	speciesId
 engine/access/offsets.h	PLATE_POKE	ov093/btlv_scu.c	BtlvScuNamePlate	pokeId
+sdk/mcss_pages.c	WORK_NCEC	arm9/mcss.c	McssWork	cellHeader
+sdk/mcss_pages.c	WORK_ANIM	arm9/mcss.c	McssWork	animCtrl.cur
+sdk/mcss_pages.c	WORK_NODES	arm9/mcss.c	McssWork	cellCtrl.nodes
+sdk/mcss_pages.c	WORK_FRAMES	arm9/mcss.c	McssWork	cellCtrl.anim
+sdk/mcss_pages.c	WORK_TEX	arm9/mcss.c	McssWork	texImage.vramAddr[0]
+sdk/mcss_pages.c	WORK_FLAGS	arm9/mcss.c	McssWork	flags
+sdk/mcss_pages.c	TASK_WORK	arm9/mcss.c	McssTransTask	work
 engine/access/offsets.h	EFFECT_MCSS	ov094/btlv_effect.c	BtlvEff	mcss
 engine/access/offsets.h	MCSS_SPRITES	ov094/btlv_mcss.c	BtlvMcssWork	sprites[0]
 engine/access/offsets.h	SPRITE_MCSS	ov094/btlv_mcss.c	BtlvMcssSprite	mcss

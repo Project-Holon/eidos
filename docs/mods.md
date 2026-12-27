@@ -183,7 +183,8 @@ follows their offsets without a check (`sdk/vfs_pokegra.c`):
   touches are checked: every offset inside its file, every index inside the
   file it points into. When one is wrong, stderr names the member and the
   fault, and the Pokemon keeps the game's own 20 members. A Pokemon a mod
-  adds gets those of slot 0.
+  adds gets those of slot 0. The same goes for a sheet of more than one page
+  that breaks the rules of [battle-sheets.md](battle-sheets.md).
 
 Every reader sees the same archive. The port synthesises the merged archive
 as a whole NARC in memory, laid out the way the cartridge's are (header,

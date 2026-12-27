@@ -112,6 +112,8 @@ typedef struct G2dNcgr {
 } G2dNcgr;
 
 int  g2d_ncgr_parse(G2dNcgr *out, const u8 *data, u32 size);
+/* The same without the pixels unpacked (`pixels` NULL). */
+int  g2d_ncgr_parse_head(G2dNcgr *out, const u8 *data, u32 size);
 void g2d_ncgr_free(G2dNcgr *ncgr);
 
 /*
@@ -147,6 +149,8 @@ typedef struct G2dNcer {
     u16      cell_info_type;  /* 0 = 8-byte cell record, 1 = 16-byte + bbox */
     u32      mapping_type;
     G2dCell *cells;           /* owned */
+    struct G2dPageRect *rects;  /* owned, one a cell: a sheet of more than a page has
+                                   its pictures here, not in the OBJs (sheet_pages.h) */
 } G2dNcer;
 
 int  g2d_ncer_parse(G2dNcer *out, const u8 *data, u32 size);
@@ -1197,6 +1201,8 @@ typedef struct G2dRig {
     u32        owned_count;
     G2dNanr    nmar;      /* the multi-cell animation (the first RAMN) */
     int        has_nmar;
+    const u8  *ncec;      /* the cell file (member 8), in one of the buffers; NULL none */
+    u32        ncec_size;
 } G2dRig;
 
 /*

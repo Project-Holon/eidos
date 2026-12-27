@@ -17,6 +17,9 @@
  *            count of cells that stop while the sprite waits (255: it never
  *            waits), a byte of flags and the stopping cells' numbers
  *
+ * A sheet (+2, a female's +3) may have more than one page; then the
+ * rectangles have to follow the pages' rules (engine/g2d/sheet_pages.c).
+ *
  * An index chain runs through them: an NMAR frame names a group, a group's
  * node a sequence of the NANR, a frame of it a cell of the NCER and the NCEC.
  * Two of the game's own Pokemon have sequences that name a cell they do not
@@ -28,6 +31,7 @@
 
 #include "port.h"
 #include "g2d.h"
+#include "sheet_pages.h"
 #include "vfs_pokegra.h"
 
 #define FOURCC(a, b, c, d) \
@@ -267,6 +271,36 @@ static const char *check_rects(const u8 *file, u32 size, u32 *count)
     return NULL;
 }
 
+/* A sheet of more than one page, and the rectangles in it.  A sheet of one page, or a packed file too small to be more
+ * than that, is not looked at. */
+static const char *check_sheet(const u8 *data, u32 size, const u8 *ncec, u32 rects)
+{
+    const char *why = NULL;
+    G2dPages pages;
+    G2dPageRect r;
+    u32 full, i;
+    u8 *file;
+
+    if (size < 8u || (data[0] != 0x10 && data[0] != 0x11)) {
+        return NULL;
+    }
+    full = bw_rd32(data) >> 8;
+    if ((full != 0 ? full : bw_rd32(data + 4)) < G2D_PAGE_BYTES + G2D_PAGE_PITCH * 8u) {
+        return NULL;
+    }
+    file = g2d_decompress(data, size, &full);
+    if (file == NULL) {
+        return "it does not unpack";
+    }
+    if (g2d_pages_open(&pages, file, full, &why) > 0) {
+        for (i = 0; i < rects && why == NULL; i++) {
+            (void)g2d_pages_cell(ncec + NCEC_HEAD + i * NCEC_CELL, pages.count, &r, &why);
+        }
+    }
+    free(file);
+    return why;
+}
+
 /* One of the five files of a side, unpacked.  0 with *file NULL: there is none. */
 static int open_member(const u8 *data, u32 size, int packed, u8 **own, const u8 **file, u32 *len)
 {
@@ -322,6 +356,11 @@ static int check_side(const u8 *const *data, const u32 *sizes, const char **why)
         && (*why = check_anims(f[NANR], len[NANR], FOURCC('R', 'N', 'A', 'N'), cells < rects ? cells : rects, used,
                                &n)) != NULL) {
         bad = 5;
+    }
+    for (i = 2; i < 4u && bad < 0; i++) {
+        if (f[NCEC] != NULL && (*why = check_sheet(data[i], sizes[i], f[NCEC], rects)) != NULL) {
+            bad = (int)i;
+        }
     }
     for (i = 0; i < FILES; i++) {
         free(own[i]);

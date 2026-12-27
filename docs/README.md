@@ -30,6 +30,7 @@ is changed with it. A finished plan moves to `archive/`.
 | [audio.md](audio.md) | sound and the ARM7's driver |
 | [battle-map.md](battle-map.md) | battles on the real map: from the game's files to the picture |
 | [battle-backdrop.md](battle-backdrop.md) | the same, in detail: placement, cameras, shadows, the spot editor |
+| [battle-sheets.md](battle-sheets.md) | a Pokémon's battle sheet of more than one page |
 | [sunk-sprites.md](sunk-sprites.md) | the Pokémon that stand in water, snow and sand |
 | [remade-models.md](remade-models.md) | the flat objects rebuilt as bodies |
 | [frame-rate.md](frame-rate.md) | the field at any frame rate: what counts, what moves, and which side new code is on |

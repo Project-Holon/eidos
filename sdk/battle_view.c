@@ -48,6 +48,7 @@
 #include "dsmem.h"
 #include "hw3d.h"
 #include "input.h"
+#include "mcss_pages.h"
 #include "mod_state.h"
 #include "move_anims.h"
 #include "overlay.h"
@@ -3180,6 +3181,7 @@ void __wrap_MCSS_Draw(void *sys)
     struct { int set; int32_t ofs; uint16_t rot; uint32_t alpha; } keep[SPRITES_MAX];
     int32_t i;
 
+    bw_mcss_pages_draw(sys);
     for (i = 0; i < n; i++) {
         const uintptr_t w = rd32(works, 4u * (uint32_t)i);
         const int pos = gptr_ok(w) ? sprite_pos(w) : -1;

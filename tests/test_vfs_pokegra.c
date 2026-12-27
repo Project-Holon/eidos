@@ -6,6 +6,9 @@
  * byte, the one with the whole head; a whole one is left alone; a set of
  * made files is accepted, and refused with one offset or index wrong.
  *
+ * A sheet of two pages is accepted, one with a picture across the edge, past
+ * the end or of a page and a half is refused.
+ *
  * With the data root (argv[1]): every set of the game is accepted and none
  * has a short head.  Then a mod folder over a/0/0/4: a cell bank of the
  * game's cut to a short head comes out of the merge as the game's own bytes;
@@ -157,6 +160,66 @@ static void made(void)
     BW_CHECK_EQ("no cell ever stops", refused(4, 12 + 96, 0xFF), -1);
 }
 
+/* A sheet 32 tiles wide and `rows` tiles high, packed with nothing repeated. */
+static u8 *sheet_of(u32 rows, u32 *size)
+{
+    const u32 px = rows * 32u * 32u, n = 0x30u + px;
+    u8 *f = (u8 *)calloc(1, n), *z = (u8 *)calloc(1, 8u + n + n / 8u + 1u);
+    u32 i, at = 4;
+
+    memcpy(f, "RGCN", 4);
+    put32(f + 4, 0x0100FEFFu);
+    put32(f + 8, n);
+    put32(f + 12, 0x00010010u);
+    memcpy(f + 16, "RAHC", 4);
+    put32(f + 20, n - 16u);
+    put32(f + 24, rows | 32u << 16);
+    put32(f + 28, 3);
+    put32(f + 36, 1);
+    put32(f + 40, px);
+    put32(f + 44, 0x18);
+    put32(z, 0x11u | n << 8);
+    for (i = 0; i < n; i++) {
+        if (i % 8u == 0) {
+            z[at++] = 0;
+        }
+        z[at++] = f[i];
+    }
+    free(f);
+    *size = at;
+    return z;
+}
+
+/* The member the made set is refused for with a sheet of `rows`, its second rectangle at t with height h. */
+static int refused_sheet(u32 rows, u32 t, u32 h)
+{
+    Set s;
+    u32 member = 99;
+    const char *why = NULL;
+    u8 *z;
+    int bad;
+
+    make_set(&s);
+    z = sheet_of(rows, &s.sizes[2]);
+    s.data[2] = z;
+    put32(s.bytes[4] + 12 + 48 + 8, 96u << 12);
+    put32(s.bytes[4] + 12 + 48 + 12, h << 12);
+    put32(s.bytes[4] + 12 + 48 + 20, t << 12);
+    bad = bw_pokegra_check(s.data, s.sizes, &member, &why);
+    free(z);
+    return bad == 0 ? -1 : (int)member;
+}
+
+static void long_sheets(void)
+{
+    printf("sheets of more than one page\n");
+    BW_CHECK_EQ("one page is not looked at", refused_sheet(16, 100, 96), -1);
+    BW_CHECK_EQ("two pages", refused_sheet(32, 128, 96), -1);
+    BW_CHECK_EQ("a picture over a page's edge", refused_sheet(32, 100, 96), 2);
+    BW_CHECK_EQ("a picture past the end", refused_sheet(32, 256, 96), 2);
+    BW_CHECK_EQ("a page and a half", refused_sheet(24, 128, 64), 2);
+}
+
 static u8 *slurp(const char *path, u32 *size)
 {
     FILE *f = fopen(path, "rb");
@@ -288,6 +351,7 @@ static void real_data(const char *root)
 int main(int argc, char **argv)
 {
     made();
+    long_sheets();
     if (argc > 1 && argv[1] != NULL && argv[1][0] != '\0') {
         real_data(argv[1]);
     } else {

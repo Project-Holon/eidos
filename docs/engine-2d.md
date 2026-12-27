@@ -16,6 +16,7 @@ a pure C99 library with no SDL dependency and no third-party code.
 | `engine/g2d/affine.c` | the fixed-point sine table, the 8.8 PA/PB/PC/PD parameters, and the per-pixel inverse-mapped resample for OBJ and BG alike |
 | `engine/g2d/compose.c` | the compositor: one OAM's pixels, and a whole multi-cell pose, into palette indices and then into 32-bit RGBA |
 | `engine/g2d/rig.c` | loading one poseable multi-part sprite bundle out of a rig archive |
+| `engine/g2d/sheet_pages.c` | the pages of a mod's long battle sheet ([battle-sheets.md](battle-sheets.md)) |
 | `engine/g2d/bg.c` | NSCR screens, text-mode BG layers with scroll and priority, and the per-pixel frame compositor |
 | `engine/g2d/bg_affine.c` | rotation/scaling BG layers: one-byte map entries, 8bpp tiles, the four square sizes, wraparound, the 20.8 reference point |
 | `engine/g2d/window.c` | WIN0/WIN1, the OBJ window, WININ/WINOUT layer masks, and the colour special effects (alpha, brightness up and down) |

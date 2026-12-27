@@ -139,11 +139,10 @@ void g2d_palette_free(G2dPalette *pal)
  * 0xFFFF x 0xFFFF would exhaust memory); tile addressing for such a sheet
  * goes through the OAM's own width instead (see compose.c).
  */
-int g2d_ncgr_parse(G2dNcgr *out, const u8 *data, u32 size)
+int g2d_ncgr_parse_head(G2dNcgr *out, const u8 *data, u32 size)
 {
     u32 body, body_size;
     u32 data_size, data_ofs;
-    u32 t;
 
     memset(out, 0, sizeof(*out));
     if (find_block(data, size, FOURCC('R', 'G', 'C', 'N'),
@@ -177,9 +176,20 @@ int g2d_ncgr_parse(G2dNcgr *out, const u8 *data, u32 size)
     }
     out->width = (u32)out->tile_num_x * 8u;
     out->height = (u32)out->tile_num_y * 8u;
+    return 0;
+}
+
+int g2d_ncgr_parse(G2dNcgr *out, const u8 *data, u32 size)
+{
+    u32 data_size, t;
+
+    if (g2d_ncgr_parse_head(out, data, size) != 0) {
+        return -1;
+    }
     if (out->width == 0 || out->height == 0) {
         return 0;
     }
+    data_size = out->tile_data_size;
     out->pixels = (u8 *)calloc((size_t)out->width * out->height, 1);
     if (out->pixels == NULL) {
         return -1;
@@ -428,6 +438,8 @@ void g2d_ncer_free(G2dNcer *ncer)
         free(ncer->cells);
         ncer->cells = NULL;
     }
+    free(ncer->rects);
+    ncer->rects = NULL;
     ncer->num_cells = 0;
 }
 
