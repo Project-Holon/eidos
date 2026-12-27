@@ -100,6 +100,10 @@ struct EidosUiCtx {
     /* The top of a bottom hint bar made taller by safe_b this frame, in
      * canvas pixels (-1: none): the world is drawn above it. */
     int bar_top;
+    /* The leaning edges the calls of fine.h keep to (fx_clip_left, _right):
+     * `side` 1 a left edge, 2 a right one, both bits; canvas pixels. */
+    int side;
+    struct { float x, y, lean, turn; } edge[2];
 };
 
 /* The height of the hint bar on the bottom edge: 17, and on a phone the
@@ -167,6 +171,8 @@ int ui_safe_left(const EidosUiCtx *c);
 
 /* Start a frame: size the canvas to w x h at scale k and clear it. */
 void ui_begin(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k);
+/* The same with `sub` buffer pixels a canvas pixel, each way (fine.h). */
+void ui_begin_fine(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k, int sub);
 /* Move the origin by (dx, dy), saving the clip into *saved_clip (may be
  * NULL).  ui_pop moves the origin back and restores the saved clip.  Between
  * them ui_clip narrows the clip to a box in the current origin's pixels. */

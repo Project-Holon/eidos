@@ -111,6 +111,29 @@ void eidos_ui_set_enabled(int on)
     }
 }
 
+static int theme_fine(void)
+{
+    return ui_theme_active() != NULL && ui_theme_active()->fine;
+}
+
+/* The buffer's pixels a canvas pixel for a canvas of w x h at scale k: 1,
+ * and with a theme that draws finer the scale itself, or the largest part
+ * of it up to 5 (a 4K window's 6 gives 3: each is shown as 2 x 2). */
+static int canvas_sub(int w, int h, int k)
+{
+    int s = 1, i;
+
+    if (!theme_fine() || w < 640 || h < 360) {
+        return 1;
+    }
+    for (i = 1; i <= 5 && i <= k; i++) {
+        if (k % i == 0) {
+            s = i;
+        }
+    }
+    return s;
+}
+
 int eidos_ui_scale(int win_w, int win_h)
 {
     /* The layouts are made on a canvas of 360 rows (a 1280x720 window at
@@ -126,6 +149,15 @@ int eidos_ui_scale(int win_w, int win_h)
      * scale instead of panels cut off at its sides. */
     int k = (2 * win_h + 360) / 720;
 
+    if (theme_fine()) {
+        /* its pages stand on at least 640 x 360: the largest scale that
+         * leaves them, or, where there is none, the plain arrangement */
+        const int kf = win_h / 360 < win_w / 640 ? win_h / 360 : win_w / 640;
+
+        if (kf >= 1 && kf >= k - 1) {
+            return kf;
+        }
+    }
     if (k > 1 && win_h / k < 270) {
         k--;
     }
@@ -390,7 +422,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     w = (in->win_w + g_ui_k - 1) / g_ui_k;
     h = (in->win_h + g_ui_k - 1) / g_ui_k;
     ui_touchpad_restore(&g_ui_canvas);  /* the canvas's own generation back */
-    ui_begin(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k);
+    ui_begin_fine(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k, canvas_sub(w, h, g_ui_k));
     ui_hints_frame();
     set_safe(in);
     ui_read_mouse(in);
@@ -464,7 +496,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             }
         }
     }
-    if (r != NULL && (r->round_scale || g_ds_scale_req)) {
+    if (r != NULL && (r->round_scale || g_ds_scale_req) && !(theme_fine() && w >= 640 && h >= 360)) {
         /* round_scale: the window's height over 270, rounded; a scene that
          * shows the game's text (eidos_ui_want_ds_scale): the DS screen's
          * own scale, so the letters are as big as the game's; neither
@@ -481,7 +513,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             g_ui_k = k;
             w = (in->win_w + g_ui_k - 1) / g_ui_k;
             h = (in->win_h + g_ui_k - 1) / g_ui_k;
-            ui_begin(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k);
+            ui_begin_fine(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k, canvas_sub(w, h, g_ui_k));
             set_safe(in);
             ui_read_mouse(in);
         }
@@ -492,7 +524,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         g_ui_k--;
         w = (in->win_w + g_ui_k - 1) / g_ui_k;
         h = (in->win_h + g_ui_k - 1) / g_ui_k;
-        ui_begin(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k);
+        ui_begin_fine(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k, canvas_sub(w, h, g_ui_k));
         set_safe(in);
         ui_read_mouse(in);
     }
@@ -518,7 +550,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         g_ui_k = g_ui_before_k;
         w = (in->win_w + g_ui_k - 1) / g_ui_k;
         h = (in->win_h + g_ui_k - 1) / g_ui_k;
-        ui_begin(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k);
+        ui_begin_fine(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k, canvas_sub(w, h, g_ui_k));
         set_safe(in);
         ui_read_mouse(in);
     }
@@ -530,8 +562,8 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     }
     /* the pictures kept from earlier frames, at this canvas's size (the
      * scale changed with the scene): the crossfades still find them */
-    refit(&g_ui_prev, &g_ui_prev_w, &g_ui_prev_h, w, h);
-    refit(&g_ui_fade_from, &g_ui_fade_w, &g_ui_fade_h, w, h);
+    refit(&g_ui_prev, &g_ui_prev_w, &g_ui_prev_h, ui_canvas_pw(&g_ui_canvas), ui_canvas_ph(&g_ui_canvas));
+    refit(&g_ui_fade_from, &g_ui_fade_w, &g_ui_fade_h, ui_canvas_pw(&g_ui_canvas), ui_canvas_ph(&g_ui_canvas));
     if (r != g_last) {
         if (r != NULL) {
             g_ui_leaving = 0;      /* a gap keeps it: the app is still closing */
@@ -627,7 +659,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         if (ui_getenv("EIDOS_UI_BARE") != NULL) {
             /* For mock-ups only: the world alone, no interface and none of
              * the game's 2D, as a background to draw designs over. */
-            memset(g_ui_canvas.rgba, 0, (size_t)g_ui_canvas.w * (size_t)g_ui_canvas.h * 4);
+            memset(g_ui_canvas.rgba, 0, (size_t)ui_canvas_pw(&g_ui_canvas) * (size_t)ui_canvas_ph(&g_ui_canvas) * 4);
             view->hide_2d = 1;
         }
         if (view->hide_2d) {
@@ -657,7 +689,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             }
             /* the last picture of the interface too: an empty canvas would
              * show the game's own DS screen under it for those frames */
-            if (g_ui_prev != NULL && g_ui_prev_w == g_ui_canvas.w && g_ui_prev_h == g_ui_canvas.h) {
+            if (g_ui_prev != NULL && g_ui_prev_w == ui_canvas_pw(&g_ui_canvas) && g_ui_prev_h == ui_canvas_ph(&g_ui_canvas)) {
                 memcpy(g_ui_canvas.rgba, g_ui_prev, (size_t)g_ui_prev_w * (size_t)g_ui_prev_h * 4);
             }
             /* the game faded its screen to white (the flash before a
@@ -672,7 +704,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
              * go): the scene it goes back to (the menu) shows at once, and
              * stays while the game rebuilds the field, over a sharp world */
             if (((g_last_view.blur && app_ending()) || g_ui_leaving) && g_ui_before != NULL &&
-                g_ui_before_w == g_ui_canvas.w && g_ui_before_h == g_ui_canvas.h) {
+                g_ui_before_w == ui_canvas_pw(&g_ui_canvas) && g_ui_before_h == ui_canvas_ph(&g_ui_canvas)) {
                 if (!g_ui_leaving) {
                     g_ui_leaving = 1;
                     g_ui_leave_frame = bw_input_frame_number();

@@ -83,6 +83,11 @@ const UiTheme UI_THEME_OPTIONS = { UI_CYAN,   UI_CYAN2, UI_BODY2, UI_EDGE };
 
 void ui_begin(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k)
 {
+    ui_begin_fine(c, canvas, w, h, k, 1);
+}
+
+void ui_begin_fine(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k, int sub)
+{
     size_t need;
 
     if (ui_theme_active() != NULL && ui_theme_active()->frame_begin != NULL) {
@@ -95,8 +100,12 @@ void ui_begin(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k)
     if (h < 1) {
         h = 1;
     }
-    need = (size_t)w * (size_t)h * 4;
-    if (canvas->rgba == NULL || canvas->w != w || canvas->h != h) {
+    if (sub < 1) {
+        sub = 1;
+    }
+    c->side = 0;
+    need = (size_t)w * (size_t)h * 4 * (size_t)sub * (size_t)sub;
+    if (canvas->rgba == NULL || canvas->w != w || canvas->h != h || ui_canvas_sub(canvas) != sub) {
         u8 *p = (u8 *)realloc(canvas->rgba, need);
         if (p == NULL) {
             /* Out of memory: keep the old picture's size and draw nothing. */
@@ -108,6 +117,7 @@ void ui_begin(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k)
         canvas->rgba = p;
         canvas->w = w;
         canvas->h = h;
+        canvas->sub = sub;
     }
     canvas->k = k;
     memset(canvas->rgba, 0, need);
@@ -264,10 +274,21 @@ static void blend_run(u8 *d, int n, u32 rgb, int a)
     }
 }
 
-/* Blend one colour over a canvas pixel. */
-static void blend_at(EidosUiCanvas *cv, int px, int py, u32 rgb, int a)
+void ui_blend_run(u8 *d, int n, u32 rgb, int a)
 {
-    blend_run(cv->rgba + ((size_t)py * (size_t)cv->w + (size_t)px) * 4, 1, rgb, a);
+    blend_run(d, n, rgb, a);
+}
+
+/* Blend one colour over `n` canvas pixels in a row from (px, py). */
+static void blend_dots(EidosUiCanvas *cv, int px, int py, int n, u32 rgb, int a)
+{
+    const int s = ui_canvas_sub(cv);
+    u8 *d = ui_canvas_at(cv, px, py);
+    int i;
+
+    for (i = 0; i < s; i++, d += (size_t)cv->w * (size_t)s * 4u) {
+        blend_run(d, n * s, rgb, a);
+    }
 }
 
 /* One pixel at (x, y) in the current origin, clipped. */
@@ -282,7 +303,7 @@ static void put(EidosUiCtx *c, int x, int y, u32 rgb, int a)
     if (px < 0 || py < 0 || px >= c->canvas->w || py >= c->canvas->h) {
         return;
     }
-    blend_at(c->canvas, px, py, rgb, a);
+    blend_dots(c->canvas, px, py, 1, rgb, a);
 }
 
 /* Every colour drawn goes through the active theme's colour map
@@ -298,6 +319,7 @@ void ui_fill(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
 {
     /* the rectangle clipped once, then each pixel blended as put() would */
     int x0 = c->ox + x, y0 = c->oy + y, x1 = x0 + w, y1 = y0 + h, px, py;
+    size_t W;
 
     rgb = tc(rgb);
     if (x0 < c->clip.x) x0 = c->clip.x;
@@ -311,10 +333,20 @@ void ui_fill(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
     if (x0 >= x1 || y0 >= y1 || a <= 0) {
         return;
     }
+    {
+        /* from here on in the buffer's pixels */
+        const int s = ui_canvas_sub(c->canvas);
+
+        x0 *= s;
+        x1 *= s;
+        y0 *= s;
+        y1 *= s;
+        W = (size_t)c->canvas->w * (size_t)s;
+    }
     if (a >= 255) {
         /* opaque: the first row's pixels written, every other row copied
-         * from it (what blend_at writes for a = 255) */
-        u8 *row0 = c->canvas->rgba + ((size_t)y0 * (size_t)c->canvas->w + (size_t)x0) * 4u;
+         * from it (what blend_run writes for a = 255) */
+        u8 *row0 = c->canvas->rgba + ((size_t)y0 * W + (size_t)x0) * 4u;
         size_t n = (size_t)(x1 - x0) * 4u;
         const u32 v = ((rgb >> 16) & 255u) | (rgb & 0xFF00u) | ((rgb & 255u) << 16) | 0xFF000000u;
 
@@ -322,7 +354,7 @@ void ui_fill(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
             memcpy(row0 + (size_t)(px - x0) * 4u, &v, 4);
         }
         for (py = y0 + 1; py < y1; py++) {
-            memcpy(c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u, row0, n);
+            memcpy(c->canvas->rgba + ((size_t)py * W + (size_t)x0) * 4u, row0, n);
         }
         return;
     }
@@ -349,7 +381,7 @@ void ui_fill(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
             int have = 0;
 
             for (py = y0; py < y1; py++) {
-                u8 *d = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u;
+                u8 *d = c->canvas->rgba + ((size_t)py * W + (size_t)x0) * 4u;
                 u8 *end = d + (size_t)(x1 - x0) * 4u;
 
                 for (; d < end; d += 4) {
@@ -393,7 +425,7 @@ void ui_fill(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
         return;
     }
     for (py = y0; py < y1; py++) {
-        blend_run(c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u, x1 - x0, rgb, a);
+        blend_run(c->canvas->rgba + ((size_t)py * W + (size_t)x0) * 4u, x1 - x0, rgb, a);
     }
 }
 
@@ -475,7 +507,7 @@ static void span(EidosUiCtx *c, int x0, int x1, int y, u32 rgb, int a)
     if (px0 < 0) px0 = 0;
     if (px1 > c->canvas->w) px1 = c->canvas->w;
     if (px0 < px1) {
-        blend_run(c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)px0) * 4u, px1 - px0, rgb, a);
+        blend_dots(c->canvas, px0, py, px1 - px0, rgb, a);
     }
 }
 
@@ -579,7 +611,16 @@ void ui_blit_screen(EidosUiCtx *c, int x, int y, const u8 *screen,
         int cx1 = c->clip.x + c->clip.w < cv->w ? c->clip.x + c->clip.w : cv->w;
         int cy1 = c->clip.y + c->clip.h < cv->h ? c->clip.y + c->clip.h : cv->h;
         int bx = c->ox + x, by = c->oy + y;
+        const int s = ui_canvas_sub(cv);
 
+        /* (in the buffer's pixels) */
+        cx0 *= s;
+        cy0 *= s;
+        cx1 *= s;
+        cy1 *= s;
+        bx *= s;
+        by *= s;
+        k *= s;
         for (yy = 0; yy < h; yy++) {
             for (dy = 0; dy < k; dy++) {
                 int py = by + yy * k + dy;
@@ -588,7 +629,7 @@ void ui_blit_screen(EidosUiCtx *c, int x, int y, const u8 *screen,
                 if (py < cy0 || py >= cy1) {
                     continue;
                 }
-                row = cv->rgba + (size_t)py * (size_t)cv->w * 4u;
+                row = cv->rgba + (size_t)py * (size_t)cv->w * (size_t)s * 4u;
                 for (xx = 0; xx < w; xx++) {
                     const u8 *p = screen + ((size_t)(sy + yy) * 256 + (size_t)(sx + xx)) * 4;
                     int px0 = bx + xx * k, px1 = px0 + k;
@@ -634,7 +675,7 @@ void ui_blit_screen_half(EidosUiCtx *c, int x, int y, const u8 *screen,
 
 void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k)
 {
-    int xx, yy, dy, cx0, cy0, cx1, cy1;
+    int xx, yy, dy, cx0, cy0, cx1, cy1, s, bx, by;
 
     if (im == NULL || im->rgba == NULL) {
         return;
@@ -647,6 +688,15 @@ void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k)
     cy0 = c->clip.y > 0 ? c->clip.y : 0;
     cx1 = c->clip.x + c->clip.w < c->canvas->w ? c->clip.x + c->clip.w : c->canvas->w;
     cy1 = c->clip.y + c->clip.h < c->canvas->h ? c->clip.y + c->clip.h : c->canvas->h;
+    /* in the buffer's pixels */
+    s = ui_canvas_sub(c->canvas);
+    cx0 *= s;
+    cy0 *= s;
+    cx1 *= s;
+    cy1 *= s;
+    bx = (c->ox + x) * s;
+    by = (c->oy + y) * s;
+    k *= s;
     for (yy = 0; yy < im->h; yy++) {
         for (xx = 0; xx < im->w; xx++) {
             const u8 *p = im->rgba + ((size_t)yy * (size_t)im->w + (size_t)xx) * 4;
@@ -656,7 +706,7 @@ void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k)
             if (p[3] == 0) {
                 continue;
             }
-            x0 = c->ox + x + xx * k;
+            x0 = bx + xx * k;
             x1 = x0 + k;
             if (x0 < cx0) x0 = cx0;
             if (x1 > cx1) x1 = cx1;
@@ -665,13 +715,13 @@ void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k)
             }
             rgb = ((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2];
             for (dy = 0; dy < k; dy++) {
-                int py = c->oy + y + yy * k + dy;
+                int py = by + yy * k + dy;
                 u8 *d;
 
                 if (py < cy0 || py >= cy1) {
                     continue;
                 }
-                d = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u;
+                d = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w * (size_t)s + (size_t)x0) * 4u;
                 if (p[3] == 255 && k == 1) {
                     memcpy(d, p, 4);
                 } else {
@@ -733,7 +783,7 @@ void ui_text_colours_at(const EidosUiCtx *c, int x, int y, u32 *color, s32 *shad
     u32 behind = 0;
 
     if (bx >= 0 && by >= 0 && bx < c->canvas->w && by < c->canvas->h) {
-        const u8 *px = c->canvas->rgba + ((size_t)by * (size_t)c->canvas->w + (size_t)bx) * 4u;
+        const u8 *px = ui_canvas_at(c->canvas, bx, by);
 
         behind = ((u32)px[0] << 16) | ((u32)px[1] << 8) | px[2];
     }
@@ -1044,13 +1094,12 @@ static void panel_split(EidosUiCtx *c, int x, int y, int w, int h, int cut,
                 if (x0 < x1) {
                     /* the fill up to the split's column, the split's colour
                      * from it on (px - c->ox - x >= split_x + (h - yy)) */
-                    u8 *row = c->canvas->rgba + (size_t)py * (size_t)c->canvas->w * 4u;
                     int sx = split_rgb != UI_NONE ? c->ox + x + split_x + (h - yy) : x1;
 
                     if (sx < x0) sx = x0;
                     if (sx > x1) sx = x1;
-                    blend_run(row + (size_t)x0 * 4u, sx - x0, fill, a);
-                    blend_run(row + (size_t)sx * 4u, x1 - sx, split_rgb, a);
+                    blend_dots(c->canvas, x0, py, sx - x0, fill, a);
+                    blend_dots(c->canvas, sx, py, x1 - sx, split_rgb, a);
                 }
             }
         }

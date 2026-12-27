@@ -45,9 +45,11 @@ int fx_bounds_px(const EidosUiCtx *c, int *x0, int *y0, int *x1, int *y1);
 typedef struct FxPoint { float x, y; } FxPoint;
 
 /* A shape by its corners, clockwise and without a dent; `top` its upper
- * half's colour, `foot` its lower half's. */
+ * half's colour, `foot` its lower half's.  Two soft shapes that share an
+ * edge let the ground through along it: let the one drawn first reach under
+ * the other. */
 #define FX_DOTS   0     /* on whole dots, no soft edge                    */
-#define FX_SOFT   1     /* on pixels, its edge soft                       */
+#define FX_SOFT   1     /* on pixels, its edge soft; it may be thinner than a dot */
 #define FX_SHADE  2     /* with FX_SOFT: the colour runs from top to foot */
 void fx_poly(EidosUiCtx *c, const FxPoint *p, int n, u32 top, u32 foot, int a, int how);
 
@@ -57,11 +59,18 @@ void fx_poly(EidosUiCtx *c, const FxPoint *p, int n, u32 top, u32 foot, int a, i
 float fx_text(EidosUiCtx *c, float x, float y, const char *utf8, u32 rgb, s32 shadow, int font, int thirds);
 /* Its width in dots, rounded as fx_text rounds the dot. */
 float fx_text_w(const EidosUiCtx *c, const char *utf8, int font, int thirds);
-/* A picture with its corner at (x, y), at alpha a. */
-void fx_image(EidosUiCtx *c, float x, float y, const UiImage *im, int thirds, int a);
+/* A picture with its corner at (x, y), at alpha a.  `mix` of 256 parts of
+ * the colour `tint` go into its colours (0: as it is, 256: a flat shape),
+ * its alpha stays. */
+void fx_image(EidosUiCtx *c, float x, float y, const UiImage *im, int thirds, int a, u32 tint, int mix);
 /* A Pokemon's front with its feet's middle at (x, foot): its standing
- * picture (t 0) or its animation's at t; 0: there is none (yet). */
-int fx_mon(EidosUiCtx *c, float x, float foot, u16 species, u8 form, int gender, int shiny, u32 t, int thirds);
+ * picture (t 0) or its animation's at t; tint and mix as in fx_image.
+ * *box: the dots its standing picture's own pixels take (the same for every
+ * t), may be NULL; c NULL: only the box, around (x, foot), for `thirds` 3.
+ * 0: there is none (yet). */
+typedef struct FxBox { float x, y, w, h; } FxBox;
+int fx_mon(EidosUiCtx *c, float x, float foot, u16 species, u8 form, int gender, int shiny, u32 t, int thirds,
+           u32 tint, int mix, FxBox *box);
 /* The words the game prints in a window (textbox.h's ui_letters), one line
  * of them or all (line -1); w and h: their size in dots.  c NULL: no
  * drawing, measured for `thirds` 3. */
@@ -78,10 +87,11 @@ void fx_sheet_end(EidosUiCtx *c, FxSheet *s, float x, float y, int thirds, int a
 /* ---- leaning edges ---- */
 
 /* From here on fx_ calls keep to the right (left) of the line that is at x
- * on row y and goes `lean` dots to the left on every row down.  fx_clip_open
- * takes both away.  Kit calls do not know them. */
-void fx_clip_left(EidosUiCtx *c, float x, float y, float lean);
-void fx_clip_right(EidosUiCtx *c, float x, float y, float lean);
+ * on row y and goes `lean` dots to the left on every row down; from `turn`
+ * dots below y on it goes back (0: it does not).  fx_clip_open takes both
+ * away.  Kit calls do not know them. */
+void fx_clip_left(EidosUiCtx *c, float x, float y, float lean, float turn);
+void fx_clip_right(EidosUiCtx *c, float x, float y, float lean, float turn);
 void fx_clip_open(EidosUiCtx *c);
 
 /* ---- what stands still ---- */

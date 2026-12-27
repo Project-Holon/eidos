@@ -64,6 +64,7 @@ struct EidosPlatform {
     u32  ui_gen;                   /* the canvas generation last uploaded    */
     int  ui_gen_ok;
     int  ui_cw, ui_ch, ui_ck;      /* the canvas shown: size and scale       */
+    int  ui_csub;                  /* ... and its buffer's pixels a canvas pixel */
     u32  ui_ov_gen;                /* the same for the layer over the canvas */
     int  ui_ov_ok, ui_ov_w, ui_ov_h;   /* (eidos_platform_set_ui_over)       */
     const struct EidosUiCanvas *ui_canvas;  /* ... itself, this frame's; NULL none */
@@ -3399,7 +3400,7 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
         r.w = c->w * c->k;
         r.h = c->h * c->k;
         if (!p->ui_gen_ok || p->ui_gen != c->generation || p->ui_cw != c->w ||
-            p->ui_ch != c->h) {
+            p->ui_ch != c->h || p->ui_csub != ui_canvas_sub(c)) {
             up = c->rgba;                       /* only when it changed */
             p->ui_gen = c->generation;
             p->ui_gen_ok = 1;
@@ -3407,8 +3408,9 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
         p->ui_cw = c->w;
         p->ui_ch = c->h;
         p->ui_ck = c->k;
+        p->ui_csub = ui_canvas_sub(c);
         p->ui_canvas = c;
-        eidos_gpu_one_canvas(p->gl, 0, up, c->w, c->h, &r);
+        eidos_gpu_one_canvas(p->gl, 0, up, ui_canvas_pw(c), ui_canvas_ph(c), &r);
     }
 }
 
@@ -3436,7 +3438,7 @@ void eidos_platform_set_ui_over(EidosPlatform *p, const struct EidosUiCanvas *c)
     }
     p->ui_ov_w = c->w;
     p->ui_ov_h = c->h;
-    eidos_gpu_one_canvas(p->gl, 1, up, c->w, c->h, &r);
+    eidos_gpu_one_canvas(p->gl, 1, up, ui_canvas_pw(c), ui_canvas_ph(c), &r);
 }
 
 int eidos_platform_world_active(const EidosPlatform *p)
@@ -3458,7 +3460,7 @@ static int canvas_covers(const EidosPlatform *p)
     if (c->w * c->k < ow || c->h * c->k < oh) {
         return 0;
     }
-    n = (size_t)c->w * (size_t)c->h;
+    n = (size_t)ui_canvas_pw(c) * (size_t)ui_canvas_ph(c);
     for (i = 0; i < n; i++) {
         if (c->rgba[i * 4u + 3u] != 255u) {
             return 0;
