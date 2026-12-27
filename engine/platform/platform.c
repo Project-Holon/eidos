@@ -28,6 +28,7 @@
 #include "platform.h"
 #include "plat_embed.h"
 #include "plat_gpu.h"
+#include "hw3d.h"  /* Real Map snapshot flag (Switch resolution policy) */
 #include "plat_thread.h"
 #include "vita_step.h"
 #include "prof.h"
@@ -706,6 +707,23 @@ static int rows_3d(void)
         }
     }
     return rows;
+}
+
+/* The world view bypasses the DS scale setting. Cap only the Real Map on
+ * Switch, leaving the UI, regular battles and overworld at their old size.
+ * EIDOS_SWITCH_REALMAP_ROWS=0 restores the old world-view policy. */
+static int realmap_rows(const struct G3dSnapshot *snap, int cap)
+{
+    const char *console = getenv("EIDOS_CONSOLE");
+    if (snap != NULL && snap->backdrop.valid && console != NULL && strcmp(console, "Switch") == 0) {
+        const char *v = getenv("EIDOS_SWITCH_REALMAP_ROWS");
+        int rows = v != NULL ? atoi(v) : 192;
+        if (rows > 0) {
+            if (rows < 192) rows = 192;
+            if (cap == 0 || rows < cap) cap = rows;
+        }
+    }
+    return cap;
 }
 
 /* The screen the world shows: the interface's choice, or the screen the
@@ -3233,7 +3251,7 @@ static int render_3d_for(EidosPlatform *p, int screen, const struct G3dSnapshot 
             oh = wg.ds.h;
         }
         if (ow > 0 && oh > 0 && ow <= 8192 && oh <= 8192) {
-            int cap = rows_3d();
+            int cap = realmap_rows(snap, rows_3d());
 
             rw = ow;
             rh = oh;
