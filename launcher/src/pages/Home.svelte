@@ -2,7 +2,7 @@
   import { MOBILE } from "../lib/platform";
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
-  import { announce, keepFocus, stageAnnouncer, toast } from "../lib/announce";
+  import { announce, keepFocus, showFolder, stageAnnouncer, toast } from "../lib/announce";
   import {
     LATEST,
     LOCAL,
@@ -21,7 +21,6 @@
     listRemote,
     knownRemote,
     message,
-    openFolder,
     newerThan,
     play,
     romLibrary,
@@ -499,7 +498,7 @@
       </div>
     <footer>
       <span class="faint small hint">New Game on the title screen uses an empty slot.</span>
-      {#if !MOBILE}<button class="quiet outlined" onclick={() => openFolder("saves", selected)}><Icon name="folder" size={15} />Open saves folder</button>{/if}
+      {#if !MOBILE}<button class="quiet outlined" onclick={() => showFolder("saves", selected)}><Icon name="folder" size={15} />Open saves folder</button>{/if}
     </footer>
   </aside>
 </section>

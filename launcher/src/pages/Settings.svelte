@@ -3,14 +3,13 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { LAUNCHER_THEMES, launcherTheme, setLauncherTheme, type LauncherTheme } from "../lib/theme";
-  import { announce, keepFocus, movesFocus, toast } from "../lib/announce";
+  import { announce, keepFocus, movesFocus, showFolder, toast } from "../lib/announce";
   import {
     addRoms,
     getSettings,
     getSpeech,
     locateRom,
     message,
-    openFolder,
     removeRom,
     romLibrary,
     saveEditorOn,
@@ -203,7 +202,7 @@
       {#if speech.on && !speech.library}
         <div class="inline missing">
           <p class="bad small grow">{speechMissing}</p>
-          <button aria-label="Open the eidos folder for the speech library" onclick={() => openFolder("root")}><Icon name="folder" size={15} />Open folder</button>
+          <button aria-label="Open the eidos folder for the speech library" onclick={() => showFolder("root")}><Icon name="folder" size={15} />Open folder</button>
         </div>
       {/if}
     </div>
@@ -337,7 +336,7 @@
         <input bind:value={indexUrl} placeholder="Leave empty to disable" />
       </label>
       <div class="inline buttons">
-        <button class="quiet outlined" onclick={() => openFolder("root")}><Icon name="folder" size={15} />Open eidos folder</button>
+        <button class="quiet outlined" onclick={() => showFolder("root")}><Icon name="folder" size={15} />Open eidos folder</button>
         <div class="grow"></div>
         <button class="primary" onclick={save}><Icon name="check" size={15} />Save</button>
       </div>

@@ -539,8 +539,9 @@ async fn catalog_install(app: State<'_, App>, profile: String, index: usize) -> 
 }
 
 /// Opens the user folder, or a profile's folder, mods folder or saves folder.
+/// An error names the folder, so the player can go there by hand.
 #[tauri::command]
-fn open_folder(app: State<App>, what: String, profile: Option<String>) -> R<()> {
+async fn open_folder(app: State<'_, App>, what: String, profile: Option<String>) -> R<()> {
     let path = match (what.as_str(), profile) {
         ("root", _) => app.layout.root.clone(),
         ("profile", Some(p)) => profile_dir(&app, &p)?,
@@ -554,11 +555,12 @@ fn open_folder(app: State<App>, what: String, profile: Option<String>) -> R<()> 
         "macos" => "open",
         _ => "xdg-open",
     };
-    launch::command(opener)
-        .arg(&path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        launch::open_with(opener, &path)
+            .map_err(|why| format!("Could not open {}: {why}", path.display()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn view(s: &Settings) -> SettingsView {

@@ -138,6 +138,30 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     cmd
 }
 
+/// How long an opener has to fail. One still running after it has the file
+/// manager open.
+const OPEN_TIME: Duration = Duration::from_secs(3);
+
+/// Opens `path` with the system's opener and reports an opener that ends with
+/// an error. Not on Windows: explorer ends with 1 when it worked.
+pub fn open_with(opener: &str, path: &Path) -> Result<(), String> {
+    let mut child = command(opener).arg(path).spawn().map_err(|e| format!("{opener}: {e}"))?;
+    if cfg!(windows) {
+        return Ok(());
+    }
+    let start = std::time::Instant::now();
+    while start.elapsed() < OPEN_TIME {
+        match child.try_wait().map_err(|e| e.to_string())? {
+            Some(s) if s.success() => return Ok(()),
+            Some(s) => return Err(format!("{opener} ended with an error ({s})")),
+            None => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+    // Collects the opener's end, whenever that is.
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
 /// How soon an end with an error counts as a start that failed.
 const START_TIME: Duration = Duration::from_secs(20);
 

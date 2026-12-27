@@ -2,7 +2,7 @@
   import { MOBILE } from "../lib/platform";
   import { open } from "@tauri-apps/plugin-dialog";
   import { tick } from "svelte";
-  import { announce, focused, keepFocus, toast } from "../lib/announce";
+  import { announce, focused, keepFocus, showFolder, toast } from "../lib/announce";
   import {
     LATEST,
     LOCAL,
@@ -11,7 +11,6 @@
     duplicateProfile,
     message,
     moveProfileData,
-    openFolder,
     renameProfile,
     gamesOf,
     languageName,
@@ -202,7 +201,7 @@
             </select>
             {/if}
             <div class="actions">
-              {#if !MOBILE}<button class="quiet outlined" title="Open profile folder" aria-label={`Open folder of ${p.name}`} onclick={() => openFolder("profile", p.name)}><Icon name="folder" size={15} />Folder</button>{/if}
+              {#if !MOBILE}<button class="quiet outlined" title="Open profile folder" aria-label={`Open folder of ${p.name}`} onclick={() => showFolder("profile", p.name)}><Icon name="folder" size={15} />Folder</button>{/if}
               <button class="quiet outlined" title="Copy profile" aria-label={`Copy ${p.name}`} onclick={() => duplicate(p.name)}><Icon name="copy" size={15} />Copy</button>
               {#if p.name !== "Black" && p.name !== "White"}
                 <button class="quiet" title="Rename" aria-label={`Rename ${p.name}`} onclick={() => ((renaming = p.name), (renameTo = p.name))}><Icon name="edit" size={15} /></button>

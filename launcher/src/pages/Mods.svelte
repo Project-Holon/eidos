@@ -11,7 +11,7 @@
   import { tick, untrack } from "svelte";
   import { MOBILE } from "../lib/platform";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { announce, keepFocus, toast } from "../lib/announce";
+  import { announce, keepFocus, showFolder, toast } from "../lib/announce";
   import {
     message,
     modsAdd,
@@ -19,7 +19,6 @@
     modsList,
     modsRemove,
     modsSetEnabled,
-    openFolder,
     getSettings,
     catalogList,
     catalogInstall,
@@ -204,7 +203,7 @@
     <button class="primary" disabled={running} onclick={pickPackage}><Icon name="upload" size={15} />Add .bw file</button>
     {#if !MOBILE}
     <button disabled={running} onclick={pickFolder}><Icon name="plus" size={15} />Add folder</button>
-    <button class="quiet outlined" onclick={() => openFolder("mods", selected)}><Icon name="folder" size={15} />Open folder</button>
+    <button class="quiet outlined" onclick={() => showFolder("mods", selected)}><Icon name="folder" size={15} />Open folder</button>
     {/if}
   </div>
   {#if running}<p class="muted">Close the game to change mods.</p>{/if}
