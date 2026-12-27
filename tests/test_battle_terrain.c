@@ -289,6 +289,34 @@ static void listen(void)
     BTL_EVENT_AddFactor(3, 1, 3, 0, 0x50, k_hear, 1);
 }
 
+/* a Gem as the game writes it: used up at 0x81, its power ratio at 0x38 */
+extern void BTL_EVENT_MarkFactorDead(struct BtlEventFactor *factor);
+static void gem_used(struct BtlEventFactor *f, void *c, u8 ownerId, void *w)
+{
+    (void)c; (void)ownerId; (void)w;
+    BTL_EVENT_MarkFactorDead(f);
+}
+static void gem_power(struct BtlEventFactor *f, void *c, u8 ownerId, void *w)
+{
+    (void)f; (void)c; (void)ownerId; (void)w;
+    BTL_EVENT_MultiplyVar(BTL_EVAR_RATIO, 0x1800);
+}
+static const BtlEventHandler k_gem[] = { { 0x81, gem_used }, { 0x38, gem_power } };
+
+static void gems(void)
+{
+    reset();
+    BTL_EVENT_AddFactor(BW_BH_ITEM, 548, 3, 0, 0, k_gem, 2);
+    (void)ratio_of(0x81, NO_VAR, 0, BTL_EVAR_POKE_ID, 0);
+    BW_CHECK_EQ("a gem with no line: 1.5", ratio_of(0x38, NO_VAR, 0, BTL_EVAR_POKE_ID, 0), 0x1800);
+    reset();
+    line(BW_BH_ITEM, "548 = 548 ratio=2.0");
+    bw_bh_check();
+    BTL_EVENT_AddFactor(BW_BH_ITEM, 548, 3, 0, 0, k_gem, 2);
+    (void)ratio_of(0x81, NO_VAR, 0, BTL_EVAR_POKE_ID, 0);
+    BW_CHECK_EQ("a used-up gem keeps its line's ratio", ratio_of(0x38, NO_VAR, 0, BTL_EVAR_POKE_ID, 0), 0x2000);
+}
+
 int main(void)
 {
     int i;
@@ -472,6 +500,9 @@ int main(void)
     g_deepest = 0;
     bw_bt_end(g_flow);
     BW_CHECK_EQ("the limit starts again", g_deepest, BW_BT_EVENT_DEPTH);
+
+    printf("a factor that is used up\n");
+    gems();
 
     bw_bh_clear();
     BW_REPORT("test_battle_terrain");

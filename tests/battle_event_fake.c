@@ -14,8 +14,9 @@
 struct BtlEventFactorList gBtlEventFactorList;
 struct BtlEventVarStack gBtlEventVarStack;
 
-#define FACTORS 32
-static struct BtlEventFactor g_pool[FACTORS];
+#define FACTORS BTL_EVENT_FACTOR_MAX
+struct BtlEventFactor gBtlEventFactorStorage[FACTORS];
+#define g_pool gBtlEventFactorStorage
 
 void fake_event_reset(void)
 {
