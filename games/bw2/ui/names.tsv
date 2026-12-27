@@ -7,3 +7,4 @@ GA_OV010_FLY_WARPS	ov012_sWarpData	WarpDataEntry, laid out as Black's rows
 ov029_C_GEAR_HitTestTile	-	no tiles on this C-Gear; only the functions of own.tsv ask
 GAME_DATA_GetFieldWork	GAME_DATA_GetMapMatrix	the same MapMatrix
 BMP_MENUWORK_DrawWindowBorder	BMP_MENUWORK_ClearWindowBorder	the same function under its better name
+CLACT_AddActorSurfacePos	CLACT_SetActorSurfacePos	the same function: it adds the place to the surface's

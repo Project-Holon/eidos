@@ -1,0 +1,18 @@
+engine/ui/menus/menus.h	rdp(procsys, 0x08	=	ProcSys.current, the same struct
+engine/ui/menus/menus.h	rdp(cur, 0x14	=	Proc.work, the same struct
+engine/ui/menus/options.c	rdp(work, 0x210	=	OptionMenuWork.messageBox.menu, the same struct
+engine/ui/menus/options.c	rd8(menu, 0	=	TaskMenu.cursorPos
+engine/ui/menus/save.c	rdp(s->rew, 0x18	rdp(s->rew, 0x1C	ReportEventWork.res: this game has returnMode in front
+engine/ui/menus/save.c	rd16(s->rew, 0x10	=	ReportEventWork.heapId
+engine/ui/menus/save.c	rdp(s.rew, 0x18	rdp(s.rew, 0x1C	ReportEventWork.res: this game has returnMode in front
+engine/ui/menus/save.c	rd16(s.rew, 0x10	=	ReportEventWork.heapId
+engine/ui/menus/save.c	res *	=	ReportEventRes, the same struct
+engine/ui/menus/save.c	rdp(gs, 0x20	=	GameSystem.fieldMap
+engine/ui/menus/save.c	rdp(gs, 0x18	=	GameSystem.event
+engine/ui/menus/save.c	rdp(fm, 0x24	=	FieldMap.subscreen
+engine/ui/menus/save.c	rd32(sub, 0x00	=	FieldSubscreen.mode
+engine/ui/menus/save.c	rdp(ev, 0x0C	=	GameEvent.work
+engine/ui/menus/save.c	rd32(ev, 0x08	=	GameEvent.seq
+engine/ui/menus/save.c	rew *	=	ReportEventWork.gameSystem and fieldMap
+engine/ui/menus/save.c	rdp(s->sub, 0x20	=	FieldSubscreen.cgear: the ReportWork in mode 7
+engine/ui/menus/save.c	rd16(rw, 0x124	=	ReportWork.barPiecesLit

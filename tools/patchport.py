@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patchport.py -- Black's overlay patches (stubs/ov/patch_*.c) for another game.
+r"""patchport.py -- Black's overlay patches (stubs/ov/patch_*.c) for another game.
 
 A patch is the game's own function with the port's step added, written beside
 Black.  Where the other game has the same function, the same patch is right
@@ -23,7 +23,7 @@ number of an overlay or a text that changed is seen as well.
                                             patch (games/bw2/ov has its own, or
                                             it is not wanted yet)
     PATCH  ~         A => B  REASON         the patch's text A is B here
-                                            (a table's length)
+                                            (a table's length); `\n` in it is a line's end
     =      NAME      REGION:ADDRESS  REASON the place of a name that this game's
                                             tree gives to two
 
@@ -331,7 +331,7 @@ def main():
             if len(row) < 4:
                 raise SystemExit("%s: %s: want PATCH FUNCTION WHAT REASON" % (args.list, row[0]))
             if row[1] == "~":
-                swaps[row[0]].append(row[2].split(" => "))
+                swaps[row[0]].append(row[2].replace("\\n", "\n").split(" => "))
             else:
                 allowed[row[0]][row[1]] = row[2]
     os.makedirs(args.out_dir, exist_ok=True)

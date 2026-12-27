@@ -23,3 +23,6 @@ patch_ov021_fld_wipe_3dobj.c	~	i < 17; => i < 31;	the table's length
 patch_ov021_scrcmd_msgwin.c
 patch_ov021_scrcmd_trainer_audio_item.c
 patch_ov021_talkmsgwin.c
+patch_ov068_option_menu.c
+patch_ov068_option_menu.c	OPTION_MENU_UpdateList	size:512=548	X and Y keep the cursor inside the list here; the next row adds it
+patch_ov068_option_menu.c	~	    case OPTION_INPUT_SHORTCUT_X:\n        OPTION_MENU_DrawList(list, 1); =>     case OPTION_INPUT_SHORTCUT_Y:\n        list->cursor = list->cursor > OPTION_CURSOR_CANCEL ? OPTION_CURSOR_CANCEL : (list->cursor < 0 ? 0 : list->cursor);\n        break;\n    case OPTION_INPUT_SHORTCUT_X:\n        list->cursor = list->cursor > OPTION_CURSOR_CANCEL ? OPTION_CURSOR_CANCEL : (list->cursor < 0 ? 0 : list->cursor);\n        OPTION_MENU_DrawList(list, 1);	this game's two cases
