@@ -57,7 +57,9 @@ the turn it loafs, Levitate whether it is in the air). `handler_params.json`
 lists the slots for each id that uses them (`"work": [0, 1]`). Two bases
 whose slots overlap would overwrite each other's state, so such a line is
 refused (item slot 6 is the engine's own and does not count). Kenon
-refuses the same lines before they reach the game.
+refuses the same lines before they reach the game. A few ids use slots that
+the list missed until 0.3.1 (`"work_warn"`). Lines that already use them
+keep loading, and the log warns.
 
 ## Conditions: `while`
 
@@ -429,6 +431,7 @@ have:
 | Field | Meaning |
 |---|---|
 | `work` | the factor slots the base keeps numbers in: two bases of one line may not share one |
+| `work_warn` | more such slots, found later: a line with two bases that share one loads, and the log warns that they may disturb each other |
 | `no_while` | true: the base takes no `while`; the reason is in `notes` |
 | `repeat` | true: the base may stand more than once on a line |
 

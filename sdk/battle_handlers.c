@@ -621,11 +621,13 @@ static const Site k_sites[] = {
 
 /* The factor work slots a built-in id's handlers keep state in, as a mask
  * (battle_handler_work.inc, the same generator): two bases of one line
- * may not share one. */
+ * may not share one of `mask`.  `warn` has the slots found after such lines
+ * were already in use: they load, and the log says what they share. */
 typedef struct Work {
     u8  type;
     u16 id;
     u8  mask;
+    u8  warn;
 } Work;
 
 static const Work k_work[] = {
@@ -1164,6 +1166,19 @@ static const char *base_text(int type, int base, char *out, size_t size)
     return out;
 }
 
+/* The slots a base's handlers keep state in that only bring a warning. */
+static int work_warn_mask(int type, int id)
+{
+    int i;
+
+    for (i = 0; i < WORK_COUNT; i++) {
+        if (k_work[i].type == type && k_work[i].id == id) {
+            return k_work[i].warn;
+        }
+    }
+    return 0;
+}
+
 /* After every mod's lines are read: a line whose bases come back to it,
  * that names twice a base that may stand once, whose bases' handlers keep
  * state in the same factor work slot, or that gives a `while` to a base
@@ -1175,7 +1190,7 @@ static void check_lines(void)
 
     for (i = 0; i < g_count; i++) {
         Entry *e = &g_entries[i];
-        int bases[MAX_PARTS], masks = 0, bad = 0;
+        int bases[MAX_PARTS], masks = 0, warns = 0, bad = 0;
         char base[24];
 
         for (k = 0; k < e->nparts && !bad; k++) {
@@ -1207,7 +1222,15 @@ static void check_lines(void)
                         type_name(e->type), e->id, bases[k]);
                 bad = 1;
             }
+            if (!bad && ((masks & work_warn_mask(e->type, bases[k])) |
+                         (warns & (work_mask(e->type, bases[k]) | work_warn_mask(e->type, bases[k])))) != 0) {
+                fprintf(stderr, "eidos: battle tables: %s %d: base %s keeps state in a factor slot another "
+                        "base of the line uses (handler_params.json, \"work_warn\"); the line is kept, but the "
+                        "two may disturb each other\n", type_name(e->type), e->id,
+                        base_text(e->type, bases[k], base, sizeof base));
+            }
             masks |= work_mask(e->type, bases[k]);
+            warns |= work_warn_mask(e->type, bases[k]);
         }
         if (bad) {
             free(e->joined);

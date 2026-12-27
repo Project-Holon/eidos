@@ -184,6 +184,10 @@
     "HAND_WAZA_ThrashAdvanceTurn: its turns comes after a command, not adjustable",
     "No `while`: its effect goes on after the move, and its end must not be missed."
    ],
+   "work_warn": [
+    0,
+    6
+   ],
    "no_while": true
   },
   "49": {
@@ -267,6 +271,10 @@
     "HAND_WAZA_ThrashAdvanceTurn: its turns comes after a command, not adjustable",
     "No `while`: its effect goes on after the move, and its end must not be missed."
    ],
+   "work_warn": [
+    0,
+    6
+   ],
    "no_while": true
   },
   "82": {
@@ -314,6 +322,9 @@
    },
    "notes": [
     "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    6
    ],
    "no_while": true
   },
@@ -372,6 +383,12 @@
     "HAND_WAZA_BideAdvanceTurn: its sick is decided at run time, not adjustable",
     "HAND_WAZA_BideDoubleStoredDamage: its damage is decided at run time, not adjustable",
     "No `while`: it stores the damage of several turns."
+   ],
+   "work_warn": [
+    0,
+    1,
+    2,
+    6
    ],
    "no_while": true
   },
@@ -494,6 +511,9 @@
    "keys": {},
    "notes": [
     "HAND_WAZA_TripleKickRaisePower: its power is decided at run time, not adjustable"
+   ],
+   "work_warn": [
+    0
    ]
   },
   "168": {
@@ -623,12 +643,19 @@
     "HAND_WAZA_ThrashAdvanceTurn: its turns comes after a command, not adjustable",
     "No `while`: its effect goes on after the move, and its end must not be missed."
    ],
+   "work_warn": [
+    0,
+    6
+   ],
    "no_while": true
   },
   "203": {
    "keys": {},
    "notes": [
     "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    6
    ],
    "no_while": true
   },
@@ -640,6 +667,11 @@
     "HAND_WAZA_RolloutStartLock: its sick is decided at run time, not adjustable",
     "HAND_WAZA_RolloutScalePower: its ratio is decided at run time, not adjustable",
     "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    0,
+    1,
+    6
    ],
    "no_while": true
   },
@@ -837,6 +869,9 @@
     "HAND_WAZA_UproarStart: its sick is decided at run time, not adjustable",
     "No `while`: its effect goes on after the move, and its end must not be missed."
    ],
+   "work_warn": [
+    6
+   ],
    "no_while": true
   },
   "254": {
@@ -915,6 +950,10 @@
    },
    "notes": [
     "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    0,
+    6
    ],
    "no_while": true
   },
@@ -1072,6 +1111,11 @@
     "HAND_WAZA_RolloutScalePower: its ratio is decided at run time, not adjustable",
     "No `while`: its effect goes on after the move, and its end must not be missed."
    ],
+   "work_warn": [
+    0,
+    1,
+    6
+   ],
    "no_while": true
   },
   "311": {
@@ -1200,7 +1244,10 @@
   },
   "364": {
    "keys": {},
-   "notes": []
+   "notes": [],
+   "work_warn": [
+    0
+   ]
   },
   "365": {
    "keys": {},
@@ -1459,6 +1506,9 @@
    "notes": [
     "No `while`: it acts over the charge turn and the turn after."
    ],
+   "work_warn": [
+    0
+   ],
    "no_while": true
   },
   "469": {
@@ -1701,21 +1751,36 @@
     "power": 150,
     "turns": 4
    },
-   "notes": []
+   "notes": [],
+   "work_warn": [
+    0,
+    1,
+    2
+   ]
   },
   "519": {
    "keys": {
     "power": 150,
     "turns": 4
    },
-   "notes": []
+   "notes": [],
+   "work_warn": [
+    0,
+    1,
+    2
+   ]
   },
   "520": {
    "keys": {
     "power": 150,
     "turns": 4
    },
-   "notes": []
+   "notes": [],
+   "work_warn": [
+    0,
+    1,
+    2
+   ]
   },
   "521": {
    "keys": {},
@@ -2958,6 +3023,10 @@
    "notes": [
     "No `while`: it switches the held item off once and on again when it goes."
    ],
+   "work_warn": [
+    0,
+    2
+   ],
    "no_while": true
   },
   "104": {
@@ -3017,6 +3086,12 @@
    },
    "notes": [
     "No `while`: it counts its turns."
+   ],
+   "work_warn": [
+    0,
+    1,
+    2,
+    3
    ],
    "no_while": true
   },
@@ -3112,6 +3187,9 @@
    "keys": {},
    "notes": [
     "No `while`: it stops the foes' berries once, for as long as it is there."
+   ],
+   "work_warn": [
+    0
    ],
    "no_while": true
   },

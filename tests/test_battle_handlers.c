@@ -486,6 +486,8 @@ int main(void)
     line(BW_BH_ABILITY, "301 = 22 stat=atk + 22 stat=spatk");   /* Intimidate keeps nothing */
     line(BW_BH_ABILITY, "302 = 7 + 7");                         /* Limber keeps a slot */
     line(BW_BH_ABILITY, "303 = 13 + 13");                       /* takes no while: once */
+    line(BW_BH_ABILITY, "307 = 112 + 127");                     /* a slot of the `work_warn` lists: kept */
+    line(BW_BH_ABILITY, "308 = 54 + 103");                      /* one of each list: kept */
     line(BW_BH_ABILITY, "304 = sweet_veil + sweet_veil");
     line(BW_BH_ABILITY, "305 = stat_ratio stages=2 ratio=2.0");
     line(BW_BH_ABILITY, "306 = start_terrain terrain=psychic turns=8 ratio=1.3 hp=1/8 stat=atk");
@@ -497,6 +499,8 @@ int main(void)
     BW_CHECK_EQ("each its keys", bw_bh_part_key(BW_BH_ABILITY, 300, 1, BW_BH_KEY_STAT, 1, &v) && v == 2, 1);
     BW_CHECK_EQ("Intimidate twice", bw_bh_parts(BW_BH_ABILITY, 301), 2);
     BW_CHECK_EQ("Limber once", bw_bh_parts(BW_BH_ABILITY, 302), 1);
+    BW_CHECK_EQ("a slot shared through the later list: kept", bw_bh_parts(BW_BH_ABILITY, 307), 2);
+    BW_CHECK_EQ("through one of each list: kept", bw_bh_parts(BW_BH_ABILITY, 308), 2);
     BW_CHECK_EQ("Cloud Nine once", bw_bh_parts(BW_BH_ABILITY, 303), 1);
     BW_CHECK_EQ("sweet_veil once", bw_bh_parts(BW_BH_ABILITY, 304), 1);
     BW_CHECK_EQ("stat_ratio has no stages", bw_bh_key(BW_BH_ABILITY, 305, BW_BH_KEY_STAGES, 1, &v), 0);
