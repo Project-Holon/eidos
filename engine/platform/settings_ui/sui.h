@@ -434,6 +434,14 @@ typedef struct ValueName { int id; int index; const char *text; } ValueName;
 
 #define STR_Q_CANCEL    "Cancel"
 
+#define STR_Q_LEAVE     "Leave this co-op game?"
+
+#define STR_Q_STAY      "Stay"
+
+#define HELP_Q_LEAVE_HOST   "This ends the game for everyone."
+
+#define HELP_Q_LEAVE_JOINER "You can rejoin with the same code."
+
 /* What the session's rows say about the work: the relay takes up to
  * three seconds to answer, so the row says so while it waits. */
 #define STR_SESSION_WAIT "Waiting..."
@@ -638,10 +646,19 @@ static inline int mp_in_game(void)
 
 #define QUESTION_RESTART 1
 
+/* Leave in a co-op lobby: what it means for the host, and for a joiner. */
+#define QUESTION_LEAVE_HOST 2
+
+#define QUESTION_LEAVE_JOINER 3
+
 /* What a question says: the row's label and the help's first line. */
 typedef struct QuestionText {
     const char *label;
     const char *help;
+    const char *yes;    /* the two answers, yes first */
+    const char *no;
+    int head;           /* 1: the label is too long for a row of the DS's lower
+                         * screen beside its answers, and stands in the header */
 } QuestionText;
 
 /*
@@ -788,6 +805,7 @@ extern SuiQuestion g_sui_q;
 int sui_question_up(void);
 int sui_question_ask(int what);
 int sui_question_close(int yes);
+int sui_question_gone(void);
 int sui_on_back(void);
 void sui_clamp_scroll(void);
 extern int g_sui_mp_only;
@@ -815,6 +833,7 @@ void sui_session_value(int host, char *out, int n);
 int sui_mode_type_step(int d);
 int sui_lookup_step(void);
 int sui_session_action(int type);
+int sui_session_leave(void);
 
 /* input.c */
 extern int g_sui_req_host_game;
