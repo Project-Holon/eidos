@@ -59,7 +59,7 @@ rule <name> on <event>
 | `box <mon> <n>` | move a party Pokemon (or party position) to box `n` (0 first); applied at the next field step (version 4) |
 | `withdraw <box> <slot>` | move the Pokemon at (`box`, `slot`) to the party; applied at the next field step (version 4) |
 | `gift "<file>"` | put the Wonder Card of `<file>` in the Mystery Gift album, once per save (version 7, below) |
-| `battle <verb> <values>` | in a `battle.code` rule: one of the battle code services, `heal`, `damage`, `stat`, `status`, `cure`, `types`, `weather`, `flinch`, `counter`, `item`, `line`, `banner`, `field_add` and `field_remove`, with the service's values in its order; commas may part them, and a negative value needs one (`battle stat event.owner, 1, -1`). `field_add` names its events after its three values (version 7, `docs/battle-code.md`) |
+| `battle <verb> <values>` | in a `battle.code` rule: one of the battle code services, `heal`, `damage`, `stat`, `status`, `cure`, `types`, `weather`, `flinch`, `counter`, `item`, `line`, `banner`, `field_add`, `field_remove`, `terrain` and `terrain_end`, with the service's values in its order; commas may part them, and a negative value needs one (`battle stat event.owner, 1, -1`). `field_add` names its events after its three values (version 7, `docs/battle-code.md`) |
 | `ask <expr> [<tag>]` | ask the player a yes/no question with the game's own menu (version 7). The answer is the event `confirm.done` (`event.answer` 1 yes, 0 no; `event.tag` the tag, 0 when none); a rule on it sees only its own mod's answers, so `when event.tag == 2 and event.answer == 1` picks the yes to `ask @q.trade 2` |
 
 ### Targets
@@ -250,6 +250,11 @@ names:
 | `battle_value[k]` | in a `battle.code` rule: the running battle event's value of key `k` (`BW_BVAR_*`, `docs/battle-code.md`) | read, write |
 | `battle_ratio[k]` | the same value; a write multiplies it by N / 4096 | read, write |
 | `battle_work[n]` | one of the four numbers (0 to 3) the code's factor keeps | read, write |
+| `battle_terrain` | in a `battle.code` rule: the terrain that is up, 0 none, 1 Misty, 2 Grassy, 3 Electric, 4 Psychic | read |
+| `battle_terrain_turns` | its turns left | read |
+| `battle_weather` | in a `battle.code` rule: the weather that counts, 0 none, 1 sun, 2 rain, 3 hail, 4 sand | read |
+| `battle_weather_turns` | its turns left, 0 for a weather with no end | read |
+| `battle_grounded[b]` | in a `battle.code` rule: whether the Pokemon of battle id `b` (`event.owner`) is on the ground | read |
 
 `m` is a Pokemon reference, usually `event.mon`, or a party position (0 to
 5); `s` a species; `i` an item; `v` a move; `t` a type; `z` a zone. A name not

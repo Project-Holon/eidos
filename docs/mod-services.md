@@ -598,7 +598,10 @@ the line names. Inside that handler the services `battle_var`,
 `battle_status`, `battle_cure`, `battle_types`, `battle_weather_set`,
 `battle_flinch`, `battle_counter`, `battle_item`, `battle_work`,
 `battle_work_set`, `battle_field_add` and `battle_field_remove` read and
-change the event's values and queue the game's own effects. Each answers 0,
+change the event's values and queue the game's own effects.
+`battle_terrain_get`, `battle_weather_get` and `battle_grounded` read the
+field, and `battle_terrain_start` and `battle_terrain_end` change the
+terrain. Each answers 0,
 or -1 outside battle code. `docs/battle-code.md` has the events, the value
 keys and each service.
 

@@ -182,6 +182,18 @@
   "rules battle action": "0.3.0",
   "rules battle_value": "0.3.0",
   "tables/overworld.txt": "0.3.0",
-  "a/0/4/8 codes": "0.3.0"
+  "a/0/4/8 codes": "0.3.0",
+  "tables/ability_handlers.txt while": "0.3.1",
+  "tables/ability_handlers.txt stat_ratio": "0.3.1",
+  "tables/ability_handlers.txt start_terrain": "0.3.1",
+  "tables/ability_handlers.txt repeat": "0.3.1",
+  "tables/move_handlers.txt while": "0.3.1",
+  "tables/move_handlers.txt repeat": "0.3.1",
+  "tables/item_handlers.txt while": "0.3.1",
+  "tables/item_handlers.txt repeat": "0.3.1",
+  "event battle.code terrain": "0.3.1",
+  "api battle terrain services": "0.3.1",
+  "rules battle_terrain": "0.3.1",
+  "rules battle terrain action": "0.3.1"
  }
 }

@@ -580,6 +580,22 @@ int main(void)
                    "    do battle stat event.owner, 1, -1\n"
                    "    do battle field_add 1 0 900 turn_end entry\n"
                    "    do set battle_work[0] battle_work[0] + 1\n") == 0 &&
+               write_rule(T_DIR, "code_field.rule",
+                   "language 1\n"
+                   "rule terrain on battle.code\n"
+                   "    when battle_terrain != 3 && battle_terrain_turns < 2\n"
+                   "    when battle_weather == 0 && battle_weather_turns == 0 && battle_grounded[event.owner] == 1\n"
+                   "    do battle terrain 3, 5, 0, 0\n"
+                   "    do battle field_add 1 0 901 terrain\n"
+                   "    do battle terrain_end\n") == 0 &&
+               write_rule(T_DIR, "code_terrain.rule",
+                   "language 1\n"
+                   "rule terrain on battle.code\n"
+                   "    do battle terrain 3, 5\n") == 0 &&
+               write_rule(T_DIR, "code_terrain_set.rule",
+                   "language 1\n"
+                   "rule terrain on battle.code\n"
+                   "    do set battle_terrain 3\n") == 0 &&
                write_rule(T_DIR, "code_elsewhere.rule",
                    "language 1\n"
                    "rule elsewhere on item.add\n"
@@ -599,6 +615,8 @@ int main(void)
     bw_mod_rule_reset();
     BW_CHECK_EQ("battle.code binds with its actions",
                 bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code.rule", T_NS, T_LABEL), 0);
+    BW_CHECK_EQ("the field's values and the terrain's verbs bind",
+                bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_field.rule", T_NS, T_LABEL), 0);
     BW_CHECK_EQ("'battle' is battle.code's only",
                 bw_mod_rule_bind(BW_EVENT_ITEM_ADD, T_DIR "/code_elsewhere.rule", T_NS, T_LABEL), -1);
     BW_CHECK_EQ("a verb that is none",
@@ -607,6 +625,13 @@ int main(void)
                 bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_points.rule", T_NS, T_LABEL), -1);
     BW_CHECK_EQ("a verb's values are counted",
                 bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_count.rule", T_NS, T_LABEL), -1);
+    BW_CHECK_EQ("a terrain takes four values",
+                bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_terrain.rule", T_NS, T_LABEL), -1);
+    BW_CHECK_EQ("battle_terrain is read only",
+                bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_terrain_set.rule", T_NS, T_LABEL), -1);
+    remove(T_DIR "/code_field.rule");
+    remove(T_DIR "/code_terrain.rule");
+    remove(T_DIR "/code_terrain_set.rule");
     remove(T_DIR "/code.rule");
     remove(T_DIR "/code_elsewhere.rule");
     remove(T_DIR "/code_verb.rule");

@@ -1323,7 +1323,7 @@ static int loader_load(u32 index)
     m->services.confirm_ask      = bw_mod_message_confirm_ask;
     m->services.script_command   = bw_mod_script_cmd_bind;
     m->services.slot_original    = bw_mod_slot_original;
-    bw_bc_services(&m->services);    /* battle_var .. battle_field_remove (docs/battle-code.md) */
+    bw_bc_services(&m->services);    /* battle_var .. battle_terrain_end (docs/battle-code.md) */
     /* The rules' cells: the mod's own file under its namespace. */
     bw_mod_rule_set_cells_io(loader_cells_load, loader_cells_store);
 

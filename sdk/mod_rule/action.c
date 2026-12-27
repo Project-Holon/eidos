@@ -192,24 +192,33 @@ static void action_send(BwRuleVm *vm, const BwRuleValue *value)
     }
 }
 
+/* A battle action's value, 0 for one its verb has not: 0, or -1. */
+static int battle_value(BwRuleVm *vm, u16 node, s32 *out)
+{
+    BwRuleValue v;
+
+    *out = 0;
+    if (node == BW_RULE_NO_NODE) {
+        return 0;
+    }
+    if (rule_eval_node(vm, node, &v) != 0) {
+        return -1;
+    }
+    *out = value_number(&v);
+    return 0;
+}
+
 /* battle <verb> <values>: the battle service of the verb (sdk/battle_code.c),
  * which refuses when no battle code runs.  `second` was evaluated already. */
 static int run_battle(BwRuleVm *vm, const BwRuleAction *a, const BwRuleValue *second)
 {
-    BwRuleValue v;
-    s32 x, y = value_number(second), z = 0;
+    s32 x, y = value_number(second), z, w;
 
-    if (rule_eval_node(vm, a->expr, &v) != 0) {
+    if (battle_value(vm, a->expr, &x) != 0 || battle_value(vm, a->third, &z) != 0
+        || battle_value(vm, a->fourth, &w) != 0) {
         return -1;
     }
-    x = value_number(&v);
-    if (a->third != BW_RULE_NO_NODE) {
-        if (rule_eval_node(vm, a->third, &v) != 0) {
-            return -1;
-        }
-        z = value_number(&v);
-    }
-    if (x < 0 || y < 0 || (z < 0 && a->verb != BW_RULE_BV_STAT)) {
+    if (x < 0 || y < 0 || w < 0 || (z < 0 && a->verb != BW_RULE_BV_STAT)) {
         return -1;      /* (only a stat change goes down) */
     }
     switch (a->verb) {
@@ -229,6 +238,8 @@ static int run_battle(BwRuleVm *vm, const BwRuleAction *a, const BwRuleValue *se
         return bw_bc_field_add((u32)x, (u32)y, (u32)z, a->points, a->npoints) == 0 ? 0 : -1;
     case BW_RULE_BV_FIELD_REMOVE:
         return bw_bc_field_remove((u32)x, (u32)y, (u32)z) == 0 ? 0 : -1;
+    case BW_RULE_BV_TERRAIN:   return bw_bc_terrain_start((u32)x, (u32)y, (u32)z, (u32)w) == 0 ? 0 : -1;
+    case BW_RULE_BV_TERRAIN_END: return bw_bc_terrain_end() == 0 ? 0 : -1;
     default:
         return -1;
     }

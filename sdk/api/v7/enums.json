@@ -1243,6 +1243,36 @@
       "value": 163
     },
     {
+      "name": "EIDOS_BC_TERRAIN",
+      "c_name": "BW_BC_TERRAIN",
+      "value": 256
+    },
+    {
+      "name": "EIDOS_TERRAIN_NONE",
+      "c_name": "BW_TERRAIN_NONE",
+      "value": 0
+    },
+    {
+      "name": "EIDOS_TERRAIN_MISTY",
+      "c_name": "BW_TERRAIN_MISTY",
+      "value": 1
+    },
+    {
+      "name": "EIDOS_TERRAIN_GRASSY",
+      "c_name": "BW_TERRAIN_GRASSY",
+      "value": 2
+    },
+    {
+      "name": "EIDOS_TERRAIN_ELECTRIC",
+      "c_name": "BW_TERRAIN_ELECTRIC",
+      "value": 3
+    },
+    {
+      "name": "EIDOS_TERRAIN_PSYCHIC",
+      "c_name": "BW_TERRAIN_PSYCHIC",
+      "value": 4
+    },
+    {
       "name": "EIDOS_BVAR_POKE",
       "c_name": "BW_BVAR_POKE",
       "value": 2
@@ -1411,6 +1441,16 @@
       "name": "EIDOS_BVAR_RESULT",
       "c_name": "BW_BVAR_RESULT",
       "value": 81
+    },
+    {
+      "name": "EIDOS_BVAR_TERRAIN",
+      "c_name": "BW_BVAR_TERRAIN",
+      "value": 256
+    },
+    {
+      "name": "EIDOS_BVAR_TERRAIN_OLD",
+      "c_name": "BW_BVAR_TERRAIN_OLD",
+      "value": 257
     },
     {
       "name": "EIDOS_GAME_HASH_RA",

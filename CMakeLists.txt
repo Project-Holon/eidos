@@ -580,6 +580,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/bw_limits.c     # content limits mods raise (bw_limit_get)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_handlers.c  # mod moves, abilities, items that work like a built-in one
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_code.c  # a mod's own battle code (docs/battle-code.md)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_terrain.c  # the terrains, and the states a handler line's `while` names
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/move_kinds.c  # bite, pulse, ball and powder moves (move_kinds.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_gimmick.c  # Mega Evolution and the other battle gimmicks (docs/battle-gimmicks.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_moves.c  # guards' contact effects and third types of eidos's move bases
@@ -2103,6 +2104,16 @@ foreach(t test_mod_surface test_mod_event test_mod_state test_mod_declare test_m
     target_link_libraries(${t} PRIVATE eidos)
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# The terrains and the conditions of handler lines, through the port's own
+# dispatch and ability handlers over a double of the game's event list (its
+# functions replace the weak references of sdk/battle_terrain.c).
+add_executable(test_battle_terrain ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_battle_terrain.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/battle_event_fake.c)
+target_include_directories(test_battle_terrain PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_battle_terrain PRIVATE eidos)
+add_test(NAME test_battle_terrain COMMAND test_battle_terrain)
 
 # Isolate the restart test's backup-chip double from the real ARM7 chip.
 # Apple ld can pull that archive member to satisfy other weak references.

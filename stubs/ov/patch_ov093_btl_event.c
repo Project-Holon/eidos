@@ -12,6 +12,9 @@
  * base, in line order (bw_bh_row_end).  A skip check (Mold Breaker's)
  * is told the row it asks about (bw_bh_checking), so it can skip one base
  * of such a factor and let the next one run.
+ * A base with a condition (`22 while=rain`) runs only while the state holds
+ * (bw_bh_while, sdk/battle_terrain.c bw_bt_holds); while it does not, its
+ * rows are passed over as a skipped base's are.
  * Otherwise both functions are the game's own.
  *
  * symbols:
@@ -97,6 +100,10 @@ extern int bw_bh_row_end(int type, int id, int row);
 extern int bw_bh_ratio(int ratio);
 extern void bw_bh_checking(int type, int id, int row);
 
+/* the state row `row` waits for (0: none), and whether it holds now (sdk/battle_terrain.c) */
+extern int bw_bh_while(int type, int id, int row);
+extern int bw_bt_holds(void *flow, int cond, int event);
+
 /* sdk/battle_code.c: the row a mod's code runs from */
 extern void bw_bc_dispatch(int type, int event);
 
@@ -126,6 +133,14 @@ void BTL_EVENT_DispatchToFactors(struct BtlServerFlow *context, int eventId, int
         for (; i < count; i++) {
             handler = (BtlEventHandler *)&handlers[i];
             if (eventId != handler->eventId) continue;
+            /* (first: finding the weather out runs an event of its own) */
+            end = bw_bh_while(factor->factorType, factor->key, (int)i);
+            if (end != 0 && !bw_bt_holds(context, end, eventId)) {
+                end = bw_bh_row_end(factor->factorType, factor->key, (int)i);
+                if (end <= (int)i) break;
+                i = (u32)end - 1;
+                continue;
+            }
             if (checkSkip) {
                 /* (the skip checks ask the base of this row: a joined
                  * table's blocked base gives way to its next one) */

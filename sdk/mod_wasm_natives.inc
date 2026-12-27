@@ -1570,6 +1570,61 @@ static int32_t wn_battle_field_remove(wasm_exec_env_t env, int32_t kind, int32_t
     return (int32_t)w->host->services->battle_field_remove((u32)kind, (u32)side, (u32)id);
 }
 
+static int32_t wn_battle_terrain_get(wasm_exec_env_t env, void *terrain, void *turns)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_terrain_get == NULL ||
+        !wasm_object_ok(env, terrain, sizeof(s32)) ||
+        !wasm_object_ok(env, turns, sizeof(s32))) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_terrain_get((s32 *)terrain, (s32 *)turns);
+}
+
+static int32_t wn_battle_weather_get(wasm_exec_env_t env, void *weather, void *turns)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_weather_get == NULL ||
+        !wasm_object_ok(env, weather, sizeof(s32)) ||
+        !wasm_object_ok(env, turns, sizeof(s32))) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_weather_get((s32 *)weather, (s32 *)turns);
+}
+
+static int32_t wn_battle_grounded(wasm_exec_env_t env, int32_t battle_id, void *out)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_grounded == NULL ||
+        !wasm_object_ok(env, out, sizeof(s32))) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_grounded((u32)battle_id, (s32 *)out);
+}
+
+static int32_t wn_battle_terrain_start(wasm_exec_env_t env, int32_t terrain, int32_t turns, int32_t ratio, int32_t hp)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_terrain_start == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_terrain_start((u32)terrain, (u32)turns, (u32)ratio, (u32)hp);
+}
+
+static int32_t wn_battle_terrain_end(wasm_exec_env_t env)
+{
+    BwWasmMod *w = wasm_mod_of(env);
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->battle_terrain_end == NULL) {
+        return -1;
+    }
+    return (int32_t)w->host->services->battle_terrain_end();
+}
+
 /* The state calls and the services, as imports of module "eidos". */
 static NativeSymbol k_wasm_api_natives[] = {
     { "party_count", (void *)wn_party_count, "()i", NULL },
@@ -1725,4 +1780,9 @@ static NativeSymbol k_wasm_api_natives[] = {
     { "battle_work_set", (void *)wn_battle_work_set, "(ii)i", NULL },
     { "battle_field_add", (void *)wn_battle_field_add, "(iii*i)i", NULL },
     { "battle_field_remove", (void *)wn_battle_field_remove, "(iii)i", NULL },
+    { "battle_terrain_get", (void *)wn_battle_terrain_get, "(**)i", NULL },
+    { "battle_weather_get", (void *)wn_battle_weather_get, "(**)i", NULL },
+    { "battle_grounded", (void *)wn_battle_grounded, "(i*)i", NULL },
+    { "battle_terrain_start", (void *)wn_battle_terrain_start, "(iiii)i", NULL },
+    { "battle_terrain_end", (void *)wn_battle_terrain_end, "()i", NULL },
 };

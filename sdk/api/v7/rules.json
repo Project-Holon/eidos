@@ -665,6 +665,51 @@
       "writable_declared": true,
       "since": 3,
       "doc": "one of the four numbers (0 to 3) the code's factor keeps"
+    },
+    {
+      "name": "battle_terrain",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "in a `battle.code` rule: the terrain that is up, 0 none, 1 Misty, 2 Grassy, 3 Electric, 4 Psychic"
+    },
+    {
+      "name": "battle_terrain_turns",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "its turns left"
+    },
+    {
+      "name": "battle_weather",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "in a `battle.code` rule: the weather that counts, 0 none, 1 sun, 2 rain, 3 hail, 4 sand"
+    },
+    {
+      "name": "battle_weather_turns",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "its turns left, 0 for a weather with no end"
+    },
+    {
+      "name": "battle_grounded",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "in a `battle.code` rule: whether the Pokemon of battle id `b` (`event.owner`) is on the ground"
     }
   ],
   "names": [

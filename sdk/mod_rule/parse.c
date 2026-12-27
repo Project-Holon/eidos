@@ -1025,7 +1025,8 @@ static const struct {
     { "weather", BW_RULE_BV_WEATHER, 2 },   { "flinch", BW_RULE_BV_FLINCH, 2 },
     { "counter", BW_RULE_BV_COUNTER, 3 },   { "item", BW_RULE_BV_ITEM, 2 },
     { "line", BW_RULE_BV_LINE, 3 },         { "banner", BW_RULE_BV_BANNER, 2 },
-    { "field_add", BW_RULE_BV_FIELD_ADD, 3 }, { "field_remove", BW_RULE_BV_FIELD_REMOVE, 3 }
+    { "field_add", BW_RULE_BV_FIELD_ADD, 3 }, { "field_remove", BW_RULE_BV_FIELD_REMOVE, 3 },
+    { "terrain", BW_RULE_BV_TERRAIN, 4 },   { "terrain_end", BW_RULE_BV_TERRAIN_END, 0 }
 };
 
 #define BATTLE_POINTS_MAX 24    /* (sdk/battle_handlers.c's MAX_POINTS) */
@@ -1035,7 +1036,7 @@ extern int bw_bh_point_by_name(const char *s, size_t n);
 static int parse_battle(BwRuleParse *p, BwRuleAction *a)
 {
     BwRule *r = p->rule;
-    u16 *nodes[3];
+    u16 *nodes[4];
     u32 i, k;
     int verb = -1;
 
@@ -1053,16 +1054,17 @@ static int parse_battle(BwRuleParse *p, BwRuleAction *a)
     }
     if (verb < 0) {
         parse_error(p, p->err_line, "'battle' takes heal, damage, stat, status, cure, types, weather, flinch, "
-                    "counter, item, line, banner, field_add or field_remove");
+                    "counter, item, line, banner, field_add, field_remove, terrain or terrain_end");
         return -1;
     }
     if (rule_next_token(p) != 0) {
         return -1;
     }
-    a->third = BW_RULE_NO_NODE;
+    a->expr = a->sub = a->third = a->fourth = BW_RULE_NO_NODE;
     nodes[0] = &a->expr;
     nodes[1] = &a->sub;         /* (the second value rides in the subscript slot, as give's count) */
     nodes[2] = &a->third;
+    nodes[3] = &a->fourth;
     for (i = 0; i < k_battle_verbs[verb].values; i++) {
         int e = rule_parse_expr(p);
 

@@ -378,6 +378,7 @@ typedef struct BwRuleAction {
     const char *cell;    /* the cell's name */
     const u8   *card;    /* gift: the card file's bytes, kept by the rule */
     u16         third;   /* battle: the third value, or BW_RULE_NO_NODE */
+    u16         fourth;  /* battle: the fourth value, or BW_RULE_NO_NODE */
     u8          verb;    /* battle: BW_RULE_BV_* */
     u8          npoints; /* battle field_add: the events it answers */
     const u16  *points;  /*   (kept by the rule) */
@@ -398,7 +399,9 @@ enum {
     BW_RULE_BV_LINE,        /* line <set> <line> <battle id> */
     BW_RULE_BV_BANNER,      /* banner <battle id> <show> */
     BW_RULE_BV_FIELD_ADD,   /* field_add <kind> <side> <id> <event names> */
-    BW_RULE_BV_FIELD_REMOVE /* field_remove <kind> <side> <id> */
+    BW_RULE_BV_FIELD_REMOVE, /* field_remove <kind> <side> <id> */
+    BW_RULE_BV_TERRAIN,     /* terrain <terrain> <turns> <ratio> <hp> */
+    BW_RULE_BV_TERRAIN_END  /* terrain_end */
 };
 
 /* One bound rule. */

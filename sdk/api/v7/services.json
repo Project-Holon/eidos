@@ -1473,6 +1473,75 @@
           "name": "id"
         }
       ]
+    },
+    {
+      "name": "battle_terrain_get",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "s32 *",
+          "name": "terrain"
+        },
+        {
+          "type": "s32 *",
+          "name": "turns"
+        }
+      ]
+    },
+    {
+      "name": "battle_weather_get",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "s32 *",
+          "name": "weather"
+        },
+        {
+          "type": "s32 *",
+          "name": "turns"
+        }
+      ]
+    },
+    {
+      "name": "battle_grounded",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "battle_id"
+        },
+        {
+          "type": "s32 *",
+          "name": "out"
+        }
+      ]
+    },
+    {
+      "name": "battle_terrain_start",
+      "ret": "s32",
+      "params": [
+        {
+          "type": "u32",
+          "name": "terrain"
+        },
+        {
+          "type": "u32",
+          "name": "turns"
+        },
+        {
+          "type": "u32",
+          "name": "ratio"
+        },
+        {
+          "type": "u32",
+          "name": "hp"
+        }
+      ]
+    },
+    {
+      "name": "battle_terrain_end",
+      "ret": "s32",
+      "params": []
     }
   ]
 }

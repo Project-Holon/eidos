@@ -955,7 +955,21 @@ const BwRuleStateField g_rule_state_fields[] = {
     { .name = "battle_ratio", .kind = BW_RULE_SK_INT, .writable = 1,
       .readable = 1, .writable_ok = 1, .mon_field = 0 },
     { .name = "battle_work", .kind = BW_RULE_SK_INT, .writable = 1,
-      .readable = 1, .writable_ok = 1, .mon_field = 0 }
+      .readable = 1, .writable_ok = 1, .mon_field = 0 },
+    /* The state of the battle's field (battle_terrain_get,
+     * battle_weather_get, battle_grounded): the terrain that is up and its
+     * turns left, the weather as it counts and its turns left, whether the
+     * Pokemon of a battle id is on the ground. */
+    { .name = "battle_terrain", .kind = BW_RULE_SK_PLAIN, .writable = 0,
+      .readable = 1, .writable_ok = 0, .mon_field = 0 },
+    { .name = "battle_terrain_turns", .kind = BW_RULE_SK_PLAIN, .writable = 0,
+      .readable = 1, .writable_ok = 0, .mon_field = 0 },
+    { .name = "battle_weather", .kind = BW_RULE_SK_PLAIN, .writable = 0,
+      .readable = 1, .writable_ok = 0, .mon_field = 0 },
+    { .name = "battle_weather_turns", .kind = BW_RULE_SK_PLAIN, .writable = 0,
+      .readable = 1, .writable_ok = 0, .mon_field = 0 },
+    { .name = "battle_grounded", .kind = BW_RULE_SK_INT, .writable = 0,
+      .readable = 1, .writable_ok = 0, .mon_field = 0 }
 };
 
 #define BW_RULE_STATE_COUNT \

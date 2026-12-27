@@ -58,8 +58,8 @@
  * The hash of the frozen surface on each layout the port is built at.
  *
  *   pointers  hash
- *   4         0x1914F503u  the number in sdk/mod_api.h
- *   8         0x0ECA75ECu
+ *   4         0x6051DDC7u  the number in sdk/mod_api.h
+ *   8         0x9EAF203Cu
  *
  * The 32-bit one is the number the header carries.  The other is the same
  * surface on the other layout: the three tables hold host pointers, so
@@ -68,11 +68,11 @@
  */
 static unsigned int expected_hash(void)
 {
-    return (sizeof(void *) == 4) ? 0x1914F503u : 0x0ECA75ECu;
+    return (sizeof(void *) == 4) ? 0x6051DDC7u : 0x9EAF203Cu;
 }
 
 /* The number in sdk/mod_api.h: the frozen one, the 32-bit hash. */
-#define BW_SURFACE_HASH_FROZEN 0x1914F503u
+#define BW_SURFACE_HASH_FROZEN 0x6051DDC7u
 
 /* The running hash. */
 static unsigned int h;
@@ -406,6 +406,8 @@ int main(void)
     EN(BW_BC_STATUS_BLOCK); EN(BW_BC_STATUS_ADDED); EN(BW_BC_FLINCH_CHANCE); EN(BW_BC_ITEM_USE); EN(BW_BC_ENDURE);
     EN(BW_BC_TURN_END); EN(BW_BC_TURN_END_LATE); EN(BW_BC_TURN_FORMS); EN(BW_BC_MOVE_USED); EN(BW_BC_MOVE_DONE);
     EN(BW_BC_STATUS_MOVE); EN(BW_BC_STATUS_MOVE_ALL); EN(BW_BC_MOVE_TYPE); EN(BW_BC_LEAVE);
+    EN(BW_BC_TERRAIN);
+    EN(BW_TERRAIN_NONE); EN(BW_TERRAIN_MISTY); EN(BW_TERRAIN_GRASSY); EN(BW_TERRAIN_ELECTRIC); EN(BW_TERRAIN_PSYCHIC);
     EN(BW_BVAR_POKE); EN(BW_BVAR_ATTACKER); EN(BW_BVAR_DEFENDER); EN(BW_BVAR_DEFENDER_COUNT); EN(BW_BVAR_TARGET);
     EN(BW_BVAR_MOVE); EN(BW_BVAR_DEFENDER_TYPE); EN(BW_BVAR_MOVE_TYPE); EN(BW_BVAR_PRIORITY); EN(BW_BVAR_CATEGORY);
     EN(BW_BVAR_STATUS); EN(BW_BVAR_STATUS_TURNS); EN(BW_BVAR_STAT); EN(BW_BVAR_STAGES); EN(BW_BVAR_EFFECT_CHANCE);
@@ -413,6 +415,7 @@ int main(void)
     EN(BW_BVAR_POWER_RATIO); EN(BW_BVAR_DAMAGE); EN(BW_BVAR_RATIO); EN(BW_BVAR_FIXED_DAMAGE); EN(BW_BVAR_AFFINITY);
     EN(BW_BVAR_WEATHER); EN(BW_BVAR_ENDURE); EN(BW_BVAR_FAIL); EN(BW_BVAR_BLOCK); EN(BW_BVAR_SAME_TYPE);
     EN(BW_BVAR_CRITICAL); EN(BW_BVAR_SUBSTITUTE); EN(BW_BVAR_IMMUNITY_OFF); EN(BW_BVAR_RESULT);
+    EN(BW_BVAR_TERRAIN); EN(BW_BVAR_TERRAIN_OLD);
 #undef EN
 #undef PL
 #undef PL0
@@ -497,6 +500,7 @@ int main(void)
     V(battle_heal); V(battle_damage); V(battle_stat); V(battle_status); V(battle_cure); V(battle_types);
     V(battle_weather_set); V(battle_flinch); V(battle_counter); V(battle_item); V(battle_work); V(battle_work_set);
     V(battle_field_add); V(battle_field_remove);
+    V(battle_terrain_get); V(battle_weather_get); V(battle_grounded); V(battle_terrain_start); V(battle_terrain_end);
 #undef V
 
     /* Version 6: the type chart the type_chart calls take. */

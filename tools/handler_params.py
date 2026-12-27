@@ -15,8 +15,14 @@ of a kind in one handler are left out ("not adjustable"), never guessed.
 
     python -I tools/handler_params.py <aletheia root> <extract dir> <out dir>
 
-Writes <out dir>/handler_params.json (for kenon) and
-<out dir>/battle_handler_sites.inc (sdk/battle_handlers.c).
+It also decides, from the same handlers, which bases take a condition
+(`while=rain`) and which may stand twice on one line, so that eidos and
+kenon follow one list.
+
+Writes <out dir>/handler_params.json (for kenon) and, for
+sdk/battle_handlers.c, <out dir>/battle_handler_sites.inc,
+battle_handler_work.inc, battle_handler_flags.inc and
+battle_handler_always.inc.
 """
 import json
 import os
@@ -709,7 +715,150 @@ NAMED_ABILITY_BASES = {
         "Aegislash-style species)."]},
     "grass_pelt": {"keys": {"ratio": 1.5}, "notes": [
         "eidos base: the holder's Defense is `ratio` times as high while Grassy Terrain (grassy_terrain) is up."]},
+    "stat_ratio": {"keys": {"stat": "atk", "ratio": 1.5}, "notes": [
+        "eidos base: one of the holder's stats is `ratio` times as high (atk, def, spatk, spdef, speed, accuracy, "
+        "evasion). With `while` it follows a terrain, a weather or a room (`stat=speed ratio=2.0 "
+        "while=electric_terrain`: Surge Surfer).",
+        "Mold Breaker ignores it when the stat is def, spdef or evasion."]},
+    "start_terrain": {"keys": {"terrain": "electric", "turns": 5, "ratio": None, "hp": None}, "notes": [
+        "eidos base: the holder starts the terrain when it enters the battle or gains the ability, with its pop-up "
+        "and the terrain's line. The same terrain up already: nothing. Another one is replaced.",
+        "`ratio` and `hp` are the terrain's own numbers (Misty: the damage of Dragon moves, 0.5; the others: the "
+        "power of their type's moves, 1.5; Grassy's heal, 1/16); left out, the terrain's normal ones.",
+        "Lines: the terrain moves' (bank 15 lines 400, 401, 403 to 408; bank 14 lines 2003 to 2005, 2012 to 2017), "
+        "and bank 14 lines 2048 to 2053 (sleep or move blocked, naming no move)."]},
 }
+# The states a `while` names (sdk/battle_handlers.h BW_BH_WHILE_*, k_while in
+# sdk/battle_handlers.c) and the terrains of a `terrain` key.
+WHILE_STATES = ["electric_terrain", "grassy_terrain", "misty_terrain", "psychic_terrain", "terrain", "no_terrain",
+                "sun", "rain", "hail", "sand", "no_weather", "trick_room", "gravity"]
+TERRAINS = ["electric", "grassy", "misty", "psychic"]
+
+# ---- which bases take a condition, and which may stand twice on a line -----
+#
+# With `while` a base's handlers run only while a state holds, tested at each
+# battle event.  A base cannot take one when a handler must run whatever the
+# state is (it counts turns, ends what another one started), or when the game
+# also tests the base outside its handlers.  The reasons are for the notes.
+
+_FORM = "it changes the holder's form, and the change back must not be missed"
+_CHOICE = "the lock on the move and its release are two events"
+_TRAP = "the game also tests this ability by its number when a Pokemon wants to switch or run"
+_WEATHER_OFF = "it is asked for while the weather itself is worked out"
+NO_WHILE = {
+    ("ability", 13): _WEATHER_OFF, ("ability", 76): _WEATHER_OFF,
+    ("ability", 23): _TRAP, ("ability", 42): _TRAP, ("ability", 71): _TRAP,
+    ("ability", 50): "the escape and its message are asked for outside the turn",
+    ("ability", 54): "it counts its loafing turns",
+    ("ability", 59): _FORM, ("ability", 122): _FORM, ("ability", 161): _FORM,
+    ("ability", 64): "its handler takes itself off the field after use",
+    ("ability", 84): "the loss of the item and the raised Speed are two events",
+    ("ability", 103): "it switches the held item off once and on again when it goes",
+    ("ability", 112): "it counts its turns",
+    ("ability", 127): "it stops the foes' berries once, for as long as it is there",
+    ("ability", 149): "the disguise is put on before the battle's events and must come off",
+    ("item", 220): _CHOICE, ("item", 287): _CHOICE, ("item", 297): _CHOICE,
+    ("move", 117): "it stores the damage of several turns",
+}
+# A move with a handler at one of these events acts after its own use (at the
+# next move, at the turn's end, over a charge turn): it would miss its end.
+OUTLIVES_USE = {0x01, 0x03, 0x04, 0x08, 0x09, 0x4C, 0x65, 0x76, 0x77}
+CHARGE_TURN = {0x95, 0x96, 0x98}
+
+# The end of a move, the holder leaving the battle, the ability changing: a
+# handler there undoes what the base set up (UNDO: that row always runs,
+# whatever its condition), is one of NO_WHILE's, or is the effect (EFFECT).
+END_EVENTS = {0x04, 0x6A, 0x89}
+UNDO = {
+    ("ability", 6): "the row that ends Damp's hold on Aftermath always runs",
+    ("ability", 18): "the row that takes Flash Fire's mark off when the ability changes always runs",
+    ("ability", 104): "the rows that end the skipping of abilities always run",
+    ("ability", 163): "the rows that end the skipping of abilities always run",
+    ("ability", 164): "the rows that end the skipping of abilities always run",
+    ("ability", 151): "the row that ends the skipping of screens always runs",
+}
+EFFECT = {("item", 154)}            # Leppa Berry: eaten when the move just used has no PP left
+
+# The bases whose `chance` the server reads from the line's first such part
+# (sdk/battle_handlers.c bw_bh_move_chance).
+FIRST_PART = {("move", 246), ("move", 318), ("move", 466)}
+# State kept in the Pokemon and not in the factor: Flash Fire's mark.
+MARKS_POKEMON = {("ability", 18)}
+
+_LINE_READ = "it has no handlers: the game reads it from the line while it works out the move's effectiveness"
+_PROTECT = "it keeps Protect's streak from one turn to the next"
+_CHOSEN = "it is also asked for when the move is chosen"
+NAMED_NO_WHILE = {
+    "super_effective": _LINE_READ, "freeze_dry": _LINE_READ, "second_type": _LINE_READ, "flying_press": _LINE_READ,
+    "hits_floating": _LINE_READ, "needs_berry": _CHOSEN, "belch": _CHOSEN,
+    "spiky_shield": _PROTECT, "kings_shield": _PROTECT, "baneful_bunker": _PROTECT, "contact_guard": _PROTECT,
+    "geomancy": "it acts over the charge turn and the turn after",
+    "stance_change": _FORM,
+}
+# eidos's move bases that may stand twice: each part queues its own effect and
+# keeps nothing.  Of the ability bases, all that keep no work slot.
+NAMED_MOVE_REPEAT = {"misty_terrain", "grassy_terrain", "electric_terrain", "psychic_terrain", "flower_shield",
+                     "fell_stinger", "needs_status", "shore_up", "strength_sap", "rototiller", "magnetic_flux",
+                     "set_type", "stomping_tantrum"}
+
+FLAG_NO_WHILE, FLAG_REPEAT = 1, 2       # sdk/battle_handlers.c
+
+
+def reached(func, seen=None, depth=0):
+    """The hand_*.c functions a handler runs, itself included."""
+    seen = set() if seen is None else seen
+    if func in seen or func not in BODIES or depth > 6:
+        return seen
+    seen.add(func)
+    for name, _, _ in calls_in(BODIES[func][1]):
+        if name.startswith("HAND_"):
+            reached(name, seen, depth + 1)
+    return seen
+
+
+SIGNATURE = "BTL_EVENT_SIGNATURE"        # hand_waza.c's macro for a handler's first three parameters
+
+
+def param_list(func):
+    """A function's parameters, as (type and name) texts."""
+    text = BODIES.get(func, ("", ""))[0]
+    return split_args(text.replace(SIGNATURE, "struct BtlEventFactor *factor, struct BtlServerFlow *flow, int pokeId"))
+
+
+def takes_work(func):
+    """Whether a handler touches its factor's work at all."""
+    params = [re.findall(r"(\w+)\s*(?:\[\s*\])?$", p.strip()) for p in param_list(func)]
+    body = BODIES.get(func, ("", ""))[1]
+    if len(params) >= 4 and params[3] and re.search(r"\b%s\b" % re.escape(params[3][0]), body):
+        return True
+    return any(re.search(r"FactorWork\(|factor\s*->\s*work", BODIES[f][1]) for f in reached(func))
+
+
+def base_flags(kind, rid, rows):
+    """(why it takes no condition or None, whether it may stand twice, the
+    rows that always run) of one built-in id.  Stops on a handler no table
+    above accounts for, so that a new one is looked at and not guessed."""
+    key = (kind, rid)
+    events = {ev for ev, _ in rows}
+    text = "".join(BODIES[f][1] for _, fn in rows for f in reached(fn))
+    why = NO_WHILE.get(key)
+    if kind == "move" and why is None:
+        if events & CHARGE_TURN:
+            why = "it acts over the charge turn and the turn after"
+        elif events & OUTLIVES_USE:
+            why = "its effect goes on after the move, and its end must not be missed"
+        elif "SetFactorSkipCheck" in text:
+            why = "it switches a check off and on again"
+    always = [h for h, (ev, _) in enumerate(rows) if key in UNDO and ev in END_EVENTS]
+    if why is None and events & END_EVENTS and key not in UNDO and key not in EFFECT:
+        die("%s %d answers an end event and is in none of NO_WHILE, UNDO, EFFECT" % key)
+    if why is None and re.search(r"SetFactorSkipCheck|BTL_EVENT_RemoveFactor\(", text) and key not in UNDO:
+        die("%s %d sets a skip check or removes itself and is in neither NO_WHILE nor UNDO" % key)
+    repeat = (why is None and key not in UNDO and key not in FIRST_PART and key not in MARKS_POKEMON
+              and not any(takes_work(fn) for _, fn in rows))
+    return why, repeat, always
+
+
 KINDS_OF_MOVE = ["contact", "punch", "sound", "bite", "pulse", "ball", "powder", "physical", "special", "status",
                  "one_hit"]
 
@@ -771,7 +920,7 @@ def analyse(kind):
         if kind == "item":
             work.discard(6)
         out[rid] = {"keys": keys, "sites": sites, "notes": notes, "work": sorted(work),
-                    "handlers": [fn for _, fn in rows]}
+                    "rows": rows}
     return out
 
 
@@ -782,33 +931,65 @@ if __name__ == "__main__":
         "stat": sorted(STAT.values()), "stages": [-6, 6], "status": sorted(STATUS.values()), "chance": [0, 100],
         "type": TYPES, "ratio": [0.1, 4.0], "hp": ["1/1", "1/16"], "weather": sorted(WEATHER_NAMES.values()),
         "turns": [1, 63], "damage": [1, 999], "power": [1, 255], "accuracy": [1, 100],
-        "kind": KINDS_OF_MOVE, "priority": [-6, 6], "form": [0, 31]}}
+        "kind": KINDS_OF_MOVE, "priority": [-6, 6], "form": [0, 31], "terrain": TERRAINS, "while": WHILE_STATES}}
     inc = ["/* sdk/battle_handler_sites.inc: generated by tools/handler_params.py from aletheia's",
            " * overlay 93 handler tables and hand_*.c; do not edit.  One row a place a handler",
            " * uses a number eidos can change: { type, base id, handler, site, index }. */"]
     winc = ["/* sdk/battle_handler_work.inc: generated by tools/handler_params.py; do not edit.",
             " * The factor work slots each built-in id's handlers keep state in, as a mask:",
             " * { type, id, mask }.  Two bases of one entry may not share a slot. */"]
+    finc = ["/* sdk/battle_handler_flags.inc: generated by tools/handler_params.py; do not edit.",
+            " * Every base with handlers, and how a line may use it: { type, id, flags },",
+            " * 1 it takes no `while`, 2 it may stand twice on one line. */"]
+    ainc = ["/* sdk/battle_handler_always.inc: generated by tools/handler_params.py; do not edit.",
+            " * The rows that undo what their base set up, { type, id, row }: they run whatever",
+            " * the state of the base's `while` is. */"]
+
+    def named(kind_doc, bases, ftype, repeats):
+        for name, e in bases.items():
+            e, why = dict(e), NAMED_NO_WHILE.get(name)
+            if why is not None:
+                e["notes"] = e["notes"] + ["No `while`: %s." % why]
+                e["no_while"] = True
+            elif repeats(name, e):
+                e["repeat"] = True
+            kind_doc[name] = e
+            finc.append("{ %d, BW_BH_%s, %d }," % (ftype, name.upper(), (FLAG_NO_WHILE if why is not None else 0)
+                                                   | (FLAG_REPEAT if "repeat" in e else 0)))
+
     for kind, (_, _, ftype) in KINDS.items():
         res = analyse(kind)
         doc[kind] = {}
         for rid, r in res.items():
-            if r["keys"] or r["notes"] or r["work"]:
+            if r["rows"]:
+                why, repeat, always = base_flags(kind, rid, r["rows"])
                 e = {"keys": r["keys"], "notes": r["notes"]}
                 if r["work"]:
                     e["work"] = r["work"]
+                if why is not None:
+                    e["notes"] = e["notes"] + ["No `while`: %s." % why]
+                    e["no_while"] = True
+                if (kind, rid) in UNDO:
+                    e["notes"] = e["notes"] + ["With `while`: %s." % UNDO[(kind, rid)]]
+                if repeat:
+                    e["repeat"] = True
                 doc[kind][str(rid)] = e
+                finc.append("{ %d, %d, %d }," % (ftype, rid, (FLAG_NO_WHILE if why is not None else 0)
+                                                 | (FLAG_REPEAT if repeat else 0)))
+                ainc += ["{ %d, %d, %d }," % (ftype, rid, h) for h in always]
             for h, site, n in r["sites"]:
                 inc.append("{ %d, %d, %d, %s, %d }," % (ftype, rid, h, SITE_ENUM[site], n))
             if r["work"]:
                 winc.append("{ %d, %d, 0x%02X }," % (ftype, rid, sum(1 << s for s in r["work"])))
         if kind == "move":
-            doc[kind].update(NAMED_MOVE_BASES)
+            named(doc[kind], NAMED_MOVE_BASES, ftype, lambda name, e: name in NAMED_MOVE_REPEAT)
         if kind == "ability":
-            doc[kind].update(NAMED_ABILITY_BASES)
+            named(doc[kind], NAMED_ABILITY_BASES, ftype, lambda name, e: "work" not in e)
         adj = sum(1 for r in res.values() if r["keys"])
         print("%-8s %3d ids, %3d with adjustable keys, %4d keys" % (
             kind, len(res), adj, sum(len(r["keys"]) for r in res.values())))
     open(os.path.join(OUT, "handler_params.json"), "w", newline="\n").write(json.dumps(doc, indent=1) + "\n")
     open(os.path.join(OUT, "battle_handler_sites.inc"), "w", newline="\n").write("\n".join(inc) + "\n")
     open(os.path.join(OUT, "battle_handler_work.inc"), "w", newline="\n").write("\n".join(winc) + "\n")
+    open(os.path.join(OUT, "battle_handler_flags.inc"), "w", newline="\n").write("\n".join(finc) + "\n")
+    open(os.path.join(OUT, "battle_handler_always.inc"), "w", newline="\n").write("\n".join(ainc) + "\n")

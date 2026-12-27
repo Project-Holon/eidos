@@ -225,6 +225,7 @@ int HAND_TOKUSEI_AbsorbCheckMoveType(struct BtlServerFlow *flow, int pokeId, int
 extern int bw_bh_ability_is(int ability, int builtin);
 extern int bw_bh_running_base(int type, int id);
 extern int bw_bh_checked_base(int type, int id);
+extern int bw_bh_checked_arg(int type, int id, const char *key, int index, int fallback);
 
 /* hand_common_types.h: a message the flow shows */
 typedef struct BtlStrParam {
@@ -340,7 +341,7 @@ void HAND_TOKUSEI_MoldBreaker_ShowAbilityMessage(struct BtlEventFactor *factor, 
 /* Skip check of the holder: ability factors listed as breakable are skipped.  For an ability of several
  * bases, the base whose row the dispatch is about to run (BTL_EVENT_DispatchToFactors).  eidos's own
  * bases that guard the holder are breakable too, as in the later games. */
-static int named_ability_breakable(unsigned base);
+static int named_ability_breakable(unsigned base, int stat);
 
 int HAND_TOKUSEI_MoldBreaker_SkipCheck(struct BtlEventFactor *other, void *context, int factorType, int eventId, u16 key, u8 ownerId)
 {
@@ -356,7 +357,7 @@ int HAND_TOKUSEI_MoldBreaker_SkipCheck(struct BtlEventFactor *other, void *conte
     base = (unsigned)bw_bh_checked_base(BTL_EVENT_TYPE_ABILITY, key);
     if (base == BW_BH_CODE)     /* (a mod's code: its line says `breakable`) */
         return bw_bh_code_breakable(BTL_EVENT_TYPE_ABILITY, key);
-    if (named_ability_breakable(base) || BTL_ID_IsAbilityIgnoredByMoldBreaker(base))
+    if (named_ability_breakable(base, bw_bh_checked_arg(BTL_EVENT_TYPE_ABILITY, key, "stat", 1, 0)) || BTL_ID_IsAbilityIgnoredByMoldBreaker(base))
         return 1;
     return 0;
 }
@@ -454,7 +455,9 @@ void HAND_TOKUSEI_MummySpreadAbility(struct BtlEventFactor *factor, struct BtlSe
 #define NAMED_PARENTAL_BOND  0x10119
 #define NAMED_STANCE_CHANGE  0x1011A
 #define NAMED_GRASS_PELT     0x1011B
-#define NAMED_ABILITY_END    0x1011C
+#define NAMED_STAT_RATIO     0x1011C
+#define NAMED_START_TERRAIN  0x1011D
+#define NAMED_ABILITY_END    0x1011E
 
 /* the kinds of move a `kind` key names (sdk/battle_handlers.c k_kinds) */
 #define KIND_CONTACT   1
@@ -1390,28 +1393,19 @@ static const BtlEventHandler k_stance_change[] = {
 
 /* --- Grass Pelt -------------------------------------------------- */
 
-/* patch_ov093_hand_waza.c: the terrain is a field factor of owner 0x40,
- * its kind in work slot 2 (1 Grassy) */
-#define BTL_EVENT_TYPE_FIELD 3
-#define OWNER_TERRAIN        0x40
-#define TERRAIN_WORK_KIND    2
-#define TERRAIN_GRASSY       1
-
-extern struct BtlEventFactor *BTL_EVENT_FindFactor(int factorType, int ownerId);
-extern u32 BTL_EVENT_GetFactorWork(struct BtlEventFactor *factor, int index);
+/* sdk/battle_terrain.c, sdk/mod_api.h: the terrain that is up */
+extern int bw_bt_kind(void);
+#define BW_TERRAIN_GRASSY    2
 
 /* 0x3C, the defending stat (Marvel Scale's step): while Grassy Terrain is
  * up, the owner's Defense is `ratio` times as high (1.5). */
 static void grass_pelt_defense(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
 {
-    struct BtlEventFactor *terrain;
-
     (void)factor;
     (void)context;
     (void)work;
     if (ownerId == BTL_EVENT_GetVar(BTL_EVAR_DEFENDER_ID) && BTL_EVENT_GetVar(EVAR_DAMAGE_TYPE) == WAZA_DAMAGE_PHYSICAL
-        && (terrain = BTL_EVENT_FindFactor(BTL_EVENT_TYPE_FIELD, OWNER_TERRAIN)) != 0
-        && BTL_EVENT_GetFactorWork(terrain, TERRAIN_WORK_KIND) == TERRAIN_GRASSY) {
+        && bw_bt_kind() == BW_TERRAIN_GRASSY) {
         BTL_EVENT_MultiplyVar(BTL_EVAR_RATIO, bw_bh_arg("ratio", 1, RATIO(1.5)));
     }
 }
@@ -1420,13 +1414,120 @@ static const BtlEventHandler k_grass_pelt[] = {
     { 0x3C, grass_pelt_defense },
 };
 
+/* --- One stat, multiplied ----------------------------------------- */
+
+/* the stats a `stat` key names (sdk/battle_handlers.c k_stats) */
+#define STAT_ATK       1
+#define STAT_DEF       2
+#define STAT_SPATK     3
+#define STAT_SPDEF     4
+#define STAT_SPEED     5
+#define STAT_ACCURACY  6
+#define STAT_EVASION   7
+#define RATIO_ONE      0x1000
+
+/* `ratio` for the owner's stat `stat`, when the line's `stat` (Attack) is
+ * that one. */
+static void multiply_stat(int stat)
+{
+    if (bw_bh_arg("stat", 1, STAT_ATK) == stat) {
+        BTL_EVENT_MultiplyVar(BTL_EVAR_RATIO, bw_bh_arg("ratio", 1, RATIO(1.5)));
+    }
+}
+
+/* 0x13, a Pokemon's speed (Swift Swim's step). */
+static void stat_ratio_speed(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
+{
+    (void)factor;
+    (void)context;
+    (void)work;
+    if (ownerId == BTL_EVENT_GetVar(BTL_EVAR_POKE_ID)) {
+        multiply_stat(STAT_SPEED);
+    }
+}
+
+/* 0x3B, the attacking stat (Huge Power's step) of the owner's move:
+ * Attack for a physical move, Sp. Atk for a special one. */
+static void stat_ratio_attack(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
+{
+    (void)factor;
+    (void)context;
+    (void)work;
+    if (ownerId == BTL_EVENT_GetVar(BTL_EVAR_ATTACKER_ID)) {
+        multiply_stat(BTL_EVENT_GetVar(EVAR_DAMAGE_TYPE) == WAZA_DAMAGE_PHYSICAL ? STAT_ATK : STAT_SPATK);
+    }
+}
+
+/* 0x3C, the defending stat (Marvel Scale's step) of a move that hits the
+ * owner: Defense against a physical move, Sp. Def against a special one. */
+static void stat_ratio_defense(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
+{
+    (void)factor;
+    (void)context;
+    (void)work;
+    if (ownerId == BTL_EVENT_GetVar(BTL_EVAR_DEFENDER_ID)) {
+        multiply_stat(BTL_EVENT_GetVar(EVAR_DAMAGE_TYPE) == WAZA_DAMAGE_PHYSICAL ? STAT_DEF : STAT_SPDEF);
+    }
+}
+
+/* 0x34, a move's accuracy: the owner's own move hits `ratio` times as often
+ * (Compound Eyes' step), or a move aimed at the owner as often divided by it
+ * (Sand Veil's: an evasion of 1.25 is 0.8 of the accuracy). */
+static void stat_ratio_accuracy(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
+{
+    int stat = bw_bh_arg("stat", 1, STAT_ATK), ratio = bw_bh_arg("ratio", 1, RATIO(1.5));
+
+    (void)factor;
+    (void)context;
+    (void)work;
+    if (stat == STAT_ACCURACY && ownerId == BTL_EVENT_GetVar(BTL_EVAR_ATTACKER_ID)) {
+        BTL_EVENT_MultiplyVar(BTL_EVAR_RATIO, ratio);
+    } else if (stat == STAT_EVASION && ownerId == BTL_EVENT_GetVar(BTL_EVAR_DEFENDER_ID) && ratio > 0) {
+        BTL_EVENT_MultiplyVar(BTL_EVAR_RATIO, (RATIO_ONE * RATIO_ONE + ratio / 2) / ratio);
+    }
+}
+
+static const BtlEventHandler k_stat_ratio[] = {
+    { 0x13, stat_ratio_speed },
+    { 0x3B, stat_ratio_attack },
+    { 0x3C, stat_ratio_defense },
+    { 0x34, stat_ratio_accuracy },
+};
+
+/* --- A terrain on entry ------------------------------------------- */
+
+extern int bw_bt_start(void *flow, int pokeId, int kind, u32 turns, u32 ratio, u32 hp, u32 move, int popup);
+#define BW_TERRAIN_ELECTRIC  3
+
+/* 0x55 and 0x8A (Drizzle's steps): the owner enters the battle or gains the
+ * ability, and starts the terrain its line names (`terrain`: Electric) with
+ * the pop-up.  The same terrain up already: nothing, and no pop-up. */
+static void start_terrain_on_entry(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
+{
+    (void)factor;
+    (void)work;
+    if (ownerId == BTL_EVENT_GetVar(BTL_EVAR_POKE_ID)) {
+        bw_bt_start(context, ownerId, bw_bh_arg("terrain", 1, BW_TERRAIN_ELECTRIC), (u32)bw_bh_arg("turns", 1, 0),
+                    (u32)bw_bh_arg("ratio", 1, 0), (u32)bw_bh_arg("hp", 1, 0), 0, 1);
+    }
+}
+
+static const BtlEventHandler k_start_terrain[] = {
+    { 0x55, start_terrain_on_entry },
+    { 0x8A, start_terrain_on_entry },
+};
+
 #define ROWS(t) ((u32)(sizeof(t) / sizeof((t)[0])))
 
 /* The bases Mold Breaker ignores, as the later games' Mold Breaker ignores
- * Bulletproof, Fur Coat, Fluffy, Ice Scales, Grass Pelt and the three veils. */
-static int named_ability_breakable(unsigned base)
+ * Bulletproof, Fur Coat, Fluffy, Ice Scales, Grass Pelt and the three veils.
+ * stat_ratio guards its holder when its stat is Defense, Sp. Def or evasion
+ * (Marvel Scale, Sand Veil are on the game's list). */
+static int named_ability_breakable(unsigned base, int stat)
 {
     switch (base) {
+    case NAMED_STAT_RATIO:
+        return stat == STAT_DEF || stat == STAT_SPDEF || stat == STAT_EVASION;
     case NAMED_GUARD_KIND:
     case NAMED_FUR_COAT:
     case NAMED_BLOCK_KIND:
@@ -1472,6 +1573,8 @@ static const BtlEventHandler *named_ability_handlers(u32 base, u32 *count)
     case NAMED_PARENTAL_BOND:  *count = ROWS(k_parental_bond); return k_parental_bond;
     case NAMED_STANCE_CHANGE:  *count = ROWS(k_stance_change); return k_stance_change;
     case NAMED_GRASS_PELT:     *count = ROWS(k_grass_pelt); return k_grass_pelt;
+    case NAMED_STAT_RATIO:     *count = ROWS(k_stat_ratio); return k_stat_ratio;
+    case NAMED_START_TERRAIN:  *count = ROWS(k_start_terrain); return k_start_terrain;
     }
     *count = 0;
     return 0;

@@ -163,7 +163,7 @@ int main(void)
     bw_bh_clear();
     BW_CHECK_EQ("Intimidate + Levitate", line(BW_BH_ABILITY, "190 = 22 stat=spatk stages=-2 + 26"), 0);
     BW_CHECK_EQ("Levitate + Truant (both keep state in slot 0)", line(BW_BH_ABILITY, "191 = 26 + 54"), 0);
-    BW_CHECK_EQ("one base twice", line(BW_BH_ABILITY, "192 = 22 + 22"), 0);
+    BW_CHECK_EQ("one base twice", line(BW_BH_ABILITY, "192 = 26 + 26"), 0);
     BW_CHECK_EQ("five bases", line(BW_BH_ABILITY, "193 = 22 + 26 + 66 + 9 + 24"), -1);
     BW_CHECK_EQ("a + with no base", line(BW_BH_ABILITY, "193 = 22 +"), -1);
     BW_CHECK_EQ("Blaze + Static, keys on each", line(BW_BH_ABILITY, "194 = 66 ratio=2.0 + 9 chance=50"), 0);
@@ -369,11 +369,149 @@ int main(void)
         BW_CHECK_EQ("code twice", bw_bh_parse_line(BW_BH_ABILITY, "302 = code entry + code leave", why, sizeof why), -1);
         BW_CHECK_EQ("an id with no code", bw_bh_code_points(BW_BH_ABILITY, 22, &points), 0);
 
+        BW_CHECK_EQ("the terrain's event", bw_bh_point_by_name("terrain", 7), BW_BC_TERRAIN);
+        BW_CHECK_EQ("by number too", line(BW_BH_ABILITY, "303 = code 0x100"), 0);
+        BW_CHECK_EQ("past it: none", bw_bh_parse_line(BW_BH_ABILITY, "304 = code 0x101", why, sizeof why), -1);
+
         /* the services refuse when no battle code runs */
         BW_CHECK_EQ("no heal outside battle code", bw_bc_heal(0, 10), -1);
         BW_CHECK_EQ("no value outside battle code", bw_bc_var(BW_BVAR_POWER, &v), -1);
         BW_CHECK_EQ("no effect outside battle code", bw_bc_field_add(BW_BC_FIELD, 0, 1, points, 1), -1);
+        BW_CHECK_EQ("no terrain read outside battle code", bw_bc_terrain_get(&v, &v), -1);
+        BW_CHECK_EQ("no weather read outside battle code", bw_bc_weather_get(&v, &v), -1);
+        BW_CHECK_EQ("no ground outside battle code", bw_bc_grounded(0, &v), -1);
+        BW_CHECK_EQ("no terrain started outside battle code", bw_bc_terrain_start(BW_TERRAIN_MISTY, 0, 0, 0), -1);
+        BW_CHECK_EQ("none ended outside battle code", bw_bc_terrain_end(), -1);
     }
+
+    printf("while: the words\n");
+    {
+        static const struct { const char *word; int state; } k_states[] = {
+            { "electric_terrain", BW_BH_WHILE_ELECTRIC }, { "grassy_terrain", BW_BH_WHILE_GRASSY },
+            { "misty_terrain", BW_BH_WHILE_MISTY }, { "psychic_terrain", BW_BH_WHILE_PSYCHIC },
+            { "terrain", BW_BH_WHILE_TERRAIN }, { "no_terrain", BW_BH_WHILE_NO_TERRAIN },
+            { "sun", BW_BH_WHILE_SUN }, { "rain", BW_BH_WHILE_RAIN }, { "hail", BW_BH_WHILE_HAIL },
+            { "sand", BW_BH_WHILE_SAND }, { "no_weather", BW_BH_WHILE_NO_WEATHER },
+            { "trick_room", BW_BH_WHILE_TRICK_ROOM }, { "gravity", BW_BH_WHILE_GRAVITY }
+        };
+        char text[80];
+        size_t k;
+
+        bw_bh_clear();
+        for (k = 0; k < sizeof k_states / sizeof k_states[0]; k++) {
+            snprintf(text, sizeof text, "%d = 66 while=%s ratio=2.0", 300 + (int)k, k_states[k].word);
+            BW_CHECK_EQ(k_states[k].word, line(BW_BH_ABILITY, text), 0);
+        }
+        bw_bh_check();
+        for (k = 0; k < sizeof k_states / sizeof k_states[0]; k++) {
+            BW_CHECK_EQ(k_states[k].word, bw_bh_while(BW_BH_ABILITY, 300 + (int)k, 0), k_states[k].state);
+        }
+        BW_CHECK_EQ("the key next to it stays", bw_bh_key(BW_BH_ABILITY, 300, BW_BH_KEY_RATIO, 1, &v) && v == 8192, 1);
+        BW_CHECK_EQ("an id with no line waits for nothing", bw_bh_while(BW_BH_ABILITY, 66, 0), BW_BH_WHILE_NONE);
+        BW_CHECK_EQ("a word that is none",
+                    bw_bh_parse_line(BW_BH_ABILITY, "320 = 66 while=fog", why, sizeof why), -1);
+        BW_CHECK_EQ("said by its name", strstr(why, "`fog` is not a state of `while`") != NULL, 1);
+        BW_CHECK_EQ("while twice", bw_bh_parse_line(BW_BH_ABILITY, "320 = 66 while=sun while=rain", why, sizeof why), -1);
+        BW_CHECK_EQ("while.2", bw_bh_parse_line(BW_BH_ABILITY, "320 = 66 while.2=sun", why, sizeof why), -1);
+        BW_CHECK_EQ("while with no word", bw_bh_parse_line(BW_BH_ABILITY, "320 = 66 while=", why, sizeof why), -1);
+        BW_CHECK_EQ("the lines before it stay", bw_bh_base(BW_BH_ABILITY, 312), BLAZE);
+    }
+
+    printf("while: the bases\n");
+    bw_bh_clear();
+    line(BW_BH_ABILITY, "300 = 13 while=rain");         /* Cloud Nine: asked for by the weather itself */
+    line(BW_BH_ABILITY, "301 = 66 + 23 while=rain");    /* Shadow Tag */
+    line(BW_BH_ABILITY, "302 = stance_change while=sun");
+    line(BW_BH_ABILITY, "303 = 48 while=sun");          /* Early Bird has no handlers */
+    line(BW_BH_ABILITY, "304 = 144 while=sun");         /* Regenerator */
+    line(BW_BH_ABILITY, "305 = 300");
+    line(BW_BH_ABILITY, "306 = 304");                   /* a line's base: only the base is followed */
+    line(BW_BH_ABILITY, "307 = code entry leave while=gravity");
+    line(BW_BH_ABILITY, "308 = 13 + 66");
+    line(BW_BH_MOVE, "600 = 253 while=sun");            /* Uproar */
+    line(BW_BH_MOVE, "601 = 182 while=sun");            /* Protect */
+    line(BW_BH_MOVE, "602 = misty_terrain while=no_weather");
+    line(BW_BH_MOVE, "603 = 280 while=sun");            /* Brick Break's skip check */
+    line(BW_BH_ITEM, "700 = 220 while=sun");            /* Choice Band */
+    line(BW_BH_ITEM, "701 = 154 while=sun");            /* Leppa Berry */
+    bw_bh_check();
+    BW_CHECK_EQ("Cloud Nine takes none", bw_bh_base(BW_BH_ABILITY, 300), 300);
+    BW_CHECK_EQ("nor Shadow Tag, in a line of two", bw_bh_parts(BW_BH_ABILITY, 301), 1);
+    BW_CHECK_EQ("nor stance_change", bw_bh_base(BW_BH_ABILITY, 302), 302);
+    BW_CHECK_EQ("nor an id with no handlers", bw_bh_base(BW_BH_ABILITY, 303), 303);
+    BW_CHECK_EQ("Regenerator takes one", bw_bh_while(BW_BH_ABILITY, 304, 0), BW_BH_WHILE_SUN);
+    BW_CHECK_EQ("a base's own condition is not inherited", bw_bh_while(BW_BH_ABILITY, 306, 0), BW_BH_WHILE_NONE);
+    BW_CHECK_EQ("a code part takes one", bw_bh_while(BW_BH_ABILITY, 307, 0), BW_BH_WHILE_GRAVITY);
+    BW_CHECK_EQ("Cloud Nine with none stays", bw_bh_parts(BW_BH_ABILITY, 308), 2);
+    BW_CHECK_EQ("Uproar takes none", bw_bh_base(BW_BH_MOVE, 600), 600);
+    BW_CHECK_EQ("nor Protect", bw_bh_base(BW_BH_MOVE, 601), 601);
+    BW_CHECK_EQ("a terrain move does", bw_bh_while(BW_BH_MOVE, 602, 0), BW_BH_WHILE_NO_WEATHER);
+    BW_CHECK_EQ("Brick Break takes none", bw_bh_base(BW_BH_MOVE, 603), 603);
+    BW_CHECK_EQ("nor Choice Band", bw_bh_base(BW_BH_ITEM, 700), 700);
+    BW_CHECK_EQ("Leppa Berry does", bw_bh_while(BW_BH_ITEM, 701, 0), BW_BH_WHILE_SUN);
+
+    printf("while: the rows that undo\n");
+    bw_bh_clear();
+    line(BW_BH_ABILITY, "300 = 104 while=sun");         /* Mold Breaker: rows 3 and 4 end the skipping */
+    line(BW_BH_ABILITY, "301 = 66 while=rain + 104 while=sun");
+    line(BW_BH_ABILITY, "302 = 18 while=sun");          /* Flash Fire: row 2 takes the mark off */
+    line(BW_BH_ABILITY, "303 = 151 while=sun");         /* Infiltrator: row 1 */
+    line(BW_BH_ABILITY, "304 = 6 while=sun");           /* Damp: rows 3 and 4 */
+    bw_bh_check();
+    BW_CHECK_EQ("Mold Breaker's start waits", bw_bh_while(BW_BH_ABILITY, 300, 0), BW_BH_WHILE_SUN);
+    BW_CHECK_EQ("its end does not", bw_bh_while(BW_BH_ABILITY, 300, 3), BW_BH_WHILE_NONE);
+    BW_CHECK_EQ("nor its other end", bw_bh_while(BW_BH_ABILITY, 300, 4), BW_BH_WHILE_NONE);
+    BW_CHECK_EQ("Flash Fire's mark comes off", bw_bh_while(BW_BH_ABILITY, 302, 2), BW_BH_WHILE_NONE);
+    BW_CHECK_EQ("Flash Fire's boost waits", bw_bh_while(BW_BH_ABILITY, 302, 0), BW_BH_WHILE_SUN);
+    BW_CHECK_EQ("Infiltrator's end", bw_bh_while(BW_BH_ABILITY, 303, 1), BW_BH_WHILE_NONE);
+    BW_CHECK_EQ("Damp's ends", bw_bh_while(BW_BH_ABILITY, 304, 3) == BW_BH_WHILE_NONE
+                && bw_bh_while(BW_BH_ABILITY, 304, 4) == BW_BH_WHILE_NONE, 1);
+    {
+        /* joined: Blaze's rows, then Mold Breaker's five */
+        static const int blaze[1] = { 1 }, mold[5] = { 2, 3, 4, 5, 6 };
+        const void *tables[2] = { blaze, mold };
+        const u32 counts[2] = { 1, 5 };
+        u32 total = 0;
+
+        BW_REQUIRE("joined", bw_bh_join(BW_BH_ABILITY, 301, 2, tables, counts, sizeof(int), &total) != NULL);
+        BW_CHECK_EQ("each row its part's state", bw_bh_while(BW_BH_ABILITY, 301, 0), BW_BH_WHILE_RAIN);
+        BW_CHECK_EQ("the second part's", bw_bh_while(BW_BH_ABILITY, 301, 1), BW_BH_WHILE_SUN);
+        BW_CHECK_EQ("the second part's end", bw_bh_while(BW_BH_ABILITY, 301, 4), BW_BH_WHILE_NONE);
+    }
+
+    printf("a base twice, stat_ratio, start_terrain\n");
+    bw_bh_clear();
+    line(BW_BH_ABILITY, "300 = stat_ratio stat=speed ratio=2.0 while=electric_terrain"
+                        " + stat_ratio stat=def ratio=1.5 while=grassy_terrain");
+    line(BW_BH_ABILITY, "301 = 22 stat=atk + 22 stat=spatk");   /* Intimidate keeps nothing */
+    line(BW_BH_ABILITY, "302 = 7 + 7");                         /* Limber keeps a slot */
+    line(BW_BH_ABILITY, "303 = 13 + 13");                       /* takes no while: once */
+    line(BW_BH_ABILITY, "304 = sweet_veil + sweet_veil");
+    line(BW_BH_ABILITY, "305 = stat_ratio stages=2 ratio=2.0");
+    line(BW_BH_ABILITY, "306 = start_terrain terrain=psychic turns=8 ratio=1.3 hp=1/8 stat=atk");
+    line(BW_BH_MOVE, "600 = fell_stinger + fell_stinger stat=speed");
+    line(BW_BH_MOVE, "601 = parting_shot + parting_shot");
+    line(BW_BH_MOVE, "602 = 518 + 518");                        /* a Pledge keeps its partner */
+    bw_bh_check();
+    BW_CHECK_EQ("stat_ratio twice", bw_bh_parts(BW_BH_ABILITY, 300), 2);
+    BW_CHECK_EQ("each its keys", bw_bh_part_key(BW_BH_ABILITY, 300, 1, BW_BH_KEY_STAT, 1, &v) && v == 2, 1);
+    BW_CHECK_EQ("Intimidate twice", bw_bh_parts(BW_BH_ABILITY, 301), 2);
+    BW_CHECK_EQ("Limber once", bw_bh_parts(BW_BH_ABILITY, 302), 1);
+    BW_CHECK_EQ("Cloud Nine once", bw_bh_parts(BW_BH_ABILITY, 303), 1);
+    BW_CHECK_EQ("sweet_veil once", bw_bh_parts(BW_BH_ABILITY, 304), 1);
+    BW_CHECK_EQ("stat_ratio has no stages", bw_bh_key(BW_BH_ABILITY, 305, BW_BH_KEY_STAGES, 1, &v), 0);
+    BW_CHECK_EQ("its ratio stays", bw_bh_key(BW_BH_ABILITY, 305, BW_BH_KEY_RATIO, 1, &v), 1);
+    BW_CHECK_EQ("start_terrain's terrain",
+                bw_bh_key(BW_BH_ABILITY, 306, BW_BH_KEY_TERRAIN, 1, &v) && v == BW_TERRAIN_PSYCHIC, 1);
+    BW_CHECK_EQ("it has no stat", bw_bh_key(BW_BH_ABILITY, 306, BW_BH_KEY_STAT, 1, &v), 0);
+    BW_CHECK_EQ("a terrain that is none",
+                bw_bh_parse_line(BW_BH_ABILITY, "307 = start_terrain terrain=lava", why, sizeof why), -1);
+    BW_CHECK_EQ("fell_stinger twice", bw_bh_parts(BW_BH_MOVE, 600), 2);
+    BW_CHECK_EQ("parting_shot once", bw_bh_parts(BW_BH_MOVE, 601), 1);
+    BW_CHECK_EQ("a Pledge once", bw_bh_parts(BW_BH_MOVE, 602), 1);
+    line(BW_BH_MOVE, "603 = 33 + electric_terrain");
+    BW_CHECK_EQ("the move a terrain is named after", bw_bh_terrain_move(BW_TERRAIN_ELECTRIC), 603);
+    BW_CHECK_EQ("none for another", bw_bh_terrain_move(BW_TERRAIN_MISTY), 0);
 
     (void)why;
     bw_bh_clear();

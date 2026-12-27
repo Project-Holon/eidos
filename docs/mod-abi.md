@@ -264,13 +264,13 @@ frozen within a version.
 
 ## 3. The version
 
-`api` is one integer, the major version of the surface. It is 6. A mod states
+`api` is one integer, the major version of the surface. It is 7. A mod states
 the version it was built against in its manifest, and the port checks that
 number against its own before it loads the mod. A mod may also compare the
 `api` in the host table with the number it was built against and refuse to
 start by returning a non-zero value from its start entry. The port loads the
 mod when its number is between `BW_MOD_API_MIN` and `BW_MOD_API_VERSION`
-(3 and 6) and refuses it otherwise, with a message naming both. An older
+(3 and 7) and refuses it otherwise, with a message naming both. An older
 number is accepted only when the newer version appended to the surface and
 moved nothing, so the old mod reads every struct at the layout it was built
 for. Any other mismatch means the mod reads a struct at a layout the port
@@ -361,7 +361,10 @@ The version moves when the surface moves.
   `POKE_TOOL_GetPartyValue`, `POKE_TOOL_SetPartyValue` and
   `TR_TOOL_BuildParty`. Battle code (`docs/battle-code.md`): the event
   `BW_EVENT_BATTLE_CODE` with `BwBattleCode`, the enums `BW_BC_*` and
-  `BW_BVAR_*`, and the services `battle_var` to `battle_field_remove`.
+  `BW_BVAR_*`, and the services `battle_var` to `battle_field_remove`. The
+  terrains: the battle event `BW_BC_TERRAIN` with its values
+  `BW_BVAR_TERRAIN` and `BW_BVAR_TERRAIN_OLD`, the enum `BW_TERRAIN_*`, and
+  the services `battle_terrain_get` to `battle_terrain_end`.
   Version 7 is open: `sdk/api/v7` is the current description.
 
 The number cannot be forgotten. A test recomputes the hash of the surface out
@@ -395,8 +398,8 @@ width and the hash follows it: the number beside the version number is the
 
 | Pointers | Hash |
 |---|---|
-| 32-bit | 0x1914F503 (the number in `sdk/mod_api.h`) |
-| 64-bit | 0x0ECA75EC |
+| 32-bit | 0x6051DDC7 (the number in `sdk/mod_api.h`) |
+| 64-bit | 0x9EAF203C |
 
 The payload structs, the ids and the enums hold no pointer and hash the
 same everywhere.

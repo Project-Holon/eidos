@@ -369,14 +369,37 @@ static int is_battle_code_field(const BwRuleStateField *f)
            strcmp(f->name, "battle_work") == 0;
 }
 
+/* battle_terrain, battle_weather, their `_turns` and battle_grounded, in a
+ * battle.code rule: 1 when `f` is one of them, with its answer in *rc. */
+static int battle_field_read(const BwRuleStateField *f, const BwRuleValue *sub, s32 *out, int *rc)
+{
+    int terrain = strncmp(f->name, "battle_terrain", 14) == 0;
+    s32 now = 0, turns = 0;
+
+    if (strcmp(f->name, "battle_grounded") == 0) {
+        *rc = sub != NULL && sub->i >= 0 ? bw_bc_grounded((u32)sub->i, out) : -1;
+        return 1;
+    }
+    if (!terrain && strncmp(f->name, "battle_weather", 14) != 0) {
+        return 0;
+    }
+    *rc = terrain ? bw_bc_terrain_get(&now, &turns) : bw_bc_weather_get(&now, &turns);
+    *out = f->name[14] == '\0' ? now : turns;
+    return 1;
+}
+
 int rule_state_read(const BwRuleStateField *f, const BwRuleValue *sub,
                       s32 *out)
 {
     const BwModState *st = bw_mod_state_table();
     BwMonRef mon;
     u32 value = 0;
+    int answer;
 
     *out = 0;
+    if (battle_field_read(f, sub, out, &answer)) {
+        return answer;
+    }
     if (is_battle_code_field(f)) {
         /* (battle code: the running event's value, or its factor's number) */
         if (sub == NULL || sub->i < 0) {

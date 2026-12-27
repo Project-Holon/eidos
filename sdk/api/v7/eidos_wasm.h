@@ -278,6 +278,12 @@ enum {
     EIDOS_BC_STATUS_MOVE_ALL = 161,
     EIDOS_BC_MOVE_TYPE = 162,
     EIDOS_BC_LEAVE = 163,
+    EIDOS_BC_TERRAIN = 256,
+    EIDOS_TERRAIN_NONE = 0,
+    EIDOS_TERRAIN_MISTY = 1,
+    EIDOS_TERRAIN_GRASSY = 2,
+    EIDOS_TERRAIN_ELECTRIC = 3,
+    EIDOS_TERRAIN_PSYCHIC = 4,
     EIDOS_BVAR_POKE = 2,
     EIDOS_BVAR_ATTACKER = 3,
     EIDOS_BVAR_DEFENDER = 4,
@@ -312,6 +318,8 @@ enum {
     EIDOS_BVAR_SUBSTITUTE = 70,
     EIDOS_BVAR_IMMUNITY_OFF = 75,
     EIDOS_BVAR_RESULT = 81,
+    EIDOS_BVAR_TERRAIN = 256,
+    EIDOS_BVAR_TERRAIN_OLD = 257,
     EIDOS_GAME_HASH_RA = 1,
     EIDOS_POPUP_NONE = 0,
     EIDOS_POPUP_TROPHY = 1,
@@ -1275,6 +1283,11 @@ EIDOS_IMPORT("battle_work") int32_t eidos_battle_work(uint32_t slot, int32_t *ou
 EIDOS_IMPORT("battle_work_set") int32_t eidos_battle_work_set(uint32_t slot, int32_t value);
 EIDOS_IMPORT("battle_field_add") int32_t eidos_battle_field_add(uint32_t kind, uint32_t side, uint32_t id, const uint16_t *points, uint32_t count);
 EIDOS_IMPORT("battle_field_remove") int32_t eidos_battle_field_remove(uint32_t kind, uint32_t side, uint32_t id);
+EIDOS_IMPORT("battle_terrain_get") int32_t eidos_battle_terrain_get(int32_t *terrain, int32_t *turns);
+EIDOS_IMPORT("battle_weather_get") int32_t eidos_battle_weather_get(int32_t *weather, int32_t *turns);
+EIDOS_IMPORT("battle_grounded") int32_t eidos_battle_grounded(uint32_t battle_id, int32_t *out);
+EIDOS_IMPORT("battle_terrain_start") int32_t eidos_battle_terrain_start(uint32_t terrain, uint32_t turns, uint32_t ratio, uint32_t hp);
+EIDOS_IMPORT("battle_terrain_end") int32_t eidos_battle_terrain_end(void);
 
 /* What the module must export. */
 EIDOS_EXPORT("eidos_mod_start") int32_t eidos_mod_start(void);

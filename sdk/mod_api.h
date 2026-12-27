@@ -74,7 +74,7 @@ extern "C" {
  * and the hash follows it; the test carries the other width's number, so a
  * change fails on every width the port is built at.
  */
-#define BW_MOD_API_HASH 0x1914F503u
+#define BW_MOD_API_HASH 0x6051DDC7u
 
 /* ------------------------------------------------------------------ */
 /* The event header                                                    */
@@ -1681,7 +1681,17 @@ enum {
     BW_BC_STATUS_MOVE     = 0xA0,  /* a move with no damage acts on its targets: ATTACKER, TARGET, DEFENDER_COUNT */
     BW_BC_STATUS_MOVE_ALL = 0xA1,  /* the same for a move with no target (a side or the field): ATTACKER */
     BW_BC_MOVE_TYPE       = 0xA2,  /* ATTACKER, MOVE; MOVE_TYPE */
-    BW_BC_LEAVE           = 0xA3   /* POKE: it leaves the field (a faint, a switch) */
+    BW_BC_LEAVE           = 0xA3,  /* POKE: it leaves the field (a faint, a switch) */
+    BW_BC_TERRAIN         = 0x100  /* eidos's own: a terrain started, ended or gave way: TERRAIN, TERRAIN_OLD */
+};
+
+/* The terrains (battle_terrain_get, BW_BVAR_TERRAIN). */
+enum {
+    BW_TERRAIN_NONE       = 0,
+    BW_TERRAIN_MISTY      = 1,
+    BW_TERRAIN_GRASSY     = 2,
+    BW_TERRAIN_ELECTRIC   = 3,
+    BW_TERRAIN_PSYCHIC    = 4
 };
 
 /* The values of a battle event (battle_var): the game's own keys. */
@@ -1719,7 +1729,9 @@ enum {
     BW_BVAR_CRITICAL      = 0x45,
     BW_BVAR_SUBSTITUTE    = 0x46,
     BW_BVAR_IMMUNITY_OFF  = 0x4B,  /* 1: the type's immunity does not apply */
-    BW_BVAR_RESULT        = 0x51   /* the yes/no answer of many events */
+    BW_BVAR_RESULT        = 0x51,  /* the yes/no answer of many events */
+    BW_BVAR_TERRAIN       = 0x100, /* at BW_BC_TERRAIN: the terrain that is up now (BW_TERRAIN_*) */
+    BW_BVAR_TERRAIN_OLD   = 0x101  /* and the one that was up before */
 };
 
 /* game_hash (version 7): the hashes the port gives of the game in force. */

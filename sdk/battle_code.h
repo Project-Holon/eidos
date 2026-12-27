@@ -59,6 +59,11 @@ s32 bw_bc_work(u32 slot, s32 *out);
 s32 bw_bc_work_set(u32 slot, s32 value);
 s32 bw_bc_field_add(u32 kind, u32 side, u32 id, const u16 *points, u32 count);
 s32 bw_bc_field_remove(u32 kind, u32 side, u32 id);
+s32 bw_bc_terrain_get(s32 *terrain, s32 *turns);
+s32 bw_bc_weather_get(s32 *weather, s32 *turns);
+s32 bw_bc_grounded(u32 battle_id, s32 *out);
+s32 bw_bc_terrain_start(u32 terrain, u32 turns, u32 ratio, u32 hp);
+s32 bw_bc_terrain_end(void);
 
 #ifdef __cplusplus
 }

@@ -41,6 +41,7 @@
 
 #include "battle_code.h"
 #include "battle_handlers.h"
+#include "battle_terrain.h"
 #include "mod_api.h"
 #include "mod_loader.h"
 
@@ -651,7 +652,7 @@ s32 bw_bc_field_add(u32 kind, u32 side, u32 id, const u16 *points, u32 count)
     }
     e = &g_fields[k];
     for (i = 0; i < count; i++) {
-        if (points[i] == 0 || points[i] > 0xFF) {
+        if (points[i] == 0 || (points[i] > 0xFF && points[i] != BW_BC_TERRAIN)) {
             return -1;
         }
         e->rows[i].eventId = points[i];
@@ -689,6 +690,60 @@ s32 bw_bc_field_remove(u32 kind, u32 side, u32 id)
     return 0;
 }
 
+/* The states of the field and the terrain (sdk/battle_terrain.c). */
+
+s32 bw_bc_terrain_get(s32 *terrain, s32 *turns)
+{
+    if (top() == NULL || terrain == NULL || turns == NULL) {
+        return -1;
+    }
+    *terrain = bw_bt_kind();
+    *turns = bw_bt_turns();
+    return 0;
+}
+
+s32 bw_bc_weather_get(s32 *weather, s32 *turns)
+{
+    const Frame *f = top();
+
+    if (f == NULL || weather == NULL || turns == NULL) {
+        return -1;
+    }
+    *weather = bw_bt_weather(f->flow);
+    *turns = bw_bt_weather_turns(f->flow);
+    return 0;
+}
+
+s32 bw_bc_grounded(u32 battle_id, s32 *out)
+{
+    const Frame *f = top();
+
+    if (out == NULL || !poke_ok(f, battle_id)) {
+        return -1;
+    }
+    *out = bw_bt_grounded(f->flow, (int)battle_id);
+    return 0;
+}
+
+s32 bw_bc_terrain_start(u32 terrain, u32 turns, u32 ratio, u32 hp)
+{
+    const Frame *f = top();
+
+    /* (the bounds of the `turns`, `ratio` and `hp` keys) */
+    if (f == NULL || terrain < BW_TERRAIN_MISTY || terrain > BW_TERRAIN_PSYCHIC || turns > 63 || ratio > 4 * 4096
+        || hp > 16) {
+        return -1;
+    }
+    return bw_bt_start(f->flow, f->owner, (int)terrain, turns, ratio, hp, 0, 0) ? 0 : -1;
+}
+
+s32 bw_bc_terrain_end(void)
+{
+    const Frame *f = top();
+
+    return f != NULL && bw_bt_end(f->flow) ? 0 : -1;
+}
+
 void bw_bc_services(BwModServices *s)
 {
     if (s == NULL) {
@@ -714,4 +769,9 @@ void bw_bc_services(BwModServices *s)
     s->battle_work_set = bw_bc_work_set;
     s->battle_field_add = bw_bc_field_add;
     s->battle_field_remove = bw_bc_field_remove;
+    s->battle_terrain_get = bw_bc_terrain_get;
+    s->battle_weather_get = bw_bc_weather_get;
+    s->battle_grounded = bw_bc_grounded;
+    s->battle_terrain_start = bw_bc_terrain_start;
+    s->battle_terrain_end = bw_bc_terrain_end;
 }

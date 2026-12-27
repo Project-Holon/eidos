@@ -14,6 +14,7 @@
  * the numbers those handlers use: `165 = 22 stat=spatk stages=-2` is an
  * Intimidate that lowers Sp. Atk by 2.  `22 = 22 stages=-2` tunes the
  * built-in one.  With `+` the id works like up to four (docs/battle-handlers.md).
+ * `while=<state>` after a base: its handlers run only while the state holds.
  *
  * The battle code reaches this file through the patches in stubs/ov/
  * (patch_ov093_hand_tokusei.c, patch_ov093_btl_event.c,
@@ -52,8 +53,36 @@ enum {
     BW_BH_KEY_KIND,         /* a kind of move (eidos's ability bases)     */
     BW_BH_KEY_PRIORITY,     /* priority it adds, -6..6 (ability bases)    */
     BW_BH_KEY_FORM,         /* a form it takes, 0..31 (ability bases)     */
+    BW_BH_KEY_TERRAIN,      /* the terrain it starts, BW_TERRAIN_* (ability bases) */
     BW_BH_KEY_COUNT
 };
+
+/*
+ * The states a part's `while` names: not a key of the base's handlers but of
+ * the part, tested each time one of them would run (stubs/ov/
+ * patch_ov093_btl_event.c; bw_bt_holds in sdk/battle_terrain.c).
+ */
+enum {
+    BW_BH_WHILE_NONE,           /* (no `while`)                                */
+    BW_BH_WHILE_ELECTRIC,       /* electric_terrain                            */
+    BW_BH_WHILE_GRASSY,         /* grassy_terrain                              */
+    BW_BH_WHILE_MISTY,          /* misty_terrain                               */
+    BW_BH_WHILE_PSYCHIC,        /* psychic_terrain                             */
+    BW_BH_WHILE_TERRAIN,        /* terrain: any of the four                    */
+    BW_BH_WHILE_NO_TERRAIN,     /* no_terrain                                  */
+    BW_BH_WHILE_SUN,            /* sun, rain, hail, sand: as the game counts   */
+    BW_BH_WHILE_RAIN,           /* it (Cloud Nine and Air Lock switch it off)  */
+    BW_BH_WHILE_HAIL,
+    BW_BH_WHILE_SAND,
+    BW_BH_WHILE_NO_WEATHER,     /* no_weather                                  */
+    BW_BH_WHILE_TRICK_ROOM,     /* trick_room                                  */
+    BW_BH_WHILE_GRAVITY         /* gravity                                     */
+};
+
+/* The state row `row` of the factor (type, id) waits for: its part's
+ * `while`; BW_BH_WHILE_NONE for a part with none, and for a row that undoes
+ * what its base set up (battle_handler_always.inc), which always runs. */
+int bw_bh_while(int type, int id, int row);
 
 /*
  * eidos's own move bases, for moves Black and White have no handlers for.
@@ -144,7 +173,9 @@ const char *bw_bh_named_name(int base);
 #define BW_BH_PARENTAL_BOND  0x10119    /* its single-hit moves hit twice, the second at 1/4 power   */
 #define BW_BH_STANCE_CHANGE  0x1011A    /* attack form for damaging moves, guard form for King's Shield */
 #define BW_BH_GRASS_PELT     0x1011B    /* Defense times 1.5 while Grassy Terrain is up              */
-#define BW_BH_ABILITY_NAMED_END 0x1011C
+#define BW_BH_STAT_RATIO     0x1011C    /* one of its stats, multiplied (Attack, 1.5)                 */
+#define BW_BH_START_TERRAIN  0x1011D    /* it starts a terrain when it enters (Electric)              */
+#define BW_BH_ABILITY_NAMED_END 0x1011E
 
 /* The name of an eidos ability base ("pixilate"), NULL for any other id. */
 const char *bw_bh_ability_named_name(int base);
@@ -212,11 +243,20 @@ int  bw_bh_arg(const char *key, int index, int fallback);
 #define BW_BH_LINE_LASER_FOCUS   2039u  /* bank 14, set of three */
 #define BW_BH_LINE_SPECTRAL_THIEF 2042u /* bank 14, set of three */
 #define BW_BH_LINE_BELCH         2045u  /* bank 14, set of three: why Belch cannot be chosen */
+#define BW_BH_LINE_ELECTRIC_BLOCK_PLAIN 2048u /* bank 14, set of three: the notices of a terrain */
+#define BW_BH_LINE_PSYCHIC_BLOCK_PLAIN 2051u  /* no move started: they name none */
 
 /* Whether the game's language has battle line `line` of `bank` (eidos's
  * lines are left out of a language with no game line of their shape):
  * a base with no line in the language shows the game's own lines only. */
 int  bw_bh_line_ok(u32 bank, u32 line);
+/* Whether that line, as it is in the game's language, names a move
+ * (argument 1): it cannot be shown for a terrain no move is known for. */
+int  bw_bh_line_names_move(u32 bank, u32 line);
+/* The move a terrain (BW_TERRAIN_*) is named after when an ability or
+ * battle code starts it: the first move whose line has that terrain's
+ * base, 0 when no mod has one. */
+int  bw_bh_terrain_move(int kind);
 
 /* The kinds of place a handler uses a number (tools/handler_params.py
  * writes battle_handler_sites.inc with them). */
@@ -236,6 +276,8 @@ enum {
     BW_BH_SITE_KIND,        /* eidos's ability bases only: kind          */
     BW_BH_SITE_PRIORITY,    /* eidos's ability bases only: priority      */
     BW_BH_SITE_FORM,        /* eidos's ability bases only: form          */
+    BW_BH_SITE_STAT,        /* eidos's ability bases only: a stat alone  */
+    BW_BH_SITE_TERRAIN,     /* eidos's ability bases only: terrain       */
     BW_BH_SITE_COUNT
 };
 
@@ -292,6 +334,8 @@ int  bw_bh_running_base(int type, int id);
  * Breaker skips its Levitate part and keeps its Rough Skin part). */
 void bw_bh_checking(int type, int id, int row);
 int  bw_bh_checked_base(int type, int id);
+/* bw_bh_arg for the part of the row the check asks about. */
+int  bw_bh_checked_arg(int type, int id, const char *key, int index, int fallback);
 
 /*
  * A line of several bases (`165 = 22 stat=spatk + 26`): how many (1 for

@@ -23,9 +23,9 @@
  * Black and White have none for: their handlers are below, made of the
  * game's own event machinery as the game's handlers of the closest moves
  * are (Gravity, Safeguard, Quick Guard, Haze, Mean Look, Razor Wind).
- * The terrains (Misty, Grassy, Electric, Psychic) share one field factor
- * of their own and Crafty Shield adds a side factor, with owners no game
- * factor has, and end them at the turn check.  The guards (Spiky Shield,
+ * The terrains (Misty, Grassy, Electric, Psychic) start the one field
+ * factor of sdk/battle_terrain.c; Crafty Shield adds a side factor.  Both
+ * have owners no game factor has and end at the turn check.  The guards (Spiky Shield,
  * King's Shield, Baneful Bunker, contact_guard) run Protect's rows and note
  * their contact effect for the flow (sdk/battle_moves.h); add_type gives a
  * third type the same way.  The later moves of one handler each (Topsy-
@@ -65,7 +65,6 @@
  *   BTL_SERVER_FLOW_GetFrontPosOfPoke    0x021C7D00  thumb  ov093
  *   BTL_SERVER_FLOW_CollectAlivePokeIds  0x021C7F68  thumb  ov093
  *   BTL_SERVER_FLOW_IsPokeFloatingById   0x021C8234  thumb  ov093
- *   BTL_CALC_HasDefaultSickCont          0x021D7D6C  thumb  ov093
  *   BTL_CALC_MakeSickContTurns           0x021D7D78  thumb  ov093
  *   BTL_MAIN_IsPokeIdInSecondPair        0x021B9A40  thumb  ov093
  *   WAZA_TOOL_GetParam                   0x0201BD28  thumb
@@ -189,30 +188,18 @@ _Static_assert(__builtin_offsetof(HandExRankChange, targets) == 0x10, "HandExRan
 #define BTL_EVAR_MOVE_ID        0x12
 #define BTL_EVAR_MOVE_TYPE      0x16
 #define BTL_EVAR_SICK_ID        0x1D
-#define BTL_EVAR_RATIO          0x35
 #define BTL_EVAR_MESSAGE        0x3F
 #define BTL_EVAR_NO_EFFECT_FLAG 0x40
-#define BTL_EVAR_PREVENT_FLAG   0x41
 
 /* the turn check's first pass of a phase is for the field, not a Pokemon
  * (BTL_SERVER_FLOW_ProcTurnCheckPhase) */
 #define BTL_TURN_CHECK_FIELD    0x1F
 
-#define BTL_SICK_SLEEP          2
-#define BTL_SICK_CONFUSION      6
-#define BTL_SICK_YAWN           0x0E
 #define BTL_SICK_NO_ESCAPE      0x16
 #define BTL_RANK_DEFENSE        2
-#define BTL_RATIO_HALF          0x800
 #define POKETYPE_GRASS          11
-#define POKETYPE_DRAGON         15
 #define POKETYPE_ELECTRIC       12
-#define POKETYPE_PSYCHIC        13
-#define WAZA_PARAM_PRIORITY     6
 #define BTL_EVAR_POWER_RATIO    0x31
-#define BTL_MOVE_EARTHQUAKE     89
-#define BTL_MOVE_MAGNITUDE      222
-#define BTL_MOVE_BULLDOZE       523
 #define HANDEX_KIND_RECOVER_HP  5
 #define BTL_STR_HP_RESTORED     387     /* bank 14: "<Pokemon>'s HP was restored." */
 
@@ -225,7 +212,6 @@ typedef struct {
     BtlStrParam message;
 } HandExRecoverHp;
 
-extern u32 BTL_EVENT_GetFactorWork(struct BtlEventFactor *factor, int index);
 extern int BTL_POKEPARAM_IsHpFull(struct BtlPokeParam *pp);
 extern u16 BTL_CALC_DivideMaxHpMin1(struct BtlPokeParam *pp, u32 divisor);
 extern int bw_bh_move_in(int move, const u16 *list, int count);
@@ -261,7 +247,6 @@ extern struct BtlPokeParam *BTL_SERVER_FLOW_GetPokeParam(struct BtlServerFlow *f
 extern int BTL_SERVER_FLOW_GetFrontPosOfPoke(struct BtlServerFlow *flow, int pokeId);
 extern u8 BTL_SERVER_FLOW_CollectAlivePokeIds(struct BtlServerFlow *flow, int code, u8 *pokeIds);
 extern int BTL_SERVER_FLOW_IsPokeFloatingById(struct BtlServerFlow *flow, int pokeId);
-extern int BTL_CALC_HasDefaultSickCont(int kind);
 /* a status's duration word, returned as the union the game declares (the
  * wasm32 build passes a union by its own rule) */
 /* btl_pokeparam_types.h: the whole union, every member: its shape decides how WebAssembly passes and returns
@@ -313,59 +298,20 @@ extern void bw_bc_factor_added(struct BtlEventFactor *factor);
 #define NAMED_HITS_FLOATING  0x10015
 
 /* their lines (sdk/battle_handlers.h BW_BH_LINE_*) */
-#define LINE_MISTY_START     400
-#define LINE_MISTY_END       401
 #define LINE_FAIRY_LOCK      402
 #define LINE_GEOMANCY        2000
-#define LINE_MISTY_BLOCK     2003
 #define LINE_CRAFTY_START    2006
 #define LINE_CRAFTY_BLOCK    2009
-#define LINE_GRASSY_START    403
-#define LINE_GRASSY_END      404
-#define LINE_ELECTRIC_START  405
-#define LINE_ELECTRIC_END    406
-#define LINE_PSYCHIC_START   407
-#define LINE_PSYCHIC_END     408
-#define LINE_ELECTRIC_BLOCK  2012
-#define LINE_PSYCHIC_BLOCK   2015
 
 /* The owners of the factors they add.  The game's field factors have
  * owner 0 and its side factors the side (0, 1); a move factor's owner is
  * a Pokemon (0..23).  No game factor has these. */
-#define OWNER_TERRAIN        0x40       /* the one terrain up (Misty, Grassy, Electric, Psychic) */
+                                        /* 0x40: the terrain that is up (sdk/battle_terrain.c) */
 #define OWNER_CRAFTY_SHIELD  0x41       /* + the side */
 
 #define NAMED_GRASSY_TERRAIN   0x10012
 #define NAMED_ELECTRIC_TERRAIN 0x10013
 #define NAMED_PSYCHIC_TERRAIN  0x10014
-
-/* the terrain's kind (the field factor's WORK_KIND) */
-#define TERRAIN_MISTY        0
-#define TERRAIN_GRASSY       1
-#define TERRAIN_ELECTRIC     2
-#define TERRAIN_PSYCHIC      3
-
-#define TERRAIN_TURNS        5
-#define TERRAIN_POWER_RATIO  0x1800     /* 1.5 for the terrain's type (Generation VII; 1.3 for VIII) */
-#define GRASSY_HEAL_HP       16         /* 1/16 of the HP at each turn end */
-
-/* the factor's work slots (BtlEventFactor.work) */
-#define WORK_BLOCKED  0                 /* a status or move was just blocked: the notice is owed */
-#define WORK_TURNS    1                 /* the turns left */
-#define WORK_KIND     2                 /* TERRAIN_* */
-#define WORK_RATIO    3                 /* Misty: Dragon damage; the others: their type's power, in 4096ths */
-#define WORK_HP       4                 /* Grassy: the heal's divisor */
-
-/* each kind's lines: start and end (bank 15), notice (bank 14, set of three; 0 none) */
-static const u16 k_terrain_lines[4][3] = {
-    { LINE_MISTY_START, LINE_MISTY_END, LINE_MISTY_BLOCK },
-    { LINE_GRASSY_START, LINE_GRASSY_END, 0 },
-    { LINE_ELECTRIC_START, LINE_ELECTRIC_END, LINE_ELECTRIC_BLOCK },
-    { LINE_PSYCHIC_START, LINE_PSYCHIC_END, LINE_PSYCHIC_BLOCK },
-};
-
-/* the type each kind strengthens, and Misty's that it weakens */
-static const u8 k_terrain_type[4] = { POKETYPE_DRAGON, POKETYPE_GRASS, POKETYPE_ELECTRIC, POKETYPE_PSYCHIC };
 
 /* sdk/battle_handlers.c: whether the game's language has eidos's line */
 extern int bw_bh_line_ok(u32 bank, u32 line);
@@ -429,223 +375,35 @@ static int is_grounded(struct BtlServerFlow *flow, int pokeId)
 
 /* --- The terrains: Misty, Grassy, Electric, Psychic ---------------- */
 
-/* 0x65: Misty: a grounded Pokemon gets no major status, no confusion and
- * no Yawn, from any source (its own Rest and rampage included).
- * Electric: a grounded Pokemon cannot fall asleep or get drowsy. */
-static void terrain_block_sick(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
-{
-    u32 *w = (u32 *)work;
-    int defenderId = (int)BTL_EVENT_GetVar(BTL_EVAR_DEFENDER_ID);
-    int sickId = (int)BTL_EVENT_GetVar(BTL_EVAR_SICK_ID);
-    int blocked;
+/* sdk/battle_terrain.c: the terrain's field factor, its lines and its event */
+extern int bw_bt_start(void *flow, int pokeId, int kind, u32 turns, u32 ratio, u32 hp, u32 move, int popup);
 
-    (void)factor;
-    (void)ownerId;
-    switch (w[WORK_KIND]) {
-    case TERRAIN_MISTY:
-        blocked = BTL_CALC_HasDefaultSickCont(sickId) != 0 || sickId == BTL_SICK_CONFUSION || sickId == BTL_SICK_YAWN;
-        break;
-    case TERRAIN_ELECTRIC:
-        blocked = sickId == BTL_SICK_SLEEP || sickId == BTL_SICK_YAWN;
-        break;
-    default:
-        return;
-    }
-    if (blocked && is_grounded((struct BtlServerFlow *)context, defenderId)) {
-        w[WORK_BLOCKED] = (u32)BTL_EVENT_OverwriteVar(BTL_EVAR_PREVENT_FLAG, 1);
-    }
-}
+/* sdk/mod_api.h */
+#define BW_TERRAIN_MISTY     1
+#define BW_TERRAIN_GRASSY    2
+#define BW_TERRAIN_ELECTRIC  3
+#define BW_TERRAIN_PSYCHIC   4
 
-/* 0x67: the notice, once, after a status was blocked (Safeguard's). */
-static void terrain_notice(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
-{
-    u32 *w = (u32 *)work;
-
-    (void)ownerId;
-    if (w[WORK_BLOCKED] != 0 && w[WORK_KIND] < 4 && k_terrain_lines[w[WORK_KIND]][2] != 0) {
-        show_move_message((struct BtlServerFlow *)context, (int)BTL_EVENT_GetVar(BTL_EVAR_DEFENDER_ID),
-                          BTL_STRTYPE_SET, k_terrain_lines[w[WORK_KIND]][2], BTL_EVENT_GetFactorKey(factor));
-    }
-    w[WORK_BLOCKED] = 0;
-}
-
-/* 0x0E: Rest fails for a grounded Pokemon under Misty and Electric
- * Terrain (Leaf Guard's). */
-static void terrain_block_rest(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
-{
-    u32 *w = (u32 *)work;
-
-    (void)factor;
-    (void)ownerId;
-    if ((w[WORK_KIND] == TERRAIN_MISTY || w[WORK_KIND] == TERRAIN_ELECTRIC) &&
-        is_grounded((struct BtlServerFlow *)context, (int)BTL_EVENT_GetVar(BTL_EVAR_POKE_ID))) {
-        BTL_EVENT_OverwriteVar(BTL_EVAR_PREVENT_FLAG, 1);
-    }
-}
-
-/* the moves Grassy Terrain weakens against a grounded target */
-static const u16 k_grassy_weakened[] = { BTL_MOVE_EARTHQUAKE, BTL_MOVE_MAGNITUDE, BTL_MOVE_BULLDOZE };
-
-/* 0x47 (the screens' step): Misty: a Dragon move does half damage to a
- * grounded Pokemon; Grassy: Earthquake, Magnitude and Bulldoze (and the
- * moves that work like them) do half damage to one. */
-static void terrain_damage_ratio(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
-{
-    u32 *w = (u32 *)work;
-    int hit;
-
-    (void)factor;
-    (void)ownerId;
-    switch (w[WORK_KIND]) {
-    case TERRAIN_MISTY:
-        hit = BTL_EVENT_GetVar(BTL_EVAR_MOVE_TYPE) == k_terrain_type[TERRAIN_MISTY];
-        break;
-    case TERRAIN_GRASSY:
-        hit = bw_bh_move_in((int)BTL_EVENT_GetVar(BTL_EVAR_MOVE_ID), k_grassy_weakened,
-                            (int)(sizeof k_grassy_weakened / sizeof k_grassy_weakened[0]));
-        break;
-    default:
-        return;
-    }
-    if (hit && is_grounded((struct BtlServerFlow *)context, (int)BTL_EVENT_GetVar(BTL_EVAR_DEFENDER_ID))) {
-        BTL_EVENT_MultiplyVar(BTL_EVAR_RATIO, w[WORK_KIND] == TERRAIN_MISTY ? (int)w[WORK_RATIO] : BTL_RATIO_HALF);
-    }
-}
-
-/* 0x38 (Charge's power step): Grassy, Electric and Psychic Terrain give
- * a grounded Pokemon's moves of their type more power (`ratio`). */
-static void terrain_power(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
-{
-    u32 *w = (u32 *)work;
-
-    (void)factor;
-    (void)ownerId;
-    if (w[WORK_KIND] != TERRAIN_MISTY && w[WORK_KIND] < 4 &&
-        BTL_EVENT_GetVar(BTL_EVAR_MOVE_TYPE) == k_terrain_type[w[WORK_KIND]] &&
-        is_grounded((struct BtlServerFlow *)context, (int)BTL_EVENT_GetVar(BTL_EVAR_ATTACKER_ID))) {
-        BTL_EVENT_MultiplyVar(BTL_EVAR_POWER_RATIO, (int)w[WORK_RATIO]);
-    }
-}
-
-/* the priority the flow gives a Pokemon's move (the record's, plus 7, with
- * the abilities' raise: Prankster) */
-extern int BTL_SERVER_FLOW_CalcMovePriority(struct BtlServerFlow *flow, u32 moveId, struct BtlPokeParam *pokeParam);
-#define BTL_PRIORITY_ZERO       7
-
-/* 0x2C, the no-effect check (Quick Guard's): Psychic Terrain keeps a
- * grounded Pokemon safe from another side's moves of raised priority, the
- * move record's or an ability's (Prankster). */
-static void terrain_block_priority(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
-{
-    u32 *w = (u32 *)work;
-    int defenderId = (int)BTL_EVENT_GetVar(BTL_EVAR_DEFENDER_ID);
-    int attackerId = (int)BTL_EVENT_GetVar(BTL_EVAR_ATTACKER_ID);
-    u16 move = (u16)BTL_EVENT_GetVar(BTL_EVAR_MOVE_ID);
-    BtlStrParam *message;
-
-    (void)ownerId;
-    if (w[WORK_KIND] != TERRAIN_PSYCHIC || BTL_MAIN_IsPokeSamePair(attackerId, defenderId) != 0 ||
-        BTL_SERVER_FLOW_CalcMovePriority((struct BtlServerFlow *)context, move,
-                                         BTL_SERVER_FLOW_GetPokeParam((struct BtlServerFlow *)context, attackerId))
-            <= BTL_PRIORITY_ZERO ||
-        !is_grounded((struct BtlServerFlow *)context, defenderId)) {
-        return;
-    }
-    if (BTL_EVENT_OverwriteVar(BTL_EVAR_NO_EFFECT_FLAG, 1) != 0 && line_ok(BTL_STRTYPE_SET, LINE_PSYCHIC_BLOCK)) {
-        message = (BtlStrParam *)BTL_EVENT_GetVar(BTL_EVAR_MESSAGE);
-        BTL_SERVER_FLOW_InitMsgRecord(message, BTL_STRTYPE_SET, LINE_PSYCHIC_BLOCK);
-        BTL_SERVER_FLOW_AppendMsgRecordArg(message, (u32)defenderId);
-        BTL_SERVER_FLOW_AppendMsgRecordArg(message, BTL_EVENT_GetFactorKey(factor));
-    }
-}
-
-/* 0x77, the turn check: Grassy heals each grounded Pokemon (`hp`: 1/16,
- * the line of a healed Pokemon); the field's pass counts one turn gone,
- * and after the last the end line (the game's field effects end in the
- * turn check's step before). */
-static void terrain_turn_end(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
-{
-    struct BtlServerFlow *flow = (struct BtlServerFlow *)context;
-    u32 *w = (u32 *)work;
-    int pokeId = (int)BTL_EVENT_GetVar(BTL_EVAR_POKE_ID);
-
-    (void)ownerId;
-    if (pokeId != BTL_TURN_CHECK_FIELD) {
-        struct BtlPokeParam *pp;
-        HandExRecoverHp *heal;
-
-        if (w[WORK_KIND] != TERRAIN_GRASSY || !is_grounded(flow, pokeId)) {
-            return;
-        }
-        pp = BTL_SERVER_FLOW_GetPokeParam(flow, pokeId);
-        if (BTL_POKEPARAM_IsFainted(pp) || BTL_POKEPARAM_IsHpFull(pp)) {
-            return;
-        }
-        if ((heal = (HandExRecoverHp *)BTL_SERVER_FLOW_AllocCmdRecord(flow, HANDEX_KIND_RECOVER_HP, pokeId)) != 0) {
-            heal->pokeId = (u8)pokeId;
-            heal->amount = BTL_CALC_DivideMaxHpMin1(pp, w[WORK_HP]);
-            BTL_SERVER_FLOW_InitMsgRecord(&heal->message, BTL_STRTYPE_SET, BTL_STR_HP_RESTORED);
-            BTL_SERVER_FLOW_AppendMsgRecordArg(&heal->message, (u32)pokeId);
-            BTL_SERVER_FLOW_CommitCmdRecord(flow, heal);
-        }
-        return;
-    }
-    if (w[WORK_TURNS] > 0) {
-        w[WORK_TURNS]--;
-    }
-    if (w[WORK_TURNS] == 0) {
-        show_move_message(flow, 0, BTL_STRTYPE_STD, w[WORK_KIND] < 4 ? k_terrain_lines[w[WORK_KIND]][1] : LINE_MISTY_END,
-                          BTL_EVENT_GetFactorKey(factor));
-        BTL_EVENT_RemoveFactor(factor);
-    }
-}
-
-static const BtlEventHandler k_terrain_field[] = {
-    { 0x65, terrain_block_sick },
-    { 0x67, terrain_notice },
-    { 0x0E, terrain_block_rest },
-    { 0x47, terrain_damage_ratio },
-    { 0x38, terrain_power },
-    { 0x2C, terrain_block_priority },
-    { 0x77, terrain_turn_end },
-};
-
-/* 0x9E: the terrain for five turns (`turns`).  A terrain of another kind
- * that is up goes (the later games' terrains replace each other); the same
- * kind up already means nothing is committed, and the game says the move
- * failed. */
+/* 0x9E: the terrain for five turns (`turns`), with the line's `ratio` and
+ * `hp` (0: the terrain's own).  A terrain of another kind that is up goes;
+ * the same kind up already means nothing is committed, and the game says
+ * the move failed. */
 static void terrain_start(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
 {
-    struct BtlServerFlow *flow = (struct BtlServerFlow *)context;
-    struct BtlEventFactor *field;
-    int kind, ratio;
+    int kind;
 
     (void)work;
     if (ownerId != BTL_EVENT_GetVar(BTL_EVAR_ATTACKER_ID)) {
         return;
     }
     switch (bw_bh_running_base(BTL_EVENT_TYPE_WAZA, BTL_EVENT_GetFactorKey(factor))) {
-    case NAMED_GRASSY_TERRAIN:   kind = TERRAIN_GRASSY; break;
-    case NAMED_ELECTRIC_TERRAIN: kind = TERRAIN_ELECTRIC; break;
-    case NAMED_PSYCHIC_TERRAIN:  kind = TERRAIN_PSYCHIC; break;
-    default:                     kind = TERRAIN_MISTY; break;
+    case NAMED_GRASSY_TERRAIN:   kind = BW_TERRAIN_GRASSY; break;
+    case NAMED_ELECTRIC_TERRAIN: kind = BW_TERRAIN_ELECTRIC; break;
+    case NAMED_PSYCHIC_TERRAIN:  kind = BW_TERRAIN_PSYCHIC; break;
+    default:                     kind = BW_TERRAIN_MISTY; break;
     }
-    if ((field = BTL_EVENT_FindFactor(BTL_EVENT_TYPE_FIELD, OWNER_TERRAIN)) != 0) {
-        if (BTL_EVENT_GetFactorWork(field, WORK_KIND) == (u32)kind) {
-            return;
-        }
-        BTL_EVENT_RemoveFactor(field);
-    }
-    field = BTL_EVENT_AddFactor(BTL_EVENT_TYPE_FIELD, (u32)BTL_EVENT_GetVar(BTL_EVAR_MOVE_ID), 3, 0, OWNER_TERRAIN,
-                                k_terrain_field, (u16)(sizeof k_terrain_field / sizeof k_terrain_field[0]));
-    if (field != 0) {
-        ratio = kind == TERRAIN_MISTY ? BTL_RATIO_HALF : TERRAIN_POWER_RATIO;
-        BTL_EVENT_SetFactorWork(field, WORK_TURNS, (u32)bw_bh_arg("turns", 1, TERRAIN_TURNS));
-        BTL_EVENT_SetFactorWork(field, WORK_KIND, (u32)kind);
-        BTL_EVENT_SetFactorWork(field, WORK_RATIO, (u32)bw_bh_arg("ratio", 1, ratio));
-        BTL_EVENT_SetFactorWork(field, WORK_HP, (u32)bw_bh_arg("hp", 1, GRASSY_HEAL_HP));
-        show_move_message(flow, ownerId, BTL_STRTYPE_STD, k_terrain_lines[kind][0], BTL_EVENT_GetFactorKey(field));
-    }
+    bw_bt_start(context, ownerId, kind, (u32)bw_bh_arg("turns", 1, 0), (u32)bw_bh_arg("ratio", 1, 0),
+                (u32)bw_bh_arg("hp", 1, 0), (u32)BTL_EVENT_GetVar(BTL_EVAR_MOVE_ID), 0);
 }
 
 static const BtlEventHandler k_misty_terrain[] = {

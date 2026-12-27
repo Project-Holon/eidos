@@ -27,6 +27,7 @@ typedef struct Param {
  * holds the battle events its mod's code answers in place of keys. */
 typedef struct Part {
     int   base;             /* as written; its built-in end: chain_end */
+    u8    cond;             /* `while`: BW_BH_WHILE_*, 0 for none */
     int   nparams;
     Param params[MAX_PARAMS];
     u16   points[MAX_POINTS];   /* a code part: the game's event ids */
@@ -49,6 +50,7 @@ typedef struct Entry {
 static Entry *g_entries;
 static int    g_count, g_cap;
 static int    g_loading_root = -1;  /* the mod whose tables load_file reads */
+static int    g_conds;              /* parts with a `while` since the last bw_bh_clear: 0, none is looked for */
 
 /* ------------------------------------------------------------------ */
 /* The words                                                           */
@@ -81,9 +83,24 @@ static const Word k_weather[] = {
     { "sun", 1 }, { "rain", 2 }, { "hail", 3 }, { "sand", 4 }, { NULL, 0 }
 };
 
+static const Word k_terrain[] = {
+    { "misty", BW_TERRAIN_MISTY }, { "grassy", BW_TERRAIN_GRASSY }, { "electric", BW_TERRAIN_ELECTRIC },
+    { "psychic", BW_TERRAIN_PSYCHIC }, { NULL, 0 }
+};
+
+/* the states of a part's `while` (tools/handler_params.py WHILE_STATES) */
+static const Word k_while[] = {
+    { "electric_terrain", BW_BH_WHILE_ELECTRIC }, { "grassy_terrain", BW_BH_WHILE_GRASSY },
+    { "misty_terrain", BW_BH_WHILE_MISTY }, { "psychic_terrain", BW_BH_WHILE_PSYCHIC },
+    { "terrain", BW_BH_WHILE_TERRAIN }, { "no_terrain", BW_BH_WHILE_NO_TERRAIN },
+    { "sun", BW_BH_WHILE_SUN }, { "rain", BW_BH_WHILE_RAIN }, { "hail", BW_BH_WHILE_HAIL },
+    { "sand", BW_BH_WHILE_SAND }, { "no_weather", BW_BH_WHILE_NO_WEATHER },
+    { "trick_room", BW_BH_WHILE_TRICK_ROOM }, { "gravity", BW_BH_WHILE_GRAVITY }, { NULL, 0 }
+};
+
 static const char *const k_keys[BW_BH_KEY_COUNT] = {
     "stat", "stages", "status", "chance", "type", "ratio", "hp", "weather", "turns", "damage", "power", "accuracy",
-    "kind", "priority", "form"
+    "kind", "priority", "form", "terrain"
 };
 
 /* the kinds of move eidos's ability bases test (patch_ov093_hand_tokusei.c
@@ -189,6 +206,7 @@ static int key_value(int key, const char *s, size_t n, int *out)
     case BW_BH_KEY_KIND:    return word_value(k_kinds, s, n, out);
     case BW_BH_KEY_PRIORITY: return int_value(s, n, -6, 6, out);
     case BW_BH_KEY_FORM:    return int_value(s, n, 0, 31, out);
+    case BW_BH_KEY_TERRAIN: return word_value(k_terrain, s, n, out);
     }
     return -1;
 }
@@ -219,6 +237,26 @@ static void say(char *why, int size, const char *text)
 static int is_space(char c)
 {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
+/* The state after `while=`, from s to e, into the part: 0, or -1 with `why`. */
+static int parse_while(Part *part, const char *s, const char *e, char *why, int why_size)
+{
+    char msg[160];
+    int cond;
+
+    if (part->cond != 0) {
+        say(why, why_size, "`while` twice for one base");
+        return -1;
+    }
+    if (word_value(k_while, s, (size_t)(e - s), &cond) != 0) {
+        snprintf(msg, sizeof msg, "`%.*s` is not a state of `while` (docs/battle-handlers.md lists them)",
+                 (int)(e - s), s);
+        say(why, why_size, msg);
+        return -1;
+    }
+    part->cond = (u8)cond;
+    return 0;
 }
 
 /* `key=value` from s to e into the part: 0, or -1 with `why`. */
@@ -286,7 +324,7 @@ static const char *const k_named_abilities[BW_BH_ABILITY_NAMED_END - BW_BH_ABILI
     "pixilate", "aerilate", "refrigerate", "galvanize", "boost_kind", "tough_claws", "strong_jaw", "mega_launcher",
     "boost_type", "guard_kind", "fur_coat", "block_kind", "bulletproof", "priority_type", "gale_wings", "entry_stat",
     "ko_stat", "hit_type_stat", "sweet_veil", "aroma_veil", "flower_veil", "cheek_pouch", "protean", "magician",
-    "symbiosis", "parental_bond", "stance_change", "grass_pelt"
+    "symbiosis", "parental_bond", "stance_change", "grass_pelt", "stat_ratio", "start_terrain"
 };
 
 const char *bw_bh_ability_named_name(int base)
@@ -311,7 +349,8 @@ static const struct {
     { "flinch_chance", BW_BC_FLINCH_CHANCE }, { "item_use", BW_BC_ITEM_USE }, { "endure", BW_BC_ENDURE },
     { "turn_end", BW_BC_TURN_END }, { "turn_end_late", BW_BC_TURN_END_LATE }, { "turn_forms", BW_BC_TURN_FORMS },
     { "move_used", BW_BC_MOVE_USED }, { "move_done", BW_BC_MOVE_DONE }, { "status_move", BW_BC_STATUS_MOVE },
-    { "status_move_all", BW_BC_STATUS_MOVE_ALL }, { "move_type", BW_BC_MOVE_TYPE }, { "leave", BW_BC_LEAVE }
+    { "status_move_all", BW_BC_STATUS_MOVE_ALL }, { "move_type", BW_BC_MOVE_TYPE }, { "leave", BW_BC_LEAVE },
+    { "terrain", BW_BC_TERRAIN }
 };
 
 int bw_bh_point_by_name(const char *s, size_t n)
@@ -341,12 +380,12 @@ static int parse_point(Part *part, const char *s, const char *e, char *why, int 
         char *end;
         long v = strtol(s, &end, 16);
 
-        if (end == e && v > 0 && v <= 0xFF) {
+        if (end == e && v > 0 && (v <= 0xFF || v == BW_BC_TERRAIN)) {
             id = (int)v;
         }
     }
     if (id < 0) {
-        snprintf(msg, sizeof msg, "`%.*s` is not a battle event (a name or 0x01 to 0xFF)", (int)(e - s), s);
+        snprintf(msg, sizeof msg, "`%.*s` is not a battle event (a name or 0x01 to 0x100)", (int)(e - s), s);
         say(why, why_size, msg);
         return -1;
     }
@@ -475,6 +514,12 @@ int bw_bh_parse_line(int type, const char *line, char *why, int why_size)
         while (*p != '\0' && !is_space(*p) && *p != '#' && *p != '+') {
             p++;
         }
+        if (p - s >= 6 && strncmp(s, "while=", 6) == 0) {       /* (any part, a code part too) */
+            if (parse_while(&e.parts[e.nparts - 1], s + 6, p, why, why_size) != 0) {
+                return -1;
+            }
+            continue;
+        }
         if (e.parts[e.nparts - 1].base == BW_BH_CODE
                 ? parse_point(&e.parts[e.nparts - 1], s, p, why, why_size) != 0
                 : parse_param(&e.parts[e.nparts - 1], s, p, why, why_size) != 0) {
@@ -485,6 +530,7 @@ int bw_bh_parse_line(int type, const char *line, char *why, int why_size)
         int k, codes = 0;
 
         for (k = 0; k < e.nparts; k++) {
+            g_conds += e.parts[k].cond != 0;
             if (e.parts[k].base == BW_BH_CODE && e.parts[k].npoints == 0) {
                 say(why, why_size, "`code` names no battle event (`code entry turn_end`)");
                 return -1;
@@ -525,6 +571,7 @@ void bw_bh_clear(void)
         free(g_entries[i].joined);
     }
     g_count = 0;
+    g_conds = 0;
 }
 
 static void load_file(const char *root, const char *name, int type)
@@ -586,6 +633,34 @@ static const Work k_work[] = {
 };
 
 #define WORK_COUNT ((int)(sizeof(k_work) / sizeof(k_work[0])))
+
+/* How a line may use a base (battle_handler_flags.inc, the same generator,
+ * which gives the reasons): every base with handlers has a row. */
+#define FLAG_NO_WHILE  1        /* it takes no `while` */
+#define FLAG_REPEAT    2        /* it may stand on a line more than once */
+
+typedef struct Flags {
+    u8  type;
+    int id;
+    u8  flags;
+} Flags;
+
+static const Flags k_flags[] = {
+#include "battle_handler_flags.inc"
+};
+
+/* The rows that undo what their base set up (battle_handler_always.inc):
+ * they run whatever the state of the base's `while` is, or what it set up
+ * would stay. */
+typedef struct Always {
+    u8  type;
+    u16 id;
+    u8  row;
+} Always;
+
+static const Always k_always[] = {
+#include "battle_handler_always.inc"
+};
 
 /* The places of eidos's own bases (stubs/ov/patch_ov093_hand_waza.c),
  * by hand: Flower Shield's one handler (row 0, event 0x9E) tests a type
@@ -695,6 +770,9 @@ static const NamedKey k_named_ability_keys[] = {
     { BW_BH_PARENTAL_BOND, BW_BH_SITE_RATIO, 1 }, { BW_BH_PARENTAL_BOND, BW_BH_SITE_KIND, 1 },
     { BW_BH_STANCE_CHANGE, BW_BH_SITE_FORM, 1 }, { BW_BH_STANCE_CHANGE, BW_BH_SITE_FORM, 2 },
     { BW_BH_GRASS_PELT, BW_BH_SITE_RATIO, 1 },
+    { BW_BH_STAT_RATIO, BW_BH_SITE_STAT, 1 }, { BW_BH_STAT_RATIO, BW_BH_SITE_RATIO, 1 },
+    { BW_BH_START_TERRAIN, BW_BH_SITE_TERRAIN, 1 }, { BW_BH_START_TERRAIN, BW_BH_SITE_TURNS, 1 },
+    { BW_BH_START_TERRAIN, BW_BH_SITE_RATIO, 1 }, { BW_BH_START_TERRAIN, BW_BH_SITE_HP, 1 },
 };
 
 #define NAMED_ABILITY_KEY_COUNT ((int)(sizeof(k_named_ability_keys) / sizeof(k_named_ability_keys[0])))
@@ -726,6 +804,18 @@ static int work_mask(int type, int id)
     return 0;
 }
 
+static int base_flags(int type, int id)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof k_flags / sizeof k_flags[0]; i++) {
+        if (k_flags[i].type == type && k_flags[i].id == id) {
+            return k_flags[i].flags;
+        }
+    }
+    return FLAG_NO_WHILE;       /* (no handlers: nothing a state could switch) */
+}
+
 /* the keys of each kind of place */
 static int site_of_key(int key)
 {
@@ -745,6 +835,7 @@ static int site_of_key(int key)
     case BW_BH_KEY_KIND:    return BW_BH_SITE_KIND;
     case BW_BH_KEY_PRIORITY: return BW_BH_SITE_PRIORITY;
     case BW_BH_KEY_FORM:    return BW_BH_SITE_FORM;
+    case BW_BH_KEY_TERRAIN: return BW_BH_SITE_TERRAIN;
     }
     return -1;
 }
@@ -800,6 +891,13 @@ static int site_exists(int type, int id, int site, int index)
         }
     }
     return 0;
+}
+
+/* Whether base `id` has a place for a key a line sets. */
+static int takes_key(int type, int id, const Param *p)
+{
+    return site_exists(type, id, site_of_key(p->key), p->index)
+        || (p->key == BW_BH_KEY_STAT && site_exists(type, id, BW_BH_SITE_STAT, p->index));  /* (a stat with no stages) */
 }
 
 /* ------------------------------------------------------------------ */
@@ -1053,10 +1151,24 @@ int bw_bh_ability_in(int ability, const u16 *list, int count)
     return 0;
 }
 
+/* A base as a line writes it: an eidos base's name, or the id. */
+static const char *base_text(int type, int base, char *out, size_t size)
+{
+    const char *name = type == BW_BH_ABILITY ? bw_bh_ability_named_name(base) : bw_bh_named_name(base);
+
+    if (name != NULL) {
+        snprintf(out, size, "%s", name);
+    } else {
+        snprintf(out, size, "%d", base);
+    }
+    return out;
+}
+
 /* After every mod's lines are read: a line whose bases come back to it,
- * that names one base twice, or whose bases' handlers keep state in the
- * same factor work slot is said and left out; so is a key a base's
- * handlers have no place for. */
+ * that names twice a base that may stand once, whose bases' handlers keep
+ * state in the same factor work slot, or that gives a `while` to a base
+ * that takes none is said and left out; so is a key a base's handlers have
+ * no place for. */
 static void check_lines(void)
 {
     int i, k, j;
@@ -1064,6 +1176,7 @@ static void check_lines(void)
     for (i = 0; i < g_count; i++) {
         Entry *e = &g_entries[i];
         int bases[MAX_PARTS], masks = 0, bad = 0;
+        char base[24];
 
         for (k = 0; k < e->nparts && !bad; k++) {
             bases[k] = e->nparts == 1 ? chain_end(e->type, e->id) : part_end(e->type, e->id, e->parts[k].base);
@@ -1074,11 +1187,19 @@ static void check_lines(void)
                 break;
             }
             for (j = 0; j < k; j++) {
-                if (bases[j] == bases[k]) {
-                    fprintf(stderr, "eidos: battle tables: %s %d: base %d twice; the line is left out\n",
-                            type_name(e->type), e->id, bases[k]);
+                if (bases[j] == bases[k] && !(base_flags(e->type, bases[k]) & FLAG_REPEAT)) {
+                    fprintf(stderr, "eidos: battle tables: %s %d: base %s twice; the line is left out\n",
+                            type_name(e->type), e->id, base_text(e->type, bases[k], base, sizeof base));
                     bad = 1;
+                    break;
                 }
+            }
+            if (!bad && e->parts[k].cond != 0 && bases[k] != BW_BH_CODE &&
+                (base_flags(e->type, bases[k]) & FLAG_NO_WHILE)) {
+                fprintf(stderr, "eidos: battle tables: %s %d: base %s takes no `while` (handler_params.json, "
+                        "\"no_while\", says why); the line is left out\n", type_name(e->type), e->id,
+                        base_text(e->type, bases[k], base, sizeof base));
+                bad = 1;
             }
             if (!bad && (masks & work_mask(e->type, bases[k])) != 0) {
                 fprintf(stderr, "eidos: battle tables: %s %d: base %d keeps state in a factor slot another "
@@ -1098,21 +1219,11 @@ static void check_lines(void)
             Part *pt = &e->parts[k];
 
             for (j = 0; j < pt->nparams; j++) {
-                int site = site_of_key(pt->params[j].key);
-
-                if (!site_exists(e->type, bases[k], site, pt->params[j].index)) {
-                    char base[24];
-
-                    if (bw_bh_named_name(bases[k]) != NULL) {
-                        snprintf(base, sizeof base, "%s", bw_bh_named_name(bases[k]));
-                    } else if (e->type == BW_BH_ABILITY && bw_bh_ability_named_name(bases[k]) != NULL) {
-                        snprintf(base, sizeof base, "%s", bw_bh_ability_named_name(bases[k]));
-                    } else {
-                        snprintf(base, sizeof base, "%d", bases[k]);
-                    }
+                if (!takes_key(e->type, bases[k], &pt->params[j])) {
                     fprintf(stderr, "eidos: battle tables: %s %d (works like %s): %s%s%d has no place in its "
                             "handlers (handler_params.json lists the keys); left out\n", type_name(e->type),
-                            e->id, base, k_keys[pt->params[j].key], pt->params[j].index > 1 ? "." : " ",
+                            e->id, base_text(e->type, bases[k], base, sizeof base), k_keys[pt->params[j].key],
+                            pt->params[j].index > 1 ? "." : " ",
                             pt->params[j].index);
                     pt->params[j] = pt->params[--pt->nparams];
                     j--;
@@ -1249,6 +1360,21 @@ static const NamedLine k_named_lines[] = {
                  "$ protected|the foe's @!"),
     GUARD_NOTICE(BW_BH_PSYCHIC_TERRAIN, BW_BH_LINE_PSYCHIC_BLOCK, "$ protected|@!", "$ protected|the wild @!",
                  "$ protected|the foe's @!"),
+    /* the same notices for a terrain an ability or a mod's code started
+     * with no terrain move to name: the later games' wording for a terrain
+     * that keeps a status off; every game line of the shape names a move */
+    { BW_BH_ELECTRIC_TERRAIN, BW_BH_LINE_BANK_SET, BW_BH_LINE_ELECTRIC_BLOCK_PLAIN,
+      EN_ONLY("@ surrounds itself|with electrified terrain!") },
+    { BW_BH_ELECTRIC_TERRAIN, BW_BH_LINE_BANK_SET, BW_BH_LINE_ELECTRIC_BLOCK_PLAIN + 1,
+      EN_ONLY("The wild @ surrounds itself|with electrified terrain!") },
+    { BW_BH_ELECTRIC_TERRAIN, BW_BH_LINE_BANK_SET, BW_BH_LINE_ELECTRIC_BLOCK_PLAIN + 2,
+      EN_ONLY("The foe's @ surrounds itself|with electrified terrain!") },
+    { BW_BH_PSYCHIC_TERRAIN, BW_BH_LINE_BANK_SET, BW_BH_LINE_PSYCHIC_BLOCK_PLAIN,
+      EN_ONLY("@ surrounds itself|with psychic terrain!") },
+    { BW_BH_PSYCHIC_TERRAIN, BW_BH_LINE_BANK_SET, BW_BH_LINE_PSYCHIC_BLOCK_PLAIN + 1,
+      EN_ONLY("The wild @ surrounds itself|with psychic terrain!") },
+    { BW_BH_PSYCHIC_TERRAIN, BW_BH_LINE_BANK_SET, BW_BH_LINE_PSYCHIC_BLOCK_PLAIN + 2,
+      EN_ONLY("The foe's @ surrounds itself|with psychic terrain!") },
     /* Topsy-Turvy, Burn Up, Electrify: no game line of their shape */
     { BW_BH_TOPSY_TURVY, BW_BH_LINE_BANK_SET, BW_BH_LINE_TOPSY_TURVY,
       EN_ONLY("@'s stat changes were|all reversed!") },
@@ -1405,17 +1531,131 @@ static u32 line_units(const char *s, u16 *out, u32 max)
 /* Which of k_named_lines a mod or eidos gave the game's language
  * (add_named_lines). */
 static u8 g_named_line_ok[NAMED_LINE_COUNT];
+static u8 g_named_line_move[NAMED_LINE_COUNT];      /* that line names a move */
 
-int bw_bh_line_ok(u32 bank, u32 line)
+static int line_index(u32 bank, u32 line)
 {
     int j;
 
     for (j = 0; j < NAMED_LINE_COUNT; j++) {
         if (k_named_lines[j].bank == bank && k_named_lines[j].line == line && g_named_line_ok[j]) {
+            return j;
+        }
+    }
+    return -1;
+}
+
+int bw_bh_line_ok(u32 bank, u32 line)
+{
+    return line_index(bank, line) >= 0;
+}
+
+int bw_bh_line_names_move(u32 bank, u32 line)
+{
+    int j = line_index(bank, line);
+
+    return j >= 0 && g_named_line_move[j];
+}
+
+/* Whether a line's text has a move's name in it (the tag line_units writes for `$`). */
+static int units_name_move(const u16 *units, u32 n)
+{
+    u32 i;
+
+    for (i = 0; i + 1 < n; i++) {
+        if (units[i] == 0xF000 && units[i + 1] == 0x0107) {
             return 1;
         }
     }
     return 0;
+}
+
+/* The move base of a terrain (its lines are the terrain's), 0 for no terrain. */
+static int terrain_base(int kind)
+{
+    switch (kind) {
+    case BW_TERRAIN_MISTY:    return BW_BH_MISTY_TERRAIN;
+    case BW_TERRAIN_GRASSY:   return BW_BH_GRASSY_TERRAIN;
+    case BW_TERRAIN_ELECTRIC: return BW_BH_ELECTRIC_TERRAIN;
+    case BW_TERRAIN_PSYCHIC:  return BW_BH_PSYCHIC_TERRAIN;
+    }
+    return 0;
+}
+
+int bw_bh_terrain_move(int kind)
+{
+    int i, k, base = terrain_base(kind);
+
+    for (i = 0; base != 0 && i < g_count; i++) {
+        for (k = 0; g_entries[i].type == BW_BH_MOVE && k < g_entries[i].nparts; k++) {
+            if (g_entries[i].parts[k].base == base) {
+                return g_entries[i].id;
+            }
+        }
+    }
+    return 0;
+}
+
+/* The terrain a start_terrain part starts (its `terrain` key: Electric). */
+static int part_terrain(const Part *p)
+{
+    int i;
+
+    for (i = 0; i < p->nparams; i++) {
+        if (p->params[i].key == BW_BH_KEY_TERRAIN) {
+            return p->params[i].value;
+        }
+    }
+    return BW_TERRAIN_ELECTRIC;
+}
+
+/* Whether a part of a line can show `l`: a move of its base; for a
+ * terrain's line also an ability that starts that terrain, and any code
+ * part (its mod's code can start each of them), which are the only ones
+ * with no move to name. */
+static int part_shows(const Entry *e, const Part *p, const NamedLine *l)
+{
+    int plain = l->bank == BW_BH_LINE_BANK_SET && l->line >= BW_BH_LINE_ELECTRIC_BLOCK_PLAIN
+        && l->line < BW_BH_LINE_PSYCHIC_BLOCK_PLAIN + 3;
+    int kind;
+
+    if (e->type == BW_BH_MOVE && p->base == l->base) {
+        return !plain;
+    }
+    if (e->type == BW_BH_ABILITY && p->base == BW_BH_START_TERRAIN) {
+        return l->base == terrain_base(part_terrain(p));
+    }
+    for (kind = BW_TERRAIN_MISTY; p->base == BW_BH_CODE && kind <= BW_TERRAIN_PSYCHIC; kind++) {
+        if (l->base == terrain_base(kind)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Said once, for the first ability whose terrain starts with no line in the
+ * game's language (its pop-up still shows). */
+static void say_silent_terrain(void)
+{
+    static const u16 k_start[] = { 0, BW_BH_LINE_MISTY_START, BW_BH_LINE_GRASSY_START, BW_BH_LINE_ELECTRIC_START,
+                                   BW_BH_LINE_PSYCHIC_START };
+    int i, k, kind;
+
+    for (i = 0; i < g_count; i++) {
+        for (k = 0; g_entries[i].type == BW_BH_ABILITY && k < g_entries[i].nparts; k++) {
+            if (g_entries[i].parts[k].base != BW_BH_START_TERRAIN) {
+                continue;
+            }
+            kind = part_terrain(&g_entries[i].parts[k]);
+            if (!bw_bh_line_ok(BW_BH_LINE_BANK_STD, k_start[kind]) ||
+                (bw_bh_line_names_move(BW_BH_LINE_BANK_STD, k_start[kind]) && bw_bh_terrain_move(kind) == 0)) {
+                fprintf(stderr, "eidos: battle tables: ability %d: the game's language has no line for the start of "
+                        "this terrain, so none is shown; a mod can write one (docs/battle-handlers.md, "
+                        "start_terrain)\n", g_entries[i].id);
+                return;
+            }
+        }
+    }
 }
 
 /* Every line an eidos base of a mod's line shows: put in for that mod,
@@ -1429,12 +1669,13 @@ static void add_named_lines(void)
         int root = -1;
         u16 units[96];
         u32 n;
+        int have;
 
         g_named_line_ok[j] = 0;
+        g_named_line_move[j] = 0;
         for (i = 0; i < g_count && root < 0; i++) {
             for (k = 0; k < g_entries[i].nparts; k++) {
-                if (g_entries[i].type == BW_BH_MOVE && g_entries[i].parts[k].base == l->base &&
-                    g_entries[i].root >= 0) {
+                if (g_entries[i].root >= 0 && part_shows(&g_entries[i], &g_entries[i].parts[k], l)) {
                     root = g_entries[i].root;
                     break;
                 }
@@ -1443,8 +1684,9 @@ static void add_named_lines(void)
         if (root < 0) {
             continue;
         }
-        if (bw_mod_text_get(2, l->bank, l->line, 0, units, 96) > 0) {
+        if ((have = bw_mod_text_get(2, l->bank, l->line, 0, units, 96)) > 0) {
             g_named_line_ok[j] = 1;     /* (a mod's own line) */
+            g_named_line_move[j] = (u8)units_name_move(units, have < 96 ? (u32)have : 96u);
             continue;
         }
         if (l->text[line_column()] == NULL) {
@@ -1456,8 +1698,10 @@ static void add_named_lines(void)
                     bw_bh_named_name(l->base), (unsigned)l->bank, (unsigned)l->line);
         } else {
             g_named_line_ok[j] = 1;
+            g_named_line_move[j] = (u8)units_name_move(units, n);
         }
     }
+    say_silent_terrain();
 }
 
 void bw_bh_load(void)
@@ -1584,6 +1828,31 @@ static int part_of_row(const Entry *e, int row)
     return k;
 }
 
+int bw_bh_while(int type, int id, int row)
+{
+    const Entry *e;
+    size_t i;
+    int k, part, base;
+
+    if (g_conds == 0 || (e = find(type, id)) == NULL) {
+        return BW_BH_WHILE_NONE;
+    }
+    part = part_of_row(e, row);
+    if (e->parts[part].cond == 0) {
+        return BW_BH_WHILE_NONE;
+    }
+    for (k = 0; k < part; k++) {
+        row -= (int)e->part_rows[k];
+    }
+    base = bw_bh_part_base(type, id, part);
+    for (i = 0; i < sizeof k_always / sizeof k_always[0]; i++) {
+        if (k_always[i].type == type && k_always[i].id == base && k_always[i].row == row) {
+            return BW_BH_WHILE_NONE;
+        }
+    }
+    return e->parts[part].cond;
+}
+
 int bw_bh_running_base(int type, int id)
 {
     const Frame *f;
@@ -1618,6 +1887,28 @@ int bw_bh_checked_base(int type, int id)
         return bw_bh_base(type, id);
     }
     return bw_bh_part_base(type, id, part_of_row(e, g_check_row));
+}
+
+/* A key's number by its name, BW_BH_KEY_COUNT for no key. */
+static int key_by_name(const char *key)
+{
+    int k;
+
+    for (k = 0; k < BW_BH_KEY_COUNT && strcmp(k_keys[k], key) != 0; k++) {
+    }
+    return k;
+}
+
+int bw_bh_checked_arg(int type, int id, const char *key, int index, int fallback)
+{
+    Entry *e;
+    int part, v;
+
+    if (g_count == 0 || (e = find(type, id)) == NULL) {
+        return fallback;
+    }
+    part = type == g_check_type && id == g_check_id ? part_of_row(e, g_check_row) : 0;
+    return bw_bh_part_key(type, id, part, key_by_name(key), index, &v) ? v : fallback;
 }
 
 void bw_bh_enter(int type, int id, int handler)
@@ -1691,8 +1982,7 @@ int bw_bh_arg(const char *key, int index, int fallback)
     if (g_count == 0 || g_depth == 0 || g_lost != 0) {
         return fallback;
     }
-    for (k = 0; k < BW_BH_KEY_COUNT && strcmp(k_keys[k], key) != 0; k++) {
-    }
+    k = key_by_name(key);
     f = &g_stack[g_depth - 1];
     return k < BW_BH_KEY_COUNT && frame_key(f, k, index, &v) ? v : fallback;
 }

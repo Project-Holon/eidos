@@ -351,9 +351,12 @@ int main(void)
     BW_CHECK_EQ("twenty of them (battle_field_remove last)",
                 (long)offsetof(BwModServices, battle_field_remove)
                 - (long)offsetof(BwModServices, battle_var), 19 * (long)sizeof(void *));
+    BW_CHECK_EQ("the field's five follow them (battle_terrain_get .. battle_terrain_end)",
+                (long)offsetof(BwModServices, battle_terrain_end)
+                - (long)offsetof(BwModServices, battle_field_remove), 5 * (long)sizeof(void *));
     BW_CHECK_EQ("and nothing follows them",
                 (long)sizeof(BwModServices)
-                - (long)offsetof(BwModServices, battle_field_remove),
+                - (long)offsetof(BwModServices, battle_terrain_end),
                 (long)sizeof(void *));
 
     printf("the in-step call\n");

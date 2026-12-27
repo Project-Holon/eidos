@@ -34,6 +34,10 @@ battle events it answers:
   behaviour; the code runs at its own events beside it.
 - `breakable` (abilities): Mold Breaker, Teravolt and Turboblaze skip the
   code, as they skip the game's guarding abilities.
+- `while=<state>` (`code turn_end while=rain`): the code runs only while the
+  state of the field holds (`docs/battle-handlers.md`, "Conditions"). Every
+  event of the part obeys it, `leave` too. What must always be undone goes in
+  the code of a line without `while`.
 - A later mod's line for the same id replaces the earlier one, as with
   every handler table line.
 - The code goes to the mod whose table line it is, and to no other mod.
@@ -80,6 +84,22 @@ values a handler is expected to change.
 | `status_move_all` | 0xA1 | a status move with no target | ATTACKER |
 | `move_type` | 0xA2 | a move's type | ATTACKER, MOVE; MOVE_TYPE |
 | `leave` | 0xA3 | a Pokemon leaves the field | POKE |
+| `terrain` | 0x100 | the terrain changed (eidos's own event) | TERRAIN, TERRAIN_OLD |
+
+`terrain` runs once after each change, whoever made it: a start, an end, and
+one terrain taking another's place (one event, not two). `TERRAIN` is the
+terrain that is up now and `TERRAIN_OLD` the one before, as `BW_TERRAIN_*`:
+0 none, 1 Misty, 2 Grassy, 3 Electric, 4 Psychic. The end of the battle fires
+none. The factor that made the change does not hear it, as the game never
+runs one factor inside itself. Code may start a terrain from this event. Four
+such changes may run inside one another. After that the terrain still
+changes, but the event stays quiet until the first change is done, and the log
+says so. When one change happens inside another's event, code that comes later
+in the order hears the later change first: `battle_terrain_get` always tells
+what is up now.
+
+A terrain started at `turn_end` counts that turn: with 5 turns, 4 are left
+when the next turn begins.
 
 Every factor on the field hears every Pokemon's event, as the game's own
 handlers do: an `entry` ability hears both Pokemon come in, a `turn_end`
@@ -143,6 +163,11 @@ Effects are queued in call order and shown as the game shows its own.
 | `battle_work(slot, &out)`, `battle_work_set(slot, value)` | four numbers (slots 0 to 3) the factor keeps while it is on the field, 0 when it comes on |
 | `battle_field_add(kind, side, id, points, count)` | adds a field (`BW_BC_FIELD`) or side (`BW_BC_SIDE`, `side` 0 or 1) effect of the mod's own that answers `points` |
 | `battle_field_remove(kind, side, id)` | removes it |
+| `battle_terrain_get(&terrain, &turns)` | the terrain that is up (`BW_TERRAIN_*`, 0 none) and its turns left |
+| `battle_weather_get(&weather, &turns)` | the weather that counts (0 none, 1 sun, 2 rain, 3 hail, 4 sand; Cloud Nine and Air Lock make it 0) and its turns left, 0 for a weather with no end |
+| `battle_grounded(id, &out)` | 1 when the Pokemon is on the ground, as the terrains count it |
+| `battle_terrain_start(terrain, turns, ratio, hp)` | starts a terrain with its line. 0 for the last three gives its normal values: 5 turns, its own ratio (4096 is 1) and heal (`hp` 16 is 1/16). -1 when that terrain is up already. Another one is replaced |
+| `battle_terrain_end()` | ends the terrain with its line; -1 when none is up |
 
 A field or side effect fires battle.code with its own `kind` and `id`, for
 the Pokemon whose code added it. The same mod can have one effect per kind,
@@ -157,10 +182,13 @@ A rules-only mod writes its code as rules on `battle.code`:
 - the state fields `battle_value[key]` (read and set a value),
   `battle_ratio[key]` (set multiplies the value by N / 4096) and
   `battle_work[slot]`;
+- the field, read only: `battle_terrain`, `battle_terrain_turns`,
+  `battle_weather`, `battle_weather_turns` and `battle_grounded[id]`;
 - the action `battle <verb> <values>`, one verb per service: `heal`,
   `damage`, `stat`, `status`, `cure`, `types`, `weather`, `flinch`,
   `counter`, `item`, `line`, `banner`, `field_add` (its event names after
-  the three values) and `field_remove`. Commas may part the values; a
+  the three values), `field_remove`, `terrain` (terrain, turns, ratio, hp)
+  and `terrain_end` (no values). Commas may part the values; a
   negative value needs one (`1 -1` reads as 1 minus 1).
 
 Two rule files, each named in the manifest
@@ -179,4 +207,11 @@ rule leftovers on battle.code
     when event.point == 118 && battle_value[2] == event.owner
     do battle heal event.owner, 10
     do battle stat event.owner, 1, -1
+```
+
+```
+language 1
+rule overcharge on battle.code
+    when event.point == 85 && battle_value[2] == event.owner && battle_terrain != 3
+    do battle terrain 3, 8, 0, 0
 ```
