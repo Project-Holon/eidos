@@ -718,6 +718,10 @@ static char **mobile_args(int *argc)
     /* the first-run screen names the ROM's folder (host/pick_switch.c) */
     setenv("EIDOS_CONSOLE", "Switch", 1);
     setenv("EIDOS_ROM_FOLDER", "sdmc:/switch/eidos/", 1);
+    /* SDL2 opens a 1920x1080 window even in handheld mode, and a 3D target of
+     * that size drops to 12-24 fps on the title's 3D scenes; a 720-row cap
+     * measured 33-58 fps (handheld). env.txt can still override it. */
+    setenv("EIDOS_3D_ROWS", "720", 1);
 #endif
     snprintf(file, sizeof file, "%senv.txt", pref);
     if ((f = fopen(file, "r")) != NULL) {
