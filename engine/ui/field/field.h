@@ -236,6 +236,8 @@ const UiFieldBar *field_bar_page(EidosUiCtx *c, const EidosUiFrame *in, const Fi
 /* menu.c */
 extern u32 g_field_menu_last_frame;
 extern const EidosUiRecipe field_recipe_menu;
+/* What field_text read, drawn by the theme (theme_pages.h's field_talk). */
+void field_talk_page(EidosUiCtx *c, const EidosUiFrame *in, int keys);
 /* The theme's X menu on its way out, over the field. */
 void field_menu_tail(EidosUiCtx *c, const EidosUiFrame *in);
 

@@ -77,6 +77,11 @@ int fx_mon(EidosUiCtx *c, float x, float foot, u16 species, u8 form, int gender,
 int fx_letters(EidosUiCtx *c, const void *bmp, int line, float x, float y, u32 ink, u32 shadow, int thirds,
                float *w, float *h);
 
+/* One line of what a window says (textbox.h's ui_letters_said): x is the
+ * window's own left end, coloured words in `accent`. */
+int fx_said(EidosUiCtx *c, const void *bmp, int line, float x, float y, u32 ink, u32 accent, u32 shadow, int thirds,
+            float *w);
+
 /* A drawing in dots of its own laid down at another size: between begin and
  * end the context is an empty sheet w x h dots large, its corner the origin
  * (any kit call may draw on it); end lays it at (x, y).  They do not nest. */

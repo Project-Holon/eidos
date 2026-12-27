@@ -105,6 +105,9 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
         if (!field_choices_now(&f, &l, &w)) {
             (void)field_text(c, &f);
+            if (UI_THEME_PAGE(field_talk)) {
+                field_talk_page(c, in, 1);
+            }
         }
     }
     if (!own && field_lower_sheet(c, in, c->canvas->w, c->canvas->h, 16) < 0) {

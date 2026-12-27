@@ -17,6 +17,7 @@ set(EIDOS_MENU_SOURCES
     ${_ui}/menus/oekaki.c
     ${_ui}/menus/online.c
     ${_ui}/menus/options.c
+    ${_ui}/menus/recipes.c
     ${_ui}/menus/relearn.c
     ${_ui}/menus/save.c
     ${_ui}/menus/spin_trade.c
