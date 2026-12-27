@@ -432,6 +432,7 @@ src/game/ov093/btl_client.c	BTL_CLIENT_SortMonsByMovePower	3a165a5a594c
 src/game/ov093/btl_client.c	BTL_CLIENT_StepRunServerCommands	07ce92331c59
 src/game/ov093/btl_client.c	BTL_CLIENT_StepShowBallBlocked	498f898ee0f6
 src/game/ov093/btl_event.c	BTL_EVENT_DispatchToFactors	de80479a9535
+src/game/ov093/btl_event.c	BTL_EVENT_MarkFactorDead	fea46c260a44
 src/game/ov093/btl_event.c	BTL_EVENT_MultiplyVar	b0972a0cc9a6
 src/game/ov093/btl_event.c	BTL_EVENT_OverwriteVar	8cea00d1493e
 src/game/ov093/btl_main.c	BTL_SIDE_SetupClientParty	5e26ae2f666d
