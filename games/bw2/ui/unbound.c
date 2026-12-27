@@ -92,8 +92,6 @@ int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, vo
 
 /* ---- parts of pages that are not here ------------------------------------ */
 
-int eidos_ui_battle_right_free_y(void);
-int eidos_ui_battle_right_free_y(void) { return 0; }        /* engine/ui/battle/: no plates */
 int eidos_ui_name_entry_up(void);
 int eidos_ui_name_entry_up(void) { return 0; }              /* engine/ui/recipe_input.c */
 void eidos_ui_dowsing_card_draw(EidosUiCtx *c, const u8 *pic) { (void)c; (void)pic; }
