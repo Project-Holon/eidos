@@ -5,6 +5,7 @@
 
 #include "core.h"
 #include "plat_thread.h"
+#include "ui_styles.h"
 
 int eidos_ui_battle_right_free_y(void);     /* engine/ui/battle/ */
 
@@ -415,11 +416,11 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         }
         if (ui_getenv("EIDOS_UI_THEME") == NULL) {
             /* the player's choice (settings.h's EIDOS_OPT_UI_THEME) */
-            static const char *const ids[3] = { "kosmos", "plasma", "harmonia" };
+            static const char *const ids[] = { EIDOS_UI_STYLES(EIDOS_UI_STYLE_ID) };
             static int shown = -1;
             int want = eidos_settings_get(EIDOS_OPT_UI_THEME);
 
-            if (want != shown && want >= 0 && want < 3) {
+            if (want != shown && want >= 0 && want < EIDOS_UI_STYLE_COUNT) {
                 shown = want;
                 ui_theme_select(ids[want]);
             }

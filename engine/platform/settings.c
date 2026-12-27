@@ -31,6 +31,7 @@
 #include "setup.h"
 #include "settings.h"
 #include "ui_lang.h"
+#include "ui_styles.h"
 #if defined(__wasm__)
 #include "wasm_host.h"          /* the clipboard's text (bw_host_clipboard_get) */
 #endif
@@ -51,7 +52,7 @@ static const char *const k_outlines[] = { "off", "thin" };
 static const char *const k_frame_rates[] = { "original", "display" };
 static const char *const k_shadows[] = { "soft", "sharp", "original" };
 static const char *const k_intensities[] = { "light", "dark" };
-static const char *const k_ui_themes[] = { "kosmos", "plasma", "harmonia" };
+static const char *const k_ui_themes[] = { EIDOS_UI_STYLES(EIDOS_UI_STYLE_ID) };
 static const char *const k_renderers[] = { "opengl", "native" };
 static const char *const k_transitions[] = { "original", "fast", "seamless" };
 static const char *const k_pad_icons[] = {
@@ -115,7 +116,7 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_renderers, "", 0, NULL },
     { "Display", "vsync", "VSync", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       1, k_offon, "", 0, NULL },
-    { "Layout", "ui_theme", "Interface style", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+    { "Layout", "ui_theme", "Interface style", EIDOS_OPTKIND_CHOICE, 0, EIDOS_UI_STYLE_COUNT - 1, 1,
       0, k_ui_themes, "", 0, NULL },
     { "Extras", "weather_haze", "Weather haze", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_offon, "", 0, NULL },

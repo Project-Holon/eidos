@@ -3,6 +3,7 @@
  */
 
 #include "sui.h"
+#include "../ui_styles.h"
 
 /* Short button names for the Controls rows (the backend labels are long). */
 static const char *const k_button_short[] = {
@@ -162,9 +163,9 @@ int sui_game_option_text(int id, int what, char *out, int n)
 }
 
 static const ValueName k_value_names[] = {
-    { EIDOS_OPT_UI_THEME,            0, "Kosmos" },
-    { EIDOS_OPT_UI_THEME,            1, "Plasma" },
-    { EIDOS_OPT_UI_THEME,            2, "Harmonia" },
+#define STYLE_ROW(tag, id, name, caps) { EIDOS_OPT_UI_THEME, EIDOS_UI_STYLE_##tag, name },
+    EIDOS_UI_STYLES(STYLE_ROW)
+#undef STYLE_ROW
     { EIDOS_OPT_RENDERER,            0, "OpenGL" },
     { EIDOS_OPT_RENDERER,            1, "Native" },
     { EIDOS_OPT_VSYNC,               0, "Off" },

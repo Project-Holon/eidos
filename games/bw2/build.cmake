@@ -372,7 +372,8 @@ target_include_directories(eidos_window PRIVATE
     ${_bw2_ui}/sdk ${_bw2_ui}/engine/ui ${_bw2} $<TARGET_PROPERTY:eidos,INTERFACE_INCLUDE_DIRECTORIES>
     ${_e}/boot ${_e}/platform ${_e}/ui ${_e}/world ${_e}/avatar ${CMAKE_CURRENT_SOURCE_DIR}/install
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
-target_compile_definitions(eidos_window PRIVATE EIDOS_DEFAULT_DATA_ROOT="${BW_DATA_ROOT_ABS}" EIDOS_WRAP_PMVOICE=1)
+target_compile_definitions(eidos_window PRIVATE EIDOS_DEFAULT_DATA_ROOT="${BW_DATA_ROOT_ABS}" EIDOS_WRAP_PMVOICE=1
+    EIDOS_GAME_STYLES_H="${_bw2}/themes/styles.h")
 target_compile_options(eidos_window PRIVATE -O2)
 # (as in CMakeLists.txt: the files that hand structs to SDL and Win32)
 file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c)

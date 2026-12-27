@@ -4,6 +4,7 @@
 
 #include "menus.h"
 #include "../theme_pages.h"
+#include "ui_styles.h"
 
 /* The overlay functions the Options screen's state is compared with
  * (the overlay link's names: ovNNN_<function>). */
@@ -35,8 +36,8 @@ typedef struct OptRow {
     int option;                 /* settings.h option id (port pages)       */
     int kind;
     int count;                  /* choices; OPT_STEP: 0 a number, else that many names (the value is the place) */
-    const char *names[4];
-    int values[4];
+    const char *names[8];
+    int values[8];
     int min, max, step;
     const char *zero;
     char unit;
@@ -83,7 +84,9 @@ static const OptRow k_extras[] = {
       EIDOS_OPT_TRANSITIONS, OPT_CHOICE, 3, { "ORIGINAL", "FAST", "SEAMLESS" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
     /* (here, not on DISPLAY: the game's pages hold five rows, #37) */
     { "INTERFACE STYLE", "Applies to one-screen\nmenus and battles.",
-      EIDOS_OPT_UI_THEME, OPT_CHOICE, 3, { "KOSMOS", "PLASMA", "HARMONIA" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
+      EIDOS_OPT_UI_THEME, EIDOS_UI_STYLE_COUNT > 3 ? OPT_STEP : OPT_CHOICE, EIDOS_UI_STYLE_COUNT,
+      { EIDOS_UI_STYLES(EIDOS_UI_STYLE_CAPS) }, { EIDOS_UI_STYLES(EIDOS_UI_STYLE_VALUE) },
+      0, EIDOS_UI_STYLE_COUNT - 1, 1, 0, 0, 1 },
     { "BATTLE BACKDROP", "Overworld map or original\nbattle backgrounds.",
       EIDOS_OPT_BATTLE_BACKDROP, OPT_CHOICE, 2, { "REAL MAP", "ORIGINAL", 0 }, { 0, 1, 0 }, 0, 0, 0, 0, 0, 0 },
 };
