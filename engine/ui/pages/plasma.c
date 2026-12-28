@@ -286,6 +286,7 @@ static void shop(EidosUiCtx *c, UiShopPage *m)
     int i;
 
     shop_shown(c, m, right - 288, line);
+    bw_box(c, 0, line + 1, m->in.w, SHOP_BAND - 1, 0x141416u, 255);   /* the room's edge does not show through */
     plasma_band(c, 0, line, m->in.w, SHOP_BAND, 255);
     memset(&m->less, 0, sizeof m->less);
     m->more1 = m->less10 = m->more10 = m->less;
