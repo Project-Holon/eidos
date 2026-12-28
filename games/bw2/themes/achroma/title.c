@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "achroma.h"
+#include "../logo.h"
 
 #define CARD_Y   148.0f         /* the save's card, on a canvas of 360 rows */
 #define NONE_Y   236.0f         /* the one that says there is none */
@@ -464,13 +465,11 @@ static void card_spots(const Page *p)
     }
 }
 
-static void draw_logo(const Page *p, const UiImage *logo, float gone)
+static void draw_logo(const Page *p, const UiImage *logo, const UiImage *fine, float gone)
 {
     const UiPageIn *in = &p->m->in;
 
-    if (logo != NULL) {
-        fx_image(p->c, (float)in->safe_l + 5.0f - floorf(260.0f * gone), (float)p->up + (in->large_bars ? 25.0f : 23.0f), logo, 3, 255, 0, 0);
-    }
+    bw2_logo_draw(p->c, logo, fine, (float)in->safe_l + 5.0f - floorf(260.0f * gone), (float)p->up + (in->large_bars ? 25.0f : 23.0f), 1.0f);
 }
 
 void ac_title_page(EidosUiCtx *c, UiTitlePage *m)
@@ -485,7 +484,7 @@ void ac_title_page(EidosUiCtx *c, UiTitlePage *m)
     if (!m->scene) {
         draw_ground(&p);
     }
-    draw_logo(&p, m->logo, p.gone);
+    draw_logo(&p, m->logo, m->logo_fine, p.gone);
     draw_card(&p);
     draw_rows(&p);
     draw_strip(&p);
@@ -586,7 +585,7 @@ void ac_saves_page(EidosUiCtx *c, UiSavesPage *m)
     if (!m->scene) {
         draw_ground(&p);
     }
-    draw_logo(&p, NULL, 0.0f);      /* UiSavesPage has no logo yet */
+    draw_logo(&p, m->logo, m->logo_fine, 0.0f);
     draw_card(&p);
     p.gone = t * t * t;
     draw_files(&p, m);
