@@ -349,4 +349,6 @@ const UiThemePages plasma_pages = {
     .name = plasma_name,
     .hall = plasma_hall,
     .trade = plasma_trade,
+    .together = plasma_together,
+    .look = plasma_look,
 };

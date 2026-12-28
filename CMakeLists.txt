@@ -1310,6 +1310,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_settings.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/settings_page.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_multiplayer.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/multiplayer_pages.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/tracker.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/touchpad.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ds_map.c         # a DS screen's map from the game's data

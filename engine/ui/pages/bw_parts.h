@@ -48,6 +48,10 @@ void harmonia_hall(EidosUiCtx *c, UiHallPage *m);
 void plasma_hall(EidosUiCtx *c, UiHallPage *m);
 void harmonia_trade(EidosUiCtx *c, UiTradePage *m);
 void plasma_trade(EidosUiCtx *c, UiTradePage *m);
+void harmonia_together(EidosUiCtx *c, UiTogetherPage *m);
+void harmonia_look(EidosUiCtx *c, UiLookPage *m);
+void plasma_together(EidosUiCtx *c, UiTogetherPage *m);
+void plasma_look(EidosUiCtx *c, UiLookPage *m);
 
 /* theme_harmonia.c's and theme_plasma.c's surfaces */
 void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a);
@@ -106,6 +110,12 @@ void bw_arrow(EidosUiCtx *c, int x, int y, int dir, u32 rgb);
 /* The text in lines of width w, `step` rows apart, each `lean` further to
  * the left; in the smaller type when it needs more than max lines. */
 void bw_words(EidosUiCtx *c, int x, int y, int w, int step, int lean, int max, const char *s, u32 rgb, s32 shadow);
+/* The game's words without the breaks they have for the DS's narrow windows. */
+void bw_one_line(char *o, size_t cap, const char *s);
+/* A type's word in capitals, as the DS's own type plates have it. */
+void bw_type_word(int type, char *out, int cap);
+/* What the game says now, or the port's own words, two lines in a place w x h; returns 0 for nothing. */
+int  bw_say(EidosUiCtx *c, const UiSay *q, int x, int y, int w, int h, u32 ink, u32 accent, s32 shade);
 /* A finger or the pointer may take this list's bar. */
 void bw_note_bar(int x, int y, int w, int h, int first, int shown, int total);
 /* A move's number, "---" for none. */

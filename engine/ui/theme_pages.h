@@ -530,6 +530,7 @@ typedef struct UiShopPage {
 #include "pages/mail.h"
 #include "pages/hall.h"
 #include "pages/trade.h"
+#include "pages/multiplayer.h"
 #include "pages/cgear2.h"
 #include "pages/help.h"
 
@@ -578,6 +579,12 @@ struct UiThemePages {
     void (*dress)(EidosUiCtx *c, UiGear2Page *m);       /* the second games' C-Gear being changed */
     void (*help)(EidosUiCtx *c, UiHelpPage *m);
     void (*trade)(EidosUiCtx *c, UiTradePage *m);       /* a trade between two players */
+    void (*together)(EidosUiCtx *c, UiTogetherPage *m); /* the title's Multiplayer screen */
+    void (*look)(EidosUiCtx *c, UiLookPage *m);         /* the player's name and look there */
+    void (*play_list)(EidosUiCtx *c, UiPlayListPage *m);    /* the co-op games to host or restore */
+    void (*play_options)(EidosUiCtx *c, UiPlayOptionsPage *m);  /* a mod's options, a world's rules, a room */
+    void (*joining)(EidosUiCtx *c, UiJoiningPage *m);
+    void (*lobby)(EidosUiCtx *c, UiLobbyPage *m);
     int exact_arrows;           /* 1: the hints name the arrows that do something ("Up Down"); 0: "Arrows" on every list */
     int empty_ribbons;          /* 1: the summary has its RIBBONS tab for a Pokemon without one too (UiSummaryPage.no_ribbons) */
     short title_dx, title_dy;   /* the scene behind the title menu stands this many dots aside, so that the rows leave it free */

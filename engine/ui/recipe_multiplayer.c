@@ -33,6 +33,9 @@
 #include "theme.h"
 #include "avatar.h"
 #include "ui_lang.h"
+#include "multiplayer_pages.h"
+#include "menus/menus.h"
+#include "core/core.h"
 
 /* engine/ui/recipe_input.c */
 extern int eidos_ui_name_entry_up(void);
@@ -77,18 +80,8 @@ static int g_games_top, g_games_vis = 1, g_games_n;
 /* The Mode and World views' lists: how far they are scrolled (pixels). */
 static int g_list_px;
 
-/* A target that is a row of the model's list (the Mode view's options and
- * Start): act MP_ROW + the row, arg the row's kind (EIDOS_SUI_MP_ROW_*). */
-#define MP_ROW 1000
-
-/* The trainer panel (the name card opens it): the player's name and look.
- * Its targets' acts: TR_OPEN the card, TR_NAME the name's keyboard,
- * TR_BODY + part 0 (body), 1..4 (hair, outfit, trousers, skin). */
-#define TR_OPEN 900
-#define TR_NAME 901
-#define TR_BODY 902
-#define TR_DONE 907
-static int g_trainer;                   /* the panel is open */
+static int g_trainer;                   /* the trainer panel is open: the player's name and look */
+static int g_paged;                     /* a theme's page is drawn: its lists stand where the theme put them */
 
 /* A row of the look one step on (dir -1 or 1), wrapping round. */
 static void trainer_change(int row, int dir)
@@ -129,6 +122,8 @@ static void do_act(int act, int arg)
     } else if (act == TR_DONE) {
         g_trainer = 0;
         eidos_ui_sound(0x551);
+    } else if (act == TR_LEAVE) {
+        eidos_ui_press(BW_KEY_B, 2);
     } else if (act == TR_NAME) {
         (void)eidos_sui_mp_act(EIDOS_SUI_MP_ACT_NAME, 0);
     } else if (act >= TR_BODY && act <= TR_BODY + 4) {
@@ -173,6 +168,68 @@ static int target(EidosUiCtx *c, int x, int y, int w, int h, int act, int arg, i
 static int lit(int focused)
 {
     return focused && eidos_ui_keys_lit();
+}
+
+/* ---- a theme's page (multiplayer_pages.h) ---- */
+
+/* clicks 0: the page has read the click itself (a value's arrows, a colour) */
+static void spot_target(const UiSpot *s, int act, int arg, int on, int clicks)
+{
+    const EidosUiRect r = ui_spot_box(s);
+    const int st = ui_spot_hit(s);
+
+    if (r.w <= 0 || r.h <= 0 || g_nt >= (int)(sizeof g_t / sizeof g_t[0])) {
+        return;
+    }
+    if (on && act == g_want_act && (g_want_arg < 0 || arg == g_want_arg)) {
+        g_focus = g_nt;
+        g_want_act = MP_NONE;
+    }
+    if (on && (st & EIDOS_UI_HOVER)) {
+        g_focus = g_nt;
+    }
+    g_t[g_nt].r = r;
+    g_t[g_nt].act = act;
+    g_t[g_nt].arg = arg;
+    g_t[g_nt++].on = on;
+    if (clicks && on && (st & EIDOS_UI_CLICK)) {
+        do_act(act, arg);
+    }
+}
+
+void mp_spot(const UiSpot *s, int act, int arg, int on)
+{
+    spot_target(s, act, arg, on, 1);
+}
+
+void mp_spot_still(const UiSpot *s, int act, int arg)
+{
+    spot_target(s, act, arg, 1, 0);
+}
+
+int mp_at(int act, int arg)
+{
+    return g_focus_act == act && (arg < 0 || g_focus_arg == arg);
+}
+
+int mp_goes_to(int act)
+{
+    return g_want_act == act ? g_want_arg : g_focus_act == act ? g_focus_arg : -1;
+}
+
+int mp_goes_to_row(void)
+{
+    return g_want_act >= MP_ROW ? g_want_act - MP_ROW : g_focus_act >= MP_ROW ? g_focus_act - MP_ROW : -1;
+}
+
+void mp_act(int act, int arg)
+{
+    do_act(act, arg);
+}
+
+void mp_games_are(int n)
+{
+    g_games_n = n;
 }
 
 /* The focus goes to the next target in a direction. */
@@ -222,7 +279,9 @@ static void keys_step(void)
             int d = (k & BW_KEY_UP) ? -1 : 1;
 
             listed = 1;
-            if (k & BW_KEY_LEFT) {
+            if (g_paged && (k & BW_KEY_LEFT)) {
+                move_focus(-1, 0);
+            } else if (k & BW_KEY_LEFT) {
                 g_want_act = g_card_act != -9 ? g_card_act : TR_OPEN;
                 g_want_arg = g_card_act != -9 ? g_card_arg : -1;
                 eidos_ui_sound(0x548);
@@ -232,7 +291,13 @@ static void keys_step(void)
                 eidos_ui_sound(0x548);
             } else if (d < 0) {
                 move_focus(0, -1);      /* up past the first: the Join box */
+            } else if (g_paged) {
+                move_focus(0, 1);       /* down past the last: what the page has under the list */
             }
+        } else if (t != NULL && g_paged && (k & (BW_KEY_UP | BW_KEY_DOWN)) &&
+                   mp_list_next(t->act, t->arg, (k & BW_KEY_UP) ? -1 : 1, &g_want_act, &g_want_arg)) {
+            listed = 1;                 /* the lists before a game: the same */
+            eidos_ui_sound(0x548);
         } else if (t != NULL && t->act >= MP_ROW && (k & (BW_KEY_UP | BW_KEY_DOWN))) {
             /* the Mode and World views' rows: the next one that can be
              * chosen, by its place in the list (it scrolls to it) */
@@ -585,6 +650,54 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
 /* The trainer panel: your name and your look                          */
 /* ------------------------------------------------------------------ */
 
+/* The box of an image's drawn dots; 0: none. */
+static int drawn(const UiImage *im, EidosUiRect *r)
+{
+    int i, j, x0 = im->w, x1 = -1, y0 = im->h, y1 = -1;
+
+    for (j = 0; j < im->h; j++) {
+        for (i = 0; i < im->w; i++) {
+            if (im->rgba[(j * im->w + i) * 4 + 3] != 0) {
+                x0 = ui_min(x0, i);
+                x1 = ui_max(x1, i);
+                y0 = ui_min(y0, j);
+                y1 = ui_max(y1, j);
+            }
+        }
+    }
+    r->x = x0;
+    r->y = y0;
+    r->w = x1 - x0 + 1;
+    r->h = y1 - y0 + 1;
+    return x1 >= 0;
+}
+
+/* The trainer card's picture in the chosen look, twice its size, with the walking figure beside it on the same ground;
+ * 0: there is no room or no picture. */
+static int trainer_figures(EidosUiCtx *c, const AvatarLook *look, const UiImage *walk, int x, int y, int w, int h)
+{
+    const char *e = ui_getenv("EIDOS_UI_PAGES");        /* for comparisons: 0 the walking figure alone */
+    EidosUiRect r;
+    u8 bytes[5];
+
+    if ((e != NULL && e[0] == '0') || w < 200 || h < 220) {
+        return 0;
+    }
+    avatar_look_bytes(bytes);
+    avatar_card_owner(0, bytes);
+    if (PIC_STALE(look->body)) {
+        menu_pic_load(look->body);
+    }
+    if (g_menu_pic_ok != 1 || !drawn(&g_menu_pic_im, &r)) {
+        return 0;
+    }
+    ui_image(c, x + w * 80 / 232 - r.w - 2 * r.x, y + h - 40 - 2 * (r.y + r.h), &g_menu_pic_im, 2);
+    if (walk != NULL) {
+        ui_image(c, x + w * 157 / 232 - walk->w, y + h - 38 - 2 * walk->h, walk, 2);
+    }
+    return 1;
+}
+
 static void trainer_view(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
 {
     static const char *const part_label[AVATAR_PARTS] = { "Hair", "Outfit", "Trousers", "Skin" };
@@ -605,7 +718,7 @@ static void trainer_view(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
         int scale = (h - 60) / 40 > 4 ? 4 : (h - 60) / 40;
 
         scale = scale < 1 ? 1 : scale;
-        if (fig != NULL) {
+        if (!trainer_figures(c, &look, fig, x, y, pw, h) && fig != NULL) {
             ui_image(c, x + (pw - fig->w * scale) / 2, y + 24 + (h - 64 - fig->h * scale) / 2, fig, scale);
         }
         snprintf(buf, sizeof buf, "%s", named ? name : ui_tr("No name yet"));
@@ -1205,6 +1318,7 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->blur = 1;
     view->hide_2d = 1;
     if (key != g_last_view) {
+        g_nt = 0;
         g_focus = 0;                    /* a new view: the focus on its first part */
         g_last_view = key;
         g_list_px = 0;
@@ -1215,6 +1329,17 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     g_focus_act = g_focus >= 0 && g_focus < g_nt ? g_t[g_focus].act : -9;
     g_focus_arg = g_focus >= 0 && g_focus < g_nt ? g_t[g_focus].arg : 0;
     g_nt = 0;
+    g_paged = mp_page(c, view, in, in_game, v, g_trainer);
+    if (g_paged) {
+        if (!in_game && g_trainer) {
+            eidos_ui_take_keys(BW_KEY_B);
+            if (eidos_ui_keys_pressed() & BW_KEY_B) {
+                do_act(TR_DONE, 0);
+            }
+        }
+        keys_step();
+        return;
+    }
 
     mw = cw - 24;
     if (mw > 600) mw = 600;
