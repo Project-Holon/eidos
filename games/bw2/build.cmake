@@ -407,6 +407,7 @@ target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3 opengl32 shell32 ole3
 
 add_executable(eidos_bw2 ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c $<TARGET_OBJECTS:eidos_boot_game>)
 target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)
+target_include_directories(eidos_bw2 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/install)   # setup.h, by start.h
 # (as in CMakeLists.txt: the interface's sounds play on the game's own thread,
 # and the game's text streams go through the instant text setting)
 # The game's interface styles are asked for by weak names, which bring no file
