@@ -37,6 +37,7 @@ const UiThemePages ui_pages_achroma = {
     .summary = ac_summary,
     .bag = ac_bag,
     .shop = ac_shop,
+    .townmap = ac_townmap,
     .battle = ac_battle,
     .battle_bag = ac_battle,
     .battle_party = ac_battle,

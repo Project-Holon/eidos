@@ -130,6 +130,8 @@ void ac_page_top(EidosUiCtx *c, const UiPageIn *in, const UiPageTop *t, u32 rgb,
 int  ac_key(EidosUiCtx *c, int x, int y, const char *key, int light, int narrow);
 /* accent 0: white; light: the strip is light */
 void ac_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent, int light);
+/* Where a key's hint stands, for a page that makes it a button for the mouse too. */
+UiSpot ac_hint_spot(const UiPageIn *in, const UiPageHints *h, const char *key);
 
 /* ---- sheets.c: what the pages share ---- */
 
@@ -222,7 +224,7 @@ void  ac_number(char *t, size_t n, int v);
 void  ac_mon(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
 void  ac_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
 
-/* ---- talk.c, save.c, options.c, party.c, summary.c, bag.c, shop.c ---- */
+/* ---- talk.c, save.c, options.c, party.c, summary.c, bag.c, shop.c, townmap.c ---- */
 void ac_field_talk(EidosUiCtx *c, UiFieldTalk *m);
 void ac_field_list(EidosUiCtx *c, UiFieldList *m);
 void ac_save(EidosUiCtx *c, UiSavePage *m);
@@ -231,6 +233,7 @@ void ac_party(EidosUiCtx *c, UiPartyPage *m);
 void ac_summary(EidosUiCtx *c, UiSummaryPage *m);
 void ac_bag(EidosUiCtx *c, UiBagPage *m);
 void ac_shop(EidosUiCtx *c, UiShopPage *m);
+void ac_townmap(EidosUiCtx *c, UiTownMapPage *m);
 
 /* ---- menu.c ---- */
 

@@ -55,16 +55,16 @@ static void picture_at(EidosUiCtx *c, const char *name, int x, int y)
 /* The game's "HP".  It is cut out of the battle's steel plate: that steel stays away, this one lies on black. */
 static void hp_mark(EidosUiCtx *c, int x, int y)
 {
-    static const u32 steel[3] = { 0xC6C6C6u, 0xADADADu, 0x313129u };
+    static const u32 steel[3] = { 0xC0C0C0u, 0xA8A8A8u, 0x303028u };
     const UiImage *im = ac_picture("hp-mark");
     int i, j;
 
     for (j = 0; im != NULL && j < im->h; j++) {
         for (i = 0; i < im->w; i++) {
             const u8 *p = im->rgba + (j * im->w + i) * 4;
-            const u32 rgb = (u32)p[0] << 16 | (u32)p[1] << 8 | p[2];
+            const u32 rgb = (u32)p[0] << 16 | (u32)p[1] << 8 | p[2], five = rgb & 0xF8F8F8u;   /* (the game's five bits) */
 
-            if (p[3] != 0 && rgb != steel[0] && rgb != steel[1] && rgb != steel[2]) {
+            if (p[3] != 0 && five != steel[0] && five != steel[1] && five != steel[2]) {
                 ac_box(c, x + i, y + j, 1, 1, rgb);
             }
         }
