@@ -237,6 +237,21 @@ static void save_answer(int no)
     tap(224, no ? 84 : 60);
 }
 
+/* The player's own picture, as the Trainer Card has it. */
+static const UiImage *hero_picture(void *gd)
+{
+    void *me = gd != NULL && GAME_DATA_GetMyStatus != NULL ? GAME_DATA_GetMyStatus(gd) : NULL;
+    const int sex = me != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(me) == 1;
+
+    if (avatar_card_owner != NULL) {
+        avatar_card_owner(1, NULL);     /* the save screen shows the player's own */
+    }
+    if (PIC_STALE(sex)) {
+        menu_pic_load(sex);
+    }
+    return g_menu_pic_ok == 1 ? &g_menu_pic_im : NULL;
+}
+
 /* The save as a theme's page (theme_pages.h's save). */
 static void save_page(EidosUiCtx *c, const EidosUiFrame *in, const SaveInfo *s)
 {
@@ -299,6 +314,7 @@ static void save_page(EidosUiCtx *c, const EidosUiFrame *in, const SaveInfo *s)
         (void)ui_utf8(MYSTATUS_GetName(GAME_DATA_GetMyStatus(gd)), 8, name, (int)sizeof name, 0);
     }
     m.player = name;
+    m.hero = hero_picture(gd);
     m.n_fact = 0;
     snprintf(badges, sizeof badges, "%u", (misc != NULL && MISC_CountBadges != NULL) ? MISC_CountBadges(misc) : 0u);
     m.fact[m.n_fact].name = ui_tr("Gym Badges");
@@ -447,17 +463,10 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
         save_pic = ui_part_at(c, "save-pic", px, py, pw, ph);
         if (save_pic) {
-            void *me = gd != NULL && GAME_DATA_GetMyStatus != NULL ? GAME_DATA_GetMyStatus(gd) : NULL;
-            int sex = me != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(me) == 1;
+            const UiImage *hero = hero_picture(gd);
 
-            if (avatar_card_owner != NULL) {
-                avatar_card_owner(1, NULL);     /* the save screen shows the player's own */
-            }
-            if (PIC_STALE(sex)) {
-                menu_pic_load(sex);
-            }
-            if (g_menu_pic_ok == 1) {
-                ui_image(c, px + (pw - g_menu_pic_im.w) / 2, py + ph - g_menu_pic_im.h - 6, &g_menu_pic_im, 1);
+            if (hero != NULL) {
+                ui_image(c, px + (pw - hero->w) / 2, py + ph - hero->h - 6, hero, 1);
             }
             w -= 96;
         }
