@@ -156,6 +156,16 @@ void bt_battle_place(EidosUiCtx *c, const Shell *s, UiBattleLayout *l, int what)
     }
 }
 
+/* The field's weather (snow, a sandstorm's grains) over the real map, under the battle's own parts: the theme's
+ * backdrop too (Plasma's band under the commands, Harmonia's tile under the moves are parts of the interface; the
+ * grains were drawn over them). */
+void bt_weather(EidosUiCtx *c, int w, int h)
+{
+    if (bw_battle_view_ready_w != NULL && bw_battle_view_ready_w()) {
+        ui_weather_layer(c, 0, 0, w, h, bw_input_frame_number());
+    }
+}
+
 /* A battle screen's start: what it shows, its layout, and the theme's
  * backdrop under everything drawn after. */
 void bt_battle_begin(EidosUiCtx *c, Shell *s, UiBattleLayout *l, int what)
@@ -189,12 +199,7 @@ void bt_battle_begin(EidosUiCtx *c, Shell *s, UiBattleLayout *l, int what)
             ui_touchpad_note(r);
         }
     }
-    /* the field's weather (snow, a sandstorm's grains) over the real map, under the battle's own parts: the
-     * theme's backdrop too (Plasma's band under the commands, Harmonia's tile under the moves are parts of the
-     * interface; the grains were drawn over them) */
-    if (bw_battle_view_ready_w != NULL && bw_battle_view_ready_w()) {
-        ui_weather_layer(c, 0, 0, l->w, l->h, bw_input_frame_number());
-    }
+    bt_weather(c, l->w, l->h);
     if (t->battle_backdrop != NULL) {
         t->battle_backdrop(c, l, what);
     }

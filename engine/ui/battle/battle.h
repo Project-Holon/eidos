@@ -547,6 +547,7 @@ void bt_rot_draw(EidosUiCtx *c, const Bt *b, const UiBattleLayout *l);
 void bt_shell_layout(EidosUiCtx *c, const Bt *b, Shell *s);
 void bt_battle_place(EidosUiCtx *c, const Shell *s, UiBattleLayout *l, int what);
 void bt_battle_begin(EidosUiCtx *c, Shell *s, UiBattleLayout *l, int what);
+void bt_weather(EidosUiCtx *c, int w, int h);       /* the field's weather over the view: before anything drawn on it */
 /* plain.c: 1 when the battle's view holds a background (a terrain's,
  * sdk/battle_held_bg.h) in place of its scenery; the view then shows it.
  * Every screen of a battle calls it, after it asked for the 2D's hiding. */

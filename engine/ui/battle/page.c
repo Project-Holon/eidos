@@ -325,6 +325,7 @@ void bt_page_hint(UiBattle *m, const char *key, const char *what)
  * the battle has all of the pages this file fills. */
 void bt_page_draw(EidosUiCtx *c, EidosUiView *view, UiBattle *m, void (*page)(EidosUiCtx *c, UiBattle *m))
 {
+    bt_weather(c, c->canvas->w, c->canvas->h);
     page(c, m);
     ui_page_own_motion();
     view->bottom = m->foot_h * ui_canvas_sub(c->canvas);
