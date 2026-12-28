@@ -1515,6 +1515,14 @@ class Aletheia:
                     out.add(last)
         return out
 
+    def data_only(self):
+        """The overlays that hold data and no code: no source names them, but
+        the game loads them all the same (Black 2's ov058 is the script
+        command table of the code in ov059)."""
+        return {oid for oid, ov in self.overlays.items()
+                if oid not in self.ov_sources
+                and armdata.load_data_objects(self.root, ov.tag)[1]}
+
     def data_object_relocs(self, oid):
         rng, objects, _ext = armdata.load_data_objects(self.root, "ov%03d" % oid)
         out = {}
@@ -1647,7 +1655,7 @@ class Link:
     def _parse_ids(self, text):
         text = (text or "").strip()
         if text.upper() == "ALL":
-            ids = sorted(self.al.ov_sources)
+            ids = sorted(set(self.al.ov_sources) | self.al.data_only())
         elif text.upper() in ("TITLE", ""):
             ids = list(TITLE_SET)
         else:
