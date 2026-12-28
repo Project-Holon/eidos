@@ -727,9 +727,9 @@ static int world_box(const EidosPlatform *p, SDL_Rect *box)
     int ow, oh;
 
     out_size(p, &ow, &oh);
-    if (p->layout != EIDOS_LAYOUT_ONE || v->box_w <= 0 || v->box_h <= 0 || v->box_x < 0 || v->box_y < 0
+    if (p->layout != EIDOS_LAYOUT_ONE || v->box_w <= 0 || v->box_h <= 0 || v->box_x < 0 || v->box_y + v->box_h <= 0
         || v->box_x >= ow || v->box_y >= oh
-        || (v->down == 0 && v->box_y + v->box_h > oh)) {     /* (it may go on past the right side and the bottom: EidosUiView.side, down) */
+        || (v->down == 0 && v->box_y + v->box_h > oh)) {     /* (it may go on past the right side, the bottom and the top: EidosUiView.side, down, ui_page_world_foot) */
         return 0;
     }
     box->x = v->box_x;

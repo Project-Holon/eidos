@@ -129,6 +129,7 @@ void ac_save(EidosUiCtx *c, UiSavePage *m)
     if (m->in.closing == UI_NEVER) {
         ui_fill(c, 0, 0, m->in.w, m->in.h, UI_RAW(0x000000u), 85);      /* the X menu's dark stays */
     }
+    ui_page_world_foot((int)top + down);
     ui_push(c, 0, down, NULL);
     s.x = -90.0f;
     s.y = top;

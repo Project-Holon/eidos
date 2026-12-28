@@ -259,6 +259,7 @@ void ac_field_menu(EidosUiCtx *c, UiFieldMenu *m)
     if (m->in.closing == UI_NEVER) {
         ui_fill(c, 0, 0, m->in.w, m->in.h, UI_RAW(0x000000u), 85);  /* the game darkens the world by a third */
     }
+    ui_page_world_foot(m->in.h - BAND_H + down);
     ui_push(c, 0, down - RISE, &saved);
     s.x = -90.0f;
     s.y = top;

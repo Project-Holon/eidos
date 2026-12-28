@@ -146,6 +146,7 @@ extern int g_ui_before_w, g_ui_before_h;
 extern int g_ui_before_k;
 extern const void *g_ui_shown;
 extern int g_ui_fade_w, g_ui_fade_h, g_ui_fade_left;
+extern int g_ui_world_foot;       /* ui_page_world_foot: this frame's row, or -1 */
 extern u32 g_ui_scene_frames;
 extern u32 g_ui_intent_left;
 u32 ui_game_darkness(void);

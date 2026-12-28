@@ -264,3 +264,8 @@ void ui_page_own_motion(void)
 {
     g_ui_fade_left = 0;
 }
+
+void ui_page_world_foot(int row)
+{
+    g_ui_world_foot = row;
+}

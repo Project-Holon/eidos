@@ -411,22 +411,68 @@ static float world_step(float at, float to)
     return at - to < 0.5f && to - at < 0.5f ? to : at;
 }
 
+extern void *GAME_DATA_GetMyPlayerWork(void *gameData) __attribute__((weak));
+extern void *GAME_DATA_GetPlayerPosition(void *playerWork) __attribute__((weak));
+extern u8 g_renderState[] __attribute__((weak));      /* NNS_G3dGlb: the projection at 0x08 (4 by 4), the camera at 0x4C (4 by 3) */
+
+int g_ui_world_foot = -1;
+
+/* The canvas rows the world has to go up so that the player stands whole
+ * above the page's ground (ui_page_world_foot), 0 where it does already. */
+static int world_rise(int row, int h)
+{
+    const u8 *gs = (const u8 *)ui_game_system();
+    void *gd = gs != NULL ? (void *)*(const u8 *const *)(gs + 0x1C) : NULL;
+    const s32 *pos, *proj = (const s32 *)(g_renderState + 0x08), *cam = (const s32 *)(g_renderState + 0x4C);
+    float eye[3], y, w;
+    int i, rise;
+
+    if (gd == NULL || GAME_DATA_GetMyPlayerWork == NULL || GAME_DATA_GetPlayerPosition == NULL || g_renderState == NULL) {
+        return 0;
+    }
+    pos = (const s32 *)GAME_DATA_GetPlayerPosition(GAME_DATA_GetMyPlayerWork(gd));
+    if (pos == NULL) {
+        return 0;
+    }
+    /* NNS_G3dWorldPosToScrPos's sum; not the call, which uses the DS's one
+     * divider, and the game may be in the middle of a division of its own */
+    for (i = 0; i < 3; i++) {
+        eye[i] = (((float)pos[0] * (float)cam[i] + (float)pos[1] * (float)cam[3 + i] + (float)pos[2] * (float)cam[6 + i]) / 4096.f
+                  + (float)cam[9 + i]) / 4096.f;
+    }
+    y = (eye[0] * (float)proj[1] + eye[1] * (float)proj[5] + eye[2] * (float)proj[9] + (float)proj[13]) / 4096.f;
+    w = (eye[0] * (float)proj[3] + eye[1] * (float)proj[7] + eye[2] * (float)proj[11] + (float)proj[15]) / 4096.f;
+    if (w <= 0.f || y > w || y < -w) {
+        return 0;       /* the player is not in the picture */
+    }
+    /* six DS rows more: the sprite's shoes and shadow reach below the place it stands on */
+    rise = (int)(((1.f - y / w) * 96.f + 6.f) * (float)h / 192.f) - row;
+    return rise > 0 ? rise : 0;
+}
+
 /* EidosUiView.side and down: the world's picture goes to the side by a box
- * as wide again on that side, and down by one that begins lower. */
+ * as wide again on that side, and down by one that begins lower; up by one
+ * that begins above the window, never further than the page covers its foot. */
 static void world_side(EidosUiView *view, const EidosUiFrame *in)
 {
-    static float at, low;
+    static float at, low, up;
+    const int row = g_ui_world_foot, h = in->win_h / g_ui_k;
     int px, py;
 
+    g_ui_world_foot = -1;
     if (view->mode != EIDOS_VIEW_WORLD || view->box_w > 0 || view->hold_world || view->blur) {
-        at = low = 0.f;
+        at = low = up = 0.f;
         return;
     }
     at = world_step(at, (float)view->side);
     low = world_step(low, (float)view->down);
+    up = row >= 0 && row < h ? world_step(up, (float)world_rise(row, h)) : 0.f;
+    if (up > (float)(h - row)) {
+        up = (float)(h - row);
+    }
     px = (int)(at * (float)g_ui_k + 0.5f);
-    py = (int)(low * (float)g_ui_k + 0.5f);
-    if (px > 0 || py > 0) {
+    py = (int)(low * (float)g_ui_k + 0.5f) - (int)(up * (float)g_ui_k + 0.5f);
+    if (px > 0 || py != 0) {
         view->box_x = 0;
         view->box_y = py;
         view->box_w = in->win_w + 2 * px;

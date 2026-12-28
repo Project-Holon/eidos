@@ -656,6 +656,11 @@ int ui_page_hints_input(const UiPageHints *h);
 /* The theme draws the way from page to page itself: the frame's crossfade is
  * not laid over this frame. */
 void ui_page_own_motion(void);
+/* The first canvas row the page covers over the whole width while the field
+ * is seen above it: the world's picture stands higher by what the player
+ * needs to be seen whole.  To be said every frame, with the row where the
+ * ground is now (it may still be sliding). */
+void ui_page_world_foot(int row);
 
 #ifdef __cplusplus
 }
