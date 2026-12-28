@@ -115,6 +115,71 @@ void bw_shape(EidosUiCtx *c, int x, int y, const UiImage *im, u32 rgb, int a)
     }
 }
 
+/* The large type, each dot two wide; no shadow. */
+void bw_text_twice(EidosUiCtx *c, int x, int y, const char *s, u32 rgb)
+{
+    (void)ui_text(c, x, y, s, R(rgb), -1, UI_FONT_LARGE, 2);
+}
+
+/* The smaller type in a place w wide; cut with dots when it is still too long. */
+void bw_text_small(EidosUiCtx *c, int x, int y, int w, const char *s, u32 rgb, s32 shadow, int middle)
+{
+    char t[96];
+
+    s = ui_text_fit(t, sizeof t, s, w, UI_FONT_SMALL);
+    put(c, middle ? x + (w - ui_text_w(s, UI_FONT_SMALL)) / 2 : x, y, s, rgb, shadow, UI_FONT_SMALL);
+}
+
+void bw_picture_row(EidosUiCtx *c, int x, int y, int n, const UiImage *im, int sx, int sy, int num, int den, u32 rgb, int a)
+{
+    int i;
+
+    if (im == NULL || sy >= im->h) {
+        bw_box(c, x, y, n, 1, rgb, a);
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        const u8 *p = im->rgba + ((size_t)sy * (size_t)im->w + (size_t)ui_min(sx + i * num / den, im->w - 1)) * 4;
+
+        ui_pixel(c, x + i, y, R(((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2]), a);
+    }
+}
+
+void bw_picture_or_grey(EidosUiCtx *c, int x, int y, const UiImage *im, int k, int missed)
+{
+    int i, j;
+
+    if (!missed) {
+        ui_image(c, x, y, im, k);
+        return;
+    }
+    for (j = 0; j < im->h; j++) {
+        for (i = 0; i < im->w; i++) {
+            const u8 *p = im->rgba + ((size_t)j * (size_t)im->w + (size_t)i) * 4;
+
+            if (p[3] != 0) {
+                const u32 grey = (p[0] * 30u + p[1] * 59u + p[2] * 11u) / 100u * 72u / 100u;
+
+                bw_box(c, x + i * k, y + j * k, k, k,
+                       rx_mix(((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2], grey * 0x10101u, 74, 100), 255);
+            }
+        }
+    }
+}
+
+void bw_shape_k(EidosUiCtx *c, int x, int y, const UiImage *im, int k, u32 rgb, int a)
+{
+    int i, j;
+
+    for (j = 0; j < im->h; j++) {
+        for (i = 0; i < im->w; i++) {
+            if (im->rgba[((size_t)j * (size_t)im->w + (size_t)i) * 4 + 3] != 0) {
+                ui_fill(c, x + i * k, y + j * k, k, k, R(rgb), a);
+            }
+        }
+    }
+}
+
 void bw_ring(EidosUiCtx *c, int x, int y, int r, u32 rgb)
 {
     int i, j;

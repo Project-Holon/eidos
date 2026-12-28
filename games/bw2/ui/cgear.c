@@ -7,6 +7,7 @@
  */
 
 #include "field/field.h"
+#include "field/cgear_page.h"
 
 int cgear_ui_tile(int i, const char **name, int *state)
 {
@@ -25,6 +26,38 @@ int field_cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
 {
     (void)wireless_lit; (void)online_lit; (void)on;
     return field_lower_sheet(c, in, cw, c->canvas->h, top) < 0;
+}
+
+/* The menu with the player's board and the page of its colours (engine/ui/field/cgear_page.c) are Black's: this
+ * game's C-Gear has no shapes to colour. */
+int cgear_page_on(void)
+{
+    return 0;
+}
+
+int cgear_page_menu(EidosUiCtx *c, const EidosUiFrame *in, int top, const CgearLinks *l)
+{
+    (void)c; (void)in; (void)top; (void)l;
+    return 1;
+}
+
+int cgear_page_custom(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    (void)c; (void)view; (void)in;
+    return 1;
+}
+
+void cgear_page_tail(EidosUiCtx *c, const EidosUiFrame *in)
+{
+    (void)c; (void)in;
+}
+
+void cgear_page_reset(void)
+{
+}
+
+void cgear_page_want(void)
+{
 }
 
 /* The C-Gear switched on for the first time: the sheet unfolds, shows the

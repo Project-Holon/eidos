@@ -1080,7 +1080,7 @@ static void page_fill(MenuFrame *mf)
     m->hints.hint[0].what = ui_tr("Close");
     m->hints.hint[1].key = "A";
     m->hints.hint[1].what = ui_tr("Open");
-    m->hints.hint[2].key = "Arrows";
+    m->hints.hint[2].key = ui_page_list_arrows();
     m->hints.hint[2].what = ui_tr("Move");
     m->hints.hint[2].off = 0;
     m->asking = armed;

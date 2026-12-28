@@ -239,6 +239,11 @@ typedef struct UiImage {
 } UiImage;
 
 void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k);
+/* A background of an archive (assets.h UI_ARC_*), w x h from its upper left
+ * corner: characters, screen and palette by their members.  Colour 0 is clear
+ * (its colour is there all the same).  The caller frees rgba; NULL when one of
+ * them is not there.  For page files, once when the page opens: it decodes. */
+UiImage ui_arc_screen(int slot, u32 chars, u32 screen, u32 palette, int w, int h);
 
 /* A battle gimmick's icon (engine/ui/gimmick_icons.c), 32 x 32: kind 1 Mega Evolution, 2 a Z-Move, 3 Dynamax,
  * 4 Terastallization (sdk/battle_gimmick.h).  `on`: in its colours; else the grey form of a control that is off.

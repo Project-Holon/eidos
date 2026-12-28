@@ -194,6 +194,7 @@ typedef struct UiFieldTalk {
     int n;                      /* windows with words in them, the newest last */
     UiSaid said[UI_SAID_MAX];
     const void *money;          /* the shop's window with the money (its picture), or NULL */
+    int purse;                  /* the player's money while that window stands, else UI_NO_VALUE */
     UiAnswers ask;
     UiPageHints hints;
     int top;                    /* out: the first row it covers at the foot    */
@@ -230,6 +231,7 @@ typedef struct UiSavePage {
     UiPageHints hints;
     UiSpot panel;               /* out: a click beside it (and beside the bars) is "back" while it asks */
     const char *player;         /* the player's name                           */
+    const UiImage *hero;        /* the player's picture, 80 x 80, as on the Trainer Card; NULL: none */
 } UiSavePage;
 
 /* ---- options ---- */
@@ -369,7 +371,8 @@ typedef struct UiSummaryPage {
     int page;                   /* UI_SUM_*                                    */
     int n_tab;
     struct { const char *label; int page; UiSpot spot; } tab[UI_SUM_TABS];
-    int apart;                  /* out: 1: INFO (UI_SUM_STATUS) and SKILLS are two tabs, 0: one STATUS page */
+    int apart;                  /* out: 1: INFO (UI_SUM_STATUS) and SKILLS are two tabs, 0: one STATUS page, -1: the
+                                   moves stand on it too, so there is no tab for them (the page is UI_SUM_MOVES) */
     int hot_tab;                /* the tab under the pointer, or -1            */
     UiPageMon mon;
     u32 mon_age;                /* frames since this Pokemon came              */
@@ -407,6 +410,7 @@ typedef struct UiSummaryPage {
     UiPageButton yes, no;       /* UI_SUM_FORGET: "FORGET", "BACK" or "GIVE UP" */
     /* the ribbons */
     int n_ribbon, cur_ribbon;
+    const char *no_ribbons;     /* the page's words with n_ribbon 0            */
     struct { const UiImage *icon; const char *name, *text; UiSpot spot; } ribbon[UI_RIBBONS_MAX];
     int ribbon_first;           /* out: the first one that is shown (a row begins with it) */
     int ribbon_cols;            /* out: how many stand in a row, for the arrows */
@@ -456,6 +460,9 @@ typedef struct UiBagPage {
     UiSpot less10, more10;      /* out: the amount's arrows for ten            */
     int middle;                 /* out: 1: the chosen row always stands at seen / 2 and the list runs through it: `first`
                                    can be below 0, the rows outside the list have id 0 and no words */
+    int girl;                   /* the player's Bag is the girl's, 0: the boy's */
+    int sells;                  /* the shop buys here: the money belongs on the page */
+    UiSpot before, after;       /* out: arrows to the pocket before and after  */
 } UiBagPage;
 
 /* ---- the shop ---- */
@@ -498,6 +505,7 @@ typedef struct UiShopPage {
     int middle;                 /* out: as the Bag's; not with `across`        */
     int room_end;               /* out, for a page without a `panel`: where its own things begin at the right.  The
                                    world moves aside so that the room, which may end there, reaches it.  0: not moved */
+    int room_ends;              /* the room itself ends there, black beside it: a Pokémon Center's */
 } UiShopPage;
 
 /* ---- the battle ---- */
@@ -512,17 +520,21 @@ typedef struct UiShopPage {
 #include "pages/title.h"
 #include "pages/settings.h"
 #include "pages/dex.h"
+#include "pages/pc.h"
+#include "pages/cgear.h"
 #include "pages/habitat.h"
 
 /* ---- the table ---- */
 
 /* The pages a theme may draw on a canvas of 480 x 270 dots, a third larger
  * than the others' (UiThemePages.large). */
-enum { UI_LARGE_CARD = 1, UI_LARGE_PC = 2, UI_LARGE_MAIL = 4, UI_LARGE_DIPLOMA = 8 };
+enum { UI_LARGE_CARD = 1, UI_LARGE_PC = 2, UI_LARGE_MAIL = 4, UI_LARGE_DIPLOMA = 8,
+       UI_LARGE_CGEAR = 16 /* 480 is enough for it, at the usual scale (ui_page_want_narrow) */ };
 
 /* A new page goes in at the end. */
 struct UiThemePages {
     unsigned large;             /* UI_LARGE_*: this theme's pages of 480 x 270 dots */
+    int cgear_fine;             /* 1: the C-Gear's menu draws at the window's own pixels (fine.h) */
     void (*hints)(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent);
     void (*field_bar)(EidosUiCtx *c, UiFieldBar *m);
     void (*field_menu)(EidosUiCtx *c, UiFieldMenu *m);
@@ -543,6 +555,12 @@ struct UiThemePages {
     void (*title_menu)(EidosUiCtx *c, UiTitlePage *m);
     void (*settings)(EidosUiCtx *c, UiSettingsPage *m);
     void (*dex)(EidosUiCtx *c, UiDexPage *m);
+    void (*pc)(EidosUiCtx *c, UiPcPage *m);
+    void (*cgear)(EidosUiCtx *c, UiCgearMenu *m);
+    void (*cgear_custom)(EidosUiCtx *c, UiCgearCustom *m);
+    int exact_arrows;           /* 1: the hints name the arrows that do something ("Up Down"); 0: "Arrows" on every list */
+    int empty_ribbons;          /* 1: the summary has its RIBBONS tab for a Pokemon without one too (UiSummaryPage.no_ribbons) */
+    short title_dx, title_dy;   /* the scene behind the title menu stands this many dots aside, so that the rows leave it free */
     void (*habitat)(EidosUiCtx *c, UiHabitatPage *m);   /* the second games' Habitat List */
 };
 typedef struct UiThemePages UiThemePages;
@@ -554,7 +572,11 @@ const UiThemePages *ui_theme_pages(void);
 /* For the match of a page's recipe: takes the canvas of 480 x 270 dots for
  * this frame when the theme draws the page that large (UI_LARGE_*). */
 void ui_page_want_large(unsigned page);
+/* The same for a page that fits a canvas of 480 dots as it is (4:3): the scale stays. */
+void ui_page_want_narrow(unsigned page);
 int ui_theme_page_missing(const char *name);
+/* The hint's key for a list that only UP and DOWN go through. */
+const char *ui_page_list_arrows(void);
 #define UI_THEME_PAGE(slot) \
     (ui_theme_pages() != NULL && (ui_theme_pages()->slot != NULL || ui_theme_page_missing(#slot)))
 

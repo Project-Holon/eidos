@@ -7,14 +7,20 @@ set(EIDOS_BW_PAGES
     ${_ui}/pages/bw_parts.c
     ${_ui}/pages/harmonia.c
     ${_ui}/pages/harmonia_card.c
+    ${_ui}/pages/harmonia_cgear.c
+    ${_ui}/pages/harmonia_pc.c
     ${_ui}/pages/plasma.c
     ${_ui}/pages/plasma_card.c
+    ${_ui}/pages/plasma_cgear.c
+    ${_ui}/pages/plasma_pc.c
     ${_ui}/pages/townmap.c)
 
 # the game's menus, one file a screen (engine/ui/menus/menus.h)
 set(EIDOS_MENU_SOURCES
     ${_ui}/menus/card.c
     ${_ui}/menus/card_page.c
+    ${_ui}/menus/card_change.c
+    ${_ui}/menus/card_sign.c
     ${_ui}/menus/catch.c
     ${_ui}/menus/cgear_help.c
     ${_ui}/menus/common.c
@@ -72,6 +78,7 @@ set(EIDOS_TITLE_UI_SOURCES
 set(EIDOS_FIELD_UI_SOURCES
     ${_ui}/field/cards.c
     ${_ui}/field/cgear.c
+    ${_ui}/field/cgear_page.c
     ${_ui}/field/dark.c
     ${_ui}/field/field.c
     ${_ui}/field/lower.c

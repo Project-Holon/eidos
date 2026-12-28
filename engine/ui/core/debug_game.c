@@ -1100,6 +1100,26 @@ void ui_debug_script(void)
     }
 }
 
+/* Tests: EIDOS_DEBUG_SHOP=N makes the clerk the player talks to sell what
+ * another shop sells: 0 to 19 a clerk's own goods (TMs among them), 253 the
+ * Battle Subway's machines and 254 its prizes, both for BP. */
+#define SHOPTASK_STATE   0x00u     /* u8: below 4 until the shop screen opens */
+#define SHOPTASK_KIND    0x02u     /* u8 */
+#define SHOPTASK_VARIANT 0x03u     /* u8 */
+
+extern const u8 *ui_shop_task_now(void); /* recipe_shop.c */
+
+void ui_debug_shop(void)
+{
+    const char *what = ui_getenv("EIDOS_DEBUG_SHOP");
+    u8 *task = what != NULL ? (u8 *)ui_shop_task_now() : NULL;
+
+    if (task != NULL && task[SHOPTASK_STATE] < 4) {
+        task[SHOPTASK_KIND] = (u8)atoi(what);
+        task[SHOPTASK_VARIANT] = (u8)atoi(what);
+    }
+}
+
 /* Tests: EIDOS_DEBUG_OPEN opens a screen the story puts far away, through
  * the game's own events, once the field has run 90 frames with no event:
  *   "clear N"     the game clear (EVENT_GAMECLEAR_Create): the Hall of

@@ -75,6 +75,9 @@ static void slot_part(AccLine *l, const PcUiNow *n, int slot, int more)
                      (int)POKE_TOOL_GetPartyValue(pcbox_party_mon(slot), P_MAXHP, 0));
         }
     }
+    if (pc_ui_missed(slot, n->box)) {
+        acc_part(l, "%s", ui_tr("not in the filter"));
+    }
     if (party) {
         acc_part(l, n->mode == PCB_MODE_BATTLE_BOX ? ui_trf("Battle Box %d") : ui_trf("party %d"), slot - PCB_SLOT_PARTY0 + 1);
     } else {
@@ -126,8 +129,51 @@ static void focus_part(AccLine *l, const PcUiNow *n, int more)
     }
 }
 
+static void found_part(AccLine *l, const PcUiNow *n)
+{
+    if (n->found >= 0) {
+        acc_part(l, ui_trf("%d found"), n->found);
+    }
+}
+
+/* The filter's page and its lists: a condition and its value, a choice and what it does. */
+static void filter_part(AccLine *l, const PcUiNow *n, int whole)
+{
+    if (whole) {
+        acc_part(l, "%s", n->list_title);
+    }
+    if (n->list_marks == 0) {
+        acc_part(l, "%s", strcmp(n->list_label, "-") == 0 ? ui_tr("none") : n->list_label);
+    } else {
+        int i;
+
+        if (n->open == PC_UI_OPEN_FILTER) {
+            acc_part(l, "%s", n->list_label);
+        }
+        for (i = 0; i < 6; i++) {
+            if ((n->list_marks >> i) & 1) {
+                acc_part(l, "%s", app_mark_name(i));
+            }
+        }
+    }
+    if (n->list_value[0] != '\0') {
+        acc_part(l, "%s", strcmp(n->list_value, "-") == 0 ? ui_tr("none") : n->list_value);
+    }
+    if (n->list_marked) {
+        acc_part(l, "%s", ui_tr("on"));
+    }
+    if (!n->list_enabled) {
+        acc_part(l, "%s", ui_tr("not available"));
+    }
+    acc_position(l, n->cur + 1, n->list_n);
+}
+
 static void open_part(AccLine *l, const PcUiNow *n, int whole)
 {
+    if (n->open == PC_UI_OPEN_FILTER || n->open == PC_UI_OPEN_CHOICE) {
+        filter_part(l, n, whole);
+        return;
+    }
     if (n->open == PC_UI_OPEN_BOXES) {
         if (whole) {
             acc_part(l, "%s", ui_game_line(2, BANK_PROMPT, n->boxes_place ? B10_PLACE : B10_JUMP));
@@ -202,15 +248,20 @@ static void pc_poll(int entering)
     } else if (n.open != g_was.open && n.open != PC_UI_OPEN_NONE) {
         open_part(&l, &n, 1);
     } else if (n.open != PC_UI_OPEN_NONE) {
-        if (n.open == PC_UI_OPEN_LIST && (n.list_slot != g_was.list_slot || n.list_n != g_was.list_n)) {
+        if (n.open == PC_UI_OPEN_CHOICE && n.list_title != g_was.list_title) {
+            open_part(&l, &n, 1);           /* the names under a letter */
+        } else if (n.open == PC_UI_OPEN_LIST && (n.list_slot != g_was.list_slot || n.list_n != g_was.list_n)) {
             open_part(&l, &n, 1);           /* one menu opened another */
-        } else if (n.cur != g_was.cur || marks != g_was_marks) {
+        } else if (n.cur != g_was.cur || marks != g_was_marks || n.list_marked != g_was.list_marked) {
             open_part(&l, &n, 0);
         }
     } else if (n.hand >= 0 && g_was.hand < 0) {
         acc_part(&l, ui_trf("Carrying %s."), n.hand_item ? n.hand_item_name : n.hand_name);
     } else if (n.box != g_was.box) {
         box_part(&l, n.box);
+        if (n.filter) {
+            acc_part(&l, ui_trf("%d found"), pc_ui_box_found(n.box));
+        }
         focus_part(&l, &n, 0);
     } else if (n.focus != g_was.focus) {
         focus_part(&l, &n, 0);
@@ -218,6 +269,14 @@ static void pc_poll(int entering)
         g_closed = 8;           /* a menu closed: its message, or where the player is again */
     } else if (n.hand < 0 && g_was.hand >= 0 && n.messages == g_was.messages) {
         acc_part(&l, ui_trf("%s is put back."), g_carried);
+    }
+    if (!entering && n.filter != g_was.filter) {
+        acc_part(&l, "%s", n.filter ? ui_tr("Filter on") : ui_tr("Filter off"));
+        if (n.filter) {
+            found_part(&l, &n);
+        }
+    } else if (!entering && n.found != g_was.found && n.open >= PC_UI_OPEN_FILTER) {
+        found_part(&l, &n);
     }
     if (l.n > 0 || n.messages != g_was.messages) {
         g_closed = 0;
@@ -248,6 +307,11 @@ static void pc_lines(void)
     AccLine *l = acc_lines_each();
 
     if (!pc_ui_now(&n) || n.open == PC_UI_OPEN_MARKS) {
+        return;
+    }
+    if (n.open == PC_UI_OPEN_FILTER || n.open == PC_UI_OPEN_CHOICE) {
+        filter_part(l, &n, 0);
+        found_part(l, &n);
         return;
     }
     if (n.open == PC_UI_OPEN_LIST) {

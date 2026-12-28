@@ -135,6 +135,7 @@ extern int g_ui_wx, g_ui_wy;
 extern int g_ui_touch;
 void ui_touch_scroll_update(void);
 void ui_screens_done(const EidosUiView *view);
+void ui_frame_none(void);        /* (frame.c) the last frame's input is gone: eidos_ui_frame_in gives NULL */
 
 /* motion.c */
 extern u8 *g_ui_prev;
@@ -208,6 +209,7 @@ void ui_debug_cutin(void);
 void ui_debug_where(void);
 void ui_event_log(void);
 void ui_debug_script(void);
+void ui_debug_shop(void);
 void ui_debug_open(void);
 void ui_debug_ltrade(void);
 void ui_live_objects_log(void);

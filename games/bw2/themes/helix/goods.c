@@ -25,8 +25,8 @@ HeLanes he_lanes_at(EidosUiCtx *c, const UiPageIn *in, float line_x, float groun
     p.rgb = rgb;
     p.w = (float)in->w;
     p.x = line_x + (over < 0.0f ? over : over * 0.35f);
-    p.end = (float)(in->w - in->safe_r) - ground_w;
     p.foot = (float)(in->h - pl_foot_h(in));
+    p.end = (float)(in->w - in->safe_r) - ground_w - fmaxf(p.foot - 340.0f, 0.0f) * HE_LEAN / 2.0f;     /* a high page leans further out */
     p.first = PL_TOP + HE_HEAD_H;
     p.rest = (p.foot - p.first) / (float)HE_SEEN;
     p.line = pl_line(1, p.foot / 2.0f);
@@ -160,7 +160,8 @@ void he_amount(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x, float en
 {
     static const char *const word[4] = { "-10", "-1", "+1", "+10" };
     const float y = PL_TOP + h / 2.0f, off = pl_off(l, y), mid = (x + end) / 2.0f + off, arrow = h > 100.0f ? 33.0f : 30.75f;
-    const float k = h > 100.0f ? 0.0f : 1.5f, near = h > 100.0f ? 36.75f : 46.5f;      /* the narrow lane has its steps further out */
+    const int narrow = end - x < 160.0f;                    /* its steps stand further out */
+    const float k = narrow ? 0.0f : 1.5f, near = narrow ? 36.75f : 46.5f;
     const float at[4] = { x + 16.5f + k, x + near, end - near + 2.0f * k, end - 16.5f - k };
     const float cut[5] = { x, x + near / 2.0f + 8.25f, x + near + 12.0f, end - near - 11.25f, end - near / 2.0f - 6.75f };
     const s32 shadow = pl_row_shadow(s, asks);

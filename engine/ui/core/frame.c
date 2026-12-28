@@ -117,6 +117,13 @@ static int theme_fine(void)
     return ui_theme_active() != NULL && ui_theme_active()->fine;
 }
 
+static int g_fine_req;          /* a page of this frame's (at its start: of the last frame's) asked for it */
+
+void eidos_ui_want_fine(void)
+{
+    g_fine_req = 1;
+}
+
 /* The buffer's pixels a canvas pixel for a canvas of w x h at scale k: 1,
  * and with a theme that draws finer the scale itself, or the largest part
  * of it up to 5 (a 4K window's 6 gives 3: each is shown as 2 x 2). */
@@ -124,7 +131,7 @@ static int canvas_sub(int w, int h, int k)
 {
     int s = 1, i;
 
-    if (!theme_fine() || w < 640 || h < 360) {
+    if (!g_fine_req && (!theme_fine() || w < 640 || h < 360)) {
         return 1;
     }
     for (i = 1; i <= 5 && i <= k; i++) {
@@ -354,6 +361,14 @@ void eidos_ui_want_fit(int (*fits)(struct EidosUiCtx *c))
     g_fits = fits;
 }
 
+/* Set by a match for this frame: its recipe's round_scale does not count. */
+static int g_own_scale;
+
+void eidos_ui_want_own_scale(void)
+{
+    g_own_scale = 1;
+}
+
 void eidos_ui_want_ds_scale(void)
 {
     g_ds_scale_req = 1;
@@ -370,6 +385,12 @@ void eidos_ui_want_ds_scale_rows(int rows)
 const EidosUiFrame *eidos_ui_frame_in(void)
 {
     return g_in;
+}
+
+/* The two DS screens are shown: the interface has no frame, and the last one's is gone. */
+void ui_frame_none(void)
+{
+    g_in = NULL;
 }
 
 /* What the system covers on each side, in canvas pixels (rounded up, so
@@ -512,6 +533,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     view->mode = EIDOS_VIEW_FALLBACK;
     view->world_screen = screen_with_3d();
     view->zoom = 1.0f;
+    g_fine_req = 0;
 
     for (i = 0; i < eidos_ui_group_count && r == NULL; i++) {
         const EidosUiRecipeGroup *g = &eidos_ui_groups[i];
@@ -530,7 +552,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             }
         }
     }
-    if (r != NULL && (r->round_scale || g_ds_scale_req) && !(theme_fine() && w >= 640 && h >= 360)) {
+    if (r != NULL && ((r->round_scale && !g_own_scale) || g_ds_scale_req) && !(theme_fine() && w >= 640 && h >= 360)) {
         /* round_scale: the window's height over 270, rounded; a scene that
          * shows the game's text (eidos_ui_want_ds_scale): the DS screen's
          * own scale, so the letters are as big as the game's; neither
@@ -563,6 +585,13 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         ui_read_mouse(in);
     }
     g_fits = NULL;
+    if (canvas_sub(w, h, g_ui_k) != ui_canvas_sub(&g_ui_canvas)) {
+        /* a page that draws finer begins or ends (eidos_ui_want_fine) */
+        ui_begin_fine(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k, canvas_sub(w, h, g_ui_k));
+        set_safe(in);
+        ui_read_mouse(in);
+    }
+    g_own_scale = 0;
     g_ds_scale_req = 0;
     g_ds_scale_rows = 192;
     g_ds_scale_cols = 256;

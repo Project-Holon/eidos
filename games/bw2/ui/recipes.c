@@ -17,6 +17,7 @@ GROUP(field);
 GROUP(lower);
 GROUP(party);
 GROUP(bag);
+GROUP(pc);
 GROUP(shop);
 GROUP(dex);
 GROUP(input);
@@ -37,6 +38,7 @@ const EidosUiRecipeGroup eidos_ui_groups[] = {
     { ui_recipes_title, &ui_recipes_title_count },
     { ui_recipes_battle, &ui_recipes_battle_count },
     { ui_recipes_bag, &ui_recipes_bag_count },
+    { ui_recipes_pc, &ui_recipes_pc_count },
     { ui_recipes_shop, &ui_recipes_shop_count },
     { ui_recipes_dex, &ui_recipes_dex_count },
     { ui_recipes_party, &ui_recipes_party_count },

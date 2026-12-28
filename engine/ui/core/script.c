@@ -544,6 +544,7 @@ static void scene_without_interface(void)
     u32 i, j;
 
     g_ui_scene = "fallback";
+    ui_frame_none();
     for (i = 0; i < eidos_ui_group_count; i++) {
         const EidosUiRecipeGroup *g = &eidos_ui_groups[i];
 
@@ -588,6 +589,7 @@ void eidos_ui_game_frame(void)
         ui_debug_battle();
         ui_debug_preview();
         ui_debug_script();
+        ui_debug_shop();
         ui_debug_open();
         ui_debug_ltrade();
         ui_debug_seek(bw_input_frame_number());

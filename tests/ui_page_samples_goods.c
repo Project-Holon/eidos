@@ -143,7 +143,7 @@ int sample_bag(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur
     m->empty = "It\xE2\x80\x99s empty.";
     m->said = say[own];
     m->moving = own == 12;
-    m->amount = own == 7 && cur > 0 ? (cur == 98 ? 999 : cur) : 3;
+    m->amount = (own == 7 || own == 10) && cur > 0 ? (cur == 98 ? 999 : cur) : 3;
     m->amount_max = 999;
     m->price = own == 10 || own == 11 ? 450 : UI_NO_VALUE;
     m->money = 4820;

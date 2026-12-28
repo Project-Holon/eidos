@@ -206,8 +206,12 @@ void sui_option_value_of(int id, int v, char *out, int n)
         /* a choice's name is the interface's word; a number is a number */
         char tmp[64];
 
+        if (o != NULL && o->kind == EIDOS_OPTKIND_CHOICE && o->choices != NULL && v >= o->min && v <= o->max) {
+            put(out, n, ui_tr(o->choices[v]));
+            return;
+        }
         eidos_settings_value_text(id, tmp, sizeof tmp);
-        put(out, n, o != NULL && o->kind == EIDOS_OPTKIND_CHOICE ? ui_tr(tmp) : tmp);
+        put(out, n, tmp);
     }
 }
 

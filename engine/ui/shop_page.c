@@ -31,7 +31,11 @@ static void page_item(const Shop *s, UiPageItem *q, u32 id, char *name, int n, P
     q->text = "";
     q->count = UI_NO_VALUE;
     if (id != 0) {
-        snprintf(name, (size_t)n, "%s", shop_name(s, id, name, n));
+        const char *shown = shop_name(s, id, name, n);
+
+        if (shown != name) {         /* (a move's name stands in the game's text) */
+            snprintf(name, (size_t)n, "%s", shown);
+        }
         q->name = name;
         if (!s->moves) {
             q->icon = ui_item_icon((u16)id);
@@ -197,7 +201,7 @@ static void page_hints(UiShopPage *m)
     default:
         HINT("A", "Choose");
         HINT("B", "Back");
-        HINT("Arrows", "Move");
+        HINT(ui_page_list_arrows(), "Move");
         break;
     }
 #undef HINT
@@ -338,6 +342,7 @@ int shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
     page_answers(s, m, in);
     page_hints(m);
     m->room_end = 0;
+    m->room_ends = shop_room_ends();
     ui_theme_pages()->shop(c, m);
 
     if (m->step == UI_SHOP_ASK && m->ask.n == 2) {

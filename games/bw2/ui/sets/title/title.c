@@ -118,9 +118,12 @@ int eidos_title_scene_live(void)
     return g_scene_live;
 }
 
-/* Where the scene stands beside its place on the title, in dots: Kyurem between the card and the rows. */
+/* Where the scene stands beside its place on the title, in dots: Kyurem between the card and the rows, and what the
+ * theme's rows need more. */
 void bw2_title_scene_shift(int *x, int *y)
 {
+    const UiThemePages *t = ui_theme_pages();
+
 #ifdef EIDOS_BW2_WHITE2
     *x = 4;
     *y = -6;
@@ -128,6 +131,10 @@ void bw2_title_scene_shift(int *x, int *y)
     *x = -10;
     *y = -22;
 #endif
+    if (t != NULL && t->title_menu != NULL) {
+        *x += t->title_dx;
+        *y += t->title_dy;
+    }
 }
 
 /* This game's own styles on the chooser (engine/ui/title/style.c), first there. */

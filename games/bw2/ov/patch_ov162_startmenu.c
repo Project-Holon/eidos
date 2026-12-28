@@ -134,6 +134,7 @@ extern void bw2_title_scene_room(const char *what, u32 bytes);
 extern void bw2_title_scene_shift(int *x, int *y);
 
 static TitleDemo3d sScene;
+static int sSceneEdge[4];       /* the frustum as the title has it */
 static int sSceneBanks;         /* the banks are laid out for it */
 static int sSceneOn;
 static u32 sSceneVblank;
@@ -144,22 +145,23 @@ static u32 vblanks(void)
 }
 
 /* The picture stands SHIFT dots beside the middle, of a screen 360 dots high: the frustum's window moves, the
- * camera does not. */
+ * camera does not.  Each frame, the style can change on the menu. */
 static void scene_frame(void)
 {
-    int *edge = (int *)&sScene.camera[1], half = edge[0], x = 0, y = 0, dx, dy;
+    int *edge = (int *)&sScene.camera[1], half = sSceneEdge[0], x = 0, y = 0, dx, dy;
 
     bw2_title_scene_shift(&x, &y);
     dx = -x * half / 180;
     dy = y * half / 180;
-    edge[0] += dy;
-    edge[1] += dy;
-    edge[2] += dx;
-    edge[3] += dx;
+    edge[0] = sSceneEdge[0] + dy;
+    edge[1] = sSceneEdge[1] + dy;
+    edge[2] = sSceneEdge[2] + dx;
+    edge[3] = sSceneEdge[3] + dx;
 }
 
 static void scene_begin(void)
 {
+    int i;
     void *block = bw2_title_scene_block(SCENE_BYTES);
 
     if (block == 0) {
@@ -169,7 +171,9 @@ static void scene_begin(void)
     G3D_SYSTEM_Init(0, 2, 0, 2, 0x1000, SCENE_HEAP, 0);
     *(volatile u32 *)0x04000000 |= 8;   /* the main screen's BG0 is the 3D */
     STARTMENU_Demo3dInit(&sScene, SCENE_HEAP);
-    scene_frame();
+    for (i = 0; i < 4; i++) {
+        sSceneEdge[i] = (int)sScene.camera[1 + i];
+    }
     STARTMENU_Demo3dSetFrame(&sScene, SCENE_FROM);
     sSceneVblank = vblanks();
     sSceneOn = 1;
@@ -189,6 +193,7 @@ static void scene_step(void)
         }
         STARTMENU_Demo3dStep(&sScene, 0);
     } while (--steps > 0);
+    scene_frame();
     STARTMENU_Demo3dUpdate(&sScene, 0);
     bw2_title_scene_live(1);
 }
