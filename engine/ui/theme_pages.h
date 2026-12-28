@@ -532,6 +532,7 @@ typedef struct UiShopPage {
 #include "pages/trade.h"
 #include "pages/multiplayer.h"
 #include "pages/gift.h"
+#include "pages/manual.h"
 #include "pages/cgear2.h"
 #include "pages/help.h"
 
@@ -591,6 +592,7 @@ struct UiThemePages {
     int exact_arrows;           /* 1: the hints name the arrows that do something ("Up Down"); 0: "Arrows" on every list */
     int empty_ribbons;          /* 1: the summary has its RIBBONS tab for a Pokemon without one too (UiSummaryPage.no_ribbons) */
     short title_dx, title_dy;   /* the scene behind the title menu stands this many dots aside, so that the rows leave it free */
+    void (*manual)(EidosUiCtx *c, UiManualPage *m);     /* the Help program of the Pokemon Center's PC */
     int name_fine;              /* 1: the name entry draws at the window's own pixels (fine.h) */
 };
 typedef struct UiThemePages UiThemePages;

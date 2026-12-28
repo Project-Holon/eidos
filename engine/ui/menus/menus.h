@@ -314,6 +314,9 @@ extern const EidosUiRecipe menu_recipe_townmap;
 
 /* diploma.c */
 extern const EidosUiRecipe menu_recipe_diploma;
+
+/* manual.c */
+extern const EidosUiRecipe menu_recipe_manual;
 extern const EidosUiRecipe menu_recipe_hall;
 
 /* mail.c */

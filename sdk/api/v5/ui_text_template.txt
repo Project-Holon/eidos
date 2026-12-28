@@ -1715,6 +1715,7 @@ Join with the copied code. =
 Solo: on this device = 
 %s: room port %s = 
 %s: world %s = 
+NEW! = 
 
 # Labels the interface draws that have no translation of its own yet.
 
@@ -1857,7 +1858,6 @@ N Ppl. =
 NAME: Reshiram = 
 NATIONAL POKéDEX = 
 NATURE = 
-NEW! = 
 NO SAVES = 
 Nate (host) = 
 Never = 
