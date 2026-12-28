@@ -520,10 +520,16 @@ static void party_line_keys(PartyFrame *pf, u32 back, u32 ahead, u32 down)
         party_select(pf, to);
         eidos_ui_sound(0x548);
     } else if ((k & down) || to > last) {
-        if (at != last) {
-            party_select(pf, last);     /* under the last one the game's cursor finds the buttons */
+        /* The game's own DOWN (POKELIST_ReadCursorKeys) goes two places on and has buttons after the last place in
+         * two cases only: one while an item is given out (mode 1), two while who takes part is chosen (22 and 23). */
+        const int mode = pf->v.mode, from = mode == 1 ? last : last & ~1;
+
+        if (mode == 1 || mode == 22 || mode == 23) {
+            if (at != from) {
+                party_select(pf, from);
+            }
+            eidos_ui_press(BW_KEY_DOWN, 2);
         }
-        eidos_ui_press(BW_KEY_DOWN, 2);
     }
 }
 
@@ -1336,7 +1342,8 @@ static void party_page(PartyFrame *pf)
         const int speaks = pf->msg_open || m.stats != 0;
 
         for (i = 0; i < 3; i++) {
-            m.hints.hint[i].key = i == 2 && across ? "Left Right" : keys[i];
+            m.hints.hint[i].key = i == 2 && across ? "Left Right"
+                                  : i == 2 && (pf->menu != NULL || m.column == UI_PARTY_DOWN) ? ui_page_list_arrows() : keys[i];
         }
         m.hints.hint[0].what = ui_tr(speaks ? "Next" : pf->menu != NULL ? "Choose" : go);
         m.hints.hint[1].what = ui_tr("Back");

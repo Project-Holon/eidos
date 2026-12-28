@@ -27,6 +27,7 @@ static void page_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 ac
 
 const UiThemePages ui_pages_achroma = {
     .hints = page_hints,
+    .exact_arrows = 1,
     .field_bar = ac_field_bar,
     .field_menu = ac_field_menu,
     .field_talk = ac_field_talk,
