@@ -138,10 +138,11 @@ typedef struct {
     float x, z;
     double a;
     float cost;
+    float dz;               /* the foe this far further back (BmapPlaceSpec.foe_dz, or what the second look chose) */
 } Spot;
 
 /* search.c */
-extern float g_bmap_foe_z;
+extern float g_bmap_foe_z, g_bmap_foe_dz;    /* the foe's slot in the battle being placed, how far that is from the game's */
 extern const float k_bmap_double[4][2];
 extern const float k_bmap_intro_eye[3];
 extern const float k_bmap_intro_target[3];
@@ -180,6 +181,19 @@ void bmap_find_trees(BmapScene *s);
 
 int bmap_tree_picture(const BmapScene *s, const BmapDraw *d);     /* does the draw wear a tree's picture, or its shadow's? */
 
+/* sight.c: the Pokemon's places in the four rules, the player's side first */
+extern const float k_bmap_slots[4][6][2];
+extern const int k_bmap_nslots[4];
+#define PIXEL 0.0024064f            /* a DS line at a depth of 1 before the battle's camera (2 tan(fov/2) / 192) */
+#define FIG_CELL 12.0f              /* a cell of a Pokemon's figure (sight.c), in a DS screen's pixels */
+
+/* level.c: does every Pokemon of a battle stand on the ground the player stands on? */
+enum { FEET_HEIGHT = 1, FEET_WATER = 2, FEET_EDGE = 4 };
+void bmap_level_begin(const BmapScene *s, const BmapPlaceSpec *sp, float k);
+/* The place x, z with the facing a, the foe as far as g_bmap_foe_dz says: 0, or what is wrong with it (FEET_).
+ * most (or NULL): the most a Pokemon stands above or below the player, in map units. */
+int bmap_level_wrong(float x, float z, double a, float *most);
+
 /* sight.c: what the map hides from the battle's cameras at a place not yet taken */
 typedef struct {
     float still;            /* the part of each side's Pokemon hidden (0 to 1 a side, both added up): each at the worst
@@ -192,8 +206,8 @@ typedef struct {
     float out;              /* the part of the Pokemon past the top or a side of a waiting camera's picture, more than on level ground */
     float low;              /* the part of the foes behind the command menu's panel, more than on level ground */
     float wall;             /* the part of the menu's picture that something upright covers before your Pokemon */
-    float sunk;             /* in a battle on land: the part of them under water */
-    float worst;            /* the most any one Pokemon loses: its still, off, out and sunk added up (the panel is gone once the menu is) */
+    float cover;            /* the part of the foes behind the player's own Pokemon, more than at the distance the battle asks for */
+    float worst;            /* the most any one Pokemon loses: its still, off, out and cover added up (the panel is gone once the menu is) */
 } BmapSeen;
 typedef struct BmapSight BmapSight;
 /* For places up to `reach` map units from px, pz.  grass: BmapScene.prep.  NULL: no memory. */

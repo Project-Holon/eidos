@@ -427,7 +427,7 @@ int bmap_tile_height(const BmapScene *s, float x, float z, float *y)
     }
     at = (size_t)tz * (size_t)g->ww + (size_t)tx;
     for (pl = 0; pl < 2; pl++) {
-        if (g->wy[pl][at] > TILE_NO_Y * 0.5f && (pick < 0 || (g->wenc[pl][at] && !g->wenc[pick][at]))) {
+        if (g->wy[pl][at] > TILE_NO_Y * 0.5f && (pick < 0 || ((g->wenc[pl][at] & LEVEL_WILD) && !(g->wenc[pick][at] & LEVEL_WILD)))) {
             pick = pl;
         }
     }
@@ -475,6 +475,29 @@ int bmap_tile_encounter(const BmapScene *s, float x, float z)
         return 0;
     }
     return (g->walk[(size_t)tz * (size_t)g->ww + (size_t)tx] & BMAP_TILE_ENCOUNTER) != 0;
+}
+
+int bmap_water_at(const BmapScene *s, float x, float z, float y)
+{
+    const Priv *g = s != NULL ? (const Priv *)s->priv : NULL;
+    int tx, tz, pl, pick = -1;
+    size_t at;
+
+    if (g == NULL || g->walk == NULL) {
+        return 0;
+    }
+    tx = (int)floorf(x / TILE) - g->wx0;
+    tz = (int)floorf(z / TILE) - g->wz0;
+    if (tx < 0 || tz < 0 || tx >= g->ww || tz >= g->wh) {
+        return 0;
+    }
+    at = (size_t)tz * (size_t)g->ww + (size_t)tx;
+    for (pl = 0; pl < 2 && g->wy[0] != NULL && g->wy[1] != NULL && g->wenc[0] != NULL && g->wenc[1] != NULL; pl++) {
+        if (g->wy[pl][at] > TILE_NO_Y * 0.5f && (pick < 0 || fabsf(g->wy[pl][at] - y) < fabsf(g->wy[pick][at] - y))) {
+            pick = pl;
+        }
+    }
+    return pick < 0 ? (g->walk[at] & 3) == BMAP_TILE_WATER : (g->wenc[pick][at] & LEVEL_WATER) != 0;
 }
 
 /* The terrain id of the tile at (x, z), of the plane whose height is nearest `y`; -1: not known (sunk/sunk.c). */

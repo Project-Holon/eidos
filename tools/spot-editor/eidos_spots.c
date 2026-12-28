@@ -1046,7 +1046,7 @@ static void place_all(void)
         static BmapPlaceSpec last;
         static int have_last;
         BmapPlaceSpec ga = sp, gb = last;
-        float w[4];
+        float w[5];
 
         memset(&ga.cam, 0, sizeof ga.cam); memset(&gb.cam, 0, sizeof gb.cam);
         memset(&ga.intro, 0, sizeof ga.intro); memset(&gb.intro, 0, sizeof gb.intro);
@@ -1058,7 +1058,7 @@ static void place_all(void)
         ga.has_ally = gb.has_ally = 0;
         if (A.have_placed && A.have_prep && !prep_new && have_last && memcmp(&ga, &gb, sizeof ga) == 0
             && (bmap_place_where(&A.prep, &sp, w), w[0] == A.placed.place_x && w[1] == A.placed.place_z
-                && w[2] == A.placed.place_a && w[3] == A.placed.place_k)) {
+                && w[2] == A.placed.place_a && w[3] == A.placed.place_k && w[4] == A.placed.foe_dz)) {
             bmap_place_views(&A.placed, &sp);
         } else {
             scene_drop(&A.placed, &A.have_placed);

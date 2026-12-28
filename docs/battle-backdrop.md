@@ -128,8 +128,34 @@ chosen as a battle there would show it:
 
 From that come the part of each Pokemon that is hidden, that lies past the
 top or a side of the picture, that has no floor under it and, for a foe, that
-is behind the command menu's panel. Under an eighth of one Pokemon in all
-(`SEE_ENOUGH`), the search's choice stays as it is. That is the usual case.
+is behind the command menu's panel. What is past the edge counts three times,
+up to the whole Pokemon: a foe without its head is as good as hidden.
+Under an eighth of one Pokemon in all (`SEE_ENOUGH`), the search's choice
+stays as it is. That is the usual case. Above that, another place is taken
+only in two cases:
+
+- it mends a clear fault: one Pokemon loses a quarter or more (`SEE_FAULT`),
+  and loses at least an eighth less at the new place (`SEE_GAIN`);
+- it stands at least 2 tiles nearer to the player (`SEE_NEARER`) and shows no
+  less.
+
+One thing is no part of any sum. Every Pokemon has to stand on the ground the
+player stands on (`engine/world/place/level.c`):
+
+- up to half a tile higher or lower is the same ground, up to one tile only
+  where a slope or stairs lead there with no step of more than half a tile
+  between two tiles (of 789 views placed or checked by hand, 780 have the two
+  Pokemon within 5 map units of each other);
+- water and land are kept apart, by the level stood on: under a bridge the
+  tile's class is the bridge's (`bmap_water_at`);
+- the ground goes on under the whole foot, not only under its middle.
+
+A place that breaks this is never taken. Where the search's own choice breaks
+it, any other place wins that has no clear fault the first choice does not
+have. When none is left at the usual distance or a nearer
+one, the search looks 4 tiles further (`WIDER`), and a trainer's battle may
+turn up to 90 degrees. When there is still none, the first choice stays: such
+a place needs a spot set by hand.
 
 Else every open tile within 6 tiles is tried again every 15 degrees, any way
 round. From the two best places it goes on by steps of a quarter and half a
@@ -143,9 +169,17 @@ place costs its own cost (`near_sum` without its sight lines) and:
 | `SEE_NEAR_TURN` 70 | 45 degrees off the player's facing |
 | `SEE_NEAR_DIST` 35 | a tile from the player |
 | `SEE_LOW` 0.83 of it | a foe behind the panel |
-| `SEE_SUNK` 0.5 of it | a Pokemon under water, in a battle on land |
 | `SEE_BLACK` 0.25 of it | a Pokemon before black, in a room |
 | `SEE_WALL` 0.67 of it | the whole picture behind something upright |
+
+Then the same places are tried with the foe nearer. The usual distance is 11.5
+battle units for a wild Pokemon and 13 for a trainer's. The second look goes on
+to 11, 10 and 9 (`k_apart`, the views placed by hand go down to 9), and not
+below. A nearer foe costs `SEE_NEAR_SHORT` 40 and `SEE_NEAR_APART` 14 a unit,
+and it is taken only where what is hidden, the turn and the way together come
+out cheaper by more than that. What your own Pokemon covers of the foe more
+than at the usual distance counts as hidden. Sizes and cameras do not change.
+A row placed by hand or checked keeps its own distance.
 
 Nothing comes first in this sum. Half a Pokemon behind a wall is worth a turn
 right round, and a covered tail is worth no more than a step or two. A place
@@ -158,14 +192,16 @@ three filmed views each (two in Relic Castle, three in Celestial Tower, a single
 double in Pinwheel Forest, the Desert Resort, Challenger's Cave). All the
 picks come out but one. In the Desert Resort a view turned by 120 degrees was
 liked a little better than one turned by 105 at the player's own tile, and
-the sum has them the other way round. The other weights, the eighth and the
+the sum has them the other way round. The ground rule came after the picks
+and overrules two of them: the first pick in the Desert Resort (the foe a tile
+higher) and the double's in Pinwheel Forest. The other weights, the eighth and the
 smallest step are set by hand: the picks do not say what they should be. At
-most 100 places are looked at before the finer steps (`LOOK_MOST`), the
-likeliest first.
+most 100 places are looked at before the finer steps (`LOOK_MOST`) and 30 at
+each nearer distance (`LOOK_SHORT`), the likeliest first.
 
 A row's start without an area (a trainer's, a story fight's) has the second
-look too, inside its own rules: its reach, its turn and its rectangle stay.
-So a trainer's battle still looks from the player at the trainer, and a few
+look too, inside its own rules: its reach, its turn and its rectangle stay
+(but for the ground rule above). So a trainer's battle still looks from the player at the trainer, and a few
 of them (in Twist Mountain and Celestial Tower) still hide the foe. Those need
 a spot set by hand.
 

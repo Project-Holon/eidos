@@ -139,7 +139,7 @@ void bmap_add_walk(Ctx *c, Buf bb, unsigned planes, int cx, int cz)
                 }
                 if (ok) {
                     w->y[pl][i] = y;
-                    w->enc[pl][i] = enc != 0u;
+                    w->enc[pl][i] = (u8)((enc != 0u ? LEVEL_WILD : 0) | (k == BMAP_TILE_WATER ? LEVEL_WATER : 0));
                 }
             }
         }

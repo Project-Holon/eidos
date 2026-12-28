@@ -743,7 +743,7 @@ static void one_place(unsigned zone, float x, float z, float deg, int trainer, i
     BmapScene placed;
     BmapPlaceSpec sp;
     const BmapSpot *r;
-    float y, h[5][6], where[4], m[32];
+    float y, h[5][6], where[5], m[32];
     int nm, row, n, i, k;
     clock_t t0, t1;
     double ms;
@@ -787,11 +787,11 @@ static void one_place(unsigned zone, float x, float z, float deg, int trainer, i
         fprintf(stderr, "views: placed in %.0f ms, measured in %.0f ms (%u triangles)\n", 1000.0 * (double)(t1 - t0) / CLOCKS_PER_SEC,
                 1000.0 * (double)(clock() - t1) / CLOCKS_PER_SEC, placed.nv / 3u);
     }
-    printf("%u %.0f %.0f %.0f %s %s row %s:%d ok %d mode %d out %d ground %s at %.0f %.0f %.1f dy %.2f ms %.0f", zone, (double)x, (double)z,
+    printf("%u %.0f %.0f %.0f %s %s row %s:%d ok %d mode %d out %d ground %s at %.0f %.0f %.1f dy %.2f apart %.1f ms %.0f", zone, (double)x, (double)z,
            (double)deg, trainer ? "trainer" : "wild", k_rule[mode], r != NULL ? r->id : "none", r != NULL ? r->view : -1,
            r != NULL ? r->ok : -1, r != NULL ? r->mode : -1, placed.outdoors,
            bmap_tile(&g_base, x, z) == BMAP_TILE_WATER ? "water" : bmap_tile_encounter(&g_base, x, z) ? "wild" : "plain", (double)placed.place_x, (double)placed.place_z,
-           (double)placed.place_a * 180.0 / 3.14159265358979323846, (double)placed.foe_dy, ms);
+           (double)placed.place_a * 180.0 / 3.14159265358979323846, (double)placed.foe_dy, 17.0 + (double)placed.foe_dz, ms);
     for (k = 0; k < 5; k++) {
         static const char *const cam[5] = { "start", "menu", "idle", "mean", "intro" };
 

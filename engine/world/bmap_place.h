@@ -99,10 +99,10 @@ typedef struct BmapPlaceSpec {
                                without a row; never for a place set by hand or checked before. */
 } BmapPlaceSpec;
 /* The search of bmap_place_spec alone: where it would place the battle of `sp` on the prepared scene `s`, which stays
- * unplaced: out = the own Pokemon's place x, z (map units), the angle (radians), the scale.  And the cameras' and
+ * unplaced: out = the own Pokemon's place x, z (map units), the angle (radians), the scale, the foe's distance (foe_dz).  And the cameras' and
  * the trainers' sprites' settings of `sp` put on a scene that is placed already: with the same place and the same
  * ground rules these are all a new placement would change (the spot editor: a camera slider moves no ground). */
-void bmap_place_where(BmapScene *s, const BmapPlaceSpec *sp, float out[4]);
+void bmap_place_where(BmapScene *s, const BmapPlaceSpec *sp, float out[5]);
 void bmap_place_views(BmapScene *s, const BmapPlaceSpec *sp);
 void bmap_place_spec(BmapScene *s, const BmapPlaceSpec *sp);
 /* The part of bmap_place_spec that does not depend on where the battle

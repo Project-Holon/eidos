@@ -22,13 +22,13 @@ static const float k_menu[4][4][2][3] = {
 static const int k_nmenu[4] = { 1, 3, 4, 1 };
 
 /* The Pokemon's places by the battle's rule (ov094, the slot tables): the player's side first, then the foe's. */
-static const float k_slots[4][6][2] = {
+const float k_bmap_slots[4][6][2] = {
     { { 0.5f, 7.0f }, { 0.3f, -10.0f } },
     { { -1.69f, 6.38f }, { 2.5f, 7.62f }, { 2.43f, -10.38f }, { -2.2f, -11.56f } },
     { { -4.0f, 7.0f }, { 0.75f, 4.75f }, { 5.19f, 6.19f }, { 4.5f, -12.0f }, { 0.74f, -9.0f }, { -4.39f, -12.0f } },
     { { 0.0f, 7.0f }, { -4.33f, 14.5f }, { 4.33f, 14.5f }, { 0.0f, -8.0f }, { 4.33f, -15.5f }, { -4.33f, -15.5f } },
 };
-static const int k_nslots[4] = { 2, 4, 6, 6 };
+const int k_bmap_nslots[4] = { 2, 4, 6, 6 };
 
 #define CAMS 6                      /* the default camera, up to four of the menus, the intro's */
 #define MONS 6
@@ -37,7 +37,6 @@ static const int k_nslots[4] = { 2, 4, 6, 6 };
  * Pokemon fill counts most, and the tail only a wide one has counts little. */
 #define FIG_W 9
 #define FIG_H 6
-#define FIG_CELL 12.0f
 static const unsigned char k_figure[2][FIG_H][FIG_W] = {
     { { 0, 1, 7, 31, 47, 41, 14, 2, 0 }, { 0, 3, 16, 56, 83, 66, 29, 6, 0 }, { 0, 4, 21, 62, 87, 66, 31, 7, 0 },
       { 0, 4, 19, 50, 65, 48, 24, 6, 1 }, { 0, 3, 12, 29, 37, 27, 14, 4, 1 }, { 0, 2, 6, 11, 13, 10, 6, 2, 0 } },
@@ -46,11 +45,11 @@ static const unsigned char k_figure[2][FIG_H][FIG_W] = {
 };
 #define FIG_HIGH 70.0f              /* the height of the taller ones, in pixels: 9 of 10 are no taller */
 #define FIG_SUNK 0.4f               /* the part of it under water (../sunk/rule.h) */
-#define PIXEL 0.0024064f            /* a DS line at a depth of 1 before the battle's camera (2 tan(fov/2) / 192) */
 #define SCREEN_W 12                 /* the picture's own points: what stands across it before the player's Pokemon */
 #define SCREEN_H 7
 #define POINTS 84                   /* the most points of a figure or of the picture */
 #define FLOOR_STEP 8.0f             /* the floor beside a Pokemon is its own floor up to this much higher or lower (map units) */
+#define CUT 3.0f                   /* a Pokemon with a third of it past the picture's edge has lost its head: it counts as all lost */
 #define IN_FRONT 0.3f               /* the renderer's: the map this much nearer than the Pokemon covers it */
 #define OUT_MAX 32
 /* the space around the battle that is looked at: the lines of sight and on to the walls behind, and the trees round the
@@ -61,7 +60,8 @@ static const unsigned char k_figure[2][FIG_H][FIG_W] = {
 #define BOX_Z1 60.0f
 
 typedef struct {
-    float eye[3], at[3], mid[3], ball;      /* the camera, the battle's middle, the clearance's radius */
+    float eye0[3], at0[3];                  /* the game's own camera */
+    float eye[3], at[3], mid[3], ball;      /* the place's camera, the battle's middle, the clearance's radius */
     /* the lines of sight, to each Pokemon's figure and (at MONS) to the picture's points */
     float p[MONS + 1][POINTS][3];
     unsigned char hid[MONS + 1][POINTS];    /* 1: by a tree or an object that may be left out, 2: by the ground */
@@ -75,48 +75,91 @@ typedef struct {
 struct BmapSight {
     const BmapScene *s;
     const BmapPlaceSpec *sp;
-    float k;
+    float k, ca, sa;                /* the scale; the facing of the place */
     unsigned *tri;                  /* the first corners near the search, by draw */
+    float (*ball)[4];               /* ... of each face its middle and how far its corners are from there */
+    float (*lump)[4];               /* the same round each LUMP faces of a draw taken, and their first in it */
     unsigned *run;                  /* by draw taken: its number, its first in tri, its count */
     unsigned nrun;
+    unsigned *lumps;                /* by draw taken: its first in lump */
     unsigned char *pic;             /* by draw taken: a tree's picture */
     BmapScene near;                 /* the faces round one place, stood in its battle */
     unsigned *from;                 /* by draw of near: the draw taken */
     unsigned cap_v;
     Cam cam[CAMS];
+    float all_lo[3], all_hi[3];     /* the box round all their lines */
     int ncam, nmon;
     int np[MONS + 1];               /* how many points each Pokemon has (fewer in water) */
     float wt[MONS][POINTS];         /* what each counts, 1 in all */
     float off[MONS];                /* the part of its width beside the floor */
     float out[MONS];                /* the part of it past the top or a side of a waiting camera's picture */
     float low[MONS];                /* the part of it behind the command menu's panel */
-    float sunk[MONS];               /* the part of it under water, in a battle on land */
-    int land;                       /* the player stands on land */
+    float cover[MONS];              /* the part of a foe behind the player's own Pokemon (BmapSeen.cover) */
 };
+
+#define LUMP 16u
+
+/* A ball round n others. */
+static void ball_round(float b[4], const float (*of)[4], unsigned n)
+{
+    unsigned i;
+    int k;
+
+    memset(b, 0, 4 * sizeof *b);
+    for (i = 0; i < n; i++) {
+        for (k = 0; k < 3; k++) {
+            b[k] += of[i][k] / (float)n;
+        }
+    }
+    for (i = 0; i < n; i++) {
+        const float x = of[i][0] - b[0], y = of[i][1] - b[1], z = of[i][2] - b[2];
+
+        b[3] = place_maxf(b[3], 1.001f * sqrtf(x * x + y * y + z * z) + of[i][3] + 0.01f);
+    }
+}
+
+/* The middle of the face v and how far its corners are from there. */
+static void ball_of(float b[4], const BmapVertex *v)
+{
+    float r = 0.0f;
+    int q;
+
+    b[0] = (v[0].x + v[1].x + v[2].x) / 3.0f;
+    b[1] = (v[0].y + v[1].y + v[2].y) / 3.0f;
+    b[2] = (v[0].z + v[1].z + v[2].z) / 3.0f;
+    for (q = 0; q < 3; q++) {
+        const float x = v[q].x - b[0], y = v[q].y - b[1], z = v[q].z - b[2];
+
+        r = place_maxf(r, x * x + y * y + z * z);
+    }
+    b[3] = 1.001f * sqrtf(r) + 0.01f;
+}
 
 BmapSight *bmap_sight_open(const BmapScene *s, const BmapPlaceSpec *sp, const unsigned char *grass, float k, float px,
                            float pz, float reach)
 {
     BmapSight *g = (BmapSight *)calloc(1, sizeof *g);
     const float far = reach + 80.0f / k;        /* (the box's far corner from the own Pokemon) */
-    unsigned i, j, n = 0;
+    unsigned i, j, n = 0, nl = 0;
 
     if (g == NULL) {
         return NULL;
     }
     g->s = s;
     g->sp = sp;
-    g->land = bmap_tile(s, sp->px, sp->pz) != BMAP_TILE_WATER;
     g->k = k;
     g->tri = (unsigned *)malloc((s->nv / 3u + 1u) * sizeof *g->tri);
+    g->ball = (float (*)[4])malloc((s->nv / 3u + 1u) * sizeof *g->ball);
     g->run = (unsigned *)malloc((s->nd + 1u) * 3u * sizeof *g->run);
     g->pic = (unsigned char *)malloc(s->nd + 1u);
+    g->lump = (float (*)[4])malloc((s->nv / 3u / LUMP + s->nd + 1u) * sizeof *g->lump);
+    g->lumps = (unsigned *)malloc((s->nd + 1u) * sizeof *g->lumps);
     g->from = (unsigned *)malloc((s->nd + 1u) * sizeof *g->from);
     g->near = *s;
     g->near.d = (BmapDraw *)malloc((s->nd + 1u) * sizeof *g->near.d);
     g->near.v = NULL;
     g->near.trees = g->near.objs = NULL;
-    if (g->tri == NULL || g->run == NULL || g->pic == NULL || g->from == NULL || g->near.d == NULL) {
+    if (g->tri == NULL || g->ball == NULL || g->lump == NULL || g->lumps == NULL || g->run == NULL || g->pic == NULL || g->from == NULL || g->near.d == NULL) {
         bmap_sight_close(g);
         return NULL;
     }
@@ -136,12 +179,17 @@ BmapSight *bmap_sight_open(const BmapScene *s, const BmapPlaceSpec *sp, const un
                 || place_minf(v[0].z, place_minf(v[1].z, v[2].z)) > pz + far || place_maxf(v[0].z, place_maxf(v[1].z, v[2].z)) < pz - far) {
                 continue;
             }
+            ball_of(g->ball[n], v);
             g->tri[n++] = j;
         }
         if (n > n0) {
             g->run[g->nrun * 3u] = i;
             g->run[g->nrun * 3u + 1u] = n0;
             g->run[g->nrun * 3u + 2u] = n - n0;
+            g->lumps[g->nrun] = nl;
+            for (j = n0; j < n; j += LUMP) {
+                ball_round(g->lump[nl++], (const float (*)[4])&g->ball[j], n - j < LUMP ? n - j : LUMP);
+            }
             g->pic[g->nrun++] = (unsigned char)bmap_tree_picture(s, d);
         }
     }
@@ -165,32 +213,60 @@ void bmap_sight_close(BmapSight *g)
     free(g->near.v);
     free(g->near.d);
     free(g->tri);
+    free(g->ball);
+    free(g->lump);
+    free(g->lumps);
     free(g->run);
     free(g->pic);
     free(g->from);
     free(g);
 }
 
-/* The faces round the place (x, z, a) stood in its battle, as place.c stands the whole map.  0: no memory. */
-static int stand(BmapSight *g, float x, float z, double a)
+/* The battle at the place (x, z, a) without its faces. */
+static void stand_at(BmapSight *g, float x, float z, double a)
 {
     const BmapScene *s = g->s;
     const float ca = (float)cos(a), sa = (float)sin(a), k = g->k, gy = bmap_stand_y(s, x, z);
     const float fx = (FOE_SX - PLACE_SX) / k, fz = (FOE_SZ - PLACE_SZ) / k;
     BmapScene *o = &g->near;
-    unsigned r, t, q, nv = 0;
 
-    drop_trees(g);
-    o->nd = 0;
     o->place_k = k;
     o->place_x = x;
     o->place_z = z;
     o->place_a = (float)a;
-    o->foe_dz = g->sp->foe_dz;
+    g->ca = ca;
+    g->sa = sa;
+    o->foe_dz = g_bmap_foe_dz;
     o->foe_dy = k * (bmap_stand_y(s, x + ca * fx + sa * fz, z - sa * fx + ca * fz) - gy);
+}
+
+static int no_line(const BmapSight *g, const float b[4]);
+
+/* Does what lies in the ball b (map units; gy the place's ground) matter for the place? */
+static int beyond(const BmapSight *g, const float b[4], float gy, int lines)
+{
+    const float x = b[0] - g->near.place_x, z = b[2] - g->near.place_z, k = g->k;
+    const float a[4] = { k * (g->ca * x - g->sa * z) + PLACE_SX, GROUND_Y + k * (b[1] - gy) - GROUND_LIFT, k * (g->sa * x + g->ca * z) + PLACE_SZ,
+                         k * b[3] + 0.01f };
+
+    return a[0] - a[3] > BOX_X1 || a[0] + a[3] < BOX_X0 || a[2] - a[3] > BOX_Z1 || a[2] + a[3] < BOX_Z0 || (lines && no_line(g, a));
+}
+
+/* The faces round the place of stand_at stood in its battle, as place.c stands the whole map.  lines: those alone that
+ * the lines of sight can meet, else all the trees and objects round the battle too.  0: no memory. */
+static int stand(BmapSight *g, int lines)
+{
+    const BmapScene *s = g->s;
+    BmapScene *o = &g->near;
+    const float x = o->place_x, z = o->place_z, ca = g->ca, sa = g->sa, k = g->k, gy = bmap_stand_y(s, x, z);
+    unsigned r, t, q, nv = 0;
+
+    drop_trees(g);
+    o->nd = 0;
     for (r = 0; r < g->nrun; r++) {
         const BmapDraw *d = &s->d[g->run[r * 3u]];
         const unsigned *tri = &g->tri[g->run[r * 3u + 1u]], n0 = nv;
+        const float (*ball)[4] = (const float (*)[4])&g->ball[g->run[r * 3u + 1u]];
         float pv[3];
 
         if (nv + g->run[r * 3u + 2u] * 3u > g->cap_v) {
@@ -211,6 +287,15 @@ static int stand(BmapSight *g, float x, float z, double a)
 
             float p[3][3];
 
+            if (!d->billboard) {        /* (most faces lie elsewhere) */
+                if (t % LUMP == 0u && beyond(g, g->lump[g->lumps[r] + t / LUMP], gy, lines)) {
+                    t += LUMP - 1u;
+                    continue;
+                }
+                if (beyond(g, ball[t], gy, lines)) {
+                    continue;
+                }
+            }
             for (q = 0; q < 3u; q++) {
                 const BmapVertex *u = &s->v[tri[t] + q];
 
@@ -337,6 +422,60 @@ static float past_edge(const BmapSight *g, const Cam *m, int i, const float flat
     return place_maxf(part[0] - part[1], 0.0f);
 }
 
+/* The part of the foe i (its points as the camera m has them, `shift` further along z) behind the figures of the player's
+ * own Pokemon, seen from eye toward look. */
+static float own_over(const BmapSight *g, const Cam *m, const float eye[3], const float look[3], int i, const float at[MONS][3], const float size[MONS], float shift)
+{
+    float f[3], r[3], sum = 0.0f, l;
+    int k, q, o;
+
+    f[0] = look[0] - eye[0];
+    f[2] = look[2] - eye[2];
+    l = sqrtf(f[0] * f[0] + f[2] * f[2]);
+    f[0] /= l;
+    f[2] /= l;
+    r[0] = -f[2];
+    r[2] = f[0];
+    for (q = 0; q < g->np[i]; q++) {
+        const float *p = m->p[i][q];
+        float show = 1.0f, way[3];
+
+        for (k = 0; k < 3; k++) {
+            way[k] = p[k] - eye[k];
+        }
+        way[2] -= shift;
+        for (o = 0; o < g->nmon / 2; o++) {     /* (an upright picture before the camera) */
+            const float cell = FIG_CELL * PIXEL * 2.0f * size[o];
+            const float d = (at[o][0] - eye[0]) * f[0] + (at[o][2] - eye[2]) * f[2], w = way[0] * f[0] + way[2] * f[2], t = w > 0.0f ? d / w : 2.0f;
+            const float x = (eye[0] + t * way[0] - at[o][0]) * r[0] + (eye[2] + t * way[2] - at[o][2]) * r[2];
+            const int ix = (int)floorf(x / cell + 0.5f) + FIG_W / 2, iy = (int)floorf((eye[1] + t * way[1] - at[o][1]) / cell);
+
+            if (t > 0.0f && t < 1.0f && ix >= 0 && ix < FIG_W && iy >= 0 && iy < FIG_H) {
+                show *= 1.0f - 0.01f * (float)k_figure[1][iy][ix];
+            }
+        }
+        sum += g->wt[i][q] * (1.0f - show);
+    }
+    return sum;
+}
+
+/* ... more than at the distance the battle asks for (BmapPlaceSpec.foe_dz). */
+static float behind_own(const BmapSight *g, const Cam *m, int i, const float at[MONS][3], const float size[MONS])
+{
+    const float more = g->near.foe_dz - g->sp->foe_dz;      /* (0, or less: nearer) */
+    BmapScene far = g->near;
+    float eye[3], look[3];
+
+    if (more == 0.0f) {
+        return 0.0f;
+    }
+    memcpy(eye, m->eye0, sizeof eye);
+    memcpy(look, m->at0, sizeof look);
+    far.foe_dz = g->sp->foe_dz;
+    bmap_battle_camera(eye, look, &far);
+    return place_maxf(own_over(g, m, m->eye, m->at, i, at, size, 0.0f) - own_over(g, m, eye, look, i, at, size, -more), 0.0f);
+}
+
 /* The points of the picture itself, as far off as the nearest of the player's Pokemon stands (own: its place). */
 static void screen_points(BmapSight *g, Cam *m, const float own[3])
 {
@@ -436,19 +575,23 @@ static void set_cams(BmapSight *g)
     BmapScene level = g->near;      /* (the same with the foe's side on the player's level) */
     int water[MONS], c, i, k, ix, iy;
 
-    g->nmon = k_nslots[rule];
+    g->nmon = k_bmap_nslots[rule];
     g->ncam = k_nmenu[rule] + 2;
     for (i = 0; i < g->nmon; i++) {
-        at[i][0] = k_slots[rule][i][0];
+        at[i][0] = k_bmap_slots[rule][i][0];
         at[i][1] = GROUND_Y;
-        at[i][2] = k_slots[rule][i][1];
+        at[i][2] = k_bmap_slots[rule][i][1];
         size[i] = bmap_mon_size(at[i]);     /* (of its slot, before the foe is brought nearer: sdk/battle_view.c) */
         if (i >= g->nmon / 2) {             /* (all of the foe's side by the same, not stretched as the map: slot_delta there) */
             at[i][1] += o->foe_dy;
             at[i][2] -= o->foe_dz;
         }
-        water[i] = bmap_tile(g->s, o->place_x + (ca * at[i][0] + sa * (at[i][2] - PLACE_SZ)) / g->k,
-                             o->place_z + (-sa * at[i][0] + ca * (at[i][2] - PLACE_SZ)) / g->k) == BMAP_TILE_WATER;
+        {
+            const float x = o->place_x + (ca * at[i][0] + sa * (at[i][2] - PLACE_SZ)) / g->k;
+            const float z = o->place_z + (-sa * at[i][0] + ca * (at[i][2] - PLACE_SZ)) / g->k;
+
+            water[i] = bmap_water_at(g->s, x, z, bmap_stand_y(g->s, x, z));     /* (under a bridge the tile's class is the bridge's) */
+        }
         for (k = 0; k < 3; k++) {
             mid[k] += at[i][k] / (float)g->nmon;
         }
@@ -464,6 +607,8 @@ static void set_cams(BmapSight *g)
             memcpy(m->eye, k_menu[rule][c - 1][0], sizeof m->eye);
             memcpy(m->at, k_menu[rule][c - 1][1], sizeof m->at);
         }
+        memcpy(m->eye0, m->eye, sizeof m->eye0);
+        memcpy(m->at0, m->at, sizeof m->at0);
         memcpy(flat[0], m->eye, sizeof flat[0]);
         memcpy(flat[1], m->at, sizeof flat[1]);
         level.foe_dy = 0.0f;
@@ -480,7 +625,7 @@ static void set_cams(BmapSight *g)
             const float px = PIXEL * (own ? 2.0f : 1.0f) * size[i];    /* (a back is drawn twice as large) */
             const float sunk = water[i] ? FIG_SUNK * FIG_HIGH * px : 0.0f;
             const float e[3] = { at[i][0] - m->eye[0], at[i][1] - m->eye[1], at[i][2] - m->eye[2] };
-            float all = 0.0f, low = 0.0f, under = 0.0f;
+            float all = 0.0f, low = 0.0f;
             int n = 0;
 
             near = place_minf(near, sqrtf(dot(e, e)));
@@ -493,7 +638,6 @@ static void set_cams(BmapSight *g)
                     float *p = m->p[i][n];
 
                     if (k_figure[own][iy][ix] == 0 || (water[i] && h < 0.0f)) {
-                        under += (float)k_figure[own][iy][ix];
                         continue;
                     }
                     g->wt[i][n] = (float)k_figure[own][iy][ix];
@@ -511,14 +655,14 @@ static void set_cams(BmapSight *g)
                 }
             }
             g->np[i] = n;
-            g->sunk[i] = g->land ? under / (under + all) : 0.0f;
             for (k = 0; k < n; k++) {
                 g->wt[i][k] /= all;
             }
             if (c == 0) {
                 g->low[i] = 0.0f;
             }
-            g->out[i] = c == 0 ? 0.0f : c < g->ncam - 1 ? place_maxf(g->out[i], past_edge(g, m, i, (const float (*)[3])flat, i < g->nmon / 2 ? 0.0f : o->foe_dy, &low)) : g->out[i];
+            g->out[i] = c == 0 ? 0.0f : c < g->ncam - 1 ? place_maxf(g->out[i], place_minf(CUT * past_edge(g, m, i, (const float (*)[3])flat, i < g->nmon / 2 ? 0.0f : o->foe_dy, &low), 1.0f)) : g->out[i];
+            g->cover[i] = c == 0 ? 0.0f : own || c == g->ncam - 1 ? g->cover[i] : place_maxf(g->cover[i], behind_own(g, m, i, at, size));
             if (c > 0 && c < g->ncam - 1 && !own) {
                 g->low[i] = place_maxf(g->low[i], low);
             }
@@ -639,25 +783,57 @@ static int at_lens(const Cam *m, const float w[3][3], const float n[3], int tag,
     return 0;
 }
 
+/* The box round all the lines (LENS_NEAR more: what stands at a lens; a room's walls behind the Pokemon: all). */
+static void lines_box(BmapSight *g)
+{
+    int c, m, k;
+
+    for (k = 0; k < 3; k++) {
+        g->all_lo[k] = 1e30f;
+        g->all_hi[k] = -1e30f;
+    }
+    for (c = 0; c < g->ncam; c++) {
+        for (m = 0; m <= g->nmon; m++) {
+            const int q = m < g->nmon ? m : MONS;
+
+            for (k = 0; k < 3; k++) {
+                g->all_lo[k] = place_minf(g->all_lo[k], g->cam[c].lo[q][k] - LENS_NEAR);
+                g->all_hi[k] = place_maxf(g->all_hi[k], g->cam[c].hi[q][k] + LENS_NEAR);
+            }
+        }
+    }
+}
+
+/* Can no line meet what lies in the ball b?  (In a room those of the menu's camera go on behind the Pokemon.) */
+static int no_line(const BmapSight *g, const float b[4])
+{
+    const Cam *c = &g->cam[1];
+    const float e[3] = { b[0] - c->eye[0], b[1] - c->eye[1], b[2] - c->eye[2] };
+    int k, m, i;
+
+    for (k = 0; k < 3 && b[k] + b[3] >= g->all_lo[k] && b[k] - b[3] <= g->all_hi[k]; k++) {
+    }
+    if (k == 3) {
+        return 0;
+    }
+    for (m = 0; !g->s->outdoors && m < g->nmon; m++) {
+        for (i = 0; i < 4 && dot(e, c->side[m][i]) <= b[3] * sqrtf(dot(c->side[m][i], c->side[m][i])) + 0.01f; i++) {
+        }
+        if (i == 4) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* Every line from every camera against every face.  first: the trees and objects are not known yet: what may be one is
  * marked 1, the rest 2. */
 static void look(BmapSight *g, int first, const float (*out)[4], unsigned nout)
 {
     const BmapScene *s = &g->near;
-    float all_lo[3] = { 1e30f, 1e30f, 1e30f }, all_hi[3] = { -1e30f, -1e30f, -1e30f };
+    const float *all_lo = g->all_lo, *all_hi = g->all_hi;
     unsigned i, j;
     int c, m, q, k;
-
-    /* the box round all the lines (LENS_NEAR more: what stands at a lens; a room's walls behind the Pokemon: all) */
-    for (c = 0; c < g->ncam; c++) {
-        for (m = 0; m <= g->nmon; m++) {
-            q = m < g->nmon ? m : MONS;
-            for (k = 0; k < 3; k++) {
-                all_lo[k] = place_minf(all_lo[k], g->cam[c].lo[q][k] - LENS_NEAR);
-                all_hi[k] = place_maxf(all_hi[k], g->cam[c].hi[q][k] + LENS_NEAR);
-            }
-        }
-    }
 
     for (i = 0; i < s->nd; i++) {
         const BmapDraw *d = &s->d[i];
@@ -688,7 +864,8 @@ static void look(BmapSight *g, int first, const float (*out)[4], unsigned nout)
             }
             for (c = outside; c < (outside ? 2 : g->ncam); c++) {   /* (behind a Pokemon in a room: the one camera of `on`) */
                 Cam *cam = &g->cam[c];
-                float e[3], plane;
+                float e[3], plane, edge[3][3];
+                int edges = 0;
 
                 if (d->billboard) {     /* (turned to this camera about its pivot; 2: upright) */
                     float f[3], r[3], u[3], l;
@@ -754,6 +931,15 @@ static void look(BmapSight *g, int first, const float (*out)[4], unsigned nout)
                     if (beside(cam, m, (const float (*)[3])w)) {
                         continue;
                     }
+                    if (edges == 0) {       /* (the planes through the eye and the face's sides) */
+                        for (q = 0; q < 3; q++) {
+                            const float e0[3] = { w[q][0] - cam->eye[0], w[q][1] - cam->eye[1], w[q][2] - cam->eye[2] };
+                            const float e1[3] = { w[(q + 1) % 3][0] - cam->eye[0], w[(q + 1) % 3][1] - cam->eye[1], w[(q + 1) % 3][2] - cam->eye[2] };
+
+                            cross(e0, e1, edge[q]);
+                        }
+                        edges = 1;
+                    }
                     for (q = 0; q < g->np[m]; q++) {
                         const float *to = cam->p[m][q];
                         const float x[3] = { to[0] - w[0][0], to[1] - w[0][1], to[2] - w[0][2] };
@@ -765,6 +951,13 @@ static void look(BmapSight *g, int first, const float (*out)[4], unsigned nout)
 
                         if ((past && !on) || plane == behind) {
                             continue;
+                        }
+                        {
+                            const float s0 = dot(way, edge[0]), s1 = dot(way, edge[1]), s2 = dot(way, edge[2]);
+
+                            if ((s0 > 0.0f || s1 > 0.0f || s2 > 0.0f) && (s0 < 0.0f || s1 < 0.0f || s2 < 0.0f)) {
+                                continue;
+                            }
                         }
                         at = plane / (plane - behind);
                         after = (1.0f - at) * sqrtf(dot(way, way)) < IN_FRONT;
@@ -861,8 +1054,8 @@ static void add_up(const BmapSight *g, int least, BmapSeen *o)
         o->out += g->out[m] / (0.5f * (float)g->nmon);
         o->low += g->low[m] / (0.5f * (float)g->nmon);
         o->still += still[m] / (0.5f * (float)g->nmon);
-        o->worst = place_maxf(o->worst, still[m] + g->off[m] + g->out[m] + g->sunk[m]);
-        o->sunk += g->sunk[m] / (0.5f * (float)g->nmon);
+        o->worst = place_maxf(o->worst, still[m] + g->off[m] + g->out[m] + g->cover[m]);
+        o->cover += g->cover[m] / (0.5f * (float)g->nmon);
     }
 }
 
@@ -874,10 +1067,27 @@ int bmap_sight_at(BmapSight *g, float x, float z, double a, int (*worth)(const B
     BmapSeen all;
     int c, i;
 
-    if (!stand(g, x, z, a)) {
+    stand_at(g, x, z, a);
+    set_cams(g);
+    if (worth != NULL) {            /* (what is known without the map's faces may do already) */
+        BmapSeen least;
+
+        memset(&least, 0, sizeof least);
+        for (i = 0; i < g->nmon; i++) {
+            least.off += g->off[i] / (0.5f * (float)g->nmon);
+            least.out += g->out[i] / (0.5f * (float)g->nmon);
+            least.low += g->low[i] / (0.5f * (float)g->nmon);
+            least.worst = place_maxf(least.worst, g->off[i] + g->out[i] + g->cover[i]);
+            least.cover += g->cover[i] / (0.5f * (float)g->nmon);
+        }
+        if (!worth(&least, arg)) {
+            return 0;
+        }
+    }
+    lines_box(g);
+    if (!stand(g, 1)) {
         return 0;
     }
-    set_cams(g);
     look(g, 1, NULL, 0);
     add_up(g, 2, seen);
     add_up(g, 1, &all);
@@ -885,6 +1095,9 @@ int bmap_sight_at(BmapSight *g, float x, float z, double a, int (*worth)(const B
         return 1;                   /* (no tree and no object in the way: which of them go does not matter) */
     }
     if (worth != NULL && !worth(seen, arg)) {
+        return 0;
+    }
+    if (!stand(g, 0)) {
         return 0;
     }
     bmap_find_trees(&g->near);
