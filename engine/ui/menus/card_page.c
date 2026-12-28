@@ -447,7 +447,7 @@ int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int bac
 
     was = card_signing() || card_changing();
     i = card_sign_input(&m, ci, in) || card_change_input(&m, ci, in);
-    g_ending = (was && !card_page_busy() ? ~0u : g_ending) & in->buttons;
+    g_ending = (was && !card_page_busy() ? ~0u : g_ending) & bw_input_player_buttons();
     eidos_ui_take_keys(g_ending);
     if (i || was || card_page_busy()) {
         return CARD_DO_NOTHING;
