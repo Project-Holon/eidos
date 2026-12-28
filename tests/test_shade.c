@@ -297,10 +297,16 @@ static int sums(const char *data, const char *other)
         u32 used = 0, n;
         u64 sum;
         const int second = i > 0 && w.kind == was.kind && w.num == was.num && w.back == was.back && w.female == was.female;
+        int bad;
 
         was = w;
         bw_set_data_root(second && other != NULL ? other : data);
-        if (read_files(&w, &f) != 0 || shade_make_in(&w, &f, -1, NULL, 80u << 20, &used, &rec, &n) != 0) {
+        bad = read_files(&w, &f);
+        if (bad != 0 && other != NULL) {                    /* (a form that only the other game has) */
+            bw_set_data_root(other);
+            bad = read_files(&w, &f);
+        }
+        if (bad != 0 || shade_make_in(&w, &f, -1, NULL, 80u << 20, &used, &rec, &n) != 0) {
             fprintf(stderr, "test_shade: %u %u %u: no sheet\n", w.kind, w.num, w.back);
             return 1;
         }
