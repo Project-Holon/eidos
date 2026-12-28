@@ -88,6 +88,8 @@ typedef struct {
     unsigned char cx, cz;       /* the cell */
     unsigned char replace;      /* 1: in place of the game's block there */
     const char *recipe;         /* the block built for it */
+    unsigned short zone;        /* only when the field starts in this zone (a view that another zone, reached through a
+                                 * door, must not see), its row before the cell's other one; 0: always */
 } BuiltCell;
 
 static const BuiltCell k_built[] = {
@@ -295,8 +297,11 @@ unsigned eidos_map_edges_cols(unsigned cols, unsigned rows, unsigned layout)
 
 /* The field heap's extra room, for the map type's window, when the field starts in `zone`
  * (stubs/ov/patch_ov021_field_event_check.c). */
+static unsigned g_start_zone;           /* where the field starts: k_built's rows for one zone */
+
 unsigned eidos_map_edges_heap(unsigned cols, unsigned rows, unsigned layout, unsigned block_buffer, unsigned zone)
 {
+    g_start_zone = zone;
     g_window_file_max = 0;
     if (widened(cols, rows, layout)) {
         g_window_file_max = block_buffer > 8u ? block_buffer - 8u : 0u;
@@ -1021,7 +1026,7 @@ static void built_inside(unsigned matrix, unsigned *grid, unsigned w, unsigned h
         const BuiltCell *c = &k_built[i];
         unsigned at = c->cz * w + c->cx;
 
-        if (c->matrix != matrix || c->cx >= w || c->cz >= h) {
+        if (c->matrix != matrix || c->cx >= w || c->cz >= h || (c->zone != 0u && c->zone != g_start_zone)) {
             continue;
         }
         for (j = 0; j < g_test_n && !(g_test[j].matrix == matrix && g_test[j].cx == (int)c->cx &&
