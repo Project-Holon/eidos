@@ -887,14 +887,25 @@ the map attribute, `d` is the heap tag.
 
 ### `field.move.waterfall.check`
 
+`MOVE_POKEMON_CheckWaterfall` (0x0215EB4C, ov010), a state entry,
+`int MOVE_POKEMON_CheckWaterfall(void *p)` (`ov010_func_0215EB4C.c:16`).
+
+| Field | Type | Where it comes from | Why |
+|---|---|---|---|
+| `skill_index` | int | The literal `2`, `ov010_func_0215EB4C.c:18` | The skill index Waterfall tests |
+| `context` | handle | Argument `p`, `ov010_func_0215EB4C.c:18` | The skill context the test reads |
+| `usable` | bool | `MOVE_POKEMON_IsSkillUsable(p, 2) != 0`, `ov010_func_0215EB4C.c:18` | Whether Waterfall is usable |
+
+### `field.move.fly.check`
+
 `MOVE_POKEMON_CheckFly` (0x0215EC6C, ov010), a state entry,
 `int MOVE_POKEMON_CheckFly(void *p)` (`ov010_func_0215EC6C.c:15`).
 
 | Field | Type | Where it comes from | Why |
 |---|---|---|---|
-| `skill_index` | int | The literal `4`, `ov010_func_0215EC6C.c:17` | The skill index Waterfall tests |
+| `skill_index` | int | The literal `4`, `ov010_func_0215EC6C.c:17` | The skill index Fly tests |
 | `context` | handle | Argument `p`, `ov010_func_0215EC6C.c:17` | The skill context the test reads |
-| `usable` | bool | `MOVE_POKEMON_IsSkillUsable(p, 4) != 0`, `ov010_func_0215EC6C.c:17` | Whether Waterfall is usable |
+| `usable` | bool | `MOVE_POKEMON_IsSkillUsable(p, 4) != 0`, `ov010_func_0215EC6C.c:17` | Whether Fly is usable |
 
 ### `field.move.iaigiri`
 

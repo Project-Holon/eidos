@@ -164,7 +164,7 @@ static int parse_value(const char *s, const char *e, struct BwSoundNames **names
     name[n] = '\0';
     if (!*opened) {
         *opened = 1;
-        *names = bw_vfs_sound_names_open();
+        *names = bw_vfs_sound_names_open(BW_SDATM_SEQ);
     }
     id = bw_vfs_sound_names_find(*names, name);
     if (id < 0) {
