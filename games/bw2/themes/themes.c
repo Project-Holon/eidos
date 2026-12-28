@@ -13,7 +13,7 @@ extern u32 GAME_GetVersion(void);
 
 #define VERSION_WHITE2 22u
 
-extern const UiThemePages ui_pages_achroma, ui_pages_horos, ui_pages_helix;
+extern const UiThemePages ui_pages_achroma;
 
 void eidos_ui_game_themes(void);
 int eidos_ui_game_look(void);
@@ -28,27 +28,9 @@ const UiThemeOps ui_theme_achroma = {
     .looks = k_versions,
 };
 
-const UiThemeOps ui_theme_horos = {
-    .id = "horos",
-    .name = "Horos",
-    .fine = 1,
-    .pages = &ui_pages_horos,
-    .looks = k_versions,
-};
-
-const UiThemeOps ui_theme_helix = {
-    .id = "helix",
-    .name = "Helix",
-    .fine = 1,
-    .pages = &ui_pages_helix,
-    .looks = k_versions,
-};
-
 void eidos_ui_game_themes(void)
 {
     (void)ui_theme_add(&ui_theme_achroma);
-    (void)ui_theme_add(&ui_theme_horos);
-    (void)ui_theme_add(&ui_theme_helix);
 }
 
 /* The look that belongs to the game that runs. */
