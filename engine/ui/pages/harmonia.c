@@ -382,4 +382,8 @@ const UiThemePages harmonia_pages = {
     .summary = harmonia_summary,
     .save = harmonia_save,
     .bag = harmonia_bag,
+    .wireless = harmonia_wireless,
+    .online = harmonia_gear_online,
+    .gear_help = harmonia_gear_help,
+    .tag_log = harmonia_tag_log,
 };

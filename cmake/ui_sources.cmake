@@ -6,6 +6,8 @@ set(_ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui)
 set(EIDOS_BW_PAGES
     ${_ui}/pages/bag_art.c
     ${_ui}/pages/bw_bag.c
+    ${_ui}/pages/bw_gear_apps.c
+    ${_ui}/pages/bw_tag_log.c
     ${_ui}/pages/bw_parts.c
     ${_ui}/pages/bw_save.c
     ${_ui}/pages/bw_settings.c

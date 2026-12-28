@@ -513,6 +513,7 @@ typedef struct UiShopPage {
 #include "pages/pc.h"
 #include "pages/cgear.h"
 #include "pages/settings.h"
+#include "pages/cgear_apps.h"
 
 /* ---- the table ---- */
 
@@ -542,6 +543,10 @@ struct UiThemePages {
     void (*cgear)(EidosUiCtx *c, UiCgearMenu *m);
     void (*cgear_custom)(EidosUiCtx *c, UiCgearCustom *m);
     void (*settings)(EidosUiCtx *c, UiSettingsPage *m);
+    void (*wireless)(EidosUiCtx *c, UiWirelessPage *m);
+    void (*online)(EidosUiCtx *c, UiOnlinePage *m);
+    void (*gear_help)(EidosUiCtx *c, UiGearHelpPage *m);
+    void (*tag_log)(EidosUiCtx *c, UiTagLogPage *m);
 };
 typedef struct UiThemePages UiThemePages;
 
@@ -576,6 +581,8 @@ UiFieldBar *ui_page_field_bar(const EidosUiCtx *c, const struct EidosUiFrame *f)
 const char *ui_page_place(void);
 /* A click beside the page's own ground (`panel`), and not on a key hint. */
 int ui_page_beside(const UiPageIn *in, const UiSpot *panel, const UiPageHints *h);
+/* One hint more. */
+void ui_page_hint(UiPageHints *h, const char *key, const char *what);
 /* The number of the hint tapped this frame, or -1; UI_HINT_RIGHT the button
  * at the bar's right end.  The controller's button does its work here. */
 #define UI_HINT_RIGHT (-2)
