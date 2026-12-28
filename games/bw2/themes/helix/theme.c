@@ -63,6 +63,21 @@ static void townmap(EidosUiCtx *c, UiTownMapPage *m)
     pl_townmap(c, 1, m);
 }
 
+static void cgear(EidosUiCtx *c, UiCgearMenu *m)
+{
+    pl_cgear(c, &he_gear_shape, m);
+}
+
+static void dress(EidosUiCtx *c, UiGear2Page *m)
+{
+    pl_dress(c, 1, m);
+}
+
+static void help(EidosUiCtx *c, UiHelpPage *m)
+{
+    pl_help(c, 1, m);
+}
+
 static void settings(EidosUiCtx *c, UiSettingsPage *m)
 {
     pl_settings(c, 1, m);
@@ -97,5 +112,9 @@ const UiThemePages ui_pages_helix = {
     .dex = dex,
     .name = name_entry,
     .townmap = townmap,
+    .cgear = cgear,
+    .cgear_fine = 1,
+    .dress = dress,
+    .help = help,
     .shop = he_shop,
 };
