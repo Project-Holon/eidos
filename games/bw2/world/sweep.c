@@ -15,12 +15,14 @@
  *
  *   index, id, label, 0 or bmap_build's fault, milliseconds
  *   void     the part of the picture no surface covers, in percent
- *   own, foe the part of each Pokemon's box a surface stands before, percent
+ *   own, foe the part of a Pokemon's box a surface stands before, percent: the
+ *            worst one of the side, all places of the battle's rule counted
  *   lens     the part of the picture covered by something within 4 units of
  *            the camera, percent
- *   wall     1: your Pokemon stands on a blocked tile, 2: the foe does, 3 both
+ *   wall     1: a Pokemon of yours stands on a blocked tile, 2: a foe does, 3 both
  *   step     the two grounds' difference (battle units)
  *   moved    tiles from the player's place, and the turn in degrees
+ *   rule     0 single, 1 double, 2 triple, 3 rotation; how far the foe stands back
  */
 
 #include <math.h>
@@ -42,13 +44,14 @@
 #define TAN_HALF 0.231f                 /* the battle camera's 13 degrees up and down */
 #define NEAR_Z 0.5f
 #define GROUND 0.4f                     /* the battle floor (place/place.h) */
-#define OWN_X 0.5f
-#define OWN_Z 7.0f
-#define FOE_X 0.3f
-#define FOE_Z (-10.0f)
+#define OWN_Z 7.0f                      /* the own Pokemon of a single battle: the place's point */
+#define MAX_SPOTS 2048
 
 extern const float k_bmap_cmd_eye[3];
 extern const float k_bmap_cmd_target[3];
+extern const float k_bmap_slots[4][6][2];       /* place/sight.c: the places of a rule, the player's side first */
+extern const int k_bmap_nslots[4];
+extern int ov012_EVENT_TRAINER_GetBattleType(int trainer);
 
 typedef struct Cam {
     float eye[3], r[3], u[3], f[3], sx, sy;
@@ -60,6 +63,7 @@ static struct {
     int busy;
 } g_sweep;
 
+static unsigned char g_rule[MAX_SPOTS];         /* each row's rule, read on the game's own thread */
 static float g_z[W * H];
 static unsigned char g_rgb[W * H * 3], g_hit[W * H];
 
@@ -334,9 +338,9 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
     BmapScene *base = (BmapScene *)calloc(1, sizeof *base), *s = (BmapScene *)calloc(1, sizeof *s);
     BmapPlaceSpec sp;
     Cam c;
-    float eye[3], at[3], y, own, foe, dx, dz, turn;
+    float eye[3], at[3], y, part[2] = { 0.0f, 0.0f }, dx, dz, turn;
     unsigned gap = 0, lens = 0, k;
-    int rc, wall;
+    int rc, wall = 0, rule = i < MAX_SPOTS ? g_rule[i] : 0, m;
     clock_t t0 = clock();
 
     fprintf(out, "%u\t%s\t%s", i, r->id, r->label);
@@ -365,7 +369,7 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
     }
     bmap_take(s, base);
     bmap_spots_spec(r, r->px, r->pz, (unsigned)(r->pf * 65536 / 360) & 0xFFFFu, &sp);
-    sp.doubles = r->doubles;
+    sp.doubles = rule;
     bmap_place_spec(s, &sp);
     memcpy(eye, k_bmap_cmd_eye, sizeof eye);
     memcpy(at, k_bmap_cmd_target, sizeof at);
@@ -376,16 +380,21 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
         gap += !g_hit[k];
         lens += g_z[k] < 4.0f;
     }
-    own = covered(&c, OWN_X, GROUND, OWN_Z, 3.6f, 3.6f, blue);
-    foe = covered(&c, FOE_X, GROUND + s->foe_dy, FOE_Z - s->foe_dz, 3.6f, 3.6f, red);
-    wall = (tile_at(s, OWN_X, OWN_Z) == BMAP_TILE_BLOCKED) + 2 * (tile_at(s, FOE_X, FOE_Z - s->foe_dz) == BMAP_TILE_BLOCKED);
+    for (m = 0; m < k_bmap_nslots[rule]; m++) {
+        const int foe = m >= k_bmap_nslots[rule] / 2;
+        const float x = k_bmap_slots[rule][m][0], z = k_bmap_slots[rule][m][1] - (foe ? s->foe_dz : 0.0f);
+        const float hid = covered(&c, x, GROUND + (foe ? s->foe_dy : 0.0f), z, 3.6f, 3.6f, foe ? red : blue);
+
+        part[foe] = hid > part[foe] ? hid : part[foe];
+        wall |= tile_at(s, x, z) == BMAP_TILE_BLOCKED ? 1 << foe : 0;
+    }
     dx = (s->place_x - r->px) / 16.0f;
     dz = (s->place_z - r->pz) / 16.0f;
     turn = fmodf(s->place_a * 57.29578f - (float)r->pf + 900.0f, 360.0f) - 180.0f;
-    fprintf(out, "\t0\t%.0f\t%.1f\t%.0f\t%.0f\t%.1f\t%d\t%.2f\t%.1f\t%.0f\n",
-            1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC, 100.0 * gap / (W * H), (double)own, (double)foe,
+    fprintf(out, "\t0\t%.0f\t%.1f\t%.0f\t%.0f\t%.1f\t%d\t%.2f\t%.1f\t%.0f\t%d\t%.1f\n",
+            1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC, 100.0 * gap / (W * H), (double)part[0], (double)part[1],
             100.0 * lens / (W * H), wall, (double)((s->place_g[1] - s->place_g[0]) * s->place_k),
-            (double)sqrtf(dx * dx + dz * dz), (double)turn);
+            (double)sqrtf(dx * dx + dz * dz), (double)turn, rule, (double)s->foe_dz);
     fwrite(g_rgb, 1, sizeof g_rgb, pic);
     bmap_free(s);
     bmap_free(base);
@@ -428,6 +437,7 @@ static void sweep_main(void *arg)
 void bw2_spots_sweep(const char *s)
 {
     unsigned first = 0, last = 0xFFFFFFFFu, season = 0, hour = 12;
+    int i;
 
     if (g_sweep.busy || sscanf(s, "%199s %u %u %u %u", g_sweep.file, &first, &last, &season, &hour) < 1) {
         printf("live: spots: a sweep is running, or no file\n");
@@ -437,6 +447,12 @@ void bw2_spots_sweep(const char *s)
     g_sweep.last = last;
     g_sweep.season = season;
     g_sweep.hour = hour;
+    for (i = 0; i < bmap_spots_count() && i < MAX_SPOTS; i++) {
+        const BmapSpot *r = bmap_spots_get(i);
+        int rule = r != NULL && r->trainer_id >= 0 ? ov012_EVENT_TRAINER_GetBattleType(r->trainer_id) : 0;
+
+        g_rule[i] = (unsigned char)(rule == 0 && r != NULL ? (r->doubles != 0) : rule > 0 && rule <= 3 ? rule : 0);
+    }
     g_sweep.busy = 1;
     if (bw_thread_start(sweep_main, NULL) == NULL) {
         g_sweep.busy = 0;

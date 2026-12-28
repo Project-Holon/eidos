@@ -3537,6 +3537,24 @@ static const unsigned char *file_copy(const void *src, unsigned *n_out)
     return g_fc[g_nfc++].copy;
 }
 
+/* A dark cave's mask: until Flash is used the field draws a sheet with a hole over the player, square to its own camera
+ * and before everything else, so that only the ground round the player is seen (aletheia ov021 field_flash.c and
+ * fld_wipe_3dobj.c, the model a/0/7/4 0 "shadow4_test").  It is no thing in the cave: the battle's camera stands
+ * elsewhere, and there the sheet hung white before the foe.  The object is the one the field map's own map effect holds,
+ * found as the game finds it (ov010 move_pokemon.c, Flash's event): FieldFlash's first field is its model, whose second is
+ * the object. */
+extern void *ov021_FIELDMAP_GetMapEff(void *fieldMap) WEAK;
+extern void *ov021_FIELDSKILL_MAPEFF_GetFlash(void *mapEff) WEAK;
+
+static int dark_mask(uintptr_t fm, const void *obj)
+{
+    void *eff = ov021_FIELDMAP_GetMapEff != NULL && ov021_FIELDSKILL_MAPEFF_GetFlash != NULL ? ov021_FIELDMAP_GetMapEff((void *)fm) : NULL;
+    void **flash = eff != NULL ? (void **)ov021_FIELDSKILL_MAPEFF_GetFlash(eff) : NULL;
+    void **model = flash != NULL ? (void **)flash[0] : NULL;
+
+    return model != NULL && model[1] == obj;
+}
+
 typedef struct { const void *obj; uint32_t frame; BmapLive live; } FieldObj;
 static FieldObj g_fo[BV_LIVE_MAX];
 static unsigned g_nfo, g_fo_zone = 0xFFFFFFFFu;
@@ -3558,6 +3576,9 @@ static void field_note(void *obj_, const void *status_)
     fm = gs != 0 ? (uintptr_t)*(void **)(gs + 0x20) : 0;
     if (fm == 0 || battle_on() || o->render == NULL || o->render->mdl == NULL) {
         return;                         /* (not in the field) */
+    }
+    if (dark_mask(fm, obj_)) {
+        return;
     }
     {
         const uint8_t *pw = *(uint8_t **)(gs + 0x1C) + 4 + 4 * 0x44;

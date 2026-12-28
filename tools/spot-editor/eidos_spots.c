@@ -730,14 +730,14 @@ static void undo(void)
 }
 
 /* The placement on show into the row as a fixed spot. */
-/* The row's checked mark turned (b: its first view).  A wild area on Auto is checked with the search it shows
- * now, the one by the player, and keeps it (BmapSpot.auto_near): a row checked before that search kept the one
- * before it, and the mark alone would send this row back to it. */
+/* The row's checked mark turned (b: its first view).  A row on Auto is checked with the search it shows now, the
+ * one with the second look, and keeps it (BmapSpot.auto_near): a row checked before that search kept the one before
+ * it, and the mark alone would send this row back to it. */
 static void mark_checked(BmapSpot *b)
 {
     b->ok = !b->ok;
-    if (b->ok && b->kind != 'T' && b->mode == BMAP_SPOT_AUTO) {
-        b->auto_near = 1;
+    if (b->ok && b->mode == BMAP_SPOT_AUTO) {
+        b->auto_near = 2;
     }
 }
 
@@ -771,7 +771,7 @@ static void set_mode(int m)
         r->angle = -1.0f;
     }
     r->mode = m;
-    r->auto_near = m == BMAP_SPOT_AUTO;     /* (Auto chosen now is the search by the player, checked or not) */
+    r->auto_near = m == BMAP_SPOT_AUTO ? 2 : 0;     /* (Auto chosen now is the search of today, checked or not) */
     save_now();
 }
 
@@ -1046,7 +1046,7 @@ static void place_all(void)
         static BmapPlaceSpec last;
         static int have_last;
         BmapPlaceSpec ga = sp, gb = last;
-        float w[4];
+        float w[5];
 
         memset(&ga.cam, 0, sizeof ga.cam); memset(&gb.cam, 0, sizeof gb.cam);
         memset(&ga.intro, 0, sizeof ga.intro); memset(&gb.intro, 0, sizeof gb.intro);
@@ -1058,7 +1058,7 @@ static void place_all(void)
         ga.has_ally = gb.has_ally = 0;
         if (A.have_placed && A.have_prep && !prep_new && have_last && memcmp(&ga, &gb, sizeof ga) == 0
             && (bmap_place_where(&A.prep, &sp, w), w[0] == A.placed.place_x && w[1] == A.placed.place_z
-                && w[2] == A.placed.place_a && w[3] == A.placed.place_k)) {
+                && w[2] == A.placed.place_a && w[3] == A.placed.place_k && w[4] == A.placed.foe_dz)) {
             bmap_place_views(&A.placed, &sp);
         } else {
             scene_drop(&A.placed, &A.have_placed);
@@ -4356,7 +4356,7 @@ static void draw_inspector(int x0, int y0, int w0, int h0)
         if (chip(bx, y, "Back to auto", 0)) {
             remember();
             r->mode = BMAP_SPOT_AUTO;
-            r->auto_near = 1;           /* (as set_mode) */
+            r->auto_near = 2;           /* (as set_mode) */
             r->foe_level = 1;
             memset(&r->intro, 0, sizeof r->intro);
             r->intro.zoom = 1.0f;
@@ -5821,6 +5821,8 @@ static int auto_report(const char *file)
     return 0;
 }
 
+int spots_views_report(const char *file);       /* spots_views.c: --check-views FILE */
+
 static void usage(void)
 {
     printf("usage: eidos_spots [--data-root PATH] [--place ID] [--shot PATH]\n");
@@ -5876,7 +5878,7 @@ int main(int argc, char **argv)
     BwSetupRequest setup;
     char data_root[BW_SETUP_PATH_MAX];
     int check_floors = 0;
-    const char *check_auto = NULL;
+    const char *check_auto = NULL, *check_views = NULL;
     const char *place = NULL, *shot = NULL, *script = NULL;
     int status = 0, i, win_w, win_h;
 
@@ -5909,6 +5911,8 @@ int main(int argc, char **argv)
             check_floors = 2;
         } else if (strcmp(argv[i], "--check-auto") == 0 && i + 1 < argc) {
             check_auto = argv[++i];
+        } else if (strcmp(argv[i], "--check-views") == 0 && i + 1 < argc) {
+            check_views = argv[++i];
         } else {
             usage();
             return 2;
@@ -5926,6 +5930,9 @@ int main(int argc, char **argv)
     }
     if (check_auto != NULL) {
         return auto_report(check_auto);
+    }
+    if (check_views != NULL) {
+        return spots_views_report(check_views);
     }
     {
         /* the edits beside the game's settings: the game reads them too */

@@ -47,10 +47,12 @@ engine/world/place/decals.c
 engine/world/place/drift.c
 engine/world/place/forest.c
 engine/world/place/grass.c
+engine/world/place/level.c
 engine/world/place/place.c
 engine/world/place/research.c
 engine/world/place/rest.c
 engine/world/place/rock_foam.c
 engine/world/place/search.c
 engine/world/place/shallows.c
+engine/world/place/sight.c
 engine/world/place/trees.c
