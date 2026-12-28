@@ -696,6 +696,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0x6B094FE3u, "Button icons", { "Ic\303\264nes boutons", "Knopfsymbole", "Icone pulsanti", "Iconos de botones" } },
     { 0x6B48A7C7u, "ball %d of 3", { "Ball %d sur 3", "Ball %d von 3", "Ball %d di 3", "Ball %d de 3" }, 1 },
     { 0x6B9D1AD2u, "Name and look", { "Nom et apparence", "Name und Aussehen", "Nome e aspetto", "Nombre y aspecto" } },
+    { 0x6C02216Du, "Back to %s", { "Retour \303\240 %s", "Zur\303\274ck zu %s", "Torna a %s", "Volver a %s" } },
     { 0x6C128E2Du, "Xtransceiver call", { "Appel Vokit", "Viso-Caster-Anruf", "Chiamata Interpok\303\251", "Llamada por Videomisor" }, 1 },
     { 0x6C2EBBE2u, "no flight here", { "pas de vol vers ici", "kein Flug hierher", "non puoi volare qui", "no se puede volar aqu\303\255" }, 1 },
     { 0x6CCD8A78u, "%s and %s type", { "types %s et %s", "Typen %s und %s", "tipi %s e %s", "tipos %s y %s" }, 1 },
