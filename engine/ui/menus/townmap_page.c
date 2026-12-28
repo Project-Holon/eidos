@@ -103,6 +103,11 @@ static void read_map(UiTownMapPage *m, const u8 *w)
     add_mark(m, rdp(w, TM_MARKER), (const u8 *)rdp(w, TM_AT_TOWN), ROW_X, 0);
 }
 
+const char *townmap_region(void)
+{
+    return "";
+}
+
 void townmap_place_name(u32 zone, char *out, int max)
 {
     if (ZONEDATA_GetPlaceNameId != NULL) {
@@ -198,7 +203,7 @@ void townmap_page(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work)
     m.in.age = in->frame - opened;
     m.in.closing = UI_NEVER;
     m.pick = args == NULL || rd32(args, 0) != 1u;
-    ui_page_top(&m.top, m.pick ? ui_tr("FLY") : ui_tr("TOWN MAP"), "", clock, (int)sizeof clock);
+    ui_page_top(&m.top, m.pick ? ui_tr("FLY") : ui_tr("TOWN MAP"), townmap_region(), clock, (int)sizeof clock);
     snprintf(prompt, sizeof prompt, "%s", m.pick ? ui_game_line(2, BANK_MAP, 0) : "");
     m.prompt = prompt;
     read_map(&m, work);

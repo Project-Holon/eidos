@@ -18,6 +18,8 @@
 
 #define BANK_PLACES   109       /* a/0/0/2: the places' names                  */
 #define BANK_MAP      0x179     /* the map's own words                         */
+#define BANK_REGION   0x19B     /* line 0x15: "Unova"                          */
+#define TEXT_UNOVA    0x15u
 #define NAME_CHARS    32
 
 /* JOIN_AVENUE_GetParam (src/game/arm9/resonance_resort_data.h) */
@@ -51,6 +53,11 @@ static void *avenue_of(u32 zone, void **gd, void **save)
         return NULL;
     }
     return JOIN_AVENUE_SAVE_GetFromSave(*save);
+}
+
+const char *townmap_region(void)
+{
+    return ui_game_text(2, OWN_BANK(BANK_REGION), TEXT_UNOVA);
 }
 
 void townmap_place_name(u32 zone, char *out, int max)
