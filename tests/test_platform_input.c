@@ -239,6 +239,8 @@ static void test_quick_press(void)
     EidosPlatformConfig cfg;
     EidosPlatform *p = NULL;
 
+    /* a hidden window (EIDOS_WINDOW_HIDDEN) has no focus, and SDL drops a pad's presses without it */
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     memset(&cfg, 0, sizeof cfg);
     cfg.win_w = 512; cfg.win_h = 768;
     if (eidos_platform_init(&p, &cfg) != 0) {
