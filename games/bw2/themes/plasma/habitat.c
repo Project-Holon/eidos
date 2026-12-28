@@ -15,7 +15,6 @@
 #define OPEN_H 69.0f            /* the chosen row in Horos                 */
 #define REST_LEAST 40.0f
 #define FAR 150.0f
-#define BALL 4                  /* the item whose picture is the Poke Ball */
 #define SEASON_W 78.0f
 
 static const u32 k_way[UI_HAB_WAYS] = { 0x58B030u, 0x38B4E0u, 0x2460C8u };
@@ -40,7 +39,7 @@ static void ring(EidosUiCtx *c, float x, float y, float r, float w, u32 rgb)
 
 void hb_ball(EidosUiCtx *c, float x, float y)
 {
-    pl_goods_icon(c, ui_item_icon(BALL), x, y, 2);
+    pl_ball(c, x, y, 3);
 }
 
 void hb_pennant(EidosUiCtx *c, int leans, float x, float y, int way, float w, float h)

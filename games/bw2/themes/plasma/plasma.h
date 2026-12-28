@@ -97,6 +97,8 @@ void pl_entry_icon(EidosUiCtx *c, int kind, const UiImage *own, float x, float y
 
 /* A star, its points r from its middle. */
 void pl_star(EidosUiCtx *c, float x, float y, float r, u32 rgb);
+/* The Ball of a caught Pokemon, its middle at (x, y). */
+void pl_ball(EidosUiCtx *c, float x, float y, int thirds);
 /* A small triangle that points down (way 1) or up (-1), its middle at (x, y). */
 void pl_arrow(EidosUiCtx *c, float x, float y, float way, float r, u32 rgb);
 
@@ -344,6 +346,8 @@ void pl_pc(EidosUiCtx *c, int leans, UiPcPage *m);
 void pl_card(EidosUiCtx *c, int leans, UiCardPage *m);
 /* The Habitat List (habitat.c). */
 void pl_habitat(EidosUiCtx *c, int leans, UiHabitatPage *m);
+/* The Pokedex (dex.c); `shape`: the nickname question's answers. */
+void pl_dex(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiDexPage *m);
 
 /* ---- a part's key ---- */
 
