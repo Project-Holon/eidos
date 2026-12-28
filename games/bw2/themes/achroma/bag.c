@@ -207,11 +207,16 @@ static void draw_head(const Page *p)
     const float x = ac_folder(c, &p->s, &p->m->in, 47.0f, 41.0f, 48.0f, 0, AC_BLUE, q->icon, NULL) + 52.0f;
     char t[16];
     int thirds;
+    const int sold = p->m->price != UI_NO_VALUE && p->m->amount > 0, end = sold ? 4 : 3;
 
-    count_text(t, sizeof t, q);
-    thirds = ac_size_for(c, q->name, p->right - 12.0f - (float)ui_text_w(t, UI_FONT_LARGE) - x, 6);
+    if (sold) {
+        snprintf(t, sizeof t, "$%d", p->m->price / p->m->amount);
+    } else {
+        count_text(t, sizeof t, q);
+    }
+    thirds = ac_size_for(c, q->name, p->right - 12.0f - fx_text_w(c, t, UI_FONT_LARGE, end) - x, 6);
     ac_text(c, floorf(x), thirds == 6 ? 36.0f : 40.0f, q->name, AC_WHITE, p->light, UI_FONT_LARGE, thirds);
-    ac_text_right(c, p->right - 4.0f, 43.0f, t, AC_WHITE, p->light, 3);
+    ac_text_right(c, p->right - 4.0f, sold ? 40.0f : 43.0f, t, AC_WHITE, p->light, end);
 }
 
 /* The entries as folder cards, the last one (back) in blue. */
@@ -254,7 +259,7 @@ static void draw_yes_no(const Page *p, float my)
     }
 }
 
-/* A line of the sum under the number. */
+/* A line of the sum under the number: its name, what it was, what it will be. */
 static void sum_line(const Page *p, float y, const char *name, const char *before, const char *now, int large)
 {
     EidosUiCtx *c = p->c;
@@ -263,18 +268,21 @@ static void sum_line(const Page *p, float y, const char *name, const char *befor
     ac_ink_in(c, x, y - 10.0f, name, 0x505050u, 4);
     ac_ink_right(c, end, y - (large ? 14.0f : 10.0f), now, large ? 6 : 4);
     if (before != NULL) {
-        const float at = fminf(end - 66.0f, end - fx_text_w(c, now, UI_FONT_LARGE, 4) - 32.0f);
+        const int thirds = before[0] == '$' ? 3 : 4;
+        const float at = fminf(end - 66.0f, end - fx_text_w(c, now, UI_FONT_LARGE, 4) - (thirds == 3 ? 46.0f : 32.0f));
 
-        ac_arrow(c, at + 16.0f, y, 4.0f, 3, 0x505050u);
-        ac_ink_right(c, at, y - 10.0f, before, 4);
+        ac_arrow(c, at + (thirds == 3 ? 11.0f : 16.0f), y, 4.0f, 3, 0x505050u);
+        ac_ink_right(c, at, y - (thirds == 3 ? 7.0f : 10.0f), before, thirds);
     }
 }
 
-static void draw_amount(const Page *p)
+/* The number.  `still`: the question about it is asked, no arrows. */
+static void draw_amount(const Page *p, int still)
 {
     EidosUiCtx *c = p->c;
     UiBagPage *m = p->m;
-    const float my = 152.0f, a = ac_edge(&p->s, my) + 60.0f, z = p->right - 42.0f, mid = (a + z) / 2.0f;
+    const int sold = m->price != UI_NO_VALUE;
+    const float my = sold ? 149.0f : 152.0f, a = ac_edge(&p->s, my) + 60.0f, z = p->right - 42.0f, mid = (a + z) / 2.0f;
     AcCard k = { 0 };
     char t[24], u[24];
 
@@ -282,41 +290,45 @@ static void draw_amount(const Page *p)
     k.x1 = z;
     k.y = my - 23.0f;
     k.h = 46.0f;
-    k.paint = AC_CHOSEN;
+    k.paint = still ? AC_REST : AC_CHOSEN;
     k.light = p->light;
     ac_card(c, &k, &ac_paper);
     snprintf(t, sizeof t, "x %d", m->amount);
-    ac_text(c, floorf(mid - fx_text_w(c, t, UI_FONT_LARGE, 9) / 2.0f), my - 24.0f, t, AC_WHITE, 0, UI_FONT_LARGE, 9);
-    ac_arrow(c, a + 22.0f, my, 7.0f, 2, AC_WHITE);
-    ac_arrow(c, z - 22.0f, my, 7.0f, 3, AC_WHITE);
-    ac_arrow(c, mid, my - 28.0f, 5.0f, 0, 0x404040u);
-    ac_arrow(c, mid, my + 29.0f, 5.0f, 1, 0x404040u);
-    ac_ink(c, &ac_paper, a - 22.0f, my - 7.0f, "-10", UI_FONT_LARGE, 3);
-    ac_ink(c, &ac_paper, z + 14.0f, my - 7.0f, "+10", UI_FONT_LARGE, 3);
-    m->less.r.x = (int)a + 6;
-    m->more.r.x = (int)z - 40;
-    m->less.r.y = m->more.r.y = (int)my - 22;
-    m->less.r.w = m->more.r.w = 34;
-    m->less.r.h = m->more.r.h = 44;
+    ac_text(c, floorf(mid - fx_text_w(c, t, UI_FONT_LARGE, 9) / 2.0f), my - 24.0f, t, AC_WHITE, still && p->light, UI_FONT_LARGE, 9);
+    if (!still) {
+        ac_arrow(c, a + 22.0f, my, 7.0f, 2, AC_WHITE);
+        ac_arrow(c, z - 22.0f, my, 7.0f, 3, AC_WHITE);
+        ac_arrow(c, mid, my - 28.0f, 5.0f, 0, 0x404040u);
+        ac_arrow(c, mid, my + 29.0f, 5.0f, 1, 0x404040u);
+        ac_ink(c, &ac_paper, a - 22.0f, my - 7.0f, "-10", UI_FONT_LARGE, 3);
+        ac_ink(c, &ac_paper, z + 14.0f, my - 7.0f, "+10", UI_FONT_LARGE, 3);
+        m->less.r.x = (int)a + 6;
+        m->more.r.x = (int)z - 40;
+        m->less.r.y = m->more.r.y = (int)my - 22;
+        m->less.r.w = m->more.r.w = 34;
+        m->less.r.h = m->more.r.h = 44;
+    }
     if (m->shown.count != UI_NO_VALUE) {
+        const float y = sold ? 203.0f : 226.0f;
+
         snprintf(t, sizeof t, "%d", m->shown.count);
         snprintf(u, sizeof u, "%d", m->shown.count - m->amount);
-        ac_shade(c, &p->s, &m->in, 211.0f, 241.0f);
-        sum_line(p, 226.0f, ui_tr("In Bag"), t, u, 0);
+        ac_shade(c, &p->s, &m->in, y - 15.0f, y + 15.0f);
+        sum_line(p, y, ui_tr("In Bag"), sold ? NULL : t, sold ? t : u, 0);
     }
-    if (m->price != UI_NO_VALUE) {
+    if (sold) {
         snprintf(t, sizeof t, "$%d", m->price);
-        sum_line(p, 260.0f, ui_tr("Total"), NULL, t, 1);
+        sum_line(p, 237.0f, ui_tr("Total"), NULL, t, 1);
         snprintf(t, sizeof t, "$%d", m->money);
         snprintf(u, sizeof u, "$%d", m->money + m->price);
-        ac_shade(c, &p->s, &m->in, 279.0f, 309.0f);
-        sum_line(p, 294.0f, ui_tr("Money"), t, u, 0);
+        ac_shade(c, &p->s, &m->in, 256.0f, 286.0f);
+        sum_line(p, 271.0f, ui_tr("Money"), t, u, 0);
     }
 }
 
 static void draw_said(const Page *p, float y)
 {
-    const AcPara words = { &p->s, 16.0f, y, p->right - 6.0f, 21.0f, 3, 4, 1, 0, 0 };
+    const AcPara words = { &p->s, 16.0f, y, p->right - 6.0f, p->m->price != UI_NO_VALUE ? 20.0f : 21.0f, 3, 4, 1, 0, 0 };
 
     ac_para(p->c, &words, p->m->said);
 }
@@ -340,13 +352,19 @@ static void draw_step(const Page *p)
     case UI_BAG_AMOUNT:
         draw_head(p);
         draw_said(p, 84.0f);
-        draw_amount(p);
+        draw_amount(p, 0);
+        if (m->ask.n > 0) {
+            draw_yes_no(p, ac_foot_row(&m->in, 317.0f));
+        }
         break;
     case UI_BAG_ASK:
         draw_head(p);
         draw_said(p, 84.0f);
         if (m->ask.n > 2) {
             draw_entries(p, 160.0f);
+        } else if (m->ask.n > 0 && m->price != UI_NO_VALUE && m->amount > 0) {
+            draw_amount(p, 1);
+            draw_yes_no(p, ac_foot_row(&m->in, 317.0f));
         } else if (m->ask.n > 0) {
             draw_yes_no(p, 170.0f);
         }
