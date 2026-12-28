@@ -917,6 +917,7 @@ static const struct {
     { "rally", sample_rally },
     { "badges", sample_badges },
     { "card", sample_card },
+    { "habitat", sample_habitat },
     { "note", sample_note },
     { "begin", sample_begin },
     { "first", sample_first },

@@ -462,11 +462,24 @@ static int filter_open(const UiPcPage *m)
 static void draw_nav(const PcPage *p, float x)
 {
     UiPcPage *m = p->m;
-    const char *const name = m->boxes[m->open == UI_PC_BOXLIST ? ui_clamp(m->box_cur, 0, m->n_box - 1) : m->box].name;
-    const int thirds = pl_text_fit(p->c, name, NAV_W - 34.0f, 4);
+    int page, pages = 0;
+    char count[16];
+    const char *name = m->boxes[m->open == UI_PC_BOXLIST ? ui_clamp(m->box_cur, 0, m->n_box - 1) : m->box].name;
+    int thirds;
+
+    if (m->open == UI_PC_WALLPAPERS) {      /* the arrows turn its pages */
+        pc_wall_page(p, &page, &pages);
+        snprintf(count, sizeof count, "%d/%d", page + 1, pages);
+        name = pages > 1 ? count : name;
+    }
+    thirds = pl_text_fit(p->c, name, NAV_W - 34.0f, 4);
 
     side_arrow(p, x + 9.75f, -1.0f);
     side_arrow(p, x + NAV_W - 9.75f, 1.0f);
+    if (pages > 1) {
+        m->row_back = bar_spot(p, x, NAV_W / 2.0f);
+        m->row_on = bar_spot(p, x + NAV_W / 2.0f, NAV_W / 2.0f);
+    }
     pl_text(p->c, x + (NAV_W - fx_text_w(p->c, name, UI_FONT_LARGE, thirds)) / 2.0f, BAR_H / 2.0f, name, p->s->ink, pl_row_shadow(p->s, 0), thirds);
     if (m->open == UI_PC_LOOK) {
         m->prev = bar_spot(p, x, 24.0f);
@@ -476,6 +489,29 @@ static void draw_nav(const PcPage *p, float x)
             bar_frame(p, m->at == UI_PC_AT_NAME ? x + 22.0f : m->at == UI_PC_AT_PREV ? x - 1.0f : x + NAV_W - 24.0f,
                       m->at == UI_PC_AT_NAME ? NAV_W - 44.0f : 25.0f);
         }
+    }
+}
+
+/* What the box's own buttons do: words beside its name. */
+static void draw_acts(const PcPage *p, float x, float right)
+{
+    UiPcPage *m = p->m;
+    const int cur = m->open == UI_PC_LOOK && m->at_lit ? m->at - UI_PC_AT_ACT : -1;
+    const char *word[UI_PC_ACTS];
+    char large[UI_PC_ACTS][40];
+    UiSpot spot[UI_PC_ACTS];
+    int i;
+
+    for (i = 0; i < m->n_act && i < UI_PC_ACTS; i++) {
+        pl_upper(large[i], sizeof large[i], m->act[i].label);
+        word[i] = large[i];
+    }
+    if (i == 0) {
+        return;
+    }
+    pl_bar_words(p->c, p->s, p->line.leans, x, right, word, i, cur, PC_RED, spot);
+    while (m->open == UI_PC_LOOK && i-- > 0) {
+        m->act[i].spot = spot[i];
     }
 }
 
@@ -500,16 +536,16 @@ static void draw_bar_end(const PcPage *p)
             m->tool[i].spot = spot[i];
         }
     }
-    if (m->filter.on || filter_open(m)) {
+    if (m->filter.here || m->filter.on || filter_open(m)) {
         const int lit = filter_open(m);
 
         if (lit) {
             pl_shade(p->c, (const FxPoint[4]){ { end - FUNNEL_W, 0 }, { p->w, 0 }, { p->w, BAR_H }, { end - FUNNEL_W, BAR_H } }, 4, p->s->on_top, p->s->on_low);
             pl_box(p->c, end - FUNNEL_W, BAR_H - 2.7f, p->w, BAR_H, PC_RED, 255);
-        } else {
+        } else if (m->filter.on) {
             pl_box(p->c, end - FUNNEL_W, 0.0f, p->w, BAR_H, PC_BLUE, 255);
         }
-        funnel(p, end - FUNNEL_W / 2.0f, BAR_H / 2.0f, lit ? pl_row_ink(p->s, 1) : 0xFFFFFFu);
+        funnel(p, end - FUNNEL_W / 2.0f, BAR_H / 2.0f, lit ? pl_row_ink(p->s, 1) : m->filter.on ? 0xFFFFFFu : p->s->ink);
         m->filter.sign.spot = bar_spot(p, end - FUNNEL_W, FUNNEL_W + (float)m->in.safe_r);
     }
 }
@@ -540,15 +576,15 @@ static void draw_lane(const PcPage *p)
         m->tool[i].spot = plate(p, y, lit, lit ? k_mode[i] : p->s->dim, &x);
         pc_words(p, x + 13.5f, y + 11.25f, m->tool[i].label, lit, 3);
     }
-    if (m->filter.on || filter_open(m)) {
+    if (m->filter.here || m->filter.on || filter_open(m)) {
         const float y = p->foot - 166.0f;
         const int lit = filter_open(m);
 
         m->filter.sign.spot = plate(p, y, lit, lit ? PC_RED : PC_BLUE, &x);
-        if (!lit) {
+        if (!lit && m->filter.on) {
             pl_band(p->c, &p->line, x, p->w + 105.0f, y, y + 22.5f, PC_BLUE, 255);
         }
-        funnel(p, x + 19.5f + pl_off(&p->line, y + 11.25f), y + 11.25f, lit ? pl_row_ink(p->s, 1) : 0xFFFFFFu);
+        funnel(p, x + 19.5f + pl_off(&p->line, y + 11.25f), y + 11.25f, lit ? pl_row_ink(p->s, 1) : m->filter.on ? 0xFFFFFFu : p->s->ink);
     }
     if (m->open != UI_PC_WALLPAPERS && m->open != UI_PC_CHOICE) {
         pl_text(p->c, x0 + 6.75f, low, ui_tr("PARTY"), p->s->dim, pl_row_shadow(p->s, 0), 3);
@@ -559,14 +595,15 @@ static void draw_lane(const PcPage *p)
 static void draw_bar(const PcPage *p)
 {
     const UiPcPage *m = p->m;
-
     char title[48];
-    float head;
+    float head, x;
 
     pl_upper(title, sizeof title, ui_tr("Boxes"));
     pl_top_bar(p->c, p->s, &m->in);
     head = pl_page_head(p->c, &m->in, UI_ENTRY_POKEMON, title);
-    draw_nav(p, fmaxf(head, p->line.leans ? p->x0 + pl_off(&p->line, BAR_H / 2.0f) + 3.0f : (float)m->in.safe_l + 91.5f));
+    x = fmaxf(head, p->line.leans ? p->x0 + pl_off(&p->line, BAR_H / 2.0f) + 3.0f : (float)m->in.safe_l + 91.5f);
+    draw_nav(p, x);
+    draw_acts(p, x + NAV_W + 8.0f, p->line.leans ? p->w - (float)m->in.safe_r - 6.0f : p->xr + pl_off(&p->line, PL_TOP) - 6.0f);
     if (!p->line.leans) {
         draw_bar_end(p);
     }
@@ -612,6 +649,9 @@ static void clear_spots(UiPcPage *m)
     for (i = 0; i < UI_PC_BUTTONS; i++) {
         m->button[i].spot = k_nowhere;
     }
+    for (i = 0; i < UI_PC_ACTS; i++) {
+        m->act[i].spot = k_nowhere;
+    }
     for (i = 0; i < UI_PC_MARKS; i++) {
         m->mark[i].spot = k_nowhere;
     }
@@ -622,7 +662,7 @@ static void clear_spots(UiPcPage *m)
         m->choice.row[i].spot = k_nowhere;
     }
     m->tool[0].spot = m->tool[1].spot = m->tool[2].spot = m->filter.sign.spot = m->filter.turn.spot = m->filter.reset.spot = k_nowhere;
-    m->prev = m->next = m->name = m->grid = m->panel = m->close.spot = m->choice.back = m->choice.on = k_nowhere;
+    m->prev = m->next = m->name = m->grid = m->panel = m->close.spot = m->choice.back = m->choice.on = m->row_back = m->row_on = k_nowhere;
     m->rows_seen = m->across_rows = m->across_boxes = m->choice.seen = m->choice.across = m->choice.paged = 0;
 }
 
