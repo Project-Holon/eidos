@@ -832,6 +832,20 @@ No stat changes	Progresse de façon équilibrée.	Alle Werte steigen gleich.	Cre
 %d match in all Boxes	%d dans toutes les boîtes	%d in allen Boxen	%d in tutti i box	%d en todas las cajas
 Pokémon whose name starts with %s	Pokémon commençant par %s	Pokémon mit dem Anfangsbuchstaben %s	Pokémon che iniziano con %s	Pokémon que empiezan por %s
 Abilities whose name starts with %s	Capacités spéciales commençant par %s	Fähigkeiten mit dem Anfangsbuchstaben %s	Abilità che iniziano con %s	Habilidades que empiezan por %s
+CUSTOMIZATION	PARAMÈTRES	UMGESTALTEN	PERSONALIZZAZIONE	PERSONALIZAR
+SURVEY RADAR	RADAR ENQUÊTE	UMFRAGERADAR	RADAR SONDAGGI	RADAR DE SONDEOS
+TAG LOG	LISTING CONTACT	PASSIERLOGBUCH	LOG CONTATTI	REGISTRO DE ENCUENTROS
+Not available	Indisponible	Nicht verfügbar	Non disponibile	No disponible
+Color	Couleur	Farbe	Colore	Color
+Shape	Forme	Form	Forma	Forma
+One %s frame must stay.	Un cercle %s doit rester.	Ein Ring für %s muss bleiben.	Deve restare una cornice %s.	Debe quedar una celda %s.
+PEN	STYLO	STIFT	PENNA	LÁPIZ
+ERASER	GOMME	RADIERER	GOMMA	GOMA
+ZOOM	ZOOM	ZOOM	ZOOM	ZOOM
+ANIMATE	ANIMER	ANIMIEREN	ANIMA	ANIMAR
+CLEAR	EFFACER	LÖSCHEN	CANCELLA	BORRAR
+Zoom	Zoom	Zoom	Zoom	Zoom
+No Ribbons yet.	Pas encore de ruban.	Noch keine Bänder.	Ancora nessun fiocco.	Aún sin cintas.
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is
@@ -1666,24 +1680,10 @@ It is dark	Il fait sombre	Es ist dunkel	È buio	Está oscuro
 Filter on	Filtre actif	Filter an	Filtro attivo	Filtro activado
 Filter off	Filtre inactif	Filter aus	Filtro disattivato	Filtro desactivado
 not in the filter	pas dans le filtre	nicht im Filter	non nel filtro	fuera del filtro
-CUSTOMIZATION	PARAMÈTRES	UMGESTALTEN	PERSONALIZZAZIONE	PERSONALIZAR
-SURVEY RADAR	RADAR ENQUÊTE	UMFRAGERADAR	RADAR SONDAGGI	RADAR DE SONDEOS
-TAG LOG	LISTING CONTACT	PASSIERLOGBUCH	LOG CONTATTI	REGISTRO DE ENCUENTROS
-Not available	Indisponible	Nicht verfügbar	Non disponibile	No disponible
-Color	Couleur	Farbe	Colore	Color
-Shape	Forme	Form	Forma	Forma
 You can customize them to your liking.	Personnalise-le comme tu veux.	Gestalte ihn ganz nach Wunsch.	Personalizzalo come preferisci.	Crea un diseño que te guste.
-One %s frame must stay.	Un cercle %s doit rester.	Ein Ring für %s muss bleiben.	Deve restare una cornice %s.	Debe quedar una celda %s.
 One dark frame must stay.	Un cercle éteint doit rester.	Ein dunkler Ring muss bleiben.	Deve restare una cornice spenta.	Debe quedar una celda apagada.
 plain	sans couleur	farblos	senza colore	sin color
-PEN	STYLO	STIFT	PENNA	LÁPIZ
-ERASER	GOMME	RADIERER	GOMMA	GOMA
-ZOOM	ZOOM	ZOOM	ZOOM	ZOOM
-ANIMATE	ANIMER	ANIMIEREN	ANIMA	ANIMAR
-CLEAR	EFFACER	LÖSCHEN	CANCELLA	BORRAR
 Draw	Tracer	Zeichnen	Traccia	Trazar
 Tool	Outil	Werkzeug	Strumento	Útil
-Zoom	Zoom	Zoom	Zoom	Zoom
 Animate	Animer	Animieren	Anima	Animar
 Sign	Signer	Unterschreiben	Firma	Firmar
-No Ribbons yet.	Pas encore de ruban.	Noch keine Bänder.	Ancora nessun fiocco.	Aún sin cintas.
