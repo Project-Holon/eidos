@@ -228,6 +228,7 @@ typedef struct UiSavePage {
     int done;                   /* how far the bar is, 0 to 1000               */
     UiPageHints hints;
     UiSpot panel;               /* out: a click beside it (and beside the bars) is "back" while it asks */
+    const char *player;         /* the player's name                           */
 } UiSavePage;
 
 /* ---- options ---- */
