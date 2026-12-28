@@ -104,7 +104,7 @@ static void pl_move(const u8 *s, int i, int new_id, PlMove *m)
         m->type = kit_type((int)WAZA_TOOL_GetParam((u32)new_id, 0));
         m->category = (int)WAZA_TOOL_GetParam((u32)new_id, 2);
         m->power = (int)WAZA_TOOL_GetParam((u32)new_id, 3);
-        m->accuracy = (int)WAZA_TOOL_GetParam((u32)new_id, 4);
+        m->accuracy = ui_move_accuracy((u32)new_id);
         m->pp = m->maxpp = (int)WAZA_TOOL_GetParam((u32)new_id, 5);
     }
 }

@@ -1721,27 +1721,22 @@ static int slot_game_point(int pos, uintptr_t w, float q[3])
  * A rotation battle's rotate buttons, one-screen layout (#75): the player's
  * three Pokemon turn to the order the move screen shows, with the game's own
  * turn (BTLV_MCSS_StartRotation, side 0), one step at a time, instead of the
- * game's camera swing (stubs/ov/patch_ov094_btlv_input.c).  The move
- * screen's count (BtlvInput +0x68 bits 19-20: 0 the battle's order, 1 Rotate
- * right's in front, 2 Rotate left's) is followed while the move screen is up
- * or closed (a move chosen: the turn plays it); on any other screen (back to
- * the commands, the Bag) they turn back.  The turn the battle then plays is
+ * game's camera swing (stubs/ov/patch_ov094_btlv_input.c).  Which way:
+ * sdk/ui_text.c, bw_rotation_preview_step, from the move screen's count
+ * (BtlvInput +0x68 bits 19-20: 0 the battle's order, 1 Rotate right's in
+ * front, 2 Rotate left's).  The turn the battle then plays is
  * the one shown (sdk/ui_text.c bw_rotation_preview_take, patch_ov094_btlv_effect.c):
  * not played again.  Run each frame from the sprites' draw.
  */
 extern void ov094_BTLV_MCSS_StartRotation(void *w, int side, int dir, int playSound) __attribute__((weak));
 extern int bw_rotation_preview_on(void);
-extern int bw_rotation_preview_shown(void);
-extern int bw_rotation_preview_taken(void);
-extern void bw_rotation_preview_set(int shown, int taken);
-extern int bw_rotation_preview_dir(int step);
+extern int bw_rotation_preview_step(uintptr_t battle, int count, int screen, int turning);
 
 static void rotation_preview_step(void)
 {
-    static uintptr_t battle_mcss;
     uint32_t *slot = (uint32_t *)bw_ds_try_ptr(DS_GBTLVEFF);
     uintptr_t eff = slot != NULL ? *slot : 0, mw, main, core, aux, in;
-    int shown, count, screen, target, step;
+    int dir;
 
     if (!gptr_ok(eff) || rd32(eff, EFF_MODE) != 3u || ov094_BTLV_MCSS_StartRotation == NULL || !bw_rotation_preview_on()) {
         return;
@@ -1754,26 +1749,10 @@ static void rotation_preview_step(void)
     if (!gptr_ok(mw) || !gptr_ok(in)) {
         return;
     }
-    if (mw != battle_mcss) {
-        battle_mcss = mw;                                   /* another battle */
-        bw_rotation_preview_set(0, 0);
+    dir = bw_rotation_preview_step(mw, (int)((rd32(in, 0x68) >> 19) & 3u), (int)rd32(in, 0x58), (rd32(mw, 0x510u) & 4u) != 0);
+    if (dir >= 0) {
+        ov094_BTLV_MCSS_StartRotation((void *)mw, 0, dir, 1);
     }
-    count = (int)((rd32(in, 0x68) >> 19) & 3u);
-    screen = (int)rd32(in, 0x58);
-    if (bw_rotation_preview_taken()) {
-        if (count == 0) {
-            bw_rotation_preview_set(bw_rotation_preview_shown(), 0);
-        }
-        return;
-    }
-    shown = bw_rotation_preview_shown();
-    target = (screen == 5 || screen == 0) && count <= 2 ? count : 0;
-    if (target == shown || (rd32(mw, 0x510u) & 4u) != 0) {
-        return;                                             /* there, or a turn under way */
-    }
-    step = (target - shown + 3) % 3;                        /* 1: Rotate right's way, 2: Rotate left's */
-    ov094_BTLV_MCSS_StartRotation((void *)mw, 0, bw_rotation_preview_dir(step), 1);
-    bw_rotation_preview_set((shown + step) % 3, 0);
 }
 
 /* A rotation's turn under way (BtlvMcssWork.flags.rotating, +0x510 bit 2):

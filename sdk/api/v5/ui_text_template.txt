@@ -490,6 +490,7 @@ You. =
 Host this game. = 
 Host a new game. = 
 You name it first. = 
+Back to %s = 
 Back to the title screen. = 
   Clear saved data = 
 Revert changes = 

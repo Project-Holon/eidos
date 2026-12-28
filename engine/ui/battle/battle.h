@@ -51,6 +51,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../game_state.h"
 #include "../game_mem.h"
 #include "../game_text.h"
 #include "../ui.h"

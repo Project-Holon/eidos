@@ -34,7 +34,10 @@ patch_ov068_option_menu.c	~	    { "BATTLE BACKDROP", "Overworld map or original\
 patch_ov094_btlv_ballbar.c	BTLV_EFFECT_CreatePartyBallBar	+4:241F=247E +8:0124=00A4 +1A:3C48=3C50	BtlvEff.heap is at 0x1F8; partyBallBar stays at 0x1A8
 patch_ov094_btlv_ballbar.c	~	gBtlvEff + 0x1F0 => gBtlvEff + 0x1F8	the same
 patch_ov094_btlv_effect.c
-patch_ov094_btlv_effect.c	BTLV_EFFECT_StartPokeSpriteTransitionTask	-	the rotate buttons' own turn (sdk/battle_view.c) is not here yet
+patch_ov094_btlv_effect.c	BTLV_EFFECT_StartPokeSpriteTransitionTask	+12:201F=207E +14:0100=0080 +4E:217B=217D pool:0x538=0x602	BtlvEff's mask is at 0x1F4, its heap at 0x1F8
+patch_ov094_btlv_effect.c	~	gBtlvEff + 0x1EC => gBtlvEff + 0x1F4	the same
+patch_ov094_btlv_effect.c	~	gBtlvEff + 0x1F0 => gBtlvEff + 0x1F8	the same
+patch_ov094_btlv_effect.c	~	gBtlvEffectFileName, 0x538 => gBtlvEffectFileName, 0x602	the line the allocation names
 #
 # the registration after a catch: its fade under the one-screen card
 patch_ov207_zukan_toroku_graphic.c

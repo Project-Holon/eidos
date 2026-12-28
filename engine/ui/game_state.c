@@ -17,6 +17,8 @@ extern void *bw_dsref_g_ProcSys __attribute__((weak));
 
 extern u32  UI_GetInputMode(void) __attribute__((weak));
 extern void UI_SetInputMode(u32 mode) __attribute__((weak));
+extern u32  WAZA_TOOL_GetParam(u32 move, u32 param) __attribute__((weak));
+extern u32  WAZA_TOOL_IsAlwaysHit(u16 move) __attribute__((weak));
 
 void *ui_game_system(void)
 {
@@ -75,4 +77,12 @@ void ui_game_key(u32 key)
         UI_SetInputMode(0);
     }
     eidos_ui_press(key, 2);
+}
+
+int ui_move_accuracy(u32 move)
+{
+    if (move == 0 || WAZA_TOOL_GetParam == NULL || (WAZA_TOOL_IsAlwaysHit != NULL && WAZA_TOOL_IsAlwaysHit((u16)move))) {
+        return 0;
+    }
+    return (int)WAZA_TOOL_GetParam(move, 4);
 }

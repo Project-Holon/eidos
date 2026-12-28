@@ -34,8 +34,8 @@ static const int d_y[4] = { 108, 60, 108, 60 };
 static const int t_x[6] = { 48, 208, 128, 128, 208, 48 };
 static const int t_y[6] = { 108, 60, 108, 60, 108, 60 };
 
-/* The view positions a row of the choice stands for, and which can be chosen; returns how many. */
-static int target_rows(const Bt *b, int vp_list[6], int legal[6])
+/* The view positions a row of the choice stands for, and which can be chosen; returns how many.  `together`: one choice for all of them. */
+static int target_rows(const Bt *b, int vp_list[6], int legal[6], int *together)
 {
     const u8 *targets;
     int count, group, rows = 0, vp, i;
@@ -59,6 +59,9 @@ static int target_rows(const Bt *b, int vp_list[6], int legal[6])
      * several at once (Earthquake, Surf) lists them as the alternate set,
      * one choice for all of them */
     group = count == 0 && targets[1] != 0;
+    if (together != NULL) {
+        *together = group;
+    }
     for (i = 0; i < rows; i++) {
         int slot = bt_view_slot(b, vp_list[i]), j, n = group ? targets[1] : count;
 
@@ -131,24 +134,26 @@ static UiBattleMon *page_mon(UiBattle *m, const Bt *b, int vp)
  */
 static void target_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b)
 {
-    static int sel_vp = -1, lit_vp;
+    static int sel_vp = -1, lit_vp, follow;
     UiBattle *m = bt_page_begin(c, in, b, UI_BTL_TARGET);
     const UiBattle *was = bt_page_was();
     const int touch = eidos_ui_is_touch();
-    int vp_list[6], legal[6], rows, i, ci = -1, to, pick = -1, known = 1, px, py, pressed, released, hov = -1;
+    int vp_list[6], legal[6], rows, together, i, ci = -1, to, pick = -1, known = 1, px, py, pressed, released, hov = -1;
     EidosUiRect at[6];
     char prompt[96];
 
     keys_live(b);
-    rows = target_rows(b, vp_list, legal);
+    rows = target_rows(b, vp_list, legal, &together);
     for (i = 0; i < rows; i++) {
         const UiBattleMon *w = page_mon(m, b, vp_list[i]);
 
         at[i] = w != NULL ? w->at : (EidosUiRect){ 0, 0, 0, 0 };
         known = legal[i] && at[i].w <= 0 ? 0 : known;
     }
-    if (m->in.age == 0) {
-        sel_vp = bt_input_cursor(b) + 2;        /* the game's pick, a foe first */
+    follow = m->in.age == 0 ? 1 : follow;
+    if (follow) {
+        /* the game's pick, which it makes while the screen opens, until the player moves; a foe first */
+        sel_vp = bt_input_cursor(b) + 2;
         for (i = 0; (sel_vp & 1) == 0 && i < rows; i++) {
             sel_vp = legal[i] && (vp_list[i] & 1) != 0 ? -1 : sel_vp;
         }
@@ -186,7 +191,9 @@ static void target_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     }
     if (hov >= 0 && !eidos_ui_keys_lit()) {
         ci = hov;
+        follow = 0;
     }
+    follow = follow && to < 0 && pick < 0 && !pressed;
     sel_vp = ci >= 0 ? vp_list[ci] : -1;
     g_lit_vp = sel_vp;
     g_lit_frame = bw_input_frame_number();
@@ -200,7 +207,7 @@ static void target_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         UiBattleMon *w = page_mon(m, b, vp_list[i]);
 
         if (w != NULL && legal[i]) {
-            w->aimed = i == ci ? 2 : 1;
+            w->aimed = i == ci || together ? 2 : 1;     /* (a move that hits several is on all of them) */
         }
         if (!known) {
             MonView v;
@@ -227,9 +234,11 @@ static void target_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     target_prompt(b, prompt, sizeof prompt);
     m->say.letters = NULL;
     m->say.words = bt_page_keep(prompt);
-    bt_page_hint(m, "A", "Choose");
+    bt_page_hint(m, "A", together ? "Use" : "Choose");
     bt_page_hint(m, "B", "Back");
-    bt_page_hint(m, "Arrows", "Move");
+    if (!together) {
+        bt_page_hint(m, "Arrows", "Move");
+    }
     bt_page_draw(c, view, m, ui_theme_pages()->battle);
 }
 
@@ -264,7 +273,7 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     keys_live(&b);
     cur = bt_input_cursor(&b);
-    rows = target_rows(&b, vp_list, legal);
+    rows = target_rows(&b, vp_list, legal, NULL);
     /* Every legal target drawn this frame: corners on the Pokemon
      * themselves stand for the list, the arrows go by where they stand and
      * a click on one picks it.  Drawn first, under the interface. */
@@ -286,13 +295,14 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (corner) {
             /* the target lit is the interface's own while the screen is up;
              * it starts on the game's choice, or on the first foe */
-            static int sel_vp = -1;
+            static int sel_vp = -1, follow;
             static u32 seen;
             int ci = -1, hov = -1, to, pick = -1, dx, dy;
             u32 k = eidos_ui_keys_pressed();
 
-            if (in->frame - seen > 30u) {
-                /* a new choice: the game's pick, a foe first */
+            follow = in->frame - seen > 30u ? 1 : follow;
+            if (follow) {
+                /* a new choice: the game's pick, which it makes while the screen opens, a foe first */
                 sel_vp = cur + 2;
                 for (i = 0; (sel_vp & 1) == 0 && i < rows; i++) {
                     if (legal[i] && (vp_list[i] & 1) != 0) {
@@ -319,6 +329,7 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 eidos_ui_sound(0x552);     /* BTLV_INPUT_PlayCursorSe */
                 sel_vp = vp_list[to];
                 ci = to;
+                follow = 0;
             }
             if (k & BW_KEY_A) {
                 pick = ci;
@@ -366,11 +377,13 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 if (hov >= 0 && !eidos_ui_keys_lit() && hov != ci) {
                     sel_vp = vp_list[hov];
                     ci = hov;
+                    follow = 0;
                 }
                 if (clicked >= 0 && touch && lit_vp != vp_list[clicked]) {
                     eidos_ui_sound(0x552);     /* BTLV_INPUT_PlayCursorSe */
                     sel_vp = vp_list[clicked];
                     ci = clicked;
+                    follow = 0;
                 } else if (clicked >= 0) {
                     pick = clicked;
                 }

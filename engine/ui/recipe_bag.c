@@ -1268,7 +1268,7 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             if (mv != 0 && WAZA_TOOL_GetParam != NULL) {
                 /* the move's type, power, accuracy and PP, as the game's
                  * bag shows them under its name */
-                int pw = (int)WAZA_TOOL_GetParam((u32)mv, 3), ac = (int)WAZA_TOOL_GetParam((u32)mv, 4);
+                int pw = (int)WAZA_TOOL_GetParam((u32)mv, 3), ac = ui_move_accuracy((u32)mv);
                 char line[48], p1[8] = "---", a1[8] = "---";
 
                 ui_type_tag(c, det_x + 8, ty0 + 18, 46, (int)WAZA_TOOL_GetParam((u32)mv, 0));
