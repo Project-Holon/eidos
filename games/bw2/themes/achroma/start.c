@@ -13,6 +13,7 @@
 
 #define PAD   13.0f             /* from an end to the letters */
 #define CUT_W 3.0f              /* the line between the two */
+#define WIDE  112.0f            /* words longer than this take the smaller letters */
 
 typedef struct Start {
     EidosUiCtx *c;
@@ -59,7 +60,8 @@ static void in_two(const char *words, char first[64], const char **last)
 void ac_title_start(EidosUiCtx *c, const UiTitleStart *m)
 {
     const int white2 = m->in.look == AC_LOOK_WHITE2;
-    const float go = m->leave * m->leave, up = 9.0f;
+    const int thirds = fx_text_w(c, m->words, UI_FONT_LARGE, 4) > WIDE ? 3 : 4;
+    const float go = m->leave * m->leave, up = thirds == 4 ? 9.0f : 7.0f;
     const Start s = { c, m->y + m->h / 2.0f, m->h / 2.0f - 1.5f };
     const u32 line = white2 ? 0xE82020u : AC_ORANGE;
     const char *word[2];
@@ -70,7 +72,7 @@ void ac_title_start(EidosUiCtx *c, const UiTitleStart *m)
     in_two(m->words, first, &word[1]);
     word[0] = first;
     for (k = 0; k < 2; k++) {
-        w[k] = word[k][0] != '\0' ? fx_text_w(c, word[k], UI_FONT_LARGE, 4) + 2.0f * PAD : 0.0f;
+        w[k] = word[k][0] != '\0' ? fx_text_w(c, word[k], UI_FONT_LARGE, thirds) + 2.0f * PAD : 0.0f;
     }
     x = floorf(((float)m->in.w - w[0] - w[1]) / 2.0f);
     cut = x + w[0];
@@ -88,9 +90,9 @@ void ac_title_start(EidosUiCtx *c, const UiTitleStart *m)
             side(&s, x1 - CUT_W / 2.0f, x1 + CUT_W / 2.0f, 0.0f, m->lit ? AC_WHITE : line, m->lit ? AC_WHITE : line, 255);
         }
         if (paper && !lit) {
-            ac_ink(c, &ac_paper, x0 + PAD, s.mid - up, word[k], UI_FONT_LARGE, 4);
+            ac_ink(c, &ac_paper, x0 + PAD, s.mid - up, word[k], UI_FONT_LARGE, thirds);
         } else {
-            fx_text(c, x0 + PAD, s.mid - up, word[k], AC_WHITE, AC_BLACK, UI_FONT_LARGE, 4);
+            fx_text(c, x0 + PAD, s.mid - up, word[k], AC_WHITE, AC_BLACK, UI_FONT_LARGE, thirds);
         }
     }
 }
