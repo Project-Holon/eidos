@@ -183,7 +183,7 @@ static void page_answers(const Shop *s, UiShopPage *m, const EidosUiFrame *in)
     m->ask.press_age = UI_NEVER;
 }
 
-static void page_hints(UiShopPage *m)
+static void page_hints(const Shop *s, UiShopPage *m)
 {
     UiPageHint *h = m->hints.hint;
     int n = 0;
@@ -194,6 +194,11 @@ static void page_hints(UiShopPage *m)
         HINT("A", "OK");
         HINT("B", "Back");
         HINT("Arrows", "Amount");
+        break;
+    case UI_SHOP_LIST:
+        HINT("A", s->moves ? "Choose" : "Buy");
+        HINT("B", "Leave");
+        HINT(ui_page_list_arrows(), "Move");
         break;
     case UI_SHOP_SAY:
         HINT("A", "Next");
@@ -340,7 +345,7 @@ void shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s, EidosUiView
     m->said = said;
     m->more = s->state == S_MESSAGE;
     page_answers(s, m, in);
-    page_hints(m);
+    page_hints(s, m);
     m->room_end = m->room_foot = 0;
     m->room_ends = shop_room_ends();
     ui_theme_pages()->shop(c, m);
