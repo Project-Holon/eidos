@@ -11,8 +11,8 @@ engine/ui/recipe_input.c	rd16(grid, 0	=	a page of keys: width
 engine/ui/recipe_input.c	rd16(grid, 4 + (u32)(y * gw + x) * 2	=	a page of keys: cells
 engine/ui/recipe_input.c	rd16(g, 0	=	a page of keys: width
 engine/ui/recipe_input.c	rd16(g, 2	=	a page of keys: height
-engine/ui/recipe_input.c	rd16(s.grid, 0	=	a page of keys: width
-engine/ui/recipe_input.c	rd16(s.grid, 2	=	a page of keys: height
+engine/ui/recipe_input.c	rd16(s->grid, 0	=	a page of keys: width
+engine/ui/recipe_input.c	rd16(s->grid, 2	=	a page of keys: height
 engine/ui/recipe_input.c	rd32(w, CW_SCREEN	=	CtvtWork.screen
 engine/ui/recipe_input.c	rdp_ds(w, CW_CALL	=	CtvtWork.call
 engine/ui/recipe_input.c	call + 0x1E4	=	CtvtCall.entries
@@ -24,3 +24,5 @@ engine/ui/recipe_input.c	rd32(e, 0x0C	=	CtvtCallEntry.available
 engine/ui/recipe_input.c	rdp_ds(entry, 0x14	=	CtvtCallEntry.peer
 engine/ui/recipe_input.c	peer + 0x1A	=	the call packet: name
 engine/ui/recipe_input.c	rdp_ds(work, 0x30	rdp_ds(work, 0x34	StartMenuWork.procSys
+engine/ui/recipe_input.c	rd16(s.grid, 0	=	a page of keys: width
+engine/ui/recipe_input.c	rd16(s.grid, 2	=	a page of keys: height

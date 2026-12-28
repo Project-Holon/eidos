@@ -19,8 +19,10 @@
 #include "ui.h"
 #include "kit.h"
 #include "keyboard_parts.h"
+#include "name.h"
 #include "textbox.h"
 #include "theme.h"
+#include "theme_pages.h"
 #include "ui_lang.h"
 #include "dsmem.h"
 #include "input.h"
@@ -115,18 +117,9 @@ static void *find_scene_work(int overlay)
 #define NW_ANIM       0x20C
 #define NW_MEMBERS    0x22C
 #define NW_MSGWIN     0x244   /* the message box (0x230): its BmpWin */
+#define NW_MSGTEXT    0x24C   /* and its words (a Strbuf) */
 #define NW_ARGS       0x2C4
 #define NW_CALLBACK   0x2A0   /* the screen's callback block: its step function first */
-
-typedef struct NameState {
-    void *w;
-    void *args;             /* NameInArgs: the port's keyboard has its own */
-    int kind, species, form, maxlen, len;
-    int gender;             /* a Pokemon's: 0 male, 1 female, 2 none (the game shows no mark for 2) */
-    int page, shift, gx, gy, busy;
-    u16 text[12];
-    const Byte *grid;       /* the current page's member (width, height, cells) */
-} NameState;
 
 static int name_read(NameState *s)
 {
@@ -266,7 +259,7 @@ static const char *kind_sub(int kind)
     }
 }
 
-static const char *kind_prompt(int kind)
+const char *namein_kind_question(int kind)
 {
     switch (kind) {
     case 0: return "Your name?";
@@ -420,13 +413,155 @@ static void typed_step(const NameState *s, u32 frame, int space_tx, int space_ty
     g_type_next = frame + 6;
 }
 
+/* ------------------------------------------------------------------ */
+/* Name entry: what the plain arrangement and a theme's page share     */
+/* ------------------------------------------------------------------ */
+
+void namein_size(const NameState *s, int *w, int *h)
+{
+    *w = rd16(s->grid, 0);
+    *h = rd16(s->grid, 2);
+}
+
+int namein_cell(const NameState *s, int x, int y)
+{
+    return cell_code(s->grid, x, y);
+}
+
+int namein_done(const NameState *s)
+{
+    const void *fn = rdp_ds(s->w, NW_CALLBACK);
+
+    return fn != NULL && (fn == (const void *)ov194_NAMEIN_GRAPHIC_CallbackWaitPrint
+                          || fn == (const void *)ov194_NAMEIN_GRAPHIC_CallbackFadeOut
+                          || fn == (const void *)ov194_NAMEIN_GRAPHIC_CallbackFinish
+                          || fn == (const void *)ov194_NAMEIN_GRAPHIC_CallbackPauseSave);
+}
+
+void namein_question(const NameState *s, char *out, int cap)
+{
+    (void)ui_strbuf_utf8(rdp_ds(s->w, NW_MSGTEXT), out, cap, UI_TEXT_LINES);
+}
+
+/* The page's first blank cell, which types a space (its tap). */
+static void space_cell(const NameState *s, int *tx, int *ty)
+{
+    int w, h, x, y;
+
+    *tx = 192;
+    *ty = 52;
+    if (s->page == 3) {
+        return;
+    }
+    namein_size(s, &w, &h);
+    for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+            if (namein_cell(s, x, y) == 0x20) {
+                *tx = 16 * x + 32;
+                *ty = 24 * y + 52;
+                return;
+            }
+        }
+    }
+}
+
+void namein_typing(const NameState *s, const EidosUiFrame *in)
+{
+    int tx, ty;
+
+    space_cell(s, &tx, &ty);
+    /* the platform hands the letters over while this screen asks for them */
+    eidos_ui_want_text(1);
+    typed_push(in->text);
+    typed_step(s, in->frame, tx, ty);
+}
+
+int namein_ours(const NameState *s)
+{
+    return eidos_opt_keyboard_args != NULL && eidos_opt_keyboard_args() == s->args;
+}
+
+/* The port is told that the close is a cancel, and the game's own OK closes it. */
+void namein_leave(const NameState *s)
+{
+    if (eidos_opt_keyboard_back != NULL) {
+        eidos_opt_keyboard_back();
+    }
+    eidos_ui_tap(s->page == 3 ? 212 : 204, s->page == 3 ? 108 : 172, 3);
+}
+
+int namein_back(const NameState *s, int on_first)
+{
+    const int ours = namein_ours(s), allow = !s->busy;
+
+    /* Opened for a text of the port's own (a name, a room's code), the
+     * keyboard has a way back the game's lacks: B on an empty field, as
+     * the hint then says.  The port is told the close is a cancel and the
+     * game's own OK closes it (a field left empty keeps the old text).  A
+     * B counts only when the field was already empty before it, so the B
+     * that deletes the last letter does not leave too. */
+    {
+        static void *at_w;
+        static u32 b_seen, empty_from;
+        u32 now = bw_input_frame_number(), bf = eidos_ui_b_frame();
+
+        if (s->w != at_w) {
+            at_w = s->w;
+            b_seen = bf;
+            empty_from = 0xFFFFFFFFu;
+        }
+        if (s->len != 0) {
+            empty_from = 0xFFFFFFFFu;
+        } else if (empty_from == 0xFFFFFFFFu) {
+            empty_from = now;
+        }
+        if (bf != b_seen) {
+            b_seen = bf;
+            if (ours && allow && empty_from != 0xFFFFFFFFu && (s32)(bf - empty_from) > 1) {
+                namein_leave(s);
+            }
+        }
+    }
+
+    /* BACK from keys and the pad: left of the bottom bar's first cell the
+     * game has (DELETE; Shift on the qwerty page, the first in its row).
+     * The game's cursor stays on that cell while BACK has the focus, and
+     * the keys that would move it are taken: right returns, A leaves, any
+     * other move (or the pointer) gives the focus back to the game. */
+    {
+        static u32 last;
+        u32 k = eidos_ui_keys_pressed() | (eidos_ui_keys_seen(&last) & (BW_KEY_START | BW_KEY_SELECT));
+
+        if (!ours || !on_first) {
+            g_back_focus = 0;
+        } else {
+            eidos_ui_take_keys(g_back_focus ? (BW_KEY_LEFT | BW_KEY_RIGHT | BW_KEY_A) : BW_KEY_LEFT);
+            if (!g_back_focus) {
+                if ((k & BW_KEY_LEFT) && allow) {
+                    g_back_focus = 1;
+                    eidos_ui_sound(0x548);
+                }
+            } else if (k & BW_KEY_RIGHT) {
+                g_back_focus = 0;
+                eidos_ui_sound(0x548);
+            } else if ((k & BW_KEY_A) && allow) {
+                g_back_focus = 0;
+                namein_leave(s);
+            } else if (k & (BW_KEY_UP | BW_KEY_DOWN | BW_KEY_START | BW_KEY_SELECT)) {
+                g_back_focus = 0;
+            }
+        }
+    }
+    return g_back_focus;
+}
+
 static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     NameState s;
     int cw = c->canvas->w, ch = c->canvas->h;
     u32 acc = UI_CYAN;
     int pw, ph, px, py, pad = 8, x0, x1, y;
-    int i, n = 0, space_tx = 192, space_ty = 52, space_found = 0;
+    int i, n = 0, space_tx, space_ty;
     NKey keys[MAXKEYS];
     char buf[64], cnt[16], mon[32];
     int allow;
@@ -447,7 +582,10 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->world_screen = 0;
     view->zoom = 1.0f;
     view->blur = 1;
-    (void)in;
+    if (UI_THEME_PAGE(name)) {
+        name_page(c, in, &s);
+        return;
+    }
 
     {
         /* The name is in: the game has taken it and prints where the Pokemon
@@ -456,12 +594,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * then; a name it refuses stays on the keys).  The keys are done
          * with, so the message shows alone, in a box of its own (#45: the
          * keyboard stood over it). */
-        const void *fn = rdp_ds(s.w, NW_CALLBACK);
-
-        if (fn != NULL && (fn == (const void *)ov194_NAMEIN_GRAPHIC_CallbackWaitPrint
-                           || fn == (const void *)ov194_NAMEIN_GRAPHIC_CallbackFadeOut
-                           || fn == (const void *)ov194_NAMEIN_GRAPHIC_CallbackFinish
-                           || fn == (const void *)ov194_NAMEIN_GRAPHIC_CallbackPauseSave)) {
+        if (namein_done(&s)) {
             static const char *const next_pairs[] = { "A", "Next" };
             static const u32 next_keys[] = { 0x1 };
             int bw = cw - 32 < 300 ? cw - 32 : 300, bx = (cw - bw) / 2, by = ch - ui_bar_h(c) - 6 - 42;
@@ -474,6 +607,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
 
     allow = !s.busy;
+    space_cell(&s, &space_tx, &space_ty);
 
     /* the keys of this page */
     if (s.page < 3) {
@@ -482,11 +616,6 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         for (y2 = 0; y2 < gh; y2++) {
             for (x2 = 0; x2 < gw; x2++) {
                 int code = cell_code(s.grid, x2, y2);
-                if (code == 0x20 && !space_found) {
-                    space_found = 1;
-                    space_tx = 16 * x2 + 32;   /* a blank cell types a space */
-                    space_ty = 24 * y2 + 52;
-                }
                 if (code != 0x3000 && code != 0x20 && code != 0 && n < MAXKEYS) {
                     keys[n].code = code;
                     keys[n].cx = x2;
@@ -499,11 +628,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
 
-    /* typing on the PC keyboard: the platform hands the letters over while
-     * this screen asks for them */
-    eidos_ui_want_text(1);
-    typed_push(in->text);
-    typed_step(&s, in->frame, space_tx, space_ty);
+    namein_typing(&s, in);
 
     /* the panel */
     pw = cw - 12;
@@ -586,7 +711,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         tx += tabw[i] + 3;
     }
     if (!draw_game_prompt(c, &s, field_x, y, narrow ? field_w : tabs_x - 6 - field_x)) {
-        ui_text(c, field_x, y + ui_text_y(15, UI_FONT_LARGE), ui_tr(kind_prompt(s.kind)), UI_LIGHT,
+        ui_text(c, field_x, y + ui_text_y(15, UI_FONT_LARGE), ui_tr(namein_kind_question(s.kind)), UI_LIGHT,
                 UI_EDGE, UI_FONT_LARGE, 1);
     }
     text_of(s.text, s.len, buf, sizeof(buf));
@@ -634,68 +759,8 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
 
-    /* Opened for a text of the port's own (a name, a room's code), the
-     * keyboard has a way back the game's lacks: B on an empty field, as
-     * the hint then says.  The port is told the close is a cancel and the
-     * game's own OK closes it (a field left empty keeps the old text).  A
-     * B counts only when the field was already empty before it, so the B
-     * that deletes the last letter does not leave too. */
-    {
-        static void *at_w;
-        static u32 b_seen, empty_from;
-        u32 now = bw_input_frame_number(), bf = eidos_ui_b_frame();
-
-        ours = eidos_opt_keyboard_args != NULL && eidos_opt_keyboard_args() == s.args;
-        if (s.w != at_w) {
-            at_w = s.w;
-            b_seen = bf;
-            empty_from = 0xFFFFFFFFu;
-        }
-        if (s.len != 0) {
-            empty_from = 0xFFFFFFFFu;
-        } else if (empty_from == 0xFFFFFFFFu) {
-            empty_from = now;
-        }
-        if (bf != b_seen) {
-            b_seen = bf;
-            if (ours && allow && empty_from != 0xFFFFFFFFu && (s32)(bf - empty_from) > 1) {
-                eidos_opt_keyboard_back();
-                eidos_ui_tap(bt[bn - 1].tx, bt[bn - 1].ty, 3);
-            }
-        }
-    }
-
-    /* BACK from keys and the pad: left of the bottom bar's first cell the
-     * game has (DELETE; Shift on the qwerty page, the first in its row).
-     * The game's cursor stays on that cell while BACK has the focus, and
-     * the keys that would move it are taken: right returns, A leaves, any
-     * other move (or the pointer) gives the focus back to the game. */
-    {
-        static u32 last;
-        u32 k = eidos_ui_keys_pressed() | (eidos_ui_keys_seen(&last) & (BW_KEY_START | BW_KEY_SELECT));
-        int left_cell = s.page == 3 ? 1 : 0;
-
-        if (!ours || on_bar != left_cell) {
-            g_back_focus = 0;
-        } else {
-            eidos_ui_take_keys(g_back_focus ? (BW_KEY_LEFT | BW_KEY_RIGHT | BW_KEY_A) : BW_KEY_LEFT);
-            if (!g_back_focus) {
-                if ((k & BW_KEY_LEFT) && allow) {
-                    g_back_focus = 1;
-                    eidos_ui_sound(0x548);
-                }
-            } else if (k & BW_KEY_RIGHT) {
-                g_back_focus = 0;
-                eidos_ui_sound(0x548);
-            } else if ((k & BW_KEY_A) && allow) {
-                g_back_focus = 0;
-                eidos_opt_keyboard_back();
-                eidos_ui_tap(bt[bn - 1].tx, bt[bn - 1].ty, 3);
-            } else if (k & (BW_KEY_UP | BW_KEY_DOWN | BW_KEY_START | BW_KEY_SELECT)) {
-                g_back_focus = 0;
-            }
-        }
-    }
+    ours = namein_ours(&s);
+    (void)namein_back(&s, on_bar == (s.page == 3 ? 1 : 0));
 
     if (s.page < 3) {
         int aw = x1 - x0;
@@ -842,8 +907,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             int hh, bw2 = (aw - (cells - 1) * gap) * 2 / wsum;
 
             if (hit_box(c, bx, by, bw2, bar_h, &hh) && allow) {
-                eidos_opt_keyboard_back();
-                eidos_ui_tap(bt[bn - 1].tx, bt[bn - 1].ty, 3);
+                namein_leave(&s);
             }
             ui_kb_key(c, bx, by, bw2, bar_h, ui_tr("BACK"), g_back_focus, hh, 0, acc);
             bx += bw2 + gap;

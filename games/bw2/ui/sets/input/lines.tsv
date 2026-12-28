@@ -1,3 +1,2 @@
 # Single lines of the name entry that differ: file, Black's line, this game's, reason.
-engine/ui/recipe_input.c	typedef struct NameState {	enum { NW_PRESETS = 0x2E8 }; /* the buttons with names ready are shown */ typedef struct NameState {	new here
-engine/ui/recipe_input.c	    s->args = args;	    s->args = args; if (rd32(w, NW_PRESETS) != 0) { return 0; }	its three ready names have no keys on this page yet: both DS screens
+engine/ui/recipe_input.c	    s->args = args;	    s->args = args; { enum { NW_PRESETS = 0x2E8 }; if (rd32(w, NW_PRESETS) != 0) { return 0; } }	its three ready names have no keys on this page yet: both DS screens

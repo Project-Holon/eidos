@@ -259,6 +259,7 @@ engine/ui/recipe_input.c	NW_SHIFT	ov194/namein_graphic_main.c	NameinGraphicWork	
 engine/ui/recipe_input.c	NW_ANIM	ov194/namein_graphic_main.c	NameinGraphicWork	grid.animActive
 engine/ui/recipe_input.c	NW_MEMBERS	ov194/namein_graphic_main.c	NameinGraphicWork	members
 engine/ui/recipe_input.c	NW_MSGWIN	ov194/namein_graphic_main.c	NameinGraphicWork	msgBox.win
+engine/ui/recipe_input.c	NW_MSGTEXT	ov194/namein_graphic_main.c	NameinGraphicWork	msgBox.strbuf
 engine/ui/recipe_input.c	NW_ARGS	ov194/namein_graphic_main.c	NameinGraphicWork	args
 engine/ui/recipe_input.c	NW_CALLBACK	ov194/namein_graphic_main.c	NameinGraphicWork	callback.fn
 engine/ui/battle/battle.h	GAUGE_SLOT_FLAGS	ov094/btlv_gauge.c	BtlvGaugeSlot	flags
