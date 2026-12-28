@@ -394,4 +394,6 @@ const UiThemePages harmonia_pages = {
     .trade = harmonia_trade,
     .together = harmonia_together,
     .look = harmonia_look,
+    .gift = harmonia_gift,
+    .album = harmonia_album,
 };

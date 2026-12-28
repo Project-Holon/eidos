@@ -22,6 +22,7 @@
 #include "theme.h"
 #include "textbox.h"
 #include "theme_pages.h"
+#include "game_state.h"
 
 #define WEAK __attribute__((weak))
 
@@ -289,6 +290,17 @@ void ui_answers_input(const void *list_p, const EidosUiFrame *in, const UiAnswer
             to = to < 0 ? 0 : to >= a->total ? a->total - 1 : to;
             g_target = -2 - to;
             g_list = list;
+        }
+    }
+    if (a->n > 1 && a->spot[0].r.w > 0 && a->spot[0].r.y == a->spot[1].r.y) {
+        /* the answers stand side by side; the game's list has them under each other */
+        const u32 k = eidos_ui_keys_pressed();
+
+        eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
+        if ((k & BW_KEY_LEFT) && cur > 0) {
+            ui_game_key(BW_KEY_UP);
+        } else if ((k & BW_KEY_RIGHT) && cur < a->total - 1) {
+            ui_game_key(BW_KEY_DOWN);
         }
     }
     choice_walk(in, list, a->total, cur);

@@ -244,6 +244,8 @@ void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k);
  * (its colour is there all the same).  The caller frees rgba; NULL when one of
  * them is not there.  For page files, once when the page opens: it decodes. */
 UiImage ui_arc_screen(int slot, u32 chars, u32 screen, u32 palette, int w, int h);
+/* The same in the palette's rows from `row` on (16 colours each). */
+UiImage ui_arc_screen_row(int slot, u32 chars, u32 screen, u32 palette, int w, int h, int row);
 
 /* A battle gimmick's icon (engine/ui/gimmick_icons.c), 32 x 32: kind 1 Mega Evolution, 2 a Z-Move, 3 Dynamax,
  * 4 Terastallization (sdk/battle_gimmick.h).  `on`: in its colours; else the grey form of a control that is off.

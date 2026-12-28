@@ -855,7 +855,8 @@ void ui_mon_front_form_draw_at(EidosUiCtx *c, u16 species, u8 form, int gender, 
  * OBJs from the last (the farthest back) to the first, each a run of 4-bit
  * tiles from its tile number (one-dimensional mapping, a tile a number),
  * in the palette row it names past `row0`. */
-static UiOwned *cell_image(const G2dNcgr *g, const G2dCell *cell, const G2dPalette *pal, u32 row0)
+/* unit: the tiles one step of an OBJ's character name stands for (the bank's mapping). */
+static UiOwned *cell_image(const G2dNcgr *g, const G2dCell *cell, const G2dPalette *pal, u32 row0, u32 unit)
 {
     int o, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20), w, h;
     u8 *rgba;
@@ -883,7 +884,7 @@ static UiOwned *cell_image(const G2dNcgr *g, const G2dCell *cell, const G2dPalet
 
         for (ty = 0; ty < oam->h / 8u; ty++) {
             for (tx = 0; tx < oam->w / 8u; tx++) {
-                u32 t = ((u32)oam->tile_idx + ty * (oam->w / 8u) + tx) * 32u;
+                u32 t = ((u32)oam->tile_idx * unit + ty * (oam->w / 8u) + tx) * 32u;
                 int px, py;
 
                 if (t + 32u > g->tile_data_size) {
@@ -971,7 +972,7 @@ static UiOwned *members_image(const u8 *chr, u32 cs, const u8 *cer, u32 es, cons
             cell_no = g2d_nanr_frame_data(&a, seq, 0, &fr) == 0 ? fr.cell_idx : e.num_cells;
         }
         if (cell_no < e.num_cells) {
-            o = cell_image(&g, &e.cells[cell_no], &pal, row0);
+            o = cell_image(&g, &e.cells[cell_no], &pal, row0, e.mapping_type < 4u ? 1u << e.mapping_type : 1u);
         }
     }
     if (have_g == 1) {
@@ -1399,6 +1400,11 @@ u8 *ui_arc_member_unpacked(int slot, u32 member, u32 *size)
 
 UiImage ui_arc_screen(int slot, u32 chars, u32 screen, u32 palette, int w, int h)
 {
+    return ui_arc_screen_row(slot, chars, screen, palette, w, h, 0);
+}
+
+UiImage ui_arc_screen_row(int slot, u32 chars, u32 screen, u32 palette, int w, int h, int row)
+{
     u32 cs = 0, ss = 0, ps = 0, x, y;
     u8 *chr = ui_arc_member_unpacked(slot, chars, &cs), *scr = ui_arc_member_unpacked(slot, screen, &ss),
        *pal = ui_arc_member_unpacked(slot, palette, &ps);
@@ -1416,8 +1422,10 @@ UiImage ui_arc_screen(int slot, u32 chars, u32 screen, u32 palette, int w, int h
     }
     for (y = 0; im.rgba != NULL && y < (u32)h / 8u && y < nscr.tiles_high; y++) {
         for (x = 0; x < (u32)w / 8u && x < nscr.tiles_wide; x++) {
-            const u16 e = nscr.entries[y * nscr.tiles_wide + x];
-            const u32 bank = ncgr.bytes_per_tile == 32 ? 16u * G2D_SCR_PAL(e) : 0;
+            /* a screen of 64 x 32 tiles holds its left half first, as the DS's own memory does */
+            const u16 e = nscr.entries[nscr.tiles_wide == 64u && nscr.tiles_high == 32u ? x / 32u * 1024u + y * 32u + x % 32u
+                                                                                       : y * nscr.tiles_wide + x];
+            const u32 bank = ncgr.bytes_per_tile == 32 ? 16u * (G2D_SCR_PAL(e) + (u32)row) : 0;
             u8 px[64];
             u32 i;
 

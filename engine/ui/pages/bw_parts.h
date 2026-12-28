@@ -52,6 +52,10 @@ void harmonia_together(EidosUiCtx *c, UiTogetherPage *m);
 void harmonia_look(EidosUiCtx *c, UiLookPage *m);
 void plasma_together(EidosUiCtx *c, UiTogetherPage *m);
 void plasma_look(EidosUiCtx *c, UiLookPage *m);
+void harmonia_gift(EidosUiCtx *c, UiGiftPage *m);
+void harmonia_album(EidosUiCtx *c, UiAlbumPage *m);
+void plasma_gift(EidosUiCtx *c, UiGiftPage *m);
+void plasma_album(EidosUiCtx *c, UiAlbumPage *m);
 
 /* theme_harmonia.c's and theme_plasma.c's surfaces */
 void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a);
