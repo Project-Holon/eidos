@@ -544,6 +544,7 @@ static void scene_without_interface(void)
     u32 i, j;
 
     g_ui_scene = "fallback";
+    ui_frame_none();
     for (i = 0; i < eidos_ui_group_count; i++) {
         const EidosUiRecipeGroup *g = &eidos_ui_groups[i];
 

@@ -387,6 +387,12 @@ const EidosUiFrame *eidos_ui_frame_in(void)
     return g_in;
 }
 
+/* The two DS screens are shown: the interface has no frame, and the last one's is gone. */
+void ui_frame_none(void)
+{
+    g_in = NULL;
+}
+
 /* What the system covers on each side, in canvas pixels (rounded up, so
  * nothing to read or touch reaches under it). */
 static void set_safe(const EidosUiFrame *in)
