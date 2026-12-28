@@ -45,6 +45,7 @@ int sample_map(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur
 int sample_cgear(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
 int sample_dress(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
 int sample_help(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
+int sample_battle(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
 int sample_spot(SampleSpot *s, int n, const char *name, int i, const UiSpot *spot);
 int sample_hints(SampleSpot *s, int n, const UiPageHints *h);
 

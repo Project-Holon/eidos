@@ -99,6 +99,7 @@ void pl_entry_icon(EidosUiCtx *c, int kind, const UiImage *own, float x, float y
 void pl_star(EidosUiCtx *c, float x, float y, float r, u32 rgb);
 /* The Ball of a caught Pokemon, its middle at (x, y). */
 void pl_ball(EidosUiCtx *c, float x, float y, int thirds);
+void pl_ball_mixed(EidosUiCtx *c, float x, float y, int thirds, u32 ground, int mix);
 /* A ring, r its outer end and w its width. */
 void pl_ring(EidosUiCtx *c, float x, float y, float r, float w, u32 rgb);
 /* The Town Map with PL_MAP_WEST more columns at the left and some at the right (map.c); `again`: its dots may have
@@ -237,6 +238,7 @@ void pl_sex(EidosUiCtx *c, float x, float y, int gender, int thirds);
 /* Its state, or its level when it has none; y is the line's middle. */
 /* "EXP", 24 x 8. */
 void pl_exp_mark(EidosUiCtx *c, float x, float y);
+void pl_exp_mark_sized(EidosUiCtx *c, float x, float y, int thirds);
 /* The level's bar, in so many pieces. */
 void pl_exp_bar(EidosUiCtx *c, float x, float y, float w, float h, int now, int all, int pieces);
 void pl_state_or_level(EidosUiCtx *c, const UiPageMon *m, float x, float y, u32 ink, s32 shadow, int thirds);
@@ -372,6 +374,8 @@ void pl_cgear(EidosUiCtx *c, const PlGearShape *g, UiCgearMenu *m);
 /* The C-Gear being changed (dress.c), and its help (help.c). */
 void pl_dress(EidosUiCtx *c, int leans, UiGear2Page *m);
 void pl_help(EidosUiCtx *c, int leans, UiHelpPage *m);
+/* The battle, its Bag and its party (battle.c). */
+void pl_battle(EidosUiCtx *c, int leans, UiBattle *m);
 /* The Habitat List (habitat.c). */
 void pl_habitat(EidosUiCtx *c, int leans, UiHabitatPage *m);
 /* The Pokedex (dex.c); `shape`: the nickname question's answers. */

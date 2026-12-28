@@ -16,6 +16,7 @@
 #define COLUMNS 13
 #define CELL_MOST 39.0f
 #define FAR 150.0f
+#define RIVAL 127               /* the class of Hugh, of the Trainers with a picture */
 #define HO_UP 46.5f             /* the feet, up from the page's foot       */
 #define HE_UP 60.0f
 
@@ -89,8 +90,10 @@ static void draw_who(const NmPage *p)
     pl_off_ends(&p->line, PL_TOP, p->foot, &least, &most);
     pl_field(p->c, &m->in, &t, floor_y, p->x + most);
     if (!mon) {
-        if (m->player != NULL) {
-            pl_figure(p->c, m->player, p->line.leans ? (left + p->x + pl_off(&p->line, floor_y - 45.0f)) / 2.0f : at, floor_y, room);
+        const UiImage *const who = m->kind == UI_NAME_RIVAL ? ui_trainer_front(RIVAL) : m->player;
+
+        if (who != NULL) {
+            pl_figure(p->c, who, p->line.leans ? (left + p->x + pl_off(&p->line, floor_y - 45.0f)) / 2.0f : at, floor_y, room);
         }
         return;
     }

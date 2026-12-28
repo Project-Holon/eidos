@@ -13,6 +13,7 @@
 #define GEAR_H 192
 #define ROWS UI_GEAR2_ROWS
 #define SHAPES (ROWS - 1)
+#define CX 182.0f               /* the C-Gear's middle: its button at the left end, RADAR, stands whole */
 #define THIRDS 5                /* a dot of the C-Gear                     */
 #define FAR 150.0f
 /* Horos */
@@ -20,7 +21,7 @@
 #define OPEN_H 100.5f
 #define PATCH 57.0f             /* a closed row's colour, from the right end */
 /* Helix */
-#define HE_X 362.5f
+#define HE_X 337.5f
 #define LANE_W 36.0f
 #define NAMES_H 33.0f
 
@@ -414,7 +415,7 @@ void pl_dress(EidosUiCtx *c, int leans, UiGear2Page *m)
     p.cur = ui_clamp(m->cur, 0, ROWS - 1);
     p.rgb = 0x18B4B0u;
     p.x = leans ? fmaxf(w - (float)m->in.safe_r - HE_X, 270.0f) : fmaxf(w - (float)m->in.safe_r - HO_X, 279.0f);
-    p.cx = fmaxf((float)m->in.safe_l + 138.0f, p.x - (leans ? 132.0f : 153.75f));
+    p.cx = (float)m->in.safe_l + CX;
     p.cy = (PL_TOP + foot) / 2.0f;
     p.dot = fx_dot(c, THIRDS);
     p.line = pl_line(leans, leans ? p.cy : PL_TOP + (float)p.cur * rest + OPEN_H / 2.0f);

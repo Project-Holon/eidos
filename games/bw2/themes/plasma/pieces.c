@@ -360,8 +360,8 @@ void pl_ring(EidosUiCtx *c, float x, float y, float r, float w, u32 rgb)
     }
 }
 
-/* The Ball of a caught Pokemon, 15 x 15. */
-void pl_ball(EidosUiCtx *c, float x, float y, int thirds)
+/* The Ball of a caught Pokemon, 15 x 15, with `mix` of 256 parts of its ground in it. */
+void pl_ball_mixed(EidosUiCtx *c, float x, float y, int thirds, u32 ground, int mix)
 {
     static const char k_ball[15][16] = {
         "     33333     ",
@@ -395,7 +395,12 @@ void pl_ball(EidosUiCtx *c, float x, float y, int thirds)
         rgba[i * 4 + 3] = k != ' ' ? 255 : 0;
     }
     made = 1;
-    pl_goods_icon(c, &im, x, y, thirds);
+    fx_image(c, x - 7.5f * fx_dot(c, thirds), y - 7.5f * fx_dot(c, thirds), &im, thirds, 255, ground, mix);
+}
+
+void pl_ball(EidosUiCtx *c, float x, float y, int thirds)
+{
+    pl_ball_mixed(c, x, y, thirds, 0, 0);
 }
 
 void pl_picture(EidosUiCtx *c, const char *name, float x, float y)
