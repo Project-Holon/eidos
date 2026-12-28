@@ -11,4 +11,19 @@
  *   DWCi_HEAPlFree_  0x021BC530  thumb  ov182
  *   MemArchive  0x021C41CC  data
  */
-#include "../ov/patch_ov182_archive.c"
+#include "../wfc_archive.h"
+
+void DWCi_ARClInit(void)
+{
+    wfc_files_open();
+}
+
+void DWCi_ARClEnd(void)
+{
+    wfc_files_close();
+}
+
+void *DWCi_ARClReadEx(char *path, unsigned long *size, int alignment)
+{
+    return wfc_file_read(path, size, alignment);
+}
