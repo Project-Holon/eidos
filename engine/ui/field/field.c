@@ -379,6 +379,12 @@ static int talk_of_shop(const UiAnswers *a)
 }
 
 /* `keys`: it waits for the player (a passer-by's words do not). */
+/* The first row the words take now, or the canvas's end. */
+int field_talk_top(const EidosUiCtx *c)
+{
+    return (g_talk.n > 0 || g_talk.ask.n > 0) && g_talk.top > 0 ? g_talk.top : c->canvas->h;
+}
+
 void field_talk_page(EidosUiCtx *c, const EidosUiFrame *in, int keys)
 {
     UiPageHints *h = &g_talk.hints;
@@ -573,6 +579,7 @@ static int field_choices(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *
             ui_choice_list_idle();
         }
         field_talk_page(c, in, open || text_holds(f));
+        field_note_page(c, in, field_talk_top(c));
         if (open) {
             ui_answers_input(list, in, &g_talk.ask);
             if (field_right_click(in)) {

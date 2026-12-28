@@ -110,6 +110,7 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             (void)field_text(c, &f);
             if (UI_THEME_PAGE(field_talk)) {
                 field_talk_page(c, in, 1);
+                field_note_page(c, in, field_talk_top(c));
             }
         }
     }

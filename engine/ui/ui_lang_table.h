@@ -1400,6 +1400,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0xCDED1A85u, "exit", { "sortie", "Ausgang", "uscita", "salida" }, 1 },
     { 0xCDEDB3F6u, "the upper right one", { "celui en haut \303\240 droite", "oben rechts", "in alto a destra", "el de arriba a la derecha" }, 1 },
     { 0xCE23E8A6u, "{A} for yes, {B} for back", { "{A} pour oui, {B} pour revenir", "{A} f\303\274r Ja, {B} f\303\274r Zur\303\274ck", "{A} per s\303\254, {B} per tornare", "{A} para s\303\255, {B} para volver" }, 1 },
+    { 0xCE4A5EE0u, "MEDAL RALLY", { "RALLYE M\303\211DAILLES", "MEDAILLEN-RALLYE", "MEDAGLIERE", "RALLY DE MEDALLAS" } },
     { 0xCE59F2F3u, "%d feet %d inches", { "%d pieds %d pouces", "%d Fu\303\237 %d Zoll", "%d piedi %d pollici", "%d pies %d pulgadas" }, 1 },
     { 0xCEB0BE00u, "marsh", { "marais", "Sumpf", "palude", "pantano" }, 1 },
     { 0xCEDFA3C5u, "read", { "lu", "gelesen", "letto", "le\303\255do" }, 1 },

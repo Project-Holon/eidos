@@ -23,6 +23,7 @@
 #include "theme_pages.h"
 #include "ui_lang.h"
 #include "../../own_text.h"
+#include "medals.h"
 
 #define WEAK __attribute__((weak))
 
@@ -113,7 +114,7 @@ static struct {
     int tone, asked;
 } g_picture[PICTURES];
 
-static const UiImage *medal_picture(int no, int *tone)
+const UiImage *medal_picture(int no, int *tone)
 {
     static const UiSheet inks = { "a/2/3/8", 1, -1, 2, 3 }, sheet = { "a/2/3/8", 1, 0, 2, 3 };
     const UiImage *p;
