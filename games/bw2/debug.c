@@ -38,6 +38,9 @@
  *     clear RRGGBB                the 3D picture's background in this colour from
  *                                 now on: what no model covers stands out.
  *                                 `clear off`: the game's own again
+ *     box MODE                    the PC's boxes, as its script opens them (0 the first
+ *                                 row of its menu, 4 the Battle Box)
+ *     remind MEMBER               the Move Reminder with a member of the party
  *     open N [ARG]                program N of the field's menu programs
  *                                 (sShortcutProcs of event_shortcut_menu.c)
  *
@@ -141,6 +144,15 @@ void  ov012_EVENTDATA_SYSTEM_GetConnectExitGridPos(void *connect, int offset, s3
 int   ov012_EVENTDATA_SYSTEM_ConnectExitDirToDir(void *connect);
 void *ov035_EVENT_MAPCHANGE_CreateWarpEventPlain(void *gs, void *fm, u16 zone, const s32 *pos, u16 dir);
 int   ov036_FIELDMAP_IsReady(void *fm);
+void *GFL_HEAP_Alloc(u32 heap, u32 size, u32 clear, const char *file, int line);
+void *GAME_DATA_GetBoxManager(void *gd);
+void *SYSTEM_DATA_GetConfig(void *save);
+void *ZUKAN_SAVE_GetFromGameData(void *gd);
+u32   ZUKAN_SAVE_IsNationalDexEnabled(void *dex);
+u16  *ov012_WAZA_OSHIE_CreateMoveList(void *mon, int heap);
+void *FIELD_STATUS_CreateSubProcCallbackEvent(void *gs, void *fm, u32 overlay, void *proc, void *param,
+                                              void (*done)(void *), void *data);
+extern void *bw_dsref_ov036_gBox2ProcData, *bw_dsref_ov012_gMoveRelearnProcData;
 u16   ov036_FIELDMAP_GetHeapId(void *fm);
 u16   ov036_FIELDMAP_GetZoneId(void *fm);
 void *ov036_FIELDMAP_GetEncount(void *fm);
@@ -417,6 +429,74 @@ static void open_program(const char *s)
     printf("live: open %lu\n", (unsigned long)link.proc);
 }
 
+/* The programs a script opens with a record of their own. */
+static void opened_done(void *data)
+{
+    (void)data;
+}
+
+static void open_box(const char *s)
+{
+    struct {
+        void *game_data, *box_save, *party, *my_item, *my_status;
+        int link_mode;
+        void *config;
+        u32 national;
+        void *picker;
+        int mode;
+        u16 result;
+        u8 box, slot;
+    } *p;                       /* BoxParam (ov255/box2_param_types.h), as SCRCMD_PROC_FLD_CallBoxEvent fills it */
+    void *fm = quiet_field(), *gs = game_system(), *gd;
+    const int mode = atoi(s);
+
+    if (fm == NULL || mode < 0 || mode > 3) {
+        refuse("box");
+        return;
+    }
+    gd = GAMESYSTEM_GetGameData(gs);
+    p = GFL_HEAP_Alloc(4, sizeof *p, 1, "live box", 0);
+    p->game_data = gd;
+    p->box_save = GAME_DATA_GetBoxManager(gd);
+    p->party = GAME_DATA_GetMyParty(gd);
+    p->my_item = GAME_DATA_GetMyItem(gd);
+    p->my_status = GAME_DATA_GetMyStatus(gd);
+    p->config = SYSTEM_DATA_GetConfig(GAME_DATA_GetSaveControl(gd));
+    p->national = ZUKAN_SAVE_IsNationalDexEnabled(ZUKAN_SAVE_GetFromGameData(gd));
+    p->mode = mode;
+    GAMESYSTEM_SetEvent(gs, FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 255, bw_dsref_ov036_gBox2ProcData, p,
+                                                                    opened_done, NULL));
+    printf("live: box %d\n", mode);
+}
+
+static void open_reminder(const char *s)
+{
+    u8 *p;                      /* MoveRelearnParam (ov012/scrcmd_proc.c) */
+    void *fm = quiet_field(), *gs = game_system(), *gd, *party, *mon;
+    const int at = atoi(s);
+
+    if (fm == NULL) {
+        refuse("remind");
+        return;
+    }
+    gd = GAMESYSTEM_GetGameData(gs);
+    party = GAME_DATA_GetMyParty(gd);
+    if (at < 0 || at >= POKEPARTY_GetCount(party)) {
+        refuse("remind");
+        return;
+    }
+    mon = POKEPARTY_GetMember(party, (u32)at);
+    p = GFL_HEAP_Alloc(4, 0x1C, 1, "live remind", 0);
+    *(void **)(p + 0x00) = mon;
+    *(void **)(p + 0x04) = GAME_DATA_GetMyStatus(gd);
+    *(void **)(p + 0x0C) = gs;
+    *(void **)(p + 0x10) = ov012_WAZA_OSHIE_CreateMoveList(mon, 4);
+    p[0x19] = 1;
+    GAMESYSTEM_SetEvent(gs, FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 258, bw_dsref_ov012_gMoveRelearnProcData, p,
+                                                                    opened_done, NULL));
+    printf("live: remind %d\n", at);
+}
+
 static u32 g_clear, g_clear_own;    /* CLEAR_COLOR, or 0: the game's */
 
 int bw2_debug_line(const char *line)
@@ -468,6 +548,10 @@ int bw2_debug_line(const char *line)
         g_clear = 0x3F1F0000u | (a >> 19 & 31u) | (a >> 11 & 31u) << 5 | (a >> 3 & 31u) << 10;
     } else if (strcmp(word, "open") == 0) {
         open_program(s);
+    } else if (strcmp(word, "box") == 0) {
+        open_box(s);
+    } else if (strcmp(word, "remind") == 0) {
+        open_reminder(s);
     } else if (gs == NULL && (strcmp(word, "item") == 0 || strcmp(word, "flag") == 0 || strcmp(word, "work") == 0)) {
         refuse(word);
     } else if (strcmp(word, "item") == 0) {
