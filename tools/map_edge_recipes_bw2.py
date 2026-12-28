@@ -204,9 +204,9 @@ def pokestar():
     p = Place("pokestar", 380, "Pokestar Studios", {397: (0, 0), 399: (0, 1), 398: (1, 0), 400: (1, 1)})
     p.carry(397, -8, 1, -6, 9, -15, 1, -8, 9)
     p.carry(397, -8, 10, -6, 11, -14, 10, -8, 11)
-    p.carry(397, -8, 11, 8, 23, -16, 11, -8, 23)   # seam 19
+    p.carry(397, -6, 11, -4, 23, -16, 11, -8, 23)
     p.carry(397, -8, 23, -6, 32, -16, 23, -8, 32)
-    p.carry(399, -8, 32, 2, 52, -16, 32, -8, 52)   # seam 20
+    p.carry(399, -6, 32, -4, 52, -16, 32, -8, 52)
     p.carry(397, 0, 9, 2, 10, -14, 9, 0, 10)
     p.carry(398, 72, 12, 76, 28, 76, 12, 80, 28)
     p.carry(400, 72, 28, 76, 40, 76, 28, 80, 40)
@@ -295,16 +295,6 @@ def route23():
     return p
 
 
-def league_gate():
-    p = Place("league_gate", 210, "Pokemon League, the way up", {208: (1, 1)})
-    p.carry(208, 33, 41, 45, 42, 30, 41, 33, 42)   # seam 71
-    p.carry(208, 33, 46, 35, 47, 30, 46, 33, 47)   # seam 41
-    p.carry(208, 34, 42, 46, 43, 29, 42, 34, 43)   # seam 38
-    p.carry(208, 34, 45, 36, 46, 29, 45, 34, 46)   # seam 25
-    p.carry(208, 35, 43, 37, 45, 28, 43, 35, 45)
-    return p
-
-
 def icirrus():
     p = Place("icirrus", 0, "Icirrus City", {67: (5, 4), 66: (5, 5)})
     p.carry(67, 160, 149, 164, 160, 148, 149, 160, 160)
@@ -362,11 +352,11 @@ def route4():
     p.carry(32, 384, 547, 392, 560, 377, 547, 384, 560)
     p.carry(32, 384, 560, 386, 576, 374, 560, 384, 576)
     p.carry(30, 444, 512, 448, 533, 448, 512, 454, 533)
-    p.carry(30, 432, 533, 448, 545, 448, 533, 460, 545)
-    p.carry(33, 432, 545, 448, 574, 448, 545, 460, 574)
-    p.carry(33, 446, 574, 448, 576, 448, 574, 457, 576)
+    # the town's pavement goes on, without its houses and lamps
+    p.carry(30, 444, 533, 446, 544, 448, 533, 460, 544)
+    p.carry(33, 444, 544, 446, 576, 448, 544, 460, 576)
     p.carry(34, 446, 576, 448, 581, 448, 576, 457, 581)
-    p.carry(34, 432, 581, 448, 605, 448, 581, 457, 605)
+    p.carry(34, 444, 584, 446, 590, 448, 581, 457, 605)
     p.carry(31, 448, 480, 450, 512, 450, 480, 457, 512)   # seam 16
     return p
 
@@ -414,9 +404,10 @@ def dreamyard():
     p = Place("dreamyard", 14, "Dreamyard", {409: (0, 0), 411: (0, 1), 412: (1, 1), 410: (1, 0)})
     p.carry(409, 0, -6, 4, 32, -11, -6, 0, 32)
     p.carry(411, 0, 32, 4, 52, -11, 32, 0, 52)
-    p.carry(412, 50, 34, 66, 56, 66, 34, 76, 56)   # seam 114
-    p.carry(412, 64, 56, 66, 60, 66, 56, 70, 60)   # seam 103
-    p.carry(410, 66, -1, 68, 22, 68, -1, 76, 22)   # seam 69
+    # East of the garden block 410 and 412 only draw the cellar's floor, far below: the trees go on over it.
+    p.carry(410, 62, -2, 64, 32, 64, -2, 76, 32)
+    p.carry(412, 62, 32, 64, 56, 64, 32, 76, 56)
+    p.carry(412, 60, 56, 62, 60, 64, 56, 76, 60)
     return p
 
 
@@ -468,8 +459,7 @@ def pledge():
     p.carry(821, 22, -2, 38, 14, 38, -2, 48, 14)   # seam 19
     p.carry(821, 28, 14, 38, 20, 38, 14, 43, 20)
     p.carry(821, 36, 31, 38, 32, 38, 31, 40, 32)   # seam 16
-    p.carry(821, -2, -2, 11, 10, -2, -4, 11, -2)   # seam 23
-    p.carry(821, 11, -2, 38, 14, 11, -4, 38, -2)   # seam 21
+    p.carry(821, -2, 0, 38, 2, -2, -4, 38, -2)
     return p
 
 
@@ -485,8 +475,7 @@ def route4_w():
     p.carry(325, 384, 518, 386, 544, 373, 518, 384, 544)
     p.carry(328, 384, 544, 386, 576, 373, 544, 384, 576)
     p.carry(327, 446, 480, 448, 505, 448, 480, 457, 505)
-    p.carry(330, 440, 576, 448, 581, 448, 576, 454, 581)   # seam 20
-    p.carry(330, 436, 581, 448, 605, 448, 581, 457, 605)
+    p.carry(330, 446, 576, 448, 605, 448, 576, 457, 605)
     p.carry(326, 451, 526, 453, 544, 453, 526, 463, 544)
     p.carry(329, 451, 544, 453, 576, 453, 544, 463, 576)
     return p
@@ -522,11 +511,11 @@ def pledge_a():
     p.carry(823, 22, -2, 38, 15, 38, -2, 48, 15)   # seam 19
     p.carry(823, 28, 15, 38, 20, 38, 15, 43, 20)
     p.carry(823, 36, 31, 38, 32, 38, 31, 40, 32)   # seam 17
-    p.carry(823, -2, -2, 38, 14, -2, -5, 38, -2)   # seam 25
+    p.carry(823, -2, 0, 38, 2, -2, -6, 38, -2)
     return p
 
 
-PLACES = [aspertia, court, floc, r20, ranch, vcomp, pokestar, resort, lostlorn, route5, driftveil, route9, route11, village_bridge, route12, route21, route23, league_gate, icirrus, moor, route8, pinwheel, rumination, route3, route4, nimbasa_park, twist, twist_199, pinwheel_in, dreamyard, route15, vroad_588, shrine, pledge, dragonspiral, route4_w, twist_199_w, moor_w, pledge_a]
+PLACES = [aspertia, court, floc, r20, ranch, vcomp, pokestar, resort, lostlorn, route5, driftveil, route9, route11, village_bridge, route12, route21, route23, icirrus, moor, route8, pinwheel, rumination, route3, route4, nimbasa_park, twist, twist_199, pinwheel_in, dreamyard, route15, vroad_588, shrine, pledge, dragonspiral, route4_w, twist_199_w, moor_w, pledge_a]
 
 
 # The blocks the game puts into the same cells for the season or for what has happened (a/0/1/0), drawn alike at their
