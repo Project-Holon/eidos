@@ -1076,7 +1076,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     mf.view->zoom = title_zoom(mf.in);
     mf.view->blur = 0;
     mf.view->hide_2d = 1;
-    mf.view->black_world = 1;
+    mf.view->black_world = !paged || !title_scene_kept(in);     /* a page leaves the title's scene in sight */
     title_scene(&mf.p);
     mf.work = mf.p != NULL ? mf.p->work : NULL;
     if (mf.work == NULL || mf.p->seq < 2) {

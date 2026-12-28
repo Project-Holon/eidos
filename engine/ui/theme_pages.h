@@ -510,6 +510,7 @@ typedef struct UiShopPage {
 #include "pages/townmap.h"
 #include "pages/card.h"
 #include "pages/title.h"
+#include "pages/settings.h"
 
 /* ---- the table ---- */
 
@@ -538,6 +539,7 @@ struct UiThemePages {
     void (*townmap)(EidosUiCtx *c, UiTownMapPage *m);
     void (*card)(EidosUiCtx *c, UiCardPage *m);
     void (*title_menu)(EidosUiCtx *c, UiTitlePage *m);
+    void (*settings)(EidosUiCtx *c, UiSettingsPage *m);
 };
 typedef struct UiThemePages UiThemePages;
 

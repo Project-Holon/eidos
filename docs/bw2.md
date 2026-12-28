@@ -80,6 +80,21 @@ nothing translates stops the configure, so a copy never reads Black's place.
 - A theme draws a page from the page's model (`engine/ui/pages/*.h`). The model
   names nothing of either game. `docs/ui-themes.md` says how.
 
+### The settings
+
+With one screen OPTIONS opens eidos' own settings, as in Black
+(`games/bw2/settings_proc.c`). The first five rows are the game's own and are
+kept in its save. With two screens OPTIONS is the game's page.
+
+Rows that would do nothing here are left out:
+
+| row | what is missing in this game's program |
+|---|---|
+| Shadows, Shadow intensity | the field's shadow pass (`sdk/field_sun.c`) |
+| Frame rate | the pictures between two steps of the game |
+| Battle backdrop, Battle platforms, Weather haze | the real map in battle (`sdk/battle_view.c`) |
+| the Accessibility tab | the speech library (`engine/access`) |
+
 ## Stand-ins
 
 Parts that give a fixed answer instead of doing the work:

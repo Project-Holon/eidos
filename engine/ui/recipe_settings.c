@@ -22,12 +22,16 @@
 #include "padglyph.h"
 #include "input.h"
 #include "settings_ui.h"
+#include "theme_pages.h"
 
 extern int bw_mod_title_in_settings(void);
 /* Non-zero while the port's own options screen is up (set by
  * engine/platform/mod_options_proc.c): a flag here, so a build without the
  * game links this recipe without that screen's code. */
 int eidos_ui_options_proc_up;
+
+/* settings_page.c */
+extern void ui_settings_page(EidosUiCtx *c, const EidosUiFrame *in);
 
 /* ------------------------------------------------------------------ */
 /* Keys, one at a time                                                 */
@@ -302,6 +306,12 @@ static void settings_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
     view->zoom = 1.0f;
     view->blur = 1;
     view->hide_2d = 1;
+    if (UI_THEME_PAGE(settings)) {
+        view->hold_world = 1;
+        view->sharp = 1;
+        ui_settings_page(c, in);
+        return;
+    }
 
     n = eidos_sui_row_count();
     cur = eidos_sui_cursor_row();

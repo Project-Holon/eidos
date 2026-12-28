@@ -162,6 +162,10 @@ int bw_mod_vfs_member_set_for(const char *root, const char *archive, u32 index, 
 /* mp.h */
 void bw_mp_attach(int host, const char *code) { (void)host; (void)code; }
 const char *bw_mp_end_reason(void) { return ""; }
+#ifndef EIDOS_VERSION
+#define EIDOS_VERSION ""
+#endif
+const char *bw_mp_version(void) { return EIDOS_VERSION; }      /* (what the title shows; build.cmake) */
 const char *bw_mp_game(void) { return ""; }
 int bw_mp_game_count(void) { return 0; }
 int bw_mp_game_create(const char *name, char *out, u32 size) { (void)name; (void)out; (void)size; return -1; }

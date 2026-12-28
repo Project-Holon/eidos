@@ -826,4 +826,11 @@ extern int g_sui_req_abs, g_sui_req_abs_zone;
 int sui_mp_take_row(void);
 int sui_mp_take_host_game(void);
 
+/* text.c */
+void sui_option_value_of(int id, int v, char *out, int n);
+
+/* page.c */
+int sui_page_asked(void);
+int sui_page_take(void);
+
 #endif /* EIDOS_ENGINE_PLATFORM_SUI_H */

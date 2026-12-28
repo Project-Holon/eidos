@@ -183,7 +183,7 @@ int eidos_sui_tab_count(void)
     return g_sui_mp_only ? 0 : sui_strip_count();
 }
 
-static void option_value_of(int id, int v, char *out, int n)
+void sui_option_value_of(int id, int v, char *out, int n)
 {
     const EidosOption *o = eidos_settings_option(id);
 
@@ -213,7 +213,7 @@ static void option_value_of(int id, int v, char *out, int n)
 
 static void option_value(int id, char *out, int n)
 {
-    option_value_of(id, eidos_settings_get(id), out, n);
+    sui_option_value_of(id, eidos_settings_get(id), out, n);
 }
 
 static void pad_short(int kind, int index, char *out, int n)
@@ -715,7 +715,7 @@ int eidos_sui_row_choices(int row, int *active, char names[3][20])
         if (name != NULL) {
             put(names[i], 20, ui_tr(name));
         } else {
-            option_value_of(r->arg, o->min + i, names[i], 20);
+            sui_option_value_of(r->arg, o->min + i, names[i], 20);
         }
     }
     if (active != NULL) {
