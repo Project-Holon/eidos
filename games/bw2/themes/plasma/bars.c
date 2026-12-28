@@ -446,6 +446,7 @@ void pl_field_bar(EidosUiCtx *c, UiFieldBar *m)
     int i;
 
     m->height = height;
+    m->stays = 1;
     busy = place_buttons(c, m, (float)m->in.w / 2.0f, height, x);
     if (m->away >= 256) {
         for (i = 0; i < UI_BAR_BUTTONS; i++) {

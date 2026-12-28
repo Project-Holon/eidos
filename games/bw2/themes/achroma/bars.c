@@ -275,6 +275,7 @@ void ac_field_bar(EidosUiCtx *c, UiFieldBar *m)
     int i, lamps, busy;
 
     m->height = height;
+    m->stays = 1;
     for (i = 0; i < UI_BAR_BUTTONS; i++) {
         m->button[i].spot = k_nowhere;
     }

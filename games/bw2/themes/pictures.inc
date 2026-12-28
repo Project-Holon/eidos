@@ -24,7 +24,7 @@ ENTRY("options", 6)
 /* the battle plate's "HP" */
 CUT("hp-mark", 11, 438, 430, 0, 439, 0, 39, 16, 16, 7)
 /* and its "Lv." */
-CUT("lv-mark", 11, 438, 430, 0, 439, 0, 80, 25, 8, 7)
+CUT("lv-mark", 11, 438, 430, 0, 439, 0, 80, 9, 8, 7)
 /* and its "EXP" */
 CUT("exp-mark", 11, 438, 430, 0, 439, 0, 17, 23, 24, 8)
 
@@ -39,9 +39,7 @@ CELL("status-4", 82, 12, 11, 0, 13, 4)
 CELL("status-5", 82, 12, 11, 0, 13, 5)
 CELL("status-6", 82, 12, 11, 0, 13, 6)
 
-/* the battle plates' other marks: "Lv.", "EXP", a caught kind's ball, the figures and what stands between two of them */
-CUT("level-mark", 11, 438, 430, 0, 439, 0, 80, 9, 8, 7)
-CUT("exp-mark", 11, 438, 430, 0, 439, 0, 17, 23, 24, 8)
+/* the battle plates' other marks: a caught kind's ball, the figures and what stands between two of them */
 TILES("caught-mark", 11, 434, 430, 0, 27, 1, 1)
 CUT("figure-of", 11, 456, 430, 0, 457, 0, 24, 0, 8, 8)
 TILES("figure-0", 11, 434, 430, 0, 41, 1, 1)

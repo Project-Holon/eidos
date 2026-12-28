@@ -100,6 +100,7 @@ typedef struct UiFieldBar {
     struct { const char *name; int on; } lamp[UI_BAR_LAMPS];
     int battery;                /* 0 to 3 of its cells                         */
     int height;                 /* out: the rows it takes (what hangs from it begins there) */
+    int stays;                  /* out: 1: it stands through talks and scenes too (its buttons rest then) */
 } UiFieldBar;
 
 /* ---- a Pokemon in a list ---- */
