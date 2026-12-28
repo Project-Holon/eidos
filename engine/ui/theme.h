@@ -538,6 +538,9 @@ typedef struct UiThemeOps {
      * words go. */
     void (*battle_ability)(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t,
                            int leaving, int *tx, int *ty);
+    /* Its flash, over the plate and its words: a from 255 down (NULL with
+     * battle_ability set: none). */
+    void (*battle_ability_flash)(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t, int a);
     void (*panel)(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u32 fill, u32 edge, int a);
     void (*header)(EidosUiCtx *c, int x, int y, int w, const char *title, const char *sub, const char *right, u32 accent);
     int (*hints)(EidosUiCtx *c, int y, int w, const char *const *pairs, int n, const u32 *keys);

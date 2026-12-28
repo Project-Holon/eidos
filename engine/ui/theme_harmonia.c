@@ -2529,4 +2529,5 @@ const UiThemeOps ui_theme_harmonia = {
     .battle_rotation = UI_ROT_TABS,
     .battle_gimmick = UI_GIM_BETWEEN,
     .battle_ability = rx_battle_ability,
+    .battle_ability_flash = rx_battle_ability_flash,
 };

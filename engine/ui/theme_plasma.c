@@ -2592,4 +2592,5 @@ const UiThemeOps ui_theme_plasma = {
     .battle_rotation = UI_ROT_STACK,
     .battle_gimmick = UI_GIM_PLATE,
     .battle_ability = rx_battle_ability,
+    .battle_ability_flash = rx_battle_ability_flash,
 };
