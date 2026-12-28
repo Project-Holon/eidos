@@ -1,104 +1,191 @@
 /*
- * games/bw2/themes/plasma/title.c -- the title menu: the title's scene with
- * the game's logo has the left, one list the right.  The save one goes on
- * with is its first row; the scene shows a little through the others.
- * eidos' own buttons are words in the bar.
+ * games/bw2/themes/plasma/title.c -- the title menu: the save one goes on
+ * with at the left, on a colour of its own, the list in the middle, and at
+ * the right the title's scene, which goes on behind the page.  Without a
+ * save the scene is seen at the left as well.
  */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
-#include "plasma.h"
+#include "title_parts.h"
 
-#define LIST_POINT 256.0f       /* the line, from the page's right end: Horos', Helix's */
-#define LIST_LEANS 220.0f
-#define CARD_H 88.5f            /* the save's row at Horos' point, and in Helix */
-#define SAVE_H 81.0f
-#define OPEN_H 70.5f            /* another row at Horos' point             */
+#define LINE_POINT 228.0f       /* the list's left side: Horos' point, Helix' half way down */
+#define LINE_LEANS 252.0f
+#define LIST_W 194.0f           /* and how wide it is                      */
+#define SCENE_LEAST 90.0f       /* a window with less room beside it has the list up to its end */
+#define OPEN_H 70.5f            /* the row at Horos' point                 */
 #define ROWS (UI_TITLE_ROWS + 1)
 #define SEEN 8                  /* rows of a list that takes all the height */
-#define SEEN_NEW 5              /* without a save, Helix' would be too high */
-#define THROUGH 214             /* a row at rest: 5 of 6 parts of 255      */
+#define INSET 19.5f             /* the words, from the line                */
 #define FAR 150.0f
-#define LOGO 0.75f              /* its dot                                 */
+#define FLOOR 97.5f             /* the coloured ground's floor, up from the foot */
+#define FEET 45.0f
+#define FIGURE_H 120.0f
+#define FIGURE_POINT 163.5f     /* the player's middle                     */
+#define FIGURE_LEANS 159.0f
+#define WORDS_W 114.0f          /* the lines of words beside the player    */
+#define LOGO 0.9f               /* its dot                                 */
+#define HEAD_IN 78.0f           /* the head in the scene, from the right end */
+#define HEAD_AT 94.0f           /* and beside the scene's own middle       */
 
-typedef struct List {
+typedef struct Title {
     EidosUiCtx *c;
     const PlSet *s;
     UiTitlePage *m;
     PlLine line;
-    float x, right, end, foot;  /* the line's place; where words end, where the ground does; the foot */
+    float x, xr;                /* the list's sides                        */
+    float left, w, foot;
     int n, cur, save;           /* rows; the chosen one or -1; 1: the first is the save */
     int thirds;                 /* the letters of the rows at rest         */
+    int open;                   /* 1: the scene has a place at the right   */
     float y[ROWS + 1];
     u32 rgb;
-} List;
+} Title;
 
 static const UiSpot k_nowhere;
 
-static const char *row_label(const List *l, int i)
+static const char *row_label(const Title *l, int i)
 {
     return l->save && i == 0 ? l->m->card.label : l->m->row[i - l->save].label;
 }
 
-static List list_at(EidosUiCtx *c, int leans, UiTitlePage *m)
+/* Which of the saves it is, on the save's row: its room. */
+static float which_w(const Title *l, int i)
+{
+    return l->save && i == 0 && l->m->card.n_save > 1 ? 48.0f : 0.0f;
+}
+
+static float row_end(const Title *l, float y)
+{
+    return fminf(l->xr + pl_off(&l->line, y), l->w) - 10.5f;
+}
+
+static Title title_at(EidosUiCtx *c, int leans, UiTitlePage *m)
 {
     const UiPageIn *in = &m->in;
-    const float w = (float)(in->w - in->safe_r);
-    float first, open, rest;
-    List l;
+    float open, rest;
+    Title l;
     int i;
 
     l.c = c;
     l.s = pl_set(in->look);
     l.m = m;
     l.rgb = pl_entry_rgb(UI_ENTRY_BAG);
-    l.x = w - (leans ? LIST_LEANS : LIST_POINT);
-    l.right = w - 12.0f;
-    l.end = (float)in->w + FAR;
+    l.left = (float)in->safe_l;
+    l.w = (float)(in->w - in->safe_r);
+    l.x = l.left + (leans ? LINE_LEANS : LINE_POINT);
+    l.xr = l.x + LIST_W;
+    l.open = l.w - l.xr >= SCENE_LEAST;
+    if (!l.open) {
+        l.xr = (float)in->w + FAR;
+    }
     l.foot = (float)(in->h - pl_foot_h(in));
     l.save = m->card.there != 0;
     l.n = m->n_row + l.save;
     l.cur = m->on_card && l.save ? 0 : m->cur >= 0 ? m->cur + l.save : -1;
-    if (leans) {                                    /* the save is high, all others are as high as each other */
-        first = l.save ? SAVE_H : 0.0f;
-        rest = l.save ? (l.foot - PL_TOP - first) / (float)(l.n - 1) : (l.foot - PL_TOP) / (float)(l.n < SEEN ? SEEN + 1 : l.n);
-        open = rest;
-    } else {                                        /* the chosen one is high, it stands at the point */
-        open = l.cur < 0 ? 0.0f : l.cur == 0 ? CARD_H : OPEN_H;
-        rest = (l.foot - PL_TOP - open) / (float)((l.n < SEEN ? SEEN : l.n) - (l.cur >= 0));
-        first = 0.0f;
-    }
+    open = !leans && l.cur >= 0 ? OPEN_H : 0.0f;    /* Horos: the chosen one is high, it stands at the point */
+    rest = (l.foot - PL_TOP - open) / (float)((l.n < SEEN ? SEEN : l.n) - (open > 0.0f));
     l.y[0] = PL_TOP;
     for (i = 0; i < l.n; i++) {
-        l.y[i + 1] = l.y[i] + (first > 0.0f && i == 0 ? first : i == l.cur ? open : rest);
+        l.y[i + 1] = l.y[i] + (open > 0.0f && i == l.cur ? open : rest);
     }
     l.line = pl_line(leans, leans || l.cur < 0 ? (PL_TOP + l.foot) / 2.0f : (l.y[l.cur] + l.y[l.cur + 1]) / 2.0f);
     l.thirds = 4;
-    for (i = l.save; i < l.n; i++) {
+    for (i = 0; i < l.n; i++) {
         const float y = (l.y[i] + l.y[i + 1]) / 2.0f;
 
-        if (i != l.cur && l.x + 19.5f + pl_off(&l.line, y) + fx_text_w(c, row_label(&l, i), UI_FONT_LARGE, 4) > l.right + 6.0f) {
+        if ((leans || i != l.cur) && l.x + INSET + pl_off(&l.line, y) + fx_text_w(c, row_label(&l, i), UI_FONT_LARGE, 4) + which_w(&l, i) > row_end(&l, y)) {
             l.thirds = 3;
         }
     }
     return l;
 }
 
-/* ---- the save ---- */
+/* ---- the save, at the left ---- */
 
-static void draw_words(const List *l, float y, const char *words, int chosen, int thirds, float right)
+/* Each save has a colour, so that another one is seen at once. */
+static u32 save_rgb(int save)
 {
-    const float x = l->x + 19.5f + pl_off(&l->line, y);
+    static const u8 type[6] = { 10, 11, 9, 6, 12, 13 };
 
-    pl_text(l->c, x, y, words, pl_row_ink(l->s, chosen), pl_row_shadow(l->s, chosen), pl_text_fit(l->c, words, right - x, thirds));
+    return pl_type_colours(type[ui_max(save - 1, 0) % 6])->field;
 }
 
-/* Which of the saves it is, between two arrows. */
-static void draw_which(const List *l, float y, int chosen)
+static void left_words(const Title *l, float y, const char *words, int thirds)
+{
+    pl_text(l->c, l->left + 13.5f, y, words, PL_PAPER, (s32)PL_SHADOW, thirds);
+}
+
+static void draw_place(const Title *l, float y)
+{
+    const char *const place = l->m->card.place;
+    char line[2][PL_LINE];
+    int n;
+
+    if (strchr(place, '\n') == NULL && fx_text_w(l->c, place, UI_FONT_LARGE, 4) <= WORDS_W + 12.0f) {
+        left_words(l, y, place, 4);
+        return;
+    }
+    n = pl_lines(l->c, place, WORDS_W, 3, 2, line);
+    if (n > 0) {
+        left_words(l, n > 1 ? y - 4.5f : y, line[0], 3);
+    }
+    if (n > 1) {
+        left_words(l, y + 7.5f, line[1], 3);
+    }
+}
+
+static void draw_save(const Title *l, int leans)
 {
     const UiTitleCard *d = &l->m->card;
-    const float x = l->right;
+    const char *const label[3] = { d->time_label, d->badges_label, d->seen[0] != '\0' ? d->seen_label : "" };
+    const char *const value[3] = { d->time, d->badges, d->seen };
+    const PlType t = pl_field_type(save_rgb(d->save));
+    const float room = l->x - l->left - 27.0f;
+    float least, most, wide = 0.0f;
+    int i;
+
+    pl_off_ends(&l->line, PL_TOP, l->foot, &least, &most);
+    pl_field(l->c, &l->m->in, &t, l->foot - FLOOR, l->x + most);
+    if (l->m->logo != NULL) {
+        tl_logo(l->c, l->m->logo, l->left + 10.5f, 30.0f, LOGO);
+    }
+    pl_figure(l->c, d->player, l->left + (leans ? FIGURE_LEANS : FIGURE_POINT), l->foot - FEET, FIGURE_H);
+    left_words(l, 154.5f, d->name, pl_text_fit(l->c, d->name, fminf(room, 135.0f), 5));
+    draw_place(l, 174.0f);
+    for (i = 0; i < 3; i++) {
+        wide = fmaxf(wide, fx_text_w(l->c, label[i], UI_FONT_LARGE, 3));
+    }
+    for (i = 0; i < 3; i++) {
+        const float y = 201.0f + 18.0f * (float)i;
+
+        if (label[i][0] != '\0') {
+            left_words(l, y, label[i], 3);
+            pl_text(l->c, l->left + 13.5f + wide + 9.0f, y, value[i], PL_PAPER, (s32)PL_SHADOW, 4);
+        }
+    }
+    for (i = 0; i < d->n_key && i < UI_TITLE_KEYS; i++) {
+        left_words(l, 256.5f + 13.5f * (float)i, d->key[i].name, 3);
+    }
+    for (i = 0; i < d->n_mon && i < 6; i++) {
+        UiPageMon q = d->mon[i];
+
+        q.held = 0;
+        if (q.icon != NULL) {
+            pl_mon_icon(l->c, &q, l->left + 24.0f + 30.0f * (float)i - (float)q.icon->w / 2.0f, l->foot - 22.5f - (float)q.icon->h / 2.0f,
+                        d->lit && (l->m->in.frame / 8u) % 2u == 1u, 3);
+        }
+    }
+}
+
+/* ---- the list ---- */
+
+/* Which of the saves it is, between two arrows. */
+static void draw_which(const Title *l, float y, int chosen)
+{
+    const UiTitleCard *d = &l->m->card;
+    const float x = row_end(l, y);
     char t[24];
     float w;
     int k;
@@ -114,104 +201,34 @@ static void draw_which(const List *l, float y, int chosen)
     }
 }
 
-static float which_w(const List *l)
-{
-    return l->m->card.n_save > 1 ? 45.0f : 0.0f;
-}
-
-/* Words that are wider than w end in three dots. */
-static void cut_words(EidosUiCtx *c, char *t, float w)
-{
-    size_t n = strlen(t);
-
-    if (fx_text_w(c, t, UI_FONT_LARGE, 3) <= w) {
-        return;
-    }
-    while (n > 4 && fx_text_w(c, t, UI_FONT_LARGE, 3) > w) {
-        n--;
-        while (n > 4 && (((u8)t[n] & 0xC0u) == 0x80u || t[n - 1] == ' ')) {
-            n--;
-        }
-        memcpy(t + n, "...", 4);
-    }
-}
-
-static void draw_save(const List *l, int leans)
-{
-    const UiTitleCard *d = &l->m->card;
-    const float at[3] = { PL_TOP + 18.0f, PL_TOP + 35.25f, PL_TOP + 48.75f }, icons = l->y[1] - 16.5f;
-    const int on = l->cur == 0;
-    char t[200];
-    int i;
-
-    draw_words(l, at[0], d->label, on, leans ? 5 : 6, l->right - which_w(l));
-    if (d->n_save > 1) {
-        draw_which(l, at[0], on);
-    }
-    snprintf(t, sizeof t, "%s%s%s", d->name, d->place[0] != '\0' ? ", " : "", d->place);
-    for (i = 0; t[i] != '\0'; i++) {
-        t[i] = t[i] == '\n' ? ' ' : t[i];
-    }
-    cut_words(l->c, t, l->right + 6.0f - l->x - 19.5f - pl_off(&l->line, at[1]));
-    draw_words(l, at[1], t, on, 3, l->right + 6.0f);
-    if (d->seen[0] != '\0') {
-        snprintf(t, sizeof t, "%s  %s %s  %s %s", d->time, d->badges_label, d->badges, d->seen_label, d->seen);
-    } else {
-        snprintf(t, sizeof t, "%s  %s %s", d->time, d->badges_label, d->badges);
-    }
-    draw_words(l, at[2], t, on, 3, l->right + 6.0f);
-    for (i = 0; i < d->n_mon && i < 6; i++) {
-        UiPageMon q = d->mon[i];
-
-        q.held = 0;
-        if (q.icon != NULL) {
-            pl_mon_icon(l->c, &q, l->x + 30.0f + pl_off(&l->line, icons) + 28.5f * (float)i - (float)q.icon->w / 2.0f,
-                        icons - (float)q.icon->h / 2.0f, d->lit && (l->m->in.frame / 8u) % 2u == 1u, 3);
-        }
-    }
-}
-
-/* What the key system is set to, under the logo. */
-static void draw_keys(const List *l)
-{
-    const UiTitleCard *d = &l->m->card;
-    const float x = (float)l->m->in.safe_l + 13.5f;
-    const u32 ink = l->s->light ? l->s->ink : PL_PAPER;
-    const s32 shadow = l->s->light ? -1 : (s32)PL_SHADOW;
-    int i;
-
-    if (!d->there || d->n_key <= 0) {
-        return;
-    }
-    pl_text(l->c, x, 138.0f, d->keys_label, ink, shadow, 3);
-    for (i = 0; i < d->n_key && i < UI_TITLE_KEYS; i++) {
-        pl_text(l->c, x, 156.0f + 18.0f * (float)i, d->key[i].name, ink, shadow, 4);
-    }
-}
-
-/* ---- the rows ---- */
-
 /* A label in one line, or in two where it has no room. */
-static void draw_label(const List *l, int i)
+static void draw_label(const Title *l, int i)
 {
     const int on = i == l->cur, high = on && !l->line.leans;
-    const float y = (l->y[i] + l->y[i + 1]) / 2.0f, x = l->x + 19.5f + pl_off(&l->line, y), room = l->right + 6.0f - x;
+    const float y = (l->y[i] + l->y[i + 1]) / 2.0f, x = l->x + INSET + pl_off(&l->line, y), room = row_end(l, y) - which_w(l, i) - x;
     const char *label = row_label(l, i);
     const int thirds = pl_text_fit(l->c, label, room, high ? 6 : l->thirds);
     char line[2][PL_LINE];
+    int k;
 
-    if (fx_text_w(l->c, label, UI_FONT_LARGE, thirds) > room && pl_lines(l->c, label, room, 3, 2, line) == 2) {
-        draw_words(l, y - 6.75f, line[0], on, 3, l->right + 6.0f);
-        draw_words(l, y + 6.75f, line[1], on, 3, l->right + 6.0f);
+    if (which_w(l, i) > 0.0f) {
+        draw_which(l, y, on);
+    }
+    if (fx_text_w(l->c, label, UI_FONT_LARGE, thirds) > room && pl_lines(l->c, label, room - 3.0f, 3, 2, line) == 2) {
+        for (k = 0; k < 2; k++) {
+            const float at = y + (k == 0 ? -6.75f : 6.75f);
+
+            pl_text(l->c, l->x + INSET + pl_off(&l->line, at), at, line[k], pl_row_ink(l->s, on), pl_row_shadow(l->s, on), 3);
+        }
         return;
     }
     pl_text(l->c, x, y, label, pl_row_ink(l->s, on), pl_row_shadow(l->s, on), thirds);
 }
 
-static u32 list_key(const List *l)
+static u32 list_key(const Title *l)
 {
     const UiTitleCard *d = &l->m->card;
-    const int v[6] = { l->n, l->cur, l->save, d->save, d->n_save, d->lit ? (int)(l->m->in.frame / 8u) % 2 : 0 };
+    const int v[6] = { l->n, l->cur, l->save, d->save, d->n_save, l->open };
     u32 key = fx_key(fx_key(0, v, sizeof v), &l->x, sizeof l->x);
     int i;
 
@@ -219,57 +236,42 @@ static u32 list_key(const List *l)
     for (i = 0; i < l->n; i++) {
         key = fx_key_text(key, row_label(l, i));
     }
-    if (l->save) {
-        key = fx_key_text(fx_key_text(fx_key_text(key, d->name), d->place), d->time);
-        key = fx_key_text(fx_key_text(fx_key_text(fx_key_text(key, d->badges_label), d->badges), d->seen_label), d->seen);
-        for (i = 0; i < d->n_mon && i < 6; i++) {
-            key = fx_key(fx_key(key, &d->mon[i].icon, sizeof d->mon[i].icon), &d->mon[i].icon2, sizeof d->mon[i].icon2);
-        }
-    }
     return key;
 }
 
-static void draw_list(const List *l, int leans)
+static void draw_list(const Title *l)
 {
     EidosUiCtx *const c = l->c;
     const PlSet *const s = l->s;
+    const float low = l->y[l->n];
     float least, most;
     FxPart part;
     int i;
 
     pl_off_ends(&l->line, PL_TOP, l->foot, &least, &most);
-    if (!pl_part(c, &part, "title rows", s->light, list_key(l), l->x + least, PL_TOP, (float)l->m->in.w, l->foot)) {
+    if (!pl_part(c, &part, "title rows", s->light, list_key(l), l->x + least, PL_TOP, fminf(l->xr + most, (float)l->m->in.w), l->foot)) {
         return;
     }
     for (i = 0; i < l->n; i++) {
-        const float y0 = l->y[i], y1 = l->y[i + 1];
-
-        if (i == l->cur) {
-            pl_band_row(c, s, &l->line, l->x, l->end, y0, y1, PL_CHOSEN, l->rgb);
-        } else {
-            pl_band_row_thin(c, s, &l->line, l->x, l->end, y0, y1, l->m->scene ? THROUGH : 255);
-        }
+        pl_band_row(c, s, &l->line, l->x, l->xr, l->y[i], l->y[i + 1], i == l->cur ? PL_CHOSEN : PL_REST, l->rgb);
         if (i > 0) {
-            pl_band(c, &l->line, l->x, l->end, y0 - 0.675f, y0 + 0.675f, s->dim, 255);
+            pl_band(c, &l->line, l->x, l->xr, l->y[i] - 0.675f, l->y[i] + 0.675f, s->dim, 255);
         }
     }
-    if (l->y[l->n] < l->foot - 0.75f) {
-        pl_band(c, &l->line, l->x, l->end, l->y[l->n] - 0.675f, l->y[l->n] + 0.675f, s->dim, 255);
+    if (low < l->foot - 0.75f) {
+        pl_band_row(c, s, &l->line, l->x, l->xr, low, l->foot, PL_NONE, 0);
+        pl_band(c, &l->line, l->x, l->xr, low - 0.675f, low + 0.675f, s->dim, 255);
     }
     if (l->cur >= 0) {
-        pl_band_frame(c, &l->line, l->x + 3.75f, l->end, l->y[l->cur] + 0.75f, l->y[l->cur + 1] - 0.75f, 2.775f, l->rgb);
+        pl_band_frame(c, &l->line, l->x + 3.75f, l->open ? l->xr - 3.75f : l->xr, l->y[l->cur] + 0.75f, l->y[l->cur + 1] - 0.75f, 2.775f, l->rgb);
     }
     for (i = 0; i < l->n; i++) {
-        if (i == 0 && l->save && (leans || l->cur == 0)) {
-            draw_save(l, leans);
-        } else {
-            draw_label(l, i);
-        }
+        draw_label(l, i);
     }
     fx_part_end(c, &part);
 }
 
-static void place_spots(const List *l, int leans)
+static void place_spots(const Title *l)
 {
     UiTitleCard *d = &l->m->card;
     int i;
@@ -281,28 +283,33 @@ static void place_spots(const List *l, int leans)
     for (i = 0; i < l->n; i++) {
         UiSpot *at = l->save && i == 0 ? &d->spot : &l->m->row[i - l->save].spot;
 
-        *at = pl_band_spot(&l->line, l->x, (float)l->m->in.w - pl_off(&l->line, l->y[i]), l->y[i], l->y[i + 1]);
-        at->lean_r = 0.0f;
+        if (l->open) {
+            *at = pl_band_spot(&l->line, l->x, l->xr, l->y[i], l->y[i + 1]);
+        } else {
+            *at = pl_band_spot(&l->line, l->x, (float)l->m->in.w - pl_off(&l->line, l->y[i]), l->y[i], l->y[i + 1]);
+            at->lean_r = 0.0f;
+        }
     }
-    if (l->save && d->n_save > 1 && (leans || l->cur == 0)) {
-        const int x = (int)l->right, y = (int)PL_TOP + 5;
+    if (which_w(l, 0) > 0.0f) {
+        const float y = (l->y[0] + l->y[1]) / 2.0f;
+        const int x = (int)row_end(l, y);
 
-        d->before.r = (EidosUiRect){ x - 52, y, 26, 26 };
-        d->after.r = (EidosUiRect){ x - 20, y, 26, 26 };
+        d->before.r = (EidosUiRect){ x - 52, (int)y - 13, 26, 26 };
+        d->after.r = (EidosUiRect){ x - 19, (int)y - 13, 26, 26 };
     }
 }
 
 /* ---- the page ---- */
 
 /* The logo, smooth where its dot is no whole pixel. */
-static void draw_logo(EidosUiCtx *c, const UiImage *im, float x, float y)
+void tl_logo(EidosUiCtx *c, const UiImage *im, float x, float y, float dot)
 {
-    const float sub = (float)fx_sub(c), k = LOGO * sub;
+    const float sub = (float)fx_sub(c), k = dot * sub;
     const int w = (int)((float)im->w * k), h = (int)((float)im->h * k), x0 = (int)(x * sub), y0 = (int)(y * sub);
     FxPart part;
     int px, py, i, j, n;
 
-    if (!pl_part(c, &part, "title logo", 0, fx_key(0, &im, sizeof im), x, y, x + (float)im->w * LOGO + 1.0f, y + (float)im->h * LOGO + 1.0f)) {
+    if (!pl_part(c, &part, "title logo", 0, fx_key(fx_key(0, &im, sizeof im), &dot, sizeof dot), x, y, x + (float)im->w * dot + 1.0f, y + (float)im->h * dot + 1.0f)) {
         return;
     }
     for (py = 0; py < h; py++) {
@@ -329,8 +336,7 @@ static void draw_logo(EidosUiCtx *c, const UiImage *im, float x, float y)
     fx_part_end(c, &part);
 }
 
-/* Without the title's scene the page has a ground of its own. */
-static void draw_ground(EidosUiCtx *c, const PlSet *s, const UiPageIn *in, float foot)
+void tl_ground(EidosUiCtx *c, const PlSet *s, const UiPageIn *in, float foot)
 {
     const float w = (float)in->w;
     const FxPoint p[4] = { { 0.0f, PL_TOP }, { w, PL_TOP }, { w, foot }, { 0.0f, foot } };
@@ -344,7 +350,7 @@ static void draw_ground(EidosUiCtx *c, const PlSet *s, const UiPageIn *in, float
 }
 
 /* eidos' buttons as words of the bar, the one under the pointer lit. */
-static void draw_chips(const List *l, int leans, float x)
+void tl_chips(EidosUiCtx *c, const PlSet *s, int leans, UiTitlePage *m, u32 rgb, float x)
 {
     static char upper[UI_TITLE_CHIPS][64];
     const char *word[UI_TITLE_CHIPS];
@@ -352,7 +358,7 @@ static void draw_chips(const List *l, int leans, float x)
     int of[UI_TITLE_CHIPS], n = 0, cur = -1, i;
 
     for (i = 0; i < UI_TITLE_CHIPS; i++) {
-        UiTitleChip *k = &l->m->chip[i];
+        UiTitleChip *k = &m->chip[i];
 
         k->spot = k_nowhere;
         if (k->shown) {
@@ -365,30 +371,53 @@ static void draw_chips(const List *l, int leans, float x)
     if (n == 0) {
         return;
     }
-    pl_bar_words(l->c, l->s, leans, x, (float)(l->m->in.w - l->m->in.safe_r) - 6.0f, word, n, cur, l->rgb, spot);
+    pl_bar_words(c, s, leans, x, (float)(m->in.w - m->in.safe_r) - 6.0f, word, n, cur, rgb, spot);
     for (i = 0; i < n; i++) {
-        l->m->chip[of[i]].spot = spot[i];
+        m->chip[of[i]].spot = spot[i];
+    }
+}
+
+/* The scene's middle goes so far to the right that the head stands in its own section. */
+static void place_scene(const Title *l)
+{
+    const float k = (float)l->m->in.h / 360.0f;
+
+    if (l->open) {
+        ui_page_title_scene((l->w - (float)l->m->in.w / 2.0f) / k - HEAD_IN - HEAD_AT, 0.0f);
+    } else {
+        ui_page_title_scene(0.0f, 0.0f);
     }
 }
 
 void pl_title(EidosUiCtx *c, int leans, UiTitlePage *m)
 {
-    const List l = list_at(c, leans, m);
+    Title l;
     float head;
 
+    if (m->before) {
+        pl_title_before(c, leans, m);
+        return;
+    }
+    l = title_at(c, leans, m);
     m->one_list = 1;
     if (!m->scene) {
-        draw_ground(c, l.s, &m->in, l.foot);
+        tl_ground(c, l.s, &m->in, l.foot);
+    } else {
+        place_scene(&l);
     }
-    if (m->logo != NULL) {
-        draw_logo(c, m->logo, (float)m->in.safe_l + 10.5f, 30.0f);
+    if (l.save) {
+        draw_save(&l, leans);
+    } else if (m->logo != NULL) {
+        tl_logo(c, m->logo, l.left + 10.5f, 30.0f, LOGO);
     }
-    draw_keys(&l);
-    draw_list(&l, leans);
+    draw_list(&l);
     pl_seam(c, l.s, &l.line, l.x, PL_TOP, l.foot, 1);
-    place_spots(&l, leans);
+    if (l.open) {
+        pl_seam(c, l.s, &l.line, l.xr, PL_TOP, l.foot, 0);
+    }
+    place_spots(&l);
     pl_top_bar(c, l.s, &m->in);
     head = pl_page_head(c, &m->in, UI_ENTRY_BAG, m->version);
-    draw_chips(&l, leans, fmaxf(head + 12.0f, (float)m->in.safe_l + (leans ? 247.5f : 225.0f)));
+    tl_chips(c, l.s, leans, m, l.rgb, fmaxf(head + 12.0f, l.left + (leans ? 247.5f : 225.0f)));
     pl_hints(c, &m->in, &m->hints, l.s->accent);
 }

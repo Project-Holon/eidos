@@ -123,6 +123,7 @@ int eidos_title_scene_live(void)
 void bw2_title_scene_shift(int *x, int *y)
 {
     const UiThemePages *t = ui_theme_pages();
+    int dx, dy;
 
 #ifdef EIDOS_BW2_WHITE2
     *x = 4;
@@ -131,7 +132,10 @@ void bw2_title_scene_shift(int *x, int *y)
     *x = -10;
     *y = -22;
 #endif
-    if (t != NULL && t->title_menu != NULL) {
+    if (t != NULL && t->title_menu != NULL && ui_page_title_scene_at(&dx, &dy)) {
+        *x += dx;
+        *y += dy;
+    } else if (t != NULL && t->title_menu != NULL) {
         *x += t->title_dx;
         *y += t->title_dy;
     }

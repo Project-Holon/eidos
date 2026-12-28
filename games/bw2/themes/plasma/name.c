@@ -15,6 +15,7 @@
 #define HO_CELLS 52.5f          /* Horos: the letters stand under the question */
 #define COLUMNS 13
 #define CELL_MOST 39.0f
+#define LANE_MOST 36.0f         /* Helix: so wide a large letter stands clear of the slant */
 #define FAR 150.0f
 #define RIVAL 127               /* the class of Hugh, of the Trainers with a picture */
 #define HO_UP 46.5f             /* the feet, up from the page's foot       */
@@ -219,23 +220,24 @@ static void helix_name(const NmPage *p)
 {
     const UiNamePage *m = p->m;
     const PlLine *l = &p->line;
+    const float wide = fmaxf(p->cw, fminf(LANE_MOST, (p->xr - p->x) / (float)(m->max > 0 ? m->max : 1)));
     int i;
 
     pl_band_row(p->c, p->s, l, p->x, p->xr, PL_TOP, p->low, PL_NONE, 0);
     for (i = 0; i < m->max && i < COLUMNS; i++) {
-        const float x0 = p->x + (float)i * p->cw, x1 = x0 + p->cw;
+        const float x0 = p->x + (float)i * wide, x1 = x0 + wide;
         const int on = i == m->n && !m->done;
 
         pl_band_row(p->c, p->s, l, x0, x1, PL_TOP, p->low, on ? PL_CHOSEN : PL_REST, p->rgb);
         if (i < m->n) {
-            centred(p, (x0 + x1) / 2.0f, 61.5f, m->letter[i], p->s->ink, pl_row_shadow(p->s, 0), 9);
+            centred(p, (x0 + x1) / 2.0f + 0.8f, 61.5f, m->letter[i], p->s->ink, pl_row_shadow(p->s, 0), 9);
         }
         if (!on) {
             pl_band(p->c, l, x0 + 6.0f, x1 - 6.0f, p->low - 6.75f, p->low - 3.75f, i < m->n ? p->rgb : p->s->dim, 255);
         }
     }
     for (i = 1; i <= m->max && i < COLUMNS; i++) {
-        const float x0 = p->x + (float)i * p->cw;
+        const float x0 = p->x + (float)i * wide;
 
         pl_band(p->c, l, x0 - 0.675f, x0 + 0.675f, PL_TOP, p->low, p->s->dim, 255);
     }

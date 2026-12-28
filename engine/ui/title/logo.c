@@ -8,6 +8,117 @@ u8 *g_title_logo_px;           /* LOGO_BYTES, taken at the first load (the 32-bi
 static UiImage g_logo;
 int g_title_logo_have;         /* 0 not tried, 1 loaded, -1 failed */
 
+/* Black 2's and White 2's logos are drawn for their own title: the rim of the
+ * word Pokemon is already mixed with that ground, black or white, and a dot is
+ * there or not.  On any other ground the rim is a fringe.  logo_rim.inc holds
+ * how much of each dot is logo (tools/logo_rim.py), as one string a picture. */
+static const struct {
+    u32 key;            /* title_logo_key of the picture it was made for */
+    int ground;         /* the ground's red, green and blue */
+    const char *parts;  /* row by row over the logo's dots: 0-9 A-V a part of 31, a-z 1 to 26 whole dots, * 200 */
+} k_rims[] = {
+#include "logo_rim.inc"
+};
+
+static u32 title_logo_key(void)
+{
+    u32 h = 2166136261u;
+    int i;
+
+    for (i = 0; i < LOGO_W * LOGO_H; i++) {
+        const u8 *q = g_title_logo_px + (size_t)i * 4;
+        u32 v = 0;
+
+        if (q[3] != 0) {
+            v = 0x8000u | ((u32)q[0] * 31u + 127u) / 255u | ((u32)q[1] * 31u + 127u) / 255u << 5
+              | ((u32)q[2] * 31u + 127u) / 255u << 10;
+        }
+        h = (h ^ (v & 0xFFu)) * 16777619u;
+        h = (h ^ (v >> 8)) * 16777619u;
+    }
+    return h;
+}
+
+/* One dot, `part` of 31 logo: the alpha, and the colour that gives the dot
+ * back on the ground it was drawn for.  Where no colour can, the alpha is
+ * higher. */
+static void title_logo_clear(u8 *q, int part, int ground)
+{
+    int a = (part * 255 + 15) / 31, i;
+
+    if (part == 0) {
+        memset(q, 0, 4);
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        a = ui_max(a, ground != 0 ? 255 - q[i] : q[i]);
+    }
+    for (i = 0; i < 3; i++) {
+        q[i] = (u8)ui_clamp(ground + ((q[i] - ground) * 255) / a, 0, 255);
+    }
+    q[3] = (u8)a;
+}
+
+/* Takes the title's ground out of the word's rim.  A logo without its numbers
+ * (another game's, a changed one) stays as it is. */
+static void title_logo_rim(void)
+{
+    const u32 key = title_logo_key();
+    const char *s = NULL;
+    int i, whole = 0, ground = 0;
+
+    for (i = 0; i < (int)(sizeof k_rims / sizeof k_rims[0]); i++) {
+        if (k_rims[i].key == key) {
+            s = k_rims[i].parts;
+            ground = k_rims[i].ground;
+        }
+    }
+    for (i = 0; s != NULL && i < LOGO_W * LOGO_H; i++) {
+        u8 *q = g_title_logo_px + (size_t)i * 4;
+
+        if (q[3] == 0) {
+            continue;
+        }
+        while (whole == 0 && (*s == '*' || (*s >= 'a' && *s <= 'z'))) {
+            whole = *s == '*' ? 200 : *s - 'a' + 1;
+            s++;
+        }
+        if (whole > 0) {
+            whole--;
+            continue;
+        }
+        if (*s == '\0') {
+            return;
+        }
+        title_logo_clear(q, *s <= '9' ? *s - '0' : *s - 'A' + 10, ground);
+        s++;
+    }
+}
+
+/* The box counts the rim as the game has it, so that the logo's size and
+ * place do not depend on title_logo_rim. */
+static int g_box[4];
+
+static void title_logo_measure(void)
+{
+    int x, y;
+
+    g_box[0] = LOGO_W;
+    g_box[1] = LOGO_H;
+    g_box[2] = 0;
+    g_box[3] = 0;
+    for (y = 0; y < LOGO_H; y++) {
+        for (x = 0; x < LOGO_W; x++) {
+            if (g_title_logo_px[((size_t)y * LOGO_W + (size_t)x) * 4 + 3] != 0) {
+                g_box[0] = ui_min(g_box[0], x);
+                g_box[1] = ui_min(g_box[1], y);
+                g_box[2] = ui_max(g_box[2], x + 1);
+                g_box[3] = ui_max(g_box[3], y + 1);
+            }
+        }
+    }
+}
+
 void title_logo_load(void)
 {
     BwArcFile arc;
@@ -64,6 +175,8 @@ void title_logo_load(void)
                 }
             }
         }
+        title_logo_measure();
+        title_logo_rim();
         g_logo.w = LOGO_W;
         g_logo.h = LOGO_H;
         g_title_logo_have = 1;
@@ -83,29 +196,14 @@ void title_logo_load(void)
 /* The logo's box in the source: the rows and columns that hold pixels. */
 int title_logo_bounds(int *x0, int *y0, int *x1, int *y1)
 {
-    int x, y, a = LOGO_W, b = LOGO_H, c = -1, d = -1;
-
     title_logo_load();
-    if (g_title_logo_have != 1) {
+    if (g_title_logo_have != 1 || g_box[2] <= g_box[0] || g_box[3] <= g_box[1]) {
         return 0;
     }
-    for (y = 0; y < LOGO_H; y++) {
-        for (x = 0; x < LOGO_W; x++) {
-            if (g_title_logo_px[((size_t)y * LOGO_W + (size_t)x) * 4 + 3] != 0) {
-                a = x < a ? x : a;
-                b = y < b ? y : b;
-                c = x > c ? x : c;
-                d = y > d ? y : d;
-            }
-        }
-    }
-    if (c < a || d < b) {
-        return 0;
-    }
-    *x0 = a;
-    *y0 = b;
-    *x1 = c + 1;
-    *y1 = d + 1;
+    *x0 = g_box[0];
+    *y0 = g_box[1];
+    *x1 = g_box[2];
+    *y1 = g_box[3];
     return 1;
 }
 
@@ -159,10 +257,10 @@ int title_logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha)
 
                         n++;
                         if (p[3] != 0) {
-                            na++;
-                            r += p[0];
-                            g += p[1];
-                            b += p[2];
+                            na += p[3];
+                            r += p[0] * p[3];
+                            g += p[1] * p[3];
+                            b += p[2] * p[3];
                         }
                     }
                 }
@@ -172,7 +270,7 @@ int title_logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha)
                     q[0] = (u8)(r / na);
                     q[1] = (u8)(g / na);
                     q[2] = (u8)(b / na);
-                    q[3] = (u8)(255 * na / n * alpha / 255);
+                    q[3] = (u8)(na / n * alpha / 255);
                 }
             }
         }
