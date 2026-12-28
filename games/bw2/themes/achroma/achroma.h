@@ -188,6 +188,11 @@ float ac_folder(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, float my, f
                 UiSpot *spot);
 /* Two cards side by side at the page's foot; b[1] NULL or not shown: one. */
 void  ac_pair(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, float my, UiPageButton *const b[2], u32 rgb);
+/* "x 12" on its card with the arrows round it; `still`: the question about it is asked, no arrows. */
+void  ac_amount_card(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, float my, int amount, int still);
+void  ac_amount_spots(const AcSheet *s, const UiPageIn *in, float my, UiSpot *less, UiSpot *more);
+/* A black tag that comes out of the canvas's left edge and ends at `end`. */
+void  ac_tag(EidosUiCtx *c, float y, float h, float end, int light);
 /* How far the chosen row's black has run, `age` frames after it was chosen. */
 #define AC_RUN(age) ((age) < 1u ? 0.55f : (age) < 2u ? 0.85f : 1.0f)
 
@@ -215,7 +220,7 @@ void  ac_number(char *t, size_t n, int v);
 void  ac_mon(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
 void  ac_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
 
-/* ---- talk.c, save.c, options.c, party.c, summary.c, bag.c ---- */
+/* ---- talk.c, save.c, options.c, party.c, summary.c, bag.c, shop.c ---- */
 void ac_field_talk(EidosUiCtx *c, UiFieldTalk *m);
 void ac_field_list(EidosUiCtx *c, UiFieldList *m);
 void ac_save(EidosUiCtx *c, UiSavePage *m);
@@ -223,6 +228,7 @@ void ac_options(EidosUiCtx *c, UiOptionsPage *m);
 void ac_party(EidosUiCtx *c, UiPartyPage *m);
 void ac_summary(EidosUiCtx *c, UiSummaryPage *m);
 void ac_bag(EidosUiCtx *c, UiBagPage *m);
+void ac_shop(EidosUiCtx *c, UiShopPage *m);
 
 /* ---- menu.c ---- */
 

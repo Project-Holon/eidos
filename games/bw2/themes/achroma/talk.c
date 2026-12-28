@@ -53,20 +53,13 @@ static void draw_money(EidosUiCtx *c, const UiPageIn *in, const void *money, flo
 {
     const int light = in->look == AC_LOOK_WHITE2;
     float w = 0.0f, h = 0.0f, end;
-    int i;
 
     if (!fx_letters(NULL, money, -1, 0.0f, 0.0f, 0, 0, 3, &w, &h)) {
         return;
     }
     end = (float)in->safe_l + w + 34.0f;
     h += 14.0f;
-    for (i = 0; i < 4; i++) {
-        const u32 col[4] = { AC_BLACK, AC_WHITE, AC_BLACK, light ? 0xF0F0E8u : 0x282828u };
-        const float n = (float)i, d = (h / 2.0f - n) * AC_LEAN;
-        const FxPoint p[4] = { { -4.0f, y + n }, { end + d - n, y + n }, { end - d - n, y + h - n }, { -4.0f, y + h - n } };
-
-        ac_shape(c, p, 4, col[i], i == 3 ? (light ? 0xE0E0D8u : 0x202020u) : col[i], 255, i == 3 && !light);
-    }
+    ac_tag(c, y, h, end, light);
     fx_letters(c, money, -1, (float)(in->safe_l + 14), y + 7.0f, light ? AC_INK : AC_WHITE, light ? 0xB8B8B0u : AC_BLACK, 3, NULL, NULL);
 }
 
