@@ -2,7 +2,7 @@
  * engine/world/shade/light.c -- the maps of a sprite and one direction of the light: which texels are lit and which are
  * in the shade, and which slots of the palette each of them takes.
  */
-#include "figure.h"
+#include "pose.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,7 +29,7 @@ struct Rest0 {
     float *turns;
 };
 
-static const double UNIT = .035;
+static const double UNIT = SHADE_UNIT;
 
 enum { FORMS_ = 1024 };
 
@@ -194,6 +194,11 @@ static double puff_fit(const Form *F, double v, double x, double y, const double
 static int facet(const Form *F)
 {
     return F->face == 1;
+}
+
+int shade_form_flat(const Form *F)
+{
+    return facet(F) || F->face == 2 || F->flat != 0;
 }
 
 /* A flat face told by its normal (recipe: tube 3, the ellipse is then nx ny nz t, x right, y up, z towards us): lit as
@@ -1857,10 +1862,17 @@ void shade_maps_steps(Maps *M, const double *Lin, u8 *lev, double *near_)
             turns(M, M->rest0, slope);
         }
     }
-    shade_maps_slope(M, L, slope);
-    memcpy(f, slope, sizeof(double) * (size_t)M->nt);
+    const double *edge = f;
+    const int posed = M->posed != NULL && M->posed->now != NULL; /* (the artist drew it as it stands at rest) */
+    if (posed) {
+        shade_posed_light(M, L, slope, f, M->posed->d);
+        edge = M->posed->d;
+    } else {
+        shade_maps_slope(M, L, slope);
+        memcpy(f, slope, sizeof(double) * (size_t)M->nt);
+    }
     *near_ = w;
-    if (w > 0) {
+    if (w > 0 && !posed) {
         double q = (1 - w) * 4;
         if (q > 1) {
             q = 1;
@@ -1963,18 +1975,22 @@ void shade_maps_steps(Maps *M, const double *Lin, u8 *lev, double *near_)
             }
         }
     }
-    if (w > 0 && !M->r->who) {
+    if (w > 0 && !M->r->who && !posed) {
         for (i = 0; i < M->nt; i++) {
             if ((slope[i] > 0) == (M->paint[i] > 0) && (f[i] > 0) != (slope[i] > 0)) {
                 f[i] = slope[i]; /* where our light and the artist say the same, that holds */
             }
         }
     }
-    if (w > 0 && !M->r->who) {
+    if (w > 0 && !M->r->who && !posed) {
         sunside(M, slope, f);
     }
+    if (M->posed != NULL && !posed) {
+        memcpy(M->posed->field, f, sizeof(double) * (size_t)M->nt);
+        memcpy(M->posed->slope, slope, sizeof(double) * (size_t)M->nt);
+    }
     for (i = 0; i < M->nt; i++) {
-        lev[i] = f[i] > 0 ? LIT : SHADE;
+        lev[i] = edge[i] > 0 ? LIT : SHADE;
     }
     clean(M, lev, M->r->who ? 4 : 10);
     if (!M->r->old && w < .999) {
@@ -1984,8 +2000,13 @@ void shade_maps_steps(Maps *M, const double *Lin, u8 *lev, double *near_)
         specks(M, lev);
         adrift(M, lev, 0);
     }
-    if (w > 0 && !M->r->who) {
+    if (w > 0 && !M->r->who && !posed) {
         sunback(M, slope, lev);
+    }
+    if (M->posed != NULL && !posed) {
+        for (i = 0; i < M->nt; i++) {
+            M->posed->lit[i] = lev[i] == LIT;
+        }
     }
     for (r = i = 0; i < M->r->nr; i++) {
         r |= M->r->r[i].hi >= 0 || M->r->r[i].deep >= 0 || M->r->r[i].mid >= 0;
@@ -1994,8 +2015,8 @@ void shade_maps_steps(Maps *M, const double *Lin, u8 *lev, double *near_)
         tones(M, L, w, f, slope, lev);
     }
     shade_limbs_light(M, L, lev, SHADE, LIT);
-    M->covered = w < .5;
-    if (w < .5) {
+    M->covered = w < .5 && !posed; /* (in another pose they may show: shade_posed_light has told them) */
+    if (M->covered) {
         for (i = 0; i < M->nunder; i++) {
             const int s = lev[M->cov[i][1]];
             M->bare[i] = lev[M->cov[i][0]];

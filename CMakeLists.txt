@@ -3761,6 +3761,16 @@ else()
     add_test(NAME test_shade COMMAND test_shade)
 endif()
 
+# The shade of a sprite that moves, drawn four times as large: no thin lines
+# where the game sets its pieces between two dots.  With game data alone.
+add_executable(test_shade_moves ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shade_moves.c)
+target_include_directories(test_shade_moves PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/shade)
+target_link_libraries(test_shade_moves PRIVATE eidos)
+if(EIDOS_DATA_TESTS)
+    add_test(NAME test_shade_moves COMMAND test_shade_moves ${BW_DATA_ROOT_ABS})
+endif()
+
 # The same shading in the 3D hardware's store of decoded textures
 # (engine/g3d/hw3d.c): another light over the same bytes is drawn again.  No
 # game data.

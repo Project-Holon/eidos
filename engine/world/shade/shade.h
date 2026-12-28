@@ -81,6 +81,38 @@ int shade_texels(const ShadeFiles *files, u8 *out);
  * texel that i now shows (mosaic.c). */
 void shade_mosaic(const u8 *texels, const u8 *header, u32 n, int level, u8 *out, u16 *from);
 
+/* ---- the figure in motion (poses.c) ---- */
+
+/* The shading of a sheet in the poses of its animations, for one direction: what differs from the resting pose. */
+typedef struct ShadeMoves {
+    u32 keys;                   /* what the figure can stand in */
+    u64 *key;                   /* ... each by shade_pose_key */
+    u32 *to;                    /* ... and its pose: those that hardly differ share one */
+    u32 n;                      /* poses */
+    u32 *at;                    /* ... its texels: from at[i] to before at[i + 1] in texel and pen */
+    u16 *texel;
+    ShadePen *pen;
+    u32 *like;                  /* ... the first pose that looks the same */
+    u32 least;                  /* the fewest texels a pose of the first animation changes: there the sheet can go over */
+    u32 left_out;               /* keys that got the nearest pose or none, there being no room */
+    /* Only of a figure that has more ways to stand than were gone through, for shade_moves_near: */
+    u32 nodes;                  /* the most that one of its pictures is put together from; 0: all ways are known */
+    u32 *of;                    /* of each key: the sequence, and its frame in the low 16 bits */
+    u16 *way;                   /* ... and of each node the frame it shows, by its place in `place` */
+    float *place;               /* of each frame: 6 numbers for where its picture lies, 1 for which it is, and its number in its sequence */
+} ShadeMoves;
+
+/* Which of its sequences the figure is in, and which frame it and each of its nodes shows. */
+u64 shade_pose_key(u32 seq, u32 top, const u16 *node, u32 n);
+/* As shade_make for one direction, in shade_recipe_space bytes and some more; *out is one block (free it). */
+int shade_moves(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, ShadeMoves **out);
+/* The pose with that key, -1: not known. */
+int shade_moves_find(const ShadeMoves *m, u64 key);
+/* The pose of the known way to stand that comes nearest to this unknown one, -1: there is none in that frame. */
+int shade_moves_near(const ShadeMoves *m, u32 seq, u32 top, const u16 *node, u32 n);
+/* The sheet `rest` in pose i. */
+void shade_moves_put(const ShadeMoves *m, int i, const ShadeSheet *rest, ShadeSheet *out);
+
 /* ---- the record (record.c) ---- */
 
 /* One direction out of a record; 0, or -1 when it is no whole record or lacks that direction. */

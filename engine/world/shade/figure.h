@@ -241,6 +241,7 @@ typedef struct Maps {
     u8 *ua, *ub, *uc, *ud, *ue, *uf, *ug, *uh, *ui, *uj, *uk, *ul, *um, *un, *uo;
     int *ia, *ib, *ic, *id, *ie;
     double *da, *db, *dc, *dt, (*N)[3], (*pa)[2], (*pb)[2];
+    struct Posed *posed; /* the figure in other poses (pose.h); NULL: only at rest */
 } Maps;
 
 /* v is at most n off either end */
@@ -254,6 +255,21 @@ static inline int ifloor(double v)
     const int i = (int)v;
     return i - (v < i);
 }
+
+#define SHADE_UNIT .035 /* what the light changes over one texel of a surface */
+
+/* A sheet at work, from its recipe and its files (make.c). */
+typedef struct Made {
+    Arena *a;
+    char *line;
+    Recipe recipe;
+    Side *side; /* the sprite's own */
+    const Side *sheet; /* ... a trainer's laid apart into parts */
+    Maps *m;
+} Made;
+int shade_begin(Made *o, const ShadeWho *who, const ShadeFiles *files, const volatile int *stop, u32 space);
+void shade_end(Made *o);
+void shade_seen(int dir, double out[3]); /* the direction as the sprite has it */
 
 extern const int k_shade_dy[4], k_shade_dx[4];
 double shade_ramp(double x, double a, double b);
@@ -270,5 +286,6 @@ Maps *shade_maps_new(const Recipe *r, const Side *s, Arena *a); /* NULL: stopped
 void shade_maps_light(Maps *M, const double *L, u16 *pen); /* one light -> the pens of the sheet, 128 x 256 */
 void shade_maps_steps(Maps *M, const double *L, u8 *lev, double *near);
 void shade_maps_slope(Maps *M, const double *L, double *out);
+int shade_form_flat(const Form *F); /* it takes the light as a whole */
 int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], const u8 level[2], u8 *out, double *hue);
 #endif

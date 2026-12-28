@@ -11,6 +11,10 @@
  *
  * A sprite never changes in view: when its sheet is not ready the first time it is seen, it keeps the game's own drawing
  * until it is loaded again.
+ *
+ * While a sprite moves, the light stays where it is and the shade goes over the body.  The poses of its animations are made
+ * in the battle, one sheet after the other at the low priority (engine/world/shade/poses.c).  Until they
+ * are there the sprite has the shade of its resting pose, and it goes over to them in a pose where both look the same.
  */
 
 #include <math.h>
@@ -84,6 +88,8 @@ typedef struct Sheet {
     u32 n, n_head;
     u64 key;
     ShadeSheet *open;               /* unpacked for a direction */
+    ShadeMoves *moves;              /* its poses under the light from moves_at */
+    int moves_at, moves_none;       /* moves_none: there are none to be had */
 } Sheet;
 
 /* (src/game/arm9/poke_tool_param.h) */
@@ -100,7 +106,7 @@ static u32 g_clock;
 
 typedef struct Work {
     BwCrewJob job;
-    int busy, ahead;                /* ahead: for the store alone */
+    int busy, ahead;                /* ahead: 1 for the store alone, 2 the poses of a sheet that is there */
     int soon;                       /* for a battle: not at the low priority */
     ShadeWho who;
     int dir;                        /* -1: all of them */
@@ -110,6 +116,7 @@ typedef struct Work {
     u8 *rec, *own, *head;
     u32 n, n_head;
     u64 key;
+    ShadeMoves *moves;
 } Work;
 static Work g_work[BW_CREW_MAX];
 
@@ -127,6 +134,11 @@ typedef struct Slot {
     int seen;
     u32 level;                      /* the mosaic last seen */
     u32 when;                       /* its place among all that were loaded */
+    int fresh;                      /* its first picture is being drawn */
+    u32 since;                      /* (the log: the frame of it) */
+    int moving, pose;               /* it shows its poses; the last one */
+    u64 far_key;                    /* the last way to stand that is none of the known ones, and the pose nearest to it */
+    int far;
 } Slot;
 #define SLOTS 16u
 static Slot g_slot[SLOTS];
@@ -134,6 +146,7 @@ static u32 g_loads;
 
 static ShadeLight g_light;
 static int g_shown;
+static u32 g_frame;
 static int g_plain_view;            /* (tests) */
 static float g_hour_power = 1.0f;   /* the setting Light colour: 1 all of the hour's colour, 0.5 half */
 
@@ -146,7 +159,7 @@ typedef struct Mosaic {
 static Mosaic *g_mosaic;
 
 /* What happened to the sheets, for the log and the tests. */
-static struct { u32 made, read, changed, late, shown; } g_count;
+static struct { u32 made, read, changed, late, shown, poses, near, unknown, drawn; double paint_ms; } g_count;
 
 static int same(const ShadeWho *a, const ShadeWho *b)
 {
@@ -161,11 +174,12 @@ static int logs(void)
     return g_log;
 }
 
+static int g_still;                 /* (tests: no poses) */
 static int g_glow_test = -1;        /* (tests: in place of the setting Glow) */
 
 /* Tests: the sprites as the game draws them, or the settings one after the other, to compare.  EIDOS_SHADE=0: no light
- * and shade at all; =select: SELECT goes round Light colour full, half and the game's own drawing, START round Glow off,
- * gentle and stronger. */
+ * and shade at all; =still: the shade of the resting pose while they move; =select: SELECT goes round Light colour full,
+ * half and the game's own drawing, START round Glow off, gentle and stronger. */
 static int plain_view(void)
 {
     static const char *const k_light[3] = { "full", "half", "original" };
@@ -178,6 +192,7 @@ static int plain_view(void)
         const char *e = getenv("EIDOS_SHADE");
 
         way = e != NULL && strcmp(e, "select") == 0;
+        g_still = e != NULL && strcmp(e, "still") == 0;
         at = e != NULL && strcmp(e, "0") == 0 ? 2 : 0;
         held = ~0u;
         g_glow_test = way ? 2 : -1;
@@ -236,6 +251,7 @@ static void sheet_free(Sheet *s)
     free(s->own);
     free(s->head);
     free(s->open);
+    free(s->moves);
     memset(s, 0, sizeof *s);
 }
 
@@ -401,6 +417,10 @@ static void work_main(void *arg)
         w->rc = SHADE_CHANGED;
         goto out;
     }
+    if (w->ahead == 2) {
+        w->rc = shade_moves(&w->who, &files, w->dir, &w->stop, &w->moves);
+        goto out;
+    }
     w->rec = load(&w->who, sum, &w->n);
     w->stored = w->rec != NULL;
     if (w->rec == NULL) {
@@ -432,7 +452,10 @@ out:
     eidos_shade_slow(t0);
     if (w->rc == 0 && logs()) {
         fprintf(stderr, "shade: %c%u%s%s %s in %.1f ms\n", w->who.kind != 0 ? 't' : 'p', w->who.num, w->who.back ? " back" : "", w->who.female ? " female" : "",
-                w->stored ? "read" : w->dir < 0 ? "made" : "made for one light", (double)(bw_clock_ns() - t0) / 1e6);
+                w->ahead == 2 ? "poses made" : w->stored ? "read" : w->dir < 0 ? "made" : "made for one light", (double)(bw_clock_ns() - t0) / 1e6);
+    } else if (w->rc != 0 && logs()) {
+        fprintf(stderr, "shade: %c%u%s: %s: %s\n", w->who.kind != 0 ? 't' : 'p', w->who.num, w->who.back ? " back" : "", w->ahead == 2 ? "no poses" : "not made",
+                w->rc == SHADE_STOPPED ? "stopped" : w->rc == SHADE_NO_MEMORY ? "no memory" : "not the sprite of its recipe");
     }
 }
 
@@ -479,6 +502,20 @@ static void collect(void)
             continue;
         }
         w->busy = 0;
+        if (w->ahead == 2) {
+            s = find(&w->who);
+            if (s != NULL && s->state == S_READY && w->rc != SHADE_STOPPED) {
+                free(s->moves);
+                s->moves = w->moves;
+                s->moves_at = w->dir;
+                s->moves_none = w->rc != 0;
+                w->moves = NULL;
+                g_count.poses += s->moves != NULL ? s->moves->n : 0u;
+            }
+            free(w->moves);
+            w->moves = NULL;
+            continue;
+        }
         if (w->rc == 0) {
             g_count.made += !w->stored;
             g_count.read += w->stored != 0;
@@ -656,6 +693,9 @@ static void stop_ahead(void)
             ShadeWho who;
 
             g_work[i].stop = 1;
+            if (g_work[i].ahead == 2) {
+                continue;
+            }
             if (!g_work[i].ahead) {
                 if (s != NULL && s->state == S_AT_WORK && s->by == i) {
                     s->state = S_WANTED;
@@ -867,15 +907,74 @@ void eidos_shade_field(uintptr_t gd, unsigned zone)
     }
 }
 
+/* Whether a sheet's poses are still to be made. */
+static int no_poses(const Sheet *of)
+{
+    return of != NULL && of->state == S_READY && !of->moves_none && (of->moves == NULL || of->moves_at != g_at);
+}
+
+/* The poses, one sheet after the other: of the sprites on show, of those that are loaded, of those the battle opens with,
+ * so that most are there before their sprite comes into view, and then of the others it may need.  Only those of a
+ * sprite that is loaded are not made at the low priority: on a busy machine that thread may get no turn in a whole battle. */
+static void give_poses(void)
+{
+    const ShadeWho *who = NULL;
+    u32 i, first = 0xFFFFFFFFu;
+    int soon, low = 0;
+
+    if (g_at < 0 || g_still) {
+        return;
+    }
+    for (i = 0; i < BW_CREW_MAX; i++) {
+        if (g_work[i].busy && g_work[i].ahead == 2) {
+            if (g_work[i].soon) {
+                return;
+            }
+            low = 1;
+        }
+    }
+    for (i = 0; i < SLOTS; i++) {
+        const Slot *const s = &g_slot[i];
+        const u32 at = s->seen ? s->when : 0x80000000u + s->when;
+
+        if (s->have && !s->plain && at < first && no_poses(find(&s->who))) {
+            first = at;
+            who = &s->who;
+        }
+    }
+    for (i = 0; i < SHEETS && first == 0xFFFFFFFFu; i++) {
+        const int least = bw_crew_carried() ? 2 : 1;
+
+        if (g_sheet[i].soon >= least && (who == NULL || g_sheet[i].soon > find(who)->soon) && no_poses(&g_sheet[i])) {
+            who = &g_sheet[i].who;
+        }
+    }
+    soon = first != 0xFFFFFFFFu;
+    if (who == NULL || (low && !soon)) {
+        return;
+    }
+    for (i = 0; i < BW_CREW_MAX && soon; i++) {     /* (it comes into view while the low thread is still at it) */
+        g_work[i].stop |= g_work[i].busy && g_work[i].ahead == 2 && same(&g_work[i].who, who);
+    }
+    if (fits(who, soon)) {
+        (void)(soon ? give(who, g_at, 2, 1, 1, bw_crew_size() >= 4u ? 3u : 2u) : give(who, g_at, 2, 0, 0, 1));
+    }
+}
+
 void eidos_shade_frame(int wanted, int battle, int busy)
 {
     static int was;
     u32 i;
 
+    g_frame++;
     collect();
     g_plain_view = plain_view();
     if (was && !battle) {
-        /* the battle is over: what is unpacked goes, the packed records stay for the next one */
+        /* the battle is over: what is unpacked goes, the packed records stay for the next one, and the poses in case it
+         * has the same light */
+        for (i = 0; i < BW_CREW_MAX; i++) {
+            g_work[i].stop |= g_work[i].busy && g_work[i].ahead == 2;
+        }
         for (i = 0; i < SHEETS; i++) {
             free(g_sheet[i].open);
             g_sheet[i].open = NULL;
@@ -890,6 +989,8 @@ void eidos_shade_frame(int wanted, int battle, int busy)
         if (logs()) {
             fprintf(stderr, "shade: battle over: %u sprites shaded, %u came too late, %u changed; %u sheets made, %u read\n",
                     g_count.shown, g_count.late, g_count.changed, g_count.made, g_count.read);
+            fprintf(stderr, "shade: %u poses made; %u pictures drawn, %.3f ms each; %u poses nearest to an unknown one, %u unknown\n",
+                    g_count.poses, g_count.drawn, g_count.drawn != 0u ? g_count.paint_ms / g_count.drawn : 0.0, g_count.near, g_count.unknown);
         }
     }
     was = battle;
@@ -897,6 +998,9 @@ void eidos_shade_frame(int wanted, int battle, int busy)
         return;
     }
     give_wanted(1);
+    if (battle) {
+        give_poses();
+    }
     if (busy) {
         return;
     }
@@ -980,6 +1084,9 @@ static void loaded(uintptr_t sys, uintptr_t work, const ShadeAddWork *a)
     s->addr = addr;
     s->work = work;
     s->plain = s->seen = 0;
+    s->moving = 0;
+    s->pose = -1;
+    s->far_key = 0;
     if (s->have && g_battle) {
         want(&w, 2);
     }
@@ -1042,7 +1149,7 @@ void eidos_shade_light(const float *dir, float strength, float hour[2][3], int s
 u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *geom);
 void eidos_shade_paint(const u8 *texel, const u8 *pal, u8 *rgba);
 
-static struct { const ShadeSheet *sheet; const Sheet *of; u32 flame; } g_now;
+static struct { const ShadeSheet *sheet; const Sheet *of; u32 flame; int pose; } g_now;
 
 static const ShadeSheet *opened(Sheet *s)
 {
@@ -1119,6 +1226,99 @@ static u32 flame_drawn(const ShadeSheet *s, u32 key_tex, u32 key_pal, const G3dG
     return n;
 }
 
+/* ---- the pose of a sprite ---- */
+
+/* Where a sequence stands (src/game/arm9/mcss.c, McssAnimCtrl): the frame's number; its number among those of `bank` in
+ * *seq.  -1: nothing set. */
+static int stands(uintptr_t ctrl, uintptr_t bank, u32 *seq)
+{
+    const uintptr_t cur = rd32(ctrl, 0u), q = rd32(ctrl, 0x1Cu);
+    uintptr_t frames;
+
+    if (!ptr_ok(cur) || !ptr_ok(q) || !ptr_ok(frames = rd32(q, 0xCu)) || cur < frames) {
+        return -1;
+    }
+    if (seq != NULL) {
+        *seq = (u32)((q - rd32(bank, 4u)) / 16u);
+    }
+    return (int)((cur - frames) / 8u);
+}
+
+/* The number of the pose the sprite of `s` is drawn in, or of the nearest one; -1: there is none. */
+static int pose_of(Slot *s, const ShadeMoves *m)
+{
+    const uintptr_t work = s->work;
+    const uintptr_t bank = rd32(work, 0x28u), nodes = rd32(work, 0x68u + 0xCu), all = rd32(work, 0x68u + 0x10u);
+    uintptr_t content, shown, cell;
+    u16 node[256];
+    u32 seq = 0, i, n;
+    int top, k;
+    u64 key;
+
+    if (!ptr_ok(bank) || !ptr_ok(nodes) || !ptr_ok(all) || (top = stands(work + 0x34u, bank, &seq)) < 0) {
+        return -1;
+    }
+    content = rd32(rd32(work, 0x34u), 0u);
+    shown = rd32(all, 4u);
+    if (!bw_ds_game_ptr((const void *)content) || !ptr_ok(shown)) {
+        return -1;
+    }
+    shown += 8u * (rd32(content & ~(uintptr_t)3u, 0u) >> ((content & 2u) * 8u) & 0xFFFFu);
+    n = (u32)rd32(shown, 0u) & 0xFFFFu;
+    cell = rd32(shown, 4u);
+    if (!ptr_ok(cell) || n > 256u) {
+        return -1;
+    }
+    for (i = 0; i < n; i++) {
+        const int at = stands(nodes + 0x5Cu * ((u32)rd32(cell, 8u * i + 4u) >> 24), 0, NULL);
+
+        if (at < 0) {
+            return -1;
+        }
+        node[i] = (u16)at;
+    }
+    key = shade_pose_key(seq, (u32)top, node, n);
+    k = shade_moves_find(m, key);
+    if (k >= 0) {
+        return k;
+    }
+    if (key != s->far_key) {
+        s->far_key = key;
+        s->far = shade_moves_near(m, seq, (u32)top, node, n);
+        g_count.near += s->far >= 0;
+    }
+    return s->far;
+}
+
+/* The pose to draw the sprite in, -1: as at rest. */
+static int moving(Slot *s, const Sheet *of, u32 level)
+{
+    const ShadeMoves *const m = of->moves;
+    int k;
+
+    if (m == NULL || of->moves_at != g_at) {
+        s->moving = 0;
+        return -1;
+    }
+    k = pose_of(s, m);
+    if (k < 0) {
+        g_count.unknown++;
+        k = s->pose;
+    }
+    s->pose = k;
+    if (k < 0 || level != 0u) {         /* (the mosaic has the light of the resting pose) */
+        return -1;
+    }
+    if (!s->moving && (s->fresh || m->at[k + 1] - m->at[k] <= m->least)) {
+        s->moving = 1;
+        if (logs()) {
+            fprintf(stderr, "shade: %c%u%s: moves, %u poses, %u left out, %u texels change at the first, %u frames after it came into view\n", s->who.kind != 0 ? 't' : 'p',
+                    s->who.num, s->who.back ? " back" : "", m->n, m->left_out, m->at[k + 1] - m->at[k], g_frame - s->since);
+        }
+    }
+    return s->moving && m->at[k + 1] != m->at[k] ? (int)m->like[k] : -1;
+}
+
 static u64 mix(u64 h, const void *p, u32 n)
 {
     const u8 *b = (const u8 *)p;
@@ -1136,6 +1336,7 @@ u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *g
     Slot *s = NULL;
     Sheet *of = NULL;
     u32 i, level, levels[3], k;
+    int pose = -1;
     u64 key, h;
 
     g_now.sheet = NULL;
@@ -1151,7 +1352,8 @@ u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *g
     of = find(&s->who);
     if (!s->seen && of != NULL && g_shown) {
         /* its first picture in view says how it is drawn for its stay */
-        s->seen = 1;
+        s->seen = s->fresh = 1;
+        s->since = g_frame;
         s->plain = of->state == S_WANTED || of->state == S_AT_WORK;
         g_count.late += s->plain != 0;
         g_count.shown += of->state == S_READY;
@@ -1176,26 +1378,35 @@ u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *g
         for (k = 0; k < 3u && got == NULL; k++) {
             if (k == 0u || levels[k] != levels[k - 1u]) {
                 got = match(of, texel, key, levels[k]);
+                pose = got != NULL && i == 0u ? moving(s, of, levels[k]) : -1;
             }
         }
     }
+    s->fresh = 0;
     if (got == NULL) {
         return 0;
     }
     g_now.sheet = got;
     g_now.of = of;
+    g_now.pose = pose;
     g_now.flame = g_light.glow > 0.0f && g_light.dark > 0.0f ? flame_drawn(got, key_tex, key_pal, geom) : 0u;
     h = mix(0xCBF29CE484222325ull, &g_light, sizeof g_light);
     h = mix(h, &of->key, sizeof of->key);
     h = mix(h, &g_at, sizeof g_at);
     k = shade_flame_level(got, g_now.flame);
     h = mix(h, &k, sizeof k);
+    if (pose >= 0) {
+        h = mix(h, &pose, sizeof pose);
+    }
     return h | 1u;
 }
 
 void eidos_shade_paint(const u8 *texel, const u8 *pal, u8 *rgba)
 {
     u16 own[16], rows[16 * SHADE_ROWS];
+    const unsigned long long t0 = bw_clock_ns();
+    const ShadeSheet *sheet = g_now.sheet;
+    ShadeSheet *posed = NULL;
     u8 *idx = NULL, *row = NULL;
     u32 i;
     int looks = 0;
@@ -1216,7 +1427,14 @@ void eidos_shade_paint(const u8 *texel, const u8 *pal, u8 *rgba)
             looks = avatar_rows(idx, SHADE_W, SHADE_H, own, rows, row);
         }
     }
-    shade_paint(g_now.sheet, &g_light, texel, looks ? rows : own, looks ? row : NULL, g_now.flame, rgba);
+    if (g_now.pose >= 0 && (posed = (ShadeSheet *)malloc(sizeof *posed)) != NULL) {
+        shade_moves_put(g_now.of->moves, g_now.pose, sheet, posed);
+        sheet = posed;
+    }
+    shade_paint(sheet, &g_light, texel, looks ? rows : own, looks ? row : NULL, g_now.flame, rgba);
+    free(posed);
     free(idx);
     free(row);
+    g_count.drawn++;
+    g_count.paint_ms += (double)(bw_clock_ns() - t0) / 1e6;
 }

@@ -4,7 +4,8 @@
  * Without game data: the 64 directions, the packed record (every direction comes back, a damaged one is refused), the
  * mosaic, the reader's colours, and what the builder says of a sprite it has no recipe for or that was changed.
  *
- * With the game's archives (DATA_ROOT): five sheets are made and compared with the sums of the approved result.
+ * With the game's archives (DATA_ROOT): five sheets are made and compared with the sums of the approved result, and the
+ * poses of two of them: none of them changes the resting picture.
  *
  *     test_shade [DATA_ROOT]
  *     SUMS=1 test_shade DATA_ROOT > engine/world/shade/sums.txt       (after a change of the recipes or the builder)
@@ -210,6 +211,45 @@ static void reader(void)
     BW_CHECK_EQ("stronger: brighter still", rgba[8] > i, 1);
 }
 
+/* A pose lays its own pens over the sheet at rest. */
+static void poses(void)
+{
+    static ShadeSheet out;
+    const u16 a[2] = { 3, 4 }, b[2] = { 4, 3 };
+    u64 key[3];
+    u32 to[3] = { 0, 1, 1 }, at[3] = { 0, 0, 2 }, like[2] = { 0, 1 };
+    u16 texel[2] = { 5, 9 };
+    ShadePen pen[2] = { { 1, 2, SHADE_LIT, SHADE_IN_LIGHT }, { 7, 8, SHADE_DARK, SHADE_IN_SHADE } };
+    ShadeMoves m;
+
+    memset(&g_s, 0, sizeof g_s);
+    g_s.n_pens = 2;
+    g_s.pen[0] = (ShadePen){ 1, 2, SHADE_DARK, SHADE_IN_SHADE };
+    g_s.pen[1] = pen[0];
+    key[0] = shade_pose_key(0, 0, a, 2);
+    key[1] = shade_pose_key(0, 1, a, 2);
+    key[2] = shade_pose_key(0, 2, a, 2);
+    memset(&m, 0, sizeof m);
+    m.n = 2;
+    m.keys = 3;
+    m.key = key;
+    m.to = to;
+    m.at = at;
+    m.texel = texel;
+    m.pen = pen;
+    m.like = like;
+    BW_CHECK_EQ("a pose is found", shade_moves_find(&m, shade_pose_key(0, 1, a, 2)), 1);
+    BW_CHECK_EQ("two can share one", shade_moves_find(&m, shade_pose_key(0, 2, a, 2)), 1);
+    BW_CHECK_EQ("not with the nodes the other way", shade_moves_find(&m, shade_pose_key(0, 1, b, 2)), -1);
+    BW_CHECK_EQ("not in another sequence", shade_moves_find(&m, shade_pose_key(1, 1, a, 2)), -1);
+    shade_moves_put(&m, 0, &g_s, &out);
+    BW_CHECK_EQ("the resting pose is the sheet", memcmp(&out, &g_s, sizeof out), 0);
+    shade_moves_put(&m, 1, &g_s, &out);
+    BW_CHECK_EQ("a pen the sheet has", out.at[5], 1);
+    BW_CHECK_EQ("a new one", out.at[9] == 2u && out.n_pens == 3u && out.pen[2].dark == 8u, 1);
+    BW_CHECK_EQ("the others stay", out.at[6], 0);
+}
+
 /* ---- the game's own sheets ---- */
 
 static int read_files(const ShadeWho *w, ShadeFiles *f)
@@ -268,6 +308,29 @@ static int sums(void)
     return 0;
 }
 
+/* How a sheet's poses came out; the first is the resting one. */
+static int game_poses(const ShadeWho *who, const ShadeFiles *f, u32 n, u64 sum)
+{
+    const int stop = 1;
+    ShadeMoves *m = NULL;
+    u64 h = START;
+    u32 i;
+
+    BW_CHECK_EQ("the poses can be stopped", shade_moves(who, f, 34, &stop, &m), SHADE_STOPPED);
+    BW_REQUIRE("the poses are made", shade_moves(who, f, 34, NULL, &m) == 0 && m != NULL);
+    BW_CHECK_EQ("at rest nothing changes", m->at[1], 0);
+    for (i = 0; i < m->at[m->n]; i++) {
+        h = (h ^ (m->texel[i] | (u32)m->pen[i].lit << 16 | (u32)m->pen[i].dark << 20 | (u32)m->pen[i].how << 24)) * PRIME;
+    }
+    if (m->n != n || h != sum) {
+        printf("  poses of %u: %u, %08x%08x\n", who->num, m->n, (u32)(h >> 32), (u32)h);
+    }
+    BW_CHECK_EQ("as many as its animation has", m->n, n);
+    BW_CHECK_EQ("the shade in them", h == sum, 1);
+    free(m);
+    return 0;
+}
+
 static int game_sheets(void)
 {
     static const struct { ShadeWho who; u64 pens; u32 glow_most, glow; } k[] = {
@@ -320,6 +383,9 @@ static int game_sheets(void)
             BW_CHECK_EQ("it can be stopped", shade_make(&k[i].who, &f, -1, &stop, &rec, &n), SHADE_STOPPED);
             BW_CHECK_EQ("no recipe, no shading", shade_make(&old, &f, -1, NULL, &rec, &n), SHADE_NO_RECIPE);
         }
+        if ((i == 0u && game_poses(&k[i].who, &f, 36, 0xAE7E97BDB73984C2ull) != 0) || (i == 3u && game_poses(&k[i].who, &f, 74, 0xA908E2BB8DB3CA42ull) != 0)) {
+            return 1;
+        }
         files_free(&f);
     }
     return 0;
@@ -337,6 +403,7 @@ int main(int argc, char **argv)
     }
     mosaic();
     reader();
+    poses();
     if (argc > 1) {
         BW_TEST_SETUP(argc, argv);
         if (game_sheets() != 0) {

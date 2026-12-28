@@ -145,7 +145,7 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_SUN_TRACE=1` | Logs the light, how many polygons of each kind there are, the time the shadow programs took to make, and for each person how far under their feet the drawn ground is. In a battle: the battle's light, once a second. |
 | `EIDOS_SUNK=0` | Real-map battles draw the Pokemon on water, snow and sand as the game does, not a little under them ([sunk-sprites.md](sunk-sprites.md)). For comparing. |
 | `EIDOS_SHADE_LOG=1` | Logs the light and shade on the battle's sprites ([sprite-shading.md](sprite-shading.md)): each sheet that is made or read and how long it took, the battle's light, each sprite as it comes into view (shaded, too late, its own drawing), and a count at the battle's end (`sdk/battle_shade.c`). |
-| `EIDOS_SHADE=0`, `=select` | Draws the battle's sprites without light and shade, for a comparison: all the time, or with SELECT the next of Light colour full, half and the game's own, and with START the next of Glow off, gentle and stronger. |
+| `EIDOS_SHADE=0`, `=still`, `=select` | Draws the battle's sprites without light and shade, for a comparison: all the time; with the shade of their resting pose while they move; or with SELECT the next of Light colour full, half and the game's own, and with START the next of Glow off, gentle and stronger. |
 | `EIDOS_SHADE_SLOW=N` | The threads that make those sheets and the battle's map take N times as long, as on a slower machine. |
 | `EIDOS_NO_CLOUDS=1` | Outdoor battles have no cloud layer (`docs/battle-backdrop.md`). For comparing. |
 | `BMAP_MODEL_LOG=1` (or `all`) | Logs each building model the battle map places near the player (`all`: the far ones too), with its place and whether it is remade. |

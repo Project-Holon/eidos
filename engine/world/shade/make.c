@@ -133,7 +133,7 @@ int shade_dir(const float d[3])
 }
 
 /* The direction as the sprite has it: it stands square to the battle's camera (the camera at rest, from its target). */
-static void seen(int k, double out[3])
+void shade_seen(int k, double out[3])
 {
     static const double at[3] = { 0x6b33 / 4096., 0x6b33 / 4096. - 0x299a / 4096., 0x114cd / 4096. };
     double view[3][3], d[3], l = sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]);
@@ -203,66 +203,75 @@ static char *recipe_line(const ShadeRecipe *r)
     return line;
 }
 
-int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, u32 space, u32 *used,
-                  u8 **rec, u32 *n)
+int shade_begin(Made *o, const ShadeWho *who, const ShadeFiles *files, const volatile int *stop, u32 space)
 {
     const ShadeRecipe *r = find(who);
-    const int dirs = dir < 0 ? SHADE_DIRS : 1;
-    char *line = NULL;
     const char *at;
-    Arena *a = NULL;
-    Recipe recipe;
-    Side *side;
-    const Side *sheet;
-    People *p = NULL;
-    Maps *m;
-    ShadeDraft d;
-    u16 *pens = NULL;
-    u8 *one, *half;
-    int rc = SHADE_NO_MEMORY, k;
 
+    memset(o, 0, sizeof *o);
     if (r == NULL) {
         return SHADE_NO_RECIPE;
     }
-    line = recipe_line(r);
-    a = shade_arena_new(space, stop);
-    pens = (u16 *)malloc(sizeof(u16) * SHADE_TEXELS * (size_t)dirs);
-    if (line == NULL || a == NULL || pens == NULL) {
+    o->line = recipe_line(r);
+    o->a = shade_arena_new(space, stop);
+    if (o->line == NULL || o->a == NULL) {
+        return SHADE_NO_MEMORY;
+    }
+    at = o->line;
+    o->side = (Side *)shade_arena_get(&o->a, sizeof *o->side);
+    shade_side_read(o->side, files, &o->a);
+    o->sheet = o->side;
+    if (who->kind == 0) {
+        (void)shade_recipe_read(&at, &o->recipe, &o->a);
+    } else {
+        Side *parts = (Side *)shade_arena_get(&o->a, sizeof *parts);
+        People *p = (People *)shade_arena_get(&o->a, sizeof *p);
+
+        (void)shade_people_read(&at, p, &o->a);
+        shade_people_apart(p, o->side, parts, &o->recipe, &o->a);
+        o->sheet = parts;
+    }
+    o->m = shade_maps_new(&o->recipe, o->sheet, o->a);
+    return o->m == NULL ? SHADE_STOPPED : 0;
+}
+
+void shade_end(Made *o)
+{
+    shade_arena_free(o->a);
+    free(o->line);
+}
+
+int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, u32 space, u32 *used,
+                  u8 **rec, u32 *n)
+{
+    const int dirs = dir < 0 ? SHADE_DIRS : 1;
+    Made o;
+    ShadeDraft d;
+    u16 *pens = NULL;
+    u8 *one, *half;
+    int rc = shade_begin(&o, who, files, stop, space), k;
+
+    if (rc != 0) {
         goto out;
     }
-    at = line;
-    side = (Side *)shade_arena_get(&a, sizeof *side);
-    shade_side_read(side, files, &a);
-    sheet = side;
-    memset(&recipe, 0, sizeof recipe);
-    if (who->kind == 0) {
-        (void)shade_recipe_read(&at, &recipe, &a);
-    } else {
-        Side *parts = (Side *)shade_arena_get(&a, sizeof *parts);
-
-        p = (People *)shade_arena_get(&a, sizeof *p);
-        (void)shade_people_read(&at, p, &a);
-        shade_people_apart(p, side, parts, &recipe, &a);
-        sheet = parts;
-    }
-    m = shade_maps_new(&recipe, sheet, a);
-    if (m == NULL) {
-        rc = SHADE_STOPPED;
+    pens = (u16 *)malloc(sizeof(u16) * SHADE_TEXELS * (size_t)dirs);
+    if (pens == NULL) {
+        rc = SHADE_NO_MEMORY;
         goto out;
     }
     for (k = 0; k < dirs; k++) {
         double l[3];
 
-        seen(dir < 0 ? k : dir, l);
-        shade_maps_light(m, l, pens + (size_t)k * SHADE_TEXELS);
+        shade_seen(dir < 0 ? k : dir, l);
+        shade_maps_light(o.m, l, pens + (size_t)k * SHADE_TEXELS);
         if (stop != NULL && *stop) {
             rc = SHADE_STOPPED;
             goto out;
         }
     }
     memset(&d, 0, sizeof d);
-    one = side->atlas;
-    half = (u8 *)shade_arena_get(&a, SHADE_TEXELS / 2u);
+    one = o.side->atlas;
+    half = (u8 *)shade_arena_get(&o.a, SHADE_TEXELS / 2u);
     packed(one, half);
     d.files_sum = shade_files_sum(files);
     d.key = shade_key(half);
@@ -270,18 +279,18 @@ int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const v
     d.dirs = dirs;
     d.texels = one;
     d.pens = pens;
-    if (recipe.nglow != 0 && who->kind == 0 && files->f[SHADE_PALETTE].p != NULL) {
-        People *q = (People *)shade_arena_get(&a, sizeof *q);
-        u8 *glow = (u8 *)shade_arena_get(&a, NTEX);
+    if (o.recipe.nglow != 0 && who->kind == 0 && files->f[SHADE_PALETTE].p != NULL) {
+        People *q = (People *)shade_arena_get(&o.a, sizeof *q);
+        u8 *glow = (u8 *)shade_arena_get(&o.a, NTEX);
         double pal[16][3], hue[3];
 
-        shade_people_pictures(q, sheet, &a);
+        shade_people_pictures(q, o.sheet, &o.a);
         if (stop != NULL && *stop) {
             rc = SHADE_STOPPED;
             goto out;
         }
-        shade_side_colours(files, pal, &a);
-        d.glow_most = (u32)shade_maps_glow(m, q->pic, q->npic, (const double (*)[3])pal, k_glow_level, glow, hue);
+        shade_side_colours(files, pal, &o.a);
+        d.glow_most = (u32)shade_maps_glow(o.m, q->pic, q->npic, (const double (*)[3])pal, k_glow_level, glow, hue);
         for (k = 0; k < 3; k++) {
             d.hue[k] = (float)hue[k];
         }
@@ -289,12 +298,11 @@ int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const v
     }
     rc = shade_record(&d, rec, n) == 0 ? 0 : SHADE_NO_MEMORY;
 out:
-    if (used != NULL && a != NULL) {
-        *used = (u32)(a->most + a->over);
+    if (used != NULL && o.a != NULL) {
+        *used = (u32)(o.a->most + o.a->over);
     }
-    shade_arena_free(a);
+    shade_end(&o);
     free(pens);
-    free(line);
     return rc;
 }
 

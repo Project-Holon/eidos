@@ -60,6 +60,68 @@ No battle waits for a sheet. A sprite whose sheet is not ready when it is first
 seen keeps the game's own drawing until it is loaded again, so it never changes
 in view.
 
+## While a sprite moves
+
+The light stays where it is and the body moves under it, so the shade changes
+with every pose of the animation, in the animation's own steps.
+
+This part is our reading of the drawing, not something the game's files say.
+They only move, turn and stretch flat pieces. `poses.c` reads a turn out of
+them by one rule for every sprite, with one strength for all (`STRENGTH`):
+
+- The trunk is the large part that all others hang nearest to. Every other part
+  hangs on its neighbours nearer to the trunk.
+- When a part slides against what it hangs on, it has turned: down when it slides
+  down, to the right when it slides to the right. The longer the part, the less a
+  dot of sliding means. A part goes with the turn of what it hangs on. It never
+  turns that one: wings that beat do not turn the body.
+- Where the animation puts another picture in a piece's place (a wing up, level,
+  down), the piece has slid by how far the middle of its picture has moved. In 113
+  of the 344 sheets a picture of 200 dots or more is swapped.
+- A part turns 57 degrees at the most. One that jumps somewhere in the animation
+  turns 29 at the most in all of it, or it would go from light to shade at once.
+- A turn in the picture itself is taken from the file as it is. A picture that is
+  stretched has not turned.
+- The files set the pieces on whole dots. So that nothing trembles, a place is
+  averaged over 12 ticks before and after its frame.
+
+`pose.c` then moves the edge between light and shade. The approved picture of the
+resting pose is the ground: how deep a dot lies in the light or in the shade
+there, plus what the turn changes on a body as round as a ball, plus the change of
+the shade the parts throw on each other. At rest nothing changes, dot for dot.
+Beside a drawn line the edge goes ahead a little, so it steps from feather to
+feather. A flat face and a part of a few dots stay as they are.
+
+A figure that moves up and down as one piece turns nowhere, and its shade stays.
+Most trainers are still pictures: of their 101 sheets nine move.
+
+The poses are made in the battle for its one direction of the light, one sheet
+after the other on a thread of their own: of the sprites on show, of those the
+battle opens with, then of the others of both parties (not on a phone). The thread
+has a low priority, and the normal one for a sprite that is loaded and has no
+poses yet: on a full machine a low thread may get no turn in a whole battle. The
+consoles know no priorities for these threads.
+Nothing waits for them. Until they are there a sprite has the shade of its resting
+pose, and it goes over to them in a pose where both look the same. So no step is
+seen, but the wait can be a round of the animation. A sprite that comes into view
+after its poses are made has them at once. They are kept for the next battle with
+the same light, not in the store.
+
+Some animations stand in thousands of ways before they repeat, so ways that hardly
+differ share a pose: no part turned by 2 degrees, no piece off by more than a dot,
+and wider apart for a figure with more than 96 poses. No sheet needs all 512 that
+there is room for. The walk through an animation ends after 60000 ticks (17
+minutes) or 20000 ways, because the parts of some figures go round at speeds that
+hardly ever meet again. After that, an unknown way gets the pose of the known one
+whose pieces lie nearest to it (`shade_moves_near`).
+
+The game sets the pieces between two dots, so of a piece under another a sliver
+can show that is thinner than a dot. It has the light of the dot beside it that
+shows, or a thin line would run over the body (`test_shade_moves`). Three sheets
+keep a sliver of a quarter dot: 508, 593 and the female 592, from the front. There
+the hidden row is shaded and the dots beside it keep the game's own drawing, so
+there is no light to take over.
+
 ## Drawing
 
 `reader.c` draws a sheet when the 3D hardware decodes its picture, and only when
@@ -80,6 +142,7 @@ something changed since: the picture, the light's strength, the flame.
   square root.
 - The hour is the one the battle began with. The light table changes in steps
   and is read once, so nothing changes in a running battle.
+- A picture is drawn again when the pose looks different from the last one.
 - Glow (Off, Gentle, Stronger: 0, 1 and 1.8, Stronger is the default) fills in
   the light that is missing near a flame, by how much of the flame the picture
   shows and how dark it is. `glow.c` makes its map with the sheet, in two
@@ -102,10 +165,11 @@ too: `mosaic.c` follows the game's own walk over the picture.
 ## Tests
 
 `test_shade` checks the record, the mosaic and the reader without game data, and
-five of the game's own sheets against the approved result with it. `test_shade_hw`
-checks that the 3D hardware's store of decoded textures draws a sheet again when only
-its light changed. After a
-change of a recipe, `SUMS=1 test_shade DATA_ROOT` prints `sums.txt` anew.
+five of the game's own sheets and the poses of two against the approved result
+with it. `test_shade_moves` looks for thin lines in the poses of five sheets, or
+of all with `ALL=1`. `test_shade_hw` checks that the 3D hardware's store of
+decoded textures draws a sheet again when only its light changed. After a change
+of a recipe, `SUMS=1 test_shade DATA_ROOT` prints `sums.txt` anew.
 
 `EIDOS_SHADE` (off, or SELECT in a battle), `EIDOS_SHADE_LOG` and
 `EIDOS_SHADE_SLOW` are in
