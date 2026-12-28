@@ -299,7 +299,7 @@ set(EIDOS_GAME_CUT_LIST ${_boot}/boot_cuts.txt)
 eidos_dsaddr(_copies ${_game})
 string(REPLACE ";" "\n" _t "${_game}")
 file(GENERATE OUTPUT ${_boot}/armdata_sources.txt
-     CONTENT "$<JOIN:$<TARGET_PROPERTY:eidos,SOURCES>,\n>\n${_t}\n")
+     CONTENT "$<JOIN:$<TARGET_PROPERTY:eidos,SOURCES>,\n>\n$<JOIN:${_bw2_window},\n>\n${_t}\n")
 eidos_armdata(bw_arm9_data CODE_SCAN
     SOURCES_LIST ${_boot}/armdata_sources.txt
     BIND ${_bw2_boot_port} ${_asm})
