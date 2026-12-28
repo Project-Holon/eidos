@@ -46,6 +46,8 @@
  *     mails N, mailbox            made-up letters, and the PC's Mailbox
  *     manual                      the PC's Help program
  *     gear [on]                   the C-Gear; on: switched on without a radio
+ *     gear N                      sends the C-Gear a button's command (12 its help, 7 the Tag Log ...), which
+ *                                 the button itself does not do while the radio is off
  *     award 0|1                   the diploma of the region's or of the National Pokedex
  *     hall [1]                    the Hall of Fame record of the party (1: the list the save keeps)
  *     gear                        the player gets the C-Gear (to be seen from the next map on)
@@ -681,6 +683,23 @@ static void give_gear(int on)
     printf("live: gear%s\n", on ? " on" : "");
 }
 
+extern void *ov036_FIELDMAP_GetSubscreen(void *fm);
+extern void *ov036_FIELD_SUBSCREEN_GetCGear(void *sub);
+
+static void gear_command(int command)
+{
+    void *gs = game_system(), *fm = gs != NULL ? GAMESYSTEM_GetFieldMap(gs) : NULL;
+    void *sub = fm != NULL ? ov036_FIELDMAP_GetSubscreen(fm) : NULL;
+    u8 *gear = sub != NULL ? ov036_FIELD_SUBSCREEN_GetCGear(sub) : NULL;
+
+    if (gear == NULL) {
+        refuse("gear");
+        return;
+    }
+    *(u32 *)(void *)(gear + 0x108) = (u32)command;      /* CGearWork.command (ov079 c_gear_types.h) */
+    printf("live: gear command %d\n", command);
+}
+
 static u32 g_clear, g_clear_own;    /* CLEAR_COLOR, or 0: the game's */
 
 int bw2_debug_line(const char *line)
@@ -745,7 +764,11 @@ int bw2_debug_line(const char *line)
     } else if (strcmp(word, "passers") == 0) {
         passers(atoi(s));
     } else if (strcmp(word, "gear") == 0) {
-        give_gear(strcmp(s, "on") == 0);
+        if (atoi(s) > 0) {
+            gear_command(atoi(s));
+        } else {
+            give_gear(strcmp(s, "on") == 0);
+        }
     } else if (gs == NULL && (strcmp(word, "item") == 0 || strcmp(word, "flag") == 0 || strcmp(word, "work") == 0)) {
         refuse(word);
     } else if (strcmp(word, "item") == 0) {
