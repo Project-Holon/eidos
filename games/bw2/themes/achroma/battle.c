@@ -419,7 +419,7 @@ static void row_words(const Page *p, const Row *w, int dark, float hot)
     const float x = ac_floor(p->c, row_x(p, w)), right = LETTERS_RIGHT + 1.0f + p->dx;
     const AcPaper *paper = p->paper;
     const int off = w->r->off, thirds = w->small ? 3 : 4;
-    const float y = w->mid - (w->small ? 7.0f : 10.0f);
+    const float y = w->mid - (w->small ? 7.0f : 7.5f * fx_dot(p->c, 4));
 
     if (w->wide) {
         const u32 full = dark ? ac_mix(w->rgb, 0xFFFFFFu, hot) : off ? ac_mix(paper->ink, paper->cell[0], 0.55f) : paper->ink;
@@ -572,6 +572,12 @@ static float row_mid(const Shape *s, int i)
     return s->last - (float)(ROW_STEP * (s->n - 1 - i));
 }
 
+/* What a row says: the attack command is written "FIGHT!". */
+static const char *row_says(const UiBattle *m, int i)
+{
+    return m->state == UI_BTL_COMMAND && strcmp(m->row[i].words, "FIGHT") == 0 ? "FIGHT!" : m->row[i].words;
+}
+
 /* Which rows are drawn: their colour and letters. */
 static Row row_of(const Page *p, const Shape *s, int i)
 {
@@ -583,35 +589,41 @@ static Row row_of(const Page *p, const Shape *s, int i)
     w.on = i == m->cur;
     w.rgb = m->state == UI_BTL_COMMAND ? k_command[i & 3] : w.r->type >= 0 ? btl_type_rgb(w.r->type) : m->state == UI_BTL_MOVES ? 0x707070u : p->rgb;
     if (m->state == UI_BTL_COMMAND) {
-        w.words = strcmp(w.r->words, "FIGHT") == 0 ? "FIGHT!" : NULL;
+        w.words = row_says(m, i);
         w.wide = ac_word_known(w.r->words);
     }
     return w;
 }
 
-/* The sheet's edge moves left for the longest line, as far as the middle; a line that still has no room takes the
- * whole list to the next size.  A rotation battle's edge moves left for the longer name too. */
-static float room_for(const Page *p, const Shape *s, int *small)
+/* How far the sheet's edge has to stand to the left of its place for the longest line at this size; 0: not at all. */
+static float short_by(const Page *p, const Shape *s, int thirds)
 {
-    float x = s->x + p->dx;
+    float most = 0.0f;
     int i;
 
-    *small = 0;
     for (i = 0; i < s->n; i++) {
         const UiBattleRow *r = &p->m->row[i];
+        const char *says = row_says(p->m, i);
         const float right = LETTERS_RIGHT + p->dx - (r->right[0] != '\0' ? fx_text_w(p->c, r->right, UI_FONT_LARGE, 3) + 6.0f : 0.0f);
-        const float begin = x + ((float)FOOT - row_mid(s, i)) * AC_LEAN + 21.0f;
-        const float w = p->m->state == UI_BTL_COMMAND && ac_word_known(r->words) ? ac_word_w(p->c, r->words, i == 0, 4)
-                                                                               : fx_text_w(p->c, r->words, UI_FONT_LARGE, 4);
+        const float begin = s->x + p->dx + ((float)FOOT - row_mid(s, i)) * AC_LEAN + 21.0f;
+        const float w = p->m->state == UI_BTL_COMMAND && ac_word_known(r->words) ? ac_word_w(p->c, says, strcmp(says, "FIGHT!") == 0, 4)
+                                                                               : fx_text_w(p->c, says, UI_FONT_LARGE, thirds);
 
-        if (begin + w > right) {
-            if (begin + w - right <= 60.0f && p->m->state != UI_BTL_POCKETS) {
-                x -= begin + w - right;
-            } else {
-                *small = 1;
-            }
-        }
+        most = fmaxf(most, begin + w - right);
     }
+    return most;
+}
+
+/* The sheet's edge moves left for the longest line.  Where that is too far, the whole list takes the next size first.
+ * A rotation battle's edge moves left for the longer name too. */
+static float room_for(const Page *p, const Shape *s, int *small)
+{
+    const float large = short_by(p, s, 4);
+    float x;
+    int i;
+
+    *small = large > (p->m->state == UI_BTL_POCKETS ? 0.0f : 60.0f);
+    x = s->x + p->dx - (*small ? short_by(p, s, 3) : large);
     if (p->m->state == UI_BTL_MOVES && p->m->form == UI_BTL_ROTATION) {
         /* the names on the two rotation_cards, each beside its icon and its arrow */
         const float slant = ((float)FOOT - (s->y + 32.0f)) * AC_LEAN + 9.0f;
