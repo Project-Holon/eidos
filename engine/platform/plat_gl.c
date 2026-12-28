@@ -1867,6 +1867,10 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
                       (only || (g->tw[s] != 0 && g->behind_w == g->tw[s] && g->behind_h == g->th[s])) &&
                       eidos_gl_3d_matches(g, s, g_one.crop ? g_one.ds.w : out_w,
                                           g_one.crop ? g_one.ds.h : out_h);
+    /* a scene for the DS's own frame whose ground goes on to the sides (crop 2), without 3D: the world's program shows
+     * the screen as it is, with the screen itself for the one that has no 3D */
+    const int plain = !use_w && g_one.crop > 1 && !g_one.hide2d && !g_one.keep && !g_one.hold && !g_one.blur &&
+                      g_one.progw != 0 && s != g->cap_screen && g->tw[s] != 0;
     int blur = g_one.blur && g_one.progb != 0;
     int frozen = g_one.frozen_ok && g_one.fw == out_w && g_one.fh == out_h;
     int dark = g->bmode != 0 && g->bfac > 0.f;
@@ -1925,7 +1929,7 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
          * kept picture of the field is out of date from here */
         g_one.frozen_ok = 0;
     }
-    if (use_w) {
+    if (use_w || plain) {
         static const GLfloat sent[3] = { 84.f / 255.f, 168.f / 255.f, 52.f / 255.f };
 
         /* The field's world is kept each frame for a later modal.  It is drawn into the kept picture and that is copied
@@ -1955,8 +1959,8 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g->glUniform2f(g_one.w_win, (float)out_w, (float)out_h);
         GL_SWITCH(g, g_one.w_bmode, g_one.no_fade ? 0 : g->bmode);
         g->glUniform1f(g_one.w_bfac, g->bfac);
-        GL_SWITCH(g, g_one.w_dil, g->dilate);
-        GL_SWITCH(g, g_one.w_hasz, g->has_zero);
+        GL_SWITCH(g, g_one.w_dil, plain ? 0 : g->dilate);
+        GL_SWITCH(g, g_one.w_hasz, plain ? 0 : g->has_zero);
         GL_SWITCH(g, g_one.w_hide2d, g_one.hide2d);
         GL_SWITCH(g, g_one.w_crop, g_one.crop);
         {
@@ -1970,7 +1974,7 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g->glUniform1f(g_one.w_vpy, (float)(blur || kept ? 0 : g_vp_y));
         g->glUniform1f(g_one.w_vpx, (float)(blur || kept ? 0 : g_vp_x));
         g->glUniform1i(g_one.w_side, 5);
-        GL_SWITCH(g, g_one.w_wide, g->side_want && g->has_side);
+        GL_SWITCH(g, g_one.w_wide, !plain && g->side_want && g->has_side);
         g->glActiveTexture(GL_TEXTURE5);
         glBindTexture(GL_TEXTURE_2D, g->side_tex);
         g->glActiveTexture(GL_TEXTURE4);
@@ -1980,7 +1984,7 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g->glActiveTexture(GL_TEXTURE2);
         glBindTexture(GL_TEXTURE_2D, g->fb[0].color);
         g->glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, g->behind_tex);
+        glBindTexture(GL_TEXTURE_2D, plain ? g->tex[s] : g->behind_tex);
         g->glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, g->tex[s]);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
