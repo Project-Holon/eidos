@@ -1,0 +1,284 @@
+/*
+ * tests/ui_page_samples_goods.c -- the Bag and the shop of ui_page_samples.c.
+ */
+#include <stdio.h>
+#include <string.h>
+
+#include "assets.h"
+#include "ui_page_samples.h"
+
+typedef struct Thing {
+    const char *name;
+    int id, price, count;
+    const char *text;
+} Thing;
+
+static const Thing k_items[] = {
+    { "Blue Flute", 65, 10, 8, "A toy flute made from blue glass. A maniac will buy it for a high price." },
+    { "Yellow Flute", 66, 10, 5, "" },
+    { "Black Flute", 68, 10, 3, "" },
+    { "Shoal Shell", 71, 10, 2, "A pretty seashell that can be found deep inside the Shoal Cave. A maniac will buy it for a high price." },
+    { "Red Shard", 72, 100, 6, "A small red shard. It appears to be from some sort of implement made long ago." },
+    { "Blue Shard", 73, 100, 1, "" },
+    { "Super Repel", 76, 250, 4, "An item that prevents weak wild Pok\xC3\xA9mon from appearing for 200 steps after its use." },
+    { "Max Repel", 77, 350, 12, "" },
+    { "Escape Rope", 78, 275, 8, "" },
+    { "Repel", 79, 175, 5, "" },
+    { "Sun Stone", 80, 1050, 3, "" },
+    { "Fire Stone", 82, 1050, 2, "" },
+    { "Thunderstone", 83, 1050, 6, "" },
+    { "Water Stone", 84, 1050, 1, "" },
+};
+static const Thing k_medicine[] = {
+    { "Potion", 17, 150, 8, "A spray-type medicine for wounds. It restores the HP of one Pok\xC3\xA9mon by just 20 points." },
+    { "Super Potion", 26, 350, 5, "" },
+    { "Hyper Potion", 25, 600, 3, "" },
+    { "Max Potion", 24, 1250, 2, "" },
+    { "Full Restore", 23, 1500, 6, "" },
+    { "Antidote", 18, 50, 1, "" },
+    { "Burn Heal", 19, 125, 4, "" },
+    { "Ice Heal", 20, 125, 12, "" },
+    { "Awakening", 21, 125, 8, "" },
+};
+static const Thing k_machines[] = {
+    { "TM01  Hone Claws", 328, 0, UI_NO_VALUE, "The user sharpens its claws to boost its Attack stat and accuracy." },
+    { "TM46  Thief", 373, 0, UI_NO_VALUE, "The user attacks and steals the target\xE2\x80\x99s held item simultaneously. It can\xE2\x80\x99t steal if the user holds an item." },
+    { "HM01  Cut", 420, 0, UI_NO_VALUE, "" },
+};
+static const Thing k_keys[] = {
+    { "Town Map", 442, 0, UI_NO_VALUE, "" },
+    { "Dowsing MCHN", 471, 0, UI_NO_VALUE, "It checks for unseen items in the area and makes noise and lights when it finds something." },
+    { "Xtransceiver", 621, 0, UI_NO_VALUE, "" },
+};
+static const Thing k_berries[] = {
+    { "Cheri Berry", 149, 10, 8, "If held by a Pok\xC3\xA9mon, it recovers from paralysis." },
+    { "Chesto Berry", 150, 10, 5, "" },
+    { "Pecha Berry", 151, 10, 3, "" },
+};
+#define SOME(a) a, (int)(sizeof a / sizeof *a)
+static const struct { const Thing *t; int n; } k_pocket[6] = {
+    { SOME(k_items) }, { SOME(k_medicine) }, { SOME(k_machines) }, { SOME(k_berries) }, { SOME(k_keys) }, { NULL, 0 },
+};
+static const char *const k_pocket_name[6] = { "ITEMS", "MEDICINE", "TMs & HMs", "BERRIES", "KEY ITEMS", "FREE SPACE" };
+
+static UiPageItem item_of(const Thing *t)
+{
+    UiPageItem q = { .id = t->id, .name = t->name, .icon = ui_item_icon((u16)t->id), .count = t->count, .text = t->text };
+
+    q.move.name = q.move.text = "";
+    if (t->id == 373) {
+        q.move = (UiPageMove){ .there = 1, .name = "Thief", .type = 16, .kind = 0, .pp = 10, .maxpp = 10, .power = 40, .accuracy = 100, .text = "" };
+    }
+    return q;
+}
+
+static void answers(UiAnswers *a, const char *const *word, int n, int cur)
+{
+    int i;
+
+    memset(a, 0, sizeof *a);
+    a->n = a->total = n;
+    a->cur = cur;
+    a->longest = "";
+    a->press_age = UI_NEVER;
+    a->cur_age = 60;
+    for (i = 0; i < n; i++) {
+        a->label[i] = word[i];
+    }
+}
+
+/* ---- the Bag.  own: 0 to 5 the pockets, 6 the actions of the seventh item (cur: the action), 7 the amount, 8 YES and NO,
+ * 9 a sentence, 10 the amount of a sale, 11 its question, 12 an item is being moved, 13 the list between two rows ---- */
+
+static UiBagPage g_bag;
+
+int sample_bag(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s)
+{
+    static const char *const act[5] = { "USE", "GIVE", "TRASH", "TO FREE SPACE", "CANCEL" }, *const yn[2] = { "YES", "NO" }, *const ok[2] = { "OK", "BACK" };
+    static const char *const say[14] = { "", "", "", "", "", "", "Super Repel is selected.", "Throw away how many Blue Flute?", "Is it OK to throw away 3 Blue Flute?",
+                                         "Sorted items by type!", "Potion? How many will you sell?", "I can pay $450. Would that be OK?", "", "" };
+    static const int step[14] = { 0, 0, 0, 0, 0, 0, UI_BAG_ACTIONS, UI_BAG_AMOUNT, UI_BAG_ASK, UI_BAG_SAY, UI_BAG_AMOUNT, UI_BAG_ASK, UI_BAG_LIST, UI_BAG_LIST };
+    UiBagPage *const m = &g_bag;
+    const int pocket = own < 6 ? own : own == 10 || own == 11 ? 1 : 0, at = own == 6 ? 6 : own >= 7 && own <= 11 ? 0 : cur, seen = m->seen > 0 ? m->seen : 7;
+    int i, n = 0;
+
+    if (t->bag == NULL || own > 13) {
+        return -1;
+    }
+    m->in = *in;
+    m->top.title = "BAG";
+    m->step = step[own];
+    m->n_pocket = 6;
+    m->pocket = pocket;
+    for (i = 0; i < 6; i++) {
+        m->pockets[i].name = k_pocket_name[i];
+        m->pockets[i].n = k_pocket[i].n;
+    }
+    m->n = k_pocket[pocket].n;
+    m->first = at - seen / 2;
+    if (!m->middle) {
+        m->first = m->first > m->n - seen ? m->n - seen : m->first;
+        m->first = m->first < 0 ? 0 : m->first;
+    }
+    m->slide = own == 13 ? 96 : 0;
+    m->n_row = own == 13 ? seen + 1 : seen;
+    m->cur = m->n > 0 ? at - m->first : -1;
+    m->cur_age = 60;
+    memset(m->row, 0, sizeof m->row);
+    memset(&m->shown, 0, sizeof m->shown);
+    m->shown.name = m->shown.text = "";
+    for (i = 0; i < m->n_row; i++) {
+        const int k = m->first + i;
+
+        m->row[i].item.name = "";
+        if (k >= 0 && k < m->n) {
+            m->row[i].item = item_of(&k_pocket[pocket].t[k]);
+            m->row[i].can_register = pocket == 4;
+            m->row[i].registered = pocket == 4 && k == 1;
+        }
+    }
+    if (m->n > 0) {
+        m->shown = item_of(&k_pocket[pocket].t[at]);
+    }
+    m->empty = "It\xE2\x80\x99s empty.";
+    m->said = say[own];
+    m->moving = own == 12;
+    m->amount = 3;
+    m->amount_max = 8;
+    m->price = own == 10 || own == 11 ? 450 : UI_NO_VALUE;
+    m->money = 4820;
+    answers(&m->ask, own == 6 ? act : own == 8 || own == 11 ? yn : ok, own == 6 ? 5 : own == 7 || own == 8 || own == 10 || own == 11 ? 2 : 0, own == 9 || own == 7 || own == 10 ? 0 : cur);
+    m->hints.right = "";
+    m->hints.n = 4;
+    m->hints.hint[0].key = "A";
+    m->hints.hint[0].what = "Choose";
+    m->hints.hint[1].key = "B";
+    m->hints.hint[1].what = "Back";
+    m->hints.hint[2].key = "Up Down";
+    m->hints.hint[2].what = "Move";
+    m->hints.hint[3].key = "L R";
+    m->hints.hint[3].what = "Pocket";
+    t->bag(c, m);
+    for (i = 0; i < 6; i++) {
+        n = sample_spot(s, n, "pocket", i, &m->pockets[i].spot);
+    }
+    for (i = 0; i < m->n_row; i++) {
+        n = sample_spot(s, n, "row", i, &m->row[i].spot);
+        n = sample_spot(s, n, "mark", i, &m->row[i].mark_spot);
+    }
+    for (i = 0; i < m->ask.n; i++) {
+        n = sample_spot(s, n, "answer", i, &m->ask.spot[i]);
+    }
+    n = sample_spot(s, n, "-10", -1, &m->less10);
+    n = sample_spot(s, n, "-1", -1, &m->less);
+    n = sample_spot(s, n, "+1", -1, &m->more);
+    n = sample_spot(s, n, "+10", -1, &m->more10);
+    return sample_hints(s, n, &m->hints);
+}
+
+/* ---- the shop.  own: 0 the goods, 1 how many, 2 YES and NO, 3 a sentence, 4 and 5 a shop for Battle Points and its question,
+ * 6 and 7 the same with TMs, 8 and 9 a move tutor, 10 the list between two rows ---- */
+
+#include "ui_page_shop.inc"
+
+static UiPageItem goods_of(const Thing *t)
+{
+    UiPageItem q = item_of(t);
+
+    if (t->id >= 1000) {
+        q.icon = NULL;
+        q.move = (UiPageMove){ .there = 1, .name = t->name, .type = t->id - 1000, .text = t->text };
+    }
+    q.move.there |= t->id >= 328 && t->id < 428;
+    return q;
+}
+
+static UiShopPage g_shop;
+
+int sample_shop(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s)
+{
+    static const struct { const Thing *t; int n; } goods[4] = { { SOME(k_mart) }, { SOME(k_points) }, { SOME(k_discs) }, { SOME(k_moves) } };
+    static const int step[4] = { UI_SHOP_LIST, UI_SHOP_AMOUNT, UI_SHOP_ASK, UI_SHOP_SAY };
+    static const char *const yn[2] = { "YES", "NO" }, *const ok[2] = { "OK", "BACK" }, *const title[4] = { "MART", "BATTLE POINTS", "BATTLE POINTS", "MOVE TUTOR" };
+    const int kind = own < 4 || own == 10 ? 0 : own / 2 - 1, seen = g_shop.seen > 0 ? g_shop.seen : 7;
+    const int st = own < 4 ? own : own == 10 ? 0 : (own & 1) * 2, asks = st == 1 || st == 2;
+    static char say[160];
+    UiShopPage *const m = &g_shop;
+    const Thing *g = goods[kind].t + cur;
+    int i, n = 0;
+
+    if (t->shop == NULL || own > 10) {
+        return -1;
+    }
+    m->in = *in;
+    m->top.title = title[kind];
+    m->step = step[st];
+    m->n = goods[kind].n + 1;
+    m->first = cur - seen / 2;
+    if (!m->middle) {
+        m->first = m->first > m->n - seen ? m->n - seen : m->first;
+        m->first = m->first < 0 ? 0 : m->first;
+    }
+    m->slide = own == 10 ? 96 : 0;
+    m->n_row = own == 10 ? seen + 1 : seen;
+    m->cur = cur - m->first;
+    m->cur_age = 60;
+    memset(m->row, 0, sizeof m->row);
+    for (i = 0; i < m->n_row; i++) {
+        const int k = m->first + i;
+
+        m->row[i].item.name = "";
+        m->row[i].item.count = m->row[i].price = UI_NO_VALUE;
+        if (k >= 0 && k < m->n - 1) {
+            m->row[i].item = goods_of(&goods[kind].t[k]);
+            m->row[i].price = goods[kind].t[k].price;
+        } else if (k == m->n - 1) {
+            m->row[i].item.name = "Cancel";
+        }
+    }
+    memset(&m->shown, 0, sizeof m->shown);
+    m->shown.name = m->shown.text = "";
+    m->shown.count = UI_NO_VALUE;
+    if (cur < m->n - 1) {
+        m->shown = goods_of(g);
+    }
+    m->pay = kind == 0 ? UI_PAY_MONEY : kind == 3 ? UI_PAY_ITEM : UI_PAY_POINTS;
+    m->with = item_of(&(Thing){ "Red Shard", 72, 0, 12, "" });
+    m->purse = kind == 0 ? 4820 : kind == 3 ? 12 : 148;
+    m->amount = kind == 0 ? 12 : 1;
+    m->amount_max = 99;
+    m->price = cur < m->n - 1 ? g->price : 0;
+    say[0] = '\0';
+    if (st == 1) {
+        snprintf(say, sizeof say, "%s? Certainly. How many would you like?", g->name);
+    } else if (st == 2 && kind == 0) {
+        snprintf(say, sizeof say, "%s, and you want %d. That will be $%d. OK?", g->name, m->amount, g->price * m->amount);
+    } else if (st == 2) {
+        snprintf(say, sizeof say, kind == 1 ? "%s will cost %d BP. Is that OK?" : kind == 2 ? "No. %s? That will be %d BP. OK?" : "%s. Got it. That will be %d Red Shards, OK?", g->name, g->price);
+    } else if (st == 3) {
+        snprintf(say, sizeof say, "Here you are! Thank you!");
+    }
+    m->said = say;
+    m->more = st == 3;
+    answers(&m->ask, st == 1 ? ok : yn, asks ? 2 : 0, 0);
+    m->hints.right = "";
+    m->hints.n = 3;
+    m->hints.hint[0].key = "A";
+    m->hints.hint[0].what = st == 1 ? "OK" : asks ? "Choose" : "Buy";
+    m->hints.hint[1].key = "B";
+    m->hints.hint[1].what = asks ? "Back" : "Leave";
+    m->hints.hint[2].key = "+Pad";
+    m->hints.hint[2].what = st == 1 ? "Amount" : "Move";
+    t->shop(c, m);
+    for (i = 0; i < m->n_row; i++) {
+        n = sample_spot(s, n, "row", i, &m->row[i].spot);
+    }
+    for (i = 0; i < m->ask.n; i++) {
+        n = sample_spot(s, n, "answer", i, &m->ask.spot[i]);
+    }
+    n = sample_spot(s, n, "-10", -1, &m->less10);
+    n = sample_spot(s, n, "-1", -1, &m->less);
+    n = sample_spot(s, n, "+1", -1, &m->more1);
+    n = sample_spot(s, n, "+10", -1, &m->more10);
+    return sample_hints(s, n, &m->hints);
+}

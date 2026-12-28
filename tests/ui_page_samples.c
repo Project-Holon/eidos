@@ -141,7 +141,7 @@ static void sample_party(UiPageMon *m)
     }
 }
 
-static int add_spot(SampleSpot *s, int n, const char *name, int i, const UiSpot *spot)
+int sample_spot(SampleSpot *s, int n, const char *name, int i, const UiSpot *spot)
 {
     if (i < 0) {
         snprintf(s[n].name, sizeof s[n].name, "%s", name);
@@ -152,15 +152,15 @@ static int add_spot(SampleSpot *s, int n, const char *name, int i, const UiSpot 
     return n + 1;
 }
 
-static int hint_spots(SampleSpot *s, int n, const UiPageHints *h)
+int sample_hints(SampleSpot *s, int n, const UiPageHints *h)
 {
     int i;
 
     for (i = 0; i < h->n; i++) {
-        n = add_spot(s, n, "hint", i, &h->hint[i].spot);
+        n = sample_spot(s, n, "hint", i, &h->hint[i].spot);
     }
-    n = add_spot(s, n, "right", -1, &h->right_spot);
-    return add_spot(s, n, "pad", -1, &h->pad_spot);
+    n = sample_spot(s, n, "right", -1, &h->right_spot);
+    return sample_spot(s, n, "pad", -1, &h->pad_spot);
 }
 
 /* ---- the field's bar.  own: 1 a long place, 2 the buttons do nothing, 3 the tracker and FPS, 4 the place changes, 5 half away ---- */
@@ -172,7 +172,7 @@ static int bar_spots(SampleSpot *s, int n)
     int i;
 
     for (i = 0; i < UI_BAR_BUTTONS; i++) {
-        n = add_spot(s, n, "bar", i, &g_bar.button[i].spot);
+        n = sample_spot(s, n, "bar", i, &g_bar.button[i].spot);
     }
     return n;
 }
@@ -281,12 +281,12 @@ static int draw_menu(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, i
     n = draw_bar(c, t, in, 0, 0, s);
     n = n < 0 ? 0 : n;
     for (i = 0; i < g_menu.n; i++) {
-        n = add_spot(s, n, "entry", i, &g_menu.entry[i].spot);
+        n = sample_spot(s, n, "entry", i, &g_menu.entry[i].spot);
     }
     for (i = 0; i < g_menu.n_mon; i++) {
-        n = add_spot(s, n, "mon", i, &g_menu.mon[i].spot);
+        n = sample_spot(s, n, "mon", i, &g_menu.mon[i].spot);
     }
-    return hint_spots(s, n, &g_menu.hints);
+    return sample_hints(s, n, &g_menu.hints);
 }
 
 /* ---- save.  own: 0 it asks, 1 it saves, 2 it is done, 3 German, 4 it failed, 5 the choice on its way ---- */
@@ -351,9 +351,9 @@ static int draw_save(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, i
     }
     t->save(c, &g_save);
     for (i = 0; i < g_save.ask.n; i++) {
-        n = add_spot(s, n, "answer", i, &g_save.ask.spot[i]);
+        n = sample_spot(s, n, "answer", i, &g_save.ask.spot[i]);
     }
-    return hint_spots(s, n, &g_save.hints);
+    return sample_hints(s, n, &g_save.hints);
 }
 
 /* ---- speech.  own: 0 two lines, 1 the shop, 2 yes or no, 3 a long list, 4 two windows, 5 the choice on its way ---- */
@@ -414,11 +414,11 @@ static int draw_talk(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, i
     }
     t->field_talk(c, &g_talk);
     for (i = 0; i < g_talk.ask.n; i++) {
-        n = add_spot(s, n, "answer", i, &g_talk.ask.spot[i]);
+        n = sample_spot(s, n, "answer", i, &g_talk.ask.spot[i]);
     }
-    n = add_spot(s, n, "up", -1, &g_talk.ask.up);
-    n = add_spot(s, n, "down", -1, &g_talk.ask.down);
-    return hint_spots(s, n, &g_talk.hints);
+    n = sample_spot(s, n, "up", -1, &g_talk.ask.up);
+    n = sample_spot(s, n, "down", -1, &g_talk.ask.down);
+    return sample_hints(s, n, &g_talk.hints);
 }
 
 /* ---- options.  own: 0 GAME, 1 EXTRAS, 2 the question, 3 nine rows, 4 French, 5 a long list of values ---- */
@@ -519,17 +519,17 @@ static int draw_options(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in
     }
     t->options(c, &g_options);
     for (i = 0; i < g_options.n_tab; i++) {
-        n = add_spot(s, n, "tab", i, &g_options.tab_spot[i]);
+        n = sample_spot(s, n, "tab", i, &g_options.tab_spot[i]);
     }
     for (i = 0; i < g_options.n_row && own != 2; i++) {
-        n = add_spot(s, n, "row", i, &g_options.row[i].spot);
+        n = sample_spot(s, n, "row", i, &g_options.row[i].spot);
     }
     for (i = 0; i < g_options.ask.n; i++) {
-        n = add_spot(s, n, "answer", i, &g_options.ask.spot[i]);
+        n = sample_spot(s, n, "answer", i, &g_options.ask.spot[i]);
     }
-    n = add_spot(s, n, "confirm", -1, &g_options.confirm_spot);
-    n = add_spot(s, n, "quit", -1, &g_options.quit_spot);
-    return hint_spots(s, n, &g_options.hints);
+    n = sample_spot(s, n, "confirm", -1, &g_options.confirm_spot);
+    n = sample_spot(s, n, "quit", -1, &g_options.quit_spot);
+    return sample_hints(s, n, &g_options.hints);
 }
 
 /* ---- the party.  own: 0 look, 1 its menu, 2 move, 4 use, 6 teach, 7 it was used, 8 who enters, 9 the longest names and six,
@@ -667,15 +667,15 @@ static int draw_party(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, 
     g_party.leave.label = "EXIT";
     t->party(c, &g_party);
     for (i = 0; i < 6 && g_party.act.n == 0; i++) {
-        n = add_spot(s, n, "place", i, &g_party.place[i].mon.spot);
+        n = sample_spot(s, n, "place", i, &g_party.place[i].mon.spot);
     }
     for (i = 0; i < g_party.act.n; i++) {
-        n = add_spot(s, n, "act", i, &g_party.act.spot[i]);
+        n = sample_spot(s, n, "act", i, &g_party.act.spot[i]);
     }
-    n = add_spot(s, n, "confirm", -1, &g_party.confirm.spot);
-    n = add_spot(s, n, "cancel", -1, &g_party.cancel.spot);
-    n = add_spot(s, n, "leave", -1, &g_party.leave.spot);
-    return hint_spots(s, n, &g_party.hints);
+    n = sample_spot(s, n, "confirm", -1, &g_party.confirm.spot);
+    n = sample_spot(s, n, "cancel", -1, &g_party.cancel.spot);
+    n = sample_spot(s, n, "leave", -1, &g_party.leave.spot);
+    return sample_hints(s, n, &g_party.hints);
 }
 
 /* ---- the summary.  own: 0 INFO, 1 SKILLS, 2 its moves, 3 ribbons, 4 an Egg, 5 a move has to go, 6 the question, 7 it cannot go,
@@ -782,6 +782,7 @@ static int draw_summary(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in
     m->in = *in;
     m->top.title = "SUMMARY";
     m->page = page[own < 11 ? own : 0];
+    m->prompt = own == 6 ? "Is it OK to forget the move Tackle?" : "Which move should be forgotten?";
     m->n_tab = forget || own == 4 ? 0 : 4;
     if (own == 4) {
         m->n_tab = 1;
@@ -831,17 +832,17 @@ static int draw_summary(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in
     m->hints.hint[3].what = "Pok\xC3\xA9mon";
     t->summary(c, m);
     for (i = 0; i < m->n_tab; i++) {
-        n = add_spot(s, n, "tab", i, &m->tab[i].spot);
+        n = sample_spot(s, n, "tab", i, &m->tab[i].spot);
     }
     for (i = 0; i < 5; i++) {
-        n = add_spot(s, n, "move", i, &m->move[i].spot);
+        n = sample_spot(s, n, "move", i, &m->move[i].spot);
     }
     for (i = 0; i < m->n_ribbon; i++) {
-        n = add_spot(s, n, "ribbon", i, &m->ribbon[i].spot);
+        n = sample_spot(s, n, "ribbon", i, &m->ribbon[i].spot);
     }
-    n = add_spot(s, n, "yes", -1, &m->yes.spot);
-    n = add_spot(s, n, "no", -1, &m->no.spot);
-    return hint_spots(s, n, &m->hints);
+    n = sample_spot(s, n, "yes", -1, &m->yes.spot);
+    n = sample_spot(s, n, "no", -1, &m->no.spot);
+    return sample_hints(s, n, &m->hints);
 }
 
 /* ---- every picture of games/bw2/themes/pictures.inc on a plain ground, for a comparison dot by dot ---- */
@@ -876,7 +877,7 @@ static int draw_signs(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, 
         if (im != NULL) {
             fx_image(c, (float)x, (float)y, im, 3, 255, 0, 0);
             spot[i].r = (EidosUiRect){ x, y, im->w, im->h };
-            n = add_spot(s, n, k_sign[i], -1, &spot[i]);
+            n = sample_spot(s, n, k_sign[i], -1, &spot[i]);
         }
     }
     return n;
@@ -895,6 +896,8 @@ static const struct {
     { "options", draw_options },
     { "party", draw_party },
     { "summary", draw_summary },
+    { "bag", sample_bag },
+    { "shop", sample_shop },
     { "signs", draw_signs },
 };
 

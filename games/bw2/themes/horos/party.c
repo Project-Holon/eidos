@@ -343,25 +343,25 @@ static void draw_detail(const Page *p)
     const UiPartyPage *m = p->m;
     const UiPageMon *q = m->detail >= 0 ? &m->place[m->detail].mon : NULL;
     const float left = (float)m->in.safe_l, floor_y = p->foot - 72.0f, x = left + 132.0f, room = floor_y - PL_TOP - 4.5f;
+    const PlType none = { p->rgb, pl_mix(p->rgb, 0xFFFFFFu, 0.2f), pl_mix(p->rgb, 0u, 0.4f) };
     const int v[8] = { m->in.w, m->in.h, m->in.safe_l, m->type1, m->type2, pl_foot_h(&m->in), m->exp_now, m->exp_all };
     const float far_x = p->x + fmaxf(pl_off(&p->line, PL_TOP), pl_off(&p->line, p->foot));
     FxPart part;
 
-    if (fx_part_begin(p->c, &part, "horos party field", fx_key_text(fx_key_text(fx_key(q != NULL ? pl_mon_key(q, 0) : 0u, v, sizeof v), m->held), m->next), 0, 0,
-                      (int)far_x + 4, m->in.h)) {
-        const PlType none = { p->rgb, pl_mix(p->rgb, 0xFFFFFFu, 0.2f), pl_mix(p->rgb, 0u, 0.4f) };
-
-        pl_field(p->c, &m->in, q != NULL ? pl_mon_type(q) : &none, floor_y);
-        if (q != NULL) {
-            pl_mon_shadow(p->c, q, x, floor_y, room);
-            draw_facts(p, q, left);
-            draw_exp(p, q, left);
-        }
+    pl_field(p->c, &m->in, q != NULL ? pl_mon_type(q) : &none, floor_y, far_x);
+    if (q == NULL) {
+        return;
+    }
+    if (fx_part_begin(p->c, &part, "horos party shadow", pl_mon_key(q, 0), (int)left, (int)PL_TOP, (int)(p->x - left), (int)floor_y + 6 - (int)PL_TOP)) {
+        pl_mon_shadow(p->c, q, x, floor_y, room);
         fx_part_end(p->c, &part);
     }
-    if (q != NULL) {
-        pl_mon(p->c, q, x, floor_y, room, m->cur_age);
+    if (fx_part_begin(p->c, &part, "horos party facts", fx_key_text(fx_key_text(fx_key(pl_mon_key(q, 0), v, sizeof v), m->held), m->next), 0, 0, (int)far_x + 4, m->in.h)) {
+        draw_facts(p, q, left);
+        draw_exp(p, q, left);
+        fx_part_end(p->c, &part);
     }
+    pl_mon(p->c, q, x, floor_y, room, m->cur_age);
 }
 
 static void draw_words(const Page *p)
@@ -383,7 +383,7 @@ static void draw_words(const Page *p)
     }
 }
 
-void ho_party(EidosUiCtx *c, UiPartyPage *m)
+static void draw_page(EidosUiCtx *c, UiPartyPage *m)
 {
     const Page p = page_at(c, m);
     int i;
@@ -414,4 +414,10 @@ void ho_party(EidosUiCtx *c, UiPartyPage *m)
     }
     (void)pl_page_head(c, &m->in, UI_ENTRY_POKEMON, m->top.title);
     pl_hints_button(c, &m->in, &m->hints, &m->leave);
+}
+
+void ho_party(EidosUiCtx *c, UiPartyPage *m)
+{
+    draw_page(c, m);
+    pl_party_ahead(c, m, draw_page);
 }

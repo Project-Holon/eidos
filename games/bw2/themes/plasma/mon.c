@@ -174,14 +174,19 @@ void pl_mon_icon(EidosUiCtx *c, const UiPageMon *m, float x, float y, int second
     }
 }
 
-void pl_type(EidosUiCtx *c, float x, float y, int type)
+void pl_type_sized(EidosUiCtx *c, float x, float y, int type, int thirds)
 {
     char name[16];
 
     if (type >= 0 && type < 17) {
         snprintf(name, sizeof name, "type-%d", type);
-        pl_picture(c, name, x, y);
+        fx_image(c, x, y, bw2_picture(name), thirds, 255, 0, 0);
     }
+}
+
+void pl_type(EidosUiCtx *c, float x, float y, int type)
+{
+    pl_type_sized(c, x, y, type, 3);
 }
 
 void pl_sex(EidosUiCtx *c, float x, float y, int gender, int thirds)
@@ -288,7 +293,7 @@ u32 pl_place_key(const UiPartyPlace *p, int more)
 
 /* ---- the field ---- */
 
-void pl_field(EidosUiCtx *c, const UiPageIn *in, const PlType *t, float floor_y)
+static void draw_field(EidosUiCtx *c, const UiPageIn *in, const PlType *t, float floor_y)
 {
     const float w = (float)in->w + 6.75f, low = (float)in->h + 6.75f, z = floor_y - 30.0f, run = (low + 6.75f) * 0.3407f;
     const u32 between = pl_mix(t->field, t->stripe, 0.5f), deep = pl_mix(t->foot, 0u, 0.22f);
@@ -301,6 +306,46 @@ void pl_field(EidosUiCtx *c, const UiPageIn *in, const PlType *t, float floor_y)
     pl_fill(c, (const FxPoint[4]){ { -6.75f, z + 6.0f }, { w, z - 6.0f }, { w, low }, { -6.75f, low } }, 4, t->foot, 255);
     pl_fill(c, (const FxPoint[4]){ { -6.75f, z + 55.5f }, { w, z + 43.5f }, { w, low }, { -6.75f, low } }, 4, deep, 255);
     pl_fill(c, (const FxPoint[4]){ { -6.75f, z + 4.5f }, { w, z - 7.5f }, { w, z - 6.0f }, { -6.75f, z + 6.0f } }, 4, t->stripe, 255);
+}
+
+void pl_field(EidosUiCtx *c, const UiPageIn *in, const PlType *t, float floor_y, float right)
+{
+    const float at[2] = { floor_y, right };
+    const u32 rgb[3] = { t->field, t->stripe, t->foot };
+    FxPart part;
+
+    if (fx_part_begin(c, &part, "plasma field", fx_key(fx_key(0, rgb, sizeof rgb), at, sizeof at), 0, 0, (int)right + 4, in->h)) {
+        draw_field(c, in, t, floor_y);
+        fx_part_end(c, &part);
+    }
+}
+
+/* ---- the page after the next key ---- */
+
+#define STILL 12                /* frames a choice stands before the next is drawn ahead */
+
+void pl_party_ahead(EidosUiCtx *c, const UiPartyPage *m, void (*page)(EidosUiCtx *c, UiPartyPage *m))
+{
+    static UiPartyPage next;
+    FxSpare spare;
+    int i, drawn = 0;
+
+    if (m->cur < 0 || m->cur_age < STILL || m->act.n > 0 || m->stats != 0 || m->said.text != NULL) {
+        return;
+    }
+    for (i = m->cur + 1; i >= m->cur - 1 && !drawn; i -= 2) {
+        if (i < 0 || i > 5 || !m->place[i].there) {
+            continue;
+        }
+        if (!fx_spare_begin(c, &spare)) {
+            return;
+        }
+        next = *m;
+        next.cur = next.detail = i;
+        next.cur_age = 0;
+        page(c, &next);
+        drawn = fx_spare_end(c, &spare);
+    }
 }
 
 /* ---- what the game says or asks ---- */

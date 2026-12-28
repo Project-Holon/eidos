@@ -178,8 +178,10 @@ void pl_hints_button(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, UiPageBu
 
 /* ---- a Pokemon on a page ---- */
 
-/* The coloured field its picture stands on; its feet are on row `floor_y`. */
-void pl_field(EidosUiCtx *c, const UiPageIn *in, const PlType *t, float floor_y);
+/* The coloured field its picture stands on, to `right`: a kept part of its own; its feet are on row `floor_y`. */
+void pl_field(EidosUiCtx *c, const UiPageIn *in, const PlType *t, float floor_y, float right);
+/* The party's page with the neighbour chosen, drawn ahead (fx_spare_begin): called once a frame after the page. */
+void pl_party_ahead(EidosUiCtx *c, const UiPartyPage *m, void (*page)(EidosUiCtx *c, UiPartyPage *m));
 /* Its picture, x the middle and foot the row of its feet; no higher than `room`.  Its shadow is drawn before it. */
 void pl_mon(EidosUiCtx *c, const UiPageMon *m, float x, float foot, float room, u32 t);
 /* `mix` of 256 parts of a colour go into it. */
@@ -191,6 +193,7 @@ float pl_mon_shift(EidosUiCtx *c, const UiPageMon *m, float room, float w);
 /* Its icon with the mark of what it holds. */
 void pl_mon_icon(EidosUiCtx *c, const UiPageMon *m, float x, float y, int second, int thirds);
 void pl_type(EidosUiCtx *c, float x, float y, int type);
+void pl_type_sized(EidosUiCtx *c, float x, float y, int type, int thirds);
 void pl_sex(EidosUiCtx *c, float x, float y, int gender, int thirds);
 /* Its state, or its level when it has none; y is the line's middle. */
 /* "EXP", 24 x 8. */
@@ -231,6 +234,37 @@ void pl_nature(const UiSummaryPage *m, char *out, size_t n);
 /* The Pokemon left of the line at x, and the tabs with the page's name. */
 void pl_summary_who(EidosUiCtx *c, const UiSummaryPage *m, const PlLine *l, float x, float exp_w);
 void pl_summary_tabs(EidosUiCtx *c, const PlSet *s, UiSummaryPage *m, const PlLine *l, float x);
+
+/* ---- the Bag's and the shop's pieces ---- */
+
+/* A pocket's colour. */
+u32 pl_pocket_rgb(int pocket);
+/* The words under the item: how high their piece is over the page's foot, and their size. */
+typedef struct PlNote {
+    const char *text;
+    float h;
+    int thirds;
+} PlNote;
+PlNote pl_note(EidosUiCtx *c, const PlLine *l, float left, float x, const char *text, float foot, int thirds);
+void pl_note_draw(EidosUiCtx *c, const PlSet *s, const PlLine *l, float left, float x, const PlNote *n, float foot);
+/* The item left of the line at x (id 0: only the colour), its floor on row `floor_y`. */
+void pl_goods(EidosUiCtx *c, const UiPageIn *in, const PlLine *l, float x, u32 rgb, const UiPageItem *q, float floor_y);
+float pl_goods_floor(const UiPageIn *in, int pocket, PlNote *n, int speaks, float most);
+void pl_bag_tabs(EidosUiCtx *c, const PlSet *s, const PlLine *l, UiBagPage *m);
+/* A picture with its middle at (x, y). */
+void pl_goods_icon(EidosUiCtx *c, const UiImage *im, float x, float y, int thirds);
+void pl_y_mark(EidosUiCtx *c, const PlSet *s, float x, float y, int chosen, UiSpot *spot);
+
+/* Both at once. */
+void pl_say(EidosUiCtx *c, const PlSet *s, const PlLine *l, float left, float x, const char *text, float foot);
+
+#define PL_SHOP_RGB 0x18A8C8u
+void pl_price(const UiShopPage *m, int v, char *t, size_t n);
+/* What is left of what it is paid with: returns its name. */
+const char *pl_price_left(const UiShopPage *m, int v, char *value, size_t n);
+/* What the shop says, or what the chosen thing is for. */
+const char *pl_shop_words(const UiShopPage *m);
+void pl_shop_bar(EidosUiCtx *c, const PlSet *s, const UiShopPage *m);
 
 /* ---- the save page's words, the same in both ---- */
 

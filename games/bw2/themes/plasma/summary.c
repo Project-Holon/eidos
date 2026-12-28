@@ -148,6 +148,11 @@ static void draw_who(EidosUiCtx *c, const UiSummaryPage *m, float left, float ex
         pl_sex(c, x + 6.0f + fx_text_w(c, q->name, UI_FONT_LARGE, 6), 42.75f, q->gender, 4);
         snprintf(t, sizeof t, ui_tr("Lv. %d"), q->level);
         pl_text(c, x, 64.5f, t, PL_PAPER, shadow, 4);
+    }
+    if (m->page == UI_SUM_FORGET) {         /* the game's words stand below */
+        return;
+    }
+    if (!q->egg) {
         if (m->type1 != UI_NO_VALUE) {
             pl_type(c, at, 78.0f, m->type1);
             at += 36.0f;
@@ -174,7 +179,7 @@ void pl_summary_who(EidosUiCtx *c, const UiSummaryPage *m, const PlLine *l, floa
 {
     const float foot = (float)(m->in.h - pl_foot_h(&m->in)), left = (float)m->in.safe_l, floor_y = foot - FLOOR, room = floor_y - PL_TOP - 4.5f;
     const float far_x = x + fmaxf(pl_off(l, PL_TOP), pl_off(l, foot));
-    const int v[8] = { m->in.w, m->in.h, m->in.safe_l, m->type1, m->type2, m->ball, m->exp_now, m->exp_all };
+    const int v[9] = { m->in.w, m->in.h, m->in.safe_l, m->type1, m->type2, m->ball, m->exp_now, m->exp_all, m->page == UI_SUM_FORGET };
     const UiPageMon *q = &m->mon;
     float h, w = pl_mon_width(c, q, room, &h), at = left + 132.0f;
     FxPart part;
@@ -182,8 +187,8 @@ void pl_summary_who(EidosUiCtx *c, const UiSummaryPage *m, const PlLine *l, floa
     if (l->leans) {
         at = fminf((left + x) / 2.0f + pl_off(l, floor_y - 45.0f) / 2.0f, x + pl_off(l, floor_y) - 9.0f - w / 2.0f);
     }
+    pl_field(c, &m->in, pl_mon_type(q), floor_y, far_x);
     if (fx_part_begin(c, &part, "summary who", fx_key(pl_mon_key(q, l->leans), v, sizeof v), 0, 0, (int)far_x + 4, m->in.h)) {
-        pl_field(c, &m->in, pl_mon_type(q), floor_y);
         pl_mon_shadow(c, q, at, floor_y, room);
         draw_who(c, m, left, exp_w, foot);
         fx_part_end(c, &part);

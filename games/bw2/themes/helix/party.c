@@ -191,16 +191,29 @@ static void draw_marks(const Page *p, const UiPageMon *q, float x, float y)
     }
 }
 
-static void draw_wide_sign(const Page *p, int i, float l, float r)
+static float wide_words(const Page *p, int i, float off, int *narrow, float *right)
+{
+    const float x = (i == 0 ? FIRST + (float)p->m->in.safe_l + 33.0f : p->l[i] + 13.5f) + off;
+    const float end = fminf(p->r[i], p->w - (float)p->m->in.safe_r + (i == PLACES - 1 && p->buttons > p->w ? 0.0f : FAR)) + off - 10.5f;
+
+    *narrow = end - x < 142.0f;
+    if (right != NULL) {
+        *right = end;
+    }
+    return x;
+}
+
+static void draw_wide_sign(const Page *p, int i)
 {
     const UiPartyPlace *q = &p->m->place[i];
     const UiPageMon *m = &q->mon;
     const PlSet *s = p->s;
     const float y = p->sign, off = pl_off(&p->line, y + 18.0f);
-    const float x = (i == 0 ? FIRST + (float)p->m->in.safe_l + 33.0f : l + 13.5f) + off;
-    const float right = fminf(r, p->w - (float)p->m->in.safe_r + (i == PLACES - 1 && p->buttons > p->w ? 0.0f : FAR)) + off - 10.5f;
+    float right;
+    int narrow;
+    const float x = wide_words(p, i, off, &narrow, &right);
     const s32 shadow = pl_row_shadow(s, 1);
-    const int narrow = right - x < 142.0f, size = pl_text_fit(p->c, m->name, right - x - (narrow ? 12.0f : 44.0f), narrow ? 4 : 6);
+    const int size = pl_text_fit(p->c, m->name, right - x - (narrow ? 12.0f : 44.0f), narrow ? 4 : 6);
     char t[24];
     int none;
 
@@ -223,8 +236,19 @@ static void draw_wide_sign(const Page *p, int i, float l, float r)
     pl_text_right(p->c, right - 10.5f, y + 48.0f, t, s->on_ink, shadow, 4);
     if (narrow) {
         pl_state_or_level(p->c, m, x - 10.5f, y + 48.75f, s->on_ink, shadow, 3);
-    } else {
-        draw_marks(p, m, x - 13.5f, y + 42.0f);
+    }
+}
+
+/* What only the chosen one's page tells: its types and what it holds.  Not in the lane's kept part, which is drawn ahead. */
+static void draw_wide_marks(const Page *p, int i)
+{
+    const UiPartyPlace *q = &p->m->place[i];
+    const float off = pl_off(&p->line, p->sign + 18.0f);
+    int narrow;
+    const float x = wide_words(p, i, off, &narrow, NULL);
+
+    if (!q->mon.egg && q->note == UI_NOTE_NONE && !narrow) {
+        draw_marks(p, &q->mon, x - 13.5f, p->sign + 42.0f);
     }
 }
 
@@ -243,7 +267,7 @@ static void draw_sign(const Page *p, int i, int out)
         pl_band_dots(p->c, &p->line, l, r, y + 3.6f, p->foot, s->row_dot, 255, 3.0f, 0.75f);
     }
     if (q->there && open) {
-        draw_wide_sign(p, i, l, r);
+        draw_wide_sign(p, i);
     } else if (q->there) {
         draw_small_sign(p, i, l, r);
     }
@@ -268,7 +292,7 @@ static void draw_lane(const Page *p, int i)
         x = stand_x(p, mon, l, r, open, &crop);
     }
     {
-        const int v[8] = { open, off, says, by_menu, lit, open ? p->m->type1 : 0, open ? p->m->type2 : 0, open && p->m->held_icon != NULL };
+        const int v[5] = { open, off, says, by_menu, lit };
 
         if (lane_part(p, &part, "helix lane", i, fx_key(pl_place_key(q, p->menu > 0), v, sizeof v), l - 1.0f, r, PL_TOP, p->foot)) {
             draw_ground(p, l, r, !q->there ? NULL : out ? &k_out : pl_mon_type(mon), open && !crop);
@@ -293,6 +317,9 @@ static void draw_lane(const Page *p, int i)
         }
     }
     if (open && q->there) {
+        if (!says) {
+            draw_wide_marks(p, i);
+        }
         clip_lane(p, l, r);
         pl_mon(p->c, mon, x, feet, room, p->m->cur_age);
         fx_clip_open(p->c);
@@ -453,7 +480,7 @@ static void draw_prompt(const Page *p, float x)
     pl_text(p->c, x, 11.625f, m->prompt, p->s->ink, pl_row_shadow(p->s, 0), pl_text_fit(p->c, m->prompt, room, 4));
 }
 
-void he_party(EidosUiCtx *c, UiPartyPage *m)
+static void draw_page(EidosUiCtx *c, UiPartyPage *m)
 {
     const Page p = page_at(c, m);
     const int says = m->said.text != NULL;
@@ -484,4 +511,10 @@ void he_party(EidosUiCtx *c, UiPartyPage *m)
     x = pl_page_head(c, &m->in, UI_ENTRY_POKEMON, m->top.title);
     draw_prompt(&p, fmaxf(x + 16.0f, 121.5f + (float)m->in.safe_l));
     pl_hints_button(c, &m->in, &m->hints, &m->leave);
+}
+
+void he_party(EidosUiCtx *c, UiPartyPage *m)
+{
+    draw_page(c, m);
+    pl_party_ahead(c, m, draw_page);
 }

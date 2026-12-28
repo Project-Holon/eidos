@@ -18,4 +18,6 @@ const UiThemePages ui_pages_horos = {
     .options = options,
     .party = ho_party,
     .summary = ho_summary,
+    .bag = ho_bag,
+    .shop = ho_shop,
 };

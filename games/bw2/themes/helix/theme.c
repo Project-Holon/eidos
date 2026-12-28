@@ -18,4 +18,6 @@ const UiThemePages ui_pages_helix = {
     .options = options,
     .party = he_party,
     .summary = he_summary,
+    .bag = he_bag,
+    .shop = he_shop,
 };

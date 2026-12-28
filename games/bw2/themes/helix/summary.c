@@ -504,6 +504,9 @@ void he_summary(EidosUiCtx *c, UiSummaryPage *m)
         fx_part_end(c, &part);
     }
     spots(&p);
+    if (m->page == UI_SUM_FORGET) {
+        pl_say(c, p.s, &p.line, (float)m->in.safe_l, p.x, m->prompt, p.foot);
+    }
     pl_seam(c, p.s, &p.line, p.end, PL_TOP, p.foot, 0);
     pl_seam(c, p.s, &p.line, p.x, PL_TOP, p.foot, 1);
     pl_top_bar(c, p.s, &m->in);
