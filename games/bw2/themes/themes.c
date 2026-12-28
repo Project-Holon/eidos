@@ -27,6 +27,7 @@ const UiThemeOps ui_theme_achroma = {
     .fine = 1,
     .pages = &ui_pages_achroma,
     .looks = k_versions,
+    .speed_badge = ac_speed_badge,
 };
 
 const UiThemeOps ui_theme_horos = {
@@ -35,6 +36,7 @@ const UiThemeOps ui_theme_horos = {
     .fine = 1,
     .pages = &ui_pages_horos,
     .looks = k_versions,
+    .speed_badge = ho_speed_badge,
 };
 
 const UiThemeOps ui_theme_helix = {
@@ -43,6 +45,7 @@ const UiThemeOps ui_theme_helix = {
     .fine = 1,
     .pages = &ui_pages_helix,
     .looks = k_versions,
+    .speed_badge = he_speed_badge,
 };
 
 void eidos_ui_game_themes(void)
