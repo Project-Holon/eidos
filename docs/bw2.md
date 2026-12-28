@@ -105,6 +105,9 @@ Parts that give a fixed answer instead of doing the work:
 | `games/bw2/window_off.c` | mods, the battle's real map and the native renderer: off |
 | `games/bw2/ui/unbound.c` | the interface's parts that are not bound: the look of other players, added types and moves |
 
+Screens the wide window shows as the two DS screens, because the interface has no page for them yet: the Pokedex's
+habitat lists and diplomas, and a name entry that offers the game's three ready-made names.
+
 ## Shared files that look at the game
 
 | file | the check | why |
