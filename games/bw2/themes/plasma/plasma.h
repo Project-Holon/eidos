@@ -95,6 +95,8 @@ void pl_state_sized(EidosUiCtx *c, float x, float y, const UiPageMon *m, int lin
  * straight left side is inside of it, and what is still outside is cut off. */
 void pl_entry_icon(EidosUiCtx *c, int kind, const UiImage *own, float x, float y, int thirds, const FxPoint *in, int n);
 
+/* A star, its points r from its middle. */
+void pl_star(EidosUiCtx *c, float x, float y, float r, u32 rgb);
 /* A small triangle that points down (way 1) or up (-1), its middle at (x, y). */
 void pl_arrow(EidosUiCtx *c, float x, float y, float way, float r, u32 rgb);
 
@@ -336,6 +338,11 @@ void pl_field_note(EidosUiCtx *c, const PlTalkShape *shape, UiFieldNote *m);
 void pl_begin(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiBeginPage *m);
 void pl_first(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiFirstPage *m);
 
+/* The PC boxes (pc.c). */
+void pl_pc(EidosUiCtx *c, int leans, UiPcPage *m);
+/* The Trainer Card (card.c). */
+void pl_card(EidosUiCtx *c, int leans, UiCardPage *m);
+
 /* ---- a part's key ---- */
 
 u32 pl_mon_key(const UiPageMon *m, int more);
@@ -350,5 +357,7 @@ u32 pl_row_key(const char *label, float x, float y, float h, float right, int ch
 int pl_foot_h(const UiPageIn *in);
 void pl_field_bar(EidosUiCtx *c, UiFieldBar *m);
 void pl_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent);
+/* The same with a sentence at the right end that must be read: the last keys give way to it. */
+void pl_hints_words(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent);
 
 #endif

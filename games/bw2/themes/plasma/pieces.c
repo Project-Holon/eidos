@@ -333,6 +333,18 @@ void pl_upper(char *out, size_t size, const char *utf8)
 
 /* ---- marks ---- */
 
+void pl_star(EidosUiCtx *c, float x, float y, float r, u32 rgb)
+{
+    int i;
+
+    for (i = 0; i < 5; i++) {
+        const float a = -1.5708f + (float)i * 1.2566f;
+
+        pl_fill(c, (const FxPoint[4]){ { x + cosf(a) * r, y + sinf(a) * r }, { x + cosf(a + 0.6283f) * r * 0.41f, y + sinf(a + 0.6283f) * r * 0.41f }, { x, y },
+                                       { x + cosf(a - 0.6283f) * r * 0.41f, y + sinf(a - 0.6283f) * r * 0.41f } }, 4, rgb, 255);
+    }
+}
+
 void pl_picture(EidosUiCtx *c, const char *name, float x, float y)
 {
     fx_image(c, x, y, bw2_picture(name), 3, 255, 0, 0);

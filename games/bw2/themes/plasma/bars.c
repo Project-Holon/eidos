@@ -629,3 +629,24 @@ void pl_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent)
         fx_part_end(c, &part);
     }
 }
+
+void pl_hints_words(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent)
+{
+    const float room = (float)(in->w - in->safe_l - in->safe_r) - 40.0f - fx_text_w(c, h->right, UI_FONT_LARGE, 3);
+    const int all = h->n;
+    float sum = 0.0f;
+    int i, n = 0;
+
+    for (i = 0; i < h->n && i < UI_PAGE_HINTS && h->right[0] != '\0'; i++) {
+        sum += hint_w(c, &h->hint[i], in->device) + 7.0f;
+        n += sum <= room;
+    }
+    if (h->right[0] != '\0') {
+        h->n = n;
+    }
+    pl_hints(c, in, h, accent);
+    for (i = h->n; i < all && i < UI_PAGE_HINTS; i++) {
+        h->hint[i].spot = k_nowhere;
+    }
+    h->n = all;
+}

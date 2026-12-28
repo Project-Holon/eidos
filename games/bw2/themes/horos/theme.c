@@ -33,6 +33,16 @@ static void first(EidosUiCtx *c, UiFirstPage *m)
     pl_first(c, &ho_talk_shape, 0, m);
 }
 
+static void pc(EidosUiCtx *c, UiPcPage *m)
+{
+    pl_pc(c, 0, m);
+}
+
+static void card(EidosUiCtx *c, UiCardPage *m)
+{
+    pl_card(c, 0, m);
+}
+
 static void settings(EidosUiCtx *c, UiSettingsPage *m)
 {
     pl_settings(c, 0, m);
@@ -61,5 +71,7 @@ const UiThemePages ui_pages_horos = {
     .field_note = field_note,
     .begin = begin,
     .first = first,
+    .pc = pc,
+    .card = card,
     .shop = ho_shop,
 };
