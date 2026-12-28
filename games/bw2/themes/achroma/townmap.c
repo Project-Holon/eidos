@@ -110,6 +110,21 @@ static void corners(EidosUiCtx *c, float x, float y)
     }
 }
 
+static u32 map_key(const UiTownMapPage *m, int x, int y, int dots)
+{
+    const int at[5] = { x, y, m->zoom, dots, m->in.look };
+    u32 key = fx_key(fx_key(0, at, sizeof at), &m->picture, sizeof m->picture);
+    int i;
+
+    for (i = 0; i < m->n_mark; i++) {
+        const UiTownMapMark *k = &m->mark[i];
+        const int of[4] = { k->x, k->y, k->ox, k->oy };
+
+        key = fx_key(fx_key(key, &k->im, sizeof k->im), of, sizeof of);
+    }
+    return key;
+}
+
 static void draw_map(const Page *p, int dots)
 {
     EidosUiCtx *c = p->c;
@@ -118,19 +133,25 @@ static void draw_map(const Page *p, int dots)
     const int wide = m->picture != NULL ? m->picture->w : UI_TOWNMAP_W;
     float ox, oy;
     int x, y, at_x, at_y;
+    FxPart f;
 
     slide(p, &ox, &oy);
     x = (int)floorf(ox + 0.5f);
     y = (int)floorf(oy + 0.5f);
-    ac_grid(c, &m->in);         /* past the map's end: the ground it lies on */
-    ac_box(c, x - 2, y - 2, (int)((float)wide * p->k) + 4, (int)((float)UI_TOWNMAP_H * p->k) + 4, AC_WHITE);
-    ac_box(c, x - 1, y - 1, (int)((float)wide * p->k) + 2, (int)((float)UI_TOWNMAP_H * p->k) + 2, AC_BLACK);
     /* the view's corner that brings the map's own to (x, y) */
     ui_townmap_at(m, 0, 0, dots, 0, 0, &at_x, &at_y);
     m->map.x = x - (at_x - m->zoom * dots / 512);
     m->map.y = y - (at_y - m->zoom * dots / 512);
     m->map.dots = dots;
-    ui_townmap_draw(c, m, m->map.x, m->map.y, dots, box);
+    if (fx_part_begin(c, &f, "map", map_key(m, x, y, dots), 0, 0, box.w, m->in.h)) {
+        if (x > 0 || y > box.y || y + (int)((float)UI_TOWNMAP_H * p->k) < box.y + box.h || x + (int)((float)wide * p->k) < box.w) {
+            ac_grid(c, &m->in);         /* past the map's end: the ground it lies on */
+            ac_box(c, x - 2, y - 2, (int)((float)wide * p->k) + 4, (int)((float)UI_TOWNMAP_H * p->k) + 4, AC_WHITE);
+            ac_box(c, x - 1, y - 1, (int)((float)wide * p->k) + 2, (int)((float)UI_TOWNMAP_H * p->k) + 2, AC_BLACK);
+        }
+        ui_townmap_draw(c, m, m->map.x, m->map.y, dots, box);
+        fx_part_end(c, &f);
+    }
     if (m->cursor_on) {
         corners(c, (float)(m->map.x + m->cursor_x * dots), (float)(m->map.y + m->cursor_y * dots));
     } else if (m->there) {
@@ -153,7 +174,7 @@ static void draw_map(const Page *p, int dots)
 }
 
 /* What the map says about the place. */
-static void draw_place(const Page *p, float foot)
+static void draw_words(const Page *p, float foot)
 {
     EidosUiCtx *c = p->c;
     const UiTownMapPage *m = p->m;
@@ -197,6 +218,27 @@ static void draw_place(const Page *p, float foot)
     }
 }
 
+/* The paper with its words, drawn again only for another place. */
+static void draw_place(const Page *p, float foot)
+{
+    const UiTownMapPage *m = p->m;
+    u32 key = fx_key(fx_key(fx_key(0, &m->in.look, sizeof m->in.look), &m->there, sizeof m->there), &foot, sizeof foot);
+    FxPart f;
+    int i;
+
+    for (i = 0; m->there && i < m->n_line; i++) {
+        key = fx_key_text(key, m->line[i]);
+    }
+    for (i = 0; m->there && i < m->n_fact; i++) {
+        key = fx_key_text(key, m->fact[i]);
+    }
+    if (fx_part_begin(p->c, &f, "map paper", fx_key_text(key, m->there ? m->name : ""), 0, 0, m->in.w, m->in.h)) {
+        ac_sheet(p->c, &p->s, &ac_paper);
+        draw_words(p, foot);
+        fx_part_end(p->c, &f);
+    }
+}
+
 void ac_townmap(EidosUiCtx *c, UiTownMapPage *m)
 {
     Page p = { c, m, ac_page_sheet(&m->in, PAPER_X, MAP_GOLD), (float)AC_BAR_H(m->in.large_bars), (float)(m->in.h - AC_FOOT_H(m->in.large_bars)),
@@ -213,7 +255,6 @@ void ac_townmap(EidosUiCtx *c, UiTownMapPage *m)
     p.mid_y = (float)(m->in.h + 20) / 2.0f;
     p.mid_x = ac_edge(&p.s, p.mid_y) * 0.52f;
     draw_map(&p, dots);
-    ac_sheet(c, &p.s, &ac_paper);
     draw_place(&p, fly ? buttons - 20.0f : p.foot - 4.0f);
 
     memset(&m->fly.spot, 0, sizeof m->fly.spot);
