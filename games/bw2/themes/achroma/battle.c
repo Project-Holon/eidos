@@ -534,8 +534,9 @@ static void row_spot(const Page *p, UiSpot *s, float mid, float h)
     s->lean_r = 0.0f;
 }
 
-/* The strip under the sheet's tab: the list's name, and where in it this page is. */
-static void head_strip(const Page *p, float y, const char *title, const char *right)
+/* The strip under the sheet's tab: the list's name, and where in it this page is.  room: how far the name may go,
+   0: no arrow stands there; with one the name begins nearer to the edge and a wide nickname takes the small letters. */
+static void head_strip(const Page *p, float y, const char *title, const char *right, float room)
 {
     const float a = y + 5.0f, b = y + 22.0f, end = 640.0f + p->dx, l = ac_edge(&p->sheet, a) + 6.0f, k = ac_edge(&p->sheet, b) + 6.0f;
     const FxPoint face[4] = { { l, a }, { end, a }, { end, b }, { k, b } };
@@ -543,7 +544,11 @@ static void head_strip(const Page *p, float y, const char *title, const char *ri
 
     ac_shape(p->c, face, 4, p->light ? 0xC8C8C0u : 0x383838u, p->light ? 0xB8B8B0u : 0x282828u, 255, 1);
     ac_shape(p->c, line, 4, AC_BLACK, AC_BLACK, 255, 0);
-    ac_text(p->c, ac_floor(p->c, k + 13.0f), y + 7.0f, title, p->rgb, p->light, UI_FONT_LARGE, 3);
+    if (room > 0.0f && fx_text_w(p->c, title, UI_FONT_LARGE, 3) > room - k - 7.0f) {
+        ac_text(p->c, ac_floor(p->c, k + 7.0f), y + 10.0f, title, p->rgb, p->light, UI_FONT_SMALL, 3);
+    } else {
+        ac_text(p->c, ac_floor(p->c, k + (room > 0.0f ? 7.0f : 13.0f)), y + 7.0f, title, p->rgb, p->light, UI_FONT_LARGE, 3);
+    }
     if (right[0] != '\0') {
         ac_text(p->c, LETTERS_RIGHT + 1.0f + p->dx - fx_text_w(p->c, right, UI_FONT_LARGE, 3), y + 7.0f, right, AC_WHITE, p->light, UI_FONT_LARGE, 3);
     }
@@ -706,7 +711,7 @@ static void strip_of(const Page *p, float y)
         const u32 rgb = p->light ? AC_INK : AC_WHITE;
 
         snprintf(t, sizeof t, "%d/%d", m->page + 1, m->pages);
-        head_strip(p, y, m->title, "");
+        head_strip(p, y, m->title, "", 0.0f);
         ac_text(p->c, end - 14.0f - w, y + 7.0f, t, AC_WHITE, p->light, UI_FONT_LARGE, 3);
         btl_tri(p->c, end - 4.0f, y + 14.0f, 3, 4.0f, rgb);
         btl_tri(p->c, end - 24.0f - w, y + 14.0f, 2, 4.0f, rgb);
@@ -719,11 +724,11 @@ static void strip_of(const Page *p, float y)
         const float end = LETTERS_RIGHT + p->dx;
         const u32 rgb = p->light ? AC_INK : AC_WHITE;
 
-        head_strip(p, y, m->title, "");
-        btl_tri(p->c, end - 34.0f, y + 14.0f, 2, m->turn_cur == 0 ? 6.0f : 4.0f, m->turn_cur == 0 ? p->rgb : rgb);
+        head_strip(p, y, m->title, "", end - 27.0f);
+        btl_tri(p->c, end - 22.0f, y + 14.0f, 2, m->turn_cur == 0 ? 6.0f : 4.0f, m->turn_cur == 0 ? p->rgb : rgb);
         btl_tri(p->c, end - 6.0f, y + 14.0f, 3, m->turn_cur == 1 ? 6.0f : 4.0f, m->turn_cur == 1 ? p->rgb : rgb);
-        m->prev.r = (EidosUiRect){ (int)end - 48, p->low + (int)y, 28, 26 };
-        m->next.r = (EidosUiRect){ (int)end - 20, p->low + (int)y, p->m->in.w - (int)end + 20, 26 };
+        m->prev.r = (EidosUiRect){ (int)end - 38, p->low + (int)y, 24, 26 };
+        m->next.r = (EidosUiRect){ (int)end - 14, p->low + (int)y, p->m->in.w - (int)end + 14, 26 };
         return;
     }
     if (m->state == UI_BTL_PARTY) {
@@ -732,7 +737,7 @@ static void strip_of(const Page *p, float y)
         }
         snprintf(t, sizeof t, "%d/6", n);
     }
-    head_strip(p, y, m->state == UI_BTL_ITEM ? m->info.name : m->title, t);
+    head_strip(p, y, m->state == UI_BTL_ITEM ? m->info.name : m->title, t, 0.0f);
 }
 
 static void party_cards(const Page *p, float slid)
