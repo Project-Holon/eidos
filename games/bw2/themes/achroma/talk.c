@@ -83,7 +83,7 @@ void ac_field_talk(EidosUiCtx *c, UiFieldTalk *m)
     for (i = 0; i < m->n - 1; i++) {
         draw_said(c, &m->in, &m->said[i], top[i]);
     }
-    ac_answers(c, &m->in, &m->ask, y);
+    ac_answers(c, &m->in, &m->ask, y, m->money != NULL ? AC_SHOP(m->in.look) : AC_ACCENT(m->in.look));
     if (m->n > 0) {
         draw_said(c, &m->in, &m->said[m->n - 1], y);
     }

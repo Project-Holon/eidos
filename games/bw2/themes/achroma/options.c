@@ -114,13 +114,6 @@ static void draw_values(EidosUiCtx *c, UiOptionRow *r, const Rows *q, float x, f
     }
 }
 
-static void lean_bar(EidosUiCtx *c, float x, float y, float w, float h, u32 rgb)
-{
-    const FxPoint p[4] = { { x + h * AC_LEAN, y }, { x + w + h * AC_LEAN, y }, { x + w, y + h }, { x, y + h } };
-
-    ac_shape(c, p, 4, rgb, rgb, 255, 0);
-}
-
 /* One value between two arrows; a number of 100 has its bar beside it. */
 static void draw_stepper(EidosUiCtx *c, UiOptionRow *r, const Rows *q, float x, float my, int chosen, int light)
 {
@@ -137,9 +130,9 @@ static void draw_stepper(EidosUiCtx *c, UiOptionRow *r, const Rows *q, float x, 
     ac_shape(c, more, 3, v, v, 255, 0);
     ac_text(c, x + 9.0f + w / 2.0f - name_w(c, s, q->thirds) / 2.0f, my - (q->thirds == 4 ? 8.0f : 5.0f), s, ON, light, UI_FONT_LARGE, q->thirds);
     if (bar) {
-        lean_bar(c, x + 74.0f, my - 3.0f, 84.0f, 10.0f, AC_BLACK);
-        lean_bar(c, x + 76.0f, my - 2.0f, 80.0f, 8.0f, 0x505050u);
-        lean_bar(c, x + 76.0f, my - 2.0f, 80.0f * (float)share / 100.0f, 8.0f, ON);
+        ac_slab(c, x + 74.0f, my - 3.0f, 84.0f, 10.0f, AC_BLACK);
+        ac_slab(c, x + 76.0f, my - 2.0f, 80.0f, 8.0f, 0x505050u);
+        ac_slab(c, x + 76.0f, my - 2.0f, 80.0f * (float)share / 100.0f, 8.0f, ON);
     }
     box_spot(&r->less, x - 8.0f, my - q->h / 2.0f, 22.0f, q->h);
     box_spot(&r->more, x + w + 4.0f, my - q->h / 2.0f, 22.0f, q->h);
@@ -216,11 +209,11 @@ void ac_options(EidosUiCtx *c, UiOptionsPage *m)
     for (i = 0; i < m->n_tab; i++) {
         key = fx_key_text(key, m->tab_label[i]);
     }
-    ac_tab_spots(&s, &m->in, m->n_tab, m->tab_label, m->tab_spot);
+    ac_tab_spots(&s, &m->in, 0.0f, m->n_tab, m->tab_label, m->tab_spot);
     if (fx_part_begin(c, &p, "options", key, 0, 0, m->in.w, m->in.h)) {
         draw_ground(c, &m->in);
         ac_black_side(c, BLACK_X, m->in.h, light);
-        ac_tabs(c, &s, &ac_paper, &m->in, m->n_tab, m->tab_label, m->tab);
+        ac_tabs(c, &s, &ac_paper, &m->in, 0.0f, m->n_tab, m->tab_label, m->tab);
         fx_part_end(c, &p);
     }
     ac_text(c, (float)(m->in.safe_l + 18), 40.0f, m->help_title, AC_WHITE, light, UI_FONT_LARGE, 4);
@@ -235,7 +228,7 @@ void ac_options(EidosUiCtx *c, UiOptionsPage *m)
         const float top = ac_say_top(&m->in, 2);
 
         ui_fill(c, 0, 0, m->in.w, m->in.h, UI_RAW(0x000000u), 110);
-        ac_answers(c, &m->in, &m->ask, top);
+        ac_answers(c, &m->in, &m->ask, top, AC_ACCENT(m->in.look));
         ac_say_strip(c, &m->in, top);
         ac_text_wrapped(c, (float)(m->in.safe_l + 16), top + 9.0f, (float)(m->in.w - m->in.safe_l - m->in.safe_r - 40), AC_SAY_LINE, 2, m->question,
                         AC_WHITE, light, 4);

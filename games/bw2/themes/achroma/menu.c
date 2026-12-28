@@ -72,7 +72,7 @@ static void hp_mark(EidosUiCtx *c, int x, int y)
 }
 
 /* What stands on the card, w dots wide and 44 high, the first 8 for the icon's head. */
-static void mon_face(EidosUiCtx *c, const UiPageMon *m, int w, int light)
+static void mon_face(EidosUiCtx *c, const UiPageMon *m, int w, int light, int second)
 {
     const u32 ink = light ? AC_INK : AC_WHITE;
     const s32 shadow = light ? 0xB8B8B0 : (s32)AC_BLACK;
@@ -80,11 +80,12 @@ static void mon_face(EidosUiCtx *c, const UiPageMon *m, int w, int light)
     /* the cell of the state's seal: poisoned, paralysed, burned, asleep, frozen, fainted */
     static const u8 cell[6] = { 4, 1, 5, 3, 2, 6 };
     const int seal = m->maxhp > 0 && m->hp == 0 ? cell[5] : m->status >= 0 && m->status < 6 ? cell[m->status] : 0;
+    const UiImage *icon = second && m->icon2 != NULL ? m->icon2 : m->icon;
     char t[16];
     int i;
 
-    if (m->icon != NULL) {
-        fx_image(c, 1.0f, 2.0f, m->icon, 3, 255, 0, 0);
+    if (icon != NULL) {
+        fx_image(c, 1.0f, 2.0f, icon, 3, 255, 0, 0);
     }
     if (m->held != 0) {
         ui_held_mark_game(c, 1, 2, m->held);
@@ -119,25 +120,26 @@ static void mon_face(EidosUiCtx *c, const UiPageMon *m, int w, int light)
     fx_text(c, (float)(w - 2 - ui_text_w(t, UI_FONT_MEDIUM)), 30.0f, t, ink, shadow, UI_FONT_MEDIUM, 3);
 }
 
-void ac_mon_card(EidosUiCtx *c, const UiPageMon *m, float x0, float x1, float y, float h, int upright0, int light)
+void ac_mon_card(EidosUiCtx *c, const UiPageMon *m, const AcMonCard *q)
 {
-    const float l = x0 + (upright0 ? 0.0f : h * AC_LEAN / 2.0f) + 5.0f, r = x1 - h * AC_LEAN / 2.0f - 3.0f;
-    const float at_x = ac_floor(c, l), at_y = ac_floor(c, y + h / 2.0f - 26.0f);
-    const int fainted = m != NULL && !m->egg && m->hp == 0;
+    const float dot = fx_dot(c, q->thirds), over = q->h * AC_LEAN / 2.0f;
+    const float l = q->x0 + (q->upright0 ? 0.0f : over) + 5.0f, r = q->x1 - over - 3.0f;
+    const float at_x = ac_floor(c, l), at_y = ac_floor(c, q->y + q->h / 2.0f - 26.0f * dot);
+    const int w = (int)((r - l) / dot);
     AcCard k = { 0 };
     FxSheet s;
 
-    k.x0 = x0;
-    k.x1 = x1;
-    k.y = y;
-    k.h = h;
-    k.paint = m == NULL ? AC_EMPTY : fainted ? AC_FAINTED : m->hover ? AC_CHOSEN : AC_REST;
-    k.upright0 = upright0;
-    k.light = light;
-    ac_card(c, &k, &ac_paper_menu[light ? AC_LOOK_WHITE2 : AC_LOOK_BLACK2]);
-    if (m != NULL && fx_sheet_begin(c, &s, (int)(r - l) + 4, 46)) {
-        mon_face(c, m, (int)(r - l), light && !fainted && !m->hover);
-        fx_sheet_end(c, &s, at_x, at_y, 3, 255);
+    k.x0 = q->x0;
+    k.x1 = q->x1;
+    k.y = q->y;
+    k.h = q->h;
+    k.paint = m == NULL ? AC_EMPTY : q->paint;
+    k.upright0 = q->upright0;
+    k.light = q->light;
+    ac_card(c, &k, &ac_paper_menu[q->light ? AC_LOOK_WHITE2 : AC_LOOK_BLACK2]);
+    if (m != NULL && fx_sheet_begin(c, &s, w + 4, 46)) {
+        mon_face(c, m, w, q->light && (q->paint == AC_REST || q->paint == AC_PARTY), q->second);
+        fx_sheet_end(c, &s, at_x, at_y, q->thirds, 255);
     }
 }
 
@@ -276,8 +278,12 @@ void ac_field_menu(EidosUiCtx *c, UiFieldMenu *m)
         const float e = cut + (foot - y - (float)ROW_H / 2.0f) * AC_LEAN, half = (e - dx - 10.0f) / 2.0f;
         UiPageMon *mon = i < m->n_mon ? &m->mon[i] : NULL;
         const float x0 = i % 2 != 0 ? dx + half + 8.0f : dx + 5.0f, x1 = i % 2 != 0 ? e - 5.0f : dx + half + 4.0f;
+        AcMonCard q = { x0, x1, y, (float)ROW_H, i % 2 == 0, light, AC_REST, 3, 0 };
 
-        ac_mon_card(c, mon, x0, x1, y, (float)ROW_H, i % 2 == 0, light);
+        if (mon != NULL) {
+            q.paint = !mon->egg && mon->hp == 0 ? AC_FAINTED : mon->hover ? AC_CHOSEN : AC_REST;
+        }
+        ac_mon_card(c, mon, &q);
         if (mon != NULL) {
             mon->spot.r.x = (int)(x0 + (float)ROW_H / 2.0f * AC_LEAN);
             mon->spot.r.y = (int)y - RISE;

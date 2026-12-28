@@ -384,13 +384,15 @@ void ac_black_side(EidosUiCtx *c, float x, int foot, int light)
 typedef struct TabRow {
     float edge0;                /* the sheet's edge on the row under the tabs */
     float at[TABS + 1];         /* where each begins, from the edge */
+    float gap;                  /* between two of them */
+    float middle;               /* a name's middle from its face's */
     int n;
 } TabRow;
 
 /* How far a place is inside tab i: its left side leans, its right one falls back. */
 static float in_tab(const TabRow *t, int i, float l, float x, float under)
 {
-    return fminf(fminf(l - t->at[i] * AC_ACROSS, under + (float)AC_TAB_RISE), (t->edge0 + t->at[i + 1] - 2.0f - x + under) * 0.7071f);
+    return fminf(fminf(l - t->at[i] * AC_ACROSS, under + (float)AC_TAB_RISE), (t->edge0 + t->at[i + 1] - t->gap - x + under) * 0.7071f);
 }
 
 static void tab_pixel(EidosUiCtx *c, const SheetRow *r, const TabRow *t, int x, int cur, int open)
@@ -449,7 +451,7 @@ static int tab_names_y(int n, const char *const *name)
     return (int)floorf(11.0f - (float)(top + end) / 2.0f);
 }
 
-static void tab_places(const AcSheet *s, const UiPageIn *in, int n, const char *const *name, TabRow *t)
+static void tab_places(const AcSheet *s, const UiPageIn *in, float first, int n, const char *const *name, TabRow *t)
 {
     float sum = 0.0f;
     int i;
@@ -457,6 +459,22 @@ static void tab_places(const AcSheet *s, const UiPageIn *in, int n, const char *
     memset(t, 0, sizeof *t);
     t->n = n > TABS ? TABS : n;
     t->edge0 = ac_edge(s, s->y);
+    if (first > 0.0f) {
+        /* a width for all, wider only for a longer word */
+        float wide = 92.0f;
+
+        for (i = 0; i < t->n; i++) {
+            wide = fmaxf(wide, (float)ui_text_w(name[i], UI_FONT_LARGE) + 34.0f);
+        }
+        for (i = 0; i <= t->n; i++) {
+            t->at[i] = first + (float)i * wide;
+        }
+        t->gap = 8.0f;
+        t->middle = -3.2f;
+        return;
+    }
+    t->gap = 2.0f;
+    t->middle = -5.6f;
     for (i = 0; i < t->n; i++) {
         sum += (float)ui_text_w(name[i], UI_FONT_LARGE);
     }
@@ -466,12 +484,12 @@ static void tab_places(const AcSheet *s, const UiPageIn *in, int n, const char *
     }
 }
 
-void ac_tab_spots(const AcSheet *s, const UiPageIn *in, int n, const char *const *name, UiSpot *spot)
+void ac_tab_spots(const AcSheet *s, const UiPageIn *in, float first, int n, const char *const *name, UiSpot *spot)
 {
     TabRow t;
     int i;
 
-    tab_places(s, in, n, name, &t);
+    tab_places(s, in, first, n, name, &t);
     for (i = 0; i < t.n; i++) {
         spot[i].r.x = (int)(t.edge0 + t.at[i] + (float)AC_TAB_RISE * AC_LEAN);
         spot[i].r.y = (int)s->y - AC_TAB_RISE;
@@ -483,7 +501,7 @@ void ac_tab_spots(const AcSheet *s, const UiPageIn *in, int n, const char *const
     }
 }
 
-void ac_tabs(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const UiPageIn *in, int n, const char *const *name, int cur)
+void ac_tabs(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const UiPageIn *in, float first, int n, const char *const *name, int cur)
 {
     const int sub = fx_sub(c), top = (int)s->y - AC_TAB_RISE;
     AcSheet body = *s;
@@ -495,7 +513,7 @@ void ac_tabs(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const UiPage
     if (!fx_bounds_px(c, &left, &up, &w, &h)) {
         return;
     }
-    tab_places(s, in, n, name, &t);
+    tab_places(s, in, first, n, name, &t);
     memset(&r, 0, sizeof r);
     r.s = s;
     r.p = paper;
@@ -523,7 +541,7 @@ void ac_tabs(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const UiPage
     ac_sheet(c, &body, paper);
     ui_pop(c, 0, 0, &saved);
     for (i = 0; i < t.n; i++) {
-        const float mid = t.edge0 + (t.at[i] + t.at[i + 1] + 10.0f * AC_LEAN) / 2.0f - 5.6f - (i != cur ? 1.8f : 0.0f);
+        const float mid = t.edge0 + (t.at[i] + t.at[i + 1] + 10.0f * AC_LEAN) / 2.0f + t.middle - (i != cur ? 1.8f : 0.0f);
         const float a = mid - (float)ui_text_w(name[i], UI_FONT_LARGE) / 2.0f;
 
         if (i == cur) {

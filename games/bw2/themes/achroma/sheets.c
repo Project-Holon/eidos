@@ -78,44 +78,8 @@ void ac_say_strip(EidosUiCtx *c, const UiPageIn *in, float top)
 #define ANSWER_STEP 22
 #define ANSWER_CAP 6.0f
 
-static void lean_box(EidosUiCtx *c, float x0, float x1, float y, float h, float from, float to, u32 top, u32 low, int alpha, int carbon)
+void ac_answers(EidosUiCtx *c, const UiPageIn *in, UiAnswers *a, float foot, u32 rgb)
 {
-    const FxPoint p[4] = {
-        { x0 - from * AC_LEAN, y + from }, { x1 - from * AC_LEAN, y + from }, { x1 - (h - to) * AC_LEAN, y + h - to }, { x0 - (h - to) * AC_LEAN, y + h - to },
-    };
-
-    ac_shape(c, p, 4, top, low, alpha, carbon);
-}
-
-/* A row's black: a tooth in the sheet's edge at rest, all through the paper when it is chosen (`run` of 1).
- * Returns the column it ends at on the row's middle. */
-static float answer_black(EidosUiCtx *c, float x0, float far, float y, float h, float run, u32 rgb, float flash)
-{
-    const float x = x0 - 7.0f * run, e = x0 + 12.0f + (far - x0 - 12.0f) * run;
-    const u32 rim = ac_mix(0x808080u, AC_WHITE, run);
-
-    if (run > 0.0f) {
-        const FxPoint p[4] = {
-            { x + 3.0f - 3.0f * AC_LEAN, y + 3.0f },
-            { e + 3.0f - 3.0f * AC_LEAN, y + 3.0f },
-            { e + 3.0f - (h + 3.0f) * AC_LEAN, y + h + 3.0f },
-            { x + 3.0f - (h + 3.0f) * AC_LEAN, y + h + 3.0f },
-        };
-
-        ac_shape(c, p, 4, 0x101018u, 0x101018u, 89, 0);
-    }
-    lean_box(c, x, e, y, h, 0.0f, 0.0f, AC_BLACK, AC_BLACK, 255, 0);
-    lean_box(c, x + 1.5f, e - 1.5f, y, h, 1.0f, 1.0f, rim, rim, 255, 0);
-    lean_box(c, x + 1.5f, e - 3.0f, y, h, 2.0f, 2.0f, AC_BLACK, AC_BLACK, 255, 0);
-    lean_box(c, x + 1.5f, e - 4.5f, y, h, 3.0f, 3.0f, ac_mix(0x303030u, rgb, flash), ac_mix(0x202020u, ac_mix(rgb, 0u, 0.3f), flash), 255,
-             flash < 0.5f);
-    lean_box(c, x + 1.5f, x0 + ANSWER_CAP, y, h, 1.0f, 1.0f, AC_CAP_TOP(rgb), AC_CAP_LOW(rgb), 255, 0);
-    return e - h / 2.0f * AC_LEAN;
-}
-
-void ac_answers(EidosUiCtx *c, const UiPageIn *in, UiAnswers *a, float foot)
-{
-    const u32 rgb = AC_ACCENT(in->look);
     const int more = a->total > a->n, icons = a->n > 0 && a->icon[0] != NULL;
     const float left = icons ? 45.0f : 21.0f;
     const float over = (float)(more ? 23 : 13);
@@ -148,9 +112,10 @@ void ac_answers(EidosUiCtx *c, const UiPageIn *in, UiAnswers *a, float foot)
     for (i = 0; i < a->n; i++) {
         const int chosen = i == a->cur, thirds = step < 20.0f ? 3 : 4;
         const float my = s.y + (float)(more ? 30 : 20) + (float)i * step, h = step - (chosen ? -1.0f : 1.0f), y = my - h / 2.0f;
-        const float run = !chosen ? 0.0f : a->cur_age < 1u ? 0.55f : a->cur_age < 2u ? 0.85f : 1.0f;
+        const float run = chosen ? AC_RUN(a->cur_age) : 0.0f;
         const float x = ac_edge(&s, my) + left, ty = my - (thirds == 4 ? 10.0f : 7.0f);
-        const float end = answer_black(c, ac_edge(&s, y), (float)in->w + 50.0f, y, h, run, rgb, chosen && a->press_age < 4u ? 1.0f : 0.0f);
+        const AcRow row = { ac_edge(&s, y), y, h, 12.0f, ANSWER_CAP, (float)(in->w + 50), run, chosen && a->press_age < 4u ? 1.0f : 0.0f, rgb };
+        const float end = ac_row(c, &row);
 
         if (a->icon[i] != NULL) {
             fx_image(c, x - 26.0f, my - 12.0f, a->icon[i], 3, 255, 0, 0);

@@ -33,4 +33,7 @@ const UiThemePages ui_pages_achroma = {
     .field_list = ac_field_list,
     .save = ac_save,
     .options = ac_options,
+    .party = ac_party,
+    .summary = ac_summary,
+    .bag = ac_bag,
 };
