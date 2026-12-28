@@ -154,8 +154,7 @@ int eidos_game_lacks_mods(void)
 }
 
 /* The settings whose work is not in this program yet (docs/bw2.md): the sun's
- * shadows, the display's frame rate, the second renderer, and the real map behind a battle with
- * what belongs to it. */
+ * shadows, the display's frame rate and the second renderer. */
 int eidos_game_lacks_option(int id)
 {
     switch (id) {
@@ -163,9 +162,6 @@ int eidos_game_lacks_option(int id)
     case EIDOS_OPT_SHADOW_INTENSITY:
     case EIDOS_OPT_FRAME_RATE:
     case EIDOS_OPT_RENDERER:
-    case EIDOS_OPT_BATTLE_BACKDROP:
-    case EIDOS_OPT_BATTLE_PLATFORMS:
-    case EIDOS_OPT_WEATHER_HAZE:
         return 1;
     }
     return 0;

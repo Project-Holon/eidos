@@ -88,6 +88,19 @@ static int foot_clip(const FootPt *in, int n, float a, int above, FootPt *out)
     return k;
 }
 
+/* The cell of a foot's place in the grid that starts at lo.  Kept inside the grid: the 32-bit program works the place
+ * out with more digits than the box's corner keeps, and the outermost foot then lay a hair outside (the
+ * cell before the first, written before the array). */
+static size_t foot_cell(const FootPiece *p, const float lo[2], int gw, int gh)
+{
+    int x = (int)floorf((p->m[0] - p->nh[0] * FOOT_PROBE - lo[0]) / FOOT_CELL);
+    int z = (int)floorf((p->m[2] - p->nh[1] * FOOT_PROBE - lo[1]) / FOOT_CELL);
+
+    x = x < 0 ? 0 : x >= gw ? gw - 1 : x;
+    z = z < 0 ? 0 : z >= gh ? gh - 1 : z;
+    return (size_t)z * (size_t)gw + (size_t)x;
+}
+
 int bmap_back_cliff_feet(Ctx *c)
 {
     const size_t ntag = c->ntag;
@@ -228,18 +241,15 @@ int bmap_back_cliff_feet(Ctx *c)
         rc = -1;
         goto done;
     }
-#define FOOT_AT(p) ((int)floorf(((p)->m[2] - (p)->nh[1] * FOOT_PROBE - lo[1]) / FOOT_CELL) * gw \
-                    + (int)floorf(((p)->m[0] - (p)->nh[0] * FOOT_PROBE - lo[0]) / FOOT_CELL))
     for (i = 0; i < npc; i++) {
-        start[FOOT_AT(&pc[i]) + 2]++;
+        start[foot_cell(&pc[i], lo, gw, gh) + 2u]++;
     }
     for (i = 2; i < (size_t)gw * (size_t)gh + 2u; i++) {
         start[i] += start[i - 1u];
     }
     for (i = 0; i < npc; i++) {
-        idx[start[FOOT_AT(&pc[i]) + 1]++] = (unsigned)i;
+        idx[start[foot_cell(&pc[i], lo, gw, gh) + 1u]++] = (unsigned)i;
     }
-#undef FOOT_AT
     /*
      * The ground behind each foot: a solid face of the map's mesh that looks up (no sheet, no cut-out, no rock
      * picture with a foot of its own).  Under a row of teeth it counts at the foot's height (within FOOT_NEAR:

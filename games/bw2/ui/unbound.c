@@ -154,10 +154,3 @@ const u8 *bw_icon_palette_table(u32 *rows)
 }
 int bw_setup_home(char *out, size_t n) { (void)out; (void)n; return -1; }   /* the settings lie with the saves (window.c) */
 
-/* ---- a battle on the real map: this game has none yet, so nothing asks for its weather ---- */
-
-void ui_weather_layer(EidosUiCtx *c, int x, int y, int w, int h, unsigned frame60)
-{
-    (void)c, (void)x, (void)y, (void)w, (void)h, (void)frame60;
-    ui_not_bound("the weather over a battle on the real map");
-}

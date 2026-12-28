@@ -16,6 +16,8 @@
  *                                 zone's start position if it has none)
  *     warp ZONE X Y Z DIR         to a place in map units, 16 per tile
  *     exits                       prints the zone's exits
+ *     spots FILE [FIRST [LAST [SEASON [HOUR]]]]    every battle place built and
+ *                                 measured (world/sweep.c)
  *     party SPECIES[.FORM]:LEVEL,...    the party becomes these
  *     moves MEMBER M,M,M,M        a member's moves
  *     dex FIRST LAST              these species count as caught, every form (the Pokedex
@@ -70,6 +72,7 @@
 
 #include "addrs.h"
 #include "debug.h"
+#include "world/sweep.h"
 
 #define RETURN_AT 8      /* ScriptedBattleArgs.returnImmediately, ov012/event_battle.c */
 #define OV_EVENTS    12     /* event_battle.c, eventdata_system.c */
@@ -724,6 +727,8 @@ int bw2_debug_line(const char *line)
         g_waited = g_still = 0;
     } else if (strcmp(word, "warp") == 0) {
         warp(s);
+    } else if (strcmp(word, "spots") == 0) {
+        bw2_spots_sweep(s);
     } else if (strcmp(word, "exits") == 0) {
         exits();
     } else if (strcmp(word, "party") == 0) {

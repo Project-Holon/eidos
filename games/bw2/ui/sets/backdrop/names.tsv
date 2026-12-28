@@ -1,0 +1,4 @@
+# Names the map builder knows by address.
+GA_WEATHER_LIGHT_MEMBER	sZoneLightFileIds	the light member of each weather, a word an index
+__real_ov094_BTLV_MCSS_GetSlotPosition	__real_ov168_BTLV_MCSS_GetSlotPosition	the linker's name of the wrapped function
+__wrap_ov094_BTLV_MCSS_GetSlotPosition	__wrap_ov168_BTLV_MCSS_GetSlotPosition	the same
