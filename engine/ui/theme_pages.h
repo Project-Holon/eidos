@@ -511,6 +511,7 @@ typedef struct UiShopPage {
 #include "pages/card.h"
 #include "pages/title.h"
 #include "pages/dex.h"
+#include "pages/habitat.h"
 
 /* ---- the table ---- */
 
@@ -540,6 +541,7 @@ struct UiThemePages {
     void (*card)(EidosUiCtx *c, UiCardPage *m);
     void (*title_menu)(EidosUiCtx *c, UiTitlePage *m);
     void (*dex)(EidosUiCtx *c, UiDexPage *m);
+    void (*habitat)(EidosUiCtx *c, UiHabitatPage *m);   /* the second games' Habitat List */
 };
 typedef struct UiThemePages UiThemePages;
 
