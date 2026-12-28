@@ -538,6 +538,8 @@ typedef struct UiShopPage {
 #include "pages/diploma.h"
 #include "pages/mail.h"
 #include "pages/hall.h"
+#include "pages/cgear2.h"
+#include "pages/help.h"
 
 /* ---- the table ---- */
 
@@ -588,7 +590,6 @@ struct UiThemePages {
     void (*help)(EidosUiCtx *c, UiHelpPage *m);
     void (*wireless)(EidosUiCtx *c, UiWirelessPage *m);
     void (*online)(EidosUiCtx *c, UiOnlinePage *m);
-    void (*gear_help)(EidosUiCtx *c, UiGearHelpPage *m);
     void (*tag_log)(EidosUiCtx *c, UiTagLogPage *m);
     void (*diploma)(EidosUiCtx *c, UiDiplomaPage *m);
     void (*mail)(EidosUiCtx *c, UiMailPage *m);

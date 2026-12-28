@@ -100,7 +100,7 @@ static const UiImage *mark_alone(const UiImage *im)
 /* The theme's page.  Returns the hint that was tapped, or -1. */
 static int cghelp_page(EidosUiCtx *c, const EidosUiFrame *in, int page, const char *title, const char *body, const UiImage *mark)
 {
-    static UiGearHelpPage m;
+    static UiHelpPage m;
     static char clock[8], lines[600], text[600];
     static u32 seen, opened;
     char *s, *e;
@@ -115,16 +115,16 @@ static int cghelp_page(EidosUiCtx *c, const EidosUiFrame *in, int page, const ch
     m.in.closing = UI_NEVER;
     ui_page_top(&m.top, ui_tr("HELP"), "", clock, (int)sizeof clock);
     m.page = page;
-    m.pages = HELP_PAGES;
+    m.n_page = HELP_PAGES;
     m.title = title;
     snprintf(lines, sizeof lines, "%s", body);
     snprintf(text, sizeof text, "%s", body);
     for (s = text; *s != '\0'; s++) {
         *s = *s == '\n' ? ' ' : *s;
     }
-    m.text = text;
+    m.words = text;
     m.n_line = 0;
-    for (s = lines; s != NULL && *s != '\0' && m.n_line < UI_GEAR_HELP_LINES; s = e) {
+    for (s = lines; s != NULL && *s != '\0' && m.n_line < UI_HELP_LINES; s = e) {
         if ((e = strchr(s, '\n')) != NULL) {
             *e++ = '\0';
         }
@@ -138,7 +138,7 @@ static int cghelp_page(EidosUiCtx *c, const EidosUiFrame *in, int page, const ch
     ui_page_hint(&m.hints, "R", ui_tr("Next"));
     m.hints.hint[1].off = page == HELP_PAGES - 1;
     ui_page_hint(&m.hints, "B", ui_tr("Close"));
-    ui_theme_pages()->gear_help(c, &m);
+    ui_theme_pages()->help(c, &m);
     return ui_page_hints_tapped(&m.hints);
 }
 
@@ -175,7 +175,7 @@ static void cghelp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
         g_help_mark = 1;
     }
-    if (UI_THEME_PAGE(gear_help)) {
+    if (UI_THEME_PAGE(help)) {
         view->sharp = 1;
         cghelp_keys(ready, page, cghelp_page(c, in, show, title, body, g_help_mark ? &mark_im : NULL));
         return;

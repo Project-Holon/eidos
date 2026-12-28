@@ -155,7 +155,7 @@ int field_dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work)
  * a touch on its message: a click on the box is that touch.
  *
  * CGearPowerOnOffWork (ov035/c_gear_power_onoff_types.h): messageWindow
- * 0x18, menuWindow 0x1C (the note), taskMenu 0x44.
+ * 0x18, menuWindow 0x1C (the note), msgBank 0x38, taskMenu 0x44.
  */
 int field_power_want(void)
 {
@@ -222,7 +222,13 @@ int field_power_card(EidosUiCtx *c, const FieldNow *f)
         ui_letters(c, ui_bmpwin_bmp(note), x + 10, y - nh - 11, UI_LIGHT, 0x464850u, NULL, NULL);
     }
     if (menu != NULL) {
-        ui_taskmenu(c, menu, x + bw, y - 3, UI_CHOICE_SYSTEM);
+        /* (the game deletes the two words as soon as its menu is open: they come from its text again) */
+        char yes[24], no[24];
+        const char *const words[2] = { yes, no };
+
+        (void)ui_open_bank_text(rdp(w, 0x38), 5, yes, (int)sizeof yes, 0);
+        (void)ui_open_bank_text(rdp(w, 0x38), 6, no, (int)sizeof no, 0);
+        ui_taskmenu_labels(c, menu, x + bw, y - 3, UI_CHOICE_SYSTEM, words);
     } else {
         EidosUiRect r;
         u32 k = eidos_ui_keys_pressed();

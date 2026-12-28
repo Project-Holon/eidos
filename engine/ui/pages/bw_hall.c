@@ -116,8 +116,28 @@ static void h_light(EidosUiCtx *c, int cx, int cy, int foot)
     }
 }
 
+/* A place's x, moved so that nothing of the picture (twice its size) is cut by the page's side or the frame. */
+static int h_inside(const UiImage *f, int x, int from, int to)
+{
+    int l = (int)f->w, r = -1, i, k;
+
+    for (k = 0; k < (int)f->h; k++) {
+        for (i = 0; i < (int)f->w; i++) {
+            if (f->rgba[4 * (k * (int)f->w + i) + 3] != 0) {
+                l = ui_min(l, i);
+                r = ui_max(r, i);
+            }
+        }
+    }
+    if (r < 0) {
+        return x;
+    }
+    x += ui_max(0, from - (x - (int)f->w + 2 * l));
+    return x - ui_max(0, x - (int)f->w + 2 * r + 2 - to);
+}
+
 /* The team, those at the back first. */
-static void h_team(EidosUiCtx *c, UiHallPage *m, int cx, int cy)
+static void h_team(EidosUiCtx *c, UiHallPage *m, int cx, int cy, int from, int to)
 {
     int order[UI_HALL_MONS], i, j;
 
@@ -133,10 +153,14 @@ static void h_team(EidosUiCtx *c, UiHallPage *m, int cx, int cy)
     for (i = 0; i < m->n; i++) {
         UiHallMon *h = &m->mon[order[i]];
         const double a = h->angle * 3.14159265358979 / 180.0;
-        const int x = cx + 2 * (int)floor(cos(a) * 100.0 + 0.5), y = cy + 2 * (int)floor(sin(a) * 44.0 + 0.5);
+        const int y = cy + 2 * (int)floor(sin(a) * 44.0 + 0.5);
+        int x = cx + 2 * (int)floor(cos(a) * 100.0 + 0.5);
 
         const UiImage *f = ui_mon_front((u16)h->mon.species, (u8)h->mon.form, h->mon.gender, h->mon.shiny);
 
+        if (f != NULL) {
+            x = h_inside(f, x, from, to);
+        }
         /* (the DS's place is the picture's middle, also of one that is taller than its frame) */
         front(c, h, x, y + (f != NULL ? (int)f->h : 0), 2, 0x080202u, h->dark * 16);
         h->spot = bw_spot(x - 56, y - 60, 112, 140);
@@ -203,7 +227,7 @@ void harmonia_hall(EidosUiCtx *c, UiHallPage *m)
     if (look) {
         h_light(c, cx, 310 + dy, foot);
     }
-    h_team(c, m, cx, 170 + dy);
+    h_team(c, m, cx, 170 + dy, m->in.safe_l, left + 476);
     /* the first line of the DS's upper screen */
     bw_box(c, 0, 0, m->in.w, 22, 0x280808u, 255);
     x = bw_text(c, m->in.safe_l + 12, 3, m->what, PALE, 0x501010);
@@ -240,19 +264,19 @@ void harmonia_hall(EidosUiCtx *c, UiHallPage *m)
 /* The six places of a full team stand a little aside from their plates' middles, as the page was drawn. */
 static int p_middle(const UiHallPage *m, int i, int xb, int w, int l, int r)
 {
-    if (m->n < UI_HALL_MONS) {
+    if (m->n < UI_HALL_MONS || (m->step == UI_HALL_ONE && m->cur == 0)) {
         return (l + r) / 2;
     }
     if (m->step == UI_HALL_TEAM) {
         return xb + w / 2 + (i & 1 ? 38 : 76);
     }
-    return i == m->cur ? m->cur == 0 ? (l + r) / 2 : xb + w / 2 + 80 : xb + w / 2 + (i & 1 ? 48 : 80);
+    return i == m->cur ? xb + w / 2 + 80 : xb + w / 2 + (i & 1 ? 48 : 80);
 }
 
 static void p_plates(EidosUiCtx *c, UiHallPage *m, int high, int left)
 {
     const int n = m->n, look = m->step == UI_HALL_ONE, up = high - PLATE, tail = m->in.w - left - 640 + 190;
-    const int part = n == 1 ? 0 : look ? (m->cur || n == UI_HALL_MONS ? 78 + (6 - n) * 20 : 68 + (6 - n) * 17) : 648 / n;
+    const int part = n == 1 ? 0 : look ? (m->cur ? 78 + (6 - n) * 20 : 68 + (6 - n) * 17) : 648 / n;
     const int open = n == 1 ? 780 : look ? 596 - (n - 1) * part : 0;
     int i, k, x = left - 66;
 
