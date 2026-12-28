@@ -161,6 +161,20 @@ The data lies in `bw2/` in the eidos folder, beside Black's and never mixed with
 it. Saves and settings are in `profiles/Black 2` (or `White 2`) in the user
 folder, or where `--profile-dir` says.
 
+The new game's pages are drawn for the DS's frame. In a style with pages of its
+own for them, the ground behind the professor, the player and the rival goes on
+to the window's edges with its pattern (`beside` in `plat_gl.c`'s world shader
+and in `shaders/world.hlsl`).
+
+### The edges of the maps
+
+What a wide window shows past the DS's view is made in
+`tools/map_edge_recipes_bw2.py` (`--c` writes `ui/own/map_edges_recipes.inc`). A
+place behind a town's gate has the town's own textures, which the route does not
+load: its ground would be white. Such a recipe is bound to the route's zone
+(`behind_gate`) and is not drawn inside the town. There are three: Route 2 beside
+Accumula Town, Route 3 beside Nacrene City and Route 20 beside Virbank City.
+
 ### The styles
 
 `games/bw2/themes/styles.h` lists the styles this game offers: Achroma, Horos
