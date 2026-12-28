@@ -1,8 +1,9 @@
 # Black 2 and White 2
 
 `EIDOS_GAME=bw2` builds a second program, `eidos_bw2`, from another game tree.
-It is a test build: 32-bit Windows, USA Black 2 or White 2, no mods. The window shows both
-DS screens, or with `--layout one` one wide picture with the interface. Without the option nothing in Black's build changes.
+It is a test build: 32-bit Windows, USA Black 2 or White 2, no mods. The window shows
+one wide picture with the interface, or both DS screens if the setting Screen layout, `--layout` or `--two-screens` says so.
+Without the option `EIDOS_GAME` nothing in Black's build changes.
 
     cmake -G Ninja -S . -B build-bw2 -DEIDOS_GAME=bw2 \
           -DCMAKE_TOOLCHAIN_FILE=cmake/ilp32-toolchain.cmake \
@@ -11,7 +12,7 @@ DS screens, or with `--layout one` one wide picture with the interface. Without 
           -DBW_DATA_ROOT=<extract>/data
     eidos_bw2 --save-dir DIR --frames 1200 --shot-every 300 --shot-dir DIR
     eidos_bw2 --save-dir DIR --window on
-    eidos_bw2 --save-dir DIR --window on --layout one
+    eidos_bw2 --save-dir DIR --window on --layout vertical
 
 ## White 2
 
@@ -186,6 +187,12 @@ tells how the builder works.
 - `spots FILE` (a step of `--live`) builds and places every row and measures the
   picture (`games/bw2/world/sweep.c`).
 - A Pokestar Studios film keeps the studio's stage.
+
+The light on the battle's sprites (`docs/sprite-shading.md`) is Black's too. Its
+recipes are by the picture: a Pokémon whose picture is Black's gets its recipe, a
+redrawn one in the same colours the plain rule, and any other keeps the game's
+drawing. So do all trainers, whose pictures are new in this game. The sheets are
+kept in `remade_bw2/` beside the settings.
 
 What Black has and this game does not yet (`sets/backdrop/backdrop.c`): remade
 models, the gyms' devices as the files have them, N's
