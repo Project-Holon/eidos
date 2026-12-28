@@ -53,7 +53,7 @@ static void move_read(const u8 *poke, int i, MoveV *m)
         m->type = kit_type((int)WAZA_TOOL_GetParam((u32)m->id, 0));
         m->category = (int)WAZA_TOOL_GetParam((u32)m->id, 2);
         m->power = (int)WAZA_TOOL_GetParam((u32)m->id, 3);
-        m->accuracy = (int)WAZA_TOOL_GetParam((u32)m->id, 4);
+        m->accuracy = ui_move_accuracy((u32)m->id);
     }
 }
 
@@ -790,7 +790,9 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 ui_category_icon(c, x0 + 2, info_y,
                                  mv[shown].category == 2 ? 1 : mv[shown].category == 1 ? 0 : 2);
                 snprintf(info, sizeof(info), ui_trf("PWR %d  ACC %d"), mv[shown].power, mv[shown].accuracy);
-                if (mv[shown].power == 0) {
+                if (mv[shown].accuracy == 0) {          /* it cannot miss */
+                    snprintf(info, sizeof(info), mv[shown].power != 0 ? ui_trf("PWR %d") : "", mv[shown].power);
+                } else if (mv[shown].power == 0) {
                     snprintf(info, sizeof(info), ui_trf("ACC %d"), mv[shown].accuracy);
                 }
                 ui_text(c, x0 + 22, info_y + ui_text_y(11, UI_FONT_SMALL), info, UI_LIGHT, UI_EDGE,

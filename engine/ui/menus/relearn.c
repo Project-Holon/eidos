@@ -158,7 +158,7 @@ static void relearn_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         char desc[400];
 
         pw = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)mv, 3) : 0;
-        ac = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)mv, 4) : 0;
+        ac = ui_move_accuracy((u32)mv);
         pp = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)mv, 5) : 0;
         /* the three numbers at their places in a panel of 186 or more;
          * in a narrower one (a tablet's 4:3 canvas) in three equal columns,
