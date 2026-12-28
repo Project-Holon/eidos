@@ -890,6 +890,10 @@ No Pokémon here	Aucun Pokémon ici	Keine Pokémon hier	Nessun Pokémon qui	Aqu�
 Person	Personne	Person	Persona	Persona
 No one has passed by yet.	Vous n'avez encore croisé personne.	Bisher ist niemand vorbeigekommen.	Non hai ancora incrociato nessuno.	Aún no te has cruzado con nadie.
 CARD	CARTE	PASS	SCHEDA	FICHA
+FEELING	ÉMOTION	GEFÜHL	EMOZIONE	EMOCIÓN
+Smile	Sourire	Lächeln	Sorriso	Sonrisa
+Frown	Moue	Trauriges Gesicht	Broncio	Cara triste
+Exclamation mark	Point d'exclamation	Ausrufezeichen	Punto esclamativo	Exclamación
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is

@@ -538,6 +538,7 @@ typedef struct UiShopPage {
 #include "pages/diploma.h"
 #include "pages/mail.h"
 #include "pages/hall.h"
+#include "pages/trade.h"
 #include "pages/cgear2.h"
 #include "pages/help.h"
 
@@ -594,6 +595,7 @@ struct UiThemePages {
     void (*diploma)(EidosUiCtx *c, UiDiplomaPage *m);
     void (*mail)(EidosUiCtx *c, UiMailPage *m);
     void (*hall)(EidosUiCtx *c, UiHallPage *m);         /* the PC's Hall of Fame record */
+    void (*trade)(EidosUiCtx *c, UiTradePage *m);       /* a trade between two players */
     int name_fine;              /* 1: the name entry draws at the window's own pixels (fine.h) */
 };
 typedef struct UiThemePages UiThemePages;
