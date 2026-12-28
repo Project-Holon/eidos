@@ -325,7 +325,7 @@ static void side_item(const Side *d, const UiPartyPlace *p)
     snprintf(t, sizeof t, "%d/%d", p->mon.hp, p->mon.maxhp);
     ac_ink_right(d->c, d->right - 2.0f, 173.0f + down, t, 4);
     hp_line(d, &p->mon, 212.0f + down);
-    held = fminf(240.0f + down, ac_foot_row(&m->in, 317.0f));
+    held = fminf(240.0f + down, ac_foot_row(&m->in, 317.0f) - 3.0f);
     ac_ink(d->c, &ac_paper, ac_edge(&d->s, held + 10.0f) + 18.0f, held, m->held, UI_FONT_LARGE,
            ac_size_for(d->c, m->held, d->right - ac_edge(&d->s, held + 10.0f) - 18.0f, 4));
 }
