@@ -125,14 +125,20 @@ static void draw_topic(const Look *l)
     UiManualPage *m = l->m;
     const float x = ac_edge(&l->s, 50.0f) + 16.0f, low = l->foot - (m->hints.right[0] != '\0' ? 38.0f : 24.0f);
     AcPara p = { &l->s, 16.0f, 84.0f, l->right, 20.0f, 0, 4, 1, 0, 0 };
+    const float gap = 8.0f;
+    float room = low;
+    const char *s;
 
     ac_ink(l->c, &ac_paper, x, 38.0f, m->title, UI_FONT_LARGE, ac_size_for(l->c, m->title, l->right - x, m->picture != NULL ? 5 : 6));
     if (m->picture != NULL) {
         p.y = draw_picture(l, m->picture) + 9.0f;
         p.step = 18.0f;
     }
-    p.max = (int)((low - p.y) / p.step);
-    ac_para(l->c, &p, m->flat);
+    for (s = m->flat; (s = strstr(s, "\n\n")) != NULL; s += 2) {
+        room -= gap;
+    }
+    p.max = (int)((room - p.y) / p.step);
+    ac_paras(l->c, &p, gap, m->flat);
     if (m->pages > 1) {
         const int turn = m->step == UI_MANUAL_READ;
         const float end = l->right - (turn ? 14.0f : 0.0f);

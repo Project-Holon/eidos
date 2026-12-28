@@ -71,9 +71,8 @@ void btl_picture(EidosUiCtx *c, const char *name, int x, int y)
     }
 }
 
-/* A picture that is cut out of the game's plate, without that plate's steel.
- * inked: its white dots in the light plate's ink, its black line left away. */
-static void off_the_steel(EidosUiCtx *c, const char *name, int x, int y, int inked)
+/* A picture that is cut out of the game's plate, without that plate's steel. */
+static void off_the_steel(EidosUiCtx *c, const char *name, int x, int y)
 {
     static const u32 steel[3] = { 0xC0C0C0u, 0xA8A8A8u, 0x303028u };
     const UiImage *im = ac_picture(name);
@@ -87,11 +86,7 @@ static void off_the_steel(EidosUiCtx *c, const char *name, int x, int y, int ink
             if (p[3] == 0 || five == steel[0] || five == steel[1] || five == steel[2]) {
                 continue;
             }
-            if (!inked) {
-                dots(c, x + i, y + j, 1, 1, rgb);
-            } else if (p[0] > 0x70 && p[2] > 0x70) {
-                dots(c, x + i, y + j, 1, 1, 0x181818u);
-            }
+            dots(c, x + i, y + j, 1, 1, rgb);
         }
     }
 }
@@ -173,7 +168,7 @@ static void plate_foe(EidosUiCtx *c, const UiBattleMon *m, int x, int y, int w, 
 
     draw_blade(c, x, y + 12, w, &k_foe, &k_steel[look], 0);
     btl_hp_bar(c, x + 37, y + 12, 48 + more, m->hp, m->maxhp, look);
-    off_the_steel(c, "hp-mark", x + 21, y + 11, 0);
+    off_the_steel(c, "hp-mark", x + 21, y + 11);
     head(c, m, x, y, 14, 70 + more);
     if (m->caught) {
         btl_picture(c, "caught-mark", x - 2, y + 3);
@@ -190,16 +185,16 @@ static void plate_own(EidosUiCtx *c, const UiBattleMon *m, int x, int y, int w, 
 
     draw_blade(c, x, y + 12, w, &k_own, &k_steel[look], 0);
     btl_hp_bar(c, x + 49, y + 12, 48 + more, m->hp, m->maxhp, look);
-    off_the_steel(c, "hp-mark", x + 33, y + 11, 0);
-    off_the_steel(c, "exp-mark", x + 11, y + 18, 0);
+    off_the_steel(c, "hp-mark", x + 33, y + 11);
+    off_the_steel(c, "exp-mark", x + 11, y + 18);
     snprintf(t, sizeof t, "%3d%-3d", m->hp > 999 ? 999 : m->hp, m->maxhp > 999 ? 999 : m->maxhp);
     for (i = 0; i < 6; i++) {
         if (t[i] != ' ') {
             snprintf(name, sizeof name, "figure-%c", t[i]);
-            off_the_steel(c, name, x + 50 + more + (i < 3 ? i : i + 1) * 8, y + 16, look == AC_LOOK_WHITE2);
+            off_the_steel(c, name, x + 50 + more + (i < 3 ? i : i + 1) * 8, y + 16);
         }
     }
-    off_the_steel(c, "figure-of", x + 74 + more, y + 16, look == AC_LOOK_WHITE2);
+    off_the_steel(c, "figure-of", x + 74 + more, y + 16);
     dots(c, x + 25, y + 25, n + 2, 4, AC_BLACK);
     for (i = 0; i < n; i++) {           /* upright stripes, two shades */
         const int odd = i & 1;

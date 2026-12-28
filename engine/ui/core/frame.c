@@ -418,8 +418,10 @@ extern void *bw_dsref_g_renderState __attribute__((weak));     /* NNS_G3dGlb: th
 int g_ui_world_foot = -1, g_ui_world_right[4] = { 0, 0, -1, 0 };
 
 /* Where the player stands in the game's own picture, in DS dots from its
- * middle column and its top row; 0 when that is not in the picture. */
-static int player_place(float *col, float *row)
+ * middle column and its top row, and the rows a dot of the sprite takes
+ * there; 0 when that is not in the picture.  The place is the middle of the
+ * sprite: its shoes are 13 of its dots below, the hair ends 14 above. */
+static int player_place(float *col, float *row, float *dot)
 {
     const u8 *gs = (const u8 *)ui_game_system();
     void *gd = gs != NULL ? (void *)*(const u8 *const *)(gs + 0x1C) : NULL;
@@ -451,6 +453,7 @@ static int player_place(float *col, float *row)
     }
     *col = x / w * 128.f;
     *row = (1.f - y / w) * 96.f;
+    *dot = (float)proj[5] / 4096.f / w * 96.f;
     return 1;
 }
 
@@ -458,14 +461,14 @@ static int player_place(float *col, float *row)
  * above the page's ground (ui_page_world_foot), 0 where it does already. */
 static int world_rise(int row, int h)
 {
-    float x, y;
+    float x, y, dot;
     int rise;
 
-    if (!player_place(&x, &y)) {
+    if (!player_place(&x, &y, &dot)) {
         return 0;
     }
-    /* six DS rows more: the sprite's shoes and shadow reach below the place it stands on */
-    rise = (int)((y + 6.f) * (float)h / 192.f) - row;
+    /* the shoes, their shadow and a little room */
+    rise = (int)((y + 20.f * dot) * (float)h / 192.f) - row;
     return rise > 0 ? rise : 0;
 }
 
@@ -474,22 +477,22 @@ static int world_rise(int row, int h)
 static int world_left(const int edge[4], int w, int h)
 {
     const float k = (float)h / 192.f;
-    float x, y, room = 0.f;
+    float x, y, dot, room = 0.f;
     int i, left;
 
-    if (!player_place(&x, &y)) {
+    if (!player_place(&x, &y, &dot)) {
         return 0;
     }
     for (i = 0; i < 2; i++) {
-        /* the edge beside the shoes and beside the hair, 26 DS rows higher */
-        float at = ((y + (i ? -26.f : 4.f)) * k - (float)edge[0]) / (float)(edge[2] - edge[0]), e;
+        /* the edge beside the shoes and beside the hair */
+        float at = ((y + (i ? -16.f : 16.f) * dot) * k - (float)edge[0]) / (float)(edge[2] - edge[0]), e;
 
         at = at < 0.f ? 0.f : at > 1.f ? 1.f : at;
         e = (float)edge[1] + at * (float)(edge[3] - edge[1]);
         room = i == 0 || e < room ? e : room;
     }
     /* half the sprite, and a little room beside it */
-    left = (int)((float)w / 2.f + (x + 15.f) * k - room);
+    left = (int)((float)w / 2.f + (x + 15.f * dot) * k - room);
     return left > 0 ? left : 0;
 }
 
