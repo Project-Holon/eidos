@@ -57,6 +57,7 @@
  *   PRINTSYS_QUE_IsExistTarget  0x02021C1C  thumb  arm9
  *   BMP_WIN_GetBmp  0x020484F4  thumb  arm9
  *   BMP_WIN_TransferChars  0x02048244  thumb  arm9
+ *   BMP_WIN_ClearScreen  0x020484B4  thumb  arm9
  *   MISC_GetSlotState  0x0200CA50  thumb  arm9
  *   SAVE_CONTROL_HasFlashSave  0x02007468  thumb  arm9
  */
@@ -136,6 +137,7 @@ int PRINTSYS_QUE_IsFinished(void *que);
 int PRINTSYS_QUE_IsExistTarget(void *que, void *bmp);
 void *BMP_WIN_GetBmp(void *window);
 void BMP_WIN_TransferChars(void *window);
+void BMP_WIN_ClearScreen(void *window);
 int STARTMENU_BeginFadeIn(StartMenuWork *work, int next);
 void STARTMENU_DeleteFrameManager(StartMenuWork *work);
 void STARTMENU_DeleteRowWindows(StartMenuWork *work);
@@ -144,6 +146,10 @@ void STARTMENU_LoadRowBuffers(StartMenuWork *work);
 void STARTMENU_CreateRowWindows(StartMenuWork *work);
 void STARTMENU_CreateFrameManager(StartMenuWork *work);
 void STARTMENU_LayoutRows(StartMenuWork *work);
+void STARTMENU_CreateActors(StartMenuWork *work);
+void STARTMENU_DeleteActors(StartMenuWork *work);
+void STARTMENU_ShowSavedGame(StartMenuWork *work);
+void STARTMENU_HideSavedGame(StartMenuWork *work);
 void STARTMENU_BuildRowList(StartMenuWork *work);
 
 /* sdk/save_slots.h */
@@ -181,6 +187,7 @@ typedef struct MenuWindow {
     u8 pad05[3];
 } MenuWindow;
 #define WINDOW_COUNT 20
+#define WINDOW_KEY_SYSTEM 16        /* the card's line for the keys, and the three keys after it */
 
 static TitleDemo3d sScene;
 static int sSceneEdge[4];       /* the frustum as the title has it */
@@ -276,17 +283,30 @@ void STARTMENU_ClearGraphics(void)
 
 static int sRowsAgain;          /* the rows were built again: they come back without the menu's fade */
 
-/* The menu's rows again: another save is shown. */
+/* The menu's rows again: another save is shown.  The card under them too: the player's sprite is the girl's or the
+ * boy's, and one save has keys another has not. */
 static int rows_again(StartMenuWork *work)
 {
+    u32 i;
+
+    for (i = WINDOW_KEY_SYSTEM; i < WINDOW_COUNT; i++) {
+        BMP_WIN_ClearScreen(((MenuWindow *)((char *)work + 0x9C) + i)->window);
+    }
     STARTMENU_DeleteFrameManager(work);
     STARTMENU_DeleteRowWindows(work);
     STARTMENU_FreeRowBuffers(work);
     STARTMENU_BuildRowList(work);
     STARTMENU_LoadRowBuffers(work);
     STARTMENU_CreateRowWindows(work);
+    STARTMENU_DeleteActors(work);
+    STARTMENU_CreateActors(work);
     STARTMENU_CreateFrameManager(work);
     STARTMENU_LayoutRows(work);
+    if (SAVE_CONTROL_HasFlashSave(*(void **)((char *)work + 0x00)) == 1) {
+        STARTMENU_ShowSavedGame(work);
+    } else {
+        STARTMENU_HideSavedGame(work);
+    }
     sRowsAgain = 1;
     return STATE_WAIT_PRINT;
 }
