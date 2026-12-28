@@ -330,7 +330,7 @@ static void walk_yesno(const Shop *s, u32 now)
 #define ACCENT       UI_SKY
 #define ACCENT2      UI_CYAN2
 #define SHADOW       0x041428u
-#define YEN          "\xEF\xBF\xA5"
+#define MONEY_SIGN   "$"         /* the game's font draws its own sign for it */
 
 typedef struct Hint {
     const char *key, *what;
@@ -418,7 +418,7 @@ static void price_text(const Shop *s, u32 price, char *out, int max)
     if (s->bp) {
         snprintf(out, (size_t)max, ui_trf("%u BP"), price);
     } else {
-        snprintf(out, (size_t)max, YEN "%u", price);
+        snprintf(out, (size_t)max, MONEY_SIGN "%u", price);
     }
 }
 
@@ -590,7 +590,7 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (s.bp) {
             snprintf(money, sizeof money, ui_trf("%u BP"), currency(&s));
         } else {
-            snprintf(money, sizeof money, YEN "%u", currency(&s));
+            snprintf(money, sizeof money, MONEY_SIGN "%u", currency(&s));
         }
         ui_text(c, mx + mw - 12 - ui_text_w(money, UI_FONT_LARGE), my + 6 + ui_text_y(hdr - 3, UI_FONT_LARGE),
                 money, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
