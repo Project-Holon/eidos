@@ -3070,12 +3070,13 @@ def write_overlay_c(link, st, path):
     w("};")
     w("")
     fn_index = {}
+    # (no names in an overlay's tables: nobody reads them, and they were 1.2 MB of the program)
     w("static const BwDataFunc k_funcs[] = {")
     for i, t in enumerate(sorted(funcs)):
         fn_index[t] = i
         n = funcs[t]
         if n:
-            w("    { 0x%08Xu, %s, %s }," % (t, fnref(n), c_str(n)))
+            w("    { 0x%08Xu, %s, NULL }," % (t, fnref(n)))
         else:
             w("    { 0x%08Xu, bw_trap_%08X, NULL }," % (t, t & ~1))
     if not funcs:
@@ -3167,7 +3168,7 @@ def write_overlay_c(link, st, path):
         w("")
     w("static const BwDataFunc k_entries[] = {")
     for v in sorted(entries):
-        w("    { 0x%08Xu, %s, %s }," % (v, fnref(entries[v]), c_str(entries[v])))
+        w("    { 0x%08Xu, %s, NULL }," % (v, fnref(entries[v])))
     if not entries:
         w("    { 0, NULL, NULL }")
     w("};")
