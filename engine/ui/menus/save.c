@@ -317,7 +317,9 @@ static void save_page(EidosUiCtx *c, const EidosUiFrame *in, const SaveInfo *s)
     event_message(s, msg, (int)sizeof msg);
     save_words(msg, (int)sizeof msg, busy, msgmode);
     m.message = msg;
-    (void)last_save(gd, ui_trf("Last saved: %u/%u/20%02u  %02u:%02u"), last, (int)sizeof last);
+    if (!busy) {        /* (the game sets the new time as it begins to write) */
+        (void)last_save(gd, ui_trf("Last saved: %u/%u/20%02u  %02u:%02u"), last, (int)sizeof last);
+    }
     m.last_saved = last;
     if (busy) {
         (void)save_bar(s, in);
@@ -416,6 +418,13 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     if (UI_THEME_PAGE(save)) {
         view->sharp = 1;
+        if (s.state >= RS_SAVE && s.state <= RS_SAVED && g2d_hw_hide_main_bgs != NULL) {
+            /* the balloon over the player's head while the game writes
+             * (field_saveanime.c) is its BG3: that one alone stays on */
+            view->hide_2d = 0;
+            g_ui_hidden_bgs = 0x2u | 0x4u | 0x10u;
+            g2d_hw_hide_main_bgs(g_ui_hidden_bgs);
+        }
         save_page(c, in, &s);
         return;
     }

@@ -51,6 +51,8 @@
 
 #define CUT_DEF (UI_CUT_TL | UI_CUT_BR)
 
+extern void g2d_hw_hide_main_bgs(u32 mask) MN_WEAK;
+extern u32 g_ui_hidden_bgs;     /* core/frame.c: the layers it left out */
 extern void  *GAMESYSTEM_GetGameData(const void *gs) MN_WEAK;
 
 #define PARAM_SPECIES 0x05u
