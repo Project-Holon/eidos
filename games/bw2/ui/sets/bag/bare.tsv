@@ -1,0 +1,7 @@
+# Offsets without a name: file, the read, this game's (`=`: the same), what it is.
+engine/ui/recipe_bag.c	rd32(cur, 0x04	=	Proc.overlay, the same struct
+engine/ui/recipe_bag.c	rd32(cur, 0x08	=	Proc.seq, the same struct
+engine/ui/recipe_bag.c	rdp(cur, 0x14	=	Proc.work, the same struct
+engine/ui/recipe_bag.c	rdp(gs, 0x08	=	GameSystem.procSys
+engine/ui/recipe_bag.c	rdp(procsys, 0x08	=	ProcSys.current, the same struct
+engine/ui/recipe_bag.c	rdp(rdp(cur, 0x14), 0x04	=	BoxTask.procSys, the same struct

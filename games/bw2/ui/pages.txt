@@ -43,6 +43,7 @@ engine/ui/field/stick.c
 engine/ui/field/weather.c
 engine/ui/textbox.c
 engine/ui/choice_list.c
+engine/ui/species.c
 engine/ui/item_show.c
 #
 # the settings and the port's keyboard

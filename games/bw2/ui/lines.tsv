@@ -24,3 +24,4 @@ engine/ui/assets_icons.c	#define MON_PALETTE_FORMS   652u	#define MON_PALETTE_FO
 engine/ui/assets_icons.c	#define RIG_FORMS    0x32F0u        /* the game's first form picture: slot 652 */	#define RIG_FORMS    0x3584u	POKEGRA_CalcArcIndex: slot 685
 engine/ui/assets_icons.c	#define RIG_FORM_PAL 0x37ADu        /* the game's palettes of colour-only forms */	#define RIG_FORM_PAL 0x3AB9u	the same function
 engine/ui/assets_icons.c	*block = (u32)species * RIG_BLOCK;	*block = (u32)(species > 651 ? species - 2 : species) * RIG_BLOCK;	the same function: the eggs' numbers 650 and 651 have no slot of their own
+engine/ui/assets_icons.c	#define RIBBON_COLOURS 6        /* the summary's archive: the ribbons' palette */	#define RIBBON_COLOURS 8	P_STATUS_LoadObjResource, PLTT 7
