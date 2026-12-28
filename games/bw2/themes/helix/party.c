@@ -157,7 +157,7 @@ static void draw_small_sign(const Page *p, int i, float l, float r)
     if (q->mon.egg) {
         return;
     }
-    pl_state_or_level(p->c, &q->mon, mid + pl_off(&p->line, y + 27.75f) - 11.25f, y + 27.75f, ink, pl_row_shadow(p->s, 0), 3);
+    pl_state_or_level(p->c, &q->mon, fmaxf(mid + pl_off(&p->line, y + 27.75f) - 11.25f, (float)p->m->in.safe_l + 3.0f), y + 27.75f, ink, pl_row_shadow(p->s, 0), 3);
     if (q->note == UI_NOTE_NONE) {
         pl_hp_bar(p->c, mid + pl_off(&p->line, y + 45.0f) - 22.5f, y + 43.5f, 45.0f, 3.75f, q->mon.hp, q->mon.maxhp);
     } else if (gap != NULL && fx_text_w(p->c, q->note_text, UI_FONT_LARGE, 3) > room - 4.5f) {

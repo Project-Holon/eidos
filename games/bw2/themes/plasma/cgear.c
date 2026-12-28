@@ -234,6 +234,7 @@ void pl_cgear(EidosUiCtx *c, const PlGearShape *g, UiCgearMenu *m)
     static const UiSpot nowhere;
     const int key[3] = { m->in.look, m->in.w, m->in.h }, out = m->shows ? 0 : (int)((1.0f - pl_open(&m->in)) * AWAY + 0.5f);
     EidosUiRect saved;
+    float last;
     int i;
     Gear p;
     FxPart part;
@@ -261,6 +262,8 @@ void pl_cgear(EidosUiCtx *c, const PlGearShape *g, UiCgearMenu *m)
         draw_entries(&p);
     }
     ui_pop(c, out, 0, &saved);
+    last = g->pointed ? 0.5f * (float)m->in.h : p.foot;
+    ui_page_world_right(0.0f, edge(&p, 0.0f) + (float)out, last, edge(&p, last) + (float)out);
     if (!m->shows && m->in.closing == UI_NEVER) {
         pl_hints(c, &m->in, &m->hints, 0);
     }

@@ -377,16 +377,16 @@ static void one_mon(const Btl *b, const BtlList *l, float right)
     int i;
 
     if (m->state == UI_BTL_SUMMARY) {
-        const float h = held ? 118.0f : 98.0f, x = right - 164.0f, w = 156.0f;
+        const float h = held ? 122.0f : 98.0f, x = right - 164.0f, w = 156.0f;
 
         y -= h;
         pb_panel(b->c, b->s, b->leans, x, y, w, h);
         for (i = 0; i < 5 + held; i++) {
-            const float mid = y + 14.0f + 17.6f * (float)i + (i == 5 ? 2.0f : 0.0f), at = x + 14.0f + (b->leans ? 11.0f - 5.3f * (float)i : 0.0f);
+            const float mid = y + 14.0f + 17.6f * (float)i + (i == 5 ? 5.0f : 0.0f), at = x + 17.0f + (b->leans ? 11.0f - 5.3f * (float)i : 0.0f);
             char v[16];
 
             if (i == 5) {
-                pl_box(b->c, at, mid - 10.0f, x + w - 12.0f, mid - 9.2f, b->s->light ? 0xB4AEA2u : 0x6A74A8u, 255);
+                pl_box(b->c, at, mid - 11.0f, x + w - 12.0f, mid - 10.2f, b->s->light ? 0xB4AEA2u : 0x6A74A8u, 255);
                 pl_text(b->c, at, mid, m->held, ink, shadow, pl_text_fit(b->c, m->held, x + w - 12.0f - at, 4));
                 break;
             }

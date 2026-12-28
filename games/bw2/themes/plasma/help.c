@@ -165,8 +165,13 @@ void pl_help(EidosUiCtx *c, int leans, UiHelpPage *m)
     pl_field(c, &m->in, &field, floor_y, p.x + most);
     if (m->mark != NULL) {
         const float d = fx_dot(c, 9), mid = (left + p.x + pl_off(&p.line, floor_y - 60.0f)) / 2.0f;
+        const float x = floorf(mid - (float)m->mark->w * d / 2.0f), y = floorf(floor_y - 18.0f - (float)m->mark->h * d);
+        int i;
 
-        fx_image(c, floorf(mid - (float)m->mark->w * d / 2.0f), floorf(floor_y - 18.0f - (float)m->mark->h * d), m->mark, 9, 255, 0, 0);
+        for (i = 0; i < 4; i++) {       /* its letters are cut out of the C-Gear's black: a dot of it around the sign */
+            fx_image(c, x + d * (float)((i == 0) - (i == 1)), y + d * (float)((i == 2) - (i == 3)), m->mark, 9, 255, 0x101010, 256);
+        }
+        fx_image(c, x, y, m->mark, 9, 255, 0, 0);
     }
     draw_name(&p);
     if (m->n > 0) {

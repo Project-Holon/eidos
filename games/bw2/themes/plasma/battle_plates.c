@@ -290,9 +290,9 @@ void pb_hp_plates(const Btl *b)
                 sign_up(b, x + 70.0f, 53.0f, rgb);
             }
         } else if (m->form == UI_BTL_TRIPLE) {
-            hp_plate(b, q, i, l + 124.0f, 25.0f + 32.0f * (float)q->place, 1, 3);
+            hp_plate(b, q, i, l + 140.0f, 25.0f + 32.0f * (float)q->place, 1, 3);
             if (rgb != 0) {
-                pb_sign(b, l + 121.0f, 31.0f + 32.0f * (float)q->place, 1.0f, rgb);
+                pb_sign(b, l + 137.0f, 31.0f + 32.0f * (float)q->place, 1.0f, rgb);
             }
         } else if (m->form == UI_BTL_ROTATION) {
             if (q->turn == 0) {
@@ -470,9 +470,16 @@ static void balls_foe(const Btl *b)
     ui_pop(b->c, (int)dx, 0, &saved);
 }
 
+/* From one Ball at the foot to the next: a small window's are as large as its dots allow. */
+float pb_ball_step(EidosUiCtx *c)
+{
+    return fmaxf(13.0f, 15.0f * fx_dot(c, 2) + 1.0f);
+}
+
 void pb_balls(const Btl *b)
 {
     const float end = b->w - (float)b->m->in.safe_r - 10.0f, mid = b->foot + 1.4f + ((float)b->m->foot_h - 1.4f) / 2.0f;
+    const float step = pb_ball_step(b->c);
     int i, n = 0;
 
     if (b->m->balls_up[1] && b->m->n_foe == 0) {
@@ -483,7 +490,7 @@ void pb_balls(const Btl *b)
     }
     for (i = 0; i < 6 && n > 0; i++) {
         const int kind = b->m->balls[0][i];
-        const float x = end - 13.0f * (float)(6 - i) + 6.0f;
+        const float x = end - step * (float)(6 - i) + 6.0f;
 
         if (kind == 0) {
             pl_box(b->c, x - 1.85f, mid - 1.85f, x + 1.85f, mid + 1.85f, b->s->light ? 0xA8A294u : 0x5A616Cu, 255);
