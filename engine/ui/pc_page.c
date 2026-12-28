@@ -229,11 +229,24 @@ static int open_box_sign(const UiPcPage *m, int at)
     return at == UI_PC_AT_BOX + m->box && m->boxes[m->box].spot.r.w <= 0 ? UI_PC_AT_NAME : at;
 }
 
+/* Does the theme draw a sign for any box?  One without them has only the name and the arrows. */
+static int box_signs(const UiPcPage *m)
+{
+    int i;
+
+    for (i = 0; i < m->n_box; i++) {
+        if (m->boxes[i].spot.r.w > 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int pc_page_step(const UiPcPage *m, int at, u32 key)
 {
     int to;
 
-    if (at == UI_PC_AT_NAME && (key == BW_KEY_LEFT || key == BW_KEY_RIGHT) && open_box_sign(m, UI_PC_AT_BOX + m->box) == at) {
+    if (box_signs(m) && at == UI_PC_AT_NAME && (key == BW_KEY_LEFT || key == BW_KEY_RIGHT) && open_box_sign(m, UI_PC_AT_BOX + m->box) == at) {
         at = UI_PC_AT_BOX + m->box;
     }
     if (at >= 0 && at < UI_PC_PARTY) {
