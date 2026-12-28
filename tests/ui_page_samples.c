@@ -919,6 +919,7 @@ static const struct {
     { "note", sample_note },
     { "begin", sample_begin },
     { "first", sample_first },
+    { "pc", sample_pc },
     { "signs", draw_signs },
 };
 

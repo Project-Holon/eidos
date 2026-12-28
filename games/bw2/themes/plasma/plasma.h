@@ -336,6 +336,9 @@ void pl_field_note(EidosUiCtx *c, const PlTalkShape *shape, UiFieldNote *m);
 void pl_begin(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiBeginPage *m);
 void pl_first(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiFirstPage *m);
 
+/* The PC boxes (pc.c). */
+void pl_pc(EidosUiCtx *c, int leans, UiPcPage *m);
+
 /* ---- a part's key ---- */
 
 u32 pl_mon_key(const UiPageMon *m, int more);
@@ -350,5 +353,7 @@ u32 pl_row_key(const char *label, float x, float y, float h, float right, int ch
 int pl_foot_h(const UiPageIn *in);
 void pl_field_bar(EidosUiCtx *c, UiFieldBar *m);
 void pl_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent);
+/* The same with a sentence at the right end that must be read: the last keys give way to it. */
+void pl_hints_words(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent);
 
 #endif

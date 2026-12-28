@@ -33,6 +33,11 @@ static void first(EidosUiCtx *c, UiFirstPage *m)
     pl_first(c, &he_talk_shape, 1, m);
 }
 
+static void pc(EidosUiCtx *c, UiPcPage *m)
+{
+    pl_pc(c, 1, m);
+}
+
 static void settings(EidosUiCtx *c, UiSettingsPage *m)
 {
     pl_settings(c, 1, m);
@@ -61,5 +66,6 @@ const UiThemePages ui_pages_helix = {
     .field_note = field_note,
     .begin = begin,
     .first = first,
+    .pc = pc,
     .shop = he_shop,
 };
