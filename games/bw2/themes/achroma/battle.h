@@ -25,6 +25,7 @@ void btl_corners(EidosUiCtx *c, const EidosUiRect *r);
 void btl_tri(EidosUiCtx *c, float x, float y, int to, float r, u32 rgb);
 /* The HP bar, n dots inside its line. */
 void btl_hp_bar(EidosUiCtx *c, int x, int y, int n, int hp, int max, int look);
+void btl_exp_bar(EidosUiCtx *c, int x, int y, int n, int fill, int look);
 void btl_picture(EidosUiCtx *c, const char *name, int x, int y);
 
 #endif /* BW2_THEME_ACHROMA_BATTLE_H */

@@ -169,6 +169,19 @@ void btl_hp_bar(EidosUiCtx *c, int x, int y, int n, int hp, int max, int look)
     dots(c, x + 1 + fill, y + 2, n - fill, 1, 0xF0F0F0u);
 }
 
+/* The experience, `fill` of `n` dots: upright stripes, two shades. */
+void btl_exp_bar(EidosUiCtx *c, int x, int y, int n, int fill, int look)
+{
+    int i;
+
+    dots(c, x, y, n + 2, 4, AC_BLACK);
+    for (i = 0; i < n; i++) {
+        const int odd = i & 1;
+
+        dots(c, x + 1 + i, y + 1, 1, 2, i < fill ? (odd ? 0x00B8F0u : k_steel[look].exp) : odd ? 0xF0F0F0u : k_steel[look].empty);
+    }
+}
+
 /* The name, the gender and the level over a plate. */
 static void head(EidosUiCtx *c, const UiBattleMon *m, int x, int y, int name_x, int sex_x)
 {
@@ -232,12 +245,7 @@ static void plate_own(EidosUiCtx *c, const UiBattleMon *m, int x, int y, int w, 
         }
     }
     off_the_steel(c, "figure-of", x + 74 + more, y + 16);
-    dots(c, x + 25, y + 25, n + 2, 4, AC_BLACK);
-    for (i = 0; i < n; i++) {           /* upright stripes, two shades */
-        const int odd = i & 1;
-
-        dots(c, x + 26 + i, y + 26, 1, 2, i < fill ? (odd ? 0x00B8F0u : k_steel[look].exp) : odd ? 0xF0F0F0u : k_steel[look].empty);
-    }
+    btl_exp_bar(c, x + 25, y + 25, n, fill, look);
     head(c, m, x, y, 10, 66 + more);
     seal(c, m, x + 12, y + 11);
 }

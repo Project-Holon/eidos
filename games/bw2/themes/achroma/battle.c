@@ -283,6 +283,10 @@ static void bar_mon(const Page *p)
     if (w->egg) {
         return;
     }
+    if (w->gender < 2) {
+        btl_picture(p->c, w->gender == 0 ? "sex-male" : "sex-female", (int)x + 5, 323);
+        x += 9.0f;
+    }
     snprintf(t, sizeof t, ui_tr("Lv.%d"), w->level);
     ac_text(p->c, fmaxf(x + 8.0f, SAY_X + 84.0f), 326.0f, t, AC_WHITE, p->light, UI_FONT_MEDIUM, 3);
     btl_hp_bar(p->c, (int)SAY_X + 32, 345, 44, w->hp, w->maxhp, p->m->in.look);
@@ -290,17 +294,65 @@ static void bar_mon(const Page *p)
     ac_text(p->c, SAY_X + 84.0f, 341.0f, t, AC_WHITE, p->light, UI_FONT_LARGE, 3);
 }
 
-/* One of the party's own page: what it holds stands beside it. */
+/* The same in a narrow window: the figures on one line, what the Ability does on two. */
+static void bar_facts_narrow(const Page *p, const UiPageMon *w)
+{
+    const UiBattle *m = p->m;
+    const float left = SAY_X + 28.0f;
+    float x;
+    char t[40];
+    Lines l;
+    int i;
+
+    if (w->icon != NULL) {
+        fx_image(p->c, SAY_X - 6.0f, 325.0f, w->icon, 3, 255, 0, 0);
+    }
+    snprintf(t, sizeof t, ui_tr("Lv.%d"), w->level);
+    x = ac_text(p->c, left, 324.0f, t, AC_WHITE, p->light, UI_FONT_MEDIUM, 3);
+    snprintf(t, sizeof t, "%d/%d", w->hp, w->maxhp);
+    x = ac_text(p->c, x + 5.0f, 323.0f, t, AC_WHITE, p->light, UI_FONT_LARGE, 3) + 5.0f;
+    for (i = 0; i < 2; i++) {
+        if (m->type[i] != UI_NO_VALUE) {
+            ac_type(p->c, x, 323.0f, m->type[i]);
+            x += 35.0f;
+        }
+    }
+    ac_text(p->c, x + 2.0f, 323.0f, m->mon_ability, 0xF8D030u, p->light, UI_FONT_LARGE, 3);
+    (void)wrap(p->c, m->mon_ability_text, LETTERS_RIGHT + p->dx - left, 3, 2, &l);
+    for (i = 0; i < l.n; i++) {
+        ac_text(p->c, left, 335.0f + 11.0f * (float)i, l.text[i], AC_WHITE, p->light, UI_FONT_LARGE, 3);
+    }
+}
+
+/* One of the party's own page: its types, its Ability and what it holds stand beside it. */
 static void bar_facts(const Page *p)
 {
+    const UiBattle *m = p->m;
+    const float right = LETTERS_RIGHT + p->dx;
+    float x = SAY_X + 150.0f;
+    int i;
+
     if (p->m->refusal[0] != '\0') {
         bar_words(p, p->m->refusal);
     } else if (p->m->info.name[0] != '\0') {
         bar_move(p);
+    } else if (m->mon_ability[0] != '\0' && m->chosen >= 0 && m->chosen < 6
+               && SAY_X + 150.0f + fx_text_w(p->c, m->mon_ability_text, UI_FONT_LARGE, 3) > right) {
+        bar_facts_narrow(p, &m->mon[m->chosen]);
     } else {
         bar_mon(p);
-        if (p->m->held[0] != '\0') {
-            ac_text(p->c, SAY_X + 180.0f, 325.0f, p->m->held, AC_WHITE, p->light, UI_FONT_LARGE, 3);
+        for (i = 0; i < 2; i++) {
+            if (m->type[i] != UI_NO_VALUE) {
+                ac_type(p->c, x, 325.0f, m->type[i]);
+                x += 36.0f;
+            }
+        }
+        if (m->mon_ability[0] != '\0') {
+            x = ac_text(p->c, x + 4.0f, 325.0f, m->mon_ability, 0xF8D030u, p->light, UI_FONT_LARGE, 3);
+            ac_text(p->c, SAY_X + 150.0f, 341.0f, m->mon_ability_text, AC_WHITE, p->light, UI_FONT_LARGE, 3);
+        }
+        if (m->held[0] != '\0' && right - fx_text_w(p->c, m->held, UI_FONT_LARGE, 3) > x + 8.0f) {
+            ac_text(p->c, right - fx_text_w(p->c, m->held, UI_FONT_LARGE, 3), 325.0f, m->held, AC_WHITE, p->light, UI_FONT_LARGE, 3);
         }
     }
 }
@@ -546,7 +598,7 @@ static Shape shape_of(const UiBattle *m)
     case UI_BTL_SUMMARY:
         s.x = 459.6f;
         s.last = 307.0f;
-        s.y = 175.0f;
+        s.y = m->to_next == UI_NO_VALUE ? 175.0f : 147.0f;
         break;
     case UI_BTL_MON_MOVES:
     case UI_BTL_FORGET:
@@ -727,6 +779,16 @@ static void figure_lines(const Page *p, float y)
         fx_text(p->c, ac_floor(p->c, ac_edge(&p->sheet, row + 7.0f) + 19.0f), row, p->m->figure_name[i], p->paper->ink, (s32)p->paper->ink_shadow,
                 UI_FONT_LARGE, 3);
         fx_text(p->c, end - fx_text_w(p->c, t, UI_FONT_LARGE, 3), row, t, p->paper->ink, (s32)p->paper->ink_shadow, UI_FONT_LARGE, 3);
+    }
+    if (p->m->to_next != UI_NO_VALUE) {
+        const float row = y + 30.0f + 17.0f * 5.0f, end = LETTERS_RIGHT + 1.0f + p->dx, x = ac_floor(p->c, ac_edge(&p->sheet, row + 7.0f) + 19.0f);
+        const int x0 = (int)x, n = (int)end - x0 - 2;
+        char t[16];
+
+        snprintf(t, sizeof t, "%d", p->m->to_next);
+        fx_text(p->c, x, row, ui_tr("NEXT LV"), p->paper->ink, (s32)p->paper->ink_shadow, UI_FONT_LARGE, 3);
+        fx_text(p->c, end - fx_text_w(p->c, t, UI_FONT_LARGE, 3), row, t, p->paper->ink, (s32)p->paper->ink_shadow, UI_FONT_LARGE, 3);
+        btl_exp_bar(p->c, x0, (int)row + 16, n, n * p->m->to_next_part / 1000, p->m->in.look);
     }
 }
 
