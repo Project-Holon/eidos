@@ -285,10 +285,15 @@ static void shop(EidosUiCtx *c, UiShopPage *m)
     const int buttons = m->ask.n > 0 && (m->step != UI_SHOP_AMOUNT || m->in.device == UI_DEV_TOUCH);
     int i;
 
-    /* a column from the bar's height to the card, as steep as the card: the room ends behind its edge */
-    m->room_end = right - 288 + line / 2;
-    plasma_lean(c, right - 288, 0, 640, line, 0x141414u, 0x141414u, 255);
-    plasma_lean(c, right - 287, 0, 640, line, rx_mix(0x0C0C0Eu, SHOP_HUE, 22, 100), rx_mix(0x18181Au, SHOP_HUE, 45, 100), 255);
+    /* The room stands so far to the left that the clerks are beside the card.  A room that ends there does so along an
+     * upright edge: the page's blue begins on it, and as steep as the card where the card comes further left. */
+    m->room_end = right - 288 + line / 2 - 58;
+    for (i = 0; i < line; i++) {
+        const int x = ui_min(m->room_end - 3, right - 288 + (line - i) / 2);
+
+        bw_box(c, x, i, 1, 1, 0x141414u, 255);
+        bw_box(c, x + 1, i, m->in.w - x, 1, rx_mix(rx_mix(0x0C0C0Eu, SHOP_HUE, 22, 100), rx_mix(0x18181Au, SHOP_HUE, 45, 100), i, line), 255);
+    }
     shop_shown(c, m, right - 288, line);
     bw_box(c, 0, line + 1, m->in.w, SHOP_BAND - 1, 0x141416u, 255);   /* the room's edge does not show through */
     plasma_band(c, 0, line, m->in.w, SHOP_BAND, 255);
