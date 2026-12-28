@@ -322,7 +322,8 @@ static void draw_band(EidosUiCtx *c, UiCardPage *m, int down)
 
 /* ---- the back ---- */
 
-static void draw_records(const Card *k, float room)
+/* The rows that end over the row `foot`, spread over `room`. */
+static void draw_records(const Card *k, float room, float foot)
 {
     EidosUiCtx *c = k->c;
     UiCardPage *m = k->m;
@@ -339,6 +340,9 @@ static void draw_records(const Card *k, float room)
         const float vw = fx_text_w(c, f->value, UI_FONT_LARGE, 3);
         const int font = (float)ui_text_w(f->label, UI_FONT_LARGE) < b - a - vw - 6.0f ? UI_FONT_LARGE : UI_FONT_MEDIUM;
 
+        if (y + step - 1.6f > foot) {
+            continue;                           /* the large paper lies there */
+        }
         if (i % rows % 2 == 0) {
             strip(k, a - 4.0f, b + 4.0f, y, step - 1.6f, AC_WHITE, AC_WHITE, 28, 0);
         }
@@ -347,20 +351,163 @@ static void draw_records(const Card *k, float room)
     }
 }
 
-static void draw_signature(const Card *k, float y)
+#define PAPER_H 66.0f           /* the signature's paper */
+#define PAPER_LARGE_H 131.0f    /* and with its dots twice as large */
+
+/* Where the paper stands: its top row, its height, the corner of its dots, how large they are. */
+typedef struct Paper {
+    float y, h, x, top;
+    int scale;
+} Paper;
+
+static Paper paper_of(const Card *k)
+{
+    const float a = k->x0 + 14.0f, b = k->x1 - 12.0f, mid = (a + b) / 2.0f;
+    Paper p = { k->my + 64.0f, PAPER_H, 0.0f, 0.0f, 1 };
+
+#ifdef UI_CARD_SIGNING
+    if (k->m->sign.on && k->m->sign.large) {
+        p.y = k->my - 30.0f;                    /* five rows of records stay over it, the buttons stand under it */
+        p.h = PAPER_LARGE_H;
+        p.scale = 2;
+        p.x = floorf(mid - 192.0f + lean(k, p.y + p.h / 2.0f));
+        p.top = floorf(p.y + 1.5f);
+        return p;
+    }
+#endif
+    p.x = floorf(mid + lean(k, p.y + 20.0f) - 8.0f - 96.0f);
+    p.top = floorf(p.y + 1.0f);
+    return p;
+}
+
+/* What is written, in blue ink. */
+static void draw_ink(const Card *k, const Paper *p)
+{
+    const UiImage *im = k->m->signature;
+
+    if (im == NULL) {
+        return;
+    }
+#ifdef UI_CARD_SIGNING
+    if (k->m->sign.moving) {                    /* one half at a time, in the middle */
+        const float half = (float)(UI_SIGN_W / 2 * p->scale), x = p->x + half / 2.0f;
+
+        fx_clip_left(k->c, x, p->top, 0.0f, 0.0f);
+        fx_clip_right(k->c, x + half, p->top, 0.0f, 0.0f);
+        fx_image(k->c, x - (k->m->sign.half ? half : 0.0f), p->top, im, 3 * p->scale, 255, 0x2040A0u, 256);
+        fx_clip_open(k->c);
+        return;
+    }
+#endif
+    fx_image(k->c, p->x, p->top, im, 3 * p->scale, 255, 0x2040A0u, 256);
+}
+
+static void draw_paper(const Card *k, const Paper *p)
 {
     const UiCardPage *m = k->m;
-    const float a = k->x0 + 14.0f, b = k->x1 - 12.0f, mid = (a + b) / 2.0f + lean(k, y + 20.0f);
+    const float a = k->x0 + 14.0f, b = k->x1 - 12.0f, mid = (a + b) / 2.0f + lean(k, p->y + 20.0f);
+#ifdef UI_CARD_SIGNING
+    const int empty = m->signature == NULL && !m->sign.on;
+#else
+    const int empty = m->signature == NULL;
+#endif
 
-    strip(k, a, b, y, 66.0f, 0x101828u, 0x101828u, 255, 0);
-    strip(k, a + 1.4f, b - 1.4f, y + 1.4f, 63.2f, 0xFCFCF8u, 0xF0F0E8u, 255, 0);
-    if (m->signature != NULL) {
-        fx_image(k->c, mid - 8.0f - (float)m->signature->w / 2.0f, y + 1.0f, m->signature, 3, 255,
-                 0x2040A0u, 256);          /* in blue ink */
-    } else {
-        ac_ink_in(k->c, mid - 8.0f - fx_text_w(k->c, m->unsigned_words, UI_FONT_LARGE, 4) / 2.0f, y + 24.0f, m->unsigned_words, 0x909088u, 4);
+    strip(k, a, b, p->y, p->h, 0x101828u, 0x101828u, 255, 0);
+    strip(k, a + 1.4f, b - 1.4f, p->y + 1.4f, p->h - 2.8f, 0xFCFCF8u, 0xF0F0E8u, 255, 0);
+    if (empty) {
+        ac_ink_in(k->c, mid - 8.0f - fx_text_w(k->c, m->unsigned_words, UI_FONT_LARGE, 4) / 2.0f, p->y + 24.0f, m->unsigned_words, 0x909088u, 4);
     }
 }
+
+#ifdef UI_CARD_SIGNING
+/* ---- signing ---- */
+
+/* A button's place on the middle row, its width and its top. */
+static void button_at(const Card *k, const Paper *p, int i, float *x, float *w, float *y)
+{
+    /* beside the dots: the tools at the left end, the paper's own at the right one; under the large paper: a row */
+    static const signed char col[UI_SIGN_BUTTONS] = { 0, 0, 1, 1, 2, 2 }, row[UI_SIGN_BUTTONS] = { 0, 1, 0, 1, 1, 0 };
+    const float a = k->x0 + 14.0f, b = k->x1 - 12.0f;
+
+    if (p->scale == 2) {
+        *w = (b - a - 5.0f * 6.0f) / 6.0f;
+        *x = a + (float)i * (*w + 6.0f);
+        *y = p->y + p->h + 6.0f;
+        return;
+    }
+    *w = col[i] == 2 ? 74.0f : 62.0f;
+    *x = col[i] == 2 ? b - 83.3f : a + 0.7f + 65.0f * (float)col[i];
+    *y = p->y + 8.0f + 26.0f * (float)row[i];
+}
+
+static int lit(const UiCardSign *s, int i)
+{
+    return (i == s->tool && !s->moving) || (i == UI_SIGN_ENLARGE && s->large) || (i == UI_SIGN_MOVING && s->moving);
+}
+
+static void draw_buttons(const Card *k, const Paper *p)
+{
+    const UiCardSign *s = &k->m->sign;
+    int i;
+
+    for (i = 0; i < UI_SIGN_BUTTONS; i++) {
+        const u32 face = lit(s, i) ? 0xF0B030u : 0xE0E0D8u;
+        float x, w, y, tw;
+
+        if (s->button[i].word == NULL) {
+            continue;
+        }
+        button_at(k, p, i, &x, &w, &y);
+        tw = fx_text_w(k->c, s->button[i].word, UI_FONT_LARGE, 3);
+        strip(k, x, x + w, y, 22.0f, 0x101010u, 0x101010u, 255, 0);
+        strip(k, x + 1.4f, x + w - 1.4f, y + 1.4f, 19.2f, face, face, 255, 0);
+        ac_ink_in(k->c, x + (w - tw) / 2.0f + lean(k, y + 11.0f), y + 4.0f, s->button[i].word, s->button[i].off ? 0xA8A8A0u : AC_INK, 3);
+    }
+}
+
+/* The square the pen or the eraser would draw. */
+static void draw_pen(const Card *k, const Paper *p)
+{
+    const UiCardSign *s = &k->m->sign;
+    const int w = s->dot_w * p->scale;
+    const int x = (int)(p->x + 0.5f) + (s->dot_x - s->dot_w / 2) * p->scale, y = (int)(p->top + 0.5f) + (s->dot_y - s->dot_w / 2) * p->scale;
+
+    if (s->moving || s->dot_x < 0 || s->dot_y < 0 || w <= 0) {
+        return;
+    }
+    if (s->tool == UI_SIGN_ERASER) {
+        ac_box(k->c, x, y, w, w, AC_WHITE);
+    }
+    ac_box(k->c, x - 1, y - 1, w + 2, 1, 0xE02020u);
+    ac_box(k->c, x - 1, y + w, w + 2, 1, 0xE02020u);
+    ac_box(k->c, x - 1, y, 1, w, 0xE02020u);
+    ac_box(k->c, x + w, y, 1, w, 0xE02020u);
+}
+
+static void sign_spots(const Card *k, const Paper *p)
+{
+    UiCardSign *s = &k->m->sign;
+    int i;
+
+    s->paper.r.x = (int)(p->x + 0.5f);
+    s->paper.r.y = (int)(p->top + 0.5f);
+    s->paper.r.w = UI_SIGN_W * p->scale;
+    s->paper.r.h = UI_SIGN_H * p->scale;
+    for (i = 0; s->on && i < UI_SIGN_BUTTONS; i++) {
+        UiSpot *q = &s->button[i].spot;
+        float x, w, y;
+
+        if (s->button[i].word != NULL) {
+            button_at(k, p, i, &x, &w, &y);
+            q->r.x = (int)(x + lean(k, y + 11.0f));
+            q->r.y = (int)y;
+            q->r.w = (int)w;
+            q->r.h = 22;
+            q->lean_l = q->lean_r = AC_LEAN;
+        }
+    }
+}
+#endif
 
 /* ---- the page ---- */
 
@@ -389,10 +536,16 @@ static u32 card_key(const UiCardPage *m)
 
     key = fx_key(fx_key(key, &m->in.look, sizeof m->in.look), &m->in.large_bars, sizeof m->in.large_bars);
     if (m->face == UI_CARD_BACK) {
-        key = fx_key_text(key, m->unsigned_words);
-        if (m->signature != NULL) {
-            key = fx_key(key, m->signature->rgba, (size_t)(m->signature->w * m->signature->h) * 4u);
+        const int is_signed = m->signature != NULL;
+
+        key = fx_key(fx_key_text(key, m->unsigned_words), &is_signed, sizeof is_signed);
+#ifdef UI_CARD_SIGNING
+        key = fx_key(fx_key(fx_key(key, &m->sign.on, sizeof m->sign.on), &m->sign.tool, sizeof m->sign.tool), &m->sign.large, sizeof m->sign.large);
+        key = fx_key(key, &m->sign.moving, sizeof m->sign.moving);
+        for (i = 0; m->sign.on && i < UI_SIGN_BUTTONS; i++) {
+            key = fx_key_text(fx_key(key, &m->sign.button[i].off, sizeof m->sign.button[i].off), m->sign.button[i].word != NULL ? m->sign.button[i].word : "");
         }
+#endif
         for (i = 0; i < m->records.total && i < UI_CARD_RECORDS; i++) {
             key = fx_key_text(fx_key_text(key, m->records.row[i].label), m->records.row[i].value);
         }
@@ -413,9 +566,11 @@ void ac_card_page(EidosUiCtx *c, UiCardPage *m)
     const float t = turning ? fabsf(1.0f - 2.0f * ((float)m->turn_age + 1.0f) / (float)(UI_CARD_TURN + 1)) : 1.0f;
     const float middle = (back ? 321.0f : 320.0f) + (float)(m->in.w - 640) / 2.0f, half = back ? 257.0f : 274.0f;
     const int band = (int)((1.0f - t) * BAND_H);
+    const int has_paper = m->signature != NULL || m->unsigned_words[0] != '\0';
     UiPageTop top = m->top;
     Card k = { c, m, colours_of(m), 0.0f, 0.0f, 0.0f, back ? 140.0f : 109.0f, (float)(m->in.w - 640) / 2.0f };
     FxPart f;
+    Paper paper;
     int i;
 
     if (turning) {
@@ -430,6 +585,13 @@ void ac_card_page(EidosUiCtx *c, UiCardPage *m)
     for (i = 0; i < UI_CARD_BADGES; i++) {
         memset(&m->badge[i].spot, 0, sizeof m->badge[i].spot);
     }
+    paper = paper_of(&k);
+#ifdef UI_CARD_SIGNING
+    memset(&m->sign.paper, 0, sizeof m->sign.paper);
+    for (i = 0; i < UI_SIGN_BUTTONS; i++) {
+        memset(&m->sign.button[i].spot, 0, sizeof m->sign.button[i].spot);
+    }
+#endif
     if (turning) {
         ground(c, &m->in);
         draw_body(&k, 0);
@@ -437,16 +599,30 @@ void ac_card_page(EidosUiCtx *c, UiCardPage *m)
         ground(c, &m->in);
         draw_body(&k, !back);
         if (back) {
-            const int paper = m->signature != NULL || m->unsigned_words[0] != '\0';
-
-            draw_records(&k, paper ? 189.0f : 260.0f);
-            if (paper) {
-                draw_signature(&k, k.my + 64.0f);
+            draw_records(&k, has_paper ? 189.0f : 260.0f, paper.y - 4.0f);
+            if (has_paper) {
+                draw_paper(&k, &paper);
+#ifdef UI_CARD_SIGNING
+                if (m->sign.on) {
+                    draw_buttons(&k, &paper);
+                }
+#endif
             }
         } else {
             draw_front(&k);
         }
         fx_part_end(c, &f);
+    }
+    if (!turning && back) {
+        draw_ink(&k, &paper);
+#ifdef UI_CARD_SIGNING
+        if (m->sign.on) {
+            draw_pen(&k, &paper);
+        }
+        if (m->sign.can || m->sign.on) {
+            sign_spots(&k, &paper);
+        }
+#endif
     }
     if (!turning) {
         m->records.seen = back ? m->records.total : 0;      /* all of them, there is nothing to scroll */
