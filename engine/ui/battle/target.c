@@ -158,6 +158,15 @@ static void target_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             sel_vp = legal[i] && (vp_list[i] & 1) != 0 ? -1 : sel_vp;
         }
     }
+    if (sel_vp < 0 && known) {
+        /* the page was opened by a tap, the game put no cursor: the foe furthest left, where its own keys start */
+        for (i = 0; i < rows; i++) {
+            if (legal[i] && (vp_list[i] & 1) != 0 && (ci < 0 || at[i].x < at[ci].x)) {
+                ci = i;
+            }
+        }
+        sel_vp = ci >= 0 ? vp_list[ci] : -1;
+    }
     for (i = rows - 1; i >= 0; i--) {
         ci = legal[i] && (ci < 0 || vp_list[i] == sel_vp || (vp_list[ci] != sel_vp && i < ci)) ? i : ci;
     }

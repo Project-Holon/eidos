@@ -614,6 +614,7 @@ static void medals(const char *s)
         if (status == 4) {
             MEDAL_BOX_AcknowledgeMedal(box, (u16)i, 12, (u8)(1 + i % 12), (u8)(1 + i % 28));
         } else {
+            MEDAL_BOX_AcknowledgeMedal(box, (u16)i, 12, (u8)(1 + i % 12), (u8)(1 + i % 28));     /* (its day) */
             MEDAL_INFO_SetStatus(MEDAL_BOX_WriteMedal(box, (u16)i), (u8)status);
         }
     }

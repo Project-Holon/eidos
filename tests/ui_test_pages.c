@@ -76,3 +76,63 @@ void ui_cgear_board_large(EidosUiCtx *c, UiCgearCustom *m, int x, int y, u32 rim
     (void)c; (void)m; (void)x; (void)y; (void)rim; (void)right;
     reached("ui_cgear_board_large");
 }
+
+float fx_dot(const EidosUiCtx *c, int thirds)
+{
+    (void)c; (void)thirds;
+    reached("fx_dot");
+    return 1.0f;
+}
+
+float fx_text(EidosUiCtx *c, float x, float y, const char *utf8, u32 rgb, s32 shadow, int font, int thirds)
+{
+    (void)c; (void)x; (void)y; (void)utf8; (void)rgb; (void)shadow; (void)font; (void)thirds;
+    reached("fx_text");
+    return 0.0f;
+}
+
+float fx_text_w(const EidosUiCtx *c, const char *utf8, int font, int thirds)
+{
+    (void)c; (void)utf8; (void)font; (void)thirds;
+    reached("fx_text_w");
+    return 0.0f;
+}
+
+void fx_image(EidosUiCtx *c, float x, float y, const UiImage *im, int thirds, int a, u32 tint, int mix)
+{
+    (void)c; (void)x; (void)y; (void)im; (void)thirds; (void)a; (void)tint; (void)mix;
+    reached("fx_image");
+}
+
+int ui_letters_said(EidosUiCtx *c, const void *bmp, int line, int x, int y, u32 ink, u32 accent, u32 shadow, int *w)
+{
+    (void)c; (void)bmp; (void)line; (void)x; (void)y; (void)ink; (void)accent; (void)shadow; (void)w;
+    reached("ui_letters_said");
+    return 0;
+}
+
+void ui_settings_window(UiSettingsPage *m, int show, int step)
+{
+    (void)m; (void)show; (void)step;
+    reached("ui_settings_window");
+}
+
+const char *ui_getenv(const char *name)
+{
+    return getenv(name);
+}
+
+/* The game's own word for a type: these tests have no game text, the interface's word stands. */
+int ui_type_game_name(int type, char *out, int cap)
+{
+    (void)type; (void)out; (void)cap;
+    return 0;
+}
+
+/* (weak: test_ui_input has the game's texts, game_text.c) */
+__attribute__((weak)) const char *ui_item_full_name(u32 id, char *out, int cap)
+{
+    (void)id; (void)cap;
+    reached("ui_item_full_name");
+    return out;
+}
