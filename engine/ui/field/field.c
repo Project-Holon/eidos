@@ -810,6 +810,7 @@ static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     FieldNow f;
     int cw = c->canvas->w, ch = c->canvas->h;
     const int paged = UI_THEME_PAGE(field_bar), bh = paged ? page_bar_h() : ui_top_bar_h();
+    int held = 0;                   /* the bar stands, but something holds the game */
     char place[64], clock[8], s_m[4];
     BarNow now;
     int comm, last_cmd;
@@ -985,8 +986,10 @@ static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                                                                    && GAMESYSTEM_IsEventActive(f.gs) != 0)) {
         /* a list or a text box (the Union Room's talks run with no
          * event; its battle rule card stands at the top of the screen):
-         * the bar makes room for them too, but stays for a passer-by's balloon */
-        g_bar_slide = g_bar_slide + 3 < bh + 1 ? g_bar_slide + 3 : bh + 1;
+         * the bar makes room for them too, but stays for a passer-by's balloon,
+         * and where the theme's bar stands through a talk */
+        held = paged && g_bar_page.stays && f.mode == 0;
+        g_bar_slide = held ? 0 : g_bar_slide + 3 < bh + 1 ? g_bar_slide + 3 : bh + 1;
     } else {
         g_bar_slide = g_bar_slide > 2 ? g_bar_slide - 2 : 0;
     }
@@ -1005,6 +1008,9 @@ static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         FieldBarHits hit;
         const UiFieldBar *m = field_bar_page(c, in, &f, g_bar_slide, &hit);
 
+        if (held) {
+            memset(&hit, 0, sizeof hit);
+        }
         g_field_item_btn_x = m->button[UI_BAR_ITEM].spot.r.x;
         g_field_item_btn_bh = bh;
         g_field_cgear_btn_x = m->button[UI_BAR_GEAR].spot.r.x;
@@ -1196,8 +1202,8 @@ static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     ui_pop(c, 0, -g_bar_slide, &saved_clip);
 drawn:
-    if (g_bar_slide > 0) {
-        return;                             /* no clicks while it moves     */
+    if (g_bar_slide > 0 || held) {
+        return;                             /* no clicks while it moves or rests */
     }
     if (g_show_tracker) {
         /* the Tracker: a sheet unfolding from the bar, the keys its own
