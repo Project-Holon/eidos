@@ -12,6 +12,7 @@
 
 #include "achroma.h"
 #include "pages/townmap.h"
+#include "sea.inc"
 
 #define MAP_GOLD   0xF8B830u
 #define PAPER_X    330.0f
@@ -27,6 +28,37 @@ typedef struct Page {
     float k;                    /* dots a map pixel takes */
     float mid_x, mid_y;         /* where the pointer stands while the map can slide */
 } Page;
+
+/* The game's map ends in the middle of the sea.  The same picture with more sea east of it: ours, put together from
+ * the map's own dots (sea.inc).  A picture of another size stays as it is.
+ * `again`: the page has just opened, the map may be another one at the same place. */
+static const UiImage *with_sea(const UiImage *map, int again)
+{
+    static u8 dots[SEA_WIDE * UI_TOWNMAP_H * 4];
+    static UiImage wide;
+    static const u8 *made_of;
+    const u8 (*from)[3] = k_sea;
+    int x, y;
+
+    if (map == NULL || map->rgba == NULL || map->w != SEA_X || map->h != UI_TOWNMAP_H) {
+        return map;
+    }
+    if (again || made_of != map->rgba) {
+        for (y = 0; y < UI_TOWNMAP_H; y++) {
+            u8 *row = dots + y * SEA_WIDE * 4;
+
+            memcpy(row, map->rgba + y * SEA_X * 4, SEA_FROM * 4);
+            for (x = SEA_FROM; x < SEA_WIDE; x += (*from++)[2]) {
+                memcpy(row + x * 4, map->rgba + ((*from)[1] * SEA_X + (*from)[0]) * 4, (size_t)(*from)[2] * 4u);
+            }
+        }
+        made_of = map->rgba;
+        wide.w = SEA_WIDE;
+        wide.h = UI_TOWNMAP_H;
+        wide.rgba = dots;
+    }
+    return &wide;
+}
 
 /* The map pixel that stands at (mid_x, mid_y): what stays when the map's size changes. */
 static struct { float x, y; int kept; } g_mid;
@@ -130,7 +162,9 @@ static void draw_map(const Page *p, int dots)
     EidosUiCtx *c = p->c;
     UiTownMapPage *m = p->m;
     const EidosUiRect box = { 0, (int)p->top, (int)ac_edge(&p->s, p->top) + 4, (int)(p->foot - p->top) };
-    const int wide = m->picture != NULL ? m->picture->w : UI_TOWNMAP_W;
+    const UiImage *const own = m->picture;
+    const UiImage *const sea = with_sea(own, m->in.age == 0);
+    const int wide = sea != NULL ? sea->w : UI_TOWNMAP_W;
     float ox, oy;
     int x, y, at_x, at_y;
     FxPart f;
@@ -149,7 +183,9 @@ static void draw_map(const Page *p, int dots)
             ac_box(c, x - 2, y - 2, (int)((float)wide * p->k) + 4, (int)((float)UI_TOWNMAP_H * p->k) + 4, AC_WHITE);
             ac_box(c, x - 1, y - 1, (int)((float)wide * p->k) + 2, (int)((float)UI_TOWNMAP_H * p->k) + 2, AC_BLACK);
         }
+        m->picture = sea;
         ui_townmap_draw(c, m, m->map.x, m->map.y, dots, box);
+        m->picture = own;
         fx_part_end(c, &f);
     }
     if (m->cursor_on) {
