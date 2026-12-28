@@ -20,6 +20,8 @@ void harmonia_cgear(EidosUiCtx *c, UiCgearMenu *m);
 void harmonia_cgear_custom(EidosUiCtx *c, UiCgearCustom *m);
 void plasma_cgear(EidosUiCtx *c, UiCgearMenu *m);
 void plasma_cgear_custom(EidosUiCtx *c, UiCgearCustom *m);
+void harmonia_settings(EidosUiCtx *c, UiSettingsPage *m);
+void plasma_settings(EidosUiCtx *c, UiSettingsPage *m);
 
 /* theme_harmonia.c's and theme_plasma.c's surfaces */
 void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a);

@@ -378,4 +378,5 @@ const UiThemePages harmonia_pages = {
     .pc = harmonia_pc,
     .cgear = harmonia_cgear,
     .cgear_custom = harmonia_cgear_custom,
+    .settings = harmonia_settings,
 };

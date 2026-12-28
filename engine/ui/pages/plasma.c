@@ -334,4 +334,5 @@ const UiThemePages plasma_pages = {
     .pc = plasma_pc,
     .cgear = plasma_cgear,
     .cgear_custom = plasma_cgear_custom,
+    .settings = plasma_settings,
 };
