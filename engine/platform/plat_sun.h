@@ -47,6 +47,13 @@ typedef struct SunBall {
                                      * none), texels a unit */
 } SunBall;
 
+/* The ground under a place, looked for again only when the place or the scene is another: its x, height and z, and how much
+ * lower the ground is drawn; scene_gen 0: none looked for. */
+typedef struct SunGround {
+    u32 scene_gen;
+    float at[3], drop;
+} SunGround;
+
 typedef struct SunFrame {
     int on;                         /* this frame has shadows to draw */
     unsigned serial;                /* the snapshot it is for */
@@ -70,9 +77,7 @@ typedef struct SunFrame {
     float scale;                    /* a unit of the map in the battle's space */
     SunBox box[SUN_BOXES];
     float to_map[2][3];             /* a place's x and z on the map: rows for (x, z, 1) */
-    /* the ground under each sprite, looked for again only when the sprite's place or the scene is another: its x, height
-     * and z, and how much lower the ground is; scene_gen 0: none looked for */
-    struct { u32 scene_gen; float at[3], drop; } ground[G3D_BACKDROP_SPRITES];
+    SunGround ground[G3D_BACKDROP_SPRITES], home[G3D_BACKDROP_SPRITES]; /* under each sprite, and under its slot */
     float ball;                     /* how far from the camera the thrown ball was as a particle, 0: none this throw */
     SunBall thrown;
 } SunFrame;

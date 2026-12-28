@@ -173,6 +173,7 @@ typedef struct G3dSnapTex {
 typedef struct G3dBackdrop {
     u32 valid;
     float eye[3], target[3], up[3];
+    float rest_eye[3];              /* where the camera is while a command is chosen, wherever it is now */
     float fovy_sin, fovy_cos, aspect, znear, zfar;
     const void *scene;      /* a BmapScene, or NULL: only the sky colour   */
     u32 scene_gen;
