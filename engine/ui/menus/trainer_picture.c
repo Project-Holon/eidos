@@ -142,3 +142,12 @@ void menu_pic_load(int sex)
     free(sf);
     free(pf);
 }
+
+/* The picture, read when it is asked for the first time or has changed; NULL when the card has none. */
+const UiImage *menu_player_picture(int sex)
+{
+    if (PIC_STALE(sex)) {
+        menu_pic_load(sex);
+    }
+    return g_menu_pic_ok == 1 ? &g_menu_pic_im : NULL;
+}

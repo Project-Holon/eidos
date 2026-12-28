@@ -10,3 +10,4 @@ engine/ui/title/mods.c
 engine/ui/title/update.c
 engine/ui/title/prepare.c
 engine/ui/title/backdrop.c
+engine/ui/title/menu_page.c

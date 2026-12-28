@@ -17,3 +17,6 @@ engine/ui/title/menu.c	*(const u8 *const *)((const char *)work + 0xE8)	*(const u
 engine/ui/title/menu.c	*(const u8 *const *)((const char *)work + 0xF0)	*(const u8 *const *)((const char *)work + 0x13C)	StartMenuWork.descWindow
 engine/ui/title/menu.c	*(const u8 *const *)((const char *)work + 0x7C)	*(const u8 *const *)((const char *)work + 0x98)	StartMenuWork.yesNoMenu
 engine/ui/title/menu.c	work + 0x12A	work + 0x17B	StartMenuWork.subState
+engine/ui/title/menu.c	rd16(PLAYER_LOCATION_GetLocationA(PLAYER_LOCATION_GetData(save)), 4	=	Location.zoneId
+engine/ui/title/menu.c	rd16(record, 0	=	LocationRecord.zone_id
+engine/ui/title/menu_page.c	rd16(all, (u32)zone * ZONE_BYTES + ZONE_NAME	=	ZoneHeader.placeNameId, 0x30 bytes a zone in both

@@ -332,6 +332,12 @@ BP after	PCO après	GP danach	PL dopo	PB después
 Shards after	Tessons après	Stücke danach	Cocci dopo	Partes después
 Leave the shop.	Quitter la boutique.	Den Laden verlassen.	Esci dal negozio.	Salir de la tienda.
 NEW MOVE	NOUVELLE CAPACITÉ	NEUE ATTACKE	NUOVA MOSSA	NUEVO MOVIMIENTO
+SEEN	VUS	GESEHEN	VISTI	VISTOS
+NO SAVES	AUCUNE SAUVEGARDE	KEIN SPIELSTAND	NESSUN SALVATAGGIO	SIN PARTIDAS
+Style	Style	Stil	Stile	Estilo
+Version	Version	Edition	Versione	Edición
+Saves	Sauvegardes	Spielstände	Salvataggi	Partidas
+%d on	%d activés	%d an	%d attive	%d activados
 # The mod manager, the mod rows of Settings and the Multiplayer screens.
 MODS	MODS	MODS	MOD	MODS
 %d ON	ACTIFS: %d	AN: %d	ATTIVE: %d	ACTIVOS: %d
@@ -794,7 +800,6 @@ co-op paused	coop en pause	Koop pausiert	co-op in pausa	cooperativo en pausa
 %d of %d PP	%d PP sur %d	%d von %d AP	%d PP su %d	%d PP de %d
 %d of 30 Pokemon	%d Pokémon sur 30	%d von 30 Pokémon	%d Pokémon su 30	%d Pokémon de 30
 %d of 8 badges	%d badges sur 8	%d von 8 Orden	%d medaglie su 8	%d medallas de 8
-%d on	%d activés	%d an	%d attive	%d activados
 %d place	%d lieu	%d Ort	%d luogo	%d lugar
 %d places	%d lieux	%d Orte	%d luoghi	%d lugares
 %d PP	%d PP	%d AP	%d PP	%d PP

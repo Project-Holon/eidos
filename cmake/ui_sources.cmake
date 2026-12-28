@@ -59,6 +59,7 @@ set(EIDOS_TITLE_UI_SOURCES
     ${_ui}/title/boot.c
     ${_ui}/title/logo.c
     ${_ui}/title/menu.c
+    ${_ui}/title/menu_page.c
     ${_ui}/title/mods.c
     ${_ui}/title/prepare.c
     ${_ui}/title/saves.c

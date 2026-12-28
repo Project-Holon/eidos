@@ -3,6 +3,7 @@
  */
 
 #include "title.h"
+#include "../theme_pages.h"
 #include "game_addr.h"
 
 /* ------------------------------------------------------------------ */
@@ -183,6 +184,8 @@ static void title_reset(void)
     g_title_seen = 0;
 }
 
+struct TitleSceneSeen g_title_scene_seen;
+
 static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     EidosUiCanvas *cv = c->canvas;
@@ -196,6 +199,13 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->zoom = title_zoom(in);
     view->blur = 0;
     view->hide_2d = 1;
+    if (UI_THEME_PAGE(title_menu)) {
+        view->keep_world = 1;           /* the menu's page stands before it */
+        g_title_scene_seen.frame = in->frame;
+        g_title_scene_seen.w = in->win_w;
+        g_title_scene_seen.h = in->win_h;
+        g_title_scene_seen.seen = 1;
+    }
     g_title_seen++;
     g_title_passed = 1;
 
