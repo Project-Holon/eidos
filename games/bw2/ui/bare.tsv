@@ -77,6 +77,7 @@ engine/ui/field/field.c	rdp(f->panel, 0	=	CGearWork.stepFunc
 engine/ui/field/field.c	rdp(f.panel, 0	=	CGearWork.stepFunc
 engine/ui/field/field.c	panel[0x45A]	panel[0x30B]	CGearWork.commEnabled
 engine/ui/field/field.c	gear[0x45A]	gear[0x30B]	CGearWork.commEnabled
+engine/ui/field/field.c	rd16(gear, GEAR_LIGHT + 2 * kind	=	CGearWork.targetPalIndex, an element of two bytes
 engine/ui/field/menu.c	rdp(f->gs, 0x1C	=	GameSystem.gameData
 engine/ui/field/menu.c	menu *	=	FieldMenu, the same struct
 engine/ui/field/menu.c	it *	=	FieldMenuItem, the same struct
