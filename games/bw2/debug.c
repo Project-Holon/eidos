@@ -523,7 +523,7 @@ static void open_reminder(const char *s)
 static const char *const k_people[] = { "Anna", "Theo", "Mirelle", "Bo", "Junko", "Nils", "Carmen" };
 
 extern void *MAIL_Create(int heap), MAIL_InitForPlayer(void *mail, u8 design, u32 unused, void *gd), *MAIL_GetBox(void *gd),
-             MAIL_SetWriterName(void *mail, const void *name), MAIL_SetGender(void *mail, u8 gender),
+             MAIL_SetWriterName(void *mail, const void *name),
              MAIL_SetMessage(void *mail, void *pms, u32 index), MAIL_SetMessageId(void *mail, u16 id),
              MAIL_SetSlot(void *box, u32 kind, int index, const void *mail);
 extern void *GAME_DATA_GetDendouSave(void *gd), DENDOU_SAVEDATA_SetRecord(void *rec, void *party, void *date, u32 heap);
@@ -552,7 +552,7 @@ static void mails(int n)
             name[k] = (u8)s[k];
         }
         MAIL_SetWriterName(mail, name);
-        MAIL_SetGender(mail, (u8)(i % 7 != 1 && i % 7 != 3 && i % 7 != 5));
+        ((u8 *)mail)[4] = (u8)(i % 7 != 1 && i % 7 != 3 && i % 7 != 5);     /* Mail.gender: no setter in the game */
         for (k = 0; k < 3; k++) {
             pms[0] = 5;                 /* the letters' sentences */
             pms[1] = (u16)((3 * i + k) % 21);
