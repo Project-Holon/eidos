@@ -291,6 +291,7 @@ void ac_townmap(EidosUiCtx *c, UiTownMapPage *m);
 void ac_card_page(EidosUiCtx *c, UiCardPage *m);
 void ac_title_page(EidosUiCtx *c, UiTitlePage *m);
 void ac_saves_page(EidosUiCtx *c, UiSavesPage *m);
+void ac_title_start(EidosUiCtx *c, const UiTitleStart *m);     /* start.c */
 void ac_settings(EidosUiCtx *c, UiSettingsPage *m);
 void ac_dex(EidosUiCtx *c, UiDexPage *m);
 void ac_pc(EidosUiCtx *c, UiPcPage *m);

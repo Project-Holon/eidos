@@ -13,6 +13,11 @@ static void title_menu(EidosUiCtx *c, UiTitlePage *m)
     pl_title(c, 1, m);
 }
 
+static void title_start(EidosUiCtx *c, const UiTitleStart *m)
+{
+    pl_title_start(c, 1, m);
+}
+
 static void saves(EidosUiCtx *c, UiSavesPage *m)
 {
     pl_title_saves(c, 1, m);
@@ -103,6 +108,7 @@ const UiThemePages ui_pages_helix = {
     .options = options,
     .title_menu = title_menu,
     .saves = saves,
+    .title_start = title_start,
     .exact_arrows = 1,
     .empty_ribbons = 1,
     .title_dx = -14,

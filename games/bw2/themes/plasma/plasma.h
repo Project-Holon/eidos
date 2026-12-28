@@ -259,6 +259,7 @@ void pl_words_draw(EidosUiCtx *c, const PlSet *s, const PlWords *w, float x, flo
 
 void pl_options(EidosUiCtx *c, int leans, UiOptionsPage *m);
 void pl_title(EidosUiCtx *c, int leans, UiTitlePage *m);
+void pl_title_start(EidosUiCtx *c, int leans, const UiTitleStart *m);      /* start.c */
 /* Its save files (title_saves.c). */
 void pl_title_saves(EidosUiCtx *c, int leans, UiSavesPage *m);
 void pl_settings(EidosUiCtx *c, int leans, UiSettingsPage *m);

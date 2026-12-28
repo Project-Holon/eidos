@@ -242,6 +242,36 @@ void title_way_keys(const TitleWay *w, int ready)
     }
 }
 
+/* PRESS START in the theme's own shape, 0: it has none.  Pressed, it lights up, and with the game's close-up it goes. */
+#define START_LIT   4           /* frames it only shines                       */
+#define START_GOES  15
+
+static int title_start_page(EidosUiCtx *c, const EidosUiFrame *in, const TitleWay *way, const char *words, int y, int h)
+{
+    static u32 last, went;
+    const UiThemePages *t = ui_theme_pages();
+    UiTitleStart m;
+
+    if (way->foot <= 0.0f || way->back || in->frame - last > 2u) {
+        went = in->frame;
+    }
+    last = in->frame;
+    if (t == NULL || t->title_start == NULL) {
+        return 0;
+    }
+    memset(&m, 0, sizeof m);
+    ui_page_in(c, in, &m.in);
+    m.words = words;
+    m.y = (float)y;
+    m.h = (float)h;
+    m.lit = g_started;
+    m.leave = way->back ? way->foot : ui_clamp((int)(in->frame - went) - START_LIT, 0, START_GOES) / (float)START_GOES;
+    if (m.leave < 1.0f) {
+        t->title_start(c, &m);
+    }
+    return 1;
+}
+
 static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     EidosUiCanvas *cv = c->canvas;
@@ -305,11 +335,14 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (on) {
             const char *s = ui_tr("PRESS START");
             int tw = ui_text_w(s, UI_FONT_LARGE), pw = tw + 36, ph = 26;
-            int px = (W - pw) / 2, themed;
+            int px = (W - pw) / 2, themed, own;
 
             hh = 17;
             y = H - hh - ph - ui_clamp(H / 10, 8, 30);
-            themed = ui_box(c, "press-start", px, y, pw, ph, &ui_look_press_start);
+            ui_pop(c, 0, down, &clip);          /* (a theme's own does not go with the bar) */
+            own = title_start_page(c, in, &way, s, y, ph);
+            ui_push(c, 0, down, &clip);
+            themed = own || ui_box(c, "press-start", px, y, pw, ph, &ui_look_press_start);
             if (!themed) {
                 /* the bar's top follows the cut corner, a pixel inside it
                  * (the panel's inside starts where column + row >= 8) */
@@ -321,8 +354,10 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                     ui_fill(c, px + bx, y + top, 1, ph - 3 - top, UI_CYAN, 255);
                 }
             }
-            ui_text(c, px + (pw - tw) / 2, y + ui_text_y(ph, UI_FONT_LARGE), s,
-                    UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+            if (!own) {
+                ui_text(c, px + (pw - tw) / 2, y + ui_text_y(ph, UI_FONT_LARGE), s,
+                        UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+            }
         }
     }
     /* the credit, bottom left (dark ink on White's light floor) */

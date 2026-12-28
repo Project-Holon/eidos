@@ -103,6 +103,17 @@ typedef struct UiTitlePage {
                                    go between them and UP and DOWN on the card choose the save */
 } UiTitlePage;
 
+/* The title screen's PRESS START, over the moving scene.  The recipe has the game's blink: the page is asked for it only
+ * while it shows.  A click anywhere is START, so it answers with no spot. */
+typedef struct UiTitleStart {
+    UiPageIn in;
+    const char *words;          /* "PRESS START", the player's language        */
+    float y, h;                 /* its rows; it stands in the canvas's middle  */
+    int lit;                    /* it was pressed                              */
+    float leave;                /* 0 it stands, 1 it is gone: over the start of the game's close-up, and back the same
+                                   way when the title comes again              */
+} UiTitleStart;
+
 /* The save files (the title menu's Saves button): the save shown, with the
  * arrows to the others, and what can be done with it.  LEFT and RIGHT choose
  * the save, UP and DOWN the row. */

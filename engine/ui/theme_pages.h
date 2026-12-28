@@ -614,6 +614,7 @@ struct UiThemePages {
     void (*manual)(EidosUiCtx *c, UiManualPage *m);     /* the Help program of the Pokemon Center's PC */
     int name_fine;              /* 1: the name entry draws at the window's own pixels (fine.h) */
     void (*saves)(EidosUiCtx *c, UiSavesPage *m);       /* the title menu's save files */
+    void (*title_start)(EidosUiCtx *c, const UiTitleStart *m);  /* the title's PRESS START; NULL: the plate of theme.h */
 };
 typedef struct UiThemePages UiThemePages;
 
