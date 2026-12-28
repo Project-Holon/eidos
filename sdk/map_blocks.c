@@ -1302,10 +1302,19 @@ static int build_patch(const char *s, u8 **out, u32 *out_size)
             }
             if (box_set) {
                 /* the model's box (the game draws a block only when its box is in view): x y z, then its
-                 * width, height and depth, in steps of the box's own scale */
-                const float bs = (float)(int)rd32(m + src.model + 0x38) / 4096.0f;
+                 * width, height and depth, in steps of the box's own scale (0x38, and one over it at 0x3C).  A box
+                 * that has grown past what 16 bits hold gets a larger scale: cut short, it would miss the view
+                 * where the block is still in sight. */
+                float bs = (float)(int)rd32(m + src.model + 0x38) / 4096.0f;
                 int k;
 
+                for (k = 0; k < 6 && bs > 0.0f; k++) {
+                    while (fabsf(box[k]) / bs * 4096.0f > 32767.0f) {
+                        bs *= 2.0f;
+                        wr32(m + src.model + 0x38, (u32)lroundf(bs * 4096.0f));
+                        wr32(m + src.model + 0x3C, (u32)lroundf(4096.0f / bs));
+                    }
+                }
                 for (k = 0; k < 6 && bs > 0.0f; k++) {
                     wr16(m + src.model + 0x2C + 2 * k, to_fx16(box[k] / bs));
                 }
