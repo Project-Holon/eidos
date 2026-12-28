@@ -38,3 +38,9 @@ patch_ov094_btlv_effect.c	BTLV_EFFECT_StartPokeSpriteTransitionTask	-	the rotate
 #
 # the registration after a catch: its fade under the one-screen card
 patch_ov207_zukan_toroku_graphic.c
+#
+# the encounter effects across a wide window
+patch_ov076_enceff_model_scene.c
+patch_ov077_enceff_cell_grid.c
+patch_ov077_enceff_cell_grid.c	ENCEFF_DrawCellGrid	pool:d_021F5A58/g_021F5A58=318_12_0	the scale (1, 1, 1) the function starts from
+patch_ov078_enceff_ripple.c
