@@ -57,9 +57,6 @@ int bmap_gimmick_lift_anim(unsigned zone, unsigned lift, unsigned model, int sta
     return -1;
 }
 
-/* The stadiums' and courts' walls (map/repair/stadium.c): by Black's zones. */
-void bmap_stadium_shell(BmapScene *s, unsigned zone) { (void)s; (void)zone; }
-
 /* Black City's and White Forest's blocks (map/wfbc.c): this game's two places
  * have a file of their own. */
 BmapWfbc g_bmap_wfbc;

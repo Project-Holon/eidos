@@ -140,7 +140,7 @@ tells how the builder works.
 - A Pokestar Studios film keeps the studio's stage.
 
 What Black has and this game does not yet (`sets/backdrop/backdrop.c`): remade
-models, the gyms' devices as the files have them, the stadiums' walls, N's
+models, the gyms' devices as the files have them, N's
 close-up, the clouds under the League, the blocks of Black City and White Forest,
 the sun's shadows on the map, the ball's shadow. White 2's own zones and areas
 (the pairs its program puts in place of Black 2's) are not used, so its Opelucid

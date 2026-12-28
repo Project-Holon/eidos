@@ -2,7 +2,7 @@
 # the map's builder, the placement and the battle's camera and sprites.
 #
 # Not here, each with its answer in backdrop.c: the remade models, the gym
-# puzzles, the stadium rooms, Black City and White Forest, N's close-up and the
+# puzzles, Black City and White Forest, N's close-up and the
 # hand-made spots.  All of them go by Black's zones and model numbers.
 sdk/battle_view.c
 engine/ui/weather_layer.c
@@ -35,6 +35,7 @@ engine/world/map/repair/rock_water.c
 engine/world/map/repair/sea_bed.c
 engine/world/map/repair/shore_lip.c
 engine/world/map/repair/sunk_ground.c
+engine/world/map/repair/stadium.c
 engine/world/map/repair/water_pictures.c
 engine/world/sunk/depth.c
 engine/world/sunk/effects.c

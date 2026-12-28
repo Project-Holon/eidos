@@ -276,3 +276,5 @@ sdk/battle_view.c	rd8(setup, SIT_SEASON	=	the same member (compared struct by st
 sdk/battle_view.c	slots + 0x28u	slots + 0x2Cu	sizeof FieldG3dMapperSlot
 engine/world/map/area.c	rd16(bb_of(&c->area_file), index * 10u	=	AreaData.modelSetId, this game's own line
 sdk/field_time.c	PTR(camera, CAM_G3D	=	FieldCamera.g3dCamera (offsets.tsv; sdk/battle_view.c has the name too)
+engine/world/map/repair/stadium.c	rd32(m, 4u + (n + k) * 4u	=	a building pack of the ROM, laid out as Black's
+engine/world/map/repair/stadium.c	rd32(m, 4u + k * 4u	=	the same

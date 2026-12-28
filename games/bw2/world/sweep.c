@@ -377,8 +377,8 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
         lens += g_z[k] < 4.0f;
     }
     own = covered(&c, OWN_X, GROUND, OWN_Z, 3.6f, 3.6f, blue);
-    foe = covered(&c, FOE_X, GROUND + s->foe_dy, FOE_Z + s->foe_dz, 3.6f, 3.6f, red);
-    wall = (tile_at(s, OWN_X, OWN_Z) == BMAP_TILE_BLOCKED) + 2 * (tile_at(s, FOE_X, FOE_Z + s->foe_dz) == BMAP_TILE_BLOCKED);
+    foe = covered(&c, FOE_X, GROUND + s->foe_dy, FOE_Z - s->foe_dz, 3.6f, 3.6f, red);
+    wall = (tile_at(s, OWN_X, OWN_Z) == BMAP_TILE_BLOCKED) + 2 * (tile_at(s, FOE_X, FOE_Z - s->foe_dz) == BMAP_TILE_BLOCKED);
     dx = (s->place_x - r->px) / 16.0f;
     dz = (s->place_z - r->pz) / 16.0f;
     turn = fmodf(s->place_a * 57.29578f - (float)r->pf + 900.0f, 360.0f) - 180.0f;
