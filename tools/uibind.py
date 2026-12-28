@@ -121,7 +121,7 @@ OVERLAY_CALLS = {"ui_game_app": 0, "app_work": 0, "bw_overlay_is_loaded": 0, "ui
 # A function of the interface that is given an overlay's number says so by the name of the parameter.
 OVERLAY_PARAM = re.compile(r"\b(\w+)\(([^(){};]*\b(?:int|s32|u32) overlay\b[^(){};]*)\)")
 OVERLAY_DEFINE = re.compile(r"^(?:\w+_)?(?:OVERLAY|OV)(?:_\w+)?$")
-OVERLAY_TEST = re.compile(r"((?:(?:PROC_OVERLAY|\+ 0x04u?|, 0x04u?)\s*\)|\bov)\s*[!=]=\s*)(\d{2,3})(?=u?\b)")
+OVERLAY_TEST = re.compile(r"((?:(?:PROC_OVERLAY|\+ 0x04u?|, 0x04u?)\s*\)|\bov|\boverlayId)\s*[!=]=\s*)(\d{2,3})(?=u?\b)")
 ADDR_ROW = re.compile(r"^(#define\s+(GA_\w+)\s+)0x([0-9A-F]{8})u(\s+/\*\s(\w+) (\w+))", re.M)
 
 

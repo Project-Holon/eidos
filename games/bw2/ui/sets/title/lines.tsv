@@ -1,0 +1,5 @@
+# Single lines of the title that differ: file, Black's line, this game's, reason.
+engine/ui/title/menu.c	case 7: return "RELOCATOR";	case 7: return "RELOCATOR"; case 8: return "UNOVA LINK";	one more row
+engine/ui/title/menu.c	if (k == 8) {	if (k == 9) {	STARTMENU_ROW_NONE
+engine/ui/title/menu.c	for (i = 0; i < 8; i++) {	for (i = 0; i < 9; i++) {	STARTMENU_ROW_COUNT
+engine/ui/title/menu.c	int kinds[8];                       /* its rows, by kind */	int kinds[9];	the same

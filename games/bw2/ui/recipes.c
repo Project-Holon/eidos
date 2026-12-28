@@ -20,6 +20,8 @@ GROUP(bag);
 GROUP(shop);
 GROUP(dex);
 GROUP(input);
+GROUP(title);
+GROUP(boot);
 
 /* the menus this game has so far */
 extern const EidosUiRecipe menu_recipe_catch, menu_recipe_options, menu_recipe_save, menu_recipe_townmap, menu_recipe_card;
@@ -31,6 +33,7 @@ const EidosUiRecipeGroup eidos_ui_groups[] = {
     { ui_recipes_keyboard, &ui_recipes_keyboard_count },
     { ui_recipes_settings, &ui_recipes_settings_count },
     { ui_recipes_input, &ui_recipes_input_count },      /* over the screen that opened it */
+    { ui_recipes_title, &ui_recipes_title_count },
     { ui_recipes_battle, &ui_recipes_battle_count },
     { ui_recipes_bag, &ui_recipes_bag_count },
     { ui_recipes_shop, &ui_recipes_shop_count },
@@ -38,6 +41,7 @@ const EidosUiRecipeGroup eidos_ui_groups[] = {
     { ui_recipes_party, &ui_recipes_party_count },
     { k_menus, &k_menu_count },
     { ui_recipes_field, &ui_recipes_field_count },
+    { ui_recipes_boot, &ui_recipes_boot_count },
     { ui_recipes_lower, &ui_recipes_lower_count },
 };
 
