@@ -341,6 +341,15 @@ static const char *k_fsw =
     "    vec4 res = vec4(0.0, 0.0, 0.0, 1.0);\n"
     /* A scene drawn for the DS's own frame: nothing outside its rectangle. */
     "    bool done = crop != 0 && (duv.x < 0.0 || duv.y < 0.0 || duv.x >= 1.0 || duv.y >= 1.0);\n"
+    /* crop 2: a row with one colour at both edges goes on to the sides */
+    "    if (done && crop > 1 && hide2d == 0 && rows) {\n"
+    "        ivec2 sc = ivec2(texsize);\n"
+    "        int cy = clamp(int(floor(duv.y * texsize.y)), 0, sc.y - 1);\n"
+    "        vec3 L = texelFetch(tex, ivec2(0, cy), 0).rgb;\n"
+    "        if (all(equal(L, texelFetch(tex, ivec2(sc.x - 1, cy), 0).rgb)) && all(equal(L, texelFetch(behind, ivec2(0, cy), 0).rgb))) {\n"
+    "            res = vec4(L, 1.0);\n"
+    "        }\n"
+    "    }\n"
     /* A move's effect background (BG3 with the move's picture, the other
      * 2D layers left out) continues past the DS screen's left and right
      * edges as the hardware wraps its map: BG3's map is 512 pixels wide
@@ -1614,7 +1623,7 @@ void eidos_gl_one_set(EidosGl *g, int on, int world, int screen,
     g_one.world = on && world && ds != NULL && screen >= 0 && screen < 2;
     g_one.screen = screen;
     g_one.hide2d = hide_2d != 0;
-    g_one.crop = (no_fade & (1 << 18)) != 0;
+    g_one.crop = (no_fade & (1 << 18)) != 0 ? 1 + ((no_fade >> 23) & 1) : 0;
     g_one.blur = blur < 0 ? 0 : blur > 16 ? 16 : blur;
     g_one.no_fade = (no_fade & 1) != 0;
     g_one.hold = (no_fade & 2) != 0;

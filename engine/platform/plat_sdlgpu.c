@@ -1018,7 +1018,7 @@ static void op_one_set(EidosGpu *g, int on, int world, int screen, const SDL_Rec
     s->world = on && world && ds != NULL && screen >= 0 && screen < 2;
     s->which = screen >= 0 && screen < 2 ? screen : 0;
     s->hide2d = hide_2d != 0;
-    s->crop = (no_fade & (1 << 18)) != 0;
+    s->crop = (no_fade & (1 << 18)) != 0 ? 1 + ((no_fade >> 23) & 1) : 0;
     s->blur_amount = blur < 0 ? 0 : blur > 16 ? 16 : blur;
     s->no_fade = (no_fade & 1) != 0;
     s->hold = (no_fade & 2) != 0;

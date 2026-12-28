@@ -63,8 +63,17 @@ float4 fs_main(VSOut i) : SV_Target0
     else if (m.x == 2) P = (1.0 - bfac) * P;
     bool inside = m.w == 0 && duv.x >= 0.0 && duv.y >= 0.0 && duv.x < 1.0 && duv.y < 1.0;
     // a scene drawn for the DS's own frame: nothing outside its rectangle
-    if (m2.x != 0 && (duv.x < 0.0 || duv.y < 0.0 || duv.x >= 1.0 || duv.y >= 1.0))
+    // (crop 2: a row with one colour at both edges goes on to the sides)
+    if (m2.x != 0 && (duv.x < 0.0 || duv.y < 0.0 || duv.x >= 1.0 || duv.y >= 1.0)) {
+        if (m2.x > 1 && m.w == 0 && duv.y >= 0.0 && duv.y < 1.0) {
+            int2 sc = int2(texsize);
+            int cy = clamp(int(floor(duv.y * texsize.y)), 0, sc.y - 1);
+            float3 L = tex.Load(int3(0, cy, 0)).rgb;
+            if (all(L == tex.Load(int3(sc.x - 1, cy, 0)).rgb) && all(L == behind.Load(int3(0, cy, 0)).rgb))
+                return float4(L, 1.0);
+        }
         return float4(0.0, 0.0, 0.0, 1.0);
+    }
     // a move's effect background continues past the DS screen's left and
     // right edges as the hardware wraps BG3's 512-pixel map: DS column x
     // shows column x & 511, `behind` holds 0 to 255, `side` 256 to 511

@@ -2050,7 +2050,8 @@ static void one_state(EidosPlatform *p, int ow, int oh)
                          (p->ui_view.ds_only ? 1 << 18 : 0) |
                          (p->ui_view.spare_world ? 1 << 19 : 0) |
                          (p->ui_view.held_backdrop ? (p->ui_view.held_backdrop & 3) << 20 : 0) |
-                         (p->ui_view.wide_bg ? 1 << 22 : 0));
+                         (p->ui_view.wide_bg ? 1 << 22 : 0) |
+                         (p->ui_view.ds_only == 2 ? 1 << 23 : 0));
     } else {
         eidos_gpu_one_set(p->gl, 0, 0, 0, NULL, 0, 0, 0);
     }
