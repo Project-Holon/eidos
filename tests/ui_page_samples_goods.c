@@ -287,18 +287,18 @@ int sample_shop(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
 }
 
 /* ---- the title menu.  cur: the row, the save is 0; own: 0 all rows, 1 no save, 2 the third of five saves and the key system's settings,
- * 3 no scene behind it, 4 an update, 5 nothing is chosen, 6 long words ---- */
+ * 3 no scene behind it, 4 an update, 5 nothing is chosen, 6 long words, 7 the arrangement of before ---- */
 
 int sample_title(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s)
 {
     static UiTitlePage page;
-    static const char *const word[8] = { "", "NEW GAME", "MYSTERY GIFT", "UNOVA LINK", "BATTLE COMPETITION", "GAME SYNC SETTINGS", "SETTINGS", "MULTIPLAYER" };
-    static const char *const german[8] = { "", "NEUES SPIEL", "GEHEIMGESCHEHEN", "EINALL-LINK", "KAMPFTURNIER", "GAME-SYNC-EINSTELLUNGEN", "EINSTELLUNGEN", "MEHRSPIELER" };
+    static const char *const word[9] = { "", "NEW GAME", "MYSTERY GIFT", "BATTLE COMPETITION", "GAME SYNC SETTINGS", "NINTENDO WFC SETTINGS", "UNOVA LINK", "MULTIPLAYER", "SETTINGS" };
+    static const char *const german[9] = { "", "NEUES SPIEL", "GEHEIMGESCHEHEN", "KAMPFTURNIER", "GAME-SYNC-EINSTELLUNGEN", "NINTENDO WFC-EINSTELLUNGEN", "EINALL-LINK", "MEHRSPIELER", "EINSTELLUNGEN" };
     static const char *const chip[UI_TITLE_CHIPS] = { "Style", "Version", "Mods", "Saves", "Update" }, *const key[UI_TITLE_CHIPS] = { "SELECT", "X", "Y", "R", "L" };
     UiTitlePage *const m = &page;
     int i, n = 0;
 
-    if (t->title_menu == NULL || own > 6) {
+    if (t->title_menu == NULL || own > 7) {
         return -1;
     }
     memset(m, 0, sizeof *m);
@@ -307,6 +307,7 @@ int sample_title(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int c
     m->top.title = "EIDOS";
     m->top.right = "";
     m->scene = own != 3;
+    m->before = own == 7;
     m->card.there = own != 1;
     m->card.none = "NO SAVES";
     m->card.label = own == 6 ? "WEITER" : "CONTINUE";
@@ -319,6 +320,7 @@ int sample_title(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int c
     m->card.badges_label = own == 6 ? "ORDEN" : "Badges";
     m->card.badges = "3";
     m->card.n_badge = 3;
+    m->card.player = ui_trainer_front((u16)(own == 2));
     m->card.n_mon = 5;
     sample_party(m->card.mon);
     m->card.saved = m->card.date = "";
@@ -329,8 +331,8 @@ int sample_title(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int c
     m->card.key[0].name = "Challenge Mode";
     m->card.key[1].name = "White Forest";
     m->card.key[2].name = "Iron Chamber";
-    for (i = 1; i < 8; i++) {
-        if (own == 1 && (i == 4 || i == 5)) {
+    for (i = 1; i < 9; i++) {
+        if (own == 1 && (i == 3 || i == 4)) {
             continue;
         }
         m->row[m->n_row++].label = own == 6 ? german[i] : word[i];

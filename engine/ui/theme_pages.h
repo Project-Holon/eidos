@@ -669,6 +669,12 @@ void ui_page_world_foot(int row);
  * row y0 to x1 on row y1, and the world's picture stands further left by
  * what the player needs to be seen whole. */
 void ui_page_world_right(float y0, float x0, float y1, float x1);
+/* The title menu: the title's scene stands this far beside its place, in
+ * dots of a window 360 high, instead of the style's title_dx and title_dy.
+ * To be said every frame. */
+void ui_page_title_scene(float dx, float dy);
+/* What the page said last; 0: nothing in the last frames. */
+int ui_page_title_scene_at(int *dx, int *dy);
 
 #ifdef __cplusplus
 }

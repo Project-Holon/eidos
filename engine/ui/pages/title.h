@@ -84,6 +84,7 @@ typedef struct UiTitlePage {
     int one_list;               /* out: 1: the card is the first row of one list, UP and DOWN go through all of it and
                                    LEFT and RIGHT choose the save.  0: the card stands beside the rows, LEFT and RIGHT
                                    go between them and UP and DOWN on the card choose the save */
+    int before;                 /* 1: Horos and Helix draw the arrangement they had before the scene's own section */
 } UiTitlePage;
 
 #endif /* EIDOS_UI_PAGES_TITLE_H */

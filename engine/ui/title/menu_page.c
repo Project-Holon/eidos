@@ -248,14 +248,14 @@ static void add_hint(UiPageHints *h, const char *key, const char *what)
     }
 }
 
-static void read_hints(UiTitlePage *m)
+static void read_hints(UiTitlePage *m, const TitleMenuNow *now)
 {
     int i;
 
     m->hints.n = 0;
     m->hints.right = "";
     add_hint(&m->hints, "A", ui_tr("Choose"));
-    if (m->card.there && m->card.n_save > 1) {
+    if (m->card.there && m->card.n_save > 1 && (!m->one_list || now->cursor == now->card)) {
         add_hint(&m->hints, m->one_list ? "Left Right" : "Up Down", ui_tr("Save"));
     }
     add_hint(&m->hints, "B", ui_tr("Back"));
@@ -350,6 +350,7 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
     }
     ui_page_top(&m->top, "EIDOS", release, clock, (int)sizeof clock);
     m->scene = title_scene_behind();
+    m->before = getenv("EIDOS_UI_TITLE_BEFORE") != NULL;    /* (until the owner has decided) */
     m->logo = logo_picture();
     m->version = tt_white() ? NAME_WHITE : NAME_BLACK;
 
@@ -381,7 +382,7 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
     m->press_age = press.at != 0 ? in->frame - press.at : UI_NEVER;
     read_card(m, now);
     read_chips(m, now);
-    read_hints(m);
+    read_hints(m, now);
 
     ui_theme_pages()->title_menu(c, m);
     page_clicks(m, now);

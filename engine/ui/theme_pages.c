@@ -277,3 +277,23 @@ void ui_page_world_right(float y0, float x0, float y1, float x1)
     g_ui_world_right[2] = (int)y1;
     g_ui_world_right[3] = (int)x1;
 }
+
+static int g_title_at[2];
+static u32 g_title_said;                /* the frame, + 1; 0: never */
+
+void ui_page_title_scene(float dx, float dy)
+{
+    g_title_at[0] = (int)floorf(dx + 0.5f);
+    g_title_at[1] = (int)floorf(dy + 0.5f);
+    g_title_said = bw_input_frame_number() + 1u;
+}
+
+int ui_page_title_scene_at(int *dx, int *dy)
+{
+    if (g_title_said == 0u || bw_input_frame_number() + 1u - g_title_said > 4u) {
+        return 0;
+    }
+    *dx = g_title_at[0];
+    *dy = g_title_at[1];
+    return 1;
+}
