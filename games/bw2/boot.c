@@ -53,6 +53,10 @@
 #include "readlog.h"
 #include "window.h"
 
+/* engine/ui/core/script.c: a test's own steps (ui.h) */
+int eidos_ui_script_shot(char *name, int cap);
+int eidos_ui_script_quit(void);
+
 extern const BwOvlImageSet bw_ovl_set_boot;     /* tools/ovlink.py */
 extern const BwDataImage bw_arm9_data;          /* tools/armdata.py */
 void bw_boot_link_init(void);                   /* tools/bootlink.py */
@@ -429,17 +433,23 @@ static void on_halt(void *user)
         fflush(stdout);
     }
     if (g_run.window == 2) {
-        char path[1024];
+        char path[1024], name[80];
+        const int scripted = eidos_ui_script_shot(name, (int)sizeof name);     /* EIDOS_UI_SCRIPT's "shot NAME" */
 
-        if (bw2_live_shot() != NULL) {
+        if (scripted) {
+            snprintf(path, sizeof path, "%s/%s.bmp", g_run.shot_dir, name);
+        } else if (bw2_live_shot() != NULL) {
             snprintf(path, sizeof path, "%s/%s.bmp", g_run.shot_dir, bw2_live_shot());
         } else {
             snprintf(path, sizeof path, "%s/window%06llu.bmp", g_run.shot_dir, n);
         }
         time_frame(n, bw_clock_ns());   /* (the game's part and the sound's) */
-        if (!bw2_window_frame(&g_run.loop, shot_wanted(n) ? path : NULL)) {
+        if (!bw2_window_frame(&g_run.loop, scripted || shot_wanted(n) ? path : NULL)) {
             printf("eidos_bw2: the window was closed\n");
             finish(0);
+        }
+        if (eidos_ui_script_quit()) {
+            finish(eidos_ui_script_quit() == 2 ? 3 : 0);
         }
         g_run.work_from = bw_clock_ns();
         return;
