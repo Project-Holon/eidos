@@ -258,6 +258,17 @@ static const char *area_name(const u8 *a, int i, char *out, int n)
     return out;
 }
 
+/* The middle of a place on the map, where the game sets its cursor (the shapes' own points are their corners). */
+static void area_middle(const u8 *a, int i, int *x, int *y)
+{
+    const u8 *info = (const u8 *)rdp(a, 0x3C8);
+
+    if (info != NULL) {
+        *x = rd16(info, (u32)i * TOWN_ROW + 4u);
+        *y = rd16(info, (u32)i * TOWN_ROW + 6u);
+    }
+}
+
 /* How it lives there: 1 in the grass, 2 on the water, 4 by fishing (as the spoken page counts them, engine/access/apps_dex.c). */
 static int area_kinds(const u8 *a, int i)
 {
@@ -295,8 +306,7 @@ static void fill_area(const DexNow *v)
         if (ui_dsmap_shows(actor)) {
             const int k = m->n_place++;
 
-            m->place[k].x = CLACT_GetActorSurfacePosAxis(actor, 0, 0);
-            m->place[k].y = CLACT_GetActorSurfacePosAxis(actor, 0, 1);
+            area_middle(a, i, &m->place[k].x, &m->place[k].y);
             m->place[k].name = area_name(a, i, name[k], (int)sizeof name[k]);
         }
     }
@@ -310,14 +320,9 @@ static void fill_area(const DexNow *v)
         const int at = (int)rd8(a, 0x79);
 
         if (at < AREAS_MAX) {
-            void *actor = rdp(a, 0xDCu + 4u * (u32)at);
-
             m->look_name = area_name(a, at, looked, (int)sizeof looked);
             m->look_kinds = area_kinds(a, at);
-            if (actor != NULL) {
-                m->look_x = CLACT_GetActorSurfacePosAxis(actor, 0, 0);
-                m->look_y = CLACT_GetActorSurfacePosAxis(actor, 0, 1);
-            }
+            area_middle(a, at, &m->look_x, &m->look_y);
         }
         if (ui_dsmap_shows(cursor)) {
             m->look_x = CLACT_GetActorSurfacePosAxis(cursor, 0, 0);

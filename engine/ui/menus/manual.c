@@ -162,10 +162,15 @@ static const UiImage *picture(u32 id)
  * with a mark ("-GET VIA WIRELESS", "*Note") or a space stays a line of its own. */
 static void paragraphs(const char *s, char *out, size_t cap)
 {
+    static const char mark[] = "\xE2\x96\xA0";       /* the square before a heading, which keeps its line */
     size_t n = 0;
+    int heading = strncmp(s, mark, 3) == 0;
 
     for (; *s != '\0' && n + 1 < cap; s++) {
-        if (*s != '\n' || s[1] == '\n' || s[1] == '-' || s[1] == '*' || s[1] == ' ' || n == 0 || out[n - 1] == '\n') {
+        const int next = *s == '\n' && strncmp(s + 1, mark, 3) == 0, ends = *s == '\n' && heading;
+
+        heading = *s == '\n' ? next : heading;
+        if (*s != '\n' || next || ends || s[1] == '\n' || s[1] == '-' || s[1] == '*' || s[1] == ' ' || n == 0 || out[n - 1] == '\n') {
             out[n++] = *s;
         } else if (out[n - 1] != ' ') {
             out[n++] = ' ';

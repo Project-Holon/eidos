@@ -522,7 +522,7 @@ static void move_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
     if (rot) {
         bt_page_hint(m, "Left Right", "Rotate");
     }
-    bt_page_hint(m, "Arrows", "Move");
+    bt_page_hint(m, rot ? "Up Down" : "Arrows", "Move");
     bt_page_draw(c, view, m, ui_theme_pages()->battle);
 }
 

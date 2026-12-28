@@ -177,3 +177,4 @@ engine/ui/battle/move.c	b.in + 0x68	=	BtlvInput.flags
 engine/ui/battle/party.c	p[0x1CC + r]	=	B_PlistWork.order
 engine/ui/battle/scene.c	main[0x428 + slot]	=	BtlMain.slotClientIds
 engine/ui/battle/scene.c	main[0x428 + i]	=	BtlMain.slotClientIds
+engine/ui/battle/party.c	rd16(v->p, PL_PICKED + 4	=	B_PlistWork.selPair[1]: the second choice

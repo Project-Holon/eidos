@@ -53,13 +53,14 @@ engine/ui/recipe_dex.c	rd32(node, 0x04	=	its state machine: state
 engine/ui/recipe_dex.c	rd32(node, 0x08	=	counter
 engine/ui/recipe_dex.c	rdp(node, 0x10	=	work
 engine/ui/dex_page.c	rdp(a, 0x3C8	rdp(a, 0x4F8	ZukanDetailArea work: townInfo
+engine/ui/dex_page.c	rd16(info, (u32)i * TOWN_ROW + 4u	=	TownMapInfoRow.value[2]: the place's middle, across
+engine/ui/dex_page.c	rd16(info, (u32)i * TOWN_ROW + 6u	=	TownMapInfoRow.value[3]: down
 engine/ui/dex_page.c	rd16(info, (u32)i * TOWN_ROW	=	TownMapInfoRow.value[0]: the zone
 engine/ui/dex_page.c	rdp(a, 0x94	rdp(a, 0xA0	ZukanDetailArea work: areaEntries
 engine/ui/dex_page.c	rd32(a, 0x8C	rd32(a, 0x98	ZukanDetailArea work: seasonal
 engine/ui/dex_page.c	rd8(a, 0x78	rd8(a, 0x84	ZukanDetailArea work: season
 engine/ui/dex_page.c	rd8(a, 0x3CC + (u32)i	rd8(a, 0x4FC + (u32)i	ZukanDetailArea work: townOrder
 engine/ui/dex_page.c	rdp(a, 0xDCu + 4u * (u32)i	rdp(a, 0xECu + 4u * (u32)i	ZukanDetailArea work: townIconActor
-engine/ui/dex_page.c	rdp(a, 0xDCu + 4u * (u32)at	rdp(a, 0xECu + 4u * (u32)at	ZukanDetailArea work: townIconActor
 engine/ui/dex_page.c	rd32(a, 0x6C	rd32(a, 0x78	ZukanDetailArea work: uiMode
 engine/ui/dex_page.c	rd32(a, 0x90	rd32(a, 0x9C	ZukanDetailArea work: hasAreaData
 engine/ui/dex_page.c	rdp(a, 0xCC	rdp(a, 0xDC	ZukanDetailArea work: actor[5], the cursor (actor[4] in Black)
