@@ -115,7 +115,7 @@ target_include_directories(eidos PUBLIC
     ${_bw2_port}/sdk ${_e}/g2d ${_e}/g3d ${_e}/frame ${_e}/audio)
 target_compile_definitions(eidos PUBLIC
     EIDOS_HEAP_MATCHED=1 EIDOS_TCBL_MATCHED=1 EIDOS_NATIVE_CARD_STATE=1)
-target_compile_definitions(eidos PRIVATE BW_ARM7_SND_DRIVER=1)
+target_compile_definitions(eidos PRIVATE BW_ARM7_SND_DRIVER=1 EIDOS_GAME_SAVE_H="${_bw2}/save_layout.h")
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 target_link_libraries(eidos PUBLIC Threads::Threads)
@@ -226,7 +226,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_bw2_page_lists
 set(_bw2_settings
     ${_e}/platform/settings.c ${EIDOS_SETTINGS_UI_SOURCES} ${_e}/platform/port_keyboard.c
     ${_e}/platform/plat_replace.c ${_e}/platform/text_instant.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/install/fsutil.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/install/fsutil.c ${CMAKE_CURRENT_SOURCE_DIR}/install/picker.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_popup.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_tracker.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_sprites.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_box.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_hooks.c)    # battle_yesno.c asks mod_hooks.c
@@ -393,8 +393,9 @@ target_compile_definitions(eidos_window PRIVATE EIDOS_DEFAULT_DATA_ROOT="${BW_DA
 target_compile_options(eidos_window PRIVATE -O2)
 # (as in CMakeLists.txt: the files that hand structs to SDL and Win32)
 file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c)
+list(APPEND _bw2_native ${CMAKE_CURRENT_SOURCE_DIR}/install/picker.c)
 set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
-target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3 opengl32)
+target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3 opengl32 shell32 ole32 comdlg32)
 
 add_executable(eidos_bw2 ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c $<TARGET_OBJECTS:eidos_boot_game>)
 target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)

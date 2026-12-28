@@ -11,6 +11,7 @@
 #include "save.h"
 #include "plat_dir.h"
 #include "plat_save.h"
+#include "save_layout.h"
 #include "save_tidy.h"
 
 #define PATH_MAX_LEN 600
@@ -20,25 +21,8 @@
 /* Whether an image holds a save                                       */
 /* ------------------------------------------------------------------ */
 
-/*
- * The backup image as the game writes it (aletheia src/game/arm9/
- * backup_system.c, savedata.c, save_control.c; the launcher reads it the
- * same way, morphe crates/nds/src/save.rs): two copies of the save data,
- * at 0 and 0x24000, each 0x23F9C bytes.  A copy ends with the table of its
- * blocks' CRCs at 0x23F00 and a footer in its last 0x10 bytes: u32 save
- * count, u32 data size (0x23F9C), u32 id, u16 pad, u16 CRC of the table.
- * A block is its payload, then u16 count and u16 CRC.  The system block
- * (id 0x1B at 0x19400, 0x68 bytes) has the active flag at 0x2C: set while
- * a new game runs, cleared by its first save.
- */
-#define COPY_SIZE    0x23F9Cu
-#define SECOND_COPY  0x24000u
-#define CRC_TABLE    0x23F00u
+/* The backup image as the game writes it: save_layout.h. */
 #define FOOTER       (COPY_SIZE - 0x10u)
-#define SYSTEM_ID    0x1Bu
-#define SYSTEM_AT    0x19400u
-#define SYSTEM_SIZE  0x68u
-#define SYSTEM_ACTIVE 0x2Cu
 
 /* CRC-16/CCITT from 0xFFFF (the game's MATH_CalcCRC16CCITT). */
 static unsigned crc16(const u8 *p, size_t n)

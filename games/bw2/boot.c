@@ -47,6 +47,9 @@
 #include "plat_thread.h"
 #include "port.h"
 #include "save.h"
+#include "save_move.h"
+#include "save_slots.h"
+#include "save_tidy.h"
 
 #include "addrs.h"
 #include "debug.h"
@@ -541,6 +544,7 @@ static void on_halt(void *user)
     if (g_run.compose_all) {
         compose();              /* as a window would, for the time it takes */
     }
+    bw_slots_frame();           /* a new game's first save (sdk/save_slots.h) */
     time_frame(n, bw_clock_ns());
     keep_pace(n);
     g_run.work_from = bw_clock_ns();
@@ -587,6 +591,20 @@ static int read_script(const char *path, char *script, size_t size)
     script[used + n + 1] = '\0';
     fclose(f);
     return 0;
+}
+
+/* The saves folder in order, and the save in force as the chip's file, before the game reads it (as in
+ * engine/boot/run.c; sdk/save_tidy.h, sdk/save_slots.h). */
+static void saves_ready(void)
+{
+    char note[1200];
+
+    note[0] = '\0';
+    if (bw_saves_tidy(bw_save_dir(), note, sizeof note) != 0 && note[0] != '\0') {
+        fprintf(stderr, "eidos_bw2: %s\n", note);
+    }
+    bw_slots_apply();
+    bw_saves_set_offered(1);        /* no launcher moves saves for this game: the title's SAVES window does */
 }
 
 int main(int argc, char **argv)
@@ -716,6 +734,7 @@ int main(int argc, char **argv)
     eidos_frame_init(&g_run.loop, &g_run.hooks, NULL, NULL);
     eidos_frame_set_current(&g_run.loop);
     bw_mod_restart_set_handler(reset_asked);
+    saves_ready();
     bw_os_set_halt_hook(on_halt, NULL);
     NitroMain();
     bw_panic("NitroMain returned", 0, "its loop has no exit");

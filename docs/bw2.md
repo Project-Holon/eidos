@@ -113,6 +113,7 @@ Rows that would do nothing here are left out:
 | Battle backdrop, Battle platforms, Weather haze | the real map in battle (`sdk/battle_view.c`): this game's battle backgrounds and camera, and a spot for each zone, since the spots are Black's |
 | Renderer | the second renderer (`engine/platform/plat_sdlgpu.c`) in this program's build |
 | the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
+| the Multiplayer screen's own saves (`games/game<k>.sav`) and a built-in preview save in the style chooser | multiplayer (`sdk/save_games.c`) and a Black 2 save packed as `sdk/preview_save.c` has Black's |
 | the Mods and Network tabs (title menu) | the mod layer (`games/bw2/nomods.c`) and multiplayer |
 
 ### The title menu

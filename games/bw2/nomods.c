@@ -1,9 +1,9 @@
 /*
- * games/bw2/nomods.c -- what the settings and the interface ask of the mods, of
- * multiplayer and of the save slots, which this program does not have yet.
+ * games/bw2/nomods.c -- what the settings and the interface ask of the mods and
+ * of multiplayer, which this program does not have yet.
  *
  * Every answer is the one Black's program gives with no mod installed, no
- * session and no slot; what can fail fails.  docs/bw2.md lists the parts.
+ * session; what can fail fails.  docs/bw2.md lists the parts.
  */
 
 #include "discord_ipc.h"
@@ -16,7 +16,6 @@
 #include "mp.h"
 #include "ow_sprites.h"
 #include "save_games.h"
-#include "save_slots.h"
 
 #include <stddef.h>
 
@@ -202,9 +201,19 @@ void bw_ow_sprites_ready(void) { }
 /* move_anims.h */
 u32 bw_preview_move(void) { return 0; }
 
-/* save_slots.h */
-int bw_slots_continue(int n) { (void)n; return 0; }
-int bw_slots_new_game(void) { return 0; }
+/* sdk/preview_save.c, the style chooser's save: that one is Black's, so there is none here */
+extern const unsigned char bw_preview_save_z[];
+extern const unsigned int bw_preview_save_z_size, bw_preview_save_size, bw_preview_save_crc;
+const unsigned char bw_preview_save_z[1] = { 0 };
+const unsigned int bw_preview_save_z_size = 0, bw_preview_save_size = 0, bw_preview_save_crc = 0;
+
+/* sdk/langmap.c: the cartridge's game code */
+const char *bw_lang_gamecode(void);
+#ifdef EIDOS_BW2_WHITE2
+const char *bw_lang_gamecode(void) { return "IRDO"; }
+#else
+const char *bw_lang_gamecode(void) { return "IREO"; }
+#endif
 
 /* sdk/mod_savedata.c: the place of a mod's save data */
 const char *bw_mod_savedata_namespace(void);

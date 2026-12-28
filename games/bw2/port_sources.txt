@@ -15,6 +15,9 @@ sdk/inflate.c
 sdk/plat_dir.c
 sdk/plat_save.c
 sdk/save.c
+sdk/save_slots.c
+sdk/save_tidy.c
+sdk/save_move.c
 sdk/firmware.c
 sdk/mod_restart.c
 sdk/dsmem.c

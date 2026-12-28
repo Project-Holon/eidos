@@ -16,7 +16,10 @@
  *
  * The row of the Wi-Fi settings opens the port's settings instead
  * (games/bw2/settings_proc.c), as in Black, and MIC TEST is left out: there
- * is no microphone.  With two screens nothing changes.
+ * is no microphone.  With two screens nothing changes there.
+ *
+ * Several saves (sdk/save_slots.h), as in Black: left and right on CONTINUE
+ * show the next one, and NEW GAME takes a free slot.
  *
  * symbols:
  *   BG_SYS_ClearGraphicsMemory  0x02046BE0  thumb
@@ -46,6 +49,14 @@
  *   GAME_BEACON_RegisterClearCallback  0x0202D6A8  thumb  arm9
  *   GFL_HEAP_Alloc  0x0203A1FC  thumb  arm9
  *   MI_CpuFill8  0x020787A8  arm  arm9
+ *   KEY_GetTrg  0x0203DEFC  thumb  arm9
+ *   KEY_INFO_GetFromSave  0x020104A4  thumb  arm9
+ *   GFL_USE_PlaySeDefaultVolume  0x02006254  thumb  arm9
+ *   PRINTSYS_QUE_Main  0x02021A3C  thumb  arm9
+ *   PRINTSYS_QUE_IsFinished  0x02021C0C  thumb  arm9
+ *   PRINTSYS_QUE_IsExistTarget  0x02021C1C  thumb  arm9
+ *   BMP_WIN_GetBmp  0x020484F4  thumb  arm9
+ *   BMP_WIN_TransferChars  0x02048244  thumb  arm9
  *   MISC_GetSlotState  0x0200CA50  thumb  arm9
  *   SAVE_CONTROL_HasFlashSave  0x02007468  thumb  arm9
  */
@@ -77,6 +88,8 @@ typedef struct TitleDemo3d {
 #define SCENE_TO    7780
 #define STATE_SETUP 0
 #define STATE_DONE  13
+#define STATE_WAIT_PRINT 4
+#define STATE_SELECT 5
 
 typedef struct Banks {
     u32 mainBg, mainBgExt, subBg, subBgExt, mainObj, mainObjExt, subObj, subObjExt, tex, texPltt, mainMap, subMap;
@@ -115,6 +128,30 @@ void STARTMENU_ReplaceWithBattleFlagProcNoSave(void);
 void STARTMENU_ReplaceWithBattleFlagProcWithSave(void);
 void STARTMENU_ChangeToIntroProc(void);
 
+u32 KEY_GetTrg(void);
+void *KEY_INFO_GetFromSave(void *save);
+void GFL_USE_PlaySeDefaultVolume(u32 se);
+void PRINTSYS_QUE_Main(void *que);
+int PRINTSYS_QUE_IsFinished(void *que);
+int PRINTSYS_QUE_IsExistTarget(void *que, void *bmp);
+void *BMP_WIN_GetBmp(void *window);
+void BMP_WIN_TransferChars(void *window);
+int STARTMENU_BeginFadeIn(StartMenuWork *work, int next);
+void STARTMENU_DeleteFrameManager(StartMenuWork *work);
+void STARTMENU_DeleteRowWindows(StartMenuWork *work);
+void STARTMENU_FreeRowBuffers(StartMenuWork *work);
+void STARTMENU_LoadRowBuffers(StartMenuWork *work);
+void STARTMENU_CreateRowWindows(StartMenuWork *work);
+void STARTMENU_CreateFrameManager(StartMenuWork *work);
+void STARTMENU_LayoutRows(StartMenuWork *work);
+void STARTMENU_BuildRowList(StartMenuWork *work);
+
+/* sdk/save_slots.h */
+extern int bw_slots_flip(int d);
+extern int bw_slots_new_game(void);
+extern int bw_slots_take_changed(void);
+extern void bw_slots_settle(void);
+
 extern char d_x21DF538[], d_x2213C4C[], d_x209DEF0[], d_x21D77AC[], d_x2184904[], d_x21BD66C[], d_x21BDA00[];
 extern char gMbCommProcData[], gTitleDemoProcData[];
 extern const struct ProcData gUnovaLinkProcData;
@@ -132,6 +169,18 @@ extern void bw2_title_scene_live(int on);
 extern void *bw2_title_scene_block(u32 bytes);
 extern void bw2_title_scene_room(const char *what, u32 bytes);
 extern void bw2_title_scene_shift(int *x, int *y);
+
+#define KEY_A     1
+#define KEY_RIGHT 0x10
+#define KEY_LEFT  0x20
+
+/* StartMenuWindow */
+typedef struct MenuWindow {
+    void *window;           /* 0x00 */
+    u8 textPending;         /* 0x04 */
+    u8 pad05[3];
+} MenuWindow;
+#define WINDOW_COUNT 20
 
 static TitleDemo3d sScene;
 static int sSceneEdge[4];       /* the frustum as the title has it */
@@ -225,13 +274,84 @@ void STARTMENU_ClearGraphics(void)
     BG_SYS_SetVramBanks((const struct DispVram *)&banks);
 }
 
+static int sRowsAgain;          /* the rows were built again: they come back without the menu's fade */
+
+/* The menu's rows again: another save is shown. */
+static int rows_again(StartMenuWork *work)
+{
+    STARTMENU_DeleteFrameManager(work);
+    STARTMENU_DeleteRowWindows(work);
+    STARTMENU_FreeRowBuffers(work);
+    STARTMENU_BuildRowList(work);
+    STARTMENU_LoadRowBuffers(work);
+    STARTMENU_CreateRowWindows(work);
+    STARTMENU_CreateFrameManager(work);
+    STARTMENU_LayoutRows(work);
+    sRowsAgain = 1;
+    return STATE_WAIT_PRINT;
+}
+
+/* STARTMENU_StateWaitPrint without its fade */
+static int rows_print(StartMenuWork *work)
+{
+    void *que = *(void **)((char *)work + 0x84);
+    u32 i;
+
+    PRINTSYS_QUE_Main(que);
+    for (i = 0; i < WINDOW_COUNT; i++) {
+        MenuWindow *w = (MenuWindow *)((char *)work + 0x9C) + i;
+
+        if (w->textPending != 0 && PRINTSYS_QUE_IsExistTarget(que, BMP_WIN_GetBmp(w->window)) == 0) {
+            BMP_WIN_TransferChars(w->window);
+            w->textPending = 0;
+        }
+    }
+    if (PRINTSYS_QUE_IsFinished(que) != 1) {
+        return STATE_WAIT_PRINT;
+    }
+    sRowsAgain = 0;
+    return STATE_SELECT;
+}
+
+/* The saves' part of STARTMENU_StateSelectRow: the state after it, or -1 when the game's own goes on. */
+static int saves_step(StartMenuWork *work)
+{
+    const u32 trg = KEY_GetTrg();
+    const u8 row = *((u8 *)work + 0x170 + *((u8 *)work + 0x179));
+
+    if (bw_slots_take_changed()) {
+        return rows_again(work);        /* a save came from outside the menu */
+    }
+    if ((trg & KEY_A) && row == ROW_NEW_GAME && bw_slots_new_game()) {
+        /* the new game goes to a free slot: without the warning, as the menu's own way when there is no save */
+        GFL_USE_PlaySeDefaultVolume(0x54c);
+        *((u8 *)work + 0x17A) = ROW_NEW_GAME;
+        return STARTMENU_BeginFadeIn(work, 1);
+    }
+    if (!(trg & KEY_A) && (trg & (KEY_LEFT | KEY_RIGHT)) && row == ROW_CONTINUE
+        && bw_slots_flip((trg & KEY_RIGHT) ? 1 : -1)) {
+        GFL_USE_PlaySeDefaultVolume(0x548);
+        return rows_again(work);
+    }
+    return -1;
+}
+
 int STARTMENU_MenuMain(int unusedArg0, int unusedArg1, int unusedArg2, StartMenuWork *work)
 {
     int *state = (int *)((char *)work + 0x190);
     const int was = *state;
 
     (void)unusedArg0; (void)unusedArg1; (void)unusedArg2;
-    *state = gStartMenuStateTable[was](work);
+    if (was == STATE_SETUP) {
+        sRowsAgain = 0;
+    }
+    if (was == STATE_WAIT_PRINT && sRowsAgain) {
+        *state = rows_print(work);
+    } else {
+        const int saves = was == STATE_SELECT ? saves_step(work) : -1;
+
+        *state = saves >= 0 ? saves : gStartMenuStateTable[was](work);
+    }
     if (was == STATE_SETUP && sSceneBanks) {
         scene_begin();
     }
@@ -255,7 +375,9 @@ void STARTMENU_BuildRowList(StartMenuWork *work)
     void *unlock = *(void **)((char *)work + 0x08);
     u32 i = 0;
 
+    bw_slots_settle();
     if (SAVE_CONTROL_HasFlashSave(*(void **)((char *)work + 0x00)) == 1) {
+        *(void **)((char *)work + 0x14) = KEY_INFO_GetFromSave(*(void **)((char *)work + 0x00));
         rows[i++] = ROW_CONTINUE;
     }
     rows[i++] = ROW_NEW_GAME;
