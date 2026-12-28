@@ -254,6 +254,14 @@ static int n_cards(const UiPcPage *m)
     return n;
 }
 
+/* A card's height with the gap under it: the rows fill the drawer, with the 8 boxes of a new game too. */
+static float card_h(const Page *p)
+{
+    const int rows = ((p->m->open == UI_PC_BOXLIST ? p->m->n_box : UI_PC_BOXES) + CARDS - 1) / CARDS;
+
+    return (p->party - p->top - 1.6f) / (float)ui_max(2, rows);
+}
+
 /* A word on a ground that is dark or light in both versions. */
 static void word_on(EidosUiCtx *c, float x, float y, const char *utf8, int dark, u32 rgb)
 {
@@ -266,7 +274,7 @@ static void draw_file(const Page *p, int i, int on)
     const UiPcPage *m = p->m;
     const int papers = m->open == UI_PC_WALLPAPERS, dark = on != p->light;
     const UiPcBox *b = &m->boxes[i];
-    const float h = (p->party - p->top - 1.6f) / (float)(UI_PC_BOXES / CARDS);
+    const float h = card_h(p);
     const float y = p->top + 3.0f + (float)(i / CARDS) * h, wide = (edge(p, y + h - 3.0f) - 19.0f) / (float)CARDS;
     const float x0 = 5.0f + (float)(i % CARDS) * wide, x1 = x0 + wide - 5.0f, z = y + h - 5.0f, d = (h - 5.0f) * AC_LEAN;
     const float a = y + h - 21.0f, da = (z - 2.0f - a) * AC_LEAN;
@@ -303,7 +311,7 @@ static void draw_files(const Page *p)
     int i;
 
     for (i = 0; i < n; i++) {
-        const float h = (p->party - p->top - 1.6f) / (float)(UI_PC_BOXES / CARDS), y = p->top + 3.0f + (float)(i / CARDS) * h;
+        const float h = card_h(p), y = p->top + 3.0f + (float)(i / CARDS) * h;
         const float wide = (edge(p, y + h - 3.0f) - 19.0f) / (float)CARDS;
         const UiSpot s = { { (int)(5.0f + (float)(i % CARDS) * wide + (h - 5.0f) * AC_LEAN), (int)y, (int)wide, (int)h }, AC_LEAN, AC_LEAN, 0 };
 
