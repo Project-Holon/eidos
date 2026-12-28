@@ -46,6 +46,8 @@ void pc_words(const PcPage *p, float x, float y, const char *s, int on, int thir
 void pc_menu(const PcPage *p);
 void pc_box_list(const PcPage *p);
 void pc_wallpapers(const PcPage *p);
+/* How many wallpapers a page shows; which page is open, of how many. */
+int pc_wall_page(const PcPage *p, int *at, int *pages);
 /* The filter's conditions in the field's place, and the choices of one in the box's. */
 void pc_filter(const PcPage *p);
 void pc_choices(const PcPage *p);

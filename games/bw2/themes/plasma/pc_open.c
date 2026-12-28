@@ -322,12 +322,26 @@ static void walls_pointed(const PcPage *p, int first, int n, int cur)
     pl_band(p->c, &p->line, half - 0.6f, half + 0.6f, PL_TOP, p->foot, p->s->edge, 255);
 }
 
+/* The wallpapers among the rows: the last one is the way out. */
+static int wall_count(const UiPcPage *m)
+{
+    return m->n_row > 0 && m->row[m->n_row - 1].wall == NULL ? m->n_row - 1 : m->n_row;
+}
+
+int pc_wall_page(const PcPage *p, int *at, int *pages)
+{
+    const int page = p->line.leans ? 6 : 8, n = wall_count(p->m);
+
+    *at = ui_clamp(p->m->row_cur, 0, ui_max(0, n - 1)) / page;
+    *pages = (n + page - 1) / page;
+    return page;
+}
+
 void pc_wallpapers(const PcPage *p)
 {
     UiPcPage *m = p->m;
-    const int page = p->line.leans ? 6 : 8, n = m->n_row > 0 && m->row[m->n_row - 1].wall == NULL ? m->n_row - 1 : m->n_row;
-    const int cur = m->row_cur, first = ui_clamp(cur, 0, ui_max(0, n - 1)) / page * page;
-    static char words[200];
+    int at, pages;
+    const int page = pc_wall_page(p, &at, &pages), n = wall_count(m), cur = m->row_cur, first = at * page;
 
     if (p->line.leans) {
         walls_leaning(p, first, n, cur);
@@ -346,10 +360,6 @@ void pc_wallpapers(const PcPage *p)
         pl_box(p->c, x, y, x + 4.5f, y + 22.5f, cur == n ? PC_RED : p->s->dim, 255);
         pl_text(p->c, x + 15.0f, y + 11.25f, m->row[n].label, pl_row_ink(p->s, cur == n), pl_row_shadow(p->s, cur == n), 4);
         m->row[n].spot.r = (EidosUiRect){ (int)x, (int)y - 2, (int)w, 27 };
-    }
-    if (n > page) {
-        snprintf(words, sizeof words, "%s   %d/%d", m->words, first / page + 1, (n + page - 1) / page);
-        m->hints.right = words;
     }
 }
 

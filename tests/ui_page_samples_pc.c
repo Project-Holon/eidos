@@ -174,6 +174,7 @@ static void filter(UiPcPage *m, int own, int cur)
     m->filter.reset.label = "RESET";
     m->filter.turn.off = m->filter.reset.off = !any;
     m->filter.on = own == FILTER_ON;
+    m->filter.here = 1;
     m->filter.shows = any;
     m->filter.cur = own == FILTER ? cur % 9 : own == BY_TYPE ? 1 : own == BY_NATURE ? 2 : own == BY_ABILITY ? 3 : own == BY_GENDER ? 4 : own == BY_MARK ? 6 : 0;
     m->filter.found = any ? "7 Pok\xC3\xA9mon in your Boxes match." : "";
@@ -272,7 +273,7 @@ int sample_pc(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur,
     m->top.title = own >= FILTER && own != FILTER_ON ? "FILTER POK\xC3\x89MON" : "MOVE POK\xC3\x89MON";
     m->top.right = "";
     m->words = "";
-    m->at = own == LOOK || own == EMPTY || own == EGG ? cur : 13;
+    m->at = own == LOOK || own == EMPTY || own == EGG ? (cur >= 90 ? UI_PC_AT_ACT + cur - 90 : cur) : 13;
     m->at_lit = 1;
     m->chosen = own == HAND || own == HAND_ITEM ? UI_NO_VALUE : m->at;
     m->n_box = UI_PC_BOXES;
@@ -303,6 +304,10 @@ int sample_pc(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur,
     who(m, own == HAND || own == HAND_ITEM ? cur : m->at < UI_PC_PLACES ? m->at : 13, own);
     what(m, own, cur);
     filter(m, own, cur);
+    m->n_act = 3;
+    m->act[0].label = "Box list";
+    m->act[1].label = "Wallpaper";
+    m->act[2].label = "Name";
     if (m->open == UI_PC_CHOICE) {
         choices(m, own, cur);
     }
@@ -331,6 +336,11 @@ int sample_pc(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur,
     for (i = 0; i < UI_PC_CHOICES; i++) {
         n = sample_spot(s, n, "choice", i, &m->choice.row[i].spot);
     }
+    for (i = 0; i < m->n_act; i++) {
+        n = sample_spot(s, n, "act", i, &m->act[i].spot);
+    }
+    n = sample_spot(s, n, "back", -1, &m->row_back);
+    n = sample_spot(s, n, "on", -1, &m->row_on);
     n = sample_spot(s, n, "turn", -1, &m->filter.turn.spot);
     n = sample_spot(s, n, "reset", -1, &m->filter.reset.spot);
     n = sample_spot(s, n, "sign", -1, &m->filter.sign.spot);

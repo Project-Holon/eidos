@@ -342,6 +342,8 @@ void pl_first(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiFirstPage *m
 void pl_pc(EidosUiCtx *c, int leans, UiPcPage *m);
 /* The Trainer Card (card.c). */
 void pl_card(EidosUiCtx *c, int leans, UiCardPage *m);
+/* The Habitat List (habitat.c). */
+void pl_habitat(EidosUiCtx *c, int leans, UiHabitatPage *m);
 
 /* ---- a part's key ---- */
 
