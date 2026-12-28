@@ -208,6 +208,7 @@ void ui_debug_cutin(void);
 void ui_debug_where(void);
 void ui_event_log(void);
 void ui_debug_script(void);
+void ui_debug_shop(void);
 void ui_debug_open(void);
 void ui_debug_ltrade(void);
 void ui_live_objects_log(void);

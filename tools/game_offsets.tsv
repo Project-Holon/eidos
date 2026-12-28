@@ -188,6 +188,9 @@ engine/ui/recipe_mystery.c	C_SPECIES	ov121/mystery_album.c	MysteryAlbumCard	spec
 engine/ui/recipe_mystery.c	C_FORM	ov121/mystery_album.c	MysteryAlbumCard	form
 engine/ui/recipe_mystery.c	C_DATE	ov121/mystery_album.c	MysteryAlbumCard	flags
 engine/ui/recipe_mystery.c	C_KIND	ov121/mystery_album.c	MysteryAlbumCard	giftType
+engine/ui/core/debug_game.c	SHOPTASK_STATE	ov021/scrcmd_shop.c	ShopTask	state
+engine/ui/core/debug_game.c	SHOPTASK_KIND	ov021/scrcmd_shop.c	ShopTask	shopKind
+engine/ui/core/debug_game.c	SHOPTASK_VARIANT	ov021/scrcmd_shop.c	ShopTask	shopVariant
 engine/ui/recipe_shop.c	T_STATE	ov021/scrcmd_shop.c	ShopTask	state
 engine/ui/recipe_shop.c	T_KIND	ov021/scrcmd_shop.c	ShopTask	shopKind
 engine/ui/recipe_shop.c	T_MONEY	ov021/scrcmd_shop.c	ShopTask	shop.moneyData
