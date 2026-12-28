@@ -44,13 +44,7 @@ static void draw_mark(EidosUiCtx *c, int i, float x, float y, float r, u32 rgb)
                                        { x + 12.0f * k, y - 4.0f * k }, { x, y + 10.0f * k }, { x - k, y + 10.0f * k } }, 6, rgb, 255);
         break;
     case 4:
-        for (n = 0; n < 5; n++) {
-            const float a = -1.5708f + (float)n * 1.2566f;
-
-            pl_fill(c, (const FxPoint[4]){ { x + cosf(a) * r * 1.1f, y + sinf(a) * r * 1.1f },
-                                           { x + cosf(a + 0.6283f) * r * 0.45f, y + sinf(a + 0.6283f) * r * 0.45f }, { x, y },
-                                           { x + cosf(a - 0.6283f) * r * 0.45f, y + sinf(a - 0.6283f) * r * 0.45f } }, 4, rgb, 255);
-        }
+        pl_star(c, x, y, r * 1.1f, rgb);
         break;
     default:
         pl_fill(c, (const FxPoint[4]){ { x, y - r * 1.1f }, { x + r * 0.82f, y }, { x, y + r * 1.1f }, { x - r * 0.82f, y } }, 4, rgb, 255);

@@ -38,6 +38,11 @@ static void pc(EidosUiCtx *c, UiPcPage *m)
     pl_pc(c, 0, m);
 }
 
+static void card(EidosUiCtx *c, UiCardPage *m)
+{
+    pl_card(c, 0, m);
+}
+
 static void settings(EidosUiCtx *c, UiSettingsPage *m)
 {
     pl_settings(c, 0, m);
@@ -67,5 +72,6 @@ const UiThemePages ui_pages_horos = {
     .begin = begin,
     .first = first,
     .pc = pc,
+    .card = card,
     .shop = ho_shop,
 };

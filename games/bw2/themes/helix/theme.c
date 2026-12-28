@@ -38,6 +38,11 @@ static void pc(EidosUiCtx *c, UiPcPage *m)
     pl_pc(c, 1, m);
 }
 
+static void card(EidosUiCtx *c, UiCardPage *m)
+{
+    pl_card(c, 1, m);
+}
+
 static void settings(EidosUiCtx *c, UiSettingsPage *m)
 {
     pl_settings(c, 1, m);
@@ -67,5 +72,6 @@ const UiThemePages ui_pages_helix = {
     .begin = begin,
     .first = first,
     .pc = pc,
+    .card = card,
     .shop = he_shop,
 };

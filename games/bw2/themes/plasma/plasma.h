@@ -95,6 +95,8 @@ void pl_state_sized(EidosUiCtx *c, float x, float y, const UiPageMon *m, int lin
  * straight left side is inside of it, and what is still outside is cut off. */
 void pl_entry_icon(EidosUiCtx *c, int kind, const UiImage *own, float x, float y, int thirds, const FxPoint *in, int n);
 
+/* A star, its points r from its middle. */
+void pl_star(EidosUiCtx *c, float x, float y, float r, u32 rgb);
 /* A small triangle that points down (way 1) or up (-1), its middle at (x, y). */
 void pl_arrow(EidosUiCtx *c, float x, float y, float way, float r, u32 rgb);
 
@@ -338,6 +340,8 @@ void pl_first(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiFirstPage *m
 
 /* The PC boxes (pc.c). */
 void pl_pc(EidosUiCtx *c, int leans, UiPcPage *m);
+/* The Trainer Card (card.c). */
+void pl_card(EidosUiCtx *c, int leans, UiCardPage *m);
 
 /* ---- a part's key ---- */
 

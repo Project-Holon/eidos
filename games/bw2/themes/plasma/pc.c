@@ -560,10 +560,12 @@ static void draw_bar(const PcPage *p)
 {
     const UiPcPage *m = p->m;
 
+    char title[48];
     float head;
 
+    pl_upper(title, sizeof title, ui_tr("Boxes"));
     pl_top_bar(p->c, p->s, &m->in);
-    head = pl_page_head(p->c, &m->in, UI_ENTRY_POKEMON, ui_tr("BOXES"));
+    head = pl_page_head(p->c, &m->in, UI_ENTRY_POKEMON, title);
     draw_nav(p, fmaxf(head, p->line.leans ? p->x0 + pl_off(&p->line, BAR_H / 2.0f) + 3.0f : (float)m->in.safe_l + 91.5f));
     if (!p->line.leans) {
         draw_bar_end(p);

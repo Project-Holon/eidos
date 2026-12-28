@@ -37,6 +37,7 @@ int sample_begin(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int c
 int sample_first(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
 /* ui_page_samples_pc.c. */
 int sample_pc(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
+int sample_card(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
 int sample_spot(SampleSpot *s, int n, const char *name, int i, const UiSpot *spot);
 int sample_hints(SampleSpot *s, int n, const UiPageHints *h);
 
