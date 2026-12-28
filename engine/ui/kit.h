@@ -302,6 +302,8 @@ typedef struct UiSheet {
     int chr, clr, cer, anr;     /* clr -1: the picture's red is the colour's number (row * 16 + index) */
 } UiSheet;
 const UiImage *ui_cell_picture(const UiSheet *sheet, int seq, int frame, s32 zoom, int *ox, int *oy);
+/* The frame the sequence shows `age` sixtieths of a second after its start. */
+int ui_cell_frame(const UiSheet *sheet, int seq, u32 age);
 /* A colour of the game's letters (the palette its text windows use, a/0/2/3
  * member 5): 0xRRGGBB. */
 u32 ui_text_colour(int index);

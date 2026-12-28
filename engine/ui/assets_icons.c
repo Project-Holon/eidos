@@ -1254,6 +1254,25 @@ static struct {
 } g_cell[CELL_KEPT];
 static int g_cell_next;
 
+int ui_cell_frame(const UiSheet *sheet, int seq, u32 age)
+{
+    /* the sequences last asked for: they point into the file */
+    static struct { const char *path; int anr; u8 *file; G2dNanr a; int ok; } last;
+    u32 size = 0;
+
+    if (last.path == NULL || last.anr != sheet->anr || strcmp(last.path, sheet->path) != 0) {
+        if (last.ok) {
+            g2d_nanr_free(&last.a);
+        }
+        free(last.file);
+        last.path = sheet->path;
+        last.anr = sheet->anr;
+        last.file = path_member(sheet->path, (u32)sheet->anr, &size);
+        last.ok = last.file != NULL && g2d_nanr_parse(&last.a, last.file, size) == 0;
+    }
+    return last.ok && seq >= 0 && seq < (int)last.a.num_sequences ? (int)g2d_nanr_frame_at_time(&last.a, (u32)seq, age) : 0;
+}
+
 const UiImage *ui_cell_picture(const UiSheet *sheet, int seq, int frame, s32 zoom, int *ox, int *oy)
 {
     const char *path = sheet->path;
