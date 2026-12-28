@@ -481,6 +481,93 @@ int bw_sdat_lookup(const u8 *sdat, u32 size, BwSdatMKind kind,
     return symb_find(&im, (u32)kind, key, id);
 }
 
+/* `n` bytes at `off` of a file `size` long. */
+static int read_at(FILE *f, u32 size, u32 off, void *out, u32 n)
+{
+    return off <= size && n <= size - off && fseek(f, (long)off, SEEK_SET) == 0
+           && fread(out, 1, n, f) == n ? 0 : -1;
+}
+
+int bw_sdat_seq_names_read(const char *path, BwSdatSeqNames *out)
+{
+    FILE *f = fopen(path, "rb");
+    u8 head[0x20], info[12], symb[12], word[4];
+    u32 size, info_off, info_size, symb_off, tab;
+    long end;
+    int rc = -1;
+
+    memset(out, 0, sizeof(*out));
+    if (f == NULL) {
+        return -1;
+    }
+    if (fseek(f, 0, SEEK_END) != 0 || (end = ftell(f)) < 0 || (unsigned long)end > 0x7FFFFFFFul) {
+        goto done;
+    }
+    size = (u32)end;
+    if (read_at(f, size, 0, head, sizeof(head)) != 0 || memcmp(head, "SDAT", 4) != 0
+        || rd32(head + 0x14) == 0) {
+        goto done;
+    }
+    symb_off = rd32(head + 0x10);
+    info_off = rd32(head + 0x18);
+    if (read_at(f, size, symb_off, symb, sizeof(symb)) != 0 || memcmp(symb, "SYMB", 4) != 0
+        || read_at(f, size, info_off, info, sizeof(info)) != 0 || memcmp(info, "INFO", 4) != 0) {
+        goto done;
+    }
+    out->size = rd32(symb + 4);
+    info_size = rd32(info + 4);
+    if (out->size < 12 || out->size > size - symb_off || info_size < 12 || info_size > size - info_off) {
+        goto done;
+    }
+    /* the count of sequences, and the name table that has as many */
+    tab = rd32(info + 8);
+    out->table = rd32(symb + 8);
+    if (tab == 0 || tab > info_size - 4 || read_at(f, size, info_off + tab, word, 4) != 0
+        || out->table == 0 || out->table > out->size - 4) {
+        goto done;
+    }
+    out->count = rd32(word);
+    if (out->count > (out->size - 4 - out->table) / 4) {
+        goto done;
+    }
+    out->symb = (u8 *)malloc(out->size);
+    if (out->symb == NULL || read_at(f, size, symb_off, out->symb, out->size) != 0
+        || rd32(out->symb + out->table) != out->count) {
+        goto done;
+    }
+    rc = 0;
+
+done:
+    fclose(f);
+    if (rc != 0) {
+        bw_sdat_seq_names_free(out);
+    }
+    return rc;
+}
+
+int bw_sdat_seq_names_find(const BwSdatSeqNames *names, const char *name, u32 *id)
+{
+    size_t len = strlen(name) + 1;
+    u32 i;
+
+    for (i = 0; i < names->count; i++) {
+        u32 at = rd32(names->symb + names->table + 4 + i * 4);
+
+        if (at != 0 && at < names->size && len <= names->size - at
+            && memcmp(names->symb + at, name, len) == 0) {
+            *id = i;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+void bw_sdat_seq_names_free(BwSdatSeqNames *names)
+{
+    free(names->symb);
+    memset(names, 0, sizeof(*names));
+}
+
 /* ------------------------------------------------------------------ */
 /* The merge                                                           */
 /* ------------------------------------------------------------------ */

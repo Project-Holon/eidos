@@ -12,7 +12,10 @@
  *     <key> = <value>
  *     default = <value>
  *
- * A key and a value are signed 32-bit numbers, decimal or 0x hex.  A key
+ * A key and a value are signed 32-bit numbers, decimal or 0x hex.  A value
+ * can also be the name of a song or sound: `<mod>:<seq>`, a sequence a mod
+ * adds, or a sequence's own name in the sound archive.  It reads as that
+ * sequence's number (bw_vfs_sound_names_find, sdk/vfs.h).  A key
  * that is not in the table reads the `default` line's value, or 0 when
  * there is none.  Later lines win over earlier ones for the same key.
  *

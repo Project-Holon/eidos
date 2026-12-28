@@ -78,8 +78,8 @@ fire it yet (`docs/archive/mod-backlog.md`).
 | Event | Game function | Region | Refuse | Modify |
 |---|---|---|---|---|
 | `encounter.wild` | the return of `FIELD_ENCOUNT_CreateZoneWildMons` 0x021A954C; roamers the return of `FIELD_ENCOUNT_PickRoamer` 0x021A957C when it picks one (every wild check asks it first) | ov021 | no battle; the player keeps walking; the payload names the area, the method (grass, surf, fishing, shaking grass) and the slot | species, level, shiny; the second Pokemon of a double; a reroll |
-| `encounter.static` | `EVENT_BATTLE_CreateScriptedBattle` 0x0216E7C8 when a script starts the battle (`FIELD_ENCOUNT_StartScriptedWild`, the one caller that passes 1 as the fourth argument); the walking, fishing and Entree Forest wild battles go through the same function and fire `encounter.wild` only | ov010 | - | species, level |
-| `encounter.trainer` | `FIELD_ENCOUNT_SetupTrainerBattle` 0x021AA5CC | ov021 | - | - |
+| `encounter.static` | `EVENT_BATTLE_CreateScriptedBattle` 0x0216E7C8 when a script starts the battle (`FIELD_ENCOUNT_StartScriptedWild`, the one caller that passes 1 as the fourth argument); the walking, fishing and Entree Forest wild battles go through the same function and fire `encounter.wild` only | ov010 | - | species, level, the battle's song |
+| `encounter.trainer` | `FIELD_ENCOUNT_SetupTrainerBattle` 0x021AA5CC | ov021 | - | the battle's song |
 
 `FIELD_ENCOUNT_CreateZoneWildMons` fills the wild Pokemon after the encounter
 roll has passed. A refused result is a count of 0, which

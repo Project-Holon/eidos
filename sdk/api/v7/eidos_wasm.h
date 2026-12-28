@@ -536,6 +536,7 @@ typedef struct EidosEncounterStatic {
     uint16_t species;  /* *mod:  */
     uint8_t level;  /* *mod:  */
     uint8_t kind;  /* static, legendary, scripted */
+    uint16_t music;  /* *mod: the battle's song, a sequence id */
 } EidosEncounterStatic;  /* 16 bytes */
 
 typedef struct EidosEncounterTrainer {
@@ -543,6 +544,7 @@ typedef struct EidosEncounterTrainer {
     uint16_t trainer_id;
     uint16_t partner_id;  /* the second trainer, or 0 */
     uint8_t format;  /* EIDOS_FORMAT_* */
+    uint16_t music;  /* *mod: the battle's song, a sequence id */
 } EidosEncounterTrainer;  /* 16 bytes */
 
 typedef struct EidosMonCreate {
