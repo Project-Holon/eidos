@@ -525,6 +525,36 @@ static void world_side(EidosUiView *view, const EidosUiFrame *in)
 #ifdef EIDOS_PS4
 int eidos_ps4_fps(void);     /* engine/platform/plat_sdlgpu.c */
 #endif
+static const char *const k_style_ids[] = { EIDOS_UI_STYLES(EIDOS_UI_STYLE_ID) };
+
+/* EIDOS_UI_THEME's style: one this game offers (ui_styles.h) or a test's own; NULL without the switch, or when there is
+ * no such style here (then the player's choice counts). */
+static const char *asked_theme(void)
+{
+    const char *id = ui_getenv("EIDOS_UI_THEME");
+    static int said;
+    int i;
+
+    if (id == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < EIDOS_UI_STYLE_COUNT; i++) {
+        if (strcmp(k_style_ids[i], id) == 0) {
+            return id;
+        }
+    }
+    for (i = 1; i < ui_theme_count(); i++) {        /* (0 is the plain style, which every game holds and not every one offers) */
+        if (strcmp(ui_theme_at(i)->id, id) == 0) {
+            return id;
+        }
+    }
+    if (!said) {
+        said = 1;
+        fprintf(stderr, "eidos: EIDOS_UI_THEME: this game has no style \"%s\"\n", id);
+    }
+    return NULL;
+}
+
 void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
                     const EidosUiCanvas **canvas)
 {
@@ -539,28 +569,33 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         static int themes_ready;
 
         if (!themes_ready) {
-            extern const UiThemeOps ui_theme_debug_outline, ui_theme_plasma, ui_theme_harmonia;
+            extern const UiThemeOps ui_theme_debug_outline;
 
             themes_ready = 1;
-            (void)ui_theme_add(&ui_theme_plasma);
-            (void)ui_theme_add(&ui_theme_harmonia);
+#if EIDOS_UI_SHARED_STYLES
+            {
+                extern const UiThemeOps ui_theme_plasma, ui_theme_harmonia;
+
+                (void)ui_theme_add(&ui_theme_plasma);
+                (void)ui_theme_add(&ui_theme_harmonia);
+            }
+#endif
             (void)ui_theme_add(&ui_theme_debug_outline);
             if (eidos_ui_game_themes != NULL) {
                 eidos_ui_game_themes();
             }
-            if (ui_getenv("EIDOS_UI_THEME") != NULL) {
-                ui_theme_select(ui_getenv("EIDOS_UI_THEME"));
+            if (asked_theme() != NULL) {
+                ui_theme_select(asked_theme());
             }
         }
-        if (ui_getenv("EIDOS_UI_THEME") == NULL) {
+        if (asked_theme() == NULL) {
             /* the player's choice (settings.h's EIDOS_OPT_UI_THEME) */
-            static const char *const ids[] = { EIDOS_UI_STYLES(EIDOS_UI_STYLE_ID) };
             static int shown = -1;
             int want = eidos_settings_get(EIDOS_OPT_UI_THEME);
 
             if (want != shown && want >= 0 && want < EIDOS_UI_STYLE_COUNT) {
                 shown = want;
-                ui_theme_select(ids[want]);
+                ui_theme_select(k_style_ids[want]);
             }
         }
     }

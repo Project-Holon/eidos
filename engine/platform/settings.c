@@ -116,7 +116,7 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_renderers, "", 0, NULL },
     { "Display", "vsync", "VSync", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       1, k_offon, "", 0, NULL },
-    { "Layout", "ui_theme", "Interface style", EIDOS_OPTKIND_CHOICE, 0, EIDOS_UI_STYLE_COUNT - 1, 1,
+    { "Layout", EIDOS_UI_STYLE_KEY, "Interface style", EIDOS_OPTKIND_CHOICE, 0, EIDOS_UI_STYLE_COUNT - 1, 1,
       EIDOS_UI_STYLE_DEFAULT, k_ui_themes, "", 0, NULL },
     { "Extras", "weather_haze", "Weather haze", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_offon, "", 0, NULL },
@@ -283,6 +283,11 @@ typedef struct Model {
     SessionModel session;            /* the session's code                */
     int style_chosen;                /* the player has chosen an interface style:
                                         ui_theme is in the file only then  */
+    char style_kept[32];             /* the file's word for it when this game
+                                        offers no such style: the run has the
+                                        default, the word stays in the file */
+    char style_other[4][64];         /* other games' choices in a shared file
+                                        ("key = word"), written back as read */
     int speech_chosen;               /* speech too: in the file only when the
                                         player turned it on or off         */
     char controller[EIDOS_CONTROLLERS][600];            /* controllers set up by ear */
@@ -627,6 +632,7 @@ int eidos_settings_set(int id, int value)
     }
     if (id == EIDOS_OPT_UI_THEME) {
         g_cur.style_chosen = 1;
+        g_cur.style_kept[0] = '\0';
     }
     if (id == EIDOS_OPT_SPEECH) {
         g_cur.speech_chosen = 1;
@@ -2671,11 +2677,26 @@ static void parse_file(FILE *fp, Model *m)
                 if (parse_value(id, val, &v) == 0) {
                     m->v[id] = v;
                 } else {
+                    if (id == EIDOS_OPT_UI_THEME) {
+                        snprintf(m->style_kept, sizeof m->style_kept, "%s", val);
+                    }
                     fprintf(stderr, "eidos: settings.ini:%d: bad value "
                             "'%s' for %s.%s, kept the default\n", lineno, val,
                             grp, key);
                 }
                 break;
+            }
+        }
+        if (!found && strcmp(section, "layout") == 0
+            && strncmp(key, EIDOS_UI_STYLE_KEYS, sizeof EIDOS_UI_STYLE_KEYS - 1) == 0) {
+            size_t k;
+
+            found = 1;
+            for (k = 0; k < sizeof m->style_other / sizeof m->style_other[0]; k++) {
+                if (m->style_other[k][0] == '\0') {
+                    snprintf(m->style_other[k], sizeof m->style_other[k], "%s = %s", key, val);
+                    break;
+                }
             }
         }
         /* the 3D resolution's key before 0.1.2: dropped without a word */
@@ -2700,7 +2721,7 @@ static int write_file(FILE *fp, const Model *m)
         const EidosOption *o = &k_options[id];
         char grp[32];
 
-        if (id == EIDOS_OPT_UI_THEME && !m->style_chosen) {
+        if (id == EIDOS_OPT_UI_THEME && !m->style_chosen && m->style_other[0][0] == '\0') {
             continue;                   /* not chosen yet: the game asks at its title menu */
         }
         if ((id == EIDOS_OPT_SPEECH && !m->speech_chosen)
@@ -2714,6 +2735,18 @@ static int write_file(FILE *fp, const Model *m)
         if (strcmp(grp, prev) != 0) {
             fprintf(fp, "\n[%s]\n", grp);
             snprintf(prev, sizeof(prev), "%s", grp);
+        }
+        if (id == EIDOS_OPT_UI_THEME) {
+            for (s = 0; s < (int)(sizeof m->style_other / sizeof m->style_other[0]) && m->style_other[s][0] != '\0'; s++) {
+                fprintf(fp, "%s\n", m->style_other[s]);
+            }
+            if (!m->style_chosen) {
+                continue;
+            }
+            if (m->style_kept[0] != '\0') {
+                fprintf(fp, "%s = %s\n", o->key, m->style_kept);
+                continue;
+            }
         }
         if (o->kind == EIDOS_OPTKIND_CHOICE) {
             fprintf(fp, "%s = %s\n", o->key, o->choices[m->v[id]]);
@@ -2960,6 +2993,7 @@ void eidos_settings_defaults(void)
         model_defaults(&g_cur);
         memcpy(g_cur.controller, was.controller, sizeof g_cur.controller);     /* set up by ear */
         g_cur.style_chosen = chosen;
+        memcpy(g_cur.style_other, was.style_other, sizeof g_cur.style_other);
         g_cur.v[EIDOS_OPT_SPEECH] = speech;
         g_cur.speech_chosen = speech_chosen;
     }

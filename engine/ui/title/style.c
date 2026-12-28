@@ -79,7 +79,7 @@ static const UiStyleSign *own_sign(int style)
     const UiStyleSign *own;
     int n = 0, i;
 
-    if (style < 3 || eidos_ui_game_style_signs == NULL) {
+    if (style < EIDOS_UI_SHARED_STYLES || eidos_ui_game_style_signs == NULL) {
         return NULL;
     }
     own = eidos_ui_game_style_signs(&n);
@@ -95,17 +95,17 @@ static char sign_dot(int which, int i, int j)
 {
     const UiStyleSign *own = own_sign(which);
 
-    return own != NULL ? own->row[j][i] : which < 3 ? k_sign[which][j][i] : '.';
+    return own != NULL ? own->row[j][i] : which < EIDOS_UI_SHARED_STYLES ? k_sign[which][j][i] : '.';
 }
 
 static u32 sign_tone(int which, int t)
 {
     const UiStyleSign *own = own_sign(which);
 
-    return own != NULL ? own->tone[t] : k_sign_tone[which < 3 ? which : 0][t];
+    return own != NULL ? own->tone[t] : k_sign_tone[which < EIDOS_UI_SHARED_STYLES ? which : 0][t];
 }
 
-/* The chooser's order: the game's own styles, then the three every game has. */
+/* The chooser's order: the game's own styles, then the three above where it offers them. */
 static int style_at(int place)
 {
     int n = 0;
@@ -190,7 +190,7 @@ const char *title_style_text(int style, int what)
 {
     const UiStyleSign *own = own_sign(style);
 
-    return what == 0 ? k_style_name[style] : ui_tr(own != NULL ? own->line : k_style_line[style < 3 ? style : 0]);
+    return what == 0 ? k_style_name[style] : ui_tr(own != NULL ? own->line : k_style_line[style < EIDOS_UI_SHARED_STYLES ? style : 0]);
 }
 
 /* The style in use, as the settings number them (ui_styles.h). */
@@ -240,7 +240,7 @@ EidosUiRect title_style_flag(EidosUiCtx *c, int W, int hot)
     ui_text(c, FLAG_X(6) + (cwid - ui_text_w(name, UI_FONT_SMALL)) / 2, r.y + 3, name, UI_RAW(0xF8F8F8u),
             (s32)UI_RAW(0x101014u), UI_FONT_SMALL, 1);
     for (i = 0; i < 3; i++) {
-        const int style = STYLES == 3 ? i : style_at(style_place(cur) + i - 1);
+        const int style = STYLES == 3 ? style_at(i) : style_at(style_place(cur) + i - 1);
         int sx = FLAG_X(19) + i * (cwid - 13) / 2;
 
         style_sign(c, sx, r.y + 12, style, style == cur);
