@@ -139,7 +139,7 @@ void bw2_title_scene_shift(int *x, int *y)
 
 /* This game's own styles on the chooser (engine/ui/title/style.c), first there. */
 static const UiStyleSign k_own[] = {
-    { EIDOS_UI_STYLE_ACHROMA, "Black and white, from the DS", { 0xF4F4F0u, 0xC8C8C2u, 0x5A5A5Eu }, {
+    { EIDOS_UI_STYLE_ACHROMA, "Black and white", { 0xF4F4F0u, 0xC8C8C2u, 0x5A5A5Eu }, {
         "....DDLLL....",
         "..DDDDLLLLL..",
         ".DDDDDLLLLLL.",

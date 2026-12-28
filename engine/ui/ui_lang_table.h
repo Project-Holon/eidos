@@ -1782,6 +1782,5 @@ static const UiLangRow k_ui_lang[] = {
     { 0xFF93D931u, "Ability", { "Talent", "F\303\244higkeit", "Abilit\303\240", "Habilidad" } },
     { 0xFFBD81F1u, "%d mods", { "%d mods", "%d Mods", "%d mod", "%d mods" }, 1 },
     { 0xFFC2F570u, "Tall grass", { "Hautes herbes", "Hohes Gras", "Erba alta", "Hierba alta" }, 1 },
-    { 0xFFC533A8u, "Black and white, from the DS", { "Noir et blanc, comme sur DS", "Schwarz und wei\303\237, vom DS", "Bianco e nero, dal DS", "Blanco y negro, de la DS" } },
     { 0xFFD47FAFu, "stairs", { "escalier", "Treppe", "scale", "escaleras" }, 1 },
 };

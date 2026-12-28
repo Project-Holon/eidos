@@ -10,4 +10,7 @@
     X(HOROS, "horos", "Horos", "HOROS") \
     X(HELIX, "helix", "Helix", "HELIX")
 
+/* before the player has chosen: the chooser starts on it */
+#define EIDOS_UI_STYLE_DEFAULT EIDOS_UI_STYLE_ACHROMA
+
 #endif

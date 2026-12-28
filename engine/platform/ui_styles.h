@@ -28,6 +28,11 @@ enum {
     EIDOS_UI_STYLE_COUNT
 };
 
+/* The style of a player who has chosen none: a game's own header may name another. */
+#ifndef EIDOS_UI_STYLE_DEFAULT
+#define EIDOS_UI_STYLE_DEFAULT EIDOS_UI_STYLE_KOSMOS
+#endif
+
 /* One column of the list, for a table's initialiser. */
 #define EIDOS_UI_STYLE_ID(tag, id, name, caps) id,
 #define EIDOS_UI_STYLE_CAPS(tag, id, name, caps) caps,

@@ -803,7 +803,6 @@ hosting co-op, %d players =
 co-op, %d players = 
 co-op paused = 
 %d of %d = 
-Black and white, from the DS = 
 Everything meets in a point = 
 Everything stands in lanes = 
 Keyboard = 
