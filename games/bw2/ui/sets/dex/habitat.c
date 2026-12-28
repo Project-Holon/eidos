@@ -455,6 +455,9 @@ static void fill_one(u8 *w, u32 seq)
     } else if (seq == SEQ_TOLD) {
         said(news, (int)sizeof news, rd32(w, HB_AWARD) == 2u ? 58 : 57, 1);
     }
+    if (news[0] != '\0') {
+        whole[0] = '\0';                    /* the band of the news would cut it */
+    }
     m->nobody = nobody;
     m->whole = whole;
     m->news = news;
