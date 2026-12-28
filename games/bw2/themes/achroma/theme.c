@@ -47,4 +47,5 @@ const UiThemePages ui_pages_achroma = {
     .name = ac_name,
     .dex = ac_dex,
     .pc = ac_pc,
+    .cgear = ac_cgear,
 };

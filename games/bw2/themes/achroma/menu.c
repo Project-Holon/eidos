@@ -15,7 +15,6 @@
 #define CUT_X (270.0f - 16.0f * AC_LEAN)        /* where the paper begins on the foot row, at 640 dots */
 #define TAB_W 54.0f
 #define RISE 4                  /* the sheets were drawn for a lower foot bar: all of it stands this much higher */
-#define GONE 400
 
 static const u32 k_entry_rgb[UI_ENTRY_KINDS] = { AC_ORANGE, AC_RED, AC_BLUE, AC_GOLD, AC_VIOLET, AC_GREEN, AC_VIOLET };
 /* the icon's name in the pictures; its lit steps follow it */
@@ -223,13 +222,12 @@ static void draw_entry(EidosUiCtx *c, const UiFieldMenu *m, UiFieldMenuEntry *e,
 
 /* ---- the page ---- */
 
-/* How far the band is still under its place: it comes in seven frames and goes in five. */
-static int band_down(const UiPageIn *in)
+int ac_band_down(const UiPageIn *in)
 {
     if (in->closing != UI_NEVER) {
         const float t = ((float)in->closing + 1.0f) / 6.0f;
 
-        return t < 1.0f ? (int)(t * t * 148.0f) : GONE;
+        return t < 1.0f ? (int)(t * t * 148.0f) : AC_BAND_GONE;
     }
     if (in->age < 7u) {
         const float t = 1.0f - ((float)in->age + 1.0f) / 8.0f;
@@ -242,7 +240,7 @@ static int band_down(const UiPageIn *in)
 void ac_field_menu(EidosUiCtx *c, UiFieldMenu *m)
 {
     const int look = m->in.look, light = look == AC_LOOK_WHITE2;
-    const int down = band_down(&m->in);
+    const int down = ac_band_down(&m->in);
     const float foot = (float)m->in.h, top = foot - (float)BAND_H + (float)RISE;
     const float cut = CUT_X + (float)(m->in.w - 640), dx = (float)(m->in.w - 640);
     const u32 chosen_rgb = m->cur >= 0 && m->cur < m->n ? k_entry_rgb[m->entry[m->cur].kind] : AC_ORANGE;
@@ -255,7 +253,7 @@ void ac_field_menu(EidosUiCtx *c, UiFieldMenu *m)
     m->panel.r.y = m->in.h - BAND_H;
     m->panel.r.w = m->in.w;
     m->panel.r.h = BAND_H;
-    if (down == GONE) {
+    if (down == AC_BAND_GONE) {
         return;
     }
     if (m->in.closing == UI_NEVER) {
