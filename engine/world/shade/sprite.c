@@ -411,7 +411,14 @@ int shade_recipe_read(const char **p, Recipe *r, Arena **a)
             s->whole = (u32)num(p);
         }
     }
+    r->notes = r->engine >= 7 ? *p : NULL;
     return 1;
+}
+
+void shade_recipe_plain(Recipe *r)
+{
+    r->nfix = r->nglow = r->nforms = r->njoin = r->nsplit = r->nshape = r->nshine = 0;
+    r->notes = NULL;
 }
 
 /* the sixteen colours of a sprite, 0 to 1 */

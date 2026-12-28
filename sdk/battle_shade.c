@@ -413,7 +413,7 @@ static void work_main(void *arg)
         goto out;
     }
     sum = shade_files_sum(&files);
-    if (sum != shade_recipe_sum(&w->who)) {
+    if (shade_fits(&w->who, &files) == SHADE_FITS_NOT) {
         w->rc = SHADE_CHANGED;
         goto out;
     }
@@ -910,7 +910,7 @@ void eidos_shade_field(uintptr_t gd, unsigned zone)
 /* Whether a sheet's poses are still to be made. */
 static int no_poses(const Sheet *of)
 {
-    return of != NULL && of->state == S_READY && !of->moves_none && (of->moves == NULL || of->moves_at != g_at);
+    return of != NULL && of->state == S_READY && !of->moves_none && !shade_is_still(&of->who) && (of->moves == NULL || of->moves_at != g_at);
 }
 
 /* The poses, one sheet after the other: of the sprites on show, of those that are loaded, of those the battle opens with,

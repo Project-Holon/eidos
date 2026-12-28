@@ -2,8 +2,9 @@
  * engine/world/shade/make.c -- the shading of one sheet, from its recipe and the sprite's own files.
  *
  * The recipes are text (recipes.txt, people.txt), packed into the program by tools/shade_recipes.py with the sum of the
- * files each was drawn for (sums.txt).  A mod that changes the picture, its cells or its animation changes the sum, and
- * the sprite then keeps its own drawing: a recipe names places on the sheet, and on another picture they mean nothing.
+ * files each was drawn for (sums.txt).  Another game or a mod may have another picture there: then what a recipe says of
+ * places on the sheet means nothing.  A Pokemon in the same colours gets the plain rule, which goes by the colours and the
+ * drawing alone, and everyone else keeps their own drawing.
  */
 
 #include <math.h>
@@ -13,6 +14,7 @@
 #include "figure.h"
 #include "inflate.h"
 #include "record.h"
+#include "soft.h"
 #define SHADE_RECIPES
 #include "shade_recipes.inc"
 
@@ -57,6 +59,13 @@ u64 shade_files_sum(const ShadeFiles *f)
     return h;
 }
 
+u32 shade_colours_sum(const ShadeFiles *f)
+{
+    const u64 h = fnv(0xCBF29CE484222325ull, f->f[SHADE_PALETTE].p, f->f[SHADE_PALETTE].n);
+
+    return (u32)(h ^ h >> 32);
+}
+
 static const ShadeRecipe *find(const ShadeWho *w)
 {
     u32 i;
@@ -69,6 +78,37 @@ static const ShadeRecipe *find(const ShadeWho *w)
         }
     }
     return NULL;
+}
+
+/* The recipe for these very files, there may be one for each game; *plain: it was drawn for another picture of the same
+ * colours, and only its colours count.  NULL: none fits. */
+static const ShadeRecipe *find_for(const ShadeWho *w, const ShadeFiles *f, int *plain)
+{
+    const u64 sum = shade_files_sum(f);
+    const u32 colours = shade_colours_sum(f);
+    const ShadeRecipe *r = find(w), *like = NULL;
+
+    *plain = 0;
+    for (; r != NULL && r < k_shade_recipes + SHADE_RECIPE_COUNT; r++) {
+        if (r->kind != w->kind || r->num != w->num || r->back != w->back || r->female != w->female) {
+            continue;
+        }
+        if (r->sum == sum) {
+            return r;
+        }
+        if (like == NULL && r->still && r->colours == colours) {
+            like = r;
+        }
+    }
+    *plain = like != NULL;
+    return like;
+}
+
+int shade_fits(const ShadeWho *who, const ShadeFiles *files)
+{
+    int plain;
+
+    return find_for(who, files, &plain) == NULL ? SHADE_FITS_NOT : plain ? SHADE_FITS_COLOURS : SHADE_FITS;
 }
 
 int shade_has_recipe(const ShadeWho *who)
@@ -88,11 +128,11 @@ int shade_recipe_at(unsigned i, ShadeWho *who)
     return 1;
 }
 
-u64 shade_recipe_sum(const ShadeWho *who)
+int shade_is_still(const ShadeWho *who)
 {
     const ShadeRecipe *r = find(who);
 
-    return r != NULL ? r->sum : 0;
+    return r != NULL && r->still;
 }
 
 u32 shade_recipe_space(const ShadeWho *who)
@@ -205,10 +245,12 @@ static char *recipe_line(const ShadeRecipe *r)
 
 int shade_begin(Made *o, const ShadeWho *who, const ShadeFiles *files, const volatile int *stop, u32 space)
 {
-    const ShadeRecipe *r = find(who);
+    int plain = 0;
+    const ShadeRecipe *r = find_for(who, files, &plain);
     const char *at;
 
     memset(o, 0, sizeof *o);
+    r = r != NULL ? r : find(who); /* (shade_make has refused it already; the tests may want it all the same) */
     if (r == NULL) {
         return SHADE_NO_RECIPE;
     }
@@ -223,6 +265,9 @@ int shade_begin(Made *o, const ShadeWho *who, const ShadeFiles *files, const vol
     o->sheet = o->side;
     if (who->kind == 0) {
         (void)shade_recipe_read(&at, &o->recipe, &o->a);
+        if (plain) {
+            shade_recipe_plain(&o->recipe);
+        }
     } else {
         Side *parts = (Side *)shade_arena_get(&o->a, sizeof *parts);
         People *p = (People *)shade_arena_get(&o->a, sizeof *p);
@@ -232,7 +277,19 @@ int shade_begin(Made *o, const ShadeWho *who, const ShadeFiles *files, const vol
         o->sheet = parts;
     }
     o->m = shade_maps_new(&o->recipe, o->sheet, o->a);
+    if (o->m != NULL && o->recipe.engine >= 7) {
+        o->soft = shade_soft_new(o->m, o->recipe.notes);
+    }
     return o->m == NULL ? SHADE_STOPPED : 0;
+}
+
+void shade_made_light(Made *o, const double *L, u16 *pen)
+{
+    if (o->soft != NULL) {
+        shade_soft_light(o->soft, L, pen);
+    } else {
+        shade_maps_light(o->m, L, pen);
+    }
 }
 
 void shade_end(Made *o)
@@ -263,7 +320,7 @@ int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const v
         double l[3];
 
         shade_seen(dir < 0 ? k : dir, l);
-        shade_maps_light(o.m, l, pens + (size_t)k * SHADE_TEXELS);
+        shade_made_light(&o, l, pens + (size_t)k * SHADE_TEXELS);
         if (stop != NULL && *stop) {
             rc = SHADE_STOPPED;
             goto out;
@@ -313,7 +370,7 @@ int shade_make(const ShadeWho *who, const ShadeFiles *files, int dir, const vola
     if (r == NULL) {
         return SHADE_NO_RECIPE;
     }
-    if (shade_files_sum(files) != r->sum) {
+    if (shade_fits(who, files) == SHADE_FITS_NOT) {
         return SHADE_CHANGED;
     }
     return shade_make_in(who, files, dir, stop, r->space * 65536u, NULL, rec, n);
