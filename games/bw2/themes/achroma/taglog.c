@@ -278,6 +278,7 @@ void ac_taglog(EidosUiCtx *c, UiTagLogPage *m)
     float x = 0.0f, y = 0.0f;
     int there;
 
+    m->strip = 1;
     m->shown = ui_max(1, ui_min(UI_TAG_ROWS, (int)((float)(m->in.w - m->in.safe_l - m->in.safe_r - 14) / CARD_W)));
     if (m->in.w < 640) {
         p.s.x += (float)(640 - m->in.w) * 0.3f;

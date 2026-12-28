@@ -64,39 +64,6 @@ static void picture(EidosUiCtx *c, const UiImage *im, float x, float y, int thir
     }
 }
 
-/* The Leader stands on row `foot`, the middle of what is painted at x. */
-static void leader(EidosUiCtx *c, const UiImage *im, float x, float foot, int won)
-{
-    int x0 = 999, x1 = -1, y1 = -1, i, j;
-    float w, a, b;
-
-    if (im == NULL || im->rgba == NULL) {
-        return;
-    }
-    for (j = 0; j < im->h; j++) {
-        for (i = 0; i < im->w; i++) {
-            if (im->rgba[(j * im->w + i) * 4 + 3] != 0) {
-                x0 = i < x0 ? i : x0;
-                x1 = i > x1 ? i : x1;
-                y1 = j;
-            }
-        }
-    }
-    if (x1 < 0) {
-        return;
-    }
-    w = (float)(x1 + 1 - x0) * 3.0f;
-    if (won) {
-        const float s = w * 0.4f, r = 3.0f * AC_LEAN;
-        const FxPoint p[4] = { { x + 3.0f - s + r, foot - 6.0f }, { x + 3.0f + s + r, foot - 6.0f }, { x + 3.0f + s - r, foot }, { x + 3.0f - s - r, foot } };
-
-        ac_shape(c, p, 4, 0, 0, 71, 0);
-    }
-    a = x - (float)(x0 + x1 + 1) * 1.5f;
-    b = foot - (float)(y1 + 1) * 3.0f;
-    fx_image(c, floorf(a * 3.0f + 0.5f) / 3.0f, floorf(b * 3.0f + 0.5f) / 3.0f, im, 9, 255, 0x101010u, won ? 0 : 256);
-}
-
 static void draw_field(EidosUiCtx *c, const UiBadgesPage *m, const Fields *f, int i)
 {
     const int light = m->in.look == AC_LOOK_WHITE2, open = i == m->cur, won = m->badge[i].won;
@@ -115,7 +82,7 @@ static void draw_field(EidosUiCtx *c, const UiBadgesPage *m, const Fields *f, in
         band(c, f, x + w * 0.70f, 20.0f, AC_WHITE, AC_WHITE, 26, 0);
     }
     if (open) {
-        leader(c, m->badge[i].leader, x + (i == 0 ? lean(f, TOP) : lean(f, f->foot - 5.0f)) + 104.0f, f->foot - 3.0f, won);
+        ac_stand(c, m->badge[i].leader, x + (i == 0 ? lean(f, TOP) : lean(f, f->foot - 5.0f)) + 104.0f, f->foot - 3.0f, 9, !won);
         picture(c, m->badge[i].badge, fminf(x + lean(f, f->foot - 125.0f) + w - 62.0f, end - 52.0f), f->foot - 125.0f, 9, won);
     } else {
         const float mid = x + w / 2.0f + BADGE_UP * AC_LEAN;

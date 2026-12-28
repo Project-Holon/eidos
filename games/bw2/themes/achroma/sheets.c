@@ -182,3 +182,36 @@ void ac_answers(EidosUiCtx *c, const UiPageIn *in, UiAnswers *a, float foot, u32
     a->panel.turn = 0;
     ui_pop(c, 0, -rise, NULL);
 }
+
+void ac_stand(EidosUiCtx *c, const UiImage *im, float x, float foot, int thirds, int dark)
+{
+    const float dot = fx_dot(c, thirds);
+    int x0 = 999, x1 = -1, y1 = -1, i, j;
+    float w, a, b;
+
+    if (im == NULL || im->rgba == NULL) {
+        return;
+    }
+    for (j = 0; j < im->h; j++) {
+        for (i = 0; i < im->w; i++) {
+            if (im->rgba[(j * im->w + i) * 4 + 3] != 0) {
+                x0 = i < x0 ? i : x0;
+                x1 = i > x1 ? i : x1;
+                y1 = j;
+            }
+        }
+    }
+    if (x1 < 0) {
+        return;
+    }
+    w = (float)(x1 + 1 - x0) * dot;
+    if (!dark) {
+        const float s = w * 0.4f, r = 3.0f * AC_LEAN;
+        const FxPoint p[4] = { { x + 3.0f - s + r, foot - 6.0f }, { x + 3.0f + s + r, foot - 6.0f }, { x + 3.0f + s - r, foot }, { x + 3.0f - s - r, foot } };
+
+        ac_shape(c, p, 4, 0, 0, 71, 0);
+    }
+    a = x - (float)(x0 + x1 + 1) * dot / 2.0f;
+    b = foot - (float)(y1 + 1) * dot;
+    fx_image(c, floorf(a * 3.0f + 0.5f) / 3.0f, floorf(b * 3.0f + 0.5f) / 3.0f, im, thirds, 255, 0x101010u, dark ? 256 : 0);
+}
