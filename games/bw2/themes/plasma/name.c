@@ -17,7 +17,7 @@
 #define CELL_MOST 39.0f
 #define LANE_MOST 36.0f         /* Helix: so wide a large letter stands clear of the slant */
 #define FAR 150.0f
-#define RIVAL 127               /* the class of Hugh, of the Trainers with a picture */
+#define RIVAL 145               /* the rival's Trainer class */
 #define HO_UP 46.5f             /* the feet, up from the page's foot       */
 #define HE_UP 60.0f
 
