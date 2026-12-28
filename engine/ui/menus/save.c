@@ -8,6 +8,7 @@
 extern void  *GAMESYSTEM_GetMyPlayerWork(const void *gs) MN_WEAK;
 
 extern void  *GAME_DATA_GetMyStatus(void *gd) MN_WEAK;
+extern const u16 *MYSTATUS_GetName(const void *mystatus) MN_WEAK;
 extern void  *GAME_DATA_GetMiscSave(void *gd) MN_WEAK;
 extern u32    MISC_CountBadges(void *misc) MN_WEAK;
 extern void  *ZUKAN_SAVE_GetFromGameData(void *gd) MN_WEAK;
@@ -199,7 +200,7 @@ static int save_bar(const SaveInfo *s, const EidosUiFrame *in)
 }
 
 /* When the game was saved last; 0: never, or in another game's place. */
-static int last_save(void *gd, char *buf, int max)
+static int last_save(void *gd, const char *words, char *buf, int max)
 {
     if (SAVE_CONTROL_WouldOverwriteSave != NULL && SAVE_CONTROL_HasFlashSave != NULL &&
         GAME_DATA_GetSaveControl != NULL && SYSTEM_DATA_GetPlayTime != NULL && gd != NULL &&
@@ -210,7 +211,7 @@ static int last_save(void *gd, char *buf, int max)
             void *pt = SYSTEM_DATA_GetPlayTime(sc);
 
             if (pt != NULL) {
-                snprintf(buf, (size_t)max, ui_trf("Last saved %u/%u/20%02u  %02u:%02u"),
+                snprintf(buf, (size_t)max, words,
                          PLAYTIME_GetStampMonth(pt), PLAYTIME_GetStampDay(pt),
                          PLAYTIME_GetStampYear(pt), PLAYTIME_GetStampHour(pt),
                          PLAYTIME_GetStampMinute(pt));
@@ -241,15 +242,14 @@ static void save_page(EidosUiCtx *c, const EidosUiFrame *in, const SaveInfo *s)
 {
     static UiSavePage m;
     static u32 seen, opened, cur_at;
-    static char place[64], date[32], clock[8], badges[8], dex[8], played[16], msg[256], last[96], yes[32], no[32];
+    static char place[64], date[32], clock[8], badges[8], dex[8], played[16], msg[256], last[96], yes[32], no[32], name[32];
     void *gs = ui_game_system(), *gd = game_data(), *res = rdp(s->rew, 0x18), *menu = res != NULL ? rdp(res, 0x40) : NULL;
     void *misc = (gd != NULL && GAME_DATA_GetMiscSave != NULL) ? GAME_DATA_GetMiscSave(gd) : NULL;
     void *party = (gd != NULL && GAME_DATA_GetMyParty != NULL) ? GAME_DATA_GetMyParty(gd) : NULL;
     void *pt = (gd != NULL && GAME_DATA_GetPlayTime != NULL) ? GAME_DATA_GetPlayTime(gd) : NULL;
     const int msgmode = s->state >= RS_SAVING_PRINT, busy = msgmode && s->state <= RS_SAVED + 1;
     const int asks = s->state == RS_YES_NO;
-    const time_t now = time(NULL);
-    struct tm tmb, *tm = bw_localtime((long long)now, &tmb) == 0 ? &tmb : NULL;
+    struct tm tmb, *tm = ui_page_clock(&tmb) ? &tmb : NULL;
     u32 i, n = (party != NULL && POKEPARTY_GetCount != NULL) ? POKEPARTY_GetCount(party) : 0;
     int cur, hint, answer = -1;
 
@@ -294,25 +294,30 @@ static void save_page(EidosUiCtx *c, const EidosUiFrame *in, const SaveInfo *s)
         m.n_mon++;
     }
 
+    name[0] = '\0';
+    if (gd != NULL && GAME_DATA_GetMyStatus != NULL && MYSTATUS_GetName != NULL) {
+        (void)ui_utf8(MYSTATUS_GetName(GAME_DATA_GetMyStatus(gd)), 8, name, (int)sizeof name, 0);
+    }
+    m.player = name;
     m.n_fact = 0;
     snprintf(badges, sizeof badges, "%u", (misc != NULL && MISC_CountBadges != NULL) ? MISC_CountBadges(misc) : 0u);
-    m.fact[m.n_fact].name = ui_tr("GYM BADGES");
+    m.fact[m.n_fact].name = ui_tr("Gym Badges");
     m.fact[m.n_fact++].value = badges;
     if (dex_shown(gd)) {
         snprintf(dex, sizeof dex, "%u", ZUKAN_SAVE_CountSeen(ZUKAN_SAVE_GetFromGameData(gd), rd16(s->rew, 0x10)));
-        m.fact[m.n_fact].name = ui_tr("POK\xC3\x89" "DEX");
+        m.fact[m.n_fact].name = ui_tr("Pok\xC3\xA9" "dex");
         m.fact[m.n_fact++].value = dex;
     }
     if (pt != NULL && PLAYTIME_GetHours != NULL) {
         snprintf(played, sizeof played, "%u:%02u", (unsigned)PLAYTIME_GetHours(pt), (unsigned)PLAYTIME_GetMinutes(pt));
-        m.fact[m.n_fact].name = ui_tr("TIME");
+        m.fact[m.n_fact].name = ui_tr("Time");
         m.fact[m.n_fact++].value = played;
     }
 
     event_message(s, msg, (int)sizeof msg);
     save_words(msg, (int)sizeof msg, busy, msgmode);
     m.message = msg;
-    (void)last_save(gd, last, (int)sizeof last);
+    (void)last_save(gd, ui_trf("Last saved: %u/%u/20%02u  %02u:%02u"), last, (int)sizeof last);
     m.last_saved = last;
     if (busy) {
         (void)save_bar(s, in);
@@ -410,7 +415,7 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         return;
     }
     if (UI_THEME_PAGE(save)) {
-        view->blur = 0;
+        view->sharp = 1;
         save_page(c, in, &s);
         return;
     }
@@ -588,7 +593,7 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
 
     /* the last save */
-    if (last_save(gd, buf, (int)sizeof buf)) {
+    if (last_save(gd, ui_trf("Last saved %u/%u/20%02u  %02u:%02u"), buf, (int)sizeof buf)) {
         ui_text(c, x, m.y + m.h - 6 - 10, buf, UI_EDGE2, -1, UI_FONT_SMALL, 1);
     }
 

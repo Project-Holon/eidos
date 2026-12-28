@@ -227,8 +227,7 @@ static void options_page_run(EidosUiCtx *c, const EidosUiFrame *in, void *work, 
     const u32 rs = !prompt && ov068_OPTION_MENU_StateMain != NULL && cb == (void *)ov068_OPTION_MENU_StateMain
                    ? rd32(work, OW_RUNNER_STATE) : 0u;
     const int open = !prompt && rs == 0u;       /* the rows can be used */
-    const time_t now = time(NULL);
-    struct tm tmb, *tm = bw_localtime((long long)now, &tmb) == 0 ? &tmb : NULL;
+    struct tm tmb, *tm = ui_page_clock(&tmb) ? &tmb : NULL;
     int r, i, cur, hint;
 
     if (in->frame - seen > 2u) {
@@ -497,6 +496,7 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     }
 
     if (UI_THEME_PAGE(options)) {
+        view->sharp = 1;
         options_page_run(c, in, work, page, nrows, prow, prompt);
         return;
     }

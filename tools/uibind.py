@@ -118,6 +118,8 @@ CASTS = re.compile(r"^(?:rds?(?:8|16|32)|rdp|rdp_ds|wr32)\(|\*\s*\(\s*(?:const\s
 INDEXED = re.compile(r"\b[A-Za-z_]\w*\[0x[0-9A-Fa-f]+u?(?:\s*\+[^\]\[]*)?\]")
 OVERLAY_CALLS = {"ui_game_app": 0, "app_work": 0, "bw_overlay_is_loaded": 0, "ui_proc_work": 1,
                  "GF_OVERLAY_Load": 0, "PROCSYS_PushGlobal": 0, "FIELD_STATUS_CreateSubProcCallbackEvent": 2}
+# A function of the interface that is given an overlay's number says so by the name of the parameter.
+OVERLAY_PARAM = re.compile(r"\b(\w+)\(([^(){};]*\b(?:int|s32|u32) overlay\b[^(){};]*)\)")
 OVERLAY_DEFINE = re.compile(r"^(?:\w+_)?(?:OVERLAY|OV)(?:_\w+)?$")
 OVERLAY_TEST = re.compile(r"((?:PROC_OVERLAY|\+ 0x04u?|, 0x04u?)\s*\)\s*[!=]=\s*)(\d{2,3})(?=u?\b)")
 ADDR_ROW = re.compile(r"^(#define\s+(GA_\w+)\s+)0x([0-9A-F]{8})u(\s+/\*\s(\w+) (\w+))", re.M)
@@ -240,6 +242,12 @@ class Binder:
         self.names = {r[0]: r[1] for r in table_rows(t, "names.tsv", 3, 1)}
         self.calls = {r[0]: r[1] for r in table_rows(t, "calls.tsv", 3, 1)}
         self.bare = {(r[0], self.squeeze(r[1])): r[2] for r in table_rows(t, "bare.tsv", 4, 2)}
+        self.overlay_calls = dict(OVERLAY_CALLS)
+        for path in sorted(glob.glob(os.path.join(os.path.dirname(HERE), "engine", "ui", "**", "*.[ch]"), recursive=True)):
+            for m in OVERLAY_PARAM.finditer(read(path)):
+                nth = [i for i, p in enumerate(m.group(2).split(",")) if re.search(r"\boverlay$", p.strip())]
+                if nth:
+                    self.overlay_calls[m.group(1)] = nth[0]
         self.over = {}
         for r in table_rows(t, "offsets.tsv", 5, 2):
             self.over[(r[0], r[1])] = r[2:]
@@ -578,7 +586,7 @@ class Binder:
         for start, name, at, end in enumerators(plain):
             if (rel, name) in self.offsets:
                 put(at, end, "0x%02X" % self.offsets[(rel, name)])
-        for call, nth in OVERLAY_CALLS.items():
+        for call, nth in self.overlay_calls.items():
             for m in re.finditer(r"\b%s\(" % call, plain):
                 span = self.argument(plain, m.end(), nth)
                 arg = plain[span[0]:span[1]].strip() if span else ""
@@ -587,6 +595,10 @@ class Binder:
                     put(at, at + len(arg), str(self.overlay_of(int(arg.rstrip("u")), line(m.start()))))
                 elif re.fullmatch(r"[A-Z]\w*", arg) and arg in defines and not OVERLAY_DEFINE.match(arg):
                     self.fail(line(m.start()), "%s(%s): an overlay number whose name does not say so" % (call, arg))
+                elif span and "?" in arg:
+                    # the numbers a choice ends in
+                    for d in re.finditer(r"(?<=[?:])(\s*)(\d+)(?=u?\s*(?::|$|\Z))", plain[span[0]:span[1]].rstrip()):
+                        put(span[0] + d.start(2), span[0] + d.end(2), str(self.overlay_of(int(d.group(2)), line(m.start()))))
         for m in OVERLAY_TEST.finditer(plain):
             put(m.start(2), m.end(2), str(self.overlay_of(int(m.group(2)), line(m.start()))))
 

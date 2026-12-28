@@ -37,6 +37,9 @@ CASES = [
     ("a step from row to row", "engine/ui/field/menu.c", None,
      "\nconst char *uibind_case(const char *q, int i);\n"
      "const char *uibind_case(const char *q, int i) { return q + (u32)i * 0x7E0u; }\n", "q + (u32)i * 0x7E0u"),
+    ("an overlay's number in a choice", "engine/ui/field/menu.c", None,
+     "\nvoid *uibind_case(const void *p, int a);\n"
+     "void *uibind_case(const void *p, int a) { return ui_proc_work(p, a ? 91 : 399); }\n", "overlay 399"),
     ("a function only Black has", "engine/ui/field/menu.c", None,
      "\nextern void INTRUDE_FIELD_Update(void *x);\nvoid uibind_case(void *x);\n"
      "void uibind_case(void *x) { INTRUDE_FIELD_Update(x); }\n", "INTRUDE_FIELD_Update"),

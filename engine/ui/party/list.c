@@ -1398,7 +1398,7 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         snprintf(pf.right, sizeof pf.right, "%d/6", pf.v.count);
     }
     if (UI_THEME_PAGE(party)) {
-        view->blur = 0;
+        view->sharp = 1;
         party_page(&pf);
         return;
     }

@@ -160,6 +160,8 @@ int ui_before_due(void)
     return (bw_input_frame_number() - g_ui_leave_frame >= LEAVE_OWN_FRAMES || back_in_world()) && g_ui_before != NULL;
 }
 
+static int g_modal_sharp;        /* the last modal's EidosUiView.sharp: it goes as it stood */
+
 int ui_leave_picture(EidosUiView *view)
 {
     if (ui_before_due() && g_ui_before_w == ui_canvas_pw(&g_ui_canvas) && g_ui_before_h == ui_canvas_ph(&g_ui_canvas)) {
@@ -173,6 +175,7 @@ int ui_leave_picture(EidosUiView *view)
     }
     eidos_ui_hold_canvas();
     view->blur = 1;
+    view->sharp = g_modal_sharp;
     return 0;
 }
 static u32 g_dark_prev;
@@ -279,6 +282,9 @@ void ui_leave_check(EidosUiView *view)
 
     g_lower_only = view->lower_only;
     dark = ui_game_darkness();
+    if (!g_ui_leaving && view->blur) {
+        g_modal_sharp = view->sharp;
+    }
     if (!g_ui_leaving && !view->blur && view->mode == EIDOS_VIEW_WORLD && !view->hold_world) {
         /* the world with no app over it: its process is the one to know */
         u32 ov, sq, cov, csq;

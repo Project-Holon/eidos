@@ -228,6 +228,7 @@ typedef struct UiSavePage {
     int done;                   /* how far the bar is, 0 to 1000               */
     UiPageHints hints;
     UiSpot panel;               /* out: a click beside it (and beside the bars) is "back" while it asks */
+    const char *player;         /* the player's name                           */
 } UiSavePage;
 
 /* ---- options ---- */
@@ -408,7 +409,7 @@ typedef struct UiSummaryPage {
 /* ---- the Bag ---- */
 
 #define UI_BAG_POCKETS 6
-#define UI_BAG_ROWS    8
+#define UI_BAG_ROWS    13
 enum { UI_BAG_LIST, UI_BAG_ACTIONS, UI_BAG_SAY, UI_BAG_ASK, UI_BAG_AMOUNT, UI_BAG_KINDS };
 
 typedef struct UiBagRow {
@@ -441,11 +442,12 @@ typedef struct UiBagPage {
     UiPageHints hints;
     UiSpot list;                /* out: the list, for the wheel and the finger */
     UiSpot panel;               /* out: as UiSavePage's                        */
+    int seen;                   /* out: the rows it shows at once, 0: seven (12 at most) */
 } UiBagPage;
 
 /* ---- the shop ---- */
 
-#define UI_SHOP_ROWS 8
+#define UI_SHOP_ROWS 13
 enum { UI_SHOP_LIST, UI_SHOP_AMOUNT, UI_SHOP_ASK, UI_SHOP_SAY };
 enum { UI_PAY_MONEY, UI_PAY_POINTS, UI_PAY_ITEM };          /* money, Battle Points, an item (`with`) */
 
@@ -476,6 +478,10 @@ typedef struct UiShopPage {
     UiSpot less, more1, less10, more10;     /* out: the amount's arrows        */
     UiPageHints hints;
     UiSpot list, panel;         /* out: as the Bag's                           */
+    int seen;                   /* out: the goods it shows at once, 0: seven (UI_SHOP_ROWS less one row of them at most).
+                                   It may change with the step: the chosen one stays in sight */
+    int across;                 /* out: how many stand side by side, 0: one.  They run along the rows, `first` begins
+                                   one, and UP and DOWN still go one back and one on */
 } UiShopPage;
 
 /* ---- the battle ---- */
@@ -518,6 +524,9 @@ int ui_spot_hit(const UiSpot *s);
 EidosUiRect ui_spot_box(const UiSpot *s);
 /* Fills the part every page is given; age and closing stay the recipe's. */
 void ui_page_in(const EidosUiCtx *c, const struct EidosUiFrame *f, UiPageIn *in);
+/* The game's clock (the PC's, before the game has read it): 0 when there is none. */
+struct tm;
+int ui_page_clock(struct tm *t);
 /* The top bar's words; `clock` is the caller's room for the time. */
 void ui_page_top(UiPageTop *t, const char *title, const char *right, char *clock, int n);
 /* The field's bar for a page that keeps it in sight: every button is off; NULL outside the field. */

@@ -17,7 +17,7 @@
 #include "input.h"
 #include "party/party.h"
 
-#define PAGE_ROWS   7
+#define PAGE_ROWS   7           /* unless the theme says how many (UiBagPage.seen) */
 #define MSG_YES     132         /* the Bag's bank                              */
 #define MSG_NO      133
 #define MSG_EMPTY   135
@@ -25,7 +25,7 @@
 static UiBagPage g_m;
 static const void *g_work;
 static u32 g_opened, g_seen, g_cur_at, g_ask_at;
-static int g_cur_id, g_px, g_px_first, g_step_was;
+static int g_cur_id, g_px, g_px_first, g_step_was, g_pitch, g_pocket_was;
 static char g_asked[256];       /* the amount's question: the game writes the number over it */
 
 /* A pocket whose items are counted (ITEMMENU_PocketShowsQuantity). */
@@ -113,6 +113,45 @@ static void page_answers(const BagView *v, UiBagPage *m, const EidosUiFrame *in)
     m->ask.press_age = UI_NEVER;
 }
 
+static int page_rows(const UiBagPage *m)
+{
+    return m->seen > 0 ? ui_clamp(m->seen, 1, UI_BAG_ROWS - 1) : PAGE_ROWS;
+}
+
+static void game_put(BagView *v, int index);
+
+/* A list longer than the game's has a place of its own: the chosen item
+ * stays in sight, and the game's cursor stays in the part that shows. */
+static int page_scroll_long(BagView *v, UiBagPage *m)
+{
+    const int rows = page_rows(m), pitch = m->list.r.h / rows, last = ui_max(0, v->count - rows);
+    int at = v->scroll + 1 + v->cursor_row, first = m->first, held = 0;
+
+    m->slide = 0;
+    if (pitch <= 0 || g_px_first < 0 || v->pocket != g_pocket_was) {
+        first = v->scroll + 1;
+    }
+    first = ui_clamp(ui_clamp(first, at - rows + 1, at), 0, last);
+    if (first != g_px_first || pitch != g_pitch) {
+        g_px = first * pitch;
+    }
+    if (last > 0 && pitch > 0 && m->step == UI_BAG_LIST && v->browsing) {
+        held = eidos_ui_scroll_px(m->list.r, pitch, &g_px, last * pitch);
+        if (!held) {
+            g_px = ui_clamp((g_px + pitch / 2) / pitch, 0, last) * pitch;
+        }
+        first = g_px / pitch;
+        m->slide = (g_px % pitch) * 256 / pitch;
+        if (at < first || at >= first + rows) {
+            at = ui_clamp(at, first, first + rows - 1);
+            game_put(v, at);
+        }
+    }
+    g_pitch = pitch;
+    g_px_first = m->first = first;
+    return at;
+}
+
 /* The wheel and the finger move the list. */
 static void page_scroll(const BagView *v, UiBagPage *m)
 {
@@ -189,6 +228,14 @@ static void page_hints(const BagView *v, UiBagPage *m)
     m->hints.right_button = 0;
 }
 
+/* The game's cursor on entry `index`, its list moved as far as that needs. */
+static void game_put(BagView *v, int index)
+{
+    v->scroll = ui_clamp(v->scroll, index - BAG_ROWS, index - 1);
+    v->cursor_row = index - (v->scroll + 1);
+    bag_put_place(v, v->scroll, v->cursor_row);
+}
+
 /* Entry `index` in one of the game's six rows. */
 static int game_row(const BagView *v, int index)
 {
@@ -262,12 +309,13 @@ static void page_clicks(const BagView *v, UiBagPage *m, int hint)
     }
 }
 
-void bag_page(EidosUiCtx *c, const EidosUiFrame *in, const BagView *v)
+void bag_page(EidosUiCtx *c, const EidosUiFrame *in, const BagView *view)
 {
+    BagView now = *view, *v = &now;         /* (where the list and the cursor stand changes here) */
     static char pocket[UI_BAG_POCKETS][48], name[UI_BAG_ROWS][64], shown[64], said[256], clock[8];
     static PartyMoveWords words;
     UiBagPage *m = &g_m;
-    const int at = v->scroll + 1 + v->cursor_row;
+    int at = v->scroll + 1 + v->cursor_row;
     const u16 *slot;
     int i;
 
@@ -296,8 +344,13 @@ void bag_page(EidosUiCtx *c, const EidosUiFrame *in, const BagView *v)
 
     /* the list */
     m->n = v->count;
-    page_scroll(v, m);
-    m->n_row = m->slide != 0 ? PAGE_ROWS + 1 : PAGE_ROWS;
+    if (page_rows(m) > PAGE_ROWS) {
+        at = page_scroll_long(v, m);
+    } else {
+        page_scroll(v, m);
+    }
+    g_pocket_was = v->pocket;
+    m->n_row = m->slide != 0 ? page_rows(m) + 1 : page_rows(m);
     m->cur = v->count > 0 && at >= m->first && at < m->first + m->n_row ? at - m->first : -1;
     for (i = 0; i < m->n_row; i++) {
         UiBagRow *r = &m->row[i];
@@ -310,7 +363,10 @@ void bag_page(EidosUiCtx *c, const EidosUiFrame *in, const BagView *v)
             !eidos_ui_is_touch() && (ui_spot_hit(&r->spot) & EIDOS_UI_HOVER)) {
             const int row = m->first + i - (v->scroll + 1);
 
-            if (row >= 0 && row < BAG_ROWS) {
+            if (page_rows(m) > PAGE_ROWS) {
+                game_put(v, m->first + i);
+                m->cur = i;
+            } else if (row >= 0 && row < BAG_ROWS) {
                 bag_put_place(v, v->scroll, row);       /* the game's cursor follows the pointer */
                 m->cur = i;
             }

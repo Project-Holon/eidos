@@ -282,31 +282,11 @@ static void draw_amount(const Page *p, int still)
     EidosUiCtx *c = p->c;
     UiBagPage *m = p->m;
     const int sold = m->price != UI_NO_VALUE;
-    const float my = sold ? 149.0f : 152.0f, a = ac_edge(&p->s, my) + 60.0f, z = p->right - 42.0f, mid = (a + z) / 2.0f;
-    AcCard k = { 0 };
     char t[24], u[24];
 
-    k.x0 = a;
-    k.x1 = z;
-    k.y = my - 23.0f;
-    k.h = 46.0f;
-    k.paint = still ? AC_REST : AC_CHOSEN;
-    k.light = p->light;
-    ac_card(c, &k, &ac_paper);
-    snprintf(t, sizeof t, "x %d", m->amount);
-    ac_text(c, floorf(mid - fx_text_w(c, t, UI_FONT_LARGE, 9) / 2.0f), my - 24.0f, t, AC_WHITE, still && p->light, UI_FONT_LARGE, 9);
+    ac_amount_card(c, &p->s, &m->in, sold ? 149.0f : 152.0f, m->amount, still);
     if (!still) {
-        ac_arrow(c, a + 22.0f, my, 7.0f, 2, AC_WHITE);
-        ac_arrow(c, z - 22.0f, my, 7.0f, 3, AC_WHITE);
-        ac_arrow(c, mid, my - 28.0f, 5.0f, 0, 0x404040u);
-        ac_arrow(c, mid, my + 29.0f, 5.0f, 1, 0x404040u);
-        ac_ink(c, &ac_paper, a - 22.0f, my - 7.0f, "-10", UI_FONT_LARGE, 3);
-        ac_ink(c, &ac_paper, z + 14.0f, my - 7.0f, "+10", UI_FONT_LARGE, 3);
-        m->less.r.x = (int)a + 6;
-        m->more.r.x = (int)z - 40;
-        m->less.r.y = m->more.r.y = (int)my - 22;
-        m->less.r.w = m->more.r.w = 34;
-        m->less.r.h = m->more.r.h = 44;
+        ac_amount_spots(&p->s, &m->in, sold ? 149.0f : 152.0f, &m->less, &m->more);
     }
     if (m->shown.count != UI_NO_VALUE) {
         const float y = sold ? 203.0f : 226.0f;

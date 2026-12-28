@@ -48,6 +48,7 @@
 #include "port.h"
 #include "save.h"
 
+#include "debug.h"
 #include "live.h"
 #include "readlog.h"
 #include "window.h"
@@ -277,7 +278,11 @@ static void write_shot(unsigned long long n)
     FILE *f;
     int x, y;
 
-    snprintf(path, sizeof path, "%s/frame%06llu.bmp", g_run.shot_dir, n);
+    if (bw2_live_shot() != NULL) {
+        snprintf(path, sizeof path, "%s/%s.bmp", g_run.shot_dir, bw2_live_shot());
+    } else {
+        snprintf(path, sizeof path, "%s/frame%06llu.bmp", g_run.shot_dir, n);
+    }
     f = fopen(path, "wb");
     if (f == NULL) {
         fprintf(stderr, "eidos_bw2: cannot write %s\n", path);
@@ -388,6 +393,7 @@ static void on_halt(void *user)
     if (g_run.live && !bw2_live_step(still_here)) {
         finish(0);
     }
+    bw2_debug_env();
     reg_write(REG_DISPSTAT, 2, reg_read(REG_DISPSTAT, 2) & ~FLAG_VBLANK);
     reg_write(REG_VCOUNT, 2, 0);
     bw_input_frame();

@@ -229,6 +229,58 @@ void ac_pair(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, float my, UiPa
     }
 }
 
+void ac_tag(EidosUiCtx *c, float y, float h, float end, int light)
+{
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        const u32 col[4] = { AC_BLACK, AC_WHITE, AC_BLACK, light ? 0xF0F0E8u : 0x282828u };
+        const float n = (float)i, d = (h / 2.0f - n) * AC_LEAN;
+        const FxPoint p[4] = { { -4.0f, y + n }, { end + d - n, y + n }, { end - d - n, y + h - n }, { -4.0f, y + h - n } };
+
+        ac_shape(c, p, 4, col[i], i == 3 ? (light ? 0xE0E0D8u : 0x202020u) : col[i], 255, i == 3 && !light);
+    }
+}
+
+/* ---- how many ---- */
+
+#define AMOUNT_L 60.0f          /* the card's ends, from the sheet's edge and the canvas's right end */
+#define AMOUNT_R 50.0f
+
+void ac_amount_card(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, float my, int amount, int still)
+{
+    const float a = ac_edge(s, my) + AMOUNT_L, z = (float)(in->w - in->safe_r) - AMOUNT_R, mid = (a + z) / 2.0f;
+    AcCard k = { 0 };
+    char t[24];
+
+    k.x0 = a;
+    k.x1 = z;
+    k.y = my - 23.0f;
+    k.h = 46.0f;
+    k.paint = still ? AC_REST : AC_CHOSEN;
+    k.light = s->light;
+    ac_card(c, &k, &ac_paper);
+    snprintf(t, sizeof t, "x %d", amount);
+    ac_text(c, floorf(mid - fx_text_w(c, t, UI_FONT_LARGE, 9) / 2.0f), my - 24.0f, t, AC_WHITE, still && s->light, UI_FONT_LARGE, 9);
+    if (!still) {
+        ac_arrow(c, a + 22.0f, my, 7.0f, 2, AC_WHITE);
+        ac_arrow(c, z - 22.0f, my, 7.0f, 3, AC_WHITE);
+        ac_arrow(c, mid, my - 28.0f, 5.0f, 0, 0x404040u);
+        ac_arrow(c, mid, my + 29.0f, 5.0f, 1, 0x404040u);
+        ac_ink(c, &ac_paper, a - 22.0f, my - 7.0f, "-10", UI_FONT_LARGE, 3);
+        ac_ink(c, &ac_paper, z + 14.0f, my - 7.0f, "+10", UI_FONT_LARGE, 3);
+    }
+}
+
+void ac_amount_spots(const AcSheet *s, const UiPageIn *in, float my, UiSpot *less, UiSpot *more)
+{
+    less->r.x = (int)(ac_edge(s, my) + AMOUNT_L) + 6;
+    more->r.x = (int)((float)(in->w - in->safe_r) - AMOUNT_R) - 40;
+    less->r.y = more->r.y = (int)my - 22;
+    less->r.w = more->r.w = 34;
+    less->r.h = more->r.h = 44;
+}
+
 /* ---- words ---- */
 
 int ac_size_for(const EidosUiCtx *c, const char *utf8, float room, int thirds)

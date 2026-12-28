@@ -194,6 +194,7 @@ void ac_options(EidosUiCtx *c, UiOptionsPage *m)
     AcSheet s = { 0 };
     Rows q;
     FxPart p;
+    char help[512];
     u32 key;
     int i;
 
@@ -216,8 +217,9 @@ void ac_options(EidosUiCtx *c, UiOptionsPage *m)
         ac_tabs(c, &s, &ac_paper, &m->in, 0.0f, m->n_tab, m->tab_label, m->tab);
         fx_part_end(c, &p);
     }
+    ac_join_lines(help, (int)sizeof help, m->help);
     ac_text(c, (float)(m->in.safe_l + 18), 40.0f, m->help_title, AC_WHITE, light, UI_FONT_LARGE, 4);
-    ac_text_wrapped(c, (float)(m->in.safe_l + 18), 66.0f, 168.0f, 17, 6, m->help, AC_WHITE, light, 3);
+    ac_text_wrapped(c, (float)(m->in.safe_l + 18), 66.0f, 168.0f, 17, 6, help, AC_WHITE, light, 3);
     measure(c, m, &s, &q);
     for (i = 0; i < m->n_row; i++) {
         draw_row(c, m, i, &s, &q);

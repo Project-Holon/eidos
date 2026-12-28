@@ -275,6 +275,18 @@ int ac_text_wrapped(EidosUiCtx *c, float x, float y, float wide, int step, int m
     return w.n < max ? w.n : max;
 }
 
+void ac_join_lines(char *dst, int n, const char *src)
+{
+    int i;
+
+    for (i = 0; i < n - 1 && src[i] != '\0'; i++) {
+        const int blank = src[i + 1] == '\n' || (i > 0 && src[i - 1] == '\n');
+
+        dst[i] = src[i] == '\n' && !blank ? ' ' : src[i];
+    }
+    dst[i] = '\0';
+}
+
 int ac_text_drop(const char *utf8)
 {
     int accent = 0, tail = 0;

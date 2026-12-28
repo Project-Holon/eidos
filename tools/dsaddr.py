@@ -1063,10 +1063,33 @@ def analyse(src: str):
 _IOREG_ADDR_RE = re.compile(r"\bIOREG_ADDR\(\s*(0[xX][0-9A-Fa-f]+[uUlL]*)\s*\)")
 
 
+# (s32)ov190_id: the linker's overlay id symbol, its address the overlay's
+# number.  The host build reads such a symbol through a variable, which a
+# table's initializer cannot do (Black 2's ov327/wbt_download_sys.c).
+_OVERLAY_ID_RE = re.compile(r"\(\s*(?:sptr|uptr|s32|u32|int)\s*\)\s*ov(\d{3})_id\b")
+
+
+def overlay_ids_in_tables(src: str) -> str:
+    """`src` with the overlay ids of its file-scope and static initializers
+    as numbers."""
+    if not _OVERLAY_ID_RE.search(src):
+        return src
+    m = mask(src)
+    at_file_scope = _scope_map(m)
+
+    def number(h):
+        at = h.start()
+        line = m[m.rfind("\n", 0, at) + 1:at].lstrip()
+        table = m[at] == "(" and not line.startswith("#") and (at_file_scope(at) or _in_static_init(m, at))
+        return str(int(h.group(1))) if table else h.group(0)
+    return _OVERLAY_ID_RE.sub(number, src)
+
+
 def rewrite(src: str, name: str):
     """The rewritten text of `src` (identical when there is nothing to
     rewrite) and the analysis behind it."""
     src = _IOREG_ADDR_RE.sub(r"\1", src)
+    src = overlay_ids_in_tables(src)
     rewrites, residue = analyse(src)
     if not rewrites:
         return src, rewrites, residue

@@ -364,6 +364,25 @@ def include_typedefs(path, text):
     return out
 
 
+_INC_INLINES = {}
+
+
+def include_inlines(path, text):
+    """The functions the headers `text` includes define themselves, `static
+    inline` (Black 2's sdk_gx_inline.h: GX_GetVCount).  A call of one is no
+    call of the game's function of the same name in another file."""
+    out = set()
+    for inc in _INCLUDE_RE.findall(text):
+        hp = os.path.normcase(os.path.normpath(os.path.join(os.path.dirname(path), inc)))
+        if hp not in _INC_INLINES:
+            _INC_INLINES[hp] = set()        # a cycle stops here
+            if os.path.isfile(hp):
+                sc = Scan(hp, read_text(hp))
+                _INC_INLINES[hp] = (sc.func_defs & sc.statics) | sc.header_inlines
+        out |= _INC_INLINES[hp]
+    return out
+
+
 _HEADER_SIGS = {}
 
 
@@ -446,6 +465,7 @@ class Scan:
         # Types from the headers the file includes (src/game's types.h).
         for n, t in include_typedefs(path, text).items():
             self.typedefs.setdefault(n, t)
+        self.header_inlines = include_inlines(path, text)
         self._scan(code)
         # stubs/stubs.h's BW_STUB(name, address, why) defines `name`.
         for m in re.finditer(r"\bBW_STUB\s*\(\s*([A-Za-z_]\w*)", code):
@@ -638,7 +658,8 @@ class Scan:
 
     def references(self, universe):
         """(names needed from elsewhere, implicit calls)."""
-        local = self.defined | self.statics | self.macros | set(self.typedefs) | C_RESERVED
+        local = self.defined | self.statics | self.macros | set(self.typedefs) | C_RESERVED \
+            | (self.header_inlines - set(self.symbols))
         refs = (self.declared & self.used) - local
         refs |= {n for n in self.symbols if n in self.used and n not in local}
         block = (self.block_protos & self.used) - local
@@ -2172,7 +2193,7 @@ class Link:
         for n in sc.called:
             if n in implicit or n in sc.declared or n in sc.block_protos:
                 continue
-            if n in sc.locals or n in sc.defined or n in sc.statics \
+            if n in sc.locals or n in sc.defined or n in sc.statics or n in sc.header_inlines \
                     or n in sc.macros or n in sc.typedefs:
                 continue
             sym = sc.symbols.get(n)

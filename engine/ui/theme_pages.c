@@ -34,7 +34,15 @@ const UiThemePages *ui_theme_pages(void)
 {
     const UiThemeOps *t = ui_theme_active();
 
-    return t != NULL && g_ui_canvas.w >= 640 && g_ui_canvas.h >= 360 ? t->pages : NULL;
+    if (t == NULL || t->pages == NULL || g_ui_canvas.w < 640 || g_ui_canvas.h < 360) {
+        return NULL;
+    }
+    if (!t->fine) {
+        const char *e = ui_getenv("EIDOS_UI_PAGES");    /* for comparisons: 0 the plain arrangement */
+
+        return e != NULL && e[0] == '0' ? NULL : t->pages;
+    }
+    return t->pages;
 }
 
 int ui_theme_page_missing(const char *name)
@@ -121,16 +129,40 @@ void ui_page_in(const EidosUiCtx *c, const struct EidosUiFrame *f, UiPageIn *in)
     in->frame = f->frame;
 }
 
+extern void GF_STANDARD_GetCachedTime(u32 *time) __attribute__((weak));     /* hour, minute, second */
+extern void GF_STANDARD_GetCachedDate(u32 *date) __attribute__((weak));     /* year of the century, month, day, weekday */
+
+int ui_page_clock(struct tm *t)
+{
+    u32 d[4] = { 0, 0, 0, 0 }, h[3] = { 24, 0, 0 };
+
+    if (GF_STANDARD_GetCachedTime != NULL && GF_STANDARD_GetCachedDate != NULL) {
+        GF_STANDARD_GetCachedTime(h);
+        GF_STANDARD_GetCachedDate(d);
+    }
+    if (h[0] < 24u && h[1] < 60u && d[0] < 100u && d[1] >= 1u && d[1] <= 12u && d[2] >= 1u && d[2] <= 31u) {
+        memset(t, 0, sizeof *t);
+        t->tm_year = 100 + (int)d[0];
+        t->tm_mon = (int)d[1] - 1;
+        t->tm_mday = (int)d[2];
+        t->tm_wday = (int)d[3];
+        t->tm_hour = (int)h[0];
+        t->tm_min = (int)h[1];
+        t->tm_sec = (int)h[2];
+        return 1;
+    }
+    return bw_localtime((long long)time(NULL), t) == 0;
+}
+
 void ui_page_top(UiPageTop *t, const char *title, const char *right, char *clock, int n)
 {
-    const time_t now = time(NULL);
     struct tm tm;
 
     t->title = title;
     t->right = right;
     t->clock = clock;
     clock[0] = '\0';
-    if (bw_localtime((long long)now, &tm) == 0) {
+    if (ui_page_clock(&tm)) {
         snprintf(clock, (size_t)n, "%02d:%02d", tm.tm_hour, tm.tm_min);
         t->colon = (tm.tm_sec & 1) == 0;
     }

@@ -623,7 +623,7 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 s.cursor, s.count, rd16(t, T_QTY), rd32(t, T_MAXQTY), s.tm, s.pays);
     }
     if (UI_THEME_PAGE(shop)) {
-        view->blur = 0;
+        view->sharp = 1;
         shop_page(c, in, &s);
         return;
     }
