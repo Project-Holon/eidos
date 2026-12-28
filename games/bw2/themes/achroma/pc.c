@@ -217,7 +217,7 @@ static void draw_front_tabs(const Page *p, const float *x)
     if (p->seen >= 0) {
         const UiPcBox *q = &m->boxes[p->seen];
 
-        (void)tab(c, q, x[p->seen] - 3.0f, x[p->seen + 1] + 3.0f, p->top - 21.0f, p->top + 2.0f, TAB_OPEN, p->light, 1);
+        (void)tab(c, q, x[p->seen] - 3.0f, x[p->seen + 1] + 3.0f, p->top - 21.0f, p->top + 2.0f, TAB_OPEN, p->light, 0);
         tab_word(c, (x[p->seen] + x[p->seen + 1] + 10.0f) / 2.0f, p->top - 15.0f, q->name, AC_WHITE, 0, 3);
     }
 }
@@ -254,12 +254,14 @@ static int n_cards(const UiPcPage *m)
     return n;
 }
 
+#define BOX_ROWS 2              /* 6: the cards of 8 boxes are as low as those of 24 */
+
 /* A card's height with the gap under it: the rows fill the drawer, with the 8 boxes of a new game too. */
 static float card_h(const Page *p)
 {
     const int rows = ((p->m->open == UI_PC_BOXLIST ? p->m->n_box : UI_PC_BOXES) + CARDS - 1) / CARDS;
 
-    return (p->party - p->top - 1.6f) / (float)ui_max(2, rows);
+    return (p->party - p->top - 1.6f) / (float)ui_max(BOX_ROWS, rows);
 }
 
 /* A word on a ground that is dark or light in both versions. */
