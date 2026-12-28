@@ -514,6 +514,12 @@ typedef struct UiShopPage {
 #include "pages/pc.h"
 #include "pages/cgear.h"
 #include "pages/settings.h"
+#include "pages/say.h"
+#include "pages/moves.h"
+#include "pages/badges.h"
+#include "pages/medals.h"
+#include "pages/note.h"
+#include "pages/opening.h"
 #include "pages/cgear_apps.h"
 #include "pages/diploma.h"
 #include "pages/mail.h"
@@ -547,6 +553,13 @@ struct UiThemePages {
     void (*pc)(EidosUiCtx *c, UiPcPage *m);
     void (*cgear)(EidosUiCtx *c, UiCgearMenu *m);
     void (*cgear_custom)(EidosUiCtx *c, UiCgearCustom *m);
+    void (*moves)(EidosUiCtx *c, UiMovesPage *m);       /* the Move Reminder, the move that goes in a battle */
+    void (*badges)(EidosUiCtx *c, UiBadgesPage *m);
+    void (*medals)(EidosUiCtx *c, UiMedalsPage *m);     /* the second games' Medal Box */
+    void (*rally)(EidosUiCtx *c, UiRallyPage *m);
+    void (*field_note)(EidosUiCtx *c, UiFieldNote *m);  /* what the player just got, over the field */
+    void (*begin)(EidosUiCtx *c, UiBeginPage *m);       /* a new game's first questions */
+    void (*first)(EidosUiCtx *c, UiFirstPage *m);       /* the first Pokemon */
     void (*wireless)(EidosUiCtx *c, UiWirelessPage *m);
     void (*online)(EidosUiCtx *c, UiOnlinePage *m);
     void (*gear_help)(EidosUiCtx *c, UiGearHelpPage *m);
