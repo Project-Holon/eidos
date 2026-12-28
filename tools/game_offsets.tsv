@@ -443,8 +443,8 @@ engine/access/offsets.h	SCU_WORDS	ov093/btlv_scu.c	struct BtlvScu	wordBuf0
 engine/access/offsets.h	SCU_PLATES	ov093/btlv_scu.c	struct BtlvScu	namePlates[0]
 engine/access/offsets.h	SCU_LEVEL_POKE	ov093/btlv_scu.c	struct BtlvScu	partySource
 engine/access/offsets.h	SCU_LEVEL_STATS	ov093/btlv_scu.c	struct BtlvScu	ballStates.ball[0]
-engine/access/offsets.h	PLATE_SPECIES	ov093/btlv_scu.c	BtlvScuNamePlate	speciesId
-engine/access/offsets.h	PLATE_POKE	ov093/btlv_scu.c	BtlvScuNamePlate	pokeId
+engine/access/offsets.h	PLATE_ABILITY	ov093/btlv_scu.c	BtlvScuAbilityPlate	abilityId
+engine/access/offsets.h	PLATE_POKE	ov093/btlv_scu.c	BtlvScuAbilityPlate	pokeId
 sdk/mcss_pages.c	WORK_NCEC	arm9/mcss.c	McssWork	cellHeader
 sdk/mcss_pages.c	WORK_ANIM	arm9/mcss.c	McssWork	animCtrl.cur
 sdk/mcss_pages.c	WORK_NODES	arm9/mcss.c	McssWork	cellCtrl.nodes

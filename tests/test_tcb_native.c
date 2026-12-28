@@ -15,7 +15,7 @@ int main(void)
     unsigned c, i, one = 1;
     for (c = 0; c < sizeof(capacities) / sizeof(*capacities); ++c) {
         unsigned capacity = capacities[c];
-        unsigned size = TCB_GetTaskOffset(capacity);
+        unsigned size = TCB_GetSystemSize(capacity);
         unsigned char *storage = malloc(size + 64);
         struct TcbSystem *sys;
         BW_REQUIRE("allocation", storage != NULL);

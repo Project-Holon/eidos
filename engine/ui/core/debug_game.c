@@ -1362,7 +1362,7 @@ void ui_debug_open(void)
                                                      ov010_TRCARD_SYS_CreateViewWork(gd, 4, (void *)1),
                                                      debug_open_done, NULL);
     } else if (strcmp(what, "psel") == 0 && FIELD_STATUS_CreateSubProcCallbackEvent != NULL) {
-        /* the starter screen, as the story's script command opens it (ov010 SCRCMD_PROC_CallWordScreen: overlay
+        /* the starter screen, as the story's script command opens it (ov010 SCRCMD_PROC_CallStarterScreen: overlay
          * 223, gPselProcData at 0x021BC8C4 in Black).  Its record is a pointer to the answer's work; PSEL_Exit
          * also writes the choice in the word after it, past the script's 4-byte record, so this one has 8. */
         static u16 answer;

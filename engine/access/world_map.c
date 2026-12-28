@@ -27,7 +27,7 @@ extern int   ov021_FIELDMAP_IsReady(void *fieldMap) WEAK;
 extern u16   ov021_FIELDMAP_GetZoneId(void *fieldMap) WEAK;
 extern u32   ZONEDATA_GetMatrixId(u32 zone) WEAK;
 extern u32   ZONEDATA_GetMapType(u32 zone) WEAK;
-extern void *GAME_DATA_GetFieldWork(const void *gameData) WEAK;
+extern void *GAME_DATA_GetMapMatrix(const void *gameData) WEAK;
 extern void  ov021_FIELD_G3D_MAPPER_GetTilePlane(void *out, int idx, void *map, void *pos, s32 size, s32 base) WEAK;
 extern void  ov021_FIELD_G3D_MAP_BLOCK_GetCollisionPlane(void *out, const void *mapData, void *pos, s32 size, s32 base) WEAK;
 extern int   ov021_FIELD_G3D_MAPPER_QueryNearestHit(void *mapper, const void *pos, void *out) WEAK;
@@ -378,10 +378,10 @@ int wm_refresh(void)
     }
     g_seen_frame = frame;
     g_ok = 0;
-    if (ov021_FIELDMAP_GetG3dMapper == NULL || ov021_FIELD_G3D_MAPPER_GetTilePlane == NULL || GAME_DATA_GetFieldWork == NULL
+    if (ov021_FIELDMAP_GetG3dMapper == NULL || ov021_FIELD_G3D_MAPPER_GetTilePlane == NULL || GAME_DATA_GetMapMatrix == NULL
         || ZONEDATA_GetMatrixId == NULL || ov021_FIELDMAP_IsReady == NULL || (gs = ui_game_system()) == NULL
         || (field = ui_game_field()) == NULL || (gd = rdp(gs, GAMESYS_GAMEDATA)) == NULL || !ov021_FIELDMAP_IsReady(field)
-        || (mapper = ov021_FIELDMAP_GetG3dMapper(field)) == NULL || (mx = GAME_DATA_GetFieldWork(gd)) == NULL) {
+        || (mapper = ov021_FIELDMAP_GetG3dMapper(field)) == NULL || (mx = GAME_DATA_GetMapMatrix(gd)) == NULL) {
         g_field = NULL;
         return 0;
     }
@@ -522,7 +522,7 @@ static const u8 *matrix(void)
 {
     void *gd = acc_game_data();
 
-    return gd != NULL ? GAME_DATA_GetFieldWork(gd) : NULL;
+    return gd != NULL ? GAME_DATA_GetMapMatrix(gd) : NULL;
 }
 
 int wm_zoned(void)

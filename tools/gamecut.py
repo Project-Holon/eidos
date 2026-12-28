@@ -46,6 +46,10 @@ import argparse
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import cartridge  # noqa: E402
+
 IDENT = re.compile(r"[A-Za-z_]\w*")
 
 
@@ -110,27 +114,18 @@ def header_renames(text, pair=False):
     return "\n".join(lines)
 
 
-# The cartridge language the port builds (src/game/version.h: LANGUAGE is
-# LANGUAGE_ENGLISH unless the build says otherwise) and the values of the
-# names an `#if LANGUAGE ...` line compares it with.
-_LANGUAGES = {"LANGUAGE_JAPANESE": 1, "LANGUAGE_ENGLISH": 2, "LANGUAGE_FRENCH": 3,
-              "LANGUAGE_ITALIAN": 4, "LANGUAGE_GERMAN": 5, "LANGUAGE_SPANISH": 7}
-_BUILD_LANGUAGE = "LANGUAGE_ENGLISH"
-
-
 def _language_condition(rest):
     """The value of an `#if`/`#elif` condition made only of LANGUAGE
     comparisons (`LANGUAGE == LANGUAGE_JAPANESE || ...`), or None for any
-    other condition."""
+    other condition.  The values, and the error for a language this port
+    does not know, are tools/cartridge.py's."""
     if "LANGUAGE" not in rest:
         return None
     tokens = re.findall(r"\w+|==|!=|\|\||&&|[()!]|\S", rest)
     py = []
     for t in tokens:
-        if t == "LANGUAGE":
-            py.append(str(_LANGUAGES[_BUILD_LANGUAGE]))
-        elif t in _LANGUAGES:
-            py.append(str(_LANGUAGES[t]))
+        if t == "LANGUAGE" or t.startswith("LANGUAGE_"):
+            py.append(str(cartridge.language_value(t)))
         elif t in ("==", "!=", "(", ")"):
             py.append(t)
         elif t == "||":
@@ -276,7 +271,8 @@ def functions(text):
     global _FUNCTIONS
     if _FUNCTIONS is None:
         import alcache
-        _FUNCTIONS = alcache.ParseCache("gamecut-functions", [os.path.abspath(__file__)])
+        _FUNCTIONS = alcache.ParseCache("gamecut-functions", [os.path.abspath(__file__),
+                                                             cartridge.__file__])
     return _FUNCTIONS.get(("functions",), text, lambda: _functions(text))
 
 
@@ -455,7 +451,6 @@ def narrow_returns(root):
     16-bit return type, kept by tools/alcache.py while src/game is unchanged.
     A name defined with two different types (in two overlays) is left out."""
     import os
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import alcache
 
     def build():
@@ -467,6 +462,8 @@ def narrow_returns(root):
                     continue
                 with open(os.path.join(dirpath, f), encoding="utf-8", errors="replace") as fh:
                     text = fh.read()
+                if cartridge.other_cartridge(text):
+                    continue
                 for name, hs, bo, _be, _a in functions(text):
                     head = re.sub(r"\s+", " ", text[hs:bo])
                     m = _DEF_TYPE.match(head[:head.find("(") + 1]) if "(" in head else None
