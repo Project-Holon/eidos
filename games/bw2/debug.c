@@ -21,6 +21,8 @@
  *     dex FIRST LAST              these species count as caught, every form (the Pokedex
  *                                 lists cannot be opened with none seen)
  *     habitats                    the Pokedex has its Habitat List
+ *     medals A B [STATUS]         the Medals A to B are there: 2 a hint, 3 waiting at the depot, 4 (or none) had
+ *     passers N                   N trainers with other names in the Tag Log
  *     item ID COUNT
  *     player SEX [GAME]           0 boy, 1 girl; GAME the save's own game code
  *                                 (22 White 2, 23 Black 2)
@@ -120,6 +122,14 @@ void  ZONEDATA_ResetEventFlag(void *ev, int flag);
 u16  *ZONEDATA_GetEventWorkAddress(void *ev, u32 id);
 void *GAME_DATA_GetSaveControl(const void *gd);
 void *ZUKAN_SAVE_GetBlock(void *save);
+void *MEDAL_BOX_GetFromSave(void *save);
+void *MEDAL_BOX_WriteMedal(void *box, u16 medal);
+void  MEDAL_INFO_SetStatus(void *info, u8 status);
+void  MEDAL_BOX_AcknowledgeMedal(void *box, u16 medal, u8 year, u8 month, u8 day);
+void  GAME_BEACON_BuildMyInfo(void *info, void *gd);
+int   GAME_BEACON_ACCESSOR_TableRingAdd(void *table, const void *info, u16 time, int *is_new);
+void *GAME_DATA_GetItemUseWork(void *gd);
+u8   *BEACON_STATUS_GetLog(void *status);
 void  ZUKAN_SAVE_RegisterCaught(void *dex, void *mon);
 void  ZUKAN_SAVE_EnableHabitatList(void *dex);
 u16   ZUKAN_SAVE_GetFormCount(u32 species);
@@ -507,6 +517,62 @@ static void open_reminder(const char *s)
     printf("live: remind %d\n", at);
 }
 
+/* The Medals (arm9/medal_box.c): their state, and a day for those the player has. */
+static void medals(const char *s)
+{
+    unsigned a = 0, b = 0, status = 4, i;
+    void *box;
+
+    if (game_system() == NULL || sscanf(s, "%u %u %u", &a, &b, &status) < 2 || b > 254) {
+        refuse("medals");
+        return;
+    }
+    box = MEDAL_BOX_GetFromSave(GAME_DATA_GetSaveControl(GAMESYSTEM_GetGameData(game_system())));
+    for (i = a; i <= b; i++) {
+        if (status == 4) {
+            MEDAL_BOX_AcknowledgeMedal(box, (u16)i, 12, (u8)(1 + i % 12), (u8)(1 + i % 28));
+        } else {
+            MEDAL_INFO_SetStatus(MEDAL_BOX_WriteMedal(box, (u16)i), (u8)status);
+        }
+    }
+    printf("live: medals %u to %u: %u\n", a, b, status);
+}
+
+/* Trainers in the Tag Log: the player's own GameBeaconInfo (0x60 bytes) with another number (0x10), name
+ * (0x12), look and version (0x0C), and the counts at 0x04 and 0x08. */
+static void passers(int n)
+{
+    static const char *const k_name[] = { "Anna", "Theo", "Mirelle", "Bo", "Junko", "Nils", "Carmen" };
+    static const u8 k_version[] = { 22, 23, 20, 21 };
+    u32 info[0x18];
+    u8 *p = (u8 *)info;
+    void *gd, *log;
+    int i, j;
+
+    if (game_system() == NULL) {
+        refuse("passers");
+        return;
+    }
+    gd = GAMESYSTEM_GetGameData(game_system());
+    log = BEACON_STATUS_GetLog(GAME_DATA_GetItemUseWork(gd));
+    for (i = 0; i < n && i < 30; i++) {
+        const char *name = k_name[i % 7];
+
+        memset(info, 0, sizeof info);
+        GAME_BEACON_BuildMyInfo(info, gd);
+        p[3] = (u8)((p[3] & 0x7F) | (i & 1) << 7);
+        info[1] = (info[1] & ~0x1FFFFu) | (u32)(3 + i * 7);
+        info[2] = (info[2] & ~0x1FFFFu) | (u32)(i * 5);
+        info[3] = (info[3] & ~0x1FFu) | k_version[i % 4] | (u32)(i / 2 % 8) << 6;
+        *(u16 *)(void *)(p + 0x10) = (u16)(4000 + i);
+        for (j = 0; j < 7; j++) {
+            *(u16 *)(void *)(p + 0x12 + j * 2) = j < (int)strlen(name) ? (u8)name[j] : 0xFFFF;
+        }
+        (void)GAME_BEACON_ACCESSOR_TableRingAdd(log, info, (u16)((9 + i % 12) << 8 | i * 7 % 60), NULL);
+    }
+    printf("live: passers: %d\n", i);
+}
+
 /* The C-Gear, as its first start leaves it (scrcmd_proc_fld.c).  The lower screen changes to it with the next map. */
 static void give_gear(void)
 {
@@ -575,6 +641,10 @@ int bw2_debug_line(const char *line)
         open_box(s);
     } else if (strcmp(word, "remind") == 0) {
         open_reminder(s);
+    } else if (strcmp(word, "medals") == 0) {
+        medals(s);
+    } else if (strcmp(word, "passers") == 0) {
+        passers(atoi(s));
     } else if (strcmp(word, "gear") == 0) {
         give_gear();
     } else if (gs == NULL && (strcmp(word, "item") == 0 || strcmp(word, "flag") == 0 || strcmp(word, "work") == 0)) {

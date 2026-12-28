@@ -25,12 +25,12 @@ GROUP(title);
 GROUP(boot);
 
 /* the menus this game has so far */
-extern const EidosUiRecipe menu_recipe_catch, menu_recipe_options, menu_recipe_save, menu_recipe_townmap, menu_recipe_card, menu_recipe_relearn;
+extern const EidosUiRecipe menu_recipe_catch, menu_recipe_options, menu_recipe_save, menu_recipe_townmap, menu_recipe_card, menu_recipe_relearn, menu_recipe_cghelp;
 extern const EidosUiRecipe habitat_recipe;               /* sets/dex/habitat.c */
 extern const EidosUiRecipe medals_recipe;                /* sets/menus/medals.c */
 static const EidosUiRecipe *const k_menus[] = { &menu_recipe_catch, &menu_recipe_options, &menu_recipe_save, &menu_recipe_townmap,
                                                  &menu_recipe_card, &menu_recipe_relearn, &habitat_recipe,
-                                                 &medals_recipe };
+                                                 &medals_recipe, &menu_recipe_cghelp };
 static const u32 k_menu_count = sizeof k_menus / sizeof k_menus[0];
 
 const EidosUiRecipeGroup eidos_ui_groups[] = {

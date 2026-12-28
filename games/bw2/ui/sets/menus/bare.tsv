@@ -32,3 +32,6 @@ engine/ui/menus/relearn_page.c	w *	=	PokeSummaryWork, the same struct
 engine/ui/menus/relearn_page.c	arg *	=	PokeSummaryMon, the same struct
 engine/ui/menus/relearn_page.c	menu *	=	TaskMenuWork, the same struct
 engine/ui/menus/relearn_page.c	items *	=	TaskMenuItem, the same struct
+engine/ui/menus/cgear_help.c	rd8(w, 0x18	=	CgHelpWork.pageIndex, the same struct
+engine/ui/menus/cgear_help.c	rd32(w, 0x10	=	CgHelpWork.phase
+engine/ui/menus/cgear_help.c	rd32(w, 0x1C	=	CgHelpWork.textDirty

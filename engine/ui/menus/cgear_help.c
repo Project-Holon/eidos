@@ -34,9 +34,24 @@
 #define HELP_OVERLAY 124
 #define HELP_BANK    21
 #define HELP_PAGES   12
+#define HELP_TOPICS  0             /* 1: several pages have one title, and a title names its topic in quotes */
 
 static int g_help_shown = -1;      /* the page the card shows: the one the game's screen shows */
 static int g_help_mark;            /* its mark has been taken from the game's screen */
+static int g_help_want = -1;       /* the page a topic's jump goes to, until the game is there */
+static u32 g_help_asked;
+
+/* To any page: the game turns one on or back with its button, from the page beside it. */
+static void cghelp_go(void *w, int to)
+{
+    if (to < 0 || to >= HELP_PAGES || to == (int)rd8(w, 0x18)) {
+        return;
+    }
+    ((u8 *)w)[0x18] = (u8)(to > 0 ? to - 1 : 1);
+    g_help_want = to;
+    g_help_asked = g_menu_frame;
+    tap(to > 0 ? 132 : 44, 180);
+}
 
 static int cghelp_match(void)
 {
@@ -97,10 +112,92 @@ static const UiImage *mark_alone(const UiImage *im)
     return &out;
 }
 
-/* The theme's page.  Returns the hint that was tapped, or -1. */
-static int cghelp_page(EidosUiCtx *c, const EidosUiFrame *in, int page, const char *title, const char *body, const UiImage *mark)
+/* A title's topic: what it has in quotes, else the whole title. */
+static void topic_name(const char *title, char *out, size_t size)
 {
-    static UiHelpPage m;
+    static const char *const k_open[] = { "\xE2\x80\x9C", "\xE2\x80\x9E", "\xC2\xAB", "\"" };
+    static const char *const k_close[] = { "\xE2\x80\x9D", "\xE2\x80\x9C", "\xC2\xBB", "\"" };
+    size_t i;
+
+    for (i = 0; i < 4; i++) {
+        const char *a = strstr(title, k_open[i]), *b;
+
+        a = a != NULL ? a + strlen(k_open[i]) : NULL;
+        while (a != NULL && *a == ' ') {
+            a++;
+        }
+        b = a != NULL ? strstr(a, k_close[i]) : NULL;
+        if (b == NULL) {
+            b = a != NULL ? strstr(a, "\"") : NULL;     /* (the game may close with a plain one) */
+        }
+        if (b != NULL && b > a) {
+            while (b > a && b[-1] == ' ') {
+                b--;
+            }
+            snprintf(out, size, "%.*s", (int)(b - a), a);
+            return;
+        }
+    }
+    snprintf(out, size, "%s", title);
+}
+
+/* The topics, where the pages have them: one title after the other the same is one.  Returns the first page of `page`'s. */
+static int cghelp_topics(UiHelpPage *m, int page)
+{
+    static char name[UI_HELP_TOPICS][48], title[96], before[96];
+    int i, first = 0;
+
+    m->n = 0;
+    before[0] = '\0';
+    for (i = 0; HELP_TOPICS && i < HELP_PAGES; i++) {
+        (void)ui_bank_text(2, HELP_BANK, (u32)i, title, (int)sizeof title, UI_TEXT_LINES, NULL);
+        if (m->n == 0 || (strcmp(title, before) != 0 && m->n < UI_HELP_TOPICS)) {
+            topic_name(title, name[m->n], sizeof name[0]);
+            m->topic[m->n].label = name[m->n];
+            m->topic[m->n].pages = 0;
+            m->n++;
+            snprintf(before, sizeof before, "%s", title);
+            first = i <= page ? i : first;
+        }
+        m->topic[m->n - 1].pages++;
+    }
+    return first;
+}
+
+/* The same with topics: UP and DOWN go to the next one, a row that was pressed opens it, A turns on. */
+static void cghelp_topic_keys(void *w, const UiHelpPage *m, int page, int hit)
+{
+    const u32 edge = eidos_ui_keys_pressed();
+    int i, at = 0, to = -1;
+
+    eidos_ui_take_keys(BW_KEY_GAME);
+    if (rd32(w, 0x10) != 4 || rd32(w, 0x1C) != 0 || g_help_want >= 0) {
+        return;
+    }
+    if ((edge & BW_KEY_B) || hit == 1 || eidos_ui_right_click()) {
+        tap(216, 180);
+        return;
+    }
+    for (i = 0; i < m->n; at += m->topic[i++].pages) {
+        if ((ui_spot_hit(&m->topic[i].spot) & EIDOS_UI_CLICK) || ((edge & BW_KEY_DOWN) && i == (m->cur + 1) % m->n)
+            || ((edge & BW_KEY_UP) && i == (m->cur + m->n - 1) % m->n)) {
+            to = at;
+        }
+    }
+    if ((edge & (BW_KEY_A | BW_KEY_RIGHT | BW_KEY_R)) || hit == 0 || (ui_spot_hit(&m->next) & EIDOS_UI_CLICK)) {
+        to = page + 1;
+    } else if ((edge & (BW_KEY_LEFT | BW_KEY_L)) || (ui_spot_hit(&m->prev) & EIDOS_UI_CLICK)) {
+        to = page - 1;
+    }
+    if (to != page) {
+        cghelp_go(w, to);
+    }
+}
+
+/* The theme's page.  Returns the hint that was tapped, or -1. */
+static int cghelp_page(EidosUiCtx *c, const EidosUiFrame *in, UiHelpPage *page_out, int page, const char *title, const char *body, const UiImage *mark)
+{
+#define m (*page_out)
     static char clock[8], lines[600], text[600];
     static u32 seen, opened;
     char *s, *e;
@@ -113,9 +210,22 @@ static int cghelp_page(EidosUiCtx *c, const EidosUiFrame *in, int page, const ch
     ui_page_in(c, in, &m.in);
     m.in.age = in->frame - opened;
     m.in.closing = UI_NEVER;
-    ui_page_top(&m.top, ui_tr("HELP"), "", clock, (int)sizeof clock);
-    m.page = page;
-    m.n_page = HELP_PAGES;
+    ui_page_top(&m.top, ui_tr("HELP"), HELP_TOPICS ? ui_tr("C-Gear") : "", clock, (int)sizeof clock);
+    if (HELP_TOPICS) {
+        const int first = cghelp_topics(&m, page), was = m.cur;
+        int i, at = 0;
+
+        for (i = 0; i < m.n && at < first; i++) {
+            at += m.topic[i].pages;
+        }
+        m.cur = i;
+        m.cur_age = was != m.cur ? 0 : m.cur_age + 1u;
+        m.page = page - first;
+        m.n_page = m.topic[m.cur].pages;
+    } else {
+        m.page = page;
+        m.n_page = HELP_PAGES;
+    }
     m.title = title;
     snprintf(lines, sizeof lines, "%s", body);
     snprintf(text, sizeof text, "%s", body);
@@ -133,13 +243,21 @@ static int cghelp_page(EidosUiCtx *c, const EidosUiFrame *in, int page, const ch
     m.mark = mark != NULL ? mark_alone(mark) : NULL;
     m.hints.n = 0;
     m.hints.right = "";
-    ui_page_hint(&m.hints, "L", ui_tr("Previous"));
-    m.hints.hint[0].off = page == 0;
-    ui_page_hint(&m.hints, "R", ui_tr("Next"));
-    m.hints.hint[1].off = page == HELP_PAGES - 1;
-    ui_page_hint(&m.hints, "B", ui_tr("Close"));
+    if (HELP_TOPICS) {
+        ui_page_hint(&m.hints, "A", ui_tr("Next"));
+        m.hints.hint[0].off = page == HELP_PAGES - 1;
+        ui_page_hint(&m.hints, "B", ui_tr("Back"));
+        ui_page_hint(&m.hints, "Arrows", ui_tr("Move"));
+    } else {
+        ui_page_hint(&m.hints, "L", ui_tr("Previous"));
+        m.hints.hint[0].off = page == 0;
+        ui_page_hint(&m.hints, "R", ui_tr("Next"));
+        m.hints.hint[1].off = page == HELP_PAGES - 1;
+        ui_page_hint(&m.hints, "B", ui_tr("Close"));
+    }
     ui_theme_pages()->help(c, &m);
     return ui_page_hints_tapped(&m.hints);
+#undef m
 }
 
 static void cghelp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -147,6 +265,7 @@ static void cghelp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     static const char *const hints[] = { "L", "Previous", "R", "Next", "B", "Close" };
     static u8 mark[36 * 35 * 4];
     static UiImage mark_im = { 36, 35, mark };
+    static UiHelpPage m;
     void *w = app_work(HELP_OVERLAY);
     int cw = c->canvas->w, ch = c->canvas->h, page, show, ready, lines = 0, widest = 0, x, y, cardw, cardh, i;
     char title[96], body[600], num[24];
@@ -162,6 +281,10 @@ static void cghelp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     page = (int)rd8(w, 0x18);
     ready = rd32(w, 0x10) == 4 && rd32(w, 0x1C) == 0;
+    if (g_help_want >= 0 && (page == g_help_want || g_menu_frame - g_help_asked > 60u)) {
+        g_help_want = -1;
+    }
+    ready = ready && g_help_want < 0;
     if (ready || g_help_shown < 0) {
         g_help_shown = page;
     }
@@ -177,7 +300,12 @@ static void cghelp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     if (UI_THEME_PAGE(help)) {
         view->sharp = 1;
-        cghelp_keys(ready, page, cghelp_page(c, in, show, title, body, g_help_mark ? &mark_im : NULL));
+        i = cghelp_page(c, in, &m, show, title, body, g_help_mark ? &mark_im : NULL);
+        if (HELP_TOPICS) {
+            cghelp_topic_keys(w, &m, page, i);
+        } else {
+            cghelp_keys(ready, page, i);
+        }
         return;
     }
     /* the card as wide as the game's widest line, as tall as its lines */
@@ -230,7 +358,7 @@ static void cghelp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
 static void cghelp_reset(void)
 {
-    g_help_shown = -1;
+    g_help_shown = g_help_want = -1;
     g_help_mark = 0;
 }
 
