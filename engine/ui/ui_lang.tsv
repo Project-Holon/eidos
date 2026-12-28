@@ -303,6 +303,20 @@ Received	Reçu	Erhalten	Ricevuto	Recibido
 Switch	Échanger	Tauschen	Sposta	Cambiar
 Total	Total	Gesamt	Totale	Total
 Which move should be forgotten?	Quelle capacité oublier ?	Welche Attacke soll vergessen werden?	Quale mossa dimenticare?	¿Qué movimiento olvidar?
+SHOP	BOUTIQUE	SHOP	BOTTEGA	TIENDA
+Power	Puissance	Stärke	Potenza	Potencia
+Accuracy	Précision	Genauigkeit	Precisione	Precisión
+BP	PCo	GP	PL	PB
+%u BP	%u PCo	%u GP	%u PL	%u PB
+%d Shards	%d Tessons	%d Stücke	%d Cocci	%d Partes
+REGISTERED	ENREGISTRÉS	REGISTRIERT	REGISTRATI	REGISTRADOS
+Reorder	Réordonner	Neu ordnen	Riordina	Reordenar
+MOVE TUTOR	MAÎTRE DES CAPACITÉS	ATTACKEN-LEHRER	INSEGNAMOSSE	TUTOR DE MOVIMIENTOS
+Gym Badges	Badges	Orden	Medaglie	Medallas
+Time	Temps	Zeit	Tempo	Tiempo
+Pokédex	Pokédex	Pokédex	Pokédex	Pokédex
+Last saved: %u/%u/20%02u  %02u:%02u	Dernière sauvegarde : %u/%u/20%02u  %02u:%02u	Zuletzt gesichert: %u/%u/20%02u  %02u:%02u	Ultimo salvataggio: %u/%u/20%02u  %02u:%02u	Último guardado: %u/%u/20%02u  %02u:%02u
+Page, Pokémon	Page, Pokémon	Seite, Pokémon	Pagina, Pokémon	Página, Pokémon
 # The mod manager, the mod rows of Settings and the Multiplayer screens.
 MODS	MODS	MODS	MOD	MODS
 %d ON	ACTIFS: %d	AN: %d	ATTIVE: %d	ACTIVOS: %d
@@ -1572,16 +1586,3 @@ you	toi	du	tu	tú
 Pokémon statue	statue de Pokémon	Pokémon-Statue	statua di Pokémon	estatua de Pokémon
 dark	sombre	dunkel	buio	oscuro
 It is dark	Il fait sombre	Es ist dunkel	È buio	Está oscuro
-SHOP	BOUTIQUE	SHOP	BOTTEGA	TIENDA
-Power	Puissance	Stärke	Potenza	Potencia
-Accuracy	Précision	Genauigkeit	Precisione	Precisión
-BP	PCo	GP	PL	PB
-%u BP	%u PCo	%u GP	%u PL	%u PB
-%d Shards	%d Tessons	%d Stücke	%d Cocci	%d Partes
-REGISTERED	ENREGISTRÉS	REGISTRIERT	REGISTRATI	REGISTRADOS
-Reorder	Réordonner	Neu ordnen	Riordina	Reordenar
-MOVE TUTOR	MAÎTRE DES CAPACITÉS	ATTACKEN-LEHRER	INSEGNAMOSSE	TUTOR DE MOVIMIENTOS
-Gym Badges	Badges	Orden	Medaglie	Medallas
-Time	Temps	Zeit	Tempo	Tiempo
-Pokédex	Pokédex	Pokédex	Pokédex	Pokédex
-Last saved: %u/%u/20%02u  %02u:%02u	Dernière sauvegarde : %u/%u/20%02u  %02u:%02u	Zuletzt gesichert: %u/%u/20%02u  %02u:%02u	Ultimo salvataggio: %u/%u/20%02u  %02u:%02u	Último guardado: %u/%u/20%02u  %02u:%02u
