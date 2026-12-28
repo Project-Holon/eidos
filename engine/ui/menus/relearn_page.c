@@ -70,7 +70,7 @@ void relearn_page(EidosUiCtx *c, const EidosUiFrame *in, u8 *w, const u16 *moves
     UiMovesPage *m = &g_m;
     u8 *arg = rdp(w, 0x000);
     void *mon = rdp(arg, 0x00), *box = POKE_TOOL_GetBoxParam != NULL ? POKE_TOOL_GetBoxParam(mon) : mon;
-    void *menu = rdp(w, 0x1E0);
+    void *menu = relearn_menu(w);
     const EidosUiRect whole = { 0, 0, c->canvas->w, c->canvas->h };
     int i, seen, says, hint, across;
     UiTextTags tags;

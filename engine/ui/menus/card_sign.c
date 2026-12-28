@@ -191,7 +191,7 @@ static int dot_under(const UiCardSign *s, int px, int py, int *x, int *y)
 }
 
 /* After the page is drawn, its spots are this frame's.  1: the input was the signing's. */
-int card_sign_input(UiCardPage *m, const CardInfo *ci, const EidosUiFrame *in)
+int card_sign_input(UiCardPage *m, const CardInfo *ci)
 {
     UiCardSign *s = &m->sign;
     const u32 arrows = BW_KEY_LEFT | BW_KEY_RIGHT | BW_KEY_UP | BW_KEY_DOWN;
