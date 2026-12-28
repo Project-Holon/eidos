@@ -500,6 +500,7 @@ typedef struct UiShopPage {
 /* ---- pages with a header of their own ---- */
 
 #include "pages/name.h"
+#include "pages/townmap.h"
 
 /* ---- the table ---- */
 
@@ -525,6 +526,7 @@ struct UiThemePages {
     void (*battle_bag)(EidosUiCtx *c, UiBattle *m);     /* UI_BTL_POCKETS to UI_BTL_ITEM */
     void (*battle_party)(EidosUiCtx *c, UiBattle *m);   /* UI_BTL_PARTY, UI_BTL_PARTY_MENU */
     void (*name)(EidosUiCtx *c, UiNamePage *m);
+    void (*townmap)(EidosUiCtx *c, UiTownMapPage *m);
 };
 typedef struct UiThemePages UiThemePages;
 

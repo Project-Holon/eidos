@@ -2,6 +2,13 @@
 
 set(_ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui)
 
+# the pages Harmonia and Plasma draw whole (engine/ui/theme_pages.h): they go wherever the two themes go
+set(EIDOS_BW_PAGES
+    ${_ui}/pages/bw_parts.c
+    ${_ui}/pages/harmonia.c
+    ${_ui}/pages/plasma.c
+    ${_ui}/pages/townmap.c)
+
 # the game's menus, one file a screen (engine/ui/menus/menus.h)
 set(EIDOS_MENU_SOURCES
     ${_ui}/menus/card.c
@@ -24,6 +31,7 @@ set(EIDOS_MENU_SOURCES
     ${_ui}/menus/survey.c
     ${_ui}/menus/taglog.c
     ${_ui}/menus/townmap.c
+    ${_ui}/menus/townmap_page.c
     ${_ui}/menus/trade.c
     ${_ui}/menus/trainer_picture.c
     ${_ui}/menus/tvt.c

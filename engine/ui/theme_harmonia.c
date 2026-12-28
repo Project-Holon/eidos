@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "theme_bw.h"
+#include "pages/bw_parts.h"
 #include "textbox.h"
 #include "ui_lang.h"
 
@@ -2429,6 +2430,17 @@ static void harmonia_hof_champion(EidosUiCtx *c, UiHofChampion *m, int measure)
     }
 }
 
+/* For the pages drawn whole (pages/bw_parts.h). */
+void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a)
+{
+    oct(c, x, y, w, h, cut, in, top, bot, a);
+}
+
+void harmonia_point_box(EidosUiCtx *c, int x, int y, int w, int h, int p, int in, u32 top, u32 bot, int a)
+{
+    point_box(c, x, y, w, h, p, in, top, bot, a);
+}
+
 const UiThemeOps ui_theme_harmonia = {
     .id = "harmonia",
     .name = "Harmonia",
@@ -2511,6 +2523,7 @@ const UiThemeOps ui_theme_harmonia = {
     .hof_champion = harmonia_hof_champion,
     .taglog = harmonia_taglog,
     .online = harmonia_online,
+    .pages = &harmonia_pages,
     .strip = rx_strip,
     .clock_tab = rx_clock_tab,
     .plate = rx_plate,
