@@ -4,7 +4,7 @@
  * own pictures of the card and of the Leaders, and the pointer on it.
  */
 
-#include "../../g3d/g3d.h"
+#include "g3d.h"
 #include "menus.h"
 #include "../theme_pages.h"
 #include "card_page.h"
