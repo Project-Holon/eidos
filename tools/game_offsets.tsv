@@ -774,3 +774,5 @@ engine/ui/menus/manual.c	MT_TOPICS	ov225/manual_data.c	struct ManualMenuTable	ba
 engine/ui/menus/manual.c	MT_TOPICS_AT	ov225/manual_data.c	struct ManualMenuTable	offsets0
 engine/ui/menus/manual.c	MT_CATS	ov225/manual_data.c	struct ManualMenuTable	base1
 engine/ui/menus/manual.c	MT_CATS_AT	ov225/manual_data.c	struct ManualMenuTable	offsets1
+engine/ui/field/field.c	GEAR_LIGHT	ov029/c_gear.c	CGearWork	targetPalIndex
+engine/ui/field/field.c	GEAR_GLOW	ov029/c_gear.c	CGearWork	tabState
