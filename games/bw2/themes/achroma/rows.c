@@ -293,6 +293,22 @@ int ac_size_for(const EidosUiCtx *c, const char *utf8, float room, int thirds)
     return thirds;
 }
 
+int ac_words_size(const EidosUiCtx *c, const char *utf8, float room, int thirds)
+{
+    const char *s = utf8;
+    char word[96];
+
+    while (*s != '\0') {
+        const size_t n = strcspn(s, " \n");
+
+        snprintf(word, sizeof word, "%.*s", (int)n, s);
+        thirds = ac_size_for(c, word, room, thirds);
+        s += n;
+        s += strspn(s, " \n");
+    }
+    return thirds;
+}
+
 void ac_ink_in(EidosUiCtx *c, float x, float y, const char *utf8, u32 rgb, int thirds)
 {
     x = thirds == 3 ? floorf(x) : ac_floor(c, x);
@@ -341,7 +357,9 @@ static int para_lines(EidosUiCtx *c, const AcPara *p, const char *s, int thirds,
             break;
         }
         snprintf(t, sizeof t, "%.*s", f.len, f.start);
-        if (draw && p->ink) {
+        if (draw && p->ink && p->rgb != 0) {
+            ac_ink_in(c, x, y, t, p->rgb, thirds);
+        } else if (draw && p->ink) {
             ac_ink(c, &ac_paper, x, y, t, UI_FONT_LARGE, thirds);
         } else if (draw) {
             ac_text(c, x, y, t, p->rgb, p->light, UI_FONT_LARGE, thirds);
@@ -427,11 +445,11 @@ void ac_mon(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t)
 
 #define SHADE_W 256
 
-void ac_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t)
+void ac_mon_shadow_at(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t, int thirds)
 {
     int dx, dy, w, h, y, i, j;
     const UiImage *im = ui_mon_front_form_stand(front_species(m), m->egg ? 0 : (u8)m->form, m->gender, m->shiny, t, &dx, &dy, &w, &h);
-    const int k = fx_px(c, 6), sub = fx_sub(c), ground = (int)(foot * (float)sub), left = (int)(x * (float)sub) + dx * k;
+    const int k = fx_px(c, thirds), sub = fx_sub(c), ground = (int)(foot * (float)sub), left = (int)(x * (float)sub) + dx * k;
 
     if (im == NULL || im->rgba == NULL) {
         return;
@@ -463,6 +481,11 @@ void ac_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t
             }
         }
     }
+}
+
+void ac_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t)
+{
+    ac_mon_shadow_at(c, m, x, foot, t, 6);
 }
 
 /* ---- a Pokemon and its moves: the summary, a new move, the Move Reminder ---- */

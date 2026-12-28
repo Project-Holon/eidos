@@ -466,6 +466,8 @@ static void tab_places(const AcSheet *s, const UiPageIn *in, float first, int n,
         for (i = 0; i < t->n; i++) {
             wide = fmaxf(wide, (float)ui_text_w(name[i], UI_FONT_LARGE) + 34.0f);
         }
+        /* long words in a narrow window: closer together, none runs out of the canvas */
+        wide = fminf(wide, ((float)(in->w - in->safe_r - 4) - t->edge0 - first) / (float)(t->n > 0 ? t->n : 1));
         for (i = 0; i <= t->n; i++) {
             t->at[i] = first + (float)i * wide;
         }
@@ -542,7 +544,9 @@ void ac_tabs(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const UiPage
     ui_pop(c, 0, 0, &saved);
     for (i = 0; i < t.n; i++) {
         const float mid = t.edge0 + (t.at[i] + t.at[i + 1] + 10.0f * AC_LEAN) / 2.0f + t.middle - (i != cur ? 1.8f : 0.0f);
-        const float a = mid - (float)ui_text_w(name[i], UI_FONT_LARGE) / 2.0f;
+        const float w = (float)ui_text_w(name[i], UI_FONT_LARGE), room = t.at[i + 1] - t.at[i] - w;
+        /* its right side slopes more than its left: a word that nearly fills it stands further left */
+        const float a = mid - w / 2.0f - (first > 0.0f && room < 42.0f ? fminf((42.0f - room) * 0.45f, 3.0f) : 0.0f);
 
         if (i == cur) {
             ac_ink(c, paper, a, (float)(top + 6 - s->name_up), name[i], UI_FONT_LARGE, 3);

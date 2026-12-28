@@ -154,6 +154,8 @@ void  ac_say_strip(EidosUiCtx *c, const UiPageIn *in, float top);
 #define AC_SAY_LINE 20
 /* The answers as a sheet that stands on row `foot`. */
 void  ac_answers(EidosUiCtx *c, const UiPageIn *in, UiAnswers *a, float foot, u32 rgb);
+/* What is said over a page, with its answers; sets m->top. */
+void  ac_say(EidosUiCtx *c, const UiPageIn *in, UiSay *m, u32 rgb);
 /* Black 2's blue, White 2's red. */
 #define AC_SHOP(look)   ((look) == AC_LOOK_WHITE2 ? 0xD82020u : 0x40C0F0u)     /* a shop's answers */
 #define AC_ACCENT(look) ((look) == AC_LOOK_WHITE2 ? 0xD82020u : 0x28A0F8u)
@@ -203,6 +205,8 @@ void  ac_tag(EidosUiCtx *c, float y, float h, float end, int light);
 
 /* The largest size up to `thirds` that has room. */
 int   ac_size_for(const EidosUiCtx *c, const char *utf8, float room, int thirds);
+/* The same for a line that may be broken: every word has room. */
+int   ac_words_size(const EidosUiCtx *c, const char *utf8, float room, int thirds);
 /* A line on paper in a colour of its own. */
 void  ac_ink_in(EidosUiCtx *c, float x, float y, const char *utf8, u32 rgb, int thirds);
 void  ac_text_right(EidosUiCtx *c, float right, float y, const char *utf8, u32 rgb, int light, int thirds);
@@ -211,7 +215,7 @@ typedef struct AcPara {
     const AcSheet *edge;        /* every line begins x dots from this edge; NULL: at x */
     float x, y, right, step;
     int   max, thirds;          /* more lines than `max`: the smaller letters */
-    int   ink;                  /* on the paper; else in rgb on the black side */
+    int   ink;                  /* on the paper, in rgb when it is not 0; else in rgb on the black side */
     u32   rgb;
     int   light;
 } AcPara;
@@ -224,6 +228,7 @@ void  ac_number(char *t, size_t n, int v);
 /* The front picture twice as large as the plain size, its feet's middle at (x, foot), and its shadow on the ground. */
 void  ac_mon(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
 void  ac_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
+void  ac_mon_shadow_at(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t, int thirds);
 
 /* The left side of a page about one Pokemon: the ground it stands on, over a black strip from row `strip` down. */
 #define AC_PANEL_FOOT 344.0f    /* the dark panels run on under the key hints */
@@ -252,7 +257,7 @@ typedef struct AcMoveFacts {
 void  ac_move_facts(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, const AcMoveFacts *f);
 
 /* ---- talk.c, save.c, options.c, party.c, summary.c, bag.c, shop.c, townmap.c, card.c, title.c, dex.c, name.c, pc.c,
- * cgear.c ---- */
+ * cgear.c, habitat.c, moves.c, badges.c, medals.c, rally.c, note.c, opening.c ---- */
 void ac_field_talk(EidosUiCtx *c, UiFieldTalk *m);
 void ac_field_list(EidosUiCtx *c, UiFieldList *m);
 void ac_save(EidosUiCtx *c, UiSavePage *m);
@@ -270,6 +275,13 @@ void ac_pc(EidosUiCtx *c, UiPcPage *m);
 void ac_cgear(EidosUiCtx *c, UiCgearMenu *m);
 void ac_habitat(EidosUiCtx *c, UiHabitatPage *m);
 void ac_name(EidosUiCtx *c, UiNamePage *m);
+void ac_moves(EidosUiCtx *c, UiMovesPage *m);
+void ac_badges(EidosUiCtx *c, UiBadgesPage *m);
+void ac_medals(EidosUiCtx *c, UiMedalsPage *m);
+void ac_rally(EidosUiCtx *c, UiRallyPage *m);
+void ac_field_note(EidosUiCtx *c, UiFieldNote *m);
+void ac_begin(EidosUiCtx *c, UiBeginPage *m);
+void ac_first(EidosUiCtx *c, UiFirstPage *m);
 
 /* ---- menu.c ---- */
 

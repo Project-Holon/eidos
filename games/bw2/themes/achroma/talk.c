@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "achroma.h"
+#include "theme.h"
 
 #define TALE_H 14.0f            /* the pointer to the speaker */
 #define MONEY_GAP 8
@@ -177,4 +178,32 @@ void ac_field_list(EidosUiCtx *c, UiFieldList *m)
     a->panel.lean_l = a->panel.lean_r = AC_LEAN;
     a->panel.turn = 0;
     ac_hints(c, &m->in, &m->hints, 0, m->in.look == AC_LOOK_WHITE2);
+}
+
+/* ---- what is said over a page ---- */
+
+void ac_say(EidosUiCtx *c, const UiPageIn *in, UiSay *m, u32 rgb)
+{
+    const int light = in->look == AC_LOOK_WHITE2;
+    const int own = m->said.text == NULL && m->words[0] != '\0', said = own || m->said.text != NULL;
+    const float wide = (float)(in->w - in->safe_l - in->safe_r - 40);
+    int lines = m->said.lines;
+    float top;
+
+    if (own) {
+        lines = ui_wrap(m->words, (int)(wide / fx_dot(c, 4)), UI_FONT_LARGE, NULL, NULL);
+        lines = lines > 4 ? 4 : lines;
+    }
+    top = said ? ac_say_top(in, lines) : (float)(in->h - AC_FOOT_H(in->large_bars) - 4);
+    if (m->ask.n > 0) {
+        ui_fill(c, 0, 0, in->w, in->h, UI_RAW(0x000000u), 110);
+        ac_answers(c, in, &m->ask, top, rgb);
+    }
+    if (own) {
+        ac_say_strip(c, in, top);
+        ac_text_wrapped(c, (float)(in->safe_l + 16), top + 9.0f, wide, AC_SAY_LINE, 4, m->words, AC_WHITE, light, 4);
+    } else if (said) {
+        draw_said(c, in, &m->said, top);
+    }
+    m->top = said ? (int)top : in->h;
 }

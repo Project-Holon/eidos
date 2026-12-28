@@ -50,4 +50,11 @@ const UiThemePages ui_pages_achroma = {
     .pc = ac_pc,
     .cgear = ac_cgear,
     .habitat = ac_habitat,
+    .moves = ac_moves,
+    .badges = ac_badges,
+    .medals = ac_medals,
+    .rally = ac_rally,
+    .field_note = ac_field_note,
+    .begin = ac_begin,
+    .first = ac_first,
 };
