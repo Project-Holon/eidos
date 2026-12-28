@@ -157,11 +157,60 @@ static const struct {
     { "CUSTOMIZE", 0x90A8F0u, -1, -1, 0 },     { "TURN OFF", 0xA0A0A0u, -1, 28, 13 },
 };
 
+static u32 gear_rgb(const u8 *gear, u32 at)
+{
+    const u32 v = rd16(gear, at);
+
+    return (v & 31u) * 255u / 31u << 16 | (v >> 5 & 31u) * 255u / 31u << 8 | (v >> 10 & 31u) * 255u / 31u;
+}
+
+/* Colour `j` of a row (a ring, or the edge). */
+static u32 row_rgb(const u8 *gear, int row, int j)
+{
+    return row == EDGE ? gear_rgb(gear, GEAR_EDGE_RGB + 32u * (u32)j + 2u) : gear_rgb(gear, GEAR_RING_RGB + 18u * (u32)j);
+}
+
+/* The buttons' shape `j`, in the C-Gear's colours. */
+static const UiImage *shape_picture(const u8 *gear, int j)
+{
+    static UiSheet shape = { "a/2/8/7", 0, 0, 29, 30 };
+    const int theme = rd8(gear, GEAR_THEME) != 0;
+    int x, y;
+
+    shape.chr = 19 + theme * 5 + j;
+    shape.clr = 14 + theme;
+    return ui_cell_picture(&shape, 0, 0, 4096, &x, &y);
+}
+
+/* How the C-Gear is set; with the question of its power on its screen (`in` NULL) as it was last seen. */
+static void set_fill(UiCgearSet *s, const EidosUiFrame *in)
+{
+    static UiCgearSet seen;
+    static int shape, theme;
+    static u8 kept[GEAR_THEME + 1u];
+    const u8 *gear = (const u8 *)g_field_cgear_panel;
+    int i;
+
+    if (in != NULL && gear != NULL) {
+        for (i = 0; i < 5; i++) {
+            seen.ring[i] = row_rgb(gear, i, ui_clamp(rd8(gear, GEAR_PANELS + (u32)i), 0, 5));
+        }
+        seen.edge = row_rgb(gear, EDGE, ui_clamp(rd8(gear, GEAR_PANELS + EDGE), 0, 5));
+        shape = ui_clamp(rd8(gear, GEAR_SHAPE), 0, 4);
+        theme = rd8(gear, GEAR_THEME);
+        seen.there = 1;
+    }
+    kept[GEAR_THEME] = (u8)theme;
+    seen.shape = seen.there ? shape_picture(kept, shape) : NULL;
+    *s = seen;
+}
+
 static void entries_fill(UiCgearMenu *m, const EidosUiFrame *in, int on)
 {
     int i;
 
     m->board = NULL;
+    set_fill(&m->set, in);
     m->gear_on = on;
     m->n = GEAR_ENTRIES;
     for (i = 0; i < GEAR_ENTRIES; i++) {
@@ -287,13 +336,6 @@ static int dress_there(void)
         && bw_dsref_ov079_gCGearMarkerPlaces != NULL;
 }
 
-static u32 gear_rgb(const u8 *gear, u32 at)
-{
-    const u32 v = rd16(gear, at);
-
-    return (v & 31u) * 255u / 31u << 16 | (v >> 5 & 31u) * 255u / 31u << 8 | (v >> 10 & 31u) * 255u / 31u;
-}
-
 static int place_of(const u8 *gear, int button)
 {
     return rd8(gear, GEAR_PLACES + (u32)button) % PLACES;
@@ -302,12 +344,10 @@ static int place_of(const u8 *gear, int button)
 static void dress_fill(EidosUiCtx *c, const EidosUiFrame *in)
 {
     static const char *const k_label[UI_GEAR2_ROWS] = { "Ring 1", "Ring 2", "Ring 3", "Ring 4", "Ring 5", "Edge", "Buttons" };
-    static UiSheet shape = { "a/2/8/7", 0, 0, 29, 30 };
     static char clock[8];
     const u8 *gear = (const u8 *)g_field_cgear_panel;
-    const int theme = rd8(gear, GEAR_THEME) != 0;
     UiGear2Page *m = &g_dress;
-    int i, j, x, y;
+    int i, j;
 
     ui_page_in(c, in, &m->in);
     m->in.age = in->frame - g_dress_opened;
@@ -329,11 +369,9 @@ static void dress_fill(EidosUiCtx *c, const EidosUiFrame *in)
         for (j = 0; j < r->n; j++) {
             r->picture[j] = NULL;
             if (i == SHAPES) {
-                shape.chr = 19 + theme * 5 + j;
-                shape.clr = 14 + theme;
-                r->picture[j] = ui_cell_picture(&shape, 0, 0, 4096, &x, &y);
+                r->picture[j] = shape_picture(gear, j);
             } else {
-                r->rgb[j] = i == EDGE ? gear_rgb(gear, GEAR_EDGE_RGB + 32u * (u32)j + 2u) : gear_rgb(gear, GEAR_RING_RGB + 18u * (u32)j);
+                r->rgb[j] = row_rgb(gear, i, j);
             }
         }
     }
@@ -348,7 +386,7 @@ static void dress_fill(EidosUiCtx *c, const EidosUiFrame *in)
         m->hints.hint[2].what = ui_tr("Move");
         m->hints.n = 3;
     } else {
-        m->hints.hint[0].key = "Left Right";
+        m->hints.hint[0].key = m->across ? "Up Down" : "Left Right";
         m->hints.hint[0].what = ui_tr("Change");
         m->hints.hint[1].key = "X";
         m->hints.hint[1].what = ui_tr("Move buttons");
@@ -473,11 +511,11 @@ int cgear_page_custom(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (ui_key_arrow(k, &dx, &dy) && g_drag < 0) {
         if (m->held >= 0) {
             held_step(dx, dy);
-        } else if (dy != 0) {
-            dress_row((m->cur + dy + UI_GEAR2_ROWS) % UI_GEAR2_ROWS, in);
+        } else if ((m->across ? dx : dy) != 0) {
+            dress_row((m->cur + (m->across ? dx : dy) + UI_GEAR2_ROWS) % UI_GEAR2_ROWS, in);
             eidos_ui_sound(SE_MOVE);
         } else {
-            dress_set(m->cur, (m->row[m->cur].set + dx + m->row[m->cur].n) % m->row[m->cur].n);
+            dress_set(m->cur, (m->row[m->cur].set + (m->across ? dy : dx) + m->row[m->cur].n) % m->row[m->cur].n);
         }
     }
     for (i = 0; i < UI_GEAR2_ROWS; i++) {

@@ -33,6 +33,8 @@ typedef struct UiGear2Page {
     UiSpot button_spot[UI_GEAR2_BUTTONS];       /* out                         */
     UiPageHints hints;
     UiSpot panel;               /* out: as UiSavePage's                        */
+    int across;                 /* out: the rows stand side by side, their choices under each other: LEFT and RIGHT
+                                 * go through the rows, UP and DOWN change the chosen one */
 } UiGear2Page;
 
 #endif

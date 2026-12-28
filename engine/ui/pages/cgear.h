@@ -55,6 +55,13 @@ typedef struct UiCgearEntry {
     UiSpot spot;                /* out                                         */
 } UiCgearEntry;
 
+/* How the C-Gear is set (Black 2): its colours and the shape of its buttons. */
+typedef struct UiCgearSet {
+    int there;                  /* 0: the game's C-Gear has no such thing, or it was not seen yet */
+    u32 ring[5], edge;          /* 0xRRGGBB                                    */
+    const UiImage *shape;       /* a button's, or NULL                         */
+} UiCgearSet;
+
 typedef struct UiCgearMenu {
     UiPageIn in;                /* closing counts while it goes back into the bar (`way`) */
     UiSpot from;                /* the bar's button it hangs from              */
@@ -62,6 +69,7 @@ typedef struct UiCgearMenu {
     int shows;                  /* 1: it only shows itself, as the game starts the C-Gear: no cursor, no hints */
     int gear_on;
     const UiCgearBoard *board;  /* NULL: the game has none (Black 2)           */
+    UiCgearSet set;
     int n;
     UiCgearEntry entry[UI_CGEAR_ENTRIES];
     int cur;                    /* the chosen entry, or -1                     */
