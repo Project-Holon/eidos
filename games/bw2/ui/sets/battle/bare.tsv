@@ -51,6 +51,7 @@ engine/ui/battle/levelup.c	scu + 0x90	=	BtlvScu.abilityPlates (Black: namePlates
 engine/ui/battle/levelup.c	rdp(pl, 0x04	=	BtlvScuAbilityPlate.bmp
 engine/ui/battle/levelup.c	rdp(pl, 0x10	=	BtlvScuAbilityPlate.templatePixels
 engine/ui/battle/levelup.c	pl[0x22]	=	BtlvScuAbilityPlate.isShown
+engine/ui/battle/levelup.c	pl[0x0D]	=	BtlvScuAbilityPlate.phase
 engine/ui/battle/levelup.c	rdp(bmp, 0	=	Bmp.pixels
 engine/ui/battle/levelup.c	rd32(scu, 0xE4	=	BtlvScu.mainProc
 engine/ui/battle/levelup.c	rd32(scu, 0xEC	=	BtlvScu.procState

@@ -1042,8 +1042,8 @@ static int starter_wall(const EidosUiCtx *c)    /* the stage's width, to the bal
 
 static void harmonia_starter_stage(EidosUiCtx *c, UiStarterStage *s)
 {
-    /* the ground in the Pokemon's colour (the DS's is its type's:
-     * orange, green, blue), paler at the top; the DS's beam of light
+    /* the ground in the colour of the Pokemon's first type, as on
+     * the DS (orange, green, blue), paler at the top; the DS's beam of light
      * from above, its pool at the feet; the screen's dark edge */
     u32 rgb = s->rgb, lit = rx_mix(rgb, 0xFFF4A0u, 62, 100);
     int pw = s->pic_w > 0 ? s->pic_w : 64, ph = s->pic_h > 0 ? s->pic_h : 64, k = 4;
@@ -1067,7 +1067,7 @@ static void harmonia_starter_stage(EidosUiCtx *c, UiStarterStage *s)
     s->scale = k;
 }
 
-static void harmonia_starter_caption(EidosUiCtx *c, const char *line, const char *name)
+static void harmonia_starter_caption(EidosUiCtx *c, const char *line1, const char *line2, const char *name)
 {
     /* the DS's caption: a dark band across the stage under the feet,
      * its two lines centred in white, a pale line under it */
@@ -1076,10 +1076,10 @@ static void harmonia_starter_caption(EidosUiCtx *c, const char *line, const char
 
     ui_fill(c, 0, y0, W, bh, R(0x000000u), 125);
     ui_fill(c, 0, y0 + bh, W, 2, R(0xFFFFFFu), 70);
-    if (line[0] != '\0' && ui_text_w(line, UI_FONT_LARGE) <= W - 8) {
-        ui_text(c, cx - ui_text_w(line, UI_FONT_LARGE) / 2, y0 + 8, line, R(0xF8F8F8u), (s32)R(0x282828u),
+    if (line1[0] != '\0' && ui_text_w(line1, UI_FONT_LARGE) <= W - 8 && ui_text_w(line2, UI_FONT_LARGE) <= W - 8) {
+        ui_text(c, cx - ui_text_w(line1, UI_FONT_LARGE) / 2, y0 + 8, line1, R(0xF8F8F8u), (s32)R(0x282828u),
                 UI_FONT_LARGE, 1);
-        ui_text(c, cx - ui_text_w(name, UI_FONT_LARGE) / 2, y0 + 28, name, R(0xF8F8F8u), (s32)R(0x282828u),
+        ui_text(c, cx - ui_text_w(line2, UI_FONT_LARGE) / 2, y0 + 28, line2, R(0xF8F8F8u), (s32)R(0x282828u),
                 UI_FONT_LARGE, 1);
     } else {
         ui_text(c, cx - ui_text_w(name, UI_FONT_LARGE) / 2, y0 + ui_text_y(bh, UI_FONT_LARGE), name, R(0xF8F8F8u),
@@ -2542,4 +2542,5 @@ const UiThemeOps ui_theme_harmonia = {
     .battle_rotation = UI_ROT_TABS,
     .battle_gimmick = UI_GIM_BETWEEN,
     .battle_ability = rx_battle_ability,
+    .battle_ability_flash = rx_battle_ability_flash,
 };

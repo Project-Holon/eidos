@@ -209,6 +209,6 @@ Development of this project is assisted by Anthropic's Claude (via Claude Code);
 
 ## Legal
 
-Code in this repository is licensed under the MIT License (`LICENSE`). This repository contains no game assets or decompiled game source code; it compiles source from aletheia and loads assets extracted from your own ROM at runtime. Release builds contain only the compiled engine binary. See `LEGAL.md` for details.
+eidos is licensed under the GNU General Public License, version 3 (`LICENSE`), with additional permissions for mods and for the game's code (`LEGAL.md`). The mod API files and versions before 0.3.1 are under the MIT License (`LICENSE-MIT`). This repository contains no game assets. The build compiles the game's source from aletheia, and the game loads its assets from your own ROM.
 
 Pokémon and Nintendo DS are trademarks of Nintendo. Pokémon Black and White are copyright Nintendo, Creatures Inc., and GAME FREAK inc.

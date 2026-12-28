@@ -3,7 +3,7 @@ name = "eidos-launcher"
 description = "The launcher for the native port of Pokemon Black and White: profiles, versions, mods and invite links"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 repository = "https://github.com/Project-Holon/eidos"
 
 [lib]

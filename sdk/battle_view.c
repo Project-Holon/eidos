@@ -187,6 +187,7 @@ typedef struct BvJob {
 typedef struct BvFrame {
     int valid;                      /* the field was drawn this frame      */
     BwBattleLens lens;              /* the battle's camera */
+    float rest_eye[3];              /* where the camera is at rest */
     float poke[G3D_BACKDROP_SPRITES][4]; /* the Pokemon's and trainers' sprites:
                                        where, and their box's height       */
     float rest[G3D_BACKDROP_SPRITES];   /* ... their slots' heights */
@@ -915,6 +916,7 @@ static void backdrop_hook(G3dBackdrop *out)
     }
     out->valid = 1;
     memcpy(out->eye, g_frame.lens.eye, sizeof(out->eye));
+    memcpy(out->rest_eye, g_frame.rest_eye, sizeof(out->rest_eye));
     memcpy(out->up, g_frame.lens.up, sizeof(out->up));
     memcpy(out->target, g_frame.lens.target, sizeof(out->target));
     out->fovy_sin = g_frame.lens.fsin;
@@ -2691,6 +2693,15 @@ static void capture(uintptr_t eff, int warp)
         bmap_battle_camera(g_frame.lens.eye, g_frame.lens.target, &g_cur->s);     /* as the game drew */
         g_frame.lens.eye[1] -= g_cam_low;
         g_frame.lens.target[1] -= g_cam_low;
+    }
+    {
+        float target[3] = { 0.0f, 2.6f, 0.0f };         /* (BTLV_CAMERA_GetDefaultEyeAndTarget) */
+
+        g_frame.rest_eye[0] = g_frame.rest_eye[1] = 6.7f;
+        g_frame.rest_eye[2] = 17.3f;
+        if (warp && g_cur != NULL) {
+            bmap_battle_camera(g_frame.rest_eye, target, &g_cur->s);
+        }
     }
     g_frame.lens.fsin = rdfx(gc, G3C_SIN);
     g_frame.lens.fcos = rdfx(gc, G3C_COS);

@@ -366,7 +366,7 @@ enum { UI_GIM_SIDE, UI_GIM_PLATE, UI_GIM_BETWEEN };
 
 /* The picked starter's stage (UiThemeOps.starter_stage). */
 typedef struct UiStarterStage {
-    u32 rgb;                /* in: the Pokemon's colour */
+    u32 rgb;                /* in: its first type's colour */
     int type;               /* in: its first type */
     int pic_w, pic_h;       /* in: its picture's size */
     int x, foot, scale;     /* out: its middle, its feet, its scale (1 to 4) */
@@ -499,7 +499,7 @@ typedef struct UiThemeOps {
      * question (over_case: none is picked yet), 0 for Kosmos's message box;
      * its two answers' places, and an answer.  All, or NULL: Kosmos's. */
     void (*starter_stage)(EidosUiCtx *c, UiStarterStage *s);
-    void (*starter_caption)(EidosUiCtx *c, const char *line, const char *name);
+    void (*starter_caption)(EidosUiCtx *c, const char *line1, const char *line2, const char *name);
     int (*starter_ask)(EidosUiCtx *c, const char *question, int over_case);
     void (*starter_answer_rect)(EidosUiCtx *c, int n, EidosUiRect *r);
     void (*starter_answer)(EidosUiCtx *c, const EidosUiRect *r, const char *label, int lit);
@@ -539,6 +539,9 @@ typedef struct UiThemeOps {
      * words go. */
     void (*battle_ability)(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t,
                            int leaving, int *tx, int *ty);
+    /* Its flash, over the plate and its words: a from 255 down (NULL with
+     * battle_ability set: none). */
+    void (*battle_ability_flash)(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t, int a);
     void (*panel)(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u32 fill, u32 edge, int a);
     void (*header)(EidosUiCtx *c, int x, int y, int w, const char *title, const char *sub, const char *right, u32 accent);
     int (*hints)(EidosUiCtx *c, int y, int w, const char *const *pairs, int n, const u32 *keys);

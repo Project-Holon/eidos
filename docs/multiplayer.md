@@ -221,6 +221,11 @@ use multiplayer for now (SPEC section 17).
   saves to the multiplayer file. Before this, Leave switched the file at
   once, and the game still running wrote its multiplayer progress into the
   player's single-player slot. Code: `bw_mp_leave_saving` in `sdk/mp.c`.
+  Leave asks first, with Stay chosen, and says what it means for this
+  player: the host ends the game for everyone, a joiner can come back with
+  the same code. A session that ends takes the question with it. Code:
+  `QUESTION_LEAVE_HOST` and `QUESTION_LEAVE_JOINER` in
+  `engine/platform/settings_ui/move.c`.
 - Restore From Your Save (a card on the Multiplayer screen): a copy of the
   save on the title's Continue card becomes a chosen game's `host.sav`, then
   that game is hosted. The player's save is only read; the game's own

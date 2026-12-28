@@ -1148,7 +1148,7 @@ static int pf_item_well(EidosUiCtx *c, UiPart *p)
 }
 
 /* The DS's stage for the chosen Pokemon, remade with the theme's
- * means: the ground is a leaning wall of the Pokemon's colour down
+ * means: the ground is a leaning wall of the type's colour down
  * the left edge behind a white rule, the DS's beam a leaning shaft
  * of light in it; the caption a white strip that passes the wall's
  * edge; the question in the message band, its answers in the band. */
@@ -1190,7 +1190,7 @@ static void plasma_starter_stage(EidosUiCtx *c, UiStarterStage *s)
     s->scale = k;
 }
 
-static void plasma_starter_caption(EidosUiCtx *c, const char *line, const char *name)
+static void plasma_starter_caption(EidosUiCtx *c, const char *line1, const char *line2, const char *name)
 {
     /* the name in ink on a white strip under the feet; the strip
      * passes the wall's edge (the plates' strip); the type as its
@@ -1198,7 +1198,8 @@ static void plasma_starter_caption(EidosUiCtx *c, const char *line, const char *
     int y0 = g_stage_foot + 8, bh = 24, xa = WALL_X(y0) + 22, xb = xa - LEAN(bh);
     int ty = y0 + ui_text_y(bh, UI_FONT_LARGE), nw = ui_text_w(name, UI_FONT_LARGE);
 
-    (void)line;                 /* (the DS's sentence: here the name, and the type's word) */
+    (void)line1;
+    (void)line2;                /* (the DS's sentence: here the name, and the type's word) */
     rx_slab(c, y0 + 2, bh, 0, 0, (xa + 2) * FP, (xb + 2) * FP, 0, bh, 0, 0, RX_OUTLINE, RX_OUTLINE, 140);
     rx_slab(c, y0, bh, 0, 0, xa * FP, xb * FP, 0, bh, 0, 0, RX_WHITE, RX_WHITE, 255);
     ui_text(c, 12, ty, name, R(0x181818u), -1, UI_FONT_LARGE, 1);
@@ -2604,4 +2605,5 @@ const UiThemeOps ui_theme_plasma = {
     .battle_rotation = UI_ROT_STACK,
     .battle_gimmick = UI_GIM_PLATE,
     .battle_ability = rx_battle_ability,
+    .battle_ability_flash = rx_battle_ability_flash,
 };

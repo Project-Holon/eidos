@@ -10,6 +10,9 @@
  *
  * Both tables are frozen within an interface version, like the rest of
  * sdk/mod_api.h.
+ *
+ * This file is under the MIT License (LICENSE-MIT), so that a mod may have any
+ * license (LEGAL.md).
  */
 
 #ifndef BW_PORT_MOD_STATE_H

@@ -679,11 +679,25 @@ static void tracker_button(void)
 }
 
 /* What the bar tells: the place, the time, the links. */
+#define GEAR_LIGHT  0x26C          /* u16: the colours the infrared, online and wireless hexagons glow in */
+#define GEAR_GLOW   0x44A          /* u8: how they glow, 0 not yet */
+
 typedef struct BarNow {
     char place[64];
     int hour, minute, second;
-    int comm, last_cmd;             /* the C-Gear's radio is on, its last command */
+    int radio;                      /* the C-Gear's radio is on */
+    int infrared, online, wireless; /* and hears something of the kind */
 } BarNow;
+
+/*
+ * A lamp of the bar is on while the C-Gear's hexagons of its kind glow for something heard: people or a connection
+ * close by (wireless), an access point (online).  Colours 0 to 4 are those, 5 to 8 the resting ones.  The bar over the
+ * DS's other screens (infowin) lights its lamps for the same.
+ */
+static int gear_hears(const u8 *gear, int kind)
+{
+    return gear[0x45A] != 0 && gear[GEAR_GLOW + kind] != 0 && rd16(gear, GEAR_LIGHT + 2 * kind) < 5;
+}
 
 static void bar_read(const FieldNow *f, const EidosUiFrame *in, BarNow *b)
 {
@@ -719,8 +733,10 @@ static void bar_read(const FieldNow *f, const EidosUiFrame *in, BarNow *b)
     b->second = (int)t3[2];
     g_field_cgear_panel = f->mode == 0 ? (void *)f->panel : NULL;
     if (f->panel != NULL && (f->mode == 0 || f->mode == 8)) {
-        b->comm = f->panel[0x45A] != 0;
-        b->last_cmd = (int)rd32(f->panel, 0x218);
+        b->radio = f->panel[0x45A] != 0;
+        b->infrared = gear_hears((const u8 *)f->panel, 0);
+        b->online = gear_hears((const u8 *)f->panel, 1);
+        b->wireless = gear_hears((const u8 *)f->panel, 2);
     }
 }
 
@@ -788,9 +804,9 @@ static void bar_fill(const EidosUiCtx *c, const EidosUiFrame *in, const FieldNow
     for (i = 0; i < UI_BAR_LAMPS; i++) {
         m->lamp[i].name = ui_tr(lamps[i]);
     }
-    m->lamp[UI_LAMP_WIRELESS].on = now.comm;
-    m->lamp[UI_LAMP_ONLINE].on = now.comm && now.last_cmd == 5;
-    m->lamp[UI_LAMP_INFRARED].on = now.comm && now.last_cmd == 1;
+    m->lamp[UI_LAMP_WIRELESS].on = now.wireless;
+    m->lamp[UI_LAMP_ONLINE].on = now.online;
+    m->lamp[UI_LAMP_INFRARED].on = now.infrared;
     m->battery = 3;
 }
 
@@ -842,7 +858,6 @@ static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     int held = 0;                   /* the bar stands, but something holds the game */
     char place[64], clock[8], s_m[4];
     BarNow now;
-    int comm, last_cmd;
     EidosUiRect bar;
     int st_bar, x, open_menu = 0, use_item = 0, st, choosing;
     int wide = cw >= 400, tab_w, tab_l, tab_r, tracker_w = 0;
@@ -1043,8 +1058,6 @@ static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     snprintf(place, sizeof place, "%s", now.place);
     snprintf(clock, sizeof(clock), "%02d", now.hour);
     snprintf(s_m, sizeof(s_m), "%02d", now.minute);
-    comm = now.comm;
-    last_cmd = now.last_cmd;
     if (paged) {
         /* the theme draws the bar: what was pressed on it */
         FieldBarHits hit;
@@ -1144,9 +1157,9 @@ static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (x - need < tab_r + 6 + small_button_w("Menu", "X") + tracker_w + 8) {
             named = 0;
         }
-        lit[0] = comm;
-        lit[1] = comm && last_cmd == 5;
-        lit[2] = comm && last_cmd == 1;
+        lit[0] = now.wireless;
+        lit[1] = now.online;
+        lit[2] = now.infrared;
         for (i = 0; i < 3; i++) {
             int tw = named ? ui_text_w(ui_tr(names[i]), UI_FONT_SMALL) : 0;
             int ty = ui_text_y(bh, UI_FONT_SMALL);
@@ -1268,7 +1281,7 @@ drawn:
         int what;
 
         if (cgear_page_on()) {
-            const CgearLinks l = { comm, comm && last_cmd == 5, comm ? 15 : 0 };
+            const CgearLinks l = { now.wireless, now.online, now.radio ? 15 : 0 };
 
             what = cgear_page_menu(c, in, bh, &l);
             if (what != 0) {
@@ -1276,7 +1289,7 @@ drawn:
             }
             return;                         /* the bar's clicks wait        */
         }
-        what = field_cgear_drop(c, in, cw, bh, comm, comm && last_cmd == 5, comm ? 15 : 0);
+        what = field_cgear_drop(c, in, cw, bh, now.wireless, now.online, now.radio ? 15 : 0);
 
         if (what == 1 || field_right_click(in) || (b && !prev_b)) {
             g_field_show_cgear = 0;

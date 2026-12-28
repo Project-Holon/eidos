@@ -281,11 +281,13 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
     if (sui_question_up()) {
         /* The menu's own question: the header, the question and the grey
          * bar. */
+        const QuestionText *q = &k_sui_questions[g_sui_q.asking];
+
         if (row == 0) {
-            put(label, nl, ui_tr(STR_Q_TITLE));
+            put(label, nl, ui_tr(q->head ? q->label : STR_Q_TITLE));
         } else if (row == 1) {
-            put(label, nl, ui_tr(k_sui_questions[g_sui_q.asking].label));
-            put(value, nv, g_sui_q.answer ? ui_tr(STR_Q_YES) : ui_tr(STR_Q_NO));
+            put(label, nl, ui_tr(q->head ? STR_Q_TITLE : q->label));
+            put(value, nv, ui_tr(g_sui_q.answer ? q->yes : q->no));
         } else if (row == 2) {
             put(label, nl, ui_tr(STR_Q_CANCEL));
         }
@@ -647,13 +649,13 @@ int eidos_sui_row_choices(int row, int *active, char names[3][20])
     const Row *r;
 
     if (sui_question_up()) {
-        /* the question's row: YES and NO, the one the cursor is on lit (a
+        /* the question's row: its two answers, the one the cursor is on lit (a
          * touch screen answers by tapping one) */
         if (row != 1) {
             return 0;
         }
-        put(names[0], 20, ui_tr(STR_Q_YES));
-        put(names[1], 20, ui_tr(STR_Q_NO));
+        put(names[0], 20, ui_tr(k_sui_questions[g_sui_q.asking].yes));
+        put(names[1], 20, ui_tr(k_sui_questions[g_sui_q.asking].no));
         *active = g_sui_q.answer ? 0 : 1;
         return 2;
     }

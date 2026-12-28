@@ -68,3 +68,15 @@ int ui_pc_start_filters(void)
 {
     return 1;
 }
+
+/* A starter's line as the game has it (sdk/starter_caption.h; Black's also names a changed Pokemon's own type). */
+struct MsgBank;
+struct Strbuf;
+extern struct Strbuf *MSGDATA_AllocString(struct MsgBank *bank, u32 line) __attribute__((weak));
+struct Strbuf *bw_starter_caption(struct MsgBank *bank, u32 line, u32 species, u32 heap);
+struct Strbuf *bw_starter_caption(struct MsgBank *bank, u32 line, u32 species, u32 heap)
+{
+    (void)species;
+    (void)heap;
+    return MSGDATA_AllocString != NULL ? MSGDATA_AllocString(bank, line) : NULL;
+}

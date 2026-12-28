@@ -864,9 +864,10 @@ void rx_battle_balls(EidosUiCtx *c, int side, int x, int y, int right, const int
  * An Ability's plate: a bar that slides in from its Pokemon's edge of the
  * screen and ends in the lean (the white strip along its top, a gold cap at
  * its end), under the foe's plates or above yours.
+ * flash: 0 the bar, else only the flash over it, that opaque.
  */
-void rx_battle_ability(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t,
-                                 int leaving, int *tx, int *ty)
+static void ability_bar(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t,
+                        int leaving, int *tx, int *ty, int flash)
 {
     int own = side == 0, n = l->n_own > 0 ? l->n_own : 1;
     int right = own ? l->own[0].x + l->own[0].w / 2 > l->w / 2 : l->foe_x + l->foe_w / 2 > l->w / 2;
@@ -892,6 +893,13 @@ void rx_battle_ability(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw,
         *tx = pw - off - lean - 18 - tw;
     }
     *ty = y + 4 + (ph - 5 - th) / 2;
+    if (flash > 0) {
+        /* the whole bar goes white inside its outline, its gold cap paler than the rest */
+        rx_slab(c, y, ph, xl0, xl1, xr0, xr1, 1, ph - 1, right ? INSET : 0, right ? 0 : INSET, RX_WHITE, RX_WHITE_LO, flash);
+        rx_slab(c, y, ph, cl0, cl1, cl0 + 8 * FP, cl1 + 8 * FP, 1, ph - 1, right ? INSET : 0, right ? 0 : INSET,
+             rx_mix(RX_ACCENT, 0xFFFFFFu, 70, 100), rx_mix(RX_ACCENT, 0xFFFFFFu, 40, 100), flash);
+        return;
+    }
     rx_slab(c, y + 2, ph, xl0, xl1, xr0, xr1, 0, ph, 0, 0, 0x000000u, 0x000000u, 70);
     rx_slab(c, y, ph, xl0, xl1, xr0, xr1, 0, ph, 0, 0, RX_PLATE_OL, RX_PLATE_OL, 255);
     rx_slab(c, y, ph, xl0, xl1, xr0, xr1, 1, 3, right ? INSET : 0, right ? 0 : INSET, RX_WHITE, RX_WHITE, 255);
@@ -899,6 +907,19 @@ void rx_battle_ability(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw,
     /* the cap at its end */
     rx_slab(c, y, ph, cl0, cl1, cl0 + 8 * FP, cl1 + 8 * FP, 4, ph - 1, right ? INSET : 0, right ? 0 : INSET,
          rx_mix(RX_ACCENT, 0xFFFFFFu, 40, 100), RX_ACCENT, 255);
+}
+
+void rx_battle_ability(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t,
+                                 int leaving, int *tx, int *ty)
+{
+    ability_bar(c, l, side, tw, th, t, leaving, tx, ty, 0);
+}
+
+void rx_battle_ability_flash(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t, int a)
+{
+    int tx, ty;
+
+    ability_bar(c, l, side, tw, th, t, 0, &tx, &ty, a);
 }
 
 void rx_place_balls(UiBattleLayout *l, int own_x, int own_y, int foe_x)
