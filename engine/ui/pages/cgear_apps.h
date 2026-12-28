@@ -89,6 +89,7 @@ typedef struct UiTagLogPage {
      * brings it, B takes it away, and `slide` is how far it is there, 0 to
      * 256.  0: both are in sight, and A thanks at once. */
     int sheet;
+    int strip;                  /* out: 1 where the passers-by stand side by side: LEFT and RIGHT step through them too */
     int slide;
     UiPageHints hints;
 } UiTagLogPage;

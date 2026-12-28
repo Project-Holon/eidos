@@ -11,6 +11,7 @@
 #define UI_PC_BOXES   24
 #define UI_PC_ROWS    26
 #define UI_PC_BUTTONS 4
+#define UI_PC_ACTS    4         /* what the open box's own buttons do          */
 #define UI_PC_MARKS   8         /* the six marks, OK, CANCEL                  */
 #define UI_PC_CONDITIONS 7      /* the filter's                               */
 #define UI_PC_CHOICES 36        /* what a page can show of a condition's choices at once */
@@ -24,7 +25,7 @@ enum { UI_PC_BY_NAME, UI_PC_BY_TYPE, UI_PC_BY_NATURE, UI_PC_BY_ABILITY, UI_PC_BY
        UI_PC_TURN = UI_PC_CONDITIONS, UI_PC_RESET };
 
 /* What the cursor is on: a place (0 to 35), or one of these. */
-enum { UI_PC_AT_PREV = 100, UI_PC_AT_NAME, UI_PC_AT_NEXT, UI_PC_AT_BUTTON = 110, UI_PC_AT_BOX = 120 };
+enum { UI_PC_AT_PREV = 100, UI_PC_AT_NAME, UI_PC_AT_NEXT, UI_PC_AT_ACT, UI_PC_AT_BUTTON = 110, UI_PC_AT_BOX = 120 };
 
 typedef struct UiPcPlace {
     const UiImage *icon;        /* NULL: empty, or its Pokemon is in the hand */
@@ -119,6 +120,9 @@ typedef struct UiPcPage {
     } who;
     struct { const char *nature, *ability, *item, *moves, *met; } label;
     UiPcButton button[UI_PC_BUTTONS];
+    int n_act;                  /* the box's own: the list of boxes, the wallpapers, its name; the cursor is UI_PC_AT_ACT + i.
+                                 * A page without them draws none: the box's name opens the same as a menu */
+    UiPcButton act[UI_PC_ACTS];
     int n_tool, tool_cur;       /* the ways to pick up (one, a group, the items), where the game's PC has them; n_tool 0: none */
     UiPcButton tool[3];
     int n_group;                /* what is picked together, 0: nothing        */
@@ -129,6 +133,7 @@ typedef struct UiPcPage {
     UiPcRow row[UI_PC_ROWS];
     int row_first;              /* a long list shows a part: its first row    */
     int rows_seen;              /* out: how many rows the page shows of a long list, 0: all */
+    UiSpot row_back, row_on;    /* out: another page's arrows, where a long list stands page by page */
     int marks, mark_cur;        /* UI_PC_MARK                                 */
     UiPcButton close;           /* closes the list of boxes; the label is there always */
     UiPcButton mark[UI_PC_MARKS];   /* the marks have their names             */
@@ -138,7 +143,8 @@ typedef struct UiPcPage {
      * column.  A menu of up to eight in a row still has UP one back and DOWN one on. */
     int across_rows, across_boxes;
     struct {
-        int on;                 /* its sign shows (a tap on it opens the filter) */
+        int here;               /* it can be opened: a page may show its sign always */
+        int on;                 /* it is on: its sign shows (a tap on it opens the filter) */
         int shows;              /* `miss` is told: it is on, or its pages are open */
         UiPcButton sign;
         int cur;                /* UI_PC_BY_NAME ... UI_PC_RESET              */

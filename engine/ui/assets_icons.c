@@ -1068,7 +1068,7 @@ void ui_picture_free(const UiImage *im)
 extern u32 POKEGRA_GetTrainerCgrArcIndex(u32 trType, u32 flags) __attribute__((weak));
 extern u32 POKEGRA_GetTrainerPalArcIndex(u32 trType, u32 flags) __attribute__((weak));
 
-#define TRAINER_KEPT 6
+#define TRAINER_KEPT 10     /* a page may ask for nine in a frame (the Gym Leaders and the player) */
 
 static struct {
     int used;

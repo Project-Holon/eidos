@@ -96,6 +96,9 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (own && f.mode == 9) {
         /* the game's banner on the top screen points at the lower one */
         view->hide_2d = 1;
+        if (field_power_want()) {
+            view->no_fade = 1;      /* the game darkens its upper screen for it (FIELD_SUBSCREEN_LoadBackdrop): not the page */
+        }
     }
     if (own && f.mode == 6 && g_field_text_up) {
         /* a message while the Dowsing Machine is out (the item it found):

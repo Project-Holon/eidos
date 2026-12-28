@@ -87,6 +87,20 @@ int card_rows_later(const CardInfo *ci, BackRow *rows, int n)
 /* gViewerLeaderTrainerTypes: Cheren, Roxie, Burgh, Elesa, Clay, Skyla, Drayden, Marlon */
 static const u8 k_leader[8] = { 115, 116, 113, 112, 117, 114, 118, 119 };
 
+/* The Leaders of the Badges' page, whole. */
+const UiImage *card_leader_figure(int badge)
+{
+    return badge >= 0 && badge < 8 ? ui_trainer_front(k_leader[badge]) : NULL;
+}
+
+/* The player of a card of this game: the first two Trainers' pictures. */
+const UiImage *card_player_figure(const CardInfo *ci)
+{
+    const u8 *p = (const u8 *)ci->prof;
+
+    return p[0] >= 22u ? ui_trainer_front((u16)(p[4] >> 1 & 1u)) : NULL;
+}
+
 #define FACE 48
 
 /* The part of the picture with the head: from the highest row that is not

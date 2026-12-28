@@ -291,6 +291,7 @@ typedef struct UiTagLog {
     /* a style whose profile is a sheet brought in over the list sets sheet_style; `slide` is how far the sheet
      * is in (0 out, 256 in) */
     int sheet_style;            /* out */
+    int strip;                  /* out: the passers-by stand side by side: LEFT and RIGHT step through them */
     int slide;
 } UiTagLog;
 

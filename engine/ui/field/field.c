@@ -1022,7 +1022,8 @@ static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * event; its battle rule card stands at the top of the screen):
          * the bar makes room for them too, but stays for a passer-by's balloon,
          * and where the theme's bar stands through a talk */
-        held = paged && g_bar_page.stays && (f.mode == 0 || f.mode == 5 || f.mode == 8);   /* the C-Gear, none yet, off */
+        held = paged && g_bar_page.stays && (f.mode == 0 || f.mode == 5 || f.mode == 8     /* the C-Gear, none yet, off */
+                                             || (f.mode == 9 && field_power_want()));      /* its power's question, a page */
         g_bar_slide = held ? 0 : g_bar_slide + 3 < bh + 1 ? g_bar_slide + 3 : bh + 1;
     } else {
         g_bar_slide = g_bar_slide > 2 ? g_bar_slide - 2 : 0;

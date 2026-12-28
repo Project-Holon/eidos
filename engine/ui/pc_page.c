@@ -173,6 +173,9 @@ static const UiSpot *spot_of(const UiPcPage *m, int at)
     if (at >= UI_PC_AT_BUTTON && at < UI_PC_AT_BUTTON + UI_PC_BUTTONS) {
         return &m->button[at - UI_PC_AT_BUTTON].spot;
     }
+    if (at >= UI_PC_AT_ACT && at < UI_PC_AT_ACT + m->n_act) {
+        return &m->act[at - UI_PC_AT_ACT].spot;
+    }
     if (at >= UI_PC_AT_BOX && at < UI_PC_AT_BOX + m->n_box) {
         return &m->boxes[at - UI_PC_AT_BOX].spot;
     }
@@ -275,6 +278,9 @@ void pc_page_clear(UiPcPage *m)
     for (i = 0; i < UI_PC_BUTTONS; i++) {
         m->button[i].spot.r.w = 0;
     }
+    for (i = 0; i < UI_PC_ACTS; i++) {
+        m->act[i].spot.r.w = 0;
+    }
     for (i = 0; i < UI_PC_BOXES; i++) {
         m->boxes[i].spot.r.w = m->boxes[i].file.r.w = 0;
     }
@@ -289,7 +295,7 @@ void pc_page_clear(UiPcPage *m)
     }
     m->filter.sign.spot.r.w = m->filter.turn.spot.r.w = m->filter.reset.spot.r.w = 0;
     m->choice.back.r.w = m->choice.on.r.w = 0;
-    m->close.spot.r.w = 0;
+    m->close.spot.r.w = m->row_back.r.w = m->row_on.r.w = 0;
     m->prev.r.w = m->next.r.w = m->name.r.w = m->grid.r.w = m->panel.r.w = 0;
 }
 

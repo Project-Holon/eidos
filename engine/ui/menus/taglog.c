@@ -88,6 +88,7 @@ static struct {
     int shown;              /* the rows the style had room for, as it last drew the page */
     int nbox;               /* the rows it drew and where: the pointer's targets */
     UiSpot spot[UI_TAGLOG_ROWS];
+    int strip;              /* the theme sets them side by side */
     int sheet_style;        /* the style's profile is a sheet brought in over the list */
     int sheet, slide;       /* the sheet is asked in; how far it is (0 to 256) */
     u32 seen;               /* the frame the page was last drawn */
@@ -903,10 +904,14 @@ static void taglog_page(EidosUiCtx *c, const EidosUiFrame *in, UiTagLog *t)
     m->hints.hint[0].off = t->count == 0;
     ui_page_hint(&m->hints, "Y", ui_tr("Message"));
     ui_page_hint(&m->hints, "B", ui_tr("Back"));
-    m->sheet = 0;
+    if (t->strip) {
+        ui_page_hint(&m->hints, "Arrows", ui_tr("Person"));
+    }
+    m->sheet = m->strip = 0;
     ui_theme_pages()->tag_log(c, m);
     t->shown = m->shown;
     t->sheet_style = m->sheet;
+    t->strip = m->strip;
 }
 
 int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *w)
@@ -951,10 +956,10 @@ int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, vo
     }
     edge = eidos_ui_keys_pressed();
     eidos_ui_take_keys(BW_KEY_GAME);
-    if (edge & BW_KEY_UP) {
+    if (edge & (BW_KEY_UP | (g_tl.strip ? BW_KEY_LEFT : 0u))) {
         g_tl.sel--;
     }
-    if (edge & BW_KEY_DOWN) {
+    if (edge & (BW_KEY_DOWN | (g_tl.strip ? BW_KEY_RIGHT : 0u))) {
         g_tl.sel++;
     }
     /* the rows as the style last drew them: the pointer's targets */
@@ -1065,6 +1070,7 @@ int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, vo
     }
     g_tl.shown = ui_clamp(m.shown, 1, UI_TAGLOG_ROWS);
     g_tl.sheet_style = m.sheet_style;
+    g_tl.strip = m.strip;
     g_tl.nbox = m.nrows < g_tl.shown ? m.nrows : g_tl.shown;
     for (i = 0; i < g_tl.nbox; i++) {
         memset(&g_tl.spot[i], 0, sizeof g_tl.spot[i]);

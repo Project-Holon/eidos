@@ -879,6 +879,17 @@ Ring 2	Anneau 2	Ring 2	Anello 2	Anillo 2
 Ring 3	Anneau 3	Ring 3	Anello 3	Anillo 3
 Ring 4	Anneau 4	Ring 4	Anello 4	Anillo 4
 Ring 5	Anneau 5	Ring 5	Anello 5	Anillo 5
+Favorite	Favori	Favorit	Preferita	Favorita
+Leader	Champion	Arenaleiter	Capopalestra	Líder
+Badges	Badges	Orden	Medaglie	Medallas
+There are no Medals of this kind yet.	Il n'y a pas encore de médaille de ce type.	Es gibt noch keine Medaillen dieser Art.	Non ci sono ancora medaglie di questo tipo.	Aún no hay medallas de este tipo.
+Press this on a Medal to register it as your Favorite Medal. It can be shown to other players.	Appuyez sur ceci pour faire d'une médaille votre favorite. Vous pourrez la montrer aux autres joueurs.	Damit wird eine Medaille zu deiner Lieblingsmedaille. Du kannst sie anderen Spielern zeigen.	Premi qui per scegliere la tua medaglia preferita. Potrai mostrarla agli altri giocatori.	Pulsa esto para elegir tu medalla favorita. Podrás enseñársela a otros jugadores.
+Changes how the Medals are shown.	Change l'affichage des médailles.	Ändert die Anzeige der Medaillen.	Cambia il modo di mostrare le medaglie.	Cambia cómo se muestran las medallas.
+BOXES	BOÎTES	BOXEN	BOX	CAJAS
+No Pokémon here	Aucun Pokémon ici	Keine Pokémon hier	Nessun Pokémon qui	Aquí no hay Pokémon
+Person	Personne	Person	Persona	Persona
+No one has passed by yet.	Vous n'avez encore croisé personne.	Bisher ist niemand vorbeigekommen.	Non hai ancora incrociato nessuno.	Aún no te has cruzado con nadie.
+CARD	CARTE	PASS	SCHEDA	FICHA
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is

@@ -87,12 +87,23 @@ int cgear_page_on(void)
     return gear_there() && UI_THEME_PAGE(cgear);
 }
 
-/* The C-Gear's own screen, as the game keeps it. */
+/* The C-Gear's own screen, as the game keeps it; with the question of its
+ * power on that screen (`in` NULL) as it was last seen. */
 static const UiImage *gear_picture(const EidosUiFrame *in)
 {
     static UiImage im;
+    static u8 kept[256 * 192 * 4];
+    static int any;
 
-    im.rgba = eidos_ui_screen(in, 1);
+    if (in != NULL) {
+        im.rgba = eidos_ui_screen(in, 1);
+        if (im.rgba != NULL) {
+            memcpy(kept, im.rgba, sizeof kept);
+            any = 1;
+        }
+    } else {
+        im.rgba = any ? kept : NULL;
+    }
     im.w = 256;
     im.h = 192;
     return im.rgba != NULL ? &im : NULL;
@@ -505,6 +516,8 @@ int cgear_page_custom(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
  */
 static UiCgearMenu g_power;
 
+extern int GAMESYSTEM_IsAlwaysNetFlagSet(void *gameSystem) __attribute__((weak));
+
 int field_power_want(void)
 {
     if (!UI_THEME_PAGE(cgear)) {
@@ -548,7 +561,7 @@ int field_power_card(EidosUiCtx *c, const FieldNow *f)
     ui_page_in(c, eidos_ui_frame_in(), &m->in);
     m->in.age = 600;            /* it stands where the menu stood */
     m->in.closing = UI_NEVER;
-    entries_fill(m, eidos_ui_frame_in(), scene == 1);
+    entries_fill(m, NULL, scene == 1 || (scene == 2 && GAMESYSTEM_IsAlwaysNetFlagSet != NULL && GAMESYSTEM_IsAlwaysNetFlagSet(f->gs) == 1));
     m->at_lit = 1;
     m->words = "";
     m->warning = "";

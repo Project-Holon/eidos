@@ -35,6 +35,23 @@ int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int bac
 int card_page_picks(int step);          /* LEFT (-1) and RIGHT (1) on the front: 1 when the page goes through the Badges with them; 0 only asks */
 int card_page_busy(void);               /* the player signs the card or changes something on it: every key is the page's */
 const char *card_nature(u32 nature);
+
+/* badges_page.c: the Badges one by one (pages/badges.h) over the standing card, when the theme draws them. */
+typedef struct CardBadgeWords {
+    char name[48], date[48], does[160];         /* the Badge's; "" for a day the save does not have */
+    char place[64], leader[48], says[192];      /* the Leader's                 */
+} CardBadgeWords;
+int  card_badges_can(void);
+int  card_badges_on(void);
+void card_badges_open(int badge, const EidosUiFrame *in);
+void card_badges_close(void);
+void card_badges_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci);
+int  card_badge_won(const CardInfo *ci, int badge);         /* card_page.c   */
+void card_badge_words(const CardInfo *ci, int badge, CardBadgeWords *w);
+void card_player_words(const CardInfo *ci, char *name, int cap);
+/* The Leader and the card's player as the battle shows them, or NULL (each game's own). */
+const UiImage *card_leader_figure(int badge);
+const UiImage *card_player_figure(const CardInfo *ci);
 void card_leaders(u32 member, UiImage faces[8]);    /* the Leaders' faces, 48 x 48, each made with calloc */
 
 /* card_sign.c, card_change.c: the player's own card takes a signature, and another class, nature or greeting.  `fill`

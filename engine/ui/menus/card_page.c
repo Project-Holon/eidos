@@ -256,6 +256,71 @@ static void read_badge_words(UiCardPage *m, int white)
     m->n_won_words = won;
 }
 
+/* ---- what the page of the Badges asks (badges_page.c) ---- */
+
+struct BadgeDate { u8 year, month, day, none; };        /* arm9/trcard_sign_shared_types.h */
+extern struct BadgeDate TRCARD_SIGN_GetBadgeDate(void *sign, int badge) __attribute__((weak));
+extern void *GAME_DATA_GetTrainerCardSign(void *gameData) __attribute__((weak));
+
+int card_badge_won(const CardInfo *ci, int badge)
+{
+    return (int)(rd16(ci->prof, TC_BADGES) >> badge & 1u);
+}
+
+void card_player_words(const CardInfo *ci, char *name, int cap)
+{
+    (void)ui_utf8((const u16 *)((const u8 *)ci->prof + TC_NAME), 8, name, cap, 0);
+}
+
+/* The day of a Badge stands in the player's own save alone: "" on another player's card. */
+static void badge_day(const CardInfo *ci, int badge, char *out, int cap)
+{
+    void *gd = game_data(), *sign = gd != NULL && GAME_DATA_GetTrainerCardSign != NULL ? GAME_DATA_GetTrainerCardSign(gd) : NULL;
+    struct BadgeDate d;
+    char number[3][8], t[160];
+    const char *slot[3] = { number[0], number[1], number[2] };
+    const UiTextTags tags = { slot, 3, NULL, NULL, NULL, NULL };
+
+    out[0] = '\0';
+    if (sign == NULL || TRCARD_SIGN_GetBadgeDate == NULL || (rd8(ci->prof, TC_BITS) & 0x20u) != 0u) {
+        return;
+    }
+    d = TRCARD_SIGN_GetBadgeDate(sign, badge);
+    if (d.month == 0u) {
+        return;
+    }
+    snprintf(number[0], sizeof number[0], "%u", 2000u + d.year);
+    snprintf(number[1], sizeof number[1], "%u", d.month);
+    snprintf(number[2], sizeof number[2], "%u", d.day);
+    (void)ui_bank_text(2, BANK_CARD, BADGE_TEXTS + 3u * (u32)badge, t, (int)sizeof t, UI_TEXT_LINES, &tags);
+    line_of(t, 1, out, cap);
+}
+
+void card_badge_words(const CardInfo *ci, int badge, CardBadgeWords *w)
+{
+    const u32 row = (u32)badge + (badge == UI_CARD_BADGES - 1 && rd8(ci->prof, TC_VERSION) == VERSION_WHITE ? LEADER_WHITE : 0u);
+
+    line_of(ui_game_text(2, BANK_CARD, LEADER_TEXTS + 3u * row), 0, w->place, (int)sizeof w->place);
+    line_of(ui_game_text(2, BANK_CARD, LEADER_TEXTS + 3u * row), 1, w->leader, (int)sizeof w->leader);
+    snprintf(w->says, sizeof w->says, "%s", ui_game_text(2, BANK_CARD, LEADER_TEXTS + 3u * row + 2u));
+    line_of(ui_game_text(2, BANK_CARD, BADGE_TEXTS + 3u * (u32)badge), 0, w->name, (int)sizeof w->name);
+    snprintf(w->does, sizeof w->does, "%s", ui_game_line(2, BANK_CARD, BADGE_TEXTS + 3u * (u32)badge + 1u));
+    badge_day(ci, badge, w->date, (int)sizeof w->date);
+}
+
+/* Black and White have their Leaders as models here, and no page of a theme shows them yet. */
+const UiImage *card_leader_figure(int badge)
+{
+    (void)badge;
+    return NULL;
+}
+
+const UiImage *card_player_figure(const CardInfo *ci)
+{
+    (void)ci;
+    return NULL;
+}
+
 /* The next Badge the player has, from `at` on in steps of `step`; `at` itself when there is none. */
 static int next_badge(const UiCardPage *m, int at, int step)
 {
@@ -379,7 +444,7 @@ static u32 g_ending;            /* keys held as the signing or the change ended:
 
 int card_page_busy(void)
 {
-    return card_signing() || card_changing() || g_ending != 0u;
+    return card_signing() || card_changing() || card_badges_on() || g_ending != 0u;
 }
 
 int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int back_face, u32 turn_age, int *scroll)
@@ -388,15 +453,21 @@ int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int bac
     static BackRow rows[CARD_ROW_MAX];
     static u32 seen, opened;
     static char clock[8], class_name[48];
-    int i, hint, still, was;
+    int i, hint, still, was, badges;
 
     if (in->frame - seen > 2u) {
         memset(&m, 0, sizeof m);
         g_ending = 0;
+        card_badges_close();
         opened = in->frame;
         g_words.made = 0;               /* (the player may have changed the sentence) */
     }
     seen = in->frame;
+    if (card_badges_on()) {
+        card_badges_page(c, in, ci);
+        g_ending = card_badges_on() ? 0u : ~0u;
+        return CARD_DO_NOTHING;
+    }
     ui_page_in(c, in, &m.in);
     m.in.age = in->frame - opened;
     m.in.closing = UI_NEVER;
@@ -437,6 +508,10 @@ int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int bac
         m.hints.hint[m.hints.n].key = "START";
         m.hints.hint[m.hints.n++].what = ui_tr(m.face == UI_CARD_BACK ? "Sign" : "Change");
     }
+    badges = card_badges_can() && m.face == UI_CARD_FRONT ? m.hints.n : -1;
+    if (badges >= 0) {
+        ui_page_hint(&m.hints, "SELECT", "Badges");
+    }
     m.hints.hint[m.hints.n].key = "B";
     m.hints.hint[m.hints.n++].what = ui_tr("Back");
     card_sign_fill(&m, ci, in, still && back_face);
@@ -454,6 +529,18 @@ int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int bac
     }
 
     hint = ui_page_hints_tapped(&m.hints);
+    if (badges >= 0 && still) {
+        /* A picks no Badge, it turns the card: the page of the Badges has a key of its own, a second click on one opens it */
+        for (i = 0; m.picks_badge && i < UI_CARD_BADGES; i++) {
+            if (i == m.badge_cur && m.badge_age > 0 && (ui_spot_hit(&m.badge[i].spot) & EIDOS_UI_CLICK) != 0) {
+                break;
+            }
+        }
+        if (hint == badges || (eidos_ui_keys_pressed() & BW_KEY_SELECT) != 0u || (m.picks_badge && i < UI_CARD_BADGES)) {
+            card_badges_open(m.badge_cur, in);
+            return CARD_DO_NOTHING;
+        }
+    }
     if ((hint >= 0 && hint == m.hints.n - 1) || eidos_ui_right_click()) {
         return CARD_DO_LEAVE;
     }

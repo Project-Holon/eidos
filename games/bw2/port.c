@@ -14,6 +14,8 @@
  */
 
 #include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 #include "arm7/arm7.h"
 #include "armdata.h"
@@ -184,11 +186,18 @@ int bw_mod_bw_cache_path(const char *bw_path, char *out, size_t size)
 
 /* arm9/app_env.c asks the console whether its wireless is on.  The port has
  * none (stubs/game_app_env.c gives Black the same answer, and says what the
- * game does without it). */
+ * game does without it).  EIDOS_DEBUG_WIRELESS=1 answers yes, to see the
+ * question of the C-Gear's power (a test switch: there is still no radio). */
 int APP_ENV_IsWirelessAvailable(void);
 
 int APP_ENV_IsWirelessAvailable(void)
 {
+    const char *e = getenv("EIDOS_DEBUG_WIRELESS");
+
+    if (e != NULL && e[0] == '1') {
+        fprintf(stderr, "eidos: EIDOS_DEBUG_WIRELESS: the game is told that wireless is on\n");
+        return 1;
+    }
     return 0;
 }
 

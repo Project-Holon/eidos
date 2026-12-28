@@ -722,7 +722,7 @@ static void mini_box(EidosUiCtx *c, int x, int y, int w, int h, const char *name
 /* The state of the screen                                              */
 /* ------------------------------------------------------------------ */
 
-enum { FOC_BOX_PREV = 100, FOC_BOX_NAME, FOC_BOX_NEXT, FOC_CHIP0 = 110, FOC_PIP0 = 120 };
+enum { FOC_BOX_PREV = 100, FOC_BOX_NAME, FOC_BOX_NEXT, FOC_ACT0, FOC_CHIP0 = 110, FOC_PIP0 = 120 };
 enum { OV_NONE, OV_BOXES, OV_LIST, OV_MARK, OV_FILTER, OV_CHOICE };
 
 /* what a list entry or a button does */
@@ -1411,6 +1411,16 @@ static void list_choose(int i, u32 frame)
     }
 }
 
+/* One of the open box's own buttons (UiPcPage.act): the first entries of its menu. */
+#define BOX_ACTS 3
+static const int k_box_act[BOX_ACTS] = { LA_SWITCH_BOX, LA_WALLPAPER, LA_NAME };
+
+static void box_act(int i, u32 frame)
+{
+    open_box_menu();
+    list_choose(i, frame);
+}
+
 /* ------------------------------------------------------------------ */
 /* Answers from the box program                                         */
 /* ------------------------------------------------------------------ */
@@ -1835,6 +1845,7 @@ typedef struct {
     int mouse_live;                     /* and was used last */
     int over_prev;                      /* the box's two arrows and its name are under it */
     int hover_chip;                     /* the command under it, or -1 */
+    int hover_act;                      /* the box's own button under it, or -1 */
     int items;                          /* the item mode */
     int keys_on;                        /* the keys' cursor shows */
     int busy;                           /* the game is still answering */
@@ -1928,6 +1939,11 @@ static void pointer_up(PcFrame *pf)
             g_focus = FOC_CHIP0 + hover_chip;
             if (g_hand < 0) {
                 act_on(chip_act(hover_chip), g_sel, f);
+            }
+        } else if (pf->hover_act >= 0) {
+            g_focus = FOC_ACT0 + pf->hover_act;
+            if (g_hand < 0) {
+                box_act(pf->hover_act, f);
             }
         } else if (hover_pip >= 0) {
             if (g_hand >= 0 && !g_hand_item) {
@@ -2198,6 +2214,8 @@ static void keys_main(PcFrame *pf)
             }
         } else if (g_focus >= FOC_CHIP0 && g_focus < FOC_CHIP0 + 4 && g_hand < 0) {
             act_on(chip_act(g_focus - FOC_CHIP0), g_sel, f);
+        } else if (g_focus >= FOC_ACT0 && g_focus < FOC_ACT0 + BOX_ACTS && g_hand < 0) {
+            box_act(g_focus - FOC_ACT0, f);
         } else if (g_focus >= FOC_PIP0 && g_focus < FOC_PIP0 + 24) {
             if (g_hand >= 0 && !g_hand_item) {
                 put_down(-1, g_focus - FOC_PIP0, f);
@@ -2556,7 +2574,8 @@ static void look_under(PcFrame *pf)
         {
             static int last_over = -1;
             int over = pf->hover >= 0 ? pf->hover : pf->hover_pip >= 0 ? FOC_PIP0 + pf->hover_pip : pf->over_prev ? FOC_BOX_PREV
-                     : pf->over_next ? FOC_BOX_NEXT : pf->over_name ? FOC_BOX_NAME : pf->hover_chip >= 0 ? FOC_CHIP0 + pf->hover_chip : -1;
+                     : pf->over_next ? FOC_BOX_NEXT : pf->over_name ? FOC_BOX_NAME : pf->hover_chip >= 0 ? FOC_CHIP0 + pf->hover_chip
+                     : pf->hover_act >= 0 ? FOC_ACT0 + pf->hover_act : -1;
 
             if (over >= 0 && over != last_over) {
                 g_focus = over;
@@ -2941,6 +2960,7 @@ static void draw_footer(PcFrame *pf)
 
 #if defined(__GNUC__) || defined(__clang__)
 _Static_assert((int)UI_PC_AT_PREV == FOC_BOX_PREV && (int)UI_PC_AT_NEXT == FOC_BOX_NEXT && (int)UI_PC_AT_BUTTON == FOC_CHIP0
+               && (int)UI_PC_AT_ACT == FOC_ACT0 && BOX_ACTS <= UI_PC_ACTS
                && (int)UI_PC_AT_BOX == FOC_PIP0 && (int)UI_PC_PARTY == SLOT_PARTY0 && (int)UI_PC_ROWS == LIST_MAX,
                "the page's numbers are the recipe's");
 #endif
@@ -2964,6 +2984,11 @@ static void page_under(PcFrame *pf)
     for (i = 0; i < UI_PC_BUTTONS; i++) {
         if (pc_page_has(&g_page->button[i].spot, x, y)) {
             pf->hover_chip = i;
+        }
+    }
+    for (i = 0; i < BOX_ACTS; i++) {
+        if (pc_page_has(&g_page->act[i].spot, x, y)) {
+            pf->hover_act = i;
         }
     }
     pf->over_prev = pc_page_has(&g_page->prev, x, y);
@@ -3096,6 +3121,15 @@ static void page_menus(PcFrame *pf)
         /* a list longer than its window: the wheel, a finger, the bar */
         for (i = 0, n = 0; i < g_list_n; i++) {
             n += m->row[i].spot.r.w > 0;
+        }
+        i = ui_spot_hit(&m->row_back) & EIDOS_UI_CLICK ? -1 : ui_spot_hit(&m->row_on) & EIDOS_UI_CLICK ? 1 : 0;
+        if (i != 0 && n > 0) {
+            i = (g_ov_cur / n + i) * n;     /* page by page: the first of that page */
+            if (i >= 0 && i < g_list_n) {
+                g_ov_cur = i;
+                eidos_ui_sound(SE_CURSOR);
+            }
+            return;
         }
         if (n > 0 && n < g_list_n && m->across_rows <= 1) {
             static int px, was = -1;
@@ -3334,6 +3368,12 @@ static void page_fill(PcFrame *pf)
         m->button[i].label = act_label(chip_act(i));
         m->button[i].off = g_hand >= 0 || !act_enabled(chip_act(i), g_sel);
     }
+    m->n_act = BOX_ACTS;
+    for (i = 0; i < BOX_ACTS; i++) {
+        m->act[i].label = act_label(k_box_act[i]);
+        m->act[i].off = g_hand >= 0;
+    }
+    m->filter.here = filter_here();
     m->close.label = pc_text(TXT_BOX, B9_CANCEL);
     m->pointer = pc_page_pointer();
     page_open(pf, m);
@@ -3367,7 +3407,7 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     pf.hover = -1;
     pf.hover_pip = -1;
     pf.frame = (int)in->frame;
-    pf.hover_chip = -1;
+    pf.hover_chip = pf.hover_act = -1;
     pf.ov_start = g_ov;
     pf.f = in->frame;
     pf.view->mode = EIDOS_VIEW_WORLD;
