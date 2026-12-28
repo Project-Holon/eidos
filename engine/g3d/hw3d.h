@@ -192,6 +192,7 @@ typedef struct G3dBackdrop {
 #define G3D_BACKDROP_SPRITES 32
     float poke[G3D_BACKDROP_SPRITES][4];
     float rest[G3D_BACKDROP_SPRITES];   /* the height of each one's slot: over it, it jumps; under it, it sinks */
+    float home[G3D_BACKDROP_SPRITES][3];        /* its slot, wherever it is now */
     u32 n_poke;
     /* each one's sprite: its texture and palette as the game sets them
      * (MCSS texImage.vramAddr[0], plttBase; 0xFFFFFFFF: none): the game's

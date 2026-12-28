@@ -8,15 +8,33 @@ This file records that revision.
 
 ## The pin
 
-- Revision: `8775258b42e5f5a8c8c3e00cf889c8e955534cd0`
+- Revision: `59ea5f706d1ffd03c8f3b027a09a344ad43175ee`
 - Date: 2026-12-28
-- Subject: TrainerCardProfile names the rest of its flag word, for compilers that pack the next member into it
+- Subject: The ROM builds on Linux and without a DSi key
 
 On 2026-12-23 aletheia's history was rewritten, and every commit got a new
 hash. The hashes in this repository's files are the new ones. Commit messages
 before that day still name the old ones.
 
-The step from `ef95029cbe`, 18 commits.
+The step from `8775258b42`, four commits. Only `ae8a863db4` changes the game's
+source, the other three are aletheia's own tools and its README. No function has
+another name.
+
+- 15 files read a variable under two names, and each has one name now. On the
+  DS both are one address. In the port seven of the files had two variables,
+  and what was written through one name was not seen through the other: the
+  Wi-Fi settings' work data (`dwc_backup.c`), the game code of the Wi-Fi login
+  (`dwc_init.c`), the network driver's state (`cps_network.c`), the infrared
+  buffer (`irc.c`), two screens of the Wi-Fi settings (`dwc_mov_wh.c`,
+  `scenesetlist.c`) and the photo encoder's results (`exifenc.c`). The current
+  thread (`OSi_ThreadInfo`) was bound to the port's own under both names.
+- `dwc_error.c` has one record too, so the port compiles the game's five
+  functions. Its own copy, `sdk/boot/dwc_error.c`, is gone.
+- `os_interrupt.c` calls its callback table `OSi_IrqCallbackInfo`, as
+  `os_irqtable.c` does. In the port the name is bound to its own table,
+  `g_02150F38` (sdk/os_interrupt.c, tools/armdata_exclusions.txt).
+
+The step before, from `ef95029cbe`, 18 commits.
 
 - Names. 295 functions have another name (`5d99a8f7a5`, `bf919f231b`,
   `ef3ec34d49`, `9a198bc4cb`), most of them found through Black 2. No function

@@ -128,11 +128,31 @@ eidos runs Pokémon Black and White natively (no emulator) on Windows, macOS, Li
 
 ### Build Steps
 
+1. Clone both repositories into one folder. `<revision>` is the one in `docs/aletheia-pin.md`.
+
 ```bash
+git clone https://github.com/Project-Holon/aletheia
+git clone https://github.com/Project-Holon/eidos
+git -C aletheia checkout <revision>
+```
+
+2. Extract your ROM in the aletheia folder. The build needs the English Pokémon Black ROM. `delink.py` unpacks the program code and writes `extract/arm9_dec.bin`. Its message about a missing DSi key is fine: eidos does not need the key.
+
+```bash
+cd aletheia
+python tools/ndsrom.py extract "<your-rom>.nds" -o extract
+python tools/delink.py
+```
+
+3. Build and test in the eidos folder. The first configure takes several minutes.
+
+```bash
+cd ../eidos
+python tools/fetch_sdl.py    # Windows
 cmake -S . -B build -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE=cmake/ilp32-toolchain.cmake \
     -DALETHEIA_ROOT=../aletheia -DEIDOS_BOOT=ON -DEIDOS_OVERLAYS=ALL
-cmake --build build --target eidos_boot
+cmake --build build
 ctest --test-dir build
 ```
 

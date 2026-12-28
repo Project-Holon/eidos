@@ -190,6 +190,7 @@ typedef struct BvFrame {
     float poke[G3D_BACKDROP_SPRITES][4]; /* the Pokemon's and trainers' sprites:
                                        where, and their box's height       */
     float rest[G3D_BACKDROP_SPRITES];   /* ... their slots' heights */
+    float home[G3D_BACKDROP_SPRITES][3];        /* ... and places */
     uint32_t key[G3D_BACKDROP_SPRITES][2];  /* their texture and palette (G3dBackdrop.key) */
     uint32_t n_poke;
 } BvFrame;
@@ -940,6 +941,7 @@ static void backdrop_hook(G3dBackdrop *out)
     }
     memcpy(out->poke, g_frame.poke, sizeof(out->poke));
     memcpy(out->rest, g_frame.rest, sizeof(out->rest));
+    memcpy(out->home, g_frame.home, sizeof(out->home));
     memcpy(out->key, g_frame.key, sizeof(out->key));
     out->n_poke = g_frame.n_poke;
     camera_clearance(out);
@@ -2643,6 +2645,30 @@ static float slot_height(uintptr_t eff, int pos, const float at[3])
     return q[1];
 }
 
+/* The slot of a sprite at position `pos`, wherever it is now (`at`; a lunge, a slide) and as it stands on this map. */
+static void slot_home(uintptr_t eff, int pos, const float at[3], float out[3])
+{
+    const int e = pos >= 8 ? 18 + pos - 8 : slot_entry(rd32(eff, EFF_MODE), pos);
+    int32_t d[3] = { 0, 0, 0 };
+    SlotMove m;
+    int k;
+
+    memcpy(out, at, 3 * sizeof out[0]);
+    if (!g_slot_base_have || g_cur == NULL || e < 0 || e >= (int)SLOT_ENTRIES) {
+        return;
+    }
+    if (pos >= 8) {
+        slot_move_of(&g_cur->s, &m);
+        slot_delta(&m, 1, (uint32_t)(pos - 8), d);
+    }
+    for (k = 0; k < 3; k++) {
+        out[k] = (float)(g_slot_base[e][k] + d[k]) / 4096.0f;
+    }
+    if (pos < 8) {
+        bmap_battle_warp(out, g_cur->s.foe_dy, g_cur->s.foe_dz);
+    }
+}
+
 static void capture(uintptr_t eff, int warp)
 {
     uintptr_t cam = rd32(eff, EFF_CAMERA), gc;
@@ -2698,6 +2724,7 @@ static void capture(uintptr_t eff, int warp)
              * box may be loose: twice a Pokemon's size, a trainer taller */
             g_frame.poke[g_frame.n_poke][3] = pos <= 7u ? 12.0f : 18.0f;
             g_frame.rest[g_frame.n_poke] = slot_height(eff, (int)pos, g_frame.poke[g_frame.n_poke]);
+            slot_home(eff, (int)pos, g_frame.poke[g_frame.n_poke], g_frame.home[g_frame.n_poke]);
             g_frame.key[g_frame.n_poke][0] = rd32(mc, MCSSW_TEX);
             g_frame.key[g_frame.n_poke][1] = rd32(mc, MCSSW_PLTT);
             if (pos <= 7u && g_n_sprites < 8u) {

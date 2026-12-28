@@ -520,8 +520,13 @@ flat on the ground (`Laid`, `plat_sun.c`). The light turns it by up to 28
 degrees, lays it before or behind the feet, and makes it longer when the sun is
 low. Sharp keeps the picture's pixels, Soft has an even edge (`sun_laid`,
 `plat_gl3d.c`). Only ground close under the feet has it, so there is no second
-one on the bottom of the water. The map's painted shadows and the game's shadow under a
-Pokemon are not drawn (`engine/world/shadow_names.h`).
+one on the bottom of the water. The map's painted shadows and the game's shadow
+under a Pokemon are not drawn (`engine/world/shadow_names.h`).
+
+A Pokemon or trainer in the shade of a house or a tree is darker as a whole. It
+takes the shade of one place, over its slot and higher than tall grass and
+fences (`SHADE_HIGH`, `plat_sun.c`), so no straight edge lies across the flat
+picture and a lunge does not switch the shade on and off.
 
 A thrown ball is too small for the squares a soft edge is made of, so its
 shadow comes straight from its own picture, with the grain of that picture.

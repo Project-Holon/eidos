@@ -797,6 +797,10 @@ static const float k_right[2] = { 0.932f, -0.361f };
 /* The sheet that casts it lies this high over the feet, along the light, and only ground less than twice that far under the
  * sheet has the shadow (k_fsb's sun_laid): not the bottom of the water they stand on, nor what lies under a ledge. */
 #define LAID_HIGH 12.0f
+/* A sprite is one flat picture, so the edge of a shadow on it would be a straight line right across it.  All of it takes the
+ * map's shade of one place, this high over the ground at its slot: over the tall grass, pebbles, fences and ledges it stands in or
+ * beside.  The slot's, so a lunge or a slide past the edge of a house's shadow does not switch it on and off. */
+#define SHADE_HIGH 24.0f
 #define BOX_BELOW 64.0f
 #define BOX_ABOVE 128.0f
 #define SEEN 512.0f
@@ -843,6 +847,7 @@ typedef struct {
     V3 place;
     float drop;                         /* how much lower the ground under it is drawn */
     float cx, cy, ux, uy;               /* its place on the screen, and a unit there */
+    V3 shade;                           /* where it takes the map's shade (its own shadow is not in there) */
 } Stand;
 
 static void corner(const Stand *t, const G3dVertex *q, float *x, float *y)
@@ -945,6 +950,7 @@ static void stand_up(SunFrame *f, Stand stand[G3D_BACKDROP_SPRITES], const G3dSn
         }
         t->on = 1;
         t->place = add(mul(v3(b->poke[i][0], b->poke[i][1], b->poke[i][2]), 1.0f / k), mul(away, FEET_BACK + FEET_TURN * dot(away, flat)));
+        t->shade = add(mul(v3(b->home[i][0], b->home[i][1], b->home[i][2]), 1.0f / k), v3(0.0f, SHADE_HIGH, 0.0f));
         t->cx = c[0] / c[3];
         t->cy = c[1] / c[3];
         t->ux = kx / c[3] * k;
@@ -1262,16 +1268,15 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
             take = 1.0f;
             for (j = 0; j < p->count; j++) {
                 const G3dVertex *q = &s->verts[s->idx[p->first + j]];
-                float x, y, up;
+                float x, y;
 
                 if (q->w <= 0) {
                     take = 0.0f;
                     break;
                 }
                 corner(t, q, &x, &y);
-                up = fmaxf(y, 0.0f);
                 at[j] = add(add(t->place, over), add(mul(laid.across, x), mul(laid.up, y)));
-                look[j] = add(t->place, v3(0.0f, up, 0.0f));     /* the map's shade where it stands (its own is not in there) */
+                look[j] = t->shade;
                 in_view(&l[0], look[j], uv[j]);
             }
             {
