@@ -89,6 +89,9 @@ static void draw_who(const NmPage *p)
     pl_off_ends(&p->line, PL_TOP, p->foot, &least, &most);
     pl_field(p->c, &m->in, &t, floor_y, p->x + most);
     if (!mon) {
+        if (m->player != NULL) {
+            pl_figure(p->c, m->player, p->line.leans ? (left + p->x + pl_off(&p->line, floor_y - 45.0f)) / 2.0f : at, floor_y, room);
+        }
         return;
     }
     w = pl_mon_width(p->c, &m->mon, room, &h);

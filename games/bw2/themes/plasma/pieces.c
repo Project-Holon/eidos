@@ -345,6 +345,21 @@ void pl_star(EidosUiCtx *c, float x, float y, float r, u32 rgb)
     }
 }
 
+void pl_ring(EidosUiCtx *c, float x, float y, float r, float w, u32 rgb)
+{
+    int i;
+
+    for (i = 0; i < 32; i++) {
+        const float a = (float)i * 0.19635f, b = (float)(i + 1) * 0.19635f + 0.004f;
+        const FxPoint p[4] = { { x + cosf(a) * r, y + sinf(a) * r },
+                               { x + cosf(b) * r, y + sinf(b) * r },
+                               { x + cosf(b) * (r - w), y + sinf(b) * (r - w) },
+                               { x + cosf(a) * (r - w), y + sinf(a) * (r - w) } };
+
+        pl_fill(c, p, 4, rgb, 255);
+    }
+}
+
 /* The Ball of a caught Pokemon, 15 x 15. */
 void pl_ball(EidosUiCtx *c, float x, float y, int thirds)
 {

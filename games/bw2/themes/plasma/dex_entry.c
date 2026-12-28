@@ -274,7 +274,9 @@ static void draw_map(const DxPage *p, const Area *a)
         fx_clip_left(p->c, p->x + up, 0.0f, 0.36f, p->line.mid);
     }
     if (m->map != NULL) {
-        fx_image(p->c, a->x, PL_TOP, m->map, a->thirds, 255, 0, 0);
+        const UiImage *const wide = pl_wide_map(m->map, 1);
+
+        fx_image(p->c, a->x - (wide != m->map ? (float)PL_MAP_WEST * k : 0.0f), PL_TOP, wide, a->thirds, 255, 0, 0);
     }
     for (i = 0; i < m->n_place; i++) {
         draw_mark(p, a->x + ((float)m->place[i].x + 0.5f) * k, PL_TOP + ((float)m->place[i].y + 0.5f) * k);

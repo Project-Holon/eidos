@@ -99,6 +99,12 @@ void pl_entry_icon(EidosUiCtx *c, int kind, const UiImage *own, float x, float y
 void pl_star(EidosUiCtx *c, float x, float y, float r, u32 rgb);
 /* The Ball of a caught Pokemon, its middle at (x, y). */
 void pl_ball(EidosUiCtx *c, float x, float y, int thirds);
+/* A ring, r its outer end and w its width. */
+void pl_ring(EidosUiCtx *c, float x, float y, float r, float w, u32 rgb);
+/* The Town Map with PL_MAP_WEST more columns at the left and some at the right (map.c); `again`: its dots may have
+ * changed.  A picture of another size comes back as it is. */
+#define PL_MAP_WEST 64
+const UiImage *pl_wide_map(const UiImage *map, int again);
 /* A small triangle that points down (way 1) or up (-1), its middle at (x, y). */
 void pl_arrow(EidosUiCtx *c, float x, float y, float way, float r, u32 rgb);
 
@@ -350,6 +356,8 @@ void pl_pc(EidosUiCtx *c, int leans, UiPcPage *m);
 void pl_card(EidosUiCtx *c, int leans, UiCardPage *m);
 /* The name entry (name.c). */
 void pl_name(EidosUiCtx *c, int leans, UiNamePage *m);
+/* The Town Map and Fly (map.c). */
+void pl_townmap(EidosUiCtx *c, int leans, UiTownMapPage *m);
 /* The Habitat List (habitat.c). */
 void pl_habitat(EidosUiCtx *c, int leans, UiHabitatPage *m);
 /* The Pokedex (dex.c); `shape`: the nickname question's answers. */

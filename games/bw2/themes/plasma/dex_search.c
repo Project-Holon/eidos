@@ -63,6 +63,19 @@ static void draw_row(const DxPage *p, int i, int at, float y, float h)
     pl_text(p->c, x, mid, label, on ? pl_mix(s->on_ink, 0x808890u, 0.4f) : s->dim, pl_row_shadow(s, on), 4);
     if (m->field[i].shape != NULL) {
         draw_shape(p, m->field[i].shape, right - (float)m->field[i].shape->w * fx_dot(p->c, 3) / 2.0f, mid, 3);
+    } else if (p->m->step != UI_DEX_CHOICES && m->field[i].type[0] != UI_NO_VALUE) {
+        const int two = m->field[i].type[1] != UI_NO_VALUE && m->field[i].type[1] != m->field[i].type[0];
+
+        pl_type(p->c, right - (two ? 69.0f : 33.0f), mid - 6.0f, m->field[i].type[0]);
+        if (two) {
+            pl_type(p->c, right - 33.0f, mid - 6.0f, m->field[i].type[1]);
+        }
+    } else if (p->m->step != UI_DEX_CHOICES && m->field[i].colour >= 0 && m->field[i].colour < COLOURS) {
+        const float left = right - 15.0f;
+
+        pl_box(p->c, left, mid - 7.5f, right, mid + 7.5f, PL_INK, 255);
+        pl_box(p->c, left + 1.05f, mid - 6.45f, right - 1.05f, mid + 6.45f, k_colour[m->field[i].colour], 255);
+        pl_text_right(p->c, left - 6.0f, mid, value, pl_row_ink(s, on), pl_row_shadow(s, on), pl_text_fit(p->c, value, room - 21.0f, 4));
     } else {
         pl_text_right(p->c, right, mid, value, pl_row_ink(s, on), pl_row_shadow(s, on), pl_text_fit(p->c, value, room, 4));
     }
@@ -92,6 +105,7 @@ static u32 rows_key(const DxPage *p, int at)
     int i;
 
     for (i = 0; i < UI_DEX_FIELDS; i++) {
+        key = fx_key(fx_key(key, m->field[i].type, sizeof m->field[i].type), &m->field[i].colour, sizeof m->field[i].colour);
         key = fx_key_text(fx_key(key, &m->field[i].shape, sizeof m->field[i].shape), value_of(m, i, at, t, sizeof t));
     }
     return fx_key_text(key, m->step == UI_DEX_CHOICES ? m->done.label : "");

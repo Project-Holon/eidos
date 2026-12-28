@@ -58,6 +58,11 @@ static void name_entry(EidosUiCtx *c, UiNamePage *m)
     pl_name(c, 1, m);
 }
 
+static void townmap(EidosUiCtx *c, UiTownMapPage *m)
+{
+    pl_townmap(c, 1, m);
+}
+
 static void settings(EidosUiCtx *c, UiSettingsPage *m)
 {
     pl_settings(c, 1, m);
@@ -91,5 +96,6 @@ const UiThemePages ui_pages_helix = {
     .habitat = habitat,
     .dex = dex,
     .name = name_entry,
+    .townmap = townmap,
     .shop = he_shop,
 };
