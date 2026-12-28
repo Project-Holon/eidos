@@ -300,6 +300,7 @@ void ac_begin(EidosUiCtx *c, UiBeginPage *m);
 void ac_first(EidosUiCtx *c, UiFirstPage *m);
 void ac_dress(EidosUiCtx *c, UiGear2Page *m);
 void ac_help(EidosUiCtx *c, UiHelpPage *m);
+void ac_manual(EidosUiCtx *c, UiManualPage *m);
 void ac_taglog(EidosUiCtx *c, UiTagLogPage *m);
 void ac_wireless(EidosUiCtx *c, UiWirelessPage *m);
 void ac_online(EidosUiCtx *c, UiOnlinePage *m);
