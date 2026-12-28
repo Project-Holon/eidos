@@ -182,6 +182,9 @@ int ui_strbuf_page(const void *strbuf, const void *printer, char *out, int cap, 
         if (text[i] == CH_TAG && i + 2 < n) {
             k = i + 3 + (int)text[i + 2];
             if (text[i + 1] == TAG_SCROLL || text[i + 1] == TAG_CLEAR) {
+                if (k < n && text[k] == CH_LINE) {
+                    k++;        /* (the printer leaves out a line break after a wait) */
+                }
                 if (end > next && at <= text + k) {
                     break;      /* it waits here, the cursor behind the tag */
                 }
