@@ -314,6 +314,7 @@ static void shop(EidosUiCtx *c, UiShopPage *m)
 
 const UiThemePages plasma_pages = {
     .hints = bw_hints,
+    .card = plasma_card,
     .shop = shop,
     .townmap = townmap,
 };

@@ -685,3 +685,12 @@ engine/ui/menus/townmap_page.c	TT_INDEX	ov072/townmap.c	TownMapTown	index
 engine/ui/menus/townmap_page.c	TT_VISITED	ov072/townmap.c	TownMapTown	visited
 engine/ui/menus/townmap_page.c	TT_SELECT	ov072/townmap.c	TownMapTown	selectable
 engine/ui/menus/townmap_page.c	TT_LOCKED	ov072/townmap.c	TownMapTown	locked
+engine/ui/menus/card_page.c	TC_VERSION	ov111/viewer_main.c	ViewerInfo	kind
+engine/ui/menus/card_page.c	TC_STAGE	ov111/viewer_main.c	ViewerInfo	bgSlot
+engine/ui/menus/card_page.c	TC_BADGES	ov111/viewer_main.c	ViewerInfo	rowMask
+engine/ui/menus/card_page.c	TC_NAME	ov111/viewer_main.c	ViewerInfo	name
+engine/ui/menus/card_page.c	TC_DEX	ov111/viewer_main.c	ViewerInfo	topPadValue
+engine/ui/menus/card_page.c	TC_ID	ov111/viewer_main.c	ViewerInfo	row0Value
+engine/ui/menus/card_page.c	TC_NATURE	ov111/viewer_main.c	ViewerInfo	listIndex
+engine/ui/menus/card_page.c	TC_WORDS	ov111/viewer_main.c	ViewerInfo	decoData
+engine/ui/menus/card_page.c	VIEWER_HEAP	ov111/viewer_main.c	ViewerWork	heap

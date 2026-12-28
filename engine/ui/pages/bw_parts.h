@@ -12,6 +12,8 @@
 
 extern const UiThemePages harmonia_pages, plasma_pages;
 /* pages in files of their own */
+void harmonia_card(EidosUiCtx *c, UiCardPage *m);
+void plasma_card(EidosUiCtx *c, UiCardPage *m);
 
 /* theme_harmonia.c's and theme_plasma.c's surfaces */
 void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a);
