@@ -4,6 +4,7 @@
  * the band at the foot.  The world stays in sight beside them.
  */
 #include <stdio.h>
+#include <string.h>
 
 #include "bw_parts.h"
 #include "../textbox.h"
@@ -83,6 +84,80 @@ static int lines_middle(EidosUiCtx *c, int x, int y, int w, int step, int max, i
     return max - (l.left > 0 ? l.left : 0);
 }
 
+enum { EVEN_WORDS = 48, EVEN_LINES = 5 };
+
+static int upper(const char *s)
+{
+    return *s >= 'A' && *s <= 'Z';
+}
+
+/* The sentence on lines about as long as each other, at least `least` of them and none wider than w.  A line does
+ * not end between two capitals ("Pokemon Dream World") where that can be helped.  A sentence that cannot be cut so
+ * keeps its own line ends. */
+static void even_lines(const char *s, int w, int least, char *out, size_t cap)
+{
+    char flat[300], piece[300];
+    int at[EVEN_WORDS + 1], from[EVEN_LINES + 1][EVEN_WORDS + 1], n = 0, i, j, k, len;
+    s32 best[EVEN_LINES + 1][EVEN_WORDS + 1];
+
+    snprintf(out, cap, "%s", s);
+    len = snprintf(flat, sizeof flat, "%s", s);
+    if (len >= (int)sizeof flat) {
+        return;
+    }
+    for (i = 0; i < len; i++) {
+        if (flat[i] == '\n') {
+            flat[i] = ' ';
+        }
+        if (flat[i] != ' ' && (i == 0 || flat[i - 1] == ' ')) {
+            if (n == EVEN_WORDS) {
+                return;
+            }
+            at[n++] = i;
+        }
+    }
+    at[n] = len + 1;
+    for (k = 0; k <= EVEN_LINES; k++) {
+        for (j = 0; j <= n; j++) {
+            best[k][j] = k == 0 && j == 0 ? 0 : -1;
+            from[k][j] = 0;
+        }
+    }
+    for (k = 1; k <= EVEN_LINES; k++) {
+        for (j = 1; j <= n; j++) {
+            for (i = 0; i < j; i++) {
+                int wide;
+                s32 cost;
+
+                if (best[k - 1][i] < 0) {
+                    continue;
+                }
+                snprintf(piece, sizeof piece, "%.*s", at[j] - 1 - at[i], flat + at[i]);
+                wide = ui_text_w(piece, UI_FONT_LARGE);
+                if (wide > w) {
+                    continue;
+                }
+                cost = best[k - 1][i] + (s32)(wide * wide);
+                if (i > 0 && upper(flat + at[i]) && upper(flat + at[i - 1]) && flat[at[i] - 2] != ',' && flat[at[i] - 2] != '.') {
+                    cost += 200000;
+                }
+                if (best[k][j] < 0 || cost < best[k][j]) {
+                    best[k][j] = cost;
+                    from[k][j] = i;
+                }
+            }
+        }
+    }
+    for (k = ui_min(least, n); k <= EVEN_LINES && (k == 0 || best[k][n] < 0); k++) { }
+    if (k > EVEN_LINES || cap <= (size_t)len) {
+        return;
+    }
+    memcpy(out, flat, (size_t)len + 1);
+    for (j = from[k][n]; j > 0; j = from[--k][j]) {
+        out[at[j] - 1] = '\n';
+    }
+}
+
 static int lit(const UiGearButton *b)
 {
     return b->lit && !b->off;
@@ -156,11 +231,22 @@ void harmonia_gear_online(EidosUiCtx *c, UiOnlinePage *m)
     bw_text_in(c, cx - 70, cy + 2, 140, m->button.label, rest ? 0x788090u : 0xFFFFFFu, SHADE, 1);
     m->button.spot = bw_spot(cx - 84, cy - 69, 168, 138);
     if (!rest) {
-        const int n = ui_wrap(m->button.words, 240, UI_FONT_LARGE, NULL, NULL), tall = ui_max(n, 3) * 19 + 17;
+        /* (the English sentence is cut as in the drawing) */
+        static const char k_flat[] = "You can let your Pok\xC3\xA9mon play\nin the Pok\xC3\xA9mon Dream World on the Internet.",
+                          k_cut[] = "You can let your Pok\xC3\xA9mon play in\nthe Pok\xC3\xA9mon Dream World\non the Internet.";
+        char t[300];
+        int tall;
+
+        if (strcmp(m->button.words, k_flat) == 0) {
+            snprintf(t, sizeof t, "%s", k_cut);
+        } else {
+            even_lines(m->button.words, 214, 3, t, sizeof t);
+        }
+        tall = ui_max(ui_wrap(t, 240, UI_FONT_LARGE, NULL, NULL), 3) * 19 + 17;
 
         bw_box(c, x + 22, 216 + down, 248, tall, 0x0C2C1Cu, 255);
         bw_box(c, x + 23, 217 + down, 246, tall - 2, 0x08140Cu, 255);
-        (void)lines_middle(c, x + 26, 224 + down, 240, 19, 5, UI_FONT_LARGE, m->button.words, 0x60E0A0u, GREEN_S);
+        (void)lines_middle(c, x + 26, 224 + down, 240, 19, 5, UI_FONT_LARGE, t, 0x60E0A0u, GREEN_S);
     } else {
         ui_letters(NULL, m->said, 0, 0, 0, 0, &w, &h);
         i = h > 17 || m->ask.n == 0 ? 54 : 34;
@@ -251,13 +337,11 @@ void plasma_gear_online(EidosUiCtx *c, UiOnlinePage *m)
     m->button.spot = bw_spot(left + 33, y + 28, 200, 38);
     m->button.spot.lean_l = m->button.spot.lean_r = 0.5f;
     if (!rest) {
-        char one[300];
+        const int wide = ui_min(right - left - 272, 250);
+        char t[300];
 
-        for (i = 0; m->button.words[i] != '\0' && i < (int)sizeof one - 1; i++) {
-            one[i] = m->button.words[i] == '\n' ? ' ' : m->button.words[i];
-        }
-        one[i] = '\0';
-        bw_words(c, left + 262, y + 22, ui_min(right - left - 272, 250), 18, 9, 3, one, 0xE8E8F0u, SHADE);
+        even_lines(m->button.words, wide, 2, t, sizeof t);
+        bw_words(c, left + 262, y + 22, wide, 18, 9, 3, t, 0xE8E8F0u, SHADE);
     } else {
         ui_letters(NULL, m->said, 0, 0, 0, 0, NULL, &h);
         ui_letters(c, m->said, left + 262, y + (m->ask.n > 0 ? (h > 17 ? 2 : 7) : 22), R(0xFFFFFFu), R(0x101014u), NULL, NULL);
