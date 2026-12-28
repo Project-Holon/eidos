@@ -60,6 +60,33 @@ void cgear_page_want(void)
 {
 }
 
+/* The older themes' pages draw the board with these: there is none here (UiCgearMenu.board is NULL). */
+void ui_not_bound(const char *what);
+
+void ui_cgear_cell(EidosUiCtx *c, const UiImage *cells, int kind, int step, int x, int y, int k, int a)
+{
+    (void)c; (void)cells; (void)kind; (void)step; (void)x; (void)y; (void)k; (void)a;
+    ui_not_bound("the C-Gear's board");
+}
+
+void ui_cgear_cell_half(EidosUiCtx *c, const UiImage *cells, int kind, int step, int x, int y, u32 tint, int a)
+{
+    (void)c; (void)cells; (void)kind; (void)step; (void)x; (void)y; (void)tint; (void)a;
+    ui_not_bound("the C-Gear's board");
+}
+
+void ui_cgear_board_half(EidosUiCtx *c, const UiCgearBoard *b, int x, int y, u32 dark)
+{
+    (void)c; (void)b; (void)x; (void)y; (void)dark;
+    ui_not_bound("the C-Gear's board");
+}
+
+void ui_cgear_board_large(EidosUiCtx *c, UiCgearCustom *m, int x, int y, u32 rim, int right)
+{
+    (void)c; (void)m; (void)x; (void)y; (void)rim; (void)right;
+    ui_not_bound("the C-Gear's board");
+}
+
 /* The C-Gear switched on for the first time: the sheet unfolds, shows the
  * game's own start-up (C_GEAR_FlashPanels, C_GEAR_OpenPanels) and folds with
  * its end (field_run) or when a text comes up. */

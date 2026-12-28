@@ -25,3 +25,10 @@ engine/ui/menus/trainer_picture.c	cols *	=	bytes of a NITRO file, not of the gam
 engine/ui/menus/trainer_picture.c	u8 *cf = ui_arc_member(UI_ARC_CARD, PIC_CHARS, &cs);	=	the picture's members, given in lines.tsv
 engine/ui/menus/trainer_picture.c	u8 *sf = ui_arc_member(UI_ARC_CARD, PIC_SCREEN + (sex == 1), &ss);	=	the picture's members, given in lines.tsv
 engine/ui/menus/trainer_picture.c	u8 *pf = ui_arc_member(UI_ARC_CARD, PIC_PALETTE, &ps);	=	the picture's members, given in lines.tsv
+engine/ui/menus/relearn.c	w *	=	PokeSummaryWork, the same struct
+engine/ui/menus/relearn.c	mon *	=	PokeSummaryMon, the same struct
+engine/ui/menus/relearn.c	rdp(rdp(w, 0x000), 0x10	=	PokeSummaryMon.moveList
+engine/ui/menus/relearn_page.c	w *	=	PokeSummaryWork, the same struct
+engine/ui/menus/relearn_page.c	arg *	=	PokeSummaryMon, the same struct
+engine/ui/menus/relearn_page.c	menu *	=	TaskMenuWork, the same struct
+engine/ui/menus/relearn_page.c	items *	=	TaskMenuItem, the same struct

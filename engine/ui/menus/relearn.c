@@ -3,6 +3,8 @@
  */
 
 #include "menus.h"
+#include "../theme_pages.h"
+#include "relearn.h"
 
 /* ------------------------------------------------------------------ */
 /* The move relearner and the move tutors                              */
@@ -30,7 +32,43 @@
 
 extern u32 WAZA_TOOL_GetParam(u32 move, u32 param) MN_WEAK;
 
-static int g_rl_target = -1, g_rl_wait, g_rl_last, g_rl_steps;
+static int g_rl_target = -1, g_rl_wait, g_rl_last, g_rl_steps, g_rl_take;
+
+void relearn_go(int row, int take)
+{
+    g_rl_target = row;
+    g_rl_take = take;
+    g_rl_wait = 0;
+    g_rl_last = -1;
+    g_rl_steps = 0;
+}
+
+/* The keys walk the game's cursor to a row off its screen; the walk
+ * stops at the row, when the cursor no longer moves, after as many
+ * steps as the list has rows, or when the player presses a key, so it
+ * can never hold the screen (#24: it pressed DOWN for ever). */
+static void relearn_walk(const EidosUiFrame *in, int sel, int count)
+{
+    if (g_rl_target >= 0 && in != NULL && in->buttons != 0) {
+        g_rl_target = -1;
+    }
+    if (g_rl_target < 0) {
+        return;
+    }
+    if (g_rl_wait > 0) {
+        g_rl_wait--;
+    } else if (sel == g_rl_target || g_rl_target >= count || sel == g_rl_last || g_rl_steps > count) {
+        if (sel == g_rl_target && g_rl_take) {
+            eidos_ui_press(BW_KEY_A, 2);
+        }
+        g_rl_target = -1;
+    } else {
+        eidos_ui_press(sel < g_rl_target ? BW_KEY_DOWN : BW_KEY_UP, 2);
+        g_rl_last = sel;
+        g_rl_steps++;
+        g_rl_wait = 6;
+    }
+}
 
 static int relearn_match(void)
 {
@@ -63,6 +101,11 @@ static void relearn_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     }
     scroll = (int)rd16(mon, 0x16);
     sel = scroll + (int)rd16(mon, 0x14);     /* the move in the whole list */
+    if (UI_THEME_PAGE(moves)) {
+        relearn_page(c, in, (u8 *)(uintptr_t)w, moves, count, sel);
+        relearn_walk(in, sel, count);
+        return;
+    }
     my = (ch - ui_bar_h(c) - mh - 48) / 2;
     if (my < 4) my = 4;
     menu_in_window(c, "relearn-list", mx, my, mw, mh, NULL);
@@ -91,10 +134,7 @@ static void relearn_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             if (row >= scroll && row < scroll + 4) {
                 eidos_ui_tap(128, 80 + 24 * (row - scroll), 3);
             } else {
-                g_rl_target = row;
-                g_rl_wait = 0;
-                g_rl_last = -1;
-                g_rl_steps = 0;
+                relearn_go(row, 0);
             }
         }
     }
@@ -156,26 +196,7 @@ static void relearn_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             ui_taskmenu(c, rdp(w, 0x1E0), mx + mw, my + mh, UI_CHOICE_SYSTEM);
         }
     }
-    /* the keys walk the game's cursor to a row off its screen; the walk
-     * stops at the row, when the cursor no longer moves, after as many
-     * steps as the list has rows, or when the player presses a key, so it
-     * can never hold the screen (#24: it pressed DOWN for ever) */
-    if (g_rl_target >= 0 && in != NULL && in->buttons != 0) {
-        g_rl_target = -1;
-    }
-    if (g_rl_target >= 0) {
-        if (g_rl_wait > 0) {
-            g_rl_wait--;
-        } else if (sel == g_rl_target || g_rl_target >= count || sel == g_rl_last
-                   || g_rl_steps > count) {
-            g_rl_target = -1;
-        } else {
-            eidos_ui_press(sel < g_rl_target ? BW_KEY_DOWN : BW_KEY_UP, 2);
-            g_rl_last = sel;
-            g_rl_steps++;
-            g_rl_wait = 6;
-        }
-    }
+    relearn_walk(in, sel, count);
     ui_hints(c, ch - ui_bar_h(c), cw, hints, 2, keys);
     if (eidos_ui_right_click()) {
         eidos_ui_press(BW_KEY_B, 2);
