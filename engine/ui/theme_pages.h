@@ -570,7 +570,6 @@ struct UiThemePages {
     void (*first)(EidosUiCtx *c, UiFirstPage *m);       /* the first Pokemon */
     void (*wireless)(EidosUiCtx *c, UiWirelessPage *m);
     void (*online)(EidosUiCtx *c, UiOnlinePage *m);
-    void (*gear_help)(EidosUiCtx *c, UiGearHelpPage *m);
     void (*tag_log)(EidosUiCtx *c, UiTagLogPage *m);
     void (*diploma)(EidosUiCtx *c, UiDiplomaPage *m);
     void (*mail)(EidosUiCtx *c, UiMailPage *m);

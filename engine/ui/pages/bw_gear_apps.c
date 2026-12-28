@@ -175,7 +175,7 @@ void harmonia_gear_online(EidosUiCtx *c, UiOnlinePage *m)
     ui_theme_pages()->hints(c, &m->in, &m->hints, 0);
 }
 
-void harmonia_gear_help(EidosUiCtx *c, UiGearHelpPage *m)
+void harmonia_gear_help(EidosUiCtx *c, UiHelpPage *m)
 {
     const int x = gear_panel(c, &m->in, &m->top, &m->panel), foot = bw_foot(c, &m->in), left = x + 24;
     const int step = m->n_line > 6 ? 18 : 21;
@@ -186,7 +186,7 @@ void harmonia_gear_help(EidosUiCtx *c, UiGearHelpPage *m)
     if (m->mark != NULL) {
         ui_image(c, x + 44 - m->mark->w / 2, 68 - m->mark->h / 2, m->mark, 1);
     }
-    snprintf(t, sizeof t, "%d/%d", m->page + 1, m->pages);
+    snprintf(t, sizeof t, "%d/%d", m->page + 1, m->n_page);
     i = ui_text_w(t, UI_FONT_LARGE);
     bw_text_in(c, x + 78, 60, 184 - i, m->title, 0xFFFFFFu, SHADE, 0);
     bw_text_right(c, x + 270, 60, t, 0x20C060u, GREEN_S);
@@ -195,8 +195,8 @@ void harmonia_gear_help(EidosUiCtx *c, UiGearHelpPage *m)
     for (i = 0; i < m->n_line; i++) {
         bw_text_in(c, left, 108 + step * i, 250, m->line[i], 0xE0F8E8u, 0x0C2014, 0);
     }
-    for (i = 0; i < m->pages; i++) {
-        bw_hexagon(c, x + 47 + 18 * i + 9 * (12 - m->pages), foot - 75, 7, 6, 2, i == m->page ? PALE : 0x20804Cu,
+    for (i = 0; i < m->n_page; i++) {
+        bw_hexagon(c, x + 47 + 18 * i + 9 * (12 - m->n_page), foot - 75, 7, 6, 2, i == m->page ? PALE : 0x20804Cu,
                    i == m->page ? 0x20C060u : 0x08140Cu, 255);
     }
     ui_theme_pages()->hints(c, &m->in, &m->hints, 0);
@@ -269,10 +269,10 @@ void plasma_gear_online(EidosUiCtx *c, UiOnlinePage *m)
     ui_theme_pages()->hints(c, &m->in, &m->hints, BLUE);
 }
 
-void plasma_gear_help(EidosUiCtx *c, UiGearHelpPage *m)
+void plasma_gear_help(EidosUiCtx *c, UiHelpPage *m)
 {
     const int foot = bw_foot(c, &m->in), y = foot - 111, left = m->in.safe_l, right = m->in.w - m->in.safe_r;
-    const int step = m->pages > 0 ? ui_min((right - left - 160) / m->pages, 40) : 40;
+    const int step = m->n_page > 0 ? ui_min((right - left - 160) / m->n_page, 40) : 40;
     char t[24];
     int i;
 
@@ -282,11 +282,11 @@ void plasma_gear_help(EidosUiCtx *c, UiGearHelpPage *m)
     if (m->mark != NULL) {
         ui_image(c, left + 80 - m->mark->w, y + 2 - m->mark->h, m->mark, 2);
     }
-    snprintf(t, sizeof t, "%d/%d", m->page + 1, m->pages);
+    snprintf(t, sizeof t, "%d/%d", m->page + 1, m->n_page);
     bw_text_in(c, left + 136, y + 8, right - left - 190, m->title, 0xFFFFFFu, SHADE, 0);
     bw_text_right(c, right - 12, y + 8, t, RX_ACCENT, SHADE);
-    bw_words(c, left + 136, y + 30, right - left - 150, 17, 0, 3, m->text, 0xE8E8F0u, SHADE);
-    for (i = 0; i < m->pages; i++) {
+    bw_words(c, left + 136, y + 30, right - left - 150, 17, 0, 3, m->words, 0xE8E8F0u, SHADE);
+    for (i = 0; i < m->n_page; i++) {
         const int on = i == m->page;
 
         plasma_lean(c, left + 136 + step * i, y + 93, step - 8, 8, on ? 0xFFFFFFu : 0x505058u, on ? 0xDCDEE8u : 0x404048u, 255);

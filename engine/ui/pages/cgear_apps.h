@@ -44,24 +44,6 @@ typedef struct UiOnlinePage {
     UiSpot panel;               /* out                                         */
 } UiOnlinePage;
 
-/* ---- the help ---- */
-
-#define UI_GEAR_HELP_LINES 8
-#define UI_GEAR_HELP_PAGES 16
-
-typedef struct UiGearHelpPage {
-    UiPageIn in;
-    UiPageTop top;              /* title: "HELP"                               */
-    int page, pages;            /* from 0                                      */
-    const char *title;          /* what this page is about                     */
-    int n_line;
-    const char *line[UI_GEAR_HELP_LINES];       /* as the game breaks them     */
-    const char *text;           /* the same in one piece                       */
-    const UiImage *mark;        /* the game's picture of the page, or NULL     */
-    UiPageHints hints;
-    UiSpot panel;               /* out                                         */
-} UiGearHelpPage;
-
 /* ---- the Tag Log ---- */
 
 #define UI_TAG_ROWS 12
