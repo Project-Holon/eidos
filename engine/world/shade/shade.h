@@ -25,6 +25,8 @@ typedef struct ShadeFiles {
     struct { u8 *p; u32 n; } f[SHADE_FILES];
 } ShadeFiles;
 
+#define SHADE_FORMS 650u        /* a/0/0/4: from this block on the other forms of a Pokemon */
+
 /* Which recipe: kind 0 a Pokemon of a/0/0/4 (num: its block of 20 members), 1 a trainer (num: its block of 8). */
 typedef struct ShadeWho {
     u8 kind, back, female;
@@ -70,7 +72,7 @@ int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const v
 enum { SHADE_FITS_NOT, SHADE_FITS_COLOURS, SHADE_FITS };
 int shade_fits(const ShadeWho *who, const ShadeFiles *files);
 u32 shade_colours_sum(const ShadeFiles *f);
-/* 1 when there is a recipe for it, whatever its files hold. */
+/* 1 when there is a recipe for it, whatever its files hold, or when only they can tell (a Pokemon's other form). */
 int shade_has_recipe(const ShadeWho *who);
 /* The recipes, one after the other; 0 past the last. */
 int shade_recipe_at(unsigned i, ShadeWho *who);

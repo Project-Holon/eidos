@@ -284,9 +284,10 @@ static void files_free(ShadeFiles *f)
     }
 }
 
-static int sums(void)
+/* `other`: the data of another game, for the second recipes of the sprites that it has drawn again. */
+static int sums(const char *data, const char *other)
 {
-    ShadeWho w;
+    ShadeWho w, was;
     unsigned i;
 
     printf("# kind num back female, the sum of the sprite's files, KB of work space, the sum of its palette (made by test_shade with SUMS=1)\n");
@@ -295,7 +296,10 @@ static int sums(void)
         u8 *rec = NULL;
         u32 used = 0, n;
         u64 sum;
+        const int second = i > 0 && w.kind == was.kind && w.num == was.num && w.back == was.back && w.female == was.female;
 
+        was = w;
+        bw_set_data_root(second && other != NULL ? other : data);
         if (read_files(&w, &f) != 0 || shade_make_in(&w, &f, -1, NULL, 80u << 20, &used, &rec, &n) != 0) {
             fprintf(stderr, "test_shade: %u %u %u: no sheet\n", w.kind, w.num, w.back);
             return 1;
@@ -334,8 +338,8 @@ static int game_poses(const ShadeWho *who, const ShadeFiles *f, u32 n, u64 sum)
 static int game_sheets(void)
 {
     static const struct { ShadeWho who; u64 pens; u32 glow_most, glow; } k[] = {
-        { { 0, 0, 0, 495 }, 0x6283051D36A5A183ull, 0, 0 },              /* Snivy, both sides */
-        { { 0, 1, 0, 495 }, 0xB038978D45BFC47Eull, 0, 0 },
+        { { 0, 0, 0, 495 }, 0x86E67C0D644EF4C3ull, 0, 0 },              /* Snivy, both sides */
+        { { 0, 1, 0, 495 }, 0x558A7596A300BB9Eull, 0, 0 },
         { { 0, 0, 0, 607 }, 0xAE8D044A61565065ull, 143, 0x027486FAu },  /* Litwick: a flame */
         { { 0, 1, 0, 607 }, 0x152F830CC8BEA8F5ull, 128, 0xD9BC6F16u },
         { { 1, 0, 0, 4 }, 0x4DBB88ED2E8C3065ull, 0, 0 },                /* a trainer */
@@ -401,8 +405,7 @@ static int game_sheets(void)
 int main(int argc, char **argv)
 {
     if (getenv("SUMS") != NULL && argc > 1) {
-        bw_set_data_root(argv[1]);
-        return sums();
+        return sums(argv[1], argc > 2 ? argv[2] : NULL);
     }
     directions();
     if (record() != 0) {

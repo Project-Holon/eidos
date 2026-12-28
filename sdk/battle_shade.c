@@ -414,7 +414,7 @@ static void work_main(void *arg)
     }
     sum = shade_files_sum(&files);
     if (shade_fits(&w->who, &files) == SHADE_FITS_NOT) {
-        w->rc = SHADE_CHANGED;
+        w->rc = w->who.num < SHADE_FORMS || w->who.kind != 0 ? SHADE_CHANGED : SHADE_NO_RECIPE;
         goto out;
     }
     if (w->ahead == 2) {
@@ -455,7 +455,7 @@ out:
                 w->ahead == 2 ? "poses made" : w->stored ? "read" : w->dir < 0 ? "made" : "made for one light", (double)(bw_clock_ns() - t0) / 1e6);
     } else if (w->rc != 0 && logs()) {
         fprintf(stderr, "shade: %c%u%s: %s: %s\n", w->who.kind != 0 ? 't' : 'p', w->who.num, w->who.back ? " back" : "", w->ahead == 2 ? "no poses" : "not made",
-                w->rc == SHADE_STOPPED ? "stopped" : w->rc == SHADE_NO_MEMORY ? "no memory" : "not the sprite of its recipe");
+                w->rc == SHADE_STOPPED ? "stopped" : w->rc == SHADE_NO_MEMORY ? "no memory" : w->rc == SHADE_NO_RECIPE ? "no recipe" : "not the sprite of its recipe");
     }
 }
 

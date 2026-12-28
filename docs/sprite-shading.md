@@ -46,6 +46,9 @@ resting picture:
 - For another light the edge between light and shade goes over that body as one
   curve. Behind it lie up to three steps of the sprite's own colours. The rim of
   the body stays lit longest with the light behind.
+- A picture that the animation puts in place of another one (a turned head) does not
+  show at rest. It is as round as the one it stands for, and its own drawing counts
+  like that of the resting picture.
 - Eyes, lids, joints and other narrow lines keep their shade in every light. The
   shine drawn on a body goes out in the shade. A colour that has no shade of its
   own is darkened by a fifth.
@@ -66,6 +69,7 @@ The numbers are the parts, in the order the builder counts them:
 | `bow 1`, `plain 1` | its edge is always a bow, or never |
 | `patch 2 at 7` | a small field on part 7, cut by that part's edge |
 | `strong 4` | a strong colour: it goes half way to its shade first |
+| `dull 0` | its light colour is that of another part: where it is drawn dark it comes only half way into the light |
 
 ## Another picture under the same number
 
@@ -78,6 +82,9 @@ for each recipe: over the sprite's files and over its palette (`shade_fits`).
   recipe's colours alone. Its places, its notes and its glow are left out.
 - Another palette too, or a trainer: the sprite keeps the game's own drawing, and
   the log says so once.
+
+The other forms of a Pokémon (block 650 of a/0/0/4 and up) have other numbers in
+Black 2 than in Black. There the sums alone say which recipe is theirs.
 
 A sprite can have a recipe for each game. The second one is a second line for the
 same number in `recipes.txt` and in `sums.txt`. A shiny one or a player in their
@@ -215,7 +222,9 @@ five of the game's own sheets against the approved result with it, and what a
 changed picture or palette gets. `test_shade_moves` looks for thin lines in the
 poses of five trainers, or of all with `ALL=1`. `test_shade_hw` checks that the 3D hardware's store of
 decoded textures draws a sheet again when only its light changed. After a change
-of a recipe, `SUMS=1 test_shade DATA_ROOT` prints `sums.txt` anew.
+of a recipe, `SUMS=1 test_shade DATA_ROOT OTHER_ROOT` prints `sums.txt` anew. The
+second folder is Black 2's data, for the second lines. After a new recipe it takes
+two rounds, the work space is right from the second one on.
 
 `EIDOS_SHADE` (off, or SELECT in a battle), `EIDOS_SHADE_LOG` and
 `EIDOS_SHADE_SLOW` are in

@@ -61,6 +61,7 @@ struct Soft {
     int (*nb)[8];
     int *con, ncon, *isl, nisl, (*cov)[2], ncov;
     u32 strong;              /* surfaces whose colour keeps its strength */
+    u32 dull;                /* ... and whose light colour is that of another part */
     int *k, *w1, *w2, *g, *lab, *stack;
     double *big;
     int grp[MOST];
@@ -348,7 +349,7 @@ typedef struct {
     double at[64];
 } Note;
 
-enum { BODY, ALONE, BALL, ROUND, SHEET, HOLD, MARK, NOMARK, BOX, BOWED, PATCH, STRONG, PLAIN, WORDS };
+enum { BODY, ALONE, BALL, ROUND, SHEET, HOLD, MARK, NOMARK, BOX, BOWED, PATCH, STRONG, PLAIN, DULL, WORDS };
 
 typedef struct {
     int n[WORDS];
@@ -357,7 +358,7 @@ typedef struct {
 
 static void read_notes(const char *t, Notes *o)
 {
-    static const char *const word[WORDS] = { "body", "alone", "balls", "round", "sheet", "hold", "mark", "nomark", "box", "bow", "patch", "strong", "plain" };
+    static const char *const word[WORDS] = { "body", "alone", "balls", "round", "sheet", "hold", "mark", "nomark", "box", "bow", "patch", "strong", "plain", "dull" };
     Note *now = NULL;
     int at = 0;
     memset(o->n, 0, sizeof o->n);
@@ -1236,12 +1237,56 @@ static void means(const Soft *S, const double *in, int nc, double *o16, double *
     }
 }
 
+/* A part that shows only in the movement (another picture of the head) takes the place of one that shows at rest: which one,
+ * or -1.  It is as round as that one. */
+static void stand_in(Soft *S, int *like)
+{
+    const Maps *M = S->M;
+    int *c = S->g, i, f, g, n = 0;
+    for (i = 0; i < S->ni; i++) {
+        if (S->see[S->I[i]] && M->role[S->I[i]] == 0) {
+            c[n++] = S->I[i];
+        }
+    }
+    for (f = 0; f < S->nf; f++) {
+        int of[MOST] = { 0 }, all = 0, shows = n == 0;
+        like[f] = -1;
+        for (i = 0; i < n && !shows; i++) {
+            shows = S->of[c[i]] == f;
+        }
+        for (i = 0; i < S->ni && !shows; i++) {
+            all += S->of[S->I[i]] == f && M->role[S->I[i]] == 0 && M->mat[S->I[i]] >= 0;
+        }
+        if (all < 20) {
+            continue;
+        }
+        for (i = 0; i < S->ni; i++) {
+            if (S->of[S->I[i]] == f && M->role[S->I[i]] == 0 && M->mat[S->I[i]] >= 0) {
+                of[S->of[nearest(S, S->I[i], c, n)]]++;
+            }
+        }
+        for (g = 0, i = 1; i < S->nf; i++) {
+            g = of[i] > of[g] ? i : g;
+        }
+        like[f] = g;
+        for (i = 0; i < n && S->of[c[i]] != g; i++) {
+        }
+        for (all = 0; all < S->ni; all++) {
+            if (S->of[S->I[all]] == f) {
+                S->rd[all] = S->rd[S->at[c[i]]];
+                S->see[S->I[all]] = 1; /* its own drawing is as good as what shows at rest */
+            }
+        }
+    }
+}
+
 static void own_light(Soft *S)
 {
     const Maps *M = S->M;
     double *in = (double *)get(S, sizeof(double) * 7 * (size_t)(S->ni + 1)), *w = in + 2 * S->ni, *v = w + 2 * S->ni, *q = v + 2 * S->ni,
            *val = S->d1;
-    int *c = S->g, i, j, f;
+    int *c = S->g, i, j, f, like[MOST];
+    stand_in(S, like);
     for (i = 0; i < S->ni; i++) {
         const int t = S->I[i];
         const double s = S->see[t] && M->role[t] == 0;
@@ -1255,12 +1300,15 @@ static void own_light(Soft *S)
         S->e[i] = w[2 * i + 1] > 0 ? q[i] - R_ * (dot(S->N[i], S->a1) - T_) : 0;
     }
     for (f = 0; f < S->nf; f++) { /* what is covered at rest goes on from what shows of its part */
-        int n = 0;
-        for (i = 0; i < S->ni; i++) {
-            if (S->of[S->I[i]] == f && w[2 * i + 1] > 0) {
-                c[n++] = S->I[i];
+        int n = 0, from = f;
+        do {
+            for (i = 0; i < S->ni; i++) {
+                if (S->of[S->I[i]] == from && w[2 * i + 1] > 0) {
+                    c[n++] = S->I[i];
+                }
             }
-        }
+            from = from == f ? like[f] : -1;
+        } while (n == 0 && from >= 0);
         for (i = 0; i < S->ni && n; i++) {
             if (S->of[S->I[i]] == f && !(w[2 * i + 1] > 0)) {
                 S->e[i] = S->e[S->at[nearest(S, S->I[i], c, n)]];
@@ -1565,6 +1613,7 @@ Soft *shade_soft_new(Maps *M, const char *notes)
     memcpy(S->N0, S->N, sizeof(Vec) * (size_t)S->ni);
     for (i = 0; i < MAXR; i++) {
         S->strong |= (u32)in_notes(&o->N, STRONG, i) << i;
+        S->dull |= (u32)in_notes(&o->N, DULL, i) << i;
     }
     S->turnx = M->r->A[0] < 0 ? -1 : 1;
     boxes(S, &o->N);
@@ -1893,6 +1942,9 @@ void shade_soft_light(Soft *S, const double *L, u16 *pen)
                 how = k == 1 ? SHADE_HALF : SHADE_DARK;
             }
             pen[i] = k > 0 ? PEN(lit, dark, how, SHADE_IN_SHADE) : PEN(lit, lit, 0, 0);
+            if (k == 0 && v == r->s && S->dull >> M->mat[i] & 1) { /* where the game drew the dark one: half way into the light */
+                pen[i] = PEN(lit, dark, SHADE_HALF, 0);
+            }
         }
     }
     for (i = 0; i < S->nt_; i++) {

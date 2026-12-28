@@ -19,6 +19,7 @@
 #include "shade_recipes.inc"
 
 #define PI 3.14159265358979323846
+#define UNKNOWN_SPACE (24u << 20)   /* for a sheet that may get a recipe: about the middle */
 
 static const u8 k_glow_level[2] = { 23, 48 };       /* the two strengths of a glow beside the flame */
 
@@ -86,17 +87,21 @@ static const ShadeRecipe *find_for(const ShadeWho *w, const ShadeFiles *f, int *
 {
     const u64 sum = shade_files_sum(f);
     const u32 colours = shade_colours_sum(f);
-    const ShadeRecipe *r = find(w), *like = NULL;
+    const ShadeRecipe *r, *like = NULL;
 
     *plain = 0;
-    for (; r != NULL && r < k_shade_recipes + SHADE_RECIPE_COUNT; r++) {
-        if (r->kind != w->kind || r->num != w->num || r->back != w->back || r->female != w->female) {
+    for (r = k_shade_recipes; r < k_shade_recipes + SHADE_RECIPE_COUNT; r++) {
+        const int own = r->num == w->num && r->female == w->female;
+
+        /* (the forms stand under other numbers in Black 2: there the files alone say which one it is) */
+        if (r->kind != w->kind || r->back != w->back || (!own && (w->kind != 0 || w->num < SHADE_FORMS))) {
             continue;
         }
         if (r->sum == sum) {
+            *plain = 0;
             return r;
         }
-        if (like == NULL && r->still && r->colours == colours) {
+        if (r->still && r->colours == colours && (like == NULL || own)) {
             like = r;
         }
     }
@@ -113,7 +118,7 @@ int shade_fits(const ShadeWho *who, const ShadeFiles *files)
 
 int shade_has_recipe(const ShadeWho *who)
 {
-    return find(who) != NULL;
+    return find(who) != NULL || (who->kind == 0 && who->num >= SHADE_FORMS);
 }
 
 int shade_recipe_at(unsigned i, ShadeWho *who)
@@ -132,14 +137,14 @@ int shade_is_still(const ShadeWho *who)
 {
     const ShadeRecipe *r = find(who);
 
-    return r != NULL && r->still;
+    return r != NULL ? r->still : who->kind == 0;
 }
 
 u32 shade_recipe_space(const ShadeWho *who)
 {
     const ShadeRecipe *r = find(who);
 
-    return r != NULL ? r->space * 65536u : 0u;
+    return r != NULL ? r->space * 65536u : UNKNOWN_SPACE;
 }
 
 /* The 64 directions: four heights, sixteen turns.  In the battle's space (x right, y up, z towards the camera's side). */
@@ -365,13 +370,11 @@ out:
 
 int shade_make(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, u8 **rec, u32 *n)
 {
-    const ShadeRecipe *r = find(who);
+    int plain;
+    const ShadeRecipe *r = find_for(who, files, &plain);
 
     if (r == NULL) {
-        return SHADE_NO_RECIPE;
-    }
-    if (shade_fits(who, files) == SHADE_FITS_NOT) {
-        return SHADE_CHANGED;
+        return find(who) == NULL ? SHADE_NO_RECIPE : SHADE_CHANGED;
     }
     return shade_make_in(who, files, dir, stop, r->space * 65536u, NULL, rec, n);
 }

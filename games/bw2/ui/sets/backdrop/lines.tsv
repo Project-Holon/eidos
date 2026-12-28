@@ -22,6 +22,3 @@ sdk/battle_view.c	snprintf(path, sizeof path, "%.*s/remade", (int)(slash - set),
 engine/world/bmap_spots.c	        if (vx * vx + vz * vz > 1.0f) {	        if (vx * vx + vz * vz > 1.0f && vx * vx + vz * vz < 160.0f * 160.0f && (fabsf(vx) < 12.0f || fabsf(vz) < 12.0f)) {	a story fight starts away from its row, whose place is not read off the scene here (games/bw2/world/battle_spots.py): then the way the player looks
 sdk/battle_shade.c	#define ARC_FRONT     72u	#define ARC_FRONT     71u	POKEGRA_GetTrainerArcID: the trainers lie one archive lower
 sdk/battle_shade.c	#define ARC_BACK      73u	#define ARC_BACK      72u	the same
-sdk/battle_shade.c	#include "shade.h"	#include "shade_groups.h"	the recipes' numbers of this game's forms
-sdk/battle_shade.c	        w->num = (u16)(a->texture / 20u);	        w->num = bw2_shade_num(a->texture / 20u);	the same
-sdk/battle_shade.c	    const u32 base = w->num * (w->kind != 0 ? 8u : 20u);	    const u32 base = w->kind != 0 ? w->num * 8u : bw2_shade_group(w->num) * 20u;	the same
