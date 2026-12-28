@@ -23,7 +23,19 @@
 /* ViewerWork (src/game/ov111/viewer_types.h) */
 #define VIEWER_HEAP 0x00u
 
+#define TC_SIGNED  0x74u        /* the signature: 192 x 64, a bit a dot, 24 x 8 tiles of 8 x 8 */
+
+/* The card's texts (a/0/0/2): from NATURE_TEXTS the natures, from
+ * LEADER_TEXTS and BADGE_TEXTS three lines a Gym, the first "Striaton City Gym
+ * Leader|Cilan" and "Trio Badge|Received: ...".  The Gym itself is named by
+ * the Town Map's texts. */
+#define BANK_CARD    0xBB
+#define BANK_MAP     185
 #define NATURE_TEXTS 0x1Fu
+#define LEADER_TEXTS 0x3Du
+#define BADGE_TEXTS  0x58u
+#define LEADER_WHITE 1u         /* White's eighth Leader comes after Black's */
+static const u8 k_gym_text[UI_CARD_BADGES] = { 0x07, 0x0C, 0x11, 0x18, 0x1F, 0x24, 0x29, 0x2E };
 
 /* ---- the game's pictures ---- */
 
@@ -121,7 +133,7 @@ static UiImage card_picture(u32 chars, u32 screen, u32 palette)
 }
 
 /* The Leaders' faces: a texture each, the face in the middle 48 x 48 of 64 x 64. */
-static void leaders_load(u32 member)
+void card_leaders(u32 member, UiImage faces[8])
 {
     u32 size = 0, bs = 0, i;
     u8 *data = ui_arc_member(UI_ARC_CARD, member, &size);
@@ -133,7 +145,7 @@ static void leaders_load(u32 member)
 
         memset(&tex, 0, sizeof tex);
         if (g3d_tex0_decode(&t, i, &tex) == 0 && tex.rgba != NULL && tex.width >= 56 && tex.height >= 56) {
-            g_leader[i] = picture_cut(tex.rgba, (int)tex.width, 8, 8, 48, 48);
+            faces[i] = picture_cut(tex.rgba, (int)tex.width, 8, 8, 48, 48);
         }
         g3d_texture_free(&tex);
     }
@@ -173,7 +185,7 @@ static void art_load(int white, int stage)
                 g_badge[i] = badge_cut(b);
             }
         }
-        leaders_load(k_art[white].faces);
+        card_leaders(k_art[white].faces, g_leader);
         g_art_stage = -1;
     }
     if (g_art_stage != stage) {
@@ -241,6 +253,118 @@ static const char *words_of(const CardInfo *ci)
     return "";
 }
 
+/* ---- the Badges' words, the signature ---- */
+
+static int g_picks, g_step;     /* the page goes through the Badges; the step the keys asked for */
+
+int card_page_picks(int step)
+{
+    if (step != 0 && g_picks) {
+        g_step = step;
+    }
+    return g_picks;
+}
+
+/* A line of a text of the game with several (0 the first), without what is behind it. */
+static void line_of(const char *text, int line, char *out, int cap)
+{
+    const char *end;
+
+    for (; line > 0 && (text = strchr(text, '\n')) != NULL; line--) {
+        text++;
+    }
+    if (text == NULL) {
+        text = "";
+    }
+    end = strchr(text, '\n');
+    snprintf(out, (size_t)cap, "%.*s", end != NULL ? (int)(end - text) : (int)strlen(text), text);
+}
+
+static void read_badge_words(UiCardPage *m, int white)
+{
+    static struct { char name[48], place[64], leader[48]; } w[UI_CARD_BADGES];
+    static char won[32];
+    int i;
+
+    for (i = 0; i < UI_CARD_BADGES; i++) {
+        const u32 row = (u32)i + (i == UI_CARD_BADGES - 1 && white ? LEADER_WHITE : 0u);
+
+        w[i].name[0] = w[i].place[0] = w[i].leader[0] = '\0';
+        if (m->badge[i].won) {
+            line_of(ui_game_text(2, BANK_CARD, BADGE_TEXTS + 3u * (u32)i), 0, w[i].name, (int)sizeof w[i].name);
+            line_of(ui_game_text(2, BANK_CARD, LEADER_TEXTS + 3u * row), 1, w[i].leader, (int)sizeof w[i].leader);
+            line_of(ui_game_text(2, BANK_MAP, k_gym_text[i]), 0, w[i].place, (int)sizeof w[i].place);
+        }
+        m->badge[i].name = w[i].name;
+        m->badge[i].place = w[i].place;
+        m->badge[i].leader_name = w[i].leader;
+    }
+    snprintf(won, sizeof won, ui_tr(m->n_won == 1 ? "%d Badge" : "%d Badges"), m->n_won);
+    m->n_won_words = won;
+}
+
+/* The next Badge the player has, from `at` on in steps of `step`; `at` itself when there is none. */
+static int next_badge(const UiCardPage *m, int at, int step)
+{
+    int i;
+
+    for (i = at + step; i >= 0 && i < UI_CARD_BADGES; i += step) {
+        if (m->badge[i].won) {
+            return i;
+        }
+    }
+    return at;
+}
+
+/* The Badge picked: the first one, then as the keys and the pointer say. */
+static void pick_badge(UiCardPage *m, const EidosUiFrame *in)
+{
+    static u32 since;
+    int i, now = m->badge_cur;
+
+    if (m->n_won == 0) {
+        m->badge_cur = UI_NO_VALUE;
+        g_step = 0;
+        return;
+    }
+    if (m->in.age == 0 || now < 0 || now >= UI_CARD_BADGES || !m->badge[now].won) {
+        now = next_badge(m, -1, 1);
+        since = in->frame;
+    }
+    if (g_step != 0) {
+        now = next_badge(m, now, g_step);
+        g_step = 0;
+    }
+    for (i = 0; m->picks_badge && m->face == UI_CARD_FRONT && i < UI_CARD_BADGES; i++) {
+        if (m->badge[i].won && (ui_spot_hit(&m->badge[i].spot) & EIDOS_UI_CLICK) != 0) {
+            now = i;
+        }
+    }
+    if (now != m->badge_cur && m->in.age != 0) {
+        since = in->frame;
+    }
+    m->badge_cur = now;
+    m->badge_age = in->frame - since;
+}
+
+static const UiImage *signature_of(const CardInfo *ci)
+{
+    static u8 px[192 * 64 * 4];
+    static const UiImage im = { 192, 64, px };
+    const u8 *bits = (const u8 *)ci->prof + TC_SIGNED;
+    int x, y, any = 0;
+
+    for (y = 0; y < 64; y++) {
+        for (x = 0; x < 192; x++) {
+            const int on = bits[((y / 8) * 24 + x / 8) * 8 + y % 8] >> (x % 8) & 1;
+
+            px[(y * 192 + x) * 4 + 3] = on ? 255 : 0;
+            any |= on;
+        }
+    }
+    return any ? &im : NULL;
+}
+
 /* ---- the page ---- */
 
 static void add_fact(UiCardPage *m, int kind, u32 label, const char *word, const char *value)
@@ -262,7 +386,7 @@ static void read_front(UiCardPage *m, const CardInfo *ci)
     m->n_fact = 0;
     (void)ui_utf8((const u16 *)((const u8 *)ci->prof + TC_NAME), 8, name, (int)sizeof name, 0);
     add_fact(m, UI_CARD_NAME, 0, "NAME", name);
-    snprintf(nature, sizeof nature, "%s", ui_game_text(2, 0xBB, NATURE_TEXTS + rd32(ci->prof, TC_NATURE) % 25u));
+    snprintf(nature, sizeof nature, "%s", ui_game_text(2, BANK_CARD, NATURE_TEXTS + rd32(ci->prof, TC_NATURE) % 25u));
     add_fact(m, UI_CARD_NATURE, 2, "NATURE", nature);
     snprintf(id, sizeof id, "%05u", rd16(ci->prof, TC_ID));
     add_fact(m, UI_CARD_ID, 5, "ID No.", id);
@@ -318,6 +442,10 @@ int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int bac
     m.badges_title = ui_tr("GYM BADGES");
     m.words = words_of(ci);
     read_front(&m, ci);
+    read_badge_words(&m, rd8(ci->prof, TC_VERSION) == VERSION_WHITE);
+    pick_badge(&m, in);
+    m.signature = signature_of(ci);
+    m.unsigned_words = ui_tr("No signature yet");
 
     m.records.total = card_back_rows(ci, rows);
     for (i = 0; i < m.records.total; i++) {
@@ -334,13 +462,18 @@ int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int bac
     m.hints.right = "";
     m.hints.hint[m.hints.n].key = "A";
     m.hints.hint[m.hints.n++].what = ui_tr("Flip");
+    if (m.picks_badge && m.face == UI_CARD_FRONT && m.n_won > 1) {
+        m.hints.hint[m.hints.n].key = "Left Right";
+        m.hints.hint[m.hints.n++].what = ui_tr("Badge");
+    }
     m.hints.hint[m.hints.n].key = "B";
     m.hints.hint[m.hints.n++].what = ui_tr("Back");
 
     ui_theme_pages()->card(c, &m);
+    g_picks = m.picks_badge;
 
     hint = ui_page_hints_tapped(&m.hints);
-    if (hint == 1 || eidos_ui_right_click()) {
+    if ((hint >= 0 && hint == m.hints.n - 1) || eidos_ui_right_click()) {
         return CARD_DO_LEAVE;
     }
     if (hint == 0 || (hint == -1 && (ui_spot_hit(&m.card) & EIDOS_UI_CLICK) != 0)) {

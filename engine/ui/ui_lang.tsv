@@ -303,6 +303,10 @@ Received	Reçu	Erhalten	Ricevuto	Recibido
 Switch	Échanger	Tauschen	Sposta	Cambiar
 Total	Total	Gesamt	Totale	Total
 Which move should be forgotten?	Quelle capacité oublier ?	Welche Attacke soll vergessen werden?	Quale mossa dimenticare?	¿Qué movimiento olvidar?
+%d Badge	%d Badge	%d Orden	%d medaglia	%d medalla
+%d Badges	%d Badges	%d Orden	%d medaglie	%d medallas
+Badge	Badge	Orden	Medaglia	Medalla
+No signature yet	Pas encore de signature	Noch keine Unterschrift	Ancora nessuna firma	Aún sin firma
 # The mod manager, the mod rows of Settings and the Multiplayer screens.
 MODS	MODS	MODS	MOD	MODS
 %d ON	ACTIFS: %d	AN: %d	ATTIVE: %d	ACTIVOS: %d
