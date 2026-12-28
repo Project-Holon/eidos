@@ -252,6 +252,10 @@ set(_bw2_window
     ${CMAKE_CURRENT_SOURCE_DIR}/install/ndsrom.c ${CMAKE_CURRENT_SOURCE_DIR}/install/setup.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/profiles.c ${CMAKE_CURRENT_SOURCE_DIR}/install/location.c)
 
+# Light and shade on the battle's sprites, and the threads that make its sheets.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/shade_sources.cmake)
+list(APPEND _bw2_window ${EIDOS_SHADE_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crew.c)
+
 # --- the ARM9's program ------------------------------------------------------
 
 set(_boot ${CMAKE_BINARY_DIR}/boot)
@@ -393,14 +397,15 @@ add_library(eidos_window STATIC ${_bw2_window})
 add_dependencies(eidos_window eidos_bw2_ui)
 target_include_directories(eidos_window PRIVATE
     ${_bw2_ui}/sdk ${_bw2_ui}/engine/ui ${_bw2} $<TARGET_PROPERTY:eidos,INTERFACE_INCLUDE_DIRECTORIES>
-    ${_e}/boot ${_e}/platform ${_e}/ui ${_e}/world ${_e}/world/map ${_e}/world/map/repair ${_e}/world/place ${_e}/world/sunk ${_e}/avatar ${CMAKE_CURRENT_SOURCE_DIR}/install
+    ${_e}/boot ${_e}/platform ${_e}/ui ${_e}/world ${_e}/world/map ${_e}/world/map/repair ${_e}/world/place ${_e}/world/sunk ${_e}/world/shade ${_e}/avatar ${CMAKE_CURRENT_SOURCE_DIR}/install
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
 target_compile_definitions(eidos_window PRIVATE EIDOS_DEFAULT_DATA_ROOT="" EIDOS_WRAP_PMVOICE=1
     EIDOS_GAME_STYLES_H="${_bw2}/themes/styles.h"
     AREA_RECORDS=409)                   # the area records of a/0/1/3 (engine/world/map/map.h)
 target_compile_options(eidos_window PRIVATE -O2)
 # (as in CMakeLists.txt: the files that hand structs to SDL and Win32)
-file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c ${CMAKE_CURRENT_SOURCE_DIR}/install/*.c)
+file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c ${CMAKE_CURRENT_SOURCE_DIR}/install/*.c
+     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crew.c)
 set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
 target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3 opengl32 shell32 ole32 comdlg32)
 
@@ -417,6 +422,8 @@ target_link_options(eidos_bw2 PRIVATE
     "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
     "-Wl,--wrap=G3D_CAMERA_Reset"
     "-Wl,--wrap=MCSS_Draw"
+    "-Wl,--wrap=MCSS_Add"                           # the sprites that are shaded (sdk/battle_shade.c)
+    "-Wl,--wrap=MCSS_ReloadResource"
     "-Wl,--wrap=ov168_BTLV_MCSS_GetSlotPosition"
     "-Wl,--wrap=PM_VOICE_StopFinished"
     "-Wl,--wrap=PRINTSYS_PrintStream"

@@ -474,6 +474,17 @@ static void ui_script_step(void)
             g_us.rec_n = 0;
         } else if (strcmp(cmd, "theme") == 0) {
             ui_theme_select(a1);
+        } else if (strcmp(cmd, "option") == 0) {
+            /* `option KEY N`: a setting by its name in settings.ini, to its N-th value */
+            int id = 0;
+
+            while (id < eidos_settings_option_count() && strcmp(eidos_settings_option(id)->key, a1) != 0) {
+                id++;
+            }
+            if (id == eidos_settings_option_count() || eidos_settings_set(id, atoi(a2)) < 0) {
+                us_fail("option: an unknown setting");
+                return;
+            }
         } else if (strcmp(cmd, "log") == 0) {
             fprintf(stderr, "eidos: ui script: %s (scene %s, input frame %u)\n", line + 4, g_ui_scene,
                     (unsigned)bw_input_frame_number());

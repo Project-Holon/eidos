@@ -551,6 +551,7 @@ int bmap_build(BmapScene *s, unsigned zone, float px, float pz, int season, int 
         }
     }
     set_sky(c, &p, &w, s);
+    bmap_hour(&c->lights, s->hour);
 
     t0 = clock();
     rc = bmap_finish(c, s);

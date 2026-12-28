@@ -6,6 +6,7 @@ a/0/6/1	a/0/6/0	same	-	lights, by the area record
 a/0/6/2	a/0/6/1	same	-	the weathers' lights, the same bytes
 a/0/6/9	a/0/6/8	same	-	the ground's moving textures, by the area record
 a/0/7/0	a/0/6/9	same	-	the ground's changing textures, by the area record
+a/0/7/3	a/0/7/2	same	-	the trainers from behind
 a/0/7/5	a/0/7/4	same	-	the field's effects: the members read hold the same pictures
 a/0/8/1	a/0/8/0	same	-	the zones' fogs (the table's member: lines.tsv)
 a/0/9/8	a/0/9/7	same	-	the Pokedex' search tables, six forms more

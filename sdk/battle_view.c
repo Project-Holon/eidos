@@ -36,6 +36,7 @@
 
 #include "../engine/world/sunk/rule.h"
 #include "../engine/world/sunk/sunk.h"
+#include "battle_shade.h"
 #include "battle_sprites.h"
 #include "battle_view.h"
 #include "battle_held_bg.h"
@@ -145,6 +146,7 @@ typedef struct BvBase {
     BmapScene s;
     unsigned zone;
     float cx, cz;                   /* built around (map units)            */
+    float hour[2][3];               /* what the hour makes of its colours (bmap_hour) */
     int refs;
 } BvBase;
 
@@ -1131,6 +1133,7 @@ static void job_main(void *arg)
     BvBase *b;
     BvPlaced *p;
     clock_t t_job = clock();       /* research: how long the battle waits for its map */
+    const unsigned long long t_real = bw_clock_ns();
 
     j->rc = 0;
     heap_note("before the map");
@@ -1150,6 +1153,7 @@ static void job_main(void *arg)
      * map is built and its tall grass is not, engine/world/place/grass.c) */
     j->rc = getenv("EIDOS_BMAP_FAIL") != NULL && strcmp(getenv("EIDOS_BMAP_FAIL"), "grass") != 0
                 ? -1 : bmap_build(&b->s, j->zone, j->px, j->pz, j->season, j->hour, j->minute);
+    memcpy(b->hour, b->s.hour, sizeof b->hour);
     if (j->rc == 0 && b->s.weather >= 0 && eidos_settings_get(EIDOS_OPT_WEATHER_HAZE) != 0) {
         b->s.fog_sprites = 1;
     }
@@ -1222,6 +1226,7 @@ static void job_main(void *arg)
         p->s.n_bound = p->s.nd;
     }
     j->placed = p;
+    eidos_shade_slow(t_real);
     heap_note("with the map placed");
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         fprintf(stderr, "bmap: ready in %.0f ms\n", 1000.0 * (double)(clock() - t_job) / CLOCKS_PER_SEC);
@@ -2064,6 +2069,10 @@ static struct {
     int state, rc;
 } g_prep;
 
+static int g_prep_shade;            /* the sheets are made beside them */
+static unsigned long long g_prep_from;  /* when it started (bw_clock_ns) */
+
+static int shading(void);
 static void spots_user_file(void);
 
 static void prep_main(void *arg)
@@ -2094,15 +2103,34 @@ void bw_battle_prepare_start(void)
     g_prep.done = g_prep.total = 0;
     g_prep.stop = g_prep.ended = 0;
     g_prep.state = 1;
+    g_prep_from = bw_clock_ns();
+    g_prep_shade = shading();
+    if (g_prep_shade) {
+        eidos_shade_prepare_begin();
+    }
     g_prep.thread = bw_thread_start_beside(prep_main, NULL);
 }
 
 int bw_battle_prepare_state(int *done, int *total)
 {
+    if (g_prep_shade && g_prep.thread != NULL && !g_prep.stop && eidos_shade_prepare_frame(g_prep.ended)) {
+        /* (the sheets beside the models; a few seconds after them at most) */
+        *done = g_prep.done;
+        *total = g_prep.total;
+        return g_prep.state;
+    }
     if (g_prep.thread != NULL && g_prep.ended) {
         bw_thread_join(g_prep.thread);
         g_prep.thread = NULL;
         g_prep.state = g_prep.rc == 0 ? 2 : 3;
+        if (getenv("BMAP_PLACE_LOG") != NULL) {
+            fprintf(stderr, "bmap: the models made ahead: %d of %d, %.1f s\n", g_prep.done, g_prep.total,
+                    (double)(bw_clock_ns() - g_prep_from) / 1e9);
+        }
+        if (g_prep_shade) {
+            eidos_shade_prepare_end();
+            g_prep_shade = 0;
+        }
     }
     *done = g_prep.done;
     *total = g_prep.total;
@@ -2145,10 +2173,21 @@ static uintptr_t battle_task(uintptr_t gs, int *seq);
 
 void bw_battle_view_game_frame(void);
 
+/* The battle's sprites are drawn in light and shade: the real map, with shadows of the sun (sdk/battle_shade.c). */
+static int shading(void)
+{
+    return real_map() && eidos_settings_get(EIDOS_OPT_SHADOWS) != EIDOS_SHADOWS_ORIGINAL
+           && g3d_hw_gpu_draws(G3D_SNAP_SUN | G3D_SNAP_SUNMAP);
+}
+
 void bw_battle_view_game_frame(void)
 {
     uintptr_t gs, fm, gd;
 
+    spots_user_file();                  /* (where the models and the sheets are kept) */
+    if (g_prep.thread == NULL) {
+        eidos_shade_frame(shading(), g_battle_eff != 0, battle_on() || g_job != NULL || g_warm != NULL || g_battle_eff != 0);
+    }
     if (g_battle_eff != 0) {
         /* (the game frees the effect work when the battle ends: the next battle's may lie at the same address) */
         const uint32_t *slot = (const uint32_t *)bw_ds_try_ptr(DS_GBTLVEFF);
@@ -2192,6 +2231,9 @@ void bw_battle_view_game_frame(void)
     }
     warm_field(gd, rd16(gd + GD_PLAYER, PW_ZONE));
     ahead_field(gs, gd, fm);
+    if (shading()) {
+        eidos_shade_field(gd, rd16(gd + GD_PLAYER, PW_ZONE));
+    }
 }
 
 /* A job that is running: wait for it and take what it made. */
@@ -2407,7 +2449,7 @@ static unsigned enc_objects(BmapLive *list, unsigned zone)
 static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm)
 {
     static int off = -1;
-    static uintptr_t seen;
+    static uintptr_t seen, shade_seen;
     uintptr_t setup;
     BvJob *j;
     int seq = 0;
@@ -2417,7 +2459,7 @@ static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm)
     }
     setup = battle_task(gs, &seq);
     if (setup == 0) {
-        seen = 0;
+        seen = shade_seen = 0;
         g_enc_setup = 0;
         if (g_job != NULL && g_job->ahead) {
             job_discard();              /* (its battle never came) */
@@ -2430,6 +2472,10 @@ static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm)
         g_enc_n = field_list(g_enc_live, g_enc_zone);
         g_enc_setup = setup;
         g_enc_used = 0;
+    }
+    if (setup != shade_seen && shading()) {
+        shade_seen = setup;
+        eidos_shade_battle(setup);
     }
     if (off || setup == seen || seq >= TASK_CALLS_BATTLE || g_job != NULL || !real_map() || !bw_thread_beside()) {
         return;
@@ -2492,6 +2538,9 @@ static void battle_begin(uintptr_t eff)
     }
     (void)prep_give_way(1);
     sprite_size_reset();
+    if (shading()) {
+        eidos_shade_battle(setup);      /* (again, or now for a battle with no encounter in the field) */
+    }
     j = (BvJob *)calloc(1, sizeof(*j));
     ok = j != NULL && read_place(setup, j) == 0;
     n = ok ? enc_objects(list, j->zone) : 0u;
@@ -2617,6 +2666,7 @@ static void battle_sun(uintptr_t eff)
 
     memset(&g_sun, 0, sizeof g_sun);
     if (g_cur == NULL || !g_cur->s.outdoors || !g_sky_at.have || eidos_sun_battle == NULL) {
+        eidos_shade_light(NULL, 0.0f, NULL, g_show);
         return;
     }
     memcpy(g_sun.eye, g_frame.lens.eye, sizeof g_sun.eye);
@@ -2624,6 +2674,7 @@ static void battle_sun(uintptr_t eff)
     eidos_sun_battle(&g_sun, g_sky_at.zone, (unsigned)g_sky_at.season, g_sky_at.hour, g_cur->s.place_a, g_sky_at.weather,
                      battle_spell(eff), g_sky_at.begins && !sun_battle_same(eff));
     g_sky_at.begins = 0;
+    eidos_shade_light(g_sun.valid ? g_sun.dir : NULL, g_sun.strength, g_cur->base->hour, g_show);
     if (g_sun.valid) {
         g_sun_battle[0] = eff;
         g_sun_battle[1] = gptr_ok(bm) ? rd32(bm, 0) : 0;
@@ -2844,6 +2895,7 @@ static void spots_user_file(void)
         /* the remade models' store, beside the settings too */
         snprintf(path, sizeof path, "%.*s/remade", (int)(slash - set), set);
         bmap_set_remade_store(path, "eidos");
+        eidos_shade_store(path);
     }
 }
 

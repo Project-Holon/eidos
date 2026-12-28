@@ -49,6 +49,11 @@ enum {
 #define EIDOS_UI_STYLE_DEFAULT EIDOS_UI_STYLE_KOSMOS
 #endif
 
+/* the screen layout before the player has chosen one */
+#ifndef EIDOS_LAYOUT_DEFAULT
+#define EIDOS_LAYOUT_DEFAULT EIDOS_LAYOUT_VERTICAL
+#endif
+
 /* One column of the list, for a table's initialiser. */
 #define EIDOS_UI_STYLE_ID(tag, id, name, caps) id,
 #define EIDOS_UI_STYLE_CAPS(tag, id, name, caps) caps,

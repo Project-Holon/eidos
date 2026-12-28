@@ -5,6 +5,7 @@
 # puzzles, Black City and White Forest, N's close-up and the
 # hand-made spots.  All of them go by Black's zones and model numbers.
 sdk/battle_view.c
+sdk/battle_shade.c
 engine/ui/weather_layer.c
 engine/world/bmap_grass.c
 engine/world/bmap_leaf.c

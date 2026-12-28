@@ -7,6 +7,7 @@
 
 #include "map/map.h"
 #include "battle_held_bg.h"
+#include "battle_shade.h"
 #include "mcss_pages.h"
 #include "move_anims.h"
 
@@ -111,6 +112,27 @@ int eidos_battle_has_scene(const void *setup) { return (((const unsigned char *)
  * more than one page. */
 int bw_held_bg_shown(void) { return 0; }
 void bw_mcss_pages_draw(void *sys) { (void)sys; }
+int bw_mcss_pages_has(const void *work) { (void)work; return 0; }
+
+/* The light on the sprites (sdk/battle_shade.c) knows a sprite by the files it was made from.  (sdk/mcss_pages.c, which
+ * says so in Black, is the mods' sheets.) */
+void *__real_MCSS_Add(void *sys, s32 x, s32 y, s32 z, const void *addWork);
+void *__wrap_MCSS_Add(void *sys, s32 x, s32 y, s32 z, const void *addWork);
+void *__wrap_MCSS_Add(void *sys, s32 x, s32 y, s32 z, const void *addWork)
+{
+    void *const work = __real_MCSS_Add(sys, x, y, z, addWork);
+
+    bw_mcss_loaded(sys, work, addWork);
+    return work;
+}
+
+void __real_MCSS_ReloadResource(void *sys, void *work, const void *addWork);
+void __wrap_MCSS_ReloadResource(void *sys, void *work, const void *addWork);
+void __wrap_MCSS_ReloadResource(void *sys, void *work, const void *addWork)
+{
+    __real_MCSS_ReloadResource(sys, work, addWork);
+    bw_mcss_loaded(sys, work, addWork);
+}
 
 /* The ball's shadow follows what the effect script does with its picture
  * (stubs/ov/patch_ov094_btlv_effvm.c), which is not noted here yet: none. */

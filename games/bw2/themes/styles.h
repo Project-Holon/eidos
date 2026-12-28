@@ -16,4 +16,7 @@
 /* before the player has chosen: the chooser starts on it */
 #define EIDOS_UI_STYLE_DEFAULT EIDOS_UI_STYLE_ACHROMA
 
+/* a player's first start is in the one wide picture, for which the styles are drawn (engine/platform/platform.h) */
+#define EIDOS_LAYOUT_DEFAULT EIDOS_LAYOUT_ONE
+
 #endif

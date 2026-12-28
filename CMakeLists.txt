@@ -734,6 +734,7 @@ set(BW_SDK_SOURCES
     # so they need sdk/dsmem.c; nothing in the library pulls them in until a
     # caller of theirs is linked.
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_thread.c   # host mutex/condvar/thread, Win32 and POSIX
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crew.c     # threads for many small jobs beside the game
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crash.c    # a host crash reported on stderr, Win32 and POSIX
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/crash_log.c     # and to a file in the profile's crashes/
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/os_thread.c     # OSThread on host threads, one run token
@@ -962,6 +963,7 @@ eidos_dsaddr(BW_MATCHED_SOURCES ${BW_MATCHED_SOURCES})
 #
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/world_sources.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/ui_sources.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/shade_sources.cmake)
 set(BW_ENGINE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/lzss.c       # LZ77/LZ11 containers
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/resources.c  # NCGR/NCLR/NCER/NANR/NMCR
@@ -992,6 +994,8 @@ set(BW_ENGINE_SOURCES
 
     # engine/world/ -- the overworld map as a lit, textured mesh (battle backdrop).
     ${EIDOS_WORLD_SOURCES}                              # cmake/world_sources.cmake
+    # engine/world/shade/ -- light and shade on the battle's sprites.
+    ${EIDOS_SHADE_SOURCES}                              # cmake/shade_sources.cmake
 
     # engine/audio/ -- the SDAT sequencer and mixer, the host's stand-in for
     # the ARM7 sound core.  No SDL here either: the platform layer's audio
@@ -3529,6 +3533,7 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_view.c
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_sprites.c  # its sprites in the 3D picture, for both games
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_held_bg.c  # the background a terrain holds (docs/battle-handlers.md)
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_shade.c  # light and shade on the battle's sprites
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mcss_pages.c  # battle sprite sheets of more than one page (docs/battle-sheets.md)
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/closeup.c  # N's close-up on wide screens (#99)
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_clouds.c  # the sea of clouds under the Pokemon League, for wide screens (#70)
@@ -3537,7 +3542,8 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
     target_include_directories(eidos_boot PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world)
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/shade)
     target_link_options(eidos_boot PRIVATE
         "-Wl,--wrap=G3D_SYSTEM_DrawObject"
         "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
@@ -3769,6 +3775,37 @@ add_executable(test_starter_caption ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_start
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/starter_caption.c)
 target_include_directories(test_starter_caption PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
 add_test(NAME test_starter_caption COMMAND test_starter_caption)
+
+# Light and shade on the battle's sprites (engine/world/shade,
+# docs/sprite-shading.md): the record, the mosaic and the reader without game
+# data, five of the game's own sheets with it.
+add_executable(test_shade ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shade.c)
+target_include_directories(test_shade PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/shade)
+target_link_libraries(test_shade PRIVATE eidos)
+if(EIDOS_DATA_TESTS)
+    add_test(NAME test_shade COMMAND test_shade ${BW_DATA_ROOT_ABS})
+else()
+    add_test(NAME test_shade COMMAND test_shade)
+endif()
+
+# The shade of a sprite that moves, drawn four times as large: no thin lines
+# where the game sets its pieces between two dots.  With game data alone.
+add_executable(test_shade_moves ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shade_moves.c)
+target_include_directories(test_shade_moves PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/shade)
+target_link_libraries(test_shade_moves PRIVATE eidos)
+if(EIDOS_DATA_TESTS)
+    add_test(NAME test_shade_moves COMMAND test_shade_moves ${BW_DATA_ROOT_ABS})
+endif()
+
+# The same shading in the 3D hardware's store of decoded textures
+# (engine/g3d/hw3d.c): another light over the same bytes is drawn again.  No
+# game data.
+add_executable(test_shade_hw ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shade_hw.c)
+target_include_directories(test_shade_hw PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_shade_hw PRIVATE eidos)
+add_test(NAME test_shade_hw COMMAND test_shade_hw)
 
 # The map's pattern animations read from damaged files
 # (engine/world/map/pattern.c).  No game data.

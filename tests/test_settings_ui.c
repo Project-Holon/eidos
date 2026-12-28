@@ -247,6 +247,20 @@ int main(void)
     BW_CHECK_EQ("dark", eidos_settings_get(EIDOS_OPT_SHADOW_INTENSITY), 1);
     press(LEFT);
     BW_CHECK_EQ("light again", eidos_settings_get(EIDOS_OPT_SHADOW_INTENSITY), 0);
+    row(7);
+    BW_CHECK_EQ("light colour label", strcmp(g_label, "Light colour"), 0);
+    BW_CHECK_EQ("full by default", strcmp(g_value, "Full colour"), 0);
+    press(DOWN);
+    press(RIGHT);
+    BW_CHECK_EQ("half", eidos_settings_get(EIDOS_OPT_LIGHT_COLOUR), 1);
+    press(LEFT);
+    BW_CHECK_EQ("full again", eidos_settings_get(EIDOS_OPT_LIGHT_COLOUR), 0);
+    press(DOWN);
+    row(eidos_sui_cursor_row());        /* (the list may have moved up) */
+    BW_CHECK_EQ("glow label", strcmp(g_label, "Glow"), 0);
+    BW_CHECK_EQ("stronger by default", strcmp(g_value, "Stronger"), 0);
+    press(UP);
+    press(UP);
     press(UP);
     g3d_hw_gpu_features(0u);
     press(L);

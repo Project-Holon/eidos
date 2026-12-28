@@ -20,3 +20,5 @@ sdk/battle_view.c	if ((zone != 0u && zone != 424u) || !gptr_ok(gd) || GAME_DATA_
 sdk/battle_view.c	snprintf(path, sizeof path, "%.*s/battle_spots.tsv", (int)(slash - set), set);	snprintf(path, sizeof path, "%.*s/battle_spots_bw2.tsv", (int)(slash - set), set);	this game's zones
 sdk/battle_view.c	snprintf(path, sizeof path, "%.*s/remade", (int)(slash - set), set);	snprintf(path, sizeof path, "%.*s/remade_bw2", (int)(slash - set), set);	this game's models
 engine/world/bmap_spots.c	        if (vx * vx + vz * vz > 1.0f) {	        if (vx * vx + vz * vz > 1.0f && vx * vx + vz * vz < 160.0f * 160.0f && (fabsf(vx) < 12.0f || fabsf(vz) < 12.0f)) {	a story fight starts away from its row, whose place is not read off the scene here (games/bw2/world/battle_spots.py): then the way the player looks
+sdk/battle_shade.c	#define ARC_FRONT     72u	#define ARC_FRONT     71u	POKEGRA_GetTrainerArcID: the trainers lie one archive lower
+sdk/battle_shade.c	#define ARC_BACK      73u	#define ARC_BACK      72u	the same

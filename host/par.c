@@ -32,6 +32,7 @@
 #include <windows.h>    /* (the read-ahead's background disk priority) */
 #endif
 #if defined(__APPLE__)
+#include <TargetConditionals.h>
 #include <pthread/qos.h>
 #endif
 
@@ -279,9 +280,111 @@ void w2c_eidos_job_join(struct w2c_eidos *e)
     SDL_UnlockMutex(g_jm);
 }
 
+/*
+ * The crew (sdk/plat_crew.h): small jobs beside the game (the shading of a
+ * battle sprite, engine/world/shade).  Threads of their own: the job thread
+ * is busy with the battle's map at the very moment the sprites are wanted,
+ * and the compositors' workers are the frame's.  Each one starts with its
+ * first job and sleeps between jobs.
+ */
+#define CREW_MAX 8
+typedef struct Hand {
+    Worker w;                       /* (first: g_self points at it)           */
+    int on;                         /* 0 not tried yet, 1 it runs, -1 it could not start */
+    int state;                      /* 0 idle, 1 given or running             */
+    int soon;
+    u32 fn, ctx;
+} Hand;
+static Hand g_hand[CREW_MAX];
+static int g_crew_on;
+static SDL_Mutex *g_cm;
+static SDL_Condition *g_cc;
+
+static int SDLCALL hand_main(void *arg)
+{
+    Hand *h = (Hand *)arg;
+    int soon = -1;
+
+    SDL_SetTLS(&g_self, &h->w, NULL);
+    wasm_rt_init_thread();
+    for (;;) {
+        u32 fn, ctx;
+
+        SDL_LockMutex(g_cm);
+        while (h->state != 1) {
+            SDL_WaitCondition(g_cc, g_cm);
+        }
+        fn = h->fn;
+        ctx = h->ctx;
+#if !defined(__SWITCH__)            /* (as job_main) */
+        if (soon != h->soon) {
+            soon = h->soon;
+            SDL_SetCurrentThreadPriority(soon ? SDL_THREAD_PRIORITY_NORMAL : SDL_THREAD_PRIORITY_LOW);
+        }
+#endif
+        SDL_UnlockMutex(g_cm);
+        w2c_game_bw_par_task(&h->w.inst, fn, ctx, 0);
+        SDL_LockMutex(g_cm);
+        h->state = 0;
+        SDL_UnlockMutex(g_cm);
+    }
+}
+
+u32 w2c_eidos_crew_give(struct w2c_eidos *e, u32 i, u32 fn, u32 ctx, u32 soon)
+{
+    Hand *h;
+    u32 ok = 0;
+
+    (void)e;
+    if (i >= CREW_MAX) {
+        return 0;
+    }
+    if (!g_crew_on) {
+        g_cm = SDL_CreateMutex();
+        g_cc = SDL_CreateCondition();
+        g_crew_on = g_cm != NULL && g_cc != NULL ? 1 : -1;
+    }
+    h = &g_hand[i];
+    if (g_crew_on == 1 && h->on == 0) {
+        h->on = worker_start(&h->w, hand_main, "eidos-crew") == 0 ? 1 : -1;
+    }
+    if (h->on != 1) {
+        return 0;
+    }
+    SDL_LockMutex(g_cm);
+    if (h->state == 0) {
+        h->fn = fn;
+        h->ctx = ctx;
+        h->soon = soon != 0;
+        h->state = 1;
+        ok = 1;
+        SDL_BroadcastCondition(g_cc);
+    }
+    SDL_UnlockMutex(g_cm);
+    return ok;
+}
+
+u32 w2c_eidos_cores(struct w2c_eidos *e)
+{
+    int n = SDL_GetNumLogicalCPUCores();
+
+    (void)e;
+    return n > 0 ? (u32)n : 1u;
+}
+
+u32 w2c_eidos_carried(struct w2c_eidos *e)
+{
+    (void)e;
+#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE) || defined(__SWITCH__)
+    return 1;
+#else
+    return 0;
+#endif
+}
+
 w2c_game *host_instance(void)
 {
-    Worker *self = g_nw > 0 || g_job_on == 1 ? (Worker *)SDL_GetTLS(&g_self) : NULL;
+    Worker *self = g_nw > 0 || g_job_on == 1 || g_crew_on == 1 ? (Worker *)SDL_GetTLS(&g_self) : NULL;
 
     return self != NULL ? &self->inst : &g_game;
 }

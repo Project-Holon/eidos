@@ -231,6 +231,7 @@ typedef struct { Vtx *v; size_t n, cap; } TriList;
 typedef struct {
     float dir[4][3], col[4][3];
     u8 clear[3], fog[3];
+    double hour[2][3][2];               /* the light on this build's surfaces, and in plain daylight (bmap_hour) */
 } Lights;
 
 static inline void vnorm(float v[3])
@@ -533,7 +534,8 @@ int bmap_model_parse(Buf data, Model *md);
 int bmap_decode_list(Buf dl, TriList *out);
 
 /* light.c */
-void bmap_shade(const Lights *l, const Mat *m, const float n[3], float out[3]);
+void bmap_shade(Lights *l, const Mat *m, const float n[3], float out[3]);
+void bmap_hour(const Lights *l, float ratio[2][3]);
 int bmap_area_record(Ctx *c, unsigned area, unsigned *texset, int *indoor, unsigned *light);
 int bmap_load_light_table(Ctx *c, const char *arc, unsigned member, int hour, int minute);
 void bmap_load_lights(Ctx *c, unsigned light_type, int hour, int minute);

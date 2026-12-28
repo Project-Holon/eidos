@@ -160,6 +160,10 @@ typedef struct BmapScene {
     BmapDraw *d; unsigned nd;
     BmapTexture *t; unsigned nt;
     unsigned char clear[3]; /* the light keyframe's clear (sky) colour           */
+    /* what the hour and the weather make of the map's colours: red, green and blue against plain daylight, [0] on the
+     * surfaces that face its main light, [1] on those turned away from it.  The battle's sprites take the same
+     * (engine/world/shade) */
+    float hour[2][3];
     unsigned char fog[3]; int fog_on;
     float fog_pitch, fog_yaw; /* fog_on: the zone's field camera (radians): the game fogs by depth
                                  along that camera's line of sight, so the fog is measured along it */
