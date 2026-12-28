@@ -1147,7 +1147,7 @@ static int pf_item_well(EidosUiCtx *c, UiPart *p)
 }
 
 /* The DS's stage for the chosen Pokemon, remade with the theme's
- * means: the ground is a leaning wall of the Pokemon's colour down
+ * means: the ground is a leaning wall of the type's colour down
  * the left edge behind a white rule, the DS's beam a leaning shaft
  * of light in it; the caption a white strip that passes the wall's
  * edge; the question in the message band, its answers in the band. */

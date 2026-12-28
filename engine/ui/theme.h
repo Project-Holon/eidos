@@ -365,7 +365,7 @@ enum { UI_GIM_SIDE, UI_GIM_PLATE, UI_GIM_BETWEEN };
 
 /* The picked starter's stage (UiThemeOps.starter_stage). */
 typedef struct UiStarterStage {
-    u32 rgb;                /* in: the Pokemon's colour */
+    u32 rgb;                /* in: its first type's colour */
     int type;               /* in: its first type */
     int pic_w, pic_h;       /* in: its picture's size */
     int x, foot, scale;     /* out: its middle, its feet, its scale (1 to 4) */

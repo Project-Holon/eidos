@@ -158,13 +158,12 @@ static const char *game_text(void *w, u32 index, const char *fallback)
 /* The picked Pokemon: its front sprite, playing the idle loop the game
  * plays (ui_mon_front_anim).  The box is sized and the sprite placed from
  * the loop's first frame, so the loop moves about a fixed point instead of
- * being refitted each frame.  The box takes its colour from the sprite. */
+ * being refitted each frame. */
 
 static int g_pic_species = -1;          /* the sprite on show                */
 static u32 g_pic_start;                 /* the frame its loop started        */
 static int g_pic_w, g_pic_h;            /* the first frame's size            */
 static int g_pic_ox, g_pic_oy;          /* and its origin                    */
-static u32 g_pic_rgb;                   /* the sprite's main colour          */
 
 static u32 scale_rgb(u32 rgb, int num, int den)
 {
@@ -173,48 +172,14 @@ static u32 scale_rgb(u32 rgb, int num, int den)
          | ((rgb & 255u) * (u32)num / (u32)den);
 }
 
-/* The colour the sprite shows most of, weighted to the vivid ones: each
- * palette colour it uses scores its pixel count times its saturation;
- * near black outlines and near white highlights do not count. */
-static u32 main_colour(const UiImage *im)
+/* The colour behind the picked Pokemon: its first type's, so a mod's changed
+ * type and a type a mod adds (types.txt's color) show here too. */
+static u32 stage_rgb(int species)
 {
-    u32 col[64], best = 0x780E20u;
-    int cnt[64], n = 0, i, k;
-    long score = -1;
+    int t1, t2;
 
-    for (i = 0; i < im->w * im->h; i++) {
-        const u8 *p = im->rgba + (size_t)i * 4;
-        u32 rgb = ((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2];
-
-        if (p[3] == 0) {
-            continue;
-        }
-        for (k = 0; k < n && col[k] != rgb; k++) {
-        }
-        if (k == n && n < 64) {
-            col[n] = rgb;
-            cnt[n++] = 0;
-        }
-        if (k < n) {
-            cnt[k]++;
-        }
-    }
-    for (k = 0; k < n; k++) {
-        int r = (int)(col[k] >> 16 & 255u), g = (int)(col[k] >> 8 & 255u), b = (int)(col[k] & 255u);
-        int hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
-        int lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
-        long sc;
-
-        if (hi < 64 || lo > 200) {
-            continue;
-        }
-        sc = (long)cnt[k] * (hi - lo);
-        if (sc > score) {
-            score = sc;
-            best = col[k];
-        }
-    }
-    return best;
+    ui_species_types(species, &t1, &t2);
+    return ui_type_color(t1) & 0xFFFFFFu;
 }
 
 static int sprite_first(int species, u32 frame)
@@ -230,7 +195,6 @@ static int sprite_first(int species, u32 frame)
     }
     g_pic_species = species;
     g_pic_start = frame;
-    g_pic_rgb = main_colour(im);
     {
         /* the drawn pixels, not the canvas (it has a margin, and empty
          * space where a part moves later in the loop) */
@@ -271,7 +235,7 @@ static void sprite_draw(EidosUiCtx *c, int species, u32 frame, int cx, int by)
     }
 }
 
-/* The Pokedex's picture box, smaller, in the Pokemon's colour: the
+/* The Pokedex's picture box, smaller, in the colour of the Pokemon's type: the
  * shadow and the Pokemon, then a strip with its name and type.  Its left
  * edge at x, its bottom at `bottom`. */
 #define BOX_W   124             /* at least; the message keeps this clear   */
@@ -280,7 +244,7 @@ static void sprite_draw(EidosUiCtx *c, int species, u32 frame, int cx, int by)
 static void picture_box(EidosUiCtx *c, u32 frame, int species, int x, int bottom)
 {
     char name[64];
-    int t1, t2, w, h, pw, ph, cx, by, y, themed = 0, light = 0;
+    int t1, t2, w, h, pw, ph, cx, by, y, tags, low = 0, themed = 0, light = 0;
     u32 edge, shade, fill;
 
     if (!sprite_first(species, frame)) {
@@ -288,11 +252,18 @@ static void picture_box(EidosUiCtx *c, u32 frame, int species, int x, int bottom
     }
     pw = g_pic_w;
     ph = g_pic_h;
-    edge = g_pic_rgb;
+    edge = stage_rgb(species);
     shade = scale_rgb(edge, 1, 2);
     fill = scale_rgb(edge, 1, 8);
     w = (pw + 12 > BOX_W ? pw + 12 : BOX_W);
-    h = 6 + ph + 6 + 26;
+    name[0] = '\0';
+    (void)ui_species_name(species, name, (int)sizeof name);
+    ui_species_types(species, &t1, &t2);
+    tags = t1 == UI_TYPE_UNKNOWN ? 0 : t2 != t1 ? 100 : 48;
+    if (tags > 0 && 8 + ui_text_w(name, UI_FONT_LARGE) + 6 + tags + 8 > w) {
+        low = 16;                       /* no room beside the name: the types on a row of their own */
+    }
+    h = 6 + ph + 6 + 26 + low;
     y = bottom - h;
     cx = x + w / 2;
     by = y + 6 + ph;
@@ -309,23 +280,22 @@ static void picture_box(EidosUiCtx *c, u32 frame, int species, int x, int bottom
     if (!themed) {
         ui_panel(c, x, y, w, h, CUT_DEF, 6, fill, edge, 255);
     }
-    /* the ground under the Pokemon: its own colour, pale on a light box */
+    /* the ground under the Pokemon: its type's colour, pale on a light box */
     ui_ellipse(c, cx - pw * 3 / 8, by - 11, pw * 3 / 4, 14, light ? UI_RAW(0xC8C8D0u) : shade, UI_NONE, 255);
     ui_ellipse(c, cx - pw * 5 / 16, by - 8, pw * 5 / 8, 9, light ? UI_RAW(0xB0B0BCu) : scale_rgb(edge, 1, 4), UI_NONE, 255);
     sprite_draw(c, species, frame, cx, by);
     if (!themed) {
-        ui_fill(c, x + 6, y + h - 28, w - 12, 1, shade, 255);
+        ui_fill(c, x + 6, y + h - 28 - low, w - 12, 1, shade, 255);
     }
-    if (ui_species_name(species, name, (int)sizeof name) > 0) {
+    if (name[0] != '\0') {
         if (themed) {
-            ui_text(c, x + 8, y + h - 24 + ui_text_y(20, UI_FONT_LARGE), name, UI_RAW(light ? 0x202020u : 0xF8F8F8u),
+            ui_text(c, x + 8, y + h - 24 - low + ui_text_y(20, UI_FONT_LARGE), name, UI_RAW(light ? 0x202020u : 0xF8F8F8u),
                     (s32)UI_RAW(light ? 0xC4C4C4u : 0x0C0C0Cu), UI_FONT_LARGE, 1);
         } else
-        ui_text(c, x + 8, y + h - 24 + ui_text_y(20, UI_FONT_LARGE), name, UI_WHITE, UI_EDGE,
+        ui_text(c, x + 8, y + h - 24 - low + ui_text_y(20, UI_FONT_LARGE), name, UI_WHITE, UI_EDGE,
                 UI_FONT_LARGE, 1);
     }
-    ui_species_types(species, &t1, &t2);
-    if (t1 != UI_TYPE_UNKNOWN) {
+    if (tags > 0) {
         int tx = x + w - 8 - 48;
 
         if (t2 != t1) {
@@ -393,7 +363,7 @@ static int themed_stage(EidosUiCtx *c, void *w, u32 frame, int ball)
     }
     memset(&st, 0, sizeof st);
     ui_species_types(species, &st.type, &t2);
-    st.rgb = g_pic_rgb & 0xFFFFFFu;
+    st.rgb = stage_rgb(species);
     st.pic_w = g_pic_w;                 /* (the theme picks its scale) */
     st.pic_h = g_pic_h;
     t->starter_stage(c, &st);
