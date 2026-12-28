@@ -25,11 +25,6 @@ src/game/arm9/cw_runtime.c	_s32_div_f	9319ae78d4df
 src/game/arm9/cw_runtime.c	sqrt	a08400b375c5
 src/game/arm9/dgt_sha1.c	MATHi_SHA1Fill	812fc82670ae
 src/game/arm9/double3Ddisp.c	DOUBLE3DDISP_SetDrawDone	a38b86863bdd
-src/game/arm9/dwc_error.c	DWC_ClearError	833d9a3d40d1
-src/game/arm9/dwc_error.c	DWC_GetLastError	ae4231a5ed49
-src/game/arm9/dwc_error.c	DWC_GetLastErrorEx	2249190e85bf
-src/game/arm9/dwc_error.c	DWCi_IsError	d08e5dc477dd
-src/game/arm9/dwc_error.c	DWCi_SetError	285df41b6f34
 src/game/arm9/dwc_memfunc.c	DWC_AllocEx	e06914a906c6
 src/game/arm9/dwc_memfunc.c	DWC_Free	7db0739ffdb8
 src/game/arm9/dwc_memfunc.c	DWCi_SetMemFunc	1f7212f8a753
