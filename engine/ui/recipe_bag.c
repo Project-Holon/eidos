@@ -60,6 +60,8 @@ extern void  UI_SetInputMode(u32 value) BAG_WEAK;
 extern int  ov070_ITEMMENU_GetSellTotal(int item, int count, unsigned int heap) BAG_WEAK;
 extern void *GAME_DATA_GetMiscSave(void *gameData) BAG_WEAK;
 extern u32  MISC_GetMoney(void *misc) BAG_WEAK;
+extern void *GAME_DATA_GetMyStatus(void *gameData) BAG_WEAK;
+extern int  MYSTATUS_GetSex(void *status) BAG_WEAK;
 extern void ov070_ITEMMENU_TaskBagMain(void *) BAG_WEAK;
 extern void ov070_ITEMMENU_TaskListInput(void *) BAG_WEAK;
 extern void ov070_ITEMMENU_TaskSelectItemFlash(void *) BAG_WEAK;
@@ -635,6 +637,13 @@ int bag_money(const BagView *v)
 
     return save != NULL && GAME_DATA_GetMiscSave != NULL && MISC_GetMoney != NULL
            ? (int)MISC_GetMoney(GAME_DATA_GetMiscSave(save)) : 0;
+}
+
+int bag_of_girl(const BagView *v)
+{
+    void *save = rdp(v->work, W_SAVEDATA);
+
+    return save != NULL && GAME_DATA_GetMyStatus != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(GAME_DATA_GetMyStatus(save)) == 1;
 }
 
 /* A stack of choice buttons for a pop-up list, from (x, y), going down. */

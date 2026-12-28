@@ -56,6 +56,7 @@ int bag_amount(const BagView *v);
 int bag_sells(const BagView *v);
 int bag_sell_total(const BagView *v, u32 id, int amount);
 int bag_money(const BagView *v);
+int bag_of_girl(const BagView *v);
 
 /* bag_page.c */
 void bag_page(EidosUiCtx *c, const EidosUiFrame *in, const BagView *v);
