@@ -413,7 +413,7 @@ static float world_step(float at, float to)
 
 extern void *GAME_DATA_GetMyPlayerWork(void *gameData) __attribute__((weak));
 extern void *GAME_DATA_GetPlayerPosition(void *playerWork) __attribute__((weak));
-extern u8 g_renderState[] __attribute__((weak));      /* NNS_G3dGlb: the projection at 0x08 (4 by 4), the camera at 0x4C (4 by 3) */
+extern void *bw_dsref_g_renderState __attribute__((weak));     /* NNS_G3dGlb: the projection at 0x08 (4 by 4), the camera at 0x4C (4 by 3) */
 
 int g_ui_world_foot = -1, g_ui_world_right[4] = { 0, 0, -1, 0 };
 
@@ -423,13 +423,16 @@ static int player_place(float *col, float *row)
 {
     const u8 *gs = (const u8 *)ui_game_system();
     void *gd = gs != NULL ? (void *)*(const u8 *const *)(gs + 0x1C) : NULL;
-    const s32 *pos, *proj = (const s32 *)(g_renderState + 0x08), *cam = (const s32 *)(g_renderState + 0x4C);
+    const u8 *glb = &bw_dsref_g_renderState != NULL ? (const u8 *)bw_dsref_g_renderState : NULL;
+    const s32 *pos, *proj, *cam;
     float eye[3], x, y, w;
     int i;
 
-    if (gd == NULL || GAME_DATA_GetMyPlayerWork == NULL || GAME_DATA_GetPlayerPosition == NULL || g_renderState == NULL) {
+    if (gd == NULL || GAME_DATA_GetMyPlayerWork == NULL || GAME_DATA_GetPlayerPosition == NULL || glb == NULL) {
         return 0;
     }
+    proj = (const s32 *)(glb + 0x08);
+    cam = (const s32 *)(glb + 0x4C);
     pos = (const s32 *)GAME_DATA_GetPlayerPosition(GAME_DATA_GetMyPlayerWork(gd));
     if (pos == NULL) {
         return 0;

@@ -7,5 +7,4 @@ MAIL_SetGender	-	only in debug_mails, which is cut
 GA_OV010_FLY_WARPS	ov012_sWarpData	WarpDataEntry, laid out as Black's rows
 ov029_C_GEAR_HitTestTile	-	no tiles on this C-Gear; only the functions of own.tsv ask
 CLACT_AddActorSurfacePos	CLACT_SetActorSurfacePos	the same function: it adds the place to the surface's
-SCREENTEX_SetupCamera	SCREENTEX_Draw	the same function
 SCREENTEX_CameraBlockTemplate	SCREENTEX_ObjStatusTemplate	the same record: translation, scale, rotation
