@@ -111,6 +111,7 @@ typedef struct TradeUiNow {
     char page[48];          /* browse: "PARTY" or the box's name            */
     int place, places;      /* the slot the keys are on, of its page        */
     void *mon;              /* its box record, NULL an empty place; summary, choose: the one shown */
+    int feeling;            /* browse: the keys are on this one of the four feelings (a theme's page), or -1 */
     int side;               /* choose: 0 the player's offer, 1 the partner's */
     void *offer[2][3];      /* 0 the player's, 1 the partner's              */
 } TradeUiNow;

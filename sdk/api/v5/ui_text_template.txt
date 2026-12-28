@@ -1663,6 +1663,10 @@ Record =
 Look = 
 LEVEL = 
 OT = 
+FEELING = 
+Smile = 
+Frown = 
+Exclamation mark = 
 
 # Labels the interface draws that have no translation of its own yet.
 
@@ -1686,6 +1690,7 @@ Always makes those slower. =
 Applies to one-screen\nmenus and battles. = 
 Auto: not in real-map battles. = 
 BADGE = 
+BOX 1 = 
 BOY = 
 Ball = 
 Battle scene = 
@@ -1848,6 +1853,7 @@ Pass Power =
 Pick it up from the deliveryman in any Pokémon Center. = 
 Picked up = 
 Plasma = 
+Please choose your Pokemon to offer. = 
 Pokemon = 
 Pokemon Center = 
 Pokemon Trainer = 
@@ -1885,6 +1891,8 @@ Saving everyone's games =
 Seamless skips the fade to black\nat doors and map changes. = 
 Select a Survey = 
 Select the ROM in the file dialog. = 
+Selected = 
+Selecting... = 
 Sent nearby = 
 Settings = 
 Show = 

@@ -529,6 +529,7 @@ typedef struct UiShopPage {
 #include "pages/diploma.h"
 #include "pages/mail.h"
 #include "pages/hall.h"
+#include "pages/trade.h"
 #include "pages/cgear2.h"
 #include "pages/help.h"
 
@@ -576,6 +577,7 @@ struct UiThemePages {
     void (*hall)(EidosUiCtx *c, UiHallPage *m);         /* the PC's Hall of Fame record */
     void (*dress)(EidosUiCtx *c, UiGear2Page *m);       /* the second games' C-Gear being changed */
     void (*help)(EidosUiCtx *c, UiHelpPage *m);
+    void (*trade)(EidosUiCtx *c, UiTradePage *m);       /* a trade between two players */
     int exact_arrows;           /* 1: the hints name the arrows that do something ("Up Down"); 0: "Arrows" on every list */
     int empty_ribbons;          /* 1: the summary has its RIBBONS tab for a Pokemon without one too (UiSummaryPage.no_ribbons) */
     short title_dx, title_dy;   /* the scene behind the title menu stands this many dots aside, so that the rows leave it free */
