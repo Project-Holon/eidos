@@ -87,6 +87,8 @@ typedef struct {
 } Location;
 
 void *GAMESYSTEM_GetGameData(const void *gs);
+void GAMESYSTEM_SetCommBlocked(void *gs, u32 blocked);
+void GAMESYSTEM_SetAlwaysNetFlag(void *gs, unsigned on);
 void *CGEAR_SAVE_GetBlockFromGameData(void *gameData);
 void CGEAR_SAVE_SetObtained(void *save, u8 isObtained);
 void *GAMESYSTEM_GetFieldMap(const void *gs);
@@ -655,8 +657,10 @@ static void passers(int n)
     printf("live: passers: %d\n", i);
 }
 
-/* The C-Gear, as its first start leaves it (scrcmd_proc_fld.c).  The lower screen changes to it with the next map. */
-static void give_gear(void)
+/* The C-Gear, as its first start leaves it (scrcmd_proc_fld.c).  The lower screen changes to it with the next map.
+ * `on`: switched on, so that its pages can be seen.  The radio is not started: there is none, and the game's own
+ * start of it would fail half way (stubs/game_app_env.c). */
+static void give_gear(int on)
 {
     void *gs = game_system();
 
@@ -665,7 +669,11 @@ static void give_gear(void)
         return;
     }
     CGEAR_SAVE_SetObtained(CGEAR_SAVE_GetBlockFromGameData(GAMESYSTEM_GetGameData(gs)), 1);
-    printf("live: gear\n");
+    if (on) {
+        GAMESYSTEM_SetCommBlocked(gs, 1);
+        GAMESYSTEM_SetAlwaysNetFlag(gs, 1);
+    }
+    printf("live: gear%s\n", on ? " on" : "");
 }
 
 static u32 g_clear, g_clear_own;    /* CLEAR_COLOR, or 0: the game's */
@@ -732,7 +740,7 @@ int bw2_debug_line(const char *line)
     } else if (strcmp(word, "passers") == 0) {
         passers(atoi(s));
     } else if (strcmp(word, "gear") == 0) {
-        give_gear();
+        give_gear(strcmp(s, "on") == 0);
     } else if (gs == NULL && (strcmp(word, "item") == 0 || strcmp(word, "flag") == 0 || strcmp(word, "work") == 0)) {
         refuse(word);
     } else if (strcmp(word, "item") == 0) {
