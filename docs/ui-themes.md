@@ -128,6 +128,11 @@ sides can lean, so a slanted button is hit where it is seen.
   leaves one at 0 works as it did before the field was there.
 - A page with much of its own has its header in `engine/ui/pages/`: `card.h`,
   `name.h`, `townmap.h`.
+- `engine/ui/fine.h` draws at the window's own pixels. What stands still goes into a
+  kept part (`fx_part_begin`) and is drawn again only when its key changes. A page
+  that waits for a key can draw the parts of the next choice ahead, one a frame,
+  between `fx_spare_begin` and `fx_spare_end`; a frame in which the page had a part
+  of its own to draw is left out.
 - `EIDOS_UI_PAGES=0` turns the whole pages off.
 
 ## The two Black and White themes

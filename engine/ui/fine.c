@@ -606,8 +606,12 @@ void fx_clip_open(EidosUiCtx *c)
 
 /* The kept parts: the one used longest ago goes when there is no place, or
  * when they take more than PART_BYTES together. */
-#define PARTS 48
+#define PARTS 96
+#if defined(__vita__) || defined(__SWITCH__) || defined(__ORBIS__)
 #define PART_BYTES (48u * 1024u * 1024u)
+#else
+#define PART_BYTES (64u * 1024u * 1024u)       /* a page and both its neighbours: 40 MB at 1080 lines */
+#endif
 
 typedef struct Part {
     char name[32];
@@ -619,6 +623,8 @@ typedef struct Part {
 
 static Part g_part[PARTS];
 static u32 g_part_clock;
+static int g_part_new;          /* one was drawn anew since fx_spare_begin asked last */
+static enum { SPARE_OFF, SPARE_FREE, SPARE_USED } g_spare;
 
 static void part_free(Part *t)
 {
@@ -685,6 +691,14 @@ int fx_part_begin(EidosUiCtx *c, FxPart *f, const char *name, u32 key, int x, in
             return 0;
         }
     }
+    if (g_spare == SPARE_USED) {
+        return 0;
+    }
+    if (g_spare == SPARE_FREE) {
+        g_spare = SPARE_USED;
+    } else {
+        g_part_new = 1;
+    }
     t = part_place((size_t)w * (size_t)h * (size_t)s * (size_t)s * 4u);
     if (t == NULL || !canvas_room(&t->cv, &t->room, w, h, s)) {
         return 1;                   /* no memory: drawn on the page itself */
@@ -708,6 +722,29 @@ void fx_part_end(EidosUiCtx *c, FxPart *f)
         part_lay(c, (const Part *)f->slot, f->x, f->y);
         f->slot = NULL;
     }
+}
+
+int fx_spare_begin(EidosUiCtx *c, FxSpare *s)
+{
+    const int busy = g_part_new;
+
+    g_part_new = 0;
+    if (busy || g_spare != SPARE_OFF || ACC_ASK(acc_on)) {
+        return 0;
+    }
+    s->saved = *c;
+    c->clip.w = c->clip.h = 0;
+    g_spare = SPARE_FREE;
+    return 1;
+}
+
+int fx_spare_end(EidosUiCtx *c, FxSpare *s)
+{
+    const int drawn = g_spare == SPARE_USED;
+
+    *c = s->saved;
+    g_spare = SPARE_OFF;
+    return drawn;
 }
 
 u32 fx_key(u32 key, const void *data, size_t n)
