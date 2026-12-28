@@ -309,7 +309,7 @@ static void put(unsigned *grid, unsigned w, unsigned h, unsigned matrix, const E
  * ""), so the field's loader and the battle map's reader both read it as one
  * of the game's members.  g_made[k] is the member made from recipe k.
  */
-#define MADE_MAX 64u
+#define MADE_MAX 256u
 #define BLOCK_FILE_MAX 0x1B000u         /* the overworld's block buffer (0x1B008 bytes), less a little */
 static unsigned g_made_count;           /* members made so far */
 static unsigned g_made_base;            /* the first one's index: the archive's count when they were made */
@@ -965,6 +965,15 @@ unsigned eidos_map_edges_outside(unsigned matrix, int *cx, int *cz, unsigned *bl
 
 /* The field sets its mapper up for grid `matrix` (NULL grid: a map with no grid).  The fills of its empty cells,
  * and the blocks of its outside cells past its own entries. */
+/* A patch ("p SRC;...") belongs to the block it was made from.  The game puts other blocks into some cells for the
+ * season, the version or what has happened (a/0/1/0, MAP_REPLACE): there the patch of that block is used, or none. */
+static int patch_fits(const char *recipe, unsigned block)
+{
+    unsigned src;
+
+    return sscanf(recipe, "p %u", &src) != 1 || src == block;
+}
+
 /* The built cells of this grid (k_built), each built once.  A cell a test switch names is the test's. */
 static void built_inside(unsigned matrix, unsigned *grid, unsigned w, unsigned h)
 {
@@ -985,7 +994,7 @@ static void built_inside(unsigned matrix, unsigned *grid, unsigned w, unsigned h
         for (j = 0; j < g_test_n && !(g_test[j].matrix == matrix && g_test[j].cx == (int)c->cx &&
                                       g_test[j].cz == (int)c->cz); j++) {
         }
-        if (j < g_test_n || (!c->replace && grid[at] != NO_BLOCK)) {
+        if (j < g_test_n || (!c->replace && grid[at] != NO_BLOCK) || !patch_fits(c->recipe, grid[at])) {
             continue;
         }
         if (!g_built_made[i]) {
