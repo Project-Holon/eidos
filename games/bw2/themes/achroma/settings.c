@@ -805,8 +805,8 @@ static void draw_choices(const Page *p, UiSettingsRow *r, float x0, float x1, fl
     float w[UI_SETTINGS_VALUES], x = x0, sum = 0.0f;
     int i;
 
-    if (r->set == UI_SET_STYLE && pictures && n > 1) {
-        /* the one that is set shows the most of itself */
+    if (r->set == UI_SET_STYLE && pictures && (room - (float)(n - 1) * gap) / (float)n < 130.0f) {
+        /* too many for whole pictures: the one that is set shows the most of itself */
         for (i = 0; i < n; i++) {
             w[i] = i == r->at ? 130.0f : (room - (float)(n - 1) * gap - 130.0f) / (float)(n - 1);
         }
