@@ -34,6 +34,10 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import cartridge  # noqa: E402
+
 
 def strip_comments(t):
     t = re.sub(r"/\*.*?\*/", " ", t, flags=re.S)
@@ -45,7 +49,6 @@ DEF = re.compile(r"(?:^|(?<=[;}]))\s*(?:static\s+)?(?:inline\s+)?[A-Za-z_][\w\s\
                  r"\s*\(([^;{}()]*(?:\([^()]*\)[^;{}()]*)*)\)\s*\{", re.S | re.M)
 DECL = re.compile(r"(?:^|(?<=[;}]))\s*(?:extern\s+)?[A-Za-z_][\w\s\*]*?\b([A-Za-z_]\w*)"
                   r"\s*\(([^;{}()]*(?:\([^()]*\)[^;{}()]*)*)\)\s*;", re.S | re.M)
-SYMROW = re.compile(r"^\s*\*\s+([A-Za-z_]\w*)\s+(0x[0-9A-Fa-f]{1,8})\s+(arm|thumb|data)\b", re.M)
 KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof"}
 
 
@@ -212,8 +215,11 @@ def main(argv=None):
     texts, rows_of, region_of = {}, {}, {}
     for f in files:
         raw = open(f, encoding="utf-8", errors="replace").read()
+        if cartridge.other_cartridge(raw):
+            continue
         texts[f] = strip_comments(raw)
-        rows_of[f] = {m.group(1): int(m.group(2), 16) for m in SYMROW.finditer(raw[:8192])}
+        rows = map(cartridge.symbol_row, raw[:raw.rfind("\n", 0, 8192) + 1].split("\n"))
+        rows_of[f] = {row[0]: row[1] for row in rows if row}
         m = re.search(r"^\s*\*\s*region:\s*(\S+)", raw[:4096], re.M)
         region_of[f] = m.group(1) if m else "arm9"
 

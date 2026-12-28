@@ -2943,6 +2943,11 @@ add_test(NAME test_dsaddr
 add_test(NAME test_closure
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_closure.py)
 
+# What the tools take from a source several cartridges share
+# (tools/cartridge.py), on synthetic C.
+add_test(NAME test_cartridge
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cartridge.py)
+
 # ---------------------------------------------------------------------------
 # eidos_view -- the demo, and the first visible output
 # ---------------------------------------------------------------------------
