@@ -719,7 +719,7 @@ static int world_screen(const EidosPlatform *p)
 /* The world's part of the window: all of it, less the strip a phone's
  * hint bar keeps at the bottom (EidosUiView.bottom). */
 /* The box the interface asked the world to be drawn in
- * (EidosUiView.box_*), when it is a real rectangle inside the window. */
+ * (EidosUiView.box_*), when it is a real rectangle of the window. */
 static int world_box(const EidosPlatform *p, SDL_Rect *box)
 {
     const EidosUiView *v = &p->ui_view;
@@ -727,7 +727,7 @@ static int world_box(const EidosPlatform *p, SDL_Rect *box)
 
     out_size(p, &ow, &oh);
     if (p->layout != EIDOS_LAYOUT_ONE || v->box_w <= 0 || v->box_h <= 0 || v->box_x < 0 || v->box_y < 0
-        || v->box_x + v->box_w > ow || v->box_y + v->box_h > oh) {
+        || v->box_x >= ow || v->box_y + v->box_h > oh) {     /* (it may go on past the right side: EidosUiView.side) */
         return 0;
     }
     box->x = v->box_x;
