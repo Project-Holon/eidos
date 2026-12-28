@@ -41,6 +41,26 @@ u32 party_exp_for_level(u32 species, u32 form, u32 level)
     return kept[level & 3u].exp;
 }
 
+/* A Pokemon's points: `now` of the `all` its level takes (both 0 at level 100
+ * and for an Egg); returns the points to the next level. */
+u32 party_exp_bar(void *mon, int *now, int *all)
+{
+    const u32 species = pv(mon, P_SPECIES), form = pv(mon, P_FORM), level = pv(mon, P_LEVEL), exp = pv(mon, P_EXP);
+    u32 cur, next;
+
+    *now = *all = 0;
+    if (level < 1u || level >= 100u || pv(mon, P_IS_EGG) != 0 || POKE_TOOL_GetExpForLevel == NULL) {
+        return 0;
+    }
+    cur = party_exp_for_level(species, form, level);
+    next = party_exp_for_level(species, form, level + 1u);
+    if (next > cur) {
+        *all = (int)(next - cur);
+        *now = exp > cur ? (int)(exp - cur) : 0;
+    }
+    return next > exp ? next - exp : 0;
+}
+
 void party_move_info(u32 move, MoveInfo *mi)
 {
     static struct { u32 move; MoveInfo info; } kept[KEPT_MOVES];

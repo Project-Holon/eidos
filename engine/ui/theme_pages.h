@@ -313,11 +313,14 @@ typedef struct UiPartyPlace {
 enum { UI_ACT_PLAIN, UI_ACT_FIELD_MOVE, UI_ACT_BACK };
 #define UI_PARTY_STATS 6
 
+/* How the six places stand, for the arrows. */
+enum { UI_PARTY_GRID, UI_PARTY_DOWN, UI_PARTY_ACROSS };
+
 typedef struct UiPartyPage {
     UiPageIn in;
     UiPageTop top;              /* right: "5/6"                                */
     UiPartyPlace place[6];      /* the DS's: column + 2 * row                  */
-    int column;                 /* out: 1 when the places stand one under the other: up and down go through them */
+    int column;                 /* out: UI_PARTY_*: the DS's two columns, one under the other, side by side */
     int cur;                    /* the chosen place, or -1 (a button is)       */
     u32 cur_age;
     int from;                   /* the place a Pokemon moves from, or -1       */
@@ -326,6 +329,9 @@ typedef struct UiPartyPage {
     int front_ox, front_oy;
     int type1, type2;           /* of that Pokemon; type2 UI_NO_VALUE: none    */
     const char *held;           /* what it holds, or the game's word for nothing */
+    const UiImage *held_icon;   /* NULL: nothing                               */
+    const char *next_label, *next;      /* the points to the next level; next "": an Egg, or nobody */
+    int exp_now, exp_all;       /* the level's bar; exp_all 0: the last level  */
     UiPageMove move[4];
     UiPageItem item;            /* used, given or taught here; id 0: none      */
     int n_order, order[6];      /* entering: the places entered so far, and how many are needed */
