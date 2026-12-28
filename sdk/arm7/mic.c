@@ -31,6 +31,13 @@
  *   - anything else: invalid command (1).
  * Every command is answered, so no caller waits for a reply that never
  * comes.
+ *
+ * An answer comes two turns of the ARM7 after the command, never inside the
+ * call that sent it.  On the DS the microphone's bus takes its time, and the
+ * library counts on that: MIC_StartAutoSampling writes the callback's result
+ * and the call's own into one word, the call's last.  With the answer inside
+ * the call, "illegal status" became "success", and Chatter's recording waited
+ * for sound that never came.
  */
 
 #include <string.h>
@@ -61,7 +68,11 @@ static struct {
     u32 command;
     u32 first;
     u32 commands;
+    u32 answer;                 /* the word that is due, 0 for none        */
+    int turns;                  /* the ARM7's turns until it is sent       */
 } g_mic;
+
+enum { MIC_ANSWER_TURNS = 2 };
 
 static int run(void)
 {
@@ -105,15 +116,28 @@ static void mic_callback(int tag, u32 data, int err)
         return;
     g_mic.in_command = 0;
     g_mic.commands++;
-    (void)bw_pxi_arm7_send(BW_PXI_TAG_MIC,
-                           SPI_START | SPI_END | ((g_mic.command | 0x80u) << 8)
-                           | (u32)run(), 0);
+    if (g_mic.answer != 0)      /* (the ARM9 did not wait: both, in order) */
+        (void)bw_pxi_arm7_send(BW_PXI_TAG_MIC, g_mic.answer, 0);
+    g_mic.answer = SPI_START | SPI_END | ((g_mic.command | 0x80u) << 8) | (u32)run();
+    g_mic.turns = MIC_ANSWER_TURNS;
+}
+
+void bw_arm7_mic_step(void)
+{
+    if (g_mic.answer != 0 && --g_mic.turns <= 0) {
+        u32 answer = g_mic.answer;
+
+        g_mic.answer = 0;
+        (void)bw_pxi_arm7_send(BW_PXI_TAG_MIC, answer, 0);
+    }
 }
 
 void bw_arm7_mic_init(void)
 {
     g_mic.in_command = 0;
     g_mic.commands = 0;
+    g_mic.answer = 0;
+    g_mic.turns = 0;
     bw_pxi_arm7_set_callback(BW_PXI_TAG_MIC, mic_callback);
 }
 

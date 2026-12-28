@@ -782,6 +782,9 @@ set(BW_ASMSDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/func_02084EB8.c   # OS_GetLockID
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/func_02084F10.c   # OS_ReleaseLockID
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/OS_GetMacAddress.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/MicWaitBusy.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CRYPTO_RC4Encrypt.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/IC_Invalidate.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CP_SaveContext.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CPi_RestoreContext.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CTRDG_IsExistedAtInit.c
@@ -2316,6 +2319,11 @@ foreach(t test_vfs_msg test_vfs_sdat test_mod_bw)
 endforeach()
 add_test(NAME test_vfs_msg COMMAND test_vfs_msg ${BW_DATA_ROOT_ABS})
 add_test(NAME test_vfs_sdat COMMAND test_vfs_sdat ${BW_DATA_ROOT_ABS})
+# The cry a species plays: cries.txt, and the cries the game cannot hold.
+add_executable(test_cries ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cries.c)
+target_include_directories(test_cries PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_cries PRIVATE eidos)
+add_test(NAME test_cries COMMAND test_cries WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 add_test(NAME test_mod_bw COMMAND test_mod_bw WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 # A mod's own data tables: the file format and the reads.
 add_executable(test_mod_table ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mod_table.c)
