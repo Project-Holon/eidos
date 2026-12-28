@@ -167,7 +167,8 @@ too: `mosaic.c` follows the game's own walk over the picture.
 `test_shade` checks the record, the mosaic and the reader without game data, and
 five of the game's own sheets and the poses of two against the approved result
 with it. `test_shade_moves` looks for thin lines in the poses of five sheets, or
-of all with `ALL=1`. `test_shade_hw` checks that the 3D hardware's store of
+of all with `ALL=1`, and checks that a way to stand that is not known gets the
+nearest pose. `test_shade_hw` checks that the 3D hardware's store of
 decoded textures draws a sheet again when only its light changed. After a change
 of a recipe, `SUMS=1 test_shade DATA_ROOT` prints `sums.txt` anew.
 
