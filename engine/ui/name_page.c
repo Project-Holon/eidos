@@ -25,6 +25,9 @@
 #endif
 
 extern int ui_species_name(int species, char *out, int cap) NP_WEAK;   /* recipe_dex.c */
+extern void *GAMESYSTEM_GetGameData(const void *gs) NP_WEAK;
+extern void *GAME_DATA_GetMyStatus(void *gd) NP_WEAK;
+extern int MYSTATUS_GetSex(void *status) NP_WEAK;
 
 #define PAGE_QWERTY 3
 
@@ -109,7 +112,7 @@ static int page_buttons(const NameState *s, UiNamePage *m)
         UiPageButton *b = &m->button[i];
 
         b->label = ui_tr(word[i]);
-        b->shown = i == UI_NAME_BACK ? namein_ours(s) : cell[i].x >= 0;
+        b->shown = i == UI_NAME_BACK ? namein_ours(s) : i == UI_NAME_SPACE || cell[i].x >= 0;
         b->off = 0;
         b->lit = 0;
         if (!b->shown || cell[i].x < 0 || cell[i].y != s->gy) {
@@ -123,6 +126,16 @@ static int page_buttons(const NameState *s, UiNamePage *m)
     return on;
 }
 
+/* The player: what the game asks the name of, before the save has it; else the save's. */
+static int page_girl(const NameState *s, int kind)
+{
+    void *gs = ui_game_system(), *gd = gs != NULL && GAMESYSTEM_GetGameData != NULL ? GAMESYSTEM_GetGameData(gs) : NULL;
+    void *me = gd != NULL && GAME_DATA_GetMyStatus != NULL ? GAME_DATA_GetMyStatus(gd) : NULL;
+
+    return kind == UI_NAME_PLAYER ? s->species == 1
+           : (kind == UI_NAME_WORDS || kind == UI_NAME_PORT) && me != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(me) == 1;
+}
+
 static void page_who(const NameState *s, UiNamePage *m, char *name, int cap)
 {
     memset(&m->mon, 0, offsetof(UiPageMon, spot));
@@ -130,7 +143,7 @@ static void page_who(const NameState *s, UiNamePage *m, char *name, int cap)
     m->mon.gender = 2;
     m->mon.status = UI_NO_VALUE;
     m->front = NULL;
-    m->girl = m->kind == UI_NAME_PLAYER && s->species == 1;
+    m->girl = page_girl(s, m->kind);
     if (m->kind != UI_NAME_POKEMON) {
         return;
     }
@@ -230,6 +243,7 @@ void name_page(EidosUiCtx *c, const EidosUiFrame *in, const NameState *s)
     }
     /* the last row of the first pages has the tabs before the buttons: the cursor on one of them */
     m->cur_row = s->gy;
+    m->cur_tab = !m->done && on < 0 && s->gy == (s->page == PAGE_QWERTY ? 3 : 5) && s->gx >= 0 && s->gx < m->n_tab ? s->gx : -1;
     m->cur_col = on >= 0 || m->done || s->gy >= m->rows ? -1 : m->cur >= 0 ? m->key[m->cur].col : 2 * s->gx;
     if (was != (s->page << 16 | s->gy << 8 | s->gx)) {
         was = s->page << 16 | s->gy << 8 | s->gx;
@@ -274,6 +288,11 @@ void name_page(EidosUiCtx *c, const EidosUiFrame *in, const NameState *s)
     }
     if (press == UI_NAME_BACK) {
         namein_leave(s);
+    } else if (press == UI_NAME_SPACE && s->page != PAGE_QWERTY) {
+        int tx, ty;
+
+        namein_space(s, &tx, &ty);
+        eidos_ui_tap(tx, ty, 3);
     } else if (press >= 0) {
         eidos_ui_tap(cell[press].tap_x, cell[press].tap_y, 3);
     }

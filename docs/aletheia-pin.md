@@ -8,15 +8,41 @@ This file records that revision.
 
 ## The pin
 
-- Revision: `ef95029cbe28ea91a485103ecfdd3cfbdbd6289a`
-- Date: 2026-12-25
-- Subject: Dream World save: BLOCK20_SAVEDATA_ split into CGEAR_SAVE_ and DREAM_WORLD_SAVE_
+- Revision: `8775258b42e5f5a8c8c3e00cf889c8e955534cd0`
+- Date: 2026-12-28
+- Subject: TrainerCardProfile names the rest of its flag word, for compilers that pack the next member into it
 
 On 2026-12-23 aletheia's history was rewritten, and every commit got a new
 hash. The hashes in this repository's files are the new ones. Commit messages
 before that day still name the old ones.
 
-The step from `0e405aba9e`, two commits, names and comments only.
+The step from `ef95029cbe`, 18 commits.
+
+- Names. 295 functions have another name (`5d99a8f7a5`, `bf919f231b`,
+  `ef3ec34d49`, `9a198bc4cb`), most of them found through Black 2. No function
+  moved. For 17 of them the old name now belongs to another function, so a
+  use of it still compiles and calls the wrong one: `GAME_DATA_GetMapMatrix`
+  was 0x02012924 and is 0x02012974, `MOVE_POKEMON_CheckSurf` was 0x0215EB4C
+  and is 0x0215EAC8. Every use in eidos was changed by its address. A mod's
+  hook names stay on their addresses (`tests/test_hook_names.py`);
+  `MOVE_POKEMON_CreateDiveEvent` is 0x0215EC40 for a mod, which aletheia calls
+  `MOVE_POKEMON_CreateSweetScentEvent`.
+- `8775258b42`: `TrainerCardProfile` names all 32 bits of its flag word. GCC
+  put the greeting right behind the five flags in use, two bytes early, and
+  the signature with it, while the card's screen reads both at the DS
+  offsets. The greeting showed other words and the signature stood two rows
+  off.
+- `4f0f3bb3df`, `efe23a3a6b`, `91ddc1c424`: the code of Korean Black and White,
+  under `LANGUAGE_KOREAN` and in one file of its own. The port builds none of
+  it (`tools/cartridge.py`).
+- `0510451b3b`: the key of the integrity check comes from the user's own ROM
+  when aletheia builds. The port has no use for it and cuts that code out.
+- `6e9b8dd36a`: `_fp_init` and `__call_static_initializers` have one name each,
+  and the model command NODEMIX clears its sums as one struct.
+- `bf919f231b` also renames six struct members. The rest are comments, licence
+  notes and aletheia's own tools.
+
+The step before, from `0e405aba9e`, two commits, names and comments only.
 
 - `486f975bf0`: the Dream World's save block, the Game Sync downloads and
   Loblolly's script commands.

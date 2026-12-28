@@ -3,6 +3,7 @@
  */
 
 #include "menus.h"
+#include "../theme_pages.h"
 
 extern u32    ZONEDATA_GetPlaceNameId(u32 zone) MN_WEAK;
 
@@ -86,7 +87,7 @@ static struct {
     u32 last_step;
     int shown;              /* the rows the style had room for, as it last drew the page */
     int nbox;               /* the rows it drew and where: the pointer's targets */
-    EidosUiRect box[UI_TAGLOG_ROWS];
+    UiSpot spot[UI_TAGLOG_ROWS];
     int sheet_style;        /* the style's profile is a sheet brought in over the list */
     int sheet, slide;       /* the sheet is asked in; how far it is (0 to 256) */
     u32 seen;               /* the frame the page was last drawn */
@@ -814,6 +815,100 @@ static void taglog_kosmos(EidosUiCtx *c, UiTagLog *m)
     }
 }
 
+/* ---- the page a theme draws whole ---- */
+
+static UiTagLogPage g_tl_page;
+
+/* Where the passer-by is on the map, and the mark beside them there (the detail screen's, by the record's detail type). */
+static void tl_place(const TlRow *r, int *x, int *y, const UiImage **mark)
+{
+    static const u8 mark_of[6] = { 1, 1, 2, 2, 2, 0 };
+    const u32 zone = r != NULL ? (tl_w(r, 0x04) >> 17) & 0x3FFu : 427u;
+    u32 type;
+
+    *x = UI_NO_VALUE;
+    *y = 0;
+    *mark = NULL;
+    if (zone >= 427u || !ui_town_map_spot(tl_w(r, 0x08) >> 22, x, y)) {
+        *x = UI_NO_VALUE;
+        return;
+    }
+    *x = ui_clamp(*x, 16, 240);
+    *y = ui_clamp(*y, 32 + TL_MAP_TOP, 152 + TL_MAP_TOP);
+    type = ov010_GAME_BEACON_ACCESSOR_GetDetailsType != NULL ? ov010_GAME_BEACON_ACCESSOR_GetDetailsType(r->info) : 5u;
+    if (type < 6u && mark_of[type] != 0) {
+        *mark = ui_beacon_mark(mark_of[type] - 1);
+    }
+}
+
+/* The theme's page from the same model; it answers with the rows it has room for and whether the profile is a sheet. */
+static void taglog_page(EidosUiCtx *c, const EidosUiFrame *in, UiTagLog *t)
+{
+    UiTagLogPage *m = &g_tl_page;
+    static char clock[8];
+    static u32 seen, opened;
+    int i, on_list;
+
+    if (in->frame - seen > 2u) {
+        memset(m, 0, sizeof *m);
+        opened = in->frame;
+    }
+    seen = in->frame;
+    on_list = m->sheet && !g_tl.sheet && t->has_profile;
+    ui_page_in(c, in, &m->in);
+    m->in.age = in->frame - opened;
+    m->in.closing = UI_NEVER;
+    ui_page_top(&m->top, t->title, "", clock, (int)sizeof clock);
+    m->people = t->people;
+    m->total = t->total;
+    m->news = t->news;
+    m->n = ui_min(t->nrows, UI_TAG_ROWS);
+    m->first = t->first;
+    m->count = t->count;
+    m->cur = t->sel;
+    memset(m->row, 0, sizeof m->row);
+    for (i = 0; i < m->n; i++) {
+        m->row[i].name = t->row[i].name;
+        m->row[i].greeting = t->row[i].greeting;
+        m->row[i].rgb = t->row[i].colour;
+        m->row[i].face = t->row[i].icon;
+        m->row[i].rank = t->row[i].rank;
+        m->row[i].hover = i == t->hover;
+    }
+    m->has_profile = t->has_profile;
+    m->profile_title = t->profile_title;
+    for (i = 0; i < UI_TAG_FACTS; i++) {
+        /* (the words stay without a passer-by) */
+        m->fact[i].label = t->has_profile ? t->label[i] : tl_label(i < 4 ? (u32)i : 7u, g_tl_text.label[i], (int)sizeof g_tl_text.label[i]);
+        m->fact[i].value = t->value[i];
+    }
+    m->sentence = t->sentence;
+    m->came = t->came;
+    m->doing = t->doing;
+    for (i = 0; i < 2; i++) {
+        m->count_of[i].label = t->count_label[i];
+        m->count_of[i].value = t->count_value[i];
+        m->own_count[i] = t->own_value[i];
+    }
+    m->picture = t->picture;
+    m->rank_mark = t->rank_mark;
+    m->map = ui_town_map();
+    tl_place((const TlRow *)t->map_of, &m->map_x, &m->map_y, &m->doing_mark);
+    m->own_title = t->own_title;
+    m->own_greeting = t->own_greeting;
+    m->slide = t->slide;
+    m->hints.n = 0;
+    m->hints.right = "";
+    ui_page_hint(&m->hints, "A", on_list ? ui_tr("Profile") : ui_tr("Thank"));
+    m->hints.hint[0].off = t->count == 0;
+    ui_page_hint(&m->hints, "Y", ui_tr("Message"));
+    ui_page_hint(&m->hints, "B", ui_tr("Back"));
+    m->sheet = 0;
+    ui_theme_pages()->tag_log(c, m);
+    t->shown = m->shown;
+    t->sheet_style = m->sheet;
+}
+
 int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *w)
 {
     static TlRow rows[TL_MAX];
@@ -821,6 +916,7 @@ int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, vo
     static const char *const hints[] = { "A", "Thank", "Y", "Message", "B", "Back" };
     static const char *const hints_list[] = { "A", "Profile", "Y", "Message", "B", "Back" };
     const UiThemeOps *th = ui_theme_active();
+    const int paged = UI_THEME_PAGE(tag_log);
     int count, i, hit, shown = g_tl.shown > 0 ? g_tl.shown : 4, clicked = -1, in_list;
     char num[16];
     const char *slots[1];
@@ -867,7 +963,7 @@ int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, vo
     m.map = tl_map_draw;
     m.hover = -1;
     for (i = 0; i < g_tl.nbox && g_tl.top + i < count; i++) {
-        int st = eidos_ui_hit(g_tl.box[i]);
+        int st = ui_spot_hit(&g_tl.spot[i]);
 
         if (st & EIDOS_UI_HOVER) {
             m.hover = i;
@@ -875,8 +971,8 @@ int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, vo
         if (st & EIDOS_UI_CLICK) {
             clicked = g_tl.top + i;
         }
-        if (g_tl.box[i].w > 0) {
-            int wheel = eidos_ui_wheel(g_tl.box[i]);
+        if (g_tl.spot[i].r.w > 0) {
+            int wheel = eidos_ui_wheel(ui_spot_box(&g_tl.spot[i]));
 
             if (wheel != 0) {
                 g_tl.sel -= wheel;
@@ -959,7 +1055,10 @@ int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, vo
     m.slide = g_tl.slide;
 
     view->blur = 1;
-    if (th != NULL && th->taglog != NULL) {
+    if (paged) {
+        view->sharp = 1;
+        taglog_page(c, in, &m);
+    } else if (th != NULL && th->taglog != NULL) {
         th->taglog(c, &m);
     } else {
         taglog_kosmos(c, &m);
@@ -968,12 +1067,16 @@ int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, vo
     g_tl.sheet_style = m.sheet_style;
     g_tl.nbox = m.nrows < g_tl.shown ? m.nrows : g_tl.shown;
     for (i = 0; i < g_tl.nbox; i++) {
-        g_tl.box[i] = m.row[i].box;
+        memset(&g_tl.spot[i], 0, sizeof g_tl.spot[i]);
+        g_tl.spot[i].r = m.row[i].box;
+        if (paged) {
+            g_tl.spot[i] = g_tl_page.row[i].spot;
+        }
     }
 
     /* keys: with a sheet, A on the list brings the profile in and B takes it out again */
     in_list = g_tl.sheet_style && !g_tl.sheet && m.has_profile;
-    hit = menu_hint_bar(c, in, in_list ? hints_list : hints, 3);
+    hit = paged ? ui_page_hints_tapped(&g_tl_page.hints) : menu_hint_bar(c, in, in_list ? hints_list : hints, 3);
     if (count > 0 && ((edge & BW_KEY_A) || hit == 0)) {
         if (in_list) {
             g_tl.sheet = 1;

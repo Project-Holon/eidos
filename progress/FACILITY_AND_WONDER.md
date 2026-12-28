@@ -62,8 +62,8 @@ deposited. The flow is named end to end in aletheia:
 | Binding | Address | Function | Region | Kind | Evidence |
 |---|---|---|---|---|---|
 | `gts.entry` | 0x021542C0 | `EVENT_WORLDTRADE_Entry` | ov004 | event | the GTS overlay event; `layout/matched/ov004/pkt_ov004_021542C0.json`; it gathers the save handles (`src/game/ov004/event_worldtrade.c:73-80`) and calls `GAMESYSTEM_CallProc` with ov135's id 0x87 (`:53`) |
-| `gts.negotiate` | 0x0215C7E0 | `SCRCMD_PROC_CallGtsNegotiation` | ov010 | event | the script command that launches the negotiation; `layout/matched/ov010/pkt_ov010_0215C7E0.json`; it loads overlay 0x88 and parks the result (`src/matched/ov/ov010_func_0215C7E0.c:53-72`) |
-| `gts.negotiate.done` | 0x0215C7C4 | `SCRCMD_PROC_OnGtsNegotiationDone` | ov010 | event | the negotiation callback; `layout/matched/ov010/pkt_ov010_0215C7C4.json`; named by `ov010_func_0215C7E0.c:28` |
+| `gts.negotiate` | 0x0215C7E0 | `SCRCMD_PROC_CallMailBox` | ov010 | event | the script command that launches the negotiation; `layout/matched/ov010/pkt_ov010_0215C7E0.json`; it loads overlay 0x88 and parks the result (`src/matched/ov/ov010_func_0215C7E0.c:53-72`) |
+| `gts.negotiate.done` | 0x0215C7C4 | `SCRCMD_PROC_OnMailBoxDone` | ov010 | event | the negotiation callback; `layout/matched/ov010/pkt_ov010_0215C7C4.json`; named by `ov010_func_0215C7E0.c:28` |
 | `gts.deposit` | 0x0200AD6C | `WORLDTRADE_GetFromSave` | arm9 | state | reads the GTS deposit record, save block 0x2E, 0xF8 bytes; `layout/matched/arm9/pkt_0200AD6C.json`; `src/game/arm9/worldtrade.c:23-31,41` |
 | `gts.deposited` | 0x0200AD8C | `WORLDTRADE_GetIsDeposited` | arm9 | state | reads the deposit flag; `layout/matched/arm9/pkt_0200AD8C.json`; set by `WORLDTRADE_SetIsDeposited` 0x0200AD94 (`src/matched/arm9/func_0200AD94.c`) |
 | `gts.receive` | 0x0200AD9C | `WORLDTRADE_CopyPokemon` | arm9 | event | the received mon is copied out of the deposit record; `layout/matched/arm9/pkt_0200AD9C.json`; `src/matched/arm9/WORLDTRADE_CopyPokemon.c:21-24` |

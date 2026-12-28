@@ -234,6 +234,15 @@ int ui_page_hints_tapped(const UiPageHints *h)
     return -1;
 }
 
+void ui_page_hint(UiPageHints *h, const char *key, const char *what)
+{
+    if (h->n < UI_PAGE_HINTS) {
+        h->hint[h->n].key = key;
+        h->hint[h->n].what = what;
+        h->hint[h->n++].off = 0;
+    }
+}
+
 int ui_page_hints_input(const UiPageHints *h)
 {
     static const struct { const char *name; u32 key; } keys[] = {

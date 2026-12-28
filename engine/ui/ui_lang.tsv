@@ -854,6 +854,18 @@ ANIMATE	ANIMER	ANIMIEREN	ANIMA	ANIMAR
 CLEAR	EFFACER	LÖSCHEN	CANCELLA	BORRAR
 Zoom	Zoom	Zoom	Zoom	Zoom
 No Ribbons yet.	Pas encore de ruban.	Noch keine Bänder.	Ancora nessun fiocco.	Aún sin cintas.
+Black and white	Noir et blanc	Schwarz und weiß	Bianco e nero	Blanco y negro
+One slanted edge	Un bord incliné	Eine schräge Kante	Un bordo inclinato	Un borde inclinado
+Two leaning lanes	Deux voies penchées	Zwei schräge Bahnen	Due corsie inclinate	Dos carriles inclinados
+DIPLOMA	DIPLÔME	DIPLOM	DIPLOMA	DIPLOMA
+From %s	De %s	Von %s	Da %s	De %s
+%s's Mail	Lettre de %s	Brief von %s	Messaggio di %s	Carta de %s
+HALL OF FAME	PANTHÉON	RUHMESHALLE	SALA D'ONORE	HALL DE LA FAMA
+RECORD %d	RECORD %d	EINTRAG %d	RECORD %d	REGISTRO %d
+No.%d	N°%d	Nr.%d	N.%d	N.º %d
+Record	Record	Eintrag	Record	Registro
+LEVEL	NIVEAU	LEVEL	LIVELLO	NIVEL
+OT	DO	OT	AO	EO
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is
@@ -1695,3 +1707,8 @@ Draw	Tracer	Zeichnen	Traccia	Trazar
 Tool	Outil	Werkzeug	Strumento	Útil
 Animate	Animer	Animieren	Anima	Animar
 Sign	Signer	Unterschreiben	Firma	Firmar
+Physical	Physique	Physisch	Fisico	Físico
+Special	Spéciale	Spezial	Speciale	Especial
+Status move	Statut	Status	Di stato	Estado
+All the Pokémon in the Unova region	Tous les Pokémon de la région d'Unys	Alle Pokémon der Einall-Region	Tutti i Pokémon della regione di Unima	Todos los Pokémon de la región de Teselia
+The complete National Pokédex	Le Pokédex National complet	Der vollständige Nationale Pokédex	Il Pokédex Nazionale completo	La Pokédex Nacional completa

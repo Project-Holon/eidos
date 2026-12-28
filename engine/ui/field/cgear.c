@@ -524,7 +524,7 @@ static void plain_tile(EidosUiCtx *c, int themed, int x, int y, int w, int h, in
 
         (void)ui_part(c, "sheet-tile", &tile);
     } else {
-        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 4, hot ? UI_EDGE : UI_BODY2, edge, a);
+        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 4, hot ? UI_EDGE : UI_BODY2, hot ? UI_CYAN : edge, a);
     }
     memset(spot, 0, sizeof *spot);
     spot->r = ui_rect(x, y, w, h);
@@ -580,8 +580,8 @@ void field_cgear_plain(EidosUiCtx *c, UiCgearMenu *m)
         if (!foot) {
             ui_fill(c, bx + 4, by + 4, 3, th - 8, e->lit ? e->rgb : UI_EDGE2, 255);
             tx = ui_text(c, bx + 11, by + 15, e->state, e->off ? UI_EDGE2 : e->lit ? e->rgb : UI_GREY, -1, UI_FONT_SMALL, 1);
-            /* the player's shape, where the words leave it the room */
-            if (e->kind > 0) {
+            /* the player's shape, where the words leave it the room ("Not available" does not) */
+            if (e->kind > 0 && !(e->kind == UI_CGEAR_IR && e->off)) {
                 EidosUiRect saved;
 
                 ui_push(c, 0, 0, &saved);

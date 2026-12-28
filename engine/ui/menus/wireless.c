@@ -3,6 +3,7 @@
  */
 
 #include "menus.h"
+#include "../theme_pages.h"
 
 extern void  *GAMESYSTEM_GetGameComm(const void *gs) MN_WEAK;
 extern int    INTRUDE_COMM_GetRequestState(void *comm) MN_WEAK;
@@ -48,6 +49,56 @@ static const char *wl_text(u32 idx, const char *fallback)
     return t[0] != '\0' ? t : ui_tr(fallback);
 }
 
+/* The theme's page: the same buttons and facts.  Returns nothing: the page's taps are the game's. */
+static void wireless_page(EidosUiCtx *c, const EidosUiFrame *in, const void *w, int mode, int people)
+{
+    static UiWirelessPage m;
+    static char clock[8], here[64], players[16];
+    static u32 seen, opened, last;
+    const u32 edge = eidos_ui_keys_seen(&last);
+    int hint;
+
+    if (in->frame - seen > 2u) {
+        memset(&m, 0, sizeof m);
+        opened = in->frame;
+    }
+    seen = in->frame;
+    ui_page_in(c, in, &m.in);
+    m.in.age = in->frame - opened;
+    m.in.closing = UI_NEVER;
+    ui_page_top(&m.top, ui_tr("WIRELESS"), "", clock, (int)sizeof clock);
+    m.n_button = UI_WIRELESS_BUTTONS;
+    m.button[0].label = ui_tr("ENTRALINK");
+    snprintf(here, sizeof here, ui_trf("%d in the Entralink."), people);
+    m.button[0].words = mode == 2 ? here : mode == 3 ? ui_tr("Someone invites you.") : ui_tr("Go to the Entralink.");
+    m.button[0].calls = mode >= 2;
+    m.button[0].lit = 1;                /* the one that works */
+    m.button[1].label = ui_tr("XTRANSCEIVER");
+    m.button[1].words = ui_tr("Not available.");
+    m.button[1].off = 1;
+    m.n_fact = UI_WIRELESS_FACTS;
+    snprintf(players, sizeof players, "%u", rd32(w, 0x36C));
+    m.fact[0].name = wl_text(2, "Union Room");
+    m.fact[0].value = players;
+    m.fact[1].name = wl_text(4, "Wireless Distribution");
+    m.fact[1].value = (rd32(w, 0x364) & 32u) ? wl_text(5, "YES") : wl_text(6, "NO");
+    m.fact[2].name = wl_text(12, "C-Gear Detected");
+    m.fact[2].value = rd32(w, 0x374) ? wl_text(5, "YES") : wl_text(6, "NO");
+    m.hints.n = 0;
+    m.hints.right = "";
+    ui_page_hint(&m.hints, "A", ui_tr("Choose"));
+    ui_page_hint(&m.hints, "B", ui_tr("Back"));
+    memset(&m.button[0].spot, 0, sizeof m.button[0].spot);
+    ui_theme_pages()->wireless(c, &m);
+
+    hint = ui_page_hints_tapped(&m.hints);
+    if ((edge & BW_KEY_A) || hint == 0 || (ui_spot_hit(&m.button[0].spot) & EIDOS_UI_CLICK)) {
+        tap(67, 63);
+    } else if ((edge & BW_KEY_B) || hint == 1 || eidos_ui_right_click() || ui_page_beside(&m.in, &m.panel, &m.hints)) {
+        tap(224, 177);
+    }
+}
+
 static void wireless_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const struct {
@@ -82,6 +133,11 @@ static void wireless_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
         mode = INTRUDE_COMM_GetRequestState(comm);
     }
 
+    if (UI_THEME_PAGE(wireless)) {
+        view->sharp = 1;
+        wireless_page(c, in, w, mode, mode == 2 && INTRUDE_COMM_CountEventPeers != NULL ? INTRUDE_COMM_CountEventPeers(comm) : 0);
+        return;
+    }
     m = menu_modal_rect(c, 62, 280, 380, 0, 157, 157, 157);
     (void)ui_window(c, "wireless", &m.x, &m.y, &m.w, &m.h, NULL);
     ui_header(c, m.x + 4, m.y + 4, m.w - 8, ui_tr("WIRELESS"), NULL, NULL, UI_CYAN);

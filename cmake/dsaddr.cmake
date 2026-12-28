@@ -28,6 +28,8 @@ set(EIDOS_DSADDR_TOOL ${CMAKE_CURRENT_LIST_DIR}/../tools/dsaddr.py)
 get_filename_component(EIDOS_DSADDR_TOOL "${EIDOS_DSADDR_TOOL}" ABSOLUTE)
 set(EIDOS_DSADDR_DIR ${CMAKE_BINARY_DIR}/dsaddr)
 get_filename_component(EIDOS_GAMECUT_TOOL "${CMAKE_CURRENT_LIST_DIR}/../tools/gamecut.py" ABSOLUTE)
+get_filename_component(EIDOS_CARTRIDGE_TOOL "${CMAKE_CURRENT_LIST_DIR}/../tools/cartridge.py" ABSOLUTE)
+list(APPEND EIDOS_GAMECUT_TOOL ${EIDOS_CARTRIDGE_TOOL})
 # The final returns the copies get (tools/gamereturns.txt, gamecut add_returns).
 get_filename_component(EIDOS_GAMERETURNS "${CMAKE_CURRENT_LIST_DIR}/../tools/gamereturns.txt" ABSOLUTE)
 

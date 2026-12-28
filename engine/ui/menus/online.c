@@ -3,6 +3,7 @@
  */
 
 #include "menus.h"
+#include "../theme_pages.h"
 
 extern u32    POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) MN_WEAK;
 
@@ -351,6 +352,46 @@ static void login_run(EidosUiCtx *c, const EidosUiFrame *in, const u8 *w, int pr
     }
 }
 
+static UiOnlinePage g_on_page;          /* the ONLINE page, when the theme draws it whole */
+
+/* Draws the theme's page from the same model; returns the hint that was tapped, or -1. */
+static int online_page(EidosUiCtx *c, const EidosUiFrame *in, const UiOnline *o)
+{
+    UiOnlinePage *m = &g_on_page;
+    static char clock[8];
+    static u32 seen, opened;
+    int i;
+
+    if (in->frame - seen > 2u) {
+        memset(m, 0, sizeof *m);
+        opened = in->frame;
+    }
+    seen = in->frame;
+    ui_page_in(c, in, &m->in);
+    m->in.age = in->frame - opened;
+    m->in.closing = UI_NEVER;
+    ui_page_top(&m->top, o->title, "", clock, (int)sizeof clock);
+    m->button.label = o->name;
+    m->button.words = o->line;
+    m->button.lit = o->msg == NULL;
+    m->said = o->msg;
+    m->busy = o->busy;
+    memset(&m->ask, 0, sizeof m->ask);
+    m->ask.n = m->ask.total = o->answer[0] != NULL ? 2 : 0;
+    m->ask.cur = o->cur;
+    for (i = 0; i < m->ask.n; i++) {
+        m->ask.label[i] = o->answer[i];
+    }
+    m->hints.n = 0;
+    m->hints.right = "";
+    if (!o->busy) {
+        ui_page_hint(&m->hints, "A", ui_tr("Choose"));
+        ui_page_hint(&m->hints, "B", ui_tr("Back"));
+    }
+    ui_theme_pages()->online(c, m);
+    return ui_page_hints_tapped(&m->hints);
+}
+
 static void online_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const h_page[] = { "A", "Choose", "B", "Back" };
@@ -434,6 +475,7 @@ static void online_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                  || state == (void *)ov123_GSYNC_MENU_StateSaveFinish
                  || state == (void *)ov123_GSYNC_MENU_StateWaitTouchAfterMessage;
         int ready = state == (void *)ov123_GSYNC_MENU_StateButtonsActive;
+        const int paged = UI_THEME_PAGE(online);
 
         if (menu != g_on_menu) {
             g_on_menu = menu;
@@ -451,15 +493,20 @@ static void online_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
         }
         m.cur = g_on_cur;
-        if (th != NULL && th->online != NULL) {
-            th->online(c, &m);
+        if (paged) {
+            view->sharp = 1;
+            hit = online_page(c, in, &m);
         } else {
-            online_kosmos(c, &m);
+            if (th != NULL && th->online != NULL) {
+                th->online(c, &m);
+            } else {
+                online_kosmos(c, &m);
+            }
+            hit = menu_hint_bar(c, in, h_page, m.busy ? 0 : 2);
         }
-        hit = menu_hint_bar(c, in, h_page, m.busy ? 0 : 2);
         if (asks) {
             for (i = 0; i < 2; i++) {
-                int st = eidos_ui_hit(m.answer_box[i]);
+                int st = paged ? ui_spot_hit(&g_on_page.ask.spot[i]) : eidos_ui_hit(m.answer_box[i]);
 
                 if (st & EIDOS_UI_HOVER) {
                     g_on_cur = i;
@@ -478,7 +525,8 @@ static void online_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 tap(128, 60);
             }
         } else if (ready) {
-            if ((edge & BW_KEY_A) || hit == 0 || (eidos_ui_hit(m.tile) & EIDOS_UI_CLICK)) {
+            if ((edge & BW_KEY_A) || hit == 0
+                || ((paged ? ui_spot_hit(&g_on_page.button.spot) : eidos_ui_hit(m.tile)) & EIDOS_UI_CLICK)) {
                 tap(128, 80);
             } else if ((edge & BW_KEY_B) || hit == 1 || eidos_ui_right_click()) {
                 tap(224, 176);

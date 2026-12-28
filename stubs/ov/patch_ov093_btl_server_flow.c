@@ -39,7 +39,7 @@ typedef struct {
     u32 id : 8;
     u32 client : 5;
     u32 pad13 : 11;
-    u32 ignoreIfBusy : 1;
+    u32 afterSuccess : 1;
     u32 checkFainted : 1;
     u32 pad26 : 6;
 } BtlCmd;

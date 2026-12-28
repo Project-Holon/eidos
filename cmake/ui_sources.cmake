@@ -4,7 +4,19 @@ set(_ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui)
 
 # the pages Harmonia and Plasma draw whole (engine/ui/theme_pages.h): they go wherever the two themes go
 set(EIDOS_BW_PAGES
+    ${_ui}/pages/bag_art.c
+    ${_ui}/pages/bw_bag.c
+    ${_ui}/pages/bw_gear_apps.c
+    ${_ui}/pages/bw_tag_log.c
+    ${_ui}/pages/bw_diploma.c
+    ${_ui}/pages/bw_hall.c
+    ${_ui}/pages/bw_mail.c
+    ${_ui}/pages/bw_moves.c
+    ${_ui}/pages/bw_name.c
     ${_ui}/pages/bw_parts.c
+    ${_ui}/pages/bw_save.c
+    ${_ui}/pages/bw_settings.c
+    ${_ui}/pages/bw_summary.c
     ${_ui}/pages/harmonia.c
     ${_ui}/pages/harmonia_card.c
     ${_ui}/pages/harmonia_cgear.c
@@ -28,6 +40,7 @@ set(EIDOS_MENU_SOURCES
     ${_ui}/menus/egg.c
     ${_ui}/menus/ending.c
     ${_ui}/menus/entree.c
+    ${_ui}/menus/hall.c
     ${_ui}/menus/in_window.c
     ${_ui}/menus/geonet.c
     ${_ui}/menus/link_trade.c
@@ -41,6 +54,8 @@ set(EIDOS_MENU_SOURCES
     ${_ui}/menus/spin_trade.c
     ${_ui}/menus/survey.c
     ${_ui}/menus/taglog.c
+    ${_ui}/menus/diploma.c
+    ${_ui}/menus/mail.c
     ${_ui}/menus/townmap.c
     ${_ui}/menus/townmap_page.c
     ${_ui}/menus/trade.c
