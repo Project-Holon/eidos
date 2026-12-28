@@ -118,7 +118,7 @@ static void draw_row(const Saves *l, int i)
 {
     const UiSavesRow *r = &l->m->row[i];
     const int on = i == l->m->cur, high = on && !l->line.leans;
-    const u32 ink = r->off ? l->s->none : pl_row_ink(l->s, on);
+    const u32 ink = r->off ? l->s->dim : pl_row_ink(l->s, on);
     const s32 shadow = pl_row_shadow(l->s, on);
     const float mid = (l->y[i] + l->y[i + 1]) / 2.0f, tall = high ? 24.0f : 18.0f;
     int n = 0;
