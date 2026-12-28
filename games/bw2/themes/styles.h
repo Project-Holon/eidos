@@ -6,6 +6,8 @@
 #define BW2_THEMES_STYLES_H
 
 #define EIDOS_GAME_UI_STYLES(X) \
-    X(ACHROMA, "achroma", "Achroma", "ACHROMA")
+    X(ACHROMA, "achroma", "Achroma", "ACHROMA") \
+    X(HOROS, "horos", "Horos", "HOROS") \
+    X(HELIX, "helix", "Helix", "HELIX")
 
 #endif
