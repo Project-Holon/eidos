@@ -16,6 +16,7 @@
 #define CUT_X (270.0f - 16.0f * AC_LEAN)        /* where the paper begins on the foot row, at 640 dots */
 #define TAB_W 54.0f
 #define TAB_RISE 8              /* the paper's tab stands this much over the band, its line with it */
+#define SHOE_ROOM 8             /* the tab's black line and shadow, so that the player's shoes stay clear of its corner */
 #define RISE 4                  /* the sheets were drawn for a lower foot bar: all of it stands this much higher */
 
 static const u32 k_entry_rgb[UI_ENTRY_KINDS] = { AC_ORANGE, AC_RED, AC_BLUE, AC_GOLD, AC_VIOLET, AC_GREEN, AC_VIOLET };
@@ -293,7 +294,7 @@ void ac_field_menu(EidosUiCtx *c, UiFieldMenu *m)
     if (m->in.closing == UI_NEVER) {
         ui_fill(c, 0, 0, m->in.w, m->in.h, UI_RAW(0x000000u), 85);  /* the game darkens the world by a third */
     }
-    ui_page_world_foot(m->in.h - BAND_H - TAB_RISE + down);
+    ui_page_world_foot(m->in.h - BAND_H - TAB_RISE - SHOE_ROOM + down);
     ui_push(c, 0, down - RISE, &saved);
     s.x = -90.0f;
     s.y = top;

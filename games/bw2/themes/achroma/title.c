@@ -28,6 +28,7 @@ typedef struct Page {
     int dx;                     /* how much wider than 640 the canvas is */
     float gone;                 /* 1: not there yet, 0: it stands */
     u32 accent;                 /* what is chosen: Black 2's blue, White 2's red */
+    int sideways;               /* the saves change with left and right */
 } Page;
 
 /* ---- the ground, when there is no scene ---- */
@@ -174,8 +175,8 @@ static void draw_save(const Page *p)
 
         snprintf(t, sizeof t, "%d / %d", d->save, d->n_save);
         ac_ink_in(c, r - 18.0f - fx_text_w(c, t, UI_FONT_LARGE, 3), 157.0f, t, 0x207838u, 3);
-        ac_arrow(c, floorf(r - 12.0f), 163.0f, 4.0f, 0, word);
-        ac_arrow(c, floorf(r), 163.0f, 4.0f, 1, word);
+        ac_arrow(c, floorf(r - 12.0f), 163.0f, 4.0f, p->sideways ? 2 : 0, word);
+        ac_arrow(c, floorf(r), 163.0f, 4.0f, p->sideways ? 3 : 1, word);
     }
     if (d->figure != NULL) {
         fx_image(c, 5.0f, 177.0f, d->figure, 5, 255, 0, 0);
@@ -215,14 +216,15 @@ static void draw_save(const Page *p)
     ac_ink_in(c, 8.0f, 274.0f, fx_text_w(c, d->saved, UI_FONT_LARGE, 3) < card_end(286.0f) - 18.0f ? d->saved : d->date, 0x505048u, 3);
 }
 
-static u32 card_key(const UiTitlePage *m)
+static u32 card_key(const Page *p)
 {
+    const UiTitlePage *m = p->m;
     const UiTitleCard *d = &m->card;
     u32 key = fx_key(fx_key(fx_key(0, &d->there, sizeof d->there), &m->on_card, sizeof m->on_card), &d->figure, sizeof d->figure);
     const int step = d->lit ? (int)(m->in.frame / 8u) % 2 : 0;
     int i;
 
-    key = fx_key(fx_key(key, &step, sizeof step), &m->in.look, sizeof m->in.look);
+    key = fx_key(fx_key(fx_key(key, &step, sizeof step), &m->in.look, sizeof m->in.look), &p->sideways, sizeof p->sideways);
     if (d->figure != NULL && d->figure->rgba != NULL) {
         key = fx_key(key, d->figure->rgba, (size_t)(d->figure->w * d->figure->h) * 4u);
     }
@@ -248,7 +250,7 @@ static void draw_card(const Page *p)
     FxPart f;
 
     ui_push(p->c, x, p->up, &saved);
-    if (fx_part_begin(p->c, &f, "title card", card_key(p->m), -p->m->in.safe_l, (int)CARD_Y - 2, 226 + p->m->in.safe_l, 150)) {
+    if (fx_part_begin(p->c, &f, "title card", card_key(p), -p->m->in.safe_l, (int)CARD_Y - 2, 226 + p->m->in.safe_l, 150)) {
         const float a = y0 + 3.0f, b = CARD_END + 3.0f, left = -9.0f - (float)p->m->in.safe_l;
         const FxPoint q[4] = { { left, a }, { card_end(a) + 3.0f, a }, { card_end(b) + 3.0f, b }, { left, b } };
 
@@ -445,30 +447,10 @@ static void spot_at(UiSpot *s, float x, float y, float w, float h, float lean_r)
     s->lean_r = lean_r;
 }
 
-void ac_title_page(EidosUiCtx *c, UiTitlePage *m)
+static void card_spots(const Page *p)
 {
-    const float t = m->in.age < COMES ? 1.0f - ((float)m->in.age + 1.0f) / (float)COMES : 0.0f;
-    Page p = { c, m, m->in.look == AC_LOOK_WHITE2, m->in.h - 360, m->in.w - 640, t * t * t, 0 };
-    const float left = (float)m->in.safe_l, up = (float)p.up;
-    EidosUiRect saved;
-    int k;
-
-    p.accent = p.light ? 0xE82020u : 0x60A0F8u;
-    m->one_list = 0;
-    if (!m->scene) {
-        draw_ground(&p);
-    }
-    if (m->logo != NULL) {
-        fx_image(c, left + 5.0f - floorf(260.0f * p.gone), up + (m->in.large_bars ? 25.0f : 23.0f), m->logo, 3, 255, 0, 0);
-    }
-    draw_card(&p);
-    draw_rows(&p);
-    draw_strip(&p);
-    k = -(int)(37.0f * p.gone);
-    ui_push(c, 0, k, &saved);
-    ac_page_top(c, &m->in, &m->top, AC_ORANGE, AC_ORANGE);
-    ui_pop(c, 0, k, &saved);
-    ac_hints(c, &m->in, &m->hints, AC_ORANGE, p.light);
+    UiTitlePage *m = p->m;
+    const float left = (float)m->in.safe_l, up = (float)p->up;
 
     spot_at(&m->card.spot, 0.0f, up + (m->card.there ? CARD_Y : NONE_Y), left + (m->card.there ? CARD_X : card_end(NONE_Y)),
             CARD_END - (m->card.there ? CARD_Y : NONE_Y), AC_LEAN);
@@ -480,4 +462,139 @@ void ac_title_page(EidosUiCtx *c, UiTitlePage *m)
         spot_at(&m->card.before, r - 20.0f, up + 153.0f, 14.0f, 20.0f, 0.0f);
         spot_at(&m->card.after, r - 6.0f, up + 153.0f, 14.0f, 20.0f, 0.0f);
     }
+}
+
+static void draw_logo(const Page *p, const UiImage *logo, float gone)
+{
+    const UiPageIn *in = &p->m->in;
+
+    if (logo != NULL) {
+        fx_image(p->c, (float)in->safe_l + 5.0f - floorf(260.0f * gone), (float)p->up + (in->large_bars ? 25.0f : 23.0f), logo, 3, 255, 0, 0);
+    }
+}
+
+void ac_title_page(EidosUiCtx *c, UiTitlePage *m)
+{
+    const float t = m->in.age < COMES ? 1.0f - ((float)m->in.age + 1.0f) / (float)COMES : 0.0f;
+    Page p = { c, m, m->in.look == AC_LOOK_WHITE2, m->in.h - 360, m->in.w - 640, t * t * t, 0, 0 };
+    EidosUiRect saved;
+    int k;
+
+    p.accent = p.light ? 0xE82020u : 0x60A0F8u;
+    m->one_list = 0;
+    if (!m->scene) {
+        draw_ground(&p);
+    }
+    draw_logo(&p, m->logo, p.gone);
+    draw_card(&p);
+    draw_rows(&p);
+    draw_strip(&p);
+    k = -(int)(37.0f * p.gone);
+    ui_push(c, 0, k, &saved);
+    ac_page_top(c, &m->in, &m->top, AC_ORANGE, AC_ORANGE);
+    ui_pop(c, 0, k, &saved);
+    ac_hints(c, &m->in, &m->hints, AC_ORANGE, p.light);
+
+    card_spots(&p);
+}
+
+/* ---- the save files ---- */
+
+#define FILE_H    46.0f
+#define FILE_STEP 52.0f
+
+/* IMPORT and EXPORT, each with what it does under its name. */
+static void draw_files(const Page *p, UiSavesPage *m)
+{
+    const float right = 634.0f + (float)(p->dx - m->in.safe_r);
+    float need = 145.0f, left;
+    int i;
+
+    for (i = 0; i < UI_SAVES_ROWS; i++) {
+        need = fmaxf(need, fmaxf(fx_text_w(p->c, m->row[i].label, UI_FONT_LARGE, 4), fx_text_w(p->c, m->row[i].note, UI_FONT_LARGE, 3)) + 40.0f);
+    }
+    left = fmaxf(right - need, (float)m->in.safe_l + CARD_X + 30.0f) + floorf(260.0f * p->gone);
+    for (i = 0; i < UI_SAVES_ROWS; i++) {
+        UiSavesRow *w = &m->row[i];
+        const float y = ROWS_Y + (float)p->up + FILE_STEP * (float)i;
+        const int chosen = !m->busy && (i == m->cur || w->lit), light = p->light && !chosen;
+        const u32 off = p->light ? 0xA8A8A0u : 0x808088u;
+        AcCard k = { 0 };
+        float x;
+
+        k.x0 = left - FILE_STEP * (float)i * AC_LEAN;
+        k.x1 = right + floorf(260.0f * p->gone);
+        k.y = y;
+        k.h = FILE_H;
+        k.paint = chosen ? AC_CHOSEN : AC_REST;
+        k.upright1 = 1;
+        k.light = p->light;
+        ac_card(p->c, &k, &ac_paper);
+        x = k.x0 + 20.0f;
+        ac_text(p->c, x, y + 6.0f, w->label, w->off || m->busy ? off : AC_WHITE, light && !w->off && !m->busy, UI_FONT_LARGE, 4);
+        ac_text(p->c, x - 4.0f, y + 26.0f, w->note, w->off || m->busy ? off : chosen ? 0xE0E8F0u : light ? 0x909090u : 0xB8C0C8u,
+                light && !w->off && !m->busy, UI_FONT_LARGE, ac_size_for(p->c, w->note, right - x, 3));
+        spot_at(&w->spot, k.x0 + FILE_H / 2.0f * AC_LEAN, y, right - k.x0 - FILE_H / 2.0f * AC_LEAN, FILE_H, 0.0f);
+        w->spot.lean_l = AC_LEAN;
+    }
+}
+
+/* What happened, or where the files are, on the strip at the foot. */
+static void draw_told(const Page *p, const UiSavesPage *m)
+{
+    const float top = STRIP_Y + (float)p->up, x = 14.0f + (float)m->in.safe_l, right = (float)(m->in.w - m->in.safe_r) - 12.0f;
+    const int large = m->in.large_bars != 0;
+    AcSheet s = { 0 };
+    int i;
+
+    if (m->say[0] == '\0' && m->n_folder == 0) {
+        return;
+    }
+    s.x = -90.0f;
+    s.y = top;
+    s.foot = m->in.h;
+    s.light = p->light;
+    s.edge = AC_WHITE;
+    ac_sheet(p->c, &s, &ac_paper);
+    if (m->say[0] != '\0') {
+        const int one = fx_text_w(p->c, m->say, UI_FONT_LARGE, 3) <= right - x;
+        const AcPara q = { NULL, x, top + (one ? 16.0f : 8.0f) - (large ? 4.0f : 0.0f), right, 14.0f, 2, 3, 0,
+                           !m->say_bad ? AC_WHITE : p->light ? 0xC02020u : 0xF87070u, p->light };
+
+        (void)ac_para(p->c, &q, m->say);
+        return;
+    }
+    for (i = 0; i < m->n_folder && i < 2; i++) {
+        const float y = top + (large ? 4.0f : 8.0f) + 14.0f * (float)i;
+        const float at = ac_text(p->c, x, y, m->folder_label[i], p->light ? 0x909090u : 0xB8C0C8u, p->light, UI_FONT_LARGE, 3) + 8.0f;
+
+        ac_text(p->c, at, y, m->folder[i], AC_WHITE, p->light, UI_FONT_LARGE, ac_size_for(p->c, m->folder[i], right - at, 3));
+    }
+}
+
+/* The title menu's saves: its card stays where it is, the rows make room for what can be done with the save. */
+void ac_saves_page(EidosUiCtx *c, UiSavesPage *m)
+{
+    static UiTitlePage as;
+    const float t = m->in.age < COMES / 2u ? 1.0f - ((float)m->in.age + 1.0f) / (float)(COMES / 2u) : 0.0f;
+    Page p = { c, &as, m->in.look == AC_LOOK_WHITE2, m->in.h - 360, m->in.w - 640, 0.0f, 0, 1 };
+
+    as.in = m->in;
+    as.scene = m->scene;
+    as.card = m->card;
+    p.accent = p.light ? 0xE82020u : 0x60A0F8u;
+    if (!m->scene) {
+        draw_ground(&p);
+    }
+    draw_logo(&p, NULL, 0.0f);      /* UiSavesPage has no logo yet */
+    draw_card(&p);
+    p.gone = t * t * t;
+    draw_files(&p, m);
+    draw_told(&p, m);
+    ac_page_top(c, &m->in, &m->top, AC_ORANGE, AC_ORANGE);
+    ac_hints(c, &m->in, &m->hints, AC_ORANGE, p.light);
+    card_spots(&p);
+    m->card.spot = as.card.spot;
+    m->card.before = as.card.before;
+    m->card.after = as.card.after;
 }

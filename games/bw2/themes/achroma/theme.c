@@ -41,6 +41,7 @@ const UiThemePages ui_pages_achroma = {
     .townmap = ac_townmap,
     .card = ac_card_page,
     .title_menu = ac_title_page,
+    .saves = ac_saves_page,
     .settings = ac_settings,
     .battle = ac_battle,
     .battle_bag = ac_battle,
