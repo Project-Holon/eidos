@@ -34,8 +34,8 @@ static const int d_y[4] = { 108, 60, 108, 60 };
 static const int t_x[6] = { 48, 208, 128, 128, 208, 48 };
 static const int t_y[6] = { 108, 60, 108, 60, 108, 60 };
 
-/* The view positions a row of the choice stands for, and which can be chosen; returns how many. */
-static int target_rows(const Bt *b, int vp_list[6], int legal[6])
+/* The view positions a row of the choice stands for, and which can be chosen; returns how many.  `together`: one choice for all of them. */
+static int target_rows(const Bt *b, int vp_list[6], int legal[6], int *together)
 {
     const u8 *targets;
     int count, group, rows = 0, vp, i;
@@ -59,6 +59,9 @@ static int target_rows(const Bt *b, int vp_list[6], int legal[6])
      * several at once (Earthquake, Surf) lists them as the alternate set,
      * one choice for all of them */
     group = count == 0 && targets[1] != 0;
+    if (together != NULL) {
+        *together = group;
+    }
     for (i = 0; i < rows; i++) {
         int slot = bt_view_slot(b, vp_list[i]), j, n = group ? targets[1] : count;
 
@@ -135,12 +138,12 @@ static void target_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     UiBattle *m = bt_page_begin(c, in, b, UI_BTL_TARGET);
     const UiBattle *was = bt_page_was();
     const int touch = eidos_ui_is_touch();
-    int vp_list[6], legal[6], rows, i, ci = -1, to, pick = -1, known = 1, px, py, pressed, released, hov = -1;
+    int vp_list[6], legal[6], rows, together, i, ci = -1, to, pick = -1, known = 1, px, py, pressed, released, hov = -1;
     EidosUiRect at[6];
     char prompt[96];
 
     keys_live(b);
-    rows = target_rows(b, vp_list, legal);
+    rows = target_rows(b, vp_list, legal, &together);
     for (i = 0; i < rows; i++) {
         const UiBattleMon *w = page_mon(m, b, vp_list[i]);
 
@@ -200,7 +203,7 @@ static void target_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         UiBattleMon *w = page_mon(m, b, vp_list[i]);
 
         if (w != NULL && legal[i]) {
-            w->aimed = i == ci ? 2 : 1;
+            w->aimed = i == ci || together ? 2 : 1;     /* (a move that hits several is on all of them) */
         }
         if (!known) {
             MonView v;
@@ -227,9 +230,11 @@ static void target_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     target_prompt(b, prompt, sizeof prompt);
     m->say.letters = NULL;
     m->say.words = bt_page_keep(prompt);
-    bt_page_hint(m, "A", "Choose");
+    bt_page_hint(m, "A", together ? "Use" : "Choose");
     bt_page_hint(m, "B", "Back");
-    bt_page_hint(m, "Arrows", "Move");
+    if (!together) {
+        bt_page_hint(m, "Arrows", "Move");
+    }
     bt_page_draw(c, view, m, ui_theme_pages()->battle);
 }
 
@@ -264,7 +269,7 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     keys_live(&b);
     cur = bt_input_cursor(&b);
-    rows = target_rows(&b, vp_list, legal);
+    rows = target_rows(&b, vp_list, legal, NULL);
     /* Every legal target drawn this frame: corners on the Pokemon
      * themselves stand for the list, the arrows go by where they stand and
      * a click on one picks it.  Drawn first, under the interface. */

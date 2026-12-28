@@ -100,6 +100,31 @@ void bt_chooser_corners(EidosUiCtx *c, const Bt *b)
 static const int tap_x[4] = { 127, 40, 215, 128 };
 static const int tap_y[4] = { 84, 167, 167, 171 };
 
+/* Whose commands Back opens again: the one asked before this one in the
+ * same turn (the game leaves out who cannot choose), or NULL. */
+static const char *asked_before(const UiBattle *m, int can_back)
+{
+    static int before[3] = { -1, -1, -1 }, last = -1;
+    int i, me = -1, at = -1;
+
+    for (i = 0; i < m->n_mine; i++) {
+        me = m->mine[i].chooses ? m->mine[i].place : me;
+    }
+    if (me < 0 || me > 2) {
+        return NULL;
+    }
+    if (!can_back) {
+        before[0] = before[1] = before[2] = -1;
+    } else if (last >= 0 && last < me) {
+        before[me] = last;
+    }
+    last = me;
+    for (i = 0; i < m->n_mine; i++) {
+        at = m->mine[i].place == before[me] ? i : at;
+    }
+    return at >= 0 ? m->mine[at].name : NULL;
+}
+
 /* The commands for a theme that draws the battle whole. */
 static void action_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b)
 {
@@ -108,6 +133,7 @@ static void action_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     const int can_back = b->aux != NULL ? b->aux[0x8B] : 0;
     EidosUiRect at[4];
     char prompt[96];
+    const char *name = asked_before(m, can_back);
     int i, cur, to, hovered = -1, en[4];
 
     keys_live(b);
@@ -152,7 +178,10 @@ static void action_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     m->say.letters = NULL;
     m->say.words = bt_page_keep(bt_prompt_choosing(b, prompt, sizeof prompt));
     bt_page_hint(m, "A", "Select");
-    if (can_back) {
+    if (can_back && name != NULL) {
+        snprintf(prompt, sizeof prompt, ui_trf("Back to %s"), name);
+        bt_page_hint(m, "B", bt_page_keep(prompt));
+    } else if (can_back) {
         bt_page_hint(m, "B", "Back");
     }
     bt_page_hint(m, "Arrows", "Move");
