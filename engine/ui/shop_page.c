@@ -17,12 +17,12 @@
 #include "input.h"
 #include "party/party.h"
 
-#define PAGE_ROWS 7
+#define PAGE_ROWS 7             /* unless the theme says how many (UiShopPage.seen) */
 
 static UiShopPage g_m;
 static const void *g_work;
 static u32 g_opened, g_seen, g_cur_at, g_ask_at;
-static int g_cur_was, g_px;
+static int g_cur_was, g_px, g_pitch, g_rows;
 
 static void page_item(const Shop *s, UiPageItem *q, u32 id, char *name, int n, PartyMoveWords *words)
 {
@@ -66,18 +66,24 @@ static void page_list(const Shop *s, UiShopPage *m)
 {
     static char name[UI_SHOP_ROWS][64];
     static PartyMoveWords words[UI_SHOP_ROWS];
-    const int last = ui_max(0, m->n - PAGE_ROWS), pitch = m->list.r.h / PAGE_ROWS;
+    const int across = ui_clamp(m->across, 1, UI_SHOP_ROWS / 2);
+    const int rows = ui_clamp((m->seen > 0 ? m->seen : PAGE_ROWS) / across, 1, UI_SHOP_ROWS / across - 1);
+    const int last = ui_max(0, (m->n + across - 1) / across - rows), pitch = m->list.r.h / rows, at = s->cursor / across;
     int i, held = 0;
 
     if (pitch > 0) {
-        if (s->cursor != g_cur_was) {
+        if (g_pitch > 0 && pitch != g_pitch) {
+            g_px = g_px / g_pitch * pitch;
+        }
+        g_pitch = pitch;
+        if (s->cursor != g_cur_was || rows != g_rows) {
             /* the row the keys went to comes into sight */
-            const int top = (g_px + pitch - 1) / pitch, bottom = g_px / pitch + PAGE_ROWS - 1;
+            const int top = (g_px + pitch - 1) / pitch, bottom = g_px / pitch + rows - 1;
 
-            if (s->cursor < top) {
-                g_px = s->cursor * pitch;
-            } else if (s->cursor > bottom) {
-                g_px = (s->cursor - PAGE_ROWS + 1) * pitch;
+            if (at < top) {
+                g_px = at * pitch;
+            } else if (at > bottom) {
+                g_px = (at - rows + 1) * pitch;
             }
         }
         if (s->state == S_LIST && last > 0) {
@@ -86,11 +92,12 @@ static void page_list(const Shop *s, UiShopPage *m)
         if (!held) {
             g_px = ui_clamp((g_px + pitch / 2) / pitch, 0, last) * pitch;
         }
-        m->first = g_px / pitch;
+        m->first = g_px / pitch * across;
         m->slide = (g_px % pitch) * 256 / pitch;
     }
     g_cur_was = s->cursor;
-    m->n_row = ui_min(m->slide != 0 ? PAGE_ROWS + 1 : PAGE_ROWS, m->n - m->first);
+    g_rows = rows;
+    m->n_row = ui_min((m->slide != 0 ? rows + 1 : rows) * across, m->n - m->first);
     for (i = 0; i < m->n_row; i++) {
         UiShopRow *r = &m->row[i];
         u32 price;
@@ -248,7 +255,7 @@ void shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
         memset(m, 0, sizeof *m);
         g_work = s->t;
         g_opened = g_cur_at = g_ask_at = in->frame;
-        g_px = 0;
+        g_px = g_pitch = 0;
         g_cur_was = -1;
     }
     g_seen = in->frame;
