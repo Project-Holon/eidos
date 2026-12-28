@@ -1239,7 +1239,7 @@ static int build_sdat(const char *rel, int layer, u8 **out, u32 *out_size)
             files[nadd][k].name = decls[nadd].entries[k].file;
             files[nadd][k].data = read_whole(fp, &sz);
             files[nadd][k].size = sz;
-            if (files[nadd][k].data == NULL) {
+            if (files[nadd][k].data == NULL && !decls[nadd].entries[k].replace) {   /* (the merge tells of those) */
                 fprintf(stderr, "vfs: %s: cannot read\n", fp);
                 nadd++;
                 goto done;
