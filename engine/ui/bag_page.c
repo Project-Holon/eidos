@@ -89,7 +89,8 @@ static void page_answers(const BagView *v, UiBagPage *m, const EidosUiFrame *in)
         m->ask.label[1] = ui_tr("BACK");
     }
     for (i = 0; i < n; i++) {
-        if (m->ask.n == n && (ui_spot_hit(&m->ask.spot[i]) & EIDOS_UI_HOVER) && i != cur) {
+        /* (where the chosen answer comes to the middle, one that did so under the pointer would run away from it) */
+        if (!m->middle && m->ask.n == n && (ui_spot_hit(&m->ask.spot[i]) & EIDOS_UI_HOVER) && i != cur) {
             if (m->step != UI_BAG_AMOUNT) {
                 bag_menu_put(v, i);     /* the game's cursor follows the pointer */
             }

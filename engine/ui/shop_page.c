@@ -154,7 +154,7 @@ static void page_answers(const Shop *s, UiShopPage *m, const EidosUiFrame *in)
         cur = shop_yesno(s);
     }
     for (i = 0; i < m->ask.n && had == m->ask.n; i++) {
-        if (i != cur && (ui_spot_hit(&m->ask.spot[i]) & EIDOS_UI_HOVER)) {
+        if (!m->middle && i != cur && (ui_spot_hit(&m->ask.spot[i]) & EIDOS_UI_HOVER)) {
             if (m->step == UI_SHOP_ASK) {
                 shop_yesno_put(s, i);
             }
