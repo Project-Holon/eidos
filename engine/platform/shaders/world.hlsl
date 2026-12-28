@@ -49,10 +49,10 @@ float3 sharp(Texture2D<float4> t, SamplerState s, float2 uv, float2 texsize, flo
     return t.Sample(s, p / texsize).rgb;
 }
 
-// what the DS screen shows in column cx of row cy, at its first or last column (at x, y of its rectangle): the 2D, or
-// the 3D with it
-float3 at_edge(int cx, int cy, float x, float y)
+// what the DS screen shows at x, y of its rectangle (0 to 1): the 2D, or the 3D with it
+float3 shown(float x, float y)
 {
+    int cx = clamp(int(floor(x * sz2.x)), 0, int(sz2.x) - 1), cy = clamp(int(floor(y * sz2.y)), 0, int(sz2.y) - 1);
     float3 T = tex.Load(int3(cx, cy, 0)).rgb, B = behind.Load(int3(cx, cy, 0)).rgb;
     if (all(T == B)) return T;
     float4 e = g3d.SampleLevel(s2, float2(x, y), 0.0);
@@ -65,6 +65,21 @@ float3 at_edge(int cx, int cy, float x, float y)
         if (any(T != X)) d = min(float3(1.0, 1.0, 1.0), X + clamp((T.g - X.g) / sent.g, 0.0, 1.0) * d);
     }
     return d;
+}
+
+// the ground beside the DS screen (crop 2): plat_gl.c's beside()
+float3 beside(float x, float y)
+{
+    for (int k = 0; k < 2; k++) {
+        float p = k == 0 ? 16.0 / 256.0 : 16.0 / 300.0;
+        bool same = true;
+        for (int i = 0; i < 5; i++) {
+            float t = (0.5 + 2.5 * float(i)) / 256.0;
+            if (any(abs(shown(t, y) - shown(t + p, y)) > 0.008)) same = false;
+        }
+        if (same) return shown(x - p * floor(x / p), y);
+    }
+    return shown(x < 0.0 ? 0.5 / dsr.z : 1.0 - 0.5 / dsr.z, y);
 }
 
 float4 fs_main(VSOut i) : SV_Target0
@@ -81,15 +96,10 @@ float4 fs_main(VSOut i) : SV_Target0
     else if (m.x == 2) P = (1.0 - bfac) * P;
     bool inside = m.w == 0 && duv.x >= 0.0 && duv.y >= 0.0 && duv.x < 1.0 && duv.y < 1.0;
     // a scene drawn for the DS's own frame: nothing outside its rectangle
-    // (crop 2: a row with one colour at both edges, 2D or 3D, goes on to the sides)
+    // (crop 2: its ground goes on to the sides)
     if (m2.x != 0 && (duv.x < 0.0 || duv.y < 0.0 || duv.x >= 1.0 || duv.y >= 1.0)) {
-        if (m2.x > 1 && m.w == 0 && duv.y >= 0.0 && duv.y < 1.0) {
-            int2 sc = int2(texsize);
-            int cy = clamp(int(floor(duv.y * texsize.y)), 0, sc.y - 1);
-            float3 L = at_edge(0, cy, 0.5 / dsr.z, duv.y), R = at_edge(sc.x - 1, cy, 1.0 - 0.5 / dsr.z, duv.y);
-            if (all(abs(L - R) < 0.006))
-                return float4(L, 1.0);
-        }
+        if (m2.x > 1 && m.w == 0 && duv.y >= 0.0 && duv.y < 1.0)
+            return float4(beside(duv.x, duv.y), 1.0);
         return float4(0.0, 0.0, 0.0, 1.0);
     }
     // a move's effect background continues past the DS screen's left and

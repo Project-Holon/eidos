@@ -319,8 +319,9 @@ static const char *k_fsw =
     "in vec2 uv;\n"
     "out vec4 color;\n"
     SHARP_FN
-    /* what the DS screen shows in column cx of row cy, at its first or last column: the 2D, or the 3D (P, A) with it */
-    "vec3 at_edge(int cx, int cy, float x, float y) {\n"
+    /* what the DS screen shows at x, y of its rectangle (0 to 1): the 2D, or the 3D with it */
+    "vec3 shown(float x, float y) {\n"
+    "    int cx = clamp(int(floor(x * texsize.x)), 0, int(texsize.x) - 1), cy = clamp(int(floor(y * texsize.y)), 0, int(texsize.y) - 1);\n"
     "    vec3 T = texelFetch(tex, ivec2(cx, cy), 0).rgb, B = texelFetch(behind, ivec2(cx, cy), 0).rgb;\n"
     "    if (all(equal(T, B))) { return T; }\n"
     "    vec4 e = texture(g3d, vec2(x, 1.0 - y));\n"
@@ -333,6 +334,20 @@ static const char *k_fsw =
     "        if (any(notEqual(T, X))) { d = min(vec3(1.0), X + clamp((T.g - X.g) / sent.g, 0.0, 1.0) * d); }\n"
     "    }\n"
     "    return d;\n"
+    "}\n"
+    /* the ground beside the DS screen (crop 2): the row's pattern goes on, the game's checks of 16 dots or the same
+     * drawn at 256 to 300, when the left edge shows it twice (one colour does too); else the edge's own colour */
+    "vec3 beside(float x, float y) {\n"
+    "    for (int k = 0; k < 2; k++) {\n"
+    "        float p = k == 0 ? 16.0 / 256.0 : 16.0 / 300.0;\n"
+    "        bool same = true;\n"
+    "        for (int i = 0; i < 5; i++) {\n"
+    "            float t = (0.5 + 2.5 * float(i)) / 256.0;\n"
+    "            if (any(greaterThan(abs(shown(t, y) - shown(t + p, y)), vec3(0.008)))) { same = false; }\n"
+    "        }\n"
+    "        if (same) { return shown(x - p * floor(x / p), y); }\n"
+    "    }\n"
+    "    return shown(x < 0.0 ? 0.5 / dsr.z : 1.0 - 0.5 / dsr.z, y);\n"
     "}\n"
     "void main() {\n"
     /* the place in the world's own pixels: gl_FragCoord counts from the
@@ -356,14 +371,9 @@ static const char *k_fsw =
     "    vec4 res = vec4(0.0, 0.0, 0.0, 1.0);\n"
     /* A scene drawn for the DS's own frame: nothing outside its rectangle. */
     "    bool done = crop != 0 && (duv.x < 0.0 || duv.y < 0.0 || duv.x >= 1.0 || duv.y >= 1.0);\n"
-    /* crop 2: a row with one colour at both edges goes on to the sides, be it 2D or 3D */
+    /* crop 2: its ground goes on to the sides */
     "    if (done && crop > 1 && hide2d == 0 && rows) {\n"
-    "        ivec2 sc = ivec2(texsize);\n"
-    "        int cy = clamp(int(floor(duv.y * texsize.y)), 0, sc.y - 1);\n"
-    "        vec3 L = at_edge(0, cy, 0.5 / dsr.z, duv.y), R = at_edge(sc.x - 1, cy, 1.0 - 0.5 / dsr.z, duv.y);\n"
-    "        if (all(lessThan(abs(L - R), vec3(0.006)))) {\n"
-    "            res = vec4(L, 1.0);\n"
-    "        }\n"
+    "        res = vec4(beside(duv.x, duv.y), 1.0);\n"
     "    }\n"
     /* A move's effect background (BG3 with the move's picture, the other
      * 2D layers left out) continues past the DS screen's left and right
