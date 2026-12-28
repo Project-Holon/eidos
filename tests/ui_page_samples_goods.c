@@ -287,7 +287,7 @@ int sample_shop(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
 }
 
 /* ---- the title menu.  cur: the row, the save is 0; own: 0 all rows, 1 no save, 2 the third of five saves and the key system's settings,
- * 3 no scene behind it, 4 an update, 5 nothing is chosen, 6 long words, 7 the arrangement of before ---- */
+ * 3 no scene behind it, 4 an update, 5 nothing is chosen, 6 long words ---- */
 
 int sample_title(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s)
 {
@@ -298,7 +298,7 @@ int sample_title(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int c
     UiTitlePage *const m = &page;
     int i, n = 0;
 
-    if (t->title_menu == NULL || own > 7) {
+    if (t->title_menu == NULL || own > 6) {
         return -1;
     }
     memset(m, 0, sizeof *m);
@@ -307,7 +307,6 @@ int sample_title(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int c
     m->top.title = "EIDOS";
     m->top.right = "";
     m->scene = own != 3;
-    m->before = own == 7;
     m->card.there = own != 1;
     m->card.none = "NO SAVES";
     m->card.label = own == 6 ? "WEITER" : "CONTINUE";

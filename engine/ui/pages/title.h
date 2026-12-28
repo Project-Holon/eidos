@@ -66,11 +66,24 @@ typedef struct UiTitleCard {
     UiSpot before, after;       /* out: the arrows to the other saves, with n_save over 1 */
 } UiTitleCard;
 
+#define UI_LOGO_SUB 3
+#define UI_LOGO_EDGE 3
+
+/* The logo's outline as numbers, for a game whose logo is drawn for its own title's ground only
+ * (engine/ui/title/logo_edge.c).  The game's bw_logo_edge(key, out) answers with those of the picture `key` names,
+ * 0: none, and then the logo stays as it is. */
+typedef struct UiLogoEdge {
+    const char *outline, *exact;
+    int ground;                 /* what it was drawn for: 0 black, 255 white   */
+} UiLogoEdge;
+
 typedef struct UiTitlePage {
     UiPageIn in;
     UiPageTop top;              /* title: "EIDOS"; right: its version          */
     int scene;                  /* 1: the title's scene stands behind it       */
     const UiImage *logo;        /* the game's logo, cut to its picture; NULL: not read yet */
+    const UiImage *logo_fine;   /* the same for any ground, with UI_LOGO_SUB dots for each of the game's and UI_LOGO_EDGE of
+                                   the game's more on every side; NULL: this game's logo is the one above only */
     UiTitleCard card;
     const char *version;        /* "BLACK 2"                                   */
     int n_row;
@@ -84,7 +97,6 @@ typedef struct UiTitlePage {
     int one_list;               /* out: 1: the card is the first row of one list, UP and DOWN go through all of it and
                                    LEFT and RIGHT choose the save.  0: the card stands beside the rows, LEFT and RIGHT
                                    go between them and UP and DOWN on the card choose the save */
-    int before;                 /* 1: Horos and Helix draw the arrangement they had before the scene's own section */
 } UiTitlePage;
 
 /* The save files (the title menu's Saves button): the save shown, with the
@@ -103,6 +115,8 @@ typedef struct UiSavesPage {
     UiPageIn in;
     UiPageTop top;              /* title: "SAVES"; right: "3 SAVES"            */
     int scene;                  /* as UiTitlePage's                            */
+    const UiImage *logo;        /* as UiTitlePage's                            */
+    const UiImage *logo_fine;
     UiTitleCard card;           /* there 0: `none` is "No save yet."           */
     UiSavesRow row[UI_SAVES_ROWS];
     int cur;                    /* the chosen row                              */

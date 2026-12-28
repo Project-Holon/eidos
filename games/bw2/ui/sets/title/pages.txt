@@ -3,6 +3,7 @@ engine/ui/title/boot.c
 engine/ui/title/title.c
 engine/ui/title/menu.c
 engine/ui/title/logo.c
+engine/ui/title/logo_edge.c
 engine/ui/title/saves.c
 engine/ui/title/style.c
 engine/ui/title/version.c

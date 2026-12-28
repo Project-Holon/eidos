@@ -59,7 +59,8 @@ const u32 eidos_ui_group_count = sizeof eidos_ui_groups / sizeof eidos_ui_groups
 /* The shared pages ask for these by weak names, and the interface is a library: the linker takes a file out of it
  * only for a name somebody asks for outright.  (Without this line a move's own background was black.) */
 extern int bw_anim_effect_bg_shown(void);
-int (*const ui_answers[])(void) = { bw_anim_effect_bg_shown };
+int bw2_logo_edges(void);       /* sets/title: with it bw_logo_edge */
+int (*const ui_answers[])(void) = { bw_anim_effect_bg_shown, bw2_logo_edges };
 
 /* The PC's search opens with START, as on this game's own PC (engine/ui/recipe_pc.c). */
 int ui_pc_start_filters(void);
