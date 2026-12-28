@@ -153,6 +153,10 @@ void ac_moves(EidosUiCtx *c, UiMovesPage *m)
     if (i >= 0 && i < m->n && i < q.rows) {
         f.move = &m->row[i].move;
     }
+    if (speaks) {               /* clear of the strip's shadow */
+        f.words = 28.0f;
+        f.step = 17.0f;
+    }
     if (known) {
         f.max = 3;
     } else if (asked) {
