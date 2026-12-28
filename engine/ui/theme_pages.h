@@ -599,6 +599,10 @@ struct UiThemePages {
     int exact_arrows;           /* 1: the hints name the arrows that do something ("Up Down"); 0: "Arrows" on every list */
     int empty_ribbons;          /* 1: the summary has its RIBBONS tab for a Pokemon without one too (UiSummaryPage.no_ribbons) */
     short title_dx, title_dy;   /* the scene behind the title menu stands this many dots aside, so that the rows leave it free */
+    int battle_lists;           /* 1: of a battle this theme draws only the Bag and the party's list and its menu, over the
+                                   plates as they are (`battle` is NULL), with the keys of the plain arrangement: the
+                                   game's own cursor goes over the two columns and BACK (UiBattle.back_hover), the menu
+                                   has CANCEL as its fourth row, the items used last are entries (cur == n_row, last_cur) */
     void (*manual)(EidosUiCtx *c, UiManualPage *m);     /* the Help program of the Pokemon Center's PC */
     int name_fine;              /* 1: the name entry draws at the window's own pixels (fine.h) */
 };

@@ -30,6 +30,17 @@ void bt_right_free(int y)
     g_foe_right_bottom = y;
 }
 
+/* The plates, the balls and the weather as they are, for a page that a theme draws over them (UiThemePages.battle_lists). */
+void bt_plates_under(EidosUiCtx *c, const Bt *b)
+{
+    UiBattleLayout l;
+    Shell s;
+
+    bt_shell_layout(c, b, &s);
+    bt_battle_begin(c, &s, &l, UI_BATTLE_MESSAGE);
+    bt_shell_draw(c, b, &s, NULL, 0);
+}
+
 void bt_shell_layout(EidosUiCtx *c, const Bt *b, Shell *s)
 {
     int w = c->canvas->w, h = c->canvas->h;
