@@ -23,6 +23,7 @@ GROUP(dex);
 GROUP(input);
 GROUP(title);
 GROUP(boot);
+GROUP(starter);
 
 /* the menus this game has so far */
 extern const EidosUiRecipe menu_recipe_catch, menu_recipe_options, menu_recipe_save, menu_recipe_townmap, menu_recipe_card, menu_recipe_relearn, menu_recipe_cghelp,
@@ -49,6 +50,7 @@ const EidosUiRecipeGroup eidos_ui_groups[] = {
     { k_menus, &k_menu_count },
     { ui_recipes_field, &ui_recipes_field_count },
     { ui_recipes_boot, &ui_recipes_boot_count },
+    { ui_recipes_starter, &ui_recipes_starter_count },
     { ui_recipes_lower, &ui_recipes_lower_count },
 };
 

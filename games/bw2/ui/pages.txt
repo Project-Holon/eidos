@@ -31,6 +31,8 @@ engine/ui/pages/bw_save.c
 engine/ui/pages/bw_settings.c
 engine/ui/pages/bw_summary.c
 engine/ui/pages/bw_trade.c
+engine/ui/pages/bw_multiplayer.c
+engine/ui/pages/bw_gift.c
 engine/ui/pages/harmonia.c
 engine/ui/pages/harmonia_card.c
 engine/ui/pages/harmonia_cgear.c

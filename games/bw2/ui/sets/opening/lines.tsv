@@ -1,0 +1,8 @@
+# Single lines that differ: file, Black's line, this game's, reason.
+engine/ui/recipe_starter.c	#define PSEL_ST_PROMPT  4               /* the closed box, under a prompt    */	#define PSEL_ST_PROMPT  (-1)            /* this game asks nothing before the case opens */	PSEL_Main has seven states here
+engine/ui/recipe_starter.c	#define PSEL_ST_CHOICE  9               /* PSEL_GRAPHIC_Main                 */	#define PSEL_ST_CHOICE  4               /* PSEL_GRAPHIC_Main */	sPselCallbacks
+engine/ui/recipe_starter.c	#define PSEL_ST_LEAVES  10              /* the fade out                      */	#define PSEL_ST_LEAVES  5               /* the fade out */	sPselCallbacks
+engine/ui/recipe_starter.c	#define MSG_YES         22              /* YES, then NO                      */	#define MSG_YES         41              /* YES, then NO */	script text 169
+engine/ui/recipe_starter.c	static const int g_ball_x[3] = { 66, 128, 189 };	static const int g_ball_x[3] = { 60, 128, 200 };	the hit table d_x21BC75C
+engine/ui/recipe_starter.c	static const int g_ball_y[3] = { 96, 66, 96 };	static const int g_ball_y[3] = { 90, 90, 90 };	the same
+engine/ui/recipe_starter.c	#define BALL_R          32	#define BALL_R          27	the same
