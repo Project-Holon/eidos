@@ -240,19 +240,19 @@ void harmonia_hall(EidosUiCtx *c, UiHallPage *m)
 /* The six places of a full team stand a little aside from their plates' middles, as the page was drawn. */
 static int p_middle(const UiHallPage *m, int i, int xb, int w, int l, int r)
 {
-    if (m->n < UI_HALL_MONS) {
+    if (m->n < UI_HALL_MONS || (m->step == UI_HALL_ONE && m->cur == 0)) {
         return (l + r) / 2;
     }
     if (m->step == UI_HALL_TEAM) {
         return xb + w / 2 + (i & 1 ? 38 : 76);
     }
-    return i == m->cur ? m->cur == 0 ? (l + r) / 2 : xb + w / 2 + 80 : xb + w / 2 + (i & 1 ? 48 : 80);
+    return i == m->cur ? xb + w / 2 + 80 : xb + w / 2 + (i & 1 ? 48 : 80);
 }
 
 static void p_plates(EidosUiCtx *c, UiHallPage *m, int high, int left)
 {
     const int n = m->n, look = m->step == UI_HALL_ONE, up = high - PLATE, tail = m->in.w - left - 640 + 190;
-    const int part = n == 1 ? 0 : look ? (m->cur || n == UI_HALL_MONS ? 78 + (6 - n) * 20 : 68 + (6 - n) * 17) : 648 / n;
+    const int part = n == 1 ? 0 : look ? (m->cur ? 78 + (6 - n) * 20 : 68 + (6 - n) * 17) : 648 / n;
     const int open = n == 1 ? 780 : look ? 596 - (n - 1) * part : 0;
     int i, k, x = left - 66;
 
