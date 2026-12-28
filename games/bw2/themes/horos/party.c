@@ -356,12 +356,13 @@ static void draw_detail(const Page *p)
         pl_mon_shadow(p->c, q, x, floor_y, room);
         fx_part_end(p->c, &part);
     }
+    /* the words last: a wide Pokemon reaches behind them, never over them */
+    pl_mon(p->c, q, x, floor_y, room, m->cur_age);
     if (fx_part_begin(p->c, &part, "horos party facts", fx_key_text(fx_key_text(fx_key(pl_mon_key(q, 0), v, sizeof v), m->held), m->next), 0, 0, (int)far_x + 4, m->in.h)) {
         draw_facts(p, q, left);
         draw_exp(p, q, left);
         fx_part_end(p->c, &part);
     }
-    pl_mon(p->c, q, x, floor_y, room, m->cur_age);
 }
 
 static void draw_words(const Page *p)

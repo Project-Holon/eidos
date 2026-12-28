@@ -15,17 +15,36 @@
  *   *.sseq *.sbnk *.swar   the files the declaration names
  *
  * Declaration grammar, one entry per line, `#` at a line start or after
- * white space begins a comment (so `bank=#12` is a reference, not a comment):
+ * white space begins a comment (so `bank=#12` is a reference, not a comment,
+ * and so is `#12` as the <original> of a replace line):
  *
  *   wavarc <name> = <file>
  *   bank   <name> = <file> wavarc=<ref>[,<ref>...]            1 to 4 refs
  *   seq    <name> = <file> bank=<ref> volume=<0-127> cpr=<0-127>
  *                          ppr=<0-127> player=<0-7>
+ *   replace wavarc|bank|seq <original> = <file>
+ *   replace wave <original wavarc>:<index> = <file.swav>
  *
  * volume, cpr, ppr and player are optional (defaults 127, 64, 64, 0).  A <ref>
  * names an entry of the same mod (`name`), an entry of another mod
  * (`mod:name`), an original entry by its name in the archive's SYMB block, or
  * an original or merged entry by number (`#<id>`).
+ *
+ * A `replace` line puts a mod's file in the place of one of the game's own
+ * entries, <original>: its name in the archive's SYMB block, or `#<id>` below
+ * the original count.  The id, the name and the record's other values stay,
+ * so everything that plays the entry plays the new file.  `replace wave`
+ * swaps one wave of a wave archive, and the loader builds that archive again
+ * from the player's own.  Whole files are taken first, in load order, then
+ * single waves on top of them, in load order: the later line wins, with a
+ * line in the log.  A replace line with a fault (no such entry, no such
+ * wave, a file that is not of the kind) is one line in the log and left out,
+ * the rest of the merge stands.  So is one that makes a cry the game cannot
+ * hold (BW_SDATM_CRY_BYTES), and the cry stays what it was before the line.
+ *
+ * Some of the game's entries share one file (32 files are the file of more
+ * than one record).  A replaced entry therefore gets a record of its own
+ * with a new file id, and the other entries keep the game's file.
  *
  * The merge.  The output keeps every original byte of the archive and
  * appends, in this order: the new file data, a copy of the INFO block with
@@ -33,7 +52,8 @@
  * tables.  Old record tables stay in place as dead space; the new tables
  * point at the same old records.  Only the 0x40-byte header (file size and
  * the block offsets and sizes) and the 8 table offsets and the size field
- * at the head of INFO and SYMB differ from the original.  The original FILE
+ * at the head of INFO and SYMB differ from the original.  A replaced entry's
+ * slot in the new INFO table points at its new record.  The original FILE
  * block keeps its own size field; the appended files sit after it and are
  * reached through FAT, which is the only thing the sound code reads.
  *
@@ -54,8 +74,9 @@
  *
  * Players.  A sequence plays out of its player's heap (players 1 to 5, the
  * sound effects).  A player whose heap is too small for a mod's sequence on
- * it gets a larger record in the merged PLAYER table; the sound heap grows by
- * what the merge adds to it (bw_sdat_sound_heap_extra, sdk/snd_se.c).
+ * it gets a larger record in the merged PLAYER table, and so does one whose
+ * own sequence needs more with a replaced file; the sound heap grows by what
+ * the merge adds to it (bw_sdat_sound_heap_extra, sdk/snd_se.c).
  */
 
 #ifndef BW_PORT_VFS_SDAT_H
@@ -82,6 +103,13 @@ typedef enum {
 #define BW_SDATM_REFS_MAX 4
 #define BW_SDATM_REF_MAX  160   /* "mod:name" or "#id" */
 
+/* The game's cries are the wave archives 1 to 650, by species and Shaymin's
+ * Sky Forme.  A cry is one file read into a buffer of 0x5C30 bytes, the size
+ * of the largest (arm9 pm_voice.c, PM_VOICE_BUFFER_SIZE; PM_VOICE_LoadWave
+ * does not look at the size). */
+#define BW_SDATM_CRY_LAST  650u
+#define BW_SDATM_CRY_BYTES 0x5C30u
+
 /* One parsed declaration line. */
 typedef struct {
     BwSdatMKind kind;
@@ -94,6 +122,11 @@ typedef struct {
     u32         cpr;
     u32         ppr;
     u32         player;
+    /* a replace line: refs[0] is the original entry, name is empty */
+    int         replace;
+    int         one_wave;       /* `replace wave`: only this wave of it */
+    u32         wave_index;
+    int         line;           /* in the sdat.txt, for the log */
 } BwSdatEntry;
 
 /* One parsed sdat.txt.  Free with bw_sdat_decl_free. */
@@ -133,6 +166,7 @@ void bw_sdat_decl_free(BwSdatDecl *decl);
  * without output on: a malformed base, an unresolved reference, a missing or
  * wrongly typed file, a file over 16 MB, or a full table (ids above 65535
  * for banks and wave archives, which the 16-bit record fields cannot hold).
+ * A replace line with a fault never fails the merge: it is left out.
  */
 int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
                       u32 count, u8 **out, u32 *out_size);
@@ -146,22 +180,22 @@ int bw_sdat_lookup(const u8 *sdat, u32 size, BwSdatMKind kind,
                    const char *qualified_name, u32 *id);
 
 /*
- * The sequence names of an archive file, without the rest of it: the name
+ * The names of one kind of an archive file, without the rest of it: the name
  * block and the count the INFO block gives.  The file can be a mod's, so
  * every offset, size and count is checked against the file.  Returns 0, or
- * -1 for a file that is no archive or names no sequence.  Free with
- * bw_sdat_seq_names_free.
+ * -1 for a file that is no archive or names none of the kind.  Free with
+ * bw_sdat_names_free.
  */
 typedef struct {
     u8 *symb;       /* the whole SYMB block */
     u32 size;
-    u32 table;      /* the sequences' name table in it */
+    u32 table;      /* the kind's name table in it */
     u32 count;
-} BwSdatSeqNames;
+} BwSdatNames;
 
-int  bw_sdat_seq_names_read(const char *path, BwSdatSeqNames *out);
-int  bw_sdat_seq_names_find(const BwSdatSeqNames *names, const char *name, u32 *id);
-void bw_sdat_seq_names_free(BwSdatSeqNames *names);
+int  bw_sdat_names_read(const char *path, BwSdatMKind kind, BwSdatNames *out);
+int  bw_sdat_names_find(const BwSdatNames *names, const char *name, u32 *id);
+void bw_sdat_names_free(BwSdatNames *names);
 
 /* A mod's key in sound names (above, "Naming"), into `out`. */
 void bw_sdat_mod_key(const char *mod_name, char *out, size_t size);
@@ -169,8 +203,8 @@ void bw_sdat_mod_key(const char *mod_name, char *out, size_t size);
 /*
  * The bytes the last merge with additions adds to the game's sound heap
  * (0x95AD0 bytes, arm9 GFL_USE_InitSound): the grown INFO and FAT blocks,
- * the raised player heaps and a mod's music past the game's largest on its
- * player.  0 before a merge and after a merge with nothing to add.
+ * the raised player heaps, a mod's music past the game's largest on its
+ * player and what the replaced files need more than the game's.  0 before a merge and after a merge with nothing to add.
  */
 u32 bw_sdat_sound_heap_extra(void);
 

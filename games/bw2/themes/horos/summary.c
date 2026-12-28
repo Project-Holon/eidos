@@ -12,14 +12,11 @@
 #include "ui_lang.h"
 
 #define LINE_X 300.75f          /* the line's place on a page 640 dots wide */
-#define FORGET_X 315.75f        /* the same with five moves                */
 #define FAR 150.0f
 #define FACTS 7
 #define MEMO_AT 4               /* the memo stands after this many facts   */
 #define MEMO_H 93.75f
 #define ABILITY_H 82.5f
-#define MOVE_H 128.25f          /* the open move                           */
-#define FORGET_H 46.5f          /* a closed one of five                    */
 #define RIBBON_H 88.5f
 #define RIBBONS 7               /* how many stand on the page              */
 #define IV_RGB(s) ((s)->light ? 0x0A6CC8u : 0x30B8F8u)
@@ -68,7 +65,7 @@ static Page page_at(EidosUiCtx *c, UiSummaryPage *m)
     p.s = pl_set(m->in.look);
     p.m = m;
     p.rgb = pl_entry_rgb(UI_ENTRY_POKEMON);
-    p.x = (m->page == UI_SUM_FORGET ? FORGET_X : LINE_X) - fmaxf(0.0f, 640.0f - w);
+    p.x = (m->page == UI_SUM_FORGET ? HO_MOVES_X : LINE_X) - fmaxf(0.0f, 640.0f - w);
     p.end = w + FAR;
     p.edge = w - (float)m->in.safe_r - 6.75f;
     p.right = w - (float)m->in.safe_r - 13.5f;
@@ -81,17 +78,19 @@ static Page page_at(EidosUiCtx *c, UiSummaryPage *m)
     } else if (m->page == UI_SUM_SKILLS) {
         mid = p.foot - ABILITY_H / 2.0f;
     } else if (asks(m)) {
-        p.rest = FORGET_H;
-        p.open = 2.0f * FORGET_H;
+        p.rest = HO_MOVE_REST;
+        p.open = 2.0f * HO_MOVE_REST;
         mid = PL_TOP + 2.0f * p.rest + (m->no.lit ? p.rest : 0.0f) + p.open / 2.0f;
     } else if (m->page == UI_SUM_MOVES || m->page == UI_SUM_FORGET) {
-        p.open = m->page == UI_SUM_FORGET ? h - 4.0f * FORGET_H : MOVE_H;
+        p.open = m->page == UI_SUM_FORGET ? h - 4.0f * HO_MOVE_REST : HO_MOVE_H;
         p.rest = m->cur_move >= 0 ? (h - p.open) / (float)(rows - 1) : h / (float)rows;
         mid = m->cur_move >= 0 ? PL_TOP + p.rest * (float)m->cur_move + p.open / 2.0f : mid;
     } else if (m->page == UI_SUM_RIBBONS && m->n_ribbon > 0) {
         p.open = RIBBON_H;
         p.rest = (h - p.open) / (float)(RIBBONS - 1);
         mid = PL_TOP + p.rest * (float)(m->cur_ribbon - first_ribbon(m)) + p.open / 2.0f;
+    } else if (m->page == UI_SUM_RIBBONS) {
+        p.rest = h / (float)RIBBONS;
     }
     p.line = pl_line(0, mid);
     return p;
@@ -118,16 +117,6 @@ static UiSpot row_spot(const Page *p, float y0, float y1)
 
     s.lean_r = 0.0f;
     return s;
-}
-
-/* The word for a value before it, both ending at `right`; where they begin. */
-static float figure(const Page *p, float right, float y, const char *word, const char *value, float room, float gap, u32 ink, u32 dim, s32 shadow)
-{
-    const float w = fmaxf(room, fx_text_w(p->c, value, UI_FONT_LARGE, 4));
-
-    pl_text_right(p->c, right, y, value, ink, shadow, 4);
-    pl_text_right(p->c, right - w - gap, y, word, dim, shadow, 3);
-    return right - w - gap - fx_text_w(p->c, word, UI_FONT_LARGE, 3);
 }
 
 /* ---- what is known about it ---- */
@@ -282,68 +271,18 @@ static void draw_skills(const Page *p)
 
 /* ---- the moves ---- */
 
-static void figures(const Page *p, const UiPageMove *v, float y, int open)
+static HoMoves moves_of(const Page *p)
 {
-    const UiSummaryPage *m = p->m;
-    const float w = fx_text_w(p->c, "100", UI_FONT_LARGE, 4), gap = open ? 9.0f : 6.75f, near = open ? 5.25f : 4.5f, right = p->right + 1.5f;
-    const u32 ink = pl_row_ink(p->s, open), dim = open ? pl_mix(p->s->on_ink, 0x808890u, 0.5f) : p->s->dim;
-    const s32 shadow = pl_row_shadow(p->s, open);
-    char a[16], b[16];
-    const float x = figure(p, right, y, m->accuracy_label, pl_move_figure(v->accuracy, a), w, near, ink, dim, shadow);
+    const HoMoves q = { p->c, p->s, &p->line, p->x, p->end, p->right, p->rgb, p->m->power_label, p->m->accuracy_label };
 
-    (void)figure(p, x - gap, y, m->power_label, pl_move_figure(v->power, b), w, near, ink, dim, shadow);
-}
-
-/* The name with the class under it, the PP and the numbers at the right.  say: a word before the name. */
-static void draw_closed(const Page *p, const UiPageMove *v, float y, float h, const char *say, int fresh)
-{
-    const float y0 = y + h / 2.0f - 9.75f, y1 = y + h / 2.0f + 10.5f, right = p->right + 1.5f;
-    float x = p->x + 16.5f + pl_off(&p->line, y0), end;
-    char t[24];
-
-    row(p, y, y + h, v->there ? PL_REST : PL_NONE);
-    if (!v->there) {
-        return;
-    }
-    if (say != NULL) {
-        pl_text(p->c, x, y0, say, p->s->dim, p->shadow, 3);
-        x += fx_text_w(p->c, say, UI_FONT_LARGE, 3) + 6.0f;
-    }
-    snprintf(t, sizeof t, "%d/%d", v->pp, v->maxpp);
-    end = figure(p, right, y0, ui_tr("PP"), t, 0.0f, 5.25f, p->s->ink, p->s->dim, p->shadow);
-    pl_text(p->c, x, y0, v->name, p->s->ink, p->shadow, pl_text_fit(p->c, v->name, end - x - 6.0f, 4));
-    if (fresh) {
-        pl_text(p->c, x + 6.75f + fx_text_w(p->c, v->name, UI_FONT_LARGE, 4), y0, ui_tr("NEW"), p->rgb, p->shadow, 3);
-    }
-    pl_move_marks(p->c, p->x + 16.5f + pl_off(&p->line, y1), y1, v);
-    figures(p, v, y1, 0);
-}
-
-static void draw_open(const Page *p, const UiPageMove *v, float y, int fresh, const char *text)
-{
-    const float y0 = y + 21.0f, y1 = y + 45.75f, right = p->right + 1.5f, x = p->x + 18.0f + pl_off(&p->line, y0);
-    const s32 shadow = pl_row_shadow(p->s, 1);
-    char t[24];
-    float end;
-    int thirds;
-
-    row(p, y, y + p->open, PL_CHOSEN);
-    snprintf(t, sizeof t, "%d/%d", v->pp, v->maxpp);
-    end = figure(p, right, y0, ui_tr("PP"), t, 0.0f, 5.25f, p->s->on_ink, pl_mix(p->s->on_ink, 0x808890u, 0.5f), shadow);
-    thirds = pl_text_fit(p->c, v->name, end - x - (fresh ? 40.0f : 6.0f), 6);
-    pl_text(p->c, x, y0, v->name, p->s->on_ink, shadow, thirds);
-    if (fresh) {
-        pl_text(p->c, x + 9.0f + fx_text_w(p->c, v->name, UI_FONT_LARGE, thirds), y0, ui_tr("NEW"), p->rgb, shadow, 4);
-    }
-    pl_move_marks(p->c, p->x + 18.0f + pl_off(&p->line, y1), y1, v);
-    figures(p, v, y1, 1);
-    (void)pl_para(p->c, &p->line, text, p->x + 30.0f, right, right, y + 69.0f, 16.5f, 3, p->s->on_ink, shadow);
+    return q;
 }
 
 static void draw_moves(const Page *p)
 {
     const UiSummaryPage *m = p->m;
     const int five = m->page == UI_SUM_FORGET, n = five ? 5 : 4, refused = five && m->refusal != NULL && m->refusal[0] != '\0';
+    const HoMoves q = moves_of(p);
     float y = PL_TOP;
     int i;
 
@@ -352,9 +291,9 @@ static void draw_moves(const Page *p)
         const float h = i == m->cur_move ? p->open : p->rest;
 
         if (open) {
-            draw_open(p, &m->move[i], y, i == 4, refused ? m->refusal : m->move[i].text);
+            ho_move_open(&q, &m->move[i], y, h, i == 4, refused ? m->refusal : m->move[i].text);
         } else {
-            draw_closed(p, &m->move[i], y, h, NULL, i == 4);
+            ho_move_closed(&q, &m->move[i], y, h, i == 4);
         }
         y += h;
         if (i < n - 1 && (five || (i != m->cur_move && i + 1 != m->cur_move))) {
@@ -378,12 +317,13 @@ static void draw_question(const Page *p)
 {
     const UiSummaryPage *m = p->m;
     const UiPageButton *const b[2] = { &m->yes, &m->no };
+    const HoMoves q = moves_of(p);
     const int no = m->no.lit;
     float y = PL_TOP + 2.0f * p->rest;
     int i;
 
-    draw_closed(p, &m->move[m->held_move], PL_TOP, p->rest, NULL, 0);
-    draw_closed(p, &m->move[4], PL_TOP + p->rest, p->rest, NULL, 1);
+    ho_move_closed(&q, &m->move[m->held_move], PL_TOP, p->rest, 0);
+    ho_move_closed(&q, &m->move[4], PL_TOP + p->rest, p->rest, 1);
     divide(p, PL_TOP + p->rest);
     divide(p, y);
     for (i = 0; i < 2; i++) {
@@ -419,13 +359,22 @@ static void draw_ribbons(const Page *p)
             pl_text(p->c, x, mid, m->ribbon[n].name, pl_row_ink(p->s, on), pl_row_shadow(p->s, on), pl_text_fit(p->c, m->ribbon[n].name, p->right - x, on ? 6 : 4));
         }
         if (on) {
-            (void)pl_para(p->c, &p->line, m->ribbon[n].text, p->x + 22.5f, p->right, p->right + 1.5f, y + 46.5f, 18.0f, 4, p->s->on_ink, pl_row_shadow(p->s, 1));
+            const char *text = m->ribbon[n].text;
+            /* three lines have room in the next smaller letters */
+            const int small = pl_para(p->c, &p->line, text, p->x + 22.5f, p->right, p->right + 1.5f, y + 46.5f, 18.0f, 4, PL_MEASURE, 0) > y + h;
+
+            (void)pl_para(p->c, &p->line, text, p->x + 22.5f, p->right, p->right + 1.5f, y + (small ? 45.0f : 46.5f), small ? 13.5f : 18.0f, small ? 3 : 4, p->s->on_ink, pl_row_shadow(p->s, 1));
             frame(p, y, y + h, p->rgb);
         }
         y += h;
         if (i < RIBBONS - 1 && !on && n + 1 != m->cur_ribbon) {
             divide(p, y);
         }
+    }
+    if (m->n_ribbon == 0) {
+        const float at = PL_TOP + p->rest * ((float)(RIBBONS / 2) + 0.5f);
+
+        pl_text(p->c, p->x + 19.5f + pl_off(&p->line, at), at, m->no_ribbons, p->s->dim, pl_row_shadow(p->s, 0), 4);
     }
     if (first > 0) {
         pl_arrow(p->c, p->right + 6.75f, PL_TOP + 6.75f, -1.0f, 3.75f, p->s->ink);

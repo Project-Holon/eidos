@@ -2178,8 +2178,8 @@ static void draw_scene(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
             glClearColor(0.f, 0.f, 0.f, 1.f);
             glClear(GL_COLOR_BUFFER_BIT);
         }
-        if (g_one.has_box && !g_one.blur && g_one.box.x < out_w && g_one.box.y + g_one.box.h <= out_h) {
-            /* the world in its box: GL's rows count from the bottom */
+        if (g_one.has_box && !g_one.blur && g_one.box.x < out_w && g_one.box.y < out_h) {
+            /* the world in its box: GL's rows count from the bottom (below 0 where the box goes on past it: EidosUiView.down) */
             g_vp_x = g_one.box.x;
             g_vp_y = out_h - g_one.box.y - g_one.box.h;
             g_one.frozen_ok = 0;        /* (the kept picture is the whole window's) */

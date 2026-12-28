@@ -58,7 +58,7 @@ u32 APP_ENV_IsEulaAgreed(void)
 }
 
 /* OSOwnerInfo (0x54 bytes): the birthday's month and day at 2 and 3. */
-void APP_ENV_GetOwnerColorAndBirthMonth(u8 *outBirthMonth, u8 *outBirthDay)
+void APP_ENV_GetOwnerBirthday(u8 *outBirthMonth, u8 *outBirthDay)
 {
     u8 info[0x54];
 

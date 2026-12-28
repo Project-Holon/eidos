@@ -13,6 +13,26 @@ static void title_menu(EidosUiCtx *c, UiTitlePage *m)
     pl_title(c, 1, m);
 }
 
+static void badges(EidosUiCtx *c, UiBadgesPage *m)
+{
+    pl_badges(c, 1, m);
+}
+
+static void field_note(EidosUiCtx *c, UiFieldNote *m)
+{
+    pl_field_note(c, &he_talk_shape, m);
+}
+
+static void begin(EidosUiCtx *c, UiBeginPage *m)
+{
+    pl_begin(c, &he_talk_shape, 1, m);
+}
+
+static void first(EidosUiCtx *c, UiFirstPage *m)
+{
+    pl_first(c, &he_talk_shape, 1, m);
+}
+
 static void settings(EidosUiCtx *c, UiSettingsPage *m)
 {
     pl_settings(c, 1, m);
@@ -34,5 +54,12 @@ const UiThemePages ui_pages_helix = {
     .party = he_party,
     .summary = he_summary,
     .bag = he_bag,
+    .moves = he_moves,
+    .medals = he_medals,
+    .rally = he_rally,
+    .badges = badges,
+    .field_note = field_note,
+    .begin = begin,
+    .first = first,
     .shop = he_shop,
 };

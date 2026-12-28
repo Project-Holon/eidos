@@ -827,6 +827,46 @@ static void test_leaf(void)
     BW_CHECK_EQ("byte +0x39 untouched", obj[0x39], 0);
 }
 
+/* The microphone's lock word: MicWaitBusy goes on at once when it is not 1. */
+static void test_mic_wait(void)
+{
+    volatile u32 *lock = (volatile u32 *)bw_ds_ptr(0x02152FE4u);
+
+    *lock = 0;
+    MicWaitBusy();
+    *lock = 2;
+    MicWaitBusy();
+    BW_CHECK_EQ("the lock word is left as it was", *lock, 2);
+    *lock = 0;
+}
+
+/* RC4 with a published test vector: the key "Key", the text "Plaintext". */
+static void test_rc4(void)
+{
+    static const u8 want[9] = { 0xBB, 0xF3, 0x16, 0xE8, 0xD9, 0x40, 0xAF, 0x0A, 0xD3 };
+    static const char key[] = "Key", text[] = "Plaintext";
+    u8 context[4 + 256], got[9];
+    int i, j, part;
+
+    for (part = 0; part <= 9; part += 3) {
+        memset(context, 0, sizeof context);
+        for (i = 0; i < 256; i++) {
+            context[4 + i] = (u8)i;
+        }
+        for (i = 0, j = 0; i < 256; i++) {
+            u8 t = context[4 + i];
+
+            j = (j + t + key[i % 3]) & 0xFF;
+            context[4 + i] = context[4 + j];
+            context[4 + j] = t;
+        }
+        memset(got, 0, sizeof got);
+        CRYPTO_RC4Encrypt(context, text, (u32)part, got);
+        CRYPTO_RC4Encrypt(context, text + part, (u32)(9 - part), got + part);
+        BW_CHECK_EQ("RC4, whole or in two parts", memcmp(got, want, sizeof want), 0);
+    }
+}
+
 int main(int argc, char **argv)
 {
     BW_TEST_SETUP(argc, argv);
@@ -844,6 +884,8 @@ int main(int argc, char **argv)
     test_cp_context();
     test_shared_reads();
     test_leaf();
+    test_mic_wait();
+    test_rc4();
 
     test_lz_game_data();
 

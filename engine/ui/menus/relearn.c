@@ -70,6 +70,16 @@ static void relearn_walk(const EidosUiFrame *in, int sel, int count)
     }
 }
 
+/* The game closes its task menu and keeps the pointer: it stands only while
+ * the screen is in the step that reads it (POKE_SUMMARY_MAIN_UpdateMenu). */
+void *relearn_menu(const u8 *w)
+{
+    enum { STEP_MENU = 4 };
+    const void *proc = ui_game_proc();
+
+    return proc != NULL && rd32(proc, PROC_SUBSEQ) == STEP_MENU ? rdp(w, 0x1E0) : NULL;
+}
+
 static int relearn_match(void)
 {
     const u8 *w = (const u8 *)app_work(RL_OVERLAY);
@@ -192,8 +202,8 @@ static void relearn_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         if (bh > 0) {
             ui_textbox_draw(c, UI_TEXTBOX_SYSTEM, mx, my + mh + 4, mw, mwin, -1, -1);
         }
-        if (rdp(w, 0x1E0) != NULL) {
-            ui_taskmenu(c, rdp(w, 0x1E0), mx + mw, my + mh, UI_CHOICE_SYSTEM);
+        if (relearn_menu(w) != NULL) {
+            ui_taskmenu(c, relearn_menu(w), mx + mw, my + mh, UI_CHOICE_SYSTEM);
         }
     }
     relearn_walk(in, sel, count);

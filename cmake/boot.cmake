@@ -534,6 +534,7 @@ if(NOT _boot_rc EQUAL 0)
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/tools/bootlink.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/cartridge.py
     ${CMAKE_CURRENT_SOURCE_DIR}/tools/closure.py)
 # A new image changes the veneer set: re-plan.  Only when it exists, so a
 # build with no game data is not reconfigured on every run.

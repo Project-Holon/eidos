@@ -70,9 +70,9 @@ void relearn_page(EidosUiCtx *c, const EidosUiFrame *in, u8 *w, const u16 *moves
     UiMovesPage *m = &g_m;
     u8 *arg = rdp(w, 0x000);
     void *mon = rdp(arg, 0x00), *box = POKE_TOOL_GetBoxParam != NULL ? POKE_TOOL_GetBoxParam(mon) : mon;
-    void *menu = rdp(w, 0x1E0);
+    void *menu = relearn_menu(w);
     const EidosUiRect whole = { 0, 0, c->canvas->w, c->canvas->h };
-    int i, seen, says, hint;
+    int i, seen, says, hint, across;
     UiTextTags tags;
 
     if (in->frame - g_seen > 2u) {
@@ -89,12 +89,18 @@ void relearn_page(EidosUiCtx *c, const EidosUiFrame *in, u8 *w, const u16 *moves
 
     /* what it costs, as the player has it */
     price[0] = '\0';
+    memset(&m->price, 0, sizeof m->price);
+    m->price.name = m->price.text = "";
+    m->price.count = UI_NO_VALUE;
     if (GAMESYSTEM_GetGameData != NULL && GAME_DATA_GetMyItem != NULL && MYITEM_SAVEDATA_GetItemQuantity != NULL) {
-        char item[64];
+        static char item[64];
         void *bag = GAME_DATA_GetMyItem(GAMESYSTEM_GetGameData(rdp(arg, 0x0C)));
 
-        snprintf(price, sizeof price, "%s x%u", ui_item_full_name(PRICE_ITEM, item, (int)sizeof item),
-                 (unsigned)MYITEM_SAVEDATA_GetItemQuantity(bag, PRICE_ITEM, WORK_HEAP));
+        m->price.id = PRICE_ITEM;
+        m->price.name = ui_item_full_name(PRICE_ITEM, item, (int)sizeof item);
+        m->price.icon = ui_item_icon(PRICE_ITEM);
+        m->price.count = (int)MYITEM_SAVEDATA_GetItemQuantity(bag, PRICE_ITEM, WORK_HEAP);
+        snprintf(price, sizeof price, "%s x%d", m->price.name, m->price.count);
     }
     ui_page_top(&m->top, ui_tr("MOVE REMINDER"), price, clock, (int)sizeof clock);
 
@@ -132,9 +138,11 @@ void relearn_page(EidosUiCtx *c, const EidosUiFrame *in, u8 *w, const u16 *moves
 
     /* the list: as many rows as the page showed, the chosen one among them */
     seen = m->seen > 0 ? ui_min(m->seen, UI_MOVES_VIEW) : 5;
+    across = ui_max(m->across, 1);
+    seen = ui_max(seen / across, 1) * across;
     if (sel < m->first) m->first = sel;
-    if (sel >= m->first + seen) m->first = sel - seen + 1;
-    m->first = ui_max(ui_min(m->first, count - seen), 0);
+    if (sel >= m->first + seen) m->first = sel - seen + across;
+    m->first = ui_max(ui_min(m->first, (count + across - 1) / across * across - seen), 0) / across * across;
     m->total = count;
     m->n = ui_min(count - m->first, seen);
     for (i = 0; i < m->n; i++) {
@@ -168,6 +176,14 @@ void relearn_page(EidosUiCtx *c, const EidosUiFrame *in, u8 *w, const u16 *moves
     m->hints.right = "";
     ui_theme_pages()->moves(c, m);
     hint = ui_page_hints_input(&m->hints);
+    if (m->across > 1) {
+        const u32 k = eidos_ui_keys_pressed();
+
+        eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
+        if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
+            ui_game_key(k & BW_KEY_LEFT ? BW_KEY_UP : BW_KEY_DOWN);
+        }
+    }
 
     if (m->say.ask.n > 0) {
         for (i = 0; i < m->say.ask.n; i++) {

@@ -82,8 +82,8 @@
 #define SCU_LEVEL_POKE   0x16Cu   /* while the level window is up: whose */
 #define SCU_LEVEL_STATS  0x172u   /* and its six numbers, u16 */
 #define PLATE_SIZE       0x24u
-/* BtlvScuNamePlate */
-#define PLATE_SPECIES    0x08u    /* u16: an Ability plate has the Ability here */
+/* BtlvScuAbilityPlate */
+#define PLATE_ABILITY    0x08u    /* u16 */
 #define PLATE_POKE       0x0Cu    /* u8 */
 #define PLATE_SHOWN      0x22u    /* bit 0: isShown */
 /* BtlvEff */

@@ -89,7 +89,6 @@ int ui_text_place(int *arc, int *member, u32 *index)
 /* ---- the field's lower screens: the sheet shows the game's own ----------- */
 
 int field_dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work) { (void)c; (void)in; (void)work; return 0; }
-int field_power_card(EidosUiCtx *c, const FieldNow *f) { (void)c; (void)f; return 0; }
 int field_union_card(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f) { (void)c; (void)in; (void)f; return 0; }
 int field_entralink_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work) { (void)c; (void)in; (void)work; return 0; }
 int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *work);

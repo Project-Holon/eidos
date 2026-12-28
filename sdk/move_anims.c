@@ -404,7 +404,7 @@ int bw_anim_sound_id(const char *name)
  * work buffer, with no check of its end: the system's head 0x4C, an emitter
  * 0x9C, a particle 0x44, then the file's loader 0x20 a resource block, 8 a
  * behavior and 0x14 a texture block (arm9 PARTICLE_AllocWorkSlotN, the
- * loader SPL_EMITTER_FreeNodeToHeap).  A resource block in the file is the
+ * loader SPL_EMITTER_LoadResources).  A resource block in the file is the
  * 0x58-byte header, then the sub-blocks and behaviors its flags name.  The
  * game gives 0x4800; its largest file takes 784 of the 1012 bytes left.
  * The handles of the file's textures and palettes past the system's 64 are

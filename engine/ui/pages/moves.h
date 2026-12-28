@@ -19,6 +19,7 @@ typedef struct UiMovesPage {
     UiPageIn in;
     UiPageTop top;              /* title: "MOVE REMINDER"; right: what it costs of ("Heart Scale x2") */
     int kind;                   /* UI_MOVES_*                                  */
+    UiPageItem price;           /* what one move costs, with how many the Bag has; id 0: nothing */
     UiPageMon mon;
     const UiImage *front;       /* its picture, which moves, as UiSummaryPage's */
     int front_ox, front_oy;
@@ -30,6 +31,9 @@ typedef struct UiMovesPage {
     int cur;                    /* of row[], or -1                             */
     u32 cur_age;
     int seen;                   /* out: how many rows the page shows, 1 to UI_MOVES_VIEW: the next frame gives them */
+    int across;                 /* out: how many stand side by side, 0: one.  `first` begins a row then, `seen` is whole
+                                   rows, UP and DOWN still go one back and one on, and LEFT and RIGHT do the same, with
+                                   the answers of `say` too */
     UiSpot up, down, list;      /* out: the arrows of a longer list, and the list for the wheel */
     const char *power_label, *accuracy_label;
     const char *known_label;    /* "LEARNED MOVES", "": they are not shown     */

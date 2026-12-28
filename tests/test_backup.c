@@ -433,6 +433,14 @@ static void test_nvram_wire(void)
                 SPI_START | SPI_END | 0xF700 | 1);
 }
 
+/* The microphone answers two turns of the ARM7 after a command (sdk/arm7/mic.c). */
+static void mic_turns(void)
+{
+    bw_arm7_step();
+    bw_arm7_step();
+    bw_os_poll();
+}
+
 static void test_mic_wire(void)
 {
     u16 v;
@@ -440,17 +448,21 @@ static void test_mic_wire(void)
     PXI_SetFifoRecvCallback(BW_PXI_TAG_MIC, recorder);
     g_nrec = 0;
     (void)PXI_SendWordByFifo(9, SPI_START | SPI_END | 0x4000, 0);
+    mic_turns();
     BW_CHECK_EQ("mic: one-shot answered", spi_reply(9), SPI_START | SPI_END | 0xC000);
     memcpy(&v, bw_ds_ptr(0x02FFFF94u), 2);
     BW_CHECK_EQ("mic: silence, 8-bit", v, 0x80);
     (void)PXI_SendWordByFifo(9, SPI_START | SPI_END | 0x4001, 0);
+    mic_turns();
     memcpy(&v, bw_ds_ptr(0x02FFFF94u), 2);
     BW_CHECK_EQ("mic: silence, 12-bit", v, 0x800);
     (void)PXI_SendWordByFifo(9, SPI_START | 0x4100, 0);
     (void)PXI_SendWordByFifo(9, SPI_END | 0x60000, 0);
+    mic_turns();
     BW_CHECK_EQ("mic: sampling not available", spi_reply(9),
                 SPI_START | SPI_END | 0xC100 | 3);
     (void)PXI_SendWordByFifo(9, SPI_START | SPI_END | 0x4200, 0);
+    mic_turns();
     BW_CHECK_EQ("mic: stop answered", spi_reply(9), SPI_START | SPI_END | 0xC200);
 }
 
@@ -622,10 +634,12 @@ static void test_mic_wm_matched(void)
     param.rate = 0x1000;
     g_mic_done = 0;
     BW_CHECK_EQ("mic matched: start issued", MIC_StartAutoSamplingAsync(&param, mic_done, NULL), 0);
+    mic_turns();
     BW_CHECK_EQ("mic matched: answered", g_mic_done, 1);
     BW_CHECK_EQ("mic matched: illegal status", g_mic_result, 5);
     g_mic_done = 0;
     BW_CHECK_EQ("mic matched: stop issued", MIC_StopAutoSamplingAsync(mic_done, NULL), 0);
+    mic_turns();
     BW_CHECK_EQ("mic matched: stop answered", g_mic_result == 0 && g_mic_done == 1, 1);
 
     /* WM_Init's core: no wireless component, the SDK's own answer.          */

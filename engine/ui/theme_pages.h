@@ -506,6 +506,9 @@ typedef struct UiShopPage {
     int room_end;               /* out, for a page without a `panel`: where its own things begin at the right.  The
                                    world moves aside so that the room, which may end there, reaches it.  0: not moved */
     int room_ends;              /* the room itself ends there, black beside it: a Pokémon Center's */
+    int room_foot;              /* out: the row where the page's words begin, over the whole width.  The world moves down so
+                                   that a room that ends (room_ends) reaches it, never further than the top bar covers.
+                                   0: not moved */
 } UiShopPage;
 
 /* ---- the battle ---- */
@@ -529,6 +532,14 @@ typedef struct UiShopPage {
 #include "pages/medals.h"
 #include "pages/note.h"
 #include "pages/opening.h"
+#include "pages/cgear2.h"
+#include "pages/help.h"
+#include "pages/cgear_apps.h"
+#include "pages/diploma.h"
+#include "pages/mail.h"
+#include "pages/hall.h"
+#include "pages/cgear2.h"
+#include "pages/help.h"
 
 /* ---- the table ---- */
 
@@ -575,6 +586,14 @@ struct UiThemePages {
     void (*field_note)(EidosUiCtx *c, UiFieldNote *m);  /* what the player just got, over the field */
     void (*begin)(EidosUiCtx *c, UiBeginPage *m);       /* a new game's first questions */
     void (*first)(EidosUiCtx *c, UiFirstPage *m);       /* the first Pokemon */
+    void (*dress)(EidosUiCtx *c, UiGear2Page *m);       /* the second games' C-Gear being changed */
+    void (*help)(EidosUiCtx *c, UiHelpPage *m);
+    void (*wireless)(EidosUiCtx *c, UiWirelessPage *m);
+    void (*online)(EidosUiCtx *c, UiOnlinePage *m);
+    void (*tag_log)(EidosUiCtx *c, UiTagLogPage *m);
+    void (*diploma)(EidosUiCtx *c, UiDiplomaPage *m);
+    void (*mail)(EidosUiCtx *c, UiMailPage *m);
+    void (*hall)(EidosUiCtx *c, UiHallPage *m);         /* the PC's Hall of Fame record */
     int name_fine;              /* 1: the name entry draws at the window's own pixels (fine.h) */
 };
 typedef struct UiThemePages UiThemePages;
@@ -612,6 +631,8 @@ UiFieldBar *ui_page_field_bar(const EidosUiCtx *c, const struct EidosUiFrame *f)
 const char *ui_page_place(void);
 /* A click beside the page's own ground (`panel`), and not on a key hint. */
 int ui_page_beside(const UiPageIn *in, const UiSpot *panel, const UiPageHints *h);
+/* One hint more. */
+void ui_page_hint(UiPageHints *h, const char *key, const char *what);
 /* The number of the hint tapped this frame, or -1; UI_HINT_RIGHT the button
  * at the bar's right end.  The controller's button does its work here. */
 #define UI_HINT_RIGHT (-2)

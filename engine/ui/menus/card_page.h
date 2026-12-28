@@ -42,7 +42,7 @@ void card_leaders(u32 member, UiImage faces[8]);    /* the Leaders' faces, 48 x 
 struct UiCardPage;
 int  card_signing(void);
 void card_sign_fill(struct UiCardPage *m, const CardInfo *ci, const EidosUiFrame *in, int still_back);
-int  card_sign_input(struct UiCardPage *m, const CardInfo *ci, const EidosUiFrame *in);
+int  card_sign_input(struct UiCardPage *m, const CardInfo *ci);
 int  card_changing(void);
 void card_change_fill(struct UiCardPage *m, const CardInfo *ci, const EidosUiFrame *in, int still_front);
 int  card_change_input(struct UiCardPage *m, const CardInfo *ci, const EidosUiFrame *in);

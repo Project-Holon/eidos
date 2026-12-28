@@ -27,3 +27,6 @@ a/1/2/5	a/1/2/6	same	-	the zones' event files, by ZONEDATA_GetEventDataId (arc 0
 a/0/7/8	a/0/7/7	read	UI_ARC_SUMMARY	the summary, members moved
 a/0/1/2	a/0/1/2	same	-	the zone table (ARC_TOOL_CreateHandle(0x0c) in both)
 a/1/1/6	a/1/1/7	same	UI_ARC_PCBOX	the PC boxes: the same members, the wallpapers 17 to 24 and the arrows are this game's
+a/0/8/8	a/0/8/7	same	UI_ARC_BAG	the Bag, 40 members in the same order, its pictures this game's
+a/1/5/5	a/1/5/3	same	UI_ARC_MAIL	the letters' papers, the same bytes
+a/1/1/8	a/1/1/9	same	UI_ARC_NAMEIN	the name entry, 11 members in the same order

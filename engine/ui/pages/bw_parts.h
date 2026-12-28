@@ -20,6 +20,32 @@ void harmonia_cgear(EidosUiCtx *c, UiCgearMenu *m);
 void harmonia_cgear_custom(EidosUiCtx *c, UiCgearCustom *m);
 void plasma_cgear(EidosUiCtx *c, UiCgearMenu *m);
 void plasma_cgear_custom(EidosUiCtx *c, UiCgearCustom *m);
+void harmonia_settings(EidosUiCtx *c, UiSettingsPage *m);
+void plasma_settings(EidosUiCtx *c, UiSettingsPage *m);
+void harmonia_summary(EidosUiCtx *c, UiSummaryPage *m);
+void plasma_summary(EidosUiCtx *c, UiSummaryPage *m);
+void harmonia_save(EidosUiCtx *c, UiSavePage *m);
+void plasma_save(EidosUiCtx *c, UiSavePage *m);
+void harmonia_bag(EidosUiCtx *c, UiBagPage *m);
+void plasma_bag(EidosUiCtx *c, UiBagPage *m);
+void harmonia_wireless(EidosUiCtx *c, UiWirelessPage *m);
+void plasma_wireless(EidosUiCtx *c, UiWirelessPage *m);
+void harmonia_gear_online(EidosUiCtx *c, UiOnlinePage *m);
+void plasma_gear_online(EidosUiCtx *c, UiOnlinePage *m);
+void harmonia_gear_help(EidosUiCtx *c, UiHelpPage *m);
+void plasma_gear_help(EidosUiCtx *c, UiHelpPage *m);
+void harmonia_tag_log(EidosUiCtx *c, UiTagLogPage *m);
+void plasma_tag_log(EidosUiCtx *c, UiTagLogPage *m);
+void harmonia_diploma(EidosUiCtx *c, UiDiplomaPage *m);
+void plasma_diploma(EidosUiCtx *c, UiDiplomaPage *m);
+void harmonia_mail(EidosUiCtx *c, UiMailPage *m);
+void plasma_mail(EidosUiCtx *c, UiMailPage *m);
+void harmonia_moves(EidosUiCtx *c, UiMovesPage *m);
+void plasma_moves(EidosUiCtx *c, UiMovesPage *m);
+void harmonia_name(EidosUiCtx *c, UiNamePage *m);
+void plasma_name(EidosUiCtx *c, UiNamePage *m);
+void harmonia_hall(EidosUiCtx *c, UiHallPage *m);
+void plasma_hall(EidosUiCtx *c, UiHallPage *m);
 
 /* theme_harmonia.c's and theme_plasma.c's surfaces */
 void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a);
@@ -34,6 +60,11 @@ void harmonia_white_window(EidosUiCtx *c, int x, int y, int w, int h);
 void harmonia_paper_window(EidosUiCtx *c, int x, int y, int w, int h);
 void harmonia_slate(EidosUiCtx *c, int x, int y, int w, int h);
 void harmonia_say(EidosUiCtx *c, int x, int y, int w, int h, const char *words);
+/* harmonia_cgear.c: the C-Gear's screen, w wide from x, down to row h; and its head in the same place.  A lying
+ * hexagon round (cx, cy), w and h its halves, its line t thick. */
+void harmonia_gear_screen(EidosUiCtx *c, int x, int w, int h);
+void harmonia_gear_head(EidosUiCtx *c, int x, int w, const UiPageTop *top, const char *title);
+void bw_hexagon(EidosUiCtx *c, int cx, int cy, int w, int h, int t, u32 line, u32 fill, int a);
 /* plasma.c: the page's ground, a plate on the band, a leaning piece (x its left edge at the foot) */
 void plasma_page_ground(EidosUiCtx *c, u32 hue, int w, int h);
 void plasma_key_plate(EidosUiCtx *c, int x, int y, int w, int h, const char *label, u32 hue, int lit, UiSpot *spot);
@@ -65,6 +96,9 @@ void bw_picture_or_grey(EidosUiCtx *c, int x, int y, const UiImage *im, int k, i
 void bw_picture_row(EidosUiCtx *c, int x, int y, int n, const UiImage *im, int sx, int sy, int num, int den, u32 rgb, int a);
 /* A ring of dots, three wide, r its outer radius. */
 void bw_ring(EidosUiCtx *c, int x, int y, int r, u32 rgb);
+/* A Pokemon's moving front picture `age` frames after it came, twice as large, its frame standing on `foot` with the
+ * middle x: px, py is where it goes. */
+const UiImage *bw_front(const UiPageMon *p, u32 age, int x, int foot, int *px, int *py);
 /* A small arrow 5 x 9, dir 1 to the right, -1 to the left. */
 void bw_arrow(EidosUiCtx *c, int x, int y, int dir, u32 rgb);
 /* The text in lines of width w, `step` rows apart, each `lean` further to

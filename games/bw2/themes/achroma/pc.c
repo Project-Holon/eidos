@@ -48,6 +48,7 @@ typedef struct Page {
     float right;                /* where the sheet's lines end */
     int seen;                   /* the box whose tab the cursor is on, or -1 */
     int on_box;                 /* what is open is about the box, not a Pokemon */
+    int on_tab;                 /* the keys are on the open box's tab */
     int filter;                 /* the filter's own pages are open */
     int listed;                 /* the drawer pulled out: every box or wallpaper */
 } Page;
@@ -127,11 +128,12 @@ static void wall_in(EidosUiCtx *c, const UiImage *im, u32 hue, const FxPoint *q,
 
 enum { TAB_REST, TAB_EMPTY, TAB_FOUND, TAB_OPEN };
 
-/* A folder's tab: its left side leans as every edge here, its right one falls back.  Returns its words' middle. */
-static float tab(EidosUiCtx *c, const UiPcBox *b, float x0, float x1, float y0, float y1, int how, int light)
+/* A folder's tab: its left side leans as every edge here, its right one falls back.  lit: the keys are on it.
+   Returns its words' middle. */
+static float tab(EidosUiCtx *c, const UiPcBox *b, float x0, float x1, float y0, float y1, int how, int light, int lit)
 {
     const float h = y1 - y0, l = h * AC_LEAN;
-    const u32 rim = how == TAB_OPEN ? (light ? AC_INK : AC_WHITE) : 0x909090u;
+    const u32 rim = lit ? k_mode[0] : how == TAB_OPEN ? (light ? AC_INK : AC_WHITE) : 0x909090u;
     const FxPoint o[4] = { { x0 + l, y0 }, { x1, y0 }, { x1 + h * 0.5f, y1 }, { x0, y1 } };
     const FxPoint m[4] = { { x0 + l + 1.0f, y0 + 1.0f }, { x1 - 0.5f, y0 + 1.0f }, { x1 + h * 0.5f - 1.3f, y1 }, { x0 + 1.4f, y1 } };
     const FxPoint w[4] = { { x0 + l + 2.4f, y0 + 2.4f }, { x1 - 1.2f, y0 + 2.4f }, { x1 + h * 0.5f - 2.8f, y1 }, { x0 + 2.8f, y1 } };
@@ -186,7 +188,7 @@ static void draw_tabs(const Page *p, const float *x)
     if (BATTLE_TAB) {
         const char *const word = "BATTLE BOX";
 
-        tab_word(c, tab(c, NULL, w - 92.0f, w - 14.0f, t - 20.0f, t + 2.0f, TAB_REST, p->light), t - 16.0f, word, AC_WHITE, p->light, 3);
+        tab_word(c, tab(c, NULL, w - 92.0f, w - 14.0f, t - 20.0f, t + 2.0f, TAB_REST, p->light, 0), t - 16.0f, word, AC_WHITE, p->light, 3);
     }
     for (i = m->n_box - 1; i >= 0; i--) {
         if (i != m->box && i != p->seen) {
@@ -194,7 +196,7 @@ static void draw_tabs(const Page *p, const float *x)
             const int how = !used ? TAB_EMPTY : m->filter.shows ? TAB_FOUND : TAB_REST;
 
             snprintf(s, sizeof s, "%d", i + 1);
-            tab_word(c, tab(c, &m->boxes[i], x[i], x[i + 1] + 2.0f, t - 17.0f, t + 2.0f, how, p->light), t - 16.0f, s,
+            tab_word(c, tab(c, &m->boxes[i], x[i], x[i + 1] + 2.0f, t - 17.0f, t + 2.0f, how, p->light, 0), t - 16.0f, s,
                      used ? AC_WHITE : 0x909090u, 0, 3);
         }
     }
@@ -210,12 +212,12 @@ static void draw_front_tabs(const Page *p, const float *x)
     float mid;
 
     b.wall = m->wall;
-    mid = tab(c, &b, x[m->box], x[m->box + 1], p->top - 21.0f, p->top + 2.0f, TAB_OPEN, p->light);
+    mid = tab(c, &b, x[m->box], x[m->box + 1], p->top - 21.0f, p->top + 2.0f, TAB_OPEN, p->light, p->on_tab);
     tab_word(c, mid, p->top - 18.0f, b.name, AC_WHITE, 0, 4);
     if (p->seen >= 0) {
         const UiPcBox *q = &m->boxes[p->seen];
 
-        (void)tab(c, q, x[p->seen] - 3.0f, x[p->seen + 1] + 3.0f, p->top - 21.0f, p->top + 2.0f, TAB_OPEN, p->light);
+        (void)tab(c, q, x[p->seen] - 3.0f, x[p->seen + 1] + 3.0f, p->top - 21.0f, p->top + 2.0f, TAB_OPEN, p->light, 0);
         tab_word(c, (x[p->seen] + x[p->seen + 1] + 10.0f) / 2.0f, p->top - 15.0f, q->name, AC_WHITE, 0, 3);
     }
 }
@@ -252,6 +254,16 @@ static int n_cards(const UiPcPage *m)
     return n;
 }
 
+#define BOX_ROWS 2              /* 6: the cards of 8 boxes are as low as those of 24 */
+
+/* A card's height with the gap under it: the rows fill the drawer, with the 8 boxes of a new game too. */
+static float card_h(const Page *p)
+{
+    const int rows = ((p->m->open == UI_PC_BOXLIST ? p->m->n_box : UI_PC_BOXES) + CARDS - 1) / CARDS;
+
+    return (p->party - p->top - 1.6f) / (float)ui_max(BOX_ROWS, rows);
+}
+
 /* A word on a ground that is dark or light in both versions. */
 static void word_on(EidosUiCtx *c, float x, float y, const char *utf8, int dark, u32 rgb)
 {
@@ -264,7 +276,7 @@ static void draw_file(const Page *p, int i, int on)
     const UiPcPage *m = p->m;
     const int papers = m->open == UI_PC_WALLPAPERS, dark = on != p->light;
     const UiPcBox *b = &m->boxes[i];
-    const float h = (p->party - p->top - 1.6f) / (float)(UI_PC_BOXES / CARDS);
+    const float h = card_h(p);
     const float y = p->top + 3.0f + (float)(i / CARDS) * h, wide = (edge(p, y + h - 3.0f) - 19.0f) / (float)CARDS;
     const float x0 = 5.0f + (float)(i % CARDS) * wide, x1 = x0 + wide - 5.0f, z = y + h - 5.0f, d = (h - 5.0f) * AC_LEAN;
     const float a = y + h - 21.0f, da = (z - 2.0f - a) * AC_LEAN;
@@ -301,7 +313,7 @@ static void draw_files(const Page *p)
     int i;
 
     for (i = 0; i < n; i++) {
-        const float h = (p->party - p->top - 1.6f) / (float)(UI_PC_BOXES / CARDS), y = p->top + 3.0f + (float)(i / CARDS) * h;
+        const float h = card_h(p), y = p->top + 3.0f + (float)(i / CARDS) * h;
         const float wide = (edge(p, y + h - 3.0f) - 19.0f) / (float)CARDS;
         const UiSpot s = { { (int)(5.0f + (float)(i % CARDS) * wide + (h - 5.0f) * AC_LEAN), (int)y, (int)wide, (int)h }, AC_LEAN, AC_LEAN, 0 };
 
@@ -992,7 +1004,7 @@ static void draw_party_ground(const Page *p)
     s.light = p->light;
     s.edge = AC_WHITE;
     ac_sheet(c, &s, &ac_paper);
-    tab_word(c, tab(c, NULL, w - 66.0f, w - 18.0f, y - 14.0f, y + 2.0f, TAB_REST, p->light), y - 13.0f, ui_tr("PARTY"), AC_WHITE, p->light, 3);
+    tab_word(c, tab(c, NULL, w - 66.0f, w - 18.0f, y - 14.0f, y + 2.0f, TAB_REST, p->light, 0), y - 13.0f, ui_tr("PARTY"), AC_WHITE, p->light, 3);
     for (i = 1; i < 6; i++) {
         const float x = (float)i * step + 2.0f;
         const FxPoint q[4] = { { x + 18.0f, y + 5.0f }, { x + 19.0f, y + 5.0f }, { x + 1.0f, y + 53.0f }, { x, y + 53.0f } };
@@ -1057,7 +1069,7 @@ static void draw_party(const Page *p)
 static u32 ground_key(const Page *p)
 {
     const UiPcPage *m = p->m;
-    const int v[8] = { p->light, m->in.large_bars, m->box, m->n_box, p->seen, p->listed ? m->open : 0, m->n_row, m->filter.shows };
+    const int v[9] = { p->light, m->in.large_bars, m->box, m->n_box, p->seen, p->on_tab, p->listed ? m->open : 0, m->n_row, m->filter.shows };
     u32 key = fx_key(fx_key(0, v, sizeof v), &m->wall, sizeof m->wall);
     int i;
 
@@ -1125,6 +1137,7 @@ void ac_pc(EidosUiCtx *c, UiPcPage *m)
                                                && ((m->at >= UI_PC_AT_PREV && m->at <= UI_PC_AT_NEXT) || at_box == m->box));
     p.filter = m->open == UI_PC_FILTER || m->open == UI_PC_CHOICE;
     p.on_box = p.on_box && !p.filter;
+    p.on_tab = m->open == UI_PC_LOOK && m->at_lit && ((m->at >= UI_PC_AT_PREV && m->at <= UI_PC_AT_NEXT) || at_box == m->box);
     m->across_rows = m->across_boxes = m->rows_seen = 0;
     tab_places(&p, x);
     key = ground_key(&p);

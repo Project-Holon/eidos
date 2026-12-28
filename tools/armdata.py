@@ -73,12 +73,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import games     # noqa: E402  (the hand-kept tables of the game built)
+import cartridge # noqa: E402  (symbol_row)
 import gametree  # noqa: E402  (pair_members)
 import alcache   # noqa: E402  (parse cache)
 
 _PARSES = alcache.ParseCache("armdata-sourcefile", [
     os.path.abspath(__file__),
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "gamecut.py")])
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "gamecut.py"),
+    cartridge.__file__])
 
 EIDOS_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_EXCLUSIONS = os.path.join(EIDOS_ROOT, "tools", "armdata_exclusions.txt")
@@ -94,9 +96,6 @@ DECLARED_SET = games.table("DECLARED_SET", os.path.join(EIDOS_ROOT, "mod", "decl
 
 # The leading `*` is optional: src/game/arm9/gx_load2d.c's header lost it.
 SYMBOLS_HDR = re.compile(r"^\s*\*?\s*symbols:\s*$")
-SYMBOL_ROW = re.compile(
-    r"^\s*\*\s+([A-Za-z_]\w*)\s+(0x[0-9A-Fa-f]{1,8})\s+(thumb|arm|data)\b(.*)$")
-ALIGN_COL = re.compile(r"^a(\d+)$")
 # An address spelled into a name: g_020A6C58, d_0214EA54_hdr, g0209DEA0,
 # tbl_0209DEB0, str_0203C238, func_02005440, ov009_func_0215580C.
 NAME_ADDR = re.compile(r"(?:^|_|[A-Za-z])(0[0-9A-Fa-f]{7})(?:_|$)")
@@ -372,17 +371,9 @@ class SourceFile:
                 continue
             if not in_block:
                 continue
-            m = SYMBOL_ROW.match(line)
-            if m:
-                region, align = None, None
-                for col in m.group(4).split():
-                    am = ALIGN_COL.match(col)
-                    if am:
-                        align = int(am.group(1))
-                    elif region is None:
-                        region = col
-                self.symbols[m.group(1)] = (int(m.group(2), 16), m.group(3),
-                                            region, align)
+            row = cartridge.symbol_row(line)
+            if row:
+                self.symbols[row[0]] = row[1:]
             elif not line.strip().startswith("*") or line.strip().startswith("*/"):
                 in_block = False
             elif line.strip() == "*":

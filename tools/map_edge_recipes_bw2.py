@@ -26,17 +26,19 @@ class Place:
         """blocks: the blocks that get the parts, {number: its cell}"""
         self.name, self.grid, self.note, self.blocks, self.parts = name, grid, note, blocks, []
         self.drawn = []
+        self.seen_from = 0              # the zone the quads and objects are for; 0: every zone
+        self.far = []                   # those, when it is one zone
 
     def quad(self, host, tex, a, b, c, d):
         """An upright piece of a painted backdrop, drawn by block host: its corners (x y z s t, map units from the
         block's middle) round from the lower left one."""
         num = lambda v: ("%.4f" % (round(v * 16.0) / 16.0)).rstrip("0").rstrip(".")
         for tri in ((a, b, c), (a, c, d)):
-            self.drawn.append((host, "t %s %s" % (tex, "  ".join(" ".join(num(v) for v in q) + " " + UP for q in tri))))
+            (self.far if self.seen_from else self.drawn).append((host, "t %s %s" % (tex, "  ".join(" ".join(num(v) for v in q) + " " + UP for q in tri))))
 
     def object(self, host, model, x, y, z):
         """One more placed object of the building model, in map units from the block's middle."""
-        self.drawn.append((host, "o %d %.4f %g %g" % (model, x, y, z)))
+        (self.far if self.seen_from else self.drawn).append((host, "o %d %.4f %g %g" % (model, x, y, z)))
 
     def across(self, host, src, x0, z0, x1, z1, only, dx=0):
         """The tiles of block src where they are, also drawn by block host: what the player sees from host's side while
@@ -69,10 +71,10 @@ class Place:
         """Forest at height dy, drawn by block `host`.  ox, oz: 1 where its trees stand on odd tiles."""
         self.parts.append((WOOD, x0, z0, x1, z1, host, (ox, oz), dy, "g"))
 
-    def cells(self):
-        """{cell: recipe}: one patch for each block that gets parts"""
+    def cells(self, far=False):
+        """{cell: recipe}: one patch for each block that gets parts.  far: with the parts for one zone"""
         out = {}
-        for host, text, *of in self.drawn:
+        for host, text, *of in self.drawn + (self.far if far else []):
             r = out.setdefault(self.blocks[host], ["p %d" % host])
             if text:
                 r.append(text)
@@ -127,7 +129,9 @@ def aspertia():
     p.wood(279, 16, 72, 736, 80, 776)
     p.wood(280, 16, 72, 704, 80, 736)
     # The view from the lookout: block 281 also holds the painted mountains and the sky over them.  They go on to both
-    # sides, and the hills of Route 19 are drawn to the east, whose block is not loaded there.
+    # sides, and the hills of Route 19 are drawn to the east, whose block is not loaded there.  Route 19 itself looks down
+    # through them (a white sheet over the grass), and a gate lies between: they are for the town only.
+    p.seen_from = 427
     for x in (-992, 992):                                   # the sky, 1000 wide, and its clouds, which repeat every 516.8
         p.object(281, 443, x, -16, 0)
     for x in (-516.8125, 516.8125):
@@ -175,7 +179,8 @@ def floc():
 
 
 def r20():
-    p = Place("r20", 0, "Route 20 and Virbank City", {340: (4, 22), 341: (5, 22), 295: (7, 20)})
+    p = Place("r20", 0, "Route 20 and Virbank City", {340: (4, 22), 341: (5, 22), 295: (7, 20), 288: (4, 21), 289: (5, 21)})
+    p.across(288, 289, 160, 678, 168, 698, OPAQUE)     # the east bank, seen from the pond before its block is loaded
     p.carry(340, 128, 704, 136, 705, 120, 704, 128, 705)
     p.carry(341, 190, 704, 192, 708, 192, 704, 199, 708)
     p.carry(295, 253, 637, 257, 640, 257, 637, 259, 640)
@@ -242,13 +247,6 @@ def route5():
     return p
 
 
-def driftveil():
-    p = Place("driftveil", 0, "Driftveil City", {106: (7, 14), 46: (7, 13)})
-    p.carry(106, 252, 448, 256, 454, 256, 448, 271, 454)
-    p.carry(46, 264, 405, 268, 448, 268, 405, 276, 448)
-    return p
-
-
 def route9():
     p = Place("route9", 0, "Route 9", {252: (10, 4), 70: (10, 5)})
     p.carry(252, 320, 159, 322, 160, 316, 159, 320, 160)
@@ -258,8 +256,10 @@ def route9():
 
 def route11():
     p = Place("route11", 0, "Route 11", {73: (15, 5)})
-    p.carry(73, 510, 181, 512, 192, 512, 181, 520, 192)
-    p.carry(73, 516, 160, 520, 180, 520, 160, 523, 180)
+    p.carry(73, 510, 180, 512, 192, 512, 180, 526, 192)
+    p.carry(73, 516, 160, 520, 180, 520, 160, 526, 180)
+    p.carry(73, 508, 190, 512, 192, 508, 192, 512, 196)
+    p.carry(73, 510, 190, 512, 192, 512, 192, 528, 208)     # the high ground south of it, down to where the view ends
     return p
 
 
@@ -314,8 +314,10 @@ def moor():
 
 
 def route8():
-    p = Place("route8", 0, "Route 8", {249: (7, 4)})
-    p.carry(249, 254, 155, 256, 160, 256, 155, 276, 160)
+    p = Place("route8", 0, "Route 8", {249: (7, 4), 69: (7, 5)})
+    p.carry(249, 254, 148, 256, 160, 256, 148, 276, 160)
+    # the step between the deep bed and the higher one of the block beside it, which is not drawn anywhere
+    p.quad(69, "kawa_soko", (256, -92, -256, 0, 0), (256, -92, 256, 512, 0), (256, -8, 256, 512, 84), (256, -8, -256, 0, 84))
     return p
 
 
@@ -515,12 +517,13 @@ def pledge_a():
     return p
 
 
-PLACES = [aspertia, court, floc, r20, ranch, vcomp, pokestar, resort, lostlorn, route5, driftveil, route9, route11, village_bridge, route12, route21, route23, icirrus, moor, route8, pinwheel, rumination, route3, route4, nimbasa_park, twist, twist_199, pinwheel_in, dreamyard, route15, vroad_588, shrine, pledge, dragonspiral, route4_w, twist_199_w, moor_w, pledge_a]
+PLACES = [aspertia, court, floc, r20, ranch, vcomp, pokestar, resort, lostlorn, route5, route9, route11, village_bridge, route12, route21, route23, icirrus, moor, route8, pinwheel, rumination, route3, route4, nimbasa_park, twist, twist_199, pinwheel_in, dreamyard, route15, vroad_588, shrine, pledge, dragonspiral, route4_w, twist_199_w, moor_w, pledge_a]
 
 
 # The blocks the game puts into the same cells for the season or for what has happened (a/0/1/0), drawn alike at their
 # edge: they get the same parts, from themselves.
 ALIKE = {"icirrus": [{66: 196, 67: 197}], "route9": [{70: 401}], "route11": [{73: 404}],
+         "r20": [{288: 292, 289: 293}], "route8": [{69: 199}],
          "route21": [{266: 408}, {266: 407}]}
 # Grid 175 is the overworld once more, for the places of the Memory Link.  The game takes a patch only where the cell
 # holds the block it was made from (sdk/map_edges.c patch_fits), so all the overworld's go in.
@@ -529,47 +532,51 @@ MEMORY_SIZE = (29, 27)
 
 
 def cells(pick=()):
-    """[(name, grid, cell, replace, note, recipe)]"""
+    """[(name, grid, cell, replace, note, recipe, zone)]"""
     out, have = [], set()
 
-    def add(name, grid, p, rec):
+    def add(name, grid, p, rec, zone=0):
         for c, text in sorted(rec.items(), key=lambda k: (k[0][1], k[0][0])):
-            key = (grid, c, text.split(";")[0])
+            key = (grid, c, text.split(";")[0], zone)
             if key in have:
                 assert name != p.name, "two places draw over cell %d,%d: %s" % (c + (name,))
                 continue
             have.add(key)
-            out.append(("%s_%d_%d" % (name, c[0], c[1]), grid, c, 1, p.note, text))
+            out.append(("%s_%d_%d" % (name, c[0], c[1]), grid, c, 1, p.note, text, zone))
 
     for fn in PLACES:
         p = fn()
         if pick and p.name not in pick:
             continue
         rec = p.cells()
+        if p.far:                       # (the row for one zone comes first)
+            hosts = {p.blocks[f[0]] for f in p.far}
+            add(p.name, p.grid, p, {c: t for c, t in p.cells(True).items() if c in hosts}, p.seen_from)
         add(p.name, p.grid, p, rec)
         for k, swap in enumerate(ALIKE.get(p.name, ())):
             q = fn()
             new = lambda b: swap.get(b, b)
             q.blocks = {new(b): c for b, c in q.blocks.items()}
             q.parts = [(new(a[0]),) + tuple(a[1:]) for a in q.parts]
+            q.drawn = [(new(d[0]), d[1]) + tuple([new(d[2])] + list(d[3:]) if d[2:] else ()) for d in q.drawn]
             add("%s_%s" % (p.name, "abc"[k]), p.grid, p, q.cells())
-    for name, grid, c, repl, note, text in list(out):
+    for name, grid, c, repl, note, text, zone in list(out):
         if grid == 0 and c[0] < MEMORY_SIZE[0] and c[1] < MEMORY_SIZE[1]:
-            out.append((name + "_m", MEMORY, c, repl, "The same in the Memory Link's grid", text))
+            out.append((name + "_m", MEMORY, c, repl, "The same in the Memory Link's grid", text, zone))
     return out
 
 
 def rows():
     out = ["/* made by tools/map_edge_recipes_bw2.py --c: change the recipes there */"]
     last = None
-    for name, grid, (cx, cz), repl, note, text in cells():
+    for name, grid, (cx, cz), repl, note, text, zone in cells():
         if note != last:
             out.append("    /* %s */" % note)
             last = note
         out.append("    { %d, %d, %d, %d," % (grid, cx, cz, repl))
         while text:
             n = len(text) if len(text) <= 96 else text.rfind(";", 0, 96) + 1 or text.find(";") + 1 or len(text)
-            out.append('      "%s"%s' % (text[:n], " }," if n == len(text) else ""))
+            out.append('      "%s"%s' % (text[:n], (", %d }," % zone if zone else " },") if n == len(text) else ""))
             text = text[n:]
     return "\n".join(out) + "\n"
 
@@ -580,9 +587,9 @@ if __name__ == "__main__":
         sys.stdout.write(rows())
     elif a[:1] == ["--env"]:
         print("|".join("%d@%d,%d%s:%s" % (g, c[0], c[1], "!" if repl else "", text.replace(" ", "+"))
-                       for name, g, c, repl, note, text in cells(a[1:])))
+                       for name, g, c, repl, note, text, zone in cells(a[1:]) if not zone))     # (the switch has no zones)
     elif a[:1] == ["--list"]:
-        for name, g, c, repl, note, text in cells(a[1:]):
+        for name, g, c, repl, note, text, zone in cells(a[1:]):
             print("%s\t%s" % (name, text))
     else:
         sys.exit(__doc__)

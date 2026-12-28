@@ -48,6 +48,6 @@ int shop_yesno(const Shop *s);
 void shop_yesno_put(const Shop *s, int i);
 
 /* shop_page.c */
-int  shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s);
+void shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s, EidosUiView *view);
 
 #endif

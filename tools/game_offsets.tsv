@@ -444,8 +444,8 @@ engine/access/offsets.h	SCU_WORDS	ov093/btlv_scu.c	struct BtlvScu	wordBuf0
 engine/access/offsets.h	SCU_PLATES	ov093/btlv_scu.c	struct BtlvScu	namePlates[0]
 engine/access/offsets.h	SCU_LEVEL_POKE	ov093/btlv_scu.c	struct BtlvScu	partySource
 engine/access/offsets.h	SCU_LEVEL_STATS	ov093/btlv_scu.c	struct BtlvScu	ballStates.ball[0]
-engine/access/offsets.h	PLATE_SPECIES	ov093/btlv_scu.c	BtlvScuNamePlate	speciesId
-engine/access/offsets.h	PLATE_POKE	ov093/btlv_scu.c	BtlvScuNamePlate	pokeId
+engine/access/offsets.h	PLATE_ABILITY	ov093/btlv_scu.c	BtlvScuAbilityPlate	abilityId
+engine/access/offsets.h	PLATE_POKE	ov093/btlv_scu.c	BtlvScuAbilityPlate	pokeId
 sdk/mcss_pages.c	WORK_NCEC	arm9/mcss.c	McssWork	cellHeader
 sdk/mcss_pages.c	WORK_ANIM	arm9/mcss.c	McssWork	animCtrl.cur
 sdk/mcss_pages.c	WORK_NODES	arm9/mcss.c	McssWork	cellCtrl.nodes
@@ -705,3 +705,48 @@ engine/ui/field/cgear_page.c	GEAR_COMMAND	ov029/c_gear.c	CGearWork	command
 engine/ui/field/cgear_page.c	GEAR_SHAPE	ov029/c_gear.c	CGearWork	skinIndex
 engine/ui/field/cgear_page.c	GEAR_GIRL	ov029/c_gear.c	CGearWork	colorTheme
 engine/ui/field/cgear_page.c	GEAR_ON	ov029/c_gear.c	CGearWork	commEnabled
+engine/ui/menus/mail.c	MBP_VIEW	ov136/mb_seq.c	MailBoxProc	view
+engine/ui/menus/mail.c	MBP_FONT	ov136/mb_seq.c	MailBoxProc	font
+engine/ui/menus/mail.c	MBP_PAGE	ov136/mb_seq.c	MailBoxProc	page
+engine/ui/menus/mail.c	MBP_MAIL	ov136/mb_seq.c	MailBoxProc	selectedMail
+engine/ui/menus/mail.c	MBP_NEXT	ov136/mb_seq.c	MailBoxProc	nextState
+engine/ui/menus/mail.c	MBV_PRINTER	ov136/mb_seq.c	MailBoxView	printStream
+engine/ui/menus/mail.c	MBV_WORDS	ov136/mb_seq.c	MailBoxView	msgBuf
+engine/ui/menus/mail.c	MBV_WAITS	ov136/mb_seq.c	MailBoxView	waitForInput
+engine/ui/menus/mail.c	MBV_SELECT	ov136/mb_seq.c	MailBoxView	select
+engine/ui/menus/mail.c	MBV_MAILS	ov136/mb_seq.c	MailBoxView	mails[0]
+engine/ui/menus/mail.c	MBV_LIST	ov136/mb_seq.c	MailBoxView	listIndex[0]
+engine/ui/menus/mail.c	MBV_COUNT	ov136/mb_seq.c	MailBoxView	mailCount
+engine/ui/menus/mail.c	MBV_LAST_PAGE	ov136/mb_seq.c	MailBoxView	lastPage
+engine/ui/menus/mail.c	MBV_MENU	ov136/mb_seq.c	MailBoxView	taskMenu
+engine/ui/menus/mail.c	CURSOR_CUR	arm9/cursor_move.c	Cursor	cur
+engine/ui/menus/mail.c	TASKMENU_CUR	arm9/app_taskmenu.c	TaskMenuWork	cursorPos
+engine/ui/menus/mail.c	TASKMENU_ITEMS	arm9/app_taskmenu.c	TaskMenuWork	itemWork
+engine/ui/menus/mail.c	ML_GENDER	arm9/mail.c	Mail	gender
+engine/ui/menus/mail.c	ML_DESIGN	arm9/mail.c	Mail	design
+engine/ui/menus/mail.c	ML_NAME	arm9/mail.c	Mail	writerName[0]
+engine/ui/menus/mail.c	ML_CLOSING	arm9/mail.c	Mail	messageId
+engine/ui/menus/mail.c	ML_SENTENCES	arm9/mail.c	Mail	message[0]
+engine/ui/menus/hall.c	HV_PARAMS	ov171/dendou_view.c	DendouViewWork	params
+engine/ui/menus/hall.c	HV_ROWS	ov171/dendou_view.c	DendouViewWork	rows[0]
+engine/ui/menus/hall.c	HV_ANGLE	ov171/dendou_view.c	DendouViewWork	angle[0]
+engine/ui/menus/hall.c	HV_SETTLED	ov171/dendou_view.c	DendouViewWork	fadeSettled[0]
+engine/ui/menus/hall.c	HV_DIM	ov171/dendou_view.c	DendouViewWork	fadeLevel[0]
+engine/ui/menus/hall.c	HV_CURSOR	ov171/dendou_view.c	DendouViewWork	cursor
+engine/ui/menus/hall.c	HV_ROW	ov171/dendou_view.c	DendouViewWork	rowIndex
+engine/ui/menus/hall.c	HV_ROW_COUNT	ov171/dendou_view.c	DendouViewWork	rowCount
+engine/ui/menus/hall.c	HV_AFTER	ov171/dendou_view.c	DendouViewWork	stateAfterButton
+engine/ui/menus/hall.c	HV_STATE	ov171/dendou_view.c	DendouViewWork	state
+engine/ui/menus/hall.c	HP_SOURCE	ov171/dendou_view.c	DendouViewParams	source
+engine/ui/menus/hall.c	HR_YEAR	ov171/dendou_view.c	DendouViewRow	year
+engine/ui/menus/hall.c	HR_MONTH	ov171/dendou_view.c	DendouViewRow	month
+engine/ui/menus/hall.c	HR_DAY	ov171/dendou_view.c	DendouViewRow	day
+engine/ui/menus/hall.c	HR_COUNT	ov171/dendou_view.c	DendouViewRow	memberCount
+engine/ui/menus/hall.c	HR_NUMBER	ov171/dendou_view.c	DendouViewRow	hallNumber
+engine/ui/menus/hall.c	HM_NICK	arm9/dendou_savedata.c	struct RecordTarget	nicknameStr
+engine/ui/menus/hall.c	HM_OT	arm9/dendou_savedata.c	struct RecordTarget	otNameStr
+engine/ui/menus/hall.c	HM_PID	arm9/dendou_savedata.c	struct RecordTarget	pid
+engine/ui/menus/hall.c	HM_OT_ID	arm9/dendou_savedata.c	struct RecordTarget	experience
+engine/ui/menus/hall.c	HM_SPECIES	arm9/dendou_savedata.c	struct RecordTarget	species
+engine/ui/menus/hall.c	HM_LEVEL	arm9/dendou_savedata.c	struct RecordTarget	level
+engine/ui/menus/hall.c	HM_MOVES	arm9/dendou_savedata.c	struct RecordTarget	traits[0]

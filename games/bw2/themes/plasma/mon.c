@@ -116,17 +116,14 @@ float pl_mon_shift(EidosUiCtx *c, const UiPageMon *m, float room, float gap)
 #define OVER 0.46f
 #define SHADE_W 1400
 
-void pl_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, float room)
+/* A picture's shadow: (dx, dy) its corner from the middle of its feet, h its own height, k its pixels' size. */
+static void lay_shadow(EidosUiCtx *c, const UiImage *im, int dx, int dy, int h, int k, float x, float foot)
 {
-    int dx, dy, w, h, y, i, j;
-    const UiImage *im = standing(m, &dx, &dy, &w, &h);
-    const int sub = fx_sub(c), k = im != NULL ? fx_px(c, size_in(c, h, room)) : 1;
+    const int sub = fx_sub(c);
+    int y, i, j;
     const int ground = (int)floorf(foot * (float)sub + 0.5f), left = (int)floorf(x * (float)sub + 0.5f) + dx * k;
     u8 lit[SHADE_W];
 
-    if (im == NULL || im->rgba == NULL) {
-        return;
-    }
     for (y = ground - (int)((float)(h * k) * FLAT); y <= ground; y++) {
         int from = -1;
 
@@ -153,6 +150,32 @@ void pl_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, float
             }
         }
     }
+}
+
+void pl_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, float room)
+{
+    int dx, dy, w, h;
+    const UiImage *im = standing(m, &dx, &dy, &w, &h);
+
+    if (im != NULL && im->rgba != NULL) {
+        lay_shadow(c, im, dx, dy, h, fx_px(c, size_in(c, h, room)), x, foot);
+    }
+}
+
+void pl_figure(EidosUiCtx *c, const UiImage *im, float x, float foot, float room)
+{
+    int l, r, low;
+    int thirds = 6;
+
+    if (im == NULL || im->rgba == NULL) {
+        return;
+    }
+    pl_own_box(im, &l, &r, &low);
+    while (thirds > 2 && (float)low * fx_dot(c, thirds) > room) {
+        thirds--;
+    }
+    lay_shadow(c, im, -(l + r + 1) / 2, -(low + 1), low + 1, fx_px(c, thirds), x, foot);
+    fx_image(c, x - (float)((l + r + 1) / 2) * fx_dot(c, thirds), foot - (float)(low + 1) * fx_dot(c, thirds), im, thirds, 255, 0, 0);
 }
 
 void pl_mon_icon(EidosUiCtx *c, const UiPageMon *m, float x, float y, int second, int thirds)
@@ -293,7 +316,7 @@ u32 pl_place_key(const UiPartyPlace *p, int more)
 
 /* ---- the field ---- */
 
-static void draw_field(EidosUiCtx *c, const UiPageIn *in, const PlType *t, float floor_y)
+void pl_field_here(EidosUiCtx *c, const UiPageIn *in, const PlType *t, float floor_y)
 {
     const float w = (float)in->w + 6.75f, low = (float)in->h + 6.75f, z = floor_y - 30.0f, run = (low + 6.75f) * 0.3407f;
     const u32 between = pl_mix(t->field, t->stripe, 0.5f), deep = pl_mix(t->foot, 0u, 0.22f);
@@ -315,7 +338,7 @@ void pl_field(EidosUiCtx *c, const UiPageIn *in, const PlType *t, float floor_y,
     FxPart part;
 
     if (fx_part_begin(c, &part, "plasma field", fx_key(fx_key(0, rgb, sizeof rgb), at, sizeof at), 0, 0, (int)right + 4, in->h)) {
-        draw_field(c, in, t, floor_y);
+        pl_field_here(c, in, t, floor_y);
         fx_part_end(c, &part);
     }
 }

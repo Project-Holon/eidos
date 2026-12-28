@@ -640,7 +640,7 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     if (UI_THEME_PAGE(shop)) {
         view->sharp = 1;
-        view->side = shop_page(c, in, &s);
+        shop_page(c, in, &s, view);
         return;
     }
     browse = s.state == S_LIST || s.state == S_QTY_ENTER || s.state == S_LIST_RESUME;

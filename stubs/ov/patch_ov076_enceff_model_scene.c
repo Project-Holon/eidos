@@ -6,13 +6,13 @@
  * in the wide one-screen view.
  *
  * The game captures the DS frame into a texture (SCREENTEX_CaptureDisplay)
- * and draws a model through SCREENTEX_SetupCamera's perspective camera that
+ * and draws a model through SCREENTEX_Draw's perspective camera that
  * covers the DS frame exactly with that texture.  In a wider window the
  * port widens the projection by the view scale (g3d_hw_set_view_scale), so
  * the model covered only the DS rectangle of it.
  *
- * Here the model is drawn 1/kx as wide (the template block's x scale,
- * which SCREENTEX_SetupCamera copies for its draw), so it reaches both
+ * Here the model is drawn 1/kx as wide (the template status's x scale,
+ * which SCREENTEX_Draw copies for its draw), so it reaches both
  * window edges, and the renderer is told the same factor
  * (g3d_hw_set_cap_scale): it reads the wide capture of the whole window
  * (G3dSnapTex.cap) in place of the DS one, column 128 + (s - 128) * 1/kx
@@ -26,16 +26,16 @@
  *
  * symbols:
  *   ENCEFF_GetWork  0x021CF560  thumb  ov021
- *   SCREENTEX_SetupCamera  0x0202E688  thumb
- *   SCREENTEX_CameraBlockTemplate  0x020A0300  data  a4
+ *   SCREENTEX_Draw  0x0202E688  thumb
+ *   SCREENTEX_ObjStatusTemplate  0x020A0300  data  a4
  *
  * The game's own records
  * ----------------------
  *
  * EncEffModelScene (src/game/ov076/enceff_model_types.h): the object at
- * 0x28, the only member this function reads.  CameraBlock
- * (src/game/arm9/screentex.c): six parameter words (the translation, then
- * the x, y and z scale), then a 3x3 rotation.
+ * 0x28, the only member this function reads.  G3dObjectStatus
+ * (src/game/arm9/g3d_system_types.h): the translation, the scale, then a
+ * 3x3 rotation.
  */
 
 typedef unsigned int u32;
@@ -49,23 +49,23 @@ typedef struct EncEffModelSceneHead {
 
 typedef char EncEffModelScene_SizeCheck[sizeof(void *) != 4 || __builtin_offsetof(EncEffModelSceneHead, object) == 0x28 ? 1 : -1];
 
-typedef struct CameraBlock {
-    int params[6];
-    int rotation[9];
-} CameraBlock;
+typedef struct G3dObjectStatus {
+    int trans[3];
+    int scale[3];
+    int rotate[9];
+} G3dObjectStatus;
 
 enum {
-    FX_ONE = 1 << 12,
-    BLOCK_SCALE_X = 3
+    FX_ONE = 1 << 12
 };
 
-extern CameraBlock SCREENTEX_CameraBlockTemplate;
+extern G3dObjectStatus SCREENTEX_ObjStatusTemplate;
 extern void g3d_hw_view_scale(int *kx, int *ky);
 extern int g3d_hw_wide_capture(void);
 extern void g3d_hw_set_cap_scale(int factor);
 
 EncEffModelSceneHead *ENCEFF_GetWork(struct EncEffWork *eff);
-void SCREENTEX_SetupCamera(void *object);
+void SCREENTEX_Draw(void *object);
 
 void ENCEFF_UpdateModelScene(struct EncEffWork *eff)
 {
@@ -73,13 +73,13 @@ void ENCEFF_UpdateModelScene(struct EncEffWork *eff)
 
     g3d_hw_view_scale(&kx, &ky);
     if (kx <= 0 || kx >= FX_ONE || !g3d_hw_wide_capture()) {
-        SCREENTEX_SetupCamera(ENCEFF_GetWork(eff)->object);
+        SCREENTEX_Draw(ENCEFF_GetWork(eff)->object);
         return;
     }
     sx = (int)(((long long)FX_ONE << 12) / kx);
-    saved = SCREENTEX_CameraBlockTemplate.params[BLOCK_SCALE_X];
-    SCREENTEX_CameraBlockTemplate.params[BLOCK_SCALE_X] = (int)(((long long)saved * sx) >> 12);
+    saved = SCREENTEX_ObjStatusTemplate.scale[0];
+    SCREENTEX_ObjStatusTemplate.scale[0] = (int)(((long long)saved * sx) >> 12);
     g3d_hw_set_cap_scale(sx);
-    SCREENTEX_SetupCamera(ENCEFF_GetWork(eff)->object);
-    SCREENTEX_CameraBlockTemplate.params[BLOCK_SCALE_X] = saved;
+    SCREENTEX_Draw(ENCEFF_GetWork(eff)->object);
+    SCREENTEX_ObjStatusTemplate.scale[0] = saved;
 }

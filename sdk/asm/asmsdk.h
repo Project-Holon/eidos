@@ -277,6 +277,12 @@ s32 OS_TryLockCartridge(u16 lockID);
 /* TWL-only placeholder (sdk/asm/func_02730468.c). */
 void func_02730468(void);                                        /* 0x02730468 */
 
+/* The wait for the microphone's answer, RC4 and the instruction cache (sdk/asm/ files of these names). */
+void MicWaitBusy(void);                                          /* 0x0208B798 */
+void CRYPTO_RC4Encrypt(void *context, const void *in, u32 length, void *out);   /* 0x0202FB34 */
+void IC_InvalidateAll(void);                                     /* 0x02086320 */
+void IC_InvalidateRange(void *start, u32 size);                  /* 0x0208632C */
+
 /* OS_TryLockCard (sdk/asm/OS_LockCard.c) */
 s32 func_02084E38(u32 lockID);                                   /* 0x02084E38 */
 s32 OS_TryLockCard(u16 lockID);

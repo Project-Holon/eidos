@@ -782,6 +782,9 @@ set(BW_ASMSDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/func_02084EB8.c   # OS_GetLockID
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/func_02084F10.c   # OS_ReleaseLockID
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/OS_GetMacAddress.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/MicWaitBusy.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CRYPTO_RC4Encrypt.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/IC_Invalidate.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CP_SaveContext.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CPi_RestoreContext.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CTRDG_IsExistedAtInit.c
@@ -1432,7 +1435,7 @@ if(EIDOS_SDL_FOUND)
             "func_020414C4=BG_SYS_InitSlot"
             "func_020414EC=BG_SYS_ClearSlot"
             "sub_02040588=BG_SYS_SetPlaneVisible"
-            "func_02040C14=BG_SYS_Init"
+            "func_02040C14=BG_SYS_FillTiles"
             "sub_020490F4=ARC_TOOL_CreateHandle"
             "sub_02049B68=ARC_UTIL_UploadPaletteFromHandleWhole"
             "sub_02049658=ARC_UTIL_UploadBgCharFromHandle"
@@ -1448,7 +1451,7 @@ if(EIDOS_SDL_FOUND)
             "sub_0204335C=BG_SYS_ClearGraphicsMemory"
             "func_020433E0=BG_SYS_SetVramBanks"
             "func_0204363C=BG_SYS_SetLcdSwap"
-            "func_0204361C=BG_SYS_ResetSubDisplay"
+            "func_0204361C=BG_SYS_DispOn"
             "sub_020434CC=BG_SYS_ClearMainPlanes"
             "func_02043588=BG_SYS_ClearSubPlanes"
             "func_0201DD60=GF_FONT_InitTextColor"
@@ -2316,6 +2319,11 @@ foreach(t test_vfs_msg test_vfs_sdat test_mod_bw)
 endforeach()
 add_test(NAME test_vfs_msg COMMAND test_vfs_msg ${BW_DATA_ROOT_ABS})
 add_test(NAME test_vfs_sdat COMMAND test_vfs_sdat ${BW_DATA_ROOT_ABS})
+# The cry a species plays: cries.txt, and the cries the game cannot hold.
+add_executable(test_cries ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cries.c)
+target_include_directories(test_cries PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_cries PRIVATE eidos)
+add_test(NAME test_cries COMMAND test_cries WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 add_test(NAME test_mod_bw COMMAND test_mod_bw WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 # A mod's own data tables: the file format and the reads.
 add_executable(test_mod_table ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mod_table.c)
@@ -2962,6 +2970,16 @@ add_test(NAME test_dsaddr
 # and implicit declarations, on synthetic C (no aletheia sources needed).
 add_test(NAME test_closure
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_closure.py)
+
+# What the tools take from a source several cartridges share
+# (tools/cartridge.py), on synthetic C.
+add_test(NAME test_cartridge
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cartridge.py)
+
+# Every name of every sdk/api/v<N>/hooks.json is still on its address.
+add_test(NAME test_hook_names
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hook_names.py
+            ${CMAKE_CURRENT_SOURCE_DIR} ${ALETHEIA_ROOT})
 
 # ---------------------------------------------------------------------------
 # eidos_view -- the demo, and the first visible output

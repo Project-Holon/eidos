@@ -107,6 +107,7 @@ import overlay_table    # noqa: E402  (KNOWN_SINIT)
 import games            # noqa: E402  (the hand-kept tables of the game built)
 import closure          # noqa: E402  (listing_veneers)
 import gametree         # noqa: E402  (pair_members)
+import cartridge        # noqa: E402  (symbol_row)
 
 EIDOS_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_EXCLUSIONS = os.path.join(EIDOS_ROOT, "tools", "armdata_exclusions.txt")
@@ -169,8 +170,6 @@ BLOCK_PROTO = re.compile(
     r"[A-Za-z_]\w*)\s*(\**)\s*\(?\s*\**\s*([A-Za-z_]\w*)\s*\(([^;{}()]*(?:\([^;{}()]*\)[^;{}()]*)*)\)"
     r"\s*\)?\s*(?:\[[^\]]*\])?\s*;")
 SYMBOLS_HDR = re.compile(r"^\s*\*\s*symbols:\s*$")
-SYMBOL_ROW = re.compile(
-    r"^\s*\*\s+([A-Za-z_][A-Za-z0-9_]*)\s+(0x[0-9A-Fa-f]{1,8})\s+(thumb|arm|data)\b(.*)$")
 LITERAL_CAST = re.compile(
     r"\(\s*(?:const\s+|volatile\s+)*[A-Za-z_][\w\s]*?\*+\s*\)\s*\(?\s*(0x0?2[0-9A-Fa-f]{6,7})[uUlL]*")
 
@@ -254,7 +253,8 @@ def _split_top(text, sep):
 import alcache  # noqa: E402  (parse caches)
 
 _GAMECUT_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gamecut.py")
-_ARMDATA_PARSES = alcache.ParseCache("armdata-sourcefile", [armdata.__file__, _GAMECUT_PY])
+_ARMDATA_PARSES = alcache.ParseCache("armdata-sourcefile", [armdata.__file__, _GAMECUT_PY,
+                                                         cartridge.__file__])
 _SCANS = alcache.ParseCache("ovlink-scan", [os.path.abspath(__file__), armdata.__file__,
                                              _GAMECUT_PY])
 
@@ -507,9 +507,9 @@ class Scan:
                 in_block = True
                 continue
             if in_block:
-                m = SYMBOL_ROW.match(line)
-                if m:
-                    self.symbols[m.group(1)] = (int(m.group(2), 16), m.group(3))
+                row = cartridge.symbol_row(line)
+                if row:
+                    self.symbols[row[0]] = row[1:3]
                 elif line.strip().startswith("*/") or not line.strip().startswith("*"):
                     in_block = False
 

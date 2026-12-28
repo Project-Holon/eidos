@@ -117,7 +117,7 @@ extern u32 POKE_TOOL_IsShinyOtIdPersonality(u32 otId, u32 personality)
     BW_PORT_WEAK;                                        /* 0x02017ED8 */
 
 /* The species' level-up table (src/game/arm9/poke_personal.c). */
-extern void POKE_PERSONAL_LoadDataDirect(u32 species, int form, void *dst)
+extern void POKE_PERSONAL_LoadLevelUpMoves(u32 species, int form, void *dst)
     BW_PORT_WEAK;                                        /* 0x0201ADD0 */
 
 /* The boxes. */
@@ -1061,13 +1061,13 @@ static u16 level_up_move(struct PokemonParam *mon, const u32 *tableIndex)
     u32 i;
 
     if (mon == NULL || POKE_TOOL_GetPartyValue == NULL ||
-        POKE_PERSONAL_LoadDataDirect == NULL) {
+        POKE_PERSONAL_LoadLevelUpMoves == NULL) {
         return 0u;
     }
     species = POKE_TOOL_GetPartyValue(mon, BW_PORT_FIELD_SPECIES, 0u);
     form = POKE_TOOL_GetPartyValue(mon, BW_PORT_FIELD_FORM, 0u);
     level = POKE_TOOL_GetPartyValue(mon, BW_PORT_FIELD_LEVEL, 0u);
-    POKE_PERSONAL_LoadDataDirect(species, (int)form, table);
+    POKE_PERSONAL_LoadLevelUpMoves(species, (int)form, table);
     index = (tableIndex != NULL) ? *tableIndex : 0u;
     for (i = index; i < BW_PORT_LEARNSET_SIZE / sizeof(BwPortLevelUpMove); i++) {
         if (table[i].move == 0xFFFFu && table[i].level == 0xFFFFu) {

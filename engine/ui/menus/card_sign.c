@@ -191,7 +191,7 @@ static int dot_under(const UiCardSign *s, int px, int py, int *x, int *y)
 }
 
 /* After the page is drawn, its spots are this frame's.  1: the input was the signing's. */
-int card_sign_input(UiCardPage *m, const CardInfo *ci, const EidosUiFrame *in)
+int card_sign_input(UiCardPage *m, const CardInfo *ci)
 {
     UiCardSign *s = &m->sign;
     const u32 arrows = BW_KEY_LEFT | BW_KEY_RIGHT | BW_KEY_UP | BW_KEY_DOWN;
@@ -220,7 +220,7 @@ int card_sign_input(UiCardPage *m, const CardInfo *ci, const EidosUiFrame *in)
     eidos_ui_take_keys(BW_KEY_A | BW_KEY_B | BW_KEY_X | BW_KEY_Y | BW_KEY_START | BW_KEY_SELECT | BW_KEY_L | BW_KEY_R | arrows);
     edge = eidos_ui_keys_pressed();
     (void)ui_page_hints_input(&m->hints);       /* (a hint tapped is its key on the next frame) */
-    held = in->buttons;
+    held = bw_input_player_buttons();
     if (eidos_ui_right_click() || (edge & BW_KEY_B) != 0u) {
         button(ci, UI_SIGN_DONE);
         return 1;

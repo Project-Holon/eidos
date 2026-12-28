@@ -11,12 +11,14 @@
 #include "theme.h"
 #include "ui_lang.h"
 
-#define PAPER_X 202.0f          /* the paper's edge on row 360, at 640 dots */
-#define TABS_Y  54.0f           /* the paper's top under its tabs */
+#define PAPER_X 196.0f          /* the paper's edge on row 360, at 640 dots */
+#define TABS_Y  49.0f           /* the paper's top under its tabs */
 #define MAP_Y   108.0f          /* the strip of the map */
-#define MAP_H   146.0f
-#define MAP_K   2.0f            /* dots a map pixel takes */
+#define MAP_H   142.0f
+#define MAP_K   (8.0f / 3.0f)   /* dots a map pixel takes */
+#define RED     0xE83838u       /* the page's own */
 #define GREY    0x909090u
+#define BALL    4               /* a Poke Ball, among the items */
 #define ROWS    7
 
 typedef struct Page {
@@ -26,75 +28,42 @@ typedef struct Page {
     int   light;
     float left, right;          /* where words begin and end */
     float foot;                 /* the key bar's top */
+    float under;                /* the Pokemon end above this row */
 } Page;
 
 /* ---- the three ways: grass, waves, a hook ---- */
 
-#define MARK_W 15
-#define MARK_H 12
-static const char *const k_mark[UI_HAB_WAYS][MARK_H] = {
-    {
-        "##.....##....##",
-        "##.....##....##",
-        "##.....##...##.",
-        ".##....##...##.",
-        ".##...##....##.",
-        ".##...##...##..",
-        ".##...##...##..",
-        "..##..##...##..",
-        "..##..##..##...",
-        "..##..##..##...",
-        "..#######.##...",
-        "...#########...",
-    },
-    {
-        "..##.....##....",
-        ".####...####...",
-        "##..##.##..##.#",
-        "#....###....###",
-        "......#......#.",
-        "...............",
-        "...............",
-        "..##.....##....",
-        ".####...####...",
-        "##..##.##..##.#",
-        "#....###....###",
-        "......#......#.",
-    },
-    {
-        ".......####....",
-        ".......#..#....",
-        ".......####....",
-        "........##.....",
-        "........##.....",
-        "........##.....",
-        "...#....##.....",
-        "...##...##.....",
-        "...##...##.....",
-        "...##...##.....",
-        "....######.....",
-        ".....####......",
-    },
-};
-
-static void draw_mark(EidosUiCtx *c, int way, int x, int y, u32 rgb)
+/* One of the three, 19 dots wide and as high. */
+static void draw_mark(EidosUiCtx *c, int way, float x, float y, u32 rgb)
 {
-    int i, j;
+    static const float blade[3][2] = { { 3.0f, -2.0f }, { 8.0f, 0.5f }, { 13.0f, 3.0f } };
+    int i, k;
 
-    for (j = 0; j < MARK_H; j++) {
-        const char *row = k_mark[way][j];
+    if (way == 0) {
+        for (i = 0; i < 3; i++) {
+            const float a = x + blade[i][0], top = a + blade[i][1], high = y + (i == 1 ? 1.0f : 3.0f);
+            const FxPoint p[4] = { { top - 1.0f, high }, { top + 1.0f, high }, { a + 2.0f, y + 17.0f }, { a - 2.0f, y + 17.0f } };
 
-        for (i = 0; i < MARK_W; i++) {
-            int n = 0;
+            ac_shape(c, p, 4, rgb, rgb, 255, 0);
+        }
+    } else if (way == 1) {
+        for (i = 0; i < 8; i++) {
+            k = i & 3;
+            {
+                const float a = x + 4.5f * (float)k, b = y + (i < 4 ? 4.0f : 11.0f);
+                const float l = b + (k & 1 ? 4.0f : 0.0f), r = b + (k & 1 ? 0.0f : 4.0f);
+                const FxPoint p[4] = { { a, l }, { a + 4.5f, r }, { a + 4.5f, r + 2.2f }, { a, l + 2.2f } };
 
-            while (i + n < MARK_W && row[i + n] == '#') {
-                n++;
-            }
-            if (n > 0) {
-                ac_box(c, x + i, y + j, n, 1, rgb);
-                i += n;
+                ac_shape(c, p, 4, rgb, rgb, 255, 0);
             }
         }
+    } else {
+        ac_box(c, (int)x + 11, (int)y, 1, 9, rgb);
+        ac_box(c, (int)x + 10, (int)y + 8, 3, 2, rgb);
+        ac_box(c, (int)x + 11, (int)y + 10, 2, 5, rgb);
+        ac_box(c, (int)x + 5, (int)y + 15, 7, 2, rgb);
+        ac_box(c, (int)x + 3, (int)y + 11, 2, 5, rgb);
+        ac_box(c, (int)x + 5, (int)y + 11, 2, 2, rgb);
     }
 }
 
@@ -103,29 +72,16 @@ static void draw_mark(EidosUiCtx *c, int way, int x, int y, u32 rgb)
 /* The white slanted frame round the place. */
 static void draw_frame(EidosUiCtx *c, float x, float y)
 {
-    const float w = 13.0f, h = 11.0f;
-    int k;
+    const float w = 13.0f, h = 12.0f;
+    int i;
 
-    for (k = 0; k < 2; k++) {                   /* its dark edge, then the white */
-        const float o = k == 0 ? 1.0f : 0.0f, t = 2.0f + o;
-        const u32 rgb = k == 0 ? AC_BLACK : AC_WHITE;
-        int i;
+    for (i = 0; i < 2; i++) {
+        const float a = i == 0 ? -h : h - 2.0f, b = a + 2.0f, l = i == 0 ? -w : w - 2.4f, r = l + 2.4f;
+        const FxPoint across[4] = { { x - w - a * AC_LEAN, y + a }, { x + w - a * AC_LEAN, y + a }, { x + w - b * AC_LEAN, y + b }, { x - w - b * AC_LEAN, y + b } };
+        const FxPoint down[4] = { { x + l + h * AC_LEAN, y - h }, { x + r + h * AC_LEAN, y - h }, { x + r - h * AC_LEAN, y + h }, { x + l - h * AC_LEAN, y + h } };
 
-        for (i = 0; i < 2; i++) {
-            const float d = i == 0 ? -1.0f : 1.0f;
-            const float a = d * h - (i == 0 ? o : t - o), b = a + t + o;        /* the level sides, from the middle */
-            const float l = d * w - (i == 0 ? o : t - o), r = l + t + o;        /* the leaning ones */
-            const float e = w + o, v = h + o;
-            const FxPoint across[4] = {
-                { x - e - a * AC_LEAN, y + a }, { x + e - a * AC_LEAN, y + a }, { x + e - b * AC_LEAN, y + b }, { x - e - b * AC_LEAN, y + b },
-            };
-            const FxPoint down[4] = {
-                { x + l + v * AC_LEAN, y - v }, { x + r + v * AC_LEAN, y - v }, { x + r - v * AC_LEAN, y + v }, { x + l - v * AC_LEAN, y + v },
-            };
-
-            ac_shape(c, across, 4, rgb, rgb, 255, 0);
-            ac_shape(c, down, 4, rgb, rgb, 255, 0);
-        }
+        ac_shape(c, across, 4, AC_WHITE, AC_WHITE, 255, 0);
+        ac_shape(c, down, 4, AC_WHITE, AC_WHITE, 255, 0);
     }
 }
 
@@ -138,22 +94,25 @@ static void draw_map(const Page *p)
 {
     EidosUiCtx *c = p->c;
     const UiHabitatPage *m = p->m;
-    const float wide = ac_edge(&p->s, MAP_Y) + 6.0f, x = wide * 0.44f, y = MAP_Y + MAP_H / 2.0f;
+    const float wide = ac_edge(&p->s, MAP_Y) + 4.0f;
     EidosUiRect saved;
     float ox, oy;
 
-    ac_box(c, 0, (int)MAP_Y - 1, (int)wide, 1, p->light ? 0x808080u : 0xD0D0D0u);
-    ac_box(c, 0, (int)(MAP_Y + MAP_H), (int)wide, 1, p->light ? 0x808080u : 0xD0D0D0u);
+    ac_box(c, 0, (int)MAP_Y - 2, (int)wide + 4, (int)MAP_H + 4, AC_WHITE);
+    ac_box(c, 0, (int)MAP_Y - 1, (int)wide + 4, (int)MAP_H + 2, AC_BLACK);
     if (m->map == NULL) {
         return;
     }
-    ox = between(m->on_map ? floorf(x - (float)m->map_x * MAP_K) : 0.0f, fminf(0.0f, wide - (float)m->map->w * MAP_K), 0.0f);
-    oy = between(m->on_map ? floorf(y - (float)m->map_y * MAP_K) : MAP_Y, MAP_Y + MAP_H - (float)m->map->h * MAP_K, MAP_Y);
+    /* the place in the strip's middle, as far as the map reaches */
+    ox = m->on_map ? 104.0f + (float)(m->in.w - 640) / 2.0f - (float)m->map_x * MAP_K : 0.0f;
+    oy = m->on_map ? 168.0f - (float)m->map_y * MAP_K : 0.0f;
+    ox = between(floorf(ox * 3.0f + 0.5f) / 3.0f, fminf(0.0f, floorf((wide - (float)m->map->w * MAP_K) * 3.0f + 0.5f) / 3.0f), 0.0f);
+    oy = between(floorf(oy * 3.0f + 0.5f) / 3.0f, MAP_Y + MAP_H - (float)m->map->h * MAP_K, MAP_Y);
     ui_push(c, 0, 0, &saved);
     ui_clip(c, 0, (int)MAP_Y, (int)wide, (int)MAP_H);
-    fx_image(c, ox, oy, m->map, 6, 255, 0, 0);
+    fx_image(c, ox, oy, m->map, 8, 255, 0, 0);
     if (m->on_map) {
-        draw_frame(c, ox + (float)m->map_x * MAP_K, oy + (float)m->map_y * MAP_K);
+        draw_frame(c, ox + (float)m->map_x * MAP_K + 0.5f, oy + (float)m->map_y * MAP_K + 0.5f);
     }
     ui_pop(c, 0, 0, &saved);
 }
@@ -163,7 +122,7 @@ static void draw_neighbour(const Page *p, const char *name, float y, int how, Ui
     if (name[0] == '\0') {
         return;
     }
-    ac_arrow(p->c, p->left - 5.0f, y + 7.0f, 3.5f, how, AC_ACCENT(p->m->in.look));
+    ac_arrow(p->c, p->left - 6.0f, y + (how == 0 ? 6.0f : 5.0f), 4.0f, how, p->light ? 0xC02020u : 0x40F0F8u);
     ac_text(p->c, p->left + 6.0f, y, name, GREY, p->light, UI_FONT_LARGE, 3);
     spot->r.x = 0;
     spot->r.y = (int)y - 3;
@@ -171,26 +130,41 @@ static void draw_neighbour(const Page *p, const char *name, float y, int how, Ui
     spot->r.h = 20;
 }
 
+/* The big words "everybody here is caught" stand under the Pokemon; where these leave no room there is a ball beside the number. */
+static int whole_fits(const Page *p, float under)
+{
+    return under < p->foot - 84.0f;
+}
+
+static float number(const Page *p, float y, const char *label, int n, float least)
+{
+    const float x = p->left + fmaxf(least, 8.0f + fx_text_w(p->c, label, UI_FONT_LARGE, 3));
+    char t[16];
+
+    snprintf(t, sizeof t, "%d", n);
+    ac_text(p->c, p->left, y, label, GREY, p->light, UI_FONT_LARGE, 3);
+    ac_text(p->c, x, y, t, AC_WHITE, p->light, UI_FONT_LARGE, 3);
+    return x + fx_text_w(p->c, t, UI_FONT_LARGE, 3);
+}
+
 static void draw_side(const Page *p)
 {
     EidosUiCtx *c = p->c;
     UiHabitatPage *m = p->m;
     const int size = ac_size_for(c, m->place, ac_edge(&p->s, 60.0f) - 14.0f - p->left, 6);
-    char t[16];
 
     ac_text(c, p->left, size == 6 ? 36.0f : 41.0f, m->place, AC_WHITE, p->light, UI_FONT_LARGE, size);
-    ac_text(c, p->left, 64.0f, m->season, AC_WHITE, p->light, UI_FONT_LARGE, 3);
-    draw_neighbour(p, m->before, 88.0f, 0, &m->up);
-    draw_neighbour(p, m->after, 260.0f, 1, &m->down);
+    ac_text(c, p->left, 62.0f, m->season, AC_WHITE, p->light, UI_FONT_LARGE, 3);
+    draw_neighbour(p, m->before, 87.0f, 0, &m->up);
+    draw_neighbour(p, m->after, 257.0f, 1, &m->down);
     if (m->step == UI_HAB_PLACE) {
-        const float end = p->left + fmaxf(fx_text_w(c, m->seen_label, UI_FONT_LARGE, 3), fx_text_w(c, m->owned_label, UI_FONT_LARGE, 3)) + 34.0f;
+        float end;
 
-        snprintf(t, sizeof t, "%d", m->seen);
-        ac_text(c, p->left, 286.0f, m->seen_label, GREY, p->light, UI_FONT_LARGE, 3);
-        ac_text_right(c, end, 286.0f, t, AC_WHITE, p->light, 3);
-        snprintf(t, sizeof t, "%d", m->owned);
-        ac_text(c, p->left, 304.0f, m->owned_label, GREY, p->light, UI_FONT_LARGE, 3);
-        ac_text_right(c, end, 304.0f, t, AC_WHITE, p->light, 3);
+        (void)number(p, 284.0f, m->seen_label, m->seen, 50.0f);
+        end = number(p, 302.0f, m->owned_label, m->owned, 66.0f);
+        if (m->whole[0] != '\0' && !whole_fits(p, p->under) && ui_item_icon(BALL) != NULL) {
+            fx_image(c, end + 6.0f, 300.0f, ui_item_icon(BALL), 2, 255, 0, 0);
+        }
     }
 }
 
@@ -208,13 +182,13 @@ static void draw_card(const Page *p, float x, float end, float y, float h, int c
         const FxPoint under[4] = { { x + d + 3.0f, y + 3.0f }, { end + d + 3.0f, y + 3.0f }, { end + 3.0f, y + h + 3.0f }, { x + 3.0f, y + h + 3.0f } };
         const FxPoint cap[4] = { face[0], { x + d + 10.0f, y + 1.3f }, { x + 10.6f, y + h - 1.3f }, face[3] };
 
-        ac_shape(c, under, 4, 0x101018u, 0x101018u, 77, 1);
-        ac_shape(c, edge, 4, AC_BLACK, AC_BLACK, 255, 1);
-        ac_shape(c, face, 4, 0x404040u, 0x202020u, 255, 1);
-        ac_shape(c, cap, 4, AC_CAP_TOP(AC_RED), AC_CAP_LOW(AC_RED), 255, 1);
+        ac_shape(c, under, 4, 0x101018u, 0x101018u, 77, 0);
+        ac_shape(c, edge, 4, AC_BLACK, AC_BLACK, 255, 0);
+        ac_shape(c, face, 4, 0x404040u, 0x202020u, 255, 0);
+        ac_shape(c, cap, 4, AC_CAP_TOP(RED), AC_CAP_LOW(RED), 255, 0);
     } else {
-        ac_shape(c, edge, 4, 0x707068u, 0x707068u, 255, 1);
-        ac_shape(c, face, 4, 0xFCFCF8u, 0xECECE4u, 255, 1);
+        ac_shape(c, edge, 4, 0x707068u, 0x707068u, 255, 0);
+        ac_shape(c, face, 4, 0xFCFCF8u, 0xECECE4u, 255, 0);
     }
 }
 
@@ -226,7 +200,7 @@ static void draw_places(const Page *p)
     const int tight = m->in.large_bars && m->in.h < 372;
     const float first = tight ? 56.0f : 58.0f, step = tight ? 40.0f : 41.0f, h = tight ? 34.0f : 36.0f, over = (float)m->slide * step / 256.0f;
     const int rows = m->in.h > 372 ? (int)((p->foot - first + step / 2.0f) / step) : ROWS;
-    const UiImage *const ball = ac_picture("ball-0");
+    const UiImage *const ball = ui_item_icon(BALL);
     EidosUiRect saved;
     int i, k, thirds = 4;
 
@@ -260,87 +234,143 @@ static void draw_places(const Page *p)
             ac_ink(c, &ac_paper, x + 24.0f, y, r->name, UI_FONT_LARGE, thirds);
         }
         for (k = 0; k < UI_HAB_WAYS; k++) {
-            const int at = m->in.w - 114 + k * 34;
+            const float at = (float)(m->in.w - 116 + k * 34), up = my - 10.0f;
 
             if (r->way[k] == UI_HAB_NONE) {
                 continue;
             }
-            draw_mark(c, k, at, (int)my - 6, r->way[k] == UI_HAB_PARTLY ? (chosen ? AC_WHITE : AC_INK) : known[k]);
+            draw_mark(c, k, at, up, r->way[k] == UI_HAB_PARTLY ? (chosen ? AC_WHITE : AC_INK) : known[k]);
             if (r->way[k] == UI_HAB_ALL_CAUGHT && ball != NULL) {
-                fx_image(c, (float)(at + 13), my - 1.0f, ball, 2, 255, 0, 0);
+                fx_image(c, at + 16.0f, up + 5.0f, ball, 2, 255, 0, 0);
             }
         }
     }
     ui_pop(c, 0, 0, &saved);
     if (m->first > 0) {
-        ac_arrow(c, p->right - 28.0f, first - 21.0f, 4.0f, 0, 0x606060u);
+        ac_arrow(c, p->right - 20.0f, first - 28.0f, 4.0f, 0, 0x606060u);
     }
     if (m->first + m->seen_rows < m->n) {
-        ac_arrow(c, p->right - 28.0f, first + (float)m->seen_rows * step - step + 20.5f, 4.0f, 1, 0x606060u);
+        ac_arrow(c, p->right - 20.0f, first + (float)m->seen_rows * step - step + 27.0f, 4.0f, 1, 0x606060u);
     }
 }
 
 /* ---- one place ---- */
 
-static void draw_cell(const Page *p, UiHabitatMon *o, float x, float y, float w, float h, int icon, int chosen)
+/* How the Pokemon stand: large ones, small ones when there are many. */
+typedef struct Cells {
+    int cols, large;
+    float top, w, h, across, down;
+} Cells;
+
+static Cells cells(const Page *p)
+{
+    const UiHabitatPage *m = p->m;
+    Cells q = { 5, 0, TABS_Y + 15.0f, 54.0f, 50.0f, 60.0f, 56.0f };
+    const float room = p->foot - 6.0f - q.top, wide = p->right - 4.0f - ac_edge(&p->s, q.top) - 18.0f;
+    int rows;
+    float k;
+
+    if (m->n_mon <= 9) {
+        const Cells large = { 3, 1, q.top, 98.0f, 82.0f, 104.0f, 88.0f };
+
+        q = large;
+    }
+    rows = (m->n_mon + q.cols - 1) / q.cols;
+    k = rows > 0 ? fminf(1.0f, room / ((float)rows * q.down)) : 1.0f;
+    q.down *= k;
+    q.h = q.down - 6.0f;
+    k = fminf(1.0f, (wide + 6.0f) / ((float)q.cols * q.across));
+    q.across *= k;
+    q.w = q.across - 6.0f;
+    return q;
+}
+
+static void slab(const Page *p, float x, float y, float w, float h, u32 top, u32 low)
+{
+    const FxPoint q[4] = { { x + h * AC_LEAN, y }, { x + w + h * AC_LEAN, y }, { x + w, y + h }, { x, y + h } };
+
+    ac_shape(p->c, q, 4, top, low, 255, 0);
+}
+
+static void draw_cell(const Page *p, const Cells *q, UiHabitatMon *o, float x, float y, int chosen)
 {
     EidosUiCtx *c = p->c;
-    const float up = h * AC_LEAN;
-    const FxPoint q[4] = { { x + up, y }, { x + w + up, y }, { x + w, y + h }, { x, y + h } };
-    const UiImage *const ball = o->caught ? ac_picture("ball-0") : NULL;
+    const UiImage *const ball = o->caught ? ui_item_icon(BALL) : NULL;
+    const int icon = q->large ? (q->h > 70.0f ? 8 : 6) : q->h > 42.0f ? 4 : 3;
 
-    ac_shape(c, q, 4, chosen ? 0x181818u : 0xFCFCF8u, chosen ? 0x303030u : 0xF0F0E8u, 255, chosen);
+    slab(p, x - 1.0f, y, q->w, q->h, chosen ? AC_BLACK : 0xC8C8C0u, chosen ? AC_BLACK : 0xC8C8C0u);
+    slab(p, x + 0.2f, y + 1.2f, q->w - 2.4f, q->h - 2.4f, chosen ? 0x404040u : 0xFCFCF8u, chosen ? 0x202020u : 0xE4E4DCu);
     if (chosen) {
-        const FxPoint cap[4] = { { x + up, y }, { x + 5.0f + up, y }, { x + 5.0f, y + h }, { x, y + h } };
-
-        ac_shape(c, cap, 4, AC_CAP_TOP(AC_RED), AC_CAP_LOW(AC_RED), 255, 0);
+        slab(p, x - 1.0f, y, 5.0f, q->h, RED, RED);
     }
     if (o->icon != NULL) {
-        const float k = (float)icon / 3.0f;
+        const float dx = q->large ? 24.0f + (98.0f - q->w) / -2.0f : 15.0f + (54.0f - q->w) / -2.0f, k = (float)icon / 3.0f;
+        const float full = q->large ? 32.0f * 8.0f / 3.0f : 32.0f * 4.0f / 3.0f;
 
-        fx_image(c, floorf(x + (w + up) / 2.0f + 4.0f - (float)o->icon->w * k / 2.0f), floorf(y + h / 2.0f - (float)o->icon->h * k / 2.0f) - 1.0f,
+        fx_image(c, floorf(x) + dx + floorf((full - (float)o->icon->w * k) / 2.0f), y + (q->large ? -2.0f : 2.0f) + floorf((full - (float)o->icon->h * k) / 2.0f - ((q->large ? 82.0f : 50.0f) - q->h) / 2.0f),
                  o->icon, icon, 255, 0, 0);
     }
     if (ball != NULL) {
-        fx_image(c, floorf(x + 9.0f), floorf(y + h - (float)ball->h - 3.0f), ball, 3, 255, 0, 0);
+        fx_image(c, x + 4.0f, y + q->h - (q->large ? 26.0f : 22.0f), ball, q->large ? 3 : 2, 255, 0, 0);
     }
-    o->spot.r.x = (int)(x + up);
+    o->spot.r.x = (int)(x + q->h * AC_LEAN);
     o->spot.r.y = (int)y;
-    o->spot.r.w = (int)w;
-    o->spot.r.h = (int)h;
+    o->spot.r.w = (int)q->w;
+    o->spot.r.h = (int)q->h;
     o->spot.lean_l = o->spot.lean_r = AC_LEAN;
 }
 
-static void draw_place(const Page *p)
+/* What is said when everybody here is caught: up to two lines beside a large ball. */
+static void draw_whole(const Page *p)
+{
+    EidosUiCtx *c = p->c;
+    const char *t = p->m->whole, *cut = NULL, *s;
+    const float right = p->right - 66.0f, all = fx_text_w(c, t, UI_FONT_LARGE, 4), y = p->foot - 80.0f;
+    char line[128];
+
+    if (ui_item_icon(BALL) != NULL) {
+        fx_image(c, p->right - 54.0f, y - 8.0f, ui_item_icon(BALL), 6, 255, 0, 0);
+    }
+    if (all > 170.0f) {
+        /* as many words as 170 dots take, all others under them */
+        for (s = strpbrk(t, " \n"); s != NULL && (size_t)(s - t) < sizeof line; s = strpbrk(s + 1, " \n")) {
+            snprintf(line, sizeof line, "%.*s", (int)(s - t), t);
+            if (cut != NULL && fx_text_w(c, line, UI_FONT_LARGE, 4) > 170.0f) {
+                break;
+            }
+            cut = s;
+        }
+    }
+    if (cut == NULL) {
+        ac_ink_in(c, right - all, y + 9.0f, t, 0x303030u, 4);
+        return;
+    }
+    snprintf(line, sizeof line, "%.*s", (int)(cut - t), t);
+    ac_ink_in(c, right - fx_text_w(c, line, UI_FONT_LARGE, 4), y, line, 0x303030u, 4);
+    ac_ink_in(c, right - fx_text_w(c, cut + 1, UI_FONT_LARGE, 4), y + 19.0f, cut + 1, 0x303030u, 4);
+}
+
+static void draw_place(Page *p)
 {
     EidosUiCtx *c = p->c;
     UiHabitatPage *m = p->m;
-    const int few = m->n_mon <= 9, cols = few ? 3 : 5, rows = (m->n_mon + cols - 1) / cols;
-    const float top = TABS_Y + 14.0f, room = p->foot - 8.0f - top;
-    const float step = fminf(few ? 82.0f : 56.0f, rows > 0 ? room / (float)rows : room), h = step - 4.0f;
-    const float wide = (p->right - ac_edge(&p->s, top) - 20.0f - 4.0f) / (float)cols;
-    const int icon = few && h > 60.0f ? 6 : h > 44.0f ? 4 : 3;
-    const float under = top + (float)rows * step;
+    const Cells q = cells(p);
     int i;
 
-    m->mon_cols = cols;
+    m->mon_cols = q.cols;
     if (m->nobody[0] != '\0') {
-        ac_ink(c, &ac_paper, ac_edge(&p->s, 150.0f) + 26.0f, 140.0f, m->nobody, UI_FONT_LARGE, 4);
+        const float x = ac_edge(&p->s, 160.0f) + 40.0f;
+
+        ac_ink_in(c, x, 150.0f, m->nobody, 0x606058u, ac_size_for(c, m->nobody, p->right - 4.0f - x, 4));
         return;
     }
     for (i = 0; i < m->n_mon; i++) {
-        const float y = top + (float)(i / cols) * step, x = ac_edge(&p->s, y + h) + 20.0f + (float)(i % cols) * wide;
+        const float y = q.top + (float)(i / q.cols) * q.down;
 
-        draw_cell(p, &m->mon[i], x, y, wide - 4.0f, h, icon, i == m->cur_mon);
+        draw_cell(p, &q, &m->mon[i], ac_edge(&p->s, y + q.h) + 18.0f + (float)(i % q.cols) * q.across, y, i == m->cur_mon);
     }
-    if (m->whole[0] != '\0' && under < p->foot - 58.0f) {
-        const UiImage *const ball = ac_picture("ball-0");
-        const float size = fx_text_w(c, m->whole, UI_FONT_LARGE, 4), x = p->right - 44.0f - size, y = p->foot - 46.0f;
-
-        ac_ink(c, &ac_paper, x, y, m->whole, UI_FONT_LARGE, 4);
-        if (ball != NULL) {
-            fx_image(c, p->right - 34.0f, y + 9.0f - (float)ball->h, ball, 6, 255, 0, 0);
-        }
+    if (m->whole[0] != '\0' && whole_fits(p, p->under)) {
+        draw_whole(p);
     }
 }
 
@@ -376,19 +406,20 @@ static void draw_paper(Page *p)
 
     if (tabs) {
         p->s.y = TABS_Y;
+        p->s.name_up = 2;
         for (i = 0; i < UI_HAB_WAYS; i++) {
             name[i] = m->tab[i].label;
             key = fx_key_text(key, name[i]);
         }
         key = fx_key(key, &m->cur_tab, sizeof m->cur_tab);
-        ac_tab_spots(&p->s, &m->in, 40.0f, UI_HAB_WAYS, name, spot);
+        ac_tab_spots(&p->s, &m->in, 0.0f, UI_HAB_WAYS, name, spot);
         for (i = 0; i < UI_HAB_WAYS; i++) {
             m->tab[i].spot = spot[i];
         }
     }
     if (fx_part_begin(c, &f, "habitat paper", key, 0, 0, m->in.w, m->in.h)) {
         if (tabs) {
-            ac_tabs(c, &p->s, &ac_paper, &m->in, 40.0f, UI_HAB_WAYS, name, m->cur_tab);
+            ac_tabs(c, &p->s, &ac_paper, &m->in, 0.0f, UI_HAB_WAYS, name, m->cur_tab);
         } else {
             ac_sheet(c, &p->s, &ac_paper);
         }
@@ -400,16 +431,21 @@ void ac_habitat(EidosUiCtx *c, UiHabitatPage *m)
 {
     const int light = m->in.look == AC_LOOK_WHITE2;
     Page p = {
-        c, m, ac_page_sheet(&m->in, PAPER_X, AC_RED), light, (float)(m->in.safe_l + 16), (float)(m->in.w - m->in.safe_r - 8),
-        (float)(m->in.h - AC_FOOT_H(m->in.large_bars)),
+        c, m, ac_page_sheet(&m->in, PAPER_X, RED), light, (float)(m->in.safe_l + 16), (float)(m->in.w - m->in.safe_r - 8),
+        (float)(m->in.h - AC_FOOT_H(m->in.large_bars)), 0.0f,
     };
-    const float edge = p.s.x + 12.0f;
     FxPart f;
 
+    if (m->in.w < 640) {
+        p.s.x += (float)(640 - m->in.w) * 0.3f;           /* a narrow window: both sides give way */
+    }
     ac_page_all(&m->in, &m->panel);
     no_spots(m);
     if (fx_part_begin(c, &f, "habitat ground", fx_key(0, &light, sizeof light), 0, 0, m->in.w, m->in.h)) {
-        ac_black_side(c, edge, 360, light);
+        const float w = (float)m->in.w + 20.0f, h = (float)m->in.h;
+        const FxPoint all[4] = { { -20.0f, 0.0f }, { w, 0.0f }, { w, h }, { -20.0f, h } };
+
+        ac_shape(c, all, 4, light ? 0xD0D0C8u : 0x383838u, light ? 0xC0C0B8u : 0x282828u, 255, !light);
         fx_part_end(c, &f);
     }
     if (m->step != UI_HAB_OPENING) {
@@ -417,6 +453,11 @@ void ac_habitat(EidosUiCtx *c, UiHabitatPage *m)
     }
     draw_paper(&p);
     if (m->step != UI_HAB_OPENING) {
+        const Cells q = cells(&p);
+        const int rows = (m->n_mon + q.cols - 1) / q.cols, last = m->n_mon - (rows - 1) * q.cols;
+
+        /* the words fit beside a last row that is at most a third full, too */
+        p.under = m->n_mon > 0 ? q.top + (float)(last * 3 <= q.cols ? rows - 1 : rows) * q.down : 0.0f;
         draw_side(&p);
     }
     if (m->step == UI_HAB_PLACES) {
@@ -424,7 +465,7 @@ void ac_habitat(EidosUiCtx *c, UiHabitatPage *m)
     } else if (m->step == UI_HAB_PLACE) {
         draw_place(&p);
     }
-    ac_page_top(c, &m->in, &m->top, AC_RED, AC_RED);
+    ac_page_top(c, &m->in, &m->top, RED, RED);
     if (m->news[0] != '\0') {
         const float top = ac_say_top(&m->in, 2);
         char t[256];
@@ -434,5 +475,5 @@ void ac_habitat(EidosUiCtx *c, UiHabitatPage *m)
         ac_say_strip(c, &m->in, top);
         ac_text_wrapped(c, p.left, top + 9.0f, p.right - p.left - 16.0f, AC_SAY_LINE, 2, t, AC_WHITE, light, 4);
     }
-    ac_hints(c, &m->in, &m->hints, AC_RED, light);
+    ac_hints(c, &m->in, &m->hints, RED, light);
 }

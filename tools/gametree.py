@@ -28,6 +28,10 @@ lack (a linker veneer's spelling, the CodeWarrior runtime) come from the SDK
 and runtime symbol tables, and failing that stay None: the walk then finds
 the function by name alone.
 
+A file that only another cartridge has (its header's `cartridge:` line,
+tools/cartridge.py) is no unit of the port: its addresses are that
+cartridge's.
+
 Only the top level of each region folder is a translation unit.  A folder
 src/game/<region>/<file>/ holds member files that could not join their part
 yet (its MERGE.md says why); those are units of their own, read the same way.
@@ -41,6 +45,11 @@ import glob
 import json
 import os
 import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import cartridge  # noqa: E402
 
 HEADER_FIELD = re.compile(r"^ \*\s*(file|unit|function|address|region|compiler|flags|lang|isa|status):\s*(.*)$")
 
@@ -163,8 +172,6 @@ def source_files(root):
 def entries(root):
     """The manifest-shaped entries of src/game/ (see the module comment),
     kept by tools/alcache.py while src/game and layout are unchanged."""
-    import sys
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import alcache
     import hashlib
     extra = _extra_rows()
@@ -215,7 +222,10 @@ def _entries(root, extra=None):
     out = []
     for rel in source_files(root):
         with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as fh:
-            h = _header(fh.read(60000))
+            text = fh.read(60000)
+        if cartridge.other_cartridge(text):
+            continue
+        h = _header(text)
         try:
             addr = int(h.get("address", "0"), 16)
         except ValueError:

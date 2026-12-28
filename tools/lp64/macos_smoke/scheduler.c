@@ -24,7 +24,7 @@ unsigned run_checks(void)
     CHECK(sizeof(void *) == 4);
     for (c = 0; c < sizeof(capacities) / sizeof(*capacities); ++c) {
         unsigned capacity = capacities[c];
-        unsigned size = TCB_GetTaskOffset(capacity);
+        unsigned size = TCB_GetSystemSize(capacity);
         struct TcbSystem *sys;
         CHECK(size == 0x38 + capacity * 0x20);
         CHECK(size + 64 <= sizeof(storage.bytes));

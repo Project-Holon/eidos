@@ -111,14 +111,7 @@ void he_lane_chosen(const HeLanes *p, int i, float end)
 
 void he_lane_more(const HeLanes *p, int above, int below)
 {
-    const float x = p->end + 13.5f;
-
-    if (above) {
-        pl_arrow(p->c, x + pl_off(&p->line, PL_TOP + 10.5f), PL_TOP + 10.5f, -1.0f, 3.75f, p->s->ink);
-    }
-    if (below) {
-        pl_arrow(p->c, x + pl_off(&p->line, p->foot - 9.0f), p->foot - 9.0f, 1.0f, 3.75f, p->s->ink);
-    }
+    he_more(p->c, p->s, &p->line, p->end, p->foot, above, below, NULL);
 }
 
 /* The list is dark beside the next lane, but for row i. */
