@@ -3768,9 +3768,10 @@ def main(argv=None):
     write_dispatch(link, os.path.join(out, "ovl_dispatch.c"), args.set_name)
     write_arm9_stubs(link, os.path.join(out, "ovl_arm9_stubs.c"), args.arm9_stubs)
     write_if_changed(os.path.join(out, "ovl_units.txt"), "".join(x + "\n" for x in units))
-    # What a re-run depends on beyond the tool: the overlays' shard
-    # directories (a new matched file adds a shard there) and listings.
-    deps = []
+    # What a re-run depends on beyond the tool: the hookable set (a row is a
+    # slot), and the overlays' shard directories (a new matched file adds a
+    # shard there) and listings.
+    deps = [DECLARED_SET.replace("\\", "/")]
     for oid in link.ids:
         for rel in ("layout/matched/ov%03d" % oid, "asm/overlays/ov%03d.s" % oid):
             path = os.path.join(link.root, rel)

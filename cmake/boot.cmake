@@ -830,6 +830,10 @@ add_test(NAME test_boot_run
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/boot_run.cmake)
 set_tests_properties(test_boot_run PROPERTIES
     SKIP_REGULAR_EXPRESSION "SKIPPED:" TIMEOUT 900)
+# Every function the port hooks has its slot in the generated link files; a
+# hook without one never runs and nothing else says so.
+add_test(NAME check_slots COMMAND ${Python3_EXECUTABLE} -I
+         ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_slots.py ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_BINARY_DIR})
 # The same run with --window, through SDL's dummy video and audio drivers:
 # the window, its pump and the audio queue live on the frame thread, and a
 # run that stalls there (it froze a real window once) fails on the
