@@ -19,6 +19,12 @@ extern void ov131_P_STATUS_RequestRefresh(void *wk) BW_WEAK;     /* the summary 
 #define MSG_TRAIT        0x35   /* six stats, five lines each                  */
 #define MSG_EGG_WATCH    0x57   /* four, from the nearest to the farthest      */
 
+/* What is asked where a move goes for a new one. */
+#define BANK_PARTY       157
+#define MSG_WHICH        0x27   /* "Which move should be forgotten?"           */
+#define BANK_ASK         204
+#define MSG_FORGET       0x15   /* "Is it OK to forget the move ...?"         */
+
 #define P_PERSONALITY    0x00
 #define P_MARKINGS       0x0B
 #define P_EGG_YEAR       0x8F
@@ -393,7 +399,7 @@ static void ribbon_keys(void)
 
 void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame *in, u32 edge)
 {
-    static char right[24], clock[8];
+    static char right[24], clock[8], prompt[160];
     UiSummaryPage *m = &g_m;
     PartyForget f;
     const int idle = s->seq == 4 && s->input_enabled;
@@ -510,6 +516,15 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
         }
         m->hints.n = n;
         m->hints.right = "";
+    }
+    m->prompt = "";
+    if (m->page == UI_SUM_FORGET && f.picking && m->held_move >= 0) {
+        const char *const name = m->move[m->held_move].name, *const slot[4] = { name, name, name, name };
+
+        ui_game_text_fill(2, BANK_ASK, MSG_FORGET, slot, 4, prompt, (int)sizeof prompt);
+        m->prompt = prompt;
+    } else if (m->page == UI_SUM_FORGET) {
+        m->prompt = ui_game_text(2, BANK_PARTY, MSG_WHICH);
     }
     m->apart = 0;
     ui_theme_pages()->summary(c, m);

@@ -413,6 +413,7 @@ typedef struct UiSummaryPage {
     UiSpot prev, next_mon;      /* out: the other Pokemon; w 0: only by the keys */
     UiPageHints hints;
     UiSpot panel;               /* out: as UiSavePage's                        */
+    const char *prompt;         /* UI_SUM_FORGET: what the game asks           */
 } UiSummaryPage;
 
 /* ---- the Bag ---- */
@@ -447,11 +448,14 @@ typedef struct UiBagPage {
     int amount, amount_max;
     int price;                  /* of that amount, UI_NO_VALUE: it is not sold */
     int money;
-    UiSpot less, more;          /* out: the amount's arrows                    */
+    UiSpot less, more;          /* out: the amount's arrows, one at a time     */
     UiPageHints hints;
     UiSpot list;                /* out: the list, for the wheel and the finger */
     UiSpot panel;               /* out: as UiSavePage's                        */
     int seen;                   /* out: the rows it shows at once, 0: seven (12 at most) */
+    UiSpot less10, more10;      /* out: the amount's arrows for ten            */
+    int middle;                 /* out: 1: the chosen row always stands at seen / 2 and the list runs through it: `first`
+                                   can be below 0, the rows outside the list have id 0 and no words */
 } UiBagPage;
 
 /* ---- the shop ---- */
@@ -491,6 +495,7 @@ typedef struct UiShopPage {
                                    It may change with the step: the chosen one stays in sight */
     int across;                 /* out: how many stand side by side, 0: one.  They run along the rows, `first` begins
                                    one, and UP and DOWN still go one back and one on */
+    int middle;                 /* out: as the Bag's; not with `across`        */
 } UiShopPage;
 
 /* ---- the battle ---- */

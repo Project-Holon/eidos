@@ -68,10 +68,26 @@ static void page_list(const Shop *s, UiShopPage *m)
     static PartyMoveWords words[UI_SHOP_ROWS];
     const int across = ui_clamp(m->across, 1, UI_SHOP_ROWS / 2);
     const int rows = ui_clamp((m->seen > 0 ? m->seen : PAGE_ROWS) / across, 1, UI_SHOP_ROWS / across - 1);
+    int now = s->cursor;
     const int last = ui_max(0, (m->n + across - 1) / across - rows), pitch = m->list.r.h / rows, at = s->cursor / across;
     int i, held = 0;
 
-    if (pitch > 0) {
+    if (m->middle && pitch > 0) {
+        /* the list runs through a middle row: the chosen one is the one there */
+        if (s->cursor != g_cur_was || pitch != g_pitch) {
+            g_px = s->cursor * pitch;
+        }
+        g_pitch = pitch;
+        if (s->state == S_LIST && !eidos_ui_scroll_px(m->list.r, pitch, &g_px, (m->n - 1) * pitch)) {
+            g_px = ui_clamp((g_px + pitch / 2) / pitch, 0, m->n - 1) * pitch;
+        }
+        now = g_px / pitch;
+        m->slide = (g_px % pitch) * 256 / pitch;
+        m->first = now - rows / 2;
+        if (now != s->cursor) {
+            shop_put(s, now, ui_max(0, m->first));
+        }
+    } else if (pitch > 0) {
         if (g_pitch > 0 && pitch != g_pitch) {
             g_px = g_px / g_pitch * pitch;
         }
@@ -95,9 +111,12 @@ static void page_list(const Shop *s, UiShopPage *m)
         m->first = g_px / pitch * across;
         m->slide = (g_px % pitch) * 256 / pitch;
     }
-    g_cur_was = s->cursor;
+    g_cur_was = now;
     g_rows = rows;
-    m->n_row = ui_min((m->slide != 0 ? rows + 1 : rows) * across, m->n - m->first);
+    m->n_row = (m->slide != 0 ? rows + 1 : rows) * across;
+    if (!m->middle) {
+        m->n_row = ui_min(m->n_row, m->n - m->first);
+    }
     for (i = 0; i < m->n_row; i++) {
         UiShopRow *r = &m->row[i];
         u32 price;
@@ -105,10 +124,10 @@ static void page_list(const Shop *s, UiShopPage *m)
 
         page_item(s, &r->item, id, name[i], (int)sizeof name[i], &words[i]);
         r->price = id != 0 ? (int)price : UI_NO_VALUE;
-        if (id == 0) {
+        if (id == 0 && m->first + i == s->count) {
             r->item.name = shop_quit(s);
         }
-        if (s->state == S_LIST && m->slide == 0 && m->first + i != s->cursor && !eidos_ui_is_touch()
+        if (!m->middle && s->state == S_LIST && m->slide == 0 && m->first + i != s->cursor && !eidos_ui_is_touch()
             && (ui_spot_hit(&r->spot) & EIDOS_UI_HOVER)) {
             shop_put(s, m->first + i, m->first);        /* the game's cursor follows the pointer */
             g_cur_was = m->first + i;
@@ -224,7 +243,7 @@ static void page_clicks(const Shop *s, UiShopPage *m, int hint)
     }
     if (s->state == S_LIST && m->slide == 0) {
         for (i = 0; i < m->n_row; i++) {
-            if (ui_spot_hit(&m->row[i].spot) & EIDOS_UI_CLICK) {
+            if (m->first + i >= 0 && m->first + i < m->n && (ui_spot_hit(&m->row[i].spot) & EIDOS_UI_CLICK)) {
                 const int at = m->first + i, chosen = at == g_cur_was;
 
                 shop_put(s, at, m->first);
