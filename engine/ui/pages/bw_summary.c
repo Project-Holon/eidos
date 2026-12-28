@@ -18,52 +18,6 @@
 static const UiSpot k_nowhere;
 static const char *const k_mark[6] = { "\xE2\x97\x8F", "\xE2\x96\xB2", "\xE2\x96\xA0", "\xE2\x99\xA5", "\xE2\x98\x85", "\xE2\x97\x86" };
 
-static u16 front_species(const UiPageMon *p)
-{
-    return (u16)(!p->egg ? p->species : p->species == 490 ? 651 : 650);     /* (Manaphy's Egg has its own picture) */
-}
-
-/* The standing picture's lowest drawn row and its middle, in its own frame: a Pokemon that hovers keeps its height. */
-static void feet_of(const UiImage *im, int *mid, int *low)
-{
-    int x, y, l = (int)im->w, r = -1;
-
-    *low = 0;
-    for (y = 0; y < (int)im->h; y++) {
-        for (x = 0; x < (int)im->w; x++) {
-            if (im->rgba[(y * (int)im->w + x) * 4 + 3] != 0) {
-                l = x < l ? x : l;
-                r = x > r ? x : r;
-                *low = y + 1;
-            }
-        }
-    }
-    *mid = r >= l ? (l + r + 1) / 2 : (int)im->w / 2;
-}
-
-/* Its picture now, twice as large, its frame standing on `foot` with the middle x: where it goes. */
-static const UiImage *front_at(const UiSummaryPage *m, int x, int foot, int *px, int *py)
-{
-    const UiPageMon *p = &m->mon;
-    const u8 form = p->egg ? 0 : (u8)p->form;
-    const UiImage *still = ui_mon_front(front_species(p), form, p->gender, p->shiny), *now;
-    int mid, low, dx, dy, w, h;
-
-    if (still == NULL) {
-        return NULL;
-    }
-    feet_of(still, &mid, &low);
-    x += 2 * mid - (int)still->w;
-    foot -= 2 * ((int)still->h - low);
-    now = ui_mon_front_form_stand(front_species(p), form, p->gender, p->shiny, m->mon_age, &dx, &dy, &w, &h);
-    if (now == NULL) {
-        return NULL;
-    }
-    *px = x + 2 * dx;
-    *py = foot + 2 * dy;
-    return now;
-}
-
 static const char *kind_word(int kind)
 {
     return ui_tr(kind == 0 ? "Physical" : kind == 1 ? "Special" : "Status move");
@@ -401,7 +355,7 @@ static void h_mon(EidosUiCtx *c, const UiSummaryPage *m, const Paper *p)
 {
     const int right = m->in.w - m->in.safe_r, x = right - 142, low = p->foot - 67;
     int px, py, i, at, ix, iy;
-    const UiImage *f = front_at(m, right - 92, 225 + (p->foot - 343) / 2, &px, &py);
+    const UiImage *f = bw_front(&m->mon, m->mon_age, right - 92, 225 + (p->foot - 343) / 2, &px, &py);
 
     if (f != NULL) {
         for (iy = 0; iy < (int)f->h; iy++) {
@@ -730,7 +684,7 @@ void plasma_summary(EidosUiCtx *c, UiSummaryPage *m)
 
             bw_box(c, mid - w, line - 11 + i, 2 * w, 1, 0, 90);
         }
-        f = front_at(m, mid, line, &px, &py);
+        f = bw_front(&m->mon, m->mon_age, mid, line, &px, &py);
         if (f != NULL) {
             ui_image(c, px, py, f, 2);
         }

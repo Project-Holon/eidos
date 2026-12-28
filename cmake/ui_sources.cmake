@@ -10,6 +10,8 @@ set(EIDOS_BW_PAGES
     ${_ui}/pages/bw_tag_log.c
     ${_ui}/pages/bw_diploma.c
     ${_ui}/pages/bw_mail.c
+    ${_ui}/pages/bw_moves.c
+    ${_ui}/pages/bw_name.c
     ${_ui}/pages/bw_parts.c
     ${_ui}/pages/bw_save.c
     ${_ui}/pages/bw_settings.c

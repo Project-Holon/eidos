@@ -327,6 +327,7 @@ static void shop(EidosUiCtx *c, UiShopPage *m)
 const UiThemePages plasma_pages = {
     .large = UI_LARGE_PC | UI_LARGE_CGEAR | UI_LARGE_DIPLOMA | UI_LARGE_MAIL,
     .cgear_fine = 1,
+    .name_fine = 1,
     .hints = bw_hints,
     .card = plasma_card,
     .shop = shop,
@@ -344,4 +345,6 @@ const UiThemePages plasma_pages = {
     .tag_log = plasma_tag_log,
     .diploma = plasma_diploma,
     .mail = plasma_mail,
+    .moves = plasma_moves,
+    .name = plasma_name,
 };

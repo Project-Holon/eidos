@@ -40,6 +40,10 @@ void harmonia_diploma(EidosUiCtx *c, UiDiplomaPage *m);
 void plasma_diploma(EidosUiCtx *c, UiDiplomaPage *m);
 void harmonia_mail(EidosUiCtx *c, UiMailPage *m);
 void plasma_mail(EidosUiCtx *c, UiMailPage *m);
+void harmonia_moves(EidosUiCtx *c, UiMovesPage *m);
+void plasma_moves(EidosUiCtx *c, UiMovesPage *m);
+void harmonia_name(EidosUiCtx *c, UiNamePage *m);
+void plasma_name(EidosUiCtx *c, UiNamePage *m);
 
 /* theme_harmonia.c's and theme_plasma.c's surfaces */
 void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a);
@@ -90,6 +94,9 @@ void bw_picture_or_grey(EidosUiCtx *c, int x, int y, const UiImage *im, int k, i
 void bw_picture_row(EidosUiCtx *c, int x, int y, int n, const UiImage *im, int sx, int sy, int num, int den, u32 rgb, int a);
 /* A ring of dots, three wide, r its outer radius. */
 void bw_ring(EidosUiCtx *c, int x, int y, int r, u32 rgb);
+/* A Pokemon's moving front picture `age` frames after it came, twice as large, its frame standing on `foot` with the
+ * middle x: px, py is where it goes. */
+const UiImage *bw_front(const UiPageMon *p, u32 age, int x, int foot, int *px, int *py);
 /* A small arrow 5 x 9, dir 1 to the right, -1 to the left. */
 void bw_arrow(EidosUiCtx *c, int x, int y, int dir, u32 rgb);
 /* The text in lines of width w, `step` rows apart, each `lean` further to

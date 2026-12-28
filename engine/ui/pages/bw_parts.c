@@ -319,3 +319,47 @@ void bw_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent)
         h->right_spot = bw_spot(rx - 4, top, w + 8, bar);
     }
 }
+
+static u16 front_species(const UiPageMon *p)
+{
+    return (u16)(!p->egg ? p->species : p->species == 490 ? 651 : 650);     /* (Manaphy's Egg has its own picture) */
+}
+
+/* The standing picture's lowest drawn row and its middle, in its own frame: a Pokemon that hovers keeps its height. */
+static void feet_of(const UiImage *im, int *mid, int *low)
+{
+    int x, y, l = (int)im->w, r = -1;
+
+    *low = 0;
+    for (y = 0; y < (int)im->h; y++) {
+        for (x = 0; x < (int)im->w; x++) {
+            if (im->rgba[(y * (int)im->w + x) * 4 + 3] != 0) {
+                l = x < l ? x : l;
+                r = x > r ? x : r;
+                *low = y + 1;
+            }
+        }
+    }
+    *mid = r >= l ? (l + r + 1) / 2 : (int)im->w / 2;
+}
+
+const UiImage *bw_front(const UiPageMon *p, u32 age, int x, int foot, int *px, int *py)
+{
+    const u8 form = p->egg ? 0 : (u8)p->form;
+    const UiImage *still = ui_mon_front(front_species(p), form, p->gender, p->shiny), *now;
+    int mid, low, dx, dy, w, h;
+
+    if (still == NULL) {
+        return NULL;
+    }
+    feet_of(still, &mid, &low);
+    x += 2 * mid - (int)still->w;
+    foot -= 2 * ((int)still->h - low);
+    now = ui_mon_front_form_stand(front_species(p), form, p->gender, p->shiny, age, &dx, &dy, &w, &h);
+    if (now == NULL) {
+        return NULL;
+    }
+    *px = x + 2 * dx;
+    *py = foot + 2 * dy;
+    return now;
+}

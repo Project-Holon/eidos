@@ -388,4 +388,6 @@ const UiThemePages harmonia_pages = {
     .tag_log = harmonia_tag_log,
     .diploma = harmonia_diploma,
     .mail = harmonia_mail,
+    .moves = harmonia_moves,
+    .name = harmonia_name,
 };
