@@ -27,54 +27,30 @@ static int target_match(void)
     return bt_read(&b) && b.in != NULL && b.screen == 3;
 }
 
-static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
-{
-    static const char *const hints[] = { "A", "Choose", "B", "Back" };
-    static const u32 keys[] = { BW_KEY_A, BW_KEY_B };
-    /* the centre of each region, double battles (region = view position - 2) */
-    static const int d_x[4] = { 64, 191, 191, 64 };
-    static const int d_y[4] = { 108, 60, 108, 60 };
-    /* triple battles */
-    static const int t_x[6] = { 48, 208, 128, 128, 208, 48 };
-    static const int t_y[6] = { 108, 60, 108, 60, 108, 60 };
-    Bt b;
-    Shell sh;
-    int cw, x, y, i, rows = 0, back_y, hovered = -1, cur, corner, group, back_hot = 0;
-    int vp_list[6], legal[6];
-    int themed = ui_theme_active()->battle_layout != NULL;
-    UiBattleLayout tl;
-    EidosUiRect back;
-    char prompt_buf[96];
-    const u8 *targets;
-    int count;
+/* the centre of each region, double battles (region = view position - 2) */
+static const int d_x[4] = { 64, 191, 191, 64 };
+static const int d_y[4] = { 108, 60, 108, 60 };
+/* triple battles */
+static const int t_x[6] = { 48, 208, 128, 128, 208, 48 };
+static const int t_y[6] = { 108, 60, 108, 60, 108, 60 };
 
-    if (!bt_read(&b) || b.in == NULL || b.aux == NULL) {
-        return;
-    }
-    view->hide_2d = 1;
-    (void)bt_held_view(view);
-    view->mode = EIDOS_VIEW_WORLD;
-    bt_shell_layout(c, &b, &sh);
-    cw = sh.pw;
-    x = sh.px;
-    if (themed) {
-        bt_battle_begin(c, &sh, &tl, UI_BATTLE_MESSAGE);      /* the theme's message ground */
-    }
-    keys_live(&b);
-    cur = bt_input_cursor(&b);
-    targets = b.aux + 0x80;
+/* The view positions a row of the choice stands for, and which can be chosen; returns how many. */
+static int target_rows(const Bt *b, int vp_list[6], int legal[6])
+{
+    const u8 *targets;
+    int count, group, rows = 0, vp, i;
+
+    targets = b->aux + 0x80;
     count = targets[0];
     /* foes first, then the own side */
     {
-        int vp;
-
         for (vp = 3; vp <= 7; vp += 2) {
-            if (bt_poke_at_view(&b, vp) != NULL) {
+            if (bt_poke_at_view(b, vp) != NULL) {
                 vp_list[rows++] = vp;
             }
         }
         for (vp = 2; vp <= 6; vp += 2) {
-            if (bt_poke_at_view(&b, vp) != NULL) {
+            if (bt_poke_at_view(b, vp) != NULL) {
                 vp_list[rows++] = vp;
             }
         }
@@ -84,7 +60,7 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
      * one choice for all of them */
     group = count == 0 && targets[1] != 0;
     for (i = 0; i < rows; i++) {
-        int slot = bt_view_slot(&b, vp_list[i]), j, n = group ? targets[1] : count;
+        int slot = bt_view_slot(b, vp_list[i]), j, n = group ? targets[1] : count;
 
         legal[i] = 0;
         for (j = 0; j < n && j < 6; j++) {
@@ -101,12 +77,12 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         int alive = 0, n = 0;
 
         for (i = 0; i < rows; i++) {
-            const u8 *pk = bt_poke_at_view(&b, vp_list[i]);
+            const u8 *pk = bt_poke_at_view(b, vp_list[i]);
 
             alive |= legal[i] && pk != NULL && rd16(pk, 0x10) != 0;
         }
         for (i = 0; alive && i < rows; i++) {
-            const u8 *pk = bt_poke_at_view(&b, vp_list[i]);
+            const u8 *pk = bt_poke_at_view(b, vp_list[i]);
 
             if (pk != NULL && rd16(pk, 0x10) != 0) {
                 vp_list[n] = vp_list[i];
@@ -117,6 +93,178 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             rows = n;
         }
     }
+    return rows;
+}
+
+/* "Use Ember on which?" */
+static void target_prompt(const Bt *b, char *buf, size_t cap)
+{
+    u32 raw = rd32(b->aux, 0x70) != 0 ? rd32(rdp(b->aux, 0x70), 0) : 0;
+    char mname[40];
+
+    if (!bt_move_name((int)((raw >> 7) & 0xFFFFu), mname, sizeof(mname))) {
+        snprintf(mname, sizeof(mname), "%s", ui_tr("the move"));
+    }
+    snprintf(buf, cap, ui_trf("Use %s on which?"), mname);
+}
+
+/* The Pokemon of the page at view position vp (page.c gives each its place), or NULL. */
+static UiBattleMon *page_mon(UiBattle *m, const Bt *b, int vp)
+{
+    const int own = (vp & 1) == 0, k = vp / 2 - 1, place = own ? k : (b->rule == 1 ? 1 : 2) - k;
+    int i;
+
+    for (i = 0; i < (own ? m->n_mine : m->n_foe); i++) {
+        UiBattleMon *w = own ? &m->mine[i] : &m->foe[i];
+
+        if (w->place == place) {
+            return w;
+        }
+    }
+    return NULL;
+}
+
+/*
+ * Who is aimed at, for a theme that draws the battle whole.  Where the
+ * Pokemon's own places are known they take the arrows and the pointer and
+ * the theme marks them; else the choice is a list (n_row).
+ */
+static void target_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b)
+{
+    static int sel_vp = -1, lit_vp;
+    UiBattle *m = bt_page_begin(c, in, b, UI_BTL_TARGET);
+    const UiBattle *was = bt_page_was();
+    const int touch = eidos_ui_is_touch();
+    int vp_list[6], legal[6], rows, i, ci = -1, to, pick = -1, known = 1, px, py, pressed, released, hov = -1;
+    EidosUiRect at[6];
+    char prompt[96];
+
+    keys_live(b);
+    rows = target_rows(b, vp_list, legal);
+    for (i = 0; i < rows; i++) {
+        const UiBattleMon *w = page_mon(m, b, vp_list[i]);
+
+        at[i] = w != NULL ? w->at : (EidosUiRect){ 0, 0, 0, 0 };
+        known = legal[i] && at[i].w <= 0 ? 0 : known;
+    }
+    if (m->in.age == 0) {
+        sel_vp = bt_input_cursor(b) + 2;        /* the game's pick, a foe first */
+        for (i = 0; (sel_vp & 1) == 0 && i < rows; i++) {
+            sel_vp = legal[i] && (vp_list[i] & 1) != 0 ? -1 : sel_vp;
+        }
+    }
+    for (i = rows - 1; i >= 0; i--) {
+        ci = legal[i] && (ci < 0 || vp_list[i] == sel_vp || (vp_list[ci] != sel_vp && i < ci)) ? i : ci;
+    }
+    for (i = 0; i < rows && !known; i++) {
+        at[i] = bt_page_box(&was->row[i].spot);
+    }
+    to = bt_page_step(at, legal, rows, ci);
+    eidos_ui_take_keys(BW_KEY_A);
+    if (to >= 0) {
+        eidos_ui_sound(0x552);     /* BTLV_INPUT_PlayCursorSe */
+        ci = to;
+    }
+    if (eidos_ui_keys_pressed() & BW_KEY_A) {
+        pick = ci;
+    }
+    (void)eidos_ui_pointer(&px, &py, &pressed, &released);
+    if (pressed) {
+        lit_vp = ci >= 0 ? vp_list[ci] : -1;
+    }
+    for (i = 0; i < rows; i++) {
+        const int st = !legal[i] ? 0 : known ? eidos_ui_hit(at[i]) : ui_spot_hit(&was->row[i].spot);
+
+        if ((st & EIDOS_UI_HOVER) && !touch) {
+            hov = i;
+        }
+        if ((st & EIDOS_UI_CLICK) && touch && known && lit_vp != vp_list[i]) {
+            ci = i;                             /* the first tap marks, the second takes */
+        } else if (st & EIDOS_UI_CLICK) {
+            pick = ci = i;
+        }
+    }
+    if (hov >= 0 && !eidos_ui_keys_lit()) {
+        ci = hov;
+    }
+    sel_vp = ci >= 0 ? vp_list[ci] : -1;
+    g_lit_vp = sel_vp;
+    g_lit_frame = bw_input_frame_number();
+    if (pick >= 0) {
+        const int vp = vp_list[pick];
+
+        bt_tap_request(b->rule == 2 ? t_x[vp - 2] : d_x[vp - 2], b->rule == 2 ? t_y[vp - 2] : d_y[vp - 2],
+                       bt_sig(b, 3), in->frame);
+    }
+    for (i = 0; i < rows; i++) {
+        UiBattleMon *w = page_mon(m, b, vp_list[i]);
+
+        if (w != NULL && legal[i]) {
+            w->aimed = i == ci ? 2 : 1;
+        }
+        if (!known) {
+            MonView v;
+
+            bt_mon_view(bt_poke_at_view(b, vp_list[i]), &v);
+            m->row[i].words = bt_page_keep(v.name);
+            m->row[i].right = "";
+            m->row[i].type = UI_NO_VALUE;
+            m->row[i].off = !legal[i];
+            m->row[i].icon = ui_mon_icon((u16)v.species, (u8)v.form, v.gender, 0);
+            m->n_row = rows;
+        }
+    }
+    bt_page_cursor(m, ci, g_bt_pend);
+    m->can_back = 1;
+    m->back_hover = (ui_spot_hit(&was->back) & EIDOS_UI_HOVER) != 0;
+    if (ui_spot_hit(&was->back) & EIDOS_UI_CLICK) {
+        bt_tap_request(215, 167, bt_sig(b, 3), in->frame);
+    }
+    bt_tap_service(bt_sig(b, 3), in->frame);
+    if (eidos_ui_right_click()) {
+        eidos_ui_press(BW_KEY_B, 2);
+    }
+    target_prompt(b, prompt, sizeof prompt);
+    m->say.letters = NULL;
+    m->say.words = bt_page_keep(prompt);
+    bt_page_hint(m, "A", "Choose");
+    bt_page_hint(m, "B", "Back");
+    bt_page_hint(m, "Arrows", "Move");
+    bt_page_draw(c, view, m, ui_theme_pages()->battle);
+}
+
+static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    static const char *const hints[] = { "A", "Choose", "B", "Back" };
+    static const u32 keys[] = { BW_KEY_A, BW_KEY_B };
+    Bt b;
+    Shell sh;
+    int cw, x, y, i, rows = 0, back_y, hovered = -1, cur, corner, back_hot = 0;
+    int vp_list[6], legal[6];
+    int themed = ui_theme_active()->battle_layout != NULL;
+    UiBattleLayout tl;
+    EidosUiRect back;
+    char prompt_buf[96];
+
+    if (!bt_read(&b) || b.in == NULL || b.aux == NULL) {
+        return;
+    }
+    view->hide_2d = 1;
+    (void)bt_held_view(view);
+    view->mode = EIDOS_VIEW_WORLD;
+    if (UI_THEME_PAGE(battle)) {
+        target_page(c, view, in, &b);
+        return;
+    }
+    bt_shell_layout(c, &b, &sh);
+    cw = sh.pw;
+    x = sh.px;
+    if (themed) {
+        bt_battle_begin(c, &sh, &tl, UI_BATTLE_MESSAGE);      /* the theme's message ground */
+    }
+    keys_live(&b);
+    cur = bt_input_cursor(&b);
+    rows = target_rows(&b, vp_list, legal);
     /* Every legal target drawn this frame: corners on the Pokemon
      * themselves stand for the list, the arrows go by where they stand and
      * a click on one picks it.  Drawn first, under the interface. */
@@ -355,15 +503,7 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (eidos_ui_right_click()) {
         eidos_ui_press(BW_KEY_B, 2);
     }
-    {
-        u32 raw = rd32(b.aux, 0x70) != 0 ? rd32(rdp(b.aux, 0x70), 0) : 0;
-        char mname[40];
-
-        if (!bt_move_name((int)((raw >> 7) & 0xFFFFu), mname, sizeof(mname))) {
-            snprintf(mname, sizeof(mname), "%s", ui_tr("the move"));
-        }
-        snprintf(prompt_buf, sizeof(prompt_buf), ui_trf("Use %s on which?"), mname);
-    }
+    target_prompt(&b, prompt_buf, sizeof(prompt_buf));
     bt_shell_draw(c, &b, &sh, prompt_buf, 1);
     if (themed) {
         ui_cmd_button(c, back.x, back.y, back.w, back.h, ui_tr("BACK"), UI_GREY, back_hot);

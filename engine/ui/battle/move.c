@@ -285,7 +285,7 @@ int eidos_ui_ds_gimmick(int press, u32 *kind, int *on, int *rule)
  * SELECT does it. */
 int bt_can_shift(const Bt *b)
 {
-    return ACC_ASK(acc_on) && b->screen == 2 && b->rule == 2 && bt_chooser_vp(b) != 4;
+    return (ACC_ASK(acc_on) || UI_THEME_PAGE(battle)) && b->screen == 2 && b->rule == 2 && bt_chooser_vp(b) != 4;
 }
 
 static int move_match(void)
@@ -349,11 +349,186 @@ static MoveTouch move_touch(const UiBattleLayout *l, const MoveV *mv, u32 frame,
     return t;
 }
 
+static const int tap_x[5] = { 64, 191, 64, 191, 215 };
+static const int tap_y[5] = { 56, 56, 104, 104, 167 };
+
+/* What a theme's page tells of a move (theme_battle.h). */
+void bt_page_move_info(UiBattleInfo *info, int id, int type, int category, int power, int accuracy, int pp, int maxpp)
+{
+    const char *d = ui_game_text(2, MSG_MOVE_DESC, (u32)id);
+    char name[40], about[300];
+    int n = 0;
+
+    bt_move_name(id, name, sizeof name);
+    for (; d != NULL && *d != '\0' && n < (int)sizeof about - 1; d++) {
+        about[n++] = *d == '\n' ? ' ' : *d;
+    }
+    about[n] = '\0';
+    info->name = bt_page_keep(name);
+    info->about = bt_page_keep(about);
+    info->type = type;
+    info->category = category == 2 ? 1 : category == 1 ? 0 : 2;
+    info->power = power > 1 ? power : UI_NO_VALUE;
+    info->accuracy = accuracy > 0 && accuracy <= 100 ? accuracy : UI_NO_VALUE;
+    info->pp = pp;
+    info->maxpp = maxpp;
+}
+
+/* The gimmick's button of a theme's page: R, a tap.  Returns the kind chosen. */
+static void page_gimmick(UiBattle *m, const UiBattle *was, const u8 *poke, const MoveV *mv)
+{
+    u32 chosen;
+    const u32 offer = gimmick_read(poke, mv, &chosen);
+    const int st = ui_spot_hit(&was->gimmick.spot);
+
+    if (offer == 0) {
+        return;
+    }
+    eidos_ui_take_keys(BW_KEY_R);
+    if ((st & EIDOS_UI_CLICK) || (eidos_ui_keys_pressed() & BW_KEY_R)) {
+        chosen = gimmick_next(offer, chosen);
+        bw_gimmick_ui_set(poke[0x19], chosen);
+    }
+    m->gimmick.kind = (int)(chosen != 0 ? chosen : gimmick_next(offer, 0));
+    m->gimmick.name = ui_tr(gim_names[m->gimmick.kind]);
+    m->gimmick.on = chosen != 0;
+    m->gimmick.hover = (st & EIDOS_UI_HOVER) != 0;
+    m->gimmick.icon = ui_gimmick_icon((u32)m->gimmick.kind, chosen != 0);
+    m->gimmick.accent = ui_gimmick_accent((u32)m->gimmick.kind);
+}
+
+/* A rotation battle: the two that wait are buttons, left and right turn too. */
+static void page_rotate(UiBattle *m, const UiBattle *was, const Bt *b, u32 frame)
+{
+    const u32 k = eidos_ui_keys_pressed();
+    int i, j;
+
+    for (i = 0; i < m->n_mine; i++) {
+        const int turn = m->mine[i].turn, e = turn == 2 ? 0 : 1;        /* the game's entry 5 turns left, 6 right */
+        int st = 0;
+
+        for (j = 0; j < was->n_mine; j++) {
+            st |= was->mine[j].turn == turn ? ui_spot_hit(&was->mine[j].spot) : 0;
+        }
+        if (turn == 0 || !bt_entry_on(b, 5 + e)) {
+            continue;
+        }
+        m->mine[i].hover = (st & EIDOS_UI_HOVER) != 0;
+        if ((st & EIDOS_UI_CLICK) || (k & (e == 0 ? BW_KEY_LEFT : BW_KEY_RIGHT))) {
+            bt_tap_request(e == 0 ? 40 : 120, 172, bt_sig(b, 2), frame);
+        }
+    }
+}
+
+/* The moves for a theme that draws the battle whole. */
+static void move_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b)
+{
+    UiBattle *m = bt_page_begin(c, in, b, UI_BTL_MOVES);
+    const UiBattle *was = bt_page_was();
+    const int rot = b->screen == 5, struggle = rd32(b->in, 0x220) == 1;
+    const int slot = rot ? (int)((rd32(b->in, 0x68) >> 19) & 3u) : 0;
+    const u8 *poke = rot ? (slot < 3 ? rdp(b->in, 0x2A4 + (u32)slot * 4u) : NULL) : rdp(b->core, 0xBC);
+    int i, cur, to, hovered = -1, en[4];
+    EidosUiRect at[4];
+    UiBattleLayout l;
+    MoveTouch touch;
+    MoveV mv[4];
+
+    if (!gptr_ok(poke)) {
+        return;
+    }
+    keys_live(b);
+    cur = bt_input_cursor(b);
+    bt_note_key_choice(b, cur);
+    memset(&l, 0, sizeof l);
+    for (i = 0; i < 4; i++) {
+        move_read(poke, i, &mv[i]);
+        l.move[i] = at[i] = bt_page_box(&was->row[i].spot);
+    }
+    if (!struggle) {
+        page_gimmick(m, was, poke, mv);
+    }
+    if (rot) {
+        page_rotate(m, was, b, in->frame);
+    }
+    touch = move_touch(&l, mv, in->frame, slot);
+    m->n_row = struggle ? 1 : 4;
+    for (i = 0; i < m->n_row; i++) {
+        const int st = ui_spot_hit(&was->row[i].spot);
+        const int usable = struggle || (mv[i].id != 0 && mv[i].pp != 0 && bt_entry_on(b, i));
+        char name[40], pp[16];
+
+        en[i] = struggle || (mv[i].id != 0 && bt_entry_on(b, i));
+        m->row[i].words = m->row[i].right = "";
+        m->row[i].type = UI_NO_VALUE;
+        m->row[i].empty = !struggle && mv[i].id == 0;
+        if (touch.on && !struggle ? touch.shown == i : (st & EIDOS_UI_HOVER) != 0) {
+            hovered = i;
+        }
+        if ((touch.on && !struggle ? touch.taken == i : (st & EIDOS_UI_CLICK) != 0) && usable) {
+            bt_tap_request(struggle ? 128 : tap_x[i], struggle ? 80 : tap_y[i], bt_sig(b, 2), in->frame);
+            bt_note_click(b, i);
+            cur = i;
+        }
+        if (struggle) {
+            m->row[i].words = ui_tr("Struggle");
+            m->row[i].type = 0;
+        } else if (mv[i].id != 0) {
+            bt_move_name(mv[i].id, name, sizeof name);
+            snprintf(pp, sizeof pp, "%d/%d", mv[i].pp, mv[i].maxpp);
+            m->row[i].words = bt_page_keep(name);
+            m->row[i].right = bt_page_keep(pp);
+            m->row[i].type = mv[i].type;
+            m->row[i].off = !usable;
+        }
+    }
+    to = bt_page_step(at, en, m->n_row, cur);
+    if (to >= 0) {
+        bt_set_input_cursor(b, to);
+        cur = to;
+    }
+    if (g_bt_click_cur < 0 && hovered >= 0 && (touch.on || !eidos_ui_keys_lit())) {
+        cur = hovered;
+    }
+    if (cur < 0 || cur >= m->n_row || m->row[cur].empty) {
+        cur = 0;
+    }
+    bt_page_cursor(m, cur, g_bt_click_cur >= 0);
+    bt_page_moves_of(m, slot);
+    if (!struggle) {
+        bt_page_move_info(&m->info, mv[cur].id, mv[cur].type, mv[cur].category, mv[cur].power, mv[cur].accuracy,
+                          mv[cur].pp, mv[cur].maxpp);
+    }
+    if (bt_can_shift(b)) {
+        eidos_ui_take_keys(BW_KEY_SELECT);
+        if (eidos_ui_keys_pressed() & BW_KEY_SELECT) {
+            bt_tap_request(40, 167, bt_sig(b, 2), in->frame);
+        }
+    }
+    bt_tap_service(bt_sig(b, 2), in->frame);
+    m->can_back = 1;
+    if (eidos_ui_right_click()) {
+        eidos_ui_press(BW_KEY_B, 2);
+    }
+    m->say.letters = NULL;
+    bt_page_hint(m, "A", "Use");
+    bt_page_hint(m, "B", "Back");
+    if (m->gimmick.kind != 0) {
+        bt_page_hint(m, "R", gim_names[m->gimmick.kind]);
+    }
+    if (bt_can_shift(b)) {
+        bt_page_hint(m, "SELECT", "Shift");
+    }
+    if (rot) {
+        bt_page_hint(m, "Left Right", "Rotate");
+    }
+    bt_page_hint(m, "Arrows", "Move");
+    bt_page_draw(c, view, m, ui_theme_pages()->battle);
+}
+
 static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     u32 keys[4] = { BW_KEY_A, BW_KEY_B, 0, 0 };
-    static const int tap_x[5] = { 64, 191, 64, 191, 215 };
-    static const int tap_y[5] = { 56, 56, 104, 104, 167 };
     static u32 gim_seen;        /* the last frame the gimmick control was up */
     Bt b;
     Shell sh;
@@ -373,6 +548,10 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->hide_2d = 1;
     (void)bt_held_view(view);
     view->mode = EIDOS_VIEW_WORLD;
+    if (UI_THEME_PAGE(battle)) {
+        move_page(c, view, in, &b);
+        return;
+    }
     bt_shell_layout(c, &b, &sh);
     rot = b.screen == 5;
     if (rot) {

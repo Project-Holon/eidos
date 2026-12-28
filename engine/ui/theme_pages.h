@@ -265,6 +265,10 @@ typedef struct UiOptionsPage {
     UiSpot panel;               /* out: as UiSavePage's                        */
 } UiOptionsPage;
 
+/* ---- the battle ---- */
+
+#include "theme_battle.h"
+
 /* ---- the table ---- */
 
 /* A new page goes in at the end. */
@@ -276,6 +280,9 @@ struct UiThemePages {
     void (*field_list)(EidosUiCtx *c, UiFieldList *m);
     void (*save)(EidosUiCtx *c, UiSavePage *m);
     void (*options)(EidosUiCtx *c, UiOptionsPage *m);
+    void (*battle)(EidosUiCtx *c, UiBattle *m);         /* every state but the two below */
+    void (*battle_bag)(EidosUiCtx *c, UiBattle *m);     /* UI_BTL_POCKETS to UI_BTL_ITEM */
+    void (*battle_party)(EidosUiCtx *c, UiBattle *m);   /* UI_BTL_PARTY, UI_BTL_PARTY_MENU */
 };
 typedef struct UiThemePages UiThemePages;
 

@@ -24,6 +24,12 @@ int eidos_ui_battle_right_free_y(void)
     return g_foe_right_bottom;
 }
 
+/* A theme's page says it itself. */
+void bt_right_free(int y)
+{
+    g_foe_right_bottom = y;
+}
+
 void bt_shell_layout(EidosUiCtx *c, const Bt *b, Shell *s)
 {
     int w = c->canvas->w, h = c->canvas->h;

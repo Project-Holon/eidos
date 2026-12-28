@@ -95,14 +95,74 @@ void bt_chooser_corners(EidosUiCtx *c, const Bt *b)
     }
 }
 
+/* result order of the game: 0 FIGHT, 1 BAG, 2 POKEMON, 3 RUN; on the
+ * sheet the same order, two by two */
+static const int tap_x[4] = { 127, 40, 215, 128 };
+static const int tap_y[4] = { 84, 167, 167, 171 };
+
+/* The commands for a theme that draws the battle whole. */
+static void action_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b)
+{
+    UiBattle *m = bt_page_begin(c, in, b, UI_BTL_COMMAND);
+    const UiBattle *was = bt_page_was();
+    const int can_back = b->aux != NULL ? b->aux[0x8B] : 0;
+    EidosUiRect at[4];
+    char prompt[96];
+    int i, cur, to, hovered = -1, en[4];
+
+    keys_live(b);
+    cur = bt_input_cursor(b);
+    bt_note_key_choice(b, cur);
+    m->n_row = 4;
+    m->row[0].words = ui_tr("FIGHT");
+    m->row[1].words = ui_tr("BAG");
+    m->row[2].words = ui_tr("POK\xC3\x89MON");
+    m->row[3].words = can_back ? ui_tr("BACK") : ui_tr("RUN");
+    for (i = 0; i < 4; i++) {
+        const int st = ui_spot_hit(&was->row[i].spot);
+
+        en[i] = bt_entry_on(b, i);
+        at[i] = bt_page_box(&was->row[i].spot);
+        m->row[i].right = "";
+        m->row[i].type = UI_NO_VALUE;
+        m->row[i].off = !en[i];
+        if ((st & EIDOS_UI_HOVER) && en[i]) {
+            hovered = i;
+        }
+        if ((st & EIDOS_UI_CLICK) && en[i]) {
+            bt_tap_request(tap_x[i], tap_y[i], bt_sig(b, 1), in->frame);
+            bt_note_click(b, i);
+            cur = i;
+        }
+    }
+    to = bt_page_step(at, en, 4, cur);
+    if (to >= 0) {
+        bt_set_input_cursor(b, to);
+        cur = to;
+    }
+    if (g_bt_click_cur < 0 && hovered >= 0 && !eidos_ui_keys_lit()) {
+        cur = hovered;
+    }
+    bt_page_cursor(m, cur, g_bt_click_cur >= 0);
+    bt_tap_service(bt_sig(b, 1), in->frame);
+    m->can_back = can_back;
+    if (eidos_ui_right_click() && can_back) {
+        eidos_ui_press(BW_KEY_B, 2);
+    }
+    m->say.letters = NULL;
+    m->say.words = bt_page_keep(bt_prompt_choosing(b, prompt, sizeof prompt));
+    bt_page_hint(m, "A", "Select");
+    if (can_back) {
+        bt_page_hint(m, "B", "Back");
+    }
+    bt_page_hint(m, "Arrows", "Move");
+    bt_page_draw(c, view, m, ui_theme_pages()->battle);
+}
+
 static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints[] = { "A", "Select", "B", "Back" };
     static const u32 keys[] = { BW_KEY_A, BW_KEY_B };
-    /* result order of the game: 0 FIGHT, 1 BAG, 2 POKEMON, 3 RUN; on the
-     * sheet the same order, two by two */
-    static const int tap_x[4] = { 127, 40, 215, 128 };
-    static const int tap_y[4] = { 84, 167, 167, 171 };
     Bt b;
     Shell sh;
     UiBattleLayout l;
@@ -120,6 +180,10 @@ static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->mode = EIDOS_VIEW_WORLD;
     view->hide_2d = 1;
     (void)bt_held_view(view);
+    if (UI_THEME_PAGE(battle)) {
+        action_page(c, view, in, &b);
+        return;
+    }
     bt_shell_layout(c, &b, &sh);
     bt_battle_begin(c, &sh, &l, UI_BATTLE_COMMANDS);
     bt_chooser_corners(c, &b);
