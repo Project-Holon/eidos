@@ -27,6 +27,7 @@ const UiThemePages ui_pages_horos = {
     .save = ho_save,
     .options = options,
     .title_menu = title_menu,
+    .title_dx = -56,
     .settings = settings,
     .party = ho_party,
     .summary = ho_summary,

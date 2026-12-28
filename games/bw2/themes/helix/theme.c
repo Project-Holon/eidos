@@ -27,6 +27,7 @@ const UiThemePages ui_pages_helix = {
     .save = he_save,
     .options = options,
     .title_menu = title_menu,
+    .title_dx = -14,
     .settings = settings,
     .party = he_party,
     .summary = he_summary,

@@ -542,6 +542,7 @@ struct UiThemePages {
     void (*title_menu)(EidosUiCtx *c, UiTitlePage *m);
     void (*settings)(EidosUiCtx *c, UiSettingsPage *m);
     void (*dex)(EidosUiCtx *c, UiDexPage *m);
+    short title_dx, title_dy;   /* the scene behind the title menu stands this many dots aside, so that the rows leave it free */
 };
 typedef struct UiThemePages UiThemePages;
 
