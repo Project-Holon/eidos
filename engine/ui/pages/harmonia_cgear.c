@@ -79,7 +79,7 @@ void harmonia_cgear(EidosUiCtx *c, UiCgearMenu *m)
             bw_text_small(c, tx, ty + ui_text_y(TILE_H, UI_FONT_SMALL), TILE_W - 15, e->label, ink, SHADE, 0);
             continue;
         }
-        if (m->board != NULL && e->kind > 0) {
+        if (m->board != NULL && e->kind > 0 && !(e->kind == UI_CGEAR_IR && e->off)) {     /* ("Not available" needs its room) */
             shape(c, m, e, x + 62, ty + 1, tx + ui_text_w(e->state, UI_FONT_SMALL), ty + 14);
         }
         bw_text_small(c, tx, ty + 2, TILE_W - 13, e->label, ink, SHADE, 0);
