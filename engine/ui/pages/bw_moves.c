@@ -257,9 +257,7 @@ static void p_plate(EidosUiCtx *c, UiPageMove *v, int x, int y, int w, int h, in
         bw_text_in(c, x + 32, y + ui_text_y(h, UI_FONT_LARGE), w - 34, "---", 0x9898A0u, SHADE, 1);
         return;
     }
-    if (ui_type_game_name(v->type, type, (int)sizeof type) == 0) {
-        snprintf(type, sizeof type, "%s", ui_type_name(v->type));
-    }
+    bw_type_word(v->type, type, (int)sizeof type);
     bw_text_in(c, x + lean + 12, y + 4 + (h > 42), w - lean - 6, v->name, lit ? RX_INK : PALE, lit ? (s32)RX_INK_SH : SHADE, 0);
     bw_text_small(c, x + 25 + (h > 42), y + 25 + (h > 42 ? 2 : 0), w - 66, type, lit ? rx_mix(hue, 0, 20, 100) : rx_mix(hue, 0xFFFFFFu, 45, 100), -1, 0);
     snprintf(n, sizeof n, "%d/%d", v->pp, v->maxpp);

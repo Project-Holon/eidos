@@ -172,21 +172,10 @@ engine/ui/recipe_musical.c	E_POS_X	ov133/dup_fitting.c	struct DupFittingItemElem
 engine/ui/recipe_musical.c	E_POS_Y	ov133/dup_fitting.c	struct DupFittingItemElem	posY
 engine/ui/recipe_musical.c	E_PLACE	ov133/dup_fitting.c	struct DupFittingItemElem	frameIndex
 engine/ui/recipe_musical.c	E_NEXT	ov133/dup_fitting.c	struct DupFittingItemElem	next
-engine/ui/recipe_mystery.c	W_ALBUM	ov121/mystery.c	MysteryWork	netAlbum
-engine/ui/recipe_mystery.c	W_SAVEMENU	ov121/mystery.c	MysteryWork	saveMenu
-engine/ui/recipe_mystery.c	W_DIALOG	ov121/mystery.c	MysteryWork	msgDialog
-engine/ui/recipe_mystery.c	W_RESULTS	ov121/mystery.c	MysteryWork	dialogResult[0]
-engine/ui/recipe_mystery.c	W_TEXTBOX	ov121/mystery.c	MysteryWork	textBox
-engine/ui/recipe_mystery.c	W_TASK	ov121/mystery.c	MysteryWork	task
-engine/ui/recipe_mystery.c	W_DATA	ov121/mystery.c	MysteryWork	mysteryData
-engine/ui/recipe_mystery.c	W_PACKET	ov121/mystery.c	MysteryWork	packet
-engine/ui/recipe_mystery.c	D_INDEX	ov121/mystery_util.c	MysteryUtilDetailWindow	index
-engine/ui/recipe_mystery.c	D_COUNT	ov121/mystery_util.c	MysteryUtilDetailWindow	count
-engine/ui/recipe_mystery.c	D_OUT	ov121/mystery_util.c	MysteryUtilDetailWindow	outIndex
-engine/ui/recipe_mystery.c	A_MENUWIN	ov121/mystery_album.c	MysteryAlbumWork	menuWindow
-engine/ui/recipe_mystery.c	A_MENU	ov121/mystery_album.c	MysteryAlbumWork	menu
-engine/ui/recipe_mystery.c	A_PAGE	ov121/mystery_album.c	MysteryAlbumWork	cursorIndex
-engine/ui/recipe_mystery.c	A_POS	ov121/mystery_album.c	MysteryAlbumWork	cursorMode
+engine/ui/mystery_pages.h	W_ALBUM	ov121/mystery.c	MysteryWork	netAlbum
+engine/ui/mystery_pages.h	D_INDEX	ov121/mystery_util.c	MysteryUtilDetailWindow	index
+engine/ui/mystery_pages.h	D_COUNT	ov121/mystery_util.c	MysteryUtilDetailWindow	count
+engine/ui/mystery_pages.h	D_OUT	ov121/mystery_util.c	MysteryUtilDetailWindow	outIndex
 engine/ui/recipe_mystery.c	C_ITEM	ov121/mystery_album.c	MysteryAlbumCard	arcId
 engine/ui/recipe_mystery.c	C_SPECIES	ov121/mystery_album.c	MysteryAlbumCard	species
 engine/ui/recipe_mystery.c	C_FORM	ov121/mystery_album.c	MysteryAlbumCard	form
@@ -754,3 +743,17 @@ engine/ui/menus/hall.c	HM_OT_ID	arm9/dendou_savedata.c	struct RecordTarget	exper
 engine/ui/menus/hall.c	HM_SPECIES	arm9/dendou_savedata.c	struct RecordTarget	species
 engine/ui/menus/hall.c	HM_LEVEL	arm9/dendou_savedata.c	struct RecordTarget	level
 engine/ui/menus/hall.c	HM_MOVES	arm9/dendou_savedata.c	struct RecordTarget	traits[0]
+engine/ui/mystery_pages.h	W_SAVEMENU	ov121/mystery.c	MysteryWork	saveMenu
+engine/ui/mystery_pages.h	W_DIALOG	ov121/mystery.c	MysteryWork	msgDialog
+engine/ui/mystery_pages.h	W_RESULTS	ov121/mystery.c	MysteryWork	dialogResult
+engine/ui/mystery_pages.h	W_TEXTBOX	ov121/mystery.c	MysteryWork	textBox
+engine/ui/mystery_pages.h	W_TASK	ov121/mystery.c	MysteryWork	task
+engine/ui/mystery_pages.h	W_DATA	ov121/mystery.c	MysteryWork	mysteryData
+engine/ui/mystery_pages.h	W_PACKET	ov121/mystery.c	MysteryWork	packet
+engine/ui/mystery_pages.h	A_MENUWIN	ov121/mystery_album.c	MysteryAlbumWork	menuWindow
+engine/ui/mystery_pages.h	A_MENU	ov121/mystery_album.c	MysteryAlbumWork	menu
+engine/ui/mystery_pages.h	A_PAGE	ov121/mystery_album.c	MysteryAlbumWork	cursorIndex
+engine/ui/mystery_pages.h	A_POS	ov121/mystery_album.c	MysteryAlbumWork	cursorMode
+engine/ui/mystery_pages.h	A_SCROLL	ov121/mystery_album.c	MysteryAlbumWork	scrollDir
+engine/ui/mystery_pages.h	A_SWAP	ov121/mystery_album.c	MysteryAlbumWork	swapIndex
+engine/ui/mystery_pages.h	A_SWAPPING	ov121/mystery_album.c	MysteryAlbumWork	introActive

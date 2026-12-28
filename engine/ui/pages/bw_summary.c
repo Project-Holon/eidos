@@ -626,9 +626,7 @@ static void p_move(EidosUiCtx *c, UiPageMove *v, int x, int y, int w, int lit, i
         bw_text_in(c, x + 30, y + 11, w - 34, "---", 0x9898A0u, P_SH, 1);
         return;
     }
-    if (ui_type_game_name(v->type, name, (int)sizeof name) == 0) {
-        snprintf(name, sizeof name, "%s", ui_type_name(v->type));
-    }
+    bw_type_word(v->type, name, (int)sizeof name);
     bw_text_in(c, x + 30, y + 2, w - 22, v->name, lit ? RX_INK : 0xF8F8F8u, lit ? (s32)RX_INK_SH : P_SH, 0);
     bw_text_small(c, x + 23, y + 20, w - 64, name, lit ? rx_mix(hue, 0, 20, 100) : rx_mix(hue, 0xFFFFFFu, 45, 100), -1, 0);
     snprintf(t, sizeof t, "%d/%d", v->pp, v->maxpp);

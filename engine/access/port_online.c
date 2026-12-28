@@ -9,6 +9,7 @@
  * a list: port_settings.c reads that.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "acc_port.h"
@@ -32,6 +33,7 @@ extern u32 bw_port_session_self_peer(void);
 #define TR_NAME 901
 #define TR_BODY 902
 #define TR_DONE 907
+#define TR_LEAVE 908
 #define MP_ROW  1000
 
 #define VIEW_LOBBY   100
@@ -87,11 +89,12 @@ static void game_parts(int i, AccLine *l)
 
 static void kept_part(int i, AccLine *l)
 {
-    char games[6][BW_MP_GAME_NAME_MAX];             /* as many as the view lists */
+    char (*games)[BW_MP_GAME_NAME_MAX] = i >= 0 ? (char (*)[BW_MP_GAME_NAME_MAX])malloc((size_t)(i + 1) * BW_MP_GAME_NAME_MAX) : NULL;
 
-    if (i >= 0 && i < bw_mp_game_list(games, 6)) {
+    if (games != NULL && i < bw_mp_game_list(games, i + 1)) {
         acc_part(l, "%s", games[i]);
     }
+    free(games);
 }
 
 static void look_parts(int part, AccLine *l, int name)
@@ -175,6 +178,9 @@ static void focus_parts(int act, int arg, int pos, int count, AccLine *l)
         break;
     case TR_DONE:
         acc_part(l, "%s", ui_tr("Done"));
+        break;
+    case TR_LEAVE:
+        acc_part(l, "%s", ui_tr("Back"));
         break;
     case EIDOS_SUI_MP_ACT_COOP_NEW:
         acc_part(l, "%s", ui_tr("Co-op Adventure"));

@@ -539,6 +539,7 @@ static const char *const k_arc_path[UI_ARC_COUNT] = {
     "a/0/8/8",              /* UI_ARC_BAG      */
     "a/1/5/5",              /* UI_ARC_MAIL     */
     "a/1/1/8",              /* UI_ARC_NAMEIN   */
+    "a/0/3/4",              /* UI_ARC_GIFT     */
 };
 
 static BwArcFile g_arc[UI_ARC_COUNT];

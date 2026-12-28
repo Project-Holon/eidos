@@ -539,6 +539,8 @@ typedef struct UiShopPage {
 #include "pages/mail.h"
 #include "pages/hall.h"
 #include "pages/trade.h"
+#include "pages/multiplayer.h"
+#include "pages/gift.h"
 #include "pages/cgear2.h"
 #include "pages/help.h"
 
@@ -596,6 +598,14 @@ struct UiThemePages {
     void (*mail)(EidosUiCtx *c, UiMailPage *m);
     void (*hall)(EidosUiCtx *c, UiHallPage *m);         /* the PC's Hall of Fame record */
     void (*trade)(EidosUiCtx *c, UiTradePage *m);       /* a trade between two players */
+    void (*together)(EidosUiCtx *c, UiTogetherPage *m); /* the title's Multiplayer screen */
+    void (*look)(EidosUiCtx *c, UiLookPage *m);         /* the player's name and look there */
+    void (*play_list)(EidosUiCtx *c, UiPlayListPage *m);    /* the co-op games to host or restore */
+    void (*play_options)(EidosUiCtx *c, UiPlayOptionsPage *m);  /* a mod's options, a world's rules, a room */
+    void (*joining)(EidosUiCtx *c, UiJoiningPage *m);
+    void (*lobby)(EidosUiCtx *c, UiLobbyPage *m);
+    void (*gift)(EidosUiCtx *c, UiGiftPage *m);         /* Mystery Gift */
+    void (*album)(EidosUiCtx *c, UiAlbumPage *m);       /* its Card Album */
     int name_fine;              /* 1: the name entry draws at the window's own pixels (fine.h) */
 };
 typedef struct UiThemePages UiThemePages;

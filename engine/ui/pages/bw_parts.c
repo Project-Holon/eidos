@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "bw_parts.h"
+#include "../textbox.h"
 #include "../ui_lang.h"
 
 #pragma weak eidos_ui_note_scrollbar
@@ -362,4 +363,69 @@ const UiImage *bw_front(const UiPageMon *p, u32 age, int x, int foot, int *px, i
     *px = x + 2 * dx;
     *py = foot + 2 * dy;
     return now;
+}
+
+void bw_one_line(char *o, size_t cap, const char *s)
+{
+    size_t n = 0;
+
+    for (; *s != '\0' && n + 1 < cap; s++) {
+        if (*s != '\n') {
+            o[n++] = *s;
+        } else if (n == 0 || o[n - 1] != ' ') {
+            o[n++] = ' ';                       /* (some lines end in a space already) */
+        }
+    }
+    o[n] = '\0';
+}
+
+void bw_type_word(int type, char *out, int cap)
+{
+    unsigned char *q = (unsigned char *)out;
+
+    if (ui_type_game_name(type, out, cap) == 0) {
+        snprintf(out, (size_t)cap, "%s", ui_type_name(type));
+    }
+    for (; *q != 0; q++) {
+        if (*q >= 'a' && *q <= 'z') {
+            *q = (unsigned char)(*q - 32);
+        } else if (*q == 0xC3u && q[1] >= 0xA0u && q[1] <= 0xBEu && q[1] != 0xB7u) {
+            *++q -= 32;                 /* the accented letters of Latin-1 */
+        }
+    }
+}
+
+int bw_say(EidosUiCtx *c, const UiSay *q, int x, int y, int w, int h, u32 ink, u32 accent, s32 shade)
+{
+    char t[256];
+    int i;
+
+    if (q->said.text != NULL && h < 34) {
+        /* a place one line high: the game's lines one after the other */
+        for (i = 0; i < q->said.lines; i++) {
+            int wide = 0;
+
+            (void)ui_letters_said(c, q->said.text, i, x, y + ui_max(0, h - 17) / 2, UI_RAW(ink), UI_RAW(accent), UI_RAW((u32)shade), &wide);
+            x += wide > 0 ? wide + ui_text_w(" ", UI_FONT_LARGE) : 0;
+        }
+        return 1;
+    }
+    if (q->said.text != NULL) {
+        for (i = 0; i < q->said.lines; i++) {
+            (void)ui_letters_said(c, q->said.text, i, x, y + ui_max(0, h - 34) / 2 + 17 * i, UI_RAW(ink), UI_RAW(accent), UI_RAW((u32)shade), NULL);
+        }
+        return 1;
+    }
+    if (q->words != NULL && q->words[0] != '\0') {
+        /* a wide place: the DS's own line ends are not needed */
+        snprintf(t, sizeof t, "%s", q->words);
+        for (i = 0; w > 606 && t[i] != '\0'; i++) {
+            t[i] = t[i] == '\n' ? ' ' : t[i];
+        }
+        const int lines = ui_clamp(ui_wrap(t, w, UI_FONT_LARGE, NULL, NULL), 1, 2);
+
+        bw_words(c, x, y + ui_max(0, h - 17 * lines) / 2, w, 17, 0, 2, t, ink, shade);
+        return 1;
+    }
+    return 0;
 }

@@ -1417,6 +1417,11 @@ u8 *ui_arc_member_unpacked(int slot, u32 member, u32 *size)
 
 UiImage ui_arc_screen(int slot, u32 chars, u32 screen, u32 palette, int w, int h)
 {
+    return ui_arc_screen_row(slot, chars, screen, palette, w, h, 0);
+}
+
+UiImage ui_arc_screen_row(int slot, u32 chars, u32 screen, u32 palette, int w, int h, int row)
+{
     u32 cs = 0, ss = 0, ps = 0, x, y;
     u8 *chr = ui_arc_member_unpacked(slot, chars, &cs), *scr = ui_arc_member_unpacked(slot, screen, &ss),
        *pal = ui_arc_member_unpacked(slot, palette, &ps);
@@ -1434,8 +1439,10 @@ UiImage ui_arc_screen(int slot, u32 chars, u32 screen, u32 palette, int w, int h
     }
     for (y = 0; im.rgba != NULL && y < (u32)h / 8u && y < nscr.tiles_high; y++) {
         for (x = 0; x < (u32)w / 8u && x < nscr.tiles_wide; x++) {
-            const u16 e = nscr.entries[y * nscr.tiles_wide + x];
-            const u32 bank = ncgr.bytes_per_tile == 32 ? 16u * G2D_SCR_PAL(e) : 0;
+            /* a screen of 64 x 32 tiles holds its left half first, as the DS's own memory does */
+            const u16 e = nscr.entries[nscr.tiles_wide == 64u && nscr.tiles_high == 32u ? x / 32u * 1024u + y * 32u + x % 32u
+                                                                                       : y * nscr.tiles_wide + x];
+            const u32 bank = ncgr.bytes_per_tile == 32 ? 16u * (G2D_SCR_PAL(e) + (u32)row) : 0;
             u8 px[64];
             u32 i;
 

@@ -134,6 +134,9 @@ int ui_utf8_tags(const u16 *u, int n, char *out, int cap, unsigned flags, const 
         }
         if (c == CH_LINE || c == 0x000Au) {
             c = (flags & UI_TEXT_LINES) != 0 ? '\n' : ' ';
+            if (c == ' ' && at > 0 && out[at - 1] == ' ') {
+                continue;                       /* the line ended in a space already */
+            }
         } else if (c == CH_PAGE) {
             c = ' ';
         } else if (c < 0x20u || (c >= 0xD800u && c <= 0xF8FFu)) {

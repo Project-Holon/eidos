@@ -227,6 +227,7 @@ void harmonia_name(EidosUiCtx *c, UiNamePage *m)
     const int dy = ui_max(0, foot - 343) / 2, y0 = 60 + dy, y1 = 229 + dy;
     const int side = (26 - m->cols) * H_STEP / 4;
     int i, k, at, room, sum, slots;
+    char one[192];
 
     spots_clear(m);
     bw_box(c, 0, 0, m->in.w, foot, 0x081829u, 255);
@@ -281,7 +282,8 @@ void harmonia_name(EidosUiCtx *c, UiNamePage *m)
             }
         }
     }
-    harmonia_say(c, x - 19, foot - 57 - dy / 2, H_W + 38, 38, m->question);
+    bw_one_line(one, sizeof one, m->question);
+    harmonia_say(c, x - 19, foot - 57 - dy / 2, H_W + 38, 38, ui_text_w(one, UI_FONT_LARGE) <= H_W + 10 ? one : m->question);
     if (m->button[UI_NAME_BACK].shown) {
         UiPageButton *b = &m->button[UI_NAME_BACK];
 
@@ -457,17 +459,18 @@ void plasma_name(EidosUiCtx *c, UiNamePage *m)
     const int foot = bw_foot(c, &m->in), left = m->in.safe_l, dy = ui_max(0, foot - 343) / 2;
     const int x = left + ui_max(0, m->in.w - left - m->in.safe_r - 640) / 2 + z->x, end = x + 13 * z->step + 3 * (z->row / 2);
     const char *second = strchr(m->question, '\n');
-    char one[192];
+    char one[192], whole[192];
 
     spots_clear(m);
     plasma_page_ground(c, HUE, m->in.w, foot);
     /* what is asked: a second line stands over the first one's place */
-    if (second != NULL && ui_text_w(m->question, UI_FONT_LARGE) > 0) {
+    bw_one_line(whole, sizeof whole, m->question);
+    if (second != NULL && ui_text_w(whole, UI_FONT_LARGE) > end - x - 60) {
         snprintf(one, sizeof one, "%.*s", (int)(second - m->question), m->question);
         bw_text_in(c, x + 3 * (z->row / 2), z->strip - 36 + dy, end - x - 60, one, 0xFFFFFFu, SHADE, 0);
         bw_text_in(c, x + 3 * (z->row / 2), z->strip - 20 + dy, end - x - 60, second + 1, 0xFFFFFFu, SHADE, 0);
     } else {
-        bw_text_in(c, x + 3 * (z->row / 2), z->strip - 20 + dy, end - x - 60, m->question, 0xFFFFFFu, SHADE, 0);
+        bw_text_in(c, x + 3 * (z->row / 2), z->strip - 20 + dy, end - x - 60, whole, 0xFFFFFFu, SHADE, 0);
     }
     p_strip(c, m, z, x, z->strip + dy, end);
     if (!m->done) {

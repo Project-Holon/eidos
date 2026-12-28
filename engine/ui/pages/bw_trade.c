@@ -43,32 +43,6 @@ static void spots_clear(UiTradePage *m)
     m->box_back = m->box_on = m->row_up = m->row_down = k_nowhere;
 }
 
-/* What the game says now, or the page's own words; returns 0 for nothing. */
-static int says(EidosUiCtx *c, const UiTradePage *m, int x, int y, int w, int h, u32 ink, u32 accent, s32 shade)
-{
-    char t[256];
-    int i;
-
-    if (m->say.said.text != NULL) {
-        for (i = 0; i < m->say.said.lines; i++) {
-            (void)ui_letters_said(c, m->say.said.text, i, x, y + ui_max(0, h - 34) / 2 + 17 * i, UI_RAW(ink), UI_RAW(accent), UI_RAW((u32)shade), NULL);
-        }
-        return 1;
-    }
-    if (m->say.words != NULL && m->say.words[0] != '\0') {
-        /* a wide place: the DS's own line ends are not needed */
-        snprintf(t, sizeof t, "%s", m->say.words);
-        for (i = 0; w > 606 && t[i] != '\0'; i++) {
-            t[i] = t[i] == '\n' ? ' ' : t[i];
-        }
-        const int lines = ui_clamp(ui_wrap(t, w, UI_FONT_LARGE, NULL, NULL), 1, 2);
-
-        bw_words(c, x, y + ui_max(0, h - 17 * lines) / 2, w, 17, 0, 2, t, ink, shade);
-        return 1;
-    }
-    return 0;
-}
-
 /* The side's state as the game prints it, from x or up to it. */
 static void state(EidosUiCtx *c, const UiTradeSide *s, int x, int y, int right, u32 ink, s32 shade)
 {
@@ -338,7 +312,7 @@ void harmonia_trade(EidosUiCtx *c, UiTradePage *m)
         h_feelings(c, m, left + 408, top + 224);
     }
     harmonia_white_window(c, left + 6, top + 276, ask > 0 ? 392 : 628, 60);
-    (void)says(c, m, left + 18, top + 276, ask > 0 ? 370 : 606, 60, 0x484850u, 0x2040E0u, INK_SH);
+    (void)bw_say(c, &m->say, left + 18, top + 276, ask > 0 ? 370 : 606, 60, 0x484850u, 0x2040E0u, INK_SH);
     m->say.top = m->in.h;
     m->panel = bw_spot(0, 0, m->in.w, foot);
     ui_theme_pages()->hints(c, &m->in, &m->hints, 0);
@@ -618,17 +592,17 @@ void plasma_trade(EidosUiCtx *c, UiTradePage *m)
     }
     plasma_band(c, 0, high, w, BAND_H, 255);
     if (ask > 0) {
-        (void)says(c, m, left + 14, high + 8, 612, 30, PALE, RX_ACCENT, SHADE);
+        (void)bw_say(c, &m->say, left + 14, high + 8, 612, 30, PALE, RX_ACCENT, SHADE);
         for (i = 0; i < ask && i < 3; i++) {
             plasma_key_plate(c, left + 514 - 114 * (ask - 1 - i), high + 38, 104, 36, m->say.ask.label[i], k_hue[0], i == m->say.ask.cur, &m->say.ask.spot[i]);
         }
     } else if (m->step == UI_TRADE_OFFER && !m->feeling_off) {
-        (void)says(c, m, left + 14, high + 1, 612, 30, PALE, RX_ACCENT, SHADE);
+        (void)bw_say(c, &m->say, left + 14, high + 1, 612, 30, PALE, RX_ACCENT, SHADE);
         p_strip(c, m, left, high + 36);
     } else if (m->step == UI_TRADE_PICK && m->look.there) {
         p_band_look(c, &m->look, left, high + 10);
     } else {
-        (void)says(c, m, left + 14, high + 8, 612, 30, PALE, RX_ACCENT, SHADE);
+        (void)bw_say(c, &m->say, left + 14, high + 8, 612, 30, PALE, RX_ACCENT, SHADE);
     }
     m->say.top = high;
     m->panel = bw_spot(0, 0, w, foot);
