@@ -1,6 +1,4 @@
 # Single lines of the Trainer Card that differ: file, Black's line, this game's, reason.
-engine/ui/menus/card.c	if (!MN_GAME || !bw_overlay_is_loaded(111)) {	if (!MN_GAME || !bw_overlay_is_loaded(186)) {	the card's overlay
-engine/ui/menus/card.c	if (cur == NULL || (int)rd32(cur, 0x04) != 111 || rd32(cur, 0x08) < 2u) {	if (cur == NULL || (int)rd32(cur, 0x04) != 186 || rd32(cur, 0x08) < 2u) {	the same
 engine/ui/menus/card.c	#define CASE_CHARS 25u	#define CASE_CHARS 29u	the Badge case, member moved
 engine/ui/menus/card.c	#define BADGE_CHARS  27u	#define BADGE_CHARS  31u	the Badges (VIEWER_TEXT_InitClact)
 engine/ui/menus/card.c	#define BADGE_CELLS  45u	#define BADGE_CELLS  52u	the same

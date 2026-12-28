@@ -535,10 +535,25 @@ class Binder:
             i += 1
         return None
 
+    def overlay_numbers(self, code):
+        """The overlay numbers a line of C asks for (given to a function or compared)."""
+        out = {m.group(2) for m in OVERLAY_TEST.finditer(code)}
+        for call, nth in self.overlay_calls.items():
+            for m in re.finditer(r"\b%s\(" % call, code):
+                span = self.argument(code, m.end(), nth)
+                arg = code[span[0]:span[1]].strip() if span else ""
+                if re.fullmatch(r"\d+u?", arg):
+                    out.add(arg.rstrip("u"))
+        return out
+
     def file(self, rel, text, defines):
         """`text` for the other game.  `defines`: name -> file, of every
         number defined in the copied files."""
         for old, new in self.lines.get(rel, ()):
+            extra = self.overlay_numbers(new) - self.overlay_numbers(old)
+            if extra:
+                self.fail(rel, "lines.tsv: overlay %s in `%s`: the line keeps Black's number, the tool puts the other one"
+                          % (", ".join(sorted(extra)), new))
             at = [m for m in re.finditer(r"^[ \t]*(\S[^\n]*?)[ \t]*$", text, re.M) if self.squeeze(m.group(1)) == self.squeeze(old)]
             n = re.match(r"(\d) of (\d): ", old)
             if n:
