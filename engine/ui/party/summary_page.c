@@ -501,11 +501,13 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
             h[n].key = "B"; h[n++].what = ui_tr("Back");
             if (m->page == UI_SUM_RIBBONS) {
                 h[n].key = "Arrows"; h[n++].what = ui_tr("Move");
+                h[n].key = "L R"; h[n++].what = ui_tr("Page");
+            } else if (s->max > 1 && m->n_tab > 1 && s->input_enabled) {
+                h[n].key = "Arrows"; h[n++].what = ui_tr("Page, Pok\xC3\xA9mon");
             } else if (s->max > 1 && s->input_enabled) {
                 h[n].key = "Up Down"; h[n++].what = ui_tr("Pok\xC3\xA9mon");
-            }
-            if (m->n_tab > 1 && s->input_enabled) {
-                h[n].key = "L R"; h[n++].what = ui_tr("Page");
+            } else if (m->n_tab > 1 && s->input_enabled) {
+                h[n].key = "Left Right"; h[n++].what = ui_tr("Page");
             }
         }
         m->hints.n = n;
@@ -552,13 +554,19 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
     if (idle) {
         int at = 0, step = (edge & BW_KEY_R) != 0 ? 1 : (edge & BW_KEY_L) != 0 ? -1 : 0;
 
+        if (step == 0 && m->page != UI_SUM_RIBBONS) {
+            /* the game's own keys for it (among the ribbons they go from one to the next) */
+            const u32 k = eidos_ui_keys_pressed();
+
+            step = (k & BW_KEY_RIGHT) != 0 ? 1 : (k & BW_KEY_LEFT) != 0 ? -1 : 0;
+        }
         eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
         for (i = 0; i < m->n_tab; i++) {
             if (m->tab[i].page == m->page) {
                 at = i;
             }
         }
-        if (hint >= 0 && strcmp(m->hints.hint[hint].key, "L R") == 0) {
+        if (hint >= 0 && (strcmp(m->hints.hint[hint].key, "L R") == 0 || strcmp(m->hints.hint[hint].key, "Left Right") == 0)) {
             step = 1;
         }
         if (step != 0) {
