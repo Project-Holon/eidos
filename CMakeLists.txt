@@ -1802,6 +1802,7 @@ add_library(eidos_install STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/install/sha1.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/blz.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/ndsrom.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c    # the pair of games: their codes, names and known dumps
     ${CMAKE_CURRENT_SOURCE_DIR}/install/fsutil.c
 )
 target_include_directories(eidos_install PUBLIC
@@ -3292,6 +3293,7 @@ if(EIDOS_BOOT)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/launcher.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/main.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/profile.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/user_dir.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/refresh.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/render.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/run.c

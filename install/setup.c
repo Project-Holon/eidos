@@ -14,6 +14,8 @@
 
 #include "setup.h"
 
+#include "family.h"
+
 #define MANIFEST_NAME "eidos_manifest.json"
 #define PARTIAL_MARK  ".eidos_partial"
 #define CONFIG_NAME   "config.txt"
@@ -106,7 +108,8 @@ void bw_setup_set_home(const char *dir)
     }
 }
 
-int bw_setup_home(char *out, size_t n)
+/* The home every eidos program shares. */
+static int shared_home(char *out, size_t n)
 {
     char buf[BW_SETUP_PATH_MAX];
     char probe[BW_SETUP_PATH_MAX];
@@ -124,6 +127,16 @@ int bw_setup_home(char *out, size_t n)
         return copy(out, n, buf);
     }
     return bw_os_app_home(out, n);
+}
+
+int bw_setup_home(char *out, size_t n)
+{
+    char home[BW_SETUP_PATH_MAX];
+
+    if (bw_family.home[0] == '\0') {
+        return shared_home(out, n);
+    }
+    return shared_home(home, sizeof(home)) == 0 ? join(out, n, home, bw_family.home) : -1;
 }
 
 int bw_setup_default_extract(char *out, size_t n)
@@ -344,7 +357,7 @@ BwGame bw_setup_game_named(const char *name)
 
 const char *bw_setup_game_title(BwGame game)
 {
-    return game == BW_GAME_BLACK ? "Black" : game == BW_GAME_WHITE ? "White" : "";
+    return game == BW_GAME_BLACK || game == BW_GAME_WHITE ? bw_family.title[game == BW_GAME_WHITE] : "";
 }
 
 BwGame bw_setup_game_of_code(const char *gamecode)
@@ -352,10 +365,10 @@ BwGame bw_setup_game_of_code(const char *gamecode)
     if (gamecode == NULL || strlen(gamecode) != 4) {
         return BW_GAME_UNKNOWN;
     }
-    if (memcmp(gamecode, "IRB", 3) == 0) {
+    if (memcmp(gamecode, bw_family.prefix[0], 3) == 0) {
         return BW_GAME_BLACK;
     }
-    if (memcmp(gamecode, "IRA", 3) == 0) {
+    if (memcmp(gamecode, bw_family.prefix[1], 3) == 0) {
         return BW_GAME_WHITE;
     }
     return BW_GAME_UNKNOWN;
@@ -475,7 +488,7 @@ int bw_setup_place_for(const char *gamecode, char *out, size_t n)
     }
     /* a new one: English Black's is <home>/extract unless another
      * cartridge has that folder */
-    if (strcmp(gamecode, "IRBO") == 0 && home_folder(-1, dir, sizeof(dir)) == 0) {
+    if (strcmp(gamecode, bw_family.dumps[0].gamecode) == 0 && home_folder(-1, dir, sizeof(dir)) == 0) {
         int kind = bw_path_kind_utf8(dir);
 
         if (kind == BW_PATH_NONE || (kind == BW_PATH_DIR && bw_dir_is_empty_utf8(dir) == 1)
@@ -637,7 +650,7 @@ static int played_cartridge(const char *extract_dir)
 {
     char code[5];
 
-    return bw_setup_game_of(extract_dir, code) != BW_GAME_UNKNOWN && strchr("OFDIS", code[3]) != NULL;
+    return bw_setup_game_of(extract_dir, code) != BW_GAME_UNKNOWN && strchr(bw_family.regions, code[3]) != NULL;
 }
 
 BwRootState bw_setup_check(const char *path, int trusted,
@@ -657,7 +670,7 @@ BwRootState bw_setup_check(const char *path, int trusted,
         /* (a folder with no header.bin is taken at its word) */
         if (bw_setup_game_of(ex, code) == BW_GAME_UNKNOWN && code[0] != '\0') {
             say(why, why_len, "The game data in %s is of another game (game code %s). "
-                "eidos needs Pokemon Black or White.", ex, code);
+                "eidos needs Pokemon %s.", ex, code, bw_family.wanted);
             return BW_ROOT_OTHER_IMAGE;
         }
         return BW_ROOT_OK;
@@ -686,7 +699,7 @@ BwRootState bw_setup_check(const char *path, int trusted,
     }
     if (!trusted && !bw_rom_known_sha1(sha) && !played_cartridge(ex)) {
         say(why, why_len, "The game data in %s was made from a ROM that is not "
-            "a supported dump of Pokemon Black or White (SHA-1 %s).", ex, sha);
+            "a supported dump of Pokemon %s (SHA-1 %s).", ex, bw_family.wanted, sha);
         return BW_ROOT_OTHER_IMAGE;
     }
     if (!has(data, "a", BW_PATH_DIR) || !has(ex, "arm9_dec.bin", BW_PATH_FILE)) {
@@ -786,7 +799,7 @@ int bw_setup_resolve(const BwSetupRequest *req, BwSetupResolved *out)
             /* (none to play: one whose data has to be made again, which
              * the check below words, and whose ROM may be remembered) */
             && game_folder((BwGame)req->game, 0, def, sizeof(def)) != 0) {
-            if (bw_setup_place_for(req->game == BW_GAME_WHITE ? "IRAO" : "IRBO", def, sizeof(def)) != 0) {
+            if (bw_setup_place_for(bw_family.dumps[req->game == BW_GAME_WHITE].gamecode, def, sizeof(def)) != 0) {
                 def[0] = '\0';
             }
             bw_setup_split(def, out->extract_dir, sizeof(out->extract_dir),
@@ -968,7 +981,7 @@ int bw_setup_install_game(const char *rom, BwGame want,
             bw_setup_game_title(game), bw_setup_game_title(want));
         return -1;
     }
-    if (bw_setup_place_for(code[0] != '\0' ? code : "IRBO", dir, sizeof(dir)) != 0) {
+    if (bw_setup_place_for(code[0] != '\0' ? code : bw_family.dumps[0].gamecode, dir, sizeof(dir)) != 0) {
         say(msg, msg_len, "This platform has no default place for the game data; "
                           "pass --data-root.");
         return -1;
@@ -1263,8 +1276,8 @@ int bw_setup_prepare(const BwSetupRequest *req, BwSetupResolved *out)
     fprintf(stderr,
             "eidos: no playable game data (looked in %s, from %s).\n"
             "eidos: %s\n"
-            "eidos: start eidos with --rom <your Pokemon Black or White ROM> to make it, or run\n"
-            "         eidos_extract <your Pokemon Black or White ROM> \"%s\"\n",
-            out->extract_dir, source_name(out->source), out->why, out->extract_dir);
+            "eidos: start eidos with --rom <your Pokemon %s ROM> to make it, or run\n"
+            "         eidos_extract <your Pokemon %s ROM> \"%s\"\n",
+            out->extract_dir, source_name(out->source), out->why, bw_family.wanted, bw_family.wanted, out->extract_dir);
     return BW_PREPARE_FAILED;
 }
