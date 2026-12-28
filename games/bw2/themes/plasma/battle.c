@@ -192,6 +192,25 @@ u32 pb_type_rgb(int type)
     return type == 0 ? 0xA09684u : type > 0 && type < 17 ? pl_type_colours(type)->field : 0x707680u;
 }
 
+static int luma(u32 rgb)
+{
+    return (int)((rgb >> 16 & 0xFF) * 3 + (rgb >> 8 & 0xFF) * 6 + (rgb & 0xFF)) / 10;
+}
+
+/* A type's colour as letters on the words' plate: as far from the plate as it takes to be read (Dark's own is a deep grey). */
+static u32 type_letters(int type, int light)
+{
+    const u32 field = pb_type_rgb(type), away = light ? PL_INK : 0xFFFFFFu;
+    float t = 0.32f;
+    u32 rgb = pl_mix(field, away, t);
+
+    while (t < 0.8f && (light ? luma(rgb) > 105 : luma(rgb) < 150)) {
+        t += 0.08f;
+        rgb = pl_mix(field, away, t);
+    }
+    return rgb;
+}
+
 /* The game's own, as it prints them. */
 static void say_letters(const Btl *b)
 {
@@ -215,7 +234,7 @@ static void say_letters(const Btl *b)
         (void)fx_letters(b->c, q->letters, i, x, top, ink, shadow, 4, NULL, NULL);
         if (q->move_type >= 0 && q->move_line == i && q->move_w > 0) {      /* the move it names, in its type's colour */
             const float from = x + (float)q->move_x * dot;
-            const u32 rgb = pl_mix(pb_type_rgb(q->move_type), b->s->light ? PL_INK : 0xFFFFFFu, 0.32f);
+            const u32 rgb = type_letters(q->move_type, b->s->light);
             EidosUiRect saved;
 
             ui_push(b->c, 0, 0, &saved);
@@ -327,7 +346,7 @@ static void hints(const Btl *b)
         n += b->m->balls[0][i] != 0;
     }
     if (n > 0) {
-        in.safe_r += 88;
+        in.safe_r += 10 + (int)(6.0f * pb_ball_step(b->c));
     }
     pl_hints(b->c, &in, &b->m->hints, b->s->accent);
 }

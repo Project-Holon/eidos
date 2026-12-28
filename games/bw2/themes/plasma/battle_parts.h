@@ -54,6 +54,7 @@ float pb_list_edge(const Btl *p, const BtlList *l);
 void pb_hp_plates(const Btl *p);
 void pb_aims(const Btl *p);
 void pb_abilities(const Btl *p);
+float pb_ball_step(EidosUiCtx *c);
 void pb_balls(const Btl *p);
 void pb_level(const Btl *p);
 /* One of the party, or an empty place (NULL). */

@@ -415,7 +415,7 @@ void pl_dress(EidosUiCtx *c, int leans, UiGear2Page *m)
     p.cur = ui_clamp(m->cur, 0, ROWS - 1);
     p.rgb = 0x18B4B0u;
     p.x = leans ? fmaxf(w - (float)m->in.safe_r - HE_X, 270.0f) : fmaxf(w - (float)m->in.safe_r - HO_X, 279.0f);
-    p.cx = (float)m->in.safe_l + CX;
+    p.cx = fmaxf((float)m->in.safe_l + CX, p.x - (leans ? 132.0f : 153.75f));
     p.cy = (PL_TOP + foot) / 2.0f;
     p.dot = fx_dot(c, THIRDS);
     p.line = pl_line(leans, leans ? p.cy : PL_TOP + (float)p.cur * rest + OPEN_H / 2.0f);
