@@ -241,10 +241,15 @@ static void draw_place(const PcPage *p, int i)
 {
     const UiPcPlace *q = &p->m->place[i];
     float x, y;
+    int l, r, low, thirds = i < UI_PC_PARTY ? ICON : SMALL;
 
     if (q->icon != NULL) {
         place_middle(p, i, &x, &y);
-        pc_icon(p, q->icon, q->held, x, y, i < UI_PC_PARTY ? ICON : SMALL, q->miss);
+        if (i >= UI_PC_PARTY && !p->line.leans) {       /* Horos' party stands between two lines */
+            pl_own_box(q->icon, &l, &r, &low);
+            thirds -= r - l > 24;
+        }
+        pc_icon(p, q->icon, q->held, x, y, thirds, q->miss);
     }
 }
 

@@ -345,6 +345,44 @@ void pl_star(EidosUiCtx *c, float x, float y, float r, u32 rgb)
     }
 }
 
+/* The Ball of a caught Pokemon, 15 x 15. */
+void pl_ball(EidosUiCtx *c, float x, float y, int thirds)
+{
+    static const char k_ball[15][16] = {
+        "     33333     ",
+        "   335666533   ",
+        "  35677777653  ",
+        " 3567999997653 ",
+        " 3679999999763 ",
+        "357999666999753",
+        "367996535699763",
+        "366666333666663",
+        "365336535633563",
+        "35b333666333b53",
+        " 3653333333563 ",
+        " 3565333335653 ",
+        "  356b555b653  ",
+        "   335666533   ",
+        "     33333     ",
+    };
+    static u8 rgba[15 * 15 * 4];
+    static const UiImage im = { 15, 15, rgba };
+    static int made;
+    int i;
+
+    for (i = 0; i < 15 * 15 && !made; i++) {
+        const char k = k_ball[i / 15][i % 15];
+        const u32 rgb = k == '3' ? 0xF7F7FFu : k == '5' ? 0x848484u : k == '6' ? 0x292929u : k == '7' ? 0xA51818u : k == '9' ? 0xE74A08u : 0x636363u;
+
+        rgba[i * 4] = (u8)(rgb >> 16);
+        rgba[i * 4 + 1] = (u8)(rgb >> 8);
+        rgba[i * 4 + 2] = (u8)rgb;
+        rgba[i * 4 + 3] = k != ' ' ? 255 : 0;
+    }
+    made = 1;
+    pl_goods_icon(c, &im, x, y, thirds);
+}
+
 void pl_picture(EidosUiCtx *c, const char *name, float x, float y)
 {
     fx_image(c, x, y, bw2_picture(name), 3, 255, 0, 0);

@@ -918,6 +918,7 @@ static const struct {
     { "badges", sample_badges },
     { "card", sample_card },
     { "habitat", sample_habitat },
+    { "dex", sample_dex },
     { "note", sample_note },
     { "begin", sample_begin },
     { "first", sample_first },

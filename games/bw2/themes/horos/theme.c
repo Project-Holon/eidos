@@ -48,6 +48,11 @@ static void habitat(EidosUiCtx *c, UiHabitatPage *m)
     pl_habitat(c, 0, m);
 }
 
+static void dex(EidosUiCtx *c, UiDexPage *m)
+{
+    pl_dex(c, &ho_talk_shape, 0, m);
+}
+
 static void settings(EidosUiCtx *c, UiSettingsPage *m)
 {
     pl_settings(c, 0, m);
@@ -79,5 +84,6 @@ const UiThemePages ui_pages_horos = {
     .pc = pc,
     .card = card,
     .habitat = habitat,
+    .dex = dex,
     .shop = ho_shop,
 };
