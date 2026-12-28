@@ -15,8 +15,8 @@
 #define PAD    17.0f            /* from an end to the letters */
 #define POINT  0.62f            /* Horos: dots inwards on every row away from the middle */
 #define SLANT  0.30f            /* Helix: dots to the left on every row down */
-#define LANE   4.5f             /* what is seen of the lane over and under the row */
-#define FRAME  2.4f             /* the coloured frame, from the edge, and as thick */
+#define LANE   3.0f             /* what is seen of the lane over and under the row */
+#define EDGE   1.8f             /* the coloured edge */
 
 typedef struct Start {
     EidosUiCtx *c;
@@ -75,9 +75,8 @@ static void horos(Start *t, const UiTitleStart *m, float w, int thirds)
     row_rgb(t, &top, &low);
     pointed(t, -1.0f, 2.0f, PL_INK, PL_INK, 90);
     pointed(t, -1.2f, 0.0f, PL_INK, PL_INK, 255);
-    pointed(t, 0.0f, 0.0f, top, low, 255);
-    pointed(t, FRAME, 0.0f, frame_rgb(t), frame_rgb(t), 255);
-    pointed(t, 2.0f * FRAME - 0.4f, 0.0f, top, low, 255);
+    pointed(t, 0.0f, 0.0f, frame_rgb(t), frame_rgb(t), 255);
+    pointed(t, EDGE, 0.0f, top, low, 255);
     if (go < 0.6f) {
         const float room = t->half * POINT + 3.0f;
         const int a = (int)ceilf(t->x0 + room), b = (int)floorf(t->x1 - room);
@@ -106,8 +105,7 @@ static void lane(const Start *t, float x0, float x1, float y0, float y1, u32 top
 static void helix(Start *t, const UiTitleStart *m, float w, int thirds)
 {
     const float by = m->leave * m->leave * ((float)m->in.h - t->mid + t->half + 12.0f);
-    const float half = t->half - LANE + 1.5f;       /* the row's */
-    const float in = FRAME * 1.05f;
+    const float half = t->half + 1.5f - LANE;       /* the row's */
     float y0, y1;
     u32 top, low;
 
@@ -122,9 +120,8 @@ static void helix(Start *t, const UiTitleStart *m, float w, int thirds)
     lane(t, t->x0, t->x1, y0, y1, t->s->row_top, t->s->row_low, 255);
     y0 = t->mid - half;
     y1 = t->mid + half;
-    lane(t, t->x0, t->x1, y0, y1, top, low, 255);
-    lane(t, t->x0 + in, t->x1 - in, y0 + FRAME - 0.6f, y1 - FRAME + 0.6f, frame_rgb(t), frame_rgb(t), 255);
-    lane(t, t->x0 + 2.0f * in, t->x1 - 2.0f * in, y0 + 2.0f * FRAME - 1.0f, y1 - 2.0f * FRAME + 1.0f, top, low, 255);
+    lane(t, t->x0, t->x1, y0, y1, frame_rgb(t), frame_rgb(t), 255);
+    lane(t, t->x0, t->x1, y0 + EDGE - 0.4f, y1 - EDGE + 0.4f, top, low, 255);
     y0 = t->mid - t->half - 1.5f;
     y1 = t->mid + t->half + 1.5f;
     lane(t, t->x0 - 2.2f, t->x0 + 1.0f, y0, y1, t->s->accent, t->s->accent, 255);
