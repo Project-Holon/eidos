@@ -106,8 +106,8 @@ void plasma_save(EidosUiCtx *c, UiSavePage *m)
         plasma_key_plate(c, m->in.w - m->in.safe_r - 244 + 118 * i, y + 66, 106, 34, m->ask.label[i], BLUE, i == m->ask.cur, &m->ask.spot[i]);
     }
     if (m->step == UI_SAVE_BUSY) {
-        plasma_lean(c, 276, y + 58, 348, 14, 0x08080Au, 0x08080Au, 255);
-        plasma_lean(c, 277, y + 59, 346 * ui_clamp(m->done, 0, 1000) / 1000, 12, rx_mix(BLUE, 0xFFFFFFu, 40, 100), BLUE, 255);
+        plasma_lean(c, 271, y + 68, 348, 14, 0x08080Au, 0x08080Au, 255);
+        plasma_lean(c, 272, y + 69, 346 * ui_clamp(m->done, 0, 1000) / 1000, 12, rx_mix(BLUE, 0xFFFFFFu, 40, 100), BLUE, 255);
     }
     m->panel = bw_spot(0, y, m->in.w, BAND_H);
     ui_theme_pages()->hints(c, &m->in, &m->hints, BLUE);
