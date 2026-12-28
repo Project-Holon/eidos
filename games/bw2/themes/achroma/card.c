@@ -13,9 +13,11 @@
 #define CUT       206.0f        /* where its paper begins on the foot row, at 640 dots */
 #define BADGE_ROW 58.0f         /* the Badges' middle over the canvas's foot */
 #define COLUMN    328.0f        /* the records' second column, at 640 dots */
-/* 1: the player's class and greeting stand on the front beside the title, and few records take the whole room.
- * 0: neither, as the page was first drawn. */
+/* 1: the player's class stands on the title's line and the greeting under the facts, and few records take the whole
+ * room.  0: neither, as the page was first drawn. */
+#ifndef SAYS
 #define SAYS      1
+#endif
 
 typedef struct Colours {
     u32 top, low;               /* the card's face */
@@ -127,13 +129,24 @@ static void ground(EidosUiCtx *c, const UiPageIn *in)
 
 /* ---- the front ---- */
 
+/* What the player says, or "". */
+static const char *says_of(const UiCardPage *m)
+{
+    static char says[200];
+
+    ac_join_lines(says, (int)sizeof says, SAYS ? m->words : "");
+    return says;
+}
+
 static void draw_facts(const Card *k)
 {
     /* the page's order; a fact the game does not give leaves no gap */
     static const u8 order[UI_CARD_FACTS] = { UI_CARD_NAME, UI_CARD_NATURE, UI_CARD_ID, UI_CARD_MONEY, UI_CARD_DEX, UI_CARD_TIME };
     EidosUiCtx *c = k->c;
     const UiCardPage *m = k->m;
-    const float step = 170.0f / (float)(m->n_fact > 5 ? m->n_fact : 5), h = step - 4.0f, first = k->my - 78.0f;
+    const char *says = says_of(m);
+    const float room = says[0] != '\0' ? 156.0f : 170.0f;       /* the greeting's line stands under them */
+    const float step = room / (float)(m->n_fact > 5 ? m->n_fact : 5), h = step - 4.0f, first = k->my - 78.0f;
     const float left = k->x0 + 16.0f, right = 400.0f + k->dx;
     int i, j, at = 0;
 
@@ -151,34 +164,31 @@ static void draw_facts(const Card *k)
                 strip(k, left, right, y, h, k->col.row, k->col.row_low, 255, 0);
             }
             strip(k, left, left + 5.0f, y, h, 0xF8D840u, 0xC89018u, 255, 0);
-            thirds = ac_size_for(c, f->value, right - left - 40.0f - fx_text_w(c, f->label, UI_FONT_LARGE, 4), h >= 28.0f ? 6 : 4);
+            thirds = ac_size_for(c, f->value, right - left - 40.0f - fx_text_w(c, f->label, UI_FONT_LARGE, 4), h >= 27.0f ? 6 : 4);
             value = ac_floor(c, right + lean(k, my) - 14.0f - fx_text_w(c, f->value, UI_FONT_LARGE, thirds));
             ac_text(c, x + 18.0f, my - 10.0f, f->label, AC_WHITE, 0, UI_FONT_LARGE, 4);
             ac_text(c, value, my - (thirds == 6 ? 14.0f : thirds == 4 ? 10.0f : 7.0f), f->value, AC_WHITE, 0, UI_FONT_LARGE, thirds);
         }
     }
+    if (says[0] != '\0') {
+        const float y = k->my + 80.0f, x = left + lean(k, y + 8.5f) + 18.0f;
+        const int font = fx_text_w(c, says, UI_FONT_LARGE, 3) <= right - left - 24.0f ? UI_FONT_LARGE : UI_FONT_MEDIUM;
+
+        if (at % 2 == 0) {
+            strip(k, left, right, y, 17.0f, k->col.row, k->col.row_low, 255, 0);
+        }
+        strip(k, left, left + 5.0f, y, 17.0f, 0xF8D840u, 0xC89018u, 255, 0);
+        ac_text(c, x, y + 1.0f, says, AC_WHITE, 0, font, 3);
+    }
 }
 
-/* The player's class and what the player says, one over the other at the card's right end; one after the other
- * where the large bar's clock takes the upper line's place. */
-static void draw_says(const Card *k, float left)
+/* The player's class at the end of the title's line, over the picture's right edge. */
+static void draw_class(const Card *k)
 {
-    EidosUiCtx *c = k->c;
-    const char *line[2] = { k->m->top.right, NULL };
-    const int large = k->m->in.large_bars != 0;
-    static char says[200], both[240];
-    int i;
+    const char *t = k->m->top.right;
+    const float y = k->my - (k->m->in.large_bars ? 96.0f : 101.0f), right = 586.0f + k->dx + lean(k, y + 7.0f);
 
-    ac_join_lines(says, (int)sizeof says, k->m->words);
-    snprintf(both, sizeof both, "%s%s%s", line[0], line[0][0] != '\0' && says[0] != '\0' ? "  " : "", says);
-    line[1] = large ? both : says;
-    for (i = large; i < 2; i++) {
-        const float y = k->my - (large ? 94.0f : i == 0 ? 104.0f : 91.0f), right = 584.0f + k->dx + lean(k, y + 6.0f);
-        const int thirds = ac_size_for(c, line[i], right - left, 3);
-
-        ac_text(c, ac_floor(c, right - fx_text_w(c, line[i], UI_FONT_LARGE, thirds)), y, line[i], i == 0 ? k->col.word : AC_WHITE, 0,
-                UI_FONT_LARGE, thirds);
-    }
+    ac_text(k->c, ac_floor(k->c, right - fx_text_w(k->c, t, UI_FONT_LARGE, 3)), y, t, k->col.word, 0, UI_FONT_LARGE, 3);
 }
 
 static void draw_front(const Card *k)
@@ -193,7 +203,7 @@ static void draw_front(const Card *k)
         ac_text(k->c, 100.0f + k->dx, word - 7.0f, m->top.title, AC_WHITE, 0, UI_FONT_LARGE, 4);
     }
     if (SAYS) {
-        draw_says(k, 310.0f + k->dx);
+        draw_class(k);
     }
     draw_facts(k);
     strip(k, a, b, y, 166.0f, 0xF8F8F8u, 0xD8E8F8u, 255, 0);
