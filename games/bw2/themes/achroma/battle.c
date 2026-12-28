@@ -714,7 +714,9 @@ static void rotation_cards(const Page *p, float top)
         UiBattleMon *w = &m->mine[i];
         const int right = w->turn == 1;
         AcCard k = { 0 };
-        float x;
+        float x, room;
+        char fit[40];
+        int small;
 
         if (w->turn == 0) {
             continue;
@@ -733,7 +735,14 @@ static void rotation_cards(const Page *p, float top)
         if (w->icon != NULL) {
             fx_image(p->c, x, y - 7.0f, w->icon, 3, 255, 0, 0);
         }
-        ac_text(p->c, x + 29.0f, y + 7.0f, w->name, AC_WHITE, p->light && !w->hover, UI_FONT_LARGE, 3);
+        x += 29.0f;
+        room = (right ? end - 14.0f : k.x1 - h * AC_LEAN + 2.0f) - x;
+        small = fx_text_w(p->c, w->name, UI_FONT_LARGE, 3) > room;
+        if (small) {
+            x += 2.0f;
+            room -= 2.0f;
+        }
+        ac_text(p->c, x, y + (small ? 9.0f : 7.0f), small ? ui_text_fit(fit, sizeof fit, w->name, (int)room, UI_FONT_SMALL) : w->name, AC_WHITE, p->light && !w->hover, small ? UI_FONT_SMALL : UI_FONT_LARGE, 3);
         btl_tri(p->c, right ? end - 9.0f : k.x0 + 12.0f, y + h / 2.0f, right ? 3 : 2, 4.0f, p->light && !w->hover ? 0x303030u : AC_WHITE);
         w->spot.r = (EidosUiRect){ (int)(k.x0 + h / 2.0f * AC_LEAN), p->low + (int)y, (int)(k.x1 - k.x0), (int)h };
         w->spot.lean_l = AC_LEAN;
