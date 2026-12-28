@@ -498,7 +498,7 @@ typedef struct UiThemeOps {
      * question (over_case: none is picked yet), 0 for Kosmos's message box;
      * its two answers' places, and an answer.  All, or NULL: Kosmos's. */
     void (*starter_stage)(EidosUiCtx *c, UiStarterStage *s);
-    void (*starter_caption)(EidosUiCtx *c, const char *line, const char *name);
+    void (*starter_caption)(EidosUiCtx *c, const char *line1, const char *line2, const char *name);
     int (*starter_ask)(EidosUiCtx *c, const char *question, int over_case);
     void (*starter_answer_rect)(EidosUiCtx *c, int n, EidosUiRect *r);
     void (*starter_answer)(EidosUiCtx *c, const EidosUiRect *r, const char *label, int lit);

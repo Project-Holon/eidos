@@ -54,6 +54,7 @@
 #define PSEL_OVERLAY    223
 
 /* PselWork (src/game/ov223/psel_types.h) */
+#define PW_HEAP         0x00u           /* u16                               */
 #define PW_SUBSTATE     0x0Cu           /* PSEL_GRAPHIC_Main's state         */
 #define PW_SELECTED     0x228u          /* the ball picked, 4 for none       */
 #define PW_STRBUF       0x258u          /* the lower screen's message        */
@@ -131,6 +132,7 @@ static void strbuf_text(void *sb, char *out, int cap)
 
 extern void *MSGDATA_AllocString(void *bank, u32 index) PS_WEAK;
 extern void  STRBUF_Delete(void *strbuf) PS_WEAK;
+extern void *bw_starter_caption(void *bank, u32 line, u32 species, u32 heap) PS_WEAK;   /* sdk/starter_caption.h */
 
 static char g_text[2][128];
 static int  g_text_ok[2];
@@ -306,43 +308,108 @@ static void picture_box(EidosUiCtx *c, u32 frame, int species, int x, int bottom
     }
 }
 
-/* The first line of the game's caption for the picked Pokemon ("The
- * Fire-type Pokemon"; its second line is the name, a word tag). */
-static void caption_line(void *w, int ball, char *out, int cap)
+/* The game's caption for a ball's Pokemon, with the type of the Pokemon that
+ * is there (sdk/starter_caption.h) and its name in the place of the text's
+ * tag: "The Fire-type Pokemon" and "Tepig", in Italian "Contiene Tepig," and
+ * "un Pokemon di tipo Fuoco!".  The bits say which lines hold the name; 0:
+ * there is no text. */
+#define NAME_IN_1       1
+#define NAME_IN_2       2
+#define TAG_SPECIES     0x0101u
+
+static int caption_lines(const void *w, int ball, char line[2][128])
 {
+    char name[64];
     u16 u[128];
-    int i, at = 0;
+    int i, k, at = 0, n = 0, held = 0, species = species_of(ball);
     void *sb;
 
-    out[0] = '\0';
-    if (&bw_dsref_ov223_d_021BC730 == NULL || bw_dsref_ov223_d_021BC730 == NULL || MSGDATA_AllocString == NULL
+    line[0][0] = line[1][0] = '\0';
+    if (&bw_dsref_ov223_d_021BC730 == NULL || bw_dsref_ov223_d_021BC730 == NULL || bw_starter_caption == NULL
         || STRBUF_Delete == NULL || STRBUF_ToChars == NULL || rdp(w, PW_MSGBANK) == NULL) {
-        return;
+        return 0;
     }
-    sb = MSGDATA_AllocString(rdp(w, PW_MSGBANK), ((const u32 *)bw_dsref_ov223_d_021BC730)[ball]);
+    sb = bw_starter_caption(rdp(w, PW_MSGBANK), ((const u32 *)bw_dsref_ov223_d_021BC730)[ball], (u32)species,
+                            rd16(w, PW_HEAP));
     if (sb == NULL) {
-        return;
+        return 0;
     }
+    name[0] = '\0';
+    (void)ui_species_name(species, name, (int)sizeof name);
     memset(u, 0xFF, sizeof u);
     STRBUF_ToChars(sb, u, 127);
     STRBUF_Delete(sb);
     u[127] = 0xFFFFu;
-    for (i = 0; i < 127 && u[i] != 0xFFFFu && u[i] != 0xFFFEu; i++) {
-        if (u[i] == 0xF000u) {
-            /* a tag (its code, its count of arguments, the arguments): the
-             * line opens with the one that centres it */
-            if (i + 2 >= 127 || at > 0) {
+    for (i = 0; i < 127 && u[i] != 0xFFFFu && n < 2; i++) {
+        if (u[i] == 0xFFFEu) {
+            n++;
+            at = 0;
+        } else if (u[i] == 0xF000u) {
+            /* a tag: its code, its count of arguments, the arguments */
+            if (i + 2 >= 127) {
                 break;
             }
+            if (u[i + 1] == TAG_SPECIES) {
+                for (k = 0; name[k] != '\0' && at < 127; k++) {
+                    line[n][at++] = name[k];
+                }
+                line[n][at] = '\0';
+                held |= n == 0 ? NAME_IN_1 : NAME_IN_2;
+            }
             i += 2 + u[i + 2];
+        } else if (at > 0 || u[i] != ' ') {     /* (some languages' lines open with a blank) */
+            at = ui_utf8_put(line[n], at, 128, u[i]);
+            line[n][at] = '\0';
+        }
+    }
+    for (n = 0; n < 2; n++) {
+        for (k = (int)strlen(line[n]); k > 0 && line[n][k - 1] == ' '; k--) {
+            line[n][k - 1] = '\0';
+        }
+    }
+    return line[0][0] != '\0' ? held : 0;
+}
+
+/* One line for the whole sentence (Spanish): in two at the blank that leaves
+ * the shorter pair. */
+static void caption_fold(char line[2][128])
+{
+    char left[128];
+    int k, best = 0, wide = 0;
+
+    if (line[0][0] == '\0' || line[1][0] != '\0') {
+        return;
+    }
+    for (k = 1; line[0][k] != '\0'; k++) {
+        int a, b;
+
+        if (line[0][k] != ' ') {
             continue;
         }
-        at = ui_utf8_put(out, at, cap, u[i]);
+        memcpy(left, line[0], (size_t)k);
+        left[k] = '\0';
+        a = ui_text_w(left, UI_FONT_LARGE);
+        b = ui_text_w(line[0] + k + 1, UI_FONT_LARGE);
+        a = a > b ? a : b;
+        if (best == 0 || a < wide) {
+            best = k;
+            wide = a;
+        }
     }
-    while (at > 0 && out[at - 1] == ' ') {
-        at--;
+    if (best > 0) {
+        memcpy(line[1], line[0] + best + 1, strlen(line[0] + best + 1) + 1);
+        line[0][best] = '\0';
     }
-    out[at] = '\0';
+}
+
+int ui_starter_type_line(const void *w, int ball, char *out, int cap)
+{
+    char line[2][128];
+    int held = caption_lines(w, ball, line);
+
+    /* only a line that says the type and nothing else */
+    snprintf(out, (size_t)cap, "%s", (held & NAME_IN_1) || !(held & NAME_IN_2) ? "" : line[0]);
+    return (int)strlen(out);
 }
 
 /* A theme's stage for the picked Pokemon (UiThemeOps.starter_stage): the
@@ -350,8 +417,8 @@ static void caption_line(void *w, int ball, char *out, int cap)
  * then its caption (starter_caption).  0: the theme has none. */
 static int themed_stage(EidosUiCtx *c, void *w, u32 frame, int ball)
 {
-    static int line_ball = -1;
-    static char line[128];
+    static int line_ball = -1, line_species;
+    static char line[2][128];
     char name[64];
     const UiImage *im;
     int species = species_of(ball), t2, k, ox, oy;
@@ -372,17 +439,19 @@ static int themed_stage(EidosUiCtx *c, void *w, u32 frame, int ball)
     if (im != NULL) {
         ui_image(c, st.x - k * (g_pic_w / 2 - g_pic_ox + ox), st.foot - k * (g_pic_h - g_pic_oy + oy), im, k);
     }
-    if (line_ball != ball) {
-        caption_line(w, ball, line, (int)sizeof line);
-        line_ball = line[0] != '\0' ? ball : -1;
+    if (line_ball != ball || line_species != species) {
+        (void)caption_lines(w, ball, line);
+        caption_fold(line);
+        line_ball = line[0][0] != '\0' ? ball : -1;
+        line_species = species;
         if (debug_on()) {
-            fprintf(stderr, "starter: caption ball %d table %p line '%s'\n", ball,
-                    &bw_dsref_ov223_d_021BC730 != NULL ? bw_dsref_ov223_d_021BC730 : NULL, line);
+            fprintf(stderr, "starter: caption ball %d table %p lines '%s' '%s'\n", ball,
+                    &bw_dsref_ov223_d_021BC730 != NULL ? bw_dsref_ov223_d_021BC730 : NULL, line[0], line[1]);
         }
     }
     name[0] = '\0';
     (void)ui_species_name(species, name, (int)sizeof name);
-    t->starter_caption(c, line, name);
+    t->starter_caption(c, line[0], line[1], name);
     return 1;
 }
 

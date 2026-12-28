@@ -688,6 +688,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_hof.c        # the one-screen Hall of Fame's flag, camera and stage (stubs/ov/patch_ov180_hall_of_fame_scene.c, _sprites.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_fixed.c  # the place's move for an effect script's fixed points
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c  # the battle's yes / no answers kept for the one-screen interface
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/starter_caption.c  # the starter screen's caption with the right type (stubs/ov/patch_ov223_psel.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_fade.c  # the door fade-in's step (stubs/ov/patch_ov021_event_fieldmap_control.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/scene_walks.c  # the scenes changed for wide screens (docs/scene-walks.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_sun.c  # the sun and the moon over the field, for the shadows they cast
@@ -3733,6 +3734,13 @@ if(BW_HAVE_LIBM)
     target_link_libraries(test_bmap_spots PRIVATE m)
 endif()
 add_test(NAME test_bmap_spots COMMAND test_bmap_spots)
+
+# The starter screen's caption with another type (sdk/starter_caption.c), in
+# the cartridge's seven languages.  No game data.
+add_executable(test_starter_caption ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_starter_caption.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/starter_caption.c)
+target_include_directories(test_starter_caption PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
+add_test(NAME test_starter_caption COMMAND test_starter_caption)
 
 # The map's pattern animations read from damaged files
 # (engine/world/map/pattern.c).  No game data.

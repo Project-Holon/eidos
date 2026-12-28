@@ -653,6 +653,7 @@ src/game/ov212/zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_FinalTest	2449607c9645
 src/game/ov212/zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_LoadFormIds	17955cfae5a8
 src/game/ov212/zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_LoadSpeciesIds	f78cb9d29540
 src/game/ov212/zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_LoadTables	4d7eb00640ab
+src/game/ov223/psel.c	PSEL_PrintSubWindow	f323e2c2275c
 src/game/twl/external_ex.c	RTCEXi_CommonCallback	0c10b9e539e8
 src/game/twl/mi_ndma_gxcommand.c	MI_SendNDmaGXCommandAsync	2b92346ef5ae
 src/game/twl/mi_ndma_gxcommand.c	MI_SendNDmaGXCommandAsyncFast	129cf764b871
