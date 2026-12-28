@@ -12,6 +12,7 @@
 #   EIDOS_BLACK_ROOT    Black's tree, whose names tools/portcopy.py reads to
 #                       carry the port's sources over
 #   EIDOS_OVERLAYS      the overlays to compile (ids, or ALL)
+#   EIDOS_BW2_VERSION   black2 or white2: the cartridge both folders above are of
 #
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
@@ -29,6 +30,16 @@ set(BW_DATA_ROOT "" CACHE STRING "The player's extracted NitroFS tree")
 # (the title alone needs 11;12;27;29;32;162;264;331)
 set(EIDOS_OVERLAYS ALL CACHE STRING
     "Overlays compiled into the program: ids separated by ';', or ALL")
+set(EIDOS_BW2_VERSION black2 CACHE STRING "The cartridge: black2 or white2")
+set(_bw2_addrs ${_bw2}/port_addrs.txt)
+set(_bw2_ov ${_bw2}/ov)
+if(EIDOS_BW2_VERSION STREQUAL "white2")
+    set(_bw2_addrs ${_bw2}/port_addrs_white2.txt)
+    set(_bw2_ov ${_bw2}/ov_white2)
+    add_compile_definitions(EIDOS_BW2_WHITE2=1)
+elseif(NOT EIDOS_BW2_VERSION STREQUAL "black2")
+    message(FATAL_ERROR "EIDOS_BW2_VERSION is black2 or white2, not ${EIDOS_BW2_VERSION}")
+endif()
 get_filename_component(ALETHEIA_ROOT "${ALETHEIA_ROOT}" ABSOLUTE)
 foreach(_d ${ALETHEIA_ROOT}/src/game ${ALETHEIA_ROOT}/layout ${EIDOS_BLACK_ROOT}/src/game ${BW_DATA_ROOT}/a)
     if(NOT IS_DIRECTORY "${_d}")
@@ -42,8 +53,10 @@ get_filename_component(_bw2_extract "${BW_DATA_ROOT_ABS}" DIRECTORY)
 # (tools/games.py).
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(Python3_EXECUTABLE ${CMAKE_COMMAND} -E env EIDOS_GAME=bw2 EIDOS_SOURCE_TREE=game
+    EIDOS_BW2_VERSION=${EIDOS_BW2_VERSION}
     PYTHONDONTWRITEBYTECODE=1 ${Python3_EXECUTABLE})
 set(ENV{EIDOS_GAME} bw2)
+set(ENV{EIDOS_BW2_VERSION} ${EIDOS_BW2_VERSION})
 set(ENV{EIDOS_SOURCE_TREE} game)
 
 # --- compiler settings: CMakeLists.txt's for the 32-bit Windows build --------
@@ -61,7 +74,7 @@ message(STATUS "EIDOS_GAME=bw2: the port's sources (tools/portcopy.py)")
 execute_process(
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/portcopy.py
             --black-root ${EIDOS_BLACK_ROOT} --root ${ALETHEIA_ROOT}
-            --files ${_bw2}/port_sources.txt --table ${_bw2}/port_addrs.txt
+            --files ${_bw2}/port_sources.txt --table ${_bw2_addrs}
             --exclusions ${CMAKE_CURRENT_SOURCE_DIR}/tools/armdata_exclusions.txt
                          ${CMAKE_BINARY_DIR}/armdata_exclusions.txt
             --out-dir ${_bw2_port}
@@ -80,7 +93,7 @@ endforeach()
 list(APPEND BW_SDK_SOURCES ${_bw2}/port.c)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/tools/portcopy.py ${_bw2}/port_sources.txt
-    ${_bw2}/port_addrs.txt ${_bw2}/tables.py)
+    ${_bw2_addrs} ${_bw2}/tables.py)
 # (tables.py changed: the configure writes armdata_exclusions.txt again, which
 # is what tools/armdata.py's rule waits for)
 

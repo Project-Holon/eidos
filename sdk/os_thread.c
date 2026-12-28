@@ -536,6 +536,29 @@ int bw_os_frame_delegate(BwOsHaltHook hook, void *user)
     return 1;
 }
 
+/*
+ * sdk/os.h.  A frame can reset the game (bw_os_thread_reset): then nobody holds the token until the new game's
+ * OS_InitThread takes it, and this thread is the new run's idle thread.  It must not go on before the scheduler
+ * selects it: in its old loop it would run the other processor's step next to the starting game.
+ */
+void bw_os_frame_done(void)
+{
+    HostRec *fr;
+
+    if (g_mx == NULL) {
+        return;
+    }
+    bw_mutex_lock(g_mx);
+    fr = g_frame_rec;
+    if (fr == NULL || g_token == fr->thread || bw_thread_self_id() != g_frame_host) {
+        bw_mutex_unlock(g_mx);
+        return;
+    }
+    wait_token(fr);
+    bw_mutex_unlock(g_mx);
+    resume(fr);
+}
+
 int bw_os_host_threads(void)
 {
     int i, n = 0;
@@ -1352,6 +1375,9 @@ static HostRec *rec_caller(void)
         r = g_frame_rec;
     } else if (g_token != NULL) {
         r = rec_find(g_token);
+    } else if (g_frame_rec != NULL && bw_thread_self_id() == g_frame_host) {
+        /* A second reset before the first one's game took the token. */
+        r = g_frame_rec;
     }
     bw_mutex_unlock(g_mx);
     return r;
@@ -1472,6 +1498,7 @@ void bw_os_thread_reset(void)
         me->finished = 0;
         me->redirect = 0;
         me->redirect_arg = NULL;
+        me->cpsr = 0;
     }
 
     memset(&OSi_ThreadInfo, 0, sizeof(OSi_ThreadInfo));
@@ -1485,10 +1512,15 @@ void bw_os_thread_reset(void)
     g_cur = me;               /* the caller is the thread that runs code */
 
     bw_mutex_lock(g_mx);
-    /* The token: the caller holds it and keeps it.  The caller runs the
-     * port's own code, and the game cannot run until the caller hands the
-     * token over at the next switch. */
-    g_token = (me != NULL) ? me->thread : NULL;
+    /* The token: the frame thread gives it up.  The game that starts next
+     * takes it in OS_InitThread, on a host thread of its own, and the frame
+     * thread waits until the new scheduler selects it as the idle thread
+     * (wait_token, bw_os_frame_done), serving the frames meanwhile.  With
+     * the token left to it, it went on in its old idle loop while the new
+     * game started: two threads ran the game's code and the ARM7's step at
+     * once, and now and then a reply was lost and the save was never read.
+     * Any other caller keeps the token. */
+    g_token = (me != NULL && me != g_frame_rec) ? me->thread : NULL;
     bw_os_wake_all();
     bw_mutex_unlock(g_mx);
 

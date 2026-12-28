@@ -48,6 +48,7 @@
 #include "port.h"
 #include "save.h"
 
+#include "addrs.h"
 #include "debug.h"
 #include "live.h"
 #include "readlog.h"
@@ -75,11 +76,10 @@ void bw_mod_restart_set_handler(void (*fn)(u32 flags));     /* sdk/mod_restart.c
 #define SCREEN_BYTES (256u * 192u * 4u)
 #define SHOTS_MAX    1024
 
-/* The sine table (0x020946BC, 4096 pairs of sine and cosine).  The overlays
+/* The sine table (DS_SIN_COS, 4096 pairs of sine and cosine).  The overlays
  * read it through a header's inline function, where the name is not bound to
  * its DS address, so the program has it under its own name too: a copy of
  * the player's, taken before the game starts. */
-#define DS_SIN_COS 0x020946BCu
 extern s16 FX_SinCosTable_[4096 * 2];
 s16 FX_SinCosTable_[4096 * 2];
 
@@ -118,9 +118,36 @@ static void reg_write(u32 addr, u32 width, u32 v)
     memcpy((void *)bw_io(addr), &v, width);
 }
 
+/*
+ * Asked once a second by the watchdog's thread.  The game reads its save in some thousand requests of 256 bytes, and
+ * no frame passes until it has all of them: on a PC that is busy with other work this took longer than the watchdog
+ * waits.  So a request the card has answered counts as progress, as a frame does.
+ * EIDOS_BW2_STALL=N: when no frame passed for N seconds, one line a second says how many requests were answered.
+ */
 static unsigned long long progress(void)
 {
-    return g_run.seen;
+    static unsigned last, still, from;
+    static int after = -1;
+    unsigned seen = g_run.seen, req = bw_arm7_fs_requests();
+
+    if (after < 0) {
+        const char *v = getenv("EIDOS_BW2_STALL");
+
+        after = v != NULL ? (int)strtol(v, NULL, 10) : 0;
+    }
+    if (after > 0) {
+        if (seen != last) {
+            if (still >= (unsigned)after) {
+                fprintf(stderr, "stall: frame %u passed after %u s, card requests %u\n", last, still, req - from);
+            }
+            last = seen;
+            still = 0;
+            from = req;
+        } else if (++still >= (unsigned)after) {
+            fprintf(stderr, "stall: frame %u, %u s, card requests %u\n", seen, still, req - from);
+        }
+    }
+    return (unsigned long long)seen + req;
 }
 
 static void print_resident(void)
