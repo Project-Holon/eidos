@@ -32,6 +32,7 @@ void he_field_menu(EidosUiCtx *c, UiFieldMenu *m);
 extern const PlTalkShape he_talk_shape;
 void he_field_talk(EidosUiCtx *c, UiFieldTalk *m);
 void he_field_list(EidosUiCtx *c, UiFieldList *m);
+void he_party(EidosUiCtx *c, UiPartyPage *m);
 void he_save(EidosUiCtx *c, UiSavePage *m);
 
 #endif

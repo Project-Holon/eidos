@@ -9,12 +9,13 @@
 
 #include "kit.h"
 #include "padglyph.h"
+#include "theme.h"
 #include "ui_page_samples.h"
 
 /* ---- what the game's data would tell ---- */
 
 static const struct { int species, type1, type2; } k_types[] = {
-    { 498, 9, 9 }, { 519, 0, 2 }, { 509, 16, 16 }, { 517, 13, 13 }, { 506, 0, 0 },
+    { 498, 9, 9 }, { 519, 0, 2 }, { 509, 16, 16 }, { 517, 13, 13 }, { 506, 0, 0 }, { 571, 16, 16 },
 };
 
 void ui_species_form_types(int species, int form, int *t1, int *t2)
@@ -417,6 +418,262 @@ static int draw_talk(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, i
     return hint_spots(s, n, &g_talk.hints);
 }
 
+/* ---- options.  own: 0 GAME, 1 EXTRAS, 2 the question, 3 nine rows, 4 French, 5 a long list of values ---- */
+
+static UiOptionsPage g_options;
+
+static void option_row(int i, const char *label, int cur, int n, const char *const *value)
+{
+    UiOptionRow *o = &g_options.row[i];
+    int j;
+
+    o->label = label;
+    o->n = n;
+    o->cur = cur;
+    o->hover = -1;
+    for (j = 0; j < n; j++) {
+        o->value[j] = value[j];
+    }
+}
+
+static int draw_options(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s)
+{
+    static const char *const tab[2][5] = { { "GAME", "DISPLAY", "CONTROLS", "SOUND", "EXTRAS" }, { "JEU", "AFFICHAGE", "CONTR\xC3\x94LES", "SON", "OPTIONS" } };
+    static const char *const speed[3] = { "SLOW", "MID", "FAST" }, *const on[2] = { "ON", "OFF" }, *const style[2] = { "SHIFT", "SET" };
+    static const char *const sound[2] = { "STEREO", "MONO" }, *const save[2] = { "SAVE", "NO SAVE" };
+    static const char *const maps[3] = { "ORIGINAL", "FAST", "SEAMLESS" }, *const drop[2] = { "REAL MAP", "ORIGINAL" }, *const one[1] = { "2X" };
+    static const char *const looks[6] = { "KOSMOS", "PLASMA", "HARMONIA", "ACHROMA", "HOROS", "HELIX" };
+    int i, n = 0;
+
+    if (t->options == NULL) {
+        return -1;
+    }
+    memset(&g_options, 0, sizeof g_options);
+    g_options.in = *in;
+    g_options.top.title = "OPTIONS";
+    g_options.n_tab = 5;
+    g_options.tab = own == 1 || own == 5 ? 4 : 0;
+    for (i = 0; i < 5; i++) {
+        g_options.tab_label[i] = tab[own == 4][i];
+    }
+    if (own == 1 || own == 5) {
+        g_options.n_row = 4;
+        option_row(0, "INSTANT TEXT", 1, 2, on);
+        option_row(1, "MAP TRANSITIONS", 0, 3, maps);
+        option_row(2, "INTERFACE STYLE", strcmp(ui_theme_active()->id, "helix") == 0 ? 5 : 4, 6, looks);
+        option_row(3, "BATTLE BACKDROP", 0, 2, drop);
+        g_options.help = "Applies to one-screen menus and battles.";
+    } else {
+        g_options.n_row = own == 3 ? 9 : 5;
+        option_row(0, own == 4 ? "VITESSE TEXTE" : "TEXT SPEED", 2, 3, speed);
+        option_row(1, "BATTLE SCENE", 0, 2, on);
+        option_row(2, own == 4 ? "STYLE DE COMBAT" : "BATTLE STYLE", 0, 2, style);
+        option_row(3, "SOUND", 0, 2, sound);
+        option_row(4, "SAVE BEFORE IR", 0, 2, save);
+        for (i = 5; i < 9; i++) {
+            option_row(i, "FAST-FORWARD SPEED", 0, 1, one);
+        }
+        g_options.help = "You can choose whether to switch when a foe faints.";
+    }
+    g_options.cur = cur < g_options.n_row + 2 ? cur : 0;
+    g_options.cur_age = 60;
+    g_options.help_title = g_options.cur < g_options.n_row ? g_options.row[g_options.cur].label : "";
+    if (g_options.cur >= g_options.n_row) {
+        g_options.help = "";
+    }
+    g_options.confirm = "CONFIRM";
+    g_options.quit = "QUIT";
+    if (own == 6) {                         /* the approved drawing's words */
+        static const char *const word[7] = { "Game", "Display", "Layout", "Controls", "Sound", "Extras", "Accessibility" };
+        static const char *const row[5] = { "Text Speed", "Battle Scene", "Battle Style", "Sound", "Save before IR" };
+        static const char *const value[5][3] = { { "Slow", "Mid", "Fast" }, { "On", "Off" }, { "Shift", "Set" }, { "Stereo", "Mono" }, { "Save", "No Save" } };
+
+        for (i = 0; i < 7 && i < UI_OPTION_TABS; i++) {
+            g_options.tab_label[i] = word[i];
+        }
+        g_options.n_tab = i;
+        for (i = 0; i < 5; i++) {
+            option_row(i, row[i], i == 0 ? 2 : 0, i == 0 ? 3 : 2, value[i]);
+        }
+        g_options.top.title = "SETTINGS";
+        g_options.confirm = "Restore defaults";
+        g_options.quit = "Quit";
+    }
+    g_options.question = own == 2 ? "Would you like to make these changes?" : "";
+    g_options.ask.n = own == 2 ? 2 : 0;
+    g_options.ask.label[0] = "YES";
+    g_options.ask.label[1] = "NO";
+    g_options.ask.longest = "YES";
+    g_options.ask.cur_age = 60;
+    g_options.ask.press_age = UI_NEVER;
+    g_options.hints.right = "3 of 6";
+    g_options.hints.n = 4;
+    for (i = 0; i < 4; i++) {
+        static const char *const key[4] = { "A", "B", "L R", "Arrows" }, *const what[4] = { "Choose", "Back", "Page", "Change" };
+
+        g_options.hints.hint[i].key = key[i];
+        g_options.hints.hint[i].what = what[i];
+    }
+    t->options(c, &g_options);
+    for (i = 0; i < g_options.n_tab; i++) {
+        n = add_spot(s, n, "tab", i, &g_options.tab_spot[i]);
+    }
+    for (i = 0; i < g_options.n_row && own != 2; i++) {
+        n = add_spot(s, n, "row", i, &g_options.row[i].spot);
+    }
+    for (i = 0; i < g_options.ask.n; i++) {
+        n = add_spot(s, n, "answer", i, &g_options.ask.spot[i]);
+    }
+    n = add_spot(s, n, "confirm", -1, &g_options.confirm_spot);
+    n = add_spot(s, n, "quit", -1, &g_options.quit_spot);
+    return hint_spots(s, n, &g_options.hints);
+}
+
+/* ---- the party.  own: 0 look, 1 its menu, 2 move, 4 use, 6 teach, 7 it was used, 8 who enters, 9 the longest names and six,
+ * 10 a long menu, 11 an Egg ---- */
+
+static UiPartyPage g_party;
+
+static void party_notes(int own)
+{
+    static const struct { const char *text; int note; } teach[3] = { { "UNABLE!", UI_NOTE_UNABLE }, { "ABLE!", UI_NOTE_ABLE }, { "LEARNED", UI_NOTE_LEARNED } };
+    static const struct { const char *text; int note; } enter[6] = {
+        { "SECOND", UI_NOTE_ORDER }, { "NOT ENTERED", UI_NOTE_OUT }, { "FIRST", UI_NOTE_ORDER }, { "THIRD", UI_NOTE_ORDER }, { "NOT ENTERED", UI_NOTE_OUT },
+        { "BANNED", UI_NOTE_BANNED },
+    };
+    static const int able[6] = { 0, 0, 1, 1, 1, 2 };
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        if (g_party.place[i].there && own == 6) {
+            g_party.place[i].note = teach[able[i]].note;
+            g_party.place[i].note_text = teach[able[i]].text;
+        } else if (g_party.place[i].there && own == 8) {
+            g_party.place[i].note = enter[i].note;
+            g_party.place[i].note_text = enter[i].text;
+        }
+    }
+}
+
+static void party_menu(int own, int cur)
+{
+    static const char *const words[8] = { "SUMMARY", "CUT", "FLY", "SURF", "STRENGTH", "SWITCH", "ITEM", "QUIT" };
+    static const int few[4] = { 0, 5, 6, 7 };
+    int i;
+
+    g_party.act.n = own == 10 ? 8 : 4;
+    g_party.act.cur = cur;
+    g_party.act.cur_age = 60;
+    g_party.act.press_age = UI_NEVER;
+    for (i = 0; i < g_party.act.n; i++) {
+        g_party.act.label[i] = words[own == 10 ? i : few[i]];
+    }
+}
+
+static int draw_party(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s)
+{
+    static char ask[60];
+    static const char *const prompt[12] = {
+        "Choose a Pok\xC3\xA9mon.", ask, "Move to where?", "", "Use on which Pok\xC3\xA9mon?", "", "Teach which Pok\xC3\xA9mon?", "", "Choose a Pok\xC3\xA9mon.",
+        "Choose a Pok\xC3\xA9mon.", ask, "Choose a Pok\xC3\xA9mon.",
+    };
+    static const char *const said[1] = { "Tepig\xE2\x80\x99s HP was restored by 20 point(s)." };
+    static const char *const next[6] = { "423", "59", "310", "150", "120", "0" };
+    static const int left[6] = { 0, 83, 43, 60, 58, 0 };
+    UiPageMon mon[6];
+    const int six = own == 9 || own == 10, who = own == 1 ? 1 : own == 10 ? 5 : own == 2 ? 3 : cur > 5 ? 0 : cur;
+    int i, n = 0;
+
+    if (t->party == NULL) {
+        return -1;
+    }
+    memset(&g_party, 0, sizeof g_party);
+    memset(mon, 0, sizeof mon);
+    sample_party(mon);
+    if (six) {
+        mon[5] = (UiPageMon){ .name = "Zoroark", .species = 571, .gender = 1, .level = 100, .hp = 294, .maxhp = 294, .status = UI_NO_VALUE };
+    }
+    if (own == 11) {
+        mon[4] = (UiPageMon){ .name = "Egg", .egg = 1, .gender = 2, .status = UI_NO_VALUE };
+    }
+    g_party.in = *in;
+    g_party.top.title = "POK\xC3\x89MON";
+    for (i = 0; i < 6; i++) {
+        UiPageMon *const m = &mon[i];
+
+        if (own == 9) {
+            m->name = i % 2 == 1 ? "WINTERMOON" : "Whimsicott";
+            m->level = 100;
+            m->maxhp = 714;
+            m->hp = i == 3 ? 0 : 714 - i * 99;
+        }
+        if (own == 7 && i == 0) {
+            m->hp = 33;
+        }
+        if (m->icon == NULL && m->name != NULL) {
+            m->icon = ui_mon_icon((u16)(m->egg ? 650 : m->species), 0, m->gender, 0);
+            m->icon2 = ui_mon_icon((u16)(m->egg ? 650 : m->species), 0, m->gender, 1);
+        }
+        g_party.place[i].there = i < 5 || six;
+        g_party.place[i].mon = *m;
+        g_party.place[i].note_text = "";
+    }
+    party_notes(own);
+    g_party.from = own == 2 ? cur : -1;
+    g_party.cur = own != 1 && own != 10 && cur > 5 ? -1 : who;
+    g_party.detail = who;
+    g_party.type1 = g_party.type2 = UI_NO_VALUE;
+    if (!mon[who].egg) {
+        ui_species_form_types(mon[who].species, 0, &g_party.type1, &g_party.type2);
+        g_party.type2 = g_party.type2 == g_party.type1 ? UI_NO_VALUE : g_party.type2;
+    }
+    g_party.held = mon[who].held != 0 ? "Oran Berry" : "None";
+    g_party.held_icon = mon[who].held != 0 ? ui_item_icon(155) : NULL;
+    g_party.next_label = "Next Lv.";
+    g_party.next = mon[who].egg ? "" : own == 9 || own == 10 ? "0" : next[who];
+    g_party.exp_now = left[who];
+    g_party.exp_all = own == 9 || own == 10 ? 0 : 100;
+    snprintf(ask, sizeof ask, "Do what with %s?", mon[who].name);
+    g_party.prompt = own == 8 && cur > 5 ? "Three Pok\xC3\xA9mon are needed." : prompt[own < 12 ? own : 0];
+    if (own == 1 || own == 10) {
+        party_menu(own, cur);
+    }
+    if (own == 4 || own == 6 || own == 7) {
+        g_party.item.id = own == 6 ? 357 : 26;
+        g_party.item.name = own == 6 ? "TM30  Shadow Ball" : "Super Potion";
+        g_party.item.icon = ui_item_icon((u16)g_party.item.id);
+    }
+    if (own == 7) {
+        g_party.said.lines = 1;
+        g_party.said.text = said;
+    }
+    if (own == 8) {
+        g_party.confirm = (UiPageButton){ .label = "CONFIRM", .shown = 1, .lit = cur == 6 };
+        g_party.cancel = (UiPageButton){ .label = "CANCEL", .shown = 1, .lit = cur == 7 };
+    }
+    g_party.hints.right = "";
+    g_party.hints.n = own == 7 ? 1 : 3;
+    g_party.hints.hint[0].key = "A";
+    g_party.hints.hint[0].what = own == 7 ? "Next" : own == 2 ? "Switch" : "Choose";
+    g_party.hints.hint[1].key = "B";
+    g_party.hints.hint[1].what = own == 8 ? "Cancel" : "Back";
+    g_party.hints.hint[2].key = "Arrows";
+    g_party.hints.hint[2].what = "Move";
+    g_party.leave.shown = own == 11;
+    g_party.leave.label = "EXIT";
+    t->party(c, &g_party);
+    for (i = 0; i < 6 && g_party.act.n == 0; i++) {
+        n = add_spot(s, n, "place", i, &g_party.place[i].mon.spot);
+    }
+    for (i = 0; i < g_party.act.n; i++) {
+        n = add_spot(s, n, "act", i, &g_party.act.spot[i]);
+    }
+    n = add_spot(s, n, "confirm", -1, &g_party.confirm.spot);
+    n = add_spot(s, n, "cancel", -1, &g_party.cancel.spot);
+    n = add_spot(s, n, "leave", -1, &g_party.leave.spot);
+    return hint_spots(s, n, &g_party.hints);
+}
+
 /* ---- the table ---- */
 
 static const struct {
@@ -427,6 +684,8 @@ static const struct {
     { "menu", draw_menu },
     { "save", draw_save },
     { "talk", draw_talk },
+    { "options", draw_options },
+    { "party", draw_party },
 };
 
 #define PAGES ((int)(sizeof k_page / sizeof *k_page))

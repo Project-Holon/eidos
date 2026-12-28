@@ -243,6 +243,17 @@ void pl_text_lined(EidosUiCtx *c, float x, float y, const char *s, u32 rgb, int 
     (void)fx_text(c, x, y, s, rgb, -1, UI_FONT_LARGE, thirds);
 }
 
+void pl_text_deep(EidosUiCtx *c, float x, float y, const char *s, u32 rgb, int thirds)
+{
+    static const float dx[8] = { 1, 0, 1, 2, 2, 0, 2, 1 }, dy[8] = { 0, 1, 1, 1, 0, 2, 2, 2 };
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        (void)fx_text(c, x + dx[i] * 0.75f, y + dy[i] * 0.75f, s, PL_SHADOW, -1, UI_FONT_LARGE, thirds);
+    }
+    (void)fx_text(c, x, y, s, rgb, -1, UI_FONT_LARGE, thirds);
+}
+
 int pl_text_fit(EidosUiCtx *c, const char *s, float w, int from)
 {
     while (from > 3 && fx_text_w(c, s, UI_FONT_LARGE, from) > w) {
@@ -322,6 +333,11 @@ int pl_has_state(const UiPageMon *m)
 
 void pl_state(EidosUiCtx *c, float x, float y, const UiPageMon *m, int lined)
 {
+    pl_state_sized(c, x, y, m, lined, 3);
+}
+
+void pl_state_sized(EidosUiCtx *c, float x, float y, const UiPageMon *m, int lined, int thirds)
+{
     const int cell = state_cell(m);
     char name[16];
 
@@ -330,12 +346,12 @@ void pl_state(EidosUiCtx *c, float x, float y, const UiPageMon *m, int lined)
     }
     if (lined) {
         const float sub = (float)fx_sub(c);
-        const float l = floorf(x * sub + 0.5f) / sub, t = floorf(y * sub + 0.5f) / sub;
+        const float l = floorf(x * sub + 0.5f) / sub, t = floorf(y * sub + 0.5f) / sub, dot = fx_dot(c, thirds);
 
-        pl_box(c, l, t - 1.0f, l + 21.0f, t + 7.0f, 0x6C2840u, 255);
+        pl_box(c, l, t - dot, l + 21.0f * dot, t + 7.0f * dot, 0x6C2840u, 255);
     }
     snprintf(name, sizeof name, "status-%d", cell);
-    pl_picture(c, name, x, y);
+    fx_image(c, x, y, bw2_picture(name), thirds, 255, 0, 0);
 }
 
 #define SOLID(im, x, y) ((im)->rgba[((y) * (im)->w + (x)) * 4 + 3] != 0)
