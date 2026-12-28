@@ -921,6 +921,7 @@ static const struct {
     { "habitat", sample_habitat },
     { "dex", sample_dex },
     { "name", sample_name },
+    { "map", sample_map },
     { "note", sample_note },
     { "begin", sample_begin },
     { "first", sample_first },

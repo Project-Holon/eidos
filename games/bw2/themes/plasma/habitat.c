@@ -22,21 +22,6 @@ static const UiSpot k_nowhere;
 
 /* ---- marks ---- */
 
-static void ring(EidosUiCtx *c, float x, float y, float r, float w, u32 rgb)
-{
-    int i;
-
-    for (i = 0; i < 32; i++) {
-        const float a = (float)i * 0.19635f, b = (float)(i + 1) * 0.19635f + 0.004f;
-        const FxPoint p[4] = { { x + cosf(a) * r, y + sinf(a) * r },
-                               { x + cosf(b) * r, y + sinf(b) * r },
-                               { x + cosf(b) * (r - w), y + sinf(b) * (r - w) },
-                               { x + cosf(a) * (r - w), y + sinf(a) * (r - w) } };
-
-        pl_fill(c, p, 4, rgb, 255);
-    }
-}
-
 void hb_ball(EidosUiCtx *c, float x, float y)
 {
     pl_ball(c, x, y, 3);
@@ -111,9 +96,9 @@ void hb_map(const HbPage *p, float x, float y0, float y1, float at)
         if (m->on_map) {
             const float rx = ox + ((float)m->map_x + 0.5f) * k, ry = oy + ((float)m->map_y + 0.5f) * k;
 
-            ring(p->c, rx, ry, 15.6f, 5.7f, PL_INK);
-            ring(p->c, rx, ry, 14.25f, 3.0f, p->s->accent);
-            ring(p->c, rx, ry, 14.1f, 1.05f, PL_PAPER);
+            pl_ring(p->c, rx, ry, 15.6f, 5.7f, PL_INK);
+            pl_ring(p->c, rx, ry, 14.25f, 3.0f, p->s->accent);
+            pl_ring(p->c, rx, ry, 14.1f, 1.05f, PL_PAPER);
         }
     }
     fx_part_end(p->c, &part);

@@ -41,6 +41,7 @@ int sample_card(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
 int sample_habitat(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
 int sample_dex(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
 int sample_name(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
+int sample_map(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
 int sample_spot(SampleSpot *s, int n, const char *name, int i, const UiSpot *spot);
 int sample_hints(SampleSpot *s, int n, const UiPageHints *h);
 
