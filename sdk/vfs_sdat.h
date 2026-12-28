@@ -15,7 +15,8 @@
  *   *.sseq *.sbnk *.swar   the files the declaration names
  *
  * Declaration grammar, one entry per line, `#` at a line start or after
- * white space begins a comment (so `bank=#12` is a reference, not a comment):
+ * white space begins a comment (so `bank=#12` is a reference, not a comment,
+ * and so is `#12` as the <original> of a replace line):
  *
  *   wavarc <name> = <file>
  *   bank   <name> = <file> wavarc=<ref>[,<ref>...]            1 to 4 refs

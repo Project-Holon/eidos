@@ -22,7 +22,7 @@ catalogue's own revision is the same.
   matched sources name no wonder-trade function, and the game predates the
   feature. The nearest flow is the GTS, which aletheia calls the World Trade.
   The catalogue already carries `gts.trade`, the GTS negotiation display, and
-  this document adds the GTS entry, negotiation, deposit and receive bindings
+  this document adds the GTS entry, deposit and receive bindings
   beside it. A Wonderlocke run on Black is a GTS deposit-and-return flow.
 - **The battle facility.** Black has one battle facility, the Battle Subway.
   The Battle Institute, the Pokemon World Tournament and the Black Tower or
@@ -62,11 +62,16 @@ deposited. The flow is named end to end in aletheia:
 | Binding | Address | Function | Region | Kind | Evidence |
 |---|---|---|---|---|---|
 | `gts.entry` | 0x021542C0 | `EVENT_WORLDTRADE_Entry` | ov004 | event | the GTS overlay event; `layout/matched/ov004/pkt_ov004_021542C0.json`; it gathers the save handles (`src/game/ov004/event_worldtrade.c:73-80`) and calls `GAMESYSTEM_CallProc` with ov135's id 0x87 (`:53`) |
-| `gts.negotiate` | 0x0215C7E0 | `SCRCMD_PROC_CallMailBox` | ov010 | event | the script command that launches the negotiation; `layout/matched/ov010/pkt_ov010_0215C7E0.json`; it loads overlay 0x88 and parks the result (`src/matched/ov/ov010_func_0215C7E0.c:53-72`) |
-| `gts.negotiate.done` | 0x0215C7C4 | `SCRCMD_PROC_OnMailBoxDone` | ov010 | event | the negotiation callback; `layout/matched/ov010/pkt_ov010_0215C7C4.json`; named by `ov010_func_0215C7E0.c:28` |
 | `gts.deposit` | 0x0200AD6C | `WORLDTRADE_GetFromSave` | arm9 | state | reads the GTS deposit record, save block 0x2E, 0xF8 bytes; `layout/matched/arm9/pkt_0200AD6C.json`; `src/game/arm9/worldtrade.c:23-31,41` |
 | `gts.deposited` | 0x0200AD8C | `WORLDTRADE_GetIsDeposited` | arm9 | state | reads the deposit flag; `layout/matched/arm9/pkt_0200AD8C.json`; set by `WORLDTRADE_SetIsDeposited` 0x0200AD94 (`src/matched/arm9/func_0200AD94.c`) |
 | `gts.receive` | 0x0200AD9C | `WORLDTRADE_CopyPokemon` | arm9 | event | the received mon is copied out of the deposit record; `layout/matched/arm9/pkt_0200AD9C.json`; `src/matched/arm9/WORLDTRADE_CopyPokemon.c:21-24` |
+
+The mail box is no part of the GTS, but its two functions belong here too:
+
+| Binding | Address | Function | Region | Kind | Evidence |
+|---|---|---|---|---|---|
+| `mailbox.open` | 0x0215C7E0 | `SCRCMD_PROC_CallMailBox` | ov010 | event | the script command that opens the mail box; `layout/matched/ov010/pkt_ov010_0215C7E0.json`; it starts `gMbSeqProcData` of overlay 0x88 (`src/game/ov136/mb_seq.c`) and parks the result (`src/matched/ov/ov010_func_0215C7E0.c:53-72`) |
+| `mailbox.done` | 0x0215C7C4 | `SCRCMD_PROC_OnMailBoxDone` | ov010 | event | the mail box closed: it sets the script's variable to 1 or 0; `layout/matched/ov010/pkt_ov010_0215C7C4.json`; named by `ov010_func_0215C7E0.c:28` |
 
 The negotiation display the catalogue already carries is `gts.trade`
 (`GTSNEGO_DISP_StartTrade`, 0x021D42D8, ov120), the GTS UI is ov135
@@ -203,8 +208,8 @@ Subway is the only postgame battle facility this image builds.
 
 Every binding above is one of the four kinds `docs/mod-events.md` fixes:
 
-- **Event, a mod observes or blocks.** `gts.entry`, `gts.negotiate`,
-  `gts.negotiate.done`, `gts.receive`; `facility.subway.run.start`,
+- **Event, a mod observes or blocks.** `gts.entry`, `gts.receive`;
+  `mailbox.open`, `mailbox.done`; `facility.subway.run.start`,
   `facility.subway.run.cmd`, `facility.subway.streak.inc`,
   `facility.subway.streak.clear`, `facility.subway.streak.round`,
   `facility.subway.streak.max`, `facility.subway.trainers`,
@@ -280,13 +285,13 @@ port-owned struct with the common `BwEvent` header first, filled from the
 call's arguments and the state the port can read there. The outlines below name
 the struct and its members; the merge folds them into `docs/mod-payloads.md`.
 
-### 5.1 The GTS
+### 5.1 The GTS and the mail box
 
 | Event | Struct | Members |
 |---|---|---|
 | `gts.entry` | `BwEventGtsEntry` | `h`; `save` (the save control the event gathers, `event_worldtrade.c:73-80`); `mode` (the entry argument) |
-| `gts.negotiate` | `BwEventGtsNegotiate` | `h`; `vm` (the script VM, the call's `c`); `work` (the script work, `ov010_func_0215C7E0.c:62`); `slot` (the script result slot, `:70`) |
-| `gts.negotiate.done` | `BwEventGtsNegotiateDone` | `h`; `result` (the negotiation result the callback receives) |
+| `mailbox.open` | `BwEventMailboxOpen` | `h`; `vm` (the script VM, the call's `c`); `work` (the script work, `ov010_func_0215C7E0.c:62`); `slot` (the script result slot, `:70`) |
+| `mailbox.done` | `BwEventMailboxDone` | `h`; `result` (the mail box's result, 1 or 0, which the callback stores) |
 | `gts.receive` | `BwEventGtsReceive` | `h`; `mon` (a `BwPokeRef` over the copied record, `WORLDTRADE_CopyPokemon.c:21-24`); `box` (the destination box, `WORLDTRADE_GetReturnBox`) |
 | `gts.deposit` (state) | no struct | reads the 0xF8-byte save block 0x2E: `pokemon` 0xDC bytes, `depositInfo` 0x10 bytes, `isDeposited`, `returnBox`, `lastTradeId`, `lastSearchId` (`src/game/arm9/worldtrade.c:24-31`) |
 
