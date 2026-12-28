@@ -193,7 +193,7 @@ void bw_number(char *t, size_t n, int v)
 void bw_price(const UiShopPage *m, char *t, size_t n, int v)
 {
     if (m->pay == UI_PAY_MONEY) {
-        snprintf(t, n, "\xEF\xBF\xA5%d", v);
+        snprintf(t, n, "$%d", v);          /* (the money sign of the game's font) */
     } else if (m->pay == UI_PAY_POINTS) {
         snprintf(t, n, ui_trf("%u BP"), (unsigned)v);
     } else {

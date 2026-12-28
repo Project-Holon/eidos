@@ -461,7 +461,7 @@ void card_time(const CardInfo *ci, char *t, int n)
 
 void card_money(const CardInfo *ci, char *t, int n)
 {
-    snprintf(t, (size_t)n, "\xEF\xBF\xA5%u", rd32(ci->prof, 0x20));
+    snprintf(t, (size_t)n, "$%u", rd32(ci->prof, 0x20));
 }
 
 int card_rows_later(const CardInfo *ci, BackRow *rows, int n)
