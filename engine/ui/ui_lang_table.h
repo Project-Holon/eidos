@@ -760,6 +760,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0x73E0CC5Cu, "F9: game speed, multiplayer and mod status. F10: a mod's Tracker.", { "F9: vitesse du jeu, multijoueur et \303\251tat des mods. F10: le Tracker d'un mod.", "F9: Spieltempo, Mehrspieler und Mod-Status. F10: der Tracker einer Mod.", "F9: velocit\303\240 di gioco, multigiocatore e stato delle mod. F10: il Tracker di una mod.", "F9: velocidad del juego, multijugador y estado de los mods. F10: el Tracker de un mod." }, 1 },
     { 0x73E4B8B6u, "Shown", { "Affich\303\251", "Sichtbar", "Visibile", "Visible" }, 1 },
     { 0x7400CACBu, "Type on the keyboard, or choose keys with the arrows. Enter: OK. Backspace: delete", { "Tapez au clavier, ou choisissez les touches avec les fl\303\250ches. Entr\303\251e: OK. Retour arri\303\250re: effacer", "Tippe auf der Tastatur oder w\303\244hle Tasten mit den Pfeilen. Eingabe: OK. R\303\274cktaste: l\303\266schen", "Scrivi con la tastiera o scegli i tasti con le frecce. Invio: OK. Backspace: cancella", "Escribe con el teclado o elige teclas con las flechas. Intro: OK. Retroceso: borrar" }, 1 },
+    { 0x740211BCu, "ACC.", { "PR\303\211C.", "GEN.", "PREC.", "PREC." } },
     { 0x742F6E04u, "New in the Pok\303\251dex: %s", { "Nouveau dans le Pok\303\251dex: %s", "Neu im Pok\303\251dex: %s", "Nuovo nel Pok\303\251dex: %s", "Nuevo en la Pok\303\251dex: %s" }, 1 },
     { 0x7477A3D5u, "Soft", { "Douces", "Weich", "Morbide", "Suaves" } },
     { 0x74A141D4u, "Mods folder", { "Dossier des mods", "Mod-Ordner", "Cartella mod", "Carpeta de mods" } },

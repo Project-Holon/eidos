@@ -89,12 +89,18 @@ void relearn_page(EidosUiCtx *c, const EidosUiFrame *in, u8 *w, const u16 *moves
 
     /* what it costs, as the player has it */
     price[0] = '\0';
+    memset(&m->price, 0, sizeof m->price);
+    m->price.name = m->price.text = "";
+    m->price.count = UI_NO_VALUE;
     if (GAMESYSTEM_GetGameData != NULL && GAME_DATA_GetMyItem != NULL && MYITEM_SAVEDATA_GetItemQuantity != NULL) {
-        char item[64];
+        static char item[64];
         void *bag = GAME_DATA_GetMyItem(GAMESYSTEM_GetGameData(rdp(arg, 0x0C)));
 
-        snprintf(price, sizeof price, "%s x%u", ui_item_full_name(PRICE_ITEM, item, (int)sizeof item),
-                 (unsigned)MYITEM_SAVEDATA_GetItemQuantity(bag, PRICE_ITEM, WORK_HEAP));
+        m->price.id = PRICE_ITEM;
+        m->price.name = ui_item_full_name(PRICE_ITEM, item, (int)sizeof item);
+        m->price.icon = ui_item_icon(PRICE_ITEM);
+        m->price.count = (int)MYITEM_SAVEDATA_GetItemQuantity(bag, PRICE_ITEM, WORK_HEAP);
+        snprintf(price, sizeof price, "%s x%d", m->price.name, m->price.count);
     }
     ui_page_top(&m->top, ui_tr("MOVE REMINDER"), price, clock, (int)sizeof clock);
 

@@ -506,6 +506,9 @@ typedef struct UiShopPage {
     int room_end;               /* out, for a page without a `panel`: where its own things begin at the right.  The
                                    world moves aside so that the room, which may end there, reaches it.  0: not moved */
     int room_ends;              /* the room itself ends there, black beside it: a Pokémon Center's */
+    int room_foot;              /* out: the row where the page's words begin, over the whole width.  The world moves down so
+                                   that a room that ends (room_ends) reaches it, never further than the top bar covers.
+                                   0: not moved */
 } UiShopPage;
 
 /* ---- the battle ---- */
@@ -529,6 +532,8 @@ typedef struct UiShopPage {
 #include "pages/medals.h"
 #include "pages/note.h"
 #include "pages/opening.h"
+#include "pages/cgear2.h"
+#include "pages/help.h"
 
 /* ---- the table ---- */
 
@@ -575,6 +580,8 @@ struct UiThemePages {
     void (*field_note)(EidosUiCtx *c, UiFieldNote *m);  /* what the player just got, over the field */
     void (*begin)(EidosUiCtx *c, UiBeginPage *m);       /* a new game's first questions */
     void (*first)(EidosUiCtx *c, UiFirstPage *m);       /* the first Pokemon */
+    void (*dress)(EidosUiCtx *c, UiGear2Page *m);       /* the second games' C-Gear being changed */
+    void (*help)(EidosUiCtx *c, UiHelpPage *m);
 };
 typedef struct UiThemePages UiThemePages;
 

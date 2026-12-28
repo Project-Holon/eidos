@@ -728,7 +728,8 @@ static int world_box(const EidosPlatform *p, SDL_Rect *box)
 
     out_size(p, &ow, &oh);
     if (p->layout != EIDOS_LAYOUT_ONE || v->box_w <= 0 || v->box_h <= 0 || v->box_x < 0 || v->box_y < 0
-        || v->box_x >= ow || v->box_y + v->box_h > oh) {     /* (it may go on past the right side: EidosUiView.side) */
+        || v->box_x >= ow || v->box_y >= oh
+        || (v->down == 0 && v->box_y + v->box_h > oh)) {     /* (it may go on past the right side and the bottom: EidosUiView.side, down) */
         return 0;
     }
     box->x = v->box_x;

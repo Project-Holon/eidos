@@ -404,25 +404,31 @@ static void set_safe(const EidosUiFrame *in)
     g_ui_ctx.bar_top = -1;
 }
 
-/* EidosUiView.side: the world's picture goes to the side, a quarter of the
- * way a frame, by a box as wide again on that side. */
+/* One step of the way there, a quarter of it. */
+static float world_step(float at, float to)
+{
+    at += (to - at) * 0.25f;
+    return at - to < 0.5f && to - at < 0.5f ? to : at;
+}
+
+/* EidosUiView.side and down: the world's picture goes to the side by a box
+ * as wide again on that side, and down by one that begins lower. */
 static void world_side(EidosUiView *view, const EidosUiFrame *in)
 {
-    static float at;
-    const float to = view->mode == EIDOS_VIEW_WORLD ? (float)view->side : 0.f;
-    int px;
+    static float at, low;
+    int px, py;
 
     if (view->mode != EIDOS_VIEW_WORLD || view->box_w > 0 || view->hold_world || view->blur) {
-        at = 0.f;
+        at = low = 0.f;
         return;
     }
-    at += (to - at) * 0.25f;
-    if (at - to < 0.5f && to - at < 0.5f) {
-        at = to;
-    }
+    at = world_step(at, (float)view->side);
+    low = world_step(low, (float)view->down);
     px = (int)(at * (float)g_ui_k + 0.5f);
-    if (px > 0) {
-        view->box_x = view->box_y = 0;
+    py = (int)(low * (float)g_ui_k + 0.5f);
+    if (px > 0 || py > 0) {
+        view->box_x = 0;
+        view->box_y = py;
         view->box_w = in->win_w + 2 * px;
         view->box_h = in->win_h - (view->bottom > 0 && view->bottom < in->win_h / 2 ? view->bottom : 0);
     }
