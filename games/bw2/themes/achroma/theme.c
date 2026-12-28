@@ -40,4 +40,6 @@ const UiThemePages ui_pages_achroma = {
     .battle = ac_battle,
     .battle_bag = ac_battle,
     .battle_party = ac_battle,
+    .name = ac_name,
+    .dex = ac_dex,
 };
