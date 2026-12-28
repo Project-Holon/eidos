@@ -91,10 +91,10 @@ static void center_sign(EidosUiCtx *c, int x, int y)
     bw_box(c, x + 2, y + 5, 10, 4, 0xE85050u, 255);
 }
 
-static void townmap_words(EidosUiCtx *c, const UiTownMapPage *m, int left)
+static void townmap_words(EidosUiCtx *c, const UiTownMapPage *m, int left, int end)
 {
     char words[400];
-    int i, n = 0, y, h;
+    int i, n = 0, y, h, step = 18;
 
     if (!m->there) {
         return;
@@ -115,9 +115,13 @@ static void townmap_words(EidosUiCtx *c, const UiTownMapPage *m, int left)
         return;
     }
     y = 6 + h + 8;
-    harmonia_paper_window(c, left + 4, y, 120, 28 + 18 * m->n_fact);
+    if (y + 28 + step * m->n_fact > end) {      /* a city with many places: closer, still clear of the buttons */
+        y -= 4;
+        step = ui_clamp((end - y - 18) / m->n_fact, 13, 18);
+    }
+    harmonia_paper_window(c, left + 4, y, 120, (step < 18 ? 18 : 28) + step * m->n_fact);
     for (i = 0; i < m->n_fact; i++) {
-        const int row = y + 13 + 18 * i;
+        const int row = y + (step < 18 ? 9 : 13) + step * i;
 
         if (m->fact_center[i]) {
             center_sign(c, left + 12, row + 1);
@@ -163,7 +167,7 @@ static void townmap(EidosUiCtx *c, UiTownMapPage *m)
     for (i = 0; i < x0 - 4; i += 8) {
         bw_box(c, i, 0, 1, foot, NIGHT_LINE, 255);
     }
-    townmap_words(c, m, left);
+    townmap_words(c, m, left, foot - (m->fly.shown ? 100 : 68));
     if (m->fly.shown) {
         harmonia_plate(c, left + 4, foot - 97, 120, 26, m->fly.label, !m->fly.off, 0, &m->fly.spot);
     }
