@@ -75,12 +75,6 @@ void eidos_ui_tap(int x, int y, u32 frames)
     g_tap_y = y;
 }
 
-/* No theme here draws the pages itself (theme_pages.h): the plain arrangement. */
-const UiThemePages *ui_theme_pages(void)
-{
-    return NULL;
-}
-
 int ui_theme_page_missing(const char *name)
 {
     (void)name;
