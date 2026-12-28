@@ -6,12 +6,15 @@ set(_ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui)
 set(EIDOS_BW_PAGES
     ${_ui}/pages/bw_parts.c
     ${_ui}/pages/harmonia.c
+    ${_ui}/pages/harmonia_card.c
     ${_ui}/pages/plasma.c
+    ${_ui}/pages/plasma_card.c
     ${_ui}/pages/townmap.c)
 
 # the game's menus, one file a screen (engine/ui/menus/menus.h)
 set(EIDOS_MENU_SOURCES
     ${_ui}/menus/card.c
+    ${_ui}/menus/card_page.c
     ${_ui}/menus/catch.c
     ${_ui}/menus/cgear_help.c
     ${_ui}/menus/common.c
