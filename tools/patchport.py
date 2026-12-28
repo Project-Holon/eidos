@@ -29,6 +29,7 @@ number of an overlay or a text that changed is seen as well.
                                             tree gives to two
 
 --own is that folder: its files join the made ones, for tools/ovlink.py.
+Given twice, the second folder's file takes the place of the first's.
 --names is the interface's names.tsv: names the other game spells another way.
 
 A patch whose function differs any other way stops the build: it needs a file
@@ -234,6 +235,28 @@ class Port:
             got[f] = differences(self.b, self.o, (region,) + self.b.funcs[(region, f)], (r,) + self.o.funcs[(r, f)])
         return text, unit, news.pop() if len(news) == 1 else None, got
 
+    def own(self, name, text, errors):
+        """A patch of the game's own folder: its listing gives Black 2's
+        addresses, White 2 has the same names at others."""
+        m = HEAD.search(text)
+        if not m or "*/" not in text:
+            return text
+        unit = m.group(2)
+
+        def symbol(q):
+            n, addr, region = q.group(2), int(q.group(4), 16) & ~1, q.group(8)
+            at = {(r, a & ~1) for r, a in self.o.game.at.get(n, ())}
+            if any(a == addr and region in (None, r) for r, a in at):
+                return q.group(0)
+            at = {a for r, a in at if r == (region or unit)} or {a for r, a in at if region is None}
+            if len(at) != 1:
+                errors.append("%s: no one place for %s (0x%08X)" % (name, n, addr))
+                return q.group(0)
+            return "%s%s%s0x%08X%s" % (q.group(1), n, q.group(3), at.pop(), q.group(0)[q.end(4) - q.start():])
+
+        end = text.index("*/")
+        return SYMBOL.sub(symbol, text[:end]) + text[end:]
+
     def translate(self, name, text, new, errors):
         """The patch under the other game's numbers."""
         def head(m):
@@ -293,7 +316,7 @@ def main():
         ap.add_argument(a, required=True)
     ap.add_argument("--list")
     ap.add_argument("--names")
-    ap.add_argument("--own")
+    ap.add_argument("--own", action="append", default=[])
     ap.add_argument("--out-dir")
     ap.add_argument("--scan", nargs="*")
     args = ap.parse_args()
@@ -322,7 +345,9 @@ def main():
     left = []
     for row in uibind.rows(args.list, 1):
         if row[0] == "=":
-            region, addr = row[2].split(":")
+            # (Black 2's place|White 2's)
+            places = row[2].split("|")
+            region, addr = places[os.environ.get("EIDOS_BW2_VERSION") == "white2" and len(places) > 1].split(":")
             if (region, int(addr, 16)) not in p.o.game.at.get(row[1], ()):
                 raise SystemExit("%s: %s is not at %s" % (args.list, row[1], row[2]))
             p.o.game.at[row[1]] = {(region, int(addr, 16))}
@@ -373,15 +398,18 @@ def main():
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(out)
             written += 1
-    for f in sorted(glob.glob(os.path.join(args.own, "*.c"))) if args.own else []:
-        name = os.path.basename(f)
+    own = {}
+    for d in args.own:
+        own.update((os.path.basename(f), f) for f in glob.glob(os.path.join(d, "*.c")))
+    for name, f in sorted(own.items()):
         if name in keep:
-            errors.append("%s is made from Black's and stands in %s too" % (name, args.own))
+            errors.append("%s is made from Black's and stands in %s too" % (name, os.path.dirname(f)))
         keep.add(name)
         path = os.path.join(args.out_dir, name)
-        if not os.path.exists(path) or uibind.read(path) != uibind.read(f):
+        text = p.own(name, uibind.read(f), errors)
+        if not os.path.exists(path) or uibind.read(path) != text:
             with open(path, "w", encoding="utf-8", newline="\n") as out:
-                out.write(uibind.read(f))
+                out.write(text)
             written += 1
     for f in glob.glob(os.path.join(args.out_dir, "*.c")):
         if os.path.basename(f) not in keep:

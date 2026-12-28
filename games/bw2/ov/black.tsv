@@ -1,7 +1,7 @@
 # Black's overlay patches (stubs/ov) that are right in this game too
 # (tools/patchport.py, which compares the functions' machine code).
 # PATCH, or PATCH FUNCTION WHAT REASON (tab-separated).
-=	FX_SinCosTable_	arm9:020946BC	the start of the table (sin 0, cos 0); the other row is inside it
+=	FX_SinCosTable_	arm9:020946BC|arm9:020946E8	the start of the table (sin 0, cos 0); the other row is inside it
 #
 # the map, its people and its camera on wide screens
 patch_ov010_fldmmdl.c

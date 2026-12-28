@@ -32,10 +32,10 @@ set(EIDOS_OVERLAYS ALL CACHE STRING
     "Overlays compiled into the program: ids separated by ';', or ALL")
 set(EIDOS_BW2_VERSION black2 CACHE STRING "The cartridge: black2 or white2")
 set(_bw2_addrs ${_bw2}/port_addrs.txt)
-set(_bw2_ov ${_bw2}/ov)
+set(_bw2_own --own ${_bw2}/ov)
 if(EIDOS_BW2_VERSION STREQUAL "white2")
     set(_bw2_addrs ${_bw2}/port_addrs_white2.txt)
-    set(_bw2_ov ${_bw2}/ov_white2)
+    list(APPEND _bw2_own --own ${_bw2}/ov_white2)
     add_compile_definitions(EIDOS_BW2_WHITE2=1)
 elseif(NOT EIDOS_BW2_VERSION STREQUAL "black2")
     message(FATAL_ERROR "EIDOS_BW2_VERSION is black2 or white2, not ${EIDOS_BW2_VERSION}")
@@ -163,12 +163,12 @@ execute_process(
             --black-root ${EIDOS_BLACK_ROOT} --black-extract ${EIDOS_BLACK_EXTRACT}
             --root ${ALETHEIA_ROOT} --extract ${_bw2_extract}
             --names ${_bw2}/ui/names.tsv --list ${_bw2}/ov/black.tsv
-            --own ${_bw2}/ov --out-dir ${_bw2_ov}
+            ${_bw2_own} --out-dir ${_bw2_ov}
     RESULT_VARIABLE _rc)
 if(NOT _rc EQUAL 0)
     message(FATAL_ERROR "tools/patchport.py failed (${_rc})")
 endif()
-file(GLOB _bw2_ov_files ${_bw2}/ov/*)
+file(GLOB _bw2_ov_files ${_bw2}/ov/* ${_bw2}/ov_white2/*)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/tools/patchport.py ${_bw2_ov_files})
 list(APPEND EIDOS_OVLINK_PLATFORM_ARGS
