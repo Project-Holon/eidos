@@ -1315,6 +1315,8 @@ if(EIDOS_SDL_FOUND)
         ${EIDOS_PARTY_UI_SOURCES}
         ${EIDOS_MENU_SOURCES}                               # cmake/ui_sources.cmake
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_pc.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/pc_page.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/pc_filter.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/pc_box.c         # the PC boxes' own program (#78)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_input.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_keyboard.c

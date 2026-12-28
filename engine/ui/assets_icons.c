@@ -1378,3 +1378,71 @@ const UiImage *ui_mon_front(u16 species, u8 form, int gender, int shiny)
 {
     return ui_mon_front_form_anim(species, form, gender, shiny, 0, NULL, NULL);
 }
+
+u8 *ui_arc_member_unpacked(int slot, u32 member, u32 *size)
+{
+    u32 n = 0, plain_n = 0;
+    u8 *packed = ui_arc_member(slot, member, &n), *plain;
+
+    if (packed == NULL) {
+        return NULL;
+    }
+    plain = g2d_decompress(packed, n, &plain_n);
+    if (plain == NULL) {
+        *size = n;
+        return packed;
+    }
+    free(packed);
+    *size = plain_n;
+    return plain;
+}
+
+UiImage ui_arc_screen(int slot, u32 chars, u32 screen, u32 palette, int w, int h)
+{
+    u32 cs = 0, ss = 0, ps = 0, x, y;
+    u8 *chr = ui_arc_member_unpacked(slot, chars, &cs), *scr = ui_arc_member_unpacked(slot, screen, &ss),
+       *pal = ui_arc_member_unpacked(slot, palette, &ps);
+    G2dNcgr ncgr;
+    G2dNscr nscr;
+    G2dPalette colors = { NULL, 0 };
+    const int have_g = chr != NULL && g2d_ncgr_parse(&ncgr, chr, cs) == 0;
+    const int have_s = scr != NULL && g2d_nscr_parse(&nscr, scr, ss) == 0;
+    UiImage im = { 0, 0, NULL };
+
+    if (have_g && have_s && pal != NULL && g2d_palette_append_nclr(&colors, pal, ps) == 0 && (ncgr.bytes_per_tile == 64 || ncgr.bytes_per_tile == 32)) {
+        im.rgba = calloc((size_t)w * (size_t)h, 4);
+        im.w = w;
+        im.h = h;
+    }
+    for (y = 0; im.rgba != NULL && y < (u32)h / 8u && y < nscr.tiles_high; y++) {
+        for (x = 0; x < (u32)w / 8u && x < nscr.tiles_wide; x++) {
+            const u16 e = nscr.entries[y * nscr.tiles_wide + x];
+            const u32 bank = ncgr.bytes_per_tile == 32 ? 16u * G2D_SCR_PAL(e) : 0;
+            u8 px[64];
+            u32 i;
+
+            g2d_bg_tile(&ncgr, G2D_SCR_TILE(e), G2D_SCR_HFLIP(e), G2D_SCR_VFLIP(e), px);
+            for (i = 0; i < 64; i++) {
+                u8 *q = (u8 *)im.rgba + ((size_t)(y * 8 + i / 8) * (u32)w + x * 8 + i % 8) * 4;
+
+                if (bank + px[i] < colors.count) {
+                    q[0] = colors.colors[bank + px[i]].r;
+                    q[1] = colors.colors[bank + px[i]].g;
+                    q[2] = colors.colors[bank + px[i]].b;
+                    q[3] = px[i] != 0 ? 255 : 0;
+                }
+            }
+        }
+    }
+    if (have_g) {
+        g2d_ncgr_free(&ncgr);
+    }
+    if (have_s) {
+        g2d_nscr_free(&nscr);
+    }
+    g2d_palette_free(&colors);
+    free(chr);
+    free(scr);
+    free(pal);
+    return im;
+}

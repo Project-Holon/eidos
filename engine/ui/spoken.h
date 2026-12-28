@@ -14,7 +14,7 @@ extern "C" {
 
 /* The PC boxes (engine/ui/recipe_pc.c). */
 enum { PC_UI_BOX_PREV = 100, PC_UI_BOX_NAME, PC_UI_BOX_NEXT, PC_UI_BUTTON0 = 110, PC_UI_STRIP0 = 120 };
-enum { PC_UI_OPEN_NONE, PC_UI_OPEN_BOXES, PC_UI_OPEN_LIST, PC_UI_OPEN_MARKS };
+enum { PC_UI_OPEN_NONE, PC_UI_OPEN_BOXES, PC_UI_OPEN_LIST, PC_UI_OPEN_MARKS, PC_UI_OPEN_FILTER, PC_UI_OPEN_CHOICE };
 typedef struct PcUiNow {
     int mode;               /* PCB_MODE_*                                   */
     int box, boxes;
@@ -26,6 +26,8 @@ typedef struct PcUiNow {
     int open, cur;          /* PC_UI_OPEN_*, the entry its cursor is on      */
     int boxes_place;        /* the box list places what is carried           */
     const char *list_title, *list_label;
+    const char *list_value; /* the filter's: what a condition is set to, what a choice does */
+    int list_marks;         /* ... or the marks it is about, a bit each     */
     int list_n, list_enabled, list_marked;      /* marked: the wallpaper in use */
     int list_slot, list_box;
     const char *button;     /* the label of the button in focus              */
@@ -34,7 +36,11 @@ typedef struct PcUiNow {
     const char *message;
     const char *carry;      /* what the hand would do here, "" with none     */
     int carry_bad;          /* and the game refuses it                       */
+    int filter;             /* the filter is on: what it does not find is told */
+    int found;              /* what it finds in all boxes, -1 without a condition */
 } PcUiNow;
+int pc_ui_box_found(int box);                   /* and in one box            */
+int pc_ui_missed(int slot, int box);            /* the filter shows it grey  */
 int pc_ui_now(PcUiNow *out);
 
 /* The Pokedex (engine/ui/recipe_dex.c). */

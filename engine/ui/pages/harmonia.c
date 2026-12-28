@@ -375,4 +375,5 @@ const UiThemePages harmonia_pages = {
     .card = harmonia_card,
     .shop = shop,
     .townmap = townmap,
+    .pc = harmonia_pc,
 };

@@ -758,6 +758,34 @@ co-op	coop	Koop	co-op	cooperativo
 hosting co-op, %d players	héberge en coop, %d joueurs	leitet Koop, %d Spieler	ospita co-op, %d giocatori	anfitrión cooperativo, %d jugadores
 co-op, %d players	coop, %d joueurs	Koop, %d Spieler	co-op, %d giocatori	cooperativo, %d jugadores
 co-op paused	coop en pause	Koop pausiert	co-op in pausa	cooperativo en pausa
+Nature	Nature	Wesen	Natura	Naturaleza
+Gender	Sexe	Geschlecht	M/F	Sexo
+Held Item	Objet	Item	Strumento	Objeto
+Mark	Symbole	Markierung	Segnalino	Marca
+FILTER	FILTRE	FILTER	FILTRO	FILTRO
+FILTER POKÉMON	CHERCHER UN POKÉMON	FILTERN NACH POKÉMON	FILTRA RICERCA	FILTRAR POKÉMON
+RESET	EFFACER	LEEREN	AZZERA	BORRAR
+Clear	Effacer	Löschen	Azzera	Borrar
+Male	Mâle	Männlich	Maschio	Macho
+Female	Femelle	Weiblich	Femmina	Hembra
+Unknown	Neutre	Unbekannt	Non specificato	Desconocido
+Holding Item	Oui	Trägt ein Item	Sì	Con objeto
+Not Holding Item	Non	Trägt kein Item	No	Sin objeto
+Choose the first letter.	Saisissez la première lettre.	Wähle den Anfangsbuchstaben aus.	Scegli la prima lettera.	Introduce la inicial.
+Choose a Pokémon.	Choisissez un Pokémon.	Wähle ein Pokémon aus.	Scegli un Pokémon.	Elige un Pokémon.
+Choose a type.	Choisissez un type.	Wähle einen Typ.	Scegli un tipo.	Elige un tipo.
+Choose a nature.	Choisissez la nature du Pokémon.	Lege das Wesen der Pokémon fest.	Scegli la natura del Pokémon.	Elige una naturaleza Pokémon.
+Choose an ability.	Choisissez une capacité spéciale.	Wähle eine Fähigkeit aus.	Scegli l'abilità.	Elige una habilidad.
+Choose a gender.	Choisissez le sexe du Pokémon.	Welches Geschlecht sollen sie haben?	Scegli tra maschio o femmina.	Elige el sexo del Pokémon.
+With or without a held item?	Choisissez l'objet tenu.	Sollen sie ein Item tragen?	Scegli lo strumento tenuto.	Elige el objeto equipado.
+Choose a mark.	Choisissez le marquage du Pokémon.	Welche Markierung sollen sie haben?	Scegli il segnalino.	Elige la marca del Pokémon.
+No stat changes	Progresse de façon équilibrée.	Alle Werte steigen gleich.	Cresce in modo equilibrato.	Desarrollo equilibrado.
+%s up, %s down	%s +, %s -	%s +, %s -	%s +, %s -	%s +, %s -
+1 Pokémon in your Boxes matches.	1 Pokémon trouvé dans vos boîtes.	1 Pokémon in deinen Boxen gefunden.	1 Pokémon trovato nei box.	1 Pokémon encontrado en tus cajas.
+%d Pokémon in your Boxes match.	%d Pokémon trouvés dans vos boîtes.	%d Pokémon in deinen Boxen gefunden.	%d Pokémon trovati nei box.	%d Pokémon encontrados en tus cajas.
+%d match in all Boxes	%d dans toutes les boîtes	%d in allen Boxen	%d in tutti i box	%d en todas las cajas
+Pokémon whose name starts with %s	Pokémon commençant par %s	Pokémon mit dem Anfangsbuchstaben %s	Pokémon che iniziano con %s	Pokémon que empiezan por %s
+Abilities whose name starts with %s	Capacités spéciales commençant par %s	Fähigkeiten mit dem Anfangsbuchstaben %s	Abilità che iniziano con %s	Habilidades que empiezan por %s
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is
@@ -1590,3 +1618,7 @@ you	toi	du	tu	tú
 Pokémon statue	statue de Pokémon	Pokémon-Statue	statua di Pokémon	estatua de Pokémon
 dark	sombre	dunkel	buio	oscuro
 It is dark	Il fait sombre	Es ist dunkel	È buio	Está oscuro
+%d found	%d trouvés	%d gefunden	%d trovati	%d encontrados
+Filter on	Filtre actif	Filter an	Filtro attivo	Filtro activado
+Filter off	Filtre inactif	Filter aus	Filtro disattivato	Filtro desactivado
+not in the filter	pas dans le filtre	nicht im Filter	non nel filtro	fuera del filtro

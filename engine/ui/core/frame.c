@@ -353,6 +353,14 @@ void eidos_ui_want_fit(int (*fits)(struct EidosUiCtx *c))
     g_fits = fits;
 }
 
+/* Set by a match for this frame: its recipe's round_scale does not count. */
+static int g_own_scale;
+
+void eidos_ui_want_own_scale(void)
+{
+    g_own_scale = 1;
+}
+
 void eidos_ui_want_ds_scale(void)
 {
     g_ds_scale_req = 1;
@@ -529,7 +537,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             }
         }
     }
-    if (r != NULL && (r->round_scale || g_ds_scale_req) && !(theme_fine() && w >= 640 && h >= 360)) {
+    if (r != NULL && ((r->round_scale && !g_own_scale) || g_ds_scale_req) && !(theme_fine() && w >= 640 && h >= 360)) {
         /* round_scale: the window's height over 270, rounded; a scene that
          * shows the game's text (eidos_ui_want_ds_scale): the DS screen's
          * own scale, so the letters are as big as the game's; neither
@@ -562,6 +570,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         ui_read_mouse(in);
     }
     g_fits = NULL;
+    g_own_scale = 0;
     g_ds_scale_req = 0;
     g_ds_scale_rows = 192;
     g_ds_scale_cols = 256;

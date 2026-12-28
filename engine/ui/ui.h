@@ -280,6 +280,10 @@ void eidos_ui_dowsing_card_draw(struct EidosUiCtx *c, const u8 *pic);
  * scale (the window's height over 192), so text the recipe shows in the
  * game's letters is as big as the game shows it (engine/ui/textbox.c). */
 void eidos_ui_want_ds_scale(void);
+/* From a match: this frame's canvas keeps the interface's usual scale, the
+ * recipe's round_scale left out (a theme's page of 640 x 360).  Only from a
+ * recipe's match, each frame, while the theme draws its page. */
+void eidos_ui_want_own_scale(void);
 /* The same, but the canvas keeps at least `rows` rows (a scene that shows
  * the game's lower screen as a sheet beside its text needs 216): the
  * largest whole scale that leaves them. */
