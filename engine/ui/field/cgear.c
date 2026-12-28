@@ -524,7 +524,7 @@ static void plain_tile(EidosUiCtx *c, int themed, int x, int y, int w, int h, in
 
         (void)ui_part(c, "sheet-tile", &tile);
     } else {
-        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 4, hot ? UI_EDGE : UI_BODY2, edge, a);
+        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 4, hot ? UI_EDGE : UI_BODY2, hot ? UI_CYAN : edge, a);
     }
     memset(spot, 0, sizeof *spot);
     spot->r = ui_rect(x, y, w, h);
