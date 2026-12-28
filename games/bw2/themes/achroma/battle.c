@@ -622,7 +622,7 @@ static float room_for(const Page *p, const Shape *s, int *small)
 
             name = w > name ? w : name;
         }
-        need = 630.0f + p->dx - 2.0f * (name + 53.0f) - slant;
+        need = 630.0f + p->dx - 2.0f * (name + 57.0f) - slant;
         if (need < x) {
             x = need;
         }
@@ -750,7 +750,7 @@ static void rotation_cards(const Page *p, float top)
         if (w->icon != NULL) {
             fx_image(p->c, x, y - 7.0f, w->icon, 3, 255, 0, 0);
         }
-        x += 29.0f;
+        x += 33.0f;                     /* the widest icons fill their 32 dots */
         room = (right ? end - 14.0f : k.x1 - h * AC_LEAN + 2.0f) - x;
         small = fx_text_w(p->c, w->name, UI_FONT_LARGE, 3) > room;
         if (small) {
