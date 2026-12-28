@@ -23,6 +23,7 @@ void namein_size(const NameState *s, int *w, int *h);   /* the page's cells */
 int  namein_done(const NameState *s);                   /* the name is taken: only its last message is left */
 void namein_question(const NameState *s, char *out, int cap);   /* the words of its message box */
 const char *namein_kind_question(int kind);
+void namein_space(const NameState *s, int *tx, int *ty);   /* the tap of a cell that types a space */
 void namein_typing(const NameState *s, const EidosUiFrame *in);         /* the PC keyboard's letters */
 int  namein_ours(const NameState *s);                   /* it was opened for a text of the port's own */
 /* Its way back: B on the empty field, and BACK left of the first button

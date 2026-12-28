@@ -178,14 +178,22 @@ static int name_match(void)
 {
     NameState s;
 
-    return name_read(&s);
+    if (!name_read(&s)) {
+        return 0;
+    }
+    if (ui_theme_pages() != NULL && ui_theme_pages()->name != NULL && ui_theme_pages()->name_fine) {
+        eidos_ui_want_fine();
+    }
+    return 1;
 }
 
 /* The game's name entry is up (for a screen drawn over its caller, such as
  * the settings: it gives way to the entry, engine/ui/recipe_settings.c). */
 int eidos_ui_name_entry_up(void)
 {
-    return name_match();
+    NameState s;
+
+    return name_read(&s);
 }
 
 /* ------------------------------------------------------------------ */
@@ -507,7 +515,7 @@ void namein_question(const NameState *s, char *out, int cap)
 }
 
 /* The page's first blank cell, which types a space (its tap). */
-static void space_cell(const NameState *s, int *tx, int *ty)
+void namein_space(const NameState *s, int *tx, int *ty)
 {
     int w, h, x, y;
 
@@ -519,7 +527,9 @@ static void space_cell(const NameState *s, int *tx, int *ty)
     namein_size(s, &w, &h);
     for (y = 0; y < h; y++) {
         for (x = 0; x < w; x++) {
-            if (namein_cell(s, x, y) == 0x20) {
+            const int code = namein_cell(s, x, y);
+
+            if (code == 0x20 || code == 0x3000) {
                 *tx = 16 * x + 32;
                 *ty = 24 * y + 52;
                 return;
@@ -532,7 +542,7 @@ void namein_typing(const NameState *s, const EidosUiFrame *in)
 {
     int tx, ty;
 
-    space_cell(s, &tx, &ty);
+    namein_space(s, &tx, &ty);
     /* the platform hands the letters over while this screen asks for them */
     eidos_ui_want_text(1);
     typed_push(in->text);
@@ -670,7 +680,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
 
     allow = !s.busy;
-    space_cell(&s, &space_tx, &space_ty);
+    namein_space(&s, &space_tx, &space_ty);
 
     /* the keys of this page */
     if (s.page < 3) {
