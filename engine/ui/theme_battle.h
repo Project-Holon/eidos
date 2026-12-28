@@ -177,6 +177,13 @@ typedef struct UiBattle {
     int n_last, last_cur;
     UiBattleRow lasts[4];
     int pocket_n[4];            /* in the rows' order                          */
+
+    /* SUMMARY: the one shown.  An Egg, or nobody: no types, "" and UI_NO_VALUE */
+    int type[2];                /* UI_NO_VALUE: none (the second of a Pokemon with one type too) */
+    const char *mon_ability;    /* its name                                    */
+    const char *mon_ability_text; /* what it does, on one line                   */
+    int to_next;                /* the points to the next level, 0 at the last level */
+    int to_next_part;           /* how much of this level is done, 0 to 1000   */
 } UiBattle;
 
 #endif /* EIDOS_UI_THEME_BATTLE_H */

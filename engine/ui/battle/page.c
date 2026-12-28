@@ -243,7 +243,7 @@ UiBattle *bt_page_begin(EidosUiCtx *c, const EidosUiFrame *in, const Bt *b, int 
     m->info.name = m->info.about = "";
     m->info.type = m->info.power = m->info.accuracy = m->info.count = UI_NO_VALUE;
     m->gimmick.name = "";
-    m->title = m->held = m->refusal = "";
+    m->title = m->held = m->refusal = m->mon_ability = m->mon_ability_text = "";
     m->turn_cur = -1;
     m->hints.right = "";
     m->cur = -1;

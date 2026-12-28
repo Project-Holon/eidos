@@ -6,6 +6,8 @@
 
 extern u32 WAZA_TOOL_GetParam(u32 move, u32 param)
     __attribute__((weak));                                    /* 0x0201BD28 */
+extern u32 POKE_TOOL_GetPartyValue(void *mon, u32 id, u32 arg)
+    __attribute__((weak));
 
 /* ------------------------------------------------------------------ */
 /* Battle party list (ov198)                                           */
@@ -376,6 +378,41 @@ static void page_party_mon(UiPageMon *w, const u8 *s)
     w->icon2 = ui_mon_icon((u16)w->species, (u8)w->form, w->gender, 1);
 }
 
+/* The rest of the summary: types, Ability and experience. */
+static void facts_more(UiBattle *m, const u8 *s)
+{
+    char t[300];
+    char *p;
+
+    m->type[0] = m->type[1] = m->to_next = m->to_next_part = UI_NO_VALUE;
+    m->mon_ability = m->mon_ability_text = "";
+    if (s == NULL || (s[0x16] & 0x80) != 0) {
+        return;
+    }
+    if (POKE_TOOL_GetPartyValue != NULL) {
+        const u32 one = POKE_TOOL_GetPartyValue(rdp(s, 0), 0xAE, 0), two = POKE_TOOL_GetPartyValue(rdp(s, 0), 0xAF, 0);
+
+        m->type[0] = kit_type((int)one);
+        m->type[1] = two != one ? kit_type((int)two) : UI_NO_VALUE;
+    }
+    if (msg_line(MSG_ABILITY, rd16(s, 0x18), t, sizeof t)) {
+        m->mon_ability = bt_page_keep(t);
+    }
+    if (msg_line(MSG_ABILITY_DESC, rd16(s, 0x18), t, sizeof t)) {
+        for (p = t; *p != '\0'; p++) {
+            *p = *p == '\n' ? ' ' : *p;
+        }
+        m->mon_ability_text = bt_page_keep(t);
+    }
+    {
+        const u32 now = rd32(s, 0x1C), from = rd32(s, 0x20), next = rd32(s, 0x24);
+        const int last = (s[0x16] & 0x7F) >= 100 || next <= from;
+
+        m->to_next = last || now >= next ? 0 : (int)(next - now);
+        m->to_next_part = last || now <= from ? 0 : now >= next ? 1000 : (int)((u64)(now - from) * 1000u / (next - from));
+    }
+}
+
 /* One of the party for a theme that draws the battle whole: its figures, its
  * moves, a move to forget.  The entries are the game's own (pl_summary): in
  * mode 2 < and > and CHECK MOVES; in mode 3 the moves, < and > and SUMMARY; in
@@ -420,6 +457,7 @@ static void facts_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             pl_move(s, i, new_id, &mv[i]);
         }
     }
+    facts_more(m, s);
     if (s != NULL && rd16(s, 0x1A) != 0) {
         m->held = bt_page_keep(item_name((int)rd16(s, 0x1A), t, sizeof t));
     }

@@ -96,6 +96,8 @@ enum {
     MSG_ITEM = 54,          /* item names                                  */
     MSG_SPECIES = 70,       /* species names                               */
     MSG_SUMMARY = 158,      /* the summary's labels (POWER, ACCURACY)      */
+    MSG_ABILITY = 182,      /* Ability names                               */
+    MSG_ABILITY_DESC = 183, /* what they do                                */
     MSG_MOVE_DESC = 202,    /* move descriptions, one per move id          */
     MSG_MOVE = 203          /* move names                                  */
 };
