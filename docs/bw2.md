@@ -1,7 +1,7 @@
 # Black 2 and White 2
 
 `EIDOS_GAME=bw2` builds a second program, `eidos_bw2`, from another game tree.
-It is a test build: 32-bit Windows, USA Black 2, both DS screens in a window, no
+It is a test build: 32-bit Windows, USA Black 2 or White 2, both DS screens in a window, no
 mods, no one-screen interface. Without the option nothing in Black's build changes.
 
     cmake -G Ninja -S . -B build-bw2 -DEIDOS_GAME=bw2 \
@@ -11,6 +11,20 @@ mods, no one-screen interface. Without the option nothing in Black's build chang
           -DBW_DATA_ROOT=<extract>/data
     eidos_bw2 --save-dir DIR --frames 1200 --shot-every 300 --shot-dir DIR
     eidos_bw2 --save-dir DIR --window on
+
+## White 2
+
+`-DEIDOS_BW2_VERSION=white2` builds White 2 from White 2's source tree and data
+(`ALETHEIA_ROOT` and `BW_DATA_ROOT` are then White 2's). It has the same
+functions as Black 2, most of them 44 or 64 bytes further on. What the port
+keeps by address has a value for each:
+
+| where | what |
+|---|---|
+| `games/bw2/addrs.h` | the game's words that this folder's C reads |
+| `games/bw2/port_addrs_white2.txt` | `port_addrs.txt` for White 2 |
+| `games/bw2/ov_white2/` | the answers for the protection library, at White 2's addresses |
+| `games/bw2/tables.py` | the two pointer tables and overlay 165's initialisers |
 
 ## The parts
 

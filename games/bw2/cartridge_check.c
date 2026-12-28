@@ -28,6 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "addrs.h"
 #include "cartridge_check.h"
 
 typedef unsigned int u32;
@@ -35,8 +36,8 @@ typedef void *(*Answer)(void *arg0, void *arg1);
 
 /* The library's own words in overlay 337: which of the two functions is the
  * one for a genuine cartridge, and the two. */
-#define PASS_INDEX (*(volatile u32 *)0x02182440u)
-#define ANSWERS ((Answer *)0x02182444u)
+#define PASS_INDEX (*(volatile u32 *)DS_CHECK_INDEX)
+#define ANSWERS ((Answer *)DS_CHECK_ANSWERS)
 
 /* 1: genuine.  Said once in the log. */
 static int genuine(void)

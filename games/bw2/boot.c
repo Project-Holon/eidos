@@ -48,6 +48,7 @@
 #include "port.h"
 #include "save.h"
 
+#include "addrs.h"
 #include "debug.h"
 #include "live.h"
 #include "readlog.h"
@@ -71,11 +72,10 @@ void bw_mod_restart_set_handler(void (*fn)(u32 flags));     /* sdk/mod_restart.c
 #define SCREEN_BYTES (256u * 192u * 4u)
 #define SHOTS_MAX    1024
 
-/* The sine table (0x020946BC, 4096 pairs of sine and cosine).  The overlays
+/* The sine table (DS_SIN_COS, 4096 pairs of sine and cosine).  The overlays
  * read it through a header's inline function, where the name is not bound to
  * its DS address, so the program has it under its own name too: a copy of
  * the player's, taken before the game starts. */
-#define DS_SIN_COS 0x020946BCu
 extern s16 FX_SinCosTable_[4096 * 2];
 s16 FX_SinCosTable_[4096 * 2];
 

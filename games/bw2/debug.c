@@ -19,6 +19,8 @@
  *     dex FIRST LAST              these species count as caught (the Pokedex
  *                                 lists cannot be opened with none seen)
  *     item ID COUNT
+ *     player SEX [GAME]           0 boy, 1 girl; GAME the save's own game code
+ *                                 (22 White 2, 23 Black 2)
  *     flag ID [0]                 sets (resets) an event flag
  *     work ID VALUE               an event work word
  *     battle wild SPECIES LEVEL [FLAGS]
@@ -43,6 +45,7 @@
 #include "overlay.h"
 #include "port.h"
 
+#include "addrs.h"
 #include "debug.h"
 
 #define RETURN_AT 8      /* ScriptedBattleArgs.returnImmediately, ov012/event_battle.c */
@@ -52,7 +55,6 @@
 #define QUIET_FRAMES 20
 
 /* arm9/gamesystem.c's _GameSystemGlobal; its first word is the GameSystem. */
-#define DS_GAME_SYSTEM 0x021410F4u
 
 /* arm9/zonedata_types.h */
 typedef struct {
@@ -82,6 +84,10 @@ u32   MYSTATUS_GetId(const void *status);
 const u16 *MYSTATUS_GetName(const void *status);
 u32   MYSTATUS_GetSex(const void *status);
 void  POKE_TOOL_SetPartyValue(void *mon, u32 param, u32 value);
+void  MYSTATUS_SetSex(void *me, u32 sex);
+u32   MYSTATUS_GetSex(const void *me);
+void  MYSTATUS_SetRomCode(void *me, u8 code);
+u8    MYSTATUS_GetRomCode(const void *me);
 u32   MYITEM_SAVEDATA_AddItem(void *bag, u16 item, u16 count, u16 heap);
 void  ZONEDATA_SetExitLocationIdOnly(void *loc, u16 zone, u16 exit, int offset);
 void  ZONEDATA_SetDirectLocation(void *loc, s32 zone, s16 dir, u32 x, u32 y, u32 z);
@@ -420,6 +426,14 @@ int bw2_debug_line(const char *line)
         (void)sscanf(s, "%u %u", &a, &b);
         printf("live: item %u: %s\n", a,
                MYITEM_SAVEDATA_AddItem(GAME_DATA_GetMyItem(gd), (u16)a, (u16)b, 4) ? "added" : "no room");
+    } else if (strcmp(word, "player") == 0 && gs != NULL && sscanf(s, "%u %u", &a, &b) >= 1) {
+        void *me = GAME_DATA_GetMyStatus(GAMESYSTEM_GetGameData(gs));
+
+        MYSTATUS_SetSex(me, a);
+        if (b != 0) {
+            MYSTATUS_SetRomCode(me, (u8)b);
+        }
+        printf("live: player: sex %u, game %u\n", MYSTATUS_GetSex(me), MYSTATUS_GetRomCode(me));
     } else if (strcmp(word, "flag") == 0) {
         gd = GAMESYSTEM_GetGameData(gs);
         (void)sscanf(s, "%u %u", &a, &b);
