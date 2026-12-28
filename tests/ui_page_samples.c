@@ -123,7 +123,7 @@ void sample_device(int device)
 
 /* ---- pieces many pages have ---- */
 
-static void sample_party(UiPageMon *m)
+void sample_party(UiPageMon *m)
 {
     static const UiPageMon party[5] = {
         { .name = "Tepig", .species = 498, .gender = 0, .level = 14, .hp = 13, .maxhp = 46, .status = UI_NO_VALUE, .held = 1 },
@@ -898,6 +898,7 @@ static const struct {
     { "summary", draw_summary },
     { "bag", sample_bag },
     { "shop", sample_shop },
+    { "title", sample_title },
     { "signs", draw_signs },
 };
 

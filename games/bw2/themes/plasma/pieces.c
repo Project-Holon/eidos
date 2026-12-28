@@ -316,6 +316,21 @@ int pl_lines(EidosUiCtx *c, const char *s, float w, int thirds, int max, char li
     return n;
 }
 
+void pl_upper(char *out, size_t size, const char *utf8)
+{
+    size_t i;
+    u8 was = 0;
+
+    for (i = 0; utf8[i] != '\0' && i + 1 < size; i++) {
+        const u8 b = (u8)utf8[i];
+        const int small = (b >= 'a' && b <= 'z') || (was == 0xC3u && b >= 0xA0u && b <= 0xBEu && b != 0xB7u);
+
+        out[i] = (char)(small ? b - 0x20 : b);
+        was = b;
+    }
+    out[i] = '\0';
+}
+
 /* ---- marks ---- */
 
 void pl_picture(EidosUiCtx *c, const char *name, float x, float y)

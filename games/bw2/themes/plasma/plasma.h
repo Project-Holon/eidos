@@ -80,6 +80,9 @@ int pl_text_fit(EidosUiCtx *c, const char *s, float w, int from);
 #define PL_LINE 160
 int pl_lines(EidosUiCtx *c, const char *s, float w, int thirds, int max, char line[][PL_LINE]);
 
+/* In capitals: a word of a menu in the bar. */
+void pl_upper(char *out, size_t size, const char *utf8);
+
 /* ---- marks ---- */
 
 void pl_picture(EidosUiCtx *c, const char *name, float x, float y);
@@ -94,6 +97,10 @@ void pl_entry_icon(EidosUiCtx *c, int kind, const UiImage *own, float x, float y
 
 /* A small triangle that points down (way 1) or up (-1), its middle at (x, y). */
 void pl_arrow(EidosUiCtx *c, float x, float y, float way, float r, u32 rgb);
+
+/* A key, and a controller's button (padglyph.h), its right end at `right`; `light`: on light ground.  Its width. */
+float pl_key_cap(EidosUiCtx *c, float right, float y, const char *label);
+float pl_pad_cap(EidosUiCtx *c, float right, float y, int control, int light);
 
 /* ---- movement ---- */
 
@@ -152,6 +159,8 @@ void pl_band_frame(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0,
 enum { PL_REST, PL_CHOSEN, PL_NONE };
 /* A row of a list; rgb: the chosen one's strip. */
 void pl_band_row(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x0, float x1, float y0, float y1, int state, u32 rgb);
+/* A row at rest what lies under it shows through. */
+void pl_band_row_thin(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x0, float x1, float y0, float y1, int alpha);
 /* The thin line between two rows. */
 void pl_rule(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x0, float x1, float y);
 /* The line itself. */
@@ -217,6 +226,7 @@ void pl_words_draw(EidosUiCtx *c, const PlSet *s, const PlWords *w, float x, flo
 /* ---- pages both styles set the same way ---- */
 
 void pl_options(EidosUiCtx *c, int leans, UiOptionsPage *m);
+void pl_title(EidosUiCtx *c, int leans, UiTitlePage *m);
 
 /* ---- the summary's pieces ---- */
 
