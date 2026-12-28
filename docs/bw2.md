@@ -101,7 +101,8 @@ Rows that would do nothing here are left out:
 
 With one screen the title's scene goes on behind the menu
 (`ov/patch_ov162_startmenu.c`). The game frees it before the menu, so the menu
-makes its own of the game's parts, on the heap the title had. The row NINTENDO
+makes its own of the game's parts. The game's memory has no room for them beside
+the menu, so their heap (1152 KB) is the port's own memory. The row NINTENDO
 WFC SETTINGS is SETTINGS there. MIC TEST is left out, the port has no
 microphone, and there is no MULTIPLAYER row yet.
 

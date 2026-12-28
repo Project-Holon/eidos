@@ -5,7 +5,9 @@
  * With one screen the title's 3D scene goes on behind the title menu.  The
  * game frees it before the menu; here the menu makes its own of the same
  * parts (STARTMENU_Demo3d*), at the part of the camera's way the title
- * repeats, and draws it each frame.
+ * repeats, and draws it each frame.  The game's memory has no room for it
+ * beside the menu (950 KB free, the title's heap has 1152), so its heap
+ * stands in the port's own memory while the menu is open.
  *
  * The menu's pictures on the main screen are not shown with one screen
  * (engine/ui/title/menu.c draws the menu), so their two memory banks hold
@@ -23,7 +25,7 @@
  *   CLACT_DrawSystem  0x0204B794  thumb
  *   G3D_SYSTEM_Init  0x02048D28  thumb
  *   G3D_SYSTEM_Exit  0x02048F44  thumb
- *   GFL_HEAP_CreateChildHeap  0x0203A15C  thumb
+ *   GFL_HEAP_RegisterBlockHeap  0x0203A178  thumb
  *   GFL_HEAP_DeleteChecked  0x0203A1D0  thumb
  *   GFL_HEAP_GetTotalFreeSizeChecked  0x0203A2A8  thumb
  *   ICA_ANIME_GetFrame  0x02015CCC  thumb
@@ -86,7 +88,7 @@ void TCBL_Main(struct TcblSystem *system);
 void CLACT_DrawSystem(void);
 void G3D_SYSTEM_Init(u32 texMode, u32 texSize, u32 plttMode, u32 plttSize, u16 bufSize, int heap, void (*setUp)(void));
 void G3D_SYSTEM_Exit(void);
-void GFL_HEAP_CreateChildHeap(u32 parent, u32 child, u32 size);
+void GFL_HEAP_RegisterBlockHeap(void *block, u32 size, u32 heap);
 void GFL_HEAP_DeleteChecked(u32 heap);
 u32 GFL_HEAP_GetTotalFreeSizeChecked(u32 heap);
 u32 ICA_ANIME_GetFrame(struct IcaAnime *anime);
@@ -127,6 +129,7 @@ enum { ROW_CONTINUE, ROW_NEW_GAME, ROW_GIFT, ROW_COMPETITION, ROW_GAME_SYNC, ROW
 /* games/bw2/ui/sets/title/title.c */
 extern int bw2_title_scene_wanted(void);
 extern void bw2_title_scene_live(int on);
+extern void *bw2_title_scene_block(u32 bytes);
 extern void bw2_title_scene_room(const char *what, u32 bytes);
 extern void bw2_title_scene_shift(int *x, int *y);
 
@@ -157,10 +160,12 @@ static void scene_frame(void)
 
 static void scene_begin(void)
 {
-    u32 room = GFL_HEAP_GetTotalFreeSizeChecked(1);
+    void *block = bw2_title_scene_block(SCENE_BYTES);
 
-    bw2_title_scene_room("main heap", room);
-    GFL_HEAP_CreateChildHeap(1, SCENE_HEAP, room - 0x10000 < SCENE_BYTES ? room - 0x10000 : SCENE_BYTES);
+    if (block == 0) {
+        return;                         /* (said there: the menu stands on black) */
+    }
+    GFL_HEAP_RegisterBlockHeap(block, SCENE_BYTES, SCENE_HEAP);
     G3D_SYSTEM_Init(0, 2, 0, 2, 0x1000, SCENE_HEAP, 0);
     *(volatile u32 *)0x04000000 |= 8;   /* the main screen's BG0 is the 3D */
     STARTMENU_Demo3dInit(&sScene, SCENE_HEAP);
@@ -194,6 +199,7 @@ static void scene_end(void)
     STARTMENU_Demo3dDelete(&sScene);
     G3D_SYSTEM_Exit();
     GFL_HEAP_DeleteChecked(SCENE_HEAP);
+    bw2_title_scene_block(0);
     sSceneOn = 0;
 }
 

@@ -89,6 +89,22 @@ void bw2_title_scene_live(int on)
     g_scene_live = on;
 }
 
+/* The memory of the scene's heap, 0 bytes: give it back.  (A soft reset leaves the menu without its end: the
+ * block it had is taken again.) */
+void *bw2_title_scene_block(u32 bytes)
+{
+    static void *block;
+
+    if (bytes == 0u) {
+        free(block);
+        block = NULL;
+    } else if (block == NULL && (block = malloc(bytes)) == NULL) {
+        fprintf(stderr, "eidos_bw2: title scene: no memory (%u KB), the title menu stands on black\n",
+                (unsigned)(bytes / 1024u));
+    }
+    return block;
+}
+
 /* EIDOS_TITLE_DEBUG: what the scene takes. */
 void bw2_title_scene_room(const char *what, u32 bytes)
 {
@@ -116,7 +132,7 @@ void bw2_title_scene_shift(int *x, int *y)
 
 /* This game's own styles on the chooser (engine/ui/title/style.c), first there. */
 static const UiStyleSign k_own[] = {
-    { EIDOS_UI_STYLE_ACHROMA, "Black and white", { 0xF4F4F0u, 0xC8C8C2u, 0x5A5A5Eu }, {
+    { EIDOS_UI_STYLE_ACHROMA, "Black and white, from the DS", { 0xF4F4F0u, 0xC8C8C2u, 0x5A5A5Eu }, {
         "....DDLLL....",
         "..DDDDLLLLL..",
         ".DDDDDLLLLLL.",
