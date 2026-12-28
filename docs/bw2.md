@@ -108,6 +108,7 @@ Rows that would do nothing here are left out:
 
 | row | what it needs to work here |
 |---|---|
+| Shadows, Shadow intensity | the light over the field and the battle (`sdk/field_sun.c`, `games/bw2/nosun.c` answers for it) and the patch `ov021_fldeff_shadow`: after the themes and the battle on the map |
 | Renderer | the second renderer (`engine/platform/plat_sdlgpu.c`) in this program's build |
 | the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
 | the Multiplayer screen's own saves (`games/game<k>.sav`) and a built-in preview save in the style chooser | multiplayer (`sdk/save_games.c`) and a Black 2 save packed as `sdk/preview_save.c` has Black's |

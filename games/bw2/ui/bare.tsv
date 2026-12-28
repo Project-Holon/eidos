@@ -83,6 +83,7 @@ engine/ui/field/menu.c	menu *	=	FieldMenu, the same struct
 engine/ui/field/menu.c	it *	=	FieldMenuItem, the same struct
 engine/ui/field/menu.c	rd32(mf.menu, 0x0C	=	FieldMenu.state
 engine/ui/field/menu.c	rd32(mf->menu, 0x0C	=	FieldMenu.state
+engine/ui/field/weather.c	f *	=	FieldMap.weather
 engine/ui/field/weather.c	ws *	=	WeatherSys, the same struct
 engine/ui/field/weather.c	task *	=	WeatherTaskSys, the same struct
 engine/ui/field/weather.c	kind *	=	WeatherKindDef, the same struct

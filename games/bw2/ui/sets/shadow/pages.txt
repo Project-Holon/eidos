@@ -1,2 +1,0 @@
-# the sun and the moon over the field (the setting Shadows)
-sdk/field_sun.c
