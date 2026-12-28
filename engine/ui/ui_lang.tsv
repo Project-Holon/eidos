@@ -320,6 +320,10 @@ Time	Temps	Zeit	Tempo	Tiempo
 Pokédex	Pokédex	Pokédex	Pokédex	Pokédex
 Last saved: %u/%u/20%02u  %02u:%02u	Dernière sauvegarde : %u/%u/20%02u  %02u:%02u	Zuletzt gesichert: %u/%u/20%02u  %02u:%02u	Ultimo salvataggio: %u/%u/20%02u  %02u:%02u	Último guardado: %u/%u/20%02u  %02u:%02u
 Page, Pokémon	Page, Pokémon	Seite, Pokémon	Pagina, Pokémon	Página, Pokémon
+%d Badge	%d Badge	%d Orden	%d medaglia	%d medalla
+%d Badges	%d Badges	%d Orden	%d medaglie	%d medallas
+Badge	Badge	Orden	Medaglia	Medalla
+No signature yet	Pas encore de signature	Noch keine Unterschrift	Ancora nessuna firma	Aún sin firma
 # The mod manager, the mod rows of Settings and the Multiplayer screens.
 MODS	MODS	MODS	MOD	MODS
 %d ON	ACTIFS: %d	AN: %d	ATTIVE: %d	ACTIVOS: %d

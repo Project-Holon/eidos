@@ -26,6 +26,9 @@ typedef struct UiCardBadge {
     int won;
     const UiImage *badge;       /* the Badge, cut to its picture               */
     const UiImage *leader;      /* the Leader's face, 48 x 48                  */
+    /* the Badge's name, the Gym it is from and its Leader; "" for one the player does not have */
+    const char *name, *place, *leader_name;
+    UiSpot spot;                /* out, with picks_badge: a tap picks it       */
 } UiCardBadge;
 
 typedef struct UiCardPage {
@@ -51,6 +54,12 @@ typedef struct UiCardPage {
     UiCardBadge badge[UI_CARD_BADGES];
     UiPageHints hints;
     UiSpot card;                /* out: a tap on it turns it                   */
+    int picks_badge;            /* out, 1: the front shows the Badge picked, so LEFT and RIGHT go through the Badges */
+    int badge_cur;              /* the Badge picked, or UI_NO_VALUE: none won  */
+    u32 badge_age;              /* frames since it was picked                  */
+    const char *n_won_words;    /* "2 Badges"                                  */
+    const UiImage *signature;   /* 192 x 64, only its alpha counts; NULL: not signed */
+    const char *unsigned_words; /* "No signature yet"                          */
 } UiCardPage;
 
 #endif /* EIDOS_UI_PAGES_CARD_H */

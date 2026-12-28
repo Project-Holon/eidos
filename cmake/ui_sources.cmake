@@ -22,6 +22,7 @@ set(EIDOS_MENU_SOURCES
     ${_ui}/menus/egg.c
     ${_ui}/menus/ending.c
     ${_ui}/menus/entree.c
+    ${_ui}/menus/in_window.c
     ${_ui}/menus/geonet.c
     ${_ui}/menus/link_trade.c
     ${_ui}/menus/oekaki.c

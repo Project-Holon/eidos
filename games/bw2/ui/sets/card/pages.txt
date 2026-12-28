@@ -1,0 +1,3 @@
+# the Trainer Card and the Badge case (ov186, run by ov012 trcard_sys.c)
+engine/ui/menus/card.c
+engine/ui/menus/card_page.c

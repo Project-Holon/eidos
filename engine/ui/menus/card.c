@@ -42,7 +42,7 @@ static int plausible(const void *p)
 
 static int card_read(CardInfo *ci)
 {
-    void *gs, *cur, *work, *child, *ccur, *param, *vw;
+    void *gs, *cur, *work, *child, *ccur, *param, *vw, *args;
 
     memset(ci, 0, sizeof *ci);
     if (!MN_GAME || !bw_overlay_is_loaded(111)) {
@@ -85,7 +85,8 @@ static int card_read(CardInfo *ci)
         ci->stable = rd8(vw, 0x32C6) == 0u || rd8(vw, 0x32C6) == 5u;
         return 1;
     }
-    if (plausible(rdp(vw, 0x108)) && rdp(rdp(vw, 0x108), 0x00) == ci->prof) {
+    args = rdp(vw, 0x108);
+    if (plausible(args) && rdp(args, 0x00) == ci->prof) {
         ci->kind = CK_BADGE;
         return 1;
     }
@@ -111,6 +112,7 @@ static int card_match(void)
  * index 2 is the plate, 1 the silhouettes' fill (and the frame's lines),
  * 4 5 6 7 14 15 their outlines.  The silhouettes are the pieces that do
  * not touch the picture's edge. */
+#define CASE_CHARS 25u
 #define CASE_W 256
 #define CASE_H 80
 
@@ -121,30 +123,6 @@ typedef struct Silhouette {
 
 static Silhouette g_sil[8];
 static int g_sil_n = -1;    /* -1 not tried, else the count found          */
-
-static const u8 *arc_member_alloc(const char *path, u32 member, u32 *size)
-{
-    BwArcFile f;
-    long n;
-    u8 *buf = NULL;
-
-    if (bw_arc_open(&f, path) != 0) {
-        return NULL;
-    }
-    n = bw_arc_member_size(&f, member);
-    if (n > 0) {
-        buf = (u8 *)malloc((size_t)n);
-        if (buf != NULL && bw_arc_read_member(&f, member, buf, (u32)n) != n) {
-            free(buf);
-            buf = NULL;
-        }
-        if (buf != NULL && size != NULL) {
-            *size = (u32)n;
-        }
-    }
-    bw_arc_close(&f);
-    return buf;
-}
 
 static int sil_cmp(const void *a, const void *b)
 {
@@ -167,14 +145,15 @@ static int sil_ink(const u8 *px, int x, int y)
 static void sil_load(void)
 {
     u32 size = 0;
-    const u8 *chr, *i, *end;
+    u8 *chr;
+    const u8 *i, *end;
     static u8 px[CASE_W * CASE_H];
     static int label[CASE_W * CASE_H];
     static int stack[CASE_W * CASE_H];
     int x, y, found = 0, ncomp = 0;
 
     g_sil_n = 0;
-    chr = arc_member_alloc("a/0/4/0", 25, &size);
+    chr = ui_arc_member(UI_ARC_CARD, CASE_CHARS, &size);
     if (debug_on()) {
         fprintf(stderr, "ui: case member %p size %u\n", (const void *)chr, size);
     }
@@ -188,7 +167,7 @@ static void sil_load(void)
         }
     }
     if (i + 8 >= end || i + 0x20 + 352u * 32u > end) {
-        free((void *)chr);
+        free(chr);
         return;
     }
     {
@@ -203,7 +182,7 @@ static void sil_load(void)
             }
         }
     }
-    free((void *)chr);
+    free(chr);
     memset(label, 0, sizeof label);
     for (y = 0; y < CASE_H; y++) {
         for (x = 0; x < CASE_W; x++) {
@@ -485,34 +464,11 @@ void card_money(const CardInfo *ci, char *t, int n)
     snprintf(t, (size_t)n, "\xEF\xBF\xA5%u", rd32(ci->prof, 0x20));
 }
 
-int card_back_rows(const CardInfo *ci, BackRow *rows)
+int card_rows_later(const CardInfo *ci, BackRow *rows, int n)
 {
     void *p = ci->prof;
-    int n = 0;
-    u32 flags = rd32(p, 0x68);
-    static const u32 rec[7] = { 0x38, 0x3C, 0x40, 0x44, 0x4C, 0x50, 0x54 };
-    int i;
+    const u32 flags = rd32(p, 0x68);
 
-    rows[n].label = card_label(5, "ID No.");
-    snprintf(rows[n++].value, sizeof rows[0].value, "%05u", rd16(p, 0x28));
-    rows[n].label = card_label(6, "TIME");
-    card_time(ci, rows[n++].value, (int)sizeof rows[0].value);
-    rows[n].label = card_label(7, "ADVENTURE STARTED");
-    snprintf(rows[n++].value, sizeof rows[0].value, "%u/%u/%u", rd8(p, 0x30), rd8(p, 0x31),
-             2000u + rd8(p, 0x2F));
-    rows[n].label = card_label(8, "HALL OF FAME DEBUT");
-    if (rd8(p, 0x33) != 0u) {
-        snprintf(rows[n++].value, sizeof rows[0].value, "%u/%u/%u", rd8(p, 0x33), rd8(p, 0x34),
-                 2000u + rd8(p, 0x32));
-    } else {
-        snprintf(rows[n++].value, sizeof rows[0].value, "---");
-    }
-    for (i = 0; i < 7; i++) {
-        rows[n].label = card_label(9u + (u32)i, "");
-        snprintf(rows[n++].value, sizeof rows[0].value, "%u", rd32(p, rec[i]));
-    }
-    rows[n].label = card_label(16, "");
-    snprintf(rows[n++].value, sizeof rows[0].value, "%u", rd32(p, 0x58));
     if (flags & 1u) {
         rows[n].label = card_label(17, "");
         snprintf(rows[n++].value, sizeof rows[0].value, "%u", rd16(p, 0x5C));
@@ -536,10 +492,43 @@ int card_back_rows(const CardInfo *ci, BackRow *rows)
     return n;
 }
 
+int card_back_rows(const CardInfo *ci, BackRow *rows)
+{
+    void *p = ci->prof;
+    int n = 0;
+    static const u32 rec[7] = { 0x38, 0x3C, 0x40, 0x44, 0x4C, 0x50, 0x54 };
+    int i;
+
+    rows[n].label = card_label(5, "ID No.");
+    snprintf(rows[n++].value, sizeof rows[0].value, "%05u", rd16(p, 0x28));
+    rows[n].label = card_label(6, "TIME");
+    card_time(ci, rows[n++].value, (int)sizeof rows[0].value);
+    rows[n].label = card_label(7, "ADVENTURE STARTED");
+    snprintf(rows[n++].value, sizeof rows[0].value, "%u/%u/%u", rd8(p, 0x30), rd8(p, 0x31),
+             2000u + rd8(p, 0x2F));
+    rows[n].label = card_label(8, "HALL OF FAME DEBUT");
+    if (rd8(p, 0x33) != 0u) {
+        snprintf(rows[n++].value, sizeof rows[0].value, "%u/%u/%u", rd8(p, 0x33), rd8(p, 0x34),
+                 2000u + rd8(p, 0x32));
+    } else {
+        snprintf(rows[n++].value, sizeof rows[0].value, "---");
+    }
+    for (i = 0; i < 7; i++) {
+        rows[n].label = card_label(9u + (u32)i, "");
+        snprintf(rows[n++].value, sizeof rows[0].value, "%u", rd32(p, rec[i]));
+    }
+    rows[n].label = card_label(16, "");
+    snprintf(rows[n++].value, sizeof rows[0].value, "%u", rd32(p, 0x58));
+    return card_rows_later(ci, rows, n);
+}
+
 /* The case along the card's bottom: the eight silhouettes, the earned
  * ones bright. */
 /* The eight badges as the game's badge viewer draws them: one picture each,
  * composed once from its cell (the viewer's characters, cells and palette). */
+#define BADGE_CHARS  27u
+#define BADGE_CELLS  45u
+#define BADGE_COLORS 3u
 #define BADGE_W 40
 #define BADGE_H 64
 static u8 g_badge_px[8][BADGE_W * BADGE_H * 4];
@@ -549,9 +538,9 @@ static int g_badge_ok = -1;        /* -1 not tried, 0 failed, 1 loaded */
 static void badge_load(void)
 {
     u32 cs = 0, es = 0, ps = 0;
-    const u8 *chr = arc_member_alloc("a/0/4/0", 27, &cs);
-    const u8 *cer = arc_member_alloc("a/0/4/0", 45, &es);
-    const u8 *clr = arc_member_alloc("a/0/4/0", 3, &ps);
+    u8 *chr = ui_arc_member(UI_ARC_CARD, BADGE_CHARS, &cs);
+    u8 *cer = ui_arc_member(UI_ARC_CARD, BADGE_CELLS, &es);
+    u8 *clr = ui_arc_member(UI_ARC_CARD, BADGE_COLORS, &ps);
     G2dNcgr ncgr;
     G2dNcer ncer;
     G2dPalette pal;
@@ -629,9 +618,9 @@ static void badge_load(void)
         g2d_ncer_free(&ncer);
     }
     g2d_palette_free(&pal);
-    free((void *)chr);
-    free((void *)cer);
-    free((void *)clr);
+    free(chr);
+    free(cer);
+    free(clr);
 }
 
 /* How wide a badge's picture is (its last column with a pixel, plus one). */
@@ -731,7 +720,14 @@ static void card_keys(const CardInfo *ci, const EidosUiFrame *in)
     const u32 keys = BW_KEY_LEFT | BW_KEY_RIGHT | BW_KEY_A, edge = eidos_ui_keys_pressed();
 
     eidos_ui_take_keys(g_card_show > 0 ? keys | BW_KEY_UP | BW_KEY_DOWN : keys);
-    if ((edge & keys) != 0u) {
+    if (g_card_show <= 0 && UI_THEME_PAGE(card) && card_page_picks(0)) {
+        if ((edge & (BW_KEY_LEFT | BW_KEY_RIGHT)) != 0u) {
+            (void)card_page_picks((edge & BW_KEY_RIGHT) != 0u ? 1 : -1);
+        }
+        if ((edge & BW_KEY_A) != 0u) {
+            card_flip(ci, in);
+        }
+    } else if ((edge & keys) != 0u) {
         card_flip(ci, in);
     }
     if (g_card_show > 0 && (edge & (BW_KEY_UP | BW_KEY_DOWN)) != 0u) {
