@@ -338,6 +338,7 @@ int shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
     page_answers(s, m, in);
     page_hints(m);
     m->room_end = 0;
+    m->room_ends = shop_room_ends();
     ui_theme_pages()->shop(c, m);
 
     if (m->step == UI_SHOP_ASK && m->ask.n == 2) {

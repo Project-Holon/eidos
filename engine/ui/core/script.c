@@ -588,6 +588,7 @@ void eidos_ui_game_frame(void)
         ui_debug_battle();
         ui_debug_preview();
         ui_debug_script();
+        ui_debug_shop();
         ui_debug_open();
         ui_debug_ltrade();
         ui_debug_seek(bw_input_frame_number());

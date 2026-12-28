@@ -4,6 +4,7 @@
 
 #include "field.h"
 #include "spoken.h"
+#include "cgear_page.h"
 
 static int g_cgear_plain;           /* the theme's C-Gear sheet is the bar carried on: its button is not lit */
 static int small_button_w(const char *label, const char *key);
@@ -340,6 +341,11 @@ int cgear_ui_tile(int i, const char **name, int *state)
 {
     const int on = g_field_cgear_panel != NULL && rd8(g_field_cgear_panel, 0x45A) != 0;    /* (field_run: comm) */
 
+    if (i == CG_TILES && g_field_cgear_panel != NULL && cgear_page_on()) {
+        *name = ui_tr("CUSTOMIZATION");
+        *state = on ? -1 : -2;
+        return 1;
+    }
     if (i < 0 || i >= CG_TILES || g_field_cgear_panel == NULL) {
         return 0;
     }
@@ -355,6 +361,10 @@ int cgear_ui_press(int i)
 
     if (!cgear_ui_tile(i, &name, &state) || state == -2) {
         return 0;
+    }
+    if (i == CG_TILES) {
+        g_field_show_cgear = 2;
+        return 1;
     }
     cgear_tap(i);
     return 1;
@@ -498,6 +508,105 @@ int field_cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
     }
     return res;
 }
+
+void field_cgear_press(int entry)
+{
+    if (entry >= 0 && entry < CG_TILES) {
+        cgear_tap(entry);
+    }
+}
+
+/* A tile of the plain sheet, in the theme's own look where it has one. */
+static void plain_tile(EidosUiCtx *c, int themed, int x, int y, int w, int h, int hot, u32 edge, int a, UiSpot *spot)
+{
+    if (themed) {
+        UiPart tile = { { x, y, w, h }, hot, 0, 0, 0 };
+
+        (void)ui_part(c, "sheet-tile", &tile);
+    } else {
+        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 4, hot ? UI_EDGE : UI_BODY2, edge, a);
+    }
+    memset(spot, 0, sizeof *spot);
+    spot->r = ui_rect(x, y, w, h);
+}
+
+/* The sheet of field_cgear_drop with the player's shape on the channels'
+ * tiles, and under its right end one entry more, with the player's board. */
+void field_cgear_plain(EidosUiCtx *c, UiCgearMenu *m)
+{
+    const int bw = 76, bhh = 28, gap = 4, pad = 5, foot_h = 16, room = m->in.w - 4 - 54;
+    const int two_rows = pad * 2 + CG_TILES * bw + (CG_TILES - 1) * gap > room - 4, per_row = two_rows ? CG_STATE : CG_TILES;
+    const int w = pad * 2 + per_row * bw + (per_row - 1) * gap, h = pad * 2 + bhh + (two_rows ? gap + foot_h : 0);
+    const int bx0 = ui_max(m->from.r.x + w > room ? room - w : m->from.r.x, 2), y0 = m->bar, cx = bx0 + w - 166, cy = y0 + h - 1;
+    const int themed = ui_theme_active_has_frame();
+    int i, tx;
+
+    if (themed) {
+        (void)ui_part_at(c, "sheet", bx0, y0, w, h);
+    } else {
+        ui_panel(c, bx0, y0, w, h, UI_CUT_BL | UI_CUT_BR, 5, UI_BODY, UI_EDGE, 235);
+        ui_fill(c, bx0 + 5, y0 + h - 1, w - 10, 1, UI_CYAN, 255);
+    }
+    /* the player's board: the sheet goes on down with it */
+    {
+        UiCgearEntry *e = &m->entry[UI_GEAR_CUSTOMIZE];
+        const int hot = m->at_lit && m->cur == UI_GEAR_CUSTOMIZE;
+
+        if (themed) {
+            (void)ui_part_at(c, "sheet", cx, cy, 166, 88);
+        } else {
+            ui_panel(c, cx, cy, 166, 88, UI_CUT_BL | UI_CUT_BR, 5, UI_BODY, UI_EDGE, 255);
+            ui_fill(c, cx + 1, cy - 5, 164, 6, UI_BODY, 255);
+            ui_fill(c, cx + 165, cy - 6, 1, 8, UI_EDGE, 255);
+            ui_fill(c, cx + 5, cy + 87, 156, 1, UI_CYAN, 255);
+        }
+        plain_tile(c, themed, cx + 5, cy, 156, 83, hot, UI_EDGE2, e->off ? 150 : 245, &e->spot);
+        if (hot && !themed) {
+            ui_fill(c, cx + 9, cy, 152, 1, UI_CYAN, 255);
+        }
+        ui_fill(c, cx + 9, cy + 14, 148, 65, UI_RAW(0x050808u), 255);
+        ui_cgear_board_half(c, m->board, cx + 11, cy + 15, 0x2C443Au);
+        ui_text(c, cx + 13, cy + 3, e->label, e->off ? UI_GREY : UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
+    }
+    for (i = 0; i < CG_TILES; i++) {
+        UiCgearEntry *e = &m->entry[i];
+        const int foot = i >= CG_STATE, low = foot && two_rows, nfoot = CG_TILES - CG_STATE;
+        const int tw = low ? (w - pad * 2 - (nfoot - 1) * gap) / nfoot : bw, th = low ? foot_h : bhh;
+        const int bx = low ? bx0 + pad + (i - CG_STATE) * (tw + gap) : bx0 + pad + i * (tw + gap);
+        const int by = low ? y0 + pad + bhh + gap : y0 + pad;
+        const int hot = m->at_lit && m->cur == i && !e->off;
+
+        plain_tile(c, themed, bx, by, tw, th, hot, e->lit ? e->rgb : UI_EDGE2, e->off ? 150 : 245, &e->spot);
+        if (!foot) {
+            ui_fill(c, bx + 4, by + 4, 3, th - 8, e->lit ? e->rgb : UI_EDGE2, 255);
+            tx = ui_text(c, bx + 11, by + 15, e->state, e->off ? UI_EDGE2 : e->lit ? e->rgb : UI_GREY, -1, UI_FONT_SMALL, 1);
+            /* the player's shape, where the words leave it the room */
+            if (e->kind > 0) {
+                EidosUiRect saved;
+
+                ui_push(c, 0, 0, &saved);
+                ui_clip(c, tx + 1, by, bx + tw - tx - 1, th);
+                ui_cgear_cell_half(c, m->board->cells, e->kind, UI_CGEAR_LIT, bx + 58, by + 1, 0,
+                                   e->off || !m->gear_on ? 110 : e->lit ? 255 : 200);
+                ui_pop(c, 0, 0, &saved);
+                ui_push(c, 0, 0, &saved);
+                ui_clip(c, bx, by, tw, 15);
+                ui_cgear_cell_half(c, m->board->cells, e->kind, UI_CGEAR_LIT, bx + 58, by + 1, 0,
+                                   e->off || !m->gear_on ? 110 : e->lit ? 255 : 200);
+                ui_pop(c, 0, 0, &saved);
+            }
+            ui_text(c, bx + 11, by + 3, e->label, e->off ? UI_GREY : e->lit ? UI_WHITE : UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
+        } else {
+            char fit[48];
+            const char *name = ui_text_fit(fit, sizeof fit, e->label, tw - 4, UI_FONT_SMALL);
+
+            ui_text(c, bx + (tw - ui_text_w(name, UI_FONT_SMALL)) / 2, by + ui_text_y(th, UI_FONT_SMALL), name,
+                    e->off ? UI_GREY : UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
+        }
+    }
+    m->foot = cy + 90;
+}
+
 #define INTRO_ONLINE 18             /* the frame ONLINE lights            */
 #define INTRO_WIRELESS 28           /* and WIRELESS                       */
 #define INTRO_HOLD 90               /* frames it stays after WIRELESS lit */
@@ -536,7 +645,13 @@ void field_cgear_intro_sheet(EidosUiCtx *c, const EidosUiFrame *in, int cw, int 
     }
     ui_push(c, 0, 0, &saved);
     ui_clip(c, 0, bh, cw, open);
-    (void)field_cgear_drop(c, in, cw, bh, wireless, online, (online << 1) | (wireless << 2) | 8);
+    if (cgear_page_on()) {
+        const CgearLinks l = { wireless, online, (online << 1) | (wireless << 2) | 8 };
+
+        g_cgear_drop_bottom = cgear_page_show(c, in, bh, &l);
+    } else {
+        (void)field_cgear_drop(c, in, cw, bh, wireless, online, (online << 1) | (wireless << 2) | 8);
+    }
     ui_pop(c, 0, 0, &saved);
     /* the glow along the bar's edge: a flash as each channel lights, then a
      * slow breath (about two seconds) while the C-Gear starts */

@@ -14,6 +14,12 @@ extern const UiThemePages harmonia_pages, plasma_pages;
 /* pages in files of their own */
 void harmonia_card(EidosUiCtx *c, UiCardPage *m);
 void plasma_card(EidosUiCtx *c, UiCardPage *m);
+void harmonia_pc(EidosUiCtx *c, UiPcPage *m);
+void plasma_pc(EidosUiCtx *c, UiPcPage *m);
+void harmonia_cgear(EidosUiCtx *c, UiCgearMenu *m);
+void harmonia_cgear_custom(EidosUiCtx *c, UiCgearCustom *m);
+void plasma_cgear(EidosUiCtx *c, UiCgearMenu *m);
+void plasma_cgear_custom(EidosUiCtx *c, UiCgearCustom *m);
 
 /* theme_harmonia.c's and theme_plasma.c's surfaces */
 void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a);
@@ -39,6 +45,9 @@ void bw_text_right(EidosUiCtx *c, int right, int y, const char *s, u32 rgb, s32 
 /* In a place w wide, from its left end or in its middle: the smaller type
  * when the large one is too wide, then cut with dots. */
 void bw_text_in(EidosUiCtx *c, int x, int y, int w, const char *s, u32 rgb, s32 shadow, int middle);
+/* The large type, each dot two wide, without a shadow; the smaller type in a place w wide. */
+void bw_text_twice(EidosUiCtx *c, int x, int y, const char *s, u32 rgb);
+void bw_text_small(EidosUiCtx *c, int x, int y, int w, const char *s, u32 rgb, s32 shadow, int middle);
 /* The words of a button h high, x and w its free part: a long word gets two
  * lines (h 28 or more) before the smaller type.  lean: the second line's
  * step to the left. */
@@ -47,6 +56,13 @@ void bw_label(EidosUiCtx *c, int x, int y, int w, int h, const char *s, u32 rgb,
 void bw_box(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a);
 /* A picture's shape in one colour. */
 void bw_shape(EidosUiCtx *c, int x, int y, const UiImage *im, u32 rgb, int a);
+/* The same, each dot k wide. */
+void bw_shape_k(EidosUiCtx *c, int x, int y, const UiImage *im, int k, u32 rgb, int a);
+/* A picture k times as large; `missed`: its colours nearly grey and darker, what the PC's filter does not find.  For any
+ * theme's page. */
+void bw_picture_or_grey(EidosUiCtx *c, int x, int y, const UiImage *im, int k, int missed);
+/* n dots of row sy of a picture, from its column sx on, num / den of its columns a dot; rgb when there is no picture. */
+void bw_picture_row(EidosUiCtx *c, int x, int y, int n, const UiImage *im, int sx, int sy, int num, int den, u32 rgb, int a);
 /* A ring of dots, three wide, r its outer radius. */
 void bw_ring(EidosUiCtx *c, int x, int y, int r, u32 rgb);
 /* A small arrow 5 x 9, dir 1 to the right, -1 to the left. */

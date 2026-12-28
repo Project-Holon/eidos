@@ -498,6 +498,7 @@ typedef struct UiShopPage {
     int middle;                 /* out: as the Bag's; not with `across`        */
     int room_end;               /* out, for a page without a `panel`: where its own things begin at the right.  The
                                    world moves aside so that the room, which may end there, reaches it.  0: not moved */
+    int room_ends;              /* the room itself ends there, black beside it: a Pokémon Center's */
 } UiShopPage;
 
 /* ---- the battle ---- */
@@ -512,16 +513,20 @@ typedef struct UiShopPage {
 #include "pages/title.h"
 #include "pages/settings.h"
 #include "pages/dex.h"
+#include "pages/pc.h"
+#include "pages/cgear.h"
 
 /* ---- the table ---- */
 
 /* The pages a theme may draw on a canvas of 480 x 270 dots, a third larger
  * than the others' (UiThemePages.large). */
-enum { UI_LARGE_CARD = 1, UI_LARGE_PC = 2, UI_LARGE_MAIL = 4, UI_LARGE_DIPLOMA = 8 };
+enum { UI_LARGE_CARD = 1, UI_LARGE_PC = 2, UI_LARGE_MAIL = 4, UI_LARGE_DIPLOMA = 8,
+       UI_LARGE_CGEAR = 16 /* 480 is enough for it, at the usual scale (ui_page_want_narrow) */ };
 
 /* A new page goes in at the end. */
 struct UiThemePages {
     unsigned large;             /* UI_LARGE_*: this theme's pages of 480 x 270 dots */
+    int cgear_fine;             /* 1: the C-Gear's menu draws at the window's own pixels (fine.h) */
     void (*hints)(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent);
     void (*field_bar)(EidosUiCtx *c, UiFieldBar *m);
     void (*field_menu)(EidosUiCtx *c, UiFieldMenu *m);
@@ -542,6 +547,9 @@ struct UiThemePages {
     void (*title_menu)(EidosUiCtx *c, UiTitlePage *m);
     void (*settings)(EidosUiCtx *c, UiSettingsPage *m);
     void (*dex)(EidosUiCtx *c, UiDexPage *m);
+    void (*pc)(EidosUiCtx *c, UiPcPage *m);
+    void (*cgear)(EidosUiCtx *c, UiCgearMenu *m);
+    void (*cgear_custom)(EidosUiCtx *c, UiCgearCustom *m);
     short title_dx, title_dy;   /* the scene behind the title menu stands this many dots aside, so that the rows leave it free */
 };
 typedef struct UiThemePages UiThemePages;
@@ -553,6 +561,8 @@ const UiThemePages *ui_theme_pages(void);
 /* For the match of a page's recipe: takes the canvas of 480 x 270 dots for
  * this frame when the theme draws the page that large (UI_LARGE_*). */
 void ui_page_want_large(unsigned page);
+/* The same for a page that fits a canvas of 480 dots as it is (4:3): the scale stays. */
+void ui_page_want_narrow(unsigned page);
 int ui_theme_page_missing(const char *name);
 #define UI_THEME_PAGE(slot) \
     (ui_theme_pages() != NULL && (ui_theme_pages()->slot != NULL || ui_theme_page_missing(#slot)))

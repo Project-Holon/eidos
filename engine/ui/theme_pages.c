@@ -60,6 +60,15 @@ void ui_page_want_large(unsigned page)
     }
 }
 
+void ui_page_want_narrow(unsigned page)
+{
+    const UiThemeOps *t = ui_theme_active();
+
+    if (t != NULL && t->pages != NULL && (t->pages->large & page) != 0u && eidos_ui_frame_in() != NULL) {
+        g_large_frame = eidos_ui_frame_in()->frame;
+    }
+}
+
 int ui_theme_page_missing(const char *name)
 {
     /* (the theme and the page's word by address: both are constants) */

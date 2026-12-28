@@ -84,54 +84,6 @@ static UiImage picture_cut(const u8 *from, int from_w, int x, int y, int w, int 
     return im;
 }
 
-/* A face of the card: its screen of 256 colour tiles. */
-static UiImage card_picture(u32 chars, u32 screen, u32 palette)
-{
-    u32 cs = 0, ss = 0, ps = 0, x, y;
-    u8 *chr = ui_arc_member(UI_ARC_CARD, chars, &cs), *scr = ui_arc_member(UI_ARC_CARD, screen, &ss),
-       *pal = ui_arc_member(UI_ARC_CARD, palette, &ps);
-    G2dNcgr ncgr;
-    G2dNscr nscr;
-    G2dPalette colors = { NULL, 0 };
-    const int have_g = chr != NULL && g2d_ncgr_parse(&ncgr, chr, cs) == 0;
-    const int have_s = scr != NULL && g2d_nscr_parse(&nscr, scr, ss) == 0;
-    UiImage im = { 0, 0, NULL };
-
-    if (have_g && have_s && pal != NULL && g2d_palette_append_nclr(&colors, pal, ps) == 0 && ncgr.bytes_per_tile == 64) {
-        im = picture_new(UI_CARD_PICTURE_W, UI_CARD_PICTURE_H);
-    }
-    for (y = 0; im.rgba != NULL && y < UI_CARD_PICTURE_H / 8u && y < nscr.tiles_high; y++) {
-        for (x = 0; x < UI_CARD_PICTURE_W / 8u && x < nscr.tiles_wide; x++) {
-            const u16 e = nscr.entries[y * nscr.tiles_wide + x];
-            u8 px[64];
-            u32 i;
-
-            g2d_bg_tile(&ncgr, G2D_SCR_TILE(e), G2D_SCR_HFLIP(e), G2D_SCR_VFLIP(e), px);
-            for (i = 0; i < 64; i++) {
-                u8 *q = (u8 *)im.rgba + ((size_t)(y * 8 + i / 8) * UI_CARD_PICTURE_W + x * 8 + i % 8) * 4;
-
-                if (px[i] != 0 && px[i] < colors.count) {
-                    q[0] = colors.colors[px[i]].r;
-                    q[1] = colors.colors[px[i]].g;
-                    q[2] = colors.colors[px[i]].b;
-                    q[3] = 255;
-                }
-            }
-        }
-    }
-    if (have_g) {
-        g2d_ncgr_free(&ncgr);
-    }
-    if (have_s) {
-        g2d_nscr_free(&nscr);
-    }
-    g2d_palette_free(&colors);
-    free(chr);
-    free(scr);
-    free(pal);
-    return im;
-}
-
 /* The Leaders' faces: a texture each, the face in the middle 48 x 48 of 64 x 64. */
 void card_leaders(u32 member, UiImage faces[8])
 {
@@ -191,7 +143,8 @@ static void art_load(int white, int stage)
     if (g_art_stage != stage) {
         for (i = 0; i < 2; i++) {
             picture_free(&g_face_picture[i]);
-            g_face_picture[i] = card_picture(k_art[white].chars, k_art[white].screen[i], k_art[white].palette + (u32)stage);
+            g_face_picture[i] = ui_arc_screen(UI_ARC_CARD, k_art[white].chars, k_art[white].screen[i],
+                                              k_art[white].palette + (u32)stage, UI_CARD_PICTURE_W, UI_CARD_PICTURE_H);
         }
     }
     g_art_white = white;

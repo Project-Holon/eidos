@@ -159,6 +159,7 @@ static void townmap(EidosUiCtx *c, UiTownMapPage *m)
 /* ---------------------------------------------------------------- */
 
 #define SHOP_HUE  0x2060D0u
+#define SHOP_CORNER 32          /* how far the room ends left of the slant's top */
 #define SHOP_BAND 115           /* the band's height over the key bar       */
 #define SHOP_ROW  50
 
@@ -285,10 +286,16 @@ static void shop(EidosUiCtx *c, UiShopPage *m)
     const int buttons = m->ask.n > 0 && (m->step != UI_SHOP_AMOUNT || m->in.device == UI_DEV_TOUCH);
     int i;
 
-    /* a column from the bar's height to the card, as steep as the card: the room ends behind its edge */
-    m->room_end = right - 288 + line / 2;
-    plasma_lean(c, right - 288, 0, 640, line, 0x141414u, 0x141414u, 255);
-    plasma_lean(c, right - 287, 0, 640, line, rx_mix(0x0C0C0Eu, SHOP_HUE, 22, 100), rx_mix(0x18181Au, SHOP_HUE, 45, 100), 255);
+    /* The page's blue begins on the line of the card's left side, which runs on to the top.  The room stands as far to
+     * the right as the clerks stay beside the card.  A Pokémon Center ends before the line's top end, along an upright
+     * edge: there the blue fills the corner. */
+    m->room_end = right - 288 + line / 2 - SHOP_CORNER;
+    for (i = 0; i < line; i++) {
+        const int x = right - 288 + (line - i) / 2, from = m->room_ends ? ui_min(x + 1, m->room_end - 3) : x + 1;
+
+        bw_box(c, from, i, m->in.w - from, 1, rx_mix(rx_mix(0x0C0C0Eu, SHOP_HUE, 22, 100), rx_mix(0x18181Au, SHOP_HUE, 45, 100), i, line), 255);
+        bw_box(c, x, i, 1, 1, 0x141414u, 255);
+    }
     shop_shown(c, m, right - 288, line);
     bw_box(c, 0, line + 1, m->in.w, SHOP_BAND - 1, 0x141416u, 255);   /* the room's edge does not show through */
     plasma_band(c, 0, line, m->in.w, SHOP_BAND, 255);
@@ -318,8 +325,13 @@ static void shop(EidosUiCtx *c, UiShopPage *m)
 }
 
 const UiThemePages plasma_pages = {
+    .large = UI_LARGE_PC | UI_LARGE_CGEAR,
+    .cgear_fine = 1,
     .hints = bw_hints,
     .card = plasma_card,
     .shop = shop,
     .townmap = townmap,
+    .pc = plasma_pc,
+    .cgear = plasma_cgear,
+    .cgear_custom = plasma_cgear_custom,
 };
