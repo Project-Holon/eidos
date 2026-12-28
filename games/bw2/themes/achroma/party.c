@@ -306,25 +306,27 @@ static void side_item(const Side *d, const UiPartyPlace *p)
 {
     const UiPartyPage *m = d->m;
     const AcPara words = { NULL, ac_edge(&d->s, 96.0f) + 18.0f, 76.0f, d->right, 14.0f, 4, 3, 1, 0, 0 };
+    float down;
     char t[24];
 
     item_head(d, &m->item, 60.0f);
-    ac_para(d->c, &words, m->item.text);
+    /* a text of more than four lines moves what stands below it */
+    down = 14.0f * (float)ui_clamp(ac_para(d->c, &words, m->item.text) - words.max, 0, 6);
     if (p == NULL) {
         return;
     }
-    ac_panel(d->c, &d->s, &m->in, 142.0f, 158.0f, 7.0f);
-    ac_text(d->c, ac_edge(&d->s, 150.0f) + 18.0f, 143.0f, p->mon.name, AC_WHITE, d->light, UI_FONT_LARGE, 3);
+    ac_panel(d->c, &d->s, &m->in, 142.0f + down, 158.0f + down, 7.0f);
+    ac_text(d->c, ac_edge(&d->s, 150.0f + down) + 18.0f, 143.0f + down, p->mon.name, AC_WHITE, d->light, UI_FONT_LARGE, 3);
     if (p->mon.egg) {
         return;
     }
-    ac_shade(d->c, &d->s, &m->in, 170.0f, 196.0f);
-    ac_ink_in(d->c, ac_edge(&d->s, 183.0f) + 18.0f, 173.0f, ui_tr("HP"), GREY, 4);
+    ac_shade(d->c, &d->s, &m->in, 170.0f + down, 196.0f + down);
+    ac_ink_in(d->c, ac_edge(&d->s, 183.0f + down) + 18.0f, 173.0f + down, ui_tr("HP"), GREY, 4);
     snprintf(t, sizeof t, "%d/%d", p->mon.hp, p->mon.maxhp);
-    ac_ink_right(d->c, d->right - 2.0f, 173.0f, t, 4);
-    hp_line(d, &p->mon, 212.0f);
-    ac_ink(d->c, &ac_paper, ac_edge(&d->s, 250.0f) + 18.0f, 240.0f, m->held, UI_FONT_LARGE,
-           ac_size_for(d->c, m->held, d->right - ac_edge(&d->s, 250.0f) - 18.0f, 4));
+    ac_ink_right(d->c, d->right - 2.0f, 173.0f + down, t, 4);
+    hp_line(d, &p->mon, 212.0f + down);
+    ac_ink(d->c, &ac_paper, ac_edge(&d->s, 250.0f + down) + 18.0f, 240.0f + down, m->held, UI_FONT_LARGE,
+           ac_size_for(d->c, m->held, d->right - ac_edge(&d->s, 250.0f + down) - 18.0f, 4));
 }
 
 /* A move is taught: the machine and what the move does. */

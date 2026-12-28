@@ -32,12 +32,9 @@ static int sheets_down(const UiPageIn *in)
 /* The question or what came of it: one line where it has room, however the game breaks it, else two smaller ones. */
 static void draw_message(EidosUiCtx *c, const char *s, float y, float room, int light)
 {
-    char one[256], *p;
+    char one[256];
 
-    snprintf(one, sizeof one, "%s", s);
-    for (p = one; *p != '\0'; p++) {
-        *p = *p == '\n' ? ' ' : *p;
-    }
+    ac_join_lines(one, (int)sizeof one, s);
     if (fx_text_w(c, one, UI_FONT_LARGE, 4) <= room) {
         ac_text(c, 14.0f, y + 9.0f, one, AC_WHITE, light, UI_FONT_LARGE, 4);
     } else {

@@ -113,6 +113,8 @@ float ac_text(EidosUiCtx *c, float x, float y, const char *utf8, u32 rgb, int li
 float ac_ink(EidosUiCtx *c, const AcPaper *p, float x, float y, const char *utf8, int font, int thirds);
 /* The same over several lines, `step` dots apart, at most `max`; returns how many. */
 int   ac_text_wrapped(EidosUiCtx *c, float x, float y, float wide, int step, int max, const char *utf8, u32 rgb, int light, int thirds);
+/* The game's text without its own line breaks, which are for the DS screens; an empty line stays. */
+void  ac_join_lines(char *dst, int n, const char *src);
 /* How much lower a line in the large font stands in a bar: 1 for one with an accented capital and no tail, else 0. */
 int   ac_text_drop(const char *utf8);
 
