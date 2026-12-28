@@ -1,0 +1,46 @@
+# The structs of overlays 199 and 190 are those of Black's 123 and 115.
+engine/ui/menus/online.c	rdp(lp, 0x00	=	Proc
+engine/ui/menus/online.c	rdp(cur, 0x00	=	Proc
+engine/ui/menus/online.c	rdp(w, program == 3 ? 0x34 : 0x04	=	GsyncMenuWork, GsyncStateWork, WifiloginWork, WifiloginMsgWork: the same structs
+engine/ui/menus/online.c	rdp(w, program == 3 ? 0x38 : 0x08	=	GsyncMenuWork, GsyncStateWork, WifiloginWork, WifiloginMsgWork: the same structs
+engine/ui/menus/online.c	rd32(ew, 0x5C	=	NetErrWork, the same struct
+engine/ui/menus/online.c	rd32(ew, 0x48	=	NetErrWork, the same struct
+engine/ui/menus/online.c	ew + 0x48	=	NetErrWork, the same struct
+engine/ui/menus/online.c	rd32(ew, 0x60	=	NetErrWork, the same struct
+engine/ui/menus/online.c	rdp(msg, 0x30	=	WifiloginMsg, the same struct
+engine/ui/menus/online.c	rdp(msg, 0x2C	=	WifiloginMsg, the same struct
+engine/ui/menus/online.c	rdp(msg, 0x80	=	WifiloginMsg, the same struct
+engine/ui/menus/online.c	rdp(w, program == 3 ? 0x30 : 0x00	=	GsyncMenuWork, GsyncStateWork, WifiloginWork, WifiloginMsgWork: the same structs
+engine/ui/menus/online.c	rd32(msg, 0x54	=	WifiloginMsg, the same struct
+engine/ui/menus/online.c	rdp(msg, 0x74	=	WifiloginMsg, the same struct
+engine/ui/menus/online.c	rd32(msg, 0x7C	=	WifiloginMsg, the same struct
+engine/ui/menus/online.c	rdp(msg, 0x78	=	WifiloginMsg, the same struct
+engine/ui/menus/online.c	rd32(disp, 0x08	=	WifiloginDisp, the same struct
+engine/ui/menus/online.c	rdp(disp, 0x99C	=	WifiloginDisp, the same struct
+engine/ui/menus/online.c	rdp(lp, 0x14	=	Proc
+engine/ui/menus/online.c	rdp(w, 0x14	=	GsyncMenuWork, GsyncStateWork, WifiloginWork, WifiloginMsgWork: the same structs
+engine/ui/menus/online.c	rdp(w, 0x18	=	GsyncMenuWork, GsyncStateWork, WifiloginWork, WifiloginMsgWork: the same structs
+engine/ui/menus/online.c	rdp(w, 0x0C	=	GsyncMenuWork, GsyncStateWork, WifiloginWork, WifiloginMsgWork: the same structs
+engine/ui/menus/online.c	rdp(w, 0x1C	=	GsyncMenuWork, GsyncStateWork, WifiloginWork, WifiloginMsgWork: the same structs
+engine/ui/menus/online.c	rdp(words, 0x44	=	GsyncMessageWork, the same struct
+engine/ui/menus/online.c	rdp(disp, 0x74u + 13u * 4u	rdp(disp, 0x74u + 14u * 4u	GSYNC_DISP_ACTOR_MON: one actor more in front
+engine/ui/menus/online.c	rd16(p, 0x0E	=	GsyncDispParticle, the same struct
+engine/ui/menus/online.c	rd16(p, 0x10	=	GsyncDispParticle, the same struct
+engine/ui/menus/online.c	rd16(p, 0x16	=	GsyncDispParticle, the same struct
+engine/ui/menus/online.c	rdp(p, 0x00	=	GsyncDispParticle, the same struct
+engine/ui/menus/online.c	rd16(p, 0x12	=	GsyncDispParticle, the same struct
+engine/ui/menus/online.c	rd16(p, 0x14	=	GsyncDispParticle, the same struct
+engine/ui/menus/online.c	rd16(p, 0x04	=	GsyncDispParticle, the same struct
+engine/ui/menus/online.c	rd16(p, 0x06	=	GsyncDispParticle, the same struct
+engine/ui/menus/online.c	rd16(p, 0x0C	=	GsyncDispParticle, the same struct
+engine/ui/menus/online.c	rdp(w, 0x00	=	GsyncMenuWork, GsyncStateWork, WifiloginWork, WifiloginMsgWork: the same structs
+engine/ui/menus/online.c	rdp(w, 0x238	=	GsyncMenuWork, GsyncStateWork, WifiloginWork, WifiloginMsgWork: the same structs
+engine/ui/menus/online.c	rdp(w, 0x224	=	GsyncMenuWork, GsyncStateWork, WifiloginWork, WifiloginMsgWork: the same structs
+engine/ui/menus/online.c	rdp(ev, 0x04	=	GameEvent, the same places
+engine/ui/menus/online.c	rd32(ev, 0x08	=	GameEvent, the same places
+engine/ui/menus/online.c	rdp(ev, 0x0C	=	GameEvent, the same places
+engine/ui/menus/online.c	rdp(rdp(ev, 0x0C), 0x1C	=	WifiClubEventWork.loginTask
+engine/ui/menus/online.c	rdp(sys, 0x08	=	ProcSys.current
+engine/ui/menus/online.c	rd32(cur, 0x04	=	Proc
+engine/ui/menus/online.c	rd32(cur, 0x08	=	Proc
+engine/ui/menus/online.c	rdp(cur, 0x14	=	Proc
