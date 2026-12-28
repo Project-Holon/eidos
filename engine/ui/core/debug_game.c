@@ -1151,7 +1151,8 @@ void ui_debug_shop(void)
  *                 2 a sentence), as the field's interview scripts start it
  *                 (Black)
  *   "mailbox", "award N", "subway", "manual"
- *                 the PC's mailbox, the diploma for the regional (0) or the
+ *                 the PC's mailbox ("mailbox N": with N letters put in it),
+ *                 the diploma for the regional (0) or the
  *                 National Pokedex (1), the Battle Subway's map, the game's
  *                 manual, as the script commands open them (Black)
  *   "survey"      the C-Gear's Survey Radar
@@ -1185,6 +1186,49 @@ extern void *SYSTEM_DATA_GetConfig(void *save) __attribute__((weak));
 extern void *ZUKAN_SAVE_GetFromGameData(void *gd) __attribute__((weak));
 extern u32 ZUKAN_SAVE_IsNationalDexEnabled(void *zukan) __attribute__((weak));
 extern void *bw_dsref_ov010_gLocalTvtSysProcData __attribute__((weak));
+extern void *MAIL_Create(int heapId) __attribute__((weak));
+extern void  MAIL_InitForPlayer(void *mail, u8 design, u32 unused, void *gameData) __attribute__((weak));
+extern void  MAIL_SetWriterName(void *mail, const void *name) __attribute__((weak));
+extern void  MAIL_SetGender(void *mail, u8 gender) __attribute__((weak));
+extern void  MAIL_SetMessage(void *mail, void *pms, u32 index) __attribute__((weak));
+extern void  MAIL_SetMessageId(void *mail, u16 messageId) __attribute__((weak));
+extern void *MAIL_GetBox(void *gameData) __attribute__((weak));
+extern void  MAIL_SetSlot(void *box, u32 boxKind, int index, const void *src) __attribute__((weak));
+
+/* n letters from people of the story in the PC's mailbox: every paper, sentences with words and picture words. */
+static void debug_mails(void *gd, u32 n)
+{
+    static const char *const from[] = { "Bianca", "Cheren", "Lenora", "Burgh", "Elesa", "Iris", "Hilda" };
+    u32 i, k;
+
+    if (MAIL_Create == NULL || MAIL_SetSlot == NULL || MAIL_GetBox == NULL) {
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        void *mail = MAIL_Create(4);
+        u16 name[8], pms[4];
+        const char *s = from[i % 7u];
+
+        MAIL_InitForPlayer(mail, (u8)(i % 12u), 0, gd);
+        memset(name, 0xFF, sizeof name);
+        for (k = 0; k < 7u && s[k] != 0; k++) {
+            name[k] = (u8)s[k];
+        }
+        MAIL_SetWriterName(mail, name);
+        MAIL_SetGender(mail, (u8)(i % 7u == 1u || i % 7u == 3u ? 0 : 1));
+        for (k = 0; k < 3u; k++) {
+            pms[0] = 5;                 /* the letters' sentences */
+            pms[1] = (u16)((3u * i + k) % 21u);
+            pms[2] = (u16)(25u * i + 7u * k + 1u);
+            pms[3] = (u16)(0x801u + (i + k) % 8u);
+            MAIL_SetMessage(mail, pms, k);
+        }
+        MAIL_SetMessageId(mail, (u16)(30u + i));
+        MAIL_SetSlot(MAIL_GetBox(gd), 0, (int)i, mail);
+        GFL_HEAP_Free(mail);
+    }
+}
+
 extern void *PMSI_PARAM_Create(u32 inputMode, u32 unused, void *initialSentence, u32 optionFlag, void *saveControl,
                                u32 heapId) __attribute__((weak));
 extern void *POKEPARTY_Create(u32 heap) __attribute__((weak));
@@ -1380,7 +1424,10 @@ void ui_debug_open(void)
         ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 110, (void *)(uintptr_t)GA_OV110_PROC_PMS,
                                                      PMSI_PARAM_Create(a, 0, NULL, 0, GAME_DATA_GetSaveControl(gd), 1),
                                                      debug_open_done, NULL);
-    } else if (strcmp(what, "mailbox") == 0) {
+    } else if (strcmp(what, "mailbox") == 0 || (sscanf(what, "mailbox %u", &a) == 1 && a <= 20u)) {
+        if (what[7] == ' ') {
+            debug_mails(gd, a);
+        }
         ev = open_program(gs, fm, 136, GA_OV136_PROC_MAILBOX, gd, 0);
     } else if (sscanf(what, "award %u", &a) == 1) {
         ev = open_program(gs, fm, a != 0u ? 222 : 221, a != 0u ? GA_OV222_PROC_AWARD : GA_OV221_PROC_AWARD, gd, 0);

@@ -370,7 +370,7 @@ static void shop(EidosUiCtx *c, UiShopPage *m)
 }
 
 const UiThemePages harmonia_pages = {
-    .large = UI_LARGE_CARD | UI_LARGE_CGEAR,
+    .large = UI_LARGE_CARD | UI_LARGE_CGEAR | UI_LARGE_DIPLOMA | UI_LARGE_MAIL,
     .hints = bw_hints,
     .card = harmonia_card,
     .shop = shop,
@@ -386,4 +386,6 @@ const UiThemePages harmonia_pages = {
     .online = harmonia_gear_online,
     .gear_help = harmonia_gear_help,
     .tag_log = harmonia_tag_log,
+    .diploma = harmonia_diploma,
+    .mail = harmonia_mail,
 };

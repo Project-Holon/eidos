@@ -312,6 +312,12 @@ extern const EidosUiRecipe menu_recipe_survey;
 /* townmap.c */
 extern const EidosUiRecipe menu_recipe_townmap;
 
+/* diploma.c */
+extern const EidosUiRecipe menu_recipe_diploma;
+
+/* mail.c */
+extern const EidosUiRecipe menu_recipe_mail;
+
 /* catch.c */
 extern const EidosUiRecipe menu_recipe_catch;
 

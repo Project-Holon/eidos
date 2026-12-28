@@ -8,6 +8,8 @@ set(EIDOS_BW_PAGES
     ${_ui}/pages/bw_bag.c
     ${_ui}/pages/bw_gear_apps.c
     ${_ui}/pages/bw_tag_log.c
+    ${_ui}/pages/bw_diploma.c
+    ${_ui}/pages/bw_mail.c
     ${_ui}/pages/bw_parts.c
     ${_ui}/pages/bw_save.c
     ${_ui}/pages/bw_settings.c
@@ -45,6 +47,8 @@ set(EIDOS_MENU_SOURCES
     ${_ui}/menus/spin_trade.c
     ${_ui}/menus/survey.c
     ${_ui}/menus/taglog.c
+    ${_ui}/menus/diploma.c
+    ${_ui}/menus/mail.c
     ${_ui}/menus/townmap.c
     ${_ui}/menus/townmap_page.c
     ${_ui}/menus/trade.c

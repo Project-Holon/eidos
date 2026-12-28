@@ -36,6 +36,10 @@ void harmonia_gear_help(EidosUiCtx *c, UiGearHelpPage *m);
 void plasma_gear_help(EidosUiCtx *c, UiGearHelpPage *m);
 void harmonia_tag_log(EidosUiCtx *c, UiTagLogPage *m);
 void plasma_tag_log(EidosUiCtx *c, UiTagLogPage *m);
+void harmonia_diploma(EidosUiCtx *c, UiDiplomaPage *m);
+void plasma_diploma(EidosUiCtx *c, UiDiplomaPage *m);
+void harmonia_mail(EidosUiCtx *c, UiMailPage *m);
+void plasma_mail(EidosUiCtx *c, UiMailPage *m);
 
 /* theme_harmonia.c's and theme_plasma.c's surfaces */
 void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a);
