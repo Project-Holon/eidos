@@ -81,6 +81,23 @@ static u32 trait_message(void *mon)
     return MSG_TRAIT + stat * 5u + best % 5u;
 }
 
+extern void *GAMESYSTEM_GetGameData(const void *gs) __attribute__((weak));
+extern void *ZUKAN_SAVE_GetFromGameData(void *gameData) __attribute__((weak));
+extern u32 ZUKAN_SAVE_IsNationalDexEnabled(void *zukan) __attribute__((weak));
+
+/* The numbers of the National Pokedex are shown.  The page for a move to forget is opened without that word (the DS
+ * shows no number there): it is the player's own then. */
+static int national_dex(const SummaryView *s)
+{
+    const void *const gs = ui_game_system();
+
+    if (rd32(s->param, SP_NATIONAL) != 0 || s->mode != 2 || gs == NULL || GAMESYSTEM_GetGameData == NULL
+        || ZUKAN_SAVE_GetFromGameData == NULL || ZUKAN_SAVE_IsNationalDexEnabled == NULL) {
+        return rd32(s->param, SP_NATIONAL) != 0;
+    }
+    return ZUKAN_SAVE_IsNationalDexEnabled(ZUKAN_SAVE_GetFromGameData(GAMESYSTEM_GetGameData(gs))) != 0;
+}
+
 static void page_facts(const SummaryView *s)
 {
     static char dex_l[24], dex[8], ot_l[24], ot[40], id_l[24], id[8], exp_l[32], exp_t[12], next_l[32], next_t[12], nature[32],
@@ -96,7 +113,7 @@ static void page_facts(const SummaryView *s)
     (void)msg_text(BANK_SUMMARY, 15, id_l, (int)sizeof id_l, 0);
     (void)msg_text(BANK_SUMMARY, 17, exp_l, (int)sizeof exp_l, 0);
     (void)msg_text(BANK_SUMMARY, 19, next_l, (int)sizeof next_l, 0);
-    if (rd32(s->param, SP_NATIONAL) == 0 && info != NULL) {
+    if (!national_dex(s) && info != NULL) {
         const u16 *tab = (const u16 *)rdp(info, IW_DEXTABLE);
 
         no = tab != NULL && species < 650 ? tab[species] : 999u;
