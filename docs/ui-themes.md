@@ -127,7 +127,7 @@ sides can lean, so a slanted button is hit where it is seen.
   `UiCardPage.picks_badge` (LEFT and RIGHT go through the Badges). A page that
   leaves one at 0 works as it did before the field was there.
 - A page with much of its own has its header in `engine/ui/pages/`: `card.h`,
-  `dex.h`, `name.h`, `title.h`, `townmap.h`.
+  `dex.h`, `habitat.h`, `name.h`, `title.h`, `townmap.h`.
 - `engine/ui/fine.h` draws at the window's own pixels. What stands still goes into a
   kept part (`fx_part_begin`) and is drawn again only when its key changes. A page
   that waits for a key can draw the parts of the next choice ahead, one a frame,

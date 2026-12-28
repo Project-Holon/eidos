@@ -132,7 +132,8 @@ Parts that give a fixed answer instead of doing the work:
 | `games/bw2/ui/unbound.c` | the interface's parts that are not bound: the look of other players, added types and moves |
 
 Screens the wide window shows as the two DS screens, because the interface has no page for them yet: the Pokedex's
-habitat lists and diplomas, and a name entry that offers the game's three ready-made names.
+diplomas, a name entry that offers the game's three ready-made names, and under every style but Achroma the
+Pokedex's Habitat List (`ui/sets/dex/habitat.c` fills its page, the slot `habitat` of `UiThemePages` draws it).
 
 ## Shared files that look at the game
 

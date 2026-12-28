@@ -19,12 +19,14 @@
 #include "game_text.h"
 #include "port.h"
 #include "input.h"
+#include "overlay.h"
 #include "theme_pages.h"
 #include "ui_lang.h"
 #include "../../own_text.h"
 
 #define WEAK __attribute__((weak))
 
+#define OV_DEX    302
 #define OV_PLACE  303
 #define OV_PLACES 304
 
@@ -91,8 +93,8 @@ typedef struct HabRow {
     u16 zone;
     u8  lives[UI_HAB_WAYS];
     u8  pad;
-    u32 state[UI_HAB_WAYS];
-    u32 mark[UI_HAB_WAYS];              /* 1 partly, 2 all caught, 3 all seen, 4 no mark */
+    u32 state[UI_HAB_WAYS];             /* 0 open, 1 all seen, 2 all caught */
+    u32 mark[UI_HAB_WAYS];              /* what its row said when the place was last opened */
     u32 known[UI_HAB_WAYS];
 } HabRow;
 
@@ -101,7 +103,8 @@ _Static_assert(sizeof(HabMon) == 28 && sizeof(HabPlace) == 868 && sizeof(HabRow)
 extern u32  ZONEDATA_GetPlaceNameId(u32 zone) WEAK;
 extern u32  SYMBOL_MAP_ResolveZoneId(void *gameData, u32 zone) WEAK;
 extern u8   ZUKAN_HABITAT_SAVE_GetSeason(void *habitat) WEAK;
-extern void ZUKAN_SAVE_GetViewGenderAndForm(void *dex, u16 species, u32 *gender, u32 *shiny, u32 *form, u16 heap) WEAK;
+extern u32  bw_dex_view_form(void *save, u32 species, u32 *shiny);          /* dex_facts.c */
+extern u32  bw_dex_view_gender(void *save, u32 species);
 extern u32  ZUKAN_SAVE_HasSeenGenderForm(void *dex, u16 species, u16 gender, int shiny, u16 form) WEAK;
 extern void ov303_ZUKAN_HABITAT_SetCursor(void *work, int cell, int shown) WEAK;
 extern void ov303_ZUKAN_HABITAT_SetSequence(void *work, u32 seq, u32 action) WEAK;
@@ -260,7 +263,7 @@ static int scroll_list(int count, int sel, int scroll, int rows)
 static void fill_places(const EidosUiFrame *in, const u8 *w, u8 *fl, int live)
 {
     static char name[UI_HAB_ROWS][64];
-    static const u8 mark[5] = { UI_HAB_NONE, UI_HAB_PARTLY, UI_HAB_ALL_CAUGHT, UI_HAB_ALL_SEEN, UI_HAB_NONE };
+    static const u8 far[3] = { UI_HAB_PARTLY, UI_HAB_ALL_SEEN, UI_HAB_ALL_CAUGHT };
     UiHabitatPage *m = &g_m;
     const u8 *param = (const u8 *)rdp(w, AL_PARAM);
     const HabRow *all = (const HabRow *)(param + 8);
@@ -282,7 +285,7 @@ static void fill_places(const EidosUiFrame *in, const u8 *w, u8 *fl, int live)
         place_name(all[at].zone, name[i], (int)sizeof name[i]);
         r->name = name[i];
         for (k = 0; k < UI_HAB_WAYS; k++) {
-            r->way[k] = all[at].lives[k] == 1u && all[at].known[k] == 1u ? mark[ui_min((int)all[at].mark[k], 4)] : UI_HAB_NONE;
+            r->way[k] = all[at].lives[k] == 1u && all[at].known[k] == 1u ? far[ui_min((int)all[at].state[k], 2)] : UI_HAB_NONE;
         }
         if (live && !held && m->slide == 0 && at != g_cur && !eidos_ui_is_touch() && (ui_spot_hit(&r->spot) & EIDOS_UI_HOVER)) {
             list_put(fl, count, at, m->first);
@@ -357,18 +360,19 @@ static void fill_mons(const u8 *w, const HabPlace *p, int season, int way)
     int i;
 
     m->n_mon = m->owned = 0;
-    if (dex == NULL || ZUKAN_SAVE_GetViewGenderAndForm == NULL || ZUKAN_SAVE_HasSeenGenderForm == NULL) {
+    if (dex == NULL || ZUKAN_SAVE_HasSeenGenderForm == NULL) {
         return;
     }
     for (i = 0; i < UI_HAB_MONS; i++) {
         const HabMon *q = &p->mon[i];
         UiHabitatMon *o = &m->mon[m->n_mon];
-        u32 gender = 0, shiny = 0, form = 0;
+        u32 gender, shiny, form;
 
         if (q->state < 2u || q->here[season][way] == 0u) {
             continue;
         }
-        ZUKAN_SAVE_GetViewGenderAndForm(dex, q->species, &gender, &shiny, &form, 0xA5);
+        form = bw_dex_view_form(dex, q->species, &shiny);
+        gender = bw_dex_view_gender(dex, q->species);
         if (ZUKAN_SAVE_HasSeenGenderForm(dex, q->species, (u16)gender, (int)shiny, q->form[season][way]) == 1u) {
             form = q->form[season][way];
         }
@@ -541,16 +545,27 @@ static void habitat_reset(void)
     g_cur = g_count = -1;
 }
 
+/* The work of a screen the Pokedex shows.  The Pokedex is one program (ov302)
+ * with a process stack of its own (ZukanWork.proc, +4), its screens run there. */
+static u8 *dex_screen(int ov)
+{
+    const u8 *dex = (const u8 *)ui_game_app(OV_DEX);
+    const void *sys = dex != NULL ? rdp(dex, 4) : NULL, *now = sys != NULL ? rdp(sys, PROCSYS_CURRENT) : NULL;
+
+    /* (its overlay goes before the process does) */
+    return now != NULL && bw_overlay_is_loaded((u32)ov) ? (u8 *)ui_proc_work(now, ov) : NULL;
+}
+
 static int habitat_match(void)
 {
-    return (ui_game_app(OV_PLACE) != NULL || ui_game_app(OV_PLACES) != NULL) && UI_THEME_PAGE(habitat);
+    return (dex_screen(OV_PLACE) != NULL || dex_screen(OV_PLACES) != NULL) && UI_THEME_PAGE(habitat);
 }
 
 static void habitat_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static char clock[8], title[40], region[24], seen[24], owned[24];
     UiHabitatPage *m = &g_m;
-    u8 *one = (u8 *)ui_game_app(OV_PLACE), *all = (u8 *)ui_game_app(OV_PLACES), *fl = NULL;
+    u8 *one = dex_screen(OV_PLACE), *all = dex_screen(OV_PLACES), *fl = NULL;
     const u32 seq = one != NULL ? rd32(one, HB_SEQ) : 0u;
     int live = 0, was;
 

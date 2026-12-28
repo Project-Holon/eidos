@@ -196,13 +196,35 @@ static void draw_side(const Page *p)
 
 /* ---- all places ---- */
 
+/* A place's card: white, the chosen one dark with a red cap.  x: its left end on its lowest row. */
+static void draw_card(const Page *p, float x, float end, float y, float h, int chosen)
+{
+    EidosUiCtx *c = p->c;
+    const float d = h * AC_LEAN;
+    const FxPoint edge[4] = { { x + d, y }, { end + d, y }, { end, y + h }, { x, y + h } };
+    const FxPoint face[4] = { { x + d + 1.0f, y + 1.3f }, { end + d - 1.5f, y + 1.3f }, { end - 1.0f, y + h - 1.3f }, { x + 1.6f, y + h - 1.3f } };
+
+    if (chosen) {
+        const FxPoint under[4] = { { x + d + 3.0f, y + 3.0f }, { end + d + 3.0f, y + 3.0f }, { end + 3.0f, y + h + 3.0f }, { x + 3.0f, y + h + 3.0f } };
+        const FxPoint cap[4] = { face[0], { x + d + 10.0f, y + 1.3f }, { x + 10.6f, y + h - 1.3f }, face[3] };
+
+        ac_shape(c, under, 4, 0x101018u, 0x101018u, 77, 1);
+        ac_shape(c, edge, 4, AC_BLACK, AC_BLACK, 255, 1);
+        ac_shape(c, face, 4, 0x404040u, 0x202020u, 255, 1);
+        ac_shape(c, cap, 4, AC_CAP_TOP(AC_RED), AC_CAP_LOW(AC_RED), 255, 1);
+    } else {
+        ac_shape(c, edge, 4, 0x707068u, 0x707068u, 255, 1);
+        ac_shape(c, face, 4, 0xFCFCF8u, 0xECECE4u, 255, 1);
+    }
+}
+
 static void draw_places(const Page *p)
 {
-    static const u32 known[UI_HAB_WAYS] = { 0x38B048u, 0x2888E0u, 0xE07818u };
+    static const u32 known[UI_HAB_WAYS] = { 0x58C048u, 0x3898F0u, 0xF89030u };
     EidosUiCtx *c = p->c;
     UiHabitatPage *m = p->m;
     const int tight = m->in.large_bars && m->in.h < 372;
-    const float first = tight ? 56.0f : 54.0f, step = tight ? 40.0f : 42.0f, over = (float)m->slide * step / 256.0f;
+    const float first = tight ? 56.0f : 58.0f, step = tight ? 40.0f : 41.0f, h = tight ? 34.0f : 36.0f, over = (float)m->slide * step / 256.0f;
     const int rows = m->in.h > 372 ? (int)((p->foot - first + step / 2.0f) / step) : ROWS;
     const UiImage *const ball = ac_picture("ball-0");
     EidosUiRect saved;
@@ -215,7 +237,7 @@ static void draw_places(const Page *p)
     m->list.r.h = (int)step * m->seen_rows;
     m->list.lean_l = AC_LEAN;
     for (i = 0; i < m->n_row; i++) {
-        thirds = ac_size_for(c, m->row[i].name, p->right - 132.0f - ac_edge(&p->s, first + (float)i * step) - 26.0f, thirds);
+        thirds = ac_size_for(c, m->row[i].name, (float)m->in.w - 124.0f - ac_edge(&p->s, first + (float)i * step + h / 2.0f) - 40.0f, thirds);
     }
     ui_push(c, 0, 0, &saved);
     ui_clip(c, 0, AC_BAR_H(m->in.large_bars), m->in.w, (int)p->foot - AC_BAR_H(m->in.large_bars));
@@ -223,21 +245,27 @@ static void draw_places(const Page *p)
         UiHabitatRow *r = &m->row[i];
         const int chosen = i == m->cur;
         const float my = first + (float)i * step - over;
-        const float x = ac_line_card(c, &p->s, &ac_paper, &m->in, my, 34.0f, 0.0f, chosen, chosen ? AC_RED : 0u, &r->spot);
+        const float low = my + h / 2.0f, x = ac_edge(&p->s, low) + 16.0f, end = (float)m->in.w - 12.0f;
         const float y = my - (thirds == 4 ? 10.0f : 7.0f);
 
+        draw_card(p, x, end, my - h / 2.0f, h, chosen);
+        r->spot.r.x = (int)(x + h * AC_LEAN);
+        r->spot.r.y = (int)(my - step / 2.0f);
+        r->spot.r.w = (int)(end - x);
+        r->spot.r.h = (int)step;
+        r->spot.lean_l = r->spot.lean_r = AC_LEAN;
         if (chosen) {
-            ac_text(c, x + 18.0f, y, r->name, AC_WHITE, 0, UI_FONT_LARGE, thirds);
+            ac_text(c, x + 24.0f, y, r->name, AC_WHITE, 0, UI_FONT_LARGE, thirds);
         } else {
-            ac_ink(c, &ac_paper, x + 18.0f, y, r->name, UI_FONT_LARGE, thirds);
+            ac_ink(c, &ac_paper, x + 24.0f, y, r->name, UI_FONT_LARGE, thirds);
         }
         for (k = 0; k < UI_HAB_WAYS; k++) {
-            const int at = (int)p->right - 112 + k * 36;
+            const int at = m->in.w - 114 + k * 34;
 
             if (r->way[k] == UI_HAB_NONE) {
                 continue;
             }
-            draw_mark(c, k, at, (int)my - 6, r->way[k] == UI_HAB_PARTLY ? (chosen ? 0xF0F0F0u : AC_INK) : known[k]);
+            draw_mark(c, k, at, (int)my - 6, r->way[k] == UI_HAB_PARTLY ? (chosen ? AC_WHITE : AC_INK) : known[k]);
             if (r->way[k] == UI_HAB_ALL_CAUGHT && ball != NULL) {
                 fx_image(c, (float)(at + 13), my - 1.0f, ball, 2, 255, 0, 0);
             }
