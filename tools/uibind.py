@@ -100,6 +100,7 @@ CODE = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\
 IDENT = re.compile(r"\b[A-Za-z_]\w*\b")
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
 SYMBOL = re.compile(r"^\s*\*\s+(\S+)\s+0x([0-9A-Fa-f]{8})\s+(?:thumb|arm|data)(?:[ \t]+(\S+))?", re.M)
+SYMBOL_ROW = re.compile(r"^(\s*\*\s+)([A-Za-z_]\w*)(\s+0x)([0-9A-Fa-f]{8})(\s+(?:thumb|arm|data)[ \t]+)(ov\d{3}|arm9)\b", re.M)
 REGION = re.compile(r"^\s*\*\s+region:\s+(\S+)", re.M)
 OVNAME = re.compile(r"^(bw_dsref_)?ov(\d{3})_(\w+)$")
 GAME_STYLE = re.compile(r"^(?:[A-Z][A-Z0-9]*(?:_\w+)+|g[A-Z_]\w*|_[A-Z]\w+|s[A-Z]\w+|(?:func|sub|d|g|unit)_0[0-9A-F]{7})$")
@@ -700,7 +701,21 @@ class Binder:
                 continue
             out += [text[at:s], new]
             at = e
-        return "".join(out) + text[at:]
+        return self.symbol_rows(rel, "".join(out) + text[at:])
+
+    def symbol_rows(self, rel, text):
+        """The "symbols:" lines of a file, which tell the linker where its
+        functions of the game are, with the other game's places."""
+        def one(m):
+            n, region = m.group(2), m.group(6)
+            here = "ov%03d" % self.overlay.get(int(region[2:]), 999) if region != "arm9" else region
+            n = self.names.get(n, n)
+            a = {x & ~1 for r, x in self.o.at.get(n, ()) if r == here}
+            if len(a) != 1:
+                self.fail(rel, "symbols: no one place for %s in %s" % (n, here))
+                return m.group(0)
+            return "%s%s%s%08X%s%s" % (m.group(1), n, m.group(3), next(iter(a)), m.group(5), here)
+        return SYMBOL_ROW.sub(one, text)
 
     # -- sdk/game_addr.h --------------------------------------------------
 
