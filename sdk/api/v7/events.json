@@ -747,11 +747,11 @@
       "struct": "EidosEncounterStatic",
       "c_struct": "BwEncounterStatic",
       "size": 16,
-      "doc": "A story or fixed battle with a wild Pokemon is about to start (a legendary, a gift battle); species and level can be changed.",
+      "doc": "A story or fixed battle with a wild Pokemon is about to start (a legendary, a gift battle); species, level and the battle's song can be changed.",
       "details": "",
       "where": "`EVENT_BATTLE_CreateScriptedBattle` 0x0216E7C8 when a script starts the battle (`FIELD_ENCOUNT_StartScriptedWild`, the one caller that passes 1 as the fourth argument); the walking, fishing and Entree Forest wild battles go through the same function and fire `encounter.wild` only",
       "refuse": null,
-      "modify": "species, level",
+      "modify": "species, level, the battle's song",
       "fields": [
         {
           "name": "zone",
@@ -796,6 +796,17 @@
           "rule_name": "kind",
           "doc": "static, legendary, scripted",
           "c_type": "u8"
+        },
+        {
+          "name": "music",
+          "type": "uint16_t",
+          "offset": 14,
+          "size": 2,
+          "count": null,
+          "writable": true,
+          "rule_name": "music",
+          "doc": "the battle's song, a sequence id (below)",
+          "c_type": "u16"
         }
       ]
     },
@@ -808,11 +819,11 @@
       "struct": "EidosEncounterTrainer",
       "c_struct": "BwEncounterTrainer",
       "size": 16,
-      "doc": "A trainer battle is about to be set up.",
+      "doc": "A trainer battle is about to be set up; the battle's song can be changed.",
       "details": "",
       "where": "`FIELD_ENCOUNT_SetupTrainerBattle` 0x021AA5CC",
       "refuse": null,
-      "modify": null,
+      "modify": "the battle's song",
       "fields": [
         {
           "name": "trainer_id",
@@ -846,6 +857,17 @@
           "rule_name": "format",
           "doc": "single, double, triple, rotation, multi",
           "c_type": "u8"
+        },
+        {
+          "name": "music",
+          "type": "uint16_t",
+          "offset": 14,
+          "size": 2,
+          "count": null,
+          "writable": true,
+          "rule_name": "music",
+          "doc": "the battle's song, a sequence id (below)",
+          "c_type": "u16"
         }
       ]
     },

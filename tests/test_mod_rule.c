@@ -569,6 +569,65 @@ int main(void)
     remove(T_DIR "/shiny_odds.rule");
     remove(T_DIR "/item_source.rule");
 
+    /* The songs of single trainers: one table and one rule for all of them,
+     * the form Kenon writes (its comment line first). */
+    printf("a trainer's song out of a table\n");
+    {
+        BwEncounterTrainer battle;
+
+        BW_REQUIRE("the song rule and its table are written",
+                   write_rule(T_DIR, "trainer_music.txt",
+                       "# Written by kenon (Trainers, Battle music).\n"
+                       "# trainer = song\n"
+                       "default = 0\n"
+                       "9 = 1137\n"
+                       "12 = 2076\n") == 0 &&
+                   write_rule(T_DIR, "trainer_music.rule",
+                       "# Written by kenon (Trainers, Battle music).\n"
+                       "language 1\n"
+                       "rule trainer_music on encounter.trainer\n"
+                       "    when table.trainer_music[event.trainer_id] != 0\n"
+                       "    do set event.music table.trainer_music[event.trainer_id]\n") == 0 &&
+                   write_rule(T_DIR, "and.rule",
+                       "language 1\n"
+                       "rule both on encounter.trainer\n"
+                       "    when event.trainer_id == 9 and event.partner_id == 0\n"
+                       "    do set event.music 1137\n") == 0 &&
+                   write_rule(T_DIR, "static_music.rule",
+                       "language 1\n"
+                       "rule song on encounter.static\n"
+                       "    when event.species == 494 && event.music != 0\n"
+                       "    do set event.music 1137\n") == 0);
+        bw_mod_rule_reset();
+        BW_REQUIRE("the table loads",
+                   bw_mod_table_load(T_NS, "trainer_music", T_DIR "/trainer_music.txt", T_LABEL) == 0);
+        BW_REQUIRE("the rule binds",
+                   bw_mod_rule_bind(BW_EVENT_ENCOUNTER_TRAINER, T_DIR "/trainer_music.rule", T_NS, T_LABEL) == 0);
+        memset(&battle, 0, sizeof battle);
+        battle.h.size = sizeof battle;
+        battle.h.kind = BW_EVENT_ENCOUNTER_TRAINER;
+        battle.trainer_id = 9;
+        battle.music = 0x46A;
+        (void)bw_mod_rule_run(BW_EVENT_ENCOUNTER_TRAINER, &battle.h);
+        BW_CHECK_EQ("a trainer in the table gets its song", battle.music, 1137);
+        battle.trainer_id = 12;
+        (void)bw_mod_rule_run(BW_EVENT_ENCOUNTER_TRAINER, &battle.h);
+        BW_CHECK_EQ("the next one its own", battle.music, 2076);
+        battle.trainer_id = 10;
+        battle.music = 0x46A;
+        (void)bw_mod_rule_run(BW_EVENT_ENCOUNTER_TRAINER, &battle.h);
+        BW_CHECK_EQ("a trainer not in it keeps the game's", battle.music, 0x46A);
+        BW_CHECK_EQ("encounter.static's music is a field that can be set",
+                    bw_mod_rule_bind(BW_EVENT_ENCOUNTER_STATIC, T_DIR "/static_music.rule", T_NS, T_LABEL), 0);
+        BW_CHECK_EQ("two conditions are joined by &&, not by a word",
+                    bw_mod_rule_bind(BW_EVENT_ENCOUNTER_TRAINER, T_DIR "/and.rule", T_NS, T_LABEL), -1);
+        bw_mod_table_reset();
+        remove(T_DIR "/trainer_music.txt");
+        remove(T_DIR "/trainer_music.rule");
+        remove(T_DIR "/static_music.rule");
+        remove(T_DIR "/and.rule");
+    }
+
     printf("battle code\n");
     BW_REQUIRE("the battle code rules are written",
                write_rule(T_DIR, "code.rule",

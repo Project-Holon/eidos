@@ -101,7 +101,7 @@ void ui_debug_battle(void)
     static int done, wait, fade_back;
     static u32 round;
     const char *what = ui_getenv("EIDOS_DEBUG_BATTLE");
-    unsigned a1 = 0, a2 = 5;
+    unsigned a1 = 0, a2 = 5, second = 0, ally = 0;
     u8 *gs;
     void *fm, *enc, *ev = NULL;
 
@@ -252,12 +252,15 @@ void ui_debug_battle(void)
                 POKE_TOOL_CalcParam(mon);
             }
         }
-    } else if (sscanf(what, "trainer %u", &a1) == 1 && ui_getenv("EIDOS_DEBUG_FOES") == NULL &&
+    } else if (sscanf(what, "trainer %u %u %u", &a1, &second, &ally) >= 1 && ui_getenv("EIDOS_DEBUG_FOES") == NULL &&
                ov010_EVENT_BATTLE_CreateEncounterTask != NULL) {
         /* as a trainer's own battle: the trainer's encounter effect and
          * music (EVENT_BATTLE_CreateEncounterTask), with its own rule:
-         * single, double, triple or rotation (its record's type) */
-        ev = ov010_EVENT_BATTLE_CreateEncounterTask(gs, fm, debug_trainer_rule(a1), 0, (int)a1, 0, 0);
+         * single, double, triple or rotation (its record's type).  A second
+         * trainer keeps the rule of the first, as SCRCMD_StartTrainerBattle
+         * does; an ally makes it the rule 1 (SCRCMD_StartMultiTrainerBattle) */
+        ev = ov010_EVENT_BATTLE_CreateEncounterTask(gs, fm, ally != 0 ? 1 : debug_trainer_rule(a1), (int)ally, (int)a1,
+                                                    (int)second, 0);
         /* The encounter task is a script's (BattleTask.isScripted, +0x14,
          * src/game/ov010/event_battle.c): on a loss it hands back to the
          * trainer's script, which blacks the player out.  Started here with

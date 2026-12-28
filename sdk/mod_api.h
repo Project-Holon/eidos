@@ -74,7 +74,7 @@ extern "C" {
  * and the hash follows it; the test carries the other width's number, so a
  * change fails on every width the port is built at.
  */
-#define BW_MOD_API_HASH 0x6051DDC7u
+#define BW_MOD_API_HASH 0x8C0C2DA7u
 
 /* ------------------------------------------------------------------ */
 /* The event header                                                    */
@@ -656,7 +656,8 @@ typedef struct BwEncounterWild {
 
 /*
  * encounter.static: a story or fixed battle with a wild Pokemon is about to
- * start (a legendary, a gift battle); species and level can be changed.
+ * start (a legendary, a gift battle); species, level and the battle's song
+ * can be changed.
  */
 typedef struct BwEncounterStatic {
     BwEvent h;
@@ -664,16 +665,21 @@ typedef struct BwEncounterStatic {
     u16 species;    /* *mod */
     u8  level;      /* *mod */
     u8  kind;       /* static, legendary, scripted */
+    /* Version 7. */
+    u16 music;      /* *mod: the battle's song, a sequence id */
 } BwEncounterStatic;
 
 /*
- * encounter.trainer: a trainer battle is about to be set up.
+ * encounter.trainer: a trainer battle is about to be set up; the battle's
+ * song can be changed.
  */
 typedef struct BwEncounterTrainer {
     BwEvent h;
     u16 trainer_id;
     u16 partner_id; /* the second trainer, or 0 */
     u8  format;     /* BW_FORMAT_* */
+    /* Version 7. */
+    u16 music;      /* *mod: the battle's song, a sequence id */
 } BwEncounterTrainer;
 
 /* pokemon */
