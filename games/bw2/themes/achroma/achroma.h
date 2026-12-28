@@ -244,6 +244,10 @@ typedef struct AcMonCard {
 void ac_mon_card(EidosUiCtx *c, const UiPageMon *m, const AcMonCard *q);
 void ac_field_menu(EidosUiCtx *c, UiFieldMenu *m);
 
+/* ---- battle.c: every state of a battle ---- */
+
+void ac_battle(EidosUiCtx *c, UiBattle *m);
+
 /* ---- the game's small pictures, by name (../pictures.tsv); NULL: not there ---- */
 const UiImage *ac_picture(const char *name);
 

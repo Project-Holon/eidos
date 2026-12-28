@@ -28,3 +28,12 @@ patch_ov068_option_menu.c	OPTION_MENU_UpdateList	size:512=548	X and Y keep the c
 patch_ov068_option_menu.c	~	    case OPTION_INPUT_SHORTCUT_X:\n        OPTION_MENU_DrawList(list, 1); =>     case OPTION_INPUT_SHORTCUT_Y:\n        list->cursor = list->cursor > OPTION_CURSOR_CANCEL ? OPTION_CURSOR_CANCEL : (list->cursor < 0 ? 0 : list->cursor);\n        break;\n    case OPTION_INPUT_SHORTCUT_X:\n        list->cursor = list->cursor > OPTION_CURSOR_CANCEL ? OPTION_CURSOR_CANCEL : (list->cursor < 0 ? 0 : list->cursor);\n        OPTION_MENU_DrawList(list, 1);	this game's two cases
 patch_ov068_option_menu.c	~	const char *names[4];\n    int values[4]; => const char *names[8];\n    int values[8];	room for this game's styles
 patch_ov068_option_menu.c	~	3, { "KOSMOS", "PLASMA", "HARMONIA" }, { 0, 1, 2 },\n      0, 2, 1, => 4, { "KOSMOS", "PLASMA", "HARMONIA", "ACHROMA" }, { 0, 1, 2, 3 },\n      0, 3, 1,	the same list as games/bw2/themes/styles.h
+#
+# the battle: what the interface's plates and ball bars read
+patch_ov094_btlv_ballbar.c	BTLV_EFFECT_CreatePartyBallBar	+4:241F=247E +8:0124=00A4 +1A:3C48=3C50	BtlvEff.heap is at 0x1F8; partyBallBar stays at 0x1A8
+patch_ov094_btlv_ballbar.c	~	gBtlvEff + 0x1F0 => gBtlvEff + 0x1F8	the same
+patch_ov094_btlv_effect.c
+patch_ov094_btlv_effect.c	BTLV_EFFECT_StartPokeSpriteTransitionTask	-	the rotate buttons' own turn (sdk/battle_view.c) is not here yet
+#
+# the registration after a catch: its fade under the one-screen card
+patch_ov207_zukan_toroku_graphic.c

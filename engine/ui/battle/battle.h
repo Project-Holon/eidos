@@ -57,6 +57,7 @@
 #include "../ui_lang.h"
 #include "../kit.h"
 #include "../theme.h"
+#include "../theme_pages.h"
 #include "../assets.h"
 #include "settings.h"
 #include "dsmem.h"
@@ -601,5 +602,29 @@ extern const EidosUiRecipe bt_recipe_party;
 
 /* choice.c */
 extern const EidosUiRecipe bt_recipe_choice;
+
+/* page.c: the battle for a theme that draws it whole (theme_battle.h) */
+/* The screen's entry i can be chosen (the game's own list of its regions). */
+static inline int bt_entry_on(const Bt *b, int i)
+{
+    return b->in[0x25A + i] != 0;
+}
+
+UiBattle *bt_page_begin(EidosUiCtx *c, const EidosUiFrame *in, const Bt *b, int state);
+const UiBattle *bt_page_was(void);
+const char *bt_page_keep(const char *s);
+EidosUiRect bt_page_box(const UiSpot *s);
+int  bt_page_step(const EidosUiRect *at, const int *enabled, int n, int cur);
+void bt_page_cursor(UiBattle *m, int cur, int pressed);
+void bt_page_moves_of(UiBattle *m, int who);
+void bt_page_move_info(UiBattleInfo *info, int id, int type, int category, int power, int accuracy, int pp, int maxpp);     /* move.c */
+void bt_page_level(UiBattle *m, const Bt *b);
+void bt_page_hint(UiBattle *m, const char *key, const char *what);
+void bt_page_draw(EidosUiCtx *c, EidosUiView *view, UiBattle *m, void (*page)(EidosUiCtx *c, UiBattle *m));
+int  bt_page_level_read(const Bt *b, UiBattleLevel *l, const u8 **poke);        /* levelup.c */
+void bt_page_ability(const Bt *b, UiBattle *m);
+void bt_page_say(const Bt *b, UiBattleSay *say);                                /* message.c */
+int  bt_rot_turn_of(int vp);                                                    /* rotation.c */
+void bt_right_free(int y);                                                      /* shell.c */
 
 #endif /* EIDOS_ENGINE_UI_BATTLE_H */

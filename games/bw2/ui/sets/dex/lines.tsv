@@ -1,0 +1,7 @@
+# Single lines of the Pokedex pages that differ: file, Black's line, this game's, reason.
+engine/ui/recipe_dex.c	#define AREA_PLACES 61	#define AREA_PLACES 0x55	the areas on this map
+engine/ui/recipe_dex.c	for (i = 6; i >= 4; i--) {	for (i = 7; i >= 5; i--) {	cursor, chosen place and player stand one later: 4 is the habitat button
+engine/ui/recipe_dex.c	hints[nh++] = (DexHint){ "START", "Search", 0, 35, 179 };	hints[nh++] = (DexHint){ "START", "Search", 0, 80, 179 };	the list's touch table
+engine/ui/recipe_dex.c	ZUKAN_SAVE_IsNationalDexEnabled(v->save) != 0 && v->mode == 0) {	ZUKAN_SAVE_IsHabitatListEnabled(v->save) != 0 && v->mode == 0) {	SELECT goes round the lists, the habitat list among them
+engine/ui/recipe_dex.c	hints[nh++] = (DexHint){ "SELECT", "Order", 0, 103, 179 };	hints[nh++] = (DexHint){ "SELECT", "Order", 0, 35, 179 };	the list's touch table
+engine/ui/recipe_dex.c	extern u32   ZUKAN_SAVE_IsNationalDexEnabled(void *save) DEX_WEAK;	extern u32   ZUKAN_SAVE_IsNationalDexEnabled(void *save) DEX_WEAK, ZUKAN_SAVE_IsHabitatListEnabled(void *save) DEX_WEAK;	asked below

@@ -866,9 +866,9 @@ void ui_mon_front_form_draw_at(EidosUiCtx *c, u16 species, u8 form, int gender, 
 
 /* One cell of a cell bank as a picture the size of the cell's own box: its
  * OBJs from the last (the farthest back) to the first, each a run of 4-bit
- * tiles from its tile number (one-dimensional mapping, a tile a number),
- * in the palette row it names past `row0`. */
-static UiOwned *cell_image(const G2dNcgr *g, const G2dCell *cell, const G2dPalette *pal, u32 row0)
+ * tiles from its tile number (one-dimensional mapping, 1 << shift tiles a
+ * number), in the palette row it names past `row0`. */
+static UiOwned *cell_image(const G2dNcgr *g, const G2dCell *cell, const G2dPalette *pal, u32 shift, u32 row0)
 {
     int o, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20), w, h;
     u8 *rgba;
@@ -896,7 +896,7 @@ static UiOwned *cell_image(const G2dNcgr *g, const G2dCell *cell, const G2dPalet
 
         for (ty = 0; ty < oam->h / 8u; ty++) {
             for (tx = 0; tx < oam->w / 8u; tx++) {
-                u32 t = ((u32)oam->tile_idx + ty * (oam->w / 8u) + tx) * 32u;
+                u32 t = (((u32)oam->tile_idx << shift) + ty * (oam->w / 8u) + tx) * 32u;
                 int px, py;
 
                 if (t + 32u > g->tile_data_size) {
@@ -949,9 +949,10 @@ u8 *ui_path_member(const char *path, u32 member, u32 *size)
 }
 
 /* The picture of cell `cell_no` (or, with an animation, of the first frame
- * of its sequence `seq`) from three or four members a caller read. */
+ * of its sequence `seq`) from three or four members a caller read.
+ * mapped: the bank's own mapping says how many tiles a tile number counts. */
 static UiOwned *members_image(const u8 *chr, u32 cs, const u8 *cer, u32 es, const u8 *clr, u32 ps, const u8 *anr, u32 as,
-                              u32 seq, u32 cell_no, u32 row0)
+                              u32 seq, u32 cell_no, u32 row0, int mapped)
 {
     G2dNcgr g;
     G2dNcer e;
@@ -984,7 +985,7 @@ static UiOwned *members_image(const u8 *chr, u32 cs, const u8 *cer, u32 es, cons
             cell_no = g2d_nanr_frame_data(&a, seq, 0, &fr) == 0 ? fr.cell_idx : e.num_cells;
         }
         if (cell_no < e.num_cells) {
-            o = cell_image(&g, &e.cells[cell_no], &pal, row0);
+            o = cell_image(&g, &e.cells[cell_no], &pal, mapped && e.mapping_type <= 3u ? e.mapping_type : 0u, row0);
         }
     }
     if (have_g == 1) {
@@ -1004,7 +1005,7 @@ const UiImage *ui_member_cell(const char *path, u32 chr, u32 pal, u32 bank, u32 
 {
     u32 cs, ps, es;
     u8 *c = path_member(path, chr, &cs), *p = path_member(path, pal, &ps), *e = path_member(path, bank, &es);
-    UiOwned *o = members_image(c, cs, e, es, p, ps, NULL, 0, 0, cell, row);
+    UiOwned *o = members_image(c, cs, e, es, p, ps, NULL, 0, 0, cell, row, 1);
 
     free(c);
     free(p);
@@ -1105,7 +1106,7 @@ const UiImage *ui_trainer_front(u16 trainer_class)
     chr = path_member("a/0/7/2", POKEGRA_GetTrainerCgrArcIndex(trainer_class, 0), &cs);
     clr = path_member("a/0/7/2", POKEGRA_GetTrainerPalArcIndex(trainer_class, 0), &ps);
     cer = ui_arc_member(UI_ARC_APP, 0xA6, &es);
-    g_trainer[at].im = members_image(chr, cs, cer, es, clr, ps, NULL, 0, 0, 0, 0);
+    g_trainer[at].im = members_image(chr, cs, cer, es, clr, ps, NULL, 0, 0, 0, 0, 0);
     free(chr);
     free(clr);
     free(cer);
@@ -1165,7 +1166,7 @@ const UiImage *ui_beacon_mark(int seq)
     chr = path_member("a/1/7/3", 25, &cs);
     cer = path_member("a/1/7/3", 26, &es);
     anr = path_member("a/1/7/3", 27, &as);
-    g_beacon_mark[seq] = members_image(chr, cs, cer, es, clr, ps, anr, as, (u32)seq, 0, 0);
+    g_beacon_mark[seq] = members_image(chr, cs, cer, es, clr, ps, anr, as, (u32)seq, 0, 0, 0);
     free(chr);
     free(clr);
     free(cer);

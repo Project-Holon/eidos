@@ -77,6 +77,7 @@ set(EIDOS_BATTLE_UI_SOURCES
     ${_ui}/battle/message.c
     ${_ui}/battle/modal.c
     ${_ui}/battle/move.c
+    ${_ui}/battle/page.c
     ${_ui}/battle/party.c
     ${_ui}/battle/plain.c
     ${_ui}/battle/rotation.c

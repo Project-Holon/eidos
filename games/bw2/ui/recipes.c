@@ -12,24 +12,30 @@
 
 GROUP(keyboard);
 GROUP(settings);
+GROUP(battle);
 GROUP(field);
 GROUP(lower);
 GROUP(party);
 GROUP(bag);
 GROUP(shop);
+GROUP(dex);
+GROUP(input);
 
 /* the menus this game has so far */
-extern const EidosUiRecipe menu_recipe_options, menu_recipe_save;
-static const EidosUiRecipe *const k_menus[] = { &menu_recipe_options, &menu_recipe_save };
+extern const EidosUiRecipe menu_recipe_catch, menu_recipe_options, menu_recipe_save;
+static const EidosUiRecipe *const k_menus[] = { &menu_recipe_catch, &menu_recipe_options, &menu_recipe_save };
 static const u32 k_menu_count = sizeof k_menus / sizeof k_menus[0];
 
 const EidosUiRecipeGroup eidos_ui_groups[] = {
     { ui_recipes_keyboard, &ui_recipes_keyboard_count },
     { ui_recipes_settings, &ui_recipes_settings_count },
-    { k_menus, &k_menu_count },
+    { ui_recipes_input, &ui_recipes_input_count },      /* over the screen that opened it */
+    { ui_recipes_battle, &ui_recipes_battle_count },
     { ui_recipes_bag, &ui_recipes_bag_count },
     { ui_recipes_shop, &ui_recipes_shop_count },
+    { ui_recipes_dex, &ui_recipes_dex_count },
     { ui_recipes_party, &ui_recipes_party_count },
+    { k_menus, &k_menu_count },
     { ui_recipes_field, &ui_recipes_field_count },
     { ui_recipes_lower, &ui_recipes_lower_count },
 };

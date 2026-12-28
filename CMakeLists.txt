@@ -3481,6 +3481,7 @@ endif()
 if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
     target_sources(eidos_boot PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_view.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_sprites.c  # its sprites in the 3D picture, for both games
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_held_bg.c  # the background a terrain holds (docs/battle-handlers.md)
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mcss_pages.c  # battle sprite sheets of more than one page (docs/battle-sheets.md)
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/closeup.c  # N's close-up on wide screens (#99)

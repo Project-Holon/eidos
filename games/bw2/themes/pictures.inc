@@ -37,6 +37,28 @@ CELL("status-4", 82, 12, 11, 0, 13, 4)
 CELL("status-5", 82, 12, 11, 0, 13, 5)
 CELL("status-6", 82, 12, 11, 0, 13, 6)
 
+/* the battle plates' other marks: "Lv.", "EXP", a caught kind's ball, the figures and what stands between two of them */
+CUT("level-mark", 11, 438, 430, 0, 439, 0, 80, 9, 8, 7)
+CUT("exp-mark", 11, 438, 430, 0, 439, 0, 17, 23, 24, 8)
+TILES("caught-mark", 11, 434, 430, 0, 27, 1, 1)
+CUT("figure-of", 11, 456, 430, 0, 457, 0, 24, 0, 8, 8)
+TILES("figure-0", 11, 434, 430, 0, 41, 1, 1)
+TILES("figure-1", 11, 434, 430, 0, 42, 1, 1)
+TILES("figure-2", 11, 434, 430, 0, 43, 1, 1)
+TILES("figure-3", 11, 434, 430, 0, 44, 1, 1)
+TILES("figure-4", 11, 434, 430, 0, 45, 1, 1)
+TILES("figure-5", 11, 434, 430, 0, 46, 1, 1)
+TILES("figure-6", 11, 434, 430, 0, 47, 1, 1)
+TILES("figure-7", 11, 434, 430, 0, 48, 1, 1)
+TILES("figure-8", 11, 434, 430, 0, 49, 1, 1)
+TILES("figure-9", 11, 434, 430, 0, 50, 1, 1)
+
+/* a trainer's balls: 0 well, 1 a condition, 2 fainted, 3 none */
+CELL("ball-0", 11, 420, 421, 0, 422, 0)
+CELL("ball-1", 11, 420, 421, 0, 422, 1)
+CELL("ball-2", 11, 420, 421, 0, 422, 2)
+CELL("ball-3", 11, 420, 421, 0, 422, 3)
+
 /* the types' labels in the game's order, then a move's kind */
 TILES("type-0", 82, 34, 33, 0, 0, 4, 2)
 TILES("type-1", 82, 35, 33, 0, 0, 4, 2)

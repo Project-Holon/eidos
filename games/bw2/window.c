@@ -56,6 +56,7 @@ int bw2_window_open(const Bw2WindowConfig *cfg)
         return -1;
     }
     eidos_settings_attach(g_win.plat);
+    bw2_battle_sprites_start();
     if (cfg->outlines >= 0) {
         eidos_platform_set_outlines(g_win.plat, cfg->outlines);
     }

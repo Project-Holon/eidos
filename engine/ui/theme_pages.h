@@ -490,6 +490,10 @@ typedef struct UiShopPage {
                                    one, and UP and DOWN still go one back and one on */
 } UiShopPage;
 
+/* ---- the battle ---- */
+
+#include "theme_battle.h"
+
 /* ---- the table ---- */
 
 /* A new page goes in at the end. */
@@ -505,6 +509,9 @@ struct UiThemePages {
     void (*summary)(EidosUiCtx *c, UiSummaryPage *m);
     void (*bag)(EidosUiCtx *c, UiBagPage *m);
     void (*shop)(EidosUiCtx *c, UiShopPage *m);
+    void (*battle)(EidosUiCtx *c, UiBattle *m);         /* every state but the two below */
+    void (*battle_bag)(EidosUiCtx *c, UiBattle *m);     /* UI_BTL_POCKETS to UI_BTL_ITEM */
+    void (*battle_party)(EidosUiCtx *c, UiBattle *m);   /* UI_BTL_PARTY, UI_BTL_PARTY_MENU */
 };
 typedef struct UiThemePages UiThemePages;
 

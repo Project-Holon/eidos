@@ -214,7 +214,8 @@ set(_bw2_settings
     ${_e}/platform/settings.c ${EIDOS_SETTINGS_UI_SOURCES} ${_e}/platform/port_keyboard.c
     ${_e}/platform/plat_replace.c ${_e}/platform/text_instant.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/fsutil.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_popup.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_tracker.c)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_popup.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_tracker.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_sprites.c)
 
 file(GLOB _bw2_set_sources CONFIGURE_DEPENDS ${_bw2}/ui/sets/*/*.c)
 # the game's own interface styles

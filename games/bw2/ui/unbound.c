@@ -99,22 +99,12 @@ int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, vo
 
 /* ---- parts of pages that are not here ------------------------------------ */
 
-int eidos_ui_battle_right_free_y(void);
-int eidos_ui_battle_right_free_y(void) { return 0; }        /* engine/ui/battle/: no plates */
-int eidos_ui_name_entry_up(void);
-int eidos_ui_name_entry_up(void) { return 0; }              /* engine/ui/recipe_input.c */
 void eidos_ui_dowsing_card_draw(EidosUiCtx *c, const u8 *pic) { (void)c; (void)pic; }
 int eidos_ui_style_card_tmp(char *out, int cap) { (void)out; (void)cap; return 0; }     /* engine/ui/title/ */
 void eidos_ui_style_card_from(const char *bmp, int style) { (void)bmp; (void)style; }
 
 int bw_egg_menu_now(u16 *species);
 int bw_egg_menu_now(u16 *species) { (void)species; return 0; }      /* sdk/egg_menu.c: the Bad Eggs of Black's saves */
-int eidos_ui_plist_outside(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *sys, const void *host);
-int eidos_ui_plist_outside(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *sys, const void *host)
-{
-    (void)c; (void)view; (void)in; (void)sys; (void)host;           /* engine/ui/battle/party.c: goes with the battle */
-    return 0;
-}
 
 /* ---- the player's own colours: Black's pictures (engine/avatar/) --------- */
 
@@ -139,3 +129,11 @@ const u8 *bw_icon_palette_table(u32 *rows)
     return (const u8 *)(uintptr_t)GA_ICON_PALETTE;
 }
 int bw_setup_home(char *out, size_t n) { (void)out; (void)n; return -1; }   /* the settings lie with the saves (window.c) */
+
+/* ---- a battle on the real map: this game has none yet, so nothing asks for its weather ---- */
+
+void ui_weather_layer(EidosUiCtx *c, int x, int y, int w, int h, unsigned frame60)
+{
+    (void)c, (void)x, (void)y, (void)w, (void)h, (void)frame60;
+    ui_not_bound("the weather over a battle on the real map");
+}
