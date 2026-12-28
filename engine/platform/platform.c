@@ -940,11 +940,17 @@ void eidos_platform_test_finger(int id, int kind, int x, int y)
     SDL_PushEvent(&e);
 }
 
-/* The `pad` steps of a script: a gamepad SDL makes up, whose presses are SDL's own events (host/sdl.c). */
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+#include "test_pad.h"
+#endif
+
+/* The `pad` steps of a script: a gamepad SDL makes up, whose presses are SDL's own events (test_pad.h). */
 int eidos_platform_test_pad(const char *step)
 {
 #if defined(__wasm__)
     return bw_host_test_pad(step);
+#elif defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+    return test_pad_step(step);
 #else
     (void)step;
     return -1;
