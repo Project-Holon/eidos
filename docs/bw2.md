@@ -70,7 +70,9 @@ its top. Offsets are asked of the game's source with the compiler, and a number
 nothing translates stops the configure, so a copy never reads Black's place.
 
 - `ui/*.tsv` holds the field, the speech, the menu and the settings. A group of
-  pages has its own folder in `ui/sets/` (`party`, `bag`, `shop`, `menus`).
+  pages has its own folder in `ui/sets/` (`party`, `bag`, `shop`, `map`, `card`, ...).
+- `own.tsv` names a function this game has its own of. The shared file keeps
+  Black's, the set's C file has the other, both with the same declaration.
 - A page that needs a Black 2 rule in C has it in `games/bw2/ui/`, one file per
   group. The shared pages do not ask which game runs.
 - A page that is not listed in a `pages.txt` stays usable: the DS's lower screen
