@@ -134,10 +134,31 @@ Parts that give a fixed answer instead of doing the work:
 | `games/bw2/ov/ov165_sealed_init.c`, `ov337_sealed_init.c` | opening the library's encrypted code: nothing to open |
 | `games/bw2/window_off.c` | mods, the battle's real map and the native renderer: off |
 | `games/bw2/ui/unbound.c` | the interface's parts that are not bound: the look of other players, added types and moves |
+| `games/bw2/port.c`, wireless | the game is told that wireless is off, so the C-Gear stays off; `EIDOS_DEBUG_WIRELESS=1` says on, to see its pages |
 
-Screens the wide window shows as the two DS screens, because the interface has no page for them yet: the Pokedex's
-diplomas, a name entry that offers the game's three ready-made names, and under every style but Achroma the
-Pokedex's Habitat List (`ui/sets/dex/habitat.c` fills its page, the slot `habitat` of `UiThemePages` draws it).
+Screens the wide window shows as the two DS screens, because the interface has no page for them yet: a name entry that
+offers the game's three ready-made names, the details of a mission in the Tag Log, and every page a style has no
+drawing for (`UiThemePages`, an empty slot).
+
+### Black's patches that are not in this game
+
+`games/bw2/ov/black.tsv` lists the overlay patches of Black that Black 2 takes. The build names each function it leaves out
+of one. The rest of `stubs/ov` is not taken at all:
+
+| patches | what is missing without them | what they need here |
+|---|---|---|
+| `ov021_fieldmap_draw`, `fieldmap_update`, `fldeff_shadow` | Shadows, Frame rate | see the settings above |
+| `ov094_btlv_camera_step`, `btlv_effect_main`, `btlv_mcss_*`, `btlv_effvm` | the pictures between two steps in battle, the real map in battle | see the settings above |
+| `ov021_event_fieldmap_control` | the setting Map transitions | the exits' effect numbers of this game's `event_fieldmap_control.c` |
+| `ov021_field_ground_anime` | the ground's animation in step with a higher frame rate | with Frame rate |
+| `ov021_event_trainer_eye`, `scrcmd_trainer_lines`, `field_encount*`, `field_event_check_ability`, `scrcmd_proc_fld` | what a mod's scripts, shops and wild Pokemon change | the mod layer |
+| `ov010_script_sys`, `scrcmd_proc` | the same for field scripts | the mod layer |
+| `ov093_*`, `ov095_*`, `ov096_*` but the YES/NO of `btlv_core` | mods' moves, abilities, items, balls and battle gimmicks, the message service | the mod layer, and each function compared with this game's (`tools/patchport.py`) |
+| `ov070_itemmenu`, `ov131_*`, `ov170_box2_seq`, `ov173_*`, `ov198_*`, `ov206_*` to `ov212_*` | the pictures of types a mod adds | the mod layer |
+| `ov091_*`, `ov092_*` | Heal Ball and abilities after a battle for mods, the repair of eggs of an old fault in Black's saves | the mod layer; the eggs never came to be here |
+| `ov111_viewer_main`, `ov133_dup_fitting`, `ov180_*`, `ov204_intro_cmd` | small corrections of single screens in the wide window | not looked at in this game yet |
+| `ov119_*`, `ov019_*`, `ov121_*`, `ov009_net_devwifi` | trades and gifts over the internet | multiplayer |
+| `ov088_*` | the title menu | done in another way (`ov/patch_ov162_startmenu.c`) |
 
 ## Shared files that look at the game
 
