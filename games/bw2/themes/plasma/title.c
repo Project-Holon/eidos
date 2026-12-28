@@ -3,6 +3,9 @@
  * with at the left, on a colour of its own, the list in the middle, and at
  * the right the title's scene, which goes on behind the page.  Without a
  * save the scene is seen at the left as well.
+ *
+ * From the title Horos' two sides close on the point.  Helix' lanes slide
+ * along their own slant, the save's from below and the list's from above.
  */
 #include <math.h>
 #include <stdio.h>
@@ -360,10 +363,76 @@ void tl_scene(const UiPageIn *in, int open)
     ui_page_title_scene(open ? (w - (float)in->w / 2.0f) / k - HEAD_IN - HEAD_AT : 0.0f, 0.0f);
 }
 
+/* The bar at the top, with the version and eidos' own buttons. */
+static void title_bar(const Title *l)
+{
+    UiTitlePage *const m = l->m;
+    float head;
+
+    pl_top_bar(l->c, l->s, &m->in);
+    head = pl_page_head(l->c, &m->in, UI_ENTRY_BAG, m->version);
+    tl_chips(l->c, l->s, l->line.leans, m, l->rgb, fmaxf(head + 12.0f, l->left + (l->line.leans ? 247.5f : 225.0f)));
+}
+
+/* Everything on this side of the line at x only: what stands left of it, or right of it. */
+static void keep_side(const Title *l, float x, int left)
+{
+    const float at = x + pl_off(&l->line, PL_TOP), lean = pl_off(&l->line, PL_TOP) - pl_off(&l->line, PL_TOP + 1.0f);
+    const float turn = l->line.leans ? 0.0f : l->line.mid - PL_TOP;
+
+    if (left) {
+        fx_clip_right(l->c, at, PL_TOP, lean, turn);
+    } else {
+        fx_clip_left(l->c, at, PL_TOP, lean, turn);
+    }
+}
+
+/* The page on its way from the title, or back to it. */
+static void title_comes(Title *l)
+{
+    EidosUiCtx *const c = l->c;
+    UiTitlePage *const m = l->m;
+    const int leans = l->line.leans;
+    const float side = bw2_title_away(m, 0.12f, leans ? 0.80f : 0.86f), list = leans ? bw2_title_away(m, 0.26f, 0.94f) : side;
+    const float bars = bw2_title_away(m, 0.14f, 0.66f);
+    const float slant = pl_off(&l->line, 0.0f) - pl_off(&l->line, 1.0f);    /* Helix: so far to the left on each row down */
+    float least, most;
+    EidosUiRect saved;
+    int dx, dy;
+
+    pl_off_ends(&l->line, PL_TOP, l->foot, &least, &most);
+    if (l->save) {
+        dy = leans ? (int)((float)m->in.h * side) : 0;
+        dx = leans ? -(int)(slant * (float)dy) : -(int)((l->x + most + 12.0f) * side);
+        ui_push(c, dx, dy, &saved);
+        keep_side(l, l->x, 1);
+        tl_save(c, &m->in, &m->card, NULL, NULL, &l->line, l->x, l->foot);
+        fx_clip_open(c);
+        ui_pop(c, dx, dy, &saved);
+    }
+    bw2_logo_way(c, m, l->left + 10.5f, 30.0f, TL_LOGO);
+    dy = leans ? -(int)((l->foot + 6.0f) * list) : 0;
+    dx = leans ? -(int)(slant * (float)dy) : (int)(((float)m->in.w - l->x - least + 12.0f) * list);
+    ui_push(c, dx, dy, &saved);
+    draw_list(l);
+    pl_seam(c, l->s, &l->line, l->x, PL_TOP, l->foot, 1);
+    if (l->open) {
+        pl_seam(c, l->s, &l->line, l->xr, PL_TOP, l->foot, 0);
+    }
+    ui_pop(c, dx, dy, &saved);
+    dy = -(int)((PL_TOP + 4.0f) * bars);
+    ui_push(c, 0, dy, &saved);
+    title_bar(l);
+    ui_pop(c, 0, dy, &saved);
+    dy = (int)((float)(pl_foot_h(&m->in) + 4) * bars);
+    ui_push(c, 0, dy, &saved);
+    pl_hints(c, &m->in, &m->hints, l->s->accent);
+    ui_pop(c, 0, dy, &saved);
+}
+
 void pl_title(EidosUiCtx *c, int leans, UiTitlePage *m)
 {
     Title l;
-    float head;
 
     l = title_at(c, leans, m);
     m->one_list = 1;
@@ -371,6 +440,11 @@ void pl_title(EidosUiCtx *c, int leans, UiTitlePage *m)
         tl_ground(c, l.s, &m->in, l.foot);
     } else {
         tl_scene(&m->in, l.open);
+    }
+    place_spots(&l);
+    if (m->come < 1.0f) {
+        title_comes(&l);
+        return;
     }
     if (l.save) {
         tl_save(c, &m->in, &m->card, m->logo, m->logo_fine, &l.line, l.x, l.foot);
@@ -382,9 +456,6 @@ void pl_title(EidosUiCtx *c, int leans, UiTitlePage *m)
     if (l.open) {
         pl_seam(c, l.s, &l.line, l.xr, PL_TOP, l.foot, 0);
     }
-    place_spots(&l);
-    pl_top_bar(c, l.s, &m->in);
-    head = pl_page_head(c, &m->in, UI_ENTRY_BAG, m->version);
-    tl_chips(c, l.s, leans, m, l.rgb, fmaxf(head + 12.0f, l.left + (leans ? 247.5f : 225.0f)));
+    title_bar(&l);
     pl_hints(c, &m->in, &m->hints, l.s->accent);
 }

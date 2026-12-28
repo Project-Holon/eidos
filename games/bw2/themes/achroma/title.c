@@ -2,7 +2,8 @@
  * games/bw2/themes/achroma/title.c -- the title menu over the title's own
  * scene: the logo and the save as a card on the left, each row on a card of
  * its own on the right, eidos' buttons on the strip at the foot.  Between
- * them the scene stays free.
+ * them the scene stays free.  From the title the save's card comes from the
+ * left and the rows from the right, one after the other.
  */
 #include <math.h>
 #include <stdio.h>
@@ -300,6 +301,49 @@ static Rows measure(const Page *p)
     return r;
 }
 
+static void draw_row(const Page *p, const Rows *r, int i, int press)
+{
+    const UiTitlePage *m = p->m;
+    const float y = r->y + (float)i * r->step, mid = y + r->h / 2.0f;
+    AcCard k = { 0 };
+
+    k.x0 = ROWS_X - (y - ROWS_Y) * AC_LEAN;
+    k.x1 = 634.0f;
+    k.y = y;
+    k.h = r->h;
+    k.paint = i == m->cur ? AC_CHOSEN : AC_REST;
+    k.upright1 = 1;
+    k.light = p->light;
+    k.flash = i == m->cur && press ? 255 : 0;
+    ac_card(p->c, &k, &ac_paper);
+    ac_text(p->c, k.x0 + 17.0f, mid - (r->thirds == 4 ? 9.0f : 7.0f), m->row[i].label, AC_WHITE, p->light && i != m->cur, UI_FONT_LARGE,
+            r->thirds);
+}
+
+/* From the title: each row on its own, the first one first. */
+static void rows_come(const Page *p, const Rows *r)
+{
+    UiTitlePage *m = p->m;
+    int i;
+
+    for (i = 0; i < m->n_row; i++) {
+        const float from = 0.24f + 0.28f * (float)i / (float)ui_max(m->n_row - 1, 1);
+        const int x = p->dx - m->in.safe_r + (int)((270.0f + (float)m->in.safe_r) * bw2_title_away(m, from, from + 0.48f)), on = i == m->cur;
+        EidosUiRect saved;
+        FxPart f;
+        char name[24];
+
+        snprintf(name, sizeof name, "title row %d", i);
+        ui_push(p->c, x, p->up, &saved);
+        if (fx_part_begin(p->c, &f, name, fx_key_text(fx_key(fx_key(fx_key(0, r, sizeof *r), &on, sizeof on), &m->in.look, sizeof m->in.look), m->row[i].label),
+                          380, (int)(r->y + (float)i * r->step) - 3, 260, (int)r->step + 6)) {
+            draw_row(p, r, i, 0);
+            fx_part_end(p->c, &f);
+        }
+        ui_pop(p->c, x, p->up, &saved);
+    }
+}
+
 static void draw_rows(const Page *p)
 {
     UiTitlePage *m = p->m;
@@ -314,27 +358,18 @@ static void draw_rows(const Page *p)
     for (i = 0; i < m->n_row; i++) {
         key = fx_key_text(key, m->row[i].label);
     }
-    ui_push(p->c, x, p->up, &saved);
-    if (fx_part_begin(p->c, &f, "title rows", key, 380, (int)r.y - 3, 260, (int)(STRIP_Y - r.y) + 3)) {
-        for (i = 0; i < m->n_row; i++) {
-            const float y = r.y + (float)i * r.step, mid = y + r.h / 2.0f;
-            AcCard k = { 0 };
-
-            k.x0 = ROWS_X - (y - ROWS_Y) * AC_LEAN;
-            k.x1 = 634.0f;
-            k.y = y;
-            k.h = r.h;
-            k.paint = i == m->cur ? AC_CHOSEN : AC_REST;
-            k.upright1 = 1;
-            k.light = p->light;
-            k.flash = i == m->cur && press ? 255 : 0;
-            ac_card(p->c, &k, &ac_paper);
-            ac_text(p->c, k.x0 + 17.0f, mid - (r.thirds == 4 ? 9.0f : 7.0f), m->row[i].label, AC_WHITE, p->light && i != m->cur, UI_FONT_LARGE,
-                    r.thirds);
+    if (m->come < 1.0f) {
+        rows_come(p, &r);
+    } else {
+        ui_push(p->c, x, p->up, &saved);
+        if (fx_part_begin(p->c, &f, "title rows", key, 380, (int)r.y - 3, 260, (int)(STRIP_Y - r.y) + 3)) {
+            for (i = 0; i < m->n_row; i++) {
+                draw_row(p, &r, i, press);
+            }
+            fx_part_end(p->c, &f);
         }
-        fx_part_end(p->c, &f);
+        ui_pop(p->c, x, p->up, &saved);
     }
-    ui_pop(p->c, x, p->up, &saved);
     for (i = 0; i < m->n_row; i++) {
         UiSpot *s = &m->row[i].spot;
         const float y = r.y + (float)i * r.step, x0 = ROWS_X - (y - ROWS_Y) * AC_LEAN + r.h / 2.0f * AC_LEAN;
@@ -468,31 +503,53 @@ static void card_spots(const Page *p)
 static void draw_logo(const Page *p, const UiImage *logo, const UiImage *fine, float gone)
 {
     const UiPageIn *in = &p->m->in;
+    const float x = (float)in->safe_l + 5.0f, y = (float)p->up + (in->large_bars ? 25.0f : 23.0f);
 
-    bw2_logo_draw(p->c, logo, fine, (float)in->safe_l + 5.0f - floorf(260.0f * gone), (float)p->up + (in->large_bars ? 25.0f : 23.0f), 1.0f);
+    if (p->m->come < 1.0f) {
+        bw2_logo_way(p->c, p->m, x, y, 1.0f);
+    } else {
+        bw2_logo_draw(p->c, logo, fine, x - floorf(260.0f * gone), y, 1.0f);
+    }
 }
 
 void ac_title_page(EidosUiCtx *c, UiTitlePage *m)
 {
-    const float t = m->in.age < COMES ? 1.0f - ((float)m->in.age + 1.0f) / (float)COMES : 0.0f;
+    const int way = m->come < 1.0f;     /* from the title, or back to it */
+    const float t = !way && m->in.age < COMES ? 1.0f - ((float)m->in.age + 1.0f) / (float)COMES : 0.0f;
     Page p = { c, m, m->in.look == AC_LOOK_WHITE2, m->in.h - 360, m->in.w - 640, t * t * t, 0, 0 };
     EidosUiRect saved;
-    int k;
+    int k, foot = 0;
 
     p.accent = p.light ? 0xE82020u : 0x60A0F8u;
     m->one_list = 0;
     if (!m->scene) {
         draw_ground(&p);
     }
-    draw_logo(&p, m->logo, m->logo_fine, p.gone);
-    draw_card(&p);
-    draw_rows(&p);
-    draw_strip(&p);
+    if (way) {
+        p.gone = bw2_title_away(m, 0.14f, 0.74f);
+        draw_card(&p);
+        draw_logo(&p, m->logo, m->logo_fine, 0.0f);
+        draw_rows(&p);
+        p.gone = bw2_title_away(m, 0.30f, 0.86f);
+        foot = (int)((float)(m->in.h - (int)STRIP_Y - p.up + 6) * p.gone);
+        ui_push(c, 0, foot, &saved);
+        p.gone = 0.0f;
+        draw_strip(&p);
+        ui_pop(c, 0, foot, &saved);
+        p.gone = bw2_title_away(m, 0.14f, 0.62f);
+    } else {
+        draw_logo(&p, m->logo, m->logo_fine, p.gone);
+        draw_card(&p);
+        draw_rows(&p);
+        draw_strip(&p);
+    }
     k = -(int)(37.0f * p.gone);
     ui_push(c, 0, k, &saved);
     ac_page_top(c, &m->in, &m->top, AC_ORANGE, AC_ORANGE);
     ui_pop(c, 0, k, &saved);
+    ui_push(c, 0, foot, &saved);
     ac_hints(c, &m->in, &m->hints, AC_ORANGE, p.light);
+    ui_pop(c, 0, foot, &saved);
 
     card_spots(&p);
 }
@@ -580,6 +637,7 @@ void ac_saves_page(EidosUiCtx *c, UiSavesPage *m)
 
     as.in = m->in;
     as.scene = m->scene;
+    as.come = 1.0f;
     as.card = m->card;
     p.accent = p.light ? 0xE82020u : 0x60A0F8u;
     if (!m->scene) {

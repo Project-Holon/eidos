@@ -235,6 +235,11 @@ void eidos_ui_reset(void)
 extern u8   UI_GetInputMode(void) __attribute__((weak));
 extern void UI_SetInputMode(u32 value) __attribute__((weak));
 static u32 g_modal_age = MODAL_FADE_FRAMES;
+
+void eidos_ui_fades_shown(void)
+{
+    g_modal_age = MODAL_FADE_FRAMES;
+}
 static int g_kept_zone = -1;            /* the map the platform's kept world picture shows */
 extern int eidos_ui_field_zone(void) __attribute__((weak));     /* engine/ui/field/ */
 static EidosUiView g_last_view;

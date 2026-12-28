@@ -1,5 +1,5 @@
 /*
- * patches: src/game/ov162/startmenu.c STARTMENU_ClearGraphics STARTMENU_MenuMain STARTMENU_MenuExit STARTMENU_BuildRowList
+ * patches: src/game/ov162/startmenu.c STARTMENU_TitleDemoMain STARTMENU_ClearGraphics STARTMENU_MenuMain STARTMENU_MenuExit STARTMENU_BuildRowList
  * keeps declarations
  *
  * With one screen the title's 3D scene goes on behind the title menu.  The
@@ -21,6 +21,14 @@
  * Several saves (sdk/save_slots.h), as in Black: left and right on CONTINUE
  * show the next one, and NEW GAME takes a free slot.
  *
+ * START leads from the title into that menu without a black picture, and B
+ * back (games/bw2/ui/sets/title/title.c counts the way, the stages are
+ * there).  The title keeps its close-up with the cry.  In place of the fade
+ * after it the menu's scene takes over the camera and the models as they
+ * stood, and the camera goes back to the whole view, which is the title's
+ * and the menu's alike.  So on the way back the camera stays, and the title
+ * begins at the first frame of that view.
+ *
  * symbols:
  *   BG_SYS_ClearGraphicsMemory  0x02046BE0  thumb
  *   BG_SYS_SetVramBanks  0x02046C40  thumb
@@ -32,6 +40,21 @@
  *   GFL_HEAP_DeleteChecked  0x0203A1D0  thumb
  *   GFL_HEAP_GetTotalFreeSizeChecked  0x0203A2A8  thumb
  *   ICA_ANIME_GetFrame  0x02015CCC  thumb
+ *   ICA_ANIME_SetFrame  0x02015CAC  thumb
+ *   G3D_SYSTEM_GetObjectAnimeFrame  0x020499CC  thumb
+ *   G3D_SYSTEM_SetObjectAnimeFrame  0x020499E4  thumb
+ *   G3D_UTIL_GetUnitObjIdx  0x0204A5A8  thumb
+ *   G3D_UTIL_GetObject  0x0204A5C0  thumb
+ *   SND_STRM_Update  0x0200703C  thumb
+ *   SND_STRM_Play  0x02007054  thumb
+ *   SND_STRM_Stop  0x02007090  thumb
+ *   SND_STRM_IsPlaying  0x020070A4  thumb
+ *   SND_STRM_FadeStop  0x020070C0  thumb
+ *   FADE_Start  0x0204E060  thumb
+ *   FADE_IsActive  0x0204E0E0  thumb
+ *   PM_VOICE_IsSlotActive  0x02006C40  thumb
+ *   MISC_GetKeyNotice  0x0200CA74  thumb  arm9
+ *   gTitleDemoAnimCounts  0x021A1480  data
  *   d_x21BD60C  0x021A16C8  data
  *   d_x21DF538  0x021BE328  data
  *   d_x2213C4C  0x021FCF84  data
@@ -68,7 +91,16 @@ typedef unsigned int u32;
 
 struct DispVram;
 struct TcblSystem;
-struct IcaAnime;
+
+/* ica_anime_shared_types.h, as far as it is used here: all frames are in memory (ICA_ANIME_CreateFull) */
+typedef struct IcaAnime {
+    u32 head[4];
+    int frame;              /* 0x10 */
+    int bufTopFrame;        /* 0x14 */
+    int bufFrameNum;        /* 0x18 */
+    int (*trans)[3];        /* 0x1C */
+    int (*rot)[3];          /* 0x20: degrees */
+} IcaAnime;
 
 /* startmenu_types.h: the menu's work, as far as it is used here */
 typedef struct StartMenuWork StartMenuWork;
@@ -80,14 +112,30 @@ typedef struct TitleDemo3d {
     u16 pad06;
     void *lightSet;         /* 0x08 */
     struct IcaAnime *anime; /* 0x0C */
-    u32 *camera;            /* 0x10: mode, top, bottom, left, right, ... (g3d_camera.c) */
+    u32 *camera;            /* 0x10: mode, top, bottom, left, right, near, ... (g3d_camera.c) */
 } TitleDemo3d;
+
+typedef struct TitleDemoWork {
+    u16 state;              /* 0x00 */
+    u16 heapId;             /* 0x02 */
+    u32 result;             /* 0x04: 0 button pressed, 1 timed out, 2 and 3 key codes */
+    u32 capture[3];         /* 0x08 */
+    u32 logo[11];           /* 0x14 */
+    TitleDemo3d demo3d;     /* 0x40 */
+    u32 sprites[14];        /* 0x54 */
+    u32 frameCount;         /* 0x8C */
+    u32 voice;              /* 0x90 */
+    u32 phase;              /* 0x94 */
+    u32 vblankCount;        /* 0x98 */
+} TitleDemoWork;
 
 #define SCENE_HEAP  0x16        /* the title's own, free by now */
 #define SCENE_BYTES 0x120000
 #define SCENE_FROM  7300        /* STARTMENU_TitleDemoUpdateTimer's way round */
 #define SCENE_TO    7780
+#define VIEW_FROM   30          /* the title's camera has come to its place, which is the menu's too */
 #define STATE_SETUP 0
+#define STATE_CLOSE 1           /* STARTMENU_StateWaitStart: the menu's parts go */
 #define STATE_DONE  13
 #define STATE_WAIT_PRINT 4
 #define STATE_SELECT 5
@@ -111,6 +159,34 @@ void STARTMENU_Demo3dStep(TitleDemo3d *demo3d, int unused);
 void STARTMENU_Demo3dUpdate(TitleDemo3d *demo3d, int unused);
 void STARTMENU_Demo3dDelete(TitleDemo3d *demo3d);
 void STARTMENU_Demo3dSetFrame(TitleDemo3d *demo3d, int frame);
+void ICA_ANIME_SetFrame(struct IcaAnime *anime, int frame);
+int G3D_SYSTEM_GetObjectAnimeFrame(void *object, u32 anime, int *frame);
+int G3D_SYSTEM_SetObjectAnimeFrame(void *object, u16 anime, const int *frame);
+u16 G3D_UTIL_GetUnitObjIdx(void *util, u16 unit);
+void *G3D_UTIL_GetObject(void *util, u16 object);
+extern const int gTitleDemoAnimCounts[];
+
+void SND_STRM_Update(void);
+void SND_STRM_Play(u32 pause);
+void SND_STRM_Stop(void);
+int SND_STRM_IsPlaying(void);
+void SND_STRM_FadeStop(int frames);
+void FADE_Start(int mode, int from, int to, int wait);
+int FADE_IsActive(void);
+int PM_VOICE_IsSlotActive(u32 slot);
+void STARTMENU_ResetDisplayState(void);
+void STARTMENU_SetupDisplayBanks(void);
+void STARTMENU_CaptureInit(void *capture, u32 heap);
+void STARTMENU_CaptureDelete(void *capture);
+void STARTMENU_LogoInit(void *logo, u32 heap);
+void STARTMENU_LogoDelete(void *logo);
+void STARTMENU_SpritesInit(void *sprites, u32 heap);
+void STARTMENU_SpritesDelete(void *sprites);
+void STARTMENU_TitleDemoUpdateParts(TitleDemoWork *work);
+void STARTMENU_TitleDemoCheckInput(TitleDemoWork *work);
+void STARTMENU_TitleDemoUpdateTimer(TitleDemoWork *work);
+int STARTMENU_RefreshSaveStatus(StartMenuWork *work);
+int MISC_GetKeyNotice(void *unlock);
 
 extern char d_x21BD60C[];
 extern int (*gStartMenuStateTable[])(StartMenuWork *work);
@@ -174,9 +250,16 @@ extern int bw2_title_scene_wanted(void);
 extern void bw2_title_scene_live(int on);
 extern void *bw2_title_scene_block(u32 bytes);
 extern void bw2_title_scene_room(const char *what, u32 bytes);
-extern void bw2_title_scene_shift(int *x, int *y);
+extern void bw2_title_scene_shift(float *x, float *y);
+enum { WAY_NONE, WAY_CLOSE, WAY_KEEP, WAY_SWITCH, WAY_IN, WAY_OUT, WAY_BACK, WAY_HOME };      /* title.c's */
+extern int bw2_title_way_wanted(void);
+extern int bw2_title_way(void);
+extern void bw2_title_way_to(int stage);
+extern int bw2_title_way_frame(int steps, int drawn);
+extern float bw2_title_way_pull(void);
 
 #define KEY_A     1
+#define KEY_B     2
 #define KEY_RIGHT 0x10
 #define KEY_LEFT  0x20
 
@@ -190,29 +273,112 @@ typedef struct MenuWindow {
 #define WINDOW_KEY_SYSTEM 16        /* the card's line for the keys, and the three keys after it */
 
 static TitleDemo3d sScene;
-static int sSceneEdge[4];       /* the frustum as the title has it */
+static int sSceneEdge[5];       /* the frustum as the title has it, and how near it begins */
 static int sSceneBanks;         /* the banks are laid out for it */
 static int sSceneOn;
 static u32 sSceneVblank;
+static int sLeaving;            /* B was pressed: the menu goes, its state stays STATE_SELECT until then */
+
+/* How the scene stood when it was given on, from the title to the menu or back. */
+#define MODELS 3
+#define ANIMES 8
+static int sPoseAt[2][3];       /* the camera's place and turn */
+static int sPoseModel[MODELS][ANIMES];
 
 static u32 vblanks(void)
 {
     return *(volatile u32 *)0x02FFFC3C;
 }
 
+static void *scene_model(const TitleDemo3d *d, int model)
+{
+    return G3D_UTIL_GetObject(d->renderer, (u16)(G3D_UTIL_GetUnitObjIdx(d->renderer, d->modelId) + model));
+}
+
+/* The camera's place and turn on the frame the scene is at: its own numbers, to be read or changed. */
+static int *camera_row(const TitleDemo3d *d, int turn)
+{
+    const IcaAnime *a = d->anime;
+    int i = (a->frame >> 12) - a->bufTopFrame;
+
+    i = i < 0 ? 0 : i >= a->bufFrameNum ? a->bufFrameNum - 1 : i;
+    return turn ? a->rot[i] : a->trans[i];
+}
+
+static void pose_take(const TitleDemo3d *d)
+{
+    int i, k;
+
+    for (i = 0; i < 3; i++) {
+        sPoseAt[0][i] = camera_row(d, 0)[i];
+        sPoseAt[1][i] = camera_row(d, 1)[i];
+    }
+    for (i = 0; i < MODELS; i++) {
+        for (k = 0; k < gTitleDemoAnimCounts[i] && k < ANIMES; k++) {
+            (void)G3D_SYSTEM_GetObjectAnimeFrame(scene_model(d, i), (u32)k, &sPoseModel[i][k]);
+        }
+    }
+}
+
+/* The models go on where they were, the camera at a frame of its path. */
+static void pose_give(const TitleDemo3d *d, int cameraFrame)
+{
+    int i, k;
+
+    ICA_ANIME_SetFrame(d->anime, cameraFrame << 12);
+    for (i = 0; i < MODELS; i++) {
+        for (k = 0; k < gTitleDemoAnimCounts[i] && k < ANIMES; k++) {
+            (void)G3D_SYSTEM_SetObjectAnimeFrame(scene_model(d, i), (u16)k, &sPoseModel[i][k]);
+        }
+    }
+}
+
 /* The picture stands SHIFT dots beside the middle, of a screen 360 dots high: the frustum's window moves, the
- * camera does not.  Each frame, the style can change on the menu. */
+ * camera does not.  Each frame, the style can change on the menu.  While it goes there (between the title and the
+ * menu) the window is named on a plane FINER times as far away: a step of it is over two of a large window's
+ * pixels otherwise. */
+#define FINER 16
 static void scene_frame(void)
 {
-    int *edge = (int *)&sScene.camera[1], half = sSceneEdge[0], x = 0, y = 0, dx, dy;
+    int *edge = (int *)&sScene.camera[1];
+    const int way = bw2_title_way(), n = way == WAY_IN || way == WAY_OUT ? FINER : 1;
+    float x = 0.0f, y = 0.0f;
+    int dx, dy;
 
     bw2_title_scene_shift(&x, &y);
-    dx = -x * half / 180;
-    dy = y * half / 180;
-    edge[0] = sSceneEdge[0] + dy;
-    edge[1] = sSceneEdge[1] + dy;
-    edge[2] = sSceneEdge[2] + dx;
-    edge[3] = sSceneEdge[3] + dx;
+    dx = (int)(-x * (float)(sSceneEdge[0] * n) / 180.0f);
+    dy = (int)(y * (float)(sSceneEdge[0] * n) / 180.0f);
+    edge[0] = sSceneEdge[0] * n + dy;
+    edge[1] = sSceneEdge[1] * n + dy;
+    edge[2] = sSceneEdge[2] * n + dx;
+    edge[3] = sSceneEdge[3] * n + dx;
+    edge[4] = sSceneEdge[4] * n;
+}
+
+/* The scene drawn: with the camera on its way from where the title left it. */
+static void scene_draw(void)
+{
+    const float k = bw2_title_way_pull();
+    int own[2][3], i, t;
+
+    if (k >= 1.0f) {
+        STARTMENU_Demo3dUpdate(&sScene, 0);
+        return;
+    }
+    for (t = 0; t < 2; t++) {
+        int *row = camera_row(&sScene, t);
+
+        for (i = 0; i < 3; i++) {
+            own[t][i] = row[i];
+            row[i] = sPoseAt[t][i] + (int)((float)(own[t][i] - sPoseAt[t][i]) * k);
+        }
+    }
+    STARTMENU_Demo3dUpdate(&sScene, 0);
+    for (t = 0; t < 2; t++) {
+        for (i = 0; i < 3; i++) {
+            camera_row(&sScene, t)[i] = own[t][i];
+        }
+    }
 }
 
 static void scene_begin(void)
@@ -227,10 +393,14 @@ static void scene_begin(void)
     G3D_SYSTEM_Init(0, 2, 0, 2, 0x1000, SCENE_HEAP, 0);
     *(volatile u32 *)0x04000000 |= 8;   /* the main screen's BG0 is the 3D */
     STARTMENU_Demo3dInit(&sScene, SCENE_HEAP);
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
         sSceneEdge[i] = (int)sScene.camera[1 + i];
     }
-    STARTMENU_Demo3dSetFrame(&sScene, SCENE_FROM);
+    if (bw2_title_way() == WAY_SWITCH) {
+        pose_give(&sScene, SCENE_FROM);
+    } else {
+        STARTMENU_Demo3dSetFrame(&sScene, SCENE_FROM);
+    }
     sSceneVblank = vblanks();
     sSceneOn = 1;
     bw2_title_scene_room("scene's heap, the scene made", GFL_HEAP_GetTotalFreeSizeChecked(SCENE_HEAP));
@@ -242,26 +412,124 @@ static void scene_step(void)
     u32 now = vblanks();
     int steps = (int)(now - sSceneVblank);
 
+    (void)bw2_title_way_frame(steps, bw2_title_way() == WAY_SWITCH);
+
     sSceneVblank = now;
     do {
         if (ICA_ANIME_GetFrame(sScene.anime) == SCENE_TO << 12) {
-            STARTMENU_Demo3dSetFrame(&sScene, SCENE_FROM);
+            ICA_ANIME_SetFrame(sScene.anime, SCENE_FROM << 12);         /* (the models have a round of their own) */
         }
         STARTMENU_Demo3dStep(&sScene, 0);
     } while (--steps > 0);
     scene_frame();
-    STARTMENU_Demo3dUpdate(&sScene, 0);
+    scene_draw();
     bw2_title_scene_live(1);
 }
 
 static void scene_end(void)
 {
     bw2_title_scene_live(0);
+    if (bw2_title_way() == WAY_BACK) {
+        pose_take(&sScene);
+    } else {
+        bw2_title_way_to(WAY_NONE);
+    }
     STARTMENU_Demo3dDelete(&sScene);
     G3D_SYSTEM_Exit();
     GFL_HEAP_DeleteChecked(SCENE_HEAP);
     bw2_title_scene_block(0);
     sSceneOn = 0;
+}
+
+/* The title.  As in the game, but for the ways to the menu and back. */
+int STARTMENU_TitleDemoMain(int unusedArg0, int unusedArg1, int unusedArg2, TitleDemoWork *work)
+{
+    const u32 before = work->vblankCount;
+    int drawn = 0;
+
+    (void)unusedArg0; (void)unusedArg1; (void)unusedArg2;
+    SND_STRM_Update();
+    switch (work->state) {
+    case 0:
+        if (bw2_title_way() != WAY_BACK) {
+            bw2_title_way_to(WAY_NONE);         /* (a soft reset) */
+        }
+        STARTMENU_ResetDisplayState();
+        STARTMENU_SetupDisplayBanks();
+        work->state = 1;
+        break;
+    case 1:
+        STARTMENU_CaptureInit(work->capture, work->heapId);
+        STARTMENU_LogoInit(work->logo, work->heapId);
+        STARTMENU_Demo3dInit(&work->demo3d, work->heapId);
+        STARTMENU_SpritesInit(work->sprites, work->heapId);
+        FADE_Start(3, 0x10, 0, 2);
+        work->frameCount = 0;
+        if (bw2_title_way() == WAY_BACK) {
+            pose_give(&work->demo3d, VIEW_FROM);
+            work->frameCount = VIEW_FROM;
+        }
+        work->state = 2;
+        SND_STRM_Play(0);
+        work->vblankCount = vblanks();
+        break;
+    case 2:
+        if (FADE_IsActive() == 0) {
+            work->state = 3;
+        }
+        STARTMENU_TitleDemoUpdateParts(work);
+        drawn = 1;
+        break;
+    case 3:
+        STARTMENU_TitleDemoUpdateParts(work);
+        STARTMENU_TitleDemoCheckInput(work);
+        STARTMENU_TitleDemoUpdateTimer(work);
+        drawn = 1;
+        if (work->state == 4 && bw2_title_way_wanted()) {
+            bw2_title_way_to(WAY_CLOSE);
+        }
+        break;
+    case 4:
+        if (PM_VOICE_IsSlotActive(work->voice) == 0) {
+            work->state = 5;
+        }
+        STARTMENU_TitleDemoUpdateParts(work);
+        break;
+    case 5:
+        if (bw2_title_way() == WAY_CLOSE && work->result == 0) {
+            bw2_title_way_to(WAY_KEEP);         /* the picture stays */
+        } else {
+            FADE_Start(3, 0, 0x10, 2);
+        }
+        work->state = 6;
+        STARTMENU_TitleDemoUpdateParts(work);
+        SND_STRM_FadeStop(0x10);
+        break;
+    case 6:
+        if (FADE_IsActive() == 0 && SND_STRM_IsPlaying() == 0) {
+            SND_STRM_Stop();
+            work->state = 7;
+        }
+        STARTMENU_TitleDemoUpdateParts(work);
+        break;
+    case 7:
+        if (bw2_title_way() == WAY_KEEP) {
+            pose_take(&work->demo3d);
+            bw2_title_way_to(WAY_SWITCH);
+        }
+        STARTMENU_SpritesDelete(work->sprites);
+        STARTMENU_Demo3dDelete(&work->demo3d);
+        STARTMENU_LogoDelete(work->logo);
+        STARTMENU_CaptureDelete(work->capture);
+        return 1;
+    case 8:
+        return 1;
+    }
+    (void)bw2_title_way_frame((int)(work->vblankCount - before), drawn);
+    if (bw2_title_way() == WAY_HOME && work->state == 3) {
+        bw2_title_way_to(WAY_NONE);
+    }
+    return 0;
 }
 
 void STARTMENU_ClearGraphics(void)
@@ -329,6 +597,10 @@ static int rows_print(StartMenuWork *work)
     if (PRINTSYS_QUE_IsFinished(que) != 1) {
         return STATE_WAIT_PRINT;
     }
+    if (!sRowsAgain && (STARTMENU_RefreshSaveStatus(work) == 1 || MISC_GetKeyNotice(*(void **)((char *)work + 0x08)) == 1)) {
+        bw2_title_way_to(WAY_NONE);             /* the game has something to say first: its own way */
+        return gStartMenuStateTable[STATE_WAIT_PRINT](work);
+    }
     sRowsAgain = 0;
     return STATE_SELECT;
 }
@@ -341,6 +613,13 @@ static int saves_step(StartMenuWork *work)
 
     if (bw_slots_take_changed()) {
         return rows_again(work);        /* a save came from outside the menu */
+    }
+    if (!(trg & KEY_A) && (trg & KEY_B) && sSceneOn && bw2_title_way_wanted()) {
+        GFL_USE_PlaySeDefaultVolume(0x551);
+        *((u8 *)work + 0x17A) = ROW_NONE;
+        sLeaving = 1;
+        bw2_title_way_to(WAY_OUT);
+        return STATE_SELECT;
     }
     if ((trg & KEY_A) && row == ROW_NEW_GAME && bw_slots_new_game()) {
         /* the new game goes to a free slot: without the warning, as the menu's own way when there is no save */
@@ -364,8 +643,14 @@ int STARTMENU_MenuMain(int unusedArg0, int unusedArg1, int unusedArg2, StartMenu
     (void)unusedArg0; (void)unusedArg1; (void)unusedArg2;
     if (was == STATE_SETUP) {
         sRowsAgain = 0;
+        sLeaving = 0;
     }
-    if (was == STATE_WAIT_PRINT && sRowsAgain) {
+    if (was == STATE_SELECT && sLeaving) {
+        if (bw2_title_way() != WAY_OUT) {       /* all of it is gone */
+            sLeaving = 0;
+            *state = STATE_CLOSE;
+        }
+    } else if (was == STATE_WAIT_PRINT && (sRowsAgain || bw2_title_way() != WAY_NONE)) {
         *state = rows_print(work);
     } else {
         const int saves = was == STATE_SELECT ? saves_step(work) : -1;
@@ -374,6 +659,9 @@ int STARTMENU_MenuMain(int unusedArg0, int unusedArg1, int unusedArg2, StartMenu
     }
     if (was == STATE_SETUP && sSceneBanks) {
         scene_begin();
+    }
+    if (was == STATE_SETUP && !sSceneOn) {
+        bw2_title_way_to(WAY_NONE);
     }
     if (*state == STATE_DONE) {
         if (sSceneOn) {

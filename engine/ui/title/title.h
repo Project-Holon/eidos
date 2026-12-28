@@ -49,6 +49,7 @@
 #include "port.h"
 #include "settings.h"
 #include "avatar.h"
+#include "way.h"
 
 #define TT_WEAK __attribute__((weak))
 
@@ -88,6 +89,7 @@ typedef struct TtProc {
 
 /* The menu's states (docs/unified-view-recipes.md section 15). */
 #define SM_STATE_SELECT 5
+#define SM_STATE_READY 4        /* the rows are there, no key is taken yet */
 
 static inline TtProc *root_proc(void)
 {
@@ -253,6 +255,7 @@ typedef struct TitleMenuNow {
     int slots;
     const char *slot;               /* "< 1/3 >"                               */
     const EidosUiFrame *in;
+    const TitleWay *way;            /* NULL: the page stands                   */
 } TitleMenuNow;
 void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now);
 /* The save files as a theme's page: `now` names the save as for the menu (card: 0, or -1 without one), `m` holds its
@@ -263,6 +266,13 @@ int title_saves_page(EidosUiCtx *c, struct UiSavesPage *m, const TitleMenuNow *n
 int title_menu_page_list(void);
 /* The menu's ground is the last picture of the title's scene. */
 int title_scene_behind(void);
+
+/* The way now, and what it asks of the view. */
+int title_way(TitleWay *w, EidosUiView *view);
+/* The player's keys while neither the title nor the menu takes them: kept, and pressed when `ready`. */
+void title_way_keys(const TitleWay *w, int ready);
+/* The logo's place on the title. */
+void title_logo_place(int canvas_w, int *x, int *y, int *w);
 
 /* A game with a key system: the settings of the save that are not the plain ones, three at most, and the words for
  * them (kind -1: the key system's own name). */

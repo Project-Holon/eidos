@@ -400,7 +400,7 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
     static struct { int row; u32 at; } press;
     UiTitlePage *m = &g_page;
     const EidosUiFrame *in = now->in;
-    int i, cur, over = 0;
+    int i, x, y, w, cur, over = 0;
     char *plus;
 
     if (in->frame - seen > 2u) {
@@ -423,6 +423,11 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
     m->scene = title_scene_behind();
     m->logo = logo_picture();
     m->logo_fine = title_logo_fine();
+    m->come = now->way != NULL ? now->way->come : 1.0f;
+    title_logo_place(m->in.w, &x, &y, &w);
+    m->logo_x = (float)x;
+    m->logo_y = (float)y;
+    m->logo_dot = m->logo != NULL ? (float)w / (float)m->logo->w : 1.0f;
     m->version = tt_white() ? NAME_WHITE : NAME_BLACK;
 
     m->card.lit = m->card.there && (ui_spot_hit(&m->card.spot) & EIDOS_UI_HOVER) != 0;
@@ -456,5 +461,7 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
     read_hints(m, now);
 
     ui_theme_pages()->title_menu(c, m);
-    page_clicks(m, now);
+    if (now->way == NULL || !now->way->back) {
+        page_clicks(m, now);
+    }
 }

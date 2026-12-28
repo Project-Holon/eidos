@@ -531,6 +531,8 @@ void eidos_ui_sound(u32 seq);
 /* Crossfade from the last frame's picture to this one's (a recipe whose
  * picture changes at once within its scene: a menu that closes). */
 void eidos_ui_crossfade(void);
+/* The game's fades show on the world again at once: after a view with no_fade they are left out for a while more. */
+void eidos_ui_fades_shown(void);
 /* Show the last frame's picture again (a recipe that cannot read the game
  * for a frame keeps what was on screen instead of showing nothing). */
 void eidos_ui_hold_canvas(void);

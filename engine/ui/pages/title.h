@@ -84,6 +84,10 @@ typedef struct UiTitlePage {
     const UiImage *logo;        /* the game's logo, cut to its picture; NULL: not read yet */
     const UiImage *logo_fine;   /* the same for any ground, with UI_LOGO_SUB dots for each of the game's and UI_LOGO_EDGE of
                                    the game's more on every side; NULL: this game's logo is the one above only */
+    float come;                 /* under 1: the page is on its way in from the title screen, or back to it (0: all of it
+                                   is away).  The scene and the logo are there from the first: the logo goes from its
+                                   place on the title, logo_dot wide a dot of it, to its own on the page */
+    float logo_x, logo_y, logo_dot;
     UiTitleCard card;
     const char *version;        /* "BLACK 2"                                   */
     int n_row;

@@ -351,6 +351,7 @@ typedef struct {
     int across;                         /* the style's: so many rows side by side */
     char label[24];
     int logo_x;
+    const TitleWay *way;                /* NULL: the menu stands */
 } MenuFrame;
 
 static void keys_across(MenuFrame *mf)
@@ -1054,15 +1055,20 @@ static void menu_page(MenuFrame *mf)
     now.slots = mf->slots;
     now.slot = mf->label;
     now.in = mf->in;
+    now.way = mf->way;
     title_menu_page(mf->c, &now);
-    menu_wheel(mf);
-    menu_carry(mf);
+    if (mf->way == NULL || !mf->way->back) {
+        menu_wheel(mf);
+        menu_carry(mf);
+    }
 }
 
 static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     MenuFrame mf;
     const int paged = UI_THEME_PAGE(title_menu);
+    TitleWay way;
+    int on_way;
 
     memset(&mf, 0, sizeof mf);
     mf.c = c;
@@ -1079,12 +1085,29 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     mf.view->black_world = !paged || !title_scene_behind();     /* a page leaves the title's scene in sight */
     title_scene(&mf.p);
     mf.work = mf.p != NULL ? mf.p->work : NULL;
+    on_way = title_way(&way, view);
+    if (on_way) {
+        mf.way = &way;
+        mf.view->black_world = 0;
+    }
     if (mf.work == NULL || mf.p->seq < 2) {
         g_title_info.ok = 0;        /* the menu starts, maybe in the memory of the one before: after a save, a reset */
+        title_way_keys(&way, 0);
+        if (on_way) {               /* (the title's last picture stands) */
+            int x, y, w;
+
+            title_logo_place(mf.W, &x, &y, &w);
+            title_logo_draw(c, x, y, w, 255);
+            return;
+        }
         title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
         return;
     }
     mf.state = *(const int *)((const char *)mf.work + SM_STATE);
+    title_way_keys(&way, mf.state == SM_STATE_SELECT && !way.back);
+    if (way.back && mf.state == SM_STATE_SELECT) {
+        mf.state = SM_STATE_READY;  /* it goes: nothing is taken any more */
+    }
     mf.all.x = 0;
     mf.all.y = 0;
     mf.all.w = mf.W;
