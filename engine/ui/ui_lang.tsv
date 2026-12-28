@@ -290,6 +290,19 @@ Place	Endroit	Stelle	Posto	Lugar
 Choose where to put it.	Choisissez où le mettre.	Wähle, wohin damit.	Scegli dove metterlo.	Elige dónde ponerlo.
 MUSICAL	MUSIC-HALL	MUSICAL	MUSICAL	MUSICAL
 DRESS UP	COSTUME	KOSTÜM	COSTUME	DISFRAZ
+%d Ribbon	%d Ruban	%d Band	%d Fiocco	%d Cinta
+%d Ribbons	%d Rubans	%d Bänder	%d Fiocchi	%d Cintas
+%s nature.	Nature : %s.	Wesen: %s.	Natura: %s.	Naturaleza: %s.
+From	De	Von	Da	De
+In Bag	Dans le Sac	Im Beutel	Nella Borsa	En la Mochila
+Item, pocket	Objet, poche	Item, Tasche	Strumento, tasca	Objeto, bolsillo
+Met at Lv. %u.	Rencontré au N. %u.	Auf Lv. %u getroffen.	Incontrato al Lv. %u.	Encontrado con Nv. %u.
+Money	Argent	Geld	Soldi	Dinero
+PP	PP	AP	PP	PP
+Received	Reçu	Erhalten	Ricevuto	Recibido
+Switch	Échanger	Tauschen	Sposta	Cambiar
+Total	Total	Gesamt	Totale	Total
+Which move should be forgotten?	Quelle capacité oublier ?	Welche Attacke soll vergessen werden?	Quale mossa dimenticare?	¿Qué movimiento olvidar?
 # The mod manager, the mod rows of Settings and the Multiplayer screens.
 MODS	MODS	MODS	MOD	MODS
 %d ON	ACTIFS: %d	AN: %d	ATTIVE: %d	ACTIVOS: %d

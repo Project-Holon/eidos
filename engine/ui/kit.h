@@ -281,6 +281,8 @@ void ui_blit_screen_half(EidosUiCtx *c, int x, int y, const u8 *screen,
 
 /* The game's own images, decoded on first use; NULL when unavailable. */
 const UiImage *ui_item_icon(u16 item);
+/* Ribbon `no` of the game's table, whose row gives the characters' member and the row of colours. */
+const UiImage *ui_ribbon_icon(int no, int member, int bank);
 /* gender (here and for the fronts): 0 male, 1 female, 2 none, as the game
  * gives it; a female has her own picture where the game has one. */
 const UiImage *ui_mon_icon(u16 species, u8 form, int gender, int frame);
@@ -519,7 +521,7 @@ u32  ui_type_color(int type);
 /* recipe_dex.c: a species' name from the game's text (> 0 when found) and
  * its two types (the same number twice for one type). */
 int  ui_species_name(int species, char *out, int cap);
-/* recipe_dex.c: a type's name from the game's text (bank 199, > 0 when found). */
+/* A type's name from the game's text (bank 199, > 0 when found). */
 int  ui_type_game_name(int type, char *out, int cap);
 void ui_species_types(int species, int *t1, int *t2);
 /* The same for a form: its own stats record's types (form 0: the species'). */
