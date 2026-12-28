@@ -198,6 +198,36 @@ void eidos_map_edges_camera(void *fieldMap)
     eidos_map_edges_shift(fieldMap);
 }
 
+/* The field's grid of blocks, for the trace: where the view reaches a cell that has none. */
+static struct {
+    const unsigned *grid;
+    unsigned matrix, w, h;
+    int x, z;                           /* the tile it was looked at from */
+} g_look;
+
+/* EIDOS_MAP_EDGES_TRACE: each empty cell in view, when the player has gone to another tile.  The view reaches the same
+ * to both sides, 17 tiles north and 6 south at the DS camera's angle. */
+static void trace_empty(unsigned zone, const EdgeVec *p, int kx)
+{
+    const int half = kx > 0 ? (8 * 4096 + kx - 1) / kx : 8, x = p->x >> 16, z = p->z >> 16;
+    int cx, cz;
+
+    if (g_look.grid == NULL || (x == g_look.x && z == g_look.z)) {
+        return;
+    }
+    g_look.x = x;
+    g_look.z = z;
+    for (cz = (z - 17) >> 5; cz <= (z + 6) >> 5; cz++) {
+        for (cx = (x - half) >> 5; cx <= (x + half) >> 5; cx++) {
+            if (cx < 0 || cz < 0 || cx >= (int)g_look.w || cz >= (int)g_look.h ||
+                g_look.grid[(unsigned)cz * g_look.w + (unsigned)cx] == NO_BLOCK) {
+                fprintf(stderr, "map edges: zone %u tile %d,%d sees grid %u cell %d,%d: empty\n", zone, x, z,
+                        g_look.matrix, cx, cz);
+            }
+        }
+    }
+}
+
 /* Where the view stops, from the player's place now: also for each picture between two ticks (sdk/field_time.c). */
 void eidos_map_edges_shift(void *fieldMap)
 {
@@ -218,6 +248,9 @@ void eidos_map_edges_shift(void *fieldMap)
 
             ov010_FLDMMDL_GetPos(me, &p);
             g3d_mtx_view_scale(&kx, &ky);
+            if (trace()) {
+                trace_empty(zone, &p, kx);
+            }
             for (i = 0; i < sizeof k_stops / sizeof k_stops[0]; i++) {
                 const CameraStop *c = &k_stops[i];
                 float px = (float)p.x / 4096.0f, pz = (float)p.z / 4096.0f, at;
@@ -1026,9 +1059,14 @@ void eidos_map_edges_fill(unsigned matrix, unsigned *grid, unsigned w, unsigned 
 
     memset(&g_cur, 0, sizeof g_cur);
     g_cur.matrix = NO_BLOCK;
+    g_look.grid = NULL;
     if (!on() || grid == NULL || w == 0u || h == 0u || w * h > GRID_MAX) {
         return;
     }
+    g_look.grid = grid;
+    g_look.matrix = matrix;
+    g_look.w = w;
+    g_look.h = h;
     read_tests();
     test_inside(matrix, grid, w, h);
     built_inside(matrix, grid, w, h);

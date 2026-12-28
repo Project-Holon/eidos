@@ -46,5 +46,5 @@ Rules the recipes keep, each learned from a fault seen in the game:
 
 ## Tests
 
-`EIDOS_MAP_EDGES_TRACE=1` logs the window, the cells and the camera stop. `EIDOS_MAP_EDGES_BUILD` tries a recipe
+`EIDOS_MAP_EDGES_TRACE=1` logs the window, the cells, the cells in view that have no block, and the camera stop. `EIDOS_MAP_EDGES_BUILD` tries a recipe
 in a cell without a rebuild. See [test-switches.md](test-switches.md).
