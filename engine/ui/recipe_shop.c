@@ -73,6 +73,7 @@ extern void  UI_SetInputMode(u32 value) SH_WEAK;
 #define T_YESNO       0x18Cu    /* BmpMenu*                                */
 #define T_MSGBANK     0x190u    /* the shop's message bank                 */
 #define T_TEXT        0x1A0u    /* Strbuf*: the message the game prints    */
+#define T_PRINTER     0x1C0u    /* TextPrinter*: what prints it            */
 #define T_LIST        0x1ACu    /* BmpMenuList*                            */
 #define ML_COUNT      0x10u     /* its entries, rows shown, first and row  */
 #define ML_ROWS       0x12u
@@ -222,10 +223,10 @@ const char *shop_quit(const Shop *s)
     return g_quit;
 }
 
-/* The text of the message the game prints (its text buffer), as UTF-8. */
+/* The page of the message that the game shows (its text buffer), as UTF-8. */
 void shop_said(const Shop *s, char *out, int max)
 {
-    (void)ui_strbuf_utf8(rdp(s->t, T_TEXT), out, max, 0);
+    (void)ui_strbuf_page(rdp(s->t, T_TEXT), rdp(s->t, T_PRINTER), out, max, 0);
 }
 
 /* What the player has of what the shop takes. */

@@ -201,6 +201,7 @@ engine/ui/recipe_shop.c	T_USESBP	ov021/scrcmd_shop.c	ShopTask	shop.usesBattlePoi
 engine/ui/recipe_shop.c	T_YESNO	ov021/scrcmd_shop.c	ShopTask	shop.yesNoMenu
 engine/ui/recipe_shop.c	T_MSGBANK	ov021/scrcmd_shop.c	ShopTask	shop.shopMsgBank
 engine/ui/recipe_shop.c	T_TEXT	ov021/scrcmd_shop.c	ShopTask	shop.textBuffer
+engine/ui/recipe_shop.c	T_PRINTER	ov021/scrcmd_shop.c	ShopTask	shop.messagePrinter
 engine/ui/recipe_shop.c	T_LIST	ov021/scrcmd_shop.c	ShopTask	shop.listMenu
 engine/ui/recipe_shop.c	T_ITEMID	ov021/scrcmd_shop.c	ShopTask	shop.itemId
 engine/ui/recipe_shop.c	T_PRICE	ov021/scrcmd_shop.c	ShopTask	shop.price
@@ -308,6 +309,7 @@ engine/access/message.c	TP_STATE	arm9/printsys.c	struct TextPrinter	state
 engine/access/message.c	TP_WIN	arm9/printsys.c	struct TextPrinter	bmpWin
 engine/access/message.c	TP_TASK	arm9/printsys.c	struct TextPrinter	task
 engine/access/message.c	TP_CURSOR	arm9/printsys.c	struct TextPrinter	cursor
+engine/ui/game_text.c	TP_CURSOR	arm9/printsys.c	struct TextPrinter	cursor
 engine/access/season.c	GEV_FUNC	arm9/field_status.c	GameEvent	func
 engine/access/world_int.h	MS_MAX	ov010/fldmmdl.c	MmdlSys	mmdlMax
 engine/access/world_int.h	MS_BUF	ov010/fldmmdl.c	MmdlSys	mmdlBuf
