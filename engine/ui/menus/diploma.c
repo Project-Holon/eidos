@@ -13,13 +13,13 @@ extern u16         bw_io_read16(u32 addr) MN_WEAK;
 
 /* Overlay 221 (chihou_zukan_award.c) and 222 (zenkoku_zukan_award.c): the paper is the main engine's screen, the
  * other one holds a pattern.  Text: a/0/0/3 member 1, 0 and 4 "PLAYER: <name>". */
-#define DIPLOMA_REGION   221
-#define DIPLOMA_NATIONAL 222
+#define DIPLOMA_OVERLAY_REGION   221
+#define DIPLOMA_OVERLAY_NATIONAL 222
 #define DIPLOMA_BANK     1
 
 static int diploma_kind(void)
 {
-    return app_work(DIPLOMA_REGION) != NULL ? UI_DIPLOMA_REGION : app_work(DIPLOMA_NATIONAL) != NULL ? UI_DIPLOMA_NATIONAL : -1;
+    return app_work(DIPLOMA_OVERLAY_REGION) != NULL ? UI_DIPLOMA_REGION : app_work(DIPLOMA_OVERLAY_NATIONAL) != NULL ? UI_DIPLOMA_NATIONAL : -1;
 }
 
 static int diploma_match(void)

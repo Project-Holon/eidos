@@ -7,3 +7,8 @@ engine/ui/menus/trainer_picture.c
 engine/ui/menus/relearn.c
 engine/ui/menus/relearn_page.c
 engine/ui/menus/cgear_help.c
+# the PC's Mailbox and Hall of Fame record, the diplomas, WIRELESS
+engine/ui/menus/mail.c
+engine/ui/menus/hall.c
+engine/ui/menus/diploma.c
+engine/ui/menus/wireless.c

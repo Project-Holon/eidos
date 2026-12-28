@@ -43,6 +43,9 @@
  *     box MODE                    the PC's boxes, as its script opens them (0 the first
  *                                 row of its menu, 4 the Battle Box)
  *     remind MEMBER               the Move Reminder with a member of the party
+ *     mails N, mailbox            made-up letters, and the PC's Mailbox
+ *     award 0|1                   the diploma of the region's or of the National Pokedex
+ *     hall [1]                    the Hall of Fame record of the party (1: the list the save keeps)
  *     gear                        the player gets the C-Gear (to be seen from the next map on)
  *     open N [ARG]                program N of the field's menu programs
  *                                 (sShortcutProcs of event_shortcut_menu.c)
@@ -517,6 +520,85 @@ static void open_reminder(const char *s)
     printf("live: remind %d\n", at);
 }
 
+static const char *const k_people[] = { "Anna", "Theo", "Mirelle", "Bo", "Junko", "Nils", "Carmen" };
+
+extern void *MAIL_Create(int heap), MAIL_InitForPlayer(void *mail, u8 design, u32 unused, void *gd), *MAIL_GetBox(void *gd),
+             MAIL_SetWriterName(void *mail, const void *name), MAIL_SetGender(void *mail, u8 gender),
+             MAIL_SetMessage(void *mail, void *pms, u32 index), MAIL_SetMessageId(void *mail, u16 id),
+             MAIL_SetSlot(void *box, u32 kind, int index, const void *mail);
+extern void *GAME_DATA_GetDendouSave(void *gd), DENDOU_SAVEDATA_SetRecord(void *rec, void *party, void *date, u32 heap);
+extern void *bw_dsref_ov012_gMbSeqProcData, *bw_dsref_ov012_gChihouZukanAwardProcData, *bw_dsref_ov012_gZenkokuZukanAwardProcData,
+            *bw_dsref_ov033_gSubProcTable;
+
+/* Letters from people, one design after the other, each with three sentences. */
+static void mails(int n)
+{
+    void *gd, *mail;
+    u16 name[8], pms[4];
+    int i, k;
+
+    if (game_system() == NULL) {
+        refuse("mails");
+        return;
+    }
+    gd = GAMESYSTEM_GetGameData(game_system());
+    for (i = 0; i < n && i < 20; i++) {
+        const char *s = k_people[i % 7];
+
+        mail = MAIL_Create(4);
+        MAIL_InitForPlayer(mail, (u8)(i % 12), 0, gd);
+        memset(name, 0xFF, sizeof name);
+        for (k = 0; k < 7 && s[k] != 0; k++) {
+            name[k] = (u8)s[k];
+        }
+        MAIL_SetWriterName(mail, name);
+        MAIL_SetGender(mail, (u8)(i % 7 != 1 && i % 7 != 3 && i % 7 != 5));
+        for (k = 0; k < 3; k++) {
+            pms[0] = 5;                 /* the letters' sentences */
+            pms[1] = (u16)((3 * i + k) % 21);
+            pms[2] = (u16)(25 * i + 7 * k + 1);
+            pms[3] = (u16)(0x801 + (i + k) % 8);
+            MAIL_SetMessage(mail, pms, (u32)k);
+        }
+        MAIL_SetMessageId(mail, (u16)(30 + i));
+        MAIL_SetSlot(MAIL_GetBox(gd), 0, i, mail);
+        (void)GFL_HEAP_Free(mail);
+    }
+}
+
+/* A program that takes the game data and a number: the Mailbox, the diplomas, the Hall of Fame record. */
+static void open_record(const char *word, int arg)
+{
+    struct { void *gd; u16 arg, result; } *p;
+    void *fm = quiet_field(), *gs = game_system(), *gd, *data;
+    u32 date[4] = { 12, 12, 28, 0 };
+    int overlay;
+
+    if (fm == NULL) {
+        refuse(word);
+        return;
+    }
+    gd = GAMESYSTEM_GetGameData(gs);
+    if (strcmp(word, "mailbox") == 0) {
+        overlay = 215;
+        data = bw_dsref_ov012_gMbSeqProcData;
+    } else if (strcmp(word, "award") == 0) {
+        overlay = arg != 0 ? 315 : 314;
+        data = arg != 0 ? bw_dsref_ov012_gZenkokuZukanAwardProcData : bw_dsref_ov012_gChihouZukanAwardProcData;
+    } else {
+        overlay = 256;
+        data = bw_dsref_ov033_gSubProcTable;
+        if (arg == 0) {
+            DENDOU_SAVEDATA_SetRecord(GAME_DATA_GetDendouSave(gd), GAME_DATA_GetMyParty(gd), date, 4);
+        }
+    }
+    p = GFL_HEAP_Alloc(4, sizeof *p, 1, "live record", 0);
+    p->gd = gd;
+    p->arg = (u16)arg;
+    GAMESYSTEM_SetEvent(gs, FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, overlay, data, p, opened_done, NULL));
+    printf("live: %s %d\n", word, arg);
+}
+
 /* The Medals (arm9/medal_box.c): their state, and a day for those the player has. */
 static void medals(const char *s)
 {
@@ -542,7 +624,6 @@ static void medals(const char *s)
  * (0x12), look and version (0x0C), and the counts at 0x04 and 0x08. */
 static void passers(int n)
 {
-    static const char *const k_name[] = { "Anna", "Theo", "Mirelle", "Bo", "Junko", "Nils", "Carmen" };
     static const u8 k_version[] = { 22, 23, 20, 21 };
     u32 info[0x18];
     u8 *p = (u8 *)info;
@@ -556,7 +637,7 @@ static void passers(int n)
     gd = GAMESYSTEM_GetGameData(game_system());
     log = BEACON_STATUS_GetLog(GAME_DATA_GetItemUseWork(gd));
     for (i = 0; i < n && i < 30; i++) {
-        const char *name = k_name[i % 7];
+        const char *name = k_people[i % 7];
 
         memset(info, 0, sizeof info);
         GAME_BEACON_BuildMyInfo(info, gd);
@@ -641,6 +722,10 @@ int bw2_debug_line(const char *line)
         open_box(s);
     } else if (strcmp(word, "remind") == 0) {
         open_reminder(s);
+    } else if (strcmp(word, "mails") == 0) {
+        mails(atoi(s));
+    } else if (strcmp(word, "mailbox") == 0 || strcmp(word, "award") == 0 || strcmp(word, "hall") == 0) {
+        open_record(word, atoi(s));
     } else if (strcmp(word, "medals") == 0) {
         medals(s);
     } else if (strcmp(word, "passers") == 0) {

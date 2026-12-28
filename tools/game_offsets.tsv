@@ -709,28 +709,28 @@ engine/ui/field/cgear_page.c	GEAR_COMMAND	ov029/c_gear.c	CGearWork	command
 engine/ui/field/cgear_page.c	GEAR_SHAPE	ov029/c_gear.c	CGearWork	skinIndex
 engine/ui/field/cgear_page.c	GEAR_GIRL	ov029/c_gear.c	CGearWork	colorTheme
 engine/ui/field/cgear_page.c	GEAR_ON	ov029/c_gear.c	CGearWork	commEnabled
-engine/ui/menus/mail.c	MBP_VIEW	ov136/mb_seq.c	MailBoxProc	view
-engine/ui/menus/mail.c	MBP_FONT	ov136/mb_seq.c	MailBoxProc	font
-engine/ui/menus/mail.c	MBP_PAGE	ov136/mb_seq.c	MailBoxProc	page
-engine/ui/menus/mail.c	MBP_MAIL	ov136/mb_seq.c	MailBoxProc	selectedMail
-engine/ui/menus/mail.c	MBP_NEXT	ov136/mb_seq.c	MailBoxProc	nextState
-engine/ui/menus/mail.c	MBV_PRINTER	ov136/mb_seq.c	MailBoxView	printStream
-engine/ui/menus/mail.c	MBV_WORDS	ov136/mb_seq.c	MailBoxView	msgBuf
-engine/ui/menus/mail.c	MBV_WAITS	ov136/mb_seq.c	MailBoxView	waitForInput
-engine/ui/menus/mail.c	MBV_SELECT	ov136/mb_seq.c	MailBoxView	select
-engine/ui/menus/mail.c	MBV_MAILS	ov136/mb_seq.c	MailBoxView	mails[0]
-engine/ui/menus/mail.c	MBV_LIST	ov136/mb_seq.c	MailBoxView	listIndex[0]
-engine/ui/menus/mail.c	MBV_COUNT	ov136/mb_seq.c	MailBoxView	mailCount
-engine/ui/menus/mail.c	MBV_LAST_PAGE	ov136/mb_seq.c	MailBoxView	lastPage
-engine/ui/menus/mail.c	MBV_MENU	ov136/mb_seq.c	MailBoxView	taskMenu
-engine/ui/menus/mail.c	CURSOR_CUR	arm9/cursor_move.c	Cursor	cur
+engine/ui/menus/mail.c	MBP_VIEW	ov136/mb_seq.c	struct MailBoxProc	view
+engine/ui/menus/mail.c	MBP_FONT	ov136/mb_seq.c	struct MailBoxProc	font
+engine/ui/menus/mail.c	MBP_PAGE	ov136/mb_seq.c	struct MailBoxProc	page
+engine/ui/menus/mail.c	MBP_MAIL	ov136/mb_seq.c	struct MailBoxProc	selectedMail
+engine/ui/menus/mail.c	MBP_NEXT	ov136/mb_seq.c	struct MailBoxProc	nextState
+engine/ui/menus/mail.c	MBV_PRINTER	ov136/mb_seq.c	struct MailBoxView	printStream
+engine/ui/menus/mail.c	MBV_WORDS	ov136/mb_seq.c	struct MailBoxView	msgBuf
+engine/ui/menus/mail.c	MBV_WAITS	ov136/mb_seq.c	struct MailBoxView	waitForInput
+engine/ui/menus/mail.c	MBV_SELECT	ov136/mb_seq.c	struct MailBoxView	select
+engine/ui/menus/mail.c	MBV_MAILS	ov136/mb_seq.c	struct MailBoxView	mails[0]
+engine/ui/menus/mail.c	MBV_LIST	ov136/mb_seq.c	struct MailBoxView	listIndex[0]
+engine/ui/menus/mail.c	MBV_COUNT	ov136/mb_seq.c	struct MailBoxView	mailCount
+engine/ui/menus/mail.c	MBV_LAST_PAGE	ov136/mb_seq.c	struct MailBoxView	lastPage
+engine/ui/menus/mail.c	MBV_MENU	ov136/mb_seq.c	struct MailBoxView	taskMenu
+engine/ui/menus/mail.c	CURSOR_CUR	arm9/cursor_move.c	struct Cursor	cur
 engine/ui/menus/mail.c	TASKMENU_CUR	arm9/app_taskmenu.c	TaskMenuWork	cursorPos
 engine/ui/menus/mail.c	TASKMENU_ITEMS	arm9/app_taskmenu.c	TaskMenuWork	itemWork
-engine/ui/menus/mail.c	ML_GENDER	arm9/mail.c	Mail	gender
-engine/ui/menus/mail.c	ML_DESIGN	arm9/mail.c	Mail	design
-engine/ui/menus/mail.c	ML_NAME	arm9/mail.c	Mail	writerName[0]
-engine/ui/menus/mail.c	ML_CLOSING	arm9/mail.c	Mail	messageId
-engine/ui/menus/mail.c	ML_SENTENCES	arm9/mail.c	Mail	message[0]
+engine/ui/menus/mail.c	ML_GENDER	arm9/mail.c	struct Mail	gender
+engine/ui/menus/mail.c	ML_DESIGN	arm9/mail.c	struct Mail	design
+engine/ui/menus/mail.c	ML_NAME	arm9/mail.c	struct Mail	writerName[0]
+engine/ui/menus/mail.c	ML_CLOSING	arm9/mail.c	struct Mail	messageId
+engine/ui/menus/mail.c	ML_SENTENCES	arm9/mail.c	struct Mail	message[0]
 engine/ui/menus/hall.c	HV_PARAMS	ov171/dendou_view.c	DendouViewWork	params
 engine/ui/menus/hall.c	HV_ROWS	ov171/dendou_view.c	DendouViewWork	rows[0]
 engine/ui/menus/hall.c	HV_ANGLE	ov171/dendou_view.c	DendouViewWork	angle[0]
