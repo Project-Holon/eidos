@@ -32,6 +32,7 @@ typedef struct Shop {
 } Shop;
 
 int shop_state(int state);
+int shop_room_ends(void);       /* the player's room is a Pokémon Center's */
 void shop_trade(Shop *s);
 int shop_read(Shop *s, const u8 *t);
 const char *shop_quit(const Shop *s);

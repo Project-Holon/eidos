@@ -496,7 +496,8 @@ typedef struct UiShopPage {
     int across;                 /* out: how many stand side by side, 0: one.  They run along the rows, `first` begins
                                    one, and UP and DOWN still go one back and one on */
     int room_end;               /* out, for a page without a `panel`: where its own things begin at the right.  The
-                                   world moves aside so that the room, which may end there, reaches it.  0: not moved */
+                                   world moves aside so that the game's own picture ends there.  0: not moved */
+    int room_ends;              /* the room itself ends there, black beside it: a Pokémon Center's */
     int middle;                 /* out: as the Bag's; not with `across`        */
 } UiShopPage;
 

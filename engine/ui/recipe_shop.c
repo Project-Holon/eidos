@@ -46,6 +46,9 @@
 
 extern void *GAMESYSTEM_GetGameData(const void *gs) SH_WEAK;
 extern void *GAME_DATA_GetMiscSave(void *gd) SH_WEAK;
+extern void *GAMESYSTEM_GetMyPlayerWork(const void *gs) SH_WEAK;
+extern u16   GAME_DATA_GetPlayerZoneId(const void *pw) SH_WEAK;
+extern u32   ZONEDATA_GetMatrixId(u32 zone) SH_WEAK;
 extern void *GAME_DATA_GetMyItem(void *gd) SH_WEAK;
 extern u32   MISC_GetMoney(void *misc) SH_WEAK;
 extern u32   BSUBWAY_SCOREDATA_GetBattlePoints(void *data) SH_WEAK;
@@ -154,6 +157,18 @@ static const u8 *shop_task(void)
 
 /* For the spoken shop (engine/access/menus_shop.c). */
 const u8 *ui_shop_task_now(void) { return shop_task(); }
+
+/* The map every Pokemon Center has.  Its room ends just right of the shop's clerk, the Mall's goes on. */
+#define SHOP_CENTER_MATRIX 13u
+
+int shop_room_ends(void)
+{
+    const void *pw = ui_game_system() != NULL && GAMESYSTEM_GetMyPlayerWork != NULL
+                   ? GAMESYSTEM_GetMyPlayerWork(ui_game_system()) : NULL;
+
+    return pw != NULL && GAME_DATA_GetPlayerZoneId != NULL && ZONEDATA_GetMatrixId != NULL
+        && ZONEDATA_GetMatrixId(GAME_DATA_GetPlayerZoneId(pw)) == SHOP_CENTER_MATRIX;
+}
 
 /* The shop's own state as an S_*. */
 int shop_state(int state)

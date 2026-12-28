@@ -337,6 +337,7 @@ int shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
     page_answers(s, m, in);
     page_hints(m);
     m->room_end = 0;
+    m->room_ends = shop_room_ends();
     ui_theme_pages()->shop(c, m);
 
     if (m->step == UI_SHOP_ASK && m->ask.n == 2) {
@@ -352,8 +353,8 @@ int shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
     }
     page_clicks(s, m, ui_page_hints_input(&m->hints));
     /* the game's camera makes room for the DS's list, whose frame begins at
-     * column 120 of 256, and a room may end there: that column goes to the
-     * edge of the page's panel */
+     * column 120 of 256, and a Pokemon Center ends there: that column goes to
+     * the edge of the page's panel */
     end = m->panel.r.w > 0 ? m->panel.r.x : m->room_end;
     return end > 0 ? ui_max(0, end + 8 * m->in.h / 192 - m->in.w / 2) : 0;
 }
