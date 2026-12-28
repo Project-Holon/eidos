@@ -330,7 +330,7 @@ static void draw_exp(const Page *p, const UiPageMon *q, float left)
         return;
     }
     pl_exp_mark(p->c, left + 15.0f, y);
-    pl_exp_bar(p->c, left + 45.0f, y + 0.75f, 97.5f, 4.5f, m->exp_now, m->exp_all);
+    pl_exp_bar(p->c, left + 45.0f, y + 0.75f, 97.5f, 4.5f, m->exp_now, m->exp_all, 10);
     if (m->exp_all > 0) {
         snprintf(t, sizeof t, "%s  %s", m->next_label, m->next);
         pl_text(p->c, x, y + 3.0f, t, PL_PAPER, (s32)PL_SHADOW, pl_text_fit(p->c, t, p->x + pl_off(&p->line, y) - 6.0f - x, 3));

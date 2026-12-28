@@ -33,6 +33,7 @@ extern const PlTalkShape ho_talk_shape;
 void ho_field_talk(EidosUiCtx *c, UiFieldTalk *m);
 void ho_field_list(EidosUiCtx *c, UiFieldList *m);
 void ho_party(EidosUiCtx *c, UiPartyPage *m);
+void ho_summary(EidosUiCtx *c, UiSummaryPage *m);
 void ho_save(EidosUiCtx *c, UiSavePage *m);
 
 #endif

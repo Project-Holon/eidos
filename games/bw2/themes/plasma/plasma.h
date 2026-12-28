@@ -36,6 +36,7 @@ typedef struct PlType {
     u32 field, stripe, foot;
 } PlType;
 
+const PlType *pl_type_colours(int t);
 /* The type that gives a Pokemon its colour. */
 const PlType *pl_mon_type(const UiPageMon *m);
 
@@ -194,8 +195,8 @@ void pl_sex(EidosUiCtx *c, float x, float y, int gender, int thirds);
 /* Its state, or its level when it has none; y is the line's middle. */
 /* "EXP", 24 x 8. */
 void pl_exp_mark(EidosUiCtx *c, float x, float y);
-/* The level's bar, in ten pieces. */
-void pl_exp_bar(EidosUiCtx *c, float x, float y, float w, float h, int now, int all);
+/* The level's bar, in so many pieces. */
+void pl_exp_bar(EidosUiCtx *c, float x, float y, float w, float h, int now, int all, int pieces);
 void pl_state_or_level(EidosUiCtx *c, const UiPageMon *m, float x, float y, u32 ink, s32 shadow, int thirds);
 /* The colour of a word that stands in place of the HP (UI_NOTE_*); off: this one cannot be taken. */
 u32 pl_note_ink(const PlSet *s, int note, int chosen, int *off);
@@ -213,6 +214,23 @@ void pl_words_draw(EidosUiCtx *c, const PlSet *s, const PlWords *w, float x, flo
 /* ---- pages both styles set the same way ---- */
 
 void pl_options(EidosUiCtx *c, int leans, UiOptionsPage *m);
+
+/* ---- the summary's pieces ---- */
+
+#define PL_MEASURE 0xFF000000u  /* as the ink: nothing is drawn            */
+/* Words whose lines begin beside the line's copy at x and end at `right`, no line beyond `edge`; the row after them. */
+float pl_para(EidosUiCtx *c, const PlLine *l, const char *s, float x, float right, float edge, float y, float step, int thirds, u32 ink, s32 shadow);
+/* A name in one or two lines, x the middle of its place beside the line. */
+void pl_two_lines(EidosUiCtx *c, const PlLine *l, float x, float y, float w, const char *s, u32 ink, s32 shadow, int thirds);
+/* A move's type and kind, 66 dots wide; its power or accuracy. */
+void pl_move_marks(EidosUiCtx *c, float x, float y, const UiPageMove *m);
+const char *pl_move_figure(int v, char t[16]);
+u32 pl_move_key(u32 key, const UiPageMove *m);
+u32 pl_summary_key(const UiSummaryPage *m);
+void pl_nature(const UiSummaryPage *m, char *out, size_t n);
+/* The Pokemon left of the line at x, and the tabs with the page's name. */
+void pl_summary_who(EidosUiCtx *c, const UiSummaryPage *m, const PlLine *l, float x, float exp_w);
+void pl_summary_tabs(EidosUiCtx *c, const PlSet *s, UiSummaryPage *m, const PlLine *l, float x);
 
 /* ---- the save page's words, the same in both ---- */
 

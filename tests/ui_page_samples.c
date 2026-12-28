@@ -8,14 +8,17 @@
 #include <string.h>
 
 #include "kit.h"
+#include "fine.h"
 #include "padglyph.h"
 #include "theme.h"
 #include "ui_page_samples.h"
 
+#include "pictures.h"
+
 /* ---- what the game's data would tell ---- */
 
 static const struct { int species, type1, type2; } k_types[] = {
-    { 498, 9, 9 }, { 519, 0, 2 }, { 509, 16, 16 }, { 517, 13, 13 }, { 506, 0, 0 }, { 571, 16, 16 },
+    { 498, 9, 9 }, { 519, 0, 2 }, { 509, 16, 16 }, { 517, 13, 13 }, { 506, 0, 0 }, { 571, 16, 16 }, { 547, 11, 11 },
 };
 
 void ui_species_form_types(int species, int form, int *t1, int *t2)
@@ -588,6 +591,7 @@ static int draw_party(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, 
         return -1;
     }
     memset(&g_party, 0, sizeof g_party);
+    g_party.cur_age = in->frame - 600;
     memset(mon, 0, sizeof mon);
     sample_party(mon);
     if (six) {
@@ -674,6 +678,210 @@ static int draw_party(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, 
     return hint_spots(s, n, &g_party.hints);
 }
 
+/* ---- the summary.  own: 0 INFO, 1 SKILLS, 2 its moves, 3 ribbons, 4 an Egg, 5 a move has to go, 6 the question, 7 it cannot go,
+ * 8 SKILLS with IV and EV of a strong one, 9 the longest names, 10 a move is moved ---- */
+
+static UiSummaryPage g_sum;
+
+const char *ui_game_line(int arc, int member, u32 index)
+{
+    (void)arc;
+    (void)member;
+    return index == 4 ? "Pok\xC3\xA9 Ball" : "";
+}
+
+static const UiPageMove k_pidove[4] = {
+    { .there = 1, .name = "Gust", .type = 2, .kind = 1, .pp = 35, .maxpp = 35, .power = 40, .accuracy = 100,
+      .text = "A gust of wind is whipped up by wings and launched at the target to inflict damage." },
+    { .there = 1, .name = "Growl", .type = 0, .kind = 2, .pp = 40, .maxpp = 40, .power = UI_NO_VALUE, .accuracy = 100,
+      .text = "The user growls in an endearing way, making the opposing team less wary. The foes\xE2\x80\x99 Attack stats are lowered." },
+    { .there = 1, .name = "Leer", .type = 0, .kind = 2, .pp = 30, .maxpp = 30, .power = UI_NO_VALUE, .accuracy = 100,
+      .text = "The opposing team gains an intimidating leer with sharp eyes. The opposing team\xE2\x80\x99s Defense stats are reduced." },
+    { .there = 1, .name = "Quick Attack", .type = 0, .kind = 0, .pp = 30, .maxpp = 30, .power = 40, .accuracy = 100,
+      .text = "The user lunges at the target at a speed that makes it almost invisible. It is sure to strike first." },
+};
+static const UiPageMove k_long[5] = {
+    { .there = 1, .name = "Donnerschlag", .type = 12, .kind = 1, .pp = 15, .maxpp = 15, .power = 95, .accuracy = 100, .text = "Eine starke elektrische Attacke, die das Ziel paralysieren kann." },
+    { .there = 1, .name = "Baumwollschild", .type = 11, .kind = 2, .pp = 10, .maxpp = 10, .power = UI_NO_VALUE, .accuracy = UI_NO_VALUE, .text = "Der Anwender h\xC3\xBCllt sich in Baumwolle, um die Verteidigung drastisch zu erh\xC3\xB6hen." },
+    { .there = 1, .name = "Feuerschlag", .type = 9, .kind = 0, .pp = 15, .maxpp = 15, .power = 75, .accuracy = 100, .text = "Ein feuriger Schlag, der dem Ziel Verbrennungen zuf\xC3\xBCgen kann." },
+    { .there = 1, .name = "Zauberschein", .type = 13, .kind = 1, .pp = 10, .maxpp = 10, .power = 80, .accuracy = 100, .text = "Ein Strahl." },
+    { .there = 1, .name = "Verstohlenheit", .type = 15, .kind = 2, .pp = 40, .maxpp = 40, .power = UI_NO_VALUE, .accuracy = UI_NO_VALUE, .text = "Der Anwender versteckt sich." },
+};
+static const struct { const char *name, *text; } k_ribbon[14] = {
+    { "Champion Ribbon", "Ribbon for clearing the Pok\xC3\xA9mon League and entering the Hall of Fame in another region." },
+    { "Effort Ribbon", "Ribbon awarded for being an exceptionally hard worker." },
+    { "Regional Champion Ribbon", "Pok\xC3\xA9mon World Championships Regional Champion Ribbon" },
+    { "Footprint Ribbon", "A Ribbon awarded to a Pok\xC3\xA9mon deemed to have a top-quality footprint." },
+    { "Double Ability Ribbon", "A Ribbon awarded for completing the Battle Tower Double challenge." },
+    { "Gorgeous Royal Ribbon", "A gorgeous and regal Ribbon that is the peak of fabulous." },
+    { "Alert Ribbon", "A Ribbon for recalling an invigorating event that created life energy." },
+    { "Smile Ribbon", "A Ribbon for recalling that smiles enrich the quality of life." },
+    { "Legend Ribbon", "A Ribbon awarded for setting a legendary record." },
+    { "National Ribbon", "A Ribbon awarded for overcoming all difficult challenges." },
+    { "Classic Ribbon", "A Ribbon that proclaims love for Pok\xC3\xA9mon." },
+    { "Birthday Ribbon", "A Ribbon to celebrate a birthday." },
+    { "Souvenir Ribbon", "A Ribbon to cherish a special memory." },
+    { "Wishing Ribbon", "A Ribbon said to make your wish come true." },
+};
+
+static void summary_facts(UiSummaryPage *m, int strong)
+{
+    static const char *const name[6] = { "HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed" };
+    static const int value[2][6] = { { 36, 23, 18, 17, 16, 17 }, { 324, 248, 295, 170, 187, 364 } };
+    static const int iv[6] = { 31, 31, 31, 0, 31, 31 }, ev[6] = { 0, 252, 4, 0, 0, 252 };
+    int i;
+
+    m->dex_label = "Dex No.";
+    m->dex = strong ? "052" : "014";
+    m->ot_label = "OT";
+    m->ot = "Nate";
+    m->id_label = "ID No.";
+    m->id = "24617";
+    m->exp_label = "Exp. Points";
+    m->exp = strong ? "1000000" : "1553";
+    m->next_label = "To Next Lv.";
+    m->next = strong ? "0" : "59";
+    m->exp_now = 83;
+    m->exp_all = strong ? 0 : 100;
+    m->nature = strong ? "Adamant" : "Hardy";
+    m->trait = strong ? "Somewhat of a clown." : "Alert to sounds.";
+    m->met_date = "12/25/2026";
+    m->met_place = strong ? "Lostlorn Forest" : "Route 3";
+    m->met_level = strong ? "Met at Lv. 28." : "Met at Lv. 9.";
+    m->no_item = "None";
+    if (strong) {
+        m->item.id = 213;
+        m->item.name = "BrightPowder";
+        m->item.icon = ui_item_icon(213);
+    }
+    m->ability_label = "Ability";
+    m->ability = strong ? "Prankster" : "Big Pecks";
+    m->ability_text = strong ? "Gives priority to a status move." : "Protects the Pok\xC3\xA9mon from Defense-lowering attacks.";
+    m->hp = strong ? 324 : 21;
+    for (i = 0; i < 6; i++) {
+        m->stat[i] = (UiSummaryStat){ .name = name[i], .value = value[strong][i], .nature = strong && i == 1 ? 1 : strong && i == 3 ? -1 : 0,
+                                      .iv = strong ? iv[i] : UI_NO_VALUE, .ev = strong ? ev[i] : UI_NO_VALUE };
+    }
+}
+
+static int draw_summary(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s)
+{
+    static const int page[11] = { UI_SUM_STATUS, UI_SUM_SKILLS, UI_SUM_MOVES, UI_SUM_RIBBONS, UI_SUM_EGG, UI_SUM_FORGET, UI_SUM_FORGET, UI_SUM_FORGET,
+                                  UI_SUM_SKILLS, UI_SUM_STATUS, UI_SUM_MOVES };
+    static const char *const tab[4] = { "INFO", "SKILLS", "MOVES", "RIBBONS" };
+    static const int tab_page[4] = { UI_SUM_STATUS, UI_SUM_SKILLS, UI_SUM_MOVES, UI_SUM_RIBBONS };
+    UiSummaryPage *const m = &g_sum;
+    const int strong = own == 8 || own == 9, forget = own >= 5 && own <= 7;
+    int i, n = 0;
+
+    if (t->summary == NULL) {
+        return -1;
+    }
+    memset(m, 0, sizeof *m);
+    m->mon_age = in->frame - 600;
+    m->in = *in;
+    m->top.title = "SUMMARY";
+    m->page = page[own < 11 ? own : 0];
+    m->n_tab = forget || own == 4 ? 0 : 4;
+    if (own == 4) {
+        m->n_tab = 1;
+    }
+    for (i = 0; i < m->n_tab; i++) {
+        m->tab[i].label = tab[i];
+        m->tab[i].page = own == 4 ? UI_SUM_EGG : tab_page[i];
+    }
+    m->hot_tab = -1;
+    m->mon = strong || forget ? (UiPageMon){ .name = "WINTERMOON", .species = 547, .gender = 1, .level = strong ? 100 : 15, .hp = 324, .maxhp = 324, .status = UI_NO_VALUE }
+             : own == 4 ? (UiPageMon){ .name = "Egg", .species = 519, .egg = 1, .gender = 2, .status = UI_NO_VALUE }
+                        : (UiPageMon){ .name = "Pidove", .species = 519, .gender = 1, .level = 13, .hp = 21, .maxhp = 36, .status = UI_NO_VALUE };
+    m->type1 = m->type2 = UI_NO_VALUE;
+    if (own != 4) {
+        ui_species_form_types(m->mon.species, 0, &m->type1, &m->type2);
+        m->type2 = m->type2 == m->type1 ? UI_NO_VALUE : m->type2;
+    }
+    m->ball = 4;
+    m->egg_title = "The Egg Watch";
+    m->egg_text = "What will hatch from this Egg? It will take some time.";
+    summary_facts(m, strong);
+    for (i = 0; i < 5; i++) {
+        m->move[i] = forget || strong ? k_long[i] : i < 4 ? k_pidove[i] : (UiPageMove){ 0 };
+    }
+    m->cur_move = cur < 5 ? cur : 0;
+    m->held_move = own == 6 ? 0 : own == 10 ? 2 : -1;
+    m->power_label = forget ? "St\xC3\xA4rke" : "Power";
+    m->accuracy_label = forget ? "Genauigkeit" : "Accuracy";
+    m->refusal = own == 7 ? "HM moves can\xE2\x80\x99t be forgotten now." : "";
+    m->yes = (UiPageButton){ .label = "YES", .shown = own == 6, .lit = own == 6 && cur == 0 };
+    m->no = (UiPageButton){ .label = "NO", .shown = own == 6, .lit = own == 6 && cur != 0 };
+    m->n_ribbon = own == 3 ? 14 : 0;
+    m->cur_ribbon = cur < 14 ? cur : 0;
+    for (i = 0; i < m->n_ribbon; i++) {
+        m->ribbon[i].name = k_ribbon[i].name;
+        m->ribbon[i].text = k_ribbon[i].text;
+    }
+    m->hints.right = "";
+    m->hints.n = own == 2 ? 4 : 3;
+    m->hints.hint[0].key = own == 2 ? "A" : "B";
+    m->hints.hint[0].what = own == 2 ? "Moves" : "Back";
+    m->hints.hint[1].key = own == 2 ? "B" : "L R";
+    m->hints.hint[1].what = own == 2 ? "Back" : "Page";
+    m->hints.hint[2].key = own == 2 ? "L R" : "Up Down";
+    m->hints.hint[2].what = own == 2 ? "Page" : "Pok\xC3\xA9mon";
+    m->hints.hint[3].key = "Up Down";
+    m->hints.hint[3].what = "Pok\xC3\xA9mon";
+    t->summary(c, m);
+    for (i = 0; i < m->n_tab; i++) {
+        n = add_spot(s, n, "tab", i, &m->tab[i].spot);
+    }
+    for (i = 0; i < 5; i++) {
+        n = add_spot(s, n, "move", i, &m->move[i].spot);
+    }
+    for (i = 0; i < m->n_ribbon; i++) {
+        n = add_spot(s, n, "ribbon", i, &m->ribbon[i].spot);
+    }
+    n = add_spot(s, n, "yes", -1, &m->yes.spot);
+    n = add_spot(s, n, "no", -1, &m->no.spot);
+    return hint_spots(s, n, &m->hints);
+}
+
+/* ---- every picture of games/bw2/themes/pictures.inc on a plain ground, for a comparison dot by dot ---- */
+
+static const char *const k_sign[] = {
+#define CELL(name, a, c, p, r, b, e) name,
+#define CUT(name, a, c, p, r, b, e, x, y, w, h) name,
+#define TILES(name, a, c, p, r, f, w, h) name,
+#include "pictures.inc"
+#undef CELL
+#undef CUT
+#undef TILES
+};
+#define SIGNS ((int)(sizeof k_sign / sizeof *k_sign))
+#define SIGN_W 48
+#define SIGN_H 30
+
+static int draw_signs(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s)
+{
+    static UiSpot spot[SIGNS];
+    const int across = in->w / SIGN_W;
+    int i, n = 0;
+
+    (void)t;
+    (void)cur;
+    (void)own;
+    ui_fill(c, 0, 0, in->w, in->h, 0xFF00FFu, 255);
+    for (i = 0; i < SIGNS && i < SAMPLE_SPOTS_MAX; i++) {
+        const UiImage *im = bw2_picture(k_sign[i]);
+        const int x = i % across * SIGN_W, y = i / across * SIGN_H;
+
+        if (im != NULL) {
+            fx_image(c, (float)x, (float)y, im, 3, 255, 0, 0);
+            spot[i].r = (EidosUiRect){ x, y, im->w, im->h };
+            n = add_spot(s, n, k_sign[i], -1, &spot[i]);
+        }
+    }
+    return n;
+}
+
 /* ---- the table ---- */
 
 static const struct {
@@ -686,6 +894,8 @@ static const struct {
     { "talk", draw_talk },
     { "options", draw_options },
     { "party", draw_party },
+    { "summary", draw_summary },
+    { "signs", draw_signs },
 };
 
 #define PAGES ((int)(sizeof k_page / sizeof *k_page))
