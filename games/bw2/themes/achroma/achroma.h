@@ -224,7 +224,7 @@ void  ac_number(char *t, size_t n, int v);
 void  ac_mon(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
 void  ac_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
 
-/* ---- talk.c, save.c, options.c, party.c, summary.c, bag.c, shop.c, townmap.c, card.c ---- */
+/* ---- talk.c, save.c, options.c, party.c, summary.c, bag.c, shop.c, townmap.c, card.c, title.c ---- */
 void ac_field_talk(EidosUiCtx *c, UiFieldTalk *m);
 void ac_field_list(EidosUiCtx *c, UiFieldList *m);
 void ac_save(EidosUiCtx *c, UiSavePage *m);
@@ -235,6 +235,7 @@ void ac_bag(EidosUiCtx *c, UiBagPage *m);
 void ac_shop(EidosUiCtx *c, UiShopPage *m);
 void ac_townmap(EidosUiCtx *c, UiTownMapPage *m);
 void ac_card_page(EidosUiCtx *c, UiCardPage *m);
+void ac_title_page(EidosUiCtx *c, UiTitlePage *m);
 
 /* ---- menu.c ---- */
 
