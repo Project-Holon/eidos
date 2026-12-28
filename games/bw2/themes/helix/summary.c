@@ -423,7 +423,7 @@ static void draw_ribbons(const Page *p)
         }
     }
     if (m->n_ribbon == 0) {
-        pl_text(p->c, p->x + 16.5f + pl_off(&p->line, p->under + 22.5f), p->under + 22.5f, ui_tr("No Ribbons yet."), p->s->dim, pl_row_shadow(p->s, 0), 4);
+        pl_text(p->c, p->x + 16.5f + pl_off(&p->line, p->under + 22.5f), p->under + 22.5f, m->no_ribbons, p->s->dim, pl_row_shadow(p->s, 0), 4);
     }
     under_edge(p);
     if (first > 0) {

@@ -391,6 +391,7 @@ static int draw_talk(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, i
     n = draw_bar(c, t, in, 0, 0, s);
     n = n < 0 ? 0 : n;
     g_talk.bar = g_bar.height;
+    g_talk.purse = own == 1 ? 3500 : UI_NO_VALUE;
     g_talk.n = own == 4 ? 2 : 1;
     if (own == 4) {
         g_talk.said[0] = (UiSaid){ other, 2, UI_SAID_PLAIN, 0, UI_NO_VALUE, 0 };
@@ -825,6 +826,7 @@ static int draw_summary(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in
     m->yes = (UiPageButton){ .label = "YES", .shown = own == 6, .lit = own == 6 && cur == 0 };
     m->no = (UiPageButton){ .label = "NO", .shown = own == 6, .lit = own == 6 && cur != 0 };
     m->n_ribbon = own == 3 ? 14 : 0;
+    m->no_ribbons = "No Ribbons yet.";
     m->cur_ribbon = cur < 14 ? cur : 0;
     for (i = 0; i < m->n_ribbon; i++) {
         m->ribbon[i].name = k_ribbon[i].name;

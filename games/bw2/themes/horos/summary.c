@@ -440,7 +440,7 @@ static void draw_ribbons(const Page *p)
     if (m->n_ribbon == 0) {
         const float at = PL_TOP + p->rest * ((float)(RIBBONS / 2) + 0.5f);
 
-        pl_text(p->c, p->x + 19.5f + pl_off(&p->line, at), at, ui_tr("No Ribbons yet."), p->s->dim, pl_row_shadow(p->s, 0), 4);
+        pl_text(p->c, p->x + 19.5f + pl_off(&p->line, at), at, m->no_ribbons, p->s->dim, pl_row_shadow(p->s, 0), 4);
     }
     if (first > 0) {
         pl_arrow(p->c, p->right + 6.75f, PL_TOP + 6.75f, -1.0f, 3.75f, p->s->ink);
