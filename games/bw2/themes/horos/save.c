@@ -127,6 +127,7 @@ void ho_save(EidosUiCtx *c, UiSavePage *m)
     if (m->in.closing == UI_NEVER) {
         ui_fill(c, 0, 0, m->in.w, m->in.h, UI_RAW(0x000000u), 85);      /* the X menu's dark stays */
     }
+    ui_page_world_right(0.0f, ho_edge(&r, 0.0f) + (float)away, (float)r.turn, ho_edge(&r, (float)r.turn) + (float)away);
     ui_push(c, away, 0, &saved);
     if (fx_part_begin(c, &part, "horos save", pl_save_key(m), left, 0, m->in.w - left, m->in.h)) {
         ho_region(c, s, &r, pl_entry_rgb(UI_ENTRY_SAVE));

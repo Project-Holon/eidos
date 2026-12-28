@@ -252,6 +252,8 @@ void pl_options(EidosUiCtx *c, int leans, UiOptionsPage *m)
         draw_told(&l, m);
     }
     pl_seam(c, l.s, &l.line, l.x, l.top, l.foot, 1);
+    ui_page_world_right(l.top, l.x + pl_off(&l.line, l.top), leans ? l.foot : l.line.mid,
+                        l.x + pl_off(&l.line, leans ? l.foot : l.line.mid));
     pl_top_bar(c, l.s, &m->in);
     x = fmaxf(112.5f + (float)m->in.safe_l, pl_page_head(c, &m->in, UI_ENTRY_OPTIONS, m->top.title));
     pl_bar_words(c, l.s, leans, x, (float)(m->in.w - m->in.safe_r) - 3.0f, m->tab_label, m->n_tab, m->tab, l.rgb, m->tab_spot);

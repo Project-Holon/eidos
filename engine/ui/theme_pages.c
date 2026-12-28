@@ -269,3 +269,11 @@ void ui_page_world_foot(int row)
 {
     g_ui_world_foot = row;
 }
+
+void ui_page_world_right(float y0, float x0, float y1, float x1)
+{
+    g_ui_world_right[0] = (int)y0;
+    g_ui_world_right[1] = (int)x0;
+    g_ui_world_right[2] = (int)y1;
+    g_ui_world_right[3] = (int)x1;
+}

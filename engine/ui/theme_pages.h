@@ -661,6 +661,10 @@ void ui_page_own_motion(void);
  * needs to be seen whole.  To be said every frame, with the row where the
  * ground is now (it may still be sliding). */
 void ui_page_world_foot(int row);
+/* The same for a page that covers the right side: its edge runs from x0 on
+ * row y0 to x1 on row y1, and the world's picture stands further left by
+ * what the player needs to be seen whole. */
+void ui_page_world_right(float y0, float x0, float y1, float x1);
 
 #ifdef __cplusplus
 }

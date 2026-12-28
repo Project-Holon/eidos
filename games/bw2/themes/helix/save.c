@@ -135,6 +135,7 @@ void he_save(EidosUiCtx *c, UiSavePage *m)
     if (m->in.closing == UI_NEVER) {
         ui_fill(c, 0, 0, m->in.w, m->in.h, UI_RAW(0x000000u), 85);      /* the X menu's dark stays */
     }
+    ui_page_world_right(0.0f, he_edge(&l, 0.0f) + (float)away, foot, he_edge(&l, foot) + (float)away);
     ui_push(c, away, 0, &saved);
     if (fx_part_begin(c, &part, "helix save", pl_save_key(m), left, 0, m->in.w - left, m->in.h)) {
         he_lane(c, s, &l);

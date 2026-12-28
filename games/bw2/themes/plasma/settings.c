@@ -383,6 +383,8 @@ void pl_settings(EidosUiCtx *c, int leans, UiSettingsPage *m)
         draw_told(&l, m);
     }
     pl_seam(c, l.s, &l.line, l.x, l.top, l.foot, 1);
+    ui_page_world_right(l.top, l.x + pl_off(&l.line, l.top), leans ? l.foot : l.line.mid,
+                        l.x + pl_off(&l.line, leans ? l.foot : l.line.mid));
     pl_top_bar(c, l.s, &m->in);
     if (m->n_tab > 0) {
         draw_tabs(&l, leans, m);
