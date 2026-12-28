@@ -121,7 +121,7 @@ OVERLAY_CALLS = {"ui_game_app": 0, "app_work": 0, "bw_overlay_is_loaded": 0, "ui
 # A function of the interface that is given an overlay's number says so by the name of the parameter.
 OVERLAY_PARAM = re.compile(r"\b(\w+)\(([^(){};]*\b(?:int|s32|u32) overlay\b[^(){};]*)\)")
 OVERLAY_DEFINE = re.compile(r"^(?:\w+_)?(?:OVERLAY|OV)(?:_\w+)?$")
-OVERLAY_TEST = re.compile(r"((?:PROC_OVERLAY|\+ 0x04u?|, 0x04u?)\s*\)\s*[!=]=\s*)(\d{2,3})(?=u?\b)")
+OVERLAY_TEST = re.compile(r"((?:(?:PROC_OVERLAY|\+ 0x04u?|, 0x04u?)\s*\)|\bov|\boverlayId)\s*[!=]=\s*)(\d{2,3})(?=u?\b)")
 ADDR_ROW = re.compile(r"^(#define\s+(GA_\w+)\s+)0x([0-9A-F]{8})u(\s+/\*\s(\w+) (\w+))", re.M)
 
 
@@ -535,10 +535,25 @@ class Binder:
             i += 1
         return None
 
+    def overlay_numbers(self, code):
+        """The overlay numbers a line of C asks for (given to a function or compared)."""
+        out = {m.group(2) for m in OVERLAY_TEST.finditer(code)}
+        for call, nth in self.overlay_calls.items():
+            for m in re.finditer(r"\b%s\(" % call, code):
+                span = self.argument(code, m.end(), nth)
+                arg = code[span[0]:span[1]].strip() if span else ""
+                if re.fullmatch(r"\d+u?", arg):
+                    out.add(arg.rstrip("u"))
+        return out
+
     def file(self, rel, text, defines):
         """`text` for the other game.  `defines`: name -> file, of every
         number defined in the copied files."""
         for old, new in self.lines.get(rel, ()):
+            extra = self.overlay_numbers(new) - self.overlay_numbers(old)
+            if extra:
+                self.fail(rel, "lines.tsv: overlay %s in `%s`: the line keeps Black's number, the tool puts the other one"
+                          % (", ".join(sorted(extra)), new))
             at = [m for m in re.finditer(r"^[ \t]*(\S[^\n]*?)[ \t]*$", text, re.M) if self.squeeze(m.group(1)) == self.squeeze(old)]
             n = re.match(r"(\d) of (\d): ", old)
             if n:

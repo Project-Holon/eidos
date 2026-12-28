@@ -275,6 +275,7 @@ void ac_field_bar(EidosUiCtx *c, UiFieldBar *m)
     int i, lamps, busy;
 
     m->height = height;
+    m->stays = 1;
     for (i = 0; i < UI_BAR_BUTTONS; i++) {
         m->button[i].spot = k_nowhere;
     }
@@ -470,4 +471,21 @@ void ac_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent, int
         fx_text(c, (float)((int)(end - w) + 34), words, s, ink, shadow, UI_FONT_LARGE, 3);
         h->pad_spot = strip_spot(end - w, w, top, in->h - top);
     }
+}
+
+UiSpot ac_hint_spot(const UiPageIn *in, const UiPageHints *h, const char *key)
+{
+    const int top = in->h - AC_FOOT_H(in->large_bars);
+    int x = in->safe_l + 24, i;
+
+    for (i = 0; i < h->n; i++) {
+        const UiPageHint *k = &h->hint[i];
+        const int cap = ac_key(NULL, 0, 0, k->key, 0, 0) + 4, w = ui_text_w(k->what, UI_FONT_LARGE);
+
+        if (strcmp(k->key, key) == 0) {
+            return strip_spot((float)x - 4.0f, (float)(cap + w + 8), top, in->h - top);
+        }
+        x += k->what[0] == '\0' ? cap - 1 : cap + w + 17;
+    }
+    return k_nowhere;
 }

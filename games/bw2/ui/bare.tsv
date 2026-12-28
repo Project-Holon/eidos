@@ -108,6 +108,7 @@ sdk/field_time.c	PTR(anime, 4	=	G3dAnime.anmObj, the same struct
 sdk/field_time.c	H16(mmdl, 4	=	Mmdl.moveBit, the same struct
 engine/ui/core/debug_game.c	tab + i * 0x14	=	WarpDataEntry, laid out as Black's rows (names.tsv)
 sdk/map_blocks.c	src.model + 0x38	=	a map block's file, the same format
+sdk/map_blocks.c	src.model + 0x3C	=	a map block's file, the same format
 sdk/map_blocks.c	src.model + 0x2C	=	a map block's file, the same format
 sdk/map_blocks.c	src.model + 0x2C + 2 * k	=	a map block's file, the same format
 engine/ui/assets_icons.c	chr = ui_arc_member(UI_ARC_SUMMARY, (u32)member, &chr_size);	=	the member the ribbon table of this game gives

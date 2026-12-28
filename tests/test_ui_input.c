@@ -22,6 +22,8 @@
 #include "port.h"
 #include "port_test.h"
 #include "ds_fixture.h"
+#include "name.h"
+#include "theme_pages.h"
 
 extern const EidosUiRecipe *const ui_recipes_input[];
 extern const u32 ui_recipes_input_count;
@@ -71,6 +73,25 @@ void eidos_ui_tap(int x, int y, u32 frames)
     g_tap_n++;
     g_tap_x = x;
     g_tap_y = y;
+}
+
+/* No theme here draws the pages itself (theme_pages.h): the plain arrangement. */
+const UiThemePages *ui_theme_pages(void)
+{
+    return NULL;
+}
+
+int ui_theme_page_missing(const char *name)
+{
+    (void)name;
+    return 0;
+}
+
+void name_page(EidosUiCtx *c, const EidosUiFrame *in, const NameState *s)
+{
+    (void)c;
+    (void)in;
+    (void)s;
 }
 
 static int g_right_click;

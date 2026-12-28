@@ -100,6 +100,7 @@ typedef struct UiFieldBar {
     struct { const char *name; int on; } lamp[UI_BAR_LAMPS];
     int battery;                /* 0 to 3 of its cells                         */
     int height;                 /* out: the rows it takes (what hangs from it begins there) */
+    int stays;                  /* out: 1: it stands through talks and scenes too (its buttons rest then) */
 } UiFieldBar;
 
 /* ---- a Pokemon in a list ---- */
@@ -412,6 +413,7 @@ typedef struct UiSummaryPage {
     UiSpot prev, next_mon;      /* out: the other Pokemon; w 0: only by the keys */
     UiPageHints hints;
     UiSpot panel;               /* out: as UiSavePage's                        */
+    const char *prompt;         /* UI_SUM_FORGET: what the game asks           */
 } UiSummaryPage;
 
 /* ---- the Bag ---- */
@@ -446,11 +448,14 @@ typedef struct UiBagPage {
     int amount, amount_max;
     int price;                  /* of that amount, UI_NO_VALUE: it is not sold */
     int money;
-    UiSpot less, more;          /* out: the amount's arrows                    */
+    UiSpot less, more;          /* out: the amount's arrows, one at a time     */
     UiPageHints hints;
     UiSpot list;                /* out: the list, for the wheel and the finger */
     UiSpot panel;               /* out: as UiSavePage's                        */
     int seen;                   /* out: the rows it shows at once, 0: seven (12 at most) */
+    UiSpot less10, more10;      /* out: the amount's arrows for ten            */
+    int middle;                 /* out: 1: the chosen row always stands at seen / 2 and the list runs through it: `first`
+                                   can be below 0, the rows outside the list have id 0 and no words */
 } UiBagPage;
 
 /* ---- the shop ---- */
@@ -490,6 +495,9 @@ typedef struct UiShopPage {
                                    It may change with the step: the chosen one stays in sight */
     int across;                 /* out: how many stand side by side, 0: one.  They run along the rows, `first` begins
                                    one, and UP and DOWN still go one back and one on */
+    int middle;                 /* out: as the Bag's; not with `across`        */
+    int room_end;               /* out, for a page without a `panel`: where its own things begin at the right.  The
+                                   world moves aside so that the room, which may end there, reaches it.  0: not moved */
 } UiShopPage;
 
 /* ---- the battle ---- */
@@ -499,12 +507,20 @@ typedef struct UiShopPage {
 /* ---- pages with a header of their own ---- */
 
 #include "pages/name.h"
+#include "pages/townmap.h"
+#include "pages/card.h"
+#include "pages/title.h"
 #include "pages/dex.h"
 
 /* ---- the table ---- */
 
+/* The pages a theme may draw on a canvas of 480 x 270 dots, a third larger
+ * than the others' (UiThemePages.large). */
+enum { UI_LARGE_CARD = 1, UI_LARGE_PC = 2, UI_LARGE_MAIL = 4, UI_LARGE_DIPLOMA = 8 };
+
 /* A new page goes in at the end. */
 struct UiThemePages {
+    unsigned large;             /* UI_LARGE_*: this theme's pages of 480 x 270 dots */
     void (*hints)(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent);
     void (*field_bar)(EidosUiCtx *c, UiFieldBar *m);
     void (*field_menu)(EidosUiCtx *c, UiFieldMenu *m);
@@ -520,6 +536,9 @@ struct UiThemePages {
     void (*battle_bag)(EidosUiCtx *c, UiBattle *m);     /* UI_BTL_POCKETS to UI_BTL_ITEM */
     void (*battle_party)(EidosUiCtx *c, UiBattle *m);   /* UI_BTL_PARTY, UI_BTL_PARTY_MENU */
     void (*name)(EidosUiCtx *c, UiNamePage *m);
+    void (*townmap)(EidosUiCtx *c, UiTownMapPage *m);
+    void (*card)(EidosUiCtx *c, UiCardPage *m);
+    void (*title_menu)(EidosUiCtx *c, UiTitlePage *m);
     void (*dex)(EidosUiCtx *c, UiDexPage *m);
 };
 typedef struct UiThemePages UiThemePages;
@@ -528,6 +547,9 @@ typedef struct UiThemePages UiThemePages;
  * canvas of 640 x 360 dots at least); else 0, and the plain arrangement is
  * said in the log once a page.  `name` is the page's word for that line. */
 const UiThemePages *ui_theme_pages(void);
+/* For the match of a page's recipe: takes the canvas of 480 x 270 dots for
+ * this frame when the theme draws the page that large (UI_LARGE_*). */
+void ui_page_want_large(unsigned page);
 int ui_theme_page_missing(const char *name);
 #define UI_THEME_PAGE(slot) \
     (ui_theme_pages() != NULL && (ui_theme_pages()->slot != NULL || ui_theme_page_missing(#slot)))

@@ -1,0 +1,4 @@
+# Functions this game has its own of: file, function, reason.
+engine/ui/menus/townmap_page.c	townmap_place_name	Join Avenue has the name its owner gave it: map.c
+engine/ui/menus/townmap_page.c	townmap_place_fact	Join Avenue's numbers: map.c
+engine/ui/menus/townmap_page.c	townmap_region	the region's name is one of this game's texts: map.c

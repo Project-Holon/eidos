@@ -135,7 +135,7 @@ static void head(EidosUiCtx *c, const UiBattleMon *m, int x, int y, int name_x, 
     if (m->gender < 2) {
         btl_picture(c, m->gender == 0 ? "sex-male" : "sex-female", x + sex_x, y - 5);
     }
-    btl_picture(c, "level-mark", x + sex_x + 8, y + 4);
+    btl_picture(c, "lv-mark", x + sex_x + 8, y + 4);
     snprintf(t, sizeof t, "%d", m->level);
     fx_text(c, (float)(x + sex_x + 16), (float)y, t, 0xF0F0F0u, 0x181818, UI_FONT_MEDIUM, 3);
 }

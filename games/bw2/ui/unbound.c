@@ -100,8 +100,6 @@ int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, vo
 /* ---- parts of pages that are not here ------------------------------------ */
 
 void eidos_ui_dowsing_card_draw(EidosUiCtx *c, const u8 *pic) { (void)c; (void)pic; }
-int eidos_ui_style_card_tmp(char *out, int cap) { (void)out; (void)cap; return 0; }     /* engine/ui/title/ */
-void eidos_ui_style_card_from(const char *bmp, int style) { (void)bmp; (void)style; }
 
 int bw_egg_menu_now(u16 *species);
 int bw_egg_menu_now(u16 *species) { (void)species; return 0; }      /* sdk/egg_menu.c: the Bad Eggs of Black's saves */

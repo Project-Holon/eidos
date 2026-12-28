@@ -46,6 +46,13 @@ static const char *cap_label(const char *key, int device)
     if (strcmp(key, "Left Right") == 0) {
         return device == UI_DEV_PAD ? "+Pad" : "\xE2\x86\x90\xE2\x86\x92";
     }
+    if (strcmp(key, "L R") == 0) {              /* two keys share a cap */
+        static char both[40];
+
+        snprintf(both, sizeof both, "%s ", ui_key_label("L"));
+        snprintf(both + strlen(both), sizeof both - strlen(both), "%s", ui_key_label("R"));
+        return both;
+    }
     return ui_key_label(key);
 }
 
@@ -53,7 +60,7 @@ static float cap_w(const EidosUiCtx *c, const char *key, int device)
 {
     const char *s = cap_label(key, device);
 
-    if (strcmp(key, "L R") == 0) {
+    if (strcmp(key, "L R") == 0 && s[0] == UI_PAD_TOKEN) {
         return cap_w(c, "L", device) + 2.0f + cap_w(c, "R", device);
     }
     if (device == UI_DEV_PAD && s[0] == '+') {
@@ -92,7 +99,7 @@ static float draw_cap(EidosUiCtx *c, float x, float y, const char *key, int devi
     const char *s = cap_label(key, device);
     const float w = cap_w(c, key, device);
 
-    if (strcmp(key, "L R") == 0) {
+    if (strcmp(key, "L R") == 0 && s[0] == UI_PAD_TOKEN) {
         x += draw_cap(c, x, y, "L", device, light) + 2.0f;
         (void)draw_cap(c, x, y, "R", device, light);
     } else if (device == UI_DEV_PAD && s[0] == '+') {
@@ -439,6 +446,7 @@ void pl_field_bar(EidosUiCtx *c, UiFieldBar *m)
     int i;
 
     m->height = height;
+    m->stays = 1;
     busy = place_buttons(c, m, (float)m->in.w / 2.0f, height, x);
     if (m->away >= 256) {
         for (i = 0; i < UI_BAR_BUTTONS; i++) {

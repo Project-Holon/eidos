@@ -1332,10 +1332,11 @@ static void party_page(PartyFrame *pf)
         static const char *const keys[3] = { "A", "B", "Arrows" };
         const char *go = v->phase == 3 ? "Switch" : v->mode == 6 ? "Teach" : v->mode == 9 || v->mode == 14 ? "Give"
                          : v->mode == 5 || v->mode == 16 ? "Use" : "Choose";
+        const int across = m.column == UI_PARTY_ACROSS && pf->menu == NULL;
         const int speaks = pf->msg_open || m.stats != 0;
 
         for (i = 0; i < 3; i++) {
-            m.hints.hint[i].key = keys[i];
+            m.hints.hint[i].key = i == 2 && across ? "Left Right" : keys[i];
         }
         m.hints.hint[0].what = ui_tr(speaks ? "Next" : pf->menu != NULL ? "Choose" : go);
         m.hints.hint[1].what = ui_tr("Back");

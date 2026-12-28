@@ -1,0 +1,89 @@
+/*
+ * engine/ui/pages/title.h -- the title menu as a page a theme draws
+ * (theme_pages.h): the save's card, the game's rows, and eidos' own
+ * buttons (the style, the version, the mods, the saves, an update).
+ *
+ * Behind it stands the last picture of the title's scene when there is one
+ * (scene 1): the page leaves that part of the canvas clear.  Without one the
+ * page draws its own ground.
+ */
+#ifndef EIDOS_UI_PAGES_TITLE_H
+#define EIDOS_UI_PAGES_TITLE_H
+
+#define UI_TITLE_ROWS 9
+#define UI_TITLE_BADGES 8
+#define UI_TITLE_KEYS 3
+
+/* What a row opens. */
+enum { UI_TITLE_NEW, UI_TITLE_GIFT, UI_TITLE_COMPETITION, UI_TITLE_GAME_SYNC, UI_TITLE_SETTINGS, UI_TITLE_MULTIPLAYER,
+       UI_TITLE_WFC, UI_TITLE_MIC, UI_TITLE_RELOCATOR, UI_TITLE_LINK };
+
+typedef struct UiTitleRow {
+    int kind;                   /* UI_TITLE_*                                  */
+    const char *label;
+    UiSpot spot;                /* out                                         */
+} UiTitleRow;
+
+/* eidos' own buttons, from the left. */
+enum { UI_TITLE_STYLE, UI_TITLE_VERSION, UI_TITLE_MODS, UI_TITLE_SAVES, UI_TITLE_UPDATE, UI_TITLE_CHIPS };
+
+typedef struct UiTitleChip {
+    int shown, lit;             /* lit: under the pointer                      */
+    const char *label, *value;  /* "Mods", "4 on"                              */
+    const char *key;            /* as UiPageHint's                             */
+    UiSpot spot;                /* out                                         */
+} UiTitleChip;
+
+/* A setting of the key system that is not the plain one, as the game's card names it. */
+enum { UI_TITLE_KEY_EASY, UI_TITLE_KEY_CHALLENGE, UI_TITLE_KEY_CITY, UI_TITLE_KEY_CHAMBER_1, UI_TITLE_KEY_CHAMBER_2 };
+
+typedef struct UiTitleKey {
+    int kind;                   /* UI_TITLE_KEY_*                              */
+    const char *name;
+} UiTitleKey;
+
+typedef struct UiTitleCard {
+    int there;                  /* 0: there is no save, `none` is said instead */
+    const char *none;           /* "NO SAVES"                                  */
+    const char *label;          /* "CONTINUE"                                  */
+    const char *name, *place;   /* the player; where the save was made, "": not known.  Lines ('\n' between) */
+    const UiImage *figure;      /* the player as in the field; walks while `lit` */
+    const UiImage *player;      /* the Trainer Card's picture of the player, 80 x 80 */
+    const char *time_label, *time;          /* "TIME", "4:36"                  */
+    const char *seen_label, *seen;          /* "SEEN", "41"; seen "": no Pokedex yet */
+    const char *badges_label, *badges;      /* "BADGES", "3"               */
+    int n_badge;                /* 0 to UI_TITLE_BADGES                        */
+    int n_mon;
+    UiPageMon mon[6];           /* the party: the pictures, and whether it is an egg */
+    const char *saved;          /* "Last saved: ...", "": not known            */
+    const char *date;           /* the same without the words                  */
+    const char *keys_label;     /* the game's word for the key system, "": it has none */
+    int n_key;
+    UiTitleKey key[UI_TITLE_KEYS];
+    int save, n_save;           /* which of the saves it is (1 is the first), and how many there are */
+    int lit;                    /* under the pointer                           */
+    UiSpot spot;                /* out                                         */
+    UiSpot before, after;       /* out: the arrows to the other saves, with n_save over 1 */
+} UiTitleCard;
+
+typedef struct UiTitlePage {
+    UiPageIn in;
+    UiPageTop top;              /* title: "EIDOS"; right: its version          */
+    int scene;                  /* 1: the title's scene stands behind it       */
+    const UiImage *logo;        /* the game's logo, cut to its picture; NULL: not read yet */
+    UiTitleCard card;
+    const char *version;        /* "BLACK 2"                                   */
+    int n_row;
+    UiTitleRow row[UI_TITLE_ROWS];
+    int cur;                    /* the chosen row; -1: the card, or nothing    */
+    int on_card;                /* the card is the chosen one                  */
+    u32 cur_age;
+    u32 press_age;              /* as UiFieldMenu's                            */
+    UiTitleChip chip[UI_TITLE_CHIPS];
+    UiPageHints hints;
+    int one_list;               /* out: 1: the card is the first row of one list, UP and DOWN go through all of it and
+                                   LEFT and RIGHT choose the save.  0: the card stands beside the rows, LEFT and RIGHT
+                                   go between them and UP and DOWN on the card choose the save */
+} UiTitlePage;
+
+#endif /* EIDOS_UI_PAGES_TITLE_H */

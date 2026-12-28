@@ -118,6 +118,21 @@ sides can lean, so a slanted button is hit where it is seen.
   goods of a shop stand side by side. The recipe scrolls and moves by them.
 - A page over the world sets `blur` and `sharp` in the view. It then opens and
   closes as a modal does, and the world behind it stays as it is.
+- Fields marked `out` are the theme's answers, read by the recipe in the next
+  frame. They choose how a page works: `UiFieldBar.stays` (the top bar stands
+  through talks and scenes), `UiSummaryPage.apart` (INFO and SKILLS are two tabs),
+  `UiBagPage.seen` (rows in view), `UiBagPage.middle` (the chosen row stands still
+  and the list runs through it), `UiShopPage.across` (goods side by side),
+  `UiShopPage.room_end` and `panel` (the world moves beside the page),
+  `UiCardPage.picks_badge` (LEFT and RIGHT go through the Badges). A page that
+  leaves one at 0 works as it did before the field was there.
+- A page with much of its own has its header in `engine/ui/pages/`: `card.h`,
+  `name.h`, `townmap.h`.
+- `engine/ui/fine.h` draws at the window's own pixels. What stands still goes into a
+  kept part (`fx_part_begin`) and is drawn again only when its key changes. A page
+  that waits for a key can draw the parts of the next choice ahead, one a frame,
+  between `fx_spare_begin` and `fx_spare_end`; a frame in which the page had a part
+  of its own to draw is left out.
 - `EIDOS_UI_PAGES=0` turns the whole pages off.
 
 ## The two Black and White themes

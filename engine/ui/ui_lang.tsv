@@ -320,6 +320,24 @@ Time	Temps	Zeit	Tempo	Tiempo
 Pokédex	Pokédex	Pokédex	Pokédex	Pokédex
 Last saved: %u/%u/20%02u  %02u:%02u	Dernière sauvegarde : %u/%u/20%02u  %02u:%02u	Zuletzt gesichert: %u/%u/20%02u  %02u:%02u	Ultimo salvataggio: %u/%u/20%02u  %02u:%02u	Último guardado: %u/%u/20%02u  %02u:%02u
 Page, Pokémon	Page, Pokémon	Seite, Pokémon	Pagina, Pokémon	Página, Pokémon
+%d Badge	%d Badge	%d Orden	%d medaglia	%d medalla
+%d Badges	%d Badges	%d Orden	%d medaglie	%d medallas
+Badge	Badge	Orden	Medaglia	Medalla
+No signature yet	Pas encore de signature	Noch keine Unterschrift	Ancora nessuna firma	Aún sin firma
+IN BAG	SAC	BEUTEL	BORSA	MOCHILA
+PRICE	PRIX	PREIS	PREZZO	PRECIO
+GOODS	ARTICLES	ARTIKEL	ARTICOLI	ARTÍCULOS
+Money after	Argent après	Geld danach	Soldi dopo	Dinero después
+BP after	PCO après	GP danach	PL dopo	PB después
+Shards after	Tessons après	Stücke danach	Cocci dopo	Partes después
+Leave the shop.	Quitter la boutique.	Den Laden verlassen.	Esci dal negozio.	Salir de la tienda.
+NEW MOVE	NOUVELLE CAPACITÉ	NEUE ATTACKE	NUOVA MOSSA	NUEVO MOVIMIENTO
+SEEN	VUS	GESEHEN	VISTI	VISTOS
+NO SAVES	AUCUNE SAUVEGARDE	KEIN SPIELSTAND	NESSUN SALVATAGGIO	SIN PARTIDAS
+Style	Style	Stil	Stile	Estilo
+Version	Version	Edition	Versione	Edición
+Saves	Sauvegardes	Spielstände	Salvataggi	Partidas
+%d on	%d activés	%d an	%d attive	%d activados
 Compare	Comparer	Vergleichen	Confronta	Comparar
 FOUND	TROUVÉS	GEFUNDEN	TROVATI	ENCONTRADOS
 Form	Forme	Form	Forma	Forma
@@ -327,7 +345,6 @@ LENGTH	DURÉE	LÄNGE	DURATA	DURACIÓN
 Look	Voir	Ansehen	Guarda	Mirar
 NEW ENTRY	NOUVELLE ENTRÉE	NEUER EINTRAG	NUOVA VOCE	NUEVA ENTRADA
 PLAY	LIRE	ABSPIELEN	RIPRODUCI	REPRODUCIR
-PLAYS	LECTURE	WIEDERGABE	IN ASCOLTO	SONANDO
 Play	Lire	Abspielen	Riproduci	Reproducir
 RESET	EFFACER	ZURÜCKSETZEN	AZZERA	BORRAR
 SEARCH	RECHERCHE	SUCHE	RICERCA	BÚSQUEDA
@@ -797,7 +814,6 @@ co-op paused	coop en pause	Koop pausiert	co-op in pausa	cooperativo en pausa
 %d of %d PP	%d PP sur %d	%d von %d AP	%d PP su %d	%d PP de %d
 %d of 30 Pokemon	%d Pokémon sur 30	%d von 30 Pokémon	%d Pokémon su 30	%d Pokémon de 30
 %d of 8 badges	%d badges sur 8	%d von 8 Orden	%d medaglie su 8	%d medallas de 8
-%d on	%d activés	%d an	%d attive	%d activados
 %d place	%d lieu	%d Ort	%d luogo	%d lugar
 %d places	%d lieux	%d Orte	%d luoghi	%d lugares
 %d PP	%d PP	%d AP	%d PP	%d PP

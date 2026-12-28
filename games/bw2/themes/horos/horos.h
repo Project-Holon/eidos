@@ -32,6 +32,47 @@ void ho_field_menu(EidosUiCtx *c, UiFieldMenu *m);
 extern const PlTalkShape ho_talk_shape;
 void ho_field_talk(EidosUiCtx *c, UiFieldTalk *m);
 void ho_field_list(EidosUiCtx *c, UiFieldList *m);
+void ho_party(EidosUiCtx *c, UiPartyPage *m);
+void ho_summary(EidosUiCtx *c, UiSummaryPage *m);
+void ho_bag(EidosUiCtx *c, UiBagPage *m);
+void ho_shop(EidosUiCtx *c, UiShopPage *m);
+
+/* ---- the list of the Bag and the shop (goods.c) ---- */
+
+#define HO_SEEN 7               /* rows, the fourth at the point           */
+
+typedef struct HoList {
+    EidosUiCtx *c;
+    const PlSet *s;
+    PlLine line;
+    float x, right, end;        /* the line's place; where a row's words end; where its ground does */
+    float w, foot;              /* the page's right end and foot           */
+    float card, rest;           /* how high the row at the point is, the others */
+    u32 rgb;
+} HoList;
+/* The line stands line_x to the left of the page's right end. */
+HoList ho_list_at(EidosUiCtx *c, const UiPageIn *in, float line_x, float card, u32 rgb);
+/* Row i counts from the point; its middle and its height.  A list that is being dragged stands between two rows. */
+float ho_row_at(const HoList *p, float i, float *h);
+UiSpot ho_list_spot(const HoList *p, float y0, float y1);
+/* HO_FRAMED: the row at the point is chosen; HO_PLAIN: that, and nothing divides the empty rows; HO_MOVING: no lines at all. */
+enum { HO_REST_ROWS, HO_FRAMED, HO_PLAIN, HO_MOVING };
+void ho_ground(const HoList *p, const int state[HO_SEEN], int kind);
+void ho_row_line(const HoList *p, float y);
+void ho_more(const HoList *p, int above, int below, float x);
+/* What a sale or a purchase comes to, in the three rows over the point: the item, two sums. */
+typedef struct HoSums {
+    const UiPageItem *item;
+    const char *each;
+    const char *label[2], *value[2];
+} HoSums;
+void ho_sums(const HoList *p, const HoSums *a);
+/* The amount at the point; the spots: -10, -1, +1, +10. */
+void ho_amount(const HoList *p, int amount, UiSpot *const spot[4]);
+void ho_amount_answers(const HoList *p, UiAnswers *a, const char *const word[2]);
+void ho_answers(const HoList *p, UiAnswers *a);
+void ho_two_answers(const HoList *p, UiAnswers *a);
+
 void ho_save(EidosUiCtx *c, UiSavePage *m);
 
 #endif

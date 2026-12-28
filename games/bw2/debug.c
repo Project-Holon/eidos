@@ -10,6 +10,8 @@
  *                                 in the heap that lasts as long as the game (4)
  *     quiet N                     waits until the field takes the player's
  *                                 keys, N frames at most, then prints `state`
+ *     badge N                     the player has the Badge N, 0 to 7
+ *     sign                        two strokes on the Trainer Card's signature
  *     warp ZONE [EXIT]            to an exit of the zone (its first; the
  *                                 zone's start position if it has none)
  *     warp ZONE X Y Z DIR         to a place in map units, 16 per tile
@@ -80,6 +82,10 @@ u32   GAME_DATA_GetPlayerDirectionType(const void *player);
 void *GAME_DATA_GetMyParty(const void *gd);
 void *GAME_DATA_GetMyStatus(void *gd);
 void *GAME_DATA_GetMyItem(const void *gd);
+void *GAME_DATA_GetMiscSave(void *gd);
+void  MISC_SetBadge(void *misc, u32 badge);
+void *GAME_DATA_GetTrainerCardSign(void *gd);
+u32  *TRCARD_SIGN_GetBitmap(void *sign);
 void *GAME_DATA_GetEventWork(const void *gd);
 void *GAME_DATA_GetEventData(const void *gd);
 u32   MYSTATUS_GetId(const void *status);
@@ -443,6 +449,21 @@ int bw2_debug_line(const char *line)
         (void)sscanf(s, "%u %u", &a, &b);
         printf("live: item %u: %s\n", a,
                MYITEM_SAVEDATA_AddItem(GAME_DATA_GetMyItem(gd), (u16)a, (u16)b, 4) ? "added" : "no room");
+    } else if (gs != NULL && strcmp(word, "badge") == 0) {
+        (void)sscanf(s, "%u", &a);
+        if (a < 8) {
+            MISC_SetBadge(GAME_DATA_GetMiscSave(GAMESYSTEM_GetGameData(gs)), a);
+        }
+    } else if (gs != NULL && strcmp(word, "sign") == 0) {
+        /* two strokes: 192 x 64 dots, a bit each, in tiles of 8 x 8 */
+        u8 *px = (u8 *)TRCARD_SIGN_GetBitmap(GAME_DATA_GetTrainerCardSign(GAMESYSTEM_GetGameData(gs)));
+
+        for (a = 20; a < 172; a++) {
+            const unsigned y = 12 + a % 40, z = 60 - a / 6;
+
+            px[(y / 8 * 24 + a / 8) * 8 + y % 8] |= (u8)(1u << a % 8);
+            px[(z / 8 * 24 + a / 8) * 8 + z % 8] |= (u8)(1u << a % 8);
+        }
     } else if (strcmp(word, "flag") == 0) {
         gd = GAMESYSTEM_GetGameData(gs);
         (void)sscanf(s, "%u %u", &a, &b);

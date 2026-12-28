@@ -57,6 +57,7 @@ typedef struct AcSheet {
     int   light;                /* the black side is light */
     u32   edge;                 /* the coloured line */
     u32   inner;                /* the black side's inner line, 0: grey */
+    int   name_up;              /* ac_tabs: the open tab's name stands this much higher */
 } AcSheet;
 
 /* How a card is painted. */
@@ -130,6 +131,8 @@ void ac_page_top(EidosUiCtx *c, const UiPageIn *in, const UiPageTop *t, u32 rgb,
 int  ac_key(EidosUiCtx *c, int x, int y, const char *key, int light, int narrow);
 /* accent 0: white; light: the strip is light */
 void ac_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent, int light);
+/* Where a key's hint stands, for a page that makes it a button for the mouse too. */
+UiSpot ac_hint_spot(const UiPageIn *in, const UiPageHints *h, const char *key);
 
 /* ---- sheets.c: what the pages share ---- */
 
@@ -222,7 +225,7 @@ void  ac_number(char *t, size_t n, int v);
 void  ac_mon(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
 void  ac_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
 
-/* ---- talk.c, save.c, options.c, party.c, summary.c, bag.c, shop.c, dex.c, name.c ---- */
+/* ---- talk.c, save.c, options.c, party.c, summary.c, bag.c, shop.c, townmap.c, card.c, title.c, dex.c, name.c ---- */
 void ac_field_talk(EidosUiCtx *c, UiFieldTalk *m);
 void ac_field_list(EidosUiCtx *c, UiFieldList *m);
 void ac_save(EidosUiCtx *c, UiSavePage *m);
@@ -231,6 +234,9 @@ void ac_party(EidosUiCtx *c, UiPartyPage *m);
 void ac_summary(EidosUiCtx *c, UiSummaryPage *m);
 void ac_bag(EidosUiCtx *c, UiBagPage *m);
 void ac_shop(EidosUiCtx *c, UiShopPage *m);
+void ac_townmap(EidosUiCtx *c, UiTownMapPage *m);
+void ac_card_page(EidosUiCtx *c, UiCardPage *m);
+void ac_title_page(EidosUiCtx *c, UiTitlePage *m);
 void ac_dex(EidosUiCtx *c, UiDexPage *m);
 void ac_name(EidosUiCtx *c, UiNamePage *m);
 

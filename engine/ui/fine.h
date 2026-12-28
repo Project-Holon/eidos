@@ -118,6 +118,24 @@ void fx_clip_open(EidosUiCtx *c);
 typedef struct FxPart { EidosUiCtx saved; void *slot; int x, y; } FxPart;
 int  fx_part_begin(EidosUiCtx *c, FxPart *p, const char *name, u32 key, int x, int y, int w, int h);
 void fx_part_end(EidosUiCtx *c, FxPart *p);
+
+/* Parts drawn ahead, by a page that stands still.  Between begin and end the
+ * page calls its own drawing as it will look after the next key: nothing of
+ * it reaches the canvas, and the first part the store does not have is drawn
+ * into it, one and no more, so that a frame stays short.
+ * begin 0: not in this frame (the page itself had a part to draw anew, or a
+ * screen reader listens).  end returns 1 when a part was drawn: that is
+ * enough for the frame.
+ *
+ *     FxSpare s;
+ *     if (m->cur_age > 12 && fx_spare_begin(c, &s)) {
+ *         ... the page with the next row chosen ...
+ *         (void)fx_spare_end(c, &s);
+ *     }
+ */
+typedef struct FxSpare { EidosUiCtx saved; } FxSpare;
+int fx_spare_begin(EidosUiCtx *c, FxSpare *s);
+int fx_spare_end(EidosUiCtx *c, FxSpare *s);
 /* `n` bytes added to a key (0 to begin with). */
 u32 fx_key(u32 key, const void *data, size_t n);
 u32 fx_key_text(u32 key, const char *utf8);

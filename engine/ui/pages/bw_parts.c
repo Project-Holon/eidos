@@ -1,0 +1,256 @@
+/*
+ * engine/ui/pages/bw_parts.c -- the small pieces the whole pages of
+ * Harmonia and Plasma share (bw_parts.h).
+ */
+#include <stdio.h>
+#include <string.h>
+
+#include "bw_parts.h"
+#include "../ui_lang.h"
+
+#pragma weak eidos_ui_note_scrollbar
+
+static s32 raw_shadow(s32 shadow)
+{
+    return shadow < 0 ? -1 : (s32)R((u32)shadow);
+}
+
+static int put(EidosUiCtx *c, int x, int y, const char *s, u32 rgb, s32 shadow, int font)
+{
+    return ui_text(c, x, y, s, R(rgb), raw_shadow(shadow), font, 1);
+}
+
+int bw_text(EidosUiCtx *c, int x, int y, const char *s, u32 rgb, s32 shadow)
+{
+    return put(c, x, y, s, rgb, shadow, UI_FONT_LARGE);
+}
+
+void bw_text_right(EidosUiCtx *c, int right, int y, const char *s, u32 rgb, s32 shadow)
+{
+    put(c, right - ui_text_w(s, UI_FONT_LARGE), y, s, rgb, shadow, UI_FONT_LARGE);
+}
+
+void bw_text_in(EidosUiCtx *c, int x, int y, int w, const char *s, u32 rgb, s32 shadow, int middle)
+{
+    char cut[200];
+    int font = UI_FONT_LARGE;
+
+    if (ui_text_w(s, font) > w) {
+        font = UI_FONT_SMALL;
+        y++;
+        s = ui_text_fit(cut, sizeof cut, s, w, font);
+    }
+    put(c, middle ? x + (w - ui_text_w(s, font)) / 2 : x, y, s, rgb, shadow, font);
+}
+
+/* The words in two lines about as long, broken at a space or after a hyphen: 0 when they do not fit. */
+static int two_lines(const char *s, int w, int font, char *a, char *b, size_t n)
+{
+    int i, best = w + 1;
+
+    for (i = 1; s[i] != '\0'; i++) {
+        const int hyphen = s[i] == '-' && s[i + 1] != '\0' && s[i + 1] != ' ';
+        char p[128], q[128];
+        int wide, other;
+
+        if (s[i] != ' ' && !hyphen) {
+            continue;
+        }
+        snprintf(p, sizeof p, "%.*s", i + hyphen, s);
+        snprintf(q, sizeof q, "%s", s + i + 1);
+        wide = ui_text_w(p, font);
+        other = ui_text_w(q, font);
+        if (other > wide) {
+            wide = other;
+        }
+        if (wide < best) {
+            best = wide;
+            snprintf(a, n, "%s", p);
+            snprintf(b, n, "%s", q);
+        }
+    }
+    return best <= w;
+}
+
+void bw_label(EidosUiCtx *c, int x, int y, int w, int h, const char *s, u32 rgb, s32 shadow, int middle, int lean)
+{
+    char a[128], b[128];
+    int font;
+
+    for (font = UI_FONT_LARGE;; font = UI_FONT_SMALL) {
+        const int large = font == UI_FONT_LARGE, top = y + ui_text_y(h, font), step = !large ? 5 : h < 32 ? 6 : 7;
+
+        if (ui_text_w(s, font) <= w) {
+            put(c, middle ? x + (w - ui_text_w(s, font)) / 2 : x, top, s, rgb, shadow, font);
+            return;
+        }
+        if (h >= (large ? 28 : 20) && two_lines(s, w, font, a, b, sizeof a)) {
+            put(c, (middle ? x + (w - ui_text_w(a, font)) / 2 : x) + lean, top - step, a, rgb, shadow, font);
+            put(c, (middle ? x + (w - ui_text_w(b, font)) / 2 : x) - lean, top + step, b, rgb, shadow, font);
+            return;
+        }
+        if (!large) {
+            s = ui_text_fit(a, sizeof a, s, w, font);
+            put(c, middle ? x + (w - ui_text_w(s, font)) / 2 : x, top, s, rgb, shadow, font);
+            return;
+        }
+    }
+}
+
+void bw_box(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
+{
+    ui_fill(c, x, y, w, h, R(rgb), a);
+}
+
+void bw_shape(EidosUiCtx *c, int x, int y, const UiImage *im, u32 rgb, int a)
+{
+    int i, j;
+
+    for (j = 0; j < im->h; j++) {
+        for (i = 0; i < im->w; i++) {
+            if (im->rgba[((size_t)j * (size_t)im->w + (size_t)i) * 4 + 3] != 0) {
+                ui_fill(c, x + i, y + j, 1, 1, R(rgb), a);
+            }
+        }
+    }
+}
+
+void bw_ring(EidosUiCtx *c, int x, int y, int r, u32 rgb)
+{
+    int i, j;
+
+    for (j = -r; j <= r; j++) {
+        for (i = -r; i <= r; i++) {
+            const int d = i * i + j * j;
+
+            if (d <= r * r && d >= (r - 3) * (r - 3)) {
+                ui_fill(c, x + i, y + j, 1, 1, R(rgb), 255);
+            }
+        }
+    }
+}
+
+void bw_arrow(EidosUiCtx *c, int x, int y, int dir, u32 rgb)
+{
+    int k;
+
+    for (k = 0; k < 9; k++) {
+        const int d = k < 5 ? k : 8 - k;
+
+        ui_fill(c, dir > 0 ? x : x + 4 - d, y + k, d + 1, 1, R(rgb), 255);
+    }
+}
+
+typedef struct Words {
+    EidosUiCtx *c;
+    int x, y, step, lean, left, font;
+    u32 rgb;
+    s32 shadow;
+} Words;
+
+static void words_line(void *user, const char *start, int len)
+{
+    Words *w = (Words *)user;
+    char line[256];
+
+    if (w->left-- > 0) {
+        snprintf(line, sizeof line, "%.*s", len, start);
+        put(w->c, w->x, w->y, line, w->rgb, w->shadow, w->font);
+        w->x -= w->lean;
+        w->y += w->step;
+    }
+}
+
+void bw_words(EidosUiCtx *c, int x, int y, int w, int step, int lean, int max, const char *s, u32 rgb, s32 shadow)
+{
+    Words v = { c, x, y, step, lean, max, UI_FONT_LARGE, rgb, shadow };
+
+    if (ui_wrap(s, w, UI_FONT_LARGE, NULL, NULL) > max) {
+        v.font = UI_FONT_SMALL;
+        v.step = step * 3 / 4;
+        v.lean = lean * 3 / 4;
+        v.left = max * 4 / 3;
+    }
+    (void)ui_wrap(s, w, v.font, words_line, &v);
+}
+
+void bw_note_bar(int x, int y, int w, int h, int first, int shown, int total)
+{
+    if (eidos_ui_note_scrollbar != NULL) {
+        eidos_ui_note_scrollbar(x, y, w, h, first, shown, total);
+    }
+}
+
+void bw_number(char *t, size_t n, int v)
+{
+    if (v == UI_NO_VALUE) {
+        snprintf(t, n, "---");
+    } else {
+        snprintf(t, n, "%d", v);
+    }
+}
+
+void bw_price(const UiShopPage *m, char *t, size_t n, int v)
+{
+    if (m->pay == UI_PAY_MONEY) {
+        snprintf(t, n, "$%d", v);          /* (the money sign of the game's font) */
+    } else if (m->pay == UI_PAY_POINTS) {
+        snprintf(t, n, ui_trf("%u BP"), (unsigned)v);
+    } else {
+        snprintf(t, n, "\xC3\x97%d", v);
+    }
+}
+
+void bw_purse(const UiShopPage *m, char *t, size_t n)
+{
+    if (m->pay == UI_PAY_POINTS) {
+        snprintf(t, n, "%d", m->purse);
+    } else {
+        bw_price(m, t, n, m->purse);
+    }
+}
+
+const char *bw_pay_name(const UiShopPage *m)
+{
+    return m->pay == UI_PAY_MONEY ? ui_tr("Money") : m->pay == UI_PAY_POINTS ? ui_tr("BP") : m->with.name;
+}
+
+UiSpot bw_spot(int x, int y, int w, int h)
+{
+    UiSpot s = { { x, y, w, h }, 0.0f, 0.0f, 0 };
+
+    return s;
+}
+
+int bw_foot(const EidosUiCtx *c, const UiPageIn *in)
+{
+    return in->h - ui_bar_h(c);
+}
+
+void bw_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent)
+{
+    const char *pairs[2 * UI_PAGE_HINTS];
+    int i, bar, x = 6 + ui_safe_left(c), top;
+
+    (void)accent;
+    for (i = 0; i < h->n; i++) {
+        pairs[2 * i] = h->hint[i].key;
+        pairs[2 * i + 1] = h->hint[i].what;
+    }
+    ui_hints(c, bw_foot(c, in), in->w, pairs, h->n, NULL);
+    top = ui_bottom_bar(c, bw_foot(c, in), 17, &bar);
+    /* (the places the bar gives its keys: rx_hints) */
+    for (i = 0; i < h->n; i++) {
+        const int key = ui_keycap_w(h->hint[i].key), kw = key < 13 ? 13 : key;
+        const int aw = ui_text_w(h->hint[i].what, UI_FONT_SMALL);
+
+        h->hint[i].spot = bw_spot(x - 2, top, kw + 4 + aw + 4, bar);
+        x += kw + 4 + aw + 10;
+    }
+    if (h->right != NULL && h->right[0] != '\0') {
+        const int w = ui_text_w(h->right, UI_FONT_SMALL), rx = in->w - in->safe_r - 8 - w;
+
+        put(c, rx, top + (bar - 17) / 2 + 3 + ui_text_y(13, UI_FONT_SMALL), h->right, 0xD8D8D8u, 0x0C0C0C, UI_FONT_SMALL);
+        h->right_spot = bw_spot(rx - 4, top, w + 8, bar);
+    }
+}

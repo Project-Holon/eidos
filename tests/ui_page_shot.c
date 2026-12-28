@@ -275,21 +275,22 @@ static int sub_of(int k)
 
 int main(int argc, char **argv)
 {
-    int w = 0, h = 0, state, k, round, rounds, n_spot = 0;
+    int w = 0, h = 0, state, k, round, rounds, step, n_spot = 0;
     static SampleSpot spot[SAMPLE_SPOTS_MAX];
-    double first = 0.0, rest = 0.0;
+    double first = 0.0, rest = 0.0, moved = 0.0;
     const UiThemeOps *t;
     EidosUiCtx c;
     UiPageIn in;
     u8 *rgb;
 
     if (argc < 7 || sscanf(argv[3], "%dx%d", &w, &h) != 2 || w < 640 || h < 360) {
-        printf("ui_page_shot THEME PAGE WxH LOOK STATE OUT.png [GROUND.ppm] [ROUNDS]\npages: %s\n", sample_pages());
+        printf("ui_page_shot THEME PAGE WxH LOOK STATE OUT.png [GROUND.ppm] [ROUNDS] [STEP]\npages: %s\n", sample_pages());
         return 2;
     }
     g_look = atoi(argv[4]) != 0;
     state = atoi(argv[5]);
     rounds = argc > 8 ? atoi(argv[8]) : 1;
+    step = argc > 9 ? atoi(argv[9]) : 0;          /* a last frame with the state that much on: the choice moves; below 0: every frame is drawn anew */
     bw_set_data_root(getenv("BW_DATA_ROOT") != NULL ? getenv("BW_DATA_ROOT") : EIDOS_DEFAULT_DATA_ROOT);
     eidos_ui_game_themes();
     ui_theme_select(argv[1]);
@@ -311,15 +312,16 @@ int main(int argc, char **argv)
     in.frame = 600;
     in.closing = UI_NEVER;
     sample_device(in.device);
-    for (round = 0; round < (rounds < 1 ? 1 : rounds); round++) {
+    for (round = 0; round < (rounds < 1 ? 1 : rounds) + (step != 0); round++) {
         double t0;
 
         memset(&c, 0, sizeof c);
         c.bar_top = -1;
         ui_begin_fine(&c, &g_ui_canvas, in.w, in.h, k, sub_of(k));
         in.frame++;
+        in.safe_l = step < 0 ? round % 97 : 0;     /* nothing that was kept fits */
         t0 = now_ms();
-        n_spot = sample_draw(&c, t->pages, argv[2], &in, state % LANE, state / (LANE * 10), spot);
+        n_spot = sample_draw(&c, t->pages, argv[2], &in, (state + (step > 0 && round == rounds ? step : 0)) % LANE, state / (LANE * 10), spot);
         t0 = now_ms() - t0;
         if (n_spot < 0) {
             printf("the theme does not draw \"%s\"\n", argv[2]);
@@ -327,12 +329,20 @@ int main(int argc, char **argv)
         }
         if (round == 0) {
             first = t0;
+        } else if (step != 0 && round == rounds) {
+            moved = t0;
         } else {
             rest += t0;
         }
     }
     printf("%s %s %dx%d look %d state %d: first %.2f ms", argv[1], argv[2], w, h, g_look, state, first);
-    printf(rounds > 1 ? ", then %.2f ms\n" : "\n", rest / (rounds > 1 ? rounds - 1 : 1));
+    if (rounds > 1) {
+        printf(", then %.2f ms", rest / (rounds - 1));
+    }
+    if (step != 0) {
+        printf(", a choice on %.2f ms", moved);
+    }
+    printf("\n");
     tell_spots(spot, n_spot, in.w, in.h);
     rgb = read_ground(argc > 7 ? argv[7] : NULL, w, h);
     lay_over(rgb, w, h, &g_ui_canvas);

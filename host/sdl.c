@@ -1020,71 +1020,12 @@ u32 w2c_eidos_test_pad(struct w2c_eidos *e, u32 step)
     return (u32)-1;
 }
 #else
-/* SDL makes the pad up, so its presses are SDL's own events, as a real
- * pad's are: add TYPE, down BUTTON, up BUTTON, axis AXIS VALUE, gone. */
+#include "../engine/platform/test_pad.h"
+
 u32 w2c_eidos_test_pad(struct w2c_eidos *e, u32 step)
 {
-    static const struct { const char *name; Uint16 vendor, product; } k[] = {
-        { "xbox", 0x045e, 0x0b12 }, { "xbox360", 0x045e, 0x028e }, { "ps4", 0x054c, 0x09cc },
-        { "ps5", 0x054c, 0x0df2 }, { "switch", 0x057e, 0x2009 },
-        { "deck", 0x28de, 0x11ff },             /* what Steam Input shows a game on a Steam Deck */
-        { "raw", 0x1234, 0x5678 },              /* a controller SDL has no mapping for: a joystick, no gamepad */
-    };
-    static SDL_JoystickID id;
-    static SDL_Joystick *stick;
-    char cmd[16] = "", what[24] = "";
-    int value = 0;
-    size_t i;
-
     (void)e;
-    if (sscanf((const char *)M(step), "%15s %23s %d", cmd, what, &value) < 1) {
-        return (u32)-1;
-    }
-    if (strcmp(cmd, "add") == 0) {
-        SDL_VirtualJoystickDesc d;
-
-        for (i = 0; i < SDL_arraysize(k) && strcmp(k[i].name, what) != 0; i++) {
-        }
-        if (stick != NULL || i == SDL_arraysize(k)) {
-            return (u32)-1;
-        }
-        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");    /* the test's window is hidden */
-        SDL_INIT_INTERFACE(&d);
-        d.type = strcmp(what, "raw") == 0 ? SDL_JOYSTICK_TYPE_UNKNOWN : SDL_JOYSTICK_TYPE_GAMEPAD;
-        d.vendor_id = k[i].vendor;
-        d.product_id = k[i].product;
-        d.naxes = SDL_GAMEPAD_AXIS_COUNT;
-        d.nbuttons = SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1;
-        d.name = "eidos test pad";
-        id = SDL_AttachVirtualJoystick(&d);
-        stick = id != 0 ? SDL_OpenJoystick(id) : NULL;
-        host_say("eidos: test pad %s, type %s%s\n", what, SDL_GetGamepadStringForType(SDL_GetGamepadTypeForID(id)),
-                 stick != NULL ? "" : ": not made");
-        if (stick != NULL) {                    /* the triggers rest at the far end of their axis */
-            SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
-            SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
-        }
-        return stick != NULL ? 0 : (u32)-1;
-    }
-    if (stick == NULL) {
-        return (u32)-1;
-    }
-    if (strcmp(cmd, "gone") == 0) {
-        SDL_CloseJoystick(stick);
-        stick = NULL;
-        return SDL_DetachVirtualJoystick(id) ? 0 : (u32)-1;
-    }
-    if (strcmp(cmd, "axis") == 0) {
-        const SDL_GamepadAxis a = SDL_GetGamepadAxisFromString(what);
-
-        return a != SDL_GAMEPAD_AXIS_INVALID && SDL_SetJoystickVirtualAxis(stick, a, (Sint16)value) ? 0 : (u32)-1;
-    }
-    if (strcmp(cmd, "down") == 0 || strcmp(cmd, "up") == 0) {
-        const SDL_GamepadButton b = SDL_GetGamepadButtonFromString(what);
-
-        return b != SDL_GAMEPAD_BUTTON_INVALID && SDL_SetJoystickVirtualButton(stick, b, cmd[0] == 'd') ? 0 : (u32)-1;
-    }
-    return (u32)-1;
+    return (u32)test_pad_step((const char *)M(step));
 }
 #endif
 

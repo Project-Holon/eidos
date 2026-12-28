@@ -137,8 +137,11 @@ static inline float title_zoom(const EidosUiFrame *in)
 
 typedef struct SaveInfo {
     int ok;
+    int zone;                       /* where it was saved, or -1           */
+    int saved[5];                   /* month, day, year of the century, hour, minute; month 0: not known */
     char name[40];
     int hours, minutes, badges, seen, seen_on, sex;
+    int nkey, key[3];               /* UI_TITLE_KEY_* (pages/title.h)       */
     int nmon;
     struct { u16 species; u8 form, gender, egg; } mon[6];
 } SaveInfo;
@@ -237,6 +240,32 @@ extern int g_title_logo_have;
 void title_logo_load(void);
 int title_logo_bounds(int *x0, int *y0, int *x1, int *y1);
 int title_logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha);
+
+/* The title menu as a theme's page (menu_page.c). */
+typedef struct TitleMenuNow {
+    int n, kinds[9];                /* the game's rows, by kind (kind_label)   */
+    int cursor, state, card;        /* card: the row that is the save's, or -1 */
+    const SaveInfo *info;
+    int slots;
+    const char *slot;               /* "< 1/3 >"                               */
+    const EidosUiFrame *in;
+} TitleMenuNow;
+void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now);
+/* The theme draws the title menu: how it wants the arrows (UiTitlePage.one_list). */
+int title_menu_page_list(void);
+/* The menu's ground is the last picture of the title's scene. */
+int title_scene_kept(const EidosUiFrame *in);
+
+/* A game with a key system: the settings of the save that are not the plain ones, three at most, and the words for
+ * them (kind -1: the key system's own name). */
+extern int title_keys_read(const void *menu, int kind[3]) TT_WEAK;
+extern const char *title_key_name(int kind) TT_WEAK;
+
+/* The Trainer Card's picture of the player (engine/ui/menus/trainer_picture.c); NULL: not there. */
+extern const UiImage *menu_player_picture(int sex) TT_WEAK;
+
+/* title.c */
+extern struct TitleSceneSeen { u32 frame; int w, h, seen; } g_title_scene_seen;
 
 /* menu.c */
 extern SaveInfo g_title_info;

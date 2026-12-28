@@ -1347,6 +1347,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw_kit.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
+        ${EIDOS_BW_PAGES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
@@ -3007,6 +3008,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw_kit.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
+        ${EIDOS_BW_PAGES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
@@ -3740,6 +3742,7 @@ add_executable(test_ui_kit ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_kit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw_kit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
+    ${EIDOS_BW_PAGES}
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
@@ -3823,6 +3826,7 @@ add_executable(test_ui_input ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_input.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw_kit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
+    ${EIDOS_BW_PAGES}
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c

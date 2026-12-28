@@ -21,4 +21,10 @@ void sample_device(int device);
  * Returns how many, or -1: there is no such page, or the theme does not draw it. */
 int sample_draw(EidosUiCtx *c, const UiThemePages *pages, const char *page, const UiPageIn *in, int cur, int own, SampleSpot *spot);
 
+/* The pages of ui_page_samples_goods.c, and what they hand back. */
+int sample_bag(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
+int sample_shop(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
+int sample_spot(SampleSpot *s, int n, const char *name, int i, const UiSpot *spot);
+int sample_hints(SampleSpot *s, int n, const UiPageHints *h);
+
 #endif

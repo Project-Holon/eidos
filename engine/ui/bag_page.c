@@ -89,7 +89,8 @@ static void page_answers(const BagView *v, UiBagPage *m, const EidosUiFrame *in)
         m->ask.label[1] = ui_tr("BACK");
     }
     for (i = 0; i < n; i++) {
-        if (m->ask.n == n && (ui_spot_hit(&m->ask.spot[i]) & EIDOS_UI_HOVER) && i != cur) {
+        /* (where the chosen answer comes to the middle, one that did so under the pointer would run away from it) */
+        if (!m->middle && m->ask.n == n && (ui_spot_hit(&m->ask.spot[i]) & EIDOS_UI_HOVER) && i != cur) {
             if (m->step != UI_BAG_AMOUNT) {
                 bag_menu_put(v, i);     /* the game's cursor follows the pointer */
             }
@@ -149,6 +150,32 @@ static int page_scroll_long(BagView *v, UiBagPage *m)
     }
     g_pitch = pitch;
     g_px_first = m->first = first;
+    return at;
+}
+
+/* The theme's list runs through a middle row: the chosen item is the one there. */
+static int page_scroll_middle(BagView *v, UiBagPage *m)
+{
+    const int rows = page_rows(m), pitch = m->list.r.h / rows, last = ui_max(0, v->count - 1);
+    int at = v->scroll + 1 + v->cursor_row;
+
+    m->slide = 0;
+    if (at != g_px_first || pitch != g_pitch || v->pocket != g_pocket_was) {
+        g_px = at * pitch;
+    }
+    if (last > 0 && pitch > 0 && m->step == UI_BAG_LIST && v->browsing) {
+        if (!eidos_ui_scroll_px(m->list.r, pitch, &g_px, last * pitch)) {
+            g_px = ui_clamp((g_px + pitch / 2) / pitch, 0, last) * pitch;
+        }
+        m->slide = (g_px % pitch) * 256 / pitch;
+        if (g_px / pitch != at) {
+            at = g_px / pitch;
+            game_put(v, at);
+        }
+    }
+    g_pitch = pitch;
+    g_px_first = at;
+    m->first = at - rows / 2;
     return at;
 }
 
@@ -275,12 +302,14 @@ static void page_clicks(const BagView *v, UiBagPage *m, int hint)
     if (m->step == UI_BAG_AMOUNT) {
         const int wheel = eidos_ui_wheel(whole);
 
-        if (ui_spot_hit(&m->less) & EIDOS_UI_CLICK) {
+        if (ui_spot_hit(&m->less10) & EIDOS_UI_CLICK) {
             ui_game_key(BW_KEY_LEFT);
-        } else if (ui_spot_hit(&m->more) & EIDOS_UI_CLICK) {
+        } else if (ui_spot_hit(&m->more10) & EIDOS_UI_CLICK) {
             ui_game_key(BW_KEY_RIGHT);
-        } else if (wheel != 0) {
-            ui_game_key(wheel > 0 ? BW_KEY_UP : BW_KEY_DOWN);
+        } else if (wheel > 0 || (ui_spot_hit(&m->more) & EIDOS_UI_CLICK)) {
+            ui_game_key(BW_KEY_UP);
+        } else if (wheel < 0 || (ui_spot_hit(&m->less) & EIDOS_UI_CLICK)) {
+            ui_game_key(BW_KEY_DOWN);
         }
     }
     if (m->step == UI_BAG_LIST && v->browsing) {
@@ -344,7 +373,9 @@ void bag_page(EidosUiCtx *c, const EidosUiFrame *in, const BagView *view)
 
     /* the list */
     m->n = v->count;
-    if (page_rows(m) > PAGE_ROWS) {
+    if (m->middle) {
+        at = page_scroll_middle(v, m);
+    } else if (page_rows(m) > PAGE_ROWS) {
         at = page_scroll_long(v, m);
     } else {
         page_scroll(v, m);
@@ -360,7 +391,7 @@ void bag_page(EidosUiCtx *c, const EidosUiFrame *in, const BagView *view)
         r->can_register = r->item.id != 0 && v->pocket >= 4 && bag_registrable((u32)r->item.id);
         r->registered = r->can_register && bag_registered(v, (u32)r->item.id);
         if (m->step == UI_BAG_LIST && v->browsing && m->slide == 0 && r->item.id != 0 && i != m->cur &&
-            !eidos_ui_is_touch() && (ui_spot_hit(&r->spot) & EIDOS_UI_HOVER)) {
+            !m->middle && !eidos_ui_is_touch() && (ui_spot_hit(&r->spot) & EIDOS_UI_HOVER)) {
             const int row = m->first + i - (v->scroll + 1);
 
             if (page_rows(m) > PAGE_ROWS) {

@@ -3,6 +3,7 @@
  */
 
 #include "title.h"
+#include "../theme_pages.h"
 
 extern void  *SYSTEM_DATA_GetPlayTime(void *save) TT_WEAK;
 extern const u16 *MYSTATUS_GetName(const void *status) TT_WEAK;
@@ -13,6 +14,14 @@ extern u32    MISC_CountBadges(void *misc) TT_WEAK;
 extern void  *ZUKAN_SAVE_GetBlock(void *save) TT_WEAK;
 extern u32    ZUKAN_SAVE_CountSeen(void *zukan, u32 heap) TT_WEAK;
 extern u32    ZONEDATA_CheckEventFlag(void *ev, s32 flag) TT_WEAK;
+extern void  *PLAYER_LOCATION_GetData(void *save) TT_WEAK;
+extern void  *PLAYER_LOCATION_GetLocationA(void *data) TT_WEAK;
+extern void   PLAYER_LOCATION_CopyRecord(void *save, void *record) TT_WEAK;
+extern u32    PLAYTIME_GetStampYear(const void *t) TT_WEAK;
+extern u32    PLAYTIME_GetStampMonth(const void *t) TT_WEAK;
+extern u32    PLAYTIME_GetStampDay(const void *t) TT_WEAK;
+extern u32    PLAYTIME_GetStampHour(const void *t) TT_WEAK;
+extern u32    PLAYTIME_GetStampMinute(const void *t) TT_WEAK;
 extern void  *POKEPARTY_GetSaveData(void *save) TT_WEAK;
 extern u32    POKEPARTY_GetCount(const void *party) TT_WEAK;
 extern void  *POKEPARTY_GetMember(void *party, u32 pos) TT_WEAK;
@@ -50,6 +59,25 @@ static char g_info_key[32];
 static u32 g_info_frame;
 static void *g_info_work;
 
+/* The event flag that says the place of the save is where the player goes next (STARTMENU_PrintSaveInfo). */
+#define FLAG_NEXT_PLACE 0x966
+
+/* The zone the save's card names, as the game chooses it. */
+static int save_zone(void *save, void *ev)
+{
+    u32 record[16];                 /* LocationRecord, 0x1C bytes: the zone comes first */
+
+    if (ev == NULL || ZONEDATA_CheckEventFlag == NULL || PLAYER_LOCATION_CopyRecord == NULL
+        || PLAYER_LOCATION_GetData == NULL || PLAYER_LOCATION_GetLocationA == NULL) {
+        return -1;
+    }
+    if (ZONEDATA_CheckEventFlag(ev, FLAG_NEXT_PLACE) == 1u) {
+        return rd16(PLAYER_LOCATION_GetLocationA(PLAYER_LOCATION_GetData(save)), 4);
+    }
+    PLAYER_LOCATION_CopyRecord(save, record);
+    return rd16(record, 0);
+}
+
 static void info_read(void *work)
 {
     void *save = rdp(work, SM_SAVE), *player = rdp(work, SM_PLAYER);
@@ -60,6 +88,7 @@ static void info_read(void *work)
     u32 i, n;
 
     memset(s, 0, sizeof *s);
+    s->zone = -1;
     if (save == NULL || player == NULL || MYSTATUS_GetName == NULL) {
         return;
     }
@@ -74,8 +103,18 @@ static void info_read(void *work)
         if (t != NULL) {
             s->hours = PLAYTIME_GetHours(t);
             s->minutes = PLAYTIME_GetMinutes(t);
+            if (PLAYTIME_GetStampYear != NULL && PLAYTIME_GetStampMonth != NULL && PLAYTIME_GetStampDay != NULL
+                && PLAYTIME_GetStampHour != NULL && PLAYTIME_GetStampMinute != NULL) {
+                s->saved[0] = (int)PLAYTIME_GetStampMonth(t);
+                s->saved[1] = (int)PLAYTIME_GetStampDay(t);
+                s->saved[2] = (int)PLAYTIME_GetStampYear(t);
+                s->saved[3] = (int)PLAYTIME_GetStampHour(t);
+                s->saved[4] = (int)PLAYTIME_GetStampMinute(t);
+            }
         }
     }
+    s->zone = save_zone(save, ev);
+    s->nkey = title_keys_read != NULL ? title_keys_read(work, s->key) : 0;
     if (MISC_CountBadges != NULL && misc != NULL) {
         s->badges = (int)MISC_CountBadges(misc);
     }
@@ -966,9 +1005,64 @@ static void menu_foot(MenuFrame *mf)
     ui_hints(c, H - ui_bar_h(c), W, hp, hn, hk);
 }
 
+/* The rows one under the other with the card first: LEFT and RIGHT choose the save, the game's own keys. */
+static void keys_list(MenuFrame *mf)
+{
+    const u32 k = mf->state == SM_STATE_SELECT ? eidos_ui_keys_pressed() : 0;
+    int to = mf->cursor;
+
+    eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN);
+    if (k & (BW_KEY_UP | BW_KEY_DOWN)) {
+        to += (k & BW_KEY_UP) != 0 ? -1 : 1;
+    }
+    if (to >= 0 && to < mf->n && to != mf->cursor) {
+        *((u8 *)mf->work + SM_CURSOR) = (u8)to;
+        mf->cursor = to;
+        eidos_ui_sound(0x548);
+    }
+}
+
+/* The menu as the theme's page. */
+static void menu_page(MenuFrame *mf)
+{
+    TitleMenuNow now;
+    int i;
+
+    menu_read(mf);
+    if (title_menu_page_list()) {
+        g_title_keys = 0;
+        keys_list(mf);
+    } else if (mf->card >= 0) {
+        g_title_keys = 1;
+        keys_columns(mf);
+    } else {
+        g_title_keys = 0;
+        keys_list(mf);
+    }
+    if (bw_slots_label != NULL) {
+        title_slots_label(mf->label, sizeof mf->label);
+    }
+    memset(&now, 0, sizeof now);
+    now.n = mf->n;
+    for (i = 0; i < mf->n; i++) {
+        now.kinds[i] = mf->kinds[i];
+    }
+    now.cursor = mf->cursor;
+    now.state = mf->state;
+    now.card = mf->card;
+    now.info = mf->info;
+    now.slots = mf->slots;
+    now.slot = mf->label;
+    now.in = mf->in;
+    title_menu_page(mf->c, &now);
+    menu_wheel(mf);
+    menu_carry(mf);
+}
+
 static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     MenuFrame mf;
+    const int paged = UI_THEME_PAGE(title_menu);
 
     memset(&mf, 0, sizeof mf);
     mf.c = c;
@@ -987,6 +1081,10 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     mf.work = mf.p != NULL ? mf.p->work : NULL;
     if (mf.work == NULL || mf.p->seq < 2) {
         g_title_info.ok = 0;        /* the menu starts, maybe in the memory of the one before: after a save, a reset */
+        if (paged && title_scene_kept(in)) {
+            mf.view->hold_world = 1;
+            return;
+        }
         title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
         return;
     }
@@ -1011,6 +1109,11 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
     if (menu_question(&mf)) {
+        return;
+    }
+    if (paged) {
+        mf.view->hold_world = title_scene_kept(in);
+        menu_page(&mf);
         return;
     }
     title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);

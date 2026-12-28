@@ -1,0 +1,71 @@
+/*
+ * engine/ui/pages/bw_parts.h -- what the whole pages of Harmonia
+ * (harmonia.c) and Plasma (plasma.c) are made of (theme_pages.h): the two
+ * themes' own surfaces, and the small pieces both use.  Colours are drawn
+ * as they are given.
+ */
+#ifndef EIDOS_UI_PAGES_BW_PARTS_H
+#define EIDOS_UI_PAGES_BW_PARTS_H
+
+#include "../theme_bw.h"
+#include "../theme_pages.h"
+
+extern const UiThemePages harmonia_pages, plasma_pages;
+/* pages in files of their own */
+void harmonia_card(EidosUiCtx *c, UiCardPage *m);
+void plasma_card(EidosUiCtx *c, UiCardPage *m);
+
+/* theme_harmonia.c's and theme_plasma.c's surfaces */
+void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a);
+void harmonia_point_box(EidosUiCtx *c, int x, int y, int w, int h, int p, int in, u32 top, u32 bot, int a);
+void plasma_band(EidosUiCtx *c, int x, int y, int w, int h, int a);
+void plasma_chip(EidosUiCtx *c, int x, int y, int w, int h, u32 tip, int sel, int a);
+
+/* harmonia.c: the DS's own pieces (what each is stands there) */
+void harmonia_return_arrow(EidosUiCtx *c, int x, int y);
+void harmonia_plate(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int lit, int back, UiSpot *spot);
+void harmonia_white_window(EidosUiCtx *c, int x, int y, int w, int h);
+void harmonia_paper_window(EidosUiCtx *c, int x, int y, int w, int h);
+void harmonia_slate(EidosUiCtx *c, int x, int y, int w, int h);
+void harmonia_say(EidosUiCtx *c, int x, int y, int w, int h, const char *words);
+/* plasma.c: the page's ground, a plate on the band, a leaning piece (x its left edge at the foot) */
+void plasma_page_ground(EidosUiCtx *c, u32 hue, int w, int h);
+void plasma_key_plate(EidosUiCtx *c, int x, int y, int w, int h, const char *label, u32 hue, int lit, UiSpot *spot);
+void plasma_lean(EidosUiCtx *c, int x, int y, int w, int h, u32 top, u32 bot, int a);
+
+/* Letters in the large type; shadow < 0: none.  bw_text returns the right end. */
+int  bw_text(EidosUiCtx *c, int x, int y, const char *s, u32 rgb, s32 shadow);
+void bw_text_right(EidosUiCtx *c, int right, int y, const char *s, u32 rgb, s32 shadow);
+/* In a place w wide, from its left end or in its middle: the smaller type
+ * when the large one is too wide, then cut with dots. */
+void bw_text_in(EidosUiCtx *c, int x, int y, int w, const char *s, u32 rgb, s32 shadow, int middle);
+/* The words of a button h high, x and w its free part: a long word gets two
+ * lines (h 28 or more) before the smaller type.  lean: the second line's
+ * step to the left. */
+void bw_label(EidosUiCtx *c, int x, int y, int w, int h, const char *s, u32 rgb, s32 shadow, int middle, int lean);
+/* A box; colours as given. */
+void bw_box(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a);
+/* A picture's shape in one colour. */
+void bw_shape(EidosUiCtx *c, int x, int y, const UiImage *im, u32 rgb, int a);
+/* A ring of dots, three wide, r its outer radius. */
+void bw_ring(EidosUiCtx *c, int x, int y, int r, u32 rgb);
+/* A small arrow 5 x 9, dir 1 to the right, -1 to the left. */
+void bw_arrow(EidosUiCtx *c, int x, int y, int dir, u32 rgb);
+/* The text in lines of width w, `step` rows apart, each `lean` further to
+ * the left; in the smaller type when it needs more than max lines. */
+void bw_words(EidosUiCtx *c, int x, int y, int w, int step, int lean, int max, const char *s, u32 rgb, s32 shadow);
+/* A finger or the pointer may take this list's bar. */
+void bw_note_bar(int x, int y, int w, int h, int first, int shown, int total);
+/* A move's number, "---" for none. */
+void bw_number(char *t, size_t n, int v);
+/* The shop: a price in what it takes, what the player has of it, and its name. */
+void bw_price(const UiShopPage *m, char *t, size_t n, int v);
+void bw_purse(const UiShopPage *m, char *t, size_t n);
+const char *bw_pay_name(const UiShopPage *m);
+/* The bar of key hints at the foot, with where each one can be touched. */
+void bw_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent);
+/* The row the bar begins on. */
+int  bw_foot(const EidosUiCtx *c, const UiPageIn *in);
+UiSpot bw_spot(int x, int y, int w, int h);
+
+#endif /* EIDOS_UI_PAGES_BW_PARTS_H */

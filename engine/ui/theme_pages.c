@@ -30,11 +30,16 @@ int ui_theme_look(void)
     return eidos_ui_game_look != NULL && eidos_ui_game_look() != 0;
 }
 
+/* The frame whose page has asked for the large canvas. */
+static u32 g_large_frame = UI_NEVER;
+
 const UiThemePages *ui_theme_pages(void)
 {
     const UiThemeOps *t = ui_theme_active();
+    const EidosUiFrame *in = eidos_ui_frame_in();
+    const int large = in != NULL && in->frame == g_large_frame;
 
-    if (t == NULL || t->pages == NULL || g_ui_canvas.w < 640 || g_ui_canvas.h < 360) {
+    if (t == NULL || t->pages == NULL || g_ui_canvas.w < (large ? 480 : 640) || g_ui_canvas.h < (large ? 270 : 360)) {
         return NULL;
     }
     if (!t->fine) {
@@ -43,6 +48,16 @@ const UiThemePages *ui_theme_pages(void)
         return e != NULL && e[0] == '0' ? NULL : t->pages;
     }
     return t->pages;
+}
+
+void ui_page_want_large(unsigned page)
+{
+    const UiThemePages *p = ui_theme_pages();
+
+    if (p != NULL && (p->large & page) != 0u && eidos_ui_frame_in() != NULL) {
+        eidos_ui_want_ds_scale_size(270, 480);
+        g_large_frame = eidos_ui_frame_in()->frame;
+    }
 }
 
 int ui_theme_page_missing(const char *name)
