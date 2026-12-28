@@ -78,6 +78,11 @@ static void help(EidosUiCtx *c, UiHelpPage *m)
     pl_help(c, 1, m);
 }
 
+static void battle(EidosUiCtx *c, UiBattle *m)
+{
+    pl_battle(c, 1, m);
+}
+
 static void settings(EidosUiCtx *c, UiSettingsPage *m)
 {
     pl_settings(c, 1, m);
@@ -116,5 +121,8 @@ const UiThemePages ui_pages_helix = {
     .cgear_fine = 1,
     .dress = dress,
     .help = help,
+    .battle = battle,
+    .battle_bag = battle,
+    .battle_party = battle,
     .shop = he_shop,
 };

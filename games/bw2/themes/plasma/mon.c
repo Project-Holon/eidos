@@ -244,9 +244,14 @@ static const UiImage *exp_mark(void)
     return &mark;
 }
 
+void pl_exp_mark_sized(EidosUiCtx *c, float x, float y, int thirds)
+{
+    fx_image(c, x, y, exp_mark(), thirds, 255, 0, 0);
+}
+
 void pl_exp_mark(EidosUiCtx *c, float x, float y)
 {
-    fx_image(c, x, y, exp_mark(), 3, 255, 0, 0);
+    pl_exp_mark_sized(c, x, y, 3);
 }
 
 #define EXP_BLUE 0x1CB0F0u

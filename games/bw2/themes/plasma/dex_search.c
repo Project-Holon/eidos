@@ -184,7 +184,7 @@ static void draw_pick(const DxPage *p, const Grid *g, int i, float y, float h)
         right += (float)q->shape->w * fx_dot(p->c, thirds) / 2.0f;
     } else if (q->type != UI_NO_VALUE) {
         pl_type_sized(p->c, x - 16.0f * fx_dot(p->c, 4), mid - 8.0f * fx_dot(p->c, 4), q->type, 4);
-        right += 16.0f * fx_dot(p->c, 4) - 4.5f;
+        right += 16.0f * fx_dot(p->c, 4) - 1.5f;
     } else if (g->colours) {
         const float w = fx_text_w(p->c, q->text, UI_FONT_LARGE, g->thirds), l = x - (w + 22.5f) / 2.0f;
 

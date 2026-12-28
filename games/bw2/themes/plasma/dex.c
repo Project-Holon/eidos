@@ -204,15 +204,16 @@ static u32 list_key(const UiDexPage *m)
     return key;
 }
 
-static void more(const DxPage *p, int seen)
+/* The arrows of a longer list; one that stands on the chosen row takes that row's ink. */
+static void more(const DxPage *p, const Rows *r)
 {
     const UiDexPage *m = p->m;
 
     if (m->first > 0) {
-        pl_arrow(p->c, p->w - 7.5f, PL_TOP + 10.5f, -1.0f, 3.75f, p->s->ink);
+        pl_arrow(p->c, p->w - 7.5f, PL_TOP + 10.5f, -1.0f, 3.75f, pl_row_ink(p->s, r->at == 0));
     }
-    if (m->first + seen < m->n) {
-        pl_arrow(p->c, p->w - 7.5f, p->foot - 10.5f, 1.0f, 3.75f, p->s->ink);
+    if (m->first + r->n < m->n) {
+        pl_arrow(p->c, p->w - 7.5f, p->foot - 10.5f, 1.0f, 3.75f, pl_row_ink(p->s, r->at == r->n - 1));
     }
 }
 
@@ -250,7 +251,7 @@ static void list_rows(const DxPage *p)
             row_at(&r, r.at, &y, &h);
             pl_band_frame(p->c, &p->line, p->x + 3.75f, p->end, y + 0.75f, y + h - 0.75f, 2.775f, DX_RED);
         }
-        more(p, r.n);
+        more(p, &r);
         fx_part_end(p->c, &part);
     }
     pl_seam(p->c, p->s, &p->line, p->x, PL_TOP, p->foot, 1);
