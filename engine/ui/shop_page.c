@@ -277,6 +277,7 @@ static void one_space(char *s)
 
 int shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
 {
+    int end;
     static char clock[8], said[256], shown[64], with[64];
     static PartyMoveWords words;
     UiShopPage *m = &g_m;
@@ -335,6 +336,7 @@ int shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
     m->more = s->state == S_MESSAGE;
     page_answers(s, m, in);
     page_hints(m);
+    m->room_end = 0;
     ui_theme_pages()->shop(c, m);
 
     if (m->step == UI_SHOP_ASK && m->ask.n == 2) {
@@ -352,5 +354,6 @@ int shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
     /* the game's camera makes room for the DS's list, whose frame begins at
      * column 120 of 256, and a room may end there: that column goes to the
      * edge of the page's panel */
-    return m->panel.r.w > 0 ? ui_max(0, m->panel.r.x + 8 * m->in.h / 192 - m->in.w / 2) : 0;
+    end = m->panel.r.w > 0 ? m->panel.r.x : m->room_end;
+    return end > 0 ? ui_max(0, end + 8 * m->in.h / 192 - m->in.w / 2) : 0;
 }
