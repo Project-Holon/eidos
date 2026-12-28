@@ -374,7 +374,7 @@ def route2():
     """The gate to Accumula Town: the town's block has the town's own textures, the route draws nothing of it."""
     p = Place("route2", 0, "Route 2", {6: (23, 20)})
     p.behind_gate(319)
-    p.carry(6, 766, 640, 768, 672, 768, 640, 784, 672)
+    p.carry(6, 766, 640, 768, 672, 768, 640, 784, 672, dy=1)
     return p
 
 
@@ -383,7 +383,7 @@ def route3():
     p.carry(104, 672, 541, 676, 544, 660, 541, 672, 544)
     p.carry(104, 764, 540, 768, 544, 768, 540, 775, 544)
     p.behind_gate(321)
-    p.carry(15, 672, 576, 674, 608, 656, 576, 672, 608)     # Nacrene City's gate
+    p.carry(15, 672, 576, 674, 608, 656, 576, 672, 608, dy=1)   # Nacrene City's gate
     return p
 
 
