@@ -237,7 +237,7 @@ file(GLOB _bw2_set_sources CONFIGURE_DEPENDS ${_bw2}/ui/sets/*/*.c)
 file(GLOB _bw2_themes CONFIGURE_DEPENDS ${_bw2}/themes/*.c ${_bw2}/themes/*/*.c)
 set(_bw2_window
     ${_bw2_set_sources} ${_bw2_themes}
-    ${_bw2}/window.c ${_bw2}/window_off.c ${_bw2}/nomods.c ${_bw2}/norate.c ${_bw2}/nosun.c ${_bw2}/settings_proc.c
+    ${_bw2}/window.c ${_bw2}/window_off.c ${_bw2}/nomods.c ${_bw2}/norate.c ${_bw2}/settings_proc.c
     ${_bw2}/world/sweep.c
     ${_bw2_ui_sources} ${_bw2}/ui/recipes.c ${_bw2}/ui/cgear.c ${_bw2}/ui/unbound.c
     ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
