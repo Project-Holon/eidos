@@ -487,6 +487,46 @@ static int menu_takes(const PartyFrame *pf)
     return pf->v.phase == 9 || pf->v.stage == 1;
 }
 
+/* The game's cursor goes to a place. */
+static void party_select(PartyFrame *pf, int to)
+{
+    const s32 slot = to, key_mode = 0;
+
+    memcpy((u8 *)pf->v.work + PL_SELECTED, &slot, sizeof slot);
+    memcpy((u8 *)pf->v.work + PL_TOUCHMODE, &key_mode, sizeof key_mode);
+    pf->v.selected = to;
+    pf->v.touch_mode = 0;
+}
+
+/* A page with its places in one line: `ahead` and `back` go through them in
+ * order, `down` goes to the buttons.  The game's own cursor moves in two
+ * columns, so from a place its keys are not used; on a button they are. */
+static void party_line_keys(PartyFrame *pf, u32 back, u32 ahead, u32 down)
+{
+    const u32 all = BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT;
+    const u32 k = eidos_ui_keys_pressed();
+    const int at = pf->v.selected;
+    int last = 5, to;
+
+    if (at < 0 || at > 5) {
+        return;
+    }
+    eidos_ui_take_keys(all);
+    while (last > 0 && plate_mon(&pf->v, last) == NULL) {
+        last--;
+    }
+    to = (k & ahead) ? at + 1 : (k & back) ? at - 1 : at;
+    if (to != at && to >= 0 && to <= last) {
+        party_select(pf, to);
+        eidos_ui_sound(0x548);
+    } else if ((k & down) || to > last) {
+        if (at != last) {
+            party_select(pf, last);     /* under the last one the game's cursor finds the buttons */
+        }
+        eidos_ui_press(BW_KEY_DOWN, 2);
+    }
+}
+
 /* The arrows where the style's places are not the game's. */
 static void party_keys(PartyFrame *pf)
 {
@@ -506,13 +546,7 @@ static void party_keys(PartyFrame *pf)
             int to = pf->v.selected + d;
 
             if (to >= 0 && to <= 5 && plate_mon(&pf->v, to) != NULL) {
-                s32 slot = to;
-                s32 key_mode = 0;
-
-                memcpy((u8 *)pf->v.work + PL_SELECTED, &slot, sizeof slot);
-                memcpy((u8 *)pf->v.work + PL_TOUCHMODE, &key_mode, sizeof key_mode);
-                pf->v.selected = to;
-                pf->v.touch_mode = 0;
+                party_select(pf, to);
                 eidos_ui_sound(0x548);
             }
         } else if (d != 0) {
@@ -1100,7 +1134,7 @@ static void party_page(PartyFrame *pf)
     static UiPartyPage m;
     static const void *work;
     static u32 seen, opened, cur_at, act_at;
-    static char name[6][40], note[6][32], prompt[256], label[UI_ANSWERS_MAX][48], held[48], clock[8], stat[UI_PARTY_STATS][32],
+    static char name[6][40], note[6][32], prompt[256], label[UI_ANSWERS_MAX][48], held[48], next_l[32], next[12], clock[8], stat[UI_PARTY_STATS][32],
         item_name[64], b_ok[32], b_no[32];
     static PartyMoveWords words[4], item_words;
     static int act_n;
@@ -1140,7 +1174,11 @@ static void party_page(PartyFrame *pf)
         }
     }
     g_party_hover = over;
-    pf->pl.column = m.column;
+    if (pick && m.column == UI_PARTY_DOWN) {
+        party_line_keys(pf, BW_KEY_UP, BW_KEY_DOWN, 0);
+    } else if (pick && m.column == UI_PARTY_ACROSS) {
+        party_line_keys(pf, BW_KEY_LEFT, BW_KEY_RIGHT, BW_KEY_DOWN);
+    }
     party_keys(pf);
     cur = v->selected >= 0 && v->selected <= 5 ? v->selected : -1;
     if (cur != m.cur) {
@@ -1163,7 +1201,12 @@ static void party_page(PartyFrame *pf)
     m.front = NULL;
     m.type1 = m.type2 = UI_NO_VALUE;
     (void)msg_text(BANK_SUMMARY, 6, held, (int)sizeof held, 0);
+    (void)msg_text(BANK_SUMMARY, 19, next_l, (int)sizeof next_l, 0);
     m.held = held;
+    m.held_icon = NULL;
+    m.next_label = next_l;
+    m.next = "";
+    m.exp_now = m.exp_all = 0;
     mon = m.detail >= 0 ? plate_mon(v, m.detail) : NULL;
     if (mon != NULL && !m.place[m.detail].mon.egg) {
         const UiPageMon *pm = &m.place[m.detail].mon;
@@ -1175,7 +1218,10 @@ static void party_page(PartyFrame *pf)
         m.front = ui_mon_front_form_anim((u16)pm->species, (u8)pm->form, pm->gender, pm->shiny, m.cur_age, &m.front_ox, &m.front_oy);
         if (item != 0) {
             m.held = ui_item_full_name(item, held, (int)sizeof held);
+            m.held_icon = ui_item_icon((u16)item);
         }
+        snprintf(next, sizeof next, "%u", (unsigned)party_exp_bar(mon, &m.exp_now, &m.exp_all));
+        m.next = next;
         m.type1 = kit_type((int)pv(mon, P_TYPE1));
         m.type2 = pv(mon, P_TYPE2) != pv(mon, P_TYPE1) ? kit_type((int)pv(mon, P_TYPE2)) : UI_NO_VALUE;
     }

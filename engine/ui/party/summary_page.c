@@ -77,9 +77,9 @@ static void page_facts(const SummaryView *s)
     static char dex_l[24], dex[8], ot_l[24], ot[40], id_l[24], id[8], exp_l[32], exp_t[12], next_l[32], next_t[12], nature[32],
         trait[64], date[24], place[64], level[48], egg_title[48], egg_text[200];
     UiSummaryPage *m = &g_m;
-    const u32 species = pv(s->mon, P_SPECIES), form = pv(s->mon, P_FORM), lv = pv(s->mon, P_LEVEL), exp = pv(s->mon, P_EXP);
+    const u32 species = pv(s->mon, P_SPECIES), exp = pv(s->mon, P_EXP);
     const u32 day = s->egg ? P_EGG_YEAR : P_MET_YEAR;
-    u32 no = species, cur = 0, next = 0;
+    u32 no = species;
     const void *info = rdp(s->work, SW_INFO);
 
     (void)msg_text(BANK_SUMMARY, 8, dex_l, (int)sizeof dex_l, 0);
@@ -100,11 +100,7 @@ static void page_facts(const SummaryView *s)
     mon_ot(s->mon, ot, (int)sizeof ot);
     snprintf(id, sizeof id, "%05u", (unsigned)(pv(s->mon, P_OT_ID) & 0xFFFFu));
     snprintf(exp_t, sizeof exp_t, "%u", (unsigned)exp);
-    if (!s->egg && lv < 100u) {
-        cur = party_exp_for_level(species, form, lv);
-        next = party_exp_for_level(species, form, lv + 1u);
-    }
-    snprintf(next_t, sizeof next_t, "%u", (unsigned)(next > exp ? next - exp : 0u));
+    snprintf(next_t, sizeof next_t, "%u", (unsigned)party_exp_bar(s->mon, &m->exp_now, &m->exp_all));
     m->dex_label = dex_l;
     m->dex = dex;
     m->ot_label = ot_l;
@@ -116,8 +112,6 @@ static void page_facts(const SummaryView *s)
     m->exp = exp_t;
     m->next_label = next_l;
     m->next = next_t;
-    m->exp_all = next > cur ? (int)(next - cur) : 0;
-    m->exp_now = m->exp_all > 0 && exp > cur ? (int)(exp - cur) : 0;
     m->ball = (int)pv(s->mon, P_BALL);
     m->markings = (int)pv(s->mon, P_MARKINGS);
     {

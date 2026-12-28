@@ -306,7 +306,7 @@ static void side_item(const Side *d, const UiPartyPlace *p)
 {
     const UiPartyPage *m = d->m;
     const AcPara words = { NULL, ac_edge(&d->s, 96.0f) + 18.0f, 76.0f, d->right, 14.0f, 4, 3, 1, 0, 0 };
-    float down;
+    float down, held;
     char t[24];
 
     item_head(d, &m->item, 60.0f);
@@ -325,8 +325,9 @@ static void side_item(const Side *d, const UiPartyPlace *p)
     snprintf(t, sizeof t, "%d/%d", p->mon.hp, p->mon.maxhp);
     ac_ink_right(d->c, d->right - 2.0f, 173.0f + down, t, 4);
     hp_line(d, &p->mon, 212.0f + down);
-    ac_ink(d->c, &ac_paper, ac_edge(&d->s, 250.0f + down) + 18.0f, 240.0f + down, m->held, UI_FONT_LARGE,
-           ac_size_for(d->c, m->held, d->right - ac_edge(&d->s, 250.0f + down) - 18.0f, 4));
+    held = fminf(240.0f + down, ac_foot_row(&m->in, 317.0f));
+    ac_ink(d->c, &ac_paper, ac_edge(&d->s, held + 10.0f) + 18.0f, held, m->held, UI_FONT_LARGE,
+           ac_size_for(d->c, m->held, d->right - ac_edge(&d->s, held + 10.0f) - 18.0f, 4));
 }
 
 /* A move is taught: the machine and what the move does. */
@@ -483,7 +484,7 @@ void ac_party(EidosUiCtx *c, UiPartyPage *m)
     FxPart f;
     int i;
 
-    m->column = 0;
+    m->column = UI_PARTY_GRID;
     ac_page_all(&m->in, &m->panel);
     memset(&m->confirm.spot, 0, sizeof m->confirm.spot);
     memset(&m->cancel.spot, 0, sizeof m->cancel.spot);

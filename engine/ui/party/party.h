@@ -458,6 +458,7 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
 /* pages.c */
 void party_move_info(u32 move, MoveInfo *mi);
 u32 party_exp_for_level(u32 species, u32 form, u32 level);
+u32 party_exp_bar(void *mon, int *now, int *all);
 u32 party_nature_stat_base(u32 val, int sign);
 void party_draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, int h,
                       const EidosUiFrame *in);
