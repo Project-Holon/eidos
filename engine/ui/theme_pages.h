@@ -350,7 +350,8 @@ typedef struct UiPartyPage {
 
 /* ---- the summary ---- */
 
-enum { UI_SUM_STATUS, UI_SUM_MOVES, UI_SUM_RIBBONS, UI_SUM_EGG, UI_SUM_FORGET };
+enum { UI_SUM_STATUS, UI_SUM_MOVES, UI_SUM_RIBBONS, UI_SUM_EGG, UI_SUM_FORGET,
+       UI_SUM_SKILLS };         /* its own page only where the style says `apart` */
 #define UI_SUM_TABS  4
 #define UI_RIBBONS_MAX 81
 
@@ -367,6 +368,7 @@ typedef struct UiSummaryPage {
     int page;                   /* UI_SUM_*                                    */
     int n_tab;
     struct { const char *label; int page; UiSpot spot; } tab[UI_SUM_TABS];
+    int apart;                  /* out: 1: INFO (UI_SUM_STATUS) and SKILLS are two tabs, 0: one STATUS page */
     int hot_tab;                /* the tab under the pointer, or -1            */
     UiPageMon mon;
     u32 mon_age;                /* frames since this Pokemon came              */

@@ -36,6 +36,7 @@ extern void ov131_P_STATUS_RequestRefresh(void *wk) BW_WEAK;     /* the summary 
 
 static UiSummaryPage g_m;
 static int g_moves;             /* MOVES is open, not STATUS                   */
+static int g_skills;            /* SKILLS is open, not INFO (a style with the two apart) */
 static int g_drag_from = -1;
 static u32 g_opened, g_seen, g_mon_at, g_cur_at;
 static const void *g_work;
@@ -304,7 +305,8 @@ static void page_ribbons(const SummaryView *s)
     }
 }
 
-/* The page's tabs, and the way to one: STATUS and MOVES by our own mark, RIBBONS by the game's button. */
+/* The page's tabs, and the way to one: STATUS, SKILLS and MOVES by our own marks (the game's
+ * page 1 stands under all three), RIBBONS by the game's button. */
 static void page_tabs(const SummaryView *s)
 {
     int n = 0;
@@ -316,8 +318,12 @@ static void page_tabs(const SummaryView *s)
         g_m.tab[n].label = ui_tr("MOVES");
         g_m.tab[n++].page = UI_SUM_FORGET;
     } else {
-        g_m.tab[n].label = ui_tr("STATUS");
+        g_m.tab[n].label = g_m.apart ? ui_tr("INFO") : ui_tr("STATUS");
         g_m.tab[n++].page = UI_SUM_STATUS;
+        if (g_m.apart) {
+            g_m.tab[n].label = ui_tr("SKILLS");
+            g_m.tab[n++].page = UI_SUM_SKILLS;
+        }
         g_m.tab[n].label = ui_tr("MOVES");
         g_m.tab[n++].page = UI_SUM_MOVES;
         if (s->has_ribbon) {
@@ -338,6 +344,7 @@ static void page_open(const SummaryView *s, int page)
         return;
     }
     g_moves = page == UI_SUM_MOVES;
+    g_skills = page == UI_SUM_SKILLS;
     if (s->page == 2) {
         eidos_ui_tap(60, 180, 3);
     } else {
@@ -401,11 +408,14 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
     memset(&f, 0, sizeof f);
     f.held = -1;
     if (s->work != g_work || in->frame - g_seen > 2u) {
+        const int apart = m->apart;             /* (the style's, the same for every Pokemon) */
+
         memset(m, 0, sizeof *m);
+        m->apart = apart;
         g_work = s->work;
         g_opened = g_cur_at = in->frame;
         g_mon_at = 0u;
-        g_moves = 0;
+        g_moves = g_skills = 0;
         g_drag_from = -1;
         m->cur_move = -1;
     }
@@ -423,7 +433,7 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
     m->in.age = in->frame - g_opened;
     m->in.closing = UI_NEVER;
     m->page = s->mode == 2 ? UI_SUM_FORGET : s->egg ? UI_SUM_EGG : s->page == 2 ? UI_SUM_RIBBONS
-              : g_moves || !s->input_enabled ? UI_SUM_MOVES : UI_SUM_STATUS;
+              : g_moves || !s->input_enabled ? UI_SUM_MOVES : g_skills && m->apart ? UI_SUM_SKILLS : UI_SUM_STATUS;
     right[0] = '\0';
     if (s->max > 1 && s->mode != 2) {
         snprintf(right, sizeof right, "%d/%d", s->pos + 1, s->max);
@@ -516,6 +526,7 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
     } else if (m->page == UI_SUM_FORGET) {
         m->prompt = ui_game_text(2, BANK_PARTY, MSG_WHICH);
     }
+    m->apart = 0;
     ui_theme_pages()->summary(c, m);
     hint = ui_page_hints_input(&m->hints);
 
@@ -532,7 +543,7 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
         }
         return;
     }
-    if (m->page == UI_SUM_STATUS) {
+    if (m->page == UI_SUM_STATUS || m->page == UI_SUM_SKILLS) {
         eidos_ui_take_keys(BW_KEY_A);           /* (the game under it would pick up a move nobody sees) */
     } else if (m->page == UI_SUM_MOVES) {
         move_input(s);
