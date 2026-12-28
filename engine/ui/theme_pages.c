@@ -69,6 +69,13 @@ void ui_page_want_narrow(unsigned page)
     }
 }
 
+const char *ui_page_list_arrows(void)
+{
+    const UiThemePages *p = ui_theme_pages();
+
+    return p != NULL && p->exact_arrows ? "Up Down" : "Arrows";
+}
+
 int ui_theme_page_missing(const char *name)
 {
     /* (the theme and the page's word by address: both are constants) */

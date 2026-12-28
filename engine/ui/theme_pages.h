@@ -194,6 +194,7 @@ typedef struct UiFieldTalk {
     int n;                      /* windows with words in them, the newest last */
     UiSaid said[UI_SAID_MAX];
     const void *money;          /* the shop's window with the money (its picture), or NULL */
+    int purse;                  /* the player's money while that window stands, else UI_NO_VALUE */
     UiAnswers ask;
     UiPageHints hints;
     int top;                    /* out: the first row it covers at the foot    */
@@ -409,6 +410,7 @@ typedef struct UiSummaryPage {
     UiPageButton yes, no;       /* UI_SUM_FORGET: "FORGET", "BACK" or "GIVE UP" */
     /* the ribbons */
     int n_ribbon, cur_ribbon;
+    const char *no_ribbons;     /* the page's words with n_ribbon 0            */
     struct { const UiImage *icon; const char *name, *text; UiSpot spot; } ribbon[UI_RIBBONS_MAX];
     int ribbon_first;           /* out: the first one that is shown (a row begins with it) */
     int ribbon_cols;            /* out: how many stand in a row, for the arrows */
@@ -566,6 +568,9 @@ struct UiThemePages {
     void (*tag_log)(EidosUiCtx *c, UiTagLogPage *m);
     void (*diploma)(EidosUiCtx *c, UiDiplomaPage *m);
     void (*mail)(EidosUiCtx *c, UiMailPage *m);
+    int exact_arrows;           /* 1: the hints name the arrows that do something ("Up Down"); 0: "Arrows" on every list */
+    int empty_ribbons;          /* 1: the summary has its RIBBONS tab for a Pokemon without one too (UiSummaryPage.no_ribbons) */
+    short title_dx, title_dy;   /* the scene behind the title menu stands this many dots aside, so that the rows leave it free */
 };
 typedef struct UiThemePages UiThemePages;
 
@@ -579,6 +584,8 @@ void ui_page_want_large(unsigned page);
 /* The same for a page that fits a canvas of 480 dots as it is (4:3): the scale stays. */
 void ui_page_want_narrow(unsigned page);
 int ui_theme_page_missing(const char *name);
+/* The hint's key for a list that only UP and DOWN go through. */
+const char *ui_page_list_arrows(void);
 #define UI_THEME_PAGE(slot) \
     (ui_theme_pages() != NULL && (ui_theme_pages()->slot != NULL || ui_theme_page_missing(#slot)))
 

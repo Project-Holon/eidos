@@ -200,7 +200,7 @@ static void page_hints(UiShopPage *m)
     default:
         HINT("A", "Choose");
         HINT("B", "Back");
-        HINT("Arrows", "Move");
+        HINT(ui_page_list_arrows(), "Move");
         break;
     }
 #undef HINT

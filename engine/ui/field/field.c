@@ -7,6 +7,9 @@
 #include "cgear_page.h"
 
 extern u32   ZONEDATA_GetPlaceNameId(u32 id) WEAK;
+extern void *GAMESYSTEM_GetGameData(const void *gs) WEAK;
+extern void *GAME_DATA_GetMiscSave(void *gd) WEAK;
+extern u32   MISC_GetMoney(void *misc) WEAK;
 extern void  GF_STANDARD_GetCachedTime(u32 *time) WEAK;
 
 int field_now(FieldNow *f)
@@ -396,6 +399,12 @@ void field_talk_page(EidosUiCtx *c, const EidosUiFrame *in, int keys)
         h->hint[0].key = "A";
         h->hint[0].what = ui_tr("Next");
         h->n = 1;
+    }
+    {
+        void *gd = GAMESYSTEM_GetGameData != NULL && ui_game_system() != NULL ? GAMESYSTEM_GetGameData(ui_game_system()) : NULL;
+
+        g_talk.purse = g_talk.money != NULL && gd != NULL && GAME_DATA_GetMiscSave != NULL && MISC_GetMoney != NULL
+                     ? (int)MISC_GetMoney(GAME_DATA_GetMiscSave(gd)) : UI_NO_VALUE;
     }
     ui_theme_pages()->field_talk(c, &g_talk);
     g_talk_hint = ui_page_hints_input(h);
