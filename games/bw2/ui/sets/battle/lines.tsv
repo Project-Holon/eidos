@@ -1,5 +1,6 @@
 # Single lines of the battle pages that differ: file, Black's line, this game's, reason.
 engine/ui/battle/action.c	en[i] = b.in[0x25A + i] != 0;	en[i] = b.in[0x2DE + i] != 0;	BtlvInput.enabled
+engine/ui/battle/battle.h	return b->in[0x25A + i] != 0;	return b->in[0x2DE + i] != 0;	BtlvInput.enabled
 engine/ui/battle/move.c	int usable = mv[i].id != 0 && mv[i].pp != 0 && b.in[0x25A + i] != 0;	int usable = mv[i].id != 0 && mv[i].pp != 0 && b.in[0x2DE + i] != 0;	BtlvInput.enabled
 engine/ui/battle/move.c	en[i] = mv[i].id != 0 && b.in[0x25A + i] != 0;	en[i] = mv[i].id != 0 && b.in[0x2DE + i] != 0;	BtlvInput.enabled
 engine/ui/battle/move.c	on[5 + k2] = rot && b.in[0x25A + 5 + k2] != 0 && g_bt_rot_btn[k2].h > 0;	on[5 + k2] = rot && b.in[0x2DE + 5 + k2] != 0 && g_bt_rot_btn[k2].h > 0;	BtlvInput.enabled

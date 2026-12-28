@@ -19,5 +19,8 @@ int bw2_window_frame(const EidosFrameLoop *loop, const char *shot);
 /* 1 when a sound device plays (the frame then renders the sound itself). */
 int bw2_window_sound(void);
 void bw2_window_close(void);
+/* The battle's 2D sprites and its Pokemon's places in the 3D picture
+ * (games/bw2/ui/sets/battle/sprites.c), from the first frame on. */
+void bw2_battle_sprites_start(void);
 
 #endif
