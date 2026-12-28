@@ -302,7 +302,7 @@ void btl_plates(EidosUiCtx *c, UiBattle *m, int low)
 
             plate_foe(c, &m->foe[i], 10, y, 116, look);
             if (mark_of(&m->foe[i], look) != 0) {
-                btl_tri(c, 129.0f, (float)(y + 14), 2, 4.0f, mark_of(&m->foe[i], look));
+                btl_tri(c, 5.0f, (float)(y + 14), 3, 4.0f, mark_of(&m->foe[i], look));
             }
         }
         for (i = 0; i < m->n_mine; i++) {
