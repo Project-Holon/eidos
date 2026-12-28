@@ -259,7 +259,7 @@ def route11():
     p.carry(73, 510, 180, 512, 192, 512, 180, 526, 192)
     p.carry(73, 516, 160, 520, 180, 520, 160, 526, 180)
     p.carry(73, 508, 190, 512, 192, 508, 192, 512, 196)
-    p.carry(73, 510, 190, 512, 192, 512, 192, 526, 200)     # the high ground south of it, down to where the view ends
+    p.carry(73, 510, 190, 512, 192, 512, 192, 528, 208)     # the high ground south of it, down to where the view ends
     return p
 
 
