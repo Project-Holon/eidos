@@ -160,7 +160,8 @@ void he_amount(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x, float en
 {
     static const char *const word[4] = { "-10", "-1", "+1", "+10" };
     const float y = PL_TOP + h / 2.0f, off = pl_off(l, y), mid = (x + end) / 2.0f + off, arrow = h > 100.0f ? 33.0f : 30.75f;
-    const float k = h > 100.0f ? 0.0f : 1.5f, near = h > 100.0f ? 36.75f : 46.5f;      /* the narrow lane has its steps further out */
+    const int narrow = end - x < 160.0f;                    /* its steps stand further out */
+    const float k = narrow ? 0.0f : 1.5f, near = narrow ? 36.75f : 46.5f;
     const float at[4] = { x + 16.5f + k, x + near, end - near + 2.0f * k, end - 16.5f - k };
     const float cut[5] = { x, x + near / 2.0f + 8.25f, x + near + 12.0f, end - near - 11.25f, end - near / 2.0f - 6.75f };
     const s32 shadow = pl_row_shadow(s, asks);
