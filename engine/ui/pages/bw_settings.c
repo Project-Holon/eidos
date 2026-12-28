@@ -454,12 +454,13 @@ void plasma_settings(EidosUiCtx *c, UiSettingsPage *m)
     spots_clear(m);
     ui_settings_window(m, show, 1);
     plasma_page_ground(c, VIOLET, m->in.w, foot);
-    bw_text(c, m->in.safe_l + 12, 8, m->top.title, 0xFFFFFFu, P_SHADE);
-    bw_text_in(c, m->in.safe_l + 12, 24, 84, tab, rx_mix(VIOLET, 0xFFFFFFu, 50, 100), P_SHADE, 0);
     for (i = 0; i < show && m->first + i < m->n_row; i++) {
         y = 6 + P_STEP * i;
         p_row(c, m, m->first + i, base + (band - (y + P_ROW)) / 2, y, right);
     }
+    /* (over the first rows' bar, when the arrows are there) */
+    bw_text(c, m->in.safe_l + 12, 8, m->top.title, 0xFFFFFFu, P_SHADE);
+    bw_text_in(c, m->in.safe_l + 12, 24, 84, tab, rx_mix(VIOLET, 0xFFFFFFu, 50, 100), P_SHADE, 0);
     for (y = 0; y < band; y++) {                /* the white line */
         const int x = (base + (band - y) / 2) * FP + FP / 2;
 
