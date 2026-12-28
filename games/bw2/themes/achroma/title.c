@@ -372,7 +372,7 @@ static void draw_strip(const Page *p)
         key = fx_key_text(fx_key_text(fx_key(fx_key(key, &k->shown, sizeof k->shown), &k->lit, sizeof k->lit), k->label), k->value);
     }
     room = (float)(m->in.w - m->in.safe_l - m->in.safe_r) - 20.0f - 5.0f * (float)(n - 1);
-    hi = room;
+    hi = n < 4 ? room / 4.0f : room;    /* (few of them stand at the left) */
     for (i = 0; i < 30; i++) {          /* all of one width, but one with long words takes room from the others */
         const float mid = (lo + hi) / 2.0f;
         float sum = 0.0f;

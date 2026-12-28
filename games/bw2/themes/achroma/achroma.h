@@ -57,6 +57,7 @@ typedef struct AcSheet {
     int   light;                /* the black side is light */
     u32   edge;                 /* the coloured line */
     u32   inner;                /* the black side's inner line, 0: grey */
+    int   name_up;              /* ac_tabs: the open tab's name stands this much higher */
 } AcSheet;
 
 /* How a card is painted. */

@@ -545,7 +545,7 @@ void ac_tabs(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const UiPage
         const float a = mid - (float)ui_text_w(name[i], UI_FONT_LARGE) / 2.0f;
 
         if (i == cur) {
-            ac_ink(c, paper, a, (float)(top + 6), name[i], UI_FONT_LARGE, 3);
+            ac_ink(c, paper, a, (float)(top + 6 - s->name_up), name[i], UI_FONT_LARGE, 3);
         } else {
             ac_text(c, a, (float)(top + tab_names_y(n, name)), name[i], s->light ? 0xF0F0F0u : 0xB0B0B0u, s->light, UI_FONT_LARGE, 3);
         }
