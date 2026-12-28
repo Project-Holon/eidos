@@ -484,7 +484,9 @@ typedef struct UiShopPage {
                                    one, and UP and DOWN still go one back and one on */
 } UiShopPage;
 
+/* ---- pages with a header of their own ---- */
 
+#include "pages/townmap.h"
 
 /* ---- the table ---- */
 
@@ -506,6 +508,7 @@ struct UiThemePages {
     void (*summary)(EidosUiCtx *c, UiSummaryPage *m);
     void (*bag)(EidosUiCtx *c, UiBagPage *m);
     void (*shop)(EidosUiCtx *c, UiShopPage *m);
+    void (*townmap)(EidosUiCtx *c, UiTownMapPage *m);
 };
 typedef struct UiThemePages UiThemePages;
 

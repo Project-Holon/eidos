@@ -666,3 +666,22 @@ engine/access/world_marks.c	GW_MMDL	ov021/fldeff_gyoe.c	FldeffGyoeTaskWork	param
 engine/access/world_marks.c	GW_STATE	ov021/fldeff_gyoe.c	FldeffGyoeTaskWork	state
 engine/access/world_marks.c	GW_TIMER	ov021/fldeff_gyoe.c	FldeffGyoeTaskWork	timer
 engine/access/offsets.h	BPS_FORM	ov198/b_plist_main.c	struct B_PlistSlot	form
+engine/ui/menus/townmap_page.c	TM_ARROW	ov072/townmap.c	TownMapWork	cursor.arrowSprite
+engine/ui/menus/townmap_page.c	TM_CURSOR_X	ov072/townmap.c	TownMapWork	cursor.x
+engine/ui/menus/townmap_page.c	TM_CURSOR_Y	ov072/townmap.c	TownMapWork	cursor.y
+engine/ui/menus/townmap_page.c	TM_TOWNS	ov072/townmap.c	TownMapWork	map.towns
+engine/ui/menus/townmap_page.c	TM_COUNT	ov072/townmap.c	TownMapWork	map.townCount
+engine/ui/menus/townmap_page.c	TM_MARKER	ov072/townmap.c	TownMapWork	map.marker.sprite
+engine/ui/menus/townmap_page.c	TM_AT_TOWN	ov072/townmap.c	TownMapWork	map.marker.town
+engine/ui/menus/townmap_page.c	TM_SCALE	ov072/townmap.c	TownMapWork	scroll.scale
+engine/ui/menus/townmap_page.c	TM_POS_X	ov072/townmap.c	TownMapWork	scroll.pos.x
+engine/ui/menus/townmap_page.c	TM_POS_Y	ov072/townmap.c	TownMapWork	scroll.pos.y
+engine/ui/menus/townmap_page.c	TM_ARGS	ov072/townmap.c	TownMapWork	args
+engine/ui/menus/townmap_page.c	TM_HOVER	ov072/townmap.c	TownMapWork	hoverTown
+engine/ui/menus/townmap_page.c	TM_ZOOMED	ov072/townmap.c	TownMapWork	zooming
+engine/ui/menus/townmap_page.c	TT_SPRITE	ov072/townmap.c	TownMapTown	sprite
+engine/ui/menus/townmap_page.c	TT_INFO	ov072/townmap.c	TownMapTown	info
+engine/ui/menus/townmap_page.c	TT_INDEX	ov072/townmap.c	TownMapTown	index
+engine/ui/menus/townmap_page.c	TT_VISITED	ov072/townmap.c	TownMapTown	visited
+engine/ui/menus/townmap_page.c	TT_SELECT	ov072/townmap.c	TownMapTown	selectable
+engine/ui/menus/townmap_page.c	TT_LOCKED	ov072/townmap.c	TownMapTown	locked

@@ -243,6 +243,19 @@ static void page_clicks(const Shop *s, UiShopPage *m, int hint)
     }
 }
 
+/* The game ends a sentence with a space and then goes on in a new line. */
+static void one_space(char *s)
+{
+    char *to = s;
+
+    for (; *s != '\0'; s++) {
+        if (*s != ' ' || s[1] != ' ') {
+            *to++ = *s;
+        }
+    }
+    *to = '\0';
+}
+
 void shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
 {
     static char clock[8], said[256], shown[64], with[64];
@@ -297,6 +310,7 @@ void shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
     said[0] = '\0';
     if (m->step != UI_SHOP_LIST) {
         shop_said(s, said, (int)sizeof said);
+        one_space(said);
     }
     m->said = said;
     m->more = s->state == S_MESSAGE;
