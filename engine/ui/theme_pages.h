@@ -218,6 +218,7 @@ typedef struct UiSavePage {
     int step;                   /* UI_SAVE_*                                   */
     const char *message;        /* the question, "Saving...", what came of it: one or more lines ('\n' between) */
     const char *place, *date;
+    UiFieldBar *bar;            /* the field's bar as it stands behind it, every button off; NULL: there is none */
     int n_mon;
     UiPageMon mon[6];           /* the party: only the pictures are asked for  */
     int n_fact;
@@ -442,6 +443,41 @@ typedef struct UiBagPage {
     UiSpot panel;               /* out: as UiSavePage's                        */
 } UiBagPage;
 
+/* ---- the shop ---- */
+
+#define UI_SHOP_ROWS 8
+enum { UI_SHOP_LIST, UI_SHOP_AMOUNT, UI_SHOP_ASK, UI_SHOP_SAY };
+enum { UI_PAY_MONEY, UI_PAY_POINTS, UI_PAY_ITEM };          /* money, Battle Points, an item (`with`) */
+
+typedef struct UiShopRow {
+    UiPageItem item;            /* id 0: the way out, by its name; at a move tutor's `move` is there and icon NULL */
+    int price;                  /* UI_NO_VALUE: none                           */
+    UiSpot spot;                /* out                                         */
+} UiShopRow;
+
+typedef struct UiShopPage {
+    UiPageIn in;                /* the world stands behind it, as it is        */
+    UiPageTop top;              /* right: the place's name                     */
+    int step;                   /* UI_SHOP_*                                   */
+    int n;                      /* rows of the whole list, the way out is the last */
+    int first, n_row;           /* as the Bag's                                */
+    UiShopRow row[UI_SHOP_ROWS];
+    int cur;                    /* the chosen row, or -1                       */
+    u32 cur_age;
+    int slide;                  /* as the Bag's                                */
+    UiPageItem shown;           /* the chosen item, whole; count: how many the Bag has */
+    int pay;                    /* UI_PAY_*                                    */
+    UiPageItem with;            /* the item it takes                           */
+    int purse;                  /* what the player has of it                   */
+    const char *said;           /* what the shop says or asks, "": nothing     */
+    int more;                   /* it waits for a key                          */
+    UiAnswers ask;              /* OK and BACK, or YES and NO                  */
+    int amount, amount_max, price;          /* price: of one                   */
+    UiSpot less, more1, less10, more10;     /* out: the amount's arrows        */
+    UiPageHints hints;
+    UiSpot list, panel;         /* out: as the Bag's                           */
+} UiShopPage;
+
 /* ---- the battle ---- */
 
 #include "theme_battle.h"
@@ -460,6 +496,7 @@ struct UiThemePages {
     void (*party)(EidosUiCtx *c, UiPartyPage *m);
     void (*summary)(EidosUiCtx *c, UiSummaryPage *m);
     void (*bag)(EidosUiCtx *c, UiBagPage *m);
+    void (*shop)(EidosUiCtx *c, UiShopPage *m);
     void (*battle)(EidosUiCtx *c, UiBattle *m);         /* every state but the two below */
     void (*battle_bag)(EidosUiCtx *c, UiBattle *m);     /* UI_BTL_POCKETS to UI_BTL_ITEM */
     void (*battle_party)(EidosUiCtx *c, UiBattle *m);   /* UI_BTL_PARTY, UI_BTL_PARTY_MENU */
@@ -483,6 +520,10 @@ EidosUiRect ui_spot_box(const UiSpot *s);
 void ui_page_in(const EidosUiCtx *c, const struct EidosUiFrame *f, UiPageIn *in);
 /* The top bar's words; `clock` is the caller's room for the time. */
 void ui_page_top(UiPageTop *t, const char *title, const char *right, char *clock, int n);
+/* The field's bar for a page that keeps it in sight: every button is off; NULL outside the field. */
+UiFieldBar *ui_page_field_bar(const EidosUiCtx *c, const struct EidosUiFrame *f);
+/* The name of the place the player is in, as the field's bar says it. */
+const char *ui_page_place(void);
 /* A click beside the page's own ground (`panel`), and not on a key hint. */
 int ui_page_beside(const UiPageIn *in, const UiSpot *panel, const UiPageHints *h);
 /* The number of the hint tapped this frame, or -1; UI_HINT_RIGHT the button

@@ -187,6 +187,12 @@ extern int GAMESYSTEM_IsEventActive(void *gameSystem) __attribute__((weak));
 #define NAME_OUT 16u
 #define NAME_IN  24u
 static char g_bar_name[64], g_bar_prev[64];
+
+const char *ui_page_place(void)
+{
+    return g_bar_name;
+}
+
 static u32 g_bar_fade = NAME_OUT + NAME_IN;
 
 static int banner_shown(const FieldNow *f)
@@ -701,12 +707,11 @@ static void bar_name(const char *place)
     }
 }
 
-const UiFieldBar *field_bar_page(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f, int slide, FieldBarHits *hit)
+static void bar_fill(const EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f, int slide)
 {
     UiFieldBar *m = &g_bar_page;
     static const char *const lamps[UI_BAR_LAMPS] = { "IR", "ONLINE", "WIRELESS" };
     static u32 since, last;
-    EidosUiRect whole = { 0, 0, 0, 0 };
     UiSpot was[UI_BAR_BUTTONS];
     BarNow now;
     int i;
@@ -758,6 +763,31 @@ const UiFieldBar *field_bar_page(EidosUiCtx *c, const EidosUiFrame *in, const Fi
     m->lamp[UI_LAMP_ONLINE].on = now.comm && now.last_cmd == 5;
     m->lamp[UI_LAMP_INFRARED].on = now.comm && now.last_cmd == 1;
     m->battery = 3;
+}
+
+UiFieldBar *ui_page_field_bar(const EidosUiCtx *c, const EidosUiFrame *in)
+{
+    FieldNow f;
+    int i;
+
+    if (!field_now(&f)) {
+        return NULL;
+    }
+    bar_fill(c, in, &f, 0);
+    for (i = 0; i < UI_BAR_BUTTONS; i++) {
+        g_bar_page.button[i].off = 1;
+        g_bar_page.button[i].lit = 0;
+    }
+    return &g_bar_page;
+}
+
+const UiFieldBar *field_bar_page(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f, int slide, FieldBarHits *hit)
+{
+    UiFieldBar *m = &g_bar_page;
+    EidosUiRect whole = { 0, 0, 0, 0 };
+    int i;
+
+    bar_fill(c, in, f, slide);
     ui_theme_pages()->field_bar(c, m);
 
     memset(hit, 0, sizeof *hit);

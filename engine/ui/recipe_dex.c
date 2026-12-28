@@ -315,35 +315,6 @@ static int msg_get(u32 file, u32 idx, char *out, int cap)
 }
 
 /* ------------------------------------------------------------------ */
-/* Personal data: the types                                            */
-/* ------------------------------------------------------------------ */
-
-/* (a form's types are its own stats record's, as the game's
- * POKE_PERSONAL_Create reads them: formStatsIndex + form - 1 when the
- * species has one, else the species') */
-static void species_types(int species, int form, int *t1, int *t2)
-{
-    u32 size = 0;
-    u8 *p = ui_arc_member(UI_ARC_PERSONAL, (u32)species, &size);
-
-    if (form != 0 && p != NULL && size >= 0x21) {
-        u32 stats = (u32)p[0x1C] | (u32)p[0x1D] << 8;
-
-        if (stats != 0 && (u32)form < p[0x20]) {
-            free(p);
-            p = ui_arc_member(UI_ARC_PERSONAL, stats + (u32)form - 1u, &size);
-        }
-    }
-    *t1 = *t2 = UI_TYPE_UNKNOWN;
-    if (p != NULL && size >= 8) {
-        /* the personal data numbers the types without the "???" gap */
-        *t1 = p[6];
-        *t2 = p[7];
-    }
-    free(p);
-}
-
-/* ------------------------------------------------------------------ */
 /* Drawing                                                             */
 /* ------------------------------------------------------------------ */
 
@@ -700,7 +671,7 @@ static void dex_species_panel(EidosUiCtx *c, const DexNow *v,
         ui_text(c, x + 8, y + 21, ui_tr("????? Pok\xC3\xA9mon"), UI_GREY, UI_EDGE, UI_FONT_MEDIUM, 1);
     }
     if (state == 2 && (g_facts & FACT_TYPE)) {
-        species_types(species, form, &t1, &t2);
+        ui_species_form_types(species, form, &t1, &t2);
     }
     tags = t2 != t1 ? 100 : 48;
     if (name_x + 4 > x + w - 8 - tags) {
@@ -751,7 +722,7 @@ static void dex_face(EidosUiCtx *c, const EidosUiRect *r, int species, int numbe
         ui_text(c, x + 8, y + 21, ui_tr("????? Pok\xC3\xA9mon"), UI_GREY, UI_EDGE, UI_FONT_MEDIUM, 1);
     }
     if (state == 2 && (g_facts & FACT_TYPE)) {
-        species_types(species, form, &t1, &t2);
+        ui_species_form_types(species, form, &t1, &t2);
         ui_type_tag(c, x + 8, y + 37, 48, t1);
         if (t2 != t1) {
             ui_type_tag(c, x + 8 + 52, y + 37, 48, t2);
@@ -2401,27 +2372,6 @@ static void dex_reset(void)
     g_prev_sel = -1;
     g_prev_count = -1;
     g_open_pending = 0;
-}
-
-/* For other recipes (kit.h): the species' name and types. */
-int ui_species_name(int species, char *out, int cap)
-{
-    return msg_get(MSG_NAME, (u32)species, out, cap);
-}
-
-int ui_type_game_name(int type, char *out, int cap)
-{
-    return msg_get(199, (u32)type, out, cap);      /* the type names, line = type */
-}
-
-void ui_species_types(int species, int *t1, int *t2)
-{
-    species_types(species, 0, t1, t2);
-}
-
-void ui_species_form_types(int species, int form, int *t1, int *t2)
-{
-    species_types(species, form, t1, t2);
 }
 
 /* What the Pokedex shows, for speech (spoken.h). */

@@ -19,7 +19,8 @@ engine/ui/party/common.c	PL_MSGWIN	ov091/pokelist.c	PokelistWork	messageWindow
 engine/ui/party/party.h	PA_REGULATION	ov091/pokelist.c	PokelistArg	regulation
 engine/ui/party/party.h	PA_PARTY	ov091/pokelist.c	PokelistArg	party
 engine/ui/party/party.h	PA_MODE	ov091/pokelist.c	PokelistArg	mode
-engine/ui/party/list.c	PA_ITEM	ov091/pokelist.c	PokelistArg	itemId
+engine/ui/party/party.h	PA_MOVE	ov091/pokelist.c	PokelistArg	moveId
+engine/ui/party/party.h	PA_ITEM	ov091/pokelist.c	PokelistArg	itemId
 engine/ui/party/party.h	PP_MON	ov091/pokelist.c	PlistPlate	mon
 engine/ui/party/party.h	PP_HP	ov091/pokelist.c	PlistPlate	hp
 engine/ui/party/party.h	PP_ISEMPTY	ov091/pokelist.c	PlistPlate	isEmpty
@@ -50,13 +51,12 @@ engine/ui/party/party.h	SP_MAX	ov131/p_sta_skill.c	PStatusProcParam	max
 engine/ui/party/party.h	SP_NATIONAL	ov131/p_sta_skill.c	PStatusProcParam	isNationalDex
 engine/ui/party/party.h	SP_NEWMOVE	ov131/p_sta_skill.c	PStatusProcParam	newMove
 engine/ui/party/party.h	SP_CANUSE	ov131/p_sta_skill.c	PStatusProcParam	canUseButtons
-engine/ui/party/list.c	SP_CONFIG	ov131/p_sta_skill.c	PStatusProcParam	config
 engine/ui/party/party.h	SK_CURSOR	ov131/p_sta_skill.c	PStaSkillWork	cursorSlot
 engine/ui/party/party.h	SK_HELD	ov131/p_sta_skill.c	PStaSkillWork	heldSlot
 engine/ui/party/party.h	SK_SLOTCOUNT	ov131/p_sta_skill.c	PStaSkillWork	slotCount
 engine/ui/party/party.h	SK_PICKING	ov131/p_sta_skill.c	PStaSkillWork	isPickingForget
 engine/ui/party/party.h	SK_CONFIRMED	ov131/p_sta_skill.c	PStaSkillWork	isConfirmed
-engine/ui/party/list.c	SK_ISMOVEHELD	ov131/p_sta_skill.c	PStaSkillWork	isMoveHeld
+engine/ui/party/party.h	SK_ISMOVEHELD	ov131/p_sta_skill.c	PStaSkillWork	isMoveHeld
 engine/ui/party/party.h	IW_DEXTABLE	ov131/p_sta_info.c	PStaInfoWork	dexTable
 engine/ui/party/party.h	RB_COUNT	ov131/p_sta_ribbon.c	PStaRibbonWork	ownedCount
 engine/ui/party/party.h	RB_OWNED	ov131/p_sta_ribbon.c	PStaRibbonWork	owned[0].isOwned
@@ -99,6 +99,8 @@ engine/ui/menus/ending.c	HOF_JIT_Y	ov180/hall_of_fame_scene.c	HallOfFameWork	jit
 engine/ui/menus/ending.c	HOF_COUNTER	ov180/hall_of_fame_scene.c	HallOfFameWork	counter
 engine/ui/menus/ending.c	HOF_STATE	ov180/hall_of_fame_scene.c	HallOfFameWork	state
 engine/ui/menus/ending.c	HOF_STEP	ov180/hall_of_fame_scene.c	HallOfFameWork	step
+engine/ui/recipe_bag.c	W_AMOUNT	ov070/itemmenu.c	ItemMenuWork	listCount
+engine/ui/recipe_bag.c	W_MESSAGE	ov070/itemmenu.c	ItemMenuWork	messageString
 engine/ui/recipe_bag.c	W_BAGMODE	ov070/itemmenu.c	ItemMenuWork	bagMode
 engine/ui/recipe_bag.c	W_BAG	ov070/itemmenu.c	ItemMenuWork	bag
 engine/ui/recipe_bag.c	W_BAGFILTER	ov070/itemmenu.c	ItemMenuWork	bagFilter
@@ -204,6 +206,8 @@ engine/ui/recipe_shop.c	T_ITEMID	ov021/scrcmd_shop.c	ShopTask	shop.itemId
 engine/ui/recipe_shop.c	T_PRICE	ov021/scrcmd_shop.c	ShopTask	shop.price
 engine/ui/recipe_shop.c	T_MAXQTY	ov021/scrcmd_shop.c	ShopTask	shop.maxQuantity
 engine/ui/recipe_shop.c	T_QTY	ov021/scrcmd_shop.c	ShopTask	shop.quantity
+engine/ui/recipe_shop.c	T_BPDATA	ov021/scrcmd_shop.c	ShopTask	shop.battlePointData
+engine/ui/recipe_shop.c	YN_CUR	arm9/bmp_menu.c	BmpMenu	selected
 engine/ui/recipe_starter.c	PW_SUBSTATE	ov223/psel.c	struct PselWork	subState
 engine/ui/recipe_starter.c	PW_SELECTED	ov223/psel.c	struct PselWork	menuSelected
 engine/ui/recipe_starter.c	PW_STRBUF	ov223/psel.c	struct PselWork	strbuf

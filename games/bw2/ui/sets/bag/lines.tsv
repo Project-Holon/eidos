@@ -1,0 +1,4 @@
+# Single lines that differ: file, Black's line, this game's, reason.
+engine/ui/recipe_bag.c	#define POCKETS 5	#define POCKETS 6	Free Space
+engine/ui/recipe_bag.c	    { 31, 72 }, { 18, 123 }, { 55, 124 }, { 92, 111 }, { 89, 74 }	    { 25, 68 }, { 19, 122 }, { 53, 133 }, { 87, 126 }, { 84, 90 }, { 72, 41 }	sButtonHitTable 5, 0 to 4 through sTabPockets
+engine/ui/recipe_bag.c	    "Items", "Medicine", "TMs & HMs", "Berries", "Key Items"	    "Items", "Medicine", "TMs & HMs", "Berries", "Key Items", "Free Space"	Free Space

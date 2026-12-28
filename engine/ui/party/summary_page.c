@@ -202,7 +202,7 @@ static void page_stats(const SummaryView *s)
 static void page_moves(const SummaryView *s)
 {
     static PartyMoveWords words[5];
-    static char pow_l[24], acc_l[24], refusal[120];
+    static char pow_w[24], accuracy_w[24], refusal[120];
     const u32 newmove = s->mode == 2 ? rd16(s->param, SP_NEWMOVE) : 0;
     int i;
 
@@ -212,10 +212,10 @@ static void page_moves(const SummaryView *s)
         party_page_move(&g_m.move[i], mv, i < 4 ? (int)bv(s->box, P_PP1 + (u32)i) : party_move_pp(mv),
                         i < 4 ? (int)bv(s->box, P_MAXPP1 + (u32)i) : party_move_pp(mv), &words[i]);
     }
-    (void)msg_text(BANK_SUMMARY, 147, pow_l, (int)sizeof pow_l, 0);
-    (void)msg_text(BANK_SUMMARY, 148, acc_l, (int)sizeof acc_l, 0);
-    g_m.power_label = pow_l;
-    g_m.accuracy_label = acc_l;
+    (void)msg_text(BANK_SUMMARY, 147, pow_w, (int)sizeof pow_w, 0);
+    (void)msg_text(BANK_SUMMARY, 148, accuracy_w, (int)sizeof accuracy_w, 0);
+    g_m.power_label = pow_w;
+    g_m.accuracy_label = accuracy_w;
     refusal[0] = '\0';
     if (g_party_forget_refused >= 0) {
         (void)msg_text(BANK_SUMMARY, MSG_CANT_FORGET, refusal, (int)sizeof refusal, 0);
@@ -296,7 +296,7 @@ static void page_ribbons(const SummaryView *s)
         }
         g_m.ribbon[i].name = name[i];
         g_m.ribbon[i].text = text[i];
-        g_m.ribbon[i].icon = NULL;
+        g_m.ribbon[i].icon = ui_ribbon_icon((int)no, (int)rd16(tab, 16u * no + 4u), (int)rd16(tab, 16u * no + 6u));
     }
     g_m.n_ribbon = n;
     if (g_m.cur_ribbon >= n) {

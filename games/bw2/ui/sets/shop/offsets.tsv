@@ -1,0 +1,4 @@
+# Offsets of members this game has under other names.
+engine/ui/recipe_shop.c	T_ISTM	ov036/scrcmd_shop.c	ShopTask	shop.listKind	only shop.c reads it
+engine/ui/recipe_shop.c	T_USESBP	ov036/scrcmd_shop.c	ShopTask	shop.currency	only shop.c reads it
+engine/ui/recipe_shop.c	T_QTY	ov036/scrcmd_shop.c	ShopTask	shop.quantity	1 to 99, s16 here

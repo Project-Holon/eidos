@@ -135,7 +135,7 @@ static int party_match(void)
     if (v.mode != 0 && v.mode != 1 && v.mode != 3 && v.mode != 5 && v.mode != 6 && v.mode != 7 && v.mode != 8
         && v.mode != 9 && v.mode != 10 && v.mode != 11 && v.mode != 12 && v.mode != 14
         && v.mode != 16
-        && v.mode != 21 && v.mode != 22 && v.mode != 23 && v.mode != 25 && rds32(v.work, PL_RESTORE18) == 0) {
+        && !party_wants_egg(v.mode) && v.mode != 22 && v.mode != 23 && v.mode != 25 && rds32(v.work, PL_RESTORE18) == 0) {
         /* a mode with no screen here (POKELIST_StartMode has 18 besides):
          * named in the log once, the two screens show */
         static u32 told;
@@ -202,6 +202,25 @@ static u32 plate_hp(const PartyView *v, int i, void *mon)
     return pv(mon, P_HP);
 }
 
+/* A second Pokemon is being chosen: the first one, swap_src, waits for its new place. */
+int party_second_pick(int phase)
+{
+    return phase == 3;
+}
+
+/* What the game asks for then. */
+void party_second_prompt(int phase, char *out, int cap)
+{
+    (void)phase;
+    (void)msg_text(BANK_PARTY, 11, out, cap, 0);
+}
+
+/* The list asks for an Egg (the Day Care's): it cannot be left without one. */
+int party_wants_egg(int mode)
+{
+    return mode == 21;
+}
+
 /* The prompt line for the phase (the game prints it in its own window). */
 static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
 {
@@ -209,6 +228,10 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
     int idx = -1;
 
     out[0] = '\0';
+    if (party_second_pick(v->phase)) {
+        party_second_prompt(v->phase, out, cap);
+        return;
+    }
     switch (v->phase) {
     case 6: {
         const void *menu = rdp(v->work, PL_MENU);
@@ -235,10 +258,9 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
         }
         break;
     }
-    case 3: idx = 11; break;
     case 2:
         idx = v->mode == 5 || v->mode == 16 ? 13 : (v->mode == 9 || v->mode == 14) ? 12 : v->mode == 6 ? 14
-              : (v->mode == 21 ? 0xA3 : 9);
+              : (party_wants_egg(v->mode) ? 0xA3 : 9);
         break;
     default:
         break;
@@ -348,7 +370,7 @@ static void party_mon_fill(const PartyView *v, int i, const EidosUiFrame *in, in
         m->icon = ui_mon_icon(egg ? (u16)(species == 490 ? 651 : 650) : species, egg ? 0 : (u8)pv(mon, P_FORM),
                               egg ? 2 : (int)pv(mon, P_GENDER), sel ? (int)((in->frame / 24) & 1) : 0);
         m->gender = egg ? 2 : gender_of(mon);
-        m->moving = v->phase == 3 && i == v->swap_src;
+        m->moving = party_second_pick(v->phase) && i == v->swap_src;
         if (egg) {
             return;
         }
@@ -582,7 +604,7 @@ static void party_plates(PartyFrame *pf)
             }
             continue;
         }
-        if (pf->v.phase == 3 && i == pf->v.swap_src) {
+        if (party_second_pick(pf->v.phase) && i == pf->v.swap_src) {
             sel = 1;
         } else if (pf->v.phase == 6 && i == pf->v.selected) {
             sel = 1;
@@ -634,7 +656,7 @@ static void party_plates(PartyFrame *pf)
                     ui_status_badge(c, x + pf->colw - 9 - lvw - 28, y + 3, st);
                 }
             }
-            if (pf->v.phase == 3 && i == pf->v.swap_src) {
+            if (party_second_pick(pf->v.phase) && i == pf->v.swap_src) {
                 ui_text(c, x + pf->colw - 78, y + 3, ui_tr("MOVE"), UI_CYAN, UI_NAVY, UI_FONT_SMALL, 1);
             }
             {
@@ -898,7 +920,7 @@ static void party_bottom(PartyFrame *pf)
         if (eidos_ui_right_click() || party_click_outside(c, mx, my, mw, mh)) {
             back_click = 1;
         }
-        if (pf->v.mode != 21 && back_click) {
+        if (!party_wants_egg(pf->v.mode) && back_click) {
             eidos_ui_tap(236, 180, 3);
         }
         if (pf->click_slot < 0) {
@@ -1016,7 +1038,7 @@ static void party_page_mon(const PartyView *v, int i, const EidosUiFrame *in, in
 
     party_mon_fill(v, i, in, lit, entry, &pm, name, name_n, note, note_n);
     p->there = mon != NULL;
-    p->moving = v->phase == 3 && i == v->swap_src;
+    p->moving = party_second_pick(v->phase) && i == v->swap_src;
     p->note = UI_NOTE_NONE;
     p->note_text = "";
     p->mon.name = mon != NULL ? name : "";
@@ -1126,7 +1148,7 @@ static void party_page(PartyFrame *pf)
     }
     m.cur = cur;
     m.cur_age = in->frame - cur_at;
-    m.from = v->phase == 3 ? v->swap_src : -1;
+    m.from = party_second_pick(v->phase) ? v->swap_src : -1;
     for (i = 0; i < 6; i++) {
         party_page_mon(v, i, in, i == cur, pf->entry, &m.place[i], name[i], (int)sizeof name[i], note[i], (int)sizeof note[i]);
         m.place[i].mon.hover = i == over;
@@ -1325,7 +1347,7 @@ static void party_page(PartyFrame *pf)
         eidos_ui_tap(216, 180, 3);
     } else if (m.leave.shown && (ui_spot_hit(&m.leave.spot) & EIDOS_UI_CLICK)) {
         eidos_ui_tap(212, 180, 3);
-    } else if (v->mode != 21 && (eidos_ui_right_click() || ui_page_beside(&m.in, &m.panel, &m.hints))) {
+    } else if (!party_wants_egg(v->mode) && (eidos_ui_right_click() || ui_page_beside(&m.in, &m.panel, &m.hints))) {
         eidos_ui_tap(236, 180, 3);
     }
 }
@@ -1351,7 +1373,7 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     party_modal_rect(pf.c, &pf.mx, &pf.my, &pf.mw, &pf.mh);
 
-    pf.phase_pick = pf.v.phase == 2 || pf.v.phase == 3;
+    pf.phase_pick = pf.v.phase == 2 || party_second_pick(pf.v.phase);
     /* phase 9: a menu opened with a callback (POKELIST_OpenMenuWithCallback:
      * the question after a Rare Candy, "forget a move?"), under its message */
     pf.menu_open = pf.v.phase == 6 || pf.v.phase == 9;

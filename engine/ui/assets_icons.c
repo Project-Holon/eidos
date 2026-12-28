@@ -210,6 +210,32 @@ const UiImage *ui_item_icon(u16 item)
     return o != NULL ? &o->im : NULL;
 }
 
+#define RIBBONS        80
+#define RIBBON_COLOURS 6        /* the summary's archive: the ribbons' palette */
+
+const UiImage *ui_ribbon_icon(int no, int member, int bank)
+{
+    static UiOwned *made[RIBBONS];
+    u8 *chr, *pal;
+    u32 chr_size = 0, pal_size = 0;
+    u16 p16[16];
+
+    if (no < 0 || no >= RIBBONS || bank < 0 || bank > 15) {
+        return NULL;
+    }
+    if (made[no] != NULL) {
+        return &made[no]->im;
+    }
+    chr = ui_arc_member(UI_ARC_SUMMARY, (u32)member, &chr_size);
+    pal = ui_arc_member(UI_ARC_SUMMARY, RIBBON_COLOURS, &pal_size);
+    if (chr != NULL && pal != NULL && chr_size >= 0x30 + 512 && read_pal16(pal, pal_size, (u32)bank, p16) == 0) {
+        made[no] = make_image(ui_decode_4bpp(chr + 0x30, 4, 4, p16, 32, 32), 32, 32);
+    }
+    free(chr);
+    free(pal);
+    return made[no] != NULL ? &made[no]->im : NULL;
+}
+
 /* ------------------------------------------------------------------ */
 /* The interface's own icons                                           */
 /* ------------------------------------------------------------------ */

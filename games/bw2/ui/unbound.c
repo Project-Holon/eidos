@@ -30,7 +30,10 @@ void ui_not_bound(const char *what)
     }
 }
 
-/* ---- texts (engine/ui/game_text.c, tools/uitext.py) ---------------------- */
+/* ---- texts (engine/ui/game_text.c, tools/uitext.py) ----------------------
+ * OWN_BANK(n): bank n of this game itself, for a line Black does not have. */
+
+#include "own_text.h"
 
 extern const struct { u16 arc, bank, line, count, to_arc, to_bank, to_line; } ui_text_places[];
 extern const u32 ui_text_place_count;
@@ -44,6 +47,10 @@ int ui_text_place(int *arc, int *member, u32 *index)
     static u32 n_said;
     u32 i, key;
 
+    if (*member & OWN_BANK(0)) {
+        *member &= ~OWN_BANK(0);
+        return 1;
+    }
     /* the last row that starts at or before the line */
     while (lo < hi) {
         const u32 mid = (lo + hi) / 2u;
@@ -92,11 +99,12 @@ int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, vo
 
 /* ---- parts of pages that are not here ------------------------------------ */
 
-int eidos_ui_name_entry_up(void);
-int eidos_ui_name_entry_up(void) { return 0; }              /* engine/ui/recipe_input.c */
 void eidos_ui_dowsing_card_draw(EidosUiCtx *c, const u8 *pic) { (void)c; (void)pic; }
 int eidos_ui_style_card_tmp(char *out, int cap) { (void)out; (void)cap; return 0; }     /* engine/ui/title/ */
 void eidos_ui_style_card_from(const char *bmp, int style) { (void)bmp; (void)style; }
+
+int bw_egg_menu_now(u16 *species);
+int bw_egg_menu_now(u16 *species) { (void)species; return 0; }      /* sdk/egg_menu.c: the Bad Eggs of Black's saves */
 
 /* ---- the player's own colours: Black's pictures (engine/avatar/) --------- */
 

@@ -34,3 +34,6 @@ patch_ov094_btlv_ballbar.c	BTLV_EFFECT_CreatePartyBallBar	+4:241F=247E +8:0124=0
 patch_ov094_btlv_ballbar.c	~	gBtlvEff + 0x1F0 => gBtlvEff + 0x1F8	the same
 patch_ov094_btlv_effect.c
 patch_ov094_btlv_effect.c	BTLV_EFFECT_StartPokeSpriteTransitionTask	-	the rotate buttons' own turn (sdk/battle_view.c) is not here yet
+#
+# the registration after a catch: its fade under the one-screen card
+patch_ov207_zukan_toroku_graphic.c
