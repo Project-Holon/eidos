@@ -63,9 +63,9 @@ enum { MBS_MESSAGE = 3, MBS_CONFIRM = 4, MBS_FLASH = 5, MBS_LIST = 9, MBS_OPEN =
 /* The papers and the box's picture (archive 155): colours, characters and screen of the twelve designs, and the box. */
 #define MAIL_CHARS   12u
 #define MAIL_SCREENS 24u
-#define COVER_SCREEN 37u
-#define COVER_CHARS  38u
-#define COVER_COLORS 39u
+#define COVER_SCREEN 41u
+#define COVER_CHARS  42u
+#define COVER_COLORS 43u
 #define COVER_X 94
 #define COVER_Y 76
 #define COVER_W 68

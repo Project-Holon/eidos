@@ -291,7 +291,12 @@ static void hall_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     int i, step, hint, hit = -1, x, y;
 
     view->blur = 1;
-    view->sharp = 1;
+    view->sharp = themed;
+    if (!themed) {                      /* Kosmos's cards stand over the room, not over the DS's own page */
+        view->mode = EIDOS_VIEW_WORLD;
+        view->hold_world = 1;
+        view->hide_2d = 1;
+    }
     if (in->frame - seen > 2u) {
         memset(m, 0, sizeof *m);
         opened = changed = in->frame;
