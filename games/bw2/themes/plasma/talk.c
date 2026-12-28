@@ -21,8 +21,7 @@ static float said_h(const UiSaid *t)
     return SAY_H + (t->lines > 2 ? (float)(t->lines - 2) * SAY_LINE : 0.0f);
 }
 
-/* A small triangle that points down (1) or up (-1). */
-static void arrow(EidosUiCtx *c, float x, float y, float way, float r, u32 rgb)
+void pl_arrow(EidosUiCtx *c, float x, float y, float way, float r, u32 rgb)
 {
     const FxPoint down[3] = { { x - r * 1.2f, y - r * 0.6f }, { x + r * 1.2f, y - r * 0.6f }, { x, y + r } };
     const FxPoint up[3] = { { x, y - r }, { x + r * 1.2f, y + r * 0.6f }, { x - r * 1.2f, y + r * 0.6f } };
@@ -70,7 +69,7 @@ static void draw_said(EidosUiCtx *c, const PlTalkShape *shape, const PlSet *s, c
                 shadow < 0 ? s->row_top : (u32)shadow, 4, NULL);
     }
     if (t->more) {
-        arrow(c, w - shape->more_x, y + h - 10.5f, 1.0f, 3.75f, s->accent);
+        pl_arrow(c, w - shape->more_x, y + h - 10.5f, 1.0f, 3.75f, s->accent);
     }
 }
 
@@ -127,15 +126,15 @@ void pl_answers(EidosUiCtx *c, const PlTalkShape *shape, const UiPageIn *in, UiA
     if (a->first > 0) {
         const float x = right - (float)in->safe_r - 16.0f;
 
-        arrow(c, x, y[0] - 6.0f, -1.0f, 3.75f, PL_INK);
-        arrow(c, x, y[0] - 6.0f, -1.0f, 2.7f, s->accent);
+        pl_arrow(c, x, y[0] - 6.0f, -1.0f, 3.75f, PL_INK);
+        pl_arrow(c, x, y[0] - 6.0f, -1.0f, 2.7f, s->accent);
         a->up.r = (EidosUiRect){ (int)x - 14, (int)y[0] - 13, 28, 12 };
     }
     if (a->first + a->n < a->total) {
         const float x = right - (float)in->safe_r - 16.0f, low = y[a->n - 1] + h[a->n - 1];
 
-        arrow(c, x, low + 5.0f, 1.0f, 3.75f, PL_INK);
-        arrow(c, x, low + 5.0f, 1.0f, 2.7f, s->accent);
+        pl_arrow(c, x, low + 5.0f, 1.0f, 3.75f, PL_INK);
+        pl_arrow(c, x, low + 5.0f, 1.0f, 2.7f, s->accent);
         a->down.r = (EidosUiRect){ (int)x - 14, (int)ceilf(low) + 1, 28, 9 };
     }
     a->panel.r.x = (int)(right - wide) - 18;

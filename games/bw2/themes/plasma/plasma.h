@@ -71,6 +71,8 @@ void pl_text(EidosUiCtx *c, float x, float y, const char *s, u32 rgb, s32 shadow
 void pl_text_right(EidosUiCtx *c, float right, float y, const char *s, u32 rgb, s32 shadow, int thirds);
 /* With a dark line round every letter, for words on a picture; y is the top. */
 void pl_text_lined(EidosUiCtx *c, float x, float y, const char *s, u32 rgb, int thirds);
+/* With a deep shadow to the right and down, for large words on a coloured field; y is the top. */
+void pl_text_deep(EidosUiCtx *c, float x, float y, const char *s, u32 rgb, int thirds);
 /* The largest of the sizes `from` down to 3 at which the words fit into w. */
 int pl_text_fit(EidosUiCtx *c, const char *s, float w, int from);
 /* The words in lines no wider than w; '\n' ends a line as well.  Returns how many, at most `max`. */
@@ -84,9 +86,13 @@ void pl_hp_bar(EidosUiCtx *c, float x, float y, float w, float h, int hp, int ma
 /* A Pokemon's state or, with no HP, "fainted"; lined: with an edge of its own, for light ground. */
 int pl_has_state(const UiPageMon *m);
 void pl_state(EidosUiCtx *c, float x, float y, const UiPageMon *m, int lined);
+void pl_state_sized(EidosUiCtx *c, float x, float y, const UiPageMon *m, int lined, int thirds);
 /* An entry's picture, its left side at x and its middle at y.  With a shape (n > 0) it moves right until its
  * straight left side is inside of it, and what is still outside is cut off. */
 void pl_entry_icon(EidosUiCtx *c, int kind, const UiImage *own, float x, float y, int thirds, const FxPoint *in, int n);
+
+/* A small triangle that points down (way 1) or up (-1), its middle at (x, y). */
+void pl_arrow(EidosUiCtx *c, float x, float y, float way, float r, u32 rgb);
 
 /* ---- movement ---- */
 
@@ -124,6 +130,89 @@ void pl_field_list(EidosUiCtx *c, const PlTalkShape *shape, UiFieldList *m);
 /* Rows at the right end, the lowest ends at `foot`, none goes above `top`; `least` how wide they are at least. */
 void pl_answers(EidosUiCtx *c, const PlTalkShape *shape, const UiPageIn *in, UiAnswers *a, PlChoice *choice, float top, float foot,
                 float least, u32 rgb);
+
+/* ---- the line that rules a page ---- */
+
+/* Horos': one point on row `mid`, the line goes to the right above and below it.  Helix's leans; `mid` is half way down. */
+typedef struct PlLine {
+    int leans;
+    float mid;
+} PlLine;
+PlLine pl_line(int leans, float mid);
+/* How far right of its place the line is on row y. */
+float pl_off(const PlLine *l, float y);
+/* The least and the most of that from row y0 to y1. */
+void pl_off_ends(const PlLine *l, float y0, float y1, float *least, float *most);
+/* What lies between two copies of the line, x0 and x1 their places, from row y0 to y1. */
+void pl_band(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0, float y1, u32 rgb, int alpha);
+void pl_band_shade(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0, float y1, u32 top, u32 low);
+void pl_band_dots(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0, float y1, u32 rgb, int alpha, float step, float size);
+void pl_band_frame(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0, float y1, float t, u32 rgb);
+enum { PL_REST, PL_CHOSEN, PL_NONE };
+/* A row of a list; rgb: the chosen one's strip. */
+void pl_band_row(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x0, float x1, float y0, float y1, int state, u32 rgb);
+/* The thin line between two rows. */
+void pl_rule(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x0, float x1, float y);
+/* The line itself. */
+void pl_seam(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x, float y0, float y1, int lit);
+/* The same in a part that is being drawn. */
+void pl_seam_here(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x, float y0, float y1, int lit);
+UiSpot pl_band_spot(const PlLine *l, float x0, float x1, float y0, float y1);
+/* A piece from the left edge to the line, under the page's picture. */
+void pl_slab(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x, float y0, float y1, int chosen, u32 rgb);
+
+/* ---- the bar at the top of a page ---- */
+
+#define PL_TOP 25.5f            /* the page begins under it                */
+void pl_top_bar(EidosUiCtx *c, const PlSet *s, const UiPageIn *in);
+/* Words on it from x to `right`: a page's tabs; rgb: the open one's strip. */
+void pl_bar_words(EidosUiCtx *c, const PlSet *s, int leans, float x, float right, const char *const *word, int n, int cur, u32 rgb, UiSpot *spot);
+/* The sign with the page's name in the corner; entry: UI_ENTRY_*.  Where it ends: */
+float pl_page_head(EidosUiCtx *c, const UiPageIn *in, int entry, const char *title);
+
+/* What stands at its right end: a thing's name and, before it, its picture. */
+void pl_bar_thing(EidosUiCtx *c, const PlSet *s, const UiPageIn *in, const char *name, const UiImage *icon);
+/* The key hints with a button at their right end. */
+void pl_hints_button(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, UiPageButton *b);
+
+/* ---- a Pokemon on a page ---- */
+
+/* The coloured field its picture stands on; its feet are on row `floor_y`. */
+void pl_field(EidosUiCtx *c, const UiPageIn *in, const PlType *t, float floor_y);
+/* Its picture, x the middle and foot the row of its feet; no higher than `room`.  Its shadow is drawn before it. */
+void pl_mon(EidosUiCtx *c, const UiPageMon *m, float x, float foot, float room, u32 t);
+/* `mix` of 256 parts of a colour go into it. */
+void pl_mon_tinted(EidosUiCtx *c, const UiPageMon *m, float x, float foot, float room, u32 t, u32 tint, int mix);
+void pl_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, float room);
+/* How wide it is, and how far to the right its middle has to be for a gap w wide to show most of its head. */
+float pl_mon_width(EidosUiCtx *c, const UiPageMon *m, float room, float *height);
+float pl_mon_shift(EidosUiCtx *c, const UiPageMon *m, float room, float w);
+/* Its icon with the mark of what it holds. */
+void pl_mon_icon(EidosUiCtx *c, const UiPageMon *m, float x, float y, int second, int thirds);
+void pl_type(EidosUiCtx *c, float x, float y, int type);
+void pl_sex(EidosUiCtx *c, float x, float y, int gender, int thirds);
+/* Its state, or its level when it has none; y is the line's middle. */
+/* "EXP", 24 x 8. */
+void pl_exp_mark(EidosUiCtx *c, float x, float y);
+/* The level's bar, in ten pieces. */
+void pl_exp_bar(EidosUiCtx *c, float x, float y, float w, float h, int now, int all);
+void pl_state_or_level(EidosUiCtx *c, const UiPageMon *m, float x, float y, u32 ink, s32 shadow, int thirds);
+/* The colour of a word that stands in place of the HP (UI_NOTE_*); off: this one cannot be taken. */
+u32 pl_note_ink(const PlSet *s, int note, int chosen, int *off);
+u32 pl_place_key(const UiPartyPlace *p, int more);
+/* What the game says or asks: how many lines, and how high the piece for them is. */
+typedef struct PlWords {
+    const UiSaid *said;         /* the game's own letters, or NULL             */
+    int n, thirds;
+    char line[4][PL_LINE];
+} PlWords;
+void pl_words(EidosUiCtx *c, const UiSaid *said, const char *prompt, float room, PlWords *w);
+float pl_words_h(const PlWords *w);
+void pl_words_draw(EidosUiCtx *c, const PlSet *s, const PlWords *w, float x, float y);
+
+/* ---- pages both styles set the same way ---- */
+
+void pl_options(EidosUiCtx *c, int leans, UiOptionsPage *m);
 
 /* ---- the save page's words, the same in both ---- */
 

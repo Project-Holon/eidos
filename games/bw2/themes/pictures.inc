@@ -25,6 +25,8 @@ ENTRY("options", 6)
 CUT("hp-mark", 11, 438, 430, 0, 439, 0, 39, 16, 16, 7)
 /* and its "Lv." */
 CUT("lv-mark", 11, 438, 430, 0, 439, 0, 80, 25, 8, 7)
+/* and its "EXP" */
+CUT("exp-mark", 11, 438, 430, 0, 439, 0, 17, 23, 24, 8)
 
 TILES("sex-male", 11, 434, 430, 0, 28, 1, 2)
 TILES("sex-female", 11, 434, 430, 0, 30, 1, 2)
