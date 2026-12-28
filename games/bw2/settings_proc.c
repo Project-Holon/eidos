@@ -153,13 +153,11 @@ int eidos_game_lacks_mods(void)
     return 1;
 }
 
-/* The settings whose work is not in this program yet (docs/bw2.md): the sun's
- * shadows, the display's frame rate and the second renderer. */
+/* The settings whose work is not in this program yet (docs/bw2.md): the display's
+ * frame rate and the second renderer. */
 int eidos_game_lacks_option(int id)
 {
     switch (id) {
-    case EIDOS_OPT_SHADOWS:
-    case EIDOS_OPT_SHADOW_INTENSITY:
     case EIDOS_OPT_FRAME_RATE:
     case EIDOS_OPT_RENDERER:
         return 1;

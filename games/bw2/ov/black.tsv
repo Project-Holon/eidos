@@ -15,6 +15,14 @@ patch_ov021_fieldmap.c
 patch_ov021_fieldmap.c	FIELDMAP_AddZoneNpcs	-	ov/patch_ov036_fieldmap_people.c: this game's takes the field too
 patch_ov021_weather_task_scroll.c
 #
+# the field under the sun's shadows (sdk/field_sun.c)
+patch_ov021_fldeff_shadow.c
+patch_ov021_fieldmap_draw.c
+patch_ov021_fieldmap_draw.c	FIELDMAP_Draw3dNormal	145 places, 2B01C68A	FieldMap's members have other places (the next row); the parts and their order are the same
+patch_ov021_fieldmap_draw.c	FIELDMAP_DrawStart	+C:204B=204F	FieldMap.drawMode is at 0x13C
+patch_ov021_fieldmap_draw.c	FIELDMAP_DrawEnd	+2:214B=214F	the same
+patch_ov021_fieldmap_draw.c	~	    FM_WEATHER = 0x020, FM_MSGBG = 0x028, FM_EXPOBJ = 0x034, FM_MMDLSYS = 0x038, FM_MAPPER = 0x048, FM_EFFECT = 0x094, FM_UNIONEFF = 0x098,\n    FM_MAPEFF = 0x0A0, FM_CAMERA = 0x0A4, FM_LIGHT = 0x0A8, FM_BBD_MMDL = 0x0B0, FM_BBD_EFFECT = 0x0B4,\n    FM_BBD_GROUND = 0x0B8, FM_MAPFUNC = 0x0BC, FM_PROJ_OFFSET = 0x104, FM_FLD3DCI = 0x124, FM_DRAWMODE = 0x12C, FM_G3DOBJ = 0x130 =>     FM_WEATHER = 0x020, FM_MSGBG = 0x028, FM_EXPOBJ = 0x03C, FM_MMDLSYS = 0x040, FM_MAPPER = 0x050, FM_EFFECT = 0x09C, FM_UNIONEFF = 0x0A0,\n    FM_MAPEFF = 0x0B0, FM_CAMERA = 0x0B4, FM_LIGHT = 0x0B8, FM_BBD_MMDL = 0x0C0, FM_BBD_EFFECT = 0x0C4,\n    FM_BBD_GROUND = 0x0C8, FM_MAPFUNC = 0x0CC, FM_PROJ_OFFSET = 0x114, FM_FLD3DCI = 0x134, FM_DRAWMODE = 0x13C, FM_G3DOBJ = 0x140	ov036/fieldmap_types.h
+#
 # the texts, menus and items the interface draws
 patch_ov021_field_msgbg.c
 patch_ov021_fld3d_ci.c

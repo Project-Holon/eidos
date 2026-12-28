@@ -17,8 +17,9 @@ number of an overlay or a text that changed is seen as well.
 
     PATCH                                   every function is the same
     PATCH  FUNCTION  WHAT  REASON           this function differs in WHAT
-                                            (as the scan prints it), read, and
-                                            the patch is still right
+                                            (as the scan prints it: of more than
+                                            12 places the number and a checksum),
+                                            read, and the patch is still right
     PATCH  FUNCTION  -     REASON           this function is left out of the
                                             patch (games/bw2/ov has its own, or
                                             it is not wanted yet)
@@ -48,6 +49,7 @@ import json
 import os
 import re
 import sys
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = os.path.dirname(HERE)
@@ -58,6 +60,12 @@ HEAD = re.compile(r"^(\s*\*\s*patches:\s+)src/game/(ov\d{3})/(\S+\.c)((?:\s+(?:\
 SYMBOL = re.compile(r"^(\s*\*\s+)(\S+)(\s+)0x([0-9A-Fa-f]{8})(\s+)(thumb|arm|data)([ \t]+(ov\d{3}|arm9))?", re.M)
 OVNAME = re.compile(r"\b((?:bw_dsref_)?)ov(\d{3})_(\w+)\b")
 ARM9_AT = 0x02004000
+
+
+def brief(diffs):
+    """What a function differs in, as a row of --list says it."""
+    text = " ".join(diffs)
+    return text if len(diffs) <= 12 else "%d places, %08X" % (len(diffs), zlib.crc32(text.encode("ascii")))
 
 
 class Program:
@@ -334,7 +342,7 @@ def main():
             bad = {f: v for f, v in got.items() if v is None or v}
             print("%s\t%s\t%d functions, %d same%s" % (n, new, len(got), len(got) - len(bad), "" if not errors else ", %d names open" % len(errors)))
             for f, v in bad.items():
-                print("    %s: %s" % (f, "not in the other game" if v is None else " ".join(v[:12]) + (" (%d)" % len(v) if len(v) > 12 else "")))
+                print("    %s: %s" % (f, "not in the other game" if v is None else brief(v)))
             for e in errors:
                 print("    ! " + e.split(": ", 1)[1])
         return 0
@@ -373,8 +381,8 @@ def main():
         for f, v in got.items():
             if allowed[n].get(f) == "-":
                 continue
-            if v is None or v and allowed[n].get(f) != " ".join(v):
-                errors.append("%s: %s is another function in this game: %s" % (n, f, "missing" if v is None else " ".join(v[:12])))
+            if v is None or v and allowed[n].get(f) != brief(v):
+                errors.append("%s: %s is another function in this game: %s" % (n, f, "missing" if v is None else brief(v)))
         for f in [f for f, w in allowed[n].items() if w == "-"]:
             text, k = re.subn(r"^(?:[A-Za-z_][\w \t*]*?[ \t*])%s[ \t]*\([^;{}]*\)\s*\{.*?^\}\n" % f, "", text, flags=re.M | re.S)
             if k != 1:

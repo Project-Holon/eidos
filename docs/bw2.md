@@ -108,7 +108,6 @@ Rows that would do nothing here are left out:
 
 | row | what it needs to work here |
 |---|---|
-| Shadows, Shadow intensity | the field's shadow pass (`sdk/field_sun.c`) and its two patches of the field's drawing, with this game's lights and map objects |
 | Frame rate | the pictures between two steps of the game (`games/bw2/norate.c` answers for them): the main loop's refresh plan and the patches that log what moves |
 | Renderer | the second renderer (`engine/platform/plat_sdlgpu.c`) in this program's build |
 | the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
@@ -201,7 +200,7 @@ of one. The rest of `stubs/ov` is not taken at all:
 
 | patches | what is missing without them | what they need here |
 |---|---|---|
-| `ov021_fieldmap_draw`, `fieldmap_update`, `fldeff_shadow` | Shadows, Frame rate | see the settings above |
+| `ov021_fieldmap_update` | Frame rate | see the settings above |
 | `ov094_btlv_camera_step`, `btlv_effect_main`, `btlv_mcss_*`, `btlv_effvm` | the pictures between two steps in battle, the real map in battle | see the settings above |
 | `ov021_event_fieldmap_control` | the setting Map transitions | the exits' effect numbers of this game's `event_fieldmap_control.c` |
 | `ov021_field_ground_anime` | the ground's animation in step with a higher frame rate | with Frame rate |

@@ -1,0 +1,8 @@
+# The members sdk/field_sun.c reads.
+sdk/field_sun.c	FM_GAMEDATA	ov036/fieldmap_types.h	FieldMap	gameData	the same member
+sdk/field_sun.c	FM_AREADATA	ov036/fieldmap_types.h	FieldMap	areaData	the same member
+sdk/field_sun.c	FM_WEATHER	ov036/fieldmap_types.h	FieldMap	weather	the same member
+sdk/field_sun.c	FM_CAMERA	ov036/fieldmap_types.h	FieldMap	g3dCamera	the same member
+sdk/field_sun.c	FM_ZONE	ov036/fieldmap_types.h	FieldMap	location.zoneId	the same member
+sdk/field_sun.c	G3C_EYE	arm9/g3d_camera.c	struct G3dCamera	eye	the same member
+sdk/field_sun.c	G3C_TARGET	=	0x38	the third vector is the target (G3dLookAt, G3D_SYSTEM_SetLookAt); G3dCamera has the names target and up the other way round
