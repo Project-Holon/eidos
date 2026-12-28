@@ -484,10 +484,17 @@ typedef struct UiShopPage {
                                    one, and UP and DOWN still go one back and one on */
 } UiShopPage;
 
+
+
 /* ---- the table ---- */
+
+/* The pages a theme may draw on a canvas of 480 x 270 dots, a third larger
+ * than the others' (UiThemePages.large). */
+enum { UI_LARGE_CARD = 1, UI_LARGE_PC = 2, UI_LARGE_MAIL = 4, UI_LARGE_DIPLOMA = 8 };
 
 /* A new page goes in at the end. */
 struct UiThemePages {
+    unsigned large;             /* UI_LARGE_*: this theme's pages of 480 x 270 dots */
     void (*hints)(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent);
     void (*field_bar)(EidosUiCtx *c, UiFieldBar *m);
     void (*field_menu)(EidosUiCtx *c, UiFieldMenu *m);
@@ -506,6 +513,9 @@ typedef struct UiThemePages UiThemePages;
  * canvas of 640 x 360 dots at least); else 0, and the plain arrangement is
  * said in the log once a page.  `name` is the page's word for that line. */
 const UiThemePages *ui_theme_pages(void);
+/* For the match of a page's recipe: takes the canvas of 480 x 270 dots for
+ * this frame when the theme draws the page that large (UI_LARGE_*). */
+void ui_page_want_large(unsigned page);
 int ui_theme_page_missing(const char *name);
 #define UI_THEME_PAGE(slot) \
     (ui_theme_pages() != NULL && (ui_theme_pages()->slot != NULL || ui_theme_page_missing(#slot)))
