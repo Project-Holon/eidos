@@ -28,6 +28,7 @@ extern int ui_species_name(int species, char *out, int cap) NP_WEAK;   /* recipe
 extern void *GAMESYSTEM_GetGameData(const void *gs) NP_WEAK;
 extern void *GAME_DATA_GetMyStatus(void *gd) NP_WEAK;
 extern int MYSTATUS_GetSex(void *status) NP_WEAK;
+extern const UiImage *menu_player_picture(int sex) NP_WEAK;             /* menus/trainer_picture.c */
 
 #define PAGE_QWERTY 3
 
@@ -144,6 +145,8 @@ static void page_who(const NameState *s, UiNamePage *m, char *name, int cap)
     m->mon.status = UI_NO_VALUE;
     m->front = NULL;
     m->girl = page_girl(s, m->kind);
+    m->player = (m->kind == UI_NAME_PLAYER || m->kind == UI_NAME_WORDS || m->kind == UI_NAME_PORT)
+                && menu_player_picture != NULL ? menu_player_picture(m->girl) : NULL;
     if (m->kind != UI_NAME_POKEMON) {
         return;
     }

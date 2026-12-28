@@ -36,6 +36,7 @@ typedef struct UiNamePage {
     const UiImage *front;
     int front_ox, front_oy;
     int girl;                   /* the player's (not with a Pokemon or a Box)  */
+    const UiImage *player;      /* the player's picture (UI_NAME_PLAYER, WORDS, PORT), or NULL */
     int n_tab, tab;             /* the pages of letters                        */
     int cur_tab;                /* the page's tab the cursor is on, or -1      */
     struct { const char *label; UiSpot spot; } tabs[4];
