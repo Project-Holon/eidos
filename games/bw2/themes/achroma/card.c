@@ -13,11 +13,6 @@
 #define CUT       206.0f        /* where its paper begins on the foot row, at 640 dots */
 #define BADGE_ROW 58.0f         /* the Badges' middle over the canvas's foot */
 #define COLUMN    328.0f        /* the records' second column, at 640 dots */
-/* 1: the player's class stands on the title's line and the greeting under the facts, and few records take the whole
- * room.  0: neither, as the page was first drawn. */
-#ifndef SAYS
-#define SAYS      1
-#endif
 
 typedef struct Colours {
     u32 top, low;               /* the card's face */
@@ -134,7 +129,7 @@ static const char *says_of(const UiCardPage *m)
 {
     static char says[200];
 
-    ac_join_lines(says, (int)sizeof says, SAYS ? m->words : "");
+    ac_join_lines(says, (int)sizeof says, m->words);
     return says;
 }
 
@@ -260,7 +255,7 @@ static void change_spots(const Card *k)
     int i, j, at = 0;
 
     memset(m->change.spot, 0, sizeof m->change.spot);
-    if (!m->change.can || !SAYS) {
+    if (!m->change.can) {
         return;
     }
     if (m->top.right[0] != '\0') {
@@ -295,9 +290,7 @@ static void draw_front(const Card *k)
     } else {
         ac_text(k->c, 100.0f + k->dx, word - 7.0f, m->top.title, AC_WHITE, 0, UI_FONT_LARGE, 4);
     }
-    if (SAYS) {
-        draw_class(k);
-    }
+    draw_class(k);
     draw_facts(k);
     strip(k, a, b, y, 166.0f, 0xF8F8F8u, 0xD8E8F8u, 255, 0);
     strip(k, a + 2.0f, b - 2.0f, y + 2.0f, 162.0f, ac_mix(k->col.top, 0u, 0.1f), ac_mix(k->col.low, 0u, 0.12f), 255, 1);
@@ -421,7 +414,7 @@ static void draw_records(const Card *k, float room, float foot)
     EidosUiCtx *c = k->c;
     UiCardPage *m = k->m;
     const int n = m->records.total, rows = (n + 1) / 2;
-    const float most = SAYS && rows < 10 ? 26.0f : 18.6f;       /* few rows stand further apart */
+    const float most = rows < 10 ? 26.0f : 18.6f;       /* few rows stand further apart */
     const float step = rows > 0 ? fminf(most, room / (float)rows) : most, first = k->my - 129.0f, down = fmaxf(step - 18.6f, 0.0f) / 2.0f;
     int i;
 
