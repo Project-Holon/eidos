@@ -145,7 +145,12 @@ static void bw_dma_run(uintptr_t src, uintptr_t dest, u32 ctrl)
          * reach: on the DS the units read as zero and the game goes on.
          * Black 2's word input does it when it is left: its layers' buffers
          * go free in the frame that marked a layer for the copy at the
-         * vertical blank (BG_SYS_CommitLayers). */
+         * vertical blank (BG_SYS_CommitLayers).
+         * On the DS all of 0 to 0x01FFFFFF is tightly coupled memory, out of
+         * a DMA's reach.  A source here is a host address, though, and the
+         * program's own data lies below 0x02000000: only the first 64 KB
+         * can be told apart, which no system gives a program (Windows'
+         * lowest address and Linux' mmap_min_addr are 0x10000). */
         static const u32 zero;
         static int said;
 
