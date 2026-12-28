@@ -108,7 +108,6 @@ Rows that would do nothing here are left out:
 
 | row | what it needs to work here |
 |---|---|
-| Frame rate | the pictures between two steps of the game (`games/bw2/norate.c` answers for them): the main loop's refresh plan and the patches that log what moves |
 | Renderer | the second renderer (`engine/platform/plat_sdlgpu.c`) in this program's build |
 | the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
 | the Multiplayer screen's own saves (`games/game<k>.sav`) and a built-in preview save in the style chooser | multiplayer (`sdk/save_games.c`) and a Black 2 save packed as `sdk/preview_save.c` has Black's |
@@ -200,13 +199,12 @@ of one. The rest of `stubs/ov` is not taken at all:
 
 | patches | what is missing without them | what they need here |
 |---|---|---|
-| `ov021_fieldmap_update` | Frame rate | see the settings above |
-| `ov094_btlv_camera_step`, `btlv_effect_main`, `btlv_mcss_*`, `btlv_effvm` | the pictures between two steps in battle, the real map in battle | see the settings above |
 | `ov021_event_fieldmap_control` | the setting Map transitions | the exits' effect numbers of this game's `event_fieldmap_control.c` |
-| `ov021_field_ground_anime` | the ground's animation in step with a higher frame rate | with Frame rate |
+| `ov021_field_ground_anime` | the shorter walk through a door with the setting Map transitions | the arrival (`FIELD_GROUND_ANIME_MainA`) is written another way in this game |
 | `ov021_event_trainer_eye`, `scrcmd_trainer_lines`, `field_encount*`, `field_event_check_ability`, `scrcmd_proc_fld` | what a mod's scripts, shops and wild Pokemon change | the mod layer |
 | `ov010_script_sys`, `scrcmd_proc` | the same for field scripts | the mod layer |
 | `ov093_*`, `ov095_*`, `ov096_*` but the YES/NO of `btlv_core` | mods' moves, abilities, items, balls and battle gimmicks, the message service | the mod layer, and each function compared with this game's (`tools/patchport.py`) |
+| `ov094_btlv_effvm_ball`, `btlv_mcss_size` | a mod's own balls, the size of a Dynamax | the mod layer |
 | `ov070_itemmenu`, `ov131_*`, `ov170_box2_seq`, `ov173_*`, `ov198_*`, `ov206_*` to `ov212_*` | the pictures of types a mod adds | the mod layer |
 | `ov091_*`, `ov092_*` | Heal Ball and abilities after a battle for mods, the repair of eggs of an old fault in Black's saves | the mod layer; the eggs never came to be here |
 | `ov111_viewer_main`, `ov133_dup_fitting`, `ov180_*`, `ov204_intro_cmd` | small corrections of single screens in the wide window | not looked at in this game yet |

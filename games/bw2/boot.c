@@ -280,6 +280,13 @@ static void finish(int status)
     _Exit(status);
 }
 
+/* The window's own end (engine/boot/refresh.c). */
+void boot_finish(int status, const char *why)
+{
+    printf("eidos_bw2: %s\n", why);
+    finish(status);
+}
+
 /* ---- pictures ------------------------------------------------------------ */
 
 static void compose(void)
@@ -467,6 +474,9 @@ static void on_halt(void *user)
     u32 frames;
 
     (void)user;
+    if (g_run.window == 2 && bw2_window_between()) {
+        return;                 /* a picture between two ticks */
+    }
     if (n >= g_run.limit) {
         finish(0);
     }
@@ -536,10 +546,7 @@ static void on_halt(void *user)
         }
         (void)eidos_ui_script_frozen(); /* a `live` script is read on (the game goes on meanwhile: --live has the waits) */
         time_frame(n, bw_clock_ns());   /* (the game's part and the sound's) */
-        if (!bw2_window_frame(&g_run.loop, scripted || shot_wanted(n) ? path : NULL)) {
-            printf("eidos_bw2: the window was closed\n");
-            finish(0);
-        }
+        bw2_window_frame(&g_run.loop, scripted || shot_wanted(n) ? path : NULL);
         if (eidos_ui_script_quit()) {
             finish(eidos_ui_script_quit() == 2 ? 3 : 0);
         }

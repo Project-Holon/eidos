@@ -241,7 +241,7 @@ set(_bw2_window
     ${_bw2}/world/sweep.c
     ${_bw2_ui_sources} ${_bw2}/ui/recipes.c ${_bw2}/ui/cgear.c ${_bw2}/ui/unbound.c
     ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
-    ${_e}/boot/render.c ${_e}/boot/capture.c
+    ${_e}/boot/render.c ${_e}/boot/capture.c ${_e}/boot/refresh.c
     ${_e}/platform/platform.c ${_e}/platform/plat_embed.c ${_e}/platform/geometry.c
     ${_e}/platform/font.c ${_e}/platform/plat_gl.c ${_e}/platform/plat_g3d.c
     ${_e}/platform/plat_sun.c ${_e}/platform/plat_gl3d.c ${_e}/platform/plat_gl2d.c
