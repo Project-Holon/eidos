@@ -10,6 +10,7 @@
 #include "theme.h"
 
 #define BAND_H 147              /* from the band's top to the canvas's foot */
+#define TAB_ROOM 16             /* the paper's tab over the band and room for the player's shoes, as under the X menu */
 #define ROW_STEP 30.5f
 #define ROW_H 28.0f
 #define CUT_X (270.0f - 16.0f * AC_LEAN)        /* where the paper begins on the foot row, at 640 dots */
@@ -331,6 +332,9 @@ void ac_cgear(EidosUiCtx *c, UiCgearMenu *m)
     b.paper = &ac_paper_menu[look];
     b.dx = (float)(m->in.w - 640);
     b.top = (float)(m->in.h - BAND_H - (m->in.large_bars ? 10 : 0));
+    if (!m->shows) {
+        ui_page_world_foot((int)b.top - TAB_ROOM + down);
+    }
     ui_push(c, 0, down, NULL);
     black.x = -90.0f;
     black.y = b.top;
