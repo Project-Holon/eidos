@@ -668,7 +668,12 @@ static void party_cards(const Page *p, float slid)
         UiPageMon w = m->mon[i];
 
         w.hover = i == m->cur;
-        ac_mon_card(p->c, w.species != 0 ? &w : NULL, x0, x1, y, h, 0, p->light);
+        {
+            const AcMonCard k = { x0, x1, y, h, 0, p->light,
+                                  w.species != 0 && !w.egg && w.hp == 0 ? AC_FAINTED : w.hover ? AC_CHOSEN : AC_REST, 3, 0 };
+
+            ac_mon_card(p->c, w.species != 0 ? &w : NULL, &k);
+        }
         if (m->mon_mark[i] != 0) {
             /* 1 it stands in the battle, 2 its place can be taken, 3 it is being moved */
             btl_tri(p->c, x0 + 2.0f, y + h / 2.0f, 3, 5.0f, m->mon_mark[i] == 1 ? 0x40B8F8u : m->mon_mark[i] == 2 ? 0xF83848u : BTL_YELLOW);

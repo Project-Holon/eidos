@@ -264,6 +264,7 @@ void menu_pend_press(u32 keys, u32 delay);
 void menu_pend_pump(void);
 void menu_press_key(u32 keys);
 int menu_outside_click(const EidosUiCtx *c, Modal m);
+int menu_sheet_tile_hit(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int lit);
 
 /* options.c */
 extern const EidosUiRecipe menu_recipe_options;
@@ -294,7 +295,6 @@ extern const EidosUiRecipe menu_recipe_cghelp;
 extern const EidosUiRecipe menu_recipe_geonet;
 
 /* entree.c */
-int menu_sheet_tile_hit(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int lit);
 /* (app: the screen's name for the theme) */
 void menu_in_window(EidosUiCtx *c, const char *app, int x, int y, int w, int h, const void *title_bmp);
 int menu_in_tile(EidosUiCtx *c, int x, int y, int w, int h, int lit, int *dy);
