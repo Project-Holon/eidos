@@ -530,6 +530,7 @@ int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int bac
 
     hint = ui_page_hints_tapped(&m.hints);
     if (badges >= 0 && still) {
+        eidos_ui_take_keys(BW_KEY_SELECT);
         /* A picks no Badge, it turns the card: the page of the Badges has a key of its own, a second click on one opens it */
         for (i = 0; m.picks_badge && i < UI_CARD_BADGES; i++) {
             if (i == m.badge_cur && m.badge_age > 0 && (ui_spot_hit(&m.badge[i].spot) & EIDOS_UI_CLICK) != 0) {
