@@ -1,6 +1,9 @@
 /*
  * patches: src/game/ov167/btlv_core.c BTLV_CORE_StartYesNoMenu
  *
+ * symbols:
+ *   BTLV_SCD_OpenChoiceScreen  0x0689B700  thumb  ov169
+ *
  * The battle's two answers, kept for the one-screen interface
  * (sdk/battle_yesno.c).  The game frees them as soon as the choice screen
  * has drawn them, and the interface reads them while the choice is open.
