@@ -513,6 +513,7 @@ static void on_halt(void *user)
         sound(frames);
     }
     g_run.seen++;
+    bw_slots_frame();           /* a new game's first save (sdk/save_slots.h) */
     if (n % 600u == 0u) {
         printf("eidos_bw2: frame %llu\n", n);
         print_resident();
@@ -544,7 +545,6 @@ static void on_halt(void *user)
     if (g_run.compose_all) {
         compose();              /* as a window would, for the time it takes */
     }
-    bw_slots_frame();           /* a new game's first save (sdk/save_slots.h) */
     time_frame(n, bw_clock_ns());
     keep_pace(n);
     g_run.work_from = bw_clock_ns();
