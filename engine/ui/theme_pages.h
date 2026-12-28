@@ -523,6 +523,12 @@ typedef struct UiShopPage {
 #include "pages/pc.h"
 #include "pages/cgear.h"
 #include "pages/habitat.h"
+#include "pages/say.h"
+#include "pages/moves.h"
+#include "pages/badges.h"
+#include "pages/medals.h"
+#include "pages/note.h"
+#include "pages/opening.h"
 
 /* ---- the table ---- */
 
@@ -562,6 +568,13 @@ struct UiThemePages {
     int empty_ribbons;          /* 1: the summary has its RIBBONS tab for a Pokemon without one too (UiSummaryPage.no_ribbons) */
     short title_dx, title_dy;   /* the scene behind the title menu stands this many dots aside, so that the rows leave it free */
     void (*habitat)(EidosUiCtx *c, UiHabitatPage *m);   /* the second games' Habitat List */
+    void (*moves)(EidosUiCtx *c, UiMovesPage *m);       /* the Move Reminder, the move that goes in a battle */
+    void (*badges)(EidosUiCtx *c, UiBadgesPage *m);
+    void (*medals)(EidosUiCtx *c, UiMedalsPage *m);     /* the second games' Medal Box */
+    void (*rally)(EidosUiCtx *c, UiRallyPage *m);
+    void (*field_note)(EidosUiCtx *c, UiFieldNote *m);  /* what the player just got, over the field */
+    void (*begin)(EidosUiCtx *c, UiBeginPage *m);       /* a new game's first questions */
+    void (*first)(EidosUiCtx *c, UiFirstPage *m);       /* the first Pokemon */
 };
 typedef struct UiThemePages UiThemePages;
 
