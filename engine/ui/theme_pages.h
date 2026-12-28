@@ -516,6 +516,9 @@ int ui_spot_hit(const UiSpot *s);
 EidosUiRect ui_spot_box(const UiSpot *s);
 /* Fills the part every page is given; age and closing stay the recipe's. */
 void ui_page_in(const EidosUiCtx *c, const struct EidosUiFrame *f, UiPageIn *in);
+/* The game's clock (the PC's, before the game has read it): 0 when there is none. */
+struct tm;
+int ui_page_clock(struct tm *t);
 /* The top bar's words; `clock` is the caller's room for the time. */
 void ui_page_top(UiPageTop *t, const char *title, const char *right, char *clock, int n);
 /* The field's bar for a page that keeps it in sight: every button is off; NULL outside the field. */

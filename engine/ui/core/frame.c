@@ -775,7 +775,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         /* the blur behind a modal eases in and out (eight frames) instead
          * of snapping on and off: view->blur becomes its strength, 1..16 */
         static int amount;
-        int target = (view->blur && view->mode == EIDOS_VIEW_WORLD) ? 16 : 0;
+        int target = (view->blur && !view->sharp && view->mode == EIDOS_VIEW_WORLD) ? 16 : 0;
 
         if (amount < target) {
             amount = amount + 2 < target ? amount + 2 : target;

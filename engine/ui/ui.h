@@ -115,6 +115,9 @@ typedef struct EidosUiView {
                                after eidos_ui_frame, how much: 1..16 as it
                                eases in and out
                                (behind a modal)                            */
+    int sharp;              /* with blur: a page of the theme's stands over
+                               the world as a modal does (the game's fades,
+                               the way back), the world is shown as it is   */
     int lower_only;         /* non-zero: an app that shows the lower screen
                                alone (the upper one is off on purpose): its
                                fades are read from the lower screen       */
