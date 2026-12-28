@@ -125,6 +125,14 @@ the menu, so their heap (1152 KB) is the port's own memory. The row NINTENDO
 WFC SETTINGS is SETTINGS there. MIC TEST is left out, the port has no
 microphone, and there is no MULTIPLAYER row yet.
 
+START leads from the title into the menu, and B back, without a black picture
+(`engine/ui/title/way.h`, the stages are in `games/bw2/ui/sets/title/title.c`).
+The title keeps its close-up with the cry. Its last picture then stands until the
+menu's scene has taken over the camera and the models, the camera goes back to
+the whole view, and the theme brings its page in by `UiTitlePage.come`. A key
+pressed meanwhile is kept for the menu. A theme without a page for the menu, and
+the two DS screens, keep the game's own fade.
+
 Several saves work as in Black: CONTINUE shows one, LEFT and RIGHT (UP and DOWN
 in Achroma) change it, NEW GAME takes a free slot. The new game's file and its
 place in `slot.txt` are written with its first save. The SAVES window imports
@@ -151,6 +159,7 @@ Parts that give a fixed answer instead of doing the work:
 | `games/bw2/cartridge_check.c` | the cartridge check, above |
 | `games/bw2/ov/ov165_sealed_init.c`, `ov337_sealed_init.c` | opening the library's encrypted code: nothing to open |
 | `games/bw2/window_off.c` | mods, the battle's real map and the native renderer: off |
+| `bw_starter_caption` in `games/bw2/ui/recipes.c` | the line of a first Pokemon is the game's own: it does not name a type that a mod changed |
 | `games/bw2/ui/unbound.c` | the interface's parts that are not bound: the look of other players, added types and moves |
 | `games/bw2/port.c`, wireless | the game is told that wireless is off, so the C-Gear stays off; `EIDOS_DEBUG_WIRELESS=1` says on, to see its pages |
 

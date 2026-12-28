@@ -420,7 +420,7 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
         *plus = '\0';                   /* (the commit behind it is for the log) */
     }
     ui_page_top(&m->top, "EIDOS", release, clock, (int)sizeof clock);
-    m->scene = title_scene_behind();
+    m->scene = title_scene_behind() || now->way != NULL;    /* (on the way its last picture stands for it) */
     m->logo = logo_picture();
     m->logo_fine = title_logo_fine();
     m->come = now->way != NULL ? now->way->come : 1.0f;
