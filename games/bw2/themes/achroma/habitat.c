@@ -15,7 +15,7 @@
 #define TABS_Y  49.0f           /* the paper's top under its tabs */
 #define MAP_Y   108.0f          /* the strip of the map */
 #define MAP_H   142.0f
-#define MAP_K   (8.0f / 3.0f)   /* dots a map pixel takes */
+#define MAP_T   8               /* thirds of a dot a map pixel takes */
 #define RED     0xE83838u       /* the page's own */
 #define GREY    0x909090u
 #define BALL    4               /* a Poke Ball, among the items */
@@ -96,6 +96,7 @@ static void draw_map(const Page *p)
     const UiHabitatPage *m = p->m;
     const float wide = ac_edge(&p->s, MAP_Y) + 4.0f;
     EidosUiRect saved;
+    const float k = fx_dot(c, MAP_T);
     float ox, oy;
 
     ac_box(c, 0, (int)MAP_Y - 2, (int)wide + 4, (int)MAP_H + 4, AC_WHITE);
@@ -104,15 +105,15 @@ static void draw_map(const Page *p)
         return;
     }
     /* the place in the strip's middle, as far as the map reaches */
-    ox = m->on_map ? 104.0f + (float)(m->in.w - 640) / 2.0f - (float)m->map_x * MAP_K : 0.0f;
-    oy = m->on_map ? 168.0f - (float)m->map_y * MAP_K : 0.0f;
-    ox = between(floorf(ox * 3.0f + 0.5f) / 3.0f, fminf(0.0f, floorf((wide - (float)m->map->w * MAP_K) * 3.0f + 0.5f) / 3.0f), 0.0f);
-    oy = between(floorf(oy * 3.0f + 0.5f) / 3.0f, MAP_Y + MAP_H - (float)m->map->h * MAP_K, MAP_Y);
+    ox = m->on_map ? 104.0f + (float)(m->in.w - 640) / 2.0f - (float)m->map_x * k : 0.0f;
+    oy = m->on_map ? 168.0f - (float)m->map_y * k : 0.0f;
+    ox = between(floorf(ox * 3.0f + 0.5f) / 3.0f, fminf(0.0f, floorf((wide - (float)m->map->w * k) * 3.0f + 0.5f) / 3.0f), 0.0f);
+    oy = between(floorf(oy * 3.0f + 0.5f) / 3.0f, MAP_Y + MAP_H - (float)m->map->h * k, MAP_Y);
     ui_push(c, 0, 0, &saved);
     ui_clip(c, 0, (int)MAP_Y, (int)wide, (int)MAP_H);
-    fx_image(c, ox, oy, m->map, 8, 255, 0, 0);
+    fx_image(c, ox, oy, m->map, MAP_T, 255, 0, 0);
     if (m->on_map) {
-        draw_frame(c, ox + (float)m->map_x * MAP_K + 0.5f, oy + (float)m->map_y * MAP_K + 0.5f);
+        draw_frame(c, ox + (float)m->map_x * k + 0.5f, oy + (float)m->map_y * k + 0.5f);
     }
     ui_pop(c, 0, 0, &saved);
 }
@@ -304,7 +305,7 @@ static void draw_cell(const Page *p, const Cells *q, UiHabitatMon *o, float x, f
         slab(p, x - 1.0f, y, 5.0f, q->h, RED, RED);
     }
     if (o->icon != NULL) {
-        const float dx = q->large ? 24.0f + (98.0f - q->w) / -2.0f : 15.0f + (54.0f - q->w) / -2.0f, k = (float)icon / 3.0f;
+        const float dx = q->large ? 24.0f + (98.0f - q->w) / -2.0f : 15.0f + (54.0f - q->w) / -2.0f, k = fx_dot(c, icon);
         const float full = q->large ? 32.0f * 8.0f / 3.0f : 32.0f * 4.0f / 3.0f;
 
         fx_image(c, floorf(x) + dx + floorf((full - (float)o->icon->w * k) / 2.0f), y + (q->large ? -2.0f : 2.0f) + floorf((full - (float)o->icon->h * k) / 2.0f - ((q->large ? 82.0f : 50.0f) - q->h) / 2.0f),

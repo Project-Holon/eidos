@@ -50,6 +50,28 @@ void ac_arrow(EidosUiCtx *c, float x, float y, float r, int how, u32 rgb)
     ac_shape(c, how < 2 ? tall[how] : flat[how - 2], 3, rgb, rgb, 255, 0);
 }
 
+void ac_corners(EidosUiCtx *c, float x, float y, float wide, float high)
+{
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        const float d = i & 1 ? -1.0f : 1.0f, e = i & 2 ? -1.0f : 1.0f, end = x - d * wide, y0 = y - e * high;
+        const float y1 = y0 + e * 2.0f, y2 = y0 + e * 14.0f;
+        const float l = fminf(end, end + d * 20.0f), r = fmaxf(end, end + d * 20.0f);
+        const float n = fminf(end, end + d * 2.4f), q = fmaxf(end, end + d * 2.4f);
+        const float a = fminf(y0, y1), b = fmaxf(y0, y1), g = fminf(y0, y2), h = fmaxf(y0, y2);
+        const FxPoint across[4] = {
+            { l + (y - a) * AC_LEAN, a }, { r + (y - a) * AC_LEAN, a }, { r + (y - b) * AC_LEAN, b }, { l + (y - b) * AC_LEAN, b },
+        };
+        const FxPoint down[4] = {
+            { n + (y - g) * AC_LEAN, g }, { q + (y - g) * AC_LEAN, g }, { q + (y - h) * AC_LEAN, h }, { n + (y - h) * AC_LEAN, h },
+        };
+
+        ac_shape(c, across, 4, AC_WHITE, AC_WHITE, 255, 0);
+        ac_shape(c, down, 4, AC_WHITE, AC_WHITE, 255, 0);
+    }
+}
+
 /* ---- what is said ---- */
 
 float ac_say_top(const UiPageIn *in, int lines)

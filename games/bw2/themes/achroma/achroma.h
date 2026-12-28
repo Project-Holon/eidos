@@ -145,6 +145,10 @@ float ac_line_card(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const 
 void  ac_cross_ground(EidosUiCtx *c, const UiPageIn *in);
 /* A small triangle: how 0 up, 1 down, 2 left, 3 right. */
 void  ac_arrow(EidosUiCtx *c, float x, float y, float r, int how, u32 rgb);
+/* The Town Map with more sea at its right end; NULL without a map.  again: put it together again. */
+const UiImage *ac_sea_map(const UiImage *map, int again);
+/* Four marks round a place on a map, along the lean: this far left and right, up and down. */
+void  ac_corners(EidosUiCtx *c, float x, float y, float wide, float high);
 /* A sheet whose pages are folder tabs on its upper edge (s->y is the edge under the tabs). */
 #define AC_TAB_RISE 18
 /* first 0: together they fill the edge, each as wide as its word; else they have one width and begin that far from the lean. */
@@ -286,6 +290,7 @@ void ac_begin(EidosUiCtx *c, UiBeginPage *m);
 void ac_first(EidosUiCtx *c, UiFirstPage *m);
 void ac_dress(EidosUiCtx *c, UiGear2Page *m);
 void ac_help(EidosUiCtx *c, UiHelpPage *m);
+void ac_taglog(EidosUiCtx *c, UiTagLogPage *m);
 
 /* ---- menu.c ---- */
 

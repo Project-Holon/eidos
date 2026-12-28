@@ -59,4 +59,5 @@ const UiThemePages ui_pages_achroma = {
     .first = ac_first,
     .dress = ac_dress,
     .help = ac_help,
+    .tag_log = ac_taglog,
 };

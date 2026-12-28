@@ -32,7 +32,7 @@ typedef struct Page {
 /* The game's map ends in the middle of the sea.  The same picture with more sea east of it: ours, put together from
  * the map's own dots (sea.inc).  A picture of another size stays as it is.
  * `again`: the page has just opened, the map may be another one at the same place. */
-static const UiImage *with_sea(const UiImage *map, int again)
+const UiImage *ac_sea_map(const UiImage *map, int again)
 {
     static u8 dots[SEA_WIDE * UI_TOWNMAP_H * 4];
     static UiImage wide;
@@ -118,30 +118,6 @@ static void slide(const Page *p, float *ox, float *oy)
     *oy = y;
 }
 
-/* Four marks round a place, along the lean. */
-static void corners(EidosUiCtx *c, float x, float y)
-{
-    const float wide = 15.0f, high = 14.0f;
-    int i;
-
-    for (i = 0; i < 4; i++) {
-        const float d = i & 1 ? -1.0f : 1.0f, e = i & 2 ? -1.0f : 1.0f, end = x - d * wide, y0 = y - e * high;
-        const float y1 = y0 + e * 2.0f, y2 = y0 + e * high;
-        const float l = fminf(end, end + d * 20.0f), r = fmaxf(end, end + d * 20.0f);
-        const float n = fminf(end, end + d * 2.4f), q = fmaxf(end, end + d * 2.4f);
-        const float a = fminf(y0, y1), b = fmaxf(y0, y1), g = fminf(y0, y2), h = fmaxf(y0, y2);
-        const FxPoint across[4] = {
-            { l + (y - a) * AC_LEAN, a }, { r + (y - a) * AC_LEAN, a }, { r + (y - b) * AC_LEAN, b }, { l + (y - b) * AC_LEAN, b },
-        };
-        const FxPoint down[4] = {
-            { n + (y - g) * AC_LEAN, g }, { q + (y - g) * AC_LEAN, g }, { q + (y - h) * AC_LEAN, h }, { n + (y - h) * AC_LEAN, h },
-        };
-
-        ac_shape(c, across, 4, AC_WHITE, AC_WHITE, 255, 0);
-        ac_shape(c, down, 4, AC_WHITE, AC_WHITE, 255, 0);
-    }
-}
-
 static u32 map_key(const UiTownMapPage *m, int x, int y, int dots)
 {
     const int at[5] = { x, y, m->zoom, dots, m->in.look };
@@ -163,7 +139,7 @@ static void draw_map(const Page *p, int dots)
     UiTownMapPage *m = p->m;
     const EidosUiRect box = { 0, (int)p->top, (int)ac_edge(&p->s, p->top) + 4, (int)(p->foot - p->top) };
     const UiImage *const own = m->picture;
-    const UiImage *const sea = with_sea(own, m->in.age == 0);
+    const UiImage *const sea = ac_sea_map(own, m->in.age == 0);
     const int wide = sea != NULL ? sea->w : UI_TOWNMAP_W;
     float ox, oy;
     int x, y, at_x, at_y;
@@ -189,9 +165,9 @@ static void draw_map(const Page *p, int dots)
         fx_part_end(c, &f);
     }
     if (m->cursor_on) {
-        corners(c, (float)(m->map.x + m->cursor_x * dots), (float)(m->map.y + m->cursor_y * dots));
+        ac_corners(c, (float)(m->map.x + m->cursor_x * dots), (float)(m->map.y + m->cursor_y * dots), 15.0f, 14.0f);
     } else if (m->there) {
-        corners(c, (float)x + (float)m->place_x * p->k, (float)y + (float)m->place_y * p->k);
+        ac_corners(c, (float)x + (float)m->place_x * p->k, (float)y + (float)m->place_y * p->k, 15.0f, 14.0f);
     }
     if (m->n_mark > 0 && !m->mark[m->n_mark - 1].grows) {       /* the player's pin stands before them */
         static UiTownMapPage pin;
