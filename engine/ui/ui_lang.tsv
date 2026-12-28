@@ -786,6 +786,22 @@ No stat changes	Progresse de façon équilibrée.	Alle Werte steigen gleich.	Cre
 %d match in all Boxes	%d dans toutes les boîtes	%d in allen Boxen	%d in tutti i box	%d en todas las cajas
 Pokémon whose name starts with %s	Pokémon commençant par %s	Pokémon mit dem Anfangsbuchstaben %s	Pokémon che iniziano con %s	Pokémon que empiezan por %s
 Abilities whose name starts with %s	Capacités spéciales commençant par %s	Fähigkeiten mit dem Anfangsbuchstaben %s	Abilità che iniziano con %s	Habilidades que empiezan por %s
+%d of %d	%d sur %d	%d von %d	%d di %d	%d de %d
+Black and white	Noir et blanc	Schwarz und weiß	Bianco e nero	Blanco y negro
+One slanted edge	Un bord incliné	Eine schräge Kante	Un bordo inclinato	Un borde inclinado
+Two leaning lanes	Deux voies penchées	Zwei schräge Bahnen	Due corsie inclinate	Dos carriles inclinados
+Keyboard	Clavier	Tastatur	Tastiera	Teclado
+Controller	Manette	Controller	Controller	Mando
+Text Speed	Vitesse du texte	Texttempo	Velocità testo	Velocidad texto
+Battle Scene	Animations combat	Kampfanimation	Animazioni lotta	Escenas combate
+Battle Style	Style de combat	Kampfstil	Stile lotta	Estilo combate
+Save before IR	Sauver avant IR	Vor IR sichern	Salva prima di IR	Guardar antes de IR
+Slow	Lente	Langsam	Lenta	Lenta
+Mid	Moyenne	Mittel	Media	Media
+Set	Défini	Folge	Fisso	Fijo
+Stereo	Stéréo	Stereo	Stereo	Estéreo
+Mono	Mono	Mono	Mono	Mono
+No Save	Ne pas sauver	Nicht sichern	Non salvare	No guardar
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is
@@ -806,7 +822,6 @@ Abilities whose name starts with %s	Capacités spéciales commençant par %s	Fä
 %d mails	%d lettres	%d Briefe	%d messaggi	%d cartas
 %d mod	%d mod	%d Mod	%d mod	%d mod
 %d mods	%d mods	%d Mods	%d mod	%d mods
-%d of %d	%d sur %d	%d von %d	%d di %d	%d de %d
 %d of %d HP	%d PV sur %d	%d von %d KP	%d PS su %d	%d PS de %d
 %d of %d PP	%d PP sur %d	%d von %d AP	%d PP su %d	%d PP de %d
 %d of 30 Pokemon	%d Pokémon sur 30	%d von 30 Pokémon	%d Pokémon su 30	%d Pokémon de 30

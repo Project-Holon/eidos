@@ -1827,6 +1827,7 @@ class Link:
                     r"\beidos_(?:settings_|sui_|opt_proc_)", text):
                 # Keep the game's own menu functions when this build has
                 # no platform settings model. Other gameplay fixes stay.
+                self.notes.append("port patch %s left out: no platform settings (--no-platform-ui)" % path)
                 continue
             m = re.search(r"^\s*\*\s*patches:\s*(\S+)\s+(.+)$", text[:4096], re.M)
             if not m:
@@ -3809,6 +3810,9 @@ def main(argv=None):
         print("ovlink.py: %s" % line, file=sys.stderr)
     if args.summary:
         print("\n".join(rep[:1 + len(link.ids)]))
+        for note in link.notes:         # port C that is not in this link
+            if note.startswith(("port patch ", "port reimplementation ", "obsolete port ")):
+                print("ovlink: " + note)
     return 0
 
 

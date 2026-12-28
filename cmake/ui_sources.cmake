@@ -121,6 +121,7 @@ set(EIDOS_SETTINGS_UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/move.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/multiplayer.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/names.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/page.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/rows.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/session.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/settings_ui/session_rows.c

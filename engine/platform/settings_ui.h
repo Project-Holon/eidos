@@ -57,6 +57,45 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv);
  * game's Options screen shows all the choices side by side and marks the
  * active one; 0 means draw label and value instead. */
 int  eidos_sui_row_choices(int row, int *active, char names[3][20]);
+/*
+ * The open tab as a whole (settings_ui/page.c), for a page that shows more of
+ * it than the six rows of the list: here a row is named by its place in the
+ * tab, from 0, wherever the list stands.
+ */
+enum {
+    EIDOS_SUI_KIND_CHOICE,      /* one of n named values, `at` is set          */
+    EIDOS_SUI_KIND_NUMBER,      /* `text`, a step at a time                    */
+    EIDOS_SUI_KIND_BAR,         /* a number from 0 to 100                      */
+    EIDOS_SUI_KIND_KEY,         /* a binding: `key` and `pad`                  */
+    EIDOS_SUI_KIND_TEXT,        /* `text`, typed                               */
+    EIDOS_SUI_KIND_INFO,        /* `text`, only read                           */
+    EIDOS_SUI_KIND_HEADING,     /* a title over the rows after it, not chosen  */
+    EIDOS_SUI_KIND_ACTION       /* A does it                                   */
+};
+#define EIDOS_SUI_LAID_OPEN 12  /* an option's number with no more values than this is a CHOICE */
+typedef struct EidosSuiRow {
+    int  kind;                  /* EIDOS_SUI_KIND_*                            */
+    int  option;                /* EIDOS_OPT_*, -1: none of the port's         */
+    int  sub;                   /* a mod's own row under its switch            */
+    int  off;                   /* shown, cannot be used                       */
+    int  busy;                  /* it waits for its key, or its text is typed  */
+    int  n, at;                 /* CHOICE                                      */
+    int  min, max, step, value; /* an option's number; max 0: not known        */
+    int  pad;                   /* KEY: as eidos_sui_row_pad's                 */
+    char label[96], text[96], key[48];
+} EidosSuiRow;
+int  eidos_sui_rows(void);              /* 1 while a question is up            */
+int  eidos_sui_at(void);                /* the chosen row                      */
+int  eidos_sui_row_at(int i, EidosSuiRow *r);       /* 0: no such row          */
+void eidos_sui_row_choice(int i, int k, char *out, int n);  /* the name of a CHOICE's value k */
+/* A question over the page (1), its words and the answer that is chosen (1: yes). */
+int  eidos_sui_question(char *label, int n, int *answer);
+/* Asked for now and done at the screen's next step: a touch of a row (zone as
+ * eidos_sui_touch; of a question: row 0, zone 0 yes, 1 no), a number set. */
+void eidos_sui_request_row(int i, int zone);
+void eidos_sui_request_value(int i, int value);
+int  eidos_sui_hover_at(int i);         /* as eidos_sui_hover                  */
+
 /* The highlighted row, 1..eidos_sui_row_count()-1. */
 int  eidos_sui_cursor_row(void);
 /* 1 when the screen's last row is the grey bar (Back, or a question's
