@@ -17,6 +17,12 @@ engine/ui/theme_bw.c
 engine/ui/theme_bw_kit.c
 engine/ui/theme_plasma.c
 engine/ui/theme_harmonia.c
+engine/ui/pages/bw_parts.c
+engine/ui/pages/harmonia.c
+engine/ui/pages/harmonia_card.c
+engine/ui/pages/plasma.c
+engine/ui/pages/plasma_card.c
+engine/ui/pages/townmap.c
 engine/ui/assets.c
 engine/ui/assets_icons.c
 engine/ui/assets_sprites.c

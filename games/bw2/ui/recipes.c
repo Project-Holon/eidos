@@ -22,8 +22,8 @@ GROUP(dex);
 GROUP(input);
 
 /* the menus this game has so far */
-extern const EidosUiRecipe menu_recipe_catch, menu_recipe_options, menu_recipe_save;
-static const EidosUiRecipe *const k_menus[] = { &menu_recipe_catch, &menu_recipe_options, &menu_recipe_save };
+extern const EidosUiRecipe menu_recipe_catch, menu_recipe_options, menu_recipe_save, menu_recipe_townmap;
+static const EidosUiRecipe *const k_menus[] = { &menu_recipe_catch, &menu_recipe_options, &menu_recipe_save, &menu_recipe_townmap };
 static const u32 k_menu_count = sizeof k_menus / sizeof k_menus[0];
 
 const EidosUiRecipeGroup eidos_ui_groups[] = {
