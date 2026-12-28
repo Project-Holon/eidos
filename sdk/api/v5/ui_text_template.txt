@@ -811,6 +811,7 @@ Set =
 Stereo = 
 Mono = 
 No Save = 
+NEW! = 
  by fishing = 
  in grass or caves = 
  On a mod, %s and %s: earlier or later in the load order. = 
@@ -1717,7 +1718,6 @@ Join with the copied code. =
 Solo: on this device = 
 %s: room port %s = 
 %s: world %s = 
-NEW! = 
 
 # Labels the interface draws that have no translation of its own yet.
 

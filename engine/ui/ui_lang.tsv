@@ -809,6 +809,7 @@ Set	Défini	Folge	Fisso	Fijo
 Stereo	Stéréo	Stereo	Stereo	Estéreo
 Mono	Mono	Mono	Mono	Mono
 No Save	Ne pas sauver	Nicht sichern	Non salvare	No guardar
+NEW!	NOUV.	NEU!	NUOVO!	¡NUEVO!
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is
@@ -1721,4 +1722,3 @@ Join with the copied code.	Rejoindre avec le code copié.	Mit dem kopierten Code
 Solo: on this device	Solo: sur cet appareil	Solo: auf diesem Gerät	Solo: su questo dispositivo	Solo: en este dispositivo
 %s: room port %s	%s: port de salle %s	%s: Raum-Port %s	%s: porta stanza %s	%s: puerto de sala %s
 %s: world %s	%s: monde %s	%s: Welt %s	%s: mondo %s	%s: mundo %s
-NEW!	NOUV.	NEU!	NUOVO!	¡NUEVO!
