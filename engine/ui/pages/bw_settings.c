@@ -257,6 +257,18 @@ static void h_row(EidosUiCtx *c, UiSettingsPage *m, int i, int x, int y, int w)
     o->spot = bw_spot(x, y, w, H_STEP);
 }
 
+/* A key by its name; a controller's button is a picture. */
+static void key_name(EidosUiCtx *c, int x, int y, const char *key)
+{
+    const char *name = ui_key_label(key);
+
+    if (name[0] == UI_PAD_TOKEN) {
+        (void)ui_def_keycap(c, x, y + 2, key);
+    } else {
+        bw_text(c, x, y, name, 0xF8F8F8u, -1);
+    }
+}
+
 static void h_tabs(EidosUiCtx *c, UiSettingsPage *m, int x, int w, int foot)
 {
     const int slots = ui_clamp((foot - 113) / 23, 1, SLOTS);
@@ -267,8 +279,8 @@ static void h_tabs(EidosUiCtx *c, UiSettingsPage *m, int x, int w, int foot)
     }
     tabs_window(m, slots);
     if (m->n_tab > 1) {
-        bw_text(c, x + 2, 30, ui_key_label("L"), 0xF8F8F8u, -1);
-        bw_text(c, x + 2, TAB_Y + 23 * ui_min(slots, m->n_tab), ui_key_label("R"), 0xF8F8F8u, -1);
+        key_name(c, x + 2, 30, "L");
+        key_name(c, x + 2, TAB_Y + 23 * ui_min(slots, m->n_tab), "R");
     }
     if (m->n_tab > slots) {
         const int low = TAB_Y + 23 * slots;

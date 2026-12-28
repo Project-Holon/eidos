@@ -541,6 +541,7 @@ typedef struct UiShopPage {
 #include "pages/trade.h"
 #include "pages/multiplayer.h"
 #include "pages/gift.h"
+#include "pages/manual.h"
 #include "pages/cgear2.h"
 #include "pages/help.h"
 
@@ -606,6 +607,7 @@ struct UiThemePages {
     void (*lobby)(EidosUiCtx *c, UiLobbyPage *m);
     void (*gift)(EidosUiCtx *c, UiGiftPage *m);         /* Mystery Gift */
     void (*album)(EidosUiCtx *c, UiAlbumPage *m);       /* its Card Album */
+    void (*manual)(EidosUiCtx *c, UiManualPage *m);     /* the Help program of the Pokemon Center's PC */
     int name_fine;              /* 1: the name entry draws at the window's own pixels (fine.h) */
 };
 typedef struct UiThemePages UiThemePages;

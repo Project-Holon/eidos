@@ -13,6 +13,7 @@ set(EIDOS_BW_PAGES
     ${_ui}/pages/bw_trade.c
     ${_ui}/pages/bw_multiplayer.c
     ${_ui}/pages/bw_gift.c
+    ${_ui}/pages/bw_manual.c
     ${_ui}/pages/bw_mail.c
     ${_ui}/pages/bw_moves.c
     ${_ui}/pages/bw_name.c
@@ -60,6 +61,7 @@ set(EIDOS_MENU_SOURCES
     ${_ui}/menus/survey.c
     ${_ui}/menus/taglog.c
     ${_ui}/menus/diploma.c
+    ${_ui}/menus/manual.c
     ${_ui}/menus/mail.c
     ${_ui}/menus/townmap.c
     ${_ui}/menus/townmap_page.c

@@ -91,7 +91,8 @@ static int mail_match(void)
 /* ---- the letter ---- */
 
 typedef struct LetterLine {
-    char text[200];             /* with its line breaks */
+    UiTextPiece piece[8];
+    int pieces;
     int deco[2], x[2], line[2]; /* a picture word: its number (0: none), where it stands */
 } LetterLine;
 
@@ -100,6 +101,9 @@ static struct {
     LetterLine line[ML_LINES];
     volatile int busy;          /* the game puts its words together */
     int ok, drawn;
+    u8 *paper;                  /* the letter with its words, before the pictures among them */
+    u32 since;                  /* the pictures started moving */
+    int frame[ML_LINES][2];     /* the ones that are drawn */
     UiImage im;
 } g_letter;
 
@@ -145,7 +149,7 @@ static void letter_words(void *arg)
                 }
             }
             if (words != NULL) {
-                (void)ui_strbuf_utf8(words, l->text, (int)sizeof l->text, UI_TEXT_LINES);
+                l->pieces = ui_strbuf_pieces(words, l->piece, 8);
                 STRBUF_Delete(words);
             }
             if (plain != NULL) {
@@ -160,16 +164,69 @@ static void letter_words(void *arg)
 /* The DS's windows on the paper (g_7A20, rows 27 to 31). */
 static const s16 k_letter_at[ML_LINES + 1][2] = { { 24, 24 }, { 24, 64 }, { 24, 104 }, { 64, 152 }, { 168, 154 } };
 
+static const UiSheet k_deco = { "a/0/4/3", 44, 1, 32, 38 };
+
+static void letter_canvas(EidosUiCtx *c, EidosUiCanvas *cv)
+{
+    memset(cv, 0, sizeof *cv);
+    cv->w = UI_LETTER_W;
+    cv->h = UI_LETTER_H;
+    cv->k = 1;
+    cv->sub = 1;
+    cv->rgba = (u8 *)g_letter.im.rgba;
+    memset(c, 0, sizeof *c);
+    c->canvas = cv;
+    c->clip.w = cv->w;
+    c->clip.h = cv->h;
+    c->bar_top = -1;
+}
+
+/* The pictures among the words, which move: drawn again when one of them shows its next frame. */
+static void letter_pictures(void)
+{
+    const u32 age = g_menu_frame - g_letter.since;
+    EidosUiCanvas cv;
+    EidosUiCtx c;
+    int i, k, ox, oy, moved = 0;
+
+    if (g_letter.im.rgba == NULL || g_letter.paper == NULL) {
+        return;
+    }
+    for (i = 0; i < ML_LINES; i++) {
+        for (k = 0; k < 2; k++) {
+            const int deco = g_letter.line[i].deco[k], f = deco != 0 ? ui_cell_frame(&k_deco, deco - 1, age) : -1;
+
+            moved |= f != g_letter.frame[i][k];
+            g_letter.frame[i][k] = f;
+        }
+    }
+    if (!moved) {
+        return;
+    }
+    memcpy((void *)g_letter.im.rgba, g_letter.paper, (size_t)UI_LETTER_W * UI_LETTER_H * 4u);
+    letter_canvas(&c, &cv);
+    for (i = 0; i < ML_LINES; i++) {
+        const LetterLine *l = &g_letter.line[i];
+
+        for (k = 0; k < 2; k++) {
+            const UiImage *im = l->deco[k] != 0 ? ui_cell_picture(&k_deco, l->deco[k] - 1, g_letter.frame[i][k], 4096, &ox, &oy) : NULL;
+
+            if (im != NULL) {
+                ui_image(&c, k_letter_at[i][0] + l->x[k] + ox, k_letter_at[i][1] + 16 * l->line[k] + oy, im, 1);
+            }
+        }
+    }
+}
+
 static void letter_draw(void)
 {
-    static const UiSheet deco = { "a/0/4/3", 44, 1, 32, 38 };
     const u32 design = g_letter.mail[ML_DESIGN];
     EidosUiCanvas cv;
     EidosUiCtx c;
     char name[40];
     u8 *pal;
     u32 ps = 0, ink = 0x404040u, shade = 0xC0C0C0u;
-    int i, k, ox, oy;
+    int i, k;
 
     free((void *)g_letter.im.rgba);
     g_letter.im = ui_arc_screen(UI_ARC_MAIL, MAIL_CHARS + design, MAIL_SCREENS + design, design, UI_LETTER_W, UI_LETTER_H);
@@ -186,42 +243,29 @@ static void letter_draw(void)
         shade = (u32)(b & 31) * 255 / 31 << 16 | (u32)(b >> 5 & 31) * 255 / 31 << 8 | (u32)(b >> 10 & 31) * 255 / 31;
     }
     free(pal);
-    memset(&cv, 0, sizeof cv);
-    cv.w = UI_LETTER_W;
-    cv.h = UI_LETTER_H;
-    cv.k = 1;
-    cv.sub = 1;
-    cv.rgba = (u8 *)g_letter.im.rgba;
-    memset(&c, 0, sizeof c);
-    c.canvas = &cv;
-    c.clip.w = cv.w;
-    c.clip.h = cv.h;
-    c.bar_top = -1;
+    letter_canvas(&c, &cv);
     for (i = 0; i < ML_LINES; i++) {
-        LetterLine *l = &g_letter.line[i];
-        char *s = l->text;
-        int y = k_letter_at[i][1];
+        const LetterLine *l = &g_letter.line[i];
+        int x = k_letter_at[i][0];
 
-        while (s != NULL && *s != '\0') {
-            char *end = strchr(s, '\n');
+        for (k = 0; k < l->pieces; k++) {
+            const UiTextPiece *p = &l->piece[k];
 
-            if (end != NULL) {
-                *end++ = '\0';
+            if (k > 0 && p->line != l->piece[k - 1].line) {
+                x = k_letter_at[i][0];
             }
-            ui_text(&c, k_letter_at[i][0], y, s, UI_RAW(ink), UI_RAW(shade), UI_FONT_LARGE, 1);
-            y += 16;
-            s = end;
-        }
-        for (k = 0; k < 2; k++) {
-            const UiImage *im = l->deco[k] != 0 ? ui_cell_picture(&deco, l->deco[k] - 1, 0, 4096, &ox, &oy) : NULL;
-
-            if (im != NULL) {
-                ui_image(&c, k_letter_at[i][0] + l->x[k] + ox, k_letter_at[i][1] + 16 * l->line[k] + oy, im, 1);
-            }
+            x += p->gap;
+            ui_text(&c, x, k_letter_at[i][1] + 16 * p->line, p->s, UI_RAW(ink), UI_RAW(shade), UI_FONT_LARGE, 1);
+            x += ui_text_w(p->s, UI_FONT_LARGE);
         }
     }
     (void)ui_utf8((const u16 *)(const void *)(g_letter.mail + ML_NAME), 8, name, (int)sizeof name, 0);
     ui_text(&c, k_letter_at[ML_LINES][0], k_letter_at[ML_LINES][1], name, UI_RAW(ink), UI_RAW(shade), UI_FONT_LARGE, 1);
+    g_letter.since = g_menu_frame;
+    memset(g_letter.frame, 0xFF, sizeof g_letter.frame);
+    if (g_letter.paper != NULL || (g_letter.paper = (u8 *)malloc((size_t)UI_LETTER_W * UI_LETTER_H * 4u)) != NULL) {
+        memcpy(g_letter.paper, g_letter.im.rgba, (size_t)UI_LETTER_W * UI_LETTER_H * 4u);
+    }
 }
 
 /* The letter's picture; the one before stays in sight until its words are there. */
@@ -238,6 +282,9 @@ static const UiImage *letter_picture(const u8 *mail)
     }
     if (!g_letter.busy && g_letter.ok && !g_letter.drawn) {
         letter_draw();
+    }
+    if (!g_letter.busy && g_letter.drawn) {
+        letter_pictures();
     }
     return g_letter.im.rgba != NULL ? &g_letter.im : NULL;
 }
@@ -393,7 +440,7 @@ static void mail_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         was = -1;
         g_mail_walk.n = 0;
     }
-    seen = in->frame;
+    seen = g_menu_frame = in->frame;
     state = (int)rd32(proc, PROC_SUBSEQ);
     m.step = mail_step(state, p, m.step);
     ui_page_in(c, in, &m.in);

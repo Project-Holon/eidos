@@ -27,6 +27,7 @@
 /* the two pauses that wait for a button and go on in an emptied window (printsys.c, the 0xBE tags) */
 #define TAG_SCROLL  0xBE00u
 #define TAG_CLEAR   0xBE01u
+#define TAG_GAP     0xBD04u     /* so many dots free                          */
 
 #define TEXT_MAX    1024        /* characters of one string that are read     */
 
@@ -201,6 +202,45 @@ int ui_strbuf_page(const void *strbuf, const void *printer, char *out, int cap, 
         end = k;
     }
     return ui_utf8(text + first, end - first, out, cap, flags);
+}
+
+int ui_strbuf_pieces(const void *strbuf, UiTextPiece *out, int max)
+{
+    const u16 *u;
+    int n, i, from = 0, line = 0, gap = 0, count = 0;
+
+    if (strbuf == NULL || rd32(strbuf, SB_MAGIC) != SB_LIVE) {
+        return 0;
+    }
+    u = (const u16 *)((const u8 *)strbuf + SB_CHARS);
+    n = (int)rd16(strbuf, SB_LENGTH);
+    for (i = 0; i <= n && count < max; i++) {
+        const int end = i == n || u[i] == CH_END, tag = !end && u[i] == CH_TAG && i + 2 < n;
+
+        if (end || u[i] == CH_LINE || (tag && u[i + 1] == TAG_GAP)) {
+            if (i > from) {
+                out[count].line = line;
+                out[count].gap = gap;
+                gap = 0;
+                (void)ui_utf8(u + from, i - from, out[count].s, (int)sizeof out[count].s, 0);
+                count++;
+            }
+            if (end) {
+                break;
+            }
+            if (tag) {
+                gap += u[i + 2] > 0 && i + 3 < n ? (int)u[i + 3] : 0;
+                i += 2 + (int)u[i + 2];
+            } else {
+                gap = 0;
+                line++;
+            }
+            from = i + 1;
+        } else if (tag) {
+            i += 2 + (int)u[i + 2];
+        }
+    }
+    return count;
 }
 
 int ui_open_bank_text(void *bank, u32 index, char *out, int cap, unsigned flags)

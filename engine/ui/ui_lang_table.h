@@ -1767,6 +1767,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0xFC9F6D0Du, "NICKNAME", { "SURNOM", "SPITZNAME", "SOPRANNOME", "MOTE" } },
     { 0xFCBB60F3u, "Defense", { "D\303\251fense", "Verteidigung", "Difesa", "Defensa" } },
     { 0xFCCB837Cu, "FULL", { "PLEIN", "VOLL", "PIENO", "COMPLETO" } },
+    { 0xFCCE0330u, "NEW!", { "NOUV.", "NEU!", "NUOVO!", "\302\241NUEVO!" }, 1 },
     { 0xFD01310Fu, "ONE", { "UN", "EINS", "UNO", "UNA" } },
     { 0xFD68DF04u, "something to look at", { "quelque chose \303\240 examiner", "etwas zum Ansehen", "qualcosa da esaminare", "algo que mirar" }, 1 },
     { 0xFD8FC87Au, "through", { "par", "durch", "attraverso", "por" }, 1 },
