@@ -201,7 +201,7 @@ void pl_top_bar(EidosUiCtx *c, const PlSet *s, const UiPageIn *in)
 }
 
 /* A word of the bar, w wide; the open one stands on a plate with its colour at the foot. */
-static void bar_word(EidosUiCtx *c, const PlSet *s, int leans, float x, float w, const char *word, int open, u32 rgb)
+static void bar_word(EidosUiCtx *c, const PlSet *s, int leans, float x, float w, const char *word, int open, u32 rgb, int thirds)
 {
     const float d = leans ? 23.25f * LEAN / 2.0f : 0.0f, k = leans ? 2.7f * LEAN : 0.0f;
 
@@ -211,7 +211,7 @@ static void bar_word(EidosUiCtx *c, const PlSet *s, int leans, float x, float w,
         pl_shade(c, p, 4, s->on_top, s->on_low);
         pl_lean(c, x - d + k, x + w - d + k, 20.55f, x - d, x + w - d, 23.25f, rgb, 255);
     }
-    pl_text(c, x + (w - fx_text_w(c, word, UI_FONT_LARGE, 3)) / 2.0f, 11.625f, word, pl_row_ink(s, open), pl_row_shadow(s, open), 3);
+    pl_text(c, x + (w - fx_text_w(c, word, UI_FONT_LARGE, thirds)) / 2.0f, 11.625f, word, pl_row_ink(s, open), pl_row_shadow(s, open), thirds);
 }
 
 static void bar_divider(EidosUiCtx *c, const PlSet *s, int leans, float x)
@@ -257,10 +257,51 @@ void pl_bar_words(EidosUiCtx *c, const PlSet *s, int leans, float x, float right
         if (i > first && i != cur && i != cur + 1) {
             bar_divider(c, s, leans, x);
         }
-        bar_word(c, s, leans, x, w, word[i], i == cur, rgb);
+        bar_word(c, s, leans, x, w, word[i], i == cur, rgb, 3);
         spot[i].r = (EidosUiRect){ (int)ceilf(x + d), 0, (int)floorf(x + w + d) - (int)ceilf(x + d), 23 };
         spot[i].lean_l = spot[i].lean_r = leans ? LEAN : 0.0f;
         x += w;
+    }
+}
+
+void pl_bar_words_wide(EidosUiCtx *c, const PlSet *s, int leans, float x, float right, const char *const *word, int n, int cur, u32 rgb, UiSpot *spot)
+{
+    const float d = leans ? 23.25f * LEAN / 2.0f : 0.0f;
+    float sum = 0.0f, pad;
+    int thirds = 5, i;
+
+    do {
+        thirds--;
+        sum = 0.0f;
+        for (i = 0; i < n; i++) {
+            sum += fx_text_w(c, word[i], UI_FONT_LARGE, thirds) + 9.0f;
+        }
+    } while (sum > right - x && thirds > 2);
+    pad = n > 0 ? (right - x - sum) / (float)n + 9.0f : 0.0f;
+    for (i = 0; i < n; i++) {
+        const float w = fx_text_w(c, word[i], UI_FONT_LARGE, thirds) + pad;
+
+        if (i > 0 && i != cur && i != cur + 1) {
+            bar_divider(c, s, leans, x);
+        }
+        bar_word(c, s, leans, x, w, word[i], i == cur, rgb, thirds);
+        spot[i] = (UiSpot){ { 0, 0, 0, 0 }, 0.0f, 0.0f, 0 };
+        spot[i].r = (EidosUiRect){ (int)ceilf(x + d), 0, (int)floorf(x + w + d) - (int)ceilf(x + d), 23 };
+        spot[i].lean_l = spot[i].lean_r = leans ? LEAN : 0.0f;
+        x += w;
+    }
+}
+
+void pl_bar_frame(EidosUiCtx *c, int leans, const UiSpot *spot, u32 rgb)
+{
+    static const float row[4][2] = { { 0.3f, 3.0f }, { 19.95f, 22.65f }, { 0.3f, 22.65f }, { 0.3f, 22.65f } };
+    const float x = (float)spot->r.x + 1.5f, w = (float)spot->r.w - 3.0f, k = leans ? LEAN : 0.0f;
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        const float a = row[i][0], b = row[i][1], l = i == 3 ? x + w - 2.7f : x, r = i == 2 ? x + 2.7f : x + w;
+
+        pl_lean(c, l - a * k, r - a * k, a, l - b * k, r - b * k, b, rgb, 255);
     }
 }
 

@@ -15,7 +15,7 @@
 #define PARTY_W 49.5f           /* Horos: the band beside it               */
 #define ICON 7                  /* thirds: a place of the box              */
 #define SMALL 5                 /* of the party                            */
-#define NAV_W 84.0f             /* the box's name between its arrows       */
+#define NAV_W 88.0f             /* the box's name between its arrows       */
 #define FUNNEL_W 25.5f
 #define BAR_H 23.25f
 
@@ -422,21 +422,6 @@ static void draw_cursor(const PcPage *p)
 
 /* ---- the words over the page ---- */
 
-static void bar_piece(const PcPage *p, float x, float w, float a, float b, u32 rgb)
-{
-    const float up = p->line.leans ? (BAR_H / 2.0f - a) * 0.30f : 0.0f, down = p->line.leans ? (BAR_H / 2.0f - b) * 0.30f : 0.0f;
-
-    pl_lean(p->c, x + up, x + w + up, a, x + down, x + w + down, b, rgb, 255);
-}
-
-static void bar_frame(const PcPage *p, float x, float w)
-{
-    bar_piece(p, x + 1.5f, w - 3.0f, 1.5f, 4.2f, PC_RED);
-    bar_piece(p, x + 1.5f, w - 3.0f, BAR_H - 4.2f, BAR_H - 1.5f, PC_RED);
-    bar_piece(p, x + 1.5f, 2.7f, 1.5f, BAR_H - 1.5f, PC_RED);
-    bar_piece(p, x + w - 4.2f, 2.7f, 1.5f, BAR_H - 1.5f, PC_RED);
-}
-
 static UiSpot bar_spot(const PcPage *p, float x, float w)
 {
     const float lean = p->line.leans ? 0.30f : 0.0f, up = BAR_H / 2.0f * lean;
@@ -477,7 +462,7 @@ static void draw_nav(const PcPage *p, float x)
         snprintf(count, sizeof count, "%d/%d", page + 1, pages);
         name = pages > 1 ? count : name;
     }
-    thirds = pl_text_fit(p->c, name, NAV_W - 34.0f, 4);
+    thirds = pl_text_fit(p->c, name, NAV_W - 43.0f, 4);
 
     side_arrow(p, x + 9.75f, -1.0f);
     side_arrow(p, x + NAV_W - 9.75f, 1.0f);
@@ -491,8 +476,10 @@ static void draw_nav(const PcPage *p, float x)
         m->name = bar_spot(p, x + 24.0f, NAV_W - 48.0f);
         m->next = bar_spot(p, x + NAV_W - 24.0f, 24.0f);
         if (m->at_lit && m->at >= UI_PC_AT_PREV && m->at <= UI_PC_AT_NEXT) {
-            bar_frame(p, m->at == UI_PC_AT_NAME ? x + 22.0f : m->at == UI_PC_AT_PREV ? x - 1.0f : x + NAV_W - 24.0f,
-                      m->at == UI_PC_AT_NAME ? NAV_W - 44.0f : 25.0f);
+            const float w = m->at == UI_PC_AT_NAME ? NAV_W - 36.0f : 22.0f;
+            const UiSpot at = bar_spot(p, m->at == UI_PC_AT_NAME ? x + 18.0f : m->at == UI_PC_AT_PREV ? x + 0.5f : x + NAV_W - 22.5f, w);
+
+            pl_bar_frame(p->c, p->line.leans, &at, PC_RED);
         }
     }
 }
