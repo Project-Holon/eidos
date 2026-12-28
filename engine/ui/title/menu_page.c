@@ -6,7 +6,7 @@
 
 #include "title.h"
 #include "../theme_pages.h"
-#include "../../../sdk/port.h"
+#include "port.h"
 
 extern u32 ZONEDATA_CheckEventFlag(void *ev, s32 flag) TT_WEAK;
 extern const char *bw_mp_version(void) TT_WEAK;
