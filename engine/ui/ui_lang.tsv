@@ -11,6 +11,7 @@ Ability	Talent	Fähigkeit	Abilità	Habilidad
 Amount	Quantité	Anzahl	Quantità	Cantidad
 Arrows	Flèches	Pfeile	Frecce	Flechas
 Attack	Attaque	Angriff	Attacco	Ataque
+NICKNAME	SURNOM	SPITZNAME	SOPRANNOME	MOTE
 BACK	RETOUR	ZURÜCK	INDIETRO	ATRÁS
 BADGES	BADGES	ORDEN	MEDAGLIE	MEDALLAS
 BAG	SAC	BEUTEL	BORSA	MOCHILA
@@ -26,6 +27,7 @@ BUY	ACHETER	KAUFEN	COMPRA	COMPRAR
 Back	Retour	Zurück	Indietro	Atrás
 Battle	Combat	Kampf	Lotta	Combate
 Berries	Baies	Beeren	Bacche	Bayas
+BOX NAME	NOM DE LA BOÎTE	BOX-NAME	NOME BOX	NOMBRE DE CAJA
 Box name?	Nom de la boîte?	Box-Name?	Nome del box?	¿Nombre de la caja?
 Boxes	Boîtes	Boxen	Box	Cajas
 Busy	Occupé	Belegt	Occupato	Ocupado
@@ -267,6 +269,7 @@ YES	OUI	JA	SÌ	SÍ
 Yes	Oui	Ja	Sì	Sí
 Your friend's name?	Nom de votre ami?	Name deines Freundes?	Nome dell'amico?	¿Nombre de tu amigo?
 Your message to passersby?	Votre message aux passants?	Deine Nachricht an Passanten?	Messaggio per i passanti?	¿Mensaje para los transeúntes?
+YOUR NAME	VOTRE NOM	DEIN NAME	IL TUO NOME	TU NOMBRE
 Your name?	Votre nom?	Dein Name?	Il tuo nome?	¿Tu nombre?
 Your rival's name?	Nom de votre rival?	Name deines Rivalen?	Nome del rivale?	¿Nombre de tu rival?
 lower	min.	klein	minusc.	minús.

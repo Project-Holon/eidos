@@ -508,6 +508,7 @@ typedef struct UiShopPage {
 
 /* ---- pages with a header of their own ---- */
 
+#include "pages/name.h"
 #include "pages/townmap.h"
 #include "pages/card.h"
 #include "pages/pc.h"
@@ -539,12 +540,13 @@ struct UiThemePages {
     void (*summary)(EidosUiCtx *c, UiSummaryPage *m);
     void (*bag)(EidosUiCtx *c, UiBagPage *m);
     void (*shop)(EidosUiCtx *c, UiShopPage *m);
+    void (*name)(EidosUiCtx *c, UiNamePage *m);
     void (*townmap)(EidosUiCtx *c, UiTownMapPage *m);
     void (*card)(EidosUiCtx *c, UiCardPage *m);
+    void (*settings)(EidosUiCtx *c, UiSettingsPage *m);
     void (*pc)(EidosUiCtx *c, UiPcPage *m);
     void (*cgear)(EidosUiCtx *c, UiCgearMenu *m);
     void (*cgear_custom)(EidosUiCtx *c, UiCgearCustom *m);
-    void (*settings)(EidosUiCtx *c, UiSettingsPage *m);
     void (*wireless)(EidosUiCtx *c, UiWirelessPage *m);
     void (*online)(EidosUiCtx *c, UiOnlinePage *m);
     void (*gear_help)(EidosUiCtx *c, UiGearHelpPage *m);
