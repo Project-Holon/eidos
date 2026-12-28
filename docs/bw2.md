@@ -143,13 +143,32 @@ and exports a save, and a theme draws it from `UiSavesPage`
 in every language. Where things lie in a save file is in
 `games/bw2/save_layout.h`, named by `EIDOS_GAME_SAVE_H`.
 
+### The first start
+
+A start without `--save-dir` or a test's options is a player's
+(`games/bw2/start.c`). The program has no data folder built in: `--data-root`,
+then `BW_DATA_ROOT`, then the folder made from the player's ROM. With none there
+the setup window of Black (`engine/platform/wizard.c`) asks for the ROM, and
+`--no-window --rom FILE` does the same without a window. The reading is
+`install/`, which knows no game by itself: `install/family.h` is the table of
+the pair a program is for (codes, names, known dumps, the languages it plays),
+Black's in `install/family.c`, this game's in `games/bw2/family.c`. All fourteen
+known dumps of Black 2 and White 2 are recognised. A program plays one version,
+in English, and refuses the others by name.
+
+The data lies in `bw2/` in the eidos folder, beside Black's and never mixed with
+it. Saves and settings are in `profiles/Black 2` (or `White 2`) in the user
+folder, or where `--profile-dir` says.
+
 ### The styles
 
 `games/bw2/themes/styles.h` lists the styles this game offers: Achroma, Horos
 and Helix, and none of Black's. The chosen one is kept as `ui_theme_bw2`, beside
 Black's `ui_theme`, so the two games can share a settings file. A name this game
 does not offer stands for the first style and stays in the file until the player
-chooses another. A program older than this key drops its line when it writes the
+chooses another. The chooser (`engine/ui/title/style.c`) shows each style's own
+title menu, and after a first battle in a style a picture of that battle, kept in
+`style-cards/` beside the saves. A program older than this key drops its line when it writes the
 settings.
 
 ### The battle on the real map
@@ -171,7 +190,7 @@ tells how the builder works.
 What Black has and this game does not yet (`sets/backdrop/backdrop.c`): remade
 models, the gyms' devices as the files have them, N's
 close-up, the clouds under the League, the blocks of Black City and White Forest,
-the sun's shadows on the map, the ball's shadow. White 2's own zones and areas
+the ball's shadow. White 2's own zones and areas
 (the pairs its program puts in place of Black 2's) are not used, so its Opelucid
 City is Black 2's.
 
