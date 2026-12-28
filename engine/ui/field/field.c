@@ -367,6 +367,17 @@ static UiFieldTalk g_talk;
 static u32 g_talk_open, g_talk_seen;
 static int g_talk_hint;                 /* the key hint tapped on it, -1 none  */
 
+/* The clerk's question, "Buy" and "Sell": only Black and White open a window
+ * with the money beside it. */
+static int talk_of_shop(const UiAnswers *a)
+{
+    enum { TEXT_SCRIPT = 3, BANK_SHOP = 424, LINE_BUY = 5, LINE_SELL = 6 };
+
+    return a->n >= 2 && a->first == 0 && a->label[0] != NULL && a->label[1] != NULL && a->label[0][0] != '\0'
+        && strcmp(a->label[0], ui_game_line(TEXT_SCRIPT, BANK_SHOP, LINE_BUY)) == 0
+        && strcmp(a->label[1], ui_game_line(TEXT_SCRIPT, BANK_SHOP, LINE_SELL)) == 0;
+}
+
 /* `keys`: it waits for the player (a passer-by's words do not). */
 void field_talk_page(EidosUiCtx *c, const EidosUiFrame *in, int keys)
 {
@@ -403,7 +414,7 @@ void field_talk_page(EidosUiCtx *c, const EidosUiFrame *in, int keys)
     {
         void *gd = GAMESYSTEM_GetGameData != NULL && ui_game_system() != NULL ? GAMESYSTEM_GetGameData(ui_game_system()) : NULL;
 
-        g_talk.purse = g_talk.money != NULL && gd != NULL && GAME_DATA_GetMiscSave != NULL && MISC_GetMoney != NULL
+        g_talk.purse = (g_talk.money != NULL || talk_of_shop(&g_talk.ask)) && gd != NULL && GAME_DATA_GetMiscSave != NULL && MISC_GetMoney != NULL
                      ? (int)MISC_GetMoney(GAME_DATA_GetMiscSave(gd)) : UI_NO_VALUE;
     }
     ui_theme_pages()->field_talk(c, &g_talk);
