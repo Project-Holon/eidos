@@ -130,7 +130,12 @@ The title keeps its close-up with the cry. Its last picture then stands until th
 menu's scene has taken over the camera and the models, the camera goes back to
 the whole view, and the theme brings its page in by `UiTitlePage.come`. A key
 pressed meanwhile is kept for the menu. A theme without a page for the menu, and
-the two DS screens, keep the game's own fade.
+the two DS screens, keep the game's own fade. A theme draws its own PRESS START
+in the slot `title_start` of `UiThemePages`: `UiTitleStart` says when it lights
+up and how far it has left after the key.
+
+The ability's plate in battle slides in as in Black, but these themes do not
+draw its flash.
 
 Several saves work as in Black: CONTINUE shows one, LEFT and RIGHT (UP and DOWN
 in Achroma) change it, NEW GAME takes a free slot. The new game's file and its
