@@ -401,7 +401,7 @@ static void walk_yesno(const Shop *s, u32 now)
 #define ACCENT       UI_SKY
 #define ACCENT2      UI_CYAN2
 #define SHADOW       0x041428u
-#define YEN          "\xEF\xBF\xA5"
+#define MONEY_SIGN   "$"         /* the game's font draws its own sign for it */
 
 typedef struct Hint {
     const char *key, *what;
@@ -491,7 +491,7 @@ static void price_text(const Shop *s, u32 price, char *out, int max)
     } else if (s->pays == SHOP_PAYS_ITEM) {
         snprintf(out, (size_t)max, "\xC3\x97%u", price);
     } else {
-        snprintf(out, (size_t)max, YEN "%u", price);
+        snprintf(out, (size_t)max, MONEY_SIGN "%u", price);
     }
 }
 

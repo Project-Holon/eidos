@@ -444,7 +444,7 @@ static void card_row(EidosUiCtx *c, int x, int y, int w, int h, const char *labe
     menu_box_text(c, x, y, w, h, label, UI_CARD_L, UI_CARD_D, UI_FONT_LARGE, 0, 6);
     menu_box_text(c, x, y, w, h, value, UI_WHITE, UI_CARD_D, UI_FONT_LARGE, 2, 8);
     if (money) {
-        ui_text(c, x + w - 8 - vw - 13, y + menu_text_cy(h, UI_FONT_LARGE), "\xEF\xBF\xA5", UI_WHITE,
+        ui_text(c, x + w - 11 - vw - ui_text_w("$", UI_FONT_LARGE), y + menu_text_cy(h, UI_FONT_LARGE), "$", UI_WHITE,
                 UI_CARD_D, UI_FONT_LARGE, 1);
     }
 }
