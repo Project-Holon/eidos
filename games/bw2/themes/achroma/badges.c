@@ -230,6 +230,8 @@ void ac_badges(EidosUiCtx *c, UiBadgesPage *m)
             fx_part_end(c, &part);
         }
     }
+    /* the line between the fields and the strip */
+    ui_fill(c, 0, (int)top - 1, m->in.w, 1, 0, 255);
     draw_words(c, m, b, top);
     if (m->speaks && b->won) {
         draw_tag(c, m, b, f.foot);
