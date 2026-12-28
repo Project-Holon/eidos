@@ -714,21 +714,19 @@ const UiImage *card_badge(int n)
 }
 
 /* The keys that turn the card: on the badge viewer the arrows turn a badge,
- * so the turn is made here and the game does not get them. */
+ * so the turn is made here and the game does not get them.  A page that shows
+ * one Badge's words goes through the Badges with UP and DOWN. */
 static void card_keys(const CardInfo *ci, const EidosUiFrame *in)
 {
     const u32 keys = BW_KEY_LEFT | BW_KEY_RIGHT | BW_KEY_A, edge = eidos_ui_keys_pressed();
 
-    eidos_ui_take_keys(g_card_show > 0 ? keys | BW_KEY_UP | BW_KEY_DOWN : keys);
-    if (g_card_show <= 0 && UI_THEME_PAGE(card) && card_page_picks(0)) {
-        if ((edge & (BW_KEY_LEFT | BW_KEY_RIGHT)) != 0u) {
-            (void)card_page_picks((edge & BW_KEY_RIGHT) != 0u ? 1 : -1);
-        }
-        if ((edge & BW_KEY_A) != 0u) {
-            card_flip(ci, in);
-        }
-    } else if ((edge & keys) != 0u) {
+    const int picks = g_card_show <= 0 && UI_THEME_PAGE(card) && card_page_picks(0);
+
+    eidos_ui_take_keys(g_card_show > 0 || picks ? keys | BW_KEY_UP | BW_KEY_DOWN : keys);
+    if ((edge & keys) != 0u) {
         card_flip(ci, in);
+    } else if (picks && (edge & (BW_KEY_UP | BW_KEY_DOWN)) != 0u) {
+        (void)card_page_picks((edge & BW_KEY_DOWN) != 0u ? 1 : -1);
     }
     if (g_card_show > 0 && (edge & (BW_KEY_UP | BW_KEY_DOWN)) != 0u) {
         g_card.scroll += (edge & BW_KEY_DOWN) != 0u ? 1 : -1;   /* the records (kept in their bounds where they are drawn) */

@@ -54,7 +54,7 @@ typedef struct UiCardPage {
     UiCardBadge badge[UI_CARD_BADGES];
     UiPageHints hints;
     UiSpot card;                /* out: a tap on it turns it                   */
-    int picks_badge;            /* out, 1: the front shows the Badge picked, so LEFT and RIGHT go through the Badges */
+    int picks_badge;            /* out, 1: the front shows the Badge picked, so UP and DOWN go through the Badges */
     int badge_cur;              /* the Badge picked, or UI_NO_VALUE: none won  */
     u32 badge_age;              /* frames since it was picked                  */
     const char *n_won_words;    /* "2 Badges"                                  */

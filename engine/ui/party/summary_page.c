@@ -433,6 +433,7 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
         g_no_ribbons = 1;
     }
     if (s->mode == 2) {
+        f.column = m->page == UI_SUM_FORGET && m->move[1].spot.r.y > m->move[0].spot.r.y;   /* (as it was drawn last) */
         party_forget_keys(s, in->frame, &f);
     } else if (!s->egg && s->page == 0 && idle && rd32(s->work, SW_PAGE + 4) == 0 && ov131_P_STATUS_RequestRefresh != NULL) {
         /* (summary_run has the reason) */
@@ -520,11 +521,12 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
                 h[n].key = "Arrows"; h[n++].what = ui_tr("Move");
                 h[n].key = "L R"; h[n++].what = ui_tr("Page");
             } else if (s->max > 1 && m->n_tab > 1 && s->input_enabled) {
-                h[n].key = "Arrows"; h[n++].what = ui_tr("Page, Pok\xC3\xA9mon");
+                h[n].key = "L R"; h[n++].what = ui_tr("Page");
+                h[n].key = "Up Down"; h[n++].what = ui_tr("Pok\xC3\xA9mon");
             } else if (s->max > 1 && s->input_enabled) {
                 h[n].key = "Up Down"; h[n++].what = ui_tr("Pok\xC3\xA9mon");
             } else if (m->n_tab > 1 && s->input_enabled) {
-                h[n].key = "Left Right"; h[n++].what = ui_tr("Page");
+                h[n].key = "L R"; h[n++].what = ui_tr("Page");
             }
         }
         m->hints.n = n;

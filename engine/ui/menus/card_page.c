@@ -416,7 +416,7 @@ int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int bac
     m.hints.hint[m.hints.n].key = "A";
     m.hints.hint[m.hints.n++].what = ui_tr("Flip");
     if (m.picks_badge && m.face == UI_CARD_FRONT && m.n_won > 1) {
-        m.hints.hint[m.hints.n].key = "Left Right";
+        m.hints.hint[m.hints.n].key = "Up Down";
         m.hints.hint[m.hints.n++].what = ui_tr("Badge");
     }
     m.hints.hint[m.hints.n].key = "B";

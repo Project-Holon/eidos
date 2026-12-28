@@ -481,6 +481,7 @@ void party_draw_forget_page(EidosUiCtx *c, const SummaryView *s, int x, int y, i
 int party_move_pp(u32 mv);
 /* The game's page for a move to forget, as it stands: a move is picked (its slot), or the page is on its way. */
 typedef struct PartyForget {
+    int column;                 /* in: the page has the moves one under the other, not two by two */
     int picking, held, busy;
 } PartyForget;
 void party_forget_keys(const SummaryView *s, u32 frame, PartyForget *f);
