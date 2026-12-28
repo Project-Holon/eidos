@@ -45,6 +45,7 @@
 
 #include "debug.h"
 
+#define RETURN_AT 8      /* ScriptedBattleArgs.returnImmediately, ov012/event_battle.c */
 #define OV_EVENTS    12     /* event_battle.c, eventdata_system.c */
 #define OV_MAPCHANGE 35     /* event_mapchange.c */
 #define OV_FIELD     36     /* fieldmap.c, field_encount.c */
@@ -122,7 +123,6 @@ void *ov036_EVENT_FIELDMAP_CONTROL_StartFadeIn(void *gs, void *fm, int effect, i
                                                u8 season_shown, u8 season_target);
 
 static unsigned g_wait, g_waited, g_still;
-static int g_fade_back;         /* a scripted wild battle ends on a black screen */
 
 static void *game_system(void)
 {
@@ -312,7 +312,10 @@ static void battle(const char *s)
     }
     if (sscanf(s, "wild %u %u %u", &a, &b, &c) >= 1) {
         ev = ov036_FIELD_ENCOUNT_StartScriptedWild(ov036_FIELDMAP_GetEncount(fm), (u16)a, (u8)b, 0, (u16)c);
-        g_fade_back = 1;
+        /* The event of the wild grass and of the scripts: without a script it
+         * brings the screen back, and to the Pokemon Center after a loss
+         * (ScriptedBattleArgs.returnImmediately, ov012/event_battle.c). */
+        ((u8 *)GAME_EVENT_GetWork(ev))[RETURN_AT] = 0;
     } else if ((n = sscanf(s, "trainer %u %u", &a, &b)) >= 1) {
         if (n == 1) {
             b = (unsigned)ov012_EVENT_TRAINER_GetBattleType((int)a);
@@ -440,13 +443,6 @@ int bw2_debug_waiting(void)
         return 0;
     }
     fm = quiet_field();
-    if (fm != NULL && g_fade_back) {
-        /* What the script that starts such a battle does after it. */
-        g_fade_back = 0;
-        GAMESYSTEM_SetEvent(game_system(),
-                            ov036_EVENT_FIELDMAP_CONTROL_StartFadeIn(game_system(), fm, 0, 0, 1, 0, 0));
-        fm = NULL;
-    }
     g_still = fm != NULL ? g_still + 1u : 0u;
     g_waited++;
     if (g_still < QUIET_FRAMES && g_waited < g_wait) {
