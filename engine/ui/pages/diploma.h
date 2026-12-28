@@ -16,6 +16,7 @@ typedef struct UiDiplomaPage {
     int kind;                   /* UI_DIPLOMA_*                                */
     const UiImage *paper;       /* the game's own picture of it, with its words, UI_DIPLOMA_W x UI_DIPLOMA_H: it
                                    changes (the paper comes down); NULL: not there yet */
+    const char *name;           /* "Hilbert"                                   */
     const char *player;         /* "PLAYER: Hilbert"                           */
     const char *what;           /* what it is for                              */
     UiPageHints hints;

@@ -23,6 +23,7 @@ typedef struct UiGearButton {
 typedef struct UiWirelessPage {
     UiPageIn in;
     UiPageTop top;              /* title: "WIRELESS"                           */
+    int girl;                   /* the player                                  */
     int n_button, n_fact;
     UiGearButton button[UI_WIRELESS_BUTTONS];
     struct { const char *name, *value; } fact[UI_WIRELESS_FACTS];

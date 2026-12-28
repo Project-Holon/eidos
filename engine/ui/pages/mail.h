@@ -17,6 +17,7 @@ typedef struct UiMailRow {
     const char *name;           /* who wrote it                                */
     int girl;                   /* ... a girl                                  */
     int hover;                  /* the pointer is on it                        */
+    const UiImage *paper;       /* the empty paper it is written on, UI_LETTER_W x UI_LETTER_H; NULL: none */
     UiSpot spot;                /* out                                         */
 } UiMailRow;
 
@@ -32,12 +33,14 @@ typedef struct UiMailPage {
     const UiImage *cover;       /* the box's own picture on the DS, 68 x 48    */
     const UiImage *letter;      /* the chosen letter with its words, UI_LETTER_W x UI_LETTER_H; NULL: none */
     const char *who, *from, *title;     /* "Bianca", "From Bianca", "Bianca's Mail"; "": no letter is chosen */
+    const char *design;         /* "Greet Mail", the chosen letter's paper; "": none */
     const char *said;           /* what the game asks or says, "": nothing     */
     int more;                   /* it waits for a key                          */
     UiAnswers ask;              /* UI_MAIL_MENU: READ, ERASE, GIVE, CANCEL; UI_MAIL_ASK: YES, NO */
     UiPageHints hints;
     int column;                 /* out: 1: the rows stand one below the other: UP and DOWN go one on, LEFT and RIGHT
-                                   turn the page; 0: two side by side, as on the DS */
+                                   turn the page; 2: five side by side: LEFT and RIGHT go one on, UP and DOWN to the other
+                                   line; 0: two side by side, as on the DS */
     int across;                 /* out: 1: the answers stand side by side: LEFT and RIGHT move between them too */
     UiSpot prev, next;          /* out: the list's page before and after; w 0: there is none */
     UiSpot list;                /* out: the rows, for the wheel                */

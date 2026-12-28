@@ -62,6 +62,7 @@ enum { MBS_MESSAGE = 3, MBS_CONFIRM = 4, MBS_FLASH = 5, MBS_LIST = 9, MBS_OPEN =
 
 /* The papers and the box's picture (archive 155): colours, characters and screen of the twelve designs, and the box. */
 #define MAIL_CHARS   12u
+#define MAIL_ITEM    137u       /* Greet Mail, the first design's item */
 #define MAIL_SCREENS 24u
 #define COVER_SCREEN 41u
 #define COVER_CHARS  42u
@@ -241,6 +242,22 @@ static const UiImage *letter_picture(const u8 *mail)
     return g_letter.im.rgba != NULL ? &g_letter.im : NULL;
 }
 
+/* A design's empty paper, kept. */
+static const UiImage *mail_paper(u32 design)
+{
+    static UiImage im[MAIL_CHARS];
+    static u8 tried[MAIL_CHARS];
+
+    if (design >= MAIL_CHARS) {
+        return NULL;
+    }
+    if (!tried[design]) {
+        tried[design] = 1;
+        im[design] = ui_arc_screen(UI_ARC_MAIL, MAIL_CHARS + design, MAIL_SCREENS + design, design, UI_LETTER_W, UI_LETTER_H);
+    }
+    return im[design].rgba != NULL ? &im[design] : NULL;
+}
+
 static const UiImage *mail_cover(void)
 {
     static UiImage im;
@@ -408,6 +425,7 @@ static void mail_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         m.row[i].there = mail != NULL;
         m.row[i].girl = mail != NULL && rd8(mail, ML_GENDER) != 0;
         m.row[i].name = names[i];
+        m.row[i].paper = mail != NULL ? mail_paper(rd8(mail, ML_DESIGN)) : NULL;
         m.row[i].hover = m.step == UI_MAIL_LIST && (ui_spot_hit(&m.row[i].spot) & EIDOS_UI_HOVER) != 0;
     }
     /* the letter: the opened one, else the one the cursor is on */
@@ -428,6 +446,7 @@ static void mail_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         snprintf(from, sizeof from, ui_trf("From %s"), who);
         snprintf(title, sizeof title, ui_trf("%s's Mail"), who);
     }
+    m.design = mail != NULL ? ui_item_name(MAIL_ITEM + rd8(mail, ML_DESIGN)) : "";
     m.from = from;
     m.title = title;
     said[0] = '\0';
@@ -461,16 +480,23 @@ static void mail_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     hint = ui_page_hints_input(&m.hints);
     taken = 0;
     if (m.column && m.step == UI_MAIL_LIST) {
-        eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
+        eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT | (m.column == 2 ? BW_KEY_L | BW_KEY_R : 0u));
         taken = eidos_ui_keys_pressed();
     }
     if (hint >= 0) {
         return;
     }
     if (state == MBS_LIST) {
+        const u32 before = m.column == 2 ? BW_KEY_L : BW_KEY_LEFT, after = m.column == 2 ? BW_KEY_R : BW_KEY_RIGHT;
+
         to = m.cur;
         if (g_mail_walk.n == 0) {
-            to += (taken & BW_KEY_DOWN) ? 1 : (taken & BW_KEY_UP) ? -1 : 0;
+            if (m.column == 2) {
+                to += (taken & BW_KEY_RIGHT) ? 1 : (taken & BW_KEY_LEFT) ? -1 : 0;
+                to += (taken & BW_KEY_DOWN) && to < 5 ? 5 : (taken & BW_KEY_UP) && to >= 5 ? -5 : 0;
+            } else {
+                to += (taken & BW_KEY_DOWN) ? 1 : (taken & BW_KEY_UP) ? -1 : 0;
+            }
             to -= m.column ? eidos_ui_wheel(ui_spot_box(&m.list)) : 0;
             to = ui_clamp(to, 0, UI_MAIL_ROWS - 1);
             if (to != m.cur) {
@@ -478,9 +504,9 @@ static void mail_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             }
         }
         mail_walk();
-        if (((taken & BW_KEY_LEFT) || (ui_spot_hit(&m.prev) & EIDOS_UI_CLICK)) && m.page > 0) {
+        if (((taken & before) || (ui_spot_hit(&m.prev) & EIDOS_UI_CLICK)) && m.page > 0) {
             tap(MB_PREV_X, MB_BUTTON_Y);
-        } else if (((taken & BW_KEY_RIGHT) || (ui_spot_hit(&m.next) & EIDOS_UI_CLICK)) && m.page + 1 < m.pages) {
+        } else if (((taken & after) || (ui_spot_hit(&m.next) & EIDOS_UI_CLICK)) && m.page + 1 < m.pages) {
             tap(MB_NEXT_X, MB_BUTTON_Y);
         }
         for (i = 0; i < UI_MAIL_ROWS; i++) {

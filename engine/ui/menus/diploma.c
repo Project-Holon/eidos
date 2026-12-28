@@ -65,6 +65,7 @@ static void diploma_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     slot[0] = name;
     ui_game_text_fill(3, DIPLOMA_BANK, 4, slot, 1, player, (int)sizeof player);
     ui_page_top(&m.top, ui_tr("DIPLOMA"), name, clock, (int)sizeof clock);
+    m.name = name;
     m.player = player;
     m.what = diploma_what(m.kind);
     paper.w = UI_DIPLOMA_W;

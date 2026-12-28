@@ -8,6 +8,8 @@
 extern void  *GAMESYSTEM_GetGameComm(const void *gs) MN_WEAK;
 extern int    INTRUDE_COMM_GetRequestState(void *comm) MN_WEAK;
 extern int    INTRUDE_COMM_CountEventPeers(void *comm) MN_WEAK;
+extern void  *GAME_DATA_GetMyStatus(void *gd) MN_WEAK;
+extern u32    MYSTATUS_GetSex(const void *status) MN_WEAK;
 
 /* ------------------------------------------------------------------ */
 /* The C-Gear's Wireless app                                           */
@@ -56,6 +58,7 @@ static void wireless_page(EidosUiCtx *c, const EidosUiFrame *in, const void *w, 
     static char clock[8], here[64], players[16];
     static u32 seen, opened, last;
     const u32 edge = eidos_ui_keys_seen(&last);
+    void *gd = game_data(), *me = gd != NULL && GAME_DATA_GetMyStatus != NULL ? GAME_DATA_GetMyStatus(gd) : NULL;
     int hint;
 
     if (in->frame - seen > 2u) {
@@ -67,6 +70,7 @@ static void wireless_page(EidosUiCtx *c, const EidosUiFrame *in, const void *w, 
     m.in.age = in->frame - opened;
     m.in.closing = UI_NEVER;
     ui_page_top(&m.top, ui_tr("WIRELESS"), "", clock, (int)sizeof clock);
+    m.girl = me != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(me) == 1u;
     m.n_button = UI_WIRELESS_BUTTONS;
     m.button[0].label = ui_tr("ENTRALINK");
     snprintf(here, sizeof here, ui_trf("%d in the Entralink."), people);
