@@ -34,7 +34,7 @@ const UiThemePages *ui_theme_pages(void)
 {
     const UiThemeOps *t = ui_theme_active();
 
-    return t != NULL && t->fine && g_ui_canvas.w >= 640 && g_ui_canvas.h >= 360 ? t->pages : NULL;
+    return t != NULL && g_ui_canvas.w >= 640 && g_ui_canvas.h >= 360 ? t->pages : NULL;
 }
 
 int ui_theme_page_missing(const char *name)

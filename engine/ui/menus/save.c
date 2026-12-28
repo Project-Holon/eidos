@@ -260,6 +260,7 @@ static void save_page(EidosUiCtx *c, const EidosUiFrame *in, const SaveInfo *s)
     seen = in->frame;
     ui_page_in(c, in, &m.in);
     m.in.age = in->frame - opened;
+    m.bar = ui_page_field_bar(c, in);
     m.in.closing = UI_NEVER;
     m.top.title = ui_tr("SAVE");
     m.top.right = m.place = place_name(gs, place, (int)sizeof place);

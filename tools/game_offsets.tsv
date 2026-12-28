@@ -206,6 +206,8 @@ engine/ui/recipe_shop.c	T_ITEMID	ov021/scrcmd_shop.c	ShopTask	shop.itemId
 engine/ui/recipe_shop.c	T_PRICE	ov021/scrcmd_shop.c	ShopTask	shop.price
 engine/ui/recipe_shop.c	T_MAXQTY	ov021/scrcmd_shop.c	ShopTask	shop.maxQuantity
 engine/ui/recipe_shop.c	T_QTY	ov021/scrcmd_shop.c	ShopTask	shop.quantity
+engine/ui/recipe_shop.c	T_BPDATA	ov021/scrcmd_shop.c	ShopTask	shop.battlePointData
+engine/ui/recipe_shop.c	YN_CUR	arm9/bmp_menu.c	BmpMenu	selected
 engine/ui/recipe_starter.c	PW_SUBSTATE	ov223/psel.c	struct PselWork	subState
 engine/ui/recipe_starter.c	PW_SELECTED	ov223/psel.c	struct PselWork	menuSelected
 engine/ui/recipe_starter.c	PW_STRBUF	ov223/psel.c	struct PselWork	strbuf
