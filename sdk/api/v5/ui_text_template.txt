@@ -950,6 +950,7 @@ Solo: on this device =
 %s: room port %s = 
 %s: world %s = 
 CHOOSE A POKÉMON = 
+NEW! = 
  by fishing = 
  in grass or caves = 
  On a mod, %s and %s: earlier or later in the load order. = 
@@ -1787,7 +1788,6 @@ Sign =
 Physical = 
 Special = 
 Status move = 
-NEW! = 
 
 # Labels the interface draws that have no translation of its own yet.
 

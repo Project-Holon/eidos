@@ -948,6 +948,7 @@ Solo: on this device	Solo: sur cet appareil	Solo: auf diesem Gerät	Solo: su que
 %s: room port %s	%s: port de salle %s	%s: Raum-Port %s	%s: porta stanza %s	%s: puerto de sala %s
 %s: world %s	%s: monde %s	%s: Welt %s	%s: mondo %s	%s: mundo %s
 CHOOSE A POKÉMON	CHOISIS UN POKÉMON	WÄHLE EIN POKÉMON	SCEGLI UN POKÉMON	ELIGE UN POKÉMON
+NEW!	NOUV.	NEU!	NUOVO!	¡NUEVO!
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is
@@ -1791,4 +1792,3 @@ Sign	Signer	Unterschreiben	Firma	Firmar
 Physical	Physique	Physisch	Fisico	Físico
 Special	Spéciale	Spezial	Speciale	Especial
 Status move	Statut	Status	Di stato	Estado
-NEW!	NOUV.	NEU!	NUOVO!	¡NUEVO!
