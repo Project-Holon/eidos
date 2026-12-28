@@ -1103,6 +1103,7 @@ int eidos_firstrun(const BwSetupRequest *req, char *data_dir, size_t n,
     if (getenv("EIDOS_SETUP_KEYS") != NULL) {
         cfg.script = test_keys;
         cfg.pick = test_pick;
+        cfg.shot_prefix = getenv("EIDOS_SETUP_SHOTS");
     }
     cfg.dir_out = made_in;
     cfg.dir_len = sizeof(made_in);

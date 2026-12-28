@@ -333,7 +333,7 @@ starts. They can be set by hand to try that behaviour on a desktop.
 | `EIDOS_PHONE=1` | Offers the on-screen controller (`engine/ui/touchpad.c`). The Android and iOS hosts set it. |
 | `EIDOS_TOUCH_DEVICE=1` | The device is a touch screen: no pointer hover (`engine/boot/vita.c` sets it). |
 | `EIDOS_CONSOLE=<name>` | The first-run screen names the console and the folder for the ROM in place of a file dialog (`install/picker.c`). |
-| `EIDOS_SETUP_KEYS="Right,pick:FILE,Return"` | The first-run setup window opens in a hidden run too and gets these keys, one every second and a half (`Return`, `Escape`, `Tab`, `Left`, `Right`, `O`); `pick:FILE` is what its file dialog answers from then on, `file:FILE` a file dragged onto it. The run needs a `--data-root` without playable data. Code: `engine/platform/wizard.c`. |
+| `EIDOS_SETUP_KEYS="Right,pick:FILE,Return"` | The first-run setup window opens in a hidden run too and gets these keys, one every second and a half (`Return`, `Escape`, `Tab`, `Left`, `Right`, `O`); `pick:FILE` is what its file dialog answers from then on, `file:FILE` a file dragged onto it. The run needs a `--data-root` without playable data. `EIDOS_SETUP_SHOTS=FILE` beside it writes each of its screens to `FILE-<screen>.bmp`. Code: `engine/platform/wizard.c`. |
 | `EIDOS_ROM_FOLDER=<dir>` | The folder searched for a `.nds` file when the other version's ROM is wanted (`engine/boot/profile.c`). |
 | `EIDOS_EDGE_MARGIN=<percent>` | Keeps the interface that many percent of the width off each side, for a phone whose screen curves (`engine/platform/platform.c`). The Android host sets it. |
 | `EIDOS_PUBLIC_DIR=<dir>` | Android: the public folder for screenshots and exported saves (`host/main.c`). |
