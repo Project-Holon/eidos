@@ -35,6 +35,11 @@ static const char *const k_tree_shadow_names[] = { "ki00c2", "ki02c" };
  * into their panels first, each a foliage piece of its own (up to 40 wide), so the panel the camera stands in goes
  * without the rest of the wall; a tree may then be up to 44 wide. */
 
+int bmap_tree_picture(const BmapScene *s, const BmapDraw *d)
+{
+    return NAMED(s, d, k_tree_names) || NAMED(s, d, k_tree_shadow_names);
+}
+
 /* The placed objects (a building with its door, a gravestone, a bench, the ferry: every triangle of a placed model
  * that is no tree, not the map's own mesh), each with a tag of its own after the trees' (1..253 round again) on all
  * its triangles and an entry of BmapScene.objs laid out as the trees' are.  A tagged triangle is never cut by the

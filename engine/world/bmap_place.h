@@ -91,6 +91,12 @@ typedef struct BmapPlaceSpec {
                                spot that near allows it.  0: any spot of the
                                area, wherever the player stands (a row on Auto
                                checked before this search keeps that one)     */
+    int sight;              /* the second look: what the search takes is measured as a battle there would show it (each
+                               Pokemon on its own ground, the cameras the battle waits at, only what is drawn;
+                               place/sight.c).  Where nothing hides a Pokemon it stays.  Else the place that costs
+                               least with that in place of the search's own sight lines, if more shows there.  For a
+                               row on Auto nobody checked, one checked with it (BmapSpot.auto_near 2) and a place
+                               without a row; never for a place set by hand or checked before. */
 } BmapPlaceSpec;
 /* The search of bmap_place_spec alone: where it would place the battle of `sp` on the prepared scene `s`, which stays
  * unplaced: out = the own Pokemon's place x, z (map units), the angle (radians), the scale.  And the cameras' and

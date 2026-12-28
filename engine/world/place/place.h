@@ -178,6 +178,34 @@ void bmap_forest_set_down(BmapScene *s);
 /* trees.c */
 void bmap_find_trees(BmapScene *s);
 
+int bmap_tree_picture(const BmapScene *s, const BmapDraw *d);     /* does the draw wear a tree's picture, or its shadow's? */
+
+/* sight.c: what the map hides from the battle's cameras at a place not yet taken */
+typedef struct {
+    float still;            /* the part of each side's Pokemon hidden (0 to 1 a side, both added up): each at the worst
+                               of the cameras the battle waits at */
+    float intro;            /* ... from the intro's camera */
+    int lens, intro_lens;   /* something right before a waiting camera, before the intro's */
+    float own;              /* of `still`, the player's side's */
+    float off;              /* the part of each side's width with no floor under it (0 to 1 a side, both added up) */
+    float black;            /* in a room: the part of them before black or nothing at all, the same way */
+    float out;              /* the part of the Pokemon past the top or a side of a waiting camera's picture, more than on level ground */
+    float low;              /* the part of the foes behind the command menu's panel, more than on level ground */
+    float wall;             /* the part of the menu's picture that something upright covers before your Pokemon */
+    float sunk;             /* in a battle on land: the part of them under water */
+    float worst;            /* the most any one Pokemon loses: its still, off, out and sunk added up (the panel is gone once the menu is) */
+} BmapSeen;
+typedef struct BmapSight BmapSight;
+/* For places up to `reach` map units from px, pz.  grass: BmapScene.prep.  NULL: no memory. */
+BmapSight *bmap_sight_open(const BmapScene *s, const BmapPlaceSpec *sp, const unsigned char *grass, float k, float px,
+                           float pz, float reach);
+/* The place x, z (map units) with the facing a.  worth (or NULL) is asked before the slow part, which finds the trees
+ * and objects the battle leaves out there: with what is hidden whatever goes, is the place still worth it?
+ * 0: it was not, or no memory. */
+int bmap_sight_at(BmapSight *g, float x, float z, double a, int (*worth)(const BmapSeen *least, void *arg), void *arg,
+                  BmapSeen *seen);
+void bmap_sight_close(BmapSight *g);
+
 /* research.c */
 void bmap_topview_dump(const BmapScene *s, unsigned nd0, int gone, const float hdr[6]);
 void bmap_debug_ids(BmapScene *s);

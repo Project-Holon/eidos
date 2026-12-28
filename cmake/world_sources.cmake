@@ -123,6 +123,7 @@ set(EIDOS_PLACE_SOURCES
     ${_world}/place/rest.c
     ${_world}/place/rock_foam.c
     ${_world}/place/search.c
+    ${_world}/place/sight.c
     ${_world}/place/shallows.c
     ${_world}/place/trees.c
 )

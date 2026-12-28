@@ -282,6 +282,10 @@ static float g_part[7];
  * 13 something at their lenses, 14 the triangles in the camera's space (capped). */
 static float g_feat[N_FEAT];
 
+/* place_score, near_sum: the walk grid's part alone.  The map's faces take nearly all of the time and only ever add to
+ * the cost, so a place already too dear without them need not be measured whole. */
+static int g_grid_only;
+
 /* How much is in the way for one placement (lower is better):
  *   - the game's walk grid under each Pokemon, on the field between them and
  *     over the camera's space (the camera's share is a fraction, so a larger
@@ -411,7 +415,7 @@ static float place_score(const BmapScene *s, const unsigned char *grass, float p
     g_feat[8] = g_part[5] - g_part[4];
     /* what rises out of the ground */
     near2 = (40.0f / k) * (40.0f / k);
-    for (i = 0; i < s->nd; i++) {
+    for (i = 0; i < s->nd && !g_grid_only; i++) {
         const BmapDraw *d = &s->d[i];
 
         if (d->far || d->count == 0 || (grass != NULL && grass[i]) || d->first + d->count > s->nv) {
@@ -693,6 +697,280 @@ typedef struct {
 #define PLACE_NONE 1e30f            /* no spot found yet                              */
 #define PLACE_PI 3.14159265358979323846
 
+/* The second look (BmapPlaceSpec.sight).  place_score's own sight lines run down the middle of a Pokemon at the
+ * height of the player's ground, from a camera the command menu does not use, and count faces the battle never
+ * draws.  sight.c measures what a battle there would really show.  Where every Pokemon shows (SEE_ENOUGH), the
+ * search's own choice stays.  Else that measure takes the place of the lines' cost, and what a turn and a shift cost
+ * is weighed against it.  Nothing comes first in this sum: half a Pokemon behind a wall is worth a turn right round,
+ * a covered tail is worth no more than a few steps to the side.  What a hidden Pokemon, a turn and a tile weigh against
+ * each other is fitted to nine places where the best of three or four filmed views is known (docs/battle-backdrop.md).
+ * The others (SEE_ENOUGH, SEE_STEP, SEE_LOW, SEE_BLACK, SEE_SUNK, SEE_WALL, LOOK_MOST) are set by hand. */
+#define SEE_ENOUGH 0.125f           /* of a Pokemon: less than this lost is no reason to look further */
+#define SEE_STEP 0.03f              /* ... and the finer steps must show at least this much more */
+#define SEE_NEAR 600.0f             /* near_sum: a Pokemon wholly hidden, past the picture's edge or with no floor */
+#define SEE_NEAR_TURN 70.0f         /* ... 45 degrees off the player's facing */
+#define SEE_NEAR_DIST 35.0f         /* ... a tile from the player */
+#define SEE_START 45.0f             /* place_score: the three lines of 15 */
+#define SEE_START_INTRO 18.0f       /* ... from the intro's camera: three of 6 */
+/* parts of a Pokemon hidden: */
+#define SEE_LOW 0.83f               /* a foe behind the command menu's panel (gone in the moment the panel is) */
+#define SEE_BLACK 0.25f             /* a Pokemon before black */
+#define SEE_SUNK 0.5f               /* ... under water, in a battle on land (it shows through) */
+#define SEE_WALL 0.67f              /* the picture's own part behind something upright */
+
+/* A place the search measured: what it costs without its sight lines, its turn in the search's order. */
+typedef struct {
+    float x, z, base;
+    float lost;                     /* (of a place looked at) what does not show there */
+    double a;
+    int ix;
+} SeenCand;
+
+typedef struct {
+    SeenCand *c;
+    int n, cap;
+} CandList;
+
+static void cand_add(CandList *l, float x, float z, double a, float base, int ix)
+{
+    if (l->n == l->cap) {
+        const int cap = l->cap > 0 ? 2 * l->cap : 256;
+        SeenCand *c = (SeenCand *)realloc(l->c, (size_t)cap * sizeof *c);
+
+        if (c == NULL) {
+            return;                 /* (one place less to choose from) */
+        }
+        l->c = c;
+        l->cap = cap;
+    }
+    l->c[l->n].x = x;
+    l->c[l->n].z = z;
+    l->c[l->n].a = a;
+    l->c[l->n].base = base;
+    l->c[l->n].lost = 0.0f;
+    l->c[l->n++].ix = ix;
+}
+
+static int cand_cmp(const void *a, const void *b)
+{
+    const SeenCand *p = (const SeenCand *)a, *q = (const SeenCand *)b;
+
+    if (p->base != q->base) {
+        return p->base < q->base ? -1 : 1;
+    }
+    return p->ix - q->ix;
+}
+
+/* What place_score's sight lines and lenses added to its score, and the same of near_sum's (just measured). */
+static float start_sight(void)
+{
+    return 15.0f * g_feat[10] + 6.0f * g_feat[11] + 30.0f * g_feat[12] + 20.0f * g_feat[13];
+}
+
+static float near_sight(void)
+{
+    return k_near_w[10] * g_feat[10] + k_near_w[12] * g_feat[12] + NEAR_SIDE * g_more[0] + NEAR_DOUBLE * g_more[1];
+}
+
+/* The place taken so far, as sight.c sees it. */
+#define LOOK_BEST 2
+#define LOOK_MOST 100               /* places looked at before the finer steps: the likeliest come first */
+typedef struct {
+    BmapSight *g;
+    int near;                       /* near_sum's costs, else place_score's */
+    float cost;
+    float base;                     /* of the place asked about */
+    float bad0, worst0;             /* at the search's own choice: a place where more is lost is never taken, ... */
+    BmapSeen was;                   /* ... what shows there, ... */
+    BmapSeen seen;                  /* ... and at the place taken, ... */
+    SeenCand top[LOOK_BEST];        /* ... the best ones (base: their whole cost), ... */
+    int ntop;
+    SeenCand first;                 /* ... the search's own choice, ... */
+    int asked;                      /* ... the places looked at, ... */
+    clock_t t0;                     /* ... since when */
+} Look;
+
+static float seen_bad(const BmapSeen *s)
+{
+    return s->still + s->out + s->low + s->off + s->sunk;
+}
+
+static float seen_cost(const Look *k, const BmapSeen *s)
+{
+    const float part = s->still + s->out + s->off + SEE_LOW * s->low + SEE_BLACK * s->black + SEE_WALL * s->wall + SEE_SUNK * s->sunk;
+
+    return k->near ? SEE_NEAR * part + k_near_w[12] * (float)s->lens
+                   : SEE_START * part + SEE_START_INTRO * s->intro + 30.0f * (float)s->lens + 20.0f * (float)s->intro_lens;
+}
+
+/* Never a place that shows less than the search's own choice: neither in all nor of the Pokemon that loses most. */
+static int look_worth(const BmapSeen *s, void *arg)
+{
+    const Look *k = (const Look *)arg;
+
+    return seen_bad(s) < k->bad0 && s->worst < k->worst0
+           && k->base + seen_cost(k, s) < (k->ntop < LOOK_BEST ? PLACE_NONE : k->top[LOOK_BEST - 1].base);
+}
+
+/* Is a place that costs at least `least` out of the question? */
+static int look_past(const Look *k, float least)
+{
+    return least >= (k->ntop < LOOK_BEST ? k->cost + SEE_NEAR_DIST : k->top[LOOK_BEST - 1].base);
+}
+
+/* Looks at a place that costs `base` without what it hides.  1: the best so far, now in `best`. */
+static int look_at(Look *k, float x, float z, double a, float base, Spot *best)
+{
+    SeenCand c;
+    BmapSeen s;
+    int i;
+
+    if (look_past(k, base)) {
+        return 0;
+    }
+    k->base = base;
+    k->asked++;
+    if (!bmap_sight_at(k->g, x, z, a, look_worth, k, &s) || !look_worth(&s, k)) {
+        return 0;
+    }
+    c.x = x;
+    c.z = z;
+    c.a = a;
+    c.base = base + seen_cost(k, &s);
+    c.lost = seen_bad(&s);
+    c.ix = 0;
+    i = k->ntop < LOOK_BEST ? k->ntop++ : LOOK_BEST - 1;
+    for (; i > 0 && k->top[i - 1].base > c.base; i--) {
+        k->top[i] = k->top[i - 1];
+    }
+    k->top[i] = c;
+    if (c.base >= k->cost) {
+        return 0;
+    }
+    k->seen = s;
+    k->cost = c.base;
+    best->x = x;
+    best->z = z;
+    best->a = a;
+    best->cost = k->cost;
+    return 1;
+}
+
+static void look_end(Look *k)
+{
+    bmap_sight_close(k->g);
+    if (getenv("BMAP_PLACE_LOG") != NULL) {
+        const BmapSeen *w = &k->was, *n = &k->seen;
+
+        fprintf(stderr, "bmap: second look: lost %.2f, now %.2f, %d places in %.0f ms\n", (double)k->bad0, (double)seen_bad(n),
+                k->asked, 1000.0 * (double)(clock() - k->t0) / CLOCKS_PER_SEC);
+        fprintf(stderr, "bmap: second look: hidden %.2f %.2f, past the edge %.2f %.2f, no floor %.2f %.2f, panel %.2f %.2f, water %.2f %.2f\n",
+                (double)w->still, (double)n->still, (double)w->out, (double)n->out, (double)w->off, (double)n->off, (double)w->low,
+                (double)n->low, (double)w->sunk, (double)n->sunk);
+    }
+}
+
+/* Begins the second look at the place `best`, which costs `base` without its sight lines.  0: every Pokemon shows
+ * there (the search's choice stays), or no memory. */
+static int look_begin(Look *k, const BmapScene *s, const BmapPlaceSpec *sp, const unsigned char *grass, float scale, float reach,
+                      const Spot *best, float base, int near)
+{
+    memset(k, 0, sizeof *k);
+    k->t0 = clock();
+    k->near = near;
+    k->g = bmap_sight_open(s, sp, grass, scale, sp->px, sp->pz, reach);
+    if (k->g == NULL) {
+        return 0;
+    }
+    if (!bmap_sight_at(k->g, best->x, best->z, best->a, NULL, NULL, &k->seen)) {
+        memset(&k->seen, 0, sizeof k->seen);
+    }
+    k->was = k->seen;
+    k->bad0 = seen_bad(&k->seen);
+    k->worst0 = k->seen.worst;
+    if (k->bad0 - k->seen.sunk < SEE_ENOUGH) {      /* (a foe in the water beside a shore alone: the search's choice) */
+        look_end(k);
+        return 0;
+    }
+    k->cost = base + seen_cost(k, &k->seen);
+    k->first.x = best->x;
+    k->first.z = best->z;
+    k->first.a = best->a;
+    k->first.base = k->cost;
+    k->first.lost = k->bad0;
+    return 1;
+}
+
+/* The steps between: a tile and 15 degrees are too coarse in a corridor, where a quarter of a tile decides whether a
+ * wall is in the way.  From each of the best places by steps to whatever costs less, as long as more shows for it
+ * (SEE_STEP): what the place costs apart from that is measured by whole tiles. */
+typedef float (*LookCost)(const void *arg, float x, float z, double a);
+static void look_fine(Look *k, LookCost cost, const void *arg, Spot *best)
+{
+    static const float step[8][3] = { { 4.0f, 0.0f, 0.0f }, { -4.0f, 0.0f, 0.0f }, { 0.0f, 4.0f, 0.0f }, { 0.0f, -4.0f, 0.0f },
+                                      { 8.0f, 0.0f, 0.0f }, { -8.0f, 0.0f, 0.0f }, { 0.0f, 8.0f, 0.0f }, { 0.0f, -8.0f, 0.0f } };
+    SeenCand from[LOOK_BEST];
+    const int n = k->ntop > 0 ? k->ntop : 1;
+    int i, j, go;
+
+    memcpy(from, k->top, sizeof from);
+    if (k->ntop == 0) {
+        from[0] = k->first;         /* (no whole tile is better: beside the search's choice) */
+    }
+    for (i = 0; i < n; i++) {
+        float x = from[i].x, z = from[i].z, at = from[i].base, lost = from[i].lost;
+        double a = from[i].a;
+
+        for (go = 0; go < 3 && lost >= SEE_STEP; go++) {
+            float nx = x, nz = z, nat = at, nlost = lost;
+            double na = a;
+
+            for (j = 0; j < 12; j++) {
+                const float cx = x + (j < 8 ? step[j][0] : 0.0f), cz = z + (j < 8 ? step[j][1] : 0.0f);
+                const double ca = a + (j < 8 ? 0.0 : (double)((j & 1) ? -1 : 1) * (j < 10 ? 1.0 : 2.0) * PLACE_PI / 36.0);
+                const float base = cost(arg, cx, cz, ca);
+                BmapSeen s;
+
+                k->base = base;
+                if (base >= nat) {
+                    continue;
+                }
+                k->asked++;
+                k->ntop = 0;        /* (look_worth: whatever is no worse than the search's choice) */
+                if (bmap_sight_at(k->g, cx, cz, ca, look_worth, k, &s) && look_worth(&s, k) && seen_bad(&s) <= lost - SEE_STEP
+                    && base + seen_cost(k, &s) < nat) {
+                    nat = base + seen_cost(k, &s);
+                    nlost = seen_bad(&s);
+                    nx = cx;
+                    nz = cz;
+                    na = ca;
+                    if (nat < k->cost) {
+                        k->cost = nat;
+                        k->seen = s;
+                        best->x = cx;
+                        best->z = cz;
+                        best->a = ca;
+                        best->cost = nat;
+                    }
+                }
+            }
+            if (nat >= at) {
+                break;
+            }
+            x = nx;
+            z = nz;
+            a = na;
+            at = nat;
+            lost = nlost;
+        }
+    }
+}
+
+static int sight_on(const BmapPlaceSpec *sp)
+{
+    return sp->sight && sp->reach >= 0 && getenv("BMAP_SIGHT_OFF") == NULL;    /* (research: the search alone) */
+}
+
 /* Does the area of the spec hold a tile where wild Pokemon appear?  (Water has none: its rectangle alone counts.) */
 static int area_wild(const Search *q)
 {
@@ -722,11 +1000,30 @@ static int area_wild(const Search *q)
  * tree.  Where even that finds none (ground the game's tiles close off in
  * this season: Dragonspiral Tower's garden outside winter), the closed tiles
  * within the row's own reach are scored as the open ones are. */
+static float start_cost(const void *arg, float x, float z, double a)
+{
+    const Search *q = (const Search *)arg;
+    const BmapPlaceSpec *sp = q->sp;
+    const float dx = (x - q->px) / 16.0f, dz = (z - q->pz) / 16.0f;
+    const double da = fabs(fmod(a - q->a + 5.0 * PLACE_PI, 2.0 * PLACE_PI) - PLACE_PI);
+    float sc;
+
+    if ((q->no_back && cos(a) < BACK_COS) || da > (double)q->turn * PLACE_PI / 4.0 + 1e-3 || bmap_tile(q->s, x, z) == BMAP_TILE_BLOCKED
+        || (sp->has_rect && (x < sp->x0 || x > sp->x1 || z < sp->z0 || z > sp->z1))) {
+        return PLACE_NONE;
+    }
+    sc = place_score(q->s, q->grass, x, z, a, q->k, q->gp, q->home);
+    return sc - start_sight() + 0.8f * sqrtf(dx * dx + dz * dz) + 0.6f * (float)(da / (PLACE_PI / 4.0));
+}
+
 static Spot search_start(const Search *q)
 {
     const BmapPlaceSpec *sp = q->sp;
     const int reach0 = sp->reach;
     Spot best = { q->px, q->pz, q->a, PLACE_NONE };
+    const int sight = sight_on(sp) && !(sp->has_area && sp->by_player);     /* (else search_near has its own) */
+    CandList list = { NULL, 0, 0 };
+    float best_base = 0.0f, far = 0.0f;
     int closed, reach, dx, dz, n;
 
     if (reach0 < 0) {
@@ -757,7 +1054,12 @@ static Spot search_start(const Search *q)
                 }
                 sc = place_score(q->s, q->grass, cx, cz, an, q->k, q->gp, q->home)
                      + 0.8f * dist + 0.6f * (float)((n + 1) / 2);
+                if (sight) {
+                    cand_add(&list, cx, cz, an, sc - start_sight(), list.n);
+                    far = place_maxf(far, place_maxf(fabsf(cx - sp->px), fabsf(cz - sp->pz)));
+                }
                 if (sc < best.cost) {
+                    best_base = sc - start_sight();
                     best.x = cx;
                     best.z = cz;
                     best.a = an;
@@ -766,6 +1068,19 @@ static Spot search_start(const Search *q)
             }
         }
     }
+    if (sight && best.cost < 1e29f) {
+        Look k;
+
+        if (look_begin(&k, q->s, sp, q->grass, q->k, far, &best, best_base, 0)) {
+            qsort(list.c, (size_t)list.n, sizeof *list.c, cand_cmp);
+            for (n = 0; n < list.n && k.asked < LOOK_MOST && list.c[n].base < 1e29f && !look_past(&k, list.c[n].base); n++) {
+                (void)look_at(&k, list.c[n].x, list.c[n].z, list.c[n].a, list.c[n].base, &best);
+            }
+            look_fine(&k, start_cost, q, &best);
+            look_end(&k);
+        }
+    }
+    free(list.c);
     return best;
 }
 
@@ -804,6 +1119,26 @@ static void near_dump_begin(const Search *q, int wild, const float w[2])
  * away, turned another way, and always the same one.)
  * Every facing is tried, the one toward the field camera too (no_back is for the search of a
  * trainer's row): the views placed by hand face south 27% of the time, where the player does. */
+typedef struct {
+    const Search *q;
+    int wild;
+} NearLook;
+
+/* What a place costs in the second look without what it hides. */
+static float near_cost(const void *arg, float x, float z, double a)
+{
+    static const float w[2] = { SEE_NEAR_DIST, SEE_NEAR_TURN };
+    const NearLook *l = (const NearLook *)arg;
+    const Search *q = l->q;
+    float sc;
+
+    if (bmap_tile(q->s, x, z) == BMAP_TILE_BLOCKED) {
+        return PLACE_NONE;
+    }
+    sc = near_sum(q->s, q->grass, q->sp, l->wild, x, z, a, q->k, q->gp, q->home, w);
+    return sc - near_sight();
+}
+
 static void search_near(const Search *q, Spot *best)
 {
     const BmapPlaceSpec *sp = q->sp;
@@ -866,6 +1201,15 @@ static void search_near(const Search *q, Spot *best)
         if (g_near_dump == NULL && best_ix >= 0 && cand[c].lb > spot.cost + 1e-3f + 1e-6f * spot.cost) {
             break;          /* (a margin for the sum's rounding: never a candidate that could win) */
         }
+        if (g_near_dump == NULL && best_ix >= 0) {
+            g_grid_only = 1;
+            sc = near_sum(q->s, q->grass, sp, wild, cand[c].x, cand[c].z, an, q->k, q->gp, q->home, w)
+                 + ((cand[c].n & 1) ? w_diag : 0.0f);
+            g_grid_only = 0;
+            if (sc > spot.cost + 1e-3f + 1e-6f * spot.cost) {
+                continue;
+            }
+        }
         sc = near_sum(q->s, q->grass, sp, wild, cand[c].x, cand[c].z, an, q->k, q->gp, q->home, w)
              + ((cand[c].n & 1) ? w_diag : 0.0f);
         if (sc < spot.cost || (sc == spot.cost && best_ix >= 0 && cand[c].ix < best_ix)) {
@@ -877,8 +1221,8 @@ static void search_near(const Search *q, Spot *best)
             found = 1 + (cand[c].n & 1);
         }
     }
-    free(cand);
     if (!found) {
+        free(cand);
         return;
     }
 
@@ -896,6 +1240,42 @@ static void search_near(const Search *q, Spot *best)
         if (sc < spot.cost) {
             spot.cost = sc;
             spot.a = an;
+        }
+    }
+    free(cand);
+    if (sight_on(sp)) {
+        const NearLook l = { q, wild };
+        Look k;
+
+        if (look_begin(&k, q->s, sp, q->grass, q->k, (float)near_tiles * 16.0f, &spot, near_cost(&l, spot.x, spot.z, spot.a), 1)) {
+            CandList list = { NULL, 0, 0 };
+            int i;
+
+            /* every place again, every 15 degrees, those that cost least on the walk grid first */
+            for (dz = -near_tiles; dz <= near_tiles; dz++) {
+                for (dx = -near_tiles; dx <= near_tiles; dx++) {
+                    const float x = sp->px + (float)dx * 16.0f, z = sp->pz + (float)dz * 16.0f, dist = sqrtf((float)(dx * dx + dz * dz));
+
+                    for (n = -11; dist <= (float)near_tiles + 0.5f && bmap_tile(q->s, x, z) != BMAP_TILE_BLOCKED && n <= 12; n++) {
+                        const double an = a_player + (double)n * PLACE_PI / 12.0;
+
+                        if (SEE_NEAR_DIST * dist + SEE_NEAR_TURN * (float)abs(n) / 3.0f < k.cost) {
+                            g_grid_only = 1;
+                            cand_add(&list, x, z, an, near_cost(&l, x, z, an), list.n);
+                            g_grid_only = 0;
+                        }
+                    }
+                }
+            }
+            qsort(list.c, (size_t)list.n, sizeof *list.c, cand_cmp);
+            for (i = 0; i < list.n && k.asked < LOOK_MOST && !look_past(&k, list.c[i].base); i++) {
+                const SeenCand *t = &list.c[i];
+
+                (void)look_at(&k, t->x, t->z, t->a, near_cost(&l, t->x, t->z, t->a), &spot);
+            }
+            free(list.c);
+            look_fine(&k, near_cost, &l, &spot);
+            look_end(&k);
         }
     }
     *best = spot;
@@ -966,6 +1346,70 @@ static void search_area(const Search *q, Spot *best)
     }
 }
 
+/* Research (BMAP_SIGHT_DUMP=TILES[f], BMAP_SIGHT_AT="X Z DEG;..."): what the search says a place costs without its sight
+ * lines, its distance or its turn, and what the second look sees there: every open tile that near the start with each of
+ * 24 facings (f: every half tile, 72 facings), or the places given. */
+static void sight_say(const Search *q, BmapSight *g, int near, int wild, float x, float z, double deg)
+{
+    const BmapPlaceSpec *sp = q->sp;
+    const float w[2] = { 0.0f, 0.0f };
+    const double an = deg * PLACE_PI / 180.0, face = (double)(sp->facing & 0xFFFFu) * 360.0 / 65536.0;
+    const float sc = near ? near_sum(q->s, q->grass, sp, wild, x, z, an, q->k, q->gp, q->home, w)
+                          : place_score(q->s, q->grass, x, z, an, q->k, q->gp, q->home);
+    BmapSeen s;
+    int i;
+
+    if (!bmap_sight_at(g, x, z, an, NULL, NULL, &s)) {
+        return;
+    }
+    fprintf(stderr, "seen %.0f %.0f %.0f moved %.2f turned %.0f base %.1f own %.3f foe %.3f off %.3f out %.3f low %.3f sunk %.3f worst %.3f black %.3f wall %.3f lens %d intro %.2f step %.2f parts",
+            (double)x, (double)z, fmod(deg + 720.0, 360.0), sqrt((double)((x - sp->px) * (x - sp->px) + (z - sp->pz) * (z - sp->pz))) / 16.0,
+            fabs(fmod(deg - face + 900.0, 360.0) - 180.0), (double)(sc - (near ? near_sight() : start_sight())), (double)s.own,
+            (double)(s.still - s.own), (double)s.off, (double)s.out, (double)s.low, (double)s.sunk, (double)s.worst, (double)s.black, (double)s.wall, s.lens, (double)s.intro, (double)g_feat[0]);
+    for (i = 0; near && i < N_FEAT; i++) {
+        fprintf(stderr, "%c%.1f", i ? ',' : ' ', (double)(k_near_w[i] * g_feat[i]));
+    }
+    for (i = 2; near && i < N_NEAR_M; i++) {
+        fprintf(stderr, ",%.1f", (double)g_near_m[i]);
+    }
+    fputc('\n', stderr);
+}
+
+static void sight_dump(const Search *q)
+{
+    const BmapPlaceSpec *sp = q->sp;
+    const char *e = getenv("BMAP_SIGHT_DUMP"), *at = getenv("BMAP_SIGHT_AT");
+    const double face = (double)(sp->facing & 0xFFFFu) * 360.0 / 65536.0;
+    const int fine = e != NULL && strchr(e, 'f') != NULL, turns = fine ? 72 : 24;
+    const float each = fine ? 8.0f : 16.0f;
+    const int r = (e != NULL ? atoi(e) : 0) * (fine ? 2 : 1), near = sp->has_area && sp->by_player, wild = near && area_wild(q);
+    BmapSight *g;
+    int dx, dz, n;
+
+    if ((r <= 0 && at == NULL) || !sp->sight) {
+        return;
+    }
+    g = bmap_sight_open(q->s, sp, q->grass, q->k, sp->px, sp->pz, at != NULL ? 160.0f : (float)r * each);
+    while (g != NULL && at != NULL) {
+        float x, z, deg;
+
+        if (sscanf(at, "%f %f %f", &x, &z, &deg) == 3) {
+            sight_say(q, g, near, wild, x, z, deg);
+        }
+        at = strchr(at, ';') != NULL ? strchr(at, ';') + 1 : NULL;
+    }
+    for (dz = -r; g != NULL && dz <= r; dz++) {
+        for (dx = -r; dx <= r; dx++) {
+            const float x = sp->px + (float)dx * each, z = sp->pz + (float)dz * each;
+
+            for (n = 0; r > 0 && dx * dx + dz * dz <= r * r + r && bmap_tile(q->s, x, z) != BMAP_TILE_BLOCKED && n < turns; n++) {
+                sight_say(q, g, near, wild, x, z, face + 360.0 / turns * (double)n);
+            }
+        }
+    }
+    bmap_sight_close(g);
+}
+
 /* The cameras' and the foe's places of this spec, where the scores read them (k_eyes, k_sight). */
 void bmap_set_eyes(const BmapPlaceSpec *sp)
 {
@@ -1026,12 +1470,19 @@ Spot bmap_find_spot(BmapScene *s, const BmapPlaceSpec *sp, float k, float start[
     q.gp = bmap_ground_y(s, q.px, q.pz);
     q.home = bmap_tile(s, q.px, q.pz);
     g_near_took_n = 0;
+    sight_dump(&q);
 
     best = search_start(&q);
     if (sp->has_area && sp->by_player && getenv("BMAP_NEAR_OFF") == NULL) {     /* (research: the search before) */
         search_near(&q, &best);
     } else if (sp->has_area) {
         search_area(&q, &best);
+    }
+    if (g_near_took_n == 0) {
+        /* (for bmap_place_near_measured: what place_score measures at the place taken) */
+        (void)place_score(s, s->prep, best.x, best.z, best.a, k, q.gp, q.home);
+        memcpy(g_near_took, g_feat, sizeof g_feat);
+        g_near_took_n = N_FEAT;
     }
     start[0] = q.px;
     start[1] = q.pz;

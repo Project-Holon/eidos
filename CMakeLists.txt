@@ -3030,6 +3030,7 @@ if(EIDOS_SDL_FOUND)
     # and not packaged (build it with `ninja eidos_spots.exe`).
     add_executable(eidos_spots EXCLUDE_FROM_ALL ${CMAKE_CURRENT_SOURCE_DIR}/tools/spot-editor/eidos_spots.c
         ${CMAKE_CURRENT_SOURCE_DIR}/tools/spot-editor/spots_embed.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/tools/spot-editor/spots_views.c
         ${EIDOS_PLACE_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_npc.c
