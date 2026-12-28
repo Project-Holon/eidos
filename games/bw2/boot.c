@@ -98,6 +98,7 @@ static struct {
     unsigned long long shot_every, ram_at, trace_at;
     const char *shot_dir;
     volatile unsigned seen;     /* frames passed, for the watchdog's thread */
+    volatile int opening;       /* the window is being made: the graphics driver's time, not the game's */
     FILE *wav;                  /* the sound, written at the end's sizes */
     unsigned long long wav_frames, loud;
     int peak, compose_all, live;
@@ -125,14 +126,15 @@ static void reg_write(u32 addr, u32 width, u32 v)
 /*
  * Asked once a second by the watchdog's thread.  The game reads its save in some thousand requests of 256 bytes, and
  * no frame passes until it has all of them: on a PC that is busy with other work this took longer than the watchdog
- * waits.  So a request the card has answered counts as progress, as a frame does.
+ * waits.  So a request the card has answered counts as progress, as a frame does.  So does every second in which the
+ * window is made: a graphics driver that builds the shaders for the first time took more than half a minute.
  * EIDOS_BW2_STALL=N: when no frame passed for N seconds, one line a second says how many requests were answered.
  */
 static unsigned long long progress(void)
 {
-    static unsigned last, still, from;
+    static unsigned last, still, from, opening;
     static int after = -1;
-    unsigned seen = g_run.seen, req = bw_arm7_fs_requests();
+    unsigned seen = g_run.seen + (opening += g_run.opening != 0), req = bw_arm7_fs_requests();
 
     if (after < 0) {
         const char *v = getenv("EIDOS_BW2_STALL");
@@ -474,10 +476,12 @@ static void on_halt(void *user)
     }
     if (g_run.window == 1) {
         /* here, and not in main: a window belongs to the thread that made it */
+        g_run.opening = 1;
         if (bw2_window_open(&g_run.wincfg) != 0) {
             fprintf(stderr, "eidos_bw2: no window\n");
             finish(1);
         }
+        g_run.opening = 0;
         g_run.window = 2;
     }
     if (g_run.live && !bw2_live_step(still_here)) {
