@@ -1076,15 +1076,11 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     mf.view->zoom = title_zoom(mf.in);
     mf.view->blur = 0;
     mf.view->hide_2d = 1;
-    mf.view->black_world = 1;
+    mf.view->black_world = !paged || !title_scene_behind();     /* a page leaves the title's scene in sight */
     title_scene(&mf.p);
     mf.work = mf.p != NULL ? mf.p->work : NULL;
     if (mf.work == NULL || mf.p->seq < 2) {
         g_title_info.ok = 0;        /* the menu starts, maybe in the memory of the one before: after a save, a reset */
-        if (paged && title_scene_kept(in)) {
-            mf.view->hold_world = 1;
-            return;
-        }
         title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
         return;
     }
@@ -1112,7 +1108,6 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         return;
     }
     if (paged) {
-        mf.view->hold_world = title_scene_kept(in);
         menu_page(&mf);
         return;
     }

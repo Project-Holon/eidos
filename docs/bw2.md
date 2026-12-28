@@ -94,6 +94,32 @@ nothing translates stops the configure, so a copy never reads Black's place.
 - A theme draws a page from the page's model (`engine/ui/pages/*.h`). The model
   names nothing of either game. `docs/ui-themes.md` says how.
 
+### The settings
+
+With one screen OPTIONS opens eidos' own settings, as in Black
+(`games/bw2/settings_proc.c`). The first five rows are the game's own and are
+kept in its save. With two screens OPTIONS is the game's page.
+
+Rows that would do nothing here are left out:
+
+| row | what it needs to work here |
+|---|---|
+| Shadows, Shadow intensity | the field's shadow pass (`sdk/field_sun.c`) and its two patches of the field's drawing, with this game's lights and map objects |
+| Frame rate | the pictures between two steps of the game (`games/bw2/norate.c` answers for them): the main loop's refresh plan and the patches that log what moves |
+| Battle backdrop, Battle platforms, Weather haze | the real map in battle (`sdk/battle_view.c`): this game's battle backgrounds and camera, and a spot for each zone, since the spots are Black's |
+| Renderer | the second renderer (`engine/platform/plat_sdlgpu.c`) in this program's build |
+| the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
+| the Mods and Network tabs (title menu) | the mod layer (`games/bw2/nomods.c`) and multiplayer |
+
+### The title menu
+
+With one screen the title's scene goes on behind the menu
+(`ov/patch_ov162_startmenu.c`). The game frees it before the menu, so the menu
+makes its own of the game's parts. The game's memory has no room for them beside
+the menu, so their heap (1152 KB) is the port's own memory. The row NINTENDO
+WFC SETTINGS is SETTINGS there. MIC TEST is left out, the port has no
+microphone, and there is no MULTIPLAYER row yet.
+
 ## Stand-ins
 
 Parts that give a fixed answer instead of doing the work:

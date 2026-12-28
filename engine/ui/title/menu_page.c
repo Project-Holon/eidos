@@ -10,6 +10,7 @@
 
 extern u32 ZONEDATA_CheckEventFlag(void *ev, s32 flag) TT_WEAK;
 extern const char *bw_mp_version(void) TT_WEAK;
+extern int eidos_title_scene_live(void) TT_WEAK;
 extern const char *bw_update_available(void) TT_WEAK;
 extern u32 bw_data_generation(void) TT_WEAK;
 
@@ -31,10 +32,10 @@ int title_menu_page_list(void)
     return g_page.one_list;
 }
 
-/* The scene's picture is the window's: after a change of its size there is none. */
-int title_scene_kept(const EidosUiFrame *in)
+/* The title's 3D scene goes on behind the menu. */
+int title_scene_behind(void)
 {
-    return g_title_scene_seen.seen && g_title_scene_seen.w == in->win_w && g_title_scene_seen.h == in->win_h;
+    return eidos_title_scene_live != NULL && eidos_title_scene_live();
 }
 
 /* The zone's place name, by its header in the game's files: the game's own table is loaded only while the field
@@ -348,7 +349,7 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
         *plus = '\0';                   /* (the commit behind it is for the log) */
     }
     ui_page_top(&m->top, "EIDOS", release, clock, (int)sizeof clock);
-    m->scene = title_scene_kept(in);
+    m->scene = title_scene_behind();
     m->logo = logo_picture();
     m->version = tt_white() ? NAME_WHITE : NAME_BLACK;
 

@@ -171,7 +171,7 @@ endif()
 file(GLOB _bw2_ov_files ${_bw2}/ov/*)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/tools/patchport.py ${_bw2_ov_files})
-list(APPEND EIDOS_OVLINK_PLATFORM_ARGS --no-platform-ui
+list(APPEND EIDOS_OVLINK_PLATFORM_ARGS
     --port-ov-dir ${_bw2_ov} --asm-dir ${CMAKE_BINARY_DIR}/none
     --ov-exclusions ${_bw2}/ovlink_exclusions.txt
     --exclusions ${EIDOS_ARMDATA_EXCLUSIONS})
@@ -235,7 +235,7 @@ file(GLOB _bw2_set_sources CONFIGURE_DEPENDS ${_bw2}/ui/sets/*/*.c)
 file(GLOB _bw2_themes CONFIGURE_DEPENDS ${_bw2}/themes/*.c ${_bw2}/themes/*/*.c)
 set(_bw2_window
     ${_bw2_set_sources} ${_bw2_themes}
-    ${_bw2}/window.c ${_bw2}/window_off.c ${_bw2}/nomods.c ${_bw2}/norate.c
+    ${_bw2}/window.c ${_bw2}/window_off.c ${_bw2}/nomods.c ${_bw2}/norate.c ${_bw2}/settings_proc.c
     ${_bw2_ui_sources} ${_bw2}/ui/recipes.c ${_bw2}/ui/cgear.c ${_bw2}/ui/unbound.c
     ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
     ${_e}/boot/render.c ${_e}/boot/capture.c
@@ -380,6 +380,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl3.cmake)
 if(NOT EIDOS_SDL_FOUND)
     message(FATAL_ERROR "EIDOS_GAME=bw2 needs SDL3 (tools/fetch_sdl.py)")
 endif()
+set_property(SOURCE ${_bw2}/nomods.c APPEND PROPERTY COMPILE_DEFINITIONS "EIDOS_VERSION=\"${EIDOS_VERSION_STRING}\"")
 add_library(eidos_window STATIC ${_bw2_window})
 add_dependencies(eidos_window eidos_bw2_ui)
 target_include_directories(eidos_window PRIVATE
@@ -394,7 +395,7 @@ file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c)
 set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
 target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3 opengl32)
 
-add_executable(eidos_bw2 ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c $<TARGET_OBJECTS:eidos_boot_game>)
+add_executable(eidos_bw2 ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c $<TARGET_OBJECTS:eidos_boot_game>)
 target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)
 # (as in CMakeLists.txt: the interface's sounds play on the game's own thread,
 # and the game's text streams go through the instant text setting)

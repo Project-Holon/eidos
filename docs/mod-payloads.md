@@ -39,7 +39,7 @@ A marked field is one the event's binding row carries an applier for. The
 applier reads the field back out of the payload and writes it into the
 game's own work, so that the change reaches the game. The rows that have one
 are `save.done`, `map.warp`, `menu.build`, `encounter.wild`,
-`encounter.static`, `item.add`, `shop.buy`, `money.change`, `heal`,
+`encounter.static`, `encounter.trainer`, `item.add`, `shop.buy`, `money.change`, `heal`,
 `mon.create`, `mon.evolve`, `mon.exp`, `battle.start`, `battle.damage`,
 `catch.attempt` and `catch.result`. Two of those appliers serve no marked
 field of their own: `save.done`'s closes the port's own save window, the step
@@ -267,6 +267,7 @@ have no fields.
 | `species` | u16, *mod* | the species |
 | `level` | u8, *mod* | the level |
 | `kind` | u8 | static, legendary, scripted |
+| `music` | u16, *mod* | version 7: the battle's song, a sequence id (below) |
 
 **`encounter.trainer`**
 
@@ -275,6 +276,19 @@ have no fields.
 | `trainer_id` | u16 | the trainer |
 | `partner_id` | u16 | the second trainer, or 0 |
 | `format` | u8 | single, double, triple, rotation, multi |
+| `music` | u16, *mod* | version 7: the battle's song, a sequence id (below) |
+
+**The battle's song.** `music` holds the song the game picks: for a trainer
+the one of the trainer's class, for a static battle the one of the species or
+the ground. Another sequence id changes it, for that battle only. 0, or the
+value it already has, leaves the game's own choice. An id the sound archive
+has no sequence for is refused: the log names it and the game's own song
+plays. A battle against two trainers has one song, the one of `trainer_id`;
+the game does not look at `partner_id` for it. The low HP music, the Gym
+Leader's last Pokemon, the victory music and the "eyes meet" jingle stay the
+game's own, and the song comes back after the low HP music. A handler that
+changes the species of a static battle and leaves `music` alone gets the
+game's song for the new species. `encounter.wild` has no `music` field.
 
 **What the encounters builder fills.** The encounter rows are in
 `sdk/mod_event_field.c` too. `encounter.wild` carries the zone from the
@@ -289,7 +303,13 @@ whether the battle is a wild one or a battle a script started; the
 legendary kind has no feeder at this call, because the game chooses the
 species in the script that starts the battle. `encounter.trainer` carries
 the trainer and its partner from the call's own arguments and the format
-from the game's own rule.
+from the game's own rule. `music` comes from the game's own function
+(`ENCEFF_SelectEffectAndBgmForTrainer` 0x021CF748, for a static battle
+`ENCEFF_SelectEffectAndBgm` 0x021CF5D8), called before the event: it reads
+the trainer's record or the ground and writes nothing else. The song a
+handler chose is written at the return of the game's own later call. A mod
+that hooks one of these two functions itself is therefore called twice for
+such a battle, the first time for the payload.
 
 ### Pokemon
 

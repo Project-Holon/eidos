@@ -143,8 +143,8 @@ int sample_bag(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur
     m->empty = "It\xE2\x80\x99s empty.";
     m->said = say[own];
     m->moving = own == 12;
-    m->amount = 3;
-    m->amount_max = 8;
+    m->amount = own == 7 && cur > 0 ? (cur == 98 ? 999 : cur) : 3;
+    m->amount_max = 999;
     m->price = own == 10 || own == 11 ? 450 : UI_NO_VALUE;
     m->money = 4820;
     answers(&m->ask, own == 6 ? act : own == 8 || own == 11 ? yn : ok, own == 6 ? 5 : own == 7 || own == 8 || own == 10 || own == 11 ? 2 : 0, own == 9 || own == 7 || own == 10 ? 0 : cur);
@@ -177,7 +177,7 @@ int sample_bag(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur
 }
 
 /* ---- the shop.  own: 0 the goods, 1 how many, 2 YES and NO, 3 a sentence, 4 and 5 a shop for Battle Points and its question,
- * 6 and 7 the same with TMs, 8 and 9 a move tutor, 10 the list between two rows ---- */
+ * 6 and 7 the same with TMs, 8 and 9 a move tutor, 10 the list between two rows, 11 how many, cur is the amount ---- */
 
 #include "ui_page_shop.inc"
 
@@ -200,16 +200,19 @@ int sample_shop(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
     static const struct { const Thing *t; int n; } goods[4] = { { SOME(k_mart) }, { SOME(k_points) }, { SOME(k_discs) }, { SOME(k_moves) } };
     static const int step[4] = { UI_SHOP_LIST, UI_SHOP_AMOUNT, UI_SHOP_ASK, UI_SHOP_SAY };
     static const char *const yn[2] = { "YES", "NO" }, *const ok[2] = { "OK", "BACK" }, *const title[4] = { "MART", "BATTLE POINTS", "BATTLE POINTS", "MOVE TUTOR" };
-    const int kind = own < 4 || own == 10 ? 0 : own / 2 - 1, seen = g_shop.seen > 0 ? g_shop.seen : 7;
-    const int st = own < 4 ? own : own == 10 ? 0 : (own & 1) * 2, asks = st == 1 || st == 2;
+    const int kind = own < 4 || own >= 10 ? 0 : own / 2 - 1, seen = g_shop.seen > 0 ? g_shop.seen : 7;
+    const int st = own < 4 ? own : own >= 10 ? own - 10 : (own & 1) * 2, asks = st == 1 || st == 2;
+    const int amount = own == 11 ? cur : 0;
     static char say[160];
     UiShopPage *const m = &g_shop;
-    const Thing *g = goods[kind].t + cur;
+    const Thing *g;
     int i, n = 0;
 
-    if (t->shop == NULL || own > 10) {
+    if (t->shop == NULL || own > 11) {
         return -1;
     }
+    cur = own == 11 ? 3 : cur;
+    g = goods[kind].t + cur;
     m->in = *in;
     m->top.title = title[kind];
     m->step = step[st];
@@ -244,9 +247,9 @@ int sample_shop(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
     }
     m->pay = kind == 0 ? UI_PAY_MONEY : kind == 3 ? UI_PAY_ITEM : UI_PAY_POINTS;
     m->with = item_of(&(Thing){ "Red Shard", 72, 0, 12, "" });
-    m->purse = kind == 0 ? 4820 : kind == 3 ? 12 : 148;
-    m->amount = kind == 0 ? 12 : 1;
-    m->amount_max = 99;
+    m->purse = amount > 0 ? 98760 : kind == 0 ? 4820 : kind == 3 ? 12 : 148;
+    m->amount = amount > 0 ? amount : kind == 0 ? 12 : 1;
+    m->amount_max = 999;
     m->price = cur < m->n - 1 ? g->price : 0;
     say[0] = '\0';
     if (st == 1) {
@@ -280,5 +283,89 @@ int sample_shop(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
     n = sample_spot(s, n, "-1", -1, &m->less);
     n = sample_spot(s, n, "+1", -1, &m->more1);
     n = sample_spot(s, n, "+10", -1, &m->more10);
+    return sample_hints(s, n, &m->hints);
+}
+
+/* ---- the title menu.  cur: the row, the save is 0; own: 0 all rows, 1 no save, 2 the third of five saves and the key system's settings,
+ * 3 no scene behind it, 4 an update, 5 nothing is chosen, 6 long words ---- */
+
+int sample_title(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s)
+{
+    static UiTitlePage page;
+    static const char *const word[8] = { "", "NEW GAME", "MYSTERY GIFT", "UNOVA LINK", "BATTLE COMPETITION", "GAME SYNC SETTINGS", "SETTINGS", "MULTIPLAYER" };
+    static const char *const german[8] = { "", "NEUES SPIEL", "GEHEIMGESCHEHEN", "EINALL-LINK", "KAMPFTURNIER", "GAME-SYNC-EINSTELLUNGEN", "EINSTELLUNGEN", "MEHRSPIELER" };
+    static const char *const chip[UI_TITLE_CHIPS] = { "Style", "Version", "Mods", "Saves", "Update" }, *const key[UI_TITLE_CHIPS] = { "SELECT", "X", "Y", "R", "L" };
+    UiTitlePage *const m = &page;
+    int i, n = 0;
+
+    if (t->title_menu == NULL || own > 6) {
+        return -1;
+    }
+    memset(m, 0, sizeof *m);
+    m->in = *in;
+    m->version = in->look == 2 ? "WHITE 2" : "BLACK 2";
+    m->top.title = "EIDOS";
+    m->top.right = "";
+    m->scene = own != 3;
+    m->card.there = own != 1;
+    m->card.none = "NO SAVES";
+    m->card.label = own == 6 ? "WEITER" : "CONTINUE";
+    m->card.name = own == 6 ? "Wintermoon" : "Nate";
+    m->card.place = own == 6 ? "Unterirdische Ruinen\nZwei\xC3\xA4hniges Tor" : "Castelia City";
+    m->card.time_label = "TIME";
+    m->card.time = own == 6 ? "999:59" : "24:37";
+    m->card.seen_label = own == 6 ? "GESEHEN" : "Pok\xC3\xA9" "dex";
+    m->card.seen = own == 6 ? "649" : "34";
+    m->card.badges_label = own == 6 ? "ORDEN" : "Badges";
+    m->card.badges = "3";
+    m->card.n_badge = 3;
+    m->card.n_mon = 5;
+    sample_party(m->card.mon);
+    m->card.saved = m->card.date = "";
+    m->card.keys_label = "Key System Settings";
+    m->card.save = 3;
+    m->card.n_save = own == 2 || own == 6 ? 5 : 1;
+    m->card.n_key = own == 2 ? 3 : 0;
+    m->card.key[0].name = "Challenge Mode";
+    m->card.key[1].name = "White Forest";
+    m->card.key[2].name = "Iron Chamber";
+    for (i = 1; i < 8; i++) {
+        if (own == 1 && (i == 4 || i == 5)) {
+            continue;
+        }
+        m->row[m->n_row++].label = own == 6 ? german[i] : word[i];
+    }
+    m->on_card = m->card.there && cur == 0 && own != 5;
+    m->cur = own == 5 ? -1 : cur - m->card.there;
+    m->press_age = 100;
+    for (i = 0; i < UI_TITLE_CHIPS; i++) {
+        m->chip[i].shown = i < UI_TITLE_UPDATE || own == 4;
+        m->chip[i].lit = own == 4 && i == 2;
+        m->chip[i].label = chip[i];
+        m->chip[i].value = "";
+        m->chip[i].key = key[i];
+    }
+    m->hints.right = "";
+    m->hints.hint[0].key = "A";
+    m->hints.hint[0].what = "Choose";
+    m->hints.hint[1].key = "B";
+    m->hints.hint[1].what = "Back";
+    m->hints.n = 2;
+    for (i = 0; i < UI_TITLE_CHIPS; i++) {
+        if (m->chip[i].shown) {
+            m->hints.hint[m->hints.n].key = key[i];
+            m->hints.hint[m->hints.n++].what = chip[i];
+        }
+    }
+    t->title_menu(c, m);
+    n = sample_spot(s, n, "save", -1, &m->card.spot);
+    n = sample_spot(s, n, "before", -1, &m->card.before);
+    n = sample_spot(s, n, "after", -1, &m->card.after);
+    for (i = 0; i < m->n_row; i++) {
+        n = sample_spot(s, n, "row", i, &m->row[i].spot);
+    }
+    for (i = 0; i < UI_TITLE_CHIPS; i++) {
+        n = sample_spot(s, n, "chip", i, &m->chip[i].spot);
+    }
     return sample_hints(s, n, &m->hints);
 }

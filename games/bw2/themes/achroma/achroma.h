@@ -237,6 +237,7 @@ void ac_shop(EidosUiCtx *c, UiShopPage *m);
 void ac_townmap(EidosUiCtx *c, UiTownMapPage *m);
 void ac_card_page(EidosUiCtx *c, UiCardPage *m);
 void ac_title_page(EidosUiCtx *c, UiTitlePage *m);
+void ac_settings(EidosUiCtx *c, UiSettingsPage *m);
 void ac_dex(EidosUiCtx *c, UiDexPage *m);
 void ac_habitat(EidosUiCtx *c, UiHabitatPage *m);
 void ac_name(EidosUiCtx *c, UiNamePage *m);

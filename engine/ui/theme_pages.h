@@ -510,6 +510,7 @@ typedef struct UiShopPage {
 #include "pages/townmap.h"
 #include "pages/card.h"
 #include "pages/title.h"
+#include "pages/settings.h"
 #include "pages/dex.h"
 #include "pages/habitat.h"
 
@@ -540,6 +541,7 @@ struct UiThemePages {
     void (*townmap)(EidosUiCtx *c, UiTownMapPage *m);
     void (*card)(EidosUiCtx *c, UiCardPage *m);
     void (*title_menu)(EidosUiCtx *c, UiTitlePage *m);
+    void (*settings)(EidosUiCtx *c, UiSettingsPage *m);
     void (*dex)(EidosUiCtx *c, UiDexPage *m);
     void (*habitat)(EidosUiCtx *c, UiHabitatPage *m);   /* the second games' Habitat List */
 };

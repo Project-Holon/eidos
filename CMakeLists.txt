@@ -425,6 +425,17 @@ else()
         else()
             set_source_files_properties(${_eidos_native_align} PROPERTIES
                 COMPILE_OPTIONS -malign-double)
+            # The three SDL GPU files each include every shader (shaders_gen.h)
+            # and use a part of them.  Unoptimised, GCC writes out statics
+            # nobody uses, so the 32-bit Windows program held three copies of
+            # all shaders, 1.3 MB.  An optimised build drops them by itself.
+            if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+                set_property(SOURCE
+                    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sdlgpu.c
+                    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sdlgpu2d.c
+                    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sdlgpu3d.c
+                    APPEND PROPERTY COMPILE_OPTIONS -ftoplevel-reorder)
+            endif()
         endif()
     endif()
     # The matched sources are written to reproduce mwccarm's output, not to
@@ -1305,6 +1316,7 @@ if(EIDOS_SDL_FOUND)
         ${EIDOS_CORE_UI_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipes.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_settings.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/settings_page.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_multiplayer.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/tracker.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/touchpad.c

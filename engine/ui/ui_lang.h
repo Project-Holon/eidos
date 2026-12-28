@@ -17,6 +17,9 @@ extern "C" {
  * Italian, 5 German, 7 Spanish); anything else is English. */
 void ui_lang_set(int game_language);
 
+/* 1: the interface has its words in the game's language (English is one of them). */
+int ui_lang_has_words(void);
+
 /* `en` in a mod's words when a mod has it, else in the game's language when
  * the interface's table has it, else `en`.  The kit draws what it is
  * handed: each place that draws an interface label asks for it here, and

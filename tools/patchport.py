@@ -23,7 +23,8 @@ number of an overlay or a text that changed is seen as well.
                                             patch (games/bw2/ov has its own, or
                                             it is not wanted yet)
     PATCH  ~         A => B  REASON         the patch's text A is B here
-                                            (a table's length); `\n` in it is a line's end
+                                            (a table's length); `\n` in it is a line's end,
+                                            `\\n` the two characters
     =      NAME      REGION:ADDRESS  REASON the place of a name that this game's
                                             tree gives to two
 
@@ -318,6 +319,7 @@ def main():
     if not args.list or not args.out_dir:
         raise SystemExit("--list and --out-dir")
     allowed, order, swaps = collections.defaultdict(dict), [], collections.defaultdict(list)
+    left = []
     for row in uibind.rows(args.list, 1):
         if row[0] == "=":
             region, addr = row[2].split(":")
@@ -331,9 +333,11 @@ def main():
             if len(row) < 4:
                 raise SystemExit("%s: %s: want PATCH FUNCTION WHAT REASON" % (args.list, row[0]))
             if row[1] == "~":
-                swaps[row[0]].append(row[2].replace("\\n", "\n").split(" => "))
+                swaps[row[0]].append(re.sub(r"\\\\n|\\n", lambda m: "\n" if len(m.group()) == 2 else "\\n", row[2]).split(" => "))
             else:
                 allowed[row[0]][row[1]] = row[2]
+                if row[2] == "-":
+                    left.append("%s: %s left out: %s" % (row[0], row[1], row[3]))
     os.makedirs(args.out_dir, exist_ok=True)
     errors, keep, written = [], set(), 0
     for n in order:
@@ -384,6 +388,8 @@ def main():
             os.remove(f)
     for e in errors:
         print("patchport: " + e, file=sys.stderr)
+    for e in left:
+        print("patchport: " + e)
     print("patchport: %d patches, %d written, %d errors" % (len(order), written, len(errors)))
     return 1 if errors else 0
 

@@ -36,15 +36,18 @@ typedef struct UiLangRow {
 #include "ui_lang_table.h"
 
 /* The game's language ids (src/game/version.h). */
+#define LANG_ENGLISH 2
 #define LANG_FRENCH  3
 #define LANG_ITALIAN 4
 #define LANG_GERMAN  5
 #define LANG_SPANISH 7
 
 static int g_col = -1;          /* the table's column, -1 English */
+static int g_english = 1;       /* the game is the English one */
 
 void ui_lang_set(int game_language)
 {
+    g_english = game_language == LANG_ENGLISH;
     switch (game_language) {
     case LANG_FRENCH:  g_col = 0; break;
     case LANG_GERMAN:  g_col = 1; break;
@@ -52,6 +55,11 @@ void ui_lang_set(int game_language)
     case LANG_SPANISH: g_col = 3; break;
     default:           g_col = -1; break;
     }
+}
+
+int ui_lang_has_words(void)
+{
+    return g_col >= 0 || g_english;
 }
 
 static u32 fnv1a(const char *s)

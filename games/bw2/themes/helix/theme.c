@@ -8,6 +8,16 @@ static void options(EidosUiCtx *c, UiOptionsPage *m)
     pl_options(c, 1, m);
 }
 
+static void title_menu(EidosUiCtx *c, UiTitlePage *m)
+{
+    pl_title(c, 1, m);
+}
+
+static void settings(EidosUiCtx *c, UiSettingsPage *m)
+{
+    pl_settings(c, 1, m);
+}
+
 const UiThemePages ui_pages_helix = {
     .hints = pl_hints,
     .field_bar = pl_field_bar,
@@ -16,6 +26,8 @@ const UiThemePages ui_pages_helix = {
     .field_list = he_field_list,
     .save = he_save,
     .options = options,
+    .title_menu = title_menu,
+    .settings = settings,
     .party = he_party,
     .summary = he_summary,
     .bag = he_bag,

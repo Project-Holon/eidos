@@ -8,6 +8,16 @@ static void options(EidosUiCtx *c, UiOptionsPage *m)
     pl_options(c, 0, m);
 }
 
+static void title_menu(EidosUiCtx *c, UiTitlePage *m)
+{
+    pl_title(c, 0, m);
+}
+
+static void settings(EidosUiCtx *c, UiSettingsPage *m)
+{
+    pl_settings(c, 0, m);
+}
+
 const UiThemePages ui_pages_horos = {
     .hints = pl_hints,
     .field_bar = pl_field_bar,
@@ -16,6 +26,8 @@ const UiThemePages ui_pages_horos = {
     .field_list = ho_field_list,
     .save = ho_save,
     .options = options,
+    .title_menu = title_menu,
+    .settings = settings,
     .party = ho_party,
     .summary = ho_summary,
     .bag = ho_bag,

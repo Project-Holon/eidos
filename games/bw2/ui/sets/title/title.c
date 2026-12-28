@@ -8,9 +8,12 @@
 
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 
+#include "settings.h"
 #include "update_check.h"
 #include "ui.h"
+#include "ui_styles.h"
 #include "game_mem.h"
 #include "game_text.h"
 #include "theme_pages.h"
@@ -71,4 +74,110 @@ void bw_update_check_start(void)
 const char *bw_update_available(void)
 {
     return NULL;
+}
+
+/* The title's scene behind the menu (games/bw2/ov/patch_ov162_startmenu.c): with one screen only. */
+static int g_scene_live;
+
+int bw2_title_scene_wanted(void)
+{
+    return eidos_settings_get(EIDOS_OPT_LAYOUT_ARRANGEMENT) == EIDOS_LAYOUT_ONE;
+}
+
+void bw2_title_scene_live(int on)
+{
+    g_scene_live = on;
+}
+
+/* The memory of the scene's heap, 0 bytes: give it back.  (A soft reset leaves the menu without its end: the
+ * block it had is taken again.) */
+void *bw2_title_scene_block(u32 bytes)
+{
+    static void *block;
+
+    if (bytes == 0u) {
+        free(block);
+        block = NULL;
+    } else if (block == NULL && (block = malloc(bytes)) == NULL) {
+        fprintf(stderr, "eidos_bw2: title scene: no memory (%u KB), the title menu stands on black\n",
+                (unsigned)(bytes / 1024u));
+    }
+    return block;
+}
+
+/* EIDOS_TITLE_DEBUG: what the scene takes. */
+void bw2_title_scene_room(const char *what, u32 bytes)
+{
+    if (getenv("EIDOS_TITLE_DEBUG") != NULL) {
+        fprintf(stderr, "eidos_bw2: title scene: %s: %u KB free\n", what, (unsigned)(bytes / 1024u));
+    }
+}
+
+int eidos_title_scene_live(void)
+{
+    return g_scene_live;
+}
+
+/* Where the scene stands beside its place on the title, in dots: Kyurem between the card and the rows. */
+void bw2_title_scene_shift(int *x, int *y)
+{
+#ifdef EIDOS_BW2_WHITE2
+    *x = 4;
+    *y = -6;
+#else
+    *x = -10;
+    *y = -22;
+#endif
+}
+
+/* This game's own styles on the chooser (engine/ui/title/style.c), first there. */
+static const UiStyleSign k_own[] = {
+    { EIDOS_UI_STYLE_ACHROMA, "Black and white, from the DS", { 0xF4F4F0u, 0xC8C8C2u, 0x5A5A5Eu }, {
+        "....DDLLL....",
+        "..DDDDLLLLL..",
+        ".DDDDDLLLLLL.",
+        ".DDDDDLLLLLL.",
+        "DDDDDDLLLLLLL",
+        "DDDDDDLLLLLLL",
+        "DDDDDDLLLLLLL",
+        "DDDDDDLLLLLLL",
+        "DDDDDDLLLLLLL",
+        ".DDDDDLLLLLL.",
+        ".DDDDDLLLLLL.",
+        "..DDDDLLLLL..",
+        "....DDLLL...." } },
+    { EIDOS_UI_STYLE_HOROS, "Everything meets in a point", { 0xF4F6F9u, 0xE0642Au, 0x2A2D34u }, {
+        "..BBBBDDDDD..",
+        ".BBBBDDDDDDD.",
+        "BBBBBDDDDDDDD",
+        "BBBBDDDDDDDDD",
+        "BBBBDDDDDDDDD",
+        "BBBLLLLLLLLLL",
+        "BBBLLLLLLLLLL",
+        "BBBLLLLLLLLLL",
+        "BBBBDDDDDDDDD",
+        "BBBBDDDDDDDDD",
+        "BBBBBDDDDDDDD",
+        ".BBBBDDDDDDD.",
+        "..BBBBDDDDD.." } },
+    { EIDOS_UI_STYLE_HELIX, "Everything stands in lanes", { 0xF4F6F9u, 0x2A9C78u, 0x2A2D34u }, {
+        "..BBBBDDDLL..",
+        ".BBBBBDDDLLL.",
+        "BBBBBBDDDLLLL",
+        "BBBBBDDDLLLLD",
+        "BBBBBDDDLLLLD",
+        "BBBBDDDLLLLDD",
+        "BBBBDDDLLLLDD",
+        "BBBBDDDLLLLDD",
+        "BBBDDDLLLLDDD",
+        "BBBDDDLLLLDDD",
+        "BBDDDLLLLDDDD",
+        ".BDDDLLLLDDD.",
+        "..DDDLLLLDD.." } },
+};
+
+const UiStyleSign *eidos_ui_game_style_signs(int *n)
+{
+    *n = (int)(sizeof k_own / sizeof k_own[0]);
+    return k_own;
 }

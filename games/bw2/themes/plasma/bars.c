@@ -112,6 +112,22 @@ static float draw_cap(EidosUiCtx *c, float x, float y, const char *key, int devi
     return w;
 }
 
+float pl_key_cap(EidosUiCtx *c, float right, float y, const char *label)
+{
+    const float w = fx_text_w(c, label, UI_FONT_LARGE, 3) + 7.0f;
+
+    (void)plain_cap(c, right - w, y, label);
+    return w;
+}
+
+float pl_pad_cap(EidosUiCtx *c, float right, float y, int control, int light)
+{
+    const int w = ui_pad_glyph_w(ui_pad_family(), control);
+
+    pad_cap(c, right - (float)w, y, control, w, light, 0);
+    return (float)w;
+}
+
 /* ---- the field's top bar ---- */
 
 #define BUTTON_Y 2.0f

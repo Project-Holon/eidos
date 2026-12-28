@@ -254,7 +254,7 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now);
 /* The theme draws the title menu: how it wants the arrows (UiTitlePage.one_list). */
 int title_menu_page_list(void);
 /* The menu's ground is the last picture of the title's scene. */
-int title_scene_kept(const EidosUiFrame *in);
+int title_scene_behind(void);
 
 /* A game with a key system: the settings of the save that are not the plain ones, three at most, and the words for
  * them (kind -1: the key system's own name). */
@@ -265,7 +265,6 @@ extern const char *title_key_name(int kind) TT_WEAK;
 extern const UiImage *menu_player_picture(int sex) TT_WEAK;
 
 /* title.c */
-extern struct TitleSceneSeen { u32 frame; int w, h, seen; } g_title_scene_seen;
 
 /* menu.c */
 extern SaveInfo g_title_info;

@@ -30,16 +30,19 @@ void pl_off_ends(const PlLine *l, float y0, float y1, float *least, float *most)
     *most = fmaxf(a, b);
 }
 
-/* What lies between two copies of the line has a dent at the point's row: it is drawn in two parts.  0: there is no part k. */
-static int part_of(const PlLine *l, float y0, float y1, int k, float *a, float *b)
+/* What lies between two copies of the line has a dent at the point's row: it is drawn in two parts
+ * that meet between two rows of pixels, so that no soft edge lies along the middle.  0: there is no part k. */
+static int part_of(const EidosUiCtx *c, const PlLine *l, float y0, float y1, int k, float *a, float *b)
 {
-    if (l->leans || y1 <= l->mid || y0 >= l->mid) {
+    const float sub = (float)fx_sub(c), at = floorf(l->mid * sub + 0.5f) / sub;
+
+    if (l->leans || y1 <= at || y0 >= at) {
         *a = y0;
         *b = y1;
         return k == 0;
     }
-    *a = k == 0 ? y0 : l->mid;
-    *b = k == 0 ? l->mid : y1;
+    *a = k == 0 ? y0 : at;
+    *b = k == 0 ? at : y1;
     return 1;
 }
 
@@ -60,14 +63,14 @@ void pl_band(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0, float
     int k;
 
     for (k = 0; k < 2; k++) {
-        if (part_of(l, y0, y1, k, &a, &b)) {
+        if (part_of(c, l, y0, y1, k, &a, &b)) {
             corners(l, p, x0, x1, a, b);
             pl_fill(c, p, 4, rgb, alpha);
         }
     }
 }
 
-void pl_band_shade(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0, float y1, u32 top, u32 low)
+static void band_shade_thin(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0, float y1, u32 top, u32 low, int alpha)
 {
     const float h = y1 - y0 + 0.001f;
     FxPoint p[4];
@@ -75,11 +78,16 @@ void pl_band_shade(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0,
     int k;
 
     for (k = 0; k < 2; k++) {
-        if (part_of(l, y0, y1, k, &a, &b)) {
+        if (part_of(c, l, y0, y1, k, &a, &b)) {
             corners(l, p, x0, x1, a, b);
-            pl_shade(c, p, 4, pl_mix(top, low, (a - y0) / h), pl_mix(top, low, (b - y0) / h));
+            fx_poly(c, p, 4, pl_mix(top, low, (a - y0) / h), pl_mix(top, low, (b - y0) / h), alpha, FX_SOFT | FX_SHADE);
         }
     }
+}
+
+void pl_band_shade(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0, float y1, u32 top, u32 low)
+{
+    band_shade_thin(c, l, x0, x1, y0, y1, top, low, 255);
 }
 
 void pl_band_dots(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0, float y1, u32 rgb, int alpha, float step, float size)
@@ -89,7 +97,7 @@ void pl_band_dots(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0, 
     int k;
 
     for (k = 0; k < 2; k++) {
-        if (part_of(l, y0, y1, k, &a, &b)) {
+        if (part_of(c, l, y0, y1, k, &a, &b)) {
             corners(l, p, x0, x1, a, b);
             pl_dots(c, p, 4, rgb, alpha, step, size);
         }
@@ -123,8 +131,18 @@ void pl_seam_here(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x, float
     pl_band(c, l, x - 2.175f, x + 2.175f, y0, y1, lit ? s->accent : s->edge, 255);
 }
 
+/* Rows touch: their ends lie on a row of pixels, or the ground shows through two soft edges. */
+static float whole_row(const EidosUiCtx *c, float y)
+{
+    const float sub = (float)fx_sub(c);
+
+    return floorf(y * sub + 0.5f) / sub;
+}
+
 void pl_band_row(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x0, float x1, float y0, float y1, int state, u32 rgb)
 {
+    y0 = whole_row(c, y0);
+    y1 = whole_row(c, y1);
     if (state == PL_CHOSEN) {
         pl_band_shade(c, l, x0, x1, y0, y1, s->on_top, s->on_low);
         pl_band(c, l, x0, x0 + 5.25f, y0, y1, rgb, 255);
@@ -136,6 +154,14 @@ void pl_band_row(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x0, float
         pl_band_shade(c, l, x0, x1, y0, y1, s->row_top, s->row_low);
     }
     pl_band_dots(c, l, x0, x1, y0, y1, state == PL_NONE ? s->ground_dot : s->row_dot, 255, 3.0f, 0.75f);
+}
+
+void pl_band_row_thin(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x0, float x1, float y0, float y1, int alpha)
+{
+    y0 = whole_row(c, y0);
+    y1 = whole_row(c, y1);
+    band_shade_thin(c, l, x0, x1, y0, y1, s->row_top, s->row_low, alpha);
+    pl_band_dots(c, l, x0, x1, y0, y1, s->row_dot, alpha, 3.0f, 0.75f);
 }
 
 void pl_rule(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x0, float x1, float y)
