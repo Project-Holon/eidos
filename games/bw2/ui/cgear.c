@@ -50,11 +50,11 @@ int field_cgear_drop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int top,
 #define GEAR_COMMAND   0x108u
 #define GEAR_RING_RGB  0x18Cu   /* u16 [6 colours][9], the first is the ring's */
 #define GEAR_EDGE_RGB  0x1F8u   /* u16 [6 colours][16], the second             */
-#define GEAR_ON        0x2FAu
 #define GEAR_SHAPE     0x300u
 #define GEAR_PLACES    0x301u
 #define GEAR_PANELS    0x304u   /* a ring's colour, [5]: the edge's            */
 #define GEAR_THEME     0x30Au
+#define GEAR_ON        0x30Bu   /* commEnabled: off, the game takes the power button alone (powerOn is about its marks) */
 
 #define PLACES      42          /* where a button can stand                    */
 #define NO_PLACE    0xFFu
@@ -152,7 +152,7 @@ static const struct {
     s8 text;                    /* its page of the C-Gear's help, -1: none     */
     u8 command;                 /* CGearWork.command                           */
 } k_entry[GEAR_ENTRIES] = {
-    { "INFRARED", 0xE0384Au, -1, 15, 1 },     { "ONLINE", 0x2F7FE8u, 1, 16, 5 },     { "WIRELESS", 0xF08A24u, 2, 18, 6 },
+    { "INFRARED", 0xE0384Au, -1, 15, 1 },     { "ONLINE", 0x2F7FE8u, 1, 16, 6 },     { "WIRELESS", 0xF08A24u, 2, 18, 5 },
     { "SURVEY RADAR", 0xD048F0u, -1, 25, 11 }, { "TAG LOG", 0xF8C028u, -1, 23, 7 },  { "HELP", 0x28A8F8u, -1, -1, 12 },
     { "CUSTOMIZE", 0x90A8F0u, -1, -1, 0 },     { "TURN OFF", 0xA0A0A0u, -1, 28, 13 },
 };
