@@ -358,6 +358,20 @@ void pl_card(EidosUiCtx *c, int leans, UiCardPage *m);
 void pl_name(EidosUiCtx *c, int leans, UiNamePage *m);
 /* The Town Map and Fly (map.c). */
 void pl_townmap(EidosUiCtx *c, int leans, UiTownMapPage *m);
+/* The C-Gear's menu over the field (cgear.c). */
+typedef struct PlGearShape {
+    float (*edge)(const UiPageIn *in, float y);         /* where the menu's ground begins on row y */
+    void (*ground)(EidosUiCtx *c, const PlSet *s, const UiPageIn *in, u32 tint);
+    /* A row, x its left end at half its height; alone: a button with two ends of its own.  c NULL: only its place. */
+    void (*plate)(EidosUiCtx *c, const PlSet *s, float x, float y, float w, float h, int alone, int state, u32 rgb, UiSpot *spot);
+    /* from the edge: a row, its mark, its words; how far the chosen one comes out; the head's mark, the buttons, plain words */
+    float plate_x, grow, mark_x, word_x, head_x, foot_x, button_x, say_x;
+    int pointed;                /* the edge has a point */
+} PlGearShape;
+void pl_cgear(EidosUiCtx *c, const PlGearShape *g, UiCgearMenu *m);
+/* The C-Gear being changed (dress.c), and its help (help.c). */
+void pl_dress(EidosUiCtx *c, int leans, UiGear2Page *m);
+void pl_help(EidosUiCtx *c, int leans, UiHelpPage *m);
 /* The Habitat List (habitat.c). */
 void pl_habitat(EidosUiCtx *c, int leans, UiHabitatPage *m);
 /* The Pokedex (dex.c); `shape`: the nickname question's answers. */

@@ -30,6 +30,7 @@ void ho_fact(EidosUiCtx *c, const PlSet *s, const HoRegion *r, float y, const ch
 
 void ho_field_menu(EidosUiCtx *c, UiFieldMenu *m);
 extern const PlTalkShape ho_talk_shape;
+extern const PlGearShape ho_gear_shape;
 void ho_field_talk(EidosUiCtx *c, UiFieldTalk *m);
 void ho_field_list(EidosUiCtx *c, UiFieldList *m);
 void ho_party(EidosUiCtx *c, UiPartyPage *m);
