@@ -7,8 +7,8 @@
 #include <string.h>
 
 #include "achroma.h"
+#include "ui_lang.h"
 
-#define TOP 20.0f
 #define OPEN 0.6f               /* the chosen field's part of the width */
 #define WIRELESS 0x48B870u
 #define ONLINE 0x4898E8u
@@ -23,27 +23,17 @@ typedef struct Field {
 
 static Field field(const UiPageIn *in, float x, float w, float foot)
 {
-    const float half = (foot - TOP) * AC_LEAN * 0.5f;
+    const float half = (foot - AC_FIELD_TOP) * AC_LEAN * 0.5f;
     Field f = { x, w, foot, 0.0f };
 
     f.mid = (fmaxf(0.0f, x + half) + fminf((float)in->w, x + w + half)) / 2.0f;
     return f;
 }
 
-static void band(EidosUiCtx *c, const Field *f, float x, float w, u32 top, u32 low, int alpha, int mesh)
-{
-    const float d = (f->foot - TOP) * AC_LEAN;
-    const FxPoint p[4] = { { x + d, TOP }, { x + w + d, TOP }, { x + w, f->foot }, { x, f->foot } };
-
-    ac_shape(c, p, 4, top, low, alpha, mesh);
-}
-
 static void open_field(EidosUiCtx *c, const Field *f, u32 top, u32 low)
 {
-    band(c, f, f->x, f->w, top, low, 255, 1);
-    band(c, f, f->x + f->w * 0.14f, 14.0f, AC_WHITE, AC_WHITE, 26, 0);
-    band(c, f, f->x + f->w * 0.22f, 44.0f, AC_WHITE, AC_WHITE, 36, 0);
-    band(c, f, f->x + f->w * 0.70f, 20.0f, AC_WHITE, AC_WHITE, 26, 0);
+    ac_band(c, f->x, f->w, f->foot, top, low, 255, 1);
+    ac_lit(c, f->x, f->w, f->foot);
 }
 
 /* The open field's name, large; its middle keeps to the lean. */
@@ -100,7 +90,7 @@ static void closed_field(EidosUiCtx *c, const UiPageIn *in, const Field *f, cons
 {
     const int light = in->look == AC_LOOK_WHITE2;
     const u32 ground = light ? 0xE8E8E0u : 0x202020u;
-    const float t = light ? 0.4f : 0.55f, mid = TOP + (f->foot - TOP) * 0.45f;
+    const float t = light ? 0.4f : 0.55f, mid = AC_FIELD_TOP + (f->foot - AC_FIELD_TOP) * 0.45f;
 
     if (b->off) {
         rgb = light ? 0xA8A8A0u : 0x484848u;
@@ -109,18 +99,12 @@ static void closed_field(EidosUiCtx *c, const UiPageIn *in, const Field *f, cons
         rgb = ac_mix(rgb, ground, t);
         dark = ac_mix(dark, ground, t);
     }
-    band(c, f, f->x, f->w, rgb, dark, 255, 1);
+    ac_band(c, f->x, f->w, f->foot, rgb, dark, 255, 1);
     closed_line(c, in, f, 34.0f, b->label, 4);
     if (b->off) {
         lock(c, f->mid - 12.0f, mid);
         closed_line(c, in, f, mid + 52.0f, b->words, 3);
     }
-}
-
-static void cut(EidosUiCtx *c, const Field *f)
-{
-    band(c, f, f->x - 3.5f, 7.0f, AC_BLACK, AC_BLACK, 255, 0);
-    band(c, f, f->x - 2.0f, 4.0f, AC_WHITE, AC_WHITE, 255, 0);
 }
 
 /* A yellow tag at the field's foot: somebody is there. */
@@ -133,27 +117,17 @@ static void call_tag(EidosUiCtx *c, const Field *f, const char *t)
     ac_ink_in(c, x + 15.0f, y + 1.0f, t, AC_BLACK, 4);
 }
 
-static void field_spot(UiSpot *s, const Field *f)
-{
-    memset(s, 0, sizeof *s);
-    s->r.x = (int)(f->x + (f->foot - TOP) * AC_LEAN);
-    s->r.y = (int)TOP;
-    s->r.w = (int)f->w;
-    s->r.h = (int)(f->foot - TOP);
-    s->lean_l = s->lean_r = AC_LEAN;
-}
-
 /* ---- WIRELESS ---- */
 
 /* The player between two others; who stands lower stands in front. */
-static void people(EidosUiCtx *c, const Field *f)
+static void people(EidosUiCtx *c, const UiWirelessPage *m, const Field *f)
 {
     const int thirds = TALL(f->foot) ? 7 : 5;
     const float k = (float)thirds / 5.0f;
 
     ac_stand(c, ui_trainer_front(3), f->mid - 60.0f * k, f->foot - 23.0f - 30.0f * k, thirds, 0);
     ac_stand(c, ui_trainer_front(2), f->mid + 60.0f * k, f->foot - 23.0f - 30.0f * k, thirds, 0);
-    ac_stand(c, ui_trainer_front(0), f->mid, f->foot - 23.0f, thirds, 0);
+    ac_stand(c, ui_trainer_front(m->girl ? 1 : 0), f->mid, f->foot - 23.0f, thirds, 0);
 }
 
 /* Three facts side by side: a third each, or, where a name is longer than that, as much as each needs. */
@@ -179,25 +153,27 @@ static void facts(EidosUiCtx *c, const UiWirelessPage *m, float x, float third, 
 void ac_wireless(EidosUiCtx *c, UiWirelessPage *m)
 {
     const int light = m->in.look == AC_LOOK_WHITE2;
-    const float top = ac_say_top(&m->in, 2), foot = top - 1.0f, d = (foot - TOP) * AC_LEAN, wide = (float)m->in.w;
+    const float top = ac_say_top(&m->in, 2), foot = top - 1.0f, d = (foot - AC_FIELD_TOP) * AC_LEAN, wide = (float)m->in.w;
     const float x1 = wide * OPEN - d * 0.5f, l = (float)m->in.safe_l + 16.0f, third = (wide - (float)(m->in.safe_l + m->in.safe_r)) / 3.0f;
+    UiPageTop bar = m->top;
     const Field a = field(&m->in, -d - 4.0f, x1 + d + 4.0f, foot), b = field(&m->in, x1, wide + 6.0f - x1, foot);
 
     open_field(c, &a, WIRELESS, 0x1C6038u);
     open_name(c, &a, m->button[0].label);
-    people(c, &a);
+    people(c, m, &a);
     if (m->button[0].calls) {
         call_tag(c, &a, m->button[0].words);
     }
     closed_field(c, &m->in, &b, &m->button[1], 0xE88838u, 0x884410u);
-    cut(c, &b);
+    ac_cut(c, b.x, b.foot);
     ui_fill(c, 0, (int)top - 1, m->in.w, 1, 0, 255);
     ac_say_strip(c, &m->in, top);
     facts(c, m, l, third, top);
-    field_spot(&m->button[0].spot, &a);
-    field_spot(&m->button[1].spot, &b);
+    ac_field_spot(&m->button[0].spot, a.x, a.w, a.foot);
+    ac_field_spot(&m->button[1].spot, b.x, b.w, b.foot);
     ac_page_all(&m->in, &m->panel);
-    ac_page_top(c, &m->in, &m->top, WIRELESS, WIRELESS);
+    bar.right = ui_tr("C-Gear");
+    ac_page_top(c, &m->in, &bar, WIRELESS, WIRELESS);
     ac_hints(c, &m->in, &m->hints, WIRELESS, light);
 }
 
@@ -206,8 +182,9 @@ void ac_wireless(EidosUiCtx *c, UiWirelessPage *m)
 void ac_online(EidosUiCtx *c, UiOnlinePage *m)
 {
     const int light = m->in.look == AC_LOOK_WHITE2;
-    const float top = ac_say_top(&m->in, 2), foot = top - 1.0f, d = (foot - TOP) * AC_LEAN;
+    const float top = ac_say_top(&m->in, 2), foot = top - 1.0f, d = (foot - AC_FIELD_TOP) * AC_LEAN;
     const Field a = field(&m->in, -d - 4.0f, (float)m->in.w + d + 10.0f, foot);
+    UiPageTop bar = m->top;
     UiPageMon mon;
     UiSay say;
     int i;
@@ -228,7 +205,8 @@ void ac_online(EidosUiCtx *c, UiOnlinePage *m)
         ac_join_lines(words, (int)sizeof words, m->button.words);
         (void)ac_para(c, &p, words);
     }
-    ac_page_top(c, &m->in, &m->top, ONLINE, ONLINE);
+    bar.right = ui_tr("C-Gear");
+    ac_page_top(c, &m->in, &bar, ONLINE, ONLINE);
     if (m->said != NULL) {
         memset(&say, 0, sizeof say);
         say.said.text = m->said;
@@ -243,7 +221,7 @@ void ac_online(EidosUiCtx *c, UiOnlinePage *m)
         ac_say(c, &m->in, &say, ONLINE);
         m->ask = say.ask;
     }
-    field_spot(&m->button.spot, &a);
+    ac_field_spot(&m->button.spot, a.x, a.w, a.foot);
     ac_page_all(&m->in, &m->panel);
     ac_hints(c, &m->in, &m->hints, ONLINE, light);
 }

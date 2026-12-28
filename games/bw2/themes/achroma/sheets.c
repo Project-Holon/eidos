@@ -215,3 +215,36 @@ void ac_stand(EidosUiCtx *c, const UiImage *im, float x, float foot, int thirds,
     b = foot - (float)(y1 + 1) * dot;
     fx_image(c, floorf(a * 3.0f + 0.5f) / 3.0f, floorf(b * 3.0f + 0.5f) / 3.0f, im, thirds, 255, 0x101010u, dark ? 256 : 0);
 }
+
+/* ---- leaning fields side by side ---- */
+
+void ac_band(EidosUiCtx *c, float x, float w, float foot, u32 top, u32 low, int alpha, int mesh)
+{
+    const float d = (foot - AC_FIELD_TOP) * AC_LEAN;
+    const FxPoint p[4] = { { x + d, AC_FIELD_TOP }, { x + w + d, AC_FIELD_TOP }, { x + w, foot }, { x, foot } };
+
+    ac_shape(c, p, 4, top, low, alpha, mesh);
+}
+
+void ac_lit(EidosUiCtx *c, float x, float w, float foot)
+{
+    ac_band(c, x + w * 0.14f, 14.0f, foot, AC_WHITE, AC_WHITE, 26, 0);
+    ac_band(c, x + w * 0.22f, 44.0f, foot, AC_WHITE, AC_WHITE, 36, 0);
+    ac_band(c, x + w * 0.70f, 20.0f, foot, AC_WHITE, AC_WHITE, 26, 0);
+}
+
+void ac_cut(EidosUiCtx *c, float x, float foot)
+{
+    ac_band(c, x - 3.5f, 7.0f, foot, AC_BLACK, AC_BLACK, 255, 0);
+    ac_band(c, x - 2.0f, 4.0f, foot, AC_WHITE, AC_WHITE, 255, 0);
+}
+
+void ac_field_spot(UiSpot *s, float x, float w, float foot)
+{
+    memset(s, 0, sizeof *s);
+    s->r.x = (int)(x + (foot - AC_FIELD_TOP) * AC_LEAN);
+    s->r.y = (int)AC_FIELD_TOP;
+    s->r.w = (int)w;
+    s->r.h = (int)(foot - AC_FIELD_TOP);
+    s->lean_l = s->lean_r = AC_LEAN;
+}

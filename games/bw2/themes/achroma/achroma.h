@@ -151,6 +151,14 @@ const UiImage *ac_sea_map(const UiImage *map, int again);
 void  ac_corners(EidosUiCtx *c, float x, float y, float wide, float high);
 /* A trainer on row `foot` with their shadow, the middle of what is painted at x; dark: only their shape. */
 void  ac_stand(EidosUiCtx *c, const UiImage *im, float x, float foot, int thirds, int dark);
+/* Leaning fields side by side, from under the top bar to row `foot`; x is the left end on that row. */
+#define AC_FIELD_TOP 20.0f
+void  ac_band(EidosUiCtx *c, float x, float w, float foot, u32 top, u32 low, int alpha, int mesh);
+/* The three stripes of light on a chosen one. */
+void  ac_lit(EidosUiCtx *c, float x, float w, float foot);
+/* The line between two. */
+void  ac_cut(EidosUiCtx *c, float x, float foot);
+void  ac_field_spot(UiSpot *s, float x, float w, float foot);
 /* A sheet whose pages are folder tabs on its upper edge (s->y is the edge under the tabs). */
 #define AC_TAB_RISE 18
 /* first 0: together they fill the edge, each as wide as its word; else they have one width and begin that far from the lean. */
@@ -265,7 +273,7 @@ typedef struct AcMoveFacts {
 void  ac_move_facts(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, const AcMoveFacts *f);
 
 /* ---- talk.c, save.c, options.c, party.c, summary.c, bag.c, shop.c, townmap.c, card.c, title.c, dex.c, name.c, pc.c,
- * cgear.c, habitat.c, moves.c, badges.c, medals.c, rally.c, note.c, opening.c, dress.c, help.c, taglog.c, apps.c ---- */
+ * cgear.c, habitat.c, moves.c, badges.c, medals.c, rally.c, note.c, opening.c, dress.c, help.c, taglog.c, apps.c, hall.c, mail.c, diploma.c ---- */
 void ac_field_talk(EidosUiCtx *c, UiFieldTalk *m);
 void ac_field_list(EidosUiCtx *c, UiFieldList *m);
 void ac_save(EidosUiCtx *c, UiSavePage *m);
@@ -295,6 +303,9 @@ void ac_help(EidosUiCtx *c, UiHelpPage *m);
 void ac_taglog(EidosUiCtx *c, UiTagLogPage *m);
 void ac_wireless(EidosUiCtx *c, UiWirelessPage *m);
 void ac_online(EidosUiCtx *c, UiOnlinePage *m);
+void ac_hall(EidosUiCtx *c, UiHallPage *m);
+void ac_mail(EidosUiCtx *c, UiMailPage *m);
+void ac_diploma(EidosUiCtx *c, UiDiplomaPage *m);
 
 /* ---- menu.c ---- */
 

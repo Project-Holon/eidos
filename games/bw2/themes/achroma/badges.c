@@ -8,7 +8,6 @@
 
 #include "achroma.h"
 
-#define TOP 20.0f
 #define OPEN 290.0f             /* the chosen field's width */
 #define GROWS 7                 /* frames until it has it */
 #define BADGE_UP 115.0f         /* a closed field's Badge: its middle, over the strip */
@@ -28,7 +27,7 @@ static float lean(const Fields *f, float y)
 
 static void lay(const UiBadgesPage *m, Fields *f)
 {
-    const float d = lean(f, TOP), end = (float)m->in.w;
+    const float d = lean(f, AC_FIELD_TOP), end = (float)m->in.w;
     const int grows = m->before >= 0 && m->before != m->cur && m->cur_age < GROWS;
     const float t = grows ? (float)(m->cur_age + 1) / (float)(GROWS + 1) : 1.0f, k = 1.0f - (1.0f - t) * (1.0f - t);
     /* the first field begins left of the canvas; open, it is that much wider */
@@ -44,14 +43,6 @@ static void lay(const UiBadgesPage *m, Fields *f)
         x += rest + (OPEN - rest) * open + (i == 0 ? d * (0.5f + 0.5f * first) : 0.0f);
     }
     f->x[UI_BADGES] = end + 6.0f;
-}
-
-static void band(EidosUiCtx *c, const Fields *f, float x, float w, u32 top, u32 low, int alpha, int mesh)
-{
-    const float d = lean(f, TOP);
-    const FxPoint p[4] = { { x + d, TOP }, { x + w + d, TOP }, { x + w, f->foot }, { x, f->foot } };
-
-    ac_shape(c, p, 4, top, low, alpha, mesh);
 }
 
 /* A picture with its middle at (x, y); one that is not won is a shadow. */
@@ -75,14 +66,12 @@ static void draw_field(EidosUiCtx *c, const UiBadgesPage *m, const Fields *f, in
         top = open ? ac_mix(g_rgb[i], 0xFFFFFFu, 0.18f) : ac_mix(g_rgb[i], ground, 0.62f);
         low = open ? ac_mix(g_rgb[i], 0u, 0.35f) : ac_mix(g_rgb[i], ground, 0.78f);
     }
-    band(c, f, x, w, top, low, 255, 1);
+    ac_band(c, x, w, f->foot, top, low, 255, 1);
     if (open && won) {
-        band(c, f, x + w * 0.14f, 14.0f, AC_WHITE, AC_WHITE, 26, 0);
-        band(c, f, x + w * 0.22f, 44.0f, AC_WHITE, AC_WHITE, 36, 0);
-        band(c, f, x + w * 0.70f, 20.0f, AC_WHITE, AC_WHITE, 26, 0);
+        ac_lit(c, x, w, f->foot);
     }
     if (open) {
-        ac_stand(c, m->badge[i].leader, x + (i == 0 ? lean(f, TOP) : lean(f, f->foot - 5.0f)) + 104.0f, f->foot - 3.0f, 9, !won);
+        ac_stand(c, m->badge[i].leader, x + (i == 0 ? lean(f, AC_FIELD_TOP) : lean(f, f->foot - 5.0f)) + 104.0f, f->foot - 3.0f, 9, !won);
         picture(c, m->badge[i].badge, fminf(x + lean(f, f->foot - 125.0f) + w - 62.0f, end - 52.0f), f->foot - 125.0f, 9, won);
     } else {
         const float mid = x + w / 2.0f + BADGE_UP * AC_LEAN;
@@ -103,8 +92,7 @@ static void draw_fields(EidosUiCtx *c, const UiBadgesPage *m, const Fields *f)
         }
     }
     for (i = 1; i < UI_BADGES; i++) {
-        band(c, f, f->x[i] - 3.5f, 7.0f, AC_BLACK, AC_BLACK, 255, 0);
-        band(c, f, f->x[i] - 2.0f, 4.0f, AC_WHITE, AC_WHITE, 255, 0);
+        ac_cut(c, f->x[i], f->foot);
     }
 }
 
@@ -154,17 +142,12 @@ static void draw_words(EidosUiCtx *c, const UiBadgesPage *m, const UiBadge *b, f
 
 static void spots(UiBadgesPage *m, const Fields *f)
 {
-    const float d = lean(f, TOP);
     int i;
 
     for (i = 0; i < UI_BADGES; i++) {
         UiBadge *b = &m->badge[i];
 
-        b->spot.r.x = (int)(f->x[i] + d);
-        b->spot.r.y = (int)TOP;
-        b->spot.r.w = (int)(f->x[i + 1] - f->x[i]);
-        b->spot.r.h = (int)(f->foot - TOP);
-        b->spot.lean_l = b->spot.lean_r = AC_LEAN;
+        ac_field_spot(&b->spot, f->x[i], f->x[i + 1] - f->x[i], f->foot);
         memset(&b->leader_spot, 0, sizeof b->leader_spot);
         if (i == m->cur && b->won) {
             b->leader_spot = b->spot;
