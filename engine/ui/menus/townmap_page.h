@@ -9,6 +9,8 @@
 void townmap_place_name(u32 zone, char *out, int max);
 int  townmap_place_fact(u32 zone, int i, u32 text, char *out, int max);
 
+const char *townmap_region(void);       /* the region's name for the title bar, "" for none */
+
 void townmap_page(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work);
 
 #endif
