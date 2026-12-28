@@ -34,8 +34,8 @@ static void sheet(EidosUiCtx *c, int x, int y, int w, int h, int foot)
 static void tile(EidosUiCtx *c, int x, int y, int w, int h, int hot, UiSpot *spot)
 {
     bw_box(c, x, y, w, h, 0x101010u, 255);
-    bw_box(c, x + 1, y + 1, w - 2, h - 2, hot ? 0x7B8B9Cu : 0x4A5262u, 255);
-    bw_box(c, x + 2, y + 2, w - 4, h - 4, hot ? 0x3A3A44u : 0x24242Au, 255);
+    bw_box(c, x + 1, y + 1, w - 2, h - 2, hot ? 0xF8F8F8u : 0x4A5262u, 255);
+    bw_box(c, x + 2, y + 2, w - 4, h - 4, hot ? 0x4A5268u : 0x24242Au, 255);
     *spot = bw_spot(x, y, w, h);
 }
 
