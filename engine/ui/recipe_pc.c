@@ -1189,6 +1189,8 @@ static void open_item_menu(int slot, u32 frame)
     (void)mail;
 }
 
+extern int ui_pc_start_filters(void) PC_WEAK;     /* there in a game whose own PC opens its search with START */
+
 /* The filter, where the PC moves things about. */
 static int filter_here(void)
 {
@@ -2179,6 +2181,11 @@ static void keys_main(PcFrame *pf)
     }
     if (keys & BW_KEY_SELECT) {
         open_boxes(g_hand >= 0);
+    }
+    if ((keys & BW_KEY_START) && g_hand < 0 && filter_here() && ui_pc_start_filters != NULL) {
+        eidos_ui_sound(SE_DECIDE);
+        open_filter(0);
+        return;
     }
     if ((keys & BW_KEY_X) && g_hand < 0) {
         if (focus_slot() >= 0 && pc_mon(focus_slot(), box_of(focus_slot()), 0, &det)) {

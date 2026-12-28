@@ -60,3 +60,10 @@ const u32 eidos_ui_group_count = sizeof eidos_ui_groups / sizeof eidos_ui_groups
  * only for a name somebody asks for outright.  (Without this line a move's own background was black.) */
 extern int bw_anim_effect_bg_shown(void);
 int (*const ui_answers[])(void) = { bw_anim_effect_bg_shown };
+
+/* The PC's search opens with START, as on this game's own PC (engine/ui/recipe_pc.c). */
+int ui_pc_start_filters(void);
+int ui_pc_start_filters(void)
+{
+    return 1;
+}
