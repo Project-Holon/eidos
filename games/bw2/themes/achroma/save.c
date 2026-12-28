@@ -3,6 +3,7 @@
  * taller.  The world stays above it.
  */
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "achroma.h"
@@ -28,13 +29,17 @@ static int sheets_down(const UiPageIn *in)
     return 0;
 }
 
-/* The question or what came of it, one line large or two smaller ones. */
+/* The question or what came of it: one line where it has room, however the game breaks it, else two smaller ones. */
 static void draw_message(EidosUiCtx *c, const char *s, float y, float room, int light)
 {
-    const char *two = strchr(s, '\n');
+    char one[256], *p;
 
-    if (two == NULL && fx_text_w(c, s, UI_FONT_LARGE, 4) <= room) {
-        ac_text(c, 14.0f, y + 9.0f, s, AC_WHITE, light, UI_FONT_LARGE, 4);
+    snprintf(one, sizeof one, "%s", s);
+    for (p = one; *p != '\0'; p++) {
+        *p = *p == '\n' ? ' ' : *p;
+    }
+    if (fx_text_w(c, one, UI_FONT_LARGE, 4) <= room) {
+        ac_text(c, 14.0f, y + 9.0f, one, AC_WHITE, light, UI_FONT_LARGE, 4);
     } else {
         ac_text_wrapped(c, 14.0f, y + 6.0f, room, 12, 2, s, AC_WHITE, light, 3);
     }
