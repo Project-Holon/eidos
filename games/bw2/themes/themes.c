@@ -8,6 +8,7 @@
 #include "pictures.h"
 
 #include "achroma/achroma.h"
+#include "speed.h"
 
 extern u32 GAME_GetVersion(void);
 

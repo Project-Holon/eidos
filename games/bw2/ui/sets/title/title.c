@@ -20,6 +20,9 @@
 #include "theme_pages.h"
 #include "title/way.h"
 #include "../../own_text.h"
+#include "signs.h"
+
+extern int g_title_style_open;          /* engine/ui/title/style.c: the chooser is up */
 
 extern u32 KEY_INFO_GetDifficulty(void *info);
 extern u32 KEY_INFO_GetCityKey(void *info);
@@ -244,6 +247,11 @@ static void scene_place(int *x, int *y)
     *x = -10;
     *y = -22;
 #endif
+    if (g_title_style_open) {
+        *x = 0;                 /* the style chooser: over its cards, at the same place in every style */
+        *y = -30;
+        return;
+    }
     if (t != NULL && t->title_menu != NULL && ui_page_title_scene_at(&dx, &dy)) {
         *x += dx;
         *y += dy;
@@ -255,60 +263,29 @@ static void scene_place(int *x, int *y)
 
 void bw2_title_scene_shift(float *x, float *y)
 {
+    static float at_x, at_y;    /* where it is; it glides to a new place while the page stands */
     TitleWay w;
     int dx, dy;
-    float k;
 
     scene_place(&dx, &dy);
-    k = eidos_title_way(&w) ? way_smooth(w.come) : 1.0f;
-    *x = (float)dx * k;
-    *y = (float)dy * k;
+    if (eidos_title_way(&w)) {
+        const float k = way_smooth(w.come);
+
+        at_x = (float)dx * k;
+        at_y = (float)dy * k;
+    } else {
+        at_x += ((float)dx - at_x) * 0.14f;
+        at_y += ((float)dy - at_y) * 0.14f;
+    }
+    *x = at_x;
+    *y = at_y;
 }
 
 /* This game's own styles on the chooser (engine/ui/title/style.c), first there. */
 static const UiStyleSign k_own[] = {
-    { EIDOS_UI_STYLE_ACHROMA, "Black and white", { 0xF4F4F0u, 0xC8C8C2u, 0x5A5A5Eu }, {
-        "....DDLLL....",
-        "..DDDDLLLLL..",
-        ".DDDDDLLLLLL.",
-        ".DDDDDLLLLLL.",
-        "DDDDDDLLLLLLL",
-        "DDDDDDLLLLLLL",
-        "DDDDDDLLLLLLL",
-        "DDDDDDLLLLLLL",
-        "DDDDDDLLLLLLL",
-        ".DDDDDLLLLLL.",
-        ".DDDDDLLLLLL.",
-        "..DDDDLLLLL..",
-        "....DDLLL...." } },
-    { EIDOS_UI_STYLE_HOROS, "Everything meets in a point", { 0xF4F6F9u, 0xE0642Au, 0x2A2D34u }, {
-        "..BBBBDDDDD..",
-        ".BBBBDDDDDDD.",
-        "BBBBBDDDDDDDD",
-        "BBBBDDDDDDDDD",
-        "BBBBDDDDDDDDD",
-        "BBBLLLLLLLLLL",
-        "BBBLLLLLLLLLL",
-        "BBBLLLLLLLLLL",
-        "BBBBDDDDDDDDD",
-        "BBBBDDDDDDDDD",
-        "BBBBBDDDDDDDD",
-        ".BBBBDDDDDDD.",
-        "..BBBBDDDDD.." } },
-    { EIDOS_UI_STYLE_HELIX, "Everything stands in lanes", { 0xF4F6F9u, 0x2A9C78u, 0x2A2D34u }, {
-        "..BBBBDDDLL..",
-        ".BBBBBDDDLLL.",
-        "BBBBBBDDDLLLL",
-        "BBBBBDDDLLLLD",
-        "BBBBBDDDLLLLD",
-        "BBBBDDDLLLLDD",
-        "BBBBDDDLLLLDD",
-        "BBBBDDDLLLLDD",
-        "BBBDDDLLLLDDD",
-        "BBBDDDLLLLDDD",
-        "BBDDDLLLLDDDD",
-        ".BDDDLLLLDDD.",
-        "..DDDLLLLDD.." } },
+    { .style = EIDOS_UI_STYLE_ACHROMA, .line = "Black and white", .draw = bw2_sign_achroma },
+    { .style = EIDOS_UI_STYLE_HOROS, .line = "Dark, pointed", .draw = bw2_sign_horos },
+    { .style = EIDOS_UI_STYLE_HELIX, .line = "Dark, slanted", .draw = bw2_sign_helix },
 };
 
 const UiStyleSign *eidos_ui_game_style_signs(int *n)

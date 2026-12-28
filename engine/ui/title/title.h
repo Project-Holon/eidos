@@ -256,6 +256,7 @@ typedef struct TitleMenuNow {
     const char *slot;               /* "< 1/3 >"                               */
     const EidosUiFrame *in;
     const TitleWay *way;            /* NULL: the page stands                   */
+    int still;                      /* a picture of the page (the chooser's cards): nothing moves, nothing can be pressed */
 } TitleMenuNow;
 void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now);
 /* The save files as a theme's page: `now` names the save as for the menu (card: 0, or -1 without one), `m` holds its
@@ -312,6 +313,9 @@ void title_yes_no(EidosUiCtx *c, const EidosUiFrame *in, const u8 *menu, int rig
 
 /* style.c */
 int title_style_now(void);
+/* menu.c: the menu's page in the style in use, drawn on `c` for that style's card.  1: done, 0: not yet, -1: there is
+ * no such page. */
+int title_menu_card(EidosUiCtx *c);
 EidosUiRect title_style_flag(EidosUiCtx *c, int W, int hot);
 extern int g_title_style_open, g_title_style_first, g_title_style_before, g_title_style_cool, g_title_style_asked, g_title_style_demo, g_title_style_go;
 void title_style_show(void);

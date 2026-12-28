@@ -35,6 +35,7 @@ const char *g_ui_try_what;      /* that battle, as EIDOS_DEBUG_BATTLE words it *
 extern void bw_mod_restart(u32 flags) __attribute__((weak));
 extern void eidos_boot_restart_to(int what) __attribute__((weak));
 extern void bw_slots_try_leave(void) __attribute__((weak));
+extern int  bw_slots_try_embedded(void) __attribute__((weak));     /* 0: the game has no preview */
 extern void eidos_platform_fast_hidden(int hidden) __attribute__((weak));
 extern void eidos_field_set_plain_continue(int on) __attribute__((weak));  /* sdk/field_fade.c */
 
@@ -257,6 +258,12 @@ static int try_field_free(void)
     return gs != NULL && *(void **)(gs + 0x20) != NULL && GAMESYSTEM_GetEvent(gs) == NULL;
 }
 
+/* A game without a save for the preview: its cards are taken in the player's own first battle in a style. */
+static int card_in_play(void)
+{
+    return g_ui_try == 0 && g_ui_speed <= 1 && (bw_slots_try_embedded == NULL || !bw_slots_try_embedded());
+}
+
 /* Every frame: the way to the screen asked for, and the cover over it. */
 void ui_try_frame(EidosUiCtx *c)
 {
@@ -394,7 +401,8 @@ void ui_try_frame(EidosUiCtx *c)
             g_card_done[g_card_style] = 1;
             g_card_state = 0;
         }
-        if (g_ui_try == 2 && !g_ui_try_moving && !g_try_auto_a && strcmp(s, "battle_action") == 0 && shown == now) {
+        if ((g_ui_try == 2 ? !g_ui_try_moving && !g_try_auto_a : card_in_play()) && strcmp(s, "battle_action") == 0
+            && shown == now) {
             stood++;
         } else {
             stood = 0;
@@ -404,8 +412,12 @@ void ui_try_frame(EidosUiCtx *c)
         }
         shown = now;
         if (stood > 45 && g_ui_scene_frames > 45 && g_card_state == 0 && st >= 0 && !g_card_done[st]) {
-            g_card_state = 1;
+            g_card_state = g_ui_try == 2 ? 1 : 2;       /* (in play there are no keys of the preview's to leave out) */
             g_card_style = st;
+            if (g_ui_try != 2 && eidos_ui_style_card_there(st)) {
+                g_card_state = 0;
+                g_card_done[st] = 1;
+            }
         }
     }
     cover = try_covered();

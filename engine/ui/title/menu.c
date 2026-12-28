@@ -1023,11 +1023,58 @@ static void keys_list(MenuFrame *mf)
     }
 }
 
+/* What the theme's page is told of the menu. */
+static void page_now(MenuFrame *mf, TitleMenuNow *now)
+{
+    int i;
+
+    if (bw_slots_label != NULL) {
+        title_slots_label(mf->label, sizeof mf->label);
+    }
+    memset(now, 0, sizeof *now);
+    now->n = mf->n;
+    for (i = 0; i < mf->n; i++) {
+        now->kinds[i] = mf->kinds[i];
+    }
+    now->cursor = mf->cursor;
+    now->state = mf->state;
+    now->card = mf->card;
+    now->info = mf->info;
+    now->slots = mf->slots;
+    now->slot = mf->label;
+    now->in = mf->in;
+    now->way = mf->way;
+}
+
+static const MenuFrame *g_menu_now;     /* the menu of this frame, for title_menu_card */
+
+int title_menu_card(EidosUiCtx *c)
+{
+    TitleMenuNow now;
+    MenuFrame mf;
+
+    if (!UI_THEME_PAGE(title_menu)) {
+        return -1;
+    }
+    if (g_menu_now == NULL || g_menu_now->state != SM_STATE_SELECT) {
+        return 0;
+    }
+    mf = *g_menu_now;
+    mf.c = c;
+    menu_read(&mf);
+    if (mf.n == 0 || (mf.card >= 0 && mf.info == NULL)) {
+        return 0;
+    }
+    page_now(&mf, &now);
+    now.still = 1;
+    title_menu_page(c, &now);
+    return 1;
+}
+
 /* The menu as the theme's page. */
 static void menu_page(MenuFrame *mf)
 {
     TitleMenuNow now;
-    int i;
 
     menu_read(mf);
     if (title_menu_page_list()) {
@@ -1040,22 +1087,7 @@ static void menu_page(MenuFrame *mf)
         g_title_keys = 0;
         keys_list(mf);
     }
-    if (bw_slots_label != NULL) {
-        title_slots_label(mf->label, sizeof mf->label);
-    }
-    memset(&now, 0, sizeof now);
-    now.n = mf->n;
-    for (i = 0; i < mf->n; i++) {
-        now.kinds[i] = mf->kinds[i];
-    }
-    now.cursor = mf->cursor;
-    now.state = mf->state;
-    now.card = mf->card;
-    now.info = mf->info;
-    now.slots = mf->slots;
-    now.slot = mf->label;
-    now.in = mf->in;
-    now.way = mf->way;
+    page_now(mf, &now);
     title_menu_page(mf->c, &now);
     if (mf->way == NULL || !mf->way->back) {
         menu_wheel(mf);
@@ -1068,7 +1100,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     MenuFrame mf;
     const int paged = UI_THEME_PAGE(title_menu);
     TitleWay way;
-    int on_way;
+    int on_way, i;
 
     memset(&mf, 0, sizeof mf);
     mf.c = c;
@@ -1112,7 +1144,10 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     mf.all.y = 0;
     mf.all.w = mf.W;
     mf.all.h = mf.H - ui_bar_h(mf.c);
-    if (menu_windows(&mf)) {
+    g_menu_now = &mf;
+    i = menu_windows(&mf);
+    g_menu_now = NULL;
+    if (i) {
         return;
     }
     /* the game's own questions and notices (states 7 to 10): its windows stay

@@ -86,6 +86,13 @@ void boot_script_shots(BootRun *run)
         fprintf(stderr, "eidos_bw2: cannot write %s\n", g_shot);
     }
     g_shot[0] = '\0';
+    {
+        char path[1024];        /* the style chooser's card, when the interface asks for it (ui.h) */
+
+        if (eidos_ui_card_shot(path, (int)sizeof path)) {
+            (void)eidos_platform_screenshot(run->plat, path);
+        }
+    }
 }
 
 int bw2_window_between(void)

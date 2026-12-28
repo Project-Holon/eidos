@@ -415,7 +415,7 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
     int i, x, y, w, cur, over = 0;
     char *plus;
 
-    if (in->frame - seen > 2u) {
+    if (in->frame - seen > 2u || now->still) {
         const int list = m->one_list;
 
         memset(m, 0, sizeof *m);
@@ -425,7 +425,7 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
     }
     seen = in->frame;
     ui_page_in(c, in, &m->in);
-    m->in.age = in->frame - opened;
+    m->in.age = now->still ? 600u : in->frame - opened;
     m->in.closing = UI_NEVER;
     snprintf(release, sizeof release, "%s", bw_mp_version != NULL ? bw_mp_version() : "");
     if ((plus = strchr(release, '+')) != NULL) {
@@ -461,7 +461,7 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
         cur_was = cur;
         cur_at = in->frame;
     }
-    m->cur_age = in->frame - cur_at;
+    m->cur_age = now->still ? 600u : in->frame - cur_at;
     if (now->state > SM_STATE_SELECT && press.at == 0) {
         press.at = in->frame;
     } else if (now->state <= SM_STATE_SELECT) {
@@ -473,6 +473,10 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
     read_hints(m, now);
 
     ui_theme_pages()->title_menu(c, m);
+    if (now->still) {
+        seen = in->frame - 3u;          /* (the page itself begins anew) */
+        return;
+    }
     if (now->way == NULL || !now->way->back) {
         page_clicks(m, now);
     }

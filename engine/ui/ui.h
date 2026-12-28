@@ -331,6 +331,7 @@ void eidos_ui_set_speed(int speed);
  * (engine/ui/title/). */
 int  eidos_ui_card_shot(char *path, int cap);
 int  eidos_ui_style_card_tmp(char *out, int cap);
+int  eidos_ui_style_card_there(int style);      /* that style has a picture already */
 void eidos_ui_style_card_from(const char *bmp, int style);
 
 /* The frame being drawn, for a recipe's match (NULL outside

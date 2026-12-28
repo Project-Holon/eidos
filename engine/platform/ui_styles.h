@@ -54,12 +54,16 @@ enum {
 #define EIDOS_UI_STYLE_CAPS(tag, id, name, caps) caps,
 #define EIDOS_UI_STYLE_VALUE(tag, id, name, caps) EIDOS_UI_STYLE_##tag,
 
-/* A game's own style on the chooser: its number in the setting, a line about it, its sign (engine/ui/title/style.c). */
+struct EidosUiCtx;
+
+/* A game's own style on the chooser: its number in the setting, a line about it, its sign (engine/ui/title/style.c):
+ * 13 x 13 dots in three tones, or `draw`, which draws it `size` dots wide at any size. */
 typedef struct UiStyleSign {
     int style;
     const char *line;
     unsigned tone[3];           /* light, colour, shade */
     const char *row[13];
+    void (*draw)(struct EidosUiCtx *c, float x, float y, float size, int lit);
 } UiStyleSign;
 /* The game's own styles, which the chooser shows first; without it there are only the three above. */
 const UiStyleSign *eidos_ui_game_style_signs(int *n) __attribute__((weak));

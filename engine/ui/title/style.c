@@ -5,6 +5,8 @@
 
 #include "title.h"
 #include "ui_styles.h"
+#include "fine.h"
+#include "../../access/hooks.h"
 
 /* ------------------------------------------------------------------ */
 /* The interface style: its flag on the menu, and its chooser          */
@@ -129,10 +131,25 @@ static int sign_at(int which, int i, int j)
     return i >= 0 && j >= 0 && i < 13 && j < 13 && sign_dot(which, i, j) != '.';
 }
 
+/* 1: the game draws this sign itself, `size` dots wide. */
+static int sign_drawn(EidosUiCtx *c, float x, float y, float size, int which, int lit)
+{
+    const UiStyleSign *own = own_sign(which);
+
+    if (own == NULL || own->draw == NULL) {
+        return 0;
+    }
+    own->draw(c, x, y, size, lit);
+    return 1;
+}
+
 static void style_sign(EidosUiCtx *c, int x, int y, int which, int lit)
 {
     int i, j;
 
+    if (sign_drawn(c, (float)x - 0.5f, (float)y - 0.5f, 14.0f, which, lit)) {
+        return;
+    }
     for (j = -1; j <= 13; j++) {
         for (i = -1; i <= 13; i++) {
             u32 col;
@@ -182,6 +199,17 @@ static void style_sign_big(EidosUiCtx *c, int x, int y, int which, int lit, int 
             }
             ui_fill(c, x + i * k, y + j * k, k, k, UI_RAW(col), 255);
         }
+    }
+}
+
+/* What stands on a card: the sign alone, in the middle of the picture's place. */
+static void card_sign(EidosUiCtx *c, int x, int y, int cw, int chh, int which, int lit)
+{
+    const int k = chh >= 100 ? 4 : 3;
+    const float size = (float)chh * 0.52f;
+
+    if (!sign_drawn(c, (float)x + ((float)cw - size) / 2.0f, (float)y + ((float)chh - size) / 2.0f, size, which, lit)) {
+        style_sign_big(c, x + (cw - 13 * k) / 2, y + (chh - 13 * k) / 2, which, lit, k);
     }
 }
 
@@ -290,6 +318,104 @@ static struct {
 
 extern const char *bw_save_dir(void) TT_WEAK;
 extern int bw_plat_mkdirs(const char *path) TT_WEAK;
+
+/*
+ * A card whose style has no such picture yet, in a game whose styles draw the title menu as a page: that page itself,
+ * drawn once in the style on a canvas of its own and brought down to the card.  Where the page leaves the title's
+ * scene in sight the card is clear.  At the window's own pixels.
+ */
+#define MINI_W 640
+#define MINI_H 360
+static struct {
+    u8 *px;                     /* RGBA, NULL: not drawn yet */
+    int w, h, none;             /* none: this style has no such page */
+} g_mini[STYLES];
+
+static void mini_forget(void)
+{
+    int i;
+
+    for (i = 0; i < STYLES; i++) {
+        free(g_mini[i].px);
+        memset(&g_mini[i], 0, sizeof g_mini[i]);
+    }
+}
+
+/* `src` (sw x sh) at w x h, each pixel the mean of those it stands for, the clear ones by their share. */
+static void mini_down(const u8 *src, int sw, int sh, u8 *px, int w, int h)
+{
+    int x, y, xx, yy;
+
+    for (y = 0; y < h; y++) {
+        const int y0 = y * sh / h, y1 = (y + 1) * sh / h;
+
+        for (x = 0; x < w; x++, px += 4) {
+            const int x0 = x * sw / w, x1 = (x + 1) * sw / w;
+            u32 r = 0, g = 0, b = 0, a = 0, n = 0;
+
+            for (yy = y0; yy < y1 || yy == y0; yy++) {
+                const u8 *sp = src + ((size_t)yy * (size_t)sw + (size_t)x0) * 4u;
+
+                for (xx = x0; xx < x1 || xx == x0; xx++, sp += 4) {
+                    r += sp[0] * (u32)sp[3];
+                    g += sp[1] * (u32)sp[3];
+                    b += sp[2] * (u32)sp[3];
+                    a += sp[3];
+                    n++;
+                }
+            }
+            px[0] = (u8)(a > 0u ? r / a : 0u);
+            px[1] = (u8)(a > 0u ? g / a : 0u);
+            px[2] = (u8)(a > 0u ? b / a : 0u);
+            px[3] = (u8)(a / n);
+        }
+    }
+}
+
+/* One of the pages a frame is drawn, for cards of w x h pixels.  Not while the interface speaks: a page tells its words. */
+static void mini_step(EidosUiCtx *c, int w, int h)
+{
+    static EidosUiCanvas canvas;
+    const int now = title_style_now();
+    int i, done;
+
+    for (i = 0; i < STYLES && (g_mini[i].none || (g_mini[i].px != NULL && g_mini[i].w == w && g_mini[i].h == h)); i++) {
+    }
+    if (i == STYLES || w < 8 || h < 8 || ACC_ASK(acc_on)) {
+        return;
+    }
+    {
+        EidosUiCtx own = *c;
+
+        ui_theme_select(k_style_id[i]);
+        ui_begin_fine(&own, &canvas, MINI_W, MINI_H, c->canvas->k, 2);
+        own.safe_l = own.safe_t = own.safe_r = own.safe_b = 0;
+        done = own.clip.w > 0 ? title_menu_card(&own) : -1;
+        ui_theme_select(k_style_id[now]);
+        if (ui_theme_active()->frame_begin != NULL) {
+            ui_theme_active()->frame_begin();
+        }
+    }
+    if (done > 0) {
+        u8 *px = (u8 *)realloc(g_mini[i].px, (size_t)w * (size_t)h * 4u);
+
+        if (px != NULL) {
+            mini_down(canvas.rgba, MINI_W * 2, MINI_H * 2, px, w, h);
+            g_mini[i].px = px;
+            g_mini[i].w = w;
+            g_mini[i].h = h;
+        } else {
+            done = -1;
+        }
+    }
+    if (done < 0) {
+        g_mini[i].none = 1;
+    }
+    if (done != 0 && i == STYLES - 1) {
+        free(canvas.rgba);
+        memset(&canvas, 0, sizeof canvas);
+    }
+}
 
 /* An uncompressed 24 or 32 bit BMP of at most `limit` bytes, as RGBA. */
 static u8 *bmp_read(const char *path, long limit, int *w_out, int *h_out)
@@ -413,6 +539,17 @@ static void pic_load(int t)
         }
     }
     g_pic[t].src = bmp_read(path, 16L * 1024 * 1024, &g_pic[t].sw, &g_pic[t].sh);
+}
+
+int eidos_ui_style_card_there(int t)
+{
+    if (t < 0 || t >= STYLES) {
+        return 1;
+    }
+    if (!g_pic[t].tried) {
+        pic_load(t);
+    }
+    return g_pic[t].src != NULL;
 }
 
 /* Where the game's picture of its window goes before it is made a card. */
@@ -561,6 +698,7 @@ void title_style_show(void)
     char path[600];
 
     g_title_style_open = 1;
+    mini_forget();
     /* the preview: the save built into the program (or a test's own file) */
     g_title_style_demo = bw_slots_try_begin != NULL && eidos_boot_restart_to != NULL
                    && (demo_file("demo.sav", path, sizeof path)
@@ -580,6 +718,43 @@ static void style_try_start(void *arg)
     } else {
         eidos_ui_try_clear();                   /* no save in the file: the chooser again */
         g_title_style_open = 1;
+    }
+}
+
+/* The line round a card, `t` wide: a card can be clear, so nothing of it lies under the picture. */
+static void card_line(EidosUiCtx *c, int x, int y, int w, int h, int t, u32 rgb)
+{
+    ui_fill(c, x - t, y - t, w + 2 * t, t, rgb, 255);
+    ui_fill(c, x - t, y + h, w + 2 * t, t, rgb, 255);
+    ui_fill(c, x - t, y, t, h, rgb, 255);
+    ui_fill(c, x + w, y, t, h, rgb, 255);
+}
+
+/* Over the title's scene: the ground is dimmed around the cards, not in them. */
+static void scene_ground(EidosUiCtx *c, int W, int H, int left, int cw, int gap, int top, int h)
+{
+    const int a = title_dim(0);
+    int i, x = 0;
+
+    ui_fill(c, 0, 0, W, top, UI_RAW(0x000000u), a);
+    ui_fill(c, 0, top + h, W, H - top - h, UI_RAW(0x000000u), a);
+    for (i = 0; i < 3; i++) {
+        ui_fill(c, x, top, left + i * (cw + gap) - x, h, UI_RAW(0x000000u), a);
+        x = left + i * (cw + gap) + cw;
+    }
+    ui_fill(c, x, top, W - x, h, UI_RAW(0x000000u), a);
+}
+
+/* ... and the heading's plate, as wide as the cards, on their upper edge. */
+static void scene_heading(EidosUiCtx *c, int x, int foot, int w, const char *head, const char *sub)
+{
+    const int h = 22, y = foot - h;
+
+    ui_fill(c, x, y, w, h, UI_RAW(0x0A0C10u), 255);
+    ui_text(c, x + 8, y + ui_text_y(h, UI_FONT_LARGE), head, UI_RAW(0xFFFFFFu), (s32)UI_RAW(0x000000u), UI_FONT_LARGE, 1);
+    if (ui_text_w(head, UI_FONT_LARGE) + ui_text_w(sub, UI_FONT_SMALL) + 32 <= w) {
+        ui_text(c, x + w - 8 - ui_text_w(sub, UI_FONT_SMALL), y + ui_text_y(h, UI_FONT_SMALL), sub, UI_RAW(0xAAB0BEu), -1,
+                UI_FONT_SMALL, 1);
     }
 }
 
@@ -661,7 +836,7 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                                         : ui_tr("Applies instantly.");
         int m = W >= 560 ? 14 : 8, gap = 8, cw = (W - 2 * m - 2 * gap) / 3, chh = cw * 9 / 16;
         const int rows = (STYLES + 2) / 3;
-        int block, top, act = -1, x, left = m;
+        int block, top, act = -1, x, left = m, fine;
 
         if (rows > 1 && chh > (H - bar - 56 - (rows - 1) * gap) / rows - 24) {
             /* more than one row: the cards are as high as there is room, the block in the middle */
@@ -669,22 +844,31 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             cw = chh * 16 / 9;
             left = (W - 3 * cw - 2 * gap) / 2;
         }
-        block = 52 + rows * (chh + 22) + (rows - 1) * gap;
-        top = (H - bar - block) / 2 + 52;
+        fine = fx_px(c, 1);
+        if (title_has_scene()) {
+            /* over the scene: the cards at the foot with the heading on a plate of theirs, the scene free above them */
+            top = H - bar - (chh + 20) - 10;
+            scene_ground(c, W, H, left, cw, gap, top, chh + 20);
+            scene_heading(c, left, top - 5, 3 * cw + 2 * gap, head, sub);
+        } else {
+            block = 52 + rows * (chh + 22) + (rows - 1) * gap;
+            top = (H - bar - block) / 2 + 52;
 
-        if (top < 52) {
-            top = 52;
+            if (top < 52) {
+                top = 52;
+            }
+            /* on the title's own ground, dimmed (as the menu's questions are).  The
+             * floor is drawn: the world behind it is no picture of its own (after a
+             * preview it is still the preview's last one) */
+            (void)view;
+            title_backdrop(c, W, H, (int)in->frame);
+            ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), title_dim(150));
+            ui_text(c, (W - ui_text_w(head, UI_FONT_LARGE) * 2) / 2, top - 52, head, UI_RAW(0xFFFFFFu),
+                    (s32)UI_RAW(0x101014u), UI_FONT_LARGE, 2);
+            ui_text(c, (W - ui_text_w(sub, UI_FONT_SMALL)) / 2, top - 16, sub, UI_RAW(0xBEC4D0u), (s32)UI_RAW(0x101014u),
+                    UI_FONT_SMALL, 1);
         }
-        /* on the title's own ground, dimmed (as the menu's questions are).  The
-         * floor is drawn: the world behind it is no picture of its own (after a
-         * preview it is still the preview's last one) */
-        (void)view;
-        title_backdrop(c, W, H, (int)in->frame);
-        ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), title_dim(150));
-        ui_text(c, (W - ui_text_w(head, UI_FONT_LARGE) * 2) / 2, top - 52, head, UI_RAW(0xFFFFFFu),
-                (s32)UI_RAW(0x101014u), UI_FONT_LARGE, 2);
-        ui_text(c, (W - ui_text_w(sub, UI_FONT_SMALL)) / 2, top - 16, sub, UI_RAW(0xBEC4D0u), (s32)UI_RAW(0x101014u),
-                UI_FONT_SMALL, 1);
+        mini_step(c, cw * fx_sub(c) / fine, chh * fx_sub(c) / fine);
         for (at = 0; at < STYLES; at++) {
             EidosUiRect r;
             UiImage im;
@@ -707,11 +891,11 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                 act = i;
             }
             if (lit) {
-                ui_fill(c, x - 2, top - 2, cw + 4, chh + 24, UI_RAW(0xFFFFFFu), 255);
+                card_line(c, x, top, cw, chh + 20, 2, UI_RAW(0xFFFFFFu));
             } else if (st & EIDOS_UI_HOVER) {
-                ui_fill(c, x - 1, top - 1, cw + 2, chh + 22, UI_RAW(0x8A90A0u), 255);
+                card_line(c, x, top, cw, chh + 20, 1, UI_RAW(0x8A90A0u));
             }
-            ui_fill(c, x, top, cw, chh + 20, UI_RAW(0x0A0C10u), 255);
+            ui_fill(c, x, top + (title_has_scene() ? chh : 0), cw, title_has_scene() ? 20 : chh + 20, UI_RAW(0x0A0C10u), 255);
             pic_fit(i, cw, chh);
             im.w = g_pic[i].w;
             im.h = g_pic[i].h;
@@ -721,13 +905,20 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                 if (!lit) {
                     ui_fill(c, x, top, cw, chh, UI_RAW(0x000000u), 110);
                 }
+            } else if (g_mini[i].px != NULL) {
+                const UiImage page = { g_mini[i].w, g_mini[i].h, g_mini[i].px };
+
+                fx_image(c, (float)x, (float)top, &page, 1, 255, 0, 0);
+                if (!lit) {
+                    ui_fill(c, x, top, cw, chh, UI_RAW(0x000000u), 110);
+                }
             } else {
                 /* no picture of this style yet (the game takes its own while
                  * the preview runs): the style's sign in its place */
-                int k = chh >= 100 ? 4 : 3;
-
                 ui_fill(c, x, top, cw, chh, UI_RAW(lit ? 0x161B24u : 0x10141Au), 255);
-                style_sign_big(c, x + (cw - 13 * k) / 2, top + (chh - 13 * k) / 2, i, lit, k);
+                if (!title_has_scene() || g_mini[i].none) {
+                    card_sign(c, x, top, cw, chh, i, lit);
+                }
             }
             style_sign(c, x + 5, top + chh + 4, i, lit);
             ui_text(c, x + 23, top + chh + ui_text_y(20, UI_FONT_LARGE), k_style_name[i],
