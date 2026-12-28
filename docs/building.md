@@ -62,8 +62,9 @@ unpacked tree is used only if it carries the stamp the script writes after a
 verified, complete extraction, so an interrupted one is never picked up.
 
 ```
-# in the aletheia checkout:
+# in the aletheia checkout, at the revision docs/aletheia-pin.md names:
 python tools/ndsrom.py extract "<your-rom>.nds" -o extract
+python tools/delink.py                    # unpacks the code, writes extract/arm9_dec.bin
 
 # in this repository:
 python tools/fetch_sdl.py                 # Windows; on Linux/macOS install the package instead
@@ -72,6 +73,12 @@ cmake -S . -B build -DALETHEIA_ROOT=../aletheia
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
+
+The build needs the English Pokémon Black ROM: aletheia's `layout/` holds the
+addresses of that cartridge. `delink.py` prints that the `twl` region has no
+key. eidos does not need that region or the key. Do not skip `delink.py`: the
+boot (`-DEIDOS_BOOT=ON`) is built with words of the game's code that come from
+`extract/arm9_dec.bin`.
 
 ### The wasm runtime
 
