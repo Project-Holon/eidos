@@ -1842,7 +1842,7 @@ extern u16 FILE_UTIL_GetMachineMove(u16 machineId) __attribute__((weak)); /* 0x0
 extern u32 FILE_UTIL_GetId(u32 machineId) __attribute__((weak));
 extern void *ARC_TOOL_LoadMember(u32 archiveID, u32 memberIdx, u16 heapID)
     __attribute__((weak));
-extern void POKE_PERSONAL_LoadDataDirect(u32 species, int form, void *dst)
+extern void POKE_PERSONAL_LoadLevelUpMoves(u32 species, int form, void *dst)
     __attribute__((weak));                                    /* 0x0201ADD0 */
 
 #define BW_SPECIES_MAX      649u
@@ -1880,8 +1880,8 @@ static void learn_read(LearnKept *k, u16 species, u16 form)
     k->form = form;
     memset(k->levelup, 0xFF, sizeof(k->levelup));
     /* the level-up table: (move, level) pairs ending with 0xFFFF */
-    if (POKE_PERSONAL_LoadDataDirect != NULL) {
-        POKE_PERSONAL_LoadDataDirect(species, (int)form, k->levelup);
+    if (POKE_PERSONAL_LoadLevelUpMoves != NULL) {
+        POKE_PERSONAL_LoadLevelUpMoves(species, (int)form, k->levelup);
     }
     /* the machines: TM01 to TM92 and HM01 to HM06 are items 0x148 to
      * 0x1A9, TM93 to TM95 items 0x26A to 0x26C */

@@ -676,7 +676,7 @@ static void sunk_measure(const G3dSnapshot *s)
             if (j < 4) {
                 continue;               /* (a corner of it is behind the camera) */
             }
-            /* (MCSS_DrawShadow's corners: top left, bottom left, bottom right, top right) */
+            /* (MCSS_DrawCell's corners: top left, bottom left, bottom right, top right) */
             s0 = v[0]->s / 16; t0 = v[0]->t / 16;
             s1 = v[2]->s / 16; t1 = v[2]->t / 16;
             if (t->rgba == NULL || s0 == s1 || t0 == t1 || s0 < 0 || t0 < 0 || s1 < 0 || t1 < 0 || s0 > (int)t->w
@@ -1466,12 +1466,12 @@ static int read_wfbc(uintptr_t gd, unsigned zone, BmapWfbc *out)
 
 /* The maps the field draws, noted each field frame (field_note) for the battle: its mapper's grid (FIELDMAP_GetG3dMapper:
  * aletheia ov021 FieldG3dMapper, gridWidth +0x14, gridDepth +0x16, blockCount +0x18, blockGrid +0x1C, a map index a
- * cell), the copy the field made of its matrix when it was set up.  The matrix (GAME_DATA_GetFieldWork: ov010
+ * cell), the copy the field made of its matrix when it was set up.  The matrix (GAME_DATA_GetMapMatrix: ov010
  * MapMatrix, zoneId +0x02, matrixId +0x04, width +0x08, height +0x0A) can be ahead of it: a story script swaps the
  * matrix in before a battle (the bedroom, MAP_REPLACE flag 9, before the first battle) and the field shows the new
  * maps only when it is set up again after it.  The grid is what the player saw; the matrix names the file the
  * build reads the rest from (its zone grid), when it is the grid's size. */
-extern void *GAME_DATA_GetFieldWork(const void *gd) WEAK;
+extern void *GAME_DATA_GetMapMatrix(const void *gd) WEAK;
 extern void *ov021_FIELDMAP_GetG3dMapper(void *fieldMap) WEAK;
 extern unsigned eidos_map_edges_outside(unsigned matrix, int *cx, int *cz, unsigned *block, unsigned max) WEAK;
 
@@ -1489,7 +1489,7 @@ static void note_field_maps(uintptr_t gd, uintptr_t fm, unsigned zone)
     }
     g_fmap_frame = bw_input_frame_number();
     g_fmap_ok = 0;
-    if (ov021_FIELDMAP_GetG3dMapper == NULL || GAME_DATA_GetFieldWork == NULL || !gptr_ok(gd)) {
+    if (ov021_FIELDMAP_GetG3dMapper == NULL || GAME_DATA_GetMapMatrix == NULL || !gptr_ok(gd)) {
         return;
     }
     mp = (uintptr_t)ov021_FIELDMAP_GetG3dMapper((void *)fm);
@@ -1503,7 +1503,7 @@ static void note_field_maps(uintptr_t gd, uintptr_t fm, unsigned zone)
     if (w == 0u || h == 0u || n != w * h || n > 900u || !gptr_ok(grid)) {
         return;                         /* (no grid, or a layered one: the files) */
     }
-    mx = (uintptr_t)GAME_DATA_GetFieldWork((const void *)gd);
+    mx = (uintptr_t)GAME_DATA_GetMapMatrix((const void *)gd);
     g_fmap.zone = zone;
     g_fmap.matrix = 0xFFFFFFFFu;
     if (gptr_ok(mx) && rd16(mx, 0x08) == w && rd16(mx, 0x0A) == h && rd32(mx, 0x04) <= 0xFFFFu) {

@@ -1007,10 +1007,12 @@
       "name": "MOVE_POKEMON_CreateDiveEvent",
       "region": "ov010",
       "events": [],
-      "prototype": "void * MOVE_POKEMON_CreateDiveEvent(void *, void *)",
+      "prototype": "void * MOVE_POKEMON_CreateSweetScentEvent(void *, void *)",
       "signature": "void * (void *, void *)",
-      "aletheia_name": "MOVE_POKEMON_CreateDiveEvent",
-      "aliases": []
+      "aletheia_name": "MOVE_POKEMON_CreateSweetScentEvent",
+      "aliases": [
+        "MOVE_POKEMON_CreateSweetScentEvent"
+      ]
     },
     {
       "address": "0x0215EC94",
@@ -2012,10 +2014,12 @@
       "name": "SCRCMD_POKEMON_FLD_StartSelectEvent",
       "region": "ov021",
       "events": [],
-      "prototype": "int SCRCMD_POKEMON_FLD_StartSelectEvent(void *, void *)",
+      "prototype": "int SCRCMD_POKEMON_FLD_StartNicknameEvent(void *, void *)",
       "signature": "int (void *, void *)",
-      "aletheia_name": "SCRCMD_POKEMON_FLD_StartSelectEvent",
-      "aliases": []
+      "aletheia_name": "SCRCMD_POKEMON_FLD_StartNicknameEvent",
+      "aliases": [
+        "SCRCMD_POKEMON_FLD_StartNicknameEvent"
+      ]
     },
     {
       "address": "0x021B63D4",
@@ -2078,10 +2082,12 @@
       "name": "SCRCMD_POKEMON_FLD_AddTableValueToPoints",
       "region": "ov021",
       "events": [],
-      "prototype": "int SCRCMD_POKEMON_FLD_AddTableValueToPoints(void *, void *)",
+      "prototype": "int SCRCMD_POKEMON_FLD_AddTableValueToMoney(void *, void *)",
       "signature": "int (void *, void *)",
-      "aletheia_name": "SCRCMD_POKEMON_FLD_AddTableValueToPoints",
-      "aliases": []
+      "aletheia_name": "SCRCMD_POKEMON_FLD_AddTableValueToMoney",
+      "aliases": [
+        "SCRCMD_POKEMON_FLD_AddTableValueToMoney"
+      ]
     },
     {
       "address": "0x021B7364",

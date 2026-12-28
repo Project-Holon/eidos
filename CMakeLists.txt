@@ -1412,7 +1412,7 @@ if(EIDOS_SDL_FOUND)
             "func_020414C4=BG_SYS_InitSlot"
             "func_020414EC=BG_SYS_ClearSlot"
             "sub_02040588=BG_SYS_SetPlaneVisible"
-            "func_02040C14=BG_SYS_Init"
+            "func_02040C14=BG_SYS_FillTiles"
             "sub_020490F4=ARC_TOOL_CreateHandle"
             "sub_02049B68=ARC_UTIL_UploadPaletteFromHandleWhole"
             "sub_02049658=ARC_UTIL_UploadBgCharFromHandle"
@@ -1428,7 +1428,7 @@ if(EIDOS_SDL_FOUND)
             "sub_0204335C=BG_SYS_ClearGraphicsMemory"
             "func_020433E0=BG_SYS_SetVramBanks"
             "func_0204363C=BG_SYS_SetLcdSwap"
-            "func_0204361C=BG_SYS_ResetSubDisplay"
+            "func_0204361C=BG_SYS_DispOn"
             "sub_020434CC=BG_SYS_ClearMainPlanes"
             "func_02043588=BG_SYS_ClearSubPlanes"
             "func_0201DD60=GF_FONT_InitTextColor"
@@ -2947,6 +2947,11 @@ add_test(NAME test_closure
 # (tools/cartridge.py), on synthetic C.
 add_test(NAME test_cartridge
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cartridge.py)
+
+# Every name of every sdk/api/v<N>/hooks.json is still on its address.
+add_test(NAME test_hook_names
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hook_names.py
+            ${CMAKE_CURRENT_SOURCE_DIR} ${ALETHEIA_ROOT})
 
 # ---------------------------------------------------------------------------
 # eidos_view -- the demo, and the first visible output

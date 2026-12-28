@@ -369,7 +369,7 @@ The bag has two touch mechanisms:
 | 4 | x 0-63, y 40-104 | (31, 72) | pocket tab: pocket 0 (ITEMS) |
 | 5 | x 0-23, y 168-191 | (12, 180) | previous pocket (wraps) |
 | 6 | x 120-143, y 168-191 | (131, 180) | next pocket (wraps) |
-| 7 | x 152-175, y 168-191 | (163, 180) | SORT button: only if the pocket is not 2 or 3 (TMs & HMs, BERRIES) and has more than one entry; plays the button animation, sorts the pocket and prints "Items have been sorted!" (bank 3 message 0x8A) (`ITEMMENU_TaskInputGuardMessage`, `ov070/itemmenu.c:2655-2666`; the code calls this button's animation actor the "input guard" actor, `ITEMMENU_ShowInputGuardError`, `:2058`). Same as the START key |
+| 7 | x 152-175, y 168-191 | (163, 180) | SORT button: only if the pocket is not 2 or 3 (TMs & HMs, BERRIES) and has more than one entry; plays the button animation, sorts the pocket and prints "Items have been sorted!" (bank 3 message 0x8A) (`ITEMMENU_TaskInputGuardMessage`, `ov070/itemmenu.c:2655-2666`; the button's animation: `ITEMMENU_PlayPocketSortActorPress`, `:2058`). Same as the START key |
 | 8 | x 176-191, y 168-191 | (183, 180) | toggle the pocket's sort-mode flag (`ITEMMENU_TogglePocketSortFlag`), browse modes only; the Y key does this in every pocket except KEY ITEMS (where Y registers) |
 | 9 | x 192-215, y 168-191 | (203, 180) | select/confirm side button: `nextState = 0` and close (`StartSideButtonPress(3)`), not in bagMode 2 |
 | 10 | x 224-247, y 168-191 | (235, 180) | back/exit: `nextState = 1` and close |
@@ -822,7 +822,7 @@ After USE the party prompt (ov198, mode 3) opens unless the item needs no target
 ### Battle bag: last item used
 
 - Stored in the save, in the bag cursor block (`struct BagCursor`, arm9/myitem_savedata.c:54-63): `lastBattleItem` u16 at +0x28, `lastBattleItemPocket` u16 at +0x2A (also `battlePocketPosition[4]` +0x18, `battlePocketScroll[4]` +0x20). Accessors `MYITEM_SAVEDATA_GetLastBattleItem/Pocket` (myitem_savedata.c:589-597), `MYITEM_SAVEDATA_SetLastBattleItem` (:609-613).
-- Reach it at run time from `core->bag.myItemSave` (+0x1C of the bag work), which `BTLV_CORE_StartBagMenu` sets to `BTL_MAIN_GetMapMatrix(main)` (btlv_core.c:1604; `BTL_MAIN_GetMapMatrix` returns `main->setup->mapMatrix`, btl_main.c:2397-2400, a misnamed accessor of the bag cursor).
+- Reach it at run time from `core->bag.myItemSave` (+0x1C of the bag work), which `BTLV_CORE_StartBagMenu` sets to `BTL_MAIN_GetBagCursor(main)` (btlv_core.c:1604; `BTL_MAIN_GetBagCursor` returns `main->setup->bagCursor`, btl_main.c:2397-2400).
 - Set: `BTLV_CORE_SaveBagCursors(core)` (btlv_core.c:1739-1745) writes the pocket cursors and `selectedItem` / `selectedItemPage` as the last item, but only if `selectedItem != 0`, `plist.modeSlot != 6` and `bag.isComm != 1` (never in link battles). It is called by `BTL_CLIENT_StepSelectItem` after a valid item pick (btl_client.c:2390-2432 (call at :2424)).
 - Read: `B_BAG_MAIN_Create` copies it to `BagWork.keyItem` / `keyItemSlot` (b_bag_main.c:1338-1339) when `isComm != 1`, then `B_BAG_MAIN_CheckKeyItem` clears both if the player no longer owns the item (`MYITEM_SAVEDATA_HasItem`, b_bag_main.c:815).
 - Drawn: label "LAST USED ITEM" (message 8) in window 4, printed only if `keyItem != 0` (`B_BAG_MAIN_DrawLabels`, b_bag_main.c:534-555); the item icon (actor 6) is placed at (0x24, 0xB4) = (36, 180) (`d_0220DB7C`, `B_BAG_MAIN_DisplaySingle`, b_bag_main.c:1209).
@@ -885,7 +885,7 @@ Pad: the same `CURSOR_MOVE` neighbour bytes; A selects, B (-2) goes back.
 
 ### Battle: battle party for the opening screen (PSEL, ov223) is not a battle screen
 
-ov223 is a script-started proc (`SCRCMD_PROC_CallWordScreen` starts it with `gPselProcData`, ov010/scrcmd_proc.c:2145-2157; the C name of the script command is probably wrong). It offers three Pokemon: species ids 0x1EF, 0x1F2, 0x1F5 (495, 498, 501; ov223 0x021BC710) shown with text; input code (psel.c:1248-1275) only reads A/B or a touch to advance the printed text. No touch hit table was found in `ov223/psel.c`; the selection mechanism (task menu) is unverified. It does not appear in any battle flow.
+ov223 is a script-started proc (`SCRCMD_PROC_CallStarterScreen` starts it with `gPselProcData`, ov010/scrcmd_proc.c:2145-2157). It offers three Pokemon: species ids 0x1EF, 0x1F2, 0x1F5 (495, 498, 501; ov223 0x021BC710) shown with text; input code (psel.c:1248-1275) only reads A/B or a touch to advance the printed text. No touch hit table was found in `ov223/psel.c`; the selection mechanism (task menu) is unverified. It does not appear in any battle flow.
 
 ### Unverified summary for the battle sections
 - Which on-screen position (left/right/front/back) each odd and even view position has on the 3D field.
@@ -1081,7 +1081,7 @@ Taps are tested with the per-frame 12-byte-stride tables below (the rectangle is
 
 | Table (DS address) | Function that tests it | Entries | What it is |
 |---|---|---|---|
-| 0x021F0DCC | `BOX2_UI_GetPartySlotHit/Point` (`box2_ui.c:1520,1525`; despite the name this is the box grid) | 30 | Box grid: 6 columns x 5 rows. Column x ranges 12-35, 36-59, 60-83, 84-107, 108-131, 132-155; row y ranges 40-63, 64-87, 88-111, 112-135, 136-159. Index = row * 6 + column. Centre of slot i: x = 23 + 24*(i % 6), y = 51 + 24*(i / 6). |
+| 0x021F0DCC | `BOX2_UI_GetBoxSlotHit/Point` (`box2_ui.c:1520,1525`) | 30 | Box grid: 6 columns x 5 rows. Column x ranges 12-35, 36-59, 60-83, 84-107, 108-131, 132-155; row y ranges 40-63, 64-87, 88-111, 112-135, 136-159. Index = row * 6 + column. Centre of slot i: x = 23 + 24*(i % 6), y = 51 + 24*(i / 6). |
 | 0x021F0574 | `BOX2_UI_GetHandSlotHit` (`box2_ui.c:1530`) | 6 | Six party slots in a staggered two-column tray on the left: (x 30-53, y 56-79), (66-89, 64-87), (30-53, 88-111), (66-89, 96-119), (30-53, 120-143), (66-89, 128-151) |
 | 0x021F1354 | `BOX2_UI_GetBodySlotHit` (`box2_ui.c:1535`) | 6 | The same tray mirrored on the right: (182-205, 56-79), (218-241, 64-87), (182-205, 88-111), (218-241, 96-119), (182-205, 120-143), (218-241, 128-151) |
 | 0x021F1174 | `BOX2_UI_GetGridSlotPoint` (`box2_ui.c:1565`) | 4 | Right-column buttons, x 200-223, y 22-45, 56-79, 90-113, 124-147; result slot = index + 36 |

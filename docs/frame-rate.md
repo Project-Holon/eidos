@@ -57,7 +57,7 @@ exactly where the person is shown, on the player's clock too.
 Drawing code must not count or move anything. It can run once in two ticks or
 eight times. These places of the game's field drawing do both:
 
-- the particles (`FLD_PARTICLE_Exit`) are split: drawn for each picture, moved
+- the particles (`FLD_PARTICLE_Main`) are split: drawn for each picture, moved
   once in two ticks;
 - a hidden trainer's cover (`FLDEFF_HIDE_Draw`) and the electric rocks' spark
   (`FLDEFF_D06DENKI_SparkDraw`) count only when `eidos_field_draw_counts()`

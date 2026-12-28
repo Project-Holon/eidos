@@ -437,7 +437,7 @@ static void ability_tick(const Bt *b)
     }
     for (i = 0; i < 2; i++) {
         const u8 *pl = scu + SCU_PLATES + PLATE_SIZE * i;
-        const u32 key = rd16(pl, PLATE_SPECIES) << 8 | pl[PLATE_POKE];
+        const u32 key = rd16(pl, PLATE_ABILITY) << 8 | pl[PLATE_POKE];
         const int shown = pl[PLATE_SHOWN] & 1u;
 
         if (key != st[i].key) {

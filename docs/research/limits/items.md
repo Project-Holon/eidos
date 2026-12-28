@@ -117,7 +117,7 @@ Literal search for 627, 0x273, 0x271, 625 found no further item sites [V]
 
 | Site | What | Note |
 |---|---|---|
-| arm9/file_util.c:359..361 FILE_UTIL_GetItemCount | returns 0x19 | this is archive id 25 (a/0/2/5), the icon archive. It is not an item count despite its name [V]. Callers pass it to ARC_TOOL_CreateHandle: ov170/box2_seq.c:10178, ov197/b_bag_main.c:1090..1135 |
+| arm9/file_util.c:359..361 FILE_UTIL_GetItemGfxArchiveId | returns 0x19 | this is archive id 25 (a/0/2/5), the icon archive. [V]. Callers pass it to ARC_TOOL_CreateHandle: ov170/box2_seq.c:10178, ov197/b_bag_main.c:1090..1135 |
 | file_util.c:374 FILE_UTIL_CreateItemArcHandle | opens archive 0x18 = a/0/2/4 | handle is reused by ov070/itemmenu.c:2039, 3239, ov096/tr_ai.c:330, 2239 (AI item reads) |
 | ov096/tr_ai.c:2239 | `FILE_UTIL_LoadArcMember(ai->itemArchive, itemId, heapId)` | goes through the 626 clamp at file_util.c:381 |
 | a/0/2/5 member math | member = `item_gfx_member[item].lo/hi` | no arithmetic from the item id; members 0..1004 [V: 1005 members] |

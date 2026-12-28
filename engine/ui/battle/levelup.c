@@ -145,7 +145,7 @@ u32 g_bt_msg_frame;                 /* the last frame with text          */
 /*
  * The Ability plates (mock-up "ability_popup"): when a Pokemon's Ability
  * shows (Intimidate, Drought, ...) the game slides a plate in with the
- * Pokemon's name and the Ability (BTLV_SCU_StartNamePlate).  The game's
+ * Pokemon's name and the Ability (BTLV_SCU_StartAbilityPlate).  The game's
  * plate is left out with the rest of its 2D; the interface draws its own,
  * a dark tile with the blue edge and strip beside that Pokemon's side, with
  * the game's own printed words.  The words are what the game printed over
