@@ -17,4 +17,5 @@ const UiThemePages ui_pages_horos = {
     .save = ho_save,
     .options = options,
     .party = ho_party,
+    .summary = ho_summary,
 };

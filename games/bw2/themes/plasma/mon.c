@@ -221,7 +221,6 @@ void pl_exp_mark(EidosUiCtx *c, float x, float y)
     fx_image(c, x, y, exp_mark(), 3, 255, 0, 0);
 }
 
-#define EXP_PIECES 10
 #define EXP_BLUE 0x1CB0F0u
 
 /* A piece of the bar from x0 to x1 with its lean. */
@@ -233,7 +232,7 @@ static void exp_piece(EidosUiCtx *c, float x0, float x1, float y, float h, u32 t
     pl_shade(c, at, 4, top, low);
 }
 
-void pl_exp_bar(EidosUiCtx *c, float x, float y, float w, float h, int now, int all)
+void pl_exp_bar(EidosUiCtx *c, float x, float y, float w, float h, int now, int all, int pieces)
 {
     const float part = all > 0 ? fminf(1.0f, fmaxf(0.0f, (float)now / (float)all)) : 0.0f;
     int i;
@@ -243,8 +242,8 @@ void pl_exp_bar(EidosUiCtx *c, float x, float y, float w, float h, int now, int 
     if (part > 0.0f) {
         exp_piece(c, x, x + w * part, y, h, pl_mix(EXP_BLUE, 0xFFFFFFu, 0.18f), EXP_BLUE);
     }
-    for (i = 1; i < EXP_PIECES; i++) {
-        const float at = x + w * (float)i / (float)EXP_PIECES;
+    for (i = 1; i < pieces; i++) {
+        const float at = x + w * (float)i / (float)pieces;
 
         exp_piece(c, at, at + 0.75f, y, h, PL_INK, PL_INK);
     }

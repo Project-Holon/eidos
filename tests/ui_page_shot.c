@@ -290,7 +290,7 @@ int main(int argc, char **argv)
     g_look = atoi(argv[4]) != 0;
     state = atoi(argv[5]);
     rounds = argc > 8 ? atoi(argv[8]) : 1;
-    step = argc > 9 ? atoi(argv[9]) : 0;          /* a last frame with the state that much on: the choice moves */
+    step = argc > 9 ? atoi(argv[9]) : 0;          /* a last frame with the state that much on: the choice moves; below 0: every frame is drawn anew */
     bw_set_data_root(getenv("BW_DATA_ROOT") != NULL ? getenv("BW_DATA_ROOT") : EIDOS_DEFAULT_DATA_ROOT);
     eidos_ui_game_themes();
     ui_theme_select(argv[1]);
@@ -319,8 +319,9 @@ int main(int argc, char **argv)
         c.bar_top = -1;
         ui_begin_fine(&c, &g_ui_canvas, in.w, in.h, k, sub_of(k));
         in.frame++;
+        in.safe_l = step < 0 ? round % 97 : 0;     /* nothing that was kept fits */
         t0 = now_ms();
-        n_spot = sample_draw(&c, t->pages, argv[2], &in, (state + (step != 0 && round == rounds ? step : 0)) % LANE, state / (LANE * 10), spot);
+        n_spot = sample_draw(&c, t->pages, argv[2], &in, (state + (step > 0 && round == rounds ? step : 0)) % LANE, state / (LANE * 10), spot);
         t0 = now_ms() - t0;
         if (n_spot < 0) {
             printf("the theme does not draw \"%s\"\n", argv[2]);

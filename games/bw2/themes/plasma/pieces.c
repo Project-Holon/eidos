@@ -3,6 +3,7 @@
  * the Horos and the Helix style (plasma.h).
  */
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -26,7 +27,7 @@ const PlSet *pl_set(int look)
 
 #define TYPES 17
 
-const PlType *pl_mon_type(const UiPageMon *m)
+const PlType *pl_type_colours(int t)
 {
     static const PlType type[TYPES] = {
         { 0x8F939Bu, 0xA9ADB4u, 0x5C6069u },    /* normal */
@@ -47,14 +48,18 @@ const PlType *pl_mon_type(const UiPageMon *m)
         { 0x5848D0u, 0x7868F0u, 0x2E2280u },    /* dragon */
         { 0x4A4562u, 0x6A6488u, 0x211E30u },    /* dark */
     };
+
+    return &type[t >= 0 && t < TYPES ? t : 0];
+}
+
+const PlType *pl_mon_type(const UiPageMon *m)
+{
     int a = 0, b = 0;
 
-    if (m->egg) {
-        return &type[0];
+    if (!m->egg) {
+        ui_species_form_types(m->species, m->form, &a, &b);
     }
-    ui_species_form_types(m->species, m->form, &a, &b);
-    a = a == 0 ? b : a;         /* a normal and flying one is a flying one to the eye */
-    return &type[a >= 0 && a < TYPES ? a : 0];
+    return pl_type_colours(a == 0 ? b : a);     /* a normal and flying one is a flying one to the eye */
 }
 
 u32 pl_mix(u32 a, u32 b, float t)
@@ -173,9 +178,23 @@ static float covered(float a, float b, int i)
     return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
 }
 
+/* Pixels x0 to x1 - 1 of a row; between leaning edges fine.h keeps to them. */
+static void dot_run(EidosUiCtx *c, u8 *row, int x0, int x1, int y, u32 rgb, int a)
+{
+    if (a <= 0 || x0 >= x1) {
+        return;
+    }
+    if (c->side != 0) {
+        fx_run_px(c, x0, x1, y, rgb, a);
+    } else {
+        ui_blend_run(row + (ptrdiff_t)x0 * 4, x1 - x0, rgb, a);
+    }
+}
+
 void pl_dots(EidosUiCtx *c, const FxPoint *p, int n, u32 rgb, int a, float step, float size)
 {
     const float sub = (float)fx_sub(c), st = step * sub, sz = size * sub;
+    const int ox = c->ox * fx_sub(c), oy = c->oy * fx_sub(c);
     float y0 = 1e9f, y1 = -1e9f, first;
     int left, top, right, low, i, line;
 
@@ -195,22 +214,28 @@ void pl_dots(EidosUiCtx *c, const FxPoint *p, int n, u32 rgb, int a, float step,
         for (y = (int)floorf(at); (float)y < at + sz; y++) {
             const float share = covered(at, at + sz, y);
             float x, l, r;
+            u8 *row;
 
             if (y < top || y >= low || share <= 0.0f || !pl_row_ends(p, n, ((float)y + 0.5f) / sub, &l, &r)) {
                 continue;
             }
             l = fmaxf(l * sub, (float)left);
             r = fminf(r * sub, (float)right);
+            row = c->canvas->rgba + ((ptrdiff_t)(oy + y) * ui_canvas_pw(c->canvas) + ox) * 4;
             for (x = floorf((l - in) / st) * st + in; x < r; x += st) {
                 const float b0 = fmaxf(x, l), b1 = fminf(x + sz, r);
+                int from = 0, was = 0;
 
-                for (i = (int)floorf(b0); (float)i < b1; i++) {
-                    const float of = fminf(share, covered(b0, b1, i));
+                for (i = (int)floorf(b0); (float)i < b1; i++) {     /* pixels of the same share in one go */
+                    const int of = i < left || i >= right ? 0 : (int)(fminf(share, covered(b0, b1, i)) * (float)a + 0.5f);
 
-                    if (of > 0.0f) {
-                        fx_put_px(c, i, y, rgb, (int)(of * (float)a + 0.5f));
+                    if (of != was) {
+                        dot_run(c, row, from, i, y, rgb, was);
+                        from = i;
+                        was = of;
                     }
                 }
+                dot_run(c, row, from, i, y, rgb, was);
             }
         }
     }

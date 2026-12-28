@@ -17,4 +17,5 @@ const UiThemePages ui_pages_helix = {
     .save = he_save,
     .options = options,
     .party = he_party,
+    .summary = he_summary,
 };
