@@ -4,8 +4,12 @@ set(_ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui)
 
 # the pages Harmonia and Plasma draw whole (engine/ui/theme_pages.h): they go wherever the two themes go
 set(EIDOS_BW_PAGES
+    ${_ui}/pages/bag_art.c
+    ${_ui}/pages/bw_bag.c
     ${_ui}/pages/bw_parts.c
+    ${_ui}/pages/bw_save.c
     ${_ui}/pages/bw_settings.c
+    ${_ui}/pages/bw_summary.c
     ${_ui}/pages/harmonia.c
     ${_ui}/pages/harmonia_card.c
     ${_ui}/pages/harmonia_cgear.c

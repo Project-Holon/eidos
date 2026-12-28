@@ -1643,6 +1643,9 @@ You can customize them to your liking. =
 One %s frame must stay. = 
 One dark frame must stay. = 
 plain = 
+Physical = 
+Special = 
+Status move = 
 
 # Labels the interface draws that have no translation of its own yet.
 
@@ -1665,6 +1668,7 @@ Always makes those slower. =
 Applies to one-screen\nmenus and battles. = 
 Auto: not in real-map battles. = 
 BADGE = 
+Ball = 
 Battle scene = 
 Battle style = 
 Bold, angled = 

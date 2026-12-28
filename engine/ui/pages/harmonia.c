@@ -379,4 +379,7 @@ const UiThemePages harmonia_pages = {
     .cgear = harmonia_cgear,
     .cgear_custom = harmonia_cgear_custom,
     .settings = harmonia_settings,
+    .summary = harmonia_summary,
+    .save = harmonia_save,
+    .bag = harmonia_bag,
 };
