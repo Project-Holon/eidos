@@ -138,29 +138,66 @@ static const char *says_of(const UiCardPage *m)
     return says;
 }
 
+/* Is this the thing in hand to be changed? */
+static int in_hand(const UiCardPage *m, int what)
+{
+#ifdef UI_CARD_CHANGES
+    return m->change.cur == what && (m->change.can || m->change.on);
+#else
+    (void)m;
+    (void)what;
+    return 0;
+#endif
+}
+
+enum { CHANGE_CLASS, CHANGE_NATURE, CHANGE_WORDS };     /* as UI_CHANGE_* */
+
+/* The ground of a row in hand: black, with a white edge. */
+static void draw_hand(const Card *k, float a, float b, float y, float h)
+{
+    strip(k, a, b, y - 1.0f, h + 2.0f, AC_WHITE, AC_WHITE, 255, 0);
+    strip(k, a + 1.2f, b - 1.2f, y, h, 0x404040u, 0x202020u, 255, 0);
+}
+
+/* the page's order; a fact the game does not give leaves no gap */
+static const u8 k_order[UI_CARD_FACTS] = { UI_CARD_NAME, UI_CARD_NATURE, UI_CARD_ID, UI_CARD_MONEY, UI_CARD_DEX, UI_CARD_TIME };
+
+/* Where the facts stand; the greeting's line stands under them. */
+typedef struct Facts {
+    float left, right, first, step, h, says_y;
+} Facts;
+
+static Facts facts_of(const Card *k, int says)
+{
+    const float step = (says ? 156.0f : 170.0f) / (float)(k->m->n_fact > 5 ? k->m->n_fact : 5);
+    const Facts f = { k->x0 + 16.0f, 400.0f + k->dx, k->my - 76.0f, step, step - 4.0f, k->my + 80.0f };
+
+    return f;
+}
+
 static void draw_facts(const Card *k)
 {
-    /* the page's order; a fact the game does not give leaves no gap */
-    static const u8 order[UI_CARD_FACTS] = { UI_CARD_NAME, UI_CARD_NATURE, UI_CARD_ID, UI_CARD_MONEY, UI_CARD_DEX, UI_CARD_TIME };
     EidosUiCtx *c = k->c;
     const UiCardPage *m = k->m;
     const char *says = says_of(m);
-    const float room = says[0] != '\0' ? 156.0f : 170.0f;       /* the greeting's line stands under them */
-    const float step = room / (float)(m->n_fact > 5 ? m->n_fact : 5), h = step - 4.0f, first = k->my - 78.0f;
-    const float left = k->x0 + 16.0f, right = 400.0f + k->dx;
+    const Facts q = facts_of(k, says[0] != '\0');
+    const float h = q.h, left = q.left, right = q.right;
     int i, j, at = 0;
 
     for (i = 0; i < UI_CARD_FACTS; i++) {
         for (j = 0; j < m->n_fact; j++) {
             const UiCardFact *f = &m->fact[j];
-            const float y = first + step * (float)at + 2.0f, my = y + h / 2.0f, x = left + lean(k, my);
+            const float y = q.first + q.step * (float)at, my = y + h / 2.0f, x = left + lean(k, my);
             float value;
             int thirds;
 
-            if (f->kind != order[i]) {
+            if (f->kind != k_order[i]) {
                 continue;
             }
-            if (at++ % 2 == 0) {
+            at++;
+            if (f->kind == UI_CARD_NATURE && in_hand(m, CHANGE_NATURE)) {
+                draw_hand(k, left, right, y, h);
+            } else if (at % 2 != 0) {
                 strip(k, left, right, y, h, k->col.row, k->col.row_low, 255, 0);
             }
             strip(k, left, left + 5.0f, y, h, 0xF8D840u, 0xC89018u, 255, 0);
@@ -171,10 +208,12 @@ static void draw_facts(const Card *k)
         }
     }
     if (says[0] != '\0') {
-        const float y = k->my + 80.0f, x = left + lean(k, y + 8.5f) + 18.0f;
+        const float y = q.says_y, x = left + lean(k, y + 8.5f) + 18.0f;
         const int font = fx_text_w(c, says, UI_FONT_LARGE, 3) <= right - left - 24.0f ? UI_FONT_LARGE : UI_FONT_MEDIUM;
 
-        if (at % 2 == 0) {
+        if (in_hand(m, CHANGE_WORDS)) {
+            draw_hand(k, left, right, y, 17.0f);
+        } else if (at % 2 == 0) {
             strip(k, left, right, y, 17.0f, k->col.row, k->col.row_low, 255, 0);
         }
         strip(k, left, left + 5.0f, y, 17.0f, 0xF8D840u, 0xC89018u, 255, 0);
@@ -182,14 +221,68 @@ static void draw_facts(const Card *k)
     }
 }
 
+static float class_y(const Card *k)
+{
+    return k->my - (k->m->in.large_bars ? 96.0f : 101.0f);
+}
+
 /* The player's class at the end of the title's line, over the picture's right edge. */
 static void draw_class(const Card *k)
 {
     const char *t = k->m->top.right;
-    const float y = k->my - (k->m->in.large_bars ? 96.0f : 101.0f), right = 586.0f + k->dx + lean(k, y + 7.0f);
+    const float y = class_y(k), right = 586.0f + k->dx + lean(k, y + 7.0f);
+    const float w = fx_text_w(k->c, t, UI_FONT_LARGE, 3), a = 586.0f + k->dx - w - 14.0f, b = 586.0f + k->dx + 8.0f;
+    const int hand = in_hand(k->m, CHANGE_CLASS);
 
-    ac_text(k->c, ac_floor(k->c, right - fx_text_w(k->c, t, UI_FONT_LARGE, 3)), y, t, k->col.word, 0, UI_FONT_LARGE, 3);
+    if (hand) {
+        draw_hand(k, a, b, y - 1.0f, 16.0f);
+        strip(k, a + 1.2f, a + 6.0f, y - 1.0f, 16.0f, 0xF8D840u, 0xC89018u, 255, 0);
+    }
+    ac_text(k->c, ac_floor(k->c, right - w), y, t, hand ? AC_WHITE : k->col.word, 0, UI_FONT_LARGE, 3);
 }
+
+#ifdef UI_CARD_CHANGES
+static void spot_at(const Card *k, UiSpot *s, float a, float b, float y, float h)
+{
+    s->r.x = (int)(a + lean(k, y + h / 2.0f));
+    s->r.y = (int)y;
+    s->r.w = (int)(b - a);
+    s->r.h = (int)h;
+    s->lean_l = s->lean_r = AC_LEAN;
+}
+
+/* What can be changed: the class, the nature, the greeting. */
+static void change_spots(const Card *k)
+{
+    UiCardPage *m = k->m;
+    const int says = says_of(m)[0] != '\0';
+    const Facts q = facts_of(k, says);
+    int i, j, at = 0;
+
+    memset(m->change.spot, 0, sizeof m->change.spot);
+    if (!m->change.can || !SAYS) {
+        return;
+    }
+    if (m->top.right[0] != '\0') {
+        const float w = fx_text_w(k->c, m->top.right, UI_FONT_LARGE, 3);
+
+        spot_at(k, &m->change.spot[UI_CHANGE_CLASS], 586.0f + k->dx - w - 14.0f, 594.0f + k->dx, class_y(k) - 1.0f, 16.0f);
+    }
+    for (i = 0; i < UI_CARD_FACTS; i++) {
+        for (j = 0; j < m->n_fact; j++) {
+            if (m->fact[j].kind == k_order[i]) {
+                if (k_order[i] == UI_CARD_NATURE) {
+                    spot_at(k, &m->change.spot[UI_CHANGE_NATURE], q.left, q.right, q.first + q.step * (float)at, q.h);
+                }
+                at++;
+            }
+        }
+    }
+    if (says) {
+        spot_at(k, &m->change.spot[UI_CHANGE_WORDS], q.left, q.right, q.says_y, 17.0f);
+    }
+}
+#endif
 
 static void draw_front(const Card *k)
 {
@@ -553,6 +646,10 @@ static u32 card_key(const UiCardPage *m)
     }
     key = fx_key_text(fx_key(fx_key(key, &m->player, sizeof m->player), &m->picture[0], sizeof m->picture[0]), m->top.title);
     key = fx_key_text(fx_key_text(key, m->top.right), m->words);
+#ifdef UI_CARD_CHANGES
+    i = m->change.can || m->change.on ? m->change.cur : -1;
+    key = fx_key(key, &i, sizeof i);
+#endif
     for (i = 0; i < m->n_fact; i++) {
         key = fx_key_text(fx_key_text(fx_key(key, &m->fact[i].kind, sizeof m->fact[i].kind), m->fact[i].label), m->fact[i].value);
     }
@@ -641,4 +738,10 @@ void ac_card_page(EidosUiCtx *c, UiCardPage *m)
     }
     ac_page_top(c, &m->in, &top, AC_GOLD, AC_GOLD);
     ac_hints(c, &m->in, &m->hints, AC_GOLD, m->in.look == AC_LOOK_WHITE2);
+#ifdef UI_CARD_CHANGES
+    if (!back && !turning) {
+        change_spots(&k);
+        ac_answers(c, &m->in, &m->change.ask, (float)(m->in.h - AC_FOOT_H(m->in.large_bars) - 4), AC_GOLD);
+    }
+#endif
 }
