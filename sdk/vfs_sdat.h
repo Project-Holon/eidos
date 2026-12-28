@@ -179,22 +179,22 @@ int bw_sdat_lookup(const u8 *sdat, u32 size, BwSdatMKind kind,
                    const char *qualified_name, u32 *id);
 
 /*
- * The sequence names of an archive file, without the rest of it: the name
+ * The names of one kind of an archive file, without the rest of it: the name
  * block and the count the INFO block gives.  The file can be a mod's, so
  * every offset, size and count is checked against the file.  Returns 0, or
- * -1 for a file that is no archive or names no sequence.  Free with
- * bw_sdat_seq_names_free.
+ * -1 for a file that is no archive or names none of the kind.  Free with
+ * bw_sdat_names_free.
  */
 typedef struct {
     u8 *symb;       /* the whole SYMB block */
     u32 size;
-    u32 table;      /* the sequences' name table in it */
+    u32 table;      /* the kind's name table in it */
     u32 count;
-} BwSdatSeqNames;
+} BwSdatNames;
 
-int  bw_sdat_seq_names_read(const char *path, BwSdatSeqNames *out);
-int  bw_sdat_seq_names_find(const BwSdatSeqNames *names, const char *name, u32 *id);
-void bw_sdat_seq_names_free(BwSdatSeqNames *names);
+int  bw_sdat_names_read(const char *path, BwSdatMKind kind, BwSdatNames *out);
+int  bw_sdat_names_find(const BwSdatNames *names, const char *name, u32 *id);
+void bw_sdat_names_free(BwSdatNames *names);
 
 /* A mod's key in sound names (above, "Naming"), into `out`. */
 void bw_sdat_mod_key(const char *mod_name, char *out, size_t size);

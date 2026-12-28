@@ -2296,6 +2296,11 @@ foreach(t test_vfs_msg test_vfs_sdat test_mod_bw)
 endforeach()
 add_test(NAME test_vfs_msg COMMAND test_vfs_msg ${BW_DATA_ROOT_ABS})
 add_test(NAME test_vfs_sdat COMMAND test_vfs_sdat ${BW_DATA_ROOT_ABS})
+# The cry a species plays: cries.txt, and the cries the game cannot hold.
+add_executable(test_cries ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cries.c)
+target_include_directories(test_cries PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_cries PRIVATE eidos)
+add_test(NAME test_cries COMMAND test_cries WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 add_test(NAME test_mod_bw COMMAND test_mod_bw WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 # A mod's own data tables: the file format and the reads.
 add_executable(test_mod_table ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mod_table.c)

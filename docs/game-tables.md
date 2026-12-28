@@ -468,8 +468,14 @@ Sets the cry for a species or form.
 
     715 = 25         # Pikachu's cry
     716.1 = 134      # form 1 plays Vaporeon's cry
+    717 = My Mod:yveltal            # a wave archive the mod adds
+    718 = WAVE_ARC_PV133            # Eevee's cry, by name
 
-The value is a wave archive ID in the sound archive: a base-game species' cry (its species ID) or one added by a mod. Omitted forms inherit their species' cry. Omitted base-game species keep their own cries. Omitted added species play no cry.
+The value is a wave archive in the sound archive: its ID (a base-game species' cry has its species ID) or its name. `<mod>:<name>` is a `wavarc` line of a mod's `sdat.txt` (`sdk/vfs_sdat.h`), with the mod's `name` or its folder's. A name without a colon is the archive's own. Use names for added cries: their IDs change with the mods that are loaded. A line with a name that is not there is left out, with a line in the log.
+
+A cry is a wave archive with one 8-bit PCM wave and no loop, 23600 bytes (0x5C30) at most, the size of the game's largest cry (Jynx's) and of the buffer it plays from. A larger one, or one without a whole wave, is not played: the species keeps the base game's cry, or has none when it is an added one, with a line in the log.
+
+Omitted forms inherit their species' cry. Omitted base-game species keep their own cries. Omitted added species play no cry.
 
 ## type_chart.txt
 

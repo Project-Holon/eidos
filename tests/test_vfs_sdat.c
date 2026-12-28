@@ -1065,31 +1065,36 @@ static int put_mod(const char *root, const char *name, const char *seq, u8 seed,
     return put_file(path, file, sizeof file);
 }
 
-/* Whether the names of the archive `t` can be read, and SEQ_B's number. */
-static int names_of(const Tiny *t, u32 size)
+/* Whether the names of the archive `t` can be read, and the number of `name`. */
+static int name_in(const Tiny *t, u32 size, BwSdatMKind kind, const char *name)
 {
-    BwSdatSeqNames names;
+    BwSdatNames names;
     u32 id = 0;
     int found = -1;
 
     if (!put_file("sdt_names/cut.sdat", t->d, size)) {
         return -3;
     }
-    if (bw_sdat_seq_names_read("sdt_names/cut.sdat", &names) != 0) {
+    if (bw_sdat_names_read("sdt_names/cut.sdat", kind, &names) != 0) {
         return -2;
     }
-    if (bw_sdat_seq_names_find(&names, "SEQ_B", &id) == 0) {
+    if (bw_sdat_names_find(&names, name, &id) == 0) {
         found = (int)id;
     }
-    bw_sdat_seq_names_free(&names);
+    bw_sdat_names_free(&names);
     return found;
+}
+
+static int names_of(const Tiny *t, u32 size)
+{
+    return name_in(t, size, BW_SDATM_SEQ, "SEQ_B");
 }
 
 /* The names read out of an archive file, a damaged one included. */
 static int test_file_names(void)
 {
     static Tiny t, bad;
-    BwSdatSeqNames names;
+    BwSdatNames names;
     u32 symb, info, stab, itab, cut, at;
     int whole = 0, wrong = 0;
 
@@ -1101,7 +1106,10 @@ static int test_file_names(void)
     stab = symb + get32(t.d + symb + 8);
     itab = info + get32(t.d + info + 8);
     BW_CHECK_EQ("a name's number", names_of(&t, t.size), 1);
-    BW_CHECK_EQ("no such file", bw_sdat_seq_names_read("sdt_names/none.sdat", &names), -1);
+    BW_CHECK_EQ("a bank's", name_in(&t, t.size, BW_SDATM_BANK, "BANK_B"), 1);
+    BW_CHECK_EQ("a wave archive's", name_in(&t, t.size, BW_SDATM_WAVARC, "WAVE_A"), 0);
+    BW_CHECK_EQ("a name of another kind", name_in(&t, t.size, BW_SDATM_WAVARC, "SEQ_B"), -1);
+    BW_CHECK_EQ("no such file", bw_sdat_names_read("sdt_names/none.sdat", BW_SDATM_SEQ, &names), -1);
     BW_CHECK_EQ("an empty file", names_of(&t, 0), -2);
 
     /* cut anywhere: the right number or none, never another */

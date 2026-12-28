@@ -561,10 +561,10 @@ static int read_at(FILE *f, u32 size, u32 off, void *out, u32 n)
            && fread(out, 1, n, f) == n ? 0 : -1;
 }
 
-int bw_sdat_seq_names_read(const char *path, BwSdatSeqNames *out)
+int bw_sdat_names_read(const char *path, BwSdatMKind kind, BwSdatNames *out)
 {
     FILE *f = fopen(path, "rb");
-    u8 head[0x20], info[12], symb[12], word[4];
+    u8 head[0x20], info[0x28], symb[0x28], word[4];
     u32 size, info_off, info_size, symb_off, tab;
     long end;
     int rc = -1;
@@ -589,12 +589,12 @@ int bw_sdat_seq_names_read(const char *path, BwSdatSeqNames *out)
     }
     out->size = rd32(symb + 4);
     info_size = rd32(info + 4);
-    if (out->size < 12 || out->size > size - symb_off || info_size < 12 || info_size > size - info_off) {
+    if (out->size < sizeof(symb) || out->size > size - symb_off || info_size < sizeof(info) || info_size > size - info_off) {
         goto done;
     }
-    /* the count of sequences, and the name table that has as many */
-    tab = rd32(info + 8);
-    out->table = rd32(symb + 8);
+    /* the count of the kind's entries, and the name table that has as many */
+    tab = rd32(info + 8 + (u32)kind * 4);
+    out->table = rd32(symb + 8 + (u32)kind * 4);
     if (tab == 0 || tab > info_size - 4 || read_at(f, size, info_off + tab, word, 4) != 0
         || out->table == 0 || out->table > out->size - 4) {
         goto done;
@@ -613,12 +613,12 @@ int bw_sdat_seq_names_read(const char *path, BwSdatSeqNames *out)
 done:
     fclose(f);
     if (rc != 0) {
-        bw_sdat_seq_names_free(out);
+        bw_sdat_names_free(out);
     }
     return rc;
 }
 
-int bw_sdat_seq_names_find(const BwSdatSeqNames *names, const char *name, u32 *id)
+int bw_sdat_names_find(const BwSdatNames *names, const char *name, u32 *id)
 {
     size_t len = strlen(name) + 1;
     u32 i;
@@ -635,7 +635,7 @@ int bw_sdat_seq_names_find(const BwSdatSeqNames *names, const char *name, u32 *i
     return -1;
 }
 
-void bw_sdat_seq_names_free(BwSdatSeqNames *names)
+void bw_sdat_names_free(BwSdatNames *names)
 {
     free(names->symb);
     memset(names, 0, sizeof(*names));

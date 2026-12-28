@@ -1664,18 +1664,22 @@ struct BwSoundNames {
     u32            size;
     u32            handle;
     int            tried;   /* no merged archive: the file was read */
-    BwSdatSeqNames file;    /* and its names */
+    BwSdatNames    file;    /* and its names */
+    BwSdatMKind    kind;
 };
 
 /* The same choice as an open of the archive makes (sdk/fs.c): the merged
  * image, else the file bw_data_path names, and none when the merge fails. */
-struct BwSoundNames *bw_vfs_sound_names_open(void)
+struct BwSoundNames *bw_vfs_sound_names_open(u32 kind)
 {
     struct BwSoundNames *names = (struct BwSoundNames *)calloc(1, sizeof(*names));
 
     if (names != NULL && bw_vfs_acquire(SOUND_ARCHIVE, &names->img, &names->size, &names->handle) < 0) {
         free(names);
         return NULL;
+    }
+    if (names != NULL) {
+        names->kind = (BwSdatMKind)kind;
     }
     return names;
 }
@@ -1689,25 +1693,25 @@ int bw_vfs_sound_names_find(struct BwSoundNames *names, const char *name)
         return -1;
     }
     if (names->img != NULL) {
-        return bw_sdat_lookup(names->img, names->size, BW_SDATM_SEQ, name, &id) == 0 ? (int)id : -1;
+        return bw_sdat_lookup(names->img, names->size, names->kind, name, &id) == 0 ? (int)id : -1;
     }
     if (strchr(name, ':') != NULL) {
-        return -1;              /* no mod adds a sequence */
+        return -1;              /* no mod adds a sound */
     }
     if (!names->tried) {
         names->tried = 1;
         if (bw_data_path(path, sizeof(path), SOUND_ARCHIVE) == 0) {
-            (void)bw_sdat_seq_names_read(path, &names->file);
+            (void)bw_sdat_names_read(path, names->kind, &names->file);
         }
     }
-    return bw_sdat_seq_names_find(&names->file, name, &id) == 0 ? (int)id : -1;
+    return bw_sdat_names_find(&names->file, name, &id) == 0 ? (int)id : -1;
 }
 
 void bw_vfs_sound_names_close(struct BwSoundNames *names)
 {
     if (names != NULL) {
         bw_vfs_release(names->handle);
-        bw_sdat_seq_names_free(&names->file);
+        bw_sdat_names_free(&names->file);
         free(names);
     }
 }
