@@ -49,6 +49,24 @@ float3 sharp(Texture2D<float4> t, SamplerState s, float2 uv, float2 texsize, flo
     return t.Sample(s, p / texsize).rgb;
 }
 
+// what the DS screen shows in column cx of row cy, at its first or last column (at x, y of its rectangle): the 2D, or
+// the 3D with it
+float3 at_edge(int cx, int cy, float x, float y)
+{
+    float3 T = tex.Load(int3(cx, cy, 0)).rgb, B = behind.Load(int3(cx, cy, 0)).rgb;
+    if (all(T == B)) return T;
+    float4 e = g3d.SampleLevel(s2, float2(x, y), 0.0);
+    float3 Q = e.rgb;
+    if (m.x == 1) Q = (1.0 - bd.a) * Q + bd.a * e.a;
+    else if (m.x == 2) Q = (1.0 - bd.a) * Q;
+    float3 d = Q + (1.0 - e.a) * B;
+    if (m.z != 0) {
+        float3 X = zero.Load(int3(cx, cy, 0)).rgb;
+        if (any(T != X)) d = min(float3(1.0, 1.0, 1.0), X + clamp((T.g - X.g) / sent.g, 0.0, 1.0) * d);
+    }
+    return d;
+}
+
 float4 fs_main(VSOut i) : SV_Target0
 {
     float2 texsize = sz2.xy, win = sz2.zw;
@@ -63,13 +81,13 @@ float4 fs_main(VSOut i) : SV_Target0
     else if (m.x == 2) P = (1.0 - bfac) * P;
     bool inside = m.w == 0 && duv.x >= 0.0 && duv.y >= 0.0 && duv.x < 1.0 && duv.y < 1.0;
     // a scene drawn for the DS's own frame: nothing outside its rectangle
-    // (crop 2: a row with one colour at both edges goes on to the sides)
+    // (crop 2: a row with one colour at both edges, 2D or 3D, goes on to the sides)
     if (m2.x != 0 && (duv.x < 0.0 || duv.y < 0.0 || duv.x >= 1.0 || duv.y >= 1.0)) {
         if (m2.x > 1 && m.w == 0 && duv.y >= 0.0 && duv.y < 1.0) {
             int2 sc = int2(texsize);
             int cy = clamp(int(floor(duv.y * texsize.y)), 0, sc.y - 1);
-            float3 L = tex.Load(int3(0, cy, 0)).rgb;
-            if (all(L == tex.Load(int3(sc.x - 1, cy, 0)).rgb) && all(L == behind.Load(int3(0, cy, 0)).rgb))
+            float3 L = at_edge(0, cy, 0.5 / dsr.z, duv.y), R = at_edge(sc.x - 1, cy, 1.0 - 0.5 / dsr.z, duv.y);
+            if (all(abs(L - R) < 0.006))
                 return float4(L, 1.0);
         }
         return float4(0.0, 0.0, 0.0, 1.0);

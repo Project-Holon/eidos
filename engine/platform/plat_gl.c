@@ -319,6 +319,21 @@ static const char *k_fsw =
     "in vec2 uv;\n"
     "out vec4 color;\n"
     SHARP_FN
+    /* what the DS screen shows in column cx of row cy, at its first or last column: the 2D, or the 3D (P, A) with it */
+    "vec3 at_edge(int cx, int cy, float x, float y) {\n"
+    "    vec3 T = texelFetch(tex, ivec2(cx, cy), 0).rgb, B = texelFetch(behind, ivec2(cx, cy), 0).rgb;\n"
+    "    if (all(equal(T, B))) { return T; }\n"
+    "    vec4 e = texture(g3d, vec2(x, 1.0 - y));\n"
+    "    vec3 Q = e.rgb;\n"
+    "    if (bmode == 1) { Q = (1.0 - bfac) * Q + bfac * e.a; }\n"
+    "    else if (bmode == 2) { Q = (1.0 - bfac) * Q; }\n"
+    "    vec3 d = Q + (1.0 - e.a) * B;\n"
+    "    if (hasz != 0) {\n"
+    "        vec3 X = texelFetch(zero, ivec2(cx, cy), 0).rgb;\n"
+    "        if (any(notEqual(T, X))) { d = min(vec3(1.0), X + clamp((T.g - X.g) / sent.g, 0.0, 1.0) * d); }\n"
+    "    }\n"
+    "    return d;\n"
+    "}\n"
     "void main() {\n"
     /* the place in the world's own pixels: gl_FragCoord counts from the
      * window's bottom left, the world's viewport starts vpx columns in and
@@ -341,12 +356,12 @@ static const char *k_fsw =
     "    vec4 res = vec4(0.0, 0.0, 0.0, 1.0);\n"
     /* A scene drawn for the DS's own frame: nothing outside its rectangle. */
     "    bool done = crop != 0 && (duv.x < 0.0 || duv.y < 0.0 || duv.x >= 1.0 || duv.y >= 1.0);\n"
-    /* crop 2: a row with one colour at both edges goes on to the sides */
+    /* crop 2: a row with one colour at both edges goes on to the sides, be it 2D or 3D */
     "    if (done && crop > 1 && hide2d == 0 && rows) {\n"
     "        ivec2 sc = ivec2(texsize);\n"
     "        int cy = clamp(int(floor(duv.y * texsize.y)), 0, sc.y - 1);\n"
-    "        vec3 L = texelFetch(tex, ivec2(0, cy), 0).rgb;\n"
-    "        if (all(equal(L, texelFetch(tex, ivec2(sc.x - 1, cy), 0).rgb)) && all(equal(L, texelFetch(behind, ivec2(0, cy), 0).rgb))) {\n"
+    "        vec3 L = at_edge(0, cy, 0.5 / dsr.z, duv.y), R = at_edge(sc.x - 1, cy, 1.0 - 0.5 / dsr.z, duv.y);\n"
+    "        if (all(lessThan(abs(L - R), vec3(0.006)))) {\n"
     "            res = vec4(L, 1.0);\n"
     "        }\n"
     "    }\n"
