@@ -267,7 +267,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         now = in->buttons | st.buttons;
         edge = now & ~g_prev_buttons;
         g_prev_buttons = now;
-        view->blur = 0;
+        view->sharp = 1;
         party_summary_page(c, &s, in, edge);
         return;
     }

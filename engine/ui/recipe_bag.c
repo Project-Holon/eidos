@@ -910,6 +910,7 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         g_wheel_pending = 0;
     }
     if (UI_THEME_PAGE(bag)) {
+        view->sharp = 1;
         bag_page(c, in, &v);
         if (v.other && !v.moving) {
             draw_game_pane(c, in, cw, ch - ui_bar_h(c));

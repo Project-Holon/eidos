@@ -1577,6 +1577,10 @@ BP =
 REGISTERED = 
 Reorder = 
 MOVE TUTOR = 
+Gym Badges = 
+Time = 
+Pokédex = 
+Last saved: %u/%u/20%02u  %02u:%02u = 
 
 # Labels the interface draws that have no translation of its own yet.
 
