@@ -97,10 +97,10 @@ static void draw_list(const Page *p)
         y += h;
     }
     if (m->first > 0) {
-        pl_arrow(p->q.c, p->q.right + 6.75f, PL_TOP + 6.75f, -1.0f, 3.75f, p->q.s->ink);
+        pl_arrow(p->q.c, p->q.right + 6.75f, PL_TOP + 6.75f, -1.0f, 3.75f, pl_row_ink(p->q.s, m->cur == 0));
     }
     if (m->first + m->n < m->total) {
-        pl_arrow(p->q.c, p->q.right + 6.75f, p->foot - 6.75f, 1.0f, 3.75f, p->q.s->ink);
+        pl_arrow(p->q.c, p->q.right + 6.75f, p->foot - 6.75f, 1.0f, 3.75f, pl_row_ink(p->q.s, m->cur == m->n - 1));
     }
 }
 

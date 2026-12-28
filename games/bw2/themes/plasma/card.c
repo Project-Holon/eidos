@@ -210,13 +210,13 @@ static void draw_list(const CardPage *p)
     a->panel = pl_band_spot(&p->line, p->x, p->w + 40.0f, PL_TOP, p->foot);
     a->up = a->down = k_nowhere;
     if (a->first > 0) {
-        pl_arrow(p->c, p->right + 3.0f, PL_TOP + 9.0f, -1.0f, 3.75f, p->s->ink);
+        pl_arrow(p->c, p->right + 3.0f, PL_TOP + 9.0f, -1.0f, 3.75f, pl_row_ink(p->s, a->cur == 0));
         a->up.r = (EidosUiRect){ (int)p->right - 12, (int)PL_TOP, 30, 20 };
     }
     if (a->first + a->n < a->total) {
         const float x = p->line.leans ? card_end(p, p->foot - 9.0f) + 6.0f : p->right + 3.0f;
 
-        pl_arrow(p->c, x, p->foot - 9.0f, 1.0f, 3.75f, p->s->ink);
+        pl_arrow(p->c, x, p->foot - 9.0f, 1.0f, 3.75f, pl_row_ink(p->s, a->cur == a->n - 1));
         a->down.r = (EidosUiRect){ (int)x - 15, (int)p->foot - 20, 30, 20 };
     }
 }

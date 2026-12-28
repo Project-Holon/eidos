@@ -198,10 +198,10 @@ static void draw_places(const HbPage *p)
         pl_band_frame(p->c, &p->line, p->x + 3.75f, p->end, y + 0.75f, y + h - 0.75f, 2.775f, HB_RED);
     }
     if (m->first > 0) {
-        pl_arrow(p->c, p->w - 7.5f, PL_TOP + 10.5f, -1.0f, 3.75f, p->s->ink);
+        pl_arrow(p->c, p->w - 7.5f, PL_TOP + 10.5f, -1.0f, 3.75f, pl_row_ink(p->s, r.at == 0));
     }
     if (m->first + r.n < m->n) {
-        pl_arrow(p->c, p->w - 7.5f, p->foot - 10.5f, 1.0f, 3.75f, p->s->ink);
+        pl_arrow(p->c, p->w - 7.5f, p->foot - 10.5f, 1.0f, 3.75f, pl_row_ink(p->s, r.at == r.n - 1));
     }
     fx_part_end(p->c, &part);
 }

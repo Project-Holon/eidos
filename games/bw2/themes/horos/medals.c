@@ -128,10 +128,10 @@ static void draw_list(const Page *p)
         frame(p, PL_TOP + (float)p->at * p->rest);
     }
     if (m->first > 0) {
-        pl_arrow(p->c, p->right + 3.0f, PL_TOP + 10.5f, -1.0f, 3.75f, p->s->ink);
+        pl_arrow(p->c, p->right + 3.0f, PL_TOP + 10.5f, -1.0f, 3.75f, pl_row_ink(p->s, p->at == 0));
     }
     if (m->first + m->n < m->total) {
-        pl_arrow(p->c, p->right + 3.0f, p->foot - 10.5f, 1.0f, 3.75f, p->s->ink);
+        pl_arrow(p->c, p->right + 3.0f, p->foot - 10.5f, 1.0f, 3.75f, pl_row_ink(p->s, p->at == m->n - 1));
     }
 }
 

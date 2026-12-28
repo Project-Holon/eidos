@@ -181,10 +181,10 @@ void pc_menu(const PcPage *p)
 
             m->rows_seen = seen;
             if (first > 0) {
-                pl_arrow(p->c, r - 10.0f + pl_off(&p->line, up), up, -1.0f, 3.75f, p->s->ink);
+                pl_arrow(p->c, r - 10.0f + pl_off(&p->line, up), up, -1.0f, 3.75f, pl_row_ink(p->s, m->row_cur == first));
             }
             if (first + seen < m->n_row) {
-                pl_arrow(p->c, r - 10.0f + pl_off(&p->line, down), down, 1.0f, 3.75f, p->s->ink);
+                pl_arrow(p->c, r - 10.0f + pl_off(&p->line, down), down, 1.0f, 3.75f, pl_row_ink(p->s, m->row_cur == first + seen - 1));
             }
         }
     }
@@ -544,10 +544,10 @@ void pc_choices(const PcPage *p)
     }
     choice_note(p, low);
     if (m->choice.first > 0) {
-        pl_arrow(p->c, p->xr + pl_off(&p->line, PL_TOP + 9.0f) - 10.5f, PL_TOP + 9.0f, -1.0f, 3.75f, p->s->ink);
+        pl_arrow(p->c, p->xr + pl_off(&p->line, PL_TOP + 9.0f) - 10.5f, PL_TOP + 9.0f, -1.0f, 3.75f, pl_row_ink(p->s, m->choice.cur == m->choice.first + cols - 1));
     }
     if (m->choice.first + rows * cols < m->choice.n) {
-        pl_arrow(p->c, p->xr + pl_off(&p->line, low - 9.0f) - 10.5f, low - 9.0f, 1.0f, 3.75f, p->s->ink);
+        pl_arrow(p->c, p->xr + pl_off(&p->line, low - 9.0f) - 10.5f, low - 9.0f, 1.0f, 3.75f, pl_row_ink(p->s, m->choice.cur == m->choice.first + rows * cols - 1));
     }
     m->choice.seen = rows * cols;
     m->choice.across = cols;
