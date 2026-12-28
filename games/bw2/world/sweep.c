@@ -11,7 +11,9 @@
  * one starts: the last line without its numbers is the place that crashed.
  * FILE.rgb gets a small picture a place (W x H, three bytes a pixel): the
  * command menu's camera over the placed map, drawn here with a depth buffer,
- * the two Pokemon as boxes.  The columns:
+ * the two Pokemon as boxes, without the trees, objects and walls the battle
+ * leaves out (the renderers' rules: BD_TREES_OUT and the camera's clearance,
+ * engine/platform/plat_gl3d.c).  The columns:
  *
  *   index, id, label, 0 or bmap_build's fault, milliseconds
  *   void     the part of the picture no surface covers, in percent
@@ -45,6 +47,7 @@
 #define NEAR_Z 0.5f
 #define GROUND 0.4f                     /* the battle floor (place/place.h) */
 #define OWN_Z 7.0f                      /* the own Pokemon of a single battle: the place's point */
+#define MIDDLE 1.8f                     /* a Pokemon's middle over its feet */
 #define MAX_SPOTS 2048
 
 extern const float k_bmap_cmd_eye[3];
@@ -102,10 +105,106 @@ static void cam_point(const Cam *c, const float p[3], float o[3])
 }
 
 typedef struct Corner {
-    float p[3], u, v, l[3];
+    float p[3], u, v, l[3], w[3];       /* the camera's axes, the picture, the light, the battle's place */
 } Corner;
 
-static void fill(const Cam *c, const Corner t[3], const BmapTexture *tex, int soft)
+/* What the battle at the placed scene leaves out: its trees and objects, and the walls at the camera. */
+#define OUT_MAX 26u                     /* (sdk/battle_view.c TREES_KEPT) */
+static struct {
+    float out[OUT_MAX][4], eye[3], mid[3], r;
+    unsigned n;
+} g_gone;
+
+/* A triangle's part of the rules: its tag, its face, and the picture's one repeat along it. */
+typedef struct Face {
+    float tag, n[3], ln, du[3], half, sd[2];
+    int level, wall, spans;
+} Face;
+
+static float dot3(const float a[3], const float b[3])
+{
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+static void face_make(Face *f, const Corner t[3], float tag, int textured)
+{
+    float a[3], b[3], e[3], m[3], du1, dv1, du2, dv2, det, edge;
+    int i;
+
+    memset(f, 0, sizeof *f);
+    f->tag = tag;
+    for (i = 0; i < 3; i++) {
+        a[i] = t[1].w[i] - t[0].w[i];
+        b[i] = t[2].w[i] - t[0].w[i];
+        e[i] = g_gone.eye[i] - t[0].w[i];
+        m[i] = g_gone.mid[i] - t[0].w[i];
+    }
+    f->n[0] = a[1] * b[2] - a[2] * b[1];
+    f->n[1] = a[2] * b[0] - a[0] * b[2];
+    f->n[2] = a[0] * b[1] - a[1] * b[0];
+    f->ln = sqrtf(dot3(f->n, f->n));
+    f->level = fabsf(f->n[1]) > 0.7f * f->ln;
+    edge = dot3(f->n, e);
+    f->wall = edge * dot3(f->n, m) < 0.0f;
+    du1 = t[1].u - t[0].u;
+    dv1 = t[1].v - t[0].v;
+    du2 = t[2].u - t[0].u;
+    dv2 = t[2].v - t[0].v;
+    det = du1 * dv2 - du2 * dv1;
+    if (textured && !f->level && fabsf(det) > 1e-12f) {
+        for (i = 0; i < 3; i++) {
+            f->du[i] = (a[i] * dv2 - b[i] * dv1) / det;
+        }
+        if (dot3(f->du, f->du) < 200.0f * 200.0f) {
+            f->spans = 1;
+            f->half = 0.5f * sqrtf(f->du[0] * f->du[0] + f->du[2] * f->du[2]);
+            if (f->half > 1e-6f) {
+                f->sd[0] = f->du[0] / (2.0f * f->half);
+                f->sd[1] = f->du[2] / (2.0f * f->half);
+            }
+        }
+    }
+}
+
+/* Is the point w of the face (its picture's u there) left out of the battle? */
+static int gone(const Face *f, const float w[3], float u)
+{
+    unsigned i;
+
+    if (f->tag > 0.5f) {
+        const float to = f->spans ? floorf(u) + 0.5f - u : 0.0f;
+        const float cx = w[0] + f->du[0] * to, cz = w[2] + f->du[2] * to;
+
+        for (i = 0; i < g_gone.n; i++) {
+            const float *o = g_gone.out[i];
+            float rx = cx - o[0], rz = cz - o[2], al, d;
+
+            if (f->tag > 254.5f && hypotf(w[0] - o[0], w[2] - o[2]) < -o[3] + 1.5f) {
+                return 1;               /* (the canopy round a tree that is out) */
+            }
+            if (fabsf(f->tag - o[1]) >= 0.5f) {
+                continue;
+            }
+            al = rx * f->sd[0] + rz * f->sd[1];
+            d = hypotf(fmaxf(fabsf(al) - f->half, 0.0f), hypotf(rx - al * f->sd[0], rz - al * f->sd[1]));
+            if (d < (f->level ? 40.0f : -o[3])) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if (f->ln > 1e-9f) {
+        const float e[3] = { g_gone.eye[0] - w[0], g_gone.eye[1] - w[1], g_gone.eye[2] - w[2] };
+        const float far = sqrtf(dot3(e, e));
+        const int edge_on = fabsf(dot3(f->n, e)) < 0.35f * f->ln * far;
+        const int flat = fabsf(f->n[1]) >= 0.7f * f->ln;
+
+        return far < g_gone.r && (flat ? edge_on && w[1] > g_gone.mid[1] + 1.5f : f->wall || edge_on);
+    }
+    return 0;
+}
+
+static void fill(const Cam *c, const Corner t[3], const BmapTexture *tex, int soft, const Face *f)
 {
     float x[3], y[3], w[3], area;
     int x0, x1, y0, y1, i, px, py;
@@ -128,7 +227,7 @@ static void fill(const Cam *c, const Corner t[3], const BmapTexture *tex, int so
             float X = (float)px + 0.5f, Y = (float)py + 0.5f;
             float b1 = ((X - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (Y - y[0])) / area;
             float b2 = ((x[1] - x[0]) * (Y - y[0]) - (X - x[0]) * (y[1] - y[0])) / area;
-            float b0 = 1.0f - b1 - b2, q, z, col[3];
+            float b0 = 1.0f - b1 - b2, q, z, col[3], at_w[3];
             int at = py * W + px;
 
             if (b0 < 0.0f || b1 < 0.0f || b2 < 0.0f) {
@@ -141,6 +240,10 @@ static void fill(const Cam *c, const Corner t[3], const BmapTexture *tex, int so
             }
             for (i = 0; i < 3; i++) {
                 col[i] = (b0 * w[0] * t[0].l[i] + b1 * w[1] * t[1].l[i] + b2 * w[2] * t[2].l[i]) * z;
+                at_w[i] = (b0 * w[0] * t[0].w[i] + b1 * w[1] * t[1].w[i] + b2 * w[2] * t[2].w[i]) * z;
+            }
+            if (gone(f, at_w, (b0 * w[0] * t[0].u + b1 * w[1] * t[1].u + b2 * w[2] * t[2].u) * z)) {
+                continue;
             }
             if (tex != NULL && tex->rgba != NULL) {
                 float u = (b0 * w[0] * t[0].u + b1 * w[1] * t[1].u + b2 * w[2] * t[2].u) * z;
@@ -192,16 +295,20 @@ static Corner between(const Corner *a, const Corner *b)
     for (i = 0; i < 3; i++) {
         o.p[i] = a->p[i] + (b->p[i] - a->p[i]) * t;
         o.l[i] = a->l[i] + (b->l[i] - a->l[i]) * t;
+        o.w[i] = a->w[i] + (b->w[i] - a->w[i]) * t;
     }
     o.u = a->u + (b->u - a->u) * t;
     o.v = a->v + (b->v - a->v) * t;
     return o;
 }
 
-static void triangle(const Cam *c, const Corner t[3], const BmapTexture *tex, int soft)
+static void triangle(const Cam *c, const Corner t[3], const BmapTexture *tex, int soft, float tag)
 {
     Corner o[4], tri[3];
+    Face f;
     int i, n = 0;
+
+    face_make(&f, t, tag, tex != NULL);
 
     for (i = 0; i < 3; i++) {
         const Corner *a = &t[i], *b = &t[(i + 1) % 3];
@@ -217,7 +324,7 @@ static void triangle(const Cam *c, const Corner t[3], const BmapTexture *tex, in
         tri[0] = o[0];
         tri[1] = o[i];
         tri[2] = o[i + 1];
-        fill(c, tri, tex, soft);
+        fill(c, tri, tex, soft, &f);
     }
 }
 
@@ -265,6 +372,7 @@ static void draw_scene(const BmapScene *s, const Cam *c)
                         p[0] = dr->pivot[0] + bx * x + bz * z;
                         p[2] = dr->pivot[2] - bz * x + bx * z;
                     }
+                    memcpy(t[i].w, p, sizeof p);
                     cam_point(c, p, t[i].p);
                     behind += t[i].p[2] < NEAR_Z;
                     t[i].u = v->u;
@@ -287,10 +395,35 @@ static void draw_scene(const BmapScene *s, const Cam *c)
                         continue;
                     }
                 }
-                triangle(c, t, tex, pass);
+                triangle(c, t, tex, pass, (float)s->v[j].a);
             }
         }
     }
+}
+
+/* The trees, objects and walls out of the battle whose rule is `rule`, seen from the eye: battle_view.c's
+ * camera_clearance with the camera at rest. */
+static void gone_make(const BmapScene *s, const float eye[3], int rule)
+{
+    float nearest = 1e30f;
+    int m, i, n = k_bmap_nslots[rule];
+
+    memset(&g_gone, 0, sizeof g_gone);
+    memcpy(g_gone.eye, eye, sizeof g_gone.eye);
+    for (m = 0; m < n; m++) {
+        const int foe = m >= n / 2;
+        const float p[3] = { k_bmap_slots[rule][m][0], GROUND + MIDDLE + (foe ? s->foe_dy : 0.0f),
+                             k_bmap_slots[rule][m][1] - (foe ? s->foe_dz : 0.0f) };
+        float d[3];
+
+        for (i = 0; i < 3; i++) {
+            d[i] = p[i] - eye[i];
+            g_gone.mid[i] += p[i] / (float)n;
+        }
+        nearest = fminf(nearest, sqrtf(dot3(d, d)));
+    }
+    g_gone.r = 0.5f * nearest;
+    g_gone.n = bmap_place_trees(s, g_gone.out, OUT_MAX);
 }
 
 /* The part of a Pokemon's box (its middle at the foot x, y, z) a surface stands before, in percent; its outline drawn. */
@@ -375,6 +508,7 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
     memcpy(at, k_bmap_cmd_target, sizeof at);
     bmap_battle_camera(eye, at, s);
     cam_make(&c, eye, at);
+    gone_make(s, eye, rule);
     draw_scene(s, &c);
     for (k = 0; k < W * H; k++) {
         gap += !g_hit[k];
