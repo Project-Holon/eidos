@@ -419,6 +419,28 @@ def scan(path, text):
                       lambda: Scan(path, text))
 
 
+# A host object (Link._data) ends where the next named address starts, at most
+# 0x1000 bytes on.  These are longer.
+OBJECT_SIZES = {
+    "FX_SinCosTable_": 0x4000,      # the SDK's 4096 pairs of sine and cosine
+}
+_SIZES = {}
+
+
+def object_sizes(root):
+    """OBJECT_SIZES, and the game tree's own: layout/object_sizes.tsv, `name
+    size why`, for the objects its C reads past the next name."""
+    if root not in _SIZES:
+        _SIZES[root] = dict(OBJECT_SIZES)
+        path = os.path.join(root, "layout", "object_sizes.tsv")
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as fh:
+                for line in list(fh)[1:]:
+                    c = line.rstrip("\n").split("\t")
+                    _SIZES[root][c[0]] = int(c[1], 0)
+    return _SIZES[root]
+
+
 class Scan:
     """What one source defines, declares, uses and calls."""
 
@@ -2725,7 +2747,7 @@ class Link:
             port = self.port_object_at(a) if a >= CONST_LIMIT else None
             if n in conflicts and a >= CONST_LIMIT and port is None:
                 nxt = [b for b in bounds if b > a]
-                size = min((nxt[0] - a) if nxt else 0x100, 0x1000)
+                size = object_sizes(self.al.root).get(n) or min((nxt[0] - a) if nxt else 0x100, 0x1000)
                 e["bind"] = "OBJECT"
                 e["size"] = size
                 st.renames[n] = self.own(st, n)
