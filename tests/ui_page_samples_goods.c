@@ -2,6 +2,7 @@
  * tests/ui_page_samples_goods.c -- the Bag and the shop of ui_page_samples.c.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "assets.h"
@@ -286,6 +287,29 @@ int sample_shop(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
     return sample_hints(s, n, &m->hints);
 }
 
+/* The logo for any ground as the game would make it (engine/ui/title/logo_edge.c), read from the file SAMPLE_LOGO names:
+ * its width and height, 32 bits each, then its dots.  Without one the pages have no logo. */
+static const UiImage *sample_logo(void)
+{
+    static UiImage im;
+    const char *name = getenv("SAMPLE_LOGO");
+    FILE *f = im.rgba == NULL && name != NULL ? fopen(name, "rb") : NULL;
+    u32 size[2];
+    u8 *px;
+
+    if (f != NULL) {
+        if (fread(size, 4, 2, f) == 2 && size[0] <= 1024u && size[1] <= 1024u && (px = (u8 *)malloc((size_t)size[0] * size[1] * 4u)) != NULL) {
+            if (fread(px, 4, (size_t)size[0] * size[1], f) == (size_t)size[0] * size[1]) {
+                im.w = (int)size[0];
+                im.h = (int)size[1];
+                im.rgba = px;
+            }
+        }
+        fclose(f);
+    }
+    return im.rgba != NULL ? &im : NULL;
+}
+
 /* ---- the title menu.  cur: the row, the save is 0; own: 0 all rows, 1 no save, 2 the third of five saves and the key system's settings,
  * 3 no scene behind it, 4 an update, 5 nothing is chosen, 6 long words ---- */
 
@@ -307,6 +331,7 @@ int sample_title(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int c
     m->top.title = "EIDOS";
     m->top.right = "";
     m->scene = own != 3;
+    m->logo_fine = sample_logo();
     m->card.there = own != 1;
     m->card.none = "NO SAVES";
     m->card.label = own == 6 ? "WEITER" : "CONTINUE";
@@ -388,6 +413,7 @@ int sample_saves(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int c
     m->top.title = own == 2 ? "SPEICHERST\xC3\x84NDE" : "SAVES";
     m->top.right = own == 1 ? "NO SAVES" : own == 2 ? "12 SPEICHERST\xC3\x84NDE" : own == 7 ? "1 SAVE" : "3 SAVES";
     m->scene = own != 3;
+    m->logo_fine = sample_logo();
     m->card.there = own != 1;
     m->card.none = "No save yet.";
     m->card.label = own == 2 ? "WEITER" : "CONTINUE";
