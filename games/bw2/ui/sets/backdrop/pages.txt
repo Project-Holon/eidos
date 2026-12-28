@@ -1,0 +1,55 @@
+# The battle on the real map (docs/battle-backdrop.md, docs/battle-map.md):
+# the map's builder, the placement and the battle's camera and sprites.
+#
+# Not here, each with its answer in backdrop.c: the remade models, the gym
+# puzzles, the stadium rooms, Black City and White Forest, N's close-up and the
+# hand-made spots.  All of them go by Black's zones and model numbers.
+sdk/battle_view.c
+engine/ui/weather_layer.c
+engine/world/bmap_grass.c
+engine/world/bmap_leaf.c
+engine/world/bmap_spots.c
+engine/world/bmap_spots.c
+engine/world/bweather.c
+engine/world/map/anim.c
+engine/world/map/area.c
+engine/world/map/chunk.c
+engine/world/map/clouds.c
+engine/world/map/files.c
+engine/world/map/finish.c
+engine/world/map/ground.c
+engine/world/map/light.c
+engine/world/map/live.c
+engine/world/map/mesh.c
+engine/world/map/model.c
+engine/world/map/npc_model.c
+engine/world/map/pattern.c
+engine/world/map/research.c
+engine/world/map/scene.c
+engine/world/map/texture.c
+engine/world/map/walk.c
+engine/world/map/repair/cliff_foot.c
+engine/world/map/repair/coast.c
+engine/world/map/repair/ledge.c
+engine/world/map/repair/rock_water.c
+engine/world/map/repair/sea_bed.c
+engine/world/map/repair/shore_lip.c
+engine/world/map/repair/sunk_ground.c
+engine/world/map/repair/water_pictures.c
+engine/world/sunk/depth.c
+engine/world/sunk/effects.c
+engine/world/sunk/sunk.c
+engine/world/sunk/terrain.c
+engine/world/place/camera.c
+engine/world/place/cards.c
+engine/world/place/decals.c
+engine/world/place/drift.c
+engine/world/place/forest.c
+engine/world/place/grass.c
+engine/world/place/place.c
+engine/world/place/research.c
+engine/world/place/rest.c
+engine/world/place/rock_foam.c
+engine/world/place/search.c
+engine/world/place/shallows.c
+engine/world/place/trees.c

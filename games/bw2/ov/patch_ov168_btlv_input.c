@@ -4,7 +4,7 @@
  * A rotation battle's rotate buttons in the one-screen layout, as
  * stubs/ov/patch_ov094_btlv_input.c has them for Black: they go round, so
  * that one button reaches all three Pokemon, and the player's Pokemon turn
- * (ui/sets/battle/sprites.c) instead of the camera.  The DS layouts keep the
+ * (sdk/battle_view.c) instead of the camera.  The DS layouts keep the
  * game's own: from the front either way, then only back, with the swing.
  *
  * symbols:

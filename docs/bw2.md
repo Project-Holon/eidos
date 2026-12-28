@@ -110,7 +110,6 @@ Rows that would do nothing here are left out:
 |---|---|
 | Shadows, Shadow intensity | the field's shadow pass (`sdk/field_sun.c`) and its two patches of the field's drawing, with this game's lights and map objects |
 | Frame rate | the pictures between two steps of the game (`games/bw2/norate.c` answers for them): the main loop's refresh plan and the patches that log what moves |
-| Battle backdrop, Battle platforms, Weather haze | the real map in battle (`sdk/battle_view.c`): this game's battle backgrounds and camera, and a spot for each zone, since the spots are Black's |
 | Renderer | the second renderer (`engine/platform/plat_sdlgpu.c`) in this program's build |
 | the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
 | the Mods and Network tabs (title menu) | the mod layer (`games/bw2/nomods.c`) and multiplayer |
@@ -124,6 +123,29 @@ the menu, so their heap (1152 KB) is the port's own memory. The row NINTENDO
 WFC SETTINGS is SETTINGS there. MIC TEST is left out, the port has no
 microphone, and there is no MULTIPLAYER row yet.
 
+### The battle on the real map
+
+`sdk/battle_view.c` and the map builder (`engine/world`) are bound to this game
+as the interface's pages are, by the set `games/bw2/ui/sets/backdrop`: its
+archives, structs, overlays and the few lines that differ. `docs/battle-map.md`
+tells how the builder works.
+
+- The battle spots are `games/bw2/world/battle_spots.tsv`, made by
+  `games/bw2/world/battle_spots.py` from the game's files. Nobody has placed one
+  by hand, so every battle is placed by the search. The script does not read a
+  story scene's walk: such a fight starts where its character stands, or at the
+  way in.
+- `spots FILE` (a step of `--live`) builds and places every row and measures the
+  picture (`games/bw2/world/sweep.c`).
+- A Pokestar Studios film keeps the studio's stage.
+
+What Black has and this game does not yet (`sets/backdrop/backdrop.c`): remade
+models, the gyms' devices as the files have them, the stadiums' walls, N's
+close-up, the clouds under the League, the blocks of Black City and White Forest,
+the sun's shadows on the map, the ball's shadow. White 2's own zones and areas
+(the pairs its program puts in place of Black 2's) are not used, so its Opelucid
+City is Black 2's.
+
 ## Stand-ins
 
 Parts that give a fixed answer instead of doing the work:
@@ -132,7 +154,7 @@ Parts that give a fixed answer instead of doing the work:
 |---|---|
 | `games/bw2/cartridge_check.c` | the cartridge check, above |
 | `games/bw2/ov/ov165_sealed_init.c`, `ov337_sealed_init.c` | opening the library's encrypted code: nothing to open |
-| `games/bw2/window_off.c` | mods, the battle's real map and the native renderer: off |
+| `games/bw2/window_off.c` | mods, the native renderer: off |
 | `games/bw2/ui/unbound.c` | the interface's parts that are not bound: the look of other players, added types and moves |
 | `games/bw2/port.c`, wireless | the game is told that wireless is off, so the C-Gear stays off; `EIDOS_DEBUG_WIRELESS=1` says on, to see its pages |
 

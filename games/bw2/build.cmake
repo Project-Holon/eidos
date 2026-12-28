@@ -229,7 +229,8 @@ set(_bw2_settings
     ${CMAKE_CURRENT_SOURCE_DIR}/install/fsutil.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_popup.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_tracker.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_sprites.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_box.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_hooks.c)    # battle_yesno.c asks mod_hooks.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_hooks.c    # battle_yesno.c asks mod_hooks.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_fixed.c)
 
 file(GLOB _bw2_set_sources CONFIGURE_DEPENDS ${_bw2}/ui/sets/*/*.c)
 # the game's own interface styles
@@ -237,6 +238,7 @@ file(GLOB _bw2_themes CONFIGURE_DEPENDS ${_bw2}/themes/*.c ${_bw2}/themes/*/*.c)
 set(_bw2_window
     ${_bw2_set_sources} ${_bw2_themes}
     ${_bw2}/window.c ${_bw2}/window_off.c ${_bw2}/nomods.c ${_bw2}/norate.c ${_bw2}/settings_proc.c
+    ${_bw2}/world/sweep.c
     ${_bw2_ui_sources} ${_bw2}/ui/recipes.c ${_bw2}/ui/cgear.c ${_bw2}/ui/unbound.c
     ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
     ${_e}/boot/render.c ${_e}/boot/capture.c
@@ -386,10 +388,11 @@ add_library(eidos_window STATIC ${_bw2_window})
 add_dependencies(eidos_window eidos_bw2_ui)
 target_include_directories(eidos_window PRIVATE
     ${_bw2_ui}/sdk ${_bw2_ui}/engine/ui ${_bw2} $<TARGET_PROPERTY:eidos,INTERFACE_INCLUDE_DIRECTORIES>
-    ${_e}/boot ${_e}/platform ${_e}/ui ${_e}/world ${_e}/avatar ${CMAKE_CURRENT_SOURCE_DIR}/install
+    ${_e}/boot ${_e}/platform ${_e}/ui ${_e}/world ${_e}/world/map ${_e}/world/map/repair ${_e}/world/place ${_e}/world/sunk ${_e}/avatar ${CMAKE_CURRENT_SOURCE_DIR}/install
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
 target_compile_definitions(eidos_window PRIVATE EIDOS_DEFAULT_DATA_ROOT="${BW_DATA_ROOT_ABS}" EIDOS_WRAP_PMVOICE=1
-    EIDOS_GAME_STYLES_H="${_bw2}/themes/styles.h")
+    EIDOS_GAME_STYLES_H="${_bw2}/themes/styles.h"
+    AREA_RECORDS=409)                   # the area records of a/0/1/3 (engine/world/map/map.h)
 target_compile_options(eidos_window PRIVATE -O2)
 # (as in CMakeLists.txt: the files that hand structs to SDL and Win32)
 file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c)
@@ -404,6 +407,11 @@ target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)
 # out of a library.
 target_link_options(eidos_bw2 PRIVATE
     "-Wl,-u,_eidos_ui_game_themes"
+    "-Wl,--wrap=G3D_SYSTEM_DrawObject"              # the battle on the real map (sdk/battle_view.c)
+    "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
+    "-Wl,--wrap=G3D_CAMERA_Reset"
+    "-Wl,--wrap=MCSS_Draw"
+    "-Wl,--wrap=ov168_BTLV_MCSS_GetSlotPosition"
     "-Wl,--wrap=PM_VOICE_StopFinished"
     "-Wl,--wrap=PRINTSYS_PrintStream"
     "-Wl,--wrap=PRINTSYS_PrintStreamCallBack"

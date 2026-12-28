@@ -28,7 +28,6 @@ patch_ov068_option_menu.c	OPTION_MENU_UpdateList	size:512=548	X and Y keep the c
 patch_ov068_option_menu.c	~	    case OPTION_INPUT_SHORTCUT_X:\n        OPTION_MENU_DrawList(list, 1); =>     case OPTION_INPUT_SHORTCUT_Y:\n        list->cursor = list->cursor > OPTION_CURSOR_CANCEL ? OPTION_CURSOR_CANCEL : (list->cursor < 0 ? 0 : list->cursor);\n        break;\n    case OPTION_INPUT_SHORTCUT_X:\n        list->cursor = list->cursor > OPTION_CURSOR_CANCEL ? OPTION_CURSOR_CANCEL : (list->cursor < 0 ? 0 : list->cursor);\n        OPTION_MENU_DrawList(list, 1);	this game's two cases
 patch_ov068_option_menu.c	~	const char *names[4];\n    int values[4]; => const char *names[8];\n    int values[8];	room for this game's styles
 patch_ov068_option_menu.c	~	3, { "KOSMOS", "PLASMA", "HARMONIA" }, { 0, 1, 2 },\n      0, 2, 1, => 3, { "ACHROMA", "HOROS", "HELIX" }, { 0, 1, 2 },\n      0, 2, 1,	the same list as games/bw2/themes/styles.h
-patch_ov068_option_menu.c	~	    { "BATTLE BACKDROP", "Overworld map or original\\nbattle backgrounds.",\n      OPT_BATTLE_BACKDROP, ROW_CHOICE, 2, { "REAL MAP", "ORIGINAL", 0 }, { 0, 1, 0 },\n      0, 0, 0, 0, 0 },\n};\n\nstatic const char *const k_page_names => };\n\nstatic const char *const k_page_names	the real map in battle is not in this game's program (docs/bw2.md)
 #
 # the battle: what the interface's plates and ball bars read
 patch_ov094_btlv_ballbar.c	BTLV_EFFECT_CreatePartyBallBar	+4:241F=247E +8:0124=00A4 +1A:3C48=3C50	BtlvEff.heap is at 0x1F8; partyBallBar stays at 0x1A8
