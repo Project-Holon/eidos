@@ -67,9 +67,11 @@ void ui_letters_dump(const void *bmp, const char *path);
  * choice list's).  Returns the main-engine BGs to leave out of the
  * screen (g2d_hw_hide_main_bgs), 0 when nothing is open. */
 u32  ui_textbox_field(EidosUiCtx *c, void *fieldMap, float ox, float oy, float s, const void *skip);
+struct UiSaid;
+/* What a window of the game says, for a theme's page: 0 when nothing is printed in it. */
+int  ui_textbox_said(const void *bmpwin, int kind, struct UiSaid *said);
 /* The same windows for a theme's page (theme_pages.h): nothing is drawn.
  * said[0..*n - 1], and the money window's picture. */
-struct UiSaid;
 u32  ui_textbox_field_said(void *fieldMap, float ox, float oy, float s, const void *skip, struct UiSaid *said, int max,
                            int *n, const void **money);
 /* How many boxes the last ui_textbox_field drew (an open window with

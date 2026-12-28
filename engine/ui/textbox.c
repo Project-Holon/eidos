@@ -578,6 +578,23 @@ int ui_textbox_h(const void *bmpwin)
     return b.h + 10;
 }
 
+int ui_textbox_said(const void *bmpwin, int kind, struct UiSaid *o)
+{
+    static const u8 kind_of[3] = { UI_SAID_PLAIN, UI_SAID_PERSON, UI_SAID_SYSTEM };     /* by UI_TEXTBOX_* */
+    WinBmp b;
+
+    memset(o, 0, sizeof *o);
+    o->who_x = o->who_y = UI_NO_VALUE;
+    if (!win_bmp((const u8 *)bmpwin, &b) || b.ink < 0 || b.top >= b.bottom) {
+        return 0;
+    }
+    o->text = ui_bmpwin_bmp(bmpwin);
+    o->lines = b.h / 16;
+    o->kind = kind_of[kind];
+    o->more = more_arrow(&b);
+    return 1;
+}
+
 static void textbox_draw(EidosUiCtx *c, int kind, int x, int y, int w, const void *bmpwin,
                          int tail_x, int tail_y, int tail_side)
 {

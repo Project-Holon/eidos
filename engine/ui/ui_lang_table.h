@@ -71,6 +71,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0x08DA8086u, "press {A} and read the book", { "appuie sur {A} et lis le livre", "dr\303\274ck {A} und lies das Buch", "premi {A} e leggi il libro", "pulsa {A} y lee el libro" }, 1 },
     { 0x094725D2u, "Hold it and press a button.", { "Maintenez-la et appuyez sur un bouton.", "Halten und dazu einen Knopf dr\303\274cken.", "Tienilo premuto e premi un pulsante.", "Mantenlo y pulsa un bot\303\263n." } },
     { 0x09748547u, "higher up", { "plus haut", "weiter oben", "pi\303\271 in alto", "m\303\241s arriba" }, 1 },
+    { 0x09AFED0Au, "MOVE REMINDER", { "RAPPEL DE CAPACIT\303\211S", "ATTACKEN-ERINNERUNG", "RICORDAMOSSE", "RECUERDA MOVIMIENTOS" } },
     { 0x09BB11BEu, "FLYING", { "VOL", "FLUG", "VOLANTE", "VOLADOR" } },
     { 0x09D96E18u, "Badge", { "Badge", "Orden", "Medaglia", "Medalla" } },
     { 0x0A151B13u, "trash can", { "poubelle", "M\303\274lleimer", "cestino", "papelera" }, 1 },
