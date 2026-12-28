@@ -64,15 +64,15 @@ void ac_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor)
     ahead(c, x0 + d / 2.0f + 4.5f, y0 + H / 2.0f, AC_INK, factor < 0 ? 190 : 255);
 }
 
-/* Horos and Helix: a dark plate in a light line, the sign in the version's colour.  Horos' has a point at its left,
- * Helix' leans. */
+/* Horos and Helix: a dark plate in a light line, the sign in the version's colour.  Horos' comes to a point the way
+ * its sign goes, Helix' leans. */
 static void plate(EidosUiCtx *c, int x, int y, int centred, int factor, int leans)
 {
     char label[8];
     const PlSet *s = pl_set(ui_theme_look());
     const float tw = word(c, label, (int)sizeof label, factor), d = leans ? 0.30f * H : 7.0f, y0 = (float)y;
     const float w = d + 5.0f + GLYPH + (factor < 0 ? 0.0f : 5.0f + tw) + (leans ? 5.0f + d : 6.0f);
-    const float x0 = (float)x - (centred ? w / 2.0f : w), at = x0 + d + (leans ? 3.0f : 4.0f);
+    const float x0 = (float)x - (centred ? w / 2.0f : w), at = x0 + (leans ? d + 3.0f : 6.0f);
     const int a = factor < 0 ? 165 : 255;
     int i;
 
@@ -83,8 +83,9 @@ static void plate(EidosUiCtx *c, int x, int y, int centred, int factor, int lean
         if (leans) {
             lane(c, x0 - o, x0 + w - d + o, y0 - o, y0 + H + o, d / H, rgb, a);
         } else {
-            const FxPoint p[5] = { { x0 + d - o * 0.6f, y0 - o }, { x0 + w + o, y0 - o }, { x0 + w + o, y0 + H + o },
-                                   { x0 + d - o * 0.6f, y0 + H + o }, { x0 - o * 1.4f, y0 + H / 2.0f } };
+            const float x1 = x0 + w - d + o * 0.6f;
+            const FxPoint p[5] = { { x0 - o, y0 - o }, { x1, y0 - o }, { x0 + w + o * 1.4f, y0 + H / 2.0f },
+                                   { x1, y0 + H + o }, { x0 - o, y0 + H + o } };
 
             fx_poly(c, p, 5, rgb, rgb, a, FX_SOFT);
         }
