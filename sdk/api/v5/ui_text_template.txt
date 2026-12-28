@@ -9,6 +9,7 @@
 ACC. = 
 ACCURACY = 
 ADVENTURE STARTED = 
+Found here = 
 AREA = 
 ATTACK = 
 AUTO = 

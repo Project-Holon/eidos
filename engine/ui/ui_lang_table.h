@@ -1748,6 +1748,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0xF9F88613u, "ability %s", { "talent %s", "F\303\244higkeit %s", "abilit\303\240 %s", "habilidad %s" }, 1 },
     { 0xFA047C84u, "Keyboard and gamepad.", { "Clavier et manette.", "Tastatur und Gamepad.", "Tastiera e controller.", "Teclado y mando." } },
     { 0xFA2F3260u, "Leave", { "Quitter", "Verlassen", "Esci", "Salir" } },
+    { 0xFA3C0DA3u, "Found here", { "Trouv\303\251 ici", "Hier gefunden", "Trovato qui", "Se encuentra aqu\303\255" } },
     { 0xFAB2A476u, "Exploring Unova", { "Explore Unys", "Erkundet Einall", "Esplora Unima", "Explora Teselia" } },
     { 0xFAC2972Fu, "Smile", { "Sourire", "L\303\244cheln", "Sorriso", "Sonrisa" } },
     { 0xFAC98C66u, "Square", { "Carr\303\251", "Quadrat", "Quadrato", "Cuadrado" } },

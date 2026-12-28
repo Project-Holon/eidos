@@ -167,6 +167,9 @@ static void search(UiDexPage *m, int cur, int own)
     for (i = 0; i < UI_DEX_FIELDS; i++) {
         m->field[i].label = k_label[i];
         m->field[i].value = k_value[i];
+        m->field[i].type[0] = i == 2 ? 16 : UI_NO_VALUE;
+        m->field[i].type[1] = UI_NO_VALUE;
+        m->field[i].colour = i == 3 ? 6 : UI_NO_VALUE;
     }
     m->cur_field = row >= 0 ? row : own == SEARCH ? cur % 7 : 5;
     m->start.label = "START";

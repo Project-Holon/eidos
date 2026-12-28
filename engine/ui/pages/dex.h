@@ -53,7 +53,7 @@ typedef struct UiDexPage {
     UiPageIn in;
     UiPageTop top;                          /* right: the list's name ("UNOVA") */
     int step;                               /* UI_DEX_*                       */
-    UiDexMon shown;                         /* the chosen one, or the entry's */
+    UiDexMon shown;                         /* the chosen one, or the entry's; the first one found */
     u32 shown_age;                          /* frames since it was chosen     */
     u32 move;                               /* its picture's movement, 0: it stands still */
     int back;                               /* it is seen from behind         */
@@ -103,7 +103,13 @@ typedef struct UiDexPage {
     /* the search */
     const char *heading;                    /* "SEARCH", or the row's name    */
     const char *said;                       /* what the game asks or says     */
-    struct { const char *label, *value; const UiImage *shape; UiSpot spot; } field[UI_DEX_FIELDS];
+    struct {
+        const char *label, *value;
+        const UiImage *shape;
+        int type[2];                        /* the types chosen, else UI_NO_VALUE */
+        int colour;                         /* the colour chosen, 0 to 9 in the game's order (red, blue, yellow, green, black, brown, purple, gray, white, pink), else UI_NO_VALUE */
+        UiSpot spot;
+    } field[UI_DEX_FIELDS];
     int cur_field;                          /* 5 START, 6 RESET, -1: none is lit */
     UiPageButton start, reset, done;        /* done: closes the choices       */
     int n_pick, cur_pick;

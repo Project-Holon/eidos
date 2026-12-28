@@ -543,6 +543,9 @@ static void fill_fields(const u8 *sw, const u8 *rec)
         m->field[i].label = label[i];
         m->field[i].value = value[i];
         m->field[i].shape = i == 4 ? dex_shape(rec[6]) : NULL;
+        m->field[i].type[0] = i == 2 && rec[3] < 17 ? rec[3] : UI_NO_VALUE;
+        m->field[i].type[1] = i == 2 && rec[4] < 17 ? rec[4] : UI_NO_VALUE;
+        m->field[i].colour = i == 3 && rec[5] < 10 ? rec[5] : UI_NO_VALUE;
     }
     m->cur_field = eidos_ui_keys_lit() && cm != NULL ? cm[0x0D] : -1;
     m->start.label = ui_tr("START");
@@ -643,7 +646,7 @@ static void fill_picks(const u8 *sw, const u8 *rec, u8 *fl)
     m->done.lit = 0;
 }
 
-static void fill_search(const DexNow *v)
+static void fill_search(const EidosUiFrame *in, const DexNow *v)
 {
     UiDexPage *m = &g_m;
     const u8 *sw = v->sw, *save = (const u8 *)rdp(sw, 0x000), *rec = save != NULL ? (const u8 *)rdp(save, 0x08) : NULL;
@@ -666,6 +669,13 @@ static void fill_search(const DexNow *v)
         } else {
             m->found = (int)rd16(save, 0x14);
             m->said = line(BANK_SEARCH, m->found > 0 ? 9 : 10);
+            if (m->found > 0 && rdp(save, 0x10) != NULL) {
+                const int first = rd16(rdp(save, 0x10), 0);
+                DexNow of = *v;
+
+                of.save = rdp(save, 0x04);
+                show_species(&of, in, first, dex_number(of.save, first, 1));
+            }
         }
     } else if (fl != NULL) {
         m->step = UI_DEX_CHOICES;
@@ -947,7 +957,7 @@ void dex_page(EidosUiCtx *c, const EidosUiFrame *in, const DexNow *v)
         fill_entry(in, v);
         break;
     case DEX_SEARCH:
-        fill_search(v);
+        fill_search(in, v);
         break;
     default:
         break;                  /* the game changes its screen: the page stays */
