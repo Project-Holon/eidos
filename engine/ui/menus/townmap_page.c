@@ -103,6 +103,20 @@ static void read_map(UiTownMapPage *m, const u8 *w)
     add_mark(m, rdp(w, TM_MARKER), (const u8 *)rdp(w, TM_AT_TOWN), ROW_X, 0);
 }
 
+void townmap_place_name(u32 zone, char *out, int max)
+{
+    if (ZONEDATA_GetPlaceNameId != NULL) {
+        (void)ui_bank_text(2, BANK_PLACES, ZONEDATA_GetPlaceNameId(zone), out, max, 0, NULL);
+    }
+}
+
+int townmap_place_fact(u32 zone, int i, u32 text, char *out, int max)
+{
+    (void)zone;
+    (void)i;
+    return ui_bank_text(2, BANK_MAP, text, out, max, 0, NULL) > 0;
+}
+
 /* The place under the cursor, in the game's words. */
 static void read_place(UiTownMapPage *m, const u8 *town)
 {
@@ -120,10 +134,9 @@ static void read_place(UiTownMapPage *m, const u8 *town)
     m->place_x = (int)row_field(town, ROW_MIDDLE_X);
     m->place_y = (int)row_field(town, ROW_MIDDLE_Y);
     m->can_fly = rd32(town, TT_SELECT) != 0u;
-    if (ZONEDATA_GetPlaceNameId != NULL) {
-        (void)ui_bank_text(2, BANK_PLACES, ZONEDATA_GetPlaceNameId(row_field(town, ROW_ZONE)), name, (int)sizeof name, 0, NULL);
-        m->name = name;
-    }
+    name[0] = '\0';
+    townmap_place_name(row_field(town, ROW_ZONE), name, (int)sizeof name);
+    m->name = name;
     if ((id = row_field(town, ROW_WORDS)) != ROW_NONE
         && ui_bank_text(2, BANK_MAP, id, words, (int)sizeof words, UI_TEXT_LINES, NULL) > 0) {
         for (s = words; s != NULL && m->n_line < UI_TOWNMAP_LINES; s = e) {
@@ -139,7 +152,7 @@ static void read_place(UiTownMapPage *m, const u8 *town)
     }
     for (i = 0; i < UI_TOWNMAP_FACTS; i++) {
         if ((id = row_field(town, ROW_FACT + (u32)i)) != ROW_NONE
-            && ui_bank_text(2, BANK_MAP, id, fact[m->n_fact], (int)sizeof fact[0], 0, NULL) > 0) {
+            && townmap_place_fact(row_field(town, ROW_ZONE), i, id, fact[m->n_fact], (int)sizeof fact[0])) {
             m->fact[m->n_fact] = fact[m->n_fact];
             m->fact_center[m->n_fact] = strcmp(fact[m->n_fact], ui_game_line(2, BANK_MAP, TEXT_CENTER)) == 0;
             m->n_fact++;
