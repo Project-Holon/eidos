@@ -3596,6 +3596,21 @@ static void fog_pass(EidosGl *g, GlFb *f, const G3dSnapshot *s)
 #define MSAA_SAMPLES 4
 #define MSAA_MAX_PIXELS (2048 * 1536)
 
+/* Whether the frame's edges are anti-aliased: the game's own bit, but for a
+ * battle on the real map with EIDOS_BACKDROP_AA=0 (a console whose GPU has no
+ * time for it, host/main.c). */
+static int wants_aa(const G3dSnapshot *s)
+{
+    static int backdrop_aa = -1;
+
+    if (backdrop_aa < 0) {
+        const char *v = getenv("EIDOS_BACKDROP_AA");
+
+        backdrop_aa = v == NULL || v[0] != '0';
+    }
+    return (s->disp3dcnt & 0x10u) != 0 && (backdrop_aa || !s->backdrop.valid);
+}
+
 static int msaa_target(EidosGl *g, GlFb *f, int w, int h)
 {
     /* the ID buffer is an integer target: a driver whose integer formats
@@ -4554,7 +4569,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     /* (the test of use_ms below without its target: where that one fails,
      * the range is sent and changes nothing) */
     range = FLOATS_PER_VERTEX > FLOATS_NO_RANGE && g->integer_samples >= MSAA_SAMPLES &&
-            (s->disp3dcnt & 0x10u) != 0 && (long)w * (long)h <= MSAA_MAX_PIXELS;
+            wants_aa(s) && (long)w * (long)h <= MSAA_MAX_PIXELS;
     g_vf = range ? FLOATS_PER_VERTEX : FLOATS_NO_RANGE;
     /* vertices: each polygon as a fan of triangles */
     need = (size_t)s->n_polys * (wvert ? 12u : 6u) * FLOATS_PER_VERTEX;
@@ -4674,7 +4689,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
             !(gpu_env(GPU_ENV_EDGE) != NULL && gpu_env(GPU_ENV_EDGE)[0] == '0');
     fog = (s->disp3dcnt & 0x80u) != 0 && g->pfog != 0;
     use_ms = g->integer_samples >= MSAA_SAMPLES &&
-             (s->disp3dcnt & 0x10u) != 0 && msaa_target(g, fb, w, h);
+             wants_aa(s) && msaa_target(g, fb, w, h);
     if (!use_ms) {
         g->glBindFramebuffer(GL_FRAMEBUFFER, fb->fbo);
     }
@@ -4952,7 +4967,7 @@ static int render_with_aa(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int
         eidos_gl_wide_take(g);
     }
     if (g != NULL && s != NULL && w > 0 && h > 0 &&
-        g->integer_samples < MSAA_SAMPLES && (s->disp3dcnt & 0x10u) != 0 &&
+        g->integer_samples < MSAA_SAMPLES && wants_aa(s) &&
         (long)w * h <= MSAA_MAX_PIXELS && !g->es) {
         /* (not on a phone: four times a phone screen's pixels every frame
          * cost more than a frame's time there, and at its density the

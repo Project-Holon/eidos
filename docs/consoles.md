@@ -654,3 +654,23 @@ and looks no shadow up for a pixel it does not draw. The pictures are the same.
 Tried on the console and left out, as they gave nothing: a small map of the highest casters to skip the lit pixels (even
 with every look-up skipped the longer shader took about 5 ms more a frame), the CPU's part on four threads, and a 720-row
 window. `glFinish` times for Soft: the sun's map 5 to 6 ms, the scene 33 (21 without the look-ups).
+
+### The Switch, battles on the real map (2026-12-27)
+
+The idea of a lower cap for these battles alone, and of no anti-aliasing there, is from PR #110. Handheld mode, stock
+clocks, Original shadows, the same wild battle outdoors, one run each (three of the default), pictures a second after the opening second:
+
+| Rows of the 3D | Anti-aliasing | Standing still | The action menu |
+|---|---|---|---|
+| 720 | 4 samples | 15 | 18 to 26 |
+| 720 | none | 20 to 21 | 17 to 31 |
+| 540 | none | 31 to 41 | 28 to 46 |
+| 480 | 4 samples | 33 to 34 | 29 to 44 |
+| 480 (the default) | none | 36 to 47 | 33 to 55 |
+| 360 | 4 samples | 40 to 55 | 41 to 59 |
+| 360 | none | 49 to 57 | 40 to 60 |
+| 192 | 4 samples | 55 to 59 | 42 to 59 |
+
+`host/main.c` sets `EIDOS_BACKDROP_ROWS=480` and `EIDOS_BACKDROP_AA=0`; the field and every other scene keep 720 rows and
+their anti-aliasing, and the interface is drawn at the window's size. 192 rows blur the sprites and the map. The Vita's
+shaders (`EIDOS_GL_BD_ES2=1`) gave nothing on this GPU.
