@@ -86,6 +86,18 @@ int ui_text_place(int *arc, int *member, u32 *index)
     return 0;
 }
 
+/* The bank of a text that White 2 has another one of. */
+int ui_version_bank(int black2, int white2)
+{
+#ifdef EIDOS_BW2_WHITE2
+    (void)black2;
+    return white2;
+#else
+    (void)white2;
+    return black2;
+#endif
+}
+
 /* ---- the field's lower screens: the sheet shows the game's own ----------- */
 
 int field_dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work) { (void)c; (void)in; (void)work; return 0; }
