@@ -36,6 +36,7 @@ static void draw_card(EidosUiCtx *c, const PlSet *s, const UiPageMon *m, float y
     const s32 shadow = pl_row_shadow(s, 0);
     const FxPoint field[4] = { { -10.5f, top }, { 36.0f, top }, { 27.0f, foot }, { -10.5f, foot } };
     FxPoint body[6];
+    float at, wide, end = w - 24.0f;
     char t[24];
 
     ho_row(c, s, -10.5f, y, w + 10.5f, CARD_H, HO_RIGHT, m != NULL ? HO_REST : HO_EMPTY, rgb, body);
@@ -62,13 +63,23 @@ static void draw_card(EidosUiCtx *c, const PlSet *s, const UiPageMon *m, float y
     pl_hp_bar(c, 39.0f, y + 16.5f, w - 63.0f, 3.75f, m->hp, m->maxhp);
     pl_picture(c, "lv-mark", 36.0f, y + 24.0f);
     snprintf(t, sizeof t, "%d", m->level);
-    pl_text(c, 45.75f, y + 27.0f, t, ink, shadow, 3);
+    at = m->level < 100 ? 45.75f : 43.5f;
+    pl_text(c, at, y + 27.0f, t, ink, shadow, 3);
+    at = fmaxf(at + fx_text_w(c, t, UI_FONT_LARGE, 3) + 1.5f, 60.0f);
     if (m->gender < 2) {
-        pl_picture(c, m->gender == 0 ? "sex-male" : "sex-female", 60.0f, y + 18.75f);
+        pl_picture(c, m->gender == 0 ? "sex-male" : "sex-female", at, y + 18.75f);
     }
-    pl_state(c, 72.0f, y + 24.0f, m, 1);
     snprintf(t, sizeof t, "%d/%d", m->hp, m->maxhp);
-    pl_text_right(c, w - 24.0f, y + 27.0f, t, ink, shadow, 3);
+    wide = fx_text_w(c, t, UI_FONT_LARGE, 3);
+    /* the sign and the largest numbers share the line: both give way a little */
+    if (pl_has_state(m) && end - wide < 95.0f) {
+        at += 8.25f;
+        end = fmaxf(end, at + 21.75f + wide);
+    } else {
+        at = fmaxf(at + 9.0f, 72.0f);
+    }
+    pl_state(c, at, y + 24.0f, m, 1);
+    pl_text_right(c, end, y + 27.0f, t, ink, shadow, 3);
 }
 
 static void draw_party(EidosUiCtx *c, UiFieldMenu *m, const PlSet *s)

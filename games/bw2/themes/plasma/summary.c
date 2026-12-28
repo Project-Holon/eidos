@@ -188,12 +188,16 @@ void pl_summary_who(EidosUiCtx *c, const UiSummaryPage *m, const PlLine *l, floa
         at = fminf((left + x) / 2.0f + pl_off(l, floor_y - 45.0f) / 2.0f, x + pl_off(l, floor_y) - 9.0f - w / 2.0f);
     }
     pl_field(c, &m->in, pl_mon_type(q), floor_y, far_x);
-    if (fx_part_begin(c, &part, "summary who", fx_key(pl_mon_key(q, l->leans), v, sizeof v), 0, 0, (int)far_x + 4, m->in.h)) {
+    if (fx_part_begin(c, &part, "summary shadow", fx_key(pl_mon_key(q, l->leans), v, sizeof v), 0, 0, (int)far_x + 4, m->in.h)) {
         pl_mon_shadow(c, q, at, floor_y, room);
+        fx_part_end(c, &part);
+    }
+    /* the words last: a wide Pokemon reaches behind them, never over them */
+    pl_mon(c, q, at, floor_y, room, m->mon_age);
+    if (fx_part_begin(c, &part, "summary who", fx_key(pl_mon_key(q, l->leans), v, sizeof v), 0, 0, (int)far_x + 4, m->in.h)) {
         draw_who(c, m, left, exp_w, foot);
         fx_part_end(c, &part);
     }
-    pl_mon(c, q, at, floor_y, room, m->mon_age);
 }
 
 void pl_summary_tabs(EidosUiCtx *c, const PlSet *s, UiSummaryPage *m, const PlLine *l, float x)

@@ -193,7 +193,8 @@ static void draw_marks(const Page *p, const UiPageMon *q, float x, float y)
 
 static float wide_words(const Page *p, int i, float off, int *narrow, float *right)
 {
-    const float x = (i == 0 ? FIRST + (float)p->m->in.safe_l + 33.0f : p->l[i] + 13.5f) + off;
+    /* the first lane's edge is outside of the page, on a tall one its words' place too */
+    const float x = i == 0 ? fmaxf(FIRST + 33.0f + off, 22.5f) + (float)p->m->in.safe_l : p->l[i] + 13.5f + off;
     const float end = fminf(p->r[i], p->w - (float)p->m->in.safe_r + (i == PLACES - 1 && p->buttons > p->w ? 0.0f : FAR)) + off - 10.5f;
 
     *narrow = end - x < 142.0f;

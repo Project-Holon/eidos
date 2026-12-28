@@ -24,7 +24,7 @@ u32 pl_pocket_rgb(int pocket)
     return rgb[pocket >= 0 && pocket < 6 ? pocket : 0];
 }
 
-static PlType field_of(u32 rgb)
+PlType pl_field_type(u32 rgb)
 {
     const PlType t = { pl_mix(rgb, 0x24262Bu, 0.16f), pl_mix(rgb, 0xFFFFFFu, 0.16f), pl_mix(rgb, 0x101216u, 0.56f) };
 
@@ -102,7 +102,7 @@ void pl_note_draw(EidosUiCtx *c, const PlSet *s, const PlLine *l, float left, fl
 /* ---- the item at the left ---- */
 
 /* The box of a picture's own pixels. */
-static void own_box(const UiImage *im, int *l, int *r, int *low)
+void pl_own_box(const UiImage *im, int *l, int *r, int *low)
 {
     int x, y;
 
@@ -128,7 +128,7 @@ static void stand(EidosUiCtx *c, const UiImage *im, float x, float y)
     if (im == NULL || im->rgba == NULL) {
         return;
     }
-    own_box(im, &l, &r, &low);
+    pl_own_box(im, &l, &r, &low);
     w = (float)(r - l) * d;
     pl_lean(c, x - w * 0.42f, x + w * 0.5f + 25.5f, y - 2.25f, x - w * 0.42f - 4.5f, x + w * 0.5f + 12.0f, y + 5.25f, 0x000000u, 77);
     fx_image(c, x - (float)(l + r + 1) * d / 2.0f, y - (float)(low + 1) * d, im, ITEM_THIRDS, 255, 0, 0);
@@ -170,7 +170,7 @@ void pl_goods(EidosUiCtx *c, const UiPageIn *in, const PlLine *l, float x, u32 r
     const float at = l->leans ? (left + x + 23.0f) / 2.0f : left + 142.5f;
     const float v[5] = { l->mid, x, floor_y, left, (float)in->h };
     const int n[2] = { q->id, q->count };
-    const PlType t = field_of(rgb);
+    const PlType t = pl_field_type(rgb);
     float least, most;
     FxPart part;
 

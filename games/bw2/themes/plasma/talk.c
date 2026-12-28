@@ -4,9 +4,12 @@
  * each with its own bar and row (PlTalkShape, plasma.h).
  */
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "plasma.h"
+
+#include "ui_lang.h"
 
 #define SAY_W 420.0f            /* the bar of the words, at its middle height */
 #define SAY_H 46.5f             /* ... with two lines                       */
@@ -73,7 +76,21 @@ static void draw_said(EidosUiCtx *c, const PlTalkShape *shape, const PlSet *s, c
     }
 }
 
-/* The money: a bar on the left edge under the field's. */
+/* The player's money in our letters: a bar on the left edge under the field's. */
+static void draw_purse(EidosUiCtx *c, const PlTalkShape *shape, const PlSet *s, const UiFieldTalk *m)
+{
+    const char *const word = ui_tr("Money");
+    const float left = (float)m->in.safe_l, y = (float)m->bar + 10.0f, w = fx_text_w(c, word, UI_FONT_LARGE, 3);
+    const s32 shadow = pl_row_shadow(s, 0);
+    char t[16];
+
+    snprintf(t, sizeof t, "$%d", m->purse);
+    shape->bar(c, s, left + w + fx_text_w(c, t, UI_FONT_LARGE, 4) + 46.5f, y, 22.5f, s->edge);
+    pl_text(c, left + 12.0f, y + 11.25f, word, s->dim, shadow, 3);
+    pl_text(c, left + 21.0f + w, y + 11.25f, t, s->ink, shadow, 4);
+}
+
+/* The window's own picture of the money. */
 static void draw_money(EidosUiCtx *c, const PlTalkShape *shape, const PlSet *s, const UiFieldTalk *m)
 {
     const float left = (float)m->in.safe_l, y = (float)m->bar + 10.0f;
@@ -157,7 +174,9 @@ void pl_field_talk(EidosUiCtx *c, const PlTalkShape *shape, UiFieldTalk *m)
         y -= m->said[i].kind == UI_SAID_PERSON && m->said[i].who_x != UI_NO_VALUE ? 12.0f : 0.0f;
     }
     m->top = (int)y;
-    if (m->money != NULL) {
+    if (m->purse != UI_NO_VALUE) {
+        draw_purse(c, shape, s, m);
+    } else if (m->money != NULL) {
         draw_money(c, shape, s, m);
     }
     pl_answers(c, shape, &m->in, &m->ask, &choice, (float)m->bar + 16.0f, foot - 9.0f, m->money != NULL ? 150.0f : 142.5f,
@@ -172,4 +191,37 @@ void pl_field_list(EidosUiCtx *c, const PlTalkShape *shape, UiFieldList *m)
 
     pl_answers(c, shape, &m->in, &m->list, &choice, (float)m->bar + 16.0f, foot - 9.0f, 172.5f, pl_entry_rgb(UI_ENTRY_DEX));
     pl_hints(c, &m->in, &m->hints, 0);
+}
+
+#define OVER_H 52.5f            /* the bar on a page, with up to two lines  */
+#define OVER_LINE 18.75f
+
+void pl_say_over(EidosUiCtx *c, const PlTalkShape *shape, const UiPageIn *in, UiSay *m, float least, u32 rgb)
+{
+    static PlChoice choice;
+    const PlSet *s = pl_set(in->look);
+    const float foot = (float)(in->h - pl_foot_h(in)), left = (float)in->safe_l + 16.5f, w = (float)in->w;
+    float y = foot;
+    PlWords words;
+    FxPart part;
+
+    pl_words(c, &m->said, m->words, w - (float)in->safe_r - 27.0f - left, &words);
+    if (words.n > 0) {
+        y -= fmaxf(least, OVER_H + (words.n > 2 ? (float)(words.n - 2) * OVER_LINE : 0.0f));
+        if (pl_part(c, &part, "plasma said", 0, fx_key(0, &y, sizeof y), 0.0f, y, w, foot)) {
+            const FxPoint body[4] = { { 0.0f, y + 3.6f }, { w, y + 3.6f }, { w, foot }, { 0.0f, foot } };
+
+            pl_box(c, 0.0f, y - 1.05f, w, foot, PL_INK, 255);
+            pl_box(c, 0.0f, y, w, y + 2.55f, s->accent, 255);
+            pl_shade(c, body, 4, s->row_top, s->row_low);
+            pl_dots(c, body, 4, s->row_dot, 255, 3.0f, 0.75f);
+            fx_part_end(c, &part);
+        }
+        pl_words_draw(c, s, &words, left, (y + 2.55f + foot) / 2.0f - (float)(words.n - 1) * OVER_LINE / 2.0f - 15.9f);
+        if (words.said != NULL && words.said->more) {
+            pl_arrow(c, w - (float)in->safe_r - 9.0f, foot - 9.0f, 1.0f, 3.75f, s->accent);
+        }
+    }
+    m->top = words.n > 0 ? (int)y : in->h;
+    pl_answers(c, shape, in, &m->ask, &choice, PL_TOP + 16.0f, y - 9.0f, 142.5f, rgb);
 }

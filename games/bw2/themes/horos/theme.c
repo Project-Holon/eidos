@@ -13,6 +13,26 @@ static void title_menu(EidosUiCtx *c, UiTitlePage *m)
     pl_title(c, 0, m);
 }
 
+static void badges(EidosUiCtx *c, UiBadgesPage *m)
+{
+    pl_badges(c, 0, m);
+}
+
+static void field_note(EidosUiCtx *c, UiFieldNote *m)
+{
+    pl_field_note(c, &ho_talk_shape, m);
+}
+
+static void begin(EidosUiCtx *c, UiBeginPage *m)
+{
+    pl_begin(c, &ho_talk_shape, 0, m);
+}
+
+static void first(EidosUiCtx *c, UiFirstPage *m)
+{
+    pl_first(c, &ho_talk_shape, 0, m);
+}
+
 static void settings(EidosUiCtx *c, UiSettingsPage *m)
 {
     pl_settings(c, 0, m);
@@ -34,5 +54,12 @@ const UiThemePages ui_pages_horos = {
     .party = ho_party,
     .summary = ho_summary,
     .bag = ho_bag,
+    .moves = ho_moves,
+    .medals = ho_medals,
+    .rally = ho_rally,
+    .badges = badges,
+    .field_note = field_note,
+    .begin = begin,
+    .first = first,
     .shop = ho_shop,
 };

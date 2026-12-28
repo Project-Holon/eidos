@@ -25,6 +25,9 @@ float he_words(const HeLane *l, float y);
 void he_row(EidosUiCtx *c, const PlSet *s, float x, float y, float w, float h, int state, u32 rgb);
 /* A name, its value at the right end, a line under both. */
 void he_fact(EidosUiCtx *c, const PlSet *s, const HeLane *l, float y, const char *name, const char *value);
+/* A list goes on above, below: both signs stand on the page's ground at the foot, for there is none beside the lanes' top.
+ * `spot`: their places, or NULL. */
+void he_more(EidosUiCtx *c, const PlSet *s, const PlLine *l, float end, float foot, int above, int below, UiSpot spot[2]);
 /* A leaning thing's place for the pointer: x0 to x1 on its first row. */
 UiSpot he_spot(float x0, float x1, float y, float h);
 
@@ -34,6 +37,9 @@ void he_field_talk(EidosUiCtx *c, UiFieldTalk *m);
 void he_field_list(EidosUiCtx *c, UiFieldList *m);
 void he_party(EidosUiCtx *c, UiPartyPage *m);
 void he_summary(EidosUiCtx *c, UiSummaryPage *m);
+void he_moves(EidosUiCtx *c, UiMovesPage *m);
+void he_medals(EidosUiCtx *c, UiMedalsPage *m);
+void he_rally(EidosUiCtx *c, UiRallyPage *m);
 void he_bag(EidosUiCtx *c, UiBagPage *m);
 void he_shop(EidosUiCtx *c, UiShopPage *m);
 void he_save(EidosUiCtx *c, UiSavePage *m);
