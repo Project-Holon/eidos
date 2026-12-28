@@ -99,6 +99,27 @@ A theme must answer every id it does not draw with 0. The PC changes its
 own layout when a theme has `app_frame`: the party is a tray of icon cells and
 the pane is wide.
 
+## Pages a theme draws whole
+
+A theme that needs more than its own pieces draws a whole page. It sets
+`UiThemeOps.pages` to a table of functions (`engine/ui/theme_pages.h`), one for
+each page: `hints`, `field_bar`, `field_menu`, `field_talk`, `field_list`,
+`save`, `options`, `party`, `summary`, `bag` and `shop`. A page left `NULL` is
+drawn in the arrangement above.
+
+The recipe reads the game into the page's model and keeps the keys and the
+pointer. The drawing gets the model and nothing else. It writes back where each
+thing stands (`UiSpot`), and the recipe tests the pointer against that. A spot's
+sides can lean, so a slanted button is hit where it is seen.
+
+- Texts can be long, a party has 0 to 6 Pokemon, and a value the game does not
+  show is `UI_NO_VALUE`. A drawing must hold for all of them.
+- `seen` is the number of rows the drawing shows at once, and `across` how many
+  goods of a shop stand side by side. The recipe scrolls and moves by them.
+- A page over the world sets `blur` and `sharp` in the view. It then opens and
+  closes as a modal does, and the world behind it stays as it is.
+- `EIDOS_UI_PAGES=0` turns the whole pages off.
+
 ## The two Black and White themes
 
 Plasma and Harmonia share code:

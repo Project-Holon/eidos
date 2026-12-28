@@ -1,8 +1,8 @@
 # Black 2 and White 2
 
 `EIDOS_GAME=bw2` builds a second program, `eidos_bw2`, from another game tree.
-It is a test build: 32-bit Windows, USA Black 2, both DS screens in a window, no
-mods, no one-screen interface. Without the option nothing in Black's build changes.
+It is a test build: 32-bit Windows, USA Black 2, no mods. The window shows both
+DS screens, or with `--layout one` one wide picture with the interface. Without the option nothing in Black's build changes.
 
     cmake -G Ninja -S . -B build-bw2 -DEIDOS_GAME=bw2 \
           -DCMAKE_TOOLCHAIN_FILE=cmake/ilp32-toolchain.cmake \
@@ -11,6 +11,7 @@ mods, no one-screen interface. Without the option nothing in Black's build chang
           -DBW_DATA_ROOT=<extract>/data
     eidos_bw2 --save-dir DIR --frames 1200 --shot-every 300 --shot-dir DIR
     eidos_bw2 --save-dir DIR --window on
+    eidos_bw2 --save-dir DIR --window on --layout one
 
 ## The parts
 
@@ -27,6 +28,9 @@ mods, no one-screen interface. Without the option nothing in Black's build chang
 | `games/bw2/live.c`, `live_field.c` | `--live FILE`: a test played step by step, and walking on the map |
 | `games/bw2/window.c` | `--window on`: the platform layer and Black's picture path |
 | `games/bw2/window_off.c` | the answers of the parts the window code asks for and this build has not |
+| `games/bw2/ui/*.tsv`, `ui/sets/` | how the interface's pages read this game, see below |
+| `games/bw2/ui/unbound.c` | the answers of the interface's parts that are not bound yet |
+| `games/bw2/themes/` | the themes of this game |
 | `games/bw2/readlog.c` | `--read-log`: which unproven pointer words the game reads |
 
 `tools/portcopy.py` makes the copies of `sdk/` that are compiled. The port's C
@@ -57,6 +61,23 @@ library's function. The functions here begin with words that pass it. They are
 written for 32-bit x86, another processor needs its own.
 `EIDOS_BW2_CARTRIDGE_CHECK=changed` gives the other answer, for tests.
 
+## The one-screen interface
+
+`engine/ui` is written against Black: its functions, struct offsets, overlay
+numbers, text banks and archives. `tools/uibind.py` writes a copy of each listed
+file with this game's own in their place. The tables it reads are described at
+its top. Offsets are asked of the game's source with the compiler, and a number
+nothing translates stops the configure, so a copy never reads Black's place.
+
+- `ui/*.tsv` holds the field, the speech, the menu and the settings. A group of
+  pages has its own folder in `ui/sets/` (`party`, `bag`, `shop`, `menus`).
+- A page that needs a Black 2 rule in C has it in `games/bw2/ui/`, one file per
+  group. The shared pages do not ask which game runs.
+- A page that is not listed in a `pages.txt` stays usable: the DS's lower screen
+  is shown for it.
+- A theme draws a page from the page's model (`engine/ui/pages/*.h`). The model
+  names nothing of either game. `docs/ui-themes.md` says how.
+
 ## Stand-ins
 
 Parts that give a fixed answer instead of doing the work:
@@ -65,7 +86,8 @@ Parts that give a fixed answer instead of doing the work:
 |---|---|
 | `games/bw2/cartridge_check.c` | the cartridge check, above |
 | `games/bw2/ov/ov165_sealed_init.c`, `ov337_sealed_init.c` | opening the library's encrypted code: nothing to open |
-| `games/bw2/window_off.c` | mods, one-screen mode and online parts of the window code: off |
+| `games/bw2/window_off.c` | mods, the battle's real map and the native renderer: off |
+| `games/bw2/ui/unbound.c` | the interface's parts that are not bound: the look of other players, added types and moves |
 
 ## Shared files that look at the game
 
