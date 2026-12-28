@@ -28,6 +28,7 @@ class Place:
         self.drawn = []
         self.seen_from = 0              # the zone the quads and objects are for; 0: every zone
         self.far = []                   # those, when it is one zone
+        self.apart = False              # behind_gate: the tiles too are for that zone
 
     def quad(self, host, tex, a, b, c, d):
         """An upright piece of a painted backdrop, drawn by block host: its corners (x y z s t, map units from the
@@ -55,7 +56,7 @@ class Place:
         x0, z0, x1, z1, x, z = x0 + a, z0 + b, x1 - c, z1 - d, x + a, z + b
         if x0 >= x1 or z0 >= z1:
             return
-        self.parts.append((src, x0, z0, x1, z1, x, z, dy, how))
+        self.part((src, x0, z0, x1, z1, x, z, dy, how))
 
     def carry(self, src, x0, z0, x1, z1, tx0, tz0, tx1, tz1, dy=0, how="g"):
         """The same tiles again and again over [tx0, tx1) x [tz0, tz1), cut to fit, in step with the source."""
@@ -69,7 +70,55 @@ class Place:
 
     def wood(self, host, dy, x0, z0, x1, z1, ox=0, oz=0):
         """Forest at height dy, drawn by block `host`.  ox, oz: 1 where its trees stand on odd tiles."""
-        self.parts.append((WOOD, x0, z0, x1, z1, host, (ox, oz), dy, "g"))
+        self.part((WOOD, x0, z0, x1, z1, host, (ox, oz), dy, "g"))
+
+    def part(self, part):
+        if self.apart:
+            self.far += [(part[5] if part[0] == WOOD else part[0], t) for t in self.words(part)]
+        else:
+            self.parts.append(part)
+
+    def words(self, part):
+        """The recipe's words for one of the parts."""
+        src, x0, z0, x1, z1, x, z, dy, how = part
+        out = []
+        high = " %g" % dy if dy else ""
+        host = x if src == WOOD else src
+        cx, cz = self.blocks[host]
+        tx, tz = (x0, z0) if src == WOOD else (x, z)
+        tx, tz = tx - cx * 32, tz - cz * 32
+        w, h = x1 - x0, z1 - z0
+        assert -FAR <= tx and tx + w <= 32 + FAR and -FAR <= tz and tz + h <= 32 + FAR, \
+            "%s: block %d cannot draw as far as %d %d .. %d %d" % (self.name, host, x0, z0, x1, z1)
+        if src != WOOD:
+            sx, sz = x0 - cx * 32, z0 - cz * 32
+            return ["%s %d %d %d %d %d %d %d%s" % (how, src, sx, sz, sx + w, sz + h, tx, tz, high)]
+        # the forest's own period is 2: any even shift of it is the same
+        ox, oz = z
+        u = tx
+        while u < tx + w:
+            su = (u - ox) % 2
+            nu = min(tx + w - u, 32 - su)
+            v = tz
+            while v < tz + h:
+                sv = (v - oz) % 2
+                nv = min(tz + h - v, 32 - sv)
+                out.append("g %d %d %d %d %d %d %d%s" % (WOOD, su, sv, su + nu, sv + nv, u, v, high))
+                v += nv
+            u += nu
+        return out
+
+    def behind_gate(self, zone):
+        """From here on everything is for the view from that zone alone.  Behind a gate lies a place whose blocks have
+        textures of their own: seen from outside they are white, and what covers them must not be there inside."""
+        self.seen_from, self.apart = zone, True
+
+    def grass(self, host, dy, x0, z0, x1, z1):
+        """The forest's ground without its trees, behind a gate."""
+        assert self.apart
+        n = len(self.far)
+        self.wood(host, dy, x0, z0, x1, z1)
+        self.far[n:] = [(h, "f grass01ax;%s;f" % t) for h, t in self.far[n:]]
 
     def cells(self, far=False):
         """{cell: recipe}: one patch for each block that gets parts.  far: with the parts for one zone"""
@@ -85,33 +134,9 @@ class Place:
                 r += ["f " + tex, "g %d %d %d %d %d %d %d" % (src, x0 - sx * 32, z0 - sz * 32, x1 - sx * 32, z1 - sz * 32,
                                                              x0 + dx - hx * 32, z0 - hz * 32)]
             r.append("f")
-        for src, x0, z0, x1, z1, x, z, dy, how in self.parts:
-            high = " %g" % dy if dy else ""
-            host = x if src == WOOD else src
-            cx, cz = self.blocks[host]
-            r = out.setdefault((cx, cz), ["p %d" % host])
-            tx, tz = (x0, z0) if src == WOOD else (x, z)
-            tx, tz = tx - cx * 32, tz - cz * 32
-            w, h = x1 - x0, z1 - z0
-            assert -FAR <= tx and tx + w <= 32 + FAR and -FAR <= tz and tz + h <= 32 + FAR, \
-                "%s: block %d cannot draw as far as %d %d .. %d %d" % (self.name, host, x0, z0, x1, z1)
-            if src != WOOD:
-                sx, sz = x0 - cx * 32, z0 - cz * 32
-                r.append("%s %d %d %d %d %d %d %d%s" % (how, src, sx, sz, sx + w, sz + h, tx, tz, high))
-                continue
-            # the forest's own period is 2: any even shift of it is the same
-            ox, oz = z
-            u = tx
-            while u < tx + w:
-                su = (u - ox) % 2
-                nu = min(tx + w - u, 32 - su)
-                v = tz
-                while v < tz + h:
-                    sv = (v - oz) % 2
-                    nv = min(tz + h - v, 32 - sv)
-                    r.append("g %d %d %d %d %d %d %d%s" % (WOOD, su, sv, su + nu, sv + nv, u, v, high))
-                    v += nv
-                u += nu
+        for part in self.parts:
+            host = part[5] if part[0] == WOOD else part[0]
+            out.setdefault(self.blocks[host], ["p %d" % host]).extend(self.words(part))
         return {c: ";".join(r) for c, r in out.items()}
 
 
@@ -179,11 +204,17 @@ def floc():
 
 
 def r20():
-    p = Place("r20", 0, "Route 20 and Virbank City", {340: (4, 22), 341: (5, 22), 295: (7, 20), 288: (4, 21), 289: (5, 21)})
+    p = Place("r20", 0, "Route 20 and Virbank City", {287: (5, 20), 340: (4, 22), 341: (5, 22), 295: (7, 20), 288: (4, 21), 289: (5, 21)})
     p.across(288, 289, 160, 678, 168, 698, OPAQUE)     # the east bank, seen from the pond before its block is loaded
     p.carry(340, 128, 704, 136, 705, 120, 704, 128, 705)
     p.carry(341, 190, 704, 192, 708, 192, 704, 199, 708)
     p.carry(295, 253, 637, 257, 640, 257, 637, 259, 640)
+    p.behind_gate(446)                                      # to Virbank City: the forest, and grass up to the gate's house
+    p.wood(287, 1, 195, 624, 208, 648)
+    p.wood(287, 1, 197, 648, 208, 656)
+    p.wood(287, 1, 195, 656, 208, 672)
+    p.grass(287, 1, 192, 624, 195, 672)
+    p.grass(287, 1, 195, 648, 197, 656)
     return p
 
 
@@ -342,15 +373,17 @@ def rumination():
 def route2():
     """The gate to Accumula Town: the town's block has the town's own textures, the route draws nothing of it."""
     p = Place("route2", 0, "Route 2", {6: (23, 20)})
+    p.behind_gate(319)
     p.carry(6, 766, 640, 768, 672, 768, 640, 784, 672)
     return p
 
 
 def route3():
     p = Place("route3", 0, "Route 3", {104: (23, 16), 15: (21, 18)})
-    p.carry(15, 672, 576, 674, 608, 656, 576, 672, 608)     # behind the gate to Striaton City
     p.carry(104, 672, 541, 676, 544, 660, 541, 672, 544)
     p.carry(104, 764, 540, 768, 544, 768, 540, 775, 544)
+    p.behind_gate(321)
+    p.carry(15, 672, 576, 674, 608, 656, 576, 672, 608)     # Nacrene City's gate
     return p
 
 

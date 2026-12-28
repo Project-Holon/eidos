@@ -88,8 +88,9 @@ typedef struct {
     unsigned char cx, cz;       /* the cell */
     unsigned char replace;      /* 1: in place of the game's block there */
     const char *recipe;         /* the block built for it */
-    unsigned short zone;        /* only when the field starts in this zone (a view that another zone, reached through a
-                                 * door, must not see), its row before the cell's other one; 0: always */
+    unsigned short zone;        /* only when the field starts in this zone or another of its area, which has the same
+                                 * textures (a view that a place behind a door or a gate must not see), its row before
+                                 * the cell's other one; 0: always */
 } BuiltCell;
 
 static const BuiltCell k_built[] = {
@@ -768,6 +769,7 @@ static struct {
 } g_room = { NO_BLOCK, 0, 0, 0, 0 };
 
 extern unsigned ZONEDATA_GetMatrixId(unsigned zone) __attribute__((weak));
+extern u16 ZONEDATA_GetAreaId(u16 zone) __attribute__((weak));
 
 /* A map grid's size, from its file (a/0/0/9: u16 width at +4, u16 height at +6). */
 static int matrix_size(unsigned matrix, unsigned *w, unsigned *h)
@@ -1012,6 +1014,13 @@ static int patch_fits(const char *recipe, unsigned block)
     return sscanf(recipe, "p %u", &src) != 1 || src == block;
 }
 
+/* Whether a row's view is seen from where the field started. */
+static int seen_from(unsigned zone)
+{
+    return zone == 0u || zone == g_start_zone
+           || (ZONEDATA_GetAreaId != NULL && ZONEDATA_GetAreaId((u16)zone) == ZONEDATA_GetAreaId((u16)g_start_zone));
+}
+
 /* The built cells of this grid (k_built), each built once.  A cell a test switch names is the test's. */
 static void built_inside(unsigned matrix, unsigned *grid, unsigned w, unsigned h)
 {
@@ -1026,7 +1035,7 @@ static void built_inside(unsigned matrix, unsigned *grid, unsigned w, unsigned h
         const BuiltCell *c = &k_built[i];
         unsigned at = c->cz * w + c->cx;
 
-        if (c->matrix != matrix || c->cx >= w || c->cz >= h || (c->zone != 0u && c->zone != g_start_zone)) {
+        if (c->matrix != matrix || c->cx >= w || c->cz >= h || !seen_from(c->zone)) {
             continue;
         }
         for (j = 0; j < g_test_n && !(g_test[j].matrix == matrix && g_test[j].cx == (int)c->cx &&
