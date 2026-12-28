@@ -13,6 +13,9 @@
 #define CUT       206.0f        /* where its paper begins on the foot row, at 640 dots */
 #define BADGE_ROW 58.0f         /* the Badges' middle over the canvas's foot */
 #define COLUMN    328.0f        /* the records' second column, at 640 dots */
+/* 1: the player's class and greeting stand on the front beside the title, and few records take the whole room.
+ * 0: neither, as the page was first drawn. */
+#define SAYS      1
 
 typedef struct Colours {
     u32 top, low;               /* the card's face */
@@ -156,6 +159,28 @@ static void draw_facts(const Card *k)
     }
 }
 
+/* The player's class and what the player says, one over the other at the card's right end; one after the other
+ * where the large bar's clock takes the upper line's place. */
+static void draw_says(const Card *k, float left)
+{
+    EidosUiCtx *c = k->c;
+    const char *line[2] = { k->m->top.right, NULL };
+    const int large = k->m->in.large_bars != 0;
+    static char says[200], both[240];
+    int i;
+
+    ac_join_lines(says, (int)sizeof says, k->m->words);
+    snprintf(both, sizeof both, "%s%s%s", line[0], line[0][0] != '\0' && says[0] != '\0' ? "  " : "", says);
+    line[1] = large ? both : says;
+    for (i = large; i < 2; i++) {
+        const float y = k->my - (large ? 94.0f : i == 0 ? 104.0f : 91.0f), right = 584.0f + k->dx + lean(k, y + 6.0f);
+        const int thirds = ac_size_for(c, line[i], right - left, 3);
+
+        ac_text(c, ac_floor(c, right - fx_text_w(c, line[i], UI_FONT_LARGE, thirds)), y, line[i], i == 0 ? k->col.word : AC_WHITE, 0,
+                UI_FONT_LARGE, thirds);
+    }
+}
+
 static void draw_front(const Card *k)
 {
     const UiCardPage *m = k->m;
@@ -166,6 +191,9 @@ static void draw_front(const Card *k)
         ac_word(k->c, 100.0f + k->dx, word, m->top.title, AC_WHITE, k->col.word, 0, 6);
     } else {
         ac_text(k->c, 100.0f + k->dx, word - 7.0f, m->top.title, AC_WHITE, 0, UI_FONT_LARGE, 4);
+    }
+    if (SAYS) {
+        draw_says(k, 310.0f + k->dx);
     }
     draw_facts(k);
     strip(k, a, b, y, 166.0f, 0xF8F8F8u, 0xD8E8F8u, 255, 0);
@@ -289,13 +317,14 @@ static void draw_records(const Card *k, float room)
     EidosUiCtx *c = k->c;
     UiCardPage *m = k->m;
     const int n = m->records.total, rows = (n + 1) / 2;
-    const float step = rows > 0 ? fminf(18.6f, room / (float)rows) : 18.6f, first = k->my - 129.0f;
+    const float most = SAYS && rows < 10 ? 26.0f : 18.6f;       /* few rows stand further apart */
+    const float step = rows > 0 ? fminf(most, room / (float)rows) : most, first = k->my - 129.0f, down = fmaxf(step - 18.6f, 0.0f) / 2.0f;
     int i;
 
     for (i = 0; i < n && i < UI_CARD_RECORDS; i++) {
         const UiCardFact *f = &m->records.row[i];
         const int right = i >= rows;
-        const float y = first + (float)(i % rows) * step, mid = y + 8.0f;
+        const float y = first + (float)(i % rows) * step, mid = y + down + 8.0f;
         const float a = (right ? COLUMN + k->dx : k->x0 + 12.0f), b = (right ? k->x1 - 12.0f : COLUMN - 16.0f + k->dx);
         const float vw = fx_text_w(c, f->value, UI_FONT_LARGE, 3);
         const int font = (float)ui_text_w(f->label, UI_FONT_LARGE) < b - a - vw - 6.0f ? UI_FONT_LARGE : UI_FONT_MEDIUM;
@@ -303,8 +332,8 @@ static void draw_records(const Card *k, float room)
         if (i % rows % 2 == 0) {
             strip(k, a - 4.0f, b + 4.0f, y, step - 1.6f, AC_WHITE, AC_WHITE, 28, 0);
         }
-        ac_text(c, a + lean(k, mid), y + 1.0f, f->label, 0xE0ECFFu, 0, font, 3);
-        ac_text(c, b + lean(k, mid) - vw, y + 1.0f, f->value, AC_WHITE, 0, UI_FONT_LARGE, 3);
+        ac_text(c, a + lean(k, mid), y + down + 1.0f, f->label, 0xE0ECFFu, 0, font, 3);
+        ac_text(c, b + lean(k, mid) - vw, y + down + 1.0f, f->value, AC_WHITE, 0, UI_FONT_LARGE, 3);
     }
 }
 
@@ -360,6 +389,7 @@ static u32 card_key(const UiCardPage *m)
         return key;
     }
     key = fx_key_text(fx_key(fx_key(key, &m->player, sizeof m->player), &m->picture[0], sizeof m->picture[0]), m->top.title);
+    key = fx_key_text(fx_key_text(key, m->top.right), m->words);
     for (i = 0; i < m->n_fact; i++) {
         key = fx_key_text(fx_key_text(fx_key(key, &m->fact[i].kind, sizeof m->fact[i].kind), m->fact[i].label), m->fact[i].value);
     }
