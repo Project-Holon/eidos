@@ -1220,7 +1220,11 @@ class Model:
 
     def is_code(self, tgt: int) -> bool:
         if tgt & 1:
-            return True
+            # An odd address is a Thumb function's, except inside the ARM9's data, where no function lies: there it is
+            # a byte table that starts at an odd place (the order of a country's regions, sNationRecordWords' lists).
+            # As code the word was made to point at a trap, and the game read the program's own bytes as the list.
+            lo, hi = self.data_range or (0, 0)
+            return not (self.region == "arm9" and lo <= tgt < hi and (tgt & ~1) not in self.func_names)
         self._function_name(0)                  # loads self._veneers
         if tgt in self._veneers:
             return True                         # a linker veneer is code
