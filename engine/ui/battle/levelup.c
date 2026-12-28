@@ -42,7 +42,7 @@ int bt_levelup_phase(const Bt *b)
 /* The level-up for a theme that draws the battle whole: 0 none, 1 the gains, 2 the new figures. */
 int bt_page_level_read(const Bt *b, UiBattleLevel *l, const u8 **poke)
 {
-    static const char *const names[6] = { "HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed" };
+    static const char *const names[6] = { "Max. HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed" };
     const u8 *scu = b->core != NULL ? rdp(b->core, 0x17C) : NULL;
     const int phase = bt_levelup_phase(b);
     MonView m;

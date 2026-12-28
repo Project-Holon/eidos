@@ -549,6 +549,10 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     (void)bt_held_view(view);
     view->mode = EIDOS_VIEW_WORLD;
     if (UI_THEME_PAGE(battle)) {
+        if (bt_refusal_now(&b)) {
+            bt_say_page(c, view, in, &b);
+            return;
+        }
         move_page(c, view, in, &b);
         return;
     }

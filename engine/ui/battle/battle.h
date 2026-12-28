@@ -519,12 +519,14 @@ void bt_draw_name_plates(EidosUiCtx *c, const Bt *b, const UiBattleLayout *l);
 
 /* plain.c */
 extern const EidosUiRecipe bt_recipe_plain;
+void bt_say_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b);
 
 /* gauges.c */
 int bt_plate_read(const Bt *b, int vp, GaugeView *g);
 u8 *bt_gauge_poke(const Bt *b, int vp, u8 *place);
 void bt_own_exp(u8 *poke, int *num, int *den);
 int bt_balls_now(const Bt *b, int side, int kinds[6], u32 *t);
+int bt_balls_shown(int side);
 void bt_ballbar_draw(EidosUiCtx *c, const Bt *b, int side, int x, int y, int right);
 int bt_plate_with_balls(const Bt *b, int side, int kinds[6]);
 
@@ -624,6 +626,7 @@ void bt_page_hint(UiBattle *m, const char *key, const char *what);
 void bt_page_draw(EidosUiCtx *c, EidosUiView *view, UiBattle *m, void (*page)(EidosUiCtx *c, UiBattle *m));
 int  bt_page_level_read(const Bt *b, UiBattleLevel *l, const u8 **poke);        /* levelup.c */
 void bt_page_ability(const Bt *b, UiBattle *m);
+int  bt_refusal_now(const Bt *b);                                               /* message.c */
 void bt_page_say(const Bt *b, UiBattleSay *say);                                /* message.c */
 int  bt_rot_turn_of(int vp);                                                    /* rotation.c */
 void bt_right_free(int y);                                                      /* shell.c */

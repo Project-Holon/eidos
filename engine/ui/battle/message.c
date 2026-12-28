@@ -449,6 +449,16 @@ static int msg_move(const Bt *b, const MsgWindow *m, u8 (*hit)[256])
     return mv_search(m->px, m->bw, m->bh, m->ground, src, hit);
 }
 
+/* The game prints a sentence while its command or move screen stays open: what was chosen is refused (Disable,
+ * a battle nobody runs from).  BtlvScu.msgStep is 1 to 6 while a message runs; the prompt of the commands is a
+ * text put there at once (msgKeepText). */
+int bt_refusal_now(const Bt *b)
+{
+    const u8 *scu = b->core != NULL ? rdp(b->core, 0x17C) : NULL;
+
+    return gptr_ok(scu) && scu[0x13E] == 0 && scu[0x13F] >= 1 && scu[0x13F] <= 6;
+}
+
 /* The words for a theme that draws them (theme_battle.h). */
 void bt_page_say(const Bt *b, UiBattleSay *say)
 {

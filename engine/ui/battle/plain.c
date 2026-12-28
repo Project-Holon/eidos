@@ -53,7 +53,7 @@ int bt_held_view(EidosUiView *view)
 }
 
 /* The battle with nothing to choose, for a theme that draws it whole. */
-static void plain_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b)
+void bt_say_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b)
 {
     UiBattle *m = bt_page_begin(c, in, b, UI_BTL_SAY);
 
@@ -90,7 +90,7 @@ static void plain_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             effect_background_view(view);
         }
         if (UI_THEME_PAGE(battle)) {
-            plain_page(c, view, in, &b);
+            bt_say_page(c, view, in, &b);
             return;
         }
         lv = bt_levelup_phase(&b);

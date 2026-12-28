@@ -210,6 +210,10 @@ static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->hide_2d = 1;
     (void)bt_held_view(view);
     if (UI_THEME_PAGE(battle)) {
+        if (bt_refusal_now(&b)) {
+            bt_say_page(c, view, in, &b);
+            return;
+        }
         action_page(c, view, in, &b);
         return;
     }
