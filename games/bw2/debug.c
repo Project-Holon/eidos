@@ -20,6 +20,7 @@
  *     moves MEMBER M,M,M,M        a member's moves
  *     dex FIRST LAST              these species count as caught, every form (the Pokedex
  *                                 lists cannot be opened with none seen)
+ *     habitats                    the Pokedex has its Habitat List
  *     item ID COUNT
  *     player SEX [GAME]           0 boy, 1 girl; GAME the save's own game code
  *                                 (22 White 2, 23 Black 2)
@@ -114,6 +115,7 @@ u16  *ZONEDATA_GetEventWorkAddress(void *ev, u32 id);
 void *GAME_DATA_GetSaveControl(const void *gd);
 void *ZUKAN_SAVE_GetBlock(void *save);
 void  ZUKAN_SAVE_RegisterCaught(void *dex, void *mon);
+void  ZUKAN_SAVE_EnableHabitatList(void *dex);
 u16   ZUKAN_SAVE_GetFormCount(u32 species);
 void  POKEPARTY_Init(void *party);
 u32   POKEPARTY_Add(void *party, const void *mon);
@@ -312,6 +314,15 @@ static void dex(const char *s)
     }
 }
 
+static void habitats(void)
+{
+    if (quiet_field() == NULL) {
+        refuse("habitats");
+        return;
+    }
+    ZUKAN_SAVE_EnableHabitatList(ZUKAN_SAVE_GetBlock(GAME_DATA_GetSaveControl(GAMESYSTEM_GetGameData(game_system()))));
+}
+
 static void moves(const char *s)
 {
     unsigned member, m[4] = { 0, 0, 0, 0 }, i;
@@ -436,6 +447,8 @@ int bw2_debug_line(const char *line)
         party(s);
     } else if (strcmp(word, "dex") == 0) {
         dex(s);
+    } else if (strcmp(word, "habitats") == 0) {
+        habitats();
     } else if (strcmp(word, "moves") == 0) {
         moves(s);
     } else if (strcmp(word, "battle") == 0) {

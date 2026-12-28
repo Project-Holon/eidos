@@ -228,7 +228,8 @@ set(_bw2_settings
     ${_e}/platform/plat_replace.c ${_e}/platform/text_instant.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/fsutil.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_popup.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_tracker.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_sprites.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_box.c)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_sprites.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_box.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_hooks.c)    # battle_yesno.c asks mod_hooks.c
 
 file(GLOB _bw2_set_sources CONFIGURE_DEPENDS ${_bw2}/ui/sets/*/*.c)
 # the game's own interface styles

@@ -8,3 +8,5 @@ ov029_C_GEAR_HitTestTile	-	no tiles on this C-Gear; only the functions of own.ts
 GAME_DATA_GetFieldWork	GAME_DATA_GetMapMatrix	the same MapMatrix
 BMP_MENUWORK_DrawWindowBorder	BMP_MENUWORK_ClearWindowBorder	the same function under its better name
 CLACT_AddActorSurfacePos	CLACT_SetActorSurfacePos	the same function: it adds the place to the surface's
+SCREENTEX_SetupCamera	SCREENTEX_Draw	the same function
+SCREENTEX_CameraBlockTemplate	SCREENTEX_ObjStatusTemplate	the same record: translation, scale, rotation

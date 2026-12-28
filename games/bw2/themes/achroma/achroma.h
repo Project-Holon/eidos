@@ -268,6 +268,7 @@ void ac_settings(EidosUiCtx *c, UiSettingsPage *m);
 void ac_dex(EidosUiCtx *c, UiDexPage *m);
 void ac_pc(EidosUiCtx *c, UiPcPage *m);
 void ac_cgear(EidosUiCtx *c, UiCgearMenu *m);
+void ac_habitat(EidosUiCtx *c, UiHabitatPage *m);
 void ac_name(EidosUiCtx *c, UiNamePage *m);
 
 /* ---- menu.c ---- */

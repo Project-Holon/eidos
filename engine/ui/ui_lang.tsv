@@ -352,6 +352,12 @@ START	LANCER	STARTEN	AVVIA	EMPEZAR
 STOP	ARRÊTER	STOPP	FERMA	PARAR
 Season	Saison	Jahreszeit	Stagione	Estación
 Turn	Retourner	Umdrehen	Gira	Girar
+Surfing	Surf	Surfen	Surf	Surf
+Fishing	Pêche	Angeln	Pesca	Pesca
+Sand	Sable	Sand	Sabbia	Arena
+Swamp	Marais	Sumpf	Palude	Pantano
+This place	Ce lieu	Dieser Ort	Questo luogo	Este lugar
+Habitat	Habitat	Habitat	Habitat	Hábitat
 # The mod manager, the mod rows of Settings and the Multiplayer screens.
 MODS	MODS	MODS	MOD	MODS
 %d ON	ACTIFS: %d	AN: %d	ATTIVE: %d	ACTIVOS: %d
