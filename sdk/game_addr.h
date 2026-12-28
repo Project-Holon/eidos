@@ -89,6 +89,7 @@
 #define GA_OV094_SLOT_DOUBLE       0x0220A080u   /* gBtlvMcssSlotPosDouble ov094 */
 #define GA_OV094_SLOT_TRAINER      0x0220A110u   /* gBtlvMcssSlotPosTrainer ov094 */
 #define GA_OV094_SLOT_TRIPLE       0x0220A158u   /* gBtlvMcssSlotPosTriple ov094 */
+#define GA_OV094_SLOT_ROTATION     0x0220A1A0u   /* gBtlvMcssSlotPosRotation ov094 */
 #define GA_OV094_INTRO_PICK_B      0x0220AC78u   /* gBtlvIntroPickTableB ov094 */
 #define GA_OV094_CAM_CLOSE         0x0220ACA0u   /* d_0220ACA0 ov094: six VecFx32 (btlv_effvm.c, as all below) */
 #define GA_OV094_CAM_EYE           0x0220ACE8u   /* d_0220ACE8 ov094 */

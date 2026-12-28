@@ -48,6 +48,7 @@
 #include "bmap_place.h"
 #include "bmap_spots.h"
 #include "dsmem.h"
+#include "game_addr.h"
 #include "hw3d.h"
 #include "input.h"
 #include "mcss_pages.h"
@@ -63,7 +64,7 @@ extern void *bw_dsref__GameSystemGlobal WEAK;
 
 void __real_G3D_SYSTEM_DrawObject(void *obj, void *status);
 
-#define DS_GBTLVEFF 0x0220AF20u     /* ov094: the battle effect work        */
+#define DS_GBTLVEFF GA_OV094_EFF    /* ov094: the battle effect work        */
 
 /* gBtlvEff (BtlvEff) */
 #define EFF_MCSS    0x190u          /* BtlvMcssWork *                       */
@@ -125,11 +126,11 @@ static const struct {
     uint32_t addr;
     uint32_t count;
 } k_slot_tables[] = {
-    { 0x0220A050u, 2u },            /* single: positions 0, 1               */
-    { 0x0220A080u, 4u },            /* double: 2 to 5                       */
-    { 0x0220A158u, 6u },            /* triple: 2 to 7                       */
-    { 0x0220A1A0u, 6u },            /* rotation: 2 to 7                     */
-    { 0x0220A110u, 6u },            /* the trainers: 8 to 13                */
+    { GA_OV094_SLOT_SINGLE, 2u },   /* single: positions 0, 1               */
+    { GA_OV094_SLOT_DOUBLE, 4u },   /* double: 2 to 5                       */
+    { GA_OV094_SLOT_TRIPLE, 6u },   /* triple: 2 to 7                       */
+    { GA_OV094_SLOT_ROTATION, 6u }, /* rotation: 2 to 7                     */
+    { GA_OV094_SLOT_TRAINER, 6u },  /* the trainers: 8 to 13                */
 };
 #define SLOT_TABLES (sizeof k_slot_tables / sizeof k_slot_tables[0])
 #define SLOT_TRAINERS 4u            /* the trainers' table above */
@@ -1380,9 +1381,16 @@ static void field_maps_frame(void)
 /* Where the battle began, from GameData (the player's work) and the setup (the battle's BattleSetupParam; 0: none
  * known).  It changes nothing: it is read at the battle's first frame, and ahead of it when the encounter starts
  * (ahead_field). */
+extern int eidos_battle_has_scene(const void *setup) WEAK;
+
 static int read_place(uintptr_t setup, BvJob *j)
 {
     uintptr_t gs = 0, gd = 0, pw = 0;
+
+    /* (a battle on a stage of its own, never the place around the player: a Pokestar Studios film, games/bw2) */
+    if (eidos_battle_has_scene != NULL && gptr_ok(setup) && eidos_battle_has_scene((const void *)setup)) {
+        return -1;
+    }
 
     /* the player's place: the game system's; a battle with none (the spot
      * editor's battle only, engine/ui/core/) has its place in
