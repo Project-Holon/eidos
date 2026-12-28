@@ -8,7 +8,9 @@
 
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 
+#include "settings.h"
 #include "update_check.h"
 #include "ui.h"
 #include "ui_styles.h"
@@ -72,6 +74,44 @@ void bw_update_check_start(void)
 const char *bw_update_available(void)
 {
     return NULL;
+}
+
+/* The title's scene behind the menu (games/bw2/ov/patch_ov162_startmenu.c): with one screen only. */
+static int g_scene_live;
+
+int bw2_title_scene_wanted(void)
+{
+    return eidos_settings_get(EIDOS_OPT_LAYOUT_ARRANGEMENT) == EIDOS_LAYOUT_ONE;
+}
+
+void bw2_title_scene_live(int on)
+{
+    g_scene_live = on;
+}
+
+/* EIDOS_TITLE_DEBUG: what the scene takes. */
+void bw2_title_scene_room(const char *what, u32 bytes)
+{
+    if (getenv("EIDOS_TITLE_DEBUG") != NULL) {
+        fprintf(stderr, "eidos_bw2: title scene: %s: %u KB free\n", what, (unsigned)(bytes / 1024u));
+    }
+}
+
+int eidos_title_scene_live(void)
+{
+    return g_scene_live;
+}
+
+/* Where the scene stands beside its place on the title, in dots: Kyurem between the card and the rows. */
+void bw2_title_scene_shift(int *x, int *y)
+{
+#ifdef EIDOS_BW2_WHITE2
+    *x = 4;
+    *y = -6;
+#else
+    *x = -10;
+    *y = -22;
+#endif
 }
 
 /* This game's own styles on the chooser (engine/ui/title/style.c), first there. */

@@ -3,7 +3,7 @@
  * (theme_pages.h): the save's card, the game's rows, and eidos' own
  * buttons (the style, the version, the mods, the saves, an update).
  *
- * Behind it stands the last picture of the title's scene when there is one
+ * Behind it stands the title's scene, moving, when the game has it there
  * (scene 1): the page leaves that part of the canvas clear.  Without one the
  * page draws its own ground.
  */

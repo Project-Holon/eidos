@@ -88,12 +88,22 @@ kept in its save. With two screens OPTIONS is the game's page.
 
 Rows that would do nothing here are left out:
 
-| row | what is missing in this game's program |
+| row | what it needs to work here |
 |---|---|
-| Shadows, Shadow intensity | the field's shadow pass (`sdk/field_sun.c`) |
-| Frame rate | the pictures between two steps of the game |
-| Battle backdrop, Battle platforms, Weather haze | the real map in battle (`sdk/battle_view.c`) |
-| the Accessibility tab | the speech library (`engine/access`) |
+| Shadows, Shadow intensity | the field's shadow pass (`sdk/field_sun.c`) and its two patches of the field's drawing, with this game's lights and map objects |
+| Frame rate | the pictures between two steps of the game (`games/bw2/norate.c` answers for them): the main loop's refresh plan and the patches that log what moves |
+| Battle backdrop, Battle platforms, Weather haze | the real map in battle (`sdk/battle_view.c`): this game's battle backgrounds and camera, and a spot for each zone, since the spots are Black's |
+| Renderer | the second renderer (`engine/platform/plat_sdlgpu.c`) in this program's build |
+| the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
+| the Mods and Network tabs (title menu) | the mod layer (`games/bw2/nomods.c`) and multiplayer |
+
+### The title menu
+
+With one screen the title's scene goes on behind the menu
+(`ov/patch_ov162_startmenu.c`). The game frees it before the menu, so the menu
+makes its own of the game's parts, on the heap the title had. The row NINTENDO
+WFC SETTINGS is SETTINGS there. MIC TEST is left out, the port has no
+microphone, and there is no MULTIPLAYER row yet.
 
 ## Stand-ins
 

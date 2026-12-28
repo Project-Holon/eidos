@@ -54,6 +54,14 @@ static inline int in_game(void)
     return bw_settings_in_game != NULL && bw_settings_in_game();
 }
 
+/* A game whose program has no mods and no network (games/): neither tab. */
+extern int eidos_game_lacks_mods(void) __attribute__((weak));
+
+static inline int no_mods(void)
+{
+    return eidos_game_lacks_mods != NULL && eidos_game_lacks_mods();
+}
+
 /* The Accessibility tab is there where the game can speak (engine/access/hooks.h). */
 static inline int strip_speaks(void)
 {
@@ -63,7 +71,7 @@ static inline int strip_speaks(void)
 /* The port's own sections on the strip, and their order. */
 static inline int strip_fixed(void)
 {
-    return (in_game() ? TAB_STRIP_GAME : TAB_STRIP) + strip_speaks();
+    return (in_game() ? TAB_STRIP_GAME : no_mods() ? TAB_STRIP_GAME - 1 : TAB_STRIP) + strip_speaks();
 }
 
 /* The order of the tabs.  Multiplayer is a screen of its own, opened
@@ -76,7 +84,7 @@ static const int k_tab_order_game[] = { 8, 0, 1, 2, 3, 6, 9 };     /* (8: TAB_GA
 
 static inline const int *strip_order(void)
 {
-    return in_game() ? k_tab_order_game : k_tab_order;
+    return in_game() ? k_tab_order_game : no_mods() ? k_tab_order_game + 1 : k_tab_order;
 }
 
 /* The mods' own tabs (`tab` lines, version 7) come after the port's: a

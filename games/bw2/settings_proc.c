@@ -8,6 +8,8 @@
  * (engine/ui/recipe_settings.c), so the DS screens stay empty, and with two
  * screens OPTIONS is the game's own.  Is the layout changed to two screens on
  * this page, the page closes: it keeps what was set and goes back to the menu.
+ * The title menu's SETTINGS opens the same process
+ * (games/bw2/ov/patch_ov162_startmenu.c), without the game's own rows.
  */
 
 #include "types.h"
@@ -29,6 +31,7 @@ extern void BG_SYS_ClearSubPlanes(void);
 extern u32 KEY_GetTrg(void);
 extern u32 KEY_GetCont(void);
 extern void eidos_ui_sound(u32 seq);
+extern void PROCSYS_ReplaceGlobal(u32 overlay, const void *data, void *arg);
 
 #define BOTH 3
 #define BLACK 16
@@ -44,6 +47,10 @@ typedef struct ConfigParam {
 } ConfigParam;
 
 static int g_in_game;
+
+/* Opened by the title menu: where it goes back to. */
+static int g_title_overlay;
+static const void *g_title_proc;
 
 static int one_screen(void)
 {
@@ -126,12 +133,28 @@ static int settings_exit(struct Proc *proc, int *seq, void *param, void *work)
     if (param != NULL) {
         ((ConfigParam *)param)->result = 0;
     }
+    if (!g_in_game && g_title_proc != NULL) {
+        PROCSYS_ReplaceGlobal((u32)g_title_overlay, g_title_proc, NULL);
+        g_title_proc = NULL;
+    }
     bw_ingame_settings_end();
     return 1;
 }
 
+/* mod_title.h: the title menu's row is SETTINGS, not the Wi-Fi settings */
+int bw_mod_title_settings_on(void)
+{
+    return one_screen();
+}
+
+/* No mods and no network in this program yet: the title's settings have neither tab. */
+int eidos_game_lacks_mods(void)
+{
+    return 1;
+}
+
 /* The settings whose work is not in this program yet (docs/bw2.md): the sun's
- * shadows, the display's frame rate, and the real map behind a battle with
+ * shadows, the display's frame rate, the second renderer, and the real map behind a battle with
  * what belongs to it. */
 int eidos_game_lacks_option(int id)
 {
@@ -139,6 +162,7 @@ int eidos_game_lacks_option(int id)
     case EIDOS_OPT_SHADOWS:
     case EIDOS_OPT_SHADOW_INTENSITY:
     case EIDOS_OPT_FRAME_RATE:
+    case EIDOS_OPT_RENDERER:
     case EIDOS_OPT_BATTLE_BACKDROP:
     case EIDOS_OPT_BATTLE_PLATFORMS:
     case EIDOS_OPT_WEATHER_HAZE:
@@ -154,4 +178,12 @@ const void *eidos_opt_proc_table(void)
     static const SettingsStep steps[3] = { settings_init, settings_main, settings_exit };
 
     return steps;
+}
+
+const void *bw2_title_settings_proc(int menuOverlay, const void *menuProc)
+{
+    bw_ingame_settings_end();
+    g_title_overlay = menuOverlay;
+    g_title_proc = menuProc;
+    return eidos_opt_proc_table();
 }
