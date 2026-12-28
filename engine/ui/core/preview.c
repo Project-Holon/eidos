@@ -4,6 +4,7 @@
  */
 
 #include "core.h"
+#include "ui_styles.h"
 
 extern void *GAMESYSTEM_GetEvent(const void *gsys) __attribute__((weak));
 
@@ -22,10 +23,10 @@ static int g_try_show;              /* on the way, but on show: the battle's cha
 static int g_try_auto_a;            /* the battle's opening messages go on by themselves */
 static int g_card_state;            /* a card's picture (ui.h): 1 asked, 2 the frame without the preview's keys is drawn,
                                      * 3 its file is written */
-static int g_card_style;            /* the style it is of (0 Kosmos, 1 Plasma, 2 Harmonia) */
-static int g_card_done[3];          /* taken in this preview */
+static int g_card_style;            /* the style it is of (engine/platform/ui_styles.h) */
+static int g_card_done[EIDOS_UI_STYLE_COUNT];          /* taken in this preview */
 static char g_card_path[700];
-static const char *const k_try_ids[3] = { "kosmos", "plasma", "harmonia" };
+static const char *const k_try_ids[EIDOS_UI_STYLE_COUNT] = { EIDOS_UI_STYLES(EIDOS_UI_STYLE_ID) };
 static clock_t g_try_t0;            /* when the way began (EIDOS_UI_TRY_LOG) */
 volatile u32 g_ui_try_game_frames;  /* the game's frames, counted on its thread (EIDOS_UI_TRY_LOG) */
 static u32 g_try_gf0;               /* that count when the way began */
@@ -199,12 +200,12 @@ void ui_try_overlay(EidosUiCtx *c)
                     UI_FONT_SMALL, 1) + 10;
     }
     if (act == (int)BW_KEY_SELECT) {
-        int next = (eidos_settings_get(EIDOS_OPT_UI_THEME) + 1) % 3;
+        int next = (eidos_settings_get(EIDOS_OPT_UI_THEME) + 1) % EIDOS_UI_STYLE_COUNT;
         const char *now = ui_theme_active()->id;
 
-        for (i = 0; i < 3; i++) {
+        for (i = 0; i < EIDOS_UI_STYLE_COUNT; i++) {
             if (now != NULL && strcmp(now, ids[i]) == 0) {
-                next = (i + 1) % 3;     /* (a test may name the style: go on from the one shown) */
+                next = (i + 1) % EIDOS_UI_STYLE_COUNT;     /* (a test may name the style: go on from the one shown) */
             }
         }
         (void)eidos_settings_set(EIDOS_OPT_UI_THEME, next);
@@ -383,7 +384,7 @@ void ui_try_frame(EidosUiCtx *c)
         const char *now = ui_theme_active()->id;
         int st = -1, i;
 
-        for (i = 0; i < 3; i++) {
+        for (i = 0; i < EIDOS_UI_STYLE_COUNT; i++) {
             if (now != NULL && strcmp(now, k_try_ids[i]) == 0) {
                 st = i;
             }

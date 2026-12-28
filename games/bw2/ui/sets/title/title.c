@@ -11,6 +11,7 @@
 
 #include "update_check.h"
 #include "ui.h"
+#include "ui_styles.h"
 #include "game_mem.h"
 #include "game_text.h"
 #include "theme_pages.h"
@@ -71,4 +72,56 @@ void bw_update_check_start(void)
 const char *bw_update_available(void)
 {
     return NULL;
+}
+
+/* This game's own styles on the chooser (engine/ui/title/style.c), first there. */
+static const UiStyleSign k_own[] = {
+    { EIDOS_UI_STYLE_ACHROMA, "Black and white", { 0xF4F4F0u, 0xC8C8C2u, 0x5A5A5Eu }, {
+        "....DDLLL....",
+        "..DDDDLLLLL..",
+        ".DDDDDLLLLLL.",
+        ".DDDDDLLLLLL.",
+        "DDDDDDLLLLLLL",
+        "DDDDDDLLLLLLL",
+        "DDDDDDLLLLLLL",
+        "DDDDDDLLLLLLL",
+        "DDDDDDLLLLLLL",
+        ".DDDDDLLLLLL.",
+        ".DDDDDLLLLLL.",
+        "..DDDDLLLLL..",
+        "....DDLLL...." } },
+    { EIDOS_UI_STYLE_HOROS, "One slanted edge", { 0xB4F0C0u, 0x3CC468u, 0x1C7C40u }, {
+        ".........LBBB",
+        "........LBBBB",
+        "........LBBBB",
+        ".......LBBBBB",
+        ".......LBBBBB",
+        "......LBBBBBB",
+        "......LBBBBBB",
+        ".....LBBBBBBB",
+        ".....LBBBBBBB",
+        "....LBBBBBBBB",
+        "....LBBBBBBBB",
+        "...LBBBBBBBBB",
+        "...LDDDDDDDDD" } },
+    { EIDOS_UI_STYLE_HELIX, "Two leaning lanes", { 0xB8D8FFu, 0x4C98F0u, 0x2050A0u }, {
+        ".LB.......DD.",
+        ".LBB.....DD..",
+        "..LBB...DD...",
+        "...LBB.DD....",
+        "....LBBD.....",
+        ".....LBB.....",
+        "....DDLBB....",
+        "...DD..LBB...",
+        "..DD....LBB..",
+        ".DD......LB..",
+        ".DD......LBB.",
+        "..DD....LBB..",
+        "...DD..LBB..." } },
+};
+
+const UiStyleSign *eidos_ui_game_style_signs(int *n)
+{
+    *n = (int)(sizeof k_own / sizeof k_own[0]);
+    return k_own;
 }
