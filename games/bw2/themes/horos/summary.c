@@ -210,6 +210,18 @@ static int top_stat(const UiSummaryPage *m)
     return top;
 }
 
+/* A type's colour that is as dark as the bar's ground (Dark's) gets lighter. */
+static u32 bar_rgb(u32 rgb)
+{
+    const int r = (int)(rgb >> 16), g = (int)(rgb >> 8 & 255u), b = (int)(rgb & 255u), light = (r * 5 + g * 9 + b * 2) / 16, least = 120;
+
+    if (light >= 82 || light == 0) {
+        return rgb;
+    }
+    return (u32)(r * least / light > 255 ? 255 : r * least / light) << 16 | (u32)(g * least / light > 255 ? 255 : g * least / light) << 8
+         | (u32)(b * least / light > 255 ? 255 : b * least / light);
+}
+
 static void draw_stat(const Page *p, int i, float y, float h, int more)
 {
     const UiSummaryStat *t = &p->m->stat[i];
@@ -227,7 +239,7 @@ static void draw_stat(const Page *p, int i, float y, float h, int more)
     }
     pl_text_right(p->c, value, mid, s, p->s->ink, p->shadow, 4);
     if (x1 - x0 > 15.0f) {
-        const u32 rgb = i == 0 ? HP_RGB : pl_mon_type(&p->m->mon)->field;
+        const u32 rgb = i == 0 ? HP_RGB : bar_rgb(pl_mon_type(&p->m->mon)->field);
 
         pl_band(p->c, &p->line, x0 - 0.975f, x1 + 0.975f, y0 - 0.975f, y0 + 6.975f, PL_INK, 255);
         pl_band(p->c, &p->line, x0, x1, y0, y0 + 6.0f, 0x4A505Cu, 255);

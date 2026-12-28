@@ -39,12 +39,12 @@ static void draw_facts(EidosUiCtx *c, const PlSet *s, const HoRegion *r, const U
 /* The bar: ten pieces that light one after the other. */
 static void draw_pieces(EidosUiCtx *c, const PlSet *s, const HoRegion *r, float y, int done)
 {
-    const float x0 = ho_words(r, 259.5f) + 4.5f, gap = 3.75f, w = (r->right - 16.5f - x0 + gap) / (float)PIECES - gap;
-    const float top = y - 6.75f, foot = y + 6.75f, k = 4.5f;
+    const float x0 = ho_words(r, 259.5f) + 13.5f, k = 4.5f, step = (r->right - 3.75f - x0) / (float)PIECES;
+    const float w = step - 3.75f - 2.0f * k, top = y - 6.75f, foot = y + 6.75f;
     int i, layer;
 
     for (i = 0; i < PIECES; i++) {
-        const float x = x0 + (float)i * (w + gap);
+        const float x = x0 + (float)i * step;
         const int on = done * PIECES >= (i + 1) * 1000;
         const u32 rgb = pl_entry_rgb(UI_ENTRY_SAVE);
 
