@@ -353,6 +353,7 @@ starts. They can be set by hand to try that behaviour on a desktop.
 | `EIDOS_UI_FIELD_CGEAR=<frame>` | Clicks the C-GEAR button at that frame (`engine/ui/field/field.c`). |
 | `EIDOS_UI_FIELD_RIGHT=<frame>` | A right click on the field at that frame. |
 | `EIDOS_UI_FORCE_WORLD=1` | The one-screen view shows the world whatever the screen (`engine/ui/core/frame.c`). |
+| `EIDOS_UI_PAGES=0` | One-screen interface: Kosmos, Harmonia and Plasma keep the plain arrangement on the pages they draw whole, for before-and-after pictures (`engine/ui/theme_pages.c`). |
 | `EIDOS_UI_BARE=1` | Mock-ups: the world alone, with no interface and none of the game's 2D, to draw designs over. |
 | `EIDOS_UI_PLAIN_FIELD=1` | Before-and-after pictures: the game's own windows, lists, banners and lower cards stay on the field. |
 | `EIDOS_DS_SCREENS=1` | Both DS screens are made every frame, also where the layout shows one (`engine/boot/capture.c`). |
