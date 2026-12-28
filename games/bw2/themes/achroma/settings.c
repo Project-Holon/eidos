@@ -968,8 +968,12 @@ static void draw_front(const Page *p)
     q.right = x + wide;
     q.max = most;
     lines = lines_of(help, wide);
-    for (i = 0; i < r->n; i++) {
-        memset(&r->value[i].spot, 0, sizeof r->value[i].spot);
+    for (i = 0; i < m->n_row; i++) {    /* only the chosen row's choices lie on the page */
+        int k;
+
+        for (k = 0; k < UI_SETTINGS_VALUES; k++) {
+            memset(&m->row[i].value[k].spot, 0, sizeof m->row[i].value[k].spot);
+        }
     }
     if (fx_text_w(p->c, title, UI_FONT_LARGE, 3) <= wide + 4.0f || !p->asking) {
         const int thirds = fx_text_w(p->c, title, UI_FONT_LARGE, 4) <= wide + 4.0f ? 4 : 3;
