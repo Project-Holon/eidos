@@ -86,7 +86,7 @@ int title_prep_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int r
         int hn = 0, bw = W < 420 ? W - 80 : 340, bx = (W - bw) / 2, top = (H - bar) / 2 - 34;
 
         title_backdrop(c, W, H, (int)in->frame);
-        ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), 150);
+        ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), title_dim(150));
         ui_text(c, (W - ui_text_w(head, UI_FONT_LARGE) * 2) / 2, top - 22, head, UI_RAW(0xFFFFFFu),
                 (s32)UI_RAW(0x101014u), UI_FONT_LARGE, 2);
         ui_text(c, (W - ui_text_w(sub, UI_FONT_SMALL)) / 2, top + 14, sub, UI_RAW(0xBEC4D0u), (s32)UI_RAW(0x101014u),

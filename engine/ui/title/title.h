@@ -266,6 +266,10 @@ int title_saves_page(EidosUiCtx *c, struct UiSavesPage *m, const TitleMenuNow *n
 int title_menu_page_list(void);
 /* The menu's ground is the last picture of the title's scene. */
 int title_scene_behind(void);
+/* The game has such a scene: the floor (title_backdrop) is not its title's, and nothing stands in for the scene. */
+int title_has_scene(void);
+/* How dark the ground behind a window is: `floor` on the floor. */
+int title_dim(int floor);
 
 /* The way now, and what it asks of the view. */
 int title_way(TitleWay *w, EidosUiView *view);
@@ -295,7 +299,7 @@ extern const EidosUiRecipe title_recipe_menu;
 extern int g_title_keys;
 const char *title_menu_label(int kind);
 
-/* backdrop.c */
+/* backdrop.c: the title's ground behind a window (a game with a scene there: the scene, which is in the view) */
 void title_backdrop(EidosUiCtx *c, int W, int H, int frame);
 void title_row_draw(EidosUiCtx *c, int x, int y, int w, int h, const char *label,
                      int selected, int hover);

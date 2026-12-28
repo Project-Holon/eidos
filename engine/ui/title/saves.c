@@ -335,7 +335,7 @@ int title_saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     }
 
     title_backdrop(c, W, H, (int)in->frame);
-    ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), 150);
+    ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), title_dim(150));
     x0 = 10 + c->safe_l;
     y0 = 8;
     ww = W - 20 - c->safe_l - c->safe_r;

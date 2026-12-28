@@ -38,6 +38,18 @@ int title_scene_behind(void)
     return eidos_title_scene_live != NULL && eidos_title_scene_live();
 }
 
+int title_has_scene(void)
+{
+    return eidos_title_scene_live != NULL;
+}
+
+#define SCENE_DIM 110           /* the letters and the thin lines over it can be read, the scene still seen */
+
+int title_dim(int floor)
+{
+    return title_has_scene() ? SCENE_DIM : floor;
+}
+
 /* The zone's place name, by its header in the game's files: the game's own table is loaded only while the field
  * runs.  The first of the game's two worlds (0x70, 0x71) has a name for each version. */
 static const char *place_name(int zone, int white)

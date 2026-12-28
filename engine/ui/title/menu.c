@@ -624,7 +624,7 @@ static int menu_question(MenuFrame *mf)
         int lift = 0;
 
         title_backdrop(c, W, H, (int)in->frame);
-        ui_fill(c, 0, 0, W, H, 0x000000u, 150);
+        ui_fill(c, 0, 0, W, H, 0x000000u, title_dim(150));
         by = H - ui_bar_h(c) - 4 - 42;
         if (msgw != NULL && (*(const u16 *)msgw & 0x7FFFu) == 0x7FB2u) {
             by = H - ui_bar_h(c) - 4 - (msgw[6] * 8 + 10);

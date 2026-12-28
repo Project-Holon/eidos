@@ -117,9 +117,12 @@ void title_backdrop(EidosUiCtx *c, int W, int H, int frame)
 {
     const int hy = H * 30 / 100, nx = (W + 1) / 2, white = tt_white();
     const float scroll = (float)frame * 0.010f;
-    const int ready = floor_ready(W, H, white);
+    const int ready = !title_has_scene() && floor_ready(W, H, white);
     int x, y;
 
+    if (title_has_scene()) {
+        return;
+    }
     for (y = 0; y < H; y += 2) {
         float t = y < hy ? 0.0f : (float)(y - hy + 1) / (float)(H - hy);
         float z = 1.0f / (t + 0.07f);
