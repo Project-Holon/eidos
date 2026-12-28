@@ -159,6 +159,44 @@ int ui_strbuf_utf8(const void *strbuf, char *out, int cap, unsigned flags)
     return ui_utf8((const u16 *)((const u8 *)strbuf + SB_CHARS), (int)rd16(strbuf, SB_LENGTH), out, cap, flags);
 }
 
+/* struct TextPrinter (arm9/printsys.c): the character that is printed next. */
+#define TP_CURSOR   0x14u
+
+int ui_strbuf_page(const void *strbuf, const void *printer, char *out, int cap, unsigned flags)
+{
+    const u16 *text, *at;
+    int i, n, first = 0, end = 0, next = 0, k;
+
+    out[0] = '\0';
+    if (strbuf == NULL || rd32(strbuf, SB_MAGIC) != SB_LIVE) {
+        return 0;
+    }
+    text = (const u16 *)((const u8 *)strbuf + SB_CHARS);
+    n = (int)rd16(strbuf, SB_LENGTH);
+    at = printer != NULL ? (const u16 *)rdp(printer, TP_CURSOR) : NULL;
+    if (at < text || at > text + n) {
+        at = text + n;                          /* it is done, its work is another's now */
+    }
+    for (i = 0; i < n && text[i] != CH_END; i = k) {
+        k = i + 1;
+        if (text[i] == CH_TAG && i + 2 < n) {
+            k = i + 3 + (int)text[i + 2];
+            if (text[i + 1] == TAG_SCROLL || text[i + 1] == TAG_CLEAR) {
+                if (end > next && at <= text + k) {
+                    break;      /* it waits here, the cursor behind the tag */
+                }
+                next = k;
+                continue;
+            }
+        }
+        if (first != next) {
+            first = next;       /* (a pause with nothing after it starts no page) */
+        }
+        end = k;
+    }
+    return ui_utf8(text + first, end - first, out, cap, flags);
+}
+
 int ui_open_bank_text(void *bank, u32 index, char *out, int cap, unsigned flags)
 {
     struct {
