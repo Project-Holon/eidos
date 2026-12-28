@@ -718,6 +718,9 @@ static char **mobile_args(int *argc)
     /* the first-run screen names the ROM's folder (host/pick_switch.c) */
     setenv("EIDOS_CONSOLE", "Switch", 1);
     setenv("EIDOS_ROM_FOLDER", "sdmc:/switch/eidos/", 1);
+#if defined(__SWITCH2__)
+    setenv("EIDOS_DEFAULT_SHADOWS", "original", 1);  /* engine/platform/settings.c */
+#endif
 #endif
     snprintf(file, sizeof file, "%senv.txt", pref);
     if ((f = fopen(file, "r")) != NULL) {

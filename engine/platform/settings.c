@@ -361,6 +361,14 @@ static void model_defaults(Model *m)
     for (o = 0; o < EIDOS_OPT_COUNT; o++) {
         m->v[o] = k_options[o].def;
     }
+    {
+        /* Switch 2 (host/main.c): soft shadows are too slow for its battles */
+        const char *shadows = getenv("EIDOS_DEFAULT_SHADOWS");
+
+        if (shadows != NULL && strcmp(shadows, "original") == 0) {
+            m->v[EIDOS_OPT_SHADOWS] = EIDOS_SHADOWS_ORIGINAL;
+        }
+    }
     for (b = 0; b < NBTN; b++) {
         for (s = 0; s < EIDOS_BIND_SLOTS; s++) {
             m->key[b][s] = 0;
