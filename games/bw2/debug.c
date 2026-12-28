@@ -16,7 +16,7 @@
  *     exits                       prints the zone's exits
  *     party SPECIES[.FORM]:LEVEL,...    the party becomes these
  *     moves MEMBER M,M,M,M        a member's moves
- *     dex FIRST LAST              these species count as caught (the Pokedex
+ *     dex FIRST LAST              these species count as caught, every form (the Pokedex
  *                                 lists cannot be opened with none seen)
  *     item ID COUNT
  *     flag ID [0]                 sets (resets) an event flag
@@ -95,6 +95,7 @@ u16  *ZONEDATA_GetEventWorkAddress(void *ev, u32 id);
 void *GAME_DATA_GetSaveControl(const void *gd);
 void *ZUKAN_SAVE_GetBlock(void *save);
 void  ZUKAN_SAVE_RegisterCaught(void *dex, void *mon);
+u16   ZUKAN_SAVE_GetFormCount(u32 species);
 void  POKEPARTY_Init(void *party);
 u32   POKEPARTY_Add(void *party, const void *mon);
 int   POKEPARTY_GetCount(const void *party);
@@ -273,7 +274,7 @@ static void party(const char *s)
 static void dex(const char *s)
 {
     void *gd, *mon;
-    unsigned a = 0, b = 0;
+    unsigned a = 0, b = 0, forms, i;
 
     if (quiet_field() == NULL || sscanf(s, "%u %u", &a, &b) != 2 || a == 0 || b > 649) {
         refuse("dex");
@@ -281,9 +282,14 @@ static void dex(const char *s)
     }
     gd = GAMESYSTEM_GetGameData(game_system());
     for (; a <= b; a++) {
-        mon = POKE_TOOL_Create((u16)a, 5, 0, 4);
-        ZUKAN_SAVE_RegisterCaught(ZUKAN_SAVE_GetBlock(GAME_DATA_GetSaveControl(gd)), mon);
-        (void)GFL_HEAP_Free(mon);
+        /* every form, and a few of each: both genders come up */
+        forms = ZUKAN_SAVE_GetFormCount(a);
+        for (i = 0; i < 4 * (forms < 1 ? 1 : forms); i++) {
+            mon = POKE_TOOL_Create((u16)a, 5, 0, 4);
+            POKE_TOOL_SetPartyValue(mon, 0x6F, i / 4);     /* the form (poke_tool_param.h) */
+            ZUKAN_SAVE_RegisterCaught(ZUKAN_SAVE_GetBlock(GAME_DATA_GetSaveControl(gd)), mon);
+            (void)GFL_HEAP_Free(mon);
+        }
     }
 }
 
