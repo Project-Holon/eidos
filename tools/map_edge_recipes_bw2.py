@@ -339,8 +339,16 @@ def rumination():
     return p
 
 
+def route2():
+    """The gate to Accumula Town: the town's block has the town's own textures, the route draws nothing of it."""
+    p = Place("route2", 0, "Route 2", {6: (23, 20)})
+    p.carry(6, 766, 640, 768, 672, 768, 640, 784, 672)
+    return p
+
+
 def route3():
-    p = Place("route3", 0, "Route 3", {104: (23, 16)})
+    p = Place("route3", 0, "Route 3", {104: (23, 16), 15: (21, 18)})
+    p.carry(15, 672, 576, 674, 608, 656, 576, 672, 608)     # behind the gate to Striaton City
     p.carry(104, 672, 541, 676, 544, 660, 541, 672, 544)
     p.carry(104, 764, 540, 768, 544, 768, 540, 775, 544)
     return p
@@ -517,7 +525,7 @@ def pledge_a():
     return p
 
 
-PLACES = [aspertia, court, floc, r20, ranch, vcomp, pokestar, resort, lostlorn, route5, route9, route11, village_bridge, route12, route21, route23, icirrus, moor, route8, pinwheel, rumination, route3, route4, nimbasa_park, twist, twist_199, pinwheel_in, dreamyard, route15, vroad_588, shrine, pledge, dragonspiral, route4_w, twist_199_w, moor_w, pledge_a]
+PLACES = [aspertia, court, floc, r20, ranch, vcomp, pokestar, resort, lostlorn, route5, route9, route11, village_bridge, route12, route21, route23, icirrus, moor, route8, pinwheel, rumination, route2, route3, route4, nimbasa_park, twist, twist_199, pinwheel_in, dreamyard, route15, vroad_588, shrine, pledge, dragonspiral, route4_w, twist_199_w, moor_w, pledge_a]
 
 
 # The blocks the game puts into the same cells for the season or for what has happened (a/0/1/0), drawn alike at their
