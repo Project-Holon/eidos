@@ -25,6 +25,8 @@ typedef struct ShadeFiles {
     struct { u8 *p; u32 n; } f[SHADE_FILES];
 } ShadeFiles;
 
+#define SHADE_FORMS 650u        /* a/0/0/4: from this block on the other forms of a Pokemon */
+
 /* Which recipe: kind 0 a Pokemon of a/0/0/4 (num: its block of 20 members), 1 a trainer (num: its block of 8). */
 typedef struct ShadeWho {
     u8 kind, back, female;
@@ -56,22 +58,28 @@ int shade_dir(const float d[3]);
 
 /* ---- making (make.c) ---- */
 
-enum { SHADE_NO_RECIPE = 1, SHADE_CHANGED, SHADE_NO_MEMORY, SHADE_STOPPED };
+enum { SHADE_NO_RECIPE = 1, SHADE_CHANGED, SHADE_NO_MEMORY, SHADE_STOPPED, SHADE_NO_MOVES };
 
 /* The packed record of a sheet for the direction `dir`, or for all of them (-1), in *rec (free it).  0, or one of the
- * above: SHADE_CHANGED when the files are not those the recipe was drawn for (a mod's sprite).  *stop, when set by
+ * above: SHADE_CHANGED when the files fit no recipe (shade_fits: another game's or a mod's sprite).  *stop, when set by
  * another thread, ends the work early.  Works on any thread, and on several sheets at once. */
 int shade_make(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, u8 **rec, u32 *n);
 /* The same with no look at the sum, in `space` bytes; *used: what it took of them (tools/shade_sums.c). */
 int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, u32 space, u32 *used,
                   u8 **rec, u32 *n);
-/* 1 when there is a recipe for it, whatever its files hold. */
+/* How the files fit the recipes: one was drawn for this very picture; the picture is another one in the same colours, and
+ * the sheet is made by the plain rule, with nothing that was noted for places on the old one; or not at all. */
+enum { SHADE_FITS_NOT, SHADE_FITS_COLOURS, SHADE_FITS };
+int shade_fits(const ShadeWho *who, const ShadeFiles *files);
+u32 shade_colours_sum(const ShadeFiles *f);
+/* 1 when there is a recipe for it, whatever its files hold, or when only they can tell (a Pokemon's other form). */
 int shade_has_recipe(const ShadeWho *who);
 /* The recipes, one after the other; 0 past the last. */
 int shade_recipe_at(unsigned i, ShadeWho *who);
-/* The sum over a sprite's files, and the one its recipe was drawn for (0: none). */
+/* The sum over a sprite's files. */
 u64 shade_files_sum(const ShadeFiles *files);
-u64 shade_recipe_sum(const ShadeWho *who);
+/* 1 when the shade of its sheet is the same in every pose. */
+int shade_is_still(const ShadeWho *who);
 /* Bytes of work space a recipe takes. */
 u32 shade_recipe_space(const ShadeWho *who);
 
@@ -104,7 +112,8 @@ typedef struct ShadeMoves {
 
 /* Which of its sequences the figure is in, and which frame it and each of its nodes shows. */
 u64 shade_pose_key(u32 seq, u32 top, const u16 *node, u32 n);
-/* As shade_make for one direction, in shade_recipe_space bytes and some more; *out is one block (free it). */
+/* As shade_make for one direction, in shade_recipe_space bytes and some more; *out is one block (free it).  SHADE_NO_MOVES:
+ * its shade is told at rest and stays with the body (every Pokemon). */
 int shade_moves(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, ShadeMoves **out);
 /* The pose with that key, -1: not known. */
 int shade_moves_find(const ShadeMoves *m, u64 key);

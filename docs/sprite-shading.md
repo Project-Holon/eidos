@@ -21,8 +21,10 @@ engine/g3d/hw3d.c        asks for each 256 x 128 picture it decodes
 
 There is a recipe for 445 sheets: the Pokémon of Unova (494 and up) from the
 front and from behind, and the trainers of a/0/7/2 and a/0/7/3. A recipe is
-text (`recipes.txt`, `people.txt`): which parts a figure has and how they are
-rounded. It holds nothing of the picture. The picture comes from the player's
+text (`recipes.txt`, `people.txt`). A Pokémon's says which colours belong
+together as light and shade, and which places are kept as they are drawn. A
+trainer's says which parts the figure has and how they are rounded. Neither holds
+anything of the picture. The picture comes from the player's
 own game files.
 
 `make.c` turns a recipe and the sprite's files into a record for 64 directions
@@ -32,10 +34,61 @@ of the light: four heights (30, 42, 55 and 70 degrees) and sixteen turns.
 The maths is done by our own functions (`num.c`), so that every build makes the
 same bytes.
 
-A recipe names places on the sheet. On another picture they mean nothing, so
-`sums.txt` has the sum of the files each recipe was drawn for. When a mod or
-another cartridge has other files, the sprite keeps the game's own drawing, and
-the log says so once. A sprite with other colours only is still shaded.
+## The rule for a Pokémon
+
+`soft.c` has one rule for all of them (engine 7 in the recipes). It works on the
+resting picture:
+
+- With the light in front, the picture is the game's own, dot for dot.
+- The drawing says how the body is rounded. Its outline gives the roundness, and
+  its own light and shade say where the artist's light stood. Parts that touch
+  without a line between them are one body and share one edge.
+- For another light the edge between light and shade goes over that body as one
+  curve. Behind it lie up to three steps of the sprite's own colours. The rim of
+  the body stays lit longest with the light behind.
+- A picture that the animation puts in place of another one (a turned head) does not
+  show at rest. It is as round as the one it stands for, and its own drawing counts
+  like that of the resting picture.
+- Eyes, lids, joints and other narrow lines keep their shade in every light. The
+  shine drawn on a body goes out in the shade. A colour that has no shade of its
+  own is darkened by a fifth.
+
+At the end of a recipe's line there can be notes, for what a drawing cannot say.
+The numbers are the parts, in the order the builder counts them:
+
+| Note | Meaning |
+| --- | --- |
+| `body 1 2` | these parts are one body |
+| `alone 3` | a body of its own |
+| `balls 1 at X Y RX RY ...` | made of these balls |
+| `round 1` | as round as a ball |
+| `sheet 2` | thin: a wing, a leaf, a fin |
+| `hold 4` | keeps the light and shade it is drawn with |
+| `mark 2 at 0`, `nomark 2` | a mark on part 0, or no mark |
+| `box 3`, `box 3 at AZ EL` | flat faces, the part turned to that side |
+| `bow 1`, `plain 1` | its edge is always a bow, or never |
+| `patch 2 at 7` | a small field on part 7, cut by that part's edge |
+| `strong 4` | a strong colour: it goes half way to its shade first |
+| `dull 0` | its light colour is that of another part: where it is drawn dark it comes only half way into the light |
+
+## Another picture under the same number
+
+What a recipe says of places means nothing on another picture. Black 2 and White
+2 have drawn many sprites again, and mods do it too. So `sums.txt` has two sums
+for each recipe: over the sprite's files and over its palette (`shade_fits`).
+
+- The files are the recipe's own: all of the recipe counts.
+- Other files and the same palette: a Pokémon gets the plain rule, by the
+  recipe's colours alone. Its places, its notes and its glow are left out.
+- Another palette too, or a trainer: the sprite keeps the game's own drawing, and
+  the log says so once.
+
+The other forms of a Pokémon (block 650 of a/0/0/4 and up) have other numbers in
+Black 2 than in Black. There the sums alone say which recipe is theirs.
+
+A sprite can have a recipe for each game. The second one is a second line for the
+same number in `recipes.txt` and in `sums.txt`. A shiny one or a player in their
+own look changes none of the sums, their colours are put in later.
 
 ## When the sheets are made
 
@@ -62,8 +115,12 @@ in view.
 
 ## While a sprite moves
 
-The light stays where it is and the body moves under it, so the shade changes
-with every pose of the animation, in the animation's own steps.
+The shade of a Pokémon is told at rest and stays with its body in every pose, so
+nothing flickers and there is nothing to make (`shade_is_still`).
+
+The rest of this section is for the trainers. The light stays where it is and the
+body moves under it, so the shade changes with every pose of the animation, in the
+animation's own steps.
 
 This part is our reading of the drawing, not something the game's files say.
 They only move, turn and stretch flat pieces. `poses.c` reads a turn out of
@@ -76,8 +133,7 @@ them by one rule for every sprite, with one strength for all (`STRENGTH`):
   dot of sliding means. A part goes with the turn of what it hangs on. It never
   turns that one: wings that beat do not turn the body.
 - Where the animation puts another picture in a piece's place (a wing up, level,
-  down), the piece has slid by how far the middle of its picture has moved. In 113
-  of the 344 sheets a picture of 200 dots or more is swapped.
+  down), the piece has slid by how far the middle of its picture has moved.
 - A part turns 57 degrees at the most. One that jumps somewhere in the animation
   turns 29 at the most in all of it, or it would go from light to shade at once.
 - A turn in the picture itself is taken from the file as it is. A picture that is
@@ -117,10 +173,7 @@ whose pieces lie nearest to it (`shade_moves_near`).
 
 The game sets the pieces between two dots, so of a piece under another a sliver
 can show that is thinner than a dot. It has the light of the dot beside it that
-shows, or a thin line would run over the body (`test_shade_moves`). Three sheets
-keep a sliver of a quarter dot: 508, 593 and the female 592, from the front. There
-the hidden row is shaded and the dots beside it keep the game's own drawing, so
-there is no light to take over.
+shows, or a thin line would run over the body (`test_shade_moves`).
 
 ## Drawing
 
@@ -165,12 +218,13 @@ too: `mosaic.c` follows the game's own walk over the picture.
 ## Tests
 
 `test_shade` checks the record, the mosaic and the reader without game data, and
-five of the game's own sheets and the poses of two against the approved result
-with it. `test_shade_moves` looks for thin lines in the poses of five sheets, or
-of all with `ALL=1`, and checks that a way to stand that is not known gets the
-nearest pose. `test_shade_hw` checks that the 3D hardware's store of
+five of the game's own sheets against the approved result with it, and what a
+changed picture or palette gets. `test_shade_moves` looks for thin lines in the
+poses of five trainers, or of all with `ALL=1`. `test_shade_hw` checks that the 3D hardware's store of
 decoded textures draws a sheet again when only its light changed. After a change
-of a recipe, `SUMS=1 test_shade DATA_ROOT` prints `sums.txt` anew.
+of a recipe, `SUMS=1 test_shade DATA_ROOT OTHER_ROOT` prints `sums.txt` anew. The
+second folder is Black 2's data, for the second lines. After a new recipe it takes
+two rounds, the work space is right from the second one on.
 
 `EIDOS_SHADE` (off, or SELECT in a battle), `EIDOS_SHADE_LOG` and
 `EIDOS_SHADE_SLOW` are in

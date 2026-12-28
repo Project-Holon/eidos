@@ -5,10 +5,8 @@
  * than a dot.  When that sliver has another light than both its sides, a thin line runs over the body.  This draws the
  * poses four times as large and looks for such lines, three dots long or more, that are not there at rest.
  *
- * It also goes through too little of an animation on purpose: a way to stand that is not known has to get the nearest pose.
- *
- *     test_shade_moves DATA_ROOT          five sheets that had them once
- *     ALL=1 test_shade_moves DATA_ROOT    every sheet, some minutes; it names those with a line
+ *     test_shade_moves DATA_ROOT          five trainers that move (a Pokemon's shade stays with it)
+ *     ALL=1 test_shade_moves DATA_ROOT    every trainer; it names those with a line
  */
 
 #include <math.h>
@@ -28,16 +26,16 @@ static u8 g_shown[SHADE_TEXELS], g_thin[NFIG * BIG * BIG];
 
 static int read_files(const ShadeWho *w, ShadeFiles *f)
 {
-    static const u8 poke[SHADE_FILES] = { 2, 5, 6, 7, 8, 18 };
+    static const u8 people[SHADE_FILES] = { 1, 3, 4, 5, 6, 0 };
     BwArcFile arc;
     int i, rc = 0;
 
     memset(f, 0, sizeof *f);
-    if (bw_arc_open(&arc, "a/0/0/4") != 0) {
+    if (bw_arc_open(&arc, w->back ? "a/0/7/3" : "a/0/7/2") != 0) {
         return -1;
     }
     for (i = 0; i < SHADE_FILES && rc == 0; i++) {
-        const u32 m = w->num * 20u + poke[i] + (i == SHADE_SHEET ? w->female : 0u) + (w->back && i < SHADE_FIGURE ? 9u : 0u);
+        const u32 m = w->num * 8u + people[i];
         const long n = bw_arc_member_size(&arc, m);
 
         f->f[i].p = n > 0 ? (u8 *)malloc((size_t)n) : NULL;
@@ -203,81 +201,9 @@ static int sheet(const ShadeWho *who)
     return found;
 }
 
-static int differ(const ShadeSheet *a, const ShadeSheet *b)
-{
-    int i, n = 0;
-
-    for (i = 0; i < (int)SHADE_TEXELS; i++) {
-        n += memcmp(&a->pen[a->at[i]], &b->pen[b->at[i]], sizeof(ShadePen)) != 0;
-    }
-    return n;
-}
-
-/* Knowing the animation only until each picture was there once, the nearest pose is far better than going on with the last known one. */
-static void nearest(const ShadeWho *who)
-{
-    static ShadeSheet rest, right, got, kept;
-    const int all = shade_walk_most;
-    ShadeFiles f;
-    ShadeMoves *m = NULL, *few = NULL;
-    Arena *a = shade_arena_new(8u << 20, NULL);
-    Side *s = a != NULL ? (Side *)shade_arena_get(&a, sizeof *s) : NULL;
-    u8 *rec = NULL;
-    u32 n = 0;
-    int t, i, ticks = 0, last = 0, unknown = 0, none = 0;
-    long near_by = 0, last_by = 0;
-
-    if (read_files(who, &f) == 0 && s != NULL && shade_make(who, &f, 34, NULL, &rec, &n) == 0 && shade_open(rec, n, 34, &rest) == 0
-        && shade_moves(who, &f, 34, NULL, &m) == 0) {
-        shade_side_read(s, &f, &a);
-        for (i = 0; i < s->top[0].n; i++) {
-            ticks += s->top[0].fr[i].n;
-        }
-        shade_walk_most = ticks;
-        (void)shade_moves(who, &f, 34, NULL, &few);
-        shade_walk_most = all;
-        for (t = 0; few != NULL && t < 10 * ticks; t++) {
-            const u64 key = draw(s, t, 1, g_small);
-            const int k = shade_moves_find(few, key), full = shade_moves_find(m, key);
-            int by;
-
-            if (k >= 0) {
-                last = k;
-                continue;
-            }
-            by = shade_moves_near(few, 0, (u32)g_top, g_node, (u32)g_nodes);
-            unknown++;
-            if (by < 0 || full < 0) {
-                none++;
-                continue;
-            }
-            shade_moves_put(m, full, &rest, &right);
-            shade_moves_put(few, by, &rest, &got);
-            shade_moves_put(few, last, &rest, &kept);
-            near_by += differ(&right, &got);
-            last_by += differ(&right, &kept);
-        }
-    }
-    printf("  %u after %d ticks: %d of %d ticks unknown, %d without a pose; %ld texels off a tick, %ld with the last known pose\n", who->num, ticks,
-           unknown, 10 * ticks, none, unknown > 0 ? near_by / unknown : 0, unknown > 0 ? last_by / unknown : 0);
-    BW_CHECK_EQ("there were unknown ways", unknown > 0, 1);
-    BW_CHECK_EQ("each has a pose", none, 0);
-    BW_CHECK_EQ("the nearest is less than half as far off", 2 * near_by < last_by, 1);
-    for (i = 0; i < SHADE_FILES; i++) {
-        free(f.f[i].p);
-    }
-    free(few);
-    free(m);
-    free(rec);
-    if (a != NULL) {
-        shade_arena_free(a);
-    }
-}
-
 int main(int argc, char **argv)
 {
-    static const ShadeWho k[] = { { 0, 0, 0, 641 }, { 0, 1, 0, 644 }, { 0, 1, 0, 558 }, { 0, 1, 0, 530 }, { 0, 0, 0, 643 } };
-    static const ShadeWho k_long[] = { { 0, 1, 0, 637 }, { 0, 1, 0, 609 } };     /* long rounds */
+    static const ShadeWho k[] = { { 1, 0, 0, 37 }, { 1, 0, 0, 38 }, { 1, 0, 0, 40 }, { 1, 1, 0, 0 }, { 1, 1, 0, 3 } };
     ShadeWho w;
     unsigned i;
 
@@ -286,13 +212,8 @@ int main(int argc, char **argv)
         for (i = 0; getenv("ALL") == NULL && i < sizeof k / sizeof k[0]; i++) {
             BW_CHECK_EQ("no line over the body", sheet(&k[i]), 0);
         }
-        if (getenv("ALL") == NULL) {
-            for (i = 0; i < sizeof k_long / sizeof k_long[0]; i++) {
-                nearest(&k_long[i]);
-            }
-        }
         for (i = 0; getenv("ALL") != NULL && shade_recipe_at(i, &w); i++) {
-            const int n = w.kind == 0 ? sheet(&w) : 0;
+            const int n = w.kind != 0 ? sheet(&w) : 0;
 
             if (n != 0) {
                 printf("  %u%s%s: %d\n", w.num, w.back ? " back" : "", w.female ? " female" : "", n);

@@ -129,12 +129,14 @@ typedef struct {
     int nshine;
     Shine *shine;
     struct People *who; /* a trainer, NULL for a Pokemon */
+    const char *notes; /* engine 7: the words at the end of the line (soft.c) */
 } Recipe;
 
 void *shade_arena_get(Arena **a, size_t n);
 Arena *shade_arena_new(size_t size, const volatile int *stop);
 void shade_arena_free(Arena *a);
 int shade_recipe_read(const char **p, Recipe *r, Arena **a); /* one line of recipes.txt; 0 at the end */
+void shade_recipe_plain(Recipe *r); /* only what it says of the colours */
 void shade_side_read(Side *s, const ShadeFiles *f, Arena **a);
 void shade_side_colours(const ShadeFiles *f, double (*pal)[3], Arena **a);
 #include "people.h"
@@ -266,9 +268,11 @@ typedef struct Made {
     Side *side; /* the sprite's own */
     const Side *sheet; /* ... a trainer's laid apart into parts */
     Maps *m;
+    struct Soft *soft; /* engine 7 */
 } Made;
 int shade_begin(Made *o, const ShadeWho *who, const ShadeFiles *files, const volatile int *stop, u32 space);
 void shade_end(Made *o);
+void shade_made_light(Made *o, const double *L, u16 *pen); /* one light -> the pens of the sheet, by the recipe's engine */
 void shade_seen(int dir, double out[3]); /* the direction as the sprite has it */
 
 extern const int k_shade_dy[4], k_shade_dx[4];

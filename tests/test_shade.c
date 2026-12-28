@@ -284,24 +284,28 @@ static void files_free(ShadeFiles *f)
     }
 }
 
-static int sums(void)
+/* `other`: the data of another game, for the second recipes of the sprites that it has drawn again. */
+static int sums(const char *data, const char *other)
 {
-    ShadeWho w;
+    ShadeWho w, was;
     unsigned i;
 
-    printf("# kind num back female, the sum of the sprite's files, KB of work space (made by test_shade with SUMS=1)\n");
+    printf("# kind num back female, the sum of the sprite's files, KB of work space, the sum of its palette (made by test_shade with SUMS=1)\n");
     for (i = 0; shade_recipe_at(i, &w); i++) {
         ShadeFiles f;
         u8 *rec = NULL;
         u32 used = 0, n;
         u64 sum;
+        const int second = i > 0 && w.kind == was.kind && w.num == was.num && w.back == was.back && w.female == was.female;
 
+        was = w;
+        bw_set_data_root(second && other != NULL ? other : data);
         if (read_files(&w, &f) != 0 || shade_make_in(&w, &f, -1, NULL, 80u << 20, &used, &rec, &n) != 0) {
             fprintf(stderr, "test_shade: %u %u %u: no sheet\n", w.kind, w.num, w.back);
             return 1;
         }
         sum = shade_files_sum(&f);
-        printf("%u %u %u %u %08x%08x %u\n", w.kind, w.num, w.back, w.female, (u32)(sum >> 32), (u32)sum, (used + 131071u) / 65536u * 64u);
+        printf("%u %u %u %u %08x%08x %u %08x\n", w.kind, w.num, w.back, w.female, (u32)(sum >> 32), (u32)sum, (used + 131071u) / 65536u * 64u, shade_colours_sum(&f));
         free(rec);
         files_free(&f);
     }
@@ -334,10 +338,10 @@ static int game_poses(const ShadeWho *who, const ShadeFiles *f, u32 n, u64 sum)
 static int game_sheets(void)
 {
     static const struct { ShadeWho who; u64 pens; u32 glow_most, glow; } k[] = {
-        { { 0, 0, 0, 495 }, 0x42992C8123C2E8E5ull, 0, 0 },              /* Snivy, both sides */
-        { { 0, 1, 0, 495 }, 0x8314DD15BD6A1465ull, 0, 0 },
-        { { 0, 0, 0, 607 }, 0x80A4061511AACDF5ull, 143, 0x027486FAu },  /* Litwick: a flame */
-        { { 0, 1, 0, 607 }, 0x641B65768CD20E55ull, 128, 0xD9BC6F16u },
+        { { 0, 0, 0, 495 }, 0x86E67C0D644EF4C3ull, 0, 0 },              /* Snivy, both sides */
+        { { 0, 1, 0, 495 }, 0x558A7596A300BB9Eull, 0, 0 },
+        { { 0, 0, 0, 607 }, 0xAE8D044A61565065ull, 143, 0x027486FAu },  /* Litwick: a flame */
+        { { 0, 1, 0, 607 }, 0x152F830CC8BEA8F5ull, 128, 0xD9BC6F16u },
         { { 1, 0, 0, 4 }, 0x4DBB88ED2E8C3065ull, 0, 0 },                /* a trainer */
     };
     const ShadeWho old = { 0, 0, 0, 25 };
@@ -351,7 +355,7 @@ static int game_sheets(void)
         u64 h = START, g = 0;
 
         BW_REQUIRE("the sprite's files", read_files(&k[i].who, &f) == 0);
-        BW_CHECK_EQ("they are those of the recipe", shade_files_sum(&f) == shade_recipe_sum(&k[i].who), 1);
+        BW_CHECK_EQ("they are those of the recipe", shade_fits(&k[i].who, &f), SHADE_FITS);
         BW_REQUIRE("the sheet is made", shade_make(&k[i].who, &f, -1, NULL, &rec, &n) == 0);
         for (d = 0; d < SHADE_DIRS; d++) {
             BW_REQUIRE("a direction opens", shade_open(rec, n, d, &g_s) == 0);
@@ -376,14 +380,21 @@ static int game_sheets(void)
         rec = NULL;
         if (i == 0) {
             f.f[SHADE_SHEET].p[f.f[SHADE_SHEET].n / 2u] ^= 1u;
-            BW_CHECK_EQ("a changed picture is refused", shade_make(&k[i].who, &f, -1, NULL, &rec, &n), SHADE_CHANGED);
+            BW_CHECK_EQ("a changed picture gets the plain rule", shade_fits(&k[i].who, &f), SHADE_FITS_COLOURS);
+            f.f[SHADE_PALETTE].p[f.f[SHADE_PALETTE].n - 1u] ^= 1u;
+            BW_CHECK_EQ("in other colours it is refused", shade_make(&k[i].who, &f, -1, NULL, &rec, &n), SHADE_CHANGED);
+            f.f[SHADE_PALETTE].p[f.f[SHADE_PALETTE].n - 1u] ^= 1u;
             f.f[SHADE_SHEET].p[f.f[SHADE_SHEET].n / 2u] ^= 1u;
             f.f[SHADE_PALETTE].p[f.f[SHADE_PALETTE].n - 1u] ^= 1u;
-            BW_CHECK_EQ("other colours are not", shade_files_sum(&f) == shade_recipe_sum(&k[i].who), 1);
+            BW_CHECK_EQ("other colours are not", shade_fits(&k[i].who, &f), SHADE_FITS);
             BW_CHECK_EQ("it can be stopped", shade_make(&k[i].who, &f, -1, &stop, &rec, &n), SHADE_STOPPED);
             BW_CHECK_EQ("no recipe, no shading", shade_make(&old, &f, -1, NULL, &rec, &n), SHADE_NO_RECIPE);
         }
-        if ((i == 0u && game_poses(&k[i].who, &f, 36, 0xAE7E97BDB73984C2ull) != 0) || (i == 3u && game_poses(&k[i].who, &f, 74, 0xA908E2BB8DB3CA42ull) != 0)) {
+        if (k[i].who.kind == 0) {
+            ShadeMoves *m = NULL;
+
+            BW_CHECK_EQ("the shade stays with a Pokemon in every pose", shade_moves(&k[i].who, &f, 34, NULL, &m) == SHADE_NO_MOVES && m == NULL, 1);
+        } else if (game_poses(&k[i].who, &f, 1, START) != 0) {
             return 1;
         }
         files_free(&f);
@@ -394,8 +405,7 @@ static int game_sheets(void)
 int main(int argc, char **argv)
 {
     if (getenv("SUMS") != NULL && argc > 1) {
-        bw_set_data_root(argv[1]);
-        return sums();
+        return sums(argv[1], argc > 2 ? argv[2] : NULL);
     }
     directions();
     if (record() != 0) {

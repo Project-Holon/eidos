@@ -17,6 +17,11 @@ typedef struct Turn {
 } Turn;
 
 typedef struct Posed {
+    const Mat3 *go;                 /* of each cell: what has moved it since the resting pose, */
+    const u8 *gone;                 /* ... whether that is known, */
+    const int *stands;              /* ... the cell at rest it is in place of, -1 */
+    double *under;                  /* of each texel: how deep it lies in another part's shadow at rest, below 0 not */
+    int fell;                       /* under is there */
     const Drawn *now;               /* NULL: the figure at rest */
     const Turn *turn;               /* of each part */
     Drawn rest;

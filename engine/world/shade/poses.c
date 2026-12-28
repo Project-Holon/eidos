@@ -559,8 +559,7 @@ static void turns(Figure *f, int far)
                 }
             }
         }
-        f->turn[k].down = f->one[q][0];
-        f->turn[k].right = f->one[q][1];
+        f->turn[k].down = f->turn[k].right = 0;
     }
 }
 
@@ -991,6 +990,9 @@ static int walk(Figure *f, const Side *raw, int seq, int far, const double *l, c
             draw(f, top, t, &f->now_);
             f->p->turn = f->turn;
             f->p->now = &f->now_;
+            f->p->go = f->move;
+            f->p->gone = f->now;
+            f->p->stands = f->stands;
             space = f->m->a->at;
             shade_maps_light(f->m, l, pen);
             f->m->a->at = space;
@@ -1018,6 +1020,11 @@ int shade_moves(const ShadeWho *who, const ShadeFiles *files, int dir, const vol
 
     *out = NULL;
     memset(&o, 0, sizeof o);
+    memset(&w, 0, sizeof w);
+    if (shade_is_still(who)) {
+        rc = SHADE_NO_MOVES;
+        goto out;
+    }
     rc = shade_begin(&w, who, files, stop, shade_recipe_space(who));
     if (rc != 0) {
         goto out;

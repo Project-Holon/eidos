@@ -22,7 +22,7 @@
 Posed *shade_posed_new(Maps *M)
 {
     const size_t n = (size_t)M->nt, f = (size_t)M->nform + 1u;
-    const size_t size = sizeof(Posed) + sizeof(double) * (n * 10u + f) + sizeof(int) * n * 14u + n * 5u + f * f;
+    const size_t size = sizeof(Posed) + sizeof(double) * (n * 11u + f) + sizeof(int) * n * 14u + n * 5u + f * f;
     Posed *P = (Posed *)calloc(1, size);
     double *d;
     int *i;
@@ -43,7 +43,8 @@ Posed *shade_posed_new(Maps *M)
     P->c = d + 7 * n;
     P->d = d + 8 * n;           /* (two of them: shade_maps_steps keeps its edge in the second) */
     P->room = d + 10 * n;
-    i = (int *)(void *)(P->room + f);
+    P->under = P->room + f;
+    i = (int *)(void *)(P->under + n);
     P->part = i;
     P->next = (int (*)[8])(i + n);
     P->rim = i + 9 * n;
@@ -84,17 +85,6 @@ static void unspin(const Turn *t, double *v)
 
     v[0] = t->c * x + t->s * v[1];
     v[1] = t->c * v[1] - t->s * x;
-}
-
-/* How the light has moved over a part that has turned: o right and down; returned: the light from the viewer's side. */
-static double moved(const Turn *t, const double *L, double *o)
-{
-    const double c = shade_cos(t->down), s = shade_sin(t->down), d = shade_cos(t->right), e = shade_sin(t->right);
-    const double y = L[1] * c + L[2] * s, z = L[2] * c - L[1] * s;
-
-    o[0] = L[0] * d - z * e - L[0];
-    o[1] = L[1] - y;
-    return L[0] * e + z * d;
 }
 
 /* The shade the parts in front throw, as light.c has it at rest, for a figure in any pose: from the picture onto the sheet. */
@@ -581,36 +571,273 @@ static void fill(Maps *M, double *v, int c)
     memcpy(v, a, sizeof(double) * (size_t)M->nt);
 }
 
-/* A part is taken as round as a ball for the change: a place on it looks to the side it lies on and in the middle to us,
- * and it gains or loses light as it comes to look at the light or away from it. */
+
+/* ---- what a movement changes ---- */
+
+#ifndef LAG
+#define LAG .6              /* of a slide the edge stays behind */
+#endif
+#ifndef LAG_MOST
+#define LAG_MOST 4.0        /* texels */
+#endif
+#ifndef LAG_WIDE
+#define LAG_WIDE .2        /* ... and no more than this share of the part's width */
+#endif
+#ifndef SPIN_MOST
+#define SPIN_MOST 3.0
+#endif
+#ifndef SHARE
+#define SHARE .12           /* a part gains or loses no more shade than this share of it */
+#endif
+#define GROWS 1.5
+#ifndef REACH
+#define REACH 9             /* how far a part's shadow on another reaches, in dots */
+#endif
+
+/* Where place x, y of part k of the resting figure has its light from: a texel of the part, or of one it goes over into. */
+static int at_rest(const Maps *M, const int *at, int k, int x, int y)
+{
+    int t;
+
+    if (x < 0 || y < 0 || x >= FW || y >= FH) {
+        return -1;
+    }
+    t = at[y * FW + x];
+    if (t >= 0) {
+        return t;
+    }
+    t = M->tx[y * FW + x];
+    return t >= 0 && M->posed->part[t] >= 0 && M->role[t] != LINE && joined(M, k, M->posed->part[t]) ? t : -1;
+}
+
+/* The light stands still and the body moves under it: the edge stays behind by a share of the way each place has gone. */
+static void lagging(Maps *M, double *out)
+{
+    Posed *P = M->posed;
+    double *most = P->b, *gu = P->c, *gv = P->d + M->nt;
+    int *at = M->ia, i, k;
+
+    memset(gu, 0, sizeof(double) * (size_t)M->nt);
+    memset(gv, 0, sizeof(double) * (size_t)M->nt);
+    for (i = 0; i < M->nt; i++) {
+        most[i] = LAG_MOST;
+    }
+    for (k = 0; k < M->nform; k++) {
+        const Form *F = &M->form[k];
+        const double wide = fmin(LAG_MOST, LAG_WIDE * sqrt(P->room[k]) + .1);
+
+        for (i = 0; i < F->nt; i++) {
+            const int t = F->ts[i], c = M->hostc[t];
+            const double x = F->xy[i][0] - FCX, y = F->xy[i][1] - FCY;
+            const int r = c < 0 ? -1 : P->gone[c] ? c : P->stands[c];
+
+            most[t] = wide;
+
+            if (r < 0 || !P->gone[r]) {
+                continue;
+            }
+            gu[t] = r == c ? P->go[r].m[0] * x + P->go[r].m[1] * y + P->go[r].m[2] - x : P->go[r].m[2];
+            gv[t] = r == c ? P->go[r].m[3] * x + P->go[r].m[4] * y + P->go[r].m[5] - y : P->go[r].m[5];
+        }
+    }
+    even(M, gu, EVEN);
+    even(M, gv, EVEN);
+    even(M, most, EVEN);
+    for (k = 0; k < M->nform; k++) {
+        const Form *F = &M->form[k];
+
+        for (i = 0; i < NFIG; i++) {
+            at[i] = -1;
+        }
+        for (i = 0; i < F->nt; i++) {
+            const int x = (int)(F->xy[i][0] + .5), y = (int)(F->xy[i][1] + .5);
+
+            if (x >= 0 && y >= 0 && x < FW && y < FH && M->role[F->ts[i]] != LINE) {
+                at[y * FW + x] = F->ts[i];
+            }
+        }
+        for (i = 0; i < F->nt; i++) {
+            const int t = F->ts[i];
+            const double g = sqrt(gu[t] * gu[t] + gv[t] * gv[t]);
+            double q, x, y, s = 0, w = 0;
+            int a, b, n;
+
+            out[t] = 0;
+            if (g < .05 || fabs(P->edge[t]) > 100 * SHADE_UNIT) {
+                continue;
+            }
+            q = LAG * g / most[t];
+            q = most[t] * (q / (1 + q)) * 1.25 / g;
+            q = q > LAG ? LAG : q;
+            for (n = 4; n > 0 && w < .3; n--) {         /* (off the part: the last place on the way that is on it) */
+                x = F->xy[i][0] + gu[t] * q * n / 4;
+                y = F->xy[i][1] + gv[t] * q * n / 4;
+                a = ifloor(x);
+                b = ifloor(y);
+                s = w = 0;
+                for (int j = 0; j < 4; j++) {
+                    const int e = at_rest(M, at, k, a + (j & 1), b + (j >> 1));
+                    const double h = ((j & 1) ? x - a : 1 - x + a) * ((j >> 1) ? y - b : 1 - y + b);
+
+                    if (e >= 0 && fabs(P->edge[e]) <= 100 * SHADE_UNIT) {
+                        s += h * P->edge[e];
+                        w += h;
+                    }
+                }
+            }
+            out[t] = w >= .3 ? s / w - P->edge[t] : 0;
+        }
+    }
+}
+
+/* The shadow of a part that has come to lie before another, or gone further out from it, where it threw none at rest: how
+ * deep a dot lies in it, in texels, and how far that part is.  o, far: of the figure. */
+static void falls(Maps *M, const Drawn *m, const double *L, double *o, u8 *far)
+{
+    const double s = sqrt(L[0] * L[0] + L[1] * L[1]), up = L[2] / (s > .2 ? s : .2);
+    int i, x, y, d;
+
+    for (i = 0; i < NFIG; i++) {
+        o[i] = -9;
+    }
+    if (s < .15) {
+        return;
+    }
+    for (y = 0; y < FH; y++) {
+        for (x = 0; x < FW; x++) {
+            int line = 0;
+
+            i = y * FW + x;
+            if (m->part[i] < 0) {
+                continue;
+            }
+            for (d = 1; d <= REACH; d++) {
+                const int u = x + (int)nearbyint(L[0] / s * d), v = y - (int)nearbyint(L[1] / s * d), j = v * FW + u;
+                double h;
+
+                if (u < 0 || v < 0 || u >= FW || v >= FH || m->tx[j] < 0) {
+                    break;
+                }
+                line |= m->line[j];
+                if (!line || m->line[j] || m->part[j] < 0 || joined(M, m->part[i], m->part[j])) {
+                    continue;
+                }
+                h = m->dep[j] - m->dep[i];
+                if (h > 1) {
+                    h = 1.5 + h / (up > .6 ? up : .6);
+                    h = (h < REACH ? h : REACH) + .5 - d;
+                    if (h > o[i]) {
+                        o[i] = h;
+                        far[i] = (u8)d;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* What has to be added to a part's change so that it has about the share of shade it has at rest, on the dots one sees. */
+static double keeping(const Maps *M, const Form *F, const double *change, const u8 *seen)
+{
+    const double *edge = M->posed->edge;
+    double lo = -8 * SHADE_UNIT, hi = 8 * SHADE_UNIT, was, least, most, by = 0;
+    int all = 0, dark = 0, all0 = 0, dark0 = 0, now = 0, n, i, j;
+
+    for (i = 0; i < F->nt; i++) {
+        const int t = F->ts[i];
+
+        if (M->role[t] == 0 && seen[t] & 2) {
+            all++;
+            dark += edge[t] <= 0;
+            now += edge[t] + change[t] <= 0;
+        }
+        if (M->role[t] == 0 && seen[t] & 1) {
+            all0++;
+            dark0 += edge[t] <= 0;
+        }
+    }
+    if (all == 0) {
+        return 0;
+    }
+    was = all0 * 2 >= all ? (double)dark0 / all0 : (double)dark / all;  /* (most of it hidden at rest: its own) */
+    least = was - SHARE > .7 * was ? was - SHARE : .7 * was;
+    most = was + SHARE < 1 - .7 * (1 - was) ? was + SHARE : 1 - .7 * (1 - was);
+    if (now >= (int)(least * all) && now <= (int)ceil(most * all)) {
+        return 0;
+    }
+    was = (now < least * all ? least : most) * all;
+    for (j = 0; j < 14; j++) {
+        by = (lo + hi) / 2;
+        for (i = n = 0; i < F->nt; i++) {
+            const int t = F->ts[i];
+
+            n += M->role[t] == 0 && seen[t] & 2 && edge[t] + change[t] + by <= 0;
+        }
+        if (n > was) {
+            lo = by;
+        } else {
+            hi = by;
+        }
+    }
+    return by;
+}
+
 void shade_posed_light(Maps *M, const double *L, double *slope, double *f, double *edge)
 {
     Posed *P = M->posed;
-    double *c = P->c;
+    double *c = P->c, *was = M->da, *now = M->db;
+    const Drawn *m = P->now;
+    u8 *seen = P->mark3;
     int i, k;
 
-    memset(slope, 0, sizeof(double) * (size_t)M->nt);
+    /* 1. the edge stays behind */
+    lagging(M, slope);
+    /* 2. a part that has turned in the picture has its shade on another side of it */
+    memset(c, 0, sizeof(double) * (size_t)M->nt);
     for (k = 0; k < M->nform; k++) {
         const Form *F = &M->form[k];
-        double o[2], v[2], q, z;
+        double v[2] = { L[0], -L[1] };
 
-        if (shade_form_flat(F)) {       /* it takes the light as a whole, so it keeps what it has at rest */
+        if (shade_form_flat(F)) {
             continue;
         }
-        z = moved(&P->turn[k], L, o) - L[2];
-        v[0] = L[0] + o[0];
-        v[1] = -L[1] + o[1];
         unspin(&P->turn[k], v);
         v[0] -= L[0];
         v[1] += L[1];
-        q = F->rad * SHADE_UNIT;
         for (i = 0; i < F->nt; i++) {
-            const double x = F->p[i][0], y = F->p[i][1], r = x * x + y * y, h = r < 1 ? sqrt(1 - r) : 0, u = r > 1 ? 1 / sqrt(r) : 1;
+            const double x = F->p[i][0], y = F->p[i][1], r = x * x + y * y, u = r > 1 ? 1 / sqrt(r) : 1;
+            const double q = F->rad * (x * u * v[0] + y * u * v[1]), a = fabs(q);
 
-            slope[F->ts[i]] = q * (x * u * v[0] + y * u * v[1] + h * z);
+            c[F->ts[i]] = a > 0 ? q / (1 + a / SPIN_MOST) * SHADE_UNIT : 0;
         }
     }
-    even(M, slope, EVEN);
+    even(M, c, EVEN);
+    for (i = 0; i < M->nt; i++) {
+        slope[i] += c[i];
+    }
+    /* 3. it keeps about as much shade as it has at rest, counted on the dots one sees */
+    memset(seen, 0, (size_t)M->nt);
+    for (i = 0; i < NFIG; i++) {
+        if (P->rest.part[i] >= 0) {
+            seen[P->rest.tx[i]] |= 1;
+        }
+        if (m->part[i] >= 0) {
+            seen[m->tx[i]] |= 2;
+        }
+    }
+    for (int round = 0; round < 2; round++) {
+        for (k = 0; k < M->nform; k++) {
+            const double by = keeping(M, &M->form[k], slope, seen);
+
+            for (i = 0; i < M->form[k].nt; i++) {
+                c[M->form[k].ts[i]] = by;
+            }
+        }
+        even(M, c, EVEN);
+        for (i = 0; i < M->nt; i++) {
+            slope[i] += c[i];
+        }
+    }
     for (k = 0; k < M->nform; k++) {    /* on a few dots there is no room for a line of shade to wander */
         const Form *F = &M->form[k];
         const double q = shade_form_flat(F) ? 0 : shade_ramp(P->room[k], ROOM0, ROOM1);
@@ -619,7 +846,8 @@ void shade_posed_light(Maps *M, const double *L, double *slope, double *f, doubl
             slope[F->ts[i]] *= q;
         }
     }
-    thrown(M, P->now, L, c);
+    /* 4. the shade the parts throw: close to them, as at rest ... */
+    thrown(M, m, L, c);
     for (i = 0; i < M->nt; i++) {
         c[i] -= P->thrown[i];
     }
@@ -635,4 +863,35 @@ void shade_posed_light(Maps *M, const double *L, double *slope, double *f, doubl
     fill(M, f, k);
     fill(M, edge, k);
     fill(M, slope, k);
+    /* ... and further, where a part has come before another */
+    if (!P->fell) {
+        P->fell = 1;
+        falls(M, &P->rest, L, was, M->ua);
+        for (i = 0; i < M->nt; i++) {
+            P->under[i] = -9;
+        }
+        for (i = 0; i < NFIG; i++) {
+            if (P->rest.part[i] >= 0) {
+                P->under[P->rest.tx[i]] = was[i];
+            }
+        }
+    }
+    falls(M, m, L, now, M->ua);
+    for (i = 0; i < NFIG; i++) {
+        const int t = m->part[i] >= 0 ? m->tx[i] : -1;
+
+        if (t >= 0 && now[i] > 0 && P->rim[t] == t) {
+            /* (as wide as the part has come nearer: it grows out from under that one) */
+            double d = GROWS * (now[i] - (P->under[t] > 0 ? P->under[t] : 0)) - M->ua[i] + .5;
+
+            d = -(d < now[i] ? d : now[i]) * SHADE_UNIT;
+            if (d >= 0) {
+                continue;
+            }
+
+            edge[t] = d < edge[t] ? d : edge[t];
+            f[t] = d < f[t] ? d : f[t];
+            slope[t] = d < slope[t] ? d : slope[t];
+        }
+    }
 }

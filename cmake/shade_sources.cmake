@@ -6,6 +6,7 @@ set(_shade ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/shade)
 set(EIDOS_SHADE_SOURCES
     ${_shade}/figure.c              # the maps of a sprite
     ${_shade}/light.c               # one direction of the light
+    ${_shade}/soft.c                # one light rule for a whole Pokemon
     ${_shade}/limb.c                # arms and legs in light
     ${_shade}/people.c              # trainers, laid apart into parts
     ${_shade}/glow.c                # flames and lamps
@@ -17,7 +18,7 @@ set(EIDOS_SHADE_SOURCES
     ${_shade}/poses.c               # the poses of a sheet's animations
     ${_shade}/mosaic.c              # the game's mosaic
     ${_shade}/reader.c)             # a finished sheet, drawn
-set(_shade_stamped ${EIDOS_SHADE_SOURCES} ${_shade}/figure.h ${_shade}/people.h ${_shade}/num.h ${_shade}/record.h
+set(_shade_stamped ${EIDOS_SHADE_SOURCES} ${_shade}/figure.h ${_shade}/people.h ${_shade}/soft.h ${_shade}/num.h ${_shade}/record.h
     ${_shade}/shade.h)
 list(REMOVE_ITEM _shade_stamped ${_shade}/reader.c ${_shade}/mosaic.c ${_shade}/pose.c ${_shade}/poses.c)
 set(_shade_out ${CMAKE_CURRENT_BINARY_DIR}/shade_recipes/shade_recipes.inc)
