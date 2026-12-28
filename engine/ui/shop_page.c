@@ -123,6 +123,7 @@ static void page_list(const Shop *s, UiShopPage *m)
         const u32 id = shop_item(s, m->first + i, &price);
 
         page_item(s, &r->item, id, name[i], (int)sizeof name[i], &words[i]);
+        r->item.count = id == 0 || s->moves || s->tm ? UI_NO_VALUE : (int)shop_in_bag(s, id);
         r->price = id != 0 ? (int)price : UI_NO_VALUE;
         if (id == 0 && m->first + i == s->count) {
             r->item.name = shop_quit(s);
@@ -295,7 +296,7 @@ int shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
     ui_page_in(c, in, &m->in);
     m->in.age = in->frame - g_opened;
     m->in.closing = UI_NEVER;
-    ui_page_top(&m->top, s->moves ? ui_tr("MOVE TUTOR") : ui_tr("SHOP"), ui_page_place(), clock, (int)sizeof clock);
+    ui_page_top(&m->top, s->moves ? ui_tr("MOVE TUTOR") : s->pays == SHOP_PAYS_BP ? ui_tr("BATTLE POINTS") : ui_tr("MART"), ui_page_place(), clock, (int)sizeof clock);
     m->step = page_step(s);
     m->n = s->count + 1;
     page_list(s, m);

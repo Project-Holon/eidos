@@ -518,6 +518,9 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
         m->hints.right = "";
     }
     m->prompt = "";
+    if (m->page == UI_SUM_FORGET && m->held_move >= 0) {
+        m->top.title = ui_tr("NEW MOVE");
+    }
     if (m->page == UI_SUM_FORGET && f.picking && m->held_move >= 0) {
         const char *const name = m->move[m->held_move].name, *const slot[4] = { name, name, name, name };
 

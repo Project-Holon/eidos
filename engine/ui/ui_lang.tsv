@@ -328,6 +328,10 @@ IN BAG	SAC	BEUTEL	BORSA	MOCHILA
 PRICE	PRIX	PREIS	PREZZO	PRECIO
 GOODS	ARTICLES	ARTIKEL	ARTICOLI	ARTÍCULOS
 Money after	Argent après	Geld danach	Soldi dopo	Dinero después
+BP after	PCO après	GP danach	PL dopo	PB después
+Shards after	Tessons après	Stücke danach	Cocci dopo	Partes después
+Leave the shop.	Quitter la boutique.	Den Laden verlassen.	Esci dal negozio.	Salir de la tienda.
+NEW MOVE	NOUVELLE CAPACITÉ	NEUE ATTACKE	NUOVA MOSSA	NUEVO MOVIMIENTO
 # The mod manager, the mod rows of Settings and the Multiplayer screens.
 MODS	MODS	MODS	MOD	MODS
 %d ON	ACTIFS: %d	AN: %d	ATTIVE: %d	ACTIVOS: %d
