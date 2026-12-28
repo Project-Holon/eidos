@@ -17,8 +17,7 @@
 #define ON 0x40F0F8u
 #define OFF 0x909090u
 
-/* The pages' ground: a cross every 32 dots. */
-static void draw_ground(EidosUiCtx *c, const UiPageIn *in)
+void ac_cross_ground(EidosUiCtx *c, const UiPageIn *in)
 {
     const int light = in->look == AC_LOOK_WHITE2;
     const u32 cross = light ? 0x88B8A0u : 0x285848u;
@@ -212,7 +211,7 @@ void ac_options(EidosUiCtx *c, UiOptionsPage *m)
     }
     ac_tab_spots(&s, &m->in, 0.0f, m->n_tab, m->tab_label, m->tab_spot);
     if (fx_part_begin(c, &p, "options", key, 0, 0, m->in.w, m->in.h)) {
-        draw_ground(c, &m->in);
+        ac_cross_ground(c, &m->in);
         ac_black_side(c, BLACK_X, m->in.h, light);
         ac_tabs(c, &s, &ac_paper, &m->in, 0.0f, m->n_tab, m->tab_label, m->tab);
         fx_part_end(c, &p);

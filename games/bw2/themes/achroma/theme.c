@@ -57,4 +57,6 @@ const UiThemePages ui_pages_achroma = {
     .field_note = ac_field_note,
     .begin = ac_begin,
     .first = ac_first,
+    .dress = ac_dress,
+    .help = ac_help,
 };

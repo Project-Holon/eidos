@@ -121,6 +121,7 @@ void ac_moves(EidosUiCtx *c, UiMovesPage *m)
 {
     const int light = m->in.look == AC_LOOK_WHITE2, asked = m->yes.shown;
     const u32 word = light ? 0xE02020u : 0x1090E0u, rgb = light ? 0xB81010u : 0x1090E0u;
+    const int speaks = m->say.said.text != NULL || m->say.words[0] != '\0';
     const int known = m->kind == UI_MOVES_REMIND && m->known_label[0] != '\0';
     const AcSheet s = ac_page_sheet(&m->in, PAPER_X, rgb);
     const float strip = STRIP_Y - (m->in.large_bars && m->in.h < 372 ? 15.0f : 0.0f), at = 104.0f + (float)(m->in.w - 640) / 2.0f;
@@ -135,7 +136,7 @@ void ac_moves(EidosUiCtx *c, UiMovesPage *m)
         ac_mon_side(c, &m->in, strip, light);
         fx_part_end(c, &part);
     }
-    ac_mon_asks(c, &m->in, &s, &m->mon, strip, m->question);
+    ac_mon_asks(c, &m->in, &s, &m->mon, strip, speaks ? "" : m->question);      /* the game's words would cut it in half */
     ac_mon_shadow(c, &m->mon, at, strip - 7.0f, m->mon_age);
     if (fx_part_begin(c, &part, "moves paper", key, 0, 0, m->in.w, m->in.h)) {
         ac_sheet(c, &s, &ac_paper);

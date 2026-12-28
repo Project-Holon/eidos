@@ -141,6 +141,8 @@ void  ac_black_side(EidosUiCtx *c, float x, int foot, int light);
 /* A card from the sheet's edge to the canvas's right end, its middle on `my`; returns where it begins. */
 float ac_line_card(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const UiPageIn *in, float my, float h, float tab, int chosen,
                    u32 rgb, UiSpot *spot);
+/* The settings pages' ground: a cross every 32 dots. */
+void  ac_cross_ground(EidosUiCtx *c, const UiPageIn *in);
 /* A small triangle: how 0 up, 1 down, 2 left, 3 right. */
 void  ac_arrow(EidosUiCtx *c, float x, float y, float r, int how, u32 rgb);
 /* A sheet whose pages are folder tabs on its upper edge (s->y is the edge under the tabs). */
@@ -282,6 +284,8 @@ void ac_rally(EidosUiCtx *c, UiRallyPage *m);
 void ac_field_note(EidosUiCtx *c, UiFieldNote *m);
 void ac_begin(EidosUiCtx *c, UiBeginPage *m);
 void ac_first(EidosUiCtx *c, UiFirstPage *m);
+void ac_dress(EidosUiCtx *c, UiGear2Page *m);
+void ac_help(EidosUiCtx *c, UiHelpPage *m);
 
 /* ---- menu.c ---- */
 
