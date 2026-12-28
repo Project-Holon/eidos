@@ -231,6 +231,7 @@ typedef struct UiSavePage {
     UiPageHints hints;
     UiSpot panel;               /* out: a click beside it (and beside the bars) is "back" while it asks */
     const char *player;         /* the player's name                           */
+    const UiImage *hero;        /* the player's picture, 80 x 80, as on the Trainer Card; NULL: none */
 } UiSavePage;
 
 /* ---- options ---- */
