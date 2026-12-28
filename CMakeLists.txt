@@ -774,6 +774,9 @@ set(BW_ASMSDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/func_02084EB8.c   # OS_GetLockID
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/func_02084F10.c   # OS_ReleaseLockID
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/OS_GetMacAddress.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/MicWaitBusy.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CRYPTO_RC4Encrypt.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/IC_Invalidate.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CP_SaveContext.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CPi_RestoreContext.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CTRDG_IsExistedAtInit.c

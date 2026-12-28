@@ -105,6 +105,9 @@ void bw_arm7_nvram_reset(void);
 /* Once per bw_arm7_step: the backup chip's delayed file write.             */
 void bw_arm7_fs_step(void);
 
+/* Once per bw_arm7_step: the microphone's answer, two turns after its command. */
+void bw_arm7_mic_step(void);
+
 /*
  * The host memory behind a buffer address the ARM9 sent as a 32-bit number
  * (a request's src/dst, an SPI command's buffer).  A value inside `known`
