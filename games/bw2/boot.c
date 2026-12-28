@@ -42,6 +42,7 @@
 #include "input.h"
 #include "os.h"
 #include "overlay.h"
+#include "start.h"
 #include "overlay_image.h"
 #include "plat_crash.h"
 #include "plat_thread.h"
@@ -565,12 +566,16 @@ static void on_halt(void *user)
 
 static int usage(void)
 {
-    fprintf(stderr, "usage: eidos_bw2 --save-dir DIR [--data-root DIR] [--frames N] [--watchdog S]\n"
+    fprintf(stderr, "usage: eidos_bw2 [the options of a player's start, then those of a test]\n%s"
+                    "  --profile-dir DIR  the folder of this game's saves and settings\n"
+                    "  --save-dir DIR     a test: the saves and the settings, both in DIR\n"
+                    "                 [--frames N] [--watchdog S]\n"
                     "                 [--press BUTTONS@FRAME[:HOLD]] [--input FILE] [--shot N[,N...]]\n"
                     "                 [--shot-every N] [--shot-dir DIR] [--read-log FILE] [--ram-dump N] [--g3d-trace N]\n"
                     "                 [--wav FILE] [--compose all]\n"
                     "                 [--window on] [--layout one|vertical|horizontal] [--outlines 0|1] [--scale 0..6]\n"
-                    "                 [--live FILE]\n");
+                    "                 [--live FILE]\n",
+            bw_setup_usage());
     return 2;
 }
 
@@ -621,7 +626,10 @@ static void saves_ready(void)
 int main(int argc, char **argv)
 {
     static char script[1 << 16];
-    const char *data_root = EIDOS_DEFAULT_DATA_ROOT, *save_dir = NULL, *read_log = NULL;
+    static char data_dir[BW_SETUP_PATH_MAX], saves[BW_SETUP_PATH_MAX];
+    const char *save_dir = NULL, *profile = NULL, *read_log = NULL;
+    BwSetupRequest setup;
+    int player = 1;             /* started as a player starts it: with none of a test's options */
     unsigned watchdog = 30;
     char err[160];
     int i, status = 0;
@@ -633,20 +641,29 @@ int main(int argc, char **argv)
         return status;
     }
     setvbuf(stderr, NULL, _IONBF, 0);
+    argv = bw_os_utf8_argv(&argc, argv);    /* (paths in UTF-8 on Windows too) */
+    memset(&setup, 0, sizeof setup);
     g_run.limit = 600;
     g_run.shot_dir = ".";
     g_run.wincfg.outlines = -1;
     for (i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
+        const int taken = bw_setup_parse_arg(&setup, argc, argv, &i);   /* --rom, --data-root and the like */
 
-        if (v == NULL) {
+        if (taken > 0) {
+            continue;
+        }
+        if (taken < 0 || v == NULL) {
             return usage();
         }
         i++;
+        if (strcmp(a, "--profile-dir") == 0) {
+            profile = v;
+            continue;
+        }
+        player = 0;
         if (strcmp(a, "--save-dir") == 0) {
             save_dir = v;
-        } else if (strcmp(a, "--data-root") == 0) {
-            data_root = v;
         } else if (strcmp(a, "--frames") == 0) {
             g_run.limit = strtoull(v, NULL, 10);
         } else if (strcmp(a, "--watchdog") == 0) {
@@ -705,12 +722,26 @@ int main(int argc, char **argv)
             return usage();
         }
     }
-    if (save_dir == NULL) {
-        fprintf(stderr, "eidos_bw2: --save-dir is needed: this program does not touch the player's saves\n");
+    if (player && !setup.no_window) {
+        g_run.window = 1;
+        g_run.limit = ~0ull;
+    }
+    if (!player && save_dir == NULL && profile == NULL) {
+        fprintf(stderr, "eidos_bw2: a test needs --save-dir: it does not touch the player's saves\n");
         return usage();
     }
+    if (!bw2_start_data(&setup, g_run.window, data_dir, sizeof data_dir, &status)) {
+        return status;
+    }
+    if (save_dir == NULL) {
+        if (bw2_start_profile(profile, saves, sizeof saves) != 0) {
+            fprintf(stderr, "eidos_bw2: the folder for the saves could not be made\n");
+            return 1;
+        }
+        save_dir = saves;
+    }
     bw_set_save_dir(save_dir);
-    bw_set_data_root(data_root);
+    bw_set_data_root(data_dir);
     bw_plat_crash_install();
     bw_plat_crash_code_resolver(resolve_code);
 

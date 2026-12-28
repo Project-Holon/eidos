@@ -35,9 +35,12 @@ int bw2_window_open(const Bw2WindowConfig *cfg)
     EidosPlatformConfig c;
     char file[1024], scale[16];
 
-    /* the settings lie with the saves of this run, never the player's own */
-    snprintf(file, sizeof file, "%s/settings.ini", bw_save_dir());
-    eidos_settings_set_path(file);
+    /* the settings of the player's folder (start.c); of a run with a saves
+     * folder of its own (--save-dir), those that lie in it */
+    if (getenv("EIDOS_SETTINGS") == NULL) {
+        snprintf(file, sizeof file, "%s/settings.ini", bw_save_dir());
+        eidos_settings_set_path(file);
+    }
     eidos_settings_load();
     option("--layout", cfg->layout);
     if (cfg->scale > 0) {

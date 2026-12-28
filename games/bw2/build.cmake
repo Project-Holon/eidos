@@ -245,7 +245,12 @@ set(_bw2_window
     ${_e}/platform/platform.c ${_e}/platform/plat_embed.c ${_e}/platform/geometry.c
     ${_e}/platform/font.c ${_e}/platform/plat_gl.c ${_e}/platform/plat_g3d.c
     ${_e}/platform/plat_sun.c ${_e}/platform/plat_gl3d.c ${_e}/platform/plat_gl2d.c
-    ${_e}/platform/plat_gl_view.c ${_e}/platform/plat_gl_ops.c)
+    ${_e}/platform/plat_gl_view.c ${_e}/platform/plat_gl_ops.c
+    # the player's start: the ROM read, the window that asks for it, the folders
+    ${_bw2}/start.c ${_bw2}/family.c ${_e}/boot/user_dir.c ${_e}/platform/wizard.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/install/sha1.c ${CMAKE_CURRENT_SOURCE_DIR}/install/blz.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/install/ndsrom.c ${CMAKE_CURRENT_SOURCE_DIR}/install/setup.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/install/profiles.c ${CMAKE_CURRENT_SOURCE_DIR}/install/location.c)
 
 # --- the ARM9's program ------------------------------------------------------
 
@@ -390,7 +395,7 @@ target_include_directories(eidos_window PRIVATE
     ${_bw2_ui}/sdk ${_bw2_ui}/engine/ui ${_bw2} $<TARGET_PROPERTY:eidos,INTERFACE_INCLUDE_DIRECTORIES>
     ${_e}/boot ${_e}/platform ${_e}/ui ${_e}/world ${_e}/world/map ${_e}/world/map/repair ${_e}/world/place ${_e}/world/sunk ${_e}/avatar ${CMAKE_CURRENT_SOURCE_DIR}/install
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
-target_compile_definitions(eidos_window PRIVATE EIDOS_DEFAULT_DATA_ROOT="${BW_DATA_ROOT_ABS}" EIDOS_WRAP_PMVOICE=1
+target_compile_definitions(eidos_window PRIVATE EIDOS_DEFAULT_DATA_ROOT="" EIDOS_WRAP_PMVOICE=1
     EIDOS_GAME_STYLES_H="${_bw2}/themes/styles.h"
     AREA_RECORDS=409)                   # the area records of a/0/1/3 (engine/world/map/map.h)
 target_compile_options(eidos_window PRIVATE -O2)
@@ -422,7 +427,11 @@ if(EIDOS_SDL_RUNTIME)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${EIDOS_SDL_RUNTIME}" "$<TARGET_FILE_DIR:eidos_bw2>"
         COMMENT "Copying SDL3.dll next to eidos_bw2")
 endif()
-target_compile_definitions(eidos_bw2 PRIVATE EIDOS_DEFAULT_DATA_ROOT="${BW_DATA_ROOT_ABS}")
+# No data folder is built in: a player's start asks for the ROM (start.c), a
+# test names one (--data-root, BW_DATA_ROOT).
+if(WIN32 AND EIDOS_RELEASE)
+    target_link_options(eidos_bw2 PRIVATE -mwindows)    # (as in CMakeLists.txt: no console beside the game)
+endif()
 eidos_overlays(boot
     TARGET eidos_bw2
     OVERLAYS ${EIDOS_OVERLAYS}
