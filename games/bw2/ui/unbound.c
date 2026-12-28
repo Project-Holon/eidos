@@ -107,6 +107,15 @@ void eidos_ui_dowsing_card_draw(EidosUiCtx *c, const u8 *pic) { (void)c; (void)p
 int eidos_ui_style_card_tmp(char *out, int cap) { (void)out; (void)cap; return 0; }     /* engine/ui/title/ */
 void eidos_ui_style_card_from(const char *bmp, int style) { (void)bmp; (void)style; }
 
+int bw_egg_menu_now(u16 *species);
+int bw_egg_menu_now(u16 *species) { (void)species; return 0; }      /* sdk/egg_menu.c: the Bad Eggs of Black's saves */
+int eidos_ui_plist_outside(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *sys, const void *host);
+int eidos_ui_plist_outside(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *sys, const void *host)
+{
+    (void)c; (void)view; (void)in; (void)sys; (void)host;           /* engine/ui/battle/party.c: goes with the battle */
+    return 0;
+}
+
 /* ---- the player's own colours: Black's pictures (engine/avatar/) --------- */
 
 void avatar_look_now(AvatarLook *out) { memset(out, 0, sizeof *out); }
