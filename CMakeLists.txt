@@ -3281,6 +3281,7 @@ if(EIDOS_BOOT)
     endif()
     add_executable(eidos_boot
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/audio.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/speed.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/capture.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/discord.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/flash.c

@@ -418,6 +418,9 @@ const char *boot_switch(BootSwitch *s, const char *name);
 void boot_flash_watch(BootRun *run, u64 frame);
 void boot_slow_log(const char *what, unsigned long long *t);
 
+/* speed.c */
+void boot_speed_step(BootRun *run);
+
 /* audio.c */
 void boot_audio_silent(u32 n, int speed);
 void boot_window_open(BootRun *run);

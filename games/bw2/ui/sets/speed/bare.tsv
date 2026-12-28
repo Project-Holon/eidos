@@ -1,0 +1,3 @@
+engine/boot/audio.c	ev + 0x04u	=	GameEvent.func, the same struct
+engine/boot/audio.c	ev + 0x08u	=	GameEvent.seq, the same struct
+engine/boot/audio.c	ev + 0x00u	=	GameEvent.parent, the same struct
