@@ -185,6 +185,10 @@ void pl_slab(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x, float y0, 
 void pl_top_bar(EidosUiCtx *c, const PlSet *s, const UiPageIn *in);
 /* Words on it from x to `right`: a page's tabs; rgb: the open one's strip. */
 void pl_bar_words(EidosUiCtx *c, const PlSet *s, int leans, float x, float right, const char *const *word, int n, int cur, u32 rgb, UiSpot *spot);
+/* The same with the words larger and spread over all of the room. */
+void pl_bar_words_wide(EidosUiCtx *c, const PlSet *s, int leans, float x, float right, const char *const *word, int n, int cur, u32 rgb, UiSpot *spot);
+/* The cursor on a word of the bar. */
+void pl_bar_frame(EidosUiCtx *c, int leans, const UiSpot *spot, u32 rgb);
 /* The sign with the page's name in the corner; entry: UI_ENTRY_*.  Where it ends: */
 float pl_page_head(EidosUiCtx *c, const UiPageIn *in, int entry, const char *title);
 
@@ -344,6 +348,8 @@ void pl_first(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiFirstPage *m
 void pl_pc(EidosUiCtx *c, int leans, UiPcPage *m);
 /* The Trainer Card (card.c). */
 void pl_card(EidosUiCtx *c, int leans, UiCardPage *m);
+/* The name entry (name.c). */
+void pl_name(EidosUiCtx *c, int leans, UiNamePage *m);
 /* The Habitat List (habitat.c). */
 void pl_habitat(EidosUiCtx *c, int leans, UiHabitatPage *m);
 /* The Pokedex (dex.c); `shape`: the nickname question's answers. */

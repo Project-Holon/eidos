@@ -18,7 +18,8 @@
 /* ---- what the game's data would tell ---- */
 
 static const struct { int species, type1, type2; } k_types[] = {
-    { 498, 9, 9 }, { 519, 0, 2 }, { 509, 16, 16 }, { 517, 13, 13 }, { 506, 0, 0 }, { 571, 16, 16 }, { 547, 11, 11 },
+    { 498, 9, 9 }, { 519, 0, 2 }, { 509, 16, 16 }, { 517, 13, 13 }, { 506, 0, 0 }, { 571, 16, 16 }, { 547, 11, 11 }, { 533, 1, 1 },
+    { 635, 16, 15 }, { 593, 10, 7 }, { 556, 11, 11 },
 };
 
 void ui_species_form_types(int species, int form, int *t1, int *t2)
@@ -919,6 +920,7 @@ static const struct {
     { "card", sample_card },
     { "habitat", sample_habitat },
     { "dex", sample_dex },
+    { "name", sample_name },
     { "note", sample_note },
     { "begin", sample_begin },
     { "first", sample_first },

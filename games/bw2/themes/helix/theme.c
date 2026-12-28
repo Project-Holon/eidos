@@ -53,6 +53,11 @@ static void dex(EidosUiCtx *c, UiDexPage *m)
     pl_dex(c, &he_talk_shape, 1, m);
 }
 
+static void name_entry(EidosUiCtx *c, UiNamePage *m)
+{
+    pl_name(c, 1, m);
+}
+
 static void settings(EidosUiCtx *c, UiSettingsPage *m)
 {
     pl_settings(c, 1, m);
@@ -85,5 +90,6 @@ const UiThemePages ui_pages_helix = {
     .card = card,
     .habitat = habitat,
     .dex = dex,
+    .name = name_entry,
     .shop = he_shop,
 };
