@@ -739,6 +739,28 @@ static void test_light_shadows(void)
     eidos_settings_load();
     BW_CHECK_EQ("light: a Sharp chosen before is kept", eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_SHARP);
 
+    fp = fopen(INI, "w");
+    if (fp != NULL) {
+        fputs("[display]\noutdoor_shadows = original\nshadows = sharp\n", fp);
+        fclose(fp);
+    }
+    eidos_settings_load();
+    BW_CHECK_EQ("light: the own key wins over an old sharp before or after it",
+                eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_ORIGINAL);
+    fp = fopen(INI, "w");
+    if (fp != NULL) {
+        fputs("[display]\nshadows = sharp\noutdoor_shadows = original\n", fp);
+        fclose(fp);
+    }
+    eidos_settings_load();
+    BW_CHECK_EQ("light: the own key wins after an old sharp too",
+                eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_ORIGINAL);
+
+    SDL_setenv_unsafe("EIDOS_LIGHT_SHADOWS", "0", 1);
+    BW_CHECK_EQ("light: 0 is off", strcmp(eidos_settings_option(EIDOS_OPT_SHADOWS)->key, "shadows"), 0);
+    SDL_setenv_unsafe("EIDOS_LIGHT_SHADOWS", "1", 1);
+    BW_CHECK_EQ("light: 1 is on", strcmp(eidos_settings_option(EIDOS_OPT_SHADOWS)->key, "outdoor_shadows"), 0);
+
     SDL_unsetenv_unsafe("EIDOS_LIGHT_SHADOWS");
     eidos_settings_load();
     remove(INI);

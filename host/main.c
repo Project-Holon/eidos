@@ -723,7 +723,8 @@ static char **mobile_args(int *argc)
      * measured 33-58 fps (handheld). env.txt can still override it. */
     setenv("EIDOS_3D_ROWS", "720", 1);
     /* A battle on the real map stayed at 15-26 fps at 720 rows; 480 rows without
-     * anti-aliasing measured 33-55 (docs/consoles.md). */
+     * anti-aliasing measured 33-55 (docs/consoles.md). env.txt can still override
+     * both (EIDOS_3D_ROWS=0 lifts the other scenes' cap only). */
     setenv("EIDOS_BACKDROP_ROWS", "480", 1);
     setenv("EIDOS_BACKDROP_AA", "0", 1);
     /* The sun's shadows take the field to 20 fps on the console's GPU, and the

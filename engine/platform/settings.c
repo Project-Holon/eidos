@@ -179,9 +179,19 @@ static const EidosOption k_light_shadows = {
     EIDOS_SHADOWS_ORIGINAL, k_shadows, "", 0, NULL
 };
 
+/* EIDOS_LIGHT_SHADOWS as sun_light reads it (engine/platform/plat_sun.c): set to
+ * anything but 0, as host/main.c sets it.  Read each time: the variable is set
+ * before the first frame, and a test changes it. */
+static int light_shadows(void)
+{
+    const char *v = getenv("EIDOS_LIGHT_SHADOWS");
+
+    return v != NULL && v[0] != '0';
+}
+
 static const EidosOption *option_row(int id)
 {
-    return id == EIDOS_OPT_SHADOWS && getenv("EIDOS_LIGHT_SHADOWS") != NULL ? &k_light_shadows : &k_options[id];
+    return id == EIDOS_OPT_SHADOWS && light_shadows() ? &k_light_shadows : &k_options[id];
 }
 
 /* sdk/game_options.c: the save's own block (not linked into a program without the game) */
@@ -2503,6 +2513,7 @@ static void parse_file(FILE *fp, Model *m)
     char line[2048];
     char section[32] = "";
     int lineno = 0;
+    int shadows_own = 0, shadows_old_sharp = 0;
 
     while (fgets(line, sizeof(line), fp) != NULL) {
         char *s = line, *eq, *key, *val;
@@ -2680,6 +2691,9 @@ static void parse_file(FILE *fp, Model *m)
                 if (id == EIDOS_OPT_SPEECH) {
                     m->speech_chosen = 1;
                 }
+                if (id == EIDOS_OPT_SHADOWS) {
+                    shadows_own = 1;           /* the shadows' own key is in the file */
+                }
                 if (parse_value(id, val, &v) == 0) {
                     m->v[id] = v;
                 } else {
@@ -2690,12 +2704,14 @@ static void parse_file(FILE *fp, Model *m)
                 break;
             }
         }
-        /* the shadows' key where k_light_shadows has its own */
+        /* the shadows' key where k_light_shadows has its own: a Sharp saved
+         * before is kept, unless the file has the own key too.  It is applied
+         * after the file, so that key wins wherever it is in it. */
         if (!found && strcmp(section, "display") == 0 && strcmp(key, k_options[EIDOS_OPT_SHADOWS].key) == 0) {
             int v;
 
             if (parse_value(EIDOS_OPT_SHADOWS, val, &v) == 0 && v == EIDOS_SHADOWS_SHARP) {
-                m->v[EIDOS_OPT_SHADOWS] = v;
+                shadows_old_sharp = 1;
             }
             continue;
         }
@@ -2705,6 +2721,9 @@ static void parse_file(FILE *fp, Model *m)
             fprintf(stderr, "eidos: settings.ini:%d: unknown key '%s' in "
                     "[%s], ignored\n", lineno, key, section);
         }
+    }
+    if (!shadows_own && shadows_old_sharp) {
+        m->v[EIDOS_OPT_SHADOWS] = EIDOS_SHADOWS_SHARP;
     }
     model_dedupe(m);
 }

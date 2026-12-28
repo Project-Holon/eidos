@@ -62,7 +62,10 @@ int sun_light(void)
     static int light = -1;
 
     if (light < 0) {
-        light = getenv("EIDOS_LIGHT_SHADOWS") != NULL;
+        const char *v = getenv("EIDOS_LIGHT_SHADOWS");
+
+        /* (as option_row reads it, engine/platform/settings.c) */
+        light = v != NULL && v[0] != '0';
     }
     return light;
 }
