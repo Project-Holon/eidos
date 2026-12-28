@@ -320,6 +320,21 @@ Time	Temps	Zeit	Tempo	Tiempo
 Pokédex	Pokédex	Pokédex	Pokédex	Pokédex
 Last saved: %u/%u/20%02u  %02u:%02u	Dernière sauvegarde : %u/%u/20%02u  %02u:%02u	Zuletzt gesichert: %u/%u/20%02u  %02u:%02u	Ultimo salvataggio: %u/%u/20%02u  %02u:%02u	Último guardado: %u/%u/20%02u  %02u:%02u
 Page, Pokémon	Page, Pokémon	Seite, Pokémon	Pagina, Pokémon	Página, Pokémon
+Compare	Comparer	Vergleichen	Confronta	Comparar
+FOUND	TROUVÉS	GEFUNDEN	TROVATI	ENCONTRADOS
+Form	Forme	Form	Forma	Forma
+LENGTH	DURÉE	LÄNGE	DURATA	DURACIÓN
+Look	Voir	Ansehen	Guarda	Mirar
+NEW ENTRY	NOUVELLE ENTRÉE	NEUER EINTRAG	NUOVA VOCE	NUEVA ENTRADA
+PLAY	LIRE	ABSPIELEN	RIPRODUCI	REPRODUCIR
+PLAYS	LECTURE	WIEDERGABE	IN ASCOLTO	SONANDO
+Play	Lire	Abspielen	Riproduci	Reproducir
+RESET	EFFACER	ZURÜCKSETZEN	AZZERA	BORRAR
+SEARCH	RECHERCHE	SUCHE	RICERCA	BÚSQUEDA
+START	LANCER	STARTEN	AVVIA	EMPEZAR
+STOP	ARRÊTER	STOPP	FERMA	PARAR
+Season	Saison	Jahreszeit	Stagione	Estación
+Turn	Retourner	Umdrehen	Gira	Girar
 # The mod manager, the mod rows of Settings and the Multiplayer screens.
 MODS	MODS	MODS	MOD	MODS
 %d ON	ACTIFS: %d	AN: %d	ATTIVE: %d	ACTIVOS: %d

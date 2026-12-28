@@ -1320,6 +1320,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_shop.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/shop_page.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/name_page.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/dex_page.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_dex.c
         ${EIDOS_PARTY_UI_SOURCES}
         ${EIDOS_MENU_SOURCES}                               # cmake/ui_sources.cmake

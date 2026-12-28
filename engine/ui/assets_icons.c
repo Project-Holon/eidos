@@ -637,6 +637,10 @@ static FrontSlot *rig_use_form(u16 species, u8 form, int gender, int shiny)
         return NULL;
     }
     rig_members(species, form, shiny, &block, &pal);
+    if ((gender & UI_MON_BACK) != 0) {
+        block += RIG_FRONT;             /* the back's members stand behind the front's */
+        gender &= ~UI_MON_BACK;
+    }
     if (g2d_rig_load(&sl->rig, &g_rig_arc, block, RIG_FRONT) != 0) {
         memset(&sl->rig, 0, sizeof sl->rig);
         return NULL;
