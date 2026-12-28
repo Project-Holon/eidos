@@ -1155,6 +1155,7 @@ void ui_debug_shop(void)
  *                 the diploma for the regional (0) or the
  *                 National Pokedex (1), the Battle Subway's map, the game's
  *                 manual, as the script commands open them (Black)
+ *   "geonet"      the Geonet globe of the Pokemon Centers (Black)
  *   "survey"      the C-Gear's Survey Radar
  *   "musical P"   the Musical with party slot P, from the dress-up to the show
  *   "ltrade"      the Union Room's link trade with no partner (its own
@@ -1435,6 +1436,9 @@ void ui_debug_open(void)
         ev = open_program(gs, fm, 224, GA_OV224_PROC_SUBWAY_MAP, GAME_DATA_GetMyStatus(gd), 0);
     } else if (strcmp(what, "survey") == 0 && ov010_EVENT_RESEARCH_RADAR_CreateTopTask != NULL) {
         ev = ov010_EVENT_RESEARCH_RADAR_CreateTopTask(gs, fm);
+    } else if (strcmp(what, "geonet") == 0 && FIELD_STATUS_CreateSubProcCallbackEvent != NULL) {
+        /* as SCRCMD_PROC_FLD_CallOv219Event: the program takes the game's data itself */
+        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 219, (void *)(uintptr_t)GA_OV219_PROC_GEONET, gd, debug_open_done, NULL);
     } else if (strcmp(what, "manual") == 0) {
         ev = open_program(gs, fm, 225, GA_OV225_PROC_MANUAL, gd, 0);
     } else if (sscanf(what, "musical %u", &a) == 1 && ov010_MUSICAL_EVENT_Create != NULL && GF_OVERLAY_Load != NULL) {
