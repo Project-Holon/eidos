@@ -575,6 +575,7 @@ struct UiThemePages {
     void (*field_note)(EidosUiCtx *c, UiFieldNote *m);  /* what the player just got, over the field */
     void (*begin)(EidosUiCtx *c, UiBeginPage *m);       /* a new game's first questions */
     void (*first)(EidosUiCtx *c, UiFirstPage *m);       /* the first Pokemon */
+    int name_fine;              /* 1: the name entry draws at the window's own pixels (fine.h) */
 };
 typedef struct UiThemePages UiThemePages;
 

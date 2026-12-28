@@ -18,8 +18,9 @@ typedef struct UiNameKey {
 } UiNameKey;
 
 /* The buttons that are always there; UI_NAME_BACK only for a text of the
- * port's own (UI_NAME_PORT), UI_NAME_SHIFT and UI_NAME_SPACE on the page
- * whose letters stand as on a computer's keyboard. */
+ * port's own (UI_NAME_PORT), UI_NAME_SHIFT on the page whose letters stand
+ * as on a computer's keyboard.  The other pages have no cell for
+ * UI_NAME_SPACE: there the cursor is never on it. */
 enum { UI_NAME_BACK, UI_NAME_SHIFT, UI_NAME_SPACE, UI_NAME_DELETE, UI_NAME_OK, UI_NAME_BUTTONS };
 
 typedef struct UiNamePage {
@@ -34,8 +35,9 @@ typedef struct UiNamePage {
     UiPageMon mon;              /* its name is the species'; species 0: nobody */
     const UiImage *front;
     int front_ox, front_oy;
-    int girl;                   /* the player's (UI_NAME_PLAYER)               */
+    int girl;                   /* the player's (not with a Pokemon or a Box)  */
     int n_tab, tab;             /* the pages of letters                        */
+    int cur_tab;                /* the page's tab the cursor is on, or -1      */
     struct { const char *label; UiSpot spot; } tabs[4];
     int cols, rows;             /* the field the keys stand in: half keys, rows */
     int n_key;
