@@ -18,6 +18,7 @@
 
 #include "input.h"
 
+#include "addrs.h"
 #include "live.h"
 
 typedef struct { s32 x, y, z; } Vec;
@@ -36,7 +37,7 @@ struct EventData {
 };
 
 /* gamesystem.c's _GameSystemGlobal: its first word is the game system. */
-#define g_system (*(void **)0x021410F4u)
+#define g_system (*(void **)DS_GAME_SYSTEM)
 
 /* The game's functions this file asks (none changes anything). */
 extern u32 GFL_HEAP_GetTotalFreeSizeChecked(u32 heap);

@@ -386,6 +386,8 @@ int ui_party_row_take_held(void);
 void ui_party_row_height(int h);
 int  ui_party_row_height_now(void);
 const UiImage *ui_mon_front(u16 species, u8 form, int gender, int shiny);
+/* Added to the gender of the front's functions below: the Pokemon from behind, as the battle has the player's. */
+#define UI_MON_BACK 4
 /* The front as the game animates it: the idle loop at `t` frames, and
  * where the rig's origin (the point its frames line up on) falls in the
  * image.  The image lasts until the next call. */
@@ -534,6 +536,18 @@ void ui_species_form_types(int species, int form, int *t1, int *t2);
  * caught Pokemon's, which the screen shows (not the form the Pokedex shows for the species). */
 void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int species, int form, int gender, int shiny,
                          int open, int facts, int owned, int next);
+/* The same for a theme that draws the Pokedex as a page (UiThemePages.dex): the new entry, and the question about
+ * the nickname on it.  Returns the answer the pointer took, 0 YES or 1 NO, or -1. */
+typedef struct UiDexCatch {
+    int species, form, gender, shiny;
+    int fresh;                  /* it was not in the Pokedex before            */
+    int facts, owned;           /* as above                                    */
+    int question;               /* the question's side has begun               */
+    const void *asks;           /* its words: the game's window, NULL between two messages */
+    int answer;                 /* 0 YES or 1 NO is lit, -1 neither, -2: it does not ask now */
+    int takes_key;              /* a press does something now                  */
+} UiDexCatch;
+int ui_dex_new(EidosUiCtx *c, const EidosUiFrame *in, const UiDexCatch *k);
 
 /* Each returns the width it drew, where that depends on the text. */
 int  ui_keycap(EidosUiCtx *c, int x, int y, const char *label);

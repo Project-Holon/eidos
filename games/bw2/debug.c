@@ -18,9 +18,11 @@
  *     exits                       prints the zone's exits
  *     party SPECIES[.FORM]:LEVEL,...    the party becomes these
  *     moves MEMBER M,M,M,M        a member's moves
- *     dex FIRST LAST              these species count as caught (the Pokedex
+ *     dex FIRST LAST              these species count as caught, every form (the Pokedex
  *                                 lists cannot be opened with none seen)
  *     item ID COUNT
+ *     player SEX [GAME]           0 boy, 1 girl; GAME the save's own game code
+ *                                 (22 White 2, 23 Black 2)
  *     flag ID [0]                 sets (resets) an event flag
  *     work ID VALUE               an event work word
  *     battle wild SPECIES LEVEL [FLAGS]
@@ -48,6 +50,7 @@
 #include "overlay.h"
 #include "port.h"
 
+#include "addrs.h"
 #include "debug.h"
 
 #define RETURN_AT 8      /* ScriptedBattleArgs.returnImmediately, ov012/event_battle.c */
@@ -58,7 +61,6 @@
 #define REG_CLEAR_COLOR 0x04000350u
 
 /* arm9/gamesystem.c's _GameSystemGlobal; its first word is the GameSystem. */
-#define DS_GAME_SYSTEM 0x021410F4u
 
 /* arm9/zonedata_types.h */
 typedef struct {
@@ -92,6 +94,9 @@ u32   MYSTATUS_GetId(const void *status);
 const u16 *MYSTATUS_GetName(const void *status);
 u32   MYSTATUS_GetSex(const void *status);
 void  POKE_TOOL_SetPartyValue(void *mon, u32 param, u32 value);
+void  MYSTATUS_SetSex(void *me, u32 sex);
+void  MYSTATUS_SetRomCode(void *me, u8 code);
+u8    MYSTATUS_GetRomCode(const void *me);
 u32   MYITEM_SAVEDATA_AddItem(void *bag, u16 item, u16 count, u16 heap);
 void  ZONEDATA_SetExitLocationIdOnly(void *loc, u16 zone, u16 exit, int offset);
 void  ZONEDATA_SetDirectLocation(void *loc, s32 zone, s16 dir, u32 x, u32 y, u32 z);
@@ -101,6 +106,7 @@ u16  *ZONEDATA_GetEventWorkAddress(void *ev, u32 id);
 void *GAME_DATA_GetSaveControl(const void *gd);
 void *ZUKAN_SAVE_GetBlock(void *save);
 void  ZUKAN_SAVE_RegisterCaught(void *dex, void *mon);
+u16   ZUKAN_SAVE_GetFormCount(u32 species);
 void  POKEPARTY_Init(void *party);
 u32   POKEPARTY_Add(void *party, const void *mon);
 int   POKEPARTY_GetCount(const void *party);
@@ -279,7 +285,7 @@ static void party(const char *s)
 static void dex(const char *s)
 {
     void *gd, *mon;
-    unsigned a = 0, b = 0;
+    unsigned a = 0, b = 0, forms, i;
 
     if (quiet_field() == NULL || sscanf(s, "%u %u", &a, &b) != 2 || a == 0 || b > 649) {
         refuse("dex");
@@ -287,9 +293,14 @@ static void dex(const char *s)
     }
     gd = GAMESYSTEM_GetGameData(game_system());
     for (; a <= b; a++) {
-        mon = POKE_TOOL_Create((u16)a, 5, 0, 4);
-        ZUKAN_SAVE_RegisterCaught(ZUKAN_SAVE_GetBlock(GAME_DATA_GetSaveControl(gd)), mon);
-        (void)GFL_HEAP_Free(mon);
+        /* every form, and a few of each: both genders come up */
+        forms = ZUKAN_SAVE_GetFormCount(a);
+        for (i = 0; i < 4 * (forms < 1 ? 1 : forms); i++) {
+            mon = POKE_TOOL_Create((u16)a, 5, 0, 4);
+            POKE_TOOL_SetPartyValue(mon, 0x6F, i / 4);     /* the form (poke_tool_param.h) */
+            ZUKAN_SAVE_RegisterCaught(ZUKAN_SAVE_GetBlock(GAME_DATA_GetSaveControl(gd)), mon);
+            (void)GFL_HEAP_Free(mon);
+        }
     }
 }
 
@@ -458,6 +469,14 @@ int bw2_debug_line(const char *line)
             px[(y / 8 * 24 + a / 8) * 8 + y % 8] |= (u8)(1u << a % 8);
             px[(z / 8 * 24 + a / 8) * 8 + z % 8] |= (u8)(1u << a % 8);
         }
+    } else if (strcmp(word, "player") == 0 && gs != NULL && sscanf(s, "%u %u", &a, &b) >= 1) {
+        void *me = GAME_DATA_GetMyStatus(GAMESYSTEM_GetGameData(gs));
+
+        MYSTATUS_SetSex(me, a);
+        if (b != 0) {
+            MYSTATUS_SetRomCode(me, (u8)b);
+        }
+        printf("live: player: sex %u, game %u\n", MYSTATUS_GetSex(me), MYSTATUS_GetRomCode(me));
     } else if (strcmp(word, "flag") == 0) {
         gd = GAMESYSTEM_GetGameData(gs);
         (void)sscanf(s, "%u %u", &a, &b);

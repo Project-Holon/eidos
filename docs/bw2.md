@@ -1,7 +1,7 @@
 # Black 2 and White 2
 
 `EIDOS_GAME=bw2` builds a second program, `eidos_bw2`, from another game tree.
-It is a test build: 32-bit Windows, USA Black 2, no mods. The window shows both
+It is a test build: 32-bit Windows, USA Black 2 or White 2, no mods. The window shows both
 DS screens, or with `--layout one` one wide picture with the interface. Without the option nothing in Black's build changes.
 
     cmake -G Ninja -S . -B build-bw2 -DEIDOS_GAME=bw2 \
@@ -12,6 +12,20 @@ DS screens, or with `--layout one` one wide picture with the interface. Without 
     eidos_bw2 --save-dir DIR --frames 1200 --shot-every 300 --shot-dir DIR
     eidos_bw2 --save-dir DIR --window on
     eidos_bw2 --save-dir DIR --window on --layout one
+
+## White 2
+
+`-DEIDOS_BW2_VERSION=white2` builds White 2 from White 2's source tree and data
+(`ALETHEIA_ROOT` and `BW_DATA_ROOT` are then White 2's). It has the same
+functions as Black 2, most of them 44 or 64 bytes further on. What the port
+keeps by address has a value for each:
+
+| where | what |
+|---|---|
+| `games/bw2/addrs.h` | the game's words that this folder's C reads |
+| `games/bw2/port_addrs_white2.txt` | `port_addrs.txt` for White 2 |
+| `games/bw2/ov_white2/` | the answers for the protection library, at White 2's addresses |
+| `games/bw2/tables.py` | the two pointer tables and overlay 165's initialisers |
 
 ## The parts
 
@@ -116,6 +130,9 @@ Parts that give a fixed answer instead of doing the work:
 | `games/bw2/ov/ov165_sealed_init.c`, `ov337_sealed_init.c` | opening the library's encrypted code: nothing to open |
 | `games/bw2/window_off.c` | mods, the battle's real map and the native renderer: off |
 | `games/bw2/ui/unbound.c` | the interface's parts that are not bound: the look of other players, added types and moves |
+
+Screens the wide window shows as the two DS screens, because the interface has no page for them yet: the Pokedex's
+habitat lists and diplomas, and a name entry that offers the game's three ready-made names.
 
 ## Shared files that look at the game
 

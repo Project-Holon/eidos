@@ -58,11 +58,15 @@ void bw_game_globals_register(void)
     bw_data_reset_bind();
 }
 
-/* ---- the cartridge: Black 2, USA ----------------------------------------- */
+/* ---- the cartridge: Black 2 or White 2, USA ----------------------------------------- */
 
 /* What the source asks (its version.h): the game of the pair and the
  * language.  Both are fixed until the port reads other cartridges. */
+#ifdef EIDOS_BW2_WHITE2
+int g_pm_version = 2;
+#else
 int g_pm_version = 1;
+#endif
 int g_pm_language = 2;
 
 /* The numbers a mod may raise in Black (the source's port_limits.h asks
