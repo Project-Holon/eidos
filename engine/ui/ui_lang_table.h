@@ -1644,6 +1644,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0xE9A2FF6Fu, "man", { "homme", "Mann", "uomo", "hombre" }, 1 },
     { 0xE9AF9323u, "You tab", { "onglet Vous", "Reiter Du", "scheda Tu", "pesta\303\261a T\303\272" }, 1 },
     { 0xE9C4C6A6u, "Symbols", { "Symboles", "Symbole", "Simboli", "S\303\255mbolos" }, 1 },
+    { 0xE9D0580Fu, "Max. HP", { "PV max.", "Max. KP", "PS max.", "PS m\303\241x." } },
     { 0xEA8AF88Bu, "BUY", { "ACHETER", "KAUFEN", "COMPRA", "COMPRAR" } },
     { 0xEAC15141u, "Town Map: {L} and {R} go from place to place.", { "Carte: {L} et {R} vont d'un lieu \303\240 l'autre.", "Karte: {L} und {R} gehen von Ort zu Ort.", "Mappa Citt\303\240: {L} e {R} passano da un luogo all'altro.", "Mapa: {L} y {R} van de un lugar a otro." }, 1 },
     { 0xEAC4F989u, "Joining %s", { "Connexion \303\240 %s", "Beitritt zu %s", "Accesso a %s", "Uni\303\251ndose a %s" } },

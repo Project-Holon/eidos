@@ -3871,6 +3871,7 @@ add_executable(test_ui_input ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_input.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_sprites.c
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_test_pages.c
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_test_avatar.c)
+target_compile_definitions(test_ui_input PRIVATE UI_TEST_GAME_TEXT)
 target_include_directories(test_ui_input PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar

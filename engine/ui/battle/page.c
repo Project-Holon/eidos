@@ -253,7 +253,8 @@ UiBattle *bt_page_begin(EidosUiCtx *c, const EidosUiFrame *in, const Bt *b, int 
     fill_foes(c, b, m);
     fill_mine(c, b, m);
     for (side = 0; side < 2; side++) {
-        m->balls_up[side] = bt_balls_now(b, side, m->balls[side], &m->balls_age[side]);
+        /* the state of the balls lasts; they show only while the game shows its bar */
+        m->balls_up[side] = bt_balls_now(b, side, m->balls[side], &m->balls_age[side]) && bt_balls_shown(side);
     }
     bt_page_say(b, &m->say);
     bt_page_ability(b, m);

@@ -55,3 +55,8 @@ const EidosUiRecipeGroup eidos_ui_groups[] = {
 };
 
 const u32 eidos_ui_group_count = sizeof eidos_ui_groups / sizeof eidos_ui_groups[0];
+
+/* The shared pages ask for these by weak names, and the interface is a library: the linker takes a file out of it
+ * only for a name somebody asks for outright.  (Without this line a move's own background was black.) */
+extern int bw_anim_effect_bg_shown(void);
+int (*const ui_answers[])(void) = { bw_anim_effect_bg_shown };

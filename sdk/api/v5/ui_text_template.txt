@@ -106,6 +106,7 @@ HELD ITEMS =
 HP = 
 HP/PP = 
 HT = 
+Max. HP = 
 Heart = 
 How do you greet passersby? = 
 How do you thank passersby? = 

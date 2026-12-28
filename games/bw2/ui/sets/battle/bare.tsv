@@ -72,6 +72,7 @@ engine/ui/battle/message.c	rdp(bmp, 0x00	=	Bmp.pixels
 engine/ui/battle/message.c	rd16(bmp, 0x04	=	Bmp.width
 engine/ui/battle/message.c	rd16(bmp, 0x06	=	Bmp.height
 engine/ui/battle/message.c	rdp(m->scu, 0x034	=	BtlvScu.textBuf
+engine/ui/battle/message.c	scu[0x13E]	=	BtlvScu.msgKeepText
 engine/ui/battle/message.c	scu[0x13F]	=	BtlvScu.msgStep
 engine/ui/battle/move.c	poke[0x141]	=	BtlPokeParam.form
 engine/ui/battle/move.c	poke[0x19]	=	BtlPokeParam.pokeId

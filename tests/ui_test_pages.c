@@ -129,10 +129,11 @@ int ui_type_game_name(int type, char *out, int cap)
     return 0;
 }
 
-/* (weak: test_ui_input has the game's texts, game_text.c) */
-__attribute__((weak)) const char *ui_item_full_name(u32 id, char *out, int cap)
+#ifndef UI_TEST_GAME_TEXT      /* (test_ui_input has the game's texts, game_text.c) */
+const char *ui_item_full_name(u32 id, char *out, int cap)
 {
     (void)id; (void)cap;
     reached("ui_item_full_name");
     return out;
 }
+#endif
