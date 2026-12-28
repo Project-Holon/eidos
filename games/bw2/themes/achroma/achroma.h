@@ -9,6 +9,8 @@
 #ifndef BW2_THEME_ACHROMA_H
 #define BW2_THEME_ACHROMA_H
 
+#include <stddef.h>
+
 #include "fine.h"
 #include "theme_pages.h"
 
@@ -39,6 +41,7 @@ typedef struct AcPaper {
 /* What every page has, and the X menu's. */
 extern const AcPaper ac_paper;
 extern const AcPaper ac_paper_menu[2];
+extern const AcPaper ac_paper_save[2];
 
 /* ---- pieces.c ---- */
 
@@ -108,6 +111,8 @@ u32   ac_on_light(u32 rgb);
 /* A line on the black side (light: White 2's, which is light) and on paper; returns its right end. */
 float ac_text(EidosUiCtx *c, float x, float y, const char *utf8, u32 rgb, int light, int font, int thirds);
 float ac_ink(EidosUiCtx *c, const AcPaper *p, float x, float y, const char *utf8, int font, int thirds);
+/* The same over several lines, `step` dots apart, at most `max`; returns how many. */
+int   ac_text_wrapped(EidosUiCtx *c, float x, float y, float wide, int step, int max, const char *utf8, u32 rgb, int light, int thirds);
 /* How much lower a line in the large font stands in a bar: 1 for one with an accented capital and no tail, else 0. */
 int   ac_text_drop(const char *utf8);
 
@@ -116,16 +121,119 @@ int   ac_text_drop(const char *utf8);
 #define AC_BAR_H(large) ((large) ? 25 : 21)             /* the top bar with its lines */
 #define AC_FOOT_H(large) ((large) ? 30 : 20)            /* the key hints' bar */
 void ac_field_bar(EidosUiCtx *c, UiFieldBar *m);
+/* A page's: its title in `word`, the lines in `rgb`. */
+void ac_page_top(EidosUiCtx *c, const UiPageIn *in, const UiPageTop *t, u32 rgb, u32 word);
 /* A key's cap (the keyboard's or the pad's own picture) 12 dots high; its width, drawn when c is set.
  * narrow: the top bar's, a dot narrower. */
 int  ac_key(EidosUiCtx *c, int x, int y, const char *key, int light, int narrow);
 /* accent 0: white; light: the strip is light */
 void ac_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent, int light);
 
+/* ---- sheets.c: what the pages share ---- */
+
+/* The full black side: everything left of a leaning edge that is at x on the canvas's foot row. */
+void  ac_black_side(EidosUiCtx *c, float x, int foot, int light);
+/* A card from the sheet's edge to the canvas's right end, its middle on `my`; returns where it begins. */
+float ac_line_card(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const UiPageIn *in, float my, float h, float tab, int chosen,
+                   u32 rgb, UiSpot *spot);
+/* A small triangle: how 0 up, 1 down, 2 left, 3 right. */
+void  ac_arrow(EidosUiCtx *c, float x, float y, float r, int how, u32 rgb);
+/* A sheet whose pages are folder tabs on its upper edge (s->y is the edge under the tabs). */
+#define AC_TAB_RISE 18
+/* first 0: together they fill the edge, each as wide as its word; else they have one width and begin that far from the lean. */
+void  ac_tabs(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper, const UiPageIn *in, float first, int n, const char *const *name, int cur);
+void  ac_tab_spots(const AcSheet *s, const UiPageIn *in, float first, int n, const char *const *name, UiSpot *spot);
+/* What is said, on the black strip that stands on the foot bar: `lines` lines from row ac_say_top on. */
+float ac_say_top(const UiPageIn *in, int lines);
+void  ac_say_strip(EidosUiCtx *c, const UiPageIn *in, float top);
+#define AC_SAY_LINE 20
+/* The answers as a sheet that stands on row `foot`. */
+void  ac_answers(EidosUiCtx *c, const UiPageIn *in, UiAnswers *a, float foot, u32 rgb);
+/* Black 2's blue, White 2's red. */
+#define AC_SHOP(look)   ((look) == AC_LOOK_WHITE2 ? 0xD82020u : 0x40C0F0u)     /* a shop's answers */
+#define AC_ACCENT(look) ((look) == AC_LOOK_WHITE2 ? 0xD82020u : 0x28A0F8u)
+
+/* ---- rows.c: what the party, the summary and the Bag share ---- */
+
+/* These pages count their leaning edges from row 360, whatever the canvas's height. */
+void  ac_grid(EidosUiCtx *c, const UiPageIn *in);
+AcSheet ac_page_sheet(const UiPageIn *in, float x, u32 rgb);
+/* The whole canvas is the page's own ground. */
+void  ac_page_all(const UiPageIn *in, UiSpot *panel);
+/* The middle of the page's last cards, moved up where the large bar needs its room. */
+float ac_foot_row(const UiPageIn *in, float row);
+/* A bar whose two ends lean. */
+void  ac_slab(EidosUiCtx *c, float x, float y, float w, float h, u32 rgb);
+/* The paper a little darker, and a dark panel in it (pale in White 2), `off` dots from the edge. */
+void  ac_shade(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, float y0, float y1);
+void  ac_panel(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, float y0, float y1, float off);
+
+/* A list's row: a black tooth in the sheet's edge at rest, all through the paper when it is chosen (`run` of 1). */
+typedef struct AcRow {
+    float x, y, h;              /* the sheet's edge on the row's top; its place */
+    float tooth, cap;           /* their widths */
+    float far;                  /* where the chosen row ends */
+    float run, flash;           /* 0 to 1 */
+    u32   rgb;
+} AcRow;
+/* Both return the column the black ends at on the row's middle. */
+float ac_row(EidosUiCtx *c, const AcRow *k);
+float ac_list_row(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, float my, float h, float tooth, float run, u32 rgb, UiSpot *spot);
+/* A row's words: white on its black, ink beside it. */
+void  ac_row_text(EidosUiCtx *c, const AcPaper *paper, float end, float my, float x, float y, const char *utf8, int thirds);
+/* A picture in the middle between a coloured end and the tooth's far side; the leaning edge is at `edge` on row `row`. */
+void  ac_fit(EidosUiCtx *c, float edge, float row, float my, float tooth, float cap, const UiImage *im);
+/* ac_line_card with a picture on its tab. */
+float ac_folder(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, float my, float h, float tab, int chosen, u32 rgb, const UiImage *icon,
+                UiSpot *spot);
+/* Two cards side by side at the page's foot; b[1] NULL or not shown: one. */
+void  ac_pair(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, float my, UiPageButton *const b[2], u32 rgb);
+/* How far the chosen row's black has run, `age` frames after it was chosen. */
+#define AC_RUN(age) ((age) < 1u ? 0.55f : (age) < 2u ? 0.85f : 1.0f)
+
+/* The largest size up to `thirds` that has room. */
+int   ac_size_for(const EidosUiCtx *c, const char *utf8, float room, int thirds);
+/* A line on paper in a colour of its own. */
+void  ac_ink_in(EidosUiCtx *c, float x, float y, const char *utf8, u32 rgb, int thirds);
+void  ac_text_right(EidosUiCtx *c, float right, float y, const char *utf8, u32 rgb, int light, int thirds);
+void  ac_ink_right(EidosUiCtx *c, float right, float y, const char *utf8, int thirds);
+typedef struct AcPara {
+    const AcSheet *edge;        /* every line begins x dots from this edge; NULL: at x */
+    float x, y, right, step;
+    int   max, thirds;          /* more lines than `max`: the smaller letters */
+    int   ink;                  /* on the paper; else in rgb on the black side */
+    u32   rgb;
+    int   light;
+} AcPara;
+int   ac_para(EidosUiCtx *c, const AcPara *p, const char *utf8);
+
+u32   ac_type_rgb(int type);
+void  ac_type(EidosUiCtx *c, float x, float y, int type);
+void  ac_kind(EidosUiCtx *c, float x, float y, int kind);
+void  ac_number(char *t, size_t n, int v);
+/* The front picture twice as large as the plain size, its feet's middle at (x, foot), and its shadow on the ground. */
+void  ac_mon(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
+void  ac_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
+
+/* ---- talk.c, save.c, options.c, party.c, summary.c, bag.c ---- */
+void ac_field_talk(EidosUiCtx *c, UiFieldTalk *m);
+void ac_field_list(EidosUiCtx *c, UiFieldList *m);
+void ac_save(EidosUiCtx *c, UiSavePage *m);
+void ac_options(EidosUiCtx *c, UiOptionsPage *m);
+void ac_party(EidosUiCtx *c, UiPartyPage *m);
+void ac_summary(EidosUiCtx *c, UiSummaryPage *m);
+void ac_bag(EidosUiCtx *c, UiBagPage *m);
+
 /* ---- menu.c ---- */
 
-/* A Pokemon on its card, between x0 and x1 on the card's middle row. */
-void ac_mon_card(EidosUiCtx *c, const UiPageMon *m, float x0, float x1, float y, float h, int upright0, int light);
+/* A Pokemon on its card, between x0 and x1 on the card's middle row; m NULL: an empty place.  paint: AC_REST .. */
+typedef struct AcMonCard {
+    float x0, x1, y, h;
+    int upright0, light, paint;
+    int thirds;                 /* the size of what stands on it */
+    int second;                 /* the icon's second picture */
+} AcMonCard;
+void ac_mon_card(EidosUiCtx *c, const UiPageMon *m, const AcMonCard *q);
 void ac_field_menu(EidosUiCtx *c, UiFieldMenu *m);
 
 /* ---- battle.c: every state of a battle ---- */

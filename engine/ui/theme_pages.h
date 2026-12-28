@@ -265,6 +265,183 @@ typedef struct UiOptionsPage {
     UiSpot panel;               /* out: as UiSavePage's                        */
 } UiOptionsPage;
 
+/* ---- a move ---- */
+
+typedef struct UiPageMove {
+    int there;
+    const char *name;
+    int type, kind;             /* kind: 0 physical, 1 special, 2 status       */
+    int pp, maxpp;
+    int power, accuracy;        /* UI_NO_VALUE: "---"                          */
+    const char *text;           /* its description                             */
+    UiSpot spot;                /* out                                         */
+} UiPageMove;
+
+/* A button of a page. */
+typedef struct UiPageButton {
+    const char *label;
+    int shown, off, lit;
+    UiSpot spot;                /* out                                         */
+} UiPageButton;
+
+/* An item, or a TM with its move (move.there). */
+typedef struct UiPageItem {
+    int id;                     /* 0: none                                     */
+    const char *name;
+    const UiImage *icon;
+    int count;                  /* UI_NO_VALUE: the game shows none (key items, TMs) */
+    const char *text;
+    UiPageMove move;
+} UiPageItem;
+
+/* ---- the party ---- */
+
+/* What stands in a place instead of its HP. */
+enum { UI_NOTE_NONE, UI_NOTE_ABLE, UI_NOTE_UNABLE, UI_NOTE_LEARNED, UI_NOTE_ORDER, UI_NOTE_OUT, UI_NOTE_BANNED };
+
+typedef struct UiPartyPlace {
+    int there;                  /* a Pokemon stands in it                      */
+    UiPageMon mon;
+    int moving;                 /* it is the one that changes its place        */
+    int note;                   /* UI_NOTE_*                                   */
+    const char *note_text;      /* "ABLE!", "SECOND", "NOT ENTERED"            */
+} UiPartyPlace;
+
+/* What an entry of the Pokemon's menu is, for its colour. */
+enum { UI_ACT_PLAIN, UI_ACT_FIELD_MOVE, UI_ACT_BACK };
+#define UI_PARTY_STATS 6
+
+typedef struct UiPartyPage {
+    UiPageIn in;
+    UiPageTop top;              /* right: "5/6"                                */
+    UiPartyPlace place[6];      /* the DS's: column + 2 * row                  */
+    int column;                 /* out: 1 when the places stand one under the other: up and down go through them */
+    int cur;                    /* the chosen place, or -1 (a button is)       */
+    u32 cur_age;
+    int from;                   /* the place a Pokemon moves from, or -1       */
+    int detail;                 /* the place whose Pokemon the side shows, or -1 */
+    const UiImage *front;       /* its picture, which moves: front_ox, front_oy is the point of it that stays in its place */
+    int front_ox, front_oy;
+    int type1, type2;           /* of that Pokemon; type2 UI_NO_VALUE: none    */
+    const char *held;           /* what it holds, or the game's word for nothing */
+    UiPageMove move[4];
+    UiPageItem item;            /* used, given or taught here; id 0: none      */
+    int n_order, order[6];      /* entering: the places entered so far, and how many are needed */
+    int order_max;              /* 0: nothing is entered here                  */
+    const char *prompt;         /* the question at the foot, "" while the game speaks */
+    UiSaid said;                /* the game's own words (text NULL: none)      */
+    UiAnswers act;              /* the Pokemon's menu, or YES and NO           */
+    int act_kind[UI_ANSWERS_MAX];           /* UI_ACT_*                        */
+    UiPageButton confirm, cancel;           /* entering                        */
+    UiPageButton leave;         /* straight back to the field                  */
+    int stats;                  /* 0: none, 1: what a level brought, 2: the new values */
+    struct { const char *name; int value; } stat[UI_PARTY_STATS];
+    UiPageHints hints;
+    UiSpot panel;               /* out: as UiSavePage's                        */
+} UiPartyPage;
+
+/* ---- the summary ---- */
+
+enum { UI_SUM_STATUS, UI_SUM_MOVES, UI_SUM_RIBBONS, UI_SUM_EGG, UI_SUM_FORGET };
+#define UI_SUM_TABS  4
+#define UI_RIBBONS_MAX 81
+
+typedef struct UiSummaryStat {
+    const char *name;
+    int value, base;            /* base: without what the nature does          */
+    int nature;                 /* 1 raises it, -1 lowers it                   */
+    int iv, ev;                 /* UI_NO_VALUE: not asked for (Options, EXTRAS) */
+} UiSummaryStat;
+
+typedef struct UiSummaryPage {
+    UiPageIn in;
+    UiPageTop top;              /* right: "1/5", "" with one alone             */
+    int page;                   /* UI_SUM_*                                    */
+    int n_tab;
+    struct { const char *label; int page; UiSpot spot; } tab[UI_SUM_TABS];
+    int hot_tab;                /* the tab under the pointer, or -1            */
+    UiPageMon mon;
+    u32 mon_age;                /* frames since this Pokemon came              */
+    const UiImage *front;
+    int front_ox, front_oy;
+    int type1, type2;           /* type2 UI_NO_VALUE: none                     */
+    UiPageItem item;            /* what it holds                               */
+    const char *no_item;        /* the word for nothing                        */
+    int ball;                   /* the ball it was caught in (its item number) */
+    int markings;               /* the six marks, a bit each                   */
+    int pokerus;                /* 1 it has it, 2 it had it                    */
+    /* the facts */
+    const char *dex_label, *dex;        /* "---": not in this Pokedex          */
+    const char *ot_label, *ot;
+    int ot_girl;                /* 0, 1                                        */
+    const char *id_label, *id;
+    const char *exp_label, *exp, *next_label, *next;
+    int exp_now, exp_all;       /* the level's bar                             */
+    const char *nature;         /* "Adamant"                                   */
+    const char *trait;          /* "Likes to run."                             */
+    const char *met_date, *met_place;
+    const char *met_level;      /* "Met at Lv. 5."                             */
+    const char *egg_title, *egg_text;   /* "The Egg Watch"                     */
+    /* the stats: HP, Attack, Defense, Sp. Atk, Sp. Def, Speed */
+    int hp;
+    UiSummaryStat stat[6];
+    const char *ability_label, *ability, *ability_text;
+    /* the moves; the fifth is the new one of UI_SUM_FORGET */
+    UiPageMove move[5];
+    int cur_move;               /* the chosen one, or -1                       */
+    int held_move;              /* the one that is picked up (to move it, or to forget it), or -1 */
+    u32 cur_age;
+    const char *power_label, *accuracy_label;
+    const char *refusal;        /* in place of the description: this move cannot go */
+    UiPageButton yes, no;       /* UI_SUM_FORGET: "FORGET", "BACK" or "GIVE UP" */
+    /* the ribbons */
+    int n_ribbon, cur_ribbon;
+    struct { const UiImage *icon; const char *name, *text; UiSpot spot; } ribbon[UI_RIBBONS_MAX];
+    int ribbon_first;           /* out: the first one that is shown (a row begins with it) */
+    int ribbon_cols;            /* out: how many stand in a row, for the arrows */
+    UiSpot prev, next_mon;      /* out: the other Pokemon; w 0: only by the keys */
+    UiPageHints hints;
+    UiSpot panel;               /* out: as UiSavePage's                        */
+} UiSummaryPage;
+
+/* ---- the Bag ---- */
+
+#define UI_BAG_POCKETS 6
+#define UI_BAG_ROWS    8
+enum { UI_BAG_LIST, UI_BAG_ACTIONS, UI_BAG_SAY, UI_BAG_ASK, UI_BAG_AMOUNT, UI_BAG_KINDS };
+
+typedef struct UiBagRow {
+    UiPageItem item;            /* id 0: an empty row                          */
+    int can_register, registered;
+    UiSpot spot, mark_spot;     /* out: the row, its Y mark                    */
+} UiBagRow;
+
+typedef struct UiBagPage {
+    UiPageIn in;
+    UiPageTop top;              /* right: the pocket's name                    */
+    int step;                   /* UI_BAG_*                                    */
+    int n_pocket, pocket;
+    struct { const char *name; int n; UiSpot spot; } pockets[UI_BAG_POCKETS];
+    int n;                      /* items in the pocket                         */
+    int first, n_row;           /* the first row's place in it, the rows in view */
+    UiBagRow row[UI_BAG_ROWS];
+    int cur;                    /* the chosen row, or -1                       */
+    u32 cur_age;
+    int moving;                 /* the chosen item is being moved by hand      */
+    int slide;                  /* a finger drags the list: 1/256 rows it stands higher */
+    UiPageItem shown;           /* the chosen item, whole                      */
+    const char *empty;          /* the words of an empty pocket                */
+    const char *said;           /* what the game says or asks, "": nothing     */
+    UiAnswers ask;              /* the actions, YES and NO, or the kinds to look for */
+    int amount, amount_max;
+    int price;                  /* of that amount, UI_NO_VALUE: it is not sold */
+    int money;
+    UiSpot less, more;          /* out: the amount's arrows                    */
+    UiPageHints hints;
+    UiSpot list;                /* out: the list, for the wheel and the finger */
+    UiSpot panel;               /* out: as UiSavePage's                        */
+} UiBagPage;
+
 /* ---- the battle ---- */
 
 #include "theme_battle.h"
@@ -280,6 +457,9 @@ struct UiThemePages {
     void (*field_list)(EidosUiCtx *c, UiFieldList *m);
     void (*save)(EidosUiCtx *c, UiSavePage *m);
     void (*options)(EidosUiCtx *c, UiOptionsPage *m);
+    void (*party)(EidosUiCtx *c, UiPartyPage *m);
+    void (*summary)(EidosUiCtx *c, UiSummaryPage *m);
+    void (*bag)(EidosUiCtx *c, UiBagPage *m);
     void (*battle)(EidosUiCtx *c, UiBattle *m);         /* every state but the two below */
     void (*battle_bag)(EidosUiCtx *c, UiBattle *m);     /* UI_BTL_POCKETS to UI_BTL_ITEM */
     void (*battle_party)(EidosUiCtx *c, UiBattle *m);   /* UI_BTL_PARTY, UI_BTL_PARTY_MENU */
@@ -301,6 +481,10 @@ int ui_spot_hit(const UiSpot *s);
 EidosUiRect ui_spot_box(const UiSpot *s);
 /* Fills the part every page is given; age and closing stay the recipe's. */
 void ui_page_in(const EidosUiCtx *c, const struct EidosUiFrame *f, UiPageIn *in);
+/* The top bar's words; `clock` is the caller's room for the time. */
+void ui_page_top(UiPageTop *t, const char *title, const char *right, char *clock, int n);
+/* A click beside the page's own ground (`panel`), and not on a key hint. */
+int ui_page_beside(const UiPageIn *in, const UiSpot *panel, const UiPageHints *h);
 /* The number of the hint tapped this frame, or -1; UI_HINT_RIGHT the button
  * at the bar's right end.  The controller's button does its work here. */
 #define UI_HINT_RIGHT (-2)

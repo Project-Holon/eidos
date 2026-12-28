@@ -15,6 +15,11 @@ const AcPaper ac_paper_menu[2] = {
     { LIGHT_PAPER, CARD_WHITE },
 };
 
+const AcPaper ac_paper_save[2] = {
+    { { 0x282828u, 0x242424u, 0x202020u }, { 0x383838u, 0x303030u, 0x282828u }, 0xA0A0A0u, 0xF8F8F8u, 0x101010u, CARD_WHITE },
+    { LIGHT_PAPER, CARD_WHITE },
+};
+
 static void page_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent)
 {
     ac_hints(c, in, h, accent, in->look == AC_LOOK_WHITE2);
@@ -24,6 +29,13 @@ const UiThemePages ui_pages_achroma = {
     .hints = page_hints,
     .field_bar = ac_field_bar,
     .field_menu = ac_field_menu,
+    .field_talk = ac_field_talk,
+    .field_list = ac_field_list,
+    .save = ac_save,
+    .options = ac_options,
+    .party = ac_party,
+    .summary = ac_summary,
+    .bag = ac_bag,
     .battle = ac_battle,
     .battle_bag = ac_battle,
     .battle_party = ac_battle,

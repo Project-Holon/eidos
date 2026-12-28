@@ -1,10 +1,4 @@
 # Single lines of the battle pages that differ: file, Black's line, this game's, reason.
-engine/ui/battle/action.c	en[i] = b.in[0x25A + i] != 0;	en[i] = b.in[0x2DE + i] != 0;	BtlvInput.enabled
-engine/ui/battle/battle.h	return b->in[0x25A + i] != 0;	return b->in[0x2DE + i] != 0;	BtlvInput.enabled
-engine/ui/battle/move.c	int usable = mv[i].id != 0 && mv[i].pp != 0 && b.in[0x25A + i] != 0;	int usable = mv[i].id != 0 && mv[i].pp != 0 && b.in[0x2DE + i] != 0;	BtlvInput.enabled
-engine/ui/battle/move.c	en[i] = mv[i].id != 0 && b.in[0x25A + i] != 0;	en[i] = mv[i].id != 0 && b.in[0x2DE + i] != 0;	BtlvInput.enabled
-engine/ui/battle/move.c	on[5 + k2] = rot && b.in[0x25A + 5 + k2] != 0 && g_bt_rot_btn[k2].h > 0;	on[5 + k2] = rot && b.in[0x2DE + 5 + k2] != 0 && g_bt_rot_btn[k2].h > 0;	BtlvInput.enabled
-engine/ui/battle/move.c	if ((st & EIDOS_UI_CLICK) && b.in[0x25A + 5 + k] != 0) {	if ((st & EIDOS_UI_CLICK) && b.in[0x2DE + 5 + k] != 0) {	BtlvInput.enabled
 engine/ui/battle/gauges.c	slot = work + 0x40 + (u32)gauge_index(b, vp) * 0x80u;	slot = work + 0x40 + (u32)gauge_index(b, vp) * 0x84u;	sizeof BtlvGaugeSlot (one member more, at the end)
 engine/ui/battle/shell.c	u32 fl = gptr_ok(gw) ? rd32(gw + 0x40 + (u32)gauge_index(b, vp) * 0x80u, GAUGE_SLOT_FLAGS) : 0xFFFFFFFFu;	u32 fl = gptr_ok(gw) ? rd32(gw + 0x40 + (u32)gauge_index(b, vp) * 0x84u, GAUGE_SLOT_FLAGS) : 0xFFFFFFFFu;	sizeof BtlvGaugeSlot
 engine/ui/battle/scene.c	m->gender = m->species == 29 || m->species == 32 ? 2 : poke[0xFA];	m->gender = POKE_TOOL_GetPartyValue != NULL && gptr_ok(rdp(poke, 0x00)) && POKE_TOOL_GetPartyValue((struct PokemonParam *)rdp(poke, 0x00), 0xAD, 0) == 0 ? 2 : poke[0xFA];	BTLV_GAUGE_InitSlotFromBattlePoke asks the Pokemon (NICKNAME_NOT_DEFAULT_NIDORAN), not its species

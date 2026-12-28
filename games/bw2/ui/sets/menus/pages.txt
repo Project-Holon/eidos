@@ -2,3 +2,4 @@
 engine/ui/menus/common.c
 engine/ui/menus/save.c
 engine/ui/menus/options.c
+engine/ui/menus/trainer_picture.c

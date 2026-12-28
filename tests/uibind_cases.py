@@ -28,6 +28,15 @@ CASES = [
      "PTR(object, 8"),
     ("a struct laid out as Black's", "tables/lines.tsv", "u32 cmd_count; const void *extra_cmds;", "u32 cmd_count;",
      "SceneVm is not ScriptVm"),
+    ("a number in a sum in brackets", "engine/ui/field/menu.c", None,
+     "\nint uibind_case(const unsigned char *in, int i);\nint uibind_case(const unsigned char *in, int i) { return in[0x25A + i]; }\n",
+     "in[0x25A + i]"),
+    ("a number behind a member of a struct", "engine/ui/field/menu.c", None,
+     "\ntypedef struct { const char *aux; } UbCase;\nconst char *uibind_case(UbCase b);\n"
+     "const char *uibind_case(UbCase b) { return b.aux + 0x7E1; }\n", "b.aux + 0x7E1"),
+    ("a step from row to row", "engine/ui/field/menu.c", None,
+     "\nconst char *uibind_case(const char *q, int i);\n"
+     "const char *uibind_case(const char *q, int i) { return q + (u32)i * 0x7E0u; }\n", "q + (u32)i * 0x7E0u"),
     ("a function only Black has", "engine/ui/field/menu.c", None,
      "\nextern void INTRUDE_FIELD_Update(void *x);\nvoid uibind_case(void *x);\n"
      "void uibind_case(void *x) { INTRUDE_FIELD_Update(x); }\n", "INTRUDE_FIELD_Update"),

@@ -165,3 +165,14 @@ engine/ui/battle/tiles.c	rd32(b->in, 0x27C	rd32(b->in, 0x300	BtlvInput.partyIdx
 engine/ui/battle/tiles.c	rd32(b->in, 0x68	=	BtlvInput.flags
 engine/ui/battle/tiles.c	b->in + 0x68	=	BtlvInput.flags
 engine/ui/battle/tiles.c	rdp(b->in, 0x274	rdp(b->in, 0x2F8	BtlvInput.cursorVisible
+engine/ui/battle/action.c	in[0x25A + i]	in[0x2DE + i]	BtlvInput.enabled
+engine/ui/battle/battle.h	in[0x25A + i]	in[0x2DE + i]	BtlvInput.enabled
+engine/ui/battle/move.c	in[0x25A + i]	in[0x2DE + i]	BtlvInput.enabled
+engine/ui/battle/move.c	in[0x25A + 5 + k2]	in[0x2DE + 5 + k2]	BtlvInput.enabled
+engine/ui/battle/move.c	in[0x25A + 5 + k]	in[0x2DE + 5 + k]	BtlvInput.enabled
+engine/ui/battle/bag.c	p[0x539 + v->pocket]	=	BagWork.pagePerPocket
+engine/ui/battle/bag.c	p[0x535 + i]	=	BagWork.countPerPocket
+engine/ui/battle/move.c	b.in + 0x68	=	BtlvInput.flags
+engine/ui/battle/party.c	p[0x1CC + r]	=	B_PlistWork.order
+engine/ui/battle/scene.c	main[0x428 + slot]	=	BtlMain.slotClientIds
+engine/ui/battle/scene.c	main[0x428 + i]	=	BtlMain.slotClientIds

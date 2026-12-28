@@ -112,7 +112,8 @@ enum {
                                        0 the DS's 59.83 Hz by the clock    */
     EIDOS_OPT_UI_THEME,             /* the one-screen interface's style
                                        (engine/ui/theme.h): 0 Kosmos (the
-                                       default), 1 Plasma, 2 Harmonia      */
+                                       default), 1 Plasma, 2 Harmonia, and
+                                       the game's own (ui_styles.h)        */
     EIDOS_OPT_WEATHER_HAZE,         /* 0 off (the default), 1 on: in a
                                        real-map battle under a weather with
                                        fog, the Pokemon and the trainers

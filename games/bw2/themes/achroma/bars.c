@@ -149,7 +149,7 @@ static void clock_layer(EidosUiCtx *c, float mid, float hang, float in, u32 rgb)
     ac_shape(c, p, 5, rgb, rgb, 255, 0);
 }
 
-static void draw_clock(EidosUiCtx *c, float mid, int large, int light, const char *clock, int colon)
+static void draw_clock(EidosUiCtx *c, float mid, int large, int light, u32 rgb, const char *clock, int colon)
 {
     const char *second = strchr(clock, ':');
     const float left = mid + 2.0f - fx_text_w(c, clock, UI_FONT_LARGE, 4) / 2.0f;
@@ -165,7 +165,7 @@ static void draw_clock(EidosUiCtx *c, float mid, int large, int light, const cha
 
     ac_shape(c, shade, 4, SHADOW, SHADOW, 77, 0);
     clock_layer(c, mid, 28.0f + more, 0.0f, AC_BLACK);
-    clock_layer(c, mid, 28.0f + more, 1.0f, AC_WHITE);
+    clock_layer(c, mid, 28.0f + more, 1.0f, rgb);
     clock_layer(c, mid, 28.0f + more, 3.5f, AC_BLACK);
     clock_layer(c, mid, 28.0f + more, 4.5f, 0xA0A0A0u);
     clock_layer(c, mid, 28.0f + more, 5.5f, light ? 0x282828u : 0xE8E8E0u);
@@ -199,7 +199,7 @@ static void bar_button(EidosUiCtx *c, UiFieldBarButton *b, float x, int large, i
         face = ac_mix(face, light ? 0u : 0xFFFFFFu, 0.15f);
     }
     ac_small_card(c, x, (float)w, -1.0f, (float)(17 + 2 * more), b->off ? 0x606060u : rgb, face);
-    ac_text(c, floorf(x + 12.0f), (float)more, b->label, words, light, UI_FONT_LARGE, 3);
+    ac_text(c, x + 12.0f, (float)more, b->label, words, light, UI_FONT_LARGE, 3);
     if (b->key[0] != '\0') {
         ac_key(c, (int)x + 16 + tw, 1 + more, b->key, light, 1);
     }
@@ -254,19 +254,22 @@ static void draw_place(EidosUiCtx *c, const UiFieldBar *m, int x, int end, int d
             shown < 256 ? -1 : light ? 0xB8B8B0 : (s32)AC_BLACK, font, 3);
 }
 
+/* `x`: where the strip's foot corner of the coloured end is. */
+static void bar_end(EidosUiCtx *c, float x, int large, u32 top, u32 low)
+{
+    const float foot = large ? 19.0f : 15.0f;
+    const FxPoint p[4] = { { -2.0f, 0.0f }, { x + 15.0f * AC_LEAN, 0.0f }, { x + (15.0f - foot) * AC_LEAN, foot }, { -2.0f, foot } };
+
+    ac_shape(c, p, 4, top, low, 255, 0);
+}
+
 void ac_field_bar(EidosUiCtx *c, UiFieldBar *m)
 {
     static const u32 rgb[UI_BAR_BUTTONS] = { 0x30C860u, 0xF8C028u, 0x28A0F8u, 0xD048F0u };
     const int large = m->in.large_bars != 0, light = m->in.look == AC_LOOK_WHITE2, down = large ? 2 : 0;
-    const int height = AC_BAR_H(large), foot = 15 + (large ? 4 : 0), left = m->in.safe_l;
+    const int height = AC_BAR_H(large), left = m->in.safe_l;
     const int up = -(height + 9) * m->away / 256;           /* (the time hangs 9 under the bar) */
     const float mid = (float)m->in.w / 2.0f;
-    const FxPoint end[4] = {
-        { -2.0f, 0.0f },
-        { (float)(left + 5) + 15.0f * AC_LEAN, 0.0f },
-        { (float)(left + 5) - (large ? 4.0f : 0.0f) * AC_LEAN, (float)foot },
-        { -2.0f, (float)foot },
-    };
     EidosUiRect saved;
     float x = mid - 40.0f;
     int i, lamps, busy;
@@ -280,8 +283,8 @@ void ac_field_bar(EidosUiCtx *c, UiFieldBar *m)
     }
     ui_push(c, 0, up, &saved);
     top_ground(c, height, light);
-    draw_clock(c, mid, large, light, m->clock, m->colon);
-    ac_shape(c, end, 4, AC_WHITE, 0xC8C8C8u, 255, 0);
+    draw_clock(c, mid, large, light, AC_WHITE, m->clock, m->colon);
+    bar_end(c, (float)(left + 5), large, AC_WHITE, 0xC8C8C8u);
     for (i = UI_BAR_ITEM; !m->bare && i >= UI_BAR_GEAR; i--) {
         if (m->button[i].shown) {
             x -= (float)button_w(&m->button[i]);
@@ -306,6 +309,27 @@ void ac_field_bar(EidosUiCtx *c, UiFieldBar *m)
         ac_text(c, (float)(lamps - 8 - ui_text_w(t, UI_FONT_LARGE)), (float)(1 + down), t, 0xB0B8C0u, light, UI_FONT_LARGE, 3);
     }
     ui_pop(c, 0, up, &saved);
+}
+
+/* ---- a page's top bar ---- */
+
+void ac_page_top(EidosUiCtx *c, const UiPageIn *in, const UiPageTop *t, u32 rgb, u32 word)
+{
+    const int large = in->large_bars != 0, light = in->look == AC_LOOK_WHITE2, down = large ? 2 : 0;
+    const int right = in->w - in->safe_r - 8, w = ui_text_w(t->right, UI_FONT_LARGE);
+
+    top_ground(c, AC_BAR_H(large), light);
+    draw_clock(c, (float)in->w / 2.0f, large, light, rgb, t->clock, t->colon);
+    bar_end(c, (float)(in->safe_l + 9), large, AC_CAP_TOP(rgb), AC_CAP_LOW(rgb));
+    ac_title(c, (float)(in->safe_l + 20), 8.67f + (float)down, t->title, word, light);
+    ac_text(c, (float)(right - w), (float)(ac_text_drop(t->right) + down), t->right, AC_WHITE, light, UI_FONT_LARGE, 3);
+    if (in->fps != UI_NO_VALUE) {
+        char s[16];
+
+        snprintf(s, sizeof s, "%d FPS", in->fps);
+        ac_text(c, (float)(right - (w > 0 ? w + 16 : 0) - ui_text_w(s, UI_FONT_LARGE)), (float)(1 + down), s, 0xB0B8C0u, light,
+                UI_FONT_LARGE, 3);
+    }
 }
 
 /* ---- the key hints ---- */
