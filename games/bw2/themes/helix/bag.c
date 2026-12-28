@@ -86,8 +86,9 @@ static void draw_list(const HeLanes *p, UiBagPage *m, int menu)
 
 /* ---- what is done with it ---- */
 
-static void draw_answers(const HeLanes *p, EidosUiCtx *c, UiAnswers *a)
+static void draw_answers(const HeLanes *p, EidosUiCtx *c, UiBagPage *m)
 {
+    UiAnswers *const a = &m->ask;
     const float x = p->x + menu_x(m);
     const int rows = a->n > ACTIONS ? a->n : ACTIONS;
     const float h = (p->foot - PL_TOP) / (float)rows;
@@ -135,7 +136,7 @@ static void lane(const HeLanes *p, EidosUiCtx *c, UiBagPage *m)
     } else if (m->step == UI_BAG_AMOUNT) {
         draw_amount(p, c, m);
     } else {
-        draw_answers(p, c, &m->ask);
+        draw_answers(p, c, m);
     }
 }
 
