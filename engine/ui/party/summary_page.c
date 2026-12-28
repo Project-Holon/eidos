@@ -318,13 +318,15 @@ static void page_tabs(const SummaryView *s)
         g_m.tab[n].label = ui_tr("MOVES");
         g_m.tab[n++].page = UI_SUM_FORGET;
     } else {
-        g_m.tab[n].label = g_m.apart ? ui_tr("INFO") : ui_tr("STATUS");
-        g_m.tab[n++].page = UI_SUM_STATUS;
-        if (g_m.apart) {
+        if (g_m.apart >= 0) {
+            g_m.tab[n].label = g_m.apart ? ui_tr("INFO") : ui_tr("STATUS");
+            g_m.tab[n++].page = UI_SUM_STATUS;
+        }
+        if (g_m.apart > 0) {
             g_m.tab[n].label = ui_tr("SKILLS");
             g_m.tab[n++].page = UI_SUM_SKILLS;
         }
-        g_m.tab[n].label = ui_tr("MOVES");
+        g_m.tab[n].label = g_m.apart < 0 ? ui_tr("STATUS") : ui_tr("MOVES");
         g_m.tab[n++].page = UI_SUM_MOVES;
         if (s->has_ribbon) {
             g_m.tab[n].label = ui_tr("RIBBONS");
@@ -433,7 +435,7 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
     m->in.age = in->frame - g_opened;
     m->in.closing = UI_NEVER;
     m->page = s->mode == 2 ? UI_SUM_FORGET : s->egg ? UI_SUM_EGG : s->page == 2 ? UI_SUM_RIBBONS
-              : g_moves || !s->input_enabled ? UI_SUM_MOVES : g_skills && m->apart ? UI_SUM_SKILLS : UI_SUM_STATUS;
+              : g_moves || m->apart < 0 || !s->input_enabled ? UI_SUM_MOVES : g_skills && m->apart ? UI_SUM_SKILLS : UI_SUM_STATUS;
     right[0] = '\0';
     if (s->max > 1 && s->mode != 2) {
         snprintf(right, sizeof right, "%d/%d", s->pos + 1, s->max);
