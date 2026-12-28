@@ -87,4 +87,32 @@ typedef struct UiTitlePage {
     int before;                 /* 1: Horos and Helix draw the arrangement they had before the scene's own section */
 } UiTitlePage;
 
+/* The save files (the title menu's Saves button): the save shown, with the
+ * arrows to the others, and what can be done with it.  LEFT and RIGHT choose
+ * the save, UP and DOWN the row. */
+enum { UI_SAVES_IMPORT, UI_SAVES_EXPORT, UI_SAVES_ROWS };
+
+typedef struct UiSavesRow {
+    const char *label, *note;   /* "IMPORT", "Add a save file as a new save."  */
+    int off;                    /* there is no save to copy                    */
+    int lit;                    /* under the pointer                           */
+    UiSpot spot;                /* out                                         */
+} UiSavesRow;
+
+typedef struct UiSavesPage {
+    UiPageIn in;
+    UiPageTop top;              /* title: "SAVES"; right: "3 SAVES"            */
+    int scene;                  /* as UiTitlePage's                            */
+    UiTitleCard card;           /* there 0: `none` is "No save yet."           */
+    UiSavesRow row[UI_SAVES_ROWS];
+    int cur;                    /* the chosen row                              */
+    u32 cur_age;
+    int busy;                   /* a file is being chosen or read: `say` tells it, nothing can be pressed */
+    const char *say;            /* what happened or goes on, "": nothing.  May hold a long path */
+    int say_bad;                /* it did not work                             */
+    int n_folder;               /* 2 on a system without a file dialog: where the files are taken from and put */
+    const char *folder_label[2], *folder[2];
+    UiPageHints hints;          /* none while busy                             */
+} UiSavesPage;
+
 #endif /* EIDOS_UI_PAGES_TITLE_H */

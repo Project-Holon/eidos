@@ -24,6 +24,7 @@ int sample_draw(EidosUiCtx *c, const UiThemePages *pages, const char *page, cons
 /* The pages of ui_page_samples_goods.c, and what they hand back. */
 int sample_bag(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
 int sample_title(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
+int sample_saves(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
 int sample_settings(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);
 void sample_party(UiPageMon *m);
 int sample_shop(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s);

@@ -371,3 +371,75 @@ int sample_title(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int c
     }
     return sample_hints(s, n, &m->hints);
 }
+
+/* ---- the save files.  cur: the row; own: 0 the second of three saves, 1 no save, 2 long words and a long path, 3 no scene,
+ * 4 a file is being chosen, 5 it did not work, 6 a system without a file dialog, 7 one save ---- */
+
+int sample_saves(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s)
+{
+    static UiSavesPage page;
+    UiSavesPage *const m = &page;
+    int i, n = 0;
+
+    if (t->saves == NULL || own > 7 || cur >= UI_SAVES_ROWS || (own == 1 && cur == 1)) {
+        return -1;
+    }
+    memset(m, 0, sizeof *m);
+    m->in = *in;
+    m->top.title = own == 2 ? "SPEICHERST\xC3\x84NDE" : "SAVES";
+    m->top.right = own == 1 ? "NO SAVES" : own == 2 ? "12 SPEICHERST\xC3\x84NDE" : own == 7 ? "1 SAVE" : "3 SAVES";
+    m->scene = own != 3;
+    m->card.there = own != 1;
+    m->card.none = "No save yet.";
+    m->card.label = own == 2 ? "WEITER" : "CONTINUE";
+    m->card.name = own == 2 ? "Wintermoon" : "Rosa";
+    m->card.place = own == 2 ? "Unterirdische Ruinen\nZwei\xC3\xA4hniges Tor" : "Route 19";
+    m->card.time_label = "TIME";
+    m->card.time = own == 2 ? "999:59" : "2:40";
+    m->card.seen_label = own == 2 ? "GESEHEN" : "SEEN";
+    m->card.seen = own == 2 ? "649" : "23";
+    m->card.badges_label = own == 2 ? "ORDEN" : "BADGES";
+    m->card.badges = own == 2 ? "8" : "1";
+    m->card.n_badge = own == 2 ? 8 : 1;
+    m->card.player = ui_trainer_front(1);
+    m->card.n_mon = own == 2 ? 6 : 5;
+    sample_party(m->card.mon);
+    m->card.saved = "Last saved: 12/28/2026  16:00";
+    m->card.date = "12/28/2026  16:00";
+    m->card.keys_label = "Key System Settings";
+    m->card.save = own == 2 ? 11 : own == 7 ? 1 : 2;
+    m->card.n_save = own == 2 ? 12 : own == 7 ? 1 : 3;
+    m->row[0].label = own == 2 ? "IMPORTIEREN" : "IMPORT";
+    m->row[0].note = own == 6 ? "Add from the import folder." : own == 2 ? "Eine Speicherdatei als neuen Spielstand anlegen." : "Add a save file as a new save.";
+    m->row[1].label = own == 2 ? "EXPORTIEREN" : "EXPORT";
+    m->row[1].note = own == 6 ? "Copy to the export folder." : own == 2 ? "Diesen Spielstand in eine Datei kopieren." : "Copy this save to a file.";
+    m->row[1].off = own == 1;
+    m->cur = cur;
+    m->cur_age = 100;
+    m->busy = own == 4;
+    m->say_bad = own == 5;
+    m->say = own == 4 ? "Waiting for the file dialog..." : own == 5 ? "The file could not be written."
+             : own == 2 ? "Gespeichert unter E:/Eigene Dateien/Spiele/Sicherungen/Pok\xC3\xA9mon/Schwarze Edition 2/Wintermoon 999-59.sav" : "";
+    m->n_folder = own == 6 ? 2 : 0;
+    m->folder_label[0] = "Import folder:";
+    m->folder_label[1] = "Export folder:";
+    m->folder[0] = "ux0:data/eidos/import/black2";
+    m->folder[1] = "ux0:data/eidos/export/black2";
+    m->hints.right = "";
+    if (own != 4) {
+        m->hints.hint[0].key = "A";
+        m->hints.hint[0].what = cur == 0 ? "Import" : "Export";
+        m->hints.hint[1].key = "Left Right";
+        m->hints.hint[1].what = "Save";
+        m->hints.hint[2].key = "B";
+        m->hints.hint[2].what = "Back";
+        m->hints.n = 3;
+    }
+    t->saves(c, m);
+    n = sample_spot(s, n, "before", -1, &m->card.before);
+    n = sample_spot(s, n, "after", -1, &m->card.after);
+    for (i = 0; i < UI_SAVES_ROWS; i++) {
+        n = sample_spot(s, n, "row", i, &m->row[i].spot);
+    }
+    return sample_hints(s, n, &m->hints);
+}

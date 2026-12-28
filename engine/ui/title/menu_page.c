@@ -118,11 +118,10 @@ static int row_kind(int kind, const char *label)
     }
 }
 
-static void read_card(UiTitlePage *m, const TitleMenuNow *now)
+static void read_card(UiTitleCard *d, const TitleMenuNow *now)
 {
     static char time[16], seen[8], badges[8], saved[96], date[40];
     const SaveInfo *s = now->info;
-    UiTitleCard *d = &m->card;
     AvatarLook plain;
     int i;
 
@@ -321,6 +320,76 @@ static void page_clicks(UiTitlePage *m, const TitleMenuNow *now)
     }
 }
 
+int title_saves_page(EidosUiCtx *c, UiSavesPage *m, const TitleMenuNow *now)
+{
+    static u32 seen, opened, cur_at;
+    static int cur_was;
+    static char clock[8];
+    const EidosUiFrame *in = now->in;
+    int i;
+
+    if (in->frame - seen > 2u) {
+        opened = cur_at = in->frame;
+        memset(&m->card, 0, sizeof m->card);
+        memset(&m->hints, 0, sizeof m->hints);
+        for (i = 0; i < UI_SAVES_ROWS; i++) {
+            memset(&m->row[i].spot, 0, sizeof m->row[i].spot);
+        }
+    }
+    seen = in->frame;
+    if (m->cur != cur_was) {
+        cur_was = m->cur;
+        cur_at = in->frame;
+    }
+    ui_page_in(c, in, &m->in);
+    m->in.age = in->frame - opened;
+    m->in.closing = UI_NEVER;
+    m->cur_age = in->frame - cur_at;
+    ui_page_top(&m->top, m->top.title, m->top.right, clock, (int)sizeof clock);
+    m->scene = title_scene_behind();
+    m->card.lit = 0;
+    read_card(&m->card, now);
+    if (!m->card.there) {
+        m->card.none = ui_tr("No save yet.");
+    }
+    m->hints.n = 0;
+    m->hints.right = "";
+    if (!m->busy) {
+        add_hint(&m->hints, "A", ui_tr(m->cur == UI_SAVES_IMPORT ? "Import" : "Export"));
+        if (!m->row[UI_SAVES_EXPORT].off) {
+            add_hint(&m->hints, "Up Down", ui_tr("Choose"));
+        }
+        if (m->card.there && m->card.n_save > 1) {
+            add_hint(&m->hints, "Left Right", ui_tr("Save"));
+        }
+        add_hint(&m->hints, "B", ui_tr("Back"));
+    }
+    for (i = 0; i < UI_SAVES_ROWS; i++) {
+        m->row[i].lit = !m->busy && !m->row[i].off && (ui_spot_hit(&m->row[i].spot) & EIDOS_UI_HOVER) != 0;
+    }
+
+    ui_theme_pages()->saves(c, m);
+
+    if (m->busy || ui_page_hints_input(&m->hints) >= 0) {
+        return 0;
+    }
+    if (m->card.there && m->card.n_save > 1) {
+        if (ui_spot_hit(&m->card.before) & EIDOS_UI_CLICK) {
+            return 'L';
+        }
+        if (ui_spot_hit(&m->card.after) & EIDOS_UI_CLICK) {
+            return 'R';
+        }
+    }
+    for (i = 0; i < UI_SAVES_ROWS; i++) {
+        if (!m->row[i].off && (ui_spot_hit(&m->row[i].spot) & EIDOS_UI_CLICK)) {
+            m->cur = i;
+            return 'A';
+        }
+    }
+    return 0;
+}
+
 void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
 {
     static u32 seen, opened, cur_at;
@@ -380,7 +449,7 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
         press.at = 0;
     }
     m->press_age = press.at != 0 ? in->frame - press.at : UI_NEVER;
-    read_card(m, now);
+    read_card(&m->card, now);
     read_chips(m, now);
     read_hints(m, now);
 

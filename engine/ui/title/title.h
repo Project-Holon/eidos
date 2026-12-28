@@ -251,6 +251,10 @@ typedef struct TitleMenuNow {
     const EidosUiFrame *in;
 } TitleMenuNow;
 void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now);
+/* The save files as a theme's page: `now` names the save as for the menu (card: 0, or -1 without one), `m` holds its
+ * rows, its words and its cursor.  What was pressed: 'A' on m->cur, 'L' or 'R' for the save before or after, or 0. */
+struct UiSavesPage;
+int title_saves_page(EidosUiCtx *c, struct UiSavesPage *m, const TitleMenuNow *now);
 /* The theme draws the title menu: how it wants the arrows (UiTitlePage.one_list). */
 int title_menu_page_list(void);
 /* The menu's ground is the last picture of the title's scene. */

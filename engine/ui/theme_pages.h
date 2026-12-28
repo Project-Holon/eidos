@@ -613,6 +613,7 @@ struct UiThemePages {
                                    has CANCEL as its fourth row, the items used last are entries (cur == n_row, last_cur) */
     void (*manual)(EidosUiCtx *c, UiManualPage *m);     /* the Help program of the Pokemon Center's PC */
     int name_fine;              /* 1: the name entry draws at the window's own pixels (fine.h) */
+    void (*saves)(EidosUiCtx *c, UiSavesPage *m);       /* the title menu's save files */
 };
 typedef struct UiThemePages UiThemePages;
 
