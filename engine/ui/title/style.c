@@ -748,11 +748,11 @@ static void scene_ground(EidosUiCtx *c, int W, int H, int left, int cw, int gap,
 /* ... and the heading's plate, as wide as the cards, on their upper edge. */
 static void scene_heading(EidosUiCtx *c, int x, int foot, int w, const char *head, const char *sub)
 {
-    const int h = 22, y = foot - h;
+    const int h = 32, y = foot - h;
 
     ui_fill(c, x, y, w, h, UI_RAW(0x0A0C10u), 255);
-    ui_text(c, x + 8, y + ui_text_y(h, UI_FONT_LARGE), head, UI_RAW(0xFFFFFFu), (s32)UI_RAW(0x000000u), UI_FONT_LARGE, 1);
-    if (ui_text_w(head, UI_FONT_LARGE) + ui_text_w(sub, UI_FONT_SMALL) + 32 <= w) {
+    ui_text(c, x + 10, y + 2 * ui_text_y(h / 2, UI_FONT_LARGE), head, UI_RAW(0xFFFFFFu), (s32)UI_RAW(0x000000u), UI_FONT_LARGE, 2);
+    if (ui_text_w(head, UI_FONT_LARGE) * 2 + ui_text_w(sub, UI_FONT_SMALL) + 32 <= w) {
         ui_text(c, x + w - 8 - ui_text_w(sub, UI_FONT_SMALL), y + ui_text_y(h, UI_FONT_SMALL), sub, UI_RAW(0xAAB0BEu), -1,
                 UI_FONT_SMALL, 1);
     }
