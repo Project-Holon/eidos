@@ -41,6 +41,7 @@
  *     box MODE                    the PC's boxes, as its script opens them (0 the first
  *                                 row of its menu, 4 the Battle Box)
  *     remind MEMBER               the Move Reminder with a member of the party
+ *     gear                        the player gets the C-Gear (to be seen from the next map on)
  *     open N [ARG]                program N of the field's menu programs
  *                                 (sShortcutProcs of event_shortcut_menu.c)
  *
@@ -81,6 +82,8 @@ typedef struct {
 } Location;
 
 void *GAMESYSTEM_GetGameData(const void *gs);
+void *CGEAR_SAVE_GetBlockFromGameData(void *gameData);
+void CGEAR_SAVE_SetObtained(void *save, u8 isObtained);
 void *GAMESYSTEM_GetFieldMap(const void *gs);
 void *GAMESYSTEM_GetEvent(const void *gs);
 void  GAMESYSTEM_SetEvent(void *gs, void *event);
@@ -278,7 +281,7 @@ static void party(const char *s)
     ot = MYSTATUS_GetId(GAME_DATA_GetMyStatus(gd));
     POKEPARTY_Init(members);
     while (*s != '\0' && POKEPARTY_GetCount(members) < 6) {
-        unsigned species = (unsigned)strtoul(s, (char **)&s, 10), form = 0, level = 50;
+        unsigned species = (unsigned)strtoul(s, (char **)&s, 10), form = 0, level = 50, nature = 25;
 
         if (*s == '.') {
             form = (unsigned)strtoul(s + 1, (char **)&s, 10);
@@ -286,12 +289,19 @@ static void party(const char *s)
         if (*s == ':') {
             level = (unsigned)strtoul(s + 1, (char **)&s, 10);
         }
+        if (*s == '/') {
+            nature = (unsigned)strtoul(s + 1, (char **)&s, 10);
+        }
         if (species == 0) {
             break;
         }
         mon = POKE_TOOL_Create((u16)species, (u16)level, ot, 4);
         if (form != 0) {
             (void)POKE_TOOL_ChangeForm(mon, form);
+            POKE_TOOL_CalcParam(mon);
+        }
+        if (nature < 25) {
+            POKE_TOOL_SetPartyValue(mon, 0x70, nature);
             POKE_TOOL_CalcParam(mon);
         }
         /* The player's own, so that they obey (poke_tool_param.h). */
@@ -497,6 +507,19 @@ static void open_reminder(const char *s)
     printf("live: remind %d\n", at);
 }
 
+/* The C-Gear, as its first start leaves it (scrcmd_proc_fld.c).  The lower screen changes to it with the next map. */
+static void give_gear(void)
+{
+    void *gs = game_system();
+
+    if (gs == NULL) {
+        refuse("gear");
+        return;
+    }
+    CGEAR_SAVE_SetObtained(CGEAR_SAVE_GetBlockFromGameData(GAMESYSTEM_GetGameData(gs)), 1);
+    printf("live: gear\n");
+}
+
 static u32 g_clear, g_clear_own;    /* CLEAR_COLOR, or 0: the game's */
 
 int bw2_debug_line(const char *line)
@@ -552,6 +575,8 @@ int bw2_debug_line(const char *line)
         open_box(s);
     } else if (strcmp(word, "remind") == 0) {
         open_reminder(s);
+    } else if (strcmp(word, "gear") == 0) {
+        give_gear();
     } else if (gs == NULL && (strcmp(word, "item") == 0 || strcmp(word, "flag") == 0 || strcmp(word, "work") == 0)) {
         refuse(word);
     } else if (strcmp(word, "item") == 0) {
