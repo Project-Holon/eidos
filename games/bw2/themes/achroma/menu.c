@@ -73,7 +73,7 @@ static void hp_mark(EidosUiCtx *c, int x, int y)
 }
 
 /* What stands on the card, w dots wide and 44 high, the first 8 for the icon's head. */
-static void mon_face(EidosUiCtx *c, const UiPageMon *m, int w, int light, int second)
+static void mon_face(EidosUiCtx *c, const UiPageMon *m, int w, int light, int second, int fine)
 {
     const u32 ink = light ? AC_INK : AC_WHITE;
     const s32 shadow = light ? 0xB8B8B0 : (s32)AC_BLACK;
@@ -96,13 +96,7 @@ static void mon_face(EidosUiCtx *c, const UiPageMon *m, int w, int light, int se
         return;
     }
     /* the blade the bar lies in, pointed at both ends */
-    if (ac_fine(c)) {
-        const float r = (float)w;
-        const FxPoint p[6] = { { 36.5f, 22.0f }, { r - 3.5f, 22.0f }, { r, 25.5f }, { r - 3.5f, 29.0f }, { 36.5f, 29.0f }, { 33.0f, 25.5f } };
-
-        ac_shape(c, p, 6, AC_BLACK, AC_BLACK, 255, 0);
-    }
-    for (i = ac_fine(c) ? 7 : 0; i < 7; i++) {
+    for (i = fine ? 7 : 0; i < 7; i++) {
         const int in = abs(i - 3);
 
         ac_box(c, 33 + in, 22 + i, w - 33 - 2 * in, 1, AC_BLACK);
@@ -132,7 +126,7 @@ void ac_mon_card(EidosUiCtx *c, const UiPageMon *m, const AcMonCard *q)
     const float dot = fx_dot(c, q->thirds), over = q->h * AC_LEAN / 2.0f;
     const float l = q->x0 + (q->upright0 ? 0.0f : over) + 5.0f, r = q->x1 - over - 3.0f;
     const float at_x = ac_floor(c, l), at_y = ac_floor(c, q->y + q->h / 2.0f - 26.0f * dot);
-    const int w = (int)((r - l) / dot);
+    const int w = (int)((r - l) / dot), fine = ac_fine(c);
     AcCard k = { 0 };
     FxSheet s;
 
@@ -144,8 +138,14 @@ void ac_mon_card(EidosUiCtx *c, const UiPageMon *m, const AcMonCard *q)
     k.upright0 = q->upright0;
     k.light = q->light;
     ac_card(c, &k, &ac_paper_menu[q->light ? AC_LOOK_WHITE2 : AC_LOOK_BLACK2]);
+    if (m != NULL && fine && !m->egg) {     /* the bar's blade, whose tips are on window pixels: the face is drawn in dots */
+        const float a = at_x + 33.0f * dot, b = at_x + (float)w * dot, t = at_y + 22.0f * dot, h = 3.5f * dot;
+        const FxPoint p[6] = { { a + h, t }, { b - h, t }, { b, t + h }, { b - h, t + 2.0f * h }, { a + h, t + 2.0f * h }, { a, t + h } };
+
+        fx_poly(c, p, 6, AC_BLACK, AC_BLACK, 255, FX_SOFT);
+    }
     if (m != NULL && fx_sheet_begin(c, &s, w + 4, 46)) {
-        mon_face(c, m, w, q->light && (q->paint == AC_REST || q->paint == AC_PARTY), q->second);
+        mon_face(c, m, w, q->light && (q->paint == AC_REST || q->paint == AC_PARTY), q->second, fine);
         fx_sheet_end(c, &s, at_x, at_y, q->thirds, 255);
     }
 }
