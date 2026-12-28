@@ -329,6 +329,11 @@ static void add_fact(UiCardPage *m, int kind, u32 label, const char *word, const
     f->value = value;
 }
 
+const char *card_nature(u32 nature)
+{
+    return ui_game_text(2, BANK_CARD, NATURE_TEXTS + nature % 25u);
+}
+
 static void read_front(UiCardPage *m, const CardInfo *ci)
 {
     static char name[40], nature[48], id[8], dex[8], played[16], money[24];
@@ -339,7 +344,7 @@ static void read_front(UiCardPage *m, const CardInfo *ci)
     m->n_fact = 0;
     (void)ui_utf8((const u16 *)((const u8 *)ci->prof + TC_NAME), 8, name, (int)sizeof name, 0);
     add_fact(m, UI_CARD_NAME, 0, "NAME", name);
-    snprintf(nature, sizeof nature, "%s", ui_game_text(2, BANK_CARD, NATURE_TEXTS + rd32(ci->prof, TC_NATURE) % 25u));
+    snprintf(nature, sizeof nature, "%s", card_nature(rd32(ci->prof, TC_NATURE)));
     add_fact(m, UI_CARD_NATURE, 2, "NATURE", nature);
     snprintf(id, sizeof id, "%05u", rd16(ci->prof, TC_ID));
     add_fact(m, UI_CARD_ID, 5, "ID No.", id);
@@ -370,16 +375,24 @@ static void read_front(UiCardPage *m, const CardInfo *ci)
     }
 }
 
+static u32 g_ending;            /* keys held as the signing or the change ended: they are not the card's */
+
+int card_page_busy(void)
+{
+    return card_signing() || card_changing() || g_ending != 0u;
+}
+
 int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int back_face, u32 turn_age, int *scroll)
 {
     static UiCardPage m;
     static BackRow rows[CARD_ROW_MAX];
     static u32 seen, opened;
     static char clock[8], class_name[48];
-    int i, hint;
+    int i, hint, still, was;
 
     if (in->frame - seen > 2u) {
         memset(&m, 0, sizeof m);
+        g_ending = 0;
         opened = in->frame;
         g_words.made = 0;               /* (the player may have changed the sentence) */
     }
@@ -419,15 +432,34 @@ int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int bac
         m.hints.hint[m.hints.n].key = "Left Right";
         m.hints.hint[m.hints.n++].what = ui_tr("Badge");
     }
+    still = ci->stable && turn_age == UI_NEVER;
+    if (m.face == UI_CARD_BACK ? m.sign.can && m.sign.paper.r.w > 0 : m.change.can && m.change.spot[UI_CHANGE_CLASS].r.w > 0) {
+        m.hints.hint[m.hints.n].key = "START";
+        m.hints.hint[m.hints.n++].what = ui_tr(m.face == UI_CARD_BACK ? "Sign" : "Change");
+    }
     m.hints.hint[m.hints.n].key = "B";
     m.hints.hint[m.hints.n++].what = ui_tr("Back");
+    card_sign_fill(&m, ci, in, still && back_face);
+    card_change_fill(&m, ci, in, still && !back_face);
 
     ui_theme_pages()->card(c, &m);
     g_picks = m.picks_badge;
 
+    was = card_signing() || card_changing();
+    i = card_sign_input(&m, ci, in) || card_change_input(&m, ci, in);
+    g_ending = (was && !card_page_busy() ? ~0u : g_ending) & in->buttons;
+    eidos_ui_take_keys(g_ending);
+    if (i || was || card_page_busy()) {
+        return CARD_DO_NOTHING;
+    }
+
     hint = ui_page_hints_tapped(&m.hints);
     if ((hint >= 0 && hint == m.hints.n - 1) || eidos_ui_right_click()) {
         return CARD_DO_LEAVE;
+    }
+    if (hint > 0 && strcmp(m.hints.hint[hint].key, "START") == 0) {
+        eidos_ui_hint_press(BW_KEY_START);
+        return CARD_DO_NOTHING;
     }
     if (hint == 0 || (hint == -1 && (ui_spot_hit(&m.card) & EIDOS_UI_CLICK) != 0)) {
         return CARD_DO_TURN;

@@ -35,10 +35,15 @@ engine/ui/menus/card.c	u8 *chr = ui_arc_member(UI_ARC_CARD, BADGE_CHARS, &cs);	=
 engine/ui/menus/card.c	u8 *cer = ui_arc_member(UI_ARC_CARD, BADGE_CELLS, &es);	=	the member is given in lines.tsv
 engine/ui/menus/card.c	u8 *clr = ui_arc_member(UI_ARC_CARD, BADGE_COLORS, &ps);	=	the member is given in lines.tsv
 engine/ui/menus/card_page.c	rd8(ci->prof, TC_BITS	=	TrainerCardProfile, the same up to 0x674
-engine/ui/menus/card_page.c	u8 *chr = ui_arc_member(UI_ARC_CARD, chars, &cs), *scr = ui_arc_member(UI_ARC_CARD, screen, &ss),	=	the members are given in lines.tsv
-engine/ui/menus/card_page.c	*pal = ui_arc_member(UI_ARC_CARD, palette, &ps);	=	the members are given in lines.tsv
 engine/ui/item_show.c	u8 *chr = ui_arc_member(UI_ARC_CARD, BADGE_CHARS, &nc), *pal = ui_arc_member(UI_ARC_CARD, BADGE_COLORS, &np);	=	the members are given in lines.tsv
 engine/ui/item_show.c	u8 *cer = ui_arc_member(UI_ARC_CARD, BADGE_CELLS, &ne);	=	the same
 engine/ui/item_show.c	rahc + 0x18	=	bytes of a NITRO file
 engine/ui/item_show.c	rahc + 0x20	=	bytes of a NITRO file
 engine/ui/item_show.c	ttlp + 0x18	=	bytes of a NITRO file
+engine/ui/menus/card_page.c	g_face_picture[i] = ui_arc_screen(UI_ARC_CARD, k_art[white].chars, k_art[white].screen[i],	=	the members are given in lines.tsv
+engine/ui/menus/card_page.c	rd32(ci->prof, TC_NATURE	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card_sign.c	rd8(ci->prof, TC_STYLE	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card_change.c	rd8(ci->prof, TC_STYLE	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card_change.c	rd8(ci->prof, TC_CLASS	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card_change.c	rd32(ci->prof, TC_NATURE	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card_change.c	wr32(ci->prof, TC_NATURE	=	TrainerCardProfile, the same up to 0x674

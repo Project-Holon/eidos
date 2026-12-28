@@ -682,6 +682,11 @@ extern void *GAME_DATA_GetTrainerCardSign(void *gameData) __attribute__((weak));
 extern u8    TRCARD_SIGN_GetSeenBefore(const void *sign) __attribute__((weak));
 extern u32   CURSOR_MOVE_GetTableKind(u32 x) __attribute__((weak));
 
+const char *card_class_name(u32 row)
+{
+    return ui_game_text(2, 0xBF, row);
+}
+
 /* As the card's own code picks it (ov111 VIEWER_TEXT_DrawTable: bank 0xBF,
  * the row of the outfit once the card has been signed in a link, else 0). */
 const char *card_class(const CardInfo *ci)
@@ -696,7 +701,7 @@ const char *card_class(const CardInfo *ci)
     if (sign != NULL && TRCARD_SIGN_GetSeenBefore != NULL && TRCARD_SIGN_GetSeenBefore(sign) && CURSOR_MOVE_GetTableKind != NULL) {
         row = CURSOR_MOVE_GetTableKind(((const u8 *)ci->prof)[0x06]);
     }
-    return ui_game_text(2, 0xBF, row);
+    return card_class_name(row);
 }
 
 const UiImage *card_badge(int n)
@@ -817,7 +822,9 @@ static void card_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         } else if (what == CARD_DO_LEAVE) {
             card_back(&ci);
         }
-        card_keys(&ci, in);
+        if (!card_page_busy()) {
+            card_keys(&ci, in);
+        }
         return;
     }
 
