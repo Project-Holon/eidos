@@ -13,6 +13,9 @@
  * The port owns every struct here.  A payload is filled by the port when the
  * event fires; the game's own structs are never exposed, because aletheia
  * restructures them (docs/mod-payloads.md, section 0).
+ *
+ * This file is under the MIT License (LICENSE-MIT), so that a mod may have any
+ * license (LEGAL.md).
  */
 
 #ifndef BW_PORT_MOD_API_H

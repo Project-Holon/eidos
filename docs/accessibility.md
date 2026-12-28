@@ -166,7 +166,7 @@ Windows and Linux releases bundle unmodified official Prism binaries. `tools/fet
 - A copy placed in the eidos folder takes priority when launching through the launcher.
 - macOS releases do not include Prism because speech has not been tested there.
 
-Prism is licensed under the Mozilla Public License 2.0, alongside eidos's MIT license:
+Prism is licensed under the Mozilla Public License 2.0, which may be combined with eidos's GPL-3.0:
 
 - The package's `licenses` folder includes Prism's license, notice, third-party licenses, and `SOURCE.txt` (version and upstream source).
 - Per its notice, the NVDA backend (formerly LGPL 2.1) is licensed under MPL 2.0 with the owner's permission.

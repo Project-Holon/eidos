@@ -14,12 +14,12 @@ What each platform makes (names are fixed; the launcher downloads by them):
 
   windows  eidos-standalone-<version>-windows.zip
            eidos.exe (the build's eidos_boot.exe), SDL3.dll, LICENSE,
-           LEGAL.md, GAMESPY-LICENSE.txt, README.txt.  The files sit at
+           LICENSE-MIT, LEGAL.md, GAMESPY-LICENSE.txt, README.txt.  The files sit at
            the top of the zip.
            With --prism: prism.dll and its licences (licenses/).
   macos    eidos-standalone-<version>-macos.zip
            eidos (the build's eidos_boot), libSDL3 beside it with the load
-           path rewritten to @executable_path, LICENSE, LEGAL.md,
+           path rewritten to @executable_path, LICENSE, LICENSE-MIT, LEGAL.md,
            GAMESPY-LICENSE.txt, README.txt.  Unsigned.
   linux    eidos-standalone-<version>-linux-x86_64.AppImage
            An AppDir (eidos, desktop file, icon, AppRun) turned into an
@@ -74,7 +74,7 @@ DENY_NAMES = ("arm9_dec.bin", "arm9.bin", "arm7.bin", "y9.bin", "banner.bin",
               "header.bin", "fnt.bin", "fat.bin")
 
 # What each package may hold, besides the executable and the libraries.
-DOCS = ("LICENSE", "LEGAL.md", "GAMESPY-LICENSE.txt")
+DOCS = ("LICENSE", "LICENSE-MIT", "LEGAL.md", "GAMESPY-LICENSE.txt")
 
 README_TXT = """eidos %(version)s
 
@@ -430,7 +430,7 @@ def self_test():
     """The deny-list refuses what it must and accepts what it must."""
     bad = ["black.nds", "a/0/0/2", "extract/data/x.txt", "data/foo",
            "arm9_dec.bin", "x/y.narc", "saves/slot1.sav"]
-    good = ["eidos.exe", "SDL3.dll", "README.txt", "LICENSE", "LEGAL.md",
+    good = ["eidos.exe", "SDL3.dll", "README.txt", "LICENSE", "LICENSE-MIT", "LEGAL.md",
             "GAMESPY-LICENSE.txt", "usr/lib/libSDL3.so.0", "eidos.png"]
     for b in bad:
         try:

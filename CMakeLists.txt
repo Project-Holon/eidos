@@ -3310,6 +3310,9 @@ if(VITA)
     # 8-bit indexed PNGs without alpha, the only kind the system installs
     set(VITA_SYS "${CMAKE_CURRENT_SOURCE_DIR}/vita/sce_sys")
     vita_create_vpk(eidos.vpk EIDS00001 eidos_boot.self VERSION 01.00 NAME "eidos"
+        FILE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" LICENSE
+        FILE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE-MIT" LICENSE-MIT
+        FILE "${CMAKE_CURRENT_SOURCE_DIR}/LEGAL.md" LEGAL.md
         FILE "${CMAKE_CURRENT_SOURCE_DIR}/GAMESPY-LICENSE.txt" GAMESPY-LICENSE.txt
         FILE "${VITA_SYS}/icon0.png" sce_sys/icon0.png
         FILE "${VITA_SYS}/pic0.png" sce_sys/pic0.png
