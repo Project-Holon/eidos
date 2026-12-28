@@ -23,6 +23,10 @@
  *     item ID COUNT
  *     player SEX [GAME]           0 boy, 1 girl; GAME the save's own game code
  *                                 (22 White 2, 23 Black 2)
+ *     season N                    0 spring to 3 winter, from the next map on (the
+ *                                 game itself changes it at a door)
+ *     camera                      prints the field camera's place and target, in
+ *                                 map units
  *     flag ID [0]                 sets (resets) an event flag
  *     work ID VALUE               an event work word
  *     battle wild SPECIES LEVEL [FLAGS]
@@ -93,6 +97,10 @@ void *GAME_DATA_GetEventData(const void *gd);
 u32   MYSTATUS_GetId(const void *status);
 const u16 *MYSTATUS_GetName(const void *status);
 u32   MYSTATUS_GetSex(const void *status);
+void *ov036_FIELDMAP_GetCamera(void *fm);
+void  ov036_FIELD_CAMERA_GetEye(void *cam, s32 *out);
+void  ov036_FIELD_CAMERA_GetTarget(void *cam, s32 *out);
+void  GAME_DATA_SetSeason(void *gd, u8 value);
 void  POKE_TOOL_SetPartyValue(void *mon, u32 param, u32 value);
 void  MYSTATUS_SetSex(void *me, u32 sex);
 void  MYSTATUS_SetRomCode(void *me, u8 code);
@@ -477,6 +485,17 @@ int bw2_debug_line(const char *line)
             MYSTATUS_SetRomCode(me, (u8)b);
         }
         printf("live: player: sex %u, game %u\n", MYSTATUS_GetSex(me), MYSTATUS_GetRomCode(me));
+    } else if (strcmp(word, "camera") == 0 && quiet_field() != NULL) {
+        void *cam = ov036_FIELDMAP_GetCamera(quiet_field());
+        s32 eye[3], to[3];
+
+        ov036_FIELD_CAMERA_GetEye(cam, eye);
+        ov036_FIELD_CAMERA_GetTarget(cam, to);
+        printf("live: camera at %.2f %.2f %.2f looks at %.2f %.2f %.2f\n", eye[0] / 4096.0, eye[1] / 4096.0,
+               eye[2] / 4096.0, to[0] / 4096.0, to[1] / 4096.0, to[2] / 4096.0);
+    } else if (strcmp(word, "season") == 0 && gs != NULL && sscanf(s, "%u", &a) == 1 && a < 4) {
+        GAME_DATA_SetSeason(GAMESYSTEM_GetGameData(gs), (u8)a);
+        printf("live: season %u\n", a);
     } else if (strcmp(word, "flag") == 0) {
         gd = GAMESYSTEM_GetGameData(gs);
         (void)sscanf(s, "%u %u", &a, &b);
