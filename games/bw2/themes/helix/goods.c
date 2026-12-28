@@ -160,11 +160,12 @@ void he_amount(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x, float en
 {
     static const char *const word[4] = { "-10", "-1", "+1", "+10" };
     const float y = PL_TOP + h / 2.0f, off = pl_off(l, y), mid = (x + end) / 2.0f + off, arrow = h > 100.0f ? 33.0f : 30.75f;
-    const float k = h > 100.0f ? 0.0f : 1.5f, at[4] = { x + 16.5f + k, x + 43.5f + 2.0f * k, end - 42.0f - k, end - 16.5f - k };
-    const float cut[5] = { x, x + 30.0f + k, x + 57.0f + k, end - 56.25f - k, end - 28.5f - k };
+    const float k = h > 100.0f ? 0.0f : 1.5f, near = h > 100.0f ? 36.75f : 46.5f;      /* the narrow lane has its steps further out */
+    const float at[4] = { x + 16.5f + k, x + near, end - near + 2.0f * k, end - 16.5f - k };
+    const float cut[5] = { x, x + near / 2.0f + 8.25f, x + near + 12.0f, end - near - 11.25f, end - near / 2.0f - 6.75f };
     const s32 shadow = pl_row_shadow(s, asks);
     char t[16];
-    int i;
+    int i, size;
 
     for (i = 0; i < 4 && asks; i++) {
         *spot[i] = i < 2 ? pl_band_spot(l, cut[i], cut[i + 1], PL_TOP, PL_TOP + h) : pl_band_spot(l, cut[i + 1], i == 2 ? cut[4] : end, PL_TOP, PL_TOP + h);
@@ -174,7 +175,8 @@ void he_amount(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x, float en
     }
     pl_band_row(c, s, l, x, end, PL_TOP, PL_TOP + h, asks ? PL_CHOSEN : PL_REST, rgb);
     snprintf(t, sizeof t, "x%d", amount);
-    pl_text(c, mid - fx_text_w(c, t, UI_FONT_LARGE, 10) / 2.0f, y, t, pl_row_ink(s, asks), shadow, 10);
+    size = pl_text_fit(c, t, at[2] - at[1] - 21.0f, 10);
+    pl_text(c, mid - fx_text_w(c, t, UI_FONT_LARGE, size) / 2.0f, y, t, pl_row_ink(s, asks), shadow, size);
     if (!asks) {
         return;
     }

@@ -30,16 +30,19 @@ void pl_off_ends(const PlLine *l, float y0, float y1, float *least, float *most)
     *most = fmaxf(a, b);
 }
 
-/* What lies between two copies of the line has a dent at the point's row: it is drawn in two parts.  0: there is no part k. */
-static int part_of(const PlLine *l, float y0, float y1, int k, float *a, float *b)
+/* What lies between two copies of the line has a dent at the point's row: it is drawn in two parts
+ * that meet between two rows of pixels, so that no soft edge lies along the middle.  0: there is no part k. */
+static int part_of(const EidosUiCtx *c, const PlLine *l, float y0, float y1, int k, float *a, float *b)
 {
-    if (l->leans || y1 <= l->mid || y0 >= l->mid) {
+    const float sub = (float)fx_sub(c), at = floorf(l->mid * sub + 0.5f) / sub;
+
+    if (l->leans || y1 <= at || y0 >= at) {
         *a = y0;
         *b = y1;
         return k == 0;
     }
-    *a = k == 0 ? y0 : l->mid;
-    *b = k == 0 ? l->mid : y1;
+    *a = k == 0 ? y0 : at;
+    *b = k == 0 ? at : y1;
     return 1;
 }
 
@@ -60,7 +63,7 @@ void pl_band(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0, float
     int k;
 
     for (k = 0; k < 2; k++) {
-        if (part_of(l, y0, y1, k, &a, &b)) {
+        if (part_of(c, l, y0, y1, k, &a, &b)) {
             corners(l, p, x0, x1, a, b);
             pl_fill(c, p, 4, rgb, alpha);
         }
@@ -75,7 +78,7 @@ void pl_band_shade(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0,
     int k;
 
     for (k = 0; k < 2; k++) {
-        if (part_of(l, y0, y1, k, &a, &b)) {
+        if (part_of(c, l, y0, y1, k, &a, &b)) {
             corners(l, p, x0, x1, a, b);
             pl_shade(c, p, 4, pl_mix(top, low, (a - y0) / h), pl_mix(top, low, (b - y0) / h));
         }
@@ -89,7 +92,7 @@ void pl_band_dots(EidosUiCtx *c, const PlLine *l, float x0, float x1, float y0, 
     int k;
 
     for (k = 0; k < 2; k++) {
-        if (part_of(l, y0, y1, k, &a, &b)) {
+        if (part_of(c, l, y0, y1, k, &a, &b)) {
             corners(l, p, x0, x1, a, b);
             pl_dots(c, p, 4, rgb, alpha, step, size);
         }

@@ -143,8 +143,8 @@ int sample_bag(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur
     m->empty = "It\xE2\x80\x99s empty.";
     m->said = say[own];
     m->moving = own == 12;
-    m->amount = 3;
-    m->amount_max = 8;
+    m->amount = own == 7 && cur > 0 ? (cur == 99 ? 999 : cur) : 3;
+    m->amount_max = 999;
     m->price = own == 10 || own == 11 ? 450 : UI_NO_VALUE;
     m->money = 4820;
     answers(&m->ask, own == 6 ? act : own == 8 || own == 11 ? yn : ok, own == 6 ? 5 : own == 7 || own == 8 || own == 10 || own == 11 ? 2 : 0, own == 9 || own == 7 || own == 10 ? 0 : cur);
@@ -246,7 +246,7 @@ int sample_shop(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
     m->with = item_of(&(Thing){ "Red Shard", 72, 0, 12, "" });
     m->purse = kind == 0 ? 4820 : kind == 3 ? 12 : 148;
     m->amount = kind == 0 ? 12 : 1;
-    m->amount_max = 99;
+    m->amount_max = 999;
     m->price = cur < m->n - 1 ? g->price : 0;
     say[0] = '\0';
     if (st == 1) {
