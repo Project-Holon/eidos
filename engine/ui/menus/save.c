@@ -190,7 +190,7 @@ static int save_bar(const SaveInfo *s, const EidosUiFrame *in)
 
     if (s_save_disp < goal) {
         s_save_disp += (goal - s_save_disp + 7) / 8;
-    } else if (s_save_disp > goal) {
+    } else if (s_save_disp > goal + 180) {
         s_save_disp = goal;
     }
     if (s->state <= RS_SAVE && lit < 5 && s_save_disp >= goal && s_save_disp < goal + 180 && (in->frame % 3u) == 0) {
