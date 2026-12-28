@@ -128,6 +128,10 @@ void ac_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent, int
 void ac_mon_card(EidosUiCtx *c, const UiPageMon *m, float x0, float x1, float y, float h, int upright0, int light);
 void ac_field_menu(EidosUiCtx *c, UiFieldMenu *m);
 
+/* ---- battle.c: every state of a battle ---- */
+
+void ac_battle(EidosUiCtx *c, UiBattle *m);
+
 /* ---- the game's small pictures, by name (../pictures.tsv); NULL: not there ---- */
 const UiImage *ac_picture(const char *name);
 

@@ -24,4 +24,7 @@ const UiThemePages ui_pages_achroma = {
     .hints = page_hints,
     .field_bar = ac_field_bar,
     .field_menu = ac_field_menu,
+    .battle = ac_battle,
+    .battle_bag = ac_battle,
+    .battle_party = ac_battle,
 };
