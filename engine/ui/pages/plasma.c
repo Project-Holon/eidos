@@ -347,4 +347,5 @@ const UiThemePages plasma_pages = {
     .mail = plasma_mail,
     .moves = plasma_moves,
     .name = plasma_name,
+    .hall = plasma_hall,
 };

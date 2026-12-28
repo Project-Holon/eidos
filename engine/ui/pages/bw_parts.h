@@ -44,6 +44,8 @@ void harmonia_moves(EidosUiCtx *c, UiMovesPage *m);
 void plasma_moves(EidosUiCtx *c, UiMovesPage *m);
 void harmonia_name(EidosUiCtx *c, UiNamePage *m);
 void plasma_name(EidosUiCtx *c, UiNamePage *m);
+void harmonia_hall(EidosUiCtx *c, UiHallPage *m);
+void plasma_hall(EidosUiCtx *c, UiHallPage *m);
 
 /* theme_harmonia.c's and theme_plasma.c's surfaces */
 void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a);

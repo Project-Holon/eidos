@@ -9,6 +9,7 @@ set(EIDOS_BW_PAGES
     ${_ui}/pages/bw_gear_apps.c
     ${_ui}/pages/bw_tag_log.c
     ${_ui}/pages/bw_diploma.c
+    ${_ui}/pages/bw_hall.c
     ${_ui}/pages/bw_mail.c
     ${_ui}/pages/bw_moves.c
     ${_ui}/pages/bw_name.c
@@ -37,6 +38,7 @@ set(EIDOS_MENU_SOURCES
     ${_ui}/menus/egg.c
     ${_ui}/menus/ending.c
     ${_ui}/menus/entree.c
+    ${_ui}/menus/hall.c
     ${_ui}/menus/in_window.c
     ${_ui}/menus/geonet.c
     ${_ui}/menus/link_trade.c
