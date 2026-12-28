@@ -9,8 +9,10 @@
 #include "field/field.h"
 
 #include "avatar.h"
+#include "egg_repair.h"
 #include "game_addr.h"
 
+#define GAME_TYPES        17u
 #define ICON_PALETTE_ROWS 756u      /* _IconPaletteTable: a byte for each icon */
 
 /* A function of cuts.tsv was called: said once each. */
@@ -103,6 +105,24 @@ void eidos_ui_dowsing_card_draw(EidosUiCtx *c, const u8 *pic) { (void)c; (void)p
 
 int bw_egg_menu_now(u16 *species);
 int bw_egg_menu_now(u16 *species) { (void)species; return 0; }      /* sdk/egg_menu.c: the Bad Eggs of Black's saves */
+int bw_zero_egg_read(const u8 *record, BwZeroEgg *out) { (void)record; (void)out; return 0; }   /* sdk/egg_repair.c */
+int bw_egg_repair_fits(const void *record, u16 *species, int cap) { (void)record; (void)species; (void)cap; return 0; }
+int bw_egg_repair_as(void *record, int party, u16 species) { (void)record; (void)party; (void)species; return 0; }
+
+/* The PC boxes tell mods of a move (sdk/mod_event.c); this game has no mods yet.  0: nobody refuses it. */
+int bw_mod_event_box_deposit(void *party, u32 party_pos, u32 box, u32 slot)
+{
+    (void)party; (void)party_pos; (void)box; (void)slot;
+    return 0;
+}
+int bw_mod_event_box_withdraw(void *box_save, u32 box, u32 slot) { (void)box_save; (void)box; (void)slot; return 0; }
+int bw_mod_event_box_release(void *box_save, void *party, u32 box, u32 slot)
+{
+    (void)box_save; (void)party; (void)box; (void)slot;
+    return 0;
+}
+void bw_mod_event_push(unsigned int region, unsigned int addr) { (void)region; (void)addr; }
+void bw_mod_event_pop(void) { }
 
 /* ---- the player's own colours: Black's pictures (engine/avatar/) --------- */
 
@@ -117,6 +137,7 @@ int avatar_recolor(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, co
 /* ---- what Black's limits and added content answer (sdk/) ----------------- */
 
 int bw_type_ui_color(u32 type, u32 *rgb) { (void)type; (void)rgb; return 0; }           /* no added types */
+u32 bw_type_count(void) { return GAME_TYPES; }
 u32 bw_move_anim_request(u32 move) { return move; }                                     /* no added moves */
 const u16 *bw_item_icon_table(void) { return (const u16 *)(uintptr_t)GA_ITEM_GFX_MEMBER; }
 const u8 *bw_icon_palette_table(u32 *rows)
