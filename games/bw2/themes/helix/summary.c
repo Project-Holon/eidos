@@ -414,8 +414,16 @@ static void draw_ribbons(const Page *p)
 
         ribbon_at(p, cur, &l, &r, &y, &h);
         pl_band_frame(p->c, &p->line, l + (col == 0 ? 3.75f : 1.5f), r - (col == RIBBON_COLS - 1 ? 3.75f : 1.5f), y + 0.75f, y + h - 0.75f, 2.775f, p->rgb);
-        (void)pl_para(p->c, &p->line, m->ribbon[m->cur_ribbon].text, p->x + 16.5f, p->end - 10.5f, (float)m->in.w, p->under + 22.5f, 19.5f, 4, p->s->ink,
-                      pl_row_shadow(p->s, 0));
+        {
+            const char *text = m->ribbon[m->cur_ribbon].text;
+            const float under = p->under + 22.5f;
+            const int small = pl_para(p->c, &p->line, text, p->x + 16.5f, p->end - 10.5f, (float)m->in.w, under, 19.5f, 4, PL_MEASURE, 0) > p->foot + 9.75f;
+
+            (void)pl_para(p->c, &p->line, text, p->x + 16.5f, p->end - 10.5f, (float)m->in.w, under, small ? 15.0f : 19.5f, small ? 3 : 4, p->s->ink, pl_row_shadow(p->s, 0));
+        }
+    }
+    if (m->n_ribbon == 0) {
+        pl_text(p->c, p->x + 16.5f + pl_off(&p->line, p->under + 22.5f), p->under + 22.5f, ui_tr("No Ribbons yet."), p->s->dim, pl_row_shadow(p->s, 0), 4);
     }
     under_edge(p);
     if (first > 0) {

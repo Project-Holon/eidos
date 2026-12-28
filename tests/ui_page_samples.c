@@ -250,6 +250,16 @@ static int draw_menu(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, i
     g_menu.press_age = own == 5 ? 1 : UI_NEVER;
     g_menu.n_mon = own == 1 ? 0 : 5;
     sample_party(g_menu.mon);
+    if (own == 7) {                         /* every status sign beside the widest numbers */
+        g_menu.n_mon = 6;
+        g_menu.mon[5] = g_menu.mon[0];
+        for (i = 0; i < 6; i++) {
+            g_menu.mon[i].status = i < 5 ? i : UI_NO_VALUE;
+            g_menu.mon[i].level = i % 2 == 0 ? 100 : 88;
+            g_menu.mon[i].maxhp = 404;
+            g_menu.mon[i].hp = i < 5 ? 404 : 0;
+        }
+    }
     if (own == 6) {
         g_menu.mon[1].egg = 1;
         g_menu.mon[1].name = "Egg";
@@ -766,8 +776,8 @@ static void summary_facts(UiSummaryPage *m, int strong)
 
 static int draw_summary(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cur, int own, SampleSpot *s)
 {
-    static const int page[11] = { UI_SUM_STATUS, UI_SUM_SKILLS, UI_SUM_MOVES, UI_SUM_RIBBONS, UI_SUM_EGG, UI_SUM_FORGET, UI_SUM_FORGET, UI_SUM_FORGET,
-                                  UI_SUM_SKILLS, UI_SUM_STATUS, UI_SUM_MOVES };
+    static const int page[12] = { UI_SUM_STATUS, UI_SUM_SKILLS, UI_SUM_MOVES, UI_SUM_RIBBONS, UI_SUM_EGG, UI_SUM_FORGET, UI_SUM_FORGET, UI_SUM_FORGET,
+                                  UI_SUM_SKILLS, UI_SUM_STATUS, UI_SUM_MOVES, UI_SUM_RIBBONS };
     static const char *const tab[4] = { "INFO", "SKILLS", "MOVES", "RIBBONS" };
     static const int tab_page[4] = { UI_SUM_STATUS, UI_SUM_SKILLS, UI_SUM_MOVES, UI_SUM_RIBBONS };
     UiSummaryPage *const m = &g_sum;
@@ -781,7 +791,7 @@ static int draw_summary(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in
     m->mon_age = in->frame - 600;
     m->in = *in;
     m->top.title = "SUMMARY";
-    m->page = page[own < 11 ? own : 0];
+    m->page = page[own < 12 ? own : 0];
     m->prompt = own == 6 ? "Is it OK to forget the move Tackle?" : "Which move should be forgotten?";
     m->n_tab = forget || own == 4 ? 0 : 4;
     if (own == 4) {

@@ -92,6 +92,8 @@ static Page page_at(EidosUiCtx *c, UiSummaryPage *m)
         p.open = RIBBON_H;
         p.rest = (h - p.open) / (float)(RIBBONS - 1);
         mid = PL_TOP + p.rest * (float)(m->cur_ribbon - first_ribbon(m)) + p.open / 2.0f;
+    } else if (m->page == UI_SUM_RIBBONS) {
+        p.rest = h / (float)RIBBONS;
     }
     p.line = pl_line(0, mid);
     return p;
@@ -282,10 +284,14 @@ static void draw_skills(const Page *p)
 
 /* ---- the moves ---- */
 
-static void figures(const Page *p, const UiPageMove *v, float y, int open)
+/* from: where the marks at the left end; long words draw closer to their numbers there. */
+static void figures(const Page *p, const UiPageMove *v, float y, int open, float from)
 {
     const UiSummaryPage *m = p->m;
-    const float w = fx_text_w(p->c, "100", UI_FONT_LARGE, 4), gap = open ? 9.0f : 6.75f, near = open ? 5.25f : 4.5f, right = p->right + 1.5f;
+    const float w = fx_text_w(p->c, "100", UI_FONT_LARGE, 4), right = p->right + 1.5f;
+    const float words = fx_text_w(p->c, m->power_label, UI_FONT_LARGE, 3) + fx_text_w(p->c, m->accuracy_label, UI_FONT_LARGE, 3);
+    const int tight = right - 2.0f * w - words - 15.75f - from < 4.5f;
+    const float gap = open ? 9.0f : tight ? 4.5f : 6.75f, near = open ? 5.25f : tight ? 3.0f : 4.5f;
     const u32 ink = pl_row_ink(p->s, open), dim = open ? pl_mix(p->s->on_ink, 0x808890u, 0.5f) : p->s->dim;
     const s32 shadow = pl_row_shadow(p->s, open);
     char a[16], b[16];
@@ -316,7 +322,7 @@ static void draw_closed(const Page *p, const UiPageMove *v, float y, float h, co
         pl_text(p->c, x + 6.75f + fx_text_w(p->c, v->name, UI_FONT_LARGE, 4), y0, ui_tr("NEW"), p->rgb, p->shadow, 3);
     }
     pl_move_marks(p->c, p->x + 16.5f + pl_off(&p->line, y1), y1, v);
-    figures(p, v, y1, 0);
+    figures(p, v, y1, 0, p->x + 78.5f + pl_off(&p->line, y1));
 }
 
 static void draw_open(const Page *p, const UiPageMove *v, float y, int fresh, const char *text)
@@ -336,7 +342,7 @@ static void draw_open(const Page *p, const UiPageMove *v, float y, int fresh, co
         pl_text(p->c, x + 9.0f + fx_text_w(p->c, v->name, UI_FONT_LARGE, thirds), y0, ui_tr("NEW"), p->rgb, shadow, 4);
     }
     pl_move_marks(p->c, p->x + 18.0f + pl_off(&p->line, y1), y1, v);
-    figures(p, v, y1, 1);
+    figures(p, v, y1, 1, p->x + 80.0f + pl_off(&p->line, y1));
     (void)pl_para(p->c, &p->line, text, p->x + 30.0f, right, right, y + 69.0f, 16.5f, 3, p->s->on_ink, shadow);
 }
 
@@ -419,13 +425,22 @@ static void draw_ribbons(const Page *p)
             pl_text(p->c, x, mid, m->ribbon[n].name, pl_row_ink(p->s, on), pl_row_shadow(p->s, on), pl_text_fit(p->c, m->ribbon[n].name, p->right - x, on ? 6 : 4));
         }
         if (on) {
-            (void)pl_para(p->c, &p->line, m->ribbon[n].text, p->x + 22.5f, p->right, p->right + 1.5f, y + 46.5f, 18.0f, 4, p->s->on_ink, pl_row_shadow(p->s, 1));
+            const char *text = m->ribbon[n].text;
+            /* three lines have room in the next smaller letters */
+            const int small = pl_para(p->c, &p->line, text, p->x + 22.5f, p->right, p->right + 1.5f, y + 46.5f, 18.0f, 4, PL_MEASURE, 0) > y + h;
+
+            (void)pl_para(p->c, &p->line, text, p->x + 22.5f, p->right, p->right + 1.5f, y + (small ? 45.0f : 46.5f), small ? 13.5f : 18.0f, small ? 3 : 4, p->s->on_ink, pl_row_shadow(p->s, 1));
             frame(p, y, y + h, p->rgb);
         }
         y += h;
         if (i < RIBBONS - 1 && !on && n + 1 != m->cur_ribbon) {
             divide(p, y);
         }
+    }
+    if (m->n_ribbon == 0) {
+        const float at = PL_TOP + p->rest * ((float)(RIBBONS / 2) + 0.5f);
+
+        pl_text(p->c, p->x + 19.5f + pl_off(&p->line, at), at, ui_tr("No Ribbons yet."), p->s->dim, pl_row_shadow(p->s, 0), 4);
     }
     if (first > 0) {
         pl_arrow(p->c, p->right + 6.75f, PL_TOP + 6.75f, -1.0f, 3.75f, p->s->ink);
