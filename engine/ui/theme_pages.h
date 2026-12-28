@@ -511,6 +511,10 @@ typedef struct UiShopPage {
                                    0: not moved */
 } UiShopPage;
 
+/* ---- the battle ---- */
+
+#include "theme_battle.h"
+
 /* ---- pages with a header of their own ---- */
 
 #include "pages/name.h"
@@ -558,6 +562,9 @@ struct UiThemePages {
     void (*summary)(EidosUiCtx *c, UiSummaryPage *m);
     void (*bag)(EidosUiCtx *c, UiBagPage *m);
     void (*shop)(EidosUiCtx *c, UiShopPage *m);
+    void (*battle)(EidosUiCtx *c, UiBattle *m);         /* every state but the two below */
+    void (*battle_bag)(EidosUiCtx *c, UiBattle *m);     /* UI_BTL_POCKETS to UI_BTL_ITEM */
+    void (*battle_party)(EidosUiCtx *c, UiBattle *m);   /* UI_BTL_PARTY, UI_BTL_PARTY_MENU */
     void (*name)(EidosUiCtx *c, UiNamePage *m);
     void (*townmap)(EidosUiCtx *c, UiTownMapPage *m);
     void (*card)(EidosUiCtx *c, UiCardPage *m);

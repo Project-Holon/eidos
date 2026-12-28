@@ -486,6 +486,213 @@ static int bag_pockets_theme(EidosUiCtx *c, const EidosUiFrame *in, const BagV *
     return 1;
 }
 
+/* The Bag's own cursor put on entry `to` (a CursorMove: +0x0D now, +0x0E before). */
+static void bag_set_cursor(const BagV *v, int to)
+{
+    u8 *cm = rdp(v->p, 0x144);
+
+    if (gptr_ok(cm)) {
+        eidos_ui_sound(0x552);
+        cm[0x0E] = cm[0x0D];
+        cm[0x0D] = (u8)to;
+    }
+}
+
+static void page_item(UiBattle *m, int item, int qty)
+{
+    char name[48], desc[300], *p;
+
+    if (item == 0) {
+        return;
+    }
+    m->info.name = bt_page_keep(item_name(item, name, sizeof name));
+    if (msg_line(MSG_DESC, (u32)item, desc, sizeof desc)) {
+        for (p = desc; *p != '\0'; p++) {
+            *p = *p == '\n' ? ' ' : *p;
+        }
+        m->info.about = bt_page_keep(desc);
+    }
+    m->info.icon = ui_item_icon((u16)item);
+    m->info.count = qty;
+}
+
+static void page_item_row(UiBattleRow *r, int item, int qty)
+{
+    char name[48], count[16];
+
+    r->words = r->right = "";
+    r->type = UI_NO_VALUE;
+    r->empty = item == 0;
+    if (item != 0) {
+        snprintf(count, sizeof count, "x%d", qty);
+        r->words = bt_page_keep(item_name(item, name, sizeof name));
+        r->right = bt_page_keep(count);
+        r->icon = ui_item_icon((u16)item);
+    }
+}
+
+/* The pockets: four rows and the item used last, which L and R change. */
+static int page_pockets(UiBattle *m, const UiBattle *was, const BagV *v, u32 sig, const EidosUiFrame *in)
+{
+    static const int of_row[4] = { 0, 2, 1, 3 };
+    static int cur, last;
+    const u32 k = eidos_ui_keys_pressed();
+    int hist[4], count[4], n = 0, i, to, take = -1, en[5] = { 1, 1, 1, 1, 0 };
+    EidosUiRect at[5];
+    char buf[64];
+
+    if (m->in.age == 0 && m->state_before != UI_BTL_ITEMS && m->state_before != UI_BTL_ITEM) {
+        cur = last = 0;
+    }
+    for (i = 0; i < 4; i++) {
+        int pk, place;
+
+        if (g_bag_hist[i] != 0 && (count[n] = bag_find(v, g_bag_hist[i], &pk, &place)) > 0) {
+            hist[n++] = g_bag_hist[i];
+        }
+    }
+    eidos_ui_take_keys(BW_KEY_A | BW_KEY_L | BW_KEY_R);
+    if (n > 1 && (k & (BW_KEY_L | BW_KEY_R))) {
+        last = (last + ((k & BW_KEY_R) ? 1 : n - 1)) % n;
+        cur = 4;
+        eidos_ui_sound(0x552);
+    }
+    last = last < n ? last : 0;
+    en[4] = n > 0;
+    m->n_row = 4;
+    for (i = 0; i < 4; i++) {
+        m->row[i].words = bt_page_keep(pocket_name(of_row[i], buf, sizeof buf));
+        m->row[i].right = "";
+        m->row[i].type = UI_NO_VALUE;
+        m->row[i].icon = ui_item_icon((u16)pocket_icon_item(of_row[i]));
+        at[i] = bt_page_box(&was->row[i].spot);
+    }
+    m->last_there = 1;
+    page_item_row(&m->last, n > 0 ? hist[last] : 0, n > 0 ? count[last] : 0);
+    at[4] = bt_page_box(&was->last.spot);
+    to = bt_page_step(at, en, 5, cur);
+    if (to >= 0) {
+        eidos_ui_sound(0x552);
+        cur = to;
+    }
+    for (i = 0; i < 5; i++) {
+        const int st = en[i] ? ui_spot_hit(i < 4 ? &was->row[i].spot : &was->last.spot) : 0;
+
+        if ((st & EIDOS_UI_HOVER) && !eidos_ui_keys_lit()) {
+            cur = i;
+        }
+        if (st & EIDOS_UI_CLICK) {
+            take = cur = i;
+        }
+    }
+    cur = en[cur] ? cur : 0;
+    if ((k & BW_KEY_A) && take < 0) {
+        take = cur;
+    }
+    if (take >= 0 && take < 4) {
+        static const int px[4] = { 63, 63, 191, 191 }, py[4] = { 39, 111, 39, 111 };
+
+        bt_tap_request(px[of_row[take]], py[of_row[take]], sig, in->frame);
+    } else if (take == 4) {
+        g_bag_pick = hist[last];        /* (fetched as the player's own taps: bag_run) */
+        g_bag_pick_since = in->frame;
+    }
+    if (cur < 4) {
+        m->info.name = m->row[cur].words;
+        m->info.icon = m->row[cur].icon;
+    } else {
+        page_item(m, hist[last], count[last]);
+    }
+    return cur;
+}
+
+/* The Bag for a theme that draws the battle whole. */
+static void bag_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b, const BagV *v, u32 sig)
+{
+    static const int list_x[6] = { 63, 191, 63, 191, 63, 191 };
+    static const int list_y[6] = { 31, 31, 79, 79, 127, 127 };
+    UiBattle *m = bt_page_begin(c, in, b, v->page == 0 ? UI_BTL_POCKETS : v->page == 1 ? UI_BTL_ITEMS : UI_BTL_ITEM);
+    const UiBattle *was = bt_page_was();
+    const u32 k = eidos_ui_keys_pressed();
+    int i, cur = v->cursor, to, hovered = -1, en[6];
+    EidosUiRect at[6];
+    char buf[64];
+
+    m->say.letters = NULL;
+    m->can_back = 1;
+    if (v->page == 0) {
+        m->title = ui_tr("BAG");
+        cur = page_pockets(m, was, v, sig, in);
+    } else {
+        m->title = bt_page_keep(pocket_name(v->pocket, buf, sizeof buf));
+        m->page = v->scroll;
+        m->pages = v->pages;
+        m->n_row = v->page == 1 ? 6 : 2;
+        for (i = 0; i < m->n_row; i++) {
+            const int st = ui_spot_hit(&was->row[i].spot);
+            int qty = 0;
+
+            if (v->page == 1) {
+                const int item = bag_item(v, v->pocket, v->scroll * 6 + i, &qty);
+
+                page_item_row(&m->row[i], item, qty);
+            } else {
+                m->row[i].words = i == 0 ? bt_page_keep(label(MSG_BAG_UI, 31, "USE", buf, sizeof buf)) : ui_tr("BACK");
+                m->row[i].right = "";
+                m->row[i].type = UI_NO_VALUE;
+            }
+            en[i] = !m->row[i].empty;
+            at[i] = bt_page_box(&was->row[i].spot);
+            hovered = (st & EIDOS_UI_HOVER) && en[i] ? i : hovered;
+            if ((st & EIDOS_UI_CLICK) && en[i]) {
+                bt_tap_request(v->page == 1 ? list_x[i] : i == 0 ? 107 : 235, v->page == 1 ? list_y[i] : 171, sig, in->frame);
+            }
+        }
+        if (v->page == 1 && v->pages > 1) {
+            if ((k & BW_KEY_LEFT) || (ui_spot_hit(&was->prev) & EIDOS_UI_CLICK)) {
+                bt_tap_request(19, 171, sig, in->frame);
+            } else if ((k & BW_KEY_RIGHT) || (ui_spot_hit(&was->next) & EIDOS_UI_CLICK)) {
+                bt_tap_request(59, 171, sig, in->frame);
+            }
+        }
+        to = (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) ? -1 : bt_page_step(at, en, m->n_row, cur);
+        eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
+        /* (the game's cursor can rest on an empty place, or on its own arrows and BACK) */
+        if (to < 0 && (cur < 0 || cur >= m->n_row || !en[cur])) {
+            for (i = m->n_row - 1; i >= 0; i--) {
+                to = en[i] ? i : to;
+            }
+        }
+        if (to >= 0 && to != cur) {
+            bag_set_cursor(v, to);
+            cur = to;
+        }
+        cur = hovered >= 0 && !eidos_ui_keys_lit() ? hovered : cur;
+        i = v->scroll * 6 + (v->page == 1 ? cur : v->slot);
+        {
+            int qty = 0;
+            const int item = bag_item(v, v->pocket, i, &qty);
+
+            page_item(m, item, qty);
+        }
+    }
+    bt_page_cursor(m, cur, g_bt_pend);
+    if (ui_spot_hit(&was->back) & EIDOS_UI_CLICK) {
+        bt_tap_request(235, 171, sig, in->frame);
+    }
+    if (eidos_ui_right_click()) {
+        eidos_ui_press(BW_KEY_B, 2);
+    }
+    bt_tap_service(sig, in->frame);
+    bt_page_hint(m, "A", v->page == 0 && cur < 4 ? "Select" : "Use");
+    bt_page_hint(m, "B", "Back");
+    if (v->page == 0) {
+        bt_page_hint(m, "L R", "Last items");
+    }
+    bt_page_hint(m, "Arrows", "Move");
+    bt_page_draw(c, view, m, ui_theme_pages()->battle_bag);
+}
+
 static void bag_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const h0[] = { "A", "Select", "B", "Back" };
@@ -557,6 +764,12 @@ static void bag_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
     view->mode = EIDOS_VIEW_WORLD;
+    if (UI_THEME_PAGE(battle_bag)) {
+        view->hide_2d = 1;
+        (void)bt_held_view(view);
+        bag_page(c, view, in, &b, &v, sig);
+        return;
+    }
     view->blur = 1;
     (void)bt_held_view(view);
     m = bt_modal_rect(c, 80, 300, 440, 82, 180, 250);
