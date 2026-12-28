@@ -34,7 +34,15 @@ const UiThemePages *ui_theme_pages(void)
 {
     const UiThemeOps *t = ui_theme_active();
 
-    return t != NULL && g_ui_canvas.w >= 640 && g_ui_canvas.h >= 360 ? t->pages : NULL;
+    if (t == NULL || t->pages == NULL || g_ui_canvas.w < 640 || g_ui_canvas.h < 360) {
+        return NULL;
+    }
+    if (!t->fine) {
+        const char *e = ui_getenv("EIDOS_UI_PAGES");    /* for comparisons: 0 the plain arrangement */
+
+        return e != NULL && e[0] == '0' ? NULL : t->pages;
+    }
+    return t->pages;
 }
 
 int ui_theme_page_missing(const char *name)
