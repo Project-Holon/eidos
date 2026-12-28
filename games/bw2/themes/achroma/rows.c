@@ -342,12 +342,13 @@ static void first_line(void *user, const char *line, int len)
 }
 
 /* c NULL is not allowed; draw 0: only counted. */
-static int para_lines(EidosUiCtx *c, const AcPara *p, const char *s, int thirds, float step, int draw)
+static int para_lines(EidosUiCtx *c, const AcPara *p, const char *s, int thirds, float step, float gap, int draw)
 {
+    float down = 0.0f;
     int n = 0;
 
     while (*s != '\0' && n < 24) {
-        const float y = p->y + (float)n * step;
+        const float y = p->y + (float)n * step + (down += n > 0 && s[0] == '\n' && s[1] == '\n' ? gap : 0.0f);
         const float x = p->edge != NULL ? ac_edge(p->edge, y + 9.0f) + p->x : p->x;
         FirstLine f = { NULL, 0, 0 };
         char t[256];
@@ -370,16 +371,21 @@ static int para_lines(EidosUiCtx *c, const AcPara *p, const char *s, int thirds,
     return n;
 }
 
-int ac_para(EidosUiCtx *c, const AcPara *p, const char *utf8)
+int ac_paras(EidosUiCtx *c, const AcPara *p, float gap, const char *utf8)
 {
     int thirds = p->thirds;
     float step = p->step;
 
-    if (thirds > 3 && para_lines(c, p, utf8, thirds, step, 0) > p->max) {
+    if (thirds > 3 && para_lines(c, p, utf8, thirds, step, gap, 0) > p->max) {
         thirds = 3;
         step = fmaxf(12.0f, floorf(step * 0.75f));
     }
-    return para_lines(c, p, utf8, thirds, step, 1);
+    return para_lines(c, p, utf8, thirds, step, gap, 1);
+}
+
+int ac_para(EidosUiCtx *c, const AcPara *p, const char *utf8)
+{
+    return ac_paras(c, p, 0.0f, utf8);
 }
 
 /* ---- the game's labels ---- */

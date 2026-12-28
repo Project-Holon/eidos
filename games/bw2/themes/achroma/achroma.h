@@ -236,6 +236,8 @@ typedef struct AcPara {
     int   light;
 } AcPara;
 int   ac_para(EidosUiCtx *c, const AcPara *p, const char *utf8);
+/* The same with `gap` dots where the text has an empty line. */
+int   ac_paras(EidosUiCtx *c, const AcPara *p, float gap, const char *utf8);
 
 u32   ac_type_rgb(int type);
 void  ac_type(EidosUiCtx *c, float x, float y, int type);
