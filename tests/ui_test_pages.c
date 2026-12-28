@@ -28,6 +28,11 @@ const UiThemePages *ui_theme_pages(void)
     return NULL;                    /* the plain arrangement */
 }
 
+void eidos_ui_want_fine(void)
+{
+    reached("eidos_ui_want_fine");
+}
+
 int fx_sub(const EidosUiCtx *c)
 {
     (void)c;
