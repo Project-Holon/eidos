@@ -147,7 +147,7 @@ static u32 str_interned(const char *s)
     return val[i];
 }
 
-enum { S_ERROR, S_DRIVER, S_RENDERER, S_KEYS, S_TEXT, S_DROP, S_DROP2, S_MODE };
+enum { S_ERROR, S_DRIVER, S_RENDERER, S_KEYS, S_TEXT, S_DROP, S_DROP2, S_MODE, S_DESKTOP };
 
 /* ------------------------------------------------------------------ */
 /* Init, hints, time                                                   */
@@ -282,12 +282,10 @@ typedef struct {
 } WDisplayMode;
 _Static_assert(sizeof(WDisplayMode) == 36, "wasm32 SDL_DisplayMode");
 
-u32 w2c_env_SDL_GetCurrentDisplayMode(struct w2c_env *e, u32 id)
+static u32 mode_to_module(int slot, const SDL_DisplayMode *m)
 {
-    const SDL_DisplayMode *m = SDL_GetCurrentDisplayMode(id);
     WDisplayMode w;
 
-    (void)e;
     if (m == NULL) {
         return 0;
     }
@@ -300,7 +298,19 @@ u32 w2c_env_SDL_GetCurrentDisplayMode(struct w2c_env *e, u32 id)
     w.refresh_rate_numerator = m->refresh_rate_numerator;
     w.refresh_rate_denominator = m->refresh_rate_denominator;
     w.internal = 0;
-    return to_module(S_MODE, &w, sizeof w);
+    return to_module(slot, &w, sizeof w);
+}
+
+u32 w2c_env_SDL_GetCurrentDisplayMode(struct w2c_env *e, u32 id)
+{
+    (void)e;
+    return mode_to_module(S_MODE, SDL_GetCurrentDisplayMode(id));
+}
+
+u32 w2c_env_SDL_GetDesktopDisplayMode(struct w2c_env *e, u32 id)
+{
+    (void)e;
+    return mode_to_module(S_DESKTOP, SDL_GetDesktopDisplayMode(id));
 }
 
 u32 w2c_env_SDL_CreateWindow(struct w2c_env *e, u32 title, u32 w, u32 h, u64 flags)
@@ -394,10 +404,18 @@ u32 w2c_env_SDL_SetWindowFullscreen(struct w2c_env *e, u32 w, u32 on)
 
 u32 w2c_env_SDL_SetWindowFullscreenMode(struct w2c_env *e, u32 w, u32 mode)
 {
+    const SDL_DisplayMode *own = NULL;
+
     (void)e;
-    /* only ever NULL (desktop fullscreen, engine/platform/platform.c) */
-    (void)mode;
-    return SDL_SetWindowFullscreenMode((SDL_Window *)handle_ptr(w), NULL);
+    if (mode != 0) {
+        /* only ever a display's desktop mode (engine/platform/platform.c):
+         * SDL gets its own of that display, not the module's copy */
+        own = SDL_GetDesktopDisplayMode(((const WDisplayMode *)M(mode))->displayID);
+        if (own == NULL) {
+            return 0;
+        }
+    }
+    return SDL_SetWindowFullscreenMode((SDL_Window *)handle_ptr(w), own);
 }
 
 u32 w2c_env_SDL_SetWindowBordered(struct w2c_env *e, u32 w, u32 on)

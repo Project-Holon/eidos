@@ -60,7 +60,7 @@ rule <name> on <event>
 | `withdraw <box> <slot>` | move the Pokemon at (`box`, `slot`) to the party; applied at the next field step (version 4) |
 | `gift "<file>"` | put the Wonder Card of `<file>` in the Mystery Gift album, once per save (version 7, below) |
 | `battle <verb> <values>` | in a `battle.code` rule: one of the battle code services, `heal`, `damage`, `stat`, `status`, `cure`, `types`, `weather`, `flinch`, `counter`, `item`, `line`, `banner`, `field_add`, `field_remove`, `terrain` and `terrain_end`, with the service's values in its order; commas may part them, and a negative value needs one (`battle stat event.owner, 1, -1`). `field_add` names its events after its three values (version 7, `docs/battle-code.md`) |
-| `ask <expr> [<tag>]` | ask the player a yes/no question with the game's own menu (version 7). The answer is the event `confirm.done` (`event.answer` 1 yes, 0 no; `event.tag` the tag, 0 when none); a rule on it sees only its own mod's answers, so `when event.tag == 2 and event.answer == 1` picks the yes to `ask @q.trade 2` |
+| `ask <expr> [<tag>]` | ask the player a yes/no question with the game's own menu (version 7). The answer is the event `confirm.done` (`event.answer` 1 yes, 0 no; `event.tag` the tag, 0 when none); a rule on it sees only its own mod's answers, so `when event.tag == 2 && event.answer == 1` picks the yes to `ask @q.trade 2` |
 
 ### Targets
 

@@ -106,13 +106,15 @@ static const BwRuleField g_f_encounter_static[] = {
     BW_RULE_FIELD(BwEncounterStatic, zone, BW_RULE_FK_INT, 0),
     BW_RULE_FIELD(BwEncounterStatic, species, BW_RULE_FK_INT, BW_RULE_FF_MOD),
     BW_RULE_FIELD(BwEncounterStatic, level, BW_RULE_FK_INT, BW_RULE_FF_MOD),
-    BW_RULE_FIELD(BwEncounterStatic, kind, BW_RULE_FK_INT, 0)
+    BW_RULE_FIELD(BwEncounterStatic, kind, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwEncounterStatic, music, BW_RULE_FK_INT, BW_RULE_FF_MOD)
 };
 
 static const BwRuleField g_f_encounter_trainer[] = {
     BW_RULE_FIELD(BwEncounterTrainer, trainer_id, BW_RULE_FK_INT, 0),
     BW_RULE_FIELD(BwEncounterTrainer, partner_id, BW_RULE_FK_INT, 0),
-    BW_RULE_FIELD(BwEncounterTrainer, format, BW_RULE_FK_INT, 0)
+    BW_RULE_FIELD(BwEncounterTrainer, format, BW_RULE_FK_INT, 0),
+    BW_RULE_FIELD(BwEncounterTrainer, music, BW_RULE_FK_INT, BW_RULE_FF_MOD)
 };
 
 /* pokemon */

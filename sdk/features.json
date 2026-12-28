@@ -204,6 +204,9 @@
   "tables/max_moves.txt anim_end": "0.3.1",
   "tables/max_moves.txt size": "0.3.1",
   "tables/tera.txt anim": "0.3.1",
-  "a/0/6/6 ShowNewForm": "0.3.1"
+  "a/0/6/6 ShowNewForm": "0.3.1",
+  "event encounter.trainer music": "0.3.1",
+  "manifest table.song_name": "0.3.1",
+  "event encounter.static music": "0.3.1"
  }
 }

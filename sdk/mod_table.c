@@ -11,6 +11,8 @@
 #include <string.h>
 
 #include "mod_table.h"
+#include "vfs.h"
+#include "vfs_sdat.h"
 
 typedef struct TableEntry {
     s32 key;
@@ -114,6 +116,64 @@ static int parse_s32(const char *s, const char *e, s32 *out)
     return 0;
 }
 
+static int name_char(char c)
+{
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+           c == '_' || c == '-' || c == '.';
+}
+
+/* Whether [s, e) is a sequence's name: `<mod>:<seq>`, where a mod's name
+ * may hold anything, or a name of the archive, which starts with no digit. */
+static int is_sound_name(const char *s, const char *e)
+{
+    const char *p;
+
+    if (s >= e) {
+        return 0;
+    }
+    if (memchr(s, ':', (size_t)(e - s)) != NULL) {
+        return *s != ':' && e[-1] != ':';
+    }
+    for (p = s; p < e; p++) {
+        if (!name_char(*p)) {
+            return 0;
+        }
+    }
+    return !(*s >= '0' && *s <= '9') && *s != '-' && *s != '.';
+}
+
+/*
+ * A value in [s, e): a number, or a sequence's name, which stands for its
+ * number.  0, 1 for a name that is not there, -1 for anything else.  The
+ * names are opened at the first name of the file (`*opened`).
+ */
+static int parse_value(const char *s, const char *e, struct BwSoundNames **names,
+                       int *opened, s32 *out)
+{
+    char name[2 * BW_SDATM_NAME_MAX + 2];
+    size_t n = (size_t)(e - s);
+    int id;
+
+    if (parse_s32(s, e, out) == 0) {
+        return 0;
+    }
+    if (!is_sound_name(s, e) || n >= sizeof name) {
+        return -1;
+    }
+    memcpy(name, s, n);
+    name[n] = '\0';
+    if (!*opened) {
+        *opened = 1;
+        *names = bw_vfs_sound_names_open();
+    }
+    id = bw_vfs_sound_names_find(*names, name);
+    if (id < 0) {
+        return 1;
+    }
+    *out = id;
+    return 0;
+}
+
 /*
  * Parse the text into `t`.  Duplicate keys: the later line wins.  qsort is
  * not stable, so the line number is the sort's tie-break, and a pass after
@@ -136,17 +196,20 @@ static int cmp_line_entry(const void *a, const void *b)
     return x->line < y->line ? -1 : (x->line > y->line ? 1 : 0);
 }
 
-static int parse_table(const char *text, ModTable *t, const char *label,
-                       const char *path)
+static int parse_lines(const char *text, ModTable *t, const char *label,
+                       const char *name, const char *path,
+                       struct BwSoundNames **names)
 {
     LineEntry *lines = NULL;
     u32 n = 0, cap = 0, lineno = 0, i, out;
     const char *p = text;
+    int opened = 0;
 
     t->fallback = 0;
     while (*p != '\0') {
         const char *s = p, *e, *eq, *ke, *vs;
         s32 key, value;
+        int known;
 
         while (*p != '\0' && *p != '\n') {
             p++;
@@ -187,11 +250,18 @@ static int parse_table(const char *text, ModTable *t, const char *label,
         while (vs < e && is_space(*vs)) {
             vs++;
         }
-        if (parse_s32(vs, e, &value) != 0) {
-            fprintf(stderr, "mod %s: %s line %u: the value is not a number\n",
+        known = parse_value(vs, e, names, &opened, &value);
+        if (known < 0) {
+            fprintf(stderr, "mod %s: %s line %u: the value is not a number or a song's name\n",
                     label, path, (unsigned)lineno);
             free(lines);
             return -1;
+        }
+        if (known > 0) {
+            fprintf(stderr, "mod %s: table '%s' (%s line %u): %.*s = %.*s: there is no song of this name, "
+                            "the line is left out\n",
+                    label, name, path, (unsigned)lineno, (int)(ke - s), s, (int)(e - vs), vs);
+            continue;
         }
         if ((size_t)(ke - s) == 7 && memcmp(s, "default", 7) == 0) {
             t->fallback = value;
@@ -253,6 +323,16 @@ static int parse_table(const char *text, ModTable *t, const char *label,
     return 0;
 }
 
+static int parse_table(const char *text, ModTable *t, const char *label,
+                       const char *name, const char *path)
+{
+    struct BwSoundNames *names = NULL;
+    int rc = parse_lines(text, t, label, name, path, &names);
+
+    bw_vfs_sound_names_close(names);
+    return rc;
+}
+
 /* ------------------------------------------------------------------ */
 /* The registry                                                        */
 /* ------------------------------------------------------------------ */
@@ -297,7 +377,7 @@ int bw_mod_table_load(const char *ns, const char *name, const char *path,
         return -1;
     }
     memset(&t, 0, sizeof t);
-    if (parse_table(text, &t, label, path) != 0) {
+    if (parse_table(text, &t, label, name, path) != 0) {
         free(text);
         return -1;
     }

@@ -21,6 +21,11 @@
 #include <string.h>
 
 #include "audio.h"
+#include "mod_table.h"
+#include "plat_dir.h"
+#include "plat_save.h"
+#include "port.h"
+#include "vfs.h"
 #include "vfs_sdat.h"
 #include "port_test.h"
 
@@ -617,6 +622,229 @@ static int test_real(const char *root)
     return g_failed_here;
 }
 
+static u32 get32(const u8 *p)
+{
+    return p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24;
+}
+
+static int put_file(const char *path, const void *data, size_t size)
+{
+    FILE *f = fopen(path, "wb");
+    int ok = f != NULL && fwrite(data, 1, size, f) == size;
+
+    if (f != NULL) {
+        fclose(f);
+    }
+    return ok;
+}
+
+/* A mod's folder with its name; `seq`: a sequence it adds; `whole`: the
+ * whole archive it brings in place of the game's. */
+static int put_mod(const char *root, const char *name, const char *seq, u8 seed, const Tiny *whole)
+{
+    char path[200], text[200];
+    u8 file[48];
+
+    if (bw_plat_mkdirs(root) != 0) {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/eidos_mod.txt", root);
+    snprintf(text, sizeof text, "name = %s\n", name);
+    if (!put_file(path, text, strlen(text))) {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/wb_sound_data.sdat", root);
+    if (whole != NULL) {
+        return put_file(path, whole->d, whole->size);
+    }
+    if (bw_plat_mkdirs(path) != 0) {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/wb_sound_data.sdat/sdat.txt", root);
+    snprintf(text, sizeof text, "seq %s = s.sseq bank=BANK_A\n", seq);
+    if (!put_file(path, text, strlen(text))) {
+        return 0;
+    }
+    make_file(file, "SSEQ", seed, sizeof file);
+    snprintf(path, sizeof path, "%s/wb_sound_data.sdat/s.sseq", root);
+    return put_file(path, file, sizeof file);
+}
+
+/* Whether the names of the archive `t` can be read, and SEQ_B's number. */
+static int names_of(const Tiny *t, u32 size)
+{
+    BwSdatSeqNames names;
+    u32 id = 0;
+    int found = -1;
+
+    if (!put_file("sdt_names/cut.sdat", t->d, size)) {
+        return -3;
+    }
+    if (bw_sdat_seq_names_read("sdt_names/cut.sdat", &names) != 0) {
+        return -2;
+    }
+    if (bw_sdat_seq_names_find(&names, "SEQ_B", &id) == 0) {
+        found = (int)id;
+    }
+    bw_sdat_seq_names_free(&names);
+    return found;
+}
+
+/* The names read out of an archive file, a damaged one included. */
+static int test_file_names(void)
+{
+    static Tiny t, bad;
+    BwSdatSeqNames names;
+    u32 symb, info, stab, itab, cut, at;
+    int whole = 0, wrong = 0;
+
+    printf("the names of an archive file\n");
+    BW_REQUIRE("the folder", bw_plat_mkdirs("sdt_names/data") == 0);
+    build_tiny(&t);
+    symb = get32(t.d + 0x10);
+    info = get32(t.d + 0x18);
+    stab = symb + get32(t.d + symb + 8);
+    itab = info + get32(t.d + info + 8);
+    BW_CHECK_EQ("a name's number", names_of(&t, t.size), 1);
+    BW_CHECK_EQ("no such file", bw_sdat_seq_names_read("sdt_names/none.sdat", &names), -1);
+    BW_CHECK_EQ("an empty file", names_of(&t, 0), -2);
+
+    /* cut anywhere: the right number or none, never another */
+    for (cut = 0; cut < t.size; cut++) {
+        int got = names_of(&t, cut);
+
+        whole += got == 1;
+        wrong += got != 1 && got != -2;
+    }
+    BW_CHECK_EQ("a cut file never finds another", wrong, 0);
+    CHECK("a file cut in the sounds still has its names", whole > 0);
+
+    bad = t;
+    put32(bad.d + 0x10, 0);
+    put32(bad.d + 0x14, 0);
+    BW_CHECK_EQ("no name block", names_of(&bad, bad.size), -2);
+    bad = t;
+    put32(bad.d + 0x10, t.size - 4);
+    BW_CHECK_EQ("the name block past the end", names_of(&bad, bad.size), -2);
+    put32(bad.d + 0x10, 0xFFFFFFF8u);
+    BW_CHECK_EQ("the name block far past the end", names_of(&bad, bad.size), -2);
+    bad = t;
+    put32(bad.d + symb + 4, 0xFFFFFFFFu);
+    BW_CHECK_EQ("a name block larger than the file", names_of(&bad, bad.size), -2);
+    bad = t;
+    put32(bad.d + symb + 8, 0xFFFFFFFEu);
+    BW_CHECK_EQ("the name table past its block", names_of(&bad, bad.size), -2);
+    bad = t;
+    put32(bad.d + info + 8, 0xFFFFFFFEu);
+    BW_CHECK_EQ("the record table past its block", names_of(&bad, bad.size), -2);
+    bad = t;
+    put32(bad.d + stab, 0x40000001u);
+    put32(bad.d + itab, 0x40000001u);
+    BW_CHECK_EQ("a count past the block", names_of(&bad, bad.size), -2);
+    bad = t;
+    put32(bad.d + itab, 1);
+    BW_CHECK_EQ("two counts that differ", names_of(&bad, bad.size), -2);
+    bad = t;
+    put32(bad.d + stab + 8, 0xFFFFFFF0u);
+    BW_CHECK_EQ("a name past its block", names_of(&bad, bad.size), -1);
+    bad = t;
+    at = get32(t.d + symb + 4) - 3;          /* the block's last bytes, no end */
+    memcpy(bad.d + symb + at, "SEQ", 3);
+    put32(bad.d + stab + 8, at);
+    BW_CHECK_EQ("a name with no end", names_of(&bad, bad.size), -1);
+    remove("sdt_names/cut.sdat");
+    return g_failed_here;
+}
+
+static s32 song(s32 key)
+{
+    s32 v = 0;
+
+    (void)bw_mod_table_get("m", "songs", key, &v);
+    return v;
+}
+
+static int load_songs(void)
+{
+    return bw_mod_table_load("m", "songs", "sdt_names/songs.txt", "m");
+}
+
+/* A mod's table that names songs: each reads as its number in the archive
+ * the game plays from, whatever the mods and their order. */
+static int test_table_names(void)
+{
+    static const char table[] =
+        "1 = Song One:battle\n"
+        "2 = two:battle      # the other mod's\n"
+        "3 = gone:battle\n"
+        "4 = 1130\n"
+        "5 = Song_One:battle\n"
+        "6 = SEQ_B\n"
+        "7 = battle\n"
+        "8 = SEQ_X\n"
+        "default = -1\n";
+    static Tiny t, whole;
+    u32 symb, at;
+
+    printf("songs by name in a mod's table\n");
+    build_tiny(&t);
+    whole = t;      /* another archive: its second sequence is SEQ_X */
+    symb = get32(t.d + 0x10);
+    at = symb + get32(t.d + symb + get32(t.d + symb + 8) + 8);
+    BW_REQUIRE("the second name", memcmp(whole.d + at, "SEQ_B", 6) == 0);
+    whole.d[at + 4] = 'X';
+    BW_REQUIRE("the folder", bw_plat_mkdirs("sdt_names/data") == 0);
+    BW_REQUIRE("the archive", put_file("sdt_names/data/wb_sound_data.sdat", t.d, t.size));
+    BW_REQUIRE("mod one", put_mod("sdt_names/one", "Song One", "battle", 31, NULL));
+    BW_REQUIRE("mod two", put_mod("sdt_names/two", "two", "battle", 32, NULL));
+    BW_REQUIRE("mod whole", put_mod("sdt_names/whole", "whole", NULL, 0, &whole));
+    BW_REQUIRE("the table", put_file("sdt_names/songs.txt", table, sizeof table - 1));
+    BW_REQUIRE("a bad table", put_file("sdt_names/bad.txt", "1 = 12 songs\n", 13));
+    bw_set_data_root("sdt_names/data");
+
+    bw_set_mod_root("sdt_names/one;sdt_names/two");
+    BW_CHECK_EQ("the table loads", load_songs(), 0);
+    BW_CHECK_EQ("a mod's song", song(1), 2);
+    BW_CHECK_EQ("the other mod's", song(2), 3);
+    BW_CHECK_EQ("a song that is not there reads the default", song(3), -1);
+    BW_CHECK_EQ("a number", song(4), 1130);
+    BW_CHECK_EQ("the mod's key names it too", song(5), 2);
+    BW_CHECK_EQ("the game's own song", song(6), 1);
+    BW_CHECK_EQ("a plain name finds no mod's song", song(7), -1);
+    BW_CHECK_EQ("a value that is no name is refused",
+                bw_mod_table_load("m", "bad", "sdt_names/bad.txt", "m"), -1);
+
+    bw_set_mod_root("sdt_names/two;sdt_names/one");
+    BW_CHECK_EQ("the other order loads", load_songs(), 0);
+    BW_CHECK_EQ("the number follows the name", song(1), 3);
+    BW_CHECK_EQ("and the other's", song(2), 2);
+
+    bw_set_mod_root(NULL);
+    BW_CHECK_EQ("with no mod it loads", load_songs(), 0);
+    BW_CHECK_EQ("the mods' songs are left out", song(1), -1);
+    BW_CHECK_EQ("the game's own is there", song(6), 1);
+
+    bw_set_mod_root("sdt_names/whole");
+    BW_CHECK_EQ("with a whole archive it loads", load_songs(), 0);
+    BW_CHECK_EQ("the archive's song", song(8), 1);
+    BW_CHECK_EQ("the replaced one's is gone", song(6), -1);
+
+    bw_set_mod_root("sdt_names/whole;sdt_names/one");
+    BW_CHECK_EQ("a whole archive and sounds on it", load_songs(), 0);
+    BW_CHECK_EQ("the archive's song", song(8), 1);
+    BW_CHECK_EQ("the added song", song(1), 2);
+    BW_CHECK_EQ("the replaced one's is gone", song(6), -1);
+
+    bw_set_mod_root("sdt_names/one;sdt_names/whole");
+    BW_CHECK_EQ("sounds under a whole archive", load_songs(), 0);
+    BW_CHECK_EQ("the archive's song", song(8), 1);
+    BW_CHECK_EQ("the added song is lost", song(1), -1);
+
+    bw_set_mod_root(NULL);
+    bw_mod_table_reset();
+    return g_failed_here;
+}
+
 int main(int argc, char **argv)
 {
     int rc = 0;
@@ -624,6 +852,8 @@ int main(int argc, char **argv)
     printf("test_vfs_sdat\n");
     rc |= test_parse();
     rc |= test_synthetic();
+    rc |= test_file_names();
+    rc |= test_table_names();
     if (argc > 1) {
         rc |= test_real(argv[1]);
     } else {

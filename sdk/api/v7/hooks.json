@@ -2234,6 +2234,26 @@
       "aliases": []
     },
     {
+      "address": "0x021CF5D8",
+      "name": "ENCEFF_SelectEffectAndBgm",
+      "region": "ov021",
+      "events": [],
+      "prototype": "void ENCEFF_SelectEffectAndBgm(int, int, int, void *, void *, void *)",
+      "signature": "void (int, int, int, void *, void *, void *)",
+      "aletheia_name": "ENCEFF_SelectEffectAndBgm",
+      "aliases": []
+    },
+    {
+      "address": "0x021CF748",
+      "name": "ENCEFF_SelectEffectAndBgmForTrainer",
+      "region": "ov021",
+      "events": [],
+      "prototype": "void ENCEFF_SelectEffectAndBgmForTrainer(int, void *, void *, void *)",
+      "signature": "void (int, void *, void *, void *)",
+      "aletheia_name": "ENCEFF_SelectEffectAndBgmForTrainer",
+      "aliases": []
+    },
+    {
       "address": "0x021B7B80",
       "name": "ITEMMENU_TaskSellConfirmInput",
       "region": "ov070",

@@ -89,6 +89,7 @@ struct EidosPlatform {
     int pixel_scale;            /* 0 auto, else exactly N (settings)    */
     int display_mode;
     int win_x, win_y;               /* windowed position, kept across fullscreen */
+    SDL_DisplayID full_on;          /* the display exclusive fullscreen took, 0: none */
     int presented;                  /* a frame has been drawn at least once  */
     int arr_w, arr_h;               /* the arrangement's size last seen      */
     SDL_ThreadID owner;             /* the thread that made the window and GL context */
@@ -2197,6 +2198,28 @@ int eidos_platform_display_mode(const EidosPlatform *p)
     return p == NULL ? 0 : p->display_mode;
 }
 
+/* Exclusive fullscreen for FULLSCREEN: a mode of the display must be named,
+ * and it is the desktop's own.  NULL is SDL's borderless desktop fullscreen.
+ * Phones have no exclusive fullscreen, and a hidden or embedded window must
+ * not take the display. */
+static const SDL_DisplayMode *exclusive_mode(EidosPlatform *p, int mode)
+{
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+    (void)p;
+    (void)mode;
+    return NULL;
+#else
+    SDL_DisplayID id;
+
+    if (mode != EIDOS_DISPLAY_FULLSCREEN || eidos_embed_on() ||
+        getenv("EIDOS_WINDOW_HIDDEN") != NULL) {
+        return NULL;
+    }
+    id = SDL_GetDisplayForWindow(p->window);
+    return id != 0 ? SDL_GetDesktopDisplayMode(id) : NULL;
+#endif
+}
+
 static int set_display_now(EidosPlatform *p, int mode, int win_w,
                                int win_h)
 {
@@ -2210,13 +2233,21 @@ static int set_display_now(EidosPlatform *p, int mode, int win_w,
     layout_size(p, &w, &h);
 
     if (mode == EIDOS_DISPLAY_FULLSCREEN || mode == EIDOS_DISPLAY_BORDERLESS) {
-        /* Desktop-resolution fullscreen for both: with no fullscreen mode set
-         * (SDL_SetWindowFullscreenMode's default) SDL never switches the OS
-         * video mode, and the presenter scales the picture. */
+        const SDL_DisplayMode *own;
+
         if (!was_full) {
             SDL_GetWindowPosition(p->window, &p->win_x, &p->win_y);
         }
-        (void)SDL_SetWindowFullscreenMode(p->window, NULL);
+        own = exclusive_mode(p, mode);
+        if (own != NULL && !SDL_SetWindowFullscreenMode(p->window, own)) {
+            fprintf(stderr, "eidos: no exclusive fullscreen (%s), borderless\n",
+                    SDL_GetError());
+            own = NULL;
+        }
+        if (own == NULL) {
+            (void)SDL_SetWindowFullscreenMode(p->window, NULL);
+        }
+        p->full_on = own != NULL ? own->displayID : 0;
         if (!SDL_SetWindowFullscreen(p->window, true)) {
             fprintf(stderr, "eidos: fullscreen refused (%s)\n",
                     SDL_GetError());
@@ -2883,6 +2914,16 @@ int eidos_platform_pump(EidosPlatform *p)
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
         case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
             p->refresh_hz = 0.0f;   /* the pacer reads the new rate */
+            if (p->display_mode == EIDOS_DISPLAY_FULLSCREEN && p->full_on != 0) {
+                /* moved to another display: SDL looks for the old one's size
+                 * there, which could change its video mode */
+                const SDL_DisplayMode *own = exclusive_mode(p, p->display_mode);
+
+                if (own != NULL && own->displayID != p->full_on) {
+                    p->full_on = own->displayID;
+                    (void)SDL_SetWindowFullscreenMode(p->window, own);
+                }
+            }
             break;
         case SDL_EVENT_WINDOW_MAXIMIZED:
         case SDL_EVENT_WINDOW_RESTORED:

@@ -125,7 +125,7 @@ Direct3D 12 and Metal, and is what eidos's native backend is written on (see
   GPU backend gives it by reading its own 1x render back.
 - Every backend is tested against the software output at 1x on fixed scenes with
   a stated tolerance.
-- No backend may change the OS display mode (fullscreen is desktop fullscreen).
+- No backend may change the OS display mode (fullscreen keeps the desktop's).
 
 ## Not done yet
 
