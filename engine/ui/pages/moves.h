@@ -19,6 +19,7 @@ typedef struct UiMovesPage {
     UiPageIn in;
     UiPageTop top;              /* title: "MOVE REMINDER"; right: what it costs of ("Heart Scale x2") */
     int kind;                   /* UI_MOVES_*                                  */
+    UiPageItem price;           /* what one move costs, with how many the Bag has; id 0: nothing */
     UiPageMon mon;
     const UiImage *front;       /* its picture, which moves, as UiSummaryPage's */
     int front_ox, front_oy;

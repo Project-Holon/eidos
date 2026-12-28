@@ -2,6 +2,7 @@
 # game's other languages (tools/ui_lang.py writes engine/ui/ui_lang_table.h).
 # Columns, tab separated: English, French, German, Italian, Spanish.  An
 # empty cell keeps the English.  The games' own words where they have one.
+ACC.	PRÉC.	GEN.	PREC.	PREC.
 ACCURACY	PRÉCISION	GENAUIGKEIT	PRECISIONE	PRECISIÓN
 ADVENTURE STARTED	DÉBUT DE L'AVENTURE	ABENTEUERBEGINN	INIZIO AVVENTURA	INICIO DE LA AVENTURA
 AREA	ZONE	GEBIET	ZONA	ZONA

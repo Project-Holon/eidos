@@ -15,6 +15,7 @@ typedef struct UiMedal {
     int hint;                   /* a Hint Medal: its picture and its name are the question mark's */
     int is_new;                 /* not looked at yet                           */
     const UiImage *icon;        /* 32 x 32                                     */
+    int tone;                   /* the palette of its picture, 0 to 4; 5: a hint's */
     const char *name;
     UiSpot spot;                /* out                                         */
     UiSpot box;                 /* out, UI_MEDALS_NAMES: the box that makes it the Favorite Medal */

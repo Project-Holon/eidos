@@ -506,6 +506,9 @@ typedef struct UiShopPage {
                                    world moves aside so that the game's own picture ends there.  0: not moved */
     int room_ends;              /* the room itself ends there, black beside it: a Pokémon Center's */
     int middle;                 /* out: as the Bag's; not with `across`        */
+    int room_foot;              /* out: the row where the page's words begin, over the whole width.  The world moves down so
+                                   that a room that ends (room_ends) reaches it, never further than the top bar covers.
+                                   0: not moved */
 } UiShopPage;
 
 /* ---- pages with a header of their own ---- */
@@ -526,6 +529,8 @@ typedef struct UiShopPage {
 #include "pages/diploma.h"
 #include "pages/mail.h"
 #include "pages/hall.h"
+#include "pages/cgear2.h"
+#include "pages/help.h"
 
 /* ---- the table ---- */
 
@@ -570,6 +575,8 @@ struct UiThemePages {
     void (*diploma)(EidosUiCtx *c, UiDiplomaPage *m);
     void (*mail)(EidosUiCtx *c, UiMailPage *m);
     void (*hall)(EidosUiCtx *c, UiHallPage *m);         /* the PC's Hall of Fame record */
+    void (*dress)(EidosUiCtx *c, UiGear2Page *m);       /* the second games' C-Gear being changed */
+    void (*help)(EidosUiCtx *c, UiHelpPage *m);
     int exact_arrows;           /* 1: the hints name the arrows that do something ("Up Down"); 0: "Arrows" on every list */
     int empty_ribbons;          /* 1: the summary has its RIBBONS tab for a Pokemon without one too (UiSummaryPage.no_ribbons) */
     short title_dx, title_dy;   /* the scene behind the title menu stands this many dots aside, so that the rows leave it free */

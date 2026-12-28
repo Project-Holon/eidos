@@ -279,7 +279,7 @@ static void one_space(char *s)
     *to = '\0';
 }
 
-int shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
+void shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s, EidosUiView *view)
 {
     int end;
     static char clock[8], said[256], shown[64], with[64];
@@ -340,7 +340,7 @@ int shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
     m->more = s->state == S_MESSAGE;
     page_answers(s, m, in);
     page_hints(m);
-    m->room_end = 0;
+    m->room_end = m->room_foot = 0;
     m->room_ends = shop_room_ends();
     ui_theme_pages()->shop(c, m);
 
@@ -360,5 +360,9 @@ int shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
      * column 120 of 256, and a Pokemon Center ends there: that column goes to
      * the edge of the page's panel */
     end = m->panel.r.w > 0 ? m->panel.r.x : m->room_end;
-    return end > 0 ? ui_max(0, end + 8 * m->in.h / 192 - m->in.w / 2) : 0;
+    view->side = end > 0 ? ui_max(0, end + 8 * m->in.h / 192 - m->in.w / 2) : 0;
+    /* a Center's floor ends at row 150 of the DS's 192 in the shop's view */
+    if (m->room_foot > 0 && m->room_ends) {
+        view->down = ui_max(0, m->room_foot - 150 * m->in.h / 192);
+    }
 }

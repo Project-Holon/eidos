@@ -35,6 +35,9 @@ typedef struct UiBadgesPage {
     int speaks;                 /* 1: the Leader's words stand in place of the Badge's */
     u32 speak_age;
     const char *unknown;        /* "-----", for one that is not won            */
+    const UiImage *player;      /* the card's figure of the player, or NULL    */
+    const char *player_name, *player_class;     /* "Rosa", "Pokemon Trainer"   */
+    UiPageButton card, badges, back;            /* the ways along the page: shown 0 where a theme or the game has none */
     UiPageHints hints;
 } UiBadgesPage;
 

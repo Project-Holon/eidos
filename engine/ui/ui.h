@@ -184,6 +184,9 @@ typedef struct EidosUiView {
                                covers one side); eases, and back when no
                                recipe asks for it.  eidos_ui_frame makes a
                                box of it that goes on past the window      */
+    int down;               /* the same, dots it stands lower: the strip
+                               over it is black, for a page's top bar to
+                               cover                                       */
     int cap_mix;            /* 0..16: how much of the game's screen capture
                                (the old picture a door blends out over the
                                new world) covers the world; the kept wide
