@@ -4,11 +4,27 @@
 #define EIDOS_FIELD_CGEAR_PAGE_H
 
 #include "field.h"
+#include "spoken.h"
 
 /* Which channels have somebody, and `on`: a bit an entry with a state (field_cgear_drop). */
 typedef struct CgearLinks {
     int wireless, online, on;
 } CgearLinks;
+
+/* cgear_menu.c has the menu, the same in every game; these are the game's: */
+enum { CGEAR_PRESS_CLOSE, CGEAR_PRESS_STAY, CGEAR_PRESS_PAGE };
+typedef struct CgearMenuGame {
+    int (*there)(void);         /* its C-Gear's work and code are there        */
+    void (*fill)(UiCgearMenu *m, const EidosUiFrame *in, const CgearLinks *l);  /* the entries, the board, the words */
+    int (*press)(int entry);    /* CGEAR_PRESS_*: the menu closes, stays, or its page opens */
+    int first;                  /* the entry the cursor begins on              */
+    int power;                  /* the one that is never off                   */
+    int under;                  /* one that lies under a whole row of the others and is reached from all of them, or -1 */
+} CgearMenuGame;
+extern const CgearMenuGame g_cgear_menu_game;
+int cgear_menu_going(void);     /* it is on its way back into the bar          */
+void cgear_menu_reset(void);
+int cgear_menu_now(CgearUiNow *out);    /* 1: the menu is up, and *out says so  */
 
 /* 1: the menu with the player's board is shown; 0: the sheet as it was (EIDOS_UI_PAGES=0, no board, a small window). */
 int cgear_page_on(void);

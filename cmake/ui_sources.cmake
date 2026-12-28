@@ -94,6 +94,7 @@ set(EIDOS_TITLE_UI_SOURCES
 set(EIDOS_FIELD_UI_SOURCES
     ${_ui}/field/cards.c
     ${_ui}/field/cgear.c
+    ${_ui}/field/cgear_menu.c
     ${_ui}/field/cgear_page.c
     ${_ui}/field/dark.c
     ${_ui}/field/field.c

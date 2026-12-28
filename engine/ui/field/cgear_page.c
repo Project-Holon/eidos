@@ -355,13 +355,7 @@ int cgear_page_on(void)
 
 /* ---- the menu ---- */
 
-static UiCgearMenu g_menu;
-static u32 g_seen, g_opened, g_cur_at, g_closed;
-static int g_going;             /* it goes back into the bar */
-static int g_keep_cur;          /* back from its page: the cursor stays */
-static volatile int g_fresh, g_drawn;   /* CGEAR_UI_*: what was drawn a moment ago, for cgear_ui_now, which has no frame of its own */
-
-static void menu_fill(const EidosUiCtx *c, const EidosUiFrame *in, int top, const CgearLinks *l)
+static void menu_fill(UiCgearMenu *m, const EidosUiFrame *in, const CgearLinks *l)
 {
     static const struct {
         const char *label;
@@ -372,16 +366,10 @@ static void menu_fill(const EidosUiCtx *c, const EidosUiFrame *in, int top, cons
         { "C-GEAR", UI_NO_VALUE, 0x38C878u }, { "SURVEY RADAR", UI_NO_VALUE, 0 }, { "TAG LOG", UI_NO_VALUE, 0 },
         { "HELP", UI_NO_VALUE, 0 }, { "CUSTOMIZATION", UI_NO_VALUE, 0 },
     };
-    UiCgearMenu *m = &g_menu;
     int i;
 
+    (void)in;
     board_read();
-    ui_page_in(c, in, &m->in);
-    m->in.age = in->frame - g_opened;
-    m->in.closing = g_going ? in->frame - g_closed : UI_NEVER;
-    memset(&m->from, 0, sizeof m->from);
-    m->from.r = ui_rect(g_field_cgear_btn_x, 0, small_button_w("C-GEAR", NULL), top);
-    m->bar = top;
     m->board = &g_board;
     m->gear_on = l->on >> UI_GEAR_POWER & 1;
     m->n = UI_CGEAR_ENTRIES;
@@ -399,179 +387,24 @@ static void menu_fill(const EidosUiCtx *c, const EidosUiFrame *in, int top, cons
         /* IR: eidos has no infrared link yet.  Off, the C-Gear takes its power button alone (C_GEAR_HandleButton) */
         e->off = i == UI_GEAR_IR || (i > UI_GEAR_POWER && !m->gear_on);
     }
-    m->words = m->question = m->warning = "";
-    m->hints.n = 0;
-    m->hints.right = "";
 }
 
-static void menu_draw(EidosUiCtx *c, const EidosUiFrame *in)
+static int menu_press(int entry)
 {
-    UiCgearMenu *m = &g_menu;
-    int i;
-
-    for (i = 0; i < m->n; i++) {
-        m->entry[i].spot.r.w = 0;
+    if (entry == UI_GEAR_CUSTOMIZE) {
+        return CGEAR_PRESS_PAGE;
     }
-    m->way = m->foot = 0;
-    m->cur_age = in->frame - g_cur_at;
-    if (UI_THEME_PAGE(cgear)) {
-        ui_theme_pages()->cgear(c, m);
-    } else {
-        field_cgear_plain(c, m);
-    }
-    if (m->way > 0 && (g_going || m->in.age <= (u32)m->way)) {
-        ui_page_own_motion();
-    }
+    field_cgear_press(entry);
+    return CGEAR_PRESS_CLOSE;
 }
 
-static void menu_begin(const EidosUiFrame *in)
-{
-    if (in->frame - g_seen > 2u) {
-        g_opened = in->frame;
-        g_going = 0;
-        if (!g_keep_cur) {
-            g_menu.cur = UI_GEAR_ONLINE;
-        }
-        g_keep_cur = 0;
-        g_menu.at_lit = eidos_ui_keys_lit();
-    }
-    g_seen = in->frame;
-}
-
-static void menu_to(int entry, const EidosUiFrame *in)
-{
-    if (entry != g_menu.cur) {
-        g_menu.cur = entry;
-        g_cur_at = in->frame;
-    }
-}
-
-/* The arrows: the nearest entry that way, wherever the theme has put it.  A leaning column counts as upright, or the
- * entry above would lie to the right too. */
-static void menu_keys(u32 k, const EidosUiFrame *in)
-{
-    UiCgearMenu *m = &g_menu;
-    EidosUiRect at[UI_CGEAR_ENTRIES];
-    int can[UI_CGEAR_ENTRIES], i, dx, dy, to;
-
-    if (!ui_key_arrow(k, &dx, &dy)) {
-        return;
-    }
-    for (i = 0; i < m->n; i++) {
-        at[i] = m->entry[i].spot.r;
-        at[i].x += (int)(m->entry[i].spot.lean_l * (float)at[i].y);
-        can[i] = !m->entry[i].off && at[i].w > 0;
-    }
-    for (i = 0; i < m->n; i++) {
-        const int beside = at[i].x >= at[m->cur].x + at[m->cur].w || at[i].x + at[i].w <= at[m->cur].x;
-        const int apart = at[i].y >= at[m->cur].y + at[m->cur].h || at[i].y + at[i].h <= at[m->cur].y;
-
-        /* in the entry's own row or column; only the board under a row of entries is reached from all of them */
-        can[i] &= dx != 0 ? beside && !apart : apart && (!beside || i == UI_GEAR_CUSTOMIZE);
-    }
-    to = ui_key_nearest(at, can, m->n, m->cur, dx, dy, 2, UI_KEY_CONE);
-    if (to >= 0) {
-        menu_to(to, in);
-        eidos_ui_sound(SE_MOVE);
-    }
-}
-
-int cgear_page_menu(EidosUiCtx *c, const EidosUiFrame *in, int top, const CgearLinks *l)
-{
-    UiCgearMenu *m = &g_menu;
-    int i, hint, chosen = -1, over = 0;
-    u32 k;
-
-    menu_begin(in);
-    menu_fill(c, in, top, l);
-    m->shows = 0;
-    g_drawn = CGEAR_UI_MENU;
-    g_fresh = 12;
-    eidos_ui_take_keys(UI_KEY_ARROWS | BW_KEY_A | BW_KEY_B);
-    k = m->in.age == 0 ? 0 : eidos_ui_keys_pressed();
-    if (m->entry[m->cur].off) {
-        menu_to(UI_GEAR_POWER, in);     /* the C-Gear went off */
-    }
-    /* (not while it slides in: the entries pass under a pointer that rests) */
-    for (i = 0; i < m->n && m->in.age > (u32)m->way; i++) {
-        const int st = m->entry[i].off ? 0 : ui_spot_hit(&m->entry[i].spot);
-
-        if ((st & EIDOS_UI_HOVER) && !eidos_ui_keys_lit()) {
-            menu_to(i, in);
-            over = 1;
-        }
-        if (st & EIDOS_UI_CLICK) {
-            menu_to(i, in);
-            chosen = i;
-        }
-    }
-    menu_keys(k, in);
-    m->at_lit = over || eidos_ui_keys_lit();
-    m->hints.hint[0].key = "A";
-    m->hints.hint[0].what = ui_tr("Choose");
-    m->hints.hint[1].key = "Arrows";
-    m->hints.hint[1].what = ui_tr("Move");
-    m->hints.hint[2].key = "B";
-    m->hints.hint[2].what = ui_tr("Close");
-    m->hints.n = 3;
-    m->hints.hint[0].spot.r.w = m->hints.hint[1].spot.r.w = m->hints.hint[2].spot.r.w = 0;
-    menu_draw(c, in);
-    hint = ui_page_hints_tapped(&m->hints);
-    if ((k & BW_KEY_A) || hint == 0) {
-        chosen = m->cur;
-    }
-    if (chosen >= 0) {
-        eidos_ui_sound(0x54C);
-        if (chosen == UI_GEAR_CUSTOMIZE) {
-            g_keep_cur = 1;
-            g_going = 0;
-            return 2;
-        }
-        field_cgear_press(chosen);
-    }
-    if (chosen >= 0 || (k & BW_KEY_B) || hint == 2 || field_right_click(in)) {
-        if (chosen < 0) {
-            eidos_ui_sound(0x551);
-        }
-        g_going = m->way > 0;
-        g_closed = in->frame;
-        return 1;
-    }
-    return 0;
-}
-
-int cgear_page_show(EidosUiCtx *c, const EidosUiFrame *in, int top, const CgearLinks *l)
-{
-    menu_begin(in);
-    menu_fill(c, in, top, l);
-    g_menu.in.age = 600;            /* (the sheet's own unfolding is laid over it) */
-    g_menu.shows = 1;
-    g_menu.at_lit = 0;
-    menu_draw(c, in);
-    return g_menu.foot;
-}
-
-void cgear_page_tail(EidosUiCtx *c, const EidosUiFrame *in)
-{
-    if (!g_going && g_field_show_cgear == 0 && in->frame - g_seen == 1u && g_menu.way > 0 && !g_menu.shows) {
-        g_going = 1;                    /* closed by the bar's own button */
-        g_closed = in->frame;
-    }
-    if (!g_going || in->frame == g_closed) {
-        return;
-    }
-    if (in->frame - g_closed > (u32)g_menu.way || !UI_THEME_PAGE(cgear) || !board_there()) {
-        g_going = 0;
-        return;
-    }
-    g_menu.in.closing = in->frame - g_closed;
-    menu_draw(c, in);
-}
+const CgearMenuGame g_cgear_menu_game = { board_there, menu_fill, menu_press, UI_GEAR_ONLINE, UI_GEAR_POWER, UI_GEAR_CUSTOMIZE };
 
 /* ---- the page of the colours ---- */
 
 static UiCgearCustom g_custom;
 static u32 g_custom_seen, g_custom_opened;
+static volatile int g_fresh;     /* it was drawn a moment ago, for cgear_ui_now, which has no frame of its own */
 
 /* What the game is asked to do, on its own thread. */
 static struct {
@@ -787,7 +620,6 @@ int cgear_page_custom(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         m->cur_row = 1;
     }
     g_custom_seen = in->frame;
-    g_drawn = CGEAR_UI_COLORS;
     g_fresh = 12;
     themed = UI_THEME_PAGE(cgear_custom);
     view->blur = 1;
@@ -843,7 +675,7 @@ void cgear_page_want(void)
 {
     if (g_field_show_cgear == 2) {
         eidos_ui_want_fit(custom_fits);
-    } else if (g_field_show_cgear == 1 || g_going || field_intro_showing()) {
+    } else if (g_field_show_cgear == 1 || cgear_menu_going() || field_intro_showing()) {
         ui_page_want_narrow(UI_LARGE_CGEAR);
         if (ui_theme_pages() != NULL && ui_theme_pages()->cgear != NULL && ui_theme_pages()->cgear_fine) {
             eidos_ui_want_fine();
@@ -855,11 +687,11 @@ void cgear_ui_now(CgearUiNow *out)
 {
     memset(out, 0, sizeof *out);
     out->name = out->state = out->words = "";
-    if (g_fresh <= 0 || !board_there()) {
+    if (!board_there() || cgear_menu_now(out) || g_fresh <= 0) {
         return;
     }
     g_fresh--;
-    if (g_field_show_cgear == 2 && g_drawn == CGEAR_UI_COLORS) {
+    if (g_field_show_cgear == 2) {
         const UiCgearCell *q = &g_board.cell[g_custom.cur_col][g_custom.cur_row];
 
         out->kind = CGEAR_UI_COLORS;
@@ -869,18 +701,10 @@ void cgear_ui_now(CgearUiNow *out)
         out->shape = g_board.shape;
         out->refused = g_custom.refused;
         out->words = g_custom.words != NULL ? g_custom.words : "";
-    } else if (g_field_show_cgear == 1 && g_drawn == CGEAR_UI_MENU && !g_menu.shows) {
-        const UiCgearEntry *e = &g_menu.entry[g_menu.cur];
-
-        out->kind = CGEAR_UI_MENU;
-        out->cur = g_menu.cur;
-        out->n = g_menu.n;
-        out->name = e->label;
-        out->state = e->state;
     }
 }
 
 void cgear_page_reset(void)
 {
-    g_going = g_keep_cur = 0;
+    cgear_menu_reset();
 }

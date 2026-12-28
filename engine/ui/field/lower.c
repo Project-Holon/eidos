@@ -36,7 +36,7 @@ static int lower_match(void)
     {
         u8 *l, *w;
 
-        if (ui_textbox_field_active(f.fm) || f.mode == 9 || field_choices_now(&f, &l, &w)) {
+        if (ui_textbox_field_active(f.fm) || (f.mode == 9 && !field_power_want()) || field_choices_now(&f, &l, &w)) {
             /* with room for the lower screen's sheet (the bar, 192 rows, a margin): at the plain
              * DS scale a 1440 or 1600 row window left 205 or 199 rows and the scene fell back
              * to the two screens (the Dowsing Machine finding an item, #33) */

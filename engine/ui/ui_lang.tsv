@@ -866,6 +866,19 @@ No.%d	N°%d	Nr.%d	N.%d	N.º %d
 Record	Record	Eintrag	Record	Registro
 LEVEL	NIVEAU	LEVEL	LIVELLO	NIVEL
 OT	DO	OT	AO	EO
+INFRARED	INFRAROUGE	INFRAROT	INFRAROSSI	INFRARROJOS
+CUSTOMIZE	PERSONNALISER	ANPASSEN	PERSONALIZZA	PERSONALIZAR
+Change the place and the color of the buttons.	Change la place et la couleur des boutons.	Ändere Platz und Farbe der Knöpfe.	Cambia posto e colore dei pulsanti.	Cambia el lugar y el color de los botones.
+C-Gear	C-Gear	C-Gear	C-Gear	C-Gear
+Move buttons	Déplacer	Knöpfe bewegen	Sposta pulsanti	Mover botones
+Next button	Bouton suivant	Nächster Knopf	Pulsante seguente	Botón siguiente
+Edge	Bord	Rand	Bordo	Borde
+Buttons	Boutons	Knöpfe	Pulsanti	Botones
+Ring 1	Anneau 1	Ring 1	Anello 1	Anillo 1
+Ring 2	Anneau 2	Ring 2	Anello 2	Anillo 2
+Ring 3	Anneau 3	Ring 3	Anello 3	Anillo 3
+Ring 4	Anneau 4	Ring 4	Anello 4	Anillo 4
+Ring 5	Anneau 5	Ring 5	Anello 5	Anillo 5
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is

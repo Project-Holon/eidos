@@ -157,6 +157,11 @@ int field_dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work)
  * CGearPowerOnOffWork (ov035/c_gear_power_onoff_types.h): messageWindow
  * 0x18, menuWindow 0x1C (the note), taskMenu 0x44.
  */
+int field_power_want(void)
+{
+    return 0;
+}
+
 int field_power_card(EidosUiCtx *c, const FieldNow *f)
 {
     const u8 *w = f->panel;

@@ -57,6 +57,7 @@ engine/ui/core/debug_battle.c
 # the field
 engine/ui/field/cards.c
 engine/ui/field/cgear.c
+engine/ui/field/cgear_menu.c
 engine/ui/field/dark.c
 engine/ui/field/field.c
 engine/ui/field/lower.c
