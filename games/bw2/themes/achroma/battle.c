@@ -590,7 +590,7 @@ static Row row_of(const Page *p, const Shape *s, int i)
 }
 
 /* The sheet's edge moves left for the longest line, as far as the middle; a line that still has no room takes the
- * whole list to the next size. */
+ * whole list to the next size.  A rotation battle's edge moves left for the longer name too. */
 static float room_for(const Page *p, const Shape *s, int *small)
 {
     float x = s->x + p->dx;
@@ -610,6 +610,21 @@ static float room_for(const Page *p, const Shape *s, int *small)
             } else {
                 *small = 1;
             }
+        }
+    }
+    if (p->m->state == UI_BTL_MOVES && p->m->form == UI_BTL_ROTATION) {
+        /* the names on the two rotation_cards, each beside its icon and its arrow */
+        const float slant = ((float)FOOT - (s->y + 32.0f)) * AC_LEAN + 9.0f;
+        float name = 0.0f, need;
+
+        for (i = 0; i < p->m->n_mine; i++) {
+            const float w = p->m->mine[i].turn != 0 ? fx_text_w(p->c, p->m->mine[i].name, UI_FONT_LARGE, 3) : 0.0f;
+
+            name = w > name ? w : name;
+        }
+        need = 630.0f + p->dx - 2.0f * (name + 53.0f) - slant;
+        if (need < x) {
+            x = need;
         }
     }
     return x;

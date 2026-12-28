@@ -48,12 +48,26 @@ u32 btl_type_rgb(int type)
     return type >= 0 && type < 17 ? rgb[type] : 0x808080u;
 }
 
+/* 1: the plate is one of a rotation battle's that wait, which stand dark. */
+#define DARK 100                /* of 255 */
+static int g_dark;
+
+static u32 shade(u32 rgb)
+{
+    return g_dark ? ac_mix(rgb, AC_BLACK, (float)DARK / 255.0f) : rgb;
+}
+
+static void dots(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb)
+{
+    ac_box(c, x, y, w, h, shade(rgb));
+}
+
 void btl_picture(EidosUiCtx *c, const char *name, int x, int y)
 {
     const UiImage *im = ac_picture(name);
 
     if (im != NULL) {
-        fx_image(c, (float)x, (float)y, im, 3, 255, 0, 0);
+        fx_image(c, (float)x, (float)y, im, 3, 255, 0, g_dark ? DARK : 0);
     }
 }
 
@@ -74,9 +88,9 @@ static void off_the_steel(EidosUiCtx *c, const char *name, int x, int y, int ink
                 continue;
             }
             if (!inked) {
-                ac_box(c, x + i, y + j, 1, 1, rgb);
+                dots(c, x + i, y + j, 1, 1, rgb);
             } else if (p[0] > 0x70 && p[2] > 0x70) {
-                ac_box(c, x + i, y + j, 1, 1, 0x181818u);
+                dots(c, x + i, y + j, 1, 1, 0x181818u);
             }
         }
     }
@@ -92,19 +106,19 @@ static void draw_blade(EidosUiCtx *c, int x, int y, int w, const Blade *b, const
         if (j >= b->n) {
             const int l = b->l[b->n - 1] + 2 + j - b->n;
 
-            ac_box(c, x + l, y + j, w - b->sh[j] - l, 1, s->shadow);
+            dots(c, x + l, y + j, w - b->sh[j] - l, 1, s->shadow);
             continue;
         }
         if (b->sh[j] >= 0) {
-            ac_box(c, x + w - b->r[j], y + j, b->r[j] - b->sh[j], 1, s->shadow);
+            dots(c, x + w - b->r[j], y + j, b->r[j] - b->sh[j], 1, s->shadow);
         }
-        ac_box(c, x + b->l[j], y + j, w - b->r[j] - b->l[j], 1, AC_BLACK);
+        dots(c, x + b->l[j], y + j, w - b->r[j] - b->l[j], 1, AC_BLACK);
         if (j == 0 || j == b->n - 1) {
             continue;
         }
-        ac_box(c, x + b->l[j] + 1, y + j, w - b->r[j] - b->l[j] - 2, 1, plain);
+        dots(c, x + b->l[j] + 1, y + j, w - b->r[j] - b->l[j] - 2, 1, plain);
         for (i = b->l[j] + 1 + ((b->l[j] + 1 + j) & 1); j < b->n - 2 && i < w - b->r[j] - 2; i += 2) {
-            ac_box(c, x + i, y + j, 1, 1, a);
+            dots(c, x + i, y + j, 1, 1, a);
         }
     }
 }
@@ -116,28 +130,29 @@ void btl_hp_bar(EidosUiCtx *c, int x, int y, int n, int hp, int max, int look)
     int fill = max > 0 ? hp * n / max : 0;
 
     fill = fill == 0 && hp > 0 ? 1 : fill > n ? n : fill;
-    ac_box(c, x, y, n + 2, 5, AC_BLACK);
-    ac_box(c, x + 1, y + 1, fill, 3, rim[k]);
-    ac_box(c, x + 1, y + 2, fill, 1, mid[k]);
-    ac_box(c, x + 1 + fill, y + 1, n - fill, 3, k_steel[look].empty);
-    ac_box(c, x + 1 + fill, y + 2, n - fill, 1, 0xF0F0F0u);
+    dots(c, x, y, n + 2, 5, AC_BLACK);
+    dots(c, x + 1, y + 1, fill, 3, rim[k]);
+    dots(c, x + 1, y + 2, fill, 1, mid[k]);
+    dots(c, x + 1 + fill, y + 1, n - fill, 3, k_steel[look].empty);
+    dots(c, x + 1 + fill, y + 2, n - fill, 1, 0xF0F0F0u);
 }
 
 /* The name, the gender and the level over a plate. */
 static void head(EidosUiCtx *c, const UiBattleMon *m, int x, int y, int name_x, int sex_x)
 {
+    const u32 ink = shade(0xF0F0F0u);
     char t[12];
 
     if (ui_text_w(m->name, UI_FONT_MEDIUM) > 48) {
         name_x -= 6;                    /* a long name begins further out */
     }
-    fx_text(c, (float)(x + name_x), (float)y, m->name, 0xF0F0F0u, 0x181818, UI_FONT_MEDIUM, 3);
+    fx_text(c, (float)(x + name_x), (float)y, m->name, ink, (s32)shade(0x181818u), UI_FONT_MEDIUM, 3);
     if (m->gender < 2) {
         btl_picture(c, m->gender == 0 ? "sex-male" : "sex-female", x + sex_x, y - 5);
     }
     btl_picture(c, "lv-mark", x + sex_x + 8, y + 4);
     snprintf(t, sizeof t, "%d", m->level);
-    fx_text(c, (float)(x + sex_x + 16), (float)y, t, 0xF0F0F0u, 0x181818, UI_FONT_MEDIUM, 3);
+    fx_text(c, (float)(x + sex_x + 16), (float)y, t, ink, (s32)shade(0x181818u), UI_FONT_MEDIUM, 3);
 }
 
 static void seal(EidosUiCtx *c, const UiBattleMon *m, int x, int y)
@@ -185,11 +200,11 @@ static void plate_own(EidosUiCtx *c, const UiBattleMon *m, int x, int y, int w, 
         }
     }
     off_the_steel(c, "figure-of", x + 74 + more, y + 16, look == AC_LOOK_WHITE2);
-    ac_box(c, x + 25, y + 25, n + 2, 4, AC_BLACK);
+    dots(c, x + 25, y + 25, n + 2, 4, AC_BLACK);
     for (i = 0; i < n; i++) {           /* upright stripes, two shades */
         const int odd = i & 1;
 
-        ac_box(c, x + 26 + i, y + 26, 1, 2, i < fill ? (odd ? 0x00B8F0u : k_steel[look].exp) : odd ? 0xF0F0F0u : k_steel[look].empty);
+        dots(c, x + 26 + i, y + 26, 1, 2, i < fill ? (odd ? 0x00B8F0u : k_steel[look].exp) : odd ? 0xF0F0F0u : k_steel[look].empty);
     }
     head(c, m, x, y, 10, 66 + more);
     seal(c, m, x + 12, y + 11);
@@ -252,10 +267,9 @@ void btl_plates(EidosUiCtx *c, UiBattle *m, int low)
         for (i = 0; i < m->n_foe; i++) {
             const int y = 8 + 28 * m->foe[i].turn;
 
+            g_dark = m->foe[i].turn != 0;       /* as in the game */
             plate_foe(c, &m->foe[i], 10, y, 146, look);
-            if (m->foe[i].turn != 0) {
-                ui_fill(c, 9, y, 148, 23, UI_RAW(0x000000u), 100);      /* those that wait stand dark, as in the game */
-            }
+            g_dark = 0;
         }
         for (i = 0; i < m->n_mine; i++) {
             if (m->mine[i].turn == 0) {
