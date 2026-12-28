@@ -37,7 +37,14 @@ static void slant_light(EidosUiCtx *c, const UiPageIn *in)
     const int sub = fx_sub(c);
     int y, i;
 
-    for (y = 0; y < in->h * sub; y++) {
+    for (i = 0; ac_fine(c) && i < 3; i++) {
+        const float top = 360.0f * AC_LEAN + (float)(in->w - 640) / 2.0f, foot = (360.0f - (float)in->h) * AC_LEAN + (float)(in->w - 640) / 2.0f;
+        const float l = (float)stop[i], r = (float)stop[i + 1], h = (float)in->h;
+        const FxPoint p[4] = { { top + l, 0.0f }, { top + r, 0.0f }, { foot + r, h }, { foot + l, h } };
+
+        ac_shape(c, p, 4, AC_WHITE, AC_WHITE, a[i], 0);
+    }
+    for (y = ac_fine(c) ? in->h * sub : 0; y < in->h * sub; y++) {
         const float x = (360.0f - ((float)y + 0.5f) / (float)sub) * AC_LEAN + (float)(in->w - 640) / 2.0f;
 
         for (i = 0; i < 3; i++) {

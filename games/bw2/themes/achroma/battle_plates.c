@@ -25,6 +25,7 @@ static const Steel k_steel[2] = {
 typedef struct Blade {
     int n;
     const s8 *l, *r, *sh;
+    float tip[2][4];            /* the same as lines, left and right: in at the top, the tip's row, in at the tip, in at the foot */
 } Blade;
 
 static const s8 k_foe_l[9] = { 2, 1, 1, 0, 0, 1, 2, 3, 4 }, k_foe_r[9] = { 3, 2, 1, 1, 2, 2, 3, 3, 4 };
@@ -32,7 +33,8 @@ static const s8 k_foe_s[11] = { -1, -1, -1, -1, 1, 0, 0, 1, 1, 2, 2 };
 static const s8 k_own_l[13] = { 3, 2, 2, 1, 1, 0, 0, 1, 2, 3, 4, 5, 6 };
 static const s8 k_own_r[13] = { 5, 4, 3, 2, 1, 1, 2, 2, 3, 3, 4, 4, 5 };
 static const s8 k_own_s[15] = { -1, -1, -1, -1, -1, -1, 1, 0, 0, 1, 1, 2, 2, 3, 3 };
-static const Blade k_foe = { 9, k_foe_l, k_foe_r, k_foe_s }, k_own = { 13, k_own_l, k_own_r, k_own_s };
+static const Blade k_foe = { 9, k_foe_l, k_foe_r, k_foe_s, { { 2.0f, 4.0f, 0.0f, 4.5f }, { 3.2f, 3.0f, 0.8f, 4.3f } } };
+static const Blade k_own = { 13, k_own_l, k_own_r, k_own_s, { { 3.0f, 6.0f, 0.0f, 6.5f }, { 5.5f, 5.0f, 0.8f, 5.2f } } };
 
 /* The widths the game draws them with; ours are longer. */
 #define FOE_W 104
@@ -92,26 +94,61 @@ static void off_the_steel(EidosUiCtx *c, const char *name, int x, int y)
 }
 
 /* flash: 0 to 16, the steel turns white. */
+/* The blade's outline `in` dots smaller, `at` dots to the right and down. */
+static void blade_shape(EidosUiCtx *c, float x, float y, float w, const Blade *b, float in, float at, u32 rgb)
+{
+    const float n = (float)b->n, l = x + at + in, r = x + at + w - in, t = y + at + in, f = y + at + n - in;
+    float e[2][2];
+    FxPoint p[6];
+    int i;
+
+    for (i = 0; i < 2; i++) {           /* how far in the two sloped lines are on the smaller shape's first and last row */
+        const float *q = b->tip[i];
+
+        e[i][0] = q[0] + (q[2] - q[0]) * in / q[1];
+        e[i][1] = q[3] + (q[2] - q[3]) * in / (n - q[1]);
+    }
+    p[0] = (FxPoint){ l + e[0][0], t };
+    p[1] = (FxPoint){ r - e[1][0], t };
+    p[2] = (FxPoint){ r - b->tip[1][2], y + at + b->tip[1][1] };
+    p[3] = (FxPoint){ r - e[1][1], f };
+    p[4] = (FxPoint){ l + e[0][1], f };
+    p[5] = (FxPoint){ l + b->tip[0][2], y + at + b->tip[0][1] };
+    ac_shape(c, p, 6, shade(rgb), shade(rgb), 255, 0);
+}
+
 static void draw_blade(EidosUiCtx *c, int x, int y, int w, const Blade *b, const Steel *s, int flash)
 {
     const u32 a = ac_mix(s->a, 0xF8F8F8u, (float)flash / 16.0f), plain = ac_mix(s->b, 0xF8F8F8u, (float)flash / 16.0f);
+    const int fine = ac_fine(c);
     int i, j;
 
-    for (j = 0; j < b->n + 2; j++) {
+    if (fine) {
+        if (b->sh[b->n + 1] >= 0) {
+            blade_shape(c, (float)x, (float)y, (float)w, b, 0.0f, 2.0f, s->shadow);
+        }
+        blade_shape(c, (float)x, (float)y, (float)w, b, 0.0f, 0.0f, AC_BLACK);
+        blade_shape(c, (float)x, (float)y, (float)w, b, 1.0f, 0.0f, plain);
+    }
+    for (j = 0; j < b->n + (fine ? 0 : 2); j++) {
         if (j >= b->n) {
             const int l = b->l[b->n - 1] + 2 + j - b->n;
 
             dots(c, x + l, y + j, w - b->sh[j] - l, 1, s->shadow);
             continue;
         }
-        if (b->sh[j] >= 0) {
+        if (!fine && b->sh[j] >= 0) {
             dots(c, x + w - b->r[j], y + j, b->r[j] - b->sh[j], 1, s->shadow);
         }
-        dots(c, x + b->l[j], y + j, w - b->r[j] - b->l[j], 1, AC_BLACK);
+        if (!fine) {
+            dots(c, x + b->l[j], y + j, w - b->r[j] - b->l[j], 1, AC_BLACK);
+        }
         if (j == 0 || j == b->n - 1) {
             continue;
         }
-        dots(c, x + b->l[j] + 1, y + j, w - b->r[j] - b->l[j] - 2, 1, plain);
+        if (!fine) {
+            dots(c, x + b->l[j] + 1, y + j, w - b->r[j] - b->l[j] - 2, 1, plain);
+        }
         for (i = b->l[j] + 1 + ((b->l[j] + 1 + j) & 1); j < b->n - 2 && i < w - b->r[j] - 2; i += 2) {
             dots(c, x + i, y + j, 1, 1, a);
         }
@@ -411,7 +448,7 @@ static void ability_strip(EidosUiCtx *c, const UiBattleAbility *a, int left, int
     const int t = !leaving && a->age >= 29u && a->age < 37u ? (int)a->age - 29 : -1;
     const u32 mark = look == AC_LOOK_WHITE2 ? 0x505050u : 0xA0A0A0u;
     s8 l[STRIP_H], r[STRIP_H], sh[STRIP_H + 2];
-    Blade b = { STRIP_H, l, r, sh };
+    Blade b = { STRIP_H, l, r, sh, { { 0.0f, 3.0f, 0.0f, 0.0f }, { 0.0f, 3.0f, 0.0f, 0.0f } } };
     int i;
 
     for (i = 0; i < STRIP_H; i++) {     /* the nose of the plates, drawn out to this height */
@@ -423,8 +460,19 @@ static void ability_strip(EidosUiCtx *c, const UiBattleAbility *a, int left, int
     for (i = 0; i < STRIP_H + 2; i++) {
         sh[i] = (s8)(!left ? -1 : i < 2 ? r[i] : r[i - 2] > 2 ? r[i - 2] - 2 : 0);
     }
+    b.tip[left][0] = 3.0f;
+    b.tip[left][2] = 1.0f;
+    b.tip[left][3] = 1.0f + (float)(STRIP_H - 3) * AC_LEAN;
     draw_blade(c, x, y, STRIP_W, &b, &k_steel[look], t >= 0 ? 16 - 2 * t : 0);
-    for (i = 0; i < STRIP_H - 5; i++) {
+    if (ac_fine(c)) {                   /* the arrow head at its end, in two halves */
+        const float h = (float)(STRIP_H - 5) / 2.0f, t = (float)y + 2.0f, d = left ? 2.75f : -2.75f, a = (float)(left ? x + STRIP_W - 14 : x + 11);
+        const FxPoint up[4] = { { a, t }, { a + 3.0f, t }, { a + 3.0f + d, t + h }, { a + d, t + h } };
+        const FxPoint down[4] = { { a + d, t + h }, { a + 3.0f + d, t + h }, { a + 3.0f, t + 2.0f * h }, { a, t + 2.0f * h } };
+
+        ac_shape(c, up, 4, mark, mark, 255, 0);
+        ac_shape(c, down, 4, mark, mark, 255, 0);
+    }
+    for (i = ac_fine(c) ? STRIP_H : 0; i < STRIP_H - 5; i++) {
         const int d = (i < STRIP_H - 6 - i ? i : STRIP_H - 6 - i) / 2;
 
         ac_box(c, left ? x + STRIP_W - 14 + d : x + 11 - d, y + 2 + i, 3, 1, mark);

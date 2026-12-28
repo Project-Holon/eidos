@@ -2,11 +2,26 @@
  * games/bw2/themes/achroma/pieces.c -- Achroma's sheets, cards and shapes.
  */
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "achroma.h"
 
 #define SHADOW 0x101018u
+
+/* EIDOS_DEBUG_ACHROMA_FINE=1: the leaning edges of cards and shapes on window
+ * pixels, as the sheets have them; without it they climb dot by dot. */
+int ac_fine(const EidosUiCtx *c)
+{
+    static int on = -1;
+
+    if (on < 0) {
+        const char *s = getenv("EIDOS_DEBUG_ACHROMA_FINE");
+
+        on = s != NULL && s[0] == '1';
+    }
+    return on && fx_sub(c) > 1;
+}
 
 /* n whole dots of one row. */
 static void dots(EidosUiCtx *c, int x, int y, int n, u32 rgb, int a)
@@ -572,6 +587,107 @@ static int inside(const FxPoint *p, int n, float x, float y)
     return 1;
 }
 
+/* A shape's ends on one window row, in window pixels.  Level and upright
+ * edges stay on whole dots.  soft: the pixels an end takes to fade. */
+static int shape_ends(const FxPoint *p, int n, float row, float fine, float sub, float end[2], float soft[2])
+{
+    int i;
+
+    end[0] = -1e9f;
+    end[1] = 1e9f;
+    soft[0] = soft[1] = 0.0f;
+    for (i = 0; i < n; i++) {
+        const FxPoint a = p[i], b = p[(i + 1) % n];
+        const float dx = b.x - a.x, dy = b.y - a.y;
+        const int right = dy > 0.0f;
+        float x;
+
+        if (dy == 0.0f) {
+            if (dx * (row - a.y) < 0.0f) {
+                return 0;
+            }
+            continue;
+        }
+        x = dx == 0.0f ? (right ? floorf(a.x + 0.5f) : ceilf(a.x - 0.5f)) * sub : (a.x + (fine - a.y) * dx / dy) * sub;
+        if (right ? x < end[1] : x > end[0]) {
+            end[right] = x;
+            soft[right] = dx == 0.0f ? 0.0f : fmaxf(1.0f, fabsf(dx / dy));
+        }
+    }
+    return end[0] < end[1];
+}
+
+/* How much of a pixel lies inside an end, `in` pixels from its middle. */
+static float part_of(float in, float soft)
+{
+    const float v = soft > 0.0f ? in / soft + 0.5f : in > 0.0f ? 1.0f : 0.0f;
+
+    return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+}
+
+static void shape_fine(EidosUiCtx *c, const FxPoint *p, int n, float y0, float y1, u32 top, u32 low, int alpha, int carbon)
+{
+    const int sub = fx_sub(c);
+    int left, up, w, h, y;
+
+    if (!fx_bounds_px(c, &left, &up, &w, &h)) {
+        return;
+    }
+    y = (int)floorf(y0 - 1.0f) * sub;
+    h = (int)(y1 + 1.0f) * sub < h ? (int)(y1 + 1.0f) * sub : h;
+    for (y = y < up ? up : y; y < h; y++) {
+        const int dot = dot_of(y, sub);
+        const float row = (float)dot + 0.5f;
+        const u32 col = (row - y0) * 2.0f < y1 - y0 ? top : low;
+        const u32 mesh = ac_mix(col, 0xFFFFFFu, 0.07f);
+        const int ruled = carbon && mod(dot, 3) == 0;
+        float end[2], soft[2];
+        int x0, x1, m0, m1, x;
+
+        if (!shape_ends(p, n, row, ((float)y + 0.5f) / (float)sub, (float)sub, end, soft)) {
+            continue;
+        }
+        x0 = (int)floorf(fmaxf(end[0] - soft[0], (float)left));
+        x1 = (int)ceilf(fminf(end[1] + soft[1], (float)w));
+        m0 = (int)ceilf(fmaxf(end[0] + soft[0], (float)left));
+        m1 = (int)floorf(fminf(end[1] - soft[1], (float)w));
+        if (m1 <= m0) {
+            m0 = m1 = x1;
+        }
+        for (x = x0; x < x1; x++) {
+            const float at = (float)x + 0.5f;
+            const float in = part_of(at - end[0], soft[0]) + part_of(end[1] - at, soft[1]) - 1.0f;
+
+            if (x == m0) {
+                x = m1;
+                if (x >= x1) {
+                    break;
+                }
+                x--;
+                continue;
+            }
+            if (in > 0.0f) {
+                fx_run_px(c, x, x + 1, y, ruled || (carbon && mod(dot_of(x, sub), 3) == 0) ? mesh : col, (int)((float)alpha * in + 0.5f));
+            }
+        }
+        if (m1 <= m0) {
+            continue;
+        }
+        if (!carbon || ruled) {
+            fx_run_px(c, m0, m1, y, ruled ? mesh : col, alpha);
+            continue;
+        }
+        for (x = m0; x < m1;) {
+            const int lined = mod(dot_of(x, sub), 3) == 0;
+            int stop = (dot_of(x, sub) + (lined ? 1 : 3 - mod(dot_of(x, sub), 3))) * sub;
+
+            stop = stop > m1 ? m1 : stop;
+            fx_run_px(c, x, stop, y, lined ? mesh : col, alpha);
+            x = stop;
+        }
+    }
+}
+
 void ac_shape(EidosUiCtx *c, const FxPoint *p, int n, u32 top, u32 low, int alpha, int carbon)
 {
     float x0 = p[0].x, x1 = p[0].x, y0 = p[0].y, y1 = p[0].y;
@@ -582,6 +698,10 @@ void ac_shape(EidosUiCtx *c, const FxPoint *p, int n, u32 top, u32 low, int alph
         x1 = fmaxf(x1, p[i].x);
         y0 = fminf(y0, p[i].y);
         y1 = fmaxf(y1, p[i].y);
+    }
+    if (ac_fine(c)) {
+        shape_fine(c, p, n, y0, y1, top, low, alpha, carbon);
+        return;
     }
     for (y = (int)floorf(y0 - 1.0f); y < (int)(y1 + 1.0f); y++) {
         const float row = (float)y + 0.5f;
@@ -631,18 +751,18 @@ static const u32 *card_colours(const AcCard *k, const AcPaper *paper)
     return k->paint == AC_REST ? paper->card : dark[k->paint];
 }
 
-/* A dot of a card's face, inside its four lines. */
-static u32 card_face(const AcCard *k, const u32 *q, int x, int y, float lean)
+/* A dot of a card's face, inside its four lines; (fx, fy) is the place its leaning borders are asked for. */
+static u32 card_face(const AcCard *k, const u32 *q, int x, int y, float fx, float fy, float lean)
 {
-    const float px = (float)x + 0.5f, py = (float)y + 0.5f;
-    const int right = px - k->x0 - k->tab - 4.0f > py - k->y - 6.0f;
+    const float py = (float)y + 0.5f;
+    const int right = fx - k->x0 - k->tab - 4.0f > fy - k->y - 6.0f;
     u32 v = q[(k->paint == AC_PARTY ? (py > k->y + k->h * 0.62f) * 2 : right) + 4];
 
     if (k->tab <= 0.0f && k->paint < AC_EMPTY && k->cap_rgb == 0) {
         const float lit = 40.0f + (k->upright0 ? k->h * AC_LEAN / 2.0f : 0.0f);
 
         v = q[5];
-        if (px - k->x0 - lean < lit) {
+        if (fx - k->x0 - lean < lit) {
             const int rest = k->paint == AC_REST;
 
             v = ac_mix(v, k->light && rest ? 0xFFFFFFu : 0xB8C0C8u, k->light && !rest ? 0.15f : 0.42f);
@@ -656,19 +776,20 @@ static u32 card_face(const AcCard *k, const u32 *q, int x, int y, float lean)
     return v;
 }
 
-/* One dot of a card: its colour, and how much of it shows (0: none). */
-static int card_dot(const AcCard *k, const u32 *q, int x, int y, u32 *rgb)
+/* A place (fx, fy) of a card in the dot (x, y): its colour, and how much of it shows (0: none).
+ * Level and upright lines go by the dot's middle, leaning ones by the place. */
+static int card_at(const AcCard *k, const u32 *q, int fine, int x, int y, float fx, float fy, u32 *rgb)
 {
     const float px = (float)x + 0.5f, py = (float)y + 0.5f;
-    const float middle = k->y + k->h / 2.0f, lean = (middle - py) * AC_LEAN;
+    const float middle = k->y + k->h / 2.0f, lean = (middle - fy) * AC_LEAN;
     const float top = k->tab > 0.0f ? k->y + 6.0f : k->y, foot = k->y + k->h - py;
-    const float l = (px - k->x0 - (k->upright0 ? 0.0f : lean)) * (k->upright0 ? 1.0f : AC_ACROSS);
-    const float r = (k->x1 + (k->upright1 ? 0.0f : lean) - px) * (k->upright1 ? 1.0f : AC_ACROSS);
+    const float l = k->upright0 ? px - k->x0 : (fx - k->x0 - lean) * AC_ACROSS;
+    const float r = k->upright1 ? k->x1 - px : (k->x1 + lean - fx) * AC_ACROSS;
     float in = fminf(fminf(l, r), fminf(foot, py - top));
     u32 v;
 
     if (k->tab > 0.0f) {
-        const float slant = (k->x0 + k->tab - top + py - px) * 0.7071f + 4.0f;
+        const float slant = (k->x0 + k->tab - top + fy - fx) * 0.7071f + 4.0f;
         const float u = fminf(fminf(l, foot), fminf(py - k->y, slant));
 
         in = u > in ? u : in;
@@ -683,12 +804,12 @@ static int card_dot(const AcCard *k, const u32 *q, int x, int y, u32 *rgb)
         }
         v = q[(int)in];
     } else if (k->paint == AC_EMPTY) {
-        if ((x + y) % 4 != 0) {
+        if (fine ? fmodf(fx + fy + 0.5f, 4.0f) >= 1.0f : (x + y) % 4 != 0) {
             return 0;
         }
         v = k->light ? 0xA0A098u : 0x303030u;
     } else {
-        v = card_face(k, q, x, y, lean);
+        v = card_face(k, q, x, y, fx, fy, lean);
     }
     if (k->cap_rgb != 0 && in >= 1.0f && l < k->cap + 1.0f) {
         v = l > k->cap ? 0x101010u : ac_mix(k->cap_rgb, py < middle ? 0xFFFFFFu : 0u, py < middle ? 0.15f : 0.28f);
@@ -700,19 +821,136 @@ static int card_dot(const AcCard *k, const u32 *q, int x, int y, u32 *rgb)
     return 255;
 }
 
+static int card_dot(const AcCard *k, const u32 *q, int x, int y, u32 *rgb)
+{
+    return card_at(k, q, 0, x, y, (float)x + 0.5f, (float)y + 0.5f, rgb);
+}
+
+/* A window pixel where a leaning edge crosses its dot: the mean of three places in it. */
+static int card_pixel(const AcCard *k, const u32 *q, int x, int y, float fx, float fy, float px, u32 *rgb)
+{
+    int sum[3] = { 0, 0, 0 }, all = 0, i, j;
+
+    for (i = -1; i < 2; i++) {
+        u32 v = 0;
+        const int a = card_at(k, q, 1, x, y, fx + (float)i * px / 3.0f, fy, &v);
+
+        all += a;
+        for (j = 0; j < 3; j++) {
+            sum[j] += a * (int)(v >> (8 * j) & 255u);
+        }
+    }
+    *rgb = 0;
+    for (j = 0; all > 0 && j < 3; j++) {
+        *rgb |= (u32)((sum[j] + all / 2) / all) << (8 * j);
+    }
+    return (all + 1) / 3;
+}
+
+typedef struct CardRun {
+    int from, a;
+    u32 rgb;
+} CardRun;
+
+static void card_run(EidosUiCtx *c, CardRun *run, int x, int y, u32 rgb, int a)
+{
+    if (a == run->a && (a == 0 || rgb == run->rgb)) {
+        return;
+    }
+    if (run->a > 0) {
+        fx_run_px(c, run->from, x, y, run->rgb, run->a);
+    }
+    run->from = x;
+    run->a = a;
+    run->rgb = rgb;
+}
+
+/* The dots of a row that a leaning line may cross, as spans in dots. */
+static int card_lines(const AcCard *k, float py, float at[4][2])
+{
+    const float lean = (k->y + k->h / 2.0f - py) * AC_LEAN, l = k->x0 + (k->upright0 ? 0.0f : lean), r = k->x1 + (k->upright1 ? 0.0f : lean);
+    const float line[4][2] = {
+        { l - 4.0f, l + fmaxf(4.0f, k->cap_rgb != 0 ? k->cap + 1.0f : 0.0f) / AC_ACROSS + 1.0f },
+        { r - 4.0f / AC_ACROSS - 1.0f, r + 4.0f },
+        { k->x0 + k->tab + py - k->y - 14.0f, k->x0 + k->tab + py - k->y + 7.0f },          /* a tab's end, and the shine behind it */
+        { l + 38.0f, l + 42.0f + k->h * AC_LEAN },
+    };
+
+    memcpy(at, line, sizeof line);
+    return 4;
+}
+
+static int card_near(float at[4][2], int n, int x)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if ((float)(x + 1) > at[i][0] && (float)x < at[i][1]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The dots x0 to x1 - 1 of one row, all of them near a leaning line, on window pixels: one whose two
+ * ends look alike is laid down whole. */
+static void card_fine(EidosUiCtx *c, const AcCard *k, const u32 *q, int x0, int x1, int row)
+{
+    const int sub = fx_sub(c);
+    const float px = 1.0f / (float)sub;
+    int x, y, i;
+
+    for (y = row * sub; y < (row + 1) * sub; y++) {
+        const float fy = ((float)y + 0.5f) * px;
+        CardRun run = { 0, 0, 0 };
+
+        for (x = x0; x < x1; x++) {
+            u32 v = 0, v1 = 0;
+            const int a = card_at(k, q, 1, x, row, (float)x + px / 6.0f, fy, &v);
+            const int a1 = card_at(k, q, 1, x, row, (float)(x + 1) - px / 6.0f, fy, &v1);
+
+            if (a == a1 && (a == 0 || v == v1)) {
+                card_run(c, &run, x * sub, y, v, a);
+                continue;
+            }
+            for (i = 0; i < sub; i++) {
+                const int one = card_pixel(k, q, x, row, (float)x + ((float)i + 0.5f) * px, fy, px, &v);
+
+                card_run(c, &run, x * sub + i, y, v, one);
+            }
+        }
+        card_run(c, &run, x1 * sub, y, 0, 0);
+    }
+}
+
 void ac_card(EidosUiCtx *c, const AcCard *k, const AcPaper *paper)
 {
     const u32 *q = card_colours(k, paper);
     const int x0 = (int)(fminf(k->x0, k->x1) - k->h), x1 = (int)(k->x1 + k->h);
-    int x, y;
+    const int fine = ac_fine(c);
+    float line[4][2];
+    int x, y, n = 0;
 
     for (y = (int)k->y; y < (int)(k->y + k->h) + 2; y++) {
         u32 run_rgb = 0;
         int from = x0, run_a = 0;
+        int near_from = x0 - 1;
+
+        if (fine) {
+            n = card_lines(k, (float)y + 0.5f, line);
+        }
 
         for (x = x0; x <= x1; x++) {
             u32 v = 0;
-            const int a = x < x1 ? card_dot(k, q, x, y, &v) : -1;
+            const int near = fine && x < x1 && (k->paint == AC_EMPTY || card_near(line, n, x));
+            const int a = near ? 0 : x < x1 ? card_dot(k, q, x, y, &v) : -1;
+
+            if (near && near_from < x0) {
+                near_from = x;
+            } else if (!near && near_from >= x0) {
+                card_fine(c, k, q, near_from, x, y);
+                near_from = x0 - 1;
+            }
 
             if (a == run_a && (a == 0 || v == run_rgb)) {
                 continue;

@@ -129,6 +129,9 @@ static void top_ground(EidosUiCtx *c, int height, int light)
         } else {
             /* (dark near a sheet's edge: the bar begins some way in already) */
             turn[1] = (int)ceilf(389.0f - (float)row * AC_LEAN - 0.11f) * sub;
+            if (ac_fine(c)) {
+                turn[1] = (int)ceilf(389.5f * (float)sub - ((float)y + 0.5f) * AC_LEAN);
+            }
             ac_mesh_row(c, x0, x1, y, row % 3 == 0, turn, light ? pale : dark);
         }
     }

@@ -91,7 +91,14 @@ static void picture_large(const Band *b, const UiImage *im, float left, float x,
         const float row = (float)v / (float)sub;
         const int l = (int)((left + ((float)b->s.foot - row) * AC_LEAN) * (float)sub), r = (int)((ac_edge(&b->s, row) - 1.0f) * (float)sub);
 
-        fx_run_px(c, l, l + sub, v, AC_BLACK, 255);
+        if (ac_fine(c)) {       /* the line's left side is soft, its right one lies on the picture's first pixel */
+            const float at = (left + ((float)b->s.foot - row) * AC_LEAN) * (float)sub;
+
+            fx_put_px(c, l, v, AC_BLACK, (int)(255.0f * (1.0f - (at - (float)l))));
+            fx_run_px(c, l + 1, l + sub, v, AC_BLACK, 255);
+        } else {
+            fx_run_px(c, l, l + sub, v, AC_BLACK, 255);
+        }
         for (u = l + sub; u < r; u++) {
             u32 rd = 0, gn = 0, bl = 0;
 

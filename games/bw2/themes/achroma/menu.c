@@ -2,6 +2,7 @@
  * games/bw2/themes/achroma/menu.c -- the X menu: one band along the foot, the
  * party on the black, the entries on the paper, three rows through both.
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -14,6 +15,7 @@
 #define ROW_H 37
 #define CUT_X (270.0f - 16.0f * AC_LEAN)        /* where the paper begins on the foot row, at 640 dots */
 #define TAB_W 54.0f
+#define TAB_RISE 8              /* the paper's tab stands this much over the band, its line with it */
 #define RISE 4                  /* the sheets were drawn for a lower foot bar: all of it stands this much higher */
 
 static const u32 k_entry_rgb[UI_ENTRY_KINDS] = { AC_ORANGE, AC_RED, AC_BLUE, AC_GOLD, AC_VIOLET, AC_GREEN, AC_VIOLET };
@@ -94,7 +96,13 @@ static void mon_face(EidosUiCtx *c, const UiPageMon *m, int w, int light, int se
         return;
     }
     /* the blade the bar lies in, pointed at both ends */
-    for (i = 0; i < 7; i++) {
+    if (ac_fine(c)) {
+        const float r = (float)w;
+        const FxPoint p[6] = { { 36.5f, 22.0f }, { r - 3.5f, 22.0f }, { r, 25.5f }, { r - 3.5f, 29.0f }, { 36.5f, 29.0f }, { 33.0f, 25.5f } };
+
+        ac_shape(c, p, 6, AC_BLACK, AC_BLACK, 255, 0);
+    }
+    for (i = ac_fine(c) ? 7 : 0; i < 7; i++) {
         const int in = abs(i - 3);
 
         ac_box(c, 33 + in, 22 + i, w - 33 - 2 * in, 1, AC_BLACK);
@@ -144,6 +152,28 @@ void ac_mon_card(EidosUiCtx *c, const UiPageMon *m, const AcMonCard *q)
 
 /* ---- an entry ---- */
 
+/* A picture's dot (x, y) right of the leaning line that is at `edge` on the row's middle: on window pixels. */
+static void cut_dot(EidosUiCtx *c, int x, int y, float edge, u32 rgb)
+{
+    const int sub = fx_sub(c);
+    int i;
+
+    for (i = 0; i < sub; i++) {
+        const float l = (edge + (0.5f - ((float)i + 0.5f) / (float)sub) * AC_LEAN) * (float)sub;
+        int a = x * sub;
+
+        if (l > (float)a) {
+            a = (int)floorf(l);
+            if (a >= (x + 1) * sub) {
+                continue;
+            }
+            fx_put_px(c, a, y * sub + i, rgb, (int)(255.0f * (1.0f - (l - (float)a))));
+            a++;
+        }
+        fx_run_px(c, a, (x + 1) * sub, y * sub + i, rgb, 255);
+    }
+}
+
 /* The game's picture runs out from under the card's coloured end: its own straight left side is cut to the lean. */
 static void entry_icon(EidosUiCtx *c, const UiImage *im, float edge_foot, float mid, float foot)
 {
@@ -172,9 +202,13 @@ static void entry_icon(EidosUiCtx *c, const UiImage *im, float edge_foot, float 
         for (x = x0; x < im->w; x++) {
             const float dot = at + (float)(x - x0);
 
-            if (SOLID(x, y) && dot + 0.5f >= EDGE(y)) {
+            if (SOLID(x, y) && dot + (ac_fine(c) ? 1.5f : 0.5f) >= EDGE(y)) {
                 const u8 *p = im->rgba + (y * im->w + x) * 4;
 
+                if (ac_fine(c)) {
+                    cut_dot(c, (int)dot, top + y, EDGE(y), (u32)p[0] << 16 | (u32)p[1] << 8 | p[2]);
+                    continue;
+                }
                 ac_box(c, (int)dot, top + y, 1, 1, (u32)p[0] << 16 | (u32)p[1] << 8 | p[2]);
             }
         }
@@ -259,7 +293,7 @@ void ac_field_menu(EidosUiCtx *c, UiFieldMenu *m)
     if (m->in.closing == UI_NEVER) {
         ui_fill(c, 0, 0, m->in.w, m->in.h, UI_RAW(0x000000u), 85);  /* the game darkens the world by a third */
     }
-    ui_page_world_foot(m->in.h - BAND_H + down);
+    ui_page_world_foot(m->in.h - BAND_H - TAB_RISE + down);
     ui_push(c, 0, down - RISE, &saved);
     s.x = -90.0f;
     s.y = top;

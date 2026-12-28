@@ -75,10 +75,13 @@ typedef struct AcCard {
     int   flash;                /* 0 to 255: the key that was just pressed */
 } AcCard;
 
+/* 1: leaning edges are drawn on window pixels (EIDOS_DEBUG_ACHROMA_FINE=1), 0: dot by dot. */
+int ac_fine(const EidosUiCtx *c);
 /* The edge's column on a row. */
 float ac_edge(const AcSheet *s, float row);
 void ac_sheet(EidosUiCtx *c, const AcSheet *s, const AcPaper *paper);
-/* A filled shape of straight sides on whole dots, clockwise; its upper half in `top`, its lower in `low`. */
+/* A filled shape of straight sides on whole dots, clockwise; its upper half in `top`, its lower in `low`.
+ * With ac_fine its leaning sides are on window pixels, the level and upright ones stay on dots. */
 void ac_shape(EidosUiCtx *c, const FxPoint *p, int n, u32 top, u32 low, int alpha, int carbon);
 void ac_card(EidosUiCtx *c, const AcCard *k, const AcPaper *paper);
 /* A strip h high whose two sides lean; x0 and x1 are its ends on the row under it, `in` dots smaller all round. */

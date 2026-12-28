@@ -499,9 +499,16 @@ void ac_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t
 /* The game's slanted light behind the Pokemon. */
 static void slant_light(EidosUiCtx *c, const UiPageIn *in, float dx)
 {
+    static const float stop[4] = { 8.0f, 18.0f, 118.0f, 128.0f };
     int y;
 
-    for (y = 0; y < in->h; y++) {
+    for (y = 0; ac_fine(c) && y < 3; y++) {
+        const float top = 360.0f * AC_LEAN + dx / 2.0f, foot = (360.0f - (float)in->h) * AC_LEAN + dx / 2.0f;
+        const FxPoint p[4] = { { top + stop[y], 0.0f }, { top + stop[y + 1], 0.0f }, { foot + stop[y + 1], (float)in->h }, { foot + stop[y], (float)in->h } };
+
+        ac_shape(c, p, 4, AC_WHITE, AC_WHITE, y == 1 ? 31 : 15, 0);
+    }
+    for (y = ac_fine(c) ? in->h : 0; y < in->h; y++) {
         const float x = (360.0f - (float)y) * AC_LEAN + dx / 2.0f;
         const int from[5] = { (int)floorf(x + 8.0f) + 1, (int)ceilf(x + 18.0f), (int)floorf(x + 118.0f) + 1, (int)ceilf(x + 128.0f), 0 };
         const int sub = fx_sub(c);
