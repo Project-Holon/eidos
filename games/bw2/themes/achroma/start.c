@@ -11,7 +11,7 @@
 
 #include "achroma.h"
 
-#define PAD   13.0f             /* from an end to the letters */
+#define PAD   11.5f             /* from an end to the letters */
 #define CUT_W 3.0f              /* the line between the two */
 #define WIDE  112.0f            /* words longer than this take the smaller letters */
 
@@ -61,7 +61,7 @@ void ac_title_start(EidosUiCtx *c, const UiTitleStart *m)
 {
     const int white2 = m->in.look == AC_LOOK_WHITE2;
     const int thirds = fx_text_w(c, m->words, UI_FONT_LARGE, 4) > WIDE ? 3 : 4;
-    const float go = m->leave * m->leave, up = thirds == 4 ? 9.0f : 7.0f;
+    const float go = m->leave * m->leave, up = thirds == 4 ? 9.5f : 7.4f;
     const Start s = { c, m->y + m->h / 2.0f, m->h / 2.0f - 1.5f };
     const u32 line = white2 ? 0xE82020u : AC_ORANGE;
     const char *word[2];

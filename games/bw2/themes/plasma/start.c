@@ -40,7 +40,7 @@ static u32 frame_rgb(const Start *t)
 
 static void words(const Start *t, const char *text, float w, int thirds)
 {
-    pl_text(t->c, (t->x0 + t->x1 - w) / 2.0f, t->mid, text, t->lit ? PL_PAPER : t->s->on_ink, -1, thirds);
+    pl_text(t->c, (t->x0 + t->x1 - w) / 2.0f, t->mid + 0.67f, text, t->lit ? PL_PAPER : t->s->on_ink, -1, thirds);
 }
 
 /* ---- Horos ---- */
