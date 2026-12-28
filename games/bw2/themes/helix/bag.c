@@ -18,6 +18,12 @@
 
 static const UiSpot k_nowhere;
 
+/* Where the next lane begins: the sums of a sale need a little more of the page. */
+static float menu_x(const UiBagPage *m)
+{
+    return m->price == UI_NO_VALUE ? MENU_X : MENU_X - 24.0f;
+}
+
 /* ---- the list ---- */
 
 static void draw_item(const HeLanes *p, UiBagRow *r, float y, int chosen, float end)
@@ -43,7 +49,7 @@ static void draw_item(const HeLanes *p, UiBagRow *r, float y, int chosen, float 
 /* menu: the next lane lies over the list, which is dark then. */
 static void draw_list(const HeLanes *p, UiBagPage *m, int menu)
 {
-    const float over = (float)m->slide / 256.0f, end = menu ? p->x + MENU_X : p->end;
+    const float over = (float)m->slide / 256.0f, end = menu ? p->x + menu_x(m) : p->end;
     const int chosen = m->step != UI_BAG_SAY && m->slide == 0 ? m->cur : -1;
     int i, n = 0;
 
@@ -82,7 +88,7 @@ static void draw_list(const HeLanes *p, UiBagPage *m, int menu)
 
 static void draw_answers(const HeLanes *p, EidosUiCtx *c, UiAnswers *a)
 {
-    const float x = p->x + MENU_X;
+    const float x = p->x + menu_x(m);
     const int rows = a->n > ACTIONS ? a->n : ACTIONS;
     const float h = (p->foot - PL_TOP) / (float)rows;
     int i;
@@ -98,7 +104,7 @@ static void draw_amount(const HeLanes *p, EidosUiCtx *c, UiBagPage *m)
 {
     static const char *const word[2] = { "CONFIRM", "CANCEL" };
     UiSpot *const spot[4] = { &m->less10, &m->less, &m->more, &m->more10 };
-    const float x = p->x + MENU_X, y = PL_TOP + 112.5f;
+    const float x = p->x + menu_x(m), y = PL_TOP + 112.5f;
     int i;
 
     he_amount(c, p->s, &p->line, x, p->end, 112.5f, m->amount, 1, p->rgb, spot);
@@ -112,7 +118,7 @@ static void draw_sale(const HeLanes *p, EidosUiCtx *c, UiBagPage *m)
 {
     UiSpot *const spot[4] = { &m->less10, &m->less, &m->more, &m->more10 };
     char each[16], have[16], total[16], after[16];
-    const HeDeal d = { &p->line, p->x + MENU_X, p->end, p->foot, m->amount, m->step == UI_BAG_AMOUNT, p->rgb, 4, 2,
+    const HeDeal d = { &p->line, p->x + menu_x(m), p->end, p->foot, m->amount, m->step == UI_BAG_AMOUNT, p->rgb, 4, 2,
                        { ui_tr("Price"), ui_tr("In Bag"), ui_tr("Total"), ui_tr("Money after") }, { each, have, total, after }, NULL };
 
     snprintf(each, sizeof each, "$%d", m->amount > 0 ? m->price / m->amount : m->price);
@@ -137,7 +143,7 @@ static void lane(const HeLanes *p, EidosUiCtx *c, UiBagPage *m)
 static void draw_lane(const HeLanes *p, UiBagPage *m)
 {
     const int v[8] = { m->step, m->cur, m->ask.n, m->ask.cur, m->amount, m->price, m->money, m->shown.count };
-    const float at[4] = { p->line.mid, p->x, p->end, p->foot }, end = p->x + MENU_X;
+    const float at[4] = { p->line.mid, p->x, p->end, p->foot }, end = p->x + menu_x(m);
     u32 key = fx_key(fx_key(p->rgb, v, sizeof v), at, sizeof at);
     float least, most;
     FxPart part;

@@ -145,7 +145,7 @@ void he_shop(EidosUiCtx *c, UiShopPage *m)
 {
     const int count = counted(m), menu = m->cur >= 0 && (m->step == UI_SHOP_AMOUNT || (m->step == UI_SHOP_ASK && m->ask.n > 0));
     HeLanes p = he_lanes_at(c, &m->in, LINE_X, 0.0f, PL_SHOP_RGB);
-    const float left = (float)m->in.safe_l, wide = p.w - (float)m->in.safe_r - HE_LANE_GROUND + 4.5f - p.x - 354.0f, next = p.x + (count ? 166.5f : 196.5f) + wide;
+    const float left = (float)m->in.safe_l, wide = p.end - HE_LANE_GROUND + 4.5f - p.x - 354.0f, next = p.x + (count ? 166.5f : 196.5f) + wide;
     PlNote note;
     int i;
 

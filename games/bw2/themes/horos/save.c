@@ -9,7 +9,6 @@
 #include "theme.h"
 
 #define TIP 287.5f              /* the region's point, from the right end   */
-#define AWAY 330                /* how far the region is out before it comes in */
 #define ANSWER_H 31.5f
 #define ANSWER_STEP 39.0f
 #define PIECES 10
@@ -118,8 +117,9 @@ void ho_save(EidosUiCtx *c, UiSavePage *m)
     const PlSet *s = pl_set(m->in.look);
     const float there = pl_open(&m->in), foot = (float)(m->in.h - pl_foot_h(&m->in));
     const float up = fminf(fmaxf(340.0f - foot, 0.0f), 12.0f);      /* a high foot: everything moves up a little */
-    const HoRegion r = ho_region_at(&m->in, (float)(m->in.w - m->in.safe_r) - TIP);
-    const int away = (int)((1.0f - there) * (float)AWAY + 0.5f), left = (int)ho_edge(&r, r.turn) - 14;
+    const float wide = TIP + fmaxf(foot - 340.0f, 0.0f) * 0.333f;   /* a high page: its top corner stays where it was */
+    const HoRegion r = ho_region_at(&m->in, (float)(m->in.w - m->in.safe_r) - wide);
+    const int away = (int)((1.0f - there) * (wide + 42.5f) + 0.5f), left = (int)ho_edge(&r, r.turn) - 14;
     EidosUiRect saved;
     FxPart part;
 

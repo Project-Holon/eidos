@@ -40,7 +40,10 @@ static float plain_cap(EidosUiCtx *c, float x, float y, const char *label)
 /* What stands on the key; a controller's button is told by its token (ui_key_label). */
 static const char *cap_label(const char *key, int device)
 {
-    if (strcmp(key, "Arrows") == 0 || strcmp(key, "Up Down") == 0) {
+    if (strcmp(key, "Arrows") == 0) {           /* all four ways */
+        return device == UI_DEV_PAD ? "+Pad" : "\xE2\x86\x90\xE2\x86\x91\xE2\x86\x93\xE2\x86\x92";
+    }
+    if (strcmp(key, "Up Down") == 0) {
         return device == UI_DEV_PAD ? "+Pad" : "\xE2\x86\x91\xE2\x86\x93";
     }
     if (strcmp(key, "Left Right") == 0) {

@@ -25,8 +25,8 @@ HeLanes he_lanes_at(EidosUiCtx *c, const UiPageIn *in, float line_x, float groun
     p.rgb = rgb;
     p.w = (float)in->w;
     p.x = line_x + (over < 0.0f ? over : over * 0.35f);
-    p.end = (float)(in->w - in->safe_r) - ground_w;
     p.foot = (float)(in->h - pl_foot_h(in));
+    p.end = (float)(in->w - in->safe_r) - ground_w - fmaxf(p.foot - 340.0f, 0.0f) * HE_LEAN / 2.0f;     /* a high page leans further out */
     p.first = PL_TOP + HE_HEAD_H;
     p.rest = (p.foot - p.first) / (float)HE_SEEN;
     p.line = pl_line(1, p.foot / 2.0f);
