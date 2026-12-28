@@ -721,6 +721,9 @@ class Binder:
                 a = {self.o.load.get(int(here[2:]))} - {None} if here else set()
             else:
                 a = {x for r, x in self.o.at.get(name, ()) if r == here}
+                if not a and define in self.names and here.startswith("ov"):
+                    # the table says the overlay; the address is known from the files that use it
+                    a = {x for _, x in self.o.at.get(name, ()) if x >= self.o.load.get(int(here[2:]), 1 << 32)}
             if len(a) != 1 or re.search(r"_0[0-9A-F]{7}$", name) and define not in self.names:
                 return "#pragma GCC poison %s\n%s" % (define, "/*" + m.group(4).split("/*", 1)[1])
             return "%s0x%08Xu%s" % (m.group(1), next(iter(a)), m.group(4))
