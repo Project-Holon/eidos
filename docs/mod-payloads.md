@@ -307,7 +307,9 @@ from the game's own rule. `music` comes from the game's own function
 (`ENCEFF_SelectEffectAndBgmForTrainer` 0x021CF748, for a static battle
 `ENCEFF_SelectEffectAndBgm` 0x021CF5D8), called before the event: it reads
 the trainer's record or the ground and writes nothing else. The song a
-handler chose is written at the return of the game's own later call.
+handler chose is written at the return of the game's own later call. A mod
+that hooks one of these two functions itself is therefore called twice for
+such a battle, the first time for the payload.
 
 ### Pokemon
 

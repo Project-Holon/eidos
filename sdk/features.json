@@ -206,6 +206,7 @@
   "tables/tera.txt anim": "0.3.1",
   "a/0/6/6 ShowNewForm": "0.3.1",
   "event encounter.trainer music": "0.3.1",
+  "manifest table.song_name": "0.3.1",
   "event encounter.static music": "0.3.1"
  }
 }
