@@ -16,6 +16,7 @@ sdk/plat_dir.c
 sdk/plat_save.c
 sdk/save.c
 sdk/firmware.c
+sdk/mod_restart.c
 sdk/dsmem.c
 sdk/mem_fast.c
 sdk/host_vm.c

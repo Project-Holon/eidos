@@ -26,6 +26,9 @@
  *                                 the trainer's own if left out
  *     script ID [VAR=VALUE ...]   a script of the zone or a common one, with
  *                                 script variables set first (hex)
+ *     clear RRGGBB                the 3D picture's background in this colour from
+ *                                 now on: what no model covers stands out.
+ *                                 `clear off`: the game's own again
  *     open N [ARG]                program N of the field's menu programs
  *                                 (sShortcutProcs of event_shortcut_menu.c)
  *
@@ -45,10 +48,12 @@
 
 #include "debug.h"
 
+#define RETURN_AT 8      /* ScriptedBattleArgs.returnImmediately, ov012/event_battle.c */
 #define OV_EVENTS    12     /* event_battle.c, eventdata_system.c */
 #define OV_MAPCHANGE 35     /* event_mapchange.c */
 #define OV_FIELD     36     /* fieldmap.c, field_encount.c */
 #define QUIET_FRAMES 20
+#define REG_CLEAR_COLOR 0x04000350u
 
 /* arm9/gamesystem.c's _GameSystemGlobal; its first word is the GameSystem. */
 #define DS_GAME_SYSTEM 0x021410F4u
@@ -122,7 +127,6 @@ void *ov036_EVENT_FIELDMAP_CONTROL_StartFadeIn(void *gs, void *fm, int effect, i
                                                u8 season_shown, u8 season_target);
 
 static unsigned g_wait, g_waited, g_still;
-static int g_fade_back;         /* a scripted wild battle ends on a black screen */
 
 static void *game_system(void)
 {
@@ -312,7 +316,10 @@ static void battle(const char *s)
     }
     if (sscanf(s, "wild %u %u %u", &a, &b, &c) >= 1) {
         ev = ov036_FIELD_ENCOUNT_StartScriptedWild(ov036_FIELDMAP_GetEncount(fm), (u16)a, (u8)b, 0, (u16)c);
-        g_fade_back = 1;
+        /* The event of the wild grass and of the scripts: without a script it
+         * brings the screen back, and to the Pokemon Center after a loss
+         * (ScriptedBattleArgs.returnImmediately, ov012/event_battle.c). */
+        ((u8 *)GAME_EVENT_GetWork(ev))[RETURN_AT] = 0;
     } else if ((n = sscanf(s, "trainer %u %u", &a, &b)) >= 1) {
         if (n == 1) {
             b = (unsigned)ov012_EVENT_TRAINER_GetBattleType((int)a);
@@ -374,6 +381,8 @@ static void open_program(const char *s)
     printf("live: open %lu\n", (unsigned long)link.proc);
 }
 
+static u32 g_clear, g_clear_own;    /* CLEAR_COLOR, or 0: the game's */
+
 int bw2_debug_line(const char *line)
 {
     char word[16] = "";
@@ -408,6 +417,17 @@ int bw2_debug_line(const char *line)
         battle(s);
     } else if (strcmp(word, "script") == 0) {
         script(s);
+    } else if (strcmp(word, "clear") == 0) {
+        if (g_clear == 0) {
+            g_clear_own = bw_io_read32(REG_CLEAR_COLOR);
+        }
+        if (strcmp(s, "off") == 0) {
+            bw_io_write32(REG_CLEAR_COLOR, g_clear_own);
+            g_clear = 0;
+            return 1;
+        }
+        a = (unsigned)strtoul(s, NULL, 16);
+        g_clear = 0x3F1F0000u | (a >> 19 & 31u) | (a >> 11 & 31u) << 5 | (a >> 3 & 31u) << 10;
     } else if (strcmp(word, "open") == 0) {
         open_program(s);
     } else if (gs == NULL && (strcmp(word, "item") == 0 || strcmp(word, "flag") == 0 || strcmp(word, "work") == 0)) {
@@ -440,13 +460,6 @@ int bw2_debug_waiting(void)
         return 0;
     }
     fm = quiet_field();
-    if (fm != NULL && g_fade_back) {
-        /* What the script that starts such a battle does after it. */
-        g_fade_back = 0;
-        GAMESYSTEM_SetEvent(game_system(),
-                            ov036_EVENT_FIELDMAP_CONTROL_StartFadeIn(game_system(), fm, 0, 0, 1, 0, 0));
-        fm = NULL;
-    }
     g_still = fm != NULL ? g_still + 1u : 0u;
     g_waited++;
     if (g_still < QUIET_FRAMES && g_waited < g_wait) {
@@ -466,6 +479,9 @@ void bw2_debug_env(void)
     char env[32], line[256];
     const char *v;
 
+    if (g_clear != 0) {
+        bw_io_write32(REG_CLEAR_COLOR, g_clear);
+    }
     if (at >= sizeof names / sizeof names[0]) {
         return;
     }

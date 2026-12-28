@@ -10,6 +10,7 @@ sdk/map_blocks.c	BTris	own	the port's
 sdk/map_blocks.c	BBuf	own	the port's
 sdk/map_blocks.c	BSrc	own	the port's
 sdk/map_blocks.c	GxPack	own	the port's
+sdk/map_blocks.c	PatchCopy	own	the port's
 sdk/zone_people.c	Copy	own	the port's
 sdk/zone_people.c	ZoneFile	own	the port's
 sdk/scene_walks.c	Row	own	the port's

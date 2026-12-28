@@ -36,6 +36,14 @@ hill behind comes down to the new coast. `tools/map_edge_recipes_castelia.py` ca
 Castelia City's harbour road on past both ends (`sdk/map_edges_castelia.inc`). Where two shapes share a texture,
 `TEX#1` names the second.
 
+A patch may also take tiles of other blocks and of its own (`f TEX` names the textures, `g SRC x0 z0 x1 z1 dx dz dy`
+copies the rectangle) and place building models (`o MODEL X Y Z`, for a painted sky and its clouds). It is only used where
+the cell holds the block it was made from: the game puts other blocks into some cells for the season, the version or what
+has happened, and those need a patch of their own.
+
+Black 2's patches come from `tools/map_edge_recipes_bw2.py`, one function for each place in the story's order. Most of
+them carry the outermost rows of trees or ground on, repeated in the step they stand in.
+
 Rules the recipes keep, each learned from a fault seen in the game:
 
 - A recipe goes on with what the map shows at its edge, from the block beside it. Nothing is turned or stretched.
@@ -46,5 +54,5 @@ Rules the recipes keep, each learned from a fault seen in the game:
 
 ## Tests
 
-`EIDOS_MAP_EDGES_TRACE=1` logs the window, the cells and the camera stop. `EIDOS_MAP_EDGES_BUILD` tries a recipe
+`EIDOS_MAP_EDGES_TRACE=1` logs the window, the cells, the cells in view that have no block, and the camera stop. `EIDOS_MAP_EDGES_BUILD` tries a recipe
 in a cell without a rebuild. See [test-switches.md](test-switches.md).
