@@ -525,6 +525,9 @@ under a Pokemon are not drawn (`engine/world/shadow_names.h`).
 
 A Pokemon or trainer has the light of the ground at its slot, all of it alike:
 where that ground is in the shade of a house or a tree, it is darker as a whole.
+25 points are asked, half a tile each way (`sun_stood`, `plat_gl3d.c`), and it is
+as much darker as the share of them in the shade, so at the edge of a shadow it
+is in between.
 Only what is lower than `SHADE_HIGH` (`plat_sun.c`) does not count, such as tall
 grass and fences. The place is the slot as the camera at rest sees it, for the
 whole battle. So no straight edge lies across the flat picture, and neither a

@@ -134,7 +134,7 @@ static const char *k_vs3 =
  * width, how much wider a unit off, the most; the square), u_faint and u_lit.
  */
 #define SUN_LOOK \
-    /* how much it can be shaded, and its marks: 2 level, 4 a tree's foot */ \
+    /* how much it can be shaded, and its marks: 2 level, 4 a tree's foot, 8 a battle's sprite */ \
     "float sun_w() { return v_sun.w - 2.0 * floor((v_sun.w + 0.5) / 2.0); }\n" \
     "bool sun_mark(int m) { return (int(v_sun.w + 0.5) & m) != 0; }\n" \
     /* what is over the place `at` that many units aside, in units along the light (below 0: nothing) */ \
@@ -174,10 +174,20 @@ static const char *k_vs3 =
     "    }\n" \
     "    return dark;\n" \
     "}\n" \
+    /* ... on the ground about a battle sprite's feet, half a tile each way: what lies at an edge is half in it */ \
+    "float sun_stood() {\n" \
+    "    float n = 0.0, off = 0.0;\n" \
+    "    for (int i = 0; i < 25; i++) {\n" \
+    "        float h = sun_over(v_sun.xyz + s_mapx * (float(i % 5) - 2.0) * 4.0 + s_mapz * (float(i / 5) - 2.0) * 4.0, vec2(0.0), 0.0);\n" \
+    "        if (h > 0.0) { n += 1.0; off += h; }\n" \
+    "    }\n" \
+    "    return n * 0.04 * mix(1.0, u_faint.x, clamp(off / max(n, 1.0) / u_faint.y, 0.0, 1.0));\n" \
+    "}\n" \
     "float sun_dark() {\n" \
     "    vec2 e = min(v_sun.xy, 1.0 - v_sun.xy);\n" \
     "    float in_view = clamp(min(e.x, e.y) * 20.0, 0.0, 1.0);\n" \
     "    if (sun_w() <= 0.0 || in_view <= 0.0) { return 0.0; }\n" \
+    "    if (sun_mark(8)) { return sun_stood() * in_view * sun_w(); }\n" \
     "    float slope, most;\n" \
     "    vec3 at = sun_square(slope, most);\n" \
     "    return sun_shadow(at, slope, most) * in_view * sun_w();\n" \

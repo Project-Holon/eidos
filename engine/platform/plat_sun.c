@@ -803,6 +803,10 @@ static const float k_right[2] = { 0.932f, -0.361f };
  * alone.  The slot's, as the camera at rest sees it, so neither a lunge past the edge of a house's shadow nor the camera's
  * moves switch it on and off. */
 #define SHADE_HIGH 16.0f
+/* ... and it stands on half a tile each way of the ground (k_fs3's sun_stood).  The feet are seen 8 units behind the slot and are
+ * the front of that ground, so its middle lies this far behind the slot.  At the edge of a shadow the sprite is as much in it
+ * as the ground it stands on. */
+#define STOOD_BACK 16.0f
 #define BOX_BELOW 64.0f
 #define BOX_ABOVE 128.0f
 #define SEEN 512.0f
@@ -978,6 +982,7 @@ static void stand_up(SunFrame *f, Stand stand[G3D_BACKDROP_SPRITES], const G3dSn
         t->place = add(mul(v3(b->poke[i][0], b->poke[i][1], b->poke[i][2]), 1.0f / k), mul(away, FEET_BACK + FEET_TURN * dot(away, flat)));
         home = mul(v3(b->home[i][0], b->home[i][1], b->home[i][2]), 1.0f / k);
         home = seen_at(home, lower(&f->home[i], b, bound, b->home[i][0], b->home[i][1], b->home[i][2]), rest_eye);
+        home = add(home, mul(unit(v3(home.x - rest_eye.x, 0.0f, home.z - rest_eye.z)), STOOD_BACK));
         t->shade = add(home, mul(light, SHADE_HIGH / fmaxf(light.y, 0.01f)));
         t->cx = c[0] / c[3];
         t->cy = c[1] / c[3];
@@ -1326,7 +1331,7 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
             ball_cast(f, s, i, &l[0], at);
         }
         for (j = 0; j < n; j++) {
-            put_recv(f, uv[fan[j]], take, look[fan[j]]);
+            put_recv(f, uv[fan[j]], take > 0.0f ? take + 8.0f : take, look[fan[j]]);
         }
     }
     f->on = 1;
