@@ -31,7 +31,11 @@ static void page_item(const Shop *s, UiPageItem *q, u32 id, char *name, int n, P
     q->text = "";
     q->count = UI_NO_VALUE;
     if (id != 0) {
-        snprintf(name, (size_t)n, "%s", shop_name(s, id, name, n));
+        const char *shown = shop_name(s, id, name, n);
+
+        if (shown != name) {         /* (a move's name stands in the game's text) */
+            snprintf(name, (size_t)n, "%s", shown);
+        }
         q->name = name;
         if (!s->moves) {
             q->icon = ui_item_icon((u16)id);
