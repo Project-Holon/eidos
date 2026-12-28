@@ -662,3 +662,5 @@ engine/access/world_marks.c	GW_MMDL	ov021/fldeff_gyoe.c	FldeffGyoeTaskWork	param
 engine/access/world_marks.c	GW_STATE	ov021/fldeff_gyoe.c	FldeffGyoeTaskWork	state
 engine/access/world_marks.c	GW_TIMER	ov021/fldeff_gyoe.c	FldeffGyoeTaskWork	timer
 engine/access/offsets.h	BPS_FORM	ov198/b_plist_main.c	struct B_PlistSlot	form
+engine/ui/field/field.c	GEAR_LIGHT	ov029/c_gear.c	CGearWork	targetPalIndex
+engine/ui/field/field.c	GEAR_GLOW	ov029/c_gear.c	CGearWork	tabState

@@ -516,6 +516,19 @@ static int encounter_effect(void)
     return fm != NULL && ov021_FIELDMAP_GetDrawMode != NULL && ov021_FIELDMAP_GetDrawMode(fm) == 2;
 }
 
+#define GEAR_LIGHT  0x26C          /* u16: the colours the infrared, online and wireless hexagons glow in */
+#define GEAR_GLOW   0x44A          /* u8: how they glow, 0 not yet */
+
+/*
+ * A lamp of the bar is on while the C-Gear's hexagons of its kind glow for something heard: people or a connection
+ * close by (wireless), an access point (online).  Colours 0 to 4 are those, 5 to 8 the resting ones.  The bar over the
+ * DS's other screens (infowin) lights its lamps for the same.
+ */
+static int gear_hears(const u8 *gear, int kind)
+{
+    return gear[0x45A] != 0 && gear[GEAR_GLOW + kind] != 0 && rd16(gear, GEAR_LIGHT + 2 * kind) < 5;
+}
+
 void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     FieldNow f;
@@ -523,7 +536,7 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     const int bh = ui_top_bar_h();
     char place[64], clock[8], s_m[4];
     u32 zone = 0, t3[3] = { 0, 0, 0 };
-    int have_time = 0, comm = 0, last_cmd = 0;
+    int have_time = 0, radio = 0, infrared = 0, online = 0, wireless = 0;     /* what the C-Gear hears */
     EidosUiRect bar;
     int st_bar, x, open_menu = 0, use_item = 0, st, choosing;
     int wide = cw >= 400, tab_w, tab_l, tab_r, tracker_w = 0;
@@ -733,8 +746,10 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     snprintf(s_m, sizeof(s_m), "%02u", t3[1] % 100u);
     g_field_cgear_panel = f.mode == 0 ? (void *)f.panel : NULL;
     if (f.panel != NULL && (f.mode == 0 || f.mode == 8)) {
-        comm = f.panel[0x45A] != 0;
-        last_cmd = (int)rd32(f.panel, 0x218);
+        radio = f.panel[0x45A] != 0;
+        infrared = gear_hears((const u8 *)f.panel, 0);
+        online = gear_hears((const u8 *)f.panel, 1);
+        wireless = gear_hears((const u8 *)f.panel, 2);
     }
 
     /* The bar. */
@@ -816,9 +831,9 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (x - need < tab_r + 6 + small_button_w("Menu", "X") + tracker_w + 8) {
             named = 0;
         }
-        lit[0] = comm;
-        lit[1] = comm && last_cmd == 5;
-        lit[2] = comm && last_cmd == 1;
+        lit[0] = wireless;
+        lit[1] = online;
+        lit[2] = infrared;
         for (i = 0; i < 3; i++) {
             int tw = named ? ui_text_w(ui_tr(names[i]), UI_FONT_SMALL) : 0;
             int ty = ui_text_y(bh, UI_FONT_SMALL);
@@ -942,7 +957,7 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (g_field_show_cgear == 1) {
         static u32 prev_b;
         int b = (in->buttons & BW_KEY_B) != 0;
-        int what = field_cgear_drop(c, in, cw, bh, comm, comm && last_cmd == 5, comm ? 15 : 0);
+        int what = field_cgear_drop(c, in, cw, bh, wireless, online, radio ? 15 : 0);
 
         if (what == 1 || field_right_click(in) || (b && !prev_b)) {
             g_field_show_cgear = 0;
