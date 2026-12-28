@@ -899,6 +899,7 @@ static const struct {
     { "bag", sample_bag },
     { "shop", sample_shop },
     { "title", sample_title },
+    { "settings", sample_settings },
     { "signs", draw_signs },
 };
 
