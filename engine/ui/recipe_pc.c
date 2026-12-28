@@ -3262,7 +3262,8 @@ static void page_fill(PcFrame *pf)
     const int peek = g_ov == OV_BOXES ? g_ov_cur : g_ov == OV_NONE && g_focus >= FOC_PIP0 ? g_focus - FOC_PIP0 : -1;
     int i, k;
 
-    ui_page_top(&m->top, g_v.mode >= 0 && g_v.mode <= 5 ? pc_text(TXT_PROMPT, (u32)(B10_TITLE0 + g_v.mode)) : "", "",
+    ui_page_top(&m->top, m->open == UI_PC_FILTER || m->open == UI_PC_CHOICE ? ui_tr("FILTER POK\xC3\x89MON")
+                         : g_v.mode >= 0 && g_v.mode <= 5 ? pc_text(TXT_PROMPT, (u32)(B10_TITLE0 + g_v.mode)) : "", "",
                 clock, (int)sizeof clock);
     m->at = g_focus;
     m->at_lit = pf->keys_on;
