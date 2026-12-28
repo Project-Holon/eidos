@@ -44,6 +44,8 @@
  *                                 row of its menu, 4 the Battle Box)
  *     remind MEMBER               the Move Reminder with a member of the party
  *     mails N, mailbox            made-up letters, and the PC's Mailbox
+ *     manual                      the PC's Help program
+ *     gear [on]                   the C-Gear; on: switched on without a radio
  *     award 0|1                   the diploma of the region's or of the National Pokedex
  *     hall [1]                    the Hall of Fame record of the party (1: the list the save keeps)
  *     gear                        the player gets the C-Gear (to be seen from the next map on)
@@ -530,7 +532,7 @@ extern void *MAIL_Create(int heap), MAIL_InitForPlayer(void *mail, u8 design, u3
              MAIL_SetSlot(void *box, u32 kind, int index, const void *mail);
 extern void *GAME_DATA_GetDendouSave(void *gd), DENDOU_SAVEDATA_SetRecord(void *rec, void *party, void *date, u32 heap);
 extern void *bw_dsref_ov012_gMbSeqProcData, *bw_dsref_ov012_gChihouZukanAwardProcData, *bw_dsref_ov012_gZenkokuZukanAwardProcData,
-            *bw_dsref_ov033_gSubProcTable;
+            *bw_dsref_ov033_gSubProcTable, *bw_dsref_ov033_gManualProcData;
 
 /* Letters from people, one design after the other, each with three sentences. */
 static void mails(int n)
@@ -587,6 +589,9 @@ static void open_record(const char *word, int arg)
     } else if (strcmp(word, "award") == 0) {
         overlay = arg != 0 ? 315 : 314;
         data = arg != 0 ? bw_dsref_ov012_gZenkokuZukanAwardProcData : bw_dsref_ov012_gChihouZukanAwardProcData;
+    } else if (strcmp(word, "manual") == 0) {
+        overlay = 319;
+        data = bw_dsref_ov033_gManualProcData;
     } else {
         overlay = 256;
         data = bw_dsref_ov033_gSubProcTable;
@@ -733,7 +738,7 @@ int bw2_debug_line(const char *line)
         open_reminder(s);
     } else if (strcmp(word, "mails") == 0) {
         mails(atoi(s));
-    } else if (strcmp(word, "mailbox") == 0 || strcmp(word, "award") == 0 || strcmp(word, "hall") == 0) {
+    } else if (strcmp(word, "mailbox") == 0 || strcmp(word, "award") == 0 || strcmp(word, "hall") == 0 || strcmp(word, "manual") == 0) {
         open_record(word, atoi(s));
     } else if (strcmp(word, "medals") == 0) {
         medals(s);
