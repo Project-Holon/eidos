@@ -742,6 +742,9 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
      * and showed a frame of that fade between the picture and the field. */
     const int field_zone = eidos_ui_field_zone != NULL ? eidos_ui_field_zone() : -1;
 
+    if (view->blur && view->sharp) {
+        view->no_fade = 1;      /* a blurred world hides the game's fade, a sharp one must not show it */
+    }
     if (view->blur || view->no_fade) {
         g_modal_age = 0;
     } else if (view->mode == EIDOS_VIEW_WORLD) {
