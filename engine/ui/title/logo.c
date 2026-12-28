@@ -8,18 +8,11 @@ u8 *g_title_logo_px;           /* LOGO_BYTES, taken at the first load (the 32-bi
 static UiImage g_logo;
 int g_title_logo_have;         /* 0 not tried, 1 loaded, -1 failed */
 
-/* Black 2's and White 2's logos are drawn for their own title: the rim of the
- * word Pokemon is already mixed with that ground, black or white, and a dot is
- * there or not.  On any other ground the rim is a fringe.  logo_rim.inc holds
- * how much of each dot is logo (tools/logo_rim.py), as one string a picture. */
-static const struct {
-    u32 key;            /* title_logo_key of the picture it was made for */
-    int ground;         /* the ground's red, green and blue */
-    const char *parts;  /* row by row over the logo's dots: 0-9 A-V a part of 31, a-z 1 to 26 whole dots, * 200 */
-} k_rims[] = {
-#include "logo_rim.inc"
-};
+/* The same logo for any ground (logo_edge.c), for the games that have one. */
+static UiImage g_fine;
+static int g_box[4];           /* the part of the picture g_fine is made from */
 
+/* The picture's own number: another game's logo or a changed one has another. */
 static u32 title_logo_key(void)
 {
     u32 h = 2166136261u;
@@ -39,84 +32,51 @@ static u32 title_logo_key(void)
     return h;
 }
 
-/* One dot, `part` of 31 logo: the alpha, and the colour that gives the dot
- * back on the ground it was drawn for.  Where no colour can, the alpha is
- * higher. */
-static void title_logo_clear(u8 *q, int part, int ground)
+/* A test switch: EIDOS_DEBUG_LOGO_EDGE=FILE takes the numbers from a file (tools/logo_edge.py --test), one line
+ * each: the ground, the outline's, the exact part's. */
+static int title_logo_test(UiLogoEdge *e)
 {
-    int a = (part * 255 + 15) / 31, i;
+    static char line[3][16384];
+    const char *name = getenv("EIDOS_DEBUG_LOGO_EDGE");
+    FILE *f = name != NULL ? fopen(name, "rb") : NULL;
+    int i, n = 0;
 
-    if (part == 0) {
-        memset(q, 0, 4);
+    if (f == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 3 && fgets(line[i], (int)sizeof line[i], f) != NULL; i++) {
+        line[i][strcspn(line[i], "\r\n")] = '\0';
+        n++;
+    }
+    fclose(f);
+    e->ground = atoi(line[0]);
+    e->outline = line[1];
+    e->exact = n > 2 ? line[2] : "";
+    return n >= 2;
+}
+
+/* Without numbers for this very picture there is only the logo as it is. */
+static void title_logo_refine(void)
+{
+    UiLogoEdge e;
+
+    free((void *)(uintptr_t)g_fine.rgba);
+    memset(&g_fine, 0, sizeof g_fine);
+    if ((bw_logo_edge == NULL || !bw_logo_edge(title_logo_key(), &e)) && !title_logo_test(&e)) {
         return;
     }
-    for (i = 0; i < 3; i++) {
-        a = ui_max(a, ground != 0 ? 255 - q[i] : q[i]);
+    if (!title_logo_bounds(&g_box[0], &g_box[1], &g_box[2], &g_box[3])) {
+        return;
     }
-    for (i = 0; i < 3; i++) {
-        q[i] = (u8)ui_clamp(ground + ((q[i] - ground) * 255) / a, 0, 255);
-    }
-    q[3] = (u8)a;
+    g_fine.rgba = title_logo_edge(g_title_logo_px, g_box, e.outline, e.exact, e.ground);
+    g_fine.w = (g_box[2] - g_box[0] + 2 * UI_LOGO_EDGE) * UI_LOGO_SUB;
+    g_fine.h = (g_box[3] - g_box[1] + 2 * UI_LOGO_EDGE) * UI_LOGO_SUB;
 }
 
-/* Takes the title's ground out of the word's rim.  A logo without its numbers
- * (another game's, a changed one) stays as it is. */
-static void title_logo_rim(void)
+const UiImage *title_logo_fine(void)
 {
-    const u32 key = title_logo_key();
-    const char *s = NULL;
-    int i, whole = 0, ground = 0;
-
-    for (i = 0; i < (int)(sizeof k_rims / sizeof k_rims[0]); i++) {
-        if (k_rims[i].key == key) {
-            s = k_rims[i].parts;
-            ground = k_rims[i].ground;
-        }
-    }
-    for (i = 0; s != NULL && i < LOGO_W * LOGO_H; i++) {
-        u8 *q = g_title_logo_px + (size_t)i * 4;
-
-        if (q[3] == 0) {
-            continue;
-        }
-        while (whole == 0 && (*s == '*' || (*s >= 'a' && *s <= 'z'))) {
-            whole = *s == '*' ? 200 : *s - 'a' + 1;
-            s++;
-        }
-        if (whole > 0) {
-            whole--;
-            continue;
-        }
-        if (*s == '\0') {
-            return;
-        }
-        title_logo_clear(q, *s <= '9' ? *s - '0' : *s - 'A' + 10, ground);
-        s++;
-    }
-}
-
-/* The box counts the rim as the game has it, so that the logo's size and
- * place do not depend on title_logo_rim. */
-static int g_box[4];
-
-static void title_logo_measure(void)
-{
-    int x, y;
-
-    g_box[0] = LOGO_W;
-    g_box[1] = LOGO_H;
-    g_box[2] = 0;
-    g_box[3] = 0;
-    for (y = 0; y < LOGO_H; y++) {
-        for (x = 0; x < LOGO_W; x++) {
-            if (g_title_logo_px[((size_t)y * LOGO_W + (size_t)x) * 4 + 3] != 0) {
-                g_box[0] = ui_min(g_box[0], x);
-                g_box[1] = ui_min(g_box[1], y);
-                g_box[2] = ui_max(g_box[2], x + 1);
-                g_box[3] = ui_max(g_box[3], y + 1);
-            }
-        }
-    }
+    title_logo_load();
+    return g_title_logo_have == 1 && g_fine.rgba != NULL ? &g_fine : NULL;
 }
 
 void title_logo_load(void)
@@ -175,11 +135,10 @@ void title_logo_load(void)
                 }
             }
         }
-        title_logo_measure();
-        title_logo_rim();
         g_logo.w = LOGO_W;
         g_logo.h = LOGO_H;
         g_title_logo_have = 1;
+        title_logo_refine();
     }
     if (have_ncgr) {
         g2d_ncgr_free(&ncgr);
@@ -196,14 +155,29 @@ void title_logo_load(void)
 /* The logo's box in the source: the rows and columns that hold pixels. */
 int title_logo_bounds(int *x0, int *y0, int *x1, int *y1)
 {
+    int x, y, a = LOGO_W, b = LOGO_H, c = -1, d = -1;
+
     title_logo_load();
-    if (g_title_logo_have != 1 || g_box[2] <= g_box[0] || g_box[3] <= g_box[1]) {
+    if (g_title_logo_have != 1) {
         return 0;
     }
-    *x0 = g_box[0];
-    *y0 = g_box[1];
-    *x1 = g_box[2];
-    *y1 = g_box[3];
+    for (y = 0; y < LOGO_H; y++) {
+        for (x = 0; x < LOGO_W; x++) {
+            if (g_title_logo_px[((size_t)y * LOGO_W + (size_t)x) * 4 + 3] != 0) {
+                a = x < a ? x : a;
+                b = y < b ? y : b;
+                c = x > c ? x : c;
+                d = y > d ? y : d;
+            }
+        }
+    }
+    if (c < a || d < b) {
+        return 0;
+    }
+    *x0 = a;
+    *y0 = b;
+    *x1 = c + 1;
+    *y1 = d + 1;
     return 1;
 }
 
@@ -241,11 +215,18 @@ int title_logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha)
     }
     if (c_bx0 != bx0 || c_by0 != by0 || c_sw != sw || c_sh != sh
         || c_dw != dw || c_dh != dh || c_alpha != alpha || c_gen != eidos_ui_data_generation()) {
+        const UiImage *fine = title_logo_fine();
+        const u8 *from = fine != NULL ? fine->rgba : g_title_logo_px;
+        const int pitch = fine != NULL ? fine->w : LOGO_W;
+        /* (in the picture that is read: the logo's box) */
+        const int fx = fine != NULL ? UI_LOGO_EDGE * UI_LOGO_SUB : bx0, fy = fine != NULL ? UI_LOGO_EDGE * UI_LOGO_SUB : by0;
+        const int fw = fine != NULL ? sw * UI_LOGO_SUB : sw, fh = fine != NULL ? sh * UI_LOGO_SUB : sh;
+
         c_gen = eidos_ui_data_generation();
         for (oy = 0; oy < dh; oy++) {
             for (ox = 0; ox < dw; ox++) {
-                int sx0 = bx0 + ox * sw / dw, sx1 = bx0 + (ox + 1) * sw / dw;
-                int sy0 = by0 + oy * sh / dh, sy1 = by0 + (oy + 1) * sh / dh;
+                int sx0 = fx + ox * fw / dw, sx1 = fx + (ox + 1) * fw / dw;
+                int sy0 = fy + oy * fh / dh, sy1 = fy + (oy + 1) * fh / dh;
                 int xx, yy, n = 0, na = 0, r = 0, g = 0, b = 0;
                 u8 *q = out + ((size_t)oy * (size_t)dw + (size_t)ox) * 4;
 
@@ -253,7 +234,7 @@ int title_logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha)
                 if (sy1 <= sy0) sy1 = sy0 + 1;
                 for (yy = sy0; yy < sy1; yy++) {
                     for (xx = sx0; xx < sx1; xx++) {
-                        const u8 *p = g_title_logo_px + ((size_t)yy * LOGO_W + (size_t)xx) * 4;
+                        const u8 *p = from + ((size_t)yy * (size_t)pitch + (size_t)xx) * 4;
 
                         n++;
                         if (p[3] != 0) {

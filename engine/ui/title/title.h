@@ -44,6 +44,7 @@
 #include "input.h"
 #include "../choice_list.h"
 #include "../textbox.h"
+#include "../theme_pages.h"
 #include "g2d.h"
 #include "port.h"
 #include "settings.h"
@@ -238,6 +239,9 @@ extern int g_title_passed;
 extern u8 *g_title_logo_px;
 extern int g_title_logo_have;
 void title_logo_load(void);
+extern int bw_logo_edge(u32 key, UiLogoEdge *out) TT_WEAK;      /* the game's answer (pages/title.h) */
+u8 *title_logo_edge(const u8 *px, const int box[4], const char *outline, const char *exact, int ground);
+const UiImage *title_logo_fine(void);       /* NULL: only the logo as it is */
 int title_logo_bounds(int *x0, int *y0, int *x1, int *y1);
 int title_logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha);
 

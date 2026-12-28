@@ -347,6 +347,8 @@ int title_saves_page(EidosUiCtx *c, UiSavesPage *m, const TitleMenuNow *now)
     m->cur_age = in->frame - cur_at;
     ui_page_top(&m->top, m->top.title, m->top.right, clock, (int)sizeof clock);
     m->scene = title_scene_behind();
+    m->logo = logo_picture();
+    m->logo_fine = title_logo_fine();
     m->card.lit = 0;
     read_card(&m->card, now);
     if (!m->card.there) {
@@ -419,8 +421,8 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
     }
     ui_page_top(&m->top, "EIDOS", release, clock, (int)sizeof clock);
     m->scene = title_scene_behind();
-    m->before = getenv("EIDOS_UI_TITLE_BEFORE") != NULL;    /* (until the owner has decided) */
     m->logo = logo_picture();
+    m->logo_fine = title_logo_fine();
     m->version = tt_white() ? NAME_WHITE : NAME_BLACK;
 
     m->card.lit = m->card.there && (ui_spot_hit(&m->card.spot) & EIDOS_UI_HOVER) != 0;

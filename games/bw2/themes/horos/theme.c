@@ -13,6 +13,11 @@ static void title_menu(EidosUiCtx *c, UiTitlePage *m)
     pl_title(c, 0, m);
 }
 
+static void saves(EidosUiCtx *c, UiSavesPage *m)
+{
+    pl_title_saves(c, 0, m);
+}
+
 static void badges(EidosUiCtx *c, UiBadgesPage *m)
 {
     pl_badges(c, 0, m);
@@ -97,6 +102,7 @@ const UiThemePages ui_pages_horos = {
     .save = ho_save,
     .options = options,
     .title_menu = title_menu,
+    .saves = saves,
     .exact_arrows = 1,
     .empty_ribbons = 1,
     .title_dx = -56,
