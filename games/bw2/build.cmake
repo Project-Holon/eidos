@@ -400,8 +400,7 @@ target_compile_definitions(eidos_window PRIVATE EIDOS_DEFAULT_DATA_ROOT="" EIDOS
     AREA_RECORDS=409)                   # the area records of a/0/1/3 (engine/world/map/map.h)
 target_compile_options(eidos_window PRIVATE -O2)
 # (as in CMakeLists.txt: the files that hand structs to SDL and Win32)
-file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c)
-list(APPEND _bw2_native ${CMAKE_CURRENT_SOURCE_DIR}/install/picker.c)
+file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c ${CMAKE_CURRENT_SOURCE_DIR}/install/*.c)
 set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
 target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3 opengl32 shell32 ole32 comdlg32)
 
