@@ -169,6 +169,7 @@ void he_shop(EidosUiCtx *c, UiShopPage *m)
         draw_lane(&p, m, next);
     }
     note = pl_note(c, &p.line, left, p.x, pl_shop_words(m), p.foot, m->said[0] != '\0' ? 4 : 3);
+    m->room_foot = (int)(p.foot - note.h);
     pl_note_draw(c, p.s, &p.line, left, p.x, &note, p.foot);
     pl_seam(c, p.s, &p.line, p.x, PL_TOP, p.foot, 1);
     pl_shop_bar(c, p.s, m);
