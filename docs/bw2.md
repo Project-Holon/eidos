@@ -125,6 +125,23 @@ the menu, so their heap (1152 KB) is the port's own memory. The row NINTENDO
 WFC SETTINGS is SETTINGS there. MIC TEST is left out, the port has no
 microphone, and there is no MULTIPLAYER row yet.
 
+Several saves work as in Black: CONTINUE shows one, LEFT and RIGHT (UP and DOWN
+in Achroma) change it, NEW GAME takes a free slot. The new game's file and its
+place in `slot.txt` are written with its first save. The SAVES window imports
+and exports a save, and a theme draws it from `UiSavesPage`
+(`engine/ui/pages/title.h`). Its messages about a refused file are in English
+in every language. Where things lie in a save file is in
+`games/bw2/save_layout.h`, named by `EIDOS_GAME_SAVE_H`.
+
+### The styles
+
+`games/bw2/themes/styles.h` lists the styles this game offers: Achroma, Horos
+and Helix, and none of Black's. The chosen one is kept as `ui_theme_bw2`, beside
+Black's `ui_theme`, so the two games can share a settings file. A name this game
+does not offer stands for the first style and stays in the file until the player
+chooses another. A program older than this key drops its line when it writes the
+settings.
+
 ## Stand-ins
 
 Parts that give a fixed answer instead of doing the work:
@@ -160,6 +177,12 @@ of one. The rest of `stubs/ov` is not taken at all:
 | `ov111_viewer_main`, `ov133_dup_fitting`, `ov180_*`, `ov204_intro_cmd` | small corrections of single screens in the wide window | not looked at in this game yet |
 | `ov119_*`, `ov019_*`, `ov121_*`, `ov009_net_devwifi` | trades and gifts over the internet | multiplayer |
 | `ov088_*` | the title menu | done in another way (`ov/patch_ov162_startmenu.c`) |
+
+### Patches of this game's own C
+
+`games/bw2/ov/patch_ov255_box2_ui.c`: the dots round the slots picked in the PC
+boxes. The game divides by the length of a frame that is still empty. The DS
+goes on with the remainder 0, a PC stops there.
 
 ## Shared files that look at the game
 
