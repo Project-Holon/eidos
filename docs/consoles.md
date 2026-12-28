@@ -667,10 +667,12 @@ clocks, Original shadows, the same wild battle outdoors, one run each (three of 
 | 540 | none | 31 to 41 | 28 to 46 |
 | 480 | 4 samples | 33 to 34 | 29 to 44 |
 | 480 (the default) | none | 36 to 47 | 33 to 55 |
+| 480 (the default, the build of the branch itself, two runs) | none | 36 to 46 | 32 to 52 |
 | 360 | 4 samples | 40 to 55 | 41 to 59 |
 | 360 | none | 49 to 57 | 40 to 60 |
 | 192 | 4 samples | 55 to 59 | 42 to 59 |
 
-`host/main.c` sets `EIDOS_BACKDROP_ROWS=480` and `EIDOS_BACKDROP_AA=0`; the field and every other scene keep 720 rows and
+The branch's own build made 45 and 46 fps on average in the action menu, and 31 to 38 in the field. `host/main.c` sets
+`EIDOS_BACKDROP_ROWS=480` and `EIDOS_BACKDROP_AA=0`; the field and every other scene keep 720 rows and
 their anti-aliasing, and the interface is drawn at the window's size. 192 rows blur the sprites and the map. The Vita's
 shaders (`EIDOS_GL_BD_ES2=1`) gave nothing on this GPU.
