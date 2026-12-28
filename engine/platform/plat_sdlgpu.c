@@ -506,7 +506,7 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     /* the world's rectangle: the window's top wh rows, or the box the
      * interface asked for (op_one_box; ds is then from the box's corner,
      * and the shader works in window pixels: the corner is added) */
-    const int boxed = s->has_box && !(s->blur_amount > 0) && s->box.x + s->box.w <= t.w && s->box.y + s->box.h <= t.h;
+    const int boxed = s->has_box && !(s->blur_amount > 0) && s->box.x < t.w && s->box.y + s->box.h <= t.h;
     const int wx = boxed ? s->box.x : 0, wy = boxed ? s->box.y : 0, ww = boxed ? s->box.w : t.w;
     int wh = boxed ? s->box.h : t.h - (s->bottom > 0 && s->bottom < t.h / 2 ? s->bottom : 0);
     /* (the 3D alone, its 2D hidden: the screen's own pictures are bound and not read; ones never made, as in a game

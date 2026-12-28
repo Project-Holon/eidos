@@ -256,7 +256,7 @@ static void one_space(char *s)
     *to = '\0';
 }
 
-void shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
+int shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
 {
     static char clock[8], said[256], shown[64], with[64];
     static PartyMoveWords words;
@@ -330,4 +330,8 @@ void shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s)
         }
     }
     page_clicks(s, m, ui_page_hints_input(&m->hints));
+    /* the game's camera makes room for the DS's list, whose frame begins at
+     * column 120 of 256, and a room may end there: that column goes to the
+     * edge of the page's panel */
+    return m->panel.r.w > 0 ? ui_max(0, m->panel.r.x + 8 * m->in.h / 192 - m->in.w / 2) : 0;
 }

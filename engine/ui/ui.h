@@ -179,6 +179,11 @@ typedef struct EidosUiView {
                                what is round it.  box_w 0: no box.  For a
                                scene whose picture is one part of a screen
                                the interface lays out (the Musical's stage) */
+    int side;               /* WORLD without a box: canvas dots the world
+                               stands right of the window's middle (a panel
+                               covers one side); eases, and back when no
+                               recipe asks for it.  eidos_ui_frame makes a
+                               box of it that goes on past the window      */
     int cap_mix;            /* 0..16: how much of the game's screen capture
                                (the old picture a door blends out over the
                                new world) covers the world; the kept wide
