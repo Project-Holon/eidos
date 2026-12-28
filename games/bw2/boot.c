@@ -57,6 +57,7 @@ extern const BwOvlImageSet bw_ovl_set_boot;     /* tools/ovlink.py */
 extern const BwDataImage bw_arm9_data;          /* tools/armdata.py */
 void bw_boot_link_init(void);                   /* tools/bootlink.py */
 void NitroMain(void);                           /* the game's */
+void bw_mod_restart_set_handler(void (*fn)(u32 flags));     /* sdk/mod_restart.c */
 
 #define REG_DISPSTAT   0x04000004u
 #define REG_VCOUNT     0x04000006u
@@ -368,6 +369,56 @@ static void keep_pace(unsigned long long frame)
     }
 }
 
+/* ---- the reset ----------------------------------------------------------- */
+
+static volatile int g_reset_asked;
+
+/*
+ * The game resets the console on L + R + START + SELECT, after the credits
+ * and when its game system ends.  OSi_DoBoot (sdk/asm/func_01FF8460.c) asks
+ * through sdk/mod_restart.c, on the game's thread, and waits; the frame loop does it at its next
+ * frame, as Black's does (engine/boot/run.c, boot_run_restart).
+ */
+static void reset_asked(u32 flags)
+{
+    (void)flags;
+    g_reset_asked = 1;
+}
+
+static void game_thread(void *arg)
+{
+    (void)arg;
+    NitroMain();
+    bw_panic("NitroMain returned", 0, "its loop has no exit");
+}
+
+/* What every start of the game needs once the machine is at power-on. */
+static void start_state(void)
+{
+    memcpy(FX_SinCosTable_, bw_ds_ptr(DS_SIN_COS), sizeof FX_SinCosTable_);
+    g3d_hw_reset();
+    bw_boot_link_init();
+}
+
+static void on_halt(void *user);
+
+static void reset_now(void)
+{
+    g_reset_asked = 0;
+    printf("eidos_bw2: the game resets the console at frame %llu\n",
+           (unsigned long long)eidos_frame_count(&g_run.loop));
+    fflush(stdout);
+    bw_data_install(&bw_arm9_data, 0);
+    bw_port_reset();                /* stops the game's threads, not this one */
+    bw_overlay_sdk_init();          /* no overlay is loaded any more */
+    bw_input_restart();
+    start_state();
+    bw_os_set_halt_hook(on_halt, NULL);
+    /* This thread stays the one that runs the frames, so the game starts on
+     * a new one (sdk/os.h). */
+    (void)bw_thread_start(game_thread, NULL);
+}
+
 static void still_here(void)
 {
     g_run.seen++;
@@ -381,6 +432,10 @@ static void on_halt(void *user)
     (void)user;
     if (n >= g_run.limit) {
         finish(0);
+    }
+    if (g_reset_asked) {
+        reset_now();
+        return;
     }
     if (g_run.window == 1) {
         /* here, and not in main: a window belongs to the thread that made it */
@@ -594,7 +649,6 @@ int main(int argc, char **argv)
     bw_data_install(&bw_arm9_data, 0);
     bw_ovl_install(&bw_ovl_set_boot, 0);
     bw_port_reset();
-    memcpy(FX_SinCosTable_, bw_ds_ptr(DS_SIN_COS), sizeof FX_SinCosTable_);
     bw_plat_crash_context(report_context);
     if (watchdog != 0) {
         bw_plat_watchdog(watchdog, progress);
@@ -604,11 +658,10 @@ int main(int argc, char **argv)
         fprintf(stderr, "eidos_bw2: input: %s\n", err);
         return 2;
     }
-    g3d_hw_reset();
+    start_state();
     printf("eidos_bw2: DS address space %s; %lu code pointers relocated by the scan\n",
            bw_ds_identity() ? "identity-mapped" : "on movable host blocks", (unsigned long)bw_data_scanned());
     fflush(stdout);
-    bw_boot_link_init();
     /* The game carves its heaps out of main RAM by arithmetic alone: all of
      * it is there before it runs (engine/boot/run.c, commit_main_ram). */
     for (addr = 0x02000000u; addr < 0x03000000u; addr += 0x10000u) {
@@ -622,6 +675,7 @@ int main(int argc, char **argv)
     g_run.start_ns = bw_clock_ns();
     eidos_frame_init(&g_run.loop, &g_run.hooks, NULL, NULL);
     eidos_frame_set_current(&g_run.loop);
+    bw_mod_restart_set_handler(reset_asked);
     bw_os_set_halt_hook(on_halt, NULL);
     NitroMain();
     bw_panic("NitroMain returned", 0, "its loop has no exit");

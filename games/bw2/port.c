@@ -29,6 +29,9 @@
 
 /* ---- the machine -------------------------------------------------------- */
 
+/* The game's own flag, in host memory (src/game/arm9/os_spinlock.c). */
+extern int bw_os_lock_initialized;
+
 void bw_port_reset(void)
 {
     /* The order is sdk/port_reset.c's: threads stopped, unjoined, memory,
@@ -37,6 +40,7 @@ void bw_port_reset(void)
     bw_os_set_cpu_step(NULL);
     bw_pxi_set_irq_sink(NULL);
     bw_ds_reset();
+    bw_os_lock_initialized = 0;     /* its lock words went with the memory */
     bw_firmware_apply();
     bw_os_reset();
     bw_pxi_reset();
