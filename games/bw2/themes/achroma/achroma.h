@@ -225,6 +225,32 @@ void  ac_number(char *t, size_t n, int v);
 void  ac_mon(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
 void  ac_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t);
 
+/* The left side of a page about one Pokemon: the ground it stands on, over a black strip from row `strip` down. */
+#define AC_PANEL_FOOT 344.0f    /* the dark panels run on under the key hints */
+void  ac_mon_side(EidosUiCtx *c, const UiPageIn *in, float strip, int light);
+/* Where the strip ends on a row, beside the paper `s`. */
+float ac_strip_end(const AcSheet *s, float y);
+/* On the strip: its name and level, and what is asked about it. */
+void  ac_mon_asks(EidosUiCtx *c, const UiPageIn *in, const AcSheet *s, const UiPageMon *q, float strip, const char *question);
+
+typedef struct AcMoveRow {
+    UiPageMove *move;
+    float y, run;               /* its middle; 0 at rest, up to 1 chosen */
+    int   held;                 /* it is being moved: yellow */
+    int   newest;               /* with the sign NEW */
+} AcMoveRow;
+void  ac_move_row(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, const AcMoveRow *k);
+
+/* Power, accuracy and words of a move, on a dark panel from row y down. */
+typedef struct AcMoveFacts {
+    const UiPageMove *move;     /* NULL: the panel alone */
+    const char *power, *accuracy;
+    const char *refusal;        /* in place of its words; "" */
+    float y, first, words, step;    /* the first line and the words are this far under y */
+    int   max;
+} AcMoveFacts;
+void  ac_move_facts(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, const AcMoveFacts *f);
+
 /* ---- talk.c, save.c, options.c, party.c, summary.c, bag.c, shop.c, townmap.c, card.c, title.c, dex.c, name.c, pc.c,
  * cgear.c ---- */
 void ac_field_talk(EidosUiCtx *c, UiFieldTalk *m);

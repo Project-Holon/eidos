@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "achroma.h"
+#include "ui_lang.h"
 
 /* ---- grounds ---- */
 
@@ -462,4 +463,135 @@ void ac_mon_shadow(EidosUiCtx *c, const UiPageMon *m, float x, float foot, u32 t
             }
         }
     }
+}
+
+/* ---- a Pokemon and its moves: the summary, a new move, the Move Reminder ---- */
+
+/* The game's slanted light behind the Pokemon. */
+static void slant_light(EidosUiCtx *c, const UiPageIn *in, float dx)
+{
+    int y;
+
+    for (y = 0; y < in->h; y++) {
+        const float x = (360.0f - (float)y) * AC_LEAN + dx / 2.0f;
+        const int from[5] = { (int)floorf(x + 8.0f) + 1, (int)ceilf(x + 18.0f), (int)floorf(x + 118.0f) + 1, (int)ceilf(x + 128.0f), 0 };
+        const int sub = fx_sub(c);
+        int i, j;
+
+        for (i = 0; i < 3; i++) {
+            for (j = 0; j < sub; j++) {
+                fx_run_px(c, from[i] * sub, from[i + 1] * sub, y * sub + j, AC_WHITE, i == 1 ? 31 : 15);
+            }
+        }
+    }
+}
+
+void ac_mon_side(EidosUiCtx *c, const UiPageIn *in, float strip, int light)
+{
+    AcSheet s = { 0 };
+
+    ac_grid(c, in);
+    slant_light(c, in, (float)(in->w - 640));
+    s.x = -90.0f;
+    s.y = strip;
+    s.foot = 360;
+    s.light = light;
+    s.edge = light ? AC_WHITE : 0x585858u;
+    s.inner = light ? 0 : 0x303030u;
+    ac_sheet(c, &s, &ac_paper);
+}
+
+float ac_strip_end(const AcSheet *s, float y)
+{
+    return s->x - 10.0f + (AC_PANEL_FOOT - y) * AC_LEAN;
+}
+
+void ac_mon_asks(EidosUiCtx *c, const UiPageIn *in, const AcSheet *s, const UiPageMon *q, float strip, const char *question)
+{
+    const float x = (float)in->safe_l + 14.0f, y = strip + 7.0f;
+    const AcPara say = { NULL, x, y + 27.0f, ac_strip_end(s, y + 66.0f) + 2.0f, 19.0f, 3, 4, 0, AC_WHITE, s->light };
+    float room;
+    int thirds;
+    char t[32];
+
+    snprintf(t, sizeof t, ui_tr("Lv.%d"), q->level);
+    room = ac_strip_end(s, y) - 4.0f - x - (float)(q->egg ? 0 : fx_text_w(c, t, UI_FONT_LARGE, 4)) - 26.0f;
+    thirds = ac_size_for(c, q->name, room, 6);
+    ac_text(c, x, y + (thirds == 6 ? 0.0f : 4.0f), q->name, AC_WHITE, s->light, UI_FONT_LARGE, thirds);
+    if (!q->egg && q->gender < 2) {
+        const UiImage *im = ac_picture(q->gender == 0 ? "sex-male" : "sex-female");
+
+        if (im != NULL) {
+            fx_image(c, floorf(x + fx_text_w(c, q->name, UI_FONT_LARGE, thirds) + 6.0f), y + 4.0f, im, 3, 255, 0, 0);
+        }
+    }
+    if (!q->egg) {
+        ac_text_right(c, ac_strip_end(s, y) - 4.0f, y + 4.0f, t, AC_WHITE, s->light, 4);
+    }
+    ac_para(c, &say, question);
+}
+
+void ac_move_row(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, const AcMoveRow *k)
+{
+    UiPageMove *v = k->move;
+    const float right = (float)(in->w - in->safe_r - 8), my = k->y, e = ac_edge(s, my), x = e + 100.0f, y = my - 7.0f, pp = right - 60.0f;
+    float end;
+    int thirds;
+    char t[16];
+
+    memset(&v->spot, 0, sizeof v->spot);
+    if (!v->there) {
+        return;
+    }
+    end = ac_list_row(c, s, in, my, 32.0f, 86.0f, k->run, k->held ? 0xF8D840u : ac_type_rgb(v->type),
+                      &v->spot);
+    ac_type(c, e + 14.0f, my - 8.0f, v->type);
+    ac_kind(c, e + 48.0f, my - 8.0f, v->kind);
+    thirds = ac_size_for(c, v->name, pp - 8.0f - (k->newest ? 48.0f : 0.0f) - x, 6);
+    if (thirds == 6) {
+        ac_row_text(c, &ac_paper, end, my, floorf(x), floorf(my - 14.0f), v->name, 6);
+    } else {
+        ac_row_text(c, &ac_paper, end, my, x, my - (thirds == 4 ? 10.0f : 7.0f), v->name, thirds);
+    }
+    snprintf(t, sizeof t, "%d/%d", v->pp, v->maxpp);
+    if (k->run > 0.0f) {
+        ac_text(c, pp, y, ui_tr("PP"), 0xB0B0B0u, 0, UI_FONT_LARGE, 3);
+        ac_text_right(c, right, y, t, AC_WHITE, 0, 3);
+    } else {
+        ac_ink(c, &ac_paper, pp, y, ui_tr("PP"), UI_FONT_LARGE, 3);
+        ac_ink_right(c, right, y, t, 3);
+    }
+    if (k->newest) {
+        const char *word = ui_tr("NEW");
+        const float w = (float)ui_text_w(word, UI_FONT_LARGE) + 13.0f, a = pp - 46.0f, top = my - 8.0f;
+        const FxPoint q[4] = { { a + 16.0f * AC_LEAN, top }, { a + w + 16.0f * AC_LEAN, top }, { a + w, top + 16.0f }, { a, top + 16.0f } };
+
+        ac_shape(c, q, 4, 0xF8C028u, ac_mix(0xF8C028u, 0u, 0.25f), 255, 0);
+        fx_text(c, floorf(a + 10.0f), floorf(top + 1.0f), word, AC_INK, -1, UI_FONT_LARGE, 3);
+    }
+}
+
+void ac_move_facts(EidosUiCtx *c, const AcSheet *s, const UiPageIn *in, const AcMoveFacts *f)
+{
+    const UiPageMove *v = f->move;
+    const float y = f->y, right = (float)(in->w - in->safe_r - 8);
+    const float bottom = in->h > 372 ? (float)in->h : AC_PANEL_FOOT, first = f->first;
+    const AcPara words = { s, 16.35f, y + f->words, right - 14.0f, f->step, f->max, 4, 0, AC_WHITE, s->light };
+    float x = ac_edge(s, y + first + 11.0f + (first == 12.0f ? 1.0f : 0.0f)) + 16.0f, at;
+    char t[16];
+
+    ac_panel(c, s, in, y, bottom, 7.0f);
+    if (v == NULL || !v->there) {
+        return;
+    }
+    ac_text(c, x, y + first, f->power, 0xA8B8D8u, s->light, UI_FONT_LARGE, 3);
+    at = x + fmaxf(42.0f, (float)ui_text_w(f->power, UI_FONT_LARGE) + 8.0f);
+    ac_number(t, sizeof t, v->power);
+    ac_text(c, at, y + first - 3.0f, t, AC_WHITE, s->light, UI_FONT_LARGE, 4);
+    x = at + 60.0f;
+    ac_text(c, x, y + first, f->accuracy, 0xA8B8D8u, s->light, UI_FONT_LARGE, 3);
+    at = x + fmaxf(58.0f, (float)ui_text_w(f->accuracy, UI_FONT_LARGE) + 8.0f);
+    ac_number(t, sizeof t, v->accuracy);
+    ac_text(c, at, y + first - 3.0f, t, AC_WHITE, s->light, UI_FONT_LARGE, 4);
+    ac_para(c, &words, f->refusal[0] != '\0' ? f->refusal : v->text);
 }

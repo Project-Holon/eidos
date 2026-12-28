@@ -13,7 +13,6 @@
 #define PAPER_X 172.0f
 #define SHEET_Y 49.0f
 #define STRIP_Y 238.0f
-#define FOOT 344.0f             /* the dark panels run on under the key hints */
 #define KEY_BLUE 0xA8B8D8u
 #define YELLOW 0xF8D840u
 #define RIBBON_COLS 6
@@ -37,55 +36,15 @@ static float edge(const Page *p, float y)
 
 /* ---- the left side ---- */
 
-/* The game's slanted light behind the Pokemon. */
-static void slant_light(EidosUiCtx *c, const UiPageIn *in, float dx)
-{
-    int y;
-
-    for (y = 0; y < in->h; y++) {
-        const float x = (360.0f - (float)y) * AC_LEAN + dx / 2.0f;
-        const int from[5] = { (int)floorf(x + 8.0f) + 1, (int)ceilf(x + 18.0f), (int)floorf(x + 118.0f) + 1, (int)ceilf(x + 128.0f), 0 };
-        const int sub = fx_sub(c);
-        int i, j;
-
-        for (i = 0; i < 3; i++) {
-            for (j = 0; j < sub; j++) {
-                fx_run_px(c, from[i] * sub, from[i + 1] * sub, y * sub + j, AC_WHITE, i == 1 ? 31 : 15);
-            }
-        }
-    }
-}
-
-static void draw_left_ground(const Page *p)
-{
-    AcSheet s = { 0 };
-
-    ac_grid(p->c, &p->m->in);
-    slant_light(p->c, &p->m->in, p->dx);
-    s.x = -90.0f;
-    s.y = STRIP_Y - p->up;
-    s.foot = 360;
-    s.light = p->light;
-    s.edge = p->light ? AC_WHITE : 0x585858u;
-    s.inner = p->light ? 0 : 0x303030u;
-    ac_sheet(p->c, &s, &ac_paper);
-}
-
-/* The strip's right end, where the paper begins, `d` rows under its first line. */
-static float strip_end(const Page *p, float y)
-{
-    return p->s.x - 10.0f + (FOOT - y) * AC_LEAN;
-}
-
 static void draw_who(const Page *p)
 {
     EidosUiCtx *c = p->c;
     const UiSummaryPage *m = p->m;
     const UiPageMon *q = &m->mon;
     const float x = (float)m->in.safe_l + 14.0f, y = STRIP_Y - p->up + 7.0f, w = p->s.x - 10.0f - x;
-    const int brief = m->page == UI_SUM_EGG || m->page == UI_SUM_RIBBONS || m->page == UI_SUM_FORGET;
-    const int thirds = ac_size_for(c, q->name, strip_end(p, y + 14.0f) - x - 24.0f, 6);
-    float at = floorf(strip_end(p, y + p->up + 40.0f)) - 32.0f;
+    const int brief = m->page == UI_SUM_EGG || m->page == UI_SUM_RIBBONS;
+    const int thirds = ac_size_for(c, q->name, ac_strip_end(&p->s, y + 14.0f) - x - 24.0f, 6);
+    float at = floorf(ac_strip_end(&p->s, y + p->up + 40.0f)) - 32.0f;
     char t[32];
 
     ac_text(c, x, y + (thirds == 6 ? 0.0f : 4.0f), q->name, AC_WHITE, p->light, UI_FONT_LARGE, thirds);
@@ -101,13 +60,6 @@ static void draw_who(const Page *p)
         }
     }
     snprintf(t, sizeof t, ui_tr("Lv.%d"), q->level);
-    if (m->page == UI_SUM_FORGET) {
-        const AcPara say = { NULL, x, y + 27.0f, strip_end(p, y + 66.0f) + 2.0f, 19.0f, 3, 4, 0, AC_WHITE, p->light };
-
-        ac_text_right(c, strip_end(p, y) - 4.0f, y + 4.0f, t, AC_WHITE, p->light, 4);
-        ac_para(c, &say, ui_tr("Which move should be forgotten?"));
-        return;
-    }
     ac_text(c, x, y + 27.0f, t, AC_WHITE, p->light, UI_FONT_LARGE, 4);
     if (m->type2 != UI_NO_VALUE) {
         ac_type(c, at, y + 29.0f, m->type2);
@@ -289,72 +241,21 @@ static void draw_status(const Page *p)
 
 static void draw_move(const Page *p, int i, float my, int newest)
 {
-    EidosUiCtx *c = p->c;
     UiSummaryPage *m = p->m;
-    UiPageMove *v = &m->move[i];
-    const int chosen = i == m->cur_move, held = i == m->held_move && m->page == UI_SUM_MOVES;
-    const float e = edge(p, my), x = e + 100.0f, y = my - 7.0f, pp = p->right - 60.0f;
-    float end;
-    int thirds;
-    char t[16];
+    const int held = i == m->held_move && m->page == UI_SUM_MOVES;
+    const AcMoveRow k = { &m->move[i], my, i == m->cur_move ? AC_RUN(m->cur_age) : held ? 1.0f : 0.0f, held, newest };
 
-    memset(&v->spot, 0, sizeof v->spot);
-    if (!v->there) {
-        return;
-    }
-    end = ac_list_row(c, &p->s, &m->in, my, 32.0f, 86.0f, chosen ? AC_RUN(m->cur_age) : held ? 1.0f : 0.0f, held ? YELLOW : ac_type_rgb(v->type),
-                      &v->spot);
-    ac_type(c, e + 14.0f, my - 8.0f, v->type);
-    ac_kind(c, e + 48.0f, my - 8.0f, v->kind);
-    thirds = ac_size_for(c, v->name, pp - 8.0f - (newest ? 48.0f : 0.0f) - x, 6);
-    if (thirds == 6) {
-        ac_row_text(c, &ac_paper, end, my, floorf(x), floorf(my - 14.0f), v->name, 6);
-    } else {
-        ac_row_text(c, &ac_paper, end, my, x, my - (thirds == 4 ? 10.0f : 7.0f), v->name, thirds);
-    }
-    snprintf(t, sizeof t, "%d/%d", v->pp, v->maxpp);
-    if (chosen || held) {
-        ac_text(c, pp, y, ui_tr("PP"), 0xB0B0B0u, 0, UI_FONT_LARGE, 3);
-        ac_text_right(c, p->right, y, t, AC_WHITE, 0, 3);
-    } else {
-        ac_ink(c, &ac_paper, pp, y, ui_tr("PP"), UI_FONT_LARGE, 3);
-        ac_ink_right(c, p->right, y, t, 3);
-    }
-    if (newest) {
-        const char *word = ui_tr("NEW");
-        const float w = (float)ui_text_w(word, UI_FONT_LARGE) + 13.0f, a = pp - 46.0f, top = my - 8.0f;
-        const FxPoint q[4] = { { a + 16.0f * AC_LEAN, top }, { a + w + 16.0f * AC_LEAN, top }, { a + w, top + 16.0f }, { a, top + 16.0f } };
-
-        ac_shape(c, q, 4, 0xF8C028u, ac_mix(0xF8C028u, 0u, 0.25f), 255, 0);
-        fx_text(c, floorf(a + 10.0f), floorf(top + 1.0f), word, AC_INK, -1, UI_FONT_LARGE, 3);
-    }
+    ac_move_row(p->c, &p->s, &m->in, &k);
 }
 
 /* The chosen move's power, accuracy and words on the dark panel. */
 static void draw_move_facts(const Page *p, float y, float words_dy, float step, int max)
 {
-    EidosUiCtx *c = p->c;
     const UiSummaryPage *m = p->m;
-    const UiPageMove *v = m->cur_move >= 0 && m->cur_move < 5 ? &m->move[m->cur_move] : NULL;
-    const float bottom = m->in.h > 372 ? (float)m->in.h : FOOT, first = y == 216.0f ? 12.0f : 9.0f;
-    const AcPara words = { &p->s, 16.35f, y + words_dy, p->right - 14.0f, step, max, 4, 0, AC_WHITE, p->light };
-    float x = edge(p, y + first + 11.0f + (y == 216.0f ? 1.0f : 0.0f)) + 16.0f, at;
-    char t[16];
+    const AcMoveFacts f = { m->cur_move >= 0 && m->cur_move < 5 ? &m->move[m->cur_move] : NULL, m->power_label, m->accuracy_label, m->refusal,
+                            y, y == 216.0f ? 12.0f : 9.0f, words_dy, step, max };
 
-    ac_panel(c, &p->s, &m->in, y, bottom, 7.0f);
-    if (v == NULL || !v->there) {
-        return;
-    }
-    ac_text(c, x, y + first, m->power_label, KEY_BLUE, p->light, UI_FONT_LARGE, 3);
-    at = x + fmaxf(42.0f, (float)ui_text_w(m->power_label, UI_FONT_LARGE) + 8.0f);
-    ac_number(t, sizeof t, v->power);
-    ac_text(c, at, y + first - 3.0f, t, AC_WHITE, p->light, UI_FONT_LARGE, 4);
-    x = at + 60.0f;
-    ac_text(c, x, y + first, m->accuracy_label, KEY_BLUE, p->light, UI_FONT_LARGE, 3);
-    at = x + fmaxf(58.0f, (float)ui_text_w(m->accuracy_label, UI_FONT_LARGE) + 8.0f);
-    ac_number(t, sizeof t, v->accuracy);
-    ac_text(c, at, y + first - 3.0f, t, AC_WHITE, p->light, UI_FONT_LARGE, 4);
-    ac_para(c, &words, m->refusal[0] != '\0' ? m->refusal : v->text);
+    ac_move_facts(p->c, &p->s, &m->in, &f);
 }
 
 static void draw_moves(const Page *p)
@@ -462,7 +363,7 @@ static void draw_ribbons(const Page *p)
     if ((first + RIBBON_ROWS_SEEN) * RIBBON_COLS < m->n_ribbon) {
         ac_arrow(c, p->right - 6.0f, 217.0f, 4.0f, 1, 0x606060u);
     }
-    ac_panel(c, &p->s, &m->in, 224.0f, m->in.h > 372 ? (float)m->in.h : FOOT, 7.0f);
+    ac_panel(c, &p->s, &m->in, 224.0f, m->in.h > 372 ? (float)m->in.h : AC_PANEL_FOOT, 7.0f);
     if (m->cur_ribbon < m->n_ribbon) {
         ac_text(c, edge(p, 240.0f) + 18.0f, 230.0f, m->ribbon[m->cur_ribbon].name, 0xF8C028u, p->light, UI_FONT_LARGE, 4);
         ac_para(c, &words, m->ribbon[m->cur_ribbon].text);
@@ -487,10 +388,14 @@ void ac_summary(EidosUiCtx *c, UiSummaryPage *m)
     p.up = m->in.large_bars && m->in.h < 372 ? 15.0f : 0.0f;
     key = fx_key(fx_key(0, &light, sizeof light), &m->in.large_bars, sizeof m->in.large_bars);
     if (fx_part_begin(c, &f, "summary ground", key, 0, 0, m->in.w, m->in.h)) {
-        draw_left_ground(&p);
+        ac_mon_side(c, &m->in, STRIP_Y - p.up, light);
         fx_part_end(c, &f);
     }
-    draw_who(&p);
+    if (m->page == UI_SUM_FORGET) {
+        ac_mon_asks(c, &m->in, &p.s, &m->mon, STRIP_Y - p.up, ui_tr("Which move should be forgotten?"));
+    } else {
+        draw_who(&p);
+    }
     ac_mon_shadow(c, &m->mon, at + p.dx / 2.0f, feet - p.up, m->mon_age);
     for (i = 0; i < m->n_tab; i++) {
         name[i] = m->tab[i].label;
