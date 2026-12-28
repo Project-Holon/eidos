@@ -437,6 +437,9 @@ typedef struct PartyMoveWords {
 } PartyMoveWords;
 
 /* list.c */
+int party_second_pick(int phase);
+void party_second_prompt(int phase, char *out, int cap);
+int party_wants_egg(int mode);
 void party_page_move(struct UiPageMove *m, u32 mv, int pp, int maxpp, PartyMoveWords *w);
 extern const EidosUiRecipe party_recipe_list;
 void party_prompt_now(void *sel_mon, char *out, int cap);
