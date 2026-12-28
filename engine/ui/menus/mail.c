@@ -349,7 +349,7 @@ static void mail_answers(UiAnswers *a, const u8 *menu)
     }
     a->n = a->total = n;
     a->first = 0;
-    a->cur = n > 0 ? rd8(menu, TASKMENU_CUR) : -1;
+    a->cur = n > 0 ? (int)rd8(menu, TASKMENU_CUR) : -1;
     a->longest = "";
     for (i = 0; i < n; i++) {
         const void *sb = rdp(items, 0x0Cu * (u32)i);

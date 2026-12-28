@@ -91,12 +91,6 @@ int ui_text_place(int *arc, int *member, u32 *index)
 int field_dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work) { (void)c; (void)in; (void)work; return 0; }
 int field_union_card(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f) { (void)c; (void)in; (void)f; return 0; }
 int field_entralink_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work) { (void)c; (void)in; (void)work; return 0; }
-int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *work);
-int eidos_ui_taglog(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *work)
-{
-    (void)c; (void)view; (void)in; (void)work;
-    return 0;
-}
 
 /* ---- parts of pages that are not here ------------------------------------ */
 
