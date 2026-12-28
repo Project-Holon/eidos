@@ -30,6 +30,15 @@ static void pl_read(u8 *p, PlV *v)
     v->row = gptr_ok(v->host) ? v->host[0x20] : 0;
 }
 
+#define PL_PICKED 0x249C           /* two pairs of u16: the Pokemon already chosen to come in, 0xFF free */
+
+/* Whether the list lets the player leave it: not after a faint (kinds 1 and 2), where the DS shows a dark arrow, except
+ * to take back the first of two choices. */
+static int pl_can_back(const PlV *v)
+{
+    return (v->list_type != 1 && v->list_type != 2) || rd16(v->p, PL_PICKED) != 0xFF || rd16(v->p, PL_PICKED + 4) != 0xFF;
+}
+
 /* The summary record behind a visible row, or NULL when the row is empty. */
 static u8 *pl_row(const PlV *v, int r)
 {
@@ -491,13 +500,32 @@ static void facts_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     bt_page_draw(c, view, m, ui_theme_pages()->battle_party);
 }
 
+/* The Pokemon's menu of a theme that draws only the lists: LEFT and RIGHT go through its four entries; UP and DOWN
+ * change the row when they stand two by two. */
+static int menu_step(const EidosUiRect *at, int cur)
+{
+    static const int order[4] = { 0, 1, 2, 3 }, all[4] = { 1, 1, 1, 1 };
+    const u32 k = eidos_ui_keys_pressed();
+    const int rows = at[2].w > 0 && at[2].y > at[0].y, to = cur + ((k & BW_KEY_UP) ? -2 : 2);
+    int next;
+
+    if (rows && (k & (BW_KEY_UP | BW_KEY_DOWN)) && to >= 0 && to < 4) {
+        eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN);
+        return to;
+    }
+    g_bt_column_across = 1;
+    next = bt_column_step(order, 4, all, cur);
+    g_bt_column_across = 0;
+    return next;
+}
+
 /* The list and its menu for a theme that draws the battle whole. */
 static void party_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b, PlV *v, u32 sig)
 {
-    static const int tx[3] = { 127, 51, 155 }, ty[3] = { 77, 171, 171 };
+    static const int tx[4] = { 127, 51, 155, 235 }, ty[4] = { 77, 171, 171, 171 };
     const int swap = v->mode == 8, swap_from = swap ? (int)v->p[PL_SWAP_FROM] : -1;
-    char msg[96], b1[40], b2[40], b3[40];
-    const int why = pl_line(v, msg, sizeof msg), menu = v->mode == 1 && !why;
+    char msg[96], b1[40], b2[40], b3[40], b4[40];
+    const int why = pl_line(v, msg, sizeof msg), menu = v->mode == 1 && !why, lists = ui_theme_pages()->battle_lists;
     UiBattle *m = bt_page_begin(c, in, b, menu ? UI_BTL_PARTY_MENU : UI_BTL_PARTY);
     const UiBattle *was = bt_page_was();
     int i, n, cur = v->cursor, to, hovered = -1, en[6];
@@ -508,7 +536,7 @@ static void party_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     m->say.words = bt_page_keep(msg);
     m->n_mon = 6;
     m->chosen = v->row;
-    m->can_back = 1;
+    m->can_back = menu || pl_can_back(v);
     for (i = 0; i < 6; i++) {
         const u8 *s = pl_row(v, i);
 
@@ -524,8 +552,12 @@ static void party_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         m->row[0].words = bt_page_keep(pl_first(v, pl_row(v, v->row), b1, sizeof b1));
         m->row[1].words = bt_page_keep(label(MSG_PLIST_UI, 24, "SUMMARY", b2, sizeof b2));
         m->row[2].words = bt_page_keep(label(MSG_PLIST_UI, 25, "CHECK MOVES", b3, sizeof b3));
+        if (lists) {
+            m->n_row = 4;
+            m->row[3].words = bt_page_keep(label(MSG_PLIST_UI, 69, "CANCEL", b4, sizeof b4));
+        }
     }
-    n = menu ? 3 : 6;
+    n = menu ? m->n_row : 6;
     for (i = 0; i < n; i++) {
         const UiSpot *s = menu ? &was->row[i].spot : &was->mon[i].spot;
         const int st = ui_spot_hit(s);
@@ -541,8 +573,12 @@ static void party_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             bt_tap_request(menu ? tx[i] : row_x[i], menu ? ty[i] : row_y[i], sig, in->frame);
         }
     }
-    to = bt_page_step(at, en, n, cur);
-    if (to < 0 && (cur < 0 || cur >= n || !en[cur])) {
+    if (!lists) {
+        to = bt_page_step(at, en, n, cur);
+    } else {
+        to = menu ? menu_step(at, cur) : -1;
+    }
+    if (!lists && to < 0 && (cur < 0 || cur >= n || !en[cur])) {
         for (i = n - 1; i >= 0; i--) {
             to = en[i] ? i : to;                /* (the game's own BACK is no entry here) */
         }
@@ -555,17 +591,26 @@ static void party_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     for (i = 0; i < 6 && !menu; i++) {
         m->mon[i].hover = i == hovered;
     }
+    if (lists && !menu && cur >= 6) {
+        m->back_hover = 1;              /* the game's entry 6 */
+        cur = -1;
+    }
     bt_page_cursor(m, cur, g_bt_pend);
     if (ui_spot_hit(&was->back) & EIDOS_UI_CLICK) {
         bt_tap_request(235, 171, sig, in->frame);
     }
+    m->back_hover |= !eidos_ui_keys_lit() && (ui_spot_hit(&was->back) & EIDOS_UI_HOVER) != 0;
     if (eidos_ui_right_click()) {
         eidos_ui_press(BW_KEY_B, 2);
     }
     bt_tap_service(sig, in->frame);
-    bt_page_hint(m, "A", "Choose");
-    bt_page_hint(m, "B", "Back");
-    bt_page_hint(m, "Arrows", "Move");
+    bt_page_hint(m, "A", lists ? "Select" : "Choose");
+    if (m->can_back) {
+        bt_page_hint(m, "B", "Back");
+    }
+    if (!lists) {
+        bt_page_hint(m, "Arrows", "Move");
+    }
     bt_page_draw(c, view, m, ui_theme_pages()->battle_party);
 }
 
@@ -628,9 +673,12 @@ static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8
         }
     }
     view->mode = EIDOS_VIEW_WORLD;
-    if (b != NULL && UI_THEME_PAGE(battle_party)) {
+    if (b != NULL && UI_THEME_PAGE(battle_party) && !(ui_theme_pages()->battle_lists && v.mode >= 2 && v.mode <= 7)) {
         view->hide_2d = 1;
         (void)bt_held_view(view);
+        if (ui_theme_pages()->battle_lists) {
+            bt_plates_under(c, b);
+        }
         (v.mode >= 2 && v.mode <= 7 ? facts_page : party_page)(c, view, in, b, &v, sig);
         return;
     }

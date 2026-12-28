@@ -629,6 +629,7 @@ void bt_page_ability(const Bt *b, UiBattle *m);
 int  bt_refusal_now(const Bt *b);                                               /* message.c */
 void bt_page_say(const Bt *b, UiBattleSay *say);                                /* message.c */
 int  bt_rot_turn_of(int vp);                                                    /* rotation.c */
+void bt_plates_under(EidosUiCtx *c, const Bt *b);                              /* shell.c */
 void bt_right_free(int y);                                                      /* shell.c */
 
 #endif /* EIDOS_ENGINE_UI_BATTLE_H */

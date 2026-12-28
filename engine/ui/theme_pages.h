@@ -607,6 +607,10 @@ struct UiThemePages {
     void (*lobby)(EidosUiCtx *c, UiLobbyPage *m);
     void (*gift)(EidosUiCtx *c, UiGiftPage *m);         /* Mystery Gift */
     void (*album)(EidosUiCtx *c, UiAlbumPage *m);       /* its Card Album */
+    int battle_lists;           /* 1: of a battle this theme draws only the Bag and the party's list and its menu, over the
+                                   plates as they are (`battle` is NULL), with the keys of the plain arrangement: the
+                                   game's own cursor goes over the two columns and BACK (UiBattle.back_hover), the menu
+                                   has CANCEL as its fourth row, the items used last are entries (cur == n_row, last_cur) */
     void (*manual)(EidosUiCtx *c, UiManualPage *m);     /* the Help program of the Pokemon Center's PC */
     int name_fine;              /* 1: the name entry draws at the window's own pixels (fine.h) */
 };

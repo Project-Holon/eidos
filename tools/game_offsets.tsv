@@ -264,6 +264,7 @@ engine/ui/recipe_shop.c	ML_ROWS	arm9/bmp_menulist.c	struct BmpMenuList	rows
 engine/ui/recipe_shop.c	ML_SCROLL	arm9/bmp_menulist.c	struct BmpMenuList	scroll
 engine/ui/recipe_shop.c	ML_ROW	arm9/bmp_menulist.c	struct BmpMenuList	row
 engine/ui/battle/party.c	PL_SWAP_FROM	ov198/b_plist_main.c	struct B_PlistWork	flag2498
+engine/ui/battle/party.c	PL_PICKED	ov198/b_plist_main.c	struct B_PlistWork	selPair
 engine/access/apps_map.c	TM_ARGS	ov072/townmap.c	TownMapWork	args
 engine/access/apps_map.c	TM_HOVER	ov072/townmap.c	TownMapWork	hoverTown
 engine/access/apps_map.c	TM_ZOOMED	ov072/townmap.c	TownMapWork	zooming
@@ -774,3 +775,5 @@ engine/ui/menus/manual.c	MT_TOPICS	ov225/manual_data.c	struct ManualMenuTable	ba
 engine/ui/menus/manual.c	MT_TOPICS_AT	ov225/manual_data.c	struct ManualMenuTable	offsets0
 engine/ui/menus/manual.c	MT_CATS	ov225/manual_data.c	struct ManualMenuTable	base1
 engine/ui/menus/manual.c	MT_CATS_AT	ov225/manual_data.c	struct ManualMenuTable	offsets1
+engine/ui/field/field.c	GEAR_LIGHT	ov029/c_gear.c	CGearWork	targetPalIndex
+engine/ui/field/field.c	GEAR_GLOW	ov029/c_gear.c	CGearWork	tabState

@@ -229,7 +229,10 @@ static void page_hints(const BagView *v, UiBagPage *m)
         if (m->in.device == UI_DEV_TOUCH && bag_sorts(v)) {
             HINT("START", "Sort");      /* the keys' and the controller's hints are the approved ones */
         }
-        HINT("Arrows", m->n > 0 ? "Item, pocket" : "Pocket");
+        HINT("L R", "Pocket");
+        if (m->n > 0) {
+            HINT("Up Down", "Move");
+        }
         break;
     case UI_BAG_AMOUNT:
         HINT("A", "OK");
@@ -443,6 +446,15 @@ void bag_page(EidosUiCtx *c, const EidosUiFrame *in, const BagView *view)
     m->girl = bag_of_girl(v);
     m->sells = bag_sells(v);
     g_step_was = m->step;
+    if (!v->other && !v->dialog && !v->popup && !v->quantity) {
+        /* L and R change the pocket, as in the plain arrangement (recipe_bag.c): they press the game's LEFT and RIGHT */
+        const u32 k = eidos_ui_keys_pressed();
+
+        eidos_ui_take_keys(BW_KEY_L | BW_KEY_R);
+        if (k & (BW_KEY_L | BW_KEY_R)) {
+            ui_game_key((k & BW_KEY_L) ? BW_KEY_LEFT : BW_KEY_RIGHT);
+        }
+    }
     page_hints(v, m);
     ui_theme_pages()->bag(c, m);
 

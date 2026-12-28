@@ -171,6 +171,12 @@ typedef struct UiBattle {
     UiPageHints hints;
     int free_y;                 /* out: a mod's small notices at the right go under this row; 0: at the top */
     int foot_h;                 /* out: the rows the key hints' bar takes      */
+
+    /* POCKETS: every item used lately, the newest first (`last` is one of them), and how many a pocket holds */
+    const char *last_label;     /* the game's word for them                    */
+    int n_last, last_cur;
+    UiBattleRow lasts[4];
+    int pocket_n[4];            /* in the rows' order                          */
 } UiBattle;
 
 #endif /* EIDOS_UI_THEME_BATTLE_H */

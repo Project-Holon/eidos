@@ -15,8 +15,9 @@ int g_party_forget_to = -1;    /* the slot those steps lead to: lit from the pre
 static u32 g_forget_step_frame;
 
 /* The slot an arrow leads to on the page: 0 1 / 2 3 / the new move, 4. */
-static int forget_target(int cur, u32 keys)
+static int forget_target(int cur, u32 keys, int column)
 {
+    if (column) return (keys & BW_KEY_UP) ? (cur + 4) % 5 : (keys & BW_KEY_DOWN) ? (cur + 1) % 5 : cur;
     if (keys & BW_KEY_LEFT) return cur < 4 ? cur ^ 1 : cur;
     if (keys & BW_KEY_RIGHT) return cur < 4 ? cur ^ 1 : cur;
     if (keys & BW_KEY_UP) return cur == 4 ? 2 : cur >= 2 ? cur - 2 : 4;
@@ -61,7 +62,7 @@ void party_forget_keys(const SummaryView *s, u32 in_frame, PartyForget *f)
         eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
         keys = eidos_ui_keys_pressed() & (BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
         if (keys != 0 && g_party_forget_steps == 0 && s->cursor <= 4) {
-            int to = forget_target(s->cursor, keys), d = to - s->cursor;
+            int to = forget_target(s->cursor, keys, f->column), d = to - s->cursor;
 
             /* the game's column wraps through five slots: the shorter way */
             if (d > 2) d -= 5;
@@ -109,7 +110,7 @@ void party_forget_click(const PartyForget *f, int slot)
 void party_forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int mw, int mh,
                         u32 in_frame)
 {
-    PartyForget f;
+    PartyForget f = { 0 };
     int picking, held, busy;
     int ix = mx + 8, iy = my + 4 + 22 + 6, iw = mw - 16;
     int nav_y = my + mh - 6 - 18, i, hov = -1, shown, st;

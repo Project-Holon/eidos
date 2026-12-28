@@ -248,7 +248,7 @@ UiBattle *bt_page_begin(EidosUiCtx *c, const EidosUiFrame *in, const Bt *b, int 
     m->hints.right = "";
     m->cur = -1;
     m->press_age = UI_NEVER;
-    m->last.words = m->last.right = "";
+    m->last.words = m->last.right = m->last_label = "";
     m->ability[0].gone = m->ability[1].gone = UI_NEVER;
     fill_foes(c, b, m);
     fill_mine(c, b, m);
