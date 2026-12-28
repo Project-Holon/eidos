@@ -52,6 +52,10 @@ names places in Black's program, in names and in numbers. The tool joins each
 one to the other game through the name both trees give it. An address nothing
 joins stops the configure.
 
+An overlay's object that its C uses by value is a copy of the port's
+(`tools/ovlink.py`). The copy ends at the next named address. The game tree's
+`layout/object_sizes.tsv` lists the objects that are longer than that.
+
 The game's own C is used wherever a 32-bit host can run it. Black's stand-ins
 for its heap, arena, scheduler and graphics state are left out.
 

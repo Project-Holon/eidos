@@ -57,6 +57,7 @@
 /* engine/ui/core/script.c: a test's own steps (ui.h) */
 int eidos_ui_script_shot(char *name, int cap);
 int eidos_ui_script_quit(void);
+int eidos_ui_script_frozen(void);
 
 extern const BwOvlImageSet bw_ovl_set_boot;     /* tools/ovlink.py */
 extern const BwDataImage bw_arm9_data;          /* tools/armdata.py */
@@ -525,6 +526,7 @@ static void on_halt(void *user)
         } else {
             snprintf(path, sizeof path, "%s/window%06llu.bmp", g_run.shot_dir, n);
         }
+        (void)eidos_ui_script_frozen(); /* a `live` script is read on (the game goes on meanwhile: --live has the waits) */
         time_frame(n, bw_clock_ns());   /* (the game's part and the sound's) */
         if (!bw2_window_frame(&g_run.loop, scripted || shot_wanted(n) ? path : NULL)) {
             printf("eidos_bw2: the window was closed\n");
