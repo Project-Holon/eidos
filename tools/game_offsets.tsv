@@ -699,3 +699,8 @@ engine/ui/menus/card_page.c	TC_ID	ov111/viewer_main.c	ViewerInfo	row0Value
 engine/ui/menus/card_page.c	TC_NATURE	ov111/viewer_main.c	ViewerInfo	listIndex
 engine/ui/menus/card_page.c	TC_WORDS	ov111/viewer_main.c	ViewerInfo	decoData
 engine/ui/menus/card_page.c	VIEWER_HEAP	ov111/viewer_main.c	ViewerWork	heap
+engine/ui/field/cgear_page.c	GEAR_SAVE	ov029/c_gear.c	CGearWork	hexMap
+engine/ui/field/cgear_page.c	GEAR_COMMAND	ov029/c_gear.c	CGearWork	command
+engine/ui/field/cgear_page.c	GEAR_SHAPE	ov029/c_gear.c	CGearWork	skinIndex
+engine/ui/field/cgear_page.c	GEAR_GIRL	ov029/c_gear.c	CGearWork	colorTheme
+engine/ui/field/cgear_page.c	GEAR_ON	ov029/c_gear.c	CGearWork	commEnabled

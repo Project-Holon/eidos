@@ -4,6 +4,7 @@
  */
 
 #include "field.h"
+#include "cgear_page.h"
 
 extern u32   ZONEDATA_GetPlaceNameId(u32 id) WEAK;
 extern void  GF_STANDARD_GetCachedTime(u32 *time) WEAK;
@@ -228,6 +229,7 @@ static int field_match(void)
         u8 *list, *win;
 
         field_logf_scene("field");
+        cgear_page_want();
         /* the game's text at the game's own size (not while the C-Gear's
          * start-up shows on the bar: the bar keeps its size until it goes) */
         if (!field_intro_showing() && ((ui_textbox_field_active(f.fm) && text_holds(&f)) || field_choices_now(&f, &list, &win)
@@ -929,6 +931,18 @@ static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->cap_mix = capture_mix();
     view->stretch = encounter_effect() && !g3d_hw_wide_capture();
 
+    if (g_field_show_cgear == 2) {
+        /* the page of the C-Gear's colours, over the field; an event ends it */
+        if (f.mode != 0 || (GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0)) {
+            g_field_show_cgear = 0;
+        } else {
+            if (cgear_page_custom(c, view, in)) {
+                g_field_show_cgear = 1;     /* back to the menu it was opened from */
+            }
+            return;
+        }
+    }
+
     /* While an event runs, the bar slides up out of the way and comes back
      * after.  It stays through the game's place-name banner: its own name
      * changes instead. */
@@ -1223,7 +1237,18 @@ drawn:
     if (g_field_show_cgear == 1) {
         static u32 prev_b;
         int b = (in->buttons & BW_KEY_B) != 0;
-        int what = field_cgear_drop(c, in, cw, bh, comm, comm && last_cmd == 5, comm ? 15 : 0);
+        int what;
+
+        if (cgear_page_on()) {
+            const CgearLinks l = { comm, comm && last_cmd == 5, comm ? 15 : 0 };
+
+            what = cgear_page_menu(c, in, bh, &l);
+            if (what != 0) {
+                g_field_show_cgear = what == 2 ? 2 : 0;
+            }
+            return;                         /* the bar's clicks wait        */
+        }
+        what = field_cgear_drop(c, in, cw, bh, comm, comm && last_cmd == 5, comm ? 15 : 0);
 
         if (what == 1 || field_right_click(in) || (b && !prev_b)) {
             g_field_show_cgear = 0;
@@ -1243,10 +1268,12 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     field_draw(c, view, in);
     field_menu_tail(c, in);
+    cgear_page_tail(c, in);
 }
 
 static void field_reset(void)
 {
+    cgear_page_reset();
     g_field_show_cgear = 0;
     g_show_tracker = 0;
     g_field_intro_t = -1;

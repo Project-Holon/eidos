@@ -284,6 +284,9 @@ void eidos_ui_want_ds_scale(void);
  * recipe's round_scale left out (a theme's page of 640 x 360).  Only from a
  * recipe's match, each frame, while the theme draws its page. */
 void eidos_ui_want_own_scale(void);
+/* From a match, each frame: a page that draws at the window's own pixels
+ * (fine.h), for a theme that is not drawn so as a whole. */
+void eidos_ui_want_fine(void);
 /* The same, but the canvas keeps at least `rows` rows (a scene that shows
  * the game's lower screen as a sheet beside its text needs 216): the
  * largest whole scale that leaves them. */

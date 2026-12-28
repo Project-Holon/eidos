@@ -87,6 +87,20 @@ int dress_ui_now(DressUiNow *out);
  * only a pointer opens.  state: 0 off, 1 on, -1 none, -2 not available. */
 int cgear_ui_tile(int i, const char **name, int *state);
 int cgear_ui_press(int i);
+/* What a player goes through with the arrows (engine/ui/field/cgear_page.c):
+ * the menu with the player's board, or the page of its colours. */
+enum { CGEAR_UI_NONE, CGEAR_UI_MENU, CGEAR_UI_COLORS };
+typedef struct CgearUiNow {
+    int kind;               /* CGEAR_UI_*                                   */
+    int cur, n;             /* the menu's entry                             */
+    const char *name, *state;       /* it, and what it says ("": nothing)    */
+    int col, row;           /* the colours' frame, from 0                   */
+    int color;              /* UI_CGEAR_*                                   */
+    int shape;              /* 0 to 4                                       */
+    int refused;            /* the frame keeps its colour: why, in `words`  */
+    const char *words;
+} CgearUiNow;
+void cgear_ui_now(CgearUiNow *out);
 
 /* The Union Room's trade (engine/ui/menus/link_trade.c). */
 enum { TRADE_UI_SCENE, TRADE_UI_BROWSE, TRADE_UI_SUMMARY, TRADE_UI_CHOOSE };

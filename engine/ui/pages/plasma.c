@@ -325,10 +325,13 @@ static void shop(EidosUiCtx *c, UiShopPage *m)
 }
 
 const UiThemePages plasma_pages = {
-    .large = UI_LARGE_PC,
+    .large = UI_LARGE_PC | UI_LARGE_CGEAR,
+    .cgear_fine = 1,
     .hints = bw_hints,
     .card = plasma_card,
     .shop = shop,
     .townmap = townmap,
     .pc = plasma_pc,
+    .cgear = plasma_cgear,
+    .cgear_custom = plasma_cgear_custom,
 };
