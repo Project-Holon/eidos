@@ -460,6 +460,9 @@ typedef struct UiBagPage {
     UiSpot less10, more10;      /* out: the amount's arrows for ten            */
     int middle;                 /* out: 1: the chosen row always stands at seen / 2 and the list runs through it: `first`
                                    can be below 0, the rows outside the list have id 0 and no words */
+    int girl;                   /* the player's Bag is the girl's, 0: the boy's */
+    int sells;                  /* the shop buys here: the money belongs on the page */
+    UiSpot before, after;       /* out: arrows to the pocket before and after  */
 } UiBagPage;
 
 /* ---- the shop ---- */

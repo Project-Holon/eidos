@@ -319,6 +319,10 @@ static void page_clicks(const BagView *v, UiBagPage *m, int hint)
                 return;
             }
         }
+        if (m->n_pocket > 0 && ((ui_spot_hit(&m->before) | ui_spot_hit(&m->after)) & EIDOS_UI_CLICK)) {
+            bag_tap_pocket((v->pocket + ((ui_spot_hit(&m->after) & EIDOS_UI_CLICK) ? 1 : m->n_pocket - 1)) % m->n_pocket);
+            return;
+        }
         for (i = 0; m->slide == 0 && i < m->n_row; i++) {
             if (m->row[i].item.id == 0) {
                 continue;
@@ -436,18 +440,21 @@ void bag_page(EidosUiCtx *c, const EidosUiFrame *in, const BagView *view)
     m->price = (m->step == UI_BAG_AMOUNT || m->step == UI_BAG_ASK) && bag_sells(v) && m->shown.id != 0
                ? bag_sell_total(v, (u32)m->shown.id, m->amount) : UI_NO_VALUE;
     m->money = bag_money(v);
+    m->girl = bag_of_girl(v);
+    m->sells = bag_sells(v);
     g_step_was = m->step;
     page_hints(v, m);
     ui_theme_pages()->bag(c, m);
 
-    if (m->step == UI_BAG_ASK && m->ask.n == 2) {
-        /* YES and NO stand side by side; the game's list has them under each other */
+    if ((m->step == UI_BAG_ASK && m->ask.n == 2) || ((m->step == UI_BAG_ACTIONS || m->step == UI_BAG_KINDS) && m->ask.n > 1
+        && m->ask.spot[0].r.w > 0 && m->ask.spot[0].r.y == m->ask.spot[1].r.y)) {
+        /* the answers stand side by side; the game's list has them under each other */
         const u32 k = eidos_ui_keys_pressed();
 
         eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
-        if ((k & BW_KEY_LEFT) && m->ask.cur == 1) {
+        if ((k & BW_KEY_LEFT) && m->ask.cur > 0) {
             ui_game_key(BW_KEY_UP);
-        } else if ((k & BW_KEY_RIGHT) && m->ask.cur == 0) {
+        } else if ((k & BW_KEY_RIGHT) && m->ask.cur >= 0 && m->ask.cur < m->ask.n - 1) {
             ui_game_key(BW_KEY_DOWN);
         }
     }
