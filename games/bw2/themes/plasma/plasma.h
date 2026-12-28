@@ -139,6 +139,10 @@ void pl_field_list(EidosUiCtx *c, const PlTalkShape *shape, UiFieldList *m);
 void pl_answers(EidosUiCtx *c, const PlTalkShape *shape, const UiPageIn *in, UiAnswers *a, PlChoice *choice, float top, float foot,
                 float least, u32 rgb);
 
+/* What is said on a page: a bar across its foot, and the answers on it; `least` how high it is at least (0: as its words
+ * need), so that it covers a piece of the page whole. */
+void pl_say_over(EidosUiCtx *c, const PlTalkShape *shape, const UiPageIn *in, UiSay *m, float least, u32 rgb);
+
 /* ---- the line that rules a page ---- */
 
 /* Horos': one point on row `mid`, the line goes to the right above and below it.  Helix's leans; `mid` is half way down. */
@@ -182,6 +186,10 @@ float pl_page_head(EidosUiCtx *c, const UiPageIn *in, int entry, const char *tit
 
 /* What stands at its right end: a thing's name and, before it, its picture. */
 void pl_bar_thing(EidosUiCtx *c, const PlSet *s, const UiPageIn *in, const char *name, const UiImage *icon);
+/* What a page takes: the thing's picture and name, and how many of it the Bag has. */
+void pl_bar_price(EidosUiCtx *c, const PlSet *s, const UiPageIn *in, const UiPageItem *q);
+/* A number at its end with the words before it smaller ("Medals Collected 30/42"): cut at the last blank. */
+void pl_bar_count(EidosUiCtx *c, const PlSet *s, const UiPageIn *in, const char *text);
 /* The key hints with a button at their right end. */
 void pl_hints_button(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, UiPageButton *b);
 
@@ -189,6 +197,14 @@ void pl_hints_button(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, UiPageBu
 
 /* The coloured field its picture stands on, to `right`: a kept part of its own; its feet are on row `floor_y`. */
 void pl_field(EidosUiCtx *c, const UiPageIn *in, const PlType *t, float floor_y, float right);
+/* The same in a part that is being drawn, as wide as the page. */
+void pl_field_here(EidosUiCtx *c, const UiPageIn *in, const PlType *t, float floor_y);
+/* A field of one colour, with its stripe and foot. */
+PlType pl_field_type(u32 rgb);
+/* A person's picture with its shadow, x its middle and foot the row of its feet; no higher than `room`. */
+void pl_figure(EidosUiCtx *c, const UiImage *im, float x, float foot, float room);
+/* The box of a picture's own pixels, `low` its last row. */
+void pl_own_box(const UiImage *im, int *l, int *r, int *low);
 /* The party's page with the neighbour chosen, drawn ahead (fx_spare_begin): called once a frame after the page. */
 void pl_party_ahead(EidosUiCtx *c, const UiPartyPage *m, void (*page)(EidosUiCtx *c, UiPartyPage *m));
 /* Its picture, x the middle and foot the row of its feet; no higher than `room`.  Its shadow is drawn before it. */
@@ -246,6 +262,11 @@ void pl_nature(const UiSummaryPage *m, char *out, size_t n);
 void pl_summary_who(EidosUiCtx *c, const UiSummaryPage *m, const PlLine *l, float x, float exp_w);
 void pl_summary_tabs(EidosUiCtx *c, const PlSet *s, UiSummaryPage *m, const PlLine *l, float x);
 
+/* The list of moves (UiMovesPage) as a summary: who it is about; and, when a move has to go, all of its page. */
+void pl_moves_summary(const UiMovesPage *m, UiSummaryPage *q);
+/* The page of a move that has to go, drawn by the summary's; its places go back into `m`. */
+void pl_moves_forget(EidosUiCtx *c, UiMovesPage *m, void (*summary)(EidosUiCtx *c, UiSummaryPage *m));
+
 /* ---- the Bag's and the shop's pieces ---- */
 
 /* A pocket's colour. */
@@ -290,6 +311,30 @@ void pl_save_said(EidosUiCtx *c, const UiSavePage *m, float room, PlSaid *out);
 void pl_save_date(const char *s, char day[40], char time[16]);
 /* All of the page that stays as it is while the choice moves, as a part's key. */
 u32 pl_save_key(const UiSavePage *m);
+
+/* ---- the Medal Box and the Medal Rally (medals.c) ---- */
+
+#define PL_MEDAL_RGB 0xE8B820u  /* the chosen row's strip                  */
+u32 pl_medal_tick(const PlSet *s, int chosen);
+/* A tick, its middle at (x, y). */
+void pl_tick(EidosUiCtx *c, float x, float y, u32 rgb);
+u32 pl_medals_key(const UiMedalsPage *m);
+/* The chosen Medal on its colour, its name and day over it, left of the line at x; `at` the picture's middle. */
+void pl_medal_left(EidosUiCtx *c, const UiMedalsPage *m, const PlLine *l, float x, float at);
+/* What it is for, or what the page asks; how high its piece is at least. */
+float pl_medal_note(EidosUiCtx *c, const PlSet *s, const UiMedalsPage *m, const PlLine *l, float x);
+/* The manual's words between the line and `right`. */
+void pl_medal_manual(EidosUiCtx *c, const PlSet *s, const UiMedalsPage *m, const PlLine *l, float x, float right);
+/* The page of another player's Medals. */
+void pl_rally(EidosUiCtx *c, int leans, UiRallyPage *m);
+
+/* The Badges (badges.c). */
+void pl_badges(EidosUiCtx *c, int leans, UiBadgesPage *m);
+/* What the player just got (note.c). */
+void pl_field_note(EidosUiCtx *c, const PlTalkShape *shape, UiFieldNote *m);
+/* A new game's first questions, and the first Pokemon (opening.c). */
+void pl_begin(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiBeginPage *m);
+void pl_first(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiFirstPage *m);
 
 /* ---- a part's key ---- */
 

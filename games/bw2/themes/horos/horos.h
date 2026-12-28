@@ -34,8 +34,32 @@ void ho_field_talk(EidosUiCtx *c, UiFieldTalk *m);
 void ho_field_list(EidosUiCtx *c, UiFieldList *m);
 void ho_party(EidosUiCtx *c, UiPartyPage *m);
 void ho_summary(EidosUiCtx *c, UiSummaryPage *m);
+void ho_moves(EidosUiCtx *c, UiMovesPage *m);
+void ho_medals(EidosUiCtx *c, UiMedalsPage *m);
+void ho_rally(EidosUiCtx *c, UiRallyPage *m);
 void ho_bag(EidosUiCtx *c, UiBagPage *m);
 void ho_shop(EidosUiCtx *c, UiShopPage *m);
+
+/* ---- the rows of the moves (moverow.c) ---- */
+
+#define HO_MOVES_X 315.75f      /* the line's place beside a list of them  */
+#define HO_MOVE_H 128.25f       /* the open one                            */
+#define HO_MOVE_REST 46.5f      /* a closed one with its numbers           */
+
+typedef struct HoMoves {
+    EidosUiCtx *c;
+    const PlSet *s;
+    const PlLine *line;
+    float x, end, right;        /* the line's place, the rows' end, where words end */
+    u32 rgb;
+    const char *power, *accuracy;       /* the words for the numbers       */
+} HoMoves;
+/* From row y, h high; fresh: the new one.  Closed with its type, its PP and its numbers. */
+void ho_move_closed(const HoMoves *p, const UiPageMove *v, float y, float h, int fresh);
+/* Only its type, its name and its PP. */
+void ho_move_short(const HoMoves *p, const UiPageMove *v, float y, float h);
+/* The one at the point, with `text` under it. */
+void ho_move_open(const HoMoves *p, const UiPageMove *v, float y, float h, int fresh, const char *text);
 
 /* ---- the list of the Bag and the shop (goods.c) ---- */
 

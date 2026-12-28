@@ -4,6 +4,8 @@
  * leans (PlLine, plasma.h).
  */
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 
 #include "plasma.h"
 
@@ -268,18 +270,19 @@ void pl_slab(EidosUiCtx *c, const PlSet *s, const PlLine *l, float x, float y0, 
 {
     const float end = x + pl_off(l, y0);
     const float at[4] = { l->mid, x, y0, y1 };
-    float least, most;
+    float least, most, from;
     FxPart part;
 
     pl_off_ends(l, y0, y1, &least, &most);
+    from = fminf(-150.0f, -most - 9.0f);        /* on a tall page the line's copy goes far to the right */
     if (!pl_part(c, &part, "slab", l->leans * 2 + chosen, fx_key(rgb, at, sizeof at), 0.0f, y0, x + most, y1)) {
         return;
     }
-    pl_band_shade(c, l, -150.0f, x, y0, y1, chosen ? s->on_top : s->row_top, chosen ? s->on_low : s->row_low);
+    pl_band_shade(c, l, from, x, y0, y1, chosen ? s->on_top : s->row_top, chosen ? s->on_low : s->row_low);
     if (chosen) {
         pl_box(c, 0.0f, y0, 5.25f, y1, rgb, 255);
     } else {
-        pl_band_dots(c, l, -150.0f, x, y0, y1, s->row_dot, 255, 3.0f, 0.75f);
+        pl_band_dots(c, l, from, x, y0, y1, s->row_dot, 255, 3.0f, 0.75f);
     }
     pl_box(c, -6.75f, y0 - 1.2f, end, y0 + 0.9f, PL_INK, 255);
     pl_box(c, -6.75f, y0 - 0.525f, end, y0 + 0.525f, s->edge, 255);
@@ -293,6 +296,35 @@ void pl_bar_thing(EidosUiCtx *c, const PlSet *s, const UiPageIn *in, const char 
     pl_text_right(c, right, 11.625f, name, s->ink, pl_row_shadow(s, 0), 4);
     if (icon != NULL) {
         fx_image(c, right - 6.0f - w - (float)icon->w, 11.625f - (float)icon->h / 2.0f, icon, 3, 255, 0, 0);
+    }
+}
+
+void pl_bar_price(EidosUiCtx *c, const PlSet *s, const UiPageIn *in, const UiPageItem *q)
+{
+    char t[96];
+
+    if (q->id == 0) {
+        return;
+    }
+    if (q->count == UI_NO_VALUE) {
+        snprintf(t, sizeof t, "%s", q->name);
+    } else {
+        snprintf(t, sizeof t, "%s x%d", q->name, q->count);
+    }
+    pl_bar_thing(c, s, in, t, q->icon);
+}
+
+void pl_bar_count(EidosUiCtx *c, const PlSet *s, const UiPageIn *in, const char *text)
+{
+    const float right = (float)(in->w - in->safe_r) - 10.5f;
+    const char *const cut = strrchr(text, ' ');
+    const char *const number = cut != NULL ? cut + 1 : text;
+    char word[80];
+
+    pl_text_right(c, right, 11.625f, number, s->ink, pl_row_shadow(s, 0), 4);
+    if (cut != NULL) {
+        snprintf(word, sizeof word, "%.*s", (int)(cut - text), text);
+        pl_text_right(c, right - fx_text_w(c, number, UI_FONT_LARGE, 4) - 6.0f, 11.625f, word, s->dim, pl_row_shadow(s, 0), 3);
     }
 }
 

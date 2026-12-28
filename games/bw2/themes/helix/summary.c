@@ -426,12 +426,7 @@ static void draw_ribbons(const Page *p)
         pl_text(p->c, p->x + 16.5f + pl_off(&p->line, p->under + 22.5f), p->under + 22.5f, m->no_ribbons, p->s->dim, pl_row_shadow(p->s, 0), 4);
     }
     under_edge(p);
-    if (first > 0) {
-        pl_arrow(p->c, p->end + pl_off(&p->line, PL_TOP + 10.5f) + 13.5f, PL_TOP + 10.5f, -1.0f, 3.75f, p->s->ink);
-    }
-    if (first + shown < m->n_ribbon) {
-        pl_arrow(p->c, p->end + pl_off(&p->line, p->under - 9.0f) + 13.5f, p->under - 9.0f, 1.0f, 3.75f, p->s->ink);
-    }
+    he_more(p->c, p->s, &p->line, p->end, p->under + 1.5f, first > 0, first + shown < m->n_ribbon, NULL);
 }
 
 /* ---- the page ---- */

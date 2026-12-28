@@ -192,3 +192,36 @@ void pl_field_list(EidosUiCtx *c, const PlTalkShape *shape, UiFieldList *m)
     pl_answers(c, shape, &m->in, &m->list, &choice, (float)m->bar + 16.0f, foot - 9.0f, 172.5f, pl_entry_rgb(UI_ENTRY_DEX));
     pl_hints(c, &m->in, &m->hints, 0);
 }
+
+#define OVER_H 52.5f            /* the bar on a page, with up to two lines  */
+#define OVER_LINE 18.75f
+
+void pl_say_over(EidosUiCtx *c, const PlTalkShape *shape, const UiPageIn *in, UiSay *m, float least, u32 rgb)
+{
+    static PlChoice choice;
+    const PlSet *s = pl_set(in->look);
+    const float foot = (float)(in->h - pl_foot_h(in)), left = (float)in->safe_l + 16.5f, w = (float)in->w;
+    float y = foot;
+    PlWords words;
+    FxPart part;
+
+    pl_words(c, &m->said, m->words, w - (float)in->safe_r - 27.0f - left, &words);
+    if (words.n > 0) {
+        y -= fmaxf(least, OVER_H + (words.n > 2 ? (float)(words.n - 2) * OVER_LINE : 0.0f));
+        if (pl_part(c, &part, "plasma said", 0, fx_key(0, &y, sizeof y), 0.0f, y, w, foot)) {
+            const FxPoint body[4] = { { 0.0f, y + 3.6f }, { w, y + 3.6f }, { w, foot }, { 0.0f, foot } };
+
+            pl_box(c, 0.0f, y - 1.05f, w, foot, PL_INK, 255);
+            pl_box(c, 0.0f, y, w, y + 2.55f, s->accent, 255);
+            pl_shade(c, body, 4, s->row_top, s->row_low);
+            pl_dots(c, body, 4, s->row_dot, 255, 3.0f, 0.75f);
+            fx_part_end(c, &part);
+        }
+        pl_words_draw(c, s, &words, left, (y + 2.55f + foot) / 2.0f - (float)(words.n - 1) * OVER_LINE / 2.0f - 15.9f);
+        if (words.said != NULL && words.said->more) {
+            pl_arrow(c, w - (float)in->safe_r - 9.0f, foot - 9.0f, 1.0f, 3.75f, s->accent);
+        }
+    }
+    m->top = words.n > 0 ? (int)y : in->h;
+    pl_answers(c, shape, in, &m->ask, &choice, PL_TOP + 16.0f, y - 9.0f, 142.5f, rgb);
+}

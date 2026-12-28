@@ -88,3 +88,19 @@ void he_fact(EidosUiCtx *c, const PlSet *s, const HeLane *l, float y, const char
     pl_text_right(c, right, y + 7.5f, value, s->ink, pl_row_shadow(s, 0), 3);
     pl_lean(c, x, right, y + 16.5f, he_words(l, y + 17.25f), right, y + 17.25f, pl_mix(s->ground, s->dim, 0.4f), 255);
 }
+
+void he_more(EidosUiCtx *c, const PlSet *s, const PlLine *l, float end, float foot, int above, int below, UiSpot spot[2])
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        const float y = foot - (i == 0 ? 25.5f : 10.5f), x = end + pl_off(l, y) + 13.5f;
+
+        if (i == 0 ? above : below) {
+            pl_arrow(c, x, y, i == 0 ? -1.0f : 1.0f, 3.75f, s->ink);
+            if (spot != NULL) {
+                spot[i].r = (EidosUiRect){ (int)x - 10, (int)y - 7, 34, 15 };
+            }
+        }
+    }
+}
