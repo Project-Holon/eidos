@@ -3,11 +3,14 @@
  * layout, on this game's own backdrop.
  *
  * sdk/battle_view.c does this for Black and White, beside their battles on the
- * real map.  Two things (sdk/battle_sprites.c does the work):
+ * real map.  Three things (sdk/battle_sprites.c does the work):
  *
  *   - the effects' 2D sprites (BTLV_CLACT: the ball that falls and shakes
  *     after a throw, a few moves' sprites) go into the 3D picture, since the
  *     one-screen battle does not show the game's 2D;
+ *   - a rotation battle's rotate buttons turn the player's Pokemon to the order
+ *     the move screen shows, with the game's own turn, instead of the game's
+ *     camera swing (ov/patch_ov168_btlv_input.c; which way: sdk/ui_text.c);
  *   - where each Pokemon was drawn (bw_battle_view_mon_box), for the choice of
  *     a target and the clicks on it.
  *
@@ -31,7 +34,8 @@ enum { OV_BTLV = 168 };
 
 /* the game's structs (ov168/btlv_effect_shared_types.h and the ones it names, arm9/mcss.c, arm9/g3d_camera.c) */
 enum {
-    EFF_MCSS = 0x190, EFF_CAMERA = 0x19C, EFF_CLACT = 0x1A0,
+    EFF_MCSS = 0x190, EFF_CAMERA = 0x19C, EFF_CLACT = 0x1A0, EFF_RULE = 0x1BC, EFF_MAIN = 0x1E4,
+    MAIN_CORE = 0x004, CORE_AUX = 0x1C4, AUX_INPUT = 0x0BC, INPUT_SCREEN = 0x058, INPUT_FLAGS = 0x068, MCSS_FLAGS = 0x510,
     MCSS_SPRITES = 0x008, MCSS_STRIDE = 0x5C, MCSS_COUNT = 14, SPRITE_POS = 0x48,
     WORK_TEX = 0x9C, WORK_PLTT = 0xC8, WORK_PLACE = 0xE0,
     CAMERA_G3D = 0x04, G3D_TYPE = 0x00, G3D_SIN = 0x04, G3D_COS = 0x08, G3D_ASPECT = 0x0C, G3D_NEAR = 0x14, G3D_FAR = 0x18,
@@ -43,6 +47,9 @@ typedef struct Point16 { int16_t x, y; } Point16;
 
 extern uint32_t *bw_dsref_ov168_gBtlvEff WEAK;    /* where the overlay keeps it (the export's data table) */
 extern void CLACT_GetActorPos(const void *actor, Point16 *out) WEAK;
+extern void ov168_BTLV_MCSS_StartRotation(void *mcss, int side, int dir, int sound) WEAK;
+extern int bw_rotation_preview_on(void);            /* sdk/ui_text.c */
+extern int bw_rotation_preview_step(uintptr_t battle, int count, int screen, int turning);
 /* engine/g2d/hwcompose.c: a screen's OBJs alone, 256 x 192 RGBA */
 int g2d_hw_objs_dsmem(int screen, uint8_t *out);
 
@@ -103,6 +110,23 @@ static int lens_of(uintptr_t eff, BwBattleLens *l)
     return l->fsin > 0.0f && l->fcos > 0.0f && l->aspect > 0.0f && l->zfar > l->znear;
 }
 
+/* A rotation battle: the player's Pokemon stand as the move screen shows them. */
+static void rotation_step(uintptr_t eff)
+{
+    const uintptr_t mcss = follow(eff + EFF_MCSS), battle = follow(eff + EFF_MAIN), core = battle != 0 ? follow(battle + MAIN_CORE) : 0;
+    const uintptr_t aux = core != 0 ? follow(core + CORE_AUX) : 0, input = aux != 0 ? follow(aux + AUX_INPUT) : 0;
+    int dir;
+
+    if (rd32(eff + EFF_RULE) != 3u || mcss == 0 || input == 0 || ov168_BTLV_MCSS_StartRotation == NULL || !bw_rotation_preview_on()) {
+        return;
+    }
+    dir = bw_rotation_preview_step(mcss, (int)((rd32(input + INPUT_FLAGS) >> 19) & 3u), (int)rd32(input + INPUT_SCREEN),
+                                   (rd32(mcss + MCSS_FLAGS) & 4u) != 0);
+    if (dir >= 0) {
+        ov168_BTLV_MCSS_StartRotation((void *)mcss, 0, dir, 1);
+    }
+}
+
 /* The snapshot of a frame is being made: its sprites are noted, and the effects' 2D goes in. */
 static void frame_hook(G3dBackdrop *out)
 {
@@ -116,6 +140,9 @@ static void frame_hook(G3dBackdrop *out)
 
     (void)out;                          /* (no scene of ours behind the game's) */
     g_n_drawn = 0;
+    if (eff != 0) {
+        rotation_step(eff);
+    }
     for (i = 0; sprites != 0 && i < MCSS_COUNT; i++) {
         const uintptr_t sp = sprites + MCSS_SPRITES + MCSS_STRIDE * i, work = follow(sp);
         const uint32_t pos = work != 0 ? rd32(sp + SPRITE_POS) : 0xFFu;
