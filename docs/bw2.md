@@ -164,7 +164,19 @@ folder, or where `--profile-dir` says.
 The new game's pages are drawn for the DS's frame. In a style with pages of its
 own for them, the ground behind the professor, the player and the rival goes on
 to the window's edges with its pattern (`beside` in `plat_gl.c`'s world shader
-and in `shaders/world.hlsl`).
+and in `shaders/world.hlsl`), under the widened 3D: the frames of the boy or girl
+question and the two figures are 3D models and slide on past the DS's edge.
+
+### The flight over Aspertia City
+
+The flight after the new game's questions is a 3D demo (demo 5 of overlay 293)
+with its own models in `a/1/5/8`, which end just past the DS's view. With one
+screen `games/bw2/world/flight_wide.c` replaces the town, the land north of it
+and the haze with wider ones before the demo reads them. They are made on the
+player's machine from the game's own pieces, by the recipes that
+`tools/map_edge_recipes_bw2.py --flight` writes into `flight_wide.inc` (a recipe
+that begins with `P` patches a model with its own textures, `sdk/map_blocks.c`).
+The other demos of that player are not widened.
 
 ### The edges of the maps
 
