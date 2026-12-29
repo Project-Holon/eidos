@@ -51,6 +51,7 @@ static const char *const k_outlines[] = { "off", "thin" };
 static const char *const k_frame_rates[] = { "original", "display" };
 static const char *const k_shadows[] = { "soft", "sharp", "original" };
 static const char *const k_intensities[] = { "light", "dark" };
+static const char *const k_remaster_light[] = { "auto", "day", "sunset", "night", "fixed" };
 static const char *const k_ui_themes[] = { "kosmos", "plasma", "harmonia" };
 static const char *const k_renderers[] = { "opengl", "native" };
 static const char *const k_transitions[] = { "original", "fast", "seamless" };
@@ -158,6 +159,10 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       1, k_offon, "", 0, NULL },
     { "Extras", "discord_status", "Discord status", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       1, k_discord, "", 0, NULL },
+    { "Extras", "remaster_sprites", "Remastered sprites", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      1, k_offon, "", 0, NULL },
+    { "Extras", "remaster_light", "Sprite lighting", EIDOS_OPTKIND_CHOICE, 0, 4, 1,
+      0, k_remaster_light, "", 0, NULL },
     /* the game's own (the save's): the defaults are CONFIG_Init's */
     { "Game", "text_speed", "Text speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       1, k_game_speeds, "", 0, NULL },

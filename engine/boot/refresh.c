@@ -240,6 +240,7 @@ static void pump(BootRun *run, int tick)
  * waited (most of a frame's time) reached the game a frame later. */
 void boot_refresh_wait(BootRun *run)
 {
+    g_follow = eidos_platform_follow_refresh(run->plat, 0);
     g_early = 0;
     if (eidos_refresh_rate() <= 0.0 || !eidos_platform_paced(run->plat) || !eidos_refresh_ready()) {
         eidos_platform_wait_frame(run->plat);

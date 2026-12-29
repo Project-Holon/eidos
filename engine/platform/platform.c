@@ -1406,7 +1406,7 @@ static void pacer_vsync(EidosPlatform *p, int ff)
     }
     /* (off while the player's fast forward is on, in its 1x moments too: the swapchain is not made again for each) */
     want = p->gl != NULL && ff == 1 && (g_fast_forward_locked || !(p->fast_on || g_fast_touch_on))
-           && (p->vsync_k > 0 || p->vsync_free)
+           && p->vsync_k > 0
            && eidos_settings_get(EIDOS_OPT_VSYNC) != 0;
     if (want != p->vsync_on) {
         p->vsync_on = want;
@@ -1484,14 +1484,12 @@ static u64 pace_next(EidosPlatform *p)
      * preview) runs on a new thread, and without this its screen stays black. */
     bw_thread_sleep_ns(1u);
 #endif
-#ifdef EIDOS_PS4
     /* The vblank is the last wait, and the clock above runs 0.5% short of it: the schedule would fall behind by that
      * much a frame, and a frame be dropped every two or three seconds to catch up.  So it follows the vblank, by at
      * most 1% of a frame; a frame that is truly late still counts. */
-    if (p->vsync_on && now > p->next_ns) {
+    if (p->vsync_on && p->vsync_k > 0 && now > p->next_ns) {
         p->next_ns += now - p->next_ns < step / 100u ? now - p->next_ns : step / 100u;
     }
-#endif
     p->lag_frames = now > p->next_ns ? (u32)((now - p->next_ns) / step) : 0;
     if (now > p->next_ns + 4 * step) {
         /* More than four frames behind: a breakpoint, a suspended machine or
@@ -1564,9 +1562,14 @@ void eidos_platform_wait_until(EidosPlatform *p, u64 until)
             /* Sleep the bulk, but leave about 2 ms: SDL_Delay may overshoot
              * by the host scheduler's resolution (1 ms at best). */
             eidos_delay_ms((Uint32)((left - 2000000ull) / 1000000ull));
-        } else {
-            /* The last stretch: yield the core instead of burning it. */
+        } else if (left > 350000ull) {
+            /* Yield until under 0.35 ms remain. */
             eidos_delay_ms(0);
+        } else {
+            /* Final sub-ms spin for accurate frame pacing on desktop/VRR. */
+            while (now_ns(p) < until) {
+            }
+            return;
         }
     }
 }

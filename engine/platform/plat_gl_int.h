@@ -154,6 +154,8 @@ struct EidosGl {
           u_id;
     GLint u_cap, u_captex, u_capoff, u_capmap, u_capsx;
     GLint u_sunmap, u_shade, u_lit, u_unit, u_edge, u_mapx, u_mapz, u_faint, u_painted;       /* the sun's shadows (plat_sun.h): only in the programs that draw them */
+    GLint u_esr_on, u_esr_alb, u_esr_nrm, u_esr_spill;                                      /* MasterUnima V5 remastered sprites (plat_esr.h) */
+    GLint u_esr_lcal, u_esr_ldyn, u_esr_params, u_esr_light, u_esr_shadow, u_esr_deep, u_esr_rim, u_esr_key;
     /* the wide picture of the field for an effect made from a capture of
      * the screen (eidos_gl_wide_take, plat_gl.c) */
     GLuint wide_tex, wide_fbo;
