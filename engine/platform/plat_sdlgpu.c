@@ -55,6 +55,17 @@ static void fps_frame(void)
  * layer (engine/boot/'s boot_sentinel; plat_gl.c's `sent`). */
 static const float k_sent[3] = { 84.f / 255.f, 168.f / 255.f, 52.f / 255.f };
 
+/* That colour as a screen shows it at full weight under the master brightness (plat_gl.c's sent_colour). */
+static void sent_colour(float out[3], int bmode, float bfac)
+{
+    const float left = bmode == 0 ? 1.f : bfac < 0.98f ? 1.f - bfac : 0.02f;
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        out[k] = k_sent[k] * left;
+    }
+}
+
 static SdlGpu *sg(EidosGpu *g) { return (SdlGpu *)g; }
 static const SdlGpu *sgc(const EidosGpu *g) { return (const SdlGpu *)g; }
 
@@ -449,9 +460,7 @@ static void draw_screens(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t, const S
             m[2] = s->has_zero;
             m[3] = 0;
             u[8] = s->bfac;
-            u[9] = k_sent[0];
-            u[10] = k_sent[1];
-            u[11] = k_sent[2];
+            sent_colour(&u[9], s->bmode, s->bfac);
             quad_n(cmd, pass, s->p_comp3d, tb, 4, dst[i], t.w, t.h, u, sizeof u);
             continue;
         }
@@ -610,9 +619,7 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
                 u[18] = s->bd[2];
             }
             u[19] = s->bfac;
-            u[20] = k_sent[0];
-            u[21] = k_sent[1];
-            u[22] = k_sent[2];
+            sent_colour(&u[20], s->no_fade ? 0 : s->bmode, s->bfac);
             quad_n(cmd, pass, s->p_world, tb, 6, world, dst.w, dst.h, u, sizeof u);
             if (s->mix > 0 && frozen && !blur && g_p_mix != NULL) {
                 /* a scene change blends the old picture out over the new

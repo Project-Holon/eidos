@@ -131,6 +131,17 @@ static const char *k_fs =
     "    color = vec4(sharp(tex, uv, texsize, dstsize), 1.0);\n"
     "}\n";
 
+/* The sentinel colour as `tex` shows it at full weight: the master brightness, down or up, takes the same share of
+ * every difference between two pictures.  (Left out, a blended 3D layer was faded twice.) */
+static void sent_colour(GLfloat out[3], int bmode, float bfac)
+{
+    const float left = bmode == 0 ? 1.f : bfac < 0.98f ? 1.f - bfac : 0.02f;
+
+    out[0] = 84.f / 255.f * left;
+    out[1] = 168.f / 255.f * left;
+    out[2] = 52.f / 255.f * left;
+}
+
 /*
  * A screen whose 3D layer the GPU drew.  `tex` is the screen composed with
  * the software 3D, `behind` the same screen with the 3D layer off, both at DS
@@ -1573,8 +1584,9 @@ static void draw_frame(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
             g->glUniform1f(g->u3_bfac, g->bfac);
             GL_SWITCH(g, g->u3_dil, g->dilate);
             {
-                static const GLfloat sent[3] = { 84.f / 255.f, 168.f / 255.f, 52.f / 255.f };
+                GLfloat sent[3];
 
+                sent_colour(sent, g->bmode, g->bfac);
                 g->glUniform1i(g->u3_zero, 3);
                 GL_SWITCH(g, g->u3_hasz, g->has_zero);
                 g->glUniform3fv(g->u3_sent, 1, sent);
@@ -1949,7 +1961,7 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g_one.frozen_ok = 0;
     }
     if (use_w || plain) {
-        static const GLfloat sent[3] = { 84.f / 255.f, 168.f / 255.f, 52.f / 255.f };
+        GLfloat sent[3];
 
         /* The field's world is kept each frame for a later modal.  It is drawn into the kept picture and that is copied
          * to the window: a copy taken from the window in the middle of its frame made a phone's GPU write the window
@@ -1987,6 +1999,7 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
 
             g->glUniform3fv(g_one.w_bd, 1, g_one.no_fade ? none : g_one.bd);
         }
+        sent_colour(sent, g_one.no_fade ? 0 : g->bmode, g->bfac);
         g->glUniform3fv(g_one.w_sent, 1, sent);
         g->glUniform1i(g_one.w_held, 4);
         GL_SWITCH(g, g_one.w_under, (g_one.under && frozen && g_one.frozen != 0) ? g_one.under : 0);
