@@ -308,10 +308,14 @@ int main(void)
     BW_CHECK_EQ("is the folder's too", file_is(path, "bw2"), 1);
     BW_CHECK_EQ("and one at the root alone", bw_mod_own_path(path, sizeof(path), T_C, "only_base.txt"), 0);
     BW_CHECK_EQ("is read there", file_is(path, "root"), 1);
+    BW_CHECK_EQ("a table of eidos's", bw_mod_table_path(path, sizeof(path), T_C, "balls.txt"), 0);
+    BW_CHECK_EQ("is the folder's or none", strcmp(path, T_C "/games/bw2/eidos/tables/balls.txt"), 0);
     bw_set_mod_root("");
     remove(T_C "/games/bw2/shared.txt");
     BW_RMDIR(T_C "/games/bw2");
     BW_CHECK_EQ("without the folder the mod is added", bw_add_mod_root(T_C), 0);
+    BW_CHECK_EQ("its table", bw_mod_table_path(path, sizeof(path), T_C, "balls.txt"), 0);
+    BW_CHECK_EQ("is the root's", strcmp(path, T_C "/eidos/tables/balls.txt"), 0);
     BW_CHECK_EQ("the game's file", bw_data_path(path, sizeof(path), "shared.txt"), 0);
     BW_CHECK_EQ("is the root's", file_is(path, "root"), 1);
     bw_set_mod_root("");

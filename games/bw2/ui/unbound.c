@@ -13,7 +13,6 @@
 #include "game_addr.h"
 
 #define GAME_TYPES        17u
-#define ICON_PALETTE_ROWS 756u      /* _IconPaletteTable: a byte for each icon */
 
 /* A function of cuts.tsv was called: said once each. */
 void ui_not_bound(const char *what)
@@ -144,12 +143,3 @@ int avatar_recolor(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, co
 int bw_type_ui_color(u32 type, u32 *rgb) { (void)type; (void)rgb; return 0; }           /* no added types */
 u32 bw_type_count(void) { return GAME_TYPES; }
 u32 bw_move_anim_request(u32 move) { return move; }                                     /* no added moves */
-const u16 *bw_item_icon_table(void) { return (const u16 *)(uintptr_t)GA_ITEM_GFX_MEMBER; }
-const u8 *bw_icon_palette_table(u32 *rows)
-{
-    if (rows != NULL) {
-        *rows = ICON_PALETTE_ROWS;
-    }
-    return (const u8 *)(uintptr_t)GA_ICON_PALETTE;
-}
-

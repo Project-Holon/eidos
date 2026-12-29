@@ -66,6 +66,8 @@ if(WIN32)
     add_compile_options(-mno-ms-bitfields -fno-unwind-tables -fno-asynchronous-unwind-tables)
 endif()
 set(EIDOS_HEAP_MATCHED ON)
+# this game's numbers of species, items and pictures (sdk/game_numbers.h)
+add_compile_definitions(EIDOS_GAME_NUMBERS_H="${_bw2}/game_numbers.h")
 
 # --- the port's sources, with this game's names and addresses ----------------
 
@@ -90,7 +92,7 @@ foreach(_f ${_bw2_files})
         list(APPEND BW_SDK_SOURCES ${_bw2_port}/${_f})
     endif()
 endforeach()
-list(APPEND BW_SDK_SOURCES ${_bw2}/port.c)
+list(APPEND BW_SDK_SOURCES ${_bw2}/port.c ${_bw2}/items.c)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/tools/portcopy.py ${_bw2}/port_sources.txt
     ${_bw2_addrs} ${_bw2}/tables.py)

@@ -104,7 +104,7 @@ static void find_own_scripts(void)
         char path[1200];
 
         if (root != NULL && strlen(root) + 16 < sizeof path) {
-            sprintf(path, "%s/" SCRIPT_ARCHIVE, root);
+            (void)bw_mod_game_path(path, sizeof path, root, SCRIPT_ARCHIVE);
             (void)bw_plat_list_dir(path, own_entry, NULL);
         }
     }
@@ -208,7 +208,7 @@ static void read_tables(const char *name, int (*parse)(const char *line, char *w
         if (root == NULL || strlen(root) + strlen(name) + 20 > sizeof path) {
             continue;
         }
-        sprintf(path, "%s/eidos/tables/%s", root, name);
+        (void)bw_mod_table_path(path, sizeof path, root, name);
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }

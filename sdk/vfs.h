@@ -98,10 +98,11 @@ int         bw_mod_order_at(u32 i);
  * when the mod has that folder:
  *
  *   - the game's own files (archives and their members, text banks, the sound
- *     archive: what the game itself reads) come from games/bw2/ only.  A member
+ *     archive: what the game itself reads) and the tables of eidos/tables/,
+ *     which name its members and ids, come from games/bw2/ only.  A member
  *     at the root was made from Black's, and the two games' members differ;
- *   - the files eidos reads (settings, strings, eidos/tables, rules, code) come
- *     from games/bw2/ where it has that file, else from the root.
+ *   - the mod's own files (settings, strings, rules, code) come from games/bw2/
+ *     where it has that file, else from the root.
  *
  * Without the folder both come from the root.  The manifest is always the
  * root's.  In Black and White the root is all there is.
@@ -112,6 +113,10 @@ int         bw_mod_order_at(u32 i);
 #define BW_MOD_GAMES_BW2 "games/bw2"
 int         bw_mod_game_path(char *out, size_t size, const char *root, const char *rel);
 int         bw_mod_own_path(char *out, size_t size, const char *root, const char *rel);
+
+/* eidos/tables/<name> of the mod in `root`.  The tables name members, banks
+ * and ids of the game, so they are the game's files by the rule above. */
+int         bw_mod_table_path(char *out, size_t size, const char *root, const char *name);
 
 /*
  * The player's own order: this list, in this order.

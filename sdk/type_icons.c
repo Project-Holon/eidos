@@ -295,7 +295,7 @@ static void read_types(void)
         if (root == NULL || strlen(root) + 32 > sizeof path) {
             continue;
         }
-        sprintf(path, "%s/eidos/tables/types.txt", root);
+        (void)bw_mod_table_path(path, sizeof path, root, "types.txt");
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }

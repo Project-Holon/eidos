@@ -70,20 +70,6 @@ int g_pm_version = 1;
 #endif
 int g_pm_language = 2;
 
-/* The numbers a mod may raise in Black (the source's port_limits.h asks
- * them): the game's own, in the order of its list. */
-u32 bw_limit_get(int id);
-
-u32 bw_limit_get(int id)
-{
-    static const u32 own[] = { 638u, 559u, 0x231u, 799u, 649u, 16u };
-
-    if (id < 0 || id >= (int)(sizeof own / sizeof own[0])) {
-        bw_panic("bw_limit_get", 0, "the game asks a limit this port does not know");
-    }
-    return own[id];
-}
-
 void bw_lang_init(void)
 {
 }

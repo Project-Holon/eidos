@@ -406,7 +406,7 @@ static void read_lines(void)
         if (root == NULL || strlen(root) + 40 > sizeof path) {
             continue;
         }
-        snprintf(path, sizeof path, "%s/eidos/tables/overworld.txt", root);
+        (void)bw_mod_table_path(path, sizeof path, root, "overworld.txt");
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }
@@ -562,7 +562,7 @@ void bw_ow_sprites_apply(void)
                     (unsigned)(ROW_LIMIT - AVATAR_ROWS));
             continue;
         }
-        snprintf(path, sizeof path, "%s/%s", root != NULL ? root : "", l->png);
+        (void)bw_mod_own_path(path, sizeof path, root != NULL ? root : "", l->png);
         if (bw_png_load(path, &png, why, sizeof why) != 0) {
             fprintf(stderr, "eidos: %s: %s: %s; left out\n", where, l->png, why);
             continue;

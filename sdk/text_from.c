@@ -138,7 +138,7 @@ static void read_text_from(void)
         if (root == NULL || strlen(root) + 40 > sizeof path) {
             continue;
         }
-        snprintf(path, sizeof path, "%s/eidos/tables/text_from.txt", root);
+        (void)bw_mod_table_path(path, sizeof path, root, "text_from.txt");
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }
@@ -197,7 +197,7 @@ static void mod_lang(const char *root, char out[3])
 /* A mod's line file (`<bank>.msg` or `<bank>.<lang>.msg`), 0 when read. */
 static int read_lines(const char *root, u32 bank, const char *lang, BwMsgLines *out)
 {
-    char path[1200];
+    char path[1200], rel[64];
     FILE *f;
     long size;
     char *text;
@@ -205,11 +205,11 @@ static int read_lines(const char *root, u32 bank, const char *lang, BwMsgLines *
 
     memset(out, 0, sizeof *out);
     if (lang != NULL) {
-        snprintf(path, sizeof path, "%s/a/0/0/2/%u.%s.msg", root, (unsigned)bank, lang);
+        snprintf(rel, sizeof rel, "a/0/0/2/%u.%.8s.msg", (unsigned)bank, lang);
     } else {
-        snprintf(path, sizeof path, "%s/a/0/0/2/%u.msg", root, (unsigned)bank);
+        snprintf(rel, sizeof rel, "a/0/0/2/%u.msg", (unsigned)bank);
     }
-    if ((f = fopen(path, "rb")) == NULL) {
+    if (bw_mod_game_path(path, sizeof path, root, rel) != 0 || (f = fopen(path, "rb")) == NULL) {
         return -1;
     }
     fseek(f, 0, SEEK_END);

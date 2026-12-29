@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../../sdk/game_numbers.h"
 #include "../../../sdk/plat_thread.h"
 #include "../../g3d/hw3d.h"
 #include "../map/map.h"
@@ -142,7 +143,7 @@ int sunk_body(int species)
 
     if (n < 0) {
         n = 0;
-        if (bw_arc_open(&arc, "a/0/9/8") == 0) {
+        if (bw_arc_open(&arc, GAME_DEX_ARCHIVE) == 0) {
             const long size = bw_arc_member_size(&arc, 2);
 
             all = size > 0 ? (unsigned char *)malloc((size_t)size) : NULL;

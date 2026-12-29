@@ -108,8 +108,7 @@ void bw_setup_set_home(const char *dir)
     }
 }
 
-/* The home every eidos program shares. */
-static int shared_home(char *out, size_t n)
+int bw_setup_shared_home(char *out, size_t n)
 {
     char buf[BW_SETUP_PATH_MAX];
     char probe[BW_SETUP_PATH_MAX];
@@ -134,9 +133,9 @@ int bw_setup_home(char *out, size_t n)
     char home[BW_SETUP_PATH_MAX];
 
     if (bw_family.home[0] == '\0') {
-        return shared_home(out, n);
+        return bw_setup_shared_home(out, n);
     }
-    return shared_home(home, sizeof(home)) == 0 ? join(out, n, home, bw_family.home) : -1;
+    return bw_setup_shared_home(home, sizeof(home)) == 0 ? join(out, n, home, bw_family.home) : -1;
 }
 
 int bw_setup_default_extract(char *out, size_t n)

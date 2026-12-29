@@ -113,7 +113,16 @@ Rows that would do nothing here are left out:
 | the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
 | the Multiplayer screen's own saves (`games/game<k>.sav`) and a built-in preview save in the style chooser | multiplayer (`sdk/save_games.c`) and a Black 2 save packed as `sdk/preview_save.c` has Black's |
 | the Network tab (title menu) | multiplayer (`games/bw2/nomods.c`) |
-| a mod's rules, tables, code, hooks and interface words | the events on this game's functions; until then the log says which parts of a mod do not run (`games/bw2/mods.c`) |
+| a mod's rules, most of its tables (`docs/game-tables.md`: read are `item_icons.txt`, `icon_palette.txt`, `machine_moves.txt`, `machine_items.txt`, `regional_dex.txt` and `pokedex.txt`), its code, hooks and interface words | the events on this game's functions; until then the log says which parts of a mod do not run (`games/bw2/mods.c`) |
+
+### What mods add
+
+A mod's files, settings, species, forms, items and moves work as in Black. The
+games number them apart (`games/bw2/game_numbers.h`, `docs/mods.md`), and one
+thing is kept elsewhere: the Bag pocket of an item is a table in the program
+with a row for each of the game's items. `games/bw2/items.c` reads it from the
+item's record, where Black has it and where both versions of this game hold the
+same value.
 
 ### The title menu
 

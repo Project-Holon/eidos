@@ -142,7 +142,7 @@ static void load(void)
         if (root == NULL || strlen(root) + 32 > sizeof path) {
             continue;
         }
-        sprintf(path, "%s/eidos/tables/cries.txt", root);
+        (void)bw_mod_table_path(path, sizeof path, root, "cries.txt");
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }

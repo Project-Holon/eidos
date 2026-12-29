@@ -26,6 +26,11 @@ sdk/mod_savedata.c
 sdk/mod_strings.c
 sdk/mod_vfs.c
 sdk/mod_bw.c
+sdk/bw_limits.c
+sdk/machines.c
+sdk/form_gfx.c
+sdk/dex_data.c
+sdk/learnsets.c
 sdk/dsmem.c
 sdk/mem_fast.c
 sdk/host_vm.c

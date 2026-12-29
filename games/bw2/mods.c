@@ -9,6 +9,7 @@
  * (docs/bw2.md).  sdk/mod_loader.c, with those parts, takes this file's place.
  */
 
+#include "bw_limits.h"
 #include "mod_event.h"
 #include "mod_loader.h"
 #include "mod_manifest.h"
@@ -19,6 +20,7 @@
 #include "mod_table.h"
 #include "mod_v6.h"
 #include "mods.h"
+#include "plat_dir.h"
 #include "vfs.h"
 
 #include <stddef.h>
@@ -54,6 +56,25 @@ static void say_not_run(const BwModManifest *m, const char *label)
     }
 }
 
+/* A table at the root of a mod that has files of its own for this game is not
+ * read (sdk/vfs.h, bw_mod_table_path): said, so that nobody looks for it. */
+static int table_entry(void *user, const char *name)
+{
+    const char *root = *(const char *const *)user;
+    char path[1200];
+    FILE *f;
+
+    if (bw_mod_table_path(path, sizeof path, root, name) != 0) {
+        return 0;
+    }
+    if ((f = fopen(path, "rb")) != NULL) {
+        fclose(f);
+        return 0;
+    }
+    fprintf(stderr, "eidos: mod %s: eidos/tables/%s is for Black and White, " BW_MOD_GAMES_BW2 " has none\n", root, name);
+    return 0;
+}
+
 static void load_one(u32 index)
 {
     const char *root = bw_mod_root_at(index), *name = bw_mod_name_at(index), *label;
@@ -81,6 +102,13 @@ static void load_one(u32 index)
     }
     g_manifests[g_manifest_count++] = m;
     bw_mod_strings_bind(m->state, root);
+    {
+        char dir[1200];
+
+        if (snprintf(dir, sizeof dir, "%s/eidos/tables", root) < (int)sizeof dir) {
+            (void)bw_plat_list_dir(dir, table_entry, &root);
+        }
+    }
     say_not_run(m, label);
 }
 
@@ -130,6 +158,8 @@ void bw2_mods_start(void)
 
     bw_mod_loader_stop_all();
     bw_mod_menu_start();
+    (void)bw_limits_apply();
+    bw2_items_reset();
     (void)bw_mod_loader_load_all();
     count = bw_mod_count();
     for (i = 0; i < count; i++) {

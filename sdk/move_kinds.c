@@ -219,7 +219,7 @@ void bw_move_kinds_load(void)
         if (root == NULL || strlen(root) + 40 > sizeof path) {
             continue;
         }
-        snprintf(path, sizeof path, "%s/eidos/tables/move_kinds.txt", root);
+        (void)bw_mod_table_path(path, sizeof path, root, "move_kinds.txt");
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }

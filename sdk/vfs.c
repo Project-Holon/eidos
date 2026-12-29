@@ -760,6 +760,20 @@ int bw_mod_game_path(char *out, size_t size, const char *root, const char *rel)
     return own_folder(root) ? join_own(out, size, root, rel) : join(out, size, root, rel);
 }
 
+int bw_mod_table_path(char *out, size_t size, const char *root, const char *name)
+{
+    char rel[128];
+    const int n = snprintf(rel, sizeof rel, "eidos/tables/%s", name);
+
+    if (n < 0 || (size_t)n >= sizeof rel || bw_mod_game_path(out, size, root, rel) != 0) {
+        if (size != 0) {
+            out[0] = '\0';          /* (no file has this name: a reader finds none) */
+        }
+        return -1;
+    }
+    return 0;
+}
+
 int bw_mod_own_path(char *out, size_t size, const char *root, const char *rel)
 {
     if (own_folder(root) && join_own(out, size, root, rel) == 0 && bw_plat_path_kind(out) != BW_PATH_NONE) {

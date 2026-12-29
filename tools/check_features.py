@@ -32,7 +32,7 @@ for d in ("sdk", "engine", "demo"):
                 continue
             text = open(os.path.join(base, f), encoding="utf-8", errors="replace").read()
             # a mod's table file: named next to eidos/tables/ (the path, or a loader given the name)
-            if "eidos/tables/" in text:
+            if "eidos/tables/" in text or "bw_mod_table_path" in text:
                 for m in re.finditer(r'eidos/tables/([a-z_]+\.txt)', text):
                     tables.add(m.group(1))
                 for m in re.finditer(r'(?:load_file|load_table|read_table|table_path)\([^;]*?"([a-z_]+\.txt)"', text):

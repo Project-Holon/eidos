@@ -209,7 +209,7 @@ void bw_wild_forms_load(void)
         if (root == NULL || strlen(root) + 40 > sizeof path) {
             continue;
         }
-        snprintf(path, sizeof path, "%s/eidos/tables/wild_forms.txt", root);
+        (void)bw_mod_table_path(path, sizeof path, root, "wild_forms.txt");
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }

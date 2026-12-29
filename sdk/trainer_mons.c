@@ -321,7 +321,7 @@ void bw_trmons_load(void)
         if (root == NULL || strlen(root) + 40 > sizeof path) {
             continue;
         }
-        sprintf(path, "%s/eidos/tables/trainer_mons.txt", root);
+        (void)bw_mod_table_path(path, sizeof path, root, "trainer_mons.txt");
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }

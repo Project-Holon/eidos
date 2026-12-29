@@ -64,6 +64,7 @@
 #include "port.h"
 #include "g2d.h"
 #include "bw_limits.h"
+#include "game_numbers.h"
 
 #define ITEM_MAX        627
 #define ITEM_TABLE_ADDR GA_ITEM_GFX_MEMBER
@@ -398,7 +399,7 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int gender, int frame)
     /* 650 and 651: the Egg and Manaphy's Egg; from 715 to the species
      * limit a mod's species */
     if (species == 0 || frame < 0 || frame > 1
-        || (species > MON_ICON_LAST && (species < 715 || species > bw_limit_get(BW_PORT_LIMIT_SPECIES_LAST)))) {
+        || (species > MON_ICON_LAST && (species < GAME_FIRST_SLOT || species > bw_limit_get(BW_PORT_LIMIT_SPECIES_LAST)))) {
         return NULL;
     }
     member = (u32)species * 2 + MON_ICON_FIRST;
@@ -411,7 +412,7 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int gender, int frame)
         if (form >= count) {
             form = 0;
         }
-        if (!shared && form != 0 && first >= 715u) {
+        if (!shared && form != 0 && first >= GAME_FIRST_SLOT) {
             member = (first + form - 1u) * 2 + MON_ICON_FIRST;      /* (a mod's form: its slot's icon) */
             pal_index = first + form - 1u;
         } else if (!shared && form != 0) {
@@ -507,7 +508,7 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int gender, int frame)
 #define RIG_PAL      18u
 #define RIG_FORMS    0x32F0u        /* the game's first form picture: slot 652 */
 #define RIG_FORM_PAL 0x37ADu        /* the game's palettes of colour-only forms */
-#define RIG_MOD_SLOT 715u           /* a mod's slots start here */
+#define RIG_MOD_SLOT GAME_FIRST_SLOT    /* a mod's slots start here */
 
 static BwArcFile g_rig_arc;
 static int       g_rig_arc_state;           /* 0 not tried, 1 open, -1 failed */

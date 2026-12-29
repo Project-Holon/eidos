@@ -11,4 +11,7 @@ void bw2_mods_start(void);
 /* Once a frame: the archive members a mod changed while the game runs. */
 void bw2_mods_frame(void);
 
+/* The pockets of the items (items.c) are read again: the mods changed. */
+void bw2_items_reset(void);
+
 #endif
