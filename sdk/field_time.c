@@ -78,7 +78,6 @@
  */
 
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1493,31 +1492,6 @@ static void refresh_loop(void)
     eidos_rate_log_refresh(0);
     camera_rests();
     (void)ask(show, last, to, 1, 0);
-}
-
-extern int eidos_ui_press_taken(void) GAME_WEAK;        /* engine/ui/ui.h; not in every link */
-
-/*
- * A battle's tick (stubs/ov/patch_ov094_btlv_effect_main.c): 1 when the interface took a press while a menu of the
- * battle waits, which the game's idle camera is to know.  EIDOS_IDLE_CAMERA_LOG=1 tells who saw each press and when the
- * camera begins to wander.
- */
-int eidos_idle_camera_press(int waits, int phase, int timer, u32 keys)
-{
-    static int on = -1, was;
-    const int taken = eidos_ui_press_taken != NULL && eidos_ui_press_taken();
-
-    if (!waits) {
-        return 0;                       /* (the press is forgotten all the same) */
-    }
-    if (on < 0) {
-        on = getenv("EIDOS_IDLE_CAMERA_LOG") != NULL;
-    }
-    if (on && (keys != 0 || taken || phase != was)) {
-        fprintf(stderr, "idle camera: phase %d, waited %d; the game's keys %03X, the interface took a press %d\n", phase, timer, (unsigned)keys, taken);
-    }
-    was = phase;
-    return taken;
 }
 
 /* A new run of the game (sdk/port_reset.c). */

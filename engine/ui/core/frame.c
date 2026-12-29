@@ -649,9 +649,6 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     if (g_ui_keys_edge != 0) {
         g_ui_mouse_live = 0;
     }
-    if ((g_ui_keys_edge & (g_ui_take | g_ui_tapped_keys)) != 0 || g_ui_pressed || g_ui_right) {
-        ui_note_press();        /* (g_ui_take: still the last frame's, what this frame's keys were kept from the game by) */
-    }
     {
         /* the arrows repeat while held, as the game's own lists do: after
          * KEY_REPEAT_WAIT frames, one step every KEY_REPEAT_STEP */
