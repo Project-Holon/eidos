@@ -223,9 +223,13 @@ kept in `remade_bw2/` beside the settings.
 What Black has and this game does not yet (`sets/backdrop/backdrop.c`): remade
 models, the gyms' devices as the files have them, N's
 close-up, the clouds under the League, the blocks of Black City and White Forest,
-the ball's shadow. White 2's own zones and areas
-(the pairs its program puts in place of Black 2's) are not used, so its Opelucid
-City is Black 2's.
+the ball's shadow.
+
+Each version's own places (Opelucid City, Black City or White Forest) come from the
+field's own map, so they are right in both. The area is read from the zone's
+header, not from `ZONEDATA_GetAreaId`, so two swaps of the game are missing: the
+areas 266 and 270 that Opelucid City takes in both games while a flag of the story
+is set (`EVENT_MAPCHANGE`, map replacement 0), and in White 2 area 250 for zone 157.
 
 ## Stand-ins
 
