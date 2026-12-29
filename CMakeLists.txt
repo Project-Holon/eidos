@@ -609,6 +609,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/particle_ext.c  # particle systems, handles and pools past the game's arrays
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/dex_save.c  # the dex's bits of species past the save's room
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/dex_data.c  # the regional table, shapes and letters of mod species
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/learnsets.c  # level-up lists and evolutions a mod left out
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mon_form.c  # a Pokemon's form past the box record's 5 bits
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/wild_forms.c  # a wild slot's form past the slot's 5 bits (wild_forms.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/form_gfx.c  # the pictures of a form a mod adds
@@ -2140,7 +2141,7 @@ foreach(t test_mod_surface test_mod_event test_mod_state test_mod_declare test_m
           test_mod_text test_mod_script test_mod_script_cmd test_mod_rule test_mod_timer test_mod_export
           test_mod_menu test_mod_input test_mod_handoff test_mod_restart
           test_mod_avatar test_mod_net test_save_games test_save_tidy test_save_species test_egg_repair test_battle_handlers test_battle_gimmick test_trainer_mons test_shops test_item_heal test_move_anims test_https
-          test_mod_catalog test_mod_strings test_balls test_crash_log test_png)
+          test_mod_catalog test_mod_strings test_balls test_learnsets test_crash_log test_png)
     add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
     target_include_directories(${t} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
