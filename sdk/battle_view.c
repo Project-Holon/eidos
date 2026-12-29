@@ -1988,6 +1988,21 @@ static int sprites_rotating(void)
     return gptr_ok(mw) && (rd32(mw, 0x510u) & 4u) != 0;
 }
 
+/* The move of the place (fx32) for a Pokemon on the rotation's circle, which goes round where the game put it; 0 for one
+ * at its slot, which has the move already, and when nothing turns. */
+static int turning_move(int pos, uintptr_t w, int32_t d[3])
+{
+    SlotMove m;
+    float q[3];
+
+    if (pos < 0 || pos > 7 || g_cur == NULL || !sprites_rotating() || slot_game_point(pos, w, q)) {
+        return 0;
+    }
+    slot_move_of(&g_cur->s, &m);
+    slot_delta(&m, 0, (uint32_t)pos, d);
+    return 1;
+}
+
 /* The player's own trainer (positions 8, 10, 12) in the room: at its slot
  * (the place's offsets on it), as the foe's.  The send-out puts it at a
  * point of its own before the camera (-15, -11, 0, framed bottom left on
@@ -2980,12 +2995,19 @@ static void capture(uintptr_t eff, int warp)
             uintptr_t sp = mw + MCSS_SPRITES + MCSS_STRIDE * i;
             uintptr_t mc = rd32(sp, 0);
             uint32_t k, pos = gptr_ok(mc) ? rd32(sp, MSPR_POS) : 0xFFu;
+            int32_t turn[3];
 
             if (pos > 13u) {
                 continue;
             }
             for (k = 0; k < 3; k++) {
                 g_frame.poke[g_frame.n_poke][k] = rdfx(mc, MCSSW_POS + 4u * k);
+            }
+            if (turning_move((int)pos, mc, turn)) {
+                /* (where it is drawn: the map in front of it is what is nearer than that) */
+                for (k = 0; k < 3; k++) {
+                    g_frame.poke[g_frame.n_poke][k] += (float)turn[k] / 4096.0f;
+                }
             }
             if (getenv("EIDOS_BATTLE_SPRITE_LOG") != NULL && pos <= 7u) {
                 /* (research: a Pokemon's sprite each frame: its place, its scale and its offset) */
@@ -3644,14 +3666,9 @@ static void draw_sized(void *sys)
         if (pos < 8) {
             /* where the game's battle has it: a slot; on the rotation's circle, where the game put it (drawn moved
              * as the slots are, the move put back after the draw); else (a move under way) the warp taken back */
-            int at_slot = slot_game_point(pos, w, q);
+            int32_t d[3];
 
-            if (!at_slot && sprites_rotating()) {
-                SlotMove m;
-                int32_t d[3];
-
-                slot_move_of(&g_cur->s, &m);
-                slot_delta(&m, 0, (uint32_t)pos, d);
+            if (turning_move(pos, w, d)) {
                 if (!pinned[i]) {
                     for (k = 0; k < 3; k++) {
                         keep_pos[i][k] = (int32_t)rd32(w, MCSSW_POS + 4u * k);
@@ -3663,7 +3680,7 @@ static void draw_sized(void *sys)
                     memcpy((void *)(w + MCSSW_POS + 4u * k), &v, 4);
                     p[k] += (float)d[k] / 4096.0f;
                 }
-            } else if (!at_slot) {
+            } else if (!slot_game_point(pos, w, q)) {
                 bmap_battle_unwarp(q, g_cur->s.foe_dy, g_cur->s.foe_dz);
             }
         } else {
