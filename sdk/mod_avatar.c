@@ -129,6 +129,7 @@
 
 #include "types.h"
 #include "mod_avatar.h"
+#include "overlay.h"
 
 /* ------------------------------------------------------------------ */
 /* The game's own types                                                */
@@ -711,6 +712,11 @@ static void update_animation(BwModAvatar *a, struct Mmdl *mmdl, int moved)
         if (a->acmd_base == base && a->acmd_dir == a->dir) {
             return;      /* the avatar already stands this way */
         }
+    }
+    /* Door transitions unload ov021 before deleting the old models.
+     * Keep the cached command unchanged until the lookup is available. */
+    if (!bw_overlay_is_loaded(21)) {
+        return;
     }
     code = (u16)FLDMMDL_ACMD_ConvertCodeByDir((int)a->dir, (int)base);
     FLDMMDL_SetAcmd(mmdl, code);
