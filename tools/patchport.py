@@ -19,7 +19,9 @@ number of an overlay or a text that changed is seen as well.
     PATCH  FUNCTION  WHAT  REASON           this function differs in WHAT
                                             (as the scan prints it: of more than
                                             12 places the number and a checksum),
-                                            read, and the patch is still right
+                                            read, and the patch is still right.
+                                            A|B: Black 2's and White 2's, where
+                                            the calls' distances differ
     PATCH  FUNCTION  -     REASON           this function is left out of the
                                             patch (games/bw2/ov has its own, or
                                             it is not wanted yet)
@@ -349,13 +351,14 @@ def main():
 
     if not args.list or not args.out_dir:
         raise SystemExit("--list and --out-dir")
+    white2 = os.environ.get("EIDOS_BW2_VERSION") == "white2"
     allowed, order, swaps = collections.defaultdict(dict), [], collections.defaultdict(list)
     left = []
     for row in uibind.rows(args.list, 1):
         if row[0] == "=":
             # (Black 2's place|White 2's)
             places = row[2].split("|")
-            region, addr = places[os.environ.get("EIDOS_BW2_VERSION") == "white2" and len(places) > 1].split(":")
+            region, addr = places[white2 and len(places) > 1].split(":")
             if (region, int(addr, 16)) not in p.o.game.at.get(row[1], ()):
                 raise SystemExit("%s: %s is not at %s" % (args.list, row[1], row[2]))
             p.o.game.at[row[1]] = {(region, int(addr, 16))}
@@ -368,7 +371,8 @@ def main():
             if row[1] == "~":
                 swaps[row[0]].append(re.sub(r"\\\\n|\\n", lambda m: "\n" if len(m.group()) == 2 else "\\n", row[2]).split(" => "))
             else:
-                allowed[row[0]][row[1]] = row[2]
+                what = row[2].split("|")
+                allowed[row[0]][row[1]] = what[white2 and len(what) > 1]
                 if row[2] == "-":
                     left.append("%s: %s left out: %s" % (row[0], row[1], row[3]))
     os.makedirs(args.out_dir, exist_ok=True)
