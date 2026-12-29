@@ -58,6 +58,10 @@
  *                                          some keeps its display list and has theirs after it, and the box grows to
  *                                          hold them.  The tiles' ground stays the game's
  * A patch takes a block of no tiles too ("NG": a place walked on rails).
+ *
+ * "P ARC MEMBER" in place of "p SRC" patches a model that is no block: a BMD0 with its own textures, member MEMBER of
+ * archive ARC (a scene of the 3D demo player that is a copy of a place).  Its parts are x, t, c, f, g, G and B, the
+ * tiles again from the blocks, and the rectangles count from the model's own middle.  What comes out is that file.
  */
 #include <math.h>
 #include <stdio.h>
@@ -146,15 +150,15 @@ static int tris_add(BTris *t, const BVtx *v)
     return 0;
 }
 
-/* The block's member, read whole. */
-static u8 *read_block(u32 member, u32 *size)
+/* A member of an archive, read whole. */
+static u8 *read_member(const char *rel, u32 member, u32 *size)
 {
     BwArcFile arc;
     long n;
     u8 *buf = NULL;
 
     *size = 0;
-    if (bw_arc_open(&arc, "a/0/0/8") != 0) {
+    if (bw_arc_open(&arc, rel) != 0) {
         return NULL;
     }
     n = member < arc.count ? bw_arc_member_size(&arc, member) : -1;
@@ -165,6 +169,51 @@ static u8 *read_block(u32 member, u32 *size)
     bw_arc_close(&arc);
     *size = n > 0 ? (u32)n : 0u;
     return buf;
+}
+
+/*
+ * A model with its own textures ("P"), in the shape of a block: the header of section offsets, the BMD0 with only
+ * its model counted, then the textures as the section after it.  scene_file makes the file again.
+ */
+#define SCENE 0xFFFFFFFFu               /* the member's number while such a model is patched */
+#define SCENE_HEAD 16u
+static char g_scene_arc[18];
+static u32 g_scene_member;
+
+static u8 *read_scene(u32 *size)
+{
+    u32 n = 0, tex;
+    u8 *f = read_member(g_scene_arc, g_scene_member, &n), *b = NULL;
+
+    *size = 0;
+    if (f != NULL && n > 0x18u && memcmp(f, "BMD0", 4) == 0 && rd16(f + 0x0E) == 2u) {
+        tex = rd32(f + 0x14);
+        if (tex < n - 8u && memcmp(f + tex, "TEX0", 4) == 0 && (b = (u8 *)malloc(SCENE_HEAD + n)) != NULL) {
+            b[0] = 'N';
+            b[1] = 'G';
+            wr16(b + 2, 2u);
+            wr32(b + 4, SCENE_HEAD);
+            wr32(b + 8, SCENE_HEAD + tex);
+            wr32(b + 12, SCENE_HEAD + n);
+            memcpy(b + SCENE_HEAD, f, n);
+            wr16(b + SCENE_HEAD + 0x0E, 1u);
+            *size = SCENE_HEAD + n;
+        }
+    }
+    free(f);
+    return b;
+}
+
+/* The patched model as the archive holds it: one file of the model and its textures. */
+static void scene_file(u8 *b, u32 *size)
+{
+    const u32 tex = rd32(b + 8) - SCENE_HEAD, n = *size - SCENE_HEAD;
+
+    memmove(b, b + SCENE_HEAD, n);
+    wr32(b + 8, n);
+    wr16(b + 0x0E, 2u);
+    wr32(b + 0x14, tex);
+    *size = n;
 }
 
 /* The parts of a block the builder needs. */
@@ -278,7 +327,8 @@ static int src_open(BSrc *s, unsigned member, int patch)
     memset(s, 0, sizeof *s);
     /* "WB": one tile plane; "GC": two (a bridge over a path), the same layout with one more section; "NG": none
      * (a place walked on rails: the model, then the placed objects), which only a patch takes */
-    if ((s->b = read_block(member, &s->size)) == NULL || s->size < 0x40u ||
+    s->b = member == SCENE ? read_scene(&s->size) : read_member("a/0/0/8", member, &s->size);
+    if (s->b == NULL || s->size < 0x40u ||
         !((s->b[0] == 'W' && s->b[1] == 'B') || (s->b[0] == 'G' && s->b[1] == 'C') ||
           (patch && s->b[0] == 'N' && s->b[1] == 'G'))) {
         return -1;
@@ -1061,11 +1111,13 @@ static void object_record(u8 *rec, const float *v)
  */
 static int build_patch(const char *s, u8 **out, u32 *out_size)
 {
+    const int scene = *s == 'P';
     BSrc src;
     BTris *tris = NULL;
     BBuf *prefix = NULL, file = { 0 }, objs = { 0 };
     u8 *state = NULL;                   /* a shape: 0 as it is, 1 read, 2 changed */
-    float member = 0.0f, box[6];
+    float number = 0.0f, box[6];
+    unsigned member;
     int rc = -1, box_set = 0;
     unsigned sh;
     PatchCopy copy = { NULL, NULL };
@@ -1074,7 +1126,12 @@ static int build_patch(const char *s, u8 **out, u32 *out_size)
     g_src_cx = g_src_cz = 0;
     g_only[0] = '\0';
     s++;
-    if (next_num(&s, &member) != 0 || src_open(&src, (unsigned)member, 1) != 0) {
+    if ((scene && next_word(&s, g_scene_arc) != 0) || next_num(&s, &number) != 0) {
+        FAIL;
+    }
+    g_scene_member = (u32)number;
+    member = scene ? SCENE : (unsigned)number;
+    if (src_open(&src, member, 1) != 0) {
         FAIL;
     }
     tris = (BTris *)calloc(src.nshapes, sizeof *tris);
@@ -1106,7 +1163,7 @@ static int build_patch(const char *s, u8 **out, u32 *out_size)
             box_set = 1;
             continue;
         }
-        if (op == 'o') {
+        if (op == 'o' && !scene) {
             float v[5] = { 0 };
             u8 rec[16];
 
@@ -1139,7 +1196,7 @@ static int build_patch(const char *s, u8 **out, u32 *out_size)
             if (op == 'c') {
                 g_src_cx = (int)v[0];
                 g_src_cz = (int)v[1];
-            } else if (patch_copy(&copy, &src, (unsigned)member, v) != 0) {
+            } else if (patch_copy(&copy, &src, member, v) != 0) {
                 FAIL;
             }
             continue;
@@ -1345,6 +1402,9 @@ static int build_patch(const char *s, u8 **out, u32 *out_size)
     *out = file.p;
     *out_size = file.n;
     file.p = NULL;
+    if (scene) {
+        scene_file(*out, out_size);
+    }
     rc = 0;
 done:
     for (sh = 0; sh < src.nshapes; sh++) {
@@ -1383,7 +1443,7 @@ int eidos_map_blocks_build(const char *recipe, u8 **out, u32 *out_size)
     while (*s == ' ' || *s == ';') {
         s++;
     }
-    if (*s == 'p') {
+    if (*s == 'p' || *s == 'P') {
         return build_patch(s, out, out_size);
     }
     memset(&src, 0, sizeof src);

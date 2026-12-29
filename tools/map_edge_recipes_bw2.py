@@ -4,6 +4,7 @@
     map_edge_recipes_bw2.py --c                    the table rows for games/bw2/ui/own/map_edges_recipes.inc
     map_edge_recipes_bw2.py --env [NAME..]         recipes as a value of the test switch EIDOS_MAP_EDGES_BUILD
     map_edge_recipes_bw2.py --list [NAME..]        "NAME<TAB>recipe" lines
+    map_edge_recipes_bw2.py --flight               the rows for games/bw2/world/flight_wide.inc
 
 Black 2's blocks draw past their own 32 x 32 tiles, about 8 tiles to each side: enough for the DS, not for a wide
 screen.  The recipes do the same a little further: each is a patch of one of the game's blocks (sdk/map_blocks.c, "p"),
@@ -607,6 +608,85 @@ def cells(pick=()):
     return out
 
 
+# The flight over Aspertia City that opens the game is a scene of the 3D demo player.  Its models are copies of the
+# blocks: the town (280 and 279) and the land north of it (281), one pair a season, and the clouds in a third model.
+# They count from the middle of block 280, so they get what the town's blocks get, and more of it: the camera flies
+# high over the woods, where nobody who walks there sees.
+FLIGHT_ARC = "a/1/5/8"
+FLIGHT_TOWN, FLIGHT_NORTH, FLIGHT_CLOUDS = (280, 281, 279, 282), (285, 286, 284, 287), (292,)    # (by season, from spring)
+
+
+def flight():
+    """{members: recipe}"""
+    p = aspertia()
+    ax, az = p.blocks[280]
+    town, north, clouds = [], [], []
+    p.blocks[282] = (2, 21)
+
+    def ground(z):
+        return north if z < az * 32 else town
+
+    def tiles(to, src, x0, z0, x1, z1, x, z, dy=0, only=()):
+        """The tiles of block src (of the grid) at x z, each texture of only by itself."""
+        cx, cz = p.blocks[src]
+        g = "g %d %d %d %d %d %d %d%s" % (src, x0 - cx * 32, z0 - cz * 32, x1 - cx * 32, z1 - cz * 32, x - ax * 32, z - az * 32,
+                                          " %g" % dy if dy else "")
+        to.append("c %d %d" % (cx - ax, cz - az))
+        for t in only:
+            to.extend(("f " + t, g))
+        to.append("f" if only else g)
+
+    def wood(dy, x0, z0, x1, z1, ox=0, oz=0):
+        to = ground(z0)
+        to.append("c 0 0")
+        for u in range(x0, x1, 30):
+            for v in range(z0, z1, 30):
+                su, sv, nu, nv = (u - ox) % 2, (v - oz) % 2, min(30, x1 - u), min(30, z1 - v)
+                to.append("g %d %d %d %d %d %d %d%s" % (WOOD, su, sv, su + nu, sv + nv, u - ax * 32, v - az * 32, " %g" % dy if dy else ""))
+
+    for part in p.parts:
+        src, x0, z0, x1, z1, x, z, dy, how = part
+        if src == WOOD:
+            wood(dy, x0, z0, x1, z1, *z)
+        else:
+            tiles(ground(z), src, x0, z0, x1, z1, x, z, dy)
+    for host, text, *of in p.drawn + p.far:
+        if of:
+            src, x0, z0, x1, z1, only, dx = of
+            if src == 281 or x1 <= 66 or only == ("grass01ax",):    # (the rest of Route 19's block comes whole)
+                tiles(north, src, x0, z0, x1, z1, x0 + dx, z0, 0, only)
+        elif text[0] == "t":            # block 281's painted pictures stand 32 tiles north of the models' middle
+            w = text.split()
+            for k in range(2, len(w), 6):
+                w[k + 2] = "%g" % (float(w[k + 2]) - 512)
+            north.append(" ".join(w))
+    tiles(north, 282, 66, 672, 96, 704, 66, 672)
+    tiles(north, 282, 64, 680, 66, 704, 64, 680)
+    wood(16, 80, 704, 96, 740)
+    # The haze over the land is one sheet, whose lower edge the ground hides.  Towards Route 19 the hills lie lower
+    # there, so east of what the DS shows it turns back to where they reach over that edge.
+    L, R, low, high, front, back = -65.6016, 26.3008, 9.2422, 29.2734, -81.0391, -91.9
+    s = lambda x: -49.75 + (x - L) * (177.75 + 49.75) / (R - L)
+    a, b, c, d = ("%g %g %g %g %g" % (x, y, front, s(x), t) for x, y, t in ((L, low, 64), (R, low, 64), (R, high, 0), (L, high, 0)))
+    clouds += ["x c12_cloud01 %s  %s  %s" % (a, b, c), "x c12_cloud01 %s  %s  %s" % (a, c, d)]
+    for x0, z0, x1, z1 in ((-125.0, front, 14.0, front), (14.0, front, 23.0, back), (23.0, back, 125.0, back)):
+        a, b, c, d = (x0, low, z0, 64), (x1, low, z1, 64), (x1, high, z1, 0), (x0, high, z0, 0)
+        for q in ((a, b, c), (a, c, d)):
+            clouds.append("t c12_cloud01 " + "  ".join("%.4f %g %g %.4f %g %s" % (x, y, z, s(x), t, UP) for x, y, z, t in q))
+    return {FLIGHT_TOWN: ";".join(town), FLIGHT_NORTH: ";".join(north), FLIGHT_CLOUDS: ";".join(clouds)}
+
+
+def flight_rows():
+    out = ["/* made by tools/map_edge_recipes_bw2.py --flight: change the recipes there */"]
+    for members, text in flight().items():
+        out.append("    { { %s }, %d," % (", ".join(map(str, members)), len(members)))
+        while text:
+            n = len(text) if len(text) <= 96 else text.rfind(";", 0, 96) + 1 or text.find(";") + 1 or len(text)
+            out.append('      "%s"%s' % (text[:n], " }," if n == len(text) else ""))
+            text = text[n:]
+    return "\n".join(out) + "\n"
+
+
 def rows():
     out = ["/* made by tools/map_edge_recipes_bw2.py --c: change the recipes there */"]
     last = None
@@ -626,6 +706,8 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["--c"]:
         sys.stdout.write(rows())
+    elif a[:1] == ["--flight"]:
+        sys.stdout.write(flight_rows())
     elif a[:1] == ["--env"]:
         print("|".join("%d@%d,%d%s:%s" % (g, c[0], c[1], "!" if repl else "", text.replace(" ", "+"))
                        for name, g, c, repl, note, text, zone in cells(a[1:]) if not zone))     # (the switch has no zones)

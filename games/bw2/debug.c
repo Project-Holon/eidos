@@ -6,6 +6,7 @@
  * As lines of a --live file (games/bw2/live.c):
  *
  *     say TEXT                    prints the text
+ *     heap N                      prints the bytes free in the open heap N (0x6C: a 3D demo's)
  *     state                       prints where the game is, and the bytes free
  *                                 in the heap that lasts as long as the game (4)
  *     quiet N                     waits until the field takes the player's
@@ -722,6 +723,9 @@ int bw2_debug_line(const char *line)
         printf("live: %s\n", s);
     } else if (strcmp(word, "state") == 0) {
         say_state("state");
+    } else if (strcmp(word, "heap") == 0) {
+        a = (unsigned)strtoul(s, NULL, 0);
+        printf("live: heap 0x%X free %lu\n", a, (unsigned long)GFL_HEAP_GetTotalFreeSizeChecked(a));
     } else if (strcmp(word, "quiet") == 0) {
         g_wait = (unsigned)strtoul(s, NULL, 10);
         g_waited = g_still = 0;
