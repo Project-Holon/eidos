@@ -86,8 +86,7 @@ extern void eidos_battle_update_begin(void *battle, const EidosBattleGame *game)
 extern int eidos_battle_update_end(void *battle);
 extern void eidos_field_particles(void);
 extern u32 bw_limit_get(int id);                /* sdk/bw_limits.h: 2, the first effect after the moves */
-extern int eidos_ui_press_taken(void) __attribute__((weak));    /* engine/ui/ui.h */
-extern void eidos_idle_camera_log(int phase, int timer, u32 keys, int taken);    /* sdk/field_time.c */
+extern int eidos_idle_camera_press(int waits, int phase, int timer, u32 keys);          /* sdk/field_time.c */
 
 static int shown[PLACE];        /* what the view was last made from */
 
@@ -183,13 +182,9 @@ static const EidosBattleGame s_game = { here, view, draw };
 /* A press the interface took, to the wandering camera as BTLV_EFFECT_UpdateIntroInput gives it the game's own. */
 static void press_taken(void)
 {
-    const int state = *(int *)(gBtlvEff + INTRO_STATE), taken = eidos_ui_press_taken != 0 && eidos_ui_press_taken();
+    const int state = *(int *)(gBtlvEff + INTRO_STATE), waits = state != 0 && state != 2 && state != 3;
 
-    if (state == 0 || state == 2 || state == 3) {
-        return;
-    }
-    eidos_idle_camera_log(*(int *)(gBtlvEff + INTRO_PHASE), *(int *)(gBtlvEff + INTRO_TIMER), KEY_GetTrg(), taken);
-    if (taken) {
+    if (eidos_idle_camera_press(waits, *(int *)(gBtlvEff + INTRO_PHASE), *(int *)(gBtlvEff + INTRO_TIMER), KEY_GetTrg())) {
         BTLV_EFFECT_PauseVm();
         BTLV_EFFECT_StartEffect(bw_limit_get(2) + 33);
         *(int *)(gBtlvEff + INTRO_PHASE) = 0;
