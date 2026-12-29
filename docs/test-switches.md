@@ -145,6 +145,7 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_SUN_LENGTH=N` | The longest shadow, over the height of what casts it (default 2; `0` for the real lengths). |
 | `EIDOS_MOONLIGHT=1` | The ground the moon reaches is a little brighter. |
 | `EIDOS_SUN_TRACE=1` | Logs the light, how many polygons of each kind there are, the time the shadow programs took to make, and for each person how far under their feet the drawn ground is. In a battle: the battle's light, once a second. |
+| `EIDOS_IDLE_CAMERA_LOG=1` | Logs each press while a battle's menu waits, whether the game or the interface took it, and when the camera begins to wander (`stubs/ov/patch_ov094_btlv_effect_main.c`). |
 | `EIDOS_SUNK=0` | Real-map battles draw the Pokemon on water, snow and sand as the game does, not a little under them ([sunk-sprites.md](sunk-sprites.md)). For comparing. |
 | `EIDOS_SHADE_LOG=1` | Logs the light and shade on the battle's sprites ([sprite-shading.md](sprite-shading.md)): each sheet that is made or read and how long it took, the battle's light, each sprite as it comes into view (shaded, too late, its own drawing), and a count at the battle's end (`sdk/battle_shade.c`). |
 | `EIDOS_SHADE=0`, `=still`, `=select` | Draws the battle's sprites without light and shade, for a comparison: all the time; with the shade of their resting pose while they move; or with SELECT the next of Light colour full, half and the game's own, and with START the next of Glow off, gentle and stronger. |

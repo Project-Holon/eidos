@@ -32,6 +32,7 @@ patch_ov021_fieldmap_update.c	~	    } else {\n        INTRUDE_FIELD_Update(field
 patch_ov021_fieldmap_update.c	~	        FIELD_PLACE_NAME_Main(FM(FM_PLACENAME));\n    }\n =>         FIELD_PLACE_NAME_Main(FM(FM_PLACENAME));\n    }\n    if (FM(FM_FUNFEST) != 0) {\n        FUNFEST_INFO_Update(FM(FM_FUNFEST));\n    }\n	the Funfest Mission
 patch_ov094_btlv_effect_main.c	BTLV_EFFECT_Main	+18:3160=3168	BtlvEff.effvmActive is at 0x1F0
 patch_ov094_btlv_effect_main.c	~	VMACTIVE = 0x1E8 => VMACTIVE = 0x1F0	the same
+patch_ov094_btlv_effect_main.c	~	INTRO_STATE = 0x238, INTRO_PHASE = 0x23C, INTRO_TIMER = 0x240 => INTRO_STATE = 0x240, INTRO_PHASE = 0x244, INTRO_TIMER = 0x248	the same
 patch_ov094_btlv_camera_step.c
 patch_ov094_btlv_mcss_moves.c
 patch_ov021_fldeff_d06denki.c

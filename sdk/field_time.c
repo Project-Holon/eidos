@@ -78,6 +78,7 @@
  */
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1492,6 +1493,20 @@ static void refresh_loop(void)
     eidos_rate_log_refresh(0);
     camera_rests();
     (void)ask(show, last, to, 1, 0);
+}
+
+/* EIDOS_IDLE_CAMERA_LOG=1: who saw a press while a battle's menu waits, and when its camera begins to wander. */
+void eidos_idle_camera_log(int phase, int timer, u32 keys, int taken)
+{
+    static int on = -1, was;
+
+    if (on < 0) {
+        on = getenv("EIDOS_IDLE_CAMERA_LOG") != NULL;
+    }
+    if (on && (keys != 0 || taken || phase != was)) {
+        fprintf(stderr, "idle camera: phase %d, waited %d; the game's keys %03X, the interface took a press %d\n", phase, timer, (unsigned)keys, taken);
+    }
+    was = phase;
 }
 
 /* A new run of the game (sdk/port_reset.c). */

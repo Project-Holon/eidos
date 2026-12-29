@@ -79,6 +79,21 @@ u32 eidos_ui_keys_pressed(void)
     return g_ui_keys_edge & (g_ui_take_last | g_ui_tapped_keys);
 }
 
+static u32 g_press_frame;           /* the input frame of the last press the game did not get, 0: told already */
+
+void ui_note_press(void)
+{
+    g_press_frame = bw_input_frame_number();
+}
+
+int eidos_ui_press_taken(void)
+{
+    const u32 at = g_press_frame;
+
+    g_press_frame = 0;
+    return at != 0 && bw_input_frame_number() - at <= 4u;       /* (not one from before the battle's tick stood still) */
+}
+
 u32 eidos_ui_keys_seen(u32 *last)
 {
     const u32 now = bw_input_frame_number(), before = *last;

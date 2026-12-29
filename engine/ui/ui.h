@@ -458,6 +458,9 @@ u32  eidos_ui_scene_age(void);
  */
 void eidos_ui_take_keys(u32 mask);
 u32  eidos_ui_keys_pressed(void);
+/* 1 once after a press that only the interface saw: a key it took from the game, a click, a finger.  For a part of the
+ * game that waits for any key at all (a battle's idle camera). */
+int  eidos_ui_press_taken(void);
 
 /* For a screen that only watches the game's keys: every press this frame,
  * none on the first frame of the screen (`last`: its own, 0 at first). */
