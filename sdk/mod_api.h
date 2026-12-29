@@ -564,7 +564,9 @@ typedef struct BwMapWarp {
 } BwMapWarp;
 
 /*
- * player.step: the player finished a step on the field.
+ * player.step: the player stands or walks on the field.  It fires every
+ * frame the player has control, not once a step: compare the cell with the
+ * one before to count steps.
  */
 typedef struct BwPlayerStep {
     BwEvent h;
@@ -956,7 +958,8 @@ typedef struct BwBattleEscape {
 } BwBattleEscape;
 
 /*
- * battle.move: a Pokemon used a move.
+ * battle.move: a move is about to deal its damage.  A move that deals none
+ * (Growl, Toxic) does not fire it.
  */
 typedef struct BwBattleMove {
     BwEvent h;
@@ -1220,6 +1223,10 @@ typedef struct BwBattleTrainerMon {
 
 /*
  * item.add: an item is about to go into the bag; the count can be changed.
+ * It also fires for an item that goes back: the game takes an item chosen in
+ * battle out of the bag at once and puts it back before the turn uses it
+ * (BW_ITEM_FROM_BATTLE), and a held item it cannot give returns
+ * (BW_ITEM_FROM_RETURN).  Leave the count of those alone.
  */
 typedef struct BwItemAdd {
     BwEvent h;

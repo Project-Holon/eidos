@@ -551,3 +551,17 @@ void bw_mon_form_ability(void *pp, u32 species, u32 form)
         POKE_TOOL_UpdateAbilityForSpecies((struct BoxPokemon *)pp, (int)species, (int)species);
     }
 }
+
+/* The personality `personality` made shiny for the trainer `ot_id`.  The low byte (the gender) and bit 16 (the
+ * ability) stay.  A wild Pokemon in grass, on water or on a rod gets bit 31 from the ids and the lowest bit after
+ * the roll (FIELD_ENCOUNT_CreatePersonality), so bit 31 has that value here already: else that step undoes every
+ * second shiny. */
+u32 bw_mon_shiny_personality(u32 ot_id, u32 personality)
+{
+    const u32 ids = ((ot_id >> 16) ^ ot_id) & 0xFFFFu;
+    u32 low = personality & 0x7FFFu, high;
+
+    low |= (ids & 0x8000u) ^ (((low ^ ids) & 1u) << 15);
+    high = ((low ^ ids) & 0xFFFEu) | ((personality >> 16) & 1u);
+    return high << 16 | low;
+}

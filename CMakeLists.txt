@@ -2110,7 +2110,7 @@ add_test(NAME test_native_port_tools COMMAND ${Python3_EXECUTABLE}
 # rules, SHA-256 and the folder removal; test_mod_strings checks a mod's own
 # words per language (the strings files, name.<lang>, a rule's @key,
 # string_get).
-foreach(t test_mod_surface test_mod_event test_mod_state test_mod_declare test_mod_messages
+foreach(t test_mod_surface test_mod_event test_mod_event_rows test_mod_state test_mod_declare test_mod_messages
           test_mod_text test_mod_script test_mod_script_cmd test_mod_rule test_mod_timer test_mod_export
           test_mod_menu test_mod_input test_mod_handoff test_mod_restart
           test_mod_avatar test_mod_net test_save_games test_save_tidy test_save_species test_egg_repair test_battle_handlers test_battle_gimmick test_trainer_mons test_shops test_item_heal test_move_anims test_https

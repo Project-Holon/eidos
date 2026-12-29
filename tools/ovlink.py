@@ -3006,6 +3006,17 @@ def write_overlay_c(link, st, path):
         not BwDataFn; the cast here is the one the table needs.  Every other
         name is declared void(void) already."""
         return "(BwDataFn)%s" % n if n in slot_orig else n
+
+    def tableref(n):
+        """The same for the game's own tables of functions (a screen's
+        steps, the script commands): a function that carries a stable event
+        is its slot there, or the event would not fire for a call through
+        the table.  The mark says that the word stays the slot's: the slot
+        asks for the mod's hook itself (sdk/overlay_image.c)."""
+        s = slot_orig.get(n)
+        if s is not None and s.get("events"):
+            return "(BwDataFn)%s, k_slot" % s["name"]
+        return "%s, NULL" % fnref(n)
     # The declared slots: the indirection a non-owning caller goes through.
     if st.mod_slots:
         w("/* The declared slots of this overlay (docs/mod-interface.md,")
@@ -3071,12 +3082,14 @@ def write_overlay_c(link, st, path):
     w("")
     fn_index = {}
     # (no names in an overlay's tables: nobody reads them, and they were 1.2 MB of the program)
+    if any(n in slot_orig and slot_orig[n].get("events") for n in funcs.values()):
+        w('static const char k_slot[] = "slot";')
     w("static const BwDataFunc k_funcs[] = {")
     for i, t in enumerate(sorted(funcs)):
         fn_index[t] = i
         n = funcs[t]
         if n:
-            w("    { 0x%08Xu, %s, NULL }," % (t, fnref(n)))
+            w("    { 0x%08Xu, %s }," % (t, tableref(n)))
         else:
             w("    { 0x%08Xu, bw_trap_%08X, NULL }," % (t, t & ~1))
     if not funcs:

@@ -225,6 +225,8 @@ extern int BOX_SAVEDATA_AddPokemon(struct GameData *gameData,
     __attribute__((weak));                                    /* 0x020074D8 */
 extern u8 BOX_SAVEDATA_GetUsableBoxCount(struct GameData *gameData)
     __attribute__((weak));                                    /* 0x020076A4 */
+extern u8 BOX_SAVEDATA_UnlockBoxes(struct GameData *gameData)
+    __attribute__((weak));                                    /* 0x020076B4 */
 
 /* The battle record: src/game/ov093/btl_pokeparam.c. */
 extern int BTL_POKEPARAM_GetValue(struct BtlPokeParam *pp, int valueId)
@@ -1461,6 +1463,16 @@ static int move_to_box_n(u32 slot, u32 box)
     member = live_member(slot);
     if (member == NULL) {
         return -1;
+    }
+    /* A save starts with 8 of its 24 boxes and the game opens 8 more when they are full.  A Pokemon put into a
+     * closed one is in no box the player can open, so the boxes up to this one are opened first. */
+    if (BOX_SAVEDATA_GetUsableBoxCount != NULL && BOX_SAVEDATA_UnlockBoxes != NULL) {
+        u32 open = BOX_SAVEDATA_GetUsableBoxCount(live_game_data()), before = 0u;
+
+        while (open <= box && open > before) {
+            before = open;
+            open = BOX_SAVEDATA_UnlockBoxes(live_game_data());
+        }
     }
     box_mon = POKE_TOOL_CastToBoxParam(member);
     if (box_mon == NULL ||

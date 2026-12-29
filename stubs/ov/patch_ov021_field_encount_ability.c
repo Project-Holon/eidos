@@ -158,12 +158,18 @@ extern void FIELD_ENCOUNT_SetupWildBattle(FieldEncount *encount, FieldEncountPar
 /* sdk/mon_form.c, sdk/bw_limits.c */
 extern void bw_mon_form_ability(void *pp, u32 species, u32 form);
 extern u32 bw_limit_get(u32 limit);
+extern u32 bw_mon_shiny_personality(u32 ot_id, u32 personality);
+
+#define ENCOUNT_SHINY 3         /* a mod asked for a shiny one (sdk/mod_event_field.c, BW_ENCOUNT_SHINY) */
 
 void FIELD_ENCOUNT_InitWildPokemon(struct PokemonParam *pp, const FieldEncountParam *param, EncountMon *encMon)
 {
     struct PersonalData *personal = POKE_PERSONAL_Create(encMon->species, encMon->form, 4);
     u32 personality = FIELD_ENCOUNT_CreatePersonality(param, personal, encMon);
 
+    if (encMon->shinyMode == ENCOUNT_SHINY) {
+        personality = bw_mon_shiny_personality(param->ownerId, personality);
+    }
     POKE_TOOL_SetupPartyParamEx(pp, encMon->species, encMon->level, param->ownerId, 0xFFFFFFFF, personality);
     POKE_TOOL_SetPartyValue(pp, POKE_TOOL_PARAM_FORM, encMon->form);
     bw_mon_form_ability(pp, encMon->species, encMon->form);      /* (a form a mod adds: its own ability) */

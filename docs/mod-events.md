@@ -133,6 +133,12 @@ Notes from the callers:
 - **The PC** applies every drop in `BOX2_MAIN_UpdateBoxSlots`, after the icon
   animation. An exchange between a box and the party fires both
   `box.deposit` and `box.withdraw`; refusing either refuses the exchange.
+  `box` is the box the Pokemon is in or goes to, which need not be the open
+  one. A move between two boxes or two party places fires neither.
+- **A catch** fires `mon.receive` once, after the Pokemon is in the party or
+  the box.
+- **`mon_to_box_n`** opens the boxes up to the one it is given (a new save
+  has 8 of 24 open).
 - **`mon.helditem`** is not refusable: each of the five callers prints its
   "was given" text after the call. A mod that forbids held items takes the item
   back with a state call.
@@ -204,6 +210,10 @@ Notes from the callers:
 
 Notes from the callers:
 
+- **`item.add`** fires for returned items as well. The game takes an item
+  chosen in battle out of the bag at once and puts it back before the turn
+  uses it (source `BW_ITEM_FROM_BATTLE`): a ball thrown fires one. Leave the
+  count of `BW_ITEM_FROM_BATTLE` and `BW_ITEM_FROM_RETURN` alone.
 - **`item.add`** is not refusable: its sixteen callers include the shop, which
   has taken the money before it adds the item. A count of 0 leaves the item
   out while the game's text says it was received.
@@ -417,7 +427,9 @@ per area (`sdk/mod_event_session.c`, `sdk/mod_event_field.c`,
   cannot make a slot the game left empty. The slot keeps the label the game
   printed for it.
 - `encounter.wild`'s species, level and shiny are the ones the game builds
-  the wild Pokemon from. For a roamer the slot reads 0, because a roamer
+  the wild Pokemon from. The game has no "always shiny" of its own there, so
+  the port makes the personality shiny for it, and keeps a shiny asked for at
+  `mon.create` through the wild roll's last step. For a roamer the slot reads 0, because a roamer
   comes from the save and not from a table of the zone, and the roamer's
   shiny and double flags read 0 as well: its personality is the save's own and
   the game sets its battle up alone.
@@ -442,8 +454,9 @@ per area (`sdk/mod_event_session.c`, `sdk/mod_event_field.c`,
   argument the caller passes, the low half of the 64-bit value, which is the
   half the game stores; on the row that rolls the personality it reads 0
   instead, because the game rolls it inside that call.
-- `mon.receive`'s slot reads 0 for a Pokemon that went into a box: the free
-  slot inside that box is not named by the call. A Pokemon given while the
+- `mon.receive`'s slot reads 0 for a gift that went into a box: the free
+  slot inside that box is not named by the call. (A catch's is read from the
+  box after it is stored.) A Pokemon given while the
   party was full has no record left to read at all, so its shiny flag reads 0
   as well and the species and level come from the script's own creation
   request. For an in-game trade the species reads 0: the trade record is the
@@ -522,6 +535,8 @@ per area (`sdk/mod_event_session.c`, `sdk/mod_event_field.c`,
   that trainer's team (`slot`, in the battle's present order), not by its
   position on the field. The state calls and the rule language's `species[]`,
   `hp[]` and the like read that Pokemon.
+- `battle.move` fires for moves that deal damage. Growl or Toxic does not
+  fire it.
 - `battle.move`'s target reads 0. The call carries the attacker and the move
   record, and the move record holds no target: the server picks the target
   set itself.
