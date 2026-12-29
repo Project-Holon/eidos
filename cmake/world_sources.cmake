@@ -127,4 +127,6 @@ set(EIDOS_PLACE_SOURCES
     ${_world}/place/sight.c
     ${_world}/place/shallows.c
     ${_world}/place/trees.c
+    ${_world}/still.c               # a built map in a still picture
+    ${_world}/card.c                # a place's field and battle for the style chooser's cards
 )

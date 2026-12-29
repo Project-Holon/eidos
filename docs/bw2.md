@@ -203,10 +203,22 @@ Accumula Town, Route 3 beside Nacrene City and Route 20 beside Virbank City.
 and Helix, and none of Black's. The chosen one is kept as `ui_theme_bw2`, beside
 Black's `ui_theme`, so the two games can share a settings file. A name this game
 does not offer stands for the first style and stays in the file until the player
-chooses another. The chooser (`engine/ui/title/style.c`) shows each style's own
-title menu, and after a first battle in a style a picture of that battle, kept in
-`style-cards/` beside the saves. A program older than this key drops its line when it writes the
+chooses another. A program older than this key drops its line when it writes the
 settings.
+
+The chooser (`engine/ui/title/style.c`) shows five pages of every style on its
+card, one after another and the same one on every card: the title menu, the X
+menu, a wild battle, the Bag and the Pokémon list
+(`engine/ui/title/style_cards.c`). They are the styles' own pages, drawn from
+made-up play (`k_sample` in `games/bw2/ui/sets/title/title.c`: the start of the
+story, on Route 19) with the words, pictures and the map of the player's own
+data. Behind the small title menu stands the live scene, taken from the window's
+own picture (`EidosUiView.inset`); behind the X menu and the battle stand two
+stills of the place, made once on the thread that builds maps ahead
+(`engine/world/card.c`). A page is made in pieces, one a frame. Everything is
+freed when the chooser closes and nothing is written to disk. A program without
+such a thread leaves the X menu and the battle out.
+`EIDOS_TITLE_DEBUG=1` logs the time of each piece and the memory held.
 
 ### The battle on the real map
 

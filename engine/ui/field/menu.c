@@ -539,32 +539,36 @@ static void menu_slots(MenuFrame *mf)
     }
 }
 
+/* A button's words: the game's own text (bank 34); "" for the trainer card, which has the player's name. */
+void field_menu_label(int id, char *out, int cap)
+{
+    static const u8 msg_of[7] = { 7, 2, 1, 3, 4, 5, 6 };
+    static const char *const dflt[7] = { "", "POKeMON", "POKeDEX", "BAG", "",
+                                         "SAVE", "OPTIONS" };
+
+    out[0] = '\0';
+    if (id != 4) {
+        msg_text(34, msg_of[id], out, cap);
+        if (out[0] == '\0') {
+            snprintf(out, (size_t)cap, "%s", ui_tr(dflt[id]));
+        }
+    }
+}
+
 static void menu_labels(MenuFrame *mf)
 {
     u8 *menu = mf->menu;
     const int n = mf->n;
     int i;
 
-    /* The labels are the game's own text (bank 34), the player's name for
-     * the trainer card. */
     for (i = 0; i < n; i++) {
-        static const u8 msg_of[7] = { 7, 2, 1, 3, 4, 5, 6 };
-
-        mf->label[i][0] = '\0';
+        field_menu_label(mf->btn_of[i], mf->label[i], 40);
         if (mf->btn_of[i] == 4) {
             u8 *ms = rdp(menu, 0x18);
 
             if (ms != NULL && MYSTATUS_GetName != NULL) {
                 (void)ui_utf8(MYSTATUS_GetName(ms), 16, mf->label[i], 40, UI_TEXT_LINES);
             }
-        } else {
-            msg_text(34, msg_of[mf->btn_of[i]], mf->label[i], 40);
-        }
-        if (mf->label[i][0] == '\0') {
-            static const char *const dflt[7] = { "", "POKeMON", "POKeDEX", "BAG", "",
-                                                 "SAVE", "OPTIONS" };
-
-            snprintf(mf->label[i], 40, "%s", ui_tr(dflt[mf->btn_of[i]]));
         }
     }
 }

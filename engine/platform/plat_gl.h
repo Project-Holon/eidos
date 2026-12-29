@@ -73,6 +73,9 @@ void eidos_gl_one_bottom(EidosGl *gl, int px);
 /* The world in a rectangle of the window (EidosUiView.box_*; window pixels,
  * y down); NULL for the whole window. */
 void eidos_gl_one_box(EidosGl *gl, const SDL_Rect *box);
+/* Small copies of the world's picture over it (EidosUiView.inset). */
+#define EIDOS_GL_INSETS 3
+void eidos_gl_one_insets(EidosGl *gl, int n, const SDL_Rect *dst, const SDL_Rect *src);
 int  eidos_gl_3d_matches(const EidosGl *gl, int screen, int out_w, int out_h);
 
 /* The GPU 3D rasteriser (plat_gl3d.c).  has3d is false when the optional part

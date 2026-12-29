@@ -280,6 +280,13 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
     snprintf(out, (size_t)cap, "%s", tmp);
 }
 
+void party_words(char *choose, char *nothing, char *next, int cap)
+{
+    (void)msg_text(BANK_PARTY, 9, choose, cap, 0);
+    (void)msg_text(BANK_SUMMARY, 6, nothing, cap, 0);
+    (void)msg_text(BANK_SUMMARY, 19, next, cap, 0);
+}
+
 /* For the spoken list (engine/access/menus_party.c): the prompt, and plate
  * i's label as a message of bank 157 (0: none, -1: the game was asked). */
 void party_prompt_now(void *sel_mon, char *out, int cap)

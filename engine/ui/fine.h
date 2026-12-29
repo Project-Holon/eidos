@@ -136,6 +136,11 @@ void fx_part_end(EidosUiCtx *c, FxPart *p);
 typedef struct FxSpare { EidosUiCtx saved; } FxSpare;
 int fx_spare_begin(EidosUiCtx *c, FxSpare *s);
 int fx_spare_end(EidosUiCtx *c, FxSpare *s);
+
+/* The parts made while it is on are a guest's (a page drawn for another purpose than to be the screen):
+ * fx_guest_forget frees them. */
+void fx_guest(int on);
+void fx_guest_forget(void);
 /* `n` bytes added to a key (0 to begin with). */
 u32 fx_key(u32 key, const void *data, size_t n);
 u32 fx_key_text(u32 key, const char *utf8);

@@ -12,6 +12,8 @@ engine/world/bmap_leaf.c
 engine/world/bmap_spots.c
 engine/world/bmap_spots.c
 engine/world/bweather.c
+engine/world/card.c
+engine/world/still.c
 engine/world/map/anim.c
 engine/world/map/area.c
 engine/world/map/chunk.c

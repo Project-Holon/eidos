@@ -2026,6 +2026,18 @@ static void one_state(EidosPlatform *p, int ow, int oh)
             }
             eidos_gpu_one_box(p->gl, NULL);
         }
+        {
+            SDL_Rect to[EIDOS_VIEW_INSETS], from[EIDOS_VIEW_INSETS];
+            int i;
+
+            for (i = 0; i < p->ui_view.n_inset; i++) {
+                to[i] = (SDL_Rect){ p->ui_view.inset[i].x, p->ui_view.inset[i].y, p->ui_view.inset[i].w,
+                                    p->ui_view.inset[i].h };
+                from[i] = (SDL_Rect){ p->ui_view.inset[i].src_x, p->ui_view.inset[i].src_y, p->ui_view.inset[i].src_w,
+                                      p->ui_view.inset[i].src_h };
+            }
+            eidos_gpu_one_insets(p->gl, p->ui_view.n_inset, to, from);
+        }
         eidos_world_geometry(ww, wh, p->ui_view.zoom, &wg);
         eidos_gpu_one_bottom(p->gl, ww == ow ? oh - wh : 0);
         ds.x = wg.ds.x;

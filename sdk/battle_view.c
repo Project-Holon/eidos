@@ -1938,12 +1938,20 @@ typedef struct BvWarm {
     float px, pz;
     int season;
     int map;                        /* the battle's map too, not N's close-up alone */
+    void (*fn)(void *arg);          /* bw_battle_beside: this alone */
+    void *arg;
     volatile int done;
     BwThread *thread;
     BmapScene sc;                   /* what was built: its pictures alone once done */
     int have;
 } BvWarm;
 static BvWarm *g_warm;
+static struct {                     /* all the models made ahead (bw_battle_prepare_*, below) */
+    BwThread *thread;
+    volatile int done, total, stop, ended;
+    int state, rc;
+} g_prep;
+static void spots_user_file(void);
 static unsigned g_warm_zone = 0xFFFFFFFFu;
 
 /* sdk/map_edges.c: the map blocks built ahead at the start of the run, on the same thread beside the game (one job
@@ -1956,6 +1964,11 @@ static void warm_main(void *arg)
     BvWarm *w = (BvWarm *)arg;
     clock_t t0 = clock();
 
+    if (w->fn != NULL) {
+        w->fn(w->arg);
+        w->done = 1;
+        return;
+    }
     bmap_set_wfbc(NULL);
     bmap_set_field_matrix(NULL);
     bmap_set_rider(0.0f, 0.0f, 0.0f, 0);
@@ -2011,6 +2024,26 @@ static void warm_wait(void)
     }
 }
 
+int bw_battle_beside(void (*fn)(void *arg), void *arg)
+{
+    if (g_warm != NULL && g_warm->done) {
+        warm_wait();
+    }
+    if (g_warm != NULL || g_job != NULL || g_prep.thread != NULL || !bw_thread_beside()
+        || (eidos_map_edges_ahead_frame != NULL && eidos_map_edges_ahead_frame(0))) {
+        return 0;
+    }
+    spots_user_file();                  /* (where the models are kept) */
+    g_warm = (BvWarm *)calloc(1, sizeof *g_warm);
+    if (g_warm == NULL) {
+        return 0;
+    }
+    g_warm->fn = fn;
+    g_warm->arg = arg;
+    g_warm->thread = bw_thread_start_beside(warm_main, g_warm);
+    return 1;
+}
+
 /* A zone with N's close-up: its background is made there if it is missing (warm_main). */
 static int closeup_zone(unsigned zone)
 {
@@ -2063,17 +2096,11 @@ static void warm_field(uintptr_t gd, unsigned zone)
 }
 
 /* ---- All the models made ahead, from the title menu (bw_battle_prepare_*) ---- */
-static struct {
-    BwThread *thread;
-    volatile int done, total, stop, ended;
-    int state, rc;
-} g_prep;
 
 static int g_prep_shade;            /* the sheets are made beside them */
 static unsigned long long g_prep_from;  /* when it started (bw_clock_ns) */
 
 static int shading(void);
-static void spots_user_file(void);
 
 static void prep_main(void *arg)
 {

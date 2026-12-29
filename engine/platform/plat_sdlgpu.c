@@ -306,6 +306,7 @@ static void op_destroy(EidosGpu *g)
         if (s->scene != NULL) SDL_ReleaseGPUTexture(s->dev, s->scene);
         if (s->frozen != NULL) SDL_ReleaseGPUTexture(s->dev, s->frozen);
         if (s->wide != NULL) SDL_ReleaseGPUTexture(s->dev, s->wide);
+        if (s->half != NULL) SDL_ReleaseGPUTexture(s->dev, s->half);
         if (s->p_present != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, s->p_present);
         if (s->p_blur != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, s->p_blur);
         if (s->p_canvas != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, s->p_canvas);
@@ -817,6 +818,52 @@ static void draw_held(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     }
 }
 
+/* The small copies of the world (EidosUiView.inset): the window at half its size first (each pixel the mean of four),
+ * then a part of that in every rectangle. */
+static void draw_insets(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
+{
+    const int hw = t.w / 2, hh = t.h / 2;
+    SDL_GPUBlitInfo bi;
+    int i;
+
+    if (s->n_inset == 0 || hw < 1 || hh < 1) {
+        return;
+    }
+    sg_ensure_target(s, &s->half, &s->half_w, &s->half_h, hw, hh);
+    if (s->half == NULL) {
+        return;
+    }
+    memset(&bi, 0, sizeof bi);
+    bi.source.texture = t.tex;
+    bi.source.w = (Uint32)t.w;
+    bi.source.h = (Uint32)t.h;
+    bi.destination.texture = s->half;
+    bi.destination.w = (Uint32)hw;
+    bi.destination.h = (Uint32)hh;
+    bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    bi.filter = SDL_GPU_FILTER_LINEAR;
+    bi.cycle = true;
+    SDL_BlitGPUTexture(cmd, &bi);
+    for (i = 0; i < s->n_inset; i++) {
+        const SDL_Rect *d = &s->inset[i], *f = &s->inset_src[i];
+
+        memset(&bi, 0, sizeof bi);
+        bi.source.texture = s->half;
+        bi.source.x = (Uint32)(f->x / 2);
+        bi.source.y = (Uint32)(f->y / 2);
+        bi.source.w = (Uint32)(f->w / 2);
+        bi.source.h = (Uint32)(f->h / 2);
+        bi.destination.texture = t.tex;
+        bi.destination.x = (Uint32)d->x;
+        bi.destination.y = (Uint32)d->y;
+        bi.destination.w = (Uint32)d->w;
+        bi.destination.h = (Uint32)d->h;
+        bi.load_op = SDL_GPU_LOADOP_LOAD;
+        bi.filter = SDL_GPU_FILTER_LINEAR;
+        SDL_BlitGPUTexture(cmd, &bi);
+    }
+}
+
 /* The interface canvases over the scene, combined into one LOADOP_LOAD pass
  * to avoid a second full-screen tile DRAM load+store on mobile GPUs. */
 static void draw_canvases(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
@@ -871,6 +918,7 @@ static Target draw_scene(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int out_w, int ou
     t.h = out_h;
     if (s->on && s->world) {
         draw_world(s, cmd, t);
+        draw_insets(s, cmd, t);
     } else if (s->on && !s->have3d && s->hold) {
         draw_held(s, cmd, t);
     } else {
@@ -1066,6 +1114,18 @@ static void op_one_box(EidosGpu *g, const SDL_Rect *box)
     s->has_box = box != NULL && box->w > 0 && box->h > 0;
     if (s->has_box) {
         s->box = *box;
+    }
+}
+
+static void op_one_insets(EidosGpu *g, int n, const SDL_Rect *dst, const SDL_Rect *src)
+{
+    SdlGpu *s = sg(g);
+    int i;
+
+    s->n_inset = n < 0 ? 0 : n > SG_INSETS ? SG_INSETS : n;
+    for (i = 0; i < s->n_inset; i++) {
+        s->inset[i] = dst[i];
+        s->inset_src[i] = src[i];
     }
 }
 
@@ -1382,7 +1442,7 @@ static const EidosGpuOps g_sdlgpu_ops = {
     "SDL3 GPU",
     op_destroy,
     op_upload, op_present, op_grab, op_upload_panel, op_present_panel,
-    op_one_set, op_one_canvas, op_one_bottom, op_one_box, op_matches_3d,
+    op_one_set, op_one_canvas, op_one_bottom, op_one_box, op_one_insets, op_matches_3d,
     op_compose_2d, op_ready_2d, op_pixels_2d,
     op_view_keep3d, op_view_upload, op_view_free, op_view_begin, op_view_draw, op_view_draw_fx,
     op_view_read, op_view_end,

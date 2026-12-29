@@ -441,6 +441,9 @@ int party_second_pick(int phase);
 void party_second_prompt(int phase, char *out, int cap);
 int party_wants_egg(int mode);
 void party_page_move(struct UiPageMove *m, u32 mv, int pp, int maxpp, PartyMoveWords *w);
+/* The list's own words, for a page without the game's list (the style chooser's): "Choose a Pokemon.", what stands for
+ * no held item, the points to the next level. */
+void party_words(char *choose, char *nothing, char *next, int cap);
 extern const EidosUiRecipe party_recipe_list;
 void party_prompt_now(void *sel_mon, char *out, int cap);
 int  party_label_now(int i, u32 frame);

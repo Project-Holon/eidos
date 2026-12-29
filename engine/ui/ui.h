@@ -93,6 +93,7 @@ int eidos_ui_scale(int win_w, int win_h);
 #define EIDOS_VIEW_FALLBACK  0  /* the two DS screens side by side        */
 #define EIDOS_VIEW_WORLD     1  /* one DS screen fills the window          */
 
+#define EIDOS_VIEW_INSETS 3
 typedef struct EidosUiView {
     int mode;               /* EIDOS_VIEW_*                                */
     int world_screen;       /* WORLD: 0 top, 1 bottom: the screen shown    */
@@ -190,6 +191,12 @@ typedef struct EidosUiView {
     int down;               /* the same, dots it stands lower: the strip
                                over it is black, for a page's top bar to
                                cover                                       */
+    int n_inset;            /* WORLD: small copies of the world's picture,
+                               over it and under the interface (the title's
+                               scene behind the style chooser's pages): the
+                               part src_* of the window (window pixels, wholly
+                               inside it) in the rectangle x, y, w, h        */
+    struct { int x, y, w, h, src_x, src_y, src_w, src_h; } inset[EIDOS_VIEW_INSETS];
     int cap_mix;            /* 0..16: how much of the game's screen capture
                                (the old picture a door blends out over the
                                new world) covers the world; the kept wide

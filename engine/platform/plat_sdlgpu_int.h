@@ -76,6 +76,12 @@ typedef struct SdlGpu {
     int bottom;                 /* window pixels the world leaves free   */
     int has_box;                /* the world in `box`, not the window    */
     SDL_Rect box;               /* (window pixels; ds is from its corner) */
+    /* small copies of the world over it (op_one_insets), cut from the window at half its size */
+#define SG_INSETS 3
+    int n_inset;
+    SDL_Rect inset[SG_INSETS], inset_src[SG_INSETS];
+    SDL_GPUTexture *half;
+    int half_w, half_h;
     float bd[3];                /* the backdrop beyond the DS screen     */
     float fill[2];              /* around a DS rectangle, by screen      */
     SDL_Rect prect;             /* the panel's rectangle, w 0: none      */

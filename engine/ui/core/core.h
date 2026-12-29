@@ -147,6 +147,9 @@ extern int g_ui_before_k;
 extern const void *g_ui_shown;
 extern int g_ui_fade_w, g_ui_fade_h, g_ui_fade_left;
 extern int g_ui_world_foot;       /* ui_page_world_foot: this frame's row, or -1 */
+/* The canvas columns the world goes left for that edge on a canvas of w x h dots, the player at (x, y) of the DS's screen
+ * (x from its middle), `dot` rows to a dot of the figure. */
+int ui_world_left(const int edge[4], int w, int h, float x, float y, float dot);
 extern int g_ui_world_right[4];   /* ui_page_world_right: this frame's edge, y0 x0 y1 x1; y1 < 0: none */
 extern u32 g_ui_scene_frames;
 extern u32 g_ui_intent_left;

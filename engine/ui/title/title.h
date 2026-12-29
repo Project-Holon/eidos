@@ -316,6 +316,8 @@ int title_style_now(void);
 /* menu.c: the menu's page in the style in use, drawn on `c` for that style's card.  1: done, 0: not yet, -1: there is
  * no such page. */
 int title_menu_card(EidosUiCtx *c);
+/* A zone's place name, from the game's files (menu_page.c). */
+const char *title_place_name(int zone, int white);
 EidosUiRect title_style_flag(EidosUiCtx *c, int W, int hot);
 extern int g_title_style_open, g_title_style_first, g_title_style_before, g_title_style_cool, g_title_style_asked, g_title_style_demo, g_title_style_go;
 void title_style_show(void);

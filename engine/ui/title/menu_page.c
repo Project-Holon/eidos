@@ -52,7 +52,7 @@ int title_dim(int floor)
 
 /* The zone's place name, by its header in the game's files: the game's own table is loaded only while the field
  * runs.  The first of the game's two worlds (0x70, 0x71) has a name for each version. */
-static const char *place_name(int zone, int white)
+const char *title_place_name(int zone, int white)
 {
     static char out[96];
     static int had = -2;
@@ -152,7 +152,7 @@ static void read_card(UiTitleCard *d, const TitleMenuNow *now)
         return;
     }
     d->name = s->name;
-    d->place = place_name(s->zone, tt_white());
+    d->place = title_place_name(s->zone, tt_white());
     snprintf(time, sizeof time, "%d:%02d", s->hours, s->minutes);
     d->time = time;
     snprintf(seen, sizeof seen, "%d", s->seen);

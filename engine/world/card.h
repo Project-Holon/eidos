@@ -1,0 +1,42 @@
+/*
+ * engine/world/card.h -- two small pictures of one place, made once on a
+ * thread beside the game: the field as the player sees it there, and a wild
+ * battle there on its command menu.  They are the ground of the style
+ * chooser's pages (engine/ui/title/style_cards.c).  Everything in them is
+ * made from the player's own game: the map's models, the figures.
+ */
+#ifndef EIDOS_ENGINE_WORLD_CARD_H
+#define EIDOS_ENGINE_WORLD_CARD_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct WorldCardFigure {
+    unsigned char *rgba;        /* NULL: it is not drawn                       */
+    int w, h;
+} WorldCardFigure;
+
+typedef struct WorldCard {
+    unsigned zone;
+    float px, pz;               /* the player's place, map units               */
+    int facing;                 /* degrees: 0 north, 90 west (BmapSpot.pf)     */
+    int season, hour;
+    int w, h;                   /* a picture's size                            */
+    int side;                   /* the field's goes on this far past both sides */
+    WorldCardFigure hero, own, foe;     /* in the field; in the battle          */
+    volatile int stop;          /* set: it ends as soon as it can              */
+    unsigned char *field;       /* out: (w + 2 * side) x h, RGBA               */
+    unsigned char *battle;      /* out: w x h, RGBA                            */
+} WorldCard;
+
+/* 0 when both are there.  Uses the map's builder: one map at a time (sdk/battle_view.h, bw_battle_beside). */
+int world_card_draw(WorldCard *k);
+/* A picture's row and the size of a figure's dot there, for the player in the field picture (its middle is there). */
+void world_card_hero(const WorldCard *k, float *row, float *dot);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* EIDOS_ENGINE_WORLD_CARD_H */

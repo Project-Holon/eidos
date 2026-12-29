@@ -135,6 +135,19 @@ static void lay(const EidosUiCtx *c, const Px *p, const u8 *rgba, int w, int h, 
                     xx = to;
                     continue;
                 }
+                if (k == 1 && a >= 255 && mix <= 0) {
+                    u8 *d = row + (size_t)(X + xx) * 4u;
+
+                    if (v < 0x01000000u) {
+                        xx = to;
+                        continue;
+                    }
+                    if (d[3] == 0) {
+                        memcpy(d, &v, 4);       /* (over nothing: as it is) */
+                        xx = to;
+                        continue;
+                    }
+                }
                 while (to < w && memcmp(src + (size_t)to * 4u, &v, 4) == 0) {
                     to++;
                 }
@@ -616,13 +629,14 @@ void fx_clip_open(EidosUiCtx *c)
 typedef struct Part {
     char name[32];
     u32 key, used;
-    int look;
+    int look, guest;
     EidosUiCanvas cv;
     size_t room;
 } Part;
 
 static Part g_part[PARTS];
 static u32 g_part_clock;
+static int g_part_guest;
 static int g_part_new;          /* one was drawn anew since fx_spare_begin asked last */
 static enum { SPARE_OFF, SPARE_FREE, SPARE_USED } g_spare;
 
@@ -706,6 +720,7 @@ int fx_part_begin(EidosUiCtx *c, FxPart *f, const char *name, u32 key, int x, in
     strncpy(t->name, name, sizeof t->name - 1);
     t->key = key2;
     t->look = look;
+    t->guest = g_part_guest;
     t->used = g_part_clock;
     f->saved = *c;
     f->slot = t;
@@ -763,6 +778,22 @@ u32 fx_key(u32 key, const void *data, size_t n)
 u32 fx_key_text(u32 key, const char *utf8)
 {
     return utf8 == NULL ? fx_key(key, "", 1) : fx_key(key, utf8, strlen(utf8) + 1);
+}
+
+void fx_guest(int on)
+{
+    g_part_guest = on;
+}
+
+void fx_guest_forget(void)
+{
+    int i;
+
+    for (i = 0; i < PARTS; i++) {
+        if (g_part[i].guest) {
+            part_free(&g_part[i]);
+        }
+    }
 }
 
 /* The player's data changed (ui_assets_reset): the kept parts hold its

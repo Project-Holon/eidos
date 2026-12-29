@@ -6,6 +6,7 @@
 #include "title.h"
 #include "ui_styles.h"
 #include "fine.h"
+#include "style_cards.h"
 #include "../../access/hooks.h"
 
 /* ------------------------------------------------------------------ */
@@ -543,7 +544,7 @@ static void pic_load(int t)
 
 int eidos_ui_style_card_there(int t)
 {
-    if (t < 0 || t >= STYLES) {
+    if (t < 0 || t >= STYLES || style_cards_there()) {     /* (or the game's cards are drawn: style_cards.h) */
         return 1;
     }
     if (!g_pic[t].tried) {
@@ -557,7 +558,7 @@ int eidos_ui_style_card_tmp(char *out, int cap)
 {
     char dir[600];
 
-    if (!cards_dir(dir, sizeof dir)) {
+    if (style_cards_there() || !cards_dir(dir, sizeof dir)) {
         return 0;
     }
     if (bw_plat_mkdirs != NULL) {
@@ -690,6 +691,7 @@ static void style_close(int keep)
     g_title_style_open = 0;
     g_title_style_first = 0;
     g_title_style_cool = 15;
+    style_cards_close();
     eidos_ui_crossfade();
 }
 
@@ -699,6 +701,7 @@ void title_style_show(void)
 
     g_title_style_open = 1;
     mini_forget();
+    style_cards_open();
     /* the preview: the save built into the program (or a test's own file) */
     g_title_style_demo = bw_slots_try_begin != NULL && eidos_boot_restart_to != NULL
                    && (demo_file("demo.sav", path, sizeof path)
@@ -835,6 +838,7 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         const char *sub = g_title_style_first ? ui_tr("You can change it later from this menu.")
                                         : ui_tr("Applies instantly.");
         int m = W >= 560 ? 14 : 8, gap = 8, cw = (W - 2 * m - 2 * gap) / 3, chh = cw * 9 / 16;
+        const int cards = style_cards_there();
         const int rows = (STYLES + 2) / 3;
         int block, top, act = -1, x, left = m, fine;
 
@@ -845,6 +849,9 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             left = (W - 3 * cw - 2 * gap) / 2;
         }
         fine = fx_px(c, 1);
+        if (cards) {
+            chh = cw * H / W;           /* (a page as the window has it) */
+        }
         if (title_has_scene()) {
             /* over the scene: the cards at the foot with the heading on a plate of theirs, the scene free above them */
             top = H - bar - (chh + 20) - 10;
@@ -868,7 +875,11 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             ui_text(c, (W - ui_text_w(sub, UI_FONT_SMALL)) / 2, top - 16, sub, UI_RAW(0xBEC4D0u), (s32)UI_RAW(0x101014u),
                     UI_FONT_SMALL, 1);
         }
-        mini_step(c, cw * fx_sub(c) / fine, chh * fx_sub(c) / fine);
+        if (cards) {
+            style_cards_step(c, cw * fx_sub(c) / fine, chh * fx_sub(c) / fine);
+        } else {
+            mini_step(c, cw * fx_sub(c) / fine, chh * fx_sub(c) / fine);
+        }
         for (at = 0; at < STYLES; at++) {
             EidosUiRect r;
             UiImage im;
@@ -896,11 +907,16 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                 card_line(c, x, top, cw, chh + 20, 1, UI_RAW(0x8A90A0u));
             }
             ui_fill(c, x, top + (title_has_scene() ? chh : 0), cw, title_has_scene() ? 20 : chh + 20, UI_RAW(0x0A0C10u), 255);
-            pic_fit(i, cw, chh);
+            if (!cards) {
+                pic_fit(i, cw, chh);
+            }
             im.w = g_pic[i].w;
             im.h = g_pic[i].h;
             im.rgba = g_pic[i].px;
-            if (im.rgba != NULL && im.w == cw) {
+            if (cards && style_cards_draw(c, i, x, top, lit ? 0 : 110)) {
+                style_cards_scene(c, view, in, i, x, top, cw, chh);
+                style_cards_dots(c, x, top + chh + 23, cw);
+            } else if (im.rgba != NULL && im.w == cw) {
                 ui_image(c, x, top, &im, 1);
                 if (!lit) {
                     ui_fill(c, x, top, cw, chh, UI_RAW(0x000000u), 110);
@@ -956,6 +972,7 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
              * and a battle (engine/ui/core/); back here from its START */
             eidos_ui_sound(0x54C);
             g_title_style_open = 0;
+            style_cards_close();
             g_title_style_go = 1;
             g_title_style_cool = 10;
             eidos_ui_try_begin();

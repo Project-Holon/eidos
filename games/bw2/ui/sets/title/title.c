@@ -19,6 +19,7 @@
 #include "game_text.h"
 #include "theme_pages.h"
 #include "title/way.h"
+#include "title/style_cards.h"
 #include "../../own_text.h"
 #include "signs.h"
 
@@ -233,25 +234,26 @@ int eidos_title_way(TitleWay *w)
     return g_way.at != WAY_NONE;
 }
 
+#ifdef EIDOS_BW2_WHITE2
+#define SCENE_X 4
+#define SCENE_Y (-6)
+#define CHOOSER_X 130
+#else
+#define SCENE_X (-10)
+#define SCENE_Y (-22)
+#define CHOOSER_X 32
+#endif
+#define CHOOSER_Y (-30)
+
 /* Where the scene stands beside its place on the title, in dots: Kyurem between the card and the rows, and what the
  * theme's rows need more. */
-static void scene_place(int *x, int *y)
+static void menu_place(int *x, int *y)
 {
     const UiThemePages *t = ui_theme_pages();
     int dx, dy;
 
-#ifdef EIDOS_BW2_WHITE2
-    *x = 4;
-    *y = -6;
-#else
-    *x = -10;
-    *y = -22;
-#endif
-    if (g_title_style_open) {
-        *x = 0;                 /* the style chooser: over its cards, at the same place in every style */
-        *y = -30;
-        return;
-    }
+    *x = SCENE_X;
+    *y = SCENE_Y;
     if (t != NULL && t->title_menu != NULL && ui_page_title_scene_at(&dx, &dy)) {
         *x += dx;
         *y += dy;
@@ -259,6 +261,28 @@ static void scene_place(int *x, int *y)
         *x += t->title_dx;
         *y += t->title_dy;
     }
+}
+
+/* The style chooser has it over its cards, at the same place in every style: in the middle of where the three menus have
+ * it, so that each card's small one finds its own part in the window's picture. */
+static void scene_place(int *x, int *y)
+{
+    if (g_title_style_open) {
+        *x = CHOOSER_X;
+        *y = CHOOSER_Y;
+    } else {
+        menu_place(x, y);
+    }
+}
+
+/* title/style_cards.h */
+void eidos_title_scene_menu(float *x, float *y)
+{
+    int dx, dy;
+
+    menu_place(&dx, &dy);
+    *x = (float)dx;
+    *y = (float)dy;
 }
 
 /* themes/logo.h */
@@ -271,9 +295,16 @@ int bw2_title_head_left(void)
 #endif
 }
 
+static float at_x, at_y;        /* where it is; it glides to a new place while the page stands */
+
+void eidos_title_scene_now(float *x, float *y)
+{
+    *x = at_x;
+    *y = at_y;
+}
+
 void bw2_title_scene_shift(float *x, float *y)
 {
-    static float at_x, at_y;    /* where it is; it glides to a new place while the page stands */
     TitleWay w;
     int dx, dy;
 
@@ -303,6 +334,35 @@ static const UiStyleSign k_own[] = {
     { .style = EIDOS_UI_STYLE_HOROS, .line = SHADE ", pointed", .draw = bw2_sign_horos },
     { .style = EIDOS_UI_STYLE_HELIX, .line = SHADE ", slanted", .draw = bw2_sign_helix },
 };
+
+/* What the pages on its cards show (engine/ui/title/style_cards.h): the start of the story, on Route 19. */
+static const UiStyleSample k_sample = {
+    .party = {
+        { 498, 10, 0, 100, { 33, 39, 316, 52 } },       /* Tepig: Tackle, Tail Whip, Odor Sleuth, Ember */
+        { 447, 7, 0, 82, { 0 } },                       /* Riolu */
+        { 179, 7, 1, 100, { 0 } },                      /* Mareep */
+        { 54, 6, 0, 55, { 0 } },                        /* Psyduck */
+        { 506, 6, 1, 100, { 0 } },                      /* Lillipup */
+        { 509, 5, 0, 91, { 0 } },                       /* Purrloin */
+    },
+    .foe = { 504, 4, 0, 100, { 0 } },                   /* Patrat */
+    .pocket = 1,
+    .item = { { 17, 5 }, { 26, 2 }, { 18, 3 }, { 22, 2 }, { 21, 1 }, { 28, 1 } },
+    .zone = 437, .px = 936.0f, .pz = 11160.0f, .facing = 90,
+    .season = 0, .hour = 12, .minute = 30,
+    .player = "Nate",
+#ifdef EIDOS_BW2_WHITE2
+    .head_x = 0.56f, .head_y = 0.10f,                   /* Kyurem's */
+#else
+    .head_x = 0.70f, .head_y = 0.24f,
+#endif
+    .place = world_card_draw,
+};
+
+const UiStyleSample *eidos_ui_game_style_sample(void)
+{
+    return &k_sample;
+}
 
 const UiStyleSign *eidos_ui_game_style_signs(int *n)
 {

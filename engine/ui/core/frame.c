@@ -481,13 +481,17 @@ static int world_rise(int row, int h)
  * beside the page's edge (ui_page_world_right), 0 where it does already. */
 static int world_left(const int edge[4], int w, int h)
 {
+    float x, y, dot;
+
+    return player_place(&x, &y, &dot) ? ui_world_left(edge, w, h, x, y, dot) : 0;
+}
+
+int ui_world_left(const int edge[4], int w, int h, float x, float y, float dot)
+{
     const float k = (float)h / 192.f;
-    float x, y, dot, room = 0.f;
+    float room = 0.f;
     int i, left;
 
-    if (!player_place(&x, &y, &dot)) {
-        return 0;
-    }
     for (i = 0; i < 2; i++) {
         /* the edge beside the shoes and beside the hair */
         float at = ((y + (i ? -16.f : 16.f) * dot) * k - (float)edge[0]) / (float)(edge[2] - edge[0]), e;

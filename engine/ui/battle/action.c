@@ -13,6 +13,14 @@ extern int bw_ui_battle_auto_move(void) __attribute__((weak));
 extern void *ov093_BTL_MAIN_GetTrainerHandle(void *btlMain, int slot) __attribute__((weak));
 extern const u16 *MYSTATUS_GetName(const void *mystatus) __attribute__((weak));
 
+const char *bt_prompt_for(const char *name, char *buf, int cap)
+{
+    if (!msg_line_sub(15, 69, name, buf, cap)) {
+        snprintf(buf, (size_t)cap, ui_trf("What will %s do?"), name);
+    }
+    return buf;
+}
+
 const char *bt_prompt_choosing(const Bt *b, char *buf, int cap)
 {
     u8 *poke = rdp(b->core, 0xBC);
@@ -35,10 +43,7 @@ const char *bt_prompt_choosing(const Bt *b, char *buf, int cap)
         }
     }
     bt_mon_view(gptr_ok(poke) ? poke : NULL, &m);
-    if (!msg_line_sub(15, 69, m.own, buf, cap)) {
-        snprintf(buf, (size_t)cap, ui_trf("What will %s do?"), m.own);
-    }
-    return buf;
+    return bt_prompt_for(m.own, buf, cap);
 }
 
 /* ------------------------------------------------------------------ */

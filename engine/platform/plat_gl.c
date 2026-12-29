@@ -540,6 +540,8 @@ static struct {
      * y down): ds is then from the box's top-left corner. */
     int has_box;
     SDL_Rect box;
+    int n_inset;
+    SDL_Rect inset[EIDOS_GL_INSETS], inset_src[EIDOS_GL_INSETS];
 } g_one;
 
 /* The world's viewport in the window: g_vp_x from the left and g_vp_y up
@@ -1685,6 +1687,18 @@ void eidos_gl_one_box(EidosGl *g, const SDL_Rect *box)
     }
 }
 
+void eidos_gl_one_insets(EidosGl *g, int n, const SDL_Rect *dst, const SDL_Rect *src)
+{
+    int i;
+
+    (void)g;
+    g_one.n_inset = n < 0 ? 0 : n > EIDOS_GL_INSETS ? EIDOS_GL_INSETS : n;
+    for (i = 0; i < g_one.n_inset; i++) {
+        g_one.inset[i] = dst[i];
+        g_one.inset_src[i] = src[i];
+    }
+}
+
 void eidos_gl_one_canvas(EidosGl *g, int layer, const unsigned char *rgba, int w, int h,
                          const SDL_Rect *rect)
 {
@@ -2117,6 +2131,31 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
     }
 }
 
+/* The small copies of the world: the window at half its size first (each pixel the mean of four), then a part of that
+ * in every rectangle.  Without glBlitFramebuffer (OpenGL ES 2.0) there are none, and the world shows there as it is. */
+static void one_insets(EidosGl *g, int out_w, int out_h)
+{
+    const int hw = out_w / 2, hh = out_h / 2;
+    int i;
+
+    if (g_one.n_inset == 0 || g->glBlitFramebuffer == NULL || hw < 1 || hh < 1 || one_bind_target(g, 0, hw, hh) != 0) {
+        return;
+    }
+    g->glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    g->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_one.fbo);
+    g->glBlitFramebuffer(0, 0, out_w, out_h, 0, 0, hw, hh, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    g->glBindFramebuffer(GL_READ_FRAMEBUFFER, g_one.fbo);
+    g->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    for (i = 0; i < g_one.n_inset; i++) {
+        const SDL_Rect *d = &g_one.inset[i], *s = &g_one.inset_src[i];
+
+        /* (GL's rows count from the bottom) */
+        g->glBlitFramebuffer(s->x / 2, hh - (s->y + s->h) / 2, (s->x + s->w) / 2, hh - s->y / 2,
+                             d->x, out_h - d->y - d->h, d->x + d->w, out_h - d->y, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    }
+    g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 static void one_canvas(EidosGl *g, int n, int out_w, int out_h)
 {
     const SDL_Rect *r = &g_one.crect[n];
@@ -2234,6 +2273,7 @@ static void draw_scene(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
             one_world(g, out_w, out_h - b, dst);
         }
         g_vp_x = g_vp_y = 0;
+        one_insets(g, out_w, out_h);
     } else if (!eidos_gl_has3d(g) && g_one.hold) {
         one_held(g, out_w, out_h);
     } else {
