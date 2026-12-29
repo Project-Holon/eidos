@@ -111,8 +111,9 @@ typedef struct EidosUiView {
     int ds_only;            /* non-zero: nothing of the 3D shows outside the
                                DS screen's rectangle (the sides stay black),
                                for scenes drawn for the DS's own frame;
-                               2: a row that has one colour at both edges
-                               of the screen goes on to the window's sides  */
+                               2: the 3D is widened, and the screen's 2D
+                               ground goes on under it to the window's
+                               sides, row by row                            */
     int blur;               /* non-zero: the world is blurred and dimmed;
                                after eidos_ui_frame, how much: 1..16 as it
                                eases in and out

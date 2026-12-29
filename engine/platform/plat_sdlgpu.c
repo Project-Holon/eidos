@@ -516,7 +516,7 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     int use_w = s->p_world != NULL && sc != s->cap_screen &&
                 (only || (s->screen[sc].tex != NULL && s->behind.tex != NULL &&
                           s->behind.w == s->screen[sc].w && s->behind.h == s->screen[sc].h)) &&
-                matches_3d(s, sc, s->crop ? s->ds.w : ww, s->crop ? s->ds.h : wh);
+                matches_3d(s, sc, s->crop == 1 ? s->ds.w : ww, s->crop == 1 ? s->ds.h : wh);
     /* a scene for the DS's own frame whose ground goes on to the sides (crop 2), without 3D (plat_gl.c one_world) */
     int plain = !use_w && s->crop > 1 && !s->hide2d && !s->keep && !s->hold && s->blur_amount <= 0 &&
                 s->p_world != NULL && sc != s->cap_screen && s->screen[sc].tex != NULL;
@@ -603,7 +603,7 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
             m[1] = plain ? 0 : s->dilate;
             m[2] = plain ? 0 : s->has_zero;
             m[3] = s->hide2d;
-            m2[0] = s->crop;
+            m2[0] = plain ? 3 : s->crop;
             if (!s->no_fade) {
                 u[16] = s->bd[0];
                 u[17] = s->bd[1];

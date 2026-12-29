@@ -3274,7 +3274,7 @@ static int render_3d_for(EidosPlatform *p, int screen, const struct G3dSnapshot 
         int ow, oh;
 
         world_size(p, &ow, &oh);
-        if (p->ui_view.ds_only) {
+        if (p->ui_view.ds_only == 1) {
             /* the DS's own frame: the 3D is the DS rectangle's size */
             EidosWorldGeometry wg;
 
@@ -3505,7 +3505,7 @@ void eidos_platform_view_scale(const EidosPlatform *p, s32 *kx, s32 *ky)
     int ow = 0, oh = 0;
 
     wg.kx = wg.ky = 4096;
-    if (world_active(p) && !p->ui_view.ds_only && !p->ui_view.stretch) {
+    if (world_active(p) && p->ui_view.ds_only != 1 && !p->ui_view.stretch) {
         world_size(p, &ow, &oh);
         eidos_world_geometry(ow, oh, p->ui_view.zoom, &wg);
     }

@@ -319,33 +319,27 @@ static const char *k_fsw =
     "in vec2 uv;\n"
     "out vec4 color;\n"
     SHARP_FN
-    /* what the DS screen shows at x, y of its rectangle (0 to 1): the 2D, or the 3D with it */
+    /* the DS screen's 2D at x, y of its rectangle (0 to 1), without the 3D */
     "vec3 shown(float x, float y) {\n"
-    "    int cx = clamp(int(floor(x * texsize.x)), 0, int(texsize.x) - 1), cy = clamp(int(floor(y * texsize.y)), 0, int(texsize.y) - 1);\n"
-    "    vec3 T = texelFetch(tex, ivec2(cx, cy), 0).rgb, B = texelFetch(behind, ivec2(cx, cy), 0).rgb;\n"
-    "    if (all(equal(T, B))) { return T; }\n"
-    "    vec4 e = texture(g3d, vec2(x, 1.0 - y));\n"
-    "    vec3 Q = e.rgb;\n"
-    "    if (bmode == 1) { Q = (1.0 - bfac) * Q + bfac * e.a; }\n"
-    "    else if (bmode == 2) { Q = (1.0 - bfac) * Q; }\n"
-    "    vec3 d = Q + (1.0 - e.a) * B;\n"
-    "    if (hasz != 0) {\n"
-    "        vec3 X = texelFetch(zero, ivec2(cx, cy), 0).rgb;\n"
-    "        if (any(notEqual(T, X))) { d = min(vec3(1.0), X + clamp((T.g - X.g) / sent.g, 0.0, 1.0) * d); }\n"
-    "    }\n"
-    "    return d;\n"
+    "    ivec2 s = textureSize(behind, 0);\n"
+    "    return texelFetch(behind, clamp(ivec2(floor(vec2(x, y) * vec2(s))), ivec2(0), s - 1), 0).rgb;\n"
     "}\n"
     /* the ground beside the DS screen (crop 2): the row's pattern goes on, the game's checks of 16 dots or the same
-     * drawn at 256 to 300, when the left edge shows it twice (one colour does too); else the edge's own colour */
+     * drawn at 256 to 300, when that side's edge shows it twice (one colour does too); else as the other edge shows
+     * it; else the edge's own colour */
     "vec3 beside(float x, float y) {\n"
-    "    for (int k = 0; k < 2; k++) {\n"
-    "        float p = k == 0 ? 16.0 / 256.0 : 16.0 / 300.0;\n"
+    "    for (int k = 0; k < 4; k++) {\n"
+    "        float p = (k & 1) == 0 ? 16.0 / 256.0 : 16.0 / 300.0;\n"
+    "        bool right = (x >= 1.0) == (k < 2);\n"
     "        bool same = true;\n"
     "        for (int i = 0; i < 5; i++) {\n"
     "            float t = (0.5 + 2.5 * float(i)) / 256.0;\n"
-    "            if (any(greaterThan(abs(shown(t, y) - shown(t + p, y)), vec3(0.008)))) { same = false; }\n"
+    "            float a = right ? 1.0 - t : t, b = right ? a - p : a + p;\n"
+    "            if (any(greaterThan(abs(shown(a, y) - shown(b, y)), vec3(0.008)))) { same = false; }\n"
     "        }\n"
-    "        if (same) { return shown(x - p * floor(x / p), y); }\n"
+    "        float at = right ? x - 1.0 : x;\n"
+    "        at -= p * floor(at / p);\n"
+    "        if (same) { return shown(right ? 1.0 - p + at : at, y); }\n"
     "    }\n"
     "    return shown(x < 0.0 ? 0.5 / dsr.z : 1.0 - 0.5 / dsr.z, y);\n"
     "}\n"
@@ -357,8 +351,8 @@ static const char *k_fsw =
     "    vec2 fc = gl_FragCoord.xy - vec2(vpx, vpy);\n"
     "    vec2 f = vec2(fc.x, win.y - fc.y);\n"
     "    vec2 duv = (f - dsr.xy) / dsr.zw;\n"
-    /* a cropped world's 3D was rendered at the DS rectangle's size */
-    "    vec4 g = texture(g3d, crop != 0 ? vec2(duv.x, 1.0 - duv.y) : fc / win);\n"
+    /* a cropped world's 3D was rendered at the DS rectangle's size (crop 1), 3: there is none */
+    "    vec4 g = crop == 3 ? vec4(0.0) : texture(g3d, crop == 1 ? vec2(duv.x, 1.0 - duv.y) : fc / win);\n"
     "    vec3 P = g.rgb;\n"
     "    float A = g.a;\n"
     "    if (bmode == 1) { P = (1.0 - bfac) * P + bfac * A; }\n"
@@ -371,9 +365,9 @@ static const char *k_fsw =
     "    vec4 res = vec4(0.0, 0.0, 0.0, 1.0);\n"
     /* A scene drawn for the DS's own frame: nothing outside its rectangle. */
     "    bool done = crop != 0 && (duv.x < 0.0 || duv.y < 0.0 || duv.x >= 1.0 || duv.y >= 1.0);\n"
-    /* crop 2: its ground goes on to the sides */
+    /* crop 2 and 3: its ground goes on to the sides, under the 3D that is there */
     "    if (done && crop > 1 && hide2d == 0 && rows) {\n"
-    "        res = vec4(beside(duv.x, duv.y), 1.0);\n"
+    "        res = vec4(P + (1.0 - A) * beside(duv.x, duv.y), 1.0);\n"
     "    }\n"
     /* A move's effect background (BG3 with the move's picture, the other
      * 2D layers left out) continues past the DS screen's left and right
@@ -1890,8 +1884,8 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
     const int only = g->s3d_from2d == 2 && g_one.hide2d;
     const int use_w = g_one.progw != 0 && g->prog3 != 0 && s != g->cap_screen &&
                       (only || (g->tw[s] != 0 && g->behind_w == g->tw[s] && g->behind_h == g->th[s])) &&
-                      eidos_gl_3d_matches(g, s, g_one.crop ? g_one.ds.w : out_w,
-                                          g_one.crop ? g_one.ds.h : out_h);
+                      eidos_gl_3d_matches(g, s, g_one.crop == 1 ? g_one.ds.w : out_w,
+                                          g_one.crop == 1 ? g_one.ds.h : out_h);
     /* a scene for the DS's own frame whose ground goes on to the sides (crop 2), without 3D: the world's program shows
      * the screen as it is, with the screen itself for the one that has no 3D */
     const int plain = !use_w && g_one.crop > 1 && !g_one.hide2d && !g_one.keep && !g_one.hold && !g_one.blur &&
@@ -1987,7 +1981,7 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         GL_SWITCH(g, g_one.w_dil, plain ? 0 : g->dilate);
         GL_SWITCH(g, g_one.w_hasz, plain ? 0 : g->has_zero);
         GL_SWITCH(g, g_one.w_hide2d, g_one.hide2d);
-        GL_SWITCH(g, g_one.w_crop, g_one.crop);
+        GL_SWITCH(g, g_one.w_crop, plain ? 3 : g_one.crop);
         {
             static const GLfloat none[3] = { 0.f, 0.f, 0.f };
 
