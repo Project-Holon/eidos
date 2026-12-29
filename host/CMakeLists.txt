@@ -264,7 +264,7 @@ if(WIN32)
             COMMAND ${EIDOS_HOST_WINDRES} --preprocessor=${CMAKE_C_COMPILER}
                     --preprocessor-arg=-E --preprocessor-arg=-xc
                     --preprocessor-arg=-DRC_INVOKED -O coff -i ${_root}/assets/eidos.rc -o ${_icon_obj}
-            DEPENDS ${_root}/assets/eidos.rc
+            DEPENDS ${_root}/assets/eidos.rc ${_root}/assets/eidos.manifest
             WORKING_DIRECTORY ${_root}/assets
             VERBATIM)
         target_sources(eidos PRIVATE ${_icon_obj})
