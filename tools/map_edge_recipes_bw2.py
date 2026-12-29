@@ -663,6 +663,9 @@ def flight():
     tiles(north, 282, 66, 672, 96, 704, 66, 672)
     tiles(north, 282, 64, 680, 66, 704, 64, 680)
     wood(16, 80, 704, 96, 740)
+    # A strip of the hill's top between the two routes' blocks, at the forest's foot, which only the flight looks into.
+    a, b, c, d = ("%d 96 %d %d %d %s" % (x, z, x, z + 576, UP) for x, z in ((256, -736), (304, -736), (304, -783), (256, -783)))
+    north += ["t grass01ax %s  %s  %s" % (a, b, c), "t grass01ax %s  %s  %s" % (a, c, d)]
     # The haze over the land is one sheet, whose lower edge the ground hides.  Towards Route 19 the hills lie lower
     # there, so east of what the DS shows it turns back to where they reach over that edge.
     L, R, low, high, front, back = -65.6016, 26.3008, 9.2422, 29.2734, -81.0391, -91.9
