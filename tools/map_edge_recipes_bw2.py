@@ -666,17 +666,17 @@ def flight():
     # A strip of the hill's top between the two routes' blocks, at the forest's foot, which only the flight looks into.
     a, b, c, d = ("%d 96 %d %d %d %s" % (x, z, x, z + 576, UP) for x, z in ((256, -736), (304, -736), (304, -783), (256, -783)))
     north += ["t grass01ax %s  %s  %s" % (a, b, c), "t grass01ax %s  %s  %s" % (a, c, d)]
-    # The haze over the land is one sheet, whose lower edge the ground hides.  Towards Route 19 the hills lie lower
-    # there, so east of what the DS shows it turns back to where they reach over that edge.
+    # The haze over the land is one sheet, whose lower edge the ground hides.  Towards Route 19 the hills lie lower,
+    # so east of what the DS shows it leads slowly back to where they reach over that edge.  (Slowly: a short turn stands
+    # nearly along the view, and the clouds that drift over it are drawn out to a thin edge.)
     L, R, low, high, front, back = -65.6016, 26.3008, 9.2422, 29.2734, -81.0391, -91.9
-    s = lambda x, z=front: -49.75 + (-19 + (x + 19) * (front + 19) / (z + 19) - L) * (177.75 + 49.75) / (R - L)    # (as the camera
-    #                              sees it, which stands about -19 -19: a cloud keeps its shape where the sheet turns)
+    s = lambda x: -49.75 + (x - L) * (177.75 + 49.75) / (R - L)
     a, b, c, d = ("%g %g %g %g %g" % (x, y, front, s(x), t) for x, y, t in ((L, low, 64), (R, low, 64), (R, high, 0), (L, high, 0)))
     clouds += ["x c12_cloud01 %s  %s  %s" % (a, b, c), "x c12_cloud01 %s  %s  %s" % (a, c, d)]
-    for x0, z0, x1, z1 in ((-125.0, front, 14.0, front), (14.0, front, 23.0, back), (23.0, back, 125.0, back)):
+    for x0, z0, x1, z1 in ((-125.0, front, 14.0, front), (14.0, front, 125.0, back)):
         a, b, c, d = (x0, low, z0, 64), (x1, low, z1, 64), (x1, high, z1, 0), (x0, high, z0, 0)
         for q in ((a, b, c), (a, c, d)):
-            clouds.append("t c12_cloud01 " + "  ".join("%.4f %g %g %.4f %g %s" % (x, y, z, s(x, z), t, UP) for x, y, z, t in q))
+            clouds.append("t c12_cloud01 " + "  ".join("%.4f %g %g %.4f %g %s" % (x, y, z, s(x), t, UP) for x, y, z, t in q))
     # The sky stands behind the mountains as one sheet a time of day, its colours in rows: more of it on both sides.
     sky = []
     for k, (s0, s1) in enumerate(((4.375, 7.1875), (12.625, 15.5), (8.5625, 11.375))):
