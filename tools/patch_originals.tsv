@@ -257,6 +257,7 @@ src/game/arm9/pm_voice.c	PM_VOICE_Stop	2abbb1107d8f
 src/game/arm9/poke_personal.c	POKE_PERSONAL_GetFormDataId	f5f9360df838
 src/game/arm9/poke_personal.c	POKE_PERSONAL_LoadData	b69a95caf714
 src/game/arm9/poke_personal.c	POKE_PERSONAL_LoadFormTable	c04027041635
+src/game/arm9/poke_personal.c	POKE_PERSONAL_LoadLevelUpMoves	29ca5c8f500a
 src/game/arm9/poke_tool.c	POKE_TOOL_ApplyNatureModifier	f4be72bf1b61
 src/game/arm9/poke_tool.c	POKE_TOOL_CalcParam	e5955cd7bccb
 src/game/arm9/poke_tool.c	POKE_TOOL_GetBoxParamIndex	2e397bed2658
@@ -272,6 +273,8 @@ src/game/arm9/pokegra.c	POKEGRA_CalcArcIndex	a5314e00c059
 src/game/arm9/pxi_fifo.c	PXI_InitFifo	acbd09a4a6d9
 src/game/arm9/pxi_fifo.c	PXIi_HandlerRecvFifoNotEmpty	4fe14d3206d5
 src/game/arm9/rc4s_arm4cw.c	CRYPTO_RC4Encrypt	851fd4a39343
+src/game/arm9/shinka_check.c	SHINKA_CHECK_GetRowParam	2589651bc6e5
+src/game/arm9/shinka_check.c	SHINKA_CHECK_LoadData	f35b699ad36f
 src/game/arm9/strbuf.c	STRBUF_GetEosChar	33e334074f70
 src/game/arm9/tcbl.c	TCBL_AddTask	77683693dd83
 src/game/arm9/tcbl.c	TCBL_BuildFreeList	119bd578d9e4
