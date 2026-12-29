@@ -613,7 +613,7 @@ def cells(pick=()):
 # They count from the middle of block 280, so they get what the town's blocks get, and more of it: the camera flies
 # high over the woods, where nobody who walks there sees.
 FLIGHT_ARC = "a/1/5/8"
-FLIGHT_TOWN, FLIGHT_NORTH, FLIGHT_CLOUDS = (280, 281, 279, 282), (285, 286, 284, 287), (292,)    # (by season, from spring)
+FLIGHT_TOWN, FLIGHT_NORTH, FLIGHT_CLOUDS, FLIGHT_SKY = (280, 281, 279, 282), (285, 286, 284, 287), (292,), (295,)    # (by season, from spring)
 
 
 def flight():
@@ -673,7 +673,14 @@ def flight():
         a, b, c, d = (x0, low, z0, 64), (x1, low, z1, 64), (x1, high, z1, 0), (x0, high, z0, 0)
         for q in ((a, b, c), (a, c, d)):
             clouds.append("t c12_cloud01 " + "  ".join("%.4f %g %g %.4f %g %s" % (x, y, z, s(x), t, UP) for x, y, z, t in q))
-    return {FLIGHT_TOWN: ";".join(town), FLIGHT_NORTH: ";".join(north), FLIGHT_CLOUDS: ";".join(clouds)}
+    # The sky stands behind the mountains as one sheet a time of day, its colours in rows: more of it on both sides.
+    sky = []
+    for k, (s0, s1) in enumerate(((4.375, 7.1875), (12.625, 15.5), (8.5625, 11.375))):
+        for x0, x1, s in ((-1000, -701.875, s0), (298, 1000, s1)):
+            a, b, c, d = (x0, 112.4, 15.75), (x1, 112.4, 15.75), (x1, 367, 0.0625), (x0, 367, 0.0625)
+            for q in ((a, b, c), (a, c, d)):
+                sky.append("t c12_sky#%d " % k + "  ".join("%g %g -344 %g %g %s" % (x, y, s, t, UP) for x, y, t in q))
+    return {FLIGHT_TOWN: ";".join(town), FLIGHT_NORTH: ";".join(north), FLIGHT_CLOUDS: ";".join(clouds), FLIGHT_SKY: ";".join(sky)}
 
 
 def flight_rows():
