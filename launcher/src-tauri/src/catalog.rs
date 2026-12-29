@@ -103,7 +103,7 @@ pub struct Catalog {
 /// The games of a mod this launcher knows; empty for a mod made only for
 /// games of a later one, which is then left out of the list.
 fn known_games(games: Vec<String>) -> Vec<String> {
-    games.into_iter().filter(|g| g == "black" || g == "white").collect()
+    games.into_iter().filter(|g| crate::game::GAMES.iter().any(|k| k.id() == g)).collect()
 }
 
 /// What an installed mod's `katalogos.json` holds.
@@ -349,8 +349,8 @@ mod tests {
     #[test]
     fn a_later_games_name_is_left_out() {
         let k = |g: &[&str]| known_games(g.iter().map(|s| s.to_string()).collect());
-        assert_eq!(k(&["black", "black2"]), vec!["black"]);
-        assert!(k(&["black2", "white2"]).is_empty());
+        assert_eq!(k(&["black", "black2", "red"]), vec!["black", "black2"]);
+        assert!(k(&["red", "blue"]).is_empty());
     }
 
     /// The Official badge: an index mod unless marked unofficial, another

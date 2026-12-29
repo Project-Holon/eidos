@@ -7,20 +7,27 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::game::{Game, GAMES};
 use crate::layout::Layout;
+use crate::rom;
 
-/// The two profiles every launcher has: one per game, chosen with the
-/// sidebar's Black / White switch.  They keep their names and cannot be
-/// deleted; their game is theirs.
+/// The Black profile's name (`Game::name`).
 pub const BLACK: &str = "Black";
+#[cfg(test)]
 pub const WHITE: &str = "White";
-/// What the Black profile was called before the two game profiles.
+/// What the Black profile was called before the games had one each.
 const OLD_DEFAULT: &str = "Default";
 
-/// Whether `name` is one of the two game profiles.
-pub fn is_game_profile(name: &str) -> bool {
-    name == BLACK || name == WHITE
+/// The game whose own profile is `name`: every launcher has one profile per
+/// game, which keeps its name, its game and its place and cannot be deleted.
+pub fn own_game(name: &str) -> Option<Game> {
+    GAMES.into_iter().find(|g| g.name() == name)
 }
+
+pub fn is_game_profile(name: &str) -> bool {
+    own_game(name).is_some()
+}
+
 /// The version value that follows the newest installed version.
 pub const LATEST: &str = "latest";
 const FILE: &str = "profile.json";
@@ -38,9 +45,12 @@ pub struct ProfileFile {
     /// English.  A save is made in one language, so it is the profile's.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub language: String,
-    /// The game: "black" or "white"; empty: Black.
+    /// The game (`Game::id`); empty: Black.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub game: String,
+    /// How Play starts it: "one" (Remaster) or "classic"; empty: Remaster.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub layout: String,
 }
 
 impl Default for ProfileFile {
@@ -50,6 +60,7 @@ impl Default for ProfileFile {
             data_root: String::new(),
             language: String::new(),
             game: String::new(),
+            layout: String::new(),
         }
     }
 }
@@ -65,6 +76,21 @@ pub struct Profile {
     pub data_root: String,
     pub language: String,
     pub game: String,
+    pub layout: String,
+    /// One of the games' own profiles.
+    pub own: bool,
+}
+
+fn profile(name: String, f: ProfileFile) -> Profile {
+    Profile {
+        own: is_game_profile(&name),
+        name,
+        version: f.version,
+        data_root: f.data_root,
+        language: f.language,
+        game: f.game,
+        layout: f.layout,
+    }
 }
 
 /// Checks a profile name: it becomes a folder name on every platform.
@@ -126,17 +152,31 @@ fn read_file(dir: &Path) -> ProfileFile {
         .unwrap_or_default()
 }
 
-/// Makes the Black and White profiles when they are missing.  The old
-/// Default profile becomes Black, with its saves, mods and settings.
+/// A name nobody has: `name`, else `name 2`, `name 3` and on.
+fn free_name(layout: &Layout, name: &str) -> String {
+    (1..)
+        .map(|n| if n == 1 { name.to_string() } else { format!("{name} {n}") })
+        .find(|c| !exists_ci(layout, c))
+        .unwrap()
+}
+
+/// Makes the games' own profiles when they are missing.  The old Default
+/// profile becomes Black, with its saves, mods and settings.  A profile the
+/// player called "Black 2" before that name was the game's plays another
+/// game: it keeps everything under a new name.
 pub fn ensure_default(layout: &Layout) -> io::Result<()> {
     let old = layout.profile(OLD_DEFAULT);
     let black = layout.profile(BLACK);
     if old.join(FILE).exists() && !black.exists() {
         fs::rename(&old, &black)?;
     }
-    // Black is written as no game (the default), as set_game does.
-    for (name, game) in [(BLACK, ""), (WHITE, "white")] {
+    for g in GAMES {
+        // Black is written as no game (the default), as set_game does.
+        let (name, game) = (g.name(), if g == Game::Black { "" } else { g.id() });
         let dir = layout.profile(name);
+        if g.sequel() && dir.is_dir() && read_file(&dir).game != game {
+            fs::rename(&dir, layout.profile(&free_name(layout, &format!("{name} profile"))))?;
+        }
         let exists = dir.join(FILE).exists();
         let mut file = if exists { read_file(&dir) } else { ProfileFile::default() };
         let have = if file.game == "black" { "" } else { file.game.as_str() };
@@ -151,22 +191,34 @@ pub fn ensure_default(layout: &Layout) -> io::Result<()> {
     Ok(())
 }
 
-/// Every profile, Black and White first, the rest by name.
+/// A name to sort by: "Run 2" before "Run 10".
+fn by_number(name: &str) -> String {
+    let mut out = String::new();
+    let mut digits = String::new();
+    for c in name.to_lowercase().chars().chain(['\0']) {
+        if c.is_ascii_digit() {
+            digits.push(c);
+            continue;
+        }
+        if !digits.is_empty() {
+            out.push_str(&format!("{digits:0>40}"));
+            digits.clear();
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Every profile, the games' own first, the rest by name.
 pub fn list(layout: &Layout) -> io::Result<Vec<Profile>> {
     ensure_default(layout)?;
     let mut names = list_names(layout);
-    names.sort_by_key(|n| (n != BLACK, n != WHITE, n.to_lowercase()));
+    names.sort_by_key(|n| (GAMES.iter().position(|g| g.name() == n).unwrap_or(GAMES.len()), by_number(n)));
     Ok(names
         .into_iter()
         .map(|name| {
             let f = read_file(&layout.profile(&name));
-            Profile {
-                name,
-                version: f.version,
-                data_root: f.data_root,
-                language: f.language,
-                game: f.game,
-            }
+            profile(name, f)
         })
         .collect())
 }
@@ -179,14 +231,15 @@ pub fn get(layout: &Layout, name: &str) -> Result<Profile, String> {
         .ok_or_else(|| format!("There is no profile named {name}."))
 }
 
-pub fn create(layout: &Layout, name: &str, version: &str) -> Result<Profile, String> {
+pub fn create(layout: &Layout, name: &str, game: &str) -> Result<Profile, String> {
     let name = validate_name(name)?;
+    let game = Game::parse(game).ok_or("That game is not known.")?;
     ensure_default(layout).map_err(|e| e.to_string())?;
     if exists_ci(layout, &name) {
         return Err(format!("A profile named {name} exists."));
     }
     let file = ProfileFile {
-        version: version.to_string(),
+        game: if game == Game::Black { String::new() } else { game.id().to_string() },
         ..ProfileFile::default()
     };
     let dir = layout.profile(&name);
@@ -194,13 +247,7 @@ pub fn create(layout: &Layout, name: &str, version: &str) -> Result<Profile, Str
     for sub in ["mods", "saves"] {
         fs::create_dir_all(dir.join(sub)).map_err(|e| e.to_string())?;
     }
-    Ok(Profile {
-        name,
-        version: file.version,
-        data_root: file.data_root,
-        language: file.language,
-        game: file.game,
-    })
+    Ok(profile(name, file))
 }
 
 pub fn set_version(layout: &Layout, name: &str, version: &str) -> Result<(), String> {
@@ -213,18 +260,32 @@ pub fn set_version(layout: &Layout, name: &str, version: &str) -> Result<(), Str
     write_file(&dir, &file).map_err(|e| e.to_string())
 }
 
-/// Sets the game a profile plays ("black" or "white").
+/// Sets how Play starts the profile: "one" (Remaster) or "classic".
+pub fn set_layout(layout: &Layout, name: &str, how: &str) -> Result<(), String> {
+    get(layout, name)?;
+    if how != "one" && how != "classic" {
+        return Err("That screen layout is not known.".into());
+    }
+    let dir = layout.profile(name);
+    let file = ProfileFile { layout: how.to_string(), ..read_file(&dir) };
+    write_file(&dir, &file).map_err(|e| e.to_string())
+}
+
+/// Sets the game a profile plays (`Game::id`). A profile with saves of
+/// another save layout keeps its game: neither program could read them.
 pub fn set_game(layout: &Layout, name: &str, game: &str) -> Result<(), String> {
     get(layout, name)?;
-    if game != "black" && game != "white" {
-        return Err("That game is not known.".into());
-    }
-    if is_game_profile(name) && !name.eq_ignore_ascii_case(game) {
+    let game = Game::parse(game).ok_or("That game is not known.")?;
+    if own_game(name).is_some_and(|g| g != game) {
         return Err(format!("The {name} profile plays Pokémon {name}."));
     }
     let dir = layout.profile(name);
+    let old = Game::parse(&read_file(&dir).game).unwrap_or(Game::Black);
+    if old.sequel() != game.sequel() && crate::saves::any(&dir.join("saves")) {
+        return Err(format!("{name} has saves of Pokémon {}. Make a new profile for Pokémon {}.", old.name(), game.name()));
+    }
     let file = ProfileFile {
-        game: if game == "black" { String::new() } else { game.to_string() },
+        game: if game == Game::Black { String::new() } else { game.id().to_string() },
         ..read_file(&dir)
     };
     write_file(&dir, &file).map_err(|e| e.to_string())
@@ -232,9 +293,12 @@ pub fn set_game(layout: &Layout, name: &str, game: &str) -> Result<(), String> {
 
 /// Sets the language a profile plays in.
 pub fn set_language(layout: &Layout, name: &str, language: &str) -> Result<(), String> {
-    get(layout, name)?;
+    let p = get(layout, name)?;
     if !LANGUAGES.contains(&language) {
         return Err("That language is not known.".into());
+    }
+    if rom::code_for(&p.game, language).is_none() {
+        return Err("eidos does not play that game in that language.".into());
     }
     let dir = layout.profile(name);
     let file = ProfileFile {
@@ -336,20 +400,49 @@ mod tests {
     fn default_always_exists_and_comes_first() {
         let (_t, l) = layout();
         let first = list(&l).unwrap();
-        assert_eq!(first.len(), 2);
+        assert_eq!(first.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Black", "White", "Black 2", "White 2"]);
+        assert!(first.iter().all(|p| p.own));
+        assert_eq!(first[3].game, "white2");
         assert_eq!(first[0].name, BLACK);
         assert_eq!(first[0].game, "");
         assert_eq!(first[1].name, WHITE);
         assert_eq!(first[1].game, "white");
         assert_eq!(first[0].version, LATEST);
-        create(&l, "alpha", "1.0.0").unwrap();
-        create(&l, "Beta", LATEST).unwrap();
+        create(&l, "alpha", "").unwrap();
+        create(&l, "Beta", "black2").unwrap();
+        assert!(create(&l, "Gamma", "red").is_err());
+        assert_eq!(get(&l, "Beta").unwrap().game, "black2");
+        assert!(!get(&l, "Beta").unwrap().own);
         let names: Vec<_> = list(&l).unwrap().into_iter().map(|p| p.name).collect();
-        assert_eq!(names, ["Black", "White", "alpha", "Beta"]);
+        assert_eq!(names, ["Black", "White", "Black 2", "White 2", "alpha", "Beta"]);
         // their game is theirs
         assert!(set_game(&l, WHITE, "black").is_err());
         assert!(set_game(&l, BLACK, "white").is_err());
         assert!(set_game(&l, "alpha", "white").is_ok());
+        assert!(set_game(&l, "alpha", "white2").is_ok());
+        assert_eq!(get(&l, "alpha").unwrap().game, "white2");
+        set_layout(&l, "alpha", "classic").unwrap();
+        assert_eq!(get(&l, "alpha").unwrap().layout, "classic");
+        assert!(set_layout(&l, "alpha", "x").is_err());
+        // with a save: only the game with the same save layout
+        fs::write(l.profile("alpha").join("saves/pokeblack.sav"), b"x").unwrap();
+        assert!(set_game(&l, "alpha", "black").is_err());
+        assert!(set_game(&l, "alpha", "black2").is_ok());
+    }
+
+    #[test]
+    fn a_players_own_black_2_keeps_its_saves() {
+        let (_t, l) = layout();
+        let old = l.profile("Black 2");
+        write_file(&old, &ProfileFile::default()).unwrap();
+        fs::create_dir_all(old.join("saves")).unwrap();
+        fs::write(old.join("saves/pokeblack.sav"), b"x").unwrap();
+        list(&l).unwrap();
+        let names: Vec<_> = list(&l).unwrap().into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["Black", "White", "Black 2", "White 2", "Black 2 profile"]);
+        assert!(l.profile("Black 2 profile").join("saves/pokeblack.sav").is_file());
+        assert_eq!(get(&l, "Black 2 profile").unwrap().game, "");
+        assert!(!l.profile("Black 2").join("saves/pokeblack.sav").exists());
     }
 
     #[test]
@@ -360,7 +453,7 @@ mod tests {
         fs::create_dir_all(old.join("saves")).unwrap();
         fs::write(old.join("saves/pokeblack.sav"), b"x").unwrap();
         let names: Vec<_> = list(&l).unwrap().into_iter().map(|p| p.name).collect();
-        assert_eq!(names, ["Black", "White"]);
+        assert_eq!(names, ["Black", "White", "Black 2", "White 2"]);
         assert!(l.profile(BLACK).join("saves/pokeblack.sav").is_file());
         assert_eq!(get(&l, BLACK).unwrap().language, "it");
         assert!(!old.exists());
@@ -369,12 +462,12 @@ mod tests {
     #[test]
     fn create_makes_the_folders_and_refuses_duplicates() {
         let (_t, l) = layout();
-        let p = create(&l, "  Friends ", "0.2.0").unwrap();
+        let p = create(&l, "  Friends ", "").unwrap();
         assert_eq!(p.name, "Friends");
         let dir = l.profile("Friends");
         assert!(dir.join("profile.json").is_file());
         assert!(dir.join("mods").is_dir() && dir.join("saves").is_dir());
-        assert!(create(&l, "friends", LATEST).is_err());
+        assert!(create(&l, "friends", "").is_err());
     }
 
     #[test]
@@ -390,7 +483,7 @@ mod tests {
     #[test]
     fn rename_duplicate_delete() {
         let (_t, l) = layout();
-        create(&l, "one", LATEST).unwrap();
+        create(&l, "one", "").unwrap();
         fs::write(l.profile("one").join("saves/slot1.sav"), b"x").unwrap();
         rename(&l, "one", "two").unwrap();
         assert!(!l.profile("one").exists());
@@ -411,7 +504,7 @@ mod tests {
     #[test]
     fn version_is_kept() {
         let (_t, l) = layout();
-        create(&l, "p", LATEST).unwrap();
+        create(&l, "p", "").unwrap();
         set_version(&l, "p", "0.9.0").unwrap();
         assert_eq!(get(&l, "p").unwrap().version, "0.9.0");
     }
@@ -419,7 +512,7 @@ mod tests {
     #[test]
     fn data_root_is_checked_kept_and_copied() {
         let (t, l) = layout();
-        create(&l, "p", LATEST).unwrap();
+        create(&l, "p", "").unwrap();
         assert_eq!(get(&l, "p").unwrap().data_root, "");
         let folder = t.path().join("game data");
         let text = folder.to_string_lossy().into_owned();
@@ -437,5 +530,12 @@ mod tests {
         assert_eq!(get(&l, "p").unwrap().data_root, "");
         let json = fs::read_to_string(l.profile("p").join("profile.json")).unwrap();
         assert!(!json.contains("data_root"));
+    }
+
+    #[test]
+    fn names_with_numbers_sort_by_number() {
+        let mut v = ["Run 10", "run 2", "Run 1", "B", "a"];
+        v.sort_by_key(|n| by_number(n));
+        assert_eq!(v, ["a", "B", "Run 1", "run 2", "Run 10"]);
     }
 }
