@@ -23,7 +23,6 @@
 #include "dsmem.h"
 #include "firmware.h"
 #include "langmap.h"
-#include "mod_bw.h"
 #include "mod_slot.h"
 #include "os.h"
 #include "port.h"
@@ -139,17 +138,7 @@ u8 *bw_lang_relayout_overlay(u32 id, u32 eng_base, u32 eng_size, const u8 *file,
     return NULL;
 }
 
-/* ---- mods: none ---------------------------------------------------------- */
-
-struct BwModType;
-void bw_mod_manifest_publish_types(const struct BwModType *rows, unsigned int count);
-
-/* (tools/ovlink.py's generated C offers its table of type names) */
-void bw_mod_manifest_publish_types(const struct BwModType *rows, unsigned int count)
-{
-    (void)rows;
-    (void)count;
-}
+/* ---- functions a mod replaces: none ------------------------------------- */
 
 void *bw_mod_slot_lookup(unsigned int region, unsigned int addr)
 {
@@ -161,25 +150,6 @@ void *bw_mod_slot_lookup(unsigned int region, unsigned int addr)
 void bw_ovl_mod_publish(unsigned int id)
 {
     (void)id;
-}
-
-int bw_mod_bw_unpack(const char *bw_path, const char *cache_dir, char *err, size_t err_size)
-{
-    (void)bw_path;
-    (void)cache_dir;
-    if (err_size != 0) {
-        err[0] = '\0';
-    }
-    return -1;
-}
-
-int bw_mod_bw_cache_path(const char *bw_path, char *out, size_t size)
-{
-    (void)bw_path;
-    if (size != 0) {
-        out[0] = '\0';
-    }
-    return -1;
 }
 
 /* ---- the port's answers to the game -------------------------------------- */

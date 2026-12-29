@@ -147,8 +147,8 @@ int bw_mod_title_settings_on(void)
     return one_screen();
 }
 
-/* No mods and no network in this program yet: the title's settings have neither tab. */
-int eidos_game_lacks_mods(void)
+/* No network in this program yet: the title's settings have no tab for it. */
+int eidos_game_lacks_network(void)
 {
     return 1;
 }

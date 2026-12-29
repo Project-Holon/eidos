@@ -1,7 +1,7 @@
 # Black 2 and White 2
 
 `EIDOS_GAME=bw2` builds a second program, `eidos_bw2`, from another game tree.
-It is a test build: 32-bit Windows, USA Black 2 or White 2, no mods. The window shows
+It is a test build: 32-bit Windows, USA Black 2 or White 2, mods with files and settings (`docs/mods.md`) but no rules or code. The window shows
 one wide picture with the interface, or both DS screens if the setting Screen layout, `--layout` or `--two-screens` says so.
 Without the option `EIDOS_GAME` nothing in Black's build changes.
 
@@ -112,7 +112,8 @@ Rows that would do nothing here are left out:
 | Renderer | the second renderer (`engine/platform/plat_sdlgpu.c`) in this program's build |
 | the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
 | the Multiplayer screen's own saves (`games/game<k>.sav`) and a built-in preview save in the style chooser | multiplayer (`sdk/save_games.c`) and a Black 2 save packed as `sdk/preview_save.c` has Black's |
-| the Mods and Network tabs (title menu) | the mod layer (`games/bw2/nomods.c`) and multiplayer |
+| the Network tab (title menu) | multiplayer (`games/bw2/nomods.c`) |
+| a mod's rules, tables, code, hooks and interface words | the events on this game's functions; until then the log says which parts of a mod do not run (`games/bw2/mods.c`) |
 
 ### The title menu
 
@@ -239,7 +240,8 @@ Parts that give a fixed answer instead of doing the work:
 |---|---|
 | `games/bw2/cartridge_check.c` | the cartridge check, above |
 | `games/bw2/ov/ov165_sealed_init.c`, `ov337_sealed_init.c` | opening the library's encrypted code: nothing to open |
-| `games/bw2/window_off.c` | mods, the native renderer: off |
+| `games/bw2/window_off.c` | the native renderer: off |
+| `games/bw2/mods.c` | `sdk/mod_loader.c`'s place: the list, the manifests and the files are the real ones, no address is offered to a hook |
 | `bw_starter_caption` in `games/bw2/ui/recipes.c` | the line of a first Pokemon is the game's own: it does not name a type that a mod changed |
 | `games/bw2/ui/unbound.c` | the interface's parts that are not bound: the look of other players, added types and moves |
 | `games/bw2/port.c`, wireless | the game is told that wireless is off, so the C-Gear stays off; `EIDOS_DEBUG_WIRELESS=1` says on, to see its pages |

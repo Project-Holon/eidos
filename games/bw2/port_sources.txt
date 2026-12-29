@@ -20,6 +20,12 @@ sdk/save_tidy.c
 sdk/save_move.c
 sdk/firmware.c
 sdk/mod_restart.c
+sdk/mod_menu.c
+sdk/mod_manifest.c
+sdk/mod_savedata.c
+sdk/mod_strings.c
+sdk/mod_vfs.c
+sdk/mod_bw.c
 sdk/dsmem.c
 sdk/mem_fast.c
 sdk/host_vm.c

@@ -49,6 +49,7 @@
 #include "port.h"
 #include "save.h"
 #include "save_move.h"
+#include "mods.h"
 #include "save_slots.h"
 #include "save_tidy.h"
 
@@ -458,6 +459,7 @@ static void reset_now(void)
     bw_overlay_sdk_init();          /* no overlay is loaded any more */
     bw_input_restart();
     start_state();
+    bw2_mods_start();
     bw_os_set_halt_hook(on_halt, NULL);
     /* This thread stays the one that runs the frames, so the game starts on
      * a new one (sdk/os.h). */
@@ -528,6 +530,7 @@ static void on_halt(void *user)
         sound(frames);
     }
     g_run.seen++;
+    bw2_mods_frame();
     bw_slots_frame();           /* a new game's first save (sdk/save_slots.h) */
     if (n % 600u == 0u) {
         printf("eidos_bw2: frame %llu\n", n);
@@ -777,6 +780,7 @@ int main(int argc, char **argv)
     eidos_frame_set_current(&g_run.loop);
     bw_mod_restart_set_handler(reset_asked);
     saves_ready();
+    bw2_mods_start();
     bw_os_set_halt_hook(on_halt, NULL);
     NitroMain();
     bw_panic("NitroMain returned", 0, "its loop has no exit");

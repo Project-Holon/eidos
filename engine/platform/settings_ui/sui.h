@@ -54,12 +54,12 @@ static inline int in_game(void)
     return bw_settings_in_game != NULL && bw_settings_in_game();
 }
 
-/* A game whose program has no mods and no network (games/): neither tab. */
-extern int eidos_game_lacks_mods(void) __attribute__((weak));
+/* A game whose program has no network (games/): no Network tab. */
+extern int eidos_game_lacks_network(void) __attribute__((weak));
 
-static inline int no_mods(void)
+static inline int no_network(void)
 {
-    return eidos_game_lacks_mods != NULL && eidos_game_lacks_mods();
+    return eidos_game_lacks_network != NULL && eidos_game_lacks_network();
 }
 
 /* The Accessibility tab is there where the game can speak (engine/access/hooks.h). */
@@ -71,7 +71,7 @@ static inline int strip_speaks(void)
 /* The port's own sections on the strip, and their order. */
 static inline int strip_fixed(void)
 {
-    return (in_game() ? TAB_STRIP_GAME : no_mods() ? TAB_STRIP_GAME - 1 : TAB_STRIP) + strip_speaks();
+    return (in_game() ? TAB_STRIP_GAME : no_network() ? TAB_STRIP - 1 : TAB_STRIP) + strip_speaks();
 }
 
 /* The order of the tabs.  Multiplayer is a screen of its own, opened
@@ -80,11 +80,12 @@ static const int k_tab_order[] = { 0, 1, 2, 3, 4, 5, 6, 9 };      /* (9: TAB_ACC
 /* From inside the game (the field menu's OPTIONS, sdk/mod_title.h bw_settings_in_game): no Mods (a mod's switch
  * restarts the run), no Network (its rows ask for the game's keyboard, which this screen cannot push from there),
  * no tabs of the mods' own. */
+static const int k_tab_order_offline[] = { 0, 1, 2, 3, 4, 6, 9 };
 static const int k_tab_order_game[] = { 8, 0, 1, 2, 3, 6, 9 };     /* (8: TAB_GAME, the game's own options first) */
 
 static inline const int *strip_order(void)
 {
-    return in_game() ? k_tab_order_game : no_mods() ? k_tab_order_game + 1 : k_tab_order;
+    return in_game() ? k_tab_order_game : no_network() ? k_tab_order_offline : k_tab_order;
 }
 
 /* The mods' own tabs (`tab` lines, version 7) come after the port's: a
@@ -158,7 +159,15 @@ static inline int strip_tab(int pos)
 
 #define HELP_MOD_FOR_BLACK  "This mod is for Pokemon Black."
 
-#define HELP_MOD_FOR_NONE   "Not for Pokemon Black or White."
+#define HELP_MOD_FOR_BW     "For Pokemon Black and White."
+
+#define HELP_MOD_FOR_BLACK2 "This mod is for Pokemon Black 2."
+
+#define HELP_MOD_FOR_WHITE2 "This mod is for Pokemon White 2."
+
+#define HELP_MOD_FOR_BW2    "For Pokemon Black 2 and White 2."
+
+#define HELP_MOD_FOR_NONE   "This mod is for another game."
 
 #define HELP_MOD_NOT_LOADED "Not loaded in this game."
 
