@@ -575,6 +575,9 @@ A battle's camera looked in under them, and a rock stood in the sea with its wat
   (`sea_gake02`) goes round the rock instead of the ring its picture had. On a beach it ends where the waves do
   not always reach. A rock keeps its ring when the ground under its middle is not the sea's water (a river's
   is a painted floor), and on the maps that have no such foam.
+- **The water of the caves**. Its bed is a solid picture and its surface a moving picture with holes two units over
+  it (Wellspring Cave, Victory Road, Giant Chasm, Challenger's Cave). The surface stays where the map has it and is
+  a floor too (`cave_film` in `shallows.c`). A picture that moves is never taken for tall grass.
 
 ## Pictures that change
 

@@ -241,8 +241,8 @@ void bmap_place_prepare(BmapScene *s, int field)
                 continue;
             }
             dh = dh < 0.0f ? 0.0f : dh;
-            if (!lf && !wfg && !lgt && (d->translucent || !bmap_tile_encounter(s, cx, cz))) {
-                continue;
+            if (!lf && !wfg && !lgt && (d->translucent || !still_pic(s, d) || !bmap_tile_encounter(s, cx, cz))) {
+                continue;               /* (no grass sheet moves: a cave's water does, whose film grew into tufts) */
             }
             {
                 /* a sheet the game walks the player on (a walk tile's height at it) is a floor, not grass: Route

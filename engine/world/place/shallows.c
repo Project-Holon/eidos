@@ -5,12 +5,16 @@
  * waves as a see-through moving picture that slopes from the sheet's edge up over the sand, up to four units over it.  The
  * field looks down on them and never sees the gap; a battle's low camera looks in under them.  The sheet comes down to the
  * sea as one piece and the waves down onto the sand.  Who stands there stands on them (bmap_stand_y).
+ *
+ * The water of the caves (Wellspring Cave, Victory Road, Giant Chasm, Challenger's Cave) has no see-through sea: its bed
+ * is a solid picture and its surface a moving picture with holes, two units over it.  That film stays where the map has
+ * it, and who stands there stands on it too: on the bed, the film was drawn across the body.
  */
 
 #include "decals.h"
 
 /* What a triangle turns out to be. */
-enum { OTHER, SHEET, WAVE, MAYBE_SHEET, MAYBE_WAVE };
+enum { OTHER, SHEET, WAVE, FILM, MAYBE_SHEET, MAYBE_WAVE };
 
 typedef struct { long long key; float from, to; } Moved;        /* a corner, its height in the map, and what it goes down to */
 
@@ -317,8 +321,38 @@ static void lower_waves(Work *k, const SeaWater *w)
     free(und);
 }
 
-/* What the rest of the battle's map has to know: the shallows and the waves are a floor to stand on, and the waves take a
- * shadow as the ground does, not as a card with holes. */
+/* Is the triangle, a solid picture that moves, a part of a cave water's surface: level, with holes, over the middle of a
+ * water tile where the map has no see-through water? */
+static int cave_film(const Lay *l, unsigned t)
+{
+    const BmapScene *s = l->s;
+    const BmapVertex *v = &s->v[t * 3u];
+    const Box b = tri_box(v);
+    float x, z;
+    int film = 0;
+    unsigned u;
+
+    if (!l->cutc[t] || !level_tri(v)) {
+        return 0;
+    }
+    for (z = floorf(b.z0 / 16.0f) * 16.0f + 8.0f; z <= b.z1; z += 16.0f) {
+        for (x = floorf(b.x0 / 16.0f) * 16.0f + 8.0f; x <= b.x1; x += 16.0f) {
+            if (!in_tri_xz(v, x, z) || bmap_tile(s, x, z) != BMAP_TILE_WATER) {
+                continue;
+            }
+            for (u = 0; u < l->ntri; u++) {
+                if (l->wsheet[u] && in_tri_xz(&s->v[u * 3u], x, z)) {
+                    return 0;           /* (a leaf on a pond, the foam of the sea) */
+                }
+            }
+            film = 1;
+        }
+    }
+    return film;
+}
+
+/* What the rest of the battle's map has to know: the shallows, the waves and a cave water's film are a floor to stand on,
+ * and the waves take a shadow as the ground does, not as a card with holes. */
 static void tell_ground(const Work *k)
 {
     BmapScene *s = k->l->s;
@@ -332,12 +366,14 @@ static void tell_ground(const Work *k)
         }
     }
     for (t = 0; tri != NULL && t < k->l->ntri; t++) {
-        for (c = 0; c < 3 && (k->is[t] == SHEET || k->is[t] == WAVE); c++) {
+        const int stood = k->is[t] == SHEET || k->is[t] == WAVE || k->is[t] == FILM;
+
+        for (c = 0; c < 3 && stood; c++) {
             tri[n][c * 3] = s->v[t * 3u + (unsigned)c].x;
             tri[n][c * 3 + 1] = s->v[t * 3u + (unsigned)c].y;
             tri[n][c * 3 + 2] = s->v[t * 3u + (unsigned)c].z;
         }
-        n += k->is[t] == SHEET || k->is[t] == WAVE;
+        n += stood;
     }
     bmap_ground_shoal(s, tri, n);
 }
@@ -348,7 +384,7 @@ void bmap_lay_shallows(const Lay *l, SeaWater *w)
     BmapScene *s = l->s;
     unsigned *tri = (unsigned *)malloc(n * sizeof *tri);          /* 0, 1, 2 ...: a draw's triangles are one run of it */
     unsigned i, t;
-    int ok = 1;
+    int ok = 1, sheets, films = 0;
     Work k;
 
     memset(&k, 0, sizeof k);
@@ -374,10 +410,19 @@ void bmap_lay_shallows(const Lay *l, SeaWater *w)
                 memset(&k.is[d->first / 3u], d->translucent ? MAYBE_WAVE : MAYBE_SHEET, d->count / 3u);
             }
         }
-        if (ok && find_sheets(&k)) {
+        sheets = ok && find_sheets(&k);
+        for (t = 0; ok && t < l->ntri; t++) {
+            if (k.is[t] == MAYBE_SHEET && cave_film(l, t)) {
+                k.is[t] = FILM;
+                films = 1;
+            }
+        }
+        if (sheets) {
             find_waves(&k, w);
             lower_sheets(&k, w);
             lower_waves(&k, w);
+        }
+        if (sheets || films) {
             tell_ground(&k);
         }
         for (t = 0; t < l->ntri; t++) {
