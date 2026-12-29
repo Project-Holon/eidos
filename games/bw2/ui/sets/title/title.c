@@ -261,6 +261,16 @@ static void scene_place(int *x, int *y)
     }
 }
 
+/* themes/logo.h */
+int bw2_title_head_left(void)
+{
+#ifdef EIDOS_BW2_WHITE2
+    return 114;
+#else
+    return 0;
+#endif
+}
+
 void bw2_title_scene_shift(float *x, float *y)
 {
     static float at_x, at_y;    /* where it is; it glides to a new place while the page stands */
@@ -281,11 +291,17 @@ void bw2_title_scene_shift(float *x, float *y)
     *y = at_y;
 }
 
+#ifdef EIDOS_BW2_WHITE2
+#define SHADE "Light"           /* each game's Horos and Helix have the shade of its name */
+#else
+#define SHADE "Dark"
+#endif
+
 /* This game's own styles on the chooser (engine/ui/title/style.c), first there. */
 static const UiStyleSign k_own[] = {
     { .style = EIDOS_UI_STYLE_ACHROMA, .line = "Black and white", .draw = bw2_sign_achroma },
-    { .style = EIDOS_UI_STYLE_HOROS, .line = "Dark, pointed", .draw = bw2_sign_horos },
-    { .style = EIDOS_UI_STYLE_HELIX, .line = "Dark, slanted", .draw = bw2_sign_helix },
+    { .style = EIDOS_UI_STYLE_HOROS, .line = SHADE ", pointed", .draw = bw2_sign_horos },
+    { .style = EIDOS_UI_STYLE_HELIX, .line = SHADE ", slanted", .draw = bw2_sign_helix },
 };
 
 const UiStyleSign *eidos_ui_game_style_signs(int *n)

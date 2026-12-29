@@ -30,6 +30,8 @@
 #define WORDS_W 114.0f          /* the lines of words beside the player    */
 #define HEAD_IN 78.0f           /* the head in the scene, from the right end */
 #define HEAD_AT 94.0f           /* and beside the scene's own middle       */
+#define HEAD_ROW_END 484.0f     /* the list's right side beside the head, at its furthest: Helix', and Horos' with the point low */
+#define HEAD_GAP 10.0f
 
 typedef struct Title {
     EidosUiCtx *c;
@@ -358,9 +360,14 @@ static void tl_chips(EidosUiCtx *c, const PlSet *s, int leans, UiTitlePage *m, u
 
 void tl_scene(const UiPageIn *in, int open)
 {
-    const float k = (float)in->h / 360.0f, w = (float)(in->w - in->safe_r);
+    const float k = (float)in->h / 360.0f, w = (float)(in->w - in->safe_r), half = (float)in->w / 2.0f;
+    const int left = bw2_title_head_left();
+    float dx = (w - half) / k - HEAD_IN - HEAD_AT;
 
-    ui_page_title_scene(open ? (w - (float)in->w / 2.0f) / k - HEAD_IN - HEAD_AT : 0.0f, 0.0f);
+    if (left > 0) {
+        dx = fmaxf(dx, ((float)in->safe_l + HEAD_ROW_END - half) / k + HEAD_GAP + (float)left);
+    }
+    ui_page_title_scene(open ? dx : 0.0f, 0.0f);
 }
 
 /* The bar at the top, with the version and eidos' own buttons. */

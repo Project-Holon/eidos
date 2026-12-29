@@ -13,5 +13,8 @@ void bw2_logo_way(EidosUiCtx *c, const UiTitlePage *m, float x, float y, float d
 /* A part of the page's way, from `from` to `to` of UiTitlePage.come: 1 it is away, 0 it stands.  It comes fast and
  * settles softly, and goes the same way back. */
 float bw2_title_away(const UiTitlePage *m, float from, float to);
+/* How far Kyurem's head reaches to the left of the title scene's own middle, in dots of a window 360 high: White 2's
+ * looks to the left.  0: Black 2's, whose head is at the right (ui/sets/title/title.c). */
+int bw2_title_head_left(void);
 
 #endif /* BW2_THEMES_LOGO_H */
