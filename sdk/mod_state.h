@@ -737,6 +737,9 @@ typedef struct BwModServices {
  */
 void bw_mod_state_set_game_data(void *game_data);
 void bw_mod_state_set_battle(void *battle_main);
+/* The server's copy of the Pokemon in the battle `battle_main` (NULL for
+ * NULL): the one the battle calls above read. */
+void *bw_battle_server_side(void *battle_main);
 void bw_mod_state_set_field_player(void *field_player);
 
 /* Whether the battle that is starting is a wild one (1) or a trainer's

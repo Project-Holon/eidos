@@ -50,8 +50,9 @@ typedef struct BwMonRef {
     u32 handle;   /* opaque; passed back to the state calls, never read */
     u8  place;    /* BW_MON_PARTY, BW_MON_BOX, BW_MON_BATTLE, BW_MON_WILD */
     u8  side;     /* in battle: 0 the player's side, 1 the opponent's */
-    u8  box;      /* in a box: the box number */
-    u8  slot;     /* the position in the party, the box or the battle side */
+    u8  box;      /* in a box: the box number; in battle: the trainer the Pokemon belongs to (0 the player, 1 the
+                   * opponent, 2 the player's partner, 3 the opponent's) */
+    u8  slot;     /* the position in the party, the box or, in battle, that trainer's team */
 } BwMonRef;
 ```
 

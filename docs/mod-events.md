@@ -517,6 +517,11 @@ per area (`sdk/mod_event_session.c`, `sdk/mod_event_field.c`,
 - `battle.action`'s Pokemon reads 0 for the switch: the choice list holds the
   party positions and nothing else. The party position the player picked is
   the function's result, and 6 is the game's own "backed out".
+- A Pokemon of a battle event is named by its trainer (`box`: 0 the player,
+  1 the opponent, 2 the player's partner, 3 the opponent's) and its place in
+  that trainer's team (`slot`, in the battle's present order), not by its
+  position on the field. The state calls and the rule language's `species[]`,
+  `hp[]` and the like read that Pokemon.
 - `battle.move`'s target reads 0. The call carries the attacker and the move
   record, and the move record holds no target: the server picks the target
   set itself.
