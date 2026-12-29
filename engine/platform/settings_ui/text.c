@@ -215,6 +215,23 @@ void sui_option_value_of(int id, int v, char *out, int n)
     }
 }
 
+/* The row and the help line of a mod that is not for the game loaded, by the
+ * games it is for (bw_mod_menu_needs_game_at). */
+static const char *mod_games_label(int games)
+{
+    return games == BW_MOD_GAME_BLACK ? "%s (Black only)" : games == BW_MOD_GAME_WHITE ? "%s (White only)"
+         : games == BW_MOD_GAME_BW ? "%s (Black and White only)" : games == BW_MOD_GAME_BLACK2 ? "%s (Black 2 only)"
+         : games == BW_MOD_GAME_WHITE2 ? "%s (White 2 only)" : games == BW_MOD_GAME_BW2 ? "%s (Black 2 and White 2 only)"
+         : "%s (unknown game)";
+}
+
+static const char *mod_games_help(int games)
+{
+    return games == BW_MOD_GAME_BLACK ? HELP_MOD_FOR_BLACK : games == BW_MOD_GAME_WHITE ? HELP_MOD_FOR_WHITE
+         : games == BW_MOD_GAME_BW ? HELP_MOD_FOR_BW : games == BW_MOD_GAME_BLACK2 ? HELP_MOD_FOR_BLACK2
+         : games == BW_MOD_GAME_WHITE2 ? HELP_MOD_FOR_WHITE2 : games == BW_MOD_GAME_BW2 ? HELP_MOD_FOR_BW2 : HELP_MOD_FOR_NONE;
+}
+
 static void option_value(int id, char *out, int n)
 {
     sui_option_value_of(id, eidos_settings_get(id), out, n);
@@ -359,10 +376,7 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
             /* A mod made for the other game: the port does not load it.
              * The row says which game it needs, and its switch does
              * nothing. */
-            const int g_sui = bw_mod_menu_needs_game_at((u32)r->arg);
-
-            snprintf(buf, sizeof buf, ui_trf(g_sui == BW_MOD_GAME_WHITE ? "%s (White only)" : g_sui == BW_MOD_GAME_BLACK ? "%s (Black only)"
-                                                                                                             : "%s (unknown game)"),
+            snprintf(buf, sizeof buf, ui_trf(mod_games_label(bw_mod_menu_needs_game_at((u32)r->arg))),
                      bw_mod_menu_name_at((u32)r->arg));
             put(label, nl, buf);
             put(value, nv, ui_tr(STR_UNAVAILABLE));
@@ -815,9 +829,7 @@ void eidos_sui_help_line(int i, char *out, int n)
             }
             if (bw_mod_menu_unavailable_at((u32)r->arg)) {
                 /* (made for the other game: why it has no switch) */
-                const int g_ = bw_mod_menu_needs_game_at((u32)r->arg);
-
-                l[0] = g_ == BW_MOD_GAME_WHITE ? HELP_MOD_FOR_WHITE : g_ == BW_MOD_GAME_BLACK ? HELP_MOD_FOR_BLACK : HELP_MOD_FOR_NONE;
+                l[0] = mod_games_help(bw_mod_menu_needs_game_at((u32)r->arg));
                 l[1] = HELP_MOD_NOT_LOADED;
                 break;
             }

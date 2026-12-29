@@ -472,7 +472,11 @@ Multiplayer	Multijoueur	Mehrspieler	Multigiocatore	Multijugador
 Mod settings.	Réglages du mod.	Mod-Einstellungen.	Impostazioni della mod.	Ajustes del mod.
 This mod is for Pokemon White.	Ce mod est pour Pokémon Version Blanche.	Diese Mod ist für Pokémon Weiße Edition.	Questa mod è per Pokémon Versione Bianca.	Este mod es para Pokémon Edición Blanca.
 This mod is for Pokemon Black.	Ce mod est pour Pokémon Version Noire.	Diese Mod ist für Pokémon Schwarze Edition.	Questa mod è per Pokémon Versione Nera.	Este mod es para Pokémon Edición Negra.
-Not for Pokemon Black or White.	Pas pour Pokémon Version Noire ou Blanche.	Nicht für Pokémon Schwarze oder Weiße Edition.	Non per Pokémon Versione Nera o Bianca.	No es para Pokémon Edición Negra o Blanca.
+For Pokemon Black and White.	Pour Pokémon Versions Noire et Blanche.	Für Pokémon Schwarze und Weiße Edition.	Per Pokémon Versione Nera e Bianca.	Para Pokémon Edición Negra y Blanca.
+This mod is for Pokemon Black 2.	Ce mod est pour Pokémon Version Noire 2.	Diese Mod ist für Pokémon Schwarze Edition 2.	Questa mod è per Pokémon Versione Nera 2.	Este mod es para Pokémon Edición Negra 2.
+This mod is for Pokemon White 2.	Ce mod est pour Pokémon Version Blanche 2.	Diese Mod ist für Pokémon Weiße Edition 2.	Questa mod è per Pokémon Versione Bianca 2.	Este mod es para Pokémon Edición Blanca 2.
+For Pokemon Black 2 and White 2.	Pour Pokémon Versions Noire 2 et Blanche 2.	Für Pokémon Schwarze und Weiße Edition 2.	Per Pokémon Versione Nera 2 e Bianca 2.	Para Pokémon Edición Negra 2 y Blanca 2.
+This mod is for another game.	Ce mod est pour un autre jeu.	Diese Mod ist für ein anderes Spiel.	Questa mod è per un altro gioco.	Este mod es para otro juego.
 Not loaded in this game.	Non chargé dans cette partie.	In diesem Spiel nicht geladen.	Non caricata in questa partita.	No cargado en esta partida.
 Made for a newer eidos.	Prévu pour une version plus récente d'eidos.	Für ein neueres eidos gemacht.	Fatta per un eidos più recente.	Hecho para un eidos más reciente.
 Update eidos to use it.	Mettez eidos à jour pour l'utiliser.	Aktualisiere eidos, um sie zu nutzen.	Aggiorna eidos per usarla.	Actualiza eidos para usarlo.
@@ -550,6 +554,10 @@ Mods	Mods	Mods	Mod	Mods
 %s (eidos %s or later)	%s (eidos %s ou plus récent)	%s (eidos %s oder neuer)	%s (eidos %s o successivo)	%s (eidos %s o posterior)
 %s (White only)	%s (Blanche seulement)	%s (nur Weiß)	%s (solo Bianca)	%s (solo Blanca)
 %s (Black only)	%s (Noire seulement)	%s (nur Schwarz)	%s (solo Nera)	%s (solo Negra)
+%s (Black 2 only)	%s (Noire 2 seulement)	%s (nur Schwarz 2)	%s (solo Nera 2)	%s (solo Negra 2)
+%s (White 2 only)	%s (Blanche 2 seulement)	%s (nur Weiß 2)	%s (solo Bianca 2)	%s (solo Blanca 2)
+%s (Black and White only)	%s (Noire et Blanche seulement)	%s (nur Schwarz und Weiß)	%s (solo Nera e Bianca)	%s (solo Negra y Blanca)
+%s (Black 2 and White 2 only)	%s (Noire 2 et Blanche 2 seulement)	%s (nur Schwarz 2 und Weiß 2)	%s (solo Nera 2 e Bianca 2)	%s (solo Negra 2 y Blanca 2)
 %s (unknown game)	%s (jeu inconnu)	%s (unbekanntes Spiel)	%s (gioco sconosciuto)	%s (juego desconocido)
 White	Blanc	Weiß	Bianco	Blanco
 Black	Noir	Schwarz	Nero	Negro

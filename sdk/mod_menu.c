@@ -272,10 +272,10 @@ typedef struct BwModMenuMod {
     int  enabled;                       /* the player's switch           */
     int  running;                       /* the root is in the port's list */
     int  present;                       /* the mod's folder is there     */
-    int  needs_game;                    /* 0, or the game it is made for when
-                                         * that is not the one loaded
+    int  needs_game;                    /* 0, or the games it is made for when
+                                         * the one loaded is not among them
                                          * (BW_MOD_GAME_*, sdk/vfs.h; -1: its
-                                         * `game` line names none): the port
+                                         * line names none): the port
                                          * does not load it */
     char needs_eidos[16];               /* its `eidos` line when that asks
                                          * for a newer eidos than this one,
@@ -1458,16 +1458,10 @@ static int parse_option(BwModMenuMod *m, char *line)
 /* The path of the mod's settings declaration: <root>/<settings path>. */
 static int declaration_path(char *out, size_t size, const BwModMenuMod *m)
 {
-    int n;
-
     if (m->root[0] == '\0' || m->settings[0] == '\0') {
         return -1;
     }
-    n = snprintf(out, size, "%s/%s", m->root, m->settings);
-    if (n < 0 || (size_t)n >= size) {
-        return -1;
-    }
-    return 0;
+    return bw_mod_own_path(out, size, m->root, m->settings);
 }
 
 /* The path of the player's choices for the mod, beside the mod's saved
@@ -2076,7 +2070,7 @@ static void model_build(void)
         {
             /* (made for the other game: it stays in the list, named so,
              * and is not handed to the port, which would refuse it) */
-            const int games = g_mods[i].present ? bw_mod_games_at(g_mods[i].root) : BW_MOD_GAME_BLACK | BW_MOD_GAME_WHITE;
+            const int games = g_mods[i].present ? bw_mod_games_at(g_mods[i].root) : BW_MOD_GAME_BW;
             const int have = bw_mod_game_loaded();
 
             g_mods[i].needs_game = games == 0 ? -1 : have != 0 && (games & have) == 0 ? games : 0;

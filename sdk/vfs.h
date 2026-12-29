@@ -60,16 +60,24 @@ void        bw_clear_mods(void);
 int         bw_add_mod_root(const char *path);   /* 0, or -1 (empty, no memory, made for the other game) */
 
 /*
- * The game a mod is made for: the manifest's `game` line, `black` or
- * `white`.  No line: both.  A game code (IRBO, IRAF) is read as its game by
- * its third letter, so a mod made with an English cartridge works on a
- * French one.  A mod made for the game that is not loaded is not added to
- * the list (bw_add_mod_root, bw_mod_set_order, bw_set_mod_root): its files
+ * The games a mod is made for.  The manifest's `games` line is a list of
+ * `black`, `white`, `black2` and `white2`, with blanks or commas between; a
+ * name this eidos does not know is passed over.  The older `game` line has
+ * one of them, and counts when there is no `games` line.  With neither line:
+ * Black and White.  A game code (IRBO, IRAF, IREO, IRDO) is read as its game
+ * by its third letter, so a mod made with an English cartridge works on a
+ * French one.  A mod that does not name the game that is loaded is not added
+ * to the list (bw_add_mod_root, bw_mod_set_order, bw_set_mod_root): its files
  * and code are the other game's.  One line of the log says so.
  */
-#define BW_MOD_GAME_BLACK 1
-#define BW_MOD_GAME_WHITE 2
-int         bw_mod_games_of(const char *value, size_t n);  /* the bits a `game` value names; 0: neither */
+#define BW_MOD_GAME_BLACK  1
+#define BW_MOD_GAME_WHITE  2
+#define BW_MOD_GAME_BLACK2 4
+#define BW_MOD_GAME_WHITE2 8
+#define BW_MOD_GAME_BW     (BW_MOD_GAME_BLACK | BW_MOD_GAME_WHITE)      /* what a mod without either line is for */
+#define BW_MOD_GAME_BW2    (BW_MOD_GAME_BLACK2 | BW_MOD_GAME_WHITE2)
+int         bw_mod_games_of(const char *value, size_t n);  /* the bit a `game` value names (none given: BW); 0: no game */
+int         bw_mod_games_list(const char *value, size_t n);        /* the bits a `games` value names */
 int         bw_mod_games_at(const char *root);             /* ... the mod in this folder says */
 int         bw_mod_game_loaded(void);                      /* the data root's game; 0: not known */
 /* A mod's `eidos` line, the oldest eidos it works on (X.Y.Z): a mod that asks
@@ -81,6 +89,29 @@ u32         bw_mod_count(void);
 const char *bw_mod_root_at(u32 i);   /* load order: 0 loads first, wins least */
 const char *bw_mod_name_at(u32 i);
 int         bw_mod_order_at(u32 i);
+
+/*
+ * The files of a mod for Black 2 and White 2 beside those for Black and White.
+ *
+ * Black's and White's files stand at the mod's root.  Black 2's and White 2's
+ * stand in its folder games/bw2/, laid out like a root.  In Black 2 and White 2,
+ * when the mod has that folder:
+ *
+ *   - the game's own files (archives and their members, text banks, the sound
+ *     archive: what the game itself reads) come from games/bw2/ only.  A member
+ *     at the root was made from Black's, and the two games' members differ;
+ *   - the files eidos reads (settings, strings, eidos/tables, rules, code) come
+ *     from games/bw2/ where it has that file, else from the root.
+ *
+ * Without the folder both come from the root.  The manifest is always the
+ * root's.  In Black and White the root is all there is.
+ *
+ * Both write the host path of `rel` in the mod's folder `root` to `out`: 0, or
+ * -1 when it does not fit.  The file need not exist.
+ */
+#define BW_MOD_GAMES_BW2 "games/bw2"
+int         bw_mod_game_path(char *out, size_t size, const char *root, const char *rel);
+int         bw_mod_own_path(char *out, size_t size, const char *root, const char *rel);
 
 /*
  * The player's own order: this list, in this order.

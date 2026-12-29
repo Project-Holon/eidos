@@ -182,12 +182,21 @@ later versions can add keys (`sdk/vfs.c`, `read_manifest`).
 | `settings` | relative path | none | the mod's settings declaration (`docs/mod-services.md`) |
 | `ui_text` | relative path | none | the one-screen interface's words in the mod's language (`docs/mod-ui-text.md`); `ui_text.<lang>.txt` beside it holds the words for a game in that language (`docs/mod-strings.md`) |
 | `multiplayer` | integer from 1 | none | the mod's multiplayer compatibility number; only it has to match between players (`docs/multiplayer.md`) |
-| `game` | `black` or `white` | both | the game version the mod is made for; the port does not load it in the other one, and the mod lists show it as unavailable or leave it out (`sdk/vfs.c`) |
+| `game` | `black`, `white`, `black2` or `white2`, or a game code (`IRBO`, `IRAO`, `IREO`, `IRDO`, any language's) | Black and White | the one game the mod is made for; the port does not load it in another one, and the mod lists show it as unavailable or leave it out (`sdk/vfs.c`) |
+| `games` | those names, blanks or commas between them | the `game` line | the games the mod works on, for a mod that works on more than one. It wins over `game`, wherever the two lines stand. A name this eidos does not know is passed over (`sdk/vfs.c`, `bw_mod_games_list`). eidos 0.3.0 and older do not read it |
 | `eidos` | `X.Y.Z` | none | the oldest eidos the mod works on; an older eidos (0.2.8 on) does not load it, and the mod list shows it as unavailable with the version it needs (`sdk/vfs.c`). `features.json` beside the program lists the first version that reads each table, key and archive (kenon writes this line from it). A test build counts as the release it will be |
 | `description` | text, one line | none | what the mod does, for a mod list (the game's own mod manager shows it under the name and on the mod's side) |
 | `description.<lang>` | text, one line | `description` | the description in a game of that language (`docs/mod-strings.md`) |
 | `author` | text | none | who made it |
 | `version` | text | none | the mod's own version, as its maker counts it |
+
+With neither `game` nor `games` a mod is for Black and White alone, as every
+mod made before Black 2 and White 2 was. eidos 0.3.0 and older read `game`
+only, and refuse a value they do not know. So a mod for Black 2 or White 2
+alone writes both lines, `game = black2` and `games = black2 white2`, and one
+for all four writes `games = black white black2 white2` and no `game` line.
+Where the files of the second pair of games lie is in `docs/mods.md`, "Black 2
+and White 2".
 
 `name` and `order` are read by the data layer, which builds the mod list and
 the load order (`sdk/vfs.c`, `read_manifest`); the whole schema above is read

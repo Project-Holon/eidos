@@ -4,6 +4,7 @@
  */
 
 #include "rule.h"
+#include "../vfs.h"
 
 /* The bound rules, in load order. */
 BwRule *g_rule_lists[BW_RULE_MAX];
@@ -204,8 +205,9 @@ int bw_mod_rule_bind_manifest(const char *root, const char *dir_name,
         /* The root the mod list holds is the mod's own folder (the vfs
          * splits it there: bw_add_mod_root takes the folder), so the rule's
          * path is relative to it, the way the library's is (the loader
-         * joins the root and the manifest's `code`). */
-        n = snprintf(path, sizeof path, "%s/%s", root, rel_path);
+         * joins the root and the manifest's `code`), or to the mod's folder
+         * for the game (sdk/vfs.h). */
+        n = bw_mod_own_path(path, sizeof path, root, rel_path);
     } else if (dir_name != NULL && *dir_name != '\0') {
         n = snprintf(path, sizeof path, "%s/%s", dir_name, rel_path);
     } else {

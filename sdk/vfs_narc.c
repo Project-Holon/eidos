@@ -916,8 +916,7 @@ static int collect(const char *rel, int layer, Collect *c)
         const char *root = bw_mod_root_at(i);
         u32 k;
 
-        if ((int)i > layer && strlen(root) + 1 + strlen(rel) + 1 <= sizeof(dir) &&
-            snprintf(dir, sizeof(dir), "%s/%s", root, rel) < (int)sizeof(dir) &&
+        if ((int)i > layer && bw_mod_game_path(dir, sizeof(dir), root, rel) == 0 &&
             bw_plat_path_kind(dir) == BW_PATH_DIR) {
             c->mod = i * 2u;
             c->dir = dir;
@@ -1158,7 +1157,7 @@ static int g_sdat_lost_told;
 
 static void tell_lost_sounds(const char *rel, int layer)
 {
-    char path[1400];
+    char path[1400], decl[256];
     int i;
 
     if (g_sdat_lost_told) {
@@ -1166,7 +1165,8 @@ static void tell_lost_sounds(const char *rel, int layer)
     }
     g_sdat_lost_told = 1;
     for (i = 0; i < layer; i++) {
-        if (snprintf(path, sizeof(path), "%s/%s/sdat.txt", bw_mod_root_at((u32)i), rel) < (int)sizeof(path)
+        if (snprintf(decl, sizeof(decl), "%s/sdat.txt", rel) < (int)sizeof(decl)
+            && bw_mod_game_path(path, sizeof(path), bw_mod_root_at((u32)i), decl) == 0
             && bw_plat_path_kind(path) == BW_PATH_FILE) {
             fprintf(stderr, "eidos: mod %s: its sounds (%s/sdat.txt) are left out: mod %s, which loads after it, "
                             "brings a whole %s\n",
@@ -1199,7 +1199,7 @@ static int build_sdat(const char *rel, int layer, u8 **out, u32 *out_size)
         if (strlen(root) + 1 + strlen(rel) + 16 > sizeof(dir)) {
             continue;
         }
-        if (snprintf(dir, sizeof(dir), "%s/%s", root, rel) >= (int)sizeof(dir) ||
+        if (bw_mod_game_path(dir, sizeof(dir), root, rel) != 0 ||
             snprintf(path, sizeof(path), "%s/sdat.txt", dir) >= (int)sizeof(path)) {
             continue;
         }

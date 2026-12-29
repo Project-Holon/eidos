@@ -138,6 +138,36 @@ Two points the code makes:
   does not fail on a missing file. `bw_data_exists` is the reader that tells
   the two apart (`sdk/port.h`).
 
+## Black 2 and White 2
+
+One mod can hold files for both pairs of games (`games` in its manifest,
+`docs/mod-interface.md`, section 3). Black's and White's files lie at the
+mod's root. Black 2's and White 2's lie in its folder `games/bw2/`, laid out
+like a root:
+
+```
+eidos_mod.txt                  the manifest, for every game
+settings.txt  strings.txt      for every game
+a/0/1/6/25.bin                 Black and White
+games/bw2/a/0/1/6/25.bin       Black 2 and White 2
+```
+
+In Black and White `games/bw2/` is not looked at. In Black 2 and White 2, for
+a mod that has the folder (`sdk/vfs.c`):
+
+- **What the game itself reads** (archives and their members, text banks, the
+  sound archive: whatever has a path in the game's own files) comes from
+  `games/bw2/` only (`bw_mod_game_path`). A member at the root was made from
+  Black's, and the two games' members differ: laid over Black 2's it would
+  take away what Black 2 changed, or bring a map of Black's.
+- **What eidos reads** (the settings, `strings*.txt`, the tables, the rules,
+  the code, the interface's words) comes from `games/bw2/` where the file is
+  there, and from the root where it is not, file by file (`bw_mod_own_path`).
+- **The manifest** is the root's for every game.
+
+A mod without the folder that names `black2` or `white2` is read from its root
+as it is. So a mod for Black 2 or White 2 alone needs no `games/bw2/`.
+
 ## Member overrides
 
 A mod changes one member of a NARC by holding a **directory** at the
