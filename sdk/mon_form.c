@@ -125,6 +125,8 @@ extern u16 POKE_CRYPTO_Checksum(const u16 *data, u32 size) GAME_FN;
 extern u32 POKE_TOOL_CalcLevelFromExp(u16 species, u16 form, u32 exp) GAME_FN;
 extern u8 POKE_TOOL_CalcGender(u32 species, u16 form, u32 personality) GAME_FN;
 extern u32 POKE_TOOL_GetPersonalParam(u16 species, u16 form, u32 field) GAME_FN;
+extern u32 POKE_PERSONAL_GetFormDataId(u32 species, s32 form) GAME_FN;
+extern void POKE_TOOL_UpdateAbilityForSpecies(struct BoxPokemon *box, int newSpecies, int oldSpecies) GAME_FN;
 extern void MAIL_Copy(const struct Mail *src, struct Mail *dest) GAME_FN;
 
 /* sdk/dex_save.c: every dex extension of the save in force read (each
@@ -534,4 +536,18 @@ u32 bw_bpp_base_form(const void *bpp, u32 bits)
         }
     }
     return bits;
+}
+
+void bw_mon_form_ability(void *pp, u32 species, u32 form)
+{
+    u32 record;
+
+    if (form == 0 || POKE_PERSONAL_GetFormDataId == NULL || POKE_TOOL_UpdateAbilityForSpecies == NULL) {
+        return;
+    }
+    record = POKE_PERSONAL_GetFormDataId(species, (s32)form);
+    if (record != species && record >= BW_MON_GAME_RECORDS) {
+        /* (the party record begins with the box record, and the setters open and close it) */
+        POKE_TOOL_UpdateAbilityForSpecies((struct BoxPokemon *)pp, (int)species, (int)species);
+    }
 }

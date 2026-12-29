@@ -452,6 +452,14 @@ the table's. A form the species does not have gives form 0, as in the base
 game. Magnet Pull and Static read the types of the line's form. A later
 mod's line for the same slot and season wins.
 
+A wild battle a script starts (`WildBattle`, command 376) takes the form from
+its third number, the flags: add `form * 512`, for forms 0 to 31. The base
+game leaves those bits at 0.
+
+A wild Pokémon, or one a script gives, in a form whose stats slot a mod adds
+has the ability of that form. The base game's own forms are unchanged: a wild
+blue-striped Basculin has the red-striped form's ability, as on the DS.
+
 ## regional_dex.txt
 
 Sets a species' Unova Pokedex membership and number.
